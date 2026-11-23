@@ -352,6 +352,14 @@ export const CANVAS_FACE_TRIES = 3, CANVAS_FACE_ENOUGH = { default: 0.7, profile
 // angle set), and the views a picture may take after: those and the optional ones made in the Character menu (a smile, a
 // talking face, seated, the hands). Profiles a character made earlier still holds are not shown there, so they are not used.
 export const CANVAS_CAST_ROLES = ['front', 'portrait', 'back', 'fullbody', 'fullbodyBack'];
+// A character's face and whole-body pictures drawn again at about 6.3 megapixels (2K): the same person, pose and light, only
+// sharper. Pictures drawn from a 2K reference kept the skin, eyes and hair; references only enlarged gave nothing more.
+export const CANVAS_SHARP_MEGAPIXELS = 6.3;
+export function canvasSharpRoles(node) { const pictures = node?.pictures || [], of = view => pictures.find(item => item.view === view && ID.test(item.assetId || ''));
+  return [of('portrait') || of('front'), of('fullbody')].filter(Boolean).map(item => ({ role: item.view, assetId: item.assetId })); }
+export function canvasSharpPrompt(role) { return role === 'fullbody'
+  ? 'The same photograph of the same person: exactly the same face, the same hair, the same body and build, the same pose, the same clothes, the same framing and crop, the same light and the same background. A high-resolution full-body photograph with fine, natural skin texture and sharp detail. Change nothing else.'
+  : 'The same photograph of the same person: exactly the same face, the same hair, the same expression, the same head angle, the same framing and crop, the same light and the same background. A high-resolution portrait photograph with fine, natural skin texture and sharp, detailed eyes. Change nothing else.'; }
 export const CANVAS_USED_VIEWS = [...CANVAS_CAST_ROLES, 'smile', 'talking', 'seated', 'hands'];
 // Only the views the Character menu shows are used. A Character made when there were other views still holds them marked as
 // approved (Leo: a tank top turned left and right, shirtless, swimwear and body views): unseen in the menu, they were handed to
@@ -2488,9 +2496,30 @@ export async function createDirectorCanvas({ lipsync = null, dynamicVram = null,
     queue.push({ boardId: id, nodeId: node.id, choice }); await update(id, next => { next.results[node.id] = { status: 'queued', kind: 'character', candidates: next.results[node.id]?.candidates || [] }; }); start();
     return { ...view(owned(id)), madeCardId: node.id };
   }
+  // The face and whole-body pictures of a character drawn again at 2K, one after the other; each waits, beside the picture it
+  // was drawn from, for the person to take it (it then becomes the character's reference) or let it go.
+  async function sharpenCharacter(job) {
+    const id = job.boardId, began = Date.now(), signal = job.controller.signal, card = () => owned(id).nodes.find(row => row.id === job.nodeId);
+    const set = change => update(id, next => { if (next.nodes.some(row => row.id === job.nodeId)) change(next); });
+    const picks = canvasSharpRoles(card()); if (!picks.length) throw fail(409, 'This card has no face or whole-body picture to draw again.');
+    if (typeof readAsset !== 'function' || !imageEdit?.generate) throw fail(503, 'Pictures cannot be drawn again here.');
+    await set(next => { next.results[job.nodeId] = { status: 'running', kind: 'character', sharpening: picks.length, sharp: [], startedAt: job.startedAt }; });
+    const env = owned(id).environmentId, sharpLib = (await import('sharp')).default, made = [];
+    for (const pick of picks) { signal.throwIfAborted();
+      const meta = await sharpLib(await readAsset(pick.assetId)).metadata();
+      const started = (await imageEdit.generate(env, { sourceId: sourceId(await imageEdit.source(env, { assetId: pick.assetId })), operation: 'modify', engine: 'flux3-reference-edit', megapixels: CANVAS_SHARP_MEGAPIXELS,
+        maskDataUrl: 'data:image/png;base64,' + canvasWhitePng(meta.width, meta.height).toString('base64'), replacementPrompt: canvasSharpPrompt(pick.role) }))?.job?.promptId;
+      if (!ID.test(started || '')) throw fail(502, 'The picture could not be started.'); await madeOn(id, started);
+      const done = await wait(() => imageEdit.getJob(env, started), null, signal, 15 * 60000), index = fileIndex(done, /\.(png|jpe?g|webp)$/i); if (index < 0) throw fail(409, 'The engine finished without a picture.');
+      let found = null; for (let tries = 0; tries < 20 && !ID.test(found?.assetId || ''); tries += 1) { found = typeof assetOf === 'function' ? await assetOf(env, started, index).catch(() => null) : null; if (!ID.test(found?.assetId || '')) await delay(1500); }
+      if (!ID.test(found?.assetId || '')) throw fail(409, 'The library has not listed the new picture yet.');
+      made.push({ role: pick.role, from: pick.assetId, assetId: found.assetId }); await set(next => { next.results[job.nodeId].sharp = [...made]; }); }
+    await set(next => { next.results[job.nodeId] = { status: 'done', kind: 'character', sharp: made, took: Math.round((Date.now() - began) / 1000), at: stamp() }; });
+  }
   // Who the person is is decided once and saved as a draft of the app's Character owner; then three faces are added to
   // the card, each as soon as it is made. After the person chose a face, the same card asks for one more picture of them.
   async function castCharacter(job) {
+    if (job.sharpen) return sharpenCharacter(job);
     const id = job.boardId, began = Date.now(), signal = job.controller.signal, card = () => owned(id).nodes.find(row => row.id === job.nodeId), took = () => Math.round((Date.now() - began) / 1000);
     const set = change => update(id, next => { if (next.nodes.some(row => row.id === job.nodeId)) change(next); });
     // Once the face is chosen the Character gets its whole reference set, as the Character menu makes it: the five views of who
@@ -2551,6 +2580,18 @@ export async function createDirectorCanvas({ lipsync = null, dynamicVram = null,
       if (body.approve) { await casting.approve(node.characterId, result.view.assetId, result.view.role);
         await update(id, next => { const row = next.nodes.find(item => item.id === node.id); if (!row.pictures.some(item => item.assetId === result.view.assetId)) row.pictures = [...row.pictures, { assetId: result.view.assetId, view: result.view.role }].slice(0, 12); delete next.results[node.id]; next.layoutRevision += 1; }); }
       else await update(id, next => { delete next.results[node.id]; });
+    } else if (body.sharpen === true) {
+      if (!node.characterId || node.casting) throw fail(409, 'Choose a card that holds a chosen person.');
+      // Pictures already drawn at 2K elsewhere can be offered as they are, to be taken or let go like the ones made here.
+      const from = Object.fromEntries(canvasSharpRoles(node).map(row => [row.role, row.assetId])), offer = (Array.isArray(body.offer) ? body.offer : []).filter(row => plain(row) && from[row.role] && ID.test(row.assetId || '')).slice(0, 3);
+      if (offer.length) await update(id, next => { next.results[node.id] = { status: 'done', kind: 'character', sharp: offer.map(row => ({ role: row.role, from: from[row.role], assetId: row.assetId })), at: stamp() }; });
+      else { if (!canvasSharpRoles(node).length) throw fail(409, 'This card has no face or whole-body picture to draw again.');
+        queue.push({ boardId: id, nodeId: node.id, sharpen: true }); await update(id, next => { next.results[node.id] = { status: 'queued', kind: 'character', sharpening: canvasSharpRoles(node).length, sharp: [] }; }); start(); }
+    } else if (typeof body.sharpUse === 'string' || typeof body.sharpDrop === 'string') {
+      const role = body.sharpUse || body.sharpDrop, row = (result?.sharp || []).find(item => item.role === role); if (!row) throw fail(409, 'This picture is no longer waiting for an answer.');
+      if (body.sharpUse) { await casting.keepReference(node.characterId, row.assetId, role);
+        await update(id, next => { const card = next.nodes.find(item => item.id === node.id); card.pictures = card.pictures.map(item => item.view === role ? { assetId: row.assetId, view: role } : item); next.layoutRevision += 1; }); }
+      await update(id, next => { const rest = (next.results[node.id]?.sharp || []).filter(item => item.role !== role); if (rest.length) next.results[node.id].sharp = rest; else delete next.results[node.id]; });
     } else throw fail(400, 'Choose a face, or answer about the new picture.');
     return view(owned(id));
   }

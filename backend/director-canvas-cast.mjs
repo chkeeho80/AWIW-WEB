@@ -96,6 +96,10 @@ export function createCanvasCasting({ characters, think, pollMs = 1500, limitMs 
     async view(environmentId, characterId, signal, role = CAST_VIEW) { ready(); const requestId = randomUUID();
       await characters('POST', `/characters/${characterId}/reference`, { requestId, environmentId, role }); return finish(characterId, requestId, signal); },
     async rename(characterId, name) { ready(); const called = String(name || '').replace(/[\r\n]+/g, ' ').trim().slice(0, 160); if (called) await characters('POST', `/characters/${characterId}/update`, { name: called }); },
+    // A picture made outside the Character owner (a reference drawn again at 2K) becomes the character's reference for a role, approved.
+    async keepReference(characterId, assetId, role) { ready(); const canonicalId = (await characters('GET', `/characters/${characterId}`))?.character?.canonicalId;
+      if (!canonicalId) throw fail(409, 'This character has no chosen face yet.');
+      await characters('POST', `/characters/${characterId}/asset`, { assetId, role, canonicalId }); await characters('POST', `/characters/${characterId}/approve`, { role, assetId, approved: true }); },
     async approve(characterId, assetId, role = CAST_VIEW) { ready(); await characters('POST', `/characters/${characterId}/approve`, { role, assetId, approved: true }); },
   };
 }

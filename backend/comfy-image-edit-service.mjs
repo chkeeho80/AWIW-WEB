@@ -260,7 +260,7 @@ export async function createComfyImageEditService({ directory, getEnvironment, r
       throw Object.assign(fail(409, 'Select only the content to remove so the surrounding scene remains available.'), { code: 'removal_context_required' });
     }
     const options = { schemas: inspected.schemas, snapshot: inspected.snapshot, crop: region.crop, selectionBounds: region.selectionBounds, operation: body.operation, engine,
-      ...(generationOptions ? { ...generationOptions, wholeFrame: true } : {}),
+      ...(generationOptions ? { ...generationOptions, wholeFrame: true } : {}), ...(engine === 'flux3-reference-edit' && Number.isFinite(body.megapixels) ? { megapixels: Math.min(6.6, Math.max(1, body.megapixels)) } : {}),
       replacementPrompt: instruction.replacementPrompt, scenePrompt: instruction.scenePrompt,
       ...(instruction.promptPreparation ? { promptPreparation: instruction.promptPreparation } : {}),
       ...(reference ? { referenceFile: 'awiw_edits/reference.png' } : {}), ...(moreReferences.length ? { moreReferenceFiles: moreReferences.map((row, index) => `awiw_edits/reference-${index + 2}.png`) } : {}),
