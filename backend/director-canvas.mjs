@@ -18,7 +18,7 @@ import { createCanvasCasting, cleanCastBrief, CAST_VIEW } from './director-canva
 import { measureSong, layoutSong } from './director-canvas-song.mjs';
 import { layOver } from './director-canvas-titles.mjs';
 import { placeTwo, placeOne, boxMask, ovalMask, headOf, FAR_FACE, closeOn, sidesTold, fitShape, cutBox } from './director-canvas-people.mjs';
-import { pickAngles, nearestAngle, yawOf, expectedTurn, faceBar, turnWords, missingSides, turnedScore, FRONT_FLOOR, faceShort, OTHER_PERSON } from './director-canvas-angles.mjs';
+import { pickAngles, nearestAngle, yawOf, expectedTurn, faceBar, turnWords, missingSides, turnedScore, FRONT_FLOOR, faceShort, OTHER_PERSON, TURN_SIDE_ON } from './director-canvas-angles.mjs';
 import { runFfmpeg } from './film-audio.mjs';
 import { soundFlatness, SOUND_MUSIC_BELOW } from './director-canvas-sound-measure.mjs';
 import { facesOf, grayFrames, mouthMotion, linesSpoken, speakersHeld, mouthTimeline, trackFaces } from './director-canvas-measure.mjs';
@@ -268,7 +268,7 @@ export function cleanCanvasLayout(body, files = {}) {
       // A picture card can be told not to take a face from the picture it is made from (see canvasInheritedCast).
       if (row.kind === 'image' && row.inherit === false) node.inherit = false;
       // A close picture of one person, cut out of the picture of several it is wired from (see makePicture).
-      if (row.kind === 'image' && CANVAS_EDIT_ENGINES.includes(row.editEngine) && row.editEngine !== CANVAS_EDIT_ENGINE) node.editEngine = row.editEngine;
+      if (row.kind === 'image' && CANVAS_EDIT_ENGINES.includes(row.editEngine)) node.editEngine = row.editEngine;
       if (row.kind === 'image' && row.close === true) node.close = true; if (row.kind === 'image' && row.redraw === true) node.redraw = true; if (row.kind === 'image' && typeof row.touch === 'string' && row.touch.trim()) node.touch = row.touch.trim().slice(0, 800); if (row.kind === 'image' && Array.isArray(row.touchAt)) { const boxes = row.touchAt.map(canvasCutBox).filter(Boolean).slice(0, 4); if (boxes.length) node.touchAt = boxes; } if (row.kind === 'image' && canvasCutBox(row.cut)) node.cut = canvasCutBox(row.cut); if (row.kind === 'image' && row.carry === true) node.carry = true; if (row.kind === 'image' && (row.lookFrom === false || (typeof row.lookFrom === 'string' && row.lookFrom.trim()))) node.lookFrom = row.lookFrom === false ? false : row.lookFrom.trim().slice(0, 120); if (row.kind === 'image' && Number(row.faceSize) > 0.02 && Number(row.faceSize) < 1) node.faceSize = Number(row.faceSize); if (row.kind === 'image' && canvasHeads(row.heads)) node.heads = canvasHeads(row.heads);
       // Which of a character's reference views a card is made with, when someone has said so (else it is read from the words).
       if (typeof row.view === 'string' && CANVAS_FACE_VIEWS.includes(row.view)) node.view = row.view;
@@ -352,6 +352,16 @@ export const CANVAS_FACE_TRIES = 3, CANVAS_FACE_ENOUGH = { default: 0.7, profile
 // angle set), and the views a picture may take after: those and the optional ones made in the Character menu (a smile, a
 // talking face, seated, the hands). Profiles a character made earlier still holds are not shown there, so they are not used.
 export const CANVAS_CAST_ROLES = ['front', 'portrait', 'back', 'fullbody', 'fullbodyBack'];
+// Which engine draws a picture card when the card does not say: FLUX.3 for a face seen large and from the front (a close-up, a
+// head-and-shoulders shot, turned no more than about 30 degrees) — there it was most like the person and most real; Qwen 2.1 for
+// everything else (wide shots, small or turned faces, profiles, backs) — there it kept the eyes and the hair of a small face that
+// FLUX blurred, and followed the words (legs crossed, the room's lamps and table) where FLUX left them out.
+const CLOSE_FACE = /\b(?:(?:extreme |medium |tight )?close-?ups?|close shot|head[- ]and[- ]shoulders|chest-up|from the (?:chest|shoulders) up|from the top of (?:his|her|their) head to|(?:his|her|their|the) face (?:fills|is large)|faces? (?:large|big) in the frame)\b/i;
+const TURNED_AWAY = /\b(?:in profile|profile view|side view|from the side|side-on|from behind|seen from behind|back (?:is )?(?:turned )?to the camera)\b/i;
+export function canvasAutoEngine(prompt, names = []) { const said = String(prompt || '');
+  if (!CLOSE_FACE.test(said) || TURNED_AWAY.test(said)) return 'reference-edit';
+  const frontal = TURN_SIDE_ON * Math.sin(Math.PI / 6);
+  return (names.length ? names : [null]).every(name => Math.abs(expectedTurn(said, name, null, names.length > 1, names)) <= frontal) ? CANVAS_EDIT_ENGINE : 'reference-edit'; }
 export const CANVAS_USED_VIEWS = [...CANVAS_CAST_ROLES, 'smile', 'talking', 'seated', 'hands'];
 // Only the views the Character menu shows are used. A Character made when there were other views still holds them marked as
 // approved (Leo: a tank top turned left and right, shirtless, swimwear and body views): unseen in the menu, they were handed to
@@ -1464,7 +1474,7 @@ export async function createDirectorCanvas({ lipsync = null, dynamicVram = null,
     const env = board.environmentId, { node, people } = request, prompt = calmSkin(request.prompt), faces = people.flatMap(person => person.pictures.slice(0, 1));
     // FLUX.3 by default (the most real skin and the people most like themselves); Qwen 2.1 when the card asks for it (younger,
     // smoother, brighter faces, but it looked at the camera and put on the T-shirt from the armrest against the words).
-    const editEngine = CANVAS_EDIT_ENGINES.includes(node.editEngine) ? node.editEngine : CANVAS_EDIT_ENGINE;
+    const editEngine = CANVAS_EDIT_ENGINES.includes(node.editEngine) ? node.editEngine : canvasAutoEngine(request.words || request.prompt, (request.people || []).map(person => person.name).filter(Boolean));
     // A thing wired in beside the place (an umbrella drawn once, to be the same in every cut) does not take the place of a face: the
     // editor takes ONE picture to take from, and an umbrella there left the people drawn from words alone (faces 0.16 and 0.32).
     // So the people are put in first, each from their face, and the thing is put right after, in a pass of its own (below).

@@ -91,7 +91,7 @@ const ANSWER = [
   '"steps": what the canvas should do, in order; [] when nothing should change. A step is one of:',
   '  {"op":"add","kind":"text","ref":"name","title":"…","text":"…"}',
   '  {"op":"add","kind":"image","ref":"name","title":"…","prompt":"…","ratio":"16:9","from":["card id or ref"]}',
-  '    (a picture made from wired pictures is drawn by FLUX.3 — the most real skin, people most like themselves. "editEngine":"reference-edit" draws it with Qwen 2.1 instead: younger, smoother, brighter faces, but it follows the words less closely — use it only when that look is wanted.)',
+  '    (a picture made from wired pictures is drawn by the engine its words call for, without being told: FLUX.3 for a face seen large and from the front (a close-up, head and shoulders), Qwen 2.1 for everything else (wide shots, small or turned faces, profiles, backs). Set "editEngine" ("flux3-reference-edit" or "reference-edit") only when the person asks for one engine.)',
   '  {"op":"add","kind":"video","ref":"name","title":"…","prompt":"…","ratio":"16:9","seconds":5,"start":true,"from":["card id or ref"]}',
   '  {"op":"add","kind":"video","ref":"name","title":"…","prompt":"…","seconds":7,"start":true,"at":12.4,"sing":true,"from":["its picture","the singer","the music card"]}   (a video cut to a song — see "Songs")',
   '  {"op":"add","kind":"video","ref":"name","title":"…","mode":"join","from":["first video card","second video card"]}   (joins those videos, in that order, into one; add a sound card to from to lay music or a narration under it)',
