@@ -9,6 +9,7 @@ import { EXECUTION_ENVIRONMENTS_SCHEMA_VERSION, EXECUTION_OPERATION_KINDS, EXECU
   normalizeExecutionOwner, validateExecutionAdapter, executionOperationsConflict } from './execution-environments-contracts.mjs';
 
 const active = operation => operation.phase !== 'released';
+const OBSERVATION_FRESH_MS = 30000;
 const copy = value => structuredClone(value);
 const same = (left, right) => JSON.stringify(left) === JSON.stringify(right);
 const ownerMatches = (operation, observed) => operation.owner?.id === observed.owner?.id
@@ -212,7 +213,7 @@ export async function createExecutionEnvironmentManager({ dataDir, adapters = {}
       id: executionIdentifier(row.id ?? row.promptId, 'observed operation'), registryId: environment.id,
       adapterId: environment.adapterId, environmentId: environment.environmentId, kind: kindOf(row.kind),
       resourceKeys: copy(environment.resourceKeys), owner: normalizeExecutionOwner(row.owner ?? { kind: row.promptId ? 'prompt' : 'native-job', id: row.promptId ?? row.id }),
-      observed: true, status: row.status ?? row.state,
+      observed: true, status: row.status ?? row.state, observedAt: now(),
     }));
     observed.set(environment.id, items); return items;
   }
@@ -234,7 +235,10 @@ export async function createExecutionEnvironmentManager({ dataDir, adapters = {}
     let parent = parentOperationId;
     while (parent) { excluded.add(parent); parent = state.operations.find(row => row.id === parent)?.parentOperationId; }
     const receipts = state.operations.filter(operation => active(operation) && !excluded.has(operation.id));
-    const external = [...observed.values()].flat().filter(item => !state.operations.some(operation => active(operation) && ownerMatches(operation, item)));
+    // A look at what ran is only good for a while: kept forever, work long finished (pictures edited a minute earlier, the prompt a
+    // crashed ComfyUI was running) went on refusing restarts and starts. Admission always looks again before it decides.
+    const fresh = item => !Number.isFinite(item.observedAt) || now() - item.observedAt <= OBSERVATION_FRESH_MS;
+    const external = [...observed.values()].flat().filter(item => fresh(item) && !state.operations.some(operation => active(operation) && ownerMatches(operation, item)));
     return [...receipts, ...external].filter(operation => executionOperationsConflict(candidate, operation));
   }
   function busy(input, options = {}) {
@@ -417,6 +421,12 @@ export async function createExecutionEnvironmentManager({ dataDir, adapters = {}
   const manager = { refresh, list: refresh, selection, selectDefault, bindNewWork, assertBinding, capabilities,
     bindingForEnvironment: input => copy(bindingOf(findEnvironment(input))),
     acquire, acquireMany, busy, attachOwner, release, reconcile, cancel, observeOwner, listOperations, registerAdapter,
+    // Looks again at what runs in this environment (and those sharing its resources), so a busy check after it is current.
+    observeNow: async input => { const key = reference(input), environment = state.environments.find(row => row.id === key && row.availability === 'registered');
+      if (!environment) return false; await Promise.all(state.environments.filter(row => row.availability === 'registered'
+        && row.resourceKeys.some(item => environment.resourceKeys.includes(item))).map(observe)); return true; },
+    // What was seen running in an environment whose engine has stopped is no longer running.
+    forgetObserved: input => observed.delete(reference(input)),
     getOperation: id => copy(operation(id)),
     activityJobs: () => state.operations.filter(active).map(item => ({ id: item.id, kind: 'execution-admission',
       status: item.phase === 'reconciliation-required' ? 'interrupted' : 'running', environmentId: item.environmentId,

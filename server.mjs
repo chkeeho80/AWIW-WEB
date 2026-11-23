@@ -452,6 +452,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
       // Work already queued there (pictures from another screen) is let finish first, up to ten minutes, then ComfyUI is restarted.
       for(const waited=Date.now();;){let busy;try{busy=await comfy.queueBusy(id);}catch(error){return no('queue unreadable: '+String(error?.message||error).slice(0,120));}if(!busy)break;
         if(Date.now()-waited>600000)return no('queue busy for 10 minutes');await new Promise(done=>setTimeout(done,3000));}
+      await executionEnvironments?.observeNow?.({adapterId:'comfy',environmentId:id}).catch(()=>{});
       try{await comfy.runtime.restartRuntime({environmentId:id,runId:run.id});}catch(error){return no('restart refused: '+String(error?.message||error).slice(0,160));}
       for(const started=Date.now();Date.now()-started<180000;){await new Promise(done=>setTimeout(done,2000));const now=await read().catch(()=>null);if(now?.state==='running'&&now.readyAt&&now.readyAt!==run.readyAt)return{restarted:true};if(now?.state==='failed')return no('restarted ComfyUI failed to start');}
       return no('not ready within 3 minutes');},dynamicVram:id=>comfy.dynamicVram?.(id)??null,

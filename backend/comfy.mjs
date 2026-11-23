@@ -691,6 +691,7 @@ export async function createComfyService({ dataDir, appRoot = fileURLToPath(new 
   const maintenanceBusy = (id, includeNvidia = true) => nodePackBusy(id) || includeNvidia && nvidiaVfxBusy(id) || management.hasActiveAction(id) || Boolean(managedSetup?.isAcceleratorBusy?.(id)) || management.jobs().some(job => job.environmentId === id && ['queued', 'running'].includes(job.status));
   const managementBusy = (id, includeNvidia = true) => Boolean(catalog?.environmentBusy(id)) || maintenanceBusy(id, includeNvidia) || sharedMutationBusy(id);
   const runtimeActivity = event => { onActivity(event); const run = event?.kind === 'comfy-runtime' ? event.data : null;
+    if (run?.finishedAt && ['failed', 'stopped'].includes(run.state)) { try { executionManager?.forgetObserved?.({ adapterId: 'comfy', environmentId: run.environmentId }); } catch {} }
     if (run?.finishedAt && ['failed', 'stopped'].includes(run.state) && builtIn(state.environments.find(item => item.id === run.environmentId)) && stoppedWith(run.environmentId, 'ComfyUI stopped before this finished.').length) void save().catch(() => {}); };
   runtime = await lifecycle.start('runtime', () => factories.runtime({ dir, appRoot, getEnv: env, log, onActivity: runtimeActivity,
     isClosing: () => stopping || lifecycle.closing,
