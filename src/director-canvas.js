@@ -883,7 +883,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     return `${barHead(node)}<div class="dc-bar-sec"><span class="dc-cap">${esc(tr('matsLabel'))}</span>${top}</div>${(cardDetails.get(node.id) || '').replace('data-dc-result>', s.resultOpen ? 'data-dc-result open>' : 'data-dc-result>')}${intent}<div class="dc-bar-sec"><span class="dc-cap">${esc(tr('promptLabel'))}</span><textarea class="dc-prompt" data-dc-prompt rows="3" placeholder="${esc(tr(node.kind === 'image' ? (pictures ? 'promptEdit' : 'promptImage') : 'promptVideo'))}">${esc(node.prompt || '')}</textarea></div>${note}`
       + fixRow + `<div class="dc-bar-row dc-opts">${opt(tr('makeWay'), way)}${opt(tr('model'), model)}${opt(tr('ratio'), ratio)}${opt(tr('length'), length)}${opt(tr('viewLabel'), faceView)}${carryBox}${closeBox}${start}${cut}${ends}</div>`
       + (joinOpts ? `<details class="dc-more" data-dc-more${s.joinOpen ? ' open' : ''}><summary>${esc(tr('joinOpts'))}</summary>${joinOpts}</details>` : '')
-      + `<div class="dc-bar-foot">${take}${syncs}${voiceKeep}${lib}<span class="dc-grow"></span>${run.replace('</button>', eta + '</button>')}</div>`;
+      + `<div class="dc-bar-foot">${take}${syncs}${voiceKeep}${lib}<span class="dc-grow"></span>${node.kind === 'image' && !busy ? button('run-takes', tr('makeTakes'), { cls: 'dc-ghost', value: node.id, title: tr('makeTakesHint') }) : ''}${run.replace('</button>', eta + '</button>')}</div>`;
   }
   const SYMPTOMS = ['face-other', 'face-mush', 'lips', 'frozen', 'stutter', 'appears', 'drift', 'moment', 'restage', 'again'];
   const keptOf = value => { const key = value?.status === 'done' ? value.fileId || (value.promptId ? value.promptId + ':' + value.index : '') : ''; return Boolean(key && s.board?.kept?.[key]); };
@@ -1088,7 +1088,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     s.board.groups = s.board.groups.map(group => ({ ...group, nodeIds: group.nodeIds.filter(id => !s.picked.has(id)) })).filter(group => group.nodeIds.length);
     s.board.groups.push({ id: uid(), name: '', nodeIds }); touch(); paint(); }
   // Making again keeps what was made: the server puts the new one down as its own card just below, fed by the same cards.
-  async function run(id) { const node = byId(id); if (!node || node.kind === 'text' || working(node)) return;
+  async function run(id, extra = {}) { const node = byId(id); if (!node || node.kind === 'text' || working(node)) return;
     if (node.mode === 'join' && node.kind === 'video') { if (!inputs(node).some(row => row.kind === 'video')) { toast(tr('joinEmpty'), 'error'); return; } }
     else if (node.mode === 'motion' && node.kind === 'video') { const wired = inputs(node); if (wired.filter(row => row.kind === 'image').length !== 1 || wired.filter(row => row.kind === 'video').length !== 1) { toast(tr('motionNeed'), 'error'); return; } }
     else if (!(node.prompt || '').trim() && !inputs(node).some(row => row.kind === 'text' && (row.text || '').trim())) { toast(tr('needWords'), 'error'); host.querySelector('[data-dc-prompt]')?.focus(); return; }
@@ -1099,7 +1099,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
       const dir = stepGroup('direction'), base = stepGroup('pictures'), places = s.board.preset?.id === 'drama' ? stepGroup('places') : null, placesWait = places && !inside(places) && open(places) && !(base?.approved && !base.approved.changed) && places.nodeIds.some(id => result(byId(id))?.status === 'done') ? places : null;
       const wait = ['shorts', 'drama', 'film'].includes(s.board.preset?.id) && ['image', 'video'].includes(node.kind) && !inside(dir) ? (open(dir) ? dir : places && inside(places) ? null : placesWait || (!inside(base) && open(base) ? base : null)) : null;
       if (wait) toast(tr('stageWaitWarn', { name: wait.name })); }
-    s.dirty = true; await flush(); const data = await request(base() + '/run', { nodeId: node.id, ...(result(node)?.status === 'done' && node.kind !== 'character' ? { again: true } : {}), ...(reader ? { ai: reader } : {}) }); if (!host || s.board?.id !== data.id) return;
+    s.dirty = true; await flush(); const data = await request(base() + '/run', { nodeId: node.id, ...(result(node)?.status === 'done' && node.kind !== 'character' ? { again: true } : {}), ...(reader ? { ai: reader } : {}), ...extra }); if (!host || s.board?.id !== data.id) return;
     for (const key of ['nodes', 'wires', 'groups', 'layoutRevision']) s.board[key] = data[key]; absorb(data); s.history = [];
     if (data.madeCardId && data.madeCardId !== id) s.picked = new Set([data.madeCardId]); paint(); schedule(); }
   // Lip sync: made at once when its component is ready; otherwise asked for once (it is a download), prepared in the
@@ -1365,6 +1365,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     if (name === 'add-input') { const rect = target.getBoundingClientRect(), [x, y] = local(rect.left, rect.bottom); return openMenu([x, y + 6], null, { id: value, side: 'in' }); }
     if (name === 'next-image' || name === 'next-video') { const source = byId(value), kind = name === 'next-image' ? 'image' : 'video'; return addNode(kind, beside(source, 'out', kind), { from: { id: value, side: 'out' } }); }
     if (name === 'run') return run(value);
+    if (name === 'run-takes') return run(value, { quick: true, more: 3 });
     if (name === 'sound-open') { soundPanel.open(); return paint(); }
     if (name === 'stop') return stop(value);
     // Several picked videos become one: a joining card to their right, fed in reading order (rows from the top, each from the left), joined at once.

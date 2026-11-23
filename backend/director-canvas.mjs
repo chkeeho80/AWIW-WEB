@@ -1458,6 +1458,9 @@ export async function createDirectorCanvas({ lipsync = null, dynamicVram = null,
   // The saved output is what a card holds, not the preview written beside it while it was being made.
   const fileIndex = (job, pattern) => { const files = job.files || [], saved = files.findIndex(file => file.type === 'output' && pattern.test(file.filename || '')); return saved >= 0 ? saved : files.findIndex(file => pattern.test(file.filename || '')); };
   async function makePicture(board, request, job) {
+    // Quick takes (several made in a row to choose from): drawn once, at full size, with no face passes after — a person
+    // looks and chooses, and only the chosen one is put right.
+    const quick = job?.quick === true;
     const env = board.environmentId, { node, people } = request, prompt = calmSkin(request.prompt), faces = people.flatMap(person => person.pictures.slice(0, 1));
     // FLUX.3 by default (the most real skin and the people most like themselves); Qwen 2.1 when the card asks for it (younger,
     // smoother, brighter faces, but it looked at the camera and put on the T-shirt from the armrest against the words).
@@ -1552,6 +1555,7 @@ export async function createDirectorCanvas({ lipsync = null, dynamicVram = null,
         if (!face || face.h / H > 0.3) continue;   // a face already large is drawn well as it is
         if (face.h / H < FAR_FACE) { detailed.push({ name: person.name, kept: false, why: 'far off: left as drawn' }); continue; }
         // Drawn large (CANVAS_PEOPLE_PIXELS), a face has the pixels it needs; redrawn again it changed (the head grew, the face drifted).
+        if (quick) { detailed.push({ name: person.name, kept: false, why: 'a quick take: left as drawn' }); continue; }
         if (W * H >= CANVAS_PEOPLE_PIXELS * 0.9 && !(Number.isFinite(oneScore) && oneScore < OTHER_PERSON)) { detailed.push({ name: person.name, kept: false, why: 'drawn large: left as drawn' }); continue; }
         const x0 = Math.max(0, Math.round(face.x - face.w * 0.75)), y0 = Math.max(0, Math.round(face.y - face.h * 0.95)), x1 = Math.min(W, Math.round(face.x + face.w * 1.75)), y1 = Math.min(H, Math.round(face.y + face.h * 1.75)), cw = x1 - x0, ch = y1 - y0; if (cw < 32 || ch < 32) continue;
         const crop = await sharp(await whole()).extract({ left: x0, top: y0, width: cw, height: ch }).png().toBuffer(), scale = Math.min(4, 1152 / Math.max(cw, ch)), tw = Math.round(cw * scale / 16) * 16, th = Math.round(ch * scale / 16) * 16;
@@ -1704,7 +1708,7 @@ export async function createDirectorCanvas({ lipsync = null, dynamicVram = null,
       return { score: row.score, box, size: { width: meta.width, height: meta.height }, ...(found.h / meta.height < FAR_FACE ? { far: true } : {}) }; };
     // (Which side they stand on is told where it is known: a face so unlike them that the other man scored higher was taken for theirs.)
     const fixFace = async (start, person, passes = 2, side = null) => { let ref = start, seen = await faceOf(ref, person, side);
-      for (let pass = 0; seen && !seen.far && seen.score < OTHER_PERSON && pass < passes; pass += 1) { const now = { ...item(ref), size: [seen.size.width, seen.size.height] }; tookFace(person, null);
+      for (let pass = 0; !quick && seen && !seen.far && seen.score < OTHER_PERSON && pass < passes; pass += 1) { const now = { ...item(ref), size: [seen.size.width, seen.size.height] }; tookFace(person, null);
         const told = withCleanSkin(`In the marked part of the picture is ${named(person)}. Replace the face and the hair there with those of the person in the second picture: ${named(person)} is exactly that person — the same face (its shape, eyes, brows, nose, mouth and jaw), the same hair. Keep the head's turn and tilt, where the eyes look, the expression and the light exactly as they are in the marked part, and the head exactly as large as it is there (not larger).`) + KEPT_CLEAN;
         const next = (await imageEdit.generate(env, { sourceId: await forEdit(live(), now), operation: 'modify', engine: editEngine, maskDataUrl: 'data:image/png;base64,' + (await ovalMask(seen.size, seen.box)).toString('base64'), referenceSourceId: await faceSource(board, person), replacementPrompt: told }))?.job?.promptId;
         if (!ID.test(next || '')) break; mark(job, next);
@@ -1838,7 +1842,7 @@ export async function createDirectorCanvas({ lipsync = null, dynamicVram = null,
         return { bytes, found }; };
       let seen = await look(); const tried = [];
       const turns = [0, 0];
-      for (let turn = 0; seen?.found && !seen.found.unsure && turn < 4; turn += 1) { const at = [0, 1].filter(one => !seen.found.people[one].far && !(seen.found.people[one].score >= OTHER_PERSON) && turns[one] < 2).sort((one, other) => (seen.found.people[one].score ?? -1) - (seen.found.people[other].score ?? -1))[0]; if (at === undefined) break; turns[at] += 1;
+      for (let turn = 0; !quick && seen?.found && !seen.found.unsure && turn < 4; turn += 1) { const at = [0, 1].filter(one => !seen.found.people[one].far && !(seen.found.people[one].score >= OTHER_PERSON) && turns[one] < 2).sort((one, other) => (seen.found.people[one].score ?? -1) - (seen.found.people[other].score ?? -1))[0]; if (at === undefined) break; turns[at] += 1;
         const person = two[at], spot = seen.found.people[at], now = { ...item(at_()), size: [seen.found.size.width, seen.found.size.height] };
         const turned = angleFor(at, spot); tookFace(person, turned); const told = withCleanSkin(`In the marked part of the picture is ${named(person)}, on the ${spot.side}. Replace the face and the hair there with those of the person in the second picture${turned ? ', who is seen there with the head turned the same way' : ''}: ${named(person)} is exactly that person - the same face (its shape, eyes, brows, nose, mouth, jaw), the same hair (its length, its cut, its colour), the same age. Keep the size of the head (not larger), the turn of the head, where the eyes look, the expression, the body, the clothes and the light as they are, and everything outside the marked part exactly as it is.`);
         const next = (await imageEdit.generate(env, { sourceId: await forEdit(live(), now), operation: 'modify', engine: editEngine, maskDataUrl: 'data:image/png;base64,' + (await ovalMask(seen.found.size, spot.head || spot.box)).toString('base64'), referenceSourceId: turned ? await angleSource(board, person.characterId, sets[at], turned) : await faceSource(board, person), replacementPrompt: told }))?.job?.promptId;
@@ -1874,7 +1878,7 @@ export async function createDirectorCanvas({ lipsync = null, dynamicVram = null,
         if (row?.status !== 'ready' || !Number.isFinite(row.score) || !found) return null; const box = { x: Math.max(0, Math.round(found.x - found.w * 0.55)), y: Math.max(0, Math.round(found.y - found.h * 0.95)) };
         box.width = Math.min(meta.width - box.x, Math.round(found.w * 2.1)); box.height = Math.min(meta.height - box.y, Math.round(found.h * 2.5)); return { score: row.score, box, size: { width: meta.width, height: meta.height }, ...(found.h / meta.height < FAR_FACE ? { far: true } : {}) }; };
       let seen = await measure(); oneMeasure = measure;
-      for (let pass = 0; seen && !seen.far && seen.score < OTHER_PERSON && pass < 2; pass += 1) { const held = { promptId, index, fileId }, now = { ...item(at_()), size: [seen.size.width, seen.size.height] }; tookFace(person, null);
+      for (let pass = 0; !quick && seen && !seen.far && seen.score < OTHER_PERSON && pass < 2; pass += 1) { const held = { promptId, index, fileId }, now = { ...item(at_()), size: [seen.size.width, seen.size.height] }; tookFace(person, null);
         const told = withCleanSkin(`In the marked part of the picture is ${named(person)}. Replace the face and the hair there with those of the person in the second picture: ${named(person)} is exactly that person — the same face (its shape, eyes, brows, nose, mouth and jaw), the same hair. Keep the head's turn and tilt, where the eyes look, the expression and the light exactly as they are in the marked part, and the head exactly as large as it is there (not larger).`) + KEPT_CLEAN;
         const next = (await imageEdit.generate(env, { sourceId: await forEdit(live(), now), operation: 'modify', engine: editEngine, maskDataUrl: 'data:image/png;base64,' + (await ovalMask(seen.size, seen.box)).toString('base64'), referenceSourceId: await faceSource(board, person), replacementPrompt: told }))?.job?.promptId;
         if (!ID.test(next || '')) break; mark(job, next);
@@ -2415,7 +2419,9 @@ export async function createDirectorCanvas({ lipsync = null, dynamicVram = null,
           catch (error) { if (!ENGINE_STARTING.test(error?.message || '') || Date.now() - born > 6 * 60000 || tries >= 16 || active.controller.signal.aborted || closed) throw error;
             try { await delay(Math.min(15000, pollMs * 10), undefined, { signal: active.controller.signal }); } catch { throw fail(499, 'Stopped.', 'canvas_stopped'); } } } }
       catch (error) { if (error?.code === 'canvas_requeue' && !closed) queue.push({ ...job, made: active.made, requeued: (job.requeued || 0) + 1 }); else if (boards.has(job.boardId)) await update(job.boardId, next => { noted(next, active); if (next.nodes.some(node => node.id === job.nodeId)) next.results[job.nodeId] = { status: 'failed', error: words(error?.message || 'This could not be made.', 400), ...(error?.code ? { code: error.code } : {}), at: stamp(), ...(next.results[job.nodeId]?.again ? { again: next.results[job.nodeId].again } : {}), ...(next.results[job.nodeId]?.kind === 'character' ? { kind: 'character', candidates: next.results[job.nodeId].candidates || [] } : {}) }; }).catch(() => {}); }
-      finally { active = null; }
+      finally { const after = active?.more > 0 && !active.controller.signal.aborted && boards.has(job.boardId) && owned(job.boardId).results[job.nodeId]?.status === 'done' ? { boardId: job.boardId, nodeId: job.nodeId, more: active.more - 1 } : null; active = null;
+        // The next of several quick takes: this one becomes an earlier take under the card, and the card is drawn again.
+        if (after) await run(after.boardId, { nodeId: after.nodeId, again: true, quick: true, more: after.more }).catch(() => {}); }
     }
   }
   // How alike the face in a made picture is to the character's representative face: { score, faces } on its result, or nothing.
@@ -2473,7 +2479,8 @@ export async function createDirectorCanvas({ lipsync = null, dynamicVram = null,
       if (['shorts', 'drama', 'film'].includes(next.preset?.id)) arrangeCanvasShorts(next); next.layoutRevision += 1; nodeId = copy.id; });
     // "touch" is for this making only: the card's next remake draws its people again unless it is asked for again.
     const touch = owned(id).nodes.find(row => row.id === nodeId)?.touch, touchAt = owned(id).nodes.find(row => row.id === nodeId)?.touchAt;
-    queue.push({ boardId: id, nodeId, ...(lip ? { lip } : {}), ...(typeof touch === 'string' ? { touch, ...(Array.isArray(touchAt) && touchAt.length ? { touchAt } : {}) } : {}), ...(touchFrom ? { touchFrom } : {}), ...(againCopy ? { againCopy } : {}) }); await update(id, next => { if (typeof touch === 'string') { const card = next.nodes.find(row => row.id === nodeId); delete card.touch; delete card.touchAt; } next.results[nodeId] = { status: 'queued', ...(again ? { again } : {}), ...(lip ? { lipsync: true } : {}) }; });
+    const takes = plain(body) && body.quick === true ? { quick: true, ...(Number.isInteger(body.more) && body.more > 0 ? { more: Math.min(body.more, 7) } : {}) } : {};
+    queue.push({ boardId: id, nodeId, ...takes, ...(lip ? { lip } : {}), ...(typeof touch === 'string' ? { touch, ...(Array.isArray(touchAt) && touchAt.length ? { touchAt } : {}) } : {}), ...(touchFrom ? { touchFrom } : {}), ...(againCopy ? { againCopy } : {}) }); await update(id, next => { if (typeof touch === 'string') { const card = next.nodes.find(row => row.id === nodeId); delete card.touch; delete card.touchAt; } next.results[nodeId] = { status: 'queued', ...(again ? { again } : {}), ...(lip ? { lipsync: true } : {}) }; });
     if (!pump) pump = drain().finally(() => { pump = null; });
     return { ...view(owned(id)), madeCardId: nodeId };
   }
