@@ -495,7 +495,8 @@ export async function createComfyRuntime({ dir, appRoot, getEnv, log = () => {},
     if (locks.has(env.id)) throw fail(409, 'Another Launcher action is in progress.');
     locks.add(env.id);
     try {
-      if (launching && isEnvironmentBusy(env.id)) throw fail(409, 'Another environment action is running. Wait for it to finish before starting ComfyUI.');
+      const busy = launching ? isEnvironmentBusy(env.id) : false;
+      if (busy) throw fail(409, `Another environment action is running${typeof busy === 'string' ? ` (${busy})` : ''}. Wait for it to finish before starting ComfyUI.`);
       return await operation(env, body);
     } finally { locks.delete(env.id); }
   };

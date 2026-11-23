@@ -694,7 +694,9 @@ export async function createComfyService({ dataDir, appRoot = fileURLToPath(new 
     if (run?.finishedAt && ['failed', 'stopped'].includes(run.state) && builtIn(state.environments.find(item => item.id === run.environmentId)) && stoppedWith(run.environmentId, 'ComfyUI stopped before this finished.').length) void save().catch(() => {}); };
   runtime = await lifecycle.start('runtime', () => factories.runtime({ dir, appRoot, getEnv: env, log, onActivity: runtimeActivity,
     isClosing: () => stopping || lifecycle.closing,
-    isEnvironmentBusy: id => managementBusy(id, !nvidiaRuntimeActions.has(id)) || Boolean(terminal?.isBusy(id)) || Boolean(videoProjects?.busy(id)) }));
+    // Says which action holds the environment, so a refused start names it (a start stayed refused after a crash with no clue why).
+    isEnvironmentBusy: id => catalog?.environmentBusy(id) ? 'model catalog' : maintenanceBusy(id, !nvidiaRuntimeActions.has(id)) ? 'maintenance'
+      : sharedMutationBusy(id) ? 'environment change' : terminal?.isBusy(id) ? 'console' : videoProjects?.busy(id) ? 'video project' : '' }));
   terminal = await lifecycle.start('terminal', () => factories.terminal({ dir, getEnv: env, log, isEnvironmentBusy: managementBusy }));
   const catalogExternalBusy = id => maintenanceBusy(id) || sharedMutationBusy(id) || runtime.isActive(id) || terminal.isActive(id) || externalEnvironmentBusy(id)
     || Boolean(videoProjects?.busy(id) || managedSetup?.isEnvironmentBusy?.(id));

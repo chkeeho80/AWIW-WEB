@@ -449,7 +449,9 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
     // not hand the memory back and loading the video model crashed it). Only when nothing else is queued there; true when restarted.
     restartComfy:async id=>{const read=async()=>(await comfy.runtime.readRuntime({environmentId:id}))?.runtime||null,run=await read().catch(()=>null),no=reason=>({restarted:false,reason});
       if(!run)return no('runtime unreadable');if(!run.owned)return no('not started by AWIW');if(run.state!=='running'||!run.id)return no(`runtime ${run.state||'unknown'}`);
-      let busy;try{busy=await comfy.queueBusy(id);}catch(error){return no('queue unreadable: '+String(error?.message||error).slice(0,120));}if(busy)return no('queue busy');
+      // Work already queued there (pictures from another screen) is let finish first, up to ten minutes, then ComfyUI is restarted.
+      for(const waited=Date.now();;){let busy;try{busy=await comfy.queueBusy(id);}catch(error){return no('queue unreadable: '+String(error?.message||error).slice(0,120));}if(!busy)break;
+        if(Date.now()-waited>600000)return no('queue busy for 10 minutes');await new Promise(done=>setTimeout(done,3000));}
       try{await comfy.runtime.restartRuntime({environmentId:id,runId:run.id});}catch(error){return no('restart refused: '+String(error?.message||error).slice(0,160));}
       for(const started=Date.now();Date.now()-started<180000;){await new Promise(done=>setTimeout(done,2000));const now=await read().catch(()=>null);if(now?.state==='running'&&now.readyAt&&now.readyAt!==run.readyAt)return{restarted:true};if(now?.state==='failed')return no('restarted ComfyUI failed to start');}
       return no('not ready within 3 minutes');},dynamicVram:id=>comfy.dynamicVram?.(id)??null,
