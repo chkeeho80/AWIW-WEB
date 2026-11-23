@@ -2040,9 +2040,11 @@ export async function createDirectorCanvas({ lipsync = null, dynamicVram = null,
     const gb = value => Number.isFinite(value) ? Math.round(value / 2 ** 30 * 10) / 10 : null, before = gb((await memoryOf(env).catch(() => null))?.ramFree);
     const other = OTHER_MODELS.has(env), seen = before === null ? {} : { ramFreeGB: before }, also = other ? { afterOtherModels: true } : {};
     if ((before === null || before >= CANVAS_VIDEO_RAM_GB) && !other || typeof restartComfy !== 'function') return before === null && !other ? null : { ...seen, ...also };
-    const restarted = await restartComfy(env).catch(() => false), after = restarted ? gb((await memoryOf(env).catch(() => null))?.ramFree) : null;
+    const tried = await Promise.resolve(restartComfy(env)).catch(error => ({ restarted: false, reason: 'restart failed: ' + String(error?.message || error).slice(0, 160) }));
+    const restarted = tried === true || tried?.restarted === true, why = restarted ? null : (typeof tried?.reason === 'string' ? tried.reason : 'restart not done');
+    const after = restarted ? gb((await memoryOf(env).catch(() => null))?.ramFree) : null;
     if (restarted) OTHER_MODELS.delete(env);
-    return { ...seen, ...also, restarted, ...(after !== null ? { ramFreeAfterGB: after } : {}) }; }
+    return { ...seen, ...also, restarted, ...(why ? { notRestarted: why } : {}), ...(after !== null ? { ramFreeAfterGB: after } : {}) }; }
   async function makeVideo(board, request, job) {
     if (request.node.mode === 'join') return joinVideo(board, request, job);
     if (request.node.mode === 'motion') return motionVideo(board, request, job);
