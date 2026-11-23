@@ -2025,7 +2025,8 @@ export async function createDirectorCanvas({ lipsync = null, dynamicVram = null,
     return { kind: 'video', fileId, seconds: state.result?.seconds || null, motionJobId: started.id, ...(state.result?.assetId ? { motionAssetId: state.result.assetId } : {}) };
   }
   // Free RAM before a video model is loaded (GB), and a restart of ComfyUI when it is short of CANVAS_VIDEO_RAM_GB.
-  const CANVAS_VIDEO_RAM_GB = 45;
+  // A freshly started ComfyUI had about 41.7GB free on a 61.6GB PC, so the line sits well under that.
+  const CANVAS_VIDEO_RAM_GB = 30;
   async function roomForVideo(env) { if (typeof memoryOf !== 'function') return null;
     const gb = value => Number.isFinite(value) ? Math.round(value / 2 ** 30 * 10) / 10 : null, before = gb((await memoryOf(env).catch(() => null))?.ramFree);
     if (before === null || before >= CANVAS_VIDEO_RAM_GB || typeof restartComfy !== 'function') return before === null ? null : { ramFreeGB: before };
