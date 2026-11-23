@@ -850,7 +850,7 @@ export function describeCanvas(board, making = { active: null, queued: [] }) {
 
 // How long the canvas waits with nothing to make before it gives the graphics card back.
 export const IDLE_RELEASE_MS = 3 * 60 * 1000;
-export async function createDirectorCanvas({ lipsync = null, dynamicVram = null, directory, imageGenerate, imageJob, imageEdit, videoCatalog, videoGenerate, videoJob, videoCancel, videoSource, readOutput, releaseMemory, memoryOf = null, restartComfy = null, songLines, songWords, voice, readSpeech, readVoicePreset, musicGenerate, musicJob, editAssist, motion = null, ai = null, readAsset = null, characters = null, characterAssets = null, keepVideo = null, assetOf = null, forgetAssets = null, assetsOf = null, usedAssets = null, recycleAssets = null, songLength = null, faceScore = null, faceScoreImages = null, backJudge = null, ffmpegPath, pollMs = 1500, random = Math.random }) {
+export async function createDirectorCanvas({ lipsync = null, dynamicVram = null, directory, imageGenerate, imageJob, imageEdit, videoCatalog, videoGenerate, videoJob, videoCancel, videoSource, readOutput, releaseMemory, memoryOf = null, restartComfy = null, gpuNow = null, songLines, songWords, voice, readSpeech, readVoicePreset, musicGenerate, musicJob, editAssist, motion = null, ai = null, readAsset = null, characters = null, characterAssets = null, keepVideo = null, assetOf = null, forgetAssets = null, assetsOf = null, usedAssets = null, recycleAssets = null, songLength = null, faceScore = null, faceScoreImages = null, backJudge = null, ffmpegPath, pollMs = 1500, random = Math.random }) {
   const boardRoot = join(directory, 'boards'), fileRoot = join(directory, 'files'), trashRoot = join(directory, 'trash');
   await mkdir(boardRoot, { recursive: true }); await mkdir(fileRoot, { recursive: true });
   // The stories a canvas is made against (their bibles), kept beside the canvases.
@@ -2027,6 +2027,11 @@ export async function createDirectorCanvas({ lipsync = null, dynamicVram = null,
   // Free RAM before a video model is loaded (GB), and a restart of ComfyUI when it is short of CANVAS_VIDEO_RAM_GB.
   // A freshly started ComfyUI had about 41.7GB free on a 61.6GB PC, so the line sits well under that.
   const CANVAS_VIDEO_RAM_GB = 30;
+  // What the GPU did while the video sampled: middle values of busy %, power (W) and core clock, and the most VRAM used. A slow take
+  // at full busy but a fraction of its power was waiting on memory, not computing.
+  function gpuOf(rows) { if (!rows.length) return null; const mid = key => { const values = rows.map(row => row[key]).filter(Number.isFinite).sort((a, b) => a - b); return values.length ? values[values.length >> 1] : null; };
+    const used = rows.map(row => row.memoryUsedBytes).filter(Number.isFinite);
+    return { samples: rows.length, busy: mid('usagePercent'), powerW: mid('powerW'), smClockMHz: mid('smClockMHz'), tempC: mid('temperatureC'), vramMaxGB: used.length ? Math.round(Math.max(...used) / 2 ** 30 * 10) / 10 : null }; }
   async function roomForVideo(env) { if (typeof memoryOf !== 'function') return null;
     const gb = value => Number.isFinite(value) ? Math.round(value / 2 ** 30 * 10) / 10 : null, before = gb((await memoryOf(env).catch(() => null))?.ramFree);
     if (before === null || before >= CANVAS_VIDEO_RAM_GB || typeof restartComfy !== 'function') return before === null ? null : { ramFreeGB: before };
@@ -2108,7 +2113,7 @@ export async function createDirectorCanvas({ lipsync = null, dynamicVram = null,
     const spokeRight = take => !(take.speakers || []).some(row => row.ok === false), fine = take => (!take.sound || take.sound.ok) && !(take.off > START_OFF) && !(take.flicker > FLICKER) && spokeRight(take), rank = take => (take.off > START_OFF ? 0 : 10) + (take.flicker > FLICKER ? 0 : 5) + (spokeRight(take) ? 4 : 0) + soundScore(take.sound);
     // (What earlier videos of this kind took is read from what the board keeps, so the usual pace survives a restart.)
     for (const value of Object.values(board.results || {})) { const run = value?.engine; if (run?.perFrameStepMs > 0 && !run.slow) { const key = paceKey(run.model, run.profile), rows = VIDEO_PACE.get(key) || []; if (rows.length < 8 && !rows.includes(run.perFrameStepMs)) VIDEO_PACE.set(key, [...rows, run.perFrameStepMs]); } }
-    let slowTried = false, againLost = '', memory = null;
+    let slowTried = false, againLost = '', memory = null, gpuSeen = [];
     for (let take = 0; take < CANVAS_VIDEO_TAKES; take += 1) {
       const model = settings.recipeId || recipeId, profile = settings.samplingProfileId || '', key = paceKey(model, profile), switched = Boolean(VIDEO_LAST_MODEL.get(env) && VIDEO_LAST_MODEL.get(env) !== model);
       // Another model ran last: what it left in the GPU is let go twice, a moment apart, before this one is loaded.
@@ -2123,6 +2128,7 @@ export async function createDirectorCanvas({ lipsync = null, dynamicVram = null,
       mark(job, promptId);
       const usual = usualPace(key); let slow = false;
       const read = async () => { const now = await videoJob(env, promptId), active = now?.timings?.active, sampler = active && /Sampler/i.test(now.prompt?.[active.id]?.class_type || ''), steps = Number(now?.settings?.steps) || 0, frames = Number(now?.settings?.frames) || 0;
+        if (sampler && typeof gpuNow === 'function' && gpuSeen.length < 400) { const gpu = (await gpuNow().catch(() => []))?.find(row => /nvidia/i.test(row?.name || '')) || null; if (gpu) gpuSeen.push(gpu); }
         if (usual && sampler && steps && frames && !slowTried) { const expected = usual * steps * frames; if (Date.now() - active.startedAt > Math.max(VIDEO_SLOW * expected, expected + 120000)) { slow = true; throw fail(503, 'The video ran far slower than usual.', 'canvas_video_slow'); } }
         return now; };
       let done;
@@ -2143,7 +2149,8 @@ export async function createDirectorCanvas({ lipsync = null, dynamicVram = null,
       // What ran and how fast, kept with the take: which model, how many steps, how long the sampler took a step.
       const sampled = Number(done?.timings?.phaseDurationsMs?.sampling) || 0, steps = Number(done?.settings?.steps) || 0, frames = Number(done?.settings?.frames) || 0;
       const perStep = sampled && steps ? sampled / steps : 0, perFrameStepMs = perStep && frames ? Math.round(perStep / frames * 1000) / 1000 : 0, wasSlow = Boolean(usual && perFrameStepMs > VIDEO_SLOW * usual);
-      const engine = { ...(memory ? { memory } : {}), model: done?.recipeId || model, profile: done?.settings?.samplingProfileId || profile, steps, frames, samplingSec: Math.round(sampled / 1000), perStepSec: Math.round(perStep / 100) / 10, perFrameStepMs, switched, ...(slowTried ? { slowRetried: true } : {}), ...(wasSlow ? { slow: true } : {}), ...((slowTried || wasSlow) && typeof dynamicVram === 'function' && dynamicVram(env) === true ? { dynamicVram: true } : {}) };
+      const gpu = gpuOf(gpuSeen); gpuSeen = [];
+      const engine = { ...(memory ? { memory } : {}), ...(gpu ? { gpu } : {}), model: done?.recipeId || model, profile: done?.settings?.samplingProfileId || profile, steps, frames, samplingSec: Math.round(sampled / 1000), perStepSec: Math.round(perStep / 100) / 10, perFrameStepMs, switched, ...(slowTried ? { slowRetried: true } : {}), ...(wasSlow ? { slow: true } : {}), ...((slowTried || wasSlow) && typeof dynamicVram === 'function' && dynamicVram(env) === true ? { dynamicVram: true } : {}) };
       // (A video gone slow with dynamic VRAM on: the 15 GB text encoder and the 21 GB video model were paged over PCIe at every step;
       // the launcher's "classic loading" mode, dynamic VRAM off, made the same 12-second video in under five minutes every time.)
       if (perFrameStepMs > 0 && !wasSlow) VIDEO_PACE.set(key, [...(VIDEO_PACE.get(key) || []), perFrameStepMs].slice(-8));

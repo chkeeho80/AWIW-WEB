@@ -4,7 +4,8 @@ import { performance } from 'node:perf_hooks';
 
 const INTERVAL_MS = 2000;
 const MIB = 1024 ** 2;
-const GPU_ARGS = ['--query-gpu=uuid,name,utilization.gpu,memory.used,memory.total,temperature.gpu', '--format=csv,noheader,nounits'];
+// Power and core clock tell a GPU that is busy waiting apart from one that is computing (98% busy at a third of its power).
+const GPU_ARGS = ['--query-gpu=uuid,name,utilization.gpu,memory.used,memory.total,temperature.gpu,power.draw,clocks.sm', '--format=csv,noheader,nounits'];
 const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const clean = value => String(value ?? '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, 240);
 const numeric = (value, minimum = 0, maximum = Number.MAX_SAFE_INTEGER) => {
@@ -36,15 +37,16 @@ export function parseNvidiaResources(output) {
   const result = [], ids = new Set();
   for (const [index, line] of output.trim().split(/\r?\n/).slice(0, 64).entries()) {
     const fields = csvFields(line);
-    if (fields?.length !== 6 || !clean(fields[1])) continue;
-    const [uuid, name, usage, used, total, temperature] = fields;
+    if ((fields?.length !== 6 && fields?.length !== 8) || !clean(fields[1])) continue;
+    const [uuid, name, usage, used, total, temperature, power, clock] = fields;
     const id = uuid && !/^(?:\[?N\/A\]?|not supported)$/i.test(uuid) ? clean(uuid) : `nvidia-${index}`;
     if (ids.has(id)) continue;
     ids.add(id);
     const capacity = memoryBytes(total), memoryTotalBytes = capacity > 0 ? capacity : null, memoryUsed = memoryBytes(used);
     result.push({ id, name: clean(name), usagePercent: numeric(usage, 0, 100),
       memoryUsedBytes: memoryTotalBytes !== null && memoryUsed > memoryTotalBytes ? null : memoryUsed,
-      memoryTotalBytes, temperatureC: numeric(temperature, -100, 300) });
+      memoryTotalBytes, temperatureC: numeric(temperature, -100, 300),
+      ...(fields.length === 8 ? { powerW: numeric(power, 0, 5000), smClockMHz: numeric(clock, 0, 10000) } : {}) });
   }
   return result;
 }

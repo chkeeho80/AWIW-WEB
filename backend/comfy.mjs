@@ -1316,6 +1316,7 @@ export async function createComfyService({ dataDir, appRoot = fileURLToPath(new 
     dynamicVram: id => { const argv = live.get(id)?.system?.system?.argv; return Array.isArray(argv) ? !argv.includes('--disable-dynamic-vram') : null; },
     releaseMemory: async id => { await request(env(id), 'free', { method: 'POST', body: { unload_models: true, free_memory: true } }); return { released: true }; },
     // What ComfyUI reports of the machine's memory now (RAM and VRAM, in bytes), for a caller about to load a large model.
+    gpuNow: async () => (await resourceMonitor.snapshot())?.gpus || [],
     queueBusy: async id => { const value = await request(env(id), 'queue', { reportErrors: false }); return Boolean((value?.queue_running || []).length || (value?.queue_pending || []).length); },
     systemStats: async id => { const value = await request(env(id), 'system_stats', { reportErrors: false }); const device = Array.isArray(value?.devices) ? value.devices[0] : null;
       return { ramTotal: value?.system?.ram_total ?? null, ramFree: value?.system?.ram_free ?? null, vramTotal: device?.vram_total ?? null, vramFree: device?.vram_free ?? null }; },
