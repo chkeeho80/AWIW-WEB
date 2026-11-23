@@ -318,6 +318,23 @@ export function compileSelectionWorkflow({ schemas, model, sourceFile, points } 
   return workflow.finish();
 }
 
+// A character's reference picture made twice as large by an upscale model, the same picture to the pixel: drawn again with a
+// picture model it came out warmer and older (a new face), only enlarged it keeps the face and still gains eyelash and pore detail.
+export const REFERENCE_UPSCALE_MODELS = ['4xPurePhoto-RealPLSKR.pth', '4x-UltraSharp.pth', '4xUltrasharp_4xUltrasharpV10.pt'];
+export function compileReferenceUpscaleWorkflow({ schemas, sourceFile, filenamePrefix } = {}) {
+  const installed = choices(schemas, 'UpscaleModelLoader', 'model_name'), model = REFERENCE_UPSCALE_MODELS.find(name => installed.some(row => String(row).replaceAll('\\', '/').split('/').at(-1) === name));
+  if (!model) throw Object.assign(fail('upscale_model_unavailable', `Install one of these upscale models: ${REFERENCE_UPSCALE_MODELS.join(', ')}.`), { statusCode: 409 });
+  const file = installed.find(row => String(row).replaceAll('\\', '/').split('/').at(-1) === model);
+  const settings = { model: file, sourceFile: relativePath(sourceFile, 'Source image'), scale: 2 };
+  const workflow = workflowBuilder(schemas, { name: 'Reference upscale', recipeId: 'reference-upscale', settings, kind: 'image-upscale' });
+  const image = workflow.add('LoadImage', { image: settings.sourceFile }, 'Reference picture');
+  const loader = workflow.add('UpscaleModelLoader', { model_name: file });
+  const large = workflow.add('ImageUpscaleWithModel', { upscale_model: loader(), image: image() });
+  const half = workflow.add('ImageScaleBy', { image: large(), upscale_method: 'lanczos', scale_by: 0.5 }, 'Twice the size');
+  workflow.add('SaveImage', { images: half(), filename_prefix: filenamePrefix }, 'Save upscaled reference');
+  return workflow.finish();
+}
+
 export function compileStructureGuideWorkflow({ schemas, sourceFile, mode = 'canny', width, height, lowThreshold, highThreshold } = {}) {
   const guide = normalizeStructureGuide({ mode, lowThreshold, highThreshold });
   const capability = mode === 'canny' ? inspectStructureGuide(schemas) : mode === 'depth' ? inspectDepthGuide(schemas) : inspectAuxGuide(schemas, mode);
@@ -366,7 +383,7 @@ export function compileStructureGuideWorkflow({ schemas, sourceFile, mode = 'can
 
 export function compileEditWorkflow({ schemas, snapshot, sourceFile, cropFile, maskFile, crop, operation,
   replacementPrompt = '', scenePrompt = '', referenceFile = '', moreReferenceFiles = [], selectionBounds, promptPreparation, engine = 'reference-edit', seed,
-  directorOpeningCompositionRequest, generationMode, width, height, mossSettings, outputSize, loras, wholeFrame = false, megapixels,
+  directorOpeningCompositionRequest, generationMode, width, height, mossSettings, outputSize, loras, wholeFrame = false,
   structureGuide = null, guideFile = '', controlStrength = 1,
   maskExpansion = 3, feather = 1, contextPadding = null,
   steps = engine === MOSS_EDIT_ENGINE ? 30 : engine === 'flux3-reference-edit' ? 16 : engine === 'native-inpaint' || operation === 'remove' ? 40 : 20, filenamePrefix } = {}) {
@@ -436,8 +453,7 @@ export function compileEditWorkflow({ schemas, snapshot, sourceFile, cropFile, m
   const native = engine === 'native-inpaint', flux3 = engine === 'flux3-reference-edit', samplingSize = native ? unionSamplingSize(crop) : null;
   // Drawn at the size of the part being changed, between one megapixel and 2.4: drawn at one megapixel a face 120 pixels tall
   // came out with smeared, uneven eyes; at 2.4 the same shot had clear eyes, lids and irises.
-  // A whole picture drawn again only to be sharper (a character's reference made 2K) asks for its own size, up to 6.6 megapixels.
-  const drawMegapixels = Math.round((flux3 && Number.isFinite(megapixels) && megapixels >= 1 && megapixels <= 6.6 ? megapixels : Math.min(2.4, Math.max(1, crop.width * crop.height / 1e6))) * 100) / 100;
+  const drawMegapixels = Math.round(Math.min(2.4, Math.max(1, crop.width * crop.height / 1e6)) * 100) / 100;
   const directorOpeningComposition = isDirectorOpeningCompositionRequest(directorOpeningCompositionRequest);
   if (directorOpeningComposition && (native || operation !== 'modify')) throw fail('director_opening_composition_engine_invalid', 'Keep the owned Director opening reference composition.');
   const schedule = native ? unionSamplingSchedule({ ...samplingSize, steps }) : null;

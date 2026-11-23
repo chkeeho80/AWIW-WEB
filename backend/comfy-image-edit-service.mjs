@@ -1,7 +1,7 @@
 import { randomUUID, randomInt, createHash } from 'node:crypto';
 import sharp from 'sharp';
 import { createImageEditAssets, decodeEditMaskData, decodeEditImageData, normalizeEditRegionOptions, EDIT_MAX_BYTES } from './comfy-image-edit-assets.mjs';
-import { inspectEditCapabilities, compileSelectionWorkflow, compileStructureGuideWorkflow, compileEditWorkflow, compileGuidedGenerationWorkflow, MOSS_EDIT_ENGINE } from './comfy-image-edit-workflow.mjs';
+import { inspectEditCapabilities, compileSelectionWorkflow, compileStructureGuideWorkflow, compileEditWorkflow, compileGuidedGenerationWorkflow, compileReferenceUpscaleWorkflow, MOSS_EDIT_ENGINE } from './comfy-image-edit-workflow.mjs';
 import { normalizeStructureGuide, inspectStructureGuideModes } from './comfy-image-edit-engine.mjs';
 import { IMAGE_EDIT_OPERATIONS, isDirectorOpeningCompositionRequest } from './comfy-image-edit-prompts.mjs';
 import { imageEditGenerationOptions } from './comfy-image-edit-generation-options.mjs';
@@ -130,6 +130,15 @@ export async function createComfyImageEditService({ directory, getEnvironment, r
     const sourceFile = await upload(inspected.environment, original.buffer, binding);
     const prepared = withComfyExecutionBinding(compileSelectionWorkflow({ schemas: inspected.schemas, model: inspected.capabilities.selection.model, sourceFile, points: body.points }), binding);
     return enqueue(inspected, prepared, 'segment', { sourceId: body.sourceId, points: body.points });
+  }
+  // A reference picture made twice as large by an upscale model (see compileReferenceUpscaleWorkflow); the output is the picture.
+  async function upscale(environmentId, body) {
+    if (!plain(body) || typeof body.sourceId !== 'string' || !body.sourceId) throw fail(400, 'Choose the picture to make larger.');
+    const binding = await captureComfyExecutionBinding(validateExecutionBinding, environmentId, body.executionBinding);
+    const original = await assets.read(environmentId, body.sourceId, 'source'), inspected = await inspect(environmentId);
+    const sourceFile = await upload(inspected.environment, original.buffer, binding);
+    const prepared = withComfyExecutionBinding(compileReferenceUpscaleWorkflow({ schemas: inspected.schemas, sourceFile, filenamePrefix: `${GENERATION_OUTPUT_FOLDERS.edit}/Upscale-${randomUUID()}` }), binding);
+    return enqueue(inspected, prepared, 'upscale', { sourceId: body.sourceId });
   }
   function rememberSettings(prepared, extra) {
     Object.assign(prepared.settings, extra);
@@ -260,7 +269,7 @@ export async function createComfyImageEditService({ directory, getEnvironment, r
       throw Object.assign(fail(409, 'Select only the content to remove so the surrounding scene remains available.'), { code: 'removal_context_required' });
     }
     const options = { schemas: inspected.schemas, snapshot: inspected.snapshot, crop: region.crop, selectionBounds: region.selectionBounds, operation: body.operation, engine,
-      ...(generationOptions ? { ...generationOptions, wholeFrame: true } : {}), ...(engine === 'flux3-reference-edit' && Number.isFinite(body.megapixels) ? { megapixels: Math.min(6.6, Math.max(1, body.megapixels)) } : {}),
+      ...(generationOptions ? { ...generationOptions, wholeFrame: true } : {}),
       replacementPrompt: instruction.replacementPrompt, scenePrompt: instruction.scenePrompt,
       ...(instruction.promptPreparation ? { promptPreparation: instruction.promptPreparation } : {}),
       ...(reference ? { referenceFile: 'awiw_edits/reference.png' } : {}), ...(moreReferences.length ? { moreReferenceFiles: moreReferences.map((row, index) => `awiw_edits/reference-${index + 2}.png`) } : {}),
@@ -383,7 +392,8 @@ export async function createComfyImageEditService({ directory, getEnvironment, r
   async function job(environmentId, promptId) {
     getEnvironment(environmentId);
     const value = await getJob(environmentId, promptId);
-    if (!['segment', 'edit', 'guide', 'guided'].includes(value.purpose) || !value.edit?.sourceId) throw fail(404, 'This is not an image-editing job.');
+    if (!['segment', 'edit', 'guide', 'guided', 'upscale'].includes(value.purpose) || !value.edit?.sourceId) throw fail(404, 'This is not an image-editing job.');
+    if (value.purpose === 'upscale') return value;
     if (value.status !== 'complete' || !value.outputsFinalized) return value;
     const key = `${environmentId}:${promptId}`;
     if (!materializing.has(key)) {
@@ -422,7 +432,7 @@ export async function createComfyImageEditService({ directory, getEnvironment, r
       if (method === 'POST' && action === 'transfer' && !id) return { status: 201, data: await transfer(environmentId, body) };
       if (method === 'POST' && action === 'guide' && !id) { const data = await guide(environmentId, body); return { status: data.guide ? 201 : 202, data }; }
       if (method === 'POST' && action === 'region-preview' && !id) return { data: await regionPreview(environmentId, body) };
-      if (method === 'POST' && ['segment', 'generate'].includes(action) && !id) return { status: 202, data: await (action === 'segment' ? segment : generate)(environmentId, body) };
+      if (method === 'POST' && ['segment', 'generate', 'upscale'].includes(action) && !id) return { status: 202, data: await (action === 'segment' ? segment : action === 'upscale' ? upscale : generate)(environmentId, body) };
       if (method === 'GET' && action === 'jobs' && id && !file) return { data: await job(environmentId, decodeURIComponent(id)) };
       if (['GET', 'HEAD'].includes(method) && ['sources', 'masks', 'guides'].includes(action) && id && file) return { file: await assets.open(environmentId, id, action === 'masks' ? 'mask' : action === 'guides' ? 'guide' : 'source') };
       throw fail(405, 'This image-editing action does not support that method.');
@@ -433,7 +443,7 @@ export async function createComfyImageEditService({ directory, getEnvironment, r
     readPromptContext: (id, body) => run(() => readPromptContext(id, body)),
     readSourceImage: (id, sourceId) => run(async () => { const original = await assets.read(id, sourceId, 'source'); return { buffer: original.buffer, name: original.name, width: original.width, height: original.height }; }),
     readCharacterOutputSource: (id, sourceId) => run(async () => { const original = await assets.read(id, sourceId, 'source'); return { buffer: original.buffer, name: original.name, characterOutput: verifiedCharacterOutput(original.metadata?.characterOutput), sourceAssetId: original.metadata?.sourceAssetId || '' }; }),
-    segment: (id, body) => run(() => segment(id, body)), guide: (id, body) => run(() => guide(id, body)), regionPreview: (id, body) => run(() => regionPreview(id, body)), generate: (id, body, admission) => run(() => generate(id, body, admission)),
+    segment: (id, body) => run(() => segment(id, body)), upscale: (id, body) => run(() => upscale(id, body)), guide: (id, body) => run(() => guide(id, body)), regionPreview: (id, body) => run(() => regionPreview(id, body)), generate: (id, body, admission) => run(() => generate(id, body, admission)),
     getJob: (id, promptId) => run(() => job(id, promptId)), readNativeOutput: (id, promptId) => run(() => readNativeOutput(id, promptId)), handle,
     async close() { closed = true; await Promise.allSettled([...pending]); assets.close(); } };
 }
