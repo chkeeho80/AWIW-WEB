@@ -439,6 +439,11 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     const group = groups.find(row => !cut(row)) || groups[0] || null, ids = group ? group.nodeIds : [node.id];
     const rows = ids.map(byId).filter(row => row && ['image', 'video'].includes(row.kind) && media(row) && result(row)?.status === 'done' && !result(row)?.earlier).sort((a, b) => a.y - b.y || a.x - b.x);
     return { group, rows: rows.some(row => row.id === node.id) ? rows : [node, ...rows] }; }
+  // A stretch of the video in the large view, marked by the person (start, end), to be cut out as a card of its own.
+  const clipReady = id => s.clipSpan?.id === id && Number.isFinite(s.clipSpan.from) && Number.isFinite(s.clipSpan.to) && s.clipSpan.to - s.clipSpan.from >= 0.2;
+  const clipSpanText = id => { const span = s.clipSpan?.id === id ? s.clipSpan : null, at = value => Number.isFinite(value) ? value.toFixed(2) + tr('vwSec') : '—';
+    return tr('vwSpan', { from: at(span?.from), to: at(span?.to) }); };
+  const viewerVideo = () => host?.querySelector('[data-dc-viewer] video.dc-vw-media');
   function paintViewer() { const box = host?.querySelector('[data-dc-viewer]'); if (!box) return; const node = s.viewing && byId(s.viewing), shown = node && media(node);
     if (!node || !shown) { s.viewing = ''; box.hidden = true; box.innerHTML = ''; return; }
     const { group, rows } = viewGroup(node), at = rows.findIndex(row => row.id === node.id), value = result(node), check = value?.check, used = cutsStarted(node);
@@ -451,6 +456,11 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
       <aside class="dc-vw-side"><div class="dc-vw-head"><span class="dc-vw-count">${esc(rows.length > 1 ? tr('viewCount', { n: at + 1, of: rows.length }) : '')}${group ? `${rows.length > 1 ? ' · ' : ''}${esc(group.name)}` : ''}</span><button type="button" class="dc-vw-close" data-dc-action="view-close" title="${esc(tr('viewClose'))}" aria-label="${esc(tr('viewClose'))}"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button></div>
         <h3>${esc(titleOf(node))}</h3>
         ${used.length ? sec(usedLabel(node), used.map(cut => 'C' + cut).join(' · ')) : ''}${sec(tr('intentLabel'), node.intent || '')}${sec(tr('seesLabel'), check?.sees ? (check.sees.length >= 690 && !/[.!?。]$/.test(check.sees.trim()) ? check.sees.trim() + '…' : check.sees) : '')}${check && check.note ? sec(tr(check.ok === false ? 'viewIssue' : 'viewChecked'), check.note) : ''}
+        ${shown.kind === 'video' ? `<section class="dc-vw-sec dc-vw-tools"><h4>${esc(tr('vwTools'))}</h4>
+          <div class="dc-vw-tool-row">${button('vw-frame', tr('vwFrame'), { value: node.id, title: tr('vwFrameHint') })}</div>
+          <div class="dc-vw-tool-row is-pair">${button('vw-in', tr('vwIn'), { value: node.id })}${button('vw-out', tr('vwOut'), { value: node.id })}</div>
+          <p class="dc-vw-span" data-dc-vw-span>${esc(clipSpanText(node.id))}</p>
+          <div class="dc-vw-tool-row">${button('vw-clip', tr('vwClip'), { value: node.id, off: !clipReady(node.id), title: tr('vwClipHint') })}</div></section>` : ''}
         <div class="dc-vw-foot">${waits ? `${button('group-approve', tr('viewApprove', { name: group.name }), { value: group.id, cls: 'is-primary' })}<p class="dc-vw-hint">${esc(tr('viewApproveHint'))}</p>` : group?.approved && !group.approved.changed ? `<p class="dc-vw-hint is-ok">${esc(tr('viewApproved', { name: group.name }))}</p>` : ''}
           <p class="dc-vw-keys">${esc(tr('viewKeys'))}</p></div></aside></div>`;
     box.querySelector('.dc-vw-close')?.focus({ preventScroll: true }); }
@@ -830,6 +840,9 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
         + (music ? `<select class="dc-select" data-dc-field="seconds" aria-label="${esc(tr('length'))}">${[30, 60, 120, 180].map(n => option(n, tr('seconds', { n }), node.seconds || 60)).join('')}</select>`
           : `<select class="dc-select" data-dc-field="voiceId" aria-label="${esc(tr('voice'))}">${option('', tr('voiceDefault'), node.voiceId || '')}${s.voices.map(row => option(row.id, row.label, node.voiceId || '')).join('')}</select>`)
         + `<span class="dc-grow"></span>${lib}${music && value?.status === 'done' && s.board.preset?.id === 'mv' && !s.board.nodes.some(row => row.kind === 'video') && !s.asks.running.length ? button('songs-more', tr('songsMore'), { cls: 'dc-ghost', title: tr('songsMoreHint') }) + button('song-go', tr('songGo'), { cls: 'dc-run', value: node.id, title: tr('songGoHint') }) : ''}${run}</div>`; }
+    // How a made video is made from what is wired in: left to the wiring (one picture carries on, more make it from references),
+    // or chosen — a single start picture made with references, or several pictures where only the first is carried on.
+    const via = node.kind === 'video' && !['join', 'motion'].includes(node.mode) ? `<select class="dc-select" data-dc-field="via" aria-label="${esc(tr('viaLabel'))}" title="${esc(tr('viaHint'))}">${['', 'image', 'reference'].map(v => option(v, tr({ '': 'viaAuto', image: 'viaImage', reference: 'viaReference' }[v]), node.via || '')).join('')}</select>` : '';
     const way = node.kind === 'video' ? `<select class="dc-select" data-dc-field="mode" aria-label="${esc(tr('makeWay'))}" title="${esc(tr('makeWay'))}">${['make', 'join', 'motion'].map(mode => option(mode, tr({ make: 'modeMake', join: 'modeJoin', motion: 'modeMotion' }[mode]), ['join', 'motion'].includes(node.mode) ? node.mode : 'make')).join('')}</select>` : '';
     // A motion card: the one wired picture gives the person, the one wired video the movement (Create › Motion's own engine).
     if (node.mode === 'motion' && node.kind === 'video') { const picture = ins.filter(row => row.kind === 'image'), clip = ins.filter(row => row.kind === 'video');
@@ -881,7 +894,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     const opt = (label, html) => html ? `<label class="dc-opt"><small>${esc(label)}</small>${html}</label>` : '';
     const eta = !busy && value?.status === 'done' && Number(value.took) > 0 ? `<small class="dc-eta">${esc(tr('etaMin', { n: Math.max(1, Math.round(value.took / 60)) }))}</small>` : '';
     return `${barHead(node)}<div class="dc-bar-sec"><span class="dc-cap">${esc(tr('matsLabel'))}</span>${top}</div>${(cardDetails.get(node.id) || '').replace('data-dc-result>', s.resultOpen ? 'data-dc-result open>' : 'data-dc-result>')}${intent}<div class="dc-bar-sec"><span class="dc-cap">${esc(tr('promptLabel'))}</span><textarea class="dc-prompt" data-dc-prompt rows="3" placeholder="${esc(tr(node.kind === 'image' ? (pictures ? 'promptEdit' : 'promptImage') : 'promptVideo'))}">${esc(node.prompt || '')}</textarea></div>${note}`
-      + fixRow + `<div class="dc-bar-row dc-opts">${opt(tr('makeWay'), way)}${opt(tr('model'), model)}${opt(tr('ratio'), ratio)}${opt(tr('length'), length)}${opt(tr('viewLabel'), faceView)}${carryBox}${closeBox}${start}${cut}${ends}</div>`
+      + fixRow + `<div class="dc-bar-row dc-opts">${opt(tr('makeWay'), way)}${opt(tr('viaLabel'), via)}${opt(tr('model'), model)}${opt(tr('ratio'), ratio)}${opt(tr('length'), length)}${opt(tr('viewLabel'), faceView)}${carryBox}${closeBox}${start}${cut}${ends}</div>`
       + (joinOpts ? `<details class="dc-more" data-dc-more${s.joinOpen ? ' open' : ''}><summary>${esc(tr('joinOpts'))}</summary>${joinOpts}</details>` : '')
       + `<div class="dc-bar-foot">${take}${syncs}${voiceKeep}${lib}<span class="dc-grow"></span>${node.kind === 'image' && !busy ? button('run-takes', tr('makeTakes'), { cls: 'dc-ghost', value: node.id, title: tr('makeTakesHint') }) : ''}${run.replace('</button>', eta + '</button>')}</div>`;
   }
@@ -1253,6 +1266,14 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
       s.view.k = Math.max(0.2, Math.min(1, Math.min((width - 120) / (right - left), (height - 200) / (bottom - top)))); s.view.x = width / 2 - (left + right) / 2 * s.view.k; s.view.y = 70 + (height - 70) / 2 - (top + bottom) / 2 * s.view.k; applyView(); return paint(); }
     if (name === 'stale-reload') return void globalThis.location?.reload();
     if (name === 'view-open') { s.viewing = value; return paintViewer(); }
+    if (name === 'vw-frame') { const video = viewerVideo(); if (!video) return; video.pause(); const at = Math.round(video.currentTime * 100) / 100;
+      try { await flush(); await request(base() + '/apply', { ops: [{ op: 'frame', id: value, at }] }); await reloadBoard(); toast(tr('vwFrameDone', { at: at.toFixed(2) })); } catch (error) { report(error); } return; }
+    if (name === 'vw-in' || name === 'vw-out') { const video = viewerVideo(); if (!video) return; video.pause(); if (s.clipSpan?.id !== value) s.clipSpan = { id: value };
+      s.clipSpan[name === 'vw-in' ? 'from' : 'to'] = Math.round(video.currentTime * 100) / 100;
+      const label = host.querySelector('[data-dc-vw-span]'); if (label) label.textContent = clipSpanText(value);
+      const go = host.querySelector('[data-dc-viewer] [data-dc-action="vw-clip"]'); if (go) go.disabled = !clipReady(value); return; }
+    if (name === 'vw-clip') { if (!clipReady(value)) return toast(tr('vwClipNeed'), 'error'); const { from, to } = s.clipSpan;
+      try { await flush(); await request(base() + '/apply', { ops: [{ op: 'clip', id: value, from, to }] }); s.clipSpan = null; await reloadBoard(); toast(tr('vwClipDone', { from: from.toFixed(2), to: to.toFixed(2) })); } catch (error) { report(error); } return; }
     if (name === 'view-close') { s.viewing = ''; return paintViewer(); }
     if (name === 'view-step') return viewStep(Number(value) || 1);
     if (name === 'group-approve') { const group = findGroup(value); if (!group) return; if (s.viewing) { s.viewing = ''; paintViewer(); }
@@ -1399,6 +1420,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     if (name === 'castWay') { if (target.value === 'many') node.spread = true; else delete node.spread; delete node.models; touch(); return paint(); }
     if (name === 'castModel') { if (target.value in CAST_MODELS && target.value !== 'z-image-turbo') node.models = [target.value]; else delete node.models; touch(); return paint(); }
     if (name === 'hold') { if (target.checked) node.hold = true; else delete node.hold; touch(); return paint(); }
+    if (name === 'via') { if (target.value === 'image' || target.value === 'reference') node.via = target.value; else delete node.via; touch(); return paint(); }
     if (name === 'move') { if (target.value === 'out' || target.value === 'in' || target.value === 'close') node.move = target.value; else delete node.move; touch(); return paint(); }
     if (name === 'keep') { const keep = Number(target.value); if (target.value !== '' && Number.isFinite(keep) && keep >= 0.5 && keep <= 30) node.keep = Math.round(keep * 10) / 10; else delete node.keep; touch(); return paint(); }
     if (name === 'close') { if (target.checked) node.close = true; else delete node.close; touch(); return paint(); }

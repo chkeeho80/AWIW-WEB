@@ -285,6 +285,9 @@ export function cleanCanvasLayout(body, files = {}) {
         if (row.move === 'out' || row.move === 'in' || row.move === 'close') node.move = row.move;
         // A clip whose own sound is left out when the cuts are joined (music the video model added under a scene, say).
         if (row.mute === true) node.mute = true; if (row.tight === true) node.tight = true;
+        // How the video is made, when the person chose it rather than leaving it to what is wired in: "image" carries the first
+        // picture on (one picture, sometimes an end picture too), "reference" makes it from every wired picture and person.
+        if (row.via === 'image' || row.via === 'reference') node.via = row.via;
         // How many seconds of a clip are used when the cuts are joined (after the skipped frames): a quick shot of a montage.
         if (Number.isFinite(row.keep) && row.keep >= 0.5 && row.keep <= 30) node.keep = Math.round(row.keep * 10) / 10;
         if (row.mode === 'join') { node.mode = 'join'; if (!Number.isFinite(node.at)) { { const sound = cleanCanvasSound(row.sound); if (sound) node.sound = sound; } if (row.titled === true) node.titled = true; if (row.subtitled === true) node.subtitled = true; if (['top', 'middle', 'bottom'].includes(row.captionAt)) node.captionAt = row.captionAt; } }
@@ -953,6 +956,21 @@ export async function createDirectorCanvas({ lipsync = null, dynamicVram = null,
       if (!full) { const before = lum(mine), after = (mine[0].mean * gain[0] + mine[1].mean * gain[1] + mine[2].mean * gain[2]) / 3, keep = before / Math.max(1, after); for (const channel of [0, 1, 2]) gain[channel] *= keep; }
       const out = await sharp(bytes).removeAlpha().linear(gain, offset).png().toBuffer(), saved = await keepFile(id, out, 'image/png', `${node.title || 'Picture'}.png`);
       toned.set(index, { fileId: saved.fileId, fix: { like: like.title || like.id, mode: full ? 'full' : 'balance', gain: gain.map(value => Math.round(value * 1000) / 1000), offset: offset.map(value => Math.round(value * 10) / 10) } }); }
+    // A moment of a made video taken out as a picture card of its own (the second chosen by the person, not only the last
+    // moment a wire carries on), and a stretch of a video cut out as a video card of its own: two stretches of one take joined
+    // by a joining card make one take with its middle gone. Both are cut from the video itself, frame for frame, not drawn again.
+    const grabbed = new Map();
+    for (const [index, op] of body.ops.entries()) { if (op.op !== 'frame' && op.op !== 'clip') continue; const board = owned(id), node = board.nodes.find(row => row.id === op.id), item = node && canvasMedia(board, node);
+      if (!node || node.kind !== 'video' || item?.kind !== 'video') throw step(index, 'give a video card that holds a video.');
+      if (op.op === 'frame') { const at = Number(op.at); if (!Number.isFinite(at) || at < 0) throw step(index, 'say at which second ("at").');
+        const got = await fromVideo(board, item, 'frame.png', async (ffmpeg, input, output) => { const info = await probeClip(ffmpeg, input), time = Math.max(0, Math.min(Math.max(0, (info.seconds || 0) - 0.04), at));
+          await runFfmpeg(ffmpeg, ['-y', '-ss', time.toFixed(3), '-i', input, '-frames:v', '1', output]); return { at: Math.round(time * 100) / 100 }; });
+        const saved = await keepFile(id, got.bytes, 'image/png', `${node.title || 'Video'} · ${got.at}s.png`); grabbed.set(index, { fileId: saved.fileId, size: saved.size, at: got.at }); }
+      else { const from = Number(op.from), to = Number(op.to); if (!(Number.isFinite(from) && Number.isFinite(to) && from >= 0 && to - from >= 0.2)) throw step(index, 'say where the piece begins and ends ("from", "to"), at least 0.2 s apart.');
+        const got = await fromVideo(board, item, 'piece.mp4', async (ffmpeg, input, output) => { const info = await probeClip(ffmpeg, input), end = Math.min(to, info.seconds || to), start = Math.min(from, Math.max(0, end - 0.2));
+          await runFfmpeg(ffmpeg, ['-y', '-ss', start.toFixed(3), '-i', input, '-t', (end - start).toFixed(3), '-c:v', 'libx264', '-crf', '16', '-preset', 'veryfast', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '192k', output]);
+          return { span: [Math.round(start * 100) / 100, Math.round(end * 100) / 100] }; });
+        const saved = await keepFile(id, got.bytes, 'video/mp4', `${node.title || 'Video'} · ${got.span[0]}-${got.span[1]}s.mp4`); grabbed.set(index, { fileId: saved.fileId, span: got.span }); } }
     const refs = {}, added = [], ignored = [], sets = [], spot = plain(body.at) && Number.isFinite(body.at.x) && Number.isFinite(body.at.y) ? { x: Math.round(body.at.x), y: Math.round(body.at.y) } : null;
     // (Laying the cards out again after the screen measured them — asked by itself, "quiet" — is not a change to the canvas.)
     const quiet = body.quiet === true && body.ops.every(op => op.op === 'arrange');
@@ -969,7 +987,7 @@ export async function createDirectorCanvas({ lipsync = null, dynamicVram = null,
         if (op.op === 'add') { if (!KINDS.has(op.kind)) throw step(index, 'choose text, image, video, audio or character.'); if (next.nodes.length >= LIMITS.nodes) throw step(index, 'the canvas holds the most cards it can (2000).');
           const node = { id: randomUUID(), kind: op.kind, title: words(op.title, 120), x: 0, y: 0, w: WIDTHS[op.kind] || 360 };
           // A character card comes with its pictures, a library card with its asset: whoever takes the step has looked them up.
-          for (const key of ['text', 'prompt', 'lyrics', 'ratio', 'recipeId', 'editEngine', 'seconds', 'start', 'inherit', 'view', 'mode', 'engine', 'pace', 'voiceId', 'characterId', 'pictures', 'assetId', 'size', 'casting', 'brief', 'models', 'spread', 'wear', 'at', 'sing', 'skip', 'hold', 'titled', 'subtitled', 'captionAt', 'intent', 'ends', 'begin', 'move', 'mute', 'tight', 'close', 'redraw', 'touch', 'touchAt', 'keep', 'cut', 'carry', 'lookFrom', 'faceSize', 'heads', 'facing', 'cuts', 'ambience']) if (op[key] !== undefined) node[key] = op[key];
+          for (const key of ['text', 'prompt', 'lyrics', 'ratio', 'recipeId', 'editEngine', 'seconds', 'start', 'inherit', 'view', 'mode', 'engine', 'pace', 'voiceId', 'characterId', 'pictures', 'assetId', 'size', 'casting', 'brief', 'models', 'spread', 'wear', 'at', 'sing', 'skip', 'hold', 'titled', 'subtitled', 'captionAt', 'intent', 'ends', 'begin', 'move', 'mute', 'tight', 'close', 'redraw', 'touch', 'touchAt', 'keep', 'cut', 'carry', 'lookFrom', 'faceSize', 'heads', 'facing', 'cuts', 'ambience', 'via']) if (op[key] !== undefined) node[key] = op[key];
           // A file already brought onto this canvas can be put on a card by a step too, as by hand.
           if (typeof op.fileId === 'string' && next.files?.[op.fileId] && ['image', 'video', 'audio'].includes(op.kind)) node.fileId = op.fileId;
           // On a canvas laid out by a preset, a picture or video made without a ratio takes the preset's (a short is 9:16 throughout).
@@ -993,8 +1011,8 @@ export async function createDirectorCanvas({ lipsync = null, dynamicVram = null,
           node[field] = was.slice(0, at) + op.put + was.slice(at + what.length); }
         else if (op.op === 'set') { const node = find(index, op.id); if (!plain(op.fields)) throw step(index, 'say which fields to change.');
           // What a step asks that a card cannot carry is told back, not dropped without a word ("sound" on the joining card was dropped, and the AI said the rain was laid).
-          { const allowed = new Set(['title', 'text', 'prompt', 'lyrics', 'ratio', 'recipeId', 'editEngine', 'seconds', 'start', 'mode', 'begin', 'engine', 'pace', 'voiceId', 'models', 'spread', 'wear', 'at', 'sing', 'skip', 'hold', 'titled', 'subtitled', 'captionAt', 'intent', 'ends', 'move', 'mute', 'tight', 'close', 'redraw', 'touch', 'touchAt', 'keep', 'cut', 'carry', 'lookFrom', 'faceSize', 'heads', 'facing', 'cuts', 'ambience', 'sound', 'x', 'y']), unknown = Object.keys(op.fields).filter(key => !allowed.has(key)); if (unknown.length) ignored.push({ id: node.id, title: node.title || node.kind, keys: unknown, why: 'not a field this card takes' }); sets.push({ id: node.id, fields: Object.fromEntries(Object.entries(op.fields).filter(([key, value]) => allowed.has(key) && value !== null)) }); }
-          for (const key of ['title', 'text', 'prompt', 'lyrics', 'ratio', 'recipeId', 'editEngine', 'seconds', 'start', 'mode', 'begin', 'engine', 'pace', 'voiceId', 'models', 'spread', 'wear', 'at', 'sing', 'skip', 'hold', 'titled', 'subtitled', 'captionAt', 'intent', 'ends', 'move', 'mute', 'tight', 'close', 'redraw', 'touch', 'touchAt', 'keep', 'cut', 'carry', 'lookFrom', 'faceSize', 'heads', 'facing', 'cuts', 'ambience', 'sound', 'x', 'y']) if (op.fields[key] !== undefined) { if (op.fields[key] === null) delete node[key]; else node[key] = op.fields[key]; } }
+          { const allowed = new Set(['title', 'text', 'prompt', 'lyrics', 'ratio', 'recipeId', 'editEngine', 'seconds', 'start', 'mode', 'begin', 'engine', 'pace', 'voiceId', 'models', 'spread', 'wear', 'at', 'sing', 'skip', 'hold', 'titled', 'subtitled', 'captionAt', 'intent', 'ends', 'move', 'mute', 'tight', 'close', 'redraw', 'touch', 'touchAt', 'keep', 'cut', 'carry', 'lookFrom', 'faceSize', 'heads', 'facing', 'cuts', 'ambience', 'sound', 'via', 'x', 'y']), unknown = Object.keys(op.fields).filter(key => !allowed.has(key)); if (unknown.length) ignored.push({ id: node.id, title: node.title || node.kind, keys: unknown, why: 'not a field this card takes' }); sets.push({ id: node.id, fields: Object.fromEntries(Object.entries(op.fields).filter(([key, value]) => allowed.has(key) && value !== null)) }); }
+          for (const key of ['title', 'text', 'prompt', 'lyrics', 'ratio', 'recipeId', 'editEngine', 'seconds', 'start', 'mode', 'begin', 'engine', 'pace', 'voiceId', 'models', 'spread', 'wear', 'at', 'sing', 'skip', 'hold', 'titled', 'subtitled', 'captionAt', 'intent', 'ends', 'move', 'mute', 'tight', 'close', 'redraw', 'touch', 'touchAt', 'keep', 'cut', 'carry', 'lookFrom', 'faceSize', 'heads', 'facing', 'cuts', 'ambience', 'sound', 'via', 'x', 'y']) if (op.fields[key] !== undefined) { if (op.fields[key] === null) delete node[key]; else node[key] = op.fields[key]; } }
         else if (op.op === 'remove') { const node = find(index, op.id), title = String(node.title || '').trim(), earlier = id => next.results?.[id]?.earlier === true;
           // Its earlier takes go with it ("<title> · 이전 N"): left behind, they stood on the canvas as takes of a card no longer there.
           // (Only when no other card of that kind still has that title, and not when an earlier take is itself removed.)
@@ -1012,6 +1030,15 @@ export async function createDirectorCanvas({ lipsync = null, dynamicVram = null,
         else if (op.op === 'file') { const node = find(index, op.id), now = next.results[node.id]; if (node.kind !== 'image' || !next.files?.[op.fileId] || !/^image\//.test(next.files[op.fileId].mime || '')) throw step(index, 'that is not a picture file of this canvas.');
           if (now?.status === 'done' || ['queued', 'running'].includes(now?.status)) throw step(index, 'that card holds something made; take it back as an earlier take instead.');
           next.results[node.id] = { status: 'done', kind: 'image', fileId: op.fileId, check: { ok: true, note: words(op.note || (/[가-힣]/.test(next.name || '') ? '사람이 예전 파일로 되돌림.' : 'Put back by the person from an earlier file.'), 300), by: 'person', at: stamp() }, at: stamp() }; }
+        // (See "grabbed" above.) The new card stands beside the video it was taken from, in that video's cut.
+        else if (op.op === 'frame' || op.op === 'clip') { const node = find(index, op.id), made = grabbed.get(index); if (!made) throw step(index, 'that could not be taken out of the video.');
+          if (next.nodes.length >= LIMITS.nodes) throw fail(409, FULL, 'canvas_full'); const korean = /[가-힣]/.test(next.name || '') || /[가-힣]/.test(node.title || ''), unit = korean ? '초' : ' s';
+          const kind = op.op === 'frame' ? 'image' : 'video', label = op.op === 'frame' ? `${made.at}${unit}` : `${made.span[0]}–${made.span[1]}${unit}`;
+          const card = { id: randomUUID(), kind, title: words(typeof op.title === 'string' && op.title.trim() ? op.title : `${String(node.title || '').trim()} · ${label}`, 120), x: 0, y: 0, w: WIDTHS[kind] || 360, fileId: made.fileId, ...(node.ratio ? { ratio: node.ratio } : {}) };
+          if (kind === 'image' && made.size) card.size = made.size; else if (node.size) card.size = node.size;
+          [card.x, card.y] = clearSpot(next.nodes, node.x + node.w + 60, node.y, card.w, cardHeight(card)); next.nodes.push(card);
+          const group = next.groups.find(row => row.nodeIds.includes(node.id) && !/^(?:이전 결과|Earlier takes)$/.test(row.name || '')); if (group) group.nodeIds.push(card.id);
+          if (typeof op.ref === 'string' && /^[A-Za-z][A-Za-z0-9_]{0,31}$/.test(op.ref)) refs[op.ref] = card.id; added.push(card.id); }
         // The person passes a made card as it is (after a request stopped on it): in use, whatever was measured or judged of it.
         else if (op.op === 'tone') { const node = find(index, op.id), old = next.results[node.id], made = toned.get(index); if (!made) throw step(index, 'its colours could not be measured.');
           if (next.nodes.length >= LIMITS.nodes) throw fail(409, FULL, 'canvas_full'); const copy = { ...clone(node), id: randomUUID(), title: earlierTakeTitle(next, node) }; delete copy.fileId; delete copy.assetId; delete copy.size; delete copy.touch; delete copy.touchAt;
@@ -1060,7 +1087,7 @@ export async function createDirectorCanvas({ lipsync = null, dynamicVram = null,
           for (const node of cards) node.title = words(`${korean ? '(보류)' : '(set aside)'} ${node.title}`, 120);
           next.groups = next.groups || []; let group = next.groups.find(item => ASIDE_GROUP.test(item.name || '')); if (!group) { group = { id: randomUUID(), name: korean ? '보류' : 'Set aside', nodeIds: [] }; next.groups.push(group); }
           group.nodeIds = [...new Set([...group.nodeIds, ...ids])]; group.folded = true; for (const other of next.groups) if (other !== group) other.nodeIds = other.nodeIds.filter(key => !ids.has(key)); }
-        else throw step(index, 'use add, wire, unwire, set, remove, group, check or retire.');
+        else throw step(index, 'use add, wire, unwire, set, remove, group, check, retire, frame or clip.');
       }
       // A card taken out of what it went into and another of its kind wired in its place, in the same steps, was replaced: when
       // the old one now goes into nothing, it becomes an earlier take of the new one (see "retire").
@@ -2070,7 +2097,7 @@ export async function createDirectorCanvas({ lipsync = null, dynamicVram = null,
     // it goes to the image-to-video model, whose first frame IS the picture (characters wired in are the people already in it).
     // The reference model takes a start picture only as a hint for its opening and may leave it at once for a view of its own —
     // three takes of one cut began close on the singer and went straight to a wide shot of the carriage.
-    const catalog = await videoCatalog(env), carried = node.start !== false && (pictures.length === 1 || node.ends === true && pictures.length === 2) && !videos.length && !sounds.some(item => !item.music)
+    const catalog = await videoCatalog(env), carried = node.via !== 'reference' && node.start !== false && (node.via === 'image' ? pictures.length >= 1 : pictures.length === 1 || node.ends === true && pictures.length === 2) && !videos.length && !sounds.some(item => !item.music)
       && Boolean(catalog.recipes?.find(row => row.id === CANVAS_TEXT_VIDEO_RECIPE && row.available && row.modes?.includes('image')));
     const wired = pictures.length + people.length + videos.length > 0, recipeId = carried || !wired ? CANVAS_TEXT_VIDEO_RECIPE : CANVAS_VIDEO_RECIPE;
     const recipe = catalog.recipes?.find(row => row.id === recipeId);
