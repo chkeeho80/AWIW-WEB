@@ -910,9 +910,9 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     const nodes = [...s.picked].map(byId).filter(Boolean); if (!nodes.length || s.drag) { tool.hidden = true; toolKey = ''; return; }
     const one = nodes.length === 1 ? nodes[0] : null, shown = one && one.kind !== 'text' ? media(one) : null, group = s.board.groups.find(row => row.nodeIds.length === nodes.length && row.nodeIds.every(id => s.picked.has(id)));
     const key = JSON.stringify([nodes.map(node => node.id), shown?.key, group?.id]); if (key !== toolKey) { toolKey = key;
-      tool.innerHTML = (shown?.kind === 'image' ? button('next-image', tr(one.kind === 'character' ? 'personPicture' : 'changePicture'), { icon: ICON.image, value: one.id }) + button('next-video', tr('toVideo'), { icon: ICON.video, value: one.id }) + '<span class="dc-divider"></span>' : '')
+      tool.innerHTML = (shown?.kind === 'image' ? button('next-image', tr(one.kind === 'character' ? 'personPicture' : 'changePicture'), { icon: ICON.image, value: one.id }) + button('next-video', tr('toVideo'), { icon: ICON.video, value: one.id }) + (one.kind === 'image' ? button('larger', tr('larger'), { icon: ICON.image, value: one.id, title: tr('largerHint') }) : '') + '<span class="dc-divider"></span>' : '')
         + (nodes.length > 1 && nodes.every(node => node.kind === 'video' && media(node)) ? button('join', tr('joinTool'), { icon: ICON.video }) + '<span class="dc-divider"></span>' : '') + (one?.kind === 'video' && one.mode === 'join' && !Number.isFinite(one.at) && s.board?.preset?.id !== 'mv' ? button('sound-open', tr('soundOpen'), { icon: ICON.audio, value: one.id }) + '<span class="dc-divider"></span>' : '') + button('ask', tr('askAi'), { icon: ICON.ai }) + button('duplicate', tr('duplicate'), { icon: ICON.copy }) + (group ? button('ungroup', tr('ungroup'), { icon: ICON.group, value: group.id }) : nodes.length > 1 ? button('group', tr('groupUp'), { icon: ICON.group }) : '')
-        + (shown ? `<a class="dc-btn" href="${esc(shown.url)}" download="${esc(titleOf(one))}">${ICON.down}<span>${esc(tr('download'))}</span></a>` : '') + button('delete', tr('remove'), { icon: ICON.trash, cls: 'is-danger' }); }
+        + (s.board?.preset ? (nodes.every(node => /^\s*\((?:보류|set aside)\)/i.test(node.title || '')) ? button('bring-back', tr('bringBack'), { icon: ICON.group, title: tr('bringBackHint') }) : button('set-aside', tr('setAside'), { icon: ICON.group, title: tr('setAsideHint') })) : '') + (shown ? `<a class="dc-btn" href="${esc(shown.url)}" download="${esc(titleOf(one))}">${ICON.down}<span>${esc(tr('download'))}</span></a>` : '') + button('delete', tr('remove'), { icon: ICON.trash, cls: 'is-danger' }); }
     tool.hidden = false; if (!tool.matches(':hover')) tool.dataset.folded = tool.offsetWidth; }
   function paintMenu() { const menu = host?.querySelector('[data-dc-menu]'); if (!menu) return; if (!s.menu) { menu.hidden = true; return; }
     const source = s.menu.from && byId(s.menu.from.id), feeding = s.menu.from?.side === 'out';
@@ -1412,6 +1412,13 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     if (name === 'group') return groupPicked();
     if (name === 'ungroup') { checkpoint(); s.board.groups = s.board.groups.filter(group => group.id !== value); touch(); return paint(); }
     if (name === 'delete') return removePicked();
+    if (name === 'larger') { if (s.largering) return; s.largering = true; toast(tr('largerBusy')); try { await flush(); const done = await request(base() + '/apply', { ops: [{ op: 'larger', id: value, ref: 'l' }] }); await reloadBoard(); if (done?.refs?.l) { s.picked = new Set([done.refs.l]); paint(); } toast(tr('largerDone')); } catch (error) { report(error); } finally { s.largering = false; } return; }
+    if (name === 'set-aside' || name === 'bring-back') { const nodes = [...s.picked].map(byId).filter(Boolean); if (!nodes.length) return; checkpoint();
+      // Set aside by name, as the app does it ("(보류) …"): the layout keeps a card so named in the set-aside group however often
+      // it is laid out again, and taking the mark off sends it back to the cut or shared group its title puts it in.
+      const mark = /[가-힣]/.test(s.board.name || '') ? '(보류) ' : '(set aside) ', marked = /^\s*\((?:보류|set aside)\)\s*/i;
+      for (const node of nodes) node.title = name === 'set-aside' ? (marked.test(node.title || '') ? node.title : (mark + (node.title || '')).slice(0, 120)) : String(node.title || '').replace(marked, '');
+      touch(); try { await flush(); await request(base() + '/apply', { ops: [{ op: 'arrange' }] }); await reloadBoard(); toast(tr(name === 'set-aside' ? 'setAsideDone' : 'bringBackDone', { n: nodes.length })); } catch (error) { report(error); } return; }
   }
   function field(target) { const node = byId([...s.picked][0]); if (!node) return; const name = target.dataset.dcField; barKey = '';   // what a field shows or hides beside it follows at once
     if (name === 'captionAt') { if (['top', 'middle', 'bottom'].includes(target.value)) node.captionAt = target.value; else delete node.captionAt; touch(); return paint(); }

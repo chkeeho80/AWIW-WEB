@@ -960,6 +960,15 @@ export async function createDirectorCanvas({ lipsync = null, dynamicVram = null,
     // moment a wire carries on), and a stretch of a video cut out as a video card of its own: two stretches of one take joined
     // by a joining card make one take with its middle gone. Both are cut from the video itself, frame for frame, not drawn again.
     const grabbed = new Map();
+    // A picture made sharper and twice as large by the upscale model, as a card of its own beside it: a frame carried from video
+    // to video loses detail each time (the walls of the flat went blotchy by C7), and is brought back before the next shot is made from it.
+    for (const [index, op] of body.ops.entries()) { if (op.op !== 'larger') continue; const board = owned(id), node = board.nodes.find(row => row.id === op.id), item = node && canvasMedia(board, node);
+      if (!node || node.kind !== 'image' || item?.kind !== 'image') throw step(index, 'give a picture card that holds a picture.');
+      if (typeof imageEdit?.upscale !== 'function' || typeof readOutput !== 'function') throw fail(409, 'Pictures cannot be made larger here.');
+      const bytes = item.assetId ? await readAsset(item.assetId) : await bytesOf(board, item), sharpLib = (await import('sharp')).default, meta = await sharpLib(bytes).metadata();
+      const { started, index: at } = await upscaled(id, { imageDataUrl: `data:image/${meta.format === 'jpeg' ? 'jpeg' : 'png'};base64,` + bytes.toString('base64'), name: 'Picture.' + (meta.format === 'jpeg' ? 'jpg' : 'png') });
+      const out = await sharpLib(await readOutput(owned(id).environmentId, started, at)).png().toBuffer(), saved = await keepFile(id, out, 'image/png', `${node.title || 'Picture'} · larger.png`);
+      grabbed.set(index, { fileId: saved.fileId, size: saved.size }); }
     for (const [index, op] of body.ops.entries()) { if (op.op !== 'frame' && op.op !== 'clip') continue; const board = owned(id), node = board.nodes.find(row => row.id === op.id), item = node && canvasMedia(board, node);
       if (!node || node.kind !== 'video' || item?.kind !== 'video') throw step(index, 'give a video card that holds a video.');
       if (op.op === 'frame') { const at = Number(op.at); if (!Number.isFinite(at) || at < 0) throw step(index, 'say at which second ("at").');
@@ -1031,9 +1040,9 @@ export async function createDirectorCanvas({ lipsync = null, dynamicVram = null,
           if (now?.status === 'done' || ['queued', 'running'].includes(now?.status)) throw step(index, 'that card holds something made; take it back as an earlier take instead.');
           next.results[node.id] = { status: 'done', kind: 'image', fileId: op.fileId, check: { ok: true, note: words(op.note || (/[가-힣]/.test(next.name || '') ? '사람이 예전 파일로 되돌림.' : 'Put back by the person from an earlier file.'), 300), by: 'person', at: stamp() }, at: stamp() }; }
         // (See "grabbed" above.) The new card stands beside the video it was taken from, in that video's cut.
-        else if (op.op === 'frame' || op.op === 'clip') { const node = find(index, op.id), made = grabbed.get(index); if (!made) throw step(index, 'that could not be taken out of the video.');
+        else if (op.op === 'frame' || op.op === 'clip' || op.op === 'larger') { const node = find(index, op.id), made = grabbed.get(index); if (!made) throw step(index, op.op === 'larger' ? 'that picture could not be made larger.' : 'that could not be taken out of the video.');
           if (next.nodes.length >= LIMITS.nodes) throw fail(409, FULL, 'canvas_full'); const korean = /[가-힣]/.test(next.name || '') || /[가-힣]/.test(node.title || ''), unit = korean ? '초' : ' s';
-          const kind = op.op === 'frame' ? 'image' : 'video', label = op.op === 'frame' ? `${made.at}${unit}` : `${made.span[0]}–${made.span[1]}${unit}`;
+          const kind = op.op === 'clip' ? 'video' : 'image', label = op.op === 'larger' ? (korean ? '선명하게' : 'sharper') : op.op === 'frame' ? `${made.at}${unit}` : `${made.span[0]}–${made.span[1]}${unit}`;
           const card = { id: randomUUID(), kind, title: words(typeof op.title === 'string' && op.title.trim() ? op.title : `${String(node.title || '').trim()} · ${label}`, 120), x: 0, y: 0, w: WIDTHS[kind] || 360, fileId: made.fileId, ...(node.ratio ? { ratio: node.ratio } : {}) };
           if (kind === 'image' && made.size) card.size = made.size; else if (node.size) card.size = node.size;
           [card.x, card.y] = clearSpot(next.nodes, node.x + node.w + 60, node.y, card.w, cardHeight(card)); next.nodes.push(card);
@@ -1087,7 +1096,7 @@ export async function createDirectorCanvas({ lipsync = null, dynamicVram = null,
           for (const node of cards) node.title = words(`${korean ? '(보류)' : '(set aside)'} ${node.title}`, 120);
           next.groups = next.groups || []; let group = next.groups.find(item => ASIDE_GROUP.test(item.name || '')); if (!group) { group = { id: randomUUID(), name: korean ? '보류' : 'Set aside', nodeIds: [] }; next.groups.push(group); }
           group.nodeIds = [...new Set([...group.nodeIds, ...ids])]; group.folded = true; for (const other of next.groups) if (other !== group) other.nodeIds = other.nodeIds.filter(key => !ids.has(key)); }
-        else throw step(index, 'use add, wire, unwire, set, remove, group, check, retire, frame or clip.');
+        else throw step(index, 'use add, wire, unwire, set, remove, group, check, retire, frame, clip or larger.');
       }
       // A card taken out of what it went into and another of its kind wired in its place, in the same steps, was replaced: when
       // the old one now goes into nothing, it becomes an earlier take of the new one (see "retire").
