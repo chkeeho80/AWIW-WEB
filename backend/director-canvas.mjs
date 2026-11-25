@@ -2794,7 +2794,10 @@ export async function createDirectorCanvas({ blenderHouse = null, lipsync = null
         }finally{await handle.close();}
       }
     }
-    return [house.plan.name,house.state,house.stage||house.error,house.url,action.action==='status'?house.model?.rooms.map(r=>r.id+' '+r.name).join(', '):''].filter(Boolean).join(' · ');
+    return [house.plan.name,house.state,house.stage||house.error,house.url,action.action==='status'?house.model?.rooms.filter(r=>!action.roomId||action.roomId===r.id).map(r=>{
+      const items=house.model.designs?.[r.id]?.items;
+      return r.id+' '+r.name+(items?' ['+items.map(i=>i.id+' '+i.name).join(', ')+']':'');
+    }).join('; '):''].filter(Boolean).join(' · ');
   }
   function shortHouseTerm(q){return typeof q==='string'?q.slice(0,90):'';}
   async function locationAction(boardId, action, entry) {

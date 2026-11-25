@@ -14,8 +14,9 @@ def signed(value, exponent):
 
 class Furniture(Workshop):
     def __init__(self):
-        super().__init__({})
+        super().__init__({},studio_palette=False)
         self.palette = {}
+        self.walnut = bpy.data.materials.get('Smoked walnut') or self.surface('wood','#543828')
 
     def surface(self, finish, color):
         key = (finish, color)
@@ -177,7 +178,21 @@ class Furniture(Workshop):
             center=tuple(q*d for q,d in zip(p['at'],(a,b,h)))
             m=self.surface(p['material'],p['color'])
             shape=p['shape']
-            if shape in ('pillow','ellipsoid'):
+            if shape=='sweep':
+                curve=bpy.data.curves.new('Bent frame section','CURVE')
+                curve.dimensions='3D';curve.resolution_u=10
+                curve.bevel_depth=p.get('radius',.015);curve.bevel_resolution=4
+                curve.use_fill_caps=True
+                spline=curve.splines.new('BEZIER')
+                spline.bezier_points.add(len(p['points'])-1)
+                for bp,co in zip(spline.bezier_points,p['points']):
+                    bp.co=[k*d for k,d in zip(co,dims)]
+                    bp.handle_left_type=bp.handle_right_type='AUTO'
+                ob=self.link('Bent frame section',curve,center,m)
+            elif shape=='turned':
+                dx,dy,dz=dims
+                ob=profile('Turned profile',center,[(r*dx,z*dz) for r,z in p['rings']],m,dy/dx)
+            elif shape in ('pillow','ellipsoid'):
                 ob=self.pillow('Detail '+shape,center,dims,m,1 if shape=='ellipsoid' else .4,False)
             elif shape in ('disc','cone','rail'):
                 dx,dy,dz=dims
