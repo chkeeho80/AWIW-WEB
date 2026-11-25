@@ -163,6 +163,12 @@ class Furniture(Workshop):
                 for k in range(96):
                     p=j*97+k; faces.append((p,p+1,p+98,p+97))
             self.mesh('Pleated drape',verts,faces,mat,(0,0,0),True)
+        elif form=='slatted_ceiling':
+            count=max(2,round(a/.065))
+            pitch=a/count
+            block('Acoustic backing',(0,0,h-.005),(a,b,.010),trim,.001)
+            for i in range(count):
+                block('Oak ceiling batten',(-a/2+(i+.5)*pitch,0,h*.44),(pitch*.86,b,h*.88),mat,.002)
         elif form=='panel':
             block('Wall field',(0,0,h/2),(a,b*.48,h),mat)
             for factor in (.96,.88):

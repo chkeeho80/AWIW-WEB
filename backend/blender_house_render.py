@@ -1,6 +1,6 @@
 """Save a native house and photograph the same cameras in each lighting mode."""
 import bpy
-from blender_house_preview import export_preview
+from blender_house_preview import export_preview, embed_credits
 
 
 def save_and_render(out, model):
@@ -18,12 +18,23 @@ def save_and_render(out, model):
             pass
     scene.cycles.samples=32
     bpy.context.preferences.filepaths.save_version=0
+    embed_credits()
+    background=scene.world.node_tree.nodes.get('Background') if scene.world and scene.world.use_nodes else None
+    if background:
+        env=next((link.from_node for link in background.inputs['Color'].links if link.from_node.type=='TEX_ENVIRONMENT'),None)
+        if env and env.image:
+            preview=env.image.copy()
+            width=min(2048,env.image.size[0]);preview.scale(width,max(1,width//2))
+            preview.save_render(str(out/'environment.jpg'),scene=scene)
+            bpy.data.images.remove(preview)
+            model['environmentPreview']='environment.jpg'
     bpy.ops.wm.save_as_mainfile(filepath=str(out/'house.blend'),compress=True,relative_remap=False)
     print('HOUSE GLB',flush=True)
     export_preview(out/'house.glb')
     scene.render.use_persistent_data=True
     def frame(camera,filename,width):
         print('HOUSE '+filename, flush=True)
+        scene.cycles.samples=80 if width==1600 else 32
         scene.camera = bpy.data.objects[camera]
         scene.render.resolution_x = width
         scene.render.resolution_y = round(width*9/16)
@@ -55,8 +66,9 @@ def save_and_render(out, model):
             from blender_house_preview import night_lighting
             night_lighting(scene)
         frame('Exterior','exterior-'+mode+'.jpg',1440)
-        for room in model['rooms']:
-            frame(room['camera'],room['id']+'-'+mode+'.jpg',1152)
+        for room in model['rooms']+model.get('shots',[]):
+            width=1600 if room.get('openHall') or room.get('roomId') else 1152
+            frame(room['camera'],room['id']+'-'+mode+'.jpg',width)
         if mode == 'day':
             bpy.data.collections['Roof'].hide_render = True
             bpy.data.collections['Site'].hide_render = True

@@ -6,6 +6,13 @@ from pathlib import Path
 mode, output = sys.argv[sys.argv.index('--') + 1:]
 scene = bpy.context.scene
 scene.camera = bpy.data.objects['Walkthrough']
+if mode == 'crossing':
+    import json
+    take=json.loads((Path(bpy.data.filepath).parent/'model.json').read_text(encoding='utf8'))['crossing']
+    scene.camera=bpy.data.objects[take['camera']]
+    scene.frame_start=1
+    scene.frame_end=take['frames']
+    scene.render.fps=take['fps']
 if mode == 'night':
     sys.dont_write_bytecode = True
     sys.path.insert(0,str(Path(__file__).resolve().parent))
@@ -22,10 +29,10 @@ for backend in ('OPTIX','CUDA','HIP','METAL','ONEAPI'):
             break
     except (TypeError, RuntimeError):
         pass
-scene.cycles.samples=5
+scene.cycles.samples=18 if mode=='crossing' else 5
 scene.render.use_persistent_data=True
-scene.render.resolution_x=960
-scene.render.resolution_y=540
+scene.render.resolution_x=1280 if mode=='crossing' else 960
+scene.render.resolution_y=720 if mode=='crossing' else 540
 scene.render.resolution_percentage=100
 scene.render.image_settings.file_format='FFMPEG'
 scene.render.ffmpeg.format='MPEG4'

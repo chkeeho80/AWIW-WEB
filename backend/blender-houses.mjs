@@ -59,7 +59,7 @@ export async function createBlenderHouses({directory,think}){
     if(ent.isDirectory()&&uuid.test(ent.name)){
       try{const path=join(directory,ent.name),r=await readJson(join(path,'project.json'));
         houses.set(ent.name,{id:ent.name,plan:readHouse(r.plan),created:r.created,sourceId:r.sourceId||null,interior:r.interior||'original',author:r.author??null,compareId:r.compareId||null,materials:r.materials?readMaterials(r.materials):null,model:await readJson(join(path,'model','model.json')).catch(()=>null),movies:[],error:await readJson(join(path,'error.json')).catch(()=>'')});
-        for(const m of ['day','night'])if(await exists(join(path,m+'.mp4')))houses.get(ent.name).movies.push(m);
+        for(const m of ['day','night','crossing'])if(await exists(join(path,m+'.mp4')))houses.get(ent.name).movies.push(m);
       }catch{/* Preserve unreadable projects on disk. */}
     }
   }
@@ -120,13 +120,13 @@ export async function createBlenderHouses({directory,think}){
             }
             else {
               rooms[room.id]=await designRoom({think,provider:row.author.provider,brief:row.author.brief,
-                room,model,objectId:row.author.objectId,prior:model.designs?.[room.id],signal,continuity:Object.values(rooms).map(r=>({intent:r.intent,palette:r.items.slice(0,4).map(i=>i.color)})),
+                room,model,openRooms:row.author.openRooms,objectId:row.author.objectId,prior:model.designs?.[room.id],signal,continuity:Object.values(rooms).map(r=>({intent:r.intent,palette:r.items.slice(0,4).map(i=>i.color)})),
                 reference:row.sourceId?join(source,room.id+'-day.jpg'):null});
               await atomicJson(cache,rooms[room.id]);
             }
           }
           args=[join(source,'house.blend')];program='./blender-house-author.py';spec=join(temp,'author.json');
-          await writeFile(spec,JSON.stringify({name:row.plan.name,rooms,objectId:row.author.objectId}));
+          await writeFile(spec,JSON.stringify({name:row.plan.name,rooms,objectId:row.author.objectId,openRooms:row.author.openRooms}));
         }else if(row.sourceId){
           const assets=await prepareMaterials(join(directory,'material-cache'),row.materials,signal,stage=>{job.stage=stage;});
           args=[join(directory,row.sourceId,'model','house.blend')];program='./blender-house-finish.py';spec=join(temp,'finish.json');
@@ -144,7 +144,7 @@ export async function createBlenderHouses({directory,think}){
     return view(row);
   }
   function startMovie(row,mode){
-    if(!['day','night'].includes(mode))throw fail(400,'Choose day or night.');
+    if(!['day','night','crossing'].includes(mode)||mode==='crossing'&&!row.model?.crossing)throw fail(400,'Choose a camera route available in this set.');
     if(!row.model)throw fail(409,'Build the house first.');
     if(row.movies.includes(mode)||active?.id===row.id&&active.kind==='movie-'+mode)return view(row);
     const dir=join(directory,row.id);
@@ -213,6 +213,11 @@ export async function createBlenderHouses({directory,think}){
       if(body.roomId&&!room)throw fail(400,'Choose a room in this house.');
       if(body.objectId&&!row.model.designs?.[room?.id]?.items.some(item=>item.id===body.objectId))throw fail(400,'Choose an authored object in this room.');
       const author=authorRequest(body,room,row.model);
+      if(body.openKitchen===true){
+        const peer=room?.kind==='living'&&row.model.rooms.find(k=>k.floor===room.floor&&k.kind==='kitchen'&&k.door[0]*room.door[0]<0&&k.bounds[2]===room.bounds[2]&&k.bounds[3]===room.bounds[3]);
+        if(!peer||body.objectId)throw fail(422,'Choose a complete living room facing a kitchen with matching hall frontage.');
+        author.openRooms=[room.id,peer.id];
+      }
       return admit(body.requestId,{...row.plan,name:name(body.name??(row.plan.name.slice(0,63)+' · '+(room?.name||'Interior')).slice(0,80))},row.id,row.materials,'authored',row.id,author);
     }
     if(action==='materials'&&method==='POST'){
@@ -232,10 +237,11 @@ export async function createBlenderHouses({directory,think}){
     if(action==='movie'&&method==='POST')return {status:202,data:startMovie(row,body.mode)};
     if(!row.model||!['HEAD','GET'].includes(method))throw fail(404,'File unavailable.');
     const dir=join(directory,id);
-    const m=/^tour-(day|night)\.mp4$/.exec(action);
+    const m=/^tour-(day|night|crossing)\.mp4$/.exec(action);
     if(m&&row.movies.includes(m[1]))return {file:{handle:await open(join(dir,m[1]+'.mp4'),'r'),mime:'video/mp4',cacheKey:id+action}};
     const files=new Set(['house.blend','house.glb','exterior-day.jpg','exterior-night.jpg',...row.plan.floors.map((f,i)=>'floor-'+String(i+1).padStart(2,'0')+'.jpg')]);
-    for(const room of row.model.rooms)for(const mode of ['day','night'])files.add(room.id+'-'+mode+'.jpg');
+    for(const room of [...row.model.rooms,...(row.model.shots||[])])for(const mode of ['day','night'])files.add(room.id+'-'+mode+'.jpg');
+    if(row.model.environmentPreview)files.add('environment.jpg');
     for(const id of Object.keys(row.model.designs??{}))files.add(id+'-clay.jpg');
     if(action==='preview'){
       const shot=query.get('shot');
