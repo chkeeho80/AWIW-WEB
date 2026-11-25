@@ -5,7 +5,7 @@
   "sources": [
     {
       "path": "backend/location-blocking.mjs",
-      "sha256": "c550728e6038ee75cd58b35ed4e1b377bcb00e5ec2d600e4bfa4bef54ec5ac16"
+      "sha256": "cecbda056b9aaa6dca82ab0176608ebf0fca23302285caf5d655ad2774867c8b"
     },
     {
       "path": "backend/location-building.mjs",
@@ -741,7 +741,7 @@
     },
     {
       "path": "src/director-location-tours.js",
-      "sha256": "926859f4b72c326e3d40116ae41a11d171f783b58d4652c04b9e5c9ad5d37284"
+      "sha256": "ddc279166d83328c4aa28623a222fd5fcb01315692eb793cd4de94a7e8eff94b"
     },
     {
       "path": "src/director-saved-data.js",
@@ -1309,7 +1309,7 @@
     },
     {
       "path": "src/location-building-controls.js",
-      "sha256": "d4414660c5048f13bbec248a0d48d29c59e9c0e3a76aeb8fb1b0fd028a5af324"
+      "sha256": "40119772a064b6f2bc296cf182506c04c26c9a3fe1384f70ccf2850f282ba46a"
     },
     {
       "path": "src/location-building-view.js",
@@ -1321,7 +1321,7 @@
     },
     {
       "path": "src/location-staging.js",
-      "sha256": "75422b1d4acde4c1b048496d4a65b6ced80583aa9208ce8d3319e781eeae3924"
+      "sha256": "f2a376a72c1c7961ca729d339f6292abacd558ef3f26372a9acb34376926cbd9"
     },
     {
       "path": "src/mcp-operation-approvals.js",
@@ -1828,7 +1828,7 @@
     {
       "path": "public/app/app.js",
       "size": 822817,
-      "sha256": "f309c9c03ed793a133d3f1092a9b45a5b723cdfa47016aab29c96a845de62a40"
+      "sha256": "b177ee64b667dd117c53aaa5ff9efb4724644fe42bf32d473d1dc724cfa16ecf"
     },
     {
       "path": "public/app/chunks/activity-TCCVG45S.js",
@@ -2236,9 +2236,9 @@
       "sha256": "75f2c8b1abe6858be9fa904e8945a27d0996860bad8d16376a6a7419f86ae520"
     },
     {
-      "path": "public/app/chunks/director-location-tours-G2Z5RLWA.js",
-      "size": 105633,
-      "sha256": "496293ff696b92c9e05a904c97a2c2c1d3b434ebfdb12c167a46665acd1fc61b"
+      "path": "public/app/chunks/director-location-tours-B36XSNJV.js",
+      "size": 107740,
+      "sha256": "b5470c24e4636c77c7a2d284401190f3d8dd8c638f5238c77098e49b1b925d1b"
     },
     {
       "path": "public/app/chunks/director-saved-workspace-FSJVVGL2.js",
@@ -2606,7 +2606,7 @@
     "/src/connection-settings.js": "/public/app/chunks/connection-settings-A7Q7K3JH.js",
     "/src/director-canvas.js": "/public/app/chunks/director-canvas-GFGX65XL.js",
     "/src/director-film-workspace.js": "/public/app/chunks/director-film-workspace-KF27TWFP.js",
-    "/src/director-location-tours.js": "/public/app/chunks/director-location-tours-G2Z5RLWA.js",
+    "/src/director-location-tours.js": "/public/app/chunks/director-location-tours-B36XSNJV.js",
     "/src/director-saved-workspace.js": "/public/app/chunks/director-saved-workspace-FSJVVGL2.js",
     "/src/director-sets-3d.js": "/public/app/chunks/director-sets-3d-HKXZCWJS.js",
     "/src/director-sets.js": "/public/app/chunks/director-sets-ZX4MPRHK.js",

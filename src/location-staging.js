@@ -31,7 +31,9 @@ export function mountStage(el,{record:r,L,signal,request,onShoot,report}){
   async function check(){engine=await request(base+'/blender');if(!signal.aborted)show();}
   function show(){
     const b=q('[data-shoot]'),v=spec(),busy=record.state==='blender-take'||record.state==='preparing-blender'||record.state==='building-set';
-    const match=record.takes.find(t=>t.start===v.start&&t.end===v.end&&t.reactAt===v.reactAt&&(t.light||'day')===v.light);
+    const fits=t=>t.start===v.start&&t.end===v.end&&t.reactAt===v.reactAt&&(t.light||'day')===v.light;
+    const selected=record.takes.find(t=>t.id===takes.value&&fits(t));
+    const match=selected||record.takes.find(fits);
     const ready=match?.cameras.includes(v.camera);
     takes.value=match?.id||'';
     const master=q('[data-download-set]'),build=q('[data-build-set]');
@@ -78,7 +80,7 @@ export function mountStage(el,{record:r,L,signal,request,onShoot,report}){
   }
   function updateRoute(){try{perf=stagePerformance(r.plan,spec());q('[data-timing]').textContent=L('실제 동선 '+perf.duration.toFixed(1)+'초 · 10초 편집본 · B는 '+(perf.seated?'소파에 앉아':'서서')+' A를 돌아봅니다.','Full performance '+perf.duration.toFixed(1)+' s · 10 s edit · B turns toward A '+(perf.seated?'from the sofa.':'while standing.'));}catch(e){perf=null;q('[data-timing]').textContent=e.message;}draw();show();}
   function update(next){record=next;const ids=next.takes.map(t=>t.id+':'+t.cameras.join(',')).join('|');
-    if(ids!==known||!takes.options.length){const old=takes.value;known=ids;takes.replaceChildren(new Option(L('새 촬영','New take'),''),...next.takes.map(t=>new Option(roomName(t.start)+' → '+roomName(t.end)+' · B '+t.reactAt+' s · '+(t.light==='night'?L('밤','Night'):L('낮','Day')),t.id)));takes.value=old;}
+    if(ids!==known||!takes.options.length){const old=takes.value;known=ids;takes.replaceChildren(new Option(L('새 촬영','New take'),''),...next.takes.map(t=>new Option(roomName(t.start)+' → '+roomName(t.end)+' · B '+t.reactAt+' s · '+(t.light==='night'?L('밤','Night'):L('낮','Day'))+(t.revision?'':L(' · 초안',' · draft')),t.id)));takes.value=old;}
     const busy=next.state==='preparing-blender';if(previousBusy&&!busy)void check().catch(report);previousBusy=busy;show();}
   function stop(){cancelAnimationFrame(raf);raf=0;q('[data-play-route]').textContent=L('동선 미리보기','Preview blocking');}
   listen('[data-play-route]','click',()=>{if(raf)return stop();if(!perf)return;if(frame===239)frame=0;
@@ -90,7 +92,10 @@ export function mountStage(el,{record:r,L,signal,request,onShoot,report}){
   async function submit(path,body){pending=true;show();try{await onShoot(path,body);}catch(e){report(e);}finally{pending=false;if(!signal.aborted)show();}}
   listen('[data-build-set]','click',()=>submit('build-set',{}));
   listen('[data-shoot]','click',()=>submit('stage-take',spec()));listen('[data-install]','click',()=>submit('prepare-blender',{}));
-  options(record.pendingTake||record.takes[0]);stop();updateRoute();update(record);void check().catch(report);
+  const query=new URLSearchParams(location.hash.split('?')[1]);
+  const linked=record.takes.find(t=>t.id===query.get('take'));
+  options(linked||record.pendingTake||record.takes[0]);if(linked?.cameras.includes(query.get('camera')))camera.value=query.get('camera');
+  stop();updateRoute();update(record);void check().catch(report);
   const observer=new ResizeObserver(draw);observer.observe(el);
   signal.addEventListener('abort',()=>{cancelAnimationFrame(raf);observer.disconnect();const v=q('video');if(v){v.removeAttribute('src');v.load();}},{once:true});
   return {update};

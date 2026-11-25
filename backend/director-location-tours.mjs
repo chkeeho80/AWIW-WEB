@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { randomUUID } from 'node:crypto';
 import sharp from 'sharp';
 import { SAMPLE, lakesidePlan } from './location-building.mjs';
-import {blenderBinary,canInstall,installBlender,masterSet,filmTake,takeDescription} from './location-blender.mjs';
+import {blenderBinary,canInstall,installBlender,masterSet,renderStill,stillDescription,filmTake,takeDescription} from './location-blender.mjs';
 import {stageOptions,CAMERAS} from './location-blocking.mjs';
 import { recordPhotoTour } from './location-photo-film.mjs';
 import { panoramaFrame } from './location-panorama.mjs';
@@ -69,7 +69,7 @@ export async function createLocationTours({directory,think,storyById,startImage,
   const getStory=id=>{const s=storyById(id);if(!s)throw error(404,'Story bible not found.');return s;};
   const summary=r=>({id:r.id,name:r.plan?.name||r.prompt,storyId:r.storyId,boardId:r.boardId,ready:Boolean(r.ready),videos:r.buildingVideos||{},legacyVideos:r.videos||{},sample:r.id===SAMPLE,created:r.created});
   const list=()=>Array.from(records.values(),summary).sort((a,b)=>(b.created||'').localeCompare(a.created||'')||a.id.localeCompare(b.id));
-  function view(r){const job=jobs.get(r.id);return {...summary(r),plan:r.plan,photos:r.photos,photoVideos:r.photoVideos||{},master:r.master||r.takes?.[0]?.set||null,takes:r.takes||[],pendingTake:r.pendingTake||null,panoramas:[...available(r)],pendingPanoramas:Object.keys(r.panoramaJobs||{}),required:r.plan?surfaces(r.plan).length:0,
+  function view(r){const job=jobs.get(r.id);return {...summary(r),plan:r.plan,photos:r.photos,photoVideos:r.photoVideos||{},stills:r.stills||[],master:r.master||r.takes?.[0]?.set||null,takes:r.takes||[],pendingTake:r.pendingTake||null,panoramas:[...available(r)],pendingPanoramas:Object.keys(r.panoramaJobs||{}),required:r.plan?surfaces(r.plan).length:0,
     completedSurfaces:Object.values(r.panels||{}).reduce((sum,v)=>sum+v,0),state:job?.stage||(r.error?'failed':r.ready?'ready':'paused'),progress:job?.progress||null,error:r.error};}
   function checks() {if(jobs.size>=2)throw error(409,'Two tours are already being prepared. Wait for one to finish.');}
   function job(r,stage,work) {
@@ -239,12 +239,15 @@ export async function createLocationTours({directory,think,storyById,startImage,
       if(jobs.has(id))throw error(409,'This location is busy.');
       return {status:202,data:job(r,'preparing-blender',(_,signal)=>installBlender(signal))};
     }
+    if(action==='blender-frame'&&method==='POST')return {status:202,data:shootStill(id,body).view};
     if(action==='build-set'&&method==='POST')return {status:202,data:buildSet(id)};
     if(action==='stage-take'&&method==='POST')return {status:202,data:stageTake(id,body)};
     if(method==='POST'&&action==='photo-video')return {status:202,data:photoVideo(id,body.mode)};
     if(method==='POST'&&action==='photograph')return {status:202,data:photograph(id,body)};
     if(method==='POST'&&action==='video')return {status:202,data:video(id,body.mode)};
     if(['GET','HEAD'].includes(method)&&action){
+      const still=/^still-([a-f0-9]{20})\.jpg$/.exec(action);
+      if(still&&r.stills?.some(s=>s.id===still[1]))return {file:{handle:await open(join(folder(r),'takes',action),'r'),mime:'image/jpeg',cacheKey:id+action}};
       const take=/^(set|take)-([a-f0-9]{20})(?:-(edit|follow|reverse))?\.(mp4|blend)$/.exec(action);
       if(take){
         const [,kind,key,camera,ext]=take;
@@ -263,6 +266,27 @@ export async function createLocationTours({directory,think,storyById,startImage,
       return {file:{handle:await open(join(folder(r),film||action),'r'),mime:photo?'image/jpeg':'video/mp4',cacheKey:id+'-'+action}};
     }
     throw error(405,'Unsupported location tour action.');
+  }
+  function shootStill(id,body){
+    const r=owned(id);
+    if(!r.ready)throw error(409,'Finish preparing the location first.');
+    const still=stillDescription(r,body);
+    if(r.stills?.some(s=>s.id===still.id))return {view:view(r),id:still.id,done:Promise.resolve()};
+    const active=jobs.get(id);
+    if(active?.stillId===still.id)return {view:view(r),id:still.id,done:active.done};
+    if(active)throw error(409,'Wait for the current location job to finish.');
+    if((r.stills?.length||0)>=500)throw error(409,'This location has reached its saved still limit.');
+    const status=job(r,'blender-still',async(j,signal)=>{
+      j.stillId=still.id;
+      const result=await renderStill({r,folder:folder(r),signal,body});
+      r.master=result.set;(r.stills??=[]).unshift(result);
+    });
+    return {view:status,id:still.id,done:jobs.get(id).done};
+  }
+  async function stillFrame(id,body){
+    const task=shootStill(id,body);await task.done;
+    const r=owned(id);if(!r.stills?.some(s=>s.id===task.id))throw error(409,r.error||'The still was interrupted.');
+    return readFile(join(folder(r),'takes','still-'+task.id+'.jpg'));
   }
   function buildSet(id){
     const r=owned(id);
@@ -301,5 +325,5 @@ export async function createLocationTours({directory,think,storyById,startImage,
     return readFile(join(folder(r),'takes','take-'+row.id+'-'+camera+'.mp4'));
   }
   async function movie(id,mode){const r=owned(id);if(!['day','night'].includes(mode)||!(r.buildingVideos?.[mode]||r.videos[mode]))throw error(409,'Record the tour in this lighting first.');return readFile(join(folder(r),(r.buildingVideos?.[mode]?'building-':'')+mode+'.mp4'));}
-  return {handle,list,movie,buildSet,stageTake,takeMovie,photograph,photoFrame,photoVideo,photoMovie,view:id=>view(owned(id)),create,video,frame,count:()=>jobs.size,async close(){for(const j of jobs.values())j.controller.abort();await Promise.allSettled([...jobs.values()].map(j=>j.done));}};
+  return {handle,list,movie,stillFrame,buildSet,stageTake,takeMovie,photograph,photoFrame,photoVideo,photoMovie,view:id=>view(owned(id)),create,video,frame,count:()=>jobs.size,async close(){for(const j of jobs.values())j.controller.abort();await Promise.allSettled([...jobs.values()].map(j=>j.done));}};
 }

@@ -2821,9 +2821,9 @@ export async function createDirectorCanvas({ lipsync = null, dynamicVram = null,
       await apply(boardId,{revision:owned(boardId).revision,ops:[{op:'add',ref:'location',kind:'video',title:tour.name+' · '+mode,fileId:file.fileId,ratio:'16:9'}]});
       return tour;
     }
-    if(!['frame','photo-frame'].includes(action.action))throw fail(400,'Unknown location tour action.');
-    const bytes=action.action==='photo-frame'?await tours.photoFrame(tour.id,action):await tours.frame(tour.id,mode,action.stop,action.yaw);
-    const file=await keepFile(boardId,bytes,'image/png',tour.name+' · '+mode+'.png');
+    if(!['frame','photo-frame','blender-frame'].includes(action.action))throw fail(400,'Unknown location tour action.');
+    const bytes=action.action==='blender-frame'?await tours.stillFrame(tour.id,action):action.action==='photo-frame'?await tours.photoFrame(tour.id,action):await tours.frame(tour.id,mode,action.stop,action.yaw);
+    const file=await keepFile(boardId,bytes,action.action==='blender-frame'?'image/jpeg':'image/png',tour.name+' · '+mode+(action.action==='blender-frame'?'.jpg':'.png'));
     await apply(boardId,{revision:owned(boardId).revision,ops:[{op:'add',ref:'location',kind:'image',title:tour.name+' · '+action.stop+' · '+mode,fileId:file.fileId,ratio:'16:9'}]});
     return tour;
   }
