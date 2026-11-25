@@ -49,7 +49,7 @@ export async function createBlenderHouses({directory,think}){
   for(const ent of await readdir(directory,{withFileTypes:true})){
     if(ent.isDirectory()&&uuid.test(ent.name)){
       try{const path=join(directory,ent.name),r=await readJson(join(path,'project.json'));
-        houses.set(ent.name,{id:ent.name,plan:readHouse(r.plan),created:r.created,sourceId:r.sourceId||null,materials:r.materials?readMaterials(r.materials):null,model:await readJson(join(path,'model','model.json')).catch(()=>null),movies:[],error:await readJson(join(path,'error.json')).catch(()=>'')});
+        houses.set(ent.name,{id:ent.name,plan:readHouse(r.plan),created:r.created,sourceId:r.sourceId||null,interior:r.interior||'original',compareId:r.compareId||null,materials:r.materials?readMaterials(r.materials):null,model:await readJson(join(path,'model','model.json')).catch(()=>null),movies:[],error:await readJson(join(path,'error.json')).catch(()=>'')});
         for(const m of ['day','night'])if(await exists(join(path,m+'.mp4')))houses.get(ent.name).movies.push(m);
       }catch{/* Preserve unreadable projects on disk. */}
     }
@@ -82,7 +82,7 @@ export async function createBlenderHouses({directory,think}){
     const dir=join(directory,row.id);
     begin(row.id,'building',async(job,signal)=>{
       await mkdir(dir,{recursive:true});
-      if(isNew)await atomicJson(join(dir,'project.json'),{plan:row.plan,created:row.created,sourceId:row.sourceId,materials:row.materials});
+      if(isNew)await atomicJson(join(dir,'project.json'),{plan:row.plan,created:row.created,sourceId:row.sourceId,interior:row.interior,compareId:row.compareId,materials:row.materials});
       row.error='';await atomicJson(join(dir,'error.json'),'');
       const temp=await mkdtemp(join(dir,'build-'));
       try{
@@ -92,7 +92,7 @@ export async function createBlenderHouses({directory,think}){
         if(row.sourceId){
           const assets=await prepareMaterials(join(directory,'material-cache'),row.materials,signal,stage=>{job.stage=stage;});
           args=[join(directory,row.sourceId,'model','house.blend')];program='./blender-house-finish.py';spec=join(temp,'finish.json');
-          await writeFile(spec,JSON.stringify({assets,name:row.plan.name}));
+          await writeFile(spec,JSON.stringify({assets,name:row.plan.name,interior:row.interior}));
         }
         await runBlenderProcess(bin,['-b','--disable-autoexec',...args,'--python-exit-code','7','-P',script(program),'--',spec],signal,line=>{
           if(line.startsWith('HOUSE '))job.stage=line.slice(6);
@@ -122,19 +122,19 @@ export async function createBlenderHouses({directory,think}){
     });
     return view(row);
   }
-  async function admit(key,plan,sourceId=null,materials=null){
+  async function admit(key,plan,sourceId=null,materials=null,interior='original',compareId=null){
     if(typeof key!=='string'||!uuid.test(key))throw fail(400,'Missing project request ID.');
     function retained(){
       const row=houses.get(key);
       if(!row)return null;
-      if((row.sourceId||null)!==sourceId||JSON.stringify(row.plan)!==JSON.stringify(plan)||JSON.stringify(row.materials||null)!==JSON.stringify(materials))throw fail(409,'That request belongs to a different build.');
+      if(row.interior!==interior||row.compareId!==compareId||(row.sourceId||null)!==sourceId||JSON.stringify(row.plan)!==JSON.stringify(plan)||JSON.stringify(row.materials||null)!==JSON.stringify(materials))throw fail(409,'That request belongs to a different build.');
       return {data:view(row)};
     }
     const existing=retained();if(existing)return existing;
     await engine();
     const raced=retained();if(raced)return raced;
     if(closing||active)throw fail(409,'Wait until Blender is ready.');
-    const row={id:key,created:new Date().toISOString(),plan,sourceId,materials,model:null,movies:[],error:''};
+    const row={id:key,created:new Date().toISOString(),plan,sourceId,materials,interior,compareId,model:null,movies:[],error:''};
     houses.set(key,row);return {status:202,data:startBuild(row,true)};
   }
   async function handle({path,method,body={},signal,query=new URLSearchParams()}){
@@ -143,7 +143,7 @@ export async function createBlenderHouses({directory,think}){
     if(extra!==undefined)throw fail(404,'Unknown Blender resource.');
     if(!id&&method==='GET'&&query.get('view')==='canvas'){
       const rows=[...houses.values()].sort((a,b)=>b.created.localeCompare(a.created)).slice(0,16);
-      return {data:{items:rows.map(r=>({id:r.id,name:r.plan.name,state:view(r).state,materials:r.materials||undefined,
+      return {data:{items:rows.map(r=>({id:r.id,name:r.plan.name,state:view(r).state,materials:r.materials||undefined,interior:r.interior,
         rooms:r.model?.rooms.map(({id,name,floor})=>({id,name,floor:floor+1})),movies:r.movies}))}};
     }
     if(!id&&method==='GET')return {data:{ready:Boolean(await blenderBinary()),canInstall,busy:active?.kind||null,items:[...houses.values()].sort((a,b)=>b.created.localeCompare(a.created)).map(r=>({id:r.id,name:r.plan.name,state:view(r).state,created:r.created}))}};
@@ -168,8 +168,13 @@ export async function createBlenderHouses({directory,think}){
       if(!row.model)throw fail(409,'Finish the source project first.');
       const source=houses.get(row.sourceId||row.id);
       if(!source?.model)throw fail(409,'The original Blender master is unavailable.');
-      const plan={...source.plan,name:name(body.name??(source.plan.name.slice(0,68)+' · PBR'))};
-      return admit(body.requestId,plan,source.id,readMaterials(body.materials));
+      const interior=body.interior??row.interior;
+      if(!['original','studio'].includes(interior))throw fail(400,'Choose original or studio furnishings.');
+      const plan={...source.plan,name:name(body.name??(source.plan.name.slice(0,62)+(interior==='studio'?' · Studio':' · PBR')))};
+      const inherited=interior==='studio'?row.materials:null;
+      const palette=readMaterials(body.materials??inherited??undefined);
+      const compareId=interior==='studio'||row.interior==='studio'?row.id:null;
+      return admit(body.requestId,plan,source.id,palette,interior,compareId);
     }
     if(action==='resume'&&method==='POST')return {status:202,data:startBuild(row,false)};
     if(action==='movie'&&method==='POST')return {status:202,data:startMovie(row,body.mode)};

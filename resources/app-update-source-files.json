@@ -230,15 +230,21 @@
       "text": true
     },
     {
+      "path": "backend/blender_house_interiors.py",
+      "sha256": "4bb1e86fa592e1a96ce3c4fe03131189eb3e20144587b7c2b8caaad220230276",
+      "size": 27017,
+      "text": true
+    },
+    {
       "path": "backend/blender_house_preview.py",
-      "sha256": "73f4fdd5ee6fed9c3c6153a09087a5f7beda96fd884b22fa5cd899f7fd7a5901",
-      "size": 1608,
+      "sha256": "81d6ed75be64fa13396f1966518481e0445f6d613477e2d10bac62ad840f6ac6",
+      "size": 1985,
       "text": true
     },
     {
       "path": "backend/blender-house-finish.py",
-      "sha256": "413b0a739622a334d926cb4ec6e826ab0a60aa864553b695beefa7518a03d3f5",
-      "size": 9081,
+      "sha256": "c4edcbb5ab953378497d54cef841ecae46e1ae026d4c1e0386464b9f31050769",
+      "size": 9344,
       "text": true
     },
     {
@@ -255,8 +261,8 @@
     },
     {
       "path": "backend/blender-houses.mjs",
-      "sha256": "9a98046c75b3832ee3cc7850b00fc929e23065939c893804ba59b1a79fb1ddf4",
-      "size": 13023,
+      "sha256": "d1a208c43699920076048e76ce91077763b7cd8704e1117daa645db3d4994d69",
+      "size": 13683,
       "text": true
     },
     {
@@ -1809,8 +1815,8 @@
     },
     {
       "path": "backend/director-canvas-ai.mjs",
-      "sha256": "aee9cecc4fcc69ff44937be1e4e13ae62a307b517073dd8a9bbf83ef37f2a457",
-      "size": 141345,
+      "sha256": "4277fe05f3f92ac5a430a5232523bfa515352e56d52e0698b76bf7c07e1de903",
+      "size": 141694,
       "text": true
     },
     {
@@ -1893,8 +1899,8 @@
     },
     {
       "path": "backend/director-canvas.mjs",
-      "sha256": "de7f6498e8764fdb802da65aea6f620dcefc5ca7abb76df92fb26b005ad44876",
-      "size": 462282,
+      "sha256": "5273c38497efeed2d29ff111ef438650c1de53410930fc10c658fcffe7e5d067",
+      "size": 462307,
       "text": true
     },
     {
@@ -4233,8 +4239,8 @@
     },
     {
       "path": "mcp/app-blender-tools.mjs",
-      "sha256": "e45365523697ed80dddbe5eb525617fedb7baee8543448d6ab44264c8f008639",
-      "size": 4695,
+      "sha256": "c005eefd59048d29dd1eabe3176f60c557273aad00c7c8327a7351f1185738c1",
+      "size": 4883,
       "text": true
     },
     {
@@ -4923,7 +4929,7 @@
     },
     {
       "path": "public/app/app.js",
-      "sha256": "e9a2e8ac043f18634d4db7fd9826e021437a7ad02fb583061b3ec45515b6408e",
+      "sha256": "4f90516b31fb07d4fefcf2d709a1e76a43d3ebf8a6361dfc1d73564f5337b505",
       "size": 823389,
       "text": false
     },
@@ -4952,15 +4958,15 @@
       "text": false
     },
     {
-      "path": "public/app/chunks/blender-house-view-EDFMZZDY.js",
-      "sha256": "0d35bd9b1c6171141fda38c304332e282bf902e0e13b3191fc04402d3b2ee515",
-      "size": 4936,
+      "path": "public/app/chunks/blender-house-view-MDW2WDJF.js",
+      "sha256": "653f5e9e16784d62a60c2ffa4550e16468f275e66af732747d9ad56e9e9a6e7b",
+      "size": 5027,
       "text": false
     },
     {
-      "path": "public/app/chunks/blender-houses-HGBHUXRJ.js",
-      "sha256": "c7805292eaf0c2c9ee0167343cb7ae18eb10d3a6cef23e5a28e3545e6223e806",
-      "size": 15808,
+      "path": "public/app/chunks/blender-houses-LBF2TR7W.js",
+      "sha256": "4f4552ceb2942af44907751540745d9bff18bf454cf52ea9f563f38e378fd3f7",
+      "size": 16270,
       "text": false
     },
     {
@@ -5529,7 +5535,7 @@
     },
     {
       "path": "public/app/manifest.json",
-      "sha256": "0da8a4d54e68a223468ec5646e413032fd4db79c593505eb02b7a24807c10294",
+      "sha256": "b4026f41ce5f90c0089786562cf70fa5b9d210c5d7c2c3ae1d64c20a534698fb",
       "size": 92480,
       "text": false
     },
@@ -6345,8 +6351,8 @@
     },
     {
       "path": "public/media/location-tour/NOTICE",
-      "sha256": "c1267e20852d77e16afb24fce257171776cb1926bfd15b28ab485425ec47e43e",
-      "size": 746,
+      "sha256": "db6d8f437285aa0f44394bf93e701ef0f9528558d929a31760a1d6c277b02ddd",
+      "size": 918,
       "text": true
     },
     {
@@ -6554,6 +6560,18 @@
       "text": true
     },
     {
+      "path": "public/media/location-tour/props/bananas.glb",
+      "sha256": "a592eb760817dec62d967a553266216ae4578ffd1a6640304407335d2bbf84d5",
+      "size": 1478648,
+      "text": false
+    },
+    {
+      "path": "public/media/location-tour/props/ceramic_vase_03.glb",
+      "sha256": "205f7299066fb5ad489613bba93e0dd6ec2ceddadb9ae035f77d07c64e9a79e9",
+      "size": 695676,
+      "text": false
+    },
+    {
       "path": "public/media/location-tour/props/coffee_table_round_01-0.webp",
       "sha256": "26b9241d713b646b965c11aed909397c24a797a609569001fb7344fd86f2cc79",
       "size": 13994,
@@ -6731,6 +6749,12 @@
       "path": "public/media/location-tour/props/vintage_day_bed.glb",
       "sha256": "ddde22f706c9c8aeb9bd133fbe2ce8ffe6fb0a7d0490594ceb6609039b456009",
       "size": 81960,
+      "text": false
+    },
+    {
+      "path": "public/media/location-tour/props/vintage_electric_kettle.glb",
+      "sha256": "405c1f962e9dd56bc320fe62462310008fe3445ba0f9c921db38e5c8377feddc",
+      "size": 1133716,
       "text": false
     },
     {
@@ -10245,8 +10269,8 @@
     },
     {
       "path": "src/blender-house-view.js",
-      "sha256": "9c9d451603b7dcd0c285ff5dd18c7783be2e79ac91bbc0dc03e0a66adf7a6571",
-      "size": 6966,
+      "sha256": "c3e768f19fdd263b1327927940df40044b86b147c1e1678af0f67fa7141459ec",
+      "size": 7060,
       "text": true
     },
     {
@@ -10257,8 +10281,8 @@
     },
     {
       "path": "src/blender-houses.js",
-      "sha256": "33a169272f630c658b48ba441491c5c058af0f082bd0355e5afe584ea5fb2753",
-      "size": 20138,
+      "sha256": "68101b884316ac1e5d0e1225f46ac12f7953113aeb711b803ecb9cf7ca6fadad",
+      "size": 20683,
       "text": true
     },
     {

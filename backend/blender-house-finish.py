@@ -164,6 +164,12 @@ if 'environment' in assets:
     glazing.inputs['Roughness'].default_value = .035
     glazing.inputs['IOR'].default_value = 1.45
 
+if settings.get('interior') == 'studio':
+    print('HOUSE interior furnishings', flush=True)
+    from blender_house_interiors import furnish_scene
+    model['interior'] = furnish_scene(model, materials)
+    scene['AWIW interior'] = json.dumps(model['interior'])
+
 scene['AWIW finishes'] = json.dumps({k:{n:v for n,v in a.items() if n!='files'} for k,a in assets.items()})
 scene['House title'] = settings['name']
 prefs = bpy.context.preferences.addons['cycles'].preferences
