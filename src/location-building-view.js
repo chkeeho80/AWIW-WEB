@@ -3,13 +3,13 @@ import { GLTFLoader } from './vendor/GLTFLoader.js';
 import {RISE,HEIGHT,HALL} from '../backend/location-building.mjs';
 
 const ASSETS='/public/media/location-tour/';
-export async function openBuilding(canvas,model,{photos={},width=1000,height=600}={}){
+export async function openBuilding(canvas,model,{photos={},width=1000,height=600,fov=62}={}){
   const renderer=new T.WebGLRenderer({canvas,antialias:true,preserveDrawingBuffer:true,powerPreference:'high-performance'});
-  try{return await setup(renderer,model,photos,width,height);}
+  try{return await setup(renderer,model,photos,width,height,fov);}
   catch(error){renderer.dispose();renderer.forceContextLoss();throw error;}
 }
-async function setup(renderer,b,photos,width,height){
-  const scene=new T.Scene(),camera=new T.PerspectiveCamera(62,width/height,.055,550);
+async function setup(renderer,b,photos,width,height,fov){
+  const scene=new T.Scene(),camera=new T.PerspectiveCamera(fov,width/height,.055,550);
   renderer.setSize(width,height,false);renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;
   renderer.toneMapping=T.ACESFilmicToneMapping;
   const loader=new T.TextureLoader(),textures=new Set(),materials=new Set();

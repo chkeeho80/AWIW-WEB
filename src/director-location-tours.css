@@ -36,3 +36,8 @@ html[data-studio-page="location-tours"] #location-tour-content { height:100%; ov
 .lt-workspace [aria-pressed="true"] {background:#d8f56a;color:#1b2112;}
 .lt-workspace [data-guide] {font-size:.85rem;color:var(--muted,#aaa);margin:7px 0 12px;}
 .lt-workspace [data-markers] [hidden] {display:none;}
+.lt-photo-nav {position:absolute;left:50%;bottom:12px;transform:translateX(-50%);display:flex;align-items:center;gap:7px;background:#191b1bdc;color:white;padding:3px;border-radius:7px;white-space:nowrap;}
+.lt-workspace .lt-photo-nav button {padding:3px 10px;background:transparent;border:0;color:white;}
+.lt-workspace [data-photo-note] {margin:8px 0;font-size:.85rem;color:var(--muted,#aaa);}
+.lt-workspace [data-photo-room] {max-width: min(100%,24em);}
+.lt-workspace [data-player] > .lt-toolbar:first-child {margin:8px 0;}

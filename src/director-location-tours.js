@@ -1,13 +1,14 @@
 import {getLocale} from './i18n.js';
 import {newComposerEnvironment} from './composer-execution-environment.js';
 import {SAMPLE} from '../backend/location-building.mjs';
+import {mountRoomPhotos} from './location-photo-view.js';
 import {mountBuilding} from './location-building-controls.js';
 
 const base='/api/canvas/location-tours';
 const label=(ko,en)=>getLocale()==='ko'?ko:en;
 export function createLocationTourPage({escapeHtml:esc}) {
   let host,life,selected,record,mode,poll,epoch=0,viewLife,viewKey,viewState;
-  let envs=[],places=[],items=[];
+  let envs=[],places=[],items=[],tab,photoPanel;
   const at=selector=>host?.querySelector(selector);
   async function request(path,body) {
     const r=await fetch(path,{signal:life.signal,method:body?'POST':'GET',headers:{'x-awiw-request':'1',...(body?{'Content-Type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{})});
@@ -16,18 +17,30 @@ export function createLocationTourPage({escapeHtml:esc}) {
   const button=(act,str)=>`<button type="button" data-act="${act}">${esc(str)}</button>`;
   const error=e=>{if(at('[data-error]')&&e.name!=='AbortError')at('[data-error]').textContent=e.message;};
   async function viewer(r){
-    const key=r.id+'|'+r.ready;if(viewKey===key)return;viewKey=key;
+    if(!tab)tab=r.panoramas?.length?'photo':'model';
+    const isPhoto=tab==='photo';
+    for(const b of host.querySelectorAll('[data-lt-tab]'))b.setAttribute('aria-pressed',b.dataset.ltTab===tab);
+    at('[data-movies]').hidden=isPhoto;
+    const key=r.id+'|'+r.ready+'|'+tab;if(viewKey===key){photoPanel?.update(r);return;}viewKey=key;photoPanel=null;
     viewLife?.abort();viewLife=new AbortController();const signal=viewLife.signal;
-    const player=at('[data-player]');player.innerHTML=playerHTML();player.hidden=false;
+    const player=at('[data-player]');player.innerHTML=isPhoto?photoHTML():playerHTML();player.hidden=false;
+    if(isPhoto){
+      photoPanel=mountRoomPhotos(player,{label,signal,report:error,generate:async(stop,light,film=false)=>{
+        const token=epoch;
+        await request(base+'/'+r.id+(film?'/photo-video':'/photograph'),{stop,mode:light,...newComposerEnvironment(envs)});
+        if(token===epoch){clearTimeout(poll);await refresh(token);}
+      }});
+      photoPanel.update(r);return;
+    }
     try{await mountBuilding(player,r,{label,escapeHtml:esc,signal,previous:viewState,remember:s=>{viewState=s;},modeChanged:m=>{mode=m;status(record);},report:error});}
     catch(e){if(!signal.aborted){viewKey=null;throw e;}}
   }
   const stage=r=>({planning:label('층과 방 설계 중','Planning floors and rooms'),photographing:label('표면 이미지 생성 중','Generating photographic surfaces'),
-    paused:label('준비 일시 중지','Preparation paused'),failed:label('작업 중단','Job stopped'),'filming-day':label('낮 영상 기록 중','Recording daylight video'),'filming-night':label('밤 영상 기록 중','Recording night video')})[r.state]||'';
+    'photo-film-day':label('낮 실사 영상 제작 중','Recording daylight photographs'),'photo-film-night':label('밤 실사 영상 제작 중','Recording night photographs'),'room-photography':label('방 실사 촬영 중','Photographing rooms'),paused:label('준비 일시 중지','Preparation paused'),failed:label('작업 중단','Job stopped'),'filming-day':label('낮 영상 기록 중','Recording daylight video'),'filming-night':label('밤 영상 기록 중','Recording night video')})[r.state]||'';
   function status(r){
     const target=at('[data-status]'),p=r.progress;
     target.textContent=[stage(r),r.ready?'':r.plan?`${r.completedSurfaces} / ${r.required*6}`:null,p?.name,p?.total?Math.floor(100*p.frame/p.total)+'%':'',r.error].filter(Boolean).join(' · ');
-    const isBusy=['planning','photographing','filming-day','filming-night'].includes(r.state);
+    const isBusy=['planning','photographing','filming-day','filming-night','room-photography','photo-film-day','photo-film-night'].includes(r.state);
     at('[data-act="resume"]').hidden=r.ready||isBusy;at('[data-act="pauseJob"]').hidden=!isBusy;
     for(const m of ['day','night']) {
       const a=at('[data-film="'+m+'"]');a.hidden=!r.videos[m];if(r.videos[m])a.href=base+'/'+r.id+'/building-'+m+'.mp4';
@@ -50,7 +63,7 @@ export function createLocationTourPage({escapeHtml:esc}) {
     if(r.plan)await viewer(r);
   }
   function select(id){
-    ++epoch;clearTimeout(poll);viewLife?.abort();selected=id;record=null;viewKey=null;viewState=null;mode='day';
+    ++epoch;clearTimeout(poll);viewLife?.abort();selected=id;record=null;viewKey=null;viewState=null;tab=null;photoPanel=null;mode='day';
     const saved=at('[data-recording]');saved.open=false;saved.hidden=true;const video=saved.querySelector('video');if(video.hasAttribute('src')){video.removeAttribute('src');video.load();}
     at('[data-player]').hidden=true;at('[data-detail]').hidden=!id;at('[data-create]').hidden=Boolean(id);at('[data-error]').textContent='';library();
     if(id)void refresh(epoch).catch(error);
@@ -77,6 +90,15 @@ export function createLocationTourPage({escapeHtml:esc}) {
       if(token===epoch){clearTimeout(poll);await refresh(token);}
     }
   }
+  function photoHTML(){return `<div class="lt-row lt-toolbar">
+    <select data-photo-room aria-label="${label('촬영 위치','Camera position')}"></select>
+    <select data-photo-light aria-label="${label('촬영 조명','Photographic lighting')}"><option value="day">${label('낮','Day')}</option><option value="night">${label('밤','Night')}</option></select>
+    <label class="lt-route"><input type="checkbox" data-photo-guide>${label('같은 구도의 3D 원본','Compare 3D source')}</label></div>
+    <div class="lt-view" hidden><canvas tabindex="0" aria-label="${label('360도 실사 사진','360-degree photograph')}"></canvas>
+    <nav class="lt-photo-nav" aria-label="${label('방 이동','Move between rooms')}"><button type="button" data-photo-prev aria-label="${label('이전 방','Previous room')}">←</button><span data-photo-position></span><button type="button" data-photo-next aria-label="${label('다음 방','Next room')}">→</button></nav></div>
+    <p data-photo-note role="status"></p><div class="lt-row">
+    <button type="button" data-photo-make>${label('이 방 실사 촬영','Photograph room')}</button><button type="button" data-photo-all>${label('미촬영 방 모두 촬영','Photograph remaining rooms')}</button>
+    <button type="button" data-photo-save>${label('현재 구도 PNG','Save current view')}</button><a data-panorama-file download hidden>${label('360° 사진 받기','Download 360° photo')}</a><button type="button" data-photo-film>${label('실사 투어 영상 만들기','Record photo tour')}</button><a data-photo-video download hidden>${label('실사 투어 MP4','Photo tour MP4')}</a></div>`;}
   function playerHTML(){return `<div class="lt-view"><canvas tabindex="0" aria-label="${label('3D 장소 투어','3D location tour')}"></canvas><div data-markers></div><output data-position></output>
        <div data-pad hidden>${[['w','↑'],['a','←'],['s','↓'],['d','→']].map(([k,t],i)=>'<button aria-label="'+[label('전진','Forward'),label('왼쪽','Left'),label('후진','Back'),label('오른쪽','Right')][i]+'" data-step="'+k+'">'+t+'</button>').join('')}</div></div>
        <div class="lt-row lt-toolbar"><button data-overview>${label('층별 모형','Floor model')}</button><button data-enter>${label('직접 걷기','Walk inside')}</button><button data-play>${label('플라이바이 재생','Play flyby')}</button><select data-stops aria-label="${label('방으로 이동','Enter a room')}"></select>
@@ -91,12 +113,13 @@ export function createLocationTourPage({escapeHtml:esc}) {
       <label>${label('장소와 촬영 동선','Location brief')}<textarea data-prompt maxlength="2500" rows="3" placeholder="${label('예: 호숫가 2층 주택. 1층에 거실과 주방, 2층에 침실과 서재','A lakeside house with a kitchen downstairs and a study upstairs')}"></textarea></label>
       <div class="lt-row"><select data-provider aria-label="AI"><option value="claude">Claude</option><option value="codex">Codex</option><option value="gemini">Gemini</option><option value="grok">Grok</option></select>${button('create',label('장소 생성','Generate location'))}</div></form>
       <article data-detail hidden><h2 data-name></h2><p data-status role="status"></p>${button('resume',label('이어서 준비','Resume preparation'))}${button('pauseJob',label('작업 멈추기','Pause job'))}
-      <div data-player hidden></div><div class="lt-row">${button('film',label('투어 영상 만들기','Record tour'))}
+      <div class="lt-row lt-toolbar"><button type="button" data-lt-tab="photo">${label('실사 투어','Photo tour')}</button><button type="button" data-lt-tab="model">${label('3D 세트','3D set')}</button></div>
+      <div data-player hidden></div><div data-movies><div class="lt-row">${button('film',label('투어 영상 만들기','Record tour'))}
       <a data-film="day" download hidden>${label('낮 MP4','Day MP4')}</a><a data-film="night" download hidden>${label('밤 MP4','Night MP4')}</a>
-      <a data-legacy="day" download hidden>${label('이전 낮 영상','Earlier day recording')}</a><a data-legacy="night" download hidden>${label('이전 밤 영상','Earlier night recording')}</a></div><details data-recording hidden><summary>${label('녹화 영상 보기','Watch recording')}</summary><video controls playsinline preload="metadata"></video></details></article>
+      <a data-legacy="day" download hidden>${label('이전 낮 영상','Earlier day recording')}</a><a data-legacy="night" download hidden>${label('이전 밤 영상','Earlier night recording')}</a></div><details data-recording hidden><summary>${label('녹화 영상 보기','Watch recording')}</summary><video controls playsinline preload="metadata"></video></details></div></article>
       <p data-error role="alert"></p></section>`;
 
-    host.addEventListener('click',async e=>{const el=e.target.closest('[data-act]');if(el){const locked=['create','analyse','film','resume','pauseJob'].includes(el.dataset.act);if(locked)el.disabled=true;try{await act(el);}catch(err){error(err);}finally{if(locked&&el.isConnected){el.disabled=false;if(record)status(record);}}}
+    host.addEventListener('click',async e=>{const tabButton=e.target.closest('[data-lt-tab]');if(tabButton&&record?.plan){tab=tabButton.dataset.ltTab;try{await viewer(record);}catch(err){error(err);}return;}const el=e.target.closest('[data-act]');if(el){const locked=['create','analyse','film','resume','pauseJob'].includes(el.dataset.act);if(locked)el.disabled=true;try{await act(el);}catch(err){error(err);}finally{if(locked&&el.isConnected){el.disabled=false;if(record)status(record);}}}
       const place=e.target.closest('[data-place]');if(place){const p=places[Number(place.dataset.place)];at('[data-prompt]').value=p.name+' — '+p.brief;}},opts);
     at('[data-recording]').addEventListener('toggle',()=>{if(record)status(record);},opts);
     at('form').addEventListener('submit',e=>e.preventDefault(),opts);

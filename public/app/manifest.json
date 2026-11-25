@@ -737,7 +737,7 @@
     },
     {
       "path": "src/director-location-tours.js",
-      "sha256": "3d794e04911cbdbe31069baf5890b1458b1174dfc06f7605c293859eea261513"
+      "sha256": "344cd6501125738242da51bbb46479c5d5b7da57d734b0fef23e7bdcfe0fc7ec"
     },
     {
       "path": "src/director-saved-data.js",
@@ -1309,7 +1309,11 @@
     },
     {
       "path": "src/location-building-view.js",
-      "sha256": "c6e56b996f6d4c49ea16b5ad64ec5df9ec3a8407e07b113bb31808dad8ee6bda"
+      "sha256": "be5227ba3c971ae309f9133aec951eb2822cab603d3ac12c28f00481f9a01667"
+    },
+    {
+      "path": "src/location-photo-view.js",
+      "sha256": "b3110c079d617d18c4004e6642d84409d61966ea041e877f778bd49e2c3ccb02"
     },
     {
       "path": "src/mcp-operation-approvals.js",
@@ -1816,7 +1820,7 @@
     {
       "path": "public/app/app.js",
       "size": 822817,
-      "sha256": "f08e8fd1eedf511e2335e2e17d999b3c37fa0aa0c4e035b03540bc22c0825728"
+      "sha256": "42608b2fdfc97a9756cd0a5e0e61e26aedb294afe9793debcd26f534294cb821"
     },
     {
       "path": "public/app/chunks/activity-TCCVG45S.js",
@@ -2224,9 +2228,9 @@
       "sha256": "75f2c8b1abe6858be9fa904e8945a27d0996860bad8d16376a6a7419f86ae520"
     },
     {
-      "path": "public/app/chunks/director-location-tours-H266OCQH.js",
-      "size": 82276,
-      "sha256": "d61057a2c903867e6fbbd2620850ff3530acb3a0c32c2499975423c6bca1f3bd"
+      "path": "public/app/chunks/director-location-tours-JT5CTUQV.js",
+      "size": 91463,
+      "sha256": "55a5f9a454fedfb9bc18661f9611fa489de57fd57e01c5659dc3c1b55fd02ea9"
     },
     {
       "path": "public/app/chunks/director-saved-workspace-FSJVVGL2.js",
@@ -2594,7 +2598,7 @@
     "/src/connection-settings.js": "/public/app/chunks/connection-settings-A7Q7K3JH.js",
     "/src/director-canvas.js": "/public/app/chunks/director-canvas-XB6PZC5D.js",
     "/src/director-film-workspace.js": "/public/app/chunks/director-film-workspace-KF27TWFP.js",
-    "/src/director-location-tours.js": "/public/app/chunks/director-location-tours-H266OCQH.js",
+    "/src/director-location-tours.js": "/public/app/chunks/director-location-tours-JT5CTUQV.js",
     "/src/director-saved-workspace.js": "/public/app/chunks/director-saved-workspace-FSJVVGL2.js",
     "/src/director-sets-3d.js": "/public/app/chunks/director-sets-3d-HKXZCWJS.js",
     "/src/director-sets.js": "/public/app/chunks/director-sets-ZX4MPRHK.js",

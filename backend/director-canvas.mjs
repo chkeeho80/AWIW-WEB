@@ -2744,6 +2744,21 @@ export async function createDirectorCanvas({ lipsync = null, dynamicVram = null,
     return { spots: kept, missing };
   }
   const tours = await createLocationTours({directory, think: ai?.think && (options => ai.think(options)), storyById: stories.get, ffmpegPath,
+    startPanoramaEdit:async(env,bytes,prompt,name)=>{
+      const sharp=(await import('sharp')).default,{width,height}=await sharp(bytes).metadata();
+      const source=await imageEdit.source(env,{imageDataUrl:'data:image/png;base64,'+bytes.toString('base64'),name:name+'.png'});
+      const out=await imageEdit.generate(env,{sourceId:sourceId(source),operation:'modify',engine:'flux3-reference-edit',replacementPrompt:prompt,maskDataUrl:'data:image/png;base64,'+canvasWhitePng(width,height).toString('base64')});
+      return out?.job?.promptId;
+    },
+    readPanoramaEdit:async(env,id,signal)=>{
+      const done=await wait(async()=>{
+        const j=await imageEdit.getJob(env,id);
+        if(['failed','canceled','interrupted'].includes(j?.status))throw Object.assign(Error('The room photography job stopped. Retry this room.'),{terminal:true});
+        return j;
+      },null,signal,15*60000);
+      if(!done.result?.id)throw Object.assign(Error('The room photography job returned no image.'),{terminal:true});
+      return (await imageEdit.readSourceImage(env,done.result.id)).buffer;
+    },
     startImage: async (tour, prompt) => { const made = await imageGenerate(tour.environmentId, {settings:{recipeId: CANVAS_IMAGE_RECIPE, prompt, width:1024, height:1024, generation:{seed:seed()}}, name:'Location tour · '+tour.plan.name, ...binding(tour)}); return made?.prompt_id || made?.job?.promptId; },
     readImage: async (tour, id, signal) => {
       const done = await wait(async () => { const job = await imageJob(tour.environmentId, id); if (['failed','canceled','interrupted'].includes(job?.status)) throw Object.assign(new Error('The room photograph was interrupted. Resume to retake the unfinished surface.'),{terminal:true}); return job; }, null, signal, 15*60000);
@@ -2753,20 +2768,22 @@ export async function createDirectorCanvas({ lipsync = null, dynamicVram = null,
     const board=owned(boardId), mode=action.mode==='night'?'night':'day';
     if(action.action==='create')return tours.create({prompt:action.prompt,provider:entry.provider,requestId:'canvas-'+entry.id,boardId,storyId:board.story?.storyId,environmentId:board.environmentId,...binding(board)});
     const tour=tours.view(action.id);
+    if(action.action==='photograph')return tours.photograph(tour.id,{stop:action.stop,mode,environmentId:board.environmentId});
+    if(action.action==='photo-film')return tours.photoVideo(tour.id,mode);
     if(action.action==='film')return tours.video(tour.id,mode);
-    if(action.action==='clip'){
-      const file=await keepFile(boardId,await tours.movie(tour.id,mode),'video/mp4',tour.name+' · '+mode+'.mp4');
+    if(['clip','photo-clip'].includes(action.action)){
+      const file=await keepFile(boardId,await (action.action==='photo-clip'?tours.photoMovie(tour.id,mode):tours.movie(tour.id,mode)),'video/mp4',tour.name+' · '+mode+'.mp4');
       await apply(boardId,{revision:owned(boardId).revision,ops:[{op:'add',ref:'location',kind:'video',title:tour.name+' · '+mode,fileId:file.fileId,ratio:'16:9'}]});
       return tour;
     }
-    if(action.action!=='frame')throw fail(400,'Unknown location tour action.');
-    const bytes=await tours.frame(tour.id,mode,action.stop,action.yaw);
+    if(!['frame','photo-frame'].includes(action.action))throw fail(400,'Unknown location tour action.');
+    const bytes=action.action==='photo-frame'?await tours.photoFrame(tour.id,action):await tours.frame(tour.id,mode,action.stop,action.yaw);
     const file=await keepFile(boardId,bytes,'image/png',tour.name+' · '+mode+'.png');
     await apply(boardId,{revision:owned(boardId).revision,ops:[{op:'add',ref:'location',kind:'image',title:tour.name+' · '+action.stop+' · '+mode,fileId:file.fileId,ratio:'16:9'}]});
     return tour;
   }
   const outlineOf = board => { const outline = describeCanvas(board, state(board));
-    outline.locationTours=tours.list().slice(0,60).map(row=>{const t=tours.view(row.id);return {id:t.id,name:t.name,state:t.state,videos:t.videos,stops:t.plan?.floors.flatMap((f,i)=>f.rooms.map((r,j)=>({key:'f'+i+'r'+j,name:r.name}))) };}); if (board.story) { try { outline.story = stories.sceneBrief(board.story.storyId, board.story.sceneId); } catch { /* the story or scene is gone */ } } return outline; };
+    outline.locationTours=tours.list().slice(0,60).map(row=>{const t=tours.view(row.id);return {id:t.id,name:t.name,state:t.state,videos:t.videos,panoramas:t.panoramas,photoVideos:t.photoVideos,stops:t.plan?.floors.flatMap((f,i)=>f.rooms.map((r,j)=>({key:'f'+i+'r'+j,name:r.name}))) };}); if (board.story) { try { outline.story = stories.sceneBrief(board.story.storyId, board.story.sceneId); } catch { /* the story or scene is gone */ } } return outline; };
   // A scene's canvas that has joined its film: the scene is made, and what was joined is kept as its continuity (once a film).
   function sceneJoined(board) { const joins = board.nodes.filter(node => node.kind === 'video' && node.mode === 'join' && board.results[node.id]?.status === 'done' && !board.results[node.id].earlier && board.results[node.id].fileId);
     const result = joins.map(node => board.results[node.id]).sort((a, b) => String(b.fileId).localeCompare(String(a.fileId)))[0]; if (!result || board.story.made === result.fileId) return;

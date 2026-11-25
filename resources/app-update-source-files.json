@@ -1767,8 +1767,8 @@
     },
     {
       "path": "backend/director-canvas-ai.mjs",
-      "sha256": "fb2b82624d69cc70b0307a973517036b4088a9e9c5f0ae56d57608d7bb5e8bcf",
-      "size": 136697,
+      "sha256": "a4ac3216455a95836dcd8cbc1f8c693d5f989fb2be26054b23410a2829b18e08",
+      "size": 137269,
       "text": true
     },
     {
@@ -1851,8 +1851,8 @@
     },
     {
       "path": "backend/director-canvas.mjs",
-      "sha256": "987512ff94985a80474e3ef71a5d201920c02b017a079cd41309d7d946805350",
-      "size": 450761,
+      "sha256": "52fb1a7d39b55a4bb9c8f66ea49bc3e2c5df0802618687cba3556415e2ce1a5a",
+      "size": 452290,
       "text": true
     },
     {
@@ -2055,8 +2055,8 @@
     },
     {
       "path": "backend/director-location-tours.mjs",
-      "sha256": "b2a9a8793ec1da0925c02f92c7323847c6f1f8623391207eadcc8661f884c859",
-      "size": 15565,
+      "sha256": "9ca2169daa2e1fe91bb51482bedaab7515d9b438f659c66e057e608493d9fe49",
+      "size": 22820,
       "text": true
     },
     {
@@ -3069,14 +3069,26 @@
     },
     {
       "path": "backend/location-building-capture.mjs",
-      "sha256": "1bbfe1d758bbfd50927e834f3ebc3f03b4b9285a127a117c4471e219e052357c",
-      "size": 8186,
+      "sha256": "9d4fc0be6d91d0f911d5c11d78c6e0e90d3c9df42d30f0effbdf1d818c3ff500",
+      "size": 8814,
       "text": true
     },
     {
       "path": "backend/location-building.mjs",
       "sha256": "566cee605f440e2fe2fe2f03ebfe1b1470ab20e8f0db3d1e58279e5e600d697a",
       "size": 9302,
+      "text": true
+    },
+    {
+      "path": "backend/location-panorama.mjs",
+      "sha256": "2c842252009f80eb988b43bf2fde17298168278339eac8228c2d174333e5558c",
+      "size": 3226,
+      "text": true
+    },
+    {
+      "path": "backend/location-photo-film.mjs",
+      "sha256": "e8a1b87c3b0402066e9dfba000c633f3739c9b84aac1c163127751a7cc5de652",
+      "size": 1827,
       "text": true
     },
     {
@@ -4851,7 +4863,7 @@
     },
     {
       "path": "public/app/app.js",
-      "sha256": "f08e8fd1eedf511e2335e2e17d999b3c37fa0aa0c4e035b03540bc22c0825728",
+      "sha256": "42608b2fdfc97a9756cd0a5e0e61e26aedb294afe9793debcd26f534294cb821",
       "size": 822817,
       "text": false
     },
@@ -5342,9 +5354,9 @@
       "text": false
     },
     {
-      "path": "public/app/chunks/director-location-tours-H266OCQH.js",
-      "sha256": "d61057a2c903867e6fbbd2620850ff3530acb3a0c32c2499975423c6bca1f3bd",
-      "size": 82276,
+      "path": "public/app/chunks/director-location-tours-JT5CTUQV.js",
+      "sha256": "55a5f9a454fedfb9bc18661f9611fa489de57fd57e01c5659dc3c1b55fd02ea9",
+      "size": 91463,
       "text": false
     },
     {
@@ -5439,8 +5451,8 @@
     },
     {
       "path": "public/app/manifest.json",
-      "sha256": "ac99c924c84c6a6193c88a8446b200d02b266e711ec7759068cc88df183aa7d5",
-      "size": 91089,
+      "sha256": "84820e89b07d9606e93f4e749b9bff7d2d2d309ba60da3f7ce83fa4e193ac0ef",
+      "size": 91229,
       "text": false
     },
     {
@@ -6264,6 +6276,204 @@
       "sha256": "2a1c07687b6dbb214c4b9213739c6d92d425f1f0fc8ab3ac157f105d78240789",
       "size": 734493,
       "text": false
+    },
+    {
+      "path": "public/media/location-tour/photography/panorama-f0r0-day-guide.jpg",
+      "sha256": "ca8fd1783e329756d9a5206965c1028123cf67d52e3c0db2d0d4d0aaa2e866b2",
+      "size": 225840,
+      "text": false
+    },
+    {
+      "path": "public/media/location-tour/photography/panorama-f0r0-day.jpg",
+      "sha256": "d90a890f32ddaffdcf028228793a1945c36bb542eb61b0a4eda10d6666d0c527",
+      "size": 471054,
+      "text": false
+    },
+    {
+      "path": "public/media/location-tour/photography/panorama-f0r0-night-guide.jpg",
+      "sha256": "ab15e13b3f4540c11da349847e8e73d508f5796700212037458df659863131b3",
+      "size": 223368,
+      "text": false
+    },
+    {
+      "path": "public/media/location-tour/photography/panorama-f0r0-night.jpg",
+      "sha256": "801b12eefd829db384aee9286df1cc3465212cb0315c443c826e0ce828371eee",
+      "size": 465493,
+      "text": false
+    },
+    {
+      "path": "public/media/location-tour/photography/panorama-f0r1-day-guide.jpg",
+      "sha256": "771f2de5a10327246c356b4f430c91861af33e7fd66003f2d7cacd22159f776f",
+      "size": 266188,
+      "text": false
+    },
+    {
+      "path": "public/media/location-tour/photography/panorama-f0r1-day.jpg",
+      "sha256": "ebdd1eebadf1bebb82469e0e42a603b22056df611b8e14d5f85f018180e62c4a",
+      "size": 503976,
+      "text": false
+    },
+    {
+      "path": "public/media/location-tour/photography/panorama-f0r1-night-guide.jpg",
+      "sha256": "9e57901b0ef3a2e8498bd52c6c11d3b7d5b6e6bf7b81763bfc01e6150ee9419c",
+      "size": 255703,
+      "text": false
+    },
+    {
+      "path": "public/media/location-tour/photography/panorama-f0r1-night.jpg",
+      "sha256": "ccd5569738d16b5042ba363c175466bfdbd5c4b13349fc26e9689d7b5bfdf428",
+      "size": 481778,
+      "text": false
+    },
+    {
+      "path": "public/media/location-tour/photography/panorama-f0r2-day-guide.jpg",
+      "sha256": "1798289744cbf38795641ba07812dbd5bb66bc304ccec4cb977894656d2918b4",
+      "size": 244063,
+      "text": false
+    },
+    {
+      "path": "public/media/location-tour/photography/panorama-f0r2-day.jpg",
+      "sha256": "c4ec6892a9de38e94c84d9f4be40ed688064d437b6b1c65494d332c4f68b79b3",
+      "size": 446863,
+      "text": false
+    },
+    {
+      "path": "public/media/location-tour/photography/panorama-f0r2-night-guide.jpg",
+      "sha256": "8d9bb69f622cc447d73fe14ee457fb79f93b760d3d292e94c8e76a02dc110d98",
+      "size": 234823,
+      "text": false
+    },
+    {
+      "path": "public/media/location-tour/photography/panorama-f0r2-night.jpg",
+      "sha256": "fbf6268a513dab85650f222da999f05aa1f333af4efb8bd3e1edfeca68a12f67",
+      "size": 431603,
+      "text": false
+    },
+    {
+      "path": "public/media/location-tour/photography/panorama-f0r3-day-guide.jpg",
+      "sha256": "ea27094751ca734eb61c74315126daef838b25bd386ed511a3f37c9c9901878a",
+      "size": 247732,
+      "text": false
+    },
+    {
+      "path": "public/media/location-tour/photography/panorama-f0r3-day.jpg",
+      "sha256": "cf8d34de0269c1e2756a36c3eca172ad5b2a0ca547da30a02540ae6ba65caa3d",
+      "size": 451199,
+      "text": false
+    },
+    {
+      "path": "public/media/location-tour/photography/panorama-f0r3-night-guide.jpg",
+      "sha256": "3a7f37cd4c4868513b2bb298a98fef1c179633e7058e352688ae173408806425",
+      "size": 240523,
+      "text": false
+    },
+    {
+      "path": "public/media/location-tour/photography/panorama-f0r3-night.jpg",
+      "sha256": "1be418494677e678ab317ade4c8efaeb4d32fc439ab01c37e90207d639eb0374",
+      "size": 450351,
+      "text": false
+    },
+    {
+      "path": "public/media/location-tour/photography/panorama-f1r0-day-guide.jpg",
+      "sha256": "e1c8194828857f75e3ad47627bcb2317429e49ae5fe3d832051d1f83e9f8381b",
+      "size": 218591,
+      "text": false
+    },
+    {
+      "path": "public/media/location-tour/photography/panorama-f1r0-day.jpg",
+      "sha256": "837da9dc68158935467cfda67fa48ec6bfdd38478de1fb2178a755d62fab8d98",
+      "size": 476270,
+      "text": false
+    },
+    {
+      "path": "public/media/location-tour/photography/panorama-f1r0-night-guide.jpg",
+      "sha256": "3e5a128410f09b762f54f95fd0a4ddc65506c16cdb42576fc6dd29666f0521f2",
+      "size": 216537,
+      "text": false
+    },
+    {
+      "path": "public/media/location-tour/photography/panorama-f1r0-night.jpg",
+      "sha256": "61a839404a98a056515c2b0c33def8a15c1ec3421577f90ae73b39a798b5b4b0",
+      "size": 466591,
+      "text": false
+    },
+    {
+      "path": "public/media/location-tour/photography/panorama-f1r1-day-guide.jpg",
+      "sha256": "c3cb29c8043dcae8f55abd7d0a0b9ea04f1e329c3e7ba35e3c313809a4524493",
+      "size": 229488,
+      "text": false
+    },
+    {
+      "path": "public/media/location-tour/photography/panorama-f1r1-day.jpg",
+      "sha256": "b467e175c5dda67fc31403ac11bd0c46c0db1abfa5705ccf699502f99dad2414",
+      "size": 524896,
+      "text": false
+    },
+    {
+      "path": "public/media/location-tour/photography/panorama-f1r1-night-guide.jpg",
+      "sha256": "cb6f7be38704b64e6202e9fbea6cedf3109c617b0ab7b06f0121bf8b46ab491c",
+      "size": 227018,
+      "text": false
+    },
+    {
+      "path": "public/media/location-tour/photography/panorama-f1r1-night.jpg",
+      "sha256": "8dde4166caa7a06c5be53195d7e963cedf7b9a9dfa9703f3ea7bec66d99b39bf",
+      "size": 518461,
+      "text": false
+    },
+    {
+      "path": "public/media/location-tour/photography/panorama-f1r2-day-guide.jpg",
+      "sha256": "5ee5c8c8345b9061a0a004621ad73b04b9d644dcd5d1beed29d4e2fe8c4572cd",
+      "size": 207242,
+      "text": false
+    },
+    {
+      "path": "public/media/location-tour/photography/panorama-f1r2-day.jpg",
+      "sha256": "55ea83dadd29533e1570652bec09b025ba02cbb1ce15b8c944300dd61246fcd3",
+      "size": 520144,
+      "text": false
+    },
+    {
+      "path": "public/media/location-tour/photography/panorama-f1r2-night-guide.jpg",
+      "sha256": "5edb8aa03970c229d82e5da208153b6d01b3e91e3d4e1b40c62ca46ff4e9aceb",
+      "size": 207260,
+      "text": false
+    },
+    {
+      "path": "public/media/location-tour/photography/panorama-f1r2-night.jpg",
+      "sha256": "2ca07eb2de1ae00ea79519940badf04d1610b51a7c81e6a5cfa1c6e8b9783c20",
+      "size": 484867,
+      "text": false
+    },
+    {
+      "path": "public/media/location-tour/photography/panorama-f1r3-day-guide.jpg",
+      "sha256": "4f44ad5b8482fad5f620ece992ed2fb9f1f5292ce7a2eb596a3aaebd1dde5778",
+      "size": 242739,
+      "text": false
+    },
+    {
+      "path": "public/media/location-tour/photography/panorama-f1r3-day.jpg",
+      "sha256": "5d53484637e82bdd7950da38dbc53900d63282c820aba577e87c69c00f541160",
+      "size": 470218,
+      "text": false
+    },
+    {
+      "path": "public/media/location-tour/photography/panorama-f1r3-night-guide.jpg",
+      "sha256": "e344b8ac7f5f25c51b41f1333fabcf9b1b7167e4711c27b95a7fce3f15d0015d",
+      "size": 234987,
+      "text": false
+    },
+    {
+      "path": "public/media/location-tour/photography/panorama-f1r3-night.jpg",
+      "sha256": "2494be2413964408a32a1051da9de82538e630bbc8ed4436f4556eeba4803af4",
+      "size": 449289,
+      "text": false
+    },
+    {
+      "path": "public/media/location-tour/photography/rooms.json",
+      "sha256": "c9c91f6cbbd737d907e6742626dc1a8a7f6fffda1d91bf48c81233c925349cd2",
+      "size": 194,
+      "text": true
     },
     {
       "path": "public/media/location-tour/props/coffee_table_round_01-0.webp",
@@ -9687,8 +9897,8 @@
     },
     {
       "path": "server.mjs",
-      "sha256": "fbd65704b8571ce72f98e530c9346ed76746d868124d991c5de8549171008d66",
-      "size": 113038,
+      "sha256": "1be29a8174b17025ea991473ab07e788c9831dece3808e5a3a4fc32d9804c7a9",
+      "size": 113087,
       "text": true
     },
     {
@@ -11043,14 +11253,14 @@
     },
     {
       "path": "src/director-location-tours.css",
-      "sha256": "18567689a567bfa3819e94a6fb276c64dbebe20bb7bd605b4f08743c3e009735",
-      "size": 3310,
+      "sha256": "807aef4521e96e786017ac663be107eb219d6f727660f6591638094e6ff5b843",
+      "size": 3834,
       "text": true
     },
     {
       "path": "src/director-location-tours.js",
-      "sha256": "3d794e04911cbdbe31069baf5890b1458b1174dfc06f7605c293859eea261513",
-      "size": 12429,
+      "sha256": "344cd6501125738242da51bbb46479c5d5b7da57d734b0fef23e7bdcfe0fc7ec",
+      "size": 15582,
       "text": true
     },
     {
@@ -12039,8 +12249,14 @@
     },
     {
       "path": "src/location-building-view.js",
-      "sha256": "c6e56b996f6d4c49ea16b5ad64ec5df9ec3a8407e07b113bb31808dad8ee6bda",
-      "size": 18889,
+      "sha256": "be5227ba3c971ae309f9133aec951eb2822cab603d3ac12c28f00481f9a01667",
+      "size": 18905,
+      "text": true
+    },
+    {
+      "path": "src/location-photo-view.js",
+      "sha256": "b3110c079d617d18c4004e6642d84409d61966ea041e877f778bd49e2c3ccb02",
+      "size": 8581,
       "text": true
     },
     {
