@@ -9,7 +9,7 @@ export async function openHouseModel(canvas,url,model,signal,environment){
   renderer.setPixelRatio(Math.min(devicePixelRatio||1,1.6));renderer.outputColorSpace=T.SRGBColorSpace;
   renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.08;
   const camera=new T.PerspectiveCamera(60,1,.04,300);
-  const furnished=model.interior?.collection==='studio';
+  const furnished=['studio','authored'].includes(model.interior?.collection);
   scene.add(new T.HemisphereLight(0xfff1d5,0xa4a89e,furnished ? .48 : 2.6));
   const sun=new T.DirectionalLight(0xffdfaa,3.2);sun.position.set(-8,15,7);scene.add(sun);
   const fill=new T.DirectionalLight(0xb1cadb,1.1);fill.position.set(5,7,-9);scene.add(fill);

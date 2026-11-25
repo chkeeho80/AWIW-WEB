@@ -520,6 +520,12 @@ scene.render.image_settings.file_format='JPEG';scene.render.image_settings.quali
 mesh_count=sum(o.type=='MESH' for o in scene.objects)
 bpy.context.preferences.filepaths.save_version=0
 bpy.ops.wm.save_as_mainfile(filepath=str(out/'house.blend'),compress=True)
+result=dict(rooms=rooms,levels=len(levels),width=W,depth=D,height=top,fps=fps,frames=frames,
+            stair=[stair0,stair1,stair_half],hall=hall,storey=H,
+            objects=mesh_count,cameras=[o.name for o in cameras[0].objects if o.type=='CAMERA'])
+if plan.get('shellOnly'):
+    (out/'model.json').write_text(json.dumps(result,ensure_ascii=False),encoding='utf8')
+    sys.exit(0)
 report('model')
 sys.dont_write_bytecode=True
 sys.path.insert(0,str(Path(__file__).resolve().parent))
@@ -544,8 +550,5 @@ for i,cam in enumerate(plan_cameras):
     for j,pair in enumerate(level_groups):pair[0].hide_render=(j!=i)
     site[0].hide_render=True
     frame(cam,'floor-%02d.jpg'%(i+1),1280)
-result=dict(rooms=rooms,levels=len(levels),width=W,depth=D,height=top,fps=fps,frames=frames,
-            stair=[stair0,stair1,stair_half],hall=hall,storey=H,
-            objects=mesh_count,cameras=[o.name for o in cameras[0].objects if o.type=='CAMERA'])
 (out/'model.json').write_text(json.dumps(result,ensure_ascii=False),encoding='utf8')
 report('ready')
