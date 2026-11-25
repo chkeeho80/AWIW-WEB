@@ -47,7 +47,7 @@
 .bh-room input,.bh-room select{width:100%;padding:5px 6px}
 .bh-room>button{padding:5px 8px}
 .bh-ai{border-block:1px solid var(--line);margin:14px 0;padding:10px 0}
-.bh-ai summary{cursor:pointer}.bh-ai>div{display:grid;grid-template-columns:minmax(90px,110px) 1fr auto;align-items:end;gap:10px;margin-top:10px}
+.bh-author{display:grid;gap:12px}.bh-author>button{justify-self:start}.bh-author textarea{width:100%}.bh-page .bh-author>.bh-fields{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}.bh-ai summary{cursor:pointer}.bh-ai>div{display:grid;grid-template-columns:minmax(90px,110px) 1fr auto;align-items:end;gap:10px;margin-top:10px}
 .bh-pending,.bh-engine,.bh-job,.bh-error{padding:10px 12px;margin-bottom:12px!important;border-radius:6px;background:var(--surface-2)}
 .bh-error{color:#ffd6c2;background:#462e28;white-space:pre-wrap;overflow-wrap:anywhere}
 .bh-job p{margin:8px 0}

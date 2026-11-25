@@ -38,4 +38,6 @@ def night_lighting(scene):
     sun = bpy.data.lights['Late afternoon sun']
     sun.energy=.30
     sun.color=(.47,.63,1)
-    bpy.data.materials['Opal glass'].node_tree.nodes['Principled BSDF'].inputs['Emission Strength'].default_value=3.2
+    opal=bpy.data.materials.get('Opal glass')
+    if opal:
+        opal.node_tree.nodes['Principled BSDF'].inputs['Emission Strength'].default_value=3.2

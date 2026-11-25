@@ -23,12 +23,14 @@ REPLACED = {
 
 
 class Workshop:
-    def __init__(self, finishes):
+    def __init__(self, finishes, *, studio_palette=True):
         self.finishes = finishes
         self.catalogue = {}
         self.blocks = {}
         self.assets_used = {}
         self.surfaces = {}
+        if not studio_palette:
+            return
         for name, rgb, rough, metallic in [
             ('Enamel - deep eucalyptus', (.07,.13,.125), .42, 0),
             ('Brushed stainless', (.48,.51,.52), .29, .91),

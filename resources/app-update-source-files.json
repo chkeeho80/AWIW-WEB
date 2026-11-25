@@ -231,14 +231,14 @@
     },
     {
       "path": "backend/blender_house_interiors.py",
-      "sha256": "74d30efc7e8c940e9aed3c7bf1e2cf9bd8a35d9dc5fed321ea716c4f074c4e49",
-      "size": 27227,
+      "sha256": "8b3692e0975ef272ffcfc1817c89c99f933b15059ddfdb58823ea2cdce61baa9",
+      "size": 27301,
       "text": true
     },
     {
       "path": "backend/blender_house_preview.py",
-      "sha256": "81d6ed75be64fa13396f1966518481e0445f6d613477e2d10bac62ad840f6ac6",
-      "size": 1985,
+      "sha256": "783c3131989d145a349fc5f9bc44dd14c3fd1c304c479d739fdecab1f5647e1b",
+      "size": 2020,
       "text": true
     },
     {
@@ -249,8 +249,8 @@
     },
     {
       "path": "backend/blender_room_furniture.py",
-      "sha256": "65754d032a21cd994d3b046f965ba003f89959816bda543727b958bfccda98af",
-      "size": 10778,
+      "sha256": "ff21c730e274882952d2403d7e9860c1de9c7f9bb0cb39f4b06ea343f548f68d",
+      "size": 11711,
       "text": true
     },
     {
@@ -297,8 +297,8 @@
     },
     {
       "path": "backend/blender-room-design.mjs",
-      "sha256": "606c84f631af622fcea45686edd2e0974c3a6af2fbe1094722bf3a8acc6843db",
-      "size": 9513,
+      "sha256": "846f267e75e9348691f88542e4a8d60d5b83d97e963801e60bf21cea3d4dadc8",
+      "size": 10339,
       "text": true
     },
     {
@@ -1929,8 +1929,8 @@
     },
     {
       "path": "backend/director-canvas.mjs",
-      "sha256": "f9293759c4440dab760bde0eb777af18529e8d8689449529106e3b39d8245e84",
-      "size": 462608,
+      "sha256": "ac8c5ddcdc7cb527f36ef4c266f77d4d081d9d420bca730976baf0d7c6fe515d",
+      "size": 462793,
       "text": true
     },
     {
@@ -10305,8 +10305,8 @@
     },
     {
       "path": "src/blender-houses.css",
-      "sha256": "f25cb1dbaac619b0d6990ae472860beb2e42d03001b8a088a8fbfe9d758d8344",
-      "size": 4931,
+      "sha256": "c114a27ea39b518341f2d160136a449e3cf34311179ac469a26289c714143057",
+      "size": 5120,
       "text": true
     },
     {
