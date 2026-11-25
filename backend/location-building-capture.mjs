@@ -18,7 +18,7 @@ async function browserPath(){
   throw new Error('Install Chrome or Edge to record the 3D tour.');
 }
 const modules=['src/location-building-view.js','src/vendor/three.module.js','src/vendor/GLTFLoader.js','src/vendor/BufferGeometryUtils.js','backend/location-building.mjs','public/media/location-tour/oak.jpg','public/media/location-tour/garden.jpg','public/media/location-tour/lakeside.jpg'];
-const capturePage='<!doctype html><canvas></canvas><script type="module">import {openBuilding} from "/src/location-building-view.js"; import {buildBuilding,buildingPose} from "/backend/location-building.mjs";let model,view;window.start=async(plan,opts)=>{model=buildBuilding(plan);view=await openBuilding(document.querySelector("canvas"),model,opts);return model.duration;};window.capture=(time,mode,yaw,png,pitch)=>{const pose=buildingPose(model,time);pose.yaw+=yaw;if(pitch!=null)pose.pitch=pitch;view.render({pose,view:"walk",mode});return document.querySelector("canvas").toDataURL(png?"image/png":"image/jpeg",.92).split(",")[1];};</script>';
+const capturePage='<!doctype html><canvas></canvas><script type="module">import {openBuilding} from "/src/location-building-view.js"; import {buildBuilding,buildingPose} from "/backend/location-building.mjs";let model,view;window.start=async(plan,opts)=>{model=buildBuilding(plan);view=await openBuilding(document.querySelector("canvas"),model,opts);return model.duration;};window.exportSet=()=>view.exportSet();window.capture=(time,mode,yaw,png,pitch)=>{const pose=buildingPose(model,time);pose.yaw+=yaw;if(pitch!=null)pose.pitch=pitch;view.render({pose,view:"walk",mode});return document.querySelector("canvas").toDataURL(png?"image/png":"image/jpeg",.92).split(",")[1];};</script>';
 export async function withBuildingCamera({plan,folder,keys=[],width,height,fov=62,signal=AbortSignal.timeout(180000)},work){
   const binary=await browserPath(),token=randomUUID(),files=new Map(modules.map(p=>['/'+p,new URL('../'+p,import.meta.url)]));
   const directory=new URL('../public/media/location-tour/props/',import.meta.url);
@@ -64,7 +64,7 @@ export async function withBuildingCamera({plan,folder,keys=[],width,height,fov=6
     while(!await evaluate('typeof window.start==="function"')){if(Date.now()>until)throw Error('Could not load the 3D capture page.');await new Promise(r=>setTimeout(r,50));}
     const duration=await evaluate('start('+JSON.stringify(plan)+','+JSON.stringify({photos,width,height,fov})+')');
     const capture=async(time,mode,yaw=0,png=false,pitch=null)=>Buffer.from(await evaluate('capture('+[time,mode,yaw,png,pitch].map(v=>JSON.stringify(v)).join(',')+')'),'base64');
-    return await work({capture,duration});
+    return await work({capture,duration,exportSet:()=>evaluate('window.exportSet()')});
   }finally{
     signal.removeEventListener('abort',quit);quit();if(closed)await closed;
     http.closeAllConnections();http.close();await rm(profile,{recursive:true,force:true,maxRetries:4,retryDelay:150}).catch(()=>{});

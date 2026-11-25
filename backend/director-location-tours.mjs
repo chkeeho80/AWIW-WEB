@@ -4,6 +4,8 @@ import { fileURLToPath } from 'node:url';
 import { randomUUID } from 'node:crypto';
 import sharp from 'sharp';
 import { SAMPLE, lakesidePlan } from './location-building.mjs';
+import {blenderBinary,canInstall,installBlender,masterSet,filmTake,takeDescription} from './location-blender.mjs';
+import {stageOptions,CAMERAS} from './location-blocking.mjs';
 import { recordPhotoTour } from './location-photo-film.mjs';
 import { panoramaFrame } from './location-panorama.mjs';
 import { recordBuilding, captureBuildingFrame, captureRoomPanorama } from './location-building-capture.mjs';
@@ -67,7 +69,7 @@ export async function createLocationTours({directory,think,storyById,startImage,
   const getStory=id=>{const s=storyById(id);if(!s)throw error(404,'Story bible not found.');return s;};
   const summary=r=>({id:r.id,name:r.plan?.name||r.prompt,storyId:r.storyId,boardId:r.boardId,ready:Boolean(r.ready),videos:r.buildingVideos||{},legacyVideos:r.videos||{},sample:r.id===SAMPLE,created:r.created});
   const list=()=>Array.from(records.values(),summary).sort((a,b)=>(b.created||'').localeCompare(a.created||'')||a.id.localeCompare(b.id));
-  function view(r){const job=jobs.get(r.id);return {...summary(r),plan:r.plan,photos:r.photos,photoVideos:r.photoVideos||{},panoramas:[...available(r)],pendingPanoramas:Object.keys(r.panoramaJobs||{}),required:r.plan?surfaces(r.plan).length:0,
+  function view(r){const job=jobs.get(r.id);return {...summary(r),plan:r.plan,photos:r.photos,photoVideos:r.photoVideos||{},master:r.master||r.takes?.[0]?.set||null,takes:r.takes||[],pendingTake:r.pendingTake||null,panoramas:[...available(r)],pendingPanoramas:Object.keys(r.panoramaJobs||{}),required:r.plan?surfaces(r.plan).length:0,
     completedSurfaces:Object.values(r.panels||{}).reduce((sum,v)=>sum+v,0),state:job?.stage||(r.error?'failed':r.ready?'ready':'paused'),progress:job?.progress||null,error:r.error};}
   function checks() {if(jobs.size>=2)throw error(409,'Two tours are already being prepared. Wait for one to finish.');}
   function job(r,stage,work) {
@@ -230,10 +232,26 @@ export async function createLocationTours({directory,think,storyById,startImage,
     if(!action&&method==='GET')return {data:view(r)};
     if(method==='POST'&&action==='pause'){const running=jobs.get(id);if(running){running.controller.abort();await running.done;}return {data:view(r)};}
     if(method==='POST'&&action==='resume'){if(!r.plan&&providers.includes(body.provider)&&!jobs.has(id))r.provider=body.provider;return {status:202,data:prepare(r)};}
+    if(action==='blender'&&method==='GET')return {data:{ready:Boolean(await blenderBinary()),canInstall}};
+    if(action==='prepare-blender'&&method==='POST'){
+      if(await blenderBinary())return {data:view(r)};
+      if(!canInstall)throw error(409,'Install Blender or configure AWIW_BLENDER_PATH.');
+      if(jobs.has(id))throw error(409,'This location is busy.');
+      return {status:202,data:job(r,'preparing-blender',(_,signal)=>installBlender(signal))};
+    }
+    if(action==='build-set'&&method==='POST')return {status:202,data:buildSet(id)};
+    if(action==='stage-take'&&method==='POST')return {status:202,data:stageTake(id,body)};
     if(method==='POST'&&action==='photo-video')return {status:202,data:photoVideo(id,body.mode)};
     if(method==='POST'&&action==='photograph')return {status:202,data:photograph(id,body)};
     if(method==='POST'&&action==='video')return {status:202,data:video(id,body.mode)};
     if(['GET','HEAD'].includes(method)&&action){
+      const take=/^(set|take)-([a-f0-9]{20})(?:-(edit|follow|reverse))?\.(mp4|blend)$/.exec(action);
+      if(take){
+        const [,kind,key,camera,ext]=take;
+        const row=r.takes?.find(t=>(kind==='set'?t.set:t.id)===key);
+        if((!row&&!(kind==='set'&&key===r.master))||(ext==='mp4'&&(kind!=='take'||!row.cameras.includes(camera)))||(ext==='blend'&&camera))throw error(404,'This take is not ready.');
+        return {file:{handle:await open(join(folder(r),'takes',action),'r'),mime:ext==='mp4'?'video/mp4':'application/octet-stream',cacheKey:id+action}};
+      }
       const photoFilm=/^photo-(day|night)\.mp4$/.exec(action);
       if(photoFilm&&r.photoVideos?.[photoFilm[1]])return {file:{handle:await open(join(folder(r),action),'r'),mime:'video/mp4',cacheKey:id+'-'+action}};
       const pano=/^panorama-(f\d+r\d+-(?:day|night))(?:-guide)?\.jpg$/.exec(action);
@@ -246,6 +264,42 @@ export async function createLocationTours({directory,think,storyById,startImage,
     }
     throw error(405,'Unsupported location tour action.');
   }
+  function buildSet(id){
+    const r=owned(id);
+    if(!r.ready)throw error(409,'Finish preparing the location first.');
+    if(r.master||jobs.get(id)?.stage==='building-set')return view(r);
+    if(jobs.has(id))throw error(409,'This location is busy.');
+    return job(r,'building-set',async(_,signal)=>{r.master=(await masterSet({r,folder:folder(r),signal})).set;});
+  }
+  function stageTake(id,body={}){
+    const r=owned(id);
+    if(!r.ready)throw error(409,'Finish preparing this location first.');
+    const defaults=stageOptions(r.plan), takes=r.takes||[];
+    const previous=body.take?takes.find(t=>t.id===body.take):null;
+    if(body.take&&!previous)throw error(404,'Unknown take.');
+    const spec={start:body.start??previous?.start??defaults.start,end:body.end??previous?.end??defaults.end,reactAt:body.reactAt??previous?.reactAt??7,camera:body.camera??previous?.cameras?.[0]??'edit',light:body.light??previous?.light??'day'};
+    if(!CAMERAS.includes(spec.camera))throw error(400,'Choose one of the listed cameras.');
+    const {metadata}=takeDescription(r,spec), current=takes.find(t=>t.id===metadata.id);
+    if(current?.cameras.includes(spec.camera))return view(r);
+    if(!current&&takes.length>=200)throw error(409,'This location has reached its take limit.');
+    if(jobs.has(id)){
+      if(jobs.get(id).stage==='blender-take'&&r.pendingTake?.id===metadata.id&&r.pendingTake?.camera===spec.camera)return view(r);
+      throw error(409,'Wait for the current location job to finish.');
+    }
+    return job(r,'blender-take',async(j,signal)=>{
+      r.pendingTake={...spec,id:metadata.id};await save(r);
+      const made=await filmTake({r,folder:folder(r),body:spec,signal,ffmpegPath,progress:(name,frame,total)=>{j.progress={name,frame,total};}});
+      r.master=made.set;
+      const list=r.takes??=[];
+      const row=list.find(t=>t.id===made.id)||{...metadata,cameras:[],created:new Date().toISOString()};
+      if(!list.includes(row))list.unshift(row);row.cameras.push(made.camera);r.pendingTake=null;
+    });
+  }
+  async function takeMovie(id,take,camera){
+    const r=owned(id),row=r.takes?.find(t=>t.id===take);
+    if(!row||!CAMERAS.includes(camera)||!row.cameras.includes(camera))throw error(409,'Record this take and camera first.');
+    return readFile(join(folder(r),'takes','take-'+row.id+'-'+camera+'.mp4'));
+  }
   async function movie(id,mode){const r=owned(id);if(!['day','night'].includes(mode)||!(r.buildingVideos?.[mode]||r.videos[mode]))throw error(409,'Record the tour in this lighting first.');return readFile(join(folder(r),(r.buildingVideos?.[mode]?'building-':'')+mode+'.mp4'));}
-  return {handle,list,movie,photograph,photoFrame,photoVideo,photoMovie,view:id=>view(owned(id)),create,video,frame,count:()=>jobs.size,async close(){for(const j of jobs.values())j.controller.abort();await Promise.allSettled([...jobs.values()].map(j=>j.done));}};
+  return {handle,list,movie,buildSet,stageTake,takeMovie,photograph,photoFrame,photoVideo,photoMovie,view:id=>view(owned(id)),create,video,frame,count:()=>jobs.size,async close(){for(const j of jobs.values())j.controller.abort();await Promise.allSettled([...jobs.values()].map(j=>j.done));}};
 }

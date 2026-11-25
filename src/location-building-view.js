@@ -39,7 +39,7 @@ async function setup(renderer,b,photos,width,height,fov){
   const wanted=new Set(b.levels.flatMap(f=>f.rooms.flatMap(r=>r.pieces.map(p=>p.type))));
   if(wanted.has('dining'))wanted.add('diningChair');
   if(b.levels.some(f=>f.rooms.some(r=>r.role==='entry')))wanted.add('daybed');
-  const props=new Map(),loadedGeo=new Set(),gltf=new GLTFLoader();
+  const placements=[],props=new Map(),loadedGeo=new Set(),gltf=new GLTFLoader();
   await Promise.all(Object.entries(catalogue).filter(([key])=>wanted.has(key)).map(async([key,id])=>{
     const {scene:object}=await gltf.loadAsync(ASSETS+'props/'+id+'.glb');
     object.traverse(n=>{if(!n.isMesh)return;n.castShadow=true;n.receiveShadow=true;loadedGeo.add(n.geometry);
@@ -52,7 +52,7 @@ async function setup(renderer,b,photos,width,height,fov){
   function placeProp(key,x,z,w,d,rotation=0){
     const src=props.get(key);if(!src)return false;
     const clone=src.group.clone(true);const scale=Math.min(w/src.size.x,d/src.size.z);
-    clone.scale.setScalar(scale);clone.position.set(x,0,z);clone.rotation.y=rotation;group.add(clone);return true;
+    clone.scale.setScalar(scale);clone.position.set(x,0,z);clone.rotation.y=rotation;group.add(clone);placements.push({asset:catalogue[key],node:clone.children[0]});return true;
   }
   const floorWood=wood.clone();textures.add(floorWood);floorWood.repeat.set(2.4,2.3);floorWood.needsUpdate=true;
   const oakFloor=mat('#ecddc7',{map:floorWood,roughness:.53});
@@ -282,5 +282,20 @@ async function setup(renderer,b,photos,width,height,fov){
   function resize(w,h){renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();}
   function dispose(){for(const g of loadedGeo)g.dispose();for(const g of Object.values(geo))g.dispose();for(const l of routeLines)l.geometry.dispose();
     scene.traverse(o=>{if(o.isInstancedMesh)o.dispose();});sun.shadow.dispose();materials.forEach(m=>m.dispose());textures.forEach(t=>t.dispose());renderer.dispose();renderer.forceContextLoss();}
-  return {render,labels,resize,dispose};
+  function exportSet(){
+    configure({view:'walk',mode:'day'});scene.updateMatrixWorld(true);
+    const meshes={};
+    for(const [key,g] of Object.entries(geo))meshes[key]={vertices:Array.from(g.attributes.position.array),uv:Array.from(g.attributes.uv.array),triangles:Array.from(g.index.array)};
+    const surfaces=[],ids=new Map();
+    function material(mat){
+      if(ids.has(mat))return ids.get(mat);
+      const id=surfaces.length;ids.set(mat,id);
+      const url=mat.map?.image?.src, texture=url?new URL(url,location.href).pathname.split('/').pop():null;
+      surfaces.push({name:Object.keys(m).find(key=>m[key]===mat)||'Surface '+id,color:mat.color.toArray(),roughness:mat.roughness,metal:mat.metalness,alpha:mat.opacity,emission:mat.emissive.toArray(),texture,repeat:mat.map?.repeat.toArray(),offset:mat.map?.offset.toArray()});
+      return id;
+    }
+    const geometry=[...batches.values()].map(batch=>({shape:batch.type,material:material(batch.material),matrices:batch.matrices.map(local=>new T.Matrix4().multiplyMatrices(batch.group.matrixWorld,local).toArray())}));
+    return {meshes,surfaces,geometry,props:placements.map(p=>({asset:p.asset,matrix:p.node.matrixWorld.toArray()})),lamps:practicals,lake:b.lake,name:b.name};
+  }
+  return {render,labels,resize,dispose,exportSet};
 }
