@@ -9,8 +9,8 @@
     },
     {
       "path": ".gitignore",
-      "sha256": "f2769cd0adb2c0cb37ef7561429318492cef61d8874d7255e4149e4984e5bddd",
-      "size": 6137,
+      "sha256": "51faa5f8f3d9dc82a434f913ae266ee5bb1c64cf938f8aeb29ed2da7e130825f",
+      "size": 6206,
       "text": true
     },
     {
@@ -1767,8 +1767,8 @@
     },
     {
       "path": "backend/director-canvas-ai.mjs",
-      "sha256": "a4ac3216455a95836dcd8cbc1f8c693d5f989fb2be26054b23410a2829b18e08",
-      "size": 137269,
+      "sha256": "e41bfd091950442c5e5a22a55162984176138ef7ed5dec5161d23853b139241d",
+      "size": 138120,
       "text": true
     },
     {
@@ -1851,8 +1851,8 @@
     },
     {
       "path": "backend/director-canvas.mjs",
-      "sha256": "52fb1a7d39b55a4bb9c8f66ea49bc3e2c5df0802618687cba3556415e2ce1a5a",
-      "size": 452290,
+      "sha256": "572363ca1e3c60a11cd8b9a32cb739d0054611aabb279e099421908ea9d832be",
+      "size": 452933,
       "text": true
     },
     {
@@ -2055,8 +2055,8 @@
     },
     {
       "path": "backend/director-location-tours.mjs",
-      "sha256": "9ca2169daa2e1fe91bb51482bedaab7515d9b438f659c66e057e608493d9fe49",
-      "size": 22820,
+      "sha256": "f6529996f42d2f78cdc338f8c3ebbc414129e8520f9d369b482c33dd3bc44afe",
+      "size": 26676,
       "text": true
     },
     {
@@ -3068,9 +3068,21 @@
       "text": true
     },
     {
+      "path": "backend/location-blender.mjs",
+      "sha256": "b6600fc575633c5e57a6048fbec1406ddbcab7418ca8ff86e13e12a58f02ab92",
+      "size": 6663,
+      "text": true
+    },
+    {
+      "path": "backend/location-blocking.mjs",
+      "sha256": "c550728e6038ee75cd58b35ed4e1b377bcb00e5ec2d600e4bfa4bef54ec5ac16",
+      "size": 5452,
+      "text": true
+    },
+    {
       "path": "backend/location-building-capture.mjs",
-      "sha256": "9d4fc0be6d91d0f911d5c11d78c6e0e90d3c9df42d30f0effbdf1d818c3ff500",
-      "size": 8814,
+      "sha256": "d0eadd58d39831d5b9ab5fcf0cb896a8291ce601819dcaf6f8f8a3a36241a462",
+      "size": 8897,
       "text": true
     },
     {
@@ -4863,7 +4875,7 @@
     },
     {
       "path": "public/app/app.js",
-      "sha256": "f321e02a8179e098fc441c5f7e50e7b75eb60ba66f5bcc54003fe689794b7a2e",
+      "sha256": "1edffa30862ecddfe3eb625ca731bb9bdf22144309edee5097f62d583779ace0",
       "size": 822817,
       "text": false
     },
@@ -5354,9 +5366,9 @@
       "text": false
     },
     {
-      "path": "public/app/chunks/director-location-tours-STD2UKMZ.js",
-      "sha256": "0abbca1fc2a10b04e9cbf6d7a443eb4eb2777c4e58a94d783a68be72c9edbc40",
-      "size": 92041,
+      "path": "public/app/chunks/director-location-tours-G2Z5RLWA.js",
+      "sha256": "496293ff696b92c9e05a904c97a2c2c1d3b434ebfdb12c167a46665acd1fc61b",
+      "size": 105633,
       "text": false
     },
     {
@@ -5451,8 +5463,8 @@
     },
     {
       "path": "public/app/manifest.json",
-      "sha256": "ed5e2e952e3c95210d30db78757573a38f573820ac07bae357dca9ea36967440",
-      "size": 91229,
+      "sha256": "bbafe03842898a14477c52dd45c3eb16e4be054987f53c66cf2acba7795a0389",
+      "size": 91510,
       "text": false
     },
     {
@@ -9860,6 +9872,18 @@
       "text": true
     },
     {
+      "path": "scripts/install-location-blender.ps1",
+      "sha256": "b4f1df822331cf94af17b1a62fea043136441f89705080147dc97ee211a74e55",
+      "size": 1761,
+      "text": true
+    },
+    {
+      "path": "scripts/location-blender.py",
+      "sha256": "6bfb030d71e3eec7efeddef5656b7d5baa1217ebda31363c6ec137432adbedc1",
+      "size": 15834,
+      "text": true
+    },
+    {
       "path": "scripts/managed-node-bootstrap.ps1",
       "sha256": "2597ab2ad8e312f07d326dd0b80e681eb74891fa351b7d1a97570d811b448691",
       "size": 21269,
@@ -11253,14 +11277,14 @@
     },
     {
       "path": "src/director-location-tours.css",
-      "sha256": "9795374d3fdfa08ac574bccb973346f48c236675fdb14bce32eb7ed02b054b02",
-      "size": 3915,
+      "sha256": "78b737421e09f2e3dfbe62fdc2a67df12f2acfeae9eac471f062a176bdf0b239",
+      "size": 4343,
       "text": true
     },
     {
       "path": "src/director-location-tours.js",
-      "sha256": "16d8f37f9da9a857d153218495676594ff195fedc97c1b8607a48aa8882af3d5",
-      "size": 15748,
+      "sha256": "926859f4b72c326e3d40116ae41a11d171f783b58d4652c04b9e5c9ad5d37284",
+      "size": 16553,
       "text": true
     },
     {
@@ -12249,14 +12273,20 @@
     },
     {
       "path": "src/location-building-view.js",
-      "sha256": "be5227ba3c971ae309f9133aec951eb2822cab603d3ac12c28f00481f9a01667",
-      "size": 18905,
+      "sha256": "e352f9c492013acdbabc0e6c6640fe9932aeef5d5fb4d7b7e77d0dc017401b4e",
+      "size": 20236,
       "text": true
     },
     {
       "path": "src/location-photo-view.js",
       "sha256": "83aa323c373451bcbedce3a1c846cf3888fb90844b95401e75c94640e6c15d58",
       "size": 9157,
+      "text": true
+    },
+    {
+      "path": "src/location-staging.js",
+      "sha256": "75422b1d4acde4c1b048496d4a65b6ced80583aa9208ce8d3319e781eeae3924",
+      "size": 10363,
       "text": true
     },
     {

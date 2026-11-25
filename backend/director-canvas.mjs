@@ -2768,6 +2768,15 @@ export async function createDirectorCanvas({ lipsync = null, dynamicVram = null,
     const board=owned(boardId), mode=action.mode==='night'?'night':'day';
     if(action.action==='create')return tours.create({prompt:action.prompt,provider:entry.provider,requestId:'canvas-'+entry.id,boardId,storyId:board.story?.storyId,environmentId:board.environmentId,...binding(board)});
     const tour=tours.view(action.id);
+    if(action.action==='build-set')return tours.buildSet(tour.id);
+    if(action.action==='stage-take')return tours.stageTake(tour.id,action);
+    if(action.action==='take-clip'){
+      const bytes=await tours.takeMovie(tour.id,action.take,action.camera||'edit');
+      const title=tour.name+' · '+(action.camera||'edit')+' · '+action.take;
+      const file=await keepFile(boardId,bytes,'video/mp4',title+'.mp4');
+      await apply(boardId,{revision:owned(boardId).revision,ops:[{op:'add',ref:'location',kind:'video',title,fileId:file.fileId,ratio:'16:9'}]});
+      return tour;
+    }
     if(action.action==='photograph')return tours.photograph(tour.id,{stop:action.stop,mode,environmentId:board.environmentId});
     if(action.action==='photo-film')return tours.photoVideo(tour.id,mode);
     if(action.action==='film')return tours.video(tour.id,mode);
@@ -2783,7 +2792,7 @@ export async function createDirectorCanvas({ lipsync = null, dynamicVram = null,
     return tour;
   }
   const outlineOf = board => { const outline = describeCanvas(board, state(board));
-    outline.locationTours=tours.list().slice(0,60).map(row=>{const t=tours.view(row.id);return {id:t.id,name:t.name,state:t.state,videos:t.videos,panoramas:t.panoramas,photoVideos:t.photoVideos,stops:t.plan?.floors.flatMap((f,i)=>f.rooms.map((r,j)=>({key:'f'+i+'r'+j,name:r.name}))) };}); if (board.story) { try { outline.story = stories.sceneBrief(board.story.storyId, board.story.sceneId); } catch { /* the story or scene is gone */ } } return outline; };
+    outline.locationTours=tours.list().slice(0,60).map(row=>{const t=tours.view(row.id);return {id:t.id,name:t.name,state:t.state,videos:t.videos,panoramas:t.panoramas,photoVideos:t.photoVideos,master:t.master,takes:t.takes,pendingTake:t.pendingTake,stops:t.plan?.floors.flatMap((f,i)=>f.rooms.map((r,j)=>({key:'f'+i+'r'+j,name:r.name}))) };}); if (board.story) { try { outline.story = stories.sceneBrief(board.story.storyId, board.story.sceneId); } catch { /* the story or scene is gone */ } } return outline; };
   // A scene's canvas that has joined its film: the scene is made, and what was joined is kept as its continuity (once a film).
   function sceneJoined(board) { const joins = board.nodes.filter(node => node.kind === 'video' && node.mode === 'join' && board.results[node.id]?.status === 'done' && !board.results[node.id].earlier && board.results[node.id].fileId);
     const result = joins.map(node => board.results[node.id]).sort((a, b) => String(b.fileId).localeCompare(String(a.fileId)))[0]; if (!result || board.story.made === result.fileId) return;

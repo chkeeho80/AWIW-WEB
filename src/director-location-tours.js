@@ -1,6 +1,7 @@
 import {getLocale} from './i18n.js';
 import {newComposerEnvironment} from './composer-execution-environment.js';
 import {SAMPLE} from '../backend/location-building.mjs';
+import {mountStage,stageMarkup} from './location-staging.js';
 import {mountRoomPhotos} from './location-photo-view.js';
 import {mountBuilding} from './location-building-controls.js';
 
@@ -17,13 +18,14 @@ export function createLocationTourPage({escapeHtml:esc}) {
   const button=(act,str)=>`<button type="button" data-act="${act}">${esc(str)}</button>`;
   const error=e=>{if(at('[data-error]')&&e.name!=='AbortError')at('[data-error]').textContent=e.message;};
   async function viewer(r){
-    if(!tab)tab=r.ready?'photo':'model';
+    if(!tab)tab=new URLSearchParams(location.hash.split('?')[1]).get('view')==='stage'?'stage':r.ready?'photo':'model';
     const isPhoto=tab==='photo';
     for(const b of host.querySelectorAll('[data-lt-tab]'))b.setAttribute('aria-pressed',b.dataset.ltTab===tab);
-    at('[data-movies]').hidden=isPhoto;
+    at('[data-movies]').hidden=tab!=='model';
     const key=r.id+'|'+r.ready+'|'+tab;if(viewKey===key){photoPanel?.update(r);return;}viewKey=key;photoPanel=null;
     viewLife?.abort();viewLife=new AbortController();const signal=viewLife.signal;
-    const player=at('[data-player]');player.innerHTML=isPhoto?photoHTML():playerHTML();player.hidden=false;
+    const player=at('[data-player]');player.innerHTML=tab==='stage'?stageMarkup(label):isPhoto?photoHTML():playerHTML();player.hidden=false;
+    if(tab==='stage'){photoPanel=mountStage(player,{record:r,L:label,signal,request,report:error,onShoot:async(path,body)=>{const token=epoch;await request(base+'/'+r.id+'/'+path,body);if(token===epoch){clearTimeout(poll);await refresh(token);}}});return;}
     if(isPhoto){
       photoPanel=mountRoomPhotos(player,{label,signal,report:error,generate:async(stop,light,film=false)=>{
         const token=epoch;
@@ -36,11 +38,11 @@ export function createLocationTourPage({escapeHtml:esc}) {
     catch(e){if(!signal.aborted){viewKey=null;throw e;}}
   }
   const stage=r=>({planning:label('층과 방 설계 중','Planning floors and rooms'),photographing:label('표면 이미지 생성 중','Generating photographic surfaces'),
-    'photo-film-day':label('낮 실사 영상 제작 중','Recording daylight photographs'),'photo-film-night':label('밤 실사 영상 제작 중','Recording night photographs'),'room-photography':label('방 실사 촬영 중','Photographing rooms'),paused:label('준비 일시 중지','Preparation paused'),failed:label('작업 중단','Job stopped'),'filming-day':label('낮 영상 기록 중','Recording daylight video'),'filming-night':label('밤 영상 기록 중','Recording night video')})[r.state]||'';
+    'building-set':label('Blender 원본 세트 제작 중','Building Blender set'),'blender-take':label('Blender 촬영 중','Rendering Blender take'),'preparing-blender':label('Blender 준비 중','Preparing Blender'),'photo-film-day':label('낮 실사 영상 제작 중','Recording daylight photographs'),'photo-film-night':label('밤 실사 영상 제작 중','Recording night photographs'),'room-photography':label('방 실사 촬영 중','Photographing rooms'),paused:label('준비 일시 중지','Preparation paused'),failed:label('작업 중단','Job stopped'),'filming-day':label('낮 영상 기록 중','Recording daylight video'),'filming-night':label('밤 영상 기록 중','Recording night video')})[r.state]||'';
   function status(r){
     const target=at('[data-status]'),p=r.progress;
     target.textContent=[stage(r),r.ready?'':r.plan?`${r.completedSurfaces} / ${r.required*6}`:null,p?.name,p?.total?Math.floor(100*p.frame/p.total)+'%':'',r.error].filter(Boolean).join(' · ');
-    const isBusy=['planning','photographing','filming-day','filming-night','room-photography','photo-film-day','photo-film-night'].includes(r.state);
+    const isBusy=['planning','photographing','filming-day','filming-night','room-photography','photo-film-day','photo-film-night','preparing-blender','building-set','blender-take'].includes(r.state);
     at('[data-act="resume"]').hidden=r.ready||isBusy;at('[data-act="pauseJob"]').hidden=!isBusy;
     for(const m of ['day','night']) {
       const a=at('[data-film="'+m+'"]');a.hidden=!r.videos[m];if(r.videos[m])a.href=base+'/'+r.id+'/building-'+m+'.mp4';
@@ -113,7 +115,7 @@ export function createLocationTourPage({escapeHtml:esc}) {
       <label>${label('장소와 촬영 동선','Location brief')}<textarea data-prompt maxlength="2500" rows="3" placeholder="${label('예: 호숫가 2층 주택. 1층에 거실과 주방, 2층에 침실과 서재','A lakeside house with a kitchen downstairs and a study upstairs')}"></textarea></label>
       <div class="lt-row"><select data-provider aria-label="AI"><option value="claude">Claude</option><option value="codex">Codex</option><option value="gemini">Gemini</option><option value="grok">Grok</option></select>${button('create',label('장소 생성','Generate location'))}</div></form>
       <article data-detail hidden><h2 data-name></h2><p data-status role="status"></p>${button('resume',label('이어서 준비','Resume preparation'))}${button('pauseJob',label('작업 멈추기','Pause job'))}
-      <div class="lt-row lt-toolbar"><button type="button" data-lt-tab="photo">${label('실사 투어','Photo tour')}</button><button type="button" data-lt-tab="model">${label('3D 세트','3D set')}</button></div>
+      <div class="lt-row lt-toolbar"><button type="button" data-lt-tab="photo">${label('실사 투어','Photo tour')}</button><button type="button" data-lt-tab="model">${label('3D 세트','3D set')}</button><button type="button" data-lt-tab="stage">${label('배우 동선 · 촬영','Block & shoot')}</button></div>
       <div data-player hidden></div><div data-movies><div class="lt-row">${button('film',label('투어 영상 만들기','Record tour'))}
       <a data-film="day" download hidden>${label('낮 MP4','Day MP4')}</a><a data-film="night" download hidden>${label('밤 MP4','Night MP4')}</a>
       <a data-legacy="day" download hidden>${label('이전 낮 영상','Earlier day recording')}</a><a data-legacy="night" download hidden>${label('이전 밤 영상','Earlier night recording')}</a></div><details data-recording hidden><summary>${label('녹화 영상 보기','Watch recording')}</summary><video controls playsinline preload="metadata"></video></details></div></article>

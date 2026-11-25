@@ -141,6 +141,8 @@ AWIW.lnk
 # Only approved startup/rebuild scripts belong in the public scripts tree.
 /scripts/*
 !/scripts/app-server-worker.mjs
+!/scripts/location-blender.py
+!/scripts/install-location-blender.ps1
 !/scripts/build-app-browser.mjs
 !/scripts/build-studio-editor.mjs
 !/scripts/build-update-source.mjs
