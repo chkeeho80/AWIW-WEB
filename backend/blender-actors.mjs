@@ -39,6 +39,8 @@ export async function actorJob(row,directory){
   const performer=take?join(directory,spec.actorId,'model','house.blend'):fileURLToPath(new URL('../resources/blender-sets/performer.blend',import.meta.url));
   const scripts=take?['common','take','film']:['common','create'];
   const pieces=await Promise.all(scripts.map(name=>readFile(new URL('./blender-actor-'+name+'.py',import.meta.url),'utf8')));
-  const script='import json\nspec=json.loads('+JSON.stringify(JSON.stringify(spec))+')\n'+pieces.join('\n');
+  const capture=take?await readFile(new URL('../resources/blender-sets/walk-cycle.json',import.meta.url),'utf8'):'{}';
+  const walkScript=take?'walk_capture=json.loads('+JSON.stringify(capture)+')\n':'';
+  const script='import json\nspec=json.loads('+JSON.stringify(JSON.stringify(spec))+')\n'+walkScript+pieces.join('\n');
   return {performer,request:{script,preview:true}};
 }

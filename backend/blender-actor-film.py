@@ -1,4 +1,4 @@
-quality(10)
+quality(14)
 s.render.use_sequencer=False;s.render.use_compositing=False
 s.render.use_persistent_data=True
 # The same action and timing are rendered twice, then kept editable on the scene timeline.
