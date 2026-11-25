@@ -3,8 +3,8 @@
   "files": [
     {
       "path": ".gitattributes",
-      "sha256": "28b99b1ec0e338a26be0415800993c79c78cb378472bbdf2ed23896eed460dab",
-      "size": 903,
+      "sha256": "d91fedc5d2bcabd40263dbaaa4ce56b8f11072e61247b2fb537a5613213f7397",
+      "size": 916,
       "text": true
     },
     {
@@ -153,8 +153,8 @@
     },
     {
       "path": "backend/app-update-files.mjs",
-      "sha256": "9a3f36d99a9938098be220ebfd7ccbf8bc24d07ac3c9fc2f3a0522cc1b80e279",
-      "size": 29267,
+      "sha256": "1e88516d182631450a40db434fa93a565d891ef9cc11d46b977543818fb386f7",
+      "size": 29371,
       "text": true
     },
     {
@@ -2055,8 +2055,8 @@
     },
     {
       "path": "backend/director-location-tours.mjs",
-      "sha256": "17c7dfc4f78e439de8aed5efe1b3265aa5953a1ccdf805e0a644b4ef4ab06d07",
-      "size": 14975,
+      "sha256": "bf176f773eda33f1eb4db31d9c550fc371268899416b9a8bbc057caf86787240",
+      "size": 15491,
       "text": true
     },
     {
@@ -3065,6 +3065,18 @@
       "path": "backend/local-ai-runtime.mjs",
       "sha256": "54a16ec76ba223088e8958d02a0081f52b6309798b6b548db531d13b17f729d1",
       "size": 69608,
+      "text": true
+    },
+    {
+      "path": "backend/location-building-capture.mjs",
+      "sha256": "1bbfe1d758bbfd50927e834f3ebc3f03b4b9285a127a117c4471e219e052357c",
+      "size": 8186,
+      "text": true
+    },
+    {
+      "path": "backend/location-building.mjs",
+      "sha256": "566cee605f440e2fe2fe2f03ebfe1b1470ab20e8f0db3d1e58279e5e600d697a",
+      "size": 9302,
       "text": true
     },
     {
@@ -4839,7 +4851,7 @@
     },
     {
       "path": "public/app/app.js",
-      "sha256": "c2fb526041efa48425158018c497c166e42fd2e55864a416ea6ab0fd009595c5",
+      "sha256": "81a81730a2c17da46573feafbdd97d916a68f467f0e6b4934148aead62262419",
       "size": 822817,
       "text": false
     },
@@ -5216,6 +5228,12 @@
       "text": false
     },
     {
+      "path": "public/app/chunks/chunk-WGYQV7RY.js",
+      "sha256": "7a3a976979378d3d362e6845577afe3a4170138b7b925951f7d95a15189cc012",
+      "size": 519128,
+      "text": false
+    },
+    {
       "path": "public/app/chunks/chunk-WX2LFABZ.js",
       "sha256": "cf5b1603fb788061fbd679f17496873e3407a6251541e093130f9aa382aef63f",
       "size": 3306,
@@ -5324,9 +5342,9 @@
       "text": false
     },
     {
-      "path": "public/app/chunks/director-location-tours-CGUHQM6Y.js",
-      "sha256": "96db72cf274b2b8a71a962cd0fa60ca3c738c61d41b89d30fceed0a25d912463",
-      "size": 20450,
+      "path": "public/app/chunks/director-location-tours-QCP4NUVE.js",
+      "sha256": "f5dfbe7f3907c45094338d7914957aa508eb1f21167135ee451c84bce4c392ad",
+      "size": 81627,
       "text": false
     },
     {
@@ -5336,14 +5354,14 @@
       "text": false
     },
     {
-      "path": "public/app/chunks/director-sets-3d-TJINYW6D.js",
-      "sha256": "170ea1bf4d3aa5b0efa2757893f1670f9928f6f6239e7428b9da02c54ed0c524",
-      "size": 500990,
+      "path": "public/app/chunks/director-sets-3d-HKXZCWJS.js",
+      "sha256": "ba47fb56835eecbee1efeb972606a1194b075277601e6f97aba20ebac5365a89",
+      "size": 16647,
       "text": false
     },
     {
-      "path": "public/app/chunks/director-sets-7AONCSMR.js",
-      "sha256": "4c14dfd025f9f6fa07d356f68025699c93bbd09fef2bae863dcc63b3278ffd1c",
+      "path": "public/app/chunks/director-sets-ZX4MPRHK.js",
+      "sha256": "29e5e7e88dcfce52900105459879a4de86e41150ba181bf6fb1cbfa47ec6b402",
       "size": 45317,
       "text": false
     },
@@ -5421,8 +5439,8 @@
     },
     {
       "path": "public/app/manifest.json",
-      "sha256": "e494c0ed86be14b630548d8f99a95a70152b94aa935126453f2a7218edb927bf",
-      "size": 90492,
+      "sha256": "3fdbe770929573ed074d1aec0201f39b422cbaf843e0325f80acde96190e7df8",
+      "size": 91089,
       "text": false
     },
     {
@@ -6221,6 +6239,210 @@
       "path": "public/media/landscape.jpg",
       "sha256": "3bbd9213deab2c70425f9ef57ad8c6dfc86396645898e50aea37c7da36946cfa",
       "size": 95236,
+      "text": false
+    },
+    {
+      "path": "public/media/location-tour/garden.jpg",
+      "sha256": "57b8041bfe0d0f01430e4dbaad45e7ddddf0a9fc97317f90dbc51f7b0d9e1b5d",
+      "size": 666655,
+      "text": false
+    },
+    {
+      "path": "public/media/location-tour/lakeside.jpg",
+      "sha256": "73d0ec4540f700d55d61af2731e4c8437c96f0ab1366bb222c2530a63647487f",
+      "size": 946641,
+      "text": false
+    },
+    {
+      "path": "public/media/location-tour/NOTICE",
+      "sha256": "c1267e20852d77e16afb24fce257171776cb1926bfd15b28ab485425ec47e43e",
+      "size": 746,
+      "text": true
+    },
+    {
+      "path": "public/media/location-tour/oak.jpg",
+      "sha256": "2a1c07687b6dbb214c4b9213739c6d92d425f1f0fc8ab3ac157f105d78240789",
+      "size": 734493,
+      "text": false
+    },
+    {
+      "path": "public/media/location-tour/props/coffee_table_round_01-0.webp",
+      "sha256": "26b9241d713b646b965c11aed909397c24a797a609569001fb7344fd86f2cc79",
+      "size": 13994,
+      "text": false
+    },
+    {
+      "path": "public/media/location-tour/props/coffee_table_round_01-1.webp",
+      "sha256": "a31dc0ea14d0cb3f74fae3c735fb6640fd3eaa782ae2a787fa9893c06bb8ff19",
+      "size": 42216,
+      "text": false
+    },
+    {
+      "path": "public/media/location-tour/props/coffee_table_round_01-2.webp",
+      "sha256": "2a7a088ec40e156e44e6f6444ff3767a95a3d8afd84ddae7d4df7f49f790435c",
+      "size": 100780,
+      "text": false
+    },
+    {
+      "path": "public/media/location-tour/props/coffee_table_round_01.glb",
+      "sha256": "0e13432261d89446cda614c5ea7e7e2a2679a82453f122ecad145338990829f4",
+      "size": 132792,
+      "text": false
+    },
+    {
+      "path": "public/media/location-tour/props/dining_chair_02-0.webp",
+      "sha256": "ce27e6045373a508cdf9aec1695f294ac31fbbc71514564a730513bb44d556d3",
+      "size": 51106,
+      "text": false
+    },
+    {
+      "path": "public/media/location-tour/props/dining_chair_02-1.webp",
+      "sha256": "49249edb394f647fa6a0135161ec5b3208bb13f61a99acb57a99f4b3e161c4e9",
+      "size": 33142,
+      "text": false
+    },
+    {
+      "path": "public/media/location-tour/props/dining_chair_02-2.webp",
+      "sha256": "79932792ac42bbc7fee0841c437aa570ee66cfbc2ee624360282680ab0e408de",
+      "size": 64206,
+      "text": false
+    },
+    {
+      "path": "public/media/location-tour/props/dining_chair_02.glb",
+      "sha256": "e4bca333cc8b786cda93154fcd7bd6f5ed0f5009ddbfa6936c5685514885250b",
+      "size": 546224,
+      "text": false
+    },
+    {
+      "path": "public/media/location-tour/props/modern_arm_chair_01-0.webp",
+      "sha256": "c9cb876149ead70f153913b5a26ab9f3a66287d70d41a673d5a4537840aafb5f",
+      "size": 63800,
+      "text": false
+    },
+    {
+      "path": "public/media/location-tour/props/modern_arm_chair_01-1.webp",
+      "sha256": "c83e0380a4f37c86c2ffa1095629d5e894802bc7eeff9fe41df9e72e1fc0680f",
+      "size": 56982,
+      "text": false
+    },
+    {
+      "path": "public/media/location-tour/props/modern_arm_chair_01-2.webp",
+      "sha256": "8ab7a214fe04bbcb3355bad6bc6fa5131d9cd6c4d573685b0ba52564430fd35e",
+      "size": 61384,
+      "text": false
+    },
+    {
+      "path": "public/media/location-tour/props/modern_arm_chair_01-3.webp",
+      "sha256": "7c495843d77cce28e1cdc86dcd7cd3bb1acacc65870e887ed3eef3d94a34b78d",
+      "size": 32120,
+      "text": false
+    },
+    {
+      "path": "public/media/location-tour/props/modern_arm_chair_01-4.webp",
+      "sha256": "04b06a8311d7f26df369e36a9ce52d67f4acf9688fb6141a43fc21ecb45fabd8",
+      "size": 13306,
+      "text": false
+    },
+    {
+      "path": "public/media/location-tour/props/modern_arm_chair_01-5.webp",
+      "sha256": "211ecb14f06ff7a1fd09528a313a4b0f61ddcbea5ff4ef065c1cc2562756a749",
+      "size": 25136,
+      "text": false
+    },
+    {
+      "path": "public/media/location-tour/props/modern_arm_chair_01.glb",
+      "sha256": "535150b5a97bb6804c7ca6d55cc66395749c975fd4132b2b82572d5839592e48",
+      "size": 243808,
+      "text": false
+    },
+    {
+      "path": "public/media/location-tour/props/potted_plant_02-0.webp",
+      "sha256": "395c52d777568215e05e5665aa3e6c25b09d66a843650128bede0f54b0af78d3",
+      "size": 45180,
+      "text": false
+    },
+    {
+      "path": "public/media/location-tour/props/potted_plant_02-1.webp",
+      "sha256": "c0366de128ea28f1adca1bcda0126fabe48ef546a8c255659330e3e07592ac2a",
+      "size": 73316,
+      "text": false
+    },
+    {
+      "path": "public/media/location-tour/props/potted_plant_02-2.webp",
+      "sha256": "e28378e19fdc32a52b55524f25896e8964103e48afd46e8da8b717911e348df3",
+      "size": 53320,
+      "text": false
+    },
+    {
+      "path": "public/media/location-tour/props/potted_plant_02-3.webp",
+      "sha256": "dd838e26d4a0fe8c2bfa803e61013595b5e0d85f7411d7a3c7a20231bc356f0e",
+      "size": 59998,
+      "text": false
+    },
+    {
+      "path": "public/media/location-tour/props/potted_plant_02-4.webp",
+      "sha256": "bf1170ad43d906457baa4f63653ac8736fd828c032852f045bcfae1875cab387",
+      "size": 84098,
+      "text": false
+    },
+    {
+      "path": "public/media/location-tour/props/potted_plant_02-5.webp",
+      "sha256": "e9327d473dae1e05b7c53be8bf231cb869d0538d01e3cc878492eab50128bb72",
+      "size": 41374,
+      "text": false
+    },
+    {
+      "path": "public/media/location-tour/props/potted_plant_02.glb",
+      "sha256": "94e30a9e7d832acaae9a9a7cf98a68b6570a5b1a420dc97b02312cd3744278d2",
+      "size": 1856172,
+      "text": false
+    },
+    {
+      "path": "public/media/location-tour/props/sofa_03-0.webp",
+      "sha256": "d007215ccf4412d08536a341ae2fdc59d48a60a2eefca6ae9cb545067a876f26",
+      "size": 50798,
+      "text": false
+    },
+    {
+      "path": "public/media/location-tour/props/sofa_03-1.webp",
+      "sha256": "cbb075255bee92b196febd447dac45f5d8ab749fb8a502200b450e57c0a3a163",
+      "size": 74352,
+      "text": false
+    },
+    {
+      "path": "public/media/location-tour/props/sofa_03-2.webp",
+      "sha256": "1a3aec8ab4c10fab79075313e6c79963eaab7f353b36c388d6343c372f6f0022",
+      "size": 91878,
+      "text": false
+    },
+    {
+      "path": "public/media/location-tour/props/sofa_03.glb",
+      "sha256": "333d6304b795af653ca72835079446cd4a912cd643164a697ab851fe5cb9f11b",
+      "size": 231588,
+      "text": false
+    },
+    {
+      "path": "public/media/location-tour/props/vintage_day_bed-0.webp",
+      "sha256": "b324dc2c147ce64c9b5b1f76cbea10282f39b9ec54848cedf9d1a3e1018d1a0e",
+      "size": 139172,
+      "text": false
+    },
+    {
+      "path": "public/media/location-tour/props/vintage_day_bed-1.webp",
+      "sha256": "4626eac9974b24ab436e9b597631ba39d73357411d8b216c6c2cb99dae7fdf91",
+      "size": 130958,
+      "text": false
+    },
+    {
+      "path": "public/media/location-tour/props/vintage_day_bed-2.webp",
+      "sha256": "98ef885331cf63e4da866f14dbe77807e485db5a6f0f341a432a1218ed74df9e",
+      "size": 93316,
+      "text": false
+    },
+    {
+      "path": "public/media/location-tour/props/vintage_day_bed.glb",
+      "sha256": "ddde22f706c9c8aeb9bd133fbe2ce8ffe6fb0a7d0490594ceb6609039b456009",
+      "size": 81960,
       "text": false
     },
     {
@@ -10821,14 +11043,14 @@
     },
     {
       "path": "src/director-location-tours.css",
-      "sha256": "f4b3d67c04ece118f7ee72001d6f460a27245bfb45c5b6be68c3ee1407dcb505",
-      "size": 1674,
+      "sha256": "72d9344678f4c381ed243e4e708b3970d74d796107b02d6eb7de67c4d5369099",
+      "size": 3028,
       "text": true
     },
     {
       "path": "src/director-location-tours.js",
-      "sha256": "d632dade2c914aa74ed7c95836b00e0408d7d3224f50909890b152a7273b9a63",
-      "size": 14199,
+      "sha256": "dbdc8da2a74581ef00ea5db5126f014c01e3a9048973c1f02cada0df05753d85",
+      "size": 11607,
       "text": true
     },
     {
@@ -11810,6 +12032,18 @@
       "text": true
     },
     {
+      "path": "src/location-building-controls.js",
+      "sha256": "d4414660c5048f13bbec248a0d48d29c59e9c0e3a76aeb8fb1b0fd028a5af324",
+      "size": 9012,
+      "text": true
+    },
+    {
+      "path": "src/location-building-view.js",
+      "sha256": "c6e56b996f6d4c49ea16b5ad64ec5df9ec3a8407e07b113bb31808dad8ee6bda",
+      "size": 18889,
+      "text": true
+    },
+    {
       "path": "src/mcp-operation-approvals.js",
       "sha256": "f48af325e64ad6e8ca98c6eebe248a9c7a2efed507b41f5872beca9479d0c22d",
       "size": 7020,
@@ -12635,6 +12869,18 @@
       "path": "src/utility-workspaces.js",
       "sha256": "866f9cbf98ea0eb3d84a5b7018cc6a0aab6654191abede90148de68eeb77d370",
       "size": 4016,
+      "text": true
+    },
+    {
+      "path": "src/vendor/BufferGeometryUtils.js",
+      "sha256": "3de832095679e56578beddf70f3e90846a47ec8a886fa8eb21c973cdaef88922",
+      "size": 31780,
+      "text": true
+    },
+    {
+      "path": "src/vendor/GLTFLoader.js",
+      "sha256": "608636721ceef7908da50bc3941d861ea7543e87fa459f70785c226e6e008136",
+      "size": 110034,
       "text": true
     },
     {
