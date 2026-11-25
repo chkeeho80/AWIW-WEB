@@ -4,6 +4,7 @@ import {fileURLToPath} from 'node:url';
 import {join,resolve,delimiter} from 'node:path';
 import {createHash} from 'node:crypto';
 import {withBuildingCamera} from './location-building-capture.mjs';
+import {buildBuilding,buildingPose} from './location-building.mjs';
 import {stagePerformance,CAMERAS} from './location-blocking.mjs';
 const root=fileURLToPath(new URL('../',import.meta.url));
 const worker=join(root,'scripts','location-blender.py');
@@ -40,8 +41,8 @@ export function takeDescription(r,body){
   const light=body.light??'day';
   if(!['day','night'].includes(light))throw Object.assign(Error('Choose day or night lighting.'),{statusCode:400});
   const set=setId(r),{start,end,reactAt}=performance;
-  const id=hash([1,set,start,end,reactAt,light]);
-  return {metadata:{id,set,start,end,reactAt,light,duration:performance.duration},performance,camera};
+  const revision=2,id=hash([revision,set,start,end,reactAt,light]);
+  return {metadata:{id,set,start,end,reactAt,light,revision,duration:performance.duration},performance,camera};
 }
 export function renderCacheKey(p,camera,i){
   const frame=p.edit[i], delta=frame-p.reacted;
@@ -68,6 +69,35 @@ export async function masterSet({r,folder,signal}){
     await rename(output,base);return {set,base};
   }finally{await rm(tmp,{recursive:true,force:true,maxRetries:3});}
 }
+export function stillDescription(r,body){
+  const model=buildBuilding(r.plan), stop=model.stops.find(s=>s.key===body.stop);
+  const required=value=>{if(!Number.isFinite(value))throw Object.assign(Error('Invalid camera pose.'),{statusCode:400});return value;};
+  const pos=body.pose??(stop&&buildingPose(model,stop.at));
+  if(!pos)throw Object.assign(Error('Choose a room or a camera position.'),{statusCode:400});
+  const rad=Math.PI/180,normal=v=>Math.round(v*10000)/10000;
+  const pose=Object.fromEntries(['x','y','z','yaw','pitch'].map(k=>[k,normal(required(pos[k]))]));
+  if(Object.values(pose).some(n=>Math.abs(n)>1000))throw Object.assign(Error('Camera outside this set.'),{statusCode:400});
+  if(!body.pose){pose.yaw+=required(body.yaw??0)*rad;pose.pitch+=required(body.pitch??0)*rad;}
+  pose.yaw=normal(Math.atan2(Math.sin(pose.yaw),Math.cos(pose.yaw)));pose.pitch=normal(Math.max(-1.56,Math.min(1.56,pose.pitch)));
+  const mode=body.mode??'day',fov=required(body.fov??62);
+  if(!['day','night'].includes(mode)||fov<20||fov>110)throw Object.assign(Error('Invalid lighting or field of view.'),{statusCode:400});
+  const set=setId(r),id=hash([1,set,pose,fov,mode]);return {id,set,mode,pose,fov,stop:stop?.key||null};
+}
+export async function renderStill({r,folder,body,signal}){
+  const still=stillDescription(r,body),{base}=await masterSet({r,folder,signal}),dir=join(folder,'takes');
+  const output=join(dir,'still-'+still.id+'.jpg');
+  if(!await exists(output)){
+    const tmp=await mkdtemp(join(dir,'working-'));
+    try{
+      const binary=await blenderBinary();
+      if(!binary)throw Error('Prepare Blender first.');
+      const frame=join(tmp,'frame.jpg');
+      await workerStep(binary,tmp,signal,'still',base,{...still,output:frame});
+      await rename(frame,output);
+    }finally{await rm(tmp,{recursive:true,force:true,maxRetries:3});}
+  }
+  return still;
+}
 export async function filmTake({r,folder,body,signal,ffmpegPath,progress}){
   const binary=await blenderBinary();if(!binary)throw Error('Prepare the Blender engine first.');
   const {metadata,performance,camera}=takeDescription(r,body),{id,set}=metadata;
@@ -87,7 +117,7 @@ export async function filmTake({r,folder,body,signal,ffmpegPath,progress}){
       await execute('stage',base,{performance,light:metadata.light,output});await rename(output,scene);
     }
     if(!await exists(movie)){
-      const cache=join(target,'frames-'+hash([2,set,performance.start,performance.end,metadata.light]));
+      const cache=join(target,'frames-'+hash([3,set,performance.start,performance.end,metadata.light]));
       await mkdir(cache,{recursive:true});
       const paths=performance.edit.map((_,i)=>join(cache,renderCacheKey(performance,camera,i)));
       const unique=new Set(),missing=[];

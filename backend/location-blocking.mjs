@@ -53,7 +53,7 @@ export function stagePerformance(plan,spec){
     for(const [x,z] of inRoomPath(e,[door(e),e.cz],destination))mark(x,z,e.level);
   }
   if(points.length<2)throw fail('Choose a longer path.');
-  const sofa=e.pieces.find(p=>p.type==='sofa'),seat=sofa?[sofa.x,sofa.z,e.level*RISE]:[door(e),e.z+.6,e.level*RISE];
+  const sofa=e.pieces.find(p=>p.type==='sofa'),seat=sofa?[sofa.x,sofa.z-.20*sofa.d,e.level*RISE]:[door(e),e.z+.6,e.level*RISE];
   const cumulative=[0];for(let i=1;i<points.length;i++)cumulative.push(cumulative.at(-1)+Math.hypot(...points[i].map((v,k)=>v-points[i-1][k])));
   const distance=cumulative.at(-1),travel=Math.max(3,distance/1.65),duration=travel+2.5;
   function sample(t){

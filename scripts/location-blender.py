@@ -177,9 +177,8 @@ def camera_at(cam,pos,target,t):
     cam.location=pos;q=(target-pos).to_track_quat('-Z','Y')
     q.make_compatible(cam.rotation_quaternion);cam.rotation_quaternion=q
     cam.keyframe_insert('location',frame=t);cam.keyframe_insert('rotation_quaternion',frame=t)
-def stage():
-    p=spec['performance'];fs=p['frames'];end=len(fs)
-    if spec.get('light')=='night':
+def lighting(mode):
+    if mode=='night':
         scene.world.node_tree.nodes.get('Background').inputs['Strength'].default_value=.025
         for lamp in bpy.data.lights:
             if lamp.type=='SUN':
@@ -188,13 +187,20 @@ def stage():
                 lamp.energy=65;lamp.color=(1.,.68,.44)
             elif lamp.type=='POINT':
                 lamp.energy=210;lamp.color=(1.,.64,.35)
+def stage():
+    p=spec['performance'];fs=p['frames'];end=len(fs);lighting(spec.get('light'))
     A=actor('A',[(.54,.31,.20),(.035,.21,.25),(.047,.06,.085),(.044,.022,.015),(.065,.039,.024)])
     B=actor('B',[(.62,.39,.25),(.57,.21,.066),(.12,.098,.083),(.084,.046,.028),(.055,.034,.026)])
     follow=camera('Follow A',22);reverse=camera('Over B shoulder',30)
-    seat=world(p['seat']);sitting=p['seated'];B.location=seat+Vector((0,0,-.435 if sitting else 0))
+    seat=world(p['seat']);sitting=p['seated'];# Sample the actual cushion at this mark before placing the performer.
+    seat_height=.50
+    if sitting:
+        hit,point,_,_,_,_=scene.ray_cast(bpy.context.evaluated_depsgraph_get(),seat+Vector((.26,0,1.40)),Vector((0,0,-1)),distance=1.35)
+        if hit and .25<point.z-seat.z<.85:seat_height=point.z-seat.z
+    B.location=seat+Vector((0,0,seat_height+.09-.93 if sitting else 0))
     if sitting:
         for s in ('L','R'):
-            pose(B,'Thigh.'+s,(1,0,0),1.38,1);pose(B,'Shin.'+s,(1,0,0),-1.48,1);pose(B,'Foot.'+s,(1,0,0),.10,1)
+            pose(B,'Thigh.'+s,(1,0,0),1.23,1);pose(B,'Shin.'+s,(1,0,0),-1.23,1);pose(B,'Foot.'+s,(1,0,0),0,1)
             pose(B,'Arm.'+s,(1,0,0),.38,1);pose(B,'Forearm.'+s,(1,0,0),.89,1)
     last=0;target_pos=world(fs[-1]['p'])
     facing=math.atan2(-(target_pos.x-seat.x),target_pos.y-seat.y)
@@ -232,9 +238,8 @@ def stage():
     scene['AWIW B reaction frame']=reaction
     scene.frame_set(1)
     save(spec['output'])
-def render():
-    p=spec['performance'];selection=spec['camera']
-    scene.render.engine='CYCLES';scene.cycles.samples=5;scene.cycles.use_denoising=True
+def cycles(samples):
+    scene.render.engine='CYCLES';scene.cycles.samples=samples;scene.cycles.use_denoising=True
     prefs=bpy.context.preferences.addons['cycles'].preferences
     for backend in ('OPTIX','CUDA','HIP','METAL','ONEAPI'):
         try:
@@ -243,6 +248,17 @@ def render():
                 for d in prefs.devices:d.use=d.type==backend
                 scene.cycles.device='GPU';break
         except (TypeError,RuntimeError):pass
+def still():
+    cycles(40);lighting(spec['mode'])
+    p=spec['pose'];cam=camera('Director still',24);cam.location=(p['x'],-p['z'],p['y'])
+    direction=Vector((math.sin(p['yaw'])*math.cos(p['pitch']),-math.cos(p['yaw'])*math.cos(p['pitch']),math.sin(p['pitch'])))
+    cam.rotation_quaternion=direction.to_track_quat('-Z','Y')
+    cam.data.sensor_fit='VERTICAL';cam.data.lens=cam.data.sensor_height/(2*math.tan(math.radians(spec['fov'])/2))
+    scene.camera=cam;scene.render.resolution_x=1920;scene.render.resolution_y=1080;scene.render.resolution_percentage=100
+    scene.render.image_settings.file_format='JPEG';scene.render.image_settings.quality=96
+    scene.render.filepath=spec['output'];bpy.ops.render.render(write_still=True)
+def render():
+    p=spec['performance'];selection=spec['camera'];cycles(5)
     scene.render.resolution_x=spec.get('width',960);scene.render.resolution_y=spec.get('height',540);scene.render.resolution_percentage=100
     scene.render.image_settings.file_format='JPEG';scene.render.image_settings.quality=92
     scene.render.use_persistent_data=True
@@ -259,5 +275,6 @@ def render():
         print('AWIW_FRAME',i+1,flush=True)
 if op=='set':build()
 elif op=='stage':stage()
+elif op=='still':still()
 elif op=='render':render()
 else:raise ValueError('Unknown Director operation')

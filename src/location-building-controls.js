@@ -1,7 +1,7 @@
 import {buildBuilding,buildingPose,walk,roomAt} from '../backend/location-building.mjs';
 import {openBuilding} from './location-building-view.js';
 
-export async function mountBuilding(el,r,{label,escapeHtml:esc,signal,modeChanged,report,previous,remember}){
+export async function mountBuilding(el,r,{label,escapeHtml:esc,signal,modeChanged,report,previous,remember,shootStill}){
   const q=s=>el.querySelector(s),model=buildBuilding(r.plan),canvas=q('canvas');
   const state={view:'model',floor:-1,az:-.72,el:.82,zoom:1.48,route:true,mode:'day',pose:buildingPose(model,model.stops[0].at),...previous?.state};
   const keys=new Set(),pointers=new Map();let time=previous?.time||0,raf=0,prev=0,dirty=true,pinch,walkButton,held=false,orbiting=false;
@@ -21,6 +21,7 @@ export async function mountBuilding(el,r,{label,escapeHtml:esc,signal,modeChange
   function updateUI(){
     const inModel=state.view==='model',flying=state.view==='fly';
     if(!inModel)orbiting=false;
+    q('[data-shoot-still]').hidden=inModel;
     q('[data-spin]').setAttribute('aria-pressed',orbiting);q('[data-controls-model]').hidden=!inModel;q('[data-pad]').hidden=state.view!=='walk';markers.hidden=!inModel;
     q('[data-flight]').hidden=!flying;q('[data-play]').textContent=flying?label('여기서 걸어보기','Walk from here'):label('플라이바이 재생','Play flyby');
     q('[data-overview]').setAttribute('aria-pressed',inModel);q('[data-enter]').setAttribute('aria-pressed',!inModel&&!flying);
@@ -73,6 +74,7 @@ export async function mountBuilding(el,r,{label,escapeHtml:esc,signal,modeChange
   q('[data-stops]').addEventListener('change',e=>{if(e.target.value)enter(e.target.value);},opts);
   q('[data-mode]').addEventListener('change',e=>{state.mode=e.target.value;modeChanged(state.mode);change();},opts);
   q('[data-time]').addEventListener('input',e=>{time=Number(e.target.value);state.pose=buildingPose(model,time);dirty=true;wake();},opts);
+  q('[data-shoot-still]').addEventListener('click',async(e)=>{const btn=e.currentTarget;try{if(state.view==='fly')enter();btn.disabled=true;await shootStill({pose:{...state.pose},mode:state.mode,stop:roomAt(model,state.pose).key,fov:62});}catch(err){btn.disabled=false;report(err);}},opts);
   q('[data-save]').addEventListener('click',()=>{try{draw();const a=document.createElement('a');a.href=canvas.toDataURL('image/png');a.download=r.name+'-'+state.mode+'.png';a.click();}catch(e){report(e);}},opts);
   const pad=q('[data-pad]');pad.addEventListener('pointerdown',e=>{const btn=e.target.closest('[data-step]');if(!btn)return;btn.setPointerCapture(e.pointerId);
     walkButton=btn.dataset.step;const fb=walkButton==='w'?.15:walkButton==='s'?-.15:0,side=walkButton==='a'?-.15:walkButton==='d'?.15:0;
