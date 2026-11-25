@@ -3,22 +3,32 @@ import {GLTFLoader} from './vendor/GLTFLoader.js';
 
 // The browser only displays Blender's published GLB. Positions in the camera manifest are Blender metres.
 const world=p=>new T.Vector3(p[0],p[2],-p[1]);
-export async function openHouseModel(canvas,url,model,signal){
+export async function openHouseModel(canvas,url,model,signal,environment){
   const renderer=new T.WebGLRenderer({canvas,antialias:true,alpha:false});
   const scene=new T.Scene();scene.background=new T.Color(0xc8c4ba);
   renderer.setPixelRatio(Math.min(devicePixelRatio||1,1.6));renderer.outputColorSpace=T.SRGBColorSpace;
   renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.08;
   const camera=new T.PerspectiveCamera(60,1,.04,300);
-  scene.add(new T.HemisphereLight(0xfff1d5,0xa4a89e,2.6));
+  const furnished=model.interior?.collection==='studio';
+  scene.add(new T.HemisphereLight(0xfff1d5,0xa4a89e,furnished ? .48 : 2.6));
   const sun=new T.DirectionalLight(0xffdfaa,3.2);sun.position.set(-8,15,7);scene.add(sun);
   const fill=new T.DirectionalLight(0xb1cadb,1.1);fill.position.set(5,7,-9);scene.add(fill);
+  let sky;
+  if(furnished){
+    sun.position.set(-18,10,10);sun.intensity=2.35;fill.intensity=.32;
+    renderer.shadowMap.enabled=true;renderer.shadowMap.autoUpdate=false;
+    sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);
+    const span=Math.max(model.width,model.depth)*.91;
+    Object.assign(sun.shadow.camera,{left:-span,right:span,top:span,bottom:-span,near:.1,far:60});
+    sun.shadow.camera.updateProjectionMatrix();sun.shadow.normalBias=.014;
+  }
   let glb,scope='exterior',target,eye,yaw=0,pitch=0,distance,az=-.63,elev=.52,raf=0,last=0,drag;
   const furniture=[],keys=new Set(),opts={signal},floorHeight=model.storey;
   function dispose(){
     cancelAnimationFrame(raf);observer.disconnect();keys.clear();
     const geo=new Set(),mats=new Set(),tex=new Set();glb?.traverse(o=>{if(o.geometry)geo.add(o.geometry);for(const m of [].concat(o.material||[])){mats.add(m);for(const v of Object.values(m))if(v?.isTexture)tex.add(v);}});
     for(const v of [...tex,...mats,...geo])v.dispose();
-    renderer.dispose();renderer.forceContextLoss();
+    sky?.dispose();sun.shadow.dispose();renderer.dispose();renderer.forceContextLoss();
   }
   signal.addEventListener('abort',dispose,{once:true});
   function draw(){if(!glb||signal.aborted)return;
@@ -61,6 +71,7 @@ export async function openHouseModel(canvas,url,model,signal){
     draw();raf=requestAnimationFrame(tick);
   }
   function select(view){
+    if(furnished)renderer.shadowMap.needsUpdate=true;
     scope=view;const room=model.rooms.find(r=>r.id===scope),floor=/^floor-(\d+)$/.exec(scope);
     const idx=floor?Number(floor[1])-1:-1;
     glb?.traverse(o=>{if(o.name==='Roof'||o.name==='Site')o.visible=idx<0;const level=/^Level_(\d+)$/.exec(o.name);if(level)o.visible=idx<0||Number(level[1])-1===idx;});
@@ -75,6 +86,21 @@ export async function openHouseModel(canvas,url,model,signal){
     const content=await new GLTFLoader().parseAsync(await res.arrayBuffer(),'');glb=content.scene;
     if(signal.aborted){dispose();return;}
     scene.add(glb);glb.updateMatrixWorld(true);
+    if(furnished){
+      glb.traverse(n=>{
+        if(!n.isMesh)return;
+        n.receiveShadow=true;
+        n.castShadow=![].concat(n.material).some(m=>m.transmission>.1||m.transparent&&m.opacity<.3);
+      });
+      if(environment?.provider==='polyhaven'&&environment.id==='lakeside_sunrise'){
+        sky=await new T.TextureLoader().loadAsync('/public/media/location-tour/lakeside.jpg').catch(()=>null);
+        if(signal.aborted){sky?.dispose();return;}
+        if(sky){
+          sky.mapping=T.EquirectangularReflectionMapping;sky.colorSpace=T.SRGBColorSpace;
+          scene.environment=sky;scene.background=sky;scene.environmentIntensity=.78;
+        }
+      }
+    }
     glb.traverse(n=>{if(n.name.startsWith('Furniture_-_')||n.name.startsWith('Furniture - ')||n.isMesh&&/^(Kitchen_cabinet_carcase|Seat_cushion|Mattress|Kitchen_cabinets|Island_stone|Writing_desk|Dining_tabletop|Stone_tub|Vanity)/i.test(n.name.replaceAll(' ','_')))furniture.push(new T.Box3().setFromObject(n));});
     select(scope);
   }catch(e){dispose();throw e;}
