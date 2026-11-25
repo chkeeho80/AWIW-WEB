@@ -2,9 +2,8 @@ import { mkdir, open, readFile, readdir, rename, rm, writeFile } from 'node:fs/p
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import sharp from 'sharp';
-import { buildTourScene, tourPose } from './location-tour-scene.mjs';
-import { makeTourRenderer } from './location-tour-render.mjs';
-import { exportTour, loadTourTextures } from './location-tour-export.mjs';
+import { SAMPLE, lakesidePlan } from './location-building.mjs';
+import { recordBuilding, captureBuildingFrame } from './location-building-capture.mjs';
 
 const error=(statusCode,message)=>Object.assign(new Error(message),{statusCode});
 const text=(s,n)=>typeof s==='string'?s.trim().slice(0,n):'';
@@ -24,10 +23,10 @@ export function readLocationPlan(raw) {
   if(!Array.isArray(p.floors)||!p.floors.length||p.floors.length>6)throw error(422,'Choose a building with one to six floors.');
   const floors=p.floors.map(f=>{
     if(!Array.isArray(f?.rooms)||!f.rooms.length||f.rooms.length>8)throw error(422,'Each floor needs one to eight rooms.');
-    return {name:required(f.name,80),rooms:f.rooms.map(r=>({name:required(r.name,80),look:required(r.look,900),surfaces:readSurfaces(r.surfaces),fixture:['bed','desk','table','bench','shelf','sofa','none'].includes(r.fixture)?r.fixture:undefined,fixtureWall:r.fixtureWall==='back'?'back':'front',width:dimension(r.width),depth:dimension(r.depth)}))};
+    return {name:required(f.name,80),rooms:f.rooms.map(r=>({name:required(r.name,80),look:required(r.look,900),role:['living','entry','dining','kitchen','study','bath','bedroom','room'].includes(r.role)?r.role:undefined,surfaces:readSurfaces(r.surfaces),fixture:['bed','desk','table','bench','shelf','sofa','none'].includes(r.fixture)?r.fixture:undefined,fixtureWall:r.fixtureWall==='back'?'back':'front',width:dimension(r.width),depth:dimension(r.depth)}))};
   });
   if(floors.reduce((n,f)=>n+f.rooms.length,0)>24)throw error(422,'A tour can photograph up to 24 rooms.');
-  return {name:required(p.name,100),style:required(p.style,700),hall:required(p.hall,600),hallSurfaces:readSurfaces(p.hallSurfaces),floors};
+  return {name:required(p.name,100),setting:p.setting==='lake'?'lake':'interior',style:required(p.style,700),hall:required(p.hall,600),hallSurfaces:readSurfaces(p.hallSurfaces),floors};
 }
 function surfaces(plan) {
   return [{key:'hall',name:plan.name,look:plan.hall,surfaces:plan.hallSurfaces},...plan.floors.flatMap((f,i)=>f.rooms.map((r,j)=>({...r,key:'f'+i+'r'+j})))];
@@ -42,7 +41,7 @@ function bibleData(story) {
   return {title:story.title,logline:story.logline,intent:story.intent,needs:story.needs,places:story.places,rules:story.rules,
     episodes:(story.episodes||[]).map(ep=>({title:ep.title,scenes:(ep.scenes||[]).map(s=>[s.title,s.line,s.situation,s.setup,s.place])}))};
 }
-const layoutGuide='Plan ONE interior filming location for a long-form drama. Preserve requested floor order, room functions, geography and continuity props. Each floor uses a connecting hall, a door into each room, and a shared stair. Put rooms in walkthrough order. 1–6 floors, 1–8 rooms per floor, maximum 24 rooms. Keep it small unless requested. Allocate every distinctive object or window to exactly ONE wall; a door cut by the engine in the middle of the LEFT wall and the hallway entrance must stay clear. Specify six short, visually distinct photographic surface briefs, in this fixed order: front wall, right wall, back wall, left wall, floor material only, ceiling material only. Choose a real 3D fixture for each room and its wall (front or back). Do not paint it into a wall photograph as well. Avoid free-standing objects in the camera lane. For the hall specify simple material surfaces without doors or false corridors; actual apertures are geometric. Return only JSON {"name":"localised building name","style":"detailed coherent English photographic art direction","hall":"English materials for the hall, entrance and stair","hallSurfaces":["front","right","back","left","floor","ceiling"], "floors":[{"name":"localised name","rooms":[{"name":"localised name","width":5,"depth":4,"fixture":"bed|desk|table|bench|shelf|sofa|none","fixtureWall":"front|back","look":"specific room look","surfaces":["front","right","back","left","floor","ceiling"]}]}]}.';
+const layoutGuide='Plan ONE interior filming location for a long-form drama. Preserve requested floor order, room functions, geography and continuity props. Adjacent pairs of rooms face one another across a central hall. Each floor uses a door into each room, and a shared stair. Put rooms in walkthrough order. 1–6 floors, 1–8 rooms per floor, maximum 24 rooms. Keep it small unless requested. Allocate every distinctive object or window to exactly ONE wall; a door cut by the engine in the middle of the hallway-facing wall and the hallway entrance must stay clear. Specify six short, visually distinct photographic surface briefs, in this fixed order: front wall, right wall, back wall, left wall, floor material only, ceiling material only. Choose a real 3D fixture for each room and its wall (front or back). Do not paint it into a wall photograph as well. Avoid free-standing objects in the camera lane. For the hall specify simple material surfaces without doors or false corridors; actual apertures are geometric. Return only JSON {"name":"localised building name","setting":"lake only for a lakeside location, otherwise interior","style":"detailed coherent English photographic art direction","hall":"English materials for the hall, entrance and stair","hallSurfaces":["front","right","back","left","floor","ceiling"], "floors":[{"name":"localised name","rooms":[{"name":"localised name","width":5,"depth":4,"role":"living|entry|dining|kitchen|study|bath|bedroom|room","fixture":"bed|desk|table|bench|shelf|sofa|none","fixtureWall":"front|back","look":"specific room look","surfaces":["front","right","back","left","floor","ceiling"]}]}]}.';
 export async function createLocationTours({directory,think,storyById,startImage,readImage,ffmpegPath}) {
   const root=join(directory,'location-tours'), records=new Map(), jobs=new Map();
   await mkdir(root,{recursive:true});
@@ -50,14 +49,16 @@ export async function createLocationTours({directory,think,storyById,startImage,
     if(!d.isDirectory()||!idPattern.test(d.name))continue;
     try{const rec=JSON.parse(await readFile(join(root,d.name,'tour.json'),'utf8'));if(rec.id===d.name)records.set(rec.id,rec);}catch{/* Leave unreadable records in place. */}
   }
+  if(!records.has(SAMPLE))records.set(SAMPLE,{id:SAMPLE,plan:lakesidePlan,ready:true,photos:[],panels:{},videos:{},buildingVideos:{},created:null});
   const folder=r=>join(root,r.id);
   async function save(r){
+    if(r.id===SAMPLE)await mkdir(folder(r),{recursive:true});
     const dest=join(folder(r),'tour.json'),tmp=dest+'.'+randomUUID()+'.tmp';
     await writeFile(tmp,JSON.stringify(r),{mode:0o600});await rename(tmp,dest);
   }
   const owned=id=>{const r=records.get(id);if(!r)throw error(404,'Location tour not found.');return r;};
   const getStory=id=>{const s=storyById(id);if(!s)throw error(404,'Story bible not found.');return s;};
-  const summary=r=>({id:r.id,name:r.plan?.name||r.prompt,storyId:r.storyId,boardId:r.boardId,ready:Boolean(r.ready),videos:r.videos,created:r.created});
+  const summary=r=>({id:r.id,name:r.plan?.name||r.prompt,storyId:r.storyId,boardId:r.boardId,ready:Boolean(r.ready),videos:r.buildingVideos||{},legacyVideos:r.videos||{},sample:r.id===SAMPLE,created:r.created});
   const list=()=>Array.from(records.values(),summary).reverse();
   function view(r){const job=jobs.get(r.id);return {...summary(r),plan:r.plan,photos:r.photos,required:r.plan?surfaces(r.plan).length:0,
     completedSurfaces:Object.values(r.panels||{}).reduce((sum,v)=>sum+v,0),state:job?.stage||(r.error?'failed':r.ready?'ready':'paused'),progress:job?.progress||null,error:r.error};}
@@ -130,21 +131,18 @@ export async function createLocationTours({directory,think,storyById,startImage,
   function video(id,mode) {
     const r=owned(id);if(!r.ready)throw error(409,'Finish all photographic surfaces before filming.');
     if(!['day','night'].includes(mode))throw error(400,'Choose day or night.');
-    if(r.videos[mode])return view(r);
+    if(r.buildingVideos?.[mode])return view(r);
     if(jobs.has(id)){if(jobs.get(id).stage==='filming-'+mode)return view(r);throw error(409,'Wait for this location’s current recording to finish.');}
     return job(r,'filming-'+mode,async(j,signal)=>{
-      const target=join(folder(r),mode+'.mp4'),tmp=join(folder(r),mode+'.part.mp4');
-      try{await exportTour({folder:folder(r),plan:r.plan,keys:r.photos,mode,output:tmp,ffmpegPath:ffmpegPath||(await import('ffmpeg-static')).default},(frame,total)=>{j.progress={frame,total};},signal);
-        await rename(tmp,target);r.videos[mode]=true;}finally{await rm(tmp,{force:true});}
+      await mkdir(folder(r),{recursive:true});
+      const target=join(folder(r),'building-'+mode+'.mp4'),tmp=join(folder(r),'building-'+mode+'.part.mp4');
+      try{await recordBuilding({folder:folder(r),plan:r.plan,keys:r.photos,mode,output:tmp,ffmpegPath:ffmpegPath||(await import('ffmpeg-static')).default},(frame,total)=>{j.progress={frame,total};},signal);
+        await rename(tmp,target);(r.buildingVideos??={})[mode]=true;}finally{await rm(tmp,{force:true});}
     });
   }
   async function frame(id,mode,stop,yaw=0){
     const r=owned(id);if(!r.ready||!['day','night'].includes(mode))throw error(409,'Choose a finished location and lighting.');
-    const scene=buildTourScene(r.plan),spot=scene.stops.find(s=>s.key===stop);
-    if(!spot)throw error(400,'Choose a listed camera stop.');
-    const pose=tourPose(scene,spot.at);pose.yaw+=Math.max(-360,Math.min(360,Number(yaw)||0))*Math.PI/180;
-    const painter=makeTourRenderer(scene,await loadTourTextures(folder(r),r.photos),1024,576);
-    return sharp(Buffer.from(painter.render(pose,mode)),{raw:{width:1024,height:576,channels:4}}).png().toBuffer();
+    return captureBuildingFrame({plan:r.plan,folder:folder(r),keys:r.photos},mode,stop,yaw);
   }
   async function handle({method,path,body={}}){
     const match=/^\/api\/canvas\/location-tours(?:\/([\w-]+))?(?:\/([\w.-]+))?$/.exec(path);if(!match)return null;
@@ -158,12 +156,14 @@ export async function createLocationTours({directory,think,storyById,startImage,
     if(method==='POST'&&action==='resume'){if(!r.plan&&providers.includes(body.provider)&&!jobs.has(id))r.provider=body.provider;return {status:202,data:prepare(r)};}
     if(method==='POST'&&action==='video')return {status:202,data:video(id,body.mode)};
     if(['GET','HEAD'].includes(method)&&action){
-      const photo=r.photos.find(k=>k+'.jpg'===action),film=['day','night'].find(k=>r.videos[k]&&k+'.mp4'===action);
+      const photo=r.photos.find(k=>k+'.jpg'===action);
+      const mode=['day','night'].find(k=>action===k+'.mp4'||action==='building-'+k+'.mp4');
+      const film=mode&&(action===mode+'.mp4'&&r.videos[mode]?action:r.buildingVideos?.[mode]?'building-'+mode+'.mp4':null);
       if(!photo&&!film)throw error(404,'This file is not ready.');
-      return {file:{handle:await open(join(folder(r),action),'r'),mime:photo?'image/jpeg':'video/mp4',cacheKey:id+'-'+action}};
+      return {file:{handle:await open(join(folder(r),film||action),'r'),mime:photo?'image/jpeg':'video/mp4',cacheKey:id+'-'+action}};
     }
     throw error(405,'Unsupported location tour action.');
   }
-  async function movie(id,mode){const r=owned(id);if(!['day','night'].includes(mode)||!r.videos[mode])throw error(409,'Record the tour in this lighting first.');return readFile(join(folder(r),mode+'.mp4'));}
+  async function movie(id,mode){const r=owned(id);if(!['day','night'].includes(mode)||!(r.buildingVideos?.[mode]||r.videos[mode]))throw error(409,'Record the tour in this lighting first.');return readFile(join(folder(r),(r.buildingVideos?.[mode]?'building-':'')+mode+'.mp4'));}
   return {handle,list,movie,view:id=>view(owned(id)),create,video,frame,count:()=>jobs.size,async close(){for(const j of jobs.values())j.controller.abort();await Promise.allSettled([...jobs.values()].map(j=>j.done));}};
 }
