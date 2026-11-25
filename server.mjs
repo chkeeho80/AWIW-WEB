@@ -442,7 +442,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
   // The Director canvas: free cards that use the same picture, picture-editing and video engines as the rest of the app.
   const directorCanvas=defer('directorCanvas','canvas','/api/canvas',featureFactory('directorCanvas','./backend/director-canvas.mjs','createDirectorCanvas',()=>({directory:resolve(dataDir,'director-canvas'),
     imageGenerate:(id,body)=>comfy.images.generate(id,body),imageJob:(id,promptId)=>comfy.images.getJob(id,promptId),
-    imageEdit:{source:(id,body)=>comfy.imageEdits.source(id,body),generate:(id,body)=>comfy.imageEdits.generate(id,body),upscale:(id,body)=>comfy.imageEdits.upscale(id,body),getJob:(id,promptId)=>comfy.imageEdits.getJob(id,promptId)},
+    imageEdit:{source:(id,body)=>comfy.imageEdits.source(id,body),generate:(id,body)=>comfy.imageEdits.generate(id,body),upscale:(id,body)=>comfy.imageEdits.upscale(id,body),readSourceImage:comfy.imageEdits.readSourceImage,getJob:(id,promptId)=>comfy.imageEdits.getJob(id,promptId)},
     videoCatalog:id=>comfy.videos.catalog(id),videoGenerate:(id,body)=>comfy.videos.generate(id,body),videoJob:(id,promptId)=>comfy.videos.getJob(id,promptId),videoCancel:(id,promptId)=>comfy.execution.cancel(id,{promptId}),
     videoSource:(id,body)=>comfy.videoSources.source(id,body),releaseMemory:id=>comfy.releaseMemory(id),memoryOf:id=>comfy.systemStats(id),gpuNow:()=>comfy.gpuNow(),
     // A real reset before a large model when RAM is short: the ComfyUI that AWIW started is restarted (freed in-process, Windows did

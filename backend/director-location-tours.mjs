@@ -1,9 +1,12 @@
 import { mkdir, open, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { randomUUID } from 'node:crypto';
 import sharp from 'sharp';
 import { SAMPLE, lakesidePlan } from './location-building.mjs';
-import { recordBuilding, captureBuildingFrame } from './location-building-capture.mjs';
+import { recordPhotoTour } from './location-photo-film.mjs';
+import { panoramaFrame } from './location-panorama.mjs';
+import { recordBuilding, captureBuildingFrame, captureRoomPanorama } from './location-building-capture.mjs';
 
 const error=(statusCode,message)=>Object.assign(new Error(message),{statusCode});
 const text=(s,n)=>typeof s==='string'?s.trim().slice(0,n):'';
@@ -42,7 +45,7 @@ function bibleData(story) {
     episodes:(story.episodes||[]).map(ep=>({title:ep.title,scenes:(ep.scenes||[]).map(s=>[s.title,s.line,s.situation,s.setup,s.place])}))};
 }
 const layoutGuide='Plan ONE interior filming location for a long-form drama. Preserve requested floor order, room functions, geography and continuity props. Adjacent pairs of rooms face one another across a central hall. Each floor uses a door into each room, and a shared stair. Put rooms in walkthrough order. 1–6 floors, 1–8 rooms per floor, maximum 24 rooms. Keep it small unless requested. Allocate every distinctive object or window to exactly ONE wall; a door cut by the engine in the middle of the hallway-facing wall and the hallway entrance must stay clear. Specify six short, visually distinct photographic surface briefs, in this fixed order: front wall, right wall, back wall, left wall, floor material only, ceiling material only. Choose a real 3D fixture for each room and its wall (front or back). Do not paint it into a wall photograph as well. Avoid free-standing objects in the camera lane. For the hall specify simple material surfaces without doors or false corridors; actual apertures are geometric. Return only JSON {"name":"localised building name","setting":"lake only for a lakeside location, otherwise interior","style":"detailed coherent English photographic art direction","hall":"English materials for the hall, entrance and stair","hallSurfaces":["front","right","back","left","floor","ceiling"], "floors":[{"name":"localised name","rooms":[{"name":"localised name","width":5,"depth":4,"role":"living|entry|dining|kitchen|study|bath|bedroom|room","fixture":"bed|desk|table|bench|shelf|sofa|none","fixtureWall":"front|back","look":"specific room look","surfaces":["front","right","back","left","floor","ceiling"]}]}]}.';
-export async function createLocationTours({directory,think,storyById,startImage,readImage,ffmpegPath}) {
+export async function createLocationTours({directory,think,storyById,startImage,readImage,startPanoramaEdit,readPanoramaEdit,ffmpegPath}) {
   const root=join(directory,'location-tours'), records=new Map(), jobs=new Map();
   await mkdir(root,{recursive:true});
   for(const d of await readdir(root,{withFileTypes:true})){
@@ -51,6 +54,10 @@ export async function createLocationTours({directory,think,storyById,startImage,
   }
   if(!records.has(SAMPLE))records.set(SAMPLE,{id:SAMPLE,plan:lakesidePlan,ready:true,photos:[],panels:{},videos:{},buildingVideos:{},created:null});
   const folder=r=>join(root,r.id);
+  const sampleDir=fileURLToPath(new URL('../public/media/location-tour/photography/',import.meta.url));
+  const stock=new Set(await readFile(join(sampleDir,'rooms.json'),'utf8').then(JSON.parse).catch(()=>[]));
+  const available=r=>new Set([...(r.id===SAMPLE?stock:[]),...Object.keys(r.panoramas||{})]);
+  const panoramaPath=(r,key,guide=false)=>join(r.id===SAMPLE&&stock.has(key)&&!r.panoramas?.[key]?sampleDir:folder(r),'panorama-'+key+(guide?'-guide':'')+'.jpg');
   async function save(r){
     if(r.id===SAMPLE)await mkdir(folder(r),{recursive:true});
     const dest=join(folder(r),'tour.json'),tmp=dest+'.'+randomUUID()+'.tmp';
@@ -60,7 +67,7 @@ export async function createLocationTours({directory,think,storyById,startImage,
   const getStory=id=>{const s=storyById(id);if(!s)throw error(404,'Story bible not found.');return s;};
   const summary=r=>({id:r.id,name:r.plan?.name||r.prompt,storyId:r.storyId,boardId:r.boardId,ready:Boolean(r.ready),videos:r.buildingVideos||{},legacyVideos:r.videos||{},sample:r.id===SAMPLE,created:r.created});
   const list=()=>Array.from(records.values(),summary).sort((a,b)=>(b.created||'').localeCompare(a.created||'')||a.id.localeCompare(b.id));
-  function view(r){const job=jobs.get(r.id);return {...summary(r),plan:r.plan,photos:r.photos,required:r.plan?surfaces(r.plan).length:0,
+  function view(r){const job=jobs.get(r.id);return {...summary(r),plan:r.plan,photos:r.photos,photoVideos:r.photoVideos||{},panoramas:[...available(r)],pendingPanoramas:Object.keys(r.panoramaJobs||{}),required:r.plan?surfaces(r.plan).length:0,
     completedSurfaces:Object.values(r.panels||{}).reduce((sum,v)=>sum+v,0),state:job?.stage||(r.error?'failed':r.ready?'ready':'paused'),progress:job?.progress||null,error:r.error};}
   function checks() {if(jobs.size>=2)throw error(409,'Two tours are already being prepared. Wait for one to finish.');}
   function job(r,stage,work) {
@@ -140,6 +147,75 @@ export async function createLocationTours({directory,think,storyById,startImage,
         await rename(tmp,target);(r.buildingVideos??={})[mode]=true;}finally{await rm(tmp,{force:true});}
     });
   }
+  function photograph(id, {stop,mode='day',environmentId}={}) {
+    const r=owned(id);
+    if(!r.ready||!['day','night'].includes(mode))throw error(409,'Choose a finished location and lighting.');
+    const rooms=r.plan.floors.flatMap((f,i)=>f.rooms.map((room,j)=>({...room,key:'f'+i+'r'+j})));
+    const selected=stop==='all'?rooms:rooms.filter(room=>room.key===stop);
+    if(!selected.length)throw error(400,'Choose a room from the floor plan.');
+    if(selected.every(room=>available(r).has(room.key+'-'+mode)))return view(r);
+    const env=r.environmentId||environmentId;
+    if(!idPattern.test(env||''))throw error(400,'Choose a connected image editing environment.');
+    const current=jobs.get(id);
+    if(current){if(current.stage==='room-photography'&&current.selection===stop&&current.mode===mode)return view(r);throw error(409,'Wait for the current location job to finish.');}
+    return job(r,'room-photography',async(j,signal)=>{
+      Object.assign(j,{selection:stop,mode});
+      await mkdir(folder(r),{recursive:true});
+      r.panoramas??={};r.panoramaJobs??={};
+      const shots=selected.flatMap(room=>(mode==='night'?['day','night']:['day']).map(light=>({room,light}))).filter(({room,light})=>!available(r).has(room.key+'-'+light));
+      for(const [n,{room,light}] of shots.entries()){
+        signal.throwIfAborted();
+        const key=room.key+'-'+light, base=join(folder(r),'panorama-'+key);
+        j.progress={name:room.name+' · '+light,frame:n,total:shots.length};
+        let pending=r.panoramaJobs[key];
+        if(!pending){
+          const guide=await captureRoomPanorama({plan:r.plan,keys:r.photos,folder:folder(r),signal},light,room.key);
+          await sharp(guide).jpeg({quality:96}).toFile(base+'-guide.tmp');await rename(base+'-guide.tmp',base+'-guide.jpg');
+          const source=light==='night'?await sharp(panoramaPath(r,room.key+'-day')).png().toBuffer():guide;
+          const look=r.plan.style||(r.plan.setting==='lake'?'Contemporary lakeside home, oak joinery, matte warm plaster, linen and clear glazing.':'Natural materials and plausible architectural finishes.');
+          const projection='A seamless 360 by 180 degree equirectangular photograph. Keep the exact spherical projection, wall corners, door and window openings, furniture footprint and horizon from the input. Left and right image edges join, zenith at top and nadir at bottom. No camera, people, lettering, montage or frame.';
+          const prompt=light==='night'?'Relight the exact same photograph at night. Preserve all objects, materials, size and position. Blue hour outside, warm practical lamps and believable indirect light indoors. '+projection:
+            'Convert this spherical camera capture into a real on-location architectural photograph. Keep its precise camera and geometry. Refine surfaces into tactile physical materials, subtle imperfections, believable soft daylight, reflections, contact shadows and fabric folds. '+projection+' Art direction: '+look+' Room: '+(room.look||room.role||room.name)+'.';
+          signal.throwIfAborted();
+          const jobId=await startPanoramaEdit(env,source,prompt,room.name+' · '+light);
+          if(!jobId)throw error(502,'The photo editor returned no job.');
+          pending=r.panoramaJobs[key]={environmentId:env,jobId};await save(r);
+        }
+        let bytes;
+        try{bytes=await readPanoramaEdit(pending.environmentId,pending.jobId,signal);}catch(e){if(e.terminal)delete r.panoramaJobs[key];throw e;}
+        const meta=await sharp(bytes).metadata();
+        if(!meta.width||!meta.height||Math.abs(meta.width/meta.height-2)>.05){delete r.panoramaJobs[key];throw error(422,'The photo editor changed the panorama aspect ratio.');}
+        await sharp(bytes).resize(meta.width,Math.round(meta.width/2),{fit:'fill'}).jpeg({quality:96}).toFile(base+'.tmp');await rename(base+'.tmp',base+'.jpg');
+        r.panoramas[key]={jobId:pending.jobId,environmentId:pending.environmentId};delete r.panoramaJobs[key];await save(r);
+      }
+    });
+  }
+  function photoVideo(id,mode) {
+    const r=owned(id);
+    if(!r.ready||!['day','night'].includes(mode))throw error(400,'Choose a finished location and lighting.');
+    if(r.photoVideos?.[mode])return view(r);
+    const keys=r.plan.floors.flatMap((f,i)=>f.rooms.map((_,j)=>'f'+i+'r'+j+'-'+mode));
+    if(!keys.every(key=>available(r).has(key)))throw error(409,'Photograph every room in this lighting before recording the photo tour.');
+    const stage='photo-film-'+mode;
+    if(jobs.has(id)){if(jobs.get(id).stage===stage)return view(r);throw error(409,'Wait for this location job to finish.');}
+    return job(r,stage,async(j,signal)=>{
+      await mkdir(folder(r),{recursive:true});
+      await recordPhotoTour({files:keys.map(k=>panoramaPath(r,k)),folder:folder(r),output:join(folder(r),'photo-'+mode+'.mp4'),binary:ffmpegPath||(await import('ffmpeg-static')).default,signal,onProgress:(frame,total)=>{j.progress={frame,total};}});
+      (r.photoVideos??={})[mode]=true;
+    });
+  }
+  async function photoMovie(id,mode){
+    const r=owned(id);
+    if(!['day','night'].includes(mode)||!r.photoVideos?.[mode])throw error(409,'Record the photographic tour in this lighting first.');
+    return readFile(join(folder(r),'photo-'+mode+'.mp4'));
+  }
+  async function photoFrame(id,{stop,mode='day',yaw=0,pitch=0,fov=65}){
+    const r=owned(id),key=stop+'-'+mode;
+    if(!available(r).has(key))throw error(409,'Photograph this room in the selected lighting first.');
+    const angles=[yaw,pitch,fov].map(Number);
+    if(!angles.every(Number.isFinite)||Math.abs(angles[1])>90||angles[2]<35||angles[2]>95)throw error(400,'Invalid photo camera angle.');
+    return panoramaFrame(await readFile(panoramaPath(r,key)),...angles);
+  }
   async function frame(id,mode,stop,yaw=0){
     const r=owned(id);if(!r.ready||!['day','night'].includes(mode))throw error(409,'Choose a finished location and lighting.');
     return captureBuildingFrame({plan:r.plan,folder:folder(r),keys:r.photos},mode,stop,yaw);
@@ -154,8 +230,14 @@ export async function createLocationTours({directory,think,storyById,startImage,
     if(!action&&method==='GET')return {data:view(r)};
     if(method==='POST'&&action==='pause'){const running=jobs.get(id);if(running){running.controller.abort();await running.done;}return {data:view(r)};}
     if(method==='POST'&&action==='resume'){if(!r.plan&&providers.includes(body.provider)&&!jobs.has(id))r.provider=body.provider;return {status:202,data:prepare(r)};}
+    if(method==='POST'&&action==='photo-video')return {status:202,data:photoVideo(id,body.mode)};
+    if(method==='POST'&&action==='photograph')return {status:202,data:photograph(id,body)};
     if(method==='POST'&&action==='video')return {status:202,data:video(id,body.mode)};
     if(['GET','HEAD'].includes(method)&&action){
+      const photoFilm=/^photo-(day|night)\.mp4$/.exec(action);
+      if(photoFilm&&r.photoVideos?.[photoFilm[1]])return {file:{handle:await open(join(folder(r),action),'r'),mime:'video/mp4',cacheKey:id+'-'+action}};
+      const pano=/^panorama-(f\d+r\d+-(?:day|night))(?:-guide)?\.jpg$/.exec(action);
+      if(pano && available(r).has(pano[1]))return {file:{handle:await open(panoramaPath(r,pano[1],action.endsWith('-guide.jpg')),'r'),mime:'image/jpeg',cacheKey:id+'-'+action}};
       const photo=r.photos.find(k=>k+'.jpg'===action);
       const mode=['day','night'].find(k=>action===k+'.mp4'||action==='building-'+k+'.mp4');
       const film=mode&&(action===mode+'.mp4'&&r.videos[mode]?action:r.buildingVideos?.[mode]?'building-'+mode+'.mp4':null);
@@ -165,5 +247,5 @@ export async function createLocationTours({directory,think,storyById,startImage,
     throw error(405,'Unsupported location tour action.');
   }
   async function movie(id,mode){const r=owned(id);if(!['day','night'].includes(mode)||!(r.buildingVideos?.[mode]||r.videos[mode]))throw error(409,'Record the tour in this lighting first.');return readFile(join(folder(r),(r.buildingVideos?.[mode]?'building-':'')+mode+'.mp4'));}
-  return {handle,list,movie,view:id=>view(owned(id)),create,video,frame,count:()=>jobs.size,async close(){for(const j of jobs.values())j.controller.abort();await Promise.allSettled([...jobs.values()].map(j=>j.done));}};
+  return {handle,list,movie,photograph,photoFrame,photoVideo,photoMovie,view:id=>view(owned(id)),create,video,frame,count:()=>jobs.size,async close(){for(const j of jobs.values())j.controller.abort();await Promise.allSettled([...jobs.values()].map(j=>j.done));}};
 }
