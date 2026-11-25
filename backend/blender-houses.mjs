@@ -141,6 +141,11 @@ export async function createBlenderHouses({directory,think}){
     if(path!==base&&!path.startsWith(base+'/'))return null;
     const [id,action,extra]=path.slice(base.length+1).split('/');
     if(extra!==undefined)throw fail(404,'Unknown Blender resource.');
+    if(!id&&method==='GET'&&query.get('view')==='canvas'){
+      const rows=[...houses.values()].sort((a,b)=>b.created.localeCompare(a.created)).slice(0,16);
+      return {data:{items:rows.map(r=>({id:r.id,name:r.plan.name,state:view(r).state,materials:r.materials||undefined,
+        rooms:r.model?.rooms.map(({id,name,floor})=>({id,name,floor:floor+1})),movies:r.movies}))}};
+    }
     if(!id&&method==='GET')return {data:{ready:Boolean(await blenderBinary()),canInstall,busy:active?.kind||null,items:[...houses.values()].sort((a,b)=>b.created.localeCompare(a.created)).map(r=>({id:r.id,name:r.plan.name,state:view(r).state,created:r.created}))}};
     if(id==='engine'&&!action&&method==='POST'){
       if(!await blenderBinary()){const job=begin('engine','installing',(_,s)=>installBlender(s));await job.done;}
