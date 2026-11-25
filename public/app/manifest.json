@@ -737,7 +737,7 @@
     },
     {
       "path": "src/director-location-tours.js",
-      "sha256": "dbdc8da2a74581ef00ea5db5126f014c01e3a9048973c1f02cada0df05753d85"
+      "sha256": "3d794e04911cbdbe31069baf5890b1458b1174dfc06f7605c293859eea261513"
     },
     {
       "path": "src/director-saved-data.js",
@@ -1816,7 +1816,7 @@
     {
       "path": "public/app/app.js",
       "size": 822817,
-      "sha256": "0880014337b4ae648e7df0e4b8dc63363f0e82e0b6410a96879912acbfc7aced"
+      "sha256": "f08e8fd1eedf511e2335e2e17d999b3c37fa0aa0c4e035b03540bc22c0825728"
     },
     {
       "path": "public/app/chunks/activity-TCCVG45S.js",
@@ -2224,9 +2224,9 @@
       "sha256": "75f2c8b1abe6858be9fa904e8945a27d0996860bad8d16376a6a7419f86ae520"
     },
     {
-      "path": "public/app/chunks/director-location-tours-QCP4NUVE.js",
-      "size": 81627,
-      "sha256": "f5dfbe7f3907c45094338d7914957aa508eb1f21167135ee451c84bce4c392ad"
+      "path": "public/app/chunks/director-location-tours-H266OCQH.js",
+      "size": 82276,
+      "sha256": "d61057a2c903867e6fbbd2620850ff3530acb3a0c32c2499975423c6bca1f3bd"
     },
     {
       "path": "public/app/chunks/director-saved-workspace-FSJVVGL2.js",
@@ -2594,7 +2594,7 @@
     "/src/connection-settings.js": "/public/app/chunks/connection-settings-A7Q7K3JH.js",
     "/src/director-canvas.js": "/public/app/chunks/director-canvas-XB6PZC5D.js",
     "/src/director-film-workspace.js": "/public/app/chunks/director-film-workspace-KF27TWFP.js",
-    "/src/director-location-tours.js": "/public/app/chunks/director-location-tours-QCP4NUVE.js",
+    "/src/director-location-tours.js": "/public/app/chunks/director-location-tours-H266OCQH.js",
     "/src/director-saved-workspace.js": "/public/app/chunks/director-saved-workspace-FSJVVGL2.js",
     "/src/director-sets-3d.js": "/public/app/chunks/director-sets-3d-HKXZCWJS.js",
     "/src/director-sets.js": "/public/app/chunks/director-sets-ZX4MPRHK.js",

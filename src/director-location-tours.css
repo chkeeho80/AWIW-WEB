@@ -1,12 +1,12 @@
 html[data-studio-page="location-tours"] #location-tour-content { height:100%; overflow:auto; }
-.lt-workspace { padding:16px clamp(14px,2vw,32px); color:var(--text, #eee); }
+.lt-workspace { padding:16px clamp(14px,2vw,32px); color:var(--ink, #eee); }
 .lt-workspace header,.lt-row,[data-places] { display:flex; align-items:center; flex-wrap:wrap; gap:8px; }
-.lt-workspace header { padding-bottom:12px; border-bottom:1px solid var(--border,#38383c); }
+.lt-workspace header { padding-bottom:12px; border-bottom:1px solid var(--line,#38383c); }
 .lt-workspace form { display:grid; gap:12px; width:min(100%,760px); }
 .lt-workspace article { width:min(100%,1280px); }
 .lt-workspace h2 { margin:16px 0 6px; font-size:1.12rem; }
 .lt-workspace label { display:grid; gap:5px; font-size:.88rem; }
-.lt-workspace :is(button,select,textarea,a) { font:inherit; color:inherit; background:var(--panel,#26262a); border:1px solid var(--border,#45454a); border-radius:6px; padding:6px 10px; }
+.lt-workspace :is(button,select,textarea,a) { font:inherit; color:var(--ink,#eee); background:var(--studio-button,#26262a); border:1px solid var(--line,#45454a); border-radius:6px; padding:6px 10px; }
 .lt-workspace :is(button,a) { cursor:pointer; }
 .lt-workspace select { max-width:100%; }
 .lt-workspace textarea { resize:vertical; width:100%; }
@@ -29,6 +29,10 @@ html[data-studio-page="location-tours"] #location-tour-content { height:100%; ov
 .lt-view [data-pad] {right:12px;display:grid;grid-template-columns:repeat(3,34px);gap:3px;touch-action:none;}
 .lt-view [data-step="w"] {grid-column:2;} .lt-view [data-step="a"] {grid-column:1;}
 .lt-workspace .lt-route {display:inline-flex;align-items:center;gap:5px;}
+.lt-workspace :is(button,a):hover {border-color:var(--border-strong,#aaa);}
+.lt-workspace [data-recording] {margin-top:8px;}
+.lt-workspace [data-recording] summary {cursor:pointer;}
+.lt-workspace [data-recording] video {display:block;width:min(100%,960px);margin:9px 0;}
 .lt-workspace [aria-pressed="true"] {background:#d8f56a;color:#1b2112;}
 .lt-workspace [data-guide] {font-size:.85rem;color:var(--muted,#aaa);margin:7px 0 12px;}
 .lt-workspace [data-markers] [hidden] {display:none;}

@@ -33,6 +33,10 @@ export function createLocationTourPage({escapeHtml:esc}) {
       const a=at('[data-film="'+m+'"]');a.hidden=!r.videos[m];if(r.videos[m])a.href=base+'/'+r.id+'/building-'+m+'.mp4';
       const old=at('[data-legacy="'+m+'"]');old.hidden=!r.legacyVideos?.[m];if(!old.hidden)old.href=base+'/'+r.id+'/'+m+'.mp4';
     }
+    const saved=at('[data-recording]');saved.hidden=!r.videos[mode];
+    const video=saved.querySelector('video'),url=base+'/'+r.id+'/building-'+mode+'.mp4';
+    if(saved.hidden||!saved.open){if(video.hasAttribute('src')){video.removeAttribute('src');video.load();}}
+    else if(video.getAttribute('src')!==url)video.src=url;
     at('[data-act="film"]').disabled=!r.ready||isBusy||Boolean(r.videos[mode]);
     return isBusy;
   }
@@ -40,13 +44,14 @@ export function createLocationTourPage({escapeHtml:esc}) {
   async function refresh(token){
     const id=selected,r=await request(base+'/'+id);if(token!==epoch||!host)return;
     record=r;const entry=items.find(t=>t.id===r.id);if(entry&&entry.name!==r.name){entry.name=r.name;library();}
-    at('[data-name]').textContent=r.name;
+    at('[data-name]').textContent=r.sample?label('예시 · ','Example · ')+r.name:r.name;
     const busy=status(r);
     if(busy)poll=setTimeout(()=>refresh(token).catch(error),1600);
     if(r.plan)await viewer(r);
   }
   function select(id){
     ++epoch;clearTimeout(poll);viewLife?.abort();selected=id;record=null;viewKey=null;viewState=null;mode='day';
+    const saved=at('[data-recording]');saved.open=false;saved.hidden=true;const video=saved.querySelector('video');if(video.hasAttribute('src')){video.removeAttribute('src');video.load();}
     at('[data-player]').hidden=true;at('[data-detail]').hidden=!id;at('[data-create]').hidden=Boolean(id);at('[data-error]').textContent='';library();
     if(id)void refresh(epoch).catch(error);
   }
@@ -88,11 +93,12 @@ export function createLocationTourPage({escapeHtml:esc}) {
       <article data-detail hidden><h2 data-name></h2><p data-status role="status"></p>${button('resume',label('이어서 준비','Resume preparation'))}${button('pauseJob',label('작업 멈추기','Pause job'))}
       <div data-player hidden></div><div class="lt-row">${button('film',label('투어 영상 만들기','Record tour'))}
       <a data-film="day" download hidden>${label('낮 MP4','Day MP4')}</a><a data-film="night" download hidden>${label('밤 MP4','Night MP4')}</a>
-      <a data-legacy="day" download hidden>${label('이전 낮 영상','Earlier day recording')}</a><a data-legacy="night" download hidden>${label('이전 밤 영상','Earlier night recording')}</a></div></article>
+      <a data-legacy="day" download hidden>${label('이전 낮 영상','Earlier day recording')}</a><a data-legacy="night" download hidden>${label('이전 밤 영상','Earlier night recording')}</a></div><details data-recording hidden><summary>${label('녹화 영상 보기','Watch recording')}</summary><video controls playsinline preload="metadata"></video></details></article>
       <p data-error role="alert"></p></section>`;
 
     host.addEventListener('click',async e=>{const el=e.target.closest('[data-act]');if(el){const locked=['create','analyse','film','resume','pauseJob'].includes(el.dataset.act);if(locked)el.disabled=true;try{await act(el);}catch(err){error(err);}finally{if(locked&&el.isConnected){el.disabled=false;if(record)status(record);}}}
       const place=e.target.closest('[data-place]');if(place){const p=places[Number(place.dataset.place)];at('[data-prompt]').value=p.name+' — '+p.brief;}},opts);
+    at('[data-recording]').addEventListener('toggle',()=>{if(record)status(record);},opts);
     at('form').addEventListener('submit',e=>e.preventDefault(),opts);
     at('[data-library]').addEventListener('change',e=>go(e.target.value||'new'),opts);
     at('[data-story]').addEventListener('change',e=>{places=[];at('[data-places]').replaceChildren();at('[data-act="analyse"]').disabled=!e.target.value;},opts);

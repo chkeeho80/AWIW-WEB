@@ -59,7 +59,7 @@ export async function createLocationTours({directory,think,storyById,startImage,
   const owned=id=>{const r=records.get(id);if(!r)throw error(404,'Location tour not found.');return r;};
   const getStory=id=>{const s=storyById(id);if(!s)throw error(404,'Story bible not found.');return s;};
   const summary=r=>({id:r.id,name:r.plan?.name||r.prompt,storyId:r.storyId,boardId:r.boardId,ready:Boolean(r.ready),videos:r.buildingVideos||{},legacyVideos:r.videos||{},sample:r.id===SAMPLE,created:r.created});
-  const list=()=>Array.from(records.values(),summary).reverse();
+  const list=()=>Array.from(records.values(),summary).sort((a,b)=>(b.created||'').localeCompare(a.created||'')||a.id.localeCompare(b.id));
   function view(r){const job=jobs.get(r.id);return {...summary(r),plan:r.plan,photos:r.photos,required:r.plan?surfaces(r.plan).length:0,
     completedSurfaces:Object.values(r.panels||{}).reduce((sum,v)=>sum+v,0),state:job?.stage||(r.error?'failed':r.ready?'ready':'paused'),progress:job?.progress||null,error:r.error};}
   function checks() {if(jobs.size>=2)throw error(409,'Two tours are already being prepared. Wait for one to finish.');}
