@@ -64,7 +64,7 @@ export function createBlenderHousesPage({escapeHtml:e}){
   function paint(){
     if(!host)return;haltModel();
     const msg=error||(!draft&&current?.error)||'';
-    host.innerHTML='<main class="bh-page">'+(catalog?'<div class="bh-bar"><h1>Blender</h1><div class="bh-actions">'+(catalog.items.length?'<select data-project aria-label="'+t('저장한 주택','Saved houses')+'">'+catalog.items.map(x=>opt(x.id,x.name,current?.id)).join('')+'</select>':'')+(!draft?btn('new',t('+ 새 주택','+ New house')):'')+'</div></div>':'')+
+    host.innerHTML='<main class="bh-page">'+(catalog?'<div class="bh-bar"><h1>'+t('주택 프로젝트','House projects')+'</h1><div class="bh-actions">'+(catalog.items.length?'<select data-project aria-label="'+t('저장한 주택','Saved houses')+'">'+catalog.items.map(x=>opt(x.id,x.name,current?.id)).join('')+'</select>':'')+(!draft?btn('new',t('+ 새 주택','+ New house')):'')+'</div></div>':'')+
       (msg?'<p class="bh-error" role="alert">'+e(msg)+'</p>':'')+
       (!catalog?'<p role="status">'+(msg?btn('reload',t('다시 열기','Retry')):t('불러오는 중…','Loading…'))+'</p>':(!catalog.ready?'<div class="bh-engine">'+t('주택을 제작하려면 로컬 Blender 엔진을 준비하세요.','Prepare the local Blender engine to build a house.')+' '+(catalog.canInstall?btn('install',t('엔진 준비','Prepare engine')):'')+'</div>':'')+(draft?design():current?project():''))+
       (busy?'<p class="bh-pending" role="status">'+t('처리 중…','Working…')+'</p>':'')+'</main>';

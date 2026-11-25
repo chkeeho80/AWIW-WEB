@@ -521,7 +521,10 @@ mesh_count=sum(o.type=='MESH' for o in scene.objects)
 bpy.context.preferences.filepaths.save_version=0
 bpy.ops.wm.save_as_mainfile(filepath=str(out/'house.blend'),compress=True)
 report('model')
-bpy.ops.export_scene.gltf(filepath=str(out/'house.glb'),export_format='GLB',export_cameras=False,export_lights=False,export_animations=False,export_extras=False)
+sys.dont_write_bytecode=True
+sys.path.insert(0,str(Path(__file__).resolve().parent))
+from blender_house_preview import export_preview
+export_preview(out/'house.glb')
 def frame(cam,file,width):
     scene.camera=cam;scene.render.resolution_x=width;scene.render.resolution_y=round(width*9/16)
     scene.render.filepath=str(out/file);bpy.ops.render.render(write_still=True)
