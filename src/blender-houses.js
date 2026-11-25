@@ -90,16 +90,16 @@ export function createBlenderHousesPage({escapeHtml:e}){
     const model=current.model;
     const fullBody=model.exports.indexOf('full-body.jpg');
     const casting=current.interior==='actor'&&model.preview&&fullBody>=0;
-    const portrait=casting?'<div class="bh-fields">'+[
+    const portrait=casting?'<div class="bh-casting-views">'+[
       [file('export-'+fullBody+'.bin'),t('전신과 의상','Full body and wardrobe')],
       [file('preview.jpg'),t('얼굴','Portrait')]
-    ].map(([url,title],index)=>'<section><h3>'+e(title)+'</h3><img '+(index?'data-render ':'')+'style="display:block;width:100%;max-height:560px;object-fit:contain" src="'+url+'" alt="'+e(title)+'"></section>').join('')+'</div>':'';
+    ].map(([url,title],index)=>'<section><h3>'+e(title)+'</h3><img '+(index?'data-render ':'')+'src="'+url+'" alt="'+e(title)+'"></section>').join('')+'</div>':'';
     return '<div class="bh-heading"><h2>'+e(current.plan.name)+'</h2><a href="'+file('house.blend')+'" download="'+e(current.plan.name)+'.blend">.blend ↓</a></div>'+
-      (current.interior==='actor-take'?'<div class="bh-fields">'+['wide','close'].map((view,i)=>{
-        const ix=model.exports.indexOf(view+'.mp4');return ix>=0?'<section><h3>'+e(i?t('얼굴과 상반신','Close shot'):t('전신과 동선','Wide shot'))+'</h3><video style="width:100%" controls playsinline preload="metadata" src="'+file('export-'+ix+'.bin')+'"></video></section>':'';
+      (current.interior==='actor-take'?'<div class="bh-casting-views">'+['wide','close'].map((view,i)=>{
+        const ix=model.exports.indexOf(view+'.mp4');return ix>=0?'<section><h3>'+e(i?t('얼굴과 상반신','Close shot'):t('전신과 동선','Wide shot'))+'</h3><video controls playsinline preload="metadata" src="'+file('export-'+ix+'.bin')+'"></video></section>':'';
       }).join('')+'</div>'+btn('cast',t('착석 시점·얼굴 연기 수정','Adjust timing or face')):'')+
       (current.interior==='actor'?'<p>'+t('전신·턱·눈 리그 · ARKit 표정 52개 · 발음 입 모양 21개와 휴지 상태','Body, jaw and eyes · 52 ARKit shapes · 21 speech shapes and rest')+'</p>'+btn('cast',t('이 배우로 촬영','Cast this actor')):'')+
-      (casting?portrait:model.preview?'<div class="bh-stage"><img data-render src="'+file('preview.jpg')+'" alt="'+e(current.plan.name)+'"></div>':'<p>'+t('장면을 저장했습니다.','Scene saved.')+'</p>')+
+      (casting?portrait:current.interior==='actor-take'&&model.exports.includes('wide.mp4')?'':model.preview?'<div class="bh-stage"><img data-render src="'+file('preview.jpg')+'" alt="'+e(current.plan.name)+'"></div>':'<p>'+t('장면을 저장했습니다.','Scene saved.')+'</p>')+
       (current.sourceId?'<a href="#director/blender?house='+e(current.sourceId)+'">'+t('시작 장면 열기','Open source scene')+'</a>':'')+
       (model.summary?'<p>'+e(model.summary)+'</p>':'')+
       (model.exports.length?'<div class="bh-actions">'+model.exports.map((name,i)=>'<a href="'+file('export-'+i+'.bin')+'" download="'+e(name)+'">'+e(name)+' ↓</a>').join('')+'</div>':'')+
@@ -144,7 +144,7 @@ export function createBlenderHousesPage({escapeHtml:e}){
   function paint(){
     if(!host)return;haltModel();
     const msg=error||(!draft&&current?.error)||'';
-    host.innerHTML='<main class="bh-page">'+(catalog?'<div class="bh-bar"><h1>'+t('주택 프로젝트','House projects')+'</h1><div class="bh-actions">'+(catalog.items.length?'<select data-project aria-label="'+t('저장한 주택','Saved houses')+'">'+catalog.items.map(x=>opt(x.id,x.name,current?.id)).join('')+'</select>':'')+ (catalog.ready&&catalog.nativeAvailable?btn('new-actor',t('3D 배우','3D actors'))+btn('cast',t('배우 촬영','Film actor')):'')+(catalog.ready&&catalog.nativeAvailable?btn('native',t('AI 블렌더 작업실','AI Blender workspace')):'')+(catalog.ready?btn('new-study',t('+ 거실 스터디','+ Living room study')):'')+(!draft?btn('new',t('+ 새 주택','+ New house')):'')+'</div></div>':'')+
+    host.innerHTML='<main class="bh-page">'+(catalog?'<div class="bh-bar"><h1>'+t('블렌더 프로젝트','Blender projects')+'</h1><div class="bh-actions">'+(catalog.items.length?'<select data-project aria-label="'+t('저장한 주택','Saved houses')+'">'+catalog.items.map(x=>opt(x.id,x.name,current?.id)).join('')+'</select>':'')+ (catalog.ready&&catalog.nativeAvailable?btn('new-actor',t('3D 배우','3D actors'))+btn('cast',t('배우 촬영','Film actor')):'')+(catalog.ready&&catalog.nativeAvailable?btn('native',t('AI 블렌더 작업실','AI Blender workspace')):'')+(catalog.ready?btn('new-study',t('+ 거실 스터디','+ Living room study')):'')+(!draft?btn('new',t('+ 새 주택','+ New house')):'')+'</div></div>':'')+
       (msg?'<p class="bh-error" role="alert">'+e(msg)+'</p>':'')+
       (!catalog?'<p role="status">'+(msg?btn('reload',t('다시 열기','Retry')):t('불러오는 중…','Loading…'))+'</p>':(!catalog.ready?'<div class="bh-engine">'+t('주택을 제작하려면 로컬 Blender 엔진을 준비하세요.','Prepare the local Blender engine to build a house.')+' '+(catalog.canInstall?btn('install',t('엔진 준비','Prepare engine')):'')+'</div>':'')+(['actor','actor-take'].includes(draft?.kind)?actors.form(draft,catalog.items):draft?.kind==='native'?nativeForm():draft?.kind==='room-study'?'<form data-plan><div class="bh-heading"><h2>'+t('서쪽 창가 거실','West Atelier living room')+'</h2>'+ (current?btn('cancel',t('돌아가기','Back')):'')+'</div><div class="bh-fields">'+field(t('세트 이름','Set name'),'<input required maxlength="80" data-field="name" value="'+e(draft.name)+'">')+field(t('자연광','Daylight'),'<select data-field="lighting">'+opt('sun',t('오후 햇살','Afternoon sun'),draft.lighting)+opt('overcast',t('흐린 날','Overcast'),draft.lighting)+'</select>')+'</div><button class="bh-primary" type="submit">'+t('독립 거실 렌더','Render living room')+'</button></form>':draft?design():current?project():''))+
       (busy?'<p class="bh-pending" role="status">'+t('처리 중…','Working…')+'</p>':'')+'</main>';

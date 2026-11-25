@@ -2,7 +2,9 @@ quality(10)
 s.render.use_sequencer=False;s.render.use_compositing=False
 s.render.use_persistent_data=True
 # The same action and timing are rendered twice, then kept editable on the scene timeline.
-s.frame_set(sit_frame+22)
+poster_frame=sit_frame+36
+if abs(poster_frame-154)<4:poster_frame+=5
+s.frame_set(poster_frame)
 still(close,workdir/'preview.jpg',1152,648)
 still(wide,out/'stage.jpg',1440,810)
 for cam,name in [(wide,'wide'),(close,'close')]:
