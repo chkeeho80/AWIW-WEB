@@ -4929,7 +4929,7 @@
     },
     {
       "path": "public/app/app.js",
-      "sha256": "82617bf8eea5c0b44544e7644ce192d5c3925f147504992b170e37fc1e160c6f",
+      "sha256": "b47bac9e8e0b88a549b69f43bffb851b2ef7bb9a69e00e33eb292a6b25b2d2b3",
       "size": 823389,
       "text": false
     },
@@ -4958,15 +4958,15 @@
       "text": false
     },
     {
-      "path": "public/app/chunks/blender-house-view-MDW2WDJF.js",
-      "sha256": "653f5e9e16784d62a60c2ffa4550e16468f275e66af732747d9ad56e9e9a6e7b",
-      "size": 5027,
+      "path": "public/app/chunks/blender-house-view-2RAJ7LHX.js",
+      "sha256": "9e8030e21c748a885aaeb042eebe4ca2e7720b80be3d0263c96debd01e9e5031",
+      "size": 5927,
       "text": false
     },
     {
-      "path": "public/app/chunks/blender-houses-N5F2NCJM.js",
-      "sha256": "2555f89fff81d0d673d3b5aab99b7f9fba1c03402f08e1583122388d402a396f",
-      "size": 16442,
+      "path": "public/app/chunks/blender-houses-4KGSTANK.js",
+      "sha256": "27ef0228ae1754a3822f452e46fa542b7f6634c19fa38ea172b69bd99bde1292",
+      "size": 16467,
       "text": false
     },
     {
@@ -5535,7 +5535,7 @@
     },
     {
       "path": "public/app/manifest.json",
-      "sha256": "9c5e72a54bab9bc32055871442b374054f944c3ee890326fd947e1e577b1764b",
+      "sha256": "af8b5859d2da10dc7fdf261e8cad709b94a39ba98ff89c3368c8781924351a8b",
       "size": 92480,
       "text": false
     },
@@ -10269,8 +10269,8 @@
     },
     {
       "path": "src/blender-house-view.js",
-      "sha256": "c3e768f19fdd263b1327927940df40044b86b147c1e1678af0f67fa7141459ec",
-      "size": 7060,
+      "sha256": "06e9043fecd44fb8c0c37a2d5c3af55d34cd7ec4d153aba039c4a43b9bda36b3",
+      "size": 8375,
       "text": true
     },
     {
@@ -10281,8 +10281,8 @@
     },
     {
       "path": "src/blender-houses.js",
-      "sha256": "0e4151e42be82587b97e982afba7fa86dff1a196a6b9714abf0a60fde7048ada",
-      "size": 20973,
+      "sha256": "57a9fa2c53ca4834a824ef9ec157be173bead3a58cd0c81e46b2138984dce45a",
+      "size": 21004,
       "text": true
     },
     {

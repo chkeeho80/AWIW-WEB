@@ -91,7 +91,7 @@ export function createBlenderHousesPage({escapeHtml:e}){
     if(!draft&&current?.model&&tab==='model'){
       const ctrl=new AbortController();modelLife=ctrl;
       (async()=>{try{const {openHouseModel}=await import('./blender-house-view.js');if(ctrl.signal.aborted)return;
-        const v=await openHouseModel(host.querySelector('canvas'),file('house.glb'),current.model,ctrl.signal);
+        const v=await openHouseModel(host.querySelector('canvas'),file('house.glb'),current.model,ctrl.signal,current.materials?.environment);
         if(ctrl.signal.aborted)return;viewer=v;viewer.select(subject);host.querySelector('.bh-loading')?.remove();
       }catch(err){if(!ctrl.signal.aborted){const status=host.querySelector('.bh-loading');if(status)status.textContent=err.message;}}})();
     }
