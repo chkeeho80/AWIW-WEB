@@ -21,7 +21,24 @@ function number(value,min,max){
   if(!Number.isFinite(value)||value<min||value>max)throw fail(400,'Dimension or room proportion outside its supported range.');
   return Math.round(value*100)/100;
 }
+function roomStudy(raw){
+  const lighting=raw.lighting??'sun';
+  if(!['sun','overcast'].includes(lighting))throw fail(400,'Choose sun or overcast daylight.');
+  const plan={kind:'room-study',name:name(raw.name),lighting,width:6.8,depth:6.8,floors:[[{name:'거실',kind:'living',weight:1}]]};
+  if(raw.camera!==undefined){
+    const camera=raw.camera;
+    function point(value){
+      if(!Array.isArray(value)||value.length!==3)throw fail(400,'A camera point needs three coordinates in metres.');
+      return [number(value[0],-3.25,3.25),number(value[1],-3.75,2.72),number(value[2],.12,3.15)];
+    }
+    const eye=point(camera?.eye),target=point(camera?.target);
+    if(Math.hypot(...eye.map((n,i)=>n-target[i]))<.2)throw fail(400,'Choose a target away from the camera.');
+    plan.camera={eye,target,lens:number(camera.lens??35,18,100)};
+  }
+  return plan;
+}
 export function readHouse(raw){
+  if(raw?.kind==='room-study')return roomStudy(raw);
   if(!raw||!Array.isArray(raw.floors)||raw.floors.length<1||raw.floors.length>3||!['cedar','limestone','charcoal'].includes(raw.style))throw fail(400,'Choose one to three floors and an exterior material.');
   const depth=number(raw.depth,9,18),width=number(raw.width,11,21);
   const floors=raw.floors.map(rooms=>{
@@ -98,7 +115,9 @@ export async function createBlenderHouses({directory,think}){
         await writeFile(join(temp,'plan.json'),JSON.stringify(row.plan));
         const bin=await engine();
         let args=['--factory-startup'], program='./blender-house.py', spec=join(temp,'plan.json');
-        if(row.author){
+        if(row.plan.kind==='room-study'){
+          args=[script('../resources/blender-sets/west-atelier.blend')];program='./blender-room-study.py';
+        }else if(row.author){
           let source;
           if(row.sourceId)source=join(directory,row.sourceId,'model');
           else {
@@ -200,13 +219,16 @@ export async function createBlenderHouses({directory,think}){
       if(!action)return {data:{preset:materialPreset,resolution:'1K'}};
       if(action==='search')return {data:await searchMaterials({...Object.fromEntries(query),offset:Number(query.get('offset')||0)},signal)};
     }
+    if(id==='study'&&!action&&method==='POST')return admit(body.requestId,roomStudy(body),null,null,'room-study');
     if(!id&&method==='POST'){
       const plan=readHouse(body.plan);
+      if(plan.kind==='room-study')throw fail(400,'Use the independent room study action.');
       if(!body.brief)return admit(body.requestId,plan);
       return admit(body.requestId,plan,null,null,'authored',null,authorRequest(body));
     }
     const row=houses.get(id);if(!row)throw fail(404,'House not found.');
     if(!action&&method==='GET')return {data:view(row)};
+    if(row.plan.kind==='room-study'&&method==='POST'&&['interior','materials','movie'].includes(action))throw fail(400,'Use study with the lighting or camera you want for this room.');
     if(action==='interior'&&method==='POST'){
       if(!row.model)throw fail(409,'Finish the source project first.');
       const room=row.model.rooms.find(r=>r.id===body.roomId);
@@ -239,10 +261,11 @@ export async function createBlenderHouses({directory,think}){
     const dir=join(directory,id);
     const m=/^tour-(day|night|crossing)\.mp4$/.exec(action);
     if(m&&row.movies.includes(m[1]))return {file:{handle:await open(join(dir,m[1]+'.mp4'),'r'),mime:'video/mp4',cacheKey:id+action}};
-    const files=new Set(['house.blend','house.glb','exterior-day.jpg','exterior-night.jpg',...row.plan.floors.map((f,i)=>'floor-'+String(i+1).padStart(2,'0')+'.jpg')]);
+    let files=new Set(['house.blend','house.glb','exterior-day.jpg','exterior-night.jpg',...row.plan.floors.map((f,i)=>'floor-'+String(i+1).padStart(2,'0')+'.jpg')]);
     for(const room of [...row.model.rooms,...(row.model.shots||[])])for(const mode of ['day','night'])files.add(room.id+'-'+mode+'.jpg');
     if(row.model.environmentPreview)files.add('environment.jpg');
     for(const id of Object.keys(row.model.designs??{}))files.add(id+'-clay.jpg');
+    if(row.model.study)files=new Set(['house.blend',...row.model.panoramas,...[...row.model.rooms,...row.model.shots].map(item=>item.id+'-day.jpg')]);
     if(action==='preview'){
       const shot=query.get('shot');
       if(!files.has(shot)||!shot.endsWith('.jpg'))throw fail(400,'Choose a rendered house still.');
