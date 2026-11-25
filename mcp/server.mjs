@@ -148,7 +148,7 @@ export function createAwiwMcpServer({ http, profile, capabilities, actor: suppli
         if (name === 'awiw_media_analysis_part_get') return mediaAnalysisPartResult(data, input);
         if (name === 'awiw_app_postprocess_transform_preview') return imageTransformPreviewResult(data);
         let image;
-        if (name === 'awiw_asset_preview' && data?.preview) {
+        if (['awiw_asset_preview','awiw_blender_house_preview'].includes(name) && data?.preview) {
           const preview = data.preview;
           if (preview.mimeType !== 'image/webp' || typeof preview.data !== 'string'
             || preview.data.length > 350_000 || !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(preview.data)

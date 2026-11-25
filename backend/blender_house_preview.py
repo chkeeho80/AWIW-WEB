@@ -6,7 +6,7 @@ def export_preview(path):
     reconnect = []
     try:
         for material in bpy.data.materials:
-            if not material.use_nodes:
+            if not material.use_nodes or material.get('AWIW PBR'):
                 continue
             tree = material.node_tree
             shader = next((n for n in tree.nodes if n.type == 'BSDF_PRINCIPLED'), None)
@@ -17,7 +17,19 @@ def export_preview(path):
                     reconnect.append((tree, link.from_socket, socket))
                     tree.links.remove(link)
         bpy.ops.export_scene.gltf(filepath=str(path), export_format='GLB', export_cameras=False,
-                                  export_lights=False, export_animations=False, export_extras=False)
+                                  export_lights=False, export_apply=True, export_animations=False, export_extras=False)
     finally:
         for tree, source, target in reconnect:
             tree.links.new(source, target)
+
+
+def night_lighting(scene):
+    bg = scene.world.node_tree.nodes['Background']
+    for link in list(bg.inputs['Color'].links):
+        scene.world.node_tree.links.remove(link)
+    bg.inputs['Color'].default_value = (.12,.22,.46,1)
+    bg.inputs['Strength'].default_value = .32
+    sun = bpy.data.lights['Late afternoon sun']
+    sun.energy=.30
+    sun.color=(.47,.63,1)
+    bpy.data.materials['Opal glass'].node_tree.nodes['Principled BSDF'].inputs['Emission Strength'].default_value=3.2

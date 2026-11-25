@@ -18,6 +18,9 @@ async function api(path,signal,body){
 
 export function createBlenderHousesPage({escapeHtml:e}){
   let host,life,modelLife,viewer,timer,current,catalog,draft,requestId,brief,provider,tab,subject,light,busy,error,loadingProject=0;
+  let palette,selection,materialEditor=false,comparison=false,slot='floor',source='polyhaven',term='',matches=[],finishId;
+  const slotNames={floor:['바닥','Floor'],joinery:['목공','Joinery'],cladding:['외장','Cladding'],walls:['회벽','Plaster'],stone:['석재','Stone'],fabric:['린넨','Linen'],ground:['대지','Ground'],environment:['환경광','Environment']};
+  const sourceName=k=>k==='ambientcg'?'ambientCG':'Poly Haven';
   const opt=(v,label,selected)=>'<option value="'+e(v)+'"'+(v===selected?' selected':'')+'>'+e(label)+'</option>';
   const opts=(dict,selected)=>Object.entries(dict).map(([v,labels])=>opt(v,t(...labels),selected)).join('');
   const btn=(act,label,attr='')=>'<button type="button" data-act="'+act+'" '+attr+'>'+e(label)+'</button>';
@@ -42,20 +45,36 @@ export function createBlenderHousesPage({escapeHtml:e}){
       '<details class="bh-ai"><summary>'+t('AI로 설계 초안 작성','Draft a plan with AI')+'</summary><div>'+field(t('연결 계정','Connected account'),'<select data-provider>'+['codex','claude','gemini','grok'].map(k=>opt(k,({codex:'Codex',claude:'Claude',gemini:'Gemini',grok:'Grok'})[k],provider)).join('')+'</select>')+field(t('원하는 집','Design brief'),'<textarea data-brief maxlength="3000" rows="2">'+e(brief)+'</textarea>')+btn('ai',t('초안 가져오기','Generate draft'))+'</div></details>'+
       '<div class="bh-actions"><button class="bh-primary" type="submit" '+(busy||!catalog.ready?'disabled':'')+'>'+t('Blender로 집 만들기','Build house in Blender')+'</button></div></form>';
   }
+  function finishPanel(){
+    if(!materialEditor)return '';
+    const selected=selection[slot];
+    return '<section class="bh-floor"><div class="bh-heading"><h3>'+t('실사 재질','PBR materials')+'</h3>'+btn('close-materials',t('닫기','Close'))+'</div><p>'+t('선택한 표면을 새 주택 버전에 렌더합니다.','Render the selected surfaces into a new house version.')+'</p><div class="bh-fields">'+
+      field(t('표면','Surface'),'<select data-slot>'+Object.entries(slotNames).map(([k,n])=>opt(k,t(...n),slot)).join('')+'</select>')+
+      field(t('현재 재질','Selected material'),'<output>'+e(selected?sourceName(selected.provider)+' · '+selected.id:t('기본 재질','Built-in material'))+'</output>')+
+      (selected&&slot!=='environment'?field(t('반복 길이 (m)','Repeat size (m)'),'<input data-meters type="number" min="0.1" max="20" step="0.1" value="'+e(String(selected.meters))+'">'):'')+
+      '</div><div class="bh-actions">'+btn('builtin',t('이 표면은 기본 재질 사용','Use built-in on this surface'))+btn('preset-slot',t('추천 재질 복원','Restore suggested material'))+'</div><div class="bh-fields">'+
+      field(t('라이브러리','Library'),'<select data-library>'+ (slot==='environment'?['polyhaven']:['polyhaven','ambientcg']).map(k=>opt(k,sourceName(k),source)).join('')+'</select>')+
+      field(t('재질 검색 (영어)','Search materials (English)'),'<input data-term maxlength="90" value="'+e(term)+'">')+btn('search-materials',t('검색','Search'))+'</div>'+
+      (matches===null?'<p>'+t('검색 결과가 없습니다.','No matching assets.')+'</p>':matches.length?'<div class="bh-fields">'+field(t('검색 결과','Results'),'<select data-match>'+matches.map(m=>opt(m.id,m.name+' · '+m.id,'')).join('')+'</select>')+btn('choose-material',t('이 재질 선택','Use selected material'))+'</div>':'')+
+      '<div class="bh-actions">'+btn('finish',t('새 버전으로 렌더','Render new version'),'class="bh-primary" '+(!Object.keys(selection).length||busy?'disabled':''))+'</div></section>';
+  }
   function project(){
     if(!current.model)return '<section class="bh-job"><h2>'+e(current.plan.name)+'</h2><p role="status">'+e(current.state==='building'?(current.stage||t('Blender에서 모델링 중…','Modeling in Blender…')):t('제작이 중단되었습니다.','Build interrupted.'))+'</p>'+(current.state!=='building'?btn('resume',t('제작 다시 시작','Resume build')):'')+'</section>';
     const plan=current.plan,items=choices(),roomView=subject.startsWith('room-');
     const switcher=['render','model','film'].map((k,i)=>btn(k,[t('렌더 이미지','Renders'),t('3D 둘러보기','Explore 3D'),t('투어 영상','Tour film')][i],'data-bh-tab="'+k+'" aria-pressed="'+(tab===k)+'"')).join('');
     const lighting=['day','night'].map((v,i)=>btn(v,[t('낮','Day'),t('밤','Night')][i],'data-light="'+v+'" aria-pressed="'+(v===light)+'"')).join('');
     let stage;
-    if(tab==='render')stage='<img data-render src="'+file(still(subject,light))+'" alt="'+e(items.find(([k])=>k===subject)?.[1]||'')+'">';
+    if(tab==='render'&&comparison&&current.sourceId){
+      const shot=still(subject,light);
+      stage='<div class="bh-compare">'+[[current.sourceId,t('기본 재질','Built-in')],[current.id,t('실사 재질','PBR')]].map(([id,label])=>'<figure><img src="'+base+'/'+id+'/'+shot+'" alt="'+e(label)+'"><figcaption>'+e(label)+'</figcaption></figure>').join('')+'</div>';
+    }else if(tab==='render')stage='<img data-render src="'+file(still(subject,light))+'" alt="'+e(items.find(([k])=>k===subject)?.[1]||'')+'">';
     if(tab==='model')stage='<canvas tabindex="0" aria-label="'+t('Blender 3D 모델','Blender 3D model')+'"></canvas><span class="bh-loading" role="status">'+t('모델 여는 중…','Opening model…')+'</span>';
     if(tab==='film'){
       if(current.movies.includes(light))stage='<video controls playsinline preload="metadata" src="'+file('tour-'+light+'.mp4')+'"></video>';
       else stage='<img class="bh-cover" alt="" src="'+file('exterior-'+light+'.jpg')+'"><div class="bh-film">'+(current.state.startsWith('movie-')?'<span role="status" data-progress>'+progress()+'</span>':btn('make-film',t('이 동선으로 영상 렌더','Render camera tour'),'class="bh-primary"'))+'</div>';
     }
-    return '<div class="bh-heading"><div><h2>'+e(plan.name)+'</h2><p>'+e(plan.width+' × '+plan.depth+' m · '+plan.floors.length+t('층',' floors')+' · '+t('방 ','')+current.model.rooms.length+t('개',' rooms'))+'</p></div><div class="bh-actions">'+btn('copy',t('설계 복사','Duplicate design'))+'<a href="'+file('house.blend')+'" download="'+e(plan.name)+'.blend">.blend ↓</a></div></div>'+
-      '<div class="bh-toolbar"><div class="bh-switch">'+switcher+'</div>'+(tab==='film'?'':field(t('시점','View'),'<select data-subject>'+items.map(([v,n])=>opt(v,n,subject)).join('')+'</select>'))+(tab!=='model'&&(tab==='film'||!subject.startsWith('floor-'))?'<div class="bh-switch bh-lights">'+lighting+'</div>':'')+'</div>'+
+    return '<div class="bh-heading"><div><h2>'+e(plan.name)+'</h2><p>'+e(plan.width+' × '+plan.depth+' m · '+plan.floors.length+t('층',' floors')+' · '+t('방 ','')+current.model.rooms.length+t('개',' rooms'))+'</p></div><div class="bh-actions">'+btn('materials',t('실사 재질','PBR materials'))+(current.sourceId&&tab==='render'?btn('compare',t('원본과 비교','Compare original'),'aria-pressed="'+comparison+'"'):'')+btn('copy',t('설계 복사','Duplicate design'))+'<a href="'+file('house.blend')+'" download="'+e(plan.name)+'.blend">.blend ↓</a></div></div>'+
+      finishPanel()+'<div class="bh-toolbar"><div class="bh-switch">'+switcher+'</div>'+(tab==='film'?'':field(t('시점','View'),'<select data-subject>'+items.map(([v,n])=>opt(v,n,subject)).join('')+'</select>'))+(tab!=='model'&&(tab==='film'||!subject.startsWith('floor-'))?'<div class="bh-switch bh-lights">'+lighting+'</div>':'')+'</div>'+
       '<div class="bh-stage">'+stage+'</div>'+(tab==='model'?'<div class="bh-guide">'+(roomView?t('드래그해서 둘러보기 · WASD 또는 화살표로 이동','Drag to look around · Use WASD or arrow keys to move'):t('드래그해서 회전 · 휠로 확대','Drag to orbit · Scroll to zoom'))+(roomView?'<span>'+['left','forward','back','right'].map((v,i)=>btn('step',['←','↑','↓','→'][i],'data-dir="'+v+'" aria-label="'+e([t('왼쪽','Left'),t('앞','Forward'),t('뒤','Back'),t('오른쪽','Right')][i])+'"')).join('')+'</span>':'')+'<a href="'+file('house.glb')+'" download>GLB ↓</a></div>':'')+
       (tab==='render'?'<div class="bh-strip">'+items.map(([k,n])=>'<button type="button" data-shot="'+k+'" aria-pressed="'+(k===subject)+'"><img alt="" loading="lazy" src="'+file(still(k,light))+'"><span>'+e(n)+'</span></button>').join('')+'</div>':'');
   }
@@ -77,7 +96,7 @@ export function createBlenderHousesPage({escapeHtml:e}){
     }
   }
   function remember(){const url=new URL(location.href);url.hash='director/blender?house='+current.id;history.replaceState(history.state,'',url);}
-  function resetView(){tab='render';light='day';subject='exterior';error='';}
+  function resetView(){materialEditor=false;comparison=false;finishId=undefined;matches=[];tab='render';light='day';subject='exterior';error='';}
   async function openProject(id){
     const seq=++loadingProject,s=life.signal;
     const item=await api('/'+id,s);if(s.aborted||seq!==loadingProject)return;
@@ -114,9 +133,24 @@ export function createBlenderHousesPage({escapeHtml:e}){
     if(act==='step'){viewer?.step(el.dataset.dir);return;}
     if(['render','model','film'].includes(act)){if(tab!==act){tab=act;paint();}return;}
     if(act==='day'||act==='night'){if(light!==act){light=act;paint();}return;}
+    if(act==='compare'){comparison=!comparison;paint();return;}
+    if(act==='close-materials'){materialEditor=false;paint();return;}
+    if(act==='builtin'||act==='preset-slot'){if(act==='builtin')delete selection[slot];else selection[slot]=structuredClone(palette[slot]);finishId=crypto.randomUUID();paint();return;}
+    if(act==='choose-material'){
+      const found=matches?.find(r=>r.id===host.querySelector('[data-match]')?.value);
+      if(found){selection[slot]={id:found.id,provider:found.provider,meters:selection[slot]?.meters??palette[slot].meters};finishId=crypto.randomUUID();paint();}return;
+    }
     if(busy)return;
     busy=true;error='';paint();
     try{
+      if(act==='materials'){palette=(await api('/materials',s)).preset;selection=structuredClone(current.materials||palette);slot='floor';source=selection.floor?.provider||'polyhaven';matches=[];term='';materialEditor=true;finishId=crypto.randomUUID();}
+      if(act==='search-materials'){
+        const data=await api('/materials/search?'+new URLSearchParams({q:term,provider:source,kind:slot==='environment'?'environment':'texture'}),s);
+        matches=data.items.length?data.items:null;
+      }
+      if(act==='finish'){
+        current=await api('/'+current.id+'/materials',s,{requestId:finishId,materials:selection});resetView();remember();catalog=await api('',s);
+      }
       if(act==='install'){await api('/engine',s,{});catalog=await api('',s);}
       if(act==='ai'){const plan=await api('/design',s,{brief,provider});draft=plan;requestId=crypto.randomUUID();}
       if(act==='build'){
@@ -139,7 +173,10 @@ export function createBlenderHousesPage({escapeHtml:e}){
     },opts);
     host.addEventListener('submit',ev=>{ev.preventDefault();if(!busy)action('build').catch(err=>report(err,s));},opts);
     function edit(ev){
-      if(!draft)return;const el=ev.target,k=el.dataset.field;
+      const el=ev.target,k=el.dataset.field;
+      if(el.hasAttribute('data-term'))term=el.value;
+      if(el.hasAttribute('data-meters')&&selection[slot]){selection[slot].meters=el.valueAsNumber;finishId=crypto.randomUUID();}
+      if(!draft)return;
       if(k)draft[k]=el.type==='number'?el.valueAsNumber:el.value;
       if(el.dataset.room){const {i,j}=el.closest('.bh-room').dataset;draft.floors[i][j][el.dataset.room]=el.type==='number'?el.valueAsNumber:el.value;}
       if(el.hasAttribute('data-brief'))brief=el.value;
@@ -148,6 +185,8 @@ export function createBlenderHousesPage({escapeHtml:e}){
     host.addEventListener('input',edit,opts);
     host.addEventListener('change',ev=>{
       edit(ev);if(busy)return;
+      if(ev.target.hasAttribute('data-slot')){slot=ev.target.value;source=selection[slot]?.provider||'polyhaven';matches=[];term='';paint();return;}
+      if(ev.target.hasAttribute('data-library')){source=ev.target.value;matches=[];paint();return;}
       if(ev.target.hasAttribute('data-project')){openProject(ev.target.value).catch(err=>report(err,s));return;}
       if(ev.target.hasAttribute('data-subject')){
         subject=ev.target.value;

@@ -7,15 +7,10 @@ mode, output = sys.argv[sys.argv.index('--') + 1:]
 scene = bpy.context.scene
 scene.camera = bpy.data.objects['Walkthrough']
 if mode == 'night':
-    bg = scene.world.node_tree.nodes['Background']
-    for link in list(bg.inputs['Color'].links):
-        scene.world.node_tree.links.remove(link)
-    bg.inputs['Color'].default_value = (.12,.22,.46,1)
-    bg.inputs['Strength'].default_value = .32
-    sun = bpy.data.lights['Late afternoon sun']
-    sun.energy=.30
-    sun.color=(.47,.63,1)
-    bpy.data.materials['Opal glass'].node_tree.nodes['Principled BSDF'].inputs['Emission Strength'].default_value=3.2
+    sys.dont_write_bytecode = True
+    sys.path.insert(0,str(Path(__file__).resolve().parent))
+    from blender_house_preview import night_lighting
+    night_lighting(scene)
 prefs = bpy.context.preferences.addons['cycles'].preferences
 for backend in ('OPTIX','CUDA','HIP','METAL','ONEAPI'):
     try:

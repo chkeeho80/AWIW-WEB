@@ -4,6 +4,8 @@ import {randomUUID} from 'node:crypto';
 import {fileURLToPath} from 'node:url';
 import {blenderBinary, canInstall, installBlender, runBlenderProcess} from './blender-runtime.mjs';
 
+import {materialPreset,readMaterials,searchMaterials,prepareMaterials} from './blender-materials.mjs';
+
 const base='/api/blender-houses';
 const script=name=>fileURLToPath(new URL(name,import.meta.url));
 const uuid=/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/;
@@ -47,7 +49,7 @@ export async function createBlenderHouses({directory,think}){
   for(const ent of await readdir(directory,{withFileTypes:true})){
     if(ent.isDirectory()&&uuid.test(ent.name)){
       try{const path=join(directory,ent.name),r=await readJson(join(path,'project.json'));
-        houses.set(ent.name,{id:ent.name,plan:readHouse(r.plan),created:r.created,model:await readJson(join(path,'model','model.json')).catch(()=>null),movies:[],error:await readJson(join(path,'error.json')).catch(()=>'')});
+        houses.set(ent.name,{id:ent.name,plan:readHouse(r.plan),created:r.created,sourceId:r.sourceId||null,materials:r.materials?readMaterials(r.materials):null,model:await readJson(join(path,'model','model.json')).catch(()=>null),movies:[],error:await readJson(join(path,'error.json')).catch(()=>'')});
         for(const m of ['day','night'])if(await exists(join(path,m+'.mp4')))houses.get(ent.name).movies.push(m);
       }catch{/* Preserve unreadable projects on disk. */}
     }
@@ -55,7 +57,7 @@ export async function createBlenderHouses({directory,think}){
   let active,closing=false;
   function view(row){
     const current=active?.id===row.id?active:null;
-    return {...row,state:current?.kind??(row.model?'ready':row.error?'failed':'paused'),stage:current?.stage??'',frame:current?.frame??0};
+    return {...row,url:'#director/blender?house='+row.id,state:current?.kind??(row.model?'ready':row.error?'failed':'paused'),stage:current?.stage??'',frame:current?.frame??0};
   }
   function begin(id,kind,work){
     if(closing||active)throw fail(409,'A Blender job is running. Wait for it to finish.');
@@ -80,15 +82,22 @@ export async function createBlenderHouses({directory,think}){
     const dir=join(directory,row.id);
     begin(row.id,'building',async(job,signal)=>{
       await mkdir(dir,{recursive:true});
-      if(isNew)await atomicJson(join(dir,'project.json'),{plan:row.plan,created:row.created});
+      if(isNew)await atomicJson(join(dir,'project.json'),{plan:row.plan,created:row.created,sourceId:row.sourceId,materials:row.materials});
       row.error='';await atomicJson(join(dir,'error.json'),'');
       const temp=await mkdtemp(join(dir,'build-'));
       try{
         await writeFile(join(temp,'plan.json'),JSON.stringify(row.plan));
         const bin=await engine();
-        await runBlenderProcess(bin,['-b','--factory-startup','--disable-autoexec','--python-exit-code','7','-P',script('./blender-house.py'),'--',join(temp,'plan.json')],signal,line=>{
+        let args=['--factory-startup'], program='./blender-house.py', spec=join(temp,'plan.json');
+        if(row.sourceId){
+          const assets=await prepareMaterials(join(directory,'material-cache'),row.materials,signal,stage=>{job.stage=stage;});
+          args=[join(directory,row.sourceId,'model','house.blend')];program='./blender-house-finish.py';spec=join(temp,'finish.json');
+          await writeFile(spec,JSON.stringify({assets,name:row.plan.name}));
+        }
+        await runBlenderProcess(bin,['-b','--disable-autoexec',...args,'--python-exit-code','7','-P',script(program),'--',spec],signal,line=>{
           if(line.startsWith('HOUSE '))job.stage=line.slice(6);
         });
+        if(row.sourceId)await rm(spec);
         const model=await readJson(join(temp,'model.json'));
         await rename(temp,join(dir,'model'));row.model=model;
       }finally{await rm(temp,{recursive:true,force:true,maxRetries:3});}
@@ -113,7 +122,22 @@ export async function createBlenderHouses({directory,think}){
     });
     return view(row);
   }
-  async function handle({path,method,body={},signal}){
+  async function admit(key,plan,sourceId=null,materials=null){
+    if(typeof key!=='string'||!uuid.test(key))throw fail(400,'Missing project request ID.');
+    function retained(){
+      const row=houses.get(key);
+      if(!row)return null;
+      if((row.sourceId||null)!==sourceId||JSON.stringify(row.plan)!==JSON.stringify(plan)||JSON.stringify(row.materials||null)!==JSON.stringify(materials))throw fail(409,'That request belongs to a different build.');
+      return {data:view(row)};
+    }
+    const existing=retained();if(existing)return existing;
+    await engine();
+    const raced=retained();if(raced)return raced;
+    if(closing||active)throw fail(409,'Wait until Blender is ready.');
+    const row={id:key,created:new Date().toISOString(),plan,sourceId,materials,model:null,movies:[],error:''};
+    houses.set(key,row);return {status:202,data:startBuild(row,true)};
+  }
+  async function handle({path,method,body={},signal,query=new URLSearchParams()}){
     if(path!==base&&!path.startsWith(base+'/'))return null;
     const [id,action,extra]=path.slice(base.length+1).split('/');
     if(extra!==undefined)throw fail(404,'Unknown Blender resource.');
@@ -128,26 +152,20 @@ export async function createBlenderHouses({directory,think}){
       const result=await think({provider:body.provider,prompt,signal});
       try{return {data:readHouse(JSON.parse(result.slice(result.indexOf('{'),result.lastIndexOf('}')+1)))};}catch{throw fail(422,'The design did not fit the supported house layout. Revise the brief or edit the rooms.');}
     }
-    if(!id&&method==='POST'){
-      const plan=readHouse(body.plan),key=body.requestId;
-      if(typeof key!=='string'||!uuid.test(key))throw fail(400,'Missing project request ID.');
-      if(houses.has(key)){
-        const r=houses.get(key);if(JSON.stringify(r.plan)!==JSON.stringify(plan))throw fail(409,'That request belongs to another house.');
-        return {data:view(r)};
-      }
-      await engine();
-      if(closing)throw fail(503,'Blender is stopping.');
-      if(houses.has(key)){
-        const saved=houses.get(key);
-        if(JSON.stringify(saved.plan)!==JSON.stringify(plan))throw fail(409,'That request belongs to another house.');
-        return {data:view(saved)};
-      }
-      if(active)throw fail(409,'A Blender job is running.');
-      const row={id:key,created:new Date().toISOString(),plan,model:null,movies:[],error:''};houses.set(key,row);
-      return {status:202,data:startBuild(row,true)};
+    if(id==='materials'&&method==='GET'){
+      if(!action)return {data:{preset:materialPreset,resolution:'1K'}};
+      if(action==='search')return {data:await searchMaterials({...Object.fromEntries(query),offset:Number(query.get('offset')||0)},signal)};
     }
+    if(!id&&method==='POST')return admit(body.requestId,readHouse(body.plan));
     const row=houses.get(id);if(!row)throw fail(404,'House not found.');
     if(!action&&method==='GET')return {data:view(row)};
+    if(action==='materials'&&method==='POST'){
+      if(!row.model)throw fail(409,'Finish the source project first.');
+      const source=houses.get(row.sourceId||row.id);
+      if(!source?.model)throw fail(409,'The original Blender master is unavailable.');
+      const plan={...source.plan,name:name(body.name??(source.plan.name.slice(0,68)+' · PBR'))};
+      return admit(body.requestId,plan,source.id,readMaterials(body.materials));
+    }
     if(action==='resume'&&method==='POST')return {status:202,data:startBuild(row,false)};
     if(action==='movie'&&method==='POST')return {status:202,data:startMovie(row,body.mode)};
     if(!row.model||!['HEAD','GET'].includes(method))throw fail(404,'File unavailable.');
@@ -156,6 +174,13 @@ export async function createBlenderHouses({directory,think}){
     if(m&&row.movies.includes(m[1]))return {file:{handle:await open(join(dir,m[1]+'.mp4'),'r'),mime:'video/mp4',cacheKey:id+action}};
     const files=new Set(['house.blend','house.glb','exterior-day.jpg','exterior-night.jpg',...row.plan.floors.map((f,i)=>'floor-'+String(i+1).padStart(2,'0')+'.jpg')]);
     for(const room of row.model.rooms)for(const mode of ['day','night'])files.add(room.id+'-'+mode+'.jpg');
+    if(action==='preview'){
+      const shot=query.get('shot');
+      if(!files.has(shot)||!shot.endsWith('.jpg'))throw fail(400,'Choose a rendered house still.');
+      const {default:sharp}=await import('sharp');
+      const {data,info}=await sharp(join(dir,'model',shot)).resize({width:720,height:480,fit:'inside',withoutEnlargement:true}).webp({quality:75}).toBuffer({resolveWithObject:true});
+      return {data:{id,shot,preview:{mimeType:'image/webp',width:info.width,height:info.height,data:data.toString('base64')}}};
+    }
     if(!files.has(action))throw fail(404,'Unknown model file.');
     return {file:{handle:await open(join(dir,'model',action),'r'),mime:action.endsWith('.jpg')?'image/jpeg':action.endsWith('.glb')?'model/gltf-binary':'application/octet-stream',cacheKey:id+action}};
   }
