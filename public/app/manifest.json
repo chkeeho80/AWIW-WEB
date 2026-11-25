@@ -181,7 +181,7 @@
     },
     {
       "path": "src/blender-houses.js",
-      "sha256": "68101b884316ac1e5d0e1225f46ac12f7953113aeb711b803ecb9cf7ca6fadad"
+      "sha256": "0e4151e42be82587b97e982afba7fa86dff1a196a6b9714abf0a60fde7048ada"
     },
     {
       "path": "src/browser-preferences.js",
@@ -1836,7 +1836,7 @@
     {
       "path": "public/app/app.js",
       "size": 823389,
-      "sha256": "4f90516b31fb07d4fefcf2d709a1e76a43d3ebf8a6361dfc1d73564f5337b505"
+      "sha256": "82617bf8eea5c0b44544e7644ce192d5c3925f147504992b170e37fc1e160c6f"
     },
     {
       "path": "public/app/chunks/activity-TCCVG45S.js",
@@ -1864,9 +1864,9 @@
       "sha256": "653f5e9e16784d62a60c2ffa4550e16468f275e66af732747d9ad56e9e9a6e7b"
     },
     {
-      "path": "public/app/chunks/blender-houses-LBF2TR7W.js",
-      "size": 16270,
-      "sha256": "4f4552ceb2942af44907751540745d9bff18bf454cf52ea9f563f38e378fd3f7"
+      "path": "public/app/chunks/blender-houses-N5F2NCJM.js",
+      "size": 16442,
+      "sha256": "2555f89fff81d0d673d3b5aab99b7f9fba1c03402f08e1583122388d402a396f"
     },
     {
       "path": "public/app/chunks/character-assets-IP6LALT3.js",
@@ -2614,7 +2614,7 @@
     "/src/ai-influencer.js": "/public/app/chunks/ai-influencer-YUP5L3CA.js",
     "/src/app.js": "/public/app/app.js",
     "/src/blender-house-view.js": "/public/app/chunks/blender-house-view-MDW2WDJF.js",
-    "/src/blender-houses.js": "/public/app/chunks/blender-houses-LBF2TR7W.js",
+    "/src/blender-houses.js": "/public/app/chunks/blender-houses-N5F2NCJM.js",
     "/src/character-assets.js": "/public/app/chunks/character-assets-IP6LALT3.js",
     "/src/character-edit-session.js": "/public/app/chunks/character-edit-session-YJI4EFQX.js",
     "/src/character-studio.js": "/public/app/chunks/character-studio-5DJPBGB7.js",

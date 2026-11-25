@@ -97,7 +97,12 @@ export function createBlenderHousesPage({escapeHtml:e}){
     }
   }
   function remember(){const url=new URL(location.href);url.hash='director/blender?house='+current.id;history.replaceState(history.state,'',url);}
-  function resetView(){materialEditor=false;comparison=false;finishId=undefined;matches=[];tab='render';light='day';subject='exterior';error='';}
+  function openingShot(house){
+    if(house?.interior!=='studio'||!house.model?.rooms.length)return 'exterior';
+    const rooms=house.model.rooms;
+    return (rooms.find(r=>r.kind==='living')||rooms[0]).id;
+  }
+  function resetView(){materialEditor=false;comparison=false;finishId=undefined;matches=[];tab='render';light='day';subject=openingShot(current);error='';}
   async function openProject(id){
     const seq=++loadingProject,s=life.signal;
     const item=await api('/'+id,s);if(s.aborted||seq!==loadingProject)return;
@@ -107,6 +112,7 @@ export function createBlenderHousesPage({escapeHtml:e}){
     clearTimeout(timer);if(!current||!['building','movie-day','movie-night'].includes(current.state))return;
     const id=current.id,s=life.signal;
     timer=setTimeout(async()=>{try{const updated=await api('/'+id,s);if(s.aborted||current?.id!==id)return;
+      if(!current.model&&updated.model)subject=openingShot(updated);
       const change=current.state!==updated.state||current.stage!==updated.stage;current=updated;
       if(!draft&&change)paint();else if(host.querySelector('[data-progress]'))host.querySelector('[data-progress]').textContent=progress();
       poll();
