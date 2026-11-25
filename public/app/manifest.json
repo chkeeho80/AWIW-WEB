@@ -737,7 +737,7 @@
     },
     {
       "path": "src/director-location-tours.js",
-      "sha256": "344cd6501125738242da51bbb46479c5d5b7da57d734b0fef23e7bdcfe0fc7ec"
+      "sha256": "16d8f37f9da9a857d153218495676594ff195fedc97c1b8607a48aa8882af3d5"
     },
     {
       "path": "src/director-saved-data.js",
@@ -1313,7 +1313,7 @@
     },
     {
       "path": "src/location-photo-view.js",
-      "sha256": "b3110c079d617d18c4004e6642d84409d61966ea041e877f778bd49e2c3ccb02"
+      "sha256": "83aa323c373451bcbedce3a1c846cf3888fb90844b95401e75c94640e6c15d58"
     },
     {
       "path": "src/mcp-operation-approvals.js",
@@ -1820,7 +1820,7 @@
     {
       "path": "public/app/app.js",
       "size": 822817,
-      "sha256": "42608b2fdfc97a9756cd0a5e0e61e26aedb294afe9793debcd26f534294cb821"
+      "sha256": "f321e02a8179e098fc441c5f7e50e7b75eb60ba66f5bcc54003fe689794b7a2e"
     },
     {
       "path": "public/app/chunks/activity-TCCVG45S.js",
@@ -2228,9 +2228,9 @@
       "sha256": "75f2c8b1abe6858be9fa904e8945a27d0996860bad8d16376a6a7419f86ae520"
     },
     {
-      "path": "public/app/chunks/director-location-tours-JT5CTUQV.js",
-      "size": 91463,
-      "sha256": "55a5f9a454fedfb9bc18661f9611fa489de57fd57e01c5659dc3c1b55fd02ea9"
+      "path": "public/app/chunks/director-location-tours-STD2UKMZ.js",
+      "size": 92041,
+      "sha256": "0abbca1fc2a10b04e9cbf6d7a443eb4eb2777c4e58a94d783a68be72c9edbc40"
     },
     {
       "path": "public/app/chunks/director-saved-workspace-FSJVVGL2.js",
@@ -2598,7 +2598,7 @@
     "/src/connection-settings.js": "/public/app/chunks/connection-settings-A7Q7K3JH.js",
     "/src/director-canvas.js": "/public/app/chunks/director-canvas-XB6PZC5D.js",
     "/src/director-film-workspace.js": "/public/app/chunks/director-film-workspace-KF27TWFP.js",
-    "/src/director-location-tours.js": "/public/app/chunks/director-location-tours-JT5CTUQV.js",
+    "/src/director-location-tours.js": "/public/app/chunks/director-location-tours-STD2UKMZ.js",
     "/src/director-saved-workspace.js": "/public/app/chunks/director-saved-workspace-FSJVVGL2.js",
     "/src/director-sets-3d.js": "/public/app/chunks/director-sets-3d-HKXZCWJS.js",
     "/src/director-sets.js": "/public/app/chunks/director-sets-ZX4MPRHK.js",

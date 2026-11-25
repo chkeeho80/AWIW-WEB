@@ -77,6 +77,10 @@ export function mountRoomPhotos(el,{label,signal,generate,report}) {
     all.hidden=Array.from(room.options).every(o=>r.panoramas.includes(o.value+'-'+light.value));all.disabled=make.disabled||running||submitted||!r.ready;
     q('[data-photo-film]').hidden=!all.hidden||Boolean(r.photoVideos?.[light.value]);q('[data-photo-film]').disabled=running||submitted;
     const movie=q('[data-photo-video]');movie.hidden=!r.photoVideos?.[light.value];if(!movie.hidden)movie.href='/api/canvas/location-tours/'+r.id+'/photo-'+light.value+'.mp4';
+    const playback=q('[data-photo-playback]'),video=playback.querySelector('video');playback.hidden=movie.hidden;
+    const src=playback.open&&!movie.hidden?movie.href:'';
+    if(src&&video.src!==src)video.src=src;
+    else if(!src&&video.hasAttribute('src')){video.removeAttribute('src');video.load();}
     q('[data-photo-position]').textContent=room.selectedOptions[0].text;
     const photographed=Array.from(room.options).filter(o=>r.panoramas.includes(o.value+'-'+light.value));
     for(const b of el.querySelectorAll('[data-photo-next],[data-photo-prev]'))b.disabled=photographed.length<2;
@@ -98,6 +102,8 @@ export function mountRoomPhotos(el,{label,signal,generate,report}) {
     submitted=true;update(record);
     try{await generate(stop,light.value,film);}catch(e){report(e);}finally{submitted=false;if(!signal.aborted)update(record);}
   }
+  signal.addEventListener('abort',()=>{const video=q('[data-photo-playback] video');if(video?.hasAttribute('src')){video.removeAttribute('src');video.load();}},{once:true});
+  q('[data-photo-playback]').addEventListener('toggle',()=>{if(record)update(record);},{signal});
   for(const input of [room,light,guide])input.addEventListener('change',()=>update(record),{signal});
   for(const [selector,step] of [['[data-photo-prev]',-1],['[data-photo-next]',1]])q(selector).addEventListener('click',()=>{
     const rooms=Array.from(room.options).filter(o=>record.panoramas.includes(o.value+'-'+light.value));
