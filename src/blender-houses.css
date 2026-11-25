@@ -1,0 +1,54 @@
+#blender-house-content{height:100%;min-width:0;overflow:auto}
+.bh-page{max-width:1440px;margin:auto;padding:16px clamp(14px,2.5vw,38px) 32px;color:var(--text,#eee);font-size:13px}
+.bh-page *{box-sizing:border-box}
+.bh-page h1,.bh-page h2,.bh-page h3,.bh-page p{margin:0}
+.bh-page h1{font-size:17px;letter-spacing:-.02em}
+.bh-page h2{font-size:clamp(21px,2.25vw,32px);letter-spacing:-.04em}
+.bh-page h3{font-size:15px}
+.bh-bar,.bh-heading,.bh-toolbar,.bh-actions,.bh-guide,.bh-switch,.bh-engine{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.bh-bar,.bh-heading{justify-content:space-between}
+.bh-bar{padding-bottom:13px;border-bottom:1px solid #414144;margin-bottom:18px}
+.bh-heading{margin:10px 0 14px}
+.bh-heading p,.bh-hint,.bh-guide,.bh-page label>span{color:var(--muted,#bcbabd)}
+.bh-heading p{margin-top:3px;font-variant-numeric:tabular-nums}
+.bh-page button,.bh-page select,.bh-page input,.bh-page textarea,.bh-page a{font:inherit;color:inherit;border:1px solid #4b4a4c;border-radius:6px;background:#28282c;padding:6px 10px;max-width:100%;min-width:0}
+.bh-page a{text-decoration:none;display:inline-flex;align-items:center}
+.bh-page button,.bh-page select{cursor:pointer}
+.bh-page button:disabled{opacity:.4;cursor:default}
+.bh-page button:enabled:hover,.bh-page a:hover{border-color:#aaa8a1}
+.bh-page :is(button,select,a,input,textarea,summary,canvas):focus-visible{outline:2px solid #d7efa3;outline-offset:2px}
+.bh-page .bh-primary{background:#d6ed91;border-color:#d6ed91;color:#182007;font-weight:650;padding:9px 15px}
+.bh-toolbar{justify-content:flex-start;margin-bottom:8px;gap:12px}
+.bh-toolbar label{display:flex;align-items:center;gap:6px}
+.bh-switch{gap:2px;padding:2px;border-radius:7px;background:#17171a}
+.bh-switch button{background:transparent;border-color:transparent}
+.bh-switch button[aria-pressed=true]{background:#3d3e42;color:white}
+.bh-lights{margin-left:auto}
+.bh-stage{position:relative;display:grid;place-items:center;aspect-ratio:16/9;max-height:66vh;min-height:180px;background:#18191b;border-radius:8px;overflow:hidden}
+.bh-stage>img,.bh-stage>video,.bh-stage>canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+.bh-stage canvas{touch-action:none;cursor:grab}.bh-stage canvas:active{cursor:grabbing}
+.bh-stage .bh-cover{object-fit:cover;opacity:.48}
+.bh-loading,.bh-film{position:relative;background:#232428e6;padding:9px 13px;border-radius:6px}
+.bh-guide{padding:8px 1px;min-height:38px}.bh-guide span{display:flex;gap:3px}.bh-guide a{margin-left:auto}
+.bh-strip{display:flex;gap:7px;overflow-x:auto;padding:9px 1px 6px}
+.bh-strip button{flex:0 0 114px;padding:0;overflow:hidden;text-align:left;background:#252528}
+.bh-strip button[aria-pressed=true]{border-color:#d6ed91}
+.bh-strip img{display:block;width:100%;aspect-ratio:16/9;object-fit:cover}
+.bh-strip span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:5px 7px}
+.bh-fields,.bh-room{display:grid;gap:7px}
+.bh-fields{grid-template-columns:2fr repeat(4,minmax(74px,1fr))}
+.bh-page label{display:grid;gap:4px;min-width:0}
+.bh-page label>span{font-size:12px}
+.bh-page .bh-hint{margin:14px 0 9px;line-height:1.5}
+.bh-floors{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(330px,100%),1fr));gap:10px;margin:10px 0}
+.bh-floor{border:1px solid #414145;background:#252528;border-radius:8px;padding:12px;min-width:0}
+.bh-floor .bh-heading{margin:0 0 8px}
+.bh-room{grid-template-columns:minmax(64px,1.35fr) minmax(70px,1fr) 56px auto;align-items:end;margin-bottom:7px}
+.bh-room input,.bh-room select{width:100%;padding:5px 6px}
+.bh-room>button{padding:5px 8px}
+.bh-ai{border-block:1px solid #424247;margin:14px 0;padding:10px 0}
+.bh-ai summary{cursor:pointer}.bh-ai>div{display:grid;grid-template-columns:minmax(90px,110px) 1fr auto;align-items:end;gap:10px;margin-top:10px}
+.bh-pending,.bh-engine,.bh-job,.bh-error{padding:10px 12px;margin-bottom:12px!important;border-radius:6px;background:#323237}
+.bh-error{color:#ffd6c2;background:#462e28;white-space:pre-wrap;overflow-wrap:anywhere}
+.bh-job p{margin:8px 0}
+@media(max-width:700px){.bh-fields{grid-template-columns:1fr 1fr}.bh-fields label:first-child{grid-column:1/-1}.bh-stage{max-height:58vh}.bh-ai>div{grid-template-columns:1fr}.bh-toolbar{gap:5px}.bh-lights{margin-left:0}.bh-page{padding:10px}.bh-bar select{max-width:170px}}
