@@ -83,7 +83,16 @@ export async function openHouseModel(canvas,url,model,signal,environment){
   const observer=new ResizeObserver(()=>draw());observer.observe(canvas);
   try{
     const res=await fetch(url,{signal});if(!res.ok)throw Error('The Blender model could not be opened.');
-    const content=await new GLTFLoader().parseAsync(await res.arrayBuffer(),'');glb=content.scene;
+    const manager=new T.LoadingManager();
+    let missingImage=false;manager.onError=()=>{missingImage=true;};
+    const loader=new GLTFLoader(manager);
+    loader.register(parser=>{
+      // Embedded maps are local blob images. Use the browser image loader (img-src).
+      parser.textureLoader=new T.TextureLoader(manager);
+      return {name:'AWIW_embedded_images'};
+    });
+    const content=await loader.parseAsync(await res.arrayBuffer(),'');glb=content.scene;
+    if(missingImage)throw Error('The house materials could not be loaded. Reopen the model to try again.');
     if(signal.aborted){dispose();return;}
     scene.add(glb);glb.updateMatrixWorld(true);
     if(furnished){
