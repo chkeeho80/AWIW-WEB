@@ -177,11 +177,11 @@
     },
     {
       "path": "src/blender-house-view.js",
-      "sha256": "abc32701e556545b6daa6962eeccaa5b4f936cf374477a82f175b4df9af17765"
+      "sha256": "9c9d451603b7dcd0c285ff5dd18c7783be2e79ac91bbc0dc03e0a66adf7a6571"
     },
     {
       "path": "src/blender-houses.js",
-      "sha256": "18ea4153dde2eb7b8a937ee8a63cd4381dd17a3404a9208a1c455376e9227b1e"
+      "sha256": "b3024c2799d94006b6f8592c2f019e637084aab729260ffca937e8afc0018ead"
     },
     {
       "path": "src/browser-preferences.js",
@@ -1836,7 +1836,7 @@
     {
       "path": "public/app/app.js",
       "size": 823389,
-      "sha256": "f98583e6bd1bba81fe21fbed9cd8e01cb0569c75f9bd51d096ec7ca9cb32b0e1"
+      "sha256": "58d96d3034c0530570b433dfce26047e99c0b25cf18d94cbd8611625dda6a818"
     },
     {
       "path": "public/app/chunks/activity-TCCVG45S.js",
@@ -1859,14 +1859,14 @@
       "sha256": "bb4ac62e39e9d1c4d8145e9b0c34325f061d009a4b45698c728120f7dc33c5e4"
     },
     {
-      "path": "public/app/chunks/blender-house-view-TYK5NXLW.js",
-      "size": 4925,
-      "sha256": "3a279a2f17369b530c9e86b138ae432b60d7de0a3027f0cc8c84d0aebaff4ff5"
+      "path": "public/app/chunks/blender-house-view-EDFMZZDY.js",
+      "size": 4936,
+      "sha256": "0d35bd9b1c6171141fda38c304332e282bf902e0e13b3191fc04402d3b2ee515"
     },
     {
-      "path": "public/app/chunks/blender-houses-JGPWSS3H.js",
-      "size": 11990,
-      "sha256": "8853426c9b621826ca789a2e7c9358dc09151d026567e453ef64b155bff85e2c"
+      "path": "public/app/chunks/blender-houses-IA3GI5YI.js",
+      "size": 12028,
+      "sha256": "203ec1767bac180f1a20e692dbae1ff0500314d2cf73df7fd33229eef03021c4"
     },
     {
       "path": "public/app/chunks/character-assets-IP6LALT3.js",
@@ -2613,8 +2613,8 @@
     "/src/ai-influencer-create.js": "/public/app/chunks/ai-influencer-create-HQUXNUKK.js",
     "/src/ai-influencer.js": "/public/app/chunks/ai-influencer-YUP5L3CA.js",
     "/src/app.js": "/public/app/app.js",
-    "/src/blender-house-view.js": "/public/app/chunks/blender-house-view-TYK5NXLW.js",
-    "/src/blender-houses.js": "/public/app/chunks/blender-houses-JGPWSS3H.js",
+    "/src/blender-house-view.js": "/public/app/chunks/blender-house-view-EDFMZZDY.js",
+    "/src/blender-houses.js": "/public/app/chunks/blender-houses-IA3GI5YI.js",
     "/src/character-assets.js": "/public/app/chunks/character-assets-IP6LALT3.js",
     "/src/character-edit-session.js": "/public/app/chunks/character-edit-session-YJI4EFQX.js",
     "/src/character-studio.js": "/public/app/chunks/character-studio-5DJPBGB7.js",

@@ -64,7 +64,7 @@ export async function openHouseModel(canvas,url,model,signal){
     scope=view;const room=model.rooms.find(r=>r.id===scope),floor=/^floor-(\d+)$/.exec(scope);
     const idx=floor?Number(floor[1])-1:-1;
     glb?.traverse(o=>{if(o.name==='Roof'||o.name==='Site')o.visible=idx<0;const level=/^Level_(\d+)$/.exec(o.name);if(level)o.visible=idx<0||Number(level[1])-1===idx;});
-    keys.clear();eye=null;az=-.64;elev=idx<0?.47:.89;distance=Math.max(model.depth,model.width)*1.75;
+    keys.clear();eye=null;az=-.64;elev=idx<0?.47:.89;distance=Math.max(model.depth,model.width)*(idx<0?1.64:1.34);
     target=new T.Vector3(0,idx<0?model.height*.42:idx*floorHeight+.65,0);
     if(room){eye=world(room.eye);const delta=world(room.aim).sub(eye).normalize();yaw=Math.atan2(delta.x,-delta.z);pitch=Math.asin(delta.y);}
     draw();

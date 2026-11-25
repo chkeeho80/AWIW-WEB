@@ -230,6 +230,12 @@
       "text": true
     },
     {
+      "path": "backend/blender_house_preview.py",
+      "sha256": "2905b9054554993f8690c5ab0d0e2080bf85605deb4a806272566f8992c302a4",
+      "size": 1072,
+      "text": true
+    },
+    {
       "path": "backend/blender-house-movie.py",
       "sha256": "87d1b88578e3f6d5af9587976e339abc4239c05335a3862ff7a27dd6a3eae9ee",
       "size": 1561,
@@ -237,8 +243,8 @@
     },
     {
       "path": "backend/blender-house.py",
-      "sha256": "945eedb3b6af94949f50f963037c202b27398b679ffc1441eba4b8a8f77b58f1",
-      "size": 27269,
+      "sha256": "9607feafb39c53cd3db6832a8e6bae12cc654412f69f2c6a47021416dfd993bd",
+      "size": 27273,
       "text": true
     },
     {
@@ -4899,7 +4905,7 @@
     },
     {
       "path": "public/app/app.js",
-      "sha256": "f98583e6bd1bba81fe21fbed9cd8e01cb0569c75f9bd51d096ec7ca9cb32b0e1",
+      "sha256": "58d96d3034c0530570b433dfce26047e99c0b25cf18d94cbd8611625dda6a818",
       "size": 823389,
       "text": false
     },
@@ -4928,15 +4934,15 @@
       "text": false
     },
     {
-      "path": "public/app/chunks/blender-house-view-TYK5NXLW.js",
-      "sha256": "3a279a2f17369b530c9e86b138ae432b60d7de0a3027f0cc8c84d0aebaff4ff5",
-      "size": 4925,
+      "path": "public/app/chunks/blender-house-view-EDFMZZDY.js",
+      "sha256": "0d35bd9b1c6171141fda38c304332e282bf902e0e13b3191fc04402d3b2ee515",
+      "size": 4936,
       "text": false
     },
     {
-      "path": "public/app/chunks/blender-houses-JGPWSS3H.js",
-      "sha256": "8853426c9b621826ca789a2e7c9358dc09151d026567e453ef64b155bff85e2c",
-      "size": 11990,
+      "path": "public/app/chunks/blender-houses-IA3GI5YI.js",
+      "sha256": "203ec1767bac180f1a20e692dbae1ff0500314d2cf73df7fd33229eef03021c4",
+      "size": 12028,
       "text": false
     },
     {
@@ -5505,7 +5511,7 @@
     },
     {
       "path": "public/app/manifest.json",
-      "sha256": "5526bd7479b61f9aa19e7deda0ac043d40cbc42146447c7da487696cfa4d9ee1",
+      "sha256": "2443abf83965984951acd90b797be82021c9eb6d214c36253a3faa10e1e1551f",
       "size": 92480,
       "text": false
     },
@@ -10221,20 +10227,20 @@
     },
     {
       "path": "src/blender-house-view.js",
-      "sha256": "abc32701e556545b6daa6962eeccaa5b4f936cf374477a82f175b4df9af17765",
-      "size": 6953,
+      "sha256": "9c9d451603b7dcd0c285ff5dd18c7783be2e79ac91bbc0dc03e0a66adf7a6571",
+      "size": 6966,
       "text": true
     },
     {
       "path": "src/blender-houses.css",
-      "sha256": "99567a77a45514ebfcf474b6a1b58786175af115b4af1b0f2efd196d6bca6bd1",
-      "size": 4347,
+      "sha256": "618cccb8beff02a8a8bdcb44f18f484e3eccc8f549761dd072368da91b1ba600",
+      "size": 4486,
       "text": true
     },
     {
       "path": "src/blender-houses.js",
-      "sha256": "18ea4153dde2eb7b8a937ee8a63cd4381dd17a3404a9208a1c455376e9227b1e",
-      "size": 15229,
+      "sha256": "b3024c2799d94006b6f8592c2f019e637084aab729260ffca937e8afc0018ead",
+      "size": 15267,
       "text": true
     },
     {
