@@ -851,7 +851,7 @@ export function describeCanvas(board, making = { active: null, queued: [] }) {
 
 // How long the canvas waits with nothing to make before it gives the graphics card back.
 export const IDLE_RELEASE_MS = 3 * 60 * 1000;
-export async function createDirectorCanvas({ lipsync = null, dynamicVram = null, directory, imageGenerate, imageJob, imageEdit, videoCatalog, videoGenerate, videoJob, videoCancel, videoSource, readOutput, releaseMemory, memoryOf = null, restartComfy = null, gpuNow = null, songLines, songWords, voice, readSpeech, readVoicePreset, musicGenerate, musicJob, editAssist, motion = null, ai = null, readAsset = null, characters = null, characterAssets = null, keepVideo = null, assetOf = null, forgetAssets = null, assetsOf = null, usedAssets = null, recycleAssets = null, songLength = null, faceScore = null, faceScoreImages = null, backJudge = null, ffmpegPath, pollMs = 1500, random = Math.random }) {
+export async function createDirectorCanvas({ blenderHouse = null, lipsync = null, dynamicVram = null, directory, imageGenerate, imageJob, imageEdit, videoCatalog, videoGenerate, videoJob, videoCancel, videoSource, readOutput, releaseMemory, memoryOf = null, restartComfy = null, gpuNow = null, songLines, songWords, voice, readSpeech, readVoicePreset, musicGenerate, musicJob, editAssist, motion = null, ai = null, readAsset = null, characters = null, characterAssets = null, keepVideo = null, assetOf = null, forgetAssets = null, assetsOf = null, usedAssets = null, recycleAssets = null, songLength = null, faceScore = null, faceScoreImages = null, backJudge = null, ffmpegPath, pollMs = 1500, random = Math.random }) {
   const boardRoot = join(directory, 'boards'), fileRoot = join(directory, 'files'), trashRoot = join(directory, 'trash');
   await mkdir(boardRoot, { recursive: true }); await mkdir(fileRoot, { recursive: true });
   // The stories a canvas is made against (their bibles), kept beside the canvases.
@@ -2764,6 +2764,35 @@ export async function createDirectorCanvas({ lipsync = null, dynamicVram = null,
       const done = await wait(async () => { const job = await imageJob(tour.environmentId, id); if (['failed','canceled','interrupted'].includes(job?.status)) throw Object.assign(new Error('The room photograph was interrupted. Resume to retake the unfinished surface.'),{terminal:true}); return job; }, null, signal, 15*60000);
       const at = fileIndex(done, /\.(png|jpe?g|webp)$/i); if(at<0)throw Object.assign(new Error('The engine returned no room photograph.'),{terminal:true}); return readOutput(tour.environmentId,id,at);
     }});
+  async function houseAction(boardId, action, entry){
+    const id=action.id, signal=entry.controller.signal, base='/api/blender-houses';
+    const call=(path,method='GET',body={},query={})=>blenderHouse({path:base+path,method,body,query:new URLSearchParams(query),signal});
+    if(action.action==='search'){
+      const result=await call('/materials/search','GET',{}, {provider:action.provider||'polyhaven',kind:action.kind||'texture',q:shortHouseTerm(action.q)});
+      return result.data.items.slice(0,12).map(m=>m.provider+' / '+m.id+' · '+m.name).join('\n')||'0 results';
+    }
+    if(action.action==='list')return (await call('')).data.items.slice(0,40).map(h=>h.name+' · '+h.state+' · #director/blender?house='+h.id).join('\n')||'0 houses';
+    let house;
+    if(action.action==='create')house=(await call('','POST',{plan:action.plan,requestId:entry.id})).data;
+    else {
+      if(typeof id!=='string'||!(/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/).test(id))throw fail(400,'Choose a listed Blender house.');
+      house=(await call('/'+id)).data;
+      if(action.action==='finish')house=(await call('/'+id+'/materials','POST',{requestId:entry.id,name:action.name,materials:action.materials})).data;
+      if(action.action==='resume')house=(await call('/'+id+'/resume','POST')).data;
+      if(action.action==='movie')house=(await call('/'+id+'/movie','POST',{mode:action.mode})).data;
+      if(action.action==='frame'||action.action==='clip'){
+        const clip=action.action==='clip',file=clip?'tour-'+action.mode+'.mp4':action.shot;
+        if(!(clip?/^tour-(day|night)\.mp4$/:/^(?:(?:room-\d{2}-\d{2}|exterior)-(?:day|night)|floor-\d{2})\.jpg$/).test(file))throw fail(400,'Choose a finished Blender shot.');
+        const {handle,mime}=(await call('/'+id+'/'+file)).file;
+        try{
+          const kept=await keepFile(boardId,await handle.readFile(),mime,file);
+          await apply(boardId,{revision:owned(boardId).revision,ops:[{op:'add',kind:clip?'video':'image',ref:'house',title:house.plan.name+' · '+file,fileId:kept.fileId,ratio:'16:9'}]});
+        }finally{await handle.close();}
+      }
+    }
+    return [house.plan.name,house.state,house.stage||house.error,house.url,action.action==='status'?house.model?.rooms.map(r=>r.id+' '+r.name).join(', '):''].filter(Boolean).join(' · ');
+  }
+  function shortHouseTerm(q){return typeof q==='string'?q.slice(0,90):'';}
   async function locationAction(boardId, action, entry) {
     const board=owned(boardId), mode=action.mode==='night'?'night':'day';
     if(action.action==='create')return tours.create({prompt:action.prompt,provider:entry.provider,requestId:'canvas-'+entry.id,boardId,storyId:board.story?.storyId,environmentId:board.environmentId,...binding(board)});
@@ -2800,7 +2829,7 @@ export async function createDirectorCanvas({ lipsync = null, dynamicVram = null,
   function sceneJoined(board) { const joins = board.nodes.filter(node => node.kind === 'video' && node.mode === 'join' && board.results[node.id]?.status === 'done' && !board.results[node.id].earlier && board.results[node.id].fileId);
     const result = joins.map(node => board.results[node.id]).sort((a, b) => String(b.fileId).localeCompare(String(a.fileId)))[0]; if (!result || board.story.made === result.fileId) return;
     void stories.sceneMade(board.story.storyId, board.story.sceneId, { boardId: board.id, fileId: result.fileId, seconds: result.seconds }).then(() => update(board.id, next => { if (next.story) next.story = { ...next.story, made: result.fileId }; })).catch(() => {}); }
-  const asks = createCanvasAsks({ ai, owned, update, apply, run, keepOwn: own, bringSpots, locationAction, pollMs, lessons: () => lessonList, learn, measure: measureAll, outline: outlineOf,
+  const asks = createCanvasAsks({ ai, owned, update, apply, run, keepOwn: own, bringSpots, locationAction, houseAction:blenderHouse?houseAction:null, houseList:blenderHouse?async()=>{const r=await blenderHouse({path:'/api/blender-houses',method:'GET'});return r.data.items.slice(0,40);}:null, pollMs, lessons: () => lessonList, learn, measure: measureAll, outline: outlineOf,
     halt: async (id, nodeIds) => { for (const nodeId of nodeIds) await stop(id, { nodeId }).catch(() => {}); },
     // A video as an AI is shown it: six moments from its start to its end; and its very last moment by itself.
     readStrip: async (board, node, span) => { const item = canvasMedia(board, node); return item?.kind === 'video' ? stripOf(board, item, span) : null; },

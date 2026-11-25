@@ -1,0 +1,31 @@
+import * as z from 'zod/v4';
+import {createHttpTool,readonlyHints,IMAGE_CONTENT_GUIDANCE} from './tool-support.mjs';
+
+const base='/api/blender-houses';
+const id=z.uuid(), name=z.string().trim().min(1).max(80), requestId=id.describe('Stable ID for this exact project. Poll this ID after an uncertain response.');
+const provider=z.enum(['polyhaven','ambientcg']);
+const surface=z.strictObject({provider,id:z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_-]{0,74}$/),meters:z.number().min(.1).max(20).optional()});
+const materials=z.strictObject(Object.fromEntries(['floor','joinery','cladding','walls','stone','fabric','ground','environment'].map(k=>[k,surface.optional()]))).optional();
+const room=z.strictObject({name,kind:z.enum(['living','kitchen','dining','bedroom','bath','study']),weight:z.number().min(.5).max(2).optional()});
+const plan=z.strictObject({name,width:z.number().min(11).max(21),depth:z.number().min(9).max(18),style:z.enum(['cedar','limestone','charcoal']),roof:z.enum(['flat','gable','shed']).optional(),floors:z.array(z.array(room).min(2).max(6)).min(1).max(3)});
+const house=x=>base+'/'+x.id;
+export function createAppBlenderTools(http){
+  const tools=[];
+  function add(action,title,description,shape,request,write=false,protectedAction=false){
+    tools.push(createHttpTool(http,{name:'blender_house_'+action,title,description,inputSchema:z.strictObject(shape),request,
+      annotations:write?{readOnlyHint:false,destructiveHint:false,idempotentHint:action!=='design',openWorldHint:protectedAction}:readonlyHints,
+      appEffect:{domain:'blender',action,confirmation:protectedAction?'required':'none',summary:title}}));
+  }
+  add('list','List Blender houses','Director Blender 주택 목록, engine readiness and current job.',{},()=>({path:base}));
+  add('engine','Prepare the Blender engine','Install the managed local Blender runtime if missing.',{},()=>({method:'POST',path:base+'/engine',body:{}}),true,true);
+  add('design','Draft a Blender house plan','Ask a connected AI for a structured floor plan. Review it or pass it to create.',{provider:z.enum(['codex','claude','grok','gemini']),brief:z.string().min(1).max(3000)},body=>({method:'POST',path:base+'/design',body}),true);
+  add('create','Build a native Blender house','Create a new .blend, 3D tour model, floor cutaways and per-room day/night renders from a plan. Rooms alternate along the hall. Poll get.',{requestId,plan},body=>({method:'POST',path:base,body}),true);
+  add('get','Read a Blender house','Read job status, floor plan, room IDs, textured surfaces, parent and rendered movies. Open url in AWIW. Stills use exterior-day.jpg, floor-01.jpg or a listed room ID followed by -day.jpg or -night.jpg. Completed files are served under /api/blender-houses/{id}/ (house.blend, house.glb, tour-day.mp4, tour-night.mp4).',{id},x=>({path:house(x)}));
+  add('palette','Read the PBR material palette','Read exact default Poly Haven and ambientCG catalog IDs, surface slots and repeat sizes. Omit a slot in a custom selection to keep its built-in material.',{},()=>({path:base+'/materials'}));
+  add('search','Search Poly Haven or ambientCG materials','Search public PBR textures or Poly Haven lighting HDRIs by keyword before choosing IDs. Use English search terms.',{provider,q:z.string().max(90).default(''),kind:z.enum(['texture','environment']).default('texture'),offset:z.number().int().min(0).max(10000).default(0)},query=>({path:base+'/materials/search',query}));
+  add('finish','Render a Blender house using catalog materials','Create a new textured version of the original native set. With materials omitted, use the complete default palette. Downloads 1K maps, packs them into the .blend and produces day/night stills and a textured GLB. Pass a complete desired selection when revising a variant. Poll get with requestId.',{id,requestId,name:name.optional(),materials},({id,...body})=>({method:'POST',path:house({id})+'/materials',body}),true,true);
+  add('resume','Resume an unfinished Blender build','Resume the same project after an interrupted build or material download.',{id},x=>({method:'POST',path:house(x)+'/resume',body:{}}),true,true);
+  add('movie','Render the Blender walkthrough','Render the complete saved camera route in a new day or night MP4. Poll get until movies includes the requested mode.',{id,mode:z.enum(['day','night'])},x=>({method:'POST',path:house(x)+'/movie',body:{mode:x.mode}}),true);
+  add('preview','Look at a Blender house still','Inspect pixels from one exact saved render.'+IMAGE_CONTENT_GUIDANCE,{id,shot:z.string().regex(/^(?:(?:exterior|room-\d{2}-\d{2})-(?:day|night)|floor-\d{2})\.jpg$/)},x=>({path:house(x)+'/preview',query:{shot:x.shot}}));
+  return tools;
+}
