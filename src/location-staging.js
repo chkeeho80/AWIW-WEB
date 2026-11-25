@@ -30,7 +30,7 @@ export function mountStage(el,{record:r,L,signal,request,onShoot,report}){
   const base='/api/canvas/location-tours/'+r.id;
   async function check(){engine=await request(base+'/blender');if(!signal.aborted)show();}
   function show(){
-    const b=q('[data-shoot]'),v=spec(),busy=record.state==='blender-take'||record.state==='preparing-blender'||record.state==='building-set';
+    const b=q('[data-shoot]'),v=spec(),busy=!['ready','paused','failed'].includes(record.state);
     const fits=t=>t.start===v.start&&t.end===v.end&&t.reactAt===v.reactAt&&(t.light||'day')===v.light;
     const selected=record.takes.find(t=>t.id===takes.value&&fits(t));
     const match=selected||record.takes.find(fits);

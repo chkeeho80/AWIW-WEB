@@ -2823,12 +2823,15 @@ export async function createDirectorCanvas({ lipsync = null, dynamicVram = null,
     }
     if(!['frame','photo-frame','blender-frame'].includes(action.action))throw fail(400,'Unknown location tour action.');
     const bytes=action.action==='blender-frame'?await tours.stillFrame(tour.id,action):action.action==='photo-frame'?await tours.photoFrame(tour.id,action):await tours.frame(tour.id,mode,action.stop,action.yaw);
-    const file=await keepFile(boardId,bytes,action.action==='blender-frame'?'image/jpeg':'image/png',tour.name+' · '+mode+(action.action==='blender-frame'?'.jpg':'.png'));
-    await apply(boardId,{revision:owned(boardId).revision,ops:[{op:'add',ref:'location',kind:'image',title:tour.name+' · '+action.stop+' · '+mode,fileId:file.fileId,ratio:'16:9'}]});
+    const saved=action.still?tour.stills.find(s=>s.id===action.still):null;
+    const title=[tour.name,action.stop||saved?.stop,action.mode||saved?.mode||mode].filter(Boolean).join(' · ');
+    const jpeg=action.action==='blender-frame';
+    const file=await keepFile(boardId,bytes,jpeg?'image/jpeg':'image/png',title+(jpeg?'.jpg':'.png'));
+    await apply(boardId,{revision:owned(boardId).revision,ops:[{op:'add',ref:'location',kind:'image',title,fileId:file.fileId,ratio:'16:9'}]});
     return tour;
   }
   const outlineOf = board => { const outline = describeCanvas(board, state(board));
-    outline.locationTours=tours.list().slice(0,60).map(row=>{const t=tours.view(row.id);return {id:t.id,name:t.name,state:t.state,videos:t.videos,panoramas:t.panoramas,photoVideos:t.photoVideos,master:t.master,takes:t.takes,pendingTake:t.pendingTake,stops:t.plan?.floors.flatMap((f,i)=>f.rooms.map((r,j)=>({key:'f'+i+'r'+j,name:r.name}))) };}); if (board.story) { try { outline.story = stories.sceneBrief(board.story.storyId, board.story.sceneId); } catch { /* the story or scene is gone */ } } return outline; };
+    outline.locationTours=tours.list().slice(0,60).map(row=>{const t=tours.view(row.id);return {id:t.id,name:t.name,state:t.state,videos:t.videos,panoramas:t.panoramas,photoVideos:t.photoVideos,master:t.master,stills:t.stills.map(s=>({id:s.id,room:s.stop,mode:s.mode,fov:s.fov})),takes:t.takes,pendingTake:t.pendingTake,stops:t.plan?.floors.flatMap((f,i)=>f.rooms.map((r,j)=>({key:'f'+i+'r'+j,name:r.name}))) };}); if (board.story) { try { outline.story = stories.sceneBrief(board.story.storyId, board.story.sceneId); } catch { /* the story or scene is gone */ } } return outline; };
   // A scene's canvas that has joined its film: the scene is made, and what was joined is kept as its continuity (once a film).
   function sceneJoined(board) { const joins = board.nodes.filter(node => node.kind === 'video' && node.mode === 'join' && board.results[node.id]?.status === 'done' && !board.results[node.id].earlier && board.results[node.id].fileId);
     const result = joins.map(node => board.results[node.id]).sort((a, b) => String(b.fileId).localeCompare(String(a.fileId)))[0]; if (!result || board.story.made === result.fileId) return;
