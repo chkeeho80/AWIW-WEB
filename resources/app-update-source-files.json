@@ -4185,8 +4185,8 @@
     },
     {
       "path": "index.html",
-      "sha256": "16cfe330825ce7c375d13582d0253cf972f9ac30d6f7d7cf108599a65618a842",
-      "size": 11209,
+      "sha256": "8fecfe44ab4feea2a4bb4cb3bcd60415deb82910a7bff66d54776c991342da8b",
+      "size": 11269,
       "text": true
     },
     {
@@ -4899,7 +4899,7 @@
     },
     {
       "path": "public/app/app.js",
-      "sha256": "e867016e97f9b3d16e1211012c8b74d863ea370d074a767b5258da76c492828b",
+      "sha256": "9e246abe458075abdf4b2a9d9532f119a59a6dfe65ebc90b7441b91e30136c81",
       "size": 823389,
       "text": false
     },
@@ -5174,12 +5174,6 @@
       "text": false
     },
     {
-      "path": "public/app/chunks/chunk-LPMM6D6Y.js",
-      "sha256": "bb2c37485e86d4b2a8cfc2c74420926ccfe71a143db120fe0451840a347081b8",
-      "size": 3448,
-      "text": false
-    },
-    {
       "path": "public/app/chunks/chunk-LYIMH7MO.js",
       "sha256": "7043df33767d628a8da9f3b30d92083f4bb8c7b5ac68eeed0ff39355288fd419",
       "size": 89679,
@@ -5255,6 +5249,12 @@
       "path": "public/app/chunks/chunk-SCVBAS45.js",
       "sha256": "6b996052903ddfd77fcd6796bde95f46a49661d621148cbec39b5fbc7adf5b83",
       "size": 967,
+      "text": false
+    },
+    {
+      "path": "public/app/chunks/chunk-SHLNINQ6.js",
+      "sha256": "2acebcd88be761daec17b73b83b95ea0901c49197b949fb62daffeac9febf910",
+      "size": 3465,
       "text": false
     },
     {
@@ -5456,8 +5456,8 @@
       "text": false
     },
     {
-      "path": "public/app/chunks/lazy-workspace-LEYJ6GVX.js",
-      "sha256": "e7b8acd82d275dfa327afa16e6f53284d18fabceedc4280f27d3fcb038d8f4d4",
+      "path": "public/app/chunks/lazy-workspace-BMRGO7RC.js",
+      "sha256": "fa02c50c6d78596d69c0fb8edca74db617e0cef17c7c4a5acd07109d26b8ad03",
       "size": 158,
       "text": false
     },
@@ -5498,14 +5498,14 @@
       "text": false
     },
     {
-      "path": "public/app/chunks/youtube-connection-settings-DPDVQ5MR.js",
-      "sha256": "a105a2ac2fe4070660feece74fb05b6086f2a49e976e73b4a5305fe1d3c8b402",
+      "path": "public/app/chunks/youtube-connection-settings-LXX3ZDCA.js",
+      "sha256": "05f3091bcac3a5b69d502cf96de909863b910cbff2faf2b36e807fb9b0aa5c4d",
       "size": 66071,
       "text": false
     },
     {
       "path": "public/app/manifest.json",
-      "sha256": "a4cced083c5156fecd4ad35e216e6d828d7f94d271f5330cb5fbcff1a255eb87",
+      "sha256": "433571ebe0ca98a7d10328b47afee5dc6324da080cf423e8523c9419cb905b0f",
       "size": 92480,
       "text": false
     },
@@ -11877,8 +11877,8 @@
     },
     {
       "path": "src/lazy-workspace.js",
-      "sha256": "4799373abd7206597134b327ed65c886d595db338520c588277b9ad0222f5f57",
-      "size": 10227,
+      "sha256": "a7ded64eef2051c68871fcaf47f4bbc3e183ff795eacd20a50ce4b7412315c85",
+      "size": 10245,
       "text": true
     },
     {
