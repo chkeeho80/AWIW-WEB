@@ -17,7 +17,7 @@ export function createLocationTourPage({escapeHtml:esc}) {
   const button=(act,str)=>`<button type="button" data-act="${act}">${esc(str)}</button>`;
   const error=e=>{if(at('[data-error]')&&e.name!=='AbortError')at('[data-error]').textContent=e.message;};
   async function viewer(r){
-    if(!tab)tab=r.panoramas?.length?'photo':'model';
+    if(!tab)tab=r.ready?'photo':'model';
     const isPhoto=tab==='photo';
     for(const b of host.querySelectorAll('[data-lt-tab]'))b.setAttribute('aria-pressed',b.dataset.ltTab===tab);
     at('[data-movies]').hidden=isPhoto;
@@ -98,7 +98,7 @@ export function createLocationTourPage({escapeHtml:esc}) {
     <nav class="lt-photo-nav" aria-label="${label('방 이동','Move between rooms')}"><button type="button" data-photo-prev aria-label="${label('이전 방','Previous room')}">←</button><span data-photo-position></span><button type="button" data-photo-next aria-label="${label('다음 방','Next room')}">→</button></nav></div>
     <p data-photo-note role="status"></p><div class="lt-row">
     <button type="button" data-photo-make>${label('이 방 실사 촬영','Photograph room')}</button><button type="button" data-photo-all>${label('미촬영 방 모두 촬영','Photograph remaining rooms')}</button>
-    <button type="button" data-photo-save>${label('현재 구도 PNG','Save current view')}</button><a data-panorama-file download hidden>${label('360° 사진 받기','Download 360° photo')}</a><button type="button" data-photo-film>${label('실사 투어 영상 만들기','Record photo tour')}</button><a data-photo-video download hidden>${label('실사 투어 MP4','Photo tour MP4')}</a></div>`;}
+    <button type="button" data-photo-save>${label('현재 구도 PNG','Save current view')}</button><a data-panorama-file download hidden>${label('360° 사진 받기','Download 360° photo')}</a><button type="button" data-photo-film>${label('실사 투어 영상 만들기','Record photo tour')}</button><a data-photo-video download hidden>${label('실사 투어 MP4','Photo tour MP4')}</a></div><details data-photo-playback hidden><summary>${label('실사 투어 영상 보기','Watch photo tour')}</summary><video controls playsinline preload="metadata"></video></details>`;}
   function playerHTML(){return `<div class="lt-view"><canvas tabindex="0" aria-label="${label('3D 장소 투어','3D location tour')}"></canvas><div data-markers></div><output data-position></output>
        <div data-pad hidden>${[['w','↑'],['a','←'],['s','↓'],['d','→']].map(([k,t],i)=>'<button aria-label="'+[label('전진','Forward'),label('왼쪽','Left'),label('후진','Back'),label('오른쪽','Right')][i]+'" data-step="'+k+'">'+t+'</button>').join('')}</div></div>
        <div class="lt-row lt-toolbar"><button data-overview>${label('층별 모형','Floor model')}</button><button data-enter>${label('직접 걷기','Walk inside')}</button><button data-play>${label('플라이바이 재생','Play flyby')}</button><select data-stops aria-label="${label('방으로 이동','Enter a room')}"></select>

@@ -30,9 +30,9 @@ html[data-studio-page="location-tours"] #location-tour-content { height:100%; ov
 .lt-view [data-step="w"] {grid-column:2;} .lt-view [data-step="a"] {grid-column:1;}
 .lt-workspace .lt-route {display:inline-flex;align-items:center;gap:5px;}
 .lt-workspace :is(button,a):hover {border-color:var(--border-strong,#aaa);}
-.lt-workspace [data-recording] {margin-top:8px;}
-.lt-workspace [data-recording] summary {cursor:pointer;}
-.lt-workspace [data-recording] video {display:block;width:min(100%,960px);margin:9px 0;}
+.lt-workspace :is([data-recording],[data-photo-playback]) {margin-top:8px;}
+.lt-workspace :is([data-recording],[data-photo-playback]) summary {cursor:pointer;}
+.lt-workspace :is([data-recording],[data-photo-playback]) video {display:block;width:min(100%,960px);margin:9px 0;}
 .lt-workspace [aria-pressed="true"] {background:#d8f56a;color:#1b2112;}
 .lt-workspace [data-guide] {font-size:.85rem;color:var(--muted,#aaa);margin:7px 0 12px;}
 .lt-workspace [data-markers] [hidden] {display:none;}
