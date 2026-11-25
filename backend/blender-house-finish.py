@@ -126,6 +126,8 @@ for obj in scene.objects:
         continue
     base_name = obj.name.split('.')[0]
     slot = surfaces.get(obj.active_material.name)
+    if settings.get('interior')=='authored' and obj.active_material.get('AWIW PBR') and ' | ' in obj.active_material.name:
+        slot=obj.active_material.name.split(' | ')[-1].split(' · ')[0].split('.')[0]
     if base_name in ('Cotton paper','Print | horizon','Stem','Ceramic planter','Stone bowl'):
         continue
     if base_name in ('Linen pillow','Loose pillow'):
@@ -135,7 +137,7 @@ for obj in scene.objects:
     if slot not in materials:
         continue
     mesh = obj.data
-    if slot=='fabric' and base_name in ('Loose pillow','Linen pillow','Seat cushion','Back cushion','Upholstered back','Sofa arm','Quilt'):
+    if settings.get('interior')!='authored' and slot=='fabric' and base_name in ('Loose pillow','Linen pillow','Seat cushion','Back cushion','Upholstered back','Sofa arm','Quilt'):
         mesh = cushion_mesh(obj)
     elif mesh.users > 1:
         mesh = mesh.copy()
@@ -172,48 +174,7 @@ if settings.get('interior') == 'studio':
 
 scene['AWIW finishes'] = json.dumps({k:{n:v for n,v in a.items() if n!='files'} for k,a in assets.items()})
 scene['House title'] = settings['name']
-prefs = bpy.context.preferences.addons['cycles'].preferences
-for kind in ('OPTIX','CUDA','HIP','METAL','ONEAPI'):
-    try:
-        prefs.compute_device_type = kind
-        prefs.refresh_devices()
-        if any(d.type==kind for d in prefs.devices):
-            for d in prefs.devices: d.use = d.type==kind
-            scene.cycles.device = 'GPU'
-            break
-    except (RuntimeError,TypeError):
-        pass
-scene.cycles.samples = 32
-bpy.context.preferences.filepaths.save_version = 0
-bpy.ops.wm.save_as_mainfile(filepath=str(out/'house.blend'),compress=True,relative_remap=False)
-print('HOUSE GLB',flush=True)
-export_preview(out/'house.glb')
-scene.render.use_persistent_data = True
-
-def frame(camera,filename,width):
-    print('HOUSE '+filename, flush=True)
-    scene.camera = bpy.data.objects[camera]
-    scene.render.resolution_x = width
-    scene.render.resolution_y = round(width*9/16)
-    scene.render.filepath = str(out/filename)
-    bpy.ops.render.render(write_still=True)
-
-for mode in ('day','night'):
-    if mode == 'night':
-        from blender_house_preview import night_lighting
-        night_lighting(scene)
-    frame('Exterior','exterior-'+mode+'.jpg',1440)
-    for room in model['rooms']:
-        frame(room['camera'],room['id']+'-'+mode+'.jpg',1152)
-    if mode == 'day':
-        bpy.data.collections['Roof'].hide_render = True
-        bpy.data.collections['Site'].hide_render = True
-        for i in range(model['levels']):
-            camera = 'Floor %02d'%(i+1)
-            for j in range(model['levels']):
-                bpy.data.collections['Level_%02d'%(j+1)].hide_render = i!=j
-            frame(camera,'floor-%02d.jpg'%(i+1),1280)
-        for col in (['Roof','Site']+['Level_%02d'%(i+1) for i in range(model['levels'])]):
-            bpy.data.collections[col].hide_render = False
+from blender_house_render import save_and_render
+save_and_render(out,model)
 model['texturedObjects'] = used
 (out/'model.json').write_text(json.dumps(model,ensure_ascii=False),encoding='utf8')

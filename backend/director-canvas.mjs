@@ -2776,16 +2776,17 @@ export async function createDirectorCanvas({ blenderHouse = null, lipsync = null
     }
     if(action.action==='list')return (await call('')).data.items.slice(0,40).map(h=>h.name+' · '+h.state+' · #director/blender?house='+h.id).join('\n')||'0 houses';
     let house;
-    if(action.action==='create')house=(await call('','POST',{plan:action.plan,requestId:entry.id})).data;
+    if(action.action==='create')house=(await call('','POST',{plan:action.plan,requestId:entry.id,brief:action.brief,provider:entry.provider})).data;
     else {
       if(typeof id!=='string'||!(/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/).test(id))throw fail(400,'Choose a listed Blender house.');
       house=(await call('/'+id)).data;
+      if(action.action==='interior')house=(await call('/'+id+'/interior','POST',{requestId:entry.id,name:action.name,roomId:action.roomId,objectId:action.objectId,brief:action.brief,provider:entry.provider,design:action.design})).data;
       if(action.action==='finish')house=(await call('/'+id+'/materials','POST',{requestId:entry.id,name:action.name,materials:action.materials,interior:action.interior})).data;
       if(action.action==='resume')house=(await call('/'+id+'/resume','POST')).data;
       if(action.action==='movie')house=(await call('/'+id+'/movie','POST',{mode:action.mode})).data;
       if(action.action==='frame'||action.action==='clip'){
         const clip=action.action==='clip',file=clip?'tour-'+action.mode+'.mp4':action.shot;
-        if(!(clip?/^tour-(day|night)\.mp4$/:/^(?:(?:room-\d{2}-\d{2}|exterior)-(?:day|night)|floor-\d{2})\.jpg$/).test(file))throw fail(400,'Choose a finished Blender shot.');
+        if(!(clip?/^tour-(day|night)\.mp4$/:/^(?:(?:room-\d{2}-\d{2}|exterior)-(?:day|night)|room-\d{2}-\d{2}-clay|floor-\d{2})\.jpg$/).test(file))throw fail(400,'Choose a finished Blender shot.');
         const {handle,mime}=(await call('/'+id+'/'+file)).file;
         try{
           const kept=await keepFile(boardId,await handle.readFile(),mime,file);

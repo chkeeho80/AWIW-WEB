@@ -441,10 +441,10 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
     resolveAudioFile:audioAssets.resolve,releaseMemory:id=>comfy.releaseMemory(id),videoGenerate:(id,body)=>comfy.videos.generate(id,body),videoJob:(id,promptId)=>comfy.videos.getJob(id,promptId),videoCancel:(id,promptId)=>comfy.execution.cancel(id,{promptId}),readVoicePreset:async id=>{if(!/^[a-z0-9][a-z0-9-]{0,79}$/.test(id))throw failure(400,'Choose a bundled recorded voice.');return (await import('node:fs/promises')).readFile(resolve(appRoot,'resources','voice-presets',id+'.wav'));},onActivity})));
   const blenderHouses=defer('blenderHouses','blender-houses','/api/blender-houses',featureFactory('blenderHouses','./backend/blender-houses.mjs','createBlenderHouses',()=>({
     directory:resolve(dataDir,'blender-houses'),
-    think:async({provider,prompt,signal})=>{
+    think:async({provider,prompt,signal,attachments=[]})=>{
       const [{runProvider},store,{mkdir}]=await Promise.all([import('./backend/synavique-providers.mjs'),synavique.directorConversationStore(),import('node:fs/promises')]);
       const cwd=resolve(dataDir,'blender-houses','ai'),defaults=store.getDefaults();await mkdir(cwd,{recursive:true});
-      return (await runProvider({provider,cwd,prompt,attachments:[],signal,readOnly:true,freshSession:true,sessionId:null,
+      return (await runProvider({provider,cwd,prompt,attachments,signal,readOnly:true,freshSession:true,sessionId:null,
         settings:{projectPath:cwd,commands:defaults.commands,models:defaults.models,reasoning:defaults.reasoning,
           permissions:{mode:'read',web:false,commands:[],mcpTools:[],allowedDirectories:[]}}})).text;
     }
