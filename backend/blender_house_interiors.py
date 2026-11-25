@@ -292,8 +292,11 @@ def kitchen(w,r):
             for bot,top in [(.12,.42),(.427,.68),(.687,.87)]:panel('Drawer face',left,right,bot,top)
     for left,right,ylo,yhi in [(counter_left,sx-hw,cy-.36,cy+.34),(sx+hw,b,cy-.36,cy+.34),(sx-hw,sx+hw,cy-.36,cy-hd),(sx-hw,sx+hw,cy+hd,cy+.34)]:
         w.block('Honed worktop',((left+right)/2,(ylo+yhi)/2,z+.899),(right-left,yhi-ylo,.054),w.stone,.004)
-    w.profile('Undermount stainless bowl',(sx,cy,z+.923),[(.295,-.017),(.298,0),(.284,.002),(.278,-.018),(.243,-.168),(.221,-.184),(.024,-.192)],w.metal,aspect=.714,exponent=.24)
-    w.profile('Basket strainer',(sx,cy,z+.731),[(.025,0),(.025,.003)],w.black)
+    w.profile('Undermount stainless bowl',(sx,cy,z+.923),[(.218,-.201),(.248,-.177),(.290,-.022),(.298,0),(.284,.002),(.278,-.018),(.243,-.168),(.221,-.184),(.024,-.192)],w.metal,aspect=.714,exponent=.24)
+    w.profile('Basket strainer',(sx,cy,z+.732),[(.033,0),(.033,.003),(.027,.005),(.020,.003)],w.metal)
+    for i in range(6):
+        a=i*TAU/6
+        w.profile('Drain perforation',(sx+.016*math.cos(a),cy+.016*math.sin(a),z+.736),[(.003,0),(.003,.001)],w.black)
     tap(w,sx,cy+.26,z+.927)
     w.block('Ceramic induction hob',(ox,cy,z+.933),(.56,.48,.014),w.black,.007)
     for dx in (-.126,.126):
