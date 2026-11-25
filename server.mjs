@@ -194,7 +194,7 @@ async function serveHandle(request,response,file){
 // while final job states are persisted; its polling stops before workers close.
 const appCloseOrder = ['httpStop','folderPicker','requestProducersStop','influencerRunLeases','appUpdates','remoteAiConnections','aiConnections','mcpOperations','httpDrain','influencerChat','influencerWorkspace','influencerAuthoring','influencerAssembly','influencerProduction','directorChat','directorWorkspace','synavique','mcpAudit','activityObserver','settings','youtubeActionCards','youtubeUploadCards','youtubeApprovalProbe','youtubeAnalytics','youtube',
   'environmentMigration','modelAssetCatalog','modelRoleOverrides','hashEnrichment','components','characterPermanentDelete','assetDeletions','assetMoves','assetProvenance','characterPacks','characterMcp','characterFaceSimilarity','assetMediaAnalysis','mcpComposers','mcpImageEditSave','mcpAssets',
-  'modelHub','studio','updates','curateImagePreview','curate','modelActions','imagePostprocessingHdr','imagePostprocessing','editVideo','imageEditPromptAssist','imageEditGuidance','imageRemix','directorCanvas','film','musicVideo','director','videoIdeas','voice','comfy','executionEnvironments','gallery','civitai',
+  'modelHub','studio','updates','curateImagePreview','curate','modelActions','imagePostprocessingHdr','imagePostprocessing','editVideo','imageEditPromptAssist','imageEditGuidance','imageRemix','blenderHouses','directorCanvas','film','musicVideo','director','videoIdeas','voice','comfy','executionEnvironments','gallery','civitai',
   'promptReferences','radioAi','musicAi','promptAi','prompts','characterStudio','composerWorks','library','activity'];
 
 export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root,'.awiw-data'),appRoot=root,civitaiOptions={},hashEnrichmentOptions={},promptAiOptions={},modelHubOptions={},provenanceOptions={},synaviqueOptions={},directorChatOptions={},influencerChatOptions={},nativeFolderPicker,serviceFactories={},httpShutdownOptions={},appRuntime={}}={}) {
@@ -439,6 +439,16 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
     readTake:async(id,promptId,index)=>{const result=await comfy.handle({method:'GET',path:'/api/comfy/environments/'+encodeURIComponent(id)+'/output',query:new URLSearchParams({promptId,index:String(index)}),body:{}});if(!result?.file?.handle)throw failure(409,'A finished take is unavailable for the film sound mix.');try{return await result.file.handle.readFile();}finally{await result.file.handle.close();}},
     uploadAudio:async(id,body)=>{const result=await comfy.handle({method:'POST',path:'/api/comfy/environments/'+encodeURIComponent(id)+'/video/audio/sources',query:new URLSearchParams(),body});if(!result||result.status>=400)throw failure(result?.status||502,result?.data?.error?.message||'The film sound bed could not be stored.');return result.data;},
     resolveAudioFile:audioAssets.resolve,releaseMemory:id=>comfy.releaseMemory(id),videoGenerate:(id,body)=>comfy.videos.generate(id,body),videoJob:(id,promptId)=>comfy.videos.getJob(id,promptId),videoCancel:(id,promptId)=>comfy.execution.cancel(id,{promptId}),readVoicePreset:async id=>{if(!/^[a-z0-9][a-z0-9-]{0,79}$/.test(id))throw failure(400,'Choose a bundled recorded voice.');return (await import('node:fs/promises')).readFile(resolve(appRoot,'resources','voice-presets',id+'.wav'));},onActivity})));
+  const blenderHouses=defer('blenderHouses','blender-houses','/api/blender-houses',featureFactory('blenderHouses','./backend/blender-houses.mjs','createBlenderHouses',()=>({
+    directory:resolve(dataDir,'blender-houses'),
+    think:async({provider,prompt,signal})=>{
+      const [{runProvider},store,{mkdir}]=await Promise.all([import('./backend/synavique-providers.mjs'),synavique.directorConversationStore(),import('node:fs/promises')]);
+      const cwd=resolve(dataDir,'blender-houses','ai'),defaults=store.getDefaults();await mkdir(cwd,{recursive:true});
+      return (await runProvider({provider,cwd,prompt,attachments:[],signal,readOnly:true,freshSession:true,sessionId:null,
+        settings:{projectPath:cwd,commands:defaults.commands,models:defaults.models,reasoning:defaults.reasoning,
+          permissions:{mode:'read',web:false,commands:[],mcpTools:[],allowedDirectories:[]}}})).text;
+    }
+  })));
   // The Director canvas: free cards that use the same picture, picture-editing and video engines as the rest of the app.
   const directorCanvas=defer('directorCanvas','canvas','/api/canvas',featureFactory('directorCanvas','./backend/director-canvas.mjs','createDirectorCanvas',()=>({directory:resolve(dataDir,'director-canvas'),
     imageGenerate:(id,body)=>comfy.images.generate(id,body),imageJob:(id,promptId)=>comfy.images.getJob(id,promptId),
@@ -675,6 +685,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
     if(assetMediaAnalysis.loading||assetMediaAnalysis.isBusy())tasks.push({id:'asset-media-analysis',action:'media-analysis',status:'running',titleEn:'Analyzing selected media',titleKo:'선택한 미디어 분석 중'});
     if(editVideo.busy())tasks.push({id:'edit-video',action:'video-edit',status:'running',titleEn:'Editing video',titleKo:'영상 편집 처리 중'});
     if(film.busy())tasks.push({id:'film-production',action:'film',status:'running',titleEn:'Film production',titleKo:'필름 제작'});
+    if(blenderHouses.busy())tasks.push({id:'blender-houses',action:'render',status:'running',titleEn:'Blender house',titleKo:'Blender 주택 제작'});
     if(directorCanvas.busy())tasks.push({id:'director-canvas',action:'film',status:'running',titleEn:'Director canvas',titleKo:'디렉터 캔버스'});
     if(musicVideo.busy())tasks.push({id:'music-video-production',action:'music-video',status:'running',titleEn:'Music video production',titleKo:'뮤직비디오 제작'});
     if(appUpdates?.busy())tasks.push({id:'app-update-preparation',action:'update',status:'running',titleEn:'Preparing an AWIW update',titleKo:'AWIW 업데이트 준비 중'});
@@ -689,7 +700,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
   };
   const mcpOperations=await start('mcpOperations',createMcpOperations,{directory:resolve(dataDir,'mcp-operations'),getTools:getOperationTools});
   mcpAudit=await start('mcpAudit',createMcpAuditService,{getTools:getOperationTools,recordEvent:event=>activity.capture(event)});
-  const services=[editVideo,appUpdates,synavique,directorWorkspace,directorChat,influencerChat,influencerWorkspace,influencerAuthoring,influencerAssembly,influencerProduction,runtimeControl,mcpAudit,mcpOperations,mcpEventsHttp,executionEnvironments,environmentMigration,activity,settings,youtube,remoteAiConnections,aiConnections,assetMediaAnalysis,mcpAssets,mcpComposers,characterMcp,characterAssets,components,characterPermanentDelete,assetDeletions,assetMoves,assetProvenance,modelHub,studio,updates,curateImagePreview,curate,modelActions,imagePostprocessingHdr,imagePostprocessing,productionMaterials,gallery,civitai,imageEditPromptAssist,imageEditGuidance,comfy,promptReferences,voice,radioAi,musicAi,videoIdeas,musicVideo,film,directorCanvas,director,imageRemix,promptAi,prompts,characterPacks,characterFaceSimilarity,characterStudio,composerWorks];
+  const services=[editVideo,appUpdates,synavique,directorWorkspace,directorChat,influencerChat,influencerWorkspace,influencerAuthoring,influencerAssembly,influencerProduction,runtimeControl,mcpAudit,mcpOperations,mcpEventsHttp,executionEnvironments,environmentMigration,activity,settings,youtube,remoteAiConnections,aiConnections,assetMediaAnalysis,mcpAssets,mcpComposers,characterMcp,characterAssets,components,characterPermanentDelete,assetDeletions,assetMoves,assetProvenance,modelHub,studio,updates,curateImagePreview,curate,modelActions,imagePostprocessingHdr,imagePostprocessing,productionMaterials,gallery,civitai,imageEditPromptAssist,imageEditGuidance,comfy,promptReferences,voice,radioAi,musicAi,videoIdeas,musicVideo,film,blenderHouses,directorCanvas,director,imageRemix,promptAi,prompts,characterPacks,characterFaceSimilarity,characterStudio,composerWorks];
   services.splice(services.indexOf(youtube),0,youtubeActionCards,youtubeUploadCards,youtubeApprovalProbe,youtubeAnalytics);
   const hashEnrichment=await start('hashEnrichment',createHashEnrichment,{
     ...hashEnrichmentOptions,dataDir:resolve(dataDir),library,

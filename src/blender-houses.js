@@ -1,0 +1,160 @@
+import {getLocale} from './i18n.js';
+
+const base='/api/blender-houses';
+const t=(ko,en)=>getLocale()==='ko'?ko:en;
+const types={living:['거실','Living room'],kitchen:['주방','Kitchen'],dining:['식당','Dining room'],bedroom:['침실','Bedroom'],study:['서재','Study'],bath:['욕실','Bathroom']};
+const finishes={cedar:['삼나무','Cedar'],limestone:['석회석','Limestone'],charcoal:['차콜','Charcoal']};
+const roofs={gable:['박공','Gable'],flat:['평지붕','Flat'],shed:['외쪽 경사','Single slope']};
+const room=kind=>({name:t(...types[kind]),kind,weight:1});
+function initial(){return {name:t('새 주택','New house'),width:14,depth:11,style:'cedar',roof:'gable',floors:[['living','kitchen','dining','study'].map(room),['bedroom','bath'].map(room)]};}
+const floorName=i=>t((i+1)+'층','Floor '+(i+1));
+async function api(path,signal,body){
+  const options=body===undefined?{signal}:{method:'POST',signal,headers:{'content-type':'application/json','x-awiw-request':'1'},body:JSON.stringify(body)};
+  const response=await fetch(base+path,options);
+  const data=await response.json();
+  if(!response.ok)throw Error(data.error?.message||data.message||String(data.error||response.status));
+  return data.data??data;
+}
+
+export function createBlenderHousesPage({escapeHtml:e}){
+  let host,life,modelLife,viewer,timer,current,catalog,draft,requestId,brief,provider,tab,subject,light,busy,error,loadingProject=0;
+  const opt=(v,label,selected)=>'<option value="'+e(v)+'"'+(v===selected?' selected':'')+'>'+e(label)+'</option>';
+  const opts=(dict,selected)=>Object.entries(dict).map(([v,labels])=>opt(v,t(...labels),selected)).join('');
+  const btn=(act,label,attr='')=>'<button type="button" data-act="'+act+'" '+attr+'>'+e(label)+'</button>';
+  const field=(label,html)=>'<label><span>'+e(label)+'</span>'+html+'</label>';
+  function newDraft(plan=initial()){draft=structuredClone(plan);requestId=crypto.randomUUID();brief='';provider='codex';error='';paint();}
+  function file(name){return base+'/'+current.id+'/'+name;}
+  function choices(){
+    return [['exterior',t('건물 외관','Exterior')],...current.plan.floors.flatMap((_,i)=>[
+      ['floor-'+String(i+1).padStart(2,'0'),floorName(i)+' · '+t('단면','Cutaway')],
+      ...current.model.rooms.filter(r=>r.floor===i).map(r=>[r.id,floorName(i)+' · '+r.name])
+    ])];
+  }
+  const still=(key,mode)=>key+(key.startsWith('floor-')?'':'-'+mode)+'.jpg';
+  function design(){
+    const input=(key,num,min,max)=>'<input required data-field="'+key+'" '+(num?'type="number" step="0.1" min="'+min+'" max="'+max+'"':'maxlength="80"')+' value="'+e(String(draft[key]))+'">';
+    return '<form data-plan><div class="bh-heading"><h2>'+t('주택 설계','House design')+'</h2>'+ (current?btn('cancel',t('돌아가기','Back')):'')+'</div>'+
+      '<div class="bh-fields">'+field(t('주택 이름','House name'),input('name'))+field(t('폭 (m)','Width (m)'),input('width',true,11,21))+field(t('깊이 (m)','Depth (m)'),input('depth',true,9,18))+field(t('외벽','Cladding'),'<select data-field="style">'+opts(finishes,draft.style)+'</select>')+field(t('지붕','Roof'),'<select data-field="roof">'+opts(roofs,draft.roof)+'</select>')+'</div>'+
+      '<p class="bh-hint">'+t('방은 현관에서 시작해 중앙 복도 왼쪽과 오른쪽에 번갈아 놓입니다. 비율은 같은 쪽 방들의 깊이를 조절합니다.','Rooms alternate left and right from the entrance along a central hall. Proportions set the room depths on each side.')+'</p><div class="bh-floors">'+
+      draft.floors.map((rooms,i)=>'<section class="bh-floor"><div class="bh-heading"><h3>'+floorName(i)+'</h3>'+btn('remove-floor',t('층 삭제','Remove floor'),'data-floor="'+i+'" '+(draft.floors.length<=1?'disabled':''))+'</div>'+
+      rooms.map((r,j)=>'<div class="bh-room" data-i="'+i+'" data-j="'+j+'">'+field(t('방 이름','Room name'),'<input required maxlength="80" data-room="name" value="'+e(r.name)+'">')+field(t('용도','Type'),'<select data-room="kind">'+opts(types,r.kind)+'</select>')+field(t('비율','Proportion'),'<input required type="number" min="0.5" max="2" step="0.05" data-room="weight" value="'+r.weight+'">')+btn('remove-room','×','aria-label="'+e(t('방 삭제','Remove room')+' '+r.name)+'" '+(rooms.length<=2?'disabled':''))+'</div>').join('')+btn('add-room',t('+ 방 추가','+ Add room'),'data-floor="'+i+'" '+(rooms.length>=6?'disabled':''))+'</section>').join('')+'</div>'+
+      '<div class="bh-actions">'+btn('add-floor',t('+ 층 추가','+ Add floor'),draft.floors.length>=3?'disabled':'')+'</div>'+
+      '<details class="bh-ai"><summary>'+t('AI로 설계 초안 작성','Draft a plan with AI')+'</summary><div>'+field(t('연결 계정','Connected account'),'<select data-provider>'+['codex','claude','gemini','grok'].map(k=>opt(k,({codex:'Codex',claude:'Claude',gemini:'Gemini',grok:'Grok'})[k],provider)).join('')+'</select>')+field(t('원하는 집','Design brief'),'<textarea data-brief maxlength="3000" rows="2">'+e(brief)+'</textarea>')+btn('ai',t('초안 가져오기','Generate draft'))+'</div></details>'+
+      '<div class="bh-actions"><button class="bh-primary" type="submit" '+(busy||!catalog.ready?'disabled':'')+'>'+t('Blender로 집 만들기','Build house in Blender')+'</button></div></form>';
+  }
+  function project(){
+    if(!current.model)return '<section class="bh-job"><h2>'+e(current.plan.name)+'</h2><p role="status">'+e(current.state==='building'?(current.stage||t('Blender에서 모델링 중…','Modeling in Blender…')):t('제작이 중단되었습니다.','Build interrupted.'))+'</p>'+(current.state!=='building'?btn('resume',t('제작 다시 시작','Resume build')):'')+'</section>';
+    const plan=current.plan,items=choices(),roomView=subject.startsWith('room-');
+    const switcher=['render','model','film'].map((k,i)=>btn(k,[t('렌더 이미지','Renders'),t('3D 둘러보기','Explore 3D'),t('투어 영상','Tour film')][i],'data-bh-tab="'+k+'" aria-pressed="'+(tab===k)+'"')).join('');
+    const lighting=['day','night'].map((v,i)=>btn(v,[t('낮','Day'),t('밤','Night')][i],'data-light="'+v+'" aria-pressed="'+(v===light)+'"')).join('');
+    let stage;
+    if(tab==='render')stage='<img data-render src="'+file(still(subject,light))+'" alt="'+e(items.find(([k])=>k===subject)?.[1]||'')+'">';
+    if(tab==='model')stage='<canvas tabindex="0" aria-label="'+t('Blender 3D 모델','Blender 3D model')+'"></canvas><span class="bh-loading" role="status">'+t('모델 여는 중…','Opening model…')+'</span>';
+    if(tab==='film'){
+      if(current.movies.includes(light))stage='<video controls playsinline preload="metadata" src="'+file('tour-'+light+'.mp4')+'"></video>';
+      else stage='<img class="bh-cover" alt="" src="'+file('exterior-'+light+'.jpg')+'"><div class="bh-film">'+(current.state.startsWith('movie-')?'<span role="status" data-progress>'+progress()+'</span>':btn('make-film',t('이 동선으로 영상 렌더','Render camera tour'),'class="bh-primary"'))+'</div>';
+    }
+    return '<div class="bh-heading"><div><h2>'+e(plan.name)+'</h2><p>'+e(plan.width+' × '+plan.depth+' m · '+plan.floors.length+t('층',' floors')+' · '+t('방 ','')+current.model.rooms.length+t('개',' rooms'))+'</p></div><div class="bh-actions">'+btn('copy',t('설계 복사','Duplicate design'))+'<a href="'+file('house.blend')+'" download="'+e(plan.name)+'.blend">.blend ↓</a></div></div>'+
+      '<div class="bh-toolbar"><div class="bh-switch">'+switcher+'</div>'+(tab==='film'?'':field(t('시점','View'),'<select data-subject>'+items.map(([v,n])=>opt(v,n,subject)).join('')+'</select>'))+(tab!=='model'&&(tab==='film'||!subject.startsWith('floor-'))?'<div class="bh-switch bh-lights">'+lighting+'</div>':'')+'</div>'+
+      '<div class="bh-stage">'+stage+'</div>'+(tab==='model'?'<div class="bh-guide">'+(roomView?t('드래그해서 둘러보기 · WASD 또는 화살표로 이동','Drag to look around · Use WASD or arrow keys to move'):t('드래그해서 회전 · 휠로 확대','Drag to orbit · Scroll to zoom'))+(roomView?'<span>'+['left','forward','back','right'].map((v,i)=>btn('step',['←','↑','↓','→'][i],'data-dir="'+v+'" aria-label="'+e([t('왼쪽','Left'),t('앞','Forward'),t('뒤','Back'),t('오른쪽','Right')][i])+'"')).join('')+'</span>':'')+'<a href="'+file('house.glb')+'" download>GLB ↓</a></div>':'')+
+      (tab==='render'?'<div class="bh-strip">'+items.map(([k,n])=>'<button type="button" data-shot="'+k+'" aria-pressed="'+(k===subject)+'"><img alt="" loading="lazy" src="'+file(still(k,light))+'"><span>'+e(n)+'</span></button>').join('')+'</div>':'');
+  }
+  function progress(){return e(t('Blender 영상 렌더 중','Rendering in Blender')+' · '+current.frame+' / '+current.model.frames);}
+  function haltModel(){modelLife?.abort();modelLife=null;viewer=null;}
+  function paint(){
+    if(!host)return;haltModel();
+    const msg=error||(!draft&&current?.error)||'';
+    host.innerHTML='<main class="bh-page">'+(catalog?'<div class="bh-bar"><h1>Blender</h1><div class="bh-actions">'+(catalog.items.length?'<select data-project aria-label="'+t('저장한 주택','Saved houses')+'">'+catalog.items.map(x=>opt(x.id,x.name,current?.id)).join('')+'</select>':'')+(!draft?btn('new',t('+ 새 주택','+ New house')):'')+'</div></div>':'')+
+      (msg?'<p class="bh-error" role="alert">'+e(msg)+'</p>':'')+
+      (!catalog?'<p role="status">'+(msg?btn('reload',t('다시 열기','Retry')):t('불러오는 중…','Loading…'))+'</p>':(!catalog.ready?'<div class="bh-engine">'+t('주택을 제작하려면 로컬 Blender 엔진을 준비하세요.','Prepare the local Blender engine to build a house.')+' '+(catalog.canInstall?btn('install',t('엔진 준비','Prepare engine')):'')+'</div>':'')+(draft?design():current?project():''))+
+      (busy?'<p class="bh-pending" role="status">'+t('처리 중…','Working…')+'</p>':'')+'</main>';
+    if(!draft&&current?.model&&tab==='model'){
+      const ctrl=new AbortController();modelLife=ctrl;
+      (async()=>{try{const {openHouseModel}=await import('./blender-house-view.js');if(ctrl.signal.aborted)return;
+        const v=await openHouseModel(host.querySelector('canvas'),file('house.glb'),current.model,ctrl.signal);
+        if(ctrl.signal.aborted)return;viewer=v;viewer.select(subject);host.querySelector('.bh-loading')?.remove();
+      }catch(err){if(!ctrl.signal.aborted){const status=host.querySelector('.bh-loading');if(status)status.textContent=err.message;}}})();
+    }
+  }
+  function remember(){const url=new URL(location.href);url.hash='director/blender?house='+current.id;history.replaceState(history.state,'',url);}
+  function resetView(){tab='render';light='day';subject='exterior';error='';}
+  async function openProject(id){
+    const seq=++loadingProject,s=life.signal;
+    const item=await api('/'+id,s);if(s.aborted||seq!==loadingProject)return;
+    clearTimeout(timer);current=item;draft=null;resetView();remember();paint();poll();
+  }
+  function poll(){
+    clearTimeout(timer);if(!current||!['building','movie-day','movie-night'].includes(current.state))return;
+    const id=current.id,s=life.signal;
+    timer=setTimeout(async()=>{try{const updated=await api('/'+id,s);if(s.aborted||current?.id!==id)return;
+      const change=current.state!==updated.state||current.stage!==updated.stage;current=updated;
+      if(!draft&&change)paint();else if(host.querySelector('[data-progress]'))host.querySelector('[data-progress]').textContent=progress();
+      poll();
+    }catch(err){if(!s.aborted){error=err.message;paint();poll();}}},1400);
+  }
+  async function load(){
+    const s=life.signal;catalog=await api('',s);
+    const id=new URLSearchParams(location.hash.split('?')[1]).get('house');
+    if(catalog.items.length)await openProject(catalog.items.find(r=>r.id===id)?.id||catalog.items[0].id);
+    else newDraft();
+  }
+  async function action(act,el){
+    const s=life.signal;
+    if(act==='reload'){error='';await load();return;}
+    if(act==='new'){newDraft();return;}
+    if(act==='copy'){newDraft(current.plan);return;}
+    if(act==='cancel'){draft=null;error='';paint();return;}
+    if(act==='add-floor'){draft.floors.push(['bedroom','bath'].map(room));paint();return;}
+    if(act==='remove-floor'||act==='add-room'){
+      const i=Number(el.dataset.floor);
+      if(act==='add-room')draft.floors[i].push(room('bedroom'));else draft.floors.splice(i,1);
+      paint();return;
+    }
+    if(act==='remove-room'){const {i,j}=el.closest('.bh-room').dataset;draft.floors[i].splice(+j,1);paint();return;}
+    if(act==='step'){viewer?.step(el.dataset.dir);return;}
+    if(['render','model','film'].includes(act)){if(tab!==act){tab=act;paint();}return;}
+    if(act==='day'||act==='night'){if(light!==act){light=act;paint();}return;}
+    if(busy)return;
+    busy=true;error='';paint();
+    try{
+      if(act==='install'){await api('/engine',s,{});catalog=await api('',s);}
+      if(act==='ai'){const plan=await api('/design',s,{brief,provider});draft=plan;requestId=crypto.randomUUID();}
+      if(act==='build'){
+        const result=await api('',s,{plan:draft,requestId});current=result;draft=null;resetView();remember();catalog=await api('',s);
+      }
+      if(act==='resume')current=await api('/'+current.id+'/resume',s,{});
+      if(act==='make-film')current=await api('/'+current.id+'/movie',s,{mode:light});
+    }finally{if(!s.aborted){busy=false;paint();poll();}}
+  }
+  function report(err,s){if(!s.aborted){error=err.message;paint();}}
+  function unmount(){
+    life?.abort();haltModel();clearTimeout(timer);host=null;current=null;catalog=null;draft=null;loadingProject++;busy=false;
+  }
+  return {mount(element){
+    unmount();host=element;life=new AbortController();const s=life.signal,opts={signal:s};resetView();paint();
+    host.addEventListener('click',ev=>{
+      const el=ev.target.closest('button');if(!el||busy)return;
+      if(el.dataset.shot){subject=el.dataset.shot;paint();return;}
+      if(el.dataset.act)action(el.dataset.act,el).catch(err=>report(err,s));
+    },opts);
+    host.addEventListener('submit',ev=>{ev.preventDefault();if(!busy)action('build').catch(err=>report(err,s));},opts);
+    function edit(ev){
+      if(!draft)return;const el=ev.target,k=el.dataset.field;
+      if(k)draft[k]=el.type==='number'?el.valueAsNumber:el.value;
+      if(el.dataset.room){const {i,j}=el.closest('.bh-room').dataset;draft.floors[i][j][el.dataset.room]=el.type==='number'?el.valueAsNumber:el.value;}
+      if(el.hasAttribute('data-brief'))brief=el.value;
+      if(el.hasAttribute('data-provider'))provider=el.value;
+    }
+    host.addEventListener('input',edit,opts);
+    host.addEventListener('change',ev=>{
+      edit(ev);if(busy)return;
+      if(ev.target.hasAttribute('data-project')){openProject(ev.target.value).catch(err=>report(err,s));return;}
+      if(ev.target.hasAttribute('data-subject')){
+        subject=ev.target.value;
+        if(tab==='model'&&viewer){viewer.select(subject);const guide=host.querySelector('.bh-guide');const tpl=document.createElement('template');tpl.innerHTML=project();const next=tpl.content.querySelector('.bh-guide');if(guide&&next)guide.replaceWith(next);}
+        else paint();
+      }
+    },opts);
+    load().catch(err=>report(err,s));
+  },unmount};
+}
