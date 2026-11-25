@@ -75,7 +75,7 @@ export async function openHouseModel(canvas,url,model,signal){
     const content=await new GLTFLoader().parseAsync(await res.arrayBuffer(),'');glb=content.scene;
     if(signal.aborted){dispose();return;}
     scene.add(glb);glb.updateMatrixWorld(true);
-    glb.traverse(n=>{if(n.isMesh&&/^(Seat_cushion|Mattress|Kitchen_cabinets|Island_stone|Writing_desk|Dining_tabletop|Stone_tub|Vanity)/i.test(n.name.replaceAll(' ','_')))furniture.push(new T.Box3().setFromObject(n));});
+    glb.traverse(n=>{if(n.name.startsWith('Furniture_-_')||n.name.startsWith('Furniture - ')||n.isMesh&&/^(Kitchen_cabinet_carcase|Seat_cushion|Mattress|Kitchen_cabinets|Island_stone|Writing_desk|Dining_tabletop|Stone_tub|Vanity)/i.test(n.name.replaceAll(' ','_')))furniture.push(new T.Box3().setFromObject(n));});
     select(scope);
   }catch(e){dispose();throw e;}
   canvas.addEventListener('pointerdown',e=>{canvas.focus({preventScroll:true});canvas.setPointerCapture(e.pointerId);drag=[e.clientX,e.clientY];},opts);

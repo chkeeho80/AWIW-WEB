@@ -2780,7 +2780,7 @@ export async function createDirectorCanvas({ blenderHouse = null, lipsync = null
     else {
       if(typeof id!=='string'||!(/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/).test(id))throw fail(400,'Choose a listed Blender house.');
       house=(await call('/'+id)).data;
-      if(action.action==='finish')house=(await call('/'+id+'/materials','POST',{requestId:entry.id,name:action.name,materials:action.materials})).data;
+      if(action.action==='finish')house=(await call('/'+id+'/materials','POST',{requestId:entry.id,name:action.name,materials:action.materials,interior:action.interior})).data;
       if(action.action==='resume')house=(await call('/'+id+'/resume','POST')).data;
       if(action.action==='movie')house=(await call('/'+id+'/movie','POST',{mode:action.mode})).data;
       if(action.action==='frame'||action.action==='clip'){

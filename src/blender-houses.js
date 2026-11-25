@@ -18,7 +18,7 @@ async function api(path,signal,body){
 
 export function createBlenderHousesPage({escapeHtml:e}){
   let host,life,modelLife,viewer,timer,current,catalog,draft,requestId,brief,provider,tab,subject,light,busy,error,loadingProject=0;
-  let palette,selection,materialEditor=false,comparison=false,slot='floor',source='polyhaven',term='',matches=[],finishId;
+  let interior='studio',palette,selection,materialEditor=false,comparison=false,slot='floor',source='polyhaven',term='',matches=[],finishId;
   const slotNames={floor:['바닥','Floor'],joinery:['목공','Joinery'],cladding:['외장','Cladding'],walls:['회벽','Plaster'],stone:['석재','Stone'],fabric:['린넨','Linen'],ground:['대지','Ground'],environment:['환경광','Environment']};
   const sourceName=k=>k==='ambientcg'?'ambientCG':'Poly Haven';
   const opt=(v,label,selected)=>'<option value="'+e(v)+'"'+(v===selected?' selected':'')+'>'+e(label)+'</option>';
@@ -48,7 +48,8 @@ export function createBlenderHousesPage({escapeHtml:e}){
   function finishPanel(){
     if(!materialEditor)return '';
     const selected=selection[slot];
-    return '<section class="bh-floor"><div class="bh-heading"><h3>'+t('실사 재질','PBR materials')+'</h3>'+btn('close-materials',t('닫기','Close'))+'</div><p>'+t('선택한 표면을 새 주택 버전에 렌더합니다.','Render the selected surfaces into a new house version.')+'</p><div class="bh-fields">'+
+    return '<section class="bh-floor"><div class="bh-heading"><h3>'+t('가구·재질','Furnishings & materials')+'</h3>'+btn('close-materials',t('닫기','Close'))+'</div><p>'+t('가구 구성과 표면 재질을 선택하면 새 주택 버전으로 저장합니다.','Choose furnishings and finishes for a new house version.')+'</p><div class="bh-fields">'+
+      field(t('가구 구성','Furnishings'),'<select data-interior>'+opt('studio',t('스튜디오 인테리어','Studio interior'),interior)+opt('original',t('기본 가구','Original furnishings'),interior)+'</select>')+
       field(t('표면','Surface'),'<select data-slot>'+Object.entries(slotNames).map(([k,n])=>opt(k,t(...n),slot)).join('')+'</select>')+
       field(t('현재 재질','Selected material'),'<output>'+e(selected?sourceName(selected.provider)+' · '+selected.id:t('기본 재질','Built-in material'))+'</output>')+
       (selected&&slot!=='environment'?field(t('반복 길이 (m)','Repeat size (m)'),'<input data-meters type="number" min="0.1" max="20" step="0.1" value="'+e(String(selected.meters))+'">'):'')+
@@ -66,14 +67,14 @@ export function createBlenderHousesPage({escapeHtml:e}){
     let stage;
     if(tab==='render'&&comparison&&current.sourceId){
       const shot=still(subject,light);
-      stage='<div class="bh-compare">'+[[current.sourceId,t('기본 재질','Built-in')],[current.id,t('실사 재질','PBR')]].map(([id,label])=>'<figure><img src="'+base+'/'+id+'/'+shot+'" alt="'+e(label)+'"><figcaption>'+e(label)+'</figcaption></figure>').join('')+'</div>';
+      stage='<div class="bh-compare">'+[[current.compareId||current.sourceId,t('이전 버전','Before')],[current.id,current.interior==='studio'?t('스튜디오 인테리어','Studio interior'):t('표면 재질','PBR finishes')]].map(([id,label])=>'<figure><img src="'+base+'/'+id+'/'+shot+'" alt="'+e(label)+'"><figcaption>'+e(label)+'</figcaption></figure>').join('')+'</div>';
     }else if(tab==='render')stage='<img data-render src="'+file(still(subject,light))+'" alt="'+e(items.find(([k])=>k===subject)?.[1]||'')+'">';
     if(tab==='model')stage='<canvas tabindex="0" aria-label="'+t('Blender 3D 모델','Blender 3D model')+'"></canvas><span class="bh-loading" role="status">'+t('모델 여는 중…','Opening model…')+'</span>';
     if(tab==='film'){
       if(current.movies.includes(light))stage='<video controls playsinline preload="metadata" src="'+file('tour-'+light+'.mp4')+'"></video>';
       else stage='<img class="bh-cover" alt="" src="'+file('exterior-'+light+'.jpg')+'"><div class="bh-film">'+(current.state.startsWith('movie-')?'<span role="status" data-progress>'+progress()+'</span>':btn('make-film',t('이 동선으로 영상 렌더','Render camera tour'),'class="bh-primary"'))+'</div>';
     }
-    return '<div class="bh-heading"><div><h2>'+e(plan.name)+'</h2><p>'+e(plan.width+' × '+plan.depth+' m · '+plan.floors.length+t('층',' floors')+' · '+t('방 ','')+current.model.rooms.length+t('개',' rooms'))+'</p></div><div class="bh-actions">'+btn('materials',t('실사 재질','PBR materials'))+(current.sourceId&&tab==='render'?btn('compare',t('원본과 비교','Compare original'),'aria-pressed="'+comparison+'"'):'')+btn('copy',t('설계 복사','Duplicate design'))+'<a href="'+file('house.blend')+'" download="'+e(plan.name)+'.blend">.blend ↓</a></div></div>'+
+    return '<div class="bh-heading"><div><h2>'+e(plan.name)+'</h2><p>'+e(plan.width+' × '+plan.depth+' m · '+plan.floors.length+t('층',' floors')+' · '+t('방 ','')+current.model.rooms.length+t('개',' rooms'))+'</p></div><div class="bh-actions">'+btn('materials',t('가구·재질','Furnishings & materials'))+(current.sourceId&&tab==='render'?btn('compare',t('이전 버전과 비교','Compare versions'),'aria-pressed="'+comparison+'"'):'')+btn('copy',t('설계 복사','Duplicate design'))+'<a href="'+file('house.blend')+'" download="'+e(plan.name)+'.blend">.blend ↓</a></div></div>'+
       finishPanel()+'<div class="bh-toolbar"><div class="bh-switch">'+switcher+'</div>'+(tab==='film'?'':field(t('시점','View'),'<select data-subject>'+items.map(([v,n])=>opt(v,n,subject)).join('')+'</select>'))+(tab!=='model'&&(tab==='film'||!subject.startsWith('floor-'))?'<div class="bh-switch bh-lights">'+lighting+'</div>':'')+'</div>'+
       '<div class="bh-stage">'+stage+'</div>'+(tab==='model'?'<div class="bh-guide">'+(roomView?t('드래그해서 둘러보기 · WASD 또는 화살표로 이동','Drag to look around · Use WASD or arrow keys to move'):t('드래그해서 회전 · 휠로 확대','Drag to orbit · Scroll to zoom'))+(roomView?'<span>'+['left','forward','back','right'].map((v,i)=>btn('step',['←','↑','↓','→'][i],'data-dir="'+v+'" aria-label="'+e([t('왼쪽','Left'),t('앞','Forward'),t('뒤','Back'),t('오른쪽','Right')][i])+'"')).join('')+'</span>':'')+'<a href="'+file('house.glb')+'" download>GLB ↓</a></div>':'')+
       (tab==='render'?'<div class="bh-strip">'+items.map(([k,n])=>'<button type="button" data-shot="'+k+'" aria-pressed="'+(k===subject)+'"><img alt="" loading="lazy" src="'+file(still(k,light))+'"><span>'+e(n)+'</span></button>').join('')+'</div>':'');
@@ -143,13 +144,13 @@ export function createBlenderHousesPage({escapeHtml:e}){
     if(busy)return;
     busy=true;error='';paint();
     try{
-      if(act==='materials'){palette=(await api('/materials',s)).preset;selection=structuredClone(current.materials||palette);slot='floor';source=selection.floor?.provider||'polyhaven';matches=[];term='';materialEditor=true;finishId=crypto.randomUUID();}
+      if(act==='materials'){palette=(await api('/materials',s)).preset;interior='studio';selection=structuredClone(current.materials||palette);slot='floor';source=selection.floor?.provider||'polyhaven';matches=[];term='';materialEditor=true;finishId=crypto.randomUUID();}
       if(act==='search-materials'){
         const data=await api('/materials/search?'+new URLSearchParams({q:term,provider:source,kind:slot==='environment'?'environment':'texture'}),s);
         matches=data.items.length?data.items:null;
       }
       if(act==='finish'){
-        current=await api('/'+current.id+'/materials',s,{requestId:finishId,materials:selection});resetView();remember();catalog=await api('',s);
+        current=await api('/'+current.id+'/materials',s,{requestId:finishId,materials:selection,interior});resetView();remember();catalog=await api('',s);
       }
       if(act==='install'){await api('/engine',s,{});catalog=await api('',s);}
       if(act==='ai'){const plan=await api('/design',s,{brief,provider});draft=plan;requestId=crypto.randomUUID();}
@@ -174,6 +175,7 @@ export function createBlenderHousesPage({escapeHtml:e}){
     host.addEventListener('submit',ev=>{ev.preventDefault();if(!busy)action('build').catch(err=>report(err,s));},opts);
     function edit(ev){
       const el=ev.target,k=el.dataset.field;
+      if(el.hasAttribute('data-interior')&&interior!==el.value){interior=el.value;finishId=crypto.randomUUID();}
       if(el.hasAttribute('data-term'))term=el.value;
       if(el.hasAttribute('data-meters')&&selection[slot]){selection[slot].meters=el.valueAsNumber;finishId=crypto.randomUUID();}
       if(!draft)return;

@@ -12,6 +12,12 @@ def export_preview(path):
             shader = next((n for n in tree.nodes if n.type == 'BSDF_PRINCIPLED'), None)
             if shader is None:
                 continue
+            shadow = tree.nodes.get('AWIW thin glass shadows')
+            if shadow:
+                # glTF has no path-dependent shader. Export the actual glass BSDF.
+                for link in list(shadow.outputs[0].links):
+                    reconnect.append((tree, link.from_socket, link.to_socket))
+                    tree.links.new(shader.outputs[0], link.to_socket)
             for socket in (shader.inputs['Base Color'], shader.inputs['Normal']):
                 for link in list(socket.links):
                     reconnect.append((tree, link.from_socket, socket))
