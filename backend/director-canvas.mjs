@@ -2767,6 +2767,9 @@ export async function createDirectorCanvas({ blenderHouse = null, lipsync = null
   async function houseAction(boardId, action, entry){
     const id=action.id, signal=entry.controller.signal, base='/api/blender-houses';
     const call=(path,method='GET',body={},query={})=>blenderHouse({path:base+path,method,body,query:new URLSearchParams(query),signal});
+    if(action.action==='engine')return (await call('/engine','POST')).data.ready?'Blender ready':'Blender unavailable';
+    if(action.action==='palette')return JSON.stringify((await call('/materials')).data.preset);
+    if(action.action==='design')return JSON.stringify((await call('/design','POST',{brief:action.brief,provider:entry.provider})).data);
     if(action.action==='search'){
       const result=await call('/materials/search','GET',{}, {provider:action.provider||'polyhaven',kind:action.kind||'texture',q:shortHouseTerm(action.q)});
       return result.data.items.slice(0,12).map(m=>m.provider+' / '+m.id+' · '+m.name).join('\n')||'0 results';
@@ -2829,7 +2832,7 @@ export async function createDirectorCanvas({ blenderHouse = null, lipsync = null
   function sceneJoined(board) { const joins = board.nodes.filter(node => node.kind === 'video' && node.mode === 'join' && board.results[node.id]?.status === 'done' && !board.results[node.id].earlier && board.results[node.id].fileId);
     const result = joins.map(node => board.results[node.id]).sort((a, b) => String(b.fileId).localeCompare(String(a.fileId)))[0]; if (!result || board.story.made === result.fileId) return;
     void stories.sceneMade(board.story.storyId, board.story.sceneId, { boardId: board.id, fileId: result.fileId, seconds: result.seconds }).then(() => update(board.id, next => { if (next.story) next.story = { ...next.story, made: result.fileId }; })).catch(() => {}); }
-  const asks = createCanvasAsks({ ai, owned, update, apply, run, keepOwn: own, bringSpots, locationAction, houseAction:blenderHouse?houseAction:null, houseList:blenderHouse?async()=>{const r=await blenderHouse({path:'/api/blender-houses',method:'GET'});return r.data.items.slice(0,40);}:null, pollMs, lessons: () => lessonList, learn, measure: measureAll, outline: outlineOf,
+  const asks = createCanvasAsks({ ai, owned, update, apply, run, keepOwn: own, bringSpots, locationAction, houseAction:blenderHouse?houseAction:null, houseList:blenderHouse?async()=>{const r=await blenderHouse({path:'/api/blender-houses',method:'GET',query:new URLSearchParams({view:'canvas'})});return r.data.items;}:null, pollMs, lessons: () => lessonList, learn, measure: measureAll, outline: outlineOf,
     halt: async (id, nodeIds) => { for (const nodeId of nodeIds) await stop(id, { nodeId }).catch(() => {}); },
     // A video as an AI is shown it: six moments from its start to its end; and its very last moment by itself.
     readStrip: async (board, node, span) => { const item = canvasMedia(board, node); return item?.kind === 'video' ? stripOf(board, item, span) : null; },

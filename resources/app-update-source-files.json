@@ -255,8 +255,8 @@
     },
     {
       "path": "backend/blender-houses.mjs",
-      "sha256": "51222db9b4c83881aff3683a7d64f9e1449aee0ff24053675844c47fcf05cd1b",
-      "size": 12639,
+      "sha256": "9a98046c75b3832ee3cc7850b00fc929e23065939c893804ba59b1a79fb1ddf4",
+      "size": 13023,
       "text": true
     },
     {
@@ -1809,8 +1809,8 @@
     },
     {
       "path": "backend/director-canvas-ai.mjs",
-      "sha256": "972aa1f97459251041a0f44098349691c35184a9714ab0f0b02414ea97a3ce5a",
-      "size": 140299,
+      "sha256": "aee9cecc4fcc69ff44937be1e4e13ae62a307b517073dd8a9bbf83ef37f2a457",
+      "size": 141345,
       "text": true
     },
     {
@@ -1893,8 +1893,8 @@
     },
     {
       "path": "backend/director-canvas.mjs",
-      "sha256": "4854cae53305e869e57d5b6cfab854b0fdd39a2ad30f4e4a115774eded25bd3c",
-      "size": 455903,
+      "sha256": "997e414023b3031fc09d429a4d754b7c8d258f2ba61a7376ea8483652ec4be53",
+      "size": 456287,
       "text": true
     },
     {
@@ -4923,7 +4923,7 @@
     },
     {
       "path": "public/app/app.js",
-      "sha256": "c04b33647521e36053496b506d9d82503f23f65c54a3c3f808b4707da9dac46f",
+      "sha256": "983ec2afe9c528f990217ca4e987b939a8917b9ba305e0c4d8931ee5c8a8845d",
       "size": 823389,
       "text": false
     },
@@ -5420,9 +5420,9 @@
       "text": false
     },
     {
-      "path": "public/app/chunks/director-canvas-XB6PZC5D.js",
-      "sha256": "8f6f04e55550742b8bbba6fee1f0b2a811542839a18de60195dd7473d51be972",
-      "size": 285849,
+      "path": "public/app/chunks/director-canvas-C6MX6JSM.js",
+      "sha256": "287ec466dba6abbe596b878d64d445ebb94f536875ead46010c404e9949a6711",
+      "size": 285874,
       "text": false
     },
     {
@@ -5529,7 +5529,7 @@
     },
     {
       "path": "public/app/manifest.json",
-      "sha256": "1da1388de8c615136a316759cfc2b0718a887c170e2ea3512b5fd5616005c4a0",
+      "sha256": "d63d45909f1a4a50adc1dfd8f73d0214189d80cb1ed75588de69723ccfb276ef",
       "size": 92480,
       "text": false
     },
@@ -11325,8 +11325,8 @@
     },
     {
       "path": "src/director-canvas.js",
-      "sha256": "50c3c4e01c14ea61dc68f0e28c838c36b06fbce976707c59e97f8c5183f0b47b",
-      "size": 282412,
+      "sha256": "f7ab3832f242e08b7cd0996a967bf370eb8088bec325684388169b52810ccece",
+      "size": 282441,
       "text": true
     },
     {
