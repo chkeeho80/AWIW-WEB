@@ -2776,7 +2776,17 @@ export async function createDirectorCanvas({ blenderHouse = null, lipsync = null
     }
     if(action.action==='list')return (await call('')).data.items.slice(0,40).map(h=>h.name+' · '+h.state+' · #director/blender?house='+h.id).join('\n')||'0 houses';
     let house;
-    if(action.action==='native')house=(await call('/native','POST',{requestId:entry.id,sourceId:id??null,name:action.name||entry.text.slice(0,60),brief:action.brief||entry.text,provider:entry.provider})).data;
+    if(action.action==='actor')house=(await call('/actors','POST',{requestId:entry.id,name:action.name||entry.text.slice(0,60),profile:action.profile})).data;
+    else if(action.action==='performance'){
+      let performance=action.performance;
+      if(action.id){
+        const prior=(await call('/'+id)).data;
+        if(prior.interior!=='actor-take')throw fail(400,'Choose a saved actor take for a retake.');
+        performance={...prior.author,...performance};
+      }
+      house=(await call('/performances','POST',{requestId:entry.id,name:action.name||entry.text.slice(0,60),performance})).data;
+    }
+    else if(action.action==='native')house=(await call('/native','POST',{requestId:entry.id,sourceId:id??null,name:action.name||entry.text.slice(0,60),brief:action.brief||entry.text,provider:entry.provider})).data;
     else if(action.action==='study')house=(await call('/study','POST',{requestId:entry.id,name:action.name,lighting:action.lighting,camera:action.camera})).data;
     else if(action.action==='create')house=(await call('','POST',{plan:action.plan,requestId:entry.id,brief:action.brief,provider:entry.provider})).data;
     else {
@@ -2787,16 +2797,24 @@ export async function createDirectorCanvas({ blenderHouse = null, lipsync = null
       if(action.action==='resume')house=(await call('/'+id+'/resume','POST')).data;
       if(action.action==='movie')house=(await call('/'+id+'/movie','POST',{mode:action.mode})).data;
       if(action.action==='frame'||action.action==='clip'){
-        const clip=action.action==='clip',file=clip?'tour-'+action.mode+'.mp4':action.shot;
-        if(!(file==='preview.jpg'&&house.model?.native)&&!(clip?/^tour-(day|night|crossing)\.mp4$/:/^(?:(?:room-\d{2}-\d{2}|shot-\d{2}-\d{2}-(?:seat|kitchen|reverse|window|fabric|table|curtain|directed)|exterior)-(?:day|night)|room-\d{2}-\d{2}-clay|floor-\d{2})\.jpg$/).test(file))throw fail(400,'Choose a finished Blender shot.');
-        const {handle,mime}=(await call('/'+id+'/'+file)).file;
+        const clip=action.action==='clip',performance=clip&&house.interior==='actor-take';
+        let file=clip?'tour-'+action.mode+'.mp4':action.shot,resource=file;
+        if(performance){
+          if(!['wide','close'].includes(action.mode))throw fail(400,'Choose wide or close.');
+          file=action.mode+'.mp4';
+          const index=house.model?.exports?.indexOf(file)??-1;
+          if(index<0)throw fail(400,'The selected camera has not finished rendering.');
+          resource='export-'+index+'.bin';
+        }
+        if(!performance&&!(file==='preview.jpg'&&house.model?.native)&&!(clip?/^tour-(day|night|crossing)\.mp4$/:/^(?:(?:room-\d{2}-\d{2}|shot-\d{2}-\d{2}-(?:seat|kitchen|reverse|window|fabric|table|curtain|directed)|exterior)-(?:day|night)|room-\d{2}-\d{2}-clay|floor-\d{2})\.jpg$/).test(file))throw fail(400,'Choose a finished Blender shot.');
+        const {handle,mime}=(await call('/'+id+'/'+resource)).file;
         try{
           const kept=await keepFile(boardId,await handle.readFile(),mime,file);
           await apply(boardId,{revision:owned(boardId).revision,ops:[{op:'add',kind:clip?'video':'image',ref:'house',title:house.plan.name+' · '+file,fileId:kept.fileId,ratio:house.model?.study?'3:2':'16:9'}]});
         }finally{await handle.close();}
       }
     }
-    return [house.plan.name,house.state,house.stage||house.error,house.url,action.action==='status'&&house.model?.native?JSON.stringify({report:house.model.report,console:house.model.console,preview:house.model.preview?'preview.jpg':null,exports:house.model.exports}):'',action.action==='status'&&house.model?.study?house.model.shots.map(s=>s.id+'-day.jpg').join(', '):'',action.action==='status'?house.model?.rooms.filter(r=>!action.roomId||action.roomId===r.id).map(r=>{
+    return [house.plan.name,house.state,house.stage||house.error,house.url,action.action==='status'&&house.interior==='actor-take'?JSON.stringify({...house.author,face:house.author.face?'attached':undefined}):'',action.action==='status'&&house.model?.native?JSON.stringify({report:house.model.report,console:house.model.console,preview:house.model.preview?'preview.jpg':null,exports:house.model.exports}):'',action.action==='status'&&house.model?.study?house.model.shots.map(s=>s.id+'-day.jpg').join(', '):'',action.action==='status'?house.model?.rooms.filter(r=>!action.roomId||action.roomId===r.id).map(r=>{
       const items=house.model.designs?.[r.id]?.items;
       return r.id+' '+r.name+(items?' ['+items.map(i=>i.id+' '+i.name).join(', ')+']':'');
     }).join('; '):''].filter(Boolean).join(' · ');

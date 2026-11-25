@@ -176,12 +176,16 @@
       "sha256": "64ee4b8e7cd78dfa74daebdd294285c13451673747ec465c785ad9845c1baa46"
     },
     {
+      "path": "src/blender-actors.js",
+      "sha256": "a32ec5c3d9f7061eb74c198878b1576a75847acd97a3bbf2d205b8f397541d8a"
+    },
+    {
       "path": "src/blender-house-view.js",
       "sha256": "47a170ceb72e6f95ec5038b9508ce93e01bf09746f5bbd894a6b7993f4279752"
     },
     {
       "path": "src/blender-houses.js",
-      "sha256": "5594e87e8f1425634addde0ac6b509abc938f447b1cf7ebbab60d0f105675d20"
+      "sha256": "7b65144a81c5123fb5ba4cdcb0ba10535da4c7ccf6dc99818eae07d06f09aed7"
     },
     {
       "path": "src/browser-preferences.js",
@@ -1836,7 +1840,7 @@
     {
       "path": "public/app/app.js",
       "size": 823389,
-      "sha256": "cc8fb84c24ce459596028b81922f96147e438dc3811e423aa5572dc87f1c0158"
+      "sha256": "42315baf10716305fdaaf04122f688d1f2dfc5dd0df1a3f89f685dc7704e32f3"
     },
     {
       "path": "public/app/chunks/activity-TCCVG45S.js",
@@ -1864,9 +1868,9 @@
       "sha256": "c3d87913ff86618487e34d626a7d022b5638d09404e9856b8b9a9ea0b101541a"
     },
     {
-      "path": "public/app/chunks/blender-houses-Q5TOH6TJ.js",
-      "size": 26239,
-      "sha256": "47d8bd9f98e732a78e8c1e28b6449844372e0f7ede5f8a00894d2e9b3ff20800"
+      "path": "public/app/chunks/blender-houses-4I64ZSNV.js",
+      "size": 34583,
+      "sha256": "169b6ff580ca68364b6e26bb007c962cccc0bb2f717670d025e9e717cd3d9803"
     },
     {
       "path": "public/app/chunks/character-assets-IP6LALT3.js",
@@ -2624,7 +2628,7 @@
     "/src/ai-influencer.js": "/public/app/chunks/ai-influencer-YUP5L3CA.js",
     "/src/app.js": "/public/app/app.js",
     "/src/blender-house-view.js": "/public/app/chunks/blender-house-view-6H53YEZV.js",
-    "/src/blender-houses.js": "/public/app/chunks/blender-houses-Q5TOH6TJ.js",
+    "/src/blender-houses.js": "/public/app/chunks/blender-houses-4I64ZSNV.js",
     "/src/character-assets.js": "/public/app/chunks/character-assets-IP6LALT3.js",
     "/src/character-edit-session.js": "/public/app/chunks/character-edit-session-YJI4EFQX.js",
     "/src/character-studio.js": "/public/app/chunks/character-studio-5DJPBGB7.js",

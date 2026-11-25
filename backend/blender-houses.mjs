@@ -8,6 +8,8 @@ import {designer,designRoom,checkDesign,roomContext,checkCirculation} from './bl
 import {materialPreset,readMaterials,searchMaterials,prepareMaterials} from './blender-materials.mjs';
 import {nativeRequest,buildNativeEdit} from './blender-native-edit.mjs';
 
+import {actorProfile,stageProfile,validateActorInput,actorJob} from './blender-actors.mjs';
+
 const base='/api/blender-houses';
 const script=name=>fileURLToPath(new URL(name,import.meta.url));
 const uuid=/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/;
@@ -115,8 +117,9 @@ export async function createBlenderHouses({directory,think}){
       const temp=await mkdtemp(join(dir,'build-'));
       try{
         if(row.plan.kind==='native'){
-          const model=await buildNativeEdit({bin:await engine(),temp,cache:join(directory,'script-engine'),
-            source:row.sourceId?join(directory,row.sourceId,'model'):null,request:row.author,think,signal,stage:value=>{job.stage=value;}});
+          const performance=['actor','actor-take'].includes(row.interior)?await actorJob(row,directory):null;
+          const model=await buildNativeEdit({performer:performance?.performer,bin:await engine(),temp,cache:join(directory,'script-engine'),
+            source:row.sourceId?join(directory,row.sourceId,'model'):null,request:performance?.request??row.author,think,signal,stage:value=>{job.stage=value;}});
           signal.throwIfAborted();await rename(temp,join(dir,'model'));row.model=model;return;
         }
         await writeFile(join(temp,'plan.json'),JSON.stringify(row.plan));
@@ -208,10 +211,10 @@ export async function createBlenderHouses({directory,think}){
     if(extra!==undefined)throw fail(404,'Unknown Blender resource.');
     if(!id&&method==='GET'&&query.get('view')==='canvas'){
       const rows=[...houses.values()].sort((a,b)=>b.created.localeCompare(a.created)).slice(0,16);
-      return {data:{items:rows.map(r=>({id:r.id,name:r.plan.name,state:view(r).state,materials:r.materials||undefined,interior:r.interior,
+      return {data:{items:rows.map(r=>({id:r.id,name:r.plan.name,category:r.interior,state:view(r).state,materials:r.materials||undefined,interior:r.interior,
         rooms:r.model?.rooms.map(({id,name,floor})=>({id,name,floor:floor+1})),movies:r.movies}))}};
     }
-    if(!id&&method==='GET')return {data:{ready:Boolean(await blenderBinary()),nativeAvailable:process.platform==='win32',canInstall,busy:active?.kind||null,items:[...houses.values()].sort((a,b)=>b.created.localeCompare(a.created)).map(r=>({id:r.id,name:r.plan.name,state:view(r).state,created:r.created}))}};
+    if(!id&&method==='GET')return {data:{ready:Boolean(await blenderBinary()),nativeAvailable:process.platform==='win32',canInstall,busy:active?.kind||null,items:[...houses.values()].sort((a,b)=>b.created.localeCompare(a.created)).map(r=>({id:r.id,name:r.plan.name,category:r.interior,state:view(r).state,created:r.created}))}};
     if(id==='engine'&&!action&&method==='POST'){
       if(!await blenderBinary()){const job=begin('engine','installing',(_,s)=>installBlender(s));await job.done;}
       return {data:{ready:Boolean(await blenderBinary())}};
@@ -227,6 +230,17 @@ export async function createBlenderHouses({directory,think}){
       if(action==='search')return {data:await searchMaterials({...Object.fromEntries(query),offset:Number(query.get('offset')||0)},signal)};
     }
     if(id==='study'&&!action&&method==='POST')return admit(body.requestId,roomStudy(body),null,null,'room-study');
+    if(id==='actors'&&!action&&method==='POST'){
+      const profile=validateActorInput(actorProfile,body.profile??{});
+      return admit(body.requestId,readHouse({kind:'native',name:body.name}),null,null,'actor',null,profile);
+    }
+    if(id==='performances'&&!action&&method==='POST'){
+      const spec=validateActorInput(stageProfile,body.performance);
+      const actor=houses.get(spec.actorId),set=houses.get(spec.setId);
+      if(actor?.interior!=='actor'||!actor.model)throw fail(400,'Choose a saved 3D actor.');
+      if(!set?.model||['actor','actor-take'].includes(set.interior))throw fail(400,'Choose a finished set.');
+      return admit(body.requestId,readHouse({kind:'native',name:body.name}),set.id,null,'actor-take',null,spec);
+    }
     if(id==='native'&&!action&&method==='POST'){
       if(process.platform!=='win32')throw fail(409,'The isolated Blender Python worker currently requires Windows.');
       const source=body.sourceId==null?null:houses.get(body.sourceId);
@@ -289,7 +303,12 @@ export async function createBlenderHouses({directory,think}){
       files=new Set(['house.blend',...(row.model.preview?['preview.jpg']:[])]);
       const index=/^export-(0|[1-9]\d{0,4})\.bin$/.exec(action);
       const exported=index&&row.model.exports[Number(index[1])];
-      if(exported)return {file:{handle:await open(join(dir,'model','exports',exported),'r'),mime:'application/octet-stream',cacheKey:id+action}};
+      if(exported){
+        let mime='application/octet-stream';
+        if(row.interior==='actor-take'&&['close.mp4','wide.mp4'].includes(exported))mime='video/mp4';
+        if(row.interior==='actor'&&exported==='full-body.jpg')mime='image/jpeg';
+        return {file:{handle:await open(join(dir,'model','exports',exported),'r'),mime,cacheKey:id+action}};
+      }
     }
     if(action==='preview'){
       const shot=query.get('shot');

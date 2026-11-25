@@ -32,8 +32,8 @@ async function imageForAI(file){
   const bytes=await sharp(file,{limitInputPixels:48e6}).resize({width:800,height:600,fit:'inside',withoutEnlargement:true}).jpeg({quality:82}).toBuffer();
   return [{id:'scene-render',name:'scene.jpg',kind:'image',mime:'image/jpeg',size:bytes.length,sha256:createHash('sha256').update(bytes).digest('hex'),bytes}];
 }
-export async function buildNativeEdit({bin,temp,cache,source,request,think,signal,stage}){
-  let currentFile=source&&join(source,'house.blend'),assets=source&&join(source,'exports'),preview,latest;
+export async function buildNativeEdit({bin,temp,cache,source,request,performer,think,signal,stage}){
+  let currentFile=source&&join(source,'house.blend'),assets=!performer&&source&&join(source,'exports'),preview,latest;
   if(source){
     const listed=(await readdir(source)).sort();
     const first=listed.includes('preview.jpg')?'preview.jpg':listed.find(f=>/^room-\d+-\d+-day\.jpg$/.test(f));
@@ -43,6 +43,7 @@ export async function buildNativeEdit({bin,temp,cache,source,request,think,signa
     const work=await mkdtemp(join(temp,'pass-'));
     await writeFile(join(work,'edit.py'),program);
     await writeFile(join(work,'options.json'),JSON.stringify({inspect,preview:wantPreview}));
+    if(performer)await copyFile(performer,join(work,'performer.blend'));
     if(currentFile)await copyFile(currentFile,join(work,'source.blend'));
     if(assets&&await stat(assets).then(a=>a.isDirectory(),()=>false))await cp(assets,join(work,'assets'),{recursive:true});
     try{await runBlenderScript(bin,work,cache,signal);}
