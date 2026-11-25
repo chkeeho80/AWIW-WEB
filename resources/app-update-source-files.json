@@ -1767,8 +1767,8 @@
     },
     {
       "path": "backend/director-canvas-ai.mjs",
-      "sha256": "3d66c9e4c4d0e6d53f97e52d9697e49391e2e51f1e260723edacc4ed0527ac3d",
-      "size": 138321,
+      "sha256": "aeb53e6e477bf9cbfa8b53210b4b346127287a2afa83eb97c8cde61569484460",
+      "size": 138698,
       "text": true
     },
     {
@@ -1851,8 +1851,8 @@
     },
     {
       "path": "backend/director-canvas.mjs",
-      "sha256": "51c72a850b7f8966f7a4ef5473b5759559c716b3d3b73be2f8352d7caf880d66",
-      "size": 453106,
+      "sha256": "0eec2e8a1f25cf4407696ae8de1e746871cc87812e6e9feb205b234c012dcebd",
+      "size": 453303,
       "text": true
     },
     {
@@ -2055,8 +2055,8 @@
     },
     {
       "path": "backend/director-location-tours.mjs",
-      "sha256": "d8fa2e989033217569ac5eaba7cc48835bbc701d5a309c65b5e4c3fc6208f80b",
-      "size": 28194,
+      "sha256": "dd5ed790a051701cba3c088f7800252b3a03aae32a7dfc90ec4b087da96cd71e",
+      "size": 28606,
       "text": true
     },
     {
@@ -4875,7 +4875,7 @@
     },
     {
       "path": "public/app/app.js",
-      "sha256": "e8dbecd24ee91ceafd2c77790598af3b2e75454cd609d03517d7ed04b9dba0de",
+      "sha256": "be8ab899184116f9d5bb3f0f2f7fe34140de7f610f7a56b5e7953355549bc5af",
       "size": 822817,
       "text": false
     },
@@ -5366,9 +5366,9 @@
       "text": false
     },
     {
-      "path": "public/app/chunks/director-location-tours-B36XSNJV.js",
-      "sha256": "b5470c24e4636c77c7a2d284401190f3d8dd8c638f5238c77098e49b1b925d1b",
-      "size": 107740,
+      "path": "public/app/chunks/director-location-tours-R2LOQYEW.js",
+      "sha256": "6e9862642eab6890477beba3637385ac4593be90605f12dfa1668a4f586985ad",
+      "size": 107705,
       "text": false
     },
     {
@@ -5463,7 +5463,7 @@
     },
     {
       "path": "public/app/manifest.json",
-      "sha256": "9303db73d723681409804850cee44afb16443c79d584cceec5eb08a7f4c43fb7",
+      "sha256": "3075ca8439b49744f16800532f3de3dcb71d2004050b3a2738ac833bcf241957",
       "size": 91510,
       "text": false
     },
@@ -12285,8 +12285,8 @@
     },
     {
       "path": "src/location-staging.js",
-      "sha256": "f2a376a72c1c7961ca729d339f6292abacd558ef3f26372a9acb34376926cbd9",
-      "size": 10728,
+      "sha256": "fb40b78d89658221388bbb3fc02669e02bfd537e1e77c8d2e2a428f27460a768",
+      "size": 10683,
       "text": true
     },
     {

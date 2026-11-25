@@ -270,6 +270,13 @@ export async function createLocationTours({directory,think,storyById,startImage,
   function shootStill(id,body){
     const r=owned(id);
     if(!r.ready)throw error(409,'Finish preparing the location first.');
+    if(body.still){
+      const source=r.stills?.find(s=>s.id===body.still);
+      if(!source)throw error(404,'Unknown saved background.');
+      const yaw=Number(body.yaw??0),pitch=Number(body.pitch??0);
+      body={...body,stop:source.stop,mode:body.mode??source.mode,fov:body.fov??source.fov,
+        pose:{...source.pose,yaw:source.pose.yaw+yaw*Math.PI/180,pitch:source.pose.pitch+pitch*Math.PI/180}};
+    }
     const still=stillDescription(r,body);
     if(r.stills?.some(s=>s.id===still.id))return {view:view(r),id:still.id,done:Promise.resolve()};
     const active=jobs.get(id);
