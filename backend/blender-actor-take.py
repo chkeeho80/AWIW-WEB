@@ -329,7 +329,7 @@ def fit_training_shorts():
         has_jersey=any(poly.material_index==0 for poly in kit.data.polygons)
         top=waist+(.115 if has_jersey else -.006)
         faces=[tuple(poly.vertices) for poly in mesh.polygons
-               if hem-.018<poly.center.z<top and on_hips(mesh.vertices[poly.vertices[0]])]
+               if hem-.080<poly.center.z<top+.060 and on_hips(mesh.vertices[poly.vertices[0]])]
         if not faces:return
         indices=sorted({i for face in faces for i in face})
         offsets={old:new for new,old in enumerate(indices)}
@@ -348,6 +348,20 @@ def fit_training_shorts():
         for i in indices:
             for g in mesh.vertices[i].groups:
                 if g.weight>0:groups[g.group].add([offsets[i]],g.weight,'REPLACE')
+        # Cut across the underlying quads. Selecting whole faces leaves a sawtooth
+        # at the hem, especially where the thigh has a coarse diagonal edge.
+        import bmesh
+        pattern=bmesh.new()
+        try:
+            pattern.from_mesh(data)
+            for level,lower in ((hem-.014,True),(top,False)):
+                bmesh.ops.bisect_plane(pattern,geom=list(pattern.verts)+list(pattern.edges)+list(pattern.faces),
+                                      plane_co=(0,0,level),plane_no=(0,0,1),dist=.00001,
+                                      clear_inner=lower,clear_outer=not lower)
+            pattern.to_mesh(data)
+            data.update()
+        finally:
+            pattern.free()
         modifier=liner.modifiers.new('Follow the performer','ARMATURE')
         modifier.object=rig
         source=next(m for m in body.modifiers if m.type=='ARMATURE')
@@ -357,14 +371,20 @@ def fit_training_shorts():
         # their body shape keys are active. Use that same surface for the skin mask.
         fitted=body.shape_key_add(name='Temporary fitted wardrobe surface',from_mix=True)
         try:
-            covered=[v.index for v in body.data.vertices
-                     if hem-.006<fitted.data[v.index].co.z<top-.014 and on_hips(v)]
+            # A broad linear ramp interpolates across long thigh edges. Its
+            # midpoint cuts the skin five millimetres inside the finished lining.
+            lower_skin,upper_skin=hem-.009,top-.012
+            covered={v.index:min(1,.5+(fitted.data[v.index].co.z-lower_skin)/.16,
+                                   .5+(upper_skin-fitted.data[v.index].co.z)/.16)
+                     for v in body.data.vertices if on_hips(v)}
         finally:
             body.shape_key_remove(fitted)
         group=body.vertex_groups.new(name='Inside running shorts')
-        group.add(covered,1,'REPLACE')
+        for index,weight in covered.items():
+            if weight>0:group.add([index],weight,'REPLACE')
         mask=body.modifiers.new('Skin inside fitted shorts','MASK')
         mask.vertex_group=group.name;mask.invert_vertex_group=True
+        mask.use_smooth=True;mask.threshold=.5
     finally:
         rig.data.pose_position=previous
         bpy.context.view_layer.update()
