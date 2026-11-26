@@ -21,7 +21,7 @@ export function actorTools({t,e,field,btn,opt}){
     const sets=rows.filter(x=>!['actor','actor-take'].includes(x.category)&&x.state==='ready');
     return {kind:'actor-take',name:(current?.interior==='actor-take'?current.plan.name.slice(0,62)+t(' · 재촬영',' · retake'):t('창가에서 소파로','From the window to the sofa')),
       actorId:p.actorId||(current?.interior==='actor'?current.id:actor?.id)||'',setId:p.setId||sets.find(x=>x.id===current?.id)?.id||sets[0]?.id||'',
-      startX:p.start?.[0]??.55,startY:p.start?.[1]??5.88,seatX:p.seat?.[0]??.97,seatY:p.seat?.[1]??3.94,seatZ:p.seat?.[2]??.439,heading:p.heading??0,sitAt:p.sitAt??5.45,clipFps:24,smile:p.smile??.2,gaze:p.gaze??.33,speech:p.speech??'murmur',face:p.face};
+      startX:p.start?.[0]??.55,startY:p.start?.[1]??5.88,seatX:p.seat?.[0]??1.16,seatY:p.seat?.[1]??4.00,seatZ:p.seat?.[2]??.402,heading:p.heading??0,sitAt:p.sitAt??5.45,clipFps:24,smile:p.smile??.2,gaze:p.gaze??.33,speech:p.speech??'murmur',face:p.face};
   }
   return {form,draftFor};
 }

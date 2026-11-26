@@ -45,7 +45,7 @@ for side,k in [('L',1),('R',-1)]:
     pose_direction('upperarm01.'+side,(.13*k,.02,-1));update()
     pose_direction('lowerarm01.'+side,(.05*k,-.12,-1));update()
 s.world=bpy.data.worlds.new('Casting studio');s.world.use_nodes=True
-world=s.world.node_tree.nodes.get('Background');world.inputs[0].default_value=(.29,.36,.40,1);world.inputs[1].default_value=.24
+world=s.world.node_tree.nodes.get('Background');world.inputs[0].default_value=(.29,.36,.40,1);world.inputs[1].default_value=.14
 h=spec['height']
 # Extend the cove past the edges of the frame and round the floor-wall junction.
 pts=[(-9,0),(1.2,0)]+[(1.2+1.15*sin(i*pi/24),1.15*(1-cos(i*pi/24))) for i in range(1,13)]+[(2.35,8)]
@@ -54,10 +54,10 @@ mesh=bpy.data.meshes.new('Studio cyclorama');mesh.from_pydata(verts,[],faces);me
 cove=bpy.data.objects.new('Casting | cyclorama',mesh);s.collection.objects.link(cove)
 m=bpy.data.materials.new('Blue grey paper');m.diffuse_color=(.042,.06,.075,1);mesh.materials.append(m)
 for p in mesh.polygons:p.use_smooth=True
-area('Casting | broad window',(-1.6,-1.72,h+.64),(0,0,h*.78),145,1.6,(1,.9,.79))
-area('Casting | bounce',(1.46,-1.2,h*.86),(0,0,h*.81),32,1.65,(.79,.88,1))
-area('Casting | edge',(.76,.80,h+.24),(0,0,h*.82),60,1.05,(.77,.88,1))
-area('Casting | catchlight',(0,-2.82,h*.98),(0,0,h*.91),8,.38,(1,.91,.84))
+area('Casting | broad window',(-1.60,-1.35,h+.50),(0,0,h*.78),113,1.18,(1,.9,.79))
+area('Casting | bounce',(1.46,-1.2,h*.86),(0,0,h*.81),15,1.80,(.79,.88,1))
+area('Casting | edge',(.76,.80,h+.24),(0,0,h*.82),37,1.35,(.77,.88,1))
+area('Casting | catchlight',(0,-2.82,h*.98),(0,0,h*.91),4,.34,(1,.91,.84))
 portrait=camera('Casting portrait',(.36,-1.49,h*.93),(0,-.02,h*.875),78)
 full=camera('Full body',(.66,-3.45,h*.60),(0,0,h*.51),58)
 

@@ -1,4 +1,6 @@
+from bisect import bisect_left
 from mathutils import Matrix
+from mathutils.bvhtree import BVHTree
 # Positions are metres. Heading points from the seat towards the actor's knees.
 seat=Vector(spec['seat']);start=Vector((*spec['start'],seat.z));forward=Vector((cos(math.radians(spec['heading'])),sin(math.radians(spec['heading'])),0))
 side=Vector((-forward.y,forward.x,0))
@@ -9,7 +11,6 @@ stand.z=start.z=0
 hscale=height/1.82
 distance=(stand-start).length
 last_step=sit_frame-32
-walk_end=max(12,min(last_step-15,round(24*(.53+distance/(1.06*hscale)))))
 for bone in rig.pose.bones:bone.matrix_basis=Matrix.Identity(4)
 rig.animation_data_clear()
 rest=rig.data.bones
@@ -32,13 +33,29 @@ leg=((knee-hip).length+(ankle_rest-knee).length)*scale
 ankle_height=(ankle_rest.z-sole)*scale
 hip_height=hip.z*scale
 direction=(stand-start).normalized() if distance>.001 else forward
-normal=Vector((-direction.y,direction.x,0))
-arc=min(.11*hscale,distance*.08)*(-1 if normal.dot(forward)<0 else 1)
+# Approach the seat from its open side. Follow the curve by distance so footsteps keep their cadence.
+first_mark=start.lerp(stand,1/3)
+second_mark=start.lerp(stand,2/3)
+lateral=(start-stand).dot(side)
+clearance=min(abs(lateral)*.49,.83*hscale)
+first_mark+=forward*clearance
+second_mark+=forward*clearance*.87
+def curve(t):
+    u=1-t
+    return start*u**3+3*first_mark*u*u*t+3*second_mark*u*t*t+stand*t**3
+def tangent(t):
+    return (1-t)**2*(first_mark-start)+2*(1-t)*t*(second_mark-first_mark)+t*t*(stand-second_mark)
+route_table=[curve(i/64) for i in range(65)]
+stations=[0.]
+for a,b in zip(route_table,route_table[1:]):stations.append(stations[-1]+(b-a).length)
+distance=stations[-1]
 def route(d):
-    u=unit(d/max(distance,.0001))
-    center=start.lerp(stand,u)+normal*(4*arc*u*(1-u))
-    tangent=direction+normal*(4*arc*(1-2*u)/max(distance,.0001))
-    return center,orient(tangent)
+    d=max(0,min(distance,d))
+    j=max(1,min(64,bisect_left(stations,d)))
+    t=(j-1+(d-stations[j-1])/max(.000001,stations[j]-stations[j-1]))/64
+    return curve(t),orient(tangent(t))
+
+walk_end=max(12,min(last_step-15,round(24*(.53+distance/(1.06*hscale)))))
 half_steps=max(2,round(distance/(.66*leg)))
 stride=2*distance/half_steps
 phase_start=.25
@@ -106,6 +123,103 @@ def local_gesture(name,axis,angle,delta):
     while parent and parent.name not in delta:parent=parent.parent
     parentq=delta[parent.name] if parent else Quaternion()
     delta_pose(name,parentq @ Quaternion(axis,angle),delta)
+def moved_joint(name,delta):
+    bone=rest[name]
+    if not bone.parent:return bone.head_local.copy(),delta.get(name,Quaternion())
+    head,rotation=moved_joint(bone.parent.name,delta)
+    return head+rotation @ (bone.head_local-bone.parent.head_local),delta.get(name,rotation)
+
+def palm_frame(along,index_side):
+    y=along.normalized()
+    x=(index_side-y*index_side.dot(y)).normalized()
+    return Matrix((x,y,x.cross(y))).transposed().to_quaternion()
+
+def resting_hand(sn):
+    wrist=rest['wrist.'+sn].head_local
+    mid=rest['finger3-1.'+sn].head_local
+    index=rest['finger2-1.'+sn].head_local
+    pinky=rest['finger5-1.'+sn].head_local
+    return mid-wrist,(index-pinky).normalized(),palm_frame(mid-wrist,index-pinky)
+
+def relaxed_arms(sn,k,phase,weight,sit,delta,thigh_surface,correction=0):
+    arm='upperarm01.'+sn;elbow='lowerarm01.'+sn;wrist='wrist.'+sn
+    shoulder,_=moved_joint(arm,delta)
+    upper_len=(rest[elbow].head_local-rest[arm].head_local).length
+    lower_len=(rest[wrist].head_local-rest[elbow].head_local).length
+    upper_cycle=marker('arm'+sn,phase)
+    lower_cycle=marker('forearm'+sn,phase-.035)
+    upper=Vector((k*.105,.070+.25*(upper_cycle.y-arm_mean[sn].y)*weight,-1)).normalized()
+    lower=Vector((-k*.028,-.385+.22*(lower_cycle.y-forearm_mean[sn].y)*weight,-1)).normalized()
+    loose_elbow=shoulder+upper*upper_len
+    loose_wrist=loose_elbow+lower*lower_len
+    hand_offset,across,rest_frame=hand_frames[sn]
+    # The knees come under the hands as the hips descend. Let one palm arrive slightly before the other.
+    settle=ease((sit-(.23 if k==1 else .32))/(.72 if k==1 else .68))
+    hip,_=moved_joint('upperleg01.'+sn,delta)
+    knee,_=moved_joint('lowerleg01.'+sn,delta)
+    thigh=knee-hip
+    thigh_forward=Vector((thigh.x*.34,-1,min(.28,max(-.11,.14+thigh.z/max(.01,thigh.xy.length))))).normalized()
+    along=Vector((k*.03,-.12,-1)).lerp(thigh_forward,settle)
+    index_side=Vector((-k*.08,-1,.06)).lerp(Vector((-k,-.06,0)),settle)
+    rotation=palm_frame(along,index_side) @ rest_frame.inverted()
+    # Place the centre of the palm over the actual shorts mesh, allowing for soft tissue below the knuckles.
+    palm=hip.lerp(knee,.50 if k==1 else .53)+Vector((k*.016,0,.073))
+    if thigh_surface:
+        hit,_,_,_=thigh_surface.ray_cast(palm+Vector((0,0,.17)),Vector((0,0,-1)),.46)
+        if hit is not None:palm.z=hit.z+.030
+        palm.z+=correction
+    goal=loose_wrist.lerp(palm-rotation @ (hand_offset*.60),settle)
+    axis=(goal-shoulder).normalized()
+    length=max(abs(upper_len-lower_len)+.001,min((goal-shoulder).length,upper_len+lower_len-.0008))
+    pole=(loose_elbow-shoulder).lerp(Vector((k*.14,.26,-.24)),settle)
+    pole=(pole-axis*pole.dot(axis)).normalized()
+    depth=(upper_len**2-lower_len**2+length**2)/(2*length)
+    bent=shoulder+axis*depth+pole*math.sqrt(max(0,upper_len**2-depth**2))
+    dest=shoulder+axis*length
+    point_bone(arm,arm,elbow,bent-shoulder,delta)
+    point_bone(elbow,elbow,wrist,dest-bent,delta)
+    delta_pose(wrist,rotation,delta)
+    for digit in range(2,6):
+        for segment in (1,2,3):
+            name='finger'+str(digit)+'-'+str(segment)+'.'+sn
+            curl=(.23+.048*(digit-2))*(1-.70*settle)*(.72 if segment==3 else 1)
+            local_gesture(name,across,-k*curl,delta)
+            if settle:
+                bone=rest[name]
+                current=delta[name]
+                digit_axis=(bone.tail_local-bone.head_local).normalized()
+                # Uncurl each phalanx onto the lap, leaving a slight arc towards the knee.
+                laid=Vector((k*(digit-3.4)*.044,-1,.13-.085*segment)).normalized()
+                target=(current @ digit_axis).lerp(laid,settle).normalized()
+                delta_pose(name,(current @ digit_axis).rotation_difference(target) @ current,delta)
+
+palm_indices={}
+def palm_support_error(sn,surface):
+    # Sample the skinned hand, since the wrist and metacarpal bones lie above the palm surface.
+    mesh=body.evaluated_get(bpy.context.evaluated_depsgraph_get()).data
+    if sn not in palm_indices:
+        groups={g.index for g in body.vertex_groups if (g.name.startswith('wrist.') or g.name.startswith('finger')) and g.name.endswith('.'+sn)}
+        palm_indices[sn]=[v.index for v in mesh.vertices if any(g.group in groups and g.weight>.40 for g in v.groups)]
+    gaps=[]
+    for index in palm_indices[sn]:
+        p=mesh.vertices[index].co
+        hit,_,_,_=surface.ray_cast(p+Vector((0,0,.15)),Vector((0,0,-1)),.38)
+        if hit is not None:gaps.append(p.z-hit.z)
+    return max(-.035,min(.06,.001-min(gaps))) if gaps else 0
+
+def shorts_surface():
+    if not kit:return None
+    bpy.context.view_layer.update()
+    deps=bpy.context.evaluated_depsgraph_get()
+    mesh=kit.evaluated_get(deps).data
+    faces=[tuple(p.vertices) for p in mesh.polygons if p.material_index==1]
+    if not faces:return None
+    return BVHTree.FromPolygons([v.co for v in mesh.vertices],faces)
+
+hand_frames={sn:resting_hand(sn) for sn in ('L','R')}
+arm_mean={sn:sum((Vector(v) for v in walk_capture['arm'+sn]),Vector())/len(walk_capture['arm'+sn]) for sn in ('L','R')}
+forearm_mean={sn:sum((Vector(v) for v in walk_capture['forearm'+sn]),Vector())/len(walk_capture['forearm'+sn]) for sn in ('L','R')}
+kit=next((o for o in actor.all_objects if o.get('awiw_piece')=='training_kit'),None)
 fps=24;s.render.fps=fps;s.frame_start=1;s.frame_end=192
 wide=camera('Performance | wide',(0,0,1),(0,0,.8),37)
 close=camera('Performance | close',(0,0,1),(0,0,.8),56)
@@ -116,6 +230,7 @@ wide.data.lens=max(23,min(32,30/max(1,(start-seat).length/2.8)))
 area('Performance | soft eye light',mid+forward*2.45+side*.95+Vector((0,0,2.25)),mid+Vector((0,0,1.2)),62,1.8,(1,.87,.76))
 area('Performance | cool edge',mid-forward*.9-side*1.5+Vector((0,0,2.35)),mid+Vector((0,0,1.3)),48,1.4,(.73,.84,1))
 channels={'eyeBlinkLeft','eyeBlinkRight','eyeLookInLeft','eyeLookOutRight','eyeLookOutLeft','eyeLookInRight','mouthSmileLeft','mouthSmileRight','browInnerUp','jawOpen','aa_ah_ax_01','p_b_m_21','ow_08'}
+channels.update(['eyeLookDownLeft','eyeLookDownRight','eyeSquintLeft','eyeSquintRight'])
 track=spec.get('face') or {}
 samples=track.get('frames',[]);face_fps=track.get('fps',24)
 external={k for row in samples for k in row['weights']};channels.update(external)
@@ -132,6 +247,9 @@ def performance_face(f):
        'mouthSmileLeft':smile,'mouthSmileRight':smile*.7,'browInnerUp':look*.09,
        'jawOpen':pulse(sit_frame+42,7)*.1,'p_b_m_21':pulse(sit_frame+32,4)*.6,
        'aa_ah_ax_01':pulse(sit_frame+40,6)*.46,'ow_08':pulse(sit_frame+48,7)*.39}
+    check_seat=ease((f-walk_end+6)/13)*(1-ease((f-last_step+4)/18))
+    weights.update(eyeLookDownLeft=.22*check_seat,eyeLookDownRight=.22*check_seat,
+                   eyeSquintLeft=.036+.02*look,eyeSquintRight=.051+.014*look)
     return weights
 def external_track():
     # Sparse external channels are independent; interpolate only their own sample times.
@@ -159,7 +277,7 @@ for f in range(1,s.frame_end+1):
     sit=ease((f-last_step)/32)
     seated=seat+forward*.04;seated.z=0
     p=p.lerp(seated,sit)
-    base_z=ankle_height+leg*(.972+(pelvis.y-.972)*weight)-hip_height
+    base_z=ankle_height+leg*(.980+.62*(pelvis.y-.980)*weight)-hip_height
     offset_z=base_z*(1-sit)+(seat.z+.092*hscale-hip_height)*sit
     targets={}
     for sn in ('L','R'):
@@ -176,24 +294,25 @@ for f in range(1,s.frame_end+1):
     rig.location=(p.x,p.y,offset_z);rig.rotation_euler=(0,0,heading+twist.y*weight)
     rig.keyframe_insert(data_path='location',frame=f);rig.keyframe_insert(data_path='rotation_euler',frame=f)
     delta={};look=ease((f-sit_frame-10)/20)
-    local_gesture('spine02',(1,0,0),.04+.35*sin(pi*sit),delta)
+    breath=.008*sin(f*2*pi/94)
+    local_gesture('spine02',(1,0,0),.035+.28*sin(pi*sit)+.048*sit+breath,delta)
     local_gesture('spine04',(0,0,1),(twist.x-twist.y)*weight,delta)
+    local_gesture('neck01',(1,0,0),.065*sin(pi*turn)+.072*sin(pi*sit)-.034*look,delta)
     local_gesture('neck02',(0,0,1),-.095*look-.45*twist.x*weight,delta)
-    local_gesture('head',(0,0,1),-.32*look+.10*sin(pi*turn),delta)
+    local_gesture('head',(0,0,1),-.32*look+.19*sin(pi*turn)+.014*sin(f*.095),delta)
     for sn,k in [('L',1),('R',-1)]:
         fp,pitch,foot_yaw=targets[sn]
         ankle=q.inverted() @ (fp-p);ankle.z=fp.z-offset_z+ankle_height
         solve_leg(sn,ankle/scale,delta)
         delta_pose('foot.'+sn,q.inverted() @ rigid(foot_yaw+k*.035) @ Quaternion((1,0,0),-pitch),delta)
-        arm='upperarm01.'+sn;elbow='lowerarm01.'+sn;hand='wrist.'+sn
-        upper=Vector((k*.17,-.045,-1)).normalized().lerp(marker('arm'+sn,phase),weight)
-        lower=Vector((k*.06,-.29,-1)).normalized().lerp(marker('forearm'+sn,phase),weight)
-        reach=sin(pi*sit)
-        upper=upper.lerp(Vector((k*.21,-.26-.37*reach,-1)).normalized(),sit+.43*reach*(1-sit))
-        lower=lower.lerp(Vector((k*.10,-1.10,-.40)).normalized(),sit+.46*reach*(1-sit))
-        point_bone(arm,arm,elbow,upper,delta)
-        point_bone(elbow,elbow,hand,lower,delta)
-        for fi in range(2,6):local_gesture('finger'+str(fi)+'-1.'+sn,(1,0,0),-.12-.016*(fi-2),delta)
+    surface=shorts_surface() if sit>.20 else None
+    for sn,k in [('L',1),('R',-1)]:
+        relaxed_arms(sn,k,phase,weight,sit,delta,surface)
+    if surface and sit>.82:
+        bpy.context.view_layer.update()
+        for sn,k in [('L',1),('R',-1)]:
+            adjustment=palm_support_error(sn,surface)*ease((sit-.82)/.18)
+            if abs(adjustment)>.0006:relaxed_arms(sn,k,phase,weight,sit,delta,surface,adjustment)
     for name in delta:rig.pose.bones[name].keyframe_insert(data_path='rotation_quaternion',frame=f,group=name)
 
     weights=performance_face(f)

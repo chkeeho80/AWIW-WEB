@@ -7,3 +7,5 @@ The [Faceunits 01](https://static.makehumancommunity.org/assets/assetpacks/faceu
 AWIW's athlete variation adds an original generated facial colour texture, a strand groom, athletic proportions and garment detailing. The facial texture is packed in the editable model and deforms with its shape keys.
 
 The normalized walking markers in `walk-cycle.json` derive from subject 07, trial 01, of the [Carnegie Mellon University Graphics Lab Motion Capture Database](https://mocap.cs.cmu.edu/), using the [BVH conversion](https://github.com/una-dinosauria/cmu-mocap/blob/master/data/007/07_01.bvh). The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217.
+
+The salon actor also uses original front and back generated skin and jersey material plates projected in bind pose. The separate facial, eye, cloth and hair materials relight in the Blender scene.
