@@ -153,7 +153,7 @@ def motion_inventory():
 def frame_visibility():
     from bpy_extras.object_utils import world_to_camera_view
     camera=scene.camera
-    deps=scene.evaluated_depsgraph_get()
+    deps=bpy.context.evaluated_depsgraph_get()
     origin=camera.matrix_world.translation
     points={'leftShoe':joint('foot.L'),'rightShoe':joint('foot.R'),'crown':rig.matrix_world@rig.pose.bones['head'].tail}
     result={}
