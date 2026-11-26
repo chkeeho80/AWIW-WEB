@@ -69,34 +69,83 @@ def pace(t):
     return (t-r/2)/(1-r)
 def contact(sn,event):
     p,a=route((event+.25-phase_start)*stride)
-    return p+rigid(a) @ Vector(((1 if sn=='L' else -1)*.091*hscale,0,0))
+    return p+rigid(a) @ Vector(((1 if sn=='L' else -1)*.120*hscale,0,0))
 def swing_progress(sn,t,shift):
     return t-marker('ankle'+sn,t+shift)[1]/walk_capture['stride']
 def step(sn,phase,weight):
     shift=0 if sn=='L' else .5
     local=(phase-shift)%1;strike=phase-local;takeoff=.53
     p=contact(sn,strike)
+    yaw=route((strike+.25-phase_start)*stride)[1]
     if local>takeoff:
         a=swing_progress(sn,takeoff,shift);b=swing_progress(sn,1,shift)
         u=unit((swing_progress(sn,local,shift)-a)/max(.01,b-a))
-        p=p.lerp(contact(sn,strike+1),u)
+        # Sample the curved path under the airborne foot. Interpolating its endpoints
+        # cuts inside the bend and can put the swinging shoe across the stance shoe.
+        origin,yaw=route((strike+.25-phase_start+u)*stride)
+        k=1 if sn=='L' else -1
+        lateral=rigid(yaw) @ Vector((k,0,0))
+        p=origin+lateral*(.120+.025*sin(pi*u)**2)*hscale
+        other='R' if sn=='L' else 'L'
+        support=contact(other,strike+.5)
+        ahead=rigid(yaw) @ Vector((0,-1,0))
+        overlap=ease((.36-abs((p-support).dot(ahead))/hscale)/.12)
+        margin=.177*hscale-(p-support).dot(lateral)
+        p+=lateral*overlap*max(0,margin)*min(1,8*u,8*(1-u))
     pitch=max(-.78,min(.45,marker('pitch'+sn,phase)))*weight
     roll=max(sin(pitch)*.051,-sin(pitch)*.158)*hscale
     lift=max(0,marker('ankle'+sn,phase)[2])*leg*weight
     p.z=max(roll,lift)
-    return p,pitch
+    return p,pitch,yaw
 final_yaw=orient(forward)
 approach_yaw=route(distance)[1]
-# Collect the trailing foot first so the pivot starts with support beneath the hips.
-first=min(('L','R'),key=lambda sn:(step(sn,phase_end,0)[0]-stand).dot(direction))
+turn_angle=yaw_lerp(approach_yaw,final_yaw,1)-approach_yaw
+turn_sign=1 if turn_angle>=0 else -1
+turn_data=walk_capture['turn']
+turn_gain=min(1,abs(turn_angle)/turn_data['angle'])
+turn_count=max(1,math.ceil(abs(turn_angle)/math.radians(100)))
+if turn_count>1:
+    pivot_budget=min(39,round(last_step*.40))
+    walk_end=max(12,min(walk_end,last_step-pivot_budget))
+
+def turn_sample(name,t):
+    seq=turn_data[name]
+    i=unit(t)*(len(seq)-1)
+    a=min(int(i),len(seq)-2)
+    x,y=seq[a:a+2]
+    if isinstance(x,list):return Vector(x).lerp(Vector(y),i-a)
+    return x+(y-x)*(i-a)
+
+def turn_phase(t):
+    repeat=min(int(unit(t)*turn_count),turn_count-1)
+    return repeat,unit(t)*turn_count-repeat
+
+def turn_heading(t):
+    repeat,phase=turn_phase(t)
+    return (repeat+turn_sample('heading',phase))/turn_count
+
+def turn_side(sn):
+    return sn if turn_sign>0 else ('L' if sn=='R' else 'R')
+
 def pivot(sn,t):
     k=1 if sn=='L' else -1
-    p,_=step(sn,phase_end,0)
-    target=stand+rigid(final_yaw) @ Vector((k*.108*hscale,k*.027*hscale,0))
-    begin,end=(0,.54) if sn==first else (.44,1)
-    u=unit((t-begin)/(end-begin))
-    p=p.lerp(target,ease(u));p.z=.064*hscale*sin(pi*u)**1.5
-    return p,0,yaw_lerp(approach_yaw,final_yaw,ease(u))
+    initial,_,initial_yaw=step(sn,phase_end,0)
+    phase=turn_side(sn)
+    repeat,clock=turn_phase(t)
+    u=turn_sample('step'+phase,clock)
+    entry=approach_yaw+turn_angle*repeat/turn_count
+    local=rigid(-approach_yaw) @ (initial-stand)
+    # Sweep each shoe around the stance centre and keep its world transform on support.
+    # A straight chord through the centre cuts through the loaded leg on large turns.
+    target=Vector((k*.134*hscale,k*.021*hscale,0))
+    if repeat:
+        local=target
+        initial_yaw=entry
+    offset=local.lerp(target,u)
+    offset.x+=k*.044*hscale*sin(pi*u)**2*turn_gain
+    position=stand+rigid(entry+turn_angle*u/turn_count) @ offset
+    position.z=(turn_sample('lift'+phase,clock)*leg+.025*hscale*sin(pi*u)**2)*min(1,.33+turn_gain)
+    return position,0,yaw_lerp(initial_yaw,entry+turn_angle/turn_count,u)
 
 def delta_pose(name,q,delta):
     b=rig.pose.bones[name];parent=b.parent
@@ -158,8 +207,15 @@ def relaxed_arms(sn,k,phase,weight,sit,delta,thigh_surface,correction=0,pad_lift
     lower_len=(rest[wrist].head_local-rest[elbow].head_local).length
     upper_cycle=marker('arm'+sn,phase)
     lower_cycle=marker('forearm'+sn,phase-.035)
-    upper=Vector((k*.105,.070+.25*(upper_cycle.y-arm_mean[sn].y)*weight,-1)).normalized()
-    lower=Vector((-k*.028,-.385+.22*(lower_cycle.y-forearm_mean[sn].y)*weight,-1)).normalized()
+    # Preserve small outward and fore-aft components of the measured arm swing.
+    upper_delta=(upper_cycle-arm_mean[sn])*(.48*weight)
+    lower_delta=(lower_cycle-forearm_mean[sn])*(.48*weight)
+    for motion,channel in ((upper_delta,'arm'),(lower_delta,'forearm')):
+        response=turn_sample(channel+turn_side(sn),turn_clock)
+        response.x*=turn_sign
+        motion+=response*turn_gain
+    upper=(Vector((k*.115,.070,-1))+upper_delta).normalized()
+    lower=(Vector((-k*.028,-.385,-1))+lower_delta).normalized()
     loose_elbow=shoulder+upper*upper_len
     loose_wrist=loose_elbow+lower*lower_len
     hand_offset,across,rest_frame=hand_frames[sn]
@@ -252,9 +308,73 @@ hand_frames={sn:resting_hand(sn) for sn in ('L','R')}
 arm_mean={sn:sum((Vector(v) for v in walk_capture['arm'+sn]),Vector())/len(walk_capture['arm'+sn]) for sn in ('L','R')}
 forearm_mean={sn:sum((Vector(v) for v in walk_capture['forearm'+sn]),Vector())/len(walk_capture['forearm'+sn]) for sn in ('L','R')}
 kit=next((o for o in actor.all_objects if o.get('awiw_piece')=='training_kit'),None)
+def fit_training_shorts():
+    """Fit an opaque knit lining to the cast body, under the loose outer shell."""
+    if not kit or len(kit.data.materials)<2 or not kit.data.materials[1].name.startswith('Graphite | running shorts'):
+        return
+    shorts={i for poly in kit.data.polygons if poly.material_index==1 for i in poly.vertices}
+    if not shorts:return
+    heights=[kit.data.vertices[i].co.z for i in shorts]
+    hem,waist=min(heights),max(heights)
+    previous=rig.data.pose_position
+    rig.data.pose_position='REST'
+    bpy.context.view_layer.update()
+    try:
+        mesh=body.evaluated_get(bpy.context.evaluated_depsgraph_get()).data
+        leg_groups={g.index for g in body.vertex_groups if 'leg' in g.name or g.name.startswith(('pelvis','root','spine05'))}
+        def on_hips(v):
+            return any(g.group in leg_groups and g.weight>.08 for g in v.groups)
+        # The existing masks exclude helper geometry. Continue the lining under
+        # the jersey where the bent abdomen meets the shorts during sitting.
+        has_jersey=any(poly.material_index==0 for poly in kit.data.polygons)
+        top=waist+(.115 if has_jersey else -.006)
+        faces=[tuple(poly.vertices) for poly in mesh.polygons
+               if hem-.018<poly.center.z<top and on_hips(mesh.vertices[poly.vertices[0]])]
+        if not faces:return
+        indices=sorted({i for face in faces for i in face})
+        offsets={old:new for new,old in enumerate(indices)}
+        data=bpy.data.meshes.new('Running shorts | fitted lining')
+        data.from_pydata([mesh.vertices[i].co+mesh.vertices[i].normal*.0025 for i in indices],[],
+                         [[offsets[i] for i in face] for face in faces])
+        data.update()
+        liner=bpy.data.objects.new('Running shorts | compression lining',data)
+        actor.objects.link(liner)
+        liner.parent=body.parent;liner.matrix_parent_inverse=body.matrix_parent_inverse.copy()
+        liner.matrix_basis=body.matrix_basis.copy()
+        liner['awiw_piece']='shorts_lining'
+        data.materials.append(kit.data.materials[1])
+        for poly in data.polygons:poly.use_smooth=True
+        groups=[liner.vertex_groups.new(name=g.name) for g in body.vertex_groups]
+        for i in indices:
+            for g in mesh.vertices[i].groups:
+                if g.weight>0:groups[g.group].add([offsets[i]],g.weight,'REPLACE')
+        modifier=liner.modifiers.new('Follow the performer','ARMATURE')
+        modifier.object=rig
+        source=next(m for m in body.modifiers if m.type=='ARMATURE')
+        modifier.use_deform_preserve_volume=source.use_deform_preserve_volume
+        rim=liner.modifiers.new('Finished knit edge','SOLIDIFY');rim.thickness=.0012
+        # Saved casts may have a different rest surface from the base mesh because
+        # their body shape keys are active. Use that same surface for the skin mask.
+        fitted=body.shape_key_add(name='Temporary fitted wardrobe surface',from_mix=True)
+        try:
+            covered=[v.index for v in body.data.vertices
+                     if hem-.006<fitted.data[v.index].co.z<top-.014 and on_hips(v)]
+        finally:
+            body.shape_key_remove(fitted)
+        group=body.vertex_groups.new(name='Inside running shorts')
+        group.add(covered,1,'REPLACE')
+        mask=body.modifiers.new('Skin inside fitted shorts','MASK')
+        mask.vertex_group=group.name;mask.invert_vertex_group=True
+    finally:
+        rig.data.pose_position=previous
+        bpy.context.view_layer.update()
+
+fit_training_shorts()
 fps=24;s.render.fps=fps;s.frame_start=1;s.frame_end=192
 wide=camera('Performance | wide',(0,0,1),(0,0,.8),37)
 close=camera('Performance | close',(0,0,1),(0,0,.8),56)
+close.data.dof.use_dof=True
+close.data.dof.aperture_fstop=4.5
 mid=(start+seat)*.5;mid.z=0
 wide.location=mid+forward*(3.15*hscale)+side*(1.52*hscale)+Vector((0,0,1.32*hscale))
 aim(wide,mid+Vector((0,0,height*.49)))
@@ -269,12 +389,20 @@ external={k for row in samples for k in row['weights']};channels.update(external
 for k in channels:
     if k not in keys:raise ValueError('Unsupported performer face control: '+k)
 def performance_face(f):
-    blink=max(max(0,1-abs(f-n)/2.4) for n in (23,88,154))
+    def eyelid(offset):
+        # The lid closes faster than it opens. Let the two lids settle independently.
+        def close_open(n):
+            t=f-n-offset
+            return ease((t+2.0)/2.0) if t<=0 else 1-ease(t/3.1)
+        return max(close_open(n) for n in (23,last_step-11,sit_frame+22))
+    blink_l,blink_r=eyelid(.22),eyelid(0)
     look=ease((f-sit_frame-11)/18);talk=max(0,min(1,(f-sit_frame-24)/7))
     if spec.get('speech')=='quiet':talk=0
-    gaze=spec.get('gaze',.33)*look;smile=spec.get('smile',.20)*look
+    search=ease((f-walk_end+7)/5)*(1-ease((f-last_step+12)/7))
+    gaze=spec.get('gaze',.33)*look-turn_sign*.23*turn_gain*search
+    smile=spec.get('smile',.20)*look
     pulse=lambda c,w:max(0,1-abs(f-c)/w)*talk
-    weights={'eyeBlinkLeft':blink*.97,'eyeBlinkRight':blink,'eyeLookInLeft':max(gaze,0),'eyeLookOutRight':max(gaze,0),
+    weights={'eyeBlinkLeft':blink_l*.97,'eyeBlinkRight':blink_r,'eyeLookInLeft':max(gaze,0),'eyeLookOutRight':max(gaze,0),
        'eyeLookOutLeft':max(-gaze,0),'eyeLookInRight':max(-gaze,0),
        'mouthSmileLeft':smile,'mouthSmileRight':smile*.7,'browInnerUp':look*.09,
        'jawOpen':pulse(sit_frame+42,7)*.1,'p_b_m_21':pulse(sit_frame+32,4)*.6,
@@ -300,21 +428,23 @@ for f in range(1,s.frame_end+1):
     weight=ease((f-1)/8)*(1-ease((f-walk_end+9)/9))*min(1,distance/(.8*hscale))
     turn=unit((f-walk_end)/(last_step-walk_end))
     p,path_yaw=route(distance*travel)
-    heading=yaw_lerp(path_yaw,final_yaw,ease(turn))
+    _,turn_clock=turn_phase(turn)
+    heading=yaw_lerp(path_yaw,final_yaw,turn_heading(turn))
     pelvis=marker('pelvis',phase);twist=marker('twist',phase)
     q=rigid(heading+twist.y*weight)
     p+=rigid(heading) @ Vector((pelvis.x*leg*weight,0,0))
-    if 0<turn<1:
-        p+=rigid(heading) @ Vector(((-1 if first=='L' else 1)*.023*hscale*sin(2*pi*turn),0,0))
+    shift=turn_sample('weightShift',turn_clock)*leg*turn_gain
+    shift.x*=turn_sign
+    p+=rigid(heading) @ Vector((shift.x,shift.y,0))
     sit=ease((f-last_step)/32)
     seated=seat+forward*.04;seated.z=0
     p=p.lerp(seated,sit)
     base_z=ankle_height+leg*(.980+.62*(pelvis.y-.980)*weight)-hip_height
-    offset_z=base_z*(1-sit)+(seat.z+.092*hscale-hip_height)*sit
+    offset_z=(base_z+shift.z)*(1-sit)+(seat.z+.092*hscale-hip_height)*sit
     targets={}
     for sn in ('L','R'):
         if f<=walk_end:
-            fp,pitch=step(sn,phase,weight);foot_yaw=path_yaw
+            fp,pitch,foot_yaw=step(sn,phase,weight)
         else:
             fp,pitch,foot_yaw=pivot(sn,turn)
         targets[sn]=(fp,pitch,foot_yaw)
@@ -327,11 +457,18 @@ for f in range(1,s.frame_end+1):
     rig.keyframe_insert(data_path='location',frame=f);rig.keyframe_insert(data_path='rotation_euler',frame=f)
     delta={};look=ease((f-sit_frame-10)/20)
     breath=.008*sin(f*2*pi/94)
-    local_gesture('spine02',(1,0,0),.035+.28*sin(pi*sit)+.048*sit+breath,delta)
-    local_gesture('spine04',(0,0,1),(twist.x-twist.y)*weight,delta)
+    hip_roll,shoulder_roll,lean=marker('bodyTilt',phase)
+    local_gesture('spine05',(0,1,0),-hip_roll*weight-.58*shift.x/leg,delta)
+    local_gesture('spine04',(0,0,1),(twist.x-twist.y)*weight+turn_sign*turn_sample('chestYaw',turn_clock)*turn_gain,delta)
+    local_gesture('spine03',(0,1,0),(hip_roll-shoulder_roll)*weight,delta)
+    local_gesture('spine02',(1,0,0),.035+(.042+lean)*weight+.28*sin(pi*sit)+.048*sit+breath,delta)
     local_gesture('neck01',(1,0,0),.065*sin(pi*turn)+.072*sin(pi*sit)-.034*look,delta)
     local_gesture('neck02',(0,0,1),-.095*look-.45*twist.x*weight,delta)
-    local_gesture('head',(0,0,1),-.32*look+.19*sin(pi*turn)+.014*sin(f*.095),delta)
+    # Eyes and head find the seat before the pelvis finishes steering.
+    anticipation=turn_gain*turn_sign*(turn_heading(turn+.17)-turn_heading(turn))
+    local_gesture('head',(0,0,1),-.32*look+.85*anticipation+.014*sin(f*.095),delta)
+    for sn,k in [('L',1),('R',-1)]:
+        local_gesture('clavicle.'+sn,(0,1,0),k*(.015*sin(f*.073)+.68*pelvis.x*weight+.34*shift.x/leg),delta)
     for sn,k in [('L',1),('R',-1)]:
         fp,pitch,foot_yaw=targets[sn]
         ankle=q.inverted() @ (fp-p);ankle.z=fp.z-offset_z+ankle_height
@@ -364,6 +501,10 @@ for f in range(1,s.frame_end+1):
         else:weights[k]=vals[j-1]+(vals[j]-vals[j-1])*(tm-times[j-1])/(times[j]-times[j-1])
     for k in channels:keys[k].value=weights.get(k,0);keys[k].keyframe_insert(data_path='value',frame=f,group='Facial performance')
     target=p+Vector((0,0,height*.83+offset_z));close.location=target+forward*(1.92*hscale)+side*(.72*hscale)+Vector((0,0,.105*hscale))
+    eye,_=moved_joint('eye.L',delta)
+    eye_world=Vector((p.x,p.y,offset_z))+q @ (eye*scale)
+    close.data.dof.focus_distance=(close.location-eye_world).length
+    close.data.dof.keyframe_insert(data_path='focus_distance',frame=f)
     aim(close,target);close.keyframe_insert(data_path='location',frame=f);close.keyframe_insert(data_path='rotation_euler',frame=f)
 # Fit the fixed wide lens to the performed arc. A foot can approach the
 # camera more closely in mid-stride than at either end of the blocking.

@@ -9,6 +9,7 @@ still(close,workdir/'preview.jpg',1152,648)
 still(wide,out/'stage.jpg',1440,810)
 for cam,name in [(wide,'wide'),(close,'close')]:
     s.camera=cam;s.render.resolution_x=1920;s.render.resolution_y=1080
+    s.cycles.samples=24 if cam==close else 14
     s.render.image_settings.file_format='FFMPEG';s.render.ffmpeg.format='MPEG4';s.render.ffmpeg.codec='H264'
     s.render.ffmpeg.constant_rate_factor='HIGH';s.render.ffmpeg.ffmpeg_preset='REALTIME'
     s.render.filepath=str(out/(name+'.mp4'));bpy.ops.render.render(animation=True)

@@ -9,3 +9,5 @@ AWIW's athlete variation adds an original generated facial colour texture, a str
 The normalized walking markers in `walk-cycle.json` derive from subject 07, trial 01, of the [Carnegie Mellon University Graphics Lab Motion Capture Database](https://mocap.cs.cmu.edu/), using the [BVH conversion](https://github.com/una-dinosauria/cmu-mocap/blob/master/data/007/07_01.bvh). The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217.
 
 The salon actor also uses original front and back generated skin and jersey material plates projected in bind pose. The separate facial, eye, cloth and hair materials relight in the Blender scene.
+
+The turn markers in the same file derive from CMU subject 69, trial 16, [turn in place](https://github.com/una-dinosauria/cmu-mocap/blob/master/data/069/69_16.bvh), source samples 196–376 at 120 Hz. They drive support transfer, foot travel and lift, pelvis heading, and arm response.
