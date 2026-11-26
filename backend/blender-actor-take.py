@@ -1,4 +1,5 @@
 from bisect import bisect_left
+from bpy_extras.object_utils import world_to_camera_view
 from mathutils import Matrix
 from mathutils.bvhtree import BVHTree
 # Positions are metres. Heading points from the seat towards the actor's knees.
@@ -324,4 +325,21 @@ for f in range(1,s.frame_end+1):
     for k in channels:keys[k].value=weights.get(k,0);keys[k].keyframe_insert(data_path='value',frame=f,group='Facial performance')
     target=p+Vector((0,0,height*.83+offset_z));close.location=target+forward*(1.92*hscale)+side*(.72*hscale)+Vector((0,0,.105*hscale))
     aim(close,target);close.keyframe_insert(data_path='location',frame=f);close.keyframe_insert(data_path='rotation_euler',frame=f)
+# Fit the fixed wide lens to the performed arc. A foot can approach the
+# camera more closely in mid-stride than at either end of the blocking.
+shoe=next((o for o in actor.all_objects if o.get('awiw_piece')=='shoes05'),None)
+if shoe:
+    original_size=(s.render.resolution_x,s.render.resolution_y)
+    s.render.resolution_x,s.render.resolution_y=1920,1080
+    extent=.465
+    for frame in range(1,sit_frame+1,3):
+        s.frame_set(frame)
+        wearing=shoe.evaluated_get(bpy.context.evaluated_depsgraph_get())
+        points=[wearing.matrix_world @ Vector(v) for v in wearing.bound_box]
+        points.append(rig.matrix_world @ rig.pose.bones['head'].head+Vector((0,0,.17*hscale)))
+        for point in points:
+            uv=world_to_camera_view(s,wide,point)
+            extent=max(extent,abs(uv.x-.5),abs(uv.y-.5))
+    wide.data.lens*=.465/extent
+    s.render.resolution_x,s.render.resolution_y=original_size
 s['AWIW_take']=json.dumps(spec,ensure_ascii=False);s.frame_set(sit_frame+24);s.camera=wide
