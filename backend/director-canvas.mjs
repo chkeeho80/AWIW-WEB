@@ -2786,6 +2786,7 @@ export async function createDirectorCanvas({ blenderHouse = null, lipsync = null
       }
       house=(await call('/performances','POST',{requestId:entry.id,name:action.name||entry.text.slice(0,60),performance})).data;
     }
+    else if(action.action==='motion')house=(await call('/native','POST',{requestId:entry.id,sourceId:id,name:action.name||entry.text.slice(0,60),brief:action.brief||entry.text,provider:entry.provider,motion:true})).data;
     else if(action.action==='native')house=(await call('/native','POST',{requestId:entry.id,sourceId:id??null,name:action.name||entry.text.slice(0,60),brief:action.brief||entry.text,provider:entry.provider})).data;
     else if(action.action==='study')house=(await call('/study','POST',{requestId:entry.id,name:action.name,lighting:action.lighting,camera:action.camera})).data;
     else if(action.action==='create')house=(await call('','POST',{plan:action.plan,requestId:entry.id,brief:action.brief,provider:entry.provider})).data;
@@ -2797,10 +2798,10 @@ export async function createDirectorCanvas({ blenderHouse = null, lipsync = null
       if(action.action==='resume')house=(await call('/'+id+'/resume','POST')).data;
       if(action.action==='movie')house=(await call('/'+id+'/movie','POST',{mode:action.mode})).data;
       if(action.action==='frame'||action.action==='clip'){
-        const clip=action.action==='clip',performance=clip&&house.interior==='actor-take';
+        const clip=action.action==='clip',directed=clip&&house.model?.motion,performance=clip&&(house.interior==='actor-take'||directed);
         let file=clip?'tour-'+action.mode+'.mp4':action.shot,resource=file;
         if(performance){
-          if(!['wide','close'].includes(action.mode))throw fail(400,'Choose wide or close.');
+          if(directed?action.mode!=='directed':!['wide','close'].includes(action.mode))throw fail(400,directed?'Choose directed.':'Choose wide or close.');
           file=action.mode+'.mp4';
           const index=house.model?.exports?.indexOf(file)??-1;
           if(index<0)throw fail(400,'The selected camera has not finished rendering.');

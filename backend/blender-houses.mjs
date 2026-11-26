@@ -305,7 +305,7 @@ export async function createBlenderHouses({directory,think}){
       const exported=index&&row.model.exports[Number(index[1])];
       if(exported){
         let mime='application/octet-stream';
-        if(row.interior==='actor-take'&&['close.mp4','wide.mp4'].includes(exported))mime='video/mp4';
+        if(row.interior==='actor-take'&&['close.mp4','wide.mp4'].includes(exported)||row.model.motion&&exported==='directed.mp4')mime='video/mp4';
         if(row.interior==='actor'&&exported==='full-body.jpg')mime='image/jpeg';
         return {file:{handle:await open(join(dir,'model','exports',exported),'r'),mime,cacheKey:id+action}};
       }
