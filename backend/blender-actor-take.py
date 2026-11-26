@@ -142,7 +142,16 @@ def resting_hand(sn):
     pinky=rest['finger5-1.'+sn].head_local
     return mid-wrist,(index-pinky).normalized(),palm_frame(mid-wrist,index-pinky)
 
-def relaxed_arms(sn,k,phase,weight,sit,delta,thigh_surface,correction=0):
+def lap_height(surface,p):
+    if surface is None:return None
+    hit=surface.ray_cast(p+Vector((0,0,.26)),Vector((0,0,-1)),.70)[0]
+    return hit.z if hit is not None else None
+
+def lap_slope(surface,p,xy):
+    a=lap_height(surface,p-xy*.035);b=lap_height(surface,p+xy*.035)
+    return max(-.88,min(.88,(b-a)/.070)) if a is not None and b is not None else -.16
+
+def relaxed_arms(sn,k,phase,weight,sit,delta,thigh_surface,correction=0,pad_lifts=None):
     arm='upperarm01.'+sn;elbow='lowerarm01.'+sn;wrist='wrist.'+sn
     shoulder,_=moved_joint(arm,delta)
     upper_len=(rest[elbow].head_local-rest[arm].head_local).length
@@ -158,16 +167,15 @@ def relaxed_arms(sn,k,phase,weight,sit,delta,thigh_surface,correction=0):
     settle=ease((sit-(.23 if k==1 else .32))/(.72 if k==1 else .68))
     hip,_=moved_joint('upperleg01.'+sn,delta)
     knee,_=moved_joint('lowerleg01.'+sn,delta)
-    thigh=knee-hip
-    thigh_forward=Vector((thigh.x*.34,-1,min(.28,max(-.11,.14+thigh.z/max(.01,thigh.xy.length))))).normalized()
+    palm=hip.lerp(knee,.49 if k==1 else .53)+Vector((k*.012,0,.073))
+    thigh_forward=Vector((.025*k,-1,lap_slope(thigh_surface,palm,Vector((0,-1,0))))).normalized()
     along=Vector((k*.03,-.12,-1)).lerp(thigh_forward,settle)
-    index_side=Vector((-k*.08,-1,.06)).lerp(Vector((-k,-.06,0)),settle)
+    index_side=Vector((-k*.08,-1,.06)).lerp(Vector((-k,-.06,lap_slope(thigh_surface,palm,Vector((-k,0,0))))),settle)
     rotation=palm_frame(along,index_side) @ rest_frame.inverted()
     # Place the centre of the palm over the actual shorts mesh, allowing for soft tissue below the knuckles.
-    palm=hip.lerp(knee,.50 if k==1 else .53)+Vector((k*.016,0,.073))
     if thigh_surface:
-        hit,_,_,_=thigh_surface.ray_cast(palm+Vector((0,0,.17)),Vector((0,0,-1)),.46)
-        if hit is not None:palm.z=hit.z+.030
+        support=lap_height(thigh_surface,palm)
+        if support is not None:palm.z=support+.020
         palm.z+=correction
     goal=loose_wrist.lerp(palm-rotation @ (hand_offset*.60),settle)
     axis=(goal-shoulder).normalized()
@@ -180,42 +188,65 @@ def relaxed_arms(sn,k,phase,weight,sit,delta,thigh_surface,correction=0):
     point_bone(arm,arm,elbow,bent-shoulder,delta)
     point_bone(elbow,elbow,wrist,dest-bent,delta)
     delta_pose(wrist,rotation,delta)
-    for digit in range(2,6):
+    for digit in range(1,6):
         for segment in (1,2,3):
             name='finger'+str(digit)+'-'+str(segment)+'.'+sn
-            curl=(.23+.048*(digit-2))*(1-.70*settle)*(.72 if segment==3 else 1)
+            curl=(.23+.048*(digit-2))*(1-.70*settle)*(.72 if segment==3 else 1) if digit>1 else 0
             local_gesture(name,across,-k*curl,delta)
             if settle:
                 bone=rest[name]
                 current=delta[name]
                 digit_axis=(bone.tail_local-bone.head_local).normalized()
-                # Uncurl each phalanx onto the lap, leaving a slight arc towards the knee.
-                laid=Vector((k*(digit-3.4)*.044,-1,.13-.085*segment)).normalized()
+                # Each pad follows the curved thigh, including where the shorts end above the knee.
+                head,_=moved_joint(name,delta)
+                reach=bone.length
+                xy=Vector((-.60*k if digit==1 else k*(digit-3.4)*.07,-1,0)).normalized()
+                # A garment hem may stand above bare skin. Support the entire
+                # phalanx across that ledge before letting the tip bend down.
+                slopes=[]
+                for fraction in (.40,.72,1.):
+                    support=lap_height(thigh_surface,head+xy*reach*fraction)
+                    if support is not None:
+                        pad=.023-.003*segment+(pad_lifts or {}).get(digit,0)
+                        slopes.append((support+pad-head.z)/(reach*fraction))
+                bend=max(-.78,min(.55,max(slopes))) if slopes else -.18-.08*segment
+                laid=xy*math.sqrt(1-bend*bend)+Vector((0,0,bend))
                 target=(current @ digit_axis).lerp(laid,settle).normalized()
                 delta_pose(name,(current @ digit_axis).rotation_difference(target) @ current,delta)
 
-palm_indices={}
-def palm_support_error(sn,surface):
-    # Sample the skinned hand, since the wrist and metacarpal bones lie above the palm surface.
+hand_indices={}
+def support_errors(sn,surface):
+    # Measure skin at both the palm and individual digits, including either side of a raised hem.
     mesh=body.evaluated_get(bpy.context.evaluated_depsgraph_get()).data
-    if sn not in palm_indices:
-        groups={g.index for g in body.vertex_groups if (g.name.startswith('wrist.') or g.name.startswith('finger')) and g.name.endswith('.'+sn)}
-        palm_indices[sn]=[v.index for v in mesh.vertices if any(g.group in groups and g.weight>.40 for g in v.groups)]
-    gaps=[]
-    for index in palm_indices[sn]:
-        p=mesh.vertices[index].co
-        hit,_,_,_=surface.ray_cast(p+Vector((0,0,.15)),Vector((0,0,-1)),.38)
-        if hit is not None:gaps.append(p.z-hit.z)
-    return max(-.035,min(.06,.001-min(gaps))) if gaps else 0
+    if sn not in hand_indices:
+        groups={g.index:(int(g.name[6]) if g.name.startswith('finger') else 0)
+                for g in body.vertex_groups if g.name.endswith('.'+sn) and g.name.startswith(('wrist.','metacarpal','finger'))}
+        vertices=[]
+        for v in mesh.vertices:
+            member=max((g for g in v.groups if g.group in groups and g.weight>.40),key=lambda g:g.weight,default=None)
+            if member:vertices.append((v.index,groups[member.group]))
+        hand_indices[sn]=vertices
+    gaps={}
+    for index,part in hand_indices[sn]:
+        p=mesh.vertices[index].co;top=lap_height(surface,p)
+        if top is not None:gaps[part]=min(gaps.get(part,1.),p.z-top)
+    return {part:max(-.035,min(.06,.001-gap)) for part,gap in gaps.items()}
 
-def shorts_surface():
+leg_faces=None
+def lap_surface():
+    global leg_faces
     if not kit:return None
     bpy.context.view_layer.update()
     deps=bpy.context.evaluated_depsgraph_get()
     mesh=kit.evaluated_get(deps).data
     faces=[tuple(p.vertices) for p in mesh.polygons if p.material_index==1]
     if not faces:return None
-    return BVHTree.FromPolygons([v.co for v in mesh.vertices],faces)
+    bare=body.evaluated_get(deps).data
+    if leg_faces is None:
+        groups={g.index for g in body.vertex_groups if 'leg' in g.name}
+        leg_faces=[tuple(p.vertices) for p in bare.polygons if any(g.group in groups and g.weight>.1 for g in bare.vertices[p.vertices[0]].groups)]
+    offset=len(mesh.vertices)
+    return BVHTree.FromPolygons([v.co for v in mesh.vertices]+[v.co for v in bare.vertices],faces+[tuple(i+offset for i in face) for face in leg_faces])
 
 hand_frames={sn:resting_hand(sn) for sn in ('L','R')}
 arm_mean={sn:sum((Vector(v) for v in walk_capture['arm'+sn]),Vector())/len(walk_capture['arm'+sn]) for sn in ('L','R')}
@@ -306,14 +337,23 @@ for f in range(1,s.frame_end+1):
         ankle=q.inverted() @ (fp-p);ankle.z=fp.z-offset_z+ankle_height
         solve_leg(sn,ankle/scale,delta)
         delta_pose('foot.'+sn,q.inverted() @ rigid(foot_yaw+k*.035) @ Quaternion((1,0,0),-pitch),delta)
-    surface=shorts_surface() if sit>.20 else None
+    surface=lap_surface() if sit>.20 else None
     for sn,k in [('L',1),('R',-1)]:
         relaxed_arms(sn,k,phase,weight,sit,delta,surface)
     if surface and sit>.82:
         bpy.context.view_layer.update()
+        influence=ease((sit-.82)/.18)
         for sn,k in [('L',1),('R',-1)]:
-            adjustment=palm_support_error(sn,surface)*ease((sit-.82)/.18)
-            if abs(adjustment)>.0006:relaxed_arms(sn,k,phase,weight,sit,delta,surface,adjustment)
+            adjustment=support_errors(sn,surface).get(0,0)*influence
+            relaxed_arms(sn,k,phase,weight,sit,delta,surface,adjustment)
+            lifts={}
+            for _ in range(5):
+                bpy.context.view_layer.update()
+                gaps=support_errors(sn,surface)
+                if all(abs(gaps.get(d,0))<.0015 for d in range(1,6)):break
+                for digit in range(1,6):
+                    lifts[digit]=lifts.get(digit,0)+max(-.006,min(.022,gaps.get(digit,0)))*influence
+                relaxed_arms(sn,k,phase,weight,sit,delta,surface,adjustment,lifts)
     for name in delta:rig.pose.bones[name].keyframe_insert(data_path='rotation_quaternion',frame=f,group=name)
 
     weights=performance_face(f)
