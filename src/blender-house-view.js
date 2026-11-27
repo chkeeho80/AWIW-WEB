@@ -23,6 +23,7 @@ export async function openHouseModel(canvas,url,model,signal,environment){
     sun.shadow.camera.updateProjectionMatrix();sun.shadow.normalBias=.014;
   }
   let glb,scope='exterior',target,eye,yaw=0,pitch=0,distance,az=-.63,elev=.52,raf=0,last=0,drag;
+  let eyeLevel=1.62;
   const furniture=[],keys=new Set(),opts={signal},floorHeight=model.storey;
   function dispose(){
     cancelAnimationFrame(raf);observer.disconnect();keys.clear();
@@ -40,13 +41,13 @@ export async function openHouseModel(canvas,url,model,signal,environment){
     renderer.render(scene,camera);
   }
   function navigate(x,y){
-    const oldX=eye.x,oldY=-eye.z,foot=eye.y-1.62,half=model.width/2,front=-model.depth/2,back=-front;
+    const oldX=eye.x,oldY=-eye.z,foot=eye.y-eyeLevel,half=model.width/2,front=-model.depth/2,back=-front;
     if(x< -half+.17||x>half-.17||y>back-.18||y<front+.17)return;
     const floor=Math.max(0,Math.min(model.levels-1,Math.round(foot/floorHeight)));
     const rooms=model.rooms.filter(r=>r.floor===floor);
     for(const side of [-1,1]){
       const wall=side*model.hall;
-      if(Math.min(x,oldX)<=wall+.09&&Math.max(x,oldX)>=wall-.09&&!rooms.some(r=>Math.sign(r.door[0])===side&&Math.abs(y-r.door[1])<.48))return;
+      if(Math.min(x,oldX)<=wall+.09&&Math.max(x,oldX)>=wall-.09&&!rooms.some(r=>Math.sign(r.door[0])===side&&(r.openHall?y>r.bounds[2]+.15&&y<r.bounds[3]-.15:Math.abs(y-r.door[1])<.48)))return;
       if(x*side>model.hall+.09)for(const r of rooms.filter(r=>Math.sign(r.door[0])===side)){
         const part=r.bounds[2];if(part>front+.1&&Math.min(y,oldY)<=part+.09&&Math.max(y,oldY)>=part-.09)return;
       }
@@ -59,7 +60,7 @@ export async function openHouseModel(canvas,url,model,signal,environment){
       if((Math.abs(oldX)>=sw||oldY<lo||oldY>hi)&&Math.abs(height-foot)>.20)return;
     }
     if(Math.abs(height-foot)>.23)return;
-    eye.set(x,height+1.62,-y);
+    eye.set(x,height+eyeLevel,-y);
   }
   function tick(now){raf=0;if(!eye||!keys.size||signal.aborted)return;
     const dt=Math.min(.055,(now-(last||now))/1000);last=now;
@@ -72,12 +73,12 @@ export async function openHouseModel(canvas,url,model,signal,environment){
   }
   function select(view){
     if(furnished)renderer.shadowMap.needsUpdate=true;
-    scope=view;const room=model.rooms.find(r=>r.id===scope),floor=/^floor-(\d+)$/.exec(scope);
+    scope=view;const room=[...model.rooms,...(model.shots||[])].find(r=>r.id===scope),floor=/^floor-(\d+)$/.exec(scope);
     const idx=floor?Number(floor[1])-1:-1;
     glb?.traverse(o=>{if(o.name==='Roof'||o.name==='Site')o.visible=idx<0;const level=/^Level_(\d+)$/.exec(o.name);if(level)o.visible=idx<0||Number(level[1])-1===idx;});
     keys.clear();eye=null;az=-.64;elev=idx<0?.47:.89;distance=Math.max(model.depth,model.width)*(idx<0?1.64:1.34);
     target=new T.Vector3(0,idx<0?model.height*.42:idx*floorHeight+.65,0);
-    if(room){eye=world(room.eye);const delta=world(room.aim).sub(eye).normalize();yaw=Math.atan2(delta.x,-delta.z);pitch=Math.asin(delta.y);}
+    if(room){eye=world(room.eye);const floor=room.floor??model.rooms.find(r=>r.id===room.roomId)?.floor??0;eyeLevel=eye.y-floor*floorHeight;const delta=world(room.aim).sub(eye).normalize();yaw=Math.atan2(delta.x,-delta.z);pitch=Math.asin(delta.y);}
     draw();
   }
   const observer=new ResizeObserver(()=>draw());observer.observe(canvas);
@@ -101,8 +102,8 @@ export async function openHouseModel(canvas,url,model,signal,environment){
         n.receiveShadow=true;
         n.castShadow=![].concat(n.material).some(m=>m.transmission>.1||m.transparent&&m.opacity<.3);
       });
-      if(environment?.provider==='polyhaven'&&environment.id==='lakeside_sunrise'){
-        sky=await new T.TextureLoader().loadAsync('/public/media/location-tour/lakeside.jpg').catch(()=>null);
+      if(model.environmentPreview||(environment?.provider==='polyhaven'&&environment.id==='lakeside_sunrise')){
+        sky=await new T.TextureLoader().loadAsync(model.environmentPreview?new URL('environment.jpg',new URL(url,location.href)).href:'/public/media/location-tour/lakeside.jpg').catch(()=>null);
         if(signal.aborted){sky?.dispose();return;}
         if(sky){
           sky.mapping=T.EquirectangularReflectionMapping;sky.colorSpace=T.SRGBColorSpace;

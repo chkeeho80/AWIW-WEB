@@ -147,7 +147,7 @@ class Workshop:
             for data,m in parts:
                 for mat in data.materials:
                     if not mat: continue
-                    mat['AWIW PBR']='Poly Haven/'+asset
+                    mat['AWIW PBR']=('Residential collection/' if asset.startswith('atelier_') else 'Poly Haven/')+asset
                     for node in mat.node_tree.nodes:
                         if node.type=='TEX_IMAGE' and node.image and not node.image.packed_file:
                             node.image.pack()

@@ -27,7 +27,7 @@ def clear_room(room,object_id):
     for obj in list(group.children):
         if obj.get('AWIW room'):
             matches=obj['AWIW room']==room['id'] and (not object_id or obj.get('AWIW item')==object_id)
-        elif object_id or obj.name.split('.')[0] in STRUCTURE:
+        elif object_id or obj.get('AWIW structural') or obj.name.split('.')[0] in STRUCTURE:
             matches=False
         else:
             pos=obj.matrix_world.translation
@@ -59,6 +59,10 @@ for room in model['rooms']:
         previous['lastRevision']=fresh['intent']
     else:
         designs[room['id']]=fresh
+if settings.get('openRooms'):
+    from blender_open_living import connect
+    lookup={r['id']:r for r in model['rooms']}
+    connect(model,*(lookup[key] for key in settings['openRooms']))
 model['objects']=sum(o.type=='MESH' for o in bpy.context.scene.objects)
 model['interior']={'collection':'authored'}
 bpy.context.scene['AWIW interior']=json.dumps(designs,ensure_ascii=False)

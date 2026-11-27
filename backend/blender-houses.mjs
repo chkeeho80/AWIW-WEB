@@ -6,6 +6,9 @@ import {blenderBinary, canInstall, installBlender, runBlenderProcess} from './bl
 
 import {designer,designRoom,checkDesign,roomContext,checkCirculation} from './blender-room-design.mjs';
 import {materialPreset,readMaterials,searchMaterials,prepareMaterials} from './blender-materials.mjs';
+import {nativeRequest,buildNativeEdit} from './blender-native-edit.mjs';
+
+import {actorProfile,stageProfile,validateActorInput,actorJob} from './blender-actors.mjs';
 
 const base='/api/blender-houses';
 const script=name=>fileURLToPath(new URL(name,import.meta.url));
@@ -21,7 +24,25 @@ function number(value,min,max){
   if(!Number.isFinite(value)||value<min||value>max)throw fail(400,'Dimension or room proportion outside its supported range.');
   return Math.round(value*100)/100;
 }
+function roomStudy(raw){
+  const lighting=raw.lighting??'sun';
+  if(!['sun','overcast'].includes(lighting))throw fail(400,'Choose sun or overcast daylight.');
+  const plan={kind:'room-study',name:name(raw.name),lighting,width:6.8,depth:6.8,floors:[[{name:'거실',kind:'living',weight:1}]]};
+  if(raw.camera!==undefined){
+    const camera=raw.camera;
+    function point(value){
+      if(!Array.isArray(value)||value.length!==3)throw fail(400,'A camera point needs three coordinates in metres.');
+      return [number(value[0],-3.25,3.25),number(value[1],-3.75,2.72),number(value[2],.12,3.15)];
+    }
+    const eye=point(camera?.eye),target=point(camera?.target);
+    if(Math.hypot(...eye.map((n,i)=>n-target[i]))<.2)throw fail(400,'Choose a target away from the camera.');
+    plan.camera={eye,target,lens:number(camera.lens??35,18,100)};
+  }
+  return plan;
+}
 export function readHouse(raw){
+  if(raw?.kind==='native')return {kind:'native',name:name(raw.name),floors:[]};
+  if(raw?.kind==='room-study')return roomStudy(raw);
   if(!raw||!Array.isArray(raw.floors)||raw.floors.length<1||raw.floors.length>3||!['cedar','limestone','charcoal'].includes(raw.style))throw fail(400,'Choose one to three floors and an exterior material.');
   const depth=number(raw.depth,9,18),width=number(raw.width,11,21);
   const floors=raw.floors.map(rooms=>{
@@ -59,7 +80,7 @@ export async function createBlenderHouses({directory,think}){
     if(ent.isDirectory()&&uuid.test(ent.name)){
       try{const path=join(directory,ent.name),r=await readJson(join(path,'project.json'));
         houses.set(ent.name,{id:ent.name,plan:readHouse(r.plan),created:r.created,sourceId:r.sourceId||null,interior:r.interior||'original',author:r.author??null,compareId:r.compareId||null,materials:r.materials?readMaterials(r.materials):null,model:await readJson(join(path,'model','model.json')).catch(()=>null),movies:[],error:await readJson(join(path,'error.json')).catch(()=>'')});
-        for(const m of ['day','night'])if(await exists(join(path,m+'.mp4')))houses.get(ent.name).movies.push(m);
+        for(const m of ['day','night','crossing'])if(await exists(join(path,m+'.mp4')))houses.get(ent.name).movies.push(m);
       }catch{/* Preserve unreadable projects on disk. */}
     }
   }
@@ -95,10 +116,18 @@ export async function createBlenderHouses({directory,think}){
       row.error='';await atomicJson(join(dir,'error.json'),'');
       const temp=await mkdtemp(join(dir,'build-'));
       try{
+        if(row.plan.kind==='native'){
+          const performance=['actor','actor-take'].includes(row.interior)?await actorJob(row,directory):null;
+          const model=await buildNativeEdit({performer:performance?.performer,bin:await engine(),temp,cache:join(directory,'script-engine'),
+            source:row.sourceId?join(directory,row.sourceId,'model'):null,request:performance?.request??row.author,think,signal,stage:value=>{job.stage=value;}});
+          signal.throwIfAborted();await rename(temp,join(dir,'model'));row.model=model;return;
+        }
         await writeFile(join(temp,'plan.json'),JSON.stringify(row.plan));
         const bin=await engine();
         let args=['--factory-startup'], program='./blender-house.py', spec=join(temp,'plan.json');
-        if(row.author){
+        if(row.plan.kind==='room-study'){
+          args=[script('../resources/blender-sets/west-atelier.blend')];program='./blender-room-study.py';
+        }else if(row.author){
           let source;
           if(row.sourceId)source=join(directory,row.sourceId,'model');
           else {
@@ -120,13 +149,13 @@ export async function createBlenderHouses({directory,think}){
             }
             else {
               rooms[room.id]=await designRoom({think,provider:row.author.provider,brief:row.author.brief,
-                room,model,objectId:row.author.objectId,prior:model.designs?.[room.id],signal,continuity:Object.values(rooms).map(r=>({intent:r.intent,palette:r.items.slice(0,4).map(i=>i.color)})),
+                room,model,openRooms:row.author.openRooms,objectId:row.author.objectId,prior:model.designs?.[room.id],signal,continuity:Object.values(rooms).map(r=>({intent:r.intent,palette:r.items.slice(0,4).map(i=>i.color)})),
                 reference:row.sourceId?join(source,room.id+'-day.jpg'):null});
               await atomicJson(cache,rooms[room.id]);
             }
           }
           args=[join(source,'house.blend')];program='./blender-house-author.py';spec=join(temp,'author.json');
-          await writeFile(spec,JSON.stringify({name:row.plan.name,rooms,objectId:row.author.objectId}));
+          await writeFile(spec,JSON.stringify({name:row.plan.name,rooms,objectId:row.author.objectId,openRooms:row.author.openRooms}));
         }else if(row.sourceId){
           const assets=await prepareMaterials(join(directory,'material-cache'),row.materials,signal,stage=>{job.stage=stage;});
           args=[join(directory,row.sourceId,'model','house.blend')];program='./blender-house-finish.py';spec=join(temp,'finish.json');
@@ -144,7 +173,7 @@ export async function createBlenderHouses({directory,think}){
     return view(row);
   }
   function startMovie(row,mode){
-    if(!['day','night'].includes(mode))throw fail(400,'Choose day or night.');
+    if(!['day','night','crossing'].includes(mode)||mode==='crossing'&&!row.model?.crossing)throw fail(400,'Choose a camera route available in this set.');
     if(!row.model)throw fail(409,'Build the house first.');
     if(row.movies.includes(mode)||active?.id===row.id&&active.kind==='movie-'+mode)return view(row);
     const dir=join(directory,row.id);
@@ -182,10 +211,10 @@ export async function createBlenderHouses({directory,think}){
     if(extra!==undefined)throw fail(404,'Unknown Blender resource.');
     if(!id&&method==='GET'&&query.get('view')==='canvas'){
       const rows=[...houses.values()].sort((a,b)=>b.created.localeCompare(a.created)).slice(0,16);
-      return {data:{items:rows.map(r=>({id:r.id,name:r.plan.name,state:view(r).state,materials:r.materials||undefined,interior:r.interior,
+      return {data:{items:rows.map(r=>({id:r.id,name:r.plan.name,category:r.interior,state:view(r).state,materials:r.materials||undefined,interior:r.interior,
         rooms:r.model?.rooms.map(({id,name,floor})=>({id,name,floor:floor+1})),movies:r.movies}))}};
     }
-    if(!id&&method==='GET')return {data:{ready:Boolean(await blenderBinary()),canInstall,busy:active?.kind||null,items:[...houses.values()].sort((a,b)=>b.created.localeCompare(a.created)).map(r=>({id:r.id,name:r.plan.name,state:view(r).state,created:r.created}))}};
+    if(!id&&method==='GET')return {data:{ready:Boolean(await blenderBinary()),nativeAvailable:process.platform==='win32',canInstall,busy:active?.kind||null,items:[...houses.values()].sort((a,b)=>b.created.localeCompare(a.created)).map(r=>({id:r.id,name:r.plan.name,category:r.interior,state:view(r).state,created:r.created}))}};
     if(id==='engine'&&!action&&method==='POST'){
       if(!await blenderBinary()){const job=begin('engine','installing',(_,s)=>installBlender(s));await job.done;}
       return {data:{ready:Boolean(await blenderBinary())}};
@@ -200,19 +229,50 @@ export async function createBlenderHouses({directory,think}){
       if(!action)return {data:{preset:materialPreset,resolution:'1K'}};
       if(action==='search')return {data:await searchMaterials({...Object.fromEntries(query),offset:Number(query.get('offset')||0)},signal)};
     }
+    if(id==='study'&&!action&&method==='POST')return admit(body.requestId,roomStudy(body),null,null,'room-study');
+    if(id==='actors'&&!action&&method==='POST'){
+      const profile=validateActorInput(actorProfile,body.profile??{});
+      return admit(body.requestId,readHouse({kind:'native',name:body.name}),null,null,'actor',null,profile);
+    }
+    if(id==='performances'&&!action&&method==='POST'){
+      const spec=validateActorInput(stageProfile,body.performance);
+      const actor=houses.get(spec.actorId),set=houses.get(spec.setId);
+      if(actor?.interior!=='actor'||!actor.model)throw fail(400,'Choose a saved 3D actor.');
+      if(!set?.model||['actor','actor-take'].includes(set.interior))throw fail(400,'Choose a finished set.');
+      return admit(body.requestId,readHouse({kind:'native',name:body.name}),set.id,null,'actor-take',null,spec);
+    }
+    if(id==='native'&&!action&&method==='POST'){
+      if(process.platform!=='win32')throw fail(409,'The isolated Blender Python worker currently requires Windows.');
+      const source=body.sourceId==null?null:houses.get(body.sourceId);
+      if(body.sourceId!=null&&!source?.model)throw fail(400,'Choose a completed source scene.');
+      return admit(body.requestId,readHouse({kind:'native',name:body.name}),source?.id??null,null,'native',null,nativeRequest(body));
+    }
     if(!id&&method==='POST'){
       const plan=readHouse(body.plan);
+      if(plan.kind==='native')throw fail(400,'Use the native Blender workspace action.');
+      if(plan.kind==='room-study')throw fail(400,'Use the independent room study action.');
       if(!body.brief)return admit(body.requestId,plan);
       return admit(body.requestId,plan,null,null,'authored',null,authorRequest(body));
     }
     const row=houses.get(id);if(!row)throw fail(404,'House not found.');
     if(!action&&method==='GET')return {data:view(row)};
+    if(row.plan.kind==='native'&&method==='POST'&&action==='cancel'){
+      if(active?.id===row.id){const job=active;job.controller.abort();await job.done;}
+      return {data:view(row)};
+    }
+    if(row.plan.kind==='native'&&method==='POST'&&action!=='resume')throw fail(400,'Continue this Blender scene with the native action.');
+    if(row.plan.kind==='room-study'&&method==='POST'&&['interior','materials','movie'].includes(action))throw fail(400,'Use study with the lighting or camera you want for this room.');
     if(action==='interior'&&method==='POST'){
       if(!row.model)throw fail(409,'Finish the source project first.');
       const room=row.model.rooms.find(r=>r.id===body.roomId);
       if(body.roomId&&!room)throw fail(400,'Choose a room in this house.');
       if(body.objectId&&!row.model.designs?.[room?.id]?.items.some(item=>item.id===body.objectId))throw fail(400,'Choose an authored object in this room.');
       const author=authorRequest(body,room,row.model);
+      if(body.openKitchen===true){
+        const peer=room?.kind==='living'&&row.model.rooms.find(k=>k.floor===room.floor&&k.kind==='kitchen'&&k.door[0]*room.door[0]<0&&k.bounds[2]===room.bounds[2]&&k.bounds[3]===room.bounds[3]);
+        if(!peer||body.objectId)throw fail(422,'Choose a complete living room facing a kitchen with matching hall frontage.');
+        author.openRooms=[room.id,peer.id];
+      }
       return admit(body.requestId,{...row.plan,name:name(body.name??(row.plan.name.slice(0,63)+' · '+(room?.name||'Interior')).slice(0,80))},row.id,row.materials,'authored',row.id,author);
     }
     if(action==='materials'&&method==='POST'){
@@ -232,11 +292,24 @@ export async function createBlenderHouses({directory,think}){
     if(action==='movie'&&method==='POST')return {status:202,data:startMovie(row,body.mode)};
     if(!row.model||!['HEAD','GET'].includes(method))throw fail(404,'File unavailable.');
     const dir=join(directory,id);
-    const m=/^tour-(day|night)\.mp4$/.exec(action);
+    const m=/^tour-(day|night|crossing)\.mp4$/.exec(action);
     if(m&&row.movies.includes(m[1]))return {file:{handle:await open(join(dir,m[1]+'.mp4'),'r'),mime:'video/mp4',cacheKey:id+action}};
-    const files=new Set(['house.blend','house.glb','exterior-day.jpg','exterior-night.jpg',...row.plan.floors.map((f,i)=>'floor-'+String(i+1).padStart(2,'0')+'.jpg')]);
-    for(const room of row.model.rooms)for(const mode of ['day','night'])files.add(room.id+'-'+mode+'.jpg');
+    let files=new Set(['house.blend','house.glb','exterior-day.jpg','exterior-night.jpg',...row.plan.floors.map((f,i)=>'floor-'+String(i+1).padStart(2,'0')+'.jpg')]);
+    for(const room of [...row.model.rooms,...(row.model.shots||[])])for(const mode of ['day','night'])files.add(room.id+'-'+mode+'.jpg');
+    if(row.model.environmentPreview)files.add('environment.jpg');
     for(const id of Object.keys(row.model.designs??{}))files.add(id+'-clay.jpg');
+    if(row.model.study)files=new Set(['house.blend',...row.model.panoramas,...[...row.model.rooms,...row.model.shots].map(item=>item.id+'-day.jpg')]);
+    if(row.model.native){
+      files=new Set(['house.blend',...(row.model.preview?['preview.jpg']:[])]);
+      const index=/^export-(0|[1-9]\d{0,4})\.bin$/.exec(action);
+      const exported=index&&row.model.exports[Number(index[1])];
+      if(exported){
+        let mime='application/octet-stream';
+        if(row.interior==='actor-take'&&['close.mp4','wide.mp4'].includes(exported))mime='video/mp4';
+        if(row.interior==='actor'&&exported==='full-body.jpg')mime='image/jpeg';
+        return {file:{handle:await open(join(dir,'model','exports',exported),'r'),mime,cacheKey:id+action}};
+      }
+    }
     if(action==='preview'){
       const shot=query.get('shot');
       if(!files.has(shot)||!shot.endsWith('.jpg'))throw fail(400,'Choose a rendered house still.');

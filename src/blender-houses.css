@@ -58,3 +58,9 @@
 .bh-compare img{display:block;width:100%;height:auto}
 .bh-compare figcaption{position:absolute;bottom:.5rem;left:.5rem;background:#151719dc;color:white;padding:.18rem .48rem;border-radius:3px}
 @media(max-width:650px){.bh-compare{grid-template-columns:1fr;overflow:auto}}
+.bh-casting-views{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:16px;margin:12px 0 18px}
+.bh-casting-views section{min-width:0}
+.bh-casting-views h3{font-size:14px;margin:0 0 8px}
+.bh-casting-views video,.bh-casting-views img{display:block;width:100%;border-radius:6px}
+.bh-casting-views video{aspect-ratio:16/9;background:#252525}
+.bh-casting-views img{max-height:560px;object-fit:contain}

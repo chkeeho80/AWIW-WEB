@@ -1,5 +1,15 @@
 """Export a compact preview, keeping the native procedural shader graphs intact."""
 import bpy
+from pathlib import Path
+
+NOTICE = Path(__file__).resolve().parents[1]/'public'/'media'/'location-tour'/'NOTICE'
+
+def embed_credits():
+    credit=bpy.data.texts.get('Asset credits') or bpy.data.texts.new('Asset credits')
+    credit.clear()
+    credit.write(NOTICE.read_text(encoding='utf8'))
+    credit.use_fake_user=True
+    return credit.as_string()
 
 def export_preview(path):
     # glTF supports PBR colors but cannot translate Blender Noise / Color Ramp nodes.
@@ -22,7 +32,7 @@ def export_preview(path):
                 for link in list(socket.links):
                     reconnect.append((tree, link.from_socket, socket))
                     tree.links.remove(link)
-        bpy.ops.export_scene.gltf(filepath=str(path), export_format='GLB', export_cameras=False,
+        bpy.ops.export_scene.gltf(filepath=str(path), export_format='GLB', export_copyright=embed_credits(), export_cameras=False,
                                   export_lights=False, export_apply=True, export_animations=False, export_extras=False)
     finally:
         for tree, source, target in reconnect:
