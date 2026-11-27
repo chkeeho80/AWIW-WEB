@@ -38,6 +38,25 @@ moving = animated(camera) or bool(camera.parent and animated(camera.parent))
 
 r = scene.render
 r.resolution_x, r.resolution_y, r.resolution_percentage = int(width), int(height), 100
+# A saved take keeps Cycles on the CPU (the take script leaves it so for editing), so a moving
+# camera's 192 frames rendered on the CPU took about nine minutes. Use the GPU when there is one.
+if r.engine == 'CYCLES':
+    try:
+        prefs = bpy.context.preferences.addons['cycles'].preferences
+        for kind in ('OPTIX', 'CUDA'):
+            try:
+                prefs.compute_device_type = kind
+                prefs.refresh_devices()
+            except TypeError:
+                continue
+            for device in prefs.devices:
+                device.use = device.type == kind
+            if any(device.use for device in prefs.devices):
+                scene.cycles.device = 'GPU'
+                break
+    except (KeyError, RuntimeError):
+        pass
+    print('PLATE_DEVICE', scene.cycles.device)
 r.image_settings.file_format = 'PNG'
 out.mkdir(parents=True, exist_ok=True)
 if moving:
