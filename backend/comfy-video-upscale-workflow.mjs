@@ -14,7 +14,9 @@ export const VIDEO_UPSCALE_RTX_QUALITIES = Object.freeze(['ULTRA', 'HIGHBITRATE_
 export const VIDEO_UPSCALE_RTX_LIMITS = Object.freeze({ ...VIDEO_UPSCALE_LIMITS,
   maxSide: 4096, maxPixels: 16777216, maxStagedBytes: 2 * 1024 ** 3,
   memoryEstimate: 'bounded sequential frames: source plus four output-size buffers' });
-export const videoUpscaleLimits = engine => engine === VIDEO_UPSCALE_RTX_ENGINE ? VIDEO_UPSCALE_RTX_LIMITS : VIDEO_UPSCALE_LIMITS;
+// SeedVR2 advertises its window rule so clients admit long ranges the same way the server splits them.
+const SEEDVR2_LIMITS = Object.freeze({ ...VIDEO_UPSCALE_LIMITS, windowOverlap: 8, minWindowFrames: 17 });
+export const videoUpscaleLimits = engine => engine === VIDEO_UPSCALE_RTX_ENGINE ? VIDEO_UPSCALE_RTX_LIMITS : SEEDVR2_LIMITS;
 const rtxProcessing = Object.freeze({ mode: 'streaming-frames', version: 1, backend: VIDEO_UPSCALE_RTX_VIDEO_NODE,
   nativeBackend: VIDEO_UPSCALE_RTX_NODE, imageEncoding: '8-bit RGB', framesInMemory: 1, canvasFit: 'contain-black' });
 export const videoUpscaleProcessing = engine => ({ ...(engine === VIDEO_UPSCALE_RTX_ENGINE ? rtxProcessing : VIDEO_UPSCALE_PROCESSING) });
@@ -195,14 +197,14 @@ export function inspectVideoUpscaleCatalog({ schemas = {}, systemStats } = {}) {
   const vae = vaes.find(value => leaf(value) === 'seedvr2_ema_vae_fp16.safetensors') || vaes[0] || '';
   const engine = { id: VIDEO_UPSCALE_RECIPE_ID, name: 'SeedVR2', engine: VIDEO_UPSCALE_RECIPE_ID, recipeId: VIDEO_UPSCALE_RECIPE_ID,
     ready: !missingNodes.length && Boolean(models.length && vaes.length), missingNodes, models, vaes,
-    defaults: { engine: VIDEO_UPSCALE_RECIPE_ID, model, vae, scale: 2, seed: 0 }, targetModes: ['2x'], limits: { ...VIDEO_UPSCALE_LIMITS, scales: [2], targetModes: ['2x'] },
+    defaults: { engine: VIDEO_UPSCALE_RECIPE_ID, model, vae, scale: 2, seed: 0 }, targetModes: ['2x'], limits: { ...SEEDVR2_LIMITS, scales: [2], targetModes: ['2x'] },
     reasonCode: missingNodes.includes(VIDEO_UPSCALE_NODE_ID) ? 'videoUpscaleAwiwNodes' : missingNodes.length ? 'videoUpscaleNodes' : !models.length ? 'videoUpscaleModel' : !vaes.length ? 'videoUpscaleVae' : '',
     reasonValues: missingNodes.length ? { nodes: [...missingNodes] } : {},
     reason: missingNodes.includes(VIDEO_UPSCALE_NODE_ID) ? 'Update the AWIW node pack for Upscale Studio video support.'
       : missingNodes.length ? `Update ComfyUI for compatible native video restoration nodes: ${missingNodes.join(', ')}.`
       : !models.length ? 'Choose an installed native SeedVR2 3B or 7B model.'
         : !vaes.length ? 'Install the explicitly named SeedVR2 VAE before restoring video.' : '',
-    nodeType: VIDEO_UPSCALE_NODE_ID, nodeMode: 'video', vaeMode: 'tiled', temporalWindows: false,
+    nodeType: VIDEO_UPSCALE_NODE_ID, nodeMode: 'video', vaeMode: 'tiled', temporalWindows: true,
     processing: { ...VIDEO_UPSCALE_PROCESSING }, audioHandledByFinalAssembly: true, documentation };
   const rtxMissing = ['LoadVideo', 'VideoTrim'].filter(type => !compatible(type, schemas[type]));
   if (!compatibleRtxVideo(schemas[VIDEO_UPSCALE_RTX_VIDEO_NODE])) rtxMissing.unshift(VIDEO_UPSCALE_RTX_VIDEO_NODE);
@@ -263,6 +265,9 @@ function normalize(settings, sourceVideo, catalog) {
   }
   const shape = videoUpscaleGeometry({ sourceWidth: sourceVideo.width, sourceHeight: sourceVideo.height, frames: sourceVideo.frameCount,
     fps: sourceVideo.fps, engine, target: selection.target });
+  // One native SeedVR2 call holds all of its frames; long clips arrive here already split into windows.
+  if (shape.windowFrames !== null && sourceVideo.frameCount > shape.windowFrames)
+    throw Object.assign(fail('video_upscale_memory_limit', 'One SeedVR2 call exceeds the upscaler working-set budget. Send a shorter range; the app splits long clips into overlapping windows.'), { statusCode: 413 });
   const { width, height } = shape, seed = settings.seed ?? 0;
   if (settings.width !== undefined && settings.width !== width || settings.height !== undefined && settings.height !== height
     || !Number.isSafeInteger(seed) || seed < 0 || seed > VIDEO_UPSCALE_LIMITS.maxSeed)

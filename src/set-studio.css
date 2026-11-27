@@ -197,6 +197,15 @@ button.ss-card:hover{border-color:var(--border-strong)}
 .rz-pair figcaption a{color:var(--accent-ink)}
 .rz-wait{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;aspect-ratio:16/9;color:#ddd;font-size:13px;text-align:center;padding:12px}
 .rz-wait small{color:#f2a3a3;font-size:12px}
+.rz-up{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-top:10px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface)}
+.rz-up>span{font-size:13px;font-weight:600;margin-right:auto}
+.rz-up .ss-error{flex-basis:100%;margin:0}
+.rz-up-btn{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:7px 14px;text-align:left;line-height:1.25}
+.rz-up-btn small{font-size:11.5px;font-weight:400;opacity:.8}
+.rz-up.is-busy>span:not(.ss-spinner){margin-right:0}
+.rz-up.is-busy .rz-bar{flex:1 1 160px;height:6px;border-radius:3px;background:var(--line-weak);overflow:hidden}
+.rz-up.is-busy .rz-bar i{display:block;height:100%;background:var(--accent);transition:width .4s}
+.rz-up.is-done .rz-chips{display:flex;gap:6px}
 .sh-path.is-blocked{stroke:#ff8a8a}
 .sh-ok{color:var(--success,#23714a);font-weight:600}
 .rz-acting{display:flex;flex-direction:column;gap:8px;min-width:0}

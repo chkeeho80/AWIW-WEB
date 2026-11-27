@@ -40,9 +40,12 @@ export function videoEditUpscaleStatus(state){
   const trim=state?.draft?.trim||{},range=Math.max(0,Math.min(trim.end??source?.duration??0,source?.duration??0)-(trim.start||0));
   const seconds=Math.min(state?.previewDuration??5,30,Math.max(0,range-Math.max(0,Math.min(state?.previewStart||0,range-.01))));
   const checkRange=duration=>{
-    const frames=Math.max(1,Math.round(duration*fps)),workingBytes=(rtx?1:frames)*3*4*(width*height+4*shape.width*shape.height);
+    const frames=Math.max(1,Math.round(duration*fps)),perFrame=3*4*(width*height+4*shape.width*shape.height);
+    // SeedVR2 runs long ranges in overlapping windows (4n+1 frames) that each fit the budget.
+    const fit=Number.isFinite(limits.maxWorkingBytes)?Math.floor(limits.maxWorkingBytes/perFrame):frames,span=limits.windowOverlap?(fit>=5?Math.floor((fit-1)/4)*4+1:0):frames;
+    const held=rtx?1:limits.windowOverlap?Math.min(frames,span):frames,workingBytes=held*perFrame,tooSmall=!rtx&&limits.windowOverlap&&span<frames&&span<(limits.minWindowFrames||17);
     return reason||!Number.isFinite(duration)||duration<=0||Number.isFinite(limits.maxDuration)&&duration>limits.maxDuration
-      ||Number.isFinite(limits.maxFrames)&&frames>limits.maxFrames||Number.isFinite(limits.maxWorkingBytes)&&workingBytes>limits.maxWorkingBytes?reason||tr('upscaleLimit'):'';
+      ||Number.isFinite(limits.maxFrames)&&frames>limits.maxFrames||tooSmall||Number.isFinite(limits.maxWorkingBytes)&&workingBytes>limits.maxWorkingBytes?reason||tr('upscaleLimit'):'';
   };
   const previewIssue=checkRange(seconds),exportIssue=checkRange(range),fullIssue=checkRange(source?.duration);
   const engineReady=Boolean(source?.id&&selection.environmentId&&state.upscaleEnvironmentId===selection.environmentId&&!state.upscaleLoading&&!state.upscaleError&&engine?.ready);

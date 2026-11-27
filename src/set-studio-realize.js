@@ -26,11 +26,12 @@ async function firstFrame(url){
   return canvas.toDataURL('image/png');
 }
 const roleOf=p=>[p.role,...(p.roles||[])].join(' ');
-const FINAL=['complete','completed','failed','error','interrupted','cancelled','missing'];
+const FINAL=['complete','completed','failed','error','interrupted','canceled','cancelled','missing'];
 
 export function createRealizePanel({e,t,fileUrl,signal,repaint}){
   const s={takeId:'',env:'',ready:null,characters:null,characterId:'',pictures:[],fullId:'',faceId:'',camera:'wide',
-    acting:null,actingQuery:'',actingResults:null,prompt:'',promptEdited:false,busy:false,step:'',error:'',jobs:[],status:{}};
+    acting:null,actingQuery:'',actingResults:null,prompt:'',promptEdited:false,busy:false,step:'',error:'',jobs:[],status:{},
+    upscalers:null,edits:{},upError:{}};
   let timer=0;
   const comfy=rest=>'/api/comfy/environments/'+encodeURIComponent(s.env)+'/'+rest;
 
@@ -41,6 +42,7 @@ export function createRealizePanel({e,t,fileUrl,signal,repaint}){
     try{
       if(!s.env){const envs=await call('/api/comfy/environments',{signal});const list=envs.items||envs;const pick=list.find(r=>r.currentForNewWork)||list.find(r=>r.defaultForNewWork)||list.find(r=>r.connection==='connected')||list[0];s.env=pick?.id||'';}
       if(s.env&&s.ready===null){const cat=await call(comfy('video/catalog'),{signal});s.ready=Boolean(cat.recipes?.find(r=>r.id==='fasth3-omni')?.available);}
+      if(s.env&&!s.upscalers){const cat=await call(comfy('video/upscale/catalog'),{signal}).catch(()=>null);s.upscalers=Object.fromEntries((cat?.engines||[]).map(x=>[x.id,x]));}
       if(!s.characters){const data=await call('/api/character-assets?limit=60',{signal});s.characters=(data.items||[]).filter(c=>!c.deletedAt&&!c.archived);}
     }catch(err){if(!signal.aborted)s.error=err.message;}
     s.prompt=defaultPrompt();repaint();refresh();
@@ -127,6 +129,43 @@ export function createRealizePanel({e,t,fileUrl,signal,repaint}){
     }catch(err){if(!signal.aborted)s.error=err.message;}
     finally{s.busy=false;s.step='';repaint();refresh();}
   }
+  // Finishing: the draft is upscaled through the video editor's own export (the same engines,
+  // limits and asset saving as Edit > Video). SeedVR2 restores detail; RTX VSR is a fast sharpen.
+  const saveRows=()=>{const all=read();all[s.takeId]=s.jobs;write(all);};
+  async function upscale(row,engine,take){
+    const job=s.status[row.id]||{},file=job.files?.find(f=>f.type==='output'&&/\.mp4$/i.test(f.filename));
+    const assetId=file&&job.assetRegistrations?.[file.index]?.assetId;
+    s.upError[row.id]='';
+    if(!assetId){s.upError[row.id]=t('생성 영상이 아직 자산에 등록되지 않았어요. 잠시 뒤 다시 눌러 주세요.','The generated video is not in Assets yet. Try again in a moment.');repaint();return;}
+    const info=s.upscalers?.[engine];
+    if(!info?.ready){s.upError[row.id]=t('이 업스케일러를 지금 쓸 수 없어요.','This upscaler is not available right now.');repaint();return;}
+    row.up={engine};repaint();
+    try{
+      const source=await call('/api/edit-video/sources',{signal,body:{assetId}});
+      const upscale=engine==='seedvr2'
+        ?{enabled:true,environmentId:row.env,engine,scale:2,target:'2x',model:info.defaults?.model||info.models?.[0]||'',vae:info.defaults?.vae||info.vaes?.[0]||''}
+        :{enabled:true,environmentId:row.env,engine,scale:2,target:'2x',quality:'ULTRA',strength:1};
+      const name=take.name+' · '+(row.character||t('실사화','Real'))+' · '+(engine==='seedvr2'?'SeedVR2':'RTX')+' 2×';
+      const {work}=await call('/api/edit-video/works',{signal,body:{name,sourceId:(source.source||source).id,settings:{output:{format:'mp4',quality:'high'},upscale}}});
+      const {job:edit}=await call('/api/edit-video/works/'+encodeURIComponent(work.id)+'/render',{signal,body:{expectedRevision:work.revision,requestId:crypto.randomUUID(),mode:'export'}});
+      row.up={engine,workId:work.id,jobId:edit.id,name};s.edits[edit.id]=edit;saveRows();
+    }catch(err){row.up=null;if(!signal.aborted)s.upError[row.id]=err.message;}
+    repaint();refresh();
+  }
+  const EDIT_FINAL=['succeeded','failed','canceled','cancelled','interrupted','missing'];
+  const editBusy=row=>{const job=row.up?.jobId?s.edits[row.up.jobId]:null;return Boolean(row.up)&&(!job||!EDIT_FINAL.includes(job.status)||job.status==='succeeded'&&!job.saved);};
+  async function refreshEdits(){
+    await Promise.all(s.jobs.filter(row=>row.up?.jobId).map(async row=>{
+      const known=s.edits[row.up.jobId];
+      if(known&&EDIT_FINAL.includes(known.status)&&(known.status!=='succeeded'||known.saved))return;
+      try{
+        let {job}=await call('/api/edit-video/jobs/'+encodeURIComponent(row.up.jobId),{signal});
+        // Keep the finished file in Assets next to the draft, like Edit > Video's save.
+        if(job.status==='succeeded'&&!job.saved)job=(await call('/api/edit-video/jobs/'+encodeURIComponent(job.id)+'/save',{signal,body:{name:row.up.name||'Set studio upscale'}})).job;
+        s.edits[row.up.jobId]=job;
+      }catch(err){if(!signal.aborted)s.edits[row.up.jobId]={status:'missing',error:{message:err.message}};}
+    }));
+  }
   async function refresh(){
     clearTimeout(timer);
     if(!s.jobs.length||signal.aborted)return;
@@ -136,11 +175,30 @@ export function createRealizePanel({e,t,fileUrl,signal,repaint}){
       try{const v=await call('/api/comfy/environments/'+encodeURIComponent(row.env)+'/video/jobs/'+encodeURIComponent(row.id),{signal});s.status[row.id]=v.job??v;}
       catch(err){s.status[row.id]={status:'missing',error:err.message};}
     }));
-    if(JSON.stringify(s.status)!==before)repaint();
-    if(s.jobs.some(row=>!FINAL.includes(s.status[row.id]?.status)))timer=setTimeout(refresh,5000);
+    const editsBefore=JSON.stringify(s.edits);
+    await refreshEdits();
+    if(JSON.stringify(s.status)!==before||JSON.stringify(s.edits)!==editsBefore)repaint();
+    const editing=s.jobs.some(editBusy);
+    if(editing||s.jobs.some(row=>!FINAL.includes(s.status[row.id]?.status)))timer=setTimeout(refresh,editing?3000:5000);
   }
   function close(){clearTimeout(timer);s.takeId='';}
 
+  function upBar(row,edit,upDone){
+    const failed=edit&&EDIT_FINAL.includes(edit.status)&&edit.status!=='succeeded';
+    const err=s.upError[row.id]||(failed?(edit.error?.message||t('업스케일이 실패했어요.','The upscale failed.')):'');
+    const engineName=row.up?.engine==='seedvr2'?'SeedVR2':'RTX';
+    if(upDone)return '<div class="rz-up is-done"><span>'+e(t('완성본이 자산에 저장됐어요','The finished video is saved in Assets')+' · '+engineName)+'</span><div class="rz-chips">'+
+      '<button type="button" class="ss-chip'+(row.showDraft?'':' is-on')+'" data-rz-view="up" data-rz-row="'+e(row.id)+'">'+t('완성본','Finished')+'</button>'+
+      '<button type="button" class="ss-chip'+(row.showDraft?' is-on':'')+'" data-rz-view="draft" data-rz-row="'+e(row.id)+'">'+t('초안','Draft')+'</button></div></div>';
+    if(row.up&&!failed){const pct=Math.round((edit?.progress||0)*100);
+      return '<div class="rz-up is-busy"><span class="ss-spinner"></span><span>'+e(engineName+' '+t('업스케일 중','upscaling')+(edit?' · '+pct+'%':'…'))+'</span><div class="rz-bar"><i style="width:'+pct+'%"></i></div></div>';}
+    const ok=id=>s.upscalers?.[id]?.ready;
+    const btn=(id,label,hint)=>'<button type="button" class="button rz-up-btn'+(id==='seedvr2'?' is-primary':'')+'" data-rz-upscale="'+id+'" data-rz-row="'+e(row.id)+'"'+(ok(id)?'':' disabled title="'+e(t('이 환경에서 준비되지 않았어요','Not ready in this environment'))+'"')+'><b>'+e(label)+'</b><small>'+e(hint)+'</small></button>';
+    return '<div class="rz-up"><span>'+e(t('완성본 만들기 · 2배','Finish · 2×'))+'</span>'+
+      btn('seedvr2',t('고화질 SeedVR2','Detail · SeedVR2'),t('8초에 약 5분 · 얼굴·피부 디테일 복원','about 5 min per 8 s · restores face and skin detail'))+
+      btn('rtx-vsr',t('빠르게 RTX','Fast · RTX'),t('8초에 약 15초 · 선명하게만','about 15 s per 8 s · sharpening only'))+
+      (err?'<p class="ss-error">'+e(err)+'</p>':'')+'</div>';
+  }
   function render(take,films){
     if(!films.length)return '';
     const head='<section class="rz"><header><h3>'+t('실사화','Make it real')+'</h3><p>'+e(t('촬영의 카메라로 블렌더가 빈 세트를 찍고, 영상 모델(FastH3)이 그 방에 캐릭터를 처음부터 그려 넣어요. 사진의 얼굴·몸·옷이 그대로 나오고, 연기 영상을 고르면 그 움직임을 따라요.','Blender films the empty set from the take’s camera, and the video model (FastH3) draws the character into that room from scratch: face, body and outfit from the pictures, movement from an optional acting clip.'))+'</p></header>';
@@ -163,10 +221,13 @@ export function createRealizePanel({e,t,fileUrl,signal,repaint}){
     const results=s.jobs.map(row=>{
       const job=s.status[row.id]||{},done=['complete','completed'].includes(job.status),failed=FINAL.includes(job.status)&&!done;
       const file=done?job.files?.find(f=>f.type==='output'&&/\.mp4$/i.test(f.filename)):null;
-      const label=done?t('완료','Done'):failed?t('실패','Failed')+(job.status==='interrupted'?' · '+t('ComfyUI가 중간에 멈췄어요','ComfyUI stopped midway'):''):t('만드는 중','Making');
+      const label=done?t('완료','Done'):/^cancel/.test(job.status)?t('취소됨','Canceled'):failed?t('실패','Failed')+(job.status==='interrupted'?' · '+t('ComfyUI가 중간에 멈췄어요','ComfyUI stopped midway'):''):t('만드는 중','Making');
+      const edit=row.up?.jobId?s.edits[row.up.jobId]:null,upDone=edit?.status==='succeeded'&&edit.saved&&edit.result?.url;
+      const shown=upDone&&!row.showDraft?{url:edit.result.url}:file;
+      const size=upDone&&!row.showDraft?(edit.result.width&&edit.result.height?edit.result.width+'×'+edit.result.height:t('2배','2×')):'832×544';
       return '<article class="rz-take"><div class="rz-pair"><figure><video controls muted preload="metadata" src="'+e(fileUrl(take.id,film(row.camera)))+'"></video><figcaption>'+t('블렌더 촬영 (대역)','Blender take (stand-in)')+'</figcaption></figure>'+
-        '<figure>'+(file?'<video controls muted preload="metadata" src="'+e(file.url)+'"></video>':'<div class="rz-wait">'+(!failed?'<span class="ss-spinner"></span>':'')+'<span>'+e(label)+'</span>'+(job.error?'<small>'+e(typeof job.error==='string'?job.error:JSON.stringify(job.error))+'</small>':'')+'</div>')+
-        '<figcaption>'+e(t('실사화','Real')+(row.character?' · '+row.character:''))+'</figcaption></figure></div></article>';
+        '<figure>'+(shown?'<video controls muted preload="metadata" src="'+e(shown.url)+'"></video>':'<div class="rz-wait">'+(!failed?'<span class="ss-spinner"></span>':'')+'<span>'+e(label)+'</span>'+(job.error?'<small>'+e(typeof job.error==='string'?job.error:JSON.stringify(job.error))+'</small>':'')+'</div>')+
+        '<figcaption>'+e(t('실사화','Real')+(row.character?' · '+row.character:'')+(done?' · '+size:''))+'</figcaption></figure></div>'+(done?upBar(row,edit,upDone):'')+'</article>';
     }).join('');
     return head+notReady+chars+pics+cams+acting+prompt+(s.error?'<p class="ss-error">'+e(s.error)+'</p>':'')+go+results+'</section>';
   }
@@ -179,6 +240,8 @@ export function createRealizePanel({e,t,fileUrl,signal,repaint}){
     if(el.dataset.rzActing){s.acting=s.actingResults?.find(v=>v.id===el.dataset.rzActing)||null;s.actingResults=null;if(!s.promptEdited)s.prompt=defaultPrompt();repaint();return true;}
     if(el.hasAttribute('data-rz-acting-clear')){s.acting=null;if(!s.promptEdited)s.prompt=defaultPrompt();repaint();return true;}
     if(el.hasAttribute('data-rz-start')){start(take);return true;}
+    if(el.dataset.rzUpscale){const row=s.jobs.find(r=>r.id===el.dataset.rzRow);if(row&&!editBusy(row)){row.up=null;upscale(row,el.dataset.rzUpscale,take);}return true;}
+    if(el.dataset.rzView){const row=s.jobs.find(r=>r.id===el.dataset.rzRow);if(row){row.showDraft=el.dataset.rzView==='draft';repaint();}return true;}
     return false;
   }
   function input(target){
