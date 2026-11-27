@@ -11,7 +11,9 @@ export const actorProfile=z.strictObject({
   jawWidth:finite.min(-1).max(1).default(.27),
   wardrobe:z.enum(['original','slate','umber']).default('original'),
   // mannequin: a plain gray stand-in (default). performer: the detailed CG athlete.
-  look:z.enum(['mannequin','performer']).default('mannequin')
+  look:z.enum(['mannequin','performer']).default('mannequin'),
+  // Body type of the stand-in: re-mixes the body's muscle and weight targets.
+  physique:z.enum(['slim','regular','athletic','big']).default('athletic')
 });
 const arkit=[
   'browDownLeft','browDownRight','browInnerUp','browOuterUpLeft','browOuterUpRight','cheekPuff','cheekSquintLeft','cheekSquintRight',
@@ -29,7 +31,11 @@ export const stageProfile=z.strictObject({
   actorId:z.uuid(),setId:z.uuid(),
   start:z.tuple([metres,metres]),seat:z.tuple([metres,metres,finite.min(.2).max(.85)]),via:z.tuple([metres,metres]).optional(),
   heading:finite.min(-360).max(360).default(0),sitAt:finite.min(3.5).max(6.1).default(5.45),smile:finite.min(0).max(1).optional(),gaze:finite.min(-1).max(1).optional(),speech:z.enum(['quiet','murmur']).optional(),face:faceClip.optional(),
-  look:z.enum(['mannequin','performer']).default('mannequin')
+  look:z.enum(['mannequin','performer']).default('mannequin'),
+  // Optional per-shoot height in metres; the saved stand-in is rescaled for this take only.
+  height:finite.min(1.5).max(2.12).optional(),
+  // The character the realization should dress the mannequin as (a Character Studio id).
+  characterId:z.string().regex(/^[A-Za-z0-9_-]{1,120}$/).optional()
 }).refine(v=>{const d=Math.hypot(v.start[0]-v.seat[0],v.start[1]-v.seat[1]);return d>=.8&&d<=4.2;},{message:'Place the start between 0.8 and 4.2 metres from the seat.'});
 export function validateActorInput(schema,input){
   const parsed=schema.safeParse(input);

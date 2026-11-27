@@ -5,6 +5,9 @@ from mathutils.bvhtree import BVHTree
 # Positions are metres. Heading points from the seat towards the actor's knees.
 seat=Vector(spec['seat']);start=Vector((*spec['start'],seat.z));forward=Vector((cos(math.radians(spec['heading'])),sin(math.radians(spec['heading'])),0))
 side=Vector((-forward.y,forward.x,0))
+if spec.get('height') and abs(spec['height']-rig['heightM'])>.001:
+    rig['standingScale']=rig['standingScale']*spec['height']/rig['heightM'];rig['heightM']=spec['height']
+    rig.scale=(rig['standingScale'],)*3;rig.location.z=-rig['sole']*rig['standingScale']
 height=rig['heightM'];scale=rig['standingScale'];sole=rig['sole']
 sit_frame=round(spec['sitAt']*24)+1
 stand=seat+forward*.46

@@ -36,7 +36,7 @@ export function createRealizePanel({e,t,fileUrl,signal,repaint}){
   let timer=0;
   const comfy=rest=>'/api/comfy/environments/'+encodeURIComponent(s.env)+'/'+rest;
 
-  async function open(takeId){
+  async function open(takeId,films,castId){
     if(s.takeId===takeId)return;
     clearTimeout(timer);
     Object.assign(s,{takeId,jobs:read()[takeId]||[],status:{},error:'',busy:false,step:'',promptEdited:false});
@@ -47,6 +47,7 @@ export function createRealizePanel({e,t,fileUrl,signal,repaint}){
       if(!s.characters){const data=await call('/api/character-assets?limit=60',{signal});s.characters=(data.items||[]).filter(c=>!c.deletedAt&&!c.archived);}
     }catch(err){if(!signal.aborted)s.error=err.message;}
     s.prompt=defaultPrompt();repaint();refresh();
+    if(castId&&s.characterId!==castId&&s.characters?.some(c=>c.id===castId))pickCharacter(castId);
   }
   // References: Video 1 = the take camera's empty set, Video 2 = the acting clip; for close shots a
   // wide still of the whole set is Picture 3 (the room map, so the model does not invent furniture

@@ -1561,19 +1561,19 @@
     },
     {
       "path": "src/set-studio-acting.js",
-      "sha256": "91bbfed227b9ab405fc39c454148a2a12dcee56b74acd1d9229de79b91e15e6d"
+      "sha256": "42359af0643cc4ff91d6828f56d1f94c0e4166735a846397e3816d125bb76189"
     },
     {
       "path": "src/set-studio-realize.js",
-      "sha256": "6e7c9ac780df7bdb9ce46805df9fad9115f3c9b7306af0c3965b9777c52bc659"
+      "sha256": "e8834aab0bed3a406bf96a86ea265b505823a75fbd8f1cb73d1fd385e9a8c5fe"
     },
     {
       "path": "src/set-studio-shoot.js",
-      "sha256": "02cfe0b598f6856827b8b61cfe8389a9134c16d146c97f564c707473fffce579"
+      "sha256": "6d4821ee581253f19c827c83764c6a1e3ba9e35db4eeb28071f464b223447d1e"
     },
     {
       "path": "src/set-studio.js",
-      "sha256": "6c65d82234caef964d046d1ba18ae5d78a3d7b53ae0921ecf6e369ddfc9e7aa5"
+      "sha256": "d4973948284859fd270dce07b10ca5a0166a3d303fbc8de8383c48a61b801c58"
     },
     {
       "path": "src/settings-layout-v2.js",
@@ -1860,7 +1860,7 @@
     {
       "path": "public/app/app.js",
       "size": 824864,
-      "sha256": "a8a3228a3abb5bb2eb54c6416acc9c6227ddb867182f893767f3be3cf33e101e"
+      "sha256": "7fa58786232f4187179692b1c2c51a30bb47a940efde09c5246fa310ec2ddefe"
     },
     {
       "path": "public/app/chunks/activity-TCCVG45S.js",
@@ -2358,9 +2358,9 @@
       "sha256": "df6a628fa0f65323016a02ab6a373a603de4f16a3da497d2fc2c688a9b7aeb97"
     },
     {
-      "path": "public/app/chunks/set-studio-DUNKAVCB.js",
-      "size": 73289,
-      "sha256": "799a7de5b2ddd57606ca97c8edb86d9ee1b9e99919963551afd004cb97801d07"
+      "path": "public/app/chunks/set-studio-72UKUCYW.js",
+      "size": 76335,
+      "sha256": "b628fe51001f58efd4b5e21e303948fe4e82ee8593d2c27a52e1231fcb5d210a"
     },
     {
       "path": "public/app/chunks/stock-video-settings-7XJEW3SN.js",
@@ -2694,7 +2694,7 @@
     "/src/production-assets.js": "/public/app/chunks/production-assets-2M2OZ374.js",
     "/src/prompts.js": "/public/app/chunks/prompts-G3BT5B4Z.js",
     "/src/route-preload.js": "/public/app/route-preload.js",
-    "/src/set-studio.js": "/public/app/chunks/set-studio-DUNKAVCB.js",
+    "/src/set-studio.js": "/public/app/chunks/set-studio-72UKUCYW.js",
     "/src/stock-video-settings.js": "/public/app/chunks/stock-video-settings-7XJEW3SN.js",
     "/src/synavique.js": "/public/app/chunks/synavique-QUCYODWB.js",
     "/src/utilities.js": "/public/app/chunks/utilities-IUMOKKUT.js",

@@ -162,6 +162,8 @@ export function createActingBible({e,t,signal,repaint}){
     try{await call('/api/gallery/batch',{signal,body:{ids:[id],action:'collection',collectionId:s.collectionId,mode:'remove'}});await reload();}
     catch(err){s.error=err.message;repaint();}
   }
+  // The tab count, without creating the collection on a plain visit.
+  async function peek(){if(opened||s.clips)return;try{s.clips=await actingClips(signal);}catch{}repaint(true);}
   function close(){clearTimeout(timer);}
 
   // ---------- render ----------
@@ -234,5 +236,5 @@ export function createActingBible({e,t,signal,repaint}){
     if(target.matches('[data-ab-query]')){s.importQuery=target.value;return true;}
     return false;
   }
-  return {open,close,render,click,input,count:()=>s.clips?.length??null,state:s};
+  return {open,peek,close,render,click,input,count:()=>s.clips?.length??null,state:s};
 }

@@ -117,7 +117,7 @@ export function createSetStudio({escapeHtml:e}){
     const c=counts(),rows=visible();
     const chips=tab==='place'?[['all',t('전체','All')],['house',t('집 전체','Whole houses')],['room',t('방·장면','Rooms & scenes')]].map(([v,l])=>'<button type="button" class="ss-chip'+(filter===v?' is-on':'')+'" data-filter="'+v+'">'+e(l)+'</button>').join(''):'';
     return '<div class="ss-top"><div class="ss-tabs" role="tablist">'+
-      [['place',t('장소','Places')],['actor',t('대역 배우','Stand-ins')],['acting',t('연기 바이블','Acting bible')],['take',t('촬영','Shoots')]].map(([v,l])=>'<button type="button" role="tab" aria-selected="'+(tab===v)+'" data-tab="'+v+'">'+e(l)+' <b>'+c[v]+'</b></button>').join('')+'</div></div>'+
+      [['place',t('장소','Places')],['acting',t('연기 바이블','Acting bible')],['take',t('촬영','Shoots')]].map(([v,l])=>'<button type="button" role="tab" aria-selected="'+(tab===v)+'" data-tab="'+v+'">'+e(l)+' <b>'+c[v]+'</b></button>').join('')+'</div></div>'+
       (tab==='acting'?bible.render():
       '<div class="ss-bar"><input class="ss-search" type="search" data-query value="'+e(query)+'" placeholder="'+e(t('이름으로 찾기','Find by name'))+'">'+chips+'<span class="ss-grow"></span><span class="ss-sort">'+t('최근 만든 순','Newest first')+'</span></div>'+
       (error?'<p class="ss-error" role="alert">'+e(error)+'</p>':'')+(creating?createForm():'')+
@@ -243,7 +243,7 @@ export function createSetStudio({escapeHtml:e}){
     }
     const item=detailId&&byId(detailId);
     host.innerHTML='<div class="ss">'+(item?(item.kind==='place'?placeDetail(item):mediaDetail(item)):list())+'</div>';
-    if(item){if(item.kind==='place'&&mode==='look'&&lookable()&&detail)startViewer();if(item.kind==='take'&&item.state==='ready'&&detail?.id===item.id)realize.open(item.id,takeFilms());}
+    if(item){if(item.kind==='place'&&mode==='look'&&lookable()&&detail)startViewer();if(item.kind==='take'&&item.state==='ready'&&detail?.id===item.id)realize.open(item.id,takeFilms(),detail.author?.characterId);}
     else if(tab==='acting')bible.open();
     else visible().forEach(root=>thumb(root.kind==='place'?face(root):root));
   }
@@ -271,14 +271,14 @@ export function createSetStudio({escapeHtml:e}){
   function mount(target){
     unmount();host=target;life=new AbortController();const opts={signal:life.signal};
     const params=new URLSearchParams(location.hash.split('?')[1]);
-    tab=['place','actor','acting','take'].includes(params.get('tab'))?params.get('tab'):'place';detailId=params.get('id');
+    tab=['place','acting','take'].includes(params.get('tab'))?params.get('tab'):'place';detailId=params.get('id');
     host.innerHTML='<div class="ss"><p class="ss-empty">'+t('세트장을 여는 중…','Opening Set studio…')+'</p></div>';
     shooting=false;
     realize=createRealizePanel({e,t,fileUrl,signal:life.signal,repaint:()=>{const node=host?.querySelector('.rz'),item=detailId&&byId(detailId);if(node&&item&&!shooting){const tpl=document.createElement('template');tpl.innerHTML=realize.render(item,takeFilms());node.replaceWith(tpl.content.firstElementChild||'');}}});
-    bible=createActingBible({e,t,signal:life.signal,repaint:()=>{const node=host?.querySelector('.ab');if(!node||shooting||detailId||tab!=='acting')return;
+    bible=createActingBible({e,t,signal:life.signal,repaint:countOnly=>{const count=host?.querySelector('[data-tab="acting"] b');if(count)count.textContent=bible.count()??'';if(countOnly)return;const node=host?.querySelector('.ab');if(!node||shooting||detailId||tab!=='acting')return;
       const focus=document.activeElement?.matches?.('[data-ab-custom],[data-ab-query]')?document.activeElement:null,key=focus&&[...focus.attributes].find(a=>a.name.startsWith('data-ab-'))?.name,pos=focus?.selectionStart;
       const tpl=document.createElement('template');tpl.innerHTML=bible.render();node.replaceWith(tpl.content.firstElementChild||'');
-      const count=host.querySelector('[data-tab="acting"] b');if(count)count.textContent=bible.count()??'';
+
       if(key){const again=host.querySelector('['+key+']');again?.focus();if(pos!=null)again?.setSelectionRange?.(pos,pos);}}});
     designer=createShootDesigner({e,t,api,fileUrl,signal:life.signal,repaint:()=>{if(shooting)paint();},
       thumbFor:item=>thumbs.get(item.id+'|'+item.cover),
@@ -339,7 +339,7 @@ export function createSetStudio({escapeHtml:e}){
     // Acting clips preview on hover.
     host.addEventListener('mouseover',ev=>{const v=ev.target.closest?.('video[data-ab-hover]');if(v&&v.paused)v.play().catch(()=>{});},opts);
     host.addEventListener('mouseout',ev=>{const v=ev.target.closest?.('video[data-ab-hover]');if(v&&!v.contains(ev.relatedTarget)){v.pause();}},opts);
-    load().catch(report);
+    load().catch(report);bible.peek();
   }
   function unmount(){clearTimeout(timer);designer?.close();realize?.close();bible?.close();haltViewer();life?.abort();life=null;if(host)host.innerHTML='';host=null;}
   return {mount,unmount};

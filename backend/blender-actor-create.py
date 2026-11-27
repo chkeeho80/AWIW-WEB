@@ -1,5 +1,50 @@
 import numpy as np
 rig.name=spec['name'];actor['actorId']=spec['actorId'];actor['identity']=json.dumps(spec,ensure_ascii=False)
+# Body type: re-mix the baked MPFB macro targets (average/max muscle x average/max weight). The
+# performer ships as the athletic mix; there is no minimum-weight target, so slim extrapolates the
+# heavy target slightly below zero.
+PHYSIQUES={
+  'slim':{'$md-universal-$ma-$yn-$av$mu-$av$wg':.78,'$md-universal-$ma-$yn-$av$mu-max$wg':-.32,'$md-universal-$ma-$yn-max$mu-$av$wg':.12,'$md-universal-$ma-$yn-max$mu-max$wg':0,
+          '$md-$ma-$yn-$av$mu-$av$wg-$id$pr':.25,'$md-$ma-$yn-max$mu-$av$wg-$id$pr':0,'$md-$ma-$yn-max$mu-max$wg-$id$pr':0,'muscle':0},
+  'regular':{'$md-universal-$ma-$yn-$av$mu-$av$wg':.62,'$md-universal-$ma-$yn-$av$mu-max$wg':.12,'$md-universal-$ma-$yn-max$mu-$av$wg':.2,'$md-universal-$ma-$yn-max$mu-max$wg':0,
+          '$md-$ma-$yn-$av$mu-$av$wg-$id$pr':.2,'$md-$ma-$yn-max$mu-$av$wg-$id$pr':.05,'$md-$ma-$yn-max$mu-max$wg-$id$pr':0,'muscle':.25},
+  'athletic':None,
+  'big':{'$md-universal-$ma-$yn-$av$mu-$av$wg':.05,'$md-universal-$ma-$yn-$av$mu-max$wg':.3,'$md-universal-$ma-$yn-max$mu-$av$wg':.2,'$md-universal-$ma-$yn-max$mu-max$wg':.45,
+          '$md-$ma-$yn-$av$mu-$av$wg-$id$pr':0,'$md-$ma-$yn-max$mu-$av$wg-$id$pr':.1,'$md-$ma-$yn-max$mu-max$wg-$id$pr':.2,'muscle':1}}
+mix=PHYSIQUES.get(spec.get('physique','athletic'))
+def mixed_shape():
+    base=np.empty(len(keys['Basis'].data)*3,dtype=np.float32);keys['Basis'].data.foreach_get('co',base);base=base.reshape(-1,3)
+    out=base.copy();buf=np.empty(base.size,dtype=np.float32)
+    for k in keys[1:]:
+        if k.mute or abs(k.value)<1e-6 or k.relative_key.name!='Basis':continue
+        k.data.foreach_get('co',buf);out+=k.value*(buf.reshape(-1,3)-base)
+    return out
+if mix:
+    before=mixed_shape()
+    for name,value in mix.items():
+        if name=='muscle':
+            for k in keys:
+                if k.name.endswith('-muscle-incr') or k.name.startswith('torso-muscle'):
+                    k.value=k.value*value
+            continue
+        if name in keys:
+            keys[name].slider_min=min(keys[name].slider_min,value);keys[name].value=value
+    bpy.context.view_layer.update()
+    from mathutils.kdtree import KDTree
+    delta=mixed_shape()-before;bw=body.matrix_world;b3=bw.to_3x3()
+    tree=KDTree(len(before))
+    for i,p in enumerate(before):tree.insert(bw@Vector(p.tolist()),i)
+    tree.balance()
+    for o in actor.all_objects:
+        if o.type!='MESH' or o is body or str(o.get('awiw_piece','')) not in ('training_kit','shoes05','short01'):continue
+        inv=o.matrix_world.inverted().to_3x3();ow=o.matrix_world
+        co=np.empty(len(o.data.vertices)*3,dtype=np.float32);o.data.vertices.foreach_get('co',co);co=co.reshape(-1,3)
+        for i,p in enumerate(co):
+            hits=tree.find_n(ow@Vector(p.tolist()),6)
+            w=np.array([1/(d+.004) for _,_,d in hits]);d=(np.array([delta[j] for _,j,_ in hits])*w[:,None]).sum(0)/w.sum()
+            co[i]+=np.array(inv@(b3@Vector(d.tolist())))
+        o.data.vertices.foreach_set('co',co.ravel());o.data.update()
+rig['physique']=spec.get('physique','athletic')
 # Fit head and jaw width across skin, all facial targets, accessories and the bind skeleton.
 eye_z=rig.data.bones['eye.L'].head_local.z
 jaw_z=rig.data.bones['jaw'].tail_local.z

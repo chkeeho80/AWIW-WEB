@@ -4,15 +4,31 @@
 // real cushion height and the start is checked against the floor.
 
 const WALK_SPEED=1.0; // metres per second for the approach, used to time the sit
+// The stand-in is a built-in gray mannequin: one per body type, rescaled to the shoot's height.
+// The character only decides which pictures the realization uses; its body type and height are
+// remembered per character because characters carry no measurements.
+export const PHYSIQUES=[['slim','마른 체형','Slim'],['regular','보통 체형','Regular'],['athletic','근육형','Athletic'],['big','큰 체격','Big']];
+export const presetName=physique=>'마네킹 · 남자 · '+(PHYSIQUES.find(p=>p[0]===physique)||PHYSIQUES[2])[1];
+const CAST='awiw.setstudio.cast.v1';
+const castMemory=()=>{try{return JSON.parse(localStorage.getItem(CAST)||'{}')||{};}catch{return {};}};
+const remember=(id,value)=>{try{const all=castMemory();all[id]=value;localStorage.setItem(CAST,JSON.stringify(all));}catch{}};
 
 export function createShootDesigner({e,t,api,fileUrl,thumbFor,signal,repaint,onFilmed}){
-  const s={setId:'',actorId:'',plan:null,planState:'idle',points:{},name:'',smile:'none',speech:'quiet',requestId:crypto.randomUUID(),sending:false,error:''};
+  const s={setId:'',actorId:'',plan:null,planState:'idle',points:{},name:'',requestId:crypto.randomUUID(),sending:false,error:'',
+    characters:null,characterId:'',physique:'athletic',heightCm:182,presets:[]};
   let pollTimer=0;
 
-  function open({setId='',actorId=''}){
-    Object.assign(s,{setId,actorId,plan:null,planState:'idle',points:{},name:'',error:'',requestId:crypto.randomUUID(),sending:false});
+  function open({setId=''}){
+    Object.assign(s,{setId,plan:null,planState:'idle',points:{},name:'',error:'',requestId:crypto.randomUUID(),sending:false});
     if(setId)loadPlan();
+    if(!s.characters)fetch('/api/character-assets?limit=60',{signal}).then(r=>r.json()).then(v=>{s.characters=((v.data??v).items||[]).filter(c=>!c.deletedAt&&!c.archived);repaint();}).catch(()=>{s.characters=[];});
   }
+  function cast(id){
+    s.characterId=id;const known=id&&castMemory()[id];
+    if(known){s.physique=known.physique;s.heightCm=known.heightCm;}
+    s.requestId=crypto.randomUUID();repaint();
+  }
+  const standIn=()=>s.presets.find(a=>a.name===presetName(s.physique));
   function close(){clearTimeout(pollTimer);}
 
   async function loadPlan(){
@@ -67,8 +83,8 @@ export function createShootDesigner({e,t,api,fileUrl,thumbFor,signal,repaint,onF
   const viaCurve=v=>{const {start,stand}=frame(),c=[(8*v[0]-start[0]-stand[0])/6,(8*v[1]-start[1]-stand[1])/6];return [start,c,c,stand];};
   const sample=(curve,n=60)=>Array.from({length:n+1},(_,k)=>bezier(...curve,k/n));
   // Body clearance: a point is open floor when nothing within 0.15 m stands higher than 15 cm.
-  function open(p){for(const dx of [-.15,0,.15])for(const dy of [-.15,0,.15]){const h=heightAt([p[0]+dx,p[1]+dy]);if(h===null||h>.15)return false;}return true;}
-  function clear(points){const end=points.at(-1);return points.every(p=>dist(p,end)<.5||open(p));}
+  function walkable(p){for(const dx of [-.15,0,.15])for(const dy of [-.15,0,.15]){const h=heightAt([p[0]+dx,p[1]+dy]);if(h===null||h>.15)return false;}return true;}
+  function clear(points){const end=points.at(-1);return points.every(p=>dist(p,end)<.5||walkable(p));}
   const length=points=>points.slice(1).reduce((n,p,i)=>n+dist(p,points[i]),0);
   let routeKey='',routeMemo=null;
   function route(){
@@ -80,7 +96,7 @@ export function createShootDesigner({e,t,api,fileUrl,thumbFor,signal,repaint,onF
     // Try via points on a 0.1 m lattice around the room, shortest clear walk first.
     const [x0,y0,x1,y1]=s.plan.bounds;let best=null;
     for(let x=x0+.15;x<x1;x+=.1)for(let y=y0+.15;y<y1;y+=.1){
-      const v=[x,y];if(!open(v))continue;
+      const v=[x,y];if(!walkable(v))continue;
       const points=sample(viaCurve(v),48),walk=length(points);
       if(walk>(best?.walk??Infinity)||walk>6)continue;
       if(clear(points))best={points,via:v,walk};
@@ -98,13 +114,13 @@ export function createShootDesigner({e,t,api,fileUrl,thumbFor,signal,repaint,onF
     const heading=Math.atan2(face[1]-seat[1],face[0]-seat[0])*180/Math.PI;
     const sitAt=Math.min(6.1,Math.max(3.5,1.4+d/WALK_SPEED));
     // The stand-in is a mannequin: expression and speech belong to the realization prompt.
-    const out={actorId:s.actorId,setId:s.setId,start:start.map(round),seat:[...seat.map(round),round(heightAt(seat))],heading:round(heading),sitAt:round(sitAt),look:'mannequin'};
+    const out={actorId:standIn()?.id,setId:s.setId,start:start.map(round),seat:[...seat.map(round),round(heightAt(seat))],heading:round(heading),sitAt:round(sitAt),look:'mannequin',height:s.heightCm/100,...(s.characterId?{characterId:s.characterId}:{})};
     if(r?.via)out.via=r.via;
     return out;
   }
   const round=n=>Math.round(n*100)/100;
   const next=()=>!s.points.start?'start':!s.points.seat?'seat':!s.points.face?'face':null;
-  const ready=()=>Boolean(s.setId&&s.actorId&&s.plan&&!next()&&!checks().length);
+  const ready=()=>Boolean(s.setId&&standIn()&&s.heightCm>=150&&s.heightCm<=212&&s.plan&&!next()&&!checks().length);
 
   // ---------- render ----------
   function option(item,on,attr){
@@ -128,13 +144,14 @@ export function createShootDesigner({e,t,api,fileUrl,thumbFor,signal,repaint,onF
       '<div class="sh-plan-bar"><span class="sh-hint">'+e(hint)+'</span><button type="button" class="button" data-shoot="clear"'+(start?'':' disabled')+'>'+t('지우기','Clear')+'</button></div></div>';
   }
   function render(places,actors){
+    s.presets=actors;
     const problems=s.plan?checks():[];
     const walk=route(),d=walk?length(walk.points):s.points.start&&s.points.seat?dist(s.points.start,s.points.seat):0;
     const chip=(name,value,label)=>'<button type="button" class="ss-chip'+(s[name]===value?' is-on':'')+'" data-shoot-'+name+'="'+value+'">'+e(label)+'</button>';
     return '<div class="ss-detail-head"><button type="button" class="ss-back" data-act="back">← '+t('세트장','Set studio')+'</button><h2>'+t('새 촬영','New shoot')+'</h2><span class="ss-grow"></span></div>'+
       '<div class="sh"><div class="sh-steps">'+
         '<section><h3><b>1</b>'+t('어디서','Where')+'</h3><div class="sh-opts">'+(places.length?places.map(p=>option(p,p.id===s.setId,'data-shoot-set')).join(''):'<p class="ss-empty">'+t('준비된 장소가 없어요.','No finished places.')+'</p>')+'</div></section>'+
-        '<section><h3><b>2</b>'+t('누가 (대역 배우)','Who (stand-in)')+'</h3><div class="sh-opts">'+(actors.length?actors.map(a=>option(a,a.id===s.actorId,'data-shoot-actor')).join(''):'<p class="ss-empty">'+t('대역 배우를 먼저 만들어 주세요.','Make a stand-in first.')+'</p>')+'</div></section>'+
+        '<section><h3><b>2</b>'+t('누가','Who')+'</h3>'+castView()+'</section>'+
         '<section><h3><b>3</b>'+t('동선','Blocking')+'</h3><p class="sh-note">'+e(t('오른쪽 평면도에서 출발 → 앉을 곳 → 바라볼 쪽 순서로 클릭해요. 걷기·돌기·앉기 동작은 실제 모션 캡처로 자동으로 이어져요.','Click start → seat → facing on the plan. Walking, turning and sitting come from real motion capture.'))+'</p>'+
           (d?'<p class="sh-note">'+e(t('걷는 거리 '+d.toFixed(1)+'m · 약 '+Math.round(1.4+d/WALK_SPEED)+'초에 앉아요','Walk '+d.toFixed(1)+' m · sits at about '+Math.round(1.4+d/WALK_SPEED)+' s'))+'</p>':'')+
           problems.map(p=>'<p class="ss-error">'+e(p)+'</p>').join('')+(s.plan?cautions():[]).map(p=>'<p class="sh-caution">'+e(p)+'</p>').join('')+(s.plan?notes():[]).map(p=>'<p class="sh-note sh-ok">'+e(p)+'</p>').join('')+'</section>'+
@@ -145,12 +162,21 @@ export function createShootDesigner({e,t,api,fileUrl,thumbFor,signal,repaint,onF
       '</div>'+planView()+'</div>';
   }
 
+  function castView(){
+    const person=c=>'<button type="button" class="rz-char'+(c.id===s.characterId?' is-on':'')+'" data-shoot-character="'+e(c.id)+'">'+(c.canonical?.thumbnailUrl?'<img alt="" src="'+e(c.canonical.thumbnailUrl)+'">':'')+e(c.name)+'</button>';
+    const people=s.characters===null?'<span class="ss-empty">'+t('불러오는 중…','Loading…')+'</span>':
+      '<button type="button" class="rz-char'+(!s.characterId?' is-on':'')+'" data-shoot-character="">'+t('정하지 않음','Not yet')+'</button>'+s.characters.map(person).join('');
+    const body=PHYSIQUES.map(([v,ko,en])=>{const ok=s.presets.some(a=>a.name===presetName(v));return '<button type="button" class="ss-chip'+(s.physique===v?' is-on':'')+'" data-shoot-physique="'+v+'"'+(ok?'':' disabled title="'+e(t('이 체형 마네킹을 준비하는 중이에요','This body type is still being prepared'))+'"')+'>'+e(t(ko,en))+'</button>';}).join('');
+    return '<div class="sh-cast"><div class="sh-cast-row"><span>'+t('캐릭터','Character')+'</span><div class="rz-chips">'+people+'</div></div>'+
+      '<div class="sh-cast-row"><span>'+t('체형','Body')+'</span><div class="rz-chips">'+body+'</div></div>'+
+      '<div class="sh-cast-row"><span>'+t('키','Height')+'</span><label class="sh-height"><input type="number" min="150" max="212" step="1" data-shoot-height value="'+s.heightCm+'"> cm</label></div>'+
+      '<p class="sh-note">'+e(t('촬영에는 회색 마네킹이 서요. 캐릭터는 실사화할 때 사진으로 입혀지고, 고른 체형과 키는 이 캐릭터에 기억돼요.','A gray mannequin stands in for the shoot. The character is put on from pictures at realization; the body type and height are remembered for this character.'))+'</p></div>';
+  }
   // ---------- events ----------
   function click(el,ev){
     if(el.dataset.shootSet!==undefined){s.setId=el.dataset.shootSet;s.points={};loadPlan();return true;}
-    if(el.dataset.shootActor!==undefined){s.actorId=el.dataset.shootActor;repaint();return true;}
-    if(el.dataset.shootSmile){s.smile=el.dataset.shootSmile;repaint();return true;}
-    if(el.dataset.shootSpeech){s.speech=el.dataset.shootSpeech;repaint();return true;}
+    if(el.dataset.shootCharacter!==undefined){cast(el.dataset.shootCharacter);return true;}
+    if(el.dataset.shootPhysique){s.physique=el.dataset.shootPhysique;if(s.characterId)remember(s.characterId,{physique:s.physique,heightCm:s.heightCm});s.requestId=crypto.randomUUID();repaint();return true;}
     if(el.dataset.shoot==='clear'){s.points={};s.requestId=crypto.randomUUID();repaint();return true;}
     if(el.dataset.shoot==='film'){film();return true;}
     return false;
@@ -161,7 +187,9 @@ export function createShootDesigner({e,t,api,fileUrl,thumbFor,signal,repaint,onF
     const step=next();if(!step)return;
     s.points[step]=p;s.requestId=crypto.randomUUID();repaint();
   }
-  function input(target){if(target.matches('[data-shoot-name]')){s.name=target.value;s.requestId=crypto.randomUUID();const go=target.closest('.sh')?.querySelector('[data-shoot="film"]');if(go)go.disabled=!(ready()&&s.name.trim()&&!s.sending);return true;}return false;}
+  function input(target){
+    if(target.matches('[data-shoot-height]')){const v=Math.round(Number(target.value));if(v>=150&&v<=212){s.heightCm=v;if(s.characterId)remember(s.characterId,{physique:s.physique,heightCm:v});s.requestId=crypto.randomUUID();}const go=target.closest('.sh')?.querySelector('[data-shoot="film"]');if(go)go.disabled=!(ready()&&s.name.trim()&&!s.sending);return true;}
+    if(target.matches('[data-shoot-name]')){s.name=target.value;s.requestId=crypto.randomUUID();const go=target.closest('.sh')?.querySelector('[data-shoot="film"]');if(go)go.disabled=!(ready()&&s.name.trim()&&!s.sending);return true;}return false;}
   async function film(){
     if(!ready()||!s.name.trim()||s.sending)return;
     s.sending=true;s.error='';repaint();
