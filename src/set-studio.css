@@ -255,3 +255,6 @@ button.ss-card:hover{border-color:var(--border-strong)}
 .ss-media .ss-guide{grid-column:1/-1;max-width:960px}
 .ss-media .ss-guide video{width:100%;aspect-ratio:832/544;background:#1b1b1f}
 .ss-media .ss-guide .ss-progress{aspect-ratio:832/544;justify-content:center}
+
+/* Place detail: the shoots filmed there */
+.ss-place-shoots{margin-top:22px}

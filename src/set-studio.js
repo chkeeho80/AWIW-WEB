@@ -49,7 +49,8 @@ export function createSetStudio({escapeHtml:e}){
     const words=query.trim().toLowerCase();
     return items.filter(item=>item.kind===tab&&(tab!=='place'||rootOf(item).id===item.id)
       &&(!words||(item.kind==='place'?groupOf(item):[item]).some(member=>member.name.toLowerCase().includes(words)))
-      &&(tab!=='place'||filter==='all'||(filter==='house'?item.floors>0&&item.interior!=='room-study':!(item.floors>0&&item.interior!=='room-study'))));
+      &&(tab!=='place'||filter==='all'||(filter==='house'?item.floors>0&&item.interior!=='room-study':!(item.floors>0&&item.interior!=='room-study')))
+      &&(tab!=='take'||filter==='all'||placeOf(item)?.id===filter));
   }
   const counts=()=>({place:items.filter(i=>i.kind==='place'&&rootOf(i).id===i.id).length,actor:items.filter(i=>i.kind==='actor').length,acting:bible?.count()??'',take:items.filter(i=>i.kind==='take').length});
   const stateLabel=item=>t(...(STATE[item.state]||[item.state,item.state]));
@@ -92,14 +93,15 @@ export function createSetStudio({escapeHtml:e}){
   function card(root){
     const versions=root.kind==='place'?versionsOf(root).length:0,item=root.kind==='place'?face(root):root;
     const title=versions?family(root):root.name;
-    const sub=[kindLabel(item),versions?t('버전 '+(versions+1),(versions+1)+' versions'):''].filter(Boolean).join(' · ');
+    const where=item.kind==='take'?placeOf(item):null;
+    const sub=item.kind==='take'?(where?(versionsOf(where).length?family(where):where.name):t('장소 정보 없음','No place recorded')):[kindLabel(item),versions?t('버전 '+(versions+1),(versions+1)+' versions'):''].filter(Boolean).join(' · ');
     return '<button type="button" class="ss-card" data-open="'+e(item.id)+'">'+cover(item)+
       '<span class="ss-state '+stateClass(item)+'">'+e(stateLabel(item))+'</span>'+(badge(item)?'<span class="ss-badge">'+e(badge(item))+'</span>':'')+'</div>'+
       '<span class="ss-card-meta"><strong>'+e(title)+'</strong><span>'+e(sub)+'</span></span></button>';
   }
   function addCard(){
     if(tab==='actor')return '<div class="ss-card ss-add"><strong>'+t('새 대역 배우','New stand-in actor')+'</strong><p>'+t('캐릭터와 체격(키·어깨·다리 길이)을 맞춘 3D 대역이에요. 얼굴은 실사화 단계에서 캐릭터 사진으로 그려요.','A 3D stand-in matched to your character’s build. The face comes from the character’s pictures when the shot is made real.')+'</p><a class="button" href="#director/blender?start=new-actor">'+t('대역 배우 만들기','Make a stand-in')+'</a></div>';
-    if(tab==='take')return '<div class="ss-card ss-add"><strong>'+t('새 촬영','New shoot')+'</strong><p>'+t('장소와 대역 배우를 골라 동선과 카메라를 정해 찍어요.','Choose a place and a stand-in, then set the blocking and cameras.')+'</p><button type="button" class="button is-primary" data-act="shoot">'+t('촬영 시작','Start a shoot')+'</button></div>';
+    if(tab==='take'){const place=filter!=='all'&&byId(filter);return '<div class="ss-card ss-add"><strong>'+t('새 촬영','New shoot')+'</strong><p>'+t('장소를 고르고, 누가 어떤 동선으로 걷고 앉을지 평면도에서 정해요.','Choose a place, then set who walks and sits where on the plan.')+'</p><button type="button" class="button is-primary" data-act="shoot"'+(place?' data-set="'+e(face(place).id)+'"':'')+'>'+t('촬영 시작','Start a shoot')+'</button></div>';}
     return '<div class="ss-card ss-add"><strong>'+t('새 장소 만들기','Make a new place')+'</strong>'+
       '<button type="button" class="ss-way" data-act="create">'+t('설명으로','From a description')+'<small>'+t('"햇살 드는 서울 원룸"','“A sunny Seoul studio flat”')+'</small></button>'+
       '<span class="ss-way is-soon">'+t('사진으로','From photos')+'<small>'+t('준비 중','Coming soon')+'</small></span>'+
@@ -116,32 +118,24 @@ export function createSetStudio({escapeHtml:e}){
   }
   function list(){
     const c=counts(),rows=visible();
-    const chips=tab==='place'?[['all',t('전체','All')],['house',t('집 전체','Whole houses')],['room',t('방·장면','Rooms & scenes')]].map(([v,l])=>'<button type="button" class="ss-chip'+(filter===v?' is-on':'')+'" data-filter="'+v+'">'+e(l)+'</button>').join(''):'';
+    const chip=([v,l])=>'<button type="button" class="ss-chip'+(filter===v?' is-on':'')+'" data-filter="'+e(v)+'">'+e(l)+'</button>';
+    const takePlaces=tab==='take'?[...new Map(items.filter(i=>i.kind==='take').map(placeOf).filter(Boolean).map(p=>[p.id,p])).values()]:[];
+    const chips=tab==='place'?[['all',t('전체','All')],['house',t('집 전체','Whole houses')],['room',t('방·장면','Rooms & scenes')]].map(chip).join('')
+      :tab==='take'?[['all',t('최근 촬영','Recent')],...takePlaces.map(p=>[p.id,versionsOf(p).length?family(p):p.name])].map(chip).join(''):'';
     return '<div class="ss-top"><div class="ss-tabs" role="tablist">'+
       [['place',t('장소','Places')],['acting',t('연기 바이블','Acting bible')],['take',t('촬영','Shoots')]].map(([v,l])=>'<button type="button" role="tab" aria-selected="'+(tab===v)+'" data-tab="'+v+'">'+e(l)+' <b>'+c[v]+'</b></button>').join('')+'</div></div>'+
       (tab==='acting'?bible.render():
       '<div class="ss-bar"><input class="ss-search" type="search" data-query value="'+e(query)+'" placeholder="'+e(t('이름으로 찾기','Find by name'))+'">'+chips+'<span class="ss-grow"></span><span class="ss-sort">'+t('최근 만든 순','Newest first')+'</span></div>'+
       (error?'<p class="ss-error" role="alert">'+e(error)+'</p>':'')+(creating?createForm():'')+
-      (tab==='take'?takeSections(rows):'<div class="ss-grid">'+rows.map(card).join('')+addCard()+'</div>')+
+      '<div class="ss-grid">'+(tab==='take'&&filter==='all'?rows.slice(0,12):rows).map(card).join('')+addCard()+'</div>'+
+      (tab==='take'&&filter==='all'&&rows.length>12?'<p class="ss-empty">'+e(t('최근 12개만 보여요. 위에서 장소를 고르면 그 장소의 촬영이 모두 나와요.','Showing the 12 most recent. Pick a place above to see all of its shoots.'))+'</p>':'')+
       (rows.length?'':'<p class="ss-empty">'+e(query?t('찾는 항목이 없어요.','Nothing matches.'):t('아직 없어요.','Nothing here yet.'))+'</p>'));
   }
-  // Shoots are found by where they were filmed: one section per place, newest place first.
+  // Shoots are found by where they were filmed.
   function placeOf(item){
     let node=item,guard=0;
     while(node&&node.kind!=='place'&&node.sourceId&&guard++<20)node=byId(node.sourceId);
     return node?.kind==='place'?rootOf(node):null;
-  }
-  function takeSections(rows){
-    const groups=new Map();
-    for(const take of rows){const place=placeOf(take),key=place?.id||'';if(!groups.has(key))groups.set(key,{place,takes:[]});groups.get(key).takes.push(take);}
-    const actors=take=>{let node=take,guard=0;while(node&&!node.actorId&&node.sourceId&&guard++<20)node=byId(node.sourceId);return node?.actorId?byId(node.actorId):null;};
-    return [...groups.values()].map(({place,takes})=>{
-      const cast=[...new Set(takes.map(actors).filter(Boolean))].map(actor=>actor.name);
-      const title=place?(versionsOf(place).length?family(place):place.name):t('장소 정보 없음','No place recorded');
-      return '<section class="ss-section"><header>'+(place?'<button type="button" class="ss-section-place" data-open="'+e(face(place).id)+'">'+e(title)+'</button>':'<strong>'+e(title)+'</strong>')+
-        '<span>'+e(t('촬영 '+takes.length,plural(takes.length,'shoot','shoots')))+(cast.length?' · '+e(cast.join(', ')):'')+'</span></header>'+
-        '<div class="ss-grid">'+takes.map(card).join('')+'</div></section>';
-    }).join('')+'<div class="ss-grid">'+addCard()+'</div>';
   }
 
   // ---------- detail ----------
@@ -189,7 +183,14 @@ export function createSetStudio({escapeHtml:e}){
         '<div class="ss-revise-row"><label><span>'+t('맡길 AI','AI')+'</span><select data-revise-provider>'+PROVIDERS.map(([v,l])=>'<option value="'+v+'"'+(v===revise.provider?' selected':'')+'>'+l+'</option>').join('')+'</select></label><button class="button is-primary" type="submit"'+(sending?' disabled':'')+'>'+t('새 버전 만들기','Make a new version')+'</button></div></form>':'')+
       (item.error?'<p class="ss-error">'+e(item.error)+'</p>':'')+
       '<div class="ss-advanced"><a class="button" download href="'+e(fileUrl(item.id,'house.blend'))+'">.blend '+t('받기','download')+'</a><a class="button" href="#director/blender?house='+e(item.id)+'">'+t('블렌더 화면에서 열기','Open in Blender workspace')+'</a></div>'+
-      '</aside></div>';
+      '</aside></div>'+placeShoots(root);
+  }
+  // The shoots filmed in a place, whichever of its versions they used.
+  const shootsIn=root=>items.filter(i=>i.kind==='take'&&placeOf(i)?.id===root.id);
+  function placeShoots(root){
+    const takes=shootsIn(root);
+    return '<section class="ss-section ss-place-shoots"><header><strong>'+t('이 장소의 촬영','Shoots in this place')+'</strong><span>'+e(t('촬영 '+takes.length,plural(takes.length,'shoot','shoots')))+'</span></header>'+
+      (takes.length?'<div class="ss-grid">'+takes.map(card).join('')+'</div>':'<p class="ss-empty">'+t('아직 이 장소에서 찍은 촬영이 없어요. 위의 \'이 장소에서 촬영\'으로 시작해요.','No shoots here yet. Start one with “Shoot in this place” above.')+'</p>')+'</section>';
   }
   // The shoot's blocking guide (empty set + pillar). Start it once the take is ready.
   async function watchGuide(id){
@@ -266,7 +267,7 @@ export function createSetStudio({escapeHtml:e}){
     }
     const item=detailId&&byId(detailId);
     host.innerHTML='<div class="ss">'+(item?(item.kind==='place'?placeDetail(item):mediaDetail(item)):list())+'</div>';
-    if(item){if(item.kind==='place'&&mode==='look'&&lookable()&&detail)startViewer();if(item.kind==='take'&&item.state==='ready'&&detail?.id===item.id){realize.open(item.id,takeFilms(),detail.author?.characterId);if(guide.id!==item.id||!guide.ready&&!guideTimer)watchGuide(item.id);}}
+    if(item){if(item.kind==='place')shootsIn(rootOf(item)).forEach(thumb);if(item.kind==='place'&&mode==='look'&&lookable()&&detail)startViewer();if(item.kind==='take'&&item.state==='ready'&&detail?.id===item.id){realize.open(item.id,takeFilms(),detail.author?.characterId);if(guide.id!==item.id||!guide.ready&&!guideTimer)watchGuide(item.id);}}
     else if(tab==='acting')bible.open();
     else visible().forEach(root=>thumb(root.kind==='place'?face(root):root));
   }
