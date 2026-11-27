@@ -29,7 +29,7 @@ export function createSetStudio({escapeHtml:e}){
   let detail=null,detailId=null,still=null,mode='look',light='day',panoIndex=0,viewer=null,viewerLife=null;
   let creating=false,form={name:'',brief:'',provider:'codex'},requestId=crypto.randomUUID(),revise={brief:'',provider:'codex'},reviseId=crypto.randomUUID(),sending=false;
   const thumbs=new Map(),loadingThumbs=new Set();
-  let shooting=false,designer=null,realize=null,bible=null;
+  let shooting=false,designer=null,realize=null,bible=null,guide={id:'',ready:false,running:false,error:''},guideTimer=0;
   const takeFilms=()=>(model().exports||[]).map((name,i)=>({name,file:'export-'+i+'.bin'})).filter(f=>isFilm(f.name));
 
   const byId=id=>items.find(item=>item.id===id);
@@ -190,6 +190,27 @@ export function createSetStudio({escapeHtml:e}){
       '<div class="ss-advanced"><a class="button" download href="'+e(fileUrl(item.id,'house.blend'))+'">.blend '+t('받기','download')+'</a><a class="button" href="#director/blender?house='+e(item.id)+'">'+t('블렌더 화면에서 열기','Open in Blender workspace')+'</a></div>'+
       '</aside></div>';
   }
+  // The shoot's blocking guide (empty set + pillar). Start it once the take is ready.
+  async function watchGuide(id){
+    clearTimeout(guideTimer);
+    if(guide.id!==id)guide={id,ready:false,running:false,error:''};
+    try{
+      let g=await api('/'+encodeURIComponent(id)+'/guide?camera=wide',life.signal);
+      if(!g.ready&&!g.running)g=await api('/'+encodeURIComponent(id)+'/guide',life.signal,{camera:'wide'});
+      if(guide.id!==id)return;
+      guide.ready=Boolean(g.ready);guide.running=!g.ready;
+    }catch(err){if(guide.id===id)guide.error=err.message;}
+    const node=host?.querySelector('[data-guide-slot]');
+    if(node&&detailId===id){const tpl=document.createElement('template');tpl.innerHTML=guideView(id);node.replaceWith(tpl.content.firstElementChild);}
+    if(guide.id===id&&!guide.ready&&!guide.error&&detailId===id)guideTimer=setTimeout(()=>watchGuide(id),4000);
+  }
+  function guideView(id){
+    const label=t('동선 안내 영상','Blocking guide');
+    if(guide.id===id&&guide.ready)return '<figure data-guide-slot class="ss-guide"><video controls preload="metadata" src="'+e(fileUrl(id,'guide-wide.mp4'))+'"></video><figcaption>'+e(label)+' · '+t('회색 기둥이 계획한 동선과 앉는 순간을 보여줘요. 실사화는 이 영상을 따라가요.','The gray pillar shows the planned path and the moment he sits; the realization follows it.')+'</figcaption></figure>';
+    if(guide.id===id&&guide.error)return '<figure data-guide-slot class="ss-guide"><p class="ss-error">'+e(guide.error)+'</p></figure>';
+    return '<figure data-guide-slot class="ss-guide"><div class="ss-progress"><span class="ss-spinner" aria-hidden="true"></span><div><strong>'+t('동선 안내 영상을 만드는 중','Making the blocking guide')+'</strong><span>'+t('블렌더 3~4분','About 3–4 minutes in Blender')+'</span></div></div><figcaption>'+e(label)+'</figcaption></figure>';
+  }
+  const MOMENTS={'moment-1-start':['출발','Start'],'moment-2-turn':['돌기','Turn'],'moment-3-sit':['앉기','Sit'],'moment-4-seated':['앉은 뒤','Seated'],stage:['대표 장면','Key frame']};
   function mediaDetail(item){
     const exports=model().exports||[];
     const films=exports.map((name,i)=>({name,file:'export-'+i+'.bin'})).filter(f=>isFilm(f.name));
@@ -200,8 +221,9 @@ export function createSetStudio({escapeHtml:e}){
       '<button type="button" class="button is-quiet" data-act="trash">'+t('휴지통으로','Move to trash')+'</button>'+'<a class="button" href="#director/blender?house='+e(item.id)+'">'+t('고급 편집','Advanced editing')+'</a>'+
       (item.kind==='actor'?'<button type="button" class="button is-primary" data-act="shoot" data-actor="'+e(item.id)+'">'+t('이 배우로 촬영','Shoot with this stand-in')+'</button>':'')+'</div>'+
       '<div class="ss-media">'+
+        (item.kind==='take'&&item.state==='ready'?guideView(item.id):'')+
         films.map(f=>'<figure><video controls preload="metadata" src="'+e(fileUrl(item.id,f.file))+'"></video><figcaption>'+e(f.name.replace(/\.mp4$/i,''))+'</figcaption></figure>').join('')+
-        images.map(f=>'<figure><img alt="" src="'+e(fileUrl(item.id,f.file))+'"><figcaption>'+e(f.name.replace(/\.[a-z]+$/i,''))+'</figcaption></figure>').join('')+
+        images.map(f=>{const key=f.name.replace(/\.[a-z]+$/i,''),m=MOMENTS[key];return '<figure><img alt="" src="'+e(fileUrl(item.id,f.file))+'"><figcaption>'+e(m?t(m[0],m[1]):key)+'</figcaption></figure>';}).join('')+
         (!films.length&&!images.length?(item.state==='failed'||item.state==='ready'||item.state==='paused'?'<p class="ss-empty">'+t('아직 결과가 없어요.','No results yet.')+'</p>'
           :'<div class="ss-progress"><span class="ss-spinner" aria-hidden="true"></span><div><strong>'+t('블렌더가 작업 중이에요','Blender is working on it')+'</strong><span>'+e(detail?.stage||t('준비 중','Getting ready'))+(detail?.frame?' · '+t('프레임 ','frame ')+detail.frame:'')+'</span><small>'+t('보통 몇 분 걸려요. 이 화면은 끝나면 저절로 바뀌어요.','This usually takes a few minutes. The page updates when it is done.')+'</small></div></div>'):'')+
       '</div>'+
@@ -243,7 +265,7 @@ export function createSetStudio({escapeHtml:e}){
     }
     const item=detailId&&byId(detailId);
     host.innerHTML='<div class="ss">'+(item?(item.kind==='place'?placeDetail(item):mediaDetail(item)):list())+'</div>';
-    if(item){if(item.kind==='place'&&mode==='look'&&lookable()&&detail)startViewer();if(item.kind==='take'&&item.state==='ready'&&detail?.id===item.id)realize.open(item.id,takeFilms(),detail.author?.characterId);}
+    if(item){if(item.kind==='place'&&mode==='look'&&lookable()&&detail)startViewer();if(item.kind==='take'&&item.state==='ready'&&detail?.id===item.id){realize.open(item.id,takeFilms(),detail.author?.characterId);if(guide.id!==item.id||!guide.ready&&!guideTimer)watchGuide(item.id);}}
     else if(tab==='acting')bible.open();
     else visible().forEach(root=>thumb(root.kind==='place'?face(root):root));
   }
@@ -341,7 +363,7 @@ export function createSetStudio({escapeHtml:e}){
     host.addEventListener('mouseout',ev=>{const v=ev.target.closest?.('video[data-ab-hover]');if(v&&!v.contains(ev.relatedTarget)){v.pause();}},opts);
     load().catch(report);bible.peek();
   }
-  function unmount(){clearTimeout(timer);designer?.close();realize?.close();bible?.close();haltViewer();life?.abort();life=null;if(host)host.innerHTML='';host=null;}
+  function unmount(){clearTimeout(timer);clearTimeout(guideTimer);guideTimer=0;designer?.close();realize?.close();bible?.close();haltViewer();life?.abort();life=null;if(host)host.innerHTML='';host=null;}
   return {mount,unmount};
 }
 

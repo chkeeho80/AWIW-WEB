@@ -98,7 +98,7 @@ export function createRealizePanel({e,t,fileUrl,signal,repaint}){
       const base='/api/blender-houses/'+encodeURIComponent(take.id)+'/';
       async function ensure(kind,camera){
         let plate=await call(base+kind+'?camera='+camera,{signal});
-        if(!plate.ready){await call(base+kind,{signal,body:{camera}});for(let i=0;i<450&&!plate.ready;i++){await wait(2000);plate=await call(base+kind+'?camera='+camera,{signal});}}
+        if(!plate.ready){if(!plate.running)await call(base+kind,{signal,body:{camera}});for(let i=0;i<450&&!plate.ready;i++){await wait(2000);plate=await call(base+kind+'?camera='+camera,{signal});}}
         if(!plate.ready)throw Error(t('블렌더 영상을 만들지 못했어요.','Blender could not film the reference.'));
         return plate;
       }
@@ -209,7 +209,7 @@ export function createRealizePanel({e,t,fileUrl,signal,repaint}){
       (err?'<p class="ss-error">'+e(err)+'</p>':'')+'</div>';
   }
   function render(take,films){
-    if(!films.length)return '';
+    // The panel no longer needs the stand-in films: the realization works from the pillar guide.
     const head='<section class="rz"><header><h3>'+t('실사화','Make it real')+'</h3><p>'+e(t('촬영의 카메라로 블렌더가 빈 세트에 회색 기둥이 동선대로 움직이는 안내 영상을 찍고, 영상 모델(FastH3)이 그 방에 캐릭터를 처음부터 그려 넣어요. 캐릭터는 기둥이 간 길로 걷고 같은 순간에 앉으며, 얼굴·몸·옷은 사진대로 나와요.','Blender films the empty set from the take’s camera with a gray pillar moving along the blocking, and the video model (FastH3) draws the character into that room from scratch: he walks the pillar’s path and sits when it does, with face, body and outfit from the pictures.'))+'</p></header>';
     if(s.error&&!s.characters)return head+'<p class="ss-error">'+e(s.error)+'</p></section>';
     if(!s.characters)return head+'<p class="ss-empty">'+t('준비 중…','Loading…')+'</p></section>';
@@ -226,7 +226,6 @@ export function createRealizePanel({e,t,fileUrl,signal,repaint}){
       '<small>'+e(t('연기 바이블 버튼을 누르면 모아 둔 연기가 나와요. 회색 배경에서 전신으로 한 동작만 하는 짧은 영상이 가장 좋아요.','The Acting bible button lists the clips you kept. A short full-body clip of one action on a plain background works best.'))+'</small></div></div>';
     const prompt='<div class="rz-row"><span>'+t('지시','Direction')+'</span><div><textarea class="rz-prompt" data-rz-prompt rows="5">'+e(s.prompt)+'</textarea><small>'+e(t(isClose()?'<Picture 1> 전신, <Picture 2> 얼굴, <Picture 3> 방 전체 지도, <Video 1> 카메라 빈 세트와 동선 기둥, <Video 2> 연기 영상이에요.':'<Picture 1> 전신, <Picture 2> 얼굴, <Video 1> 빈 세트와 동선 기둥, <Video 2> 연기 영상이에요. 동선은 촬영에서 정한 대로 기둥이 알려줘요.',isClose()?'<Picture 1> full body, <Picture 2> face, <Picture 3> the whole-room map, <Video 1> the camera’s empty set, <Video 2> acting.':'<Picture 1> is the full body, <Picture 2> the face, <Video 1> the empty set, <Video 2> the acting clip. Edit the text to change the blocking.'))+'</small></div></div>';
     const go='<div class="rz-go"><span class="rz-step">'+e(s.step||t('8초 · 832×544 초안 · 처음엔 동선 안내 영상 3~4분 + 생성 3~5분','8 s · 832×544 draft · first the blocking guide (3–4 min), then 3–5 min to generate'))+'</span><button type="button" class="button is-primary" data-rz-start'+(s.fullId&&!s.busy&&s.ready!==false?'':' disabled')+'>'+t('실사화 시작','Make it real')+'</button></div>';
-    const film=camera=>(camera==='close'?films.find(f=>/close/i.test(f.name)):films.find(f=>/wide/i.test(f.name)))?.file||films[0].file;
     const results=s.jobs.map(row=>{
       const job=s.status[row.id]||{},done=['complete','completed'].includes(job.status),failed=FINAL.includes(job.status)&&!done;
       const file=done?job.files?.find(f=>f.type==='output'&&/\.mp4$/i.test(f.filename)):null;
@@ -234,7 +233,7 @@ export function createRealizePanel({e,t,fileUrl,signal,repaint}){
       const edit=row.up?.jobId?s.edits[row.up.jobId]:null,upDone=edit?.status==='succeeded'&&edit.saved&&edit.result?.url;
       const shown=upDone&&!row.showDraft?{url:edit.result.url}:file;
       const size=upDone&&!row.showDraft?(edit.result.width&&edit.result.height?edit.result.width+'×'+edit.result.height:t('2배','2×')):'832×544';
-      return '<article class="rz-take"><div class="rz-pair"><figure><video controls muted preload="metadata" src="'+e(fileUrl(take.id,film(row.camera)))+'"></video><figcaption>'+t('블렌더 촬영 (대역)','Blender take (stand-in)')+'</figcaption></figure>'+
+      return '<article class="rz-take"><div class="rz-pair"><figure><video controls muted preload="metadata" src="'+e(fileUrl(take.id,'guide-'+(row.camera||'wide')+'.mp4'))+'"></video><figcaption>'+t('동선 안내 (기둥)','Blocking guide (pillar)')+'</figcaption></figure>'+
         '<figure>'+(shown?'<video controls muted preload="metadata" src="'+e(shown.url)+'"></video>':'<div class="rz-wait">'+(!failed?'<span class="ss-spinner"></span>':'')+'<span>'+e(label)+'</span>'+(job.error?'<small>'+e(typeof job.error==='string'?job.error:JSON.stringify(job.error))+'</small>':'')+'</div>')+
         '<figcaption>'+e(t('실사화','Real')+(row.character?' · '+row.character:'')+(done?' · '+size:''))+'</figcaption></figure></div>'+(done?upBar(row,edit,upDone):'')+'</article>';
     }).join('');

@@ -35,7 +35,9 @@ export const stageProfile=z.strictObject({
   // Optional per-shoot height in metres; the saved stand-in is rescaled for this take only.
   height:finite.min(1.5).max(2.12).optional(),
   // The character the realization should dress the mannequin as (a Character Studio id).
-  characterId:z.string().regex(/^[A-Za-z0-9_-]{1,120}$/).optional()
+  characterId:z.string().regex(/^[A-Za-z0-9_-]{1,120}$/).optional(),
+  // Full 1080p wide and close films of the stand-in (about ten minutes); the default is key-moment stills.
+  films:z.boolean().optional()
 }).refine(v=>{const d=Math.hypot(v.start[0]-v.seat[0],v.start[1]-v.seat[1]);return d>=.8&&d<=4.2;},{message:'Place the start between 0.8 and 4.2 metres from the seat.'});
 export function validateActorInput(schema,input){
   const parsed=schema.safeParse(input);

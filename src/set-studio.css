@@ -250,3 +250,8 @@ button.ss-card:hover{border-color:var(--border-strong)}
 .sh-height{display:inline-flex;align-items:center;gap:6px;color:var(--muted);font-size:13px}
 .sh-height input{width:76px;height:32px;padding:0 8px;border:1px solid var(--line);border-radius:8px;background:var(--surface-2);color:var(--ink);font:600 13px var(--font-ui,inherit)}
 .ss-chip:disabled{opacity:.45;cursor:not-allowed}
+
+/* Take detail: the blocking guide leads the results */
+.ss-media .ss-guide{grid-column:1/-1;max-width:960px}
+.ss-media .ss-guide video{width:100%;aspect-ratio:832/544;background:#1b1b1f}
+.ss-media .ss-guide .ss-progress{aspect-ratio:832/544;justify-content:center}
