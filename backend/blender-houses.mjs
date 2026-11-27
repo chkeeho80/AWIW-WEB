@@ -89,6 +89,35 @@ export async function createBlenderHouses({directory,think}){
     const current=active?.id===row.id?active:null;
     return {...row,url:'#director/blender?house='+row.id,state:current?.kind??(row.model?'ready':row.error?'failed':'paused'),stage:current?.stage??'',frame:current?.frame??0};
   }
+  // Set studio groups every Blender project as a place, a stand-in actor or a filmed take,
+  // and names one still (a model file or an export) to show for it.
+  function libraryKind(row,depth=0){
+    const model=row.model,exports=model?.native?model.exports||[]:[];
+    if(row.interior==='actor')return 'actor';
+    if(row.interior==='actor-take'||model?.motion||exports.some(name=>/\.mp4$/i.test(name)))return 'take';
+    // An unfinished revision belongs with what it was revising.
+    const source=!model&&row.sourceId&&depth<20?houses.get(row.sourceId):null;
+    return source?libraryKind(source,depth+1):'place';
+  }
+  function libraryItem(row){
+    const model=row.model,exports=model?.native?model.exports||[]:[];
+    const jpg=name=>/\.jpe?g$/i.test(name);
+    const kind=libraryKind(row);
+    let cover=null;
+    if(model?.native){
+      const preferred=['stage.jpg','full-body.jpg'].map(name=>exports.indexOf(name)).find(i=>i>=0);
+      const first=exports.findIndex(name=>jpg(name)&&!/4k/i.test(name));
+      const index=preferred??(first>=0?first:-1);
+      cover=kind==='place'&&model.preview?'preview.jpg':index>=0?'export-'+index+'.bin':model.preview?'preview.jpg':null;
+    }else if(model?.rooms?.length){
+      const room=model.rooms.find(r=>r.kind==='living')||model.rooms[0];
+      cover=room.id+'-day.jpg';
+    }
+    return {id:row.id,name:row.plan.name,interior:row.interior,kind,state:view(row).state,created:row.created,sourceId:row.sourceId||null,cover,
+      actorId:row.interior==='actor-take'?row.author?.actorId||null:null,
+      floors:row.plan.floors?.length||0,rooms:model?.rooms?.length||0,shots:model?.shots?.length||0,panoramas:model?.panoramas?.length||0,
+      viewable:Boolean(model&&!model.native&&!model.study),movies:row.movies,exports,error:row.error?String(row.error).slice(-300):''};
+  }
   function begin(id,kind,work){
     if(closing||active)throw fail(409,'A Blender job is running. Wait for it to finish.');
     const controller=new AbortController(),job={id,kind,stage:'',frame:0,controller};
@@ -214,6 +243,8 @@ export async function createBlenderHouses({directory,think}){
       return {data:{items:rows.map(r=>({id:r.id,name:r.plan.name,category:r.interior,state:view(r).state,materials:r.materials||undefined,interior:r.interior,
         rooms:r.model?.rooms.map(({id,name,floor})=>({id,name,floor:floor+1})),movies:r.movies}))}};
     }
+    if(!id&&method==='GET'&&query.get('view')==='library')return {data:{ready:Boolean(await blenderBinary()),busy:active?.kind||null,
+      items:[...houses.values()].sort((a,b)=>b.created.localeCompare(a.created)).map(libraryItem)}};
     if(!id&&method==='GET')return {data:{ready:Boolean(await blenderBinary()),nativeAvailable:process.platform==='win32',canInstall,busy:active?.kind||null,items:[...houses.values()].sort((a,b)=>b.created.localeCompare(a.created)).map(r=>({id:r.id,name:r.plan.name,category:r.interior,state:view(r).state,created:r.created}))}};
     if(id==='engine'&&!action&&method==='POST'){
       if(!await blenderBinary()){const job=begin('engine','installing',(_,s)=>installBlender(s));await job.done;}
@@ -256,6 +287,14 @@ export async function createBlenderHouses({directory,think}){
     }
     const row=houses.get(id);if(!row)throw fail(404,'House not found.');
     if(!action&&method==='GET')return {data:view(row)};
+    // Trash keeps the whole project folder in .trash (recoverable by moving it back) instead of deleting it.
+    if(action==='trash'&&method==='POST'){
+      if(active?.id===row.id)throw fail(409,'Stop this Blender job before moving it to the trash.');
+      const bin=join(directory,'.trash');await mkdir(bin,{recursive:true});
+      await rename(join(directory,row.id),join(bin,row.id+'-'+Date.now()));
+      houses.delete(row.id);
+      return {data:{id:row.id,trashed:true}};
+    }
     if(row.plan.kind==='native'&&method==='POST'&&action==='cancel'){
       if(active?.id===row.id){const job=active;job.controller.abort();await job.done;}
       return {data:view(row)};
@@ -304,17 +343,22 @@ export async function createBlenderHouses({directory,think}){
       const index=/^export-(0|[1-9]\d{0,4})\.bin$/.exec(action);
       const exported=index&&row.model.exports[Number(index[1])];
       if(exported){
+        // Stills and films play in the page; every other export (scripts, HTML, data) stays a download.
         let mime='application/octet-stream';
-        if(row.interior==='actor-take'&&['close.mp4','wide.mp4'].includes(exported)||row.model.motion&&exported==='directed.mp4')mime='video/mp4';
-        if(row.interior==='actor'&&exported==='full-body.jpg')mime='image/jpeg';
+        if(/\.mp4$/i.test(exported))mime='video/mp4';
+        else if(/\.jpe?g$/i.test(exported))mime='image/jpeg';
+        else if(/\.png$/i.test(exported))mime='image/png';
         return {file:{handle:await open(join(dir,'model','exports',exported),'r'),mime,cacheKey:id+action}};
       }
     }
     if(action==='preview'){
       const shot=query.get('shot');
-      if(!files.has(shot)||!shot.endsWith('.jpg'))throw fail(400,'Choose a rendered house still.');
+      const exportIndex=row.model.native&&/^export-(0|[1-9]\d{0,4})\.bin$/.exec(shot||'');
+      const exportName=exportIndex&&row.model.exports[Number(exportIndex[1])];
+      if(exportIndex&&!/\.jpe?g$/i.test(exportName||''))throw fail(400,'Choose a rendered still.');
+      if(!exportIndex&&(!files.has(shot)||!shot.endsWith('.jpg')))throw fail(400,'Choose a rendered house still.');
       const {default:sharp}=await import('sharp');
-      const {data,info}=await sharp(join(dir,'model',shot)).resize({width:720,height:480,fit:'inside',withoutEnlargement:true}).webp({quality:75}).toBuffer({resolveWithObject:true});
+      const {data,info}=await sharp(exportIndex?join(dir,'model','exports',exportName):join(dir,'model',shot)).resize({width:720,height:480,fit:'inside',withoutEnlargement:true}).webp({quality:75}).toBuffer({resolveWithObject:true});
       return {data:{id,shot,preview:{mimeType:'image/webp',width:info.width,height:info.height,data:data.toString('base64')}}};
     }
     if(!files.has(action))throw fail(404,'Unknown model file.');

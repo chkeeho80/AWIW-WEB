@@ -197,9 +197,12 @@ export function createBlenderHousesPage({escapeHtml:e}){
   }
   async function load(){
     const s=life.signal;catalog=await api('',s);
-    const id=new URLSearchParams(location.hash.split('?')[1]).get('house');
+    const params=new URLSearchParams(location.hash.split('?')[1]),id=params.get('house');
     if(catalog.items.length)await openProject(catalog.items.find(r=>r.id===id)?.id||catalog.items[0].id);
     else newDraft();
+    // Set studio opens a specific editor here (?start=new, new-study, new-actor, cast, native or motion).
+    const start=params.get('start');
+    if(['new','new-study','new-actor','cast','native','motion'].includes(start))await action(start);
   }
   async function action(act,el){
     const s=life.signal;

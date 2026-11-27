@@ -53,7 +53,8 @@ const notifications = createNotifications({host:$('#toast'),getBottomOffset:()=>
 const toast = notifications.show;
 const state = {category:'assets',leaf:'models',navOpen:false,lastLeaves:{}};
 const componentPreferences = createComponentPreferences({onChange:componentsPreferenceChanged});
-const visibleLeaves = category => category.id === 'assets' ? libraryNavigationLeaves(assetLeavesWithComponents(category.leaves, componentPreferences.get().visible)) : category.leaves;
+// Hidden leaves keep their routes for saved links but leave the sidebar (Set studio now holds Sets, Location tours and Blender).
+const visibleLeaves = category => category.id === 'assets' ? libraryNavigationLeaves(assetLeavesWithComponents(category.leaves, componentPreferences.get().visible)) : category.leaves.filter(leaf => !leaf[3]?.hidden);
 let mountedRoute='',mountedUtilityQuery='',homeNavigationHash='';
 // Create and Edit keep the current work while this application window is running.
 // A fresh application document starts each category with a clean editor;
@@ -129,6 +130,7 @@ const aiInfluencerCreate = createLazyWorkspace({...lazyWorkspaceOptions,
 // and for links that open one of its saved projects.
 // Director opens on its canvas; the earlier Director screens stay in the menu beside it.
 const blenderHouses=createLazyWorkspace({...lazyWorkspaceOptions,prepare:()=>prepareWorkspace('blender-houses'),load:()=>import('./blender-houses.js'),create:module=>module.createBlenderHousesPage({escapeHtml}),styles:['/src/blender-houses.css']});
+const setStudio=createLazyWorkspace({...lazyWorkspaceOptions,prepare:()=>prepareWorkspace('blender-houses'),load:()=>import('./set-studio.js'),create:module=>module.createSetStudio({escapeHtml}),styles:['/src/set-studio.css']});
 const locationTours=createLazyWorkspace({...lazyWorkspaceOptions,prepare:()=>prepareWorkspace('canvas'),load:()=>import('./director-location-tours.js'),create:module=>module.createLocationTourPage({escapeHtml}),styles:['/src/director-location-tours.css']});
 const directorSets=createLazyWorkspace({...lazyWorkspaceOptions,prepare:()=>prepareWorkspace('canvas'),load:()=>import('./director-sets.js'),create:module=>module.createDirectorSets({escapeHtml,toast}),styles:['/src/director-stories.css','/src/director-sets.css']});
 const directorStories=createLazyWorkspace({...lazyWorkspaceOptions,prepare:()=>prepareWorkspace('canvas'),load:()=>import('./director-stories.js'),create:module=>module.createDirectorStories({escapeHtml,toast,navigate}),styles:['/src/director-stories.css']});
@@ -295,6 +297,7 @@ function renderRoute({restoreCurrent=false}={}) {
   else if(category.id==='edit'&&leaf[0]==='video') {host.innerHTML='<div id="video-editor-content"></div>';videoEditor.mount($('#video-editor-content'),{restoreCurrent});}
   else if(category.id==='composer'&&leaf[0]==='video') {host.innerHTML='<div id="video-composer-content"></div>';videoComposer.mount($('#video-composer-content'),{restoreCurrent});}
   else if(category.id==='director'&&leaf[0]==='film'&&(utilityParams.has('legacy')||utilityParams.has('project'))) {host.innerHTML='<div id="director-composer-content"></div>';directorComposer.mount($('#director-composer-content'),{restoreCurrent});}
+  else if(category.id==='director'&&leaf[0]==='set-studio') {host.innerHTML='<div id="set-studio-content"></div>';setStudio.mount($('#set-studio-content'));}
   else if(category.id==='director'&&leaf[0]==='blender') {host.innerHTML='<div id="blender-house-content"></div>';blenderHouses.mount($('#blender-house-content'));}
   else if(category.id==='director'&&leaf[0]==='location-tours') {host.innerHTML='<div id="location-tour-content"></div>';locationTours.mount($('#location-tour-content'));}
   else if(category.id==='director'&&leaf[0]==='sets') {host.innerHTML='<div id="director-sets-content"></div>';directorSets.mount($('#director-sets-content'));}

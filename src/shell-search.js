@@ -7,7 +7,7 @@ const identifier=value=>typeof value==='string'&&/^[A-Za-z0-9_-]{1,200}$/.test(v
 
 export function shellSearchDestinations(query='') {
   const needle=String(query).trim().toLocaleLowerCase();
-  return categories.flatMap(category=>category.leaves.map(leaf=>({route:category.id+'/'+leaf[0],title:leafName(leaf),category:categoryName(category)})))
+  return categories.flatMap(category=>category.leaves.filter(leaf=>!leaf[3]?.hidden).map(leaf=>({route:category.id+'/'+leaf[0],title:leafName(leaf),category:categoryName(category)})))
     .filter(row=>!needle||(row.title+' '+row.category+' '+row.route).toLocaleLowerCase().includes(needle)).slice(0,12);
 }
 
