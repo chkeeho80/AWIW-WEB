@@ -2,7 +2,7 @@ import { promises as fs, constants } from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { spawn } from 'node:child_process';
-import { VIDEO_UPSCALE_LIMITS, VIDEO_UPSCALE_RTX_ENGINE, videoUpscaleProcessing, videoUpscaleLimits, videoUpscaleGeometry, estimateVideoUpscaleWorkingBytes } from './comfy-video-upscale-workflow.mjs';
+import { VIDEO_UPSCALE_LIMITS, VIDEO_UPSCALE_RTX_ENGINE, videoUpscaleProcessing, videoUpscaleLimits, videoUpscaleGeometry, estimateVideoUpscaleWorkingBytes, seedvr2WindowFrames, SEEDVR2_WINDOW_OVERLAP } from './comfy-video-upscale-workflow.mjs';
 
 const require = createRequire(import.meta.url);
 const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
@@ -95,9 +95,15 @@ export function createVideoUpscaleMedia({ processWindow, ffmpegPath = tool('ffmp
     const sourceWidth = Math.max(2, Math.floor(input.width * fit / 2) * 2), sourceHeight = Math.max(2, Math.floor(input.height * fit / 2) * 2);
     const shape = rtx ? videoUpscaleGeometry({ sourceWidth, sourceHeight, frames, fps, engine: settings.engine, target: settings.target }) : null;
     const targetWidth = shape?.width ?? sourceWidth * 2, targetHeight = shape?.height ?? sourceHeight * 2;
-    const workingBytes = shape?.workingBytes ?? estimateVideoUpscaleWorkingBytes({ sourceWidth, sourceHeight, width: targetWidth, height: targetHeight, frames });
-    if (!Number.isSafeInteger(workingBytes) || workingBytes > Math.min(VIDEO_UPSCALE_LIMITS.maxWorkingBytes, maxWorkingBytes)) {
-      throw fail(413, 'This selection exceeds AWIW’s decoded-video working-set budget (up to 4 GiB, estimated RGB tensors). Select a shorter range or a smaller video; independent frame windows are not used.');
+    // SeedVR2 keeps a window of neighbouring frames in memory: the whole clip when it fits the
+    // budget, otherwise overlapping windows that are crossfaded back together.
+    const budget = Math.min(VIDEO_UPSCALE_LIMITS.maxWorkingBytes, maxWorkingBytes);
+    const windowFrames = rtx ? frames : seedvr2WindowFrames({ sourceWidth, sourceHeight, width: targetWidth, height: targetHeight, budget });
+    const windowed = !rtx && frames > windowFrames;
+    if (windowed && windowFrames < 2 * SEEDVR2_WINDOW_OVERLAP + 1) throw fail(413, 'This frame size is too large for SeedVR2 to keep enough neighbouring frames in memory. Choose a smaller video.');
+    const workingBytes = shape?.workingBytes ?? estimateVideoUpscaleWorkingBytes({ sourceWidth, sourceHeight, width: targetWidth, height: targetHeight, frames: Math.min(frames, windowFrames) });
+    if (!Number.isSafeInteger(workingBytes) || workingBytes > budget) {
+      throw fail(413, 'This selection exceeds AWIW’s decoded-video working-set budget (up to 4 GiB, estimated RGB tensors). Select a smaller video.');
     }
     // Bound the one lossless staging file plus private output copies before
     // scratch creation. Temporal context stays intact throughout the clip.
@@ -125,6 +131,13 @@ export function createVideoUpscaleMedia({ processWindow, ffmpegPath = tool('ffmp
         const original = await file(input.path, own, undefined, input.assertCurrent);
         let normalized = path.join(folder, rtx ? 'normalized.mp4' : 'normalized.mkv');
         const output = path.join(folder, 'processed.mp4');
+        if (windowed) {
+          await windows({ environmentId, original, start, fps, frames, windowFrames, sourceWidth, sourceHeight, targetWidth, targetHeight, folder, output, settings, index, own, guard, onProgress, normalizedBudget, outputBudget });
+          requireShape(await inspect(output, own), { width: targetWidth, height: targetHeight, fps, frames }, 'The joined upscale windows');
+          await original.assertCurrent(); check(own); await guard();
+          completed = true; return { path: output, width: targetWidth, height: targetHeight, frames, duration, fps,
+            workingBytes, processing: { ...videoUpscaleProcessing(settings.engine), mode: 'overlapping-windows', windowFrames, overlapFrames: SEEDVR2_WINDOW_OVERLAP }, pixelGeometry: 'square-rgb-frames' };
+        }
         await onProgress({ stage: 'normalizing', clipIndex: index, frames, completedFrames: 0 });
         // RTX reads a compressed, file-backed clip sequentially. A compatible
         // full MP4 needs no intermediate lossy encode or giant FFV1 staging.
@@ -161,6 +174,53 @@ export function createVideoUpscaleMedia({ processWindow, ffmpegPath = tool('ffmp
       }
     })();
     return work;
+  }
+  // Long SeedVR2 clips: each window is normalized and upscaled on its own (one window in memory at
+  // a time), then the windows are joined with crossfades across their overlapping frames.
+  async function windows({ environmentId, original, start, fps, frames, windowFrames, sourceWidth, sourceHeight, targetWidth, targetHeight, folder, output, settings, index, own, guard, onProgress, normalizedBudget, outputBudget }) {
+    const step = windowFrames - SEEDVR2_WINDOW_OVERLAP, starts = [];
+    for (let s = 0; ; s += step) { if (s + windowFrames >= frames) { starts.push(Math.max(0, frames - windowFrames)); break; } starts.push(s); }
+    const plan = [...new Set(starts)].map(s => ({ start: s, frames: Math.min(windowFrames, frames - s) }));
+    const pieces = [];
+    for (const [k, part] of plan.entries()) {
+      check(own); await guard();
+      const segment = path.join(folder, `window-${String(k).padStart(3, '0')}.mkv`), upscaled = path.join(folder, `window-${String(k).padStart(3, '0')}.mp4`);
+      const from = start + part.start / fps;
+      await execute(ffmpegPath, ['-v', 'error', '-nostdin', ...inputOptions, '-threads', '2', '-i', original.path, '-ss', String(from), '-t', String(part.frames / fps + 1 / fps), '-map', '0:v:0', '-an', '-sn', '-dn', '-map_metadata', '-1',
+        '-vf', `scale=${sourceWidth}:${sourceHeight},setsar=1,fps=${fps},tpad=stop_mode=clone:stop_duration=${1 / fps}`, '-frames:v', String(part.frames),
+        '-c:v', 'ffv1', '-level', '3', '-pix_fmt', 'yuv420p', '-threads', '2', '-fs', String(normalizedBudget), '-n', segment], own);
+      requireShape(await inspect(segment, own), { width: sourceWidth, height: sourceHeight, fps, frames: part.frames }, 'A normalized upscale window');
+      await original.assertCurrent();
+      const done = part.start;
+      await onProgress({ stage: 'upscaling', clipIndex: index, index: k, windows: plan.length, frames, frameCount: frames, completedFrames: done });
+      let result;
+      try {
+        result = await processWindow(environmentId, { inputPath: segment, width: targetWidth, height: targetHeight, sourceWidth, sourceHeight,
+          frameCount: part.frames, fps, settings: { ...settings }, index: k, clipIndex: index, signal: own,
+          onProgress: progress => onProgress({ stage: 'upscaling', clipIndex: index, index: k, windows: plan.length, frames, frameCount: frames,
+            completedFrames: done + Math.min(part.frames, Number(progress?.completedFrames) || 0) }) });
+        check(own); await guard();
+        const processed = await file(result?.path, own, outputBudget, result?.assertCurrent);
+        requireShape(await inspect(processed.path, own), { width: targetWidth, height: targetHeight, fps, frames: part.frames }, 'An upscaled window');
+        await fs.copyFile(processed.path, upscaled, constants.COPYFILE_EXCL);
+        await processed.assertCurrent();
+      } finally { await result?.dispose?.(); }
+      await fs.unlink(segment);
+      pieces.push({ path: upscaled, ...part });
+    }
+    // Join: each new window fades in over the frames it shares with the timeline so far.
+    const inputs = pieces.flatMap(piece => ['-i', piece.path]);
+    const chain = pieces.map((_, k) => `[${k}:v]fps=${fps},format=yuv420p,setsar=1,settb=AVTB[p${k}]`);
+    let label = 'p0', length = pieces[0].frames;
+    for (let k = 1; k < pieces.length; k++) {
+      const overlap = pieces[k - 1].start + pieces[k - 1].frames - pieces[k].start;
+      chain.push(`[${label}][p${k}]xfade=transition=fade:duration=${(overlap / fps).toFixed(6)}:offset=${((length - overlap) / fps).toFixed(6)}[x${k}]`);
+      label = 'x' + k; length += pieces[k].frames - overlap;
+    }
+    await onProgress({ stage: 'joining', clipIndex: index, frames, frameCount: frames, completedFrames: frames });
+    await execute(ffmpegPath, ['-v', 'error', '-nostdin', ...inputs, '-filter_complex', chain.join(';'), '-map', `[${label}]`, '-frames:v', String(frames), '-an',
+      '-c:v', 'libx264', '-preset', 'medium', '-crf', '14', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', '-threads', '2', '-n', output], own);
+    for (const piece of pieces) await fs.unlink(piece.path).catch(() => {});
   }
   async function processClip(value = {}) {
     check(value.signal);

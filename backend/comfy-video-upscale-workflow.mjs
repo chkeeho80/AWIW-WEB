@@ -23,6 +23,15 @@ export const videoUpscaleProcessing = engine => ({ ...(engine === VIDEO_UPSCALE_
 // final postprocessed RGB output bounded even when sampling is spatially tiled.
 export const estimateVideoUpscaleWorkingBytes = ({ sourceWidth, sourceHeight, width, height, frames }) =>
   frames * 3 * Float32Array.BYTES_PER_ELEMENT * (sourceWidth * sourceHeight + 4 * width * height);
+// SeedVR2 sees several frames together (temporal context), so a whole clip is held in memory.
+// A clip longer than the budget allows is upscaled in overlapping windows that each fit it;
+// the overlapping frames are crossfaded so no seam shows. Windows are 4n+1 frames, matching
+// the video VAE's four-frame temporal packing.
+export const SEEDVR2_WINDOW_OVERLAP = 8;
+export function seedvr2WindowFrames({ sourceWidth, sourceHeight, width, height, budget = VIDEO_UPSCALE_LIMITS.maxWorkingBytes }) {
+  const fit = Math.floor(budget / estimateVideoUpscaleWorkingBytes({ sourceWidth, sourceHeight, width, height, frames: 1 }));
+  return fit >= 5 ? Math.floor((fit - 1) / 4) * 4 + 1 : 0;
+}
 export function videoUpscaleGeometry({ sourceWidth, sourceHeight, frames, fps, engine = 'seedvr2', target = '2x' }) {
   const limits = videoUpscaleLimits(engine), rtx = engine === VIDEO_UPSCALE_RTX_ENGINE;
   if (!['seedvr2', VIDEO_UPSCALE_RTX_ENGINE].includes(engine) || !['2x', '4k'].includes(target) || !rtx && target !== '2x'
@@ -42,12 +51,16 @@ export function videoUpscaleGeometry({ sourceWidth, sourceHeight, frames, fps, e
   const aligned = (value, source) => Math.min(Math.ceil(value / 8) * 8, Math.floor(source * 4 / 8) * 8);
   const processingWidth = rtx ? aligned(contentWidth, sourceWidth) : width;
   const processingHeight = rtx ? aligned(contentHeight, sourceHeight) : height;
-  const workingBytes = estimateVideoUpscaleWorkingBytes({ sourceWidth, sourceHeight, width, height, frames: rtx ? 1 : frames });
+  // RTX streams one frame at a time; SeedVR2 holds one window (the whole clip when it fits).
+  const windowFrames = rtx ? 1 : seedvr2WindowFrames({ sourceWidth, sourceHeight, width, height, budget: limits.maxWorkingBytes });
+  if (!rtx && windowFrames < 2 * SEEDVR2_WINDOW_OVERLAP + 1 && windowFrames < frames)
+    throw Object.assign(fail('video_upscale_memory_limit', 'This frame size is too large for SeedVR2 to keep enough neighbouring frames in memory. Choose a smaller video.'), { statusCode: 413 });
+  const workingBytes = estimateVideoUpscaleWorkingBytes({ sourceWidth, sourceHeight, width, height, frames: rtx ? 1 : Math.min(frames, windowFrames) });
   if (!Number.isSafeInteger(workingBytes) || workingBytes > limits.maxWorkingBytes)
     throw Object.assign(fail('video_upscale_memory_limit', 'This selection exceeds the upscaler working-set budget. Choose a smaller size or a shorter SeedVR2 range.'), { statusCode: 413 });
   return { sourceWidth, sourceHeight, width, height, contentWidth, contentHeight, processingWidth, processingHeight,
     padX: Math.floor((width - contentWidth) / 2), padY: Math.floor((height - contentHeight) / 2), requiredScale,
-    fps, frames, duration: frames / fps, workingBytes, target };
+    fps, frames, duration: frames / fps, workingBytes, target, windowFrames: rtx ? null : Math.min(frames, windowFrames) };
 }
 export const VIDEO_UPSCALE_RECIPE_ID = 'seedvr2';
 export const VIDEO_UPSCALE_NODE_ID = 'Anythingwhatiwant_UpscaleStudio';
