@@ -59,11 +59,13 @@ export function createRealizePanel({e,t,fileUrl,signal,repaint}){
     const room=isClose()
       ?'An unbroken eight-second live action close shot that follows exactly the camera movement and framing of <Video 1>. The room is exactly the furnished living room shown whole in <Picture 3>: the same L-shaped sofa, glass coffee table, rug, windows, shelf and floor; nothing else exists in it. '
       :'An unbroken eight-second live action shot from the camera of <Video 1>, inside the exact furnished room seen in <Video 1>. Match its camera and framing. Preserve every piece of furniture, the windows, walls and floor exactly as seen. ';
-    const action=isClose()
-      ?' He walks up to the sofa, turns and sits down on it, then looks toward the camera; keep him framed from the chest up as the camera in <Video 1> does.'
-      :' He walks into the room, crosses the floor, turns around in front of the sofa and sits down facing the camera, resting his hands on his thighs. He covers real ground, hips carry his weight over each foot, easy arms. Ground his feet and contact shadows to the floor.';
-    return room+'The room contains ONE actor throughout: adult '+who+', identity, face and hair from <Picture 1> and <Picture 2>, wearing exactly the outfit of <Picture 1>.'+
-      (s.acting?' His relaxed natural movement and proportions follow '+actingTag+'.':'')+action+' No cuts, no dialogue, no new objects.';
+    // Blocking: the gray pillar in <Video 1> marks where he is at each moment (path, timing, sitting).
+    const marker='In <Video 1> a plain gray rounded pillar marks where the actor is at each moment: it moves along the planned path and becomes shorter when he sits. It is only a position marker, never an object; it never appears in the result. ';
+    const action=' He is exactly where the pillar is: the same path across the floor, the same timing, the turn in front of the seat and the moment he sits, ending seated in the same place.'+
+      ' He moves like a real person: a natural relaxed walk with weight shifting over each foot, loose swinging arms, and a smooth natural sit, bending at the hips and knees. Ground his feet and contact shadows to the floor.'+
+      (isClose()?' Keep him framed as the camera in <Video 1> does.':'');
+    return room+marker+'The room contains ONE actor throughout: adult '+who+', identity, face and hair from <Picture 1> and <Picture 2>, wearing exactly the outfit of <Picture 1>.'+
+      (s.acting?' His relaxed natural movement and proportions follow '+actingTag+'.':'')+action+' Real skin, real hair and real clothes; no pillar or gray shape anywhere. No cuts, no dialogue, no new objects.';
   }
   async function pickCharacter(id){
     s.characterId=id;s.pictures=[];s.fullId=s.faceId='';repaint();
@@ -92,25 +94,27 @@ export function createRealizePanel({e,t,fileUrl,signal,repaint}){
     const say=text=>{s.step=text;repaint();};
     try{
       // 1. The empty set from the take's camera (made once, then reused).
-      say(t('블렌더로 빈 세트를 찍는 중…','Filming the empty set in Blender…'));
-      const plateUrl='/api/blender-houses/'+encodeURIComponent(take.id)+'/plate';
-      async function ensure(camera){
-        let plate=await call(plateUrl+'?camera='+camera,{signal});
-        if(!plate.ready){await call(plateUrl,{signal,body:{camera}});for(let i=0;i<300&&!plate.ready;i++){await wait(2000);plate=await call(plateUrl+'?camera='+camera,{signal});}}
-        if(!plate.ready)throw Error(t('빈 세트 영상을 만들지 못했어요.','The empty set could not be filmed.'));
+      say(t('블렌더로 동선 안내 영상을 만드는 중…','Filming the blocking guide in Blender…'));
+      const base='/api/blender-houses/'+encodeURIComponent(take.id)+'/';
+      async function ensure(kind,camera){
+        let plate=await call(base+kind+'?camera='+camera,{signal});
+        if(!plate.ready){await call(base+kind,{signal,body:{camera}});for(let i=0;i<450&&!plate.ready;i++){await wait(2000);plate=await call(base+kind+'?camera='+camera,{signal});}}
+        if(!plate.ready)throw Error(t('블렌더 영상을 만들지 못했어요.','Blender could not film the reference.'));
         return plate;
       }
-      const plate=await ensure(s.camera),map=isClose()?await ensure('wide'):null;
+      // <Video 1>: the empty set with the pillar marker (one video keeps a 32 GB card fast).
+      const plate=await ensure('guide',s.camera),map=isClose()?await ensure('plate','wide'):null;
       const upload=async(file,name,seconds)=>{const blob=await (await fetch(fileUrl(take.id,file),{signal})).blob();
         return (await call(comfy('video/sources'),{signal,body:{dataUrl:await dataUrl(new Blob([blob],{type:'video/mp4'})),name:take.name+' · '+name,mediaType:'video',purpose:'motion',trimEnd:seconds}})).id;};
-      // 2. References: a still camera needs only two seconds of plate, leaving room for acting.
+      // 2. References: the pillar moves for all eight seconds, so the guide is sent whole.
       say(t('재료를 넘기는 중…','Handing over the references…'));
-      const plateSeconds=plate.moving?8:2;
+      const plateSeconds=8;
       const videos=[await upload(plate.file,'empty set',plateSeconds)];
       const used=plateSeconds;
       if(s.acting){
         const room=BUDGET-used;
         if(room<2)throw Error(t('참조 영상은 합쳐서 15초까지예요. 연기 영상을 빼고 해 주세요.','References are limited to 15 seconds in total. Remove the acting clip.'));
+        // Two reference videos overflow a 32 GB card (steps slow from seconds to many minutes).
         const acting=await call(comfy('video/sources'),{signal,body:{assetId:s.acting.id,mediaType:'video',purpose:'motion',...(s.acting.duration>room?{trimEnd:room}:{})}});
         videos.push(acting.id);
       }
@@ -206,7 +210,7 @@ export function createRealizePanel({e,t,fileUrl,signal,repaint}){
   }
   function render(take,films){
     if(!films.length)return '';
-    const head='<section class="rz"><header><h3>'+t('실사화','Make it real')+'</h3><p>'+e(t('촬영의 카메라로 블렌더가 빈 세트를 찍고, 영상 모델(FastH3)이 그 방에 캐릭터를 처음부터 그려 넣어요. 사진의 얼굴·몸·옷이 그대로 나오고, 연기 영상을 고르면 그 움직임을 따라요.','Blender films the empty set from the take’s camera, and the video model (FastH3) draws the character into that room from scratch: face, body and outfit from the pictures, movement from an optional acting clip.'))+'</p></header>';
+    const head='<section class="rz"><header><h3>'+t('실사화','Make it real')+'</h3><p>'+e(t('촬영의 카메라로 블렌더가 빈 세트에 회색 기둥이 동선대로 움직이는 안내 영상을 찍고, 영상 모델(FastH3)이 그 방에 캐릭터를 처음부터 그려 넣어요. 캐릭터는 기둥이 간 길로 걷고 같은 순간에 앉으며, 얼굴·몸·옷은 사진대로 나와요.','Blender films the empty set from the take’s camera with a gray pillar moving along the blocking, and the video model (FastH3) draws the character into that room from scratch: he walks the pillar’s path and sits when it does, with face, body and outfit from the pictures.'))+'</p></header>';
     if(s.error&&!s.characters)return head+'<p class="ss-error">'+e(s.error)+'</p></section>';
     if(!s.characters)return head+'<p class="ss-empty">'+t('준비 중…','Loading…')+'</p></section>';
     const notReady=s.ready===false?'<p class="sh-caution">'+e(t('FastH3 참조 생성 모델이 준비되지 않았어요. 만들기 › 영상에서 확인해 주세요.','The FastH3 reference model is not ready. Check Create › Video.'))+'</p>':'';
@@ -215,13 +219,13 @@ export function createRealizePanel({e,t,fileUrl,signal,repaint}){
     const pics=s.characterId?(s.pictures.length?'<div class="rz-row"><span>'+t('전신·옷','Body & outfit')+'</span><div class="rz-pics">'+s.pictures.map(p=>pic(p,'full')).join('')+'</div></div><div class="rz-row"><span>'+t('얼굴','Face')+'</span><div class="rz-pics">'+s.pictures.map(p=>pic(p,'face')).join('')+'</div></div>':'<p class="ss-empty">'+t('사진을 불러오는 중…','Loading pictures…')+'</p>'):'';
     const cams='<div class="rz-row"><span>'+t('카메라','Camera')+'</span><div class="rz-chips">'+[['wide',t('와이드','Wide')],['close',t('클로즈업','Close-up')]].map(([v,l])=>'<button type="button" class="ss-chip'+(s.camera===v?' is-on':'')+'" data-rz-camera="'+v+'">'+e(l)+'</button>').join('')+'</div></div>';
     const acting='<div class="rz-row"><span>'+t('연기','Acting')+'</span><div class="rz-acting">'+
-      (s.acting?'<span class="rz-picked"><img alt="" src="'+e('/api/gallery/images/'+encodeURIComponent(s.acting.id)+'/thumbnail')+'">'+e(s.acting.name)+'<button type="button" class="button" data-rz-acting-clear>'+t('빼기','Remove')+'</button></span>'
+      (s.acting?'<p class="sh-caution">'+e(t('연기 영상을 넣으면 참조 영상이 두 개가 돼요. 그래픽 메모리 32GB에서도 아주 느려지거나 멈출 수 있어요. 동선과 자연스러운 걸음·앉기는 기둥 안내만으로 나와요.','An acting clip makes two reference videos, which can crawl or stall even on a 32 GB card. The pillar guide alone gives the blocking and a natural walk and sit.'))+'</p><span class="rz-picked"><img alt="" src="'+e('/api/gallery/images/'+encodeURIComponent(s.acting.id)+'/thumbnail')+'">'+e(s.acting.name)+'<button type="button" class="button" data-rz-acting-clear>'+t('빼기','Remove')+'</button></span>'
         :'<span class="rz-none">'+t('연기 영상 없음 (글로만 동작을 지시)','No acting clip (movement from the text only)')+'</span>')+
       '<div class="rz-search"><input data-rz-query value="'+e(s.actingQuery)+'" placeholder="'+e(t('자산의 영상에서 찾기 (예: walk, 걷기)','Search Assets videos (e.g. walk)'))+'"><button type="button" class="button" data-rz-search>'+t('찾기','Search')+'</button><button type="button" class="button" data-rz-bible>'+t('연기 바이블','Acting bible')+'</button></div>'+
       (s.actingResults?'<div class="rz-results">'+(s.actingResults.length?s.actingResults.map(v=>'<button type="button" class="rz-clip" data-rz-acting="'+e(v.id)+'"><img alt="" loading="lazy" src="'+e('/api/gallery/images/'+encodeURIComponent(v.id)+'/thumbnail')+'"><span>'+e(v.name)+'</span></button>').join(''):'<span class="ss-empty">'+t('찾은 영상이 없어요.','No videos found.')+'</span>')+'</div>':'')+
       '<small>'+e(t('연기 바이블 버튼을 누르면 모아 둔 연기가 나와요. 회색 배경에서 전신으로 한 동작만 하는 짧은 영상이 가장 좋아요.','The Acting bible button lists the clips you kept. A short full-body clip of one action on a plain background works best.'))+'</small></div></div>';
-    const prompt='<div class="rz-row"><span>'+t('지시','Direction')+'</span><div><textarea class="rz-prompt" data-rz-prompt rows="5">'+e(s.prompt)+'</textarea><small>'+e(t(isClose()?'<Picture 1> 전신, <Picture 2> 얼굴, <Picture 3> 방 전체 지도, <Video 1> 카메라 빈 세트, <Video 2> 연기 영상이에요.':'<Picture 1> 전신, <Picture 2> 얼굴, <Video 1> 빈 세트, <Video 2> 연기 영상이에요. 동선을 바꾸려면 이 글을 고쳐요.',isClose()?'<Picture 1> full body, <Picture 2> face, <Picture 3> the whole-room map, <Video 1> the camera’s empty set, <Video 2> acting.':'<Picture 1> is the full body, <Picture 2> the face, <Video 1> the empty set, <Video 2> the acting clip. Edit the text to change the blocking.'))+'</small></div></div>';
-    const go='<div class="rz-go"><span class="rz-step">'+e(s.step||t('8초 · 832×544 초안 · 보통 15분 안팎','8 s · 832×544 draft · about 15 minutes'))+'</span><button type="button" class="button is-primary" data-rz-start'+(s.fullId&&!s.busy&&s.ready!==false?'':' disabled')+'>'+t('실사화 시작','Make it real')+'</button></div>';
+    const prompt='<div class="rz-row"><span>'+t('지시','Direction')+'</span><div><textarea class="rz-prompt" data-rz-prompt rows="5">'+e(s.prompt)+'</textarea><small>'+e(t(isClose()?'<Picture 1> 전신, <Picture 2> 얼굴, <Picture 3> 방 전체 지도, <Video 1> 카메라 빈 세트와 동선 기둥, <Video 2> 연기 영상이에요.':'<Picture 1> 전신, <Picture 2> 얼굴, <Video 1> 빈 세트와 동선 기둥, <Video 2> 연기 영상이에요. 동선은 촬영에서 정한 대로 기둥이 알려줘요.',isClose()?'<Picture 1> full body, <Picture 2> face, <Picture 3> the whole-room map, <Video 1> the camera’s empty set, <Video 2> acting.':'<Picture 1> is the full body, <Picture 2> the face, <Video 1> the empty set, <Video 2> the acting clip. Edit the text to change the blocking.'))+'</small></div></div>';
+    const go='<div class="rz-go"><span class="rz-step">'+e(s.step||t('8초 · 832×544 초안 · 처음엔 동선 안내 영상 3~4분 + 생성 3~5분','8 s · 832×544 draft · first the blocking guide (3–4 min), then 3–5 min to generate'))+'</span><button type="button" class="button is-primary" data-rz-start'+(s.fullId&&!s.busy&&s.ready!==false?'':' disabled')+'>'+t('실사화 시작','Make it real')+'</button></div>';
     const film=camera=>(camera==='close'?films.find(f=>/close/i.test(f.name)):films.find(f=>/wide/i.test(f.name)))?.file||films[0].file;
     const results=s.jobs.map(row=>{
       const job=s.status[row.id]||{},done=['complete','completed'].includes(job.status),failed=FINAL.includes(job.status)&&!done;
