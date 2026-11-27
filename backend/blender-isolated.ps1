@@ -35,7 +35,7 @@ try {
     $storage = [BlenderAppContainer]::Storage($sid)
     $scratch = Join-Path $storage 'LocalState'
     [IO.Directory]::CreateDirectory($scratch) | Out-Null
-    foreach ($item in @('worker.py','edit.py','source.blend','performer.blend','options.json')) {
+    foreach ($item in @('worker.py','edit.py','source.blend','performer.blend','options.json','motion.bvh','cue.wav')) {
         $inputFile = Join-Path $Work $item
         if ([IO.File]::Exists($inputFile)) { [IO.File]::Copy($inputFile,(Join-Path $scratch $item)) }
     }

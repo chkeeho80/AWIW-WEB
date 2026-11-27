@@ -3,6 +3,8 @@ import {join,relative,sep} from 'node:path';
 import {createHash} from 'node:crypto';
 import {runBlenderScript} from './blender-script-engine.mjs';
 
+import {directMotion,mixMotionCue} from './blender-directed-motion.mjs';
+
 const bad=message=>Object.assign(Error(message),{statusCode:400});
 export function nativeRequest(body){
   const {script,brief,provider}=body;
@@ -11,7 +13,8 @@ export function nativeRequest(body){
   if(typeof value!=='string'||!value.trim()||value.length>(script===undefined?12000:150000))throw bad('Enter a valid Blender instruction.');
   if(script===undefined&&!['codex','claude','gemini','grok'].includes(provider))throw bad('Choose a connected AI.');
   if(body.preview!==undefined&&typeof body.preview!=='boolean')throw bad('preview must be a boolean.');
-  return script===undefined?{brief:brief.trim(),provider,preview:body.preview!==false}:{script,preview:body.preview!==false};
+  if(body.motion!==undefined&&(typeof body.motion!=='boolean'||body.motion&&(script!==undefined||!body.sourceId)))throw bad('Choose a saved actor scene and a direction for a motion take.');
+  return script===undefined?{brief:brief.trim(),provider,preview:body.preview!==false,...(body.motion?{motion:true}:{})}:{script,preview:body.preview!==false};
 }
 const exists=file=>stat(file).then(i=>i.isFile(),()=>false);
 const textFile=(path)=>readFile(path,'utf8').catch(()=>'');
@@ -39,13 +42,15 @@ export async function buildNativeEdit({bin,temp,cache,source,request,performer,t
     const first=listed.includes('preview.jpg')?'preview.jpg':listed.find(f=>/^room-\d+-\d+-day\.jpg$/.test(f));
     if(first)preview=join(source,first);
   }
-  async function execute(program,{inspect=false,wantPreview=false}={}){
+  async function execute(program,{inspect=false,wantPreview=false,fromSource=false,inputs={},review=false}={}){
     const work=await mkdtemp(join(temp,'pass-'));
     await writeFile(join(work,'edit.py'),program);
     await writeFile(join(work,'options.json'),JSON.stringify({inspect,preview:wantPreview}));
     if(performer)await copyFile(performer,join(work,'performer.blend'));
-    if(currentFile)await copyFile(currentFile,join(work,'source.blend'));
-    if(assets&&await stat(assets).then(a=>a.isDirectory(),()=>false))await cp(assets,join(work,'assets'),{recursive:true});
+    const baseline=fromSource&&source?join(source,'house.blend'):currentFile;
+    if(baseline)await copyFile(baseline,join(work,'source.blend'));
+    for(const [name,path] of Object.entries(inputs))await copyFile(path,join(work,name));
+    if(!fromSource&&assets&&await stat(assets).then(a=>a.isDirectory(),()=>false))await cp(assets,join(work,'assets'),{recursive:true});
     try{await runBlenderScript(bin,work,cache,signal);}
     catch(e){signal.throwIfAborted();throw Error((await textFile(join(work,'error.txt'))).slice(-6500)||String(e.message).slice(-2000));}
     const report=JSON.parse(await readFile(join(work,'report.json'),'utf8'));
@@ -57,12 +62,18 @@ export async function buildNativeEdit({bin,temp,cache,source,request,performer,t
       preview=await exists(join(work,'preview.jpg'))?join(work,'preview.jpg'):null;
       latest={report,output};
     }
-    return output;
+    return review?join(assets,'.awiw-motion-review'):output;
   }
-  let summary='',passes=0;
+  let summary='',passes=0,motion;
   try{
     if(request.script){
       stage('Blender · Python');await execute(request.script,{wantPreview:request.preview});passes=1;
+    }else if(request.motion){
+      if(!think)throw Error('Choose a connected AI for this direction.');
+      const result=await directMotion({request,temp,cache,execute,think,stage,signal});
+      ({summary,passes,motion}=result);
+      await mixMotionCue(assets,result.wave,motion,signal);
+      await rm(join(assets,'.awiw-motion-review'),{recursive:true,force:true});
     }else{
       if(!think)throw Error('No connected AI is available for this brief.');
       stage('Blender · 장면 조사');
@@ -94,7 +105,7 @@ export async function buildNativeEdit({bin,temp,cache,source,request,performer,t
     await rename(assets,join(temp,'exports'));
     const exportRoot=join(temp,'exports');
     const files=(await readdir(exportRoot,{recursive:true,withFileTypes:true})).filter(f=>f.isFile()).map(f=>relative(exportRoot,join(f.parentPath,f.name)).split(sep).join('/')).sort();
-    const model={native:true,rooms:[],shots:[],summary,passes,report:latest.report,console:latest.output.slice(-16000),preview:Boolean(preview),exports:files};
+    const model={native:true,rooms:[],shots:[],summary,passes,report:latest.report,...(motion?{motion}:{}),console:latest.output.slice(-16000),preview:Boolean(preview),exports:files};
     await writeFile(join(temp,'model.json'),JSON.stringify(model));
     return model;
   }finally{

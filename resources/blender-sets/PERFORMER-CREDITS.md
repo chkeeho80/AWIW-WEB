@@ -11,3 +11,5 @@ The normalized walking markers in `walk-cycle.json` derive from subject 07, tria
 The salon actor also uses original front and back generated skin and jersey material plates projected in bind pose. The separate facial, eye, cloth and hair materials relight in the Blender scene.
 
 The turn markers in the same file derive from CMU subject 69, trial 16, [turn in place](https://github.com/una-dinosauria/cmu-mocap/blob/master/data/069/69_16.bvh), source samples 196–376 at 120 Hz. They drive support transfer, foot travel and lift, pelvis heading, and arm response.
+
+The searchable CMU motion descriptions in `cmu-motions.txt` are adapted from the [CMU catalog compiled by B. Hahne](https://github.com/una-dinosauria/cmu-mocap/blob/master/cmu-mocap-index-text.txt). Selected BVH files are downloaded individually from that conversion archive.
