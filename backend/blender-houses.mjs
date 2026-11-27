@@ -2,6 +2,9 @@ import {mkdir, readFile, open, readdir, rename, rm, mkdtemp, writeFile, stat} fr
 import {join} from 'node:path';
 import {randomUUID} from 'node:crypto';
 import {fileURLToPath} from 'node:url';
+import {createRequire} from 'node:module';
+import {execFile} from 'node:child_process';
+import {promisify} from 'node:util';
 import {blenderBinary, canInstall, installBlender, runBlenderProcess} from './blender-runtime.mjs';
 
 import {designer,designRoom,checkDesign,roomContext,checkCirculation} from './blender-room-design.mjs';
@@ -11,6 +14,10 @@ import {nativeRequest,buildNativeEdit} from './blender-native-edit.mjs';
 import {actorProfile,stageProfile,validateActorInput,actorJob} from './blender-actors.mjs';
 
 const base='/api/blender-houses';
+const ffmpegPath=process.env.AWIW_FFMPEG_PATH||createRequire(import.meta.url)('ffmpeg-static');
+const run=promisify(execFile);
+// The two cameras every performance take films, and the plate size used for video-model references.
+const TAKE_CAMERAS={wide:'Performance | wide',close:'Performance | close'},PLATE=[832,544];
 const script=name=>fileURLToPath(new URL(name,import.meta.url));
 const uuid=/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/;
 const kinds=['living','kitchen','dining','bedroom','bath','study'];
@@ -299,7 +306,7 @@ export async function createBlenderHouses({directory,think}){
       if(active?.id===row.id){const job=active;job.controller.abort();await job.done;}
       return {data:view(row)};
     }
-    if(row.plan.kind==='native'&&method==='POST'&&!['resume','plan'].includes(action))throw fail(400,'Continue this Blender scene with the native action.');
+    if(row.plan.kind==='native'&&method==='POST'&&!['resume','plan','plate'].includes(action))throw fail(400,'Continue this Blender scene with the native action.');
     if(row.plan.kind==='room-study'&&method==='POST'&&['interior','materials','movie'].includes(action))throw fail(400,'Use study with the lighting or camera you want for this room.');
     if(action==='interior'&&method==='POST'){
       if(!row.model)throw fail(409,'Finish the source project first.');
@@ -346,6 +353,34 @@ export async function createBlenderHouses({directory,think}){
         return {status:202,data:{ready:false,running:true}};
       }
     }
+    if(action==='plate'){
+      // The empty set of a take — same camera and eight seconds, stand-in hidden — as the "where"
+      // reference for a full video-model generation.
+      if(row.interior!=='actor-take'||!row.model)throw fail(400,'Choose a finished take.');
+      const camera=query.get('camera')||body.camera||'wide';
+      if(!TAKE_CAMERAS[camera])throw fail(400,'Choose the wide or close camera.');
+      const done=join(directory,row.id,'model','plate-'+camera+'.mp4');
+      const about=await readJson(join(directory,row.id,'model','plate-'+camera+'.json')).catch(()=>({}));
+      if(method==='GET')return {data:{ready:await exists(done),running:active?.id===row.id&&active.kind==='plate',file:'plate-'+camera+'.mp4',moving:Boolean(about.moving)}};
+      if(method==='POST'){
+        if(await exists(done))return {data:{ready:true,file:'plate-'+camera+'.mp4',moving:Boolean(about.moving)}};
+        begin(row.id,'plate',async(job,signal)=>{
+          row.error='';
+          const temp=await mkdtemp(join(directory,row.id,'plate-'));
+          try{
+            await runBlenderProcess(await engine(),['-b',join(directory,row.id,'model','house.blend'),'--disable-autoexec','--python-exit-code','7','-P',script('./blender-take-plate.py'),'--',TAKE_CAMERAS[camera],temp,String(PLATE[0]),String(PLATE[1])],signal);
+            const info=await readJson(join(temp,'plate.json')),out=join(temp,'plate.mp4');
+            const input=info.moving?['-framerate',String(info.fps),'-i',join(temp,'frame_%04d.png')]:['-loop','1','-i',join(temp,'still.png'),'-t',String(info.frames/info.fps)];
+            await run(ffmpegPath,['-v','error','-y',...input,'-r',String(info.fps),'-c:v','libx264','-pix_fmt','yuv420p','-crf','16',out],{signal,windowsHide:true});
+            await atomicJson(join(directory,row.id,'model','plate-'+camera+'.json'),{moving:info.moving,fps:info.fps,frames:info.frames,size:PLATE});
+            await rename(out,done);
+          }finally{await rm(temp,{recursive:true,force:true,maxRetries:3});}
+        });
+        return {status:202,data:{ready:false,running:true}};
+      }
+    }
+    if(/^plate-(wide|close)\.mp4$/.test(action)&&['GET','HEAD'].includes(method)&&await exists(join(directory,row.id,'model',action)))
+      return {file:{handle:await open(join(directory,row.id,'model',action),'r'),mime:'video/mp4',cacheKey:id+action}};
     if(action==='plan.png'&&['GET','HEAD'].includes(method)&&row.model&&await exists(join(directory,row.id,'model','plan.png')))
       return {file:{handle:await open(join(directory,row.id,'model','plan.png'),'r'),mime:'image/png',cacheKey:id+action}};
     if(action==='resume'&&method==='POST')return {status:202,data:startBuild(row,false)};

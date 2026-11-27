@@ -199,3 +199,15 @@ button.ss-card:hover{border-color:var(--border-strong)}
 .rz-wait small{color:#f2a3a3;font-size:12px}
 .sh-path.is-blocked{stroke:#ff8a8a}
 .sh-ok{color:var(--success,#23714a);font-weight:600}
+.rz-acting{display:flex;flex-direction:column;gap:8px;min-width:0}
+.rz-picked{display:flex;align-items:center;gap:10px;font-size:13px;font-weight:600}
+.rz-picked img{width:72px;height:44px;border-radius:6px;object-fit:cover;background:var(--surface-2)}
+.rz-none{color:var(--subtle);font-size:13px;padding-top:6px}
+.rz-search{display:flex;gap:6px}
+.rz-search input{flex:1;max-width:360px;height:32px;padding:0 10px;border:1px solid var(--line);border-radius:8px;background:var(--surface-2);color:var(--ink);font:13px var(--font-ui,inherit)}
+.rz-results{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px}
+.rz-clip{flex:none;width:132px;padding:0;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--surface);text-align:left;font:inherit;cursor:pointer}
+.rz-clip img{display:block;width:100%;aspect-ratio:16/10;object-fit:cover;background:var(--surface-2)}
+.rz-clip span{display:block;overflow:hidden;padding:4px 7px;font-size:11.5px;text-overflow:ellipsis;white-space:nowrap}
+.rz-prompt{width:100%;min-height:96px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface-2);color:var(--ink);font:12.5px/1.55 var(--font-ui,inherit);resize:vertical}
+.rz-row>div>small,.rz-acting>small{color:var(--subtle);font-size:12px}

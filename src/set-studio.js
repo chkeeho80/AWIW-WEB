@@ -301,6 +301,7 @@ export function createSetStudio({escapeHtml:e}){
     },opts);
     host.addEventListener('input',ev=>{
       if(shooting&&designer.input(ev.target))return;
+      if(!shooting&&detailId&&byId(detailId)?.kind==='take'&&realize.input(ev.target))return;
       if(ev.target.matches('[data-query]')){query=ev.target.value;const pos=ev.target.selectionStart;paint();const input=host.querySelector('[data-query]');input?.focus();input?.setSelectionRange(pos,pos);return;}
       if(ev.target.dataset.form){form[ev.target.dataset.form]=ev.target.value;requestId=crypto.randomUUID();return;}
       if(ev.target.matches('[data-revise-brief]')){revise.brief=ev.target.value;reviseId=crypto.randomUUID();}
