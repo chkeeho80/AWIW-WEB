@@ -29,6 +29,7 @@ export function createSetStudio({escapeHtml:e}){
   let detail=null,detailId=null,still=null,mode='look',light='day',panoIndex=0,viewer=null,viewerLife=null;
   let creating=false,form={name:'',brief:'',provider:'codex'},requestId=crypto.randomUUID(),revise={brief:'',provider:'codex'},reviseId=crypto.randomUUID(),sending=false;
   const thumbs=new Map(),loadingThumbs=new Set();
+  let lastSig='';
   let shooting=false,designer=null,realize=null,bible=null,guide={id:'',ready:false,running:false,error:''},guideTimer=0;
   const takeFilms=()=>(model().exports||[]).map((name,i)=>({name,file:'export-'+i+'.bin'})).filter(f=>isFilm(f.name));
 
@@ -275,7 +276,9 @@ export function createSetStudio({escapeHtml:e}){
     // Refresh the open project while it is working, and once more when it finishes.
     const open=detailId&&byId(detailId);
     if(detailId&&(!detail||detail.id!==detailId||open&&(open.state!=='ready'||detail.state!=='ready')))detail=await api('/'+encodeURIComponent(detailId),life.signal);
-    if(!shooting)paint();schedule();
+    // Polling must not rebuild the page (images and videos flash) unless something changed.
+    const sig=JSON.stringify(items)+JSON.stringify(detail&&{id:detail.id,state:detail.state,stage:detail.stage,frame:detail.frame,error:detail.error,exports:detail.model?.exports});
+    if(!shooting&&sig!==lastSig){lastSig=sig;paint();}schedule();
   }
   function schedule(){
     clearTimeout(timer);
@@ -291,7 +294,7 @@ export function createSetStudio({escapeHtml:e}){
   }
 
   function mount(target){
-    unmount();host=target;life=new AbortController();const opts={signal:life.signal};
+    unmount();host=target;life=new AbortController();lastSig='';const opts={signal:life.signal};
     const params=new URLSearchParams(location.hash.split('?')[1]);
     tab=['place','acting','take'].includes(params.get('tab'))?params.get('tab'):'place';detailId=params.get('id');
     host.innerHTML='<div class="ss"><p class="ss-empty">'+t('세트장을 여는 중…','Opening Set studio…')+'</p></div>';

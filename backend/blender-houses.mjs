@@ -94,7 +94,10 @@ export async function createBlenderHouses({directory,think}){
   let active,closing=false;
   function view(row){
     const current=active?.id===row.id?active:null;
-    return {...row,url:'#director/blender?house='+row.id,state:current?.kind??(row.model?'ready':row.error?'failed':'paused'),stage:current?.stage??'',frame:current?.frame??0};
+    // A finished project stays ready while a side job (plan, empty set, blocking guide) runs for it;
+    // the side job is reported as working, so pages keep showing the results instead of a spinner.
+    const side=current&&row.model&&['plan','plate','guide'].includes(current.kind);
+    return {...row,url:'#director/blender?house='+row.id,state:current&&!side?current.kind:(row.model?'ready':row.error?'failed':'paused'),working:side?current.kind:'',stage:current?.stage??'',frame:current?.frame??0};
   }
   // Set studio groups every Blender project as a place, a stand-in actor or a filmed take,
   // and names one still (a model file or an export) to show for it.

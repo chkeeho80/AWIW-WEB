@@ -38,8 +38,9 @@ scene.collection.objects.link(pillar)
 material = bpy.data.materials.new('AWIW.Guide gray')
 material.use_nodes = True
 shader = material.node_tree.nodes.get('Principled BSDF')
-shader.inputs['Base Color'].default_value = (.32, .32, .32, 1)
-shader.inputs['Roughness'].default_value = .7
+# Sets are lit brightly; a dark base keeps the pillar a calm mid gray instead of a glaring white.
+shader.inputs['Base Color'].default_value = (.05, .05, .05, 1)
+shader.inputs['Roughness'].default_value = 1.0
 mesh.materials.append(material)
 
 actor = bpy.data.collections.get('AWIW.Actor')
