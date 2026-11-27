@@ -25,7 +25,7 @@ export const faceClip=z.strictObject({fps:finite.min(1).max(120),frames:z.array(
 const metres=finite.min(-500).max(500);
 export const stageProfile=z.strictObject({
   actorId:z.uuid(),setId:z.uuid(),
-  start:z.tuple([metres,metres]),seat:z.tuple([metres,metres,finite.min(.2).max(.85)]),
+  start:z.tuple([metres,metres]),seat:z.tuple([metres,metres,finite.min(.2).max(.85)]),via:z.tuple([metres,metres]).optional(),
   heading:finite.min(-360).max(360).default(0),sitAt:finite.min(3.5).max(6.1).default(5.45),smile:finite.min(0).max(1).optional(),gaze:finite.min(-1).max(1).optional(),speech:z.enum(['quiet','murmur']).optional(),face:faceClip.optional()
 }).refine(v=>{const d=Math.hypot(v.start[0]-v.seat[0],v.start[1]-v.seat[1]);return d>=.8&&d<=4.2;},{message:'Place the start between 0.8 and 4.2 metres from the seat.'});
 export function validateActorInput(schema,input){

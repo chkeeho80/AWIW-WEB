@@ -48,26 +48,58 @@ export function createShootDesigner({e,t,api,fileUrl,thumbFor,signal,repaint,onF
     if(seat&&face&&dist(seat,face)<.2)out.push(t('바라볼 곳을 앉을 곳에서 조금 떨어뜨려 찍어 주세요.','Click the facing point a little away from the seat.'));
     return out;
   }
-  // Not blocking: the take walks a near-straight line to the front of the seat, so say when that
-  // line runs into furniture (the actor would pass through it).
-  function cautions(){
-    const {start,seat,face}=s.points;if(!start||!seat||!face||!s.plan)return [];
-    const len=dist(seat,face),dir=[(face[0]-seat[0])/len,(face[1]-seat[1])/len],stand=[seat[0]+dir[0]*.46,seat[1]+dir[1]*.46];
-    const total=dist(start,stand),steps=Math.max(2,Math.ceil(total/.05));
-    for(let k=1;k<steps;k++){
-      const u=k/steps;if(total*(1-u)<.3)break;
-      const h=heightAt([start[0]+(stand[0]-start[0])*u,start[1]+(stand[1]-start[1])*u]);
-      if(h!==null&&h>.15)return [t('동선이 가구를 지나가요. 배우가 가구를 통과해 보일 수 있으니, 출발점을 옮겨 길이 비도록 해 주세요.','The walk crosses furniture and the actor may pass through it. Move the start so the way is clear.')];
-    }
-    return [];
+  // ---------- walking route ----------
+  // The take walks a cubic curve from the start to the spot in front of the seat. This mirrors the
+  // curve in blender-actor-take.py; when it would cross furniture, a via point is searched on the
+  // height grid so the curve passes through open floor (with both inner control points at
+  // C=(8V-P0-P3)/6 the curve passes through V halfway).
+  const add=(a,b,k=1)=>[a[0]+b[0]*k,a[1]+b[1]*k];
+  function bezier(p0,p1,p2,p3,u){const v=1-u;return [0,1].map(i=>p0[i]*v*v*v+3*p1[i]*v*v*u+3*p2[i]*v*u*u+p3[i]*u*u*u);}
+  function frame(){
+    const {start,seat,face}=s.points,len=dist(seat,face)||1,fw=[(face[0]-seat[0])/len,(face[1]-seat[1])/len];
+    return {start,stand:add(seat,fw,.46),fw,side:[-fw[1],fw[0]]};
   }
+  function defaultCurve(){
+    const {start,stand,fw,side}=frame(),lerp=k=>[start[0]+(stand[0]-start[0])*k,start[1]+(stand[1]-start[1])*k];
+    const lateral=(start[0]-stand[0])*side[0]+(start[1]-stand[1])*side[1],clear=Math.min(Math.abs(lateral)*.49,.83);
+    return [start,add(lerp(1/3),fw,clear),add(lerp(2/3),fw,clear*.87),stand];
+  }
+  const viaCurve=v=>{const {start,stand}=frame(),c=[(8*v[0]-start[0]-stand[0])/6,(8*v[1]-start[1]-stand[1])/6];return [start,c,c,stand];};
+  const sample=(curve,n=60)=>Array.from({length:n+1},(_,k)=>bezier(...curve,k/n));
+  // Body clearance: a point is open floor when nothing within 0.15 m stands higher than 15 cm.
+  function open(p){for(const dx of [-.15,0,.15])for(const dy of [-.15,0,.15]){const h=heightAt([p[0]+dx,p[1]+dy]);if(h===null||h>.15)return false;}return true;}
+  function clear(points){const end=points.at(-1);return points.every(p=>dist(p,end)<.5||open(p));}
+  const length=points=>points.slice(1).reduce((n,p,i)=>n+dist(p,points[i]),0);
+  let routeKey='',routeMemo=null;
+  function route(){
+    const {start,seat,face}=s.points;if(!start||!seat||!face||!s.plan)return null;
+    const key=JSON.stringify([start,seat,face]);if(key===routeKey)return routeMemo;
+    routeKey=key;
+    const plain=sample(defaultCurve());
+    if(clear(plain))return routeMemo={points:plain,via:null,ok:true};
+    // Try via points on a 0.1 m lattice around the room, shortest clear walk first.
+    const [x0,y0,x1,y1]=s.plan.bounds;let best=null;
+    for(let x=x0+.15;x<x1;x+=.1)for(let y=y0+.15;y<y1;y+=.1){
+      const v=[x,y];if(!open(v))continue;
+      const points=sample(viaCurve(v),48),walk=length(points);
+      if(walk>(best?.walk??Infinity)||walk>6)continue;
+      if(clear(points))best={points,via:v,walk};
+    }
+    return routeMemo=best?{points:best.points,via:best.via.map(round),ok:true}:{points:plain,via:null,ok:false};
+  }
+  function cautions(){
+    const r=route();if(!r||r.ok)return [];
+    return [t('가구를 피해 갈 길을 찾지 못했어요. 배우가 가구를 통과해 보일 수 있으니 출발점을 옮겨 주세요.','No clear way around the furniture was found; the actor may pass through it. Move the start.')];
+  }
+  function notes(){const r=route();return r?.via?[t('가구를 피해 돌아가는 길로 걸어요.','The walk bends around the furniture.')]:[];}
   function performance(){
     const {start,seat,face}=s.points;
-    const d=dist(start,seat);
+    const r=route(),d=r?length(r.points):dist(start,seat);
     const heading=Math.atan2(face[1]-seat[1],face[0]-seat[0])*180/Math.PI;
     const sitAt=Math.min(6.1,Math.max(3.5,1.4+d/WALK_SPEED));
     const out={actorId:s.actorId,setId:s.setId,start:start.map(round),seat:[...seat.map(round),round(heightAt(seat))],heading:round(heading),sitAt:round(sitAt),speech:s.speech};
     if(s.smile!=='none')out.smile=s.smile==='light'?.3:.7;
+    if(r?.via)out.via=r.via;
     return out;
   }
   const round=n=>Math.round(n*100)/100;
@@ -84,7 +116,9 @@ export function createShootDesigner({e,t,api,fileUrl,thumbFor,signal,repaint,onF
     const [w,h]=P().image,{start,seat,face}=s.points;
     const pin=(p,label,cls)=>{const [x,y]=toImage(p);return '<g class="sh-pin '+cls+'"><circle cx="'+x+'" cy="'+y+'" r="11"/><text x="'+(x+16)+'" y="'+(y-14)+'">'+e(label)+'</text></g>';};
     let marks='';
-    if(start&&seat){const a=toImage(start),b=toImage(seat);marks+='<line class="sh-path" x1="'+a[0]+'" y1="'+a[1]+'" x2="'+b[0]+'" y2="'+b[1]+'"/>';}
+    const r=route();
+    if(r)marks+='<polyline class="sh-path'+(r.ok?'':' is-blocked')+'" points="'+[...r.points,seat].map(p=>toImage(p).join(',')).join(' ')+'"/>';
+    else if(start&&seat){const a=toImage(start),b=toImage(seat);marks+='<line class="sh-path" x1="'+a[0]+'" y1="'+a[1]+'" x2="'+b[0]+'" y2="'+b[1]+'"/>';}
     if(seat&&face){const a=toImage(seat),b=toImage(face);marks+='<line class="sh-face" x1="'+a[0]+'" y1="'+a[1]+'" x2="'+b[0]+'" y2="'+b[1]+'" marker-end="url(#sh-arrow)"/>';}
     if(start)marks+=pin(start,t('출발','Start'),'is-start');
     if(seat)marks+=pin(seat,t('앉기','Sit'),'is-seat');
@@ -95,7 +129,7 @@ export function createShootDesigner({e,t,api,fileUrl,thumbFor,signal,repaint,onF
   }
   function render(places,actors){
     const problems=s.plan?checks():[];
-    const d=s.points.start&&s.points.seat?dist(s.points.start,s.points.seat):0;
+    const walk=route(),d=walk?length(walk.points):s.points.start&&s.points.seat?dist(s.points.start,s.points.seat):0;
     const chip=(name,value,label)=>'<button type="button" class="ss-chip'+(s[name]===value?' is-on':'')+'" data-shoot-'+name+'="'+value+'">'+e(label)+'</button>';
     return '<div class="ss-detail-head"><button type="button" class="ss-back" data-act="back">← '+t('세트장','Set studio')+'</button><h2>'+t('새 촬영','New shoot')+'</h2><span class="ss-grow"></span></div>'+
       '<div class="sh"><div class="sh-steps">'+
@@ -103,7 +137,7 @@ export function createShootDesigner({e,t,api,fileUrl,thumbFor,signal,repaint,onF
         '<section><h3><b>2</b>'+t('누가 (대역 배우)','Who (stand-in)')+'</h3><div class="sh-opts">'+(actors.length?actors.map(a=>option(a,a.id===s.actorId,'data-shoot-actor')).join(''):'<p class="ss-empty">'+t('대역 배우를 먼저 만들어 주세요.','Make a stand-in first.')+'</p>')+'</div></section>'+
         '<section><h3><b>3</b>'+t('동선','Blocking')+'</h3><p class="sh-note">'+e(t('오른쪽 평면도에서 출발 → 앉을 곳 → 바라볼 쪽 순서로 클릭해요. 걷기·돌기·앉기 동작은 실제 모션 캡처로 자동으로 이어져요.','Click start → seat → facing on the plan. Walking, turning and sitting come from real motion capture.'))+'</p>'+
           (d?'<p class="sh-note">'+e(t('걷는 거리 '+d.toFixed(1)+'m · 약 '+Math.round(1.4+d/WALK_SPEED)+'초에 앉아요','Walk '+d.toFixed(1)+' m · sits at about '+Math.round(1.4+d/WALK_SPEED)+' s'))+'</p>':'')+
-          problems.map(p=>'<p class="ss-error">'+e(p)+'</p>').join('')+(s.plan?cautions():[]).map(p=>'<p class="sh-caution">'+e(p)+'</p>').join('')+'</section>'+
+          problems.map(p=>'<p class="ss-error">'+e(p)+'</p>').join('')+(s.plan?cautions():[]).map(p=>'<p class="sh-caution">'+e(p)+'</p>').join('')+(s.plan?notes():[]).map(p=>'<p class="sh-note sh-ok">'+e(p)+'</p>').join('')+'</section>'+
         '<section><h3><b>4</b>'+t('연기','Performance')+'</h3><div class="sh-row"><span>'+t('표정','Expression')+'</span>'+chip('smile','none',t('담담하게','Neutral'))+chip('smile','light',t('살짝 미소','Slight smile'))+chip('smile','warm',t('웃으며','Smiling'))+'</div>'+
           '<div class="sh-row"><span>'+t('입','Mouth')+'</span>'+chip('speech','quiet',t('조용히','Quiet'))+chip('speech','murmur',t('중얼거림','Murmuring'))+'</div></section>'+
         '<section><h3><b>5</b>'+t('카메라','Cameras')+'</h3><p class="sh-note">'+e(t('와이드와 클로즈업 2대가 동선에 맞춰 자동으로 자리를 잡아요. 8초 촬영이에요.','A wide and a close-up camera frame the blocking automatically. Eight seconds.'))+'</p></section>'+

@@ -41,6 +41,11 @@ lateral=(start-stand).dot(side)
 clearance=min(abs(lateral)*.49,.83*hscale)
 first_mark+=forward*clearance
 second_mark+=forward*clearance*.87
+# A via point (from the Set studio plan) steers around furniture: with both inner control points at
+# C=(8V-start-stand)/6 the curve passes exactly through V halfway along.
+if spec.get('via'):
+    via=Vector((*spec['via'],0))
+    first_mark=second_mark=(via*8-start-stand)/6
 def curve(t):
     u=1-t
     return start*u**3+3*first_mark*u*u*t+3*second_mark*u*t*t+stand*t**3

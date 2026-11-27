@@ -43,7 +43,7 @@ export async function createComfyVideoSources({ directory, getEnvironment, reque
     if (internal !== undefined && (!plain(internal) || Object.keys(internal).some(key => key !== 'artifactKey')
       || !/^director-film-frame-[a-f0-9]{64}$/.test(internal.artifactKey || ''))) throw fail(400, 'Use an exact trusted Director frame cache key.');
     if (!plain(body) || [body.dataUrl, body.assetId, body.promptId, body.sourceId].filter(Boolean).length !== 1
-      || Object.keys(body).some(key => !['dataUrl', 'name', 'assetId', 'promptId', 'fileIndex', 'sourceId', 'mediaType', 'trimStart', 'trimEnd', 'purpose'].includes(key))) {
+      || Object.keys(body).some(key => !['dataUrl', 'name', 'assetId', 'promptId', 'fileIndex', 'sourceId', 'mediaType', 'trimStart', 'trimEnd', 'purpose', 'maxPixels'].includes(key))) {
       throw fail(400, 'Choose one uploaded image, Gallery image or generated image.');
     }
     // Reopening an immutable owned source must work for older callers that

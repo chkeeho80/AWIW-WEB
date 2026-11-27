@@ -100,7 +100,9 @@ export async function createVideoReferenceSources({ directory, resolveGalleryVid
       if (mediaType === 'video') {
         // ffmpeg autorotates phone footage before filters. Scale those actual
         // dimensions rather than the pre-rotation coded dimensions from probe.
-        const scale = 'min(1,sqrt(1032192/(iw*ih)))';
+        // A caller may ask for a smaller reference (Set studio swaps run near 832×468 to stay in GPU memory).
+        const pixels = Number.isInteger(body.maxPixels) && body.maxPixels >= 200000 && body.maxPixels < 1032192 ? body.maxPixels : 1032192;
+        const scale = `min(1,sqrt(${pixels}/(iw*ih)))`;
         args.push('-map', '0:v:0', '-map', '0:a:0?', '-vf', `fps=24,scale=w='max(2,trunc(iw*${scale}/2)*2)':h='max(2,trunc(ih*${scale}/2)*2)',setsar=1`, '-c:v', 'libx264', '-preset', 'fast', '-crf', '18', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-ar', '32000', '-ac', '2', '-movflags', '+faststart');
       } else args.push('-map', '0:a:0', '-vn', '-c:a', 'pcm_s16le', '-ar', '32000', '-ac', '2');
       args.push('-n', output); await execute(ffmpegPath, args);

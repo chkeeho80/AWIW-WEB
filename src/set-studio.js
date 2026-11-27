@@ -1,5 +1,6 @@
 import {getLocale} from './i18n.js';
 import {createShootDesigner} from './set-studio-shoot.js';
+import {createRealizePanel} from './set-studio-realize.js';
 
 // Set studio: one home for places, stand-in actors and filmed takes. Blender stays the engine
 // underneath; this page reads the same projects as the Blender workspace and links to it for
@@ -27,7 +28,8 @@ export function createSetStudio({escapeHtml:e}){
   let detail=null,detailId=null,still=null,mode='look',light='day',panoIndex=0,viewer=null,viewerLife=null;
   let creating=false,form={name:'',brief:'',provider:'codex'},requestId=crypto.randomUUID(),revise={brief:'',provider:'codex'},reviseId=crypto.randomUUID(),sending=false;
   const thumbs=new Map(),loadingThumbs=new Set();
-  let shooting=false,designer=null;
+  let shooting=false,designer=null,realize=null;
+  const takeFilms=()=>(model().exports||[]).map((name,i)=>({name,file:'export-'+i+'.bin'})).filter(f=>isFilm(f.name));
 
   const byId=id=>items.find(item=>item.id===id);
   // A place made from another place of the same name family (the part before ' · ') is one of its versions.
@@ -201,6 +203,7 @@ export function createSetStudio({escapeHtml:e}){
         (!films.length&&!images.length?(item.state==='failed'||item.state==='ready'||item.state==='paused'?'<p class="ss-empty">'+t('아직 결과가 없어요.','No results yet.')+'</p>'
           :'<div class="ss-progress"><span class="ss-spinner" aria-hidden="true"></span><div><strong>'+t('블렌더가 작업 중이에요','Blender is working on it')+'</strong><span>'+e(detail?.stage||t('준비 중','Getting ready'))+(detail?.frame?' · '+t('프레임 ','frame ')+detail.frame:'')+'</span><small>'+t('보통 몇 분 걸려요. 이 화면은 끝나면 저절로 바뀌어요.','This usually takes a few minutes. The page updates when it is done.')+'</small></div></div>'):'')+
       '</div>'+
+      (item.kind==='take'&&item.state==='ready'?realize.render(item,takeFilms()):'')+
       '<dl class="ss-kv ss-kv-wide"><dt>'+t('종류','Kind')+'</dt><dd>'+e(kindLabel(item))+'</dd>'+
         (set?'<dt>'+t('장소','Place')+'</dt><dd><button type="button" class="ss-link" data-open="'+e(set.id)+'">'+e(set.name)+'</button></dd>':'')+
         '<dt>'+t('만든 날','Created')+'</dt><dd>'+e(new Date(item.created).toLocaleDateString(getLocale()))+'</dd></dl>'+
@@ -238,7 +241,7 @@ export function createSetStudio({escapeHtml:e}){
     }
     const item=detailId&&byId(detailId);
     host.innerHTML='<div class="ss">'+(item?(item.kind==='place'?placeDetail(item):mediaDetail(item)):list())+'</div>';
-    if(item){if(item.kind==='place'&&mode==='look'&&lookable()&&detail)startViewer();}
+    if(item){if(item.kind==='place'&&mode==='look'&&lookable()&&detail)startViewer();if(item.kind==='take'&&item.state==='ready'&&detail?.id===item.id)realize.open(item.id,takeFilms());}
     else visible().forEach(root=>thumb(root.kind==='place'?face(root):root));
   }
   async function load(){
@@ -268,6 +271,7 @@ export function createSetStudio({escapeHtml:e}){
     tab=['place','actor','take'].includes(params.get('tab'))?params.get('tab'):'place';detailId=params.get('id');
     host.innerHTML='<div class="ss"><p class="ss-empty">'+t('세트장을 여는 중…','Opening Set studio…')+'</p></div>';
     shooting=false;
+    realize=createRealizePanel({e,t,fileUrl,signal:life.signal,repaint:()=>{const node=host?.querySelector('.rz'),item=detailId&&byId(detailId);if(node&&item&&!shooting){const tpl=document.createElement('template');tpl.innerHTML=realize.render(item,takeFilms());node.replaceWith(tpl.content.firstElementChild||'');}}});
     designer=createShootDesigner({e,t,api,fileUrl,signal:life.signal,repaint:()=>{if(shooting)paint();},
       thumbFor:item=>thumbs.get(item.id+'|'+item.cover),
       onFilmed:id=>{shooting=false;designer.close();tab='take';load().then(()=>open(id)).catch(report);}});
@@ -275,6 +279,7 @@ export function createSetStudio({escapeHtml:e}){
       const plan=ev.target.closest('[data-plan-click]');if(plan&&shooting){designer.planClick(plan,ev);return;}
       const el=ev.target.closest('button,[data-act]');if(!el||!host.contains(el))return;
       if(shooting&&designer.click(el,ev))return;
+      if(!shooting&&detailId&&byId(detailId)?.kind==='take'&&realize.click(el,byId(detailId)))return;
       if(el.dataset.open){open(el.dataset.open).catch(report);return;}
       if(el.dataset.tab){tab=el.dataset.tab;filter='all';creating=false;remember();paint();return;}
       if(el.dataset.filter){filter=el.dataset.filter;paint();return;}
@@ -322,7 +327,7 @@ export function createSetStudio({escapeHtml:e}){
     },opts);
     load().catch(report);
   }
-  function unmount(){clearTimeout(timer);designer?.close();haltViewer();life?.abort();life=null;if(host)host.innerHTML='';host=null;}
+  function unmount(){clearTimeout(timer);designer?.close();realize?.close();haltViewer();life?.abort();life=null;if(host)host.innerHTML='';host=null;}
   return {mount,unmount};
 }
 
