@@ -1,4 +1,5 @@
 import {getLocale} from './i18n.js';
+import {createShootDesigner} from './set-studio-shoot.js';
 
 // Set studio: one home for places, stand-in actors and filmed takes. Blender stays the engine
 // underneath; this page reads the same projects as the Blender workspace and links to it for
@@ -7,7 +8,7 @@ const base='/api/blender-houses';
 const t=(ko,en)=>getLocale()==='ko'?ko:en;
 const PROVIDERS=[['codex','Codex'],['claude','Claude'],['gemini','Gemini'],['grok','Grok']];
 const INTERIOR={original:['기본 구조','Base build'],studio:['스튜디오 인테리어','Studio interior'],authored:['AI 인테리어','AI interior'],'room-study':['방 하나 연구','Room study'],native:['AI 블렌더 장면','AI Blender scene'],actor:['대역 배우','Stand-in actor'],'actor-take':['연기 촬영','Performance take']};
-const STATE={ready:['준비됨','Ready'],building:['짓는 중','Building'],failed:['실패','Failed'],paused:['멈춤','Paused'],installing:['블렌더 준비 중','Preparing Blender']};
+const STATE={ready:['준비됨','Ready'],building:['짓는 중','Building'],failed:['실패','Failed'],paused:['멈춤','Paused'],installing:['블렌더 준비 중','Preparing Blender'],plan:['평면도 그리는 중','Drawing plan']};
 
 async function api(path,signal,body){
   const options=body===undefined?{signal}:{method:'POST',signal,headers:{'content-type':'application/json','x-awiw-request':'1'},body:JSON.stringify(body)};
@@ -26,6 +27,7 @@ export function createSetStudio({escapeHtml:e}){
   let detail=null,detailId=null,still=null,mode='look',light='day',panoIndex=0,viewer=null,viewerLife=null;
   let creating=false,form={name:'',brief:'',provider:'codex'},requestId=crypto.randomUUID(),revise={brief:'',provider:'codex'},reviseId=crypto.randomUUID(),sending=false;
   const thumbs=new Map(),loadingThumbs=new Set();
+  let shooting=false,designer=null;
 
   const byId=id=>items.find(item=>item.id===id);
   // A place made from another place of the same name family (the part before ' · ') is one of its versions.
@@ -75,6 +77,8 @@ export function createSetStudio({escapeHtml:e}){
     loadingThumbs.add(key);
     api('/'+encodeURIComponent(item.id)+'/preview?shot='+encodeURIComponent(item.cover),life.signal).then(data=>{
       thumbs.set(key,'data:'+data.preview.mimeType+';base64,'+data.preview.data);
+      // In the shoot designer, fill the picture in place: a full redraw could swallow a click on the plan.
+      if(shooting){host?.querySelectorAll('[data-shoot-set="'+CSS.escape(item.id)+'"] .sh-opt-img,[data-shoot-actor="'+CSS.escape(item.id)+'"] .sh-opt-img').forEach(node=>{node.style.backgroundImage='url("'+thumbs.get(key)+'")';});return;}
       host?.querySelectorAll('[data-thumb="'+CSS.escape(key)+'"]').forEach(node=>{node.style.backgroundImage='url("'+thumbs.get(key)+'")';node.classList.add('is-loaded');});
     }).catch(()=>{}).finally(()=>loadingThumbs.delete(key));
   }
@@ -91,7 +95,7 @@ export function createSetStudio({escapeHtml:e}){
   }
   function addCard(){
     if(tab==='actor')return '<div class="ss-card ss-add"><strong>'+t('새 대역 배우','New stand-in actor')+'</strong><p>'+t('캐릭터와 체격(키·어깨·다리 길이)을 맞춘 3D 대역이에요. 얼굴은 실사화 단계에서 캐릭터 사진으로 그려요.','A 3D stand-in matched to your character’s build. The face comes from the character’s pictures when the shot is made real.')+'</p><a class="button" href="#director/blender?start=new-actor">'+t('대역 배우 만들기','Make a stand-in')+'</a></div>';
-    if(tab==='take')return '<div class="ss-card ss-add"><strong>'+t('새 촬영','New shoot')+'</strong><p>'+t('장소와 대역 배우를 골라 동선과 카메라를 정해 찍어요.','Choose a place and a stand-in, then set the blocking and cameras.')+'</p><a class="button" href="#director/blender?start=cast">'+t('촬영 시작','Start a shoot')+'</a><small>'+t('평면도 클릭으로 동선을 정하는 새 촬영 화면은 다음 단계에서 이어져요.','The new floor-plan shoot screen comes in the next step.')+'</small></div>';
+    if(tab==='take')return '<div class="ss-card ss-add"><strong>'+t('새 촬영','New shoot')+'</strong><p>'+t('장소와 대역 배우를 골라 동선과 카메라를 정해 찍어요.','Choose a place and a stand-in, then set the blocking and cameras.')+'</p><button type="button" class="button is-primary" data-act="shoot">'+t('촬영 시작','Start a shoot')+'</button></div>';
     return '<div class="ss-card ss-add"><strong>'+t('새 장소 만들기','Make a new place')+'</strong>'+
       '<button type="button" class="ss-way" data-act="create">'+t('설명으로','From a description')+'<small>'+t('"햇살 드는 서울 원룸"','“A sunny Seoul studio flat”')+'</small></button>'+
       '<span class="ss-way is-soon">'+t('사진으로','From photos')+'<small>'+t('준비 중','Coming soon')+'</small></span>'+
@@ -160,7 +164,7 @@ export function createSetStudio({escapeHtml:e}){
     return '<div class="ss-detail-head"><button type="button" class="ss-back" data-act="back">← '+t('세트장','Set studio')+'</button><h2>'+e(item.name)+'</h2>'+
       (item.state!=='ready'?'<span class="ss-state '+stateClass(item)+'">'+e(stateLabel(item))+'</span>':'')+'<span class="ss-grow"></span>'+
       '<button type="button" class="button is-quiet" data-act="trash">'+t('휴지통으로','Move to trash')+'</button>'+'<a class="button" href="#director/blender?house='+e(item.id)+'">'+t('고급 편집','Advanced editing')+'</a>'+
-      '<a class="button is-primary" href="#director/blender?house='+e(item.id)+'&start=cast">'+t('이 장소에서 촬영','Shoot in this place')+'</a></div>'+
+      '<button type="button" class="button is-primary" data-act="shoot" data-set="'+e(item.id)+'">'+t('이 장소에서 촬영','Shoot in this place')+'</button></div>'+
       '<div class="ss-detail"><div class="ss-stage"><div class="ss-viewer">'+viewerInner+
       '<div class="ss-hud">'+(lookable()?seg('mode',[['look',t('둘러보기','Look around')],['stills',t('사진','Stills')]],look?'look':'stills'):'')+(hasNight()?seg('light',[['day',t('낮','Day')],['night',t('밤','Night')]],light):'')+'</div>'+
       (look&&panoramas().length>1?'<div class="ss-hud ss-hud-right">'+seg('pano',panoramas().map((_,i)=>[String(i),t('360° '+(i+1),'360° '+(i+1))]),String(panoIndex))+'</div>':'')+
@@ -190,11 +194,12 @@ export function createSetStudio({escapeHtml:e}){
     return '<div class="ss-detail-head"><button type="button" class="ss-back" data-act="back">← '+t('세트장','Set studio')+'</button><h2>'+e(item.name)+'</h2>'+
       (item.state!=='ready'?'<span class="ss-state '+stateClass(item)+'">'+e(stateLabel(item))+'</span>':'')+'<span class="ss-grow"></span>'+
       '<button type="button" class="button is-quiet" data-act="trash">'+t('휴지통으로','Move to trash')+'</button>'+'<a class="button" href="#director/blender?house='+e(item.id)+'">'+t('고급 편집','Advanced editing')+'</a>'+
-      (item.kind==='actor'?'<a class="button is-primary" href="#director/blender?house='+e(item.id)+'&start=cast">'+t('이 배우로 촬영','Shoot with this stand-in')+'</a>':'')+'</div>'+
+      (item.kind==='actor'?'<button type="button" class="button is-primary" data-act="shoot" data-actor="'+e(item.id)+'">'+t('이 배우로 촬영','Shoot with this stand-in')+'</button>':'')+'</div>'+
       '<div class="ss-media">'+
         films.map(f=>'<figure><video controls preload="metadata" src="'+e(fileUrl(item.id,f.file))+'"></video><figcaption>'+e(f.name.replace(/\.mp4$/i,''))+'</figcaption></figure>').join('')+
         images.map(f=>'<figure><img alt="" src="'+e(fileUrl(item.id,f.file))+'"><figcaption>'+e(f.name.replace(/\.[a-z]+$/i,''))+'</figcaption></figure>').join('')+
-        (!films.length&&!images.length?'<p class="ss-empty">'+t('아직 결과가 없어요.','No results yet.')+'</p>':'')+
+        (!films.length&&!images.length?(item.state==='failed'||item.state==='ready'||item.state==='paused'?'<p class="ss-empty">'+t('아직 결과가 없어요.','No results yet.')+'</p>'
+          :'<div class="ss-progress"><span class="ss-spinner" aria-hidden="true"></span><div><strong>'+t('블렌더가 작업 중이에요','Blender is working on it')+'</strong><span>'+e(detail?.stage||t('준비 중','Getting ready'))+(detail?.frame?' · '+t('프레임 ','frame ')+detail.frame:'')+'</span><small>'+t('보통 몇 분 걸려요. 이 화면은 끝나면 저절로 바뀌어요.','This usually takes a few minutes. The page updates when it is done.')+'</small></div></div>'):'')+
       '</div>'+
       '<dl class="ss-kv ss-kv-wide"><dt>'+t('종류','Kind')+'</dt><dd>'+e(kindLabel(item))+'</dd>'+
         (set?'<dt>'+t('장소','Place')+'</dt><dd><button type="button" class="ss-link" data-open="'+e(set.id)+'">'+e(set.name)+'</button></dd>':'')+
@@ -223,6 +228,14 @@ export function createSetStudio({escapeHtml:e}){
   function paint(){
     if(!host)return;
     haltViewer();
+    if(shooting){
+      // One choice per place (its newest finished version), plus the set already chosen.
+      const chosen=designer.state.setId&&byId(designer.state.setId);
+      const places=[...new Set([...items.filter(i=>i.kind==='place'&&rootOf(i).id===i.id).map(face),...(chosen?[chosen]:[])])].filter(i=>i.state==='ready');
+      const actors=items.filter(i=>i.kind==='actor'&&i.state==='ready');
+      host.innerHTML='<div class="ss">'+designer.render(places,actors)+'</div>';
+      [...places,...actors].forEach(thumb);return;
+    }
     const item=detailId&&byId(detailId);
     host.innerHTML='<div class="ss">'+(item?(item.kind==='place'?placeDetail(item):mediaDetail(item)):list())+'</div>';
     if(item){if(item.kind==='place'&&mode==='look'&&lookable()&&detail)startViewer();}
@@ -231,8 +244,10 @@ export function createSetStudio({escapeHtml:e}){
   async function load(){
     const data=await api('?view=library',life.signal);items=data.items;error='';
     if(detailId&&!byId(detailId))detailId=null;
-    if(detailId&&(!detail||detail.id!==detailId))detail=await api('/'+encodeURIComponent(detailId),life.signal);
-    paint();schedule();
+    // Refresh the open project while it is working, and once more when it finishes.
+    const open=detailId&&byId(detailId);
+    if(detailId&&(!detail||detail.id!==detailId||open&&(open.state!=='ready'||detail.state!=='ready')))detail=await api('/'+encodeURIComponent(detailId),life.signal);
+    if(!shooting)paint();schedule();
   }
   function schedule(){
     clearTimeout(timer);
@@ -252,8 +267,14 @@ export function createSetStudio({escapeHtml:e}){
     const params=new URLSearchParams(location.hash.split('?')[1]);
     tab=['place','actor','take'].includes(params.get('tab'))?params.get('tab'):'place';detailId=params.get('id');
     host.innerHTML='<div class="ss"><p class="ss-empty">'+t('세트장을 여는 중…','Opening Set studio…')+'</p></div>';
+    shooting=false;
+    designer=createShootDesigner({e,t,api,fileUrl,signal:life.signal,repaint:()=>{if(shooting)paint();},
+      thumbFor:item=>thumbs.get(item.id+'|'+item.cover),
+      onFilmed:id=>{shooting=false;designer.close();tab='take';load().then(()=>open(id)).catch(report);}});
     host.addEventListener('click',ev=>{
+      const plan=ev.target.closest('[data-plan-click]');if(plan&&shooting){designer.planClick(plan,ev);return;}
       const el=ev.target.closest('button,[data-act]');if(!el||!host.contains(el))return;
+      if(shooting&&designer.click(el,ev))return;
       if(el.dataset.open){open(el.dataset.open).catch(report);return;}
       if(el.dataset.tab){tab=el.dataset.tab;filter='all';creating=false;remember();paint();return;}
       if(el.dataset.filter){filter=el.dataset.filter;paint();return;}
@@ -262,7 +283,8 @@ export function createSetStudio({escapeHtml:e}){
       if(el.dataset.pano!==undefined){panoIndex=Number(el.dataset.pano);paint();return;}
       if(el.dataset.still){still=el.dataset.still;if(mode==='look'&&viewer?.select&&byId(detailId)?.viewable){viewer.select(still);return;}mode='stills';paint();return;}
       const act=el.dataset.act;
-      if(act==='back'){detailId=null;detail=null;remember();paint();return;}
+      if(act==='back'){if(shooting){shooting=false;designer.close();paint();return;}detailId=null;detail=null;remember();paint();return;}
+      if(act==='shoot'){shooting=true;haltViewer();designer.open({setId:el.dataset.set||'',actorId:el.dataset.actor||''});paint();return;}
       if(act==='create'){creating=true;requestId=crypto.randomUUID();paint();host.querySelector('[data-form="name"]')?.focus();return;}
       if(act==='close-create'){creating=false;paint();}
       if(act==='trash'){
@@ -273,6 +295,7 @@ export function createSetStudio({escapeHtml:e}){
       }
     },opts);
     host.addEventListener('input',ev=>{
+      if(shooting&&designer.input(ev.target))return;
       if(ev.target.matches('[data-query]')){query=ev.target.value;const pos=ev.target.selectionStart;paint();const input=host.querySelector('[data-query]');input?.focus();input?.setSelectionRange(pos,pos);return;}
       if(ev.target.dataset.form){form[ev.target.dataset.form]=ev.target.value;requestId=crypto.randomUUID();return;}
       if(ev.target.matches('[data-revise-brief]')){revise.brief=ev.target.value;reviseId=crypto.randomUUID();}
@@ -299,7 +322,7 @@ export function createSetStudio({escapeHtml:e}){
     },opts);
     load().catch(report);
   }
-  function unmount(){clearTimeout(timer);haltViewer();life?.abort();life=null;if(host)host.innerHTML='';host=null;}
+  function unmount(){clearTimeout(timer);designer?.close();haltViewer();life?.abort();life=null;if(host)host.innerHTML='';host=null;}
   return {mount,unmount};
 }
 

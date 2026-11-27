@@ -125,3 +125,46 @@ button.ss-card:hover{border-color:var(--border-strong)}
 .ss-media figure{margin:0;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--surface)}
 .ss-media :is(video,img){display:block;width:100%;max-height:70dvh;object-fit:contain;background:#1b1b1f}
 .ss-media figcaption{padding:8px 12px;font-size:13px;font-weight:600}
+
+/* shoot designer: steps on the left, the clickable plan on the right */
+.sh{display:grid;grid-template-columns:480px minmax(0,1fr);gap:0;height:calc(100dvh - 190px);min-height:560px;border:1px solid var(--line-weak);border-radius:14px;overflow:hidden;background:var(--surface)}
+@media (min-width:2500px){.sh{grid-template-columns:560px minmax(0,1fr)}}
+.sh-steps{display:flex;flex-direction:column;gap:18px;padding:20px 22px;border-right:1px solid var(--line-weak);overflow:auto}
+.sh-steps section{display:flex;flex-direction:column;gap:8px}
+.sh-steps h3{display:flex;align-items:center;gap:10px;margin:0;font-size:14.5px;font-weight:700}
+.sh-steps h3 b{display:grid;place-items:center;width:24px;height:24px;border-radius:12px;background:var(--ink);color:var(--background);font-size:12.5px}
+.sh-opts{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.sh-opt{display:flex;align-items:center;gap:10px;min-width:0;padding:7px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink);text-align:left;font:inherit;cursor:pointer}
+.sh-opt:hover{border-color:var(--border-strong)}
+.sh-opt.is-on{border:2px solid var(--accent);padding:6px;background:var(--accent-soft)}
+.sh-opt-img{flex:none;width:52px;height:52px;border-radius:7px;background:var(--surface-2) center/cover no-repeat}
+.sh-opt strong{display:-webkit-box;overflow:hidden;font-size:12.5px;font-weight:600;line-height:1.35;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.sh-note{margin:0;color:var(--muted);font-size:13px;line-height:1.55}
+.sh-row{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.sh-row>span{width:48px;color:var(--subtle);font-size:12.5px}
+.sh-name{display:flex;flex-direction:column;gap:6px;color:var(--subtle);font-size:12.5px}
+.sh-name input{height:36px;padding:0 12px;border:1px solid var(--line);border-radius:8px;background:var(--surface-2);color:var(--ink);font:13.5px var(--font-ui,inherit)}
+.ss .sh-go{min-height:40px;font-size:14px}
+.sh-plan{display:flex;flex-direction:column;gap:12px;min-width:0;padding:16px;background:var(--background)}
+.sh-plan.is-empty{display:grid;place-items:center;color:var(--muted);font-size:14px}
+.sh-plan-frame{flex:1;min-height:420px;display:grid;place-items:center;container-type:size}
+.sh-plan-box{position:relative;width:min(100cqw,calc(100cqh * var(--r)));aspect-ratio:var(--r);border-radius:12px;overflow:hidden;background:#2b2b31}
+.sh-plan-box img,.sh-plan-box svg{position:absolute;inset:0;width:100%;height:100%;display:block}
+.sh-plan-box svg{cursor:crosshair}
+.sh-path{stroke:#fff;stroke-width:5;stroke-dasharray:14 10;fill:none;filter:drop-shadow(0 0 2px #000)}
+.sh-face{stroke:var(--action-fill,#d4f25a);stroke-width:5;fill:none;filter:drop-shadow(0 0 2px #000)}
+#sh-arrow path{fill:var(--action-fill,#d4f25a)}
+.sh-pin circle{stroke:#111;stroke-width:4}
+.sh-pin.is-start circle{fill:#fff}
+.sh-pin.is-seat circle{fill:var(--action-fill,#d4f25a)}
+.sh-pin text{fill:#fff;font:700 26px var(--font-ui,sans-serif);paint-order:stroke;stroke:#111;stroke-width:6px}
+.sh-plan-bar{display:flex;align-items:center;gap:12px}
+.sh-hint{flex:1;font-size:13.5px;font-weight:600}
+.ss-progress{grid-column:1/-1;display:flex;align-items:center;gap:16px;padding:28px 24px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
+.ss-progress div{display:flex;flex-direction:column;gap:4px}
+.ss-progress strong{font-size:15px}
+.ss-progress span{color:var(--muted);font-size:13px}
+.ss-progress small{color:var(--subtle);font-size:12px}
+.ss-spinner{width:28px;height:28px;flex:none;border:3px solid var(--line);border-top-color:var(--accent);border-radius:50%;animation:ss-spin .9s linear infinite}
+@keyframes ss-spin{to{transform:rotate(360deg)}}
+.sh-caution{margin:0;padding:10px 12px;border:1px solid var(--warning-border,#ecd77a);border-radius:8px;background:var(--warning-bg,#fff8d6);color:var(--warning,#7a5b00);font-size:13px;line-height:1.5}

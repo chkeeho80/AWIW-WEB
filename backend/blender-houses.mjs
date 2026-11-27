@@ -299,7 +299,7 @@ export async function createBlenderHouses({directory,think}){
       if(active?.id===row.id){const job=active;job.controller.abort();await job.done;}
       return {data:view(row)};
     }
-    if(row.plan.kind==='native'&&method==='POST'&&action!=='resume')throw fail(400,'Continue this Blender scene with the native action.');
+    if(row.plan.kind==='native'&&method==='POST'&&!['resume','plan'].includes(action))throw fail(400,'Continue this Blender scene with the native action.');
     if(row.plan.kind==='room-study'&&method==='POST'&&['interior','materials','movie'].includes(action))throw fail(400,'Use study with the lighting or camera you want for this room.');
     if(action==='interior'&&method==='POST'){
       if(!row.model)throw fail(409,'Finish the source project first.');
@@ -327,6 +327,27 @@ export async function createBlenderHouses({directory,think}){
       const compareId=authored||interior==='studio'||row.interior==='studio'?row.id:null;
       return admit(body.requestId,plan,source.id,palette,interior,compareId);
     }
+    if(action==='plan'){
+      // A top-down plan and surface heights of a finished set, for clicking out the blocking of a shoot.
+      if(!row.model||['actor','actor-take'].includes(row.interior))throw fail(400,'Choose a finished set.');
+      const planJson=join(directory,row.id,'model','plan.json');
+      if(method==='GET'){const plan=await readJson(planJson).catch(()=>null);return {data:{ready:Boolean(plan),running:active?.id===row.id&&active.kind==='plan',plan}};}
+      if(method==='POST'){
+        if(await exists(planJson))return {data:{ready:true,plan:await readJson(planJson)}};
+        if(active?.id===row.id&&active.kind==='plan')return {status:202,data:{ready:false,running:true}};
+        begin(row.id,'plan',async(job,signal)=>{
+          row.error='';
+          const dir=join(directory,row.id,'model'),temp=await mkdtemp(join(directory,row.id,'plan-'));
+          try{
+            await runBlenderProcess(await engine(),['-b',join(dir,'house.blend'),'--disable-autoexec','--python-exit-code','7','-P',script('./blender-set-plan.py'),'--',join(temp,'plan.png'),join(temp,'plan.json')],signal);
+            await rename(join(temp,'plan.png'),join(dir,'plan.png'));await rename(join(temp,'plan.json'),planJson);
+          }finally{await rm(temp,{recursive:true,force:true,maxRetries:3});}
+        });
+        return {status:202,data:{ready:false,running:true}};
+      }
+    }
+    if(action==='plan.png'&&['GET','HEAD'].includes(method)&&row.model&&await exists(join(directory,row.id,'model','plan.png')))
+      return {file:{handle:await open(join(directory,row.id,'model','plan.png'),'r'),mime:'image/png',cacheKey:id+action}};
     if(action==='resume'&&method==='POST')return {status:202,data:startBuild(row,false)};
     if(action==='movie'&&method==='POST')return {status:202,data:startMovie(row,body.mode)};
     if(!row.model||!['HEAD','GET'].includes(method))throw fail(404,'File unavailable.');

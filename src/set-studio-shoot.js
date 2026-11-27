@@ -1,0 +1,143 @@
+// Set studio shoot designer: choose a place and a stand-in, click the blocking on a top-down
+// plan (start, seat, the way the seated actor faces) and film an eight-second, two-camera take.
+// The plan and its surface heights come from Blender (POST /:id/plan), so the seat gets the
+// real cushion height and the start is checked against the floor.
+
+const WALK_SPEED=1.0; // metres per second for the approach, used to time the sit
+
+export function createShootDesigner({e,t,api,fileUrl,thumbFor,signal,repaint,onFilmed}){
+  const s={setId:'',actorId:'',plan:null,planState:'idle',points:{},name:'',smile:'none',speech:'quiet',requestId:crypto.randomUUID(),sending:false,error:''};
+  let pollTimer=0;
+
+  function open({setId='',actorId=''}){
+    Object.assign(s,{setId,actorId,plan:null,planState:'idle',points:{},name:'',error:'',requestId:crypto.randomUUID(),sending:false});
+    if(setId)loadPlan();
+  }
+  function close(){clearTimeout(pollTimer);}
+
+  async function loadPlan(){
+    clearTimeout(pollTimer);
+    const id=s.setId;if(!id)return;
+    s.planState='loading';s.plan=null;repaint();
+    try{
+      let data=await api('/'+encodeURIComponent(id)+'/plan',signal);
+      if(!data.ready&&!data.running)data=await api('/'+encodeURIComponent(id)+'/plan',signal,{});
+      if(id!==s.setId)return;
+      if(data.ready){s.plan=data.plan;s.planState='ready';}
+      else{s.planState='running';pollTimer=setTimeout(loadPlan,2500);}
+    }catch(err){if(!signal.aborted&&id===s.setId){s.planState='error';s.error=err.message;}}
+    repaint();
+  }
+
+  // ---------- geometry ----------
+  const P=()=>s.plan;
+  function toWorld(fx,fy){const [x0,y0,x1,y1]=P().bounds;return [x0+fx*(x1-x0),y1-fy*(y1-y0)];}
+  function toImage([x,y]){const [x0,y0,x1,y1]=P().bounds,[w,h]=P().image;return [(x-x0)/(x1-x0)*w,(y1-y)/(y1-y0)*h];}
+  function heightAt([x,y]){
+    const {step,cols,rows,heights}=P().grid,[x0,y0]=P().bounds;
+    const i=Math.floor((x-x0)/step),j=Math.floor((y-y0)/step);
+    if(i<0||j<0||i>=cols||j>=rows)return null;
+    return heights[j*cols+i];
+  }
+  const dist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
+  function checks(){
+    const {start,seat,face}=s.points,out=[];
+    if(start){const h=heightAt(start);if(h===null||h>.15)out.push(t('출발점은 가구가 없는 바닥이어야 해요.','The start must be open floor.'));}
+    if(seat){const h=heightAt(seat);if(h===null||h<.2||h>.85)out.push(t('앉을 곳은 높이 20~85cm의 의자나 소파 위여야 해요'+(h!=null?' (지금 '+Math.round(h*100)+'cm)':'')+'.','The seat must be a chair or sofa 20–85 cm high'+(h!=null?' (here '+Math.round(h*100)+' cm)':'')+'.'));}
+    if(start&&seat){const d=dist(start,seat);if(d<.8||d>4.2)out.push(t('출발점과 앉을 곳 사이는 0.8~4.2m여야 해요 (지금 '+d.toFixed(2)+'m).','Keep the start 0.8–4.2 m from the seat (now '+d.toFixed(2)+' m).'));}
+    if(seat&&face&&dist(seat,face)<.2)out.push(t('바라볼 곳을 앉을 곳에서 조금 떨어뜨려 찍어 주세요.','Click the facing point a little away from the seat.'));
+    return out;
+  }
+  // Not blocking: the take walks a near-straight line to the front of the seat, so say when that
+  // line runs into furniture (the actor would pass through it).
+  function cautions(){
+    const {start,seat,face}=s.points;if(!start||!seat||!face||!s.plan)return [];
+    const len=dist(seat,face),dir=[(face[0]-seat[0])/len,(face[1]-seat[1])/len],stand=[seat[0]+dir[0]*.46,seat[1]+dir[1]*.46];
+    const total=dist(start,stand),steps=Math.max(2,Math.ceil(total/.05));
+    for(let k=1;k<steps;k++){
+      const u=k/steps;if(total*(1-u)<.3)break;
+      const h=heightAt([start[0]+(stand[0]-start[0])*u,start[1]+(stand[1]-start[1])*u]);
+      if(h!==null&&h>.15)return [t('동선이 가구를 지나가요. 배우가 가구를 통과해 보일 수 있으니, 출발점을 옮겨 길이 비도록 해 주세요.','The walk crosses furniture and the actor may pass through it. Move the start so the way is clear.')];
+    }
+    return [];
+  }
+  function performance(){
+    const {start,seat,face}=s.points;
+    const d=dist(start,seat);
+    const heading=Math.atan2(face[1]-seat[1],face[0]-seat[0])*180/Math.PI;
+    const sitAt=Math.min(6.1,Math.max(3.5,1.4+d/WALK_SPEED));
+    const out={actorId:s.actorId,setId:s.setId,start:start.map(round),seat:[...seat.map(round),round(heightAt(seat))],heading:round(heading),sitAt:round(sitAt),speech:s.speech};
+    if(s.smile!=='none')out.smile=s.smile==='light'?.3:.7;
+    return out;
+  }
+  const round=n=>Math.round(n*100)/100;
+  const next=()=>!s.points.start?'start':!s.points.seat?'seat':!s.points.face?'face':null;
+  const ready=()=>Boolean(s.setId&&s.actorId&&s.plan&&!next()&&!checks().length);
+
+  // ---------- render ----------
+  function option(item,on,attr){
+    return '<button type="button" class="sh-opt'+(on?' is-on':'')+'" '+attr+'="'+e(item.id)+'"><span class="sh-opt-img"'+(thumbFor(item)?' style="background-image:url(&quot;'+thumbFor(item)+'&quot;)"':'')+'></span><span><strong>'+e(item.name)+'</strong></span></button>';
+  }
+  function planView(){
+    if(!s.setId)return '<div class="sh-plan is-empty">'+e(t('장소를 먼저 골라 주세요.','Choose a place first.'))+'</div>';
+    if(s.planState!=='ready')return '<div class="sh-plan is-empty">'+e(s.planState==='error'?s.error:t('블렌더로 평면도를 그리는 중… (처음 한 번만, 보통 10초 안쪽)','Drawing the plan in Blender… (once per place, usually under 10 seconds)'))+'</div>';
+    const [w,h]=P().image,{start,seat,face}=s.points;
+    const pin=(p,label,cls)=>{const [x,y]=toImage(p);return '<g class="sh-pin '+cls+'"><circle cx="'+x+'" cy="'+y+'" r="11"/><text x="'+(x+16)+'" y="'+(y-14)+'">'+e(label)+'</text></g>';};
+    let marks='';
+    if(start&&seat){const a=toImage(start),b=toImage(seat);marks+='<line class="sh-path" x1="'+a[0]+'" y1="'+a[1]+'" x2="'+b[0]+'" y2="'+b[1]+'"/>';}
+    if(seat&&face){const a=toImage(seat),b=toImage(face);marks+='<line class="sh-face" x1="'+a[0]+'" y1="'+a[1]+'" x2="'+b[0]+'" y2="'+b[1]+'" marker-end="url(#sh-arrow)"/>';}
+    if(start)marks+=pin(start,t('출발','Start'),'is-start');
+    if(seat)marks+=pin(seat,t('앉기','Sit'),'is-seat');
+    const step=next(),hint={start:t('① 배우가 출발할 바닥을 클릭하세요','① Click the floor where the actor starts'),seat:t('② 앉을 의자나 소파를 클릭하세요','② Click the chair or sofa to sit on'),face:t('③ 앉아서 바라볼 쪽을 클릭하세요','③ Click where the seated actor faces')}[step]||t('동선이 정해졌어요. 다시 찍으려면 지우기를 누르세요.','Blocking set. Use Clear to start over.');
+    return '<div class="sh-plan"><div class="sh-plan-frame"><div class="sh-plan-box" style="--r:'+(w/h)+'"><img alt="" src="'+e(fileUrl(s.setId,'plan.png'))+'">'+
+      '<svg viewBox="0 0 '+w+' '+h+'" data-plan-click><defs><marker id="sh-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z"/></marker></defs>'+marks+'</svg></div></div>'+
+      '<div class="sh-plan-bar"><span class="sh-hint">'+e(hint)+'</span><button type="button" class="button" data-shoot="clear"'+(start?'':' disabled')+'>'+t('지우기','Clear')+'</button></div></div>';
+  }
+  function render(places,actors){
+    const problems=s.plan?checks():[];
+    const d=s.points.start&&s.points.seat?dist(s.points.start,s.points.seat):0;
+    const chip=(name,value,label)=>'<button type="button" class="ss-chip'+(s[name]===value?' is-on':'')+'" data-shoot-'+name+'="'+value+'">'+e(label)+'</button>';
+    return '<div class="ss-detail-head"><button type="button" class="ss-back" data-act="back">← '+t('세트장','Set studio')+'</button><h2>'+t('새 촬영','New shoot')+'</h2><span class="ss-grow"></span></div>'+
+      '<div class="sh"><div class="sh-steps">'+
+        '<section><h3><b>1</b>'+t('어디서','Where')+'</h3><div class="sh-opts">'+(places.length?places.map(p=>option(p,p.id===s.setId,'data-shoot-set')).join(''):'<p class="ss-empty">'+t('준비된 장소가 없어요.','No finished places.')+'</p>')+'</div></section>'+
+        '<section><h3><b>2</b>'+t('누가 (대역 배우)','Who (stand-in)')+'</h3><div class="sh-opts">'+(actors.length?actors.map(a=>option(a,a.id===s.actorId,'data-shoot-actor')).join(''):'<p class="ss-empty">'+t('대역 배우를 먼저 만들어 주세요.','Make a stand-in first.')+'</p>')+'</div></section>'+
+        '<section><h3><b>3</b>'+t('동선','Blocking')+'</h3><p class="sh-note">'+e(t('오른쪽 평면도에서 출발 → 앉을 곳 → 바라볼 쪽 순서로 클릭해요. 걷기·돌기·앉기 동작은 실제 모션 캡처로 자동으로 이어져요.','Click start → seat → facing on the plan. Walking, turning and sitting come from real motion capture.'))+'</p>'+
+          (d?'<p class="sh-note">'+e(t('걷는 거리 '+d.toFixed(1)+'m · 약 '+Math.round(1.4+d/WALK_SPEED)+'초에 앉아요','Walk '+d.toFixed(1)+' m · sits at about '+Math.round(1.4+d/WALK_SPEED)+' s'))+'</p>':'')+
+          problems.map(p=>'<p class="ss-error">'+e(p)+'</p>').join('')+(s.plan?cautions():[]).map(p=>'<p class="sh-caution">'+e(p)+'</p>').join('')+'</section>'+
+        '<section><h3><b>4</b>'+t('연기','Performance')+'</h3><div class="sh-row"><span>'+t('표정','Expression')+'</span>'+chip('smile','none',t('담담하게','Neutral'))+chip('smile','light',t('살짝 미소','Slight smile'))+chip('smile','warm',t('웃으며','Smiling'))+'</div>'+
+          '<div class="sh-row"><span>'+t('입','Mouth')+'</span>'+chip('speech','quiet',t('조용히','Quiet'))+chip('speech','murmur',t('중얼거림','Murmuring'))+'</div></section>'+
+        '<section><h3><b>5</b>'+t('카메라','Cameras')+'</h3><p class="sh-note">'+e(t('와이드와 클로즈업 2대가 동선에 맞춰 자동으로 자리를 잡아요. 8초 촬영이에요.','A wide and a close-up camera frame the blocking automatically. Eight seconds.'))+'</p></section>'+
+        '<label class="sh-name"><span>'+t('촬영 이름','Shoot name')+'</span><input data-shoot-name maxlength="80" value="'+e(s.name)+'" placeholder="'+e(t('예: 창가에서 소파로','e.g. Window to sofa'))+'"></label>'+
+        (s.error&&s.planState!=='error'?'<p class="ss-error">'+e(s.error)+'</p>':'')+
+        '<button type="button" class="button is-primary sh-go" data-shoot="film"'+(ready()&&s.name.trim()&&!s.sending?'':' disabled')+'>'+t('블렌더로 촬영','Film in Blender')+'</button>'+
+      '</div>'+planView()+'</div>';
+  }
+
+  // ---------- events ----------
+  function click(el,ev){
+    if(el.dataset.shootSet!==undefined){s.setId=el.dataset.shootSet;s.points={};loadPlan();return true;}
+    if(el.dataset.shootActor!==undefined){s.actorId=el.dataset.shootActor;repaint();return true;}
+    if(el.dataset.shootSmile){s.smile=el.dataset.shootSmile;repaint();return true;}
+    if(el.dataset.shootSpeech){s.speech=el.dataset.shootSpeech;repaint();return true;}
+    if(el.dataset.shoot==='clear'){s.points={};s.requestId=crypto.randomUUID();repaint();return true;}
+    if(el.dataset.shoot==='film'){film();return true;}
+    return false;
+  }
+  function planClick(svg,ev){
+    if(!s.plan)return;
+    const box=svg.getBoundingClientRect(),p=toWorld((ev.clientX-box.left)/box.width,(ev.clientY-box.top)/box.height);
+    const step=next();if(!step)return;
+    s.points[step]=p;s.requestId=crypto.randomUUID();repaint();
+  }
+  function input(target){if(target.matches('[data-shoot-name]')){s.name=target.value;s.requestId=crypto.randomUUID();const go=target.closest('.sh')?.querySelector('[data-shoot="film"]');if(go)go.disabled=!(ready()&&s.name.trim()&&!s.sending);return true;}return false;}
+  async function film(){
+    if(!ready()||!s.name.trim()||s.sending)return;
+    s.sending=true;s.error='';repaint();
+    try{
+      await api('/performances',signal,{requestId:s.requestId,name:s.name.trim().slice(0,80),performance:performance()});
+      onFilmed(s.requestId);
+    }catch(err){if(!signal.aborted){s.error=err.message;}}
+    finally{s.sending=false;repaint();}
+  }
+  return {state:s,open,close,render,click,planClick,input};
+}
