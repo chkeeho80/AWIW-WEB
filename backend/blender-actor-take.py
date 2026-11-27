@@ -413,6 +413,7 @@ samples=track.get('frames',[]);face_fps=track.get('fps',24)
 external={k for row in samples for k in row['weights']};channels.update(external)
 for k in channels:
     if k not in keys:raise ValueError('Unsupported performer face control: '+k)
+if LOOK=='mannequin':spec['smile']=0;spec['speech']='quiet'
 def performance_face(f):
     def eyelid(offset):
         # The lid closes faster than it opens. Let the two lids settle independently.

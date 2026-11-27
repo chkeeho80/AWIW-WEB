@@ -97,8 +97,8 @@ export function createShootDesigner({e,t,api,fileUrl,thumbFor,signal,repaint,onF
     const r=route(),d=r?length(r.points):dist(start,seat);
     const heading=Math.atan2(face[1]-seat[1],face[0]-seat[0])*180/Math.PI;
     const sitAt=Math.min(6.1,Math.max(3.5,1.4+d/WALK_SPEED));
-    const out={actorId:s.actorId,setId:s.setId,start:start.map(round),seat:[...seat.map(round),round(heightAt(seat))],heading:round(heading),sitAt:round(sitAt),speech:s.speech};
-    if(s.smile!=='none')out.smile=s.smile==='light'?.3:.7;
+    // The stand-in is a mannequin: expression and speech belong to the realization prompt.
+    const out={actorId:s.actorId,setId:s.setId,start:start.map(round),seat:[...seat.map(round),round(heightAt(seat))],heading:round(heading),sitAt:round(sitAt),look:'mannequin'};
     if(r?.via)out.via=r.via;
     return out;
   }
@@ -138,9 +138,7 @@ export function createShootDesigner({e,t,api,fileUrl,thumbFor,signal,repaint,onF
         '<section><h3><b>3</b>'+t('동선','Blocking')+'</h3><p class="sh-note">'+e(t('오른쪽 평면도에서 출발 → 앉을 곳 → 바라볼 쪽 순서로 클릭해요. 걷기·돌기·앉기 동작은 실제 모션 캡처로 자동으로 이어져요.','Click start → seat → facing on the plan. Walking, turning and sitting come from real motion capture.'))+'</p>'+
           (d?'<p class="sh-note">'+e(t('걷는 거리 '+d.toFixed(1)+'m · 약 '+Math.round(1.4+d/WALK_SPEED)+'초에 앉아요','Walk '+d.toFixed(1)+' m · sits at about '+Math.round(1.4+d/WALK_SPEED)+' s'))+'</p>':'')+
           problems.map(p=>'<p class="ss-error">'+e(p)+'</p>').join('')+(s.plan?cautions():[]).map(p=>'<p class="sh-caution">'+e(p)+'</p>').join('')+(s.plan?notes():[]).map(p=>'<p class="sh-note sh-ok">'+e(p)+'</p>').join('')+'</section>'+
-        '<section><h3><b>4</b>'+t('연기','Performance')+'</h3><div class="sh-row"><span>'+t('표정','Expression')+'</span>'+chip('smile','none',t('담담하게','Neutral'))+chip('smile','light',t('살짝 미소','Slight smile'))+chip('smile','warm',t('웃으며','Smiling'))+'</div>'+
-          '<div class="sh-row"><span>'+t('입','Mouth')+'</span>'+chip('speech','quiet',t('조용히','Quiet'))+chip('speech','murmur',t('중얼거림','Murmuring'))+'</div></section>'+
-        '<section><h3><b>5</b>'+t('카메라','Cameras')+'</h3><p class="sh-note">'+e(t('와이드와 클로즈업 2대가 동선에 맞춰 자동으로 자리를 잡아요. 8초 촬영이에요.','A wide and a close-up camera frame the blocking automatically. Eight seconds.'))+'</p></section>'+
+        '<section><h3><b>4</b>'+t('카메라','Cameras')+'</h3><p class="sh-note">'+e(t('와이드와 클로즈업 2대가 동선에 맞춰 자동으로 자리를 잡아요. 8초 촬영이에요.','A wide and a close-up camera frame the blocking automatically. Eight seconds.'))+'</p></section>'+
         '<label class="sh-name"><span>'+t('촬영 이름','Shoot name')+'</span><input data-shoot-name maxlength="80" value="'+e(s.name)+'" placeholder="'+e(t('예: 창가에서 소파로','e.g. Window to sofa'))+'"></label>'+
         (s.error&&s.planState!=='error'?'<p class="ss-error">'+e(s.error)+'</p>':'')+
         '<button type="button" class="button is-primary sh-go" data-shoot="film"'+(ready()&&s.name.trim()&&!s.sending?'':' disabled')+'>'+t('블렌더로 촬영','Film in Blender')+'</button>'+

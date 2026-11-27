@@ -12,6 +12,31 @@ s.collection.children.link(actor)
 rig=next(o for o in actor.all_objects if o.get('awiw_body'))
 body=next(o for o in actor.all_objects if o.get('awiw_face'))
 keys=body.data.shape_keys.key_blocks
+# The stand-in measures place, path, height and camera; the video model draws the real person
+# from pictures. So by default it is a plain gray mannequin: the same rig and body mesh (vertex
+# groups, shape keys and kit slots stay for contact checks), flat materials, no hair or face detail.
+LOOK=spec.get('look','mannequin')
+def mannequin_look(objects):
+    def flat(name,color,rough):
+        m=bpy.data.materials.get(name) or bpy.data.materials.new(name)
+        m.use_nodes=True;nt=m.node_tree;nt.nodes.clear()
+        out=nt.nodes.new('ShaderNodeOutputMaterial');b=nt.nodes.new('ShaderNodeBsdfPrincipled')
+        b.inputs['Base Color'].default_value=(*color,1);b.inputs['Roughness'].default_value=rough
+        nt.links.new(b.outputs[0],out.inputs[0]);return m
+    skin=flat('AWIW.Mannequin.Body',(.58,.58,.56),.5)
+    kit=flat('AWIW.Mannequin.Kit',(.12,.13,.15),.75)
+    shoes=flat('AWIW.Mannequin.Shoes',(.05,.05,.055),.6)
+    hidden=('teeth','tongue','eyelash','eyebrow','short01')
+    for o in objects:
+        if o.type=='ARMATURE':continue
+        tag=(str(o.get('awiw_piece',''))+' '+o.name).lower()
+        if o.type=='CURVES' or o.name.lower().startswith('hair') or any(h in tag for h in hidden):
+            o.hide_render=True;continue
+        if not hasattr(o.data,'materials'):continue
+        m=kit if ('training_kit' in tag or 'shorts' in tag) else shoes if 'shoes' in tag else skin
+        if not o.data.materials:o.data.materials.append(m)
+        for i in range(len(o.data.materials)):o.data.materials[i]=m
+if LOOK=='mannequin':mannequin_look(list(actor.all_objects))
 def aim(o,p):
     o.rotation_euler=(Vector(p)-o.location).to_track_quat('-Z','Y').to_euler()
 def camera(name,pos,target,lens):
