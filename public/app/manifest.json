@@ -1560,8 +1560,12 @@
       "sha256": "05f28073fefcf759d476ed98cbce71236c8f5912725c681ff155f9e7232d95e7"
     },
     {
+      "path": "src/set-studio-acting.js",
+      "sha256": "91bbfed227b9ab405fc39c454148a2a12dcee56b74acd1d9229de79b91e15e6d"
+    },
+    {
       "path": "src/set-studio-realize.js",
-      "sha256": "f819b0b8ef12ca1c59a5e8c9d7dad4786b2dd7badc27ad5384a5d75658c1f8fb"
+      "sha256": "6e7c9ac780df7bdb9ce46805df9fad9115f3c9b7306af0c3965b9777c52bc659"
     },
     {
       "path": "src/set-studio-shoot.js",
@@ -1569,7 +1573,7 @@
     },
     {
       "path": "src/set-studio.js",
-      "sha256": "32bfa11451d2e1d5d87709f40799748e190c0d47fb2e2a9d339efada85c8e15d"
+      "sha256": "6c65d82234caef964d046d1ba18ae5d78a3d7b53ae0921ecf6e369ddfc9e7aa5"
     },
     {
       "path": "src/settings-layout-v2.js",
@@ -1856,7 +1860,7 @@
     {
       "path": "public/app/app.js",
       "size": 824864,
-      "sha256": "4cb25613747d37631eedc51e925d60134bce2cb3b3b572285d64b13883cb83f5"
+      "sha256": "a8a3228a3abb5bb2eb54c6416acc9c6227ddb867182f893767f3be3cf33e101e"
     },
     {
       "path": "public/app/chunks/activity-TCCVG45S.js",
@@ -2354,9 +2358,9 @@
       "sha256": "df6a628fa0f65323016a02ab6a373a603de4f16a3da497d2fc2c688a9b7aeb97"
     },
     {
-      "path": "public/app/chunks/set-studio-6GAJUMW6.js",
-      "size": 54743,
-      "sha256": "23b5142bd787b73b138d1b0b462e607521f2764f9d2c5cf893b786f25d90683c"
+      "path": "public/app/chunks/set-studio-DUNKAVCB.js",
+      "size": 73289,
+      "sha256": "799a7de5b2ddd57606ca97c8edb86d9ee1b9e99919963551afd004cb97801d07"
     },
     {
       "path": "public/app/chunks/stock-video-settings-7XJEW3SN.js",
@@ -2690,7 +2694,7 @@
     "/src/production-assets.js": "/public/app/chunks/production-assets-2M2OZ374.js",
     "/src/prompts.js": "/public/app/chunks/prompts-G3BT5B4Z.js",
     "/src/route-preload.js": "/public/app/route-preload.js",
-    "/src/set-studio.js": "/public/app/chunks/set-studio-6GAJUMW6.js",
+    "/src/set-studio.js": "/public/app/chunks/set-studio-DUNKAVCB.js",
     "/src/stock-video-settings.js": "/public/app/chunks/stock-video-settings-7XJEW3SN.js",
     "/src/synavique.js": "/public/app/chunks/synavique-QUCYODWB.js",
     "/src/utilities.js": "/public/app/chunks/utilities-IUMOKKUT.js",

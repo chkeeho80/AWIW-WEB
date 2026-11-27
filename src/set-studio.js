@@ -1,6 +1,7 @@
 import {getLocale} from './i18n.js';
 import {createShootDesigner} from './set-studio-shoot.js';
 import {createRealizePanel} from './set-studio-realize.js';
+import {createActingBible} from './set-studio-acting.js';
 
 // Set studio: one home for places, stand-in actors and filmed takes. Blender stays the engine
 // underneath; this page reads the same projects as the Blender workspace and links to it for
@@ -28,7 +29,7 @@ export function createSetStudio({escapeHtml:e}){
   let detail=null,detailId=null,still=null,mode='look',light='day',panoIndex=0,viewer=null,viewerLife=null;
   let creating=false,form={name:'',brief:'',provider:'codex'},requestId=crypto.randomUUID(),revise={brief:'',provider:'codex'},reviseId=crypto.randomUUID(),sending=false;
   const thumbs=new Map(),loadingThumbs=new Set();
-  let shooting=false,designer=null,realize=null;
+  let shooting=false,designer=null,realize=null,bible=null;
   const takeFilms=()=>(model().exports||[]).map((name,i)=>({name,file:'export-'+i+'.bin'})).filter(f=>isFilm(f.name));
 
   const byId=id=>items.find(item=>item.id===id);
@@ -49,7 +50,7 @@ export function createSetStudio({escapeHtml:e}){
       &&(!words||(item.kind==='place'?groupOf(item):[item]).some(member=>member.name.toLowerCase().includes(words)))
       &&(tab!=='place'||filter==='all'||(filter==='house'?item.floors>0&&item.interior!=='room-study':!(item.floors>0&&item.interior!=='room-study'))));
   }
-  const counts=()=>({place:items.filter(i=>i.kind==='place'&&rootOf(i).id===i.id).length,actor:items.filter(i=>i.kind==='actor').length,take:items.filter(i=>i.kind==='take').length});
+  const counts=()=>({place:items.filter(i=>i.kind==='place'&&rootOf(i).id===i.id).length,actor:items.filter(i=>i.kind==='actor').length,acting:bible?.count()??'',take:items.filter(i=>i.kind==='take').length});
   const stateLabel=item=>t(...(STATE[item.state]||[item.state,item.state]));
   const stateClass=item=>item.state==='ready'?'is-ok':item.state==='failed'?'is-bad':item.state==='paused'?'':'is-run';
   const kindLabel=item=>t(...(INTERIOR[item.interior]||['',''])).trim();
@@ -116,11 +117,12 @@ export function createSetStudio({escapeHtml:e}){
     const c=counts(),rows=visible();
     const chips=tab==='place'?[['all',t('전체','All')],['house',t('집 전체','Whole houses')],['room',t('방·장면','Rooms & scenes')]].map(([v,l])=>'<button type="button" class="ss-chip'+(filter===v?' is-on':'')+'" data-filter="'+v+'">'+e(l)+'</button>').join(''):'';
     return '<div class="ss-top"><div class="ss-tabs" role="tablist">'+
-      [['place',t('장소','Places')],['actor',t('대역 배우','Stand-ins')],['take',t('촬영','Shoots')]].map(([v,l])=>'<button type="button" role="tab" aria-selected="'+(tab===v)+'" data-tab="'+v+'">'+e(l)+' <b>'+c[v]+'</b></button>').join('')+'</div></div>'+
+      [['place',t('장소','Places')],['actor',t('대역 배우','Stand-ins')],['acting',t('연기 바이블','Acting bible')],['take',t('촬영','Shoots')]].map(([v,l])=>'<button type="button" role="tab" aria-selected="'+(tab===v)+'" data-tab="'+v+'">'+e(l)+' <b>'+c[v]+'</b></button>').join('')+'</div></div>'+
+      (tab==='acting'?bible.render():
       '<div class="ss-bar"><input class="ss-search" type="search" data-query value="'+e(query)+'" placeholder="'+e(t('이름으로 찾기','Find by name'))+'">'+chips+'<span class="ss-grow"></span><span class="ss-sort">'+t('최근 만든 순','Newest first')+'</span></div>'+
       (error?'<p class="ss-error" role="alert">'+e(error)+'</p>':'')+(creating?createForm():'')+
       (tab==='take'?takeSections(rows):'<div class="ss-grid">'+rows.map(card).join('')+addCard()+'</div>')+
-      (rows.length?'':'<p class="ss-empty">'+e(query?t('찾는 항목이 없어요.','Nothing matches.'):t('아직 없어요.','Nothing here yet.'))+'</p>');
+      (rows.length?'':'<p class="ss-empty">'+e(query?t('찾는 항목이 없어요.','Nothing matches.'):t('아직 없어요.','Nothing here yet.'))+'</p>'));
   }
   // Shoots are found by where they were filmed: one section per place, newest place first.
   function placeOf(item){
@@ -242,6 +244,7 @@ export function createSetStudio({escapeHtml:e}){
     const item=detailId&&byId(detailId);
     host.innerHTML='<div class="ss">'+(item?(item.kind==='place'?placeDetail(item):mediaDetail(item)):list())+'</div>';
     if(item){if(item.kind==='place'&&mode==='look'&&lookable()&&detail)startViewer();if(item.kind==='take'&&item.state==='ready'&&detail?.id===item.id)realize.open(item.id,takeFilms());}
+    else if(tab==='acting')bible.open();
     else visible().forEach(root=>thumb(root.kind==='place'?face(root):root));
   }
   async function load(){
@@ -268,10 +271,15 @@ export function createSetStudio({escapeHtml:e}){
   function mount(target){
     unmount();host=target;life=new AbortController();const opts={signal:life.signal};
     const params=new URLSearchParams(location.hash.split('?')[1]);
-    tab=['place','actor','take'].includes(params.get('tab'))?params.get('tab'):'place';detailId=params.get('id');
+    tab=['place','actor','acting','take'].includes(params.get('tab'))?params.get('tab'):'place';detailId=params.get('id');
     host.innerHTML='<div class="ss"><p class="ss-empty">'+t('세트장을 여는 중…','Opening Set studio…')+'</p></div>';
     shooting=false;
     realize=createRealizePanel({e,t,fileUrl,signal:life.signal,repaint:()=>{const node=host?.querySelector('.rz'),item=detailId&&byId(detailId);if(node&&item&&!shooting){const tpl=document.createElement('template');tpl.innerHTML=realize.render(item,takeFilms());node.replaceWith(tpl.content.firstElementChild||'');}}});
+    bible=createActingBible({e,t,signal:life.signal,repaint:()=>{const node=host?.querySelector('.ab');if(!node||shooting||detailId||tab!=='acting')return;
+      const focus=document.activeElement?.matches?.('[data-ab-custom],[data-ab-query]')?document.activeElement:null,key=focus&&[...focus.attributes].find(a=>a.name.startsWith('data-ab-'))?.name,pos=focus?.selectionStart;
+      const tpl=document.createElement('template');tpl.innerHTML=bible.render();node.replaceWith(tpl.content.firstElementChild||'');
+      const count=host.querySelector('[data-tab="acting"] b');if(count)count.textContent=bible.count()??'';
+      if(key){const again=host.querySelector('['+key+']');again?.focus();if(pos!=null)again?.setSelectionRange?.(pos,pos);}}});
     designer=createShootDesigner({e,t,api,fileUrl,signal:life.signal,repaint:()=>{if(shooting)paint();},
       thumbFor:item=>thumbs.get(item.id+'|'+item.cover),
       onFilmed:id=>{shooting=false;designer.close();tab='take';load().then(()=>open(id)).catch(report);}});
@@ -280,6 +288,7 @@ export function createSetStudio({escapeHtml:e}){
       const el=ev.target.closest('button,[data-act]');if(!el||!host.contains(el))return;
       if(shooting&&designer.click(el,ev))return;
       if(!shooting&&detailId&&byId(detailId)?.kind==='take'&&realize.click(el,byId(detailId)))return;
+      if(!shooting&&!detailId&&tab==='acting'&&bible.click(el))return;
       if(el.dataset.open){open(el.dataset.open).catch(report);return;}
       if(el.dataset.tab){tab=el.dataset.tab;filter='all';creating=false;remember();paint();return;}
       if(el.dataset.filter){filter=el.dataset.filter;paint();return;}
@@ -302,6 +311,7 @@ export function createSetStudio({escapeHtml:e}){
     host.addEventListener('input',ev=>{
       if(shooting&&designer.input(ev.target))return;
       if(!shooting&&detailId&&byId(detailId)?.kind==='take'&&realize.input(ev.target))return;
+      if(!shooting&&!detailId&&tab==='acting'&&bible.input(ev.target))return;
       if(ev.target.matches('[data-query]')){query=ev.target.value;const pos=ev.target.selectionStart;paint();const input=host.querySelector('[data-query]');input?.focus();input?.setSelectionRange(pos,pos);return;}
       if(ev.target.dataset.form){form[ev.target.dataset.form]=ev.target.value;requestId=crypto.randomUUID();return;}
       if(ev.target.matches('[data-revise-brief]')){revise.brief=ev.target.value;reviseId=crypto.randomUUID();}
@@ -326,9 +336,12 @@ export function createSetStudio({escapeHtml:e}){
         }).catch(report).finally(()=>{sending=false;paint();});
       }
     },opts);
+    // Acting clips preview on hover.
+    host.addEventListener('mouseover',ev=>{const v=ev.target.closest?.('video[data-ab-hover]');if(v&&v.paused)v.play().catch(()=>{});},opts);
+    host.addEventListener('mouseout',ev=>{const v=ev.target.closest?.('video[data-ab-hover]');if(v&&!v.contains(ev.relatedTarget)){v.pause();}},opts);
     load().catch(report);
   }
-  function unmount(){clearTimeout(timer);designer?.close();realize?.close();haltViewer();life?.abort();life=null;if(host)host.innerHTML='';host=null;}
+  function unmount(){clearTimeout(timer);designer?.close();realize?.close();bible?.close();haltViewer();life?.abort();life=null;if(host)host.innerHTML='';host=null;}
   return {mount,unmount};
 }
 

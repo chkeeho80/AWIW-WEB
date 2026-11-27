@@ -3,6 +3,7 @@
 // set (the stand-in hidden). The character comes from two pictures (full body, face); natural
 // motion from an optional acting clip in Assets; the blocking from the prompt. The video model
 // draws the whole person, so no CG body or clothes survive into the result.
+import {actingClips} from './set-studio-acting.js';
 const KEY='awiw.setstudio.realize.v2';
 const BUDGET=15; // seconds of reference video the engine accepts in total
 const read=()=>{try{return JSON.parse(localStorage.getItem(KEY)||'{}')||{};}catch{return {};}};
@@ -77,7 +78,10 @@ export function createRealizePanel({e,t,fileUrl,signal,repaint}){
   }
   async function searchActing(){
     s.actingResults=null;repaint();
-    try{const data=await call('/api/gallery/images?'+new URLSearchParams({mediaType:'video',limit:'24',sort:'modified',...(s.actingQuery.trim()?{q:s.actingQuery.trim()}:{})}),{signal});s.actingResults=data.items||[];}
+    try{
+      if(!s.actingQuery.trim()){s.actingResults=await actingClips(signal);s.actingFromBible=true;}
+      else{const data=await call('/api/gallery/images?'+new URLSearchParams({mediaType:'video',limit:'24',sort:'modified',q:s.actingQuery.trim()}),{signal});s.actingResults=data.items||[];s.actingFromBible=false;}
+    }
     catch(err){s.actingResults=[];s.error=err.message;}
     repaint();
   }
@@ -212,9 +216,9 @@ export function createRealizePanel({e,t,fileUrl,signal,repaint}){
     const acting='<div class="rz-row"><span>'+t('연기','Acting')+'</span><div class="rz-acting">'+
       (s.acting?'<span class="rz-picked"><img alt="" src="'+e('/api/gallery/images/'+encodeURIComponent(s.acting.id)+'/thumbnail')+'">'+e(s.acting.name)+'<button type="button" class="button" data-rz-acting-clear>'+t('빼기','Remove')+'</button></span>'
         :'<span class="rz-none">'+t('연기 영상 없음 (글로만 동작을 지시)','No acting clip (movement from the text only)')+'</span>')+
-      '<div class="rz-search"><input data-rz-query value="'+e(s.actingQuery)+'" placeholder="'+e(t('자산의 영상에서 찾기 (예: walk, 걷기)','Search Assets videos (e.g. walk)'))+'"><button type="button" class="button" data-rz-search>'+t('찾기','Search')+'</button></div>'+
+      '<div class="rz-search"><input data-rz-query value="'+e(s.actingQuery)+'" placeholder="'+e(t('자산의 영상에서 찾기 (예: walk, 걷기)','Search Assets videos (e.g. walk)'))+'"><button type="button" class="button" data-rz-search>'+t('찾기','Search')+'</button><button type="button" class="button" data-rz-bible>'+t('연기 바이블','Acting bible')+'</button></div>'+
       (s.actingResults?'<div class="rz-results">'+(s.actingResults.length?s.actingResults.map(v=>'<button type="button" class="rz-clip" data-rz-acting="'+e(v.id)+'"><img alt="" loading="lazy" src="'+e('/api/gallery/images/'+encodeURIComponent(v.id)+'/thumbnail')+'"><span>'+e(v.name)+'</span></button>').join(''):'<span class="ss-empty">'+t('찾은 영상이 없어요.','No videos found.')+'</span>')+'</div>':'')+
-      '<small>'+e(t('회색 배경에서 전신으로 한 동작만 하는 짧은 영상이 가장 좋아요. (나중에 연기 바이블에서 고르게 돼요)','A short full-body clip of one action on a plain background works best. (Later: pick from the acting bible.)'))+'</small></div></div>';
+      '<small>'+e(t('연기 바이블 버튼을 누르면 모아 둔 연기가 나와요. 회색 배경에서 전신으로 한 동작만 하는 짧은 영상이 가장 좋아요.','The Acting bible button lists the clips you kept. A short full-body clip of one action on a plain background works best.'))+'</small></div></div>';
     const prompt='<div class="rz-row"><span>'+t('지시','Direction')+'</span><div><textarea class="rz-prompt" data-rz-prompt rows="5">'+e(s.prompt)+'</textarea><small>'+e(t(isClose()?'<Picture 1> 전신, <Picture 2> 얼굴, <Picture 3> 방 전체 지도, <Video 1> 카메라 빈 세트, <Video 2> 연기 영상이에요.':'<Picture 1> 전신, <Picture 2> 얼굴, <Video 1> 빈 세트, <Video 2> 연기 영상이에요. 동선을 바꾸려면 이 글을 고쳐요.',isClose()?'<Picture 1> full body, <Picture 2> face, <Picture 3> the whole-room map, <Video 1> the camera’s empty set, <Video 2> acting.':'<Picture 1> is the full body, <Picture 2> the face, <Video 1> the empty set, <Video 2> the acting clip. Edit the text to change the blocking.'))+'</small></div></div>';
     const go='<div class="rz-go"><span class="rz-step">'+e(s.step||t('8초 · 832×544 초안 · 보통 15분 안팎','8 s · 832×544 draft · about 15 minutes'))+'</span><button type="button" class="button is-primary" data-rz-start'+(s.fullId&&!s.busy&&s.ready!==false?'':' disabled')+'>'+t('실사화 시작','Make it real')+'</button></div>';
     const film=camera=>(camera==='close'?films.find(f=>/close/i.test(f.name)):films.find(f=>/wide/i.test(f.name)))?.file||films[0].file;
@@ -237,6 +241,7 @@ export function createRealizePanel({e,t,fileUrl,signal,repaint}){
     if(el.dataset.rzFace){s.faceId=el.dataset.rzFace;repaint();return true;}
     if(el.dataset.rzCamera){s.camera=el.dataset.rzCamera;if(!s.promptEdited)s.prompt=defaultPrompt();repaint();return true;}
     if(el.hasAttribute('data-rz-search')){searchActing();return true;}
+    if(el.hasAttribute('data-rz-bible')){s.actingQuery='';searchActing();return true;}
     if(el.dataset.rzActing){s.acting=s.actingResults?.find(v=>v.id===el.dataset.rzActing)||null;s.actingResults=null;if(!s.promptEdited)s.prompt=defaultPrompt();repaint();return true;}
     if(el.hasAttribute('data-rz-acting-clear')){s.acting=null;if(!s.promptEdited)s.prompt=defaultPrompt();repaint();return true;}
     if(el.hasAttribute('data-rz-start')){start(take);return true;}
