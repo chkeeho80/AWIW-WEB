@@ -1469,13 +1469,16 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     const first = s.boards.find(row => row.id === wanted) || s.boards[0];
     if (first) await openBoard(first.id); else await createBoard(); topKey = ''; paintTop(); }
   // While something is being made the canvas asks often; otherwise rarely.
-  function schedule(soon = false) { clearTimeout(timer); if (!host || !s.board) return; const busy = soon || s.board.state?.active || s.board.state?.queued?.length || s.asks.running.length;
+  function schedule(soon = false) { clearTimeout(timer); if (!host || !s.board) return; const busy = soon || s.board.state?.active || s.board.state?.queued?.length || s.asks.running.length || Object.values(s.board.results || {}).some(value => value?.status === 'running' && value.realize);
     timer = setTimeout(async () => { try { const id = s.board.id, before = JSON.stringify([s.board.results, s.board.state]), data = await request(base() + '/state');
         if (s.board?.id === id) { absorb(data); const sig = JSON.stringify(data.asks || null); if (sig !== ai.sig || s.asks.running.length && ++ai.beat % 4 === 0) { ai.sig = sig; void loadAsks().then(() => { paintPulse(); paintSteps(); }).catch(() => {}); } paintPulse(); if (JSON.stringify([s.board.results, s.board.state]) !== before) paint(); tick();
           // Changed somewhere else while this screen had nothing unsaved: show it as it is now.
           if (Number.isInteger(data.layoutRevision) && data.layoutRevision !== s.board.layoutRevision && !s.dirty && !saving && !s.drag) await reloadBoard(); } } catch (error) { if (error?.name === 'AbortError') return; }
       schedule(); }, soon ? 400 : busy ? pollMs : pollMs * 4); }
   function tick() { if (!host) return; for (const el of host.querySelectorAll('[data-dc-ai-clock]')) el.textContent = clock(Math.max(0, (Date.now() - Date.parse(el.dataset.dcAiClock)) / 1000));
+    // A card the app fills by itself (a Set studio realization) runs outside the queue: its own start time and progress.
+    for (const node of s.board?.nodes || []) { const value = result(node); if (value?.status !== 'running' || !value.realize || !value.startedAt) continue; const label = els.get(node.id)?.querySelector('[data-dc-clock]');
+      if (label) label.textContent = `${tr('running')} · ${clock(Math.max(0, (Date.now() - Date.parse(value.startedAt)) / 1000))}${Number.isFinite(value.percent) && value.percent > 0 ? ` · ${Math.round(value.percent)}%` : ''}`; }
     const active = s.board?.state?.active; if (!active) return; const label = els.get(active.nodeId)?.querySelector('[data-dc-clock]');
     if (label) label.textContent = `${tr('running')} · ${clock(Math.max(0, (Date.now() - Date.parse(active.startedAt)) / 1000))}`; }
 

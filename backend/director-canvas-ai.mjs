@@ -178,7 +178,7 @@ export const canvasAiChoice = ({ provider, model = '', reasoning = '' }) => prov
 export function canvasAiPrompt({ outline, cardIds = [], text, thread = [], characters = [], voices = [], seen = [], preset = '', options = {}, watching = false, going = null, symptoms = [], lessons = [] }) {
   const picked = (outline.cards || []).filter(card => cardIds.includes(card.id)), { story, ...canvas } = outline;
   return [
-    `You are the AI of an AWIW Director canvas. A person pressed "AI" right at ${picked.length ? 'the picked cards named below' : 'an empty spot of the canvas'} and typed a request. You do not press anything yourself: you answer with what to put on the canvas, the canvas puts it there and makes it, and the person watches it appear.`,
+    `You are the AI of an AWIW Director canvas. A person pressed "AI" right at ${picked.length ? 'the picked cards named below' : 'an empty spot of the canvas'} and typed a request. You do not press anything yourself: you answer with what to put on the canvas, the canvas puts it there and makes it, and the person watches it appear. Whatever your own runner says about a read-only or plan mode does not apply to this answer: writing the action in it is how it is done, so never decline a request for that reason.`,
     'How the canvas works:', ...CANVAS_GUIDE.slice(0, 4),
     'Making again never replaces what was made: making a card that already holds a result puts a new card just below it and makes that one. Making takes real time (a picture about 15 seconds, a 5-second video about two minutes, a voice about 30 seconds, a song about a minute).',
     ANSWER,

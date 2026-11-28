@@ -2830,17 +2830,27 @@ export async function createDirectorCanvas({ blenderHouse = null, lipsync = null
       const started=(await call('/'+id+'/realize','POST',{camera:action.camera==='close'?'close':'wide',...(action.characterId?{characterId:action.characterId}:{}),...(action.prompt?{prompt:action.prompt}:{})})).data;
       // The request ends once the realization has started; the app itself watches it and puts the finished video on the
       // board (the AI used to say it would bring it, and nothing did).
+      // The card comes onto the board at once and shows the time running, like any card being made; the app watches the
+      // realization and fills that card with the finished video (it used to appear only at the end, out of nowhere).
+      const name=(await call('/'+id).catch(()=>null))?.data?.plan?.name||id.slice(0,8);
+      const placed=await apply(boardId,{revision:owned(boardId).revision,ops:[{op:'add',kind:'video',ref:'real',title:name+' · 실사화 · '+(started.character||''),ratio:'3:2'}]});
+      const nodeId=placed?.refs?.real,startedAt=stamp();
+      const mark=async result=>{if(!nodeId||!boards.has(boardId))return false;let here=false;await update(boardId,next=>{const node=next.nodes.find(row=>row.id===nodeId);if(!node)return;here=true;
+        if(result.assetId){node.assetId=result.assetId;delete next.results[nodeId];next.layoutRevision=(next.layoutRevision||0)+1;}else next.results[nodeId]=result;});return here;};
+      await mark({status:'running',startedAt,realize:started.id});
       void (async()=>{
-        const plain=(path,method='GET')=>blenderHouse({path:base+path,method,body:{},query:new URLSearchParams()});
-        const name=(await plain('/'+id).catch(()=>null))?.data?.plan?.name||id.slice(0,8);
-        for(let i=0;i<120;i+=1){
-          await new Promise(resolve=>setTimeout(resolve,15000).unref?.());
+        const plain=path=>blenderHouse({path:base+path,method:'GET',body:{},query:new URLSearchParams()});
+        for(let i=0;i<160;i+=1){
+          await new Promise(resolve=>setTimeout(resolve,10000).unref?.());
           const row=((await plain('/'+id+'/realize').catch(()=>null))?.data?.records||[]).find(r=>r.id===started.id);
-          if(!row||['failed','missing'].includes(row.status))return;
-          if(row.status==='done'&&row.assetId){if(boards.has(boardId))await apply(boardId,{revision:owned(boardId).revision,ops:[{op:'add',kind:'video',ref:'house',title:name+' · 실사화 · '+(row.character||''),assetId:row.assetId,ratio:'3:2'}]});return;}
+          if(!row||['failed','missing'].includes(row.status)){await mark({status:'failed',error:String(row?.error||'The realization stopped.').slice(0,300),at:stamp()});return;}
+          if(row.status==='done'&&row.assetId){await mark({assetId:row.assetId});return;}
+          // A card taken off the board is no longer watched.
+          if(!(await mark({status:'running',startedAt,realize:started.id,step:row.step,...(row.progress?.percent!=null?{percent:row.progress.percent}:{})})))return;
         }
+        await mark({status:'failed',error:'The realization took too long.',at:stamp()});
       })().catch(()=>{});
-      return 'realization started · '+started.camera+' · '+(started.character||'')+' · record '+started.id+' · the app puts the finished video on this board by itself (about 4–7 minutes); do not add it again';
+      return 'realization started · '+started.camera+' · '+(started.character||'')+' · record '+started.id+' · its card is on the board now and shows the time running; the finished video fills that card by itself (about 4–7 minutes); do not add it again';
     }
     if(action.action==='realizations'){
       const rows=(await call('/'+id+'/realize')).data.records||[];
