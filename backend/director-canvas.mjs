@@ -2814,6 +2814,26 @@ export async function createDirectorCanvas({ blenderHouse = null, lipsync = null
       return result.data.items.slice(0,12).map(m=>m.provider+' / '+m.id+' · '+m.name).join('\n')||'0 results';
     }
     if(action.action==='list')return (await call('')).data.items.slice(0,40).map(h=>h.name+' · '+h.state+' · #director/blender?house='+h.id).join('\n')||'0 houses';
+    // Set studio parity: the plan for blocking, and making a take real (the same server path as the screen).
+    if(action.action==='plan'){
+      const target='/'+id+'/plan';
+      let plan=(await call(target)).data;
+      if(!plan.ready&&!plan.running)plan=(await call(target,'POST')).data;
+      for(let i=0;i<60&&!plan.ready;i+=1){await new Promise(resolve=>setTimeout(resolve,2000));plan=(await call(target)).data;}
+      if(!plan.ready)throw fail(504,'The plan could not be drawn.');
+      const {handle,mime}=(await call('/'+id+'/plan.png')).file;
+      try{const kept=await keepFile(boardId,await handle.readFile(),mime,'plan.png');await apply(boardId,{revision:owned(boardId).revision,ops:[{op:'add',kind:'image',ref:'house',title:'평면도 · '+id.slice(0,8),fileId:kept.fileId,ratio:'1:1'}]});}finally{await handle.close();}
+      const p=plan.plan||{};
+      return 'plan on the board · bounds '+JSON.stringify(p.bounds)+' · image '+JSON.stringify(p.image)+' · grid step '+(p.grid?.step??'')+' m';
+    }
+    if(action.action==='realize'){
+      const started=(await call('/'+id+'/realize','POST',{camera:action.camera==='close'?'close':'wide',...(action.characterId?{characterId:action.characterId}:{}),...(action.prompt?{prompt:action.prompt}:{})})).data;
+      return 'realization started · '+started.camera+' · '+(started.character||'')+' · record '+started.id+' · read realizations for progress';
+    }
+    if(action.action==='realizations'){
+      const rows=(await call('/'+id+'/realize')).data.records||[];
+      return rows.slice(0,8).map(r=>[r.createdAt?.slice(0,16),r.camera,r.character,r.status,r.step,r.assetId?'asset '+r.assetId:'',r.error].filter(Boolean).join(' · ')).join('\n')||'no realizations yet';
+    }
     let house;
     if(action.action==='actor')house=(await call('/actors','POST',{requestId:entry.id,name:action.name||entry.text.slice(0,60),profile:action.profile})).data;
     else if(action.action==='performance'){
@@ -2837,6 +2857,13 @@ export async function createDirectorCanvas({ blenderHouse = null, lipsync = null
       if(action.action==='resume')house=(await call('/'+id+'/resume','POST')).data;
       if(action.action==='movie')house=(await call('/'+id+'/movie','POST',{mode:action.mode})).data;
       if(action.action==='frame'||action.action==='clip'){
+        // A finished realization comes onto the board as the saved Assets video.
+        if(action.action==='clip'&&action.mode==='real'){
+          const done=((await call('/'+id+'/realize')).data.records||[]).find(r=>r.status==='done'&&r.assetId);
+          if(!done)throw fail(409,'No finished realization of this take yet.');
+          await apply(boardId,{revision:owned(boardId).revision,ops:[{op:'add',kind:'video',ref:'house',title:house.plan.name+' · 실사화 · '+(done.character||''),assetId:done.assetId,ratio:'3:2'}]});
+          return [house.plan.name,'realization on the board',done.assetId].join(' · ');
+        }
         const clip=action.action==='clip',directed=clip&&house.model?.motion,performance=clip&&(house.interior==='actor-take'||directed);
         let file=clip?'tour-'+action.mode+'.mp4':action.shot,resource=file;
         if(performance){

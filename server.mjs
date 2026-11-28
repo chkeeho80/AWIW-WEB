@@ -441,6 +441,10 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
     resolveAudioFile:audioAssets.resolve,releaseMemory:id=>comfy.releaseMemory(id),videoGenerate:(id,body)=>comfy.videos.generate(id,body),videoJob:(id,promptId)=>comfy.videos.getJob(id,promptId),videoCancel:(id,promptId)=>comfy.execution.cancel(id,{promptId}),readVoicePreset:async id=>{if(!/^[a-z0-9][a-z0-9-]{0,79}$/.test(id))throw failure(400,'Choose a bundled recorded voice.');return (await import('node:fs/promises')).readFile(resolve(appRoot,'resources','voice-presets',id+'.wav'));},onActivity})));
   const blenderHouses=defer('blenderHouses','blender-houses','/api/blender-houses',featureFactory('blenderHouses','./backend/blender-houses.mjs','createBlenderHouses',()=>({
     directory:resolve(dataDir,'blender-houses'),
+    // Make it real runs on the server so the Set studio, Canvas AI and MCP share one path.
+    realize:{video:{environments:()=>comfy.listEnvironments(),catalog:id=>comfy.videos.catalog(id),source:(id,body)=>comfy.videoSources.source(id,body),
+      generate:(id,body)=>comfy.videos.generate(id,body),job:(id,promptId)=>comfy.videos.getJob(id,promptId),release:id=>comfy.releaseMemory(id)},
+      characters:async id=>(await characterAssets.handle({method:'GET',path:'/api/character-assets/'+encodeURIComponent(id),query:new URLSearchParams(),body:{}}))?.data},
     think:async({provider,prompt,signal,attachments=[]})=>{
       const [{runProvider},store,{mkdir}]=await Promise.all([import('./backend/synavique-providers.mjs'),synavique.directorConversationStore(),import('node:fs/promises')]);
       const cwd=resolve(dataDir,'blender-houses','ai'),defaults=store.getDefaults();await mkdir(cwd,{recursive:true});

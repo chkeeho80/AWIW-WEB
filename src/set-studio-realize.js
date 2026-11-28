@@ -5,7 +5,6 @@
 // draws the whole person, so no CG body or clothes survive into the result.
 import {actingClips} from './set-studio-acting.js';
 const KEY='awiw.setstudio.realize.v2';
-const BUDGET=15; // seconds of reference video the engine accepts in total
 const read=()=>{try{return JSON.parse(localStorage.getItem(KEY)||'{}')||{};}catch{return {};}};
 const write=value=>{try{localStorage.setItem(KEY,JSON.stringify(value));}catch{}};
 
@@ -14,17 +13,6 @@ async function call(path,{signal,body}={}){
   const data=await response.json().catch(()=>({}));
   if(!response.ok)throw Error(data.error?.message||data.message||String(response.status));
   return data.data??data;
-}
-const dataUrl=blob=>new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(reader.error);reader.readAsDataURL(blob);});
-const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
-// The first frame of a video file as a PNG data URL (the wide empty set as a room still).
-async function firstFrame(url){
-  const video=document.createElement('video');video.muted=true;video.preload='auto';video.src=url;
-  await new Promise((resolve,reject)=>{video.onloadeddata=resolve;video.onerror=()=>reject(Error('The empty set could not be read.'));});
-  video.currentTime=0.05;await new Promise(resolve=>{video.onseeked=resolve;});
-  const canvas=document.createElement('canvas');canvas.width=video.videoWidth;canvas.height=video.videoHeight;
-  canvas.getContext('2d').drawImage(video,0,0);video.removeAttribute('src');video.load();
-  return canvas.toDataURL('image/png');
 }
 const roleOf=p=>[p.role,...(p.roles||[])].join(' ');
 const FINAL=['complete','completed','failed','error','interrupted','canceled','cancelled','missing'];
@@ -40,6 +28,7 @@ export function createRealizePanel({e,t,fileUrl,signal,repaint}){
     if(s.takeId===takeId)return;
     clearTimeout(timer);
     Object.assign(s,{takeId,jobs:read()[takeId]||[],status:{},error:'',busy:false,step:'',promptEdited:false});
+    loadRecords().then(()=>{repaint();refresh();},()=>{});
     try{
       if(!s.env){const envs=await call('/api/comfy/environments',{signal});const list=envs.items||envs;const pick=list.find(r=>r.currentForNewWork)||list.find(r=>r.defaultForNewWork)||list.find(r=>r.connection==='connected')||list[0];s.env=pick?.id||'';}
       if(s.env&&s.ready===null){const cat=await call(comfy('video/catalog'),{signal});s.ready=Boolean(cat.recipes?.find(r=>r.id==='fasth3-omni')?.available);}
@@ -90,57 +79,27 @@ export function createRealizePanel({e,t,fileUrl,signal,repaint}){
     catch(err){s.actingResults=[];s.error=err.message;}
     repaint();
   }
+  // Make it real runs on the server (POST /:take/realize), the same path Canvas AI and MCP clients use:
+  // it films the blocking guide (wide) or the empty set and room map (close), adds the pictures and
+  // generates. The panel only sends the choices and shows the server's records.
   async function start(take){
     if(!s.fullId||s.busy)return;
-    s.busy=true;s.error='';repaint();
-    const say=text=>{s.step=text;repaint();};
+    s.busy=true;s.error='';s.step=t('실사화를 시작하는 중…','Starting…');repaint();
     try{
-      // 1. The empty set from the take's camera (made once, then reused).
-      say(t('블렌더로 동선 안내 영상을 만드는 중…','Filming the blocking guide in Blender…'));
-      const base='/api/blender-houses/'+encodeURIComponent(take.id)+'/';
-      async function ensure(kind,camera){
-        let plate=await call(base+kind+'?camera='+camera,{signal});
-        if(!plate.ready){if(!plate.running)await call(base+kind,{signal,body:{camera}});for(let i=0;i<450&&!plate.ready;i++){await wait(2000);plate=await call(base+kind+'?camera='+camera,{signal});}}
-        if(!plate.ready)throw Error(t('블렌더 영상을 만들지 못했어요.','Blender could not film the reference.'));
-        return plate;
-      }
-      // <Video 1>: the empty set with the pillar marker (one video keeps a 32 GB card fast).
-      // Wide: the pillar shows the path on screen. Close: the camera itself tracks the actor, and a
-      // pillar would fill the frame and hide the framing, so the close camera keeps the empty set (test F).
-      const plate=await ensure(isClose()?'plate':'guide',s.camera),map=isClose()?await ensure('plate','wide'):null;
-      const upload=async(file,name,seconds)=>{const blob=await (await fetch(fileUrl(take.id,file),{signal})).blob();
-        return (await call(comfy('video/sources'),{signal,body:{dataUrl:await dataUrl(new Blob([blob],{type:'video/mp4'})),name:take.name+' · '+name,mediaType:'video',purpose:'motion',trimEnd:seconds}})).id;};
-      // 2. References: the pillar moves for all eight seconds, so the guide is sent whole.
-      say(t('재료를 넘기는 중…','Handing over the references…'));
-      const plateSeconds=8;
-      const videos=[await upload(plate.file,'empty set',plateSeconds)];
-      const used=plateSeconds;
-      if(s.acting){
-        const room=BUDGET-used;
-        if(room<2)throw Error(t('참조 영상은 합쳐서 15초까지예요. 연기 영상을 빼고 해 주세요.','References are limited to 15 seconds in total. Remove the acting clip.'));
-        // Two reference videos overflow a 32 GB card (steps slow from seconds to many minutes).
-        const acting=await call(comfy('video/sources'),{signal,body:{assetId:s.acting.id,mediaType:'video',purpose:'motion',...(s.acting.duration>room?{trimEnd:room}:{})}});
-        videos.push(acting.id);
-      }
-      const pictures=[];
-      for(const assetId of [s.fullId,s.faceId].filter((v,i,a)=>v&&a.indexOf(v)===i))pictures.push((await call(comfy('video/sources'),{signal,body:{assetId,mediaType:'image'}})).id);
-      if(map)pictures.push((await call(comfy('video/sources'),{signal,body:{dataUrl:await firstFrame(fileUrl(take.id,map.file)),name:take.name+' · room map.png',mediaType:'image'}})).id);
-      // Free the models and caches a previous generation left behind: a second run in the same
-      // ComfyUI session otherwise starts near the memory limit and slows down step by step.
-      if(await call(comfy('video/memory/release'),{signal,body:{}}).then(r=>r.requested,()=>false))await wait(3000);
-      // 3. Generate with the FastH3 omni-reference recipe at the draft size.
-      say(t('영상 생성을 시작하는 중…','Starting the generation…'));
-      const cat=(await call(comfy('video/catalog'),{signal})).recipes.find(r=>r.id==='fasth3-omni');
-      if(!cat?.available)throw Error(t('FastH3 참조 생성을 지금 쓸 수 없어요.','FastH3 reference generation is not available.'));
-      const settings={...cat.defaults,recipeId:cat.id,mode:'reference',samplingProfileId:'fasth3-omni-8step',width:832,height:544,fps:24,frames:192,generateAudio:false,
-        referenceAudioSourceIds:[],referenceSourceIds:pictures,referenceVideoSourceIds:videos,refImageSize:'match',memoryMode:'balanced',prompt:s.prompt.trim()};
-      const job=await call(comfy('video/generate'),{signal,body:{settings}});
-      const id=job.promptId??job.job?.promptId??job.id;
-      const character=s.characters.find(c=>c.id===s.characterId);
-      s.jobs=[{id,env:s.env,camera:s.camera,character:character?.name||'',createdAt:new Date().toISOString()},...s.jobs].slice(0,12);
-      const all=read();all[take.id]=s.jobs;write(all);
+      await call('/api/blender-houses/'+encodeURIComponent(take.id)+'/realize',{signal,body:{camera:s.camera,characterId:s.characterId,fullAssetId:s.fullId,faceAssetId:s.faceId,
+        ...(s.acting?{actingAssetId:s.acting.id}:{}),...(s.promptEdited?{prompt:s.prompt.trim()}:{}),...(s.env?{environmentId:s.env}:{})}});
+      await loadRecords();
     }catch(err){if(!signal.aborted)s.error=err.message;}
     finally{s.busy=false;s.step='';repaint();refresh();}
+  }
+  // Records come from the server; upscale state and the draft/finished toggle stay in this browser.
+  async function loadRecords(){
+    const data=await call('/api/blender-houses/'+encodeURIComponent(s.takeId)+'/realize',{signal});
+    const local=read()[s.takeId]||[];
+    const rows=(data.records||[]).map(r=>{const id=r.promptId||'pending:'+r.id,old=local.find(x=>x.id===id)||{};
+      return {...old,id,recordId:r.id,env:r.env,camera:r.camera,character:r.character,step:r.step,error:r.error,createdAt:r.createdAt};});
+    for(const old of local)if(!rows.some(row=>row.id===old.id))rows.push(old);
+    s.jobs=rows.slice(0,20);
   }
   // Finishing: the draft is upscaled through the video editor's own export (the same engines,
   // limits and asset saving as Edit > Video). SeedVR2 restores detail; RTX VSR is a fast sharpen.
@@ -183,7 +142,10 @@ export function createRealizePanel({e,t,fileUrl,signal,repaint}){
     clearTimeout(timer);
     if(!s.jobs.length||signal.aborted)return;
     const before=JSON.stringify(s.status);
+    // A realization still being prepared on the server has no generation yet: read its record again.
+    if(s.jobs.some(row=>row.id.startsWith('pending:')&&row.step!=='failed'))await loadRecords().catch(()=>{});
     await Promise.all(s.jobs.map(async row=>{
+      if(row.id.startsWith('pending:')){s.status[row.id]={status:row.step==='failed'?'failed':'preparing',step:row.step,error:row.error||''};return;}
       if(FINAL.includes(s.status[row.id]?.status))return;
       try{const v=await call('/api/comfy/environments/'+encodeURIComponent(row.env)+'/video/jobs/'+encodeURIComponent(row.id),{signal});s.status[row.id]=v.job??v;}
       catch(err){s.status[row.id]={status:'missing',error:err.message};}
@@ -233,11 +195,12 @@ export function createRealizePanel({e,t,fileUrl,signal,repaint}){
     const results=s.jobs.map(row=>{
       const job=s.status[row.id]||{},done=['complete','completed'].includes(job.status),failed=FINAL.includes(job.status)&&!done;
       const file=done?job.files?.find(f=>f.type==='output'&&/\.mp4$/i.test(f.filename)):null;
-      const label=done?t('완료','Done'):/^cancel/.test(job.status)?t('취소됨','Canceled'):failed?t('실패','Failed')+(job.status==='interrupted'?' · '+t('ComfyUI가 중간에 멈췄어요','ComfyUI stopped midway'):''):t('만드는 중','Making');
+      const preparing={guide:t('블렌더로 안내 영상을 만드는 중','Filming the blocking reference'),sources:t('재료를 넘기는 중','Handing over the references')}[job.step];
+      const label=done?t('완료','Done'):/^cancel/.test(job.status)?t('취소됨','Canceled'):failed?t('실패','Failed')+(job.status==='interrupted'?' · '+t('ComfyUI가 중간에 멈췄어요','ComfyUI stopped midway'):''):preparing||t('만드는 중','Making');
       const edit=row.up?.jobId?s.edits[row.up.jobId]:null,upDone=edit?.status==='succeeded'&&edit.saved&&edit.result?.url;
       const shown=upDone&&!row.showDraft?{url:edit.result.url}:file;
       const size=upDone&&!row.showDraft?(edit.result.width&&edit.result.height?edit.result.width+'×'+edit.result.height:t('2배','2×')):'832×544';
-      return '<article class="rz-take"><div class="rz-pair"><figure><video controls muted preload="metadata" src="'+e(fileUrl(take.id,'guide-'+(row.camera||'wide')+'.mp4'))+'"></video><figcaption>'+t('동선 안내 (기둥)','Blocking guide (pillar)')+'</figcaption></figure>'+
+      return '<article class="rz-take"><div class="rz-pair"><figure><video controls muted preload="metadata" src="'+e(fileUrl(take.id,row.camera==='close'?'plate-close.mp4':'guide-wide.mp4'))+'"></video><figcaption>'+(row.camera==='close'?t('카메라 빈 세트','Camera empty set'):t('동선 안내 (기둥)','Blocking guide (pillar)'))+'</figcaption></figure>'+
         '<figure>'+(shown?'<video controls muted preload="metadata" src="'+e(shown.url)+'"></video>':'<div class="rz-wait">'+(!failed?'<span class="ss-spinner"></span>':'')+'<span>'+e(label)+'</span>'+(job.error?'<small>'+e(typeof job.error==='string'?job.error:JSON.stringify(job.error))+'</small>':'')+'</div>')+
         '<figcaption>'+e(t('실사화','Real')+(row.character?' · '+row.character:'')+(done?' · '+size:''))+'</figcaption></figure></div>'+(done?upBar(row,edit,upDone):'')+'</article>';
     }).join('');

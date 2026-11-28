@@ -12,6 +12,7 @@ import {materialPreset,readMaterials,searchMaterials,prepareMaterials} from './b
 import {nativeRequest,buildNativeEdit} from './blender-native-edit.mjs';
 
 import {actorProfile,stageProfile,validateActorInput,actorJob} from './blender-actors.mjs';
+import {createRealizer} from './blender-realize.mjs';
 
 const base='/api/blender-houses';
 const ffmpegPath=process.env.AWIW_FFMPEG_PATH||createRequire(import.meta.url)('ffmpeg-static');
@@ -80,7 +81,7 @@ async function atomicJson(path,data){
   const tmp=path+'.'+randomUUID()+'.tmp';
   try{await writeFile(tmp,JSON.stringify(data));await rename(tmp,path);}finally{await rm(tmp,{force:true});}
 }
-export async function createBlenderHouses({directory,think}){
+export async function createBlenderHouses({directory,think,realize}){
   await mkdir(directory,{recursive:true});
   const houses=new Map();
   for(const ent of await readdir(directory,{withFileTypes:true})){
@@ -309,6 +310,8 @@ export async function createBlenderHouses({directory,think}){
       if(active?.id===row.id){const job=active;job.controller.abort();await job.done;}
       return {data:view(row)};
     }
+    // Make it real: the one realization path shared by the Set studio, Canvas AI and MCP clients.
+    if(action==='realize'){if(!realizer)throw fail(503,'Video generation is not connected.');return realizer.handle(row,{method,body});}
     if(row.plan.kind==='native'&&method==='POST'&&!['resume','plan','plate','guide'].includes(action))throw fail(400,'Continue this Blender scene with the native action.');
     if(row.plan.kind==='room-study'&&method==='POST'&&['interior','materials','movie'].includes(action))throw fail(400,'Use study with the lighting or camera you want for this room.');
     if(action==='interior'&&method==='POST'){
@@ -451,5 +454,6 @@ export async function createBlenderHouses({directory,think}){
     if(!files.has(action))throw fail(404,'Unknown model file.');
     return {file:{handle:await open(join(dir,'model',action),'r'),mime:action.endsWith('.jpg')?'image/jpeg':action.endsWith('.glb')?'model/gltf-binary':'application/octet-stream',cacheKey:id+action}};
   }
-  return {handle,busy:()=>Boolean(active),async close(){closing=true;active?.controller.abort();await active?.done?.catch(()=>{});}};
+  const realizer=realize?createRealizer({directory,self:request=>handle(request),ffmpegPath,run,video:realize.video,characters:realize.characters}):null;
+  return {handle,busy:()=>Boolean(active),async close(){closing=true;realizer?.close();active?.controller.abort();await active?.done?.catch(()=>{});}};
 }
