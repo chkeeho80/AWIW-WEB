@@ -193,7 +193,9 @@ export function createRealizer({directory, self, ffmpegPath, run, video, charact
         await saveRecord(row.id, {id: record.id, step: 'sources'});
         // 2. References: one video (eight seconds), the pictures, the room map for a close shot.
         const videos = [(await video.source(env, {dataUrl: 'data:video/mp4;base64,' + (await readFile(reference)).toString('base64'), name: row.plan.name + ' · ' + camera + ' reference', mediaType: 'video', purpose: 'motion', trimEnd: 8})).id];
-        if (acting) videos.push((await video.source(env, {assetId: acting, mediaType: 'video', purpose: 'motion', trimEnd: 7})).id);
+        // The acting clip is used up to seven seconds; a shorter clip whole (asking for more than it holds was refused).
+        if (acting) { const length = Number((await gallery?.({method: 'GET', path: '/api/gallery/images/' + encodeURIComponent(acting), query: {}, body: {}}).catch(() => null))?.data?.duration);
+          videos.push((await video.source(env, {assetId: acting, mediaType: 'video', purpose: 'motion', ...(Number.isFinite(length) && length > 0 ? {trimEnd: Math.min(7, length)} : {})})).id); }
         const pictures = [];
         // Pair pictures keep their order even when two are the same file (Picture 1 and 2 are the two men).
         for (const assetId of pair ? pictureIds : pictureIds.filter((v, i, a) => v && a.indexOf(v) === i)) pictures.push((await video.source(env, {assetId, mediaType: 'image'})).id);
