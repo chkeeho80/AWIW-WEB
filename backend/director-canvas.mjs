@@ -2850,7 +2850,7 @@ export async function createDirectorCanvas({ blenderHouse = null, lipsync = null
     const quiet=path=>blenderHouse({path:base+path,method:'GET',body:{},query:new URLSearchParams()});
     if(action.action==='realize'){
       const acting=typeof action.actingId==='string'&&action.actingId?action.actingId:typeof action.actingAssetId==='string'?action.actingAssetId:'';
-      const started=(await call('/'+id+'/realize','POST',{camera:action.camera==='close'?'close':'wide',...(action.characterId?{characterId:action.characterId}:{}),...(action.prompt?{prompt:action.prompt}:{}),...(acting?{actingAssetId:acting}:{}),...(typeof action.partnerCharacterId==='string'&&action.partnerCharacterId?{partnerCharacterId:action.partnerCharacterId}:{})})).data;
+      const started=(await call('/'+id+'/realize','POST',{camera:['close','two'].includes(action.camera)?action.camera:'wide',...(action.characterId?{characterId:action.characterId}:{}),...(action.prompt?{prompt:action.prompt}:{}),...(acting?{actingAssetId:acting}:{}),...(typeof action.partnerCharacterId==='string'&&action.partnerCharacterId?{partnerCharacterId:action.partnerCharacterId}:{})})).data;
       const name=(await call('/'+id).catch(()=>null))?.data?.plan?.name||id.slice(0,8);
       await follow(name+' · 실사화 · '+(started.character||''),'3:2',async()=>{
         const row=((await quiet('/'+id+'/realize')).data.records||[]).find(r=>r.id===started.id);

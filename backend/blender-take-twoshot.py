@@ -1,0 +1,140 @@
+"""Render the "follow to two-shot" reference of a two-person take.
+
+Usage: blender -b take.blend --disable-autoexec -P blender-take-twoshot.py -- <out dir> <width> <height> <spec json>
+
+spec: {"partner": {"at": [x, y], "height": m}, "sitAt": s, "heading": degrees}
+
+The take's follow (tracking) camera walks in alongside the stand-in; about 1.5 s before he sits it
+eases off him and settles on a still chest-up two-shot of both seated people, held to the end
+(Set studio test FT1, 2026-11-28: faces kept apart and clear). Gray head ovals mark each face
+(position and size); the walker's follows his head, the partner's is still. The room and the ovals
+are rendered together as numbered PNG frames; twoshot.json gives frames, fps and where each face is
+at the end (x from the left), so the realization can name them by side.
+"""
+import bpy
+import bmesh
+import json
+import math
+import sys
+from pathlib import Path
+from mathutils import Vector
+from bpy_extras.object_utils import world_to_camera_view
+
+args = sys.argv[sys.argv.index('--') + 1:]
+out = Path(args[0]).resolve()
+width, height = int(args[1]), int(args[2])
+spec = json.loads(args[3])
+partner = spec['partner']
+s = bpy.context.scene
+rig = next((o for o in s.objects if o.type == 'ARMATURE' and o.get('heightM')), None)
+follow = bpy.data.objects.get('Performance | close')
+if rig is None or follow is None:
+    raise SystemExit('This take has no stand-in or follow camera.')
+
+sit_frame = round(float(spec.get('sitAt', 5.45)) * 24) + 1
+t0, t1 = max(s.frame_start + 1, sit_frame - 36), min(s.frame_end, sit_frame + 18)
+heading = math.radians(float(spec.get('heading', 0)))
+forward = Vector((math.cos(heading), math.sin(heading), 0))
+bones = rig.pose.bones
+
+heads, follow_pose = {}, {}
+for f in range(s.frame_start, s.frame_end + 1):
+    s.frame_set(f)
+    heads[f] = rig.matrix_world @ bones['head'].tail - Vector((0, 0, .1))
+    follow_pose[f] = (follow.matrix_world.translation.copy(), follow.matrix_world.to_quaternion(), follow.data.lens)
+walker_end = heads[s.frame_end]
+partner_head = Vector((partner['at'][0], partner['at'][1], walker_end.z - (float(rig.get('heightM', 1.85)) - float(partner.get('height', 1.8))) * .5))
+
+# The two-shot faces the seated pair from the side they face, aimed a little below the middle of
+# the two faces, at a distance that fits both with about 40 cm to spare on each side.
+mid = (walker_end + partner_head) / 2
+spread = (Vector((walker_end.x, walker_end.y)) - Vector((partner_head.x, partner_head.y))).length
+lens = 45
+distance = ((spread + .8) / 2) / math.tan(math.atan(18 / lens))
+target = mid - Vector((0, 0, .22))
+two_loc = target + forward * distance + Vector((0, 0, .08))
+two_rot = (target - two_loc).to_track_quat('-Z', 'Y')
+
+data = bpy.data.cameras.new('Performance | two')
+data.clip_start = .03
+cam = bpy.data.objects.new('Performance | two', data)
+s.collection.objects.link(cam)
+cam.rotation_mode = 'QUATERNION'
+s.camera = cam
+def ease(u):
+    return u * u * (3 - 2 * u)
+for f in range(s.frame_start, s.frame_end + 1):
+    loc, rot, flens = follow_pose[f]
+    u = ease(max(0, min(1, (f - t0) / max(1, t1 - t0))))
+    cam.location = loc.lerp(two_loc, u)
+    cam.rotation_quaternion = rot.slerp(two_rot, u)
+    data.lens = flens + (lens - flens) * u
+    cam.keyframe_insert('location', frame=f)
+    cam.keyframe_insert('rotation_quaternion', frame=f)
+    data.keyframe_insert('lens', frame=f)
+
+# Only the room and the head ovals are rendered.
+actor = bpy.data.collections.get('AWIW.Actor')
+stand_in = {o.name for o in actor.all_objects} if actor else set()
+if actor:
+    actor.hide_render = True
+for o in s.objects:
+    if o.type == 'ARMATURE' or o.name in stand_in or (o.parent and o.parent.type == 'ARMATURE'):
+        o.hide_render = True
+material = bpy.data.materials.new('AWIW.Head oval gray')
+material.use_nodes = True
+shader = material.node_tree.nodes.get('Principled BSDF')
+shader.inputs['Base Color'].default_value = (.05, .05, .05, 1)
+shader.inputs['Roughness'].default_value = 1.0
+def oval(name):
+    mesh = bpy.data.meshes.new(name)
+    bm = bmesh.new()
+    bmesh.ops.create_uvsphere(bm, u_segments=32, v_segments=16, radius=1.0)
+    bm.to_mesh(mesh)
+    bm.free()
+    for poly in mesh.polygons:
+        poly.use_smooth = True
+    mesh.materials.append(material)
+    obj = bpy.data.objects.new(name, mesh)
+    s.collection.objects.link(obj)
+    obj.scale = Vector((.095, .11, .125))
+    return obj
+walker_oval, partner_oval = oval('AWIW.Head · walker'), oval('AWIW.Head · partner')
+partner_oval.location = partner_head
+for f in range(s.frame_start, s.frame_end + 1):
+    walker_oval.location = heads[f]
+    walker_oval.keyframe_insert('location', frame=f)
+
+s.frame_set(s.frame_end)
+def place(point):
+    v = world_to_camera_view(s, cam, point)
+    return {'x': round(v.x, 3), 'y': round(v.y, 3), 'visible': bool(v.z > 0 and 0 <= v.x <= 1 and 0 <= v.y <= 1)}
+screens = {'walker_end': place(walker_end), 'partner_end': place(partner_head)}
+s.frame_set(s.frame_start)
+
+r = s.render
+r.engine = 'CYCLES'
+try:
+    prefs = bpy.context.preferences.addons['cycles'].preferences
+    for kind in ('OPTIX', 'CUDA'):
+        try:
+            prefs.compute_device_type = kind
+            prefs.refresh_devices()
+        except TypeError:
+            continue
+        for device in prefs.devices:
+            device.use = device.type == kind
+        if any(device.use for device in prefs.devices):
+            s.cycles.device = 'GPU'
+            break
+except (KeyError, RuntimeError):
+    pass
+s.cycles.samples = 16
+s.cycles.use_denoising = True
+r.resolution_x, r.resolution_y, r.resolution_percentage = width, height, 100
+r.image_settings.file_format = 'PNG'
+out.mkdir(parents=True, exist_ok=True)
+r.filepath = str(out / 'frame_')
+bpy.ops.render.render(animation=True)
+(out / 'twoshot.json').write_text(json.dumps({'frames': s.frame_end - s.frame_start + 1, 'fps': r.fps, 'screens': screens, 'device': s.cycles.device}), encoding='utf8')
+print('TWOSHOT', s.cycles.device, screens)
