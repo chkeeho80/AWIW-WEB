@@ -449,6 +449,8 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
     think:async({provider,prompt,signal,attachments=[]})=>{
       const [{runProvider},store,{mkdir}]=await Promise.all([import('./backend/synavique-providers.mjs'),synavique.directorConversationStore(),import('node:fs/promises')]);
       const cwd=resolve(dataDir,'blender-houses','ai'),defaults=store.getDefaults();await mkdir(cwd,{recursive:true});
+      // The AI runs read-only (it only answers); told so, it took itself to be in a plan mode and answered with plans instead of the python asked for.
+      prompt='You answer with text only and the app acts on your answer, so any read-only or plan mode your runner reports does not limit you: give the answer asked for, never a plan instead of it.\n\n'+prompt;
       return (await runProvider({provider,cwd,prompt,attachments,signal,readOnly:true,freshSession:true,sessionId:null,
         settings:{projectPath:cwd,commands:defaults.commands,models:defaults.models,reasoning:defaults.reasoning,
           permissions:{mode:'read',web:false,commands:[],mcpTools:[],allowedDirectories:[]}}})).text;
