@@ -84,7 +84,10 @@ export function characterPictures(detail) {
   return {full: full.assetId, face: face.assetId};
 }
 
-export function createRealizer({directory, self, ffmpegPath, run, video, characters}) {
+export function createRealizer({directory, self, ffmpegPath, run, video, characters, gallery}) {
+  // A finished video deleted from Assets (to the Recycle Bin) is reported as deleted, so screens and AI
+  // callers stop offering a video that is gone; the record itself stays as history.
+  const gone = async assetId => { if (!gallery || !assetId) return false; try { await gallery({method: 'GET', path: '/api/gallery/images/' + encodeURIComponent(assetId), query: {}, body: {}}); return false; } catch (error) { return error?.statusCode === 404 || error?.status === 404; } };
   const tasks = new Map();
   const recordsPath = id => join(directory, id, 'model', 'realize.json');
   const readRecords = async id => { try { return JSON.parse(await readFile(recordsPath(id), 'utf8')); } catch { return []; } };
@@ -212,8 +215,10 @@ export function createRealizer({directory, self, ffmpegPath, run, video, charact
       try {
         const read = await video.job(record.env, record.promptId), job = read?.job ?? read, file = job?.files?.find(f => f.type === 'output' && /\.mp4$/i.test(f.filename));
         const done = ['complete', 'completed'].includes(job?.status);
+        const assetId = done && file ? job.assetRegistrations?.[file.index]?.assetId || null : null;
+        if (assetId && await gone(assetId)) return {...record, status: 'deleted', assetId};
         return {...record, status: done ? 'done' : FINAL.includes(job?.status) ? 'failed' : 'generating', progress: job?.progress || null,
-          ...(done && file ? {url: file.url, assetId: job.assetRegistrations?.[file.index]?.assetId || null} : {})};
+          ...(done && file ? {url: file.url, assetId} : {})};
       } catch (error) { return {...record, status: 'missing', error: String(error?.message || error).slice(0, 200)}; }
     }));
   }

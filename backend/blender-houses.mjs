@@ -483,7 +483,7 @@ export async function createBlenderHouses({directory,think,realize}){
     if(!files.has(action))throw fail(404,'Unknown model file.');
     return {file:{handle:await open(join(dir,'model',action),'r'),mime:action.endsWith('.jpg')?'image/jpeg':action.endsWith('.glb')?'model/gltf-binary':'application/octet-stream',cacheKey:id+action}};
   }
-  const realizer=realize?createRealizer({directory,self:request=>handle(request),ffmpegPath,run,video:realize.video,characters:realize.characters}):null;
+  const realizer=realize?createRealizer({directory,self:request=>handle(request),ffmpegPath,run,video:realize.video,characters:realize.characters,gallery:realize.gallery}):null;
   const acting=realize?.gallery?createActing({directory,video:realize.video,characters:realize.characters,gallery:realize.gallery}):null;
   return {handle,busy:()=>Boolean(active),async close(){closing=true;realizer?.close();acting?.close();active?.controller.abort();await active?.done?.catch(()=>{});}};
 }

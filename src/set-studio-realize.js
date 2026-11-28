@@ -99,9 +99,11 @@ export function createRealizePanel({e,t,fileUrl,signal,repaint}){
     const data=await call('/api/blender-houses/'+encodeURIComponent(s.takeId)+'/realize',{signal});
     const wasPair=Boolean(s.pair);s.pair=data.pair||null;if(Boolean(s.pair)!==wasPair&&!s.promptEdited)s.prompt=defaultPrompt();
     const local=read()[s.takeId]||[];
-    const rows=(data.records||[]).map(r=>{const id=r.promptId||'pending:'+r.id,old=local.find(x=>x.id===id)||{};
+    // A realization whose video was deleted from Assets is no longer shown.
+    const removed=new Set((data.records||[]).filter(r=>r.status==='deleted').map(r=>r.promptId||'pending:'+r.id));
+    const rows=(data.records||[]).filter(r=>r.status!=='deleted').map(r=>{const id=r.promptId||'pending:'+r.id,old=local.find(x=>x.id===id)||{};
       return {...old,id,recordId:r.id,env:r.env,camera:r.camera,character:r.character,step:r.step,error:r.error,createdAt:r.createdAt};});
-    for(const old of local)if(!rows.some(row=>row.id===old.id))rows.push(old);
+    for(const old of local)if(!removed.has(old.id)&&!rows.some(row=>row.id===old.id))rows.push(old);
     s.jobs=rows.slice(0,20);
   }
   // Finishing: the draft is upscaled through the video editor's own export (the same engines,
