@@ -36,6 +36,8 @@ export const stageProfile=z.strictObject({
   height:finite.min(1.5).max(2.12).optional(),
   // The character the realization should dress the mannequin as (a Character Studio id).
   characterId:z.string().regex(/^[A-Za-z0-9_-]{1,120}$/).optional(),
+  // The scene outfit the character wears in this shoot (one of its kept outfits, Character Studio).
+  outfitId:z.string().regex(/^[A-Za-z0-9_-]{1,120}$/).optional(),
   // Full 1080p wide and close films of the stand-in (about ten minutes); the default is key-moment stills.
   films:z.boolean().optional(),
   // A second person who is already there for the whole shot (seated or standing still): marked by a
@@ -43,6 +45,7 @@ export const stageProfile=z.strictObject({
   // moving at once is not supported yet (not tested with the video model).
   partner:z.strictObject({
     characterId:z.string().regex(/^[A-Za-z0-9_-]{1,120}$/).optional(),
+    outfitId:z.string().regex(/^[A-Za-z0-9_-]{1,120}$/).optional(),
     at:z.tuple([metres,metres]),
     pose:z.enum(['sit','stand']).default('sit'),
     height:finite.min(1.5).max(2.12).default(1.8)

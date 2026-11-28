@@ -1565,15 +1565,15 @@
     },
     {
       "path": "src/set-studio-realize.js",
-      "sha256": "4bc2fb8f18185973705e26cd31f052ffb780223883f0a21be3b44607b273f5c9"
+      "sha256": "8a37a91599fb2cfa84a61b4d5d24d3edc814e835b7f61bf096a48870c60353f3"
     },
     {
       "path": "src/set-studio-shoot.js",
-      "sha256": "11fc47c9d5df3b4d65a9b66e55e8ff8d5808397f67d75943d06ec736e0192e41"
+      "sha256": "f9e6f00760299fa17947b170fc57e9f7c1da21184f9134ab2ff7add91ac02676"
     },
     {
       "path": "src/set-studio.js",
-      "sha256": "e2129198c8294165367f5dd35704101e8cd6830a76bb6c2ced3720d57c0abd35"
+      "sha256": "92929d9591481604e258ec30bdacf05e21c2f54ae9d5456c6f1be3592e21cc70"
     },
     {
       "path": "src/settings-layout-v2.js",
@@ -1860,7 +1860,7 @@
     {
       "path": "public/app/app.js",
       "size": 824864,
-      "sha256": "4240ebc3f7d126af0d9cb7782f102be74da7aca3f3df8cc79e2243984670fd2c"
+      "sha256": "64ed52904e248adf53064547e9938c062872edbb6f6ffb9d93f2db8f6714c99f"
     },
     {
       "path": "public/app/chunks/activity-TCCVG45S.js",
@@ -2358,9 +2358,9 @@
       "sha256": "df6a628fa0f65323016a02ab6a373a603de4f16a3da497d2fc2c688a9b7aeb97"
     },
     {
-      "path": "public/app/chunks/set-studio-QIABJSY7.js",
-      "size": 86664,
-      "sha256": "331d53cb52987fc4d4335a579558b2714d234ca4816ef693abb065393ac20ed2"
+      "path": "public/app/chunks/set-studio-7TC3T7LC.js",
+      "size": 89788,
+      "sha256": "b90dabdea7a420d3302ce6034628c09f3bbc3fac77629a69188c7c748b971ffe"
     },
     {
       "path": "public/app/chunks/stock-video-settings-7XJEW3SN.js",
@@ -2694,7 +2694,7 @@
     "/src/production-assets.js": "/public/app/chunks/production-assets-2M2OZ374.js",
     "/src/prompts.js": "/public/app/chunks/prompts-G3BT5B4Z.js",
     "/src/route-preload.js": "/public/app/route-preload.js",
-    "/src/set-studio.js": "/public/app/chunks/set-studio-QIABJSY7.js",
+    "/src/set-studio.js": "/public/app/chunks/set-studio-7TC3T7LC.js",
     "/src/stock-video-settings.js": "/public/app/chunks/stock-video-settings-7XJEW3SN.js",
     "/src/synavique.js": "/public/app/chunks/synavique-QUCYODWB.js",
     "/src/utilities.js": "/public/app/chunks/utilities-IUMOKKUT.js",

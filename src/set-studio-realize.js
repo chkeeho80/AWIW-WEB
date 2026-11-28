@@ -20,16 +20,16 @@ const FINAL=['complete','completed','failed','error','interrupted','canceled','c
 export function createRealizePanel({e,t,fileUrl,signal,repaint}){
   const s={takeId:'',env:'',ready:null,characters:null,characterId:'',pictures:[],fullId:'',faceId:'',camera:'wide',
     acting:null,actingQuery:'',actingResults:null,prompt:'',promptEdited:false,busy:false,step:'',error:'',jobs:[],status:{},
-    upscalers:null,edits:{},upError:{},selected:'',castOpen:false,actingOpen:false,promptOpen:false};
+    upscalers:null,edits:{},upError:{},outfits:{},outfitId:null,partnerOutfitId:null,selected:'',castOpen:false,actingOpen:false,promptOpen:false};
   let timer=0,clock=0;
   // Running cards show their own elapsed time, ticked here without redrawing the page.
   function tick(){for(const el of document.querySelectorAll('[data-rz-clock]')){const sec=Math.max(0,Math.round((Date.now()-Date.parse(el.dataset.rzClock))/1000));el.textContent=Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0');}}
   const comfy=rest=>'/api/comfy/environments/'+encodeURIComponent(s.env)+'/'+rest;
 
-  async function open(takeId,films,castId){
+  async function open(takeId,films,castId,outfitId){
     if(s.takeId===takeId)return;
     clearTimeout(timer);
-    Object.assign(s,{takeId,jobs:read()[takeId]||[],status:{},error:'',busy:false,step:'',promptEdited:false,selected:'',castOpen:false,actingOpen:false,promptOpen:false});
+    Object.assign(s,{takeId,jobs:read()[takeId]||[],status:{},error:'',busy:false,step:'',promptEdited:false,selected:'',castOpen:false,actingOpen:false,promptOpen:false,outfitId:outfitId||'',partnerOutfitId:null});
     clearInterval(clock);clock=setInterval(tick,1000);
     loadRecords().then(()=>{repaint();refresh();},()=>{});
     // The characters first: the panel works while ComfyUI is still starting; the engine is checked apart.
@@ -80,6 +80,8 @@ export function createRealizePanel({e,t,fileUrl,signal,repaint}){
       const tallest=[...s.pictures].sort((a,b)=>(b.height/b.width||0)-(a.height/a.width||0))[0];
       s.fullId=(s.pictures.find(p=>/full/i.test(roleOf(p)))||s.pictures.find(p=>/body/i.test(roleOf(p)))||tallest)?.assetId||'';
       s.faceId=(s.pictures.find(p=>/portrait|face/i.test(roleOf(p)))||data.canonical)?.assetId||s.fullId;
+      s.outfits[id]=(data.character?.outfits||[]).filter(row=>row.approved&&row.assetId);
+      if(s.outfitId&&!s.outfits[id].some(row=>row.id===s.outfitId))s.outfitId='';
       if(!s.promptEdited)s.prompt=defaultPrompt();
     }catch(err){s.error=err.message;}
     repaint();
@@ -100,7 +102,7 @@ export function createRealizePanel({e,t,fileUrl,signal,repaint}){
     if(!s.fullId||s.busy)return;
     s.busy=true;s.error='';s.step=t('실사화를 시작하는 중…','Starting…');repaint();
     try{
-      await call('/api/blender-houses/'+encodeURIComponent(take.id)+'/realize',{signal,body:{camera:s.camera,characterId:s.characterId,fullAssetId:s.fullId,faceAssetId:s.faceId,
+      await call('/api/blender-houses/'+encodeURIComponent(take.id)+'/realize',{signal,body:{camera:s.camera,characterId:s.characterId,fullAssetId:s.fullId,faceAssetId:s.faceId,outfitId:s.outfitId||'',...(s.pair?{partnerOutfitId:s.partnerOutfitId||''}:{}),
         ...(s.acting?{actingAssetId:s.acting.id}:{}),...(s.promptEdited&&s.prompt.trim()?{prompt:s.prompt.trim()}:{}),...(s.env?{environmentId:s.env}:{})}});
       await loadRecords();
       // The new realization's card is shown on the monitor while it is made.
@@ -112,7 +114,9 @@ export function createRealizePanel({e,t,fileUrl,signal,repaint}){
   async function loadRecords(){
     const data=await call('/api/blender-houses/'+encodeURIComponent(s.takeId)+'/realize',{signal});
     if(Array.isArray(data.cameras))s.cameras=data.cameras;
-    const wasPair=Boolean(s.pair);s.pair=data.pair||null;if(Boolean(s.pair)!==wasPair&&!s.promptEdited)s.prompt=defaultPrompt();
+    const wasPair=Boolean(s.pair);s.pair=data.pair||null;
+    if(s.pair&&s.partnerOutfitId===null)s.partnerOutfitId=s.pair.outfitId||'';
+    if(s.pair?.characterId&&!s.outfits[s.pair.characterId])call('/api/character-assets/'+encodeURIComponent(s.pair.characterId),{signal}).then(d=>{s.outfits[s.pair.characterId]=(d.character?.outfits||[]).filter(row=>row.approved&&row.assetId);repaint();},()=>{});if(Boolean(s.pair)!==wasPair&&!s.promptEdited)s.prompt=defaultPrompt();
     const local=read()[s.takeId]||[];
     // A realization whose video was deleted from Assets is no longer shown.
     const removed=new Set((data.records||[]).filter(r=>r.status==='deleted').map(r=>r.promptId||'pending:'+r.id));
@@ -266,11 +270,16 @@ export function createRealizePanel({e,t,fileUrl,signal,repaint}){
     const avatar=c=>c?.canonical?.thumbnailUrl?'<img alt="" src="'+e(c.canonical.thumbnailUrl)+'">':'<i aria-hidden="true"></i>';
     const pic=(p,kind)=>'<button type="button" class="rz-pic'+((kind==='full'?s.fullId:s.faceId)===p.assetId?' is-on':'')+'" data-rz-'+kind+'="'+e(p.assetId)+'"><img alt="" src="'+e(p.thumbnailUrl)+'"><span>'+e(p.role||'')+'</span></button>';
     const pics=s.characterId?(s.pictures.length?'<span class="tk-sub">'+t('전신·옷','Body and outfit')+'</span><div class="rz-pics">'+s.pictures.map(p=>pic(p,'full')).join('')+'</div><span class="tk-sub">'+t('얼굴','Face')+'</span><div class="rz-pics">'+s.pictures.map(p=>pic(p,'face')).join('')+'</div>':'<p class="ss-empty">'+t('사진을 불러오는 중…','Loading pictures…')+'</p>'):'';
-    const walker='<div class="tk-cast"><span class="tk-role">'+(s.pair?t('걸어오는 사람','Walks in'):t('누구로','Who'))+'</span><span class="tk-who">'+avatar(who)+e(who?.name||t('정하지 않음','Not chosen'))+'</span>'+
+    // What each one wears: a kept scene outfit of their character, or the clothes in the chosen picture.
+    const outfitName=(list,id)=>(list||[]).find(row=>row.id===id)?.name||'';
+    const outfitChips=(list,current,attr)=>(list||[]).length?'<span class="tk-sub">'+t('의상','Outfit')+'</span><div class="rz-chips">'+'<button type="button" class="ss-chip'+(!current?' is-on':'')+'" '+attr+'="">'+t('사진의 옷','As in the picture')+'</button>'+list.map(row=>'<button type="button" class="tk-outfit'+(row.id===current?' is-on':'')+'" '+attr+'="'+e(row.id)+'"><img alt="" src="'+e(row.thumbnailUrl||'')+'"><span>'+e(row.name)+'</span></button>').join('')+'</div>':'';
+    const wearing=name=>name?' · '+name:'';
+    const walker='<div class="tk-cast"><span class="tk-role">'+(s.pair?t('걸어오는 사람','Walks in'):t('누구로','Who'))+'</span><span class="tk-who">'+avatar(who)+e((who?.name||t('정하지 않음','Not chosen'))+wearing(outfitName(s.outfits[s.characterId],s.outfitId)))+'</span>'+
       (who?'<button type="button" class="ss-link" data-rz-cast>'+(open?t('닫기','Done'):t('바꾸기','Change'))+'</button>':'')+'</div>'+
-      (open?'<div class="tk-open"><div class="rz-chips">'+s.characters.map(c=>'<button type="button" class="rz-char'+(c.id===s.characterId?' is-on':'')+'" data-rz-character="'+e(c.id)+'">'+avatar(c)+e(c.name)+'</button>').join('')+'</div>'+pics+'</div>':'<small class="tk-note">'+e(t('사진은 캐릭터에서 자동으로 골라요.','Pictures are picked from the character automatically.'))+'</small>');
+      (open?'<div class="tk-open">'+outfitChips(s.outfits[s.characterId],s.outfitId,'data-rz-outfit')+'<span class="tk-sub">'+t('인물','Character')+'</span><div class="rz-chips">'+s.characters.map(c=>'<button type="button" class="rz-char'+(c.id===s.characterId?' is-on':'')+'" data-rz-character="'+e(c.id)+'">'+avatar(c)+e(c.name)+'</button>').join('')+'</div>'+(s.outfitId?'':pics)+'</div>':'<small class="tk-note">'+e(s.outfitId?t('의상 사진으로 입혀요.','Dressed from the outfit picture.'):t('사진은 캐릭터에서 자동으로 골라요.','Pictures are picked from the character automatically.'))+'</small>');
     const partner=s.pair?s.characters.find(c=>c.id===s.pair.characterId):null;
-    const pairRow=s.pair?'<div class="tk-cast"><span class="tk-role">'+t('함께','Also there')+'</span><span class="tk-who">'+avatar(partner)+e((partner?.name||t('정하지 않음','Not chosen'))+' · '+(s.pair.pose==='stand'?t('서 있음','standing'):t('앉아 있음','seated')))+'</span><span class="tk-fixed">'+t('촬영에서 정함','Set in the shoot')+'</span></div>'+
+    const pairRow=s.pair?'<div class="tk-cast"><span class="tk-role">'+t('함께','Also there')+'</span><span class="tk-who">'+avatar(partner)+e((partner?.name||t('정하지 않음','Not chosen'))+' · '+(s.pair.pose==='stand'?t('서 있음','standing'):t('앉아 있음','seated'))+wearing(outfitName(s.outfits[s.pair.characterId],s.partnerOutfitId)))+'</span><span class="tk-fixed">'+t('촬영에서 정함','Set in the shoot')+'</span></div>'+
+      ((s.outfits[s.pair.characterId]||[]).length?'<div class="tk-open">'+outfitChips(s.outfits[s.pair.characterId],s.partnerOutfitId,'data-rz-partner-outfit')+'</div>':'')+
       (!s.pair.characterId?'<p class="sh-caution">'+e(t('함께 있는 사람의 캐릭터가 정해지지 않았어요. 새 촬영에서 골라 주세요.','The second person has no character; choose one in a new shoot.'))+'</p>':''):'';
     const more=(key,label,state)=>'<button type="button" class="tk-more'+(s[key+'Open']?' is-open':'')+'" data-rz-more="'+key+'"><span>'+e(label)+'</span><small>'+e(state)+'</small></button>';
     const actingBody='<div class="rz-acting">'+
@@ -294,6 +303,8 @@ export function createRealizePanel({e,t,fileUrl,signal,repaint}){
   const parts=(take,x,meta)=>({monitor:monitor(take,x),info:caption(take,x),strip:strip(take,x),side:side(take,meta)});
   function click(el,take){
     if(el.dataset.rzPick){s.selected=el.dataset.rzPick;repaint();return true;}
+    if(el.dataset.rzOutfit!==undefined){s.outfitId=el.dataset.rzOutfit;repaint();return true;}
+    if(el.dataset.rzPartnerOutfit!==undefined){s.partnerOutfitId=el.dataset.rzPartnerOutfit;repaint();return true;}
     if(el.hasAttribute('data-rz-shots')){s.shotsOpen=!s.shotsOpen;repaint();return true;}
     if(el.hasAttribute('data-rz-cast')){s.castOpen=!s.castOpen;repaint();return true;}
     if(el.dataset.rzMore){s[el.dataset.rzMore+'Open']=!s[el.dataset.rzMore+'Open'];repaint();return true;}

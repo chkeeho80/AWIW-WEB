@@ -17,7 +17,16 @@ export function createShootDesigner({e,t,api,fileUrl,thumbFor,signal,repaint,onF
   const s={setId:'',actorId:'',plan:null,planState:'idle',points:{},name:'',requestId:crypto.randomUUID(),sending:false,error:'',
     characters:null,characterId:'',physique:'athletic',heightCm:182,presets:[],
     // A second person who is there the whole shot (seated or standing still); placed after the blocking.
-    partner:{on:false,characterId:'',pose:'sit',heightCm:180}};
+    partner:{on:false,characterId:'',pose:'sit',heightCm:180,outfitId:''},
+    // What each one wears: the kept scene outfits of a character (from its detail), and the one chosen.
+    outfitsOf:{},outfitId:''};
+  function loadOutfits(id){
+    if(!id||s.outfitsOf[id])return;
+    s.outfitsOf[id]=[];
+    fetch('/api/character-assets/'+encodeURIComponent(id),{signal}).then(r=>r.json()).then(v=>{s.outfitsOf[id]=(((v.data??v).character||{}).outfits||[]).filter(row=>row.approved&&row.assetId);repaint();}).catch(()=>{});
+  }
+  const outfitChips=(id,current,attr)=>{const list=s.outfitsOf[id]||[];if(!id||!list.length)return '';
+    return '<div class="sh-cast-row"><span>'+t('의상','Outfit')+'</span><div class="rz-chips"><button type="button" class="ss-chip'+(!current?' is-on':'')+'" '+attr+'="">'+t('사진의 옷','As in the picture')+'</button>'+list.map(row=>'<button type="button" class="tk-outfit'+(row.id===current?' is-on':'')+'" '+attr+'="'+e(row.id)+'"><img alt="" src="'+e(row.thumbnailUrl||'')+'"><span>'+e(row.name)+'</span></button>').join('')+'</div></div>';};
   let pollTimer=0;
 
   function open({setId=''}){
@@ -26,7 +35,7 @@ export function createShootDesigner({e,t,api,fileUrl,thumbFor,signal,repaint,onF
     if(!s.characters)fetch('/api/character-assets?limit=60',{signal}).then(r=>r.json()).then(v=>{s.characters=((v.data??v).items||[]).filter(c=>!c.deletedAt&&!c.archived);repaint();}).catch(()=>{s.characters=[];});
   }
   function cast(id){
-    s.characterId=id;const known=id&&castMemory()[id];
+    s.characterId=id;s.outfitId='';loadOutfits(id);const known=id&&castMemory()[id];
     if(known){s.physique=known.physique;s.heightCm=known.heightCm;}
     s.requestId=crypto.randomUUID();repaint();
   }
@@ -120,9 +129,9 @@ export function createShootDesigner({e,t,api,fileUrl,thumbFor,signal,repaint,onF
     const heading=Math.atan2(face[1]-seat[1],face[0]-seat[0])*180/Math.PI;
     const sitAt=Math.min(6.1,Math.max(3.5,1.4+d/WALK_SPEED));
     // The stand-in is a mannequin: expression and speech belong to the realization prompt.
-    const out={actorId:standIn()?.id,setId:s.setId,start:start.map(round),seat:[...seat.map(round),round(heightAt(seat))],heading:round(heading),sitAt:round(sitAt),look:'mannequin',height:s.heightCm/100,...(s.characterId?{characterId:s.characterId}:{})};
+    const out={actorId:standIn()?.id,setId:s.setId,start:start.map(round),seat:[...seat.map(round),round(heightAt(seat))],heading:round(heading),sitAt:round(sitAt),look:'mannequin',height:s.heightCm/100,...(s.characterId?{characterId:s.characterId}:{}),...(s.characterId&&s.outfitId?{outfitId:s.outfitId}:{})};
     if(r?.via)out.via=r.via;
-    if(s.partner.on&&s.points.partner)out.partner={at:s.points.partner.map(round),pose:s.partner.pose,height:s.partner.heightCm/100,...(s.partner.characterId?{characterId:s.partner.characterId}:{})};
+    if(s.partner.on&&s.points.partner)out.partner={at:s.points.partner.map(round),pose:s.partner.pose,height:s.partner.heightCm/100,...(s.partner.characterId?{characterId:s.partner.characterId}:{}),...(s.partner.characterId&&s.partner.outfitId?{outfitId:s.partner.outfitId}:{})};
     return out;
   }
   const round=n=>Math.round(n*100)/100;
@@ -177,7 +186,7 @@ export function createShootDesigner({e,t,api,fileUrl,thumbFor,signal,repaint,onF
     const people=s.characters===null?'<span class="ss-empty">'+t('불러오는 중…','Loading…')+'</span>':
       '<button type="button" class="rz-char'+(!s.characterId?' is-on':'')+'" data-shoot-character="">'+t('정하지 않음','Not yet')+'</button>'+s.characters.map(person).join('');
     const body=PHYSIQUES.map(([v,ko,en])=>{const ok=s.presets.some(a=>a.name===presetName(v));return '<button type="button" class="ss-chip'+(s.physique===v?' is-on':'')+'" data-shoot-physique="'+v+'"'+(ok?'':' disabled title="'+e(t('이 체형 마네킹을 준비하는 중이에요','This body type is still being prepared'))+'"')+'>'+e(t(ko,en))+'</button>';}).join('');
-    return '<div class="sh-cast"><div class="sh-cast-row"><span>'+t('캐릭터','Character')+'</span><div class="rz-chips">'+people+'</div></div>'+
+    return '<div class="sh-cast"><div class="sh-cast-row"><span>'+t('캐릭터','Character')+'</span><div class="rz-chips">'+people+'</div></div>'+outfitChips(s.characterId,s.outfitId,'data-shoot-outfit')+
       '<div class="sh-cast-row"><span>'+t('체형','Body')+'</span><div class="rz-chips">'+body+'</div></div>'+
       '<div class="sh-cast-row"><span>'+t('키','Height')+'</span><label class="sh-height"><input type="number" min="150" max="212" step="1" data-shoot-height value="'+s.heightCm+'"> cm</label></div>'+
       '<p class="sh-note">'+e(t('촬영에는 회색 마네킹이 서요. 캐릭터는 실사화할 때 사진으로 입혀지고, 고른 체형과 키는 이 캐릭터에 기억돼요.','A gray mannequin stands in for the shoot. The character is put on from pictures at realization; the body type and height are remembered for this character.'))+'</p></div>';
@@ -191,6 +200,7 @@ export function createShootDesigner({e,t,api,fileUrl,thumbFor,signal,repaint,onF
     const people=s.characters===null?'<span class="ss-empty">'+t('불러오는 중…','Loading…')+'</span>':s.characters.filter(c=>c.id!==s.characterId).map(person).join('');
     return '<div class="sh-cast">'+toggle+
       '<div class="sh-cast-row"><span>'+t('캐릭터','Character')+'</span><div class="rz-chips">'+people+'</div></div>'+
+      outfitChips(p.characterId,p.outfitId,'data-shoot-partner-outfit')+
       '<div class="sh-cast-row"><span>'+t('자세','Pose')+'</span><div class="rz-chips">'+chip(p.pose==='sit','data-shoot-partner-pose','sit',t('앉아 있음','Seated'))+chip(p.pose==='stand','data-shoot-partner-pose','stand',t('서 있음','Standing'))+'</div></div>'+
       '<div class="sh-cast-row"><span>'+t('키','Height')+'</span><label class="sh-height"><input type="number" min="150" max="212" step="1" data-shoot-partner-height value="'+p.heightCm+'"> cm</label></div>'+
       (!p.characterId?'<p class="sh-caution">'+e(t('함께 있는 사람의 캐릭터를 골라 주세요. 실사화할 때 그 사진으로 그려져요.','Choose the second person\'s character; the realization draws them from its picture.'))+'</p>':'')+
@@ -203,7 +213,9 @@ export function createShootDesigner({e,t,api,fileUrl,thumbFor,signal,repaint,onF
     if(el.dataset.shootPhysique){s.physique=el.dataset.shootPhysique;if(s.characterId)remember(s.characterId,{physique:s.physique,heightCm:s.heightCm});s.requestId=crypto.randomUUID();repaint();return true;}
     if(el.dataset.shoot==='clear'){s.points={};s.requestId=crypto.randomUUID();repaint();return true;}
     if(el.dataset.shootPartner){s.partner.on=el.dataset.shootPartner==='on';if(!s.partner.on)delete s.points.partner;s.requestId=crypto.randomUUID();repaint();return true;}
-    if(el.dataset.shootPartnerCharacter!==undefined){s.partner.characterId=el.dataset.shootPartnerCharacter;const known=castMemory()[s.partner.characterId];if(known)s.partner.heightCm=known.heightCm;s.requestId=crypto.randomUUID();repaint();return true;}
+    if(el.dataset.shootOutfit!==undefined){s.outfitId=el.dataset.shootOutfit;s.requestId=crypto.randomUUID();repaint();return true;}
+    if(el.dataset.shootPartnerOutfit!==undefined){s.partner.outfitId=el.dataset.shootPartnerOutfit;s.requestId=crypto.randomUUID();repaint();return true;}
+    if(el.dataset.shootPartnerCharacter!==undefined){s.partner.characterId=el.dataset.shootPartnerCharacter;s.partner.outfitId='';loadOutfits(s.partner.characterId);const known=castMemory()[s.partner.characterId];if(known)s.partner.heightCm=known.heightCm;s.requestId=crypto.randomUUID();repaint();return true;}
     if(el.dataset.shootPartnerPose){s.partner.pose=el.dataset.shootPartnerPose;delete s.points.partner;s.requestId=crypto.randomUUID();repaint();return true;}
     if(el.dataset.shoot==='film'){film();return true;}
     return false;

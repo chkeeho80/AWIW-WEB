@@ -2829,8 +2829,8 @@ export async function createDirectorCanvas({ blenderHouse = null, lipsync = null
     // A card the app fills by itself (a realization, an acting clip): it comes onto the board at once and shows the time
     // running like any card being made, and the finished video fills that same card (it used to appear only at the end).
     // The request ends once the work has started, so the app, not the AI, watches it ("read" gives the work's state).
-    async function follow(title,ratio,read,what){
-      const placed=await apply(boardId,{revision:owned(boardId).revision,ops:[{op:'add',kind:'video',ref:'follow',title,ratio}]});
+    async function follow(title,ratio,read,what,kind='video'){
+      const placed=await apply(boardId,{revision:owned(boardId).revision,ops:[{op:'add',kind,ref:'follow',title,ratio}]});
       const nodeId=placed?.refs?.follow,startedAt=stamp();
       const mark=async result=>{if(!nodeId||!boards.has(boardId))return false;let here=false;await update(boardId,next=>{const node=next.nodes.find(row=>row.id===nodeId);if(!node)return;here=true;
         if(result.assetId){node.assetId=result.assetId;delete next.results[nodeId];next.layoutRevision=(next.layoutRevision||0)+1;}else next.results[nodeId]=result;});return here;};
@@ -2850,7 +2850,7 @@ export async function createDirectorCanvas({ blenderHouse = null, lipsync = null
     const quiet=path=>blenderHouse({path:base+path,method:'GET',body:{},query:new URLSearchParams()});
     if(action.action==='realize'){
       const acting=typeof action.actingId==='string'&&action.actingId?action.actingId:typeof action.actingAssetId==='string'?action.actingAssetId:'';
-      const started=(await call('/'+id+'/realize','POST',{camera:['close','two'].includes(action.camera)?action.camera:'wide',...(action.characterId?{characterId:action.characterId}:{}),...(action.prompt?{prompt:action.prompt}:{}),...(acting?{actingAssetId:acting}:{}),...(typeof action.partnerCharacterId==='string'&&action.partnerCharacterId?{partnerCharacterId:action.partnerCharacterId}:{})})).data;
+      const started=(await call('/'+id+'/realize','POST',{camera:['close','two'].includes(action.camera)?action.camera:'wide',...(action.characterId?{characterId:action.characterId}:{}),...(action.prompt?{prompt:action.prompt}:{}),...(acting?{actingAssetId:acting}:{}),...(typeof action.partnerCharacterId==='string'&&action.partnerCharacterId?{partnerCharacterId:action.partnerCharacterId}:{}),...(typeof action.outfitId==='string'?{outfitId:action.outfitId}:{}),...(typeof action.partnerOutfitId==='string'?{partnerOutfitId:action.partnerOutfitId}:{})})).data;
       const name=(await call('/'+id).catch(()=>null))?.data?.plan?.name||id.slice(0,8);
       await follow(name+' · 실사화 · '+(started.character||''),'3:2',async()=>{
         const row=((await quiet('/'+id+'/realize')).data.records||[]).find(r=>r.id===started.id);
@@ -2887,6 +2887,26 @@ export async function createDirectorCanvas({ blenderHouse = null, lipsync = null
     if(action.action==='acting-remove'){
       await call('/acting','POST',{remove:action.assetId});
       return 'taken out of the acting bible (the video stays in Assets) · '+action.assetId;
+    }
+    // Scene outfits (Character Studio): the character drawn in a scene's clothes; its picture card fills by itself.
+    if(action.action==='outfit'){
+      if(typeof characters!=='function')throw fail(503,'Characters are not connected.');
+      const characterId=String(action.characterId||''),name=String(action.name||'').trim().slice(0,60),wear=String(action.wear||'').trim().slice(0,300);
+      if(!characterId||!name||!wear)throw fail(400,'Say the character, the outfit name and what they wear.');
+      const made=(await characters('POST','/characters/'+encodeURIComponent(characterId)+'/outfits',{requestId:randomUUID(),environmentId:owned(boardId).environmentId,name,wear,...(action.outfitId?{outfitId:String(action.outfitId)}:{})}))?.outfit;
+      if(!made)throw fail(502,'The outfit could not be started.');
+      const who=(await characters('GET','/characters/'+encodeURIComponent(characterId)))?.character?.name||'';
+      await follow([who,'의상',name].filter(Boolean).join(' · '),'2:3',async()=>{
+        const now=(await characters('GET','/characters/'+encodeURIComponent(characterId)+'/outfits/'+encodeURIComponent(made.id)))?.outfit;
+        if(!now||now.pending?.status==='failed')return {status:'failed',error:now?.pending?.error||'The outfit could not be drawn.'};
+        return now.assetId&&now.pending?.status!=='running'?{assetId:now.assetId}:{status:'running'};
+      },made.id,'image');
+      return 'outfit started · '+(who||characterId)+' · '+name+' · outfitId '+made.id+' · its picture card is on the board and fills by itself; keep it with action outfit-keep when the person is happy';
+    }
+    if(action.action==='outfit-keep'){
+      if(typeof characters!=='function')throw fail(503,'Characters are not connected.');
+      const kept=(await characters('POST','/characters/'+encodeURIComponent(String(action.characterId||''))+'/outfits/'+encodeURIComponent(String(action.outfitId||'')),{approved:true}))?.outfit;
+      return 'outfit kept · '+(kept?.name||action.outfitId)+' · shoots can dress the character with outfitId '+(kept?.id||action.outfitId);
     }
     // Trash keeps the whole project folder in .trash (recoverable); asked for by the person, confirmed before it runs.
     if(action.action==='trash'){

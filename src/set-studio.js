@@ -304,7 +304,7 @@ export function createSetStudio({escapeHtml:e}){
     }
     const item=detailId&&byId(detailId);
     host.innerHTML='<div class="ss">'+(item?(item.kind==='place'?placeDetail(item):mediaDetail(item)):list())+'</div>';
-    if(item){if(item.kind==='place')shootsIn(rootOf(item)).forEach(thumb);if(item.kind==='place'&&mode==='look'&&lookable()&&detail)startViewer();if(item.kind==='take'&&item.state==='ready')markPick();if(item.kind==='take'&&item.state==='ready'&&detail?.id===item.id){realize.open(item.id,takeFilms(),detail.author?.characterId);if(guide.id!==item.id||!guide.ready&&!guideTimer)watchGuide(item.id);}}
+    if(item){if(item.kind==='place')shootsIn(rootOf(item)).forEach(thumb);if(item.kind==='place'&&mode==='look'&&lookable()&&detail)startViewer();if(item.kind==='take'&&item.state==='ready')markPick();if(item.kind==='take'&&item.state==='ready'&&detail?.id===item.id){realize.open(item.id,takeFilms(),detail.author?.characterId,detail.author?.outfitId);if(guide.id!==item.id||!guide.ready&&!guideTimer)watchGuide(item.id);}}
     else if(tab==='acting')bible.open();
     else visible().forEach(root=>thumb(root.kind==='place'?face(root):root));
   }

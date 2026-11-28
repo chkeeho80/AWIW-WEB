@@ -354,3 +354,7 @@ button.ss-card:hover{border-color:var(--border-strong)}
 .tk-open .rz-pics{grid-template-columns:repeat(auto-fill,minmax(52px,1fr))}
 .tk-open .rz-pic img{aspect-ratio:3/4}
 .tk-shots-more{margin-top:6px;font-size:12.5px}
+/* A scene outfit to pick: its picture and name. */
+.tk-outfit{display:inline-flex;align-items:center;gap:6px;height:38px;padding:0 10px 0 3px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink);font:550 12.5px var(--font-ui,inherit);cursor:pointer}
+.tk-outfit img{width:24px;height:32px;border-radius:5px;object-fit:cover;background:var(--surface-2)}
+.tk-outfit.is-on{border-color:var(--accent);background:var(--accent-soft);color:var(--accent-ink)}
