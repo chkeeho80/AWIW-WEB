@@ -20,8 +20,9 @@ const FINAL=['complete','completed','failed','error','interrupted','canceled','c
 export function createRealizePanel({e,t,fileUrl,signal,repaint}){
   const s={takeId:'',env:'',ready:null,characters:null,characterId:'',pictures:[],fullId:'',faceId:'',camera:'wide',
     acting:null,actingQuery:'',actingResults:null,prompt:'',promptEdited:false,busy:false,step:'',error:'',jobs:[],status:{},
-    upscalers:null,edits:{},upError:{},outfits:{},outfitId:null,partnerOutfitId:null,selected:'',castOpen:false,actingOpen:false,promptOpen:false};
-  let timer=0,clock=0;
+    upscalers:null,edits:{},upError:{},outfits:{},outfitId:null,partnerOutfitId:null,selected:'',castOpen:false,actingOpen:false,promptOpen:false,
+    room:null,roomStyle:'',roomBusy:false,roomError:''};
+  let timer=0,clock=0,roomTimer=0;
   // Running cards show their own elapsed time, ticked here without redrawing the page.
   function tick(){for(const el of document.querySelectorAll('[data-rz-clock]')){const sec=Math.max(0,Math.round((Date.now()-Date.parse(el.dataset.rzClock))/1000));el.textContent=Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0');}}
   const comfy=rest=>'/api/comfy/environments/'+encodeURIComponent(s.env)+'/'+rest;
@@ -29,7 +30,8 @@ export function createRealizePanel({e,t,fileUrl,signal,repaint}){
   async function open(takeId,films,castId,outfitId){
     if(s.takeId===takeId)return;
     clearTimeout(timer);
-    Object.assign(s,{takeId,jobs:read()[takeId]||[],status:{},error:'',busy:false,step:'',promptEdited:false,selected:'',castOpen:false,actingOpen:false,promptOpen:false,outfitId:outfitId||'',partnerOutfitId:null});
+    Object.assign(s,{takeId,jobs:read()[takeId]||[],status:{},error:'',busy:false,step:'',promptEdited:false,selected:'',castOpen:false,actingOpen:false,promptOpen:false,outfitId:outfitId||'',partnerOutfitId:null,room:null,roomStyle:'',roomBusy:false,roomError:''});
+    clearTimeout(roomTimer);loadRoom();
     clearInterval(clock);clock=setInterval(tick,1000);
     loadRecords().then(()=>{repaint();refresh();},()=>{});
     // The characters first: the panel works while ComfyUI is still starting; the engine is checked apart.
@@ -57,6 +59,8 @@ export function createRealizePanel({e,t,fileUrl,signal,repaint}){
   function defaultPrompt(){
     // A two-person shoot: the server writes the direction once the guide has measured each person's side.
     if(s.pair)return '';
+    // With a kept place picture the server writes the direction (clay layout, room from the picture).
+    if(keptRoom())return '';
     const who=s.characters?.find(c=>c.id===s.characterId)?.name||'the character';
     const actingTag='<Video 2>';
     const room=isClose()
@@ -95,6 +99,33 @@ export function createRealizePanel({e,t,fileUrl,signal,repaint}){
     catch(err){s.actingResults=[];s.error=err.message;}
     repaint();
   }
+  // The place picture of the wide camera (server: blender-place.mjs): the take's clay render restyled
+  // into a photograph of the room, checked to keep the framing. A kept one makes the room of every wide
+  // realization from that picture; the panel only asks and shows.
+  const roomPath=()=>'/api/blender-houses/'+encodeURIComponent(s.takeId)+'/room';
+  async function loadRoom(){
+    clearTimeout(roomTimer);
+    const take=s.takeId;
+    try{const data=await call(roomPath()+'?camera=wide',{signal});if(take!==s.takeId)return;s.room=data;s.roomError='';}
+    catch(err){if(signal.aborted||take!==s.takeId)return;s.room=null;s.roomError=err.message;}
+    repaint();
+    if(s.room?.running)roomTimer=setTimeout(loadRoom,3000);
+  }
+  async function makeRoom(){
+    if(s.roomBusy||s.room?.running)return;
+    s.roomBusy=true;s.roomError='';repaint();
+    try{s.room=await call(roomPath(),{signal,body:{camera:'wide',...(s.roomStyle.trim()?{style:s.roomStyle.trim()}:{}),...(s.env?{environmentId:s.env}:{})}});}
+    catch(err){if(!signal.aborted)s.roomError=err.message;}
+    finally{s.roomBusy=false;repaint();if(s.room?.running)roomTimer=setTimeout(loadRoom,3000);}
+  }
+  async function keepRoom(id){
+    s.roomBusy=true;s.roomError='';repaint();
+    try{s.room=await call(roomPath(),{signal,body:{camera:'wide',keep:id}});if(!s.promptEdited)s.prompt=defaultPrompt();}
+    catch(err){if(!signal.aborted)s.roomError=err.message;}
+    finally{s.roomBusy=false;repaint();}
+  }
+  const roomOn=()=>s.camera==='wide'&&!s.pair;
+  const keptRoom=()=>roomOn()&&s.room?.kept?(s.room.candidates||[]).find(c=>c.id===s.room.kept)||null:null;
   // Make it real runs on the server (POST /:take/realize), the same path Canvas AI and MCP clients use:
   // it films the blocking guide (wide) or the empty set and room map (close), adds the pictures and
   // generates. The panel only sends the choices and shows the server's records.
@@ -180,7 +211,7 @@ export function createRealizePanel({e,t,fileUrl,signal,repaint}){
     const editing=s.jobs.some(editBusy);
     if(editing||s.jobs.some(row=>!FINAL.includes(s.status[row.id]?.status)))timer=setTimeout(refresh,editing?3000:5000);
   }
-  function close(){clearTimeout(timer);clearTimeout(engineTimer);clearInterval(clock);s.takeId='';}
+  function close(){clearTimeout(timer);clearTimeout(engineTimer);clearTimeout(roomTimer);clearInterval(clock);s.takeId='';}
 
   // Finishing sits beside the caption as small controls: two engines to start it, a progress pill while
   // it runs, and a draft/finished switch once the finished copy is saved in Assets.
@@ -221,7 +252,7 @@ export function createRealizePanel({e,t,fileUrl,signal,repaint}){
   }
   function selected(){
     const ids=s.jobs.map(r=>r.id);
-    if(['guide','still'].includes(s.selected)||ids.includes(s.selected))return s.selected;
+    if(['guide','still','clay'].includes(s.selected)||ids.includes(s.selected)||/^room:/.test(s.selected)&&s.room?.candidates?.some(c=>'room:'+c.id===s.selected))return s.selected;
     return s.jobs.find(r=>view(r).done)?.id||s.jobs[0]?.id||'guide';
   }
   function waiting(title,sub,since,pct){
@@ -233,6 +264,8 @@ export function createRealizePanel({e,t,fileUrl,signal,repaint}){
     const id=selected();let inner;
     if(id==='guide')inner=x.guide.ready?'<video controls preload="metadata" src="'+e(x.guide.url)+'"></video>':x.guide.error?'<div class="tk-wait is-failed"><strong>'+e(x.guide.error)+'</strong></div>':waiting(t('동선 안내 영상을 만드는 중','Making the blocking guide'),t('블렌더 3~4분','about 3–4 minutes in Blender'));
     else if(id==='still')inner=x.still?'<img alt="" src="'+e(x.still)+'">':'';
+    else if(id==='clay')inner=s.room?.still?'<img alt="" src="'+e(s.room.still)+'">':'';
+    else if(id.startsWith('room:')){const c=s.room.candidates.find(c=>'room:'+c.id===id);inner='<img alt="" src="'+e(c.url)+'">';}
     else{const row=s.jobs.find(r=>r.id===id),v=view(row);
       inner=v.shown?'<video controls preload="metadata" src="'+e(v.shown.url)+'"></video>'
         :v.failed?'<div class="tk-wait is-failed"><strong>'+e(v.label)+'</strong>'+(v.job.error?'<span>'+e(typeof v.job.error==='string'?v.job.error:JSON.stringify(v.job.error))+'</span>':'')+'</div>'
@@ -243,6 +276,11 @@ export function createRealizePanel({e,t,fileUrl,signal,repaint}){
     const id=selected();
     if(id==='guide')return '<div class="tk-info" data-rz-info><div><strong>'+t('동선 안내 영상','Blocking guide')+'</strong><span>'+e(t('회색 기둥이 계획한 동선과 앉는 순간을 보여줘요. 실사화는 이 동선을 따라가요.','The gray pillar shows the planned path and the moment he sits; realizations follow it.'))+'</span></div></div>';
     if(id==='still')return '<div class="tk-info" data-rz-info><div><strong>'+t('대역 장면','Stand-in still')+'</strong><span>'+e(t('블렌더에서 찍은 마네킹 대역의 한 장면이에요.','A frame of the mannequin stand-in from Blender.'))+'</span></div></div>';
+    if(id==='clay')return '<div class="tk-info" data-rz-info><div><strong>'+t('덩어리 세트','Clay set')+'</strong><span>'+e(t('장소 사진은 이 구도 그대로 만들어요. 실사화는 이 덩어리 세트로 동선과 카메라를 잡아요.','Place pictures are made in exactly this framing; realizations take the path and camera from this clay set.'))+'</span></div></div>';
+    if(id.startsWith('room:')){const c=s.room.candidates.find(c=>'room:'+c.id===id),kept=s.room.kept===c.id;
+      return '<div class="tk-info" data-rz-info><div><strong>'+t('장소 사진','Place picture')+(kept?' · '+t('쓰는 중','In use'):'')+'</strong><span>'+e(c.aligned?t('덩어리 세트와 구도가 맞아요.','Lines up with the clay set.'):t('구도가 덩어리 세트와 달라요. 쓰면 사람이 다른 자리에 나올 수 있어요.','The framing differs from the clay set; people may land elsewhere.'))+'</span></div>'+
+        '<div class="tk-up">'+(kept?'<button type="button" class="tk-btn" data-rz-room-keep="">'+t('쓰지 않기','Stop using')+'</button>':'<button type="button" class="tk-btn is-main" data-rz-room-keep="'+e(c.id)+'"'+(s.roomBusy?' disabled':'')+'>'+t('이 사진 쓰기','Use this picture')+'</button>')+
+        '<button type="button" class="tk-btn" data-rz-pick="clay">'+t('덩어리와 비교','Compare with clay')+'</button></div></div>';}
     const row=s.jobs.find(r=>r.id===id),v=view(row);
     return '<div class="tk-info" data-rz-info><div><strong>'+e(t('실사화','Realization')+' · '+camName(row.camera))+'</strong><span>'+e([row.character,v.done?v.size:v.label,hhmm(row.createdAt)].filter(Boolean).join(' · '))+'</span></div>'+
       (v.done?upBar(row,v.edit,v.upDone):'')+'</div>';
@@ -257,6 +295,7 @@ export function createRealizePanel({e,t,fileUrl,signal,repaint}){
     const ref=(key,label,thumb)=>'<button type="button" class="ss-still tk-card is-ref" data-rz-pick="'+key+'">'+thumb+'<span>'+e(label)+'</span></button>';
     return '<div class="ss-strip tk-strip" data-rz-strip>'+s.jobs.map(card).join('')+
       ref('guide',t('동선 안내','Blocking guide'),x.guide.ready?'<video muted preload="metadata" src="'+e(x.guide.url)+'#t=4"></video>':'<span class="tk-thumb"><span class="ss-spinner" aria-hidden="true"></span></span>')+
+      (keptRoom()?ref('room:'+keptRoom().id,t('장소 사진','Place picture'),'<img alt="" loading="lazy" src="'+e(keptRoom().url)+'">'):'')+
       (x.still?ref('still',t('대역 장면','Stand-in still'),'<img alt="" loading="lazy" src="'+e(x.still)+'">'):'')+'</div>';
   }
   function side(take,meta=''){
@@ -288,12 +327,25 @@ export function createRealizePanel({e,t,fileUrl,signal,repaint}){
       (s.actingResults?'<div class="rz-results">'+(s.actingResults.length?s.actingResults.map(v=>'<button type="button" class="rz-clip" data-rz-acting="'+e(v.id)+'"><img alt="" loading="lazy" src="'+e('/api/gallery/images/'+encodeURIComponent(v.id)+'/thumbnail')+'"><span>'+e(v.name)+'</span></button>').join(''):'<span class="ss-empty">'+t('찾은 영상이 없어요.','No videos found.')+'</span>')+'</div>':'')+'</div>';
     const hint=s.camera==='two'?t('<Picture 1> 걸어오는 사람 전신, <Picture 2> 앉아 있는 사람 얼굴, <Video 1> 카메라 움직임과 두 사람 머리 자리(회색 타원)예요.','<Picture 1> the walker’s full body, <Picture 2> the seated man’s face, <Video 1> the camera move and both head spots (gray ovals).')
       :s.pair?t('<Picture 1> 걸어오는 사람, <Picture 2> 처음부터 있는 사람, <Video 1> '+(isClose()?'카메라의 빈 세트, <Picture 3> 방 전체 지도':'빈 세트와 두 기둥')+'이에요.','<Picture 1> the man who walks in, <Picture 2> the man already there, <Video 1> '+(isClose()?'the camera’s empty set, <Picture 3> the room map':'the empty set with two pillars')+'.')
+      :keptRoom()?t('<Picture 1> 전신, <Picture 2> 장소 사진, <Video 1> 덩어리 세트와 동선 기둥, <Video 2> 연기 영상이에요. 비워 두면 앱이 지시문을 써요.','<Picture 1> full body, <Picture 2> the place picture, <Video 1> the clay set with the pillar, <Video 2> acting. Leave empty and the app writes the direction.')
       :t(isClose()?'<Picture 1> 전신, <Picture 2> 얼굴, <Picture 3> 방 전체 지도, <Video 1> 카메라의 빈 세트, <Video 2> 연기 영상이에요.':'<Picture 1> 전신, <Picture 2> 얼굴, <Video 1> 빈 세트와 동선 기둥, <Video 2> 연기 영상이에요.',isClose()?'<Picture 1> full body, <Picture 2> face, <Picture 3> the room map, <Video 1> the camera’s empty set, <Video 2> acting.':'<Picture 1> full body, <Picture 2> face, <Video 1> the empty set with the pillar, <Video 2> acting.');
     const promptBody='<div class="tk-open"><textarea class="rz-prompt" data-rz-prompt rows="6"'+(s.pair?' placeholder="'+e(t('비워 두면 앱이 두 사람 지시문을 자동으로 써요.','Leave empty and the app writes the two-person direction.'))+'"':'')+'>'+e(s.prompt)+'</textarea><small class="tk-note">'+e(hint)+'</small></div>';
+    // 3. The place picture (wide, one person): kept, being made, or the words to make one.
+    const room=s.room,kept=keptRoom();
+    const roomThumb=c=>'<button type="button" class="tk-place-pick'+(s.selected==='room:'+c.id?' is-on':'')+(room.kept===c.id?' is-kept':'')+'" data-rz-pick="room:'+e(c.id)+'"><img alt="" loading="lazy" src="'+e(c.url)+'"><span class="'+(c.aligned?'is-ok':'is-off')+'">'+e(room.kept===c.id?t('쓰는 중','In use'):c.aligned?t('구도 맞음','Lines up'):t('구도 어긋남','Off'))+'</span></button>';
+    const roomBody=!roomOn()?'':!room?(s.roomError?'<p class="ss-error">'+e(s.roomError)+'</p>':'<p class="ss-empty">'+t('불러오는 중…','Loading…')+'</p>'):
+      (kept?'<div class="tk-place"><img alt="" src="'+e(kept.url)+'"><div><b>'+t('이 사진의 방으로 만들어요','The room comes from this picture')+'</b><small>'+e(t('덩어리 세트가 동선·카메라를, 이 사진이 방의 모습을 정해요.','The clay set gives path and camera; this picture the look.'))+'</small></div></div>'
+        :'<small class="tk-note">'+e(t('이 카메라의 덩어리 세트를 그대로 두고 방 사진으로 바꿔요. 고른 사진이 있으면 배경이 늘 그 사진대로 나와요.','Turns this camera’s clay set into a photograph of the room, framing untouched. With a picture chosen, the background always follows it.'))+'</small>')+
+      (room.running?waiting(t('장소 사진을 만드는 중','Making the place picture'),room.step==='clay'?t('블렌더로 덩어리 세트를 찍는 중','Filming the clay set in Blender'):(room.attempt?room.attempt+'/'+room.attempts+' · ':'')+t('구도가 맞을 때까지','until one lines up')):
+        '<div class="tk-open"><textarea class="rz-prompt tk-place-words" data-rz-room-style rows="3" placeholder="'+e(room.look?t('비워 두면 이 세트에서 고른 모습대로: ','Leave empty for this set’s look: ')+room.look:t('방의 모습 (예: 짙은 초록 벽, 회색 부클 소파, 원목 바닥, 얇은 흰 커튼)','The look of the room (e.g. deep green wall, gray boucle sofa, oak floor, sheer white curtains)'))+'">'+e(s.roomStyle)+'</textarea>'+
+        '<button type="button" class="button" data-rz-room-make'+(s.roomBusy||(!s.roomStyle.trim()&&!room.look)?' disabled':'')+'>'+(kept||room.candidates?.length?t('다시 만들기','Make again'):t('장소 사진 만들기','Make the place picture'))+'</button><small class="tk-note">'+e(t('한 장 15초쯤 · 구도가 어긋나면 3장까지 다시 만들어요','About 15 s each · up to 3 tries until the framing lines up'))+'</small></div>')+
+      (room.candidates?.length?'<div class="tk-place-list">'+room.candidates.slice(0,6).map(roomThumb).join('')+'</div>':'')+
+      (room.error||s.roomError?'<p class="ss-error">'+e(room.error||s.roomError)+'</p>':'');
     const span=(CAMS().find(c=>c[0]===s.camera)||[])[3]||'4–6',minutes=t('약 '+span.replace('–','~')+'분','about '+span+' min');
     return '<aside class="ss-panel tk-side" data-rz-side><h3>'+t('실사화','Make it real')+'</h3>'+notReady+
       '<section class="tk-sec"><span class="tk-step">1</span><div><strong>'+t('카메라','Camera')+'</strong>'+cams+'</div></section>'+
       '<section class="tk-sec"><span class="tk-step">2</span><div><strong>'+t('배역','Cast')+'</strong>'+walker+pairRow+'</div></section>'+
+      (roomOn()?'<section class="tk-sec"><span class="tk-step">3</span><div><strong>'+t('장소 사진','Place picture')+' <small class="tk-opt">'+t('선택','Optional')+'</small></strong>'+roomBody+'</div></section>':'')+
       '<div class="tk-mores">'+more('acting',t('연기 영상','Acting clip'),s.acting?s.acting.name:t('선택 · 없음','Optional · none'))+(s.actingOpen?actingBody:'')+
         more('prompt',t('지시문 직접 쓰기','Write the direction'),s.promptEdited?t('직접 쓴 지시문','Your direction'):t('고급 · 자동','Advanced · automatic'))+(s.promptOpen?promptBody:'')+'</div>'+
       (s.error?'<p class="ss-error">'+e(s.error)+'</p>':'')+
@@ -317,6 +369,8 @@ export function createRealizePanel({e,t,fileUrl,signal,repaint}){
     if(el.dataset.rzActing){s.acting=s.actingResults?.find(v=>v.id===el.dataset.rzActing)||null;s.actingResults=null;if(!s.promptEdited)s.prompt=defaultPrompt();repaint();return true;}
     if(el.hasAttribute('data-rz-acting-clear')){s.acting=null;if(!s.promptEdited)s.prompt=defaultPrompt();repaint();return true;}
     if(el.hasAttribute('data-rz-start')){start(take);return true;}
+    if(el.hasAttribute('data-rz-room-make')){makeRoom();return true;}
+    if(el.dataset.rzRoomKeep!==undefined){keepRoom(el.dataset.rzRoomKeep||null);return true;}
     if(el.dataset.rzUpscale){const row=s.jobs.find(r=>r.id===el.dataset.rzRow);if(row&&!editBusy(row)){row.up=null;upscale(row,el.dataset.rzUpscale,take);}return true;}
     if(el.dataset.rzView){const row=s.jobs.find(r=>r.id===el.dataset.rzRow);if(row){row.showDraft=el.dataset.rzView==='draft';repaint();}return true;}
     return false;
@@ -324,6 +378,8 @@ export function createRealizePanel({e,t,fileUrl,signal,repaint}){
   function input(target){
     if(target.matches('[data-rz-prompt]')){s.prompt=target.value;s.promptEdited=true;return true;}
     if(target.matches('[data-rz-query]')){s.actingQuery=target.value;return true;}
+    // (The button is enabled in place: redrawing the panel while typing would take the cursor away.)
+    if(target.matches('[data-rz-room-style]')){s.roomStyle=target.value;const go=target.closest('[data-rz-side]')?.querySelector('[data-rz-room-make]');if(go)go.disabled=s.roomBusy||(!s.roomStyle.trim()&&!s.room?.look);return true;}
     return false;
   }
   return {open,close,parts,selected,click,input,state:s};

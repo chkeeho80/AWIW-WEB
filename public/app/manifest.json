@@ -1565,7 +1565,7 @@
     },
     {
       "path": "src/set-studio-realize.js",
-      "sha256": "8a37a91599fb2cfa84a61b4d5d24d3edc814e835b7f61bf096a48870c60353f3"
+      "sha256": "3c46ac83e4770742d509c6b11523bf935b0934b2694018a4c6ce8f370ad6a339"
     },
     {
       "path": "src/set-studio-shoot.js",
@@ -1573,7 +1573,7 @@
     },
     {
       "path": "src/set-studio.js",
-      "sha256": "92929d9591481604e258ec30bdacf05e21c2f54ae9d5456c6f1be3592e21cc70"
+      "sha256": "f48cc3e808a262f0e89e9461c659edfa6f1af1a3d0b7b08b4d68defcef919bfa"
     },
     {
       "path": "src/settings-layout-v2.js",
@@ -1860,7 +1860,7 @@
     {
       "path": "public/app/app.js",
       "size": 824864,
-      "sha256": "5ea7dfde67e92d7ad7eb872e113ca248842addbba2a42d3189bf311b1a763211"
+      "sha256": "9356d828ea09024c34a6e3add9cb05bf75c43146ca32e9db9bd2d314cc359e4b"
     },
     {
       "path": "public/app/chunks/activity-TCCVG45S.js",
@@ -2358,9 +2358,9 @@
       "sha256": "df6a628fa0f65323016a02ab6a373a603de4f16a3da497d2fc2c688a9b7aeb97"
     },
     {
-      "path": "public/app/chunks/set-studio-7TC3T7LC.js",
-      "size": 89788,
-      "sha256": "b90dabdea7a420d3302ce6034628c09f3bbc3fac77629a69188c7c748b971ffe"
+      "path": "public/app/chunks/set-studio-LV25RZ5I.js",
+      "size": 96542,
+      "sha256": "01cd74e66e8943cea6c224c3ce37ccabeaa871fec26a7ecbfa0dd516e111e277"
     },
     {
       "path": "public/app/chunks/stock-video-settings-7XJEW3SN.js",
@@ -2694,7 +2694,7 @@
     "/src/production-assets.js": "/public/app/chunks/production-assets-2M2OZ374.js",
     "/src/prompts.js": "/public/app/chunks/prompts-G3BT5B4Z.js",
     "/src/route-preload.js": "/public/app/route-preload.js",
-    "/src/set-studio.js": "/public/app/chunks/set-studio-7TC3T7LC.js",
+    "/src/set-studio.js": "/public/app/chunks/set-studio-LV25RZ5I.js",
     "/src/stock-video-settings.js": "/public/app/chunks/stock-video-settings-7XJEW3SN.js",
     "/src/synavique.js": "/public/app/chunks/synavique-QUCYODWB.js",
     "/src/utilities.js": "/public/app/chunks/utilities-IUMOKKUT.js",

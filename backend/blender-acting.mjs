@@ -115,7 +115,7 @@ export function createActing({directory, video, characters, gallery}) {
     const pictures = [];
     for (const assetId of [full, face].filter((v, i, a) => v && a.indexOf(v) === i)) pictures.push((await video.source(env, {assetId, mediaType: 'image'})).id);
     // Free models a previous generation left behind (a second run otherwise slows down step by step).
-    if (await video.release(env).then(r => r?.requested, () => false)) await wait(3000);
+    if (await video.release(env).then(r => r?.requested || r?.released, () => false)) await wait(5000);
     const prompt = actingPrompt({action, mood, custom, frames});
     const settings = {...recipe.defaults, recipeId: recipe.id, mode: 'reference', samplingProfileId: 'fasth3-omni-8step', width: 576, height: 768, fps: 24, frames, generateAudio: false,
       referenceAudioSourceIds: [], referenceSourceIds: pictures, referenceVideoSourceIds: [], refImageSize: 'match', memoryMode: 'balanced', prompt};

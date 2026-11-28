@@ -445,7 +445,9 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
     realize:{video:{environments:()=>comfy.listEnvironments(),catalog:id=>comfy.videos.catalog(id),source:(id,body)=>comfy.videoSources.source(id,body),
       generate:(id,body)=>comfy.videos.generate(id,body),job:(id,promptId)=>comfy.videos.getJob(id,promptId),release:id=>comfy.releaseMemory(id)},
       characters:async id=>(await characterAssets.handle({method:'GET',path:'/api/character-assets/'+encodeURIComponent(id),query:new URLSearchParams(),body:{}}))?.data,
-      gallery:request=>gallery.handle(request)},
+      gallery:request=>gallery.handle(request),
+      // Place pictures: the take's clay render restyled into a photograph of the room (blender-place.mjs).
+      imageEdit:{source:(id,body)=>comfy.imageEdits.source(id,body),generate:(id,body)=>comfy.imageEdits.generate(id,body),getJob:(id,promptId)=>comfy.imageEdits.getJob(id,promptId),readSourceImage:comfy.imageEdits.readSourceImage}},
     think:async({provider,prompt,signal,attachments=[]})=>{
       const [{runProvider},store,{mkdir}]=await Promise.all([import('./backend/synavique-providers.mjs'),synavique.directorConversationStore(),import('node:fs/promises')]);
       const cwd=resolve(dataDir,'blender-houses','ai'),defaults=store.getDefaults();await mkdir(cwd,{recursive:true});

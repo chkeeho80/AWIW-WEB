@@ -358,3 +358,17 @@ button.ss-card:hover{border-color:var(--border-strong)}
 .tk-outfit{display:inline-flex;align-items:center;gap:6px;height:38px;padding:0 10px 0 3px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink);font:550 12.5px var(--font-ui,inherit);cursor:pointer}
 .tk-outfit img{width:24px;height:32px;border-radius:5px;object-fit:cover;background:var(--surface-2)}
 .tk-outfit.is-on{border-color:var(--accent);background:var(--accent-soft);color:var(--accent-ink)}
+/* Place picture (wide): the clay set restyled into a photograph of the room. */
+.tk-opt{margin-left:4px;color:var(--subtle);font-size:11.5px;font-weight:500}
+.tk-place{display:grid;grid-template-columns:96px minmax(0,1fr);gap:10px;align-items:center;margin-bottom:8px;padding:8px;border:1px solid color-mix(in srgb,var(--accent) 35%,var(--line));border-radius:10px;background:var(--accent-soft)}
+.tk-place img{width:96px;aspect-ratio:832/544;object-fit:cover;border-radius:6px;display:block}
+.tk-place b{display:block;font-size:13px;color:var(--accent-ink)}
+.tk-place small{display:block;margin-top:2px;color:var(--muted);font-size:12px;line-height:1.45}
+.tk-place-words{min-height:64px}
+.tk-place-list{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:8px}
+.tk-place-pick{position:relative;padding:0;border:2px solid transparent;border-radius:8px;overflow:hidden;background:var(--surface-2);cursor:pointer}
+.tk-place-pick img{display:block;width:100%;aspect-ratio:832/544;object-fit:cover}
+.tk-place-pick span{position:absolute;left:4px;bottom:4px;padding:1px 6px;border-radius:6px;background:rgba(0,0,0,.62);color:#fff;font-size:10.5px;font-weight:600}
+.tk-place-pick span.is-off{background:rgba(150,40,40,.78)}
+.tk-place-pick.is-on{border-color:var(--accent)}
+.tk-place-pick.is-kept{border-color:color-mix(in srgb,var(--accent) 60%,var(--line))}

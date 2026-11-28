@@ -34,6 +34,8 @@ export const stageProfile=z.strictObject({
   look:z.enum(['mannequin','performer']).default('mannequin'),
   // Optional per-shoot height in metres; the saved stand-in is rescaled for this take only.
   height:finite.min(1.5).max(2.12).optional(),
+  // The wide shot filmed from one of the set's own cameras (its name, from the set's plan cameras); otherwise placed by the walk.
+  camera:z.string().trim().min(1).max(120).optional(),
   // The character the realization should dress the mannequin as (a Character Studio id).
   characterId:z.string().regex(/^[A-Za-z0-9_-]{1,120}$/).optional(),
   // The scene outfit the character wears in this shoot (one of its kept outfits, Character Studio).

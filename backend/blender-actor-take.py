@@ -407,6 +407,48 @@ mid=(start+seat)*.5;mid.z=0
 wide.location=mid+forward*(3.15*hscale)+side*(1.52*hscale)+Vector((0,0,1.32*hscale))
 aim(wide,mid+Vector((0,0,height*.49)))
 wide.data.lens=max(23,min(32,30/max(1,(start-seat).length/2.8)))
+# Keep the wide camera in the room. In a small room the fixed offset put it beyond a wall (Leo's living
+# room, 2026-11-28: half a metre outside, looking in through a window). Looking from the walk towards
+# the camera, the first tall thing in the way (a wall or window, not a sofa or the stand-in) is where it
+# stops, a little in front; the lens widens by as much as the camera came closer, to keep the framing.
+def keep_inside(cam,target):
+    deps=bpy.context.evaluated_depsgraph_get()
+    group=bpy.data.collections.get('AWIW.Actor')
+    mine={o.name for o in group.all_objects} if group else set()
+    offset=cam.location-target;length=offset.length;way=offset.normalized()
+    origin=target.copy();gone=0.0
+    while gone<length-.01:
+        hit,loc,_n,_i,obj,_m=s.ray_cast(deps,origin,way,distance=length-gone)
+        if not hit:return
+        gone+=(loc-origin).length
+        # Anything reaching above head-ish height blocks the view (a wall, a window's glass, a tall
+        # shelf); a sofa or table below it does not.
+        top=max((obj.matrix_world@Vector(c)).z for c in obj.bound_box) if obj is not None else 0
+        if obj is not None and obj.name not in mine and top>=1.5:
+            near=max(1.2,gone-.3)
+            if near<length:
+                # A slanted look meets the wall's middle (where the glass is): step in until nothing is
+                # within 35 cm behind the camera, so it never sits inside the wall's thickness.
+                for _ in range(12):
+                    back=s.ray_cast(deps,target+way*near,way,distance=.35)
+                    if not back[0] or near<=1.2:break
+                    near=max(1.2,near-.1)
+                cam.location=target+way*near
+                cam.data.lens=max(16,cam.data.lens*near/length)
+                print('WIDE_CAMERA_INSIDE',obj.name,round(length,2),'->',round(near,2))
+            return
+        origin=loc+way*.01;gone+=.01
+chosen=bpy.data.objects.get(spec.get('camera') or '')
+if chosen is not None and chosen.type=='CAMERA':
+    # A camera of the set itself (its place pictures are made from that view).
+    wide.matrix_world=chosen.matrix_world.copy()
+    wide.data.lens=chosen.data.lens;wide.data.sensor_width=chosen.data.sensor_width;wide.data.sensor_fit=chosen.data.sensor_fit
+    wide.data.shift_x=chosen.data.shift_x;wide.data.shift_y=chosen.data.shift_y
+    print('WIDE_CAMERA_FROM_SET',chosen.name)
+else:
+    if spec.get('camera'):print('WIDE_CAMERA_UNKNOWN',spec.get('camera'))
+    keep_inside(wide,mid+Vector((0,0,height*.49)))
+    aim(wide,mid+Vector((0,0,height*.49)))
 area('Performance | soft eye light',mid+forward*2.45+side*.95+Vector((0,0,2.25)),mid+Vector((0,0,1.2)),62,1.8,(1,.87,.76))
 area('Performance | cool edge',mid-forward*.9-side*1.5+Vector((0,0,2.35)),mid+Vector((0,0,1.3)),48,1.4,(.73,.84,1))
 channels={'eyeBlinkLeft','eyeBlinkRight','eyeLookInLeft','eyeLookOutRight','eyeLookOutLeft','eyeLookInRight','mouthSmileLeft','mouthSmileRight','browInnerUp','jawOpen','aa_ah_ax_01','p_b_m_21','ow_08'}
@@ -538,7 +580,8 @@ for f in range(1,s.frame_end+1):
 # Fit the fixed wide lens to the performed arc. A foot can approach the
 # camera more closely in mid-stride than at either end of the blocking.
 shoe=next((o for o in actor.all_objects if o.get('awiw_piece')=='shoes05'),None)
-if shoe:
+# (A set camera keeps its own lens: its place pictures are made from exactly that view.)
+if shoe and not (chosen is not None and chosen.type=='CAMERA'):
     original_size=(s.render.resolution_x,s.render.resolution_y)
     s.render.resolution_x,s.render.resolution_y=1920,1080
     extent=.465

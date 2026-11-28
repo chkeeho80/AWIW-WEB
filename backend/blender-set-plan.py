@@ -84,11 +84,22 @@ for j in range(rows):
         hit, location, *_ = scene.ray_cast(depsgraph, Vector((x, y, PROBE)), Vector((0, 0, -1)))
         heights.append(round(location.z, 2) if hit else None)
 
+# The set's own cameras (a shoot can film its wide shot from one): where each stands and which way it
+# looks on the plan (degrees from +X towards +Y).
+import math
+views = []
+for o in scene.objects:
+    if o.type != 'CAMERA' or o is cam or o.name.startswith('Performance |') or o.name == 'Plan':
+        continue
+    look = o.matrix_world.to_3x3() @ Vector((0, 0, -1))
+    views.append({'name': o.name, 'at': [round(o.matrix_world.translation.x, 2), round(o.matrix_world.translation.y, 2), round(o.matrix_world.translation.z, 2)],
+                  'heading': round(math.degrees(math.atan2(look.y, look.x)), 1), 'lens': round(o.data.lens, 1)})
 with open(out_json, 'w', encoding='utf8') as handle:
     json.dump({
         'version': 1,
         'bounds': [round(min_x, 3), round(min_y, 3), round(max_x, 3), round(max_y, 3)],
         'image': [res_x, res_y],
         'grid': {'step': STEP, 'cols': cols, 'rows': rows, 'heights': heights},
+        'cameras': views,
     }, handle)
 print('PLAN', res_x, res_y, cols, rows)

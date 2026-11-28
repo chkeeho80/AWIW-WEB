@@ -1,6 +1,6 @@
 """Render the blocking marker of a filmed take: a limbless gray pillar where the stand-in is.
 
-Usage: blender -b take.blend --disable-autoexec -P blender-take-guide.py -- <camera name> <out dir> <width> <height> [partner json]
+Usage: blender -b take.blend --disable-autoexec -P blender-take-guide.py -- <camera name> <out dir> <width> <height> [partner json] [clay]
 
 A video model follows whatever body motion its reference shows, so a mannequin take makes the
 realized actor move like a mannequin. The pillar carries only where and when: it follows the
@@ -10,7 +10,11 @@ composites pillar.mov over the take's empty-set plate.
 
 A second person who is there the whole time (partner: {at:[x,y], pose: sit|stand, height}) gets a
 still pillar of the same gray: seated or standing size scaled from the stand-in by height. guide.json
-also gives where each person is on every take camera's frame (x, y from the left/bottom, visible), so
+With "clay" the whole set is drawn as plain gray clay (outlined) and the pillar a lighter gray in it: frame_####.png is the guide and still.png (twice the size, no pillar) the empty clay room a
+place picture is styled from. The room's look then comes from that picture, not from the set's render
+(Set studio test 0-0, 2026-11-28: clay set + room picture gave the photographed room, steady for eight seconds).
+
+guide.json also gives where each person is on every take camera's frame (x, y from the left/bottom, visible), so
 the realization can name them by side ("the man seated on the left").
 """
 import bpy
@@ -24,6 +28,7 @@ from bpy_extras.object_utils import world_to_camera_view
 args = sys.argv[sys.argv.index('--') + 1:]
 camera_name, out_dir, width, height = args[:4]
 partner = json.loads(args[4]) if len(args) > 4 and args[4] not in ('', 'null') else None
+clay = len(args) > 5 and args[5] == 'clay'
 out = Path(out_dir).resolve()
 scene = bpy.context.scene
 camera = bpy.data.objects.get(camera_name)
@@ -66,8 +71,18 @@ for o in scene.objects:
         continue
     if o.type == 'ARMATURE' or o.name in stand_in or (o.parent and o.parent.type == 'ARMATURE'):
         o.hide_render = True
+    elif clay:
+        pass
     elif hasattr(o, 'is_holdout'):
         o.is_holdout = True
+if clay:
+    # The room is shown whole in clay: a ceiling hidden for the set's own renders is drawn too.
+    ceiling = bpy.data.collections.get('Ceiling')
+    if ceiling:
+        ceiling.hide_render = False
+        for o in ceiling.all_objects:
+            o.hide_render = False
+
 
 bones = rig.pose.bones
 sizes = {}
@@ -116,6 +131,79 @@ for cam in [o for o in scene.objects if o.type == 'CAMERA' and o.name.startswith
 scene.frame_set(scene.frame_start)
 
 r = scene.render
+if clay:
+    # Cycles with one plain gray material and a light at the camera: walls seen from their back face
+    # stay light (Workbench drew them black), and Freestyle outlines keep every edge readable.
+    gray = bpy.data.materials.new('AWIW.Clay')
+    gray.use_nodes = True
+    gray.node_tree.nodes['Principled BSDF'].inputs['Base Color'].default_value = (.5, .5, .5, 1)
+    gray.node_tree.nodes['Principled BSDF'].inputs['Roughness'].default_value = 1.0
+    light_gray = bpy.data.materials.new('AWIW.Clay pillar')
+    light_gray.use_nodes = True
+    light_gray.node_tree.nodes['Principled BSDF'].inputs['Base Color'].default_value = (.85, .85, .85, 1)
+    light_gray.node_tree.nodes['Principled BSDF'].inputs['Roughness'].default_value = 1.0
+    for o in scene.objects:
+        if o.type not in ('MESH', 'CURVE', 'SURFACE', 'META', 'FONT'):
+            continue
+        paint = light_gray if o in (pillar, second) else gray
+        if not o.material_slots:
+            o.data.materials.append(paint)
+        for slot in o.material_slots:
+            slot.link = 'OBJECT'
+            slot.material = paint
+    head = bpy.data.objects.new('AWIW.Clay head light', bpy.data.lights.new('AWIW.Clay head light', 'POINT'))
+    head.data.energy = 300
+    head.data.shadow_soft_size = .5
+    scene.collection.objects.link(head)
+    head.parent = camera
+    head.location = (0, .3, 0)
+    r.engine = 'CYCLES'
+    try:
+        prefs = bpy.context.preferences.addons['cycles'].preferences
+        for kind in ('OPTIX', 'CUDA'):
+            try:
+                prefs.compute_device_type = kind
+                prefs.refresh_devices()
+            except TypeError:
+                continue
+            for device in prefs.devices:
+                device.use = device.type == kind
+            if any(device.use for device in prefs.devices):
+                scene.cycles.device = 'GPU'
+                break
+    except (KeyError, RuntimeError):
+        pass
+    scene.cycles.samples = 16
+    scene.cycles.use_denoising = True
+    scene.cycles.max_bounces = 3
+    r.use_freestyle = True
+    layer = bpy.context.view_layer
+    layer.use_freestyle = True
+    lines = layer.freestyle_settings.linesets[0] if layer.freestyle_settings.linesets else layer.freestyle_settings.linesets.new('AWIW.Clay lines')
+    lines.linestyle = lines.linestyle or bpy.data.linestyles.new('AWIW.Clay lines')
+    lines.linestyle.color = (.18, .18, .18)
+    r.line_thickness = 1.0
+    r.film_transparent = False
+    r.image_settings.file_format = 'PNG'
+    r.image_settings.color_mode = 'RGB'
+    out.mkdir(parents=True, exist_ok=True)
+    # The empty clay room, larger, for styling the place picture from.
+    for p in (pillar, second):
+        if p:
+            p.hide_render = True
+    r.resolution_x, r.resolution_y, r.resolution_percentage = int(width) * 2, int(height) * 2, 100
+    scene.frame_set(scene.frame_start)
+    r.filepath = str(out / 'still.png')
+    bpy.ops.render.render(write_still=True)
+    for p in (pillar, second):
+        if p:
+            p.hide_render = False
+    r.resolution_x, r.resolution_y = int(width), int(height)
+    r.filepath = str(out / 'frame_')
+    bpy.ops.render.render(animation=True)
+    (out / 'guide.json').write_text(json.dumps({'frames': scene.frame_end - scene.frame_start + 1, 'fps': r.fps, 'engine': r.engine, 'screens': screens, 'partner': bool(second), 'clay': True}), encoding='utf8')
+    print('GUIDE clay')
+    raise SystemExit(0)
 engines = [e.identifier for e in bpy.types.RenderSettings.bl_rna.properties['engine'].enum_items]
 r.engine = next((e for e in ('BLENDER_EEVEE_NEXT', 'BLENDER_EEVEE') if e in engines), 'CYCLES')
 if r.engine == 'CYCLES':

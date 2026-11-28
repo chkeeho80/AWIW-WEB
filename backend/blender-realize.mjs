@@ -37,6 +37,21 @@ export function realizePrompt({camera = 'wide', name = 'the character', acting =
     ' Real skin, real hair and real clothes; ' + (close ? '' : 'no pillar or gray shape anywhere. ') + 'No cuts, no dialogue, no new objects.';
 }
 
+// One actor in a take whose camera has a kept place picture: the guide is the set in plain gray clay
+// with the pillar, and every look of the room comes from the picture (blender-place.mjs). Picture 1 is
+// the person, Picture 2 the room; no face picture in a wide (a third picture slowed every step and the
+// face is small). Test 0-0 C2/2b/2c, 2026-11-28.
+export function realizeRoomPrompt({name = 'the character', acting = false} = {}) {
+  return 'An unbroken eight-second live action shot from the camera of <Video 1>. <Video 1> is only a gray clay layout of the room: take from it the camera, the framing and where the walls, windows and furniture stand. ' +
+    'In <Video 1> a plain light-gray rounded pillar marks where the actor is at each moment: it moves along the planned path and becomes shorter when he sits. It is only a position marker, never an object; it never appears in the result. ' +
+    'The room contains ONE actor throughout: adult ' + name + ', identity, face, hair, body and clothes exactly as in <Picture 1>.' +
+    (acting ? ' His movement follows <Video 2>: the same way of walking, the same turn and the same way of sitting down.' : '') +
+    ' He is exactly where the pillar is: the same path across the floor, the same timing, the turn in front of the seat and the moment he sits, ending seated in the same place.' +
+    ' He moves like a real person: a natural relaxed walk with weight shifting over each foot, a real continuous turn of his whole body, and a smooth natural sit, bending at the hips and knees. Ground his feet and contact shadows to the floor.' +
+    ' Take everything about how the room looks from <Picture 2>: its walls and their colours, the floor, the windows and curtains, every piece of furniture, the fabrics, the decorations and the light. The whole shot must look like a real photograph of the room in <Picture 2>, never like gray clay' + (acting ? ', never like the plain studio of <Video 2>' : '') + '.' +
+    ' Real skin, real hair and real clothes; no pillar or gray shape anywhere. No cuts, no dialogue, no new objects.';
+}
+
 // Two people: one walks in and sits, the other is there the whole time (seated or standing still).
 // The video model tells them apart by role and by side of the frame, never by colour (a coloured
 // marker paints the skin), with one picture each (more pictures slow every step four to five times):
@@ -104,7 +119,7 @@ export function characterPictures(detail) {
   return {full: full.assetId, face: face.assetId};
 }
 
-export function createRealizer({directory, self, ffmpegPath, run, video, characters, gallery}) {
+export function createRealizer({directory, self, ffmpegPath, run, video, characters, gallery, places = null}) {
   // A finished video deleted from Assets (to the Recycle Bin) is reported as deleted, so screens and AI
   // callers stop offering a video that is gone; the record itself stays as history.
   const gone = async assetId => { if (!gallery || !assetId) return false; try { await gallery({method: 'GET', path: '/api/gallery/images/' + encodeURIComponent(assetId), query: {}, body: {}}); return false; } catch (error) { return error?.statusCode === 404 || error?.status === 404; } };
@@ -162,16 +177,18 @@ export function createRealizer({directory, self, ffmpegPath, run, video, charact
     const partnerName = partnerDetail?.character?.name || partnerDetail?.name || 'the second man';
     const partnerOutfit = pair ? outfitPicture(partnerDetail, typeof body.partnerOutfitId === 'string' ? body.partnerOutfitId : pair.outfitId) : null;
     const custom = typeof body.prompt === 'string' && body.prompt.trim() ? body.prompt.trim().slice(0, 6000) : '';
-    const record = {id: randomUUID(), env, camera, characterId, ...(pair ? {partnerCharacterId: partnerId} : {}), character: walkerName + (pair ? ' + ' + partnerName : ''), ...(outfit || partnerOutfit ? {outfits: [outfit?.name, partnerOutfit?.name].filter(Boolean).join(' / ')} : {}), step: 'guide', promptId: '', error: '', createdAt: new Date().toISOString(),
-      prompt: custom || (pair ? '' : realizePrompt({camera, name: walkerName, acting: Boolean(acting)}))};
+    // A kept place picture of this camera (one actor, wide) makes the room from the picture; room: false keeps the set's own render.
+    const room = !pair && camera === 'wide' && body.room !== false && places ? await places.kept(row, 'wide') : null;
+    const record = {id: randomUUID(), env, camera, characterId, ...(room ? {room: room.id} : {}), ...(pair ? {partnerCharacterId: partnerId} : {}), character: walkerName + (pair ? ' + ' + partnerName : ''), ...(outfit || partnerOutfit ? {outfits: [outfit?.name, partnerOutfit?.name].filter(Boolean).join(' / ')} : {}), step: 'guide', promptId: '', error: '', createdAt: new Date().toISOString(),
+      prompt: custom || (pair ? '' : room ? realizeRoomPrompt({name: walkerName, acting: Boolean(acting)}) : realizePrompt({camera, name: walkerName, acting: Boolean(acting)}))};
     await mkdir(join(directory, row.id, 'model'), {recursive: true});
     await saveRecord(row.id, record);
     const controller = new AbortController();
     const task = (async () => {
       const signal = controller.signal;
       try {
-        // 1. The take's camera as the blocking reference.
-        const reference = await ensure(row.id, camera === 'close' ? 'plate' : 'guide', camera, signal);
+        // 1. The take's camera as the blocking reference (in clay when the room comes from a place picture).
+        const reference = room ? (await places.clay(row.id, 'wide', signal)).guide : await ensure(row.id, camera === 'close' ? 'plate' : 'guide', camera, signal);
         // Follow to two-shot: one reference with the room and head ovals; the sides come from its last frame.
         if (camera === 'two') {
           const shot = JSON.parse(await readFile(join(directory, row.id, 'model', 'twoshot.json'), 'utf8').catch(() => '{}'))?.screens || {};
@@ -183,7 +200,7 @@ export function createRealizer({directory, self, ffmpegPath, run, video, charact
           const videos = [(await video.source(env, {dataUrl: 'data:video/mp4;base64,' + (await readFile(reference)).toString('base64'), name: row.plan.name + ' · follow two-shot reference', mediaType: 'video', purpose: 'motion', trimEnd: 8})).id];
           const pictures = [];
           for (const assetId of [full, partnerOutfit?.assetId || partnerPicks.face, ...(faces ? [face, partnerPicks.face] : [])]) pictures.push((await video.source(env, {assetId, mediaType: 'image'})).id);
-          if (await video.release(env).then(r => r?.requested, () => false)) await wait(3000);
+          if (await video.release(env).then(r => r?.requested || r?.released, () => false)) await wait(5000);
           const catalog = await video.catalog(env), recipe = catalog?.recipes?.find(r => r.id === RECIPE);
           if (!recipe?.available) throw fail(409, 'FastH3 reference generation is not available in this environment.');
           const job = await video.generate(env, {settings: {...recipe.defaults, recipeId: recipe.id, mode: 'reference', samplingProfileId: 'fasth3-omni-8step', width: 832, height: 544, fps: 24, frames: 192, generateAudio: false,
@@ -195,7 +212,7 @@ export function createRealizer({directory, self, ffmpegPath, run, video, charact
         }
         const map = camera === 'close' ? await ensure(row.id, 'plate', 'wide', signal) : null;
         // Two people: the wide guide also measures where each is on every camera's frame.
-        let pictureIds = [full, face], prompt = record.prompt;
+        let pictureIds = room ? [full] : [full, face], prompt = record.prompt;
         if (pair) {
           if (camera === 'close') await ensure(row.id, 'guide', 'wide', signal);
           const screens = JSON.parse(await readFile(join(directory, row.id, 'model', 'screens.json'), 'utf8').catch(() => '{}'))?.cameras?.[camera] || {};
@@ -218,9 +235,12 @@ export function createRealizer({directory, self, ffmpegPath, run, video, charact
         const pictures = [];
         // Pair pictures keep their order even when two are the same file (Picture 1 and 2 are the two men).
         for (const assetId of pair ? pictureIds : pictureIds.filter((v, i, a) => v && a.indexOf(v) === i)) pictures.push((await video.source(env, {assetId, mediaType: 'image'})).id);
+        if (room) pictures.push((await video.source(env, {dataUrl: 'data:image/png;base64,' + (await readFile(room.path)).toString('base64'), name: row.plan.name + ' · place picture.png', mediaType: 'image'})).id);
         if (map) pictures.push((await video.source(env, {dataUrl: await roomMap(map), name: row.plan.name + ' · room map.png', mediaType: 'image'})).id);
-        // 3. Free what a previous generation left, then generate at the draft size.
-        if (await video.release(env).then(r => r?.requested, () => false)) await wait(3000);
+        // 3. Free what a previous generation left, then generate at the draft size. (ComfyUI's release answers
+        // {released}; the wait was only taken for {requested}, so a generation could start before the last
+        // model had left the card.)
+        if (await video.release(env).then(r => r?.requested || r?.released, () => false)) await wait(5000);
         const catalog = await video.catalog(env), recipe = catalog?.recipes?.find(r => r.id === RECIPE);
         if (!recipe?.available) throw fail(409, 'FastH3 reference generation is not available in this environment.');
         const settings = {...recipe.defaults, recipeId: recipe.id, mode: 'reference', samplingProfileId: 'fasth3-omni-8step', width: 832, height: 544, fps: 24, frames: 192, generateAudio: false,
@@ -257,7 +277,12 @@ export function createRealizer({directory, self, ffmpegPath, run, video, charact
     if (method === 'GET') {
       // A two-person shoot shows the pair direction (with the sides once the wide guide has measured them).
       const pair = row.author?.partner;
-      if (!pair) return {data: {records: await list(row), cameras: shotsFor(row), prompt: {wide: realizePrompt({camera: 'wide'}), close: realizePrompt({camera: 'close'})}}};
+      if (!pair) {
+        // A kept place picture of the wide camera is used by the wide realization (room: false skips it).
+        const room = places ? await places.kept(row, 'wide') : null;
+        return {data: {records: await list(row), cameras: shotsFor(row), room: room ? {id: room.id, url: '/api/blender-houses/' + row.id + '/' + room.file} : null,
+          prompt: {wide: room ? realizeRoomPrompt({}) : realizePrompt({camera: 'wide'}), close: realizePrompt({camera: 'close'})}}};
+      }
       const screens = JSON.parse(await readFile(join(directory, row.id, 'model', 'screens.json'), 'utf8').catch(() => '{}'))?.cameras || {};
       const pairFor = camera => realizePairPrompt({camera, pose: pair.pose, ...(([walkerSide, partnerSide]) => ({walkerSide, partnerSide}))(pairSides(screens[camera]?.walker_end, screens[camera]?.partner_end || screens[camera]?.partner_start))});
       return {data: {records: await list(row), pair: {pose: pair.pose, characterId: pair.characterId || null, outfitId: pair.outfitId || null, screens}, prompt: {wide: pairFor('wide'), close: pairFor('close'), ...(pair.pose === 'stand' ? {} : {two: realizeFollowTwoPrompt({})})}, cameras: shotsFor(row)}};

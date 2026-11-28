@@ -2824,7 +2824,8 @@ export async function createDirectorCanvas({ blenderHouse = null, lipsync = null
       const {handle,mime}=(await call('/'+id+'/plan.png')).file;
       try{const kept=await keepFile(boardId,await handle.readFile(),mime,'plan.png');await apply(boardId,{revision:owned(boardId).revision,ops:[{op:'add',kind:'image',ref:'house',title:'평면도 · '+id.slice(0,8),fileId:kept.fileId,ratio:'1:1'}]});}finally{await handle.close();}
       const p=plan.plan||{};
-      return 'plan on the board · bounds '+JSON.stringify(p.bounds)+' · image '+JSON.stringify(p.image)+' · grid step '+(p.grid?.step??'')+' m';
+      return 'plan on the board · bounds '+JSON.stringify(p.bounds)+' · image '+JSON.stringify(p.image)+' · grid step '+(p.grid?.step??'')+' m'+
+        ((p.cameras||[]).length?' · set cameras (performance camera to film the wide shot from one): '+p.cameras.map(c=>c.name+' at '+JSON.stringify(c.at.slice(0,2))+' looking '+c.heading+'°').join('; '):'');
     }
     // A card the app fills by itself (a realization, an acting clip): it comes onto the board at once and shows the time
     // running like any card being made, and the finished video fills that same card (it used to appear only at the end).
@@ -2858,6 +2859,36 @@ export async function createDirectorCanvas({ blenderHouse = null, lipsync = null
         return {status:row.status,step:row.step,percent:row.progress?.percent,...(row.status==='done'&&row.assetId?{assetId:row.assetId}:{})};
       },started.id);
       return 'realization started · '+started.camera+' · '+(started.character||'')+(acting?' · acting '+acting:'')+' · record '+started.id+' · its card is on the board now and shows the time running; the finished video fills that card by itself (about 4–7 minutes); do not add it again';
+    }
+    // Place pictures (Set studio parity): the take's wide clay set restyled into a photograph of the room.
+    if(action.action==='room'){
+      const r=(await call('/'+id+'/room','GET',{},{camera:'wide'})).data;
+      return ['place picture · '+(r.kept?'kept '+r.kept:'none kept')+(r.running?' · being made ('+(r.step||'')+(r.attempt?' '+r.attempt+'/'+r.attempts:'')+')':''),
+        ...(r.candidates||[]).slice(0,6).map(c=>c.id+' · '+(c.aligned?'lines up with the clay set':'framing moved')+(c.style?' · '+c.style.slice(0,80):'')),
+        r.look?'set look: '+r.look.slice(0,160):'',r.error?'error: '+r.error:''].filter(Boolean).join('\n');
+    }
+    if(action.action==='room-make'){
+      const begun=(await call('/'+id+'/room','POST',{camera:'wide',...(typeof action.style==='string'&&action.style.trim()?{style:action.style.trim().slice(0,600)}:{})})).data;
+      const known=new Set((begun.candidates||[]).map(c=>c.id));
+      // The new pictures come onto the board by themselves when they are made (the first clay render of a take takes a few minutes).
+      void (async()=>{
+        for(let i=0;i<120;i+=1){
+          await new Promise(resolve=>setTimeout(resolve,5000).unref?.());
+          const now=(await quiet('/'+id+'/room').catch(()=>null))?.data;
+          if(!now||now.running)continue;
+          for(const c of (now.candidates||[]).filter(c=>!known.has(c.id)).reverse()){
+            const {handle,mime}=(await quiet('/'+id+'/'+c.file)).file;
+            try{const kept=await keepFile(boardId,await handle.readFile(),mime,c.file);await apply(boardId,{revision:owned(boardId).revision,ops:[{op:'add',kind:'image',ref:'room',title:'장소 사진 · '+c.id+(c.aligned?'':' · 구도 어긋남'),fileId:kept.fileId,ratio:'3:2'}]});}finally{await handle.close();}
+          }
+          return;
+        }
+      })().catch(()=>{});
+      return 'place picture being made for the take\'s wide camera; the pictures come onto the board by themselves (about 15 s each, a few minutes more the first time while Blender films the clay set). Show the person the one that lines up and keep it with room-keep when they agree.';
+    }
+    if(action.action==='room-keep'){
+      const keep=typeof action.keep==='string'&&/^[0-9a-f]{8}$/.test(action.keep)?action.keep:null;
+      const r=(await call('/'+id+'/room','POST',{camera:'wide',keep})).data;
+      return keep?'place picture '+r.kept+' kept: wide realizations of this take draw the room from it, and the set\'s next takes are styled with its words':'no place picture in use for this take now';
     }
     if(action.action==='realizations'){
       const rows=(await call('/'+id+'/realize')).data.records||[];
