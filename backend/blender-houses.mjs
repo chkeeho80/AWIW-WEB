@@ -13,6 +13,7 @@ import {nativeRequest,buildNativeEdit} from './blender-native-edit.mjs';
 
 import {actorProfile,stageProfile,validateActorInput,actorJob} from './blender-actors.mjs';
 import {createRealizer} from './blender-realize.mjs';
+import {createActing} from './blender-acting.mjs';
 
 const base='/api/blender-houses';
 const ffmpegPath=process.env.AWIW_FFMPEG_PATH||createRequire(import.meta.url)('ffmpeg-static');
@@ -257,6 +258,8 @@ export async function createBlenderHouses({directory,think,realize}){
     if(!id&&method==='GET'&&query.get('view')==='library')return {data:{ready:Boolean(await blenderBinary()),busy:active?.kind||null,
       items:[...houses.values()].sort((a,b)=>b.created.localeCompare(a.created)).map(libraryItem)}};
     if(!id&&method==='GET')return {data:{ready:Boolean(await blenderBinary()),nativeAvailable:process.platform==='win32',canInstall,busy:active?.kind||null,items:[...houses.values()].sort((a,b)=>b.created.localeCompare(a.created)).map(r=>({id:r.id,name:r.plan.name,category:r.interior,state:view(r).state,created:r.created}))}};
+    // The acting bible: one path for the Set studio, Canvas AI and MCP clients.
+    if(id==='acting'&&!action){if(!acting)throw fail(503,'Video generation is not connected.');return acting.handle({method,body});}
     if(id==='engine'&&!action&&method==='POST'){
       if(!await blenderBinary()){const job=begin('engine','installing',(_,s)=>installBlender(s));await job.done;}
       return {data:{ready:Boolean(await blenderBinary())}};
@@ -455,5 +458,6 @@ export async function createBlenderHouses({directory,think,realize}){
     return {file:{handle:await open(join(dir,'model',action),'r'),mime:action.endsWith('.jpg')?'image/jpeg':action.endsWith('.glb')?'model/gltf-binary':'application/octet-stream',cacheKey:id+action}};
   }
   const realizer=realize?createRealizer({directory,self:request=>handle(request),ffmpegPath,run,video:realize.video,characters:realize.characters}):null;
-  return {handle,busy:()=>Boolean(active),async close(){closing=true;realizer?.close();active?.controller.abort();await active?.done?.catch(()=>{});}};
+  const acting=realize?.gallery?createActing({directory,video:realize.video,characters:realize.characters,gallery:realize.gallery}):null;
+  return {handle,busy:()=>Boolean(active),async close(){closing=true;realizer?.close();acting?.close();active?.controller.abort();await active?.done?.catch(()=>{});}};
 }

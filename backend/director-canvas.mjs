@@ -2826,35 +2826,74 @@ export async function createDirectorCanvas({ blenderHouse = null, lipsync = null
       const p=plan.plan||{};
       return 'plan on the board · bounds '+JSON.stringify(p.bounds)+' · image '+JSON.stringify(p.image)+' · grid step '+(p.grid?.step??'')+' m';
     }
-    if(action.action==='realize'){
-      const started=(await call('/'+id+'/realize','POST',{camera:action.camera==='close'?'close':'wide',...(action.characterId?{characterId:action.characterId}:{}),...(action.prompt?{prompt:action.prompt}:{})})).data;
-      // The request ends once the realization has started; the app itself watches it and puts the finished video on the
-      // board (the AI used to say it would bring it, and nothing did).
-      // The card comes onto the board at once and shows the time running, like any card being made; the app watches the
-      // realization and fills that card with the finished video (it used to appear only at the end, out of nowhere).
-      const name=(await call('/'+id).catch(()=>null))?.data?.plan?.name||id.slice(0,8);
-      const placed=await apply(boardId,{revision:owned(boardId).revision,ops:[{op:'add',kind:'video',ref:'real',title:name+' · 실사화 · '+(started.character||''),ratio:'3:2'}]});
-      const nodeId=placed?.refs?.real,startedAt=stamp();
+    // A card the app fills by itself (a realization, an acting clip): it comes onto the board at once and shows the time
+    // running like any card being made, and the finished video fills that same card (it used to appear only at the end).
+    // The request ends once the work has started, so the app, not the AI, watches it ("read" gives the work's state).
+    async function follow(title,ratio,read,what){
+      const placed=await apply(boardId,{revision:owned(boardId).revision,ops:[{op:'add',kind:'video',ref:'follow',title,ratio}]});
+      const nodeId=placed?.refs?.follow,startedAt=stamp();
       const mark=async result=>{if(!nodeId||!boards.has(boardId))return false;let here=false;await update(boardId,next=>{const node=next.nodes.find(row=>row.id===nodeId);if(!node)return;here=true;
         if(result.assetId){node.assetId=result.assetId;delete next.results[nodeId];next.layoutRevision=(next.layoutRevision||0)+1;}else next.results[nodeId]=result;});return here;};
-      await mark({status:'running',startedAt,realize:started.id});
+      await mark({status:'running',startedAt,realize:what});
       void (async()=>{
-        const plain=path=>blenderHouse({path:base+path,method:'GET',body:{},query:new URLSearchParams()});
         for(let i=0;i<160;i+=1){
           await new Promise(resolve=>setTimeout(resolve,10000).unref?.());
-          const row=((await plain('/'+id+'/realize').catch(()=>null))?.data?.records||[]).find(r=>r.id===started.id);
-          if(!row||['failed','missing'].includes(row.status)){await mark({status:'failed',error:String(row?.error||'The realization stopped.').slice(0,300),at:stamp()});return;}
-          if(row.status==='done'&&row.assetId){await mark({assetId:row.assetId});return;}
+          const now=await read().catch(()=>null);
+          if(!now||now.status==='failed'){await mark({status:'failed',error:String(now?.error||'It stopped.').slice(0,300),at:stamp()});return;}
+          if(now.assetId){await mark({assetId:now.assetId});return;}
           // A card taken off the board is no longer watched.
-          if(!(await mark({status:'running',startedAt,realize:started.id,step:row.step,...(row.progress?.percent!=null?{percent:row.progress.percent}:{})})))return;
+          if(!(await mark({status:'running',startedAt,realize:what,...(now.step?{step:now.step}:{}),...(Number.isFinite(now.percent)?{percent:now.percent}:{})})))return;
         }
-        await mark({status:'failed',error:'The realization took too long.',at:stamp()});
+        await mark({status:'failed',error:'It took too long.',at:stamp()});
       })().catch(()=>{});
-      return 'realization started · '+started.camera+' · '+(started.character||'')+' · record '+started.id+' · its card is on the board now and shows the time running; the finished video fills that card by itself (about 4–7 minutes); do not add it again';
+    }
+    const quiet=path=>blenderHouse({path:base+path,method:'GET',body:{},query:new URLSearchParams()});
+    if(action.action==='realize'){
+      const acting=typeof action.actingId==='string'&&action.actingId?action.actingId:typeof action.actingAssetId==='string'?action.actingAssetId:'';
+      const started=(await call('/'+id+'/realize','POST',{camera:action.camera==='close'?'close':'wide',...(action.characterId?{characterId:action.characterId}:{}),...(action.prompt?{prompt:action.prompt}:{}),...(acting?{actingAssetId:acting}:{})})).data;
+      const name=(await call('/'+id).catch(()=>null))?.data?.plan?.name||id.slice(0,8);
+      await follow(name+' · 실사화 · '+(started.character||''),'3:2',async()=>{
+        const row=((await quiet('/'+id+'/realize')).data.records||[]).find(r=>r.id===started.id);
+        if(!row||['failed','missing'].includes(row.status))return {status:'failed',error:row?.error||'The realization stopped.'};
+        return {status:row.status,step:row.step,percent:row.progress?.percent,...(row.status==='done'&&row.assetId?{assetId:row.assetId}:{})};
+      },started.id);
+      return 'realization started · '+started.camera+' · '+(started.character||'')+(acting?' · acting '+acting:'')+' · record '+started.id+' · its card is on the board now and shows the time running; the finished video fills that card by itself (about 4–7 minutes); do not add it again';
     }
     if(action.action==='realizations'){
       const rows=(await call('/'+id+'/realize')).data.records||[];
       return rows.slice(0,8).map(r=>[r.createdAt?.slice(0,16),r.camera,r.character,r.status,r.step,r.assetId?'asset '+r.assetId:'',r.error].filter(Boolean).join(' · ')).join('\n')||'no realizations yet';
+    }
+    // The acting bible (Set studio): kept acting clips, made, kept or taken out through the same server path as the screen.
+    if(action.action==='acting'){
+      const data=(await call('/acting')).data;
+      const clips=(data.clips||[]).map(c=>c.id+' · '+[c.action,c.mood,c.character].filter(Boolean).join(' · ')+(c.duration?' · '+Number(c.duration).toFixed(1)+' s':''));
+      const making=(data.making||[]).map(r=>'making · '+r.name+' · '+(r.character||'')+(Number.isFinite(r.percent)?' · '+Math.round(r.percent)+'%':''));
+      return [...making,...clips].join('\n')||'the acting bible is empty';
+    }
+    if(action.action==='acting-make'){
+      const started=(await call('/acting','POST',{make:{characterId:action.characterId,action:action.move||'walk',mood:action.mood,custom:action.custom,seconds:action.seconds}})).data;
+      await follow('연기 · '+started.name+' · '+(started.character||''),'3:4',async()=>{
+        const data=(await quiet('/acting')).data,row=(data.recent||[]).find(r=>r.id===started.id);
+        if(!row||row.status==='failed')return {status:'failed',error:row?.error||'The acting clip stopped.'};
+        if(row.status==='done'&&row.assetId)return {assetId:row.assetId};
+        return {status:'running',percent:(data.making||[]).find(r=>r.id===started.id)?.percent};
+      },started.id);
+      return 'acting clip started · '+started.name+' · '+(started.character||'')+' · its card is on the board now; the finished clip fills it and joins the acting bible by itself (about 2–4 minutes)';
+    }
+    if(action.action==='acting-keep'){
+      await call('/acting','POST',{keep:{assetId:action.assetId,action:action.move||'custom',mood:action.mood,custom:action.custom,characterId:action.characterId}});
+      return 'kept in the acting bible · '+action.assetId;
+    }
+    if(action.action==='acting-remove'){
+      await call('/acting','POST',{remove:action.assetId});
+      return 'taken out of the acting bible (the video stays in Assets) · '+action.assetId;
+    }
+    // Trash keeps the whole project folder in .trash (recoverable); asked for by the person, confirmed before it runs.
+    if(action.action==='trash'){
+      if(typeof id!=='string'||!(/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/).test(id))throw fail(400,'Choose a listed Blender project.');
+      const name=(await call('/'+id).catch(()=>null))?.data?.plan?.name||id;
+      await call('/'+id+'/trash','POST');
+      return name+' · moved to the trash (.awiw-data/blender-houses/.trash, recoverable)';
     }
     let house;
     if(action.action==='actor')house=(await call('/actors','POST',{requestId:entry.id,name:action.name||entry.text.slice(0,60),profile:action.profile})).data;

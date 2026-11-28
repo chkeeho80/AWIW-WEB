@@ -3,12 +3,7 @@
 // kept and reused as the acting reference of later realizations (other places, other episodes).
 // Clips are ordinary Assets: they live in the "연기 바이블" collection with the action and mood as tags,
 // so Assets, search and Canvas AI see the same library.
-const COLLECTION='연기 바이블';
 const TAG='연기';
-const JOBS='awiw.setstudio.acting.v1';
-const read=()=>{try{return JSON.parse(localStorage.getItem(JOBS)||'[]')||[];}catch{return [];}};
-const write=value=>{try{localStorage.setItem(JOBS,JSON.stringify(value));}catch{}};
-const FINAL=['complete','completed','failed','error','interrupted','canceled','cancelled','missing'];
 
 export const ACTIONS=[
   ['walk','걷기','Walk','walks naturally across the studio floor toward the camera, then stops and stands'],
@@ -35,40 +30,33 @@ async function call(path,{signal,body}={}){
 const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 const roleOf=p=>[p.role,...(p.roles||[])].join(' ');
 
-// The bible collection, created on first use.
-export async function actingCollection(signal,create=true){
-  const list=await call('/api/gallery/collections',{signal});
-  const found=(list.items||[]).find(c=>c.name===COLLECTION);
-  if(found||!create)return found?.id||'';
-  try{return (await call('/api/gallery/collections',{signal,body:{name:COLLECTION}})).id;}
-  catch{return ((await call('/api/gallery/collections',{signal})).items||[]).find(c=>c.name===COLLECTION)?.id||'';}
-}
-export async function actingClips(signal,collectionId){
-  const id=collectionId??await actingCollection(signal,false);
-  if(!id)return [];
-  const data=await call('/api/gallery/images?'+new URLSearchParams({collectionId:id,mediaType:'video',limit:'120',sort:'modified'}),{signal});
-  // The list leaves out annotations; the tags (action, mood, who) come from each clip's details.
-  return Promise.all((data.items||[]).map(item=>call('/api/gallery/images/'+encodeURIComponent(item.id),{signal}).then(d=>({...item,annotation:d.annotation||{}}),()=>item)));
-}
+// The bible lives on the server (/api/blender-houses/acting): the screen, Canvas AI and MCP clients
+// read and change the same clips, and a clip being made is put into the bible by the server when done.
+const ACTING='/api/blender-houses/acting';
+export async function actingBible(signal){return call(ACTING,{signal});}
+export async function actingClips(signal){return ((await actingBible(signal)).clips||[]).map(clip=>({...clip,annotation:{tags:clip.tags,notes:clip.notes}}));}
 const tagsOf=clip=>(clip.annotation?.tags||clip.tags||[]).filter(x=>typeof x==='string');
+const HIDDEN='awiw.setstudio.acting.hidden.v1';
 
 export function createActingBible({e,t,signal,repaint}){
-  const s={collectionId:'',clips:null,error:'',filter:'all',env:'',ready:null,characters:null,
-    form:null,jobs:read(),status:{},importQuery:'',importResults:null,busy:false,step:''};
+  const s={clips:null,error:'',filter:'all',env:'',ready:null,characters:null,
+    form:null,jobs:[],importQuery:'',importResults:null,busy:false,step:''};
+  const hidden=()=>{try{return JSON.parse(localStorage.getItem(HIDDEN)||'[]')||[];}catch{return [];}};
   let timer=0,opened=false;
   const comfy=rest=>'/api/comfy/environments/'+encodeURIComponent(s.env)+'/'+rest;
   const blankForm=()=>({characterId:'',pictures:[],fullId:'',faceId:'',action:'walk',mood:'calm',custom:'',frames:124,importing:false});
 
   async function open(){
     if(opened){refresh();return;}
-    opened=true;
-    try{
-      s.collectionId=await actingCollection(signal);
-      s.clips=await actingClips(signal,s.collectionId);
-    }catch(err){if(!signal.aborted){s.error=err.message;s.clips=[];}}
-    repaint();refresh();
+    opened=true;await reload();refresh();
   }
-  async function reload(){try{s.clips=await actingClips(signal,s.collectionId);}catch(err){s.error=err.message;}repaint();}
+  async function reload(){
+    try{const data=await actingBible(signal),gone=new Set(hidden());
+      s.clips=(data.clips||[]).map(clip=>({...clip,annotation:{tags:clip.tags,notes:clip.notes}}));
+      s.jobs=[...(data.making||[]),...(data.failed||[]).filter(r=>!gone.has(r.id))];}
+    catch(err){if(!signal.aborted){s.error=err.message;s.clips??=[];}}
+    repaint();
+  }
   async function prepare(){
     try{
       if(!s.env){const envs=await call('/api/comfy/environments',{signal});const list=envs.items||envs;const pick=list.find(r=>r.currentForNewWork)||list.find(r=>r.defaultForNewWork)||list.find(r=>r.connection==='connected')||list[0];s.env=pick?.id||'';}
@@ -88,61 +76,22 @@ export function createActingBible({e,t,signal,repaint}){
     }catch(err){s.error=err.message;}
     repaint();
   }
-  const actionOf=id=>ACTIONS.find(a=>a[0]===id)||ACTIONS[0];
-  const moodOf=id=>MOODS.find(m=>m[0]===id)||MOODS[0];
-  function prompt(f){
-    const act=f.action==='custom'?f.custom.trim():actionOf(f.action)[3];
-    return 'A '+(f.frames>124?'six':'five')+'-second full-body shot from a locked-off camera in an empty seamless light-gray photo studio. '+
-      'One adult man, identity, face and hair from <Picture 1> and <Picture 2>, wearing exactly the outfit of <Picture 1>. He '+act+', '+moodOf(f.mood)[3]+'. '+
-      'His whole body stays in frame from head to feet the entire time, feet grounded with soft contact shadows. Real live-action footage with natural weight, balance and timing. '+
-      'No other people, no furniture except what is named, no cuts, no text.';
-  }
-  const label=f=>(f.action==='custom'?f.custom.trim().slice(0,24):actionOf(f.action)[1])+' · '+moodOf(f.mood)[1];
   async function generate(){
     const f=s.form;
     if(!f?.fullId||s.busy)return;
     if(f.action==='custom'&&!f.custom.trim()){s.error=t('어떤 동작인지 적어 주세요.','Describe the action.');repaint();return;}
-    s.busy=true;s.error='';s.step=t('재료를 넘기는 중…','Handing over the pictures…');repaint();
+    s.busy=true;s.error='';s.step=t('영상 생성을 시작하는 중…','Starting the generation…');repaint();
     try{
-      const pictures=[];
-      for(const assetId of [f.fullId,f.faceId].filter((v,i,a)=>v&&a.indexOf(v)===i))pictures.push((await call(comfy('video/sources'),{signal,body:{assetId,mediaType:'image'}})).id);
-      // Free models a previous generation left behind (a second run otherwise slows down step by step).
-      if(await call(comfy('video/memory/release'),{signal,body:{}}).then(r=>r.requested,()=>false))await wait(3000);
-      s.step=t('영상 생성을 시작하는 중…','Starting the generation…');repaint();
-      const cat=(await call(comfy('video/catalog'),{signal})).recipes.find(r=>r.id==='fasth3-omni');
-      if(!cat?.available)throw Error(t('FastH3 참조 생성을 지금 쓸 수 없어요.','FastH3 reference generation is not available.'));
-      const settings={...cat.defaults,recipeId:cat.id,mode:'reference',samplingProfileId:'fasth3-omni-8step',width:576,height:768,fps:24,frames:f.frames,generateAudio:false,
-        referenceAudioSourceIds:[],referenceSourceIds:pictures,referenceVideoSourceIds:[],refImageSize:'match',memoryMode:'balanced',prompt:prompt(f)};
-      const job=await call(comfy('video/generate'),{signal,body:{settings}});
-      const character=s.characters.find(c=>c.id===f.characterId)?.name||'';
-      s.jobs=[{id:job.promptId??job.job?.promptId??job.id,env:s.env,action:f.action,mood:f.mood,custom:f.custom.trim(),character,name:label(f),prompt:settings.prompt,createdAt:new Date().toISOString()},...s.jobs].slice(0,20);
-      write(s.jobs);s.form=null;
+      await call(ACTING,{signal,body:{make:{characterId:f.characterId,fullAssetId:f.fullId,faceAssetId:f.faceId,action:f.action,mood:f.mood,custom:f.custom.trim(),frames:f.frames,...(s.env?{environmentId:s.env}:{})}}});
+      s.form=null;await reload();
     }catch(err){if(!signal.aborted)s.error=err.message;}
     finally{s.busy=false;s.step='';repaint();refresh();}
   }
-  // Tags carry the action and mood, the notes keep the exact prompt so a good take can be redone.
-  async function enroll(assetId,{action,mood,custom,character,prompt}){
-    const tags=[TAG,action==='custom'?(custom||t('직접 쓰기','Custom')).slice(0,40):actionOf(action)[1],moodOf(mood)[1],...(character?[character]:[])];
-    await call('/api/gallery/batch',{signal,body:{ids:[assetId],action:'collection',collectionId:s.collectionId,mode:'add'}});
-    await call('/api/gallery/images/'+encodeURIComponent(assetId)+'/annotation',{signal,body:{tags,...(prompt?{notes:prompt}:{})}});
-  }
+  // While clips are being made the list is read again; the server puts each finished clip into the bible.
   async function refresh(){
     clearTimeout(timer);
-    if(signal.aborted)return;
-    let changed=false;
-    await Promise.all(s.jobs.filter(row=>!row.done).map(async row=>{
-      try{
-        const v=await call('/api/comfy/environments/'+encodeURIComponent(row.env)+'/video/jobs/'+encodeURIComponent(row.id),{signal});
-        const job=v.job??v;s.status[row.id]=job;
-        const file=job.files?.find(f=>f.type==='output'&&/\.mp4$/i.test(f.filename));
-        const assetId=file&&job.assetRegistrations?.[file.index]?.assetId;
-        if(['complete','completed'].includes(job.status)&&assetId){await enroll(assetId,row);row.done=true;row.assetId=assetId;changed=true;}
-        else if(FINAL.includes(job.status)&&!['complete','completed'].includes(job.status)){row.done=true;row.failed=job.status;changed=true;}
-      }catch(err){if(!signal.aborted){s.status[row.id]={status:'missing',error:err.message};}}
-    }));
-    if(changed){s.jobs=s.jobs.filter(row=>!row.done||row.failed).slice(0,20);write(s.jobs);await reload();}
-    else repaint();
-    if(s.jobs.some(row=>!row.done))timer=setTimeout(refresh,6000);
+    if(signal.aborted||!s.jobs.some(row=>row.status==='making'))return;
+    timer=setTimeout(async()=>{await reload();refresh();},6000);
   }
   async function searchImport(){
     s.importResults=null;repaint();
@@ -153,13 +102,13 @@ export function createActingBible({e,t,signal,repaint}){
   }
   async function importClip(id){
     const f=s.form;
-    try{await enroll(id,{action:f.action,mood:f.mood,custom:f.custom.trim(),character:s.characters?.find(c=>c.id===f.characterId)?.name||''});s.form=null;s.importResults=null;await reload();}
+    try{await call(ACTING,{signal,body:{keep:{assetId:id,action:f.action,mood:f.mood,custom:f.custom.trim(),character:s.characters?.find(c=>c.id===f.characterId)?.name||''}}});s.form=null;s.importResults=null;await reload();}
     catch(err){s.error=err.message;repaint();}
   }
   async function remove(id){
     const clip=s.clips?.find(c=>c.id===id);
     if(!clip||!confirm(t('"'+clip.name+'"을(를) 연기 바이블에서 뺄까요? 영상은 자산에 그대로 남아요.','Remove "'+clip.name+'" from the acting bible? The video stays in Assets.')))return;
-    try{await call('/api/gallery/batch',{signal,body:{ids:[id],action:'collection',collectionId:s.collectionId,mode:'remove'}});await reload();}
+    try{await call(ACTING,{signal,body:{remove:id}});await reload();}
     catch(err){s.error=err.message;repaint();}
   }
   // The tab count, without creating the collection on a plain visit.
@@ -177,9 +126,8 @@ export function createActingBible({e,t,signal,repaint}){
       '<div class="ab-row"><small>'+e(clip.name||'')+(clip.duration?' · '+Number(clip.duration).toFixed(1)+t('초','s'):'')+'</small><button type="button" class="ab-x" data-ab-remove="'+e(clip.id)+'" title="'+e(t('바이블에서 빼기','Remove from the bible'))+'">×</button></div></div></article>';
   }
   function pending(row){
-    const job=s.status[row.id]||{},failed=row.failed||FINAL.includes(job.status)&&!['complete','completed'].includes(job.status);
-    const pct=Math.round((job.progress||0)*100);
-    return '<article class="ab-clip is-pending"><div class="ab-wait">'+(failed?'':'<span class="ss-spinner"></span>')+'<span>'+e(failed?t('실패','Failed')+' · '+(job.status||row.failed):t('만드는 중','Making')+(pct?' '+pct+'%':''))+'</span></div>'+
+    const failed=row.status==='failed',pct=Math.round(row.percent||0);
+    return '<article class="ab-clip is-pending"><div class="ab-wait">'+(failed?'':'<span class="ss-spinner"></span>')+'<span>'+e(failed?t('실패','Failed')+(row.error?' · '+row.error:''):t('만드는 중','Making')+(pct?' '+pct+'%':''))+'</span></div>'+
       '<div class="ab-meta"><div class="ab-tags"><span>'+e(row.name)+'</span>'+(row.character?'<span>'+e(row.character)+'</span>':'')+'</div>'+(failed?'<div class="ab-row"><small></small><button type="button" class="ab-x" data-ab-dismiss="'+e(row.id)+'">×</button></div>':'')+'</div></article>';
   }
   function formView(){
@@ -228,7 +176,7 @@ export function createActingBible({e,t,signal,repaint}){
     if(el.hasAttribute('data-ab-search')){searchImport();return true;}
     if(d.abImport){importClip(d.abImport);return true;}
     if(d.abRemove){remove(d.abRemove);return true;}
-    if(d.abDismiss){s.jobs=s.jobs.filter(r=>r.id!==d.abDismiss);write(s.jobs);repaint();return true;}
+    if(d.abDismiss){try{localStorage.setItem(HIDDEN,JSON.stringify([...hidden(),d.abDismiss].slice(-40)));}catch{}s.jobs=s.jobs.filter(r=>r.id!==d.abDismiss);repaint();return true;}
     return false;
   }
   function input(target){
