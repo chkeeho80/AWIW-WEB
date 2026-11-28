@@ -49,6 +49,8 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},openVideo,openIn
   let libraryMode='works',lifecycleRequest=null,referenceQueue=null,queuePlanId='',queueLoadedSignature='',queueRestoring=false,versionFocusId='',editOpening=false,home=true,pendingOpenId='',presentationEpoch=0,reviewRole='',entryInitialized=false;
   const jobWaiters=new Map(),appliedEditTokens=new Set();
   let viewStep=null;
+  // Scene outfits: what is being drawn (per character|outfit), the new outfit being written, the last refusal.
+  let outfitWork={},outfitDraft={name:'',wear:''},outfitError='';
   let autoRun=null,reviewWithBody=false,placeUse={characterId:'',counts:{}},placeBusy={},placeError={},placePick=null,placeHistory='',lastClickX=0,usedIn={characterId:'',rows:null},angleSet={characterId:'',data:undefined,job:null},coverState={characterId:'',theme:'normal',running:false,made:0,error:''};
   let faceWay={spread:false,models:[...CHARACTER_RECIPE_IDS]},candidateRun=null,candidateLook='';
   let looking={role:'',assetId:''};const tryScores=new Map();
@@ -675,6 +677,16 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},openVideo,openIn
   // What shows who the character is (as in the Character list): the display picture chosen for it, else its approved face close-up.
   function displayRow(draft){return draft.covers?.find(row=>row.assetId===draft.coverId)||(draft.references.portrait?.approved?draft.references.portrait:null);}
   // Using the character: what they usually wear, where to take them, their display picture, and the canvases they are in.
+  async function followOutfit(characterId,outfitId){
+    const url='/api/mcp-characters/characters/'+encodeURIComponent(characterId)+'/outfits/'+encodeURIComponent(outfitId);
+    for(let i=0;i<60&&visible();i++){
+      await new Promise(resolve=>setTimeout(resolve,4000));
+      try{const response=await fetcher(url),data=await response.json().catch(()=>null),outfit=(data?.data||data)?.outfit;
+        if(!response.ok||!outfit)return;
+        if(!outfit.pending||['complete','failed','canceled'].includes(outfit.pending.status)){await sync.loadLatest({apply:true});paintResults();return;}}
+      catch{return;}
+    }
+  }
   function useStepView(){
     const draft=currentView(),covers=[...(draft.covers||[])].reverse(),making=coverState.characterId===draft.id&&coverState.running;
     if(usedIn.characterId!==draft.id){usedIn={characterId:draft.id,rows:null};void loadUsedIn(draft.id);}
@@ -702,6 +714,22 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},openVideo,openIn
         +(work?'<p class="cs-cover-making" role="status"><span class="cs-spin"></span>'+esc(tr('placeWorking'))+'</p>':work===false?'':'')+(placeError[place.id]?'<p class="cs-muted is-bad">'+esc(placeError[place.id])+'</p>':'')
         +'<div class="cs-place-actions">'+button('place-crop-pick',tr('placeCropPick'),{attributes:'data-id="'+esc(place.id)+'"',iconName:'rectangle-vertical',disabled:readOnly||Boolean(work)||!(place.pictures[0]?.tall||[]).length})+button('place-shape',tr('placeShape'),{attributes:'data-id="'+esc(place.id)+'"',iconName:'sparkles',disabled:readOnly||Boolean(work)})+((place.history||[]).length?button('place-history',tr('placeHistory',{count:place.history.length}),{attributes:'data-id="'+esc(place.id)+'"',iconName:'history'}):'')+button('place-archive',tr('placeArchive'),{attributes:'data-id="'+esc(place.id)+'"',iconName:'box',disabled:readOnly||Boolean(work)})+'</div>'+history+'</div>';};
     const storedRows=stored.length?'<details class="cs-place-store"><summary>'+esc(tr('placeArchived',{count:stored.length}))+'</summary>'+stored.map(place=>'<div class="cs-place-stored"><img src="'+esc(thumbUrl(place.pictures[0]))+'" alt="" loading="lazy"><span>'+esc(place.name)+'</span>'+button('place-restore',tr('placeRestore'),{attributes:'data-id="'+esc(place.id)+'"',disabled:readOnly,className:'is-small'})+button('place-remove',tr('placeRemove'),{iconName:'trash-2',attributes:'data-id="'+esc(place.id)+'"',disabled:readOnly,className:'is-small'})+'</div>').join('')+'</details>':'';
+    // Scene outfits: each a name, what they wear, and a full-body picture of them in it (made on the server, from the approved
+    // full-body view). A new outfit or a new take is drawn there; keeping it marks the picture the shoots dress them from.
+    const outfitBusy=id=>outfitWork[draft.id+'|'+id];
+    const outfitCard=row=>{const pending=row.pending&&!['complete','failed','canceled'].includes(row.pending.status),busyNow=pending||outfitBusy(row.id);
+      return '<div class="cs-outfit'+(row.approved?' is-kept':'')+'"><div class="cs-outfit-pic">'+(row.assetId?'<img src="'+esc(thumbUrl(row))+'" alt="" loading="lazy">':'')+(busyNow?'<span class="cs-outfit-wait"><span class="cs-spin"></span>'+esc(tr('outfitMaking'))+'</span>':'')+(row.approved?'<b class="cs-ref-badge is-approved">'+esc(tr('outfitKept'))+'</b>':'')+'</div>'
+        +'<strong>'+esc(row.name)+'</strong><small>'+esc(row.wear)+'</small>'
+        +(row.pending?.status==='failed'?'<p class="cs-muted is-bad">'+esc(row.pending.error||tr('generationFailed'))+'</p>':'')
+        +((row.tries||[]).filter(item=>item.assetId!==row.assetId).length?'<div class="cs-outfit-tries" title="'+esc(tr('outfitTries'))+'">'+row.tries.filter(item=>item.assetId!==row.assetId).map(item=>'<button type="button" data-cs-action="outfit-use" data-id="'+esc(row.id)+'" data-asset="'+esc(item.assetId)+'"'+(readOnly||busyNow?' disabled':'')+'><img src="'+esc(thumbUrl(item))+'" alt="" loading="lazy"></button>').join('')+'</div>':'')
+        +'<div class="cs-outfit-actions">'+(row.assetId&&!row.approved?button('outfit-keep',tr('outfitKeep'),{attributes:'data-id="'+esc(row.id)+'"',primary:true,disabled:readOnly||busyNow}):row.approved?button('outfit-unkeep',tr('outfitUnkeep'),{attributes:'data-id="'+esc(row.id)+'"',disabled:readOnly||busyNow}):'')
+        +button('outfit-again',tr('outfitAgain'),{attributes:'data-id="'+esc(row.id)+'"',disabled:readOnly||busyNow})+button('outfit-remove',tr('outfitRemove'),{attributes:'data-id="'+esc(row.id)+'"',className:'is-quiet',disabled:readOnly||busyNow})+'</div></div>';};
+    const bodyReady=['fullbody','front'].some(role=>draft.references?.[role]?.approved);
+    const outfitForm='<div class="cs-outfit-new"><strong>'+esc(tr('outfitNew'))+'</strong><input type="text" maxlength="60" data-cs-outfit-name placeholder="'+esc(tr('outfitNamePlaceholder'))+'" value="'+esc(outfitDraft.name)+'"'+(readOnly?' disabled':'')+'>'
+      +'<textarea rows="2" maxlength="300" data-cs-outfit-wear placeholder="'+esc(tr('outfitWearPlaceholder'))+'"'+(readOnly?' disabled':'')+'>'+esc(outfitDraft.wear)+'</textarea>'
+      +(bodyReady?'':'<p class="cs-muted">'+esc(tr('outfitNeedsBody'))+'</p>')+(outfitError?'<p class="cs-muted is-bad">'+esc(outfitError)+'</p>':'')
+      +button('outfit-make',tr('outfitMake'),{primary:true,iconName:'sparkles',disabled:readOnly||!bodyReady||outfitBusy('new')})+'</div>';
+    const outfits='<article class="cs-use-card cs-use-wide"><h4>'+esc(tr('outfitsTitle'))+'</h4><div class="cs-outfit-grid">'+(draft.outfits||[]).map(outfitCard).join('')+outfitForm+'</div><p class="cs-muted">'+esc(tr('outfitsHelp'))+'</p></article>';
     const places='<article class="cs-use-card cs-use-wide"><h4>'+esc(tr('placesTitle'))+'</h4>'+(live.length?'<div class="cs-place-grid">'+live.map(placeCard).join('')+'</div>':'<p class="cs-muted">'+esc(tr('placesEmpty'))+'</p>')+storedRows+'<p class="cs-muted">'+esc(tr('placesHelp'))+'</p></article>';
     // Their angle set and the two head-turn videos it was taken from (made on a canvas): a face turned toward someone is
     // drawn from, and checked against, the picture at its angle.
@@ -712,7 +740,7 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},openVideo,openIn
       :button('angles-make',tr(hasSet?'anglesRemake':'anglesMake'),{iconName:'sparkles',disabled:readOnly})+(hasSet?button('angles-side',tr('anglesLeftOnly'),{attributes:'data-value="left"',disabled:readOnly})+button('angles-side',tr('anglesRightOnly'),{attributes:'data-value="right"',disabled:readOnly}):''))
       +(job?.status==='failed'?'<p class="cs-muted is-bad">'+esc(job.error||tr('anglesFailed'))+'</p>':'')+(job?.status==='done'?'<p class="cs-muted">'+esc(tr('anglesDone',{count:job.made||0}))+'</p>':'')+'</div>';
     const angles='<article class="cs-use-card cs-use-wide"><h4>'+esc(tr('anglesTitle'))+(angleSet.data?.pictures?.length?' <small>'+angleSet.data.pictures.length+'</small>':'')+'</h4>'+(angleSet.data===undefined?'<p class="cs-muted">'+esc(tr('loading'))+'</p>':angleSet.data?.pictures?.length?'<div class="cs-angle-row">'+[...angleSet.data.pictures].sort((a,b)=>a.target-b.target).map(row=>'<figure><img src="'+esc(angleUrl(row.file))+'" alt="" loading="lazy"><figcaption>'+esc(angleLabel(row))+'</figcaption></figure>').join('')+'</div>'+(angleSet.data.videos?.length?'<h4>'+esc(tr('turnVideosTitle'))+'</h4><div class="cs-angle-videos">'+angleSet.data.videos.map(row=>'<video src="'+esc(angleUrl(row.file))+'" controls muted preload="metadata"></video>').join('')+'</div>':''):'<p class="cs-muted">'+esc(tr('anglesEmpty'))+'</p>')+'<p class="cs-muted">'+esc(tr('anglesHelp'))+'</p>'+angleActions+'</article>';
-    return '<section class="cs-step-view"><header class="cs-step-heading"><h3>'+esc(tr('stepVideo'))+'</h3></header><div class="cs-use-grid">'+angles+wear+go+voice+cover+places+used+'</div></section>';
+    return '<section class="cs-step-view"><header class="cs-step-heading"><h3>'+esc(tr('stepVideo'))+'</h3></header><div class="cs-use-grid">'+angles+wear+outfits+go+voice+cover+places+used+'</div></section>';
   }
   async function loadAngles(id){let data=null,job=null;try{const response=await fetcher('/api/canvas/angles/'+encodeURIComponent(id),{headers:{'X-AWIW-Request':'1'}});if(response.ok){const body=await response.json();data=body?.data||body;}}catch{}
     try{const response=await fetcher('/api/canvas/angles/'+encodeURIComponent(id)+'/job',{headers:{'X-AWIW-Request':'1'}});if(response.ok){const body=await response.json();job=body?.data||body;}}catch{}
@@ -1086,6 +1114,29 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},openVideo,openIn
       place.history=[{at:new Date().toISOString(),pictures:place.pictures},...place.history.filter((row,at)=>at!==index)].slice(0,6);place.pictures=entry.pictures;persist();paintResults();return;}
     if(name==='place-tall-remove'){const place=placeOf(node.dataset.id),picture=place?.pictures[Number(node.dataset.index)];if(!picture?.tall||!window.confirm(tr('placeTallRemoveAsk')))return;picture.tall=picture.tall.filter((row,at)=>at!==Number(node.dataset.tall));if(!picture.tall.length)delete picture.tall;persist();paintResults();return;}
     if(name==='place-crop-pick'){placePick=node.dataset.id?{id:node.dataset.id}:null;paintResults();return;}
+    // Scene outfits go through the server (the same route Canvas AI and MCP use): the shared collection is saved first and read
+    // back after, so this window and the server never hold two versions of the character.
+    if(['outfit-make','outfit-again','outfit-keep','outfit-unkeep','outfit-use','outfit-remove'].includes(name)){
+      const draft=current();if(!draft||readOnly)return;
+      const outfitId=node.dataset.id||'',base='/api/mcp-characters/characters/'+encodeURIComponent(draft.id)+'/outfits';
+      if(name==='outfit-remove'&&!window.confirm(tr('outfitRemoveAsk')))return;
+      let url=base+(outfitId?'/'+encodeURIComponent(outfitId):''),body={};
+      if(name==='outfit-make'){const wanted={name:outfitDraft.name.trim(),wear:outfitDraft.wear.trim()};if(!wanted.name||!wanted.wear){outfitError=tr('outfitsEmpty');paintResults();return;}url=base;body={...wanted,requestId:crypto.randomUUID(),environmentId:effectiveEnvironment(draft)};}
+      else if(name==='outfit-again'){const row=(draft.outfits||[]).find(item=>item.id===outfitId);if(!row)return;url=base;body={outfitId,name:row.name,wear:row.wear,requestId:crypto.randomUUID(),environmentId:effectiveEnvironment(draft)};}
+      else body=name==='outfit-keep'?{approved:true}:name==='outfit-unkeep'?{approved:false}:name==='outfit-use'?{use:node.dataset.asset}:{remove:true};
+      const key=draft.id+'|'+(outfitId||'new');outfitWork[key]=true;outfitError='';paintResults();
+      try{
+        clearTimeout(saveTimer);await sync.flush();
+        const response=await fetcher(url,{method:'POST',headers:{'X-AWIW-Request':'1','Content-Type':'application/json'},body:JSON.stringify(body)}),data=await response.json().catch(()=>null);
+        if(!response.ok)throw new Error(data?.error?.message||tr('generationFailed'));
+        if(name==='outfit-make')outfitDraft={name:'',wear:''};
+        const made=(data?.data||data)?.outfit;await sync.loadLatest({apply:true});
+        // A drawing outfit is read back until it has its picture (about 15 seconds).
+        if(made&&['outfit-make','outfit-again'].includes(name))void followOutfit(draft.id,made.id);
+      }catch(error){outfitError=error.message;}
+      finally{delete outfitWork[key];paintResults();}
+      return;
+    }
     if(name==='place-shape'||name==='place-crop-at'){const draft=current(),place=placeOf(node.dataset.id);if(!place)return;
       if(name==='place-shape'&&!window.confirm(tr('placeShapeAsk')))return;
       let body={do:'shape'};if(name==='place-crop-at'){const box=node.getBoundingClientRect(),x=Math.max(0,Math.min(1,(lastClickX-box.left)/box.width)),tall=place.pictures[Number(node.dataset.index)]?.tall||[];body={do:'crop',picture:Number(node.dataset.index)||0,x,n:tall.filter(row=>!/^(왼쪽|가운데|오른쪽|left|middle|right)$/i.test(row.label||'')).length+1};placePick=null;}
@@ -1236,6 +1287,8 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},openVideo,openIn
       }
       if(node.matches('[data-cs-overlay]')){void action('review-overlay-pick',node);return;}
       if((node.matches('[data-cs-place-name]')||node.matches('[data-cs-place-note]'))&&!readOnly){const named=node.matches('[data-cs-place-name]'),place=(current().places||[]).find(row=>row.id===(named?node.dataset.csPlaceName:node.dataset.csPlaceNote)),value=node.value.replace(/[\r\n]+/g,' ').trim().slice(0,named?80:600);if(place&&(!named||value)){place[named?'name':'note']=value;persist();}return;}
+      if(node.matches('[data-cs-outfit-name]')){outfitDraft.name=node.value;return;}
+      if(node.matches('[data-cs-outfit-wear]')){outfitDraft.wear=node.value;return;}
       if(node.matches('[data-cs-wear]')&&!readOnly){const wear=node.value.replace(/[\r\n]+/g,' ').trim().slice(0,300);if(wear)current().wear=wear;else delete current().wear;persist();return;}
       if(node.matches('[data-cs-input]')&&!current().canonicalId){let chosen=node.value;const range=NUMBER_FIELDS[node.dataset.csInput];if(range){const number=Math.round(Number(chosen));chosen=String(chosen.trim()&&Number.isFinite(number)?Math.min(range[1],Math.max(range[0],number)):current().appearance[node.dataset.csInput]);node.value=chosen;}current().appearance[node.dataset.csInput]=chosen;persist();paintEditableControls();}
       if(node.matches('[data-cs-recipe]')&&!current().canonicalId){current().candidateRecipeId=node.value;persist();paintEditableControls();}

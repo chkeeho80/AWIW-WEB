@@ -83,6 +83,20 @@ export function characterPlaces(value) {
 // takes those — each with where in it it lies (box: x, y, w, h as parts of the wide one) and what it shows. "source" is the
 // picture it was made from when that was not wide (an upright photo widened by drawing on to its sides).
 export const CHARACTER_PLACE_TALL = 6, CHARACTER_PLACE_HISTORY = 6;
+// Scene outfits: what this person wears in a given scene ("a white towel around the waist, wet hair, barefoot"), each with a
+// full-body picture of them in it made from their approved full-body view. The base views stay in swimwear; a shoot or a
+// realization picks an outfit so the video model dresses them from that picture. "tries" keeps the earlier takes to go back to;
+// "pending" is the generation being made (its request, to read back).
+export const CHARACTER_OUTFIT_LIMIT = 12, CHARACTER_OUTFIT_TRIES = 6;
+const outfitPicture = item => item && typeof item === 'object' && identifier(item.assetId) ? { assetId: item.assetId, ...(Number.isInteger(item.width) && item.width > 0 ? { width: item.width } : {}), ...(Number.isInteger(item.height) && item.height > 0 ? { height: item.height } : {}) } : null;
+export function characterOutfits(value) {
+  const seen = new Set();
+  return (Array.isArray(value) ? value : []).filter(row => row && typeof row === 'object' && identifier(row.id) && placeText(row.name, 60) && !seen.has(row.id) && seen.add(row.id)).slice(0, CHARACTER_OUTFIT_LIMIT)
+    .map(row => { const picture = outfitPicture(row), pending = row.pending && typeof row.pending === 'object' && /^[0-9a-f-]{36}$/.test(row.pending.requestId || '') && identifier(row.pending.environmentId) ? row.pending : null;
+      return { id: row.id, name: placeText(row.name, 60), wear: placeText(row.wear, 300), ...(picture || {}), ...(picture && row.approved === true ? { approved: true } : {}),
+        tries: (Array.isArray(row.tries) ? row.tries : []).map(outfitPicture).filter(Boolean).slice(-CHARACTER_OUTFIT_TRIES),
+        ...(pending ? { pending: { requestId: pending.requestId, environmentId: pending.environmentId, status: placeText(pending.status, 20) || 'running', ...(identifier(pending.nativeId) ? { nativeId: pending.nativeId } : {}), ...(identifier(pending.promptId) ? { promptId: pending.promptId } : {}), ...(placeText(pending.error, 300) ? { error: placeText(pending.error, 300) } : {}), createdAt: placeText(pending.createdAt, 40) } } : {}),
+        createdAt: placeText(row.createdAt, 40) }; }); }
 function placePictures(value) {
   const box = item => Array.isArray(item) && item.length === 4 && item.every(number => Number.isFinite(number) && number >= 0 && number <= 1) ? item.map(number => Math.round(number * 10000) / 10000) : null;
   return (Array.isArray(value) ? value : []).filter(item => item && typeof item === 'object' && identifier(item.assetId)).slice(0, CHARACTER_PLACE_PICTURES).map(item => ({ assetId: item.assetId,
@@ -337,6 +351,7 @@ export function normalizeCharacterDraft(value = {}) {
     // same rooms. Each has a name, a few pictures and a fixed description of what is true there ("a two-burner induction hob,
     // no gas; a black frying pan; a wooden board") — what a picture alone does not hold.
     ...(characterPlaces(value.places).length ? { places: characterPlaces(value.places) } : {}),
+    ...(characterOutfits(value.outfits).length ? { outfits: characterOutfits(value.outfits) } : {}),
     ...(referencePromptHistory ? { referencePromptHistory } : {}),
     ...(versionEdit !== undefined ? { versionEdit: { role: versionEdit.role, prompt: versionEdit.prompt } } : {}),
     ...(value.savedAt !== undefined ? { savedAt: value.savedAt } : {}), ...(value.deletedAt !== undefined ? { deletedAt: value.deletedAt } : {}) };
@@ -433,7 +448,7 @@ function collection(value, strict = false) {
   if (strict && Object.keys(value).some(key => !['items', 'activeId', 'openIds'].includes(key))) throw fail('Unknown collection field.');
   const items = value.items.map(item => {
     if (strict) {
-      if (!plain(item) || Object.keys(item).some(key => !['version', 'id', 'name', 'appearance', 'environmentId', 'candidateRecipeId', 'candidatePrompt', 'candidates', 'canonicalId', 'references', 'referenceHistory', 'generation', 'referenceGeneration', 'referencePrompts', 'referencePromptHistory', 'jobs', 'updatedAt', 'saveKind', 'savedAt', 'deletedAt', 'purgedAt', 'lifecycleVersion', 'parentId', 'sourceAssetIds', 'referenceBatch', 'versionEdit', 'covers', 'coverId', 'wear', 'voiceId', 'voice', 'places'].includes(key))) throw fail('Unknown character field.');
+      if (!plain(item) || Object.keys(item).some(key => !['version', 'id', 'name', 'appearance', 'environmentId', 'candidateRecipeId', 'candidatePrompt', 'candidates', 'canonicalId', 'references', 'referenceHistory', 'generation', 'referenceGeneration', 'referencePrompts', 'referencePromptHistory', 'jobs', 'updatedAt', 'saveKind', 'savedAt', 'deletedAt', 'purgedAt', 'lifecycleVersion', 'parentId', 'sourceAssetIds', 'referenceBatch', 'versionEdit', 'covers', 'coverId', 'wear', 'voiceId', 'voice', 'places', 'outfits'].includes(key))) throw fail('Unknown character field.');
       if (item.version !== 1 || !identifier(item.id)) throw fail('Invalid saved character identity.');
       if (!characterIsPurged(item)) appearance(item.appearance, true);
     }

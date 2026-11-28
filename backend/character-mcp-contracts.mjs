@@ -28,6 +28,10 @@ export const characterMcpSchemas=Object.freeze({
   asset:z.strictObject({characterId:id,assetId:id,role:z.enum(['candidate',...CHARACTER_REFERENCE_ROLES]),canonicalId:id.optional()}).refine(value=>value.role==='candidate'||Boolean(value.canonicalId),'Pin the current canonical face when replacing a reference.'),
   approve:z.strictObject({characterId:id,role,assetId:id,approved:z.boolean()}),
   edited:z.strictObject({characterId:id,assetId:id,role:z.enum(['canonical',...CHARACTER_REFERENCE_ROLES]),canonicalId:id,sourceAssetId:id,expectedLifecycleVersion:z.number().int().min(0).max(Number.MAX_SAFE_INTEGER),requestId,variantOf:id.optional()}),
+  // Scene outfits: make one (or a new take of one), read it back, and keep, rename, choose a take, or remove it.
+  outfit:z.strictObject({characterId:id,requestId,environmentId:id,outfitId:id.optional(),name:text(60).refine(value=>value.trim().length>0,'Name the outfit.'),wear:text(300).refine(value=>value.trim().length>0,'Describe the outfit.')}),
+  outfitGet:z.strictObject({characterId:id,outfitId:id}),
+  outfitSet:z.strictObject({characterId:id,outfitId:id,name:text(60).optional(),wear:text(300).optional(),approved:z.boolean().optional(),use:id.optional(),remove:z.literal(true).optional()}),
   lifecycle:z.strictObject({revision:z.number().int().min(0).max(Number.MAX_SAFE_INTEGER),characterId:id,action:z.enum(['trash','restore','purge'])}),
 });
 export const parseCharacterMcp=(name,value)=>{try{return characterMcpSchemas[name].parse(value);}catch{throw Object.assign(new Error('Read the exact Character tool schema and use bounded character, asset and request IDs.'),{statusCode:400,code:'CHARACTER_MCP_INPUT_INVALID'});}};

@@ -180,6 +180,8 @@ export async function createCharacterStudioService({ dataDir, referenceMutation 
       // The pictures of a character's own places are in use for as long as the character names them.
       // Its display pictures too.
       for (const cover of Array.isArray(retained.covers) ? retained.covers : []) if (typeof cover?.assetId === 'string' && cover.assetId) assetIds.add(cover.assetId);
+      // Its scene outfits (the chosen picture and the earlier takes kept to go back to).
+      for (const outfit of Array.isArray(retained.outfits) ? retained.outfits : []) for (const id of [outfit?.assetId, ...(Array.isArray(outfit?.tries) ? outfit.tries.map(row => row?.assetId) : [])]) if (typeof id === 'string' && id) assetIds.add(id);
       // (The wide picture, what it was made from, its upright parts, and the earlier versions kept to go back to.)
       for (const place of Array.isArray(retained.places) ? retained.places : []) for (const version of [{ pictures: place?.pictures }, ...(Array.isArray(place?.history) ? place.history : [])])
         for (const picture of Array.isArray(version?.pictures) ? version.pictures : []) for (const id of [picture?.assetId, picture?.source, ...(Array.isArray(picture?.tall) ? picture.tall.map(row => row?.assetId) : [])]) if (typeof id === 'string' && id) assetIds.add(id);
