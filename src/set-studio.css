@@ -353,3 +353,4 @@ button.ss-card:hover{border-color:var(--border-strong)}
 .tk .tk-stage{justify-content:flex-start}
 .tk-open .rz-pics{grid-template-columns:repeat(auto-fill,minmax(52px,1fr))}
 .tk-open .rz-pic img{aspect-ratio:3/4}
+.tk-shots-more{margin-top:6px;font-size:12.5px}

@@ -259,7 +259,9 @@ export function createRealizePanel({e,t,fileUrl,signal,repaint}){
     if(s.error&&!s.characters)return '<aside class="ss-panel tk-side" data-rz-side><h3>'+t('실사화','Make it real')+'</h3><p class="ss-error">'+e(s.error)+'</p>'+meta+'</aside>';
     if(!s.characters)return '<aside class="ss-panel tk-side" data-rz-side><h3>'+t('실사화','Make it real')+'</h3><p class="ss-empty">'+t('준비 중…','Loading…')+'</p>'+meta+'</aside>';
     const notReady=s.engineError?'<p class="sh-caution">'+e(t('영상 엔진(ComfyUI)에 아직 연결되지 않았어요. 켜지면 저절로 다시 확인해요.','The video engine (ComfyUI) is not reachable yet; it is checked again on its own.'))+'</p>':s.ready===false?'<p class="sh-caution">'+e(t('FastH3 참조 생성 모델이 준비되지 않았어요. 만들기 › 영상에서 확인해 주세요.','The FastH3 reference model is not ready. Check Create › Video.'))+'</p>':'';
-    const cams='<div class="tk-cams">'+CAMS().map(([v,l,d])=>'<button type="button" class="tk-cam'+(s.camera===v?' is-on':'')+'" data-rz-camera="'+v+'"><b>'+e(l)+'</b><small>'+e(d)+'</small></button>').join('')+'</div>';
+    // Four shots show at once; more fold under 'more shots', and the chosen one always stays in view.
+    const all=CAMS(),chosenAt=all.findIndex(c=>c[0]===s.camera),shown=s.shotsOpen||all.length<=4?all:chosenAt>=4?[...all.slice(0,3),all[chosenAt]]:all.slice(0,4);
+    const cams='<div class="tk-cams">'+shown.map(([v,l,d])=>'<button type="button" class="tk-cam'+(s.camera===v?' is-on':'')+'" data-rz-camera="'+v+'"><b>'+e(l)+'</b><small>'+e(d)+'</small></button>').join('')+'</div>'+(all.length>4?'<button type="button" class="ss-link tk-shots-more" data-rz-shots>'+(s.shotsOpen?t('샷 접기','Fewer shots'):t('샷 더 보기','More shots')+' ('+(all.length-4)+')')+'</button>':'');
     const who=s.characters.find(c=>c.id===s.characterId),open=s.castOpen||!who;
     const avatar=c=>c?.canonical?.thumbnailUrl?'<img alt="" src="'+e(c.canonical.thumbnailUrl)+'">':'<i aria-hidden="true"></i>';
     const pic=(p,kind)=>'<button type="button" class="rz-pic'+((kind==='full'?s.fullId:s.faceId)===p.assetId?' is-on':'')+'" data-rz-'+kind+'="'+e(p.assetId)+'"><img alt="" src="'+e(p.thumbnailUrl)+'"><span>'+e(p.role||'')+'</span></button>';
@@ -292,6 +294,7 @@ export function createRealizePanel({e,t,fileUrl,signal,repaint}){
   const parts=(take,x,meta)=>({monitor:monitor(take,x),info:caption(take,x),strip:strip(take,x),side:side(take,meta)});
   function click(el,take){
     if(el.dataset.rzPick){s.selected=el.dataset.rzPick;repaint();return true;}
+    if(el.hasAttribute('data-rz-shots')){s.shotsOpen=!s.shotsOpen;repaint();return true;}
     if(el.hasAttribute('data-rz-cast')){s.castOpen=!s.castOpen;repaint();return true;}
     if(el.dataset.rzMore){s[el.dataset.rzMore+'Open']=!s[el.dataset.rzMore+'Open'];repaint();return true;}
     if(el.dataset.rzCharacter){pickCharacter(el.dataset.rzCharacter);return true;}
