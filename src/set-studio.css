@@ -158,6 +158,7 @@ button.ss-card:hover{border-color:var(--border-strong)}
 .sh-pin circle{stroke:#111;stroke-width:4}
 .sh-pin.is-start circle{fill:#fff}
 .sh-pin.is-seat circle{fill:var(--action-fill,#d4f25a)}
+.sh-pin.is-partner circle{fill:#8fb8ff}
 .sh-pin text{fill:#fff;font:700 26px var(--font-ui,sans-serif);paint-order:stroke;stroke:#111;stroke-width:6px}
 .sh-plan-bar{display:flex;align-items:center;gap:12px}
 .sh-hint{flex:1;font-size:13.5px;font-weight:600}
@@ -220,6 +221,7 @@ button.ss-card:hover{border-color:var(--border-strong)}
 .rz-clip span{display:block;overflow:hidden;padding:4px 7px;font-size:11.5px;text-overflow:ellipsis;white-space:nowrap}
 .rz-prompt{width:100%;min-height:96px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface-2);color:var(--ink);font:12.5px/1.55 var(--font-ui,inherit);resize:vertical}
 .rz-row>div>small,.rz-acting>small{color:var(--subtle);font-size:12px}
+.rz-row>div>strong+small{display:block;margin-top:4px}
 
 /* Acting bible */
 .ab{display:flex;flex-direction:column;gap:14px}

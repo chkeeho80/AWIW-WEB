@@ -37,8 +37,18 @@ export const stageProfile=z.strictObject({
   // The character the realization should dress the mannequin as (a Character Studio id).
   characterId:z.string().regex(/^[A-Za-z0-9_-]{1,120}$/).optional(),
   // Full 1080p wide and close films of the stand-in (about ten minutes); the default is key-moment stills.
-  films:z.boolean().optional()
-}).refine(v=>{const d=Math.hypot(v.start[0]-v.seat[0],v.start[1]-v.seat[1]);return d>=.8&&d<=4.2;},{message:'Place the start between 0.8 and 4.2 metres from the seat.'});
+  films:z.boolean().optional(),
+  // A second person who is already there for the whole shot (seated or standing still): marked by a
+  // still gray pillar in the blocking guide and drawn as that character by the realization. Two people
+  // moving at once is not supported yet (not tested with the video model).
+  partner:z.strictObject({
+    characterId:z.string().regex(/^[A-Za-z0-9_-]{1,120}$/).optional(),
+    at:z.tuple([metres,metres]),
+    pose:z.enum(['sit','stand']).default('sit'),
+    height:finite.min(1.5).max(2.12).default(1.8)
+  }).optional()
+}).refine(v=>{const d=Math.hypot(v.start[0]-v.seat[0],v.start[1]-v.seat[1]);return d>=.8&&d<=4.2;},{message:'Place the start between 0.8 and 4.2 metres from the seat.'})
+  .refine(v=>!v.partner||Math.hypot(v.partner.at[0]-v.seat[0],v.partner.at[1]-v.seat[1])>=.45,{message:'Keep the second person at least 0.45 m from the seat.'});
 export function validateActorInput(schema,input){
   const parsed=schema.safeParse(input);
   if(!parsed.success)throw Object.assign(Error(parsed.error.issues.map(i=>i.path.join('.')+' '+i.message).join(' / ')),{statusCode:400});

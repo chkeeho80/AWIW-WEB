@@ -43,6 +43,8 @@ export function createRealizePanel({e,t,fileUrl,signal,repaint}){
   // outside the close frame). A still is far lighter than a second video, which overflowed 32 GB.
   const isClose=()=>s.camera==='close';
   function defaultPrompt(){
+    // A two-person shoot: the server writes the direction once the guide has measured each person's side.
+    if(s.pair)return '';
     const who=s.characters?.find(c=>c.id===s.characterId)?.name||'the character';
     const actingTag='<Video 2>';
     const room=isClose()
@@ -87,7 +89,7 @@ export function createRealizePanel({e,t,fileUrl,signal,repaint}){
     s.busy=true;s.error='';s.step=t('실사화를 시작하는 중…','Starting…');repaint();
     try{
       await call('/api/blender-houses/'+encodeURIComponent(take.id)+'/realize',{signal,body:{camera:s.camera,characterId:s.characterId,fullAssetId:s.fullId,faceAssetId:s.faceId,
-        ...(s.acting?{actingAssetId:s.acting.id}:{}),...(s.promptEdited?{prompt:s.prompt.trim()}:{}),...(s.env?{environmentId:s.env}:{})}});
+        ...(s.acting?{actingAssetId:s.acting.id}:{}),...(s.promptEdited&&s.prompt.trim()?{prompt:s.prompt.trim()}:{}),...(s.env?{environmentId:s.env}:{})}});
       await loadRecords();
     }catch(err){if(!signal.aborted)s.error=err.message;}
     finally{s.busy=false;s.step='';repaint();refresh();}
@@ -95,6 +97,7 @@ export function createRealizePanel({e,t,fileUrl,signal,repaint}){
   // Records come from the server; upscale state and the draft/finished toggle stay in this browser.
   async function loadRecords(){
     const data=await call('/api/blender-houses/'+encodeURIComponent(s.takeId)+'/realize',{signal});
+    const wasPair=Boolean(s.pair);s.pair=data.pair||null;if(Boolean(s.pair)!==wasPair&&!s.promptEdited)s.prompt=defaultPrompt();
     const local=read()[s.takeId]||[];
     const rows=(data.records||[]).map(r=>{const id=r.promptId||'pending:'+r.id,old=local.find(x=>x.id===id)||{};
       return {...old,id,recordId:r.id,env:r.env,camera:r.camera,character:r.character,step:r.step,error:r.error,createdAt:r.createdAt};});
@@ -190,7 +193,11 @@ export function createRealizePanel({e,t,fileUrl,signal,repaint}){
       '<div class="rz-search"><input data-rz-query value="'+e(s.actingQuery)+'" placeholder="'+e(t('자산의 영상에서 찾기 (예: walk, 걷기)','Search Assets videos (e.g. walk)'))+'"><button type="button" class="button" data-rz-search>'+t('찾기','Search')+'</button><button type="button" class="button" data-rz-bible>'+t('연기 바이블','Acting bible')+'</button></div>'+
       (s.actingResults?'<div class="rz-results">'+(s.actingResults.length?s.actingResults.map(v=>'<button type="button" class="rz-clip" data-rz-acting="'+e(v.id)+'"><img alt="" loading="lazy" src="'+e('/api/gallery/images/'+encodeURIComponent(v.id)+'/thumbnail')+'"><span>'+e(v.name)+'</span></button>').join(''):'<span class="ss-empty">'+t('찾은 영상이 없어요.','No videos found.')+'</span>')+'</div>':'')+
       '<small>'+e(t('연기 바이블 버튼을 누르면 모아 둔 연기가 나와요. 회색 배경에서 전신으로 한 동작만 하는 짧은 영상이 가장 좋아요.','The Acting bible button lists the clips you kept. A short full-body clip of one action on a plain background works best.'))+'</small></div></div>';
-    const prompt='<div class="rz-row"><span>'+t('지시','Direction')+'</span><div><textarea class="rz-prompt" data-rz-prompt rows="5">'+e(s.prompt)+'</textarea><small>'+e(t(isClose()?'<Picture 1> 전신, <Picture 2> 얼굴, <Picture 3> 방 전체 지도, <Video 1> 카메라가 배우를 따라가는 빈 세트, <Video 2> 연기 영상이에요.':'<Picture 1> 전신, <Picture 2> 얼굴, <Video 1> 빈 세트와 동선 기둥, <Video 2> 연기 영상이에요. 동선은 촬영에서 정한 대로 기둥이 알려줘요.',isClose()?'<Picture 1> full body, <Picture 2> face, <Picture 3> the whole-room map, <Video 1> the camera’s empty set, <Video 2> acting.':'<Picture 1> is the full body, <Picture 2> the face, <Video 1> the empty set, <Video 2> the acting clip. Edit the text to change the blocking.'))+'</small></div></div>';
+    const partnerName=s.pair?(s.characters.find(c=>c.id===s.pair.characterId)?.name||t('정하지 않음','not chosen')):'';
+    const pairRow=s.pair?'<div class="rz-row"><span>'+t('함께','Also there')+'</span><div><strong>'+e(partnerName)+'</strong> · '+e(s.pair.pose==='stand'?t('서 있음','standing'):t('앉아 있음','seated'))+
+      '<small>'+e(t('두 사람 촬영이에요. 사진은 한 사람당 1장(와이드는 전신, 클로즈업은 얼굴)만 넣고, 화면 왼쪽·오른쪽 자리로 두 사람을 구분하는 지시문을 앱이 자동으로 써요. 클로즈업에 함께 있는 사람이 안 나오면 한 사람 장면으로 만들어요.','A two-person shoot: one picture each (full body for wide, face for close) and the app writes the direction naming them by side of the frame. If the second person is not in the close-up, it is made as one person.'))+'</small>'+
+      (!s.pair.characterId?'<p class="sh-caution">'+e(t('함께 있는 사람의 캐릭터가 정해지지 않았어요. 새 촬영에서 골라 주세요.','The second person has no character; choose one in a new shoot.'))+'</p>':'')+'</div></div>':'';
+    const prompt=pairRow+'<div class="rz-row"><span>'+t('지시','Direction')+'</span><div><textarea class="rz-prompt" data-rz-prompt rows="5"'+(s.pair?' placeholder="'+e(t('비워 두면 앱이 두 사람 지시문을 자동으로 써요. 직접 쓰면 그대로 써요.','Leave empty and the app writes the two-person direction; anything written here is used as is.'))+'"':'')+'>'+e(s.prompt)+'</textarea><small>'+e(s.pair?t('<Picture 1> 걸어오는 사람, <Picture 2> 처음부터 있는 사람'+(isClose()?', <Picture 3> 방 전체 지도':'')+', <Video 1> '+(isClose()?'카메라의 빈 세트':'빈 세트와 두 기둥')+'이에요.','<Picture 1> the man who walks in, <Picture 2> the man already there'+(isClose()?', <Picture 3> the whole-room map':'')+', <Video 1> '+(isClose()?'the camera’s empty set':'the empty set with two pillars')+'.'):t(isClose()?'<Picture 1> 전신, <Picture 2> 얼굴, <Picture 3> 방 전체 지도, <Video 1> 카메라가 배우를 따라가는 빈 세트, <Video 2> 연기 영상이에요.':'<Picture 1> 전신, <Picture 2> 얼굴, <Video 1> 빈 세트와 동선 기둥, <Video 2> 연기 영상이에요. 동선은 촬영에서 정한 대로 기둥이 알려줘요.',isClose()?'<Picture 1> full body, <Picture 2> face, <Picture 3> the whole-room map, <Video 1> the camera’s empty set, <Video 2> acting.':'<Picture 1> is the full body, <Picture 2> the face, <Video 1> the empty set, <Video 2> the acting clip. Edit the text to change the blocking.'))+'</small></div></div>';
     const go='<div class="rz-go"><span class="rz-step">'+e(s.step||t('8초 · 832×544 초안 · 처음엔 동선 안내 영상 3~4분 + 생성 3~5분','8 s · 832×544 draft · first the blocking guide (3–4 min), then 3–5 min to generate'))+'</span><button type="button" class="button is-primary" data-rz-start'+(s.fullId&&!s.busy&&s.ready!==false?'':' disabled')+'>'+t('실사화 시작','Make it real')+'</button></div>';
     const results=s.jobs.map(row=>{
       const job=s.status[row.id]||{},done=['complete','completed'].includes(job.status),failed=FINAL.includes(job.status)&&!done;

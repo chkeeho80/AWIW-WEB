@@ -15,7 +15,9 @@ const remember=(id,value)=>{try{const all=castMemory();all[id]=value;localStorag
 
 export function createShootDesigner({e,t,api,fileUrl,thumbFor,signal,repaint,onFilmed}){
   const s={setId:'',actorId:'',plan:null,planState:'idle',points:{},name:'',requestId:crypto.randomUUID(),sending:false,error:'',
-    characters:null,characterId:'',physique:'athletic',heightCm:182,presets:[]};
+    characters:null,characterId:'',physique:'athletic',heightCm:182,presets:[],
+    // A second person who is there the whole shot (seated or standing still); placed after the blocking.
+    partner:{on:false,characterId:'',pose:'sit',heightCm:180}};
   let pollTimer=0;
 
   function open({setId=''}){
@@ -57,7 +59,11 @@ export function createShootDesigner({e,t,api,fileUrl,thumbFor,signal,repaint,onF
   }
   const dist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
   function checks(){
-    const {start,seat,face}=s.points,out=[];
+    const {start,seat,face,partner}=s.points,out=[];
+    if(partner&&s.partner.on){const h=heightAt(partner);
+      if(s.partner.pose==='sit'&&(h===null||h<.2||h>.85))out.push(t('함께 있는 사람이 앉을 곳은 높이 20~85cm의 의자나 소파 위여야 해요'+(h!=null?' (지금 '+Math.round(h*100)+'cm)':'')+'.','The second person must sit on a chair or sofa 20–85 cm high'+(h!=null?' (here '+Math.round(h*100)+' cm)':'')+'.'));
+      if(s.partner.pose==='stand'&&!walkable(partner))out.push(t('함께 있는 사람이 설 곳은 가구가 없는 바닥이어야 해요.','The second person must stand on open floor.'));
+      if(seat&&dist(seat,partner)<.45)out.push(t('함께 있는 사람은 앉을 곳에서 45cm 이상 떨어져야 해요.','Keep the second person at least 45 cm from the seat.'));}
     if(start){const h=heightAt(start);if(h===null||h>.15)out.push(t('출발점은 가구가 없는 바닥이어야 해요.','The start must be open floor.'));}
     if(seat){const h=heightAt(seat);if(h===null||h<.2||h>.85)out.push(t('앉을 곳은 높이 20~85cm의 의자나 소파 위여야 해요'+(h!=null?' (지금 '+Math.round(h*100)+'cm)':'')+'.','The seat must be a chair or sofa 20–85 cm high'+(h!=null?' (here '+Math.round(h*100)+' cm)':'')+'.'));}
     if(start&&seat){const d=dist(start,seat);if(d<.8||d>4.2)out.push(t('출발점과 앉을 곳 사이는 0.8~4.2m여야 해요 (지금 '+d.toFixed(2)+'m).','Keep the start 0.8–4.2 m from the seat (now '+d.toFixed(2)+' m).'));}
@@ -116,11 +122,13 @@ export function createShootDesigner({e,t,api,fileUrl,thumbFor,signal,repaint,onF
     // The stand-in is a mannequin: expression and speech belong to the realization prompt.
     const out={actorId:standIn()?.id,setId:s.setId,start:start.map(round),seat:[...seat.map(round),round(heightAt(seat))],heading:round(heading),sitAt:round(sitAt),look:'mannequin',height:s.heightCm/100,...(s.characterId?{characterId:s.characterId}:{})};
     if(r?.via)out.via=r.via;
+    if(s.partner.on&&s.points.partner)out.partner={at:s.points.partner.map(round),pose:s.partner.pose,height:s.partner.heightCm/100,...(s.partner.characterId?{characterId:s.partner.characterId}:{})};
     return out;
   }
   const round=n=>Math.round(n*100)/100;
-  const next=()=>!s.points.start?'start':!s.points.seat?'seat':!s.points.face?'face':null;
-  const ready=()=>Boolean(s.setId&&standIn()&&s.heightCm>=150&&s.heightCm<=212&&s.plan&&!next()&&!checks().length);
+  const next=()=>!s.points.start?'start':!s.points.seat?'seat':!s.points.face?'face':s.partner.on&&!s.points.partner?'partner':null;
+  // A second person needs a character: the realization draws them from its picture.
+  const ready=()=>Boolean(s.setId&&standIn()&&s.heightCm>=150&&s.heightCm<=212&&s.plan&&!next()&&!checks().length&&(!s.partner.on||s.partner.characterId&&s.partner.heightCm>=150&&s.partner.heightCm<=212));
 
   // ---------- render ----------
   function option(item,on,attr){
@@ -138,7 +146,8 @@ export function createShootDesigner({e,t,api,fileUrl,thumbFor,signal,repaint,onF
     if(seat&&face){const a=toImage(seat),b=toImage(face);marks+='<line class="sh-face" x1="'+a[0]+'" y1="'+a[1]+'" x2="'+b[0]+'" y2="'+b[1]+'" marker-end="url(#sh-arrow)"/>';}
     if(start)marks+=pin(start,t('출발','Start'),'is-start');
     if(seat)marks+=pin(seat,t('앉기','Sit'),'is-seat');
-    const step=next(),hint={start:t('① 배우가 출발할 바닥을 클릭하세요','① Click the floor where the actor starts'),seat:t('② 앉을 의자나 소파를 클릭하세요','② Click the chair or sofa to sit on'),face:t('③ 앉아서 바라볼 쪽을 클릭하세요','③ Click where the seated actor faces')}[step]||t('동선이 정해졌어요. 다시 찍으려면 지우기를 누르세요.','Blocking set. Use Clear to start over.');
+    if(s.partner.on&&s.points.partner)marks+=pin(s.points.partner,t('함께','With'),'is-partner');
+    const step=next(),hint={start:t('① 배우가 출발할 바닥을 클릭하세요','① Click the floor where the actor starts'),seat:t('② 앉을 의자나 소파를 클릭하세요','② Click the chair or sofa to sit on'),face:t('③ 앉아서 바라볼 쪽을 클릭하세요','③ Click where the seated actor faces'),partner:s.partner.pose==='stand'?t('④ 함께 있는 사람이 서 있을 바닥을 클릭하세요','④ Click the floor where the second person stands'):t('④ 함께 있는 사람이 앉아 있을 의자나 소파를 클릭하세요','④ Click the chair or sofa where the second person sits')}[step]||t('동선이 정해졌어요. 다시 찍으려면 지우기를 누르세요.','Blocking set. Use Clear to start over.');
     return '<div class="sh-plan"><div class="sh-plan-frame"><div class="sh-plan-box" style="--r:'+(w/h)+'"><img alt="" src="'+e(fileUrl(s.setId,'plan.png'))+'">'+
       '<svg viewBox="0 0 '+w+' '+h+'" data-plan-click><defs><marker id="sh-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z"/></marker></defs>'+marks+'</svg></div></div>'+
       '<div class="sh-plan-bar"><span class="sh-hint">'+e(hint)+'</span><button type="button" class="button" data-shoot="clear"'+(start?'':' disabled')+'>'+t('지우기','Clear')+'</button></div></div>';
@@ -152,6 +161,7 @@ export function createShootDesigner({e,t,api,fileUrl,thumbFor,signal,repaint,onF
       '<div class="sh"><div class="sh-steps">'+
         '<section><h3><b>1</b>'+t('어디서','Where')+'</h3><div class="sh-opts">'+(places.length?places.map(p=>option(p,p.id===s.setId,'data-shoot-set')).join(''):'<p class="ss-empty">'+t('준비된 장소가 없어요.','No finished places.')+'</p>')+'</div></section>'+
         '<section><h3><b>2</b>'+t('누가','Who')+'</h3>'+castView()+'</section>'+
+        '<section><h3><b>+</b>'+t('함께 있는 사람','Also there')+'</h3>'+partnerView()+'</section>'+
         '<section><h3><b>3</b>'+t('동선','Blocking')+'</h3><p class="sh-note">'+e(t('오른쪽 평면도에서 출발 → 앉을 곳 → 바라볼 쪽 순서로 클릭해요. 걷기·돌기·앉기 동작은 실제 모션 캡처로 자동으로 이어져요.','Click start → seat → facing on the plan. Walking, turning and sitting come from real motion capture.'))+'</p>'+
           (d?'<p class="sh-note">'+e(t('걷는 거리 '+d.toFixed(1)+'m · 약 '+Math.round(1.4+d/WALK_SPEED)+'초에 앉아요','Walk '+d.toFixed(1)+' m · sits at about '+Math.round(1.4+d/WALK_SPEED)+' s'))+'</p>':'')+
           problems.map(p=>'<p class="ss-error">'+e(p)+'</p>').join('')+(s.plan?cautions():[]).map(p=>'<p class="sh-caution">'+e(p)+'</p>').join('')+(s.plan?notes():[]).map(p=>'<p class="sh-note sh-ok">'+e(p)+'</p>').join('')+'</section>'+
@@ -172,12 +182,29 @@ export function createShootDesigner({e,t,api,fileUrl,thumbFor,signal,repaint,onF
       '<div class="sh-cast-row"><span>'+t('키','Height')+'</span><label class="sh-height"><input type="number" min="150" max="212" step="1" data-shoot-height value="'+s.heightCm+'"> cm</label></div>'+
       '<p class="sh-note">'+e(t('촬영에는 회색 마네킹이 서요. 캐릭터는 실사화할 때 사진으로 입혀지고, 고른 체형과 키는 이 캐릭터에 기억돼요.','A gray mannequin stands in for the shoot. The character is put on from pictures at realization; the body type and height are remembered for this character.'))+'</p></div>';
   }
+  // The second person: who, seated or standing, height. Where comes from the plan (step ④).
+  function partnerView(){
+    const p=s.partner,chip=(on,attr,value,label)=>'<button type="button" class="ss-chip'+(on?' is-on':'')+'" '+attr+'="'+value+'">'+e(label)+'</button>';
+    const toggle='<div class="rz-chips">'+chip(!p.on,'data-shoot-partner','off',t('없음','None'))+chip(p.on,'data-shoot-partner','on',t('한 명 더','One more person'))+'</div>';
+    if(!p.on)return '<div class="sh-cast">'+toggle+'<p class="sh-note">'+e(t('걸어오는 사람 말고, 처음부터 그 자리에 앉아 있거나 서 있는 사람을 한 명 더 둘 수 있어요.','Add one more person who is already seated or standing there from the start.'))+'</p></div>';
+    const person=c=>'<button type="button" class="rz-char'+(c.id===p.characterId?' is-on':'')+'" data-shoot-partner-character="'+e(c.id)+'">'+(c.canonical?.thumbnailUrl?'<img alt="" src="'+e(c.canonical.thumbnailUrl)+'">':'')+e(c.name)+'</button>';
+    const people=s.characters===null?'<span class="ss-empty">'+t('불러오는 중…','Loading…')+'</span>':s.characters.filter(c=>c.id!==s.characterId).map(person).join('');
+    return '<div class="sh-cast">'+toggle+
+      '<div class="sh-cast-row"><span>'+t('캐릭터','Character')+'</span><div class="rz-chips">'+people+'</div></div>'+
+      '<div class="sh-cast-row"><span>'+t('자세','Pose')+'</span><div class="rz-chips">'+chip(p.pose==='sit','data-shoot-partner-pose','sit',t('앉아 있음','Seated'))+chip(p.pose==='stand','data-shoot-partner-pose','stand',t('서 있음','Standing'))+'</div></div>'+
+      '<div class="sh-cast-row"><span>'+t('키','Height')+'</span><label class="sh-height"><input type="number" min="150" max="212" step="1" data-shoot-partner-height value="'+p.heightCm+'"> cm</label></div>'+
+      (!p.characterId?'<p class="sh-caution">'+e(t('함께 있는 사람의 캐릭터를 골라 주세요. 실사화할 때 그 사진으로 그려져요.','Choose the second person\'s character; the realization draws them from its picture.'))+'</p>':'')+
+      '<p class="sh-note">'+e(t('촬영 안내 영상에는 회색 기둥이 하나 더, 그 자리에 가만히 서 있어요. 실사화는 화면 왼쪽·오른쪽 자리로 두 사람을 구분해요.','The blocking guide shows a second gray pillar standing still there; the realization tells the two apart by their side of the frame.'))+'</p></div>';
+  }
   // ---------- events ----------
   function click(el,ev){
     if(el.dataset.shootSet!==undefined){s.setId=el.dataset.shootSet;s.points={};loadPlan();return true;}
     if(el.dataset.shootCharacter!==undefined){cast(el.dataset.shootCharacter);return true;}
     if(el.dataset.shootPhysique){s.physique=el.dataset.shootPhysique;if(s.characterId)remember(s.characterId,{physique:s.physique,heightCm:s.heightCm});s.requestId=crypto.randomUUID();repaint();return true;}
     if(el.dataset.shoot==='clear'){s.points={};s.requestId=crypto.randomUUID();repaint();return true;}
+    if(el.dataset.shootPartner){s.partner.on=el.dataset.shootPartner==='on';if(!s.partner.on)delete s.points.partner;s.requestId=crypto.randomUUID();repaint();return true;}
+    if(el.dataset.shootPartnerCharacter!==undefined){s.partner.characterId=el.dataset.shootPartnerCharacter;const known=castMemory()[s.partner.characterId];if(known)s.partner.heightCm=known.heightCm;s.requestId=crypto.randomUUID();repaint();return true;}
+    if(el.dataset.shootPartnerPose){s.partner.pose=el.dataset.shootPartnerPose;delete s.points.partner;s.requestId=crypto.randomUUID();repaint();return true;}
     if(el.dataset.shoot==='film'){film();return true;}
     return false;
   }
@@ -189,6 +216,7 @@ export function createShootDesigner({e,t,api,fileUrl,thumbFor,signal,repaint,onF
   }
   function input(target){
     if(target.matches('[data-shoot-height]')){const v=Math.round(Number(target.value));if(v>=150&&v<=212){s.heightCm=v;if(s.characterId)remember(s.characterId,{physique:s.physique,heightCm:v});s.requestId=crypto.randomUUID();}const go=target.closest('.sh')?.querySelector('[data-shoot="film"]');if(go)go.disabled=!(ready()&&s.name.trim()&&!s.sending);return true;}
+    if(target.matches('[data-shoot-partner-height]')){const v=Math.round(Number(target.value));if(v>=150&&v<=212){s.partner.heightCm=v;s.requestId=crypto.randomUUID();}const go=target.closest('.sh')?.querySelector('[data-shoot="film"]');if(go)go.disabled=!(ready()&&s.name.trim()&&!s.sending);return true;}
     if(target.matches('[data-shoot-name]')){s.name=target.value;s.requestId=crypto.randomUUID();const go=target.closest('.sh')?.querySelector('[data-shoot="film"]');if(go)go.disabled=!(ready()&&s.name.trim()&&!s.sending);return true;}return false;}
   async function film(){
     if(!ready()||!s.name.trim()||s.sending)return;
