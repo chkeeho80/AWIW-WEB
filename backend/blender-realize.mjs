@@ -73,6 +73,15 @@ export function realizeFollowTwoPrompt({walker = 'the first man', partner = 'the
     'MAN A and MAN B are two clearly different people; never mix or swap their faces or hair. Both move like real people: a natural relaxed walk, a smooth natural sit, small natural head turns and glances. Real skin, real hair and real clothes; no gray shape anywhere. No cuts, no dialogue, no new objects.';
 }
 
+// The shots a take can be realized with. A new directed shot is one more entry here (with its guide and
+// prompt); the Set studio screen draws whatever this list holds, and Canvas AI and MCP read it too.
+export const TAKE_SHOTS = [
+  {id: 'wide', ko: '와이드', en: 'Wide', noteKo: '방 전체를 고정해서 찍어요', noteEn: 'A fixed view of the whole room', minutes: '4–6'},
+  {id: 'close', ko: '따라가기', en: 'Follow', noteKo: '걸어오는 사람 곁에서 같이 움직여요', noteEn: 'Moves alongside the walker', minutes: '5–8'},
+  {id: 'two', ko: '따라가다 투샷', en: 'Follow to two-shot', noteKo: '따라가다가 두 사람 가슴 위 투샷으로 끝나요', noteEn: 'Follows him, then ends on a chest-up two-shot', minutes: '6–9', seatedPartner: true}
+];
+export const shotsFor = row => TAKE_SHOTS.filter(shot => !shot.seatedPartner || (row.author?.partner && row.author.partner.pose !== 'stand'));
+
 // Picks the full-body and face pictures of a Character Studio character, as the Set studio does.
 export function characterPictures(detail) {
   const pictures = [detail?.canonical, ...(detail?.approved || [])].filter(p => p?.assetId && p.available !== false)
@@ -227,10 +236,10 @@ export function createRealizer({directory, self, ffmpegPath, run, video, charact
     if (method === 'GET') {
       // A two-person shoot shows the pair direction (with the sides once the wide guide has measured them).
       const pair = row.author?.partner;
-      if (!pair) return {data: {records: await list(row), prompt: {wide: realizePrompt({camera: 'wide'}), close: realizePrompt({camera: 'close'})}}};
+      if (!pair) return {data: {records: await list(row), cameras: shotsFor(row), prompt: {wide: realizePrompt({camera: 'wide'}), close: realizePrompt({camera: 'close'})}}};
       const screens = JSON.parse(await readFile(join(directory, row.id, 'model', 'screens.json'), 'utf8').catch(() => '{}'))?.cameras || {};
       const pairFor = camera => realizePairPrompt({camera, pose: pair.pose, ...(([walkerSide, partnerSide]) => ({walkerSide, partnerSide}))(pairSides(screens[camera]?.walker_end, screens[camera]?.partner_end || screens[camera]?.partner_start))});
-      return {data: {records: await list(row), pair: {pose: pair.pose, characterId: pair.characterId || null, screens}, prompt: {wide: pairFor('wide'), close: pairFor('close'), ...(pair.pose === 'stand' ? {} : {two: realizeFollowTwoPrompt({})})}, cameras: ['wide', 'close', ...(pair.pose === 'stand' ? [] : ['two'])]}};
+      return {data: {records: await list(row), pair: {pose: pair.pose, characterId: pair.characterId || null, screens}, prompt: {wide: pairFor('wide'), close: pairFor('close'), ...(pair.pose === 'stand' ? {} : {two: realizeFollowTwoPrompt({})})}, cameras: shotsFor(row)}};
     }
     if (method === 'POST') return {status: 202, data: await start(row, body)};
     throw fail(405, 'Use GET to read realizations or POST to start one.');

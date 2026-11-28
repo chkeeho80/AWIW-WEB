@@ -20,23 +20,35 @@ const FINAL=['complete','completed','failed','error','interrupted','canceled','c
 export function createRealizePanel({e,t,fileUrl,signal,repaint}){
   const s={takeId:'',env:'',ready:null,characters:null,characterId:'',pictures:[],fullId:'',faceId:'',camera:'wide',
     acting:null,actingQuery:'',actingResults:null,prompt:'',promptEdited:false,busy:false,step:'',error:'',jobs:[],status:{},
-    upscalers:null,edits:{},upError:{}};
-  let timer=0;
+    upscalers:null,edits:{},upError:{},selected:'',castOpen:false,actingOpen:false,promptOpen:false};
+  let timer=0,clock=0;
+  // Running cards show their own elapsed time, ticked here without redrawing the page.
+  function tick(){for(const el of document.querySelectorAll('[data-rz-clock]')){const sec=Math.max(0,Math.round((Date.now()-Date.parse(el.dataset.rzClock))/1000));el.textContent=Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0');}}
   const comfy=rest=>'/api/comfy/environments/'+encodeURIComponent(s.env)+'/'+rest;
 
   async function open(takeId,films,castId){
     if(s.takeId===takeId)return;
     clearTimeout(timer);
-    Object.assign(s,{takeId,jobs:read()[takeId]||[],status:{},error:'',busy:false,step:'',promptEdited:false});
+    Object.assign(s,{takeId,jobs:read()[takeId]||[],status:{},error:'',busy:false,step:'',promptEdited:false,selected:'',castOpen:false,actingOpen:false,promptOpen:false});
+    clearInterval(clock);clock=setInterval(tick,1000);
     loadRecords().then(()=>{repaint();refresh();},()=>{});
-    try{
-      if(!s.env){const envs=await call('/api/comfy/environments',{signal});const list=envs.items||envs;const pick=list.find(r=>r.currentForNewWork)||list.find(r=>r.defaultForNewWork)||list.find(r=>r.connection==='connected')||list[0];s.env=pick?.id||'';}
-      if(s.env&&s.ready===null){const cat=await call(comfy('video/catalog'),{signal});s.ready=Boolean(cat.recipes?.find(r=>r.id==='fasth3-omni')?.available);}
-      if(s.env&&!s.upscalers){const cat=await call(comfy('video/upscale/catalog'),{signal}).catch(()=>null);s.upscalers=Object.fromEntries((cat?.engines||[]).map(x=>[x.id,x]));}
-      if(!s.characters){const data=await call('/api/character-assets?limit=60',{signal});s.characters=(data.items||[]).filter(c=>!c.deletedAt&&!c.archived);}
-    }catch(err){if(!signal.aborted)s.error=err.message;}
+    // The characters first: the panel works while ComfyUI is still starting; the engine is checked apart.
+    try{if(!s.characters){const data=await call('/api/character-assets?limit=60',{signal});s.characters=(data.items||[]).filter(c=>!c.deletedAt&&!c.archived);}}
+    catch(err){if(!signal.aborted)s.error=err.message;}
+    await checkEngine();
     s.prompt=defaultPrompt();repaint();refresh();
     if(castId&&s.characterId!==castId&&s.characters?.some(c=>c.id===castId))pickCharacter(castId);
+  }
+  // The video engine: a ComfyUI that is not up yet is checked again a little later, without blocking the panel.
+  let engineTimer=0;
+  async function checkEngine(){
+    clearTimeout(engineTimer);
+    try{
+      if(!s.env){const envs=await call('/api/comfy/environments',{signal});const list=envs.items||envs;const pick=list.find(r=>r.currentForNewWork)||list.find(r=>r.defaultForNewWork)||list.find(r=>r.connection==='connected')||list[0];s.env=pick?.id||'';}
+      if(s.env&&s.ready!==true){const cat=await call(comfy('video/catalog'),{signal});s.ready=Boolean(cat.recipes?.find(r=>r.id==='fasth3-omni')?.available);}
+      if(s.env&&!s.upscalers){const cat=await call(comfy('video/upscale/catalog'),{signal}).catch(()=>null);if(cat)s.upscalers=Object.fromEntries((cat.engines||[]).map(x=>[x.id,x]));}
+      s.engineError='';
+    }catch(err){if(signal.aborted)return;s.engineError=err.message;engineTimer=setTimeout(()=>checkEngine().then(repaint),8000);}
   }
   // References: Video 1 = the take camera's empty set, Video 2 = the acting clip; for close shots a
   // wide still of the whole set is Picture 3 (the room map, so the model does not invent furniture
@@ -91,12 +103,15 @@ export function createRealizePanel({e,t,fileUrl,signal,repaint}){
       await call('/api/blender-houses/'+encodeURIComponent(take.id)+'/realize',{signal,body:{camera:s.camera,characterId:s.characterId,fullAssetId:s.fullId,faceAssetId:s.faceId,
         ...(s.acting?{actingAssetId:s.acting.id}:{}),...(s.promptEdited&&s.prompt.trim()?{prompt:s.prompt.trim()}:{}),...(s.env?{environmentId:s.env}:{})}});
       await loadRecords();
+      // The new realization's card is shown on the monitor while it is made.
+      if(s.jobs[0])s.selected=s.jobs[0].id;
     }catch(err){if(!signal.aborted)s.error=err.message;}
     finally{s.busy=false;s.step='';repaint();refresh();}
   }
   // Records come from the server; upscale state and the draft/finished toggle stay in this browser.
   async function loadRecords(){
     const data=await call('/api/blender-houses/'+encodeURIComponent(s.takeId)+'/realize',{signal});
+    if(Array.isArray(data.cameras))s.cameras=data.cameras;
     const wasPair=Boolean(s.pair);s.pair=data.pair||null;if(Boolean(s.pair)!==wasPair&&!s.promptEdited)s.prompt=defaultPrompt();
     const local=read()[s.takeId]||[];
     // A realization whose video was deleted from Assets is no longer shown.
@@ -161,61 +176,124 @@ export function createRealizePanel({e,t,fileUrl,signal,repaint}){
     const editing=s.jobs.some(editBusy);
     if(editing||s.jobs.some(row=>!FINAL.includes(s.status[row.id]?.status)))timer=setTimeout(refresh,editing?3000:5000);
   }
-  function close(){clearTimeout(timer);s.takeId='';}
+  function close(){clearTimeout(timer);clearTimeout(engineTimer);clearInterval(clock);s.takeId='';}
 
+  // Finishing sits beside the caption as small controls: two engines to start it, a progress pill while
+  // it runs, and a draft/finished switch once the finished copy is saved in Assets.
   function upBar(row,edit,upDone){
     const failed=edit&&EDIT_FINAL.includes(edit.status)&&edit.status!=='succeeded';
     const err=s.upError[row.id]||(failed?(edit.error?.message||t('업스케일이 실패했어요.','The upscale failed.')):'');
     const engineName=row.up?.engine==='seedvr2'?'SeedVR2':'RTX';
-    if(upDone)return '<div class="rz-up is-done"><span>'+e(t('완성본이 자산에 저장됐어요','The finished video is saved in Assets')+' · '+engineName)+'</span><div class="rz-chips">'+
-      '<button type="button" class="ss-chip'+(row.showDraft?'':' is-on')+'" data-rz-view="up" data-rz-row="'+e(row.id)+'">'+t('완성본','Finished')+'</button>'+
-      '<button type="button" class="ss-chip'+(row.showDraft?' is-on':'')+'" data-rz-view="draft" data-rz-row="'+e(row.id)+'">'+t('초안','Draft')+'</button></div></div>';
+    if(upDone)return '<div class="tk-up"><span class="tk-up-label">'+e(t('완성본 저장됨','Finished copy saved')+' · '+engineName)+'</span><div class="tk-seg">'+
+      '<button type="button" class="'+(row.showDraft?'':'is-on')+'" data-rz-view="up" data-rz-row="'+e(row.id)+'">'+t('완성본','Finished')+'</button>'+
+      '<button type="button" class="'+(row.showDraft?'is-on':'')+'" data-rz-view="draft" data-rz-row="'+e(row.id)+'">'+t('초안','Draft')+'</button></div></div>';
     if(row.up&&!failed){const pct=Math.round((edit?.progress||0)*100);
-      return '<div class="rz-up is-busy"><span class="ss-spinner"></span><span>'+e(engineName+' '+t('업스케일 중','upscaling')+(edit?' · '+pct+'%':'…'))+'</span><div class="rz-bar"><i style="width:'+pct+'%"></i></div></div>';}
+      return '<div class="tk-up"><span class="tk-pill"><span class="ss-spinner" aria-hidden="true"></span>'+e(engineName+' '+t('완성본 만드는 중','finishing')+(edit?' · '+pct+'%':'…'))+'</span></div>';}
     const ok=id=>s.upscalers?.[id]?.ready;
-    const btn=(id,label,hint)=>'<button type="button" class="button rz-up-btn'+(id==='seedvr2'?' is-primary':'')+'" data-rz-upscale="'+id+'" data-rz-row="'+e(row.id)+'"'+(ok(id)?'':' disabled title="'+e(t('이 환경에서 준비되지 않았어요','Not ready in this environment'))+'"')+'><b>'+e(label)+'</b><small>'+e(hint)+'</small></button>';
-    return '<div class="rz-up"><span>'+e(t('완성본 만들기 · 2배','Finish · 2×'))+'</span>'+
-      btn('seedvr2',t('고화질 SeedVR2','Detail · SeedVR2'),t('8초에 약 5분 · 얼굴·피부 디테일 복원','about 5 min per 8 s · restores face and skin detail'))+
-      btn('rtx-vsr',t('빠르게 RTX','Fast · RTX'),t('8초에 약 15초 · 선명하게만','about 15 s per 8 s · sharpening only'))+
+    const btn=(id,label,time,main)=>'<button type="button" class="tk-btn'+(main?' is-main':'')+'" data-rz-upscale="'+id+'" data-rz-row="'+e(row.id)+'"'+(ok(id)?'':' disabled')+' title="'+e(!ok(id)?t('이 환경에서 준비되지 않았어요','Not ready in this environment'):id==='seedvr2'?t('SeedVR2 · 얼굴·피부 디테일 복원','SeedVR2 · restores face and skin detail'):t('RTX · 선명하게만','RTX · sharpening only'))+'">'+e(label)+'<small>'+e(time)+'</small></button>';
+    return '<div class="tk-up"><span class="tk-up-label">'+t('완성본 2배','Finish 2×')+'</span>'+
+      btn('seedvr2',t('고화질','Detail'),t('약 5분','~5 min'),true)+btn('rtx-vsr',t('빠르게','Fast'),t('15초','15 s'))+
       (err?'<p class="ss-error">'+e(err)+'</p>':'')+'</div>';
   }
-  function render(take,films){
-    // The panel no longer needs the stand-in films: the realization works from the pillar guide.
-    const head='<section class="rz"><header><h3>'+t('실사화','Make it real')+'</h3><p>'+e(t('촬영의 카메라로 블렌더가 빈 세트에 회색 기둥이 동선대로 움직이는 안내 영상을 찍고, 영상 모델(FastH3)이 그 방에 캐릭터를 처음부터 그려 넣어요. 캐릭터는 기둥이 간 길로 걷고 같은 순간에 앉으며, 얼굴·몸·옷은 사진대로 나와요.','Blender films the empty set from the take’s camera with a gray pillar moving along the blocking, and the video model (FastH3) draws the character into that room from scratch: he walks the pillar’s path and sits when it does, with face, body and outfit from the pictures.'))+'</p></header>';
-    if(s.error&&!s.characters)return head+'<p class="ss-error">'+e(s.error)+'</p></section>';
-    if(!s.characters)return head+'<p class="ss-empty">'+t('준비 중…','Loading…')+'</p></section>';
-    const notReady=s.ready===false?'<p class="sh-caution">'+e(t('FastH3 참조 생성 모델이 준비되지 않았어요. 만들기 › 영상에서 확인해 주세요.','The FastH3 reference model is not ready. Check Create › Video.'))+'</p>':'';
-    const chars='<div class="rz-row"><span>'+t('누구로','Who')+'</span><div class="rz-chips">'+s.characters.map(c=>'<button type="button" class="rz-char'+(c.id===s.characterId?' is-on':'')+'" data-rz-character="'+e(c.id)+'">'+(c.canonical?.thumbnailUrl?'<img alt="" src="'+e(c.canonical.thumbnailUrl)+'">':'')+e(c.name)+'</button>').join('')+'</div></div>';
-    const pic=(p,kind)=>'<button type="button" class="rz-pic'+((kind==='full'?s.fullId:s.faceId)===p.assetId?' is-on':'')+'" data-rz-'+kind+'="'+e(p.assetId)+'"><img alt="" src="'+e(p.thumbnailUrl)+'"><span>'+e(p.role||'')+'</span></button>';
-    const pics=s.characterId?(s.pictures.length?'<div class="rz-row"><span>'+t('전신·옷','Body & outfit')+'</span><div class="rz-pics">'+s.pictures.map(p=>pic(p,'full')).join('')+'</div></div><div class="rz-row"><span>'+t('얼굴','Face')+'</span><div class="rz-pics">'+s.pictures.map(p=>pic(p,'face')).join('')+'</div></div>':'<p class="ss-empty">'+t('사진을 불러오는 중…','Loading pictures…')+'</p>'):'';
-    const cams='<div class="rz-row"><span>'+t('카메라','Camera')+'</span><div class="rz-chips">'+[['wide',t('와이드','Wide')],['close',t('따라가기 (트래킹)','Follow (tracking)')],...(s.pair&&s.pair.pose!=='stand'?[['two',t('따라가다 투샷','Follow to two-shot')]]:[])].map(([v,l])=>'<button type="button" class="ss-chip'+(s.camera===v?' is-on':'')+'" data-rz-camera="'+v+'">'+e(l)+'</button>').join('')+'</div></div>';
-    const acting='<div class="rz-row"><span>'+t('연기','Acting')+'</span><div class="rz-acting">'+
-      (s.acting?'<p class="sh-caution">'+e(t('연기 영상을 넣으면 참조 영상이 두 개가 돼요. 그래픽 메모리 32GB에서도 아주 느려지거나 멈출 수 있어요. 동선과 자연스러운 걸음·앉기는 기둥 안내만으로 나와요.','An acting clip makes two reference videos, which can crawl or stall even on a 32 GB card. The pillar guide alone gives the blocking and a natural walk and sit.'))+'</p><span class="rz-picked"><img alt="" src="'+e('/api/gallery/images/'+encodeURIComponent(s.acting.id)+'/thumbnail')+'">'+e(s.acting.name)+'<button type="button" class="button" data-rz-acting-clear>'+t('빼기','Remove')+'</button></span>'
-        :'<span class="rz-none">'+t('연기 영상 없음 (글로만 동작을 지시)','No acting clip (movement from the text only)')+'</span>')+
-      '<div class="rz-search"><input data-rz-query value="'+e(s.actingQuery)+'" placeholder="'+e(t('자산의 영상에서 찾기 (예: walk, 걷기)','Search Assets videos (e.g. walk)'))+'"><button type="button" class="button" data-rz-search>'+t('찾기','Search')+'</button><button type="button" class="button" data-rz-bible>'+t('연기 바이블','Acting bible')+'</button></div>'+
-      (s.actingResults?'<div class="rz-results">'+(s.actingResults.length?s.actingResults.map(v=>'<button type="button" class="rz-clip" data-rz-acting="'+e(v.id)+'"><img alt="" loading="lazy" src="'+e('/api/gallery/images/'+encodeURIComponent(v.id)+'/thumbnail')+'"><span>'+e(v.name)+'</span></button>').join(''):'<span class="ss-empty">'+t('찾은 영상이 없어요.','No videos found.')+'</span>')+'</div>':'')+
-      '<small>'+e(t('연기 바이블 버튼을 누르면 모아 둔 연기가 나와요. 회색 배경에서 전신으로 한 동작만 하는 짧은 영상이 가장 좋아요.','The Acting bible button lists the clips you kept. A short full-body clip of one action on a plain background works best.'))+'</small></div></div>';
-    const partnerName=s.pair?(s.characters.find(c=>c.id===s.pair.characterId)?.name||t('정하지 않음','not chosen')):'';
-    const pairRow=s.pair?'<div class="rz-row"><span>'+t('함께','Also there')+'</span><div><strong>'+e(partnerName)+'</strong> · '+e(s.pair.pose==='stand'?t('서 있음','standing'):t('앉아 있음','seated'))+
-      '<small>'+e(t('두 사람 촬영이에요. 사진은 한 사람당 1장(와이드는 전신, 따라가기는 얼굴)만 넣고, 화면 왼쪽·오른쪽 자리로 두 사람을 구분하는 지시문을 앱이 자동으로 써요. 따라가기 카메라에 함께 있는 사람이 안 나오면 한 사람 장면으로 만들어요.','A two-person shoot: one picture each (full body for wide, face for follow) and the app writes the direction naming them by side of the frame. If the second person is not in the follow shot, it is made as one person.'))+'</small>'+
-      (!s.pair.characterId?'<p class="sh-caution">'+e(t('함께 있는 사람의 캐릭터가 정해지지 않았어요. 새 촬영에서 골라 주세요.','The second person has no character; choose one in a new shoot.'))+'</p>':'')+'</div></div>':'';
-    const prompt=pairRow+'<div class="rz-row"><span>'+t('지시','Direction')+'</span><div><textarea class="rz-prompt" data-rz-prompt rows="5"'+(s.pair?' placeholder="'+e(t('비워 두면 앱이 두 사람 지시문을 자동으로 써요. 직접 쓰면 그대로 써요.','Leave empty and the app writes the two-person direction; anything written here is used as is.'))+'"':'')+'>'+e(s.prompt)+'</textarea><small>'+e(s.camera==='two'?t('<Picture 1> 걸어오는 사람 전신, <Picture 2> 앉아 있는 사람 얼굴, <Video 1> 카메라 움직임과 두 사람 머리 자리(회색 타원)예요. 따라가다가 앉기 직전 두 사람 가슴 위 투샷으로 물러나요.','<Picture 1> the walker’s full body, <Picture 2> the seated man’s face, <Video 1> the camera move and both head spots (gray ovals). It follows, then eases back onto a chest-up two-shot as he sits.'):s.pair?t('<Picture 1> 걸어오는 사람, <Picture 2> 처음부터 있는 사람'+(isClose()?', <Picture 3> 방 전체 지도':'')+', <Video 1> '+(isClose()?'카메라의 빈 세트':'빈 세트와 두 기둥')+'이에요.','<Picture 1> the man who walks in, <Picture 2> the man already there'+(isClose()?', <Picture 3> the whole-room map':'')+', <Video 1> '+(isClose()?'the camera’s empty set':'the empty set with two pillars')+'.'):t(isClose()?'<Picture 1> 전신, <Picture 2> 얼굴, <Picture 3> 방 전체 지도, <Video 1> 카메라가 배우를 따라가는 빈 세트, <Video 2> 연기 영상이에요.':'<Picture 1> 전신, <Picture 2> 얼굴, <Video 1> 빈 세트와 동선 기둥, <Video 2> 연기 영상이에요. 동선은 촬영에서 정한 대로 기둥이 알려줘요.',isClose()?'<Picture 1> full body, <Picture 2> face, <Picture 3> the whole-room map, <Video 1> the camera’s empty set, <Video 2> acting.':'<Picture 1> is the full body, <Picture 2> the face, <Video 1> the empty set, <Video 2> the acting clip. Edit the text to change the blocking.'))+'</small></div></div>';
-    const go='<div class="rz-go"><span class="rz-step">'+e(s.step||t('8초 · 832×544 초안 · 처음엔 동선 안내 영상 3~4분 + 생성 3~5분','8 s · 832×544 draft · first the blocking guide (3–4 min), then 3–5 min to generate'))+'</span><button type="button" class="button is-primary" data-rz-start'+(s.fullId&&!s.busy&&s.ready!==false?'':' disabled')+'>'+t('실사화 시작','Make it real')+'</button></div>';
-    const results=s.jobs.map(row=>{
-      const job=s.status[row.id]||{},done=['complete','completed'].includes(job.status),failed=FINAL.includes(job.status)&&!done;
-      const file=done?job.files?.find(f=>f.type==='output'&&/\.mp4$/i.test(f.filename)):null;
-      const preparing={guide:t('블렌더로 안내 영상을 만드는 중','Filming the blocking reference'),sources:t('재료를 넘기는 중','Handing over the references')}[job.step];
-      const label=done?t('완료','Done'):/^cancel/.test(job.status)?t('취소됨','Canceled'):failed?t('실패','Failed')+(job.status==='interrupted'?' · '+t('ComfyUI가 중간에 멈췄어요','ComfyUI stopped midway'):''):preparing||t('만드는 중','Making');
-      const edit=row.up?.jobId?s.edits[row.up.jobId]:null,upDone=edit?.status==='succeeded'&&edit.saved&&edit.result?.url;
-      const shown=upDone&&!row.showDraft?{url:edit.result.url}:file;
-      const size=upDone&&!row.showDraft?(edit.result.width&&edit.result.height?edit.result.width+'×'+edit.result.height:t('2배','2×')):'832×544';
-      return '<article class="rz-take"><div class="rz-pair"><figure><video controls muted preload="metadata" src="'+e(fileUrl(take.id,row.camera==='close'?'plate-close.mp4':row.camera==='two'?'guide-two.mp4':'guide-wide.mp4'))+'"></video><figcaption>'+(row.camera==='close'?t('카메라 빈 세트','Camera empty set'):row.camera==='two'?t('따라가다 투샷 안내 (머리 타원)','Follow to two-shot guide (head ovals)'):t('동선 안내 (기둥)','Blocking guide (pillar)'))+'</figcaption></figure>'+
-        '<figure>'+(shown?'<video controls muted preload="metadata" src="'+e(shown.url)+'"></video>':'<div class="rz-wait">'+(!failed?'<span class="ss-spinner"></span>':'')+'<span>'+e(label)+'</span>'+(job.error?'<small>'+e(typeof job.error==='string'?job.error:JSON.stringify(job.error))+'</small>':'')+'</div>')+
-        '<figcaption>'+e(t('실사화','Real')+(row.character?' · '+row.character:'')+(done?' · '+size:''))+'</figcaption></figure></div>'+(done?upBar(row,edit,upDone):'')+'</article>';
-    }).join('');
-    return head+notReady+chars+pics+cams+acting+prompt+(s.error?'<p class="ss-error">'+e(s.error)+'</p>':'')+go+results+'</section>';
+
+  // ---------- views: monitor, its caption, the results strip and the side panel ----------
+  // The shoot page shows one video large (the monitor); results sit as cards in a strip under it, the
+  // newest first, so a new realization adds a card instead of pushing the page down. The guide and the
+  // stand-in still are only references: shown on the monitor until there is a result, then last in the strip.
+  // The shots come from the server (TAKE_SHOTS): a new directed shot appears here without a new design.
+  const CAMS=()=>(s.cameras||[{id:'wide',ko:'와이드',en:'Wide',noteKo:'',noteEn:'',minutes:'4–6'}]).map(c=>[c.id,t(c.ko,c.en),t(c.noteKo,c.noteEn),c.minutes]);
+  const camName=c=>(CAMS().find(x=>x[0]===c)||[c,c])[1];
+  const hhmm=at=>at?new Date(at).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}):'';
+  function view(row){
+    const job=s.status[row.id]||{},done=['complete','completed'].includes(job.status),failed=FINAL.includes(job.status)&&!done;
+    const file=done?job.files?.find(f=>f.type==='output'&&/\.mp4$/i.test(f.filename)):null;
+    const edit=row.up?.jobId?s.edits[row.up.jobId]:null,upDone=edit?.status==='succeeded'&&edit.saved&&edit.result?.url;
+    const shown=upDone&&!row.showDraft?{url:edit.result.url}:file;
+    const size=upDone&&!row.showDraft?(edit.result.width&&edit.result.height?edit.result.width+'×'+edit.result.height:t('2배','2×')):'832×544';
+    const preparing={guide:t('블렌더로 안내 영상을 만드는 중','Filming the reference in Blender'),sources:t('재료를 넘기는 중','Handing over the references')}[job.step];
+    const label=done?t('완료','Done'):/^cancel/.test(job.status)?t('취소됨','Canceled'):failed?t('실패','Failed')+(job.status==='interrupted'?' · '+t('ComfyUI가 중간에 멈췄어요','ComfyUI stopped midway'):''):preparing||t('만드는 중','Making');
+    const pct=Number(job.progress?.percent);
+    return {job,done,failed,edit,upDone,shown,size,label,percent:Number.isFinite(pct)?Math.round(pct):0};
   }
+  function selected(){
+    const ids=s.jobs.map(r=>r.id);
+    if(['guide','still'].includes(s.selected)||ids.includes(s.selected))return s.selected;
+    return s.jobs.find(r=>view(r).done)?.id||s.jobs[0]?.id||'guide';
+  }
+  function waiting(title,sub,since,pct){
+    return '<div class="tk-wait"><span class="ss-spinner" aria-hidden="true"></span><strong>'+e(title)+'</strong>'+
+      '<span>'+(since?'<b data-rz-clock="'+e(since)+'">0:00</b>':'')+(pct?' · '+pct+'%':'')+(sub?(since||pct?' · ':'')+e(sub):'')+'</span>'+
+      (pct?'<div class="rz-bar"><i style="width:'+pct+'%"></i></div>':'')+'</div>';
+  }
+  function monitor(take,x){
+    const id=selected();let inner;
+    if(id==='guide')inner=x.guide.ready?'<video controls preload="metadata" src="'+e(x.guide.url)+'"></video>':x.guide.error?'<div class="tk-wait is-failed"><strong>'+e(x.guide.error)+'</strong></div>':waiting(t('동선 안내 영상을 만드는 중','Making the blocking guide'),t('블렌더 3~4분','about 3–4 minutes in Blender'));
+    else if(id==='still')inner=x.still?'<img alt="" src="'+e(x.still)+'">':'';
+    else{const row=s.jobs.find(r=>r.id===id),v=view(row);
+      inner=v.shown?'<video controls preload="metadata" src="'+e(v.shown.url)+'"></video>'
+        :v.failed?'<div class="tk-wait is-failed"><strong>'+e(v.label)+'</strong>'+(v.job.error?'<span>'+e(typeof v.job.error==='string'?v.job.error:JSON.stringify(v.job.error))+'</span>':'')+'</div>'
+        :waiting(v.label,t('보통 4~6분','usually 4–6 minutes'),row.createdAt,v.percent);}
+    return '<div class="ss-viewer tk-monitor" data-rz-monitor>'+inner+'</div>';
+  }
+  function caption(take,x){
+    const id=selected();
+    if(id==='guide')return '<div class="tk-info" data-rz-info><div><strong>'+t('동선 안내 영상','Blocking guide')+'</strong><span>'+e(t('회색 기둥이 계획한 동선과 앉는 순간을 보여줘요. 실사화는 이 동선을 따라가요.','The gray pillar shows the planned path and the moment he sits; realizations follow it.'))+'</span></div></div>';
+    if(id==='still')return '<div class="tk-info" data-rz-info><div><strong>'+t('대역 장면','Stand-in still')+'</strong><span>'+e(t('블렌더에서 찍은 마네킹 대역의 한 장면이에요.','A frame of the mannequin stand-in from Blender.'))+'</span></div></div>';
+    const row=s.jobs.find(r=>r.id===id),v=view(row);
+    return '<div class="tk-info" data-rz-info><div><strong>'+e(t('실사화','Realization')+' · '+camName(row.camera))+'</strong><span>'+e([row.character,v.done?v.size:v.label,hhmm(row.createdAt)].filter(Boolean).join(' · '))+'</span></div>'+
+      (v.done?upBar(row,v.edit,v.upDone):'')+'</div>';
+  }
+  // The strip does not carry the selection (marked on the page instead), so picking a card does not reload its thumbnails.
+  function strip(take,x){
+    const card=row=>{const v=view(row);
+      const thumb=v.shown?'<video muted preload="metadata" src="'+e(v.shown.url)+'#t=7"></video>'
+        :v.failed?'<span class="tk-thumb is-failed">'+e(t('실패','Failed'))+'</span>'
+        :'<span class="tk-thumb"><span class="ss-spinner" aria-hidden="true"></span><b data-rz-clock="'+e(row.createdAt||new Date().toISOString())+'">0:00</b></span>';
+      return '<button type="button" class="ss-still tk-card" data-rz-pick="'+e(row.id)+'">'+thumb+'<span>'+e(camName(row.camera)+' · '+(v.done?hhmm(row.createdAt):v.label))+'</span></button>';};
+    const ref=(key,label,thumb)=>'<button type="button" class="ss-still tk-card is-ref" data-rz-pick="'+key+'">'+thumb+'<span>'+e(label)+'</span></button>';
+    return '<div class="ss-strip tk-strip" data-rz-strip>'+s.jobs.map(card).join('')+
+      ref('guide',t('동선 안내','Blocking guide'),x.guide.ready?'<video muted preload="metadata" src="'+e(x.guide.url)+'#t=4"></video>':'<span class="tk-thumb"><span class="ss-spinner" aria-hidden="true"></span></span>')+
+      (x.still?ref('still',t('대역 장면','Stand-in still'),'<img alt="" loading="lazy" src="'+e(x.still)+'">'):'')+'</div>';
+  }
+  function side(take,meta=''){
+    if(s.error&&!s.characters)return '<aside class="ss-panel tk-side" data-rz-side><h3>'+t('실사화','Make it real')+'</h3><p class="ss-error">'+e(s.error)+'</p>'+meta+'</aside>';
+    if(!s.characters)return '<aside class="ss-panel tk-side" data-rz-side><h3>'+t('실사화','Make it real')+'</h3><p class="ss-empty">'+t('준비 중…','Loading…')+'</p>'+meta+'</aside>';
+    const notReady=s.engineError?'<p class="sh-caution">'+e(t('영상 엔진(ComfyUI)에 아직 연결되지 않았어요. 켜지면 저절로 다시 확인해요.','The video engine (ComfyUI) is not reachable yet; it is checked again on its own.'))+'</p>':s.ready===false?'<p class="sh-caution">'+e(t('FastH3 참조 생성 모델이 준비되지 않았어요. 만들기 › 영상에서 확인해 주세요.','The FastH3 reference model is not ready. Check Create › Video.'))+'</p>':'';
+    const cams='<div class="tk-cams">'+CAMS().map(([v,l,d])=>'<button type="button" class="tk-cam'+(s.camera===v?' is-on':'')+'" data-rz-camera="'+v+'"><b>'+e(l)+'</b><small>'+e(d)+'</small></button>').join('')+'</div>';
+    const who=s.characters.find(c=>c.id===s.characterId),open=s.castOpen||!who;
+    const avatar=c=>c?.canonical?.thumbnailUrl?'<img alt="" src="'+e(c.canonical.thumbnailUrl)+'">':'<i aria-hidden="true"></i>';
+    const pic=(p,kind)=>'<button type="button" class="rz-pic'+((kind==='full'?s.fullId:s.faceId)===p.assetId?' is-on':'')+'" data-rz-'+kind+'="'+e(p.assetId)+'"><img alt="" src="'+e(p.thumbnailUrl)+'"><span>'+e(p.role||'')+'</span></button>';
+    const pics=s.characterId?(s.pictures.length?'<span class="tk-sub">'+t('전신·옷','Body and outfit')+'</span><div class="rz-pics">'+s.pictures.map(p=>pic(p,'full')).join('')+'</div><span class="tk-sub">'+t('얼굴','Face')+'</span><div class="rz-pics">'+s.pictures.map(p=>pic(p,'face')).join('')+'</div>':'<p class="ss-empty">'+t('사진을 불러오는 중…','Loading pictures…')+'</p>'):'';
+    const walker='<div class="tk-cast"><span class="tk-role">'+(s.pair?t('걸어오는 사람','Walks in'):t('누구로','Who'))+'</span><span class="tk-who">'+avatar(who)+e(who?.name||t('정하지 않음','Not chosen'))+'</span>'+
+      (who?'<button type="button" class="ss-link" data-rz-cast>'+(open?t('닫기','Done'):t('바꾸기','Change'))+'</button>':'')+'</div>'+
+      (open?'<div class="tk-open"><div class="rz-chips">'+s.characters.map(c=>'<button type="button" class="rz-char'+(c.id===s.characterId?' is-on':'')+'" data-rz-character="'+e(c.id)+'">'+avatar(c)+e(c.name)+'</button>').join('')+'</div>'+pics+'</div>':'<small class="tk-note">'+e(t('사진은 캐릭터에서 자동으로 골라요.','Pictures are picked from the character automatically.'))+'</small>');
+    const partner=s.pair?s.characters.find(c=>c.id===s.pair.characterId):null;
+    const pairRow=s.pair?'<div class="tk-cast"><span class="tk-role">'+t('함께','Also there')+'</span><span class="tk-who">'+avatar(partner)+e((partner?.name||t('정하지 않음','Not chosen'))+' · '+(s.pair.pose==='stand'?t('서 있음','standing'):t('앉아 있음','seated')))+'</span><span class="tk-fixed">'+t('촬영에서 정함','Set in the shoot')+'</span></div>'+
+      (!s.pair.characterId?'<p class="sh-caution">'+e(t('함께 있는 사람의 캐릭터가 정해지지 않았어요. 새 촬영에서 골라 주세요.','The second person has no character; choose one in a new shoot.'))+'</p>':''):'';
+    const more=(key,label,state)=>'<button type="button" class="tk-more'+(s[key+'Open']?' is-open':'')+'" data-rz-more="'+key+'"><span>'+e(label)+'</span><small>'+e(state)+'</small></button>';
+    const actingBody='<div class="rz-acting">'+
+      (s.acting?'<p class="sh-caution">'+e(t('연기 영상을 넣으면 참조 영상이 두 개가 돼요. 그래픽 메모리 32GB에서도 아주 느려지거나 멈출 수 있어요.','An acting clip makes two reference videos, which can crawl or stall even on a 32 GB card.'))+'</p><span class="rz-picked"><img alt="" src="'+e('/api/gallery/images/'+encodeURIComponent(s.acting.id)+'/thumbnail')+'">'+e(s.acting.name)+'<button type="button" class="button" data-rz-acting-clear>'+t('빼기','Remove')+'</button></span>':'')+
+      '<div class="rz-search"><input data-rz-query value="'+e(s.actingQuery)+'" placeholder="'+e(t('자산의 영상에서 찾기','Search Assets videos'))+'"><button type="button" class="button" data-rz-search>'+t('찾기','Search')+'</button><button type="button" class="button" data-rz-bible>'+t('연기 바이블','Acting bible')+'</button></div>'+
+      (s.actingResults?'<div class="rz-results">'+(s.actingResults.length?s.actingResults.map(v=>'<button type="button" class="rz-clip" data-rz-acting="'+e(v.id)+'"><img alt="" loading="lazy" src="'+e('/api/gallery/images/'+encodeURIComponent(v.id)+'/thumbnail')+'"><span>'+e(v.name)+'</span></button>').join(''):'<span class="ss-empty">'+t('찾은 영상이 없어요.','No videos found.')+'</span>')+'</div>':'')+'</div>';
+    const hint=s.camera==='two'?t('<Picture 1> 걸어오는 사람 전신, <Picture 2> 앉아 있는 사람 얼굴, <Video 1> 카메라 움직임과 두 사람 머리 자리(회색 타원)예요.','<Picture 1> the walker’s full body, <Picture 2> the seated man’s face, <Video 1> the camera move and both head spots (gray ovals).')
+      :s.pair?t('<Picture 1> 걸어오는 사람, <Picture 2> 처음부터 있는 사람, <Video 1> '+(isClose()?'카메라의 빈 세트, <Picture 3> 방 전체 지도':'빈 세트와 두 기둥')+'이에요.','<Picture 1> the man who walks in, <Picture 2> the man already there, <Video 1> '+(isClose()?'the camera’s empty set, <Picture 3> the room map':'the empty set with two pillars')+'.')
+      :t(isClose()?'<Picture 1> 전신, <Picture 2> 얼굴, <Picture 3> 방 전체 지도, <Video 1> 카메라의 빈 세트, <Video 2> 연기 영상이에요.':'<Picture 1> 전신, <Picture 2> 얼굴, <Video 1> 빈 세트와 동선 기둥, <Video 2> 연기 영상이에요.',isClose()?'<Picture 1> full body, <Picture 2> face, <Picture 3> the room map, <Video 1> the camera’s empty set, <Video 2> acting.':'<Picture 1> full body, <Picture 2> face, <Video 1> the empty set with the pillar, <Video 2> acting.');
+    const promptBody='<div class="tk-open"><textarea class="rz-prompt" data-rz-prompt rows="6"'+(s.pair?' placeholder="'+e(t('비워 두면 앱이 두 사람 지시문을 자동으로 써요.','Leave empty and the app writes the two-person direction.'))+'"':'')+'>'+e(s.prompt)+'</textarea><small class="tk-note">'+e(hint)+'</small></div>';
+    const span=(CAMS().find(c=>c[0]===s.camera)||[])[3]||'4–6',minutes=t('약 '+span.replace('–','~')+'분','about '+span+' min');
+    return '<aside class="ss-panel tk-side" data-rz-side><h3>'+t('실사화','Make it real')+'</h3>'+notReady+
+      '<section class="tk-sec"><span class="tk-step">1</span><div><strong>'+t('카메라','Camera')+'</strong>'+cams+'</div></section>'+
+      '<section class="tk-sec"><span class="tk-step">2</span><div><strong>'+t('배역','Cast')+'</strong>'+walker+pairRow+'</div></section>'+
+      '<div class="tk-mores">'+more('acting',t('연기 영상','Acting clip'),s.acting?s.acting.name:t('선택 · 없음','Optional · none'))+(s.actingOpen?actingBody:'')+
+        more('prompt',t('지시문 직접 쓰기','Write the direction'),s.promptEdited?t('직접 쓴 지시문','Your direction'):t('고급 · 자동','Advanced · automatic'))+(s.promptOpen?promptBody:'')+'</div>'+
+      (s.error?'<p class="ss-error">'+e(s.error)+'</p>':'')+
+      '<div class="tk-go"><button type="button" class="button is-primary" data-rz-start'+(s.fullId&&!s.busy&&s.ready!==false?'':' disabled')+'>'+t('실사화 시작','Make it real')+'</button><span class="rz-step">'+e(s.step||minutes+' · 832×544 '+t('초안','draft'))+'</span></div>'+meta+'</aside>';
+  }
+  // Each part is redrawn only when its own markup changes, so a playing video or a field being typed in is left alone.
+  const parts=(take,x,meta)=>({monitor:monitor(take,x),info:caption(take,x),strip:strip(take,x),side:side(take,meta)});
   function click(el,take){
+    if(el.dataset.rzPick){s.selected=el.dataset.rzPick;repaint();return true;}
+    if(el.hasAttribute('data-rz-cast')){s.castOpen=!s.castOpen;repaint();return true;}
+    if(el.dataset.rzMore){s[el.dataset.rzMore+'Open']=!s[el.dataset.rzMore+'Open'];repaint();return true;}
     if(el.dataset.rzCharacter){pickCharacter(el.dataset.rzCharacter);return true;}
     if(el.dataset.rzFull){s.fullId=el.dataset.rzFull;repaint();return true;}
     if(el.dataset.rzFace){s.faceId=el.dataset.rzFace;repaint();return true;}
@@ -234,5 +312,5 @@ export function createRealizePanel({e,t,fileUrl,signal,repaint}){
     if(target.matches('[data-rz-query]')){s.actingQuery=target.value;return true;}
     return false;
   }
-  return {open,close,render,click,input,state:s};
+  return {open,close,parts,selected,click,input,state:s};
 }

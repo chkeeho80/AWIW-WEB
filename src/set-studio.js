@@ -202,18 +202,56 @@ export function createSetStudio({escapeHtml:e}){
       if(guide.id!==id)return;
       guide.ready=Boolean(g.ready);guide.running=!g.ready;
     }catch(err){if(guide.id===id)guide.error=err.message;}
-    const node=host?.querySelector('[data-guide-slot]');
-    if(node&&detailId===id){const tpl=document.createElement('template');tpl.innerHTML=guideView(id);node.replaceWith(tpl.content.firstElementChild);}
+    if(detailId===id)repaintTake();
     if(guide.id===id&&!guide.ready&&!guide.error&&detailId===id)guideTimer=setTimeout(()=>watchGuide(id),4000);
   }
-  function guideView(id){
-    const label=t('동선 안내 영상','Blocking guide');
-    if(guide.id===id&&guide.ready)return '<figure data-guide-slot class="ss-guide"><video controls preload="metadata" src="'+e(fileUrl(id,'guide-wide.mp4'))+'"></video><figcaption>'+e(label)+' · '+t('회색 기둥이 계획한 동선과 앉는 순간을 보여줘요. 실사화는 이 영상을 따라가요.','The gray pillar shows the planned path and the moment he sits; the realization follows it.')+'</figcaption></figure>';
-    if(guide.id===id&&guide.error)return '<figure data-guide-slot class="ss-guide"><p class="ss-error">'+e(guide.error)+'</p></figure>';
-    return '<figure data-guide-slot class="ss-guide"><div class="ss-progress"><span class="ss-spinner" aria-hidden="true"></span><div><strong>'+t('동선 안내 영상을 만드는 중','Making the blocking guide')+'</strong><span>'+t('블렌더 3~4분','About 3–4 minutes in Blender')+'</span></div></div><figcaption>'+e(label)+'</figcaption></figure>';
-  }
   const MOMENTS={'moment-1-start':['출발','Start'],'moment-2-turn':['돌기','Turn'],'moment-3-sit':['앉기','Sit'],'moment-4-seated':['앉은 뒤','Seated'],stage:['대표 장면','Key frame']};
+  // ---------- a finished shoot: monitor, results strip and the make-it-real panel ----------
+  function takeExtras(item){
+    const images=(model().exports||[]).map((name,i)=>({name,file:'export-'+i+'.bin'})).filter(f=>isImage(f.name));
+    const still=images.find(f=>/stage|seated/i.test(f.name))||images[0];
+    return {guide:{ready:guide.id===item.id&&guide.ready,error:guide.id===item.id?guide.error:'',url:fileUrl(item.id,'guide-wide.mp4')},still:still?fileUrl(item.id,still.file):''};
+  }
+  function takeMeta(item){
+    const set=item.sourceId?byId(item.sourceId):null;
+    return '<dl class="ss-kv tk-meta">'+(set?'<dt>'+t('장소','Place')+'</dt><dd><button type="button" class="ss-link" data-open="'+e(set.id)+'">'+e(set.name)+'</button></dd>':'')+
+      '<dt>'+t('만든 날','Created')+'</dt><dd>'+e(new Date(item.created).toLocaleDateString(getLocale()))+'</dd></dl>';
+  }
+  let takeHtml={};
+  // Who is in the shoot, by the take's own cast (names arrive with the character list).
+  function takeChips(item){
+    const set=item.sourceId?byId(item.sourceId):null,st=realize.state;
+    const name=id=>st.characters?.find(c=>c.id===id)?.name||'';
+    const walker=name(detail?.author?.characterId),pair=detail?.author?.partner;
+    const chip=text=>'<span class="tk-chip">'+e(text)+'</span>';
+    return '<span class="tk-chips" data-rz-chips>'+(set?'<button type="button" class="tk-chip is-place" data-open="'+e(set.id)+'">'+e(set.name)+'</button>':'')+
+      (walker?chip(walker+' · '+(pair?t('걸어옴','walks in'):t('주인공','lead'))):'')+
+      (pair&&st.characters?chip((name(pair.characterId)||t('함께 있는 사람','Second person'))+' · '+(pair.pose==='stand'?t('서 있음','standing'):t('앉아 있음','seated'))):'')+'</span>';
+  }
+  const takeParts=item=>({...realize.parts(item,takeExtras(item),takeMeta(item)),chips:takeChips(item)});
+  function takeDetail(item){
+    const parts=takeParts(item);takeHtml={...parts};
+    return '<div class="ss-detail-head"><button type="button" class="ss-back" data-act="back">← '+t('세트장','Set studio')+'</button><h2>'+e(item.name)+'</h2>'+parts.chips+
+      '<span class="ss-grow"></span><button type="button" class="button is-quiet" data-act="trash">'+t('휴지통으로','Move to trash')+'</button>'+'<a class="button" href="#director/blender?house='+e(item.id)+'">'+t('고급 편집','Advanced editing')+'</a></div>'+
+      '<div class="ss-detail tk"><div class="ss-stage tk-stage">'+parts.monitor+parts.info+parts.strip+'</div>'+parts.side+'</div>'+
+      (item.error?'<p class="ss-error">'+e(item.error)+'</p>':'');
+  }
+  // Redraw only the parts whose markup changed; a field being typed in keeps its panel until it loses focus.
+  function repaintTake(){
+    const item=detailId&&byId(detailId);
+    if(!host||!item||shooting||item.kind!=='take'||item.state!=='ready'||!host.querySelector('.tk'))return;
+    const parts=takeParts(item);
+    for(const [key,html] of Object.entries(parts)){
+      if(takeHtml[key]===html)continue;
+      const node=host.querySelector('[data-rz-'+key+']');if(!node)continue;
+      if(key==='side'&&node.contains(document.activeElement)&&document.activeElement.matches('input,textarea'))continue;
+      const tpl=document.createElement('template');tpl.innerHTML=html;node.replaceWith(tpl.content.firstElementChild);takeHtml[key]=html;
+    }
+    markPick();
+  }
+  const markPick=()=>{const id=realize.selected();for(const b of host?.querySelectorAll('[data-rz-pick]')||[])b.classList.toggle('is-on',b.dataset.rzPick===id);};
   function mediaDetail(item){
+    if(item.kind==='take'&&item.state==='ready')return takeDetail(item);
     const exports=model().exports||[];
     const films=exports.map((name,i)=>({name,file:'export-'+i+'.bin'})).filter(f=>isFilm(f.name));
     const images=exports.map((name,i)=>({name,file:'export-'+i+'.bin'})).filter(f=>isImage(f.name));
@@ -223,13 +261,12 @@ export function createSetStudio({escapeHtml:e}){
       '<button type="button" class="button is-quiet" data-act="trash">'+t('휴지통으로','Move to trash')+'</button>'+'<a class="button" href="#director/blender?house='+e(item.id)+'">'+t('고급 편집','Advanced editing')+'</a>'+
       (item.kind==='actor'?'<button type="button" class="button is-primary" data-act="shoot" data-actor="'+e(item.id)+'">'+t('이 배우로 촬영','Shoot with this stand-in')+'</button>':'')+'</div>'+
       '<div class="ss-media">'+
-        (item.kind==='take'&&item.state==='ready'?guideView(item.id):'')+
         films.map(f=>'<figure><video controls preload="metadata" src="'+e(fileUrl(item.id,f.file))+'"></video><figcaption>'+e(f.name.replace(/\.mp4$/i,''))+'</figcaption></figure>').join('')+
         images.map(f=>{const key=f.name.replace(/\.[a-z]+$/i,''),m=MOMENTS[key];return '<figure><img alt="" src="'+e(fileUrl(item.id,f.file))+'"><figcaption>'+e(m?t(m[0],m[1]):key)+'</figcaption></figure>';}).join('')+
         (!films.length&&!images.length?(item.state==='failed'||item.state==='ready'||item.state==='paused'?'<p class="ss-empty">'+t('아직 결과가 없어요.','No results yet.')+'</p>'
           :'<div class="ss-progress"><span class="ss-spinner" aria-hidden="true"></span><div><strong>'+t('블렌더가 작업 중이에요','Blender is working on it')+'</strong><span>'+e(detail?.stage||t('준비 중','Getting ready'))+(detail?.frame?' · '+t('프레임 ','frame ')+detail.frame:'')+'</span><small>'+t('보통 몇 분 걸려요. 이 화면은 끝나면 저절로 바뀌어요.','This usually takes a few minutes. The page updates when it is done.')+'</small></div></div>'):'')+
       '</div>'+
-      (item.kind==='take'&&item.state==='ready'?realize.render(item,takeFilms()):'')+
+
       '<dl class="ss-kv ss-kv-wide"><dt>'+t('종류','Kind')+'</dt><dd>'+e(kindLabel(item))+'</dd>'+
         (set?'<dt>'+t('장소','Place')+'</dt><dd><button type="button" class="ss-link" data-open="'+e(set.id)+'">'+e(set.name)+'</button></dd>':'')+
         '<dt>'+t('만든 날','Created')+'</dt><dd>'+e(new Date(item.created).toLocaleDateString(getLocale()))+'</dd></dl>'+
@@ -267,7 +304,7 @@ export function createSetStudio({escapeHtml:e}){
     }
     const item=detailId&&byId(detailId);
     host.innerHTML='<div class="ss">'+(item?(item.kind==='place'?placeDetail(item):mediaDetail(item)):list())+'</div>';
-    if(item){if(item.kind==='place')shootsIn(rootOf(item)).forEach(thumb);if(item.kind==='place'&&mode==='look'&&lookable()&&detail)startViewer();if(item.kind==='take'&&item.state==='ready'&&detail?.id===item.id){realize.open(item.id,takeFilms(),detail.author?.characterId);if(guide.id!==item.id||!guide.ready&&!guideTimer)watchGuide(item.id);}}
+    if(item){if(item.kind==='place')shootsIn(rootOf(item)).forEach(thumb);if(item.kind==='place'&&mode==='look'&&lookable()&&detail)startViewer();if(item.kind==='take'&&item.state==='ready')markPick();if(item.kind==='take'&&item.state==='ready'&&detail?.id===item.id){realize.open(item.id,takeFilms(),detail.author?.characterId);if(guide.id!==item.id||!guide.ready&&!guideTimer)watchGuide(item.id);}}
     else if(tab==='acting')bible.open();
     else visible().forEach(root=>thumb(root.kind==='place'?face(root):root));
   }
@@ -300,7 +337,7 @@ export function createSetStudio({escapeHtml:e}){
     tab=['place','acting','take'].includes(params.get('tab'))?params.get('tab'):'place';detailId=params.get('id');
     host.innerHTML='<div class="ss"><p class="ss-empty">'+t('세트장을 여는 중…','Opening Set studio…')+'</p></div>';
     shooting=false;
-    realize=createRealizePanel({e,t,fileUrl,signal:life.signal,repaint:()=>{const node=host?.querySelector('.rz'),item=detailId&&byId(detailId);if(node&&item&&!shooting){const tpl=document.createElement('template');tpl.innerHTML=realize.render(item,takeFilms());node.replaceWith(tpl.content.firstElementChild||'');}}});
+    realize=createRealizePanel({e,t,fileUrl,signal:life.signal,repaint:()=>repaintTake()});
     bible=createActingBible({e,t,signal:life.signal,repaint:countOnly=>{const count=host?.querySelector('[data-tab="acting"] b');if(count)count.textContent=bible.count()??'';if(countOnly)return;const node=host?.querySelector('.ab');if(!node||shooting||detailId||tab!=='acting')return;
       const focus=document.activeElement?.matches?.('[data-ab-custom],[data-ab-query]')?document.activeElement:null,key=focus&&[...focus.attributes].find(a=>a.name.startsWith('data-ab-'))?.name,pos=focus?.selectionStart;
       const tpl=document.createElement('template');tpl.innerHTML=bible.render();node.replaceWith(tpl.content.firstElementChild||'');
