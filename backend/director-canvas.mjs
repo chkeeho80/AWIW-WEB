@@ -2927,7 +2927,7 @@ export async function createDirectorCanvas({ blenderHouse = null, lipsync = null
       house=(await call('/performances','POST',{requestId:entry.id,name:action.name||entry.text.slice(0,60),performance})).data;
     }
     else if(action.action==='motion')house=(await call('/native','POST',{requestId:entry.id,sourceId:id,name:action.name||entry.text.slice(0,60),brief:action.brief||entry.text,provider:entry.provider,motion:true})).data;
-    else if(action.action==='native')house=(await call('/native','POST',{requestId:entry.id,sourceId:id??null,name:action.name||entry.text.slice(0,60),brief:action.brief||entry.text,provider:entry.provider})).data;
+    else if(action.action==='native')house=(await call('/native','POST',{requestId:entry.id,sourceId:id??null,name:action.name||entry.text.slice(0,60),brief:action.brief||entry.text,provider:entry.provider,...(Array.isArray(action.models)&&action.models.length?{models:action.models}:{}),...(Array.isArray(action.textures)&&action.textures.length?{textures:action.textures}:{})})).data;
     else if(action.action==='study')house=(await call('/study','POST',{requestId:entry.id,name:action.name,lighting:action.lighting,camera:action.camera})).data;
     else if(action.action==='create')house=(await call('','POST',{plan:action.plan,requestId:entry.id,brief:action.brief,provider:entry.provider})).data;
     else {

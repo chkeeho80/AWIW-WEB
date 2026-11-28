@@ -45,6 +45,11 @@ try {
     if ([IO.Directory]::Exists($prior)) {
         Copy-SceneTree $prior $exports
     }
+    # Catalog downloads (Poly Haven models and textures) the app placed for this pass.
+    foreach ($folder in @('models','textures')) {
+        $from = Join-Path $Work $folder
+        if ([IO.Directory]::Exists($from)) { Copy-SceneTree $from (Join-Path $scratch $folder) }
+    }
     $tmp = Join-Path $scratch 'tmp'
     [IO.Directory]::CreateDirectory($tmp) | Out-Null
     $envBlock = @("SystemRoot=$env:SystemRoot","WINDIR=$env:SystemRoot","PATH=$([Environment]::SystemDirectory)","TEMP=$tmp","TMP=$tmp","HOME=$tmp","USERPROFILE=$tmp","LOCALAPPDATA=$tmp","APPDATA=$tmp","BLENDER_USER_RESOURCES=$tmp","PYTHONNOUSERSITE=1")

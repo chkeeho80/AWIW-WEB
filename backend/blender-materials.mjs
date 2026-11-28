@@ -42,14 +42,14 @@ const json=async(url,signal)=>JSON.parse((await bytes(url,24*1024**2,signal)).to
 const poly='https://api.polyhaven.com',ambient='https://ambientcg.com/api/v3/assets';
 const catalogs=new Map();
 export async function searchMaterials({provider='polyhaven',q='',kind='texture',offset=0}={},signal){
-  if(!sources.has(provider)||typeof q!=='string'||q.length>90||!['texture','environment'].includes(kind)||!Number.isInteger(offset)||offset<0||offset>10000)throw fail(400,'Invalid catalog search.');
+  if(!sources.has(provider)||typeof q!=='string'||q.length>90||!['texture','environment','model'].includes(kind)||!Number.isInteger(offset)||offset<0||offset>10000)throw fail(400,'Invalid catalog search.');
   if(provider==='ambientcg'){
-    if(kind==='environment')return {items:[],total:0};
+    if(kind!=='texture')return {items:[],total:0};
     const data=await json(ambient+'?'+new URLSearchParams({type:'material',q,offset:String(offset),limit:'24',include:'title,url'}),signal);
     return {total:data.totalResults,items:data.assets.map(a=>({id:a.id,name:a.title||a.id,provider,url:'https://ambientcg.com/view?id='+encodeURIComponent(a.id)}))};
   }
   let catalog=catalogs.get(kind);
-  if(!catalog||Date.now()-catalog.at>900000){catalog={data:await json(poly+'/assets?t='+(kind==='environment'?'hdris':'textures'),signal),at:Date.now()};catalogs.set(kind,catalog);}
+  if(!catalog||Date.now()-catalog.at>900000){catalog={data:await json(poly+'/assets?t='+({environment:'hdris',model:'models'}[kind]??'textures'),signal),at:Date.now()};catalogs.set(kind,catalog);}
   const words=q.toLowerCase().trim().split(/\s+/),matches=Object.entries(catalog.data).filter(([id,a])=>words.every(w=>[id,a.name,...(a.tags||[])].join(' ').toLowerCase().includes(w)));
   return {total:matches.length,items:matches.slice(offset,offset+24).map(([id,a])=>({id,name:a.name,provider,url:'https://polyhaven.com/a/'+id}))};
 }
@@ -84,5 +84,42 @@ export async function prepareMaterials(root,selection,signal,progress){
     signal.throwIfAborted();progress(r.provider+' / '+r.id);
     const files=await cached(root,r,slot==='environment',signal);result[slot]={...r,files};
   }
+  return result;
+}
+
+// Poly Haven CC0 3D models (glTF with 1K textures) for native Blender scenes: cached once per model,
+// copied into each Blender pass at models/<id>/<id>.gltf so a script can import them.
+const modelId=/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,74}$/;
+export function readModels(input){
+  if(input===undefined)return undefined;
+  if(!Array.isArray(input)||input.length>60||input.some(id=>typeof id!=='string'||!modelId.test(id))||new Set(input).size!==input.length)throw fail(400,'Choose up to 60 distinct Poly Haven model IDs.');
+  return input.length?input:undefined;
+}
+async function cachedModel(root,id,signal){
+  const dir=join(root,'polyhaven-'+id+'-model');
+  if(await stat(join(dir,id+'.gltf')).then(i=>i.isFile(),()=>false))return dir;
+  const data=await json(poly+'/files/'+id,signal),entry=data.gltf?.['1k']?.gltf;
+  if(!entry)throw fail(422,'Poly Haven has no glTF download for '+id+'.');
+  const temp=await mkdtemp(join(root,'fetch-'));
+  try{
+    let total=0;
+    for(const [path,file] of Object.entries(entry.include||{})){
+      if(!/^[a-zA-Z0-9_./-]+$/.test(path)||path.split('/').some(p=>!p||p==='.'||p==='..'))throw fail(502,'Unexpected model file path.');
+      total+=file.size||0;if(total>200*1024**2)throw fail(422,id+' is too large to import.');
+      await mkdir(join(temp,...path.split('/').slice(0,-1)),{recursive:true});await download(temp,path,file,signal);
+    }
+    await download(temp,id+'.gltf',entry,signal);await rename(temp,dir);return dir;
+  }finally{await rm(temp,{recursive:true,force:true});}
+}
+export async function prepareModels(root,ids,signal,progress=()=>{}){
+  await mkdir(root,{recursive:true});const result={};
+  for(const id of ids){signal?.throwIfAborted();progress('Poly Haven / '+id);result[id]=await cachedModel(root,id,signal);}
+  return result;
+}
+
+// Poly Haven PBR textures for native scenes: textures/<id>/color.jpg, rough.jpg, normal.jpg in each pass.
+export async function prepareTextures(root,ids,signal,progress=()=>{}){
+  await mkdir(root,{recursive:true});const result={};
+  for(const id of ids){signal?.throwIfAborted();progress('Poly Haven / '+id);const files=await cached(root,{provider:'polyhaven',id},false,signal);result[id]=files;}
   return result;
 }

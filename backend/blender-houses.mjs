@@ -8,7 +8,7 @@ import {promisify} from 'node:util';
 import {blenderBinary, canInstall, installBlender, runBlenderProcess} from './blender-runtime.mjs';
 
 import {designer,designRoom,checkDesign,roomContext,checkCirculation} from './blender-room-design.mjs';
-import {materialPreset,readMaterials,searchMaterials,prepareMaterials} from './blender-materials.mjs';
+import {materialPreset,readMaterials,searchMaterials,prepareMaterials,prepareModels,prepareTextures} from './blender-materials.mjs';
 import {nativeRequest,buildNativeEdit} from './blender-native-edit.mjs';
 
 import {actorProfile,stageProfile,validateActorInput,actorJob} from './blender-actors.mjs';
@@ -159,7 +159,9 @@ export async function createBlenderHouses({directory,think,realize}){
       try{
         if(row.plan.kind==='native'){
           const performance=['actor','actor-take'].includes(row.interior)?await actorJob(row,directory):null;
-          const model=await buildNativeEdit({performer:performance?.performer,bin:await engine(),temp,cache:join(directory,'script-engine'),
+          const models=row.author?.models?await prepareModels(join(directory,'material-cache'),row.author.models,signal,value=>{job.stage=value;}):{};
+          const textures=row.author?.textures?await prepareTextures(join(directory,'material-cache'),row.author.textures,signal,value=>{job.stage=value;}):{};
+          const model=await buildNativeEdit({models,textures,performer:performance?.performer,bin:await engine(),temp,cache:join(directory,'script-engine'),
             source:row.sourceId?join(directory,row.sourceId,'model'):null,request:performance?.request??row.author,think,signal,stage:value=>{job.stage=value;}});
           signal.throwIfAborted();await rename(temp,join(dir,'model'));row.model=model;return;
         }
