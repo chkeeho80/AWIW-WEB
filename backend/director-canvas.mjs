@@ -2828,7 +2828,19 @@ export async function createDirectorCanvas({ blenderHouse = null, lipsync = null
     }
     if(action.action==='realize'){
       const started=(await call('/'+id+'/realize','POST',{camera:action.camera==='close'?'close':'wide',...(action.characterId?{characterId:action.characterId}:{}),...(action.prompt?{prompt:action.prompt}:{})})).data;
-      return 'realization started · '+started.camera+' · '+(started.character||'')+' · record '+started.id+' · read realizations for progress';
+      // The request ends once the realization has started; the app itself watches it and puts the finished video on the
+      // board (the AI used to say it would bring it, and nothing did).
+      void (async()=>{
+        const plain=(path,method='GET')=>blenderHouse({path:base+path,method,body:{},query:new URLSearchParams()});
+        const name=(await plain('/'+id).catch(()=>null))?.data?.plan?.name||id.slice(0,8);
+        for(let i=0;i<120;i+=1){
+          await new Promise(resolve=>setTimeout(resolve,15000).unref?.());
+          const row=((await plain('/'+id+'/realize').catch(()=>null))?.data?.records||[]).find(r=>r.id===started.id);
+          if(!row||['failed','missing'].includes(row.status))return;
+          if(row.status==='done'&&row.assetId){if(boards.has(boardId))await apply(boardId,{revision:owned(boardId).revision,ops:[{op:'add',kind:'video',ref:'house',title:name+' · 실사화 · '+(row.character||''),assetId:row.assetId,ratio:'3:2'}]});return;}
+        }
+      })().catch(()=>{});
+      return 'realization started · '+started.camera+' · '+(started.character||'')+' · record '+started.id+' · the app puts the finished video on this board by itself (about 4–7 minutes); do not add it again';
     }
     if(action.action==='realizations'){
       const rows=(await call('/'+id+'/realize')).data.records||[];
