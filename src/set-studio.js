@@ -245,7 +245,7 @@ export function createSetStudio({escapeHtml:e}){
       if(takeHtml[key]===html)continue;
       const node=host.querySelector('[data-rz-'+key+']');if(!node)continue;
       if(key==='side'&&node.contains(document.activeElement)&&document.activeElement.matches('input,textarea'))continue;
-      const tpl=document.createElement('template');tpl.innerHTML=html;node.replaceWith(tpl.content.firstElementChild);takeHtml[key]=html;
+      const tpl=document.createElement('template');tpl.innerHTML=html;const fresh=tpl.content.firstElementChild,left=node.scrollLeft,top=node.scrollTop;node.replaceWith(fresh);if(fresh){fresh.scrollLeft=left;fresh.scrollTop=top;}takeHtml[key]=html;
     }
     markPick();
   }
@@ -291,8 +291,14 @@ export function createSetStudio({escapeHtml:e}){
   }
 
   // ---------- render ----------
+  // A repaint rebuilds the page; keep the strips (and the page) scrolled where the user left them.
+  function keepScroll(){
+    const saved=[...host.querySelectorAll('.ss-strip,.ss-shots,.tk-strip,.ss')].map((el,i)=>[el.className.split(' ')[0]+':'+i,el.scrollLeft,el.scrollTop]);
+    return ()=>{const now=[...host.querySelectorAll('.ss-strip,.ss-shots,.tk-strip,.ss')];for(const [key,left,top] of saved){const [cls,i]=key.split(':');const el=now[Number(i)];if(el&&el.className.split(' ')[0]===cls){el.scrollLeft=left;el.scrollTop=top;}}};
+  }
   function paint(){
     if(!host)return;
+    const restore=keepScroll();queueMicrotask(()=>host&&restore());
     haltViewer();
     if(shooting){
       // One choice per place (its newest finished version), plus the set already chosen.
