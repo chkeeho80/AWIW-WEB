@@ -37,7 +37,7 @@ function response(saved,id,extra={}){
 }
 
 /** The same collection, API adapter and pure generation builders used by the Character UI. */
-export function createCharacterMcpService({characterStudio,sharedRequest,readAsset}={}){
+export function createCharacterMcpService({characterStudio,sharedRequest,readAsset,faceScore=null}={}){
   if(!characterStudio?.get||!characterStudio?.save||!characterStudio?.lifecycle||typeof sharedRequest!=='function'||typeof readAsset!=='function')throw new TypeError('Use the existing Character collection, shared Composer connection and Gallery owners.');
   let tail=Promise.resolve();
   function apiFor(context){
@@ -192,31 +192,43 @@ export function createCharacterMcpService({characterStudio,sharedRequest,readAss
   // ---------- scene outfits ----------
   // The same person dressed for a scene: made from their approved full-body view (else the front view, else the face) with
   // FLUX.3 reference edit, which keeps the face, hair and build and changes the clothes. Nothing in the base views changes.
-  const outfitPrompt=row=>'The same man as in the picture: keep his face, hair, skin tone, body build and proportions exactly as they are. Change only what he wears: '+row.wear.replace(/[.\s]+$/,'')+'. '+
+  const outfitPrompt=(row,face)=>'The same man as in the first picture'+(face?', with his face exactly as in the second picture (a close-up of the same man): the same eyes, nose, mouth, jaw and face shape':'')+'. Keep his face, hair, skin tone, body build and proportions exactly as they are. Change only what he wears: '+row.wear.replace(/[.\s]+$/,'')+'. '+
     'Full body from head to feet, standing straight and facing the camera, arms relaxed at his sides, a calm neutral expression. Plain light gray studio background, soft even light. Anything worn stays securely in place and covers what it covers; no nudity. Nothing else changes.';
   const outfitOf=(row,outfitId)=>{const found=(row.outfits||[]).find(value=>value.id===outfitId);if(!found)throw fail(404,'CHARACTER_OUTFIT_NOT_FOUND','Choose one of this character\u2019s outfits.');return found;};
-  const publicOutfit=value=>value?{id:value.id,name:value.name,wear:value.wear,...(value.assetId?{assetId:value.assetId,width:value.width,height:value.height}:{}),approved:value.approved===true,tries:(value.tries||[]).map(row=>row.assetId),...(value.pending?{pending:{status:value.pending.status,...(value.pending.error?{error:value.pending.error}:{})}}:{})}:null;
+  const publicOutfit=value=>value?{id:value.id,name:value.name,wear:value.wear,...(value.assetId?{assetId:value.assetId,width:value.width,height:value.height,...(Number.isFinite((value.tries||[]).find(row=>row.assetId===value.assetId)?.score)?{faceScore:(value.tries||[]).find(row=>row.assetId===value.assetId).score}:{})}:{}),approved:value.approved===true,tries:(value.tries||[]).map(row=>({assetId:row.assetId,...(Number.isFinite(row.score)?{faceScore:row.score}:{})})),...(value.pending?{pending:{status:value.pending.status,...(value.pending.error?{error:value.pending.error}:{})}}:{})}:null;
+  // Up to three takes are drawn and the one whose face is closest to the character's is kept as the outfit's picture (the same
+  // way as Character Studio's automatic views). A take is close enough to stop at 0.8: a 0.745 towel outfit was seen as clearly
+  // less like Leo, so the bar is above the full-body views' 0.6.
+  const OUTFIT_TAKES=3,OUTFIT_ENOUGH=.8;
+  async function outfitTake(api,draft,outfit,{environmentId,requestId}){
+    const ok=key=>draft.references?.[key]?.approved?draft.references[key]:null;
+    const anchor=ok('fullbody')||ok('front')||draft.candidates.find(row=>row.assetId===draft.canonicalId);
+    // The face close-up goes in as a second picture: a full-body source alone let the face drift.
+    const faceRow=ok('portrait')||draft.candidates.find(row=>row.assetId===draft.canonicalId);
+    const capability=(await api.editCatalog(environmentId)).editing?.flux3ReferenceEdit;
+    if(!capability?.available||capability.outputSize?.available!==true)throw fail(409,'CHARACTER_REFERENCE_UNAVAILABLE','FLUX.3 reference creation is unavailable in this environment.');
+    const generationSettings=normalizeCharacterGeneration(draft.referenceGeneration?.fullbody,{dimensions:capability.outputSize});
+    const source=await api.prepareReferenceSource(environmentId,{assetId:anchor.assetId});
+    const face=faceRow?.assetId&&faceRow.assetId!==anchor.assetId?await api.prepareReferenceSource(environmentId,{assetId:faceRow.assetId}):null;
+    const mask=await sharp({create:{width:source.width,height:source.height,channels:3,background:'#fff'}}).png().toBuffer();
+    const settings=characterReferenceSettings({generationSettings,replacementPrompt:outfitPrompt(outfit,Boolean(face)),...(face?{referenceAssetId:faceRow.assetId}:{})},{source,reference:face,maskDataUrl:'data:image/png;base64,'+mask.toString('base64'),capability});
+    return api.generateReference(environmentId,{requestId,settings,name:'Character Studio · '+(draft.name||'Untitled')+' · 의상 · '+outfit.name});
+  }
   async function outfitMake(input,context){
     const api=apiFor(context),initial=await characterStudio.get(),draft=clone(rowOf(initial,input.characterId));
     if(!draft.canonicalId)throw fail(409,'CHARACTER_IDENTITY_REQUIRED','Choose this character\u2019s face first.');
     const ok=key=>draft.references?.[key]?.approved?draft.references[key]:null;
     const anchor=ok('fullbody')||ok('front')||draft.candidates.find(row=>row.assetId===draft.canonicalId);
     if(!anchor?.assetId)throw fail(409,'CHARACTER_IDENTITY_REQUIRED','Choose this character\u2019s face first.');
-    const capability=(await api.editCatalog(input.environmentId)).editing?.flux3ReferenceEdit;
-    if(!capability?.available||capability.outputSize?.available!==true)throw fail(409,'CHARACTER_REFERENCE_UNAVAILABLE','FLUX.3 reference creation is unavailable in this environment.');
     const outfitId=input.outfitId||'outfit_'+randomUUID().replace(/-/g,'').slice(0,16),now=new Date().toISOString();
     const existing=(draft.outfits||[]).find(row=>row.id===outfitId);
     if(input.outfitId&&!existing)throw fail(404,'CHARACTER_OUTFIT_NOT_FOUND','Choose one of this character\u2019s outfits.');
     if(existing?.pending&&!['complete','failed','canceled'].includes(existing.pending.status))throw fail(409,'CHARACTER_BUSY','This outfit is still being made.');
     if(!existing&&(draft.outfits||[]).length>=12)throw fail(409,'CHARACTER_OUTFIT_LIMIT','Keep at most 12 outfits; remove one first.');
-    const outfit={...(existing||{id:outfitId,createdAt:now,tries:[]}),name:input.name.trim(),wear:input.wear.trim(),pending:{requestId:input.requestId,environmentId:input.environmentId,status:'running',createdAt:now}};
+    const outfit={...(existing||{id:outfitId,createdAt:now,tries:[]}),name:input.name.trim(),wear:input.wear.trim(),pending:{requestId:input.requestId,environmentId:input.environmentId,status:'running',attempt:1,since:(existing?.tries||[]).length,createdAt:now}};
     await mutate(draft.id,row=>{row.outfits=characterOutfits([...(row.outfits||[]).filter(value=>value.id!==outfitId),outfit]);});
     try{
-      const generationSettings=normalizeCharacterGeneration(draft.referenceGeneration?.fullbody,{dimensions:capability.outputSize});
-      const source=await api.prepareReferenceSource(input.environmentId,{assetId:anchor.assetId});
-      const mask=await sharp({create:{width:source.width,height:source.height,channels:3,background:'#fff'}}).png().toBuffer();
-      const settings=characterReferenceSettings({generationSettings,replacementPrompt:outfitPrompt(outfit)},{source,maskDataUrl:'data:image/png;base64,'+mask.toString('base64'),capability});
-      const result=await api.generateReference(input.environmentId,{requestId:input.requestId,settings,name:'Character Studio · '+(draft.name||'Untitled')+' · 의상 · '+outfit.name});
+      const result=await outfitTake(api,draft,outfit,{environmentId:input.environmentId,requestId:input.requestId});
       outfit.pending={...outfit.pending,...(result.nativeId?{nativeId:result.nativeId}:{}),...(result.promptId?{promptId:result.promptId}:{}),status:result.status==='failed'?'failed':'running'};
     }catch(error){outfit.pending={...outfit.pending,status:'failed',error:String(error?.message||error).slice(0,300)};}
     const saved=await mutate(draft.id,row=>{row.outfits=characterOutfits([...(row.outfits||[]).filter(value=>value.id!==outfitId),outfit]);});
@@ -231,10 +243,19 @@ export function createCharacterMcpService({characterStudio,sharedRequest,readAss
     else if(result.status==='complete'){
       const saved=result.asset?.assetId?result:await api.saveReference(pending.environmentId,{requestId:pending.requestId,name:'Character Studio · '+(draft.name||'Untitled')+' · 의상 · '+outfit.name});
       const asset=saved.asset||saved;if(!asset.assetId)return response(initial,draft.id,{outfit:publicOutfit(outfit)});
-      const picture={assetId:asset.assetId,width:result.result?.width||asset.width||0,height:result.result?.height||asset.height||0};
-      // A new take becomes the outfit's picture (not kept yet); the one it replaces stays among the tries.
-      outfit.tries=[...(outfit.tries||[]).filter(row=>row.assetId!==picture.assetId),...(outfit.assetId?[]:[]),picture].slice(-CHARACTER_OUTFIT_TRIES);
-      Object.assign(outfit,picture);delete outfit.approved;outfit.pending={...pending,status:'complete'};
+      const score=typeof faceScore==='function'?Number((await faceScore(draft.id,[asset.assetId]).catch(()=>[]))?.[0]?.score):NaN;
+      const picture={assetId:asset.assetId,width:result.result?.width||asset.width||0,height:result.result?.height||asset.height||0,...(Number.isFinite(score)?{score}:{})};
+      outfit.tries=[...(outfit.tries||[]).filter(row=>row.assetId!==picture.assetId),picture].slice(-CHARACTER_OUTFIT_TRIES);
+      const round=outfit.tries.slice(pending.since??0),attempt=pending.attempt||1;
+      if(pending.auto!==false&&Number.isFinite(score)&&score<OUTFIT_ENOUGH&&attempt<OUTFIT_TAKES){
+        // Not close enough yet: the next take of the same round.
+        const requestId=randomUUID();
+        try{const next=await outfitTake(apiFor(context),draft,outfit,{environmentId:pending.environmentId,requestId});outfit.pending={...pending,requestId,attempt:attempt+1,...(next.nativeId?{nativeId:next.nativeId}:{}),...(next.promptId?{promptId:next.promptId}:{}),status:'running'};}
+        catch(error){outfit.pending={...pending,status:'complete',error:String(error?.message||error).slice(0,300)};}
+      }else outfit.pending={...pending,status:'complete'};
+      // The outfit's picture is the closest take of this round (the last one when there are no scores); not kept yet.
+      const best=[...round].sort((a,b)=>(b.score??-1)-(a.score??-1))[0]||picture;
+      Object.assign(outfit,{assetId:best.assetId,width:best.width,height:best.height});delete outfit.approved;
     }else return response(initial,draft.id,{outfit:publicOutfit(outfit)});
     const saved=await mutate(draft.id,row=>{row.outfits=characterOutfits((row.outfits||[]).map(value=>value.id===outfit.id?outfit:value));});
     return response(saved,draft.id,{outfit:publicOutfit(characterOutfits(saved.state.items.find(row=>row.id===draft.id).outfits).find(row=>row.id===outfit.id))});

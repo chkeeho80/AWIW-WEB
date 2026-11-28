@@ -151,10 +151,10 @@ Object.assign(ko,{
 // Scene outfits.
 Object.assign(en,{outfitsTitle:'Scene outfits',outfitsHelp:'What they wear in a scene. Each outfit is drawn from their approved full-body view, keeping the face, hair and build. Set studio and Canvas use the kept picture to dress them.',
   outfitsEmpty:'No outfits yet. Name one and describe what they wear.',outfitName:'Name',outfitNamePlaceholder:'Towel (after the shower)',outfitWear:'What they wear',outfitWearPlaceholder:'only a white bath towel around the waist, wet hair, barefoot',
-  outfitMake:'Make the outfit',outfitAgain:'Another take',outfitKeep:'Keep this one',outfitKept:'Kept',outfitUnkeep:'Not this one',outfitRemove:'Remove',outfitRemoveAsk:'Remove this outfit? Its pictures stay in Assets.',outfitMaking:'Drawing the outfit… (about 15 seconds)',
-  outfitTries:'Earlier takes',outfitNeedsBody:'Approve the full-body (or front) view first: the outfit is drawn from it.',outfitNew:'New outfit'});
+  outfitMake:'Make the outfit',outfitAgain:'Another take',outfitKeep:'Keep this one',outfitKept:'Kept',outfitUnkeep:'Not this one',outfitRemove:'Remove',outfitRemoveAsk:'Remove this outfit? Its pictures stay in Assets.',outfitMaking:'Drawing the outfit… up to three takes, the closest face is kept (about 15–60 seconds)',
+  outfitTries:'Earlier takes',outfitNeedsBody:'Approve the full-body (or front) view first: the outfit is drawn from it.',outfitNew:'New outfit',outfitFace:'face {score}'});
 Object.assign(ko,{outfitsTitle:'장면 의상',outfitsHelp:'장면에서 입는 옷이에요. 승인된 전신 사진으로 얼굴·머리·체형은 그대로 두고 옷만 바꿔 그려요. 저장한 사진은 세트장과 캔버스가 이 인물을 입힐 때 써요.',
   outfitsEmpty:'아직 의상이 없어요. 이름을 정하고 무엇을 입는지 적어 주세요.',outfitName:'이름',outfitNamePlaceholder:'수건 (샤워 후)',outfitWear:'입는 것',outfitWearPlaceholder:'허리에 흰 수건 하나, 젖은 머리, 맨발',
-  outfitMake:'의상 만들기',outfitAgain:'다시 뽑기',outfitKeep:'이걸로 저장',outfitKept:'저장됨',outfitUnkeep:'저장 취소',outfitRemove:'빼기',outfitRemoveAsk:'이 의상을 뺄까요? 사진은 자산에 그대로 남아요.',outfitMaking:'의상을 그리는 중… (15초쯤)',
-  outfitTries:'이전 시도',outfitNeedsBody:'전신(또는 정면) 사진을 먼저 승인해 주세요. 의상은 그 사진으로 그려요.',outfitNew:'새 의상'});
+  outfitMake:'의상 만들기',outfitAgain:'다시 뽑기',outfitKeep:'이걸로 저장',outfitKept:'저장됨',outfitUnkeep:'저장 취소',outfitRemove:'빼기',outfitRemoveAsk:'이 의상을 뺄까요? 사진은 자산에 그대로 남아요.',outfitMaking:'의상을 그리는 중… 최대 3번 뽑아 얼굴이 가장 닮은 것을 남겨요 (15초~1분)',
+  outfitTries:'이전 시도',outfitNeedsBody:'전신(또는 정면) 사진을 먼저 승인해 주세요. 의상은 그 사진으로 그려요.',outfitNew:'새 의상',outfitFace:'얼굴 {score}'});
 registerMessages('characterStudio',{en,ko});

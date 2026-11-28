@@ -88,14 +88,14 @@ export const CHARACTER_PLACE_TALL = 6, CHARACTER_PLACE_HISTORY = 6;
 // realization picks an outfit so the video model dresses them from that picture. "tries" keeps the earlier takes to go back to;
 // "pending" is the generation being made (its request, to read back).
 export const CHARACTER_OUTFIT_LIMIT = 12, CHARACTER_OUTFIT_TRIES = 6;
-const outfitPicture = item => item && typeof item === 'object' && identifier(item.assetId) ? { assetId: item.assetId, ...(Number.isInteger(item.width) && item.width > 0 ? { width: item.width } : {}), ...(Number.isInteger(item.height) && item.height > 0 ? { height: item.height } : {}) } : null;
+const outfitPicture = item => item && typeof item === 'object' && identifier(item.assetId) ? { assetId: item.assetId, ...(Number.isInteger(item.width) && item.width > 0 ? { width: item.width } : {}), ...(Number.isInteger(item.height) && item.height > 0 ? { height: item.height } : {}), ...(Number.isFinite(item.score) ? { score: Math.round(item.score * 1000) / 1000 } : {}) } : null;
 export function characterOutfits(value) {
   const seen = new Set();
   return (Array.isArray(value) ? value : []).filter(row => row && typeof row === 'object' && identifier(row.id) && placeText(row.name, 60) && !seen.has(row.id) && seen.add(row.id)).slice(0, CHARACTER_OUTFIT_LIMIT)
     .map(row => { const picture = outfitPicture(row), pending = row.pending && typeof row.pending === 'object' && /^[0-9a-f-]{36}$/.test(row.pending.requestId || '') && identifier(row.pending.environmentId) ? row.pending : null;
       return { id: row.id, name: placeText(row.name, 60), wear: placeText(row.wear, 300), ...(picture || {}), ...(picture && row.approved === true ? { approved: true } : {}),
         tries: (Array.isArray(row.tries) ? row.tries : []).map(outfitPicture).filter(Boolean).slice(-CHARACTER_OUTFIT_TRIES),
-        ...(pending ? { pending: { requestId: pending.requestId, environmentId: pending.environmentId, status: placeText(pending.status, 20) || 'running', ...(identifier(pending.nativeId) ? { nativeId: pending.nativeId } : {}), ...(identifier(pending.promptId) ? { promptId: pending.promptId } : {}), ...(placeText(pending.error, 300) ? { error: placeText(pending.error, 300) } : {}), createdAt: placeText(pending.createdAt, 40) } } : {}),
+        ...(pending ? { pending: { requestId: pending.requestId, environmentId: pending.environmentId, status: placeText(pending.status, 20) || 'running', ...(identifier(pending.nativeId) ? { nativeId: pending.nativeId } : {}), ...(identifier(pending.promptId) ? { promptId: pending.promptId } : {}), ...(placeText(pending.error, 300) ? { error: placeText(pending.error, 300) } : {}), ...(Number.isInteger(pending.attempt) && pending.attempt > 0 ? { attempt: Math.min(pending.attempt, 9) } : {}), ...(Number.isInteger(pending.since) && pending.since >= 0 ? { since: pending.since } : {}), ...(pending.auto === false ? { auto: false } : {}), createdAt: placeText(pending.createdAt, 40) } } : {}),
         createdAt: placeText(row.createdAt, 40) }; }); }
 function placePictures(value) {
   const box = item => Array.isArray(item) && item.length === 4 && item.every(number => Number.isFinite(number) && number >= 0 && number <= 1) ? item.map(number => Math.round(number * 10000) / 10000) : null;

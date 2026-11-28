@@ -534,7 +534,9 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
         assertExternalIdle:()=>{if((comfy.activityJobs?.({activeOnly:true})||[]).length||comfy.videos.projects?.busy?.()||musicVideo.busy?.())
           throw Object.assign(failure(409,'Wait for active generation, export or saved-media work to finish before permanently deleting this work.'),{code:'director_work_delete_reference_busy'});}},createService:serviceFactories.director});
   },{objects:['mcpExecution','mcpFilm','mcpAuthoring','mcpGuidance'],idle:{'mcpExecution.activityJobs':()=>[],'mcpFilm.activityJobs':()=>[]}});
-  const characterMcp=defer('characterMcp','mcp-characters','/api/mcp-characters',featureFactory('characterMcp','./backend/character-mcp-http.mjs','createCharacterMcpService',()=>({characterStudio,readAsset:id=>gallery.detail(id),sharedRequest:async(request,context={})=>{
+  const characterMcp=defer('characterMcp','mcp-characters','/api/mcp-characters',featureFactory('characterMcp','./backend/character-mcp-http.mjs','createCharacterMcpService',()=>({characterStudio,readAsset:id=>gallery.detail(id),
+    // How close a made picture's face is to the character's own (Character Studio's face similarity): outfits keep the closest take.
+    faceScore:async(characterId,assetIds)=>(await characterFaceSimilarity.handle({method:'POST',path:'/api/character-studio/face-similarity/score',query:new URLSearchParams(),body:{characterId,assetIds}}))?.data?.items||[],sharedRequest:async(request,context={})=>{
     for(const owner of [mcpComposers,comfy]){const result=await owner.handle({...request,method:request.method||'GET',query:new URLSearchParams(request.query||{}),body:request.body||{},...context});if(result){if(result.status>=400)throw Object.assign(failure(result.status,result.data?.error?.message||'The shared Character request did not finish.'),{code:result.data?.error?.code});return result.data;}}
     throw failure(404,'The shared Character generation route is unavailable.');
   }})),{workspace:false});
