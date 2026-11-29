@@ -1,0 +1,235 @@
+// Stage pictures: a chosen picture of a room becomes a camera of the set, with the picture as its look.
+// The video model draws the room from a picture and the path from the clay guide only when both are seen
+// from the same camera (2026-11-29: the B night picture, taken from a spin video whose camera was unknown,
+// lined up with the clay once the camera was solved from six corners: beside the sofa, 144°, 26 mm, 1 %).
+// So: the set lists corners a person can find again in a picture (doors, windows, wall ends); a person or
+// the Canvas AI pairs a few with where they are in the picture (a grid with pixel numbers helps); the camera
+// is solved from the pairs and the clay is laid over the picture to see that it meets; kept, it becomes a
+// camera of a new set version, with the same-place closer lenses cut from the same picture. Every shoot
+// filmed from such a camera then uses its picture as the place picture by itself (blender-place.mjs kept()).
+import {readFile, writeFile, mkdir, copyFile, mkdtemp, rm} from 'node:fs/promises';
+import {join} from 'node:path';
+import {randomUUID, createHash} from 'node:crypto';
+
+const fail = (status, message) => Object.assign(new Error(message), {statusCode: status});
+const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+// The take cameras film 832x544 (PLATE in blender-houses.mjs): every stage camera is a cut of that shape.
+export const STAGE_ASPECT = 832 / 544;
+const LENSES = [{key: 'wide', zoom: 1, ko: '넓게', en: 'Wide'}, {key: 'full', zoom: 1.3, ko: '전신', en: 'Full figure'}, {key: 'mid', zoom: 1.6, ko: '상반신', en: 'Medium'}];
+
+// A camera's view of world points: level when pitch is 0, horizontal field from the focal length F in pixels
+// of the picture's width (Blender: sensor 36 mm fitted horizontally, lens = F / W * 36).
+export function project(q, at, width, height) {
+  const [x, y, z, heading, pitch, F] = q, h = heading * Math.PI / 180, p = pitch * Math.PI / 180;
+  const f = [Math.cos(h), Math.sin(h), 0], r = [Math.sin(h), -Math.cos(h), 0];
+  const fp = [f[0] * Math.cos(p), f[1] * Math.cos(p), Math.sin(p)], up = [-f[0] * Math.sin(p), -f[1] * Math.sin(p), Math.cos(p)];
+  const d = [at[0] - x, at[1] - y, at[2] - z];
+  const X = d[0] * r[0] + d[1] * r[1], Y = d[0] * up[0] + d[1] * up[1] + d[2] * up[2], Z = d[0] * fp[0] + d[1] * fp[1] + d[2] * fp[2];
+  if (Z <= .1) return null;
+  return [width / 2 + F * X / Z, height / 2 - F * Y / Z];
+}
+
+function random(seed) { return () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+
+// The camera from pairs [{at:[x,y,z], px:[u,v]}]: least squares over the six camera numbers, from many
+// starts inside the set (Nelder-Mead; the same solve that placed B night by hand, solve-b.py).
+export function solveCamera(pairs, {width, height, bounds}) {
+  if (pairs.length < 5) throw fail(400, 'Pair at least five points.');
+  const [x0, x1, y0, y1] = bounds;
+  const cost = q => {
+    if (q[0] < x0 || q[0] > x1 || q[1] < y0 || q[1] > y1 || q[2] < .3 || q[2] > 2.2 || q[5] < width * .25 || q[5] > width * 4) return 1e12;
+    let s = 0;
+    for (const {at, px} of pairs) { const o = project(q, at, width, height); if (!o) return 1e12; s += (o[0] - px[0]) ** 2 + (o[1] - px[1]) ** 2; }
+    return s;
+  };
+  const simplex = (start, step, rounds = 2500) => {
+    const n = start.length;
+    let pts = [start, ...start.map((_, i) => start.map((v, j) => v + (i === j ? step[j] : 0)))], vals = pts.map(cost);
+    for (let k = 0; k < rounds; k += 1) {
+      const order = vals.map((v, i) => i).sort((a, b) => vals[a] - vals[b]); pts = order.map(i => pts[i]); vals = order.map(i => vals[i]);
+      const c = start.map((_, j) => pts.slice(0, n).reduce((s, p) => s + p[j], 0) / n), worst = pts[n];
+      const xr = c.map((v, j) => v + (v - worst[j])), fr = cost(xr);
+      if (fr < vals[0]) { const xe = c.map((v, j) => v + 2 * (v - worst[j])), fe = cost(xe); [pts[n], vals[n]] = fe < fr ? [xe, fe] : [xr, fr]; }
+      else if (fr < vals[n - 1]) { pts[n] = xr; vals[n] = fr; }
+      else {
+        const xc = c.map((v, j) => v + .5 * (worst[j] - v)), fc = cost(xc);
+        if (fc < vals[n]) { pts[n] = xc; vals[n] = fc; }
+        else { pts = pts.map((p, i) => i ? p.map((v, j) => pts[0][j] + .5 * (v - pts[0][j])) : p); vals = pts.map(cost); }
+      }
+    }
+    const best = vals.indexOf(Math.min(...vals)); return [pts[best], vals[best]];
+  };
+  const rand = random(7);
+  let best = null;
+  for (let t = 0; t < 80; t += 1) {
+    const start = [x0 + rand() * (x1 - x0), y0 + rand() * (y1 - y0), .9 + rand() * .7, rand() * 360 - 180, rand() * 12 - 8, width * (.5 + rand())];
+    const found = simplex(start, [.4, .4, .1, 12, 3, width * .1]);
+    if (!best || found[1] < best[1]) best = found;
+  }
+  const [q, sum] = best, rms = Math.sqrt(sum / pairs.length);
+  return {location: q.slice(0, 3).map(v => +v.toFixed(3)), heading: +((q[3] % 360 + 540) % 360 - 180).toFixed(2), pitch: +q[4].toFixed(2), focal: +q[5].toFixed(1),
+    lens: +(q[5] / width * 36).toFixed(2), rms: +rms.toFixed(1), percent: +(rms / width * 100).toFixed(2),
+    residuals: pairs.map(({at, px}) => { const o = project(q, at, width, height); return o ? +Math.hypot(o[0] - px[0], o[1] - px[1]).toFixed(1) : null; })};
+}
+
+// One same-place camera cut from the picture: the 832x544-shaped part at zoom (1 = the largest such part)
+// around center, as a Blender lens and shift of the solved camera.
+export function lensCut(solved, {width, height}, zoom = 1, center = null) {
+  const fit = width / height > STAGE_ASPECT ? [height * STAGE_ASPECT, height] : [width, width / STAGE_ASPECT];
+  const z = Math.max(1, Math.min(4, Number(zoom) || 1)), w = fit[0] / z, h = fit[1] / z;
+  const cx = center ? center[0] : width / 2, cy = center ? center[1] : height / 2;
+  const left = Math.round(Math.max(0, Math.min(width - w, cx - w / 2))), top = Math.round(Math.max(0, Math.min(height - h, cy - h / 2)));
+  const mx = left + w / 2, my = top + h / 2;
+  return {zoom: z, crop: [left, top, Math.round(w), Math.round(h)], lens: +(solved.focal / w * 36).toFixed(2), shiftX: +((mx - width / 2) / w).toFixed(4), shiftY: +(-(my - height / 2) / w).toFixed(4)};
+}
+
+export function createStage({directory, self, engine, runBlender, script, readAsset, rowOf}) {
+  const model = id => join(directory, id, 'model');
+  const read = async path => { try { return JSON.parse(await readFile(path, 'utf8')); } catch { return null; } };
+  const saving = new Map();
+  let queue = Promise.resolve();
+  // One Blender stage run at a time (a few seconds each).
+  const blender = (args, signal) => (queue = queue.catch(() => {}).then(async () => runBlender(await engine(), args, signal || new AbortController().signal)));
+
+  async function points(row, signal) {
+    const path = join(model(row.id), 'stage-points.json');
+    const have = await read(path);
+    if (have) return have.points;
+    await blender(['-b', join(model(row.id), 'house.blend'), '--disable-autoexec', '--python-exit-code', '7', '-P', script('./blender-stage.py'), '--', 'points', path], signal);
+    return (await read(path))?.points || [];
+  }
+
+  async function picture(assetId) {
+    if (!readAsset) throw fail(503, 'Assets are not connected.');
+    if (typeof assetId !== 'string' || !/^[A-Za-z0-9_-]{1,120}$/.test(assetId)) throw fail(400, 'Choose a picture from Assets.');
+    const sharp = (await import('sharp')).default, bytes = await readAsset(assetId), meta = await sharp(bytes).metadata();
+    return {sharp, bytes, width: meta.width, height: meta.height};
+  }
+
+  // The picture with a labelled pixel grid, for finding the points by number (the Canvas AI reads it).
+  async function grid(row, assetId) {
+    const {sharp, bytes, width, height} = await picture(assetId);
+    const step = [25, 50, 100, 200].find(s => Math.max(width, height) / s <= 24) || 200, font = Math.max(12, Math.round(width / 70));
+    let svg = '<svg xmlns="http://www.w3.org/2000/svg" width="' + width + '" height="' + height + '">';
+    for (let x = step; x < width; x += step) svg += '<line x1="' + x + '" y1="0" x2="' + x + '" y2="' + height + '" stroke="' + (x % (step * 4) ? '#ff3030' : '#ffe040') + '" stroke-opacity="' + (x % (step * 4) ? .45 : .8) + '" stroke-width="1"/>' + (x % (step * 2) ? '' : '<text x="' + (x + 3) + '" y="' + (font + 2) + '" font-family="Arial" font-size="' + font + '" fill="#ffe040" stroke="#000" stroke-width="3" paint-order="stroke">' + x + '</text>');
+    for (let y = step; y < height; y += step) svg += '<line x1="0" y1="' + y + '" x2="' + width + '" y2="' + y + '" stroke="' + (y % (step * 4) ? '#30ff60' : '#ffe040') + '" stroke-opacity="' + (y % (step * 4) ? .45 : .8) + '" stroke-width="1"/>' + (y % (step * 2) ? '' : '<text x="3" y="' + (y - 3) + '" font-family="Arial" font-size="' + font + '" fill="#ffe040" stroke="#000" stroke-width="3" paint-order="stroke">' + y + '</text>');
+    svg += '</svg>';
+    const id = createHash('sha1').update(assetId).digest('hex').slice(0, 8), file = 'stage-grid-' + id + '.png';
+    await sharp(bytes).composite([{input: Buffer.from(svg)}]).png().toFile(join(model(row.id), file));
+    return {file, url: '/api/blender-houses/' + row.id + '/' + file, width, height, step};
+  }
+
+  async function solve(row, body, signal) {
+    const list = await points(row, signal), {sharp, bytes, width, height} = await picture(body.pictureAssetId);
+    if (!Array.isArray(body.pairs)) throw fail(400, 'Pair the points: [{point, x, y}].');
+    const pairs = body.pairs.slice(0, 40).map(p => {
+      const point = list.find(item => item.id === Number(p.point));
+      if (!point || !Number.isFinite(p.x) || !Number.isFinite(p.y)) throw fail(400, 'Each pair needs a listed point number and its x, y in the picture.');
+      return {point: point.id, at: point.at, px: [p.x, p.y]};
+    });
+    const xs = list.map(p => p.at[0]), ys = list.map(p => p.at[1]);
+    const solved = solveCamera(pairs, {width, height, bounds: [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)]});
+    // The clay from that camera, at the picture's size, laid half over the picture.
+    const id = randomUUID().slice(0, 8), scale = Math.min(1, 1280 / width), w = Math.round(width * scale), h = Math.round(height * scale);
+    const temp = await mkdtemp(join(directory, row.id, 'stage-'));
+    try {
+      await writeFile(join(temp, 'camera.json'), JSON.stringify({location: solved.location, heading: solved.heading, pitch: solved.pitch, lens: solved.lens, width: w, height: h, frontOpen: true}));
+      await blender(['-b', join(model(row.id), 'house.blend'), '--disable-autoexec', '--python-exit-code', '7', '-P', script('./blender-stage.py'), '--', 'overlay', join(temp, 'camera.json'), join(temp, 'clay.png')], signal);
+      const clay = await sharp(join(temp, 'clay.png')).ensureAlpha(.5).png().toBuffer();
+      await sharp(bytes).resize(w, h).composite([{input: clay}]).png().toFile(join(model(row.id), 'stage-overlay-' + id + '.png'));
+      await copyFile(join(temp, 'clay.png'), join(model(row.id), 'stage-clay-' + id + '.png'));
+    } finally { await rm(temp, {recursive: true, force: true, maxRetries: 3}); }
+    const record = {id, pictureAssetId: body.pictureAssetId, width, height, pairs: pairs.map(({point, px}) => ({point, x: px[0], y: px[1]})), camera: solved, createdAt: new Date().toISOString()};
+    await writeFile(join(model(row.id), 'stage-solve-' + id + '.json'), JSON.stringify(record, null, 1));
+    return view(record, row);
+  }
+  const quality = percent => percent <= 1.5 ? 'good' : percent <= 3 ? 'fair' : 'poor';
+  const view = (record, row) => ({...record, quality: quality(record.camera.percent),
+    overlay: '/api/blender-houses/' + row.id + '/stage-overlay-' + record.id + '.png', clay: '/api/blender-houses/' + row.id + '/stage-clay-' + record.id + '.png'});
+
+  // The stage cameras of a set and of the versions it was made from (a newer version keeps its own).
+  async function cameras(setId) {
+    const found = {};
+    for (let id = setId, depth = 0; id && depth < 30; depth += 1) {
+      const stage = await read(join(model(id), 'stage.json'));
+      for (const [name, entry] of Object.entries(stage?.cameras || {})) if (!found[name]) found[name] = {...entry, setId: id};
+      id = rowOf(id)?.sourceId || null;
+    }
+    return found;
+  }
+
+  // Keep a solve: its cameras go into a new version of the set (Blender), each with its cut of the picture.
+  async function keep(row, body) {
+    const record = await read(join(model(row.id), 'stage-solve-' + String(body.solveId || '').replace(/[^0-9a-f]/g, '') + '.json'));
+    if (!record) throw fail(404, 'Solve the camera first.');
+    const name = String(body.name || '').trim().slice(0, 80);
+    if (!name) throw fail(400, 'Name the camera.');
+    const asked = Array.isArray(body.lenses) && body.lenses.length ? body.lenses.slice(0, 6) : [{zoom: 1}];
+    const cuts = asked.map((l, i) => {
+      const cut = lensCut(record.camera, record, l.zoom, Array.isArray(l.center) && l.center.length === 2 ? l.center.map(Number) : null);
+      const named = typeof l.name === 'string' && l.name.trim() ? l.name.trim().slice(0, 40) : (LENSES.find(k => k.zoom === cut.zoom)?.ko || cut.zoom + '배');
+      return {...cut, camera: i === 0 && cut.zoom === 1 && !l.name ? name : name + ' · ' + named};
+    });
+    if (new Set(cuts.map(c => c.camera)).size !== cuts.length) throw fail(400, 'Give each lens its own name.');
+    if (saving.get(row.id)?.running) throw fail(409, 'A stage camera is being saved for this set.');
+    const requestId = randomUUID(), state = {running: true, requestId, setId: null, error: '', cameras: cuts.map(c => c.camera)};
+    saving.set(row.id, state);
+    const py = 'import bpy, math\ns = bpy.context.scene\n' + cuts.map(c => [
+      'old = bpy.data.objects.get(' + JSON.stringify(c.camera) + ')', 'if old: bpy.data.objects.remove(old, do_unlink=True)',
+      'cd = bpy.data.cameras.new(' + JSON.stringify(c.camera) + '); cam = bpy.data.objects.new(' + JSON.stringify(c.camera) + ', cd); s.collection.objects.link(cam)',
+      'cam.location = (' + record.camera.location.join(', ') + ')',
+      'cam.rotation_euler = (math.radians(90 + ' + record.camera.pitch + '), 0, math.radians(' + record.camera.heading + ' - 90))',
+      'cd.lens = ' + c.lens + '; cd.sensor_width = 36; cd.sensor_fit = "HORIZONTAL"; cd.clip_start = .05; cd.shift_x = ' + c.shiftX + '; cd.shift_y = ' + c.shiftY,
+      's.camera = cam', 'print("CAMERA", cam.name)'].join('\n')).join('\n');
+    void (async () => {
+      try {
+        const made = (await self({method: 'POST', path: '/api/blender-houses/native', body: {requestId, name: (row.plan.name.slice(0, 50) + ' · ' + name).slice(0, 80), sourceId: row.id, script: py}})).data;
+        state.setId = made.id;
+        let now = made;
+        for (let i = 0; i < 360 && !now.model && now.state !== 'failed'; i += 1) { await wait(2000); now = (await self({method: 'GET', path: '/api/blender-houses/' + made.id})).data; }
+        if (!now.model) throw new Error(now.error || 'Blender could not save the cameras.');
+        const {sharp, bytes} = await picture(record.pictureAssetId), entries = {};
+        for (const c of cuts) {
+          const file = 'stage-' + createHash('sha1').update(made.id + c.camera).digest('hex').slice(0, 8) + '.png';
+          const [left, top, width, height] = c.crop, out = Math.min(width, 1664);
+          await sharp(bytes).extract({left, top, width, height}).resize(out, Math.round(out / STAGE_ASPECT), {fit: 'fill'}).png().toFile(join(model(made.id), file));
+          entries[c.camera] = {file, pictureAssetId: record.pictureAssetId, solveId: record.id, fromSet: row.id, zoom: c.zoom, crop: c.crop, lens: c.lens, shiftX: c.shiftX, shiftY: c.shiftY,
+            location: record.camera.location, heading: record.camera.heading, pitch: record.camera.pitch, percent: record.camera.percent, keptAt: new Date().toISOString()};
+        }
+        await mkdir(model(made.id), {recursive: true});
+        await writeFile(join(model(made.id), 'stage.json'), JSON.stringify({cameras: entries}, null, 1));
+        state.running = false;
+      } catch (error) { state.running = false; state.error = String(error?.message || error).slice(0, 400); }
+    })();
+    return {status: 202, data: await stateOf(row)};
+  }
+
+  async function stateOf(row) {
+    const all = await cameras(row.id);
+    return {setId: row.id, saving: saving.get(row.id) || null, lenses: LENSES,
+      cameras: Object.entries(all).map(([name, e]) => ({name, ...e, url: '/api/blender-houses/' + e.setId + '/' + e.file}))};
+  }
+
+  async function handle(row, {method, body = {}, query, signal}) {
+    if (!row.model || ['actor', 'actor-take'].includes(row.interior)) throw fail(400, 'Choose a finished set.');
+    if (method === 'GET') {
+      const view = query?.get?.('view');
+      if (view === 'points') return {data: {setId: row.id, points: await points(row, signal)}};
+      return {data: await stateOf(row)};
+    }
+    if (method !== 'POST') throw fail(405, 'Use GET or POST.');
+    if (body.op === 'points') return {data: {setId: row.id, points: await points(row, signal)}};
+    if (body.op === 'grid') return {data: await grid(row, body.pictureAssetId)};
+    if (body.op === 'solve') return {data: await solve(row, body, signal)};
+    if (body.op === 'keep') return keep(row, body);
+    throw fail(400, 'Choose points, grid, solve or keep.');
+  }
+
+  // The stage picture of a take's camera, when its set has one (blender-place.mjs uses it unless one is kept).
+  async function pictureFor(setId, camera) {
+    const entry = setId && camera ? (await cameras(setId))[camera] : null;
+    return entry ? {...entry, path: join(model(entry.setId), entry.file)} : null;
+  }
+
+  return {handle, pictureFor};
+}

@@ -17,7 +17,16 @@ const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 const CAMERAS = ['wide'];
 const ENGINE = 'flux3-reference-edit';
 
-export function placePrompt({style = ''} = {}) {
+// design: an interior proposal. The building stays (walls, corners, windows, doors, ceiling lines, the camera) and
+// the room is furnished and decorated freely, as the interior proposal for this direction; the chosen proposal is
+// then kept as it is and the clay is fitted to its furniture (the A side was made this way: proposal first, clay
+// after). Without it the clay's furniture is kept and nothing is added, so an unfurnished clay came out as bare
+// walls (2026-11-29).
+export function placePrompt({style = '', design = false} = {}) {
+  if (design) return 'This is a plain gray clay model of the empty shell of a room seen from a fixed camera. Turn it into a real photograph of this room fully furnished and decorated as a lived-in home, seen from exactly this camera: ' +
+    'keep the same framing, lens and perspective, the same horizon, and every wall, corner, window, door and ceiling line of the building at exactly the same place, size and shape in the frame. ' +
+    'Do not move, widen, zoom or turn the view, and do not add or remove walls, windows or doors. Furnish and decorate the room as an interior designer would, with real materials, colours and fabrics' +
+    (style ? '. ' + style.trim().replace(/[.\s]+$/, '') : '') + '. Nobody is in the picture. No text.';
   return 'This is a plain gray clay model of a room seen from a fixed camera. Turn it into a real photograph of that furnished room, seen from exactly this camera: ' +
     'keep the same framing, lens and perspective, the same horizon, and every wall, corner, window, door, ceiling line and piece of furniture at exactly the same place, size and shape in the frame. ' +
     'Do not move, widen, zoom or turn the view, and do not add or remove walls, windows, doors or furniture. ' +
@@ -25,7 +34,7 @@ export function placePrompt({style = ''} = {}) {
     (style ? '. ' + style.trim().replace(/[.\s]+$/, '') : '') + '. Nobody is in the picture. No text.';
 }
 
-export function createPlacePictures({directory, self, imageEdit, environments, readAsset = null}) {
+export function createPlacePictures({directory, self, imageEdit, environments, readAsset = null, stagePicture = null}) {
   const jobs = new Map();
   const statePath = id => join(directory, id, 'model', 'room.json');
   const sheetPath = setId => join(directory, setId, 'model', 'place-sheet.json');
@@ -88,7 +97,7 @@ export function createPlacePictures({directory, self, imageEdit, environments, r
       // as the edit's reference was copied whole, its own framing and all, three times out of three on
       // 2026-11-28; words restyle the clay itself and kept its framing first time.)
       const style = request.style || (await sheet(setOf(row))).find(p => p.style)?.style || '';
-      const prompt = placePrompt({style});
+      const prompt = placePrompt({style, design: request.design});
       const source = (await imageEdit.source(env, {imageDataUrl: 'data:image/png;base64,' + stillBytes.toString('base64'), name: row.plan.name + ' · clay ' + camera + '.png'})).id;
       const tries = Math.max(1, Math.min(4, Number(request.tries) || 3));
       // Made again until one keeps the framing (an edit now and then moves the camera).
@@ -109,7 +118,7 @@ export function createPlacePictures({directory, self, imageEdit, environments, r
         const id = randomUUID().slice(0, 8), file = 'room-' + camera + '-' + id + '.png';
         await sharp(bytes).png().toFile(join(directory, row.id, 'model', file));
         const check = await placeMatch(stillBytes, bytes);
-        const candidate = {id, file, aligned: check.aligned, match: check, prompt, ...(style ? {style} : {}), createdAt: new Date().toISOString()};
+        const candidate = {id, file, aligned: check.aligned, match: check, prompt, ...(request.design ? {design: true} : {}), ...(style ? {style} : {}), createdAt: new Date().toISOString()};
         await change(row.id, camera, now => ({...now, candidates: [candidate, ...(now.candidates || [])].slice(0, 12)}));
         if (check.aligned) break;
       }
@@ -121,18 +130,29 @@ export function createPlacePictures({directory, self, imageEdit, environments, r
 
   async function view(row, camera) {
     const now = (await read(statePath(row.id)))?.[camera] || {candidates: [], kept: null};
-    const setId = setOf(row);
-    return {camera, cameras: CAMERAS, running: Boolean(jobs.get(row.id + camera)), step: now.step || null, attempt: now.attempt || null, attempts: now.attempts || null, error: now.error || '',
+    const setId = setOf(row), stage = now.kept ? null : await staged(row, camera).catch(() => null);
+    return {camera, cameras: CAMERAS, stage: stage ? {camera: stage.camera, url: '/api/blender-houses/' + row.id + '/' + stage.file} : null, running: Boolean(jobs.get(row.id + camera)), step: now.step || null, attempt: now.attempt || null, attempts: now.attempts || null, error: now.error || '',
       kept: now.kept || null, candidates: (now.candidates || []).map(c => ({...c, url: '/api/blender-houses/' + row.id + '/' + c.file})),
       still: '/api/blender-houses/' + row.id + '/clay-' + camera + '.png', setId, sheet: (await sheet(setId)).length,
       look: (await sheet(setId)).find(p => p.style)?.style || '', prompt: placePrompt({})};
   }
 
-  // The kept picture of a take's camera (for the realization), or null.
+  // The stage picture of a take filmed from a stage camera of its set (blender-stage.mjs): used as the place
+  // picture by itself, copied next to the take so it is served and kept with it.
+  async function staged(row, camera) {
+    if (camera !== 'wide' || !stagePicture || !row.author?.camera) return null;
+    const entry = await stagePicture(setOf(row), row.author.camera);
+    if (!entry) return null;
+    const id = entry.file.replace(/^stage-|\.png$/g, ''), file = 'room-' + camera + '-' + id + '.png';
+    await copyFile(entry.path, join(directory, row.id, 'model', file));
+    return {id, file, aligned: null, stage: entry.solveId, picture: entry.pictureAssetId, camera: row.author.camera, path: join(directory, row.id, 'model', file)};
+  }
+
+  // The kept picture of a take's camera (for the realization), or the stage picture of its camera, or null.
   async function kept(row, camera) {
     const now = (await read(statePath(row.id)))?.[camera];
     const pick = now?.kept && (now.candidates || []).find(c => c.id === now.kept);
-    return pick ? {...pick, path: join(directory, row.id, 'model', pick.file)} : null;
+    return pick ? {...pick, path: join(directory, row.id, 'model', pick.file)} : await staged(row, camera);
   }
 
   async function handle(row, {method, query, body = {}}) {
@@ -162,7 +182,7 @@ export function createPlacePictures({directory, self, imageEdit, environments, r
     const pictureAssetId = typeof body.pictureAssetId === 'string' && /^[A-Za-z0-9_-]{1,120}$/.test(body.pictureAssetId) ? body.pictureAssetId : '';
     if (!pictureAssetId && !imageEdit) throw fail(503, 'Picture editing is not connected.');
     const controller = new AbortController(), key = row.id + camera;
-    const task = make(row, camera, {style, pictureAssetId, tries: body.tries, environmentId: body.environmentId, signal: controller.signal}).finally(() => jobs.delete(key));
+    const task = make(row, camera, {style, pictureAssetId, design: body.design === true, tries: body.tries, environmentId: body.environmentId, signal: controller.signal}).finally(() => jobs.delete(key));
     jobs.set(key, {controller, task});
     return {status: 202, data: await view(row, camera)};
   }

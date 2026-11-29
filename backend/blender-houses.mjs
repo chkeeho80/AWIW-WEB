@@ -15,6 +15,7 @@ import {actorProfile,stageProfile,validateActorInput,actorJob} from './blender-a
 import {createRealizer} from './blender-realize.mjs';
 import {createActing} from './blender-acting.mjs';
 import {createPlacePictures} from './blender-place.mjs';
+import {createStage} from './blender-stage.mjs';
 
 const base='/api/blender-houses';
 const ffmpegPath=process.env.AWIW_FFMPEG_PATH||createRequire(import.meta.url)('ffmpeg-static');
@@ -318,6 +319,8 @@ export async function createBlenderHouses({directory,think,realize}){
     }
     // Make it real: the one realization path shared by the Set studio, Canvas AI and MCP clients.
     if(action==='realize'){if(!realizer)throw fail(503,'Video generation is not connected.');return realizer.handle(row,{method,body});}
+    // Stage pictures: a chosen picture becomes a set camera (points, grid, solve, keep), for the Set studio, Canvas AI and MCP.
+    if(action==='stage')return stage.handle(row,{method,body,query,signal});
     if(row.plan.kind==='native'&&method==='POST'&&!['resume','plan','plate','guide','room'].includes(action))throw fail(400,'Continue this Blender scene with the native action.');
     if(row.plan.kind==='room-study'&&method==='POST'&&['interior','materials','movie'].includes(action))throw fail(400,'Use study with the lighting or camera you want for this room.');
     if(action==='interior'&&method==='POST'){
@@ -471,7 +474,7 @@ export async function createBlenderHouses({directory,think,realize}){
       }
     }
     if(action==='room'){if(!places)throw fail(503,'Picture editing is not connected.');return places.handle(row,{method,query,body});}
-    if(/^(clay-(wide|close)|room-(wide|close)-[0-9a-f]{8}|sheet-[0-9a-f]{8})\.png$/.test(action)&&['GET','HEAD'].includes(method)&&await exists(join(directory,row.id,'model',action)))
+    if(/^(clay-(wide|close)|room-(wide|close)-[0-9a-f]{8}|sheet-[0-9a-f]{8}|stage-(?:(?:grid|overlay|clay)-)?[0-9a-f]{8})\.png$/.test(action)&&['GET','HEAD'].includes(method)&&await exists(join(directory,row.id,'model',action)))
       return {file:{handle:await open(join(directory,row.id,'model',action),'r'),mime:'image/png',cacheKey:id+action}};
     if(/^(plate-(wide|close)|guide-(wide|close|two)|guide-clay-(wide|close))\.mp4$/.test(action)&&['GET','HEAD'].includes(method)&&await exists(join(directory,row.id,'model',action)))
       return {file:{handle:await open(join(directory,row.id,'model',action),'r'),mime:'video/mp4',cacheKey:id+action}};
@@ -514,7 +517,8 @@ export async function createBlenderHouses({directory,think,realize}){
     if(!files.has(action))throw fail(404,'Unknown model file.');
     return {file:{handle:await open(join(dir,'model',action),'r'),mime:action.endsWith('.jpg')?'image/jpeg':action.endsWith('.glb')?'model/gltf-binary':'application/octet-stream',cacheKey:id+action}};
   }
-  const places=realize?.imageEdit?createPlacePictures({directory,self:request=>handle(request),imageEdit:realize.imageEdit,environments:()=>realize.video.environments(),readAsset:realize.readAsset}):null;
+  const stage=createStage({directory,self:request=>handle(request),engine,runBlender:runBlenderProcess,script,readAsset:realize?.readAsset||null,rowOf:id=>houses.get(id)});
+  const places=realize?.imageEdit?createPlacePictures({directory,self:request=>handle(request),imageEdit:realize.imageEdit,environments:()=>realize.video.environments(),readAsset:realize.readAsset,stagePicture:stage.pictureFor}):null;
   const realizer=realize?createRealizer({directory,self:request=>handle(request),ffmpegPath,run,video:realize.video,characters:realize.characters,gallery:realize.gallery,places}):null;
   const acting=realize?.gallery?createActing({directory,video:realize.video,characters:realize.characters,gallery:realize.gallery}):null;
   return {handle,busy:()=>Boolean(active),async close(){closing=true;realizer?.close();acting?.close();places?.close();active?.controller.abort();await active?.done?.catch(()=>{});}};
