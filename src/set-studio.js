@@ -146,23 +146,26 @@ export function createSetStudio({escapeHtml:e}){
   const model=()=>detail?.model||{};
   function stills(){
     const m=model(),item=byId(detailId)||{};
-    if(m.native)return (m.exports||[]).map((name,i)=>({key:'export-'+i+'.bin',name,label:name.replace(/^\d+-/,'').replace(/\.[a-z0-9]+$/i,'').replace(/[-_]/g,' ')})).filter(s=>isImage(s.name)&&!/4k/i.test(s.name));
+    const staged=(stageInfo?.id===item.id?stageInfo.cameras:[]).filter(c=>c.url).map(c=>({key:'stage:'+c.name,label:c.name,url:c.url}));
+    if(m.native)return [...staged,...(m.exports||[]).map((name,i)=>({key:'export-'+i+'.bin',name,label:name.replace(/^\d+-/,'').replace(/\.[a-z0-9]+$/i,'').replace(/[-_]/g,' ')})).filter(s=>isImage(s.name)&&!/4k/i.test(s.name))];
     const rooms=(m.rooms||[]).map(r=>({key:r.id,label:r.name,room:true})),shots=(m.shots||[]).map(s=>({key:s.id,label:s.name}));
     const list=[...rooms,...shots].map(s=>({...s,file:s.key+'-'+(m.study?'day':light)+'.jpg'}));
     if(item.viewable)list.push({key:'exterior',label:t('외관','Exterior'),file:'exterior-'+light+'.jpg'});
-    return list;
+    return [...staged,...list];
   }
   const stillFile=s=>s.file||s.key;
+  const stillUrl=(id,s)=>s.url||fileUrl(id,stillFile(s));
   const hasNight=()=>Boolean(!model().native&&!model().study&&model().rooms?.length);
   const panoramas=()=>{const m=model();if(m.study)return (m.panoramas||[]).map(name=>({file:name}));if(m.native)return (m.exports||[]).map((name,i)=>({name,file:'export-'+i+'.bin'})).filter(p=>/panorama/i.test(p.name)&&isImage(p.name));return [];};
   const lookable=()=>Boolean(byId(detailId)?.viewable)||panoramas().length>0;
   function placeDetail(item){
+    if(item.state==='ready')loadStage(item.id);
     const list=stills(),current=list.find(s=>s.key===still)||list[0];
     const versions=versionsOf(rootOf(item)),root=rootOf(item);
     const look=mode==='look'&&lookable();
     const seg=(name,options,value)=>'<div class="ss-seg" role="group">'+options.map(([v,l])=>'<button type="button" data-'+name+'="'+v+'" aria-pressed="'+(value===v)+'">'+e(l)+'</button>').join('')+'</div>';
     const viewerInner=look?'<canvas data-view></canvas><span class="ss-hint">'+e(t('드래그해서 둘러보기 · 휠로 앞뒤 이동','Drag to look around · scroll to move'))+'</span><span class="ss-loading" data-view-loading>'+e(t('3D 장면을 여는 중…','Opening the 3D scene…'))+'</span>'
-      :current?'<img alt="'+e(current.label)+'" src="'+e(fileUrl(item.id,stillFile(current)))+'">':'<span class="ss-loading">'+e(t('아직 렌더된 장면이 없어요.','No rendered views yet.'))+'</span>';
+      :current?'<img alt="'+e(current.label)+'" src="'+e(stillUrl(item.id,current))+'">':'<span class="ss-loading">'+e(t('아직 렌더된 장면이 없어요.','No rendered views yet.'))+'</span>';
     const shots=(model().shots||[]);
     return '<div class="ss-detail-head"><button type="button" class="ss-back" data-act="back">← '+t('세트장','Set studio')+'</button><h2>'+e(item.name)+'</h2>'+
       (item.state!=='ready'?'<span class="ss-state '+stateClass(item)+'">'+e(stateLabel(item))+'</span>':'')+'<span class="ss-grow"></span>'+
@@ -171,8 +174,8 @@ export function createSetStudio({escapeHtml:e}){
       '<div class="ss-detail"><div class="ss-stage"><div class="ss-viewer">'+viewerInner+
       '<div class="ss-hud">'+(lookable()?seg('mode',[['look',t('둘러보기','Look around')],['stills',t('사진','Stills')]],look?'look':'stills'):'')+(hasNight()?seg('light',[['day',t('낮','Day')],['night',t('밤','Night')]],light):'')+'</div>'+
       (look&&panoramas().length>1?'<div class="ss-hud ss-hud-right">'+seg('pano',panoramas().map((_,i)=>[String(i),t('360° '+(i+1),'360° '+(i+1))]),String(panoIndex))+'</div>':'')+
-      (current&&!look?'<div class="ss-viewer-actions"><a class="button" download href="'+e(fileUrl(item.id,stillFile(current)))+'">'+t('이 사진 받기','Download this still')+'</a></div>':'')+'</div>'+
-      '<div class="ss-strip">'+list.map(s=>'<button type="button" class="ss-still'+(current?.key===s.key&&!look?' is-on':'')+'" data-still="'+e(s.key)+'"><img loading="lazy" alt="" src="'+e(fileUrl(item.id,stillFile(s)))+'"><span>'+e(s.label)+'</span></button>').join('')+'</div></div>'+
+      (current&&!look?'<div class="ss-viewer-actions"><a class="button" download href="'+e(stillUrl(item.id,current))+'">'+t('이 사진 받기','Download this still')+'</a></div>':'')+'</div>'+
+      '<div class="ss-strip">'+list.map(s=>'<button type="button" class="ss-still'+(current?.key===s.key&&!look?' is-on':'')+'" data-still="'+e(s.key)+'"><img loading="lazy" alt="" src="'+e(stillUrl(item.id,s))+'"><span>'+e(s.label)+'</span></button>').join('')+'</div></div>'+
       '<aside class="ss-panel">'+
       (shots.length?'<h3>'+t('카메라 자리','Camera spots')+'</h3><div class="ss-shots">'+shots.map(s=>'<button type="button" data-still="'+e(s.id)+'"><img loading="lazy" alt="" src="'+e(fileUrl(item.id,s.id+'-'+(model().study?'day':light)+'.jpg'))+'"><span>'+e(s.name)+'</span></button>').join('')+'</div>':'')+
       stagePanel(item)+
@@ -200,7 +203,7 @@ export function createSetStudio({escapeHtml:e}){
     loadStage(item.id);
     const cams=stageInfo?.id===item.id?stageInfo.cameras:[];
     return '<h3>'+t('무대 카메라','Stage cameras')+(cams.length?' <b>'+cams.length+'</b>':'')+'</h3>'+
-      (cams.length?'<div class="ss-shots">'+cams.map(c=>'<figure class="sg-cam"><img loading="lazy" alt="" src="'+e(c.url)+'"><figcaption>'+e(c.name)+'<small>'+e(c.zoom+'× · '+c.lens+' mm')+'</small></figcaption></figure>').join('')+'</div>':'<p class="sh-note">'+e(t('고른 사진을 이 장소의 카메라로 만들어요. 그 카메라로 찍으면 사진 속 방 그대로 실사화돼요.','Turn a chosen picture into a camera of this place. Shoots from it are realized in the room of the picture.'))+'</p>')+
+      (cams.length?'<div class="ss-shots">'+cams.map(c=>'<button type="button" class="sg-cam" data-still="'+e('stage:'+c.name)+'"><img loading="lazy" alt="" src="'+e(c.url)+'"><span>'+e(c.name)+'<small>'+e(c.zoom+'× · '+c.lens+' mm')+'</small></span></button>').join('')+'</div>':'<p class="sh-note">'+e(t('고른 사진을 이 장소의 카메라로 만들어요. 그 카메라로 찍으면 사진 속 방 그대로 실사화돼요.','Turn a chosen picture into a camera of this place. Shoots from it are realized in the room of the picture.'))+'</p>')+
       '<button type="button" class="button" data-act="stage" data-set="'+e(item.id)+'">'+t('사진으로 카메라 만들기','Camera from a picture')+'</button>';
   }
   // The shoots filmed in a place, whichever of its versions they used.

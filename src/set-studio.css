@@ -433,9 +433,11 @@ button.ss-card:hover{border-color:var(--border-strong)}
 .sg-adopt summary{cursor:pointer;font-size:13px;color:var(--subtle)}
 .sg-quality span{font-size:12.5px;color:var(--subtle)}
 .ss-chip.is-picking{outline:2px solid #ffe040;outline-offset:1px}
-.sg-cam{margin:0}
+.sg-cam{margin:0;padding:0;border:0;background:none;color:inherit;text-align:left;cursor:pointer;font:inherit}
 .sg-cam img{display:block;width:100%;aspect-ratio:832/544;object-fit:cover;border-radius:9px;background:var(--surface-2)}
-.sg-cam figcaption{margin-top:5px;font-size:12.5px;font-weight:550}
+.sg-cam > span{margin-top:5px;font-size:12.5px;font-weight:550}
 .sg-cam small{display:block;font-weight:400;color:var(--subtle)}
+.sg-cam > span{display:block}
+.sg-cam:hover img,.sg-cam:focus-visible img{outline:2px solid var(--accent,#c8f04a);outline-offset:1px}
 @media (max-width:900px){.sg-pair{grid-template-columns:1fr}}
 .sg-quality.is-unsure strong{color:var(--warn,#a86b00)}
