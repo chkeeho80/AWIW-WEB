@@ -70,8 +70,8 @@ export function cleanField(name, value, story = null) {
         lines: (Array.isArray(scene.lines) ? scene.lines : []).filter(plain).map(row => ({ who: CHAR.test(row.who || '') ? row.who : '', text: words(row.text, 300).trim(), tone: words(row.tone, 80).trim() })).filter(row => row.text).slice(0, LIMIT.lines),
         devices: (Array.isArray(scene.devices) ? scene.devices : []).filter(plain).filter((row, i, all) => (!story?.devices || story.devices.some(device => device.id === row.id)) && ID.test(row.id || '') && all.findIndex(other => other.id === row.id) === i)
           .map(row => ({ id: row.id, use: SCENE_USES.includes(row.use) ? row.use : 'use' })).slice(0, 20),
-        // Where it is shot: a set and the spots of it the scene uses (their painted pictures are its place).
-        ...(plain(scene.place) && ID.test(scene.place.setId || '') ? { place: { setId: scene.place.setId, spots: [...new Set((Array.isArray(scene.place.spots) ? scene.place.spots : []).map(Number).filter(n => Number.isInteger(n) && n > 0 && n < 1000))].slice(0, 12) } } : {}),
+        // Where it is shot: a Set studio place and the stage cameras of it the scene uses (their pictures are its place).
+        ...(plain(scene.place) && ID.test(scene.place.setId || '') ? { place: { setId: scene.place.setId, cameras: [...new Set((Array.isArray(scene.place.cameras) ? scene.place.cameras : []).filter(name => typeof name === 'string').map(name => name.trim().slice(0, 120)).filter(Boolean))].slice(0, 12) } } : {}),
         state: SCENE_STATES.includes(scene.state) ? scene.state : 'plan', ...(ID.test(scene.canvasId || '') ? { canvasId: scene.canvasId } : {}) })) }));
     default: throw fail(400, `A story has no field "${name}".`);
   }

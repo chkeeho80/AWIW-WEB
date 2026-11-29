@@ -46,10 +46,13 @@ export function createDirectorStories({ escapeHtml = fallbackEscape, toast = () 
   }
   async function anglesOf(id) { if (s.angles.has(id)) return; s.angles.set(id, null);
     const body = await request('/api/canvas/angles/' + encodeURIComponent(id)).catch(() => null); s.angles.set(id, (body?.pictures || body?.set?.pictures || []).length); paint(); }
-  // The sets a scene can be shot in, with their spots and the pictures painted of them.
-  async function loadSets() { const list = (await request('/api/canvas/sets').catch(() => null))?.items || [], out = new Map();
-    await Promise.all(list.map(async row => { const [set, painted] = await Promise.all([request('/api/canvas/sets/' + encodeURIComponent(row.id)).catch(() => null), request(`/api/canvas/sets/${encodeURIComponent(row.id)}/paint`).catch(() => null)]);
-      if (set) out.set(row.id, { id: row.id, name: set.name, cameras: set.cameras.map(c => ({ id: c.id, name: c.name, for: c.for, url: painted?.spots?.[c.id]?.url || '' })) }); }));
+  // The places a scene can be shot in: Set studio places with stage cameras (a chosen picture made into a camera of the
+  // set, blender-stage.mjs), each camera with its picture. A newer version of a place lists the cameras of the versions it was
+  // made from as well, so only the newest version that holds them is offered.
+  async function loadSets() { const list = ((await request('/api/blender-houses?view=library').catch(() => null))?.items || []).filter(row => row.kind === 'place' && row.state === 'ready'), out = new Map();
+    const staged = await Promise.all(list.map(async row => ({ row, stage: await request('/api/blender-houses/' + encodeURIComponent(row.id) + '/stage').catch(() => null) })));
+    const withCams = staged.filter(({ stage }) => stage?.cameras?.length), older = new Set(withCams.flatMap(({ row, stage }) => stage.cameras.map(c => c.setId).filter(id => id !== row.id)));
+    for (const { row, stage } of withCams) if (!older.has(row.id)) out.set(row.id, { id: row.id, name: row.name, cameras: stage.cameras.map(c => ({ id: c.name, name: c.name, url: c.url || '' })) });
     s.sets = out; const at = s.story && s.scene ? sceneAt(s.story, s.scene) : null, box = host?.querySelector('[data-ds-where]'); if (at && box && s.editing !== 'sc:where') box.outerHTML = whereSec(at.scene); }
   async function load() {
     const mine = ++epoch; s.error = ''; s.editing = ''; s.history = false; s.confirmPurge = '';
@@ -246,9 +249,9 @@ export function createDirectorStories({ escapeHtml = fallbackEscape, toast = () 
   }
   function whereSec(scene) { const sets = s.sets || new Map(), place = scene.place, set = place && sets.get(place.setId);
     if (s.editing === 'sc:where') return secForm('where', tr('where'), `<select name="place-set" class="ds-where-set"><option value="">${esc(tr('whereNone'))}</option>${[...sets.values()].map(row => `<option value="${esc(row.id)}"${place?.setId === row.id ? ' selected' : ''}>${esc(row.name)}</option>`).join('')}</select>
-      ${[...sets.values()].map(row => `<div class="ds-where-spots" data-set-spots="${esc(row.id)}"${place?.setId === row.id ? '' : ' hidden'}>${row.cameras.map(c => `<label class="ds-where-spot"><input type="checkbox" name="place-spot" value="${c.id}"${place?.setId === row.id && place.spots.includes(c.id) ? ' checked' : ''}><span class="ds-where-pic">${c.url ? `<img src="${esc(c.url)}" alt="" loading="lazy">` : ''}<b>${c.id}</b></span><span>${esc(c.name || '')}</span></label>`).join('')}</div>`).join('')}`, tr('whereHint'));
-    const spots = set ? set.cameras.filter(c => place.spots.includes(c.id)) : [];
-    return `<section class="ds-sec" data-ds-where>${secHead('where', tr('where'), set ? set.name : '')}${set ? (spots.length ? `<div class="ds-where-list">${spots.map(c => `<figure class="ds-where-spot is-view"><span class="ds-where-pic">${c.url ? `<img src="${esc(c.url)}" alt="" loading="lazy">` : ''}<b>${c.id}</b></span><figcaption>${esc(c.name || '')}</figcaption></figure>`).join('')}</div>` : `<p class="ds-muted ds-small">${esc(tr('whereNoSpots'))}</p>`) : emptyLine()}</section>`; }
+      ${[...sets.values()].map(row => `<div class="ds-where-spots" data-set-spots="${esc(row.id)}"${place?.setId === row.id ? '' : ' hidden'}>${row.cameras.map(c => `<label class="ds-where-spot"><input type="checkbox" name="place-spot" value="${esc(c.id)}"${place?.setId === row.id && (place.cameras || []).includes(c.id) ? ' checked' : ''}><span class="ds-where-pic">${c.url ? `<img src="${esc(c.url)}" alt="" loading="lazy">` : ''}</span><span>${esc(c.name || '')}</span></label>`).join('')}</div>`).join('')}`, tr('whereHint'));
+    const spots = set ? set.cameras.filter(c => (place.cameras || []).includes(c.id)) : [];
+    return `<section class="ds-sec" data-ds-where>${secHead('where', tr('where'), set ? set.name : '')}${set ? (spots.length ? `<div class="ds-where-list">${spots.map(c => `<figure class="ds-where-spot is-view"><span class="ds-where-pic">${c.url ? `<img src="${esc(c.url)}" alt="" loading="lazy">` : ''}</span><figcaption>${esc(c.name || '')}</figcaption></figure>`).join('')}</div>` : `<p class="ds-muted ds-small">${esc(tr('whereNoSpots'))}</p>`) : emptyLine()}</section>`; }
   function panelMarkup(story) {
     const at = sceneAt(story, s.scene), { scene, prev, next } = at;
     const carry = prev ? `<section class="ds-sec">${secHead('carry', tr('carryIn'), tr('carryFrom', { name: sceneName(prev, at.episode) }), false)}${prev.scene.carryOut.length ? kvs(prev.scene.carryOut, ' is-in') : `<p class="ds-muted ds-small">${esc(tr('carryNone'))}</p>`}</section>`
@@ -418,7 +421,7 @@ export function createDirectorStories({ escapeHtml = fallbackEscape, toast = () 
         if (made && scene) { s.keepPop = 'scene-dev'; return saveScene(id, { devices: [...scene.devices, { id: made.id, use: 'use' }] }); } }).then(() => { s.keepPop = 'scene-dev'; paint(); }); }
     if (kind === 'scene') { const part = form.dataset.part, patch = {}, rows = selector => [...form.querySelectorAll(selector)], v = (row, name) => row.querySelector(`[name="${name}"]`).value.trim();
       if (part === 'carry') patch.carryIn = parsePairs(get('pairs').value); if (part === 'setup') patch.setup = parsePairs(get('pairs').value); if (part === 'out') patch.carryOut = parsePairs(get('pairs').value);
-      if (part === 'where') { const setId = get('place-set').value; patch.place = setId ? { setId, spots: [...form.querySelectorAll(`[data-set-spots="${CSS.escape(setId)}"] input:checked`)].map(input => Number(input.value)) } : null; }
+      if (part === 'where') { const setId = get('place-set').value; patch.place = setId ? { setId, cameras: [...form.querySelectorAll(`[data-set-spots="${CSS.escape(setId)}"] input:checked`)].map(input => input.value) } : null; }
       if (part === 'situation') patch.situation = get('situation').value.trim(); if (part === 'memo') patch.memo = get('memo').value.trim();
       if (part === 'flow') patch.flow = rows('.ds-fe').map(row => ({ text: v(row, 'text'), tag: v(row, 'tag'), secs: Number(v(row, 'secs')) || 0 }));
       if (part === 'lines') patch.lines = rows('.ds-le').map(row => ({ who: v(row, 'who'), text: v(row, 'text'), tone: v(row, 'tone') }));

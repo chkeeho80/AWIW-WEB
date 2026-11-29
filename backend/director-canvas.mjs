@@ -24,8 +24,6 @@ import { soundFlatness, SOUND_MUSIC_BELOW } from './director-canvas-sound-measur
 import { facesOf, grayFrames, mouthMotion, linesSpoken, speakersHeld, mouthTimeline, trackFaces } from './director-canvas-measure.mjs';
 import { fileURLToPath as pathOfUrl } from 'node:url';
 import { createDirectorStories } from './director-stories.mjs';
-import { createDirectorSets } from './director-sets.mjs';
-import { walkPlan } from './director-sets-prompt.mjs';
 import { flickerOf, FLICKER, lastFrame, frameStrip, framesAt, soundtrack, spokenLines, lineSpeakers, nativeLines, lineLanguage, lineSlack, judgeSound, soundScore, speechRule, startDistance, START_OFF } from './director-canvas-frames.mjs';
 
 const ID = /^[A-Za-z0-9_-]{1,128}$/;
@@ -595,7 +593,7 @@ function arrangeShorts(board) {
   // the place it stood in had not been looked at, in a group that held both.)
   const peopleIn = (node, hops = 0) => hops < 6 && (board.wires || []).some(wire => { if (wire.to !== node.id) return false; const from = board.nodes.find(row => row.id === wire.from); return from?.kind === 'character' || from?.kind === 'image' && peopleIn(from, hops + 1); });  // (A place's "heads" say where people will stand in what is made from it, not that anyone is in it.)
   const placeLike = node => node.kind === 'image' && !peopleIn(node);
-  const part = node => node.kind === 'text' ? (drama && /^(?:세트|Set) ·/.test(node.title || '') ? 2 : 0) : node.kind === 'character' ? 1 : node.kind === 'audio' || node.kind === 'video' ? 4 : (drama ? placeLike(node) : node.kind === 'image' && node.assetId && !(node.prompt || '').trim()) ? 2 : 3, parts = [[], [], [], [], []]; for (const node of shared) parts[part(node)].push(node);
+  const part = node => node.kind === 'text' ? (drama && /^(?:무대|Stage|세트|Set) ·/.test(node.title || '') ? 2 : 0) : node.kind === 'character' ? 1 : node.kind === 'audio' || node.kind === 'video' ? 4 : (drama ? placeLike(node) : node.kind === 'image' && node.assetId && !(node.prompt || '').trim()) ? 2 : 3, parts = [[], [], [], [], []]; for (const node of shared) parts[part(node)].push(node);
   // Among what this canvas made, the pictures the videos start from come first (the shot of both, the close shots); the steps
   // they were made through (an empty room, one person put in) come after them — they were first at the top only because made first.
   { const feeds = node => board.wires.some(wire => wire.from === node.id && board.nodes.find(row => row.id === wire.to)?.kind === 'video'), rank = node => feeds(node) ? 0 : 1;
@@ -800,13 +798,13 @@ export function canvasQuoteFlows(board, flow = []) {
   const apart = onCanvas.length && (onlyListed.length || onlyCanvas.length) ? `${CUTS_APART}${[onlyListed.length ? `목록에만 ${onlyListed.map(id => 'C' + id).join(', ')}` : '', onlyCanvas.length ? `캔버스에만 ${onlyCanvas.map(id => 'C' + id).join(', ')}` : ''].filter(Boolean).join(' / ')}. 컷 카드(제목·길이·대사·연결)를 목록에 맞춰야 해요.` : '';
   const missing = flow.map((row, index) => index + 1).filter(n => !taken.has(n)), text = [...(missing.length ? [`${FLOW_MISSING}${missing.join(', ')}`] : []), ...(apart ? [apart] : []), ...out].join('\n');
   if (text === card.text) return false; card.text = text.slice(0, LIMITS.text); return true; }
-// What a canvas is told of the set a scene is shot in (a text card of its own, kept with the direction).
-export function canvasSetNote(set, painted = () => false, chosen = []) {
-  const spots = (set.cameras || []).map(camera => `· 자리 ${camera.id} — ${camera.name || '이름 없음'}${camera.for ? ` (${camera.for})` : ''}${chosen.includes(camera.id) ? ' · 이 장면의 장소 사진' : painted(camera.id) ? ' · 칠함' : ' · 아직 안 칠함'}`);
-  const props = (set.props || []).filter(row => row?.name).map(row => `· ${row.name}: ${row.text || ''}`.trim());
-  return [`세트 「${set.name}」 — 이 장면을 찍는 곳이에요. 방: ${(set.rooms || []).map(room => room.name).join(', ')}.`, '', '카메라가 설 수 있는 자리:', ...spots,
-    ...(props.length ? ['', '어디서 찍어도 똑같아야 하는 물건 (컷 목록의 상태 줄에 바뀐다고 적힌 때만 옮기거나 치워요):', ...props] : []),
-    '', '컷이 보는 자리가 위에 없으면(예: 욕실 안에서 문틀 너머로 본 거실), 다른 자리로 대신하지 말고 장소 단계에서 그 자리를 세트에 더해 달라고 말해요.'].join('\n');
+// What a canvas is told of the place a scene is shot in (a text card of its own, kept with the direction): the Set studio
+// place and its stage cameras, each a chosen picture of the room made into a camera of the set (blender-stage.mjs).
+export function canvasStageNote(stage, chosen = []) {
+  const cameras = (stage.cameras || []).map(camera => `· ${camera.name} — ${camera.zoom}배 · ${camera.lens}mm${chosen.includes(camera.name) ? ' · 이 장면의 장소 사진' : ''}`);
+  return [`세트 「${stage.name}」 — 이 장면을 찍는 곳이에요 (세트 스튜디오).`, '', '무대 카메라 (고른 장소 사진에 맞춘 카메라예요. 그 사진이 이 카메라의 장소 사진이에요):', ...cameras,
+    '', '컷 목록의 컷마다 무대 카메라 이름이나 "한 번"을 적어요. 무대 컷은 그 카메라의 장소 사진을 그대로 써요(가까운 화면은 같은 자리의 가까운 렌즈 카메라나, 그 사진에서 잘라 써요).',
+    '위에 없는 방향에서 보는 컷은 다른 카메라로 대신하지 말아요. 장소 단계에서 그 방향의 무대 카메라가 필요하다고 말하거나(세트 스튜디오에서 사진으로 카메라 만들기), 다시 나오지 않는 컷이면 "한 번"으로 적어요.'].join('\n');
 }
 // The pictures and videos a made card was made from, as they were wired when it was made. A card wired to another place or picture
 // after it was made shows what is no longer its input — even one the person had passed: the first cut's picture, passed, then wired
@@ -858,7 +856,6 @@ export async function createDirectorCanvas({ blenderHouse = null, lipsync = null
   await mkdir(boardRoot, { recursive: true }); await mkdir(fileRoot, { recursive: true });
   // The stories a canvas is made against (their bibles), kept beside the canvases.
   const stories = await createDirectorStories({ directory, think: typeof ai?.think === 'function' ? (...args) => ai.think(...args) : null });
-  const sets = await createDirectorSets({ directory });
   const boards = new Map(), locks = new Map(), queue = [], sources = new Map(), idleSince = new Map(); let active = null, pump = null, closed = false;
   for (const name of await readdir(boardRoot)) { if (!/^[A-Za-z0-9_-]+\.json$/.test(name)) continue;
     try { const board = JSON.parse(await readFile(join(boardRoot, name), 'utf8')); if (plain(board) && ID.test(board.id || '') && board.id + '.json' === name) {
@@ -2763,23 +2760,32 @@ export async function createDirectorCanvas({ blenderHouse = null, lipsync = null
   // The spots of the set a story scene is shot in that the scene uses, as place cards on its canvas: the painted picture of each spot
   // brought in, a spot no longer used taken out (when nothing was made from it), the scene's place and the set note kept to match.
   // (The AI asked the person to add a spot the set already had: it could not bring one in itself.)
-  async function bringSpots(boardId, wanted) {
+  // A Set studio place for a story scene: its stage cameras with their pictures (blender-stage.mjs), from its newest version.
+  async function stageOf(setId) {
+    if (typeof blenderHouse !== 'function') throw fail(503, 'Set studio is not connected.');
+    const get = path => blenderHouse({ path: '/api/blender-houses/' + path, method: 'GET', body: {}, query: new URLSearchParams() });
+    const [house, stage] = await Promise.all([get(encodeURIComponent(setId)), get(encodeURIComponent(setId) + '/stage')]);
+    return { id: setId, name: house.data?.plan?.name || house.data?.name || '세트', cameras: stage.data?.cameras || [] };
+  }
+  async function stageBytes(camera) { const { handle } = (await blenderHouse({ path: '/api/blender-houses/' + camera.setId + '/' + camera.file, method: 'GET', body: {}, query: new URLSearchParams() })).file; try { return await handle.readFile(); } finally { await handle.close(); } }
+  // The stage cameras a scene's cut list needs, brought onto its canvas as place cards (and the place cards of cameras it no longer
+  // uses taken out, when nothing was made from them); the scene's place and the stage note kept to match.
+  async function bringStage(boardId, wanted) {
     const board = owned(boardId); if (!board.story) throw fail(409, 'This canvas is not made from a story scene.');
-    const brief = stories.sceneBrief(board.story.storyId, board.story.sceneId), place = brief.scene.place; if (!place?.setId) throw fail(409, 'The scene has no set.');
-    const set = sets.get(place.setId), from = set.boardId && boards.has(set.boardId) ? owned(set.boardId) : null, spots = [...new Set(wanted.map(Number))].filter(n => set.cameras.some(camera => camera.id === n));
-    const prefix = `장소 · ${set.name} `, numberOf = node => node.kind === 'image' && (node.title || '').startsWith(prefix) ? Number(/^(\d+)/.exec(node.title.slice(prefix.length))?.[1]) : NaN;
-    const ops = [], missing = [], have = new Map(board.nodes.filter(node => Number.isFinite(numberOf(node))).map(node => [numberOf(node), node]));
-    for (const spot of spots) { if (have.has(spot)) continue; const entry = set.paint?.[spot], result = entry && from?.results?.[entry.paintCard]; if (result?.status !== 'done') { missing.push(spot); continue; }
-      const camera = set.cameras.find(row => row.id === spot), file = await keepFile(board.id, await bytesOf(from, result), 'image/png', `장소 ${spot}.png`);
-      ops.push({ op: 'add', ref: 's' + spot, kind: 'image', title: `${prefix}${spot} ${camera?.name || ''}`.trim().slice(0, 120), x: -460, y: 0, ratio: '16:9', fileId: file.fileId }); }
-    for (const [spot, node] of have) if (!spots.includes(spot) && !board.wires.some(wire => wire.from === node.id)) ops.push({ op: 'remove', id: node.id });
-    const kept = spots.filter(spot => !missing.includes(spot)), note = board.nodes.find(node => node.kind === 'text' && /^(?:세트|Set) ·/.test(node.title || ''));
-    const text = canvasSetNote(set, spot => Boolean(set.paint?.[spot] && from?.results?.[set.paint[spot].paintCard]?.status === 'done'), kept);
-    ops.push(note ? { op: 'set', id: note.id, fields: { text } } : { op: 'add', ref: 'setnote', kind: 'text', title: `세트 · ${set.name}`.slice(0, 120), x: -460, y: 0, text });
+    const brief = stories.sceneBrief(board.story.storyId, board.story.sceneId), place = brief.scene.place; if (!place?.setId) throw fail(409, 'The scene has no Set studio place.');
+    const stage = await stageOf(place.setId), asked = [...new Set(wanted.map(name => String(name).trim()))], names = asked.filter(name => stage.cameras.some(camera => camera.name === name));
+    const missing = asked.filter(name => !names.includes(name));
+    const prefix = `장소 · ${stage.name} · `, nameOf = node => node.kind === 'image' && (node.title || '').startsWith(prefix) ? node.title.slice(prefix.length) : null;
+    const ops = [], have = new Map(board.nodes.filter(node => nameOf(node)).map(node => [nameOf(node), node]));
+    for (const name of names) { if (have.has(name)) continue; const camera = stage.cameras.find(row => row.name === name), file = await keepFile(board.id, await stageBytes(camera), 'image/png', `장소 ${name}.png`);
+      ops.push({ op: 'add', ref: 's' + ops.length, kind: 'image', title: `${prefix}${name}`.slice(0, 120), x: -460, y: ops.length * 300, ratio: '3:2', fileId: file.fileId }); }
+    for (const [name, node] of have) if (!names.includes(name) && !board.wires.some(wire => wire.from === node.id)) ops.push({ op: 'remove', id: node.id });
+    const note = board.nodes.find(node => node.kind === 'text' && /^(?:무대|Stage|세트|Set) ·/.test(node.title || '')), text = canvasStageNote(stage, names);
+    ops.push(note ? { op: 'set', id: note.id, fields: { text, title: `무대 · ${stage.name}`.slice(0, 120) } } : { op: 'add', ref: 'setnote', kind: 'text', title: `무대 · ${stage.name}`.slice(0, 120), x: -460, y: ops.length * 300, text });
     await apply(board.id, { revision: owned(board.id).revision, ops });
-    const story = stories.get(board.story.storyId), episodes = story.episodes.map(episode => ({ ...episode, scenes: episode.scenes.map(scene => scene.id === board.story.sceneId ? { ...scene, place: { ...scene.place, spots: kept } } : scene) }));
-    await stories.change(story.id, { episodes }, 'ai', 'the spots the scene uses');
-    return { spots: kept, missing };
+    const story = stories.get(board.story.storyId), episodes = story.episodes.map(episode => ({ ...episode, scenes: episode.scenes.map(scene => scene.id === board.story.sceneId ? { ...scene, place: { setId: place.setId, cameras: names } } : scene) }));
+    await stories.change(story.id, { episodes }, 'ai', 'the stage cameras the scene uses');
+    return { cameras: names, missing };
   }
   async function houseAction(boardId, action, entry){
     const id=action.id, signal=entry.controller.signal, base='/api/blender-houses';
@@ -3032,7 +3038,7 @@ export async function createDirectorCanvas({ blenderHouse = null, lipsync = null
   function sceneJoined(board) { const joins = board.nodes.filter(node => node.kind === 'video' && node.mode === 'join' && board.results[node.id]?.status === 'done' && !board.results[node.id].earlier && board.results[node.id].fileId);
     const result = joins.map(node => board.results[node.id]).sort((a, b) => String(b.fileId).localeCompare(String(a.fileId)))[0]; if (!result || board.story.made === result.fileId) return;
     void stories.sceneMade(board.story.storyId, board.story.sceneId, { boardId: board.id, fileId: result.fileId, seconds: result.seconds }).then(() => update(board.id, next => { if (next.story) next.story = { ...next.story, made: result.fileId }; })).catch(() => {}); }
-  const asks = createCanvasAsks({ ai, owned, update, apply, run, keepOwn: own, bringSpots, houseAction:blenderHouse?houseAction:null, houseList:blenderHouse?async()=>{const r=await blenderHouse({path:'/api/blender-houses',method:'GET',query:new URLSearchParams({view:'canvas'})});return r.data.items;}:null, pollMs, lessons: () => lessonList, learn, measure: measureAll, outline: outlineOf,
+  const asks = createCanvasAsks({ ai, owned, update, apply, run, keepOwn: own, bringStage, houseAction:blenderHouse?houseAction:null, houseList:blenderHouse?async()=>{const r=await blenderHouse({path:'/api/blender-houses',method:'GET',query:new URLSearchParams({view:'canvas'})});return r.data.items;}:null, pollMs, lessons: () => lessonList, learn, measure: measureAll, outline: outlineOf,
     halt: async (id, nodeIds) => { for (const nodeId of nodeIds) await stop(id, { nodeId }).catch(() => {}); },
     // A video as an AI is shown it: six moments from its start to its end; and its very last moment by itself.
     readStrip: async (board, node, span) => { const item = canvasMedia(board, node); return item?.kind === 'video' ? stripOf(board, item, span) : null; },
@@ -3094,16 +3100,13 @@ export async function createDirectorCanvas({ blenderHouse = null, lipsync = null
       const name = `${brief.story.title} ${brief.episode.no}화 ${String(brief.sceneNo).padStart(2, '0')} ${brief.scene.title}`.trim();
       const board = await create({ name, environmentId, ...(last?.environmentId === environmentId && last.executionBinding ? { executionBinding: last.executionBinding } : {}), story: { storyId, sceneId } });
       await stories.sceneOn(storyId, sceneId, board.id);
-      // Where the scene is shot: the painted pictures of the set's chosen spots go onto the new canvas as the scene's place.
+      // Where the scene is shot: the pictures of the Set studio place's chosen stage cameras go onto the new canvas as the scene's
+      // place, with the place as a note beside the direction (every stage camera, chosen or not).
       const placeIds = []; let placeSet = null;
-      if (brief.scene.place) { try { placeSet = sets.get(brief.scene.place.setId); const from = placeSet.boardId && boards.has(placeSet.boardId) ? owned(placeSet.boardId) : null, ops = [];
-          for (const spot of from ? brief.scene.place.spots : []) { const entry = placeSet.paint?.[spot], result = entry && from.results?.[entry.paintCard]; if (result?.status !== 'done') continue;
-            const camera = placeSet.cameras.find(row => row.id === spot), file = await keepFile(board.id, await bytesOf(from, result), 'image/png', `장소 ${spot}.png`);
-            ops.push({ op: 'add', ref: 'p' + ops.length, kind: 'image', title: `장소 · ${placeSet.name} ${spot} ${camera?.name || ''}`.trim().slice(0, 120), x: -460, y: ops.length * 300, ratio: '16:9', fileId: file.fileId }); }
-          // The set itself, as a note beside the direction: every spot a camera can stand on (painted or not) and the things that look the
-          // same everywhere. (The AI used the spot in front of the bathroom door for "seen from the bathroom door" — the door never in
-          // the picture — and took a set's throw away because a T-shirt went over the arm; neither the spots nor the things were before it.)
-          ops.push({ op: 'add', ref: 'setnote', kind: 'text', title: `세트 · ${placeSet.name}`.slice(0, 120), x: -460, y: ops.length * 300, text: canvasSetNote(placeSet, spot => { const entry = placeSet.paint?.[spot]; return Boolean(entry && from?.results?.[entry.paintCard]?.status === 'done'); }, brief.scene.place.spots) });
+      if (brief.scene.place) { try { placeSet = await stageOf(brief.scene.place.setId); const ops = [], chosen = (brief.scene.place.cameras || []).filter(name => placeSet.cameras.some(camera => camera.name === name));
+          for (const name of chosen) { const camera = placeSet.cameras.find(row => row.name === name), file = await keepFile(board.id, await stageBytes(camera), 'image/png', `장소 ${name}.png`);
+            ops.push({ op: 'add', ref: 'p' + ops.length, kind: 'image', title: `장소 · ${placeSet.name} · ${name}`.slice(0, 120), x: -460, y: ops.length * 300, ratio: '3:2', fileId: file.fileId }); }
+          ops.push({ op: 'add', ref: 'setnote', kind: 'text', title: `무대 · ${placeSet.name}`.slice(0, 120), x: -460, y: ops.length * 300, text: canvasStageNote(placeSet, chosen) });
           if (ops.length) { const refs = (await apply(board.id, { revision: owned(board.id).revision, ops })).refs || {}; placeIds.push(...Object.entries(refs).filter(([key]) => key !== 'setnote').map(([, id]) => id)); } } catch { /* the scene is made without its place pictures */ } }
       const ai = plain(body?.ai) ? body.ai : {}, korean = /[가-힣]/.test(name);
       const text = korean ? `스토리 「${brief.story.title}」 ${brief.episode.no}화 ${brief.sceneNo}장면 「${brief.scene.title}」을 바이블대로 만들어 줘.${placeIds.length ? ` 장소는 세트 「${placeSet.name}」예요. 캔버스 왼쪽의 장소 사진 ${placeIds.length}장이 이 장면이 일어나는 곳이니, 그림을 만들 때 장소 레퍼런스로 연결해 줘.` : ''}${typeof body?.text === 'string' && body.text.trim() ? ' ' + body.text.trim().slice(0, 1500) : ''}`
@@ -3111,56 +3114,6 @@ export async function createDirectorCanvas({ blenderHouse = null, lipsync = null
       const started = await asks.start(board.id, { text, cardIds: placeIds, preset: 'drama', options: { seconds: brief.seconds, ratio: brief.story.ratio, fromStory: true }, provider: ai.provider || 'claude', model: ai.model || '', reasoning: ai.reasoning || '' });
       return { status: 201, data: { boardId: board.id, ask: started.ask } }; }
     if (path === '/api/canvas/stories' || path.startsWith('/api/canvas/stories/')) { const out = await stories.handle({ method, path, body }); if (out) return out; }
-    // A set's spots painted into real pictures, on a canvas of the set's own: each spot's rough picture is a card, and the
-    // card painted from it is told what the spot sees (written from the plan). The reference spot is painted first; every
-    // other spot is painted with the reference picture wired in as well, so things look the same from everywhere.
-    // A walk between two painted spots, as a video on the set's canvas: it starts on the one picture and ends on the other,
-    // and is told which way the camera goes and turns and how long it takes (from the plan).
-    const walking = path.match(/^\/api\/canvas\/sets\/([A-Za-z0-9_-]+)\/walk$/);
-    if (walking) { if (method !== 'POST') throw fail(405, 'Use POST.'); const setId = walking[1], set = sets.get(setId), board = set.boardId && boards.has(set.boardId) ? owned(set.boardId) : null;
-      const from = set.cameras.find(row => row.id === Number(body?.from)), to = set.cameras.find(row => row.id === Number(body?.to));
-      if (!from || !to || from.id === to.id) throw fail(400, 'Choose two different spots.');
-      const painted = id => board && set.paint?.[id] && board.results?.[set.paint[id].paintCard]?.status === 'done' ? set.paint[id].paintCard : null;
-      if (!painted(from.id) || !painted(to.id)) throw fail(409, 'Paint both spots first.', 'not_painted');
-      const plan = walkPlan(set, from, to), key = `${from.id}-${to.id}`, had = set.walks?.[key], live = had && owned(board.id).nodes.some(node => node.id === had.card);
-      let card = live ? had.card : null;
-      if (live) await apply(board.id, { revision: owned(board.id).revision, ops: [{ op: 'set', id: card, fields: { prompt: plan.text, seconds: plan.seconds } }] });
-      else { const count = Object.keys(set.walks || {}).length, applied = await apply(board.id, { revision: owned(board.id).revision, ops: [{ op: 'add', ref: 'walk', kind: 'video', title: `이동 ${from.id}→${to.id}`, x: 1800, y: count * 330, ratio: '16:9', seconds: plan.seconds, ends: true, prompt: plan.text },
-        { op: 'wire', from: set.paint[from.id].paintCard, to: 'walk' }, { op: 'wire', from: set.paint[to.id].paintCard, to: 'walk' }] }); card = applied.refs?.walk; }
-      await run(board.id, { nodeId: card, again: true });
-      await sets.notePaint(setId, next => { next.walks = { ...(next.walks || {}), [key]: { card, at: stamp(), seconds: plan.seconds } }; });
-      return { status: 202, data: { boardId: board.id, card, ...plan } }; }
-    const painting = path.match(/^\/api\/canvas\/sets\/([A-Za-z0-9_-]+)\/paint$/);
-    if (painting) { const setId = painting[1], set = sets.get(setId), heroEntry = set.paint?.[set.hero], boardOf = () => set.boardId && boards.has(set.boardId) ? owned(set.boardId) : null;
-      const picture = (board, cardId) => { const result = board?.results?.[cardId]; if (!result) return { status: 'none' };
-        const url = result.fileId ? `/api/canvas/boards/${board.id}/files/${result.fileId}` : result.promptId ? `/api/comfy/environments/${board.environmentId}/output?promptId=${encodeURIComponent(result.promptId)}&index=${result.index || 0}` : '';
-        return { status: result.status, ...(url && result.status === 'done' ? { url } : {}), ...(result.error ? { error: words(result.error?.message || result.error, 300) } : {}), at: result.at || result.startedAt || '' }; };
-      if (method === 'GET') { const board = boardOf(); return { data: { boardId: board?.id || null, spots: Object.fromEntries(Object.entries(set.paint || {}).map(([cameraId, entry]) => [cameraId, { ...picture(board, entry.paintCard), revision: entry.revision }])), walks: Object.fromEntries(Object.entries(set.walks || {}).map(([key, entry]) => [key, { ...picture(board, entry.card), seconds: entry.seconds }])) } }; }
-      if (method !== 'POST') throw fail(405, 'Use GET or POST.');
-      const wanted = [...new Set((Array.isArray(body?.cameraIds) ? body.cameraIds : []).map(Number))].filter(id => set.cameras.some(camera => camera.id === id));
-      if (!wanted.length) throw fail(400, 'Choose the spots to paint.');
-      let board = boardOf();
-      const heroDone = board && heroEntry && board.results?.[heroEntry.paintCard]?.status === 'done';
-      if (wanted.some(id => id !== set.hero) && !heroDone && !wanted.includes(set.hero)) throw fail(409, 'Paint the reference spot first: the other spots are painted from it.', 'hero_first');
-      if (wanted.some(id => id !== set.hero) && !heroDone) throw fail(409, 'Paint the reference spot alone first and wait for it: the other spots are painted from it.', 'hero_first');
-      const bytes = Object.fromEntries(await Promise.all(wanted.map(async id => [id, await sets.shotBytes(setId, id)])));
-      if (!board) { const last = [...boards.values()].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0], environmentId = ID.test(body?.environmentId || '') ? body.environmentId : last?.environmentId;
-        if (!environmentId) throw fail(409, 'Open the canvas once to choose where it makes pictures and videos.');
-        board = await create({ name: `[세트] ${set.name}`, environmentId, ...(last?.executionBinding ? { executionBinding: last.executionBinding } : {}) }); await sets.notePaint(setId, next => { next.boardId = board.id; }); }
-      const prompts = sets.prompts(sets.get(setId)), done = {};
-      for (const cameraId of wanted) { const camera = set.cameras.find(row => row.id === cameraId), entry = sets.get(setId).paint?.[cameraId], live = entry && owned(board.id).nodes.some(node => node.id === entry.paintCard);
-        const file = await keepFile(board.id, bytes[cameraId], 'image/png', `골조 ${cameraId}.png`), hero = cameraId === set.hero ? null : sets.get(setId).paint?.[set.hero]?.paintCard;
-        const title = `${cameraId} · ${camera.name || '자리'}`.slice(0, 100), x = ((cameraId - 1) % 4) * 420, y = Math.floor((cameraId - 1) / 4) * 640;
-        const ops = live ? [{ op: 'remove', id: entry.shotCard }, { op: 'add', ref: 'shot', kind: 'image', title: `골조 ${title}`, x, y, ratio: '16:9', fileId: file.fileId },
-            ...owned(board.id).wires.filter(wire => wire.to === entry.paintCard && wire.from !== entry.shotCard).map(wire => ({ op: 'unwire', from: wire.from, to: entry.paintCard })),
-            { op: 'wire', from: 'shot', to: entry.paintCard }, ...(hero ? [{ op: 'wire', from: hero, to: entry.paintCard }] : []), { op: 'set', id: entry.paintCard, fields: { prompt: prompts[cameraId] } }]
-          : [{ op: 'add', ref: 'shot', kind: 'image', title: `골조 ${title}`, x, y, ratio: '16:9', fileId: file.fileId }, { op: 'add', ref: 'paint', kind: 'image', title: `실사 ${title}`, x, y: y + 290, ratio: '16:9', prompt: prompts[cameraId] },
-            { op: 'wire', from: 'shot', to: 'paint' }, ...(hero ? [{ op: 'wire', from: hero, to: 'paint' }] : [])];
-        const applied = await apply(board.id, { revision: owned(board.id).revision, ops }), shotCard = applied.refs?.shot, paintCard = live ? entry.paintCard : applied.refs?.paint;
-        await run(board.id, { nodeId: paintCard, again: true });
-        await sets.notePaint(setId, next => { next.paint[cameraId] = { boardId: board.id, shotCard, paintCard, revision: next.shots[cameraId].revision, at: stamp() }; }); done[cameraId] = paintCard; }
-      return { status: 202, data: { boardId: board.id, painting: done } }; }
-    if (path === '/api/canvas/sets' || path.startsWith('/api/canvas/sets/')) { const out = await sets.handle({ method, path, body }); if (out) return out; }
     // What was learned about the models: read, added to and taken from by hand as well.
     // Pictures not saved anywhere yet (frames taken from a video, say) held against a character's face: up to eight at a time.
     if (path === '/api/canvas/face') { if (method !== 'POST') throw fail(405, 'Use POST.'); if (typeof faceScoreImages !== 'function') throw fail(404, 'Face comparison is not available.');
