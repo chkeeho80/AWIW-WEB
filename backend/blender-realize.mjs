@@ -22,6 +22,9 @@ const roleOf = p => [p?.role, ...(p?.roles || [])].join(' ');
 const FINAL = ['complete', 'completed', 'failed', 'error', 'interrupted', 'canceled', 'cancelled', 'missing'];
 
 // The default direction for one actor. "acting" adds a second reference video (warned in the UI).
+// The walk, the turn and the sit run into each other: told to turn "in front of the seat" the person walked
+// up, stood square and only then turned; people start turning as they arrive (user, 2026-11-29).
+const FLOW = ' He is exactly where the pillar is, at the same moments, ending seated where it ends. As he reaches the seat he is already turning round to sit, slowing down and lowering himself onto it in one flowing movement: he never stops and stands still before turning, and never stands square to the seat first.';
 export function realizePrompt({camera = 'wide', name = 'the character', acting = false} = {}) {
   const close = camera === 'close';
   const room = close
@@ -30,7 +33,7 @@ export function realizePrompt({camera = 'wide', name = 'the character', acting =
   const marker = 'In <Video 1> a plain gray rounded pillar marks where the actor is at each moment: it moves along the planned path and becomes shorter when he sits. It is only a position marker, never an object; it never appears in the result. ';
   const where = close
     ? ' He walks up to the seat following the camera of <Video 1>, turns and sits down as it settles on him; keep him framed as that camera does.'
-    : ' He is exactly where the pillar is: the same path across the floor, the same timing, the turn in front of the seat and the moment he sits, ending seated in the same place.';
+    : FLOW;
   const action = where + ' He moves like a real person: a natural relaxed walk with weight shifting over each foot, loose swinging arms, and a smooth natural sit, bending at the hips and knees. Ground his feet and contact shadows to the floor.';
   return room + (close ? '' : marker) + 'The room contains ONE actor throughout: adult ' + name + ', identity, face and hair from <Picture 1> and <Picture 2>, wearing exactly the outfit of <Picture 1>.' +
     (acting ? ' His relaxed natural movement and proportions follow <Video 2>.' : '') + action +
@@ -43,11 +46,10 @@ export function realizePrompt({camera = 'wide', name = 'the character', acting =
 // face is small). Test 0-0 C2/2b/2c, 2026-11-28.
 export function realizeRoomPrompt({name = 'the character', acting = false} = {}) {
   return 'An unbroken eight-second live action shot from the camera of <Video 1>. <Video 1> is only a gray clay layout of the room: take from it the camera, the framing and where the walls, windows and furniture stand. ' +
-    'In <Video 1> a plain light-gray rounded pillar marks where the actor is at each moment: it moves along the planned path and becomes shorter when he sits. A dark stripe down the front of the pillar shows which way he faces: he always faces where the stripe faces, and when it swings round he turns his whole body round with it, at the same moment and the same way, passing through a side view. Pillar and stripe are only markers, never objects; they never appear in the result. ' +
+    'In <Video 1> a plain light-gray rounded pillar marks where the actor is at each moment: it moves along the planned path and becomes shorter when he sits. It is only a position marker, never an object; it never appears in the result. ' +
     'The room contains ONE actor throughout: adult ' + name + ', identity, face, hair, body and clothes exactly as in <Picture 1>.' +
     (acting ? ' His movement follows <Video 2>: the same way of walking, the same turn and the same way of sitting down.' : '') +
-    ' He is exactly where the pillar is: the same path across the floor, the same timing, the turn in front of the seat and the moment he sits, ending seated in the same place.' +
-    ' He moves like a real person: a natural relaxed walk with weight shifting over each foot, a real continuous turn of his whole body, and a smooth natural sit, bending at the hips and knees. Ground his feet and contact shadows to the floor.' +
+    FLOW + ' He moves like a real person, with natural weight and balance. Ground his feet and contact shadows to the floor.' +
     ' Take everything about how the room looks from <Picture 2>: its walls and their colours, the floor, the windows and curtains, every piece of furniture, the fabrics, the decorations and the light. The whole shot must look like a real photograph of the room in <Picture 2>, never like gray clay' + (acting ? ', never like the plain studio of <Video 2>' : '') + '.' +
     ' Real skin, real hair and real clothes; no pillar or gray shape anywhere. No cuts, no dialogue, no new objects.';
 }
@@ -71,7 +73,7 @@ export function realizePairPrompt({camera = 'wide', walker = 'the first man', pa
   const people = 'The room contains TWO different men throughout. The man who walks in is adult ' + walker + who(1, 3) + '. The man already ' + there + pSide + ' from the first frame is adult ' + partner + who(2, 4) + '; he stays there the whole time, moving only naturally in place: breathing, small shifts of weight, glancing at the other man. Each keeps his own face from his own picture. ';
   const where = close
     ? walker + ' walks up to the seat following the camera of <Video 1>, turns and sits down as it settles on him' + wSide + '; keep both men framed as that camera does.'
-    : walker + ' is exactly where the moving pillar is: the same path across the floor, the same timing, the turn in front of the seat and the moment he sits' + wSide + '.';
+    : walker + ' is exactly where the moving pillar is, at the same moments' + wSide + '. As he reaches the seat he is already turning round to sit and lowers himself onto it in one flowing movement, never stopping or standing square to the seat first.';
   return room + (close ? '' : marker) + people + where +
     ' He walks like a real person: a natural relaxed walk with weight shifting over each foot, loose swinging arms, and a smooth natural sit, bending at the hips and knees. Ground feet and contact shadows to the floor.' +
     ' Real skin, real hair and real clothes; ' + (close ? '' : 'no pillar or gray shape anywhere. ') + 'No cuts, no dialogue, no new objects.';
@@ -85,7 +87,7 @@ export function realizeFollowTwoPrompt({walker = 'the first man', partner = 'the
   return 'An unbroken eight-second live action shot whose camera moves exactly as the camera of <Video 1> does, inside the exact furnished room seen in <Video 1>: the same furniture, cushions, windows, shelves and walls. ' +
     'In <Video 1> two plain gray ovals show exactly where the face of each man is and how large it appears: each real head is exactly as large and at exactly the same place as its gray oval. The ovals are only markers and never appear in the result. ' +
     'The camera first moves alongside MAN A as he walks through the room toward the seat, keeping him framed from the chest up, then eases back and settles on a still chest-up two-shot of both men side by side. ' +
-    'MAN A is adult ' + walker + ': identity, face and hair exactly from <Picture ' + (faces ? 3 : 1) + '>, wearing exactly the outfit of <Picture 1>. He walks in, turns in front of the seat and sits down on the ' + W + ', at the ' + walkerSide + ' oval. ' +
+    'MAN A is adult ' + walker + ': identity, face and hair exactly from <Picture ' + (faces ? 3 : 1) + '>, wearing exactly the outfit of <Picture 1>. He walks in and, as he reaches the seat, is already turning round to sit, lowering himself onto the ' + W + ', at the ' + walkerSide + ' oval, in one flowing movement. ' +
     'MAN B is adult ' + partner + ': identity, face and hair exactly from <Picture ' + (faces ? 4 : 2) + '>' + (partnerDressed ? ', wearing exactly the outfit of <Picture 2>' : '') + '. He is already seated on the ' + P + ', at the ' + partnerSide + ' oval, the whole time, relaxed, and he looks up at ' + walker + ' as he sits down beside him. ' +
     'MAN A and MAN B are two clearly different people; never mix or swap their faces or hair. Both move like real people: a natural relaxed walk, a smooth natural sit, small natural head turns and glances. Real skin, real hair and real clothes; no gray shape anywhere. No cuts, no dialogue, no new objects.';
 }

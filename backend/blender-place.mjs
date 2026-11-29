@@ -25,7 +25,7 @@ export function placePrompt({style = ''} = {}) {
     (style ? '. ' + style.trim().replace(/[.\s]+$/, '') : '') + '. Nobody is in the picture. No text.';
 }
 
-export function createPlacePictures({directory, self, imageEdit, environments}) {
+export function createPlacePictures({directory, self, imageEdit, environments, readAsset = null}) {
   const jobs = new Map();
   const statePath = id => join(directory, id, 'model', 'room.json');
   const sheetPath = setId => join(directory, setId, 'model', 'place-sheet.json');
@@ -65,6 +65,24 @@ export function createPlacePictures({directory, self, imageEdit, environments}) 
     try {
       const {still} = await clay(row.id, camera, signal);
       const sharp = (await import('sharp')).default, stillBytes = await readFile(still), meta = await sharp(stillBytes).metadata();
+      // A chosen picture used as it is (the A side: the interior picture the person picked, with the set's camera
+      // solved from it). Only cut to this camera's shape from its middle and checked against the clay; nothing is drawn.
+      if (request.pictureAssetId) {
+        if (!readAsset) throw fail(503, 'Assets are not connected.');
+        const original = await readAsset(request.pictureAssetId), size = await sharp(original).metadata();
+        const aspect = meta.width / meta.height, wide = size.width / size.height;
+        const cut = wide > aspect ? {left: Math.round((size.width - size.height * aspect) / 2), top: 0, width: Math.round(size.height * aspect), height: size.height}
+          : {left: 0, top: Math.round((size.height - size.width / aspect) / 2), width: size.width, height: Math.round(size.width / aspect)};
+        const bytes = await sharp(original).extract(cut).resize(meta.width, meta.height, {fit: 'fill'}).png().toBuffer();
+        const id = randomUUID().slice(0, 8), file = 'room-' + camera + '-' + id + '.png';
+        await writeFile(join(directory, row.id, 'model', file), bytes);
+        const check = await placeMatch(stillBytes, bytes);
+        // (Not judged: the check reliably catches an edit that moved the view, but a chosen picture that lines up
+        // was called off on 2026-11-29; a person looks at it laid over the clay instead.)
+        const candidate = {id, file, aligned: null, match: check, picture: request.pictureAssetId, ...(request.style ? {style: request.style} : {}), createdAt: new Date().toISOString()};
+        await change(row.id, camera, now => ({...now, running: false, step: 'done', candidates: [candidate, ...(now.candidates || [])].slice(0, 12)}));
+        return;
+      }
       const white = await sharp({create: {width: meta.width, height: meta.height, channels: 3, background: '#ffffff'}}).png().toBuffer();
       // The look in words: the caller's, else the one the set's place sheet was kept with. (A picture given
       // as the edit's reference was copied whole, its own framing and all, three times out of three on
@@ -140,10 +158,11 @@ export function createPlacePictures({directory, self, imageEdit, environments}) 
       return {data: await view(row, camera)};
     }
     if (jobs.get(row.id + camera)) return {status: 202, data: await view(row, camera)};
-    if (!imageEdit) throw fail(503, 'Picture editing is not connected.');
     const style = typeof body.style === 'string' ? body.style.trim().slice(0, 600) : '';
+    const pictureAssetId = typeof body.pictureAssetId === 'string' && /^[A-Za-z0-9_-]{1,120}$/.test(body.pictureAssetId) ? body.pictureAssetId : '';
+    if (!pictureAssetId && !imageEdit) throw fail(503, 'Picture editing is not connected.');
     const controller = new AbortController(), key = row.id + camera;
-    const task = make(row, camera, {style, tries: body.tries, environmentId: body.environmentId, signal: controller.signal}).finally(() => jobs.delete(key));
+    const task = make(row, camera, {style, pictureAssetId, tries: body.tries, environmentId: body.environmentId, signal: controller.signal}).finally(() => jobs.delete(key));
     jobs.set(key, {controller, task});
     return {status: 202, data: await view(row, camera)};
   }

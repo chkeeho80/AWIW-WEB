@@ -2868,7 +2868,8 @@ export async function createDirectorCanvas({ blenderHouse = null, lipsync = null
         r.look?'set look: '+r.look.slice(0,160):'',r.error?'error: '+r.error:''].filter(Boolean).join('\n');
     }
     if(action.action==='room-make'){
-      const begun=(await call('/'+id+'/room','POST',{camera:'wide',...(typeof action.style==='string'&&action.style.trim()?{style:action.style.trim().slice(0,600)}:{})})).data;
+      const picture=typeof action.pictureId==='string'&&/^[A-Za-z0-9_-]{1,120}$/.test(action.pictureId)?action.pictureId:'';
+      const begun=(await call('/'+id+'/room','POST',{camera:'wide',...(picture?{pictureAssetId:picture}:{}),...(typeof action.style==='string'&&action.style.trim()?{style:action.style.trim().slice(0,600)}:{})})).data;
       const known=new Set((begun.candidates||[]).map(c=>c.id));
       // The new pictures come onto the board by themselves when they are made (the first clay render of a take takes a few minutes).
       void (async()=>{

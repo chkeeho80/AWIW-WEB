@@ -84,50 +84,79 @@ if clay:
             o.hide_render = False
 
 
-# In clay, a dark stripe down the front of the pillar shows which way he faces: with one reference
-# video and no acting clip, a round pillar left the model guessing when he turned, and it swapped his
-# back for his front in a third of a second (Set studio test 2b, 2026-11-28). A stripe carries only the
-# direction; how a person turns is left to the model.
-front = None
-if clay:
-    import math
-    front = bpy.data.objects.new('AWIW.Guide pillar front', bpy.data.meshes.new('AWIW.Guide pillar front'))
-    bm = bmesh.new()
-    bmesh.ops.create_cube(bm, size=1.0)
-    bm.to_mesh(front.data)
-    bm.free()
-    scene.collection.objects.link(front)
-    front['awiw_front'] = True
-
+# The pillar moves as one flow: walking, the turn and the sit overlap. The stand-in walks up, all but stops
+# (about 0.2 s) and turns on the spot for two seconds before it sits; a pillar copying that made the person walk
+# up, stand square and only then turn (user, 2026-11-29). So the pillar keeps the stand-in's path and seat, but
+# eases into the seat as he arrives and starts to sit four frames later, over the sit curve of a real acting clip
+# (Set studio acting bible, read from its silhouette). The turn itself is left to the direction and the model;
+# no facing mark (a stripe or a bump on the pillar was painted onto his chest or face).
+import math
+DROP = [0, .01, .02, .04, .06, .09, .12, .16, .2, .25, .31, .37, .44, .51, .57, .63, .69, .74, .79, .84, .88, .92, .95, .97, .99, 1, 1]
 bones = rig.pose.bones
 sizes = {}
 heads = {}
-for frame in range(scene.frame_start, scene.frame_end + 1):
+frames = list(range(scene.frame_start, scene.frame_end + 1))
+track, tall, ground = [], [], []
+for frame in frames:
     scene.frame_set(frame)
     m = rig.matrix_world
     hips = (m @ bones['upperleg01.L'].head + m @ bones['upperleg01.R'].head) / 2
     top = (m @ bones['head'].tail).z + .06
     feet = min((m @ bones['foot.L'].head).z, (m @ bones['foot.R'].head).z) - .08
-    half = max(.3, (top - feet) / 2)
-    pillar.location = Vector((hips.x, hips.y, feet + half))
+    track.append(Vector((hips.x, hips.y)))
+    tall.append(top - feet)
+    ground.append(feet)
+    sizes[frame] = (feet, max(.3, (top - feet) / 2))
+    heads[frame] = (m @ bones['head'].tail) - Vector((0, 0, .1))
+fps = scene.render.fps or 24
+speed = [(track[k + 1] - track[k]).length * fps for k in range(len(track) - 1)] + [0.0]
+walking = sorted(v for v in speed if v > .6)
+cruise = walking[len(walking) // 2] if walking else 0.0
+seated = tall[-1]
+sit_end = next((k for k, h in enumerate(tall) if h <= seated + .02), None)
+flow = None
+if cruise and sit_end is not None and sit_end >= len(DROP) + 8 and tall[0] - seated > .25:
+    sit_start = sit_end - len(DROP) + 1
+    arrive = sit_start - 4
+    stop = max((k for k in range(sit_start) if speed[k] > .5 * cruise), default=None)
+    if stop is not None:
+        path = track[:stop + 1] + [track[sit_end]]
+        run = [0.0]
+        for p, q in zip(path, path[1:]):
+            run.append(run[-1] + (q - p).length)
+        total = run[-1]
+        need = total / cruise + 10                 # a 20-frame ease-out at half speed on average
+        pace = cruise if need <= arrive else total / max(12.0, arrive - 10)
+        start = max(0.0, arrive - (total / pace + 10))
+        def along(d):
+            for i in range(1, len(run)):
+                if run[i] >= d:
+                    t = (d - run[i - 1]) / max(1e-6, run[i] - run[i - 1])
+                    return path[i - 1].lerp(path[i], t)
+            return path[-1]
+        def travelled(k):
+            t = k - start
+            if t <= 0: return 0.0
+            if k >= arrive: return total
+            ease_from = arrive - 20 - start
+            if t <= ease_from: return pace * t
+            u = (t - ease_from) / 20
+            return min(total, pace * ease_from + pace * 20 * (u - u * u / 2))
+        flow = (sit_start, sit_end, along, travelled)
+for k, frame in enumerate(frames):
+    if flow:
+        sit_start, sit_end, along, travelled = flow
+        xy = along(travelled(k))
+        size_now = tall[0] if k < sit_start else seated if k > sit_end else tall[0] + (seated - tall[0]) * DROP[k - sit_start]
+        base = ground[0]
+    else:
+        xy, size_now, base = track[k], tall[k], ground[k]
+    half = max(.3, size_now / 2)
+    pillar.location = Vector((xy.x, xy.y, base + half))
     pillar.scale = Vector((.21, .21, half))
     pillar.keyframe_insert('location', frame=frame)
     pillar.keyframe_insert('scale', frame=frame)
-    if front is not None:
-        # Facing: the hips' left-to-right line turned a quarter (left × up points forward).
-        side = (m @ bones['upperleg01.L'].head) - (m @ bones['upperleg01.R'].head)
-        side.z = 0
-        ahead = side.cross(Vector((0, 0, 1))).normalized() if side.length > 1e-4 else Vector((0, 1, 0))
-        # Only on the chest, set into the pillar's surface: a stripe the pillar's full height stood out
-        # past its narrowing ends like a separate pole and came out as a dark line on the floor (2026-11-29).
-        front.location = Vector((hips.x, hips.y, feet + half + .35 * half)) + ahead * .2
-        front.rotation_euler = (0, 0, math.atan2(ahead.y, ahead.x))
-        front.scale = Vector((.06, .09, half * .4))
-        front.keyframe_insert('location', frame=frame)
-        front.keyframe_insert('rotation_euler', frame=frame)
-        front.keyframe_insert('scale', frame=frame)
-    sizes[frame] = (feet, half)
-    heads[frame] = (m @ bones['head'].tail) - Vector((0, 0, .1))
+print('GUIDE_FLOW', 'on' if flow else 'off', 'cruise', round(cruise, 2), 'sit', flow[0] if flow else None, flow[1] if flow else None)
 
 # The partner: standing size from the stand-in's first frame, seated size from its last (it sits by
 # then), scaled by the two heights; still the whole time.
@@ -170,14 +199,10 @@ if clay:
     light_gray.use_nodes = True
     light_gray.node_tree.nodes['Principled BSDF'].inputs['Base Color'].default_value = (.85, .85, .85, 1)
     light_gray.node_tree.nodes['Principled BSDF'].inputs['Roughness'].default_value = 1.0
-    dark_gray = bpy.data.materials.new('AWIW.Clay pillar front')
-    dark_gray.use_nodes = True
-    dark_gray.node_tree.nodes['Principled BSDF'].inputs['Base Color'].default_value = (.06, .06, .06, 1)
-    dark_gray.node_tree.nodes['Principled BSDF'].inputs['Roughness'].default_value = 1.0
     for o in scene.objects:
         if o.type not in ('MESH', 'CURVE', 'SURFACE', 'META', 'FONT'):
             continue
-        paint = dark_gray if o is front else light_gray if o in (pillar, second) else gray
+        paint = light_gray if o in (pillar, second) else gray
         if not o.material_slots:
             o.data.materials.append(paint)
         for slot in o.material_slots:
@@ -220,14 +245,14 @@ if clay:
     r.image_settings.color_mode = 'RGB'
     out.mkdir(parents=True, exist_ok=True)
     # The empty clay room, larger, for styling the place picture from.
-    for p in (pillar, second, front):
+    for p in (pillar, second):
         if p:
             p.hide_render = True
     r.resolution_x, r.resolution_y, r.resolution_percentage = int(width) * 2, int(height) * 2, 100
     scene.frame_set(scene.frame_start)
     r.filepath = str(out / 'still.png')
     bpy.ops.render.render(write_still=True)
-    for p in (pillar, second, front):
+    for p in (pillar, second):
         if p:
             p.hide_render = False
     r.resolution_x, r.resolution_y = int(width), int(height)

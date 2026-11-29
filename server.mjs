@@ -447,7 +447,9 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
       characters:async id=>(await characterAssets.handle({method:'GET',path:'/api/character-assets/'+encodeURIComponent(id),query:new URLSearchParams(),body:{}}))?.data,
       gallery:request=>gallery.handle(request),
       // Place pictures: the take's clay render restyled into a photograph of the room (blender-place.mjs).
-      imageEdit:{source:(id,body)=>comfy.imageEdits.source(id,body),generate:(id,body)=>comfy.imageEdits.generate(id,body),getJob:(id,promptId)=>comfy.imageEdits.getJob(id,promptId),readSourceImage:comfy.imageEdits.readSourceImage}},
+      imageEdit:{source:(id,body)=>comfy.imageEdits.source(id,body),generate:(id,body)=>comfy.imageEdits.generate(id,body),getJob:(id,promptId)=>comfy.imageEdits.getJob(id,promptId),readSourceImage:comfy.imageEdits.readSourceImage},
+      // A chosen picture used as the place picture as it is.
+      readAsset:async id=>{const result=await gallery.handle({method:'GET',path:'/api/gallery/images/'+encodeURIComponent(id)+'/file',query:new URLSearchParams(),body:{}});if(!result?.file?.handle)throw failure(409,'This library picture is no longer available.');try{return await result.file.handle.readFile();}finally{await result.file.handle.close();}}},
     think:async({provider,prompt,signal,attachments=[]})=>{
       const [{runProvider},store,{mkdir}]=await Promise.all([import('./backend/synavique-providers.mjs'),synavique.directorConversationStore(),import('node:fs/promises')]);
       const cwd=resolve(dataDir,'blender-houses','ai'),defaults=store.getDefaults();await mkdir(cwd,{recursive:true});
