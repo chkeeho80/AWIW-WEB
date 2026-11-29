@@ -1,5 +1,6 @@
 import {mkdir, readFile, open, readdir, rename, rm, mkdtemp, writeFile, stat} from 'node:fs/promises';
 import {join} from 'node:path';
+import {readFileSync} from 'node:fs';
 import {randomUUID} from 'node:crypto';
 import {fileURLToPath} from 'node:url';
 import {createRequire} from 'node:module';
@@ -113,6 +114,22 @@ export async function createBlenderHouses({directory,think,realize}){
     const source=!model&&row.sourceId&&depth<20?houses.get(row.sourceId):null;
     return source?libraryKind(source,depth+1):'place';
   }
+  // Versions of one place: a place made from another place (a revision, a kept stage) belongs to the same group, whatever
+  // its name. The group is known by its first place (versionOf); newest marks the newest finished version, the one to use.
+  // (The Set studio shows one card per group; the Canvas AI and MCP read the same fields.)
+  function placeRoot(row){let node=row,guard=0;while(node.sourceId&&guard++<40){const parent=houses.get(node.sourceId);if(!parent||libraryKind(parent)!=='place')break;node=parent;}return node;}
+  function versionInfo(row){
+    if(libraryKind(row)!=='place')return {};
+    const root=placeRoot(row),members=[...houses.values()].filter(r=>libraryKind(r)==='place'&&placeRoot(r)===root);
+    if(members.length<2)return {};
+    const sorted=members.sort((a,b)=>b.created.localeCompare(a.created)),best=sorted.find(r=>view(r).state==='ready')||sorted[0];
+    return {versionOf:root.id,versions:members.length,newest:best===row};
+  }
+  function stageCover(row){
+    try{const cams=Object.values(JSON.parse(readFileSync(join(directory,row.id,'model','stage.json'),'utf8')).cameras||{});
+      const wide=cams.find(c=>c.fromSet&&c.zoom===1&&!c.tall&&/^stage-[0-9a-f]{8}\.png$/.test(c.file||''));return wide?wide.file:null;}
+    catch{return null;}
+  }
   function libraryItem(row){
     const model=row.model,exports=model?.native?model.exports||[]:[];
     const jpg=name=>/\.jpe?g$/i.test(name);
@@ -123,11 +140,13 @@ export async function createBlenderHouses({directory,think,realize}){
       const first=exports.findIndex(name=>jpg(name)&&!/4k/i.test(name));
       const index=preferred??(first>=0?first:-1);
       cover=kind==='place'&&model.preview?'preview.jpg':index>=0?'export-'+index+'.bin':model.preview?'preview.jpg':null;
+      // A place with stage pictures of its own shows its widest one: the room as it is filmed, not the gray clay.
+      if(kind==='place'){const own=stageCover(row);if(own)cover=own;}
     }else if(model?.rooms?.length){
       const room=model.rooms.find(r=>r.kind==='living')||model.rooms[0];
       cover=room.id+'-day.jpg';
     }
-    return {id:row.id,name:row.plan.name,interior:row.interior,kind,state:view(row).state,created:row.created,sourceId:row.sourceId||null,cover,
+    return {id:row.id,name:row.plan.name,interior:row.interior,kind,state:view(row).state,created:row.created,sourceId:row.sourceId||null,...versionInfo(row),cover,
       actorId:row.interior==='actor-take'?row.author?.actorId||null:null,
       floors:row.plan.floors?.length||0,rooms:model?.rooms?.length||0,shots:model?.shots?.length||0,panoramas:model?.panoramas?.length||0,
       viewable:Boolean(model&&!model.native&&!model.study),movies:row.movies,exports,error:row.error?String(row.error).slice(-300):''};
@@ -261,7 +280,7 @@ export async function createBlenderHouses({directory,think,realize}){
     }
     if(!id&&method==='GET'&&query.get('view')==='library')return {data:{ready:Boolean(await blenderBinary()),busy:active?.kind||null,
       items:[...houses.values()].sort((a,b)=>b.created.localeCompare(a.created)).map(libraryItem)}};
-    if(!id&&method==='GET')return {data:{ready:Boolean(await blenderBinary()),nativeAvailable:process.platform==='win32',canInstall,busy:active?.kind||null,items:[...houses.values()].sort((a,b)=>b.created.localeCompare(a.created)).map(r=>({id:r.id,name:r.plan.name,category:r.interior,state:view(r).state,created:r.created}))}};
+    if(!id&&method==='GET')return {data:{ready:Boolean(await blenderBinary()),nativeAvailable:process.platform==='win32',canInstall,busy:active?.kind||null,items:[...houses.values()].sort((a,b)=>b.created.localeCompare(a.created)).map(r=>({id:r.id,name:r.plan.name,category:r.interior,state:view(r).state,created:r.created,...versionInfo(r)}))}};
     // The acting bible: one path for the Set studio, Canvas AI and MCP clients.
     if(id==='acting'&&!action){if(!acting)throw fail(503,'Video generation is not connected.');return acting.handle({method,body});}
     if(id==='engine'&&!action&&method==='POST'){
@@ -519,7 +538,8 @@ export async function createBlenderHouses({directory,think,realize}){
       const exportIndex=row.model.native&&/^export-(0|[1-9]\d{0,4})\.bin$/.exec(shot||'');
       const exportName=exportIndex&&row.model.exports[Number(exportIndex[1])];
       if(exportIndex&&!/\.jpe?g$/i.test(exportName||''))throw fail(400,'Choose a rendered still.');
-      if(!exportIndex&&(!files.has(shot)||!shot.endsWith('.jpg')))throw fail(400,'Choose a rendered house still.');
+      const stagePicture=!exportIndex&&shot===stageCover(row);
+      if(!exportIndex&&!stagePicture&&(!files.has(shot)||!shot.endsWith('.jpg')))throw fail(400,'Choose a rendered house still.');
       const {default:sharp}=await import('sharp');
       const {data,info}=await sharp(exportIndex?join(dir,'model','exports',exportName):join(dir,'model',shot)).resize({width:720,height:480,fit:'inside',withoutEnlargement:true}).webp({quality:75}).toBuffer({resolveWithObject:true});
       return {data:{id,shot,preview:{mimeType:'image/webp',width:info.width,height:info.height,data:data.toString('base64')}}};

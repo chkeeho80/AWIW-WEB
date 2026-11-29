@@ -2727,7 +2727,7 @@ export async function createDirectorCanvas({ blenderHouse = null, lipsync = null
       const result=await call('/materials/search','GET',{}, {provider:action.provider||'polyhaven',kind:action.kind||'texture',q:shortHouseTerm(action.q)});
       return result.data.items.slice(0,12).map(m=>m.provider+' / '+m.id+' · '+m.name).join('\n')||'0 results';
     }
-    if(action.action==='list')return (await call('')).data.items.slice(0,40).map(h=>h.name+' · '+h.state+' · #director/blender?house='+h.id).join('\n')||'0 houses';
+    if(action.action==='list')return (await call('')).data.items.filter(h=>!h.versionOf||h.newest).slice(0,40).map(h=>h.name+' · '+h.state+(h.versions?' · newest of '+h.versions+' versions':'')+' · #director/blender?house='+h.id).join('\n')||'0 houses';
     // Set studio parity: the plan for blocking, and making a take real (the same server path as the screen).
     if(action.action==='plan'){
       const target='/'+id+'/plan';

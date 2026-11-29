@@ -35,16 +35,19 @@ export function createSetStudio({escapeHtml:e}){
   const takeFilms=()=>(model().exports||[]).map((name,i)=>({name,file:'export-'+i+'.bin'})).filter(f=>isFilm(f.name));
 
   const byId=id=>items.find(item=>item.id===id);
-  // A place made from another place of the same name family (the part before ' · ') is one of its versions.
-  const family=item=>item.name.split(' · ')[0].trim();
+  // A place made from another place (a revision, a kept stage) is one of its versions, whatever its name: the group is one
+  // card under the newest version's name. (Grouping by the name before ' · ' split Leo's home, whose versions were renamed,
+  // into many cards.)
   function rootOf(item){
     let node=item,guard=0;
-    while(node?.kind==='place'&&node.sourceId&&guard++<20){const parent=byId(node.sourceId);if(parent?.kind!=='place'||family(parent)!==family(node))break;node=parent;}
+    while(node?.kind==='place'&&node.sourceId&&guard++<40){const parent=byId(node.sourceId);if(parent?.kind!=='place')break;node=parent;}
     return node;
   }
-  // The card for a group shows its family name and the newest finished version.
+  // The card for a group shows the newest finished version (and its name).
   const groupOf=root=>[root,...versionsOf(root)];
-  const face=root=>groupOf(root).sort((a,b)=>b.created.localeCompare(a.created)).find(item=>item.state==='ready'&&item.cover)||root;
+  const newest=root=>groupOf(root).sort((a,b)=>b.created.localeCompare(a.created));
+  const face=root=>{const all=newest(root);return all.find(item=>item.state==='ready'&&item.cover)||all.find(item=>item.state==='ready')||root;};
+  const groupName=root=>versionsOf(root).length?face(root).name:root.name;
   const versionsOf=root=>items.filter(item=>item.kind==='place'&&item.id!==root.id&&rootOf(item)?.id===root.id);
   function visible(){
     const words=query.trim().toLowerCase();
@@ -93,9 +96,9 @@ export function createSetStudio({escapeHtml:e}){
   // ---------- list ----------
   function card(root){
     const versions=root.kind==='place'?versionsOf(root).length:0,item=root.kind==='place'?face(root):root;
-    const title=versions?family(root):root.name;
+    const title=groupName(root);
     const where=item.kind==='take'?placeOf(item):null;
-    const sub=item.kind==='take'?(where?(versionsOf(where).length?family(where):where.name):t('장소 정보 없음','No place recorded')):[kindLabel(item),versions?t('버전 '+(versions+1),(versions+1)+' versions'):''].filter(Boolean).join(' · ');
+    const sub=item.kind==='take'?(where?groupName(where):t('장소 정보 없음','No place recorded')):[kindLabel(item),versions?t('버전 '+(versions+1),(versions+1)+' versions'):''].filter(Boolean).join(' · ');
     return '<button type="button" class="ss-card" data-open="'+e(item.id)+'">'+cover(item)+
       '<span class="ss-state '+stateClass(item)+'">'+e(stateLabel(item))+'</span>'+(badge(item)?'<span class="ss-badge">'+e(badge(item))+'</span>':'')+'</div>'+
       '<span class="ss-card-meta"><strong>'+e(title)+'</strong><span>'+e(sub)+'</span></span></button>';
@@ -122,7 +125,7 @@ export function createSetStudio({escapeHtml:e}){
     const chip=([v,l])=>'<button type="button" class="ss-chip'+(filter===v?' is-on':'')+'" data-filter="'+e(v)+'">'+e(l)+'</button>';
     const takePlaces=tab==='take'?[...new Map(items.filter(i=>i.kind==='take').map(placeOf).filter(Boolean).map(p=>[p.id,p])).values()]:[];
     const chips=tab==='place'?[['all',t('전체','All')],['house',t('집 전체','Whole houses')],['room',t('방·장면','Rooms & scenes')]].map(chip).join('')
-      :tab==='take'?[['all',t('최근 촬영','Recent')],...takePlaces.map(p=>[p.id,versionsOf(p).length?family(p):p.name])].map(chip).join(''):'';
+      :tab==='take'?[['all',t('최근 촬영','Recent')],...takePlaces.map(p=>[p.id,groupName(p)])].map(chip).join(''):'';
     return '<div class="ss-top"><div class="ss-tabs" role="tablist">'+
       [['place',t('장소','Places')],['acting',t('연기 바이블','Acting bible')],['take',t('촬영','Shoots')]].map(([v,l])=>'<button type="button" role="tab" aria-selected="'+(tab===v)+'" data-tab="'+v+'">'+e(l)+' <b>'+c[v]+'</b></button>').join('')+'</div></div>'+
       (tab==='acting'?bible.render():
@@ -179,7 +182,7 @@ export function createSetStudio({escapeHtml:e}){
         '<dt>'+t('만든 날','Created')+'</dt><dd>'+e(new Date(item.created).toLocaleDateString(getLocale()))+'</dd>'+
         (root.id!==item.id?'<dt>'+t('원본','Original')+'</dt><dd><button type="button" class="ss-link" data-open="'+e(root.id)+'">'+e(root.name)+'</button></dd>':'')+
       '</dl>'+
-      (versions.length?'<h3>'+t('버전','Versions')+' <b>'+(versions.length+1)+'</b></h3><div class="ss-versions">'+[root,...versions].map(v=>'<button type="button" data-open="'+e(v.id)+'"'+(v.id===item.id?' aria-current="true"':'')+'>'+e(v.name)+'<span>'+e(kindLabel(v))+'</span></button>').join('')+'</div>':'')+
+      (versions.length?'<h3>'+t('버전','Versions')+' <b>'+(versions.length+1)+'</b></h3><div class="ss-versions">'+newest(root).map(v=>'<button type="button" data-open="'+e(v.id)+'"'+(v.id===item.id?' aria-current="true"':'')+'>'+e(v.name)+'<span>'+e([v.id===face(root).id?t('최신','Newest'):'',(v.created||'').slice(0,10),kindLabel(v)].filter(Boolean).join(' · '))+'</span></button>').join('')+'</div>':'')+
       (item.state==='ready'?'<h3>'+t('AI로 고치기','Revise with AI')+'</h3><form class="ss-revise" data-revise><textarea data-revise-brief maxlength="3000" rows="4" placeholder="'+e(t('예: 소파를 창 쪽으로 돌리고, 러그를 따뜻한 색으로 바꿔 줘','e.g. Turn the sofa toward the window and make the rug a warm colour'))+'">'+e(revise.brief)+'</textarea>'+
         '<p class="ss-revise-note">'+t('원본은 그대로 두고 새 버전으로 만들어요.','The original stays; this makes a new version.')+'</p>'+
         '<div class="ss-revise-row"><label><span>'+t('맡길 AI','AI')+'</span><select data-revise-provider>'+PROVIDERS.map(([v,l])=>'<option value="'+v+'"'+(v===revise.provider?' selected':'')+'>'+l+'</option>').join('')+'</select></label><button class="button is-primary" type="submit"'+(sending?' disabled':'')+'>'+t('새 버전 만들기','Make a new version')+'</button></div></form>':'')+
