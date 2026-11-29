@@ -66,12 +66,14 @@ export function realizePrompt({camera = 'wide', name = 'the character', acting =
 // the person, Picture 2 the room; no face picture in a wide (a third picture slowed every step and the
 // face is small). Test 0-0 C2/2b/2c, 2026-11-28.
 export function realizeRoomPrompt({name = 'the character', acting = false, walk = null} = {}) {
-  return 'An unbroken eight-second live action shot from the camera of <Video 1>. <Video 1> is only a gray clay layout of the room: take from it the camera, the framing and where the walls, windows and furniture stand. ' +
+  return 'An unbroken eight-second live action shot from the camera of <Video 1>. <Video 1> is only a gray clay layout of the room: take from it the camera, the framing and the path. ' +
     'In <Video 1> a plain light-gray rounded pillar marks where the actor is at each moment: it moves along the planned path and becomes shorter when he sits. It is only a position marker, never an object; it never appears in the result. ' +
     'The room contains ONE actor throughout: adult ' + name + ', identity, face, hair, body and clothes exactly as in <Picture 1>.' +
     (acting ? ' His movement follows <Video 2>: the same way of walking, the same turn and the same way of sitting down.' : '') +
     walkWords(walk) + ' He moves like a real person, with natural weight and balance. Ground his feet and contact shadows to the floor.' +
-    ' Take everything about how the room looks from <Picture 2>: its walls and their colours, the floor, the windows and curtains, every piece of furniture, the fabrics, the decorations and the light. The whole shot must look like a real photograph of the room in <Picture 2>, never like gray clay' + (acting ? ', never like the plain studio of <Video 2>' : '') + '.' +
+    // Naming things ("the windows and curtains") made the model add them where the picture has none: a
+    // curtained window replaced the green TV wall of B night (2026-11-29). Only the picture says what is there.
+    ' <Picture 2> is exactly this view of the room: every wall and its colour, every door and opening, the floor, the furniture and the light stay exactly as in <Picture 2>, in the same places, for the whole shot, and nothing that is not in <Picture 2> is added. Where the gray layout and <Picture 2> differ, the room is as in <Picture 2>. The whole shot must look like a real photograph of the room in <Picture 2>, never like gray clay' + (acting ? ', never like the plain studio of <Video 2>' : '') + '.' +
     ' Real skin, real hair and real clothes; no pillar or gray shape anywhere. No cuts, no dialogue, no new objects.';
 }
 
