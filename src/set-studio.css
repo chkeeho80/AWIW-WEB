@@ -78,8 +78,9 @@ button.ss-card:hover{border-color:var(--border-strong)}
 .ss-back:hover{background:var(--surface-3);color:var(--ink)}
 .ss-detail{display:grid;grid-template-columns:minmax(0,1fr) 400px;gap:0;min-height:calc(100dvh - 190px);border:1px solid var(--line-weak);border-radius:14px;overflow:hidden;background:var(--surface)}
 @media (min-width:2500px){.ss-detail{grid-template-columns:minmax(0,1fr) 480px}}
-.ss-stage{display:flex;flex-direction:column;gap:12px;min-width:0;padding:16px;background:var(--background)}
-.ss-viewer{position:relative;flex:1;min-height:420px;border-radius:12px;overflow:hidden;background:#1b1b1f}
+.ss-stage{display:flex;flex-direction:column;gap:12px;min-width:0;padding:16px;background:var(--background);align-self:start;position:sticky;top:0}
+/* The viewer fits the window: the side panel can grow long (versions, revise) without stretching the picture past the screen. */
+.ss-viewer{position:relative;flex:none;height:clamp(420px,calc(100dvh - 330px),1600px);border-radius:12px;overflow:hidden;background:#1b1b1f}
 .ss-viewer canvas,.ss-viewer img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;display:block;touch-action:none}
 .ss-viewer canvas{cursor:grab}
 .ss-viewer canvas:active{cursor:grabbing}
@@ -91,7 +92,8 @@ button.ss-card:hover{border-color:var(--border-strong)}
 .ss-hint{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);padding:8px 14px;border-radius:20px;background:#00000080;color:#fff;font-size:12.5px;pointer-events:none;z-index:2}
 .ss-loading{position:absolute;inset:0;display:grid;place-items:center;color:#ddd;font-size:13.5px;z-index:1}
 .ss-viewer-actions{position:absolute;left:14px;bottom:14px;z-index:2}
-.ss-viewer-actions .button{background:#ffffffe8;border-color:transparent}
+.ss-viewer-actions .button{background:rgba(18,18,22,.72);color:#f2f2f0;border:1px solid rgba(255,255,255,.18);backdrop-filter:blur(6px)}
+.ss-viewer-actions .button:hover{background:rgba(18,18,22,.88);border-color:rgba(255,255,255,.32)}
 .ss-strip{display:flex;gap:10px;overflow-x:auto;padding-bottom:4px;flex:none}
 .ss-still{flex:none;width:168px;padding:0;border:2px solid transparent;border-radius:10px;overflow:hidden;background:var(--surface);text-align:left;font:inherit;cursor:pointer}
 @media (min-width:2500px){.ss-still{width:220px}}
