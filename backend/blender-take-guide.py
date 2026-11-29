@@ -84,6 +84,21 @@ if clay:
             o.hide_render = False
 
 
+# In clay, a dark stripe down the front of the pillar shows which way he faces: with one reference
+# video and no acting clip, a round pillar left the model guessing when he turned, and it swapped his
+# back for his front in a third of a second (Set studio test 2b, 2026-11-28). A stripe carries only the
+# direction; how a person turns is left to the model.
+front = None
+if clay:
+    import math
+    front = bpy.data.objects.new('AWIW.Guide pillar front', bpy.data.meshes.new('AWIW.Guide pillar front'))
+    bm = bmesh.new()
+    bmesh.ops.create_cube(bm, size=1.0)
+    bm.to_mesh(front.data)
+    bm.free()
+    scene.collection.objects.link(front)
+    front['awiw_front'] = True
+
 bones = rig.pose.bones
 sizes = {}
 heads = {}
@@ -98,6 +113,17 @@ for frame in range(scene.frame_start, scene.frame_end + 1):
     pillar.scale = Vector((.21, .21, half))
     pillar.keyframe_insert('location', frame=frame)
     pillar.keyframe_insert('scale', frame=frame)
+    if front is not None:
+        # Facing: the hips' left-to-right line turned a quarter (left × up points forward).
+        side = (m @ bones['upperleg01.L'].head) - (m @ bones['upperleg01.R'].head)
+        side.z = 0
+        ahead = side.cross(Vector((0, 0, 1))).normalized() if side.length > 1e-4 else Vector((0, 1, 0))
+        front.location = Vector((hips.x, hips.y, feet + half)) + ahead * .2
+        front.rotation_euler = (0, 0, math.atan2(ahead.y, ahead.x))
+        front.scale = Vector((.03, .07, half * 1.5))
+        front.keyframe_insert('location', frame=frame)
+        front.keyframe_insert('rotation_euler', frame=frame)
+        front.keyframe_insert('scale', frame=frame)
     sizes[frame] = (feet, half)
     heads[frame] = (m @ bones['head'].tail) - Vector((0, 0, .1))
 
@@ -142,10 +168,14 @@ if clay:
     light_gray.use_nodes = True
     light_gray.node_tree.nodes['Principled BSDF'].inputs['Base Color'].default_value = (.85, .85, .85, 1)
     light_gray.node_tree.nodes['Principled BSDF'].inputs['Roughness'].default_value = 1.0
+    dark_gray = bpy.data.materials.new('AWIW.Clay pillar front')
+    dark_gray.use_nodes = True
+    dark_gray.node_tree.nodes['Principled BSDF'].inputs['Base Color'].default_value = (.06, .06, .06, 1)
+    dark_gray.node_tree.nodes['Principled BSDF'].inputs['Roughness'].default_value = 1.0
     for o in scene.objects:
         if o.type not in ('MESH', 'CURVE', 'SURFACE', 'META', 'FONT'):
             continue
-        paint = light_gray if o in (pillar, second) else gray
+        paint = dark_gray if o is front else light_gray if o in (pillar, second) else gray
         if not o.material_slots:
             o.data.materials.append(paint)
         for slot in o.material_slots:
@@ -188,14 +218,14 @@ if clay:
     r.image_settings.color_mode = 'RGB'
     out.mkdir(parents=True, exist_ok=True)
     # The empty clay room, larger, for styling the place picture from.
-    for p in (pillar, second):
+    for p in (pillar, second, front):
         if p:
             p.hide_render = True
     r.resolution_x, r.resolution_y, r.resolution_percentage = int(width) * 2, int(height) * 2, 100
     scene.frame_set(scene.frame_start)
     r.filepath = str(out / 'still.png')
     bpy.ops.render.render(write_still=True)
-    for p in (pillar, second):
+    for p in (pillar, second, front):
         if p:
             p.hide_render = False
     r.resolution_x, r.resolution_y = int(width), int(height)

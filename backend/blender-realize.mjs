@@ -43,7 +43,7 @@ export function realizePrompt({camera = 'wide', name = 'the character', acting =
 // face is small). Test 0-0 C2/2b/2c, 2026-11-28.
 export function realizeRoomPrompt({name = 'the character', acting = false} = {}) {
   return 'An unbroken eight-second live action shot from the camera of <Video 1>. <Video 1> is only a gray clay layout of the room: take from it the camera, the framing and where the walls, windows and furniture stand. ' +
-    'In <Video 1> a plain light-gray rounded pillar marks where the actor is at each moment: it moves along the planned path and becomes shorter when he sits. It is only a position marker, never an object; it never appears in the result. ' +
+    'In <Video 1> a plain light-gray rounded pillar marks where the actor is at each moment: it moves along the planned path and becomes shorter when he sits. A dark stripe down the front of the pillar shows which way he faces: he always faces where the stripe faces, and when it swings round he turns his whole body round with it, at the same moment and the same way, passing through a side view. Pillar and stripe are only markers, never objects; they never appear in the result. ' +
     'The room contains ONE actor throughout: adult ' + name + ', identity, face, hair, body and clothes exactly as in <Picture 1>.' +
     (acting ? ' His movement follows <Video 2>: the same way of walking, the same turn and the same way of sitting down.' : '') +
     ' He is exactly where the pillar is: the same path across the floor, the same timing, the turn in front of the seat and the moment he sits, ending seated in the same place.' +
