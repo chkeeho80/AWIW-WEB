@@ -161,6 +161,33 @@ for k, frame in enumerate(frames):
     pillar.keyframe_insert('scale', frame=frame)
 print('GUIDE_FLOW', 'on' if flow else 'off', 'cruise', round(cruise, 2), 'sit', flow[0] if flow else None, flow[1] if flow else None)
 
+# The walk in this camera's words, for the realization to say what this shot is: where he comes in, whether he
+# walks towards, away or across, which way he faces once seated, and when he is seated. A general direction
+# ("as he reaches the seat") let him lag the pillar by two seconds and stand before sitting (2026-11-29).
+walk = None
+if flow:
+    sit_start, sit_end, along, travelled = flow
+    eye = Vector((0, 0, 1.3))
+    def seen(point):
+        v = world_to_camera_view(scene, camera, point)
+        return v.x, v.z, bool(v.z > 0 and -.02 <= v.x <= 1.02)
+    sx, sdepth, svisible = seen(Vector((track[0].x, track[0].y, ground[0])) + eye)
+    seat_xy = along(travelled(len(frames) - 1))
+    ex, edepth, _ = seen(Vector((seat_xy.x, seat_xy.y, ground[0])) + eye)
+    side = lambda x: 'left' if x < .36 else 'right' if x > .64 else 'middle'
+    view = camera.matrix_world.to_3x3() @ Vector((0, 0, -1))
+    take = json.loads(scene.get('AWIW_take', '{}') or '{}')
+    heading = take.get('heading')
+    facing = None
+    if heading is not None:
+        face = Vector((math.cos(math.radians(heading)), math.sin(math.radians(heading)), 0))
+        flat = Vector((view.x, view.y, 0)).normalized()
+        d = face.dot(flat)
+        facing = 'camera' if d < -.5 else 'away' if d > .5 else 'side'
+    walk = {'enter': side(sx), 'enterSeen': svisible, 'seat': side(ex),
+            'way': 'away' if edepth - sdepth > .6 else 'toward' if sdepth - edepth > .6 else 'across',
+            'facing': facing, 'seatedAt': round((sit_end + 1) / fps, 1), 'arriveAt': round(max(0, sit_start - 4) / fps, 1)}
+
 # The partner: standing size from the stand-in's first frame, seated size from its last (it sits by
 # then), scaled by the two heights; still the whole time.
 partner_head = None
@@ -261,7 +288,7 @@ if clay:
     r.resolution_x, r.resolution_y = int(width), int(height)
     r.filepath = str(out / 'frame_')
     bpy.ops.render.render(animation=True)
-    (out / 'guide.json').write_text(json.dumps({'frames': scene.frame_end - scene.frame_start + 1, 'fps': r.fps, 'engine': r.engine, 'screens': screens, 'partner': bool(second), 'clay': True}), encoding='utf8')
+    (out / 'guide.json').write_text(json.dumps({'frames': scene.frame_end - scene.frame_start + 1, 'fps': r.fps, 'engine': r.engine, 'screens': screens, 'partner': bool(second), 'clay': True, 'walk': walk}), encoding='utf8')
     print('GUIDE clay')
     raise SystemExit(0)
 engines = [e.identifier for e in bpy.types.RenderSettings.bl_rna.properties['engine'].enum_items]
@@ -278,5 +305,5 @@ r.image_settings.color_mode = 'RGBA'
 out.mkdir(parents=True, exist_ok=True)
 r.filepath = str(out / 'pillar.mov')
 bpy.ops.render.render(animation=True)
-(out / 'guide.json').write_text(json.dumps({'frames': scene.frame_end - scene.frame_start + 1, 'fps': r.fps, 'engine': r.engine, 'screens': screens, 'partner': bool(second)}), encoding='utf8')
+(out / 'guide.json').write_text(json.dumps({'frames': scene.frame_end - scene.frame_start + 1, 'fps': r.fps, 'engine': r.engine, 'screens': screens, 'partner': bool(second), 'walk': walk}), encoding='utf8')
 print('GUIDE', r.engine)

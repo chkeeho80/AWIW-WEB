@@ -24,8 +24,22 @@ const FINAL = ['complete', 'completed', 'failed', 'error', 'interrupted', 'cance
 // The default direction for one actor. "acting" adds a second reference video (warned in the UI).
 // The walk, the turn and the sit run into each other: told to turn "in front of the seat" the person walked
 // up, stood square and only then turned; people start turning as they arrive (user, 2026-11-29).
-const FLOW = ' He is exactly where the pillar is, at the same moments, ending seated where it ends. As he reaches the seat he is already turning round to sit, slowing down and lowering himself onto it in one flowing movement: he never stops and stands still before turning, and never stands square to the seat first.';
-export function realizePrompt({camera = 'wide', name = 'the character', acting = false} = {}) {
+const FLOW = ' He is exactly where the pillar is, at the same moments, ending seated where it ends. As he reaches the seat he is already turning round to sit, lowering himself onto it in one flowing movement: he never stops and stands still before turning, and never stands square to the seat first.';
+// This shot's walk in words, from the guide (walk-<camera>.json: where he comes in, which way he walks, which
+// way he faces seated, when he is seated). Told only "as he reaches the seat" and "slowing down", he lagged the
+// pillar by two seconds and stood before sitting (2026-11-29).
+export function walkWords(walk) {
+  if (!walk) return FLOW;
+  const enter = walk.enterSeen === false ? 'from beyond the ' + (walk.enter === 'left' ? 'left' : 'right') + ' edge of the frame' : walk.enter === 'middle' ? 'from the middle of the frame' : 'from the ' + walk.enter + ' of the frame';
+  const way = walk.way === 'away' ? 'away from the camera, his back to us at first' : walk.way === 'toward' ? 'toward the camera' : 'across the room';
+  const seat = walk.seat === 'middle' ? 'in the middle of the frame' : 'on the ' + walk.seat + ' of the frame';
+  const face = walk.facing === 'camera' ? ', facing the camera' : walk.facing === 'away' ? ', his back to the camera' : walk.facing === 'side' ? ', seen from the side' : '';
+  const turn = walk.facing === 'camera' && walk.way !== 'toward' ? ' turning round toward the camera as he goes,' : '';
+  return ' He is exactly where the pillar is, at the same moments. He walks in ' + enter + ' at an easy steady pace, ' + way + ',' + turn +
+    ' and as he reaches the seat he is already lowering himself onto it in one flowing movement, so that by ' + walk.seatedAt + ' seconds he is seated ' + seat + face + ', and he stays seated to the end.' +
+    ' He never stops and stands still before turning or sitting, and never stands square to the seat first.';
+}
+export function realizePrompt({camera = 'wide', name = 'the character', acting = false, walk = null} = {}) {
   const close = camera === 'close';
   const room = close
     ? 'An unbroken eight-second live action close shot that follows exactly the camera movement and framing of <Video 1>. The room is exactly the furnished room shown whole in <Picture 3>: the same furniture, rug, windows, shelf and floor; nothing else exists in it. '
@@ -33,7 +47,7 @@ export function realizePrompt({camera = 'wide', name = 'the character', acting =
   const marker = 'In <Video 1> a plain gray rounded pillar marks where the actor is at each moment: it moves along the planned path and becomes shorter when he sits. It is only a position marker, never an object; it never appears in the result. ';
   const where = close
     ? ' He walks up to the seat following the camera of <Video 1>, turns and sits down as it settles on him; keep him framed as that camera does.'
-    : FLOW;
+    : walkWords(walk);
   const action = where + ' He moves like a real person: a natural relaxed walk with weight shifting over each foot, loose swinging arms, and a smooth natural sit, bending at the hips and knees. Ground his feet and contact shadows to the floor.';
   return room + (close ? '' : marker) + 'The room contains ONE actor throughout: adult ' + name + ', identity, face and hair from <Picture 1> and <Picture 2>, wearing exactly the outfit of <Picture 1>.' +
     (acting ? ' His relaxed natural movement and proportions follow <Video 2>.' : '') + action +
@@ -44,12 +58,12 @@ export function realizePrompt({camera = 'wide', name = 'the character', acting =
 // with the pillar, and every look of the room comes from the picture (blender-place.mjs). Picture 1 is
 // the person, Picture 2 the room; no face picture in a wide (a third picture slowed every step and the
 // face is small). Test 0-0 C2/2b/2c, 2026-11-28.
-export function realizeRoomPrompt({name = 'the character', acting = false} = {}) {
+export function realizeRoomPrompt({name = 'the character', acting = false, walk = null} = {}) {
   return 'An unbroken eight-second live action shot from the camera of <Video 1>. <Video 1> is only a gray clay layout of the room: take from it the camera, the framing and where the walls, windows and furniture stand. ' +
     'In <Video 1> a plain light-gray rounded pillar marks where the actor is at each moment: it moves along the planned path and becomes shorter when he sits. It is only a position marker, never an object; it never appears in the result. ' +
     'The room contains ONE actor throughout: adult ' + name + ', identity, face, hair, body and clothes exactly as in <Picture 1>.' +
     (acting ? ' His movement follows <Video 2>: the same way of walking, the same turn and the same way of sitting down.' : '') +
-    FLOW + ' He moves like a real person, with natural weight and balance. Ground his feet and contact shadows to the floor.' +
+    walkWords(walk) + ' He moves like a real person, with natural weight and balance. Ground his feet and contact shadows to the floor.' +
     ' Take everything about how the room looks from <Picture 2>: its walls and their colours, the floor, the windows and curtains, every piece of furniture, the fabrics, the decorations and the light. The whole shot must look like a real photograph of the room in <Picture 2>, never like gray clay' + (acting ? ', never like the plain studio of <Video 2>' : '') + '.' +
     ' Real skin, real hair and real clothes; no pillar or gray shape anywhere. No cuts, no dialogue, no new objects.';
 }
@@ -215,6 +229,11 @@ export function createRealizer({directory, self, ffmpegPath, run, video, charact
         const map = camera === 'close' ? await ensure(row.id, 'plate', 'wide', signal) : null;
         // Two people: the wide guide also measures where each is on every camera's frame.
         let pictureIds = room ? [full] : [full, face], prompt = record.prompt;
+        // This shot's walk, written by the guide just filmed, goes into the default direction.
+        if (!custom && !pair && camera === 'wide') {
+          const walk = JSON.parse(await readFile(join(directory, row.id, 'model', 'walk-wide.json'), 'utf8').catch(() => 'null'));
+          if (walk) { prompt = room ? realizeRoomPrompt({name: walkerName, acting: Boolean(acting), walk}) : realizePrompt({camera, name: walkerName, acting: Boolean(acting), walk}); await saveRecord(row.id, {id: record.id, prompt}); }
+        }
         if (pair) {
           if (camera === 'close') await ensure(row.id, 'guide', 'wide', signal);
           const screens = JSON.parse(await readFile(join(directory, row.id, 'model', 'screens.json'), 'utf8').catch(() => '{}'))?.cameras?.[camera] || {};

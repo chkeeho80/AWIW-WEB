@@ -424,6 +424,7 @@ export async function createBlenderHouses({directory,think,realize}){
               await runBlenderProcess(await engine(),['-b',join(directory,row.id,'model','house.blend'),'--disable-autoexec','--python-exit-code','7','-P',script('./blender-take-guide.py'),'--',TAKE_CAMERAS[camera],temp,String(PLATE[0]),String(PLATE[1]),JSON.stringify(row.author?.partner||null),'clay'],signal);
               const info=await readJson(join(temp,'guide.json')),out=join(temp,'guide.mp4');
               if(info.screens)await atomicJson(join(directory,row.id,'model','screens.json'),{partner:Boolean(info.partner),cameras:info.screens});
+              if(info.walk)await atomicJson(join(directory,row.id,'model','walk-'+camera+'.json'),info.walk);
               await run(ffmpegPath,['-v','error','-y','-framerate',String(info.fps),'-i',join(temp,'frame_%04d.png'),'-r',String(info.fps),'-c:v','libx264','-pix_fmt','yuv420p','-crf','16','-an',out],{signal,windowsHide:true});
               await rename(join(temp,'still.png'),join(directory,row.id,'model',still));
               await rename(out,done);
@@ -447,6 +448,7 @@ export async function createBlenderHouses({directory,think,realize}){
             const info=await readJson(join(temp,'guide.json')),out=join(temp,'guide.mp4');
             // Where each person is on each camera's frame, for naming them by side in the realization.
             if(info.screens)await atomicJson(join(directory,row.id,'model','screens.json'),{partner:Boolean(info.partner),cameras:info.screens});
+              if(info.walk)await atomicJson(join(directory,row.id,'model','walk-'+camera+'.json'),info.walk);
             await run(ffmpegPath,['-v','error','-y','-i',plate,'-i',join(temp,'pillar.mov'),'-filter_complex','[0]scale='+PLATE[0]+':'+PLATE[1]+'[bg];[bg][1]overlay=format=auto,format=yuv420p','-frames:v',String(info.frames),'-r',String(info.fps),'-c:v','libx264','-crf','16','-an',out],{signal,windowsHide:true});
             await rename(out,done);
           }finally{await rm(temp,{recursive:true,force:true,maxRetries:3});}
