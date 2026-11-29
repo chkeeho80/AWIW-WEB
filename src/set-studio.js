@@ -163,7 +163,7 @@ export function createSetStudio({escapeHtml:e}){
     const shots=(model().shots||[]);
     return '<div class="ss-detail-head"><button type="button" class="ss-back" data-act="back">← '+t('세트장','Set studio')+'</button><h2>'+e(item.name)+'</h2>'+
       (item.state!=='ready'?'<span class="ss-state '+stateClass(item)+'">'+e(stateLabel(item))+'</span>':'')+'<span class="ss-grow"></span>'+
-      '<button type="button" class="button is-quiet" data-act="trash">'+t('휴지통으로','Move to trash')+'</button>'+'<a class="button" href="#director/blender?house='+e(item.id)+'">'+t('고급 편집','Advanced editing')+'</a>'+
+      '<button type="button" class="button is-quiet" data-act="rename">'+t('이름 바꾸기','Rename')+'</button><button type="button" class="button is-quiet" data-act="trash">'+t('휴지통으로','Move to trash')+'</button>'+'<a class="button" href="#director/blender?house='+e(item.id)+'">'+t('고급 편집','Advanced editing')+'</a>'+
       '<button type="button" class="button is-primary" data-act="shoot" data-set="'+e(item.id)+'">'+t('이 장소에서 촬영','Shoot in this place')+'</button></div>'+
       '<div class="ss-detail"><div class="ss-stage"><div class="ss-viewer">'+viewerInner+
       '<div class="ss-hud">'+(lookable()?seg('mode',[['look',t('둘러보기','Look around')],['stills',t('사진','Stills')]],look?'look':'stills'):'')+(hasNight()?seg('light',[['day',t('낮','Day')],['night',t('밤','Night')]],light):'')+'</div>'+
@@ -247,7 +247,7 @@ export function createSetStudio({escapeHtml:e}){
   function takeDetail(item){
     const parts=takeParts(item);takeHtml={...parts};
     return '<div class="ss-detail-head"><button type="button" class="ss-back" data-act="back">← '+t('세트장','Set studio')+'</button><h2>'+e(item.name)+'</h2>'+parts.chips+
-      '<span class="ss-grow"></span><button type="button" class="button is-quiet" data-act="trash">'+t('휴지통으로','Move to trash')+'</button>'+'<a class="button" href="#director/blender?house='+e(item.id)+'">'+t('고급 편집','Advanced editing')+'</a></div>'+
+      '<span class="ss-grow"></span><button type="button" class="button is-quiet" data-act="rename">'+t('이름 바꾸기','Rename')+'</button><button type="button" class="button is-quiet" data-act="trash">'+t('휴지통으로','Move to trash')+'</button>'+'<a class="button" href="#director/blender?house='+e(item.id)+'">'+t('고급 편집','Advanced editing')+'</a></div>'+
       '<div class="ss-detail tk"><div class="ss-stage tk-stage">'+parts.monitor+parts.info+parts.strip+'</div>'+parts.side+'</div>'+
       (item.error?'<p class="ss-error">'+e(item.error)+'</p>':'');
   }
@@ -273,7 +273,7 @@ export function createSetStudio({escapeHtml:e}){
     const set=item.kind==='take'&&item.sourceId?byId(item.sourceId):null;
     return '<div class="ss-detail-head"><button type="button" class="ss-back" data-act="back">← '+t('세트장','Set studio')+'</button><h2>'+e(item.name)+'</h2>'+
       (item.state!=='ready'?'<span class="ss-state '+stateClass(item)+'">'+e(stateLabel(item))+'</span>':'')+'<span class="ss-grow"></span>'+
-      '<button type="button" class="button is-quiet" data-act="trash">'+t('휴지통으로','Move to trash')+'</button>'+'<a class="button" href="#director/blender?house='+e(item.id)+'">'+t('고급 편집','Advanced editing')+'</a>'+
+      '<button type="button" class="button is-quiet" data-act="rename">'+t('이름 바꾸기','Rename')+'</button><button type="button" class="button is-quiet" data-act="trash">'+t('휴지통으로','Move to trash')+'</button>'+'<a class="button" href="#director/blender?house='+e(item.id)+'">'+t('고급 편집','Advanced editing')+'</a>'+
       (item.kind==='actor'?'<button type="button" class="button is-primary" data-act="shoot" data-actor="'+e(item.id)+'">'+t('이 배우로 촬영','Shoot with this stand-in')+'</button>':'')+'</div>'+
       '<div class="ss-media">'+
         films.map(f=>'<figure><video controls preload="metadata" src="'+e(fileUrl(item.id,f.file))+'"></video><figcaption>'+e(f.name.replace(/\.mp4$/i,''))+'</figcaption></figure>').join('')+
@@ -390,6 +390,13 @@ export function createSetStudio({escapeHtml:e}){
       if(act==='shoot'){shooting=true;haltViewer();designer.open({setId:el.dataset.set||'',actorId:el.dataset.actor||''});paint();return;}
       if(act==='create'){creating=true;requestId=crypto.randomUUID();paint();host.querySelector('[data-form="name"]')?.focus();return;}
       if(act==='close-create'){creating=false;paint();}
+      if(act==='rename'){
+        const item=byId(detailId);if(!item)return;
+        const name=prompt(t('새 이름','New name'),item.name||'');
+        if(name===null||!name.trim()||name.trim()===item.name)return;
+        api('/'+encodeURIComponent(item.id)+'/name',life.signal,{name:name.trim()}).then(()=>load()).catch(report);
+        return;
+      }
       if(act==='trash'){
         const item=byId(detailId);if(!item)return;
         const ok=confirm(t('"'+item.name+'"을(를) 세트장에서 빼서 휴지통 폴더로 옮길까요?\n파일은 지우지 않고 .awiw-data/blender-houses/.trash 에 보관돼요.','Move "'+item.name+'" out of Set studio into the trash folder?\nNothing is deleted; it is kept in .awiw-data/blender-houses/.trash.'));

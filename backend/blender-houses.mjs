@@ -313,6 +313,16 @@ export async function createBlenderHouses({directory,think,realize}){
       houses.delete(row.id);
       return {data:{id:row.id,trashed:true}};
     }
+    // A new name for a place, stand-in or shoot (Set studio, Canvas AI and MCP alike).
+    if(action==='name'&&method==='POST'){
+      const name=String(body?.name||'').replace(/\s+/g,' ').trim().slice(0,80);
+      if(!name)throw fail(400,'Give the new name.');
+      const file=join(directory,row.id,'project.json'),saved=await readJson(file);
+      if(!saved?.plan)throw fail(409,'This project could not be read.');
+      await atomicJson(file,{...saved,plan:{...saved.plan,name}});
+      row.plan={...row.plan,name};
+      return {data:view(row)};
+    }
     if(row.plan.kind==='native'&&method==='POST'&&action==='cancel'){
       if(active?.id===row.id){const job=active;job.controller.abort();await job.done;}
       return {data:view(row)};

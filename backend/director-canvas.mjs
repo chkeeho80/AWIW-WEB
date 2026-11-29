@@ -2923,6 +2923,11 @@ export async function createDirectorCanvas({ blenderHouse = null, lipsync = null
       return 'outfit kept · '+(kept?.name||action.outfitId)+' · shoots can dress the character with outfitId '+(kept?.id||action.outfitId);
     }
     // Trash keeps the whole project folder in .trash (recoverable); asked for by the person, confirmed before it runs.
+    if(action.action==='rename'){
+      if(typeof id!=='string'||!(/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/).test(id))throw fail(400,'Choose a listed Blender project.');
+      const r=(await call('/'+id+'/name','POST',{name:String(action.name||'')})).data;
+      return 'renamed · '+(r.plan?.name||r.name||action.name);
+    }
     if(action.action==='trash'){
       if(typeof id!=='string'||!(/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/).test(id))throw fail(400,'Choose a listed Blender project.');
       const name=(await call('/'+id).catch(()=>null))?.data?.plan?.name||id;

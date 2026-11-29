@@ -227,7 +227,7 @@ export function createStage({directory, self, engine, runBlender, script, readAs
       's.camera = cam', 'print("CAMERA", cam.name)'].join('\n')).join('\n');
     void (async () => {
       try {
-        const made = (await self({method: 'POST', path: '/api/blender-houses/native', body: {requestId, name: (row.plan.name.slice(0, 50) + ' · ' + name).slice(0, 80), sourceId: row.id, script: py}})).data;
+        const made = (await self({method: 'POST', path: '/api/blender-houses/native', body: {requestId, name: row.plan.name.slice(0, 80), sourceId: row.id, script: py}})).data;
         state.setId = made.id;
         let now = made;
         for (let i = 0; i < 360 && !now.model && now.state !== 'failed'; i += 1) { await wait(2000); now = (await self({method: 'GET', path: '/api/blender-houses/' + made.id})).data; }

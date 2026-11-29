@@ -21,6 +21,7 @@ export function createAppBlenderTools(http){
   }
   add('list','List Blender houses','Director Blender 주택 목록, engine readiness and current job.',{},()=>({path:base}));
   add('library','List Set studio places, stand-ins and shoots','Every Blender project as the Set studio shows it: kind (place, actor or take), state, source/version parent, actorId for staged takes, cover still and counts. Use get for details and preview with the cover to look at it.',{},()=>({path:base+'?view=library'}));
+  add('rename','Rename a Blender project','Give a Set studio place, stand-in or shoot a new name (up to 80 characters).',{id,name:z.string().trim().min(1).max(80)},x=>({method:'POST',path:house(x)+'/name',body:{name:x.name}}),true);
   add('trash','Move a Blender project to the trash','Move one place, stand-in or shoot out of Set studio into the recoverable .trash folder. Only for projects the user asked to remove. Not allowed while it is running.',{id},x=>({method:'POST',path:house(x)+'/trash',body:{}}),true,true);
   add('engine','Prepare the Blender engine','Install the managed local Blender runtime if missing.',{},()=>({method:'POST',path:base+'/engine',body:{}}),true,true);
   add('design','Draft a Blender house plan','Ask a connected AI for a structured floor plan. Review it or pass it to create.',{provider:z.enum(['codex','claude','grok','gemini']),brief:z.string().min(1).max(3000)},body=>({method:'POST',path:base+'/design',body}),true);
