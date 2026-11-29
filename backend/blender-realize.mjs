@@ -145,6 +145,15 @@ export function characterPictures(detail) {
 }
 
 export function createRealizer({directory, self, ffmpegPath, run, video, characters, gallery, places = null}) {
+  // Waits up to three minutes for the environment's ComfyUI to answer (it starts again with the app server); anything else fails at once.
+  async function comfyReady(env, signal) {
+    for (let i = 0; i < 60; i += 1) {
+      try { await video.catalog(env); return; } catch (error) { if (!/not running|cannot be reached/i.test(String(error?.message || ''))) throw error; }
+      if (signal?.aborted) throw fail(499, 'Canceled.');
+      await wait(3000);
+    }
+    throw fail(409, 'ComfyUI did not come back within three minutes. Start it in Launcher and try again.');
+  }
   // A finished video deleted from Assets (to the Recycle Bin) is reported as deleted, so screens and AI
   // callers stop offering a video that is gone; the record itself stays as history.
   const gone = async assetId => { if (!gallery || !assetId) return false; try { await gallery({method: 'GET', path: '/api/gallery/images/' + encodeURIComponent(assetId), query: {}, body: {}}); return false; } catch (error) { return error?.statusCode === 404 || error?.status === 404; } };
@@ -217,6 +226,8 @@ export function createRealizer({directory, self, ffmpegPath, run, video, charact
       try {
         // 1. The take's camera as the blocking reference (in clay when the room comes from a place picture).
         const reference = room ? (await places.clay(row.id, 'wide', signal)).guide : await ensure(row.id, camera === 'close' ? 'plate' : 'guide', camera, signal);
+        // ComfyUI starts again with the app server: a realization asked meanwhile waits for it instead of failing (2026-11-29).
+        await saveRecord(row.id, {id: record.id, step: 'sources'}); await comfyReady(env, signal);
         // Follow to two-shot: one reference with the room and head ovals; the sides come from its last frame.
         if (camera === 'two') {
           const shot = JSON.parse(await readFile(join(directory, row.id, 'model', 'twoshot.json'), 'utf8').catch(() => '{}'))?.screens || {};
