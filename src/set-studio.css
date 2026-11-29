@@ -428,6 +428,9 @@ button.ss-card:hover{border-color:var(--border-strong)}
 .sg-quality.is-good strong{color:var(--ok,#2f7d32)}
 .sg-quality.is-fair strong{color:var(--warn,#a86b00)}
 .sg-quality.is-poor strong{color:var(--danger,#b23b3b)}
+.sg-quality.is-adopted strong{color:var(--accent,#3b6fb2)}
+.sg-adopt{margin-top:6px;border-top:1px solid var(--line,rgba(127,127,127,.25));padding-top:8px}
+.sg-adopt summary{cursor:pointer;font-size:13px;color:var(--subtle)}
 .sg-quality span{font-size:12.5px;color:var(--subtle)}
 .ss-chip.is-picking{outline:2px solid #ffe040;outline-offset:1px}
 .sg-cam{margin:0}

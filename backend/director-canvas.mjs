@@ -2860,6 +2860,14 @@ export async function createDirectorCanvas({ blenderHouse = null, lipsync = null
       await stageCard(r.overlay.split('/').pop(),'무대 카메라 겹쳐 보기 · 오차 '+r.camera.percent+'%');
       return 'solve '+r.id+' · '+r.quality+' (error '+r.camera.percent+'% of the width) · camera at '+r.camera.location.join(',')+' heading '+r.camera.heading+' tilt '+r.camera.pitch+' lens '+r.camera.lens+' mm · pixel error per pair '+r.pairs.map((p,i)=>p.point+':'+r.camera.residuals[i]).join(' ')+'. The clay laid over the picture is on the board: look at it with see; a pair far off is a wrong pixel or a wrong point.';
     }
+    // A set camera already fitted to the picture by hand (a picture that is mostly one wall has too few corners to solve from), taken as it is.
+    if(action.action==='stage-adopt'){
+      const picture=typeof action.pictureId==='string'&&/^[A-Za-z0-9_-]{1,120}$/.test(action.pictureId)?action.pictureId:'';
+      if(!picture)throw fail(400,'Choose the Assets picture (pictureId).');
+      const r=(await call('/'+id+'/stage','POST',{op:'adopt',pictureAssetId:picture,camera:String(action.camera||'').slice(0,120)})).data;
+      await stageCard(r.overlay.split('/').pop(),'무대 카메라 겹쳐 보기 · 세트 카메라 '+r.camera.adopted);
+      return 'solve '+r.id+' · adopted from the set camera '+r.camera.adopted+' · camera at '+r.camera.location.join(',')+' heading '+r.camera.heading+' lens '+r.camera.lens+' mm. The clay laid over the picture is on the board: look at it with see; when walls and doors meet, keep it with stage-keep {solveId '+r.id+'}.';
+    }
     if(action.action==='stage-keep'){
       const lenses=Array.isArray(action.lenses)?action.lenses.slice(0,6).map(l=>({zoom:Number(l?.zoom)||1,...(l?.tall===true?{tall:true}:{}),...(typeof l?.name==='string'&&l.name.trim()?{name:l.name.trim().slice(0,40)}:{}),...(Array.isArray(l?.center)&&l.center.length===2?{center:l.center.map(Number)}:{})})):undefined;
       const st=(await call('/'+id+'/stage','POST',{op:'keep',solveId:action.solveId,name:action.name,...(lenses?{lenses}:{})})).data;

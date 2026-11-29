@@ -30,7 +30,7 @@ export function project(q, at, width, height) {
   const dx = at[0] - x, dy = at[1] - y, dz = at[2] - z;
   const X = dx * Math.sin(h) - dy * Math.cos(h), Z = dx * Math.cos(h) + dy * Math.sin(h);
   if (Z <= .1) return null;
-  return [width / 2 + F * X / Z, height / 2 + shift - F * dz / Z];
+  return [width / 2 + (q[6] || 0) + F * X / Z, height / 2 + shift - F * dz / Z];
 }
 
 function random(seed) { return () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
@@ -96,7 +96,7 @@ export function lensCut(solved, {width, height}, zoom = 1, center = null, tall =
   const cx = center ? center[0] : width / 2, cy = center ? center[1] : height / 2;
   const left = Math.round(Math.max(0, Math.min(width - w, cx - w / 2))), top = Math.round(Math.max(0, Math.min(height - h, cy - h / 2)));
   const mx = left + w / 2, my = top + h / 2;
-  return {zoom: z, ...(tall ? {tall: true} : {}), crop: [left, top, Math.round(w), Math.round(h)], lens: +(solved.focal / w * 36).toFixed(2), shiftX: +((mx - width / 2) / w).toFixed(4), shiftY: +((height / 2 + (solved.shift || 0) - my) / w).toFixed(4)};
+  return {zoom: z, ...(tall ? {tall: true} : {}), crop: [left, top, Math.round(w), Math.round(h)], lens: +(solved.focal / w * 36).toFixed(2), shiftX: +((mx - width / 2 - (solved.offsetX || 0)) / w).toFixed(4), shiftY: +((height / 2 + (solved.shift || 0) - my) / w).toFixed(4)};
 }
 
 export function createStage({directory, self, engine, runBlender, script, readAsset, rowOf}) {
@@ -135,6 +135,42 @@ export function createStage({directory, self, engine, runBlender, script, readAs
     return {file, url: '/api/blender-houses/' + row.id + '/' + file, width, height, step};
   }
 
+  // The clay from a camera, at the picture's size, laid half over the picture.
+  async function overlay(row, id, camera, {sharp, bytes, width, height}, signal) {
+    const scale = Math.min(1, 1280 / width), w = Math.round(width * scale), h = Math.round(height * scale);
+    const temp = await mkdtemp(join(directory, row.id, 'stage-'));
+    try {
+      await writeFile(join(temp, 'camera.json'), JSON.stringify({location: camera.location, heading: camera.heading, pitch: 0, lens: camera.lens, shiftX: -(camera.offsetX || 0) / width, shiftY: camera.shiftY, width: w, height: h, frontOpen: true}));
+      await blender(['-b', join(model(row.id), 'house.blend'), '--disable-autoexec', '--python-exit-code', '7', '-P', script('./blender-stage.py'), '--', 'overlay', join(temp, 'camera.json'), join(temp, 'clay.png')], signal);
+      const clay = await sharp(join(temp, 'clay.png')).ensureAlpha(.5).png().toBuffer();
+      await sharp(bytes).resize(w, h).composite([{input: clay}]).png().toFile(join(model(row.id), 'stage-overlay-' + id + '.png'));
+      await copyFile(join(temp, 'clay.png'), join(model(row.id), 'stage-clay-' + id + '.png'));
+    } finally { await rm(temp, {recursive: true, force: true, maxRetries: 3}); }
+  }
+
+  // A camera of the set already fitted to the picture by hand (the A side of Leo's home, 2026-11-28: its picture is mostly one wall,
+  // too few corners to solve from), taken as it is: it frames the picture's middle 832:544 part, as a chosen place picture is cut.
+  async function adopt(row, body, signal) {
+    const {sharp, bytes, width, height} = await picture(body.pictureAssetId), name = String(body.camera || '').trim();
+    if (!name) throw fail(400, 'Name the set camera fitted to this picture.');
+    const temp = await mkdtemp(join(directory, row.id, 'stage-'));
+    let cam;
+    try {
+      await blender(['-b', join(model(row.id), 'house.blend'), '--disable-autoexec', '--python-exit-code', '7', '-P', script('./blender-stage.py'), '--', 'camera', name, join(temp, 'camera.json')], signal);
+      cam = await read(join(temp, 'camera.json'));
+    } finally { await rm(temp, {recursive: true, force: true, maxRetries: 3}); }
+    if (!cam) throw fail(404, 'The set has no camera of that name.');
+    if (Math.abs(cam.tilt) > .2) throw fail(409, 'That camera is tilted; a stage camera stays level. Solve the picture from points instead.');
+    const cw = width / height > STAGE_ASPECT ? height * STAGE_ASPECT : width, F = cw * cam.lens / cam.sensor;
+    const camera = {location: cam.location, heading: cam.heading, pitch: 0, shift: +(cam.shiftY * cw).toFixed(1), shiftY: +(cam.shiftY * cw / width).toFixed(4), offsetX: +(-cam.shiftX * cw).toFixed(1),
+      focal: +F.toFixed(1), lens: +(F / width * 36).toFixed(2), level: true, oneWall: false, rms: 0, percent: 0, residuals: [], adopted: name};
+    const id = randomUUID().slice(0, 8);
+    await overlay(row, id, camera, {sharp, bytes, width, height}, signal);
+    const record = {id, pictureAssetId: body.pictureAssetId, width, height, pairs: [], camera, createdAt: new Date().toISOString()};
+    await writeFile(join(model(row.id), 'stage-solve-' + id + '.json'), JSON.stringify(record, null, 1));
+    return view(record, row);
+  }
+
   async function solve(row, body, signal) {
     const list = await points(row, signal), {sharp, bytes, width, height} = await picture(body.pictureAssetId);
     if (!Array.isArray(body.pairs)) throw fail(400, 'Pair the points: [{point, x, y}].');
@@ -145,21 +181,13 @@ export function createStage({directory, self, engine, runBlender, script, readAs
     });
     const xs = list.map(p => p.at[0]), ys = list.map(p => p.at[1]);
     const solved = solveCamera(pairs, {width, height, bounds: [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)]});
-    // The clay from that camera, at the picture's size, laid half over the picture.
-    const id = randomUUID().slice(0, 8), scale = Math.min(1, 1280 / width), w = Math.round(width * scale), h = Math.round(height * scale);
-    const temp = await mkdtemp(join(directory, row.id, 'stage-'));
-    try {
-      await writeFile(join(temp, 'camera.json'), JSON.stringify({location: solved.location, heading: solved.heading, pitch: 0, lens: solved.lens, shiftY: solved.shiftY, width: w, height: h, frontOpen: true}));
-      await blender(['-b', join(model(row.id), 'house.blend'), '--disable-autoexec', '--python-exit-code', '7', '-P', script('./blender-stage.py'), '--', 'overlay', join(temp, 'camera.json'), join(temp, 'clay.png')], signal);
-      const clay = await sharp(join(temp, 'clay.png')).ensureAlpha(.5).png().toBuffer();
-      await sharp(bytes).resize(w, h).composite([{input: clay}]).png().toFile(join(model(row.id), 'stage-overlay-' + id + '.png'));
-      await copyFile(join(temp, 'clay.png'), join(model(row.id), 'stage-clay-' + id + '.png'));
-    } finally { await rm(temp, {recursive: true, force: true, maxRetries: 3}); }
+    const id = randomUUID().slice(0, 8);
+    await overlay(row, id, solved, {sharp, bytes, width, height}, signal);
     const record = {id, pictureAssetId: body.pictureAssetId, width, height, pairs: pairs.map(({point, px}) => ({point, x: px[0], y: px[1]})), camera: solved, createdAt: new Date().toISOString()};
     await writeFile(join(model(row.id), 'stage-solve-' + id + '.json'), JSON.stringify(record, null, 1));
     return view(record, row);
   }
-  const quality = camera => camera.oneWall ? 'unsure' : camera.percent <= 1.5 ? 'good' : camera.percent <= 3 ? 'fair' : 'poor';
+  const quality = camera => camera.adopted ? 'adopted' : camera.oneWall ? 'unsure' : camera.percent <= 1.5 ? 'good' : camera.percent <= 3 ? 'fair' : 'poor';
   const view = (record, row) => ({...record, quality: quality(record.camera),
     overlay: '/api/blender-houses/' + row.id + '/stage-overlay-' + record.id + '.png', clay: '/api/blender-houses/' + row.id + '/stage-clay-' + record.id + '.png'});
 
@@ -238,7 +266,8 @@ export function createStage({directory, self, engine, runBlender, script, readAs
     if (body.op === 'grid') return {data: await grid(row, body.pictureAssetId)};
     if (body.op === 'solve') return {data: await solve(row, body, signal)};
     if (body.op === 'keep') return keep(row, body);
-    throw fail(400, 'Choose points, grid, solve or keep.');
+    if (body.op === 'adopt') return {data: await adopt(row, body, signal)};
+    throw fail(400, 'Choose points, grid, solve, adopt or keep.');
   }
 
   // The stage picture of a take's camera, when its set has one (blender-place.mjs uses it unless one is kept).

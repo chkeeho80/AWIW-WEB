@@ -7,7 +7,7 @@ const KINDS=[['door','문','Doors'],['wall','벽 끝','Wall ends'],['window','�
 
 export function createStageEditor({e,t,api,fileUrl,signal,repaint,onSaved}){
   let s=null;
-  const fresh=setId=>({setId,step:'pick',query:'',results:null,picture:null,points:null,plan:null,planState:'',kind:'door',active:null,pairs:{},solving:false,solve:null,mix:50,
+  const fresh=setId=>({setId,step:'pick',query:'',results:null,picture:null,points:null,plan:null,planState:'',kind:'door',active:null,pairs:{},solving:false,solve:null,mix:50,adoptName:'',
     name:'',lenses:{wide:true,full:false,mid:true,tall:false},centers:{},lensPick:null,saving:false,saved:null,error:''});
   const gallery=async params=>{const r=await fetch('/api/gallery/images?'+new URLSearchParams(params),{signal});const d=await r.json().catch(()=>({}));if(!r.ok)throw Error(d.error?.message||String(r.status));return (d.data??d).items||[];};
   const pictureUrl=id=>'/api/gallery/images/'+encodeURIComponent(id)+'/file';
@@ -79,17 +79,20 @@ export function createStageEditor({e,t,api,fileUrl,signal,repaint,onSaved}){
       '<div class="sg-list">'+list+'</div>'+
       (done?'<div class="sg-done">'+done+'</div>':'')+
       '<p class="sh-note">'+e(paired()>=5?t('짝 '+paired()+'개. 계산할 수 있어요. 많을수록, 화면에 고르게 퍼질수록 정확해요.','Pairs: '+paired()+'. Ready to solve; more pairs spread across the picture are more accurate.'):paired()>=3?t('짝 '+paired()+'개. 카메라를 눈높이에 수평으로 두고 계산해요. 5개 이상이면 높이와 기울기도 계산해요.','Pairs: '+paired()+'. Solved level at eye height; five or more also solve height and tilt.'):t('짝 '+paired()+'/3 — 3개 이상이면 계산할 수 있어요.','Pairs: '+paired()+'/3 — three or more to solve.'))+'</p>'+
-      '<div class="sg-actions"><button type="button" class="button" data-sg="repick">'+t('다른 사진','Another picture')+'</button><button type="button" class="button is-primary" data-sg="solve"'+(paired()>=3&&!s.solving?'':' disabled')+'>'+(s.solving?t('계산하는 중…','Solving…'):t('카메라 계산','Solve the camera'))+'</button></div></aside></div>';
+      '<div class="sg-actions"><button type="button" class="button" data-sg="repick">'+t('다른 사진','Another picture')+'</button><button type="button" class="button is-primary" data-sg="solve"'+(paired()>=3&&!s.solving?'':' disabled')+'>'+(s.solving?t('계산하는 중…','Solving…'):t('카메라 계산','Solve the camera'))+'</button></div>'+
+      '<details class="sg-adopt"><summary>'+t('세트 카메라 그대로 쓰기','Use a set camera as it is')+'</summary><p class="sh-note">'+e(t('사진이 거의 벽 하나뿐이라 점이 모자랄 때, 이 사진에 손으로 맞춰 둔 세트 카메라가 있으면 그 카메라를 그대로 써요.','When the picture is mostly one wall and a set camera was already fitted to it by hand, use that camera as it is.'))+'</p>'+
+      '<label class="sh-name"><span>'+t('세트 카메라 이름','Set camera name')+'</span><input data-sg-adopt maxlength="120" value="'+e(s.adoptName)+'"></label>'+
+      '<div class="sg-actions"><button type="button" class="button" data-sg="adopt"'+(s.adoptName.trim()&&!s.solving?'':' disabled')+'>'+t('이 카메라로 겹쳐 보기','Overlay from this camera')+'</button></div></details></aside></div>';
   }
   function checkView(){
-    const v=s.solve,c=v.camera,q={good:t('잘 맞아요','Lines up well'),fair:t('조금 어긋나요','Slightly off'),poor:t('많이 어긋나요 — 점을 다시 확인하세요','Far off — check the points'),unsure:t('확실하지 않아요 — 점이 모두 한 벽에 있어요. 다른 벽이나 문의 점을 하나 더 짝지어 주세요','Unsure — every point is on one wall. Pair one on another wall or a door')}[v.quality];
+    const v=s.solve,c=v.camera,q={good:t('잘 맞아요','Lines up well'),fair:t('조금 어긋나요','Slightly off'),poor:t('많이 어긋나요 — 점을 다시 확인하세요','Far off — check the points'),adopted:t('세트 카메라를 그대로 썼어요 — 겹친 모습으로 확인하세요','Set camera taken as it is — check the overlay'),unsure:t('확실하지 않아요 — 점이 모두 한 벽에 있어요. 다른 벽이나 문의 점을 하나 더 짝지어 주세요','Unsure — every point is on one wall. Pair one on another wall or a door')}[v.quality];
     const lenses=LENS.filter(([k])=>s.lenses[k]);
     const boxes=lenses.map(([k,z,ko,en])=>{const [x,y,w,h]=cut(z,s.centers[k],k==='tall');return '<g class="sg-cut'+(s.lensPick===k?' is-on':'')+'"><rect x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'"/><text x="'+(x+8)+'" y="'+(y+s.picture.width/40)+'" font-size="'+s.picture.width/48+'">'+e(t(ko,en))+'</text></g>';}).join('');
     const mixed='<div class="sg-photo" style="--r:'+(s.picture.width/s.picture.height)+'"><img alt="" src="'+e(pictureUrl(s.picture.id))+'"><img class="sg-clay" alt="" src="'+e(v.clay)+'" style="opacity:'+(s.mix/100)+'"><svg viewBox="0 0 '+s.picture.width+' '+s.picture.height+'" data-sg-photo>'+boxes+'</svg></div>';
     return '<div class="sg-pair"><div class="sg-left">'+mixed+
       '<label class="sg-mix"><span>'+t('사진','Picture')+'</span><input type="range" min="0" max="100" step="1" value="'+s.mix+'" data-sg-mix><span>'+t('덩어리','Clay')+'</span></label>'+
       '<p class="sg-hint">'+e(s.lensPick?t('사진에서 이 렌즈 화면의 가운데를 클릭하세요.','Click the middle of this lens in the picture.'):t('렌즈 칩을 한 번 더 누르면 그 화면의 가운데를 사진에서 고를 수 있어요.','Press a lens chip again to choose its middle in the picture.'))+'</p></div>'+
-      '<aside class="sg-side"><div class="sg-quality is-'+v.quality+'"><strong>'+e(q)+'</strong><span>'+t('오차','Error')+' '+c.percent+'%</span></div>'+
+      '<aside class="sg-side"><div class="sg-quality is-'+v.quality+'"><strong>'+e(q)+'</strong>'+(v.quality==='adopted'?'':'<span>'+t('오차','Error')+' '+c.percent+'%</span>')+'</div>'+
       '<dl class="ss-kv"><dt>'+t('자리','Place')+'</dt><dd>'+c.location.slice(0,2).map(n=>n.toFixed(2)).join(', ')+' m · '+t('높이','height')+' '+c.location[2].toFixed(2)+' m</dd><dt>'+t('방향','Heading')+'</dt><dd>'+Math.round(c.heading)+'° · '+t('숙임','tilt')+' '+c.pitch.toFixed(1)+'°</dd><dt>'+t('렌즈','Lens')+'</dt><dd>'+c.lens.toFixed(1)+' mm</dd></dl>'+
       '<label class="sh-name"><span>'+t('카메라 이름','Camera name')+'</span><input data-sg-name maxlength="60" value="'+e(s.name)+'" placeholder="'+e(t('예: B · 욕실 문 쪽 (밤)','e.g. B · bathroom door (night)'))+'"></label>'+
       '<strong>'+t('같은 자리 렌즈','Same-place lenses')+'</strong><div class="rz-chips">'+LENS.map(([k,z,ko,en])=>'<button type="button" class="ss-chip'+(s.lenses[k]?' is-on':'')+(s.lensPick===k?' is-picking':'')+'" data-sg-lens="'+k+'"'+(k==='wide'?' disabled':'')+'>'+e(k==='tall'?t(ko,en):t(ko,en)+' '+z+'×')+'</button>').join('')+'</div>'+
@@ -108,6 +111,11 @@ export function createStageEditor({e,t,api,fileUrl,signal,repaint,onSaved}){
   async function solve(){
     s.solving=true;s.error='';repaint();
     try{s.solve=await api('/'+encodeURIComponent(s.setId)+'/stage',signal,{op:'solve',pictureAssetId:s.picture.id,pairs:Object.entries(s.pairs).map(([point,[x,y]])=>({point:Number(point),x,y}))});s.step='check';}
+    catch(err){fail(err);}finally{s.solving=false;repaint();}
+  }
+  async function adopt(){
+    s.solving=true;s.error='';repaint();
+    try{s.solve=await api('/'+encodeURIComponent(s.setId)+'/stage',signal,{op:'adopt',pictureAssetId:s.picture.id,camera:s.adoptName.trim()});s.step='check';}
     catch(err){fail(err);}finally{s.solving=false;repaint();}
   }
   async function keep(){
@@ -134,6 +142,7 @@ export function createStageEditor({e,t,api,fileUrl,signal,repaint,onSaved}){
     const act=el.dataset.sg;
     if(act==='repick'){s.step='pick';s.picture=null;s.pairs={};repaint();return true;}
     if(act==='solve'){solve();return true;}
+    if(act==='adopt'){adopt();return true;}
     if(act==='back-pair'){s.step='pair';repaint();return true;}
     if(act==='keep'){keep();return true;}
     if(act==='open-saved'){onSaved?.(s.saved);return true;}
@@ -142,6 +151,7 @@ export function createStageEditor({e,t,api,fileUrl,signal,repaint,onSaved}){
   function input(target){
     if(!s)return false;
     if(target.matches('[data-sg-query]')){s.query=target.value;return true;}
+    if(target.matches('[data-sg-adopt]')){s.adoptName=target.value;const b=target.closest('.sg-adopt')?.querySelector('[data-sg="adopt"]');if(b)b.disabled=!s.adoptName.trim()||s.solving;return true;}
     if(target.matches('[data-sg-name]')){s.name=target.value;const b=target.closest('.sg-side')?.querySelector('[data-sg="keep"]');if(b)b.disabled=!s.name.trim()||s.saving;return true;}
     if(target.matches('[data-sg-mix]')){s.mix=Number(target.value);const clay=target.closest('.sg-left')?.querySelector('.sg-clay');if(clay)clay.style.opacity=s.mix/100;return true;}
     return false;

@@ -158,5 +158,17 @@ elif mode == 'overlay':
     r.image_settings.file_format = 'PNG'; r.image_settings.color_mode = 'RGB'; r.filepath = args[2]
     bpy.ops.render.render(write_still=True)
     print('OVERLAY', args[2])
+elif mode == 'camera':
+    # A set camera as it stands: place, heading (degrees from +X towards +Y), tilt, lens and shifts (36 mm sensor fitted across).
+    cam = bpy.data.objects.get(args[1])
+    if not cam or cam.type != 'CAMERA':
+        raise SystemExit('No such camera.')
+    rx, _, rz = cam.rotation_euler
+    d = cam.data
+    out = {'location': [round(v, 3) for v in cam.location], 'heading': round(math.degrees(rz) + 90, 3), 'tilt': round(math.degrees(rx) - 90, 3),
+           'lens': d.lens, 'sensor': d.sensor_width, 'shiftX': d.shift_x, 'shiftY': d.shift_y}
+    with open(args[2], 'w', encoding='utf8') as f:
+        json.dump(out, f)
+    print('CAMERA', args[1])
 else:
     raise SystemExit('Unknown stage mode.')
