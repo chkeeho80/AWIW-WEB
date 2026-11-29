@@ -2977,6 +2977,24 @@ export async function createDirectorCanvas({ blenderHouse = null, lipsync = null
           await apply(boardId,{revision:owned(boardId).revision,ops:[{op:'add',kind:'video',ref:'house',title:house.plan.name+' · 실사화 · '+(done.character||''),assetId:done.assetId,ratio:'3:2'}]});
           return [house.plan.name,'realization on the board',done.assetId].join(' · ');
         }
+        // The take's blocking guide (gray pillar on the wide camera) comes onto the board, so the AI can look at it
+        // with the place picture before writing a realization's direction. Made once and reused.
+        if(action.action==='clip'&&action.mode==='guide'){
+          if(house.interior!=='actor-take')throw fail(400,'Choose a Set studio take.');
+          let state=(await call('/'+id+'/guide','POST',{camera:'wide'})).data;
+          for(let i=0;i<90&&!state.ready;i+=1){
+            if(state.error)throw fail(409,String(state.error).slice(0,300));
+            await new Promise(resolve=>setTimeout(resolve,5000));
+            state=(await call('/'+id+'/guide','GET',{},{camera:'wide'})).data;
+          }
+          if(!state.ready)throw fail(409,'The guide is still being filmed; ask for it again in a few minutes.');
+          const {handle,mime}=(await call('/'+id+'/'+(state.file||'guide-wide.mp4'))).file;
+          try{
+            const kept=await keepFile(boardId,await handle.readFile(),mime,'guide-wide.mp4');
+            await apply(boardId,{revision:owned(boardId).revision,ops:[{op:'add',kind:'video',ref:'house',title:house.plan.name+' · 기둥 안내',fileId:kept.fileId,ratio:'3:2'}]});
+          }finally{await handle.close();}
+          return [house.plan.name,'blocking guide on the board (wide camera, gray pillar = the person)'].join(' · ');
+        }
         const clip=action.action==='clip',directed=clip&&house.model?.motion,performance=clip&&(house.interior==='actor-take'||directed);
         let file=clip?'tour-'+action.mode+'.mp4':action.shot,resource=file;
         if(performance){

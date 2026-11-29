@@ -35,9 +35,16 @@ export function walkWords(walk) {
   const seat = walk.seat === 'middle' ? 'in the middle of the frame' : 'on the ' + walk.seat + ' of the frame';
   const face = walk.facing === 'camera' ? ', facing the camera' : walk.facing === 'away' ? ', his back to the camera' : walk.facing === 'side' ? ', seen from the side' : '';
   const turn = walk.facing === 'camera' && walk.way !== 'toward' ? ' turning round toward the camera as he goes,' : '';
-  return ' He is exactly where the pillar is, at the same moments. He walks in ' + enter + ' at an easy steady pace, ' + way + ',' + turn +
-    ' and as he reaches the seat he is already lowering himself onto it in one flowing movement, so that by ' + walk.seatedAt + ' seconds he is seated ' + seat + face + ', and he stays seated to the end.' +
-    ' He never stops and stands still before turning or sitting, and never stands square to the seat first.';
+  // Set facts from the guide: a walk that starts at a door comes out through it; a floor-height seat is the floor.
+  const door = walk.door, floor = walk.floor === true;
+  const what = door ? (door.kind ? 'the ' + door.kind + ' door' : 'the door') + (door.seen === false ? ' just out of view' : door.side === 'middle' ? ' in the middle of the frame' : ' on the ' + door.side + ' of the frame') : '';
+  const start = door ? ' He steps out through ' + what + ' and walks on at an easy steady pace, ' : ' He walks in ' + enter + ' at an easy steady pace, ';
+  const sit = floor
+    ? ' and as he reaches the spot he is already lowering himself down to sit on the floor in one flowing movement, so that by ' + walk.seatedAt + ' seconds he is sitting on the floor ' + seat + face + ', and he stays sitting on the floor to the end. There is no seat there: no stool, chair or cushion is added.'
+    : ' and as he reaches the seat he is already lowering himself onto it in one flowing movement, so that by ' + walk.seatedAt + ' seconds he is seated ' + seat + face + ', and he stays seated to the end.';
+  return ' He is exactly where the pillar is, at the same moments.' + start + way + ',' + turn + sit +
+    ' He never stops and stands still before turning or sitting' + (floor ? '.' : ', and never stands square to the seat first.') +
+    (door ? ' Keep ' + what.replace(/ (in the middle|on the (left|right)) of the frame| just out of view/, '') + ' where it is in <Video 1>, a real door in the wall.' : '');
 }
 export function realizePrompt({camera = 'wide', name = 'the character', acting = false, walk = null} = {}) {
   const close = camera === 'close';
@@ -301,8 +308,10 @@ export function createRealizer({directory, self, ffmpegPath, run, video, charact
       if (!pair) {
         // A kept place picture of the wide camera is used by the wide realization (room: false skips it).
         const room = places ? await places.kept(row, 'wide') : null;
+        // The wide direction shown is the one this shot gets: its walk (door, floor, side) once the guide is filmed.
+        const walk = JSON.parse(await readFile(join(directory, row.id, 'model', 'walk-wide.json'), 'utf8').catch(() => 'null'));
         return {data: {records: await list(row), cameras: shotsFor(row), room: room ? {id: room.id, url: '/api/blender-houses/' + row.id + '/' + room.file} : null,
-          prompt: {wide: room ? realizeRoomPrompt({}) : realizePrompt({camera: 'wide'}), close: realizePrompt({camera: 'close'})}}};
+          prompt: {wide: room ? realizeRoomPrompt({walk}) : realizePrompt({camera: 'wide', walk}), close: realizePrompt({camera: 'close'})}}};
       }
       const screens = JSON.parse(await readFile(join(directory, row.id, 'model', 'screens.json'), 'utf8').catch(() => '{}'))?.cameras || {};
       const pairFor = camera => realizePairPrompt({camera, pose: pair.pose, ...(([walkerSide, partnerSide]) => ({walkerSide, partnerSide}))(pairSides(screens[camera]?.walker_end, screens[camera]?.partner_end || screens[camera]?.partner_start))});

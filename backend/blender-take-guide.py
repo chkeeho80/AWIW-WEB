@@ -187,6 +187,27 @@ if flow:
     walk = {'enter': side(sx), 'enterSeen': svisible, 'seat': side(ex),
             'way': 'away' if edepth - sdepth > .6 else 'toward' if sdepth - edepth > .6 else 'across',
             'facing': facing, 'seatedAt': round((sit_end + 1) / fps, 1), 'arriveAt': round(max(0, sit_start - 4) / fps, 1)}
+    # Facts of the set the direction must say: a walk that starts at a door comes out through it, and a seat
+    # at floor height is the floor. Told only "walks in from the right" and "onto the seat", the video model
+    # turned the bathroom door into a curtained window and added a stool for a floor sit (2026-11-29).
+    seat_at = take.get('seat')
+    if isinstance(seat_at, list) and len(seat_at) == 3 and float(seat_at[2]) <= .3:
+        walk['floor'] = True
+    doors = bpy.data.collections.get('Doors')
+    best = None
+    for o in (doors.all_objects if doors else []):
+        n = o.name.lower()
+        if o.type != 'MESH' or any(w in n for w in ('frame', 'handle')) or o.hide_render: continue
+        box = [o.matrix_world @ Vector(c) for c in o.bound_box]
+        mid = sum(box, Vector()) / 8
+        gap = (Vector((mid.x, mid.y)) - track[0]).length
+        if gap <= .7 and (best is None or gap < best[0]):
+            best = (gap, o, mid)
+    if best:
+        _, door, mid = best
+        dx, _, dvisible = seen(Vector((mid.x, mid.y, ground[0])) + eye)
+        kind = door.name.split('.')[0].lower().replace('door_', '').replace('door', '').strip('_ ')
+        walk['door'] = {'kind': {'bath': 'bathroom', 'front': 'front', 'store': 'storeroom', 'bed': 'bedroom'}.get(kind, ''), 'side': side(dx), 'seen': dvisible}
 
 # The partner: standing size from the stand-in's first frame, seated size from its last (it sits by
 # then), scaled by the two heights; still the whole time.
