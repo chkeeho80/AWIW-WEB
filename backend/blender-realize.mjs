@@ -202,10 +202,13 @@ export function createRealizer({directory, self, ffmpegPath, run, video, charact
     const partnerName = partnerDetail?.character?.name || partnerDetail?.name || 'the second man';
     const partnerOutfit = pair ? outfitPicture(partnerDetail, typeof body.partnerOutfitId === 'string' ? body.partnerOutfitId : pair.outfitId) : null;
     const custom = typeof body.prompt === 'string' && body.prompt.trim() ? body.prompt.trim().slice(0, 6000) : '';
+    // extra: the cut's own direction (acting, outfit, mood) added after the app's default, which keeps the room and the pillar in
+    // hand. (A stage cut's direction given as the whole prompt dropped "<Picture 2> is exactly this view" and the pillar's rules.)
+    const extra = !custom && typeof body.extra === 'string' && body.extra.trim() ? ' ' + body.extra.trim().replace(/\s+/g, ' ').slice(0, 1500) : '';
     // A kept place picture of this camera (one actor, wide) makes the room from the picture; room: false keeps the set's own render.
     const room = !pair && camera === 'wide' && body.room !== false && places ? await places.kept(row, 'wide') : null;
     const record = {id: randomUUID(), env, camera, characterId, ...(room ? {room: room.id} : {}), ...(pair ? {partnerCharacterId: partnerId} : {}), character: walkerName + (pair ? ' + ' + partnerName : ''), ...(outfit || partnerOutfit ? {outfits: [outfit?.name, partnerOutfit?.name].filter(Boolean).join(' / ')} : {}), step: 'guide', promptId: '', error: '', createdAt: new Date().toISOString(),
-      prompt: custom || (pair ? '' : room ? realizeRoomPrompt({name: walkerName, acting: Boolean(acting)}) : realizePrompt({camera, name: walkerName, acting: Boolean(acting)}))};
+      ...(extra ? {extra: extra.trim()} : {}), prompt: custom || (pair ? '' : (room ? realizeRoomPrompt({name: walkerName, acting: Boolean(acting)}) : realizePrompt({camera, name: walkerName, acting: Boolean(acting)})) + extra)};
     await mkdir(join(directory, row.id, 'model'), {recursive: true});
     await saveRecord(row.id, record);
     const controller = new AbortController();
@@ -241,7 +244,7 @@ export function createRealizer({directory, self, ffmpegPath, run, video, charact
         // This shot's walk, written by the guide just filmed, goes into the default direction.
         if (!custom && !pair && camera === 'wide') {
           const walk = JSON.parse(await readFile(join(directory, row.id, 'model', 'walk-wide.json'), 'utf8').catch(() => 'null'));
-          if (walk) { prompt = room ? realizeRoomPrompt({name: walkerName, acting: Boolean(acting), walk}) : realizePrompt({camera, name: walkerName, acting: Boolean(acting), walk}); await saveRecord(row.id, {id: record.id, prompt}); }
+          if (walk) { prompt = (room ? realizeRoomPrompt({name: walkerName, acting: Boolean(acting), walk}) : realizePrompt({camera, name: walkerName, acting: Boolean(acting), walk})) + extra; await saveRecord(row.id, {id: record.id, prompt}); }
         }
         if (pair) {
           if (camera === 'close') await ensure(row.id, 'guide', 'wide', signal);

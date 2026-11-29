@@ -2744,9 +2744,10 @@ export async function createDirectorCanvas({ blenderHouse = null, lipsync = null
     // A card the app fills by itself (a realization, an acting clip): it comes onto the board at once and shows the time
     // running like any card being made, and the finished video fills that same card (it used to appear only at the end).
     // The request ends once the work has started, so the app, not the AI, watches it ("read" gives the work's state).
-    async function follow(title,ratio,read,what,kind='video'){
-      const placed=await apply(boardId,{revision:owned(boardId).revision,ops:[{op:'add',kind,ref:'follow',title,ratio}]});
-      const nodeId=placed?.refs?.follow,startedAt=stamp();
+    // (into: an existing card to fill instead of a new one — a stage cut fills the cut's own video card.)
+    async function follow(title,ratio,read,what,kind='video',into=null){
+      const placed=into?null:await apply(boardId,{revision:owned(boardId).revision,ops:[{op:'add',kind,ref:'follow',title,ratio}]});
+      const nodeId=into||placed?.refs?.follow,startedAt=stamp();
       const mark=async result=>{if(!nodeId||!boards.has(boardId))return false;let here=false;await update(boardId,next=>{const node=next.nodes.find(row=>row.id===nodeId);if(!node)return;here=true;
         if(result.assetId){node.assetId=result.assetId;delete next.results[nodeId];next.layoutRevision=(next.layoutRevision||0)+1;}else next.results[nodeId]=result;});return here;};
       await mark({status:'running',startedAt,realize:what});
@@ -2773,6 +2774,34 @@ export async function createDirectorCanvas({ blenderHouse = null, lipsync = null
         return {status:row.status,step:row.step,percent:row.progress?.percent,...(row.status==='done'&&row.assetId?{assetId:row.assetId}:{})};
       },started.id);
       return 'realization started · '+started.camera+' · '+(started.character||'')+(acting?' · acting '+acting:'')+' · record '+started.id+' · its card is on the board now and shows the time running; the finished video fills that card by itself (about 4–7 minutes); do not add it again';
+    }
+    // A stage cut (base stage, step 2): a cut seen from a stage camera in which someone moves — comes out of a door, walks, sits —
+    // made in one go on the Set studio: the shoot with a gray stand-in on that stage camera (the start, the seat and the way the
+    // body faces read from the set's plan), its pillar guide, the realization with the stage picture as its place and the words
+    // written from the cut, and the finished video filling the cut's own video card (or a new card). Asked once.
+    if(action.action==='stage-cut'){
+      const performance=plain(action.performance)?{...action.performance}:null;if(!performance)throw fail(400,'Give the performance: start, seat, heading, height and the character.');
+      if(typeof action.camera!=='string'||!action.camera.trim())throw fail(400,'Name the stage camera the cut is seen from.');
+      const cut=typeof action.cut==='string'?owned(boardId).nodes.find(row=>row.id===action.cut&&row.kind==='video'):null;
+      // The stand-in: a built-in gray mannequin of the build asked for (regular unless said).
+      if(!performance.actorId){const builds={slim:'마른 체형',regular:'보통 체형',athletic:'근육형',big:'큰 체격'},want='마네킹 · 남자 · '+(builds[action.build]||builds.regular);
+        const items=(await call('','GET',{},{view:'library'})).data.items||[],actor=items.find(row=>row.kind==='actor'&&row.state==='ready'&&row.name===want)||items.find(row=>row.kind==='actor'&&row.state==='ready'&&/^마네킹/.test(row.name||''));
+        if(!actor)throw fail(409,'No gray stand-in is ready in Set studio.');performance.actorId=actor.id;}
+      const take=(await call('/performances','POST',{requestId:randomUUID(),name:(cut?.title||action.name||'무대 컷').slice(0,80),performance:{...performance,setId:id,camera:action.camera.trim()}})).data;
+      // (What runs after this answer is not tied to it: the shoot and the realization take minutes.)
+      const loose=(path,method='GET',body={})=>blenderHouse({path:base+path,method,body,query:new URLSearchParams()});
+      let realized=null;
+      await follow((cut?.title||('무대 컷 · '+action.camera)).slice(0,120),'3:2',async()=>{
+        if(!realized){const now=(await loose('/'+take.id)).data;
+          if(now.state==='failed'||now.error)return {status:'failed',error:now.error||'The shoot stopped.'};
+          if(!now.model||now.state!=='ready')return {status:'running',step:'shoot'};
+          realized=(await loose('/'+take.id+'/realize','POST',{camera:'wide',...(typeof action.prompt==='string'&&action.prompt.trim()?{extra:action.prompt.trim().slice(0,1500)}:{}),...(performance.characterId?{characterId:performance.characterId}:{}),...(performance.outfitId?{outfitId:performance.outfitId}:{})})).data;
+          return {status:'running',step:'guide'};}
+        const row=((await loose('/'+take.id+'/realize')).data.records||[]).find(r=>r.id===realized.id);
+        if(!row||['failed','missing'].includes(row.status))return {status:'failed',error:row?.error||'The realization stopped.'};
+        return {status:row.status,step:row.step,percent:row.progress?.percent,...(row.status==='done'&&row.assetId?{assetId:row.assetId}:{})};
+      },take.id,'video',cut?.id||null);
+      return 'stage cut started · shoot '+take.id+' on stage camera '+action.camera+(cut?' · filling the card "'+cut.title+'"':'')+' · the shoot, its guide and the realization run by themselves (about 5–8 minutes) and the finished video fills the card; do not make it again';
     }
     // Place pictures (Set studio parity): the take's wide clay set restyled into a photograph of the room.
     if(action.action==='room'){
