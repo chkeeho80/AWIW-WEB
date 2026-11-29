@@ -72,7 +72,6 @@ export function cleanField(name, value, story = null) {
         lines: (Array.isArray(scene.lines) ? scene.lines : []).filter(plain).map(row => ({ who: CHAR.test(row.who || '') ? row.who : '', text: words(row.text, 300).trim(), tone: words(row.tone, 80).trim() })).filter(row => row.text).slice(0, LIMIT.lines),
         devices: (Array.isArray(scene.devices) ? scene.devices : []).filter(plain).filter((row, i, all) => (!story?.devices || story.devices.some(device => device.id === row.id)) && ID.test(row.id || '') && all.findIndex(other => other.id === row.id) === i)
           .map(row => ({ id: row.id, use: SCENE_USES.includes(row.use) ? row.use : 'use' })).slice(0, 20),
-        // Where it is shot: a Set studio place and the stage cameras of it the scene uses (their pictures are its place).
         // Where it is shot: one of the story's stages (a Set studio place) and the stage cameras of it the scene uses (their
         // pictures are its place), or a place seen only once, in words.
         ...(() => { if (!plain(scene.place)) return {}; const stage = (story?.stages || []).find(row => row.id === scene.place.stageId);

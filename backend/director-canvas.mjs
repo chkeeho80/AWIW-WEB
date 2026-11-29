@@ -2787,21 +2787,34 @@ export async function createDirectorCanvas({ blenderHouse = null, lipsync = null
       if(!performance.actorId){const builds={slim:'마른 체형',regular:'보통 체형',athletic:'근육형',big:'큰 체격'},want='마네킹 · 남자 · '+(builds[action.build]||builds.regular);
         const items=(await call('','GET',{},{view:'library'})).data.items||[],actor=items.find(row=>row.kind==='actor'&&row.state==='ready'&&row.name===want)||items.find(row=>row.kind==='actor'&&row.state==='ready'&&/^마네킹/.test(row.name||''));
         if(!actor)throw fail(409,'No gray stand-in is ready in Set studio.');performance.actorId=actor.id;}
+      // place: a picture card of the same stage camera dressed for the scene (props laid in): the cut is realized in it instead of
+      // the bare stage picture, so what lies about the room stays the same as in the cuts made from pictures. (The towel scene,
+      // 2026-11-29: the moving cuts would have lost the suitcase, the shirt and the phone.)
+      let dressed=null;
+      if(typeof action.place==='string'&&action.place){const got=await assetFor(boardId,{nodeId:action.place}).catch(()=>null);
+        if(!got?.assetId||got.kind!=='image')throw fail(409,'The place card has no finished picture yet: make it first, then the cut.');dressed=got.assetId;}
       const take=(await call('/performances','POST',{requestId:randomUUID(),name:(cut?.title||action.name||'무대 컷').slice(0,80),performance:{...performance,setId:id,camera:action.camera.trim()}})).data;
       // (What runs after this answer is not tied to it: the shoot and the realization take minutes.)
       const loose=(path,method='GET',body={})=>blenderHouse({path:base+path,method,body,query:new URLSearchParams()});
-      let realized=null;
+      let realized=null,placing=dressed?'wait':'done',known=new Set();
       await follow((cut?.title||('무대 컷 · '+action.camera)).slice(0,120),'3:2',async()=>{
         if(!realized){const now=(await loose('/'+take.id)).data;
           if(now.state==='failed'||now.error)return {status:'failed',error:now.error||'The shoot stopped.'};
           if(!now.model||now.state!=='ready')return {status:'running',step:'shoot'};
+          // The dressed place picture becomes the shoot's place picture first (made from that picture, then kept).
+          if(placing==='wait'){const begun=(await loose('/'+take.id+'/room','POST',{camera:'wide',pictureAssetId:dressed})).data;known=new Set((begun.candidates||[]).map(c=>c.id));placing='making';return {status:'running',step:'place'};}
+          if(placing==='making'){const room=(await loose('/'+take.id+'/room')).data;
+            if(room.running)return {status:'running',step:'place'};
+            const made=(room.candidates||[]).find(c=>!known.has(c.id)&&c.picture===dressed);
+            if(!made)return {status:'failed',error:room.error||'The dressed place picture could not be set on the shoot.'};
+            await loose('/'+take.id+'/room','POST',{camera:'wide',keep:made.id});placing='done';return {status:'running',step:'place'};}
           realized=(await loose('/'+take.id+'/realize','POST',{camera:'wide',...(typeof action.prompt==='string'&&action.prompt.trim()?{extra:action.prompt.trim().slice(0,1500)}:{}),...(performance.characterId?{characterId:performance.characterId}:{}),...(performance.outfitId?{outfitId:performance.outfitId}:{})})).data;
           return {status:'running',step:'guide'};}
         const row=((await loose('/'+take.id+'/realize')).data.records||[]).find(r=>r.id===realized.id);
         if(!row||['failed','missing'].includes(row.status))return {status:'failed',error:row?.error||'The realization stopped.'};
         return {status:row.status,step:row.step,percent:row.progress?.percent,...(row.status==='done'&&row.assetId?{assetId:row.assetId}:{})};
       },take.id,'video',cut?.id||null);
-      return 'stage cut started · shoot '+take.id+' on stage camera '+action.camera+(cut?' · filling the card "'+cut.title+'"':'')+' · the shoot, its guide and the realization run by themselves (about 5–8 minutes) and the finished video fills the card; do not make it again';
+      return 'stage cut started · shoot '+take.id+' on stage camera '+action.camera+(dressed?' · in the dressed place picture':'')+(cut?' · filling the card "'+cut.title+'"':'')+' · the shoot, its guide and the realization run by themselves (about 5–8 minutes) and the finished video fills the card; do not make it again';
     }
     // Place pictures (Set studio parity): the take's wide clay set restyled into a photograph of the room.
     if(action.action==='room'){
