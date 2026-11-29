@@ -6,7 +6,8 @@ import bmesh
 import bpy
 from mathutils import Matrix, Vector
 
-MEDIA = Path(__file__).resolve().parents[1] / 'public' / 'media' / 'location-tour'
+MEDIA = Path(__file__).resolve().parents[1] / 'public' / 'media' / 'blender-props'
+SKY = Path(__file__).resolve().parents[1] / 'public' / 'media' / 'sky' / 'lakeside.jpg'
 TAU = math.tau
 
 # Remove only furniture authored by the parametric house builder.
@@ -211,7 +212,7 @@ def print_series(w,x,wall,z,width):
         mat['AWIW PBR']='Poly Haven/lakeside_sunrise'
         tree=mat.node_tree
         im=tree.nodes.new('ShaderNodeTexImage')
-        im.image=bpy.data.images.load(str(MEDIA/'lakeside.jpg'),check_existing=True)
+        im.image=bpy.data.images.load(str(SKY),check_existing=True)
         im.image.pack()
         tree.links.new(im.outputs['Color'],tree.nodes['Principled BSDF'].inputs['Base Color'])
     for idx,sign in enumerate((-1,1)):

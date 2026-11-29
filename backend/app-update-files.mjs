@@ -37,7 +37,7 @@ export function isUpdateProductPath(path) {
   if (/^(?:credentials?|tokens?|secrets?|passwords?)(?:\.|$)/i.test(name)) return false;
   const dot = name.lastIndexOf('.'), extension = dot < 0 ? '' : name.slice(dot).toLowerCase();
   if (extension === '.blend') return path === 'resources/blender-sets/west-atelier.blend' || path === 'resources/blender-sets/performer.blend';
-  if (extension === '.glb') return /^public\/media\/location-tour\/props\/[a-z0-9_]+\.glb$/.test(path);
+  if (extension === '.glb') return /^public\/media\/blender-props\/props\/[a-z0-9_]+\.glb$/.test(path);
   return path === 'resources/fonts/mv-subtitles/Kimjungchul-LICENSE.pdf'
     || allowedExtensions.has(extension) || /^(?:LICENSE(?:-[\w.-]+)?|NOTICE|COPYING|AUTHORS)$/i.test(name);
 }

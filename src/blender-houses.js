@@ -152,7 +152,7 @@ export function createBlenderHousesPage({escapeHtml:e}){
       (busy?'<p class="bh-pending" role="status">'+t('처리 중…','Working…')+'</p>':'')+'</main>';
     if(!draft&&current?.model?.study&&tab==='panorama'){
       const ctrl=new AbortController();modelLife=ctrl;
-      import('./location-photo-view.js').then(({openPhotoView})=>{
+      import('./panorama-photo-view.js').then(({openPhotoView})=>{
         if(ctrl.signal.aborted)return;
         const panorama=openPhotoView(host.querySelector('canvas'),ctrl.signal);
         return panorama.load(file(current.model.panoramas[panoramaIndex]),true);

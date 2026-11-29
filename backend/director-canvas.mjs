@@ -24,7 +24,6 @@ import { soundFlatness, SOUND_MUSIC_BELOW } from './director-canvas-sound-measur
 import { facesOf, grayFrames, mouthMotion, linesSpoken, speakersHeld, mouthTimeline, trackFaces } from './director-canvas-measure.mjs';
 import { fileURLToPath as pathOfUrl } from 'node:url';
 import { createDirectorStories } from './director-stories.mjs';
-import { createLocationTours } from './director-location-tours.mjs';
 import { createDirectorSets } from './director-sets.mjs';
 import { walkPlan } from './director-sets-prompt.mjs';
 import { flickerOf, FLICKER, lastFrame, frameStrip, framesAt, soundtrack, spokenLines, lineSpeakers, nativeLines, lineLanguage, lineSlack, judgeSound, soundScore, speechRule, startDistance, START_OFF } from './director-canvas-frames.mjs';
@@ -2782,27 +2781,6 @@ export async function createDirectorCanvas({ blenderHouse = null, lipsync = null
     await stories.change(story.id, { episodes }, 'ai', 'the spots the scene uses');
     return { spots: kept, missing };
   }
-  const tours = await createLocationTours({directory, think: ai?.think && (options => ai.think(options)), storyById: stories.get, ffmpegPath,
-    startPanoramaEdit:async(env,bytes,prompt,name)=>{
-      const sharp=(await import('sharp')).default,{width,height}=await sharp(bytes).metadata();
-      const source=await imageEdit.source(env,{imageDataUrl:'data:image/png;base64,'+bytes.toString('base64'),name:name+'.png'});
-      const out=await imageEdit.generate(env,{sourceId:sourceId(source),operation:'modify',engine:'flux3-reference-edit',replacementPrompt:prompt,maskDataUrl:'data:image/png;base64,'+canvasWhitePng(width,height).toString('base64')});
-      return out?.job?.promptId;
-    },
-    readPanoramaEdit:async(env,id,signal)=>{
-      const done=await wait(async()=>{
-        const j=await imageEdit.getJob(env,id);
-        if(['failed','canceled','interrupted'].includes(j?.status))throw Object.assign(Error('The room photography job stopped. Retry this room.'),{terminal:true});
-        return j;
-      },null,signal,15*60000);
-      if(!done.result?.id)throw Object.assign(Error('The room photography job returned no image.'),{terminal:true});
-      return (await imageEdit.readSourceImage(env,done.result.id)).buffer;
-    },
-    startImage: async (tour, prompt) => { const made = await imageGenerate(tour.environmentId, {settings:{recipeId: CANVAS_IMAGE_RECIPE, prompt, width:1024, height:1024, generation:{seed:seed()}}, name:'Location tour · '+tour.plan.name, ...binding(tour)}); return made?.prompt_id || made?.job?.promptId; },
-    readImage: async (tour, id, signal) => {
-      const done = await wait(async () => { const job = await imageJob(tour.environmentId, id); if (['failed','canceled','interrupted'].includes(job?.status)) throw Object.assign(new Error('The room photograph was interrupted. Resume to retake the unfinished surface.'),{terminal:true}); return job; }, null, signal, 15*60000);
-      const at = fileIndex(done, /\.(png|jpe?g|webp)$/i); if(at<0)throw Object.assign(new Error('The engine returned no room photograph.'),{terminal:true}); return readOutput(tour.environmentId,id,at);
-    }});
   async function houseAction(boardId, action, entry){
     const id=action.id, signal=entry.controller.signal, base='/api/blender-houses';
     const call=(path,method='GET',body={},query={})=>blenderHouse({path:base+path,method,body,query:new URLSearchParams(query),signal});
@@ -3049,43 +3027,12 @@ export async function createDirectorCanvas({ blenderHouse = null, lipsync = null
     }).join('; '):''].filter(Boolean).join(' · ');
   }
   function shortHouseTerm(q){return typeof q==='string'?q.slice(0,90):'';}
-  async function locationAction(boardId, action, entry) {
-    const board=owned(boardId), mode=action.mode==='night'?'night':'day';
-    if(action.action==='create')return tours.create({prompt:action.prompt,provider:entry.provider,requestId:'canvas-'+entry.id,boardId,storyId:board.story?.storyId,environmentId:board.environmentId,...binding(board)});
-    const tour=tours.view(action.id);
-    if(action.action==='build-set')return tours.buildSet(tour.id);
-    if(action.action==='stage-take')return tours.stageTake(tour.id,action);
-    if(action.action==='take-clip'){
-      const bytes=await tours.takeMovie(tour.id,action.take,action.camera||'edit');
-      const title=tour.name+' · '+(action.camera||'edit')+' · '+action.take;
-      const file=await keepFile(boardId,bytes,'video/mp4',title+'.mp4');
-      await apply(boardId,{revision:owned(boardId).revision,ops:[{op:'add',ref:'location',kind:'video',title,fileId:file.fileId,ratio:'16:9'}]});
-      return tour;
-    }
-    if(action.action==='photograph')return tours.photograph(tour.id,{stop:action.stop,mode,environmentId:board.environmentId});
-    if(action.action==='photo-film')return tours.photoVideo(tour.id,mode);
-    if(action.action==='film')return tours.video(tour.id,mode);
-    if(['clip','photo-clip'].includes(action.action)){
-      const file=await keepFile(boardId,await (action.action==='photo-clip'?tours.photoMovie(tour.id,mode):tours.movie(tour.id,mode)),'video/mp4',tour.name+' · '+mode+'.mp4');
-      await apply(boardId,{revision:owned(boardId).revision,ops:[{op:'add',ref:'location',kind:'video',title:tour.name+' · '+mode,fileId:file.fileId,ratio:'16:9'}]});
-      return tour;
-    }
-    if(!['frame','photo-frame','blender-frame'].includes(action.action))throw fail(400,'Unknown location tour action.');
-    const bytes=action.action==='blender-frame'?await tours.stillFrame(tour.id,action):action.action==='photo-frame'?await tours.photoFrame(tour.id,action):await tours.frame(tour.id,mode,action.stop,action.yaw);
-    const saved=action.still?tour.stills.find(s=>s.id===action.still):null;
-    const title=[tour.name,action.stop||saved?.stop,action.mode||saved?.mode||mode].filter(Boolean).join(' · ');
-    const jpeg=action.action==='blender-frame';
-    const file=await keepFile(boardId,bytes,jpeg?'image/jpeg':'image/png',title+(jpeg?'.jpg':'.png'));
-    await apply(boardId,{revision:owned(boardId).revision,ops:[{op:'add',ref:'location',kind:'image',title,fileId:file.fileId,ratio:'16:9'}]});
-    return tour;
-  }
-  const outlineOf = board => { const outline = describeCanvas(board, state(board));
-    outline.locationTours=tours.list().slice(0,60).map(row=>{const t=tours.view(row.id);return {id:t.id,name:t.name,state:t.state,videos:t.videos,panoramas:t.panoramas,photoVideos:t.photoVideos,master:t.master,stills:t.stills.map(s=>({id:s.id,room:s.stop,mode:s.mode,fov:s.fov})),takes:t.takes,pendingTake:t.pendingTake,stops:t.plan?.floors.flatMap((f,i)=>f.rooms.map((r,j)=>({key:'f'+i+'r'+j,name:r.name}))) };}); if (board.story) { try { outline.story = stories.sceneBrief(board.story.storyId, board.story.sceneId); } catch { /* the story or scene is gone */ } } return outline; };
+  const outlineOf = board => { const outline = describeCanvas(board, state(board)); if (board.story) { try { outline.story = stories.sceneBrief(board.story.storyId, board.story.sceneId); } catch { /* the story or scene is gone */ } } return outline; };
   // A scene's canvas that has joined its film: the scene is made, and what was joined is kept as its continuity (once a film).
   function sceneJoined(board) { const joins = board.nodes.filter(node => node.kind === 'video' && node.mode === 'join' && board.results[node.id]?.status === 'done' && !board.results[node.id].earlier && board.results[node.id].fileId);
     const result = joins.map(node => board.results[node.id]).sort((a, b) => String(b.fileId).localeCompare(String(a.fileId)))[0]; if (!result || board.story.made === result.fileId) return;
     void stories.sceneMade(board.story.storyId, board.story.sceneId, { boardId: board.id, fileId: result.fileId, seconds: result.seconds }).then(() => update(board.id, next => { if (next.story) next.story = { ...next.story, made: result.fileId }; })).catch(() => {}); }
-  const asks = createCanvasAsks({ ai, owned, update, apply, run, keepOwn: own, bringSpots, locationAction, houseAction:blenderHouse?houseAction:null, houseList:blenderHouse?async()=>{const r=await blenderHouse({path:'/api/blender-houses',method:'GET',query:new URLSearchParams({view:'canvas'})});return r.data.items;}:null, pollMs, lessons: () => lessonList, learn, measure: measureAll, outline: outlineOf,
+  const asks = createCanvasAsks({ ai, owned, update, apply, run, keepOwn: own, bringSpots, houseAction:blenderHouse?houseAction:null, houseList:blenderHouse?async()=>{const r=await blenderHouse({path:'/api/blender-houses',method:'GET',query:new URLSearchParams({view:'canvas'})});return r.data.items;}:null, pollMs, lessons: () => lessonList, learn, measure: measureAll, outline: outlineOf,
     halt: async (id, nodeIds) => { for (const nodeId of nodeIds) await stop(id, { nodeId }).catch(() => {}); },
     // A video as an AI is shown it: six moments from its start to its end; and its very last moment by itself.
     readStrip: async (board, node, span) => { const item = canvasMedia(board, node); return item?.kind === 'video' ? stripOf(board, item, span) : null; },
@@ -3119,7 +3066,7 @@ export async function createDirectorCanvas({ blenderHouse = null, lipsync = null
   // model stayed in the card until the app was restarted.) A take asked for within those minutes starts at once.
   // (Started with a card already full — the app restarted after a film — every canvas's engine counts as just used.)
   let primed = false;
-  const idleTimer = setInterval(() => { if (!primed) { primed = true; for (const board of boards.values()) if (board?.environmentId && !idleSince.has(board.environmentId)) idleSince.set(board.environmentId, Date.now()); } if (closed || active || queue.length || tours.count() || asks.busy() || typeof releaseMemory !== 'function') { for (const env of idleSince.keys()) idleSince.set(env, Date.now()); return; }
+  const idleTimer = setInterval(() => { if (!primed) { primed = true; for (const board of boards.values()) if (board?.environmentId && !idleSince.has(board.environmentId)) idleSince.set(board.environmentId, Date.now()); } if (closed || active || queue.length || asks.busy() || typeof releaseMemory !== 'function') { for (const env of idleSince.keys()) idleSince.set(env, Date.now()); return; }
     for (const [env, since] of [...idleSince]) if (Date.now() - since >= IDLE_RELEASE_MS) { idleSince.delete(env); Promise.resolve(releaseMemory(env)).catch(() => {}); } }, Math.min(30000, Math.max(5, pollMs * 20)));
   idleTimer.unref?.();
   async function closeSheet(board, node) { try {
@@ -3136,7 +3083,6 @@ export async function createDirectorCanvas({ blenderHouse = null, lipsync = null
     } catch { return null; } }
 
   async function handle({ method, path, body = {}, query = null }) {
-    if (path === '/api/canvas/location-tours' || path.startsWith('/api/canvas/location-tours/')) return tours.handle({method,path,body});
     // A scene of a story made on a canvas of its own: the canvas is made (where the last canvas made its pictures), tied to the
     // scene, and the drama preset is started on it with the scene's bible.
     const making = path.match(/^\/api\/canvas\/stories\/([A-Za-z0-9_-]+)\/make-scene$/);
@@ -3304,6 +3250,6 @@ export async function createDirectorCanvas({ blenderHouse = null, lipsync = null
     if (id && action === 'remove' && method === 'POST') return { data: await remove(id) };
     throw fail(405, 'This canvas action does not support that method.');
   }
-  return { handle, busy: () => Boolean(active) || tours.count() > 0 || queue.length > 0 || asks.busy() || Boolean(coverBusy), activeCount: () => (active ? 1 : 0) + queue.length + tours.count() + asks.count() + (coverBusy ? 1 : 0), activityJobs: () => [],
-    async close() { closed = true; clearInterval(idleTimer); queue.length = 0; active?.controller.abort(); await Promise.all([asks.close(),tours.close()]); return Promise.allSettled([pump, ...locks.values()].filter(Boolean)); } };
+  return { handle, busy: () => Boolean(active) || queue.length > 0 || asks.busy() || Boolean(coverBusy), activeCount: () => (active ? 1 : 0) + queue.length + asks.count() + (coverBusy ? 1 : 0), activityJobs: () => [],
+    async close() { closed = true; clearInterval(idleTimer); queue.length = 0; active?.controller.abort(); await asks.close(); return Promise.allSettled([pump, ...locks.values()].filter(Boolean)); } };
 }

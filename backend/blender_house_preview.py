@@ -2,7 +2,7 @@
 import bpy
 from pathlib import Path
 
-NOTICE = Path(__file__).resolve().parents[1]/'public'/'media'/'location-tour'/'NOTICE'
+NOTICE = Path(__file__).resolve().parents[1]/'public'/'media'/'blender-props'/'NOTICE'
 
 def embed_credits():
     credit=bpy.data.texts.get('Asset credits') or bpy.data.texts.new('Asset credits')

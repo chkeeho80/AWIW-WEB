@@ -103,7 +103,7 @@ export async function openHouseModel(canvas,url,model,signal,environment){
         n.castShadow=![].concat(n.material).some(m=>m.transmission>.1||m.transparent&&m.opacity<.3);
       });
       if(model.environmentPreview||(environment?.provider==='polyhaven'&&environment.id==='lakeside_sunrise')){
-        sky=await new T.TextureLoader().loadAsync(model.environmentPreview?new URL('environment.jpg',new URL(url,location.href)).href:'/public/media/location-tour/lakeside.jpg').catch(()=>null);
+        sky=await new T.TextureLoader().loadAsync(model.environmentPreview?new URL('environment.jpg',new URL(url,location.href)).href:'/public/media/sky/lakeside.jpg').catch(()=>null);
         if(signal.aborted){sky?.dispose();return;}
         if(sky){
           sky.mapping=T.EquirectangularReflectionMapping;sky.colorSpace=T.SRGBColorSpace;

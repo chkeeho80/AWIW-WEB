@@ -25,6 +25,6 @@ export function runBlenderProcess(bin,args,signal,onOutput){
 let installing;
 export function installBlender(signal){
   if(!canInstall)throw Error('Install Blender and set AWIW_BLENDER_PATH.');
-  if(!installing)installing=runBlenderProcess('powershell.exe',['-NoProfile','-NonInteractive','-ExecutionPolicy','RemoteSigned','-File',join(root,'scripts/install-location-blender.ps1')],signal).finally(()=>{installing=null;});
+  if(!installing)installing=runBlenderProcess('powershell.exe',['-NoProfile','-NonInteractive','-ExecutionPolicy','RemoteSigned','-File',join(root,'scripts/install-blender.ps1')],signal).finally(()=>{installing=null;});
   return installing;
 }
