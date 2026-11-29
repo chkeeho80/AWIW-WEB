@@ -2891,6 +2891,37 @@ export async function createDirectorCanvas({ blenderHouse = null, lipsync = null
       const r=(await call('/'+id+'/room','POST',{camera:'wide',keep})).data;
       return keep?'place picture '+r.kept+' kept: wide realizations of this take draw the room from it, and the set\'s next takes are styled with its words':'no place picture in use for this take now';
     }
+    // Stage pictures (Set studio parity, blender-stage.mjs): a chosen picture becomes a camera of the set (id = the set).
+    const stageCard=async(file,title)=>{const {handle,mime}=(await call('/'+id+'/'+file)).file;try{const kept=await keepFile(boardId,await handle.readFile(),mime,file);await apply(boardId,{revision:owned(boardId).revision,ops:[{op:'add',kind:'image',ref:'house',title,fileId:kept.fileId,ratio:'3:2'}]});}finally{await handle.close();}};
+    if(action.action==='stage'){
+      const st=(await call('/'+id+'/stage')).data;
+      return [st.saving?'saving: '+(st.saving.running?'running':'done')+(st.saving.setId?' · new set '+st.saving.setId:'')+(st.saving.error?' · error '+st.saving.error:''):'',
+        ...(st.cameras||[]).map(c=>'stage camera '+c.name+' · '+c.zoom+'x · '+c.lens+' mm · error '+c.percent+'% · in set '+c.setId)].filter(Boolean).join('\n')||'no stage cameras in this set yet';
+    }
+    if(action.action==='stage-points'){
+      const kinds=['door','wall','window'].includes(action.kind)?[action.kind]:['door','wall'];
+      const points=(await call('/'+id+'/stage','POST',{op:'points'})).data.points.filter(p=>kinds.includes(p.kind));
+      return 'set points (number · name · x,y,z in metres):\n'+points.map(p=>p.id+' · '+p.en+' · '+p.at.join(',')).join('\n');
+    }
+    if(action.action==='stage-grid'){
+      const picture=typeof action.pictureId==='string'&&/^[A-Za-z0-9_-]{1,120}$/.test(action.pictureId)?action.pictureId:'';
+      if(!picture)throw fail(400,'Choose the Assets picture (pictureId).');
+      const g=(await call('/'+id+'/stage','POST',{op:'grid',pictureAssetId:picture})).data;
+      await stageCard(g.file,'무대 사진 격자 · '+g.width+'×'+g.height);
+      return 'the picture with a pixel grid is on the board ('+g.width+'x'+g.height+', a line every '+g.step+' px, numbers in picture pixels); look at it with see and read where each set point is';
+    }
+    if(action.action==='stage-solve'){
+      const picture=typeof action.pictureId==='string'&&/^[A-Za-z0-9_-]{1,120}$/.test(action.pictureId)?action.pictureId:'';
+      const pairs=Array.isArray(action.pairs)?action.pairs.slice(0,40).map(p=>({point:Number(p?.point),x:Number(p?.x),y:Number(p?.y)})):[];
+      const r=(await call('/'+id+'/stage','POST',{op:'solve',pictureAssetId:picture,pairs})).data;
+      await stageCard(r.overlay.split('/').pop(),'무대 카메라 겹쳐 보기 · 오차 '+r.camera.percent+'%');
+      return 'solve '+r.id+' · '+r.quality+' (error '+r.camera.percent+'% of the width) · camera at '+r.camera.location.join(',')+' heading '+r.camera.heading+' tilt '+r.camera.pitch+' lens '+r.camera.lens+' mm · pixel error per pair '+r.pairs.map((p,i)=>p.point+':'+r.camera.residuals[i]).join(' ')+'. The clay laid over the picture is on the board: look at it with see; a pair far off is a wrong pixel or a wrong point.';
+    }
+    if(action.action==='stage-keep'){
+      const lenses=Array.isArray(action.lenses)?action.lenses.slice(0,6).map(l=>({zoom:Number(l?.zoom)||1,...(typeof l?.name==='string'&&l.name.trim()?{name:l.name.trim().slice(0,40)}:{}),...(Array.isArray(l?.center)&&l.center.length===2?{center:l.center.map(Number)}:{})})):undefined;
+      const st=(await call('/'+id+'/stage','POST',{op:'keep',solveId:action.solveId,name:action.name,...(lenses?{lenses}:{})})).data;
+      return 'keeping the stage cameras '+(st.saving?.cameras||[]).join(', ')+' in a new version of the set ('+(st.saving?.setId||'')+'; Blender, about a minute). Read it with action stage on the set when it is done; shoots filmed from these cameras use the picture as their place picture by themselves.';
+    }
     if(action.action==='realizations'){
       const rows=(await call('/'+id+'/realize')).data.records||[];
       return rows.slice(0,8).map(r=>[r.createdAt?.slice(0,16),r.camera,r.character,r.status,r.step,r.assetId?'asset '+r.assetId:'',r.error].filter(Boolean).join(' · ')).join('\n')||'no realizations yet';

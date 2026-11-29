@@ -59,7 +59,7 @@ if mode == 'points':
 
     for o in sorted(group('Doors'), key=lambda o: o.name):
         n = o.name.lower()
-        if any(w in n for w in ('frame', 'handle')):
+        if any(w in n for w in ('frame', 'handle', 'lock', 'pad', 'knob', 'hinge')):   # the leaf only, not its fittings
             continue
         key = n.split('.')[0].replace('door_', '').replace('door', '').strip('_ ')
         ko, en = NAMES.get(key, ('문 ' + key, 'door ' + key))

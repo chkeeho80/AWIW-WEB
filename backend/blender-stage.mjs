@@ -17,27 +17,33 @@ const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 export const STAGE_ASPECT = 832 / 544;
 const LENSES = [{key: 'wide', zoom: 1, ko: '넓게', en: 'Wide'}, {key: 'full', zoom: 1.3, ko: '전신', en: 'Full figure'}, {key: 'mid', zoom: 1.6, ko: '상반신', en: 'Medium'}];
 
-// A camera's view of world points: level when pitch is 0, horizontal field from the focal length F in pixels
-// of the picture's width (Blender: sensor 36 mm fitted horizontally, lens = F / W * 36).
+// A level camera's view of world points (verticals stay vertical, as interior pictures and AI renders keep
+// them): the horizon sits shift pixels below the middle of the picture (a lens shift, not a tilt: the A night
+// picture's horizon is 138 px above its middle and a tilted camera could not fit it), and the horizontal field
+// comes from the focal length F in pixels of the picture's width (Blender: sensor 36 mm fitted horizontally,
+// lens = F / W * 36, shift_y = shift / W).
 export function project(q, at, width, height) {
-  const [x, y, z, heading, pitch, F] = q, h = heading * Math.PI / 180, p = pitch * Math.PI / 180;
-  const f = [Math.cos(h), Math.sin(h), 0], r = [Math.sin(h), -Math.cos(h), 0];
-  const fp = [f[0] * Math.cos(p), f[1] * Math.cos(p), Math.sin(p)], up = [-f[0] * Math.sin(p), -f[1] * Math.sin(p), Math.cos(p)];
-  const d = [at[0] - x, at[1] - y, at[2] - z];
-  const X = d[0] * r[0] + d[1] * r[1], Y = d[0] * up[0] + d[1] * up[1] + d[2] * up[2], Z = d[0] * fp[0] + d[1] * fp[1] + d[2] * fp[2];
+  const [x, y, z, heading, shift, F] = q, h = heading * Math.PI / 180;
+  const dx = at[0] - x, dy = at[1] - y, dz = at[2] - z;
+  const X = dx * Math.sin(h) - dy * Math.cos(h), Z = dx * Math.cos(h) + dy * Math.sin(h);
   if (Z <= .1) return null;
-  return [width / 2 + F * X / Z, height / 2 - F * Y / Z];
+  return [width / 2 + F * X / Z, height / 2 + shift - F * dz / Z];
 }
 
 function random(seed) { return () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 
-// The camera from pairs [{at:[x,y,z], px:[u,v]}]: least squares over the six camera numbers, from many
-// starts inside the set (Nelder-Mead; the same solve that placed B night by hand, solve-b.py).
+// The camera from pairs [{at:[x,y,z], px:[u,v]}]: least squares over place, height, heading, horizon shift and
+// focal length, from many starts inside the set (Nelder-Mead; the solve that placed B night by hand, solve-b.py).
+// With three or four pairs (a picture of mostly one wall) the height is held at eye level (1.3 m).
+export const EYE = 1.3;
 export function solveCamera(pairs, {width, height, bounds}) {
-  if (pairs.length < 5) throw fail(400, 'Pair at least five points.');
+  if (pairs.length < 3) throw fail(400, 'Pair at least three points (five or more also solve the camera height).');
+  const level = pairs.length < 5;
   const [x0, x1, y0, y1] = bounds;
-  const cost = q => {
-    if (q[0] < x0 || q[0] > x1 || q[1] < y0 || q[1] > y1 || q[2] < .3 || q[2] > 2.2 || q[5] < width * .25 || q[5] > width * 4) return 1e12;
+  const full = raw => level ? [raw[0], raw[1], EYE, raw[3], raw[4], raw[5]] : raw;
+  const cost = raw => {
+    const q = full(raw);
+    if (q[0] < x0 || q[0] > x1 || q[1] < y0 || q[1] > y1 || q[2] < .3 || q[2] > 2.2 || Math.abs(q[4]) > height * .45 || q[5] < width * .25 || q[5] > width * 4) return 1e12;
     let s = 0;
     for (const {at, px} of pairs) { const o = project(q, at, width, height); if (!o) return 1e12; s += (o[0] - px[0]) ** 2 + (o[1] - px[1]) ** 2; }
     return s;
@@ -62,25 +68,32 @@ export function solveCamera(pairs, {width, height, bounds}) {
   const rand = random(7);
   let best = null;
   for (let t = 0; t < 80; t += 1) {
-    const start = [x0 + rand() * (x1 - x0), y0 + rand() * (y1 - y0), .9 + rand() * .7, rand() * 360 - 180, rand() * 12 - 8, width * (.5 + rand())];
-    const found = simplex(start, [.4, .4, .1, 12, 3, width * .1]);
+    const start = [x0 + rand() * (x1 - x0), y0 + rand() * (y1 - y0), .9 + rand() * .7, rand() * 360 - 180, (rand() - .5) * height * .4, width * (.5 + rand())];
+    const found = simplex(start, [.4, .4, .1, 12, height * .05, width * .1]);
     if (!best || found[1] < best[1]) best = found;
   }
-  const [q, sum] = best, rms = Math.sqrt(sum / pairs.length);
-  return {location: q.slice(0, 3).map(v => +v.toFixed(3)), heading: +((q[3] % 360 + 540) % 360 - 180).toFixed(2), pitch: +q[4].toFixed(2), focal: +q[5].toFixed(1),
-    lens: +(q[5] / width * 36).toFixed(2), rms: +rms.toFixed(1), percent: +(rms / width * 100).toFixed(2),
+  const q = full(best[0]), rms = Math.sqrt(best[1] / pairs.length);
+  // Points that all stand on one wall (one line on the plan) fit a near camera with a wide lens as well as a far
+  // one with a long lens: the A night picture paired on its green wall alone came out 1.35 % "good" with the
+  // camera 2.6 m too close. Such a solve is marked unsure until a point off that wall is added.
+  const xy = pairs.map(p => p.at.slice(0, 2)), far = xy.reduce((b, p) => Math.hypot(p[0] - xy[0][0], p[1] - xy[0][1]) > Math.hypot(b[0] - xy[0][0], b[1] - xy[0][1]) ? p : b, xy[0]);
+  const span = Math.hypot(far[0] - xy[0][0], far[1] - xy[0][1]);
+  const offLine = span < .2 ? 0 : Math.max(...xy.map(p => Math.abs((far[0] - xy[0][0]) * (xy[0][1] - p[1]) - (xy[0][0] - p[0]) * (far[1] - xy[0][1])) / span));
+  const oneWall = offLine < .3;
+  return {location: q.slice(0, 3).map(v => +v.toFixed(3)), heading: +((q[3] % 360 + 540) % 360 - 180).toFixed(2), pitch: 0, shift: +q[4].toFixed(1), shiftY: +(q[4] / width).toFixed(4),
+    focal: +q[5].toFixed(1), lens: +(q[5] / width * 36).toFixed(2), level, oneWall, rms: +rms.toFixed(1), percent: +(rms / width * 100).toFixed(2),
     residuals: pairs.map(({at, px}) => { const o = project(q, at, width, height); return o ? +Math.hypot(o[0] - px[0], o[1] - px[1]).toFixed(1) : null; })};
 }
 
 // One same-place camera cut from the picture: the 832x544-shaped part at zoom (1 = the largest such part)
-// around center, as a Blender lens and shift of the solved camera.
+// around center, as a Blender lens and shift of the solved camera (its horizon shift carried into the cut).
 export function lensCut(solved, {width, height}, zoom = 1, center = null) {
   const fit = width / height > STAGE_ASPECT ? [height * STAGE_ASPECT, height] : [width, width / STAGE_ASPECT];
   const z = Math.max(1, Math.min(4, Number(zoom) || 1)), w = fit[0] / z, h = fit[1] / z;
   const cx = center ? center[0] : width / 2, cy = center ? center[1] : height / 2;
   const left = Math.round(Math.max(0, Math.min(width - w, cx - w / 2))), top = Math.round(Math.max(0, Math.min(height - h, cy - h / 2)));
   const mx = left + w / 2, my = top + h / 2;
-  return {zoom: z, crop: [left, top, Math.round(w), Math.round(h)], lens: +(solved.focal / w * 36).toFixed(2), shiftX: +((mx - width / 2) / w).toFixed(4), shiftY: +(-(my - height / 2) / w).toFixed(4)};
+  return {zoom: z, crop: [left, top, Math.round(w), Math.round(h)], lens: +(solved.focal / w * 36).toFixed(2), shiftX: +((mx - width / 2) / w).toFixed(4), shiftY: +((height / 2 + (solved.shift || 0) - my) / w).toFixed(4)};
 }
 
 export function createStage({directory, self, engine, runBlender, script, readAsset, rowOf}) {
@@ -133,7 +146,7 @@ export function createStage({directory, self, engine, runBlender, script, readAs
     const id = randomUUID().slice(0, 8), scale = Math.min(1, 1280 / width), w = Math.round(width * scale), h = Math.round(height * scale);
     const temp = await mkdtemp(join(directory, row.id, 'stage-'));
     try {
-      await writeFile(join(temp, 'camera.json'), JSON.stringify({location: solved.location, heading: solved.heading, pitch: solved.pitch, lens: solved.lens, width: w, height: h, frontOpen: true}));
+      await writeFile(join(temp, 'camera.json'), JSON.stringify({location: solved.location, heading: solved.heading, pitch: 0, lens: solved.lens, shiftY: solved.shiftY, width: w, height: h, frontOpen: true}));
       await blender(['-b', join(model(row.id), 'house.blend'), '--disable-autoexec', '--python-exit-code', '7', '-P', script('./blender-stage.py'), '--', 'overlay', join(temp, 'camera.json'), join(temp, 'clay.png')], signal);
       const clay = await sharp(join(temp, 'clay.png')).ensureAlpha(.5).png().toBuffer();
       await sharp(bytes).resize(w, h).composite([{input: clay}]).png().toFile(join(model(row.id), 'stage-overlay-' + id + '.png'));
@@ -143,8 +156,8 @@ export function createStage({directory, self, engine, runBlender, script, readAs
     await writeFile(join(model(row.id), 'stage-solve-' + id + '.json'), JSON.stringify(record, null, 1));
     return view(record, row);
   }
-  const quality = percent => percent <= 1.5 ? 'good' : percent <= 3 ? 'fair' : 'poor';
-  const view = (record, row) => ({...record, quality: quality(record.camera.percent),
+  const quality = camera => camera.oneWall ? 'unsure' : camera.percent <= 1.5 ? 'good' : camera.percent <= 3 ? 'fair' : 'poor';
+  const view = (record, row) => ({...record, quality: quality(record.camera),
     overlay: '/api/blender-houses/' + row.id + '/stage-overlay-' + record.id + '.png', clay: '/api/blender-houses/' + row.id + '/stage-clay-' + record.id + '.png'});
 
   // The stage cameras of a set and of the versions it was made from (a newer version keeps its own).
