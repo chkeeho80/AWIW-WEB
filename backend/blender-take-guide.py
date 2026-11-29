@@ -118,9 +118,11 @@ for frame in range(scene.frame_start, scene.frame_end + 1):
         side = (m @ bones['upperleg01.L'].head) - (m @ bones['upperleg01.R'].head)
         side.z = 0
         ahead = side.cross(Vector((0, 0, 1))).normalized() if side.length > 1e-4 else Vector((0, 1, 0))
-        front.location = Vector((hips.x, hips.y, feet + half)) + ahead * .2
+        # Only on the chest, set into the pillar's surface: a stripe the pillar's full height stood out
+        # past its narrowing ends like a separate pole and came out as a dark line on the floor (2026-11-29).
+        front.location = Vector((hips.x, hips.y, feet + half + .35 * half)) + ahead * .2
         front.rotation_euler = (0, 0, math.atan2(ahead.y, ahead.x))
-        front.scale = Vector((.03, .07, half * 1.5))
+        front.scale = Vector((.06, .09, half * .4))
         front.keyframe_insert('location', frame=frame)
         front.keyframe_insert('rotation_euler', frame=frame)
         front.keyframe_insert('scale', frame=frame)
