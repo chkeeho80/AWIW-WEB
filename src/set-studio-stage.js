@@ -8,7 +8,7 @@ const KINDS=[['door','문','Doors'],['wall','벽 끝','Wall ends'],['window','�
 export function createStageEditor({e,t,api,fileUrl,signal,repaint,onSaved}){
   let s=null;
   const fresh=setId=>({setId,step:'pick',query:'',results:null,picture:null,points:null,plan:null,planState:'',kind:'door',active:null,pairs:{},solving:false,solve:null,mix:50,
-    name:'',lenses:{wide:true,full:false,mid:true},centers:{},lensPick:null,saving:false,saved:null,error:''});
+    name:'',lenses:{wide:true,full:false,mid:true,tall:false},centers:{},lensPick:null,saving:false,saved:null,error:''});
   const gallery=async params=>{const r=await fetch('/api/gallery/images?'+new URLSearchParams(params),{signal});const d=await r.json().catch(()=>({}));if(!r.ok)throw Error(d.error?.message||String(r.status));return (d.data??d).items||[];};
   const pictureUrl=id=>'/api/gallery/images/'+encodeURIComponent(id)+'/file';
   const thumbUrl=id=>'/api/gallery/images/'+encodeURIComponent(id)+'/thumbnail';
@@ -32,11 +32,11 @@ export function createStageEditor({e,t,api,fileUrl,signal,repaint,onSaved}){
   const paired=()=>Object.keys(s.pairs).length;
   const point=id=>s.points?.find(p=>p.id===Number(id));
   // The 832:544 cuts of the picture for the chosen lenses (blender-stage.mjs lensCut), for drawing them.
-  function cut(zoom,center){
-    const {width:W,height:H}=s.picture,A=832/544,fit=W/H>A?[H*A,H]:[W,W/A],w=fit[0]/zoom,h=fit[1]/zoom,c=center||[W/2,H/2];
+  function cut(zoom,center,tall=false){
+    const {width:W,height:H}=s.picture,A=tall?9/16:832/544,fit=W/H>A?[H*A,H]:[W,W/A],w=fit[0]/zoom,h=fit[1]/zoom,c=center||[W/2,H/2];
     return [Math.max(0,Math.min(W-w,c[0]-w/2)),Math.max(0,Math.min(H-h,c[1]-h/2)),w,h];
   }
-  const LENS=[['wide',1,'넓게','Wide'],['full',1.3,'전신','Full figure'],['mid',1.6,'상반신','Medium']];
+  const LENS=[['wide',1,'넓게','Wide'],['full',1.3,'전신','Full figure'],['mid',1.6,'상반신','Medium'],['tall',1,'세로 9:16','Vertical 9:16']];
 
   // ---------- render ----------
   function render(set){
@@ -84,7 +84,7 @@ export function createStageEditor({e,t,api,fileUrl,signal,repaint,onSaved}){
   function checkView(){
     const v=s.solve,c=v.camera,q={good:t('잘 맞아요','Lines up well'),fair:t('조금 어긋나요','Slightly off'),poor:t('많이 어긋나요 — 점을 다시 확인하세요','Far off — check the points'),unsure:t('확실하지 않아요 — 점이 모두 한 벽에 있어요. 다른 벽이나 문의 점을 하나 더 짝지어 주세요','Unsure — every point is on one wall. Pair one on another wall or a door')}[v.quality];
     const lenses=LENS.filter(([k])=>s.lenses[k]);
-    const boxes=lenses.map(([k,z,ko,en])=>{const [x,y,w,h]=cut(z,s.centers[k]);return '<g class="sg-cut'+(s.lensPick===k?' is-on':'')+'"><rect x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'"/><text x="'+(x+8)+'" y="'+(y+s.picture.width/40)+'" font-size="'+s.picture.width/48+'">'+e(t(ko,en))+'</text></g>';}).join('');
+    const boxes=lenses.map(([k,z,ko,en])=>{const [x,y,w,h]=cut(z,s.centers[k],k==='tall');return '<g class="sg-cut'+(s.lensPick===k?' is-on':'')+'"><rect x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'"/><text x="'+(x+8)+'" y="'+(y+s.picture.width/40)+'" font-size="'+s.picture.width/48+'">'+e(t(ko,en))+'</text></g>';}).join('');
     const mixed='<div class="sg-photo" style="--r:'+(s.picture.width/s.picture.height)+'"><img alt="" src="'+e(pictureUrl(s.picture.id))+'"><img class="sg-clay" alt="" src="'+e(v.clay)+'" style="opacity:'+(s.mix/100)+'"><svg viewBox="0 0 '+s.picture.width+' '+s.picture.height+'" data-sg-photo>'+boxes+'</svg></div>';
     return '<div class="sg-pair"><div class="sg-left">'+mixed+
       '<label class="sg-mix"><span>'+t('사진','Picture')+'</span><input type="range" min="0" max="100" step="1" value="'+s.mix+'" data-sg-mix><span>'+t('덩어리','Clay')+'</span></label>'+
@@ -92,7 +92,7 @@ export function createStageEditor({e,t,api,fileUrl,signal,repaint,onSaved}){
       '<aside class="sg-side"><div class="sg-quality is-'+v.quality+'"><strong>'+e(q)+'</strong><span>'+t('오차','Error')+' '+c.percent+'%</span></div>'+
       '<dl class="ss-kv"><dt>'+t('자리','Place')+'</dt><dd>'+c.location.slice(0,2).map(n=>n.toFixed(2)).join(', ')+' m · '+t('높이','height')+' '+c.location[2].toFixed(2)+' m</dd><dt>'+t('방향','Heading')+'</dt><dd>'+Math.round(c.heading)+'° · '+t('숙임','tilt')+' '+c.pitch.toFixed(1)+'°</dd><dt>'+t('렌즈','Lens')+'</dt><dd>'+c.lens.toFixed(1)+' mm</dd></dl>'+
       '<label class="sh-name"><span>'+t('카메라 이름','Camera name')+'</span><input data-sg-name maxlength="60" value="'+e(s.name)+'" placeholder="'+e(t('예: B · 욕실 문 쪽 (밤)','e.g. B · bathroom door (night)'))+'"></label>'+
-      '<strong>'+t('같은 자리 렌즈','Same-place lenses')+'</strong><div class="rz-chips">'+LENS.map(([k,z,ko,en])=>'<button type="button" class="ss-chip'+(s.lenses[k]?' is-on':'')+(s.lensPick===k?' is-picking':'')+'" data-sg-lens="'+k+'"'+(k==='wide'?' disabled':'')+'>'+e(t(ko,en)+' '+z+'×')+'</button>').join('')+'</div>'+
+      '<strong>'+t('같은 자리 렌즈','Same-place lenses')+'</strong><div class="rz-chips">'+LENS.map(([k,z,ko,en])=>'<button type="button" class="ss-chip'+(s.lenses[k]?' is-on':'')+(s.lensPick===k?' is-picking':'')+'" data-sg-lens="'+k+'"'+(k==='wide'?' disabled':'')+'>'+e(k==='tall'?t(ko,en):t(ko,en)+' '+z+'×')+'</button>').join('')+'</div>'+
       '<p class="sh-note">'+e(t('고른 렌즈마다 카메라가 하나씩 생기고, 사진도 그 범위로 잘라 같이 등록돼요. 이 카메라로 찍는 촬영은 이 사진을 장소 사진으로 써요.','Each lens becomes a camera with its cut of the picture. Shoots from these cameras use the picture as their place picture.'))+'</p>'+
       (s.saved?'<p class="sh-note sh-ok">'+e(t('새 버전에 등록했어요.','Kept in a new version.'))+'</p><button type="button" class="button is-primary" data-sg="open-saved">'+t('새 버전 열기','Open the new version')+'</button>':
         '<div class="sg-actions"><button type="button" class="button" data-sg="back-pair">'+t('점 고치기','Fix the points')+'</button><button type="button" class="button is-primary" data-sg="keep"'+(s.name.trim()&&!s.saving?'':' disabled')+'>'+(s.saving?t('등록하는 중…','Keeping…'):t('무대 사진으로 등록','Keep as a stage'))+'</button></div>')+'</aside></div>';
@@ -112,7 +112,7 @@ export function createStageEditor({e,t,api,fileUrl,signal,repaint,onSaved}){
   }
   async function keep(){
     s.saving=true;s.error='';repaint();
-    const lenses=LENS.filter(([k])=>s.lenses[k]).map(([k,zoom,ko])=>({zoom,...(k==='wide'?{}:{name:ko}),...(s.centers[k]?{center:s.centers[k].map(n=>+n.toFixed(1))}:{})}));
+    const lenses=LENS.filter(([k])=>s.lenses[k]).map(([k,zoom,ko])=>({zoom,...(k==='tall'?{tall:true,name:'세로'}:k==='wide'?{}:{name:ko}),...(s.centers[k]?{center:s.centers[k].map(n=>+n.toFixed(1))}:{})}));
     try{
       let st=await api('/'+encodeURIComponent(s.setId)+'/stage',signal,{op:'keep',solveId:s.solve.id,name:s.name.trim(),lenses});
       for(let i=0;i<240&&st.saving?.running;i+=1){await new Promise(r=>setTimeout(r,2500));st=await api('/'+encodeURIComponent(s.setId)+'/stage',signal);}

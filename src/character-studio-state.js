@@ -68,21 +68,7 @@ const defaults = { gender: 'male', age: '22', heritage: 'korean', height: '180',
 const fields = APPEARANCE_GROUPS.flatMap(group => group.fields);
 const plain = value => value !== null && typeof value === 'object' && !Array.isArray(value) && [Object.prototype, null].includes(Object.getPrototypeOf(value));
 const identifier = value => typeof value === 'string' && /^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/.test(value);
-export const CHARACTER_PLACE_LIMIT = 12, CHARACTER_PLACE_PICTURES = 4;
 const placeText = (value, limit) => typeof value === 'string' ? value.replace(/[\0]+/g, '').replace(/[\r\n]+/g, ' ').trim().slice(0, limit) : '';
-export function characterPlaces(value) {
-  const seen = new Set();
-  return (Array.isArray(value) ? value : []).filter(row => row && typeof row === 'object' && identifier(row.id) && placeText(row.name, 80) && !seen.has(row.id) && seen.add(row.id)).slice(0, CHARACTER_PLACE_LIMIT)
-    .map(row => ({ id: row.id, name: placeText(row.name, 80), note: placeText(row.note, 600),
-      pictures: placePictures(row.pictures),
-      // Earlier versions of the place (what it held before it was replaced or refined), newest first, to go back to.
-      ...(Array.isArray(row.history) && row.history.length ? { history: row.history.filter(item => item && typeof item === 'object').slice(0, CHARACTER_PLACE_HISTORY).map(item => ({ at: placeText(item.at, 40), pictures: placePictures(item.pictures) })).filter(item => item.pictures.length) } : {}),
-      ...(row.archived === true ? { archived: true } : {}) }))
-    .filter(row => row.pictures.length); }
-// A place picture is kept wide (16:9, large): the picture of the place. Its upright parts ("tall", 9:16) are cut from it — a short
-// takes those — each with where in it it lies (box: x, y, w, h as parts of the wide one) and what it shows. "source" is the
-// picture it was made from when that was not wide (an upright photo widened by drawing on to its sides).
-export const CHARACTER_PLACE_TALL = 6, CHARACTER_PLACE_HISTORY = 6;
 // Scene outfits: what this person wears in a given scene ("a white towel around the waist, wet hair, barefoot"), each with a
 // full-body picture of them in it made from their approved full-body view. The base views stay in swimwear; a shoot or a
 // realization picks an outfit so the video model dresses them from that picture. "tries" keeps the earlier takes to go back to;
@@ -97,11 +83,6 @@ export function characterOutfits(value) {
         tries: (Array.isArray(row.tries) ? row.tries : []).map(outfitPicture).filter(Boolean).slice(-CHARACTER_OUTFIT_TRIES),
         ...(pending ? { pending: { requestId: pending.requestId, environmentId: pending.environmentId, status: placeText(pending.status, 20) || 'running', ...(identifier(pending.nativeId) ? { nativeId: pending.nativeId } : {}), ...(identifier(pending.promptId) ? { promptId: pending.promptId } : {}), ...(placeText(pending.error, 300) ? { error: placeText(pending.error, 300) } : {}), ...(Number.isInteger(pending.attempt) && pending.attempt > 0 ? { attempt: Math.min(pending.attempt, 9) } : {}), ...(Number.isInteger(pending.since) && pending.since >= 0 ? { since: pending.since } : {}), ...(pending.auto === false ? { auto: false } : {}), createdAt: placeText(pending.createdAt, 40) } } : {}),
         createdAt: placeText(row.createdAt, 40) }; }); }
-function placePictures(value) {
-  const box = item => Array.isArray(item) && item.length === 4 && item.every(number => Number.isFinite(number) && number >= 0 && number <= 1) ? item.map(number => Math.round(number * 10000) / 10000) : null;
-  return (Array.isArray(value) ? value : []).filter(item => item && typeof item === 'object' && identifier(item.assetId)).slice(0, CHARACTER_PLACE_PICTURES).map(item => ({ assetId: item.assetId,
-    ...(placeText(item.view, 60) ? { view: placeText(item.view, 60) } : {}), ...(identifier(item.source) ? { source: item.source } : {}),
-    ...(Array.isArray(item.tall) && item.tall.length ? { tall: item.tall.filter(row => row && typeof row === 'object' && identifier(row.assetId)).slice(0, CHARACTER_PLACE_TALL).map(row => ({ assetId: row.assetId, ...(placeText(row.label, 60) ? { label: placeText(row.label, 60) } : {}), ...(box(row.box) ? { box: box(row.box) } : {}) })) } : {}) })); }
 const clone = value => JSON.parse(JSON.stringify(value));
 const MAX_BYTES = 4 * 1024 * 1024;
 const MAX_ITEMS = 64;
@@ -347,10 +328,6 @@ export function normalizeCharacterDraft(value = {}) {
     ...(typeof value.voiceId === 'string' && /^[a-z0-9][a-z0-9-]{0,79}$/.test(value.voiceId) ? { voiceId: value.voiceId } : {}),
     // Their own recorded voice sample, kept by the canvas (a few seconds of them speaking): what it says, and since when.
     ...(value.voice && typeof value.voice === 'object' && !Array.isArray(value.voice) && typeof value.voice.savedAt === 'string' && Number.isFinite(Date.parse(value.voice.savedAt)) ? { voice: { text: placeText(value.voice.text, 300), savedAt: value.voice.savedAt } } : {}),
-    // The character's own places (their home, their kitchen …): kept once chosen, so every video of theirs happens in the
-    // same rooms. Each has a name, a few pictures and a fixed description of what is true there ("a two-burner induction hob,
-    // no gas; a black frying pan; a wooden board") — what a picture alone does not hold.
-    ...(characterPlaces(value.places).length ? { places: characterPlaces(value.places) } : {}),
     ...(characterOutfits(value.outfits).length ? { outfits: characterOutfits(value.outfits) } : {}),
     ...(referencePromptHistory ? { referencePromptHistory } : {}),
     ...(versionEdit !== undefined ? { versionEdit: { role: versionEdit.role, prompt: versionEdit.prompt } } : {}),
@@ -448,7 +425,7 @@ function collection(value, strict = false) {
   if (strict && Object.keys(value).some(key => !['items', 'activeId', 'openIds'].includes(key))) throw fail('Unknown collection field.');
   const items = value.items.map(item => {
     if (strict) {
-      if (!plain(item) || Object.keys(item).some(key => !['version', 'id', 'name', 'appearance', 'environmentId', 'candidateRecipeId', 'candidatePrompt', 'candidates', 'canonicalId', 'references', 'referenceHistory', 'generation', 'referenceGeneration', 'referencePrompts', 'referencePromptHistory', 'jobs', 'updatedAt', 'saveKind', 'savedAt', 'deletedAt', 'purgedAt', 'lifecycleVersion', 'parentId', 'sourceAssetIds', 'referenceBatch', 'versionEdit', 'covers', 'coverId', 'wear', 'voiceId', 'voice', 'places', 'outfits'].includes(key))) throw fail('Unknown character field.');
+      if (!plain(item) || Object.keys(item).some(key => !['version', 'id', 'name', 'appearance', 'environmentId', 'candidateRecipeId', 'candidatePrompt', 'candidates', 'canonicalId', 'references', 'referenceHistory', 'generation', 'referenceGeneration', 'referencePrompts', 'referencePromptHistory', 'jobs', 'updatedAt', 'saveKind', 'savedAt', 'deletedAt', 'purgedAt', 'lifecycleVersion', 'parentId', 'sourceAssetIds', 'referenceBatch', 'versionEdit', 'covers', 'coverId', 'wear', 'voiceId', 'voice', 'places', 'outfits'].includes(key) /* places: kept on characters before 2026-11-29, read and dropped */)) throw fail('Unknown character field.');
       if (item.version !== 1 || !identifier(item.id)) throw fail('Invalid saved character identity.');
       if (!characterIsPurged(item)) appearance(item.appearance, true);
     }

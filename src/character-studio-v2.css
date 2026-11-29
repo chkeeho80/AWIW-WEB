@@ -464,12 +464,6 @@
 :root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-use-wide {grid-column:1/-1;}
 :root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-use-card audio {width:100%;height:36px;}
 :root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-voice-text {font-size:12.5px;color:var(--ink-soft,inherit);}
-:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-place-grid {display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:16px;}
-:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-place {display:grid;gap:6px;align-content:start;}
-:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-place-pictures {display:flex;gap:4px;}
-:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-place-pictures img {flex:1;min-width:0;aspect-ratio:3/4;object-fit:cover;border:1px solid var(--line);border-radius:8px;}
-:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-place input[type=text] {width:100%;padding:6px 9px;border:1px solid var(--line);border-radius:8px;background:transparent;color:inherit;font:inherit;font-weight:600;}
-:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-place textarea {font-size:12px;}
 /* A character's angle set and head-turn videos, in the Use step. */
 .character-studio .cs-angle-row { display:grid; grid-template-columns:repeat(11, minmax(0, 1fr)); gap:6px; }
 .character-studio .cs-angle-row figure { margin:0; display:grid; gap:3px; }
@@ -480,29 +474,6 @@
 .character-studio .cs-angle-actions { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-top:8px; }
 .character-studio .cs-angle-actions .is-bad { color:#ff7a7a; }
 
-:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-place-wide {position:relative;border:1px solid var(--line);border-radius:8px;overflow:hidden;aspect-ratio:16/9;}
-:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-place-wide img {display:block;width:100%;height:100%;object-fit:cover;}
-:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-place-wide.is-picking {cursor:crosshair;outline:2px solid var(--accent,#d6a536);outline-offset:1px;}
-:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-place-box {position:absolute;top:0;bottom:0;border:2px solid rgba(255,255,255,.85);box-shadow:0 0 0 1px rgba(0,0,0,.35);border-radius:4px;pointer-events:none;}
-:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-place-box b {position:absolute;left:4px;bottom:4px;padding:1px 6px;border-radius:999px;background:rgba(0,0,0,.6);color:#fff;font-size:11px;font-weight:600;}
-:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-place-guide {position:absolute;top:0;bottom:0;width:31.64%;border:2px dashed var(--accent,#d6a536);background:rgba(214,165,54,.12);pointer-events:none;display:none;}
-:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-place-wide.is-picking:hover .cs-place-guide {display:block;}
-:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-place-tall {display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,120px));gap:8px;}
-:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-place-tall figure {margin:0;display:grid;gap:3px;}
-:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-place-tall img {width:100%;aspect-ratio:9/16;object-fit:cover;border:1px solid var(--line);border-radius:6px;}
-:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-place-tall figcaption {display:flex;align-items:center;justify-content:space-between;gap:4px;font-size:11px;white-space:nowrap;}
-:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-place-actions {display:flex;flex-wrap:wrap;gap:6px;}
-:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-place .button.is-small, .cs-place-store .button.is-small {padding:2px 8px;min-height:0;font-size:11px;}
-:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-place-picking {display:flex;align-items:center;gap:8px;font-size:12px;margin:0;}
-:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-place-history {display:grid;gap:6px;padding:8px;border:1px solid var(--line);border-radius:8px;}
-:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-place-version {display:grid;grid-template-columns:1fr auto;gap:4px 8px;align-items:center;}
-:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-place-version > div {grid-column:1/-1;display:flex;gap:4px;}
-:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-place-version img {height:54px;border-radius:4px;border:1px solid var(--line);}
-:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-place-store {margin-top:10px;}
-:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-place-store summary {cursor:pointer;font-size:12px;}
-:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-place-stored {display:flex;align-items:center;gap:8px;margin-top:6px;font-size:12px;}
-:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-place-stored img {height:40px;border-radius:4px;}
-:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-place-stored span {flex:1;}
 /* Scene outfits: one card per outfit (picture, name, what they wear, earlier takes, actions) and the new-outfit form. */
 :root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-outfit-grid {display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:12px;}
 :root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-outfit {display:flex;flex-direction:column;gap:6px;padding:8px;border:1px solid var(--line);border-radius:12px;background:var(--surface);}

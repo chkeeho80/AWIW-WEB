@@ -4,8 +4,8 @@
 // story's own, the app's people it may cast, and — for a scene — the scene before it, what that left and the scene after.
 const plain = value => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 const short = (value, max) => typeof value === 'string' ? value.slice(0, max) : '';
-export const AI_FIELDS = ['title', 'working', 'genres', 'ratio', 'minutes', 'logline', 'intent', 'tags', 'kinds', 'devices', 'cast', 'places', 'needs', 'rules', 'episodes'];
-export const SCENE_PARTS = ['title', 'line', 'beats', 'situation', 'carryIn', 'setup', 'flow', 'lines', 'memo', 'carryOut', 'devices'];
+export const AI_FIELDS = ['title', 'working', 'genres', 'ratio', 'minutes', 'logline', 'intent', 'tags', 'kinds', 'devices', 'cast', 'stages', 'needs', 'rules', 'episodes'];
+export const SCENE_PARTS = ['title', 'line', 'beats', 'situation', 'carryIn', 'setup', 'place', 'flow', 'lines', 'memo', 'carryOut', 'devices'];
 
 // What the AI is shown of the story: everything it is made of, not how it got there.
 export function storyBrief(story) {
@@ -20,7 +20,7 @@ const FORMATS = `Field values (each change gives the WHOLE new value of its fiel
   [{ "id": keep the id of a device you keep (omit for a new one), "kind": a kind key, "title", "line": what it is, "points": [string], "state": "ready"|"live"|"used", "planned": where it will be used (e.g. "3화"), "reveal": for a secret, when it comes out }].
   The list is complete: a device you leave out is removed.
 - cast: [{ "characterId": an id from PEOPLE, "role", "want", "hide", "speech", "bond": how this person is tied to each of the others — who they are to each other, how long they have known each other, what each calls the other and how politely they speak (e.g. Korean 형/반말/존댓말) }]. Cast only people from PEOPLE.
-- places: [{ "characterId", "placeId" }] — only places PEOPLE list. needs: places still to be made: [{ "name", "by": when it is needed }].
+- stages: the places the story keeps coming back to (a home, an office): [{ "id": keep the id of a stage you keep (omit for a new one), "name", "setId": a setId from PLACES only, "note": its mood and light in a line }]. A place is no one's own: any person can be in any stage. needs: stages still to be made (a place the story needs that PLACES has not): [{ "name", "by": when it is needed }].
 - rules: this story's own directing rules (not the common ones): [string].
 - episodes: [{ "id": keep the id of an episode you keep, "title", "line": what happens in a line, "scenes": [{ "id": keep the id of a scene you keep, "title", "line", "beats": [tag keys] }] }].
   The list is complete. A scene that is being made or has its canvas is kept even if you leave it out.`;
@@ -33,6 +33,8 @@ const SCENE_FORMAT = `The scene's parts (give only the parts you change; each is
 - situation: where we are and what is going on as it starts (a few sentences).
 - carryIn: only for the very first scene of the story — the state it starts from: [{ "k": label, "v": what }].
 - setup: who · where · when · clothes: [{ "k": "장소" | a person's name | "시간" | …, "v": what }].
+- place: where it is shot: { "stageId": a stage id of the story, "cameras": [the names of that stage's cameras the scene is seen from] }, or { "once": a place seen only this once, in a line }.
+  A stage is filmed only from its cameras (each is a picture of the room from one side): write the actions so they are seen from those sides — who comes in from where, who sits where — and a shot from where no camera stands (behind someone, from the far side) is one cut marked once in its text.
 - flow: the cuts in order: [{ "text": what happens in this cut (what we see and hear, in a sentence), "tag": a tag key or "", "secs": seconds }].
   A cut is one shot the video engine makes: 4 to 12 seconds, one clear action, two or three people at most, close shots.
   The cuts together should come to about SCENE_SECONDS seconds.
@@ -41,14 +43,16 @@ const SCENE_FORMAT = `The scene's parts (give only the parts you change; each is
   the time, props, the mood, the last frame): [{ "k", "v" }].
 - devices: the story devices it uses: [{ "id": a device id, "use": "use" | "hint" (a secret only hinted at) | "reveal" (a secret coming out) }].`;
 
-export function storyAiPrompt({ story, common = [], people = [], scope = 'story', sceneId = '', text = '' }) {
+export function storyAiPrompt({ story, common = [], people = [], places = [], scope = 'story', sceneId = '', text = '' }) {
   const brief = storyBrief(story), all = story.episodes.flatMap(episode => episode.scenes.map((scene, i) => ({ episode, scene, i })));
   const at = all.findIndex(row => row.scene.id === sceneId), here = all[at], before = all[at - 1], after = all[at + 1];
   const parts = [
     'You help a person write the bible of a long drama made with AI video — a story made one short scene at a time. You are its writer and director.',
     'You never change the story yourself: you answer with changes, and the person applies the ones they want. Write everything the viewer sees or hears in the story\'s own language (Korean when it is Korean).',
     `COMMON RULES (what the video engine can and cannot make — hold to them in everything you propose):\n${common.map(row => '- ' + row).join('\n') || '- (none)'}`,
-    `PEOPLE (the app's characters you may cast, with their places):\n${JSON.stringify(people)}`,
+    `PEOPLE (the app's characters you may cast):\n${JSON.stringify(people)}`,
+    `PLACES (Set studio places with their stage cameras, for the story's stages):\n${JSON.stringify(places)}`,
+    `THE STORY'S STAGES WITH THEIR CAMERAS:\n${JSON.stringify((story.stages || []).map(stage => ({ ...stage, cameras: places.find(place => place.setId === stage.setId)?.cameras || [] })))}`,
     `THE STORY NOW:\n${JSON.stringify(brief)}`,
   ];
   if (scope === 'scene' && here) {

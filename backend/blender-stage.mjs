@@ -15,7 +15,10 @@ const fail = (status, message) => Object.assign(new Error(message), {statusCode:
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 // The take cameras film 832x544 (PLATE in blender-houses.mjs): every stage camera is a cut of that shape.
 export const STAGE_ASPECT = 832 / 544;
-const LENSES = [{key: 'wide', zoom: 1, ko: '넓게', en: 'Wide'}, {key: 'full', zoom: 1.3, ko: '전신', en: 'Full figure'}, {key: 'mid', zoom: 1.6, ko: '상반신', en: 'Medium'}];
+// tall: an upright 9:16 cut for a short, from the same picture (the character places' upright parts, moved here on 2026-11-29). The
+// shoots film 832x544, so an upright camera gives its picture to stills and shorts, not to a realization.
+const LENSES = [{key: 'wide', zoom: 1, ko: '넓게', en: 'Wide'}, {key: 'full', zoom: 1.3, ko: '전신', en: 'Full figure'}, {key: 'mid', zoom: 1.6, ko: '상반신', en: 'Medium'}, {key: 'tall', zoom: 1, tall: true, ko: '세로 9:16', en: 'Vertical 9:16'}];
+export const TALL_ASPECT = 9 / 16;
 
 // A level camera's view of world points (verticals stay vertical, as interior pictures and AI renders keep
 // them): the horizon sits shift pixels below the middle of the picture (a lens shift, not a tilt: the A night
@@ -87,13 +90,13 @@ export function solveCamera(pairs, {width, height, bounds}) {
 
 // One same-place camera cut from the picture: the 832x544-shaped part at zoom (1 = the largest such part)
 // around center, as a Blender lens and shift of the solved camera (its horizon shift carried into the cut).
-export function lensCut(solved, {width, height}, zoom = 1, center = null) {
-  const fit = width / height > STAGE_ASPECT ? [height * STAGE_ASPECT, height] : [width, width / STAGE_ASPECT];
+export function lensCut(solved, {width, height}, zoom = 1, center = null, tall = false) {
+  const aspect = tall ? TALL_ASPECT : STAGE_ASPECT, fit = width / height > aspect ? [height * aspect, height] : [width, width / aspect];
   const z = Math.max(1, Math.min(4, Number(zoom) || 1)), w = fit[0] / z, h = fit[1] / z;
   const cx = center ? center[0] : width / 2, cy = center ? center[1] : height / 2;
   const left = Math.round(Math.max(0, Math.min(width - w, cx - w / 2))), top = Math.round(Math.max(0, Math.min(height - h, cy - h / 2)));
   const mx = left + w / 2, my = top + h / 2;
-  return {zoom: z, crop: [left, top, Math.round(w), Math.round(h)], lens: +(solved.focal / w * 36).toFixed(2), shiftX: +((mx - width / 2) / w).toFixed(4), shiftY: +((height / 2 + (solved.shift || 0) - my) / w).toFixed(4)};
+  return {zoom: z, ...(tall ? {tall: true} : {}), crop: [left, top, Math.round(w), Math.round(h)], lens: +(solved.focal / w * 36).toFixed(2), shiftX: +((mx - width / 2) / w).toFixed(4), shiftY: +((height / 2 + (solved.shift || 0) - my) / w).toFixed(4)};
 }
 
 export function createStage({directory, self, engine, runBlender, script, readAsset, rowOf}) {
@@ -179,9 +182,9 @@ export function createStage({directory, self, engine, runBlender, script, readAs
     if (!name) throw fail(400, 'Name the camera.');
     const asked = Array.isArray(body.lenses) && body.lenses.length ? body.lenses.slice(0, 6) : [{zoom: 1}];
     const cuts = asked.map((l, i) => {
-      const cut = lensCut(record.camera, record, l.zoom, Array.isArray(l.center) && l.center.length === 2 ? l.center.map(Number) : null);
-      const named = typeof l.name === 'string' && l.name.trim() ? l.name.trim().slice(0, 40) : (LENSES.find(k => k.zoom === cut.zoom)?.ko || cut.zoom + '배');
-      return {...cut, camera: i === 0 && cut.zoom === 1 && !l.name ? name : name + ' · ' + named};
+      const cut = lensCut(record.camera, record, l.zoom, Array.isArray(l.center) && l.center.length === 2 ? l.center.map(Number) : null, l.tall === true);
+      const named = typeof l.name === 'string' && l.name.trim() ? l.name.trim().slice(0, 40) : cut.tall ? '세로' + (cut.zoom > 1 ? ' ' + cut.zoom + '배' : '') : (LENSES.find(k => !k.tall && k.zoom === cut.zoom)?.ko || cut.zoom + '배');
+      return {...cut, camera: i === 0 && cut.zoom === 1 && !cut.tall && !l.name ? name : name + ' · ' + named};
     });
     if (new Set(cuts.map(c => c.camera)).size !== cuts.length) throw fail(400, 'Give each lens its own name.');
     if (saving.get(row.id)?.running) throw fail(409, 'A stage camera is being saved for this set.');
@@ -204,9 +207,9 @@ export function createStage({directory, self, engine, runBlender, script, readAs
         const {sharp, bytes} = await picture(record.pictureAssetId), entries = {};
         for (const c of cuts) {
           const file = 'stage-' + createHash('sha1').update(made.id + c.camera).digest('hex').slice(0, 8) + '.png';
-          const [left, top, width, height] = c.crop, out = Math.min(width, 1664);
-          await sharp(bytes).extract({left, top, width, height}).resize(out, Math.round(out / STAGE_ASPECT), {fit: 'fill'}).png().toFile(join(model(made.id), file));
-          entries[c.camera] = {file, pictureAssetId: record.pictureAssetId, solveId: record.id, fromSet: row.id, zoom: c.zoom, crop: c.crop, lens: c.lens, shiftX: c.shiftX, shiftY: c.shiftY,
+          const [left, top, width, height] = c.crop, out = Math.min(width, c.tall ? 1080 : 1664);
+          await sharp(bytes).extract({left, top, width, height}).resize(out, Math.round(out / (c.tall ? TALL_ASPECT : STAGE_ASPECT)), {fit: 'fill'}).png().toFile(join(model(made.id), file));
+          entries[c.camera] = {file, pictureAssetId: record.pictureAssetId, solveId: record.id, fromSet: row.id, zoom: c.zoom, ...(c.tall ? {tall: true} : {}), crop: c.crop, lens: c.lens, shiftX: c.shiftX, shiftY: c.shiftY,
             location: record.camera.location, heading: record.camera.heading, pitch: record.camera.pitch, percent: record.camera.percent, keptAt: new Date().toISOString()};
         }
         await mkdir(model(made.id), {recursive: true});

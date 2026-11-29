@@ -403,3 +403,7 @@ button.ds-sc { cursor:pointer; } button.ds-sc:hover { color:var(--ds-ink); backg
 .ds-where-pic b { position:absolute; left:5px; top:4px; display:grid; place-items:center; width:18px; height:18px; border-radius:50%; background:#FBBF24; color:#1a1300; font-size:11px; }
 .ds-where-spot input:checked + .ds-where-pic { box-shadow:0 0 0 2px var(--ds-accent); }
 .ds-where-spot input:focus-visible + .ds-where-pic { outline:2px solid var(--ds-accent); outline-offset:2px; }
+/* The story's stages (Set studio places): one row each, name · place · mood and light. */
+.ds-stage-rows { display: grid; gap: 8px; margin: 8px 0 12px; }
+.ds-stage-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) minmax(0, 1.6fr); gap: 8px; }
+@media (max-width: 900px) { .ds-stage-row { grid-template-columns: 1fr; } }
