@@ -116,18 +116,21 @@ seated = tall[-1]
 sit_end = next((k for k, h in enumerate(tall) if h <= seated + .02), None)
 flow = None
 if cruise and sit_end is not None and sit_end >= len(DROP) + 8 and tall[0] - seated > .25:
-    sit_start = sit_end - len(DROP) + 1
-    arrive = sit_start - 4
-    stop = max((k for k in range(sit_start) if speed[k] > .5 * cruise), default=None)
+    # He walks from the first frame and sits as soon as he arrives, then stays seated: the stand-in's own
+    # sit time is not kept (keeping it left the pillar waiting off screen for 1.5 s before setting off).
+    stop = max((k for k in range(sit_end - len(DROP) + 1) if speed[k] > .5 * cruise), default=None)
     if stop is not None:
         path = track[:stop + 1] + [track[sit_end]]
         run = [0.0]
         for p, q in zip(path, path[1:]):
             run.append(run[-1] + (q - p).length)
         total = run[-1]
-        need = total / cruise + 10                 # a 20-frame ease-out at half speed on average
-        pace = cruise if need <= arrive else total / max(12.0, arrive - 10)
-        start = max(0.0, arrive - (total / pace + 10))
+        last = len(frames) - len(DROP) - 12        # room to sit and be seated a moment before the end
+        pace = max(cruise / fps, total / max(12.0, last - 14))   # metres per frame
+        start = 0.0
+        arrive = int(round(total / pace + 10))     # a 20-frame ease-out at half speed on average
+        sit_start = arrive + 4
+        sit_end = sit_start + len(DROP) - 1
         def along(d):
             for i in range(1, len(run)):
                 if run[i] >= d:
