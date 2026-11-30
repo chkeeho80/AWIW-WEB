@@ -10,6 +10,7 @@
 import {readFile, writeFile, mkdir, copyFile, mkdtemp, rm} from 'node:fs/promises';
 import {join} from 'node:path';
 import {randomUUID, createHash} from 'node:crypto';
+import {createSpins} from './blender-spin.mjs';
 
 const fail = (status, message) => Object.assign(new Error(message), {statusCode: status});
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -99,7 +100,7 @@ export function lensCut(solved, {width, height}, zoom = 1, center = null, tall =
   return {zoom: z, ...(tall ? {tall: true} : {}), crop: [left, top, Math.round(w), Math.round(h)], lens: +(solved.focal / w * 36).toFixed(2), shiftX: +((mx - width / 2 - (solved.offsetX || 0)) / w).toFixed(4), shiftY: +((height / 2 + (solved.shift || 0) - my) / w).toFixed(4)};
 }
 
-export function createStage({directory, self, engine, runBlender, script, readAsset, rowOf}) {
+export function createStage({directory, self, engine, runBlender, script, readAsset, rowOf, spin = {}}) {
   const model = id => join(directory, id, 'model');
   const read = async path => { try { return JSON.parse(await readFile(path, 'utf8')); } catch { return null; } };
   const saving = new Map();
@@ -254,11 +255,15 @@ export function createStage({directory, self, engine, runBlender, script, readAs
       cameras: Object.entries(all).map(([name, e]) => ({name, ...e, url: '/api/blender-houses/' + e.setId + '/' + e.file}))};
   }
 
+  // Spins of the place (blender-spin.mjs): a frame of one is a picture to make a stage camera from.
+  const spins = createSpins({directory, model, cameras, blender, script, readAsset, ...spin});
+
   async function handle(row, {method, body = {}, query, signal}) {
     if (!row.model || ['actor', 'actor-take'].includes(row.interior)) throw fail(400, 'Choose a finished set.');
     if (method === 'GET') {
       const view = query?.get?.('view');
       if (view === 'points') return {data: {setId: row.id, points: await points(row, signal)}};
+      if (view === 'spins') return {data: {setId: row.id, spins: await spins.list(row.id)}};
       return {data: await stateOf(row)};
     }
     if (method !== 'POST') throw fail(405, 'Use GET or POST.');
@@ -267,7 +272,9 @@ export function createStage({directory, self, engine, runBlender, script, readAs
     if (body.op === 'solve') return {data: await solve(row, body, signal)};
     if (body.op === 'keep') return keep(row, body);
     if (body.op === 'adopt') return {data: await adopt(row, body, signal)};
-    throw fail(400, 'Choose points, grid, solve, adopt or keep.');
+    if (body.op === 'spin') return {status: 202, data: await spins.start(row, body)};
+    if (body.op === 'spin-pick') return {data: await spins.pick(row, body)};
+    throw fail(400, 'Choose points, grid, solve, adopt, keep, spin or spin-pick.');
   }
 
   // The stage picture of a take's camera, when its set has one (blender-place.mjs uses it unless one is kept).

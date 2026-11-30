@@ -2894,6 +2894,13 @@ export async function createDirectorCanvas({ blenderHouse = null, lipsync = null
       await stageCard(r.overlay.split('/').pop(),'무대 카메라 겹쳐 보기 · 세트 카메라 '+r.camera.adopted);
       return 'solve '+r.id+' · adopted from the set camera '+r.camera.adopted+' · camera at '+r.camera.location.join(',')+' heading '+r.camera.heading+' lens '+r.camera.lens+' mm. The clay laid over the picture is on the board: look at it with see; when walls and doors meet, keep it with stage-keep {solveId '+r.id+'}.';
     }
+    // A spin of the place (blender-spin.mjs): a direction it has no stage camera for, drawn as the same room, picked as a picture.
+    if(action.action==='stage-spin'){const r=(await call('/'+id+'/stage','POST',{op:'spin',camera:String(action.camera||'').slice(0,120)})).data;
+      return 'spin '+r.id+' started from the stage camera '+r.camera+' (3 to 5 minutes). Read it with stage-spins; when it is done, pick the frame of the direction the scene needs with stage-spin-pick.';}
+    if(action.action==='stage-spins'){const r=(await call('/'+id+'/stage','GET',{},{view:'spins'})).data;
+      return (r.spins||[]).map(x=>'spin '+x.id+' · from '+x.camera+' · '+x.state+(x.error?' · '+x.error:'')+(x.frames?' · frames '+x.frames.map(f=>f.frame).join(','):'')).join(String.fromCharCode(10))||'This place has no spins yet.';}
+    if(action.action==='stage-spin-pick'){const r=(await call('/'+id+'/stage','POST',{op:'spin-pick',spinId:String(action.spinId||''),frame:Number(action.frame)})).data;
+      return 'frame '+r.frame+' of spin '+r.spinId+' is in Assets as picture '+r.pictureAssetId+' (832x544). Solve a camera from it like any picture: stage-grid, stage-solve, stage-keep.';}
     if(action.action==='stage-keep'){
       const lenses=Array.isArray(action.lenses)?action.lenses.slice(0,6).map(l=>({zoom:Number(l?.zoom)||1,...(l?.tall===true?{tall:true}:{}),...(typeof l?.name==='string'&&l.name.trim()?{name:l.name.trim().slice(0,40)}:{}),...(Array.isArray(l?.center)&&l.center.length===2?{center:l.center.map(Number)}:{})})):undefined;
       const st=(await call('/'+id+'/stage','POST',{op:'keep',solveId:action.solveId,name:action.name,...(lenses?{lenses}:{})})).data;

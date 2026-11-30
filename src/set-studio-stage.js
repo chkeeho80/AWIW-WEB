@@ -8,7 +8,7 @@ const KINDS=[['door','문','Doors'],['wall','벽 끝','Wall ends'],['window','�
 export function createStageEditor({e,t,api,fileUrl,signal,repaint,onSaved}){
   let s=null;
   const fresh=setId=>({setId,step:'pick',query:'',results:null,picture:null,points:null,plan:null,planState:'',kind:'door',active:null,pairs:{},solving:false,solve:null,mix:50,adoptName:'',
-    name:'',lenses:{wide:true,full:false,mid:true,tall:false},centers:{},lensPick:null,saving:false,saved:null,error:''});
+    name:'',lenses:{wide:true,full:false,mid:true,tall:false},centers:{},lensPick:null,saving:false,saved:null,error:'',cameras:[],spins:null,spinCamera:'',spinning:false,picking:''});
   const gallery=async params=>{const r=await fetch('/api/gallery/images?'+new URLSearchParams(params),{signal});const d=await r.json().catch(()=>({}));if(!r.ok)throw Error(d.error?.message||String(r.status));return (d.data??d).items||[];};
   const pictureUrl=id=>'/api/gallery/images/'+encodeURIComponent(id)+'/file';
   const thumbUrl=id=>'/api/gallery/images/'+encodeURIComponent(id)+'/thumbnail';
@@ -17,12 +17,50 @@ export function createStageEditor({e,t,api,fileUrl,signal,repaint,onSaved}){
   async function open(setId){
     s=fresh(setId);repaint();
     search().catch(fail);
+    spinsLoad().catch(fail);
     try{const d=await api('/'+encodeURIComponent(setId)+'/stage?view=points',signal);s.points=d.points;repaint();}catch(err){fail(err);}
     try{
       let plan=await api('/'+encodeURIComponent(setId)+'/plan',signal);
       if(!plan.ready){s.planState='drawing';repaint();await api('/'+encodeURIComponent(setId)+'/plan',signal,{});for(let i=0;i<60&&!plan.ready;i+=1){await new Promise(r=>setTimeout(r,1500));plan=await api('/'+encodeURIComponent(setId)+'/plan',signal);}}
       s.plan=plan.plan;s.planState=plan.ready?'ready':'error';repaint();
     }catch(err){s.planState='error';fail(err);}
+  }
+  // Spins of the place (blender-spin.mjs): from a stage camera the video model turns a full circle, all of it one room; a frame
+  // of it is the picture a new stage camera is made from, in the same steps as any picture.
+  async function spinsLoad(){
+    const st=await api('/'+encodeURIComponent(s.setId)+'/stage',signal);
+    s.cameras=(st.cameras||[]).filter(c=>!c.tall&&(c.zoom||1)===1&&Array.isArray(c.location)).map(c=>c.name);
+    if(!s.spinCamera||!s.cameras.includes(s.spinCamera))s.spinCamera=s.cameras[0]||'';
+    await spinsPoll();
+  }
+  async function spinsPoll(){
+    for(let i=0;i<400&&s&&!signal.aborted;i+=1){
+      const setId=s.setId,d=await api('/'+encodeURIComponent(setId)+'/stage?view=spins',signal);if(!s||s.setId!==setId)return;
+      s.spins=d.spins||[];repaint();
+      if(!s.spins.some(r=>r.state==='guide'||r.state==='generating'))return;
+      await new Promise(r=>setTimeout(r,5000));
+    }
+  }
+  async function spinStart(){
+    s.spinning=true;s.error='';repaint();
+    try{await api('/'+encodeURIComponent(s.setId)+'/stage',signal,{op:'spin',camera:s.spinCamera});await spinsPoll();}catch(err){fail(err);}finally{if(s){s.spinning=false;repaint();}}
+  }
+  async function spinPick(spinId,frame){
+    s.picking=spinId+':'+frame;s.error='';repaint();
+    try{const d=await api('/'+encodeURIComponent(s.setId)+'/stage',signal,{op:'spin-pick',spinId,frame});s.picture={id:d.pictureAssetId,width:d.width,height:d.height};s.step='pair';s.pairs={};s.solve=null;}
+    catch(err){fail(err);}finally{if(s){s.picking='';repaint();}}
+  }
+  function spinView(){
+    const busy=(s.spins||[]).some(r=>r.state==='guide'||r.state==='generating');
+    const rows=(s.spins||[]).map(r=>{
+      const head='<div class="sg-spin-h"><b>'+e(r.camera)+'</b><small>'+e(new Date(r.createdAt).toLocaleString())+'</small></div>';
+      if(r.state==='done')return '<div class="sg-spin-row">'+head+'<video class="sg-spin-video" src="'+e(r.url)+'" controls muted loop playsinline preload="metadata"></video><p class="sh-note">'+e(t('쓸 방향의 장면을 눌러요. 그 사진으로 카메라를 만들어요.','Press the view you need: a camera is made from that picture.'))+'</p><div class="sg-spin-frames">'+r.frames.map(f=>'<button type="button" class="sg-spin-frame'+(s.picking===r.id+':'+f.frame?' is-busy':'')+'" data-sg-spin-frame="'+e(r.id+':'+f.frame)+'"'+(s.picking?' disabled':'')+'><img loading="lazy" alt="" src="'+e(f.url)+'"><span>'+f.frame+'</span></button>').join('')+'</div></div>';
+      if(r.state==='failed')return '<div class="sg-spin-row">'+head+'<p class="ss-error">'+e(t('만들지 못했어요: ','Could not be made: ')+(r.error||''))+'</p></div>';
+      return '<div class="sg-spin-row">'+head+'<p class="sh-note"><span class="ss-spin"></span> '+e(r.state==='guide'?t('회색 안내 영상을 만드는 중…','Making the gray guide…'):t('회전 영상을 만드는 중… (보통 3~5분)','Making the spin video… (usually 3–5 minutes)'))+'</p></div>';
+    }).join('');
+    const pick=s.cameras.length?'<div class="sg-spin-make"><select data-sg-spin-camera>'+s.cameras.map(n=>'<option value="'+e(n)+'"'+(n===s.spinCamera?' selected':'')+'>'+e(n)+'</option>').join('')+'</select><button type="button" class="button" data-sg="spin"'+(busy||s.spinning||!s.spinCamera?' disabled':'')+'>'+e(t('360도 회전 영상 만들기','Make a 360° spin'))+'</button></div>'
+      :'<p class="sh-note">'+e(t('이 장소에 무대 카메라가 하나 있어야 회전 영상을 만들 수 있어요.','The place needs a stage camera to spin from.'))+'</p>';
+    return '<section class="sg-spin"><strong>'+e(t('360도 회전 영상에서 고르기','Pick from a 360° spin'))+'</strong><p class="sh-note">'+e(t('무대 카메라 하나에서 방을 한 바퀴 도는 영상을 만들어요. 한 번에 이어 그리니 어느 방향이든 같은 방이에요. 필요한 방향의 장면을 골라 새 카메라로 만들어요.','From one stage camera the room is turned round in one take, so every side is the same room. Pick the view a scene needs and make it a camera.'))+'</p>'+pick+rows+'</section>';
   }
   async function search(){s.results=null;repaint();s.results=await gallery({mediaType:'image',limit:'30',sort:'modified',...(s.query.trim()?{q:s.query.trim()}:{})});repaint();}
   function close(){s=null;}
@@ -49,7 +87,7 @@ export function createStageEditor({e,t,api,fileUrl,signal,repaint,onSaved}){
   }
   function pickView(){
     const list=s.results===null?'<p class="ss-empty">'+t('불러오는 중…','Loading…')+'</p>':s.results.length?'<div class="sg-pictures">'+s.results.map(p=>'<button type="button" class="sg-picture" data-sg-picture="'+e(p.id)+'" data-w="'+(p.width||0)+'" data-h="'+(p.height||0)+'"><img loading="lazy" alt="" src="'+e(thumbUrl(p.id))+'"><span>'+e(p.name||p.file||p.id)+'</span></button>').join('')+'</div>':'<p class="ss-empty">'+t('찾는 사진이 없어요.','No pictures found.')+'</p>';
-    return '<div class="sg-pick"><p class="sh-note">'+e(t('무대로 쓸 사진을 골라요. 인테리어 시안이나 회전 영상에서 뽑은 장면처럼, 이 장소를 찍은 사진이면 돼요.','Choose the picture to use as a stage: an interior proposal or a frame from a spin video of this place.'))+'</p>'+
+    return spinView()+'<div class="sg-pick"><p class="sh-note">'+e(t('무대로 쓸 사진을 골라요. 인테리어 시안이나 회전 영상에서 뽑은 장면처럼, 이 장소를 찍은 사진이면 돼요.','Choose the picture to use as a stage: an interior proposal or a frame from a spin video of this place.'))+'</p>'+
       '<form class="sg-search" data-sg-search><input data-sg-query value="'+e(s.query)+'" placeholder="'+e(t('사진 이름으로 찾기','Search pictures by name'))+'"><button class="button" type="submit">'+t('찾기','Search')+'</button></form>'+list+'</div>';
   }
   function photo(extra=''){
@@ -145,12 +183,15 @@ export function createStageEditor({e,t,api,fileUrl,signal,repaint,onSaved}){
     if(act==='adopt'){adopt();return true;}
     if(act==='back-pair'){s.step='pair';repaint();return true;}
     if(act==='keep'){keep();return true;}
+    if(act==='spin'){spinStart();return true;}
+    if(el.dataset.sgSpinFrame){const [id,frame]=el.dataset.sgSpinFrame.split(':');spinPick(id,Number(frame));return true;}
     if(act==='open-saved'){onSaved?.(s.saved);return true;}
     return false;
   }
   function input(target){
     if(!s)return false;
     if(target.matches('[data-sg-query]')){s.query=target.value;return true;}
+    if(target.matches('[data-sg-spin-camera]')){s.spinCamera=target.value;return true;}
     if(target.matches('[data-sg-adopt]')){s.adoptName=target.value;const b=target.closest('.sg-adopt')?.querySelector('[data-sg="adopt"]');if(b)b.disabled=!s.adoptName.trim()||s.solving;return true;}
     if(target.matches('[data-sg-name]')){s.name=target.value;const b=target.closest('.sg-side')?.querySelector('[data-sg="keep"]');if(b)b.disabled=!s.name.trim()||s.saving;return true;}
     if(target.matches('[data-sg-mix]')){s.mix=Number(target.value);const clay=target.closest('.sg-left')?.querySelector('.sg-clay');if(clay)clay.style.opacity=s.mix/100;return true;}

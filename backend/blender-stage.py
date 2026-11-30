@@ -170,5 +170,95 @@ elif mode == 'camera':
     with open(args[2], 'w', encoding='utf8') as f:
         json.dump(out, f)
     print('CAMERA', args[1])
+elif mode == 'spin':
+    # The guide of a spin video (Set studio "360° spin", blender-stage.mjs): the bare structure of the set, from a stage camera,
+    # gliding a little into the room in the first 1.2 s while it starts turning right, then a full circle. It reads by brightness
+    # only: walls light, floor mid, doors darker, window and glass-door panes dark, the front door and open passages open, no
+    # furniture. The video model draws the room around from the stage camera's picture, all of it in one take, so every side it
+    # shows is the same room (Leo's home B side, 2026-11-29: frame 124 of such a spin became the B stage camera).
+    spec = json.load(open(args[1], encoding='utf8'))
+    out = args[2]
+    col = bpy.data.collections.get('Ceiling')
+    if col:
+        col.hide_render = False
+        for o in col.all_objects:
+            o.hide_render = False
+    def coll(name):
+        g = bpy.data.collections.get(name)
+        return set(o.name for o in g.all_objects) if g else set()
+    doors, wins, floors, furn = coll('Doors'), coll('Windows'), coll('Floors'), coll('Furniture')
+    def paint(name, rgb):
+        m = bpy.data.materials.new(name); m.use_nodes = True
+        n = m.node_tree.nodes['Principled BSDF']; n.inputs['Base Color'].default_value = (*rgb, 1); n.inputs['Roughness'].default_value = 1
+        return m
+    wall, floor, door, frame, glass = paint('AWIW.wall', (.78, .78, .78)), paint('AWIW.floor', (.5, .5, .5)), paint('AWIW.door', (.28, .28, .28)), paint('AWIW.frame', (.42, .42, .42)), paint('AWIW.glass', (.09, .11, .15))
+    for o in scene.objects:
+        if o.type != 'MESH' or o.hide_render:
+            continue
+        n = o.name.lower()
+        if o.name in furn:
+            o.hide_render = True
+            continue
+        m = (glass if n.split('.')[0].endswith('_g') else frame) if o.name in wins else (frame if ('frame' in n or 'handle' in n) else door) if o.name in doors else floor if o.name in floors else wall
+        if not o.material_slots:
+            o.data.materials.append(m)
+        for slot in o.material_slots:
+            slot.link = 'OBJECT'; slot.material = m
+    front = bpy.data.objects.get('Door_front')
+    if front:
+        front.hide_render = True
+    cd = bpy.data.cameras.new('spin'); cam = bpy.data.objects.new('spin', cd); scene.collection.objects.link(cam); scene.camera = cam
+    cd.lens = spec['lens']; cd.sensor_width = 36; cd.sensor_fit = 'HORIZONTAL'; cd.clip_start = .05
+    cd.shift_x = spec.get('shiftX', 0); cd.shift_y = spec.get('shiftY', 0)
+    start = Vector(spec['location'])
+    # The middle of the floor the camera stands on (else a point 1.5 m ahead): where the circle is turned.
+    pivot = None
+    for o in scene.objects:
+        if o.name in floors and o.type == 'MESH':
+            pts = box(o); xs = [p.x for p in pts]; ys = [p.y for p in pts]
+            if min(xs) <= start.x <= max(xs) and min(ys) <= start.y <= max(ys):
+                pivot = Vector(((min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2, start.z)); break
+    if pivot is None:
+        h = math.radians(spec['heading']); pivot = Vector((start.x + 1.5 * math.cos(h), start.y + 1.5 * math.sin(h), start.z))
+    if (pivot - start).length > 2.5:     # a long room: go only part of the way in
+        pivot = start + (pivot - start).normalized() * 2.5
+    head = bpy.data.objects.new('AWIW.Spin light', bpy.data.lights.new('AWIW.Spin light', 'POINT')); head.data.energy = 70; head.data.shadow_soft_size = .5
+    scene.collection.objects.link(head); head.parent = cam; head.location = (0, .3, 0)
+    fill = bpy.data.objects.new('AWIW.Spin fill', bpy.data.lights.new('AWIW.Spin fill', 'POINT')); fill.data.energy = 45; scene.collection.objects.link(fill); fill.location = (pivot.x, pivot.y, 2.2)
+    F = int(spec.get('frames', 192)); rows = []
+    ease = lambda t: max(0.0, min(1.0, t)) ** 2 * (3 - 2 * max(0.0, min(1.0, t)))
+    for f in range(1, F + 1):
+        t = (f - 1) / (F - 1)
+        pos = start.lerp(pivot, ease(t / .15))
+        turn = 360 * (t * t / .3 if t < .15 else (t - .075) / (1 - .075))      # starts gently, then a steady turn
+        heading = spec['heading'] - min(360.0, turn)
+        cam.location = pos; cam.rotation_euler = (math.radians(90 + spec.get('pitch', 0)), 0, math.radians(heading - 90))
+        cam.keyframe_insert('location', frame=f); cam.keyframe_insert('rotation_euler', frame=f)
+        rows.append({'frame': f, 'at': [round(pos.x, 3), round(pos.y, 3), round(pos.z, 3)], 'heading': round(heading, 2)})
+    with open(out + '/spin.json', 'w', encoding='utf8') as fh:
+        json.dump({'frames': rows, 'pivot': [round(pivot.x, 3), round(pivot.y, 3)]}, fh)
+    r = scene.render; r.engine = 'CYCLES'
+    try:
+        prefs = bpy.context.preferences.addons['cycles'].preferences
+        for kind in ('OPTIX', 'CUDA'):
+            try:
+                prefs.compute_device_type = kind
+                prefs.refresh_devices()
+            except TypeError:
+                continue
+            for device in prefs.devices:
+                device.use = device.type == kind
+            if any(device.use for device in prefs.devices):
+                scene.cycles.device = 'GPU'
+                break
+    except (KeyError, RuntimeError):
+        pass
+    scene.cycles.samples = 16; scene.cycles.use_denoising = True; scene.cycles.max_bounces = 3
+    r.use_freestyle = False; r.film_transparent = False; r.image_settings.file_format = 'PNG'; r.image_settings.color_mode = 'RGB'
+    r.resolution_x, r.resolution_y, r.resolution_percentage = spec.get('width', 832), spec.get('height', 544), 100
+    scene.frame_start, scene.frame_end = 1, F; r.fps = 24; r.filepath = out + '/f_'
+    scene.view_settings.view_transform = 'Standard'
+    bpy.ops.render.render(animation=True)
+    print('SPIN', F)
 else:
     raise SystemExit('Unknown stage mode.')

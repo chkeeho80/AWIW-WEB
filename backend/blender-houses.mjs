@@ -530,6 +530,11 @@ export async function createBlenderHouses({directory,think,realize}){
     if(action==='room'){if(!places)throw fail(503,'Picture editing is not connected.');return places.handle(row,{method,query,body});}
     if(/^(clay-(wide|close)|room-(wide|close)-[0-9a-f]{8}|sheet-[0-9a-f]{8}|stage-(?:(?:grid|overlay|clay)-)?[0-9a-f]{8})\.png$/.test(action)&&['GET','HEAD'].includes(method)&&await exists(join(directory,row.id,'model',action)))
       return {file:{handle:await open(join(directory,row.id,'model',action),'r'),mime:'image/png',cacheKey:id+action}};
+    // A spin of the place and its frames to pick from (blender-spin.mjs).
+    if(/^spin-[0-9a-f]{8}-t\d{3}\.jpg$/.test(action)&&['GET','HEAD'].includes(method)&&await exists(join(directory,row.id,'model',action)))
+      return {file:{handle:await open(join(directory,row.id,'model',action),'r'),mime:'image/jpeg',cacheKey:id+action}};
+    if(/^spin-[0-9a-f]{8}(-guide)?\.mp4$/.test(action)&&['GET','HEAD'].includes(method)&&await exists(join(directory,row.id,'model',action)))
+      return {file:{handle:await open(join(directory,row.id,'model',action),'r'),mime:'video/mp4',cacheKey:id+action}};
     if(/^(plate-(wide|close)|guide-(wide|close|two)|guide-clay-(wide|close))\.mp4$/.test(action)&&['GET','HEAD'].includes(method)&&await exists(join(directory,row.id,'model',action)))
       return {file:{handle:await open(join(directory,row.id,'model',action),'r'),mime:'video/mp4',cacheKey:id+action}};
     if(action==='plan.png'&&['GET','HEAD'].includes(method)&&row.model&&await exists(join(directory,row.id,'model','plan.png')))
@@ -572,7 +577,8 @@ export async function createBlenderHouses({directory,think,realize}){
     if(!files.has(action))throw fail(404,'Unknown model file.');
     return {file:{handle:await open(join(dir,'model',action),'r'),mime:action.endsWith('.jpg')?'image/jpeg':action.endsWith('.glb')?'model/gltf-binary':'application/octet-stream',cacheKey:id+action}};
   }
-  const stage=createStage({directory,self:request=>handle(request),engine,runBlender:runBlenderProcess,script,readAsset:realize?.readAsset||null,rowOf:id=>houses.get(id)});
+  const stage=createStage({directory,self:request=>handle(request),engine,runBlender:runBlenderProcess,script,readAsset:realize?.readAsset||null,rowOf:id=>houses.get(id),
+    spin:{video:realize?.video||null,gpuTurn:gpu.turn,ffmpegPath,run,keepImage:realize?.keepImage||null}});
   const places=realize?.imageEdit?createPlacePictures({directory,self:request=>handle(request),imageEdit:realize.imageEdit,environments:()=>realize.video.environments(),readAsset:realize.readAsset,stagePicture:stage.pictureFor}):null;
   const realizer=realize?createRealizer({directory,self:request=>handle(request),ffmpegPath,run,gpu,video:realize.video,characters:realize.characters,gallery:realize.gallery,places}):null;
   const acting=realize?.gallery?createActing({directory,video:realize.video,characters:realize.characters,gallery:realize.gallery}):null;
