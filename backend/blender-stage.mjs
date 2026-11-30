@@ -255,6 +255,18 @@ export function createStage({directory, self, engine, runBlender, script, readAs
       cameras: Object.entries(all).map(([name, e]) => ({name, ...e, url: '/api/blender-houses/' + e.setId + '/' + e.file}))};
   }
 
+  // The room as a director reads it (for a scene's camera plan): rooms, doors, windows and furniture with where they are, and
+  // where each stage camera stands and which way it looks. Metres; x to the east, y to the north.
+  const compass = heading => { const h = ((heading % 360) + 360) % 360; return ['east', 'north-east', 'north', 'north-west', 'west', 'south-west', 'south', 'south-east'][Math.round(h / 45) % 8]; };
+  async function layout(row, signal) {
+    const path = join(model(row.id), 'stage-layout.json');
+    let have = await read(path);
+    if (!have) { await blender(['-b', join(model(row.id), 'house.blend'), '--disable-autoexec', '--python-exit-code', '7', '-P', script('./blender-stage.py'), '--', 'layout', path], signal); have = await read(path) || {}; }
+    const cams = Object.entries(await cameras(row.id)).filter(([, c]) => Array.isArray(c.location) && Number.isFinite(c.heading))
+      .map(([name, c]) => ({name, at: c.location.slice(0, 2).map(v => +v.toFixed(2)), height: +(c.location[2] || 0).toFixed(2), looks: compass(c.heading), heading: +c.heading.toFixed(1), lens: c.lens, zoom: c.zoom || 1, ...(c.tall ? {tall: true} : {})}));
+    return {setId: row.id, name: row.plan.name, units: 'metres; x to the east, y to the north; heading in degrees from east towards north', ...have, cameras: cams};
+  }
+
   // Spins of the place (blender-spin.mjs): a frame of one is a picture to make a stage camera from.
   const spins = createSpins({directory, model, cameras, blender, script, readAsset, ...spin});
 
@@ -264,6 +276,7 @@ export function createStage({directory, self, engine, runBlender, script, readAs
       const view = query?.get?.('view');
       if (view === 'points') return {data: {setId: row.id, points: await points(row, signal)}};
       if (view === 'spins') return {data: {setId: row.id, spins: await spins.list(row.id)}};
+      if (view === 'layout') return {data: await layout(row, signal)};
       return {data: await stateOf(row)};
     }
     if (method !== 'POST') throw fail(405, 'Use GET or POST.');

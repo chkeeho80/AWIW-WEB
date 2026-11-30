@@ -170,6 +170,45 @@ elif mode == 'camera':
     with open(args[2], 'w', encoding='utf8') as f:
         json.dump(out, f)
     print('CAMERA', args[1])
+elif mode == 'layout':
+    # The room as a director reads it, for writing where each cut's camera stands: the floors (rooms) with their extent, the
+    # doors and windows with where they are, and the furniture by name with its middle, size and height. Metres, x to the
+    # east, y to the north (as the stage points and cameras).
+    def extent(pts):
+        xs = [p.x for p in pts]; ys = [p.y for p in pts]; zs = [p.z for p in pts]
+        return [round(min(xs), 2), round(min(ys), 2), round(max(xs), 2), round(max(ys), 2)], round(max(zs), 2)
+    def merged(objs):
+        groups = {}
+        for o in objs:
+            top = o
+            while top.parent and top.parent.name in names:
+                top = top.parent
+            groups.setdefault(top.name.split('.')[0], []).extend(box(o))
+        return groups
+    out = {'rooms': [], 'doors': [], 'windows': [], 'furniture': []}
+    names = set(o.name for o in scene.objects)
+    for name, pts in sorted(merged(group('Floors')).items()):
+        ext, _ = extent(pts); out['rooms'].append({'name': name, 'extent': ext})
+    for name, pts in sorted(merged([o for o in group('Doors') if not any(w in o.name.lower() for w in ('frame', 'handle', 'lock', 'pad', 'knob', 'hinge'))]).items()):
+        key = name.lower().replace('door_', '').replace('door', '').strip('_ ')
+        ext, top = extent(pts); out['doors'].append({'name': NAMES.get(key, ('문 ' + key, 'door ' + key))[1], 'extent': ext, 'top': top})
+    for name, pts in sorted(merged([o for o in group('Windows') if o.name.lower().split('.')[0].endswith('_g')]).items()):
+        ext, top = extent(pts); out['windows'].append({'name': name.lower()[:-2].replace('w_', 'window ').replace('_', ' '), 'extent': ext, 'top': top})
+    # A piece of furniture is made of parts named after it (Sofa_arm_n, Sofa_seat0; K_sink, K_top for the kitchen units):
+    # one entry per piece, by the first word of its parts' names.
+    pieces = {}
+    for name, pts in merged(group('Furniture')).items():
+        word = name.split('_')[0].split(' ')[0]
+        pieces.setdefault({'K': 'kitchen units'}.get(word, word.lower()), []).extend(pts)
+    for name, pts in sorted(pieces.items()):
+        ext, top = extent(pts)
+        if (ext[2] - ext[0]) * (ext[3] - ext[1]) < .01 and top < .3:
+            continue
+        out['furniture'].append({'name': name, 'middle': [round((ext[0] + ext[2]) / 2, 2), round((ext[1] + ext[3]) / 2, 2)], 'extent': ext, 'height': top})
+    with open(args[1], 'w', encoding='utf8') as f:
+        json.dump(out, f, ensure_ascii=False)
+    print('LAYOUT', len(out['furniture']))
+
 elif mode == 'spin':
     # The guide of a spin video (Set studio "360° spin", blender-stage.mjs): the bare structure of the set, from a stage camera,
     # gliding a little into the room in the first 1.2 s while it starts turning right, then a full circle. It reads by brightness

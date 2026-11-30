@@ -76,7 +76,13 @@ export function cleanField(name, value, story = null) {
         // The scene's direction (a pass of its own after the story): the cuts the canvas makes, each with the flow steps it shows.
         cuts: (Array.isArray(scene.cuts) ? scene.cuts : []).filter(plain).map(cut => ({ flow: [...new Set((Array.isArray(cut.flow) ? cut.flow : []).map(Number).filter(n => Number.isInteger(n) && n >= 1 && n <= LIMIT.flow))].slice(0, 6),
           text: words(cut.text, 300).trim(), ...(words(cut.intent, 200).trim() ? { intent: words(cut.intent, 200).trim() } : {}), ...(words(cut.shot, 300).trim() ? { shot: words(cut.shot, 300).trim() } : {}),
-          ...(words(cut.changed, 300).trim() ? { changed: words(cut.changed, 300).trim() } : {}), secs: Math.max(0, Math.min(600, Math.round(Number(cut.secs) || 0))) })).filter(cut => cut.text).slice(0, LIMIT.flow),
+          ...(words(cut.changed, 300).trim() ? { changed: words(cut.changed, 300).trim() } : {}),
+          // Where its camera stands and what it looks at, in the room's metres, and the stage camera that already gives it (or none:
+          // a camera to make, from a spin of the place).
+          ...(plain(cut.camera) ? { camera: { ...(Array.isArray(cut.camera.at) && cut.camera.at.length === 2 && cut.camera.at.every(Number.isFinite) ? { at: cut.camera.at.map(v => Math.round(v * 100) / 100) } : {}),
+            ...(Array.isArray(cut.camera.look) && cut.camera.look.length === 2 && cut.camera.look.every(Number.isFinite) ? { look: cut.camera.look.map(v => Math.round(v * 100) / 100) } : {}),
+            ...(words(cut.camera.where, 160).trim() ? { where: words(cut.camera.where, 160).trim() } : {}), stage: words(cut.camera.stage, 120).trim() } } : {}),
+          secs: Math.max(0, Math.min(600, Math.round(Number(cut.secs) || 0))) })).filter(cut => cut.text).slice(0, LIMIT.flow),
         lines: (Array.isArray(scene.lines) ? scene.lines : []).filter(plain).map(row => ({ who: CHAR.test(row.who || '') ? row.who : '', text: words(row.text, 300).trim(), tone: words(row.tone, 80).trim() })).filter(row => row.text).slice(0, LIMIT.lines),
         devices: (Array.isArray(scene.devices) ? scene.devices : []).filter(plain).filter((row, i, all) => (!story?.devices || story.devices.some(device => device.id === row.id)) && ID.test(row.id || '') && all.findIndex(other => other.id === row.id) === i)
           .map(row => ({ id: row.id, use: SCENE_USES.includes(row.use) ? row.use : 'use' })).slice(0, 20),
@@ -104,7 +110,7 @@ export const storySummary = story => {
     now: episode ? { no: episode.no, done: episode.scenes.filter(scene => scene.state === 'done').length, scenes: episode.scenes.length } : null, updatedAt: story.updatedAt };
 };
 
-export async function createDirectorStories({ directory, think = null }) {
+export async function createDirectorStories({ directory, think = null, placeLayout = null }) {
   const root = join(directory, 'stories'), trashRoot = join(directory, 'stories-trash');
   await mkdir(root, { recursive: true }); await mkdir(trashRoot, { recursive: true });
   const stories = new Map(), trash = new Map();
@@ -181,12 +187,15 @@ export async function createDirectorStories({ directory, think = null }) {
     void answer(id, row, brief(body.people), stageBrief(body.places)); return story; }); }
   async function answer(id, row, people, places = []) {
     const controller = new AbortController(); running.set(row.id, controller); const began = Date.now(); let result;
-    try { const story = owned(id), prompt = storyAiPrompt({ story, common: common.rules, people, places, scope: row.scope, sceneId: row.sceneId, text: row.text });
+    try { const story = owned(id), sceneNow = story.episodes.flatMap(episode => episode.scenes).find(scene => scene.id === row.sceneId);
+      // A direction is written in the room as it is: its layout from the Set studio (where it fails, the direction goes on without it).
+      const room = row.scope === 'direction' && sceneNow?.place?.setId && typeof placeLayout === 'function' ? await placeLayout(sceneNow.place.setId).catch(() => null) : null;
+      const prompt = storyAiPrompt({ story, common: common.rules, people, places, scope: row.scope, sceneId: row.sceneId, text: row.text, room });
       result = { ok: readStoryAiAnswer(await think({ provider: row.provider, model: row.model, reasoning: row.reasoning, prompt, attachments: [], signal: controller.signal })) };
       // A scene's story or direction is reviewed before the person sees it: another reading points out what does not hold.
       if ((row.scope === 'scene' || row.scope === 'direction') && result.ok.scene && Object.keys(result.ok.scene).length) {
         await serial(async () => { const kept = stories.get(id)?.asks.find(item => item.id === row.id); if (kept) { kept.phase = 'review'; await write(root, stories.get(id)); } });
-        const review = readReview(await think({ provider: row.provider, model: row.model, reasoning: row.reasoning, prompt: reviewPrompt({ story: owned(id), scope: row.scope, sceneId: row.sceneId, draft: result.ok.scene, places }), attachments: [], signal: controller.signal }));
+        const review = readReview(await think({ provider: row.provider, model: row.model, reasoning: row.reasoning, prompt: reviewPrompt({ story: owned(id), scope: row.scope, sceneId: row.sceneId, draft: result.ok.scene, places, room }), attachments: [], signal: controller.signal }));
         result.ok.review = review ? { notes: review.notes } : { notes: [], failed: true };   // notes only: the writing is never changed by it
       }
     } catch (error) { result = { error: controller.signal.aborted ? 'cancelled' : error?.message || 'The AI could not answer.' }; }

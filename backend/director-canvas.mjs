@@ -855,7 +855,9 @@ export async function createDirectorCanvas({ blenderHouse = null, lipsync = null
   const boardRoot = join(directory, 'boards'), fileRoot = join(directory, 'files'), trashRoot = join(directory, 'trash');
   await mkdir(boardRoot, { recursive: true }); await mkdir(fileRoot, { recursive: true });
   // The stories a canvas is made against (their bibles), kept beside the canvases.
-  const stories = await createDirectorStories({ directory, think: typeof ai?.think === 'function' ? (...args) => ai.think(...args) : null });
+  const stories = await createDirectorStories({ directory, think: typeof ai?.think === 'function' ? (...args) => ai.think(...args) : null,
+    // The room of a scene's stage as a director reads it, for the direction's camera plan (blender-stage.mjs layout).
+    placeLayout: typeof blenderHouse === 'function' ? async setId => (await blenderHouse({ path: '/api/blender-houses/' + setId + '/stage', method: 'GET', body: {}, query: new URLSearchParams({ view: 'layout' }) })).data : null });
   const boards = new Map(), locks = new Map(), queue = [], sources = new Map(), idleSince = new Map(); let active = null, pump = null, closed = false;
   for (const name of await readdir(boardRoot)) { if (!/^[A-Za-z0-9_-]+\.json$/.test(name)) continue;
     try { const board = JSON.parse(await readFile(join(boardRoot, name), 'utf8')); if (plain(board) && ID.test(board.id || '') && board.id + '.json' === name) {

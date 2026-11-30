@@ -344,6 +344,7 @@ button.ds-sc { cursor:pointer; } button.ds-sc:hover { color:var(--ds-ink); backg
 .ds-cut-f { color:var(--ds-faint); font-size:11px; }
 .ds-cut-x { display:block; margin-top:2px; color:var(--ds-soft); font-size:11.5px; line-height:17px; }
 .ds-cut-x b { margin-right:4px; color:var(--ds-faint); font-weight:600; }
+.ds-cut-x.is-new b { color:var(--ds-accent); }
 .ds-cut-x.is-changed b { color:var(--ds-warn, #c98a2b); }
 .ds-grip { color:var(--ds-faint); font-size:12px; letter-spacing:-2px; cursor:grab; user-select:none; }
 .ds-form .ds-fe input, .ds-form .ds-fe select, .ds-form .ds-le input, .ds-form .ds-le select { height:34px; padding:0 9px; font-size:12.5px; }

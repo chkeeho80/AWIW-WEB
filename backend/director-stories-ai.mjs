@@ -49,16 +49,17 @@ const SCENE_FORMAT = `The scene's parts (give only the parts you change; each is
 // the rules for what films well made the writing timid: the tease, the chase and the near-miss of the towel scene were left out,
 // 2026-11-30.) The canvas then makes these cuts as they are.
 const CUTS_FORMAT = `- cuts: the scene's direction: [{ "flow": [the numbers of the flow steps this cut shows], "text": what is seen and heard in it (a sentence), "intent": what the viewer must see or feel (kept whatever happens in the making), "shot": how it is shown — its size (wide, thigh, waist, chest, face, or an insert of a hand or a thing), the stage camera it is seen from, who comes into or leaves the frame, a camera move if any, "secs": seconds }].
-  A cut is one shot the video engine makes: 4 to 12 seconds, one clear action, two or three people at most.`;
+  A cut is one shot the video engine makes: 4 to 12 seconds, one clear action, two or three people at most.
+  "camera": where the camera of the cut stands and what it looks at — { "at": [x, y] and "look": [x, y] in the room's metres (THE ROOM), "where": in words ("by the bathroom door, looking at the sofa"), "stage": the name of a stage camera of the place that stands there and looks that way, or "" when none does (a camera to make) }. Cuts seen from the same spot share one camera.`;
 const DIRECTING = [
   'EVERY STEP OF THE FLOW IS SHOWN. You translate, you never cut: each event and each feeling of the flow is in a cut (several neighbouring steps may share one cut, and one step may take two), in order, with its lines. What the flow makes funny, tense or moving stays as strong. A step that is hard to film is shown another way that keeps it — a chase across the room as the two dodging left and right in one near shot, a knot slipping as an insert of the hands, a walk as someone coming into a near frame — never left out or softened.',
   'MOVES BETWEEN PLACES are shown or cut by what they do: a move that builds the moment is shown, near and short (him closing in on the one backed against the wall, the dodge around the sofa); a move that carries nothing is left to a cut that follows something calling the eye (the phone rings, both look, cut to him already at the sofa). Never all one way.',
   'NEAR WHERE A FACE OR A LINE CARRIES IT. Waist up for talk and for faces, chest up or closer for the line that must land and for reactions, down to the thighs when what someone wears or does must be seen; an insert for a hand or a thing that matters. These are defaults: when the moment wants another way (a shot that opens up as he walks off), write it and say where the face is read.',
   'ONE SHOT OF THE PLACE, where it helps the viewer (the opening, or when the people move apart): wide, the room and where everyone is, in which no face has to be read.',
-  'SEEN FROM WHERE A CAMERA STANDS. A stage is filmed only from its stage cameras: each cut names the one it is seen from, and what it shows must be what that camera can see (a camera that faces the sofa sees the faces of those sitting on it, not their backs).',
+  'THE CAMERAS ARE YOURS. Place each cut\'s camera in THE ROOM where the moment is best seen — not only where the place\'s stage cameras happen to stand: those were set to make the place\'s pictures. Use a stage camera when one stands there and looks that way; otherwise give the spot and the direction ("stage": ""), and a camera is made there from a spin of the place, which shows every side of the room as the same room. What a cut shows must be what its camera can see from there (a camera facing the sofa sees the faces of those on it, not their backs). Keep the scene to a few camera spots (3 to 5), on one side of the line between the two people unless the cut is meant to cross it.',
   'The cuts together come to about the flow\'s seconds, and the lines of the scene are said in the cuts in order, word for word.',
 ];
-export function storyAiPrompt({ story, common = [], people = [], places = [], scope = 'story', sceneId = '', text = '' }) {
+export function storyAiPrompt({ story, common = [], people = [], places = [], scope = 'story', sceneId = '', text = '', room = null }) {
   const brief = storyBrief(story), all = story.episodes.flatMap(episode => episode.scenes.map((scene, i) => ({ episode, scene, i })));
   const at = all.findIndex(row => row.scene.id === sceneId), here = all[at], before = all[at - 1], after = all[at + 1];
   const parts = [
@@ -73,6 +74,7 @@ export function storyAiPrompt({ story, common = [], people = [], places = [], sc
   if (scope === 'direction' && here) {
     parts.push(`THE SCENE TO DIRECT: episode ${here.episode.no} ("${here.episode.title}"), scene ${here.i + 1} of ${here.episode.scenes.length}, id ${here.scene.id}. Its story is written: ${JSON.stringify(here.scene)}`,
       `WHAT THE VIDEO AND PICTURE MODELS ARE KNOWN TO DO (learned from scenes made; direct the cuts so they can be made):\n${CANVAS_LESSONS_SEED.map(row => '- ' + row).join('\n')}`,
+      room ? `THE ROOM (the scene\'s set, read from the Set studio: rooms, doors, windows, furniture and the place\'s stage cameras, in metres): ${JSON.stringify(room)}` : 'THE ROOM: not known (no set): give each cut\'s camera in words only.',
       'You are its director now. Turn its flow into its cuts. Change nothing of its story: not the flow, the lines, the situation or anything else — only "cuts".', ...DIRECTING, CUTS_FORMAT,
       `THE PERSON ASKS: ${text || 'Direct this scene.'}`,
       'Answer with ONE JSON object and nothing else: { "say": a sentence or two to the person (how many cuts, where the place shot is, which hard steps you showed another way), "scene": { "cuts": [...] }, "why": why, in a sentence }');
@@ -107,12 +109,12 @@ const REVIEW_STORY = [
 ];
 const REVIEW_DIRECTION = [
   'EVERY STEP: each step of the flow is shown by a cut, in order; nothing of it dropped or softened.',
-  'WHAT A CAMERA SEES: each cut is seen from a stage camera that can see it (a camera facing the sofa sees the faces of those on it, not their backs).',
+  'WHAT A CAMERA SEES: each cut\'s camera (its spot and direction in THE ROOM) can see what the cut shows from there — the faces it reads face it, nothing it shows is behind it or behind a wall; a cut that names a stage camera is really seen from where that camera stands.',
   'MOVES: someone in a different place than in the cut before is either seen getting there, when the move builds the moment (closing in on someone; a chase), or reached by a cut that follows something calling the eye (a sound, a look), when the move carries nothing. Neither is the rule for every move: a move that builds the moment left to a cut, or a dull walk shown in full, is the fault.',
   'LINES AND HANDS: each line in a cut is said by the one the cut shows saying it, while doing what the flow has them do.',
   'MAKING: each cut is one clear action of 4 to 12 seconds that the models can make; one minute is about 6 to 10 cuts and the cuts together come to the flow\'s seconds, give or take a tenth.',
 ];
-export function reviewPrompt({ story, scope, sceneId, draft, places = [] }) {
+export function reviewPrompt({ story, scope, sceneId, draft, places = [], room = null }) {
   const all = story.episodes.flatMap(episode => episode.scenes.map((scene, i) => ({ episode, scene, i }))), at = all.findIndex(row => row.scene.id === sceneId), here = all[at], before = all[at - 1], after = all[at + 1];
   const scene = { ...here.scene, ...draft }, direction = scope === 'direction';
   return [
@@ -124,6 +126,7 @@ export function reviewPrompt({ story, scope, sceneId, draft, places = [] }) {
     before ? `THE SCENE BEFORE IT left: ${JSON.stringify(before.scene.carryOut)}` : `It is the first scene; it starts from: ${JSON.stringify(scene.carryIn || [])}`,
     after ? `THE SCENE AFTER IT: "${after.scene.title}" — ${after.scene.line}` : 'It is the last scene so far.',
     `THE SCENE AS WRITTEN: ${JSON.stringify(scene)}`,
+    ...(direction && room ? [`THE ROOM (rooms, doors, windows, furniture and stage cameras, in metres): ${JSON.stringify(room)}`] : []),
     ...(direction ? [`WHAT THE VIDEO AND PICTURE MODELS ARE KNOWN TO DO:\n${CANVAS_LESSONS_SEED.map(row => '- ' + row).join('\n')}`] : []),
     'Go through it item by item:', ...(direction ? REVIEW_DIRECTION : REVIEW_STORY).map(row => '- ' + row),
     'Only real problems: a note for something that holds is noise. Answer with ONE JSON object and nothing else, in the story\'s language: { "notes": [{ "where": where it is (e.g. "흐름 4", "대사 3", "컷 7"), "what": what does not hold, in a sentence, "fix": the smallest fix, in a sentence }] } — { "notes": [] } when nothing is wrong.',
