@@ -560,7 +560,8 @@ export function createCanvasAsks({ ai, owned, update, apply, run, keepOwn = null
         if ((entry.redone[key] || 0) >= REDO || held(key)) continue; entry.redone[key] = (entry.redone[key] || 0) + 1;
         try { queued.push((await run(id, { nodeId: key, again: true })).madeCardId); } catch (error) { entry.error = short(error?.message || 'A card could not be made again.', 400); } }
       // What the person chose to keep as the character's own: their voice.
-      if (!round && !entry.only && answer.blenderHouse && houseAction){
+      let houseSaid = '';
+      if (!entry.only && answer.blenderHouse && houseAction){
         const action=answer.blenderHouse;
         if(['engine','finish','interior','native','resume','actor','performance','motion','realize','room-make','stage-keep','stage-cut','acting-make','acting-remove','trash','outfit'].includes(action.action)){
           const ko=/[가-힣]/.test(entry.text);
@@ -571,7 +572,8 @@ export function createCanvasAsks({ ai, owned, update, apply, run, keepOwn = null
           entry.decide=null;entry.wants=[];entry.status='thinking';
           if(!yes){entry.controller.abort();entry.controller.signal.throwIfAborted();}
         }
-        entry.say+='\n'+await houseAction(id,action,entry);
+        houseSaid=String(await houseAction(id,action,entry)||'');
+        entry.say+='\n'+houseSaid;
       }
       // A shot the person chose for a cut that would not come out, written back into the story's bible.
       if (answer.bibleCut?.length && typeof writeBible === 'function') { try { const wrote = await writeBible(id, answer.bibleCut); entry.kept = [...(entry.kept || []), ...wrote.map(n => `바이블 흐름 ${n}`)].slice(-8); } catch (error) { entry.error = short(error?.message || 'The bible could not be changed.', 400); } }
@@ -625,6 +627,14 @@ export function createCanvasAsks({ ai, owned, update, apply, run, keepOwn = null
       for (const key of plan.see || []) if (!queued.includes(key)) queued.push(key);
       // An answer that means to go on (it watches what it makes) but started nothing ends the request: say so, and why — what it
       // named could not be made — instead of leaving its words ("making the next picture now") as if something were running.
+      if (answer.watch && !queued.length && houseSaid && !entry.blocked && round + 1 < ROUNDS) {
+        entry.log.push({ said: answer.say, made: ['(Set studio) ' + houseSaid.slice(0, 300)] }); entry.log = entry.log.slice(-12);
+        await timed(); prompt = base(round + 1); extra = [];
+        more = `\n\nYOU ARE IN THE MIDDLE OF THIS WORK. What you said and had made so far, oldest first: ${JSON.stringify(entry.log)}`
+          + `\n\nThe Set studio answered your last action (source data):\n${houseSaid.slice(0, 6000)}`
+          + `\n\nThis is round ${round + 2} of at most ${ROUNDS}. Go on from this answer with the JSON: the next Set studio action, or the cards to make; "watch": true while there is more to do. Something still being made in Set studio (a spin, a shoot, a realization) is not asked about again at once: make what does not need it, and look at it later.`;
+        continue;
+      }
       if (answer.watch && !queued.length && !entry.blocked) { const names = (plan.make || []).map(key => owned(id).nodes.find(row => row.id === (done.refs[key] || key))?.title).filter(Boolean);
         entry.blocked = entry.error || (names.length ? `nothing was started: ${names.map(name => `"${name}"`).join(', ')} could not be made now.` : 'nothing was started: the answer said what comes next but named no card to make.'); }
       if (!answer.watch || !queued.length || round + 1 >= ROUNDS) break;
