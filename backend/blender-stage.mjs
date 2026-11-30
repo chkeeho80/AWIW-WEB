@@ -261,7 +261,8 @@ export function createStage({directory, self, engine, runBlender, script, readAs
   async function layout(row, signal) {
     const path = join(model(row.id), 'stage-layout.json');
     let have = await read(path);
-    if (!have) { await blender(['-b', join(model(row.id), 'house.blend'), '--disable-autoexec', '--python-exit-code', '7', '-P', script('./blender-stage.py'), '--', 'layout', path], signal); have = await read(path) || {}; }
+    // (A layout read before the walls were taken down is read again: scene production checks walks against them.)
+    if (!have || !Array.isArray(have.walls)) { await blender(['-b', join(model(row.id), 'house.blend'), '--disable-autoexec', '--python-exit-code', '7', '-P', script('./blender-stage.py'), '--', 'layout', path], signal); have = await read(path) || {}; }
     const cams = Object.entries(await cameras(row.id)).filter(([, c]) => Array.isArray(c.location) && Number.isFinite(c.heading))
       .map(([name, c]) => ({name, at: c.location.slice(0, 2).map(v => +v.toFixed(2)), height: +(c.location[2] || 0).toFixed(2), looks: compass(c.heading), heading: +c.heading.toFixed(1), lens: c.lens, zoom: c.zoom || 1, ...(c.tall ? {tall: true} : {})}));
     return {setId: row.id, name: row.plan.name, units: 'metres; x to the east, y to the north; heading in degrees from east towards north', ...have, cameras: cams};

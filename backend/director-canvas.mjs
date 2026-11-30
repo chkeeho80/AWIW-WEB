@@ -10,7 +10,7 @@ import { join, dirname } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { deflateSync } from 'node:zlib';
 import { filmShotFrames } from './film-plan.mjs';
-import { createCanvasAsks, canvasBehind } from './director-canvas-ai.mjs';
+import { createCanvasAsks, canvasBehind, canvasAiChoice } from './director-canvas-ai.mjs';
 import { shortsCut, shortsShot, shortsAside } from './director-canvas-presets.mjs';
 import { joinClips, blendedStart, probeClip, speechSpan, dialogueCaptions, clipLevel, levelGains, frameTone, toneMatch, toned, cutMatch, loudness, SOUND_LOUDNESS } from './director-canvas-join.mjs';
 import { CANVAS_SYMPTOMS, CANVAS_LESSONS_SEED } from './director-canvas-symptoms.mjs';
@@ -24,6 +24,7 @@ import { soundFlatness, SOUND_MUSIC_BELOW } from './director-canvas-sound-measur
 import { facesOf, grayFrames, mouthMotion, linesSpoken, speakersHeld, mouthTimeline, trackFaces } from './director-canvas-measure.mjs';
 import { fileURLToPath as pathOfUrl } from 'node:url';
 import { createDirectorStories } from './director-stories.mjs';
+import { createSceneProduction } from './scene-production.mjs';
 import { flickerOf, FLICKER, lastFrame, frameStrip, framesAt, soundtrack, spokenLines, lineSpeakers, nativeLines, lineLanguage, lineSlack, judgeSound, soundScore, speechRule, startDistance, START_OFF } from './director-canvas-frames.mjs';
 
 const ID = /^[A-Za-z0-9_-]{1,128}$/;
@@ -878,6 +879,53 @@ export async function createDirectorCanvas({ blenderHouse = null, lipsync = null
   const sameBut = (one, two) => canonical({ ...one, revision: 0, updatedAt: '', layoutRevision: 0, nodes: one.nodes.map(({ mh, ...node }) => node) }) === canonical({ ...two, revision: 0, updatedAt: '', layoutRevision: 0, nodes: two.nodes.map(({ mh, ...node }) => node) });
   const update = (id, change) => { const run = (locks.get(id) || Promise.resolve()).catch(() => {}).then(async () => { const before = owned(id), next = clone(before); await change(next); canvasFaceSmall(next); nameEarlierTakes(next); for (const group of [...(next.groups || []), ...Object.values(plain(next.stages) ? next.stages : {}).map(approved => ({ nodeIds: approved.nodeIds || [], approved }))]) if (group.approved) { if (group.approved.key === canvasGroupKey(next, group)) delete group.approved.changed; else group.approved.changed = true; } next.revision += 1; next.updatedAt = change.quiet === true || sameBut(before, next) ? before.updatedAt : stamp(); await persist(next); boards.set(id, next); if (next.story) sceneJoined(next); return next; });
     locks.set(id, run); return run; };
+  // Scene production (scene-production.mjs): a scene made by code from its approved direction, its cuts filling a canvas of
+  // its own — the cards, the first pictures of close inserts and the joining are the canvas's.
+  const newestBoard = () => [...boards.values()].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0];
+  const production = typeof blenderHouse === 'function' && typeof characters === 'function' && typeof ai?.think === 'function' ? createSceneProduction({ directory, think: (...args) => ai.think(...args), stories, blenderHouse, characters, people: async () => typeof ai?.characters === 'function' ? await ai.characters() : [], canvas: {
+    environment: wanted => ID.test(wanted || '') ? wanted : newestBoard()?.environmentId || '',
+    async board(row) {
+      const last = newestBoard(), board = await create({ name: row.title + ' · 제작', environmentId: row.environmentId, ...(last?.environmentId === row.environmentId && last.executionBinding ? { executionBinding: last.executionBinding } : {}), story: { storyId: row.storyId, sceneId: row.sceneId } });
+      await stories.sceneOn(row.storyId, row.sceneId, board.id).catch(() => {});
+      const ops = row.cuts.map((cut, i) => ({ op: 'add', ref: 'c' + cut.no, kind: 'video', title: ('C' + cut.no + ' · ' + cut.title).slice(0, 120), ratio: '3:2', prompt: cut.text.slice(0, 1500), x: (i % 6) * 420, y: Math.floor(i / 6) * 420 }));
+      ops.push({ op: 'add', ref: 'join', kind: 'video', mode: 'join', title: '장면 이어 붙이기', ratio: '3:2', x: 0, y: (Math.floor((row.cuts.length - 1) / 6) + 1) * 420 + 120, from: row.cuts.map(cut => 'c' + cut.no) });
+      const refs = (await apply(board.id, { revision: owned(board.id).revision, ops })).refs || {};
+      return { boardId: board.id, joinId: refs.join, cards: Object.fromEntries(row.cuts.map(cut => [cut.no, refs['c' + cut.no]])) };
+    },
+    // A cut's card shows where its making is, and gets the finished video.
+    async mark(boardId, nodeId, result) { if (!boardId || !nodeId || !boards.has(boardId)) return;
+      await update(boardId, next => { const node = next.nodes.find(row => row.id === nodeId); if (!node) return;
+        if (result.assetId) { node.assetId = result.assetId; delete node.fileId; delete next.results[nodeId]; next.layoutRevision = (next.layoutRevision || 0) + 1; }
+        else next.results[nodeId] = { ...result, ...(result.status === 'running' ? { startedAt: next.results[nodeId]?.startedAt || stamp() } : { at: stamp() }) }; }); },
+    // A close insert begins on a picture: the camera's own first frame (the empty set, from exactly where the cut looks) with the
+    // people drawn in as the cut's words say, dressed in their scene outfits.
+    async startPicture(row, cut) {
+      const call = (path, method = 'GET', body = {}) => blenderHouse({ path: '/api/blender-houses/' + path, method, body, query: new URLSearchParams() });
+      const frame = (await call(cut.takeId + '/frame', 'POST', { camera: 'shot-0' })).data, { handle } = (await call(cut.takeId + '/' + frame.file)).file;
+      let bytes; try { bytes = await handle.readFile(); } finally { await handle.close(); }
+      const file = await keepFile(row.boardId, bytes, 'image/png', 'C' + cut.no + ' 카메라 첫 장면.png'), card = owned(row.boardId).nodes.find(node => node.id === cut.cardId) || { x: 0, y: 0 };
+      const people = typeof ai?.characters === 'function' ? await ai.characters().catch(() => []) : [], ops = [{ op: 'add', ref: 'f', kind: 'image', title: 'C' + cut.no + ' · 카메라 첫 장면', ratio: '3:2', fileId: file.fileId, x: card.x, y: card.y - 900 }], from = ['f'];
+      for (const [i, id] of [cut.spec.characterId, cut.spec.partner?.characterId].filter(Boolean).entries()) {
+        const person = people.find(p => p.characterId === id); if (!person?.pictures?.length) continue;
+        const outfitId = row.outfitIds?.[id], outfit = outfitId ? (await characters('GET', '/characters/' + encodeURIComponent(id) + '/outfits/' + encodeURIComponent(outfitId)).catch(() => null))?.outfit : null;
+        ops.push({ op: 'add', ref: 'p' + i, kind: 'character', characterId: id, title: person.name, pictures: [...(outfit?.assetId ? [{ assetId: outfit.assetId, view: 'scene outfit' }] : []), ...person.pictures].slice(0, 24), ...(outfit?.wear ? { wear: outfit.wear } : {}), x: card.x + 420 * (i + 1), y: card.y - 900 }); from.push('p' + i); }
+      ops.push({ op: 'add', ref: 's', kind: 'image', title: 'C' + cut.no + ' · 첫 장면', ratio: '3:2', x: card.x, y: card.y - 450, from,
+        prompt: 'Keep the first picture exactly as it is: the same room, the same camera position, angle and framing, the same light. Draw into it only this: ' + cut.startPicture + ' The people are the men of the character cards, dressed exactly as in their scene outfit pictures. A photograph, nothing else changes.' });
+      const refs = (await apply(row.boardId, { revision: owned(row.boardId).revision, ops })).refs || {};
+      await run(row.boardId, { nodeId: refs.s });
+      for (let i = 0; i < 360; i += 1) { await new Promise(resolve => setTimeout(resolve, 5000).unref?.()); const result = owned(row.boardId).results?.[refs.s];
+        if (result?.status === 'failed') throw fail(502, '첫 장면 그림이 실패했어요: ' + (result.error || ''));
+        if (result?.status === 'done') return (await assetFor(row.boardId, { nodeId: refs.s })).assetId; }
+      throw fail(504, '첫 장면 그림이 너무 오래 걸려요.');
+    },
+    async join(row) {
+      await run(row.boardId, { nodeId: row.joinId, ...(owned(row.boardId).results?.[row.joinId]?.status === 'done' ? { again: true } : {}) });
+      for (let i = 0; i < 360; i += 1) { await new Promise(resolve => setTimeout(resolve, 5000).unref?.()); const result = owned(row.boardId).results?.[row.joinId];
+        if (result?.status === 'failed') throw fail(502, '이어 붙이기가 실패했어요: ' + (result.error || ''));
+        if (result?.status === 'done' && !result.earlier) return; }
+      throw fail(504, '이어 붙이기가 너무 오래 걸려요.');
+    } } }) : null;
+  if (production) await production.load();
   const state = board => ({ active: active?.boardId === board.id ? { nodeId: active.nodeId, startedAt: active.startedAt } : null, queued: queue.filter(job => job.boardId === board.id).map(job => job.nodeId) });
   // What a canvas can hold is told with it, so a screen can say how full it is long before it is.
   const view = board => ({ ...clone(board), state: state(board), limits: { cards: LIMITS.nodes, files: LIMITS.files } });
@@ -2735,6 +2783,24 @@ export async function createDirectorCanvas({ blenderHouse = null, lipsync = null
   async function houseAction(boardId, action, entry){
     const id=action.id, signal=entry.controller.signal, base='/api/blender-houses';
     const call=(path,method='GET',body={},query={})=>blenderHouse({path:base+path,method,body,query:new URLSearchParams(query),signal});
+    // Scene production (scene-production.mjs; the Stories screen's "Make this scene"): a story scene made by code from its
+    // approved direction. The scene is this canvas's (board.story) unless storyId and sceneId are given.
+    if(/^production/.test(action.action)){
+      if(!production)throw fail(503,'Scene production is not connected.');
+      const board=owned(boardId),storyId=String(action.storyId||board.story?.storyId||''),sceneId=String(action.sceneId||board.story?.sceneId||'');
+      const said=row=>row?['production '+row.id+' · '+row.state+(row.step?' · '+row.step:'')+(row.error?' · '+row.error:''),...(row.problems||[]).slice(0,10).map(p=>'problem: '+p),...(row.cuts||[]).map(c=>'C'+c.no+' '+c.title+' · '+c.status+(c.error?' · '+c.error:'')),row.boardId?'its canvas: '+row.boardId:''].filter(Boolean).join('\n'):'no production of this scene yet';
+      const ask=(path,method='GET',body={})=>production.handle({method,path:'/api/canvas/productions'+path,body,query:new URLSearchParams(method==='GET'&&!path?{storyId,sceneId}:{})}).then(r=>r.data);
+      const current=async()=>action.productionId?await ask('/'+encodeURIComponent(action.productionId)):(await ask('')).items?.[0]||null;
+      if(action.action==='production')return said(await current());
+      if(action.action==='production-start'){const row=await ask('','POST',{storyId,sceneId,note:String(action.note||''),ai:{provider:entry.provider||'claude',...canvasAiChoice(entry)}});return 'scene production started: the plan, the room check and the scene outfits come first (a few minutes); the person approves the outfits on the Stories screen (or here, production-approve-outfits when they say so).\n'+said(row);}
+      const row=await current();if(!row)throw fail(409,'This scene has no production yet: production-start first.');
+      const path='/'+encodeURIComponent(row.id);
+      if(action.action==='production-approve-outfits')return said(await ask(path+'/approve-outfits','POST'));
+      if(action.action==='production-replan')return said(await ask(path+'/replan','POST',{note:String(action.note||'')}));
+      if(action.action==='production-redo')return said(await ask(path+'/cuts/'+Math.max(1,Math.round(Number(action.cut)||0))+'/redo','POST',{note:String(action.note||'')}));
+      if(action.action==='production-stop')return said(await ask(path+'/stop','POST'));
+      if(action.action==='production-go')return said(await ask(path+'/go','POST'));
+    }
     if(action.action==='engine')return (await call('/engine','POST')).data.ready?'Blender ready':'Blender unavailable';
     if(action.action==='palette')return JSON.stringify((await call('/materials')).data.preset);
     if(action.action==='design')return JSON.stringify((await call('/design','POST',{brief:action.brief,provider:entry.provider})).data);
@@ -3140,6 +3206,7 @@ export async function createDirectorCanvas({ blenderHouse = null, lipsync = null
       const started = await asks.start(board.id, { text, cardIds: placeIds, preset: 'drama', options: { seconds: brief.seconds, ratio: brief.story.ratio, fromStory: true }, provider: ai.provider || 'claude', model: ai.model || '', reasoning: ai.reasoning || '' });
       return { status: 201, data: { boardId: board.id, ask: started.ask } }; }
     if (path === '/api/canvas/stories' || path.startsWith('/api/canvas/stories/')) { const out = await stories.handle({ method, path, body }); if (out) return out; }
+    if (path === '/api/canvas/productions' || path.startsWith('/api/canvas/productions/')) { if (!production) throw fail(503, '장면 제작에 필요한 세트 스튜디오·캐릭터·AI가 연결되지 않았어요.'); const out = await production.handle({ method, path, body, query }); if (out) return out; }
     // What was learned about the models: read, added to and taken from by hand as well.
     // Pictures not saved anywhere yet (frames taken from a video, say) held against a character's face: up to eight at a time.
     if (path === '/api/canvas/face') { if (method !== 'POST') throw fail(405, 'Use POST.'); if (typeof faceScoreImages !== 'function') throw fail(404, 'Face comparison is not available.');

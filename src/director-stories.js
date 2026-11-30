@@ -26,7 +26,7 @@ const I = {
 export function createDirectorStories({ escapeHtml = fallbackEscape, toast = () => {}, fetcher = (...args) => fetch(...args), navigate = null } = {}) {
   const esc = escapeHtml;
   let host = null, controller = null, epoch = 0;
-  const s = { sets: new Map(), items: [], trash: [], story: null, common: [], ai: { providers: null, defaults: {} }, override: null, scene: '', kindFilter: '', draft: null, keepPop: '', people: new Map(), angles: new Map(), boards: [], editing: '', history: false, trashOpen: false, creating: false, loading: true, error: '', busy: false, confirmPurge: '' };
+  const s = { sets: new Map(), items: [], trash: [], story: null, common: [], ai: { providers: null, defaults: {} }, override: null, scene: '', kindFilter: '', draft: null, keepPop: '', people: new Map(), angles: new Map(), boards: [], editing: '', history: false, trashOpen: false, creating: false, loading: true, error: '', busy: false, confirmPurge: '', prods: new Map() };
   const request = async (path, body, method) => {
     const response = await fetcher(path, { signal: controller?.signal, method: method || (body === undefined ? 'GET' : 'POST'), headers: { 'x-awiw-request': '1', ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
     const data = await response.json().catch(() => ({}));
@@ -64,7 +64,7 @@ export function createDirectorStories({ escapeHtml = fallbackEscape, toast = () 
         if (!s.boards.length) s.boards = (await request('/api/canvas/boards').catch(() => ({ items: [] }))).items || []; }
       else { s.story = null; const data = await request('/api/canvas/stories'); s.items = data.items || []; s.trash = data.trash || []; }
     } catch (error) { if (mine === epoch) s.error = error.message || tr('error'); }
-    if (mine === epoch) { s.loading = false; paint(); if (s.story) { void loadAis().then(() => { if (mine === epoch) paintAskBoxes(); }); watch(thinking(s.story) ? 3000 : 8000); } }
+    if (mine === epoch) { s.loading = false; paint(); if (s.story) { void loadAis().then(() => { if (mine === epoch) paintAskBoxes(); }); watch(thinking(s.story) ? 3000 : 8000); if (s.scene) void loadProd(s.scene); } }
   }
   async function save(set) { if (!s.story || s.busy) return; s.busy = true; paint();
     try { s.story = await request('/api/canvas/stories/' + encodeURIComponent(s.story.id), { set }); s.editing = '';
@@ -278,10 +278,44 @@ export function createDirectorStories({ escapeHtml = fallbackEscape, toast = () 
       : `<section class="ds-sec">${secHead('memo', tr('memo'))}${scene.memo ? `<div class="ds-memo-box">${I.edit}<span>${esc(scene.memo)}</span></div>` : emptyLine()}</section>`;
     return `<aside class="ds-sp" data-ds-panel><div class="ds-sp-h"><span class="ds-no">${esc(tr('episodeShort', { no: at.episode.no }))} · ${two(at.i + 1)}</span><b>${esc(scene.title || tr('untitledScene'))}</b>${stateChip(scene.state)}<span class="ds-grow"></span>
       <button type="button" class="ds-btn ds-nav" data-ds="scene-open" data-id="${esc(prev?.scene.id || '')}"${prev ? '' : ' disabled'} title="${esc(tr('prevScene'))}">${I.back}</button><button type="button" class="ds-btn ds-nav" data-ds="scene-open" data-id="${esc(next?.scene.id || '')}"${next ? '' : ' disabled'} title="${esc(tr('nextScene'))}">${I.next}</button><button type="button" class="ds-btn ds-nav" data-ds="scene-close" title="${esc(tr('close'))}">${I.x}</button></div>
-      <div class="ds-sp-b"><div data-ds-sprops>${sceneProposals(story, scene)}</div>${carry}${situation}${whereSec(scene)}${flowSec(story, scene)}${cutsSec(story, scene)}${pairsSec('setup', tr('setup'), scene.setup, '')}${linesSec(story, scene)}${memo}${pairsSec('out', tr('carryOut'), scene.carryOut, ' is-out', next ? tr('carryOutTo', { name: sceneName(next, at.episode) }) : '')}${sceneDevicesSec(story, scene)}</div>
-      <div class="ds-sp-f"><span class="ds-popwrap"><button type="button" class="ds-btn is-ai" data-ds="pop" data-pop="ask-scene"${thinking(story) ? ' disabled' : ''}>${I.ai}<span>${esc(tr('fillAi'))}</span></button>${askBox('scene')}</span><span class="ds-grow"></span>${scene.canvasId ? `<button type="button" class="ds-btn is-pri" data-ds="canvas" data-id="${esc(scene.canvasId)}">${I.board}<span>${esc(tr('openCanvas'))}</span></button>`
-        : `<span class="ds-popwrap"><button type="button" class="ds-btn is-pri" data-ds="pop" data-pop="make"${scene.flow.length ? '' : ` disabled title="${esc(tr('makeNeedsFlow'))}"`}>${I.board}<span>${esc(tr('makeScene'))}</span></button>${makeBox()}</span>`}</div></aside>`;
+      <div class="ds-sp-b"><div data-ds-sprops>${sceneProposals(story, scene)}</div>${prodSec(scene)}${carry}${situation}${whereSec(scene)}${flowSec(story, scene)}${cutsSec(story, scene)}${pairsSec('setup', tr('setup'), scene.setup, '')}${linesSec(story, scene)}${memo}${pairsSec('out', tr('carryOut'), scene.carryOut, ' is-out', next ? tr('carryOutTo', { name: sceneName(next, at.episode) }) : '')}${sceneDevicesSec(story, scene)}</div>
+      <div class="ds-sp-f"><span class="ds-popwrap"><button type="button" class="ds-btn is-ai" data-ds="pop" data-pop="ask-scene"${thinking(story) ? ' disabled' : ''}>${I.ai}<span>${esc(tr('fillAi'))}</span></button>${askBox('scene')}</span><span class="ds-grow"></span>${scene.canvasId ? `<button type="button" class="ds-btn" data-ds="canvas" data-id="${esc(scene.canvasId)}">${I.board}<span>${esc(tr('openCanvas'))}</span></button>` : ''}
+        ${prodBusy(scene) ? '' : `<span class="ds-popwrap"><button type="button" class="ds-btn is-pri" data-ds="pop" data-pop="make"${(scene.cuts || []).length ? '' : ` disabled title="${esc(tr('makeNeedsCuts'))}"`}>${I.board}<span>${esc(tr(s.prods.get(scene.id) ? 'prodNew' : 'makeScene'))}</span></button>${makeBox()}</span>`}</div></aside>`;
   }
+  // --- scene production (backend/scene-production.mjs): the scene made by code from its approved direction --------------
+  const PROD_ACTIVE = ['planning', 'outfits-making', 'making'];
+  const prodBusy = scene => { const row = s.prods.get(scene.id); return Boolean(row && (row.running || PROD_ACTIVE.includes(row.state) || ['outfits', 'stopped', 'blocked'].includes(row.state))); };
+  const prodChip = state => `<span class="ds-st is-${state === 'done' ? 'done' : PROD_ACTIVE.includes(state) ? 'making' : ['failed', 'blocked'].includes(state) ? 'bad' : 'wait'}"><i></i>${esc(tr('prod_' + state))}</span>`;
+  const imageOf = id => id ? '/api/gallery/images/' + encodeURIComponent(id) + '/file' : '';
+  function prodSec(scene) {
+    const row = s.prods.get(scene.id); if (!row) return '<div data-ds-prod></div>';
+    const outfits = s.prodOutfits?.id === row.id ? s.prodOutfits.items : null;
+    const problems = row.state === 'blocked' && (row.problems || []).length ? `<ul class="ds-prod-problems">${row.problems.slice(0, 12).map(p => `<li>${esc(p)}</li>`).join('')}</ul>` : '';
+    const replan = ['blocked', 'failed', 'stopped', 'outfits'].includes(row.state) && !row.running ? `<span class="ds-popwrap"><button type="button" class="ds-btn" data-ds="pop">${I.ai}<span>${esc(tr('prodReplan'))}</span></button><div class="ds-pop is-ask" hidden><form class="ds-ask" data-ds-form="prod-replan" data-id="${esc(row.id)}"><div class="ds-pop-h">${esc(tr('prodReplan'))}</div><textarea name="note" rows="3" maxlength="1500" placeholder="${esc(tr('prodReplanHint'))}"></textarea><div class="ds-ask-end"><span></span><button class="ds-btn is-pri">${esc(tr('prodReplanGo'))}</button></div></form></div></span>` : '';
+    const dress = row.state === 'outfits' || outfits?.length && row.state !== 'planning' ? `<div class="ds-prod-sub">${esc(tr('prodOutfits'))}${row.state === 'outfits' ? `<small>${esc(tr('prodOutfitsNote'))}</small>` : ''}</div>
+      <div class="ds-prod-outfits">${(outfits || []).map(o => `<figure class="ds-prod-outfit">${o.assetId ? `<img src="${esc(imageOf(o.assetId))}" alt="" loading="lazy">` : '<span class="ds-prod-noimg"></span>'}<figcaption><b>${esc(o.name)}</b><span>${esc(o.outfit || '')}${o.isNew ? ` · ${esc(tr('prodNewOutfit'))}` : ''}</span>${o.wear ? `<small>${esc(o.wear)}</small>` : ''}</figcaption></figure>`).join('') || `<p class="ds-muted ds-small">${esc(tr('loading'))}</p>`}</div>
+      ${row.state === 'outfits' ? `<div class="ds-prod-act"><button type="button" class="ds-btn is-pri" data-ds="prod-approve" data-id="${esc(row.id)}"${outfits?.every(o => o.assetId) ? '' : ' disabled'}>${esc(tr('prodApprove'))}</button>${replan}</div>` : ''}` : '';
+    const cuts = (row.cuts || []).length ? `<div class="ds-prod-sub">${esc(tr('prodCuts'))}<small>${esc(tr('prodCutsNote', { n: row.cuts.length, s: Math.round(row.cuts.reduce((sum, c) => sum + (c.spec?.seconds || 0), 0)) }))}</small></div><ol class="ds-prod-cuts">${row.cuts.map(c => `<li class="is-${esc(c.status)}"><span class="ds-prod-no">C${c.no}</span><span class="ds-prod-t"><b>${esc(c.title)}</b><small>${esc(tr('prodCutLine', { s: c.spec?.seconds || 0, n: (c.lines || []).length }))}${c.startPicture ? ' · ' + esc(tr('prodInsert')) : ''}</small>${c.error ? `<small class="is-bad">${esc(c.error)}</small>` : ''}</span>
+        <span class="ds-prod-cst">${esc(tr('cut_' + c.status))}</span>${!row.running && !PROD_ACTIVE.includes(row.state) && ['done', 'failed'].includes(c.status) && row.outfitsApproved ? `<span class="ds-popwrap"><button type="button" class="ds-edit" data-ds="pop" title="${esc(tr('prodRedo'))}">${I.edit}</button><div class="ds-pop is-ask is-right" hidden><form class="ds-ask" data-ds-form="prod-redo" data-id="${esc(row.id)}" data-no="${c.no}"><div class="ds-pop-h">C${c.no} · ${esc(tr('prodRedo'))}</div><textarea name="note" rows="3" maxlength="1500" placeholder="${esc(tr('prodRedoHint'))}"></textarea><div class="ds-ask-end"><span></span><button class="ds-btn is-pri">${esc(tr('prodRedoGo'))}</button></div></form></div></span>` : ''}</li>`).join('')}</ol>` : '';
+    const buttons = [row.state === 'making' ? `<button type="button" class="ds-btn" data-ds="prod-stop" data-id="${esc(row.id)}">${esc(tr('prodStop'))}</button>` : '',
+      row.state === 'stopped' && !row.running ? `<button type="button" class="ds-btn is-pri" data-ds="prod-go" data-id="${esc(row.id)}">${esc(tr('prodGo'))}</button>` : '',
+      row.boardId ? `<button type="button" class="ds-btn" data-ds="canvas" data-id="${esc(row.boardId)}">${I.board}<span>${esc(tr('prodCanvas'))}</span></button>` : '', row.state !== 'outfits' ? replan : ''].filter(Boolean).join('');
+    return `<section class="ds-sec ds-prod" data-ds-prod><div class="ds-sec-h">${esc(tr('prodTitle'))}${prodChip(row.state)}${row.step ? `<small>${esc(row.step)}</small>` : ''}</div>
+      ${row.error ? `<p class="ds-prod-err">${esc(row.error)}</p>` : ''}${problems}${dress}${cuts}${buttons ? `<div class="ds-prod-act">${buttons}</div>` : ''}</section>`;
+  }
+  let prodTimer = null;
+  async function loadProd(sceneId = s.scene) {
+    clearTimeout(prodTimer); if (!sceneId || !host) return;
+    try { const data = await request('/api/canvas/productions?sceneId=' + encodeURIComponent(sceneId)); s.prods.set(sceneId, data.items?.[0] || null); } catch { /* shown again on the next round */ }
+    const row = s.prods.get(sceneId);
+    if (row && (row.state === 'outfits' || row.outfitsApproved || (row.newOutfits || []).length) && !(s.prodOutfits?.id === row.id && s.prodOutfits.state === row.state && s.prodOutfits.items.every(o => o.assetId)))
+      try { s.prodOutfits = { id: row.id, state: row.state, items: (await request('/api/canvas/productions/' + encodeURIComponent(row.id) + '/outfits')).outfits || [] }; } catch { /* again next round */ }
+    if (s.scene !== sceneId || !host) return;
+    const box = host.querySelector('[data-ds-prod]'), open = box?.querySelector('.ds-pop:not([hidden])') || box?.contains(globalThis.document.activeElement);
+    if (box && !open) { const scene = sceneAt(s.story, sceneId).scene, hasMake = host.querySelector('[data-pop="make"]') !== null; box.outerHTML = prodSec(scene); if (hasMake === prodBusy(scene)) paintFoot(); }
+    prodTimer = setTimeout(() => void loadProd(sceneId), row && (row.running || PROD_ACTIVE.includes(row.state)) ? 4000 : 20000);
+  }
+  function paintFoot() { const at = s.scene && sceneAt(s.story, s.scene), foot = host?.querySelector('.ds-sp-f'); if (!at || !foot || foot.querySelector('.ds-pop:not([hidden])')) return; const html = panelMarkup(s.story), box = globalThis.document.createElement('div'); box.innerHTML = html; const next = box.querySelector('.ds-sp-f'); if (next) foot.replaceWith(next); }
   function saveScene(id, patch) { const episodes = structuredClone(s.story.episodes); for (const episode of episodes) for (const scene of episode.scenes) if (scene.id === id) Object.assign(scene, patch); return save({ episodes }); }
   const renumber = wrap => wrap?.querySelectorAll('.ds-num').forEach((cell, i) => { cell.textContent = i + 1; });
   // --- the AI ---------------------------------------------------------------------------------------------------------
@@ -422,8 +456,11 @@ export function createDirectorStories({ escapeHtml = fallbackEscape, toast = () 
     if (kind === 'create') { const title = get('title').value.trim(), idea = get('idea')?.value.trim() || ''; if (!title) return; s.busy = true;
       void request('/api/canvas/stories', { title }).then(async made => { s.creating = false; if (idea) { await loadAis(); await sendAsk(made.id, 'story', `${tr('draftFrom', { title })}\n${idea}`); } go(made.id); }).catch(report).finally(() => { s.busy = false; }); return; }
     if (kind === 'make') { const pick = aiPick(), sceneId = s.scene; if (!pick.provider || s.busy) return; s.busy = true; form.closest('.ds-pop').hidden = true;
-      return void request(`/api/canvas/stories/${encodeURIComponent(story.id)}/make-scene`, { sceneId, text: get('text').value.trim(), ai: { provider: pick.provider.id, model: pick.model?.id || '', reasoning: pick.depth || '' } })
-        .then(made => { s.busy = false; toast(tr('makeStarted')); openCanvas(made.boardId); }).catch(error => { s.busy = false; report(error); paint(); }); }
+      return void request('/api/canvas/productions', { storyId: story.id, sceneId, note: get('text').value.trim(), ai: { provider: pick.provider.id, model: pick.model?.id || '', reasoning: pick.depth || '' } })
+        .then(made => { s.busy = false; s.prods.set(sceneId, made); s.prodOutfits = null; toast(tr('prodStarted')); paint(); void loadProd(sceneId); }).catch(error => { s.busy = false; report(error); paint(); }); }
+    if (kind === 'prod-replan' || kind === 'prod-redo') { form.closest('.ds-pop').hidden = true; const note = get('note').value.trim();
+      return void request('/api/canvas/productions/' + encodeURIComponent(form.dataset.id) + (kind === 'prod-redo' ? '/cuts/' + form.dataset.no + '/redo' : '/replan'), { note })
+        .then(row => { s.prods.set(row.sceneId, row); toast(tr(kind === 'prod-redo' ? 'prodRedoStarted' : 'prodReplanStarted')); paint(); void loadProd(row.sceneId); }).catch(report); }
     if (kind === 'ask') { const text = get('text').value.trim(), scope = form.dataset.scope; if (scope === 'story' && !text) return get('text').focus(); form.closest('.ds-pop').hidden = true; return void sendAsk(story.id, scope, text); }
     if (kind === 'hero') return void save({ title: get('title').value, genres: get('genres').value.split(',').map(row => row.trim()).filter(Boolean), ratio: get('ratio').value, minutes: Number(get('minutes').value), working: get('working').checked });
     if (kind === 'overview') return void save({ logline: get('logline').value.trim(), intent: get('intent').value.trim() });
@@ -476,7 +513,7 @@ export function createDirectorStories({ escapeHtml = fallbackEscape, toast = () 
     if (name === 'purge-ask') { s.confirmPurge = id; return paint(); }
     if (name === 'purge') { await request('/api/canvas/stories/' + id + '/purge', { confirm: true }).catch(report); return load(); }
     if (name === 'edit') { s.editing = target.dataset.key; s.draft = null; paint(); if (s.editing === 'dev:new') host.querySelector('[data-ds-form="device"]')?.scrollIntoView({ block: 'nearest' }); return; }
-    if (name === 'scene-open') { if (!id) return; s.scene = id; if (s.editing.startsWith('sc:')) s.editing = ''; paint(); host.querySelector(`.ds-row[data-id="${CSS.escape(id)}"]`)?.scrollIntoView({ block: 'nearest' }); return; }
+    if (name === 'scene-open') { if (!id) return; s.scene = id; if (s.editing.startsWith('sc:')) s.editing = ''; paint(); void loadProd(id); host.querySelector(`.ds-row[data-id="${CSS.escape(id)}"]`)?.scrollIntoView({ block: 'nearest' }); return; }
     if (name === 'scene-close') { s.scene = ''; if (s.editing.startsWith('sc:')) s.editing = ''; return paint(); }
     if (name === 'pop') { const box = target.closest('.ds-popwrap').querySelector('.ds-pop'), open = box.hidden; for (const other of host.querySelectorAll('.ds-pop')) other.hidden = true; box.hidden = !open; if (open) box.querySelector('input:not([type=radio])')?.focus({ preventScroll: true }); return; }
     if (name === 'kind-filter') { s.kindFilter = target.dataset.key; return paint(); }
@@ -516,6 +553,9 @@ export function createDirectorStories({ escapeHtml = fallbackEscape, toast = () 
     if (name === 'scene-drop') { target.closest('.ds-scene-edit')?.remove(); return; }
     if (name === 'cast-drop') { const cast = s.story.cast.filter((_, i) => i !== Number(target.dataset.index)); return save({ cast }).then(() => { s.editing = 'cast'; paint(); }); }
     if (name === 'canvas') return openCanvas(id);
+    if (name === 'prod-approve' || name === 'prod-stop' || name === 'prod-go') { target.disabled = true;
+      const row = await request('/api/canvas/productions/' + encodeURIComponent(id) + '/' + { 'prod-approve': 'approve-outfits', 'prod-stop': 'stop', 'prod-go': 'go' }[name], {}).catch(error => { target.disabled = false; report(error); return null; });
+      if (row) { s.prods.set(row.sceneId, row); if (name === 'prod-approve') toast(tr('prodApproved')); paint(); void loadProd(row.sceneId); } return; }
     if (name === 'play') { const box = target.closest('[data-ds-player]'), audio = box.querySelector('audio'); for (const other of host.querySelectorAll('[data-ds-player] audio')) if (other !== audio) other.pause(); if (audio.paused) void audio.play().catch(() => {}); else audio.pause(); }
   }
 
@@ -550,6 +590,6 @@ export function createDirectorStories({ escapeHtml = fallbackEscape, toast = () 
   }
   function paintAskBoxes() { for (const scope of ['story', 'scene']) { const box = host?.querySelector(`[data-pop-box="ask-${scope}"]`); if (box && box.hidden) box.outerHTML = askBox(scope); }
     const make = host?.querySelector('[data-pop-box="make"]'); if (make && make.hidden) make.outerHTML = makeBox(); }
-  function unmount() { clearTimeout(watching); clearInterval(ticking); watching = null; ++epoch; controller?.abort(); controller = null; host = null; }
+  function unmount() { clearTimeout(prodTimer); clearTimeout(watching); clearInterval(ticking); watching = null; ++epoch; controller?.abort(); controller = null; host = null; }
   return { mount, unmount };
 }

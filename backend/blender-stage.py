@@ -187,6 +187,7 @@ elif mode == 'layout':
         return groups
     out = {'rooms': [], 'doors': [], 'windows': [], 'furniture': []}
     names = set(o.name for o in scene.objects)
+    names_floors = set(o.name for o in group('Floors'))
     for name, pts in sorted(merged(group('Floors')).items()):
         ext, _ = extent(pts); out['rooms'].append({'name': name, 'extent': ext})
     for name, pts in sorted(merged([o for o in group('Doors') if not any(w in o.name.lower() for w in ('frame', 'handle', 'lock', 'pad', 'knob', 'hinge'))]).items()):
@@ -205,6 +206,17 @@ elif mode == 'layout':
         if (ext[2] - ext[0]) * (ext[3] - ext[1]) < .01 and top < .3:
             continue
         out['furniture'].append({'name': name, 'middle': [round((ext[0] + ext[2]) / 2, 2), round((ext[1] + ext[3]) / 2, 2)], 'extent': ext, 'height': top})
+    # The walls, piece by piece (a doorway is the gap between two pieces): the floors overlap where rooms meet, so a walk the
+    # scene production checks (scene-production-room.mjs) needs the walls themselves to know it goes through one.
+    out['walls'] = []
+    for o in group('Shell') or [o for o in scene.objects if o.type == 'MESH']:
+        if o.type != 'MESH' or o.hide_render or o.name in names_floors:
+            continue
+        pts = box(o)
+        ext, top = extent(pts)
+        if top < 1.5 or min(p.z for p in pts) > .3 or min(ext[2] - ext[0], ext[3] - ext[1]) > .45:
+            continue                           # a lintel, a sill, a floor or a ceiling, not a standing wall
+        out['walls'].append({'name': o.name.split('.')[0], 'extent': ext})
     with open(args[1], 'w', encoding='utf8') as f:
         json.dump(out, f, ensure_ascii=False)
     print('LAYOUT', len(out['furniture']))
