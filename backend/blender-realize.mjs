@@ -14,6 +14,7 @@
 import {mkdir, readFile, writeFile, rm, mkdtemp} from 'node:fs/promises';
 import {join} from 'node:path';
 import {randomUUID, randomInt} from 'node:crypto';
+import {takeFrames} from './blender-actors.mjs';
 
 const RECIPE = 'fasth3-omni';
 const fail = (status, message, code) => Object.assign(new Error(message), {statusCode: status, ...(code ? {code} : {})});
@@ -54,6 +55,11 @@ export function walkWords(walk) {
 }
 // Where the follow camera stands round him (its angle from the way he faces at the end): seen from the side or from
 // behind, the model is told so, or it turns his face to the lens.
+// The direction says how long the shot is: the take's own length (takeFrames), not always eight seconds.
+export function lasting(prompt, row) {
+  const seconds = Math.round(takeFrames(row?.author?.seconds) / 24 * 10) / 10;
+  return Math.abs(seconds - 8) < .05 ? prompt : String(prompt).replaceAll('eight-second', seconds + '-second');
+}
 export function followView(angle) {
   const a = Math.abs(Number(angle));
   if (!Number.isFinite(a) || a <= 60) return '';
@@ -258,14 +264,14 @@ export function createRealizer({directory, self, ffmpegPath, run, gpu = null, vi
           const faces = Boolean(outfit || partnerOutfit);
           const prompt = custom || realizeFollowTwoPrompt({walker: walkerName, partner: partnerName, walkerSide: walkerSide || 'right', partnerSide: partnerSide || 'left', partnerDressed: Boolean(partnerOutfit), faces, end: row.author?.end, begin: row.author?.begin, view: row.author?.follow?.angle, pose: pair.pose});
           await saveRecord(row.id, {id: record.id, prompt, step: 'sources'});
-          const videos = [(await video.source(env, {dataUrl: 'data:video/mp4;base64,' + (await readFile(reference)).toString('base64'), name: row.plan.name + ' · follow two-shot reference', mediaType: 'video', purpose: 'motion', trimEnd: 8})).id];
+          const videos = [(await video.source(env, {dataUrl: 'data:video/mp4;base64,' + (await readFile(reference)).toString('base64'), name: row.plan.name + ' · follow two-shot reference', mediaType: 'video', purpose: 'motion', trimEnd: takeFrames(row.author?.seconds) / 24})).id];
           const pictures = [];
           for (const assetId of [full, partnerOutfit?.assetId || partnerPicks.face, ...(faces ? [face, partnerPicks.face] : [])]) pictures.push((await video.source(env, {assetId, mediaType: 'image'})).id);
           if (await video.release(env).then(r => r?.requested || r?.released, () => false)) await wait(5000);
           const catalog = await video.catalog(env), recipe = catalog?.recipes?.find(r => r.id === RECIPE);
           if (!recipe?.available) throw fail(409, 'FastH3 reference generation is not available in this environment.');
-          const job = await handOver(signal, () => video.generate(env, {settings: {...recipe.defaults, recipeId: recipe.id, seed: randomInt(0, 2 ** 31 - 1), mode: 'reference', samplingProfileId: 'fasth3-omni-8step', width: 832, height: 544, fps: 24, frames: 192, generateAudio: false,
-            referenceAudioSourceIds: [], referenceSourceIds: pictures, referenceVideoSourceIds: videos, refImageSize: 'match', memoryMode: 'balanced', prompt}}));
+          const job = await handOver(signal, () => video.generate(env, {settings: {...recipe.defaults, recipeId: recipe.id, seed: randomInt(0, 2 ** 31 - 1), mode: 'reference', samplingProfileId: 'fasth3-omni-8step', width: 832, height: 544, fps: 24, frames: takeFrames(row.author?.seconds), generateAudio: false,
+            referenceAudioSourceIds: [], referenceSourceIds: pictures, referenceVideoSourceIds: videos, refImageSize: 'match', memoryMode: 'balanced', prompt: lasting(prompt, row)}}));
           const promptId = job?.prompt_id || job?.promptId || job?.job?.promptId || '';
           if (!promptId) throw fail(502, 'The video could not be started.');
           await saveRecord(row.id, {id: record.id, step: 'generating', promptId});
@@ -294,7 +300,7 @@ export function createRealizer({directory, self, ffmpegPath, run, gpu = null, vi
         }
         await saveRecord(row.id, {id: record.id, step: 'sources'});
         // 2. References: one video (eight seconds), the pictures, the room map for a close shot.
-        const videos = [(await video.source(env, {dataUrl: 'data:video/mp4;base64,' + (await readFile(reference)).toString('base64'), name: row.plan.name + ' · ' + camera + ' reference', mediaType: 'video', purpose: 'motion', trimEnd: 8})).id];
+        const videos = [(await video.source(env, {dataUrl: 'data:video/mp4;base64,' + (await readFile(reference)).toString('base64'), name: row.plan.name + ' · ' + camera + ' reference', mediaType: 'video', purpose: 'motion', trimEnd: takeFrames(row.author?.seconds) / 24})).id];
         // The acting clip is used up to seven seconds; a shorter clip whole (asking for more than it holds was refused).
         if (acting) { const length = Number((await gallery?.({method: 'GET', path: '/api/gallery/images/' + encodeURIComponent(acting), query: {}, body: {}}).catch(() => null))?.data?.duration);
           videos.push((await video.source(env, {assetId: acting, mediaType: 'video', purpose: 'motion', ...(Number.isFinite(length) && length > 0 ? {trimEnd: Math.min(7, length)} : {})})).id); }
@@ -309,8 +315,8 @@ export function createRealizer({directory, self, ffmpegPath, run, gpu = null, vi
         if (await video.release(env).then(r => r?.requested || r?.released, () => false)) await wait(5000);
         const catalog = await video.catalog(env), recipe = catalog?.recipes?.find(r => r.id === RECIPE);
         if (!recipe?.available) throw fail(409, 'FastH3 reference generation is not available in this environment.');
-        const settings = {...recipe.defaults, recipeId: recipe.id, seed: randomInt(0, 2 ** 31 - 1), mode: 'reference', samplingProfileId: 'fasth3-omni-8step', width: 832, height: 544, fps: 24, frames: 192, generateAudio: false,
-          referenceAudioSourceIds: [], referenceSourceIds: pictures, referenceVideoSourceIds: videos, refImageSize: 'match', memoryMode: 'balanced', prompt};
+        const settings = {...recipe.defaults, recipeId: recipe.id, seed: randomInt(0, 2 ** 31 - 1), mode: 'reference', samplingProfileId: 'fasth3-omni-8step', width: 832, height: 544, fps: 24, frames: takeFrames(row.author?.seconds), generateAudio: false,
+          referenceAudioSourceIds: [], referenceSourceIds: pictures, referenceVideoSourceIds: videos, refImageSize: 'match', memoryMode: 'balanced', prompt: lasting(prompt, row)};
         const job = await handOver(signal, () => video.generate(env, {settings}));
         const promptId = job?.prompt_id || job?.promptId || job?.job?.promptId || '';
         if (!promptId) throw fail(502, 'The video could not be started.');
@@ -341,6 +347,15 @@ export function createRealizer({directory, self, ffmpegPath, run, gpu = null, vi
 
   async function handle(row, {method, body}) {
     if (method === 'GET') {
+      const shown = await read(row);
+      if (shown?.data?.prompt) shown.data.prompt = Object.fromEntries(Object.entries(shown.data.prompt).map(([k, v]) => [k, lasting(v, row)]));
+      return shown;
+    }
+    if (method === 'POST') return {status: 202, data: await start(row, body)};
+    throw fail(405, 'Use GET to read realizations or POST to start one.');
+  }
+  async function read(row) {
+    {
       // A two-person shoot shows the pair direction (with the sides once the wide guide has measured them).
       const pair = row.author?.partner;
       if (!pair) {
@@ -355,8 +370,6 @@ export function createRealizer({directory, self, ffmpegPath, run, gpu = null, vi
       const pairFor = camera => realizePairPrompt({camera, pose: pair.pose, end: row.author?.end, begin: row.author?.begin, view: row.author?.follow?.angle, ...(([walkerSide, partnerSide]) => ({walkerSide, partnerSide}))(pairSides(screens[camera]?.walker_end, screens[camera]?.partner_end || screens[camera]?.partner_start))});
       return {data: {records: await list(row), pair: {pose: pair.pose, characterId: pair.characterId || null, outfitId: pair.outfitId || null, screens}, prompt: {wide: pairFor('wide'), close: pairFor('close'), two: realizeFollowTwoPrompt({end: row.author?.end, begin: row.author?.begin, view: row.author?.follow?.angle, pose: pair.pose})}, cameras: shotsFor(row)}};
     }
-    if (method === 'POST') return {status: 202, data: await start(row, body)};
-    throw fail(405, 'Use GET to read realizations or POST to start one.');
   }
   return {handle, close() { for (const {controller} of tasks.values()) controller.abort(); }};
 }

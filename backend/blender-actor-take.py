@@ -416,7 +416,7 @@ def fit_training_shorts():
         bpy.context.view_layer.update()
 
 fit_training_shorts()
-fps=24;s.render.fps=fps;s.frame_start=1;s.frame_end=192
+fps=24;s.render.fps=fps;s.frame_start=1;s.frame_end=int(spec.get('frames') or 192)   # the cut's length (blender-actors.mjs takeFrames)
 wide=camera('Performance | wide',(0,0,1),(0,0,.8),37)
 close=camera('Performance | close',(0,0,1),(0,0,.8),56)
 close.data.dof.use_dof=True
@@ -679,4 +679,4 @@ if shoe and not (chosen is not None and chosen.type=='CAMERA'):
             extent=max(extent,abs(uv.x-.5),abs(uv.y-.5))
     wide.data.lens*=.465/extent
     s.render.resolution_x,s.render.resolution_y=original_size
-s['AWIW_take']=json.dumps(spec,ensure_ascii=False);s.frame_set(sit_frame+24);s.camera=wide
+s['AWIW_take']=json.dumps(spec,ensure_ascii=False);s.frame_set(min(s.frame_end,sit_frame+24));s.camera=wide

@@ -56,26 +56,10 @@ export function createRealizePanel({e,t,fileUrl,signal,repaint}){
   // wide still of the whole set is Picture 3 (the room map, so the model does not invent furniture
   // outside the close frame). A still is far lighter than a second video, which overflowed 32 GB.
   const isClose=()=>s.camera==='close';
-  function defaultPrompt(){
-    // A two-person shoot: the server writes the direction once the guide has measured each person's side.
-    if(s.pair)return '';
-    // With a kept place picture the server writes the direction (clay layout, room from the picture).
-    if(keptRoom())return '';
-    const who=s.characters?.find(c=>c.id===s.characterId)?.name||'the character';
-    const actingTag='<Video 2>';
-    const room=isClose()
-      ?'An unbroken eight-second live action close shot that follows exactly the camera movement and framing of <Video 1>. The room is exactly the furnished living room shown whole in <Picture 3>: the same L-shaped sofa, glass coffee table, rug, windows, shelf and floor; nothing else exists in it. '
-      :'An unbroken eight-second live action shot from the camera of <Video 1>, inside the exact furnished room seen in <Video 1>. Match its camera and framing. Preserve every piece of furniture, the windows, walls and floor exactly as seen. ';
-    // Blocking: the gray pillar in <Video 1> marks where he is at each moment (path, timing, sitting).
-    const marker='In <Video 1> a plain gray rounded pillar marks where the actor is at each moment: it moves along the planned path and becomes shorter when he sits. It is only a position marker, never an object; it never appears in the result. ';
-    // Wide: he is wherever the pillar is. Close: the camera of <Video 1> follows him, so it carries the path.
-    const where=isClose()
-      ?' He walks up to the seat following the camera of <Video 1>, turns and sits down as it settles on him; keep him framed as that camera does.'
-      :' He is exactly where the pillar is, at the same moments, ending seated where it ends. As he reaches the seat he is already turning round to sit, slowing down and lowering himself onto it in one flowing movement: he never stops and stands still before turning, and never stands square to the seat first.';
-    const action=where+' He moves like a real person: a natural relaxed walk with weight shifting over each foot, loose swinging arms, and a smooth natural sit, bending at the hips and knees. Ground his feet and contact shadows to the floor.';
-    return room+(isClose()?'':marker)+'The room contains ONE actor throughout: adult '+who+', identity, face and hair from <Picture 1> and <Picture 2>, wearing exactly the outfit of <Picture 1>.'+
-      (s.acting?' His relaxed natural movement and proportions follow '+actingTag+'.':'')+action+' Real skin, real hair and real clothes; '+(isClose()?'':'no pillar or gray shape anywhere. ')+'No cuts, no dialogue, no new objects.';
-  }
+  // The direction is written by the server for every shoot (its motion, its length, the follow camera's side and the
+  // place picture), so this screen shows that and keeps no copy of its own: a copy here still said "walks up to the
+  // seat and sits" after shoots could end standing (2026-11-30). Edited words replace it.
+  function defaultPrompt(){return '';}
   async function pickCharacter(id){
     s.characterId=id;s.pictures=[];s.fullId=s.faceId='';repaint();
     try{
@@ -159,6 +143,7 @@ export function createRealizePanel({e,t,fileUrl,signal,repaint}){
   async function loadRecords(){
     const data=await call('/api/blender-houses/'+encodeURIComponent(s.takeId)+'/realize',{signal});
     if(Array.isArray(data.cameras))s.cameras=data.cameras;
+    if(data.prompt&&typeof data.prompt==='object')s.serverPrompt=data.prompt;
     const wasPair=Boolean(s.pair);s.pair=data.pair||null;
     if(s.pair&&s.partnerOutfitId===null)s.partnerOutfitId=s.pair.outfitId||'';
     if(s.pair?.characterId&&!s.outfits[s.pair.characterId])call('/api/character-assets/'+encodeURIComponent(s.pair.characterId),{signal}).then(d=>{s.outfits[s.pair.characterId]=(d.character?.outfits||[]).filter(row=>row.approved&&row.assetId);repaint();},()=>{});if(Boolean(s.pair)!==wasPair&&!s.promptEdited)s.prompt=defaultPrompt();
@@ -343,7 +328,7 @@ export function createRealizePanel({e,t,fileUrl,signal,repaint}){
       :s.pair?t('<Picture 1> 걸어오는 사람, <Picture 2> 처음부터 있는 사람, <Video 1> '+(isClose()?'카메라의 빈 세트, <Picture 3> 방 전체 지도':'빈 세트와 두 기둥')+'이에요.','<Picture 1> the man who walks in, <Picture 2> the man already there, <Video 1> '+(isClose()?'the camera’s empty set, <Picture 3> the room map':'the empty set with two pillars')+'.')
       :keptRoom()?t('<Picture 1> 전신, <Picture 2> 장소 사진, <Video 1> 덩어리 세트와 동선 기둥, <Video 2> 연기 영상이에요. 비워 두면 앱이 지시문을 써요.','<Picture 1> full body, <Picture 2> the place picture, <Video 1> the clay set with the pillar, <Video 2> acting. Leave empty and the app writes the direction.')
       :t(isClose()?'<Picture 1> 전신, <Picture 2> 얼굴, <Picture 3> 방 전체 지도, <Video 1> 카메라의 빈 세트, <Video 2> 연기 영상이에요.':'<Picture 1> 전신, <Picture 2> 얼굴, <Video 1> 빈 세트와 동선 기둥, <Video 2> 연기 영상이에요.',isClose()?'<Picture 1> full body, <Picture 2> face, <Picture 3> the room map, <Video 1> the camera’s empty set, <Video 2> acting.':'<Picture 1> full body, <Picture 2> face, <Video 1> the empty set with the pillar, <Video 2> acting.');
-    const promptBody='<div class="tk-open"><textarea class="rz-prompt" data-rz-prompt rows="6"'+(s.pair?' placeholder="'+e(t('비워 두면 앱이 두 사람 지시문을 자동으로 써요.','Leave empty and the app writes the two-person direction.'))+'"':'')+'>'+e(s.prompt)+'</textarea><small class="tk-note">'+e(hint)+'</small></div>';
+    const promptBody='<div class="tk-open"><textarea class="rz-prompt" data-rz-prompt rows="6"'+' placeholder="'+e(s.serverPrompt?.[s.camera]||t('비워 두면 앱이 이 촬영의 동작·길이·카메라에 맞는 지시문을 자동으로 써요.','Leave empty and the app writes the direction for the motion, length and camera of this shoot.'))+'"'+'>'+e(s.prompt)+'</textarea><small class="tk-note">'+e(hint)+'</small></div>';
     // 3. The place picture (wide, one person): kept, being made, or the words to make one.
     const room=s.room,kept=keptRoom();
     const roomThumb=c=>'<button type="button" class="tk-place-pick'+(s.selected==='room:'+c.id?' is-on':'')+(room.kept===c.id?' is-kept':'')+'" data-rz-pick="room:'+e(c.id)+'"><img alt="" loading="lazy" src="'+e(c.url)+'"><span class="'+(c.aligned===false?'is-off':'is-ok')+'">'+e(room.kept===c.id?t('쓰는 중','In use'):c.aligned===null?t('고른 사진','Chosen'):c.aligned?t('구도 맞음','Lines up'):t('구도 어긋남','Off'))+'</span></button>';

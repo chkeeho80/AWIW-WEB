@@ -26,6 +26,12 @@ const visemes='sil_00 aa_ah_ax_01 aa_02 ao_03 ey_eh_uh_04 er_05 y_iy_ih_ix_06 w_
 export const faceChannels=[...arkit,...visemes];
 const frame=z.strictObject({frame:z.number().int().min(0).max(960),weights:z.record(z.string(),finite.min(0).max(1)).refine(w=>Object.keys(w).length>0 && Object.keys(w).every(k=>faceChannels.includes(k)),{message:'Unknown or empty face channels.'})});
 export const faceClip=z.strictObject({fps:finite.min(1).max(120),frames:z.array(frame).min(1).max(961)}).refine(c=>c.frames.every((f,i)=>f.frame<=8*c.fps && (!i||f.frame>c.frames[i-1].frame)),{message:'Face frames must increase and fall inside the eight-second take.'});
+// How long the take is, as the cut asks (it was always eight seconds, the length of the first test). The video model takes
+// 5+17k frames at 24 fps and no fewer than 124 (5.2 s; comfy-video-workflow.mjs), so the take is the shortest such length
+// that holds the asked seconds; a shorter cut is that take, trimmed in the edit. The most is MAX_SHOOT_SECONDS, measured with
+// a reference video and the pictures on a 32 GB card (see the ledger, CHG-20261130-011).
+export const MIN_TAKE_FRAMES=124,MAX_SHOOT_SECONDS=8;   // 8 s ≈ 4 min; 12 s filled the 32 GB card and was still running after 22 min (2026-11-30)
+export function takeFrames(seconds){const most=Math.floor((MAX_SHOOT_SECONDS*24-5)/17)*17+5,want=Math.round(Math.max(2,Number(seconds)||8)*24);let f=MIN_TAKE_FRAMES;while(f<want&&f+17<=most)f+=17;return f;}
 const metres=finite.min(-500).max(500);
 export const stageProfile=z.strictObject({
   actorId:z.uuid(),setId:z.uuid(),
@@ -35,7 +41,7 @@ export const stageProfile=z.strictObject({
   begin:z.enum(['stand','sit']).default('stand'),end:z.enum(['sit','stand']).default('sit'),
   start:z.tuple([metres,metres]),seat:z.tuple([metres,metres,finite.min(0).max(.95)]).optional(),stop:z.tuple([metres,metres]).optional(),via:z.tuple([metres,metres]).optional(),
   startSeat:z.tuple([metres,metres,finite.min(0).max(.95)]).optional(),startHeading:finite.min(-360).max(360).optional(),riseAt:finite.min(0).max(4).default(.4),
-  heading:finite.min(-360).max(360).default(0),sitAt:finite.min(1).max(7.5).default(5.45),smile:finite.min(0).max(1).optional(),gaze:finite.min(-1).max(1).optional(),speech:z.enum(['quiet','murmur']).optional(),face:faceClip.optional(),
+  heading:finite.min(-360).max(360).default(0),sitAt:finite.min(1).max(7.6).default(5.45),seconds:finite.min(2).max(MAX_SHOOT_SECONDS).default(8),smile:finite.min(0).max(1).optional(),gaze:finite.min(-1).max(1).optional(),speech:z.enum(['quiet','murmur']).optional(),face:faceClip.optional(),
   look:z.enum(['mannequin','performer']).default('mannequin'),
   // Optional per-shoot height in metres; the saved stand-in is rescaled for this take only.
   height:finite.min(1.5).max(2.12).optional(),
@@ -62,6 +68,7 @@ export const stageProfile=z.strictObject({
     height:finite.min(1.5).max(2.12).default(1.8)
   }).optional()
 }).refine(v=>v.end==='sit'?Boolean(v.seat):Boolean(v.stop),{message:'Give the seat to end on (end sit) or the spot to stop at (end stand).'})
+  .refine(v=>v.sitAt<=takeFrames(v.seconds)/24-.4,{message:'The walk must be done (sitAt) at least 0.4 s before the take ends: make seconds longer or sitAt earlier.'})
   .refine(v=>v.begin!=='sit'||Boolean(v.startSeat),{message:'Give the seat the person gets up from (startSeat) when they begin seated.'})
   // Only what is physical: the walk stays within a room's length, and there is time to walk it (about 1.2 m a second).
   .refine(v=>{const end=shootEnd(v),from=v.begin==='sit'?v.startSeat:v.start;const d=end&&from?Math.hypot(from[0]-end[0],from[1]-end[1]):0;return d<=9;},{message:'Keep the walk within 9 metres.'})
@@ -75,7 +82,7 @@ export function validateActorInput(schema,input){
 }
 export async function actorJob(row,directory){
   const take=row.interior==='actor-take';
-  const spec=take?row.author:{...row.author,actorId:row.id,name:row.plan.name};
+  const spec=take?{...row.author,frames:takeFrames(row.author.seconds)}:{...row.author,actorId:row.id,name:row.plan.name};
   const performer=take?join(directory,spec.actorId,'model','house.blend'):fileURLToPath(new URL('../resources/blender-sets/performer.blend',import.meta.url));
   const scripts=take?['common','take','film']:['common','create'];
   const pieces=await Promise.all(scripts.map(name=>readFile(new URL('./blender-actor-'+name+'.py',import.meta.url),'utf8')));
