@@ -91,6 +91,47 @@ export function storyAiPrompt({ story, common = [], people = [], places = [], sc
   }
   return parts.join('\n\n');
 }
+// The review, right after a scene's story or its direction is written and before the person sees it: another reading, as a
+// script editor, that finds what does not hold and puts it right. (A scene written freely had a T-shirt taken out of a bag for no
+// reason, a threshold nobody had placed, and "hold it tight" said by the one holding the towel — 2026-11-30. The writer does not
+// see these in its own text.) The story is reviewed before it is directed: a direction of a broken story is broken too.
+const REVIEW_STORY = [
+  'REASONS: every action has a cause inside the scene — what someone does follows from what they want and from what just happened (a shirt is fetched because he is cold or bare, and it comes from somewhere already in the scene).',
+  'SPACE: every place and thing named is somewhere you can point to in this room (the stage and its cameras, the setup, what came in): where the door, the threshold, the sofa are against each other, and who stands where at each step. Nothing appears that the room or the scene before did not have.',
+  'PROPS: the things the scene starts with (carryIn, setup, what the scene before left) are used or left where they are, never swapped for new ones; a thing used later was seen or said before.',
+  'LINES AND HANDS: each line fits who is doing what at that instant — a line about holding something is said to the one who will hold it, after it is handed over; nobody answers a question that was not asked; how each calls the other is the cast\'s bond.',
+  'FLOW OF TIME: what the scene takes on (the scene before, carryIn) is where it starts; what it leaves (carryOut) is where it really ends.',
+  'KEEP THE STORY: the review mends, it does not tame — what makes the scene funny, tense or moving stays as strong; change as little as a fix needs.',
+];
+const REVIEW_DIRECTION = [
+  'EVERY STEP: each step of the flow is shown by a cut, in order; nothing of it dropped or softened.',
+  'WHAT A CAMERA SEES: each cut is seen from a stage camera that can see it (a camera facing the sofa sees the faces of those on it, not their backs; someone behind a door is not seen from the other side of it).',
+  'LINES AND HANDS: each line in a cut is said by the one the cut shows saying it, while doing what the flow has them do.',
+  'MAKING: each cut is one clear action of 4 to 12 seconds that the models can make (the lessons), the faces that carry a moment near, one shot of the place where it helps; a cut that asks for something the models are known to fail is shown another way.',
+];
+export function reviewPrompt({ story, scope, sceneId, draft, places = [] }) {
+  const all = story.episodes.flatMap(episode => episode.scenes.map((scene, i) => ({ episode, scene, i }))), at = all.findIndex(row => row.scene.id === sceneId), here = all[at], before = all[at - 1], after = all[at + 1];
+  const scene = { ...here.scene, ...draft }, direction = scope === 'direction';
+  return [
+    direction ? 'You review the DIRECTION of a scene of a long drama made with AI video, as its script supervisor: its cuts against its story, the room and what the video models can make.'
+      : 'You review a SCENE just written for a long drama made with AI video, as its script editor: you read it as a viewer who believes nothing that is not on the page, and you put right what does not hold.',
+    `THE STORY (for the cast, their bond, the devices): ${JSON.stringify({ title: story.title, logline: story.logline, cast: story.cast, rules: story.rules })}`,
+    `THE ROOM (the scene's stage and its cameras): ${JSON.stringify({ place: scene.place || null, stages: (story.stages || []).map(stage => ({ ...stage, cameras: places.find(place => place.setId === stage.setId)?.cameras || [] })) })}`,
+    before ? `THE SCENE BEFORE IT left: ${JSON.stringify(before.scene.carryOut)}` : `It is the first scene; it starts from: ${JSON.stringify(scene.carryIn || [])}`,
+    after ? `THE SCENE AFTER IT: "${after.scene.title}" — ${after.scene.line}` : 'It is the last scene so far.',
+    `THE SCENE AS WRITTEN: ${JSON.stringify(scene)}`,
+    ...(direction ? [`WHAT THE VIDEO AND PICTURE MODELS ARE KNOWN TO DO:\n${CANVAS_LESSONS_SEED.map(row => '- ' + row).join('\n')}`] : []),
+    'Go through it item by item:', ...(direction ? REVIEW_DIRECTION : REVIEW_STORY).map(row => '- ' + row),
+    `Then answer with ONE JSON object and nothing else: { "scene": { only the parts you corrected, each its WHOLE new value, in the same form as written${direction ? ' ("cuts")' : ''} }, "fixed": [one short sentence in the story's language for each thing you put right: what was wrong and how it reads now], "ask": [a question in the story's language for each problem whose fix would change where the story goes — those you leave as they are] }. When nothing needs fixing: { "scene": {}, "fixed": [], "ask": [] }.`,
+  ].join('\n\n');
+}
+export function readReview(raw) {
+  const text = String(raw || ''), start = text.indexOf('{'), end = text.lastIndexOf('}'); let value = null;
+  try { value = start >= 0 && end > start ? JSON.parse(text.slice(start, end + 1)) : null; } catch { value = null; }
+  if (!plain(value)) return null;
+  const list = items => (Array.isArray(items) ? items : []).filter(item => typeof item === 'string' && item.trim()).map(item => item.trim().slice(0, 300)).slice(0, 12);
+  return { scene: plain(value.scene) ? Object.fromEntries(Object.entries(value.scene).filter(([key]) => SCENE_PARTS.includes(key))) : {}, fixed: list(value.fixed), ask: list(value.ask) };
+}
 // The answer: the one JSON object in it (an answer wrapped in prose or a code fence is read too).
 export function readStoryAiAnswer(raw) {
   const text = String(raw || ''), start = text.indexOf('{'), end = text.lastIndexOf('}'); if (start < 0 || end <= start) throw Object.assign(new Error('The AI did not answer with a proposal.'), { statusCode: 502 });

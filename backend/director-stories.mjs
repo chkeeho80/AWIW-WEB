@@ -6,7 +6,7 @@
 import { mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { storyAiPrompt, readStoryAiAnswer, mergeEpisodes, SCENE_PARTS } from './director-stories-ai.mjs';
+import { storyAiPrompt, readStoryAiAnswer, mergeEpisodes, SCENE_PARTS, reviewPrompt, readReview } from './director-stories-ai.mjs';
 
 const ID = /^[A-Za-z0-9_-]{8,80}$/, CHAR = /^[A-Za-z0-9_-]{1,120}$/;
 const fail = (statusCode, message, code) => Object.assign(new Error(message), { statusCode, ...(code ? { code } : {}) });
@@ -183,6 +183,13 @@ export async function createDirectorStories({ directory, think = null }) {
     const controller = new AbortController(); running.set(row.id, controller); const began = Date.now(); let result;
     try { const story = owned(id), prompt = storyAiPrompt({ story, common: common.rules, people, places, scope: row.scope, sceneId: row.sceneId, text: row.text });
       result = { ok: readStoryAiAnswer(await think({ provider: row.provider, model: row.model, reasoning: row.reasoning, prompt, attachments: [], signal: controller.signal })) };
+      // A scene's story or direction is reviewed before the person sees it: another reading finds what does not hold and mends it.
+      if ((row.scope === 'scene' || row.scope === 'direction') && result.ok.scene && Object.keys(result.ok.scene).length) {
+        await serial(async () => { const kept = stories.get(id)?.asks.find(item => item.id === row.id); if (kept) { kept.phase = 'review'; await write(root, stories.get(id)); } });
+        const review = readReview(await think({ provider: row.provider, model: row.model, reasoning: row.reasoning, prompt: reviewPrompt({ story: owned(id), scope: row.scope, sceneId: row.sceneId, draft: result.ok.scene, places }), attachments: [], signal: controller.signal }));
+        if (review) { result.ok.scene = { ...result.ok.scene, ...review.scene }; result.ok.review = { fixed: review.fixed, ask: review.ask }; }
+        else result.ok.review = { fixed: [], ask: [], failed: true };
+      }
     } catch (error) { result = { error: controller.signal.aborted ? 'cancelled' : error?.message || 'The AI could not answer.' }; }
     running.delete(row.id);
     await serial(async () => { const story = stories.get(id), kept = story?.asks.find(item => item.id === row.id); if (!kept) return;
@@ -198,7 +205,7 @@ export async function createDirectorStories({ directory, think = null }) {
     if (row.scope === 'scene' || row.scope === 'direction') { const draft = structuredClone(story.episodes), scene = draft.flatMap(episode => episode.scenes).find(item => item.id === row.sceneId); if (!scene || !said.scene) return made;
       Object.assign(scene, said.scene); const clean = cleanField('episodes', draft, story).flatMap(episode => episode.scenes).find(item => item.id === row.sceneId), now = story.episodes.flatMap(episode => episode.scenes).find(item => item.id === row.sceneId);
       const keys = Object.keys(said.scene).filter(key => SCENE_PARTS.includes(key) && JSON.stringify(clean[key]) !== JSON.stringify(now[key]));
-      if (keys.length) made.push({ id: randomUUID(), ...base, kind: 'scene', sceneId: row.sceneId, before: Object.fromEntries(keys.map(key => [key, now[key]])), after: Object.fromEntries(keys.map(key => [key, clean[key]])), why: said.why || said.say });
+      if (keys.length) made.push({ id: randomUUID(), ...base, kind: 'scene', sceneId: row.sceneId, before: Object.fromEntries(keys.map(key => [key, now[key]])), after: Object.fromEntries(keys.map(key => [key, clean[key]])), why: said.why || said.say, ...(said.review ? { review: said.review } : {}) });
       return made; }
     const draft = structuredClone(story);
     for (const change of [...said.changes].sort((a, b) => firstOrder(a.field, b.field))) {

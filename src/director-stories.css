@@ -336,6 +336,9 @@ button.ds-sc { cursor:pointer; } button.ds-sc:hover { color:var(--ds-ink); backg
 .ds-fe { display:grid; grid-template-columns:14px 22px minmax(0, 1fr) 96px 64px 28px; align-items:center; gap:8px; min-height:38px; border-radius:9px; }
 .ds-fe.is-drag { opacity:.45; }
 .ds-form .ds-fe input.ds-fe-sub { grid-column:3 / 7; height:30px; font-size:12px; }
+.ds-review { margin:6px 0 8px; padding:8px 10px; border-radius:8px; background:color-mix(in srgb, var(--ds-accent) 8%, transparent); font-size:12px; line-height:18px; }
+.ds-review b { display:block; margin-bottom:2px; color:var(--ds-accent); font-weight:600; }
+.ds-review small { display:block; margin-top:6px; color:var(--ds-warn); }
 .ds-cut-f { color:var(--ds-faint); font-size:11px; }
 .ds-cut-x { display:block; margin-top:2px; color:var(--ds-soft); font-size:11.5px; line-height:17px; }
 .ds-cut-x b { margin-right:4px; color:var(--ds-faint); font-weight:600; }

@@ -369,13 +369,14 @@ export function createDirectorStories({ escapeHtml = fallbackEscape, toast = () 
   function proposalCard(story, row) {
     const at = row.kind === 'scene' ? sceneAt(story, row.sceneId) : null, head = row.kind === 'scene' ? `${esc(tr('sceneProposal'))} · ${at ? esc(sceneName(at, null)) : '?'}` : esc(tr(FIELD_NAMES[row.field] || row.field));
     const body = row.kind === 'scene' ? scenePreview(story, row.after) : preview(story, row.field, row.after, row.before);
-    return `<div class="ds-prop"><div class="ds-prop-h"><b>${head}</b></div>${row.why ? `<p class="ds-prop-why">${esc(row.why)}</p>` : ''}<div class="ds-pv">${body}</div>
+    const review = row.review ? `<div class="ds-review"><b>${esc(tr(row.review.failed ? 'reviewFailed' : row.review.fixed.length || row.review.ask.length ? 'reviewHead' : 'reviewClean'))}</b>${row.review.fixed.length ? listOf(row.review.fixed.map(esc)) : ''}${row.review.ask.length ? `<small>${esc(tr('reviewAsk'))}</small>${listOf(row.review.ask.map(esc))}` : ''}</div>` : '';
+    return `<div class="ds-prop"><div class="ds-prop-h"><b>${head}</b></div>${row.why ? `<p class="ds-prop-why">${esc(row.why)}</p>` : ''}${review}<div class="ds-pv">${body}</div>
       <div class="ds-prop-end"><button type="button" class="ds-btn" data-ds="prop-reject" data-id="${esc(row.id)}">${esc(tr('reject'))}</button>${EDIT_KEYS[row.field] ? `<button type="button" class="ds-btn" data-ds="prop-edit" data-id="${esc(row.id)}">${esc(tr('applyEdit'))}</button>` : ''}
       ${row.kind === 'scene' && s.scene !== row.sceneId ? `<button type="button" class="ds-btn" data-ds="scene-open" data-id="${esc(row.sceneId)}">${esc(tr('viewScene'))}</button>` : ''}<span class="ds-grow"></span><button type="button" class="ds-btn is-pri" data-ds="prop-apply" data-id="${esc(row.id)}">${esc(tr('apply'))}</button></div></div>`;
   }
   function askRow(row) {
     const who = [AI_NAMES[row.provider] || row.provider, row.model].filter(Boolean).join(' · ');
-    const state = row.status === 'thinking' ? `<span class="ds-spin"></span><span>${esc(tr('thinking'))}</span><span class="ds-since" data-ds-since="${esc(row.at)}">${mmss((Date.now() - Date.parse(row.at)) / 1000)}</span><button type="button" class="ds-btn ds-ask-stop" data-ds="ask-cancel" data-id="${esc(row.id)}">${esc(tr('cancelAsk'))}</button>`
+    const state = row.status === 'thinking' ? `<span class="ds-spin"></span><span>${esc(tr(row.phase === 'review' ? 'reviewing' : 'thinking'))}</span><span class="ds-since" data-ds-since="${esc(row.at)}">${mmss((Date.now() - Date.parse(row.at)) / 1000)}</span><button type="button" class="ds-btn ds-ask-stop" data-ds="ask-cancel" data-id="${esc(row.id)}">${esc(tr('cancelAsk'))}</button>`
       : row.status === 'failed' ? `<span class="is-bad">${esc(tr('askFailed', { error: row.error || '' }))}</span>` : row.status === 'cancelled' ? `<span>${esc(tr('askCancelled'))}</span>`
       : `<span>${esc(row.made ? tr('askDone', { n: row.made }) : tr('askNone'))}</span>${row.took ? `<small>${mmss(row.took)}</small>` : ''}`;
     return `<div class="ds-askrow is-${row.status}">${row.text ? `<p class="ds-ask-q">${esc(row.text)}</p>` : ''}${row.status === 'done' && row.say ? `<p class="ds-ask-say">${esc(row.say)}</p>` : ''}<div class="ds-ask-st">${state}</div><small class="ds-ask-who">${esc(who)}</small></div>`;
