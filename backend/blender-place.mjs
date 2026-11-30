@@ -149,9 +149,9 @@ export function createPlacePictures({directory, self, imageEdit, environments, r
   }
 
   // For a directed camera of a take: the set's stage picture seen from the most similar side (null when none).
-  async function nearest(row, end) {
-    if (!nearestStage || !end) return null;
-    return nearestStage(setOf(row), end.at, end.heading);
+  async function nearest(row, end, count = 0) {
+    if (!nearestStage || !end) return count ? [] : null;
+    return nearestStage(setOf(row), end.at, end.heading, count);
   }
   // The kept picture of a take's camera (for the realization), or the stage picture of its camera, or null.
   async function kept(row, camera) {

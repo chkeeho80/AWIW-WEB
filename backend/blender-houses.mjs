@@ -535,6 +535,14 @@ export async function createBlenderHouses({directory,think,realize}){
         await run(ffmpegPath,['-v','error','-y','-ss','0.05','-i',plate,'-frames:v','1',out],{windowsHide:true});
         const name=(takeCamera(row,camera)||camera).replace(/^Performance \| /,'');
         await copyFile(out,join(directory,row.id,'model','frame-'+camera+'.png'));
+        // (keep: false — only the file, for a card on a canvas: a shooting plan's first frame need not fill Assets.)
+        // Where this camera stands at its first frame (from the guide's screens), so a picture drawn on the frame can take the
+        // room's look from the set's stage picture that sees the room from the most similar side.
+        const shot=/^shot-\d$/.test(camera)?row.author?.shots?.[Number(camera.slice(5))]?.name:'';
+        const heads=await readJson(join(directory,row.id,'model','heads-'+camera+'.json')).catch(()=>null),screens=heads?.screens||(await readJson(join(directory,row.id,'model','screens.json')).catch(()=>null))?.cameras?.[shot||camera]||{};
+        const view=screens.camera_start?{at:screens.camera_start.at,heading:screens.camera_start.heading}:null;
+        const on=p=>Boolean(p)&&p.visible!==false,seen={walker:on(screens.walker_start)||on(screens.walker_end),partner:on(screens.partner_start)||on(screens.partner_end)};
+        if(body.keep===false)return {data:{camera,file:'frame-'+camera+'.png',width:PLATE[0],height:PLATE[1],...(view?{view}:{}),seen}};
         const kept=await realize.keepImage(out,row.plan.name+' · '+name+' 첫 장면');
         return {data:{pictureAssetId:kept.assetId,camera,file:'frame-'+camera+'.png',width:PLATE[0],height:PLATE[1]}};
       }finally{await rm(temp,{recursive:true,force:true,maxRetries:3});}

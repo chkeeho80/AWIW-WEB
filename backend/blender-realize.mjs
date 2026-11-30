@@ -144,7 +144,13 @@ export function realizePairPrompt({camera = 'wide', walker = 'the first man', pa
 // fixed camera behaviour. Gray pillars mark each person; the room is the place picture when there is one.
 // The camera's path in words, from the shot's keys: the video model moved the camera when told how (the follow to
 // two-shot) and kept it still when only told to "move as <Video 1> does" (C4a, 2026-11-30, twice).
-export function cameraWords(keys = [], names = {walker: 'MAN A', partner: 'MAN B'}) {
+// fixed: the camera does not move in this cut (one place from first frame to last, as filmed): it is said to stand still, never
+// "it moves" (a one-key cut was told "THE CAMERA MOVES, it is never still", towel scene C3, 2026-11-30).
+// The one who walks does not walk: he stands where he is through the cut (start and stop a few centimetres apart: scene
+// production gives a still person a 6 cm start so he faces his way from the first frame). Told "he walks", the frozen Leo of
+// the towel scene's C2 walked up to the camera (2026-11-30).
+export const standsStill = a => a?.begin !== 'sit' && a?.end === 'stand' && Array.isArray(a.start) && Array.isArray(a.stop) && Math.hypot(a.start[0] - a.stop[0], a.start[1] - a.stop[1]) < 0.15;
+export function cameraWords(keys = [], names = {walker: 'MAN A', partner: 'MAN B'}, fixed = false) {
   const who = w => w === 'partner' ? names.partner : names.walker;
   const place = k => {
     const f = k.from || {};
@@ -157,7 +163,8 @@ export function cameraWords(keys = [], names = {walker: 'MAN A', partner: 'MAN B
   const looks = k => k.look === 'both' ? 'both men' : Array.isArray(k.look) ? 'a point in the room' : (k.part === 'feet' ? 'the feet of ' + who(k.look) : who(k.look));
   const sizes = {wide: 'wide, the whole room', full: 'whole figure', knee: 'from the knees up', waist: 'from the waist up', chest: 'from the chest up', face: 'close on the face', feet: 'close on the feet'};
   if (!keys.length) return '';
-  const first = keys[0], rest = keys.slice(1);
+  const first = keys[0], rest = keys.slice(1), last = keys.at(-1);
+  if (fixed) return 'THE CAMERA DOES NOT MOVE: a locked-off shot, standing ' + place(first) + ', on ' + looks(last) + (sizes[last.size] ? ' ' + sizes[last.size] : '') + ', from the first frame to the last. Hold exactly the framing of <Video 1>. ';
   return 'THE CAMERA MOVES, it is never still: it starts ' + place(first) + ', on ' + looks(first) + (sizes[first.size] ? ' ' + sizes[first.size] : '') + '; ' +
     rest.map(k => 'by ' + k.t + ' seconds it has moved smoothly so it is ' + place(k) + ', on ' + looks(k) + (sizes[k.size] ? ' ' + sizes[k.size] : '')).join('; ') + '. Follow that camera path and the camera of <Video 1> exactly. ';
 }
@@ -171,25 +178,26 @@ export function shotLines(lines = [], names = {walker: 'MAN A', partner: 'MAN B'
   const tags = lines.map(l => order.indexOf(l.who) + 1);
   return {order, words: lines.length ? nativeLines(text + '.', tags) + ' ' + speechRule(text, {speakers: order.length}) : ''};
 }
-export function realizeShotPrompt({direction = '', keys = [], lines = null, voices = 0, walker = 'the first man', partner = '', walkerSide = '', partnerSide = '', begin = 'stand', end = 'sit', partnerWalk = null, pose = 'stand', size = '', room = 0, faces = false, partnerDressed = false, start = false, heads = false}) {
+export function realizeShotPrompt({direction = '', keys = [], lines = null, voices = 0, walker = 'the first man', partner = '', walkerSide = '', partnerSide = '', begin = 'stand', end = 'sit', partnerWalk = null, pose = 'stand', size = '', room = 0, faces = false, partnerDressed = false, start = false, heads = false, still = '', fixed = false, solo = false}) {
   const o = start ? 1 : 0, P = n => '<Picture ' + (n + o) + '>', roomPics = r => (Array.isArray(r) ? r : [r]).map(P).join(' and ');
   const two = Boolean(partner);
-  const rises = begin === 'sit' ? 'He is seated at first and gets up in one natural movement, then walks' : 'He walks';
-  const ends = end === 'stand' ? ' and comes to a stop, standing, where his pillar stops' : ' and, as he reaches the seat, turns and sits down in one flowing movement where his pillar sits';
+  // (still: the one man stays where he is, seated or standing — the partner of a shoot filmed alone.)
+  const rises = still ? 'He stays ' + (still === 'sit' ? 'seated' : 'standing') + ', moving only naturally in place,' : begin === 'sit' ? 'He is seated at first and gets up in one natural movement, then walks' : 'He walks';
+  const ends = still ? ' as the scene says' : end === 'stand' ? ' and comes to a stop, standing, where his pillar stops' : ' and, as he reaches the seat, turns and sits down in one flowing movement where his pillar sits';
   const pic = (n, f) => faces ? 'identity, face and hair exactly from ' + P(f) + ', wearing exactly the outfit of ' + P(n) : 'identity, face, hair and outfit exactly from ' + P(n);
   // The cut's own direction comes first: the video model plays a direction; the guide (pillars, ovals, the camera of
   // <Video 1>) only puts it in exact places and times. (Leaving the direction out for "move as <Video 1> does" kept the
   // camera still, 2026-11-30.)
-  return 'An unbroken eight-second live action shot. ' + (direction ? 'THE SCENE: ' + direction.trim().replace(/\s+/g, ' ') + ' ' : '') + cameraWords(keys, {walker: 'MAN A', partner: 'MAN B'}) + 'The camera of <Video 1> shows exactly where the camera is and how it moves at every moment. ' +
+  return 'An unbroken eight-second live action shot. ' + (direction ? 'THE SCENE: ' + direction.trim().replace(/\s+/g, ' ') + ' ' : '') + cameraWords(keys, solo ? {walker: 'the other man, who is not in the frame', partner: 'MAN A'} : {walker: 'MAN A', partner: 'MAN B'}, fixed) + 'The camera of <Video 1> shows exactly where the camera is and how it moves at every moment. ' +
     (start ? 'The shot begins exactly on <Picture 1>: the same framing, people, clothes, floor and light, and goes on from it. ' : '') +
     ((Array.isArray(room) ? room.length : room) ? 'The room looks exactly like the room in ' + roomPics(room) + ': the same walls, floor, doors, furniture, colours and light. ' + roomPics(room) + (Array.isArray(room) && room.length > 1 ? ' show the same room from two sides, only' : ' shows only') + ' what the room looks like; it is not the camera, viewpoint or distance of this shot — the camera is only the one described above and in <Video 1>. The walls, doors and furniture in <Video 1> are only a plain layout of where things are: every colour, material and texture (walls, doors, floor, furniture, lamps) comes from ' + roomPics(room) + '. ' : 'The room is exactly the furnished room seen in <Video 1>. ') +
-    (heads ? 'In <Video 1> two plain gray ovals show exactly where the face of each man is and how large it appears: each real head is exactly as large and at exactly the same place as its gray oval. The ovals are only markers and never appear in the result. '
+    (heads ? 'In <Video 1> ' + (two ? 'two plain gray ovals show exactly where the face of each man is' : 'one plain gray oval shows exactly where the face of the man is') + ' and how large it appears: each real head is exactly as large and at exactly the same place as its gray oval. The ovals are only markers and never appear in the result. '
       : 'In <Video 1> plain gray rounded pillars mark where ' + (two ? 'each man' : 'the man') + ' is at each moment, tall while standing and shorter while seated; they are only markers and never appear in the result. ') +
     (two ? 'The room contains TWO different men and nobody else: every shoulder, back or head in the frame belongs to one of them. ' : 'The room contains ONE man and nobody else. ') +
-    'MAN A is adult ' + walker + ', ' + pic(1, two ? 3 : 2) + (walkerSide ? ', ending on the ' + walkerSide + ' of the frame' : '') + '. ' + rises + ' exactly where his ' + (heads ? 'oval' : 'pillar') + ' goes, at the same moments' + ends.replace(/pillar/g, heads ? 'oval' : 'pillar') + '. ' +
+    'MAN A is adult ' + walker + ', ' + pic(1, two ? 3 : 2) + (walkerSide ? ', ending on the ' + walkerSide + ' of the frame' : '') + '. ' + rises + (still ? ' exactly where his ' + (heads ? 'oval' : 'pillar') + ' is' : ' exactly where his ' + (heads ? 'oval' : 'pillar') + ' goes, at the same moments') + ends.replace(/pillar/g, heads ? 'oval' : 'pillar') + '. ' +
     (two ? 'MAN B is adult ' + partner + ', ' + (faces ? 'identity, face and hair exactly from ' + P(4) + (partnerDressed ? ', wearing exactly the outfit of ' + P(2) : '') : 'identity, face, hair and outfit exactly from ' + P(2)) + ', ' + (pose === 'stand' ? 'standing' : 'seated') + ' where the other ' + (heads ? 'oval' : 'pillar') + ' is from the first frame' + (partnerSide ? ', on the ' + partnerSide + ' of the frame at the end' : '') + '.' + (partnerWalk ? partnerMoves(partnerWalk).replace('his pillar', heads ? 'his oval' : 'his pillar') : ' He stays there, moving only naturally in place, and watches MAN A.') + ' MAN A and MAN B are two clearly different people, each in his own clothes; never mix or swap their faces, hair or clothes. ' : '') +
     (size ? 'The camera frames them ' + (SIZE_WORDS[size] || '') + ' as <Video 1> does. ' : '') +
-    'They move like real people: a natural relaxed walk with weight shifting over each foot, loose arms' + (begin === 'sit' || end !== 'stand' ? ', a smooth natural rise or sit' : '') + '. Ground feet and contact shadows to the floor. Real skin, real hair and real clothes; no pillar, oval or gray shape anywhere. ' +
+    (still && !two ? 'He moves like a real person: natural breathing, small shifts of weight, real gestures as the scene says.' : 'They move like real people: a natural relaxed walk with weight shifting over each foot, loose arms' + (begin === 'sit' || end !== 'stand' ? ', a smooth natural rise or sit' : '') + '.') + ' Ground feet and contact shadows to the floor. Real skin, real hair and real clothes; no pillar, oval or gray shape anywhere. ' +
     (lines?.words ? (voices ? lines.order.slice(0, voices).map((w, i) => '<Audio ' + (i + 1) + '> is the voice-timbre reference for ' + (w === 'partner' ? 'MAN B' : 'MAN A') + ' (S' + (i + 1) + '): he speaks with this voice and nobody else does; only the timbre is referenced, no words of it are repeated.').join(' ') + ' ' : '') + lines.words + ' No cuts, no captions, no new objects.' : 'No cuts, no dialogue, no new objects.');
 }
 export function realizeFollowTwoPrompt({walker = 'the first man', partner = 'the second man', walkerSide = 'right', partnerSide = 'left', partnerDressed = false, faces = false, end = 'sit', pose = 'sit', begin = 'stand', partnerWalk = null}) {
@@ -327,37 +335,57 @@ export function createRealizer({directory, self, ffmpegPath, run, gpu = null, vi
         await saveRecord(row.id, {id: record.id, step: 'sources'}); await comfyReady(env, signal);
         // A directed camera: its pillar guide, each person's pictures, and the room from the place picture of the set.
         if (shotIndex >= 0) {
-          const shotDef = row.author.shots[shotIndex];
+          const shotDef = row.author.shots[shotIndex], pairOfShoot = row.author?.partner || null;
           // Guided by head ovals (a near shot of two): where each face ends is in heads-<camera>.json; else the pillar guide's screens.
           const headsInfo = JSON.parse(await readFile(join(directory, row.id, 'model', 'heads-' + camera + '.json'), 'utf8').catch(() => 'null'));
           const screens = headsInfo?.screens || JSON.parse(await readFile(join(directory, row.id, 'model', 'screens.json'), 'utf8').catch(() => '{}'))?.cameras?.[shotDef.name] || {};
-          const [walkerSide, partnerSide] = pair ? pairSides(screens.walker_end, screens.partner_end || screens.partner_start) : [sideOf(screens.walker_end), ''];
+          // The second person is drawn only if this camera sees him (or he speaks): given both men's pictures, the video model put
+          // the seated partner in the foreground of a cut written as "Leo alone" (towel scene C2, 2026-11-30).
+          // Likewise the one who walks: a cut of the seated partner alone, with the other standing off-screen, drew the one who
+          // walks standing in the room and the frame went wide (towel scene C3, 2026-11-30). Then the partner is the only man drawn.
+          // (seen: a screen position that is there and visible; the head-oval guide keeps only where each one ends.)
+          const seen = point => Boolean(point) && point.visible !== false, asked = Array.isArray(body.lines) ? body.lines : [];
+          const partnerSeen = seen(screens.partner_start) || seen(screens.partner_end) || asked.some(l => l?.who === 'partner');
+          const walkerSeen = seen(screens.walker_start) || seen(screens.walker_end) || asked.some(l => l?.who === 'walker');
+          const solo = pairOfShoot && partnerSeen && !walkerSeen ? 'partner' : '';
+          const pair = pairOfShoot && partnerSeen && walkerSeen ? pairOfShoot : null;
+          const [walkerSide, partnerSide] = pair ? pairSides(screens.walker_end, screens.partner_end || screens.partner_start) : [sideOf(solo ? screens.partner_end || screens.partner_start : screens.walker_end), ''];
           const faces = Boolean(outfit || partnerOutfit);
-          const ids = pair ? [full, partnerOutfit?.assetId || partnerPicks.full, ...(faces ? [face, partnerPicks.face] : [])] : [full, face];
+          const ids = solo ? [partnerOutfit?.assetId || partnerPicks.full, partnerPicks.face] : pair ? [full, partnerOutfit?.assetId || partnerPicks.full, ...(faces ? [face, partnerPicks.face] : [])] : [full, face];
           // The room's look: the set's stage picture seen from the side most like this camera's end (the take's kept wide picture only for a camera that stands where the wide does).
           // The room's look only: worded as not the camera (a whole-room picture given as "the room" pulled C4a into a still wide, 2026-11-30).
           // The stage picture that sees the room most like where the camera ends. (Two pictures, start and end, pulled C4a into a
           // still wide on 2026-11-30; one kept the camera moving but drew its opening from that picture's side.)
-          const placesSeen = body.room !== false && places?.nearest ? (await Promise.all([screens.camera_end].map(end => end ? places.nearest(row, end).catch(() => null) : null))).filter(Boolean).filter((p, i, a) => a.findIndex(q => q.path === p.path) === i) : [];
+          // A fixed camera that shows much of the room (wide, full) is given the stage pictures of both sides: it does not move, so
+          // two pictures cannot freeze it, and one picture left the other side to be made up (towel scene C1 and C2, 2026-11-30).
+          const fixed = screens.camera_start && screens.camera_end && Math.hypot(screens.camera_start.at[0] - screens.camera_end.at[0], screens.camera_start.at[1] - screens.camera_end.at[1]) < 0.05 && Math.abs(screens.camera_start.heading - screens.camera_end.heading) < 3;
+          const roomy = ['wide', 'full'].includes((shotDef.keys || []).at(-1)?.size);
+          // (A cut that begins on its own first picture has the room in it already: a wide stage picture given as well was
+          // copied as the frame, a waist-up cut came out as the whole room — towel scene C3, 2026-11-30.)
+          const begins = Boolean(body.startAssetId || body.startImage);
+          const placesSeen = !begins && body.room !== false && places?.nearest && screens.camera_end ? (fixed && roomy ? await places.nearest(row, screens.camera_end, 2).catch(() => []) : [await places.nearest(row, screens.camera_end).catch(() => null)].filter(Boolean)) : [];
           const place = placesSeen[0] || null;
           const lastSize = (shotDef.keys || []).at(-1)?.size;
           const startAsset = typeof body.startAssetId === 'string' && body.startAssetId ? body.startAssetId : '';
+          // (or the picture itself: a start picture drawn on a canvas card is a file of the canvas, not an asset)
+          const startImage = !startAsset && typeof body.startImage === 'string' && /^data:image\/(?:png|jpeg|webp);base64,/.test(body.startImage) && body.startImage.length < 24e6 ? body.startImage : '';
           const direction = typeof body.direction === 'string' ? body.direction.slice(0, 2000) : (typeof shotDef.direction === 'string' ? shotDef.direction : '');
           // The cut's lines and each speaker's own voice (Director canvas voices/<characterId>.wav|mp3|flac|ogg).
           const said = (Array.isArray(body.lines) ? body.lines : []).filter(l => l && ['walker', 'partner'].includes(l.who) && typeof l.line === 'string' && l.line.trim()).slice(0, 6)
-            .map(l => ({who: l.who === 'partner' && pair ? 'partner' : 'walker', line: l.line.trim().slice(0, 300), how: typeof l.how === 'string' ? l.how.trim().slice(0, 200) : ''}));
+            .filter(l => !solo || l.who === 'partner').map(l => ({who: l.who === 'partner' && pair ? 'partner' : 'walker', line: l.line.trim().slice(0, 300), how: typeof l.how === 'string' ? l.how.trim().slice(0, 200) : ''}));
           const spoken = said.length ? shotLines(said) : null, voiceFiles = [];
           for (const w of spoken?.order || []) {
-            const owner = w === 'partner' ? partnerId : characterId; let found = null;
+            const owner = w === 'partner' || solo ? partnerId : characterId; let found = null;
             for (const kind of ['wav', 'mp3', 'flac', 'ogg']) { const path = join(directory, '..', 'director-canvas', 'voices', owner + '.' + kind); if ((await stat(path).catch(() => null))?.isFile()) { found = {path, kind}; break; } }
             if (!found) break; voiceFiles.push(found);
           }
-          const prompt = (custom || realizeShotPrompt({lines: spoken, voices: voiceFiles.length === (spoken?.order.length || 0) ? voiceFiles.length : 0, direction, keys: shotDef.keys || [], start: Boolean(startAsset), heads: Boolean(headsInfo), walker: walkerName, partner: pair ? partnerName : '', walkerSide, partnerSide, begin: row.author?.begin, end: row.author?.end, partnerWalk: pair?.walk, pose: pair?.pose, size: typeof lastSize === 'string' ? lastSize : '', room: placesSeen.map((_, i) => ids.length + 1 + i), faces: pair ? faces : true, partnerDressed: Boolean(partnerOutfit)})) + extra;
+          const prompt = (custom || realizeShotPrompt({lines: spoken, voices: voiceFiles.length === (spoken?.order.length || 0) ? voiceFiles.length : 0, direction, keys: shotDef.keys || [], start: Boolean(startAsset || startImage), heads: Boolean(headsInfo), walker: solo ? partnerName : walkerName, partner: pair ? partnerName : '', walkerSide, partnerSide, begin: solo ? pairOfShoot.pose === 'sit' ? 'sit' : 'stand' : row.author?.begin, end: solo ? pairOfShoot.pose === 'sit' ? 'sit' : 'stand' : row.author?.end, still: solo ? (!pairOfShoot.walk ? pairOfShoot.pose || 'stand' : '') : standsStill(row.author) ? 'stand' : '', solo: Boolean(solo), fixed: Boolean(fixed), partnerWalk: pair?.walk, pose: pair?.pose, size: typeof lastSize === 'string' ? lastSize : '', room: placesSeen.map((_, i) => ids.length + 1 + i), faces: pair ? faces : true, partnerDressed: Boolean(partnerOutfit)})) + extra;
           await saveRecord(row.id, {id: record.id, prompt, step: 'sources'});
           const videos = [(await video.source(env, {dataUrl: 'data:video/mp4;base64,' + (await readFile(reference)).toString('base64'), name: plainName(row.plan.name) + ' · ' + shotDef.name + ' reference', mediaType: 'video', purpose: 'motion', trimEnd: takeFrames(row.author?.seconds) / 24})).id];
           const pictures = [];
           // A start picture (the first frame the cut must begin on) goes first and guides the first frame.
           if (startAsset) pictures.push((await video.source(env, {assetId: startAsset, mediaType: 'image'})).id);
+          else if (startImage) pictures.push((await video.source(env, {dataUrl: startImage, name: plainName(row.plan.name) + ' · start picture.png', mediaType: 'image'})).id);
           for (const assetId of ids) pictures.push((await video.source(env, {assetId, mediaType: 'image'})).id);
           const audios = [];
           if (voiceFiles.length === (spoken?.order.length || 0)) for (const v of voiceFiles) audios.push((await video.source(env, {dataUrl: 'data:audio/' + (v.kind === 'mp3' ? 'mpeg' : v.kind) + ';base64,' + (await readFile(v.path)).toString('base64'), name: 'voice.' + v.kind, mediaType: 'audio'})).id);
@@ -366,7 +394,7 @@ export function createRealizer({directory, self, ffmpegPath, run, gpu = null, vi
           const catalog = await video.catalog(env), recipe = catalog?.recipes?.find(r => r.id === RECIPE);
           if (!recipe?.available) throw fail(409, 'FastH3 reference generation is not available in this environment.');
           const job = await handOver(signal, () => video.generate(env, {settings: {...recipe.defaults, recipeId: recipe.id, seed: randomInt(0, 2 ** 31 - 1), mode: 'reference', samplingProfileId: 'fasth3-omni-8step', width: 832, height: 544, fps: 24, frames: takeFrames(row.author?.seconds), generateAudio: false,
-            referenceAudioSourceIds: audios, generateAudio: Boolean(spoken), referenceSourceIds: pictures, referenceVideoSourceIds: videos, refImageSize: 'match', memoryMode: 'balanced', prompt: lasting(prompt, row), ...(startAsset ? {guideSourceId: pictures[0]} : {})}}));
+            referenceAudioSourceIds: audios, generateAudio: Boolean(spoken), referenceSourceIds: pictures, referenceVideoSourceIds: videos, refImageSize: 'match', memoryMode: 'balanced', prompt: lasting(prompt, row), ...(startAsset || startImage ? {guideSourceId: pictures[0]} : {})}}));
           const promptId = job?.prompt_id || job?.promptId || job?.job?.promptId || '';
           if (!promptId) throw fail(502, 'The video could not be started.');
           await saveRecord(row.id, {id: record.id, step: 'generating', promptId});

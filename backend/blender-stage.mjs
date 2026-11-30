@@ -299,17 +299,22 @@ export function createStage({directory, self, engine, runBlender, script, readAs
 
   // The stage picture that sees the room most like a camera that stands at `at` and looks along `heading` (degrees from
   // +X towards +Y): a directed camera of a shoot borrows the room's look from it. Upright (tall) pictures are left out.
-  async function nearestPicture(setId, at, heading) {
-    if (!setId || !Array.isArray(at) || !Number.isFinite(heading)) return null;
-    let best = null;
+  // The stage picture that sees the room most like a camera at `at` looking `heading` — or, with count, that many pictures
+  // from different stage cameras, best first (a fixed wide view that takes in both sides of the room needs both: the towel
+  // scene's C1, given only the sofa side, drew the bathroom door its own way, 2026-11-30).
+  async function nearestPicture(setId, at, heading, count = 0) {
+    if (!setId || !Array.isArray(at) || !Number.isFinite(heading)) return count ? [] : null;
+    const rows = [];
     for (const [name, raw] of Object.entries(await cameras(setId))) {
       const entry = {...raw, name};
       if (!entry.file || entry.tall || !Array.isArray(entry.location) || !Number.isFinite(entry.heading)) continue;
       const turn = Math.abs(((entry.heading - heading) % 360 + 540) % 360 - 180), away = Math.hypot(entry.location[0] - at[0], entry.location[1] - at[1]);
-      const score = turn + away * 8;
-      if (!best || score < best.score) best = {score, entry};
+      rows.push({score: turn + away * 8, turn, entry});
     }
-    return best ? {...best.entry, path: join(model(best.entry.setId), best.entry.file), turn: Math.round(Math.abs(((best.entry.heading - heading) % 360 + 540) % 360 - 180))} : null;
+    rows.sort((a, b) => a.score - b.score);
+    const spots = [], picked = [];
+    for (const row of rows) { const spot = row.entry.location.slice(0, 2).map(v => Math.round(v * 10)).join(','); if (spots.includes(spot)) continue; spots.push(spot); picked.push({...row.entry, path: join(model(row.entry.setId), row.entry.file), turn: Math.round(row.turn)}); }
+    return count ? picked.slice(0, count) : picked[0] || null;
   }
   return {handle, pictureFor, nearestPicture};
 }

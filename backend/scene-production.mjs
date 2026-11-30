@@ -15,7 +15,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, readdir, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { stageProfile, validateActorInput, takeFrames, MAX_SHOOT_SECONDS } from './blender-actors.mjs';
-import { roomModel, floorMap, checkShoot, walkTiming } from './scene-production-room.mjs';
+import { roomModel, floorMap, checkShoot, walkTiming, personAt, CAMERA_HEIGHTS } from './scene-production-room.mjs';
 import { RULE_SAID } from './director-canvas-rulebook.mjs';
 
 const ID = /^[A-Za-z0-9_-]{1,120}$/, PLAN_ROUNDS = 4, MIN_CUT = 4;
@@ -92,7 +92,7 @@ export function createSceneProduction({ directory, think, stories, blenderHouse,
       '- The other person in the room is "partner" {characterId, at [x,y], pose "sit" (at on a seat) or "stand", walk {to [x,y], from, until (seconds), backward true when he backs away still facing the mover}}. Whoever backs away or steps back (to a wall, from a reaching hand) is the partner with backward true — the mover cannot walk backwards; the mover is then the other person. Someone seated through the WHOLE cut is the partner (pose sit), never the mover: then the mover is the other person (standing still where he is, start = stop, if he does not move — even off-screen, he still stands where the scene has him). Keep the partner out when he is not in the room.',
       '- Spots: on open floor ("."), 0.2 m from any wall, not on furniture; at least 0.45 m between the two people where they end up. A seat is a seat cell of a piece with seatHeight; seated people face that seat\'s seatFaces. A door leads into a room: someone coming out of the bathroom starts just inside it (behind the door gap) and walks out through the gap.',
       '- seconds: 4 to ' + MAX_SHOOT_SECONDS + ' (the video model makes no more at once), close to the cut\'s seconds. A walk takes about 1 m a second plus 1.3 s to sit down.',
-      '- camera: {keys:[{t (seconds), from, look, part, size}]} — 1 to 6 keys; between keys the camera moves smoothly (a key alone, or keys at the same place, is a fixed camera). from {who "walker" (the mover) or "partner", angle round that person from the way he faces at that moment (0 his face, 90 his left, -90 his right, 180 his back), distance (metres from his chest, 0.6 to 6), height "floor"/"low"/"waist"/"chest"/"eye"/"high"/"overhead"} or {at [x,y,z]} a fixed spot in the room. look "walker", "partner", "both" or [x,y,z]; part "head", "chest", "waist" or "feet"; size "wide" (the room), "full" (whole figure), "knee", "waist", "chest", "face" or "feet". The camera stands in the same room as the people, inside the walls, not inside furniture, with no wall between it and what it looks at. A camera close to someone who walks follows him (from who, so it moves with him); a fixed view of a walk uses at. Follow the cut\'s shot: its size, its side, its move (fixed, follow, push in, pull out). Who is off-screen in the cut stays off-screen: point the camera away from him.',
+      '- camera: {keys:[{t (seconds), from, look, part, size}]} — 1 to 6 keys; between keys the camera moves smoothly (a key alone, or keys at the same place, is a fixed camera). from {who "walker" (the mover) or "partner", angle round that person from the way he faces at that moment (0 his face, 90 his left, -90 his right, 180 his back), distance (metres from his chest, 0.6 to 6), height "floor"/"low"/"waist"/"chest"/"eye"/"high"/"overhead"} or {at [x,y,z]} a fixed spot in the room. look "walker", "partner", "both" or [x,y,z]; part "head", "chest", "waist" or "feet" (what the frame is centred on: for waist, chest and face sizes use "head", so the head sits in the upper third, not cut by the top; a seated person is filmed from "waist" height); size "wide" (the room), "full" (whole figure), "knee", "waist", "chest", "face" or "feet". The camera stands in the same room as the people, inside the walls, not inside furniture, with no wall between it and what it looks at. A camera close to someone who walks follows him (from who, so it moves with him); a fixed view of a walk uses at. Follow the cut\'s shot: its size, its side, its move (fixed, follow, push in, pull out). Who is off-screen in the cut stays off-screen: point the camera away from him.',
       '- direction: the cut in ENGLISH for the video model, in present tense: who is in the frame and where (screen left/right), what each does, the acting and feeling, and how the camera moves. Only what is in the frame. Say what the people wear only through the outfits (the app adds them).',
       '- lines: [{who (characterId), line, how (English: the tone)}] — the cut\'s lines from the scene\'s lines, in order, only those said in this cut. Write each line as it is SAID: ' + RULE_SAID,
       '- startPicture: for a close insert in which a body part fills the frame (feet, hands, a knot) write in English what the first frame shows (who, which part, where): the cut then begins on a picture drawn from the camera\'s own first frame. Empty for other cuts.',
@@ -183,6 +183,7 @@ export function createSceneProduction({ directory, think, stories, blenderHouse,
       if (!problems.length) break;
     }
     row.cast = cast.map(c => ({ characterId: c.characterId, name: c.name }));
+    row.landmarks = [...(layout.doors || []).map(d => ({ name: d.name, at: [(d.extent[0] + d.extent[2]) / 2, (d.extent[1] + d.extent[3]) / 2] })), ...(layout.furniture || []).map(f => ({ name: f.name, at: f.middle, seat: Boolean(f.seat) }))];
     return { made: made || [], problems };
   }
 
@@ -194,9 +195,9 @@ export function createSceneProduction({ directory, think, stories, blenderHouse,
   async function plan(row, options = {}) {
     row.state = 'planning'; row.error = ''; await save(row);
     const { made, problems } = await planRounds(row, options);
-    if (options.only) { const at = row.cuts.findIndex(c => c.no === options.only), cut = made[0]; if (cut && !problems.length) { row.cuts[at] = { ...row.cuts[at], ...cut, status: 'waiting', takeId: '', recordId: '', startAssetId: '', error: '', earlier: [...(row.cuts[at].earlier || []), ...(row.cuts[at].assetId ? [row.cuts[at].assetId] : [])], assetId: '' }; } row.problems = problems; }
+    if (options.only) { const at = row.cuts.findIndex(c => c.no === options.only), cut = made[0]; if (cut && !problems.length) { row.cuts[at] = { ...row.cuts[at], ...cut, planShown: false, status: 'waiting', takeId: '', recordId: '', startAssetId: '', error: '', earlier: [...(row.cuts[at].earlier || []), ...(row.cuts[at].assetId ? [row.cuts[at].assetId] : [])], assetId: '' }; } row.problems = problems; }
     else { const before = new Map((row.cuts || []).map(c => [c.no, c])); // (a cut keeps its card on the production canvas, and what it made before)
-      row.cuts = made.map(c => ({ ...c, status: 'waiting', takeId: '', recordId: '', assetId: '', error: '', ...(before.get(c.no)?.cardId ? { cardId: before.get(c.no).cardId } : {}), earlier: [...(before.get(c.no)?.earlier || []), ...(before.get(c.no)?.assetId ? [before.get(c.no).assetId] : [])] })); row.problems = problems; }
+      row.cuts = made.map(c => ({ ...c, status: 'waiting', takeId: '', recordId: '', assetId: '', error: '', ...(before.get(c.no)?.cardId ? { cardId: before.get(c.no).cardId } : {}), ...(before.get(c.no)?.planId ? { planId: before.get(c.no).planId } : {}), earlier: [...(before.get(c.no)?.earlier || []), ...(before.get(c.no)?.assetId ? [before.get(c.no).assetId] : [])] })); row.problems = problems; }
     if (problems.length) { row.state = 'blocked'; row.step = ''; row.error = '방 구조 검사에서 고치지 못한 문제가 ' + problems.length + '개 남았어요.'; await save(row); return false; }
     row.step = ''; await save(row); return true;
   }
@@ -239,12 +240,16 @@ export function createSceneProduction({ directory, think, stories, blenderHouse,
     }
     await step('shooting', '촬영');
     for (let i = 0; ; i += 1) { const now = (await house('/' + cut.takeId)).data; if (now.state === 'failed' || now.error) throw fail(502, 'C' + cut.no + ' 촬영 실패: ' + (now.error || '')); if (now.model && now.state === 'ready') break; if (i > 360) throw fail(504, 'C' + cut.no + ' 촬영이 너무 오래 걸려요.'); await wait(5000); }
-    if (cut.startPicture && !cut.startAssetId) { await step('picture', '첫 장면 그림'); cut.startAssetId = await canvas.startPicture(row, cut); await save(row); }
+    if (!cut.planShown) { await canvas.plan?.(row, cut).catch(() => {}); cut.planShown = true; await save(row); }
+    // A near cut (knee-up to a close-up) begins on its first picture: the framing is then the cut's, not the room picture's.
+    const near = !['wide', 'full'].includes(cut.spec.shots?.[0]?.keys?.at(-1)?.size);
+    if ((cut.startPicture || near) && !cut.startAssetId) { await step('picture', '첫 장면 그림'); cut.startAssetId = await canvas.startPicture(row, cut, firstView(cut.spec)); await save(row); }
+    const start = cut.startAssetId?.startsWith('file:') ? { startImage: await canvas.dataUrl(row.boardId, cut.startAssetId.slice(5)) } : cut.startAssetId ? { startAssetId: cut.startAssetId } : {};
     if (!cut.recordId) {
       await step('realizing', '실사화 시작');
       const roles = { [spec.characterId]: 'walker', ...(spec.partner ? { [spec.partner.characterId]: 'partner' } : {}) };
       const started = (await house('/' + cut.takeId + '/realize', 'POST', { camera: 'shot-0', direction: spec.shots[0].direction, lines: cut.lines.map(l => ({ who: roles[l.who], line: l.line, how: l.how })).filter(l => l.who),
-        characterId: spec.characterId, ...(spec.outfitId ? { outfitId: spec.outfitId } : {}), ...(spec.partner ? { partnerCharacterId: spec.partner.characterId, ...(spec.partner.outfitId ? { partnerOutfitId: spec.partner.outfitId } : {}) } : {}), ...(cut.startAssetId ? { startAssetId: cut.startAssetId } : {}), environmentId: row.environmentId })).data;
+        characterId: spec.characterId, ...(spec.outfitId ? { outfitId: spec.outfitId } : {}), ...(spec.partner ? { partnerCharacterId: spec.partner.characterId, ...(spec.partner.outfitId ? { partnerOutfitId: spec.partner.outfitId } : {}) } : {}), ...start, environmentId: row.environmentId })).data;
       cut.recordId = started.id; await save(row);
     }
     for (let i = 0; ; i += 1) {
@@ -258,7 +263,7 @@ export function createSceneProduction({ directory, think, stories, blenderHouse,
   }
   async function make(row, { only = null } = {}) {
     row.state = 'making'; row.error = ''; await save(row);
-    if (!row.boardId) { const made = await canvas.board(row); row.boardId = made.boardId; row.joinId = made.joinId; for (const cut of row.cuts) cut.cardId = made.cards[cut.no]; await save(row); }
+    if (row.cuts.some(cut => !cut.cardId)) { const made = await canvas.board(row); row.boardId = made.boardId; row.joinId = made.joinId; for (const cut of row.cuts) { cut.cardId = made.cards[cut.no]; cut.planId = made.plans?.[cut.no] || cut.planId; } await save(row); }
     for (const cut of row.cuts) {
       if (rows.get(row.id)?.stopAsked) break;
       if (cut.status === 'done' || only && cut.no !== only) continue;
@@ -271,6 +276,11 @@ export function createSceneProduction({ directory, think, stories, blenderHouse,
     row.step = '이어 붙이기'; await save(row); await canvas.join(row); row.state = 'done'; row.step = ''; log(row, '장면 완성'); await save(row);
   }
 
+  async function approveAndMake(row) {
+    for (const o of await outfitList(row)) { if (!o.outfitId || !o.assetId) throw fail(409, o.name + '의 의상 그림이 아직 없어요.'); if (!o.kept) await characters('POST', '/characters/' + encodeURIComponent(o.characterId) + '/outfits/' + encodeURIComponent(o.outfitId), { approved: true }); }
+    if (row.auto) await canvas.outfits?.(row, await outfitList(row)).catch(() => {});
+    row.outfitsApproved = stamp(); log(row, row.auto ? '의상 준비됨' : '의상 승인'); await save(row); await make(row);
+  }
   // --- the API (screen, Canvas AI and MCP alike) ---------------------------------------------------------------------------
   const view = row => ({ ...row, running: running === row.id, cuts: (row.cuts || []).map(({ answer, ...cut }) => cut) });
   async function create(body) {
@@ -278,10 +288,10 @@ export function createSceneProduction({ directory, think, stories, blenderHouse,
     const setId = brief.scene.place?.setId; if (!setId) throw fail(409, '이 장면의 장소(세트 스튜디오의 무대)가 정해지지 않았어요.');
     const ai = plain(body?.ai) ? body.ai : {}; if (!String(ai.model || '').trim() || !String(ai.reasoning || '').trim()) throw fail(400, '계획을 세울 AI 모델과 생각 깊이를 골라 주세요.');
     const environmentId = canvas.environment(body?.environmentId); if (!environmentId) throw fail(409, '캔버스를 한 번 열어 그림과 영상을 만들 곳을 골라 주세요.');
-    const row = { id: randomUUID(), storyId, sceneId, setId, title: `${brief.story.title} ${brief.episode.no}화 ${String(brief.sceneNo).padStart(2, '0')} ${brief.scene.title}`.trim(), environmentId, ai: { provider: ai.provider || 'claude', model: String(ai.model), reasoning: String(ai.reasoning) }, createdAt: stamp(), state: 'planning', step: '', cuts: [], log: [] };
+    const row = { id: randomUUID(), ...(typeof body?.boardId === 'string' && body.boardId ? { boardId: body.boardId } : {}), ...(body?.auto === true ? { auto: true } : {}), storyId, sceneId, setId, title: `${brief.story.title} ${brief.episode.no}화 ${String(brief.sceneNo).padStart(2, '0')} ${brief.scene.title}`.trim(), environmentId, ai: { provider: ai.provider || 'claude', model: String(ai.model), reasoning: String(ai.reasoning) }, createdAt: stamp(), state: 'planning', step: '', cuts: [], log: [] };
     rows.set(row.id, row); await save(row);
     const note = String(body?.note || '').trim().slice(0, 1500);
-    start(row, async () => { if (await plan(row, note ? { note } : {})) await dress(row); });
+    start(row, async () => { if (await plan(row, note ? { note } : {})) { await dress(row); if (row.auto) await approveAndMake(row); } });
     return view(row);
   }
   async function handle({ method, path, body = {}, query = null }) {
@@ -295,8 +305,7 @@ export function createSceneProduction({ directory, think, stories, blenderHouse,
     const busy = () => { if (running === row.id || ['planning', 'making', 'outfits-making'].includes(row.state)) throw fail(409, '이 장면은 지금 작업 중이에요. 멈춘 뒤에 다시 요청해 주세요.'); };
     if (action === 'outfits') return { data: { outfits: await outfitList(row) } };
     if (action === 'approve-outfits') { busy(); if (row.state !== 'outfits') throw fail(409, '승인할 의상이 아직 준비되지 않았어요.');
-      for (const o of await outfitList(row)) { if (!o.outfitId || !o.assetId) throw fail(409, o.name + '의 의상 그림이 아직 없어요.'); if (!o.kept) await characters('POST', '/characters/' + encodeURIComponent(o.characterId) + '/outfits/' + encodeURIComponent(o.outfitId), { approved: true }); }
-      row.outfitsApproved = stamp(); log(row, '의상 승인'); await save(row); start(row, () => make(row)); return { data: view(row) }; }
+      start(row, () => approveAndMake(row)); return { data: view(row) }; }
     if (action === 'replan') { busy(); row.boardId = row.boardId || ''; start(row, async () => { if (await plan(row, { note: String(body?.note || '').slice(0, 1500) })) { if (row.outfitsApproved && !(row.newOutfits || []).some(o => !o.outfitId)) await make(row); else await dress(row); } }); return { data: view(row) }; }
     if (action === 'go') { busy(); if (!row.outfitsApproved) throw fail(409, '의상을 먼저 승인해 주세요.'); start(row, () => make(row)); return { data: view(row) }; }
     if (action === 'stop') { if (running === row.id) { row.stopAsked = true; await save(row); } return { data: view(row) }; }
@@ -305,4 +314,36 @@ export function createSceneProduction({ directory, think, stories, blenderHouse,
     throw fail(405, '장면 제작에서 할 수 없는 요청이에요.');
   }
   return { load, handle, list: () => [...rows.values()].map(view), get: id => rows.get(id) ? view(rows.get(id)) : null };
+}
+
+// A cut's shooting plan in the person's words: who is where and moves where (by the room's doors and furniture), the camera,
+// the length and the lines — what the cut card shows before the video is made.
+const PLACE_KO = { 'bathroom door': '욕실 문', 'front door': '현관문', 'bedroom door': '침실 문', 'study door': '작업실 문', 'storeroom door': '창고 문', 'kitchen door': '주방 문', sofa: '소파', 'kitchen units': '주방', bed: '침대', table: '테이블', desk: '책상', chair: '의자', tv: 'TV장', shelf: '선반' };
+const SIZE_KO = { wide: '와이드(방이 넓게)', full: '전신', knee: '무릎 위', waist: '허리 위', chest: '가슴 위', face: '얼굴', feet: '발' };
+const HEIGHT_KO = { floor: '바닥 높이', low: '낮게', waist: '허리 높이', chest: '가슴 높이', eye: '눈높이', high: '높게', overhead: '머리 위에서' };
+export function planWords(row, cut) {
+  const s = cut.spec || {}, name = id => (row.cast || []).find(c => c.characterId === id)?.name || '?', marks = row.landmarks || [];
+  const near = p => { if (!p) return ''; const best = marks.map(m => ({ ...m, d: Math.hypot(m.at[0] - p[0], m.at[1] - p[1]) })).sort((a, b) => a.d - b.d)[0]; if (!best) return ''; const ko = PLACE_KO[best.name] || best.name; return best.d < 0.9 ? ko + (best.seat && best.d < 0.6 ? '' : ' 앞') : ko + '에서 ' + best.d.toFixed(1) + 'm'; };
+  const lines = [];
+  const from = s.begin === 'sit' ? s.startSeat : s.start, to = s.end === 'sit' ? s.seat : s.stop, d = from && to ? Math.hypot(from[0] - to[0], from[1] - to[1]) : 0;
+  lines.push('· ' + name(s.characterId) + ' — ' + (d < 0.15 ? (s.end === 'sit' ? near(to) + '에 앉아 있음' : near(to) + '에 서 있음') : (s.begin === 'sit' ? near(from) + '에서 일어나 ' : near(from) + '에서 ') + near(to) + '까지 ' + d.toFixed(1) + 'm ' + (s.end === 'sit' ? '걸어가 앉음' : '걸어감')));
+  if (s.partner) { const p = s.partner, w = p.walk; lines.push('· ' + name(p.characterId) + ' — ' + (w ? near(p.at) + '에서 ' + near(w.to) + '까지 ' + (w.backward ? '뒷걸음질' : '걸어감') + ' (' + w.from + '~' + w.until + '초)' : near(p.at) + (p.pose === 'sit' ? '에 앉아 있음' : '에 서 있음'))); }
+  const keys = s.shots?.[0]?.keys || [], k0 = keys[0], kN = keys.at(-1), where = k => k?.from?.at ? near(k.from.at) + ' 쪽 고정 위치' : k?.from ? name(k.from.who === 'partner' ? s.partner?.characterId : s.characterId) + ({ 0: ' 정면', 180: ' 뒤', 90: ' 왼쪽', '-90': ' 오른쪽' }[Math.round((k.from.angle || 0) / 90) * 90] || ' 비스듬히 앞') + ' ' + (k.from.distance || 2) + 'm, ' + (HEIGHT_KO[k.from.height] || '') : '';
+  const moves = keys.length > 1 && JSON.stringify(k0?.from) !== JSON.stringify(kN?.from), follows = keys.some(k => k.from && !k.from.at);
+  lines.push('· 카메라 — ' + (follows ? '인물을 따라감 · ' : moves ? '움직임 · ' : '고정 · ') + where(k0) + (moves ? ' → ' + where(kN) : '') + ' · ' + (SIZE_KO[kN?.size] || kN?.size || ''));
+  lines.push('· 길이 ' + s.seconds + '초' + (cut.lines?.length ? '' : ' · 대사 없음'));
+  for (const l of cut.lines || []) lines.push('· ' + name(l.who) + ' "' + l.line + '"');
+  if (cut.startPicture) lines.push('· 인서트: 카메라 첫 장면에 인물을 그려 넣고 시작');
+  return lines.join('\n');
+}
+
+// Where a cut's camera stands at its first frame and which way it looks (degrees from east towards north), from its first key.
+export function firstView(spec) {
+  const k = spec?.shots?.[0]?.keys?.[0]; if (!k) return null;
+  let at;
+  if (Array.isArray(k.from?.at)) at = k.from.at.slice(0, 2);
+  else { const p = personAt(spec, k.from?.who === 'partner' ? 'partner' : 'walker', k.t || 0); if (!p) return null; const a = (p.faces + (k.from?.angle ?? 0)) * Math.PI / 180, d = k.from?.distance ?? 2; at = [p.at[0] + Math.cos(a) * d, p.at[1] + Math.sin(a) * d]; }
+  const target = Array.isArray(k.look) ? k.look : (personAt(spec, k.look === 'partner' ? 'partner' : 'walker', k.t || 0)?.at || null);
+  if (!target) return null;
+  return { at, heading: Math.atan2(target[1] - at[1], target[0] - at[0]) * 180 / Math.PI };
 }
