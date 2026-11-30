@@ -5,7 +5,7 @@
 // [연기, action, mood, who], with the exact prompt in the notes so a good take can be redone.
 import {mkdir, readFile, writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
-import {randomUUID} from 'node:crypto';
+import {randomUUID, randomInt} from 'node:crypto';
 import {characterPictures} from './blender-realize.mjs';
 
 export const ACTING_COLLECTION = '연기 바이블';
@@ -117,7 +117,7 @@ export function createActing({directory, video, characters, gallery}) {
     // Free models a previous generation left behind (a second run otherwise slows down step by step).
     if (await video.release(env).then(r => r?.requested || r?.released, () => false)) await wait(5000);
     const prompt = actingPrompt({action, mood, custom, frames});
-    const settings = {...recipe.defaults, recipeId: recipe.id, mode: 'reference', samplingProfileId: 'fasth3-omni-8step', width: 576, height: 768, fps: 24, frames, generateAudio: false,
+    const settings = {...recipe.defaults, recipeId: recipe.id, seed: randomInt(0, 2 ** 31 - 1), mode: 'reference', samplingProfileId: 'fasth3-omni-8step', width: 576, height: 768, fps: 24, frames, generateAudio: false,
       referenceAudioSourceIds: [], referenceSourceIds: pictures, referenceVideoSourceIds: [], refImageSize: 'match', memoryMode: 'balanced', prompt};
     const job = await video.generate(env, {settings});
     const promptId = job?.prompt_id || job?.promptId || job?.job?.promptId || '';
