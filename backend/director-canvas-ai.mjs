@@ -627,12 +627,17 @@ export function createCanvasAsks({ ai, owned, update, apply, run, keepOwn = null
       for (const key of plan.see || []) if (!queued.includes(key)) queued.push(key);
       // An answer that means to go on (it watches what it makes) but started nothing ends the request: say so, and why — what it
       // named could not be made — instead of leaving its words ("making the next picture now") as if something were running.
+      // The same Set studio action asked three times running is a loop, not work: it stops and says so.
+      if (houseSaid) { const key = JSON.stringify(answer.blenderHouse); entry.houseSame = entry.houseLast === key ? (entry.houseSame || 1) + 1 : 1; entry.houseLast = key;
+        if (entry.houseSame >= 3) entry.blocked = 'stopped: the same Set studio action (' + (answer.blenderHouse?.action || '') + ') was asked three times in a row without anything else happening.'; }
       if (answer.watch && !queued.length && houseSaid && !entry.blocked && round + 1 < ROUNDS) {
         entry.log.push({ said: answer.say, made: ['(Set studio) ' + houseSaid.slice(0, 300)] }); entry.log = entry.log.slice(-12);
         await timed(); prompt = base(round + 1); extra = [];
         more = `\n\nYOU ARE IN THE MIDDLE OF THIS WORK. What you said and had made so far, oldest first: ${JSON.stringify(entry.log)}`
           + `\n\nThe Set studio answered your last action (source data):\n${houseSaid.slice(0, 6000)}`
           + `\n\nThis is round ${round + 2} of at most ${ROUNDS}. Go on from this answer with the JSON: the next Set studio action, or the cards to make; "watch": true while there is more to do. Something still being made in Set studio (a spin, a shoot, a realization) is not asked about again at once: make what does not need it, and look at it later.`;
+        // The AI answers again from that (going on with the same answer repeated its action forty times, 2026-11-30).
+        entry.status = 'thinking'; answer = await think();
         continue;
       }
       if (answer.watch && !queued.length && !entry.blocked) { const names = (plan.make || []).map(key => owned(id).nodes.find(row => row.id === (done.refs[key] || key))?.title).filter(Boolean);
