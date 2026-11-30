@@ -43,10 +43,27 @@ for f in range(s.frame_start, s.frame_end + 1):
     heads[f] = rig.matrix_world @ bones['head'].tail - Vector((0, 0, .1))
     follow_pose[f] = (follow.matrix_world.translation.copy(), follow.matrix_world.to_quaternion(), follow.data.lens)
 walker_end = heads[s.frame_end]
-partner_head = Vector((partner['at'][0], partner['at'][1], walker_end.z - (float(rig.get('heightM', 1.85)) - float(partner.get('height', 1.8))) * .5))
+# The partner's head: seated or standing, as the shoot has them (not only the seated pair of the first test, FT1).
+ph = float(partner.get('height', 1.8))
+if partner.get('pose') == 'stand':
+    pz = ph * .92 - .1
+elif spec.get('end') != 'stand':
+    pz = walker_end.z - (float(rig.get('heightM', 1.85)) - ph) * .5
+else:
+    pz = .45 + ph * .5 - .1
+partner_head = Vector((partner['at'][0], partner['at'][1], pz))
+# Two people who end facing each other (he walked up to the other) are seen from the side, on the side the follow
+# camera is already on; a pair facing the same way (side by side on a sofa) from the way they face.
+line = Vector((partner_head.x - walker_end.x, partner_head.y - walker_end.y, 0))
+if line.length > .05 and abs(forward.dot(line.normalized())) > .5:
+    perp = Vector((-line.y, line.x, 0)).normalized()
+    there = follow_pose[min(s.frame_end, max(s.frame_start, sit_frame - 36))][0]
+    if perp.dot(Vector((there.x - walker_end.x, there.y - walker_end.y, 0))) < 0:
+        perp = -perp
+    forward = perp
 
-# The two-shot faces the seated pair from the side they face, aimed a little below the middle of
-# the two faces, at a distance that fits both with about 40 cm to spare on each side.
+# The two-shot faces the pair, aimed a little below the middle of the two faces, at a distance that fits both
+# with about 40 cm to spare on each side.
 mid = (walker_end + partner_head) / 2
 spread = (Vector((walker_end.x, walker_end.y)) - Vector((partner_head.x, partner_head.y))).length
 lens = 45

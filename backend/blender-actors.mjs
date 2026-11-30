@@ -29,8 +29,13 @@ export const faceClip=z.strictObject({fps:finite.min(1).max(120),frames:z.array(
 const metres=finite.min(-500).max(500);
 export const stageProfile=z.strictObject({
   actorId:z.uuid(),setId:z.uuid(),
-  start:z.tuple([metres,metres]),seat:z.tuple([metres,metres,finite.min(.2).max(.85)]),via:z.tuple([metres,metres]).optional(),
-  heading:finite.min(-360).max(360).default(0),sitAt:finite.min(3.5).max(6.1).default(5.45),smile:finite.min(0).max(1).optional(),gaze:finite.min(-1).max(1).optional(),speech:z.enum(['quiet','murmur']).optional(),face:faceClip.optional(),
+  // How the person moves is the direction's, not a fixed test: they begin standing (at start) or seated (on startSeat, facing
+  // startHeading, getting up at riseAt), walk, and end seated (on seat, facing heading) or standing still (at stop, facing heading),
+  // arriving at sitAt. (The shoot once knew only "walk to a seat and sit": the motion it was tested with, 2026-11-25 to 11-30.)
+  begin:z.enum(['stand','sit']).default('stand'),end:z.enum(['sit','stand']).default('sit'),
+  start:z.tuple([metres,metres]),seat:z.tuple([metres,metres,finite.min(0).max(.95)]).optional(),stop:z.tuple([metres,metres]).optional(),via:z.tuple([metres,metres]).optional(),
+  startSeat:z.tuple([metres,metres,finite.min(0).max(.95)]).optional(),startHeading:finite.min(-360).max(360).optional(),riseAt:finite.min(0).max(4).default(.4),
+  heading:finite.min(-360).max(360).default(0),sitAt:finite.min(1).max(7.5).default(5.45),smile:finite.min(0).max(1).optional(),gaze:finite.min(-1).max(1).optional(),speech:z.enum(['quiet','murmur']).optional(),face:faceClip.optional(),
   look:z.enum(['mannequin','performer']).default('mannequin'),
   // Optional per-shoot height in metres; the saved stand-in is rescaled for this take only.
   height:finite.min(1.5).max(2.12).optional(),
@@ -52,8 +57,13 @@ export const stageProfile=z.strictObject({
     pose:z.enum(['sit','stand']).default('sit'),
     height:finite.min(1.5).max(2.12).default(1.8)
   }).optional()
-}).refine(v=>{const d=Math.hypot(v.start[0]-v.seat[0],v.start[1]-v.seat[1]);return d>=.8&&d<=4.2;},{message:'Place the start between 0.8 and 4.2 metres from the seat.'})
-  .refine(v=>!v.partner||Math.hypot(v.partner.at[0]-v.seat[0],v.partner.at[1]-v.seat[1])>=.45,{message:'Keep the second person at least 0.45 m from the seat.'});
+}).refine(v=>v.end==='sit'?Boolean(v.seat):Boolean(v.stop),{message:'Give the seat to end on (end sit) or the spot to stop at (end stand).'})
+  .refine(v=>v.begin!=='sit'||Boolean(v.startSeat),{message:'Give the seat the person gets up from (startSeat) when they begin seated.'})
+  // Only what is physical: the walk stays within a room's length, and there is time to walk it (about 1.2 m a second).
+  .refine(v=>{const end=shootEnd(v),from=v.begin==='sit'?v.startSeat:v.start;const d=end&&from?Math.hypot(from[0]-end[0],from[1]-end[1]):0;return d<=9;},{message:'Keep the walk within 9 metres.'})
+  .refine(v=>!v.partner||!shootEnd(v)||Math.hypot(v.partner.at[0]-shootEnd(v)[0],v.partner.at[1]-shootEnd(v)[1])>=.45,{message:'Keep the second person at least 0.45 m from where the walk ends.'});
+// Where the walk ends: the seat for a sit, the spot for a stop.
+export const shootEnd=v=>v.end==='stand'?v.stop:v.seat;
 export function validateActorInput(schema,input){
   const parsed=schema.safeParse(input);
   if(!parsed.success)throw Object.assign(Error(parsed.error.issues.map(i=>i.path.join('.')+' '+i.message).join(' / ')),{statusCode:400});

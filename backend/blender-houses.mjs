@@ -445,7 +445,7 @@ export async function createBlenderHouses({directory,think,realize}){
       // the walker and settles on a chest-up two-shot of both; the room and gray head ovals in one render.
       if(camera==='two'){
         const pair=row.author?.partner;
-        if(!pair||pair.pose==='stand')throw fail(400,'The follow to two-shot camera needs a second person seated in the shoot.');
+        if(!pair)throw fail(400,'The follow to two-shot camera needs a second person in the shoot.');
         const done=join(directory,row.id,'model','guide-two.mp4');
         if(method==='GET')return {data:{ready:await exists(done),running:active?.id===row.id&&active.kind==='guide',file:'guide-two.mp4',moving:true}};
         if(method==='POST'){
@@ -454,7 +454,7 @@ export async function createBlenderHouses({directory,think,realize}){
             row.error='';
             const temp=await mkdtemp(join(directory,row.id,'guide-'));
             try{
-              const spec={partner:pair,sitAt:row.author.sitAt,heading:row.author.heading};
+              const spec={partner:pair,sitAt:row.author.sitAt,heading:row.author.heading,end:row.author.end||'sit'};
               await runBlenderProcess(await engine(),['-b',join(directory,row.id,'model','house.blend'),'--disable-autoexec','--python-exit-code','7','-P',script('./blender-take-twoshot.py'),'--',temp,String(PLATE[0]),String(PLATE[1]),JSON.stringify(spec)],signal);
               const info=await readJson(join(temp,'twoshot.json')),out=join(temp,'guide.mp4');
               await run(ffmpegPath,['-v','error','-y','-framerate',String(info.fps),'-i',join(temp,'frame_%04d.png'),'-r',String(info.fps),'-c:v','libx264','-pix_fmt','yuv420p','-crf','16',out],{signal,windowsHide:true});

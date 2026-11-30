@@ -165,8 +165,17 @@ print('GUIDE_FLOW', 'on' if flow else 'off', 'cruise', round(cruise, 2), 'sit', 
 # walks towards, away or across, which way he faces once seated, and when he is seated. A general direction
 # ("as he reaches the seat") let him lag the pillar by two seconds and stand before sitting (2026-11-29).
 walk = None
-if flow:
-    sit_start, sit_end, along, travelled = flow
+take = json.loads(scene.get('AWIW_take', '{}') or '{}')
+# Every motion is described, not only "walk in and sit": where it begins and ends, and when (the shot's begin/end).
+if not flow:
+    moving = [k for k in range(len(speed)) if speed[k] > .3]
+    last = moving[-1] if moving else len(frames) - 1
+    def along(d): return track[min(len(track) - 1, int(d))]
+    def travelled(k): return k
+    sit_end = last
+    flow_words = (0, last, along, travelled)
+if flow or take.get('end') == 'stand' or take.get('begin') == 'sit':
+    sit_start, sit_end, along, travelled = flow if flow else flow_words
     eye = Vector((0, 0, 1.3))
     def seen(point):
         v = world_to_camera_view(scene, camera, point)
@@ -176,7 +185,6 @@ if flow:
     ex, edepth, _ = seen(Vector((seat_xy.x, seat_xy.y, ground[0])) + eye)
     side = lambda x: 'left' if x < .36 else 'right' if x > .64 else 'middle'
     view = camera.matrix_world.to_3x3() @ Vector((0, 0, -1))
-    take = json.loads(scene.get('AWIW_take', '{}') or '{}')
     heading = take.get('heading')
     facing = None
     if heading is not None:
@@ -186,7 +194,8 @@ if flow:
         facing = 'camera' if d < -.5 else 'away' if d > .5 else 'side'
     walk = {'enter': side(sx), 'enterSeen': svisible, 'seat': side(ex),
             'way': 'away' if edepth - sdepth > .6 else 'toward' if sdepth - edepth > .6 else 'across',
-            'facing': facing, 'seatedAt': round((sit_end + 1) / fps, 1), 'arriveAt': round(max(0, sit_start - 4) / fps, 1)}
+            'facing': facing, 'seatedAt': round((sit_end + 1) / fps, 1), 'arriveAt': round(max(0, sit_start - 4) / fps, 1) if flow else round((sit_end + 1) / fps, 1),
+            'begin': take.get('begin', 'stand'), 'end': take.get('end', 'sit'), **({'riseAt': take.get('riseAt', .4)} if take.get('begin') == 'sit' else {})}
     # Facts of the set the direction must say: a walk that starts at a door comes out through it, and a seat
     # at floor height is the floor. Told only "walks in from the right" and "onto the seat", the video model
     # turned the bathroom door into a curtained window and added a stool for a floor sit (2026-11-29).

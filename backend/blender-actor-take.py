@@ -2,19 +2,37 @@ from bisect import bisect_left
 from bpy_extras.object_utils import world_to_camera_view
 from mathutils import Matrix
 from mathutils.bvhtree import BVHTree
-# Positions are metres. Heading points from the seat towards the actor's knees.
-seat=Vector(spec['seat']);start=Vector((*spec['start'],seat.z));forward=Vector((cos(math.radians(spec['heading'])),sin(math.radians(spec['heading'])),0))
+# Positions are metres. Heading is the way the body faces at the end (seated: from the seat towards the knees).
+# The motion is the direction's: begin standing at start, or seated on startSeat (facing startHeading) and get up at riseAt;
+# walk; end seated on seat, or standing still at stop. ("Walk to a seat and sit" was only the motion the stand-in was first
+# tested with; until 2026-11-30 it was the only one a shoot could film.)
+begin_seated=spec.get('begin')=='sit';end_standing=spec.get('end')=='stand'
+forward=Vector((cos(math.radians(spec['heading'])),sin(math.radians(spec['heading'])),0))
 side=Vector((-forward.y,forward.x,0))
+if end_standing:seat=Vector((*spec['stop'],0))
+else:seat=Vector(spec['seat'])
+if begin_seated:
+    start_seat=Vector(spec['startSeat'])
+    sh=spec.get('startHeading')
+    if sh is None:
+        away=Vector((seat.x-start_seat.x,seat.y-start_seat.y,0))
+        sh=math.degrees(math.atan2(away.y,away.x)) if away.length>.001 else spec['heading']
+    start_forward=Vector((cos(math.radians(sh)),sin(math.radians(sh)),0))
+    start=start_seat+start_forward*.46
+else:
+    start=Vector((*spec['start'],0))
 if spec.get('height') and abs(spec['height']-rig['heightM'])>.001:
     rig['standingScale']=rig['standingScale']*spec['height']/rig['heightM'];rig['heightM']=spec['height']
     rig.scale=(rig['standingScale'],)*3;rig.location.z=-rig['sole']*rig['standingScale']
 height=rig['heightM'];scale=rig['standingScale'];sole=rig['sole']
 sit_frame=round(spec['sitAt']*24)+1
-stand=seat+forward*.46
+stand=seat.copy() if end_standing else seat+forward*.46
 stand.z=start.z=0
+rise_frame=round(spec.get('riseAt',.4)*24)+1 if begin_seated else 1
+walk_from=rise_frame+22 if begin_seated else 1   # stepping off begins as he is nearly up
 hscale=height/1.82
 distance=(stand-start).length
-last_step=sit_frame-32
+last_step=sit_frame if end_standing else sit_frame-32   # standing: arrived and turned by sitAt
 for bone in rig.pose.bones:bone.matrix_basis=Matrix.Identity(4)
 rig.animation_data_clear()
 rest=rig.data.bones
@@ -41,7 +59,7 @@ direction=(stand-start).normalized() if distance>.001 else forward
 first_mark=start.lerp(stand,1/3)
 second_mark=start.lerp(stand,2/3)
 lateral=(start-stand).dot(side)
-clearance=min(abs(lateral)*.49,.83*hscale)
+clearance=0 if end_standing else min(abs(lateral)*.49,.83*hscale)   # a seat is approached from its open side
 first_mark+=forward*clearance
 second_mark+=forward*clearance*.87
 # A via point (from the Set studio plan) steers around furniture: with both inner control points at
@@ -64,7 +82,7 @@ def route(d):
     t=(j-1+(d-stations[j-1])/max(.000001,stations[j]-stations[j-1]))/64
     return curve(t),orient(tangent(t))
 
-walk_end=max(12,min(last_step-15,round(24*(.53+distance/(1.06*hscale)))))
+walk_end=max(walk_from+12,min(last_step-15,walk_from+round(24*(.53+distance/(1.06*hscale)))))
 half_steps=max(2,round(distance/(.66*leg)))
 stride=2*distance/half_steps
 phase_start=.25
@@ -114,7 +132,7 @@ turn_gain=min(1,abs(turn_angle)/turn_data['angle'])
 turn_count=max(1,math.ceil(abs(turn_angle)/math.radians(100)))
 if turn_count>1:
     pivot_budget=min(39,round(last_step*.40))
-    walk_end=max(12,min(walk_end,last_step-pivot_budget))
+    walk_end=max(walk_from+12,min(walk_end,last_step-pivot_budget))
 
 def turn_sample(name,t):
     seq=turn_data[name]
@@ -494,24 +512,32 @@ from bisect import bisect_right
 s.timeline_markers.clear()
 for label,f in [('Walk',1),('Turn',walk_end),('Sit',sit_frame),('Look',sit_frame+18)]:s.timeline_markers.new(label,frame=f)
 for f in range(1,s.frame_end+1):
-    travel=pace((f-1)/max(1,walk_end-1))
+    travel=pace((f-walk_from)/max(1,walk_end-walk_from))
     phase=phase_start+half_steps*.5*travel
-    weight=ease((f-1)/8)*(1-ease((f-walk_end+9)/9))*min(1,distance/(.8*hscale))
+    weight=ease((f-walk_from)/8)*(1-ease((f-walk_end+9)/9))*min(1,distance/(.8*hscale))
     turn=unit((f-walk_end)/(last_step-walk_end))
     p,path_yaw=route(distance*travel)
     _,turn_clock=turn_phase(turn)
     heading=yaw_lerp(path_yaw,final_yaw,turn_heading(turn))
+    # Getting up: seated facing the way the seat faces, then turning onto the path as he stands.
+    rise=1-ease((f-rise_frame)/28) if begin_seated else 0
+    if begin_seated:heading=yaw_lerp(orient(start_forward),heading,ease((f-rise_frame-8)/max(1,walk_from+6-rise_frame-8)))
     pelvis=marker('pelvis',phase);twist=marker('twist',phase)
     q=rigid(heading+twist.y*weight)
     p+=rigid(heading) @ Vector((pelvis.x*leg*weight,0,0))
     shift=turn_sample('weightShift',turn_clock)*leg*turn_gain
     shift.x*=turn_sign
     p+=rigid(heading) @ Vector((shift.x,shift.y,0))
-    sit=ease((f-last_step)/32)
+    sit=0 if end_standing else ease((f-last_step)/32)
     seated=seat+forward*.04;seated.z=0
     p=p.lerp(seated,sit)
+    if begin_seated:
+        risen=start_seat+start_forward*.04;risen.z=0
+        p=p.lerp(risen,rise)
     base_z=ankle_height+leg*(.980+.62*(pelvis.y-.980)*weight)-hip_height
     offset_z=(base_z+shift.z)*(1-sit)+(seat.z+.092*hscale-hip_height)*sit
+    if begin_seated:offset_z=offset_z*(1-rise)+(start_seat.z+.092*hscale-hip_height)*rise
+    sitv=max(sit,rise)   # seated now, at either end
     targets={}
     for sn in ('L','R'):
         if f<=walk_end:
@@ -532,8 +558,8 @@ for f in range(1,s.frame_end+1):
     local_gesture('spine05',(0,1,0),-hip_roll*weight-.58*shift.x/leg,delta)
     local_gesture('spine04',(0,0,1),(twist.x-twist.y)*weight+turn_sign*turn_sample('chestYaw',turn_clock)*turn_gain,delta)
     local_gesture('spine03',(0,1,0),(hip_roll-shoulder_roll)*weight,delta)
-    local_gesture('spine02',(1,0,0),.035+(.042+lean)*weight+.28*sin(pi*sit)+.048*sit+breath,delta)
-    local_gesture('neck01',(1,0,0),.065*sin(pi*turn)+.072*sin(pi*sit)-.034*look,delta)
+    local_gesture('spine02',(1,0,0),.035+(.042+lean)*weight+.28*sin(pi*sitv)+.048*sitv+breath,delta)
+    local_gesture('neck01',(1,0,0),.065*sin(pi*turn)+.072*sin(pi*sitv)-.034*look,delta)
     local_gesture('neck02',(0,0,1),-.095*look-.45*twist.x*weight,delta)
     # Eyes and head find the seat before the pelvis finishes steering.
     anticipation=turn_gain*turn_sign*(turn_heading(turn+.17)-turn_heading(turn))
@@ -545,15 +571,15 @@ for f in range(1,s.frame_end+1):
         ankle=q.inverted() @ (fp-p);ankle.z=fp.z-offset_z+ankle_height
         solve_leg(sn,ankle/scale,delta)
         delta_pose('foot.'+sn,q.inverted() @ rigid(foot_yaw+k*.035) @ Quaternion((1,0,0),-pitch),delta)
-    surface=lap_surface() if sit>.20 else None
+    surface=lap_surface() if sitv>.20 else None
     for sn,k in [('L',1),('R',-1)]:
-        relaxed_arms(sn,k,phase,weight,sit,delta,surface)
-    if surface and sit>.82:
+        relaxed_arms(sn,k,phase,weight,sitv,delta,surface)
+    if surface and sitv>.82:
         bpy.context.view_layer.update()
-        influence=ease((sit-.82)/.18)
+        influence=ease((sitv-.82)/.18)
         for sn,k in [('L',1),('R',-1)]:
             adjustment=support_errors(sn,surface).get(0,0)*influence
-            relaxed_arms(sn,k,phase,weight,sit,delta,surface,adjustment)
+            relaxed_arms(sn,k,phase,weight,sitv,delta,surface,adjustment)
             lifts={}
             for _ in range(5):
                 bpy.context.view_layer.update()
@@ -561,7 +587,7 @@ for f in range(1,s.frame_end+1):
                 if all(abs(gaps.get(d,0))<.0015 for d in range(1,6)):break
                 for digit in range(1,6):
                     lifts[digit]=lifts.get(digit,0)+max(-.006,min(.022,gaps.get(digit,0)))*influence
-                relaxed_arms(sn,k,phase,weight,sit,delta,surface,adjustment,lifts)
+                relaxed_arms(sn,k,phase,weight,sitv,delta,surface,adjustment,lifts)
     for name in delta:rig.pose.bones[name].keyframe_insert(data_path='rotation_quaternion',frame=f,group=name)
 
     weights=performance_face(f)

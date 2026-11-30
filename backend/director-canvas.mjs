@@ -2790,12 +2790,12 @@ export async function createDirectorCanvas({ blenderHouse = null, lipsync = null
       },started.id);
       return 'realization started · '+started.camera+' · '+(started.character||'')+(acting?' · acting '+acting:'')+' · record '+started.id+' · its card is on the board now and shows the time running; the finished video fills that card by itself (about 4–7 minutes); do not add it again';
     }
-    // A stage cut (base stage, step 2): a cut seen from a stage camera in which someone moves — comes out of a door, walks, sits —
+    // A stage cut (base stage, step 2): a cut seen from a stage camera in which someone moves — comes out of a door, walks, sits or stops, gets up —
     // made in one go on the Set studio: the shoot with a gray stand-in on that stage camera (the start, the seat and the way the
     // body faces read from the set's plan), its pillar guide, the realization with the stage picture as its place and the words
     // written from the cut, and the finished video filling the cut's own video card (or a new card). Asked once.
     if(action.action==='stage-cut'){
-      const performance=plain(action.performance)?{...action.performance}:null;if(!performance)throw fail(400,'Give the performance: start, seat, heading, height and the character.');
+      const performance=plain(action.performance)?{...action.performance}:null;if(!performance)throw fail(400,'Give the performance: start, how it begins and ends (seat or stop), heading, height and the character.');
       if(typeof action.camera!=='string'||!action.camera.trim())throw fail(400,'Name the stage camera the cut is seen from.');
       const cut=typeof action.cut==='string'?owned(boardId).nodes.find(row=>row.id===action.cut&&row.kind==='video'):null;
       // The stand-in: a built-in gray mannequin of the build asked for (regular unless said).
