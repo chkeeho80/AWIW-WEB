@@ -6,7 +6,7 @@ import { CANVAS_LESSONS_SEED } from './director-canvas-symptoms.mjs';
 const plain = value => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 const short = (value, max) => typeof value === 'string' ? value.slice(0, max) : '';
 export const AI_FIELDS = ['title', 'working', 'genres', 'ratio', 'minutes', 'logline', 'intent', 'tags', 'kinds', 'devices', 'cast', 'stages', 'needs', 'rules', 'episodes'];
-export const SCENE_PARTS = ['title', 'line', 'beats', 'situation', 'carryIn', 'setup', 'place', 'flow', 'lines', 'memo', 'carryOut', 'devices'];
+export const SCENE_PARTS = ['title', 'line', 'beats', 'situation', 'carryIn', 'setup', 'place', 'flow', 'cuts', 'lines', 'memo', 'carryOut', 'devices'];
 
 // What the AI is shown of the story: everything it is made of, not how it got there.
 export function storyBrief(story) {
@@ -36,16 +36,27 @@ const SCENE_FORMAT = `The scene's parts (give only the parts you change; each is
 - setup: who · where · when · clothes: [{ "k": "장소" | a person's name | "시간" | …, "v": what }].
 - place: where it is shot: { "stageId": a stage id of the story, "cameras": [the names of that stage's cameras the scene is seen from] }, or { "once": a place seen only this once, in a line }.
   A stage is filmed only from its cameras (each is a picture of the room from one side): write the actions so they are seen from those sides — who comes in from where, who sits where — and a shot from where no camera stands (behind someone, from the far side) is one cut marked once in its text.
-- flow: the cuts in order — this IS the scene's direction: the canvas makes these cuts as they are and does not plan them again.
-  [{ "text": what happens in this cut (what we see and hear, in a sentence), "intent": what the viewer must see or feel in it (kept whatever happens in the making), "shot": how it is shown — its size (wide, thigh, waist, chest, face, an insert of a hand or a thing), from which stage camera's side, who comes into or leaves the frame, a camera move if any, "tag": a tag key or "", "secs": seconds }].
-  A cut is one shot the video engine makes: 4 to 12 seconds, one clear action, two or three people at most.
-  Direct it for what the engine does well: the moments that carry a face or a line near (waist up, chest up or closer); what someone wears or does that must be seen, down to the thighs; a walk shown near (someone comes into a near frame, the cut goes with the action) rather than a small figure crossing the room; and usually one shot of the place itself where it helps the viewer (the opening, or when people move apart): wide, the room and where everyone is, no face to be read in it. These are defaults: when the moment wants another way (a shot that opens up as he walks off), write it in "shot" and say where the face is read.
+- flow: the scene as it happens, in order — the story's events and what each person feels, step by step: [{ "text": what happens in this step (what we see and hear, in a sentence or two), "tag": a tag key or "", "secs": about how long it takes }].
+  Write it freely, as a writer: what makes the scene funny, tense or moving — the tease, the chase, the near-miss — belongs here in full. It is NOT a list of camera shots: how each step is filmed is decided later, in the scene's direction (its "cuts"), which shows every step one way or another.
   The cuts together should come to about SCENE_SECONDS seconds.
 - lines: the key lines: [{ "who": a characterId from the cast, "text": the line as spoken, "tone": how it is said }].
 - memo: a directing note for this scene only. carryOut: the state it leaves for the next scene (where each person is, what they wear,
   the time, props, the mood, the last frame): [{ "k", "v" }].
 - devices: the story devices it uses: [{ "id": a device id, "use": "use" | "hint" (a secret only hinted at) | "reveal" (a secret coming out) }].`;
 
+// The scene's direction, written in a pass of its own AFTER the story is written freely: the scene's flow turned into the cuts
+// the video engine makes — every step of it shown, the hard ones shown another way, never dropped. (Asked together with the story,
+// the rules for what films well made the writing timid: the tease, the chase and the near-miss of the towel scene were left out,
+// 2026-11-30.) The canvas then makes these cuts as they are.
+const CUTS_FORMAT = `- cuts: the scene's direction: [{ "flow": [the numbers of the flow steps this cut shows], "text": what is seen and heard in it (a sentence), "intent": what the viewer must see or feel (kept whatever happens in the making), "shot": how it is shown — its size (wide, thigh, waist, chest, face, or an insert of a hand or a thing), the stage camera it is seen from, who comes into or leaves the frame, a camera move if any, "secs": seconds }].
+  A cut is one shot the video engine makes: 4 to 12 seconds, one clear action, two or three people at most.`;
+const DIRECTING = [
+  'EVERY STEP OF THE FLOW IS SHOWN. You translate, you never cut: each event and each feeling of the flow is in a cut (several neighbouring steps may share one cut, and one step may take two), in order, with its lines. What the flow makes funny, tense or moving stays as strong. A step that is hard to film is shown another way that keeps it — a chase across the room as the two dodging left and right in one near shot, a knot slipping as an insert of the hands, a walk as someone coming into a near frame — never left out or softened.',
+  'NEAR WHERE A FACE OR A LINE CARRIES IT. Waist up for talk and for faces, chest up or closer for the line that must land and for reactions, down to the thighs when what someone wears or does must be seen; an insert for a hand or a thing that matters. These are defaults: when the moment wants another way (a shot that opens up as he walks off), write it and say where the face is read.',
+  'ONE SHOT OF THE PLACE, where it helps the viewer (the opening, or when the people move apart): wide, the room and where everyone is, in which no face has to be read.',
+  'SEEN FROM WHERE A CAMERA STANDS. A stage is filmed only from its stage cameras: each cut names the one it is seen from, and what it shows must be what that camera can see (a camera that faces the sofa sees the faces of those sitting on it, not their backs).',
+  'The cuts together come to about the flow\'s seconds, and the lines of the scene are said in the cuts in order, word for word.',
+];
 export function storyAiPrompt({ story, common = [], people = [], places = [], scope = 'story', sceneId = '', text = '' }) {
   const brief = storyBrief(story), all = story.episodes.flatMap(episode => episode.scenes.map((scene, i) => ({ episode, scene, i })));
   const at = all.findIndex(row => row.scene.id === sceneId), here = all[at], before = all[at - 1], after = all[at + 1];
@@ -53,14 +64,18 @@ export function storyAiPrompt({ story, common = [], people = [], places = [], sc
     'You help a person write the bible of a long drama made with AI video — a story made one short scene at a time. You are its writer and director.',
     'You never change the story yourself: you answer with changes, and the person applies the ones they want. Write everything the viewer sees or hears in the story\'s own language (Korean when it is Korean).',
     `COMMON RULES (what the video engine can and cannot make — hold to them in everything you propose):\n${common.map(row => '- ' + row).join('\n') || '- (none)'}`,
-    // What was learned making scenes on the canvas: a direction written against it is one the canvas can make.
-    `WHAT THE VIDEO AND PICTURE MODELS ARE KNOWN TO DO (learned from scenes made; direct the cuts so they can be made):\n${CANVAS_LESSONS_SEED.map(row => '- ' + row).join('\n')}`,
     `PEOPLE (the app's characters you may cast):\n${JSON.stringify(people)}`,
     `PLACES (Set studio places with their stage cameras, for the story's stages):\n${JSON.stringify(places)}`,
     `THE STORY'S STAGES WITH THEIR CAMERAS:\n${JSON.stringify((story.stages || []).map(stage => ({ ...stage, cameras: places.find(place => place.setId === stage.setId)?.cameras || [] })))}`,
     `THE STORY NOW:\n${JSON.stringify(brief)}`,
   ];
-  if (scope === 'scene' && here) {
+  if (scope === 'direction' && here) {
+    parts.push(`THE SCENE TO DIRECT: episode ${here.episode.no} ("${here.episode.title}"), scene ${here.i + 1} of ${here.episode.scenes.length}, id ${here.scene.id}. Its story is written: ${JSON.stringify(here.scene)}`,
+      `WHAT THE VIDEO AND PICTURE MODELS ARE KNOWN TO DO (learned from scenes made; direct the cuts so they can be made):\n${CANVAS_LESSONS_SEED.map(row => '- ' + row).join('\n')}`,
+      'You are its director now. Turn its flow into its cuts. Change nothing of its story: not the flow, the lines, the situation or anything else — only "cuts".', ...DIRECTING, CUTS_FORMAT,
+      `THE PERSON ASKS: ${text || 'Direct this scene.'}`,
+      'Answer with ONE JSON object and nothing else: { "say": a sentence or two to the person (how many cuts, where the place shot is, which hard steps you showed another way), "scene": { "cuts": [...] }, "why": why, in a sentence }');
+  } else if (scope === 'scene' && here) {
     const seconds = Math.round(story.minutes * 60 / Math.max(1, here.episode.scenes.length));
     parts.push(`THE SCENE TO FILL IN: episode ${here.episode.no} ("${here.episode.title}"), scene ${here.i + 1} of ${here.episode.scenes.length}, id ${here.scene.id}.`,
       before ? `THE SCENE BEFORE IT: "${before.scene.title}" — ${before.scene.line}. What it leaves: ${JSON.stringify(before.scene.carryOut)}` : 'It is the first scene of the story: write the state it starts from (carryIn).',

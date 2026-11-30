@@ -73,6 +73,10 @@ export function cleanField(name, value, story = null) {
           // who comes into the frame): the director's choice, which the canvas may change with the person's yes, writing it back here.
           ...(words(cut.intent, 200).trim() ? { intent: words(cut.intent, 200).trim() } : {}), ...(words(cut.shot, 200).trim() ? { shot: words(cut.shot, 200).trim() } : {}),
           ...(words(cut.changed, 300).trim() ? { changed: words(cut.changed, 300).trim() } : {}), tag: story?.tags?.some(tag => tag.key === cut.tag) ? cut.tag : '', secs: Math.max(0, Math.min(600, Math.round(Number(cut.secs) || 0))) })).filter(cut => cut.text).slice(0, LIMIT.flow),
+        // The scene's direction (a pass of its own after the story): the cuts the canvas makes, each with the flow steps it shows.
+        cuts: (Array.isArray(scene.cuts) ? scene.cuts : []).filter(plain).map(cut => ({ flow: [...new Set((Array.isArray(cut.flow) ? cut.flow : []).map(Number).filter(n => Number.isInteger(n) && n >= 1 && n <= LIMIT.flow))].slice(0, 6),
+          text: words(cut.text, 300).trim(), ...(words(cut.intent, 200).trim() ? { intent: words(cut.intent, 200).trim() } : {}), ...(words(cut.shot, 300).trim() ? { shot: words(cut.shot, 300).trim() } : {}),
+          ...(words(cut.changed, 300).trim() ? { changed: words(cut.changed, 300).trim() } : {}), secs: Math.max(0, Math.min(600, Math.round(Number(cut.secs) || 0))) })).filter(cut => cut.text).slice(0, LIMIT.flow),
         lines: (Array.isArray(scene.lines) ? scene.lines : []).filter(plain).map(row => ({ who: CHAR.test(row.who || '') ? row.who : '', text: words(row.text, 300).trim(), tone: words(row.tone, 80).trim() })).filter(row => row.text).slice(0, LIMIT.lines),
         devices: (Array.isArray(scene.devices) ? scene.devices : []).filter(plain).filter((row, i, all) => (!story?.devices || story.devices.some(device => device.id === row.id)) && ID.test(row.id || '') && all.findIndex(other => other.id === row.id) === i)
           .map(row => ({ id: row.id, use: SCENE_USES.includes(row.use) ? row.use : 'use' })).slice(0, 20),
@@ -170,8 +174,8 @@ export async function createDirectorStories({ directory, think = null }) {
   function ask(id, body = {}) { return serial(async () => {
     const story = owned(id); if (typeof think !== 'function') throw fail(503, 'No AI is connected.');
     if (story.asks.some(row => row.status === 'thinking')) throw fail(409, 'The AI is still working on the last ask.');
-    const scope = body.scope === 'scene' ? 'scene' : 'story', sceneId = scope === 'scene' ? words(body.sceneId, 80) : '';
-    if (scope === 'scene' && !story.episodes.some(episode => episode.scenes.some(scene => scene.id === sceneId))) throw fail(404, 'That scene was not found.');
+    const scope = ['scene', 'direction'].includes(body.scope) ? body.scope : 'story', sceneId = scope !== 'story' ? words(body.sceneId, 80) : '';
+    if (scope !== 'story' && !story.episodes.some(episode => episode.scenes.some(scene => scene.id === sceneId))) throw fail(404, 'That scene was not found.');
     const row = { id: randomUUID(), at: stamp(), text: words(body.text, 2000).trim(), scope, ...(sceneId ? { sceneId } : {}), status: 'thinking', ...choice(body.ai) };
     story.asks = [...story.asks, row].slice(-30); await write(root, story);
     void answer(id, row, brief(body.people), stageBrief(body.places)); return story; }); }
@@ -191,7 +195,7 @@ export async function createDirectorStories({ directory, think = null }) {
   // What an answer proposes, cleaned as the story would clean it, and only what would change.
   function proposalsOf(story, row, said) {
     const at = stamp(), base = { askId: row.id, at, status: 'open' }, made = [];
-    if (row.scope === 'scene') { const draft = structuredClone(story.episodes), scene = draft.flatMap(episode => episode.scenes).find(item => item.id === row.sceneId); if (!scene || !said.scene) return made;
+    if (row.scope === 'scene' || row.scope === 'direction') { const draft = structuredClone(story.episodes), scene = draft.flatMap(episode => episode.scenes).find(item => item.id === row.sceneId); if (!scene || !said.scene) return made;
       Object.assign(scene, said.scene); const clean = cleanField('episodes', draft, story).flatMap(episode => episode.scenes).find(item => item.id === row.sceneId), now = story.episodes.flatMap(episode => episode.scenes).find(item => item.id === row.sceneId);
       const keys = Object.keys(said.scene).filter(key => SCENE_PARTS.includes(key) && JSON.stringify(clean[key]) !== JSON.stringify(now[key]));
       if (keys.length) made.push({ id: randomUUID(), ...base, kind: 'scene', sceneId: row.sceneId, before: Object.fromEntries(keys.map(key => [key, now[key]])), after: Object.fromEntries(keys.map(key => [key, clean[key]])), why: said.why || said.say });
@@ -229,7 +233,8 @@ export async function createDirectorStories({ directory, think = null }) {
         cast: story.cast, devices: scene.devices.map(row => ({ ...story.devices.find(device => device.id === row.id), use: row.use })).filter(row => row.title).map(({ id: key, state, planned, ...rest }) => rest) },
       episode: { no: episode.no, title: episode.title, line: episode.line }, sceneNo: i + 1, scenes: episode.scenes.length, seconds,
       scene: { id: scene.id, title: scene.title, line: scene.line, ...(scene.place ? { place: scene.place } : {}), gives: scene.beats.map(tag), situation: scene.situation, setup: scene.setup, memo: scene.memo, leaves: scene.carryOut,
-        takesOn: before ? before.scene.carryOut : scene.carryIn, flow: scene.flow.map((cut, n) => ({ step: n + 1, text: cut.text, ...(cut.intent ? { intent: cut.intent } : {}), ...(cut.shot ? { shot: cut.shot } : {}), ...(cut.tag ? { gives: tag(cut.tag) } : {}), seconds: cut.secs })), lines: scene.lines },
+        takesOn: before ? before.scene.carryOut : scene.carryIn, flow: scene.flow.map((cut, n) => ({ step: n + 1, text: cut.text, ...(cut.tag ? { gives: tag(cut.tag) } : {}), seconds: cut.secs })),
+        ...((scene.cuts || []).length ? { cuts: scene.cuts.map((cut, n) => ({ cut: n + 1, ...cut })) } : {}), lines: scene.lines },
       before: before ? { episode: before.episode.no, sceneNo: before.i + 1, title: before.scene.title, line: before.scene.line, left: before.scene.carryOut, made: Boolean(made(before)) } : null,
       after: after ? { episode: after.episode.no, sceneNo: after.i + 1, title: after.scene.title, line: after.scene.line } : null };
   }

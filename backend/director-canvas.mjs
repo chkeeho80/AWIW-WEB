@@ -1106,7 +1106,7 @@ export async function createDirectorCanvas({ blenderHouse = null, lipsync = null
       if (body.ops.some(op => op.op === 'add' && op.kind === 'video' && Number.isFinite(op.at) || op.op === 'set' && plain(op.fields) && op.fields.at !== undefined || op.op === 'arrange')) arrangeCanvasSongs(next);
       // A drama made from a story scene carries the bible's own words under each cut of its cut list, and says which of the scene's
       // flow lines no cut takes: what the person approves is held against what the story says, not only against what the AI wrote.
-      if (next.preset?.id === 'drama' && next.story) { try { const brief = stories.sceneBrief(next.story.storyId, next.story.sceneId); canvasQuoteFlows(next, brief.scene.flow || []); } catch { /* no story to quote */ } }
+      if (next.preset?.id === 'drama' && next.story) { try { const brief = stories.sceneBrief(next.story.storyId, next.story.sceneId); canvasQuoteFlows(next, brief.scene.cuts?.length ? brief.scene.cuts : brief.scene.flow || []); } catch { /* no story to quote */ } }
       // A short keeps its columns in order after every change.
       if (['shorts', 'drama', 'film'].includes(next.preset?.id)) arrangeCanvasShorts(next);
       // A film's joining card takes its sound from the ambience cards and the song that say which cuts they lie under.
@@ -2706,7 +2706,8 @@ export async function createDirectorCanvas({ blenderHouse = null, lipsync = null
     const board = owned(boardId); if (!board.story) throw fail(409, 'This canvas is not made from a story scene.');
     const story = stories.get(board.story.storyId); if (!story) throw fail(404, 'The story of this scene was not found.');
     const wrote = [], episodes = story.episodes.map(episode => ({ ...episode, scenes: episode.scenes.map(scene => { if (scene.id !== board.story.sceneId) return scene;
-      return { ...scene, flow: scene.flow.map((cut, index) => { const row = rows.find(item => item.step === index + 1); if (!row) return cut; wrote.push(index + 1);
+      const key = (scene.cuts || []).length ? 'cuts' : 'flow';   // the scene's direction when it has one, else its flow
+      return { ...scene, [key]: scene[key].map((cut, index) => { const row = rows.find(item => item.step === index + 1); if (!row) return cut; wrote.push(index + 1);
         return { ...cut, ...(row.shot ? { shot: row.shot } : {}), ...(row.text ? { text: row.text } : {}), changed: [cut.shot && row.shot && cut.shot !== row.shot ? `전: ${cut.shot}` : '', row.why].filter(Boolean).join(' — ').slice(0, 300) }; }) }; }) }));
     if (!wrote.length) throw fail(400, 'No step of the scene\'s flow was named.');
     await stories.change(story.id, { episodes }, 'ai', 'a cut\'s shot changed while making the scene');
