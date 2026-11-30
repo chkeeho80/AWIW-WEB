@@ -15,6 +15,8 @@ import {mkdir, readFile, writeFile, rm, mkdtemp} from 'node:fs/promises';
 import {join} from 'node:path';
 import {randomUUID, randomInt} from 'node:crypto';
 import {takeFrames} from './blender-actors.mjs';
+import {nativeLines, speechRule} from './director-canvas-frames.mjs';
+import {stat} from 'node:fs/promises';
 
 const RECIPE = 'fasth3-omni';
 const fail = (status, message, code) => Object.assign(new Error(message), {statusCode: status, ...(code ? {code} : {})});
@@ -160,7 +162,16 @@ export function cameraWords(keys = [], names = {walker: 'MAN A', partner: 'MAN B
     rest.map(k => 'by ' + k.t + ' seconds it has moved smoothly so it is ' + place(k) + ', on ' + looks(k) + (sizes[k.size] ? ' ' + sizes[k.size] : '')).join('; ') + '. Follow that camera path and the camera of <Video 1> exactly. ';
 }
 const SIZE_WORDS = {full: 'whole figures', knee: 'from the knees up', waist: 'from the waist up', chest: 'from the chest up', face: 'a close-up of the face', feet: 'close on the feet and lower legs only, no faces'};
-export function realizeShotPrompt({direction = '', keys = [], walker = 'the first man', partner = '', walkerSide = '', partnerSide = '', begin = 'stand', end = 'sit', partnerWalk = null, pose = 'stand', size = '', room = 0, faces = false, partnerDressed = false, start = false, heads = false}) {
+// A cut's lines (2026-11-28 D1: the video model speaks a line with the right mouth when given who says it, how, and
+// each speaker's own voice as a timbre reference; no lip-sync step). lines: [{who: walker|partner, line, how}].
+export function shotLines(lines = [], names = {walker: 'MAN A', partner: 'MAN B'}) {
+  const order = [];
+  for (const l of lines) if (!order.includes(l.who)) order.push(l.who);
+  const text = lines.map(l => names[l.who] + ' says in Korean' + (l.how ? ', ' + String(l.how).trim() : '') + ': "' + String(l.line).trim() + '"').join(' Then ');
+  const tags = lines.map(l => order.indexOf(l.who) + 1);
+  return {order, words: lines.length ? nativeLines(text + '.', tags) + ' ' + speechRule(text, {speakers: order.length}) : ''};
+}
+export function realizeShotPrompt({direction = '', keys = [], lines = null, voices = 0, walker = 'the first man', partner = '', walkerSide = '', partnerSide = '', begin = 'stand', end = 'sit', partnerWalk = null, pose = 'stand', size = '', room = 0, faces = false, partnerDressed = false, start = false, heads = false}) {
   const o = start ? 1 : 0, P = n => '<Picture ' + (n + o) + '>', roomPics = r => (Array.isArray(r) ? r : [r]).map(P).join(' and ');
   const two = Boolean(partner);
   const rises = begin === 'sit' ? 'He is seated at first and gets up in one natural movement, then walks' : 'He walks';
@@ -178,7 +189,8 @@ export function realizeShotPrompt({direction = '', keys = [], walker = 'the firs
     'MAN A is adult ' + walker + ', ' + pic(1, two ? 3 : 2) + (walkerSide ? ', ending on the ' + walkerSide + ' of the frame' : '') + '. ' + rises + ' exactly where his ' + (heads ? 'oval' : 'pillar') + ' goes, at the same moments' + ends.replace(/pillar/g, heads ? 'oval' : 'pillar') + '. ' +
     (two ? 'MAN B is adult ' + partner + ', ' + (faces ? 'identity, face and hair exactly from ' + P(4) + (partnerDressed ? ', wearing exactly the outfit of ' + P(2) : '') : 'identity, face, hair and outfit exactly from ' + P(2)) + ', ' + (pose === 'stand' ? 'standing' : 'seated') + ' where the other ' + (heads ? 'oval' : 'pillar') + ' is from the first frame' + (partnerSide ? ', on the ' + partnerSide + ' of the frame at the end' : '') + '.' + (partnerWalk ? partnerMoves(partnerWalk).replace('his pillar', heads ? 'his oval' : 'his pillar') : ' He stays there, moving only naturally in place, and watches MAN A.') + ' MAN A and MAN B are two clearly different people, each in his own clothes; never mix or swap their faces, hair or clothes. ' : '') +
     (size ? 'The camera frames them ' + (SIZE_WORDS[size] || '') + ' as <Video 1> does. ' : '') +
-    'They move like real people: a natural relaxed walk with weight shifting over each foot, loose arms' + (begin === 'sit' || end !== 'stand' ? ', a smooth natural rise or sit' : '') + '. Ground feet and contact shadows to the floor. Real skin, real hair and real clothes; no pillar, oval or gray shape anywhere. No cuts, no dialogue, no new objects.';
+    'They move like real people: a natural relaxed walk with weight shifting over each foot, loose arms' + (begin === 'sit' || end !== 'stand' ? ', a smooth natural rise or sit' : '') + '. Ground feet and contact shadows to the floor. Real skin, real hair and real clothes; no pillar, oval or gray shape anywhere. ' +
+    (lines?.words ? (voices ? lines.order.slice(0, voices).map((w, i) => '<Audio ' + (i + 1) + '> is the voice-timbre reference for ' + (w === 'partner' ? 'MAN B' : 'MAN A') + ' (S' + (i + 1) + '): he speaks with this voice and nobody else does; only the timbre is referenced, no words of it are repeated.').join(' ') + ' ' : '') + lines.words + ' No cuts, no captions, no new objects.' : 'No cuts, no dialogue, no new objects.');
 }
 export function realizeFollowTwoPrompt({walker = 'the first man', partner = 'the second man', walkerSide = 'right', partnerSide = 'left', partnerDressed = false, faces = false, end = 'sit', pose = 'sit', begin = 'stand', partnerWalk = null}) {
   // How each one is is the shoot's (not only the seated pair of the first test): A may get up first and end standing; B may stand.
@@ -331,19 +343,30 @@ export function createRealizer({directory, self, ffmpegPath, run, gpu = null, vi
           const lastSize = (shotDef.keys || []).at(-1)?.size;
           const startAsset = typeof body.startAssetId === 'string' && body.startAssetId ? body.startAssetId : '';
           const direction = typeof body.direction === 'string' ? body.direction.slice(0, 2000) : (typeof shotDef.direction === 'string' ? shotDef.direction : '');
-          const prompt = (custom || realizeShotPrompt({direction, keys: shotDef.keys || [], start: Boolean(startAsset), heads: Boolean(headsInfo), walker: walkerName, partner: pair ? partnerName : '', walkerSide, partnerSide, begin: row.author?.begin, end: row.author?.end, partnerWalk: pair?.walk, pose: pair?.pose, size: typeof lastSize === 'string' ? lastSize : '', room: placesSeen.map((_, i) => ids.length + 1 + i), faces: pair ? faces : true, partnerDressed: Boolean(partnerOutfit)})) + extra;
+          // The cut's lines and each speaker's own voice (Director canvas voices/<characterId>.wav|mp3|flac|ogg).
+          const said = (Array.isArray(body.lines) ? body.lines : []).filter(l => l && ['walker', 'partner'].includes(l.who) && typeof l.line === 'string' && l.line.trim()).slice(0, 6)
+            .map(l => ({who: l.who === 'partner' && pair ? 'partner' : 'walker', line: l.line.trim().slice(0, 300), how: typeof l.how === 'string' ? l.how.trim().slice(0, 200) : ''}));
+          const spoken = said.length ? shotLines(said) : null, voiceFiles = [];
+          for (const w of spoken?.order || []) {
+            const owner = w === 'partner' ? partnerId : characterId; let found = null;
+            for (const kind of ['wav', 'mp3', 'flac', 'ogg']) { const path = join(directory, '..', 'director-canvas', 'voices', owner + '.' + kind); if ((await stat(path).catch(() => null))?.isFile()) { found = {path, kind}; break; } }
+            if (!found) break; voiceFiles.push(found);
+          }
+          const prompt = (custom || realizeShotPrompt({lines: spoken, voices: voiceFiles.length === (spoken?.order.length || 0) ? voiceFiles.length : 0, direction, keys: shotDef.keys || [], start: Boolean(startAsset), heads: Boolean(headsInfo), walker: walkerName, partner: pair ? partnerName : '', walkerSide, partnerSide, begin: row.author?.begin, end: row.author?.end, partnerWalk: pair?.walk, pose: pair?.pose, size: typeof lastSize === 'string' ? lastSize : '', room: placesSeen.map((_, i) => ids.length + 1 + i), faces: pair ? faces : true, partnerDressed: Boolean(partnerOutfit)})) + extra;
           await saveRecord(row.id, {id: record.id, prompt, step: 'sources'});
           const videos = [(await video.source(env, {dataUrl: 'data:video/mp4;base64,' + (await readFile(reference)).toString('base64'), name: plainName(row.plan.name) + ' · ' + shotDef.name + ' reference', mediaType: 'video', purpose: 'motion', trimEnd: takeFrames(row.author?.seconds) / 24})).id];
           const pictures = [];
           // A start picture (the first frame the cut must begin on) goes first and guides the first frame.
           if (startAsset) pictures.push((await video.source(env, {assetId: startAsset, mediaType: 'image'})).id);
           for (const assetId of ids) pictures.push((await video.source(env, {assetId, mediaType: 'image'})).id);
+          const audios = [];
+          if (voiceFiles.length === (spoken?.order.length || 0)) for (const v of voiceFiles) audios.push((await video.source(env, {dataUrl: 'data:audio/' + (v.kind === 'mp3' ? 'mpeg' : v.kind) + ';base64,' + (await readFile(v.path)).toString('base64'), name: 'voice.' + v.kind, mediaType: 'audio'})).id);
           for (const seen of placesSeen) pictures.push((await video.source(env, {dataUrl: 'data:image/png;base64,' + (await readFile(seen.path)).toString('base64'), name: plainName(row.plan.name) + ' · place picture.png', mediaType: 'image'})).id);
           if (await video.release(env).then(r => r?.requested || r?.released, () => false)) await wait(5000);
           const catalog = await video.catalog(env), recipe = catalog?.recipes?.find(r => r.id === RECIPE);
           if (!recipe?.available) throw fail(409, 'FastH3 reference generation is not available in this environment.');
           const job = await handOver(signal, () => video.generate(env, {settings: {...recipe.defaults, recipeId: recipe.id, seed: randomInt(0, 2 ** 31 - 1), mode: 'reference', samplingProfileId: 'fasth3-omni-8step', width: 832, height: 544, fps: 24, frames: takeFrames(row.author?.seconds), generateAudio: false,
-            referenceAudioSourceIds: [], referenceSourceIds: pictures, referenceVideoSourceIds: videos, refImageSize: 'match', memoryMode: 'balanced', prompt: lasting(prompt, row), ...(startAsset ? {guideSourceId: pictures[0]} : {})}}));
+            referenceAudioSourceIds: audios, generateAudio: Boolean(spoken), referenceSourceIds: pictures, referenceVideoSourceIds: videos, refImageSize: 'match', memoryMode: 'balanced', prompt: lasting(prompt, row), ...(startAsset ? {guideSourceId: pictures[0]} : {})}}));
           const promptId = job?.prompt_id || job?.promptId || job?.job?.promptId || '';
           if (!promptId) throw fail(502, 'The video could not be started.');
           await saveRecord(row.id, {id: record.id, step: 'generating', promptId});
