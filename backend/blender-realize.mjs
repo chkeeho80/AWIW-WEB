@@ -155,13 +155,13 @@ export function cameraWords(keys = [], names = {walker: 'MAN A', partner: 'MAN B
     return side + (height ? ', ' + height : '');
   };
   const looks = k => k.look === 'both' ? 'both men' : Array.isArray(k.look) ? 'a point in the room' : (k.part === 'feet' ? 'the feet of ' + who(k.look) : who(k.look));
-  const sizes = {full: 'whole figure', knee: 'from the knees up', waist: 'from the waist up', chest: 'from the chest up', face: 'close on the face', feet: 'close on the feet'};
+  const sizes = {wide: 'wide, the whole room', full: 'whole figure', knee: 'from the knees up', waist: 'from the waist up', chest: 'from the chest up', face: 'close on the face', feet: 'close on the feet'};
   if (!keys.length) return '';
   const first = keys[0], rest = keys.slice(1);
   return 'THE CAMERA MOVES, it is never still: it starts ' + place(first) + ', on ' + looks(first) + (sizes[first.size] ? ' ' + sizes[first.size] : '') + '; ' +
     rest.map(k => 'by ' + k.t + ' seconds it has moved smoothly so it is ' + place(k) + ', on ' + looks(k) + (sizes[k.size] ? ' ' + sizes[k.size] : '')).join('; ') + '. Follow that camera path and the camera of <Video 1> exactly. ';
 }
-const SIZE_WORDS = {full: 'whole figures', knee: 'from the knees up', waist: 'from the waist up', chest: 'from the chest up', face: 'a close-up of the face', feet: 'close on the feet and lower legs only, no faces'};
+const SIZE_WORDS = {wide: 'wide, the room and everyone in it', full: 'whole figures', knee: 'from the knees up', waist: 'from the waist up', chest: 'from the chest up', face: 'a close-up of the face', feet: 'close on the feet and lower legs only, no faces'};
 // A cut's lines (2026-11-28 D1: the video model speaks a line with the right mouth when given who says it, how, and
 // each speaker's own voice as a timbre reference; no lip-sync step). lines: [{who: walker|partner, line, how}].
 export function shotLines(lines = [], names = {walker: 'MAN A', partner: 'MAN B'}) {

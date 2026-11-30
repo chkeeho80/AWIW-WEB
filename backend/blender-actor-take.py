@@ -549,7 +549,7 @@ walker_track={}
 # and pulling out are all one thing. (Until 2026-11-30 the shoot had three fixed cameras: a wide 3.15 m in front, a
 # follow 1.92 m in front and to the side at chest height on a 56 mm lens, and a follow that ended on a chest-up
 # profile two-shot.) A key the room blocks is not moved: it is reported in spec.shotNotes for the director.
-SHOT_SIZE={'full':2.15,'knee':1.45,'waist':1.0,'chest':.68,'face':.36,'feet':.55}
+SHOT_SIZE={'wide':3.6,'full':2.15,'knee':1.45,'waist':1.0,'chest':.68,'face':.36,'feet':.55}
 SHOT_HEIGHT={'floor':.25,'low':.75,'waist':1.0,'chest':1.3,'eye':1.6,'high':2.3,'overhead':3.2}
 def partner_track(f):
     pp_=spec.get('partner') or {}

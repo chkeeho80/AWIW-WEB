@@ -65,7 +65,9 @@ export const stageProfile=z.strictObject({
         z.strictObject({at:z.union([z.tuple([metres,metres]),z.tuple([metres,metres,finite.min(.1).max(4)])])})]),
       look:z.union([z.enum(['walker','partner','both']),z.tuple([metres,metres]),z.tuple([metres,metres,finite.min(0).max(4)])]).default('walker'),
       part:z.enum(['head','chest','waist','feet']).default('head'),
-      size:z.union([z.enum(['full','knee','waist','chest','face','feet']),finite.min(12).max(135)]).default('waist')
+      // How much it shows: a room (wide), a whole figure (full) … a face; the words a director uses are taken too.
+      size:z.preprocess(v=>typeof v==='string'?({establishing:'wide',room:'wide',long:'wide',ws:'wide',medium:'waist',mid:'waist',ms:'waist',cowboy:'knee',close:'chest',mcu:'chest',closeup:'face','close-up':'face',cu:'face',insert:'feet'}[v.trim().toLowerCase()]||v.trim().toLowerCase()):v,
+        z.union([z.enum(['wide','full','knee','waist','chest','face','feet']),finite.min(12).max(135)])).default('waist')
     })).min(1).max(8)
   })).max(4).optional(),
   follow:z.strictObject({angle:finite.min(-180).max(180).optional(),distance:finite.min(.9).max(4).optional(),height:z.enum(['low','chest','high']).optional()}).optional(),
