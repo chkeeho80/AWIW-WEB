@@ -184,6 +184,13 @@ def place(point):
     v = world_to_camera_view(s, cam, point)
     return {'x': round(v.x, 3), 'y': round(v.y, 3), 'visible': bool(v.z > 0 and 0 <= v.x <= 1 and 0 <= v.y <= 1)}
 screens = {'walker_end': place(walker_end), 'partner_end': place(partner_head)}
+# Where the camera stands and looks at the end (heading in degrees from +X towards +Y): the realization picks the set's
+# stage picture that sees the room from the most similar side, for the room's look.
+look_end = cam.matrix_world.to_quaternion() @ Vector((0, 0, -1))
+screens['camera_end'] = {'at': [round(v, 3) for v in cam.matrix_world.translation], 'heading': round(math.degrees(math.atan2(look_end.y, look_end.x)), 1)}
+s.frame_set(s.frame_start)
+look_start = cam.matrix_world.to_quaternion() @ Vector((0, 0, -1))
+screens['camera_start'] = {'at': [round(v, 3) for v in cam.matrix_world.translation], 'heading': round(math.degrees(math.atan2(look_start.y, look_start.x)), 1)}
 s.frame_set(s.frame_start)
 
 r = s.render

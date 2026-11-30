@@ -259,6 +259,9 @@ for cam in [o for o in scene.objects if o.type == 'CAMERA' and o.name.startswith
         row['walker_' + label] = place(cam, heads[frame])
         if partner_head is not None:
             row['partner_' + label] = place(cam, partner_heads[frame])
+        if label == 'start':
+            look0 = cam.matrix_world.to_quaternion() @ Vector((0, 0, -1))
+            row['camera_start'] = {'at': [round(v, 3) for v in cam.matrix_world.translation], 'heading': round(math.degrees(math.atan2(look0.y, look0.x)), 1)}
     # Where the camera stands and looks at the end (heading in degrees from +X towards +Y): the realization picks the
     # set's stage picture that sees the room from the most similar side.
     look = cam.matrix_world.to_quaternion() @ Vector((0, 0, -1))

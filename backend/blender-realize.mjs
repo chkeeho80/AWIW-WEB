@@ -161,7 +161,7 @@ export function cameraWords(keys = [], names = {walker: 'MAN A', partner: 'MAN B
 }
 const SIZE_WORDS = {full: 'whole figures', knee: 'from the knees up', waist: 'from the waist up', chest: 'from the chest up', face: 'a close-up of the face', feet: 'close on the feet and lower legs only, no faces'};
 export function realizeShotPrompt({direction = '', keys = [], walker = 'the first man', partner = '', walkerSide = '', partnerSide = '', begin = 'stand', end = 'sit', partnerWalk = null, pose = 'stand', size = '', room = 0, faces = false, partnerDressed = false, start = false, heads = false}) {
-  const o = start ? 1 : 0, P = n => '<Picture ' + (n + o) + '>';
+  const o = start ? 1 : 0, P = n => '<Picture ' + (n + o) + '>', roomPics = r => (Array.isArray(r) ? r : [r]).map(P).join(' and ');
   const two = Boolean(partner);
   const rises = begin === 'sit' ? 'He is seated at first and gets up in one natural movement, then walks' : 'He walks';
   const ends = end === 'stand' ? ' and comes to a stop, standing, where his pillar stops' : ' and, as he reaches the seat, turns and sits down in one flowing movement where his pillar sits';
@@ -171,7 +171,7 @@ export function realizeShotPrompt({direction = '', keys = [], walker = 'the firs
   // camera still, 2026-11-30.)
   return 'An unbroken eight-second live action shot. ' + (direction ? 'THE SCENE: ' + direction.trim().replace(/\s+/g, ' ') + ' ' : '') + cameraWords(keys, {walker: 'MAN A', partner: 'MAN B'}) + 'The camera of <Video 1> shows exactly where the camera is and how it moves at every moment. ' +
     (start ? 'The shot begins exactly on <Picture 1>: the same framing, people, clothes, floor and light, and goes on from it. ' : '') +
-    (room ? 'The room is exactly the room of ' + P(room) + ': the same walls, floor, doors, furniture and light. ' : 'The room is exactly the furnished room seen in <Video 1>. ') +
+    ((Array.isArray(room) ? room.length : room) ? 'The room looks exactly like the room in ' + roomPics(room) + ': the same walls, floor, doors, furniture, colours and light. ' + roomPics(room) + (Array.isArray(room) && room.length > 1 ? ' show the same room from two sides, only' : ' shows only') + ' what the room looks like; it is not the camera, viewpoint or distance of this shot — the camera is only the one described above and in <Video 1>. The walls, doors and furniture in <Video 1> are only a plain layout of where things are: every colour, material and texture (walls, doors, floor, furniture, lamps) comes from ' + roomPics(room) + '. ' : 'The room is exactly the furnished room seen in <Video 1>. ') +
     (heads ? 'In <Video 1> two plain gray ovals show exactly where the face of each man is and how large it appears: each real head is exactly as large and at exactly the same place as its gray oval. The ovals are only markers and never appear in the result. '
       : 'In <Video 1> plain gray rounded pillars mark where ' + (two ? 'each man' : 'the man') + ' is at each moment, tall while standing and shorter while seated; they are only markers and never appear in the result. ') +
     (two ? 'The room contains TWO different men and nobody else: every shoulder, back or head in the frame belongs to one of them. ' : 'The room contains ONE man and nobody else. ') +
@@ -323,19 +323,22 @@ export function createRealizer({directory, self, ffmpegPath, run, gpu = null, vi
           const faces = Boolean(outfit || partnerOutfit);
           const ids = pair ? [full, partnerOutfit?.assetId || partnerPicks.full, ...(faces ? [face, partnerPicks.face] : [])] : [full, face];
           // The room's look: the set's stage picture seen from the side most like this camera's end (the take's kept wide picture only for a camera that stands where the wide does).
-          // (No place picture with head ovals: the moving two-shot was proven without one; a whole-room picture pulled C4a into a still wide.)
-          const place = !headsInfo && body.room !== false && places?.nearest ? await places.nearest(row, screens.camera_end).catch(() => null) : null;
+          // The room's look only: worded as not the camera (a whole-room picture given as "the room" pulled C4a into a still wide, 2026-11-30).
+          // The stage picture that sees the room most like where the camera ends. (Two pictures, start and end, pulled C4a into a
+          // still wide on 2026-11-30; one kept the camera moving but drew its opening from that picture's side.)
+          const placesSeen = body.room !== false && places?.nearest ? (await Promise.all([screens.camera_end].map(end => end ? places.nearest(row, end).catch(() => null) : null))).filter(Boolean).filter((p, i, a) => a.findIndex(q => q.path === p.path) === i) : [];
+          const place = placesSeen[0] || null;
           const lastSize = (shotDef.keys || []).at(-1)?.size;
           const startAsset = typeof body.startAssetId === 'string' && body.startAssetId ? body.startAssetId : '';
           const direction = typeof body.direction === 'string' ? body.direction.slice(0, 2000) : (typeof shotDef.direction === 'string' ? shotDef.direction : '');
-          const prompt = (custom || realizeShotPrompt({direction, keys: shotDef.keys || [], start: Boolean(startAsset), heads: Boolean(headsInfo), walker: walkerName, partner: pair ? partnerName : '', walkerSide, partnerSide, begin: row.author?.begin, end: row.author?.end, partnerWalk: pair?.walk, pose: pair?.pose, size: typeof lastSize === 'string' ? lastSize : '', room: place ? ids.length + 1 : 0, faces: pair ? faces : true, partnerDressed: Boolean(partnerOutfit)})) + extra;
+          const prompt = (custom || realizeShotPrompt({direction, keys: shotDef.keys || [], start: Boolean(startAsset), heads: Boolean(headsInfo), walker: walkerName, partner: pair ? partnerName : '', walkerSide, partnerSide, begin: row.author?.begin, end: row.author?.end, partnerWalk: pair?.walk, pose: pair?.pose, size: typeof lastSize === 'string' ? lastSize : '', room: placesSeen.map((_, i) => ids.length + 1 + i), faces: pair ? faces : true, partnerDressed: Boolean(partnerOutfit)})) + extra;
           await saveRecord(row.id, {id: record.id, prompt, step: 'sources'});
           const videos = [(await video.source(env, {dataUrl: 'data:video/mp4;base64,' + (await readFile(reference)).toString('base64'), name: plainName(row.plan.name) + ' · ' + shotDef.name + ' reference', mediaType: 'video', purpose: 'motion', trimEnd: takeFrames(row.author?.seconds) / 24})).id];
           const pictures = [];
           // A start picture (the first frame the cut must begin on) goes first and guides the first frame.
           if (startAsset) pictures.push((await video.source(env, {assetId: startAsset, mediaType: 'image'})).id);
           for (const assetId of ids) pictures.push((await video.source(env, {assetId, mediaType: 'image'})).id);
-          if (place) pictures.push((await video.source(env, {dataUrl: 'data:image/png;base64,' + (await readFile(place.path)).toString('base64'), name: plainName(row.plan.name) + ' · place picture.png', mediaType: 'image'})).id);
+          for (const seen of placesSeen) pictures.push((await video.source(env, {dataUrl: 'data:image/png;base64,' + (await readFile(seen.path)).toString('base64'), name: plainName(row.plan.name) + ' · place picture.png', mediaType: 'image'})).id);
           if (await video.release(env).then(r => r?.requested || r?.released, () => false)) await wait(5000);
           const catalog = await video.catalog(env), recipe = catalog?.recipes?.find(r => r.id === RECIPE);
           if (!recipe?.available) throw fail(409, 'FastH3 reference generation is not available in this environment.');
