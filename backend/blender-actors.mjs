@@ -41,6 +41,10 @@ export const stageProfile=z.strictObject({
   height:finite.min(1.5).max(2.12).optional(),
   // The wide shot filmed from one of the set's own cameras (its name, from the set's plan cameras); otherwise placed by the walk.
   camera:z.string().trim().min(1).max(120).optional(),
+  // Where the follow (tracking) camera stands is the cut's: angle round the person from the way he faces at the end
+  // (0 his face, 90 his left, -90 his right, 180 his back), distance from his chest in metres, height low, chest or high.
+  // Without angle a side that no wall or other person blocks is chosen. (It was always in front, a little to the side.)
+  follow:z.strictObject({angle:finite.min(-180).max(180).optional(),distance:finite.min(.9).max(4).optional(),height:z.enum(['low','chest','high']).optional()}).optional(),
   // The character the realization should dress the mannequin as (a Character Studio id).
   characterId:z.string().regex(/^[A-Za-z0-9_-]{1,120}$/).optional(),
   // The scene outfit the character wears in this shoot (one of its kept outfits, Character Studio).

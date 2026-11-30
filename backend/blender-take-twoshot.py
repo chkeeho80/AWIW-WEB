@@ -55,7 +55,8 @@ partner_head = Vector((partner['at'][0], partner['at'][1], pz))
 # Two people who end facing each other (he walked up to the other) are seen from the side, on the side the follow
 # camera is already on; a pair facing the same way (side by side on a sofa) from the way they face.
 line = Vector((partner_head.x - walker_end.x, partner_head.y - walker_end.y, 0))
-if line.length > .05 and abs(forward.dot(line.normalized())) > .5:
+facing = line.length > .05 and abs(forward.dot(line.normalized())) > .5
+if facing:
     perp = Vector((-line.y, line.x, 0)).normalized()
     there = follow_pose[min(s.frame_end, max(s.frame_start, sit_frame - 36))][0]
     if perp.dot(Vector((there.x - walker_end.x, there.y - walker_end.y, 0))) < 0:
@@ -69,6 +70,44 @@ spread = (Vector((walker_end.x, walker_end.y)) - Vector((partner_head.x, partner
 lens = 45
 distance = ((spread + .8) / 2) / math.tan(math.atan(18 / lens))
 target = mid - Vector((0, 0, .22))
+# The room decides too: a wall or anything tall between the camera and either face (Leo by the wall behind the
+# kitchen counter, 2026-11-30) hid half his oval. Of the sides that fit (the follow side first, then the other side,
+# then a little round), the first with both faces in clear sight; otherwise the clearest, stepped in before the wall
+# with the lens widened as much.
+actor_group = bpy.data.collections.get('AWIW.Actor')
+people = {o.name for o in actor_group.all_objects} if actor_group else set()
+deps = bpy.context.evaluated_depsgraph_get()
+def blocked(a, b):
+    way = b - a; length = way.length; way = way.normalized(); origin = a.copy(); gone = 0.0
+    while gone < length - .15:
+        hit, loc, _n, _i, obj, _m = s.ray_cast(deps, origin, way, distance=length - .15 - gone)
+        if not hit:
+            return None
+        gone += (loc - origin).length
+        if obj is not None and obj.name not in people and obj.type == 'MESH' and obj.hide_render is False:
+            return gone
+        origin = loc + way * .01; gone += .01
+    return None
+def turned(v, deg):
+    a = math.radians(deg)
+    return Vector((v.x * math.cos(a) - v.y * math.sin(a), v.x * math.sin(a) + v.y * math.cos(a), 0)).normalized()
+best = None
+for way in [forward, -forward if facing else turned(forward, 30), turned(forward, 25), turned(forward, -25), turned(-forward, 25) if facing else turned(forward, -30), turned(-forward, -25) if facing else turned(forward, 45)]:
+    spot = target + way * distance + Vector((0, 0, .08))
+    wall = blocked(target, spot)
+    room = distance if wall is None else max(.9, wall - .3)
+    spot = target + way * room + Vector((0, 0, .08))
+    clear = blocked(spot, walker_end) is None and blocked(spot, partner_head) is None
+    score = (clear, room)
+    if best is None or score > best[0]:
+        best = (score, way, room)
+    if clear and room >= distance - .05:
+        break
+forward, room = best[1], best[2]
+if room < distance:
+    lens = max(18, lens * room / distance)
+    distance = room
+print('TWO_SHOT', 'clear' if best[0][0] else 'partly-blocked', round(distance, 2), round(lens, 1))
 two_loc = target + forward * distance + Vector((0, 0, .08))
 two_rot = (target - two_loc).to_track_quat('-Z', 'Y')
 

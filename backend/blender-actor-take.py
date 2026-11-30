@@ -511,6 +511,65 @@ curves=external_track()
 from bisect import bisect_right
 s.timeline_markers.clear()
 for label,f in [('Walk',1),('Turn',walk_end),('Sit',sit_frame),('Look',sit_frame+18)]:s.timeline_markers.new(label,frame=f)
+# ---------- the follow (tracking) camera ----------
+# Where it stands is the cut's: spec.follow {angle, distance, height}. angle is degrees round the person from
+# the way he faces at the end (0 his face, 90 his left, -90 his right, 180 his back), distance metres from
+# his chest, height low (from about the waist, looking up), chest or high (looking down). Until 2026-11-30 it
+# was always 1.92 m in front and .72 m to the side at chest height (the test of the first shoot), which put it
+# behind a wall when he stopped near one, and behind the other person when two ended facing each other.
+# Given no angle, the side is chosen: the first of a few that neither a wall nor the other person blocks.
+follow_spec=spec.get('follow') or {}
+FOLLOW_HEIGHT={'low':-.5,'chest':.105,'high':.5}
+follow_lift=FOLLOW_HEIGHT.get(follow_spec.get('height'),.105)*hscale
+follow_distance=float(follow_spec.get('distance') or 2.05*hscale)
+follow_frames=[]
+def follow_way(angle):
+    a=math.radians(angle);return (forward*cos(a)+side*sin(a)).normalized()
+def room_clear(target,way,length):
+    # How far the camera can stand from target along way before a wall, a window or anything tall (not the
+    # people, not a sofa or a table below head height) is in the way, keeping .3 m in front of it.
+    deps=bpy.context.evaluated_depsgraph_get()
+    group=bpy.data.collections.get('AWIW.Actor')
+    mine={o.name for o in group.all_objects} if group else set()
+    origin=target.copy();gone=0.0
+    while gone<length+.3:
+        hit,loc,_n,_i,obj,_m=s.ray_cast(deps,origin,way,distance=length+.3-gone)
+        if not hit:return length
+        gone+=(loc-origin).length
+        top=max((obj.matrix_world@Vector(c)).z for c in obj.bound_box) if obj is not None else 0
+        if obj is not None and obj.name not in mine and top>=1.2:return max(.6,min(length,gone-.3))
+        origin=loc+way*.01;gone+=.01
+    return length
+def partner_blocks(target,spot):
+    # The other person (a standing or seated column at partner.at) between the camera and him.
+    pa=(spec.get('partner') or {}).get('at')
+    if not pa:return False
+    a=Vector((target.x,target.y));b=Vector((spot.x,spot.y));c=Vector((pa[0],pa[1]))
+    ab=b-a;u=max(0,min(1,(c-a).dot(ab)/max(ab.length_squared,1e-6)))
+    return u>.15 and (a+ab*u-c).length<.42
+def follow_angle():
+    if follow_spec.get('angle') is not None:return float(follow_spec['angle'])
+    end=stand+Vector((0,0,height*.83))
+    best=None
+    for angle in (21,-21,55,-55,90,-90,130,-130):
+        way=follow_way(angle);room=room_clear(end,way,follow_distance)
+        if partner_blocks(end,end+way*follow_distance):continue
+        if room>=follow_distance-.05:return angle
+        if best is None or room>best[1]:best=(angle,room)
+    return best[0] if best else 21
+def place_follow():
+    angle=follow_angle();way=follow_way(angle)
+    # Per frame: as far as the room allows (a wall comes nearer as he walks), smoothed so the camera never jumps.
+    reach=[room_clear(t,way,follow_distance) for _f,t,_e in follow_frames]
+    n=len(reach);near=[min(reach[max(0,i-18):i+19]) for i in range(n)]
+    soft=[sum(near[max(0,i-12):i+13])/len(near[max(0,i-12):i+13]) for i in range(n)]
+    for (f,target,eye_world),d in zip(follow_frames,soft):
+        close.location=target+way*d+Vector((0,0,follow_lift))
+        close.data.dof.focus_distance=(close.location-eye_world).length
+        close.data.dof.keyframe_insert(data_path='focus_distance',frame=f)
+        aim(close,target);close.keyframe_insert(data_path='location',frame=f);close.keyframe_insert(data_path='rotation_euler',frame=f)
+    spec['followUsed']={'angle':angle,'distance':round(min(soft),2) if soft else follow_distance,'height':follow_spec.get('height') or 'chest'}
+    print('FOLLOW_CAMERA',json.dumps(spec['followUsed']))
 for f in range(1,s.frame_end+1):
     travel=pace((f-walk_from)/max(1,walk_end-walk_from))
     phase=phase_start+half_steps*.5*travel
@@ -597,12 +656,11 @@ for f in range(1,s.frame_end+1):
         elif j==len(times):weights[k]=vals[-1]
         else:weights[k]=vals[j-1]+(vals[j]-vals[j-1])*(tm-times[j-1])/(times[j]-times[j-1])
     for k in channels:keys[k].value=weights.get(k,0);keys[k].keyframe_insert(data_path='value',frame=f,group='Facial performance')
-    target=p+Vector((0,0,height*.83+offset_z));close.location=target+forward*(1.92*hscale)+side*(.72*hscale)+Vector((0,0,.105*hscale))
+    target=p+Vector((0,0,height*.83+offset_z))
     eye,_=moved_joint('eye.L',delta)
     eye_world=Vector((p.x,p.y,offset_z))+q @ (eye*scale)
-    close.data.dof.focus_distance=(close.location-eye_world).length
-    close.data.dof.keyframe_insert(data_path='focus_distance',frame=f)
-    aim(close,target);close.keyframe_insert(data_path='location',frame=f);close.keyframe_insert(data_path='rotation_euler',frame=f)
+    follow_frames.append((f,target.copy(),eye_world.copy()))
+place_follow()
 # Fit the fixed wide lens to the performed arc. A foot can approach the
 # camera more closely in mid-stride than at either end of the blocking.
 shoe=next((o for o in actor.all_objects if o.get('awiw_piece')=='shoes05'),None)

@@ -52,6 +52,13 @@ export function walkWords(walk) {
     ' He never stops and stands still before turning or sitting' + (floor ? '.' : ', and never stands square to the seat first.') +
     (door ? ' Keep ' + what.replace(/ (in the middle|on the (left|right)) of the frame| just out of view/, '') + ' where it is in <Video 1>, a real door in the wall.' : '');
 }
+// Where the follow camera stands round him (its angle from the way he faces at the end): seen from the side or from
+// behind, the model is told so, or it turns his face to the lens.
+export function followView(angle) {
+  const a = Math.abs(Number(angle));
+  if (!Number.isFinite(a) || a <= 60) return '';
+  return a > 120 ? ' The camera follows from behind him: we see his back and the back of his head, and his face only when he turns.' : ' The camera is at his side: we see him in profile as he moves.';
+}
 export function realizePrompt({camera = 'wide', name = 'the character', acting = false, walk = null} = {}) {
   const close = camera === 'close';
   const room = close
@@ -60,7 +67,7 @@ export function realizePrompt({camera = 'wide', name = 'the character', acting =
   const marker = 'In <Video 1> a plain gray rounded pillar marks where the actor is at each moment: it moves along the planned path, tall while he stands and shorter while he sits. It is only a position marker, never an object; it never appears in the result. ';
   const sits = walk?.end !== 'stand' || walk?.begin === 'sit';
   const where = close
-    ? (walk?.begin === 'sit' ? ' He is seated at first and gets up in one natural movement before he walks.' : '') + (walk?.end === 'stand' ? ' He walks following the camera of <Video 1> and comes to a stop, standing, as it settles on him; keep him framed as that camera does.' : ' He walks up to the seat following the camera of <Video 1>, turns and sits down as it settles on him; keep him framed as that camera does.')
+    ? followView(walk?.view) + (walk?.begin === 'sit' ? ' He is seated at first and gets up in one natural movement before he walks.' : '') + (walk?.end === 'stand' ? ' He walks following the camera of <Video 1> and comes to a stop, standing, as it settles on him; keep him framed as that camera does.' : ' He walks up to the seat following the camera of <Video 1>, turns and sits down as it settles on him; keep him framed as that camera does.')
     : walkWords(walk);
   const action = where + ' He moves like a real person: a natural relaxed walk with weight shifting over each foot, loose swinging arms' + (sits ? ', and a smooth natural sit or rise, bending at the hips and knees' : '') + '. Ground his feet and contact shadows to the floor.';
   return room + (close ? '' : marker) + 'The room contains ONE actor throughout: adult ' + name + ', identity, face and hair from <Picture 1> and <Picture 2>, wearing exactly the outfit of <Picture 1>.' +
@@ -91,7 +98,7 @@ export function realizeRoomPrompt({name = 'the character', acting = false, walk 
 const sideOf = spot => !spot ? '' : spot.x < .42 ? 'left' : spot.x > .58 ? 'right' : 'middle';
 // Two people in one frame are named against each other: the one further left is on the left (both stood right of centre in a wide).
 const pairSides = (walker, partner) => walker && partner && walker.visible && partner.visible ? (walker.x <= partner.x ? ['left', 'right'] : ['right', 'left']) : [sideOf(walker), sideOf(partner)];
-export function realizePairPrompt({camera = 'wide', walker = 'the first man', partner = 'the second man', pose = 'sit', walkerSide = '', partnerSide = '', dressed = false, faces = false, end = 'sit', begin = 'stand'}) {
+export function realizePairPrompt({camera = 'wide', walker = 'the first man', partner = 'the second man', pose = 'sit', walkerSide = '', partnerSide = '', dressed = false, faces = false, end = 'sit', begin = 'stand', view = null}) {
   // The walker's motion is the shoot's (blender-actors.mjs begin/end): he may get up first, and end standing.
   const close = camera === 'close', there = pose === 'stand' ? 'standing' : 'seated', stands = end === 'stand';
   const pSide = partnerSide ? ' on the ' + partnerSide + ' of the frame' : '', wSide = walkerSide ? ', ending ' + (stands ? 'standing' : 'seated') + ' on the ' + walkerSide + ' of the frame' : '';
@@ -104,7 +111,7 @@ export function realizePairPrompt({camera = 'wide', walker = 'the first man', pa
   const who = (n, face) => faces ? ', identity, face and hair exactly from <Picture ' + face + '>, wearing exactly the outfit of <Picture ' + n + '>' : ', identity, face, hair' + outfit + ' exactly from <Picture ' + n + '>';
   const people = 'The room contains TWO different men throughout. The man who walks in is adult ' + walker + who(1, 3) + '. The man already ' + there + pSide + ' from the first frame is adult ' + partner + who(2, 4) + '; he stays there the whole time, moving only naturally in place: breathing, small shifts of weight, glancing at the other man. Each keeps his own face from his own picture. ';
   const where = close
-    ? rises + ' ' + walker + (stands ? ' walks following the camera of <Video 1> and comes to a stop, standing, as it settles on him' : ' walks up to the seat following the camera of <Video 1>, turns and sits down as it settles on him') + wSide + '; keep both men framed as that camera does.'
+    ? followView(view) + rises + ' ' + walker + (stands ? ' walks following the camera of <Video 1> and comes to a stop, standing, as it settles on him' : ' walks up to the seat following the camera of <Video 1>, turns and sits down as it settles on him') + wSide + '; keep both men framed as that camera does.'
     : rises + ' ' + walker + ' is exactly where the moving pillar is, at the same moments' + wSide + '. ' + (stands ? 'He slows as he arrives and comes to a stop, and stays standing there to the end.' : 'As he reaches the seat he is already turning round to sit and lowers himself onto it in one flowing movement, never stopping or standing square to the seat first.');
   return room + (close ? '' : marker) + people + where +
     ' He walks like a real person: a natural relaxed walk with weight shifting over each foot, loose swinging arms' + (stands && begin !== 'sit' ? '' : ', and a smooth natural sit or rise, bending at the hips and knees') + '. Ground feet and contact shadows to the floor.' +
@@ -232,7 +239,7 @@ export function createRealizer({directory, self, ffmpegPath, run, gpu = null, vi
     // A kept place picture of this camera (one actor, wide) makes the room from the picture; room: false keeps the set's own render.
     const room = !pair && camera === 'wide' && body.room !== false && places ? await places.kept(row, 'wide') : null;
     const record = {id: randomUUID(), env, camera, characterId, ...(room ? {room: room.id} : {}), ...(pair ? {partnerCharacterId: partnerId} : {}), character: walkerName + (pair ? ' + ' + partnerName : ''), ...(outfit || partnerOutfit ? {outfits: [outfit?.name, partnerOutfit?.name].filter(Boolean).join(' / ')} : {}), step: 'guide', promptId: '', error: '', createdAt: new Date().toISOString(),
-      ...(extra ? {extra: extra.trim()} : {}), prompt: custom || (pair ? '' : (room ? realizeRoomPrompt({name: walkerName, acting: Boolean(acting)}) : realizePrompt({camera, name: walkerName, acting: Boolean(acting), walk: camera === 'close' ? {begin: row.author?.begin, end: row.author?.end} : null})) + extra)};
+      ...(extra ? {extra: extra.trim()} : {}), prompt: custom || (pair ? '' : (room ? realizeRoomPrompt({name: walkerName, acting: Boolean(acting)}) : realizePrompt({camera, name: walkerName, acting: Boolean(acting), walk: camera === 'close' ? {begin: row.author?.begin, end: row.author?.end, view: row.author?.follow?.angle} : null})) + extra)};
     await mkdir(join(directory, row.id, 'model'), {recursive: true});
     await saveRecord(row.id, record);
     const controller = new AbortController();
@@ -249,7 +256,7 @@ export function createRealizer({directory, self, ffmpegPath, run, gpu = null, vi
           const [walkerSide, partnerSide] = pairSides(shot.walker_end, shot.partner_end);
           // With outfits, each man's own face picture goes in after the outfit pictures (an outfit picture alone let the face drift).
           const faces = Boolean(outfit || partnerOutfit);
-          const prompt = custom || realizeFollowTwoPrompt({walker: walkerName, partner: partnerName, walkerSide: walkerSide || 'right', partnerSide: partnerSide || 'left', partnerDressed: Boolean(partnerOutfit), faces, end: row.author?.end, begin: row.author?.begin, pose: pair.pose});
+          const prompt = custom || realizeFollowTwoPrompt({walker: walkerName, partner: partnerName, walkerSide: walkerSide || 'right', partnerSide: partnerSide || 'left', partnerDressed: Boolean(partnerOutfit), faces, end: row.author?.end, begin: row.author?.begin, view: row.author?.follow?.angle, pose: pair.pose});
           await saveRecord(row.id, {id: record.id, prompt, step: 'sources'});
           const videos = [(await video.source(env, {dataUrl: 'data:video/mp4;base64,' + (await readFile(reference)).toString('base64'), name: row.plan.name + ' · follow two-shot reference', mediaType: 'video', purpose: 'motion', trimEnd: 8})).id];
           const pictures = [];
@@ -281,8 +288,8 @@ export function createRealizer({directory, self, ffmpegPath, run, gpu = null, vi
             const faces = Boolean(outfit || partnerOutfit);
             pictureIds = camera === 'close' ? [outfit?.assetId || face, partnerOutfit?.assetId || partnerPicks.face] : [full, partnerOutfit?.assetId || partnerPicks.full];
             if (faces) pictureIds.push(face, partnerPicks.face);
-            if (!custom) prompt = realizePairPrompt({camera, walker: walkerName, partner: partnerName, pose: pair.pose, end: row.author?.end, begin: row.author?.begin, dressed: Boolean(outfit || partnerOutfit), faces, ...(([walkerSide, partnerSide]) => ({walkerSide, partnerSide}))(pairSides(screens.walker_end, screens.partner_end || screens.partner_start))});
-          } else if (!custom) prompt = realizePrompt({camera, name: walkerName, acting: Boolean(acting), walk: camera === 'close' ? {begin: row.author?.begin, end: row.author?.end} : null});
+            if (!custom) prompt = realizePairPrompt({camera, walker: walkerName, partner: partnerName, pose: pair.pose, end: row.author?.end, begin: row.author?.begin, view: row.author?.follow?.angle, dressed: Boolean(outfit || partnerOutfit), faces, ...(([walkerSide, partnerSide]) => ({walkerSide, partnerSide}))(pairSides(screens.walker_end, screens.partner_end || screens.partner_start))});
+          } else if (!custom) prompt = realizePrompt({camera, name: walkerName, acting: Boolean(acting), walk: camera === 'close' ? {begin: row.author?.begin, end: row.author?.end, view: row.author?.follow?.angle} : null});
           await saveRecord(row.id, {id: record.id, prompt, ...(camera === 'close' && !seen ? {note: 'the second person is not in this camera'} : {})});
         }
         await saveRecord(row.id, {id: record.id, step: 'sources'});
@@ -342,11 +349,11 @@ export function createRealizer({directory, self, ffmpegPath, run, gpu = null, vi
         // The wide direction shown is the one this shot gets: its walk (door, floor, side) once the guide is filmed.
         const walk = JSON.parse(await readFile(join(directory, row.id, 'model', 'walk-wide.json'), 'utf8').catch(() => 'null'));
         return {data: {records: await list(row), cameras: shotsFor(row), room: room ? {id: room.id, url: '/api/blender-houses/' + row.id + '/' + room.file} : null,
-          prompt: {wide: room ? realizeRoomPrompt({walk}) : realizePrompt({camera: 'wide', walk}), close: realizePrompt({camera: 'close', walk: {begin: row.author?.begin, end: row.author?.end}})}}};
+          prompt: {wide: room ? realizeRoomPrompt({walk}) : realizePrompt({camera: 'wide', walk}), close: realizePrompt({camera: 'close', walk: {begin: row.author?.begin, end: row.author?.end, view: row.author?.follow?.angle}})}}};
       }
       const screens = JSON.parse(await readFile(join(directory, row.id, 'model', 'screens.json'), 'utf8').catch(() => '{}'))?.cameras || {};
-      const pairFor = camera => realizePairPrompt({camera, pose: pair.pose, end: row.author?.end, begin: row.author?.begin, ...(([walkerSide, partnerSide]) => ({walkerSide, partnerSide}))(pairSides(screens[camera]?.walker_end, screens[camera]?.partner_end || screens[camera]?.partner_start))});
-      return {data: {records: await list(row), pair: {pose: pair.pose, characterId: pair.characterId || null, outfitId: pair.outfitId || null, screens}, prompt: {wide: pairFor('wide'), close: pairFor('close'), two: realizeFollowTwoPrompt({end: row.author?.end, begin: row.author?.begin, pose: pair.pose})}, cameras: shotsFor(row)}};
+      const pairFor = camera => realizePairPrompt({camera, pose: pair.pose, end: row.author?.end, begin: row.author?.begin, view: row.author?.follow?.angle, ...(([walkerSide, partnerSide]) => ({walkerSide, partnerSide}))(pairSides(screens[camera]?.walker_end, screens[camera]?.partner_end || screens[camera]?.partner_start))});
+      return {data: {records: await list(row), pair: {pose: pair.pose, characterId: pair.characterId || null, outfitId: pair.outfitId || null, screens}, prompt: {wide: pairFor('wide'), close: pairFor('close'), two: realizeFollowTwoPrompt({end: row.author?.end, begin: row.author?.begin, view: row.author?.follow?.angle, pose: pair.pose})}, cameras: shotsFor(row)}};
     }
     if (method === 'POST') return {status: 202, data: await start(row, body)};
     throw fail(405, 'Use GET to read realizations or POST to start one.');
