@@ -761,7 +761,7 @@
     },
     {
       "path": "src/director-stories.js",
-      "sha256": "ecc0e363273ecb08c68d491129653a841c3b4abc6e4d94c72ded6a7d57d47231"
+      "sha256": "3577f75fa13d8b362252d6a8a2e276edfab37be3916dbb8b804443bfea6ee07e"
     },
     {
       "path": "src/director-take-label.js",
@@ -1209,7 +1209,7 @@
     },
     {
       "path": "src/locales/director-stories.js",
-      "sha256": "885f0b5392d55e6d54c89194a9cf62a511e7fea8c18f17bc108b725dcd27976e"
+      "sha256": "e10b0ad890db04178dd1f989b0cf010a6c2679402808d3657652ab18f25db8fd"
     },
     {
       "path": "src/locales/director-work-delete-dialog.js",
@@ -1828,7 +1828,7 @@
     {
       "path": "public/app/app.js",
       "size": 823369,
-      "sha256": "ca4f34faebcdd9dd12484dcfbff153927d7da2afef45608ab554ef06a58c4ef4"
+      "sha256": "f236a8e30f86a4116d848c9f0b490d952e5f36164b203269f53305a2c4d41eca"
     },
     {
       "path": "public/app/chunks/activity-TCCVG45S.js",
@@ -2251,9 +2251,9 @@
       "sha256": "f962b630aa6fea73eb8d0fd946ec541e042aef22a5dc7a591c967cbf45b89fc3"
     },
     {
-      "path": "public/app/chunks/director-stories-6EA74KIB.js",
-      "size": 91125,
-      "sha256": "a1415a3114c1cf43675b8f3de771538729192207c906d51c77cd878c2937e70f"
+      "path": "public/app/chunks/director-stories-UW46MUGO.js",
+      "size": 91429,
+      "sha256": "4669a917995a05b84b4957c8192a7234ceaf9a9e82e14b19c25cfaa21f9b69b1"
     },
     {
       "path": "public/app/chunks/director-works-3AMOID3N.js",
@@ -2624,7 +2624,7 @@
     "/src/director-canvas.js": "/public/app/chunks/director-canvas-DY5AGNBD.js",
     "/src/director-film-workspace.js": "/public/app/chunks/director-film-workspace-KF27TWFP.js",
     "/src/director-saved-workspace.js": "/public/app/chunks/director-saved-workspace-FSJVVGL2.js",
-    "/src/director-stories.js": "/public/app/chunks/director-stories-6EA74KIB.js",
+    "/src/director-stories.js": "/public/app/chunks/director-stories-UW46MUGO.js",
     "/src/director-works.js": "/public/app/chunks/director-works-3AMOID3N.js",
     "/src/download-settings.js": "/public/app/chunks/download-settings-M6WCNXPS.js",
     "/src/edit-video.js": "/public/app/chunks/edit-video-6PJUKTL3.js",

@@ -81,7 +81,8 @@ export function cleanField(name, value, story = null) {
           // a camera to make, from a spin of the place).
           ...(plain(cut.camera) ? { camera: { ...(Array.isArray(cut.camera.at) && cut.camera.at.length === 2 && cut.camera.at.every(Number.isFinite) ? { at: cut.camera.at.map(v => Math.round(v * 100) / 100) } : {}),
             ...(Array.isArray(cut.camera.look) && cut.camera.look.length === 2 && cut.camera.look.every(Number.isFinite) ? { look: cut.camera.look.map(v => Math.round(v * 100) / 100) } : {}),
-            ...(words(cut.camera.where, 160).trim() ? { where: words(cut.camera.where, 160).trim() } : {}), stage: words(cut.camera.stage, 120).trim() } } : {}),
+            ...(words(cut.camera.where, 240).trim() ? { where: words(cut.camera.where, 240).trim() } : {}), stage: words(cut.camera.stage, 120).trim(),
+            ...(['fixed', 'follow', 'follow-two', 'push', 'pull'].includes(cut.camera.move) ? { move: cut.camera.move } : {}) } } : {}),
           secs: Math.max(0, Math.min(600, Math.round(Number(cut.secs) || 0))) })).filter(cut => cut.text).slice(0, LIMIT.flow),
         lines: (Array.isArray(scene.lines) ? scene.lines : []).filter(plain).map(row => ({ who: CHAR.test(row.who || '') ? row.who : '', text: words(row.text, 300).trim(), tone: words(row.tone, 80).trim() })).filter(row => row.text).slice(0, LIMIT.lines),
         devices: (Array.isArray(scene.devices) ? scene.devices : []).filter(plain).filter((row, i, all) => (!story?.devices || story.devices.some(device => device.id === row.id)) && ID.test(row.id || '') && all.findIndex(other => other.id === row.id) === i)
