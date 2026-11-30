@@ -51,7 +51,16 @@ elif spec.get('end') != 'stand':
     pz = walker_end.z - (float(rig.get('heightM', 1.85)) - ph) * .5
 else:
     pz = .45 + ph * .5 - .1
-partner_head = Vector((partner['at'][0], partner['at'][1], pz))
+# Still, or walking from at to walk.to between walk.from and walk.until (as the guide's second pillar).
+pwalk = partner.get('walk') or None
+pa = Vector((partner['at'][0], partner['at'][1], pz))
+pb = Vector((pwalk['to'][0], pwalk['to'][1], pz)) if pwalk else pa
+pf0 = (float(pwalk.get('from', .5)) if pwalk else 0) * 24 + 1
+pf1 = (float(pwalk['until']) if pwalk else 0) * 24 + 1
+def partner_at(f):
+    u = 0 if not pwalk else max(0.0, min(1.0, (f - pf0) / max(1, pf1 - pf0)))
+    return pa.lerp(pb, u * u * (3 - 2 * u))
+partner_head = partner_at(s.frame_end)
 # Two people who end facing each other (he walked up to the other) are seen from the side, on the side the follow
 # camera is already on; a pair facing the same way (side by side on a sofa) from the way they face.
 line = Vector((partner_head.x - walker_end.x, partner_head.y - walker_end.y, 0))
@@ -160,6 +169,9 @@ partner_oval.location = partner_head
 for f in range(s.frame_start, s.frame_end + 1):
     walker_oval.location = heads[f]
     walker_oval.keyframe_insert('location', frame=f)
+    if pwalk:
+        partner_oval.location = partner_at(f)
+        partner_oval.keyframe_insert('location', frame=f)
 
 s.frame_set(s.frame_end)
 def place(point):

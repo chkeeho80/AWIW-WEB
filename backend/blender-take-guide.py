@@ -219,15 +219,30 @@ if flow or take.get('end') == 'stand' or take.get('begin') == 'sit':
         walk['door'] = {'kind': {'bath': 'bathroom', 'front': 'front', 'store': 'storeroom', 'bed': 'bedroom'}.get(kind, ''), 'side': side(dx), 'seen': dvisible}
 
 # The partner: standing size from the stand-in's first frame, seated size from its last (it sits by
-# then), scaled by the two heights; still the whole time.
+# then), scaled by the two heights. Still, or (standing) walking from at to walk.to between walk.from and
+# walk.until seconds, eased at both ends like a person's steps.
 partner_head = None
+partner_heads = {}
 if second:
     ratio = float(partner.get('height', 1.8)) / max(1.2, float(rig.get('heightM', 1.8)))
     feet, half = sizes[scene.frame_start] if partner.get('pose') == 'stand' else sizes[scene.frame_end]
     half = max(.3, half * ratio)
-    second.location = Vector((partner['at'][0], partner['at'][1], feet + half))
     second.scale = Vector((.21, .21, half))
-    partner_head = Vector((partner['at'][0], partner['at'][1], feet + 2 * half - .16))
+    pwalk = partner.get('walk') or None
+    a = Vector((partner['at'][0], partner['at'][1], 0))
+    b = Vector((pwalk['to'][0], pwalk['to'][1], 0)) if pwalk else a
+    fps_ = scene.render.fps
+    f0 = (float(pwalk.get('from', .5)) if pwalk else 0) * fps_ + 1
+    f1 = (float(pwalk['until']) if pwalk else 0) * fps_ + 1
+    for frame in frames:
+        u = 0 if not pwalk else max(0.0, min(1.0, (frame - f0) / max(1, f1 - f0)))
+        u = u * u * (3 - 2 * u)
+        at = a.lerp(b, u)
+        second.location = Vector((at.x, at.y, feet + half))
+        partner_heads[frame] = Vector((at.x, at.y, feet + 2 * half - .16))
+        if pwalk:
+            second.keyframe_insert('location', frame=frame)
+    partner_head = partner_heads[scene.frame_end]
 
 # Where each person is on each take camera, first and last frame.
 def place(cam, point):
@@ -243,7 +258,7 @@ for cam in [o for o in scene.objects if o.type == 'CAMERA' and o.name.startswith
         scene.frame_set(frame)
         row['walker_' + label] = place(cam, heads[frame])
         if partner_head is not None:
-            row['partner_' + label] = place(cam, partner_head)
+            row['partner_' + label] = place(cam, partner_heads[frame])
     screens[key] = row
 scene.frame_set(scene.frame_start)
 

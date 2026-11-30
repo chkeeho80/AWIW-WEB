@@ -422,7 +422,23 @@ close=camera('Performance | close',(0,0,1),(0,0,.8),56)
 close.data.dof.use_dof=True
 close.data.dof.aperture_fstop=4.5
 mid=(start+seat)*.5;mid.z=0
-wide.location=mid+forward*(3.15*hscale)+side*(1.52*hscale)+Vector((0,0,1.32*hscale))
+# The wide frames everyone in the shot: the second person where he starts and where he walks to (until 2026-11-30 it
+# framed the walker alone, and a partner backing away left the frame).
+pp=spec.get('partner') or {}
+partner_spots=[Vector((*xy,0)) for xy in (pp.get('at'),(pp.get('walk') or {}).get('to')) if xy]
+if partner_spots:
+    group=[start,seat.copy()]+partner_spots
+    for v in group:v.z=0
+    mid=sum(group,Vector())/len(group);mid.z=0
+wide_way=(forward*3.15+side*1.52)*hscale
+if partner_spots:
+    # Two who end facing each other are seen from the side (as the two-shot), not over the other's shoulder.
+    line=partner_spots[-1]-stand;line.z=0
+    if line.length>.05 and abs(forward.dot(line.normalized()))>.5:
+        perp=Vector((-line.y,line.x,0)).normalized()
+        if perp.dot(side)<0:perp=-perp
+        wide_way=perp*(3.45*hscale)
+wide.location=mid+wide_way+Vector((0,0,1.32*hscale))
 aim(wide,mid+Vector((0,0,height*.49)))
 wide.data.lens=max(23,min(32,30/max(1,(start-seat).length/2.8)))
 # Keep the wide camera in the room. In a small room the fixed offset put it beyond a wall (Leo's living
@@ -542,7 +558,7 @@ def room_clear(target,way,length):
     return length
 def partner_blocks(target,spot):
     # The other person (a standing or seated column at partner.at) between the camera and him.
-    pa=(spec.get('partner') or {}).get('at')
+    pp=spec.get('partner') or {};pa=(pp.get('walk') or {}).get('to') or pp.get('at')   # where he is at the end
     if not pa:return False
     a=Vector((target.x,target.y));b=Vector((spot.x,spot.y));c=Vector((pa[0],pa[1]))
     ab=b-a;u=max(0,min(1,(c-a).dot(ab)/max(ab.length_squared,1e-6)))
@@ -674,6 +690,8 @@ if shoe and not (chosen is not None and chosen.type=='CAMERA'):
         wearing=shoe.evaluated_get(bpy.context.evaluated_depsgraph_get())
         points=[wearing.matrix_world @ Vector(v) for v in wearing.bound_box]
         points.append(rig.matrix_world @ rig.pose.bones['head'].head+Vector((0,0,.17*hscale)))
+        ph=float(pp.get('height',1.8))
+        for spot in partner_spots:points+=[spot+Vector((0,0,.05)),spot+Vector((0,0,ph+.12))]
         for point in points:
             uv=world_to_camera_view(s,wide,point)
             extent=max(extent,abs(uv.x-.5),abs(uv.y-.5))

@@ -57,22 +57,28 @@ export const stageProfile=z.strictObject({
   outfitId:z.string().regex(/^[A-Za-z0-9_-]{1,120}$/).optional(),
   // Full 1080p wide and close films of the stand-in (about ten minutes); the default is key-moment stills.
   films:z.boolean().optional(),
-  // A second person who is already there for the whole shot (seated or standing still): marked by a
-  // still gray pillar in the blocking guide and drawn as that character by the realization. Two people
-  // moving at once is not supported yet (not tested with the video model).
+  // A second person who is there from the start (seated or standing): marked by a gray pillar in the blocking
+  // guide (a head oval in the two-shot) and drawn as that character by the realization. Standing, he may move too
+  // (walk): the video model followed two moving pillars in the 2026-11-28 M1 test.
   partner:z.strictObject({
     characterId:z.string().regex(/^[A-Za-z0-9_-]{1,120}$/).optional(),
     outfitId:z.string().regex(/^[A-Za-z0-9_-]{1,120}$/).optional(),
     at:z.tuple([metres,metres]),
     pose:z.enum(['sit','stand']).default('sit'),
-    height:finite.min(1.5).max(2.12).default(1.8)
+    height:finite.min(1.5).max(2.12).default(1.8),
+    // The second person may move too (standing): from at to walk.to between walk.from and walk.until seconds, facing the
+    // way he goes, or backwards (still facing the one who walks) as when he backs away. Until 2026-11-30 he stood still.
+    walk:z.strictObject({to:z.tuple([metres,metres]),from:finite.min(0).max(7.5).default(.5),until:finite.min(.5).max(8),backward:z.boolean().optional()}).optional()
   }).optional()
 }).refine(v=>v.end==='sit'?Boolean(v.seat):Boolean(v.stop),{message:'Give the seat to end on (end sit) or the spot to stop at (end stand).'})
   .refine(v=>v.sitAt<=takeFrames(v.seconds)/24-.4,{message:'The walk must be done (sitAt) at least 0.4 s before the take ends: make seconds longer or sitAt earlier.'})
   .refine(v=>v.begin!=='sit'||Boolean(v.startSeat),{message:'Give the seat the person gets up from (startSeat) when they begin seated.'})
   // Only what is physical: the walk stays within a room's length, and there is time to walk it (about 1.2 m a second).
   .refine(v=>{const end=shootEnd(v),from=v.begin==='sit'?v.startSeat:v.start;const d=end&&from?Math.hypot(from[0]-end[0],from[1]-end[1]):0;return d<=9;},{message:'Keep the walk within 9 metres.'})
-  .refine(v=>!v.partner||!shootEnd(v)||Math.hypot(v.partner.at[0]-shootEnd(v)[0],v.partner.at[1]-shootEnd(v)[1])>=.45,{message:'Keep the second person at least 0.45 m from where the walk ends.'});
+  .refine(v=>!v.partner||!shootEnd(v)||Math.hypot((v.partner.walk?.to||v.partner.at)[0]-shootEnd(v)[0],(v.partner.walk?.to||v.partner.at)[1]-shootEnd(v)[1])>=.45,{message:'Keep the second person at least 0.45 m from where the walk ends.'})
+  .refine(v=>!v.partner?.walk||v.partner.pose==='stand',{message:'The second person walks from standing (pose stand).'})
+  .refine(v=>!v.partner?.walk||v.partner.walk.until>v.partner.walk.from+.4&&v.partner.walk.until<=takeFrames(v.seconds)/24-.2,{message:'The second person walks between from and until, inside the take.'})
+  .refine(v=>!v.partner?.walk||Math.hypot(v.partner.walk.to[0]-v.partner.at[0],v.partner.walk.to[1]-v.partner.at[1])<=6,{message:'Keep the second person within 6 m of where he starts.'});
 // Where the walk ends: the seat for a sit, the spot for a stop.
 export const shootEnd=v=>v.end==='stand'?v.stop:v.seat;
 export function validateActorInput(schema,input){
