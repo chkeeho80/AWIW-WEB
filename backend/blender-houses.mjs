@@ -6,7 +6,7 @@ import {fileURLToPath} from 'node:url';
 import {createRequire} from 'node:module';
 import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
-import {blenderBinary, canInstall, installBlender, runBlenderProcess} from './blender-runtime.mjs';
+import {blenderBinary, canInstall, installBlender, runBlenderProcess as runBlenderAlone} from './blender-runtime.mjs';
 
 import {designer,designRoom,checkDesign,roomContext,checkCirculation} from './blender-room-design.mjs';
 import {materialPreset,readMaterials,searchMaterials,prepareMaterials,prepareModels,prepareTextures} from './blender-materials.mjs';
@@ -87,6 +87,31 @@ async function atomicJson(path,data){
 }
 export async function createBlenderHouses({directory,think,realize}){
   await mkdir(directory,{recursive:true});
+  // One graphics card, two heavy users: Blender renders and video generation take turns. A shoot rendered while FastH3 was
+  // generating pushed the video model out into shared memory and the same 3-minute realization took 53 minutes (2026-11-30).
+  // Blender waits while ComfyUI has work queued or running; a realization waits while Blender renders (gpu.turn below).
+  const gpu={blender:0,video:0};
+  const comfyIdle=async()=>{
+    if(typeof realize?.video?.busy!=='function')return true;
+    for(const e of realize.video.environments?.()||[])if(await realize.video.busy(e.id).catch(()=>false))return false;
+    return true;
+  };
+  const pause=(ms,signal)=>new Promise((res,rej)=>{const t=setTimeout(res,ms);signal?.addEventListener('abort',()=>{clearTimeout(t);rej(signal.reason||Error('Canceled.'));},{once:true});});
+  // Up to 40 minutes for the card; then Blender runs anyway (a stuck queue must not stop every shoot).
+  async function cardFree(signal,job){
+    for(let i=0;i<1200;i+=1){signal?.throwIfAborted();if(gpu.video===0&&await comfyIdle()&&gpu.video===0)break;if(job)job.stage='waiting for the video generation to finish';await pause(2000,signal);}
+    if(job&&job.stage==='waiting for the video generation to finish')job.stage='';
+  }
+  // Every Blender job (begin below) and every direct Blender run (the stage) waits for the card. A shoot builds through the
+  // script engine, not this function, so the job itself is held too (the first gate missed it, 2026-11-30).
+  async function withCard(signal,job,work){await cardFree(signal,job);gpu.blender+=1;try{return await work();}finally{gpu.blender-=1;}}
+  const runBlenderProcess=(bin,args,signal,onOutput)=>withCard(signal,null,()=>runBlenderAlone(bin,args,signal,onOutput));
+  // For a realization: wait until Blender has stopped rendering, then hold the card while the generation is handed to ComfyUI.
+  gpu.turn=async(signal,submit)=>{
+    for(let i=0;i<1200&&gpu.blender>0;i+=1){signal?.throwIfAborted();await pause(2000,signal);}
+    gpu.video+=1;
+    try{return await submit();}finally{gpu.video-=1;}
+  };
   const houses=new Map();
   for(const ent of await readdir(directory,{withFileTypes:true})){
     if(ent.isDirectory()&&uuid.test(ent.name)){
@@ -155,7 +180,7 @@ export async function createBlenderHouses({directory,think,realize}){
     if(closing||active)throw fail(409,'A Blender job is running. Wait for it to finish.');
     const controller=new AbortController(),job={id,kind,stage:'',frame:0,controller};
     active=job;
-    job.done=Promise.resolve().then(()=>work(job,controller.signal)).catch(async e=>{
+    job.done=Promise.resolve().then(()=>kind==='installing'?work(job,controller.signal):withCard(controller.signal,job,()=>work(job,controller.signal))).catch(async e=>{
       const r=houses.get(id);
       const detail=controller.signal.aborted?'':String(e.message||'Blender failed.').slice(-1600);
       if(r){r.error=detail;await atomicJson(join(directory,id,'error.json'),detail);}
@@ -549,7 +574,7 @@ export async function createBlenderHouses({directory,think,realize}){
   }
   const stage=createStage({directory,self:request=>handle(request),engine,runBlender:runBlenderProcess,script,readAsset:realize?.readAsset||null,rowOf:id=>houses.get(id)});
   const places=realize?.imageEdit?createPlacePictures({directory,self:request=>handle(request),imageEdit:realize.imageEdit,environments:()=>realize.video.environments(),readAsset:realize.readAsset,stagePicture:stage.pictureFor}):null;
-  const realizer=realize?createRealizer({directory,self:request=>handle(request),ffmpegPath,run,video:realize.video,characters:realize.characters,gallery:realize.gallery,places}):null;
+  const realizer=realize?createRealizer({directory,self:request=>handle(request),ffmpegPath,run,gpu,video:realize.video,characters:realize.characters,gallery:realize.gallery,places}):null;
   const acting=realize?.gallery?createActing({directory,video:realize.video,characters:realize.characters,gallery:realize.gallery}):null;
   return {handle,busy:()=>Boolean(active),async close(){closing=true;realizer?.close();acting?.close();places?.close();active?.controller.abort();await active?.done?.catch(()=>{});}};
 }

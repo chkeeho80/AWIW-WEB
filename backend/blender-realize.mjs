@@ -144,7 +144,9 @@ export function characterPictures(detail) {
   return {full: full.assetId, face: face.assetId};
 }
 
-export function createRealizer({directory, self, ffmpegPath, run, video, characters, gallery, places = null}) {
+export function createRealizer({directory, self, ffmpegPath, run, gpu = null, video, characters, gallery, places = null}) {
+  // Generation waits for Blender to stop rendering first (both on one card; see gpu in blender-houses.mjs).
+  const handOver = (signal, submit) => gpu?.turn ? gpu.turn(signal, submit) : submit();
   // Waits up to three minutes for the environment's ComfyUI to answer (it starts again with the app server); anything else fails at once.
   async function comfyReady(env, signal) {
     for (let i = 0; i < 60; i += 1) {
@@ -242,8 +244,8 @@ export function createRealizer({directory, self, ffmpegPath, run, video, charact
           if (await video.release(env).then(r => r?.requested || r?.released, () => false)) await wait(5000);
           const catalog = await video.catalog(env), recipe = catalog?.recipes?.find(r => r.id === RECIPE);
           if (!recipe?.available) throw fail(409, 'FastH3 reference generation is not available in this environment.');
-          const job = await video.generate(env, {settings: {...recipe.defaults, recipeId: recipe.id, mode: 'reference', samplingProfileId: 'fasth3-omni-8step', width: 832, height: 544, fps: 24, frames: 192, generateAudio: false,
-            referenceAudioSourceIds: [], referenceSourceIds: pictures, referenceVideoSourceIds: videos, refImageSize: 'match', memoryMode: 'balanced', prompt}});
+          const job = await handOver(signal, () => video.generate(env, {settings: {...recipe.defaults, recipeId: recipe.id, mode: 'reference', samplingProfileId: 'fasth3-omni-8step', width: 832, height: 544, fps: 24, frames: 192, generateAudio: false,
+            referenceAudioSourceIds: [], referenceSourceIds: pictures, referenceVideoSourceIds: videos, refImageSize: 'match', memoryMode: 'balanced', prompt}}));
           const promptId = job?.prompt_id || job?.promptId || job?.job?.promptId || '';
           if (!promptId) throw fail(502, 'The video could not be started.');
           await saveRecord(row.id, {id: record.id, step: 'generating', promptId});
@@ -289,7 +291,7 @@ export function createRealizer({directory, self, ffmpegPath, run, video, charact
         if (!recipe?.available) throw fail(409, 'FastH3 reference generation is not available in this environment.');
         const settings = {...recipe.defaults, recipeId: recipe.id, mode: 'reference', samplingProfileId: 'fasth3-omni-8step', width: 832, height: 544, fps: 24, frames: 192, generateAudio: false,
           referenceAudioSourceIds: [], referenceSourceIds: pictures, referenceVideoSourceIds: videos, refImageSize: 'match', memoryMode: 'balanced', prompt};
-        const job = await video.generate(env, {settings});
+        const job = await handOver(signal, () => video.generate(env, {settings}));
         const promptId = job?.prompt_id || job?.promptId || job?.job?.promptId || '';
         if (!promptId) throw fail(502, 'The video could not be started.');
         await saveRecord(row.id, {id: record.id, step: 'generating', promptId});

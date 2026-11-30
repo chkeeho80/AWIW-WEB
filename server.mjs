@@ -443,7 +443,9 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
     directory:resolve(dataDir,'blender-houses'),
     // Make it real runs on the server so the Set studio, Canvas AI and MCP share one path.
     realize:{video:{environments:()=>comfy.listEnvironments(),catalog:id=>comfy.videos.catalog(id),source:(id,body)=>comfy.videoSources.source(id,body),
-      generate:(id,body)=>comfy.videos.generate(id,body),job:(id,promptId)=>comfy.videos.getJob(id,promptId),release:id=>comfy.releaseMemory(id)},
+      generate:(id,body)=>comfy.videos.generate(id,body),job:(id,promptId)=>comfy.videos.getJob(id,promptId),release:id=>comfy.releaseMemory(id),
+      // Whether ComfyUI has work queued or running: Blender waits for it (one graphics card).
+      busy:id=>comfy.queueBusy(id)},
       characters:async id=>(await characterAssets.handle({method:'GET',path:'/api/character-assets/'+encodeURIComponent(id),query:new URLSearchParams(),body:{}}))?.data,
       gallery:request=>gallery.handle(request),
       // Place pictures: the take's clay render restyled into a photograph of the room (blender-place.mjs).
