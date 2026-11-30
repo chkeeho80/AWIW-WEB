@@ -290,6 +290,10 @@ const JPEG = bytes => bytes.length >= 4 && bytes[0] === 255 && bytes[1] === 216 
 // The requests of the canvases. `ai` is what the app gives: think (one answer from the chosen AI), characters, voices,
 // library (search, or items by id), peek (a small picture of a library item), shrink (a picture made small enough to show
 // an AI). The rest are the canvas owner's own hands.
+// A scene being made under a preset whose direction the person approved: the AI mending its own cut list or cards while it
+// makes the scene keeps that approval (each mend marked the direction changed, and the app then held every card until the
+// person approved it again — the towel scene stopped so after almost every step, 2026-11-30).
+const making = board => Boolean(board?.preset && (board.groups || []).some(group => /^(?:연출|Direction)$/.test(group.name || '') && group.approved));
 export function createCanvasAsks({ ai, owned, update, apply, run, keepOwn = null, bringStage = null, writeBible = null, houseAction = null, houseList = null, halt, measure, outline, readPicture, readStrip = async () => null, readLast = async () => null, readClose = async () => null, readCloseVideo = async () => null, lessons = null, learn = null, pollMs = 1500, now = () => new Date().toISOString() }) {
   const live = new Map();
   const wait = (ms, signal) => new Promise((resolve, reject) => { if (signal.aborted) { reject(signal.reason || new Error('Stopped.')); return; } const timer = setTimeout(() => { signal.removeEventListener('abort', stop); resolve(); }, ms), stop = () => { clearTimeout(timer); reject(signal.reason || new Error('Stopped.')); }; signal.addEventListener('abort', stop, { once: true }); });
@@ -497,7 +501,7 @@ export function createCanvasAsks({ ai, owned, update, apply, run, keepOwn = null
       // (a short's videos came out wide, 16:9, under its upright pictures, when the preset was noted only afterwards).
       if (!round && entry.preset && plan.ops.length && owned(id).preset?.id !== entry.preset) await quiet(() => update(id, next => { next.preset = { id: entry.preset, options: entry.options, gated: true }; }));
       for (let again = 0; ; again += 1) {
-        try { if (plan.ops.length) done = await apply(id, { ops: plan.ops, ...(entry.spot ? { at: entry.spot } : {}), ...(entry.chosen ? { keepApproved: true } : {}) }); break; }
+        try { if (plan.ops.length) done = await apply(id, { ops: plan.ops, ...(entry.spot ? { at: entry.spot } : {}), ...(entry.chosen || making(owned(id)) ? { keepApproved: true } : {}) }); break; }
         // The canvas said no (a wire that cannot be, a card that is gone): the AI hears why and answers once more.
         catch (error) { if (error?.code !== 'canvas_step_refused' || again || plan.risky.length) throw error;
           more += `\n\nYour previous answer was: ${JSON.stringify(answer)}\nThe canvas refused it and changed nothing: ${error.message} Answer again with the whole corrected JSON, without "look".`;
@@ -519,7 +523,7 @@ export function createCanvasAsks({ ai, owned, update, apply, run, keepOwn = null
         if (fix.risky.length) { entry.wants = fix.risky; entry.status = 'waiting'; entry.say = next.say;
           const yes = await new Promise(resolve => { entry.decide = resolve; entry.controller.signal.addEventListener('abort', () => resolve(false), { once: true }); });
           entry.decide = null; entry.wants = []; entry.status = 'thinking'; if (!yes) break; }
-        let put = { refs: {}, added: [] }; try { if (fix.ops.length) put = await apply(id, { ops: fix.ops, ...(entry.chosen ? { keepApproved: true } : {}) }); } catch (error) { if (error?.code !== 'canvas_step_refused') throw error; break; }
+        let put = { refs: {}, added: [] }; try { if (fix.ops.length) put = await apply(id, { ops: fix.ops, ...(entry.chosen || making(owned(id)) ? { keepApproved: true } : {}) }); } catch (error) { if (error?.code !== 'canvas_step_refused') throw error; break; }
         done = { refs: { ...done.refs, ...put.refs }, added: [...done.added, ...put.added] }; entry.added.push(...put.added); entry.changed.push(...fix.changed); entry.skipped += fix.skipped; entry.why = [...(entry.why || []), ...fix.why].slice(0, 20);
         if (next.fixed?.length) entry.fixed = [...new Set([...entry.fixed, ...next.fixed])].slice(0, 12);
         answer = next; plan = { ...fix, ops: [...plan.ops, ...fix.ops] }; entry.say = next.say; }
