@@ -52,6 +52,7 @@ const CUTS_FORMAT = `- cuts: the scene's direction: [{ "flow": [the numbers of t
   A cut is one shot the video engine makes: 4 to 12 seconds, one clear action, two or three people at most.`;
 const DIRECTING = [
   'EVERY STEP OF THE FLOW IS SHOWN. You translate, you never cut: each event and each feeling of the flow is in a cut (several neighbouring steps may share one cut, and one step may take two), in order, with its lines. What the flow makes funny, tense or moving stays as strong. A step that is hard to film is shown another way that keeps it — a chase across the room as the two dodging left and right in one near shot, a knot slipping as an insert of the hands, a walk as someone coming into a near frame — never left out or softened.',
+  'MOVES BETWEEN PLACES are shown or cut by what they do: a move that builds the moment is shown, near and short (him closing in on the one backed against the wall, the dodge around the sofa); a move that carries nothing is left to a cut that follows something calling the eye (the phone rings, both look, cut to him already at the sofa). Never all one way.',
   'NEAR WHERE A FACE OR A LINE CARRIES IT. Waist up for talk and for faces, chest up or closer for the line that must land and for reactions, down to the thighs when what someone wears or does must be seen; an insert for a hand or a thing that matters. These are defaults: when the moment wants another way (a shot that opens up as he walks off), write it and say where the face is read.',
   'ONE SHOT OF THE PLACE, where it helps the viewer (the opening, or when the people move apart): wide, the room and where everyone is, in which no face has to be read.',
   'SEEN FROM WHERE A CAMERA STANDS. A stage is filmed only from its stage cameras: each cut names the one it is seen from, and what it shows must be what that camera can see (a camera that faces the sofa sees the faces of those sitting on it, not their backs).',
@@ -97,7 +98,7 @@ export function storyAiPrompt({ story, common = [], people = [], places = [], sc
 // keep is sent back to the writer as the request to write the scene again.
 const REVIEW_STORY = [
   'REASONS: every action has a cause inside the scene — what someone does follows from what they want and from what just happened.',
-  'MOVES: whenever someone is somewhere else than in the step before (from the sofa to the bathroom door), the step shows them get there; nobody is suddenly elsewhere.',
+  'MOVES: whenever someone is somewhere else than in the step before, say which it should be — no fixed rule: a move that builds the moment is shown, even for a second or two (him closing in on the one backed against the wall: the closing distance IS the tension); a move that carries nothing can be left to a cut, when something calls the eye there (the phone rings, both look at the sofa, and he is already there). A jump with neither — no move shown and nothing that calls the eye — is the fault.',
   'SPACE: every place and thing named is somewhere you can point to in this room (the stage, the setup, what came in): the door, the sofa, the table against each other.',
   'PROPS: the things the scene starts with are used or left where they are, never swapped for new ones; a thing that appears from nowhere, or whose only use is to be handed over, is better left out than explained (do not suggest giving it a source).',
   'THE POINT: the scene\'s central action is aimed at what it is about (a prank on the towel round his waist is about the knot at his waist — nothing else takes its place).',
@@ -107,7 +108,7 @@ const REVIEW_STORY = [
 const REVIEW_DIRECTION = [
   'EVERY STEP: each step of the flow is shown by a cut, in order; nothing of it dropped or softened.',
   'WHAT A CAMERA SEES: each cut is seen from a stage camera that can see it (a camera facing the sofa sees the faces of those on it, not their backs).',
-  'MOVES: someone in a different place than in the cut before was seen getting there, or the cut says where they came from.',
+  'MOVES: someone in a different place than in the cut before is either seen getting there, when the move builds the moment (closing in on someone; a chase), or reached by a cut that follows something calling the eye (a sound, a look), when the move carries nothing. Neither is the rule for every move: a move that builds the moment left to a cut, or a dull walk shown in full, is the fault.',
   'LINES AND HANDS: each line in a cut is said by the one the cut shows saying it, while doing what the flow has them do.',
   'MAKING: each cut is one clear action of 4 to 12 seconds that the models can make; one minute is about 6 to 10 cuts and the cuts together come to the flow\'s seconds, give or take a tenth.',
 ];
