@@ -50,6 +50,24 @@ export const stageProfile=z.strictObject({
   // Where the follow (tracking) camera stands is the cut's: angle round the person from the way he faces at the end
   // (0 his face, 90 his left, -90 his right, 180 his back), distance from his chest in metres, height low, chest or high.
   // Without angle a side that no wall or other person blocks is chosen. (It was always in front, a little to the side.)
+  // The cut's own cameras: each a name and keys in time; a key is where the camera is (round a person: who, angle from
+  // the way he faces then, distance, height above the floor — or a point in the room), what it looks at and how much it
+  // shows. One camera of keys covers following beside or behind, overhead, over a shoulder, a fixed view, a push in or a
+  // pull out, a move round them. (blender-actor-take.py place_shots.)
+  shots:z.array(z.strictObject({
+    name:z.string().trim().regex(/^[A-Za-z0-9가-힣 _·-]{1,40}$/),
+    // The cut's direction in words (what happens, the acting, the camera's move): it leads the realization's words.
+    direction:z.string().trim().max(2000).optional(),
+    keys:z.array(z.strictObject({
+      t:finite.min(0).max(8),
+      from:z.union([
+        z.strictObject({who:z.enum(['walker','partner']).default('walker'),angle:finite.min(-360).max(360).default(0),distance:finite.min(.4).max(8).default(2),height:z.union([z.enum(['floor','low','waist','chest','eye','high','overhead']),finite.min(.1).max(4)]).default('chest')}),
+        z.strictObject({at:z.union([z.tuple([metres,metres]),z.tuple([metres,metres,finite.min(.1).max(4)])])})]),
+      look:z.union([z.enum(['walker','partner','both']),z.tuple([metres,metres]),z.tuple([metres,metres,finite.min(0).max(4)])]).default('walker'),
+      part:z.enum(['head','chest','waist','feet']).default('head'),
+      size:z.union([z.enum(['full','knee','waist','chest','face','feet']),finite.min(12).max(135)]).default('waist')
+    })).min(1).max(8)
+  })).max(4).optional(),
   follow:z.strictObject({angle:finite.min(-180).max(180).optional(),distance:finite.min(.9).max(4).optional(),height:z.enum(['low','chest','high']).optional()}).optional(),
   // The character the realization should dress the mannequin as (a Character Studio id).
   characterId:z.string().regex(/^[A-Za-z0-9_-]{1,120}$/).optional(),

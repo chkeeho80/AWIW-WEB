@@ -60,6 +60,8 @@ export function lasting(prompt, row) {
   const seconds = Math.round(takeFrames(row?.author?.seconds) / 24 * 10) / 10;
   return Math.abs(seconds - 8) < .05 ? prompt : String(prompt).replaceAll('eight-second', seconds + '-second');
 }
+// A source's name is a file name: a shoot named with a slash ("front → over the shoulder / feet insert") was refused.
+const plainName = name => String(name || 'shoot').replace(/[\/:*?"<>|]+/g, '-').slice(0, 80);
 export function followView(angle) {
   const a = Math.abs(Number(angle));
   if (!Number.isFinite(a) || a <= 60) return '';
@@ -135,6 +137,49 @@ export function realizePairPrompt({camera = 'wide', walker = 'the first man', pa
 // Follow to two-shot (test FT1, 2026-11-28): the follow camera walks in with the walker and eases off
 // onto a chest-up two-shot of both seated men; gray head ovals mark each face. The walker is seen
 // walking (full-body picture, for the outfit), the seated man only from the chest up (face picture).
+// A directed camera (shot-N): the camera of <Video 1> is the direction's own (following beside or behind, overhead, over
+// a shoulder, round them, still), so the words say only "move exactly as it does" and what each person does, never a
+// fixed camera behaviour. Gray pillars mark each person; the room is the place picture when there is one.
+// The camera's path in words, from the shot's keys: the video model moved the camera when told how (the follow to
+// two-shot) and kept it still when only told to "move as <Video 1> does" (C4a, 2026-11-30, twice).
+export function cameraWords(keys = [], names = {walker: 'MAN A', partner: 'MAN B'}) {
+  const who = w => w === 'partner' ? names.partner : names.walker;
+  const place = k => {
+    const f = k.from || {};
+    if (Array.isArray(f.at)) return 'from a fixed spot in the room';
+    const a = ((Number(f.angle) || 0) % 360 + 540) % 360 - 180, h = typeof f.height === 'string' ? f.height : Number(f.height) > 2 ? 'high' : Number(f.height) < .8 ? 'low' : 'chest';
+    const side = Math.abs(a) <= 35 ? 'in front of ' + who(f.who) : Math.abs(a) >= 135 ? 'behind ' + who(f.who) + (Math.abs(a) < 170 ? ', over his ' + (a > 0 ? 'left' : 'right') + ' shoulder (his own shoulder and the back of his head close in the near side of the frame)' : '') : 'at the ' + (a > 0 ? 'left' : 'right') + ' side of ' + who(f.who);
+    const height = {floor: 'down at the floor', low: 'low', waist: 'at waist height', chest: 'at chest height', eye: 'at eye height', high: 'high, looking down', overhead: 'overhead, looking straight down'}[h] || '';
+    return side + (height ? ', ' + height : '');
+  };
+  const looks = k => k.look === 'both' ? 'both men' : Array.isArray(k.look) ? 'a point in the room' : (k.part === 'feet' ? 'the feet of ' + who(k.look) : who(k.look));
+  const sizes = {full: 'whole figure', knee: 'from the knees up', waist: 'from the waist up', chest: 'from the chest up', face: 'close on the face', feet: 'close on the feet'};
+  if (!keys.length) return '';
+  const first = keys[0], rest = keys.slice(1);
+  return 'THE CAMERA MOVES, it is never still: it starts ' + place(first) + ', on ' + looks(first) + (sizes[first.size] ? ' ' + sizes[first.size] : '') + '; ' +
+    rest.map(k => 'by ' + k.t + ' seconds it has moved smoothly so it is ' + place(k) + ', on ' + looks(k) + (sizes[k.size] ? ' ' + sizes[k.size] : '')).join('; ') + '. Follow that camera path and the camera of <Video 1> exactly. ';
+}
+const SIZE_WORDS = {full: 'whole figures', knee: 'from the knees up', waist: 'from the waist up', chest: 'from the chest up', face: 'a close-up of the face', feet: 'close on the feet and lower legs only, no faces'};
+export function realizeShotPrompt({direction = '', keys = [], walker = 'the first man', partner = '', walkerSide = '', partnerSide = '', begin = 'stand', end = 'sit', partnerWalk = null, pose = 'stand', size = '', room = 0, faces = false, partnerDressed = false, start = false, heads = false}) {
+  const o = start ? 1 : 0, P = n => '<Picture ' + (n + o) + '>';
+  const two = Boolean(partner);
+  const rises = begin === 'sit' ? 'He is seated at first and gets up in one natural movement, then walks' : 'He walks';
+  const ends = end === 'stand' ? ' and comes to a stop, standing, where his pillar stops' : ' and, as he reaches the seat, turns and sits down in one flowing movement where his pillar sits';
+  const pic = (n, f) => faces ? 'identity, face and hair exactly from ' + P(f) + ', wearing exactly the outfit of ' + P(n) : 'identity, face, hair and outfit exactly from ' + P(n);
+  // The cut's own direction comes first: the video model plays a direction; the guide (pillars, ovals, the camera of
+  // <Video 1>) only puts it in exact places and times. (Leaving the direction out for "move as <Video 1> does" kept the
+  // camera still, 2026-11-30.)
+  return 'An unbroken eight-second live action shot. ' + (direction ? 'THE SCENE: ' + direction.trim().replace(/\s+/g, ' ') + ' ' : '') + cameraWords(keys, {walker: 'MAN A', partner: 'MAN B'}) + 'The camera of <Video 1> shows exactly where the camera is and how it moves at every moment. ' +
+    (start ? 'The shot begins exactly on <Picture 1>: the same framing, people, clothes, floor and light, and goes on from it. ' : '') +
+    (room ? 'The room is exactly the room of ' + P(room) + ': the same walls, floor, doors, furniture and light. ' : 'The room is exactly the furnished room seen in <Video 1>. ') +
+    (heads ? 'In <Video 1> two plain gray ovals show exactly where the face of each man is and how large it appears: each real head is exactly as large and at exactly the same place as its gray oval. The ovals are only markers and never appear in the result. '
+      : 'In <Video 1> plain gray rounded pillars mark where ' + (two ? 'each man' : 'the man') + ' is at each moment, tall while standing and shorter while seated; they are only markers and never appear in the result. ') +
+    (two ? 'The room contains TWO different men and nobody else: every shoulder, back or head in the frame belongs to one of them. ' : 'The room contains ONE man and nobody else. ') +
+    'MAN A is adult ' + walker + ', ' + pic(1, two ? 3 : 2) + (walkerSide ? ', ending on the ' + walkerSide + ' of the frame' : '') + '. ' + rises + ' exactly where his ' + (heads ? 'oval' : 'pillar') + ' goes, at the same moments' + ends.replace(/pillar/g, heads ? 'oval' : 'pillar') + '. ' +
+    (two ? 'MAN B is adult ' + partner + ', ' + (faces ? 'identity, face and hair exactly from ' + P(4) + (partnerDressed ? ', wearing exactly the outfit of ' + P(2) : '') : 'identity, face, hair and outfit exactly from ' + P(2)) + ', ' + (pose === 'stand' ? 'standing' : 'seated') + ' where the other ' + (heads ? 'oval' : 'pillar') + ' is from the first frame' + (partnerSide ? ', on the ' + partnerSide + ' of the frame at the end' : '') + '.' + (partnerWalk ? partnerMoves(partnerWalk).replace('his pillar', heads ? 'his oval' : 'his pillar') : ' He stays there, moving only naturally in place, and watches MAN A.') + ' MAN A and MAN B are two clearly different people, each in his own clothes; never mix or swap their faces, hair or clothes. ' : '') +
+    (size ? 'The camera frames them ' + (SIZE_WORDS[size] || '') + ' as <Video 1> does. ' : '') +
+    'They move like real people: a natural relaxed walk with weight shifting over each foot, loose arms' + (begin === 'sit' || end !== 'stand' ? ', a smooth natural rise or sit' : '') + '. Ground feet and contact shadows to the floor. Real skin, real hair and real clothes; no pillar, oval or gray shape anywhere. No cuts, no dialogue, no new objects.';
+}
 export function realizeFollowTwoPrompt({walker = 'the first man', partner = 'the second man', walkerSide = 'right', partnerSide = 'left', partnerDressed = false, faces = false, end = 'sit', pose = 'sit', begin = 'stand', partnerWalk = null}) {
   // How each one is is the shoot's (not only the seated pair of the first test): A may get up first and end standing; B may stand.
   const aStands = end === 'stand', bStands = pose === 'stand';
@@ -154,7 +199,10 @@ export const TAKE_SHOTS = [
   {id: 'close', ko: '따라가기', en: 'Follow', noteKo: '걸어오는 사람 곁에서 같이 움직여요', noteEn: 'Moves alongside the walker', minutes: '5–8'},
   {id: 'two', ko: '따라가다 투샷', en: 'Follow to two-shot', noteKo: '따라가다가 두 사람 가슴 위 투샷으로 끝나요', noteEn: 'Follows him, then ends on a chest-up two-shot', minutes: '6–9', withPartner: true}
 ];
-export const shotsFor = row => TAKE_SHOTS.filter(shot => !shot.withPartner || Boolean(row.author?.partner));
+export const shotsFor = row => [
+  // The cut's own cameras come first: they are the direction's (blender-actor-take.py place_shots).
+  ...(row.author?.shots || []).map((shot, i) => ({id: 'shot-' + i, ko: shot.name, en: shot.name, noteKo: '연출이 정한 카메라', noteEn: 'The camera the direction set', minutes: '4–7'})),
+  ...TAKE_SHOTS.filter(shot => !shot.withPartner || Boolean(row.author?.partner))];
 
 // A kept scene outfit of the character (Character Studio): its picture dresses them. Null when none is chosen or it is not kept.
 export function outfitPicture(detail, outfitId) {
@@ -226,7 +274,8 @@ export function createRealizer({directory, self, ffmpegPath, run, gpu = null, vi
 
   async function start(row, body = {}) {
     if (row.interior !== 'actor-take' || !row.model) throw fail(400, 'Choose a finished take.');
-    const camera = ['close', 'two'].includes(body.camera) ? body.camera : 'wide';
+    const shotIndex = /^shot-[0-3]$/.test(body.camera || '') && row.author?.shots?.[Number(body.camera.slice(5))] ? Number(body.camera.slice(5)) : -1;
+    const camera = shotIndex >= 0 ? body.camera : ['close', 'two'].includes(body.camera) ? body.camera : 'wide';
     if (camera === 'two' && !row.author?.partner) throw fail(400, 'The follow to two-shot camera needs a second person in the shoot.');
     const characterId = typeof body.characterId === 'string' && body.characterId ? body.characterId : row.author?.characterId;
     if (!characterId) throw fail(400, 'Choose the character to realize the stand-in as.');
@@ -264,6 +313,39 @@ export function createRealizer({directory, self, ffmpegPath, run, gpu = null, vi
         const reference = room ? (await places.clay(row.id, 'wide', signal)).guide : await ensure(row.id, camera === 'close' ? 'plate' : 'guide', camera, signal);
         // ComfyUI starts again with the app server: a realization asked meanwhile waits for it instead of failing (2026-11-29).
         await saveRecord(row.id, {id: record.id, step: 'sources'}); await comfyReady(env, signal);
+        // A directed camera: its pillar guide, each person's pictures, and the room from the place picture of the set.
+        if (shotIndex >= 0) {
+          const shotDef = row.author.shots[shotIndex];
+          // Guided by head ovals (a near shot of two): where each face ends is in heads-<camera>.json; else the pillar guide's screens.
+          const headsInfo = JSON.parse(await readFile(join(directory, row.id, 'model', 'heads-' + camera + '.json'), 'utf8').catch(() => 'null'));
+          const screens = headsInfo?.screens || JSON.parse(await readFile(join(directory, row.id, 'model', 'screens.json'), 'utf8').catch(() => '{}'))?.cameras?.[shotDef.name] || {};
+          const [walkerSide, partnerSide] = pair ? pairSides(screens.walker_end, screens.partner_end || screens.partner_start) : [sideOf(screens.walker_end), ''];
+          const faces = Boolean(outfit || partnerOutfit);
+          const ids = pair ? [full, partnerOutfit?.assetId || partnerPicks.full, ...(faces ? [face, partnerPicks.face] : [])] : [full, face];
+          // The room's look: the set's stage picture seen from the side most like this camera's end (the take's kept wide picture only for a camera that stands where the wide does).
+          // (No place picture with head ovals: the moving two-shot was proven without one; a whole-room picture pulled C4a into a still wide.)
+          const place = !headsInfo && body.room !== false && places?.nearest ? await places.nearest(row, screens.camera_end).catch(() => null) : null;
+          const lastSize = (shotDef.keys || []).at(-1)?.size;
+          const startAsset = typeof body.startAssetId === 'string' && body.startAssetId ? body.startAssetId : '';
+          const direction = typeof body.direction === 'string' ? body.direction.slice(0, 2000) : (typeof shotDef.direction === 'string' ? shotDef.direction : '');
+          const prompt = (custom || realizeShotPrompt({direction, keys: shotDef.keys || [], start: Boolean(startAsset), heads: Boolean(headsInfo), walker: walkerName, partner: pair ? partnerName : '', walkerSide, partnerSide, begin: row.author?.begin, end: row.author?.end, partnerWalk: pair?.walk, pose: pair?.pose, size: typeof lastSize === 'string' ? lastSize : '', room: place ? ids.length + 1 : 0, faces: pair ? faces : true, partnerDressed: Boolean(partnerOutfit)})) + extra;
+          await saveRecord(row.id, {id: record.id, prompt, step: 'sources'});
+          const videos = [(await video.source(env, {dataUrl: 'data:video/mp4;base64,' + (await readFile(reference)).toString('base64'), name: plainName(row.plan.name) + ' · ' + shotDef.name + ' reference', mediaType: 'video', purpose: 'motion', trimEnd: takeFrames(row.author?.seconds) / 24})).id];
+          const pictures = [];
+          // A start picture (the first frame the cut must begin on) goes first and guides the first frame.
+          if (startAsset) pictures.push((await video.source(env, {assetId: startAsset, mediaType: 'image'})).id);
+          for (const assetId of ids) pictures.push((await video.source(env, {assetId, mediaType: 'image'})).id);
+          if (place) pictures.push((await video.source(env, {dataUrl: 'data:image/png;base64,' + (await readFile(place.path)).toString('base64'), name: plainName(row.plan.name) + ' · place picture.png', mediaType: 'image'})).id);
+          if (await video.release(env).then(r => r?.requested || r?.released, () => false)) await wait(5000);
+          const catalog = await video.catalog(env), recipe = catalog?.recipes?.find(r => r.id === RECIPE);
+          if (!recipe?.available) throw fail(409, 'FastH3 reference generation is not available in this environment.');
+          const job = await handOver(signal, () => video.generate(env, {settings: {...recipe.defaults, recipeId: recipe.id, seed: randomInt(0, 2 ** 31 - 1), mode: 'reference', samplingProfileId: 'fasth3-omni-8step', width: 832, height: 544, fps: 24, frames: takeFrames(row.author?.seconds), generateAudio: false,
+            referenceAudioSourceIds: [], referenceSourceIds: pictures, referenceVideoSourceIds: videos, refImageSize: 'match', memoryMode: 'balanced', prompt: lasting(prompt, row), ...(startAsset ? {guideSourceId: pictures[0]} : {})}}));
+          const promptId = job?.prompt_id || job?.promptId || job?.job?.promptId || '';
+          if (!promptId) throw fail(502, 'The video could not be started.');
+          await saveRecord(row.id, {id: record.id, step: 'generating', promptId});
+          return;
+        }
         // Follow to two-shot: one reference with the room and head ovals; the sides come from its last frame.
         if (camera === 'two') {
           const shot = JSON.parse(await readFile(join(directory, row.id, 'model', 'twoshot.json'), 'utf8').catch(() => '{}'))?.screens || {};
@@ -272,7 +354,7 @@ export function createRealizer({directory, self, ffmpegPath, run, gpu = null, vi
           const faces = Boolean(outfit || partnerOutfit);
           const prompt = custom || realizeFollowTwoPrompt({walker: walkerName, partner: partnerName, walkerSide: walkerSide || 'right', partnerSide: partnerSide || 'left', partnerDressed: Boolean(partnerOutfit), faces, end: row.author?.end, begin: row.author?.begin, view: row.author?.follow?.angle, partnerWalk: row.author?.partner?.walk, pose: pair.pose});
           await saveRecord(row.id, {id: record.id, prompt, step: 'sources'});
-          const videos = [(await video.source(env, {dataUrl: 'data:video/mp4;base64,' + (await readFile(reference)).toString('base64'), name: row.plan.name + ' · follow two-shot reference', mediaType: 'video', purpose: 'motion', trimEnd: takeFrames(row.author?.seconds) / 24})).id];
+          const videos = [(await video.source(env, {dataUrl: 'data:video/mp4;base64,' + (await readFile(reference)).toString('base64'), name: plainName(row.plan.name) + ' · follow two-shot reference', mediaType: 'video', purpose: 'motion', trimEnd: takeFrames(row.author?.seconds) / 24})).id];
           const pictures = [];
           for (const assetId of [full, partnerOutfit?.assetId || partnerPicks.face, ...(faces ? [face, partnerPicks.face] : [])]) pictures.push((await video.source(env, {assetId, mediaType: 'image'})).id);
           if (await video.release(env).then(r => r?.requested || r?.released, () => false)) await wait(5000);
@@ -308,15 +390,15 @@ export function createRealizer({directory, self, ffmpegPath, run, gpu = null, vi
         }
         await saveRecord(row.id, {id: record.id, step: 'sources'});
         // 2. References: one video (eight seconds), the pictures, the room map for a close shot.
-        const videos = [(await video.source(env, {dataUrl: 'data:video/mp4;base64,' + (await readFile(reference)).toString('base64'), name: row.plan.name + ' · ' + camera + ' reference', mediaType: 'video', purpose: 'motion', trimEnd: takeFrames(row.author?.seconds) / 24})).id];
+        const videos = [(await video.source(env, {dataUrl: 'data:video/mp4;base64,' + (await readFile(reference)).toString('base64'), name: plainName(row.plan.name) + ' · ' + camera + ' reference', mediaType: 'video', purpose: 'motion', trimEnd: takeFrames(row.author?.seconds) / 24})).id];
         // The acting clip is used up to seven seconds; a shorter clip whole (asking for more than it holds was refused).
         if (acting) { const length = Number((await gallery?.({method: 'GET', path: '/api/gallery/images/' + encodeURIComponent(acting), query: {}, body: {}}).catch(() => null))?.data?.duration);
           videos.push((await video.source(env, {assetId: acting, mediaType: 'video', purpose: 'motion', ...(Number.isFinite(length) && length > 0 ? {trimEnd: Math.min(7, length)} : {})})).id); }
         const pictures = [];
         // Pair pictures keep their order even when two are the same file (Picture 1 and 2 are the two men).
         for (const assetId of pair ? pictureIds : pictureIds.filter((v, i, a) => v && a.indexOf(v) === i)) pictures.push((await video.source(env, {assetId, mediaType: 'image'})).id);
-        if (room) pictures.push((await video.source(env, {dataUrl: 'data:image/png;base64,' + (await readFile(room.path)).toString('base64'), name: row.plan.name + ' · place picture.png', mediaType: 'image'})).id);
-        if (map) pictures.push((await video.source(env, {dataUrl: await roomMap(map), name: row.plan.name + ' · room map.png', mediaType: 'image'})).id);
+        if (room) pictures.push((await video.source(env, {dataUrl: 'data:image/png;base64,' + (await readFile(room.path)).toString('base64'), name: plainName(row.plan.name) + ' · place picture.png', mediaType: 'image'})).id);
+        if (map) pictures.push((await video.source(env, {dataUrl: await roomMap(map), name: plainName(row.plan.name) + ' · room map.png', mediaType: 'image'})).id);
         // 3. Free what a previous generation left, then generate at the draft size. (ComfyUI's release answers
         // {released}; the wait was only taken for {requested}, so a generation could start before the last
         // model had left the card.)

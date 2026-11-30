@@ -23,6 +23,8 @@ const ffmpegPath=process.env.AWIW_FFMPEG_PATH||createRequire(import.meta.url)('f
 const run=promisify(execFile);
 // The two cameras every performance take films, and the plate size used for video-model references.
 const TAKE_CAMERAS={wide:'Performance | wide',close:'Performance | close'},PLATE=[832,544];
+// The cut's own cameras (performance shots, blender-actor-take.py place_shots) are shot-0, shot-1, … after their order.
+const takeCamera=(row,camera)=>TAKE_CAMERAS[camera]||(/^shot-[0-3]$/.test(camera)&&row.author?.shots?.[Number(camera.slice(5))]?'Performance | '+row.author.shots[Number(camera.slice(5))].name:null);
 const script=name=>fileURLToPath(new URL(name,import.meta.url));
 const uuid=/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/;
 const kinds=['living','kitchen','dining','bedroom','bath','study'];
@@ -427,7 +429,7 @@ export async function createBlenderHouses({directory,think,realize}){
       const done=join(directory,row.id,'model','plate-'+camera+'.mp4');
       const temp=await mkdtemp(join(directory,row.id,'plate-'));
       try{
-        await runBlenderProcess(await engine(),['-b',join(directory,row.id,'model','house.blend'),'--disable-autoexec','--python-exit-code','7','-P',script('./blender-take-plate.py'),'--',TAKE_CAMERAS[camera],temp,String(PLATE[0]),String(PLATE[1])],signal);
+        await runBlenderProcess(await engine(),['-b',join(directory,row.id,'model','house.blend'),'--disable-autoexec','--python-exit-code','7','-P',script('./blender-take-plate.py'),'--',takeCamera(row,camera),temp,String(PLATE[0]),String(PLATE[1])],signal);
         const info=await readJson(join(temp,'plate.json')),out=join(temp,'plate.mp4');
         const input=info.moving?['-framerate',String(info.fps),'-i',join(temp,'frame_%04d.png')]:['-loop','1','-i',join(temp,'still.png'),'-t',String(info.frames/info.fps)];
         await run(ffmpegPath,['-v','error','-y',...input,'-r',String(info.fps),'-c:v','libx264','-pix_fmt','yuv420p','-crf','16',out],{signal,windowsHide:true});
@@ -443,29 +445,35 @@ export async function createBlenderHouses({directory,think,realize}){
       const camera=query.get('camera')||body.camera||'wide';
       // Follow to two-shot (two-person takes with a seated partner): the follow camera walks in with
       // the walker and settles on a chest-up two-shot of both; the room and gray head ovals in one render.
-      if(camera==='two'){
+      // A directed camera that comes near (waist, chest or face) with two people: a gray pillar filling the frame read as a
+      // thing in the room and the moving camera was ignored (C4a, 2026-11-30), so it is guided like the two-shot: the room
+      // from that camera and a gray oval where each face is.
+      const shotDef=/^shot-[0-3]$/.test(camera)?row.author?.shots?.[Number(camera.slice(5))]:null;
+      const heads=Boolean(shotDef&&row.author?.partner&&(shotDef.keys||[]).some(k=>['waist','chest','face'].includes(k.size)));
+      if(camera==='two'||heads){
         const pair=row.author?.partner;
         if(!pair)throw fail(400,'The follow to two-shot camera needs a second person in the shoot.');
-        const done=join(directory,row.id,'model','guide-two.mp4');
-        if(method==='GET')return {data:{ready:await exists(done),running:active?.id===row.id&&active.kind==='guide',file:'guide-two.mp4',moving:true}};
+        const done=join(directory,row.id,'model',camera==='two'?'guide-two.mp4':'guide-'+camera+'.mp4');
+        const file=camera==='two'?'guide-two.mp4':'guide-'+camera+'.mp4';
+        if(method==='GET')return {data:{ready:await exists(done),running:active?.id===row.id&&active.kind==='guide',file,moving:true,heads:true}};
         if(method==='POST'){
-          if(await exists(done))return {data:{ready:true,file:'guide-two.mp4',moving:true}};
+          if(await exists(done))return {data:{ready:true,file,moving:true,heads:true}};
           begin(row.id,'guide',async(job,signal)=>{
             row.error='';
             const temp=await mkdtemp(join(directory,row.id,'guide-'));
             try{
-              const spec={partner:pair,sitAt:row.author.sitAt,heading:row.author.heading,end:row.author.end||'sit'};
+              const spec={partner:pair,sitAt:row.author.sitAt,heading:row.author.heading,end:row.author.end||'sit',...(heads?{camera:takeCamera(row,camera)}:{})};
               await runBlenderProcess(await engine(),['-b',join(directory,row.id,'model','house.blend'),'--disable-autoexec','--python-exit-code','7','-P',script('./blender-take-twoshot.py'),'--',temp,String(PLATE[0]),String(PLATE[1]),JSON.stringify(spec)],signal);
               const info=await readJson(join(temp,'twoshot.json')),out=join(temp,'guide.mp4');
               await run(ffmpegPath,['-v','error','-y','-framerate',String(info.fps),'-i',join(temp,'frame_%04d.png'),'-r',String(info.fps),'-c:v','libx264','-pix_fmt','yuv420p','-crf','16',out],{signal,windowsHide:true});
-              await atomicJson(join(directory,row.id,'model','twoshot.json'),{screens:info.screens,fps:info.fps,frames:info.frames});
+              await atomicJson(join(directory,row.id,'model',camera==='two'?'twoshot.json':'heads-'+camera+'.json'),{screens:info.screens,fps:info.fps,frames:info.frames});
               await rename(out,done);
             }finally{await rm(temp,{recursive:true,force:true,maxRetries:3});}
           });
           return {status:202,data:{ready:false,running:true}};
         }
       }
-      if(!TAKE_CAMERAS[camera])throw fail(400,'Choose the wide or close camera.');
+      if(!takeCamera(row,camera))throw fail(400,'Choose one of the cameras of this shoot.');
       // The clay look: the whole set as plain gray clay with a lighter pillar, plus the empty clay still a
       // place picture is styled from (blender-place.mjs). The room's look then comes from that picture.
       if((query.get('look')||body.look)==='clay'){
@@ -478,7 +486,7 @@ export async function createBlenderHouses({directory,think,realize}){
             row.error='';
             const temp=await mkdtemp(join(directory,row.id,'guide-'));
             try{
-              await runBlenderProcess(await engine(),['-b',join(directory,row.id,'model','house.blend'),'--disable-autoexec','--python-exit-code','7','-P',script('./blender-take-guide.py'),'--',TAKE_CAMERAS[camera],temp,String(PLATE[0]),String(PLATE[1]),JSON.stringify(row.author?.partner||null),'clay'],signal);
+              await runBlenderProcess(await engine(),['-b',join(directory,row.id,'model','house.blend'),'--disable-autoexec','--python-exit-code','7','-P',script('./blender-take-guide.py'),'--',takeCamera(row,camera),temp,String(PLATE[0]),String(PLATE[1]),JSON.stringify(row.author?.partner||null),'clay'],signal);
               const info=await readJson(join(temp,'guide.json')),out=join(temp,'guide.mp4');
               if(info.screens)await atomicJson(join(directory,row.id,'model','screens.json'),{partner:Boolean(info.partner),cameras:info.screens});
               if(info.walk)await atomicJson(join(directory,row.id,'model','walk-'+camera+'.json'),info.walk);
@@ -501,7 +509,7 @@ export async function createBlenderHouses({directory,think,realize}){
           if(!await exists(plate))await makePlate(camera,signal);
           const temp=await mkdtemp(join(directory,row.id,'guide-'));
           try{
-            await runBlenderProcess(await engine(),['-b',join(directory,row.id,'model','house.blend'),'--disable-autoexec','--python-exit-code','7','-P',script('./blender-take-guide.py'),'--',TAKE_CAMERAS[camera],temp,String(PLATE[0]),String(PLATE[1]),JSON.stringify(row.author?.partner||null)],signal);
+            await runBlenderProcess(await engine(),['-b',join(directory,row.id,'model','house.blend'),'--disable-autoexec','--python-exit-code','7','-P',script('./blender-take-guide.py'),'--',takeCamera(row,camera),temp,String(PLATE[0]),String(PLATE[1]),JSON.stringify(row.author?.partner||null)],signal);
             const info=await readJson(join(temp,'guide.json')),out=join(temp,'guide.mp4');
             // Where each person is on each camera's frame, for naming them by side in the realization.
             if(info.screens)await atomicJson(join(directory,row.id,'model','screens.json'),{partner:Boolean(info.partner),cameras:info.screens});
@@ -517,7 +525,7 @@ export async function createBlenderHouses({directory,think,realize}){
       // The empty set as the "where" reference for a full video-model generation.
       if(row.interior!=='actor-take'||!row.model)throw fail(400,'Choose a finished take.');
       const camera=query.get('camera')||body.camera||'wide';
-      if(!TAKE_CAMERAS[camera])throw fail(400,'Choose the wide or close camera.');
+      if(!takeCamera(row,camera))throw fail(400,'Choose one of the cameras of this shoot.');
       const done=join(directory,row.id,'model','plate-'+camera+'.mp4');
       const about=await readJson(join(directory,row.id,'model','plate-'+camera+'.json')).catch(()=>({}));
       if(method==='GET')return {data:{ready:await exists(done),running:active?.id===row.id&&active.kind==='plate',file:'plate-'+camera+'.mp4',moving:Boolean(about.moving)}};
@@ -535,7 +543,7 @@ export async function createBlenderHouses({directory,think,realize}){
       return {file:{handle:await open(join(directory,row.id,'model',action),'r'),mime:'image/jpeg',cacheKey:id+action}};
     if(/^spin-[0-9a-f]{8}(-guide)?\.mp4$/.test(action)&&['GET','HEAD'].includes(method)&&await exists(join(directory,row.id,'model',action)))
       return {file:{handle:await open(join(directory,row.id,'model',action),'r'),mime:'video/mp4',cacheKey:id+action}};
-    if(/^(plate-(wide|close)|guide-(wide|close|two)|guide-clay-(wide|close))\.mp4$/.test(action)&&['GET','HEAD'].includes(method)&&await exists(join(directory,row.id,'model',action)))
+    if(/^(plate-(wide|close|shot-[0-3])|guide-(wide|close|two|shot-[0-3])|guide-clay-(wide|close|shot-[0-3]))\.mp4$/.test(action)&&['GET','HEAD'].includes(method)&&await exists(join(directory,row.id,'model',action)))
       return {file:{handle:await open(join(directory,row.id,'model',action),'r'),mime:'video/mp4',cacheKey:id+action}};
     if(action==='plan.png'&&['GET','HEAD'].includes(method)&&row.model&&await exists(join(directory,row.id,'model','plan.png')))
       return {file:{handle:await open(join(directory,row.id,'model','plan.png'),'r'),mime:'image/png',cacheKey:id+action}};
@@ -579,7 +587,7 @@ export async function createBlenderHouses({directory,think,realize}){
   }
   const stage=createStage({directory,self:request=>handle(request),engine,runBlender:runBlenderProcess,script,readAsset:realize?.readAsset||null,rowOf:id=>houses.get(id),
     spin:{video:realize?.video||null,gpuTurn:gpu.turn,ffmpegPath,run,keepImage:realize?.keepImage||null}});
-  const places=realize?.imageEdit?createPlacePictures({directory,self:request=>handle(request),imageEdit:realize.imageEdit,environments:()=>realize.video.environments(),readAsset:realize.readAsset,stagePicture:stage.pictureFor}):null;
+  const places=realize?.imageEdit?createPlacePictures({directory,self:request=>handle(request),imageEdit:realize.imageEdit,environments:()=>realize.video.environments(),readAsset:realize.readAsset,stagePicture:stage.pictureFor,nearestStage:stage.nearestPicture}):null;
   const realizer=realize?createRealizer({directory,self:request=>handle(request),ffmpegPath,run,gpu,video:realize.video,characters:realize.characters,gallery:realize.gallery,places}):null;
   const acting=realize?.gallery?createActing({directory,video:realize.video,characters:realize.characters,gallery:realize.gallery}):null;
   return {handle,busy:()=>Boolean(active),async close(){closing=true;realizer?.close();acting?.close();places?.close();active?.controller.abort();await active?.done?.catch(()=>{});}};

@@ -539,6 +539,119 @@ FOLLOW_HEIGHT={'low':-.5,'chest':.105,'high':.5}
 follow_lift=FOLLOW_HEIGHT.get(follow_spec.get('height'),.105)*hscale
 follow_distance=float(follow_spec.get('distance') or 2.05*hscale)
 follow_frames=[]
+walker_track={}
+# ---------- directed cameras (spec.shots) ----------
+# Every camera of a cut is the direction's: a list of keys in time, each saying where the camera is (round a person —
+# the angle from the way he faces at that moment, 0 his face, 90 his left, -90 his right, 180 his back — at a distance
+# and a height above the floor; or a point in the room), what it looks at (walker, partner, both, or a point) and how
+# much it shows (size: full, knee, waist, chest, face; or a lens in mm). Between keys the camera goes smoothly from
+# one to the next while each key keeps tracking its person, so following, going round, rising overhead, pushing in
+# and pulling out are all one thing. (Until 2026-11-30 the shoot had three fixed cameras: a wide 3.15 m in front, a
+# follow 1.92 m in front and to the side at chest height on a 56 mm lens, and a follow that ended on a chest-up
+# profile two-shot.) A key the room blocks is not moved: it is reported in spec.shotNotes for the director.
+SHOT_SIZE={'full':2.15,'knee':1.45,'waist':1.0,'chest':.68,'face':.36,'feet':.55}
+SHOT_HEIGHT={'floor':.25,'low':.75,'waist':1.0,'chest':1.3,'eye':1.6,'high':2.3,'overhead':3.2}
+def partner_track(f):
+    pp_=spec.get('partner') or {}
+    if not pp_.get('at'):return None
+    pw=pp_.get('walk') or None
+    a=Vector((pp_['at'][0],pp_['at'][1],0));b=Vector((pw['to'][0],pw['to'][1],0)) if pw else a
+    f0=(float(pw.get('from',.5)) if pw else 0)*fps+1;f1=(float(pw['until']) if pw else 0)*fps+1
+    u=0 if not pw else max(0.0,min(1.0,(f-f0)/max(1,f1-f0)));u=u*u*(3-2*u)
+    at=a.lerp(b,u);ph=float(pp_.get('height',1.8))
+    hz=ph*.92-.1 if pp_.get('pose')=='stand' else .45+ph*.5-.1
+    wf=walker_track.get(f,walker_track[max(walker_track)])[0]
+    look=(wf-at);look.z=0
+    if pw and not pw.get('backward') and 1<f-f0<f1-f0:look=(b-a)
+    look=look.normalized() if look.length>1e-4 else Vector((1,0,0))
+    return (at,Vector((at.x,at.y,hz)),look)
+def person(who,f):
+    f=max(1,min(f,max(walker_track)))
+    if who=='partner':
+        t=partner_track(f)
+        if t:return t
+    feet,eye,h=walker_track[f]
+    return (feet,eye,Vector((math.sin(h),-math.cos(h),0)))
+def smooth_person(who,f,k=8):
+    # Following a person, not his hips: his place and facing averaged over a third of a second, so the camera does not
+    # copy every sway of the walk.
+    rows=[person(who,g) for g in range(f-k,f+k+1)]
+    feet=sum((r[0] for r in rows),Vector())/len(rows);eye=sum((r[1] for r in rows),Vector())/len(rows)
+    face=sum((r[2] for r in rows),Vector());face=face.normalized() if face.length>1e-4 else rows[k][2]
+    return feet,eye,face
+LOOK_PART={'head':-.08,'chest':-.38,'waist':-.7,'feet':None}
+def look_point(look,f,part='head'):
+    # What the camera looks at: a point, one person or both — at the head (default), chest, waist or feet.
+    if isinstance(look,list):return Vector(look[:3]) if len(look)>=3 else Vector((look[0],look[1],1.2))
+    if look=='both' and spec.get('partner'):
+        a=smooth_person('walker',f)[1];b=smooth_person('partner',f)[1];return (a+b)/2-Vector((0,0,.12))
+    feet,eye,_=smooth_person('partner' if look=='partner' else 'walker',f)
+    if part=='feet':return Vector((feet.x,feet.y,.12))
+    return eye+Vector((0,0,LOOK_PART.get(part,-.08)))
+def key_place(key,f):
+    frm=key.get('from') or {}
+    if isinstance(frm.get('at'),list):
+        at=frm['at'];return Vector((at[0],at[1],at[2] if len(at)>2 else 1.4))
+    who='partner' if frm.get('who')=='partner' else 'walker'
+    feet,eye,face=smooth_person(who,f)
+    a=math.radians(float(frm.get('angle',0)));side_=Vector((-face.y,face.x,0))
+    way=(face*math.cos(a)+side_*math.sin(a)).normalized()
+    hz=frm.get('height','chest');hz=SHOT_HEIGHT.get(hz,1.3) if isinstance(hz,str) else float(hz)
+    pos=feet+way*float(frm.get('distance',2.0));pos.z=hz;return pos
+def key_lens(key,f,pos,target):
+    size=key.get('size','waist')
+    if isinstance(size,(int,float)):return float(size)
+    d=max(.4,(target-pos).length);extent=SHOT_SIZE.get(size,1.0)
+    lens=d*23.5/extent   # the 832x544 frame on a 36 mm sensor fitted across: 23.5 mm tall
+    if key.get('look')=='both' and spec.get('partner'):
+        a=smooth_person('walker',f)[1];b=smooth_person('partner',f)[1]
+        spread=(Vector((a.x,a.y))-Vector((b.x,b.y))).length+.9
+        lens=min(lens,d*36/spread)
+    return max(12,min(135,lens))
+def blocked_from(target,pos):
+    deps=bpy.context.evaluated_depsgraph_get();group=bpy.data.collections.get('AWIW.Actor')
+    mine={o.name for o in group.all_objects} if group else set()
+    way=pos-target;length=way.length;way=way.normalized();origin=target.copy();gone=0.0
+    while gone<length-.05:
+        hit,loc,_n,_i,obj,_m=s.ray_cast(deps,origin,way,distance=length-gone)
+        if not hit:return None
+        gone+=(loc-origin).length
+        if obj is not None and obj.name not in mine and not obj.hide_render:return obj.name
+        origin=loc+way*.01;gone+=.01
+    return None
+def place_shots():
+    notes=[]
+    for shot in spec.get('shots') or []:
+        name=str(shot.get('name') or 'shot')[:60];keys=sorted(shot.get('keys') or [],key=lambda k:float(k.get('t',0)))
+        if not keys:continue
+        cam=camera('Performance | '+name,(0,0,1),(0,0,.8),35)
+        cam.rotation_mode='QUATERNION'
+        frames_=[max(1,min(s.frame_end,round(float(k.get('t',0))*fps)+1)) for k in keys]
+        for ki,(k,kf) in enumerate(zip(keys,frames_)):
+            pos=key_place(k,kf);target=look_point(k.get('look','walker'),kf,k.get('part','head'));hit=blocked_from(target,pos)
+            if hit:notes.append({'shot':name,'key':ki,'t':k.get('t',0),'blockedBy':hit})
+        for f in range(1,s.frame_end+1):
+            j=0
+            while j+1<len(frames_) and frames_[j+1]<=f:j+=1
+            a,fa=keys[j],frames_[j];b,fb=(keys[j+1],frames_[j+1]) if j+1<len(keys) else (a,fa)
+            u=0 if fb<=fa or f<=fa else min(1,(f-fa)/(fb-fa));u=u*u*(3-2*u)
+            pa,pb=key_place(a,f),key_place(b,f);ta,tb=look_point(a.get('look','walker'),f,a.get('part','head')),look_point(b.get('look','walker'),f,b.get('part','head'))
+            fa_,fb_=a.get('from') or {},b.get('from') or {}
+            if 'at' not in fa_ and 'at' not in fb_ and fa_.get('who','walker')==fb_.get('who','walker') and b is not a:
+                # Round the same person: the angle, distance and height go over, so the camera travels round him on an
+                # arc (from his front to over his shoulder it never passes through him).
+                mid_key={'from':{'who':fa_.get('who','walker'),'angle':float(fa_.get('angle',0))+(float(fb_.get('angle',0))-float(fa_.get('angle',0)))*u,
+                    'distance':float(fa_.get('distance',2))+(float(fb_.get('distance',2))-float(fa_.get('distance',2)))*u,
+                    'height':(lambda ha,hb:ha+(hb-ha)*u)(*[SHOT_HEIGHT.get(h,1.3) if isinstance(h,str) else float(h) for h in (fa_.get('height','chest'),fb_.get('height','chest'))])}}
+                pos=key_place(mid_key,f)
+            else:pos=pa.lerp(pb,u)
+            target=ta.lerp(tb,u)
+            la,lb=key_lens(a,f,pa,ta),key_lens(b,f,pb,tb)
+            cam.location=pos;cam.rotation_quaternion=(target-pos).to_track_quat('-Z','Y');cam.data.lens=la+(lb-la)*u
+            cam.keyframe_insert('location',frame=f);cam.keyframe_insert('rotation_quaternion',frame=f);cam.data.keyframe_insert('lens',frame=f)
+        print('SHOT_CAMERA',name,len(keys))
+    spec['shotNotes']=notes
+    if notes:print('SHOT_NOTES',json.dumps(notes))
 def follow_way(angle):
     a=math.radians(angle);return (forward*cos(a)+side*sin(a)).normalized()
 def room_clear(target,way,length):
@@ -676,7 +789,9 @@ for f in range(1,s.frame_end+1):
     eye,_=moved_joint('eye.L',delta)
     eye_world=Vector((p.x,p.y,offset_z))+q @ (eye*scale)
     follow_frames.append((f,target.copy(),eye_world.copy()))
+    walker_track[f]=(Vector((p.x,p.y,0)),eye_world.copy(),heading)
 place_follow()
+place_shots()
 # Fit the fixed wide lens to the performed arc. A foot can approach the
 # camera more closely in mid-stride than at either end of the blocking.
 shoe=next((o for o in actor.all_objects if o.get('awiw_piece')=='shoes05'),None)

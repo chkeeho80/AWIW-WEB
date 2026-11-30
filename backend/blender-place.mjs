@@ -34,7 +34,7 @@ export function placePrompt({style = '', design = false} = {}) {
     (style ? '. ' + style.trim().replace(/[.\s]+$/, '') : '') + '. Nobody is in the picture. No text.';
 }
 
-export function createPlacePictures({directory, self, imageEdit, environments, readAsset = null, stagePicture = null}) {
+export function createPlacePictures({directory, self, imageEdit, environments, readAsset = null, stagePicture = null, nearestStage = null}) {
   const jobs = new Map();
   const statePath = id => join(directory, id, 'model', 'room.json');
   const sheetPath = setId => join(directory, setId, 'model', 'place-sheet.json');
@@ -148,6 +148,11 @@ export function createPlacePictures({directory, self, imageEdit, environments, r
     return {id, file, aligned: null, stage: entry.solveId, picture: entry.pictureAssetId, camera: row.author.camera, path: join(directory, row.id, 'model', file)};
   }
 
+  // For a directed camera of a take: the set's stage picture seen from the most similar side (null when none).
+  async function nearest(row, end) {
+    if (!nearestStage || !end) return null;
+    return nearestStage(setOf(row), end.at, end.heading);
+  }
   // The kept picture of a take's camera (for the realization), or the stage picture of its camera, or null.
   async function kept(row, camera) {
     const now = (await read(statePath(row.id)))?.[camera];
@@ -187,5 +192,5 @@ export function createPlacePictures({directory, self, imageEdit, environments, r
     return {status: 202, data: await view(row, camera)};
   }
 
-  return {handle, kept, clay, close() { for (const {controller} of jobs.values()) controller.abort(); }};
+  return {handle, kept, nearest, clay, close() { for (const {controller} of jobs.values()) controller.abort(); }};
 }

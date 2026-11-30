@@ -296,5 +296,19 @@ export function createStage({directory, self, engine, runBlender, script, readAs
     return entry ? {...entry, path: join(model(entry.setId), entry.file)} : null;
   }
 
-  return {handle, pictureFor};
+  // The stage picture that sees the room most like a camera that stands at `at` and looks along `heading` (degrees from
+  // +X towards +Y): a directed camera of a shoot borrows the room's look from it. Upright (tall) pictures are left out.
+  async function nearestPicture(setId, at, heading) {
+    if (!setId || !Array.isArray(at) || !Number.isFinite(heading)) return null;
+    let best = null;
+    for (const [name, raw] of Object.entries(await cameras(setId))) {
+      const entry = {...raw, name};
+      if (!entry.file || entry.tall || !Array.isArray(entry.location) || !Number.isFinite(entry.heading)) continue;
+      const turn = Math.abs(((entry.heading - heading) % 360 + 540) % 360 - 180), away = Math.hypot(entry.location[0] - at[0], entry.location[1] - at[1]);
+      const score = turn + away * 8;
+      if (!best || score < best.score) best = {score, entry};
+    }
+    return best ? {...best.entry, path: join(model(best.entry.setId), best.entry.file), turn: Math.round(Math.abs(((best.entry.heading - heading) % 360 + 540) % 360 - 180))} : null;
+  }
+  return {handle, pictureFor, nearestPicture};
 }

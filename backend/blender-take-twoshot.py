@@ -120,15 +120,21 @@ print('TWO_SHOT', 'clear' if best[0][0] else 'partly-blocked', round(distance, 2
 two_loc = target + forward * distance + Vector((0, 0, .08))
 two_rot = (target - two_loc).to_track_quat('-Z', 'Y')
 
-data = bpy.data.cameras.new('Performance | two')
-data.clip_start = .03
-cam = bpy.data.objects.new('Performance | two', data)
-s.collection.objects.link(cam)
-cam.rotation_mode = 'QUATERNION'
+# A directed camera of the shoot (spec.camera, 'Performance | <name>' from place_shots) is rendered as it is: the
+# room and the head ovals from the camera the direction set. Only the follow to two-shot builds its own path.
+given = bpy.data.objects.get(spec.get('camera') or '')
+if given is not None and given.type == 'CAMERA':
+    cam = given; data = given.data
+else:
+    data = bpy.data.cameras.new('Performance | two')
+    data.clip_start = .03
+    cam = bpy.data.objects.new('Performance | two', data)
+    s.collection.objects.link(cam)
+    cam.rotation_mode = 'QUATERNION'
 s.camera = cam
 def ease(u):
     return u * u * (3 - 2 * u)
-for f in range(s.frame_start, s.frame_end + 1):
+for f in (range(s.frame_start, s.frame_end + 1) if cam.name == 'Performance | two' else []):
     loc, rot, flens = follow_pose[f]
     u = ease(max(0, min(1, (f - t0) / max(1, t1 - t0))))
     cam.location = loc.lerp(two_loc, u)
