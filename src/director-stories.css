@@ -338,7 +338,9 @@ button.ds-sc { cursor:pointer; } button.ds-sc:hover { color:var(--ds-ink); backg
 .ds-form .ds-fe input.ds-fe-sub { grid-column:3 / 7; height:30px; font-size:12px; }
 .ds-review { margin:6px 0 8px; padding:8px 10px; border-radius:8px; background:color-mix(in srgb, var(--ds-accent) 8%, transparent); font-size:12px; line-height:18px; }
 .ds-review b { display:block; margin-bottom:2px; color:var(--ds-accent); font-weight:600; }
-.ds-review small { display:block; margin-top:6px; color:var(--ds-warn); }
+.ds-review small { color:var(--ds-soft); }
+.ds-review em { font-style:normal; color:var(--ds-warn); font-weight:600; }
+.ds-review .ds-btn { margin-top:8px; }
 .ds-cut-f { color:var(--ds-faint); font-size:11px; }
 .ds-cut-x { display:block; margin-top:2px; color:var(--ds-soft); font-size:11.5px; line-height:17px; }
 .ds-cut-x b { margin-right:4px; color:var(--ds-faint); font-weight:600; }

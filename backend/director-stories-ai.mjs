@@ -91,31 +91,33 @@ export function storyAiPrompt({ story, common = [], people = [], places = [], sc
   }
   return parts.join('\n\n');
 }
-// The review, right after a scene's story or its direction is written and before the person sees it: another reading, as a
-// script editor, that finds what does not hold and puts it right. (A scene written freely had a T-shirt taken out of a bag for no
-// reason, a threshold nobody had placed, and "hold it tight" said by the one holding the towel — 2026-11-30. The writer does not
-// see these in its own text.) The story is reviewed before it is directed: a direction of a broken story is broken too.
+// The review, right after a scene's story or its direction is written: another reading, as a script editor, that POINTS OUT
+// what does not hold and never rewrites it. (Asked to mend, it invented a second towel round Leo's neck to give a stray towel a
+// source, and nobody could tell its inventions from the writing — 2026-11-30.) The person decides what to change; a note they
+// keep is sent back to the writer as the request to write the scene again.
 const REVIEW_STORY = [
-  'REASONS: every action has a cause inside the scene — what someone does follows from what they want and from what just happened (a shirt is fetched because he is cold or bare, and it comes from somewhere already in the scene).',
-  'SPACE: every place and thing named is somewhere you can point to in this room (the stage and its cameras, the setup, what came in): where the door, the threshold, the sofa are against each other, and who stands where at each step. Nothing appears that the room or the scene before did not have.',
-  'PROPS: the things the scene starts with (carryIn, setup, what the scene before left) are used or left where they are, never swapped for new ones; a thing used later was seen or said before. Where each thing comes from must be natural for this place and these people: in the home of a person his own things are at hand (his clothes are in his room, not in the bag of a guest); a thing handed over is one the other needs at that moment (nobody is handed a towel he is already wearing).',
-  'EVERY LINE IN ITS PLACE: each line in "lines" is said in the flow, at the step where it is said, by the one the flow has saying it, word for word — a line in the list that the flow never has someone say, or a flow line missing from the list, is a fault.',
-  'LINES AND HANDS: each line fits who is doing what at that instant — a line about holding something is said to the one who will hold it, after it is handed over; nobody answers a question that was not asked; how each calls the other is the cast\'s bond.',
-  'FLOW OF TIME: what the scene takes on (the scene before, carryIn) is where it starts; what it leaves (carryOut) is where it really ends.',
-  'KEEP THE STORY: the review mends, it does not tame — what makes the scene funny, tense or moving stays as strong; change as little as a fix needs.',
+  'REASONS: every action has a cause inside the scene — what someone does follows from what they want and from what just happened.',
+  'MOVES: whenever someone is somewhere else than in the step before (from the sofa to the bathroom door), the step shows them get there; nobody is suddenly elsewhere.',
+  'SPACE: every place and thing named is somewhere you can point to in this room (the stage, the setup, what came in): the door, the sofa, the table against each other.',
+  'PROPS: the things the scene starts with are used or left where they are, never swapped for new ones; a thing that appears from nowhere, or whose only use is to be handed over, is better left out than explained (do not suggest giving it a source).',
+  'THE POINT: the scene\'s central action is aimed at what it is about (a prank on the towel round his waist is about the knot at his waist — nothing else takes its place).',
+  'LINES AND HANDS: each line in "lines" is said in the flow at its step by its speaker, word for word, and fits who is doing what at that instant; nobody knows what they could not know yet; how each calls the other is the cast\'s bond.',
+  'FLOW OF TIME: what the scene takes on is where it starts; what it leaves is where it really ends.',
 ];
 const REVIEW_DIRECTION = [
   'EVERY STEP: each step of the flow is shown by a cut, in order; nothing of it dropped or softened.',
-  'WHAT A CAMERA SEES: each cut is seen from a stage camera that can see it (a camera facing the sofa sees the faces of those on it, not their backs; someone behind a door is not seen from the other side of it).',
+  'WHAT A CAMERA SEES: each cut is seen from a stage camera that can see it (a camera facing the sofa sees the faces of those on it, not their backs).',
+  'MOVES: someone in a different place than in the cut before was seen getting there, or the cut says where they came from.',
   'LINES AND HANDS: each line in a cut is said by the one the cut shows saying it, while doing what the flow has them do.',
-  'MAKING: each cut is one clear action of 4 to 12 seconds that the models can make (the lessons), the faces that carry a moment near, one shot of the place where it helps; a cut that asks for something the models are known to fail is shown another way.',
+  'MAKING: each cut is one clear action of 4 to 12 seconds that the models can make; one minute is about 6 to 10 cuts and the cuts together come to the flow\'s seconds, give or take a tenth.',
 ];
 export function reviewPrompt({ story, scope, sceneId, draft, places = [] }) {
   const all = story.episodes.flatMap(episode => episode.scenes.map((scene, i) => ({ episode, scene, i }))), at = all.findIndex(row => row.scene.id === sceneId), here = all[at], before = all[at - 1], after = all[at + 1];
   const scene = { ...here.scene, ...draft }, direction = scope === 'direction';
   return [
     direction ? 'You review the DIRECTION of a scene of a long drama made with AI video, as its script supervisor: its cuts against its story, the room and what the video models can make.'
-      : 'You review a SCENE just written for a long drama made with AI video, as its script editor: you read it as a viewer who believes nothing that is not on the page, and you put right what does not hold.',
+      : 'You review a SCENE just written for a long drama made with AI video, as its script editor: you read it as a viewer who believes nothing that is not on the page.',
+    'You do NOT rewrite anything. You point out what does not hold, each in a short note, and suggest the smallest fix — removing what has no reason rather than inventing a reason for it. The person reads your notes and decides.',
     `THE STORY (for the cast, their bond, the devices): ${JSON.stringify({ title: story.title, logline: story.logline, cast: story.cast, rules: story.rules })}`,
     `THE ROOM (the scene's stage and its cameras): ${JSON.stringify({ place: scene.place || null, stages: (story.stages || []).map(stage => ({ ...stage, cameras: places.find(place => place.setId === stage.setId)?.cameras || [] })) })}`,
     before ? `THE SCENE BEFORE IT left: ${JSON.stringify(before.scene.carryOut)}` : `It is the first scene; it starts from: ${JSON.stringify(scene.carryIn || [])}`,
@@ -123,15 +125,15 @@ export function reviewPrompt({ story, scope, sceneId, draft, places = [] }) {
     `THE SCENE AS WRITTEN: ${JSON.stringify(scene)}`,
     ...(direction ? [`WHAT THE VIDEO AND PICTURE MODELS ARE KNOWN TO DO:\n${CANVAS_LESSONS_SEED.map(row => '- ' + row).join('\n')}`] : []),
     'Go through it item by item:', ...(direction ? REVIEW_DIRECTION : REVIEW_STORY).map(row => '- ' + row),
-    `Then answer with ONE JSON object and nothing else: { "scene": { only the parts you corrected, each its WHOLE new value, in the same form as written${direction ? ' ("cuts")' : ''} }, "fixed": [one short sentence in the story's language for each thing you put right: what was wrong and how it reads now], "ask": [a question in the story's language for each problem whose fix would change where the story goes — those you leave as they are] }. When nothing needs fixing: { "scene": {}, "fixed": [], "ask": [] }.`,
+    'Only real problems: a note for something that holds is noise. Answer with ONE JSON object and nothing else, in the story\'s language: { "notes": [{ "where": where it is (e.g. "흐름 4", "대사 3", "컷 7"), "what": what does not hold, in a sentence, "fix": the smallest fix, in a sentence }] } — { "notes": [] } when nothing is wrong.',
   ].join('\n\n');
 }
 export function readReview(raw) {
   const text = String(raw || ''), start = text.indexOf('{'), end = text.lastIndexOf('}'); let value = null;
   try { value = start >= 0 && end > start ? JSON.parse(text.slice(start, end + 1)) : null; } catch { value = null; }
   if (!plain(value)) return null;
-  const list = items => (Array.isArray(items) ? items : []).filter(item => typeof item === 'string' && item.trim()).map(item => item.trim().slice(0, 300)).slice(0, 12);
-  return { scene: plain(value.scene) ? Object.fromEntries(Object.entries(value.scene).filter(([key]) => SCENE_PARTS.includes(key))) : {}, fixed: list(value.fixed), ask: list(value.ask) };
+  const line = (item, max) => typeof item === 'string' ? item.trim().slice(0, max) : '';
+  return { notes: (Array.isArray(value.notes) ? value.notes : []).filter(plain).map(row => ({ where: line(row.where, 40), what: line(row.what, 300), fix: line(row.fix, 300) })).filter(row => row.what).slice(0, 15) };
 }
 // The answer: the one JSON object in it (an answer wrapped in prose or a code fence is read too).
 export function readStoryAiAnswer(raw) {

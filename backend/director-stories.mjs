@@ -183,12 +183,11 @@ export async function createDirectorStories({ directory, think = null }) {
     const controller = new AbortController(); running.set(row.id, controller); const began = Date.now(); let result;
     try { const story = owned(id), prompt = storyAiPrompt({ story, common: common.rules, people, places, scope: row.scope, sceneId: row.sceneId, text: row.text });
       result = { ok: readStoryAiAnswer(await think({ provider: row.provider, model: row.model, reasoning: row.reasoning, prompt, attachments: [], signal: controller.signal })) };
-      // A scene's story or direction is reviewed before the person sees it: another reading finds what does not hold and mends it.
+      // A scene's story or direction is reviewed before the person sees it: another reading points out what does not hold.
       if ((row.scope === 'scene' || row.scope === 'direction') && result.ok.scene && Object.keys(result.ok.scene).length) {
         await serial(async () => { const kept = stories.get(id)?.asks.find(item => item.id === row.id); if (kept) { kept.phase = 'review'; await write(root, stories.get(id)); } });
         const review = readReview(await think({ provider: row.provider, model: row.model, reasoning: row.reasoning, prompt: reviewPrompt({ story: owned(id), scope: row.scope, sceneId: row.sceneId, draft: result.ok.scene, places }), attachments: [], signal: controller.signal }));
-        if (review) { result.ok.scene = { ...result.ok.scene, ...review.scene }; result.ok.review = { fixed: review.fixed, ask: review.ask }; }
-        else result.ok.review = { fixed: [], ask: [], failed: true };
+        result.ok.review = review ? { notes: review.notes } : { notes: [], failed: true };   // notes only: the writing is never changed by it
       }
     } catch (error) { result = { error: controller.signal.aborted ? 'cancelled' : error?.message || 'The AI could not answer.' }; }
     running.delete(row.id);
