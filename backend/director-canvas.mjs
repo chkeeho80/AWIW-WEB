@@ -790,7 +790,7 @@ export function canvasQuoteFlows(board, flow = []) {
   const card = (board.nodes || []).find(node => node.kind === 'text' && /^(?:컷 목록|Cut list)$/i.test((node.title || '').trim())); if (!card || !flow.length) return false;
   const lines = String(card.text || '').split('\n').filter(line => !line.startsWith(FLOW_QUOTE) && !line.startsWith(FLOW_MISSING) && !line.startsWith(CUTS_APART)), out = [], taken = new Set();
   for (const line of lines) { out.push(line); if (!/^C\d/i.test(line.trim())) continue;
-    for (const n of canvasFlowsOf(line)) { const row = flow[n - 1]; if (!row?.text) continue; taken.add(n); out.push(`${FLOW_QUOTE}${n}: ${row.text}`); } }
+    for (const n of canvasFlowsOf(line)) { const row = flow[n - 1]; if (!row?.text) continue; taken.add(n); out.push(`${FLOW_QUOTE}${n}: ${row.text}${row.intent ? ` · 의도: ${row.intent}` : ''}${row.shot ? ` · 보여주기: ${row.shot}` : ''}`); } }
   // (The cut list said twelve cuts and the canvas still held the eleven columns of the list before it: both are said, so the columns are made to match.)
   const listed = lines.map(line => /^C(\d{1,3}[a-z]?)\b/i.exec(line.trim())?.[1]?.toLowerCase()).filter(Boolean);
   const onCanvas = [...new Set((board.nodes || []).filter(node => node.kind === 'video' && node.mode !== 'join' && !board.results?.[node.id]?.earlier && !/^\((?:보류|set aside)\)/i.test(node.title || '')).map(node => /^\s*C(\d{1,3}[a-z]?)\b/i.exec(node.title || '')?.[1]?.toLowerCase()).filter(Boolean))];
@@ -2700,6 +2700,18 @@ export async function createDirectorCanvas({ blenderHouse = null, lipsync = null
   async function stageBytes(camera) { const { handle } = (await blenderHouse({ path: '/api/blender-houses/' + camera.setId + '/' + camera.file, method: 'GET', body: {}, query: new URLSearchParams() })).file; try { return await handle.readFile(); } finally { await handle.close(); } }
   // The stage cameras a scene's cut list needs, brought onto its canvas as place cards (and the place cards of cameras it no longer
   // uses taken out, when nothing was made from them); the scene's place and the stage note kept to match.
+  // A cut's new shot, chosen by the person on the canvas when the bible's would not come out, written back into the story: the
+  // step keeps its intent, gets the new shot (and what is seen, when that changed) and a note of what changed in the making.
+  async function writeBible(boardId, rows) {
+    const board = owned(boardId); if (!board.story) throw fail(409, 'This canvas is not made from a story scene.');
+    const story = stories.get(board.story.storyId); if (!story) throw fail(404, 'The story of this scene was not found.');
+    const wrote = [], episodes = story.episodes.map(episode => ({ ...episode, scenes: episode.scenes.map(scene => { if (scene.id !== board.story.sceneId) return scene;
+      return { ...scene, flow: scene.flow.map((cut, index) => { const row = rows.find(item => item.step === index + 1); if (!row) return cut; wrote.push(index + 1);
+        return { ...cut, ...(row.shot ? { shot: row.shot } : {}), ...(row.text ? { text: row.text } : {}), changed: [cut.shot && row.shot && cut.shot !== row.shot ? `전: ${cut.shot}` : '', row.why].filter(Boolean).join(' — ').slice(0, 300) }; }) }; }) }));
+    if (!wrote.length) throw fail(400, 'No step of the scene\'s flow was named.');
+    await stories.change(story.id, { episodes }, 'ai', 'a cut\'s shot changed while making the scene');
+    return wrote;
+  }
   async function bringStage(boardId, wanted) {
     const board = owned(boardId); if (!board.story) throw fail(409, 'This canvas is not made from a story scene.');
     const brief = stories.sceneBrief(board.story.storyId, board.story.sceneId), place = brief.scene.place; if (!place?.setId) throw fail(409, 'The scene has no Set studio place.');
@@ -3023,7 +3035,7 @@ export async function createDirectorCanvas({ blenderHouse = null, lipsync = null
   function sceneJoined(board) { const joins = board.nodes.filter(node => node.kind === 'video' && node.mode === 'join' && board.results[node.id]?.status === 'done' && !board.results[node.id].earlier && board.results[node.id].fileId);
     const result = joins.map(node => board.results[node.id]).sort((a, b) => String(b.fileId).localeCompare(String(a.fileId)))[0]; if (!result || board.story.made === result.fileId) return;
     void stories.sceneMade(board.story.storyId, board.story.sceneId, { boardId: board.id, fileId: result.fileId, seconds: result.seconds }).then(() => update(board.id, next => { if (next.story) next.story = { ...next.story, made: result.fileId }; })).catch(() => {}); }
-  const asks = createCanvasAsks({ ai, owned, update, apply, run, keepOwn: own, bringStage, houseAction:blenderHouse?houseAction:null, houseList:blenderHouse?async()=>{const r=await blenderHouse({path:'/api/blender-houses',method:'GET',query:new URLSearchParams({view:'canvas'})});return r.data.items;}:null, pollMs, lessons: () => lessonList, learn, measure: measureAll, outline: outlineOf,
+  const asks = createCanvasAsks({ ai, owned, update, apply, run, keepOwn: own, bringStage, writeBible, houseAction:blenderHouse?houseAction:null, houseList:blenderHouse?async()=>{const r=await blenderHouse({path:'/api/blender-houses',method:'GET',query:new URLSearchParams({view:'canvas'})});return r.data.items;}:null, pollMs, lessons: () => lessonList, learn, measure: measureAll, outline: outlineOf,
     halt: async (id, nodeIds) => { for (const nodeId of nodeIds) await stop(id, { nodeId }).catch(() => {}); },
     // A video as an AI is shown it: six moments from its start to its end; and its very last moment by itself.
     readStrip: async (board, node, span) => { const item = canvasMedia(board, node); return item?.kind === 'video' ? stripOf(board, item, span) : null; },

@@ -2,6 +2,7 @@
 // itself: what it answers becomes proposals, one a part of the story (or one a scene), each with why, and nothing changes
 // until the person applies one. What it is told: the story as it is now (without its history), the common rules and the
 // story's own, the app's people it may cast, and — for a scene — the scene before it, what that left and the scene after.
+import { CANVAS_LESSONS_SEED } from './director-canvas-symptoms.mjs';
 const plain = value => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 const short = (value, max) => typeof value === 'string' ? value.slice(0, max) : '';
 export const AI_FIELDS = ['title', 'working', 'genres', 'ratio', 'minutes', 'logline', 'intent', 'tags', 'kinds', 'devices', 'cast', 'stages', 'needs', 'rules', 'episodes'];
@@ -35,8 +36,10 @@ const SCENE_FORMAT = `The scene's parts (give only the parts you change; each is
 - setup: who · where · when · clothes: [{ "k": "장소" | a person's name | "시간" | …, "v": what }].
 - place: where it is shot: { "stageId": a stage id of the story, "cameras": [the names of that stage's cameras the scene is seen from] }, or { "once": a place seen only this once, in a line }.
   A stage is filmed only from its cameras (each is a picture of the room from one side): write the actions so they are seen from those sides — who comes in from where, who sits where — and a shot from where no camera stands (behind someone, from the far side) is one cut marked once in its text.
-- flow: the cuts in order: [{ "text": what happens in this cut (what we see and hear, in a sentence), "tag": a tag key or "", "secs": seconds }].
-  A cut is one shot the video engine makes: 4 to 12 seconds, one clear action, two or three people at most, close shots.
+- flow: the cuts in order — this IS the scene's direction: the canvas makes these cuts as they are and does not plan them again.
+  [{ "text": what happens in this cut (what we see and hear, in a sentence), "intent": what the viewer must see or feel in it (kept whatever happens in the making), "shot": how it is shown — its size (wide, thigh, waist, chest, face, an insert of a hand or a thing), from which stage camera's side, who comes into or leaves the frame, a camera move if any, "tag": a tag key or "", "secs": seconds }].
+  A cut is one shot the video engine makes: 4 to 12 seconds, one clear action, two or three people at most.
+  Direct it for what the engine does well: the moments that carry a face or a line near (waist up, chest up or closer); what someone wears or does that must be seen, down to the thighs; a walk shown near (someone comes into a near frame, the cut goes with the action) rather than a small figure crossing the room; and usually one shot of the place itself where it helps the viewer (the opening, or when people move apart): wide, the room and where everyone is, no face to be read in it. These are defaults: when the moment wants another way (a shot that opens up as he walks off), write it in "shot" and say where the face is read.
   The cuts together should come to about SCENE_SECONDS seconds.
 - lines: the key lines: [{ "who": a characterId from the cast, "text": the line as spoken, "tone": how it is said }].
 - memo: a directing note for this scene only. carryOut: the state it leaves for the next scene (where each person is, what they wear,
@@ -50,6 +53,8 @@ export function storyAiPrompt({ story, common = [], people = [], places = [], sc
     'You help a person write the bible of a long drama made with AI video — a story made one short scene at a time. You are its writer and director.',
     'You never change the story yourself: you answer with changes, and the person applies the ones they want. Write everything the viewer sees or hears in the story\'s own language (Korean when it is Korean).',
     `COMMON RULES (what the video engine can and cannot make — hold to them in everything you propose):\n${common.map(row => '- ' + row).join('\n') || '- (none)'}`,
+    // What was learned making scenes on the canvas: a direction written against it is one the canvas can make.
+    `WHAT THE VIDEO AND PICTURE MODELS ARE KNOWN TO DO (learned from scenes made; direct the cuts so they can be made):\n${CANVAS_LESSONS_SEED.map(row => '- ' + row).join('\n')}`,
     `PEOPLE (the app's characters you may cast):\n${JSON.stringify(people)}`,
     `PLACES (Set studio places with their stage cameras, for the story's stages):\n${JSON.stringify(places)}`,
     `THE STORY'S STAGES WITH THEIR CAMERAS:\n${JSON.stringify((story.stages || []).map(stage => ({ ...stage, cameras: places.find(place => place.setId === stage.setId)?.cameras || [] })))}`,

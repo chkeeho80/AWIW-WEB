@@ -68,7 +68,11 @@ export function cleanField(name, value, story = null) {
         id: ID.test(scene.id || '') ? scene.id : randomUUID(), title: words(scene.title, 120), line: words(scene.line, 600),
         beats: [...new Set((Array.isArray(scene.beats) ? scene.beats : []).filter(beat => TAG_KEY.test(beat || '') && (!story?.tags || story.tags.some(tag => tag.key === beat))))].slice(0, 8),
         memo: words(scene.memo, 600), situation: words(scene.situation, 1200), carryIn: pairs(scene.carryIn), setup: pairs(scene.setup), carryOut: pairs(scene.carryOut),
-        flow: (Array.isArray(scene.flow) ? scene.flow : []).filter(plain).map(cut => ({ text: words(cut.text, 300).trim(), tag: story?.tags?.some(tag => tag.key === cut.tag) ? cut.tag : '', secs: Math.max(0, Math.min(600, Math.round(Number(cut.secs) || 0))) })).filter(cut => cut.text).slice(0, LIMIT.flow),
+        flow: (Array.isArray(scene.flow) ? scene.flow : []).filter(plain).map(cut => ({ text: words(cut.text, 300).trim(),
+          // What the viewer must see or feel in the cut (kept whatever happens in the making), and how it is shown (size, view,
+          // who comes into the frame): the director's choice, which the canvas may change with the person's yes, writing it back here.
+          ...(words(cut.intent, 200).trim() ? { intent: words(cut.intent, 200).trim() } : {}), ...(words(cut.shot, 200).trim() ? { shot: words(cut.shot, 200).trim() } : {}),
+          ...(words(cut.changed, 300).trim() ? { changed: words(cut.changed, 300).trim() } : {}), tag: story?.tags?.some(tag => tag.key === cut.tag) ? cut.tag : '', secs: Math.max(0, Math.min(600, Math.round(Number(cut.secs) || 0))) })).filter(cut => cut.text).slice(0, LIMIT.flow),
         lines: (Array.isArray(scene.lines) ? scene.lines : []).filter(plain).map(row => ({ who: CHAR.test(row.who || '') ? row.who : '', text: words(row.text, 300).trim(), tone: words(row.tone, 80).trim() })).filter(row => row.text).slice(0, LIMIT.lines),
         devices: (Array.isArray(scene.devices) ? scene.devices : []).filter(plain).filter((row, i, all) => (!story?.devices || story.devices.some(device => device.id === row.id)) && ID.test(row.id || '') && all.findIndex(other => other.id === row.id) === i)
           .map(row => ({ id: row.id, use: SCENE_USES.includes(row.use) ? row.use : 'use' })).slice(0, 20),
@@ -225,7 +229,7 @@ export async function createDirectorStories({ directory, think = null }) {
         cast: story.cast, devices: scene.devices.map(row => ({ ...story.devices.find(device => device.id === row.id), use: row.use })).filter(row => row.title).map(({ id: key, state, planned, ...rest }) => rest) },
       episode: { no: episode.no, title: episode.title, line: episode.line }, sceneNo: i + 1, scenes: episode.scenes.length, seconds,
       scene: { id: scene.id, title: scene.title, line: scene.line, ...(scene.place ? { place: scene.place } : {}), gives: scene.beats.map(tag), situation: scene.situation, setup: scene.setup, memo: scene.memo, leaves: scene.carryOut,
-        takesOn: before ? before.scene.carryOut : scene.carryIn, flow: scene.flow.map((cut, n) => ({ step: n + 1, text: cut.text, ...(cut.tag ? { gives: tag(cut.tag) } : {}), seconds: cut.secs })), lines: scene.lines },
+        takesOn: before ? before.scene.carryOut : scene.carryIn, flow: scene.flow.map((cut, n) => ({ step: n + 1, text: cut.text, ...(cut.intent ? { intent: cut.intent } : {}), ...(cut.shot ? { shot: cut.shot } : {}), ...(cut.tag ? { gives: tag(cut.tag) } : {}), seconds: cut.secs })), lines: scene.lines },
       before: before ? { episode: before.episode.no, sceneNo: before.i + 1, title: before.scene.title, line: before.scene.line, left: before.scene.carryOut, made: Boolean(made(before)) } : null,
       after: after ? { episode: after.episode.no, sceneNo: after.i + 1, title: after.scene.title, line: after.scene.line } : null };
   }
