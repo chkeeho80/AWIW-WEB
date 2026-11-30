@@ -1,4 +1,4 @@
-import {mkdir, readFile, open, readdir, rename, rm, mkdtemp, writeFile, stat} from 'node:fs/promises';
+import {mkdir, readFile, open, readdir, rename, rm, mkdtemp, writeFile, stat, copyFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {readFileSync} from 'node:fs';
 import {randomUUID} from 'node:crypto';
@@ -377,7 +377,7 @@ export async function createBlenderHouses({directory,think,realize}){
     if(action==='realize'){if(!realizer)throw fail(503,'Video generation is not connected.');return realizer.handle(row,{method,body});}
     // Stage pictures: a chosen picture becomes a set camera (points, grid, solve, keep), for the Set studio, Canvas AI and MCP.
     if(action==='stage')return stage.handle(row,{method,body,query,signal});
-    if(row.plan.kind==='native'&&method==='POST'&&!['resume','plan','plate','guide','room'].includes(action))throw fail(400,'Continue this Blender scene with the native action.');
+    if(row.plan.kind==='native'&&method==='POST'&&!['resume','plan','plate','guide','room','frame'].includes(action))throw fail(400,'Continue this Blender scene with the native action.');
     if(row.plan.kind==='room-study'&&method==='POST'&&['interior','materials','movie'].includes(action))throw fail(400,'Use study with the lighting or camera you want for this room.');
     if(action==='interior'&&method==='POST'){
       if(!row.model)throw fail(409,'Finish the source project first.');
@@ -521,6 +521,24 @@ export async function createBlenderHouses({directory,think,realize}){
         return {status:202,data:{ready:false,running:true}};
       }
     }
+    // The first frame of a camera of a finished take (the empty set as that camera starts), kept in Assets: a start
+    // picture is drawn on it (an insert of his feet where he stands), so the cut begins exactly there.
+    if(action==='frame'&&method==='POST'){
+      if(row.interior!=='actor-take'||!row.model)throw fail(400,'Choose a finished take.');
+      const camera=String(body.camera||'wide');if(!takeCamera(row,camera))throw fail(400,'Choose one of the cameras of this shoot.');
+      if(typeof realize?.keepImage!=='function')throw fail(503,'Assets cannot take pictures here.');
+      const plate=join(directory,row.id,'model','plate-'+camera+'.mp4');
+      if(!await exists(plate)){if(active)throw fail(409,'Blender is busy; ask again in a moment.');await new Promise((resolve,reject)=>{begin(row.id,'plate',async(job,signal)=>{try{row.error='';await makePlate(camera,signal);resolve();}catch(error){reject(error);throw error;}});});}
+      const temp=await mkdtemp(join(directory,row.id,'frame-'));
+      try{
+        const out=join(temp,'frame.png');
+        await run(ffmpegPath,['-v','error','-y','-ss','0.05','-i',plate,'-frames:v','1',out],{windowsHide:true});
+        const name=(takeCamera(row,camera)||camera).replace(/^Performance \| /,'');
+        await copyFile(out,join(directory,row.id,'model','frame-'+camera+'.png'));
+        const kept=await realize.keepImage(out,row.plan.name+' · '+name+' 첫 장면');
+        return {data:{pictureAssetId:kept.assetId,camera,file:'frame-'+camera+'.png',width:PLATE[0],height:PLATE[1]}};
+      }finally{await rm(temp,{recursive:true,force:true,maxRetries:3});}
+    }
     if(action==='plate'){
       // The empty set as the "where" reference for a full video-model generation.
       if(row.interior!=='actor-take'||!row.model)throw fail(400,'Choose a finished take.');
@@ -536,7 +554,7 @@ export async function createBlenderHouses({directory,think,realize}){
       }
     }
     if(action==='room'){if(!places)throw fail(503,'Picture editing is not connected.');return places.handle(row,{method,query,body});}
-    if(/^(clay-(wide|close)|room-(wide|close)-[0-9a-f]{8}|sheet-[0-9a-f]{8}|stage-(?:(?:grid|overlay|clay)-)?[0-9a-f]{8})\.png$/.test(action)&&['GET','HEAD'].includes(method)&&await exists(join(directory,row.id,'model',action)))
+    if(/^(frame-(wide|close|shot-[0-3])|clay-(wide|close)|room-(wide|close)-[0-9a-f]{8}|sheet-[0-9a-f]{8}|stage-(?:(?:grid|overlay|clay)-)?[0-9a-f]{8})\.png$/.test(action)&&['GET','HEAD'].includes(method)&&await exists(join(directory,row.id,'model',action)))
       return {file:{handle:await open(join(directory,row.id,'model',action),'r'),mime:'image/png',cacheKey:id+action}};
     // A spin of the place and its frames to pick from (blender-spin.mjs).
     if(/^spin-[0-9a-f]{8}-t\d{3}\.jpg$/.test(action)&&['GET','HEAD'].includes(method)&&await exists(join(directory,row.id,'model',action)))

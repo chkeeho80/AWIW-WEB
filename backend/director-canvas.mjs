@@ -2796,7 +2796,10 @@ export async function createDirectorCanvas({ blenderHouse = null, lipsync = null
     // written from the cut, and the finished video filling the cut's own video card (or a new card). Asked once.
     if(action.action==='stage-cut'){
       const performance=plain(action.performance)?{...action.performance}:null;if(!performance)throw fail(400,'Give the performance: start, how it begins and ends (seat or stop), heading, height and the character.');
-      if(typeof action.camera!=='string'||!action.camera.trim())throw fail(400,'Name the stage camera the cut is seen from.');
+      // A cut with its own cameras (performance.shots: keys round the people) is realized with them; without them, from the
+      // stage camera as before. (Until 2026-11-30 every stage cut was the fixed stage wide.)
+      const shots=Array.isArray(performance.shots)&&performance.shots.length?performance.shots:null,shotIndex=shots?Math.max(0,Math.min(shots.length-1,Number(action.shot)||0)):-1;
+      if(!shots&&(typeof action.camera!=='string'||!action.camera.trim()))throw fail(400,'Name the stage camera the cut is seen from, or give the cut its own cameras (performance.shots).');
       const cut=typeof action.cut==='string'?owned(boardId).nodes.find(row=>row.id===action.cut&&row.kind==='video'):null;
       // The stand-in: a built-in gray mannequin of the build asked for (regular unless said).
       if(!performance.actorId){const builds={slim:'마른 체형',regular:'보통 체형',athletic:'근육형',big:'큰 체격'},want='마네킹 · 남자 · '+(builds[action.build]||builds.regular);
@@ -2808,10 +2811,11 @@ export async function createDirectorCanvas({ blenderHouse = null, lipsync = null
       let dressed=null;
       if(typeof action.place==='string'&&action.place){const got=await assetFor(boardId,{nodeId:action.place}).catch(()=>null);
         if(!got?.assetId||got.kind!=='image')throw fail(409,'The place card has no finished picture yet: make it first, then the cut.');dressed=got.assetId;}
-      const take=(await call('/performances','POST',{requestId:randomUUID(),name:(cut?.title||action.name||'무대 컷').slice(0,80),performance:{...performance,setId:id,camera:action.camera.trim()}})).data;
+      // A shoot made already (its first frame drawn on for a start picture) is reused as it is.
+      const take=typeof action.take==='string'&&action.take?{id:action.take}:(await call('/performances','POST',{requestId:randomUUID(),name:(cut?.title||action.name||'무대 컷').slice(0,80),performance:{...performance,setId:id,...(typeof action.camera==='string'&&action.camera.trim()?{camera:action.camera.trim()}:{})}})).data;
       // (What runs after this answer is not tied to it: the shoot and the realization take minutes.)
       const loose=(path,method='GET',body={})=>blenderHouse({path:base+path,method,body,query:new URLSearchParams()});
-      let realized=null,placing=dressed?'wait':'done',known=new Set();
+      let realized=null,placing=dressed&&!shots?'wait':'done',known=new Set();
       await follow((cut?.title||('무대 컷 · '+action.camera)).slice(0,120),'3:2',async()=>{
         if(!realized){const now=(await loose('/'+take.id)).data;
           if(now.state==='failed'||now.error)return {status:'failed',error:now.error||'The shoot stopped.'};
@@ -2823,13 +2827,16 @@ export async function createDirectorCanvas({ blenderHouse = null, lipsync = null
             const made=(room.candidates||[]).find(c=>!known.has(c.id)&&c.picture===dressed);
             if(!made)return {status:'failed',error:room.error||'The dressed place picture could not be set on the shoot.'};
             await loose('/'+take.id+'/room','POST',{camera:'wide',keep:made.id});placing='done';return {status:'running',step:'place'};}
-          realized=(await loose('/'+take.id+'/realize','POST',{camera:'wide',...(typeof action.prompt==='string'&&action.prompt.trim()?{extra:action.prompt.trim().slice(0,1500)}:{}),...(performance.characterId?{characterId:performance.characterId}:{}),...(performance.outfitId?{outfitId:performance.outfitId}:{})})).data;
+          // A directed camera leads with the cut's direction and lines; the stage wide keeps its own words and adds the cut's.
+          const said=Array.isArray(action.lines)?action.lines.filter(l=>plain(l)&&typeof l.line==='string').slice(0,6):[];
+          let startAssetId='';if(shots&&typeof action.start==='string'&&action.start){const got=await assetFor(boardId,{nodeId:action.start}).catch(()=>null);if(got?.assetId&&got.kind==='image')startAssetId=got.assetId;}
+          realized=(await loose('/'+take.id+'/realize','POST',{camera:shots?'shot-'+shotIndex:'wide',...(shots?{...(typeof action.prompt==='string'&&action.prompt.trim()?{direction:action.prompt.trim().slice(0,2000)}:{}),...(said.length?{lines:said}:{}),...(startAssetId?{startAssetId}:{})}:typeof action.prompt==='string'&&action.prompt.trim()?{extra:action.prompt.trim().slice(0,1500)}:{}),...(performance.characterId?{characterId:performance.characterId}:{}),...(performance.outfitId?{outfitId:performance.outfitId}:{}),...(shots&&performance.partner?.characterId?{partnerCharacterId:performance.partner.characterId}:{})})).data;
           return {status:'running',step:'guide'};}
         const row=((await loose('/'+take.id+'/realize')).data.records||[]).find(r=>r.id===realized.id);
         if(!row||['failed','missing'].includes(row.status))return {status:'failed',error:row?.error||'The realization stopped.'};
         return {status:row.status,step:row.step,percent:row.progress?.percent,...(row.status==='done'&&row.assetId?{assetId:row.assetId}:{})};
       },take.id,'video',cut?.id||null);
-      return 'stage cut started · shoot '+take.id+' on stage camera '+action.camera+(dressed?' · in the dressed place picture':'')+(cut?' · filling the card "'+cut.title+'"':'')+' · the shoot, its guide and the realization run by themselves (about 5–8 minutes) and the finished video fills the card; do not make it again';
+      return 'stage cut started · shoot '+take.id+(shots?' with its own camera '+(shots[shotIndex].name||('shot-'+shotIndex)):' on stage camera '+action.camera)+(dressed?' · in the dressed place picture':'')+(cut?' · filling the card "'+cut.title+'"':'')+' · the shoot, its guide and the realization run by themselves (about 5–8 minutes) and the finished video fills the card; do not make it again';
     }
     // Place pictures (Set studio parity): the take's wide clay set restyled into a photograph of the room.
     if(action.action==='room'){
@@ -2901,6 +2908,18 @@ export async function createDirectorCanvas({ blenderHouse = null, lipsync = null
       return 'spin '+r.id+' started from the stage camera '+r.camera+' (3 to 5 minutes). Read it with stage-spins; when it is done, pick the frame of the direction the scene needs with stage-spin-pick.';}
     if(action.action==='stage-spins'){const r=(await call('/'+id+'/stage','GET',{},{view:'spins'})).data;
       return (r.spins||[]).map(x=>'spin '+x.id+' · from '+x.camera+' · '+x.state+(x.error?' · '+x.error:'')+(x.frames?' · frames '+x.frames.map(f=>f.frame).join(','):'')).join(String.fromCharCode(10))||'This place has no spins yet.';}
+    // The first frame of one camera of a shoot (its empty set as the camera starts) onto the board, as a picture card to draw
+    // an insert's start picture on (his feet where he stands); then stage-cut with take (this shoot) and start (that card).
+    if(action.action==='shot-frame'){
+      const take=String(action.take||id||'');const camera=typeof action.shot==='number'?'shot-'+action.shot:String(action.camera||'shot-0');
+      const r=(await call('/'+take+'/frame','POST',{camera})).data;
+      const {handle}=(await blenderHouse({path:'/api/blender-houses/'+take+'/'+r.file,method:'GET',body:{},query:new URLSearchParams()})).file;
+      let bytes;try{bytes=await handle.readFile();}finally{await handle.close();}
+      const file=await keepFile(boardId,bytes,'image/png',(action.title||'첫 장면')+'.png');
+      const title=String(action.title||('첫 장면 · '+camera)).slice(0,120);
+      await apply(boardId,{revision:owned(boardId).revision,ops:[{op:'add',ref:'f',kind:'image',title,x:-460,y:900,ratio:'3:2',fileId:file.fileId}]});
+      return 'the first frame of camera '+camera+' of shoot '+take+' is on the board as the picture card "'+title+'" (and in Assets as '+r.pictureAssetId+'): make the start picture from it (an image card with it in "from", drawing only what the insert needs), then stage-cut with take '+take+', shot, and start (that picture card).';
+    }
     if(action.action==='stage-spin-pick'){const r=(await call('/'+id+'/stage','POST',{op:'spin-pick',spinId:String(action.spinId||''),frame:Number(action.frame)})).data;
       return 'frame '+r.frame+' of spin '+r.spinId+' is in Assets as picture '+r.pictureAssetId+' (832x544). Solve a camera from it like any picture: stage-grid, stage-solve, stage-keep.';}
     if(action.action==='stage-keep'){
