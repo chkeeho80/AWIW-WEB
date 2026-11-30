@@ -565,9 +565,11 @@ export function createCanvasAsks({ ai, owned, update, apply, run, keepOwn = null
       let houseSaid = '';
       if (!entry.only && answer.blenderHouse && houseAction){
         const action=answer.blenderHouse;
+        // (Approved once is enough: the AI mending its own cut list while it makes the scene marks the direction changed, and asking
+        // again then stopped the making for every cut.)
         // A scene whose direction the person approved is being made: its shoots, realizations, outfits and acting clips are that
         // making and go on without a yes each (the towel scene asked "Yes, do it" for every cut). What removes or replaces still asks.
-        const making=(()=>{const b=owned(id),d=(b.groups||[]).find(g=>/^(?:연출|Direction)$/.test(g.name||''));return Boolean(b.preset&&d?.approved&&!d.approved.changed)&&['performance','realize','stage-cut','room-make','outfit','acting-make'].includes(action.action);})();
+        const making=(()=>{const b=owned(id),d=(b.groups||[]).find(g=>/^(?:연출|Direction)$/.test(g.name||''));return Boolean(b.preset&&d?.approved)&&['performance','realize','stage-cut','room-make','outfit','acting-make'].includes(action.action);})();
         if(!making&&['engine','finish','interior','native','resume','actor','performance','motion','realize','room-make','stage-keep','stage-cut','acting-make','acting-remove','trash','outfit'].includes(action.action)){
           // ("Go on" is sent in English: the board's own words say which language the person reads.)
           const ko=/[가-힣]/.test(entry.text)||/[가-힣]/.test(String(owned(id).title||'')+String(owned(id).nodes?.find(n=>n.kind==='text')?.title||''));
