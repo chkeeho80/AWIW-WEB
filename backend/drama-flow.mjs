@@ -101,10 +101,17 @@ export function createDramaFlow({ think, stories, production, canvas, people, pl
     await set(id, { busy: true, error: '', stage: 'scene', sceneId: next.sc.id, sceneLabel: label, step: label + ' 이야기를 쓰는 중' });
     let current = next.sc;
     if (!current.flow?.length || !current.lines?.length) current = (await askStory(now.storyId, { scope: 'scene', sceneId: current.id, text: '', people: await people(), places: await places(), ai: aiOf(now) }, '장면 쓰기')).story.episodes.flatMap(ep => ep.scenes).find(sc => sc.id === next.sc.id);
-    if (!current.place?.setId) throw fail(409, label + '의 장소(세트 스튜디오 무대)가 정해지지 않았어요. 스토리 화면에서 장면 장소를 고르면 이어서 진행돼요.');
+    // Where it is shot: a set of the Set studio. Without one the flow waits on the bar with the sets there are to choose from
+    // (and the Set studio to make one); choosing one goes on from here.
+    if (!current.place?.setId) { const sets = await places();
+      await set(id, { busy: false, step: '', needPlace: true, sets: sets.map(row => ({ setId: row.setId, name: row.name, cameras: row.cameras.length })), say: label + '을(를) 찍을 세트를 골라 주세요.' + (sets.length ? '' : ' 세트 스튜디오에 무대 사진이 있는 세트가 아직 없어요.') });
+      return; }
+    await set(id, { needPlace: false });
     if (!current.cuts?.length) { await set(id, { step: label + ' 연출(컷)을 쓰는 중' });
       current = (await askStory(now.storyId, { scope: 'direction', sceneId: current.id, text: '', people: await people(), places: await places(), ai: aiOf(now) }, '연출 쓰기')).story.episodes.flatMap(ep => ep.scenes).find(sc => sc.id === next.sc.id); }
-    await set(id, { busy: false, step: '', stage: 'making' });
+    // The direction on the canvas at once, a card a cut: what happens, what it must show, the shot (the making fills the rest).
+    const cards = await canvas.direction(id, now.storyId, current.id, label);
+    await set(id, { busy: false, step: '', stage: 'making', directionCards: cards });
     await make(id);
   }
 
@@ -129,6 +136,13 @@ export function createDramaFlow({ think, stories, production, canvas, people, pl
     if (what === 'more') { work(id, () => offer(id, { count: 3 })); return { ok: true }; }
     if (what === 'note') { const note = words(body.text, 1500); if (!note) throw fail(400, 'AI에게 할 말을 적어 주세요.'); work(id, () => offer(id, { note })); return { ok: true }; }
     if (what === 'pick') { const no = Number(body.no); work(id, () => bible(id, no)); return { ok: true }; }
+    // The set a scene is shot in, chosen on the bar: written into the story (the scene's place, and a stage of the story).
+    if (what === 'place') { const setId = String(body.setId || ''), pick = (now.sets || []).find(row => row.setId === setId); if (!pick || !now.storyId || !now.sceneId) throw fail(400, '목록에 있는 세트를 골라 주세요.');
+      work(id, async () => { const written = await story('GET', '/' + now.storyId);
+        const episodes = written.episodes.map(ep => ({ ...ep, scenes: ep.scenes.map(sc => sc.id === now.sceneId ? { ...sc, place: { setId, cameras: [] } } : sc) }));
+        const stages = written.stages.some(row => row.setId === setId) ? written.stages : [...written.stages, { name: pick.name, setId, note: '' }];
+        await story('POST', '/' + now.storyId, { set: { episodes, stages } }); await scene(id); });
+      return { ok: true }; }
     if (what === 'again') { // the step that stopped, once more
       if (now.stage === 'candidates') work(id, () => offer(id)); else if (now.stage === 'bible' && now.picked) work(id, () => bible(id, now.picked)); else if (now.stage === 'scene') work(id, () => scene(id)); else if (now.stage === 'making') work(id, () => make(id));
       return { ok: true }; }

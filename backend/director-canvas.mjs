@@ -521,6 +521,31 @@ const cardHeight = node => node.mh && !(node.kind === 'audio' && node.mode === '
 const ASIDE_GROUP = /^(?:보류|Set aside)$/i;
 // Arranging moves cards; it does not change what a stage the person approved holds that counts. A stage approved as it stood
 // stays approved when all that left it is set aside or became an earlier take of what replaced it.
+// The drama preset's canvas (drama-flow.mjs) in rows, top to bottom: the story candidates, the bible and the scene outfits,
+// then a column a cut — its direction, its shooting plan, its camera's clay first frame, its first picture (and what that is
+// drawn from), its video — and the joining card. Cards are put back in their row each time something is added, so what the
+// making adds never lands on top of what is there.
+export function arrangeDrama(board) {
+  const live = board.nodes.filter(node => !board.results?.[node.id]?.earlier), cut = node => Number(/^C(\d{1,3}) · /.exec(node.title || '')?.[1] || 0);
+  const tall = node => node.mh || (node.kind === 'text' ? 560 : node.kind === 'video' ? 300 : node.kind === 'character' ? 420 : 300);
+  const rows = [
+    { pick: node => /^후보 \d+ · /.test(node.title || ''), x: node => (Number(/^후보 (\d+)/.exec(node.title)[1]) - 1) * 440 },
+    { pick: node => /^(?:스토리 바이블|의상) · /.test(node.title || ''), x: (node, i) => i * 440 },
+    { pick: node => node.kind === 'text' && cut(node) && / · 연출$/.test(node.title), x: node => (cut(node) - 1) * 440 },
+    { pick: node => node.kind === 'text' && cut(node) && / · 촬영 계획$/.test(node.title), x: node => (cut(node) - 1) * 440 },
+    { pick: node => node.kind === 'image' && cut(node) && / · 카메라 첫 장면/.test(node.title), x: node => (cut(node) - 1) * 440 },
+    { pick: node => node.kind === 'image' && cut(node) && / · 첫 장면$/.test(node.title), x: node => (cut(node) - 1) * 440 },
+    { pick: node => node.kind === 'video' && node.mode !== 'join' && cut(node), x: node => (cut(node) - 1) * 440 },
+    { pick: node => node.kind === 'video' && node.mode === 'join', x: () => 0 }];
+  let y = 200;
+  for (const row of rows) { const cards = live.filter(row.pick); if (!cards.length) continue;
+    cards.sort((a, b) => (cut(a) - cut(b)) || String(a.title).localeCompare(String(b.title))).forEach((node, i) => { node.x = row.x(node, i); node.y = y; });
+    y += Math.max(...cards.map(tall)) + 140; }
+  // What a cut's first picture is drawn from (the room's stage picture, the people) stands beside it, to the right of the cuts.
+  const right = Math.max(0, ...live.filter(node => cut(node)).map(node => node.x)) + 520;
+  for (const node of live.filter(node => node.kind === 'image' && cut(node) && / · 방 모습 · /.test(node.title))) { node.x = right; node.y = 200 + (cut(node) - 1) * 360; }
+  return board;
+}
 export function arrangeCanvasShorts(board) {
   const fresh = (board.groups || []).filter(group => group.approved && group.approved.key === canvasGroupKey(board, group)).map(group => ({ group, ids: [...group.nodeIds] }));
   arrangeShorts(board);
@@ -893,13 +918,15 @@ export async function createDirectorCanvas({ blenderHouse = null, lipsync = null
         await stories.sceneOn(row.storyId, row.sceneId, board.id).catch(() => {}); boardId = board.id; }
       const here = owned(boardId), top = here.nodes.length ? Math.max(...here.nodes.map(node => node.y + 600)) + 200 : 0, brief = stories.sceneBrief(row.storyId, row.sceneId), cutsOf = brief.scene.cuts || [];
       const ops = [];
-      for (const [i, cut] of row.cuts.entries()) { if (cut.cardId && here.nodes.some(node => node.id === cut.cardId)) continue; const x = i * 440, said = cutsOf.find(c => c.cut === cut.no);
-        ops.push({ op: 'add', ref: 'd' + cut.no, kind: 'text', title: ('C' + cut.no + ' · 연출 · ' + cut.title).slice(0, 120), text: [cut.text, said?.intent ? '보여 줄 것 · ' + said.intent : '', said?.shot ? '샷 · ' + said.shot : ''].filter(Boolean).join('\n\n'), x, y: top },
-          { op: 'add', ref: 'p' + cut.no, kind: 'text', title: ('C' + cut.no + ' · 촬영 계획').slice(0, 120), text: planWords(row, cut) + '\n\n(촬영하면 카메라 첫 장면이 아래에 붙어요)', x, y: top + 520 },
-          { op: 'add', ref: 'c' + cut.no, kind: 'video', title: ('C' + cut.no + ' · ' + cut.title).slice(0, 120), ratio: '3:2', prompt: cut.text.slice(0, 1500), x, y: top + 1400 }); }
+      for (const [i, cut] of row.cuts.entries()) { if (cut.cardId && here.nodes.some(node => node.id === cut.cardId)) continue; const said = cutsOf.find(c => c.cut === cut.no);
+        // (The drama preset has put the cut's direction card down already: the plan and the video go right under it.)
+        const shown = here.nodes.find(node => node.kind === 'text' && node.title === 'C' + cut.no + ' · 연출'), x = shown ? shown.x : i * 440, y0 = shown ? shown.y : top;
+        if (!shown) ops.push({ op: 'add', ref: 'd' + cut.no, kind: 'text', title: ('C' + cut.no + ' · 연출').slice(0, 120), text: [cut.text, said?.intent ? '보여 줄 것 · ' + said.intent : '', said?.shot ? '샷 · ' + said.shot : ''].filter(Boolean).join('\n\n'), x, y: y0 });
+        ops.push({ op: 'add', ref: 'p' + cut.no, kind: 'text', title: ('C' + cut.no + ' · 촬영 계획').slice(0, 120), text: planWords(row, cut) + '\n\n(촬영하면 카메라 첫 장면이 아래에 붙어요)', x, y: y0 + 560 },
+          { op: 'add', ref: 'c' + cut.no, kind: 'video', title: ('C' + cut.no + ' · ' + cut.title).slice(0, 120), ratio: '3:2', prompt: cut.text.slice(0, 1500), x, y: y0 + 1460 }); }
       const hasJoin = row.joinId && here.nodes.some(node => node.id === row.joinId);
-      if (!hasJoin) ops.push({ op: 'add', ref: 'join', kind: 'video', mode: 'join', title: '장면 이어 붙이기', ratio: '3:2', x: 0, y: top + 1900, from: row.cuts.filter(cut => !cut.cardId).map(cut => 'c' + cut.no) });
-      if (row.cuts.some(cut => !cut.cardId)) ops.push({ op: 'group', name: '연출', ids: row.cuts.filter(cut => !cut.cardId).map(cut => 'd' + cut.no) });
+      if (!hasJoin) ops.push({ op: 'add', ref: 'join', kind: 'video', mode: 'join', title: '장면 이어 붙이기', ratio: '3:2', x: 0, y: Math.max(top, ...row.cuts.map(cut => (here.nodes.find(node => node.title === 'C' + cut.no + ' · 연출')?.y ?? top))) + 2000, from: row.cuts.filter(cut => !cut.cardId).map(cut => 'c' + cut.no) });
+      const fresh = row.cuts.filter(cut => !cut.cardId && ops.some(op => op.ref === 'd' + cut.no)); if (fresh.length) ops.push({ op: 'group', name: '연출', ids: fresh.map(cut => 'd' + cut.no) });
       const refs = ops.length ? (await apply(boardId, { revision: owned(boardId).revision, ops })).refs || {} : {};
       return { boardId, joinId: hasJoin ? row.joinId : refs.join, cards: Object.fromEntries(row.cuts.map(cut => [cut.no, cut.cardId || refs['c' + cut.no]])), plans: Object.fromEntries(row.cuts.map(cut => [cut.no, cut.planId || refs['p' + cut.no]])) };
     },
@@ -938,7 +965,9 @@ export async function createDirectorCanvas({ blenderHouse = null, lipsync = null
       if (view) frame.view = view;
       const turn = c => frame.view ? Math.abs(((c.heading - frame.view.heading) % 360 + 540) % 360 - 180) + Math.hypot(c.location[0] - frame.view.at[0], c.location[1] - frame.view.at[1]) * 8 : 0;
       const room = cams.sort((a, b) => turn(a) - turn(b))[0];
-      const people = typeof ai?.characters === 'function' ? await ai.characters().catch(() => []) : [], x = card.x + 460, ops = [{ op: 'add', ref: 'f', kind: 'image', title: 'C' + cut.no + ' · 카메라 첫 장면 (회색 세트)', ratio: '3:2', fileId: file.fileId, x, y: card.y - 900 }], from = ['f'];
+      // (The shooting plan has put this frame on the canvas already: that card is used, not a second one.)
+      const framed = owned(row.boardId).nodes.find(node => node.kind === 'image' && node.title === 'C' + cut.no + ' · 카메라 첫 장면 (회색 세트)' && !owned(row.boardId).results?.[node.id]?.earlier);
+      const people = typeof ai?.characters === 'function' ? await ai.characters().catch(() => []) : [], x = card.x + 460, ops = framed ? [] : [{ op: 'add', ref: 'f', kind: 'image', title: 'C' + cut.no + ' · 카메라 첫 장면 (회색 세트)', ratio: '3:2', fileId: file.fileId, x, y: card.y - 900 }], from = [framed ? framed.id : 'f'];
       if (room) { ops.push({ op: 'add', ref: 'r', kind: 'image', title: 'C' + cut.no + ' · 방 모습 · ' + room.name, ratio: '3:2', assetId: room.pictureAssetId, x: x + 440, y: card.y - 900 }); from.push('r'); }
       const shown = [cut.spec.characterId, cut.spec.partner?.characterId].filter(Boolean).filter(id => !frame.seen || (id === cut.spec.characterId ? frame.seen.walker : frame.seen.partner) || cut.lines?.some(l => l.who === id));
       for (const [i, id] of shown.entries()) {
@@ -967,8 +996,16 @@ export async function createDirectorCanvas({ blenderHouse = null, lipsync = null
   const drama = production ? createDramaFlow({ think: (...args) => ai.think(...args), stories, production: { create: async body => (await production.handle({ method: 'POST', path: '/api/canvas/productions', body })).data },
     people: async () => { const list = typeof ai?.characters === 'function' ? await ai.characters().catch(() => []) : []; return list.map(row => ({ id: row.characterId, name: row.name })); },
     places: async () => { try { const items = ((await blenderHouse({ path: '/api/blender-houses', method: 'GET', body: {}, query: new URLSearchParams({ view: 'library' }) })).data.items || []).filter(row => row.kind === 'place' && row.state === 'ready');
-      const out = []; for (const row of items) { const st = (await blenderHouse({ path: '/api/blender-houses/' + row.id + '/stage', method: 'GET', body: {}, query: new URLSearchParams() }).catch(() => null))?.data; if (st?.cameras?.length) out.push({ setId: row.id, name: row.name, cameras: st.cameras.map(c => c.name) }); } return out; } catch { return []; } },
+      const out = []; for (const row of items) { const st = (await blenderHouse({ path: '/api/blender-houses/' + row.id + '/stage', method: 'GET', body: {}, query: new URLSearchParams() }).catch(() => null))?.data; if (st?.cameras?.length) out.push({ setId: row.id, name: row.name, cameras: st.cameras.map(c => c.name), from: st.cameras.map(c => c.setId).filter(id => id && id !== row.id) }); }
+      // (A newer version of a place lists the cameras of the versions it was made from: only the newest is offered, as on the Stories screen.)
+      const older = new Set(out.flatMap(row => row.from)); return out.filter(row => !older.has(row.setId)).map(({ from, ...row }) => row); } catch { return []; } },
     canvas: { owned, update, apply: (id, body) => apply(id, { revision: owned(id).revision, ...body }),
+      // The scene's direction as cards in "연출", below everything on the canvas; their numbers by cut.
+      direction: async (id, storyId, sceneId, label) => { const brief = stories.sceneBrief(storyId, sceneId), here = owned(id), cuts = brief.scene.cuts || [];
+        const top = here.nodes.length ? Math.max(...here.nodes.map(node => node.y + (node.mh || 640))) + 220 : 0;
+        const ops = cuts.map((cut, i) => ({ op: 'add', ref: 'd' + cut.cut, kind: 'text', title: ('C' + cut.cut + ' · 연출').slice(0, 120), text: [cut.text, cut.intent ? '보여 줄 것 · ' + cut.intent : '', cut.shot ? '샷 · ' + cut.shot : '', cut.secs ? '길이 · 약 ' + cut.secs + '초' : ''].filter(Boolean).join('\n\n'), x: i * 440, y: top }));
+        if (!ops.length) return {}; ops.push({ op: 'group', name: '연출 · ' + label, ids: cuts.map(cut => 'd' + cut.cut) });
+        const refs = (await apply(id, { revision: owned(id).revision, ops })).refs || {}; return Object.fromEntries(cuts.map(cut => [cut.cut, refs['d' + cut.cut]])); },
       tie: async (id, storyId, sceneId) => { await update(id, board => { board.story = { storyId, sceneId }; }); await stories.sceneOn(storyId, sceneId, id).catch(() => {}); } } }) : null;
   const state = board => ({ active: active?.boardId === board.id ? { nodeId: active.nodeId, startedAt: active.startedAt } : null, queued: queue.filter(job => job.boardId === board.id).map(job => job.nodeId) });
   // What a canvas can hold is told with it, so a screen can say how full it is long before it is.
@@ -1165,7 +1202,7 @@ export async function createDirectorCanvas({ blenderHouse = null, lipsync = null
           // stopped holds nothing, and its card goes.
           if (now?.status === 'done') next.results[earlier.id] = { ...now, earlier: true };
           else { delete next.results[earlier.id]; next.nodes = next.nodes.filter(item => item.id !== earlier.id); next.wires = next.wires.filter(wire => wire.from !== earlier.id && wire.to !== earlier.id); for (const group of next.groups) group.nodeIds = group.nodeIds.filter(id => id !== earlier.id); }
-          if (['shorts', 'drama', 'film'].includes(next.preset?.id)) arrangeCanvasShorts(next); }
+          if ((['shorts', 'drama', 'film'].includes(next.preset?.id) && next.preset?.flow !== 'stages')) arrangeCanvasShorts(next); else if (next.preset?.flow === 'stages') arrangeDrama(next); }
         else if (op.op === 'group') { const nodeIds = (Array.isArray(op.ids) ? op.ids : []).map(key => find(index, key).id); if (nodeIds.length < 1) throw step(index, 'a group holds at least one card.'); const name = words(op.name, 120), same = next.groups.find(row => row.name === name);
           // (A group of the name there is already takes the cards in: two boxes of one name were two "장소" on one board.)
           if (same) same.nodeIds = [...new Set([...same.nodeIds, ...nodeIds])]; else next.groups.push({ id: randomUUID(), name, nodeIds }); }
@@ -1200,9 +1237,9 @@ export async function createDirectorCanvas({ blenderHouse = null, lipsync = null
       if (body.ops.some(op => op.op === 'add' && op.kind === 'video' && Number.isFinite(op.at) || op.op === 'set' && plain(op.fields) && op.fields.at !== undefined || op.op === 'arrange')) arrangeCanvasSongs(next);
       // A drama made from a story scene carries the bible's own words under each cut of its cut list, and says which of the scene's
       // flow lines no cut takes: what the person approves is held against what the story says, not only against what the AI wrote.
-      if (next.preset?.id === 'drama' && next.story) { try { const brief = stories.sceneBrief(next.story.storyId, next.story.sceneId); canvasQuoteFlows(next, brief.scene.cuts?.length ? brief.scene.cuts : brief.scene.flow || []); } catch { /* no story to quote */ } }
+      if (next.preset?.id === 'drama' && next.preset?.flow !== 'stages' && next.story) { try { const brief = stories.sceneBrief(next.story.storyId, next.story.sceneId); canvasQuoteFlows(next, brief.scene.cuts?.length ? brief.scene.cuts : brief.scene.flow || []); } catch { /* no story to quote */ } }
       // A short keeps its columns in order after every change.
-      if (['shorts', 'drama', 'film'].includes(next.preset?.id)) arrangeCanvasShorts(next);
+      if ((['shorts', 'drama', 'film'].includes(next.preset?.id) && next.preset?.flow !== 'stages')) arrangeCanvasShorts(next); else if (next.preset?.flow === 'stages') arrangeDrama(next);
       // A film's joining card takes its sound from the ambience cards and the song that say which cuts they lie under.
       if (['film', 'drama', 'shorts'].includes(next.preset?.id)) fillCanvasSound(next);
       // A music video keeps its columns too: what is added (a place, a saved place, a singer) goes into its column and group at once,
@@ -2566,14 +2603,14 @@ export async function createDirectorCanvas({ blenderHouse = null, lipsync = null
           delete copy.fileId; delete copy.touch; delete copy.assetId; delete copy.size; [copy.x, copy.y] = clearSpot(next.nodes, node.x, node.y + cardHeight(node) + 40, node.w, cardHeight(node)); next.nodes.push(copy);
           for (const wire of next.wires.filter(row => row.to === node.id)) next.wires.push({ id: randomUUID(), from: wire.from, to: copy.id });
           const group = next.groups.find(row => row.nodeIds.includes(node.id)); if (group) group.nodeIds.push(copy.id);
-          next.results[copy.id] = { ...old, earlier: true }; againCopy = copy.id; if (typeof node.touch === 'string' && node.kind === 'image') touchFrom = copy.id; if (['shorts', 'drama', 'film'].includes(next.preset?.id)) arrangeCanvasShorts(next); next.layoutRevision += 1; }
+          next.results[copy.id] = { ...old, earlier: true }; againCopy = copy.id; if (typeof node.touch === 'string' && node.kind === 'image') touchFrom = copy.id; if ((['shorts', 'drama', 'film'].includes(next.preset?.id) && next.preset?.flow !== 'stages')) arrangeCanvasShorts(next); else if (next.preset?.flow === 'stages') arrangeDrama(next); next.layoutRevision += 1; }
         delete next.results[nodeId]; }); }
     // Making again never replaces what was made: the new one is its own card just below, fed by the same cards.
     else if (owned(id).results[nodeId]?.status === 'done') await update(id, next => { if (next.nodes.length >= LIMITS.nodes) throw fail(409, FULL, 'canvas_full'); const node = next.nodes.find(row => row.id === nodeId), copy = { ...clone(node), id: randomUUID(), title: earlierTakeTitle(next, node) };
       delete copy.fileId; delete copy.assetId; delete copy.size; [copy.x, copy.y] = clearSpot(next.nodes, node.x, node.y + cardHeight(node) + 40, node.w, cardHeight(node)); next.nodes.push(copy);
       for (const wire of next.wires.filter(row => row.to === node.id)) next.wires.push({ id: randomUUID(), from: wire.from, to: copy.id });
       const group = next.groups.find(row => row.nodeIds.includes(node.id)); if (group) group.nodeIds.push(copy.id);
-      if (['shorts', 'drama', 'film'].includes(next.preset?.id)) arrangeCanvasShorts(next); next.layoutRevision += 1; nodeId = copy.id; });
+      if ((['shorts', 'drama', 'film'].includes(next.preset?.id) && next.preset?.flow !== 'stages')) arrangeCanvasShorts(next); else if (next.preset?.flow === 'stages') arrangeDrama(next); next.layoutRevision += 1; nodeId = copy.id; });
     // "touch" is for this making only: the card's next remake draws its people again unless it is asked for again.
     const touch = owned(id).nodes.find(row => row.id === nodeId)?.touch, touchAt = owned(id).nodes.find(row => row.id === nodeId)?.touchAt;
     const takes = plain(body) && body.quick === true ? { quick: true, ...(Number.isInteger(body.more) && body.more > 0 ? { more: Math.min(body.more, 7) } : {}) } : {};

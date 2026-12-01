@@ -741,21 +741,24 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
   // The drama preset's bar (backend/drama-flow.mjs): where the scene is, from the idea to the joined scene, and what the person
   // can do now — pick a story, ask for new ones, tell the AI what they think, see the bible, stop or go on.
   const DRAMA_CHIPS = ['candidates', 'bible', 'scene', 'making', 'done'];
-  let dramaProd = null, dramaProdAt = 0;
+  let dramaProd = null, dramaProdAt = 0, dramaTick = null;
   function paintDrama(bar) {
     const d = s.board.drama; bar.hidden = false; bar.classList.add('is-drama');
     if (d.productionId && Date.now() - dramaProdAt > 4000) { dramaProdAt = Date.now(); void request('/api/canvas/productions/' + encodeURIComponent(d.productionId)).then(row => { dramaProd = row; paintSteps(); }).catch(() => {}); }
     const prod = dramaProd?.id === d.productionId ? dramaProd : null, stage = prod?.state === 'done' ? 'done' : d.stage, at = DRAMA_CHIPS.indexOf(stage);
+    // (While the making or a step runs, the bar looks again every few seconds: nothing else may change on the canvas meanwhile.)
+    clearTimeout(dramaTick); if (d.busy || d.productionId && !['done', 'failed'].includes(prod?.state)) dramaTick = setTimeout(() => { if (host && s.board?.drama) paintSteps(); }, 5000);
     const chips = DRAMA_CHIPS.map((key, i) => `${i ? '<span class="dc-step-sep" aria-hidden="true">›</span>' : ''}<span class="dc-step${i < at ? ' is-done' : ''}${i === at ? ' is-now' : ''}">${esc(tr('drama_' + key))}</span>`).join('');
     const done = prod ? prod.cuts.filter(c => c.status === 'done').length : 0;
     const what = d.error ? `<span class="dc-step-what is-bad">${esc(d.error)}</span>` : d.busy || d.step ? `<span class="dc-step-what is-busy">${esc(d.step || tr('dramaWorking'))}</span>`
       : prod ? `<span class="dc-step-what${prod.state === 'failed' || prod.state === 'blocked' ? ' is-bad' : ''}">${esc(prod.error || prod.step || tr('dramaProd_' + prod.state))}${prod.cuts.length ? ' · ' + esc(tr('dramaCuts', { done, n: prod.cuts.length })) : ''}</span>`
-      : d.stage === 'candidates' && d.candidates?.length ? `<span class="dc-step-what">${esc(d.say || tr('dramaPickHint'))}</span>` : '';
+      : d.stage === 'candidates' && d.candidates?.length || d.needPlace ? `<span class="dc-step-what">${esc(d.say || tr('dramaPickHint'))}</span>` : '';
     const acts = [];
     if (d.stage === 'candidates' && !d.busy && d.candidates?.length) {
       for (const c of d.candidates) acts.push(button('drama-pick', tr('dramaPick', { n: c.no }), { value: String(c.no), title: c.title, cls: 'is-primary' }));
       acts.push(button('drama-more', tr('dramaMore')));
       acts.push(`<span class="dc-drama-note"><input type="text" maxlength="1500" data-dc-drama-note placeholder="${esc(tr('dramaNoteHint'))}">${button('drama-note', tr('dramaNote'))}</span>`); }
+    if (d.needPlace && !d.busy) { for (const set of d.sets || []) acts.push(button('drama-place', tr('dramaPlace', { name: set.name }), { value: set.setId, cls: 'is-primary' })); acts.push(button('drama-studio', tr('dramaStudio'))); }
     if (d.error && !d.busy) acts.push(button('drama-again', tr('dramaAgain'), { cls: 'is-primary' }));
     if (prod?.state === 'making') acts.push(button('drama-stop', tr('dramaStop')));
     if (prod && ['stopped', 'failed'].includes(prod.state)) acts.push(button('drama-go', tr('dramaGo'), { cls: 'is-primary' }));
@@ -1265,8 +1268,9 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
       return paint(true); }
     if (name.startsWith('drama-') && s.board?.drama) {
       if (name === 'drama-bible') { globalThis.location.hash = '#director/stories?story=' + encodeURIComponent(s.board.drama.storyId); return; }
+      if (name === 'drama-studio') { globalThis.location.hash = '#director/blender'; return; }
       if (name === 'drama-stop' || name === 'drama-go') { dramaProd = await request('/api/canvas/productions/' + encodeURIComponent(s.board.drama.productionId) + '/' + (name === 'drama-stop' ? 'stop' : 'go'), {}).catch(error => { report(error); return dramaProd; }); paintSteps(); return; }
-      const body = name === 'drama-pick' ? { do: 'pick', no: Number(value) } : name === 'drama-more' ? { do: 'more' } : name === 'drama-again' ? { do: 'again' } : null;
+      const body = name === 'drama-pick' ? { do: 'pick', no: Number(value) } : name === 'drama-place' ? { do: 'place', setId: value } : name === 'drama-more' ? { do: 'more' } : name === 'drama-again' ? { do: 'again' } : null;
       const note = host.querySelector('[data-dc-drama-note]')?.value.trim() || '';
       if (name === 'drama-note' && !note) { host.querySelector('[data-dc-drama-note]')?.focus(); return; }
       globalThis.document.activeElement?.blur?.(); await request(base() + '/drama', body || { do: 'note', text: note }).catch(report); await reloadBoard(); paintSteps(); return; }
