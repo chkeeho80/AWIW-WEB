@@ -11,7 +11,7 @@
 // - a close camera carries the path itself, and a pillar there hides the framing, so close-ups use
 //   the empty set and the room map (test F);
 // - models are released before each generation, otherwise a second run slows down step by step.
-import {mkdir, readFile, writeFile, rm, mkdtemp} from 'node:fs/promises';
+import {mkdir, readFile, writeFile, rm, mkdtemp, rename} from 'node:fs/promises';
 import {join} from 'node:path';
 import {randomUUID, randomInt} from 'node:crypto';
 import {takeFrames} from './blender-actors.mjs';
@@ -268,7 +268,10 @@ export function createRealizer({directory, self, ffmpegPath, run, gpu = null, vi
   const saveRecord = (id, record) => (writing = writing.then(async () => {
     const all = await readRecords(id), at = all.findIndex(r => r.id === record.id);
     if (at >= 0) all[at] = {...all[at], ...record}; else all.unshift(record);
-    await writeFile(recordsPath(id), JSON.stringify(all.slice(0, 40), null, 1));
+    // Written whole and then put in place: a reader in the middle of a write read no records at all, and a scene production
+    // took its running realization for lost (the towel scene's C1, 2026-12-01).
+    const temp = recordsPath(id) + '.' + randomUUID().slice(0, 8) + '.tmp';
+    await writeFile(temp, JSON.stringify(all.slice(0, 40), null, 1)); await rename(temp, recordsPath(id));
   }));
 
   async function environment(requested) {

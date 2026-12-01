@@ -307,7 +307,10 @@ export function createSceneProduction({ directory, onActivity = () => {}, think,
     }
     for (let i = 0; ; i += 1) {
       const rec = ((await house('/' + cut.takeId + '/realize')).data.records || []).find(r => r.id === cut.recordId);
-      if (!rec || ['failed', 'missing'].includes(rec.status)) { cut.recordId = ''; throw fail(502, 'C' + cut.no + ' 실사화 실패: ' + (rec?.error || '기록이 없어요')); }
+      // (A record not there is looked for again a few times before the realization counts as lost: it may be being written.)
+      if (!rec) { cut.missing = (cut.missing || 0) + 1; if (cut.missing < 6) { await wait(5000); continue; } }
+      else cut.missing = 0;
+      if (!rec || ['failed', 'missing'].includes(rec.status)) { cut.recordId = ''; cut.missing = 0; throw fail(502, 'C' + cut.no + ' 실사화 실패: ' + (rec?.error || '기록이 없어요')); }
       if (rec.status === 'done' && rec.assetId) { cut.assetId = rec.assetId; break; }
       await step('realizing', '실사화', Number.isFinite(rec.progress?.percent) ? rec.progress.percent : null);
       if (i > 720) throw fail(504, 'C' + cut.no + ' 실사화가 너무 오래 걸려요.'); await wait(5000);
@@ -368,8 +371,15 @@ export function createSceneProduction({ directory, onActivity = () => {}, think,
     for (const cut of row.cuts) {
       if (rows.get(row.id)?.stopAsked) break;
       if (cut.status === 'done' || only && cut.no !== only) continue;
-      try { await makeCut(row, cut); }
-      catch (error) { cut.status = 'failed'; cut.error = String(error?.message || error).slice(0, 400); log(row, cut.error); await save(row); await canvas.mark(row.boardId, cut.cardId, { status: 'failed', error: cut.error }).catch(() => {}); }
+      // A cut that fails is made once more; failing again, the making STOPS there: the cuts after it go on from it (where
+      // everyone is, the room), so they are never made past a missing one (the towel scene's C1, 2026-12-01).
+      let error = null;
+      for (let attempt = 0; attempt < 2; attempt += 1) {
+        try { await makeCut(row, cut); error = null; break; }
+        catch (caught) { error = caught; log(row, String(caught?.message || caught).slice(0, 400) + (attempt ? '' : ' → 한 번 더 시도')); if (rows.get(row.id)?.stopAsked) break; }
+      }
+      if (error) { cut.status = 'failed'; cut.error = String(error?.message || error).slice(0, 400); await save(row); await canvas.mark(row.boardId, cut.cardId, { status: 'failed', error: cut.error }).catch(() => {});
+        row.stopAsked = false; row.state = 'stopped'; row.step = ''; row.error = 'C' + cut.no + '이(가) 두 번 실패해서 여기서 멈췄어요: ' + cut.error; log(row, row.error); await save(row); return; }
     }
     if (row.stopAsked) { row.stopAsked = false; row.state = 'stopped'; row.step = ''; await save(row); return; }
     const failed = row.cuts.filter(c => c.status !== 'done');
