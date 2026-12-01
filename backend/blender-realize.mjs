@@ -333,7 +333,9 @@ export function createRealizer({directory, self, ffmpegPath, run, gpu = null, vi
       const signal = controller.signal;
       try {
         // 1. The take's camera as the blocking reference (in clay when the room comes from a place picture).
-        const reference = room ? (await places.clay(row.id, 'wide', signal)).guide : await ensure(row.id, camera === 'close' ? 'plate' : 'guide', camera, signal);
+        const reference = room ? (await places.clay(row.id, 'wide', signal)).guide : await ensure(row.id, camera === 'close' || body.nobody === true ? 'plate' : 'guide', camera, signal);
+        // (A cut with nobody in it is guided by the empty room (the plate, no stand-ins): a gray stand-in at the edge of a guide
+        // stayed a gray figure in an empty room, towel C1 2026-12-01.)
         // ComfyUI starts again with the app server: a realization asked meanwhile waits for it instead of failing (2026-11-29).
         await saveRecord(row.id, {id: record.id, step: 'sources'}); await comfyReady(env, signal);
         // A directed camera: its pillar guide, each person's pictures, and the room from the place picture of the set.
