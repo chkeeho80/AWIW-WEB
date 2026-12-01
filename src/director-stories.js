@@ -62,7 +62,9 @@ export function createDirectorStories({ escapeHtml = fallbackEscape, toast = () 
       if (!s.people.size) await loadPeople();
       if (id) { void loadSets(); s.story = await request('/api/canvas/stories/' + encodeURIComponent(id)); s.common = (await request('/api/canvas/stories/common-rules').catch(() => null))?.rules || []; for (const row of s.story.cast) void anglesOf(row.characterId);
         if (!s.boards.length) s.boards = (await request('/api/canvas/boards').catch(() => ({ items: [] }))).items || []; }
-      else { s.story = null; const data = await request('/api/canvas/stories'); s.items = data.items || []; s.trash = data.trash || []; }
+      // (The list's covers are the stories' stage pictures: the sets are read before it is shown, so the covers are the same on a
+      // fresh load and on coming back from a story — they showed faces first, stage pictures after a story had been opened.)
+      else { s.story = null; const [data] = await Promise.all([request('/api/canvas/stories'), s.sets?.size ? null : loadSets().catch(() => {})]); s.items = data.items || []; s.trash = data.trash || []; }
     } catch (error) { if (mine === epoch) s.error = error.message || tr('error'); }
     if (mine === epoch) { s.loading = false; paint(); if (s.story) { void loadAis().then(() => { if (mine === epoch) paintAskBoxes(); }); watch(thinking(s.story) ? 3000 : 8000); if (s.scene) void loadProd(s.scene); } }
   }
