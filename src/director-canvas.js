@@ -756,7 +756,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
   // The cuts as a gauge: one block a cut (made, with a problem, failed, being made — filled as far as its steps have come).
   const CUT_PHASE = { shooting: 0.15, picture: 0.35, realizing: 0.45 };
   function dramaGauge(prod) {
-    const share = c => c.status === 'done' || c.status === 'failed' ? 1 : CUT_PHASE[c.status] === undefined ? 0 : c.status === 'realizing' && c.stepText !== '결과 검사' ? CUT_PHASE.realizing + 0.45 * (Number.isFinite(c.percent) ? c.percent : 0) / 100 : c.stepText === '결과 검사' ? 0.95 : CUT_PHASE[c.status];
+    const share = c => c.status === 'done' ? 1 : c.status === 'failed' ? 0 : CUT_PHASE[c.status] === undefined ? 0 : c.status === 'realizing' && c.stepText !== '결과 검사' ? CUT_PHASE.realizing + 0.45 * (Number.isFinite(c.percent) ? c.percent : 0) / 100 : c.stepText === '결과 검사' ? 0.95 : CUT_PHASE[c.status];
     const all = Math.round(prod.cuts.reduce((sum, c) => sum + share(c), 0) / prod.cuts.length * 100);
     const block = c => { const kind = c.status === 'done' ? (c.check?.ok === false ? 'is-flawed' : 'is-done') : c.status === 'failed' ? 'is-failed' : CUT_PHASE[c.status] !== undefined ? 'is-now' : '';
       return `<i class="dc-gauge-cut ${kind}" title="${esc('C' + c.no + ' · ' + (c.title || '') + ' · ' + (c.status === 'done' && c.check?.ok === false ? tr('gaugeFlawed') : c.stepText && CUT_PHASE[c.status] !== undefined ? c.stepText : tr('gauge_' + (['done', 'failed'].includes(c.status) ? c.status : 'waiting'))))}"><b style="width:${Math.round(share(c) * 100)}%"></b></i>`; };

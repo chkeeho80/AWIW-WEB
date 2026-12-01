@@ -54,7 +54,7 @@ export function createSceneProduction({ directory, onActivity = () => {}, think,
   // have come (a cut counts by its steps: shoot, first picture, the video's percent, the check). Said when anything changed,
   // at most every 1.5 s while the same step goes on.
   const PHASE = { shooting: 0.15, picture: 0.35, realizing: 0.45 };
-  const share = c => ['done', 'failed'].includes(c.status) ? 1 : PHASE[c.status] === undefined ? 0 : c.stepText === '결과 검사' ? 0.95 : c.status === 'realizing' ? PHASE.realizing + 0.45 * (Number.isFinite(c.percent) ? c.percent : 0) / 100 : PHASE[c.status];
+  const share = c => c.status === 'done' ? 1 : c.status === 'failed' ? 0 : PHASE[c.status] === undefined ? 0 : c.stepText === '결과 검사' ? 0.95 : c.status === 'realizing' ? PHASE.realizing + 0.45 * (Number.isFinite(c.percent) ? c.percent : 0) / 100 : PHASE[c.status];
   let told = { key: '', at: 0 };
   function tell(row) {
     const live = running === row.id, state = live ? 'running' : { done: 'complete', failed: 'failed', blocked: 'failed', stopped: 'canceled' }[row.state] || (row.state === 'outfits' ? 'paused' : 'complete');

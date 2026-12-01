@@ -926,7 +926,7 @@ audio.dc-audio { width:100%; height:36px; cursor:auto; }
 .dc-gauge-cut b { display:block; height:100%; background:var(--dc-accent, #7fb2ff); transition:width .6s ease; }
 .dc-gauge-cut.is-done b { background:var(--dc-ok, #7fd49a); }
 .dc-gauge-cut.is-flawed b { background:#ffb36b; }
-.dc-gauge-cut.is-failed b { background:var(--dc-bad, #ff8a80); }
+.dc-gauge-cut.is-failed { background:color-mix(in srgb, var(--dc-bad, #ff8a80) 45%, transparent); }
 .dc-gauge-cut.is-now { outline:1px solid var(--dc-accent, #7fb2ff); outline-offset:1px; }
 .dc-gauge-n { font-size:12px; font-variant-numeric:tabular-nums; color:var(--dc-soft); min-width:36px; text-align:right; }
 .dc-wait-bar { display:block; width:70%; height:4px; margin-top:6px; border-radius:2px; background:rgb(255 255 255 / 18%); overflow:hidden; }
