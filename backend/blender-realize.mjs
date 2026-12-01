@@ -354,7 +354,9 @@ export function createRealizer({directory, self, ffmpegPath, run, gpu = null, vi
           const pair = pairOfShoot && partnerSeen && walkerSeen ? pairOfShoot : null;
           const [walkerSide, partnerSide] = pair ? pairSides(screens.walker_end, screens.partner_end || screens.partner_start) : [sideOf(solo ? screens.partner_end || screens.partner_start : screens.walker_end), ''];
           const faces = Boolean(outfit || partnerOutfit);
-          const ids = solo ? [partnerOutfit?.assetId || partnerPicks.full, partnerPicks.face] : pair ? [full, partnerOutfit?.assetId || partnerPicks.full, ...(faces ? [face, partnerPicks.face] : [])] : [full, face];
+          // (A cut with nobody in its frame gets no pictures of people: given them, the video put a man into an empty room —
+          // towel C1, 2026-12-01.)
+          const ids = body.nobody === true ? [] : solo ? [partnerOutfit?.assetId || partnerPicks.full, partnerPicks.face] : pair ? [full, partnerOutfit?.assetId || partnerPicks.full, ...(faces ? [face, partnerPicks.face] : [])] : [full, face];
           // The room's look: the set's stage picture seen from the side most like this camera's end (the take's kept wide picture only for a camera that stands where the wide does).
           // The room's look only: worded as not the camera (a whole-room picture given as "the room" pulled C4a into a still wide, 2026-11-30).
           // The stage picture that sees the room most like where the camera ends. (Two pictures, start and end, pulled C4a into a

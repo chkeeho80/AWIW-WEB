@@ -73,6 +73,13 @@ export function stageShot(cam, spec, { on = 'walker', size = 'chest', t = 0, wid
   return { key: { t: 0, from: { at }, look: aim.map(v => Math.round(v * 100) / 100), part: aimAt, size: Math.round(lens * 10) / 10 }, crop: [x / width, y / height, w / width, h / height], zoom: Math.round(zoom * 100) / 100, short };
 }
 
+// Who a fixed camera sees (head, chest or waist inside its frame, no wall between): for words that say nobody is there.
+// (cam: location, heading, pitch, lens; the crop of its picture the cut shows.)
+export function inView(cam, spec, { crop = [0, 0, 1, 1], width = 832, height = 544, wallBetween = null } = {}) {
+  return ['walker', 'partner'].filter(who => { const b = bodyPoints(spec, who, 0); if (!b || wallBetween?.(cam.location, b.at)) return false;
+    return [b.head, b.chest, b.waist].some(point => { const p = project(cam, width, height, point); if (!p) return false; const x = (p.u / width - crop[0]) / crop[2], y = (p.v / height - crop[1]) / crop[3]; return x > -0.02 && x < 1.02 && y > -0.02 && y < 1.02; }); });
+}
+
 // Where each person is across a crop (screen left, middle, right), for the words of the first picture.
 export function sidesIn(cam, spec, crop, { width = 832, height = 544, t = 0 } = {}) {
   const out = {};

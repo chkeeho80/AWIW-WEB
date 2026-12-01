@@ -77,11 +77,13 @@ route_table=[curve(i/64) for i in range(65)]
 # a man walking out of the bathroom walked through a shut door in the guide, so the video drew a room of its own (towel C2,
 # 2026-12-01). Only doors on the walk: every other door stays as it is.
 _doors=bpy.data.collections.get('Doors')
-if _doors and distance>.05:
+if _doors:
     for _o in _doors.all_objects:
         if _o.type!='MESH' or any(w in _o.name.lower() for w in ('frame','jamb','head','lintel')):continue
         _c=[_o.matrix_world@Vector(v) for v in _o.bound_box];_x=[v.x for v in _c];_y=[v.y for v in _c]
-        if any(min(_x)-.3<=p.x<=max(_x)+.3 and min(_y)-.3<=p.y<=max(_y)+.3 for p in route_table):
+        # (and the door of a room someone waits in, just behind it: Leo in the bathroom while its steam comes out, C1)
+        _near=lambda p,m:min(_x)-m<=p.x<=max(_x)+m and min(_y)-m<=p.y<=max(_y)+m
+        if any(_near(p,.3) for p in route_table) or _near(start,1.0) or _near(stand,1.0):
             _o.hide_render=True;_o.hide_viewport=True;print('DOOR OPEN',_o.name)
 stations=[0.]
 for a,b in zip(route_table,route_table[1:]):stations.append(stations[-1]+(b-a).length)
