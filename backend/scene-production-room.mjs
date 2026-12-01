@@ -21,7 +21,9 @@ export function roomModel(layout, plan) {
   const walls = [...(layout?.walls || []), ...(layout?.windows || [])].filter(w => Array.isArray(w.extent) && w.extent.length === 4);
   const wallAt = (x, y, m = 0) => walls.find(w => x >= w.extent[0] - m && x <= w.extent[2] + m && y >= w.extent[1] - m && y <= w.extent[3] + m) || null;
   // The first wall a straight line from a to b goes through (the line of sight of a camera, a step).
-  const wallBetween = (a, b) => { const d = hypot(a, b), n = Math.max(1, Math.ceil(d / 0.04)); for (let k = 1; k < n; k += 1) { const t = k / n, hit = wallAt(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t); if (hit) return hit; } return null; };
+  // (The first 0.2 m from the eye are not looked at: a stage camera may stand right on a wall's line, where its real picture was
+  // taken — camera A of Leo's home stands on the bedroom wall's line.)
+  const wallBetween = (a, b) => { const d = hypot(a, b), n = Math.max(1, Math.ceil(d / 0.04)); for (let k = Math.max(1, Math.ceil(0.2 / Math.max(0.01, d / n))); k < n; k += 1) { const t = k / n, hit = wallAt(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t); if (hit) return hit; } return null; };
   const grid = plan?.grid, bounds = plan?.bounds;
   const heightAt = (x, y) => {
     if (!grid || !bounds) return 0;
@@ -119,7 +121,7 @@ export function walkTiming(spec) {
 }
 
 // Everything wrong with one cut's shoot spec in this room, as sentences the AI can act on. Fills seat heights from the room.
-export function checkShoot(room, spec) {
+export function checkShoot(room, spec, { stageSpots = [] } = {}) {
   const problems = [], at = p => JSON.stringify(p.slice(0, 2).map(v => round(v)));
   const seat = (p, what) => { const h = room.seatHeight(p[0], p[1]); if (h === null) { problems.push(what + ' ' + at(p) + ' is not on a seat (sofa, chair, bed): ' + (room.heightAt(p[0], p[1]) === null ? 'nothing is there' : 'the surface there is ' + round(room.heightAt(p[0], p[1])) + ' m high') + '.'); return p; } return [p[0], p[1], round(Math.min(0.95, h))]; };
   const stand = (p, what) => { const why = room.standable(p[0], p[1]); if (why) problems.push(what + ' ' + at(p) + ' is ' + why + '.'); };
@@ -149,10 +151,12 @@ export function checkShoot(room, spec) {
       const a = rad(person.faces + (key.from.angle ?? 0)), d = key.from.distance ?? 2; place = [person.at[0] + Math.cos(a) * d, person.at[1] + Math.sin(a) * d];
       height = typeof key.from.height === 'number' ? key.from.height : CAMERA_HEIGHTS[key.from.height || 'chest'] ?? 1.3; }
     if (!place) continue;
-    const inRoom = room.roomOf(place[0], place[1], 0.1) && !room.wallAt(place[0], place[1], 0.1), under = room.heightAt(place[0], place[1]);
+    const onStage = stageSpots.some(spot => Math.hypot(spot[0] - place[0], spot[1] - place[1]) < 0.15); // (where a real picture was taken is a place a camera stands)
+    const inRoom = onStage || room.roomOf(place[0], place[1], 0.1) && !room.wallAt(place[0], place[1], 0.1), under = room.heightAt(place[0], place[1]);
     const where = 'The camera at ' + key.t + ' s' + (spec.shots.length > 1 ? ' (camera ' + (s + 1) + ')' : '') + ' stands at ' + at(place);
     if (!inRoom) problems.push(where + ', outside the room (in a wall or beyond it): bring it in, closer, or to another side.');
-    else if (under !== null && under > height - 0.25) problems.push(where + ', inside furniture ' + round(under) + ' m high: move it.');
+    else if (under !== null && under > FLOOR && under > height - 0.25) problems.push(   // (the floor itself is no furniture: a floor-level camera stands on it)
+      where + ', inside furniture ' + round(under) + ' m high: move it.');
     else { // it must see what it looks at, not a wall
       const look = key.look === 'partner' ? personAt(spec, 'partner', key.t)?.at : Array.isArray(key.look) ? key.look : personAt(spec, 'walker', key.t)?.at;
       const wall = look && room.wallBetween(place, look);

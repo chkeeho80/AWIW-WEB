@@ -11,12 +11,13 @@
 //                direction, camera, lines and outfits. Nothing asks: the direction and the outfits were approved.
 //   4. canvas    a new canvas with one card per cut (filled as each is made) and a joining card, run at the end.
 //   A cut can be made again with a note: the AI changes only that cut, the room check runs again, it is filmed again.
-import { randomUUID } from 'node:crypto';
+import { randomUUID, createHash } from 'node:crypto';
 import { mkdir, readFile, readdir, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { stageProfile, validateActorInput, takeFrames, MAX_SHOOT_SECONDS } from './blender-actors.mjs';
 import { roomModel, floorMap, checkShoot, walkTiming, personAt, CAMERA_HEIGHTS } from './scene-production-room.mjs';
 import { RULE_SAID } from './director-canvas-rulebook.mjs';
+import { baseCameras, stageShot, bodyPoints, seesFace, NEAR } from './stage-shots.mjs';
 
 const ID = /^[A-Za-z0-9_-]{1,120}$/, PLAN_ROUNDS = 4, MIN_CUT = 4;
 const plain = v => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -60,7 +61,12 @@ export function createSceneProduction({ directory, think, stories, blenderHouse,
     if (!plan.ready) throw fail(504, '세트 평면도를 만들지 못했어요.');
     const room = roomModel(layout, plan.plan);
     const seats = (layout.furniture || []).map(f => ({ ...f, ...(room.seatHeight(f.middle[0], f.middle[1]) !== null ? { seat: Math.round(room.seatHeight(f.middle[0], f.middle[1]) * 100) / 100, faces: seatFacing(room, f.extent) } : {}) }));
-    return { layout: { ...layout, furniture: seats }, room };
+    // The stage cameras (where the place's real pictures were taken) with each picture's size, for near cuts cut from them.
+    const stage = (await house('/' + setId + '/stage').catch(() => null))?.data, cams = [];
+    for (const cam of baseCameras(stage?.cameras)) { try { const file = String(cam.url || '').replace(/^\/api\/blender-houses/, ''); const { handle } = (await house(file)).file;
+      let head; try { head = Buffer.alloc(24); await handle.read(head, 0, 24, 0); } finally { await handle.close(); }
+      cams.push({ ...cam, file, fileWidth: head.readUInt32BE(16), fileHeight: head.readUInt32BE(20) }); } catch { /* a camera whose picture cannot be read is left out */ } }
+    return { layout: { ...layout, furniture: seats, stageCams: cams }, room };
   }
   // The people with their kept scene outfits (the Character Studio collection: a character read alone carries no outfits).
   async function castOf(brief) {
@@ -77,7 +83,7 @@ export function createSceneProduction({ directory, think, stories, blenderHouse,
     const describe = {
       rooms: layout.rooms, doors: layout.doors, walls: (layout.walls || []).map(w => ({ name: w.name, extent: w.extent })), windows: (layout.windows || []).map(w => ({ name: w.name, extent: w.extent })),
       furniture: layout.furniture.map(f => ({ name: f.name, middle: f.middle, extent: f.extent, height: f.height, ...(f.seat ? { seatHeight: f.seat, seatFaces: f.faces } : {}) })),
-      setCameras: (layout.cameras || []).map(c => ({ name: c.name, at: c.at, height: c.height, heading: c.heading })) };
+      stageCameras: (layout.stageCams || []).map(c => ({ name: c.name, at: c.location.slice(0, 2).map(v => Math.round(v * 100) / 100), height: Math.round(c.location[2] * 100) / 100, heading: Math.round(c.heading), lens: c.lens })) };
     return [
       'You are the first assistant director of a drama. The director approved the scene\'s cuts below. Turn every cut into a shoot in a 3D set of the room: where each person is, who moves from where to where and when, where the camera is through the cut, how long it lasts and what is said. A gray stand-in is filmed so, and a video model then draws the real people in the real room following it: so every spot must be possible in THIS room, and the camera must see what the cut is about.',
       '', 'THE ROOM (metres; x to the east, y to the north; headings in degrees from east towards north: 0 east, 90 north, 180 west, -90 south). Walls are listed piece by piece: a doorway is the gap between two pieces. Nobody walks or looks through a wall.',
@@ -92,6 +98,7 @@ export function createSceneProduction({ directory, think, stories, blenderHouse,
       '- The other person in the room is "partner" {characterId, at [x,y], pose "sit" (at on a seat) or "stand", walk {to [x,y], from, until (seconds), backward true when he backs away still facing the mover}}. Whoever backs away or steps back (to a wall, from a reaching hand) is the partner with backward true — the mover cannot walk backwards; the mover is then the other person. Someone seated through the WHOLE cut is the partner (pose sit), never the mover: then the mover is the other person (standing still where he is, start = stop, if he does not move — even off-screen, he still stands where the scene has him). Keep the partner out when he is not in the room.',
       '- Spots: on open floor ("."), 0.2 m from any wall, not on furniture; at least 0.45 m between the two people where they end up. A seat is a seat cell of a piece with seatHeight; seated people face that seat\'s seatFaces. A door leads into a room: someone coming out of the bathroom starts just inside it (behind the door gap) and walks out through the gap.',
       '- seconds: 4 to ' + MAX_SHOOT_SECONDS + ' (the video model makes no more at once), close to the cut\'s seconds. A walk takes about 1 m a second plus 1.3 s to sit down.',
+      '- NEAR CUTS AND PLACE CUTS FROM THE STAGE CAMERAS (agreed with the director): when people carry the cut it is near, faces large — one person "chest" (a face "face"), two together "waist" — and between the near cuts, from time to time, a place cut "wide". A fixed near cut or place cut is filmed from a stage camera: camera {\"stage\": its name, \"on\": the characterId it is on (or \"both\"), \"size\": \"face\", \"chest\", \"waist\", \"knee\" or \"wide\", and for a wide cut that must look elsewhere than the stage camera does (the direction\'s camera look) \"look\": [x,y]} — the app aims it and picks the lens, and the cut\'s room is then that stage camera\'s real picture (a part of it). Choose the stage camera that sees the face (the person faces it, not his back; the shot and the reverse shot from the two sides). Use keys (below) only for a camera that moves (following a walk) or where no stage camera sees the face.',
       '- camera: {keys:[{t (seconds), from, look, part, size}]} — 1 to 6 keys; between keys the camera moves smoothly (a key alone, or keys at the same place, is a fixed camera). from {who "walker" (the mover) or "partner", angle round that person from the way he faces at that moment (0 his face, 90 his left, -90 his right, 180 his back), distance (metres from his chest, 0.6 to 6), height "floor"/"low"/"waist"/"chest"/"eye"/"high"/"overhead"} or {at [x,y,z]} a fixed spot in the room. look "walker", "partner", "both" or [x,y,z]; part "head", "chest", "waist" or "feet" (what the frame is centred on: for waist, chest and face sizes use "head", so the head sits in the upper third, not cut by the top; a seated person is filmed from "waist" height); size "wide" (the room), "full" (whole figure), "knee", "waist", "chest", "face" or "feet". The camera stands in the same room as the people, inside the walls, not inside furniture, with no wall between it and what it looks at. A camera close to someone who walks follows him (from who, so it moves with him); a fixed view of a walk uses at. Follow the cut\'s shot: its size, its side, its move (fixed, follow, push in, pull out). Who is off-screen in the cut stays off-screen: point the camera away from him.',
       '- direction: the cut in ENGLISH for the video model, in present tense: who is in the frame and where (screen left/right), what each does, the acting and feeling, and how the camera moves. Only what is in the frame. Say what the people wear only through the outfits (the app adds them).',
       '- lines: [{who (characterId), line, how (English: the tone)}] — the cut\'s lines from the scene\'s lines, in order, only those said in this cut. Write each line as it is SAID: ' + RULE_SAID,
@@ -101,13 +108,13 @@ export function createSceneProduction({ directory, think, stories, blenderHouse,
       '', only ? 'CHANGE ONLY CUT ' + only + (note ? ', AS THE DIRECTOR ASKS: ' + note : '') + '. Answer the same JSON with that cut alone in "cuts" (outfits: []).' : note ? 'THE DIRECTOR ASKS: ' + note : '',
       previous ? 'YOUR LAST PLAN: ' + JSON.stringify(previous) : '',
       problems.length ? 'THE ROOM CHECK FOUND THESE PROBLEMS IN IT — fix every one (move the spots, the walk or the camera; keep what the cut shows):\n' + problems.map(p => '- ' + p).join('\n') : '',
-      '', 'Answer only JSON: {"outfits":[{"characterId","outfitId"} or {"characterId","name","wear"}],"cuts":[{"cut":1,"title":"(Korean, short)","mover":"characterId","begin","start","startSeat","end","stop","seat","heading","via","arrive","seconds","partner":{...} or null,"camera":{"keys":[...]},"direction":"","lines":[],"startPicture":""}]} — one entry per approved cut, in order.'
+      '', 'Answer only JSON: {"outfits":[{"characterId","outfitId"} or {"characterId","name","wear"}],"cuts":[{"cut":1,"title":"(Korean, short)","mover":"characterId","begin","start","startSeat","end","stop","seat","heading","via","arrive","seconds","partner":{...} or null,"camera":{"stage","on","size"} or {"keys":[...]},"direction":"","lines":[],"startPicture":""}]} — one entry per approved cut, in order. Keep where each person is from one cut to the next as the cuts before left them (who sits where, who stands where), unless the cut shows them moving.'
     ].filter(line => line !== null).join('\n');
   }
 
   // One cut of the AI's answer made into a shoot spec, and everything wrong with it.
   function shootOf(cut, { room, layout, cast, outfits, setId }) {
-    const problems = [], ids = cast.map(c => c.characterId), mover = String(cut.mover || ''), partnerIn = plain(cut.partner) ? cut.partner : null;
+    const problems = [], ids = cast.map(c => c.characterId), mover = String(cut.mover || ''), partnerIn = plain(cut.partner) ? cut.partner : null; let stageShotOf = null;
     if (!ids.includes(mover)) problems.push('mover must be one of the people (characterId).');
     const spec = { begin: cut.begin === 'sit' ? 'sit' : 'stand', end: cut.end === 'sit' ? 'sit' : 'stand', heading: num(cut.heading) ?? 0, seconds: Math.max(2, Math.min(MAX_SHOOT_SECONDS, num(cut.seconds) || 6)) };
     if (spec.begin === 'sit') { spec.startSeat = pt(cut.startSeat || cut.start); spec.start = spec.startSeat; if (!spec.startSeat) problems.push('begin sit needs startSeat [x,y].'); }
@@ -132,7 +139,9 @@ export function createSceneProduction({ directory, think, stories, blenderHouse,
         if (plain(partnerIn.walk) && pt(partnerIn.walk.to)) spec.partner.walk = { to: pt(partnerIn.walk.to), from: Math.max(0, num(partnerIn.walk.from) ?? 0.5), until: num(partnerIn.walk.until) ?? Math.min(spec.seconds - 0.5, 3), ...(partnerIn.walk.backward === true ? { backward: true } : {}) };
       }
     }
-    const keys = Array.isArray(cut.camera?.keys) ? cut.camera.keys.filter(plain).slice(0, 8) : [];
+    const stageCam = typeof cut.camera?.stage === 'string' && cut.camera.stage ? (layout.stageCams || []).find(c => c.name === cut.camera.stage) : null;
+    if (cut.camera?.stage && !stageCam) problems.push('There is no stage camera "' + cut.camera.stage + '": choose one of stageCameras.');
+    const keys = stageCam ? [{ t: 0, from: { at: stageCam.location.slice(0, 3) }, look: 'walker', part: 'head', size: 'chest' }] : Array.isArray(cut.camera?.keys) ? cut.camera.keys.filter(plain).slice(0, 8) : [];
     if (!keys.length) problems.push('camera.keys is empty.');
     spec.shots = [{ name: ('C' + cut.cut).slice(0, 40), direction: String(cut.direction || '').slice(0, 2000), keys: keys.map(k => ({ t: Math.max(0, Math.min(8, num(k.t) ?? 0)), from: plain(k.from) ? (Array.isArray(k.from.at) ? { at: k.from.at.slice(0, 3).map(Number) } : { who: k.from.who === 'partner' ? 'partner' : 'walker', angle: num(k.from.angle) ?? 0, distance: num(k.from.distance) ?? 2, height: k.from.height ?? 'chest' }) : { who: 'walker', angle: 0, distance: 2, height: 'chest' },
       look: Array.isArray(k.look) ? k.look.slice(0, 3).map(Number) : ['walker', 'partner', 'both'].includes(k.look) ? k.look : 'walker', part: ['head', 'chest', 'waist', 'feet'].includes(k.part) ? k.part : 'head', size: k.size ?? 'waist' })) }];
@@ -141,13 +150,34 @@ export function createSceneProduction({ directory, think, stories, blenderHouse,
       const timing = walkTiming(spec), latest = takeFrames(spec.seconds) / 24 - 0.4;
       spec.sitAt = Math.round(Math.max(1, Math.min(latest, num(cut.arrive) ?? (timing.distance < 0.05 ? 1 : Math.max(timing.easy, Math.min(latest, timing.easy))))) * 100) / 100;
       if (spec.partner?.walk) spec.partner.walk.until = Math.min(spec.partner.walk.until, takeFrames(spec.seconds) / 24 - 0.2);
-      problems.push(...checkShoot(room, spec));
+      if (stageCam) { // aimed and lensed by the app, the crop of its picture kept for the cut's room
+        const on = cut.camera.on === 'both' ? 'both' : cut.camera.on === spec.partner?.characterId ? 'partner' : 'walker', size = ['face', 'chest', 'waist', 'knee', 'full', 'wide'].includes(cut.camera.size) ? cut.camera.size : 'chest';
+        const turnTo = size === 'wide' && pt(cut.camera.look), turned = turnTo && Math.abs((((Math.atan2(turnTo[1] - stageCam.location[1], turnTo[0] - stageCam.location[0]) * 180 / Math.PI - stageCam.heading) % 360) + 540) % 360 - 180) > 8;
+        // (A place cut turned from the stage camera's own view — the towel scene's C1 looks north-east from A to have the bathroom
+        // door and the sofa in one frame — is not that picture any more: its room is a place picture made for its own camera.)
+        // (Turned, it is moved out along its new view until no wall is beside it: stage camera A stands in the bedroom wall's
+        // thickness, which is out of its own view but filled two thirds of the frame turned north-east, C1 2026-12-01.)
+        let from = stageCam.location.slice(0, 3);
+        if (turned) { const len = Math.hypot(turnTo[0] - from[0], turnTo[1] - from[1]) || 1, ux = (turnTo[0] - from[0]) / len, uy = (turnTo[1] - from[1]) / len;
+          for (let step = 0; step < 12 && (room.wallAt(from[0], from[1], 0.25) || !room.roomOf(from[0], from[1], 0.1)); step += 1) from = [from[0] + ux * 0.1, from[1] + uy * 0.1, from[2]];
+          from = from.map(v => Math.round(v * 100) / 100); }
+        const shot = turned ? { key: { t: 0, from: { at: from }, look: [turnTo[0], turnTo[1], stageCam.location[2]], part: 'head', size: Math.round(stageCam.lens * 10) / 10 }, crop: null, zoom: 1 } : stageShot(stageCam, spec, { on, size, fileWidth: stageCam.fileWidth });
+        if (!shot) problems.push('The stage camera "' + stageCam.name + '" does not see ' + (on === 'both' ? 'them' : 'him') + ' (he is behind it): choose another.');
+        else { spec.shots[0].keys = [{ ...shot.key, size: shot.key.size }]; stageShotOf = { ...(turned ? { turned: true } : {}), name: stageCam.name, file: stageCam.file, fileWidth: stageCam.fileWidth, fileHeight: stageCam.fileHeight, crop: shot.crop, zoom: shot.zoom, on, size, camera: { location: stageCam.location, heading: stageCam.heading, pitch: stageCam.pitch || 0, lens: stageCam.lens, shiftX: stageCam.shiftX || 0, shiftY: stageCam.shiftY || 0 } };
+          // (Of two together one may be seen over his shoulder; one alone must face it.)
+          if (NEAR.includes(size)) { const turned = (on === 'both' ? ['walker', 'partner'] : [on]).filter(who => { const b = bodyPoints(spec, who, 0); return b && seesFace(stageCam, b).off > 100; });
+            if (on === 'both' ? turned.length === 2 : turned.length) problems.push('From the stage camera "' + stageCam.name + '" ' + (on === 'both' ? 'both turn their backs' : (turned[0] === 'walker' ? 'the mover' : 'the partner') + ' turns his back') + ': choose the stage camera ' + (on === 'both' ? 'one of them' : 'he') + ' faces.'); } }
+      } else if (NEAR.includes(String(keys.at(-1)?.size)) && keys.every(k => JSON.stringify(k.from) === JSON.stringify(keys[0].from))) {
+        const on = keys[0].look === 'partner' ? 'partner' : 'walker', b = bodyPoints(spec, on, 0), seen = b && (layout.stageCams || []).find(c => seesFace(c, b).off < 70 && !room.wallBetween(c.location, b.at));
+        if (seen) problems.push('This near cut stands at its own spot, but the stage camera "' + seen.name + '" sees his face: film it from there (camera {"stage": "' + seen.name + '", "on", "size"}) so its room is the real picture.');
+      }
+      problems.push(...checkShoot(room, spec, { stageSpots: (layout.stageCams || []).map(c => c.location) }));
       try { validateActorInput(stageProfile, { ...spec, actorId: DUMMY, setId }); } catch (error) { problems.push('Shoot rules: ' + error.message); }
       if (spec.seconds < MIN_CUT) problems.push('The cut is ' + spec.seconds + ' s: make it at least ' + MIN_CUT + ' s.');
     }
     const lines = (Array.isArray(cut.lines) ? cut.lines : []).filter(plain).filter(l => typeof l.line === 'string' && l.line.trim()).slice(0, 6).map(l => ({ who: String(l.who || ''), line: l.line.trim().slice(0, 300), how: String(l.how || '').slice(0, 200) }));
     for (const l of lines) if (l.who !== mover && l.who !== spec.partner?.characterId) problems.push('The line "' + l.line + '" is said by someone not in this shoot: put him in it (partner) or move the line.');
-    return { spec, lines, problems, startPicture: String(cut.startPicture || '').trim().slice(0, 800) };
+    return { spec, lines, problems, startPicture: String(cut.startPicture || '').trim().slice(0, 800), ...(stageShotOf ? { stageShot: stageShotOf } : {}) };
   }
 
   const readJson = text => { const s = String(text || ''), a = s.indexOf('{'), b = s.lastIndexOf('}'); if (a < 0 || b < a) throw fail(502, 'AI의 답이 JSON이 아니었어요.'); return JSON.parse(s.slice(a, b + 1)); };
@@ -175,7 +205,8 @@ export function createSceneProduction({ directory, think, stories, blenderHouse,
       for (const no of want) {
         const cut = got.find(c => Number(c.cut) === no); if (!cut) { problems.push('Cut ' + no + ' is missing.'); continue; }
         const shoot = shootOf(cut, { room, layout, cast, outfits: Object.fromEntries(Object.entries(outfits).filter(([, v]) => !String(v).startsWith('new:'))), setId: row.setId });
-        made.push({ no, title: String(cut.title || '').slice(0, 60) || ('C' + no), text: directionCuts.find(c => c.cut === no)?.text || '', answer: cut, ...shoot });
+        const said = directionCuts.find(c => c.cut === no);
+        made.push({ no, title: String(cut.title || '').slice(0, 60) || ('C' + no), text: said?.text || '', shot: said?.shot || '', intent: said?.intent || '', answer: cut, ...shoot });
         problems.push(...shoot.problems.map(p => 'Cut ' + no + ': ' + p));
       }
       if (!only) { for (const c of cast) if (!outfits[c.characterId]) problems.push('No outfit for ' + c.name + ' (' + c.characterId + ').'); row.newOutfits = newOutfits; row.outfitIds = outfits; }
@@ -195,7 +226,7 @@ export function createSceneProduction({ directory, think, stories, blenderHouse,
   async function plan(row, options = {}) {
     row.state = 'planning'; row.error = ''; await save(row);
     const { made, problems } = await planRounds(row, options);
-    if (options.only) { const at = row.cuts.findIndex(c => c.no === options.only), cut = made[0]; if (cut && !problems.length) { row.cuts[at] = { ...row.cuts[at], ...cut, planShown: false, status: 'waiting', takeId: '', recordId: '', startAssetId: '', error: '', earlier: [...(row.cuts[at].earlier || []), ...(row.cuts[at].assetId ? [row.cuts[at].assetId] : [])], assetId: '' }; } row.problems = problems; }
+    if (options.only) { const at = row.cuts.findIndex(c => c.no === options.only), cut = made[0]; if (cut && !problems.length) { row.cuts[at] = { ...row.cuts[at], ...cut, planShown: false, roomKept: '', fix: '', fixTried: false, check: null, status: 'waiting', takeId: '', recordId: '', startAssetId: '', error: '', earlier: [...(row.cuts[at].earlier || []), ...(row.cuts[at].assetId ? [row.cuts[at].assetId] : [])], assetId: '' }; } row.problems = problems; }
     else { const before = new Map((row.cuts || []).map(c => [c.no, c])); // (a cut keeps its card on the production canvas, and what it made before)
       row.cuts = made.map(c => ({ ...c, status: 'waiting', takeId: '', recordId: '', assetId: '', error: '', ...(before.get(c.no)?.cardId ? { cardId: before.get(c.no).cardId } : {}), ...(before.get(c.no)?.planId ? { planId: before.get(c.no).planId } : {}), earlier: [...(before.get(c.no)?.earlier || []), ...(before.get(c.no)?.assetId ? [before.get(c.no).assetId] : [])] })); row.problems = problems; }
     if (problems.length) { row.state = 'blocked'; row.step = ''; row.error = '방 구조 검사에서 고치지 못한 문제가 ' + problems.length + '개 남았어요.'; await save(row); return false; }
@@ -241,14 +272,16 @@ export function createSceneProduction({ directory, think, stories, blenderHouse,
     await step('shooting', '촬영');
     for (let i = 0; ; i += 1) { const now = (await house('/' + cut.takeId)).data; if (now.state === 'failed' || now.error) throw fail(502, 'C' + cut.no + ' 촬영 실패: ' + (now.error || '')); if (now.model && now.state === 'ready') break; if (i > 360) throw fail(504, 'C' + cut.no + ' 촬영이 너무 오래 걸려요.'); await wait(5000); }
     if (!cut.planShown) { await canvas.plan?.(row, cut).catch(() => {}); cut.planShown = true; await save(row); }
+    if (cut.stageShot?.turned && !cut.roomKept) { await step('picture', '이 카메라의 장소 사진'); cut.roomKept = await placePicture(row, cut); await save(row); await canvas.room?.(row, cut).catch(() => {}); }
     // A near cut (knee-up to a close-up) begins on its first picture: the framing is then the cut's, not the room picture's.
-    const near = !['wide', 'full'].includes(cut.spec.shots?.[0]?.keys?.at(-1)?.size);
+    // (a stage camera's cut carries its lens as a number: its planned size says whether it is near)
+    const near = !['wide', 'full'].includes(cut.stageShot?.size || cut.spec.shots?.[0]?.keys?.at(-1)?.size);
     if ((cut.startPicture || near) && !cut.startAssetId) { await step('picture', '첫 장면 그림'); cut.startAssetId = await canvas.startPicture(row, cut, firstView(cut.spec)); await save(row); }
     const start = cut.startAssetId?.startsWith('file:') ? { startImage: await canvas.dataUrl(row.boardId, cut.startAssetId.slice(5)) } : cut.startAssetId ? { startAssetId: cut.startAssetId } : {};
     if (!cut.recordId) {
       await step('realizing', '실사화 시작');
       const roles = { [spec.characterId]: 'walker', ...(spec.partner ? { [spec.partner.characterId]: 'partner' } : {}) };
-      const started = (await house('/' + cut.takeId + '/realize', 'POST', { camera: 'shot-0', direction: spec.shots[0].direction, lines: cut.lines.map(l => ({ who: roles[l.who], line: l.line, how: l.how })).filter(l => l.who),
+      const started = (await house('/' + cut.takeId + '/realize', 'POST', { camera: 'shot-0', direction: spec.shots[0].direction + (cut.fix ? ' ' + cut.fix : ''), lines: cut.lines.map(l => ({ who: roles[l.who], line: l.line, how: l.how })).filter(l => l.who),
         characterId: spec.characterId, ...(spec.outfitId ? { outfitId: spec.outfitId } : {}), ...(spec.partner ? { partnerCharacterId: spec.partner.characterId, ...(spec.partner.outfitId ? { partnerOutfitId: spec.partner.outfitId } : {}) } : {}), ...start, environmentId: row.environmentId })).data;
       cut.recordId = started.id; await save(row);
     }
@@ -259,7 +292,54 @@ export function createSceneProduction({ directory, think, stories, blenderHouse,
       await step('realizing', '실사화' + (Number.isFinite(rec.progress?.percent) ? ' ' + Math.round(rec.progress.percent) + '%' : ''));
       if (i > 720) throw fail(504, 'C' + cut.no + ' 실사화가 너무 오래 걸려요.'); await wait(5000);
     }
-    cut.status = 'done'; cut.error = ''; log(row, 'C' + cut.no + ' 완성'); await save(row); await canvas.mark(row.boardId, cut.cardId, { assetId: cut.assetId });
+    await step('realizing', '결과 검사');
+    const verdict = await checkCut(row, cut).catch(error => ({ ok: true, skipped: String(error?.message || error).slice(0, 200) }));
+    cut.check = { ok: verdict.ok, problems: verdict.problems || [], ...(verdict.skipped ? { skipped: verdict.skipped } : {}), at: stamp() };
+    await canvas.noteCheck?.(row, cut).catch(() => {});
+    if (!verdict.ok && !cut.fixTried) { // made again once, with what was wrong said in its words
+      cut.fixTried = true; cut.fix = String(verdict.fix || '').slice(0, 600); cut.earlier = [...(cut.earlier || []), cut.assetId]; cut.assetId = ''; cut.recordId = ''; cut.startAssetId = ''; // (the first picture is drawn again with the fix: the redo began on the same wrong picture, C2 2026-12-01) log(row, 'C' + cut.no + ' 검사에서 문제: ' + (verdict.problems || []).join(', ') + ' → 다시 만듦'); await save(row);
+      return makeCut(row, cut); }
+    cut.status = 'done'; cut.error = ''; log(row, 'C' + cut.no + ' 완성' + (verdict.ok ? '' : ' (검사 문제 남음: ' + (verdict.problems || []).join(', ') + ')')); await save(row); await canvas.mark(row.boardId, cut.cardId, { assetId: cut.assetId });
+  }
+  // A cut looked at against its plan and the cut before it (where everyone is, sitting or standing, the room, the faces):
+  // the last frame of the cut before, then the first and last of this one.
+  async function checkCut(row, cut) {
+    if (typeof canvas.frames !== 'function') return { ok: true, skipped: 'no frames' };
+    const before = row.cuts.find(c => c.no === cut.no - 1 && c.assetId), shots = [];
+    if (before) shots.push({ what: 'the LAST frame of the cut before (C' + before.no + ')', ...(await canvas.frames(row.boardId, before.assetId, [0.97]))[0] });
+    for (const [part, what] of [[0.03, 'the FIRST frame of this cut'], [0.92, 'the LAST frame of this cut']]) shots.push({ what, ...(await canvas.frames(row.boardId, cut.assetId, [part]))[0] });
+    const near = !['wide', 'full'].includes(cut.stageShot?.size || String(cut.spec.shots?.[0]?.keys?.at(-1)?.size || ''));
+    const prompt = ['You check one cut of a drama made with AI video, against its plan and the cut before it. Pictures, in order: ' + shots.map((s, i) => 'Picture ' + (i + 1) + ' = ' + s.what).join('; ') + '.',
+      'THE DIRECTOR\'S CUT (Korean; check EVERY point of it, one by one — what is in the frame, which door or edge each one comes from and where he goes, who sits or stands where, what is in one frame together): ' + [cut.text, cut.shot ? 'shot: ' + cut.shot : ''].filter(Boolean).join(' / '),
+      'THE PLAN OF THIS CUT (where everyone is and what happens): ' + planWords(row, cut) + '\nIts direction: ' + (cut.spec.shots?.[0]?.direction || cut.text),
+      before ? 'THE CUT BEFORE: ' + planWords(row, before) : 'This is the first cut.',
+      'Check only what you can see: (1) each person where the plan has him and as he was left at the end of the cut before — seated where he sat, standing where he stood (a man seated on the sofa in the cut before is not on the floor now), unless this cut shows him moving; (2) the same room as the cut before: the same walls, colours, furniture, light; (3) ' + (near ? 'it is a near cut: the faces are large (chest up: the face about a third of the picture height) and sharp' : 'it is a place cut: the room and where everyone is read clearly') + '; (4) nobody extra, nobody missing who should be in the frame, no gray shapes or markers, the right clothes.',
+      'Answer ONE JSON object and nothing else: {"ok": true or false, "problems": [short Korean sentences, only real problems], "fix": "one English sentence to add to the cut\'s direction that would fix them (where each man is, sitting or standing, what the frame shows)"}'].join('\n\n');
+    const text = await think({ provider: row.ai.provider, model: row.ai.model, reasoning: 'low', prompt, attachments: shots.map((s, i) => ({ id: 'picture-' + (i + 1), kind: 'image', mime: 'image/png', name: 'picture-' + (i + 1) + '.png', size: s.bytes.length, bytes: s.bytes, sha256: createHash('sha256').update(s.bytes).digest('hex') })) });
+    const answer = readJson(text);
+    return { ok: answer.ok !== false, problems: (Array.isArray(answer.problems) ? answer.problems : []).map(p => String(p).slice(0, 200)).slice(0, 6), fix: String(answer.fix || '') };
+  }
+  // The room's look in words, read once from the set's stage pictures (for place pictures of new directions: the restyle
+  // follows words, and a picture given to it was copied whole, 2026-11-28).
+  async function lookWords(row) {
+    if (row.lookWords) return row.lookWords;
+    const cams = ((await house('/' + row.setId + '/stage').catch(() => null))?.data?.cameras || []).filter(c => !c.tall && (c.zoom || 1) === 1 && c.url), pictures = [];
+    for (const cam of cams.slice(0, 4)) { try { const { handle } = (await house(String(cam.url).replace(/^\/api\/blender-houses/, ''))).file; try { pictures.push(await handle.readFile()); } finally { await handle.close(); } } catch { /* left out */ } }
+    if (!pictures.length) return '';
+    const text = await think({ provider: row.ai.provider, model: row.ai.model, reasoning: 'low', prompt: 'These are real photographs of ONE room from different sides. Describe how this room looks, for restyling a gray 3D model of it into a photograph of exactly this room from a new side: each wall (colour, finish), the floor, the doors (colour, material, frame), the sofa and other furniture (colour, material), the lamps and the light (time of day, warmth), rugs, curtains, shelves and decorations — what is where. English, plain, about 120 words, no people. Answer only the description.',
+      attachments: pictures.map((bytes, i) => ({ id: 'picture-' + (i + 1), kind: 'image', mime: 'image/png', name: 'room-' + (i + 1) + '.png', size: bytes.length, bytes, sha256: createHash('sha256').update(bytes).digest('hex') })) });
+    row.lookWords = String(text || '').replace(/\s+/g, ' ').trim().slice(0, 1200); await save(row); return row.lookWords;
+  }
+  // A place picture for a cut's own camera: its clay view restyled into the room (framing kept; one that lines up is kept).
+  async function placePicture(row, cut) {
+    const style = await lookWords(row);
+    await house('/' + cut.takeId + '/room', 'POST', { camera: 'shot-0', ...(style ? { style } : {}), tries: 3, environmentId: row.environmentId });
+    let now = null; for (let i = 0; i < 360; i += 1) { await wait(5000); now = (await house('/' + cut.takeId + '/room', 'GET', {}, { camera: 'shot-0' })).data; if (!now.running && now.step !== 'clay' && now.step !== 'picture') break; }
+    if (now?.error) throw fail(502, '장소 사진이 실패했어요: ' + now.error);
+    // Only a picture that lines up with the clay view is the room: one that does not would pull the cut to its own framing.
+    const pick = (now?.candidates || []).find(c => c.aligned); if (!pick) throw fail(502, '이 카메라의 장소 사진이 회색 세트와 맞지 않아요(' + (now?.candidates || []).length + '장 시도). 카메라 자리를 확인해야 해요.');
+    await house('/' + cut.takeId + '/room', 'POST', { camera: 'shot-0', keep: pick.id });
+    return pick.id;
   }
   async function make(row, { only = null } = {}) {
     row.state = 'making'; row.error = ''; await save(row);
@@ -306,7 +386,7 @@ export function createSceneProduction({ directory, think, stories, blenderHouse,
     if (action === 'outfits') return { data: { outfits: await outfitList(row) } };
     if (action === 'approve-outfits') { busy(); if (row.state !== 'outfits') throw fail(409, '승인할 의상이 아직 준비되지 않았어요.');
       start(row, () => approveAndMake(row)); return { data: view(row) }; }
-    if (action === 'replan') { busy(); row.boardId = row.boardId || ''; start(row, async () => { if (await plan(row, { note: String(body?.note || '').slice(0, 1500) })) { if (row.outfitsApproved && !(row.newOutfits || []).some(o => !o.outfitId)) await make(row); else await dress(row); } }); return { data: view(row) }; }
+    if (action === 'replan') { busy(); row.boardId = row.boardId || ''; start(row, async () => { if (await plan(row, { note: String(body?.note || '').slice(0, 1500) })) { if (row.outfitsApproved && !(row.newOutfits || []).some(o => !o.outfitId)) await make(row); else { await dress(row); if (row.auto) await approveAndMake(row); } } }); return { data: view(row) }; }
     if (action === 'go') { busy(); if (!row.outfitsApproved) throw fail(409, '의상을 먼저 승인해 주세요.'); start(row, () => make(row)); return { data: view(row) }; }
     if (action === 'stop') { if (running === row.id) { row.stopAsked = true; await save(row); } return { data: view(row) }; }
     if (cutNo) { busy(); const no = Number(cutNo); if (!row.cuts.some(c => c.no === no)) throw fail(404, '그 컷이 없어요.'); const note = String(body?.note || '').trim().slice(0, 1500);

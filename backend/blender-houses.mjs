@@ -562,7 +562,7 @@ export async function createBlenderHouses({directory,think,realize}){
       }
     }
     if(action==='room'){if(!places)throw fail(503,'Picture editing is not connected.');return places.handle(row,{method,query,body});}
-    if(/^(frame-(wide|close|shot-[0-3])|clay-(wide|close)|room-(wide|close)-[0-9a-f]{8}|sheet-[0-9a-f]{8}|stage-(?:(?:grid|overlay|clay)-)?[0-9a-f]{8})\.png$/.test(action)&&['GET','HEAD'].includes(method)&&await exists(join(directory,row.id,'model',action)))
+    if(/^(frame-(wide|close|shot-[0-3])|clay-(wide|close|shot-[0-3])|room-(wide|close|shot-[0-3])-[0-9a-f]{8}|sheet-[0-9a-f]{8}|stage-(?:(?:grid|overlay|clay)-)?[0-9a-f]{8})\.png$/.test(action)&&['GET','HEAD'].includes(method)&&await exists(join(directory,row.id,'model',action)))
       return {file:{handle:await open(join(directory,row.id,'model',action),'r'),mime:'image/png',cacheKey:id+action}};
     // A spin of the place and its frames to pick from (blender-spin.mjs).
     if(/^spin-[0-9a-f]{8}-t\d{3}\.jpg$/.test(action)&&['GET','HEAD'].includes(method)&&await exists(join(directory,row.id,'model',action)))

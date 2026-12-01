@@ -363,7 +363,9 @@ export function createRealizer({directory, self, ffmpegPath, run, gpu = null, vi
           // (A cut that begins on its own first picture has the room in it already: a wide stage picture given as well was
           // copied as the frame, a waist-up cut came out as the whole room — towel scene C3, 2026-11-30.)
           const begins = Boolean(body.startAssetId || body.startImage);
-          const placesSeen = !begins && body.room !== false && places?.nearest && screens.camera_end ? (fixed && roomy ? await places.nearest(row, screens.camera_end, 2).catch(() => []) : [await places.nearest(row, screens.camera_end).catch(() => null)].filter(Boolean)) : [];
+          // A place picture made for this very camera (kept on the take) is the room: it has the cut's own framing.
+          const ownRoom = !begins && body.room !== false && places?.kept ? await places.kept(row, camera).catch(() => null) : null;
+          const placesSeen = ownRoom ? [ownRoom] : !begins && body.room !== false && places?.nearest && screens.camera_end ? (fixed && roomy ? await places.nearest(row, screens.camera_end, 2).catch(() => []) : [await places.nearest(row, screens.camera_end).catch(() => null)].filter(Boolean)) : [];
           const place = placesSeen[0] || null;
           const lastSize = (shotDef.keys || []).at(-1)?.size;
           const startAsset = typeof body.startAssetId === 'string' && body.startAssetId ? body.startAssetId : '';

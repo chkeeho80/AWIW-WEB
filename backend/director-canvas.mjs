@@ -534,6 +534,7 @@ export function arrangeDrama(board) {
     { pick: node => node.kind === 'text' && cut(node) && / · 연출$/.test(node.title), x: node => (cut(node) - 1) * 440 },
     { pick: node => node.kind === 'text' && cut(node) && / · 촬영 계획$/.test(node.title), x: node => (cut(node) - 1) * 440 },
     { pick: node => node.kind === 'image' && cut(node) && / · 카메라 첫 장면/.test(node.title), x: node => (cut(node) - 1) * 440 },
+    { pick: node => node.kind === 'image' && cut(node) && / · 배경 \(/.test(node.title), x: node => (cut(node) - 1) * 440 },
     { pick: node => node.kind === 'image' && cut(node) && / · 첫 장면$/.test(node.title), x: node => (cut(node) - 1) * 440 },
     { pick: node => node.kind === 'video' && node.mode !== 'join' && cut(node), x: node => (cut(node) - 1) * 440 },
     { pick: node => node.kind === 'video' && node.mode === 'join', x: () => 0 }];
@@ -957,6 +958,40 @@ export async function createDirectorCanvas({ blenderHouse = null, lipsync = null
     // drawn in as the cut begins, dressed in their scene outfits. (Given only the room's wide stage picture, the video model
     // pulled a waist-up cut out to the whole room: towel scene C2, C3, 2026-11-30.)
     async startPicture(row, cut, view = null) {
+      // A near cut filmed from a stage camera: its room is that camera's real picture, cut to what the cut sees and made larger
+      // (the agreed way: a nearer view is CUT from the place picture, never drawn anew), and the people are put into it where
+      // and as the plan has them. (Drawn on the clay first frame, the room lost its colours: the towel scene's C3, 2026-12-01.)
+      if (cut.stageShot) {
+        const st = cut.stageShot, { handle } = (await blenderHouse({ path: '/api/blender-houses' + st.file, method: 'GET', body: {}, query: new URLSearchParams() })).file;
+        let source; try { source = await handle.readFile(); } finally { await handle.close(); }
+        const sharp = (await import('sharp')).default, W = st.fileWidth, H = st.fileHeight, [cx, cy, cw, ch] = st.crop;
+        const box = { left: Math.max(0, Math.round(cx * W)), top: Math.max(0, Math.round(cy * H)), width: Math.min(W, Math.round(cw * W)), height: Math.min(H, Math.round(ch * H)) };
+        const bytes = await sharp(source).extract(box).resize(832, 544, { fit: 'fill', kernel: 'lanczos3' }).png().toBuffer();
+        const file = await keepFile(row.boardId, bytes, 'image/png', 'C' + cut.no + ' 배경.png'), card = owned(row.boardId).nodes.find(node => node.id === cut.cardId) || { x: 0, y: 0 };
+        const { sidesIn } = await import('./stage-shots.mjs'), sides = sidesIn(st.camera, cut.spec, st.crop, { width: W, height: H });
+        const people = typeof ai?.characters === 'function' ? await ai.characters().catch(() => []) : [], ops = [{ op: 'add', ref: 'b', kind: 'image', title: 'C' + cut.no + ' · 배경 (' + st.name + ' 사진에서 잘라냄)', ratio: '3:2', fileId: file.fileId, x: card.x + 460, y: card.y - 900 }], from = ['b'], placed = [];
+        // Where each one is, in words of the room: seated ON the seat (its cushions, not the floor in front of it), or standing.
+        const roleOf = id => id === cut.spec.characterId ? 'walker' : 'partner', spot = role => role === 'partner' ? cut.spec.partner?.at : cut.spec.begin === 'sit' ? cut.spec.startSeat : cut.spec.start;
+        const seatName = p => { const near = (row.landmarks || []).filter(m => m.seat && p).map(m => ({ ...m, d: Math.hypot(m.at[0] - p[0], m.at[1] - p[1]) })).sort((a, b) => a.d - b.d)[0]; return near && near.d < 1.3 ? near.name : 'seat'; };
+        const seated = role => role === 'partner' ? cut.spec.partner?.pose === 'sit' : cut.spec.begin === 'sit';
+        const poseOf = role => seated(role) ? 'sitting ON the ' + seatName(spot(role)) + ' (on its cushions, his back against its back, never on the floor in front of it)' : 'standing on the floor';
+        for (const [i, id] of [cut.spec.characterId, cut.spec.partner?.characterId].filter(Boolean).entries()) {
+          const role = roleOf(id), side = sides[role]; if (side === 'out' && !cut.lines?.some(l => l.who === id)) continue;
+          const person = people.find(p => p.characterId === id); if (!person?.pictures?.length) continue;
+          const outfitId = row.outfitIds?.[id], outfit = outfitId ? (await characters('GET', '/characters/' + encodeURIComponent(id) + '/outfits/' + encodeURIComponent(outfitId)).catch(() => null))?.outfit : null;
+          ops.push({ op: 'add', ref: 'p' + i, kind: 'character', characterId: id, title: person.name, pictures: [...(outfit?.assetId ? [{ assetId: outfit.assetId, view: 'scene outfit' }] : []), ...person.pictures].slice(0, 24), ...(outfit?.wear ? { wear: outfit.wear } : {}), x: card.x + 900 + 420 * i, y: card.y - 900 }); from.push('p' + i);
+          // (In English only — the picture edit refuses Korean: a person is named by his card.)
+          placed.push('the man of the ' + (placed.length ? 'second' : 'first') + ' character card, ' + poseOf(role) + (side && side !== 'out' ? ' on the ' + (side === 'middle' ? 'middle' : side) + ' of the frame' : ' at the edge of the frame')); }
+        const size = { face: 'a close-up of the face', chest: 'from the chest up', waist: 'from the waist up', knee: 'from the knees up' }[st.size] || '';
+        ops.push({ op: 'add', ref: 's', kind: 'image', title: 'C' + cut.no + ' · 첫 장면', ratio: '3:2', x: card.x, y: card.y - 450, from,
+          prompt: 'The first picture is a real photograph of the room: keep it exactly — the same walls, furniture, colours, light and framing; nothing in the room moves or changes. Put into it ' + placed.join('; ') + (size ? ', seen ' + size + ', the face large and sharp' : '') + '. The first moment of the shot: ' + (cut.startPicture || cut.spec.shots?.[0]?.direction || '') + ' Each man is exactly the man of his character card — his face — dressed exactly as in his scene outfit picture; nobody else.' + (cut.fix ? ' Above all: ' + cut.fix : '') });
+        const refs = (await apply(row.boardId, { revision: owned(row.boardId).revision, ops })).refs || {};
+        await run(row.boardId, { nodeId: refs.s });
+        for (let i = 0; i < 360; i += 1) { await new Promise(resolve => setTimeout(resolve, 5000).unref?.()); const result = owned(row.boardId).results?.[refs.s];
+          if (result?.status === 'failed') throw fail(502, '첫 장면 그림이 실패했어요: ' + (result.error || ''));
+          if (result?.status === 'done') { const got = await assetFor(row.boardId, { nodeId: refs.s }).catch(() => null); if (got?.assetId) return got.assetId; if (result.fileId) return 'file:' + result.fileId; throw fail(502, '첫 장면 그림을 찾지 못했어요.'); } }
+        throw fail(504, '첫 장면 그림이 너무 오래 걸려요.');
+      }
       const call = (path, method = 'GET', body = {}) => blenderHouse({ path: '/api/blender-houses/' + path, method, body, query: new URLSearchParams() });
       const frame = (await call(cut.takeId + '/frame', 'POST', { camera: 'shot-0', keep: false })).data, { handle } = (await call(cut.takeId + '/' + frame.file)).file;
       let bytes; try { bytes = await handle.readFile(); } finally { await handle.close(); }
@@ -975,7 +1010,7 @@ export async function createDirectorCanvas({ blenderHouse = null, lipsync = null
         const outfitId = row.outfitIds?.[id], outfit = outfitId ? (await characters('GET', '/characters/' + encodeURIComponent(id) + '/outfits/' + encodeURIComponent(outfitId)).catch(() => null))?.outfit : null;
         ops.push({ op: 'add', ref: 'p' + i, kind: 'character', characterId: id, title: person.name, pictures: [...(outfit?.assetId ? [{ assetId: outfit.assetId, view: 'scene outfit' }] : []), ...person.pictures].slice(0, 24), ...(outfit?.wear ? { wear: outfit.wear } : {}), x: x + 880 + 420 * i, y: card.y - 900 }); from.push('p' + i); }
       ops.push({ op: 'add', ref: 's', kind: 'image', title: 'C' + cut.no + ' · 첫 장면', ratio: '3:2', x, y: card.y - 450, from,
-        prompt: 'A real photograph, exactly the camera of the first picture: the same viewpoint, angle, lens and framing, every wall, door and piece of furniture exactly where it is in the first picture (a plain gray 3D layout). ' + (room ? 'Every colour, material, texture and light of the room is exactly as in the second picture (the same room seen from another side). ' : '') + 'The first moment of the shot: ' + (cut.startPicture || cut.spec.shots?.[0]?.direction || cut.text) + ' The people are the men of the character cards, exactly their faces, dressed exactly as in their scene outfit pictures, placed where the cut has them; nobody else. No gray shapes, no text.' });
+        prompt: 'A real photograph, exactly the camera of the first picture: the same viewpoint, angle, lens and framing, every wall, door and piece of furniture exactly where it is in the first picture (a plain gray 3D layout). ' + (room ? 'Every colour, material, texture and light of the room is exactly as in the second picture (the same room seen from another side). ' : '') + 'The first moment of the shot: ' + (cut.startPicture || cut.spec.shots?.[0]?.direction || '') + ' The people are the men of the character cards, exactly their faces, dressed exactly as in their scene outfit pictures, placed where the cut has them; nobody else. No gray shapes, no text.' });
       const refs = (await apply(row.boardId, { revision: owned(row.boardId).revision, ops })).refs || {};
       await run(row.boardId, { nodeId: refs.s });
       for (let i = 0; i < 360; i += 1) { await new Promise(resolve => setTimeout(resolve, 5000).unref?.()); const result = owned(row.boardId).results?.[refs.s];
@@ -983,6 +1018,18 @@ export async function createDirectorCanvas({ blenderHouse = null, lipsync = null
         if (result?.status === 'done') { const got = await assetFor(row.boardId, { nodeId: refs.s }).catch(() => null); if (got?.assetId) return got.assetId; if (result.fileId) return 'file:' + result.fileId; throw fail(502, '첫 장면 그림을 찾지 못했어요.'); } }
       throw fail(504, '첫 장면 그림이 너무 오래 걸려요.');
     },
+    // The place picture made for a cut's own camera (its clay view made into the room), under its shooting plan.
+    async room(row, cut) { const plan = owned(row.boardId).nodes.find(node => node.id === cut.planId); if (!plan || !cut.roomKept) return;
+      const now = (await blenderHouse({ path: '/api/blender-houses/' + cut.takeId + '/room', method: 'GET', body: {}, query: new URLSearchParams({ camera: 'shot-0' }) })).data, pick = (now.candidates || []).find(c => c.id === cut.roomKept); if (!pick) return;
+      const { handle } = (await blenderHouse({ path: '/api/blender-houses/' + cut.takeId + '/' + pick.file, method: 'GET', body: {}, query: new URLSearchParams() })).file;
+      let bytes; try { bytes = await handle.readFile(); } finally { await handle.close(); }
+      const file = await keepFile(row.boardId, bytes, 'image/png', 'C' + cut.no + ' 장소 사진.png');
+      await apply(row.boardId, { revision: owned(row.boardId).revision, ops: [{ op: 'add', kind: 'image', title: 'C' + cut.no + ' · 배경 (이 카메라의 장소 사진' + (pick.aligned ? '' : ' · 구도 어긋남') + ')', ratio: '3:2', fileId: file.fileId, x: plan.x, y: plan.y + 900 }] }); },
+    // Frames of a finished video (parts of its length), as pictures.
+    async frames(boardId, assetId, parts) { const board = owned(boardId); return (await fromVideo(board, { assetId }, 'f.png', async (ffmpeg, input, output) => { const got = await framesAt(ffmpeg, input, dirname(output), parts); await writeFile(output, got[0].bytes); return { frames: got }; })).frames.map(row => ({ bytes: row.bytes })); },
+    // What the check found, under the cut's shooting plan on the canvas.
+    async noteCheck(row, cut) { const plan = owned(row.boardId).nodes.find(node => node.id === cut.planId); if (!plan || !cut.check) return;
+      await apply(row.boardId, { revision: owned(row.boardId).revision, ops: [{ op: 'set', id: plan.id, fields: { text: planWords(row, cut) + '\n\n' + (cut.check.skipped ? '검사 · 하지 못함' : cut.check.ok ? '검사 · 통과 (앞 컷과 이어짐, 계획대로)' : '검사 · 문제: ' + cut.check.problems.join(' / ') + (cut.fixTried ? '' : ' → 고쳐서 다시 만드는 중')) } }] }); },
     async dataUrl(boardId, fileId) { const file = owned(boardId).files?.[fileId]; if (!file) throw fail(404, '첫 장면 그림 파일이 없어요.'); return 'data:' + (file.mime || 'image/png') + ';base64,' + (await readFile(filePath(owned(boardId), fileId))).toString('base64'); },
     async join(row) {
       await run(row.boardId, { nodeId: row.joinId, ...(owned(row.boardId).results?.[row.joinId]?.status === 'done' ? { again: true } : {}) });

@@ -14,7 +14,8 @@ import {placeMatch} from './place-match.mjs';
 
 const fail = (status, message) => Object.assign(new Error(message), {statusCode: status});
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
-const CAMERAS = ['wide'];
+// (A cut's own camera too: a place cut turned away from every stage picture gets its room this way, 2026-12-01.)
+const CAMERAS = ['wide', 'shot-0', 'shot-1', 'shot-2', 'shot-3'];
 const ENGINE = 'flux3-reference-edit';
 
 // design: an interior proposal. The building stays (walls, corners, windows, doors, ceiling lines, the camera) and
@@ -163,7 +164,7 @@ export function createPlacePictures({directory, self, imageEdit, environments, r
   async function handle(row, {method, query, body = {}}) {
     if (row.interior !== 'actor-take' || !row.model) throw fail(400, 'Choose a finished take.');
     const camera = (query?.get?.('camera') || body.camera || 'wide');
-    if (!CAMERAS.includes(camera)) throw fail(400, 'A place picture is made for the wide camera.');
+    if (!CAMERAS.includes(camera)) throw fail(400, 'A place picture is made for the wide camera or a cut\u2019s own camera.');
     if (method === 'GET') return {data: await view(row, camera)};
     if (method !== 'POST') throw fail(405, 'Use GET to read the place picture or POST to make or keep one.');
     if (body.keep !== undefined) {
