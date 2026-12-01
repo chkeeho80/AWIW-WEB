@@ -759,9 +759,10 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     // (While the making or a step runs, the bar looks again every few seconds: nothing else may change on the canvas meanwhile.)
     clearTimeout(dramaTick); if (d.busy || d.productionId && !['done', 'failed'].includes(prod?.state)) dramaTick = setTimeout(() => { if (host && s.board?.drama) paintSteps(); }, 5000);
     const chips = DRAMA_CHIPS.map((key, i) => `${i ? '<span class="dc-step-sep" aria-hidden="true">›</span>' : ''}<span class="dc-step${i < at ? ' is-done' : ''}${i === at ? ' is-now' : ''}">${esc(tr('drama_' + key))}</span>`).join('');
-    const done = prod ? prod.cuts.filter(c => c.status === 'done').length : 0;
+    // (A cut made but failing its check is counted apart: it is not done.)
+    const flawed = prod ? prod.cuts.filter(c => c.status === 'done' && c.check?.ok === false).length : 0, done = prod ? prod.cuts.filter(c => c.status === 'done').length - flawed : 0;
     const what = d.error ? `<span class="dc-step-what is-bad">${esc(d.error)}</span>` : d.busy || d.step ? `<span class="dc-step-what is-busy">${esc(d.step || tr('dramaWorking'))}</span>`
-      : prod ? `<span class="dc-step-what${prod.state === 'failed' || prod.state === 'blocked' ? ' is-bad' : ''}">${esc(prod.error || prod.step || tr('dramaProd_' + prod.state))}${prod.cuts.length ? ' · ' + esc(tr('dramaCuts', { done, n: prod.cuts.length })) : ''}</span>`
+      : prod ? `<span class="dc-step-what${prod.state === 'failed' || prod.state === 'blocked' ? ' is-bad' : ''}">${esc(prod.error || prod.step || tr('dramaProd_' + prod.state))}${prod.cuts.length ? ' · ' + esc(tr('dramaCuts', { done, n: prod.cuts.length })) : ''}${flawed ? ' · ' + esc(tr('dramaFlawed', { n: flawed })) : ''}</span>`
       : d.stage === 'candidates' && d.candidates?.length || d.needPlace ? `<span class="dc-step-what">${esc(d.say || tr('dramaPickHint'))}</span>` : '';
     const acts = [];
     if (d.stage === 'candidates' && !d.busy && d.candidates?.length) {
