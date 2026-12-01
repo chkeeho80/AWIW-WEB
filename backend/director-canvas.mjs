@@ -274,6 +274,10 @@ export function cleanCanvasLayout(body, files = {}) {
       if (typeof row.view === 'string' && CANVAS_FACE_VIEWS.includes(row.view)) node.view = row.view;
       // Which way each person faces the camera, by name: "back" (seen from behind — an over-the-shoulder cut's near person) or "front".
       if (plain(row.facing)) { const facing = Object.fromEntries(Object.entries(row.facing).slice(0, 4).map(([name, way]) => [words(name, 60).trim(), way]).filter(([name, way]) => name && ['back', 'front'].includes(way))); if (Object.keys(facing).length) node.facing = facing; }
+      // Who is on which side of the frame, by name, on a video of two or three people drawn from their pictures: the prompt ties each
+      // side to that person's picture. (Said only in the words — "Minjun is the man on the left" — the model gave both men one face,
+      // or each the other's side: the birthday scene, 2026-12-01.)
+      if (plain(row.sides)) { const sides = Object.fromEntries(Object.entries(row.sides).slice(0, 4).map(([name, side]) => [words(name, 60).trim(), side]).filter(([name, side]) => name && ['left', 'right', 'middle'].includes(side))); if (Object.keys(sides).length) node.sides = sides; }
       if (row.kind === 'video') { node.seconds = Math.round(within(row.seconds, 2, 15, 5)); node.start = row.start === false ? false : true; if (row.hold === true) node.hold = true;
         // A joining card may lay the song's title over its opening ("titled") and the song's lines over the whole ("subtitled").
         // A video cut to a song says where in the song it sits (seconds from its start) and whether the person in it sings along.
@@ -487,14 +491,20 @@ export function canvasRequest(board, nodeId) {
 }
 const tagList = (from, count) => Array.from({ length: count }, (_, index) => `<Image ${from + index}>`).join(' and ');
 // A video prompt names the wired pictures, because the model only uses a picture it is told about.
-export function canvasVideoPrompt(prompt, { pictures = 0, people = [], start = false, voice = false, voices = [], tags = [], speech } = {}) {
+const SIDE_OF_FRAME = { left: 'on the LEFT side', right: 'on the RIGHT side', middle: 'in the MIDDLE' };
+export function canvasVideoPrompt(prompt, { pictures = 0, people = [], start = false, voice = false, voices = [], tags = [], speech, sides = null } = {}) {
   if (/<(Image|Audio) \d+>/.test(prompt)) return `${prompt} ${NO_CAPTIONS}`;
   const lead = []; let next = pictures + 1;
   if (pictures) lead.push(start ? `The video begins on <Image 1> and continues from it, keeping the same people, clothes, place and light.${pictures > 1 ? ` Also keep what is shown in ${tagList(2, pictures - 1)}.` : ''}` : `Keep the people, clothes, things and place exactly as shown in ${tagList(1, pictures)}.`);
   // A character's own pictures show them in plain reference clothes. When the scene already dresses them — a first frame that
   // shows them, or what they usually wear — only who they are is taken from those pictures, not what they have on.
   for (const person of people) { const dressed = person.wear || start && pictures > 0;
-    lead.push(`${tagList(next, person.pictures)} ${person.pictures > 1 ? 'show' : 'shows'} ${person.name}: keep this face, hair${dressed ? ' and build, not the clothes worn there.' : ', build and clothes.'}`); next += person.pictures; }
+    // Two or more people drawn from their pictures (no first frame that already shows them): each side of the frame is tied to its
+    // picture in one sentence. Tied only through the name (picture → name here, name → side in the words) the model mixed them.
+    const side = !start && people.length > 1 ? SIDE_OF_FRAME[sides?.[person.name]] : '';
+    lead.push(side ? `The person ${side} of the frame is ${person.name}: identity, face, hair${dressed ? ' and build' : ', build and clothes'} exactly those of ${tagList(next, person.pictures)}${dressed ? ' (not the clothes worn there)' : ''}.`
+      : `${tagList(next, person.pictures)} ${person.pictures > 1 ? 'show' : 'shows'} ${person.name}: keep this face, hair${dressed ? ' and build, not the clothes worn there.' : ', build and clothes.'}`); next += person.pictures; }
+  if (!start && people.length > 1) lead.push(`${people.map(person => person.name).join(' and ')} are ${people.length === 2 ? 'two' : people.length} clearly different people with different faces and different hair: never mix or swap their faces or hair${people.some(person => SIDE_OF_FRAME[sides?.[person.name]]) ? ', and each stays on their own side of the frame' : ''}.`);
   // The reference is only how the voice sounds. Left unsaid, the model also tries to say what the reference says, and it comes out as babble before the line.
   // Each voice is told whose it is: with two people in a shot, a voice left unnamed is given to whoever the model likes.
   if (voices.length) voices.forEach((row, index) => lead.push(`<Audio ${index + 1}> is the voice-timbre reference for ${row.name} (S${row.speaker}): ${row.name} speaks with this voice and nobody else does. Only the voice timbre is referenced; no words of the reference audio are repeated.`));
@@ -1185,7 +1195,7 @@ export async function createDirectorCanvas({ onActivity = () => {}, blenderHouse
         if (op.op === 'add') { if (!KINDS.has(op.kind)) throw step(index, 'choose text, image, video, audio or character.'); if (next.nodes.length >= LIMITS.nodes) throw step(index, 'the canvas holds the most cards it can (2000).');
           const node = { id: randomUUID(), kind: op.kind, title: words(op.title, 120), x: 0, y: 0, w: WIDTHS[op.kind] || 360 };
           // A character card comes with its pictures, a library card with its asset: whoever takes the step has looked them up.
-          for (const key of ['text', 'prompt', 'lyrics', 'ratio', 'recipeId', 'editEngine', 'seconds', 'start', 'inherit', 'view', 'mode', 'engine', 'pace', 'voiceId', 'characterId', 'pictures', 'assetId', 'size', 'casting', 'brief', 'models', 'spread', 'wear', 'at', 'sing', 'skip', 'hold', 'titled', 'subtitled', 'captionAt', 'intent', 'ends', 'begin', 'move', 'mute', 'tight', 'close', 'redraw', 'touch', 'touchAt', 'keep', 'cut', 'carry', 'lookFrom', 'faceSize', 'heads', 'facing', 'cuts', 'ambience', 'via']) if (op[key] !== undefined) node[key] = op[key];
+          for (const key of ['text', 'prompt', 'lyrics', 'ratio', 'recipeId', 'editEngine', 'seconds', 'start', 'inherit', 'view', 'mode', 'engine', 'pace', 'voiceId', 'characterId', 'pictures', 'assetId', 'size', 'casting', 'brief', 'models', 'spread', 'wear', 'at', 'sing', 'skip', 'hold', 'titled', 'subtitled', 'captionAt', 'intent', 'ends', 'begin', 'move', 'mute', 'tight', 'close', 'redraw', 'touch', 'touchAt', 'keep', 'cut', 'carry', 'lookFrom', 'faceSize', 'heads', 'facing', 'sides', 'cuts', 'ambience', 'via']) if (op[key] !== undefined) node[key] = op[key];
           // A file already brought onto this canvas can be put on a card by a step too, as by hand.
           if (typeof op.fileId === 'string' && next.files?.[op.fileId] && ['image', 'video', 'audio'].includes(op.kind)) node.fileId = op.fileId;
           // On a canvas laid out by a preset, a picture or video made without a ratio takes the preset's (a short is 9:16 throughout).
@@ -1209,8 +1219,8 @@ export async function createDirectorCanvas({ onActivity = () => {}, blenderHouse
           node[field] = was.slice(0, at) + op.put + was.slice(at + what.length); }
         else if (op.op === 'set') { const node = find(index, op.id); if (!plain(op.fields)) throw step(index, 'say which fields to change.');
           // What a step asks that a card cannot carry is told back, not dropped without a word ("sound" on the joining card was dropped, and the AI said the rain was laid).
-          { const allowed = new Set(['title', 'text', 'prompt', 'lyrics', 'ratio', 'recipeId', 'editEngine', 'seconds', 'start', 'mode', 'begin', 'engine', 'pace', 'voiceId', 'models', 'spread', 'wear', 'at', 'sing', 'skip', 'hold', 'titled', 'subtitled', 'captionAt', 'intent', 'ends', 'move', 'mute', 'tight', 'close', 'redraw', 'touch', 'touchAt', 'keep', 'cut', 'carry', 'lookFrom', 'faceSize', 'heads', 'facing', 'cuts', 'ambience', 'sound', 'via', 'x', 'y']), unknown = Object.keys(op.fields).filter(key => !allowed.has(key)); if (unknown.length) ignored.push({ id: node.id, title: node.title || node.kind, keys: unknown, why: 'not a field this card takes' }); sets.push({ id: node.id, fields: Object.fromEntries(Object.entries(op.fields).filter(([key, value]) => allowed.has(key) && value !== null)) }); }
-          for (const key of ['title', 'text', 'prompt', 'lyrics', 'ratio', 'recipeId', 'editEngine', 'seconds', 'start', 'mode', 'begin', 'engine', 'pace', 'voiceId', 'models', 'spread', 'wear', 'at', 'sing', 'skip', 'hold', 'titled', 'subtitled', 'captionAt', 'intent', 'ends', 'move', 'mute', 'tight', 'close', 'redraw', 'touch', 'touchAt', 'keep', 'cut', 'carry', 'lookFrom', 'faceSize', 'heads', 'facing', 'cuts', 'ambience', 'sound', 'via', 'x', 'y']) if (op.fields[key] !== undefined) { if (op.fields[key] === null) delete node[key]; else node[key] = op.fields[key]; } }
+          { const allowed = new Set(['title', 'text', 'prompt', 'lyrics', 'ratio', 'recipeId', 'editEngine', 'seconds', 'start', 'mode', 'begin', 'engine', 'pace', 'voiceId', 'models', 'spread', 'wear', 'at', 'sing', 'skip', 'hold', 'titled', 'subtitled', 'captionAt', 'intent', 'ends', 'move', 'mute', 'tight', 'close', 'redraw', 'touch', 'touchAt', 'keep', 'cut', 'carry', 'lookFrom', 'faceSize', 'heads', 'facing', 'sides', 'cuts', 'ambience', 'sound', 'via', 'x', 'y']), unknown = Object.keys(op.fields).filter(key => !allowed.has(key)); if (unknown.length) ignored.push({ id: node.id, title: node.title || node.kind, keys: unknown, why: 'not a field this card takes' }); sets.push({ id: node.id, fields: Object.fromEntries(Object.entries(op.fields).filter(([key, value]) => allowed.has(key) && value !== null)) }); }
+          for (const key of ['title', 'text', 'prompt', 'lyrics', 'ratio', 'recipeId', 'editEngine', 'seconds', 'start', 'mode', 'begin', 'engine', 'pace', 'voiceId', 'models', 'spread', 'wear', 'at', 'sing', 'skip', 'hold', 'titled', 'subtitled', 'captionAt', 'intent', 'ends', 'move', 'mute', 'tight', 'close', 'redraw', 'touch', 'touchAt', 'keep', 'cut', 'carry', 'lookFrom', 'faceSize', 'heads', 'facing', 'sides', 'cuts', 'ambience', 'sound', 'via', 'x', 'y']) if (op.fields[key] !== undefined) { if (op.fields[key] === null) delete node[key]; else node[key] = op.fields[key]; } }
         else if (op.op === 'remove') { const node = find(index, op.id), title = String(node.title || '').trim(), earlier = id => next.results?.[id]?.earlier === true;
           // Its earlier takes go with it ("<title> · 이전 N"): left behind, they stood on the canvas as takes of a card no longer there.
           // (Only when no other card of that kind still has that title, and not when an earlier take is itself removed.)
@@ -2251,7 +2261,7 @@ export async function createDirectorCanvas({ onActivity = () => {}, blenderHouse
     } else if (wired) {
       // Pictures first, then each character's pictures, in the order the prompt names them.
       const limit = recipe.maxReferenceImages || 9, scenes = pictures.slice(0, limit), cast = []; let room = limit - scenes.length;
-      for (const person of people) { const take = person.pictures.slice(0, Math.max(0, Math.min(room, 3))); if (take.length) { cast.push({ name: person.name, pictures: take }); room -= take.length; } }
+      for (const person of people) { const take = person.pictures.slice(0, Math.max(0, Math.min(room, people.length > 1 ? 1 : 3))); /* (several people: one picture each — three each, a back view among them, gave two men one face) */ if (take.length) { cast.push({ name: person.name, pictures: take }); room -= take.length; } }
       const referenceSourceIds = []; for (const item of [...scenes, ...cast.flatMap(person => person.pictures)]) referenceSourceIds.push(await forVideo(board, item));
       const referenceVideoSourceIds = []; for (const item of videos.slice(0, 1)) referenceVideoSourceIds.push(await forVideo(board, item));
       sounds = sounds.filter(item => !item.music);
@@ -2261,7 +2271,7 @@ export async function createDirectorCanvas({ onActivity = () => {}, blenderHouse
         : item.voiceId && typeof readVoicePreset === 'function'
         ? await once(`recorded:${env}:${item.voiceId}`, async () => sourceId(await videoSource(env, { dataUrl: 'data:audio/wav;base64,' + (await readVoicePreset(item.voiceId)).toString('base64'), mediaType: 'audio', name: `Recorded voice ${item.voiceId}.wav` }))) : await forVideo(board, item)); }
       const start = node.start !== false && scenes.length > 0 && recipe.guideImageSupport?.available === true; if (start) began = scenes[0];
-      settings = { ...common, mode: 'reference', prompt: canvasVideoPrompt(prompt, { pictures: scenes.length, people: cast.map(person => ({ name: person.name, pictures: person.pictures.length, wear: Boolean(person.wear) })), start, voice: referenceAudioSourceIds.length > 0, voices, tags, speech: sung ? SUNG : cut ? QUIET : talk() }),
+      settings = { ...common, mode: 'reference', prompt: canvasVideoPrompt(prompt, { pictures: scenes.length, people: cast.map(person => ({ name: person.name, pictures: person.pictures.length, wear: Boolean(person.wear) })), start, sides: node.sides, voice: referenceAudioSourceIds.length > 0, voices, tags, speech: sung ? SUNG : cut ? QUIET : talk() }),
         referenceSourceIds, referenceVideoSourceIds, referenceAudioSourceIds, generateAudio: !cut, ...(start ? { guideSourceId: referenceSourceIds[0] } : {}) };
     } else settings = { ...common, mode: 'text', prompt: [nativeLines(prompt, tags), sung ? SUNG : cut ? QUIET : talk(), NO_CAPTIONS].filter(Boolean).join(' '), ...(recipe.audio ? { generateAudio: !cut } : {}) };
     if (sung) { if (!recipe.supportsGuideAudio) throw fail(409, recipe.guideAudioSupport?.reason || 'This video model cannot follow a song. Singing along needs MiniMax H3 or FastH3 Omni.');
@@ -3395,8 +3405,9 @@ export async function createDirectorCanvas({ onActivity = () => {}, blenderHouse
       await update(id, next => { if (next.songs?.[nodeId]) { next.songs = { ...next.songs }; delete next.songs[nodeId]; } }); const song = await measure(id, nodeId); await apply(id, { ops: [{ op: 'arrange' }] }); return { data: { song } }; }
     // (Laying a song out as a timeline needs the song on the clock first.)
     if (id && action === 'apply' && method === 'POST') { if (Array.isArray(body?.ops) && body.ops.some(op => op?.op === 'arrange')) await measureAll(id).catch(() => {}); return { data: await apply(id, { ...body, keepApproved: false }) }; }
-    // (The drama preset is the drama flow's, not the canvas AI's rounds.)
-    if (id && action === 'ask' && method === 'POST' && body?.preset === 'drama' && drama) return { status: 202, data: await drama.start(id, body) };
+    // (The drama preset is the canvas AI's rounds again, 2026-12-01. The drama flow — story candidates, bible, scene production —
+    // is kept, and starts only when the request names it: "flow": "stages".)
+    if (id && action === 'ask' && method === 'POST' && body?.preset === 'drama' && body?.flow === 'stages' && drama) return { status: 202, data: await drama.start(id, body) };
     if (id && action === 'ask' && method === 'POST') return { status: 202, data: await asks.start(id, body) };
     if (id && action === 'drama' && method === 'POST') { if (!drama) throw fail(503, '드라마 프리셋에 필요한 AI·세트 스튜디오가 연결되지 않았어요.'); return { data: await drama.handle(id, body) }; }
     if (id && action === 'asks' && method === 'GET') return { data: asks.list(id) };
