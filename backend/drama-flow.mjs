@@ -84,17 +84,20 @@ export function createDramaFlow({ think, stories, production, canvas, people, pl
     await set(id, { storyId: made.id, step: '「' + pick.title + '」 스토리 바이블을 쓰는 중 (몇 분 걸려요)' });
     const text = '"' + pick.title + '"의 바이블 전체 초안을 이 스토리로 짜 줘:\n' + candidateText(pick) + (now.idea ? '\n\n처음 아이디어: ' + now.idea : '') + ((now.notes || []).length ? '\n\n그동안 한 말: ' + now.notes.map(n => n.text).join(' / ') : '');
     const { story: written } = await askStory(made.id, { scope: 'story', text, people: await people(), places: await places(), ai: aiOf(now) }, '바이블 쓰기');
-    const scenes = written.episodes.flatMap(ep => ep.scenes.map((sc, i) => ({ ep: ep.no, no: i + 1, title: sc.title, line: sc.line })));
-    const summary = [written.logline, '', '인물 · ' + (written.cast || []).map(c => (c.role || '') ).filter(Boolean).join(', '), '', ...written.episodes.map(ep => ep.no + '화 「' + ep.title + '」 · ' + ep.scenes.length + '장면')].join('\n').trim();
-    const refs = (await canvas.apply(id, { ops: [{ op: 'add', ref: 'b', kind: 'text', title: ('스토리 바이블 · ' + written.title).slice(0, 120), text: summary, x: 0, y: 700 }] })).refs || {};
-    await set(id, { busy: false, step: '', stage: 'scene', bibleCard: refs.b, scenes: scenes.slice(0, 40) });
+    await summary(id, written);
     await scene(id);
+  }
+  async function summary(id, written) {
+    const scenes = written.episodes.flatMap(ep => ep.scenes.map((sc, i) => ({ ep: ep.no, no: i + 1, title: sc.title, line: sc.line })));
+    const text = [written.logline, '', '인물 · ' + (written.cast || []).map(c => (c.role || '')).filter(Boolean).join(', '), '', ...written.episodes.map(ep => ep.no + '화 「' + ep.title + '」 · ' + ep.scenes.length + '장면')].join('\n').trim();
+    const refs = (await canvas.apply(id, { ops: [{ op: 'add', ref: 'b', kind: 'text', title: ('스토리 바이블 · ' + written.title).slice(0, 120), text, x: 0, y: 700 }] })).refs || {};
+    await set(id, { busy: false, step: '', stage: 'scene', bibleCard: refs.b, scenes: scenes.slice(0, 40) });
   }
 
   // 3. scene: the first scene not made yet, written and directed ------------------------------------------------------------
   async function scene(id) {
     const now = state(id), written = await story('GET', '/' + now.storyId);
-    const all = written.episodes.flatMap(ep => ep.scenes.map((sc, i) => ({ ep, sc, i }))), next = all.find(row => row.sc.state !== 'done' && (!row.sc.canvasId || row.sc.canvasId === id));
+    const all = written.episodes.flatMap(ep => ep.scenes.map((sc, i) => ({ ep, sc, i }))), next = now.chosenScene ? all.find(row => row.sc.id === now.chosenScene) : all.find(row => row.sc.state !== 'done' && (!row.sc.canvasId || row.sc.canvasId === id));
     if (!next) throw fail(409, '이 스토리에는 만들 장면이 남아 있지 않아요.');
     await canvas.tie(id, now.storyId, next.sc.id);
     const label = next.ep.no + '화 ' + (next.i + 1) + '장면 「' + next.sc.title + '」';
@@ -126,6 +129,15 @@ export function createDramaFlow({ think, stories, production, canvas, people, pl
   async function start(id, body) {
     if (typeof think !== 'function') throw fail(503, 'AI가 연결되지 않았어요.');
     const ai = { provider: body.provider || 'claude', model: String(body.model || ''), reasoning: String(body.reasoning || '') };
+    // A scene of a story there is already ("storyId|sceneId"): no candidates and no bible to write — its story is summed up
+    // on the canvas and the flow starts at the scene.
+    const [storyId, sceneId] = String(plain(body.options) && body.options.scene || '').split('|');
+    if (storyId && sceneId) {
+      const written = await story('GET', '/' + storyId); if (!written?.episodes?.some(ep => ep.scenes.some(sc => sc.id === sceneId))) throw fail(404, '그 장면을 찾지 못했어요.');
+      await canvas.update(id, board => { board.preset = { id: 'drama', flow: 'stages', options: {} }; board.drama = { stage: 'scene', idea: words(body.text, 2000), ai, candidates: [], notes: [], storyId, chosenScene: sceneId, busy: true, step: '스토리를 불러오는 중', at: stamp() }; });
+      work(id, async () => { await summary(id, written); await scene(id); });
+      return { drama: true, started: true };
+    }
     await canvas.update(id, board => { board.preset = { id: 'drama', flow: 'stages', options: plain(body.options) ? body.options : {} }; board.drama = { stage: 'candidates', idea: words(body.text, 2000), ai, candidates: [], notes: [], busy: true, step: '스토리 후보를 만드는 중', at: stamp() }; });
     work(id, () => offer(id));
     return { drama: true, started: true };
