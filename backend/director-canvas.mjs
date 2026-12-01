@@ -879,6 +879,17 @@ export function describeCanvas(board, making = { active: null, queued: [] }) {
 
 // How long the canvas waits with nothing to make before it gives the graphics card back.
 export const IDLE_RELEASE_MS = 3 * 60 * 1000;
+// One character card a person in his scene outfit on a canvas, made once and wired into every cut's first picture after
+// (a card added for each picture piled up the same man over and over — the towel scene, 2026-12-01). Returns the card's id,
+// or the ref of the one added now to ops.
+function personCard(board, ops, ref, person, outfit) {
+  const first = outfit?.assetId || '';
+  const kept = board.nodes.find(node => node.kind === 'character' && node.characterId === person.characterId && (!first || node.pictures?.[0]?.assetId === first));
+  if (kept) return kept.id;
+  const others = board.nodes.filter(node => node.kind === 'character'), x = Math.min(0, ...board.nodes.map(node => node.x)) - 480;
+  ops.push({ op: 'add', ref, kind: 'character', characterId: person.characterId, title: person.name, pictures: [...(first ? [{ assetId: first, view: 'scene outfit' }] : []), ...person.pictures].slice(0, 24), ...(outfit?.wear ? { wear: outfit.wear } : {}), x, y: others.length * 460 });
+  return ref;
+}
 export async function createDirectorCanvas({ onActivity = () => {}, blenderHouse = null, lipsync = null, dynamicVram = null, directory, imageGenerate, imageJob, imageEdit, videoCatalog, videoGenerate, videoJob, videoCancel, videoSource, readOutput, releaseMemory, memoryOf = null, restartComfy = null, gpuNow = null, songLines, songWords, voice, readSpeech, readVoicePreset, musicGenerate, musicJob, editAssist, motion = null, ai = null, readAsset = null, characters = null, characterAssets = null, keepVideo = null, assetOf = null, forgetAssets = null, assetsOf = null, usedAssets = null, recycleAssets = null, songLength = null, faceScore = null, faceScoreImages = null, backJudge = null, ffmpegPath, pollMs = 1500, random = Math.random }) {
   const boardRoot = join(directory, 'boards'), fileRoot = join(directory, 'files'), trashRoot = join(directory, 'trash');
   await mkdir(boardRoot, { recursive: true }); await mkdir(fileRoot, { recursive: true });
@@ -979,7 +990,7 @@ export async function createDirectorCanvas({ onActivity = () => {}, blenderHouse
           const role = roleOf(id), side = sides[role]; if (side === 'out' && !cut.lines?.some(l => l.who === id)) continue;
           const person = people.find(p => p.characterId === id); if (!person?.pictures?.length) continue;
           const outfitId = row.outfitIds?.[id], outfit = outfitId ? (await characters('GET', '/characters/' + encodeURIComponent(id) + '/outfits/' + encodeURIComponent(outfitId)).catch(() => null))?.outfit : null;
-          ops.push({ op: 'add', ref: 'p' + i, kind: 'character', characterId: id, title: person.name, pictures: [...(outfit?.assetId ? [{ assetId: outfit.assetId, view: 'scene outfit' }] : []), ...person.pictures].slice(0, 24), ...(outfit?.wear ? { wear: outfit.wear } : {}), x: card.x + 900 + 420 * i, y: card.y - 900 }); from.push('p' + i);
+          from.push(personCard(owned(row.boardId), ops, 'p' + i, person, outfit));
           // (In English only — the picture edit refuses Korean: a person is named by his card.)
           placed.push('the man of the ' + (placed.length ? 'second' : 'first') + ' character card, ' + poseOf(role) + (side && side !== 'out' ? ' on the ' + (side === 'middle' ? 'middle' : side) + ' of the frame' : ' at the edge of the frame')); }
         const size = { face: 'a close-up of the face', chest: 'from the chest up', waist: 'from the waist up', knee: 'from the knees up' }[st.size] || '';
@@ -1008,7 +1019,7 @@ export async function createDirectorCanvas({ onActivity = () => {}, blenderHouse
       for (const [i, id] of shown.entries()) {
         const person = people.find(p => p.characterId === id); if (!person?.pictures?.length) continue;
         const outfitId = row.outfitIds?.[id], outfit = outfitId ? (await characters('GET', '/characters/' + encodeURIComponent(id) + '/outfits/' + encodeURIComponent(outfitId)).catch(() => null))?.outfit : null;
-        ops.push({ op: 'add', ref: 'p' + i, kind: 'character', characterId: id, title: person.name, pictures: [...(outfit?.assetId ? [{ assetId: outfit.assetId, view: 'scene outfit' }] : []), ...person.pictures].slice(0, 24), ...(outfit?.wear ? { wear: outfit.wear } : {}), x: x + 880 + 420 * i, y: card.y - 900 }); from.push('p' + i); }
+        from.push(personCard(owned(row.boardId), ops, 'p' + i, person, outfit)); }
       ops.push({ op: 'add', ref: 's', kind: 'image', title: 'C' + cut.no + ' · 첫 장면', ratio: '3:2', x, y: card.y - 450, from,
         prompt: 'A real photograph, exactly the camera of the first picture: the same viewpoint, angle, lens and framing, every wall, door and piece of furniture exactly where it is in the first picture (a plain gray 3D layout). ' + (room ? 'Every colour, material, texture and light of the room is exactly as in the second picture (the same room seen from another side). ' : '') + 'The first moment of the shot: ' + (cut.startPicture || cut.spec.shots?.[0]?.direction || '') + ' The people are the men of the character cards, exactly their faces, dressed exactly as in their scene outfit pictures, placed where the cut has them; nobody else. No gray shapes, no text.' });
       const refs = (await apply(row.boardId, { revision: owned(row.boardId).revision, ops })).refs || {};
