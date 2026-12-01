@@ -195,7 +195,10 @@ export function createSceneProduction({ directory, onActivity = () => {}, think,
             if (on === 'both' ? turned.length === 2 : turned.length) problems.push('From the stage camera "' + stageCam.name + '" ' + (on === 'both' ? 'both turn their backs' : (turned[0] === 'walker' ? 'the mover' : 'the partner') + ' turns his back') + ': choose the stage camera ' + (on === 'both' ? 'one of them' : 'he') + ' faces.'); } }
       // (Not an insert: a hand, a phone or a knot has no face to be seen from a stage camera — the towel scene's C16, 2026-12-01.)
       } else if (!String(cut.startPicture || '').trim() && NEAR.includes(String(keys.at(-1)?.size)) && keys.every(k => JSON.stringify(k.from) === JSON.stringify(keys[0].from))) {
-        const on = keys[0].look === 'partner' ? 'partner' : 'walker', b = bodyPoints(spec, on, 0), seen = b && (layout.stageCams || []).find(c => seesFace(c, b).off < 70 && !room.wallBetween(c.location, b.at));
+        const on = keys[0].look === 'partner' ? 'partner' : 'walker', b = bodyPoints(spec, on, 0), seen = b && (layout.stageCams || []).find(c => seesFace(c, b).off < 70 && !room.wallBetween(c.location, b.at)
+          // (and can make the cut that near: a stage camera too far for it is no answer — towel C7, 2026-12-01, was sent to B,
+          // then told B was too far, round and round)
+          && (stageShot(c, spec, { on, size: String(keys.at(-1)?.size), fileWidth: c.fileWidth })?.short ?? 9) <= 1.3);
         if (seen) problems.push('This near cut stands at its own spot, but the stage camera "' + seen.name + '" sees his face: film it from there (camera {"stage": "' + seen.name + '", "on", "size"}) so its room is the real picture.');
       }
       problems.push(...checkShoot(room, spec, { stageSpots: (layout.stageCams || []).map(c => c.location) }));
