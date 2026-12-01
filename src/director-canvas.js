@@ -752,6 +752,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
   // can do now — pick a story, ask for new ones, tell the AI what they think, see the bible, stop or go on.
   const DRAMA_CHIPS = ['candidates', 'bible', 'scene', 'making', 'done'];
   let dramaProd = null, dramaProdAt = 0, dramaTick = null;
+  const stuckCuts = prod => [...new Set((prod.problems || []).map(p => Number((String(p).match(/^Cut (\d+):/) || [])[1])).filter(Boolean))];
   function paintDrama(bar) {
     const d = s.board.drama; bar.hidden = false; bar.classList.add('is-drama');
     if (d.productionId && Date.now() - dramaProdAt > 4000) { dramaProdAt = Date.now(); void request('/api/canvas/productions/' + encodeURIComponent(d.productionId)).then(row => { dramaProd = row; paintSteps(); }).catch(() => {}); }
@@ -762,7 +763,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     // (A cut made but failing its check is counted apart: it is not done.)
     const flawed = prod ? prod.cuts.filter(c => c.status === 'done' && c.check?.ok === false).length : 0, done = prod ? prod.cuts.filter(c => c.status === 'done').length - flawed : 0;
     const what = d.error ? `<span class="dc-step-what is-bad">${esc(d.error)}</span>` : d.busy || d.step ? `<span class="dc-step-what is-busy">${esc(d.step || tr('dramaWorking'))}</span>`
-      : prod ? `<span class="dc-step-what${prod.state === 'failed' || prod.state === 'blocked' ? ' is-bad' : ''}">${esc(prod.error || prod.step || tr('dramaProd_' + prod.state))}${prod.cuts.length ? ' · ' + esc(tr('dramaCuts', { done, n: prod.cuts.length })) : ''}${flawed ? ' · ' + esc(tr('dramaFlawed', { n: flawed })) : ''}</span>`
+      : prod ? `<span class="dc-step-what${prod.state === 'failed' || prod.state === 'blocked' ? ' is-bad' : ''}">${esc(prod.state === 'blocked' && stuckCuts(prod).length ? tr('dramaBlocked', { cuts: stuckCuts(prod).map(n => 'C' + n).join(', '), n: (prod.problems || []).length }) : prod.error || prod.step || tr('dramaProd_' + prod.state))}${prod.cuts.length ? ' · ' + esc(tr('dramaCuts', { done, n: prod.cuts.length })) : ''}${flawed ? ' · ' + esc(tr('dramaFlawed', { n: flawed })) : ''}</span>`
       : d.stage === 'candidates' && d.candidates?.length || d.needPlace ? `<span class="dc-step-what">${esc(d.say || tr('dramaPickHint'))}</span>` : '';
     const acts = [];
     if (d.stage === 'candidates' && !d.busy && d.candidates?.length) {
@@ -773,6 +774,8 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     if (d.error && !d.busy) acts.push(button('drama-again', tr('dramaAgain'), { cls: 'is-primary' }));
     if (prod?.state === 'making') acts.push(button('drama-stop', tr('dramaStop')));
     if (prod && ['stopped', 'failed'].includes(prod.state)) acts.push(button('drama-go', tr('dramaGo'), { cls: 'is-primary' }));
+    // A plan the room check still refuses: plan it again (the AI gets the problems), from here.
+    if (prod?.state === 'blocked' && !prod.running) acts.push(button('drama-replan', tr('dramaReplan'), { cls: 'is-primary' }));
     if (d.storyId) acts.push(button('drama-bible', tr('dramaBible')));
     const html = `<div class="dc-steps-row">${chips}</div>${what}${acts.length ? `<span class="dc-step-actions">${acts.join('')}</span>` : ''}`;
     // (Not while the person is writing a note to the AI there: the note would be lost.)
@@ -1280,6 +1283,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     if (name.startsWith('drama-') && s.board?.drama) {
       if (name === 'drama-bible') { globalThis.location.hash = '#director/stories?story=' + encodeURIComponent(s.board.drama.storyId); return; }
       if (name === 'drama-studio') { globalThis.location.hash = '#director/blender'; return; }
+      if (name === 'drama-replan') { dramaProd = await request('/api/canvas/productions/' + encodeURIComponent(s.board.drama.productionId) + '/replan', {}).catch(error => { report(error); return dramaProd; }); paintSteps(); return; }
       if (name === 'drama-stop' || name === 'drama-go') { dramaProd = await request('/api/canvas/productions/' + encodeURIComponent(s.board.drama.productionId) + '/' + (name === 'drama-stop' ? 'stop' : 'go'), {}).catch(error => { report(error); return dramaProd; }); paintSteps(); return; }
       const body = name === 'drama-pick' ? { do: 'pick', no: Number(value) } : name === 'drama-place' ? { do: 'place', setId: value } : name === 'drama-more' ? { do: 'more' } : name === 'drama-again' ? { do: 'again' } : null;
       const note = host.querySelector('[data-dc-drama-note]')?.value.trim() || '';
