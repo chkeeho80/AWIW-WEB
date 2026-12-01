@@ -922,7 +922,7 @@ export async function createDirectorCanvas({ blenderHouse = null, lipsync = null
       for (const [i, cut] of row.cuts.entries()) { if (cut.cardId && here.nodes.some(node => node.id === cut.cardId)) continue; const said = cutsOf.find(c => c.cut === cut.no);
         // (The drama preset has put the cut's direction card down already: the plan and the video go right under it.)
         const shown = here.nodes.find(node => node.kind === 'text' && node.title === 'C' + cut.no + ' · 연출'), x = shown ? shown.x : i * 440, y0 = shown ? shown.y : top;
-        if (!shown) ops.push({ op: 'add', ref: 'd' + cut.no, kind: 'text', title: ('C' + cut.no + ' · 연출').slice(0, 120), text: [cut.text, said?.intent ? '보여 줄 것 · ' + said.intent : '', said?.shot ? '샷 · ' + said.shot : ''].filter(Boolean).join('\n\n'), x, y: y0 });
+        if (!shown) ops.push({ op: 'add', ref: 'd' + cut.no, kind: 'text', title: ('C' + cut.no + ' · 연출').slice(0, 120), text: [said?.beat ? '핵심 순간 · ' + said.beat : '', cut.text, said?.intent ? '보여 줄 것 · ' + said.intent : '', said?.shot ? '샷 · ' + said.shot : ''].filter(Boolean).join('\n\n'), x, y: y0 });
         ops.push({ op: 'add', ref: 'p' + cut.no, kind: 'text', title: ('C' + cut.no + ' · 촬영 계획').slice(0, 120), text: planWords(row, cut) + '\n\n(촬영하면 카메라 첫 장면이 아래에 붙어요)', x, y: y0 + 560 },
           { op: 'add', ref: 'c' + cut.no, kind: 'video', title: ('C' + cut.no + ' · ' + cut.title).slice(0, 120), ratio: '3:2', prompt: cut.text.slice(0, 1500), x, y: y0 + 1460 }); }
       const hasJoin = row.joinId && here.nodes.some(node => node.id === row.joinId);
@@ -1050,7 +1050,7 @@ export async function createDirectorCanvas({ blenderHouse = null, lipsync = null
       // The scene's direction as cards in "연출", below everything on the canvas; their numbers by cut.
       direction: async (id, storyId, sceneId, label) => { const brief = stories.sceneBrief(storyId, sceneId), here = owned(id), cuts = brief.scene.cuts || [];
         const top = here.nodes.length ? Math.max(...here.nodes.map(node => node.y + (node.mh || 640))) + 220 : 0;
-        const ops = cuts.map((cut, i) => ({ op: 'add', ref: 'd' + cut.cut, kind: 'text', title: ('C' + cut.cut + ' · 연출').slice(0, 120), text: [cut.text, cut.intent ? '보여 줄 것 · ' + cut.intent : '', cut.shot ? '샷 · ' + cut.shot : '', cut.secs ? '길이 · 약 ' + cut.secs + '초' : ''].filter(Boolean).join('\n\n'), x: i * 440, y: top }));
+        const ops = cuts.map((cut, i) => ({ op: 'add', ref: 'd' + cut.cut, kind: 'text', title: ('C' + cut.cut + ' · 연출').slice(0, 120), text: [cut.beat ? '핵심 순간 · ' + cut.beat : '', cut.text, cut.intent ? '보여 줄 것 · ' + cut.intent : '', cut.shot ? '샷 · ' + cut.shot : '', cut.secs ? '길이 · 약 ' + cut.secs + '초' : ''].filter(Boolean).join('\n\n'), x: i * 440, y: top }));
         if (!ops.length) return {}; ops.push({ op: 'group', name: '연출 · ' + label, ids: cuts.map(cut => 'd' + cut.cut) });
         const refs = (await apply(id, { revision: owned(id).revision, ops })).refs || {}; return Object.fromEntries(cuts.map(cut => [cut.cut, refs['d' + cut.cut]])); },
       tie: async (id, storyId, sceneId) => { await update(id, board => { board.story = { storyId, sceneId }; }); await stories.sceneOn(storyId, sceneId, id).catch(() => {}); } } }) : null;

@@ -75,6 +75,8 @@ export function cleanField(name, value, story = null) {
           ...(words(cut.changed, 300).trim() ? { changed: words(cut.changed, 300).trim() } : {}), tag: story?.tags?.some(tag => tag.key === cut.tag) ? cut.tag : '', secs: Math.max(0, Math.min(600, Math.round(Number(cut.secs) || 0))) })).filter(cut => cut.text).slice(0, LIMIT.flow),
         // The scene's direction (a pass of its own after the story): the cuts the canvas makes, each with the flow steps it shows.
         cuts: (Array.isArray(scene.cuts) ? scene.cuts : []).filter(plain).map(cut => ({ flow: [...new Set((Array.isArray(cut.flow) ? cut.flow : []).map(Number).filter(n => Number.isInteger(n) && n >= 1 && n <= LIMIT.flow))].slice(0, 6),
+          // Its beat: the one moment the viewer must see (the cut plays that and nothing more, 2026-12-01).
+          ...(words(cut.beat, 200).trim() ? { beat: words(cut.beat, 200).trim() } : {}),
           text: words(cut.text, 300).trim(), ...(words(cut.intent, 200).trim() ? { intent: words(cut.intent, 200).trim() } : {}), ...(words(cut.shot, 300).trim() ? { shot: words(cut.shot, 300).trim() } : {}),
           ...(words(cut.changed, 300).trim() ? { changed: words(cut.changed, 300).trim() } : {}),
           // Where its camera stands and what it looks at, in the room's metres, and the stage camera that already gives it (or none:
