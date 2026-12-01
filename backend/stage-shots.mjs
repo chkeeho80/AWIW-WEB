@@ -65,10 +65,12 @@ export function stageShot(cam, spec, { on = 'walker', size = 'chest', t = 0, wid
   let lens = part * sensorH * near / HEAD;
   // Two people both in the frame: no longer than lets the two (and a shoulder each side) in.
   if (bodies.length > 1) { const apart = Math.hypot(bodies[0].at[0] - bodies[1].at[0], bodies[0].at[1] - bodies[1].at[1]) + 0.9; lens = Math.min(lens, SENSOR * near / apart); }
-  lens = Math.max(cam.lens, Math.min(cam.lens * Math.max(1, Math.min(4, fileWidth / 416)), lens));
-  const zoom = lens / cam.lens, c = project(cam, width, height, aim); if (!c) return null;
+  // (How much nearer the size wanted than the picture allows: above 1 the cut cannot be that near from here — said, never
+  // silently made wider: the towel scene's C2 asked knees-up from B, 3.5 m off in an 832-pixel picture, 2026-12-01.)
+  const wanted = lens; lens = Math.max(cam.lens, Math.min(cam.lens * Math.max(1, Math.min(4, fileWidth / 416)), lens));
+  const short = Math.round(wanted / lens * 100) / 100, zoom = lens / cam.lens, c = project(cam, width, height, aim); if (!c) return null;
   const w = width / zoom, h = height / zoom, x = Math.max(0, Math.min(width - w, c.u - w / 2)), y = Math.max(0, Math.min(height - h, c.v - h / 2));
-  return { key: { t: 0, from: { at }, look: aim.map(v => Math.round(v * 100) / 100), part: aimAt, size: Math.round(lens * 10) / 10 }, crop: [x / width, y / height, w / width, h / height], zoom: Math.round(zoom * 100) / 100 };
+  return { key: { t: 0, from: { at }, look: aim.map(v => Math.round(v * 100) / 100), part: aimAt, size: Math.round(lens * 10) / 10 }, crop: [x / width, y / height, w / width, h / height], zoom: Math.round(zoom * 100) / 100, short };
 }
 
 // Where each person is across a crop (screen left, middle, right), for the words of the first picture.

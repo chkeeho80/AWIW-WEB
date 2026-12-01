@@ -73,6 +73,16 @@ def curve(t):
 def tangent(t):
     return (1-t)**2*(first_mark-start)+2*(1-t)*t*(second_mark-first_mark)+t*t*(stand-second_mark)
 route_table=[curve(i/64) for i in range(65)]
+# A door the walk goes through stands open: its leaf (and its knob) is taken out of the shot. The set's doors are closed, and
+# a man walking out of the bathroom walked through a shut door in the guide, so the video drew a room of its own (towel C2,
+# 2026-12-01). Only doors on the walk: every other door stays as it is.
+_doors=bpy.data.collections.get('Doors')
+if _doors and distance>.05:
+    for _o in _doors.all_objects:
+        if _o.type!='MESH' or any(w in _o.name.lower() for w in ('frame','jamb','head','lintel')):continue
+        _c=[_o.matrix_world@Vector(v) for v in _o.bound_box];_x=[v.x for v in _c];_y=[v.y for v in _c]
+        if any(min(_x)-.3<=p.x<=max(_x)+.3 and min(_y)-.3<=p.y<=max(_y)+.3 for p in route_table):
+            _o.hide_render=True;_o.hide_viewport=True;print('DOOR OPEN',_o.name)
 stations=[0.]
 for a,b in zip(route_table,route_table[1:]):stations.append(stations[-1]+(b-a).length)
 distance=stations[-1]

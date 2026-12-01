@@ -17,7 +17,7 @@ import { join } from 'node:path';
 import { stageProfile, validateActorInput, takeFrames, MAX_SHOOT_SECONDS } from './blender-actors.mjs';
 import { roomModel, floorMap, checkShoot, walkTiming, personAt, CAMERA_HEIGHTS } from './scene-production-room.mjs';
 import { RULE_SAID } from './director-canvas-rulebook.mjs';
-import { baseCameras, stageShot, bodyPoints, seesFace, NEAR } from './stage-shots.mjs';
+import { baseCameras, stageShot, bodyPoints, seesFace, sidesIn, NEAR } from './stage-shots.mjs';
 
 const ID = /^[A-Za-z0-9_-]{1,120}$/, PLAN_ROUNDS = 4, MIN_CUT = 4;
 const plain = v => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -179,7 +179,13 @@ export function createSceneProduction({ directory, onActivity = () => {}, think,
           from = from.map(v => Math.round(v * 100) / 100); }
         const shot = turned ? { key: { t: 0, from: { at: from }, look: [turnTo[0], turnTo[1], stageCam.location[2]], part: 'head', size: Math.round(stageCam.lens * 10) / 10 }, crop: null, zoom: 1 } : stageShot(stageCam, spec, { on, size, fileWidth: stageCam.fileWidth });
         if (!shot) problems.push('The stage camera "' + stageCam.name + '" does not see ' + (on === 'both' ? 'them' : 'him') + ' (he is behind it): choose another.');
-        else { spec.shots[0].keys = [{ ...shot.key, size: shot.key.size }]; stageShotOf = { ...(turned ? { turned: true } : {}), name: stageCam.name, file: stageCam.file, fileWidth: stageCam.fileWidth, fileHeight: stageCam.fileHeight, crop: shot.crop, zoom: shot.zoom, on, size, camera: { location: stageCam.location, heading: stageCam.heading, pitch: stageCam.pitch || 0, lens: stageCam.lens, shiftX: stageCam.shiftX || 0, shiftY: stageCam.shiftY || 0 } };
+        else if (shot.short > 1.3) problems.push('From the stage camera "' + stageCam.name + '" he is too far for "' + size + '": its picture can be made at most ' + Math.round(shot.zoom * 10) / 10 + ' times nearer, so the cut would come out about ' + shot.short + ' times wider than asked (small, soft faces). Film it from a stage camera nearer him, or give the size this one can make, or move him nearer this camera if the scene allows.');
+        // Whoever stands or sits where this camera sees him is in the frame — his gray stand-in is drawn there as a person only
+        // when the words say him (towel C1, 2026-12-01: Minjun on the sofa beside B stayed a gray pillar under "nobody is in
+        // the frame").
+        if (shot && shot.crop) { const sides = sidesIn(stageCam, spec, shot.crop), seen = Object.entries(sides).filter(([, side]) => side !== 'out').map(([who]) => who);
+          if (seen.length && /(nobody|no one|no-one|empty of people|no people)/i.test(spec.shots[0].direction)) problems.push('The direction says nobody is in the frame, but ' + seen.map(who => who === 'walker' ? 'the mover' : 'the partner').join(' and ') + ' is where this camera sees him: say him in the direction (what he does there), or film it so he is out of the frame.'); }
+        if (shot) { spec.shots[0].keys = [{ ...shot.key, size: shot.key.size }]; stageShotOf = { ...(turned ? { turned: true } : {}), name: stageCam.name, file: stageCam.file, fileWidth: stageCam.fileWidth, fileHeight: stageCam.fileHeight, crop: shot.crop, zoom: shot.zoom, on, size, camera: { location: stageCam.location, heading: stageCam.heading, pitch: stageCam.pitch || 0, lens: stageCam.lens, shiftX: stageCam.shiftX || 0, shiftY: stageCam.shiftY || 0 } };
           // (Of two together one may be seen over his shoulder; one alone must face it.)
           if (NEAR.includes(size)) { const turned = (on === 'both' ? ['walker', 'partner'] : [on]).filter(who => { const b = bodyPoints(spec, who, 0); return b && seesFace(stageCam, b).off > 100; });
             if (on === 'both' ? turned.length === 2 : turned.length) problems.push('From the stage camera "' + stageCam.name + '" ' + (on === 'both' ? 'both turn their backs' : (turned[0] === 'walker' ? 'the mover' : 'the partner') + ' turns his back') + ': choose the stage camera ' + (on === 'both' ? 'one of them' : 'he') + ' faces.'); } }
