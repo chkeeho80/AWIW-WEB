@@ -879,7 +879,7 @@ export function describeCanvas(board, making = { active: null, queued: [] }) {
 
 // How long the canvas waits with nothing to make before it gives the graphics card back.
 export const IDLE_RELEASE_MS = 3 * 60 * 1000;
-export async function createDirectorCanvas({ blenderHouse = null, lipsync = null, dynamicVram = null, directory, imageGenerate, imageJob, imageEdit, videoCatalog, videoGenerate, videoJob, videoCancel, videoSource, readOutput, releaseMemory, memoryOf = null, restartComfy = null, gpuNow = null, songLines, songWords, voice, readSpeech, readVoicePreset, musicGenerate, musicJob, editAssist, motion = null, ai = null, readAsset = null, characters = null, characterAssets = null, keepVideo = null, assetOf = null, forgetAssets = null, assetsOf = null, usedAssets = null, recycleAssets = null, songLength = null, faceScore = null, faceScoreImages = null, backJudge = null, ffmpegPath, pollMs = 1500, random = Math.random }) {
+export async function createDirectorCanvas({ onActivity = () => {}, blenderHouse = null, lipsync = null, dynamicVram = null, directory, imageGenerate, imageJob, imageEdit, videoCatalog, videoGenerate, videoJob, videoCancel, videoSource, readOutput, releaseMemory, memoryOf = null, restartComfy = null, gpuNow = null, songLines, songWords, voice, readSpeech, readVoicePreset, musicGenerate, musicJob, editAssist, motion = null, ai = null, readAsset = null, characters = null, characterAssets = null, keepVideo = null, assetOf = null, forgetAssets = null, assetsOf = null, usedAssets = null, recycleAssets = null, songLength = null, faceScore = null, faceScoreImages = null, backJudge = null, ffmpegPath, pollMs = 1500, random = Math.random }) {
   const boardRoot = join(directory, 'boards'), fileRoot = join(directory, 'files'), trashRoot = join(directory, 'trash');
   await mkdir(boardRoot, { recursive: true }); await mkdir(fileRoot, { recursive: true });
   // The stories a canvas is made against (their bibles), kept beside the canvases.
@@ -909,7 +909,7 @@ export async function createDirectorCanvas({ blenderHouse = null, lipsync = null
   // Scene production (scene-production.mjs): a scene made by code from its approved direction, its cuts filling a canvas of
   // its own — the cards, the first pictures of close inserts and the joining are the canvas's.
   const newestBoard = () => [...boards.values()].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0];
-  const production = typeof blenderHouse === 'function' && typeof characters === 'function' && typeof ai?.think === 'function' ? createSceneProduction({ directory, think: (...args) => ai.think(...args), stories, blenderHouse, characters, people: async () => typeof ai?.characters === 'function' ? await ai.characters() : [], canvas: {
+  const production = typeof blenderHouse === 'function' && typeof characters === 'function' && typeof ai?.think === 'function' ? createSceneProduction({ directory, onActivity, think: (...args) => ai.think(...args), stories, blenderHouse, characters, people: async () => typeof ai?.characters === 'function' ? await ai.characters() : [], canvas: {
     environment: wanted => ID.test(wanted || '') ? wanted : newestBoard()?.environmentId || '',
     // The cut cards: on the drama preset's canvas (row.boardId) below its story, or on a canvas of its own. A column a cut:
     // its direction (what happens, the shot, the lines), its shooting plan (filled when it is filmed), its video; then joined.
@@ -3426,6 +3426,6 @@ export async function createDirectorCanvas({ blenderHouse = null, lipsync = null
     if (id && action === 'remove' && method === 'POST') return { data: await remove(id) };
     throw fail(405, 'This canvas action does not support that method.');
   }
-  return { handle, busy: () => Boolean(active) || queue.length > 0 || asks.busy() || Boolean(coverBusy), activeCount: () => (active ? 1 : 0) + queue.length + asks.count() + (coverBusy ? 1 : 0), activityJobs: () => [],
+  return { handle, busy: () => Boolean(active) || queue.length > 0 || asks.busy() || Boolean(coverBusy) || Boolean(production?.busy?.()), activeCount: () => (active ? 1 : 0) + queue.length + asks.count() + (coverBusy ? 1 : 0) + (production?.busy?.() ? 1 : 0), activityJobs: () => [],
     async close() { closed = true; clearInterval(idleTimer); queue.length = 0; active?.controller.abort(); await asks.close(); return Promise.allSettled([pump, ...locks.values()].filter(Boolean)); } };
 }

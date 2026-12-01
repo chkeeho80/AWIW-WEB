@@ -515,7 +515,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     const head = fresh ? '' : `<div class="dc-head"><span class="dc-ico">${ICON[node.kind]}</span>${outdated(node).length ? `<span class="dc-outdated" title="${esc(tr('outdated', { from: outdated(node).map(titleOf).join(', ') }))}">↻</span>` : ''}${takeName(node) ? `<span class="dc-take-no">${esc(takeName(node).no)}</span>` : ''}<span class="dc-title" data-dc-title title="${esc(titleOf(node))}">${esc(takeName(node)?.base ?? titleOf(node))}</span>${likenessBadge(value)}${size ? `<span class="dc-size">${size[0]} × ${size[1]}</span>` : ''}</div>`;
     let body;
     // A character that already has its face stays in view while one more picture of them is made.
-    const person = node.kind === 'character' && !node.casting, wait = working(node) && !person ? `<div class="dc-wait"><span class="dc-spin"></span><span data-dc-clock>${esc(tr(value.status))}</span></div>` : '';
+    const person = node.kind === 'character' && !node.casting, wait = working(node) && !person ? `<div class="dc-wait"><span class="dc-spin"></span><span data-dc-clock>${esc(value.step || tr(value.status))}</span>${Number.isFinite(value.percent) ? `<span class="dc-wait-bar"><i style="width:${Math.max(2, Math.min(100, value.percent))}%"></i></span>` : ''}</div>` : '';
     const empty = hint => `<div class="dc-empty">${ICON[node.kind]}<span>${esc(value?.status === 'failed' ? value.error || tr('failed') : hint)}</span></div>`;
     if (node.kind === 'text') body = `<textarea class="dc-words" data-dc-text spellcheck="false" placeholder="${esc(tr('textPlaceholder'))}">${esc(node.text || '')}</textarea>`;
     else if (songOf(node)) body = songStrip(node, songOf(node));
@@ -753,6 +753,15 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
   const DRAMA_CHIPS = ['candidates', 'bible', 'scene', 'making', 'done'];
   let dramaProd = null, dramaProdAt = 0, dramaTick = null;
   const stuckCuts = prod => [...new Set((prod.problems || []).map(p => Number((String(p).match(/^Cut (\d+):/) || [])[1])).filter(Boolean))];
+  // The cuts as a gauge: one block a cut (made, with a problem, failed, being made — filled as far as its steps have come).
+  const CUT_PHASE = { shooting: 0.15, picture: 0.35, realizing: 0.45 };
+  function dramaGauge(prod) {
+    const share = c => c.status === 'done' || c.status === 'failed' ? 1 : CUT_PHASE[c.status] === undefined ? 0 : c.status === 'realizing' && c.stepText !== '결과 검사' ? CUT_PHASE.realizing + 0.45 * (Number.isFinite(c.percent) ? c.percent : 0) / 100 : c.stepText === '결과 검사' ? 0.95 : CUT_PHASE[c.status];
+    const all = Math.round(prod.cuts.reduce((sum, c) => sum + share(c), 0) / prod.cuts.length * 100);
+    const block = c => { const kind = c.status === 'done' ? (c.check?.ok === false ? 'is-flawed' : 'is-done') : c.status === 'failed' ? 'is-failed' : CUT_PHASE[c.status] !== undefined ? 'is-now' : '';
+      return `<i class="dc-gauge-cut ${kind}" title="${esc('C' + c.no + ' · ' + (c.title || '') + ' · ' + (c.status === 'done' && c.check?.ok === false ? tr('gaugeFlawed') : c.stepText && CUT_PHASE[c.status] !== undefined ? c.stepText : tr('gauge_' + (['done', 'failed'].includes(c.status) ? c.status : 'waiting'))))}"><b style="width:${Math.round(share(c) * 100)}%"></b></i>`; };
+    return `<div class="dc-gauge" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${all}" aria-label="${esc(tr('gaugeLabel'))}"><span class="dc-gauge-cuts">${prod.cuts.map(block).join('')}</span><span class="dc-gauge-n">${all}%</span></div>`;
+  }
   function paintDrama(bar) {
     const d = s.board.drama; bar.hidden = false; bar.classList.add('is-drama');
     if (d.productionId && Date.now() - dramaProdAt > 4000) { dramaProdAt = Date.now(); void request('/api/canvas/productions/' + encodeURIComponent(d.productionId)).then(row => { dramaProd = row; paintSteps(); }).catch(() => {}); }
@@ -762,7 +771,8 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     const chips = DRAMA_CHIPS.map((key, i) => `${i ? '<span class="dc-step-sep" aria-hidden="true">›</span>' : ''}<span class="dc-step${i < at ? ' is-done' : ''}${i === at ? ' is-now' : ''}">${esc(tr('drama_' + key))}</span>`).join('');
     // (A cut made but failing its check is counted apart: it is not done.)
     const flawed = prod ? prod.cuts.filter(c => c.status === 'done' && c.check?.ok === false).length : 0, done = prod ? prod.cuts.filter(c => c.status === 'done').length - flawed : 0;
-    const what = d.error ? `<span class="dc-step-what is-bad">${esc(d.error)}</span>` : d.busy || d.step ? `<span class="dc-step-what is-busy">${esc(d.step || tr('dramaWorking'))}</span>`
+    const what = d.error ? `<span class="dc-step-what is-bad">${esc(d.error)}</span>` : d.busy || d.step ? `<span class="dc-step-what is-busy">${esc(d.step || tr('dramaWorking'))}${d.at ? ` · <span data-dc-ai-clock="${esc(d.at)}">${esc(clock(Math.max(0, (Date.now() - Date.parse(d.at)) / 1000)))}</span>` : ''}</span>`
+      : prod && prod.running && prod.stepAt ? `<span class="dc-step-what is-busy">${esc(prod.step || tr('dramaProd_' + prod.state))} · <span data-dc-ai-clock="${esc(prod.stepAt)}">${esc(clock(Math.max(0, (Date.now() - Date.parse(prod.stepAt)) / 1000)))}</span>${prod.cuts.length ? ' · ' + esc(tr('dramaCuts', { done, n: prod.cuts.length })) : ''}${flawed ? ' · ' + esc(tr('dramaFlawed', { n: flawed })) : ''}</span>`
       : prod ? `<span class="dc-step-what${prod.state === 'failed' || prod.state === 'blocked' ? ' is-bad' : ''}">${esc(prod.state === 'blocked' && stuckCuts(prod).length ? tr('dramaBlocked', { cuts: stuckCuts(prod).map(n => 'C' + n).join(', '), n: (prod.problems || []).length }) : prod.error || prod.step || tr('dramaProd_' + prod.state))}${prod.cuts.length ? ' · ' + esc(tr('dramaCuts', { done, n: prod.cuts.length })) : ''}${flawed ? ' · ' + esc(tr('dramaFlawed', { n: flawed })) : ''}</span>`
       : d.stage === 'candidates' && d.candidates?.length || d.needPlace ? `<span class="dc-step-what">${esc(d.say || tr('dramaPickHint'))}</span>` : '';
     const acts = [];
@@ -777,7 +787,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     // A plan the room check still refuses: plan it again (the AI gets the problems), from here.
     if (prod?.state === 'blocked' && !prod.running) acts.push(button('drama-replan', tr('dramaReplan'), { cls: 'is-primary' }));
     if (d.storyId) acts.push(button('drama-bible', tr('dramaBible')));
-    const html = `<div class="dc-steps-row">${chips}</div>${what}${acts.length ? `<span class="dc-step-actions">${acts.join('')}</span>` : ''}`;
+    const html = `<div class="dc-steps-row">${chips}</div>${what}${prod?.cuts?.length ? dramaGauge(prod) : ''}${acts.length ? `<span class="dc-step-actions">${acts.join('')}</span>` : ''}`;
     // (Not while the person is writing a note to the AI there: the note would be lost.)
     const writing = globalThis.document.activeElement?.matches?.('[data-dc-drama-note]') && globalThis.document.activeElement.value;
     if (bar.dataset.html !== html && !writing) { bar.innerHTML = html; bar.dataset.html = html; }
@@ -1484,7 +1494,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     const first = s.boards.find(row => row.id === wanted) || s.boards[0];
     if (first) await openBoard(first.id); else await createBoard(); topKey = ''; paintTop(); }
   // While something is being made the canvas asks often; otherwise rarely.
-  function schedule(soon = false) { clearTimeout(timer); if (!host || !s.board) return; const busy = soon || s.board.state?.active || s.board.state?.queued?.length || s.asks.running.length || Object.values(s.board.results || {}).some(value => value?.status === 'running' && value.realize);
+  function schedule(soon = false) { clearTimeout(timer); if (!host || !s.board) return; const busy = soon || s.board.state?.active || s.board.state?.queued?.length || s.asks.running.length || Object.values(s.board.results || {}).some(value => value?.status === 'running' && (value.realize || value.step));
     timer = setTimeout(async () => { try { const id = s.board.id, before = JSON.stringify([s.board.results, s.board.state]), data = await request(base() + '/state');
         if (s.board?.id === id) { absorb(data); const sig = JSON.stringify(data.asks || null); if (sig !== ai.sig || s.asks.running.length && ++ai.beat % 4 === 0) { ai.sig = sig; void loadAsks().then(() => { paintPulse(); paintSteps(); }).catch(() => {}); } paintPulse(); if (JSON.stringify([s.board.results, s.board.state]) !== before) paint(); tick();
           // Changed somewhere else while this screen had nothing unsaved: show it as it is now.
@@ -1492,8 +1502,9 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
       schedule(); }, soon ? 400 : busy ? pollMs : pollMs * 4); }
   function tick() { if (!host) return; for (const el of host.querySelectorAll('[data-dc-ai-clock]')) el.textContent = clock(Math.max(0, (Date.now() - Date.parse(el.dataset.dcAiClock)) / 1000));
     // A card the app fills by itself (a Set studio realization) runs outside the queue: its own start time and progress.
-    for (const node of s.board?.nodes || []) { const value = result(node); if (value?.status !== 'running' || !value.realize || !value.startedAt) continue; const label = els.get(node.id)?.querySelector('[data-dc-clock]');
-      if (label) label.textContent = `${tr('running')} · ${clock(Math.max(0, (Date.now() - Date.parse(value.startedAt)) / 1000))}${Number.isFinite(value.percent) && value.percent > 0 ? ` · ${Math.round(value.percent)}%` : ''}`; }
+    // (So does a cut the scene production makes: the step it is at and how long it has been at it.)
+    for (const node of s.board?.nodes || []) { const value = result(node); if (value?.status !== 'running' || !(value.realize || value.step) || !(value.stepAt || value.startedAt)) continue; const label = els.get(node.id)?.querySelector('[data-dc-clock]');
+      if (label) label.textContent = `${value.step || tr('running')} · ${clock(Math.max(0, (Date.now() - Date.parse(value.stepAt || value.startedAt)) / 1000))}${Number.isFinite(value.percent) && value.percent > 0 ? ` · ${Math.round(value.percent)}%` : ''}`; }
     const active = s.board?.state?.active; if (!active) return; const label = els.get(active.nodeId)?.querySelector('[data-dc-clock]');
     if (label) label.textContent = `${tr('running')} · ${clock(Math.max(0, (Date.now() - Date.parse(active.startedAt)) / 1000))}`; }
 

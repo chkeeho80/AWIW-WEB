@@ -8,7 +8,7 @@ const phases={
   encoding:['Encoding inputs','입력 준비 중'],'preparing-sampling':['Preparing generation','생성 준비 중'],polishing:['Refining','정제 중'],upscaling:['Upscaling','확대 중'],'starting-slow':['Still starting','시작 중'],
   downloading:['Downloading','다운로드 중'],scanning:['Scanning','스캔 중'],indexing:['Indexing','등록 중'],
   metadata:['Reading metadata','메타데이터 읽는 중'],thumbnails:['Preparing thumbnails','썸네일 준비 중'],
-  syncing:['Syncing','동기화 중'],waiting:['Waiting','대기 중'],exporting:['Exporting','내보내는 중'],
+  syncing:['Syncing','동기화 중'],planning:['Planning the shoot','촬영 계획 중'],shooting:['Shooting the stand-in','회색 세트 촬영 중'],picture:['Drawing the first picture','첫 장면 그림 중'],realizing:['Making the video','실사화 중'],waiting:['Waiting','대기 중'],exporting:['Exporting','내보내는 중'],
   preparation:['Checking installation prerequisites','설치 조건 확인 중'],tools:['Preparing installation tools','설치 도구 준비 중'],
   source:['Preparing source files','소스 파일 준비 중'],python:['Preparing isolated Python','독립 Python 준비 중'],
   dependencies:['Installing runtime packages','실행 패키지 설치 중'],nodes:['Installing AWIW nodes','AWIW 노드 설치 중'],

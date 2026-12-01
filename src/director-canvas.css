@@ -918,3 +918,17 @@ audio.dc-audio { width:100%; height:36px; cursor:auto; }
 .dc-steps.is-drama .dc-step-actions { flex:1 1 100%; }
 .dc-drama-scene { display:grid; gap:4px; margin:8px 0 2px; font-size:12px; color:var(--dc-soft); }
 .dc-drama-scene .dc-select { width:100%; }
+
+/* The drama bar's gauge: a block a cut, filled as far as its steps have come; the whole in percent. */
+.dc-steps.is-drama .dc-gauge { flex:1 1 100%; display:flex; align-items:center; gap:10px; }
+.dc-gauge-cuts { flex:1; display:flex; gap:3px; min-width:0; }
+.dc-gauge-cut { flex:1; height:8px; border-radius:3px; background:color-mix(in srgb, var(--dc-soft) 22%, transparent); overflow:hidden; display:block; }
+.dc-gauge-cut b { display:block; height:100%; background:var(--dc-accent, #7fb2ff); transition:width .6s ease; }
+.dc-gauge-cut.is-done b { background:var(--dc-ok, #7fd49a); }
+.dc-gauge-cut.is-flawed b { background:#ffb36b; }
+.dc-gauge-cut.is-failed b { background:var(--dc-bad, #ff8a80); }
+.dc-gauge-cut.is-now { outline:1px solid var(--dc-accent, #7fb2ff); outline-offset:1px; }
+.dc-gauge-n { font-size:12px; font-variant-numeric:tabular-nums; color:var(--dc-soft); min-width:36px; text-align:right; }
+.dc-wait-bar { display:block; width:70%; height:4px; margin-top:6px; border-radius:2px; background:rgb(255 255 255 / 18%); overflow:hidden; }
+.dc-wait-bar i { display:block; height:100%; background:var(--dc-accent, #7fb2ff); }
+@media (prefers-reduced-motion: reduce) { .dc-gauge-cut b { transition:none; } }

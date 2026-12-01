@@ -35,7 +35,7 @@ export function seatFacing(room, extent) {
   const back = sides.sort((a, b) => b.h - a.h)[0]; return back.h > 0 ? back.heading : null;
 }
 
-export function createSceneProduction({ directory, think, stories, blenderHouse, characters, people, canvas }) {
+export function createSceneProduction({ directory, onActivity = () => {}, think, stories, blenderHouse, characters, people, canvas }) {
   const root = join(directory, 'productions'), rows = new Map(); let running = null, queue = Promise.resolve();
   const base = '/api/blender-houses';
   const house = (path, method = 'GET', body = {}, query = {}) => blenderHouse({ path: base + path, method, body, query: new URLSearchParams(query) });
@@ -49,7 +49,22 @@ export function createSceneProduction({ directory, think, stories, blenderHouse,
         for (const cut of row.cuts || []) if (['shooting', 'picture', 'realizing'].includes(cut.status)) cut.status = 'waiting';
         rows.set(row.id, row); } catch { /* a broken file is left as it is */ } }
   }
-  async function save(row) { row.updatedAt = stamp(); const file = join(root, row.id + '.json'), temp = file + '.' + randomUUID().slice(0, 8) + '.tmp'; await writeFile(temp, JSON.stringify(row, null, 1)); await rename(temp, file); }
+  // (When what it is doing changes, the time it began is kept with it: the screens show how long it has been at it.)
+  // The app's task list (the sidebar gauge): the production as it goes — the cut and step it is at, and how far the cuts
+  // have come (a cut counts by its steps: shoot, first picture, the video's percent, the check). Said when anything changed,
+  // at most every 1.5 s while the same step goes on.
+  const PHASE = { shooting: 0.15, picture: 0.35, realizing: 0.45 };
+  const share = c => ['done', 'failed'].includes(c.status) ? 1 : PHASE[c.status] === undefined ? 0 : c.stepText === '결과 검사' ? 0.95 : c.status === 'realizing' ? PHASE.realizing + 0.45 * (Number.isFinite(c.percent) ? c.percent : 0) / 100 : PHASE[c.status];
+  let told = { key: '', at: 0 };
+  function tell(row) {
+    const live = running === row.id, state = live ? 'running' : { done: 'complete', failed: 'failed', blocked: 'failed', stopped: 'canceled' }[row.state] || (row.state === 'outfits' ? 'paused' : 'complete');
+    const cuts = row.cuts || [], percent = cuts.length ? Math.round(cuts.reduce((sum, c) => sum + share(c), 0) / cuts.length * 100) : 0, now = cuts.find(c => PHASE[c.status] !== undefined);
+    const phase = !live ? row.state : row.state === 'planning' ? 'planning' : now ? (now.stepText === '결과 검사' ? 'checking' : now.status) : row.state;
+    const key = [state, row.step, percent, phase].join('|'); if (key === told.key || live && key.split('|')[0] === told.key.split('|')[0] && Date.now() - told.at < 1500) return;
+    told = { key, at: Date.now() };
+    try { onActivity({ kind: 'scene-production', data: { id: row.id, boardId: row.boardId || '', title: row.title || row.sceneTitle || '', status: state, phase, step: row.step || '', percent, cuts: cuts.length, made: cuts.filter(c => c.status === 'done').length, createdAt: row.createdAt, updatedAt: row.updatedAt, error: row.error || '' } }); } catch { /* the list is a view: never stops the making */ }
+  }
+  async function save(row) { tell(row); row.updatedAt = stamp(); const doing = String(row.step || '').replace(/ \d+%$/, ''); if (row.stepOf !== doing) { row.stepOf = doing; row.stepAt = row.updatedAt; } const file = join(root, row.id + '.json'), temp = file + '.' + randomUUID().slice(0, 8) + '.tmp'; await writeFile(temp, JSON.stringify(row, null, 1)); await rename(temp, file); }
   const owned = id => { const row = rows.get(id); if (!row) throw fail(404, '그 장면 제작을 찾지 못했어요.'); return row; };
   const log = (row, text) => { row.log = [...(row.log || []), { at: stamp(), text: String(text).slice(0, 400) }].slice(-80); };
 
@@ -261,7 +276,10 @@ export function createSceneProduction({ directory, think, stories, blenderHouse,
 
   // One cut made: shoot, start picture, realization. Each step's id is kept, so a cut stopped half way goes on from there.
   async function makeCut(row, cut) {
-    const step = async (status, text) => { cut.status = status; row.step = 'C' + cut.no + ' · ' + text; await save(row); await canvas.mark(row.boardId, cut.cardId, { status: 'running', step: text }); };
+    // Each step of a cut with when it began (and the video's percent): the bar, the cut's card and the sidebar show them, so
+    // the making is never mistaken for a stop (planning and the gray shoot use no graphics memory, 2026-12-01).
+    const step = async (status, text, percent = null) => { if (cut.stepText !== text || cut.status !== status) cut.stepAt = stamp(); cut.status = status; cut.stepText = text; cut.percent = Number.isFinite(percent) ? Math.round(percent) : null; row.step = 'C' + cut.no + ' · ' + text + (cut.percent !== null ? ' ' + cut.percent + '%' : ''); await save(row);
+      await canvas.mark(row.boardId, cut.cardId, { status: 'running', step: text, stepAt: cut.stepAt, ...(cut.percent !== null ? { percent: cut.percent } : {}) }); };
     const spec = { ...cut.spec, ...(row.outfitIds?.[cut.spec.characterId] ? { outfitId: row.outfitIds[cut.spec.characterId] } : {}), ...(cut.spec.partner ? { partner: { ...cut.spec.partner, ...(row.outfitIds?.[cut.spec.partner.characterId] ? { outfitId: row.outfitIds[cut.spec.partner.characterId] } : {}) } } : {}) };
     if (!cut.takeId) {
       await step('shooting', '촬영 준비');
@@ -291,7 +309,7 @@ export function createSceneProduction({ directory, think, stories, blenderHouse,
       const rec = ((await house('/' + cut.takeId + '/realize')).data.records || []).find(r => r.id === cut.recordId);
       if (!rec || ['failed', 'missing'].includes(rec.status)) { cut.recordId = ''; throw fail(502, 'C' + cut.no + ' 실사화 실패: ' + (rec?.error || '기록이 없어요')); }
       if (rec.status === 'done' && rec.assetId) { cut.assetId = rec.assetId; break; }
-      await step('realizing', '실사화' + (Number.isFinite(rec.progress?.percent) ? ' ' + Math.round(rec.progress.percent) + '%' : ''));
+      await step('realizing', '실사화', Number.isFinite(rec.progress?.percent) ? rec.progress.percent : null);
       if (i > 720) throw fail(504, 'C' + cut.no + ' 실사화가 너무 오래 걸려요.'); await wait(5000);
     }
     await step('realizing', '결과 검사');
@@ -396,7 +414,7 @@ export function createSceneProduction({ directory, think, stories, blenderHouse,
       start(row, async () => { if (await plan(row, { only: no, note })) { if (row.outfitsApproved) await make(row, { only: no }); else { row.state = 'outfits'; await save(row); } } }); return { data: view(row) }; }
     throw fail(405, '장면 제작에서 할 수 없는 요청이에요.');
   }
-  return { load, handle, list: () => [...rows.values()].map(view), get: id => rows.get(id) ? view(rows.get(id)) : null };
+  return { load, handle, busy: () => Boolean(running), list: () => [...rows.values()].map(view), get: id => rows.get(id) ? view(rows.get(id)) : null };
 }
 
 // A cut's shooting plan in the person's words: who is where and moves where (by the room's doors and furniture), the camera,

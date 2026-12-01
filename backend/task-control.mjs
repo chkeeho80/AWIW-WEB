@@ -7,7 +7,7 @@ const identifier = value => {
 // Activity stores display controls, but it is not a general HTTP proxy. Only
 // known task owners may receive a reconstructed action and target identifier.
 export function createTaskController({ library, gallery, civitai, components, modelHub, comfy,
-  promptReferences, radioAi, musicAi, voice, promptAi, videoIdeas, imageRemix, director, influencerAssembly }) {
+  promptReferences, radioAi, musicAi, voice, promptAi, videoIdeas, imageRemix, director, influencerAssembly, directorCanvas = null }) {
   async function legacy(service, path, body, signal) {
     const result = await service.handle({ method: 'POST', path, body, query: new URLSearchParams(), signal });
     if (!result) throw fail(409, 'This task owner is no longer available.');
@@ -31,6 +31,10 @@ export function createTaskController({ library, gallery, civitai, components, mo
       // Gallery's existing /scan owner also retries failed preparation and
       // clears a paused source. Ignore every argument from the stored control.
       return sourceKind==='models'?owner.scanSource(sourceId):owner.resumeSource(sourceId);
+    }
+    // A drama scene production stops after the cut it is making (scene-production.mjs).
+    if((match=/^\/api\/canvas\/productions\/([^/]+)\/stop$/.exec(path))&&action==='cancel'){
+      return legacy(directorCanvas,'/api/canvas/productions/'+identifier(match[1])+'/stop',{},signal);
     }
     if((match=/^\/api\/ai-influencer\/works\/([^/]+)\/assembly\/stop$/.exec(path))&&action==='cancel'){
       return legacy(influencerAssembly,'/api/ai-influencer/works/'+identifier(match[1])+'/assembly/stop',{requestId:identifier(body.requestId)},signal);

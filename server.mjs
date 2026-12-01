@@ -468,7 +468,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
     }
   })));
   // The Director canvas: free cards that use the same picture, picture-editing and video engines as the rest of the app.
-  const directorCanvas=defer('directorCanvas','canvas','/api/canvas',featureFactory('directorCanvas','./backend/director-canvas.mjs','createDirectorCanvas',()=>({directory:resolve(dataDir,'director-canvas'),blenderHouse:request=>blenderHouses.handle(request),
+  const directorCanvas=defer('directorCanvas','canvas','/api/canvas',featureFactory('directorCanvas','./backend/director-canvas.mjs','createDirectorCanvas',()=>({directory:resolve(dataDir,'director-canvas'),onActivity,blenderHouse:request=>blenderHouses.handle(request),
     imageGenerate:(id,body)=>comfy.images.generate(id,body),imageJob:(id,promptId)=>comfy.images.getJob(id,promptId),
     imageEdit:{source:(id,body)=>comfy.imageEdits.source(id,body),generate:(id,body)=>comfy.imageEdits.generate(id,body),upscale:(id,body)=>comfy.imageEdits.upscale(id,body),readSourceImage:comfy.imageEdits.readSourceImage,getJob:(id,promptId)=>comfy.imageEdits.getJob(id,promptId)},
     videoCatalog:id=>comfy.videos.catalog(id),videoGenerate:(id,body)=>comfy.videos.generate(id,body),videoJob:(id,promptId)=>comfy.videos.getJob(id,promptId),videoCancel:(id,promptId)=>comfy.execution.cancel(id,{promptId}),
@@ -663,7 +663,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
     if(!address||typeof address!=='object')throw failure(503,'Start the AWIW local server before connecting.');
     return 'http://127.0.0.1:'+address.port;
   }});
-  activity.setTaskController(createTaskController({library,gallery,civitai,components,modelHub,comfy,promptReferences,radioAi,musicAi,voice,promptAi,videoIdeas,imageRemix,director,influencerAssembly}));
+  activity.setTaskController(createTaskController({library,gallery,civitai,components,modelHub,comfy,promptReferences,radioAi,musicAi,voice,promptAi,videoIdeas,imageRemix,director,influencerAssembly,directorCanvas}));
   const activitySources=()=>[...library.activitySources(),...gallery.activitySources()];
   activity.seedSources(activitySources());
   for(const [kind,items]of Object.entries({scan:activitySources(),'source-sync':civitai.sourceSync.list(),civitai:civitai.activityJobs(),'model-operation':modelActions.activityOperations(),'comfy-job':comfy.activityJobs(),'comfy-runtime':comfy.activityRuns(),'prompt-ai':promptAi.activityJobs(),studio:studio.activityDrafts(),'prompt-saved':prompts.activitySaved()}))for(const data of items)activity.capture({kind,data,sourceKind:data.sourceKind,imported:true});
