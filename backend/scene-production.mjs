@@ -378,6 +378,9 @@ export function createSceneProduction({ directory, onActivity = () => {}, think,
         try { await makeCut(row, cut); error = null; break; }
         catch (caught) { error = caught; log(row, String(caught?.message || caught).slice(0, 400) + (attempt ? '' : ' → 한 번 더 시도')); if (rows.get(row.id)?.stopAsked) break; }
       }
+      // A cut made but still failing its check after its second try is not gone on from either: the next cut would start
+      // from a wrong room or a missing person (the towel scene's C1-C3, 2026-12-01). It stops there, said on the bar.
+      if (!error && cut.check && cut.check.ok === false && !only) { row.stopAsked = false; row.state = 'stopped'; row.step = ''; row.error = 'C' + cut.no + '이(가) 다시 만들어도 검사를 통과하지 못해서 여기서 멈췄어요: ' + (cut.check.problems || []).join(' / '); log(row, row.error); await save(row); return; }
       if (error) { cut.status = 'failed'; cut.error = String(error?.message || error).slice(0, 400); await save(row); await canvas.mark(row.boardId, cut.cardId, { status: 'failed', error: cut.error }).catch(() => {});
         row.stopAsked = false; row.state = 'stopped'; row.step = ''; row.error = 'C' + cut.no + '이(가) 두 번 실패해서 여기서 멈췄어요: ' + cut.error; log(row, row.error); await save(row); return; }
     }
