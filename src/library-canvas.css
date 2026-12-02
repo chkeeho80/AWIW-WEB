@@ -5,6 +5,7 @@
 .library-canvas .lc-body { display:grid; grid-template-columns:clamp(240px,16%,340px) minmax(0,1fr); gap:20px; flex:1; min-height:0; }
 .library-canvas .lc-side { display:flex; flex-direction:column; gap:8px; min-height:0; }
 .library-canvas .lc-search { width:100%; height:34px; padding:0 10px; border:1px solid var(--line); border-radius:8px; background:var(--library-card, transparent); color:inherit; font-size:var(--lc-text); box-sizing:border-box; }
+.library-canvas .lc-order { width:100%; height:32px; padding:0 8px; border:1px solid var(--line); border-radius:8px; background:var(--library-card, transparent); color:inherit; font-size:var(--lc-text); box-sizing:border-box; }
 .library-canvas .lc-list { display:grid; grid-template-columns:minmax(0,1fr); align-content:start; gap:2px; min-height:0; overflow-y:auto; padding-right:4px; }
 .library-canvas .lc-heading { margin:10px 0 4px; padding:0 8px; font-size:var(--lc-small); opacity:.6; }
 .library-canvas .lc-heading:first-child { margin-top:0; }

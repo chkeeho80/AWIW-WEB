@@ -8,11 +8,17 @@ import './locales/library-canvas.js';
 const KINDS = ['film', 'place', 'prop', 'cut', 'picture', 'sound', 'take'];
 const SECTIONS = [['set-studio', 'section_setStudio'], ['film', 'section_film'], ['legacy', 'section_legacy'], ['test', 'section_test'], ['internal', 'section_internal']];
 const PAGE = 60;
+// The orders the list of canvases can be put in. (It came in the order of the last change only: a canvas made long ago and
+// touched today stood first, and the order a person remembers — when they made it — could not be had.)
+const ORDERS = { created: (a, b) => String(b.createdAt).localeCompare(String(a.createdAt)), oldest: (a, b) => String(a.createdAt).localeCompare(String(b.createdAt)), updated: (a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)),
+  name: (a, b) => String(a.name).localeCompare(String(b.name), undefined, { numeric: true, sensitivity: 'base' }), most: (a, b) => b.used - a.used || String(b.createdAt).localeCompare(String(a.createdAt)) };
+const ORDER_KEY = 'awiw.library-canvas.order';
 
 export function createLibraryCanvas({ icon = () => '', escapeHtml = value => String(value ?? ''), fetcher = (...args) => fetch(...args) } = {}) {
   const tr = (key, values) => t('libraryCanvas.' + key, values), h = escapeHtml;
   let root = null, events = null, epoch = 0;
-  const s = { canvases: null, sections: null, q: '', pick: null, state: 'used', items: null, total: 0, loading: false, error: '', view: null };
+  const kept = () => { try { const value = globalThis.localStorage?.getItem(ORDER_KEY); return ORDERS[value] ? value : 'created'; } catch { return 'created'; } };
+  const s = { order: kept(), canvases: null, sections: null, q: '', pick: null, state: 'used', items: null, total: 0, loading: false, error: '', view: null };
   const api = async path => { const response = await fetcher(path, { headers: { 'x-awiw-request': '1' } }); const body = await response.json().catch(() => ({})); if (!response.ok) throw new Error(body?.error?.message || tr('failed')); return body.data ?? body; };
   const clock = seconds => { const whole = Math.round(Number(seconds) || 0); return whole >= 60 ? `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}` : `${whole}s`; };
   // Where one thing is read from: a library asset, a file the canvas keeps itself, or a result the library has not listed.
@@ -22,7 +28,7 @@ export function createLibraryCanvas({ icon = () => '', escapeHtml = value => Str
 
   function paintList() { const box = root?.querySelector('[data-lc-list]'); if (!box) return;
     if (!s.canvases) { box.innerHTML = `<p class="lc-note">${h(tr('loading'))}</p>`; return; }
-    const needle = s.q.trim().toLowerCase(), rows = s.canvases.filter(row => !needle || (row.name || '').toLowerCase().includes(needle));
+    const needle = s.q.trim().toLowerCase(), rows = s.canvases.filter(row => !needle || (row.name || '').toLowerCase().includes(needle)).sort(ORDERS[s.order] || ORDERS.created);
     const canvases = rows.length ? rows.map(row => `<button type="button" class="lc-row" data-lc-canvas="${h(row.id)}" aria-pressed="${s.pick?.kind === 'canvas' && s.pick.id === row.id}"><span>${h(row.name || tr('untitled'))}</span><span>${row.used}</span></button>`).join('') : `<p class="lc-note">${h(tr(s.canvases.length ? 'none' : 'noCanvases'))}</p>`;
     const others = SECTIONS.filter(([key]) => Number(s.sections?.[key]) > 0).map(([key, label]) => `<button type="button" class="lc-row" data-lc-section="${h(key)}" aria-pressed="${s.pick?.kind === 'section' && s.pick.id === key}"><span>${h(tr(label))}</span><span>${s.sections[key]}</span></button>`).join('');
     box.innerHTML = `<div class="lc-heading">${h(tr('canvases'))}</div>${canvases}${others ? `<div class="lc-heading">${h(tr('other'))}</div>${others}` : ''}`; }
@@ -64,11 +70,12 @@ export function createLibraryCanvas({ icon = () => '', escapeHtml = value => Str
     catch (error) { if (!root) return; s.canvases = []; s.error = error?.message || tr('failed'); paintList(); paintMain(); } }
 
   function mount(target) { unmount(); root = target; events = new (target.ownerDocument.defaultView.AbortController)(); const signal = events.signal;
-    Object.assign(s, { canvases: null, sections: null, q: '', pick: null, state: 'used', items: null, total: 0, error: '', view: null });
+    Object.assign(s, { order: kept(), canvases: null, sections: null, q: '', pick: null, state: 'used', items: null, total: 0, error: '', view: null });
     target.innerHTML = `<section class="library-canvas"><header class="lc-top studio-heading"><div><span class="studio-kicker">${h(tr('kicker'))}</span><h1>${h(tr('title'))}</h1></div><p>${h(tr('description'))}</p></header>
-      <div class="lc-body"><aside class="lc-side"><input type="search" class="lc-search" data-lc-search placeholder="${h(tr('search'))}" aria-label="${h(tr('search'))}"><div class="lc-list" data-lc-list></div></aside><main class="lc-main" data-lc-main></main></div>
+      <div class="lc-body"><aside class="lc-side"><input type="search" class="lc-search" data-lc-search placeholder="${h(tr('search'))}" aria-label="${h(tr('search'))}"><select class="lc-order" data-lc-order aria-label="${h(tr('order'))}">${Object.keys(ORDERS).map(key => `<option value="${key}"${key === s.order ? ' selected' : ''}>${h(tr('order_' + key))}</option>`).join('')}</select><div class="lc-list" data-lc-list></div></aside><main class="lc-main" data-lc-main></main></div>
       <div class="lc-view" data-lc-view hidden></div></section>`;
     target.addEventListener('input', event => { if (event.target.matches('[data-lc-search]')) { s.q = event.target.value.slice(0, 120); paintList(); } }, { signal });
+    target.addEventListener('change', event => { if (!event.target.matches('[data-lc-order]')) return; s.order = ORDERS[event.target.value] ? event.target.value : 'created'; try { globalThis.localStorage?.setItem(ORDER_KEY, s.order); } catch { /* the choice just is not kept */ } paintList(); }, { signal });
     target.addEventListener('click', event => { const at = selector => event.target.closest(selector);
       const canvas = at('[data-lc-canvas]'), section = at('[data-lc-section]'), state = at('[data-lc-state]'), open = at('[data-lc-open]');
       if (canvas) return choose({ kind: 'canvas', id: canvas.dataset.lcCanvas });
