@@ -2,6 +2,7 @@ import { mkdir, readFile, writeFile, rename, open, realpath, stat, readdir, unli
 import { resolve, join, extname } from 'node:path';
 import { randomUUID, createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { normalizeWorkflow, resultFiles, RESULT_FILES_VERSION } from './comfy-workflows.mjs';
 import { createComfyTransport, validateComfyUrl, isComfyPromptRejection } from './comfy-transport.mjs';
 import { createComfyImageHdr } from './comfy-image-hdr.mjs';
@@ -87,6 +88,12 @@ const nativeTextRecipes = {
   'composer-image-remix': { recipeId: IMAGE_REMIX_COMFY_RECIPE_ID, outputNodeId: IMAGE_REMIX_COMFY_OUTPUT_ID },
 };
 
+// Who a generation is made for, carried to where its job is made: { feature, workId?, cardId?, test? }.
+const madeByScope = new AsyncLocalStorage();
+const MADE_BY_FEATURE = /^[a-z][a-z0-9-]{0,39}$/;
+export function asMadeBy(who, work) { const feature = MADE_BY_FEATURE.test(String(who?.feature || '')) ? who.feature : 'internal'; const text = value => typeof value === 'string' && value ? { value: value.slice(0, 120) } : null;
+  return madeByScope.run({ feature, ...(text(who?.workId) ? { workId: text(who.workId).value } : {}), ...(text(who?.cardId) ? { cardId: text(who.cardId).value } : {}), ...(who?.test === true ? { test: true } : {}) }, work); }
+export const madeByNow = () => madeByScope.getStore() || null;
 export async function createComfyService({ dataDir, appRoot = fileURLToPath(new URL('..', import.meta.url)), library, readGalleryImage, resolveGalleryVideo, resolveGalleryAudio, indexImageAsset, indexVideoAsset, indexMusicAsset, radioAudioAssets, filmSave, promptAssist = () => null, imageEditGuidance = () => null, imageRemix = () => null, setupSystemInspector = inspectComfySystem, setupInstallationInspector = inspectComfyInstallation, resourceMonitor = createComfyResourceMonitor(), onActivity = () => {}, onEnvironmentRegistered = () => {}, externalEnvironmentBusy = () => false, serviceFactories = {}, referenceMutation = task => task() }) {
   const lifecycle = createServiceLifecycle({ order: [
     'managed-setup', 'mcp-images', 'jobs', 'connections', 'catalog', 'connection-checks', 'consumers-stop', 'nvidia-vfx', 'node-pack', 'video-upscale-media', 'video-upscale', 'video-upscale-cache', 'output-downloads', 'video-output-cache',
@@ -310,6 +317,10 @@ export async function createComfyService({ dataDir, appRoot = fileURLToPath(new 
       ...(body.video?.resourceSnapshot ? { resourceSnapshot: structuredClone(body.video.resourceSnapshot) } : {}),
       ...(composer.preparationTimings ? { preparationTimings: structuredClone(composer.preparationTimings) } : {}),
     });
+    // Who asked for it (see asMadeBy): a character's own picture is the Character studio's whoever sent it; a result written under
+    // "awiw-tests" is a test's.
+    { const who = madeByScope.getStore() || { feature: 'internal' }, folder = String(job.settings?.output?.folder || job.settings?.output?.subfolder || job.settings?.filenamePrefix || job.settings?.folder || '');
+      job.madeBy = { ...who, ...(job.characterOutput ? { feature: 'character' } : {}), ...(/^awiw-tests(?:[\\/]|$)/i.test(folder) || who.test ? { test: true } : {}) }; }
     if (!body.jobReservation) state.jobs.push(job);
     const projectJobs = videoProjects?.referencedPromptIds() || new Set();
     // Keep uncertain/in-flight MCP submissions while ordinary completed jobs
@@ -1176,7 +1187,10 @@ export async function createComfyService({ dataDir, appRoot = fileURLToPath(new 
     isClosing: () => stopping || lifecycle.closing });
   lifecycle.register('jobs', () => jobs.close());
   const coreHttp = createComfyHttpHandler({ environments, workflows, execution, jobs });
-  async function handle({ method, path, query, body = {}, signal }) {
+  // (A request over the service's own routes with nobody named yet is the person's own, from a composer screen; the image tool of
+  // the AI partner is theirs through the partner.)
+  async function handle(request) { return madeByScope.getStore() || request?.method !== 'POST' ? handleRoute(request) : madeByScope.run({ feature: /\/mcp-image/.test(String(request.path)) ? 'mcp' : 'composer' }, () => handleRoute(request)); }
+  async function handleRoute({ method, path, query, body = {}, signal }) {
     if(method==='GET' && path==='/api/comfy/environments') {
       assertReady();
       await executionManager?.refresh();

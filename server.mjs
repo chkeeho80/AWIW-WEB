@@ -42,7 +42,7 @@ import { createImagePostprocessingHdr } from './backend/image-postprocessing-hdr
 import {matchVideoColor} from './backend/video-color-match.mjs';
 import { managedComfyPaths } from './backend/comfy-managed-paths.mjs';
 import {createCanvasAssets} from './backend/director-canvas-assets.mjs';
-import { createComfyService } from './backend/comfy.mjs';
+import { createComfyService, asMadeBy } from './backend/comfy.mjs';
 import { createComfyPreviewResponder } from './backend/comfy-preview-http.mjs';
 import { createComfyVideoAssetResolver, createRegisteredGalleryMediaResolver } from './backend/comfy-video-asset-resolver.mjs';
 import { AUDIO_MIME } from './backend/gallery-audio.mjs';
@@ -409,9 +409,9 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
     if(!result)throw failure(503,'The Composer asset owner is unavailable.');return result.data;
   };
   mcpComposers=await start('mcpComposers',createMcpComposers,{directory:resolve(dataDir,'mcp-composers'),nativeAdmission:comfy.mcpComposerAdmission,isClosing:()=>lifecycle.closing,
-    video:{catalog:comfy.videos.catalog,generate:comfy.videos.generate,getJob:comfy.videos.getJob,source:comfy.videoSources.source,save:saveComposerAsset('video')},
-    music:{catalog:comfy.music.catalog,generate:comfy.music.generate,getJob:comfy.music.getJob,source:comfy.music.source,save:saveComposerAsset('music')},
-    imageEdit:{catalog:comfy.imageEdits.catalog,source:comfy.imageEdits.source,readSourceImage:comfy.imageEdits.readSourceImage,generate:comfy.imageEdits.generate,getJob:comfy.imageEdits.getJob,save:mcpImageEditSave.save},
+    video:{catalog:comfy.videos.catalog,generate:(...args)=>asMadeBy({feature:'mcp'},()=>comfy.videos.generate(...args)),getJob:comfy.videos.getJob,source:comfy.videoSources.source,save:saveComposerAsset('video')},
+    music:{catalog:comfy.music.catalog,generate:(...args)=>asMadeBy({feature:'mcp'},()=>comfy.music.generate(...args)),getJob:comfy.music.getJob,source:comfy.music.source,save:saveComposerAsset('music')},
+    imageEdit:{catalog:comfy.imageEdits.catalog,source:comfy.imageEdits.source,readSourceImage:comfy.imageEdits.readSourceImage,generate:(...args)=>asMadeBy({feature:'mcp'},()=>comfy.imageEdits.generate(...args)),getJob:comfy.imageEdits.getJob,save:mcpImageEditSave.save},
     voice:{catalog:voice.catalog,submit:voice.submit,get:voice.get,save:voice.save,putSource:voice.putSource}});
   const characterAssets=defer('characterAssets','character-assets','/api/character-assets',featureFactory('characterAssets','./backend/character-assets.mjs','createCharacterAssetsService',()=>({dataDir:resolve(dataDir),characterStudio,gallery,
     verifyGeneratedAsset:createCharacterAssetGenerationVerifier({peekImageAsset:assetId=>comfy.peekCharacterImageAsset(assetId),
@@ -432,24 +432,24 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
     inspectMusicAsset:createMusicVideoSource({gallery,probeAudio:(id,body)=>comfy.videos.probeAudio(id,body),getEnvironmentId:()=>{const items=comfy.listEnvironments();return(items.find(item=>item.defaultForNewWork)||items.find(item=>item.connection==='connected')||items[0])?.id;}}),planner:createMusicVideoPlanner({runtime:promptAi.runtime}),songSegment:(id,body)=>comfy.videoSources.source(id,body),lyricsOwner:createMusicVideoLyrics({resolveAudioFile:audioAssets.resolve,aligner:voiceRuntime}),onActivity})));
   // Film reads a finished Voice run's WAV and stores its premixed sound bed through the existing owners.
   const film=defer('film','film','/api/film',featureFactory('film','./backend/film.mjs','createFilm',()=>({directory:resolve(dataDir,'film'),referenceMutation:assetReferenceGuard.write,videoProjects:comfy.videos.projects,videoCatalog:id=>comfy.videos.catalog(id),videoPreflight:(id,body)=>comfy.videos.preflight(id,body),
-    videoSource:(id,body)=>comfy.videoSources.source(id,body),imageEdit:{source:(id,body)=>comfy.imageEdits.source(id,body),generate:(id,body)=>comfy.imageEdits.generate(id,body),getJob:(id,promptId)=>comfy.imageEdits.getJob(id,promptId)},voice:{submit:body=>voice.submit(body),get:id=>voice.get(id),cancel:id=>voice.cancel(id),catalog:()=>voice.catalog(),putSource:body=>voice.putSource(body)},
+    videoSource:(id,body)=>comfy.videoSources.source(id,body),imageEdit:{source:(id,body)=>comfy.imageEdits.source(id,body),generate:(id,body)=>asMadeBy({feature:'film'},()=>comfy.imageEdits.generate(id,body)),getJob:(id,promptId)=>comfy.imageEdits.getJob(id,promptId)},voice:{submit:body=>voice.submit(body),get:id=>voice.get(id),cancel:id=>voice.cancel(id),catalog:()=>voice.catalog(),putSource:body=>voice.putSource(body)},
     readSpeech:async id=>{const result=await voice.handle({method:'GET',path:'/api/voice/runs/'+id+'/file',query:{},body:{}});if(!result?.file?.handle)throw failure(409,'The spoken line is unavailable.');try{return await result.file.handle.readFile();}finally{await result.file.handle.close();}},
     readImage:id=>gallery.readImageForEdit(id,{original:true}),
     faces:(()=>{let runtime;const load=async()=>runtime||=(await import('./backend/character-face-runtime.mjs')).createCharacterFaceRuntime({appRoot:resolve(appRoot),dataDir:resolve(dataDir),getBasePython:async()=>resolve(managedComfyPaths(resolve(appRoot)).root,'venv',process.platform==='win32'?'Scripts':'bin',process.platform==='win32'?'python.exe':'python')});return{status:async()=>(await load()).status(),compare:async value=>(await load()).compare(value)};})(),
     readTake:async(id,promptId,index)=>{const result=await comfy.handle({method:'GET',path:'/api/comfy/environments/'+encodeURIComponent(id)+'/output',query:new URLSearchParams({promptId,index:String(index)}),body:{}});if(!result?.file?.handle)throw failure(409,'A finished take is unavailable for the film sound mix.');try{return await result.file.handle.readFile();}finally{await result.file.handle.close();}},
     uploadAudio:async(id,body)=>{const result=await comfy.handle({method:'POST',path:'/api/comfy/environments/'+encodeURIComponent(id)+'/video/audio/sources',query:new URLSearchParams(),body});if(!result||result.status>=400)throw failure(result?.status||502,result?.data?.error?.message||'The film sound bed could not be stored.');return result.data;},
-    resolveAudioFile:audioAssets.resolve,releaseMemory:id=>comfy.releaseMemory(id),videoGenerate:(id,body)=>comfy.videos.generate(id,body),videoJob:(id,promptId)=>comfy.videos.getJob(id,promptId),videoCancel:(id,promptId)=>comfy.execution.cancel(id,{promptId}),readVoicePreset:async id=>{if(!/^[a-z0-9][a-z0-9-]{0,79}$/.test(id))throw failure(400,'Choose a bundled recorded voice.');return (await import('node:fs/promises')).readFile(resolve(appRoot,'resources','voice-presets',id+'.wav'));},onActivity})));
+    resolveAudioFile:audioAssets.resolve,releaseMemory:id=>comfy.releaseMemory(id),videoGenerate:(id,body)=>asMadeBy({feature:'film'},()=>comfy.videos.generate(id,body)),videoJob:(id,promptId)=>comfy.videos.getJob(id,promptId),videoCancel:(id,promptId)=>comfy.execution.cancel(id,{promptId}),readVoicePreset:async id=>{if(!/^[a-z0-9][a-z0-9-]{0,79}$/.test(id))throw failure(400,'Choose a bundled recorded voice.');return (await import('node:fs/promises')).readFile(resolve(appRoot,'resources','voice-presets',id+'.wav'));},onActivity})));
   const blenderHouses=defer('blenderHouses','blender-houses','/api/blender-houses',featureFactory('blenderHouses','./backend/blender-houses.mjs','createBlenderHouses',()=>({
     directory:resolve(dataDir,'blender-houses'),
     // Make it real runs on the server so the Set studio, Canvas AI and MCP share one path.
     realize:{video:{environments:()=>comfy.listEnvironments(),catalog:id=>comfy.videos.catalog(id),source:(id,body)=>comfy.videoSources.source(id,body),
-      generate:(id,body)=>comfy.videos.generate(id,body),job:(id,promptId)=>comfy.videos.getJob(id,promptId),release:id=>comfy.releaseMemory(id),
+      generate:(id,body)=>asMadeBy({feature:'set-studio'},()=>comfy.videos.generate(id,body)),job:(id,promptId)=>comfy.videos.getJob(id,promptId),release:id=>comfy.releaseMemory(id),
       // Whether ComfyUI has work queued or running: Blender waits for it (one graphics card).
       busy:id=>comfy.queueBusy(id)},
       characters:async id=>(await characterAssets.handle({method:'GET',path:'/api/character-assets/'+encodeURIComponent(id),query:new URLSearchParams(),body:{}}))?.data,
       gallery:request=>gallery.handle(request),
       // Place pictures: the take's clay render restyled into a photograph of the room (blender-place.mjs).
-      imageEdit:{source:(id,body)=>comfy.imageEdits.source(id,body),generate:(id,body)=>comfy.imageEdits.generate(id,body),getJob:(id,promptId)=>comfy.imageEdits.getJob(id,promptId),readSourceImage:comfy.imageEdits.readSourceImage},
+      imageEdit:{source:(id,body)=>comfy.imageEdits.source(id,body),generate:(id,body)=>asMadeBy({feature:'set-studio'},()=>comfy.imageEdits.generate(id,body)),getJob:(id,promptId)=>comfy.imageEdits.getJob(id,promptId),readSourceImage:comfy.imageEdits.readSourceImage},
       // A chosen picture used as the place picture as it is.
       readAsset:async id=>{const result=await gallery.handle({method:'GET',path:'/api/gallery/images/'+encodeURIComponent(id)+'/file',query:new URLSearchParams(),body:{}});if(!result?.file?.handle)throw failure(409,'This library picture is no longer available.');try{return await result.file.handle.readFile();}finally{await result.file.handle.close();}},
       // A picture the set studio made (a frame of a spin), saved into the output folder and indexed in Assets.
@@ -469,9 +469,9 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
   })));
   // The Director canvas: free cards that use the same picture, picture-editing and video engines as the rest of the app.
   const directorCanvas=defer('directorCanvas','canvas','/api/canvas',featureFactory('directorCanvas','./backend/director-canvas.mjs','createDirectorCanvas',()=>({directory:resolve(dataDir,'director-canvas'),onActivity,blenderHouse:request=>blenderHouses.handle(request),
-    imageGenerate:(id,body)=>comfy.images.generate(id,body),imageJob:(id,promptId)=>comfy.images.getJob(id,promptId),
-    imageEdit:{source:(id,body)=>comfy.imageEdits.source(id,body),generate:(id,body)=>comfy.imageEdits.generate(id,body),upscale:(id,body)=>comfy.imageEdits.upscale(id,body),readSourceImage:comfy.imageEdits.readSourceImage,getJob:(id,promptId)=>comfy.imageEdits.getJob(id,promptId)},
-    videoCatalog:id=>comfy.videos.catalog(id),videoGenerate:(id,body)=>comfy.videos.generate(id,body),videoJob:(id,promptId)=>comfy.videos.getJob(id,promptId),videoCancel:(id,promptId)=>comfy.execution.cancel(id,{promptId}),
+    imageGenerate:(id,body)=>asMadeBy({feature:'canvas'},()=>comfy.images.generate(id,body)),imageJob:(id,promptId)=>comfy.images.getJob(id,promptId),
+    imageEdit:{source:(id,body)=>comfy.imageEdits.source(id,body),generate:(id,body)=>asMadeBy({feature:'canvas'},()=>comfy.imageEdits.generate(id,body)),upscale:(id,body)=>asMadeBy({feature:'canvas'},()=>comfy.imageEdits.upscale(id,body)),readSourceImage:comfy.imageEdits.readSourceImage,getJob:(id,promptId)=>comfy.imageEdits.getJob(id,promptId)},
+    videoCatalog:id=>comfy.videos.catalog(id),videoGenerate:(id,body)=>asMadeBy({feature:'canvas'},()=>comfy.videos.generate(id,body)),videoJob:(id,promptId)=>comfy.videos.getJob(id,promptId),videoCancel:(id,promptId)=>comfy.execution.cancel(id,{promptId}),
     videoSource:(id,body)=>comfy.videoSources.source(id,body),releaseMemory:id=>comfy.releaseMemory(id),memoryOf:id=>comfy.systemStats(id),gpuNow:()=>comfy.gpuNow(),
     // A real reset before a large model when RAM is short: the ComfyUI that AWIW started is restarted (freed in-process, Windows did
     // not hand the memory back and loading the video model crashed it). Only when nothing else is queued there; true when restarted.
@@ -484,10 +484,10 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
       try{await comfy.runtime.restartRuntime({environmentId:id,runId:run.id});}catch(error){return no('restart refused: '+String(error?.message||error).slice(0,160));}
       for(const started=Date.now();Date.now()-started<180000;){await new Promise(done=>setTimeout(done,2000));const now=await read().catch(()=>null);if(now?.state==='running'&&now.readyAt&&now.readyAt!==run.readyAt)return{restarted:true};if(now?.state==='failed')return no('restarted ComfyUI failed to start');}
       return no('not ready within 3 minutes');},dynamicVram:id=>comfy.dynamicVram?.(id)??null,
-    motion:{start:(id,body)=>comfy.motion.start(id,body),job:(id,jobId)=>comfy.motion.get(id,jobId),stop:(id,jobId)=>comfy.motion.stop(id,jobId),file:(id,jobId)=>comfy.motion.file(id,jobId)},
+    motion:{start:(id,body)=>asMadeBy({feature:'canvas'},()=>comfy.motion.start(id,body)),job:(id,jobId)=>comfy.motion.get(id,jobId),stop:(id,jobId)=>comfy.motion.stop(id,jobId),file:(id,jobId)=>comfy.motion.file(id,jobId)},
     // The optional lip-sync component (LatentSync + Demucs in runtimes/lipsync): prepared only when someone asks for it.
     lipsync:(()=>{let runtime;const load=async()=>runtime||=(await import('./backend/lipsync-runtime.mjs')).createLipsyncRuntime({appRoot:resolve(appRoot),ffmpegPath:(await import('ffmpeg-static')).default,getBasePython:async()=>resolve(managedComfyPaths(resolve(appRoot)).root,'venv',process.platform==='win32'?'Scripts':'bin',process.platform==='win32'?'python.exe':'python')});return{status:async()=>(await load()).status(),prepare:async()=>(await load()).prepare(),separate:async value=>(await load()).separate(value),lipsync:async value=>(await load()).lipsync(value)};})(),
-    voice:{catalog:()=>voice.catalog(),putSource:body=>voice.putSource(body),submit:body=>voice.submit(body),get:id=>voice.get(id),cancel:id=>voice.cancel(id)},musicGenerate:(id,body)=>comfy.music.generate(id,body),musicJob:(id,promptId)=>comfy.music.getJob(id,promptId),editAssist:(id,body)=>imageEditPromptAssist.prepare(id,body),
+    voice:{catalog:()=>voice.catalog(),putSource:body=>voice.putSource(body),submit:body=>voice.submit(body),get:id=>voice.get(id),cancel:id=>voice.cancel(id)},musicGenerate:(id,body)=>asMadeBy({feature:'canvas'},()=>comfy.music.generate(id,body)),musicJob:(id,promptId)=>comfy.music.getJob(id,promptId),editAssist:(id,body)=>imageEditPromptAssist.prepare(id,body),
     // Asked in place on a canvas, an AI answers once and touches nothing itself: the signed-in AI, model and thinking depth the person chose.
     ai:{think:async({provider,model,reasoning,prompt,attachments,signal,onEvent})=>{const [{runProvider},store,{mkdir}]=await Promise.all([import('./backend/synavique-providers.mjs'),synavique.directorConversationStore(),import('node:fs/promises')]);
         const defaults=store.getDefaults(),cwd=resolve(dataDir,'director-canvas','ai');await mkdir(cwd,{recursive:true});
