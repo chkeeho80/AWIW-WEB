@@ -1190,12 +1190,15 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
   const FACE_VIEWS = ['portrait', 'smile', 'talking', 'seated', 'hands', 'front', 'profileLeft', 'profileRight', 'back', 'fullbody', 'fullbodyBack', 'bodyFront', 'bodyBack'];
   const VIEWS = ['portrait', 'smile', 'talking', 'seated', 'hands', 'front', 'profileLeft', 'profileRight', 'back', 'fullbody', 'fullbodyBack', 'shirtlessFront', 'shirtlessBack', 'swimFront', 'swimBack', 'bodyFront', 'bodyBack', 'left', 'right'];
   let searchTimer = null;
-  function openPicker(kind) { const from = s.menu?.from || null; s.picker = { kind, tab: 'image', q: '', offset: 0, items: [], total: 0, loading: true, from, at: s.menu?.at || null }; s.menu = null; paint(); void loadPicker(); }
+  function openPicker(kind) { const from = s.menu?.from || null; s.picker = { kind, tab: 'image', q: '', offset: 0, items: [], total: 0, loading: true, from, at: s.menu?.at || null, origin: 'library', work: '', sections: null }; s.menu = null; paint(); void loadPicker(); }
   async function loadPicker() { const picker = s.picker; if (!picker) return; picker.loading = true; paintPicker();
     try { if (picker.kind === 'character') { const data = await request('/api/character-studio/collection');
         picker.items = (data.state?.items || data.collection?.state?.items || []).filter(item => item && typeof item === 'object').map(item => ({ id: item.id, name: item.name || '', ...(typeof item.wear === 'string' && item.wear ? { wear: item.wear } : {}),
           pictures: VIEWS.map(view => ({ view, ...item.references?.[view] })).filter(row => row.approved === true && opaque(row.assetId)).map(row => ({ assetId: row.assetId, view: row.view })) })).filter(item => opaque(item.id) && item.pictures.length); picker.total = picker.items.length; }
-      else { const data = await request('/api/gallery/images?' + new URLSearchParams({ mediaType: picker.tab, q: picker.q, offset: String(picker.offset), limit: '24', sort: 'recent' }));
+      else { // (Where things were made: a canvas's own things are used from its section as they are — the ones it uses now, not its earlier takes.)
+        if (picker.tab !== 'audio') void request('/api/gallery/origins?' + new URLSearchParams({ mediaType: picker.tab })).then(found => { if (s.picker === picker) { const first = !picker.sections; picker.sections = found; if (first) paintPicker(); } }).catch(() => {});
+        const where = picker.tab === 'audio' || picker.origin === 'library' ? {} : { origin: picker.origin, ...(picker.origin === 'canvas' ? { originState: 'used', ...(picker.work ? { workId: picker.work } : {}) } : {}) };
+        const data = await request('/api/gallery/images?' + new URLSearchParams({ mediaType: picker.tab, q: picker.q, offset: String(picker.offset), limit: '24', sort: 'recent', ...where }));
         picker.items = (data.items || []).filter(item => opaque(item.id) && (item.mediaType || 'image') === picker.tab); picker.total = data.total || 0; } }
     catch (error) { report(error); picker.items = []; picker.total = 0; }
     if (s.picker === picker) { picker.loading = false; paintPicker(); } }
@@ -1236,13 +1239,16 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
   function paintPicker() { const box = host?.querySelector('[data-dc-picker]'); if (!box) return; const picker = s.picker; if (!picker) { box.hidden = true; box.innerHTML = ''; return; }
     const typing = doc().activeElement?.matches?.('[data-dc-search]'), people = picker.kind === 'character';
     const tabs = people ? '' : `<div class="dc-tabs">${['image', 'video', 'audio'].map(tab => button('picker-tab', tr(tab), { value: tab, cls: tab === picker.tab ? 'is-on' : '' })).join('')}<input class="dc-search" type="search" data-dc-search placeholder="${esc(tr('search'))}" value="${esc(picker.q)}"></div>`;
+    const found = picker.sections, sections = people || picker.tab === 'audio' || !found ? [] : [['library', 'pickerLibrary'], ...(found.canvas?.works?.some(work => work.used > 0) ? [['canvas', 'pickerCanvas']] : []), ...[['set-studio', 'pickerSetStudio'], ['legacy', 'pickerLegacy']].filter(([key]) => Number(found.sections?.[key]) > 0)];
+    const works = picker.origin === 'canvas' && found ? found.canvas.works.filter(work => work.used > 0 && !work.trashed) : [];
+    const where = sections.length > 1 ? `<div class="dc-tabs dc-picker-where">${sections.map(([key, label]) => button('picker-origin', tr(label), { value: key, cls: key === picker.origin ? 'is-on' : '' })).join('')}${works.length ? `<select class="dc-search" data-dc-picker-work aria-label="${esc(tr('pickerCanvas'))}"><option value="">${esc(tr('pickerAllCanvases'))}</option>${works.map(work => `<option value="${esc(work.id)}"${work.id === picker.work ? ' selected' : ''}>${esc(work.id === s.board?.id ? tr('pickerThisCanvas') : work.name || work.id)} · ${work.used}</option>`).join('')}</select>` : ''}</div>` : '';
     const tile = (id, picture, label) => `<button type="button" class="dc-pick" data-dc-action="choose" data-value="${esc(id)}"><img src="${esc(asset(picture, 'thumbnail'))}" alt="" loading="lazy" draggable="false">${label ? `<span>${esc(label)}</span>` : ''}</button>`;
     const list = picker.loading ? `<p class="dc-note">${esc(tr('loading'))}</p>` : !picker.items.length ? `<p class="dc-note">${esc(tr(people ? 'noCharacters' : 'noItems'))}</p>`
       : people ? `<div class="dc-grid">${picker.items.map(item => tile(item.id, item.pictures[0].assetId, item.name)).join('')}</div>`
       : picker.tab === 'audio' ? `<div class="dc-rows">${picker.items.map(item => button('choose', item.name || item.file || item.id, { value: item.id, icon: ICON.audio, cls: 'dc-item', title: clock(item.duration || 0) })).join('')}</div>`
       : `<div class="dc-grid">${picker.items.map(item => tile(item.id, item.id, picker.tab === 'video' ? clock(item.duration || 0) : '')).join('')}</div>`;
     const pages = people ? '' : `<div class="dc-bar-row"><span class="dc-note">${picker.total ? picker.offset + 1 : 0}–${Math.min(picker.total, picker.offset + picker.items.length)} / ${picker.total}</span><span class="dc-grow"></span>${button('picker-prev', tr('previous'), { off: !picker.offset })}${button('picker-next', tr('next'), { off: picker.offset + 24 >= picker.total })}</div>`;
-    box.innerHTML = `<div class="dc-picker-box" role="dialog" aria-label="${esc(tr(people ? 'characterPick' : 'library'))}"><header class="dc-picker-head"><strong>${esc(tr(people ? 'characterTitle' : 'libraryTitle'))}</strong>${button('picker-close', tr('close'))}</header>${tabs}<div class="dc-picker-list">${list}</div>${pages}</div>`;
+    box.innerHTML = `<div class="dc-picker-box" role="dialog" aria-label="${esc(tr(people ? 'characterPick' : 'library'))}"><header class="dc-picker-head"><strong>${esc(tr(people ? 'characterTitle' : 'libraryTitle'))}</strong>${button('picker-close', tr('close'))}</header>${tabs}${where}<div class="dc-picker-list">${list}</div>${pages}</div>`;
     box.hidden = false; if (typing) { const input = box.querySelector('[data-dc-search]'); input.focus(); input.setSelectionRange(input.value.length, input.value.length); } }
   function choose(id) { const picker = s.picker, item = picker?.items.find(row => row.id === id); if (!item) return;
     const kind = picker.kind === 'character' ? 'character' : picker.tab, from = picker.from, source = from && byId(from.id), at = picker.at || (source ? beside(source, from.side, kind) : centre()); s.picker = null;
@@ -1400,7 +1406,8 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     if (name === 'upload') return chooseFiles(s.menu?.at || (s.menu?.from ? beside(byId(s.menu.from.id), s.menu.from.side, 'image') : centre()), s.menu?.from || null);
     if (name === 'library' || name === 'pick-character') return openPicker(name === 'library' ? 'library' : 'character');
     if (name === 'picker-close') { s.picker = null; return paintPicker(); }
-    if (name === 'picker-tab') { Object.assign(s.picker, { tab: value, offset: 0 }); return loadPicker(); }
+    if (name === 'picker-tab') { Object.assign(s.picker, { tab: value, offset: 0, origin: 'library', work: '', sections: null }); return loadPicker(); }
+    if (name === 'picker-origin') { Object.assign(s.picker, { origin: value, work: '', offset: 0 }); return loadPicker(); }
     if (name === 'picker-prev' || name === 'picker-next') { s.picker.offset = Math.max(0, s.picker.offset + (name === 'picker-next' ? 24 : -24)); return loadPicker(); }
     if (name === 'choose') return choose(value);
     if (name === 'first') return addNode(value, centre());
@@ -1607,6 +1614,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
       else if (target.matches('[data-dc-name]') && node) { node.title = target.value.slice(0, 120); touch(); paintNodes(); paintWires(); place(); }
       else if (target.matches('[data-dc-wear]') && node) { if (target.value.trim()) node.wear = target.value.slice(0, 300); else delete node.wear; touch(); paintNodes(); place(); }
       else if (target.matches('[data-dc-ai-text]') && s.ai) s.ai.text = target.value;
+      else if (target.matches('[data-dc-picker-work]') && s.picker) { Object.assign(s.picker, { work: target.value, offset: 0 }); void loadPicker(); }
       else if (target.matches('[data-dc-search]') && s.picker) { s.picker.q = target.value.slice(0, 120); s.picker.offset = 0; clearTimeout(searchTimer); searchTimer = setTimeout(() => void loadPicker(), 350); }
       // (Narrowing the list by name hides rows where they stand: the box keeps its focus while typing.)
       else if (target.matches('[data-dc-board-find]')) { s.boardFind = target.value; const find = target.value.trim().toLowerCase(); for (const row of host.querySelectorAll('.dc-board-row')) row.hidden = Boolean(find) && !row.textContent.toLowerCase().includes(find); }
