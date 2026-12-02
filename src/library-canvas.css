@@ -1,7 +1,7 @@
 /* Sizes are plain pixels at the 1920x1080 design size: the app itself enlarges the whole interface on larger screens (the root zoom),
    so nothing here is tied to the viewport width — the grid takes more columns when there is more room. */
 #library-canvas-content { display:flex; flex:1; min-height:0; min-width:0; overflow:hidden; }
-.library-canvas { position:relative; display:flex; flex:1; flex-direction:column; width:100%; min-height:0; min-width:0; padding:0 24px 22px; box-sizing:border-box; color:var(--ink); --lc-text:12px; --lc-small:11px; --lc-tile:172px; }
+.library-canvas { position:relative; display:flex; flex:1; flex-direction:column; width:100%; min-height:0; min-width:0; padding:13px 24px 22px; box-sizing:border-box; color:var(--ink); --lc-text:12px; --lc-small:11px; --lc-tile:172px; }
 .library-canvas .lc-body { display:grid; grid-template-columns:clamp(240px,16%,340px) minmax(0,1fr); gap:20px; flex:1; min-height:0; }
 .library-canvas .lc-side { display:flex; flex-direction:column; gap:8px; min-height:0; }
 .library-canvas .lc-search { width:100%; height:34px; padding:0 10px; border:1px solid var(--line); border-radius:8px; background:var(--library-card, transparent); color:inherit; font-size:var(--lc-text); box-sizing:border-box; }
