@@ -43,6 +43,7 @@ import {matchVideoColor} from './backend/video-color-match.mjs';
 import { managedComfyPaths } from './backend/comfy-managed-paths.mjs';
 import {createCanvasAssets} from './backend/director-canvas-assets.mjs';
 import { createComfyService, asMadeBy } from './backend/comfy.mjs';
+import { createAssetMentions } from './backend/asset-mentions.mjs';
 import { createComfyPreviewResponder } from './backend/comfy-preview-http.mjs';
 import { createComfyVideoAssetResolver, createRegisteredGalleryMediaResolver } from './backend/comfy-video-asset-resolver.mjs';
 import { AUDIO_MIME } from './backend/gallery-audio.mjs';
@@ -286,6 +287,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
       assetIds:new Set([...(comfy.videos.projects?.referencedAssetIds?.()||[]),...(await musicVideo.referencedAssetIds()),...(await film.referencedAssetIds()),
         ...(studio.referencedAssetIds?.()||[]),...composer.assetIds,...characters.assetIds,...edits.assetIds,...(gallery.collectedAssetIds?.()||[])]),
       promptIds:new Set([...(comfy.videos.projects?.referencedPromptIds?.()||[]),...composer.promptIds]),complete:characters.complete!==false};};
+  const assetMentions=createAssetMentions({dataDir:resolve(dataDir)});
   const productionMaterials=await start('productionMaterials',createProductionMaterials,{dataDir:resolve(dataDir),gallery,getJobs:()=>comfy.productionMaterialJobs?.()||[],
     getAssetUsage:outsideAssetUsage});
   // What a canvas made belongs to that canvas: the library keeps it out of its general list until it is kept.
@@ -523,7 +525,10 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
     readSpeech:async id=>{const result=await voice.handle({method:'GET',path:'/api/voice/runs/'+id+'/file',query:{},body:{}});if(!result?.file?.handle)throw failure(409,'What the voice said is no longer available.');try{return await result.file.handle.readFile();}finally{await result.file.handle.close();}},
     // A video on a canvas is kept in the library as a copy in the Director output folder, indexed like a saved film.
     assetOf:(environmentId,promptId,index)=>canvasAssets.find(environmentId,promptId,index),forgetAssets:()=>canvasAssets.forget(),
-    assetsOf:(environmentId,promptIds)=>canvasAssets.assetsOf(environmentId,promptIds),usedAssets:async()=>new Set((await outsideAssetUsage()).assetIds),
+    assetsOf:(environmentId,promptIds)=>canvasAssets.assetsOf(environmentId,promptIds),usedAssets:async options=>{const outside=await outsideAssetUsage(),works=await productionMaterials.referenceUsage(),mentioned=await assetMentions.referenceUsage(options);
+      // (Deleting is only right when everything that could use an asset was read: otherwise nothing is recycled, and the person is told.)
+      if(outside.complete===false||works.complete===false||mentioned.complete===false)throw Object.assign(new Error('What is in use elsewhere could not be checked completely, so nothing was removed. Try again in a moment.'),{status:409,code:'asset_usage_incomplete'});
+      return new Set([...outside.assetIds,...works.assetIds,...mentioned.assetIds]);},
     // Tidying a canvas sends files to the Recycle Bin through the app's own reviewed deletion, never around it.
     recycleAssets:async assetIds=>{const done=[],send=async ids=>{const {review}=await assetDeletions.review({items:ids.map(assetId=>({kind:'image',assetId})),deleteMetadata:true});
         const result=await assetDeletions.apply({reviewId:review.id,nonce:review.nonce,mode:'recycle'});for(const item of result.operation.items)if(item.status==='completed')done.push(item.assetId);};

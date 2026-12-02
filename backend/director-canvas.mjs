@@ -1387,7 +1387,8 @@ export async function createDirectorCanvas({ onActivity = () => {}, blenderHouse
     const lists = prompts.length && typeof assetsOf === 'function' ? await assetsOf(board.environmentId, prompts) : prompts.map(() => []);
     // (With the library items it took in as its own: those a character still uses stay.)
     const taken = twin || !Array.isArray(board?.madeAssets) ? [] : board.madeAssets.filter(assetId => typeof assetId === 'string' && ID.test(assetId));
-    for (const assetId of (prompts.length || taken.length) && typeof usedAssets === 'function' ? await usedAssets() : []) held.add(assetId);
+    // (This canvas's own file in the trash names what it made: it is not a use of them.)
+    for (const assetId of (prompts.length || taken.length) && typeof usedAssets === 'function' ? await usedAssets({ except: [join(trashRoot, file.name)] }) : []) held.add(assetId);
     const all = [...new Set([...lists.flatMap(list => (list || []).map(item => item.assetId)), ...taken])], files = all.filter(assetId => !held.has(assetId)), own = twin || !plain(board.files) ? 0 : Object.keys(board.files).length;
     const found = { files: files.length, left: all.length - files.length, own };
     if (confirm !== true) return { found };
