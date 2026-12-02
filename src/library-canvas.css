@@ -1,12 +1,14 @@
+/* Sizes are plain pixels at the 1920x1080 design size: the app itself enlarges the whole interface on larger screens (the root zoom),
+   so nothing here is tied to the viewport width — the grid takes more columns when there is more room. */
 #library-canvas-content { display:flex; flex:1; min-height:0; min-width:0; overflow:hidden; }
-.library-canvas { position:relative; display:flex; flex:1; flex-direction:column; width:100%; max-width:2400px; min-height:0; min-width:0; margin:0 auto; padding:0 24px 22px; box-sizing:border-box; color:var(--ink); }
-.library-canvas .lc-body { display:grid; grid-template-columns:minmax(220px,280px) minmax(0,1fr); gap:18px; flex:1; min-height:0; }
+.library-canvas { position:relative; display:flex; flex:1; flex-direction:column; width:100%; min-height:0; min-width:0; padding:0 24px 22px; box-sizing:border-box; color:var(--ink); --lc-text:12px; --lc-small:11px; --lc-tile:172px; }
+.library-canvas .lc-body { display:grid; grid-template-columns:clamp(240px,16%,340px) minmax(0,1fr); gap:20px; flex:1; min-height:0; }
 .library-canvas .lc-side { display:flex; flex-direction:column; gap:8px; min-height:0; }
-.library-canvas .lc-search { width:100%; height:34px; padding:0 10px; border:1px solid var(--line); border-radius:8px; background:var(--library-card, transparent); color:inherit; font-size:12px; box-sizing:border-box; }
+.library-canvas .lc-search { width:100%; height:34px; padding:0 10px; border:1px solid var(--line); border-radius:8px; background:var(--library-card, transparent); color:inherit; font-size:var(--lc-text); box-sizing:border-box; }
 .library-canvas .lc-list { display:grid; align-content:start; gap:2px; min-height:0; overflow-y:auto; padding-right:4px; }
-.library-canvas .lc-heading { margin:10px 0 4px; padding:0 8px; font-size:11px; opacity:.6; }
+.library-canvas .lc-heading { margin:10px 0 4px; padding:0 8px; font-size:var(--lc-small); opacity:.6; }
 .library-canvas .lc-heading:first-child { margin-top:0; }
-.library-canvas .lc-row { display:flex; justify-content:space-between; gap:10px; width:100%; padding:8px 10px; border:0; border-radius:6px; background:transparent; color:inherit; font-size:12px; text-align:left; cursor:pointer; }
+.library-canvas .lc-row { display:flex; justify-content:space-between; gap:10px; width:100%; padding:8px 10px; border:0; border-radius:6px; background:transparent; color:inherit; font-size:var(--lc-text); text-align:left; cursor:pointer; }
 .library-canvas .lc-row>span:first-child { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .library-canvas .lc-row>span:last-child { opacity:.6; }
 .library-canvas .lc-row:hover { background:var(--library-hover-low, rgba(127,127,127,.12)); }
@@ -14,33 +16,33 @@
 .library-canvas .lc-main { min-height:0; overflow-y:auto; padding-right:6px; }
 .library-canvas .lc-main-head { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:10px; }
 .library-canvas .lc-main-head h2 { margin:0; font-size:16px; font-weight:600; }
-.library-canvas .lc-open { display:inline-flex; align-items:center; gap:6px; padding:6px 10px; border:1px solid var(--line); border-radius:8px; color:inherit; font-size:12px; text-decoration:none; }
+.library-canvas .lc-open { display:inline-flex; align-items:center; gap:6px; padding:6px 10px; border:1px solid var(--line); border-radius:8px; color:inherit; font-size:var(--lc-text); text-decoration:none; }
 .library-canvas .lc-open .icon { width:14px; height:14px; }
 .library-canvas .lc-states { display:flex; gap:6px; margin-bottom:14px; }
-.library-canvas .lc-states button { padding:6px 12px; border:1px solid var(--line); border-radius:8px; background:transparent; color:inherit; font-size:12px; cursor:pointer; }
+.library-canvas .lc-states button { padding:6px 12px; border:1px solid var(--line); border-radius:8px; background:transparent; color:inherit; font-size:var(--lc-text); cursor:pointer; }
 .library-canvas .lc-states button[aria-pressed=true] { background:var(--ink); color:var(--paper, #111); border-color:var(--ink); }
 .library-canvas .lc-kind { margin-bottom:18px; }
-.library-canvas .lc-kind h3 { margin:0 0 8px; font-size:12px; font-weight:600; }
+.library-canvas .lc-kind h3 { margin:0 0 8px; font-size:var(--lc-text); font-weight:600; }
 .library-canvas .lc-kind h3 span { opacity:.55; font-weight:400; }
-.library-canvas .lc-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:12px; }
+.library-canvas .lc-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(var(--lc-tile),1fr)); gap:14px; }
 .library-canvas .lc-tile { display:grid; gap:6px; padding:0; border:0; background:transparent; color:inherit; text-align:left; cursor:pointer; }
 .library-canvas .lc-thumb { position:relative; display:flex; align-items:center; justify-content:center; aspect-ratio:3/4; overflow:hidden; border-radius:8px; background:var(--library-preview, rgba(127,127,127,.14)); }
 .library-canvas .lc-thumb img,.library-canvas .lc-thumb video { width:100%; height:100%; object-fit:cover; }
-.library-canvas .lc-thumb em { position:absolute; right:6px; bottom:6px; padding:2px 6px; border-radius:5px; background:rgba(0,0,0,.6); color:#fff; font-size:11px; font-style:normal; }
+.library-canvas .lc-thumb em { position:absolute; right:6px; bottom:6px; padding:2px 6px; border-radius:5px; background:rgba(0,0,0,.6); color:#fff; font-size:var(--lc-small); font-style:normal; }
 .library-canvas .lc-sound .icon { width:28px; height:28px; opacity:.6; }
 .library-canvas .lc-tile:hover .lc-thumb { outline:2px solid var(--studio-blue, currentColor); }
-.library-canvas .lc-name { font-size:12px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.library-canvas .lc-note { margin:8px; font-size:12px; opacity:.65; }
+.library-canvas .lc-name { font-size:var(--lc-text); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.library-canvas .lc-note { margin:8px; font-size:var(--lc-text); opacity:.65; }
 .library-canvas .lc-note.is-error { opacity:1; color:var(--danger, #e5484d); }
 .library-canvas .lc-more { margin:16px 0 0; text-align:center; }
-.library-canvas .lc-more button { padding:8px 14px; border:1px solid var(--line); border-radius:8px; background:transparent; color:inherit; font-size:12px; cursor:pointer; }
+.library-canvas .lc-more button { padding:8px 14px; border:1px solid var(--line); border-radius:8px; background:transparent; color:inherit; font-size:var(--lc-text); cursor:pointer; }
 .library-canvas .lc-view { position:absolute; inset:0; z-index:5; display:flex; align-items:center; justify-content:center; padding:24px; background:rgba(0,0,0,.6); }
 .library-canvas .lc-view[hidden] { display:none; }
-.library-canvas .lc-view-box { display:flex; flex-direction:column; gap:10px; max-width:min(1100px,100%); max-height:100%; padding:14px; border:1px solid var(--line); border-radius:12px; background:var(--library-card, #1b1b1b); }
+.library-canvas .lc-view-box { display:flex; flex-direction:column; gap:10px; max-width:min(1200px,100%); max-height:100%; padding:14px; border:1px solid var(--line); border-radius:12px; background:var(--library-card, #1b1b1b); }
 .library-canvas .lc-view-box header { display:flex; align-items:center; justify-content:space-between; gap:16px; font-size:13px; }
 .library-canvas .lc-view-box header span { display:flex; align-items:center; gap:12px; }
-.library-canvas .lc-view-box header a { color:inherit; font-size:12px; }
-.library-canvas .lc-view-box header button { padding:5px 10px; border:1px solid var(--line); border-radius:8px; background:transparent; color:inherit; font-size:12px; cursor:pointer; }
+.library-canvas .lc-view-box header a { color:inherit; font-size:var(--lc-text); }
+.library-canvas .lc-view-box header button { padding:5px 10px; border:1px solid var(--line); border-radius:8px; background:transparent; color:inherit; font-size:var(--lc-text); cursor:pointer; }
 .library-canvas .lc-view-media { display:flex; justify-content:center; min-height:0; }
 .library-canvas .lc-view-media img,.library-canvas .lc-view-media video { max-width:100%; max-height:calc(100vh - 220px); border-radius:8px; }
 @media (max-width: 900px) { .library-canvas .lc-body { grid-template-columns:1fr; } .library-canvas .lc-side { max-height:240px; } }
