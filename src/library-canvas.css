@@ -5,12 +5,12 @@
 .library-canvas .lc-body { display:grid; grid-template-columns:clamp(240px,16%,340px) minmax(0,1fr); gap:20px; flex:1; min-height:0; }
 .library-canvas .lc-side { display:flex; flex-direction:column; gap:8px; min-height:0; }
 .library-canvas .lc-search { width:100%; height:34px; padding:0 10px; border:1px solid var(--line); border-radius:8px; background:var(--library-card, transparent); color:inherit; font-size:var(--lc-text); box-sizing:border-box; }
-.library-canvas .lc-list { display:grid; align-content:start; gap:2px; min-height:0; overflow-y:auto; padding-right:4px; }
+.library-canvas .lc-list { display:grid; grid-template-columns:minmax(0,1fr); align-content:start; gap:2px; min-height:0; overflow-y:auto; padding-right:4px; }
 .library-canvas .lc-heading { margin:10px 0 4px; padding:0 8px; font-size:var(--lc-small); opacity:.6; }
 .library-canvas .lc-heading:first-child { margin-top:0; }
-.library-canvas .lc-row { display:flex; justify-content:space-between; gap:10px; width:100%; padding:8px 10px; border:0; border-radius:6px; background:transparent; color:inherit; font-size:var(--lc-text); text-align:left; cursor:pointer; }
-.library-canvas .lc-row>span:first-child { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.library-canvas .lc-row>span:last-child { opacity:.6; }
+.library-canvas .lc-row { display:flex; justify-content:space-between; gap:10px; width:100%; min-width:0; box-sizing:border-box; padding:8px 10px; border:0; border-radius:6px; background:transparent; color:inherit; font-size:var(--lc-text); text-align:left; cursor:pointer; }
+.library-canvas .lc-row>span:first-child { flex:1 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.library-canvas .lc-row>span:last-child { flex:none; opacity:.6; font-variant-numeric:tabular-nums; }
 .library-canvas .lc-row:hover { background:var(--library-hover-low, rgba(127,127,127,.12)); }
 .library-canvas .lc-row[aria-pressed=true] { background:var(--studio-selection-neutral, rgba(127,127,127,.2)); }
 .library-canvas .lc-main { min-height:0; overflow-y:auto; padding-right:6px; }
