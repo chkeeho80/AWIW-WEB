@@ -82,7 +82,7 @@ export async function createGalleryService({dataDir,appRoot=fileURLToPath(new UR
   const {listSources,listImages,listCollections}=queries;
   const productionLinks=createGalleryProductionLinks(db);
   // The sections of the library by where a thing was made (gallery-origins.mjs).
-  const origins=createGalleryOrigins(db);let originWorksProvider=null;
+  const origins=createGalleryOrigins(db);let originWorksProvider=null,legacyPlaced=false;
   const managedSourceIds=()=>{const managed=key(managedComfyPaths(appRoot).outputDirectory);return listSources().filter(source=>key(source.path)===managed).map(source=>source.id);};
   function recordOrigins(rows){if(closed)throw failure(503,'Gallery is closed.');const made=origins.record(rows),folders=origins.recordFolders(managedSourceIds());if(made.added||folders.added)queries.invalidateFolders();return{added:made.added+folders.added};}
   // How many things stand in each section, and in each canvas (used now / earlier takes), for one kind of media.
@@ -110,6 +110,8 @@ export async function createGalleryService({dataDir,appRoot=fileURLToPath(new UR
   function syncProductionLinks(rows){
     if(closed)throw failure(503,'Gallery is closed.');
     const result=productionLinks.replace(rows);if(result.changed)queries.invalidateFolders();
+    // (Earlier work is set aside once per start, after the canvases have said what is theirs.)
+    if(rows.length&&!legacyPlaced){legacyPlaced=true;try{if(origins.recordLegacy(managedSourceIds()).added)queries.invalidateFolders();}catch{legacyPlaced=false;}}
     productionLinksState={status:'ready',count:result.count};return{...productionLinksState,...result};
   }
   function setProductionLinksProvider(provider){

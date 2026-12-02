@@ -8,12 +8,17 @@
 //   test        development tests
 // Sections other than the canvas are written here once and stay (the job history they come from is cut after about 2000 jobs).
 const failure = message => Object.assign(new Error(message), { statusCode: 400 });
-export const ORIGIN_SECTIONS = ['set-studio', 'film', 'internal', 'test'];
+export const ORIGIN_SECTIONS = ['set-studio', 'film', 'internal', 'test', 'legacy'];
+// Before 2026-12-02 a job did not say who asked for it. What the generating folders of the managed output hold from before
+// then, and no canvas claims, cannot be told apart any more — the Set studio's trials, scripts' tests and the person's own
+// composer work lie there together. It stands in "earlier work": out of the general list, all in one place, nothing removed.
+export const LEGACY_BEFORE = '2026-12-02T08:00:00.000Z', LEGACY_FOLDERS = ['images/edits', 'images/generated', 'videos/generated', 'video/motion', 'sam3', 'director/set spins', 'awiw/verification'];
 export const CANVAS_ROLES = { used: ['canvas-made', 'canvas-kept'], discarded: ['canvas-earlier'] };
 const WORK = /^[A-Za-z0-9_-]{1,200}$/;
 
 // Folders of the managed output that are a section by themselves, whatever wrote the file there.
-export const ORIGIN_FOLDERS = [['awiw-tests', 'test'], ['awiw/film', 'film']];
+export const ORIGIN_FOLDERS = [['awiw-tests', 'test'], ['awiw/film', 'film'], ['awiw/musicvideo', 'film'],
+  ['.development', 'test'], ['awiw/development', 'test'], ['awiw/director/tests', 'test'], ['awiw/ai influencer/tests', 'test']];
 
 // Which section a job's results stand in, or null for the general list. A job says who asked for it (madeBy, from 2026-12-02);
 // older jobs are told by what only that feature writes.
@@ -64,5 +69,10 @@ export function createGalleryOrigins(db) {
     for (const sourceId of sourceIds || []) for (const [folder, feature] of ORIGIN_FOLDERS)
       added += Number(db.prepare("INSERT OR IGNORE INTO gallery_origin(image_id,feature,source) SELECT id,?,'folder' FROM images WHERE source_id=? AND replace(relative_key,char(92),'/') LIKE ?").run(feature, sourceId, folder + '/%').changes || 0);
     return { added }; }
-  return { record, recordFolders };
+  // (Run once the canvases have said what is theirs: what a canvas made is the canvas's, not earlier work.)
+  function recordLegacy(sourceIds) { let added = 0;
+    for (const sourceId of sourceIds || []) for (const folder of LEGACY_FOLDERS)
+      added += Number(db.prepare("INSERT OR IGNORE INTO gallery_origin(image_id,feature,source) SELECT id,'legacy','legacy-folder' FROM images WHERE source_id=? AND modified<? AND (replace(relative_key,char(92),'/') LIKE ?) AND id NOT IN(SELECT image_id FROM gallery_production_links)").run(sourceId, LEGACY_BEFORE, folder + '/%').changes || 0);
+    return { added }; }
+  return { record, recordFolders, recordLegacy };
 }
