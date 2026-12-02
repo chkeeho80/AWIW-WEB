@@ -86,7 +86,12 @@ const ASKS_FOR_SKIN = /\b(dirt|dirty|grime|grimy|mud|muddy|acne|pimples?|freckle
 export const KEPT_CLEAN = '\n\nKeep the picture as clean and sharp as the picture being changed: the same colours, contrast and light; skin matte, with no oily shine, specks, grain or noise. A person behind a counter or table stands behind it: its near edge passes in front of their body, and no part of the body goes into or through it.';
 // What the app measured that no look can pass: a line said by someone else, or the speaker changing inside it. (Null when
 // nothing measured is off. Skin was tried too: a fine-grain measure scored the waxy, blotchy faces CLEANER than good ones.)
-export const canvasMeasuredFault = result => { const drifted = result?.cut !== true ? faceShort(result?.face) : null; if (drifted) return `Measured: ${drifted}; the score is what was measured, however the picture looks.`; if (result?.faceSmall) return `Measured: the smallest face is ${result.faceSmall.got} of the picture's height; the shot plan asks for ${result.faceSmall.target}.`; const wrong = (result?.speakers || []).find(row => row.ok === false); return wrong ? `Measured: line ${wrong.line + 1} is meant for ${wrong.meantName || 'another person'}, but ${wrong.byNames?.filter(Boolean).filter(name => name !== wrong.meantName)[0] || 'someone else'}'s mouth moves in it.` : null; };
+// A line heard while the speaker's mouth stays shut. The bar stands far from both sides of what was measured (2026-12-02, 13 takes
+// of one-person cuts: the take spoken from outside the frame moved in 0% of its line, mean 0.14; the twelve spoken by the person
+// moved in 48–68%, mean 2.4–5.4): it marks only a mouth that is plainly shut, and is a bar to move when more is known.
+export const MOUTH_SHUT = { share: 0.15, mean: 0.8 };
+export const canvasMouthShut = said => Boolean(said && said.frames >= 5 && said.share < MOUTH_SHUT.share && said.mean < MOUTH_SHUT.mean);
+export const canvasMeasuredFault = result => { if (canvasMouthShut(result?.said)) return `Measured: the line is heard, but the mouth of the person in the frame hardly moves while it is said (it moves in ${Math.round(result.said.share * 100)}% of the line; a speaking mouth moved in about half of it or more): the voice is not theirs.`; const drifted = result?.cut !== true ? faceShort(result?.face) : null; if (drifted) return `Measured: ${drifted}; the score is what was measured, however the picture looks.`; if (result?.faceSmall) return `Measured: the smallest face is ${result.faceSmall.got} of the picture's height; the shot plan asks for ${result.faceSmall.target}.`; const wrong = (result?.speakers || []).find(row => row.ok === false); return wrong ? `Measured: line ${wrong.line + 1} is meant for ${wrong.meantName || 'another person'}, but ${wrong.byNames?.filter(Boolean).filter(name => name !== wrong.meantName)[0] || 'someone else'}'s mouth moves in it.` : null; };
 // Where the people of a planned shot will have their heads in an empty place picture, marked before anyone is put in:
 // [{ name, box: [x, y, w, h] }] as parts of the picture (0 to 1). (Null when it is not that.)
 export const canvasHeads = heads => { if (!Array.isArray(heads) || !heads.length || heads.length > 4) return null; const rows = heads.map(row => ({ name: String(row?.name || '').slice(0, 60), box: Array.isArray(row?.box) ? row.box.map(Number) : [] })).filter(row => row.box.length === 4 && row.box.every(value => Number.isFinite(value) && value >= 0 && value <= 1) && row.box[2] > 0 && row.box[3] > 0); return rows.length === heads.length ? rows : null; };
@@ -2334,7 +2339,7 @@ export async function createDirectorCanvas({ onActivity = () => {}, blenderHouse
     // A video given a picture to begin on does not always begin on it: the engine sometimes makes another view of the
     // same thing, and what was checked in the picture then does not hold. So the first moment is held against the
     // picture, and a take that begins elsewhere is taken once more, like a take that says the wrong words.
-    const spokeRight = take => !(take.speakers || []).some(row => row.ok === false), fine = take => (!take.sound || take.sound.ok) && !(take.off > START_OFF) && !(take.flicker > FLICKER) && spokeRight(take), rank = take => (take.off > START_OFF ? 0 : 10) + (take.flicker > FLICKER ? 0 : 5) + (spokeRight(take) ? 4 : 0) + soundScore(take.sound);
+    const spokeRight = take => !(take.speakers || []).some(row => row.ok === false) && !canvasMouthShut(take.said), fine = take => (!take.sound || take.sound.ok) && !(take.off > START_OFF) && !(take.flicker > FLICKER) && spokeRight(take), rank = take => (take.off > START_OFF ? 0 : 10) + (take.flicker > FLICKER ? 0 : 5) + (spokeRight(take) ? 4 : 0) + soundScore(take.sound);
     // (What earlier videos of this kind took is read from what the board keeps, so the usual pace survives a restart.)
     for (const value of Object.values(board.results || {})) { const run = value?.engine; if (run?.perFrameStepMs > 0 && !run.slow) { const key = paceKey(run.model, run.profile), rows = VIDEO_PACE.get(key) || []; if (rows.length < 8 && !rows.includes(run.perFrameStepMs)) VIDEO_PACE.set(key, [...rows, run.perFrameStepMs]); } }
     let slowTried = false, againLost = '', memory = null, gpuSeen = [];
@@ -2385,11 +2390,13 @@ export async function createDirectorCanvas({ onActivity = () => {}, blenderHouse
       const flicker = await flickers(board, { kind: 'video', promptId, index, key: `${promptId}:${index}` }, job.controller.signal);
       const speakers = said.length && people.length > 1 && lines.length === said.length ? await whoSpeaks(board, { kind: 'video', promptId, index, key: `${promptId}:${index}` }, own, lines, people, said, job.controller.signal) : null;
       const mouth = node.mute === true && Number(node.keep) > 0 && people.length === 1 ? await mouthOpens(board, { kind: 'video', promptId, index, key: `${promptId}:${index}` }, people[0].characterId, job.controller.signal) : null;
-      takes.push({ promptId, index, sound, off, flicker, engine, ...(speakers ? { speakers } : {}), ...(mouth ? { mouth: { moves: mouth.moves, talkFrom: mouth.talkFrom, seconds: mouth.seconds } } : {}) }); if (fine(takes.at(-1))) break;
+      // (One person with lines, who is the one meant to say them: a voice told to come from outside the frame is not measured.)
+      const mouthed = lines.length && people.length === 1 && node.mute !== true && !/\b(?:off-?screen voice|voice-?over|voice (?:comes )?from (?:off|outside))/i.test(own) ? await mouthSaid(board, { kind: 'video', promptId, index, key: `${promptId}:${index}` }, people[0].characterId, lines, job.controller.signal) : null;
+      takes.push({ promptId, index, sound, off, flicker, engine, ...(mouthed ? { said: mouthed } : {}), ...(speakers ? { speakers } : {}), ...(mouth ? { mouth: { moves: mouth.moves, talkFrom: mouth.talkFrom, seconds: mouth.seconds } } : {}) }); if (fine(takes.at(-1))) break;
     }
     const best = takes.reduce((a, b) => rank(b) > rank(a) ? b : a);
     // (Where in the song a sung video was made: moved afterwards, its mouth follows another stretch.)
-    return { kind: 'video', promptId: best.promptId, index: best.index, seconds: node.seconds || 5, ...(againLost ? { againLost } : {}), ...(best.engine ? { engine: best.engine } : {}), ...(sung ? { sungAt: node.at } : {}), ...(lead ? { lead } : {}), ...(best.sound ? { sound: best.sound } : {}), ...(best.speakers ? { speakers: best.speakers } : {}), ...(best.mouth ? { mouth: best.mouth } : {}), ...(Number.isFinite(best.off) ? { startOff: best.off } : {}), ...(Number.isFinite(best.flicker) ? { flicker: best.flicker } : {}), ...(takes.length > 1 ? { takes: takes.length } : {}) };
+    return { kind: 'video', promptId: best.promptId, index: best.index, seconds: node.seconds || 5, ...(againLost ? { againLost } : {}), ...(best.engine ? { engine: best.engine } : {}), ...(sung ? { sungAt: node.at } : {}), ...(lead ? { lead } : {}), ...(best.sound ? { sound: best.sound } : {}), ...(best.speakers ? { speakers: best.speakers } : {}), ...(best.said ? { said: best.said } : {}), ...(best.mouth ? { mouth: best.mouth } : {}), ...(Number.isFinite(best.off) ? { startOff: best.off } : {}), ...(Number.isFinite(best.flicker) ? { flicker: best.flicker } : {}), ...(takes.length > 1 ? { takes: takes.length } : {}) };
   }
   // --- songs: a music card that holds a song is put on the clock once, so that videos can be cut to it -----------------
   const AUDIO_EXT = bytes => bytes.subarray(0, 4).toString('latin1') === 'fLaC' ? 'flac' : bytes.subarray(0, 4).toString('latin1') === 'RIFF' ? 'wav' : bytes.subarray(0, 4).toString('latin1') === 'OggS' ? 'ogg' : 'mp3';
@@ -2485,6 +2492,30 @@ export async function createDirectorCanvas({ onActivity = () => {}, blenderHouse
       const height = Math.max(2, Math.round(360 * clip.height / clip.width / 2) * 2), video = await grayFrames(ffmpeg, input, { fps: 10, width: 360, height, signal }), motion = mouthMotion(video, [face], row.size)[0];
       const smooth = motion.map((_, index) => (motion[index - 1] || 0) / 3 + motion[index] / 3 + (motion[index + 1] || 0) / 3);
       return { opens: { ...mouthTimeline(smooth, 10), seconds: Math.round(clip.seconds * 10) / 10, motion: smooth.map(value => Math.round(value * 10) / 10) } }; })).opens;
+    } catch (error) { if (signal?.aborted) throw fail(499, 'Stopped.', 'canvas_stopped'); return null; }
+  }
+  // One person in the frame who speaks: how much their mouth moves while their lines are heard. The face is found in the first
+  // moment and followed every half second; each line is timed in the sound by the app's aligner; "share" is the part of the
+  // frames inside the lines in which the mouth moves (beyond what the head moves), "mean" the motion there. A line heard
+  // while the mouth stays shut is someone else's voice — the words can be right all the same (2026-12-02: a cut of one man
+  // spoke his line in the other's voice from outside the frame, and the sound check passed it). Null when it cannot be measured.
+  async function mouthSaid(board, item, characterId, lines, signal) {
+    if (typeof faceScoreImages !== 'function' || typeof songLines !== 'function' || !characterId || !lines.length) return null;
+    try { return (await fromVideo(board, item, 'first.png', async (ffmpeg, input, output) => {
+      const clip = await probeClip(ffmpeg, input, { signal }); await runFfmpeg(ffmpeg, ['-y', '-i', input, '-frames:v', '1', output], { signal });
+      const row = (await faceScoreImages(characterId, [{ id: 'first', buffer: await readFile(output) }]))?.items?.[0], face = facesOf(row?.faces).sort((a, b) => b.w * b.h - a.w * a.h)[0]; if (!face || !Array.isArray(row?.size)) return { said: null };
+      let faces = [face]; try { const dir = join(dirname(output), 'moments'); await mkdir(dir, { recursive: true }); await runFfmpeg(ffmpeg, ['-y', '-i', input, '-vf', 'fps=2', join(dir, 'm%03d.png')], { signal });
+        const names = (await readdir(dir)).filter(name => /^m\d+\.png$/.test(name)).sort(), shots = await Promise.all(names.map(async name => ({ id: name.slice(0, -4), buffer: await readFile(join(dir, name)) })));
+        const items = []; for (let at = 0; at < shots.length; at += 6) items.push(...((await faceScoreImages(characterId, shots.slice(at, at + 6)))?.items || []));
+        const moments = names.map(name => ({ t: (Number(name.slice(1, -4)) - 1) / 2, faces: facesOf(items.find(one => one.id === name.slice(0, -4))?.faces) })).filter(one => one.t > 0);
+        if (moments.length) faces = trackFaces(faces, moments); } catch (error) { if (signal?.aborted) throw error; }
+      const sound = join(dirname(output), 'talk.wav'); await soundtrack(ffmpeg, input, sound, { signal });
+      const timed = await songLines({ inputPath: sound, text: lines.join('\n'), duration: clip.seconds, signal });
+      if (!Array.isArray(timed?.lines) || timed.lines.length < lines.length) return { said: null };
+      const height = Math.max(2, Math.round(360 * clip.height / clip.width / 2) * 2), video = await grayFrames(ffmpeg, input, { fps: 10, width: 360, height, signal }), motion = mouthMotion(video, faces, row.size)[0];
+      const smooth = motion.map((_, index) => (motion[index - 1] || 0) / 3 + motion[index] / 3 + (motion[index + 1] || 0) / 3), spans = timed.lines.slice(0, lines.length).map(line => [line.start - 0.15, line.end + 0.15]);
+      const inside = smooth.filter((_, index) => spans.some(([from, to]) => index / 10 >= from && index / 10 <= to)); if (inside.length < 5) return { said: null };
+      return { said: { share: Math.round(inside.filter(value => value > 1.5).length / inside.length * 100) / 100, mean: Math.round(inside.reduce((a, b) => a + b, 0) / inside.length * 100) / 100, frames: inside.length, spans: spans.map(([from, to]) => [Math.round(from * 10) / 10, Math.round(to * 10) / 10]) } }; })).said;
     } catch (error) { if (signal?.aborted) throw fail(499, 'Stopped.', 'canvas_stopped'); return null; }
   }
   // Null when it cannot be heard (no transcriber ready): the video is then used unchecked.
@@ -3486,6 +3517,7 @@ export async function createDirectorCanvas({ onActivity = () => {}, blenderHouse
       if (result?.status !== 'done' || result.kind !== 'video') throw fail(409, 'Measure a made video.');
       const request = canvasRequest(board, card), own = request.words || request.prompt, lines = spokenLines(own), people = request.people, said = people.length > 1 ? lineSpeakers(own, people.map(person => person.name)) : [];
       const item = result.fileId ? { kind: 'video', fileId: result.fileId, key: result.fileId } : { kind: 'video', promptId: result.promptId, index: result.index, key: `${result.promptId}:${result.index}` };
+      if (body?.mouth === 'said') return { data: { said: await mouthSaid(board, item, people[0]?.characterId, lines) } };
       if (body?.mouth === true) return { data: { opens: await mouthOpens(board, item, people[0]?.characterId) } };
       return { data: { lines, speakers: said.length === lines.length ? await whoSpeaks(board, item, own, lines, people, said) : null } }; }
     if (id && action === 'cast' && method === 'POST') return { data: await cast(id, body) };
