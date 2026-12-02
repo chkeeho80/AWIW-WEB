@@ -19,7 +19,7 @@ export { faceShort };
 // The stage a card must wait for, on a preset's canvas: the direction for any picture or video outside it; the base pictures as
 // well for a video, a cut's picture or the joining card. Null when every stage before it is approved as it now is.
 const EYES_SHUT = /\b(?:eyelids?\s+(?:are\s+|half[- ])?(?:lowered|drooping|heavy|closed|shut)|(?:heavy|lowered|drooping)\s+(?:eye)?lids|eyes?\s+(?:are\s+)?(?:half[- ])?(?:closed|closing|shut)|(?:half[- ])?closed\s+eyes|eyes\s+narrowed\s+to\s+slits)\b/i, ASLEEP = /\b(?:asleep|sleeping|dozing|napping|unconscious)\b/i;
-const STAGE_NAMES = { direction: /^(?:연출|Direction)$/, places: /^(?:장소|Places)$/, base: /^(?:기본 그림|Base pictures|생성된 장소|Made here)$/ };
+const STAGE_NAMES = { direction: /^(?:연출|Direction)$/, places: /^(?:장소|Places)$/, props: /^(?:소품|Props)$/, base: /^(?:기본 그림|Base pictures|생성된 장소|Made here)$/ };
 // A drama's base pictures follow one another in the order of the cuts they start: each is made from what the one before it
 // shows. One made before the picture it follows was made (or made again) shows a moment that is no longer there — the shot of
 // both stayed "checked" from before the first cut's picture existed. Returns that earlier picture, or null.
@@ -36,7 +36,7 @@ export function canvasBehind(board, node) {
   return base.nodeIds.map(id => (board.nodes || []).find(row => row.id === id)).filter(row => row && row.id !== node.id && row.kind === 'image' && live(row.id) && order(row) < mine && (Date.parse(live(row.id).at || '') || 0) > at).sort((a, b) => order(b) - order(a))[0] || null;
 }
 export function stageWaiting(board, card) {
-  const groupOf = test => (board.groups || []).find(group => test.test(group.name || '')), direction = groupOf(STAGE_NAMES.direction), places = groupOf(STAGE_NAMES.places), base = groupOf(STAGE_NAMES.base);
+  const groupOf = test => (board.groups || []).find(group => test.test(group.name || '')), direction = groupOf(STAGE_NAMES.direction), places = groupOf(STAGE_NAMES.places), props = groupOf(STAGE_NAMES.props), base = groupOf(STAGE_NAMES.base);
   // (A canvas whose stages were never approved — laid out before approving existed — is not held: only one where approving is in
   // use, or one a preset has laid out since, which waits for its direction from the start.)
   const using = board.preset?.gated === true || (board.groups || []).some(group => group.approved), inside = group => group?.nodeIds?.includes(card.id), open = group => using && group && !(group.approved && !group.approved.changed);
@@ -45,8 +45,10 @@ export function stageWaiting(board, card) {
   // The places come before the pictures with people in them, when there is a place made here to look at (a nearer view cut out
   // of a stage picture): only stage pictures brought in as they are need no approving. (A canvas whose base pictures were approved
   // before the places were a stage of their own is not held back by them.)
-  if (board.preset?.id === 'drama' && inside(places)) return null;
+  if (board.preset?.id === 'drama' && (inside(places) || inside(props))) return null;
   if (board.preset?.id === 'drama' && open(places) && !(base?.approved && !base.approved.changed) && places.nodeIds.some(nodeId => board.results?.[nodeId]?.status === 'done' && !board.results[nodeId].earlier)) return places;
+  // The things of the scene (what people wear, what they hold) are looked at before anyone is drawn wearing or holding them.
+  if (board.preset?.id === 'drama' && open(props) && props.nodeIds.some(nodeId => board.results?.[nodeId]?.status === 'done' && !board.results[nodeId].earlier)) return props;
   if (!inside(base) && open(base)) return base;
   return null;
 }

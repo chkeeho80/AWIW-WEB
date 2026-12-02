@@ -645,7 +645,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     const label = row.key === 'voices' ? tr(kind === 'done' ? 'stageTag_voicesDone' : 'stageTag_voices') : tr('stageTag_' + kind);
     const acts = kind === 'done' ? (group.approved ? button('group-unapprove', tr('groupUnapprove'), { value: group.id, cls: 'dc-gtag-go dc-gtag-undo' }) : '')
       : row.key === 'voices' ? `<span class="dc-gtag-hint">${esc(tr('stageTagVoicesHint'))}</span>`
-      : `${button('group-approve', tr('groupApprove'), { value: group.id, cls: 'dc-gtag-go' })}${button('group-revise', tr('groupRevise'), { value: group.id, cls: 'dc-gtag-go' })}${['pictures', 'places'].includes(row.key) ? button('group-redo', tr('groupRedo'), { value: group.id, cls: 'dc-gtag-go' }) : ''}`;
+      : `${button('group-approve', tr('groupApprove'), { value: group.id, cls: 'dc-gtag-go' })}${button('group-revise', tr('groupRevise'), { value: group.id, cls: 'dc-gtag-go' })}${['pictures', 'places', 'props'].includes(row.key) ? button('group-redo', tr('groupRedo'), { value: group.id, cls: 'dc-gtag-go' }) : ''}`;
     // (Drawn closed always; setDots opens the one that is open, so a repaint that changes nothing else leaves the pill as it is.)
     return `<div class="dc-gtag is-${kind}" data-dc-gtag="${esc(group.id)}"><div class="dc-gtag-pill"><button type="button" class="dc-gtag-dot" data-dc-action="stage-dot" data-value="${esc(group.id)}" aria-expanded="false" aria-label="${esc(label)}" title="${esc(label)}"></button><div class="dc-gtag-panel" inert><span class="dc-gtag-label">${esc(label)}</span>${acts}</div></div></div>`; }
   // The dot opens by growing into a pill as wide as its buttons (the buttons fade in once it has room), and closes the other way
@@ -669,7 +669,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
       return `<div class="dc-group" data-dc-group="${esc(group.id)}" style="left:${left}px;top:${top}px;width:${right - left}px;height:${bottom - top}px">${stageTag(group)}<div class="dc-group-head"><span class="dc-group-name" data-dc-group-name>${esc(group.name || tr('group'))}</span>${button('group-fold', tr('groupFold'), { value: group.id, cls: 'dc-group-fold' })}</div></div>`; }).join(''); if (html === holder.dcHtml) return; holder.innerHTML = html; holder.dcHtml = html; if (s.dotOpen) setDots(true); }
   // A stage of a preset's work (its direction; the pictures made for it) is approved by the person as a whole, or changed
   // within itself: approving goes on to the next stage; a change asked for there touches that group alone.
-  const STAGE_GROUP = /^(?:연출|Direction|장소|Places|기본 그림|Base pictures|생성된 장소|Made here)$/, BASE_GROUP = /^(?:기본 그림|Base pictures|생성된 장소|Made here)$/;
+  const STAGE_GROUP = /^(?:연출|Direction|장소|Places|소품|Props|기본 그림|Base pictures|생성된 장소|Made here)$/, BASE_GROUP = /^(?:기본 그림|Base pictures|생성된 장소|Made here)$/;
   // What the person approves in a stage group: in the direction, all of it; among the made pictures, those a cut's video
   // begins on (the others there are what they were cut or made from). Those are marked on the canvas.
   const stageTargets = group => { const ids = group.nodeIds.filter(byId); if (/^(?:소리|Sound)$/.test(group.name || '')) return ids.filter(id => voiceCandidate(byId(id))); if (!BASE_GROUP.test(group.name || '')) return ids;
@@ -683,7 +683,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
   // Each stage is done, current or to come; only the current one has its buttons. A stage is pointed to by its group:
   // choosing it brings that group into view, and the cards it asks to approve are marked there.
   // (A drama's places are a stage of their own, in "장소", before its base pictures; a music video's are "생성된 장소".)
-  const STEP_GROUPS = { sound: /^(?:사운드|Soundtrack)$/, direction: /^(?:연출|Direction)$/, voices: /^(?:소리|Sound)$/, pictures: BASE_GROUP, places: /^(?:생성된 장소|Made here)$/ };
+  const STEP_GROUPS = { sound: /^(?:사운드|Soundtrack)$/, direction: /^(?:연출|Direction)$/, voices: /^(?:소리|Sound)$/, pictures: BASE_GROUP, places: /^(?:생성된 장소|Made here)$/, props: /^(?:소품|Props)$/ };
   const stepRe = key => key === 'places' && s.board?.preset?.id === 'drama' ? /^(?:장소|Places)$/ : STEP_GROUPS[key];
   // A short's cut pictures stand each in its own cut's column, in no group of their own: their stage is approved as the
   // pictures it holds now ("stage:pictures"), noted on the board.
@@ -697,7 +697,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
   // Each preset's stages: the common ones (direction, voices, base pictures, videos, joining) and its own — a music video
   // begins with its song, a film with its faces. A stage with a group waits for the person's approval there; the others
   // are done when what they make is made, and choosing them brings their cards into view.
-  const PRESET_STEPS = { drama: ['direction', 'voices', 'places', 'pictures', 'videos', 'join'], shorts: ['direction', 'voices', 'pictures', 'videos', 'join'], mv: ['song', 'direction', 'places', 'pictures', 'videos', 'join'], film: ['direction', 'faces', 'voices', 'places', 'pictures', 'videos', 'sound', 'join'] };
+  const PRESET_STEPS = { drama: ['direction', 'voices', 'places', 'props', 'pictures', 'videos', 'join'], shorts: ['direction', 'voices', 'pictures', 'videos', 'join'], mv: ['song', 'direction', 'places', 'pictures', 'videos', 'join'], film: ['direction', 'faces', 'voices', 'places', 'pictures', 'videos', 'sound', 'join'] };
   function steps() { if (s.board?.drama) return []; /* (the drama preset has its own bar: paintDrama) */ const keys = PRESET_STEPS[s.board?.preset?.id]; if (!keys) return [];
     const approved = key => { const group = stepGroup(key); return Boolean(group?.approved && !group.approved.changed); }, live = node => !result(node)?.earlier, made = node => result(node)?.status === 'done';
     const join = s.board.nodes.find(node => node.kind === 'video' && node.mode === 'join' && live(node) && !/^C\d/.test(node.title || ''));
@@ -715,6 +715,8 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
       voices: () => voiceless.length || candidates.length ? { done: !voiceless.length, ids: candidates.map(node => node.id) } : null,
       // (A drama's places wait for the person only while one was made here to look at; spots brought in as they are need nothing.)
       places: () => { const group = stepGroup('places'); if (!group) return null; if (s.board.preset?.id !== 'drama') return { done: approved('places') }; return group.nodeIds.some(id => made(byId(id) || {})) ? { done: approved('places') || approved('pictures') } : null; },
+      // (The things of the scene — what people wear, what they hold — wait for the person once one is made.)
+      props: () => { const group = stepGroup('props'); return group && group.nodeIds.some(id => made(byId(id) || {})) ? { done: approved('props') } : null; },
       // (Cut pictures are approved together once every one is made: while some are still to be made there is nothing to approve yet.)
       pictures: () => stepGroup('pictures')?.virtual && !(pictures.length && pictures.every(made)) ? { done: false, ids: pictures.map(node => node.id), unready: true } : stepGroup('pictures') ? { done: approved('pictures') } : { done: pictures.length > 0 && pictures.every(node => made(node) && result(node)?.check?.ok !== false), ids: pictures.map(node => node.id) },
       videos: () => ({ done: cuts.length > 0 && cuts.every(made), ids: cuts.map(node => node.id) }),

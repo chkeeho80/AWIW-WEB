@@ -34,7 +34,7 @@ const UPLOADS = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp',
 const FULL = 'This canvas holds the most cards it can (2000). Remove cards you no longer need, or go on in a new canvas.';
 const LIMITS = { boards: 500, nodes: 2000, wires: 6000, groups: 400, text: 20000, prompt: 8000, name: 160, uploadBytes: 96 * 1024 * 1024, files: 2000 };
 // Sizes the picture and video models are comfortable with, by shape.
-export const CANVAS_RATIOS = { '16:9': [1344, 768], '9:16': [768, 1344], '1:1': [1024, 1024], '4:3': [1152, 864], '3:4': [864, 1152], '2:3': [768, 1152], '3:2': [1152, 768] };
+export const CANVAS_RATIOS = { '16:9': [1344, 768], '9:16': [768, 1344], '1:1': [1024, 1024], '4:3': [1024, 768], '3:4': [768, 1024], '2:3': [768, 1152], '3:2': [1152, 768] };
 // A video may hold no more pixels than 1344 × 768: a square one is a little smaller than a square picture (1024 × 1024 was refused).
 const CANVAS_VIDEO_RATIOS = { ...CANVAS_RATIOS, '1:1': [992, 992] };
 // From this likeness on a face in a picture of two is left as it is.
@@ -482,7 +482,7 @@ export function canvasRequest(board, nodeId) {
     if (item?.kind === 'video' && node.mode !== 'join' && node.mode !== 'motion') return { kind: 'image', frame: 'last', of: item, key: item.key + '@last' };
     // A sound card (rain, a street) is laid under a joined film; it is no voice and no song for a picture or a video to take.
     if (row.kind === 'audio' && row.mode === 'sound' && node.mode !== 'join') return null;
-    return item && row.kind === 'audio' ? { ...item, cardId: row.id, music: row.mode === 'music', ...(row.mode !== 'music' && row.voiceId ? { voiceId: row.voiceId } : {}) } : item; }), having = kind => held.filter(item => item?.kind === kind);
+    return item && row.kind === 'audio' ? { ...item, cardId: row.id, music: row.mode === 'music', ...(row.mode !== 'music' && row.voiceId ? { voiceId: row.voiceId } : {}) } : item && row.kind === 'image' && row.prop === true && node.kind === 'video' ? { ...item, thing: true } : item; }), kept = kind => held.filter(item => item?.kind === kind), having = kind => [...kept(kind).filter(item => !item.thing), ...kept(kind).filter(item => item.thing)];
   // A character card brings its pictures and its name: the model is told who is in which picture.
   const inherited = canvasInheritedCast(board, nodeId), cast = [...inputs.filter(row => row.kind === 'character'), ...inherited.cast];
   const people = cast.map(row => ({ name: (row.title || '').trim() || 'the person', ...(typeof row.characterId === 'string' && row.characterId ? { characterId: row.characterId } : {}), ...(row.wear ? { wear: row.wear } : {}), ...(row.outfitId ? { outfitId: row.outfitId } : {}), wears: board.wires.filter(wire => wire.to === row.id).map(wire => board.nodes.find(item => item.id === wire.from)).filter(item => item?.kind === 'image').map(item => canvasMedia(board, item)).filter(Boolean), ...(node.facing?.[(row.title || '').trim()] === 'back' ? { back: true } : {}), pictures: canvasViewOrder(canvasShownViews(row.pictures), canvasFacedView(node, (row.title || '').trim(), node.view || canvasViewFor([node.prompt, ...inputs.filter(item => item.kind === 'text').map(item => item.text)].join(' ')))).map(item => ({ kind: 'image', assetId: item.assetId, key: item.assetId, view: item.view, ...(row.size && ['front', 'portrait', ''].includes(item.view || '') ? { size: row.size } : {}) })) }));
@@ -498,10 +498,12 @@ export function canvasRequest(board, nodeId) {
 const tagList = (from, count) => Array.from({ length: count }, (_, index) => `<Image ${from + index}>`).join(' and ');
 // A video prompt names the wired pictures, because the model only uses a picture it is told about.
 const SIDE_OF_FRAME = { left: 'on the LEFT side', right: 'on the RIGHT side', middle: 'in the MIDDLE' };
-export function canvasVideoPrompt(prompt, { pictures = 0, people = [], start = false, voice = false, voices = [], tags = [], speech, sides = null } = {}) {
+export function canvasVideoPrompt(prompt, { pictures = 0, people = [], start = false, voice = false, voices = [], tags = [], speech, sides = null, things = 0 } = {}) {
   if (/<(Image|Audio) \d+>/.test(prompt)) return `${prompt} ${NO_CAPTIONS}`;
-  const lead = []; let next = pictures + 1;
+  const lead = [], all = pictures; let next = all + 1; pictures = Math.max(0, all - things);
   if (pictures) lead.push(start ? `The video begins on <Image 1> and continues from it, keeping the same people, clothes, place and light.${pictures > 1 ? ` Also keep what is shown in ${tagList(2, pictures - 1)}.` : ''}` : `Keep the people, clothes, things and place exactly as shown in ${tagList(1, pictures)}.`);
+  // (A thing of the scene alone on a plain background — a remote, a gift box: told as a thing, or its grey background came into the room.)
+  if (things > 0) lead.push(`${tagList(pictures + 1, things)} ${things > 1 ? 'each show' : 'shows'} one thing of the scene alone on a plain background: wherever the words name that thing it looks exactly like this, in its true size in a hand or in the room; the plain background is not part of the place.`);
   // A character's own pictures show them in plain reference clothes. When the scene already dresses them — a first frame that
   // shows them, or what they usually wear — only who they are is taken from those pictures, not what they have on.
   for (const person of people) { const dressed = person.wear || start && pictures > 0;
@@ -2319,8 +2321,8 @@ export async function createDirectorCanvas({ onActivity = () => {}, blenderHouse
         referenceAudioSourceIds.push(item.ownVoice ? await once(`${item.key}:${env}`, async () => sourceId(await videoSource(env, { dataUrl: `data:${AUDIO_MIME[item.ownVoice.kind]};base64,` + (await readFile(item.ownVoice.path)).toString('base64'), mediaType: 'audio', name: `Character voice.${item.ownVoice.kind}` })))
         : item.voiceId && typeof readVoicePreset === 'function'
         ? await once(`recorded:${env}:${item.voiceId}`, async () => sourceId(await videoSource(env, { dataUrl: 'data:audio/wav;base64,' + (await readVoicePreset(item.voiceId)).toString('base64'), mediaType: 'audio', name: `Recorded voice ${item.voiceId}.wav` }))) : await forVideo(board, item)); }
-      const start = node.start !== false && scenes.length > 0 && recipe.guideImageSupport?.available === true; if (start) began = scenes[0];
-      settings = { ...common, mode: 'reference', prompt: canvasVideoPrompt(prompt, { pictures: scenes.length, people: cast.map(person => ({ name: person.name, pictures: person.pictures.length, wear: Boolean(person.wear), outfit: person.dress ? (person.dress.thing ? 'thing' : true) : false })), start, sides: node.sides, voice: referenceAudioSourceIds.length > 0, voices, tags, speech: sung ? SUNG : cut ? QUIET : talk() }),
+      const start = node.start !== false && scenes.length > 0 && !scenes[0].thing && recipe.guideImageSupport?.available === true; if (start) began = scenes[0];
+      settings = { ...common, mode: 'reference', prompt: canvasVideoPrompt(prompt, { pictures: scenes.length, things: scenes.filter(item => item.thing).length, people: cast.map(person => ({ name: person.name, pictures: person.pictures.length, wear: Boolean(person.wear), outfit: person.dress ? (person.dress.thing ? 'thing' : true) : false })), start, sides: node.sides, voice: referenceAudioSourceIds.length > 0, voices, tags, speech: sung ? SUNG : cut ? QUIET : talk() }),
         referenceSourceIds, referenceVideoSourceIds, referenceAudioSourceIds, generateAudio: !cut, ...(start ? { guideSourceId: referenceSourceIds[0] } : {}) };
     } else settings = { ...common, mode: 'text', prompt: [nativeLines(prompt, tags), sung ? SUNG : cut ? QUIET : talk(), NO_CAPTIONS].filter(Boolean).join(' '), ...(recipe.audio ? { generateAudio: !cut } : {}) };
     if (sung) { if (!recipe.supportsGuideAudio) throw fail(409, recipe.guideAudioSupport?.reason || 'This video model cannot follow a song. Singing along needs MiniMax H3 or FastH3 Omni.');
