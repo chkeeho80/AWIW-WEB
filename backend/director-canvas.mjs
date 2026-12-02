@@ -1581,6 +1581,26 @@ export async function createDirectorCanvas({ onActivity = () => {}, blenderHouse
   async function line(id, body) { const board = owned(id); if (!plain(body) || !board.songs?.[body.nodeId]) throw fail(400, 'Choose a line of a song on this canvas.');
     await update(id, next => { placeLine(next, body.nodeId, body.index, Number(body.from), Number(body.to)); }); return { song: owned(id).songs[body.nodeId] }; }
   // The library item a card stands for, so everything the library can do with it is one step away from the card.
+  // What the library shows of the canvases (its Canvas space). A card's kind is told by the card: a joining card is the film, a
+  // video a cut, a picture marked as a thing or standing with the props a prop, one standing with the places a place.
+  const LIBRARY_PLACES = /^(?:장소|Places|기본 장소|Saved places|생성된 장소|Made here)$/, LIBRARY_PROPS = /^(?:소품|Props)$/;
+  const libraryKind = (board, node) => { const within = test => (board.groups || []).some(group => test.test(group.name || '') && group.nodeIds?.includes(node.id));
+    return node.kind === 'video' ? (node.mode === 'join' ? 'film' : 'cut') : node.kind === 'audio' ? 'sound' : node.prop === true || within(LIBRARY_PROPS) ? 'prop' : within(LIBRARY_PLACES) ? 'place' : 'picture'; };
+  const libraryCards = (board, state) => board.nodes.filter(node => ['image', 'video', 'audio'].includes(node.kind)).flatMap(node => { const result = board.results?.[node.id], item = canvasMedia(board, node); if (!item) return [];
+    return (result?.earlier === true) === (state === 'discarded') ? [{ node, item, result }] : []; });
+  const libraryPassed = board => { const standing = new Set(Object.values(board.results || {}).map(result => result?.promptId).filter(Boolean)); return (Array.isArray(board.made) ? board.made : []).filter(promptId => typeof promptId === 'string' && !standing.has(promptId)); };
+  function libraryList() { return { canvases: [...boards.values()].map(board => ({ id: board.id, name: board.name || '', updatedAt: board.updatedAt || board.createdAt || '', used: libraryCards(board, 'used').length, discarded: libraryCards(board, 'discarded').length + libraryPassed(board).length }))
+    .filter(row => row.used + row.discarded > 0).sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt))) }; }
+  async function libraryOf(id, state = 'used') { if (!['used', 'discarded'].includes(state)) throw fail(400, 'Choose used or discarded.'); const board = owned(id), items = [];
+    for (const { node, item, result } of libraryCards(board, state)) { const base = { nodeId: node.id, title: (node.title || '').slice(0, 200), kind: libraryKind(board, node), media: item.kind, ...(Number(result?.seconds) > 0 ? { seconds: Number(result.seconds) } : {}) };
+      if (item.assetId) items.push({ ...base, assetId: item.assetId });
+      else if (item.fileId) items.push({ ...base, fileId: item.fileId });
+      else if (item.promptId) { const found = typeof assetOf === 'function' ? await assetOf(board.environmentId, item.promptId, item.index).catch(() => null) : null;
+        items.push({ ...base, promptId: item.promptId, index: item.index, ...(ID.test(found?.assetId || '') ? { assetId: found.assetId } : {}) }); } }
+    // (What it tried and passed over has no card: shown as it is in the library, without a name.)
+    if (state === 'discarded' && typeof assetsOf === 'function') { const lists = await assetsOf(board.environmentId, libraryPassed(board)).catch(() => []);
+      for (const list of lists) for (const asset of list || []) if (ID.test(asset?.assetId || '')) items.push({ title: '', kind: 'take', media: '', assetId: asset.assetId }); }
+    return { id: board.id, name: board.name || '', environmentId: board.environmentId, state, items }; }
   async function assetFor(id, body) { const board = owned(id), node = board.nodes.find(row => row.id === body?.nodeId), item = node && canvasMedia(board, node); if (!item) throw fail(409, 'This card holds nothing yet.');
     if (item.assetId) return { assetId: item.assetId, kind: item.kind, kept: true };
     const known = board.kept?.[item.key]; if (known) return { assetId: known, kind: item.kind, kept: true };
@@ -3455,6 +3475,8 @@ export async function createDirectorCanvas({ onActivity = () => {}, blenderHouse
     if (path === '/api/canvas/trash') { if (method === 'POST') { if (!plain(body)) throw fail(400, 'Say what to do.'); if (typeof body.restore === 'string') return { data: { ...(await restore(body.restore)), items: await trashed() } }; if (typeof body.purge === 'string') return { data: { ...(await purge(body.purge, body.confirm)), items: await trashed() } }; throw fail(400, 'Say restore or purge.'); }
       return { data: { items: await trashed() } }; }
     if (path === '/api/canvas/covers') return { data: await covers(method, body, query) };
+    if (path === '/api/canvas/library') { if (method !== 'GET') throw fail(405, 'Use GET.'); return { data: libraryList() }; }
+    { const one = /^\/api\/canvas\/library\/([A-Za-z0-9_-]{1,100})$/.exec(path); if (one) { if (method !== 'GET') throw fail(405, 'Use GET.'); return { data: await libraryOf(one[1], query?.get?.('state') || 'used') }; } }
     if (path === '/api/canvas/places') { if (method !== 'POST') throw fail(405, 'Use POST.'); return { data: await placeWork(body) }; }
     // The optional lip-sync component: how it stands, and preparing it (only when someone asks for it).
     if (path === '/api/canvas/lipsync') { if (!lipsync) throw fail(404, 'Lip sync is not available in this app.'); if (method === 'POST') { if (!plain(body) || body.prepare !== true) throw fail(400, 'Say prepare: true.'); return { data: await lipsync.prepare() }; } return { data: await lipsync.status() }; }

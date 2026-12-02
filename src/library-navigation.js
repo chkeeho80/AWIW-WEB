@@ -2,7 +2,7 @@ import { t } from './i18n.js';
 import './locales/shell.js';
 
 export function libraryNavigationLeaves(leaves=[]){
-  const order=['images','videos','music','prompts','models','characters','production'];
+  const order=['images','videos','music','prompts','models','characters','canvas','production'];
   return leaves.filter(leaf=>leaf[0]!=='components').slice().sort((a,b)=>order.indexOf(a[0])-order.indexOf(b[0]));
 }
 

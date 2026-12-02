@@ -101,6 +101,9 @@ const videoComposer = createLazyWorkspace({...lazyWorkspaceOptions,
   load:()=>import('./composer-video.js'),create:module=>module.createVideoComposer({icon,escapeHtml,toast,navigate,openWorkflow:data=>comfy.openWorkflow(data)}),styles:videoWorkspaceStyles});
 const videoEditor = createLazyWorkspace({...lazyWorkspaceOptions,
   load:()=>import('./edit-video.js'),create:module=>module.createVideoEditor({icon,escapeHtml,toast,navigate}),styles:['/src/edit-video.css','/src/edit-workbench.css','/src/edit-studio-v2.css']});
+// (What the canvases made, as a space of the library of its own: it took the place of the production flow in the menu.)
+const libraryCanvas = createLazyWorkspace({...lazyWorkspaceOptions,
+  load:()=>import('./library-canvas.js'),create:module=>module.createLibraryCanvas({icon,escapeHtml}),styles:['/src/library-canvas.css']});
 const productionAssets = createLazyWorkspace({...lazyWorkspaceOptions,
   load:()=>import('./production-assets.js'),create:module=>module.createProductionAssets({icon,escapeHtml,openMedia:showImage}),
   styles:['/src/production-assets.css']});
@@ -238,7 +241,7 @@ function renderRoute({restoreCurrent=false}={}) {
   startupDiagnostics.beginRoute(canonicalHash);
   localModels.unmount();homeWorkspace.unmount();
   localComponents.unmount();
-  synaviqueWorkspace.unmount();directorComposer.unmount();characterStudio.unmount();aiInfluencer.unmount();aiInfluencerCreate.unmount();musicVideoComposer.unmount();filmComposer.unmount();directorCanvas.unmount();directorStories.unmount();blenderHouses.unmount();radioSavedWorkspace.unmount();productionAssets.unmount();characterAssets.unmount();
+  synaviqueWorkspace.unmount();directorComposer.unmount();characterStudio.unmount();aiInfluencer.unmount();aiInfluencerCreate.unmount();musicVideoComposer.unmount();filmComposer.unmount();directorCanvas.unmount();directorStories.unmount();blenderHouses.unmount();radioSavedWorkspace.unmount();productionAssets.unmount();libraryCanvas.unmount();characterAssets.unmount();
   assets.unmount();videoAssets.unmount();musicAssets.unmount();prompts.unmount?.();imageComposer.unmount();videoComposer.unmount();videoEditor.unmount();musicComposer.unmount();voiceComposer.unmount();motionComposer.unmount();civitai.unmount();studio.unmount();updates.unmount();curateWorkspace.unmount();comfy.unmount();utilities.unmount();
   translateDocument();
   let [categoryId,leafId] = readAssetRoute(location.hash).base.split('/');
@@ -288,6 +291,7 @@ function renderRoute({restoreCurrent=false}={}) {
   else if(liveModels) {host.innerHTML='<div id="models-content">'+localModels.render()+'</div>';localModels.mount($('#models-content'));}
   else if(category.id==='assets'&&leaf[0]==='components') {host.innerHTML='<div id="components-content">'+localComponents.render()+'</div>';localComponents.mount($('#components-content'));}
   else if(category.id==='assets'&&leaf[0]==='prompts') {host.innerHTML='<div id="prompt-content"></div>';prompts.mount($('#prompt-content'),'saved');}
+  else if(category.id==='assets'&&leaf[0]==='canvas') {host.innerHTML='<div id="library-canvas-content"></div>';libraryCanvas.mount($('#library-canvas-content'));}
   else if(category.id==='assets'&&leaf[0]==='production') {host.innerHTML='<div id="production-assets-content"></div>';productionAssets.mount($('#production-assets-content'));}
   else if(category.id==='assets'&&leaf[0]==='characters') {host.innerHTML='<div id="character-assets-content"></div>';characterAssets.mount($('#character-assets-content'));}
   else if(category.id==='assets') {const library=leaf[0]==='videos'?videoAssets:leaf[0]==='music'?musicAssets:assets;host.innerHTML='<div id="assets-content">'+library.render(leaf[0])+'</div>';library.mount($('#assets-content'),leaf[0]);}
