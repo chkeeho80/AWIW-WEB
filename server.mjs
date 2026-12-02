@@ -44,6 +44,7 @@ import { managedComfyPaths } from './backend/comfy-managed-paths.mjs';
 import {createCanvasAssets} from './backend/director-canvas-assets.mjs';
 import { createComfyService, asMadeBy } from './backend/comfy.mjs';
 import { createAssetMentions } from './backend/asset-mentions.mjs';
+import { originOfJob } from './backend/gallery-origins.mjs';
 import { createComfyPreviewResponder } from './backend/comfy-preview-http.mjs';
 import { createComfyVideoAssetResolver, createRegisteredGalleryMediaResolver } from './backend/comfy-video-asset-resolver.mjs';
 import { AUDIO_MIME } from './backend/gallery-audio.mjs';
@@ -294,7 +295,15 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
   const canvasAssets=createCanvasAssets({directory:resolve(dataDir,'director-canvas'),outputDirectory:resolve(managedComfyPaths(resolve(appRoot)).outputDirectory),
     outputFilesOf:async(environmentId,promptIds)=>comfy.recordedOutputFiles?.(environmentId,promptIds)||[],assetsAtFiles:async files=>gallery.assetsAtFiles(files),
     signaturesOf:async ids=>new Map((gallery.productionCatalog({assetIds:ids}).items||[]).map(item=>[item.id,item.signature]))});
-  gallery.setProductionLinksProvider?.(async options=>[...await productionMaterials.links(options),...await canvasAssets.links().catch(()=>[])]);
+  // What the other features made stands in their own sections of the library: written there from the jobs that say so, while
+  // the job history still holds them (it is cut after about 2000 jobs). A canvas's own results are told by the canvas.
+  const originsSeen=new Set(),recordJobOrigins=async()=>{const output=resolve(managedComfyPaths(resolve(appRoot)).outputDirectory),fresh=(comfy.jobOrigins?.()||[]).filter(row=>!originsSeen.has(row.promptId));if(!fresh.length){gallery.recordOrigins?.([]);return;}
+    const paths=fresh.flatMap(row=>row.files.map(file=>({feature:row.feature,path:resolve(output,file)}))),found=paths.length?await gallery.assetsAtFiles(paths.map(row=>row.path)):[];
+    gallery.recordOrigins?.(paths.flatMap((row,at)=>found[at]?[{assetId:found[at].assetId,feature:row.feature}]:[]));
+    // (A job whose files the library has not read yet is looked at again next time.)
+    const missing=new Set(paths.flatMap((row,at)=>found[at]?[]:[row.path]));for(const row of fresh)if(!row.files.some(file=>missing.has(resolve(output,file))))originsSeen.add(row.promptId);};
+  gallery.setOriginWorksProvider?.(()=>canvasAssets.works());
+  gallery.setProductionLinksProvider?.(async options=>{await recordJobOrigins().catch(()=>{});return[...await productionMaterials.links(options),...await canvasAssets.links().catch(()=>[])];});
   comfy.setProductionMaterialContextValidator?.((context,request)=>productionMaterials.validateCreationContext(context,request));
   const imagePostprocessingHdr=await start('imagePostprocessingHdr',createImagePostprocessingHdr,{postprocessing:imagePostprocessing,hdr:comfy.imageHdr,outputDirectory:resolve(managedComfyPaths(resolve(appRoot)).outputDirectory,GENERATION_OUTPUT_FOLDERS.edit),managedOutputRoot:managedComfyPaths(resolve(appRoot)).outputDirectory,indexImageAsset:(filename,options)=>gallery.indexImageAsset(filename,options)});
   executionEnvironments=await start('executionEnvironments',createExecutionEnvironmentManager,{dataDir:resolve(dataDir),adapters:{comfy:createComfyExecutionAdapter({comfy,migration:()=>environmentMigration})}});

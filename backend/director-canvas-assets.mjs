@@ -5,7 +5,11 @@ import { readdir, readFile, stat, writeFile, rename } from 'node:fs/promises';
 import { isAbsolute, join, relative, resolve } from 'node:path';
 
 const PROMPT = /^[A-Za-z0-9_-]{1,100}$/, ASSET = /^[A-Za-z0-9_-]{1,200}$/;
-export const CANVAS_MADE = 'canvas-made', CANVAS_KEPT = 'canvas-kept';
+export const CANVAS_MADE = 'canvas-made', CANVAS_KEPT = 'canvas-kept', CANVAS_EARLIER = 'canvas-earlier';
+// The jobs whose results stand on a canvas's cards now. Everything else it made is an earlier take or one it tried and passed over.
+export function canvasStandingPromptIds(board) { const cards = Array.isArray(board?.nodes) ? new Set(board.nodes.map(node => node?.id)) : null, ids = new Set();
+  for (const [nodeId, result] of Object.entries(board?.results || {})) if (result && typeof result.promptId === 'string' && result.earlier !== true && (!cards || cards.has(nodeId))) ids.add(result.promptId);
+  return [...ids].filter(id => PROMPT.test(id)); }
 
 // Every job a canvas started: what stands on its cards (earlier takes too) and the takes it tried and passed over.
 export function canvasPromptIds(board) {
@@ -38,14 +42,14 @@ export function createCanvasAssets({ directory, outputDirectory, outputFilesOf, 
   // too — moving a canvas to the trash had let everything it made into the library.)
   async function boards() {
     const names = [];
-    for (const [root, tag] of [[boardRoot, ''], [trashRoot, 'trash/']]) { try { for (const name of await readdir(root)) if (name.endsWith('.json')) names.push([join(root, name), tag + name]); } catch { /* none yet */ } }
+    for (const [root, tag] of [[boardRoot, ''], [trashRoot, 'trash/']]) { try { for (const name of await readdir(root)) if (name.endsWith('.json')) names.push([join(root, name), tag + name, tag]); } catch { /* none yet */ } }
     if (!names.length) return { list: [], stamp: '' };
     const list = [], stamps = [];
-    for (const [path, name] of names.sort((a, b) => a[1].localeCompare(b[1]))) {
+    for (const [path, name, tag] of names.sort((a, b) => a[1].localeCompare(b[1]))) {
       try { const info = await stat(path), before = held.get(name);
         if (!before || before.mtimeMs !== info.mtimeMs || before.size !== info.size) { const board = JSON.parse(await readFile(path, 'utf8'));
           if (typeof board?.id !== 'string' || typeof board.environmentId !== 'string') continue;
-          held.set(name, { mtimeMs: info.mtimeMs, size: info.size, board: { id: board.id, environmentId: board.environmentId, prompts: canvasPromptIds(board), kept: canvasKeptIds(board), owned: canvasOwnedIds(board) } }); }
+          held.set(name, { mtimeMs: info.mtimeMs, size: info.size, board: { id: board.id, environmentId: board.environmentId, name: typeof board.name === 'string' ? board.name.slice(0, 200) : '', trashed: tag !== '', standing: canvasStandingPromptIds(board), prompts: canvasPromptIds(board), kept: canvasKeptIds(board), owned: canvasOwnedIds(board) } }); }
       } catch { /* A canvas being written right now is read as it was a moment ago. */ }
       const row = held.get(name); if (row) { list.push(row.board); stamps.push(name + ':' + row.mtimeMs + ':' + row.size); } }
     const present = new Set(names.map(row => row[1])); for (const name of held.keys()) if (!present.has(name)) held.delete(name);
@@ -57,16 +61,19 @@ export function createCanvasAssets({ directory, outputDirectory, outputFilesOf, 
     if (memo && memo.stamp === stamp && now() - memo.at < 20000) return memo.rows;
     const made = [], kept = [], owned = [];
     for (const board of list) { const files = await filesOf(board.environmentId, board.prompts);
-      for (const rows of files) for (const [, name] of rows) made.push({ workId: board.id, path: resolve(outputDirectory, name) });
+      const standing = new Set(board.standing || []);
+      files.forEach((rows, at) => { for (const [, name] of rows) made.push({ workId: board.id, path: resolve(outputDirectory, name), role: standing.has(board.prompts[at]) ? CANVAS_MADE : CANVAS_EARLIER }); });
       for (const assetId of board.kept) kept.push({ workId: board.id, assetId });
       for (const assetId of board.owned || []) owned.push({ workId: board.id, assetId }); }
     const found = made.length ? await assetsAtFiles(made.map(row => row.path)) : [], rows = [];
-    made.forEach((row, at) => { const asset = found[at]; if (asset) rows.push({ assetId: asset.assetId, signature: asset.signature, workId: row.workId, role: CANVAS_MADE, generated: true, final: false, proof: 'director-canvas-made-v1' }); });
+    made.forEach((row, at) => { const asset = found[at]; if (asset) rows.push({ assetId: asset.assetId, signature: asset.signature, workId: row.workId, role: row.role, generated: true, final: false, proof: 'director-canvas-made-v1' }); });
     const signatures = kept.length || owned.length ? await signaturesOf([...new Set([...kept, ...owned].map(row => row.assetId))]) : new Map();
     for (const row of owned) { const signature = signatures.get(row.assetId); if (signature) rows.push({ assetId: row.assetId, signature, workId: row.workId, role: CANVAS_MADE, generated: true, final: false, proof: 'director-canvas-made-v1' }); }
     for (const row of kept) { const signature = signatures.get(row.assetId); if (signature) rows.push({ assetId: row.assetId, signature, workId: row.workId, role: CANVAS_KEPT, generated: true, final: true, proof: 'director-canvas-kept-v1' }); }
     memo = { stamp, at: now(), rows }; return rows;
   }
+  // The canvases by name, for the library's canvas section.
+  async function works() { return (await boards()).list.map(board => ({ id: board.id, name: board.name, trashed: board.trashed })); }
   // The library item that one made thing is, if the library lists it.
   async function find(environmentId, promptId, index) {
     if (!PROMPT.test(promptId || '') || !Number.isInteger(index)) return null;
@@ -80,5 +87,5 @@ export function createCanvasAssets({ directory, outputDirectory, outputFilesOf, 
     const found = paths.length ? await assetsAtFiles(paths) : []; let at = 0; const byId = new Map(ids.map((id, index) => [id, lists[index].map(() => found[at++]).filter(Boolean)]));
     return promptIds.map(id => byId.get(id) || []);
   }
-  return { links, find, assetsOf, forget() { memo = null; } };
+  return { links, works, find, assetsOf, forget() { memo = null; } };
 }

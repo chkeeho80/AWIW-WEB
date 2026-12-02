@@ -5,6 +5,7 @@ import { normalizeSearch } from './gallery-search.mjs';
 import { galleryTagKey, normalizeGalleryTag } from './gallery-tags.mjs';
 import { galleryAssetSummary, galleryRecentAssetSummary } from './gallery-records.mjs';
 import { galleryProductionScope } from './gallery-production-links.mjs';
+import { galleryOriginScope } from './gallery-origins.mjs';
 import { initializeGalleryCharacterScope, galleryCharacterScope } from './gallery-character-links.mjs';
 import { classifyModelFamily, FAMILY_DESCRIPTIONS, FAMILY_ORDER } from '../src/model-families.js';
 import { createGalleryModelFamilyIndex } from './gallery-model-families.mjs';
@@ -34,8 +35,11 @@ export function galleryMediaScope(mediaType, prefix = 'i.') {
 }
 
 function browseScope(query) {
-  const media = galleryMediaScope(query.mediaType), production = galleryProductionScope(query.productionScope), character = galleryCharacterScope(query.characterScope);
-  return { sql: [media.sql, production.sql, character.sql].filter(Boolean).join(' AND '), args: [...media.args, ...production.args, ...character.args] };
+  // (A section of its own — a canvas's, the Set studio's — is listed whole: the rule that keeps working results out of the general
+  // list is for the general list. Asked for everything, working results included, the sections are not taken out either.)
+  const everything = query.productionScope === 'all' || query.productionScope === 'production', origin = everything && !query.origin ? { sql: '', args: [], own: false } : galleryOriginScope(query);
+  const media = galleryMediaScope(query.mediaType), production = galleryProductionScope(origin.own ? 'all' : query.productionScope), character = galleryCharacterScope(query.characterScope);
+  return { sql: [media.sql, production.sql, origin.sql, character.sql].filter(Boolean).join(' AND '), args: [...media.args, ...production.args, ...origin.args, ...character.args] };
 }
 
 // Old cached records predate the compact flags. Inspect only each requested
@@ -152,7 +156,7 @@ export function createGalleryQueries({ db, searchIndex, presenceIndex, isScannin
   }
 
   function folders(query, scope) {
-    const cacheKey = JSON.stringify([query.mediaType || 'all', query.productionScope || 'library', query.characterScope || 'library']);
+    const cacheKey = JSON.stringify([query.mediaType || 'all', query.productionScope || 'library', query.characterScope || 'library', query.origin || 'library', query.workId || '', query.originState || '']);
     return folderCache[cacheKey] ??= db.prepare('SELECT source_id AS sourceId,folder,COUNT(*) AS count,MAX(NULLIF(modified,\'\')) AS latestModified,MIN(NULLIF(modified,\'\')) AS oldestModified FROM images i'
       + (scope.sql ? ' WHERE ' + scope.sql : '') + ' GROUP BY source_id,folder ORDER BY folder COLLATE NOCASE').all(...scope.args);
   }
@@ -162,7 +166,7 @@ export function createGalleryQueries({ db, searchIndex, presenceIndex, isScannin
   // metadata/graph payloads are never decoded to build this navigation.
   function listFacets(query = {}) {
     validateQuery(query);
-    const scope = browseScope(query), key = JSON.stringify([query.mediaType || 'all', query.productionScope || 'library', query.characterScope || 'library']);
+    const scope = browseScope(query), key = JSON.stringify([query.mediaType || 'all', query.productionScope || 'library', query.characterScope || 'library', query.origin || 'library', query.workId || '', query.originState || '']);
     const revision = classificationRevision();
     const cached = facetCache.get(key);
     if (cached && cached.revision === revision) return cached.value;

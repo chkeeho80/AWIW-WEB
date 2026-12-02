@@ -3,6 +3,7 @@ import { resolve, join, extname } from 'node:path';
 import { randomUUID, createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { AsyncLocalStorage } from 'node:async_hooks';
+import { originOfJob } from './gallery-origins.mjs';
 import { normalizeWorkflow, resultFiles, RESULT_FILES_VERSION } from './comfy-workflows.mjs';
 import { createComfyTransport, validateComfyUrl, isComfyPromptRejection } from './comfy-transport.mjs';
 import { createComfyImageHdr } from './comfy-image-hdr.mjs';
@@ -1314,6 +1315,8 @@ export async function createComfyService({ dataDir, appRoot = fileURLToPath(new 
     setCharacterOutputContextValidator:validator=>{if(typeof validator!=='function')throw new TypeError('Use the Character output owner.');characterOutputContextValidator=validator;},
     setProductionMaterialContextValidator:validator=>{if(typeof validator!=='function')throw new TypeError('Use the production material owner.');productionMaterialContextValidator=validator;},
     // The output files of finished jobs, as far as this app still remembers them (null where it does not).
+    // The finished jobs whose results stand in a section of the library of their own, with their output files (paths under the output folder).
+    jobOrigins:()=>state.jobs.flatMap(job=>{if(job.status!=='complete')return[];const feature=originOfJob(job),files=feature?(job.files||[]).flatMap(file=>file?.type==='output'&&typeof file.filename==='string'?[(file.subfolder?String(file.subfolder).replace(/\\/g,'/')+'/':'')+file.filename]:[]):[];return files.length?[{promptId:job.promptId,feature,files}]:[];}),
     recordedOutputFiles:(environmentId,promptIds)=>{const wanted=new Set(promptIds),found=new Map();
       for(const job of state.jobs)if(job.environmentId===environmentId&&wanted.has(job.promptId)&&job.status==='complete')found.set(job.promptId,(job.files||[]).flatMap((file,index)=>file?.type==='output'&&typeof file.filename==='string'?[{index,filename:file.filename,subfolder:String(file.subfolder||'')}]:[]));
       return promptIds.map(id=>found.get(id)||null);},
