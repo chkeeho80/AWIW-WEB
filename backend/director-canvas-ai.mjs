@@ -52,7 +52,7 @@ export function stageWaiting(board, card) {
 }
 
 
-const KINDS = ['text', 'image', 'video', 'audio', 'character'], FIELDS = ['title', 'text', 'prompt', 'via', 'view', 'facing', 'sides', 'outfitId', 'lyrics', 'ratio', 'editEngine', 'seconds', 'start', 'mode', 'voiceId', 'wear', 'at', 'sing', 'skip', 'hold', 'titled', 'subtitled', 'intent', 'ends', 'move', 'mute', 'tight', 'close', 'touch', 'touchAt', 'keep', 'cut', 'carry', 'lookFrom', 'faceSize', 'heads', 'ambience', 'cuts', 'sound'];
+const KINDS = ['text', 'image', 'video', 'audio', 'character'], FIELDS = ['title', 'text', 'prompt', 'via', 'view', 'facing', 'sides', 'outfitId', 'prop', 'lyrics', 'ratio', 'editEngine', 'seconds', 'start', 'mode', 'voiceId', 'wear', 'at', 'sing', 'skip', 'hold', 'titled', 'subtitled', 'intent', 'ends', 'move', 'mute', 'tight', 'close', 'touch', 'touchAt', 'keep', 'cut', 'carry', 'lookFrom', 'faceSize', 'heads', 'ambience', 'cuts', 'sound'];
 const REF = /^[A-Za-z][A-Za-z0-9_]{0,31}$/, ID = /^[A-Za-z0-9_-]{1,128}$/, MODEL = /^[^\r\n\0]{1,160}$/, EFFORT = /^[a-z][a-z0-9_-]{0,39}$/;
 // A request the AI watches: how many rounds of "make, look, go on" it may take, how often one card may be made again as a fix,
 // and how long one round of making may take.

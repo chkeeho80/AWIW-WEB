@@ -16,7 +16,7 @@ const fallbackEscape = value => String(value ?? '').replace(/[&<>"']/g, char => 
 const RATIOS = { '16:9': [16, 9], '9:16': [9, 16], '1:1': [1, 1], '4:3': [4, 3], '3:4': [3, 4], '2:3': [2, 3], '3:2': [3, 2] };
 const WIDTH = { text: 300, image: 360, video: 360, audio: 300, character: 240 }, HEAD = 26, GAP = 28;
 // What may be wired into what: a text or character takes nothing in; a sound takes words; a picture takes words, pictures and people; a video takes everything.
-const TAKES = { text: [], character: [], audio: ['text'], image: ['text', 'image', 'video', 'character'], video: ['text', 'image', 'video', 'audio', 'character'] };
+const TAKES = { text: [], character: ['image'], audio: ['text'], image: ['text', 'image', 'video', 'character'], video: ['text', 'image', 'video', 'audio', 'character'] };
 // The picture models a new character's faces can come from (backend CANVAS_CAST_MODELS), by the names people know them by.
 // The seven reference views a character card shows under its picture, in this order.
 const REF_VIEWS = ['portrait', 'front', 'back', 'fullbody', 'fullbodyBack', 'smile', 'talking', 'seated', 'hands', 'profileLeft', 'profileRight'];
