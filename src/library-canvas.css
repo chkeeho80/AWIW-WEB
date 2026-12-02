@@ -14,7 +14,8 @@
 .library-canvas .lc-row>span:last-child { flex:none; opacity:.6; font-variant-numeric:tabular-nums; }
 .library-canvas .lc-row:hover { background:var(--library-hover-low, rgba(127,127,127,.12)); }
 .library-canvas .lc-row[aria-pressed=true] { background:var(--studio-selection-neutral, rgba(127,127,127,.2)); }
-.library-canvas .lc-main { min-height:0; overflow-y:auto; padding-right:6px; }
+/* (A scrolling box cuts off what is drawn outside its edge: the ring round a tile under the pointer needs room on every side.) */
+.library-canvas .lc-main { min-height:0; overflow-y:auto; padding:3px 6px 3px 3px; margin:-3px 0 -3px -3px; }
 .library-canvas .lc-main-head { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:10px; }
 .library-canvas .lc-main-head h2 { margin:0; font-size:16px; font-weight:600; }
 .library-canvas .lc-open { display:inline-flex; align-items:center; gap:6px; padding:6px 10px; border:1px solid var(--line); border-radius:8px; color:inherit; font-size:var(--lc-text); text-decoration:none; }
