@@ -1601,6 +1601,16 @@ export async function createDirectorCanvas({ onActivity = () => {}, blenderHouse
     if (state === 'discarded' && typeof assetsOf === 'function') { const lists = await assetsOf(board.environmentId, libraryPassed(board)).catch(() => []);
       for (const list of lists) for (const asset of list || []) if (ID.test(asset?.assetId || '')) items.push({ title: '', kind: 'take', media: '', assetId: asset.assetId }); }
     return { id: board.id, name: board.name || '', environmentId: board.environmentId, state, items }; }
+  // What the other canvases made, found for the canvas AI by a word in a card's name, in the words it was made from or in its canvas's
+  // name (an empty word lists the newest). Only things that are library items: those can be put on another canvas as they are.
+  async function libraryFind({ q = '', kind = 'image', except = '' } = {}) { const needle = String(q || '').trim().toLowerCase(), rows = [];
+    const order = [...boards.values()].filter(board => board.id !== except).sort((a, b) => String(b.updatedAt || b.createdAt || '').localeCompare(String(a.updatedAt || a.createdAt || '')));
+    for (const board of order) { for (const { node, item } of libraryCards(board, 'used')) { if (item.kind !== kind || item.fileId) continue;
+        if (needle && ![node.title, node.prompt, board.name].some(words => String(words || '').toLowerCase().includes(needle))) continue; rows.push({ board, node, item }); } if (rows.length >= 60) break; }
+    const found = []; for (const { board, node, item } of rows) { if (found.length >= 8) break;
+      const assetId = item.assetId || board.kept?.[item.key] || (item.promptId && typeof assetOf === 'function' ? (await assetOf(board.environmentId, item.promptId, item.index).catch(() => null))?.assetId : null);
+      if (ID.test(assetId || '') && !found.some(row => row.assetId === assetId)) found.push({ assetId, name: (node.title || '').slice(0, 120), kind: item.kind, what: libraryKind(board, node), canvas: (board.name || '').slice(0, 120) }); }
+    return found; }
   async function assetFor(id, body) { const board = owned(id), node = board.nodes.find(row => row.id === body?.nodeId), item = node && canvasMedia(board, node); if (!item) throw fail(409, 'This card holds nothing yet.');
     if (item.assetId) return { assetId: item.assetId, kind: item.kind, kept: true };
     const known = board.kept?.[item.key]; if (known) return { assetId: known, kind: item.kind, kept: true };
@@ -3382,7 +3392,7 @@ export async function createDirectorCanvas({ onActivity = () => {}, blenderHouse
   function sceneJoined(board) { const joins = board.nodes.filter(node => node.kind === 'video' && node.mode === 'join' && board.results[node.id]?.status === 'done' && !board.results[node.id].earlier && board.results[node.id].fileId);
     const result = joins.map(node => board.results[node.id]).sort((a, b) => String(b.fileId).localeCompare(String(a.fileId)))[0]; if (!result || board.story.made === result.fileId) return;
     void stories.sceneMade(board.story.storyId, board.story.sceneId, { boardId: board.id, fileId: result.fileId, seconds: result.seconds }).then(() => update(board.id, next => { if (next.story) next.story = { ...next.story, made: result.fileId }; })).catch(() => {}); }
-  const asks = createCanvasAsks({ ai, owned, update, apply, run, keepOwn: own, bringStage, writeBible, houseAction:blenderHouse?houseAction:null, houseList:blenderHouse?async()=>{const r=await blenderHouse({path:'/api/blender-houses',method:'GET',query:new URLSearchParams({view:'canvas'})});return r.data.items;}:null, pollMs, lessons: () => lessonList, learn, measure: measureAll, outline: outlineOf,
+  const asks = createCanvasAsks({ ai: ai ? { ...ai, canvasThings: query => libraryFind(query) } : ai, owned, update, apply, run, keepOwn: own, bringStage, writeBible, houseAction:blenderHouse?houseAction:null, houseList:blenderHouse?async()=>{const r=await blenderHouse({path:'/api/blender-houses',method:'GET',query:new URLSearchParams({view:'canvas'})});return r.data.items;}:null, pollMs, lessons: () => lessonList, learn, measure: measureAll, outline: outlineOf,
     halt: async (id, nodeIds) => { for (const nodeId of nodeIds) await stop(id, { nodeId }).catch(() => {}); },
     // A video as an AI is shown it: six moments from its start to its end; and its very last moment by itself.
     readStrip: async (board, node, span) => { const item = canvasMedia(board, node); return item?.kind === 'video' ? stripOf(board, item, span) : null; },
