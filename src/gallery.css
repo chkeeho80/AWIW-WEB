@@ -2546,3 +2546,43 @@ body.reduce-motion .gallery-folder-toggle .icon {
   font-weight: 500;
   margin: 0 0 7px;
 }
+
+/* The sections by where a thing was made: a canvas's own list, and what it uses now / its earlier takes. */
+.gallery-origin-works {
+  display: grid;
+  gap: 2px;
+  margin: 0 0 4px;
+  padding: 0 0 0 12px;
+  list-style: none;
+  max-height: 260px;
+  overflow-y: auto;
+}
+
+.gallery-origin-works .gallery-scope-row {
+  width: 100%;
+  padding: 6px 8px;
+}
+
+.gallery-origin-works small {
+  color: var(--muted, inherit);
+  opacity: .7;
+}
+
+.gallery-origin-states {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  margin: 2px 0 4px 12px;
+}
+
+.gallery-origin-states button {
+  padding: 6px 8px;
+  border-radius: 6px;
+  font-size: 11px;
+  text-align: center;
+}
+
+.gallery-origin-states button[aria-pressed=true],.gallery-scope-row[aria-pressed=true] {
+  background: var(--accent-soft);
+  color: var(--accent);
+}

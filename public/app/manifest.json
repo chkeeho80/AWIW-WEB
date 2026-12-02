@@ -881,11 +881,11 @@
     },
     {
       "path": "src/gallery.css",
-      "sha256": "d22a435d371d6667c79fca41bec9fa08ae3bf123bc0fa48e308e3eb005226c12"
+      "sha256": "37c8f229a99d1c1b394a1b244238e508de728f1dd99b20c0df9de0d02a398c23"
     },
     {
       "path": "src/gallery.js",
-      "sha256": "bac747e4f271ee69deabf7a4352aecb69c77bcde66e75a07e5fc2a95cf931b4d"
+      "sha256": "552be315441623e3d09742ef0e83fa51cd4385374d776911619d7a92dea5b2ef"
     },
     {
       "path": "src/global-task-status.css",
@@ -1233,7 +1233,7 @@
     },
     {
       "path": "src/locales/gallery.js",
-      "sha256": "909d1bfd1948a88c64478f52350dae37d3f0f82ddc191950c7729c9c330c7369"
+      "sha256": "809f4728142c6f30d57bf2e60079815fcf17a8118701ba109c9b8ac9a8cf0410"
     },
     {
       "path": "src/locales/image-edit-guidance.js",
@@ -1827,8 +1827,8 @@
   "outputs": [
     {
       "path": "public/app/app.js",
-      "size": 823592,
-      "sha256": "2dc84ec57ac0776f6bb9a3b090b34a0b28bbcab62c1b2e20ea2cfbc3af52b396"
+      "size": 826711,
+      "sha256": "19203a6c3cd43227cd20e0f4390cba285e1fe0d18cd1c892c3b94c3ece42754d"
     },
     {
       "path": "public/app/chunks/activity-TCCVG45S.js",
@@ -2342,8 +2342,8 @@
     },
     {
       "path": "public/app/styles-01.css",
-      "size": 135692,
-      "sha256": "6e4ff0a9df846cf88f75070dd0a05d5971d3999714be1ae96f010dfb6bf5e4e9"
+      "size": 136283,
+      "sha256": "74467d5e7eb8dded3adfef07627efcdf4558ecbcd1d1750e1f0079e68c6ca283"
     },
     {
       "path": "public/app/styles-02.css",
