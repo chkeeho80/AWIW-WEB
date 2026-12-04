@@ -645,7 +645,7 @@ function arrangeShorts(board) {
   // A card and what it held before, top to bottom from y; returns where the next card begins.
   const stack = (node, x, y) => { const held = takes(node); node.x = Math.round(x); node.y = Math.round(y); let next = y + tall(node) + gap; for (const row of held) { row.x = node.x; row.y = Math.round(next); next += tall(row) + gap; } return next; };
   // The shared cards in four groups, one under the other: the plan (title, cut list, Look), the people, the places, the sound.
-  const korean = shared.some(node => /[\uac00-\ud7a3]/.test(node.title || '')), drama = board.preset?.id === 'drama', SHARED = drama ? (korean ? ['연출', '인물', '장소', '기본 그림', '소리', '소품'] : ['Direction', 'People', 'Places', 'Base pictures', 'Sound', 'Props']) : korean ? ['연출', '인물', '기본 장소', '생성된 장소', '소리', '소품'] : ['Direction', 'People', 'Saved places', 'Made here', 'Sound', 'Props'];
+  const korean = shared.some(node => /[\uac00-\ud7a3]/.test(node.title || '')), drama = board.preset?.id === 'drama', SHARED = drama ? (korean ? ['연출', '인물', '장소', '기본 그림', '소리', '소품', '그 밖의 영상'] : ['Direction', 'People', 'Places', 'Base pictures', 'Sound', 'Props', 'Other videos']) : korean ? ['연출', '인물', '기본 장소', '생성된 장소', '소리', '소품', '그 밖의 영상'] : ['Direction', 'People', 'Saved places', 'Made here', 'Sound', 'Props', 'Other videos'];
   // A video among the shared cards is not a picture a cut begins on: it is a voice candidate (a character saying a line, to choose
   // their voice by ear), so it stands with the sound — among the made pictures it changed the group the person had approved.
   // The places a character keeps (pictures brought in from the library) stand apart from what this canvas made of them (the
@@ -655,7 +655,10 @@ function arrangeShorts(board) {
   // the place it stood in had not been looked at, in a group that held both.)
   const peopleIn = (node, hops = 0) => hops < 6 && (board.wires || []).some(wire => { if (wire.to !== node.id) return false; const from = board.nodes.find(row => row.id === wire.from); return from?.kind === 'character' || from?.kind === 'image' && peopleIn(from, hops + 1); });  // (A place's "heads" say where people will stand in what is made from it, not that anyone is in it.)
   const placeLike = node => node.kind === 'image' && !peopleIn(node);
-  const part = node => node.kind === 'text' ? (drama && /^(?:무대|Stage|세트|Set) ·/.test(node.title || '') ? 2 : 0) : node.kind === 'image' && node.prop === true ? 5 : node.kind === 'character' || node.kind === 'image' && node.worn === true ? 1 : node.kind === 'audio' || node.kind === 'video' ? 4 : (drama ? placeLike(node) : node.kind === 'image' && node.assetId && !(node.prompt || '').trim()) ? 2 : 3, parts = [[], [], [], [], [], []]; for (const node of shared) parts[part(node)].push(node);
+  // (A voice candidate is made from a character's card alone. A video that is no cut and has a picture wired into it — a place, a thing —
+  // is something else, a trial of a cut for one: among the sound it filled a group called "소리" with videos that were no sound, 2026-12-04.)
+  const pictured = node => (board.wires || []).some(wire => wire.to === node.id && board.nodes.find(row => row.id === wire.from)?.kind === 'image');
+  const part = node => node.kind === 'text' ? (drama && /^(?:무대|Stage|세트|Set) ·/.test(node.title || '') ? 2 : 0) : node.kind === 'image' && node.prop === true ? 5 : node.kind === 'character' || node.kind === 'image' && node.worn === true ? 1 : node.kind === 'video' && pictured(node) ? 6 : node.kind === 'audio' || node.kind === 'video' ? 4 : (drama ? placeLike(node) : node.kind === 'image' && node.assetId && !(node.prompt || '').trim()) ? 2 : 3, parts = [[], [], [], [], [], [], []]; for (const node of shared) parts[part(node)].push(node);
   // Among what this canvas made, the pictures the videos start from come first (the shot of both, the close shots); the steps
   // they were made through (an empty room, one person put in) come after them — they were first at the top only because made first.
   { const feeds = node => board.wires.some(wire => wire.from === node.id && board.nodes.find(row => row.id === wire.to)?.kind === 'video'), rank = node => feeds(node) ? 0 : 1;
@@ -679,7 +682,7 @@ function arrangeShorts(board) {
   // right before the cuts, level with the cuts' pictures — at the bottom of the left column every wire from them to a cut ran
   // across the whole canvas. The plan, the people, the places kept and the sound stay on the left.
   // (The props stand right under the places: the things of the scene, then its sound.)
-  let y = top; for (const index of [0, 1, 2, 5, 4]) { const cards = parts[index]; if (!cards.length) continue; y = place(cards, index, left, y) + 70; }
+  let y = top; for (const index of [0, 1, 2, 5, 4, 6]) { const cards = parts[index]; if (!cards.length) continue; y = place(cards, index, left, y) + 70; }
   const leftWide = Math.max(wide, ...parts.map((cards, index) => index === 3 ? 0 : Math.min(cards.length, across(index)) * 330 - 30)), madeX = left + leftWide + 120;
   if (parts[3].length) place(parts[3], 3, madeX, top);
   y += 40;
@@ -722,7 +725,7 @@ function arrangeShorts(board) {
   // Every cut is also a group of its own (its pictures, its videos and their earlier takes), so it shows as one box that
   // can be folded; a group the person folded stays folded. Groups of cuts that are gone are taken away.
   board.groups = board.groups || [];
-  const SHARED_NAMES = [['연출', 'Direction', '기획', 'Plan'], ['인물', 'People'], ['장소', 'Places', '기본 장소', 'Saved places'], ['기본 그림', 'Base pictures', '생성된 장소', 'Made here'], ['소리', 'Sound'], ['소품', 'Props']], ALL_SHARED = SHARED_NAMES.flat();
+  const SHARED_NAMES = [['연출', 'Direction', '기획', 'Plan'], ['인물', 'People'], ['장소', 'Places', '기본 장소', 'Saved places'], ['기본 그림', 'Base pictures', '생성된 장소', 'Made here'], ['소리', 'Sound'], ['소품', 'Props'], ['그 밖의 영상', 'Other videos']], ALL_SHARED = SHARED_NAMES.flat();
   // (What the shared cards held before is a group of its own, below the others: inside one of them its box would lie across the next.)
   const sharedGroups = parts.map((cards, index) => { if (!cards.length && !board.groups.some(item => SHARED_NAMES[index].includes(item.name) && (item.nodeIds || []).some(id => startsCut.has(id)))) return null; const name = SHARED[index], ids = cards.map(node => node.id);
     let group = board.groups.find(item => SHARED_NAMES[index].includes(item.name)); if (!group) { group = { id: randomUUID(), name, nodeIds: [] }; board.groups.push(group); }
@@ -2345,18 +2348,22 @@ export async function createDirectorCanvas({ onActivity = () => {}, blenderHouse
       // Pictures first, then each character's pictures, in the order the prompt names them.
       const limit = recipe.maxReferenceImages || 9, scenes = pictures.slice(0, limit), cast = []; let room = limit - scenes.length;
       // (Several people: one picture each — three each, a back view among them, gave two men one face.)
-      // Someone whose card names a kept scene outfit: what they wear comes from the outfit's picture. Who they are came from ONE face picture
-      // until 2026-12-04: a man alone holding his phone up then came out as someone else in eight takes (0.36 to 0.45), and as himself in
-      // two takes of the same cut with three of his pictures (0.56 and 0.61) — one picture loses to what the engine has learnt of a scene
-      // it knows well. So one person alone is given three pictures, clothes wired or not. (Two people still get one each: not tried again.)
-      // (Clothes told only in words came out different in every cut: a logo on a plain jacket, trousers of another colour, 2026-12-01.)
+      // Someone whose clothes are a picture of their own: what they wear comes from that picture, who they are from TWO of their pictures —
+      // the face, and one more that is another photograph of them (seen from behind, or the whole body). Measured on 2026-12-04 on cuts
+      // the engine knows too well (a man holding his phone up; two men bent over a phone), against the person's own pictures and by eye:
+      // the face alone came out as someone else every time (0.33 to 0.45, eleven takes); the face cut closer three times over did too
+      // (0.35); the face with the back view or the whole body came out as them at once, alone (0.64, 0.58) and two together (0.66 and
+      // 0.66, 0.67 and 0.69), each on their own side, the frame and clothes as told. Two together with the face and the FRONT view were
+      // lost (0.37, 0.38), though one alone held with it (0.55). Three each gave the faces back but swapped the two men, widened the
+      // frame and changed the trousers. Why another photograph does what a second look at the face does not is not known.
       const wholeBody = /fullbody|bodyFront|bodyBack/i.test(String(node.view || ''));
       for (const person of people) {
         const outfit = person.outfitId && person.characterId && typeof characters === 'function' && room >= 2 ? (await characters('GET', '/characters/' + encodeURIComponent(person.characterId) + '/outfits/' + encodeURIComponent(person.outfitId)).catch(() => null))?.outfit : null;
         // (A clothes picture wired into the character card comes before a kept outfit named on it: a picture of the clothes alone, nobody in them.)
         const thing = room >= 2 ? (person.wears || [])[0] : null;
         const dress = thing ? { ...thing, thing: true, ...(wholeBody ? {} : { upper: true }) } : outfit?.assetId ? { kind: 'image', assetId: outfit.assetId, key: outfit.assetId, ...(wholeBody ? {} : { upper: true }) } : null;
-        const take = person.pictures.slice(0, Math.max(0, Math.min(room - (dress ? 1 : 0), people.length > 1 ? 1 : 3)));
+        const other = dress ? ['back', 'fullbody', 'fullbodyBack', 'front', 'bodyFront'].map(view => person.pictures.find((item, at) => at > 0 && (item.view || 'front') === view)).find(Boolean) || person.pictures[1] : null;
+        const take = (dress ? [person.pictures[0], other].filter(Boolean) : person.pictures.slice(0, people.length > 1 ? 1 : 3)).slice(0, Math.max(0, room - (dress ? 1 : 0)));
         if (take.length) { cast.push({ name: person.name, pictures: take, wear: person.wear, ...(dress ? { dress } : {}) }); room -= take.length + (dress ? 1 : 0); } }
       const referenceSourceIds = []; for (const item of scenes) referenceSourceIds.push(await forVideo(board, item));
       for (const person of cast) { for (const item of person.pictures) referenceSourceIds.push(await forVideo(board, item)); if (person.dress) referenceSourceIds.push(await forOutfit(board, person.dress)); }
