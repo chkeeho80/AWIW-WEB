@@ -188,7 +188,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     host.querySelector('.dc-stage')?.style.setProperty('--dc-under', (el.hidden ? 0 : Math.round(el.getBoundingClientRect().height)) + 'px'); };   // (a fault in the panel never stops the canvas from painting)
   // A voice candidate: a video of one character alone (no picture to begin on) — made to hear their voice and choose it.
   const voiceCandidate = node => { if (node?.kind !== 'video' || node.mode === 'join') return null; const ins = inputs(node), cast = ins.filter(row => row.kind === 'character' && row.characterId);
-    return cast.length === 1 && !ins.some(row => row.kind === 'image') ? cast[0] : null; };
+    return cast.length === 1 && !ins.some(row => row.kind === 'image' || row.kind === 'video') ? cast[0] : null; }; // (a video that goes on from another video is a cut, not a voice to choose)
 
   // --- saving: the layout is the person's; results come from the server ------
   const layout = () => ({ name: s.board.name, nodes: s.board.nodes, wires: s.board.wires, groups: s.board.groups });
