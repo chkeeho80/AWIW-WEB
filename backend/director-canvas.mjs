@@ -2293,6 +2293,9 @@ export async function createDirectorCanvas({ onActivity = () => {}, blenderHouse
   const CANVAS_VIDEO_RAM_GB = 40;
   // Environments whose ComfyUI has run a picture or sound model since its last video: the video model is loaded only after a restart.
   const OTHER_MODELS = new Set();
+  // Environments whose last video finished as it should: its model is still loaded there. (Emptied when the app starts: what ComfyUI
+  // holds then is not known.)
+  const VIDEO_KEPT = new Set();
   // What the GPU did while the video sampled: middle values of busy %, power (W) and core clock, and the most VRAM used. A slow take
   // at full busy but a fraction of its power was waiting on memory, not computing.
   function gpuOf(rows) { if (!rows.length) return null; const mid = key => { const values = rows.map(row => row[key]).filter(Number.isFinite).sort((a, b) => a - b); return values.length ? values[values.length >> 1] : null; };
@@ -2405,10 +2408,15 @@ export async function createDirectorCanvas({ onActivity = () => {}, blenderHouse
     for (let take = 0; take < CANVAS_VIDEO_TAKES; take += 1) {
       const model = settings.recipeId || recipeId, profile = settings.samplingProfileId || '', key = paceKey(model, profile), switched = Boolean(VIDEO_LAST_MODEL.get(env) && VIDEO_LAST_MODEL.get(env) !== model);
       // Another model ran last: what it left in the GPU is let go twice, a moment apart, before this one is loaded.
-      if (typeof releaseMemory === 'function') { await Promise.resolve(releaseMemory(env)).catch(() => {}); if (switched) { await delay(Math.min(3000, pollMs * 2)); await Promise.resolve(releaseMemory(env)).catch(() => {}); } }
+      // The same video model as the video before, and nothing else made in between: it is still loaded, and that is why little RAM is free
+      // (8 GB after every video, 47 GB after a restart — every video of 2026-12-04 after the first restarted ComfyUI for it and loaded the
+      // model anew, a minute and more each, and so did every take made again). Then nothing is let go and nothing restarted: the video
+      // begins on the model that is there.
+      const kept = VIDEO_LAST_MODEL.get(env) === model && !OTHER_MODELS.has(env) && VIDEO_KEPT.has(env);
+      if (!kept && typeof releaseMemory === 'function') { await Promise.resolve(releaseMemory(env)).catch(() => {}); if (switched) { await delay(Math.min(3000, pollMs * 2)); await Promise.resolve(releaseMemory(env)).catch(() => {}); } }
       // Freed in-process, the RAM did not always come back: loading the video model then crashed ComfyUI (access violation,
       // 0xC0000005). With less free RAM than a video model needs, ComfyUI is restarted first; what was free is noted on the take.
-      memory = await roomForVideo(env); VIDEO_LAST_MODEL.set(env, model);
+      memory = kept ? { kept: true, ...(typeof memoryOf === 'function' ? await memoryOf(env).then(now => Number.isFinite(now?.ramFree) ? { ramFreeGB: Math.round(now.ramFree / 2 ** 30 * 10) / 10 } : {}, () => ({})) : {}) } : await roomForVideo(env); VIDEO_LAST_MODEL.set(env, model); VIDEO_KEPT.delete(env);
       let started; try { started = await videoGenerate(env, { settings: { ...settings, seed: take ? seed() : settings.seed }, ...binding(board) }); }
       catch (error) { if (takes.length && error?.code !== 'canvas_stopped') { againLost = error.message; break; } throw error; }
       const promptId = started?.prompt_id || started?.job?.promptId;
@@ -2437,7 +2445,7 @@ export async function createDirectorCanvas({ onActivity = () => {}, blenderHouse
       // What ran and how fast, kept with the take: which model, how many steps, how long the sampler took a step.
       const sampled = Number(done?.timings?.phaseDurationsMs?.sampling) || 0, steps = Number(done?.settings?.steps) || 0, frames = Number(done?.settings?.frames) || 0;
       const perStep = sampled && steps ? sampled / steps : 0, perFrameStepMs = perStep && frames ? Math.round(perStep / frames * 1000) / 1000 : 0, wasSlow = Boolean(usual && perFrameStepMs > VIDEO_SLOW * usual);
-      const gpu = gpuOf(gpuSeen); gpuSeen = [];
+      const gpu = gpuOf(gpuSeen); gpuSeen = []; VIDEO_KEPT.add(env);
       const engine = { ...(memory ? { memory } : {}), ...(gpu ? { gpu } : {}), model: done?.recipeId || model, profile: done?.settings?.samplingProfileId || profile, steps, frames, samplingSec: Math.round(sampled / 1000), perStepSec: Math.round(perStep / 100) / 10, perFrameStepMs, switched, ...(slowTried ? { slowRetried: true } : {}), ...(wasSlow ? { slow: true } : {}), ...((slowTried || wasSlow) && typeof dynamicVram === 'function' && dynamicVram(env) === true ? { dynamicVram: true } : {}) };
       // (A video gone slow with dynamic VRAM on: the 15 GB text encoder and the 21 GB video model were paged over PCIe at every step;
       // the launcher's "classic loading" mode, dynamic VRAM off, made the same 12-second video in under five minutes every time.)
