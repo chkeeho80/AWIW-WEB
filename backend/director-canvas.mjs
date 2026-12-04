@@ -535,8 +535,12 @@ export function canvasVideoPrompt(prompt, { pictures = 0, people = [], start = f
     const side = !start && people.length > 1 ? SIDE_OF_FRAME[sides?.[person.name]] : '';
     // A scene outfit's picture comes right after the person's own: the face is taken from the one, the clothes from the other.
     if (person.outfit && !start) { const face = tagList(next, person.pictures), worn = `<Image ${next + person.pictures}>`;
+      // (Given a second photograph of themselves so the face holds, a person came out in what that photograph has on below the waist:
+      // Minjun in shorts in C2 and C9 of 2026-12-04, whose words named only his hoodie; with one photograph the trousers of the clothes
+      // picture had held. Naming the trousers in the cut's words holds them and widens the frame to show them.)
+      const whole = person.pictures > 1 ? ` Whatever ${person.name} has on in ${face} is not worn here: everything ${person.name} wears, above the waist and below it, is from ${worn}.` : '';
       lead.push(side ? `The person ${side} of the frame is ${person.name}: identity, face and hair exactly those of ${face}, ${person.outfit === 'thing' ? `wearing the clothes of ${worn} on the body — exactly those clothes, nothing added (that picture shows the clothes with nobody in them: they are worn, not a thing in the room)` : `dressed exactly as in ${worn} (the same clothes, nothing added to them)`}.`
-        : `${face} ${person.pictures > 1 ? 'show' : 'shows'} ${person.name}: keep this face and hair. ${worn} shows what ${person.name} wears${person.outfit === 'thing' ? ' (clothes with nobody in them: worn on the body, not a thing in the room)' : ''}: dressed exactly as there, the same clothes with nothing added to them.`); next += person.pictures + 1; continue; }
+        : `${face} ${person.pictures > 1 ? 'show' : 'shows'} ${person.name}: keep this face and hair. ${worn} shows what ${person.name} wears${person.outfit === 'thing' ? ' (clothes with nobody in them: worn on the body, not a thing in the room)' : ''}: dressed exactly as there, the same clothes with nothing added to them.`) ; lead[lead.length - 1] += whole; next += person.pictures + 1; continue; }
     lead.push(side ? `The person ${side} of the frame is ${person.name}: identity, face, hair${dressed ? ' and build' : ', build and clothes'} exactly those of ${tagList(next, person.pictures)}${dressed ? ' (not the clothes worn there)' : ''}.`
       : `${tagList(next, person.pictures)} ${person.pictures > 1 ? 'show' : 'shows'} ${person.name}: keep this face, hair${dressed ? ' and build, not the clothes worn there.' : ', build and clothes.'}`); next += person.pictures; }
   if (!start && people.length > 1) lead.push(`${people.map(person => person.name).join(' and ')} are ${people.length === 2 ? 'two' : people.length} clearly different people with different faces and different hair: never mix or swap their faces or hair${people.some(person => SIDE_OF_FRAME[sides?.[person.name]]) ? ', and each stays on their own side of the frame' : ''}.`);
@@ -1669,8 +1673,12 @@ export async function createDirectorCanvas({ onActivity = () => {}, blenderHouse
   // cut it opens the frame down to the feet (2026-11-30: the frame follows what the pictures show), so by default only its upper
   // body goes in — the middle of its width, from the top down to about the hips. A card with a full-body view gets the whole of it.
   // (The part is a default from one scene's cuts, not a limit: a cut that must show more says so with its view.)
-  const OUTFIT_UPPER = { width: 0.7, height: 0.525 };
-  const forOutfit = (board, item) => !item.upper ? forVideo(board, item) : once(`video:${board.environmentId}:${item.key || item.assetId}:upper`, async () => {
+  // (Down to the hips cut the trousers out altogether — the hem of a hoodie sits at 0.52 of such a picture — and what a person wore
+  // below the waist was then made up: dark trousers by luck, bare legs once a second photograph of the person in briefs went in,
+  // trousers the colour of the hoodie once the words said "everything worn is from the clothes picture" (2026-12-04, C1/C2/C9). Down to
+  // the upper thighs the trousers are in the picture with their colour and cloth, and the knees, ankles and feet still are not.)
+  const OUTFIT_UPPER = { width: 0.7, height: 0.65 };
+  const forOutfit = (board, item) => !item.upper ? forVideo(board, item) : once(`video:${board.environmentId}:${item.key || item.assetId}:upper65`, async () => {
     const sharp = (await import('sharp')).default, whole = item.assetId ? await readAsset(item.assetId) : await bytesOf(board, item), meta = await sharp(whole).metadata(), width = Math.max(16, Math.round(meta.width * OUTFIT_UPPER.width)), height = Math.max(16, Math.min(meta.height, Math.round(meta.height * OUTFIT_UPPER.height)));
     const part = await sharp(whole).extract({ left: Math.round((meta.width - width) / 2), top: 0, width, height }).png().toBuffer();
     return sourceId(await videoSource(board.environmentId, { dataUrl: 'data:image/png;base64,' + part.toString('base64'), mediaType: 'image', name: 'Scene outfit (upper body).png' })); });
@@ -2340,6 +2348,10 @@ export async function createDirectorCanvas({ onActivity = () => {}, blenderHouse
     const wired = pictures.length + people.length + videos.length > 0, recipeId = carried || !wired ? CANVAS_TEXT_VIDEO_RECIPE : CANVAS_VIDEO_RECIPE;
     const recipe = catalog.recipes?.find(row => row.id === recipeId);
     if (!recipe?.available) throw fail(409, recipe?.reason || 'The video model is not ready.');
+    // What really went to the video model, for the card to show: the card's wires name three cards where seven pictures go in (a second
+    // photograph of each person, their clothes picture, and that one cut to its upper part) — nobody could see the clothes went in
+    // without their trousers (2026-12-04).
+    let sent = null;
     const fps = recipe.defaults?.fps || 24, common = { ...clone(recipe.defaults || {}), recipeId, width, height, frames: filmShotFrames(node.seconds || 5, fps, recipe), seed: seed() }; let settings, began = null, lead = 0;
     // A video that sings begins a little before its place in the song and is cut into there: its first moments — a still face
     // beginning to move, a breath — fall before the cut, and the stretch of the song it is made on lasts as long as the video
@@ -2379,6 +2391,7 @@ export async function createDirectorCanvas({ onActivity = () => {}, blenderHouse
         const other = dress ? ['back', 'fullbody', 'fullbodyBack', 'front', 'bodyFront'].map(view => person.pictures.find((item, at) => at > 0 && (item.view || 'front') === view)).find(Boolean) || person.pictures[1] : null;
         const take = (dress ? [person.pictures[0], other].filter(Boolean) : person.pictures.slice(0, people.length > 1 ? 1 : 3)).slice(0, Math.max(0, room - (dress ? 1 : 0)));
         if (take.length) { cast.push({ name: person.name, pictures: take, wear: person.wear, ...(dress ? { dress } : {}) }); room -= take.length + (dress ? 1 : 0); } }
+      sent = { pictures: scenes.filter(item => !item.thing).length, things: scenes.filter(item => item.thing).length, people: cast.map(person => ({ name: person.name, views: person.pictures.map(item => item.view || 'front'), ...(person.dress ? { clothes: person.dress.upper ? 'upper' : 'whole' } : {}) })) };
       const referenceSourceIds = []; for (const item of scenes) referenceSourceIds.push(await forVideo(board, item));
       for (const person of cast) { for (const item of person.pictures) referenceSourceIds.push(await forVideo(board, item)); if (person.dress) referenceSourceIds.push(await forOutfit(board, person.dress)); }
       const referenceVideoSourceIds = []; for (const item of videos.slice(0, 1)) referenceVideoSourceIds.push(await forVideo(board, item));
@@ -2469,7 +2482,7 @@ export async function createDirectorCanvas({ onActivity = () => {}, blenderHouse
     const faces = take => (take.held || []).map(row => ({ name: row.name, median: row.median, low: row.low, faceHeight: row.faceHeight, scores: row.scores, ...(row.side ? { side: row.side } : {}) }));
     const others = takes.filter(take => take !== best).map(take => ({ promptId: take.promptId, index: take.index, why: why(take), ...(take.sound ? { sound: take.sound } : {}), ...(take.speakers ? { speakers: take.speakers } : {}), ...(take.said ? { said: take.said } : {}), ...(take.held ? { held: faces(take) } : {}), ...(Number.isFinite(take.off) ? { startOff: take.off } : {}), ...(Number.isFinite(take.flicker) ? { flicker: take.flicker } : {}), ...(take.engine ? { engine: take.engine } : {}) }));
     // (Where in the song a sung video was made: moved afterwards, its mouth follows another stretch.)
-    return { kind: 'video', promptId: best.promptId, index: best.index, seconds: node.seconds || 5, ...(againLost ? { againLost } : {}), ...(best.engine ? { engine: best.engine } : {}), ...(sung ? { sungAt: node.at } : {}), ...(lead ? { lead } : {}), ...(best.sound ? { sound: best.sound } : {}), ...(best.speakers ? { speakers: best.speakers } : {}), ...(best.said ? { said: best.said } : {}), ...(best.held ? { held: best.held.map(row => ({ name: row.name, median: row.median, low: row.low, faceHeight: row.faceHeight, scores: row.scores, ...(row.side ? { side: row.side } : {}) })) } : {}), ...(best.mouth ? { mouth: best.mouth } : {}), ...(Number.isFinite(best.off) ? { startOff: best.off } : {}), ...(Number.isFinite(best.flicker) ? { flicker: best.flicker } : {}), ...(takes.length > 1 ? { takes: takes.length } : {}), ...(others.length ? { retook: others.map(take => take.why), others } : {}), ...(canvasFaceUnsure(best.held).length ? { faceUnsure: canvasFaceUnsure(best.held).map(row => row.name) } : {}), ...(why(best).length ? { stillOff: why(best) } : {}) };
+    return { kind: 'video', promptId: best.promptId, index: best.index, seconds: node.seconds || 5, ...(sent ? { sent } : {}), ...(againLost ? { againLost } : {}), ...(best.engine ? { engine: best.engine } : {}), ...(sung ? { sungAt: node.at } : {}), ...(lead ? { lead } : {}), ...(best.sound ? { sound: best.sound } : {}), ...(best.speakers ? { speakers: best.speakers } : {}), ...(best.said ? { said: best.said } : {}), ...(best.held ? { held: best.held.map(row => ({ name: row.name, median: row.median, low: row.low, faceHeight: row.faceHeight, scores: row.scores, ...(row.side ? { side: row.side } : {}) })) } : {}), ...(best.mouth ? { mouth: best.mouth } : {}), ...(Number.isFinite(best.off) ? { startOff: best.off } : {}), ...(Number.isFinite(best.flicker) ? { flicker: best.flicker } : {}), ...(takes.length > 1 ? { takes: takes.length } : {}), ...(others.length ? { retook: others.map(take => take.why), others } : {}), ...(canvasFaceUnsure(best.held).length ? { faceUnsure: canvasFaceUnsure(best.held).map(row => row.name) } : {}), ...(why(best).length ? { stillOff: why(best) } : {}) };
   }
   // --- songs: a music card that holds a song is put on the clock once, so that videos can be cut to it -----------------
   const AUDIO_EXT = bytes => bytes.subarray(0, 4).toString('latin1') === 'fLaC' ? 'flac' : bytes.subarray(0, 4).toString('latin1') === 'RIFF' ? 'wav' : bytes.subarray(0, 4).toString('latin1') === 'OggS' ? 'ogg' : 'mp3';
@@ -2608,7 +2621,7 @@ export async function createDirectorCanvas({ onActivity = () => {}, blenderHouse
         const like = await Promise.all(cast.map(async person => (await scored(person.characterId, crops)).map(one => Number(one?.score) || 0)));
         // (The two faces go to the two people the way that fits best: when the faces are swapped or mixed, both scores stay low.)
         const straight = like[0][0] + like[1][1] >= like[0][1] + like[1][0]; rows[0].scores.push(round(straight ? like[0][0] : like[0][1])); rows[1].scores.push(round(straight ? like[1][1] : like[1][0]));
-        rows[0].heights.push(faces[straight ? 0 : 1].h / size[1]); rows[1].heights.push(faces[straight ? 1 : 0].h / size[1]); rows[0].side = straight ? 'left' : 'right'; rows[1].side = straight ? 'right' : 'left'; }
+        rows[0].heights.push(faces[straight ? 0 : 1].h / size[1]); rows[1].heights.push(faces[straight ? 1 : 0].h / size[1]); /* (the side is where most moments have them, not where the last one does: a head turned away in the last second read as the two men swapped) */ rows[0].lean = (rows[0].lean || 0) + (straight ? 1 : -1); rows[0].side = rows[0].lean >= 0 ? 'left' : 'right'; rows[1].side = rows[0].lean >= 0 ? 'right' : 'left'; }
       return { held: rows.map(row => { const seen = row.scores.filter(value => value !== null).sort((p, q) => p - q), tall = row.heights.sort((p, q) => p - q); return { name: row.name, ...(row.side ? { side: row.side } : {}), scores: row.scores, median: seen.length ? seen[Math.floor(seen.length / 2)] : null, low: seen[0] ?? null, faceHeight: tall.length ? round(tall[Math.floor(tall.length / 2)]) : null }; }) }; })).held;
     } catch (error) { if (signal?.aborted) throw fail(499, 'Stopped.', 'canvas_stopped'); return null; }
   }
