@@ -73,7 +73,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     if (ai.laying && !s.asks.running.some(item => item.id === ai.laying && ['thinking', 'checking'].includes(item.status))) { ai.laying = ''; if (!s.dirty && !saving) await reloadBoard().catch(() => {}); fit(); } }
   // (A preset is a way of working the AI is handed with the first request made in this box: "film" lays a whole film out,
   // "mv" a music video cut to a song.)
-  const PRESETS = { film: { name: 'presetFilm', menu: 'presetFilmMenu', note: 'presetFilmNote', ask: 'aiAskFilm', length: true, icon: 'video' }, mv: { name: 'presetMv', menu: 'presetMvMenu', note: 'presetMvNote', ask: 'aiAskMv', length: false, icon: 'audio' }, shorts: { name: 'presetShorts', menu: 'presetShortsMenu', note: 'presetShortsNote', ask: 'aiAskShorts', length: true, lengths: [[30, 'shortsLength30'], [45, 'shortsLength45'], [60, 'shortsLength60']], seconds: 45, ratio: '9:16', canMontage: true, icon: 'video' }, drama: { name: 'presetDrama', menu: 'presetDramaMenu', note: 'presetDramaNote', ask: 'aiAskDrama', length: true, lengths: [[30, 'shortsLength30'], [60, 'shortsLength60'], [90, 'dramaLength90']], seconds: 60, ratio: '9:16', icon: 'video' } };
+  const PRESETS = { film: { name: 'presetFilm', menu: 'presetFilmMenu', note: 'presetFilmNote', ask: 'aiAskFilm', length: true, icon: 'video' }, mv: { name: 'presetMv', menu: 'presetMvMenu', note: 'presetMvNote', ask: 'aiAskMv', length: false, icon: 'audio' }, shorts: { name: 'presetShorts', menu: 'presetShortsMenu', note: 'presetShortsNote', ask: 'aiAskShorts', length: true, lengths: [[30, 'shortsLength30'], [45, 'shortsLength45'], [60, 'shortsLength60']], seconds: 45, ratio: '9:16', icon: 'video' }, drama: { name: 'presetDrama', menu: 'presetDramaMenu', note: 'presetDramaNote', ask: 'aiAskDrama', length: true, lengths: [[30, 'shortsLength30'], [60, 'shortsLength60'], [90, 'dramaLength90']], seconds: 60, ratio: '9:16', icon: 'video' } };
   const song = node => node?.kind === 'audio' && node.mode === 'music';
   function openAi(cardIds, at = null, preset = '') { s.ai = { cardIds: cardIds.filter(byId), at, text: '', preset, options: { seconds: PRESETS[preset]?.seconds || 60, ratio: PRESETS[preset]?.ratio || '16:9' } }; s.menu = null; s.boardsOpen = false; ai.key = ai.formKey = ''; topKey = ''; paint(); void loadAis(); host.querySelector('[data-dc-ai-text]')?.focus(); }
   function closeAi() { s.ai = null; topKey = ''; paintAi(); paintTop(); }
@@ -687,7 +687,9 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
   // choosing it brings that group into view, and the cards it asks to approve are marked there.
   // (A drama's places are a stage of their own, in "장소", before its base pictures; a music video's are "생성된 장소".)
   const STEP_GROUPS = { sound: /^(?:사운드|Soundtrack)$/, direction: /^(?:연출|Direction)$/, voices: /^(?:소리|Sound)$/, pictures: BASE_GROUP, places: /^(?:생성된 장소|Made here)$/, props: /^(?:소품|Props)$/ };
-  const stepRe = key => key === 'places' && s.board?.preset?.id === 'drama' ? /^(?:장소|Places)$/ : STEP_GROUPS[key];
+  // (A short laid out by the new shorts preset is made the way a scene is: its places and its clothes are stages of their own.)
+  const sceneLike = () => s.board?.preset?.id === 'drama' || s.board?.preset?.id === 'shorts' && s.board.preset.options?.way === 'reference';
+  const stepRe = key => key === 'places' && sceneLike() ? /^(?:장소|Places)$/ : STEP_GROUPS[key];
   // A short's cut pictures stand each in its own cut's column, in no group of their own: their stage is approved as the
   // pictures it holds now ("stage:pictures"), noted on the board.
   const stagePictures = () => { if (!['shorts', 'mv', 'film'].includes(s.board?.preset?.id)) return null;
@@ -701,7 +703,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
   // begins with its song, a film with its faces. A stage with a group waits for the person's approval there; the others
   // are done when what they make is made, and choosing them brings their cards into view.
   const PRESET_STEPS = { drama: ['direction', 'voices', 'places', 'props', 'pictures', 'videos', 'join'], shorts: ['direction', 'voices', 'pictures', 'videos', 'join'], mv: ['song', 'direction', 'places', 'pictures', 'videos', 'join'], film: ['direction', 'faces', 'voices', 'places', 'pictures', 'videos', 'sound', 'join'] };
-  function steps() { if (s.board?.drama) return []; /* (the drama preset has its own bar: paintDrama) */ const keys = PRESET_STEPS[s.board?.preset?.id]; if (!keys) return [];
+  function steps() { if (s.board?.drama) return []; /* (the drama preset has its own bar: paintDrama) */ const keys = s.board?.preset?.id === 'shorts' && sceneLike() ? ['direction', 'voices', 'places', 'props', 'videos', 'join'] : PRESET_STEPS[s.board?.preset?.id]; if (!keys) return [];
     const approved = key => { const group = stepGroup(key); return Boolean(group?.approved && !group.approved.changed); }, live = node => !result(node)?.earlier, made = node => result(node)?.status === 'done';
     const join = s.board.nodes.find(node => node.kind === 'video' && node.mode === 'join' && live(node) && !/^C\d/.test(node.title || ''));
     // The shots are what the joining card joins; before there is one, the videos titled as shots (C3, S1-2) or set on the song.
@@ -717,7 +719,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
       direction: () => ({ done: stepGroup('direction') ? approved('direction') : pictures.some(made) || cuts.some(made) }),
       voices: () => voiceless.length || candidates.length ? { done: !voiceless.length, ids: candidates.map(node => node.id) } : null,
       // (A drama's places wait for the person only while one was made here to look at; spots brought in as they are need nothing.)
-      places: () => { const group = stepGroup('places'); if (!group) return null; if (s.board.preset?.id !== 'drama') return { done: approved('places') }; return group.nodeIds.some(id => made(byId(id) || {})) ? { done: approved('places') || approved('pictures') } : null; },
+      places: () => { const group = stepGroup('places'); if (!group) return null; if (!sceneLike()) return { done: approved('places') }; return group.nodeIds.some(id => made(byId(id) || {})) ? { done: approved('places') || approved('pictures') } : null; },
       // (The things of the scene — what people wear, what they hold — wait for the person once one is made.)
       props: () => { const group = stepGroup('props'); return group && group.nodeIds.some(id => made(byId(id) || {})) ? { done: approved('props') } : null; },
       // (Cut pictures are approved together once every one is made: while some are still to be made there is nothing to approve yet.)
@@ -807,7 +809,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     const redoAll = group => button('group-redo', tr(redoArmed === group.id ? 'groupRedoSure' : 'groupRedoAll', { n: group.nodeIds.map(byId).filter(node => node?.kind === 'image' && !result(node)?.earlier).length || group.nodeIds.length }), { value: group.id, cls: redoArmed === group.id ? 'is-warn' : '' });
     // (What the AI could not get right, and its other ways, is said in its own box at the lower right — not here: the bar is the
     // stages and their approving only.)
-    const actions = now?.group && now.key !== 'voices' ? `<span class="dc-step-actions">${button('group-approve', tr('groupApprove'), { value: now.group.id, cls: 'is-primary' })}${(now.key === 'pictures' || now.key === 'places' && s.board.preset?.id !== 'drama') ? redoAll(now.group) : ''}${button('group-revise', tr('groupRevise'), { value: now.group.id })}</span>` : '';
+    const actions = now?.group && now.key !== 'voices' ? `<span class="dc-step-actions">${button('group-approve', tr('groupApprove'), { value: now.group.id, cls: 'is-primary' })}${(now.key === 'pictures' || now.key === 'places' && !sceneLike()) ? redoAll(now.group) : ''}${button('group-revise', tr('groupRevise'), { value: now.group.id })}</span>` : '';
     // (Written only when it changes: the bar is painted often, and a button replaced between press and release loses the click.)
     const html = `<div class="dc-steps-row">${chips}</div>${what}${actions}`; if (bar.dataset.html !== html) { bar.innerHTML = html; bar.dataset.html = html; } }
   // The cards the current stage asks to approve are marked on the canvas.
@@ -1163,7 +1165,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     // Made again from the screen, a card keeps its place and takes the new one on every canvas; what it held stands under it.
     // Made by hand while an earlier stage waits for approval: the person decides, so it is made — and told which stage still waits.
     { const using = (s.board.groups || []).some(group => group.approved), open = group => using && group && !(group.approved && !group.approved.changed), inside = group => group?.nodeIds?.includes(node.id);
-      const dir = stepGroup('direction'), base = stepGroup('pictures'), places = s.board.preset?.id === 'drama' ? stepGroup('places') : null, placesWait = places && !inside(places) && open(places) && !(base?.approved && !base.approved.changed) && places.nodeIds.some(id => result(byId(id))?.status === 'done') ? places : null;
+      const dir = stepGroup('direction'), base = stepGroup('pictures'), places = sceneLike() ? stepGroup('places') : null, placesWait = places && !inside(places) && open(places) && !(base?.approved && !base.approved.changed) && places.nodeIds.some(id => result(byId(id))?.status === 'done') ? places : null;
       const wait = ['shorts', 'drama', 'film'].includes(s.board.preset?.id) && ['image', 'video'].includes(node.kind) && !inside(dir) ? (open(dir) ? dir : places && inside(places) ? null : placesWait || (!inside(base) && open(base) ? base : null)) : null;
       if (wait) toast(tr('stageWaitWarn', { name: wait.name })); }
     s.dirty = true; await flush(); const data = await request(base() + '/run', { nodeId: node.id, ...(result(node)?.status === 'done' && node.kind !== 'character' ? { again: true } : {}), ...(reader ? { ai: reader } : {}), ...extra }); if (!host || s.board?.id !== data.id) return;

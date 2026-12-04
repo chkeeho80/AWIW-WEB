@@ -10,7 +10,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { CANVAS_GUIDE } from '../mcp/app-canvas-tools.mjs';
 import { cleanCastBrief, CAST_BRIEF_FORMAT } from './director-canvas-cast.mjs';
-import { CANVAS_PRESETS } from './director-canvas-presets.mjs';
+import { CANVAS_PRESETS, canvasSceneLike } from './director-canvas-presets.mjs';
 import { COMMON_ALWAYS } from './director-canvas-rulebook.mjs';
 import { CANVAS_SYMPTOMS, CANVAS_LESSONS_SEED, FIX_BUDGET, symptomBrief } from './director-canvas-symptoms.mjs';
 import { START_OFF, FLICKER } from './director-canvas-frames.mjs';
@@ -47,10 +47,10 @@ export function stageWaiting(board, card) {
   // The places come before the pictures with people in them, when there is a place made here to look at (a nearer view cut out
   // of a stage picture): only stage pictures brought in as they are need no approving. (A canvas whose base pictures were approved
   // before the places were a stage of their own is not held back by them.)
-  if (board.preset?.id === 'drama' && (inside(places) || inside(props))) return null;
-  if (board.preset?.id === 'drama' && open(places) && !(base?.approved && !base.approved.changed) && places.nodeIds.some(nodeId => board.results?.[nodeId]?.status === 'done' && !board.results[nodeId].earlier)) return places;
+  if (canvasSceneLike(board) && (inside(places) || inside(props))) return null;
+  if (canvasSceneLike(board) && open(places) && !(base?.approved && !base.approved.changed) && places.nodeIds.some(nodeId => board.results?.[nodeId]?.status === 'done' && !board.results[nodeId].earlier)) return places;
   // The things of the scene (what people wear, what they hold) are looked at before anyone is drawn wearing or holding them.
-  if (board.preset?.id === 'drama' && open(props) && props.nodeIds.some(nodeId => board.results?.[nodeId]?.status === 'done' && !board.results[nodeId].earlier)) return props;
+  if (canvasSceneLike(board) && open(props) && props.nodeIds.some(nodeId => board.results?.[nodeId]?.status === 'done' && !board.results[nodeId].earlier)) return props;
   if (!inside(base) && open(base)) return base;
   return null;
 }

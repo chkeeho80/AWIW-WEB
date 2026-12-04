@@ -11,7 +11,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { deflateSync } from 'node:zlib';
 import { filmShotFrames } from './film-plan.mjs';
 import { createCanvasAsks, canvasBehind, canvasAiChoice } from './director-canvas-ai.mjs';
-import { shortsCut, shortsShot, shortsAside } from './director-canvas-presets.mjs';
+import { shortsCut, shortsShot, shortsAside, canvasSceneLike } from './director-canvas-presets.mjs';
 import { joinClips, blendedStart, probeClip, speechSpan, dialogueCaptions, clipLevel, levelGains, frameTone, toneMatch, toned, cutMatch, loudness, SOUND_LOUDNESS } from './director-canvas-join.mjs';
 import { CANVAS_SYMPTOMS, CANVAS_LESSONS_SEED } from './director-canvas-symptoms.mjs';
 import { createCanvasCasting, cleanCastBrief, CAST_VIEW } from './director-canvas-cast.mjs';
@@ -678,7 +678,7 @@ function arrangeShorts(board) {
   // A card and what it held before, top to bottom from y; returns where the next card begins.
   const stack = (node, x, y) => { const held = takes(node); node.x = Math.round(x); node.y = Math.round(y); let next = y + tall(node) + gap; for (const row of held) { row.x = node.x; row.y = Math.round(next); next += tall(row) + gap; } return next; };
   // The shared cards in four groups, one under the other: the plan (title, cut list, Look), the people, the places, the sound.
-  const korean = shared.some(node => /[\uac00-\ud7a3]/.test(node.title || '')), drama = board.preset?.id === 'drama', SHARED = drama ? (korean ? ['연출', '인물', '장소', '기본 그림', '소리', '소품', '그 밖의 영상'] : ['Direction', 'People', 'Places', 'Base pictures', 'Sound', 'Props', 'Other videos']) : korean ? ['연출', '인물', '기본 장소', '생성된 장소', '소리', '소품', '그 밖의 영상'] : ['Direction', 'People', 'Saved places', 'Made here', 'Sound', 'Props', 'Other videos'];
+  const korean = shared.some(node => /[\uac00-\ud7a3]/.test(node.title || '')), drama = canvasSceneLike(board), SHARED = drama ? (korean ? ['연출', '인물', '장소', '기본 그림', '소리', '소품', '그 밖의 영상'] : ['Direction', 'People', 'Places', 'Base pictures', 'Sound', 'Props', 'Other videos']) : korean ? ['연출', '인물', '기본 장소', '생성된 장소', '소리', '소품', '그 밖의 영상'] : ['Direction', 'People', 'Saved places', 'Made here', 'Sound', 'Props', 'Other videos'];
   // A video among the shared cards is not a picture a cut begins on: it is a voice candidate (a character saying a line, to choose
   // their voice by ear), so it stands with the sound — among the made pictures it changed the group the person had approved.
   // The places a character keeps (pictures brought in from the library) stand apart from what this canvas made of them (the

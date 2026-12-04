@@ -13,6 +13,7 @@
 import { commonRules, WIDE_RULES, WIDE_RATIOS } from './director-canvas-rulebook.mjs';
 import { lintSongCuts } from './director-canvas-song.mjs';
 import { spokenLines } from './director-canvas-frames.mjs';
+import { shortWork, SHORT_CARDS, SHORT_REVIEW, SHORT_GOING, shortLint } from './director-canvas-short.mjs';
 import { CUT_FACTS, TECHNIQUES, sceneWork, SCENE_CARDS, SCENE_REVIEW, SCENE_GOING, sceneLint } from './director-canvas-scene.mjs';
 
 const RATIOS = ['16:9', '9:16', '1:1', '4:3', '3:4', '2:3', '3:2'];
@@ -204,7 +205,10 @@ const mv = {
 // wrong was rarely the model and mostly the plan and the looking — an action put into a picture instead of a video,
 // a shirt pulled off through the arm that held the phone, a kettle pouring from its lid, a face that drifted, a video
 // model adding its own music under every cut, lines that sounded read from a script.
-const SHORTS_RULES = [
+// (2026-12-04: these are the OLD shorts rules — a cut begun on a picture with the person drawn in, an influencer's phone video.
+// The Shorts preset no longer reads a line of them (director-canvas-short.mjs). They stay for two things only: canvases laid
+// out the old way, which go on by them, and the film preset, which still borrows paragraphs of them until it is rewritten.)
+const PICTURE_FIRST_RULES = [
   'A short is a vertical phone video one person makes of their own life, 40 to 60 seconds, watched with the sound off as often as on. It looks found, not staged: natural light, a phone camera, a real place. No on-screen app interface, icons, usernames, captions or text of any kind in any picture or video — subtitles, when the person wants them, are laid on when the cuts are joined. A video that is good but shows at its lower edge what should not be seen takes "move": "close": it is shown a quarter closer, held on the upper middle.',
   'A cut is a picture card and a video card, both titled "C<number> " plus two or three words ("C3 shower"); a cut put in later between two others is "C<number>a" ("C2a"). The canvas keeps every cut in its own column in that order, so the titles ARE the order: keep them true.',
   'A PICTURE IS THE FIRST INSTANT OF ITS CUT; WHAT HAPPENS IS THE VIDEO. Never put the action into the picture: for "takes off his t-shirt and holds it", the picture shows him still wearing it, both hands at the hem; the video pulls it off. Ask of every picture: has the thing NOT yet been done? That is all it must be: a hand already reaching, touching or just inside the bag is a fine first instant — the thing itself (the container out of the bag, the shirt off) is what must still be to come. Do not fail a picture for a movement that has begun.',
@@ -240,13 +244,13 @@ const SHORTS_RULES = [
 // A short whose person allowed it tells a making worth showing as a quick montage, without being asked each time.
 const MONTAGE_ALLOWED = 'The person allows quick montages in this short: where a making is worth showing (cooking, getting ready, tidying a room), tell it as a quick montage as the rules say, instead of whole cuts — and choose each shot\'s "skip" and "keep" yourself, from its frames.';
 
-const shorts = {
+const shortsOld = {
   options(value = {}) { const seconds = Number(value.seconds); return { seconds: [30, 45, 60].includes(seconds) ? seconds : 45, ratio: RATIOS.includes(value.ratio) ? value.ratio : '9:16', montage: value.montage === true }; },
   method({ seconds, ratio, montage }) { const cuts = seconds <= 30 ? '5 to 6' : seconds <= 45 ? '7 to 9' : '9 to 11';
     return [
       `PRESET — A SHORT (an AI influencer's own phone video). The request below is an idea for a short, not an instruction about cards. You are its director. About ${seconds} seconds, ${cuts} cuts, every picture and video in ratio ${ratio}.`,
       'Think before you write: who it is (a listed character when one clearly is this person; otherwise a new character), the stretch of their day the short follows, its first line to the camera and its last, and the cuts between — for each: the place, the first instant (the picture), what happens (the video), how it ends, the line if any, the camera, and why it follows the cut before — its first instant growing out of the end of the cut before.',
-      'The rules of this short:', SHORTS_RULES, ...(montage ? [MONTAGE_ALLOWED] : []), commonRules('shorts'),
+      'The rules of this short:', PICTURE_FIRST_RULES, ...(montage ? [MONTAGE_ALLOWED] : []), commonRules('shorts'),
       'The cards, in this order:',
       '1. A text card titled with the short\'s title in the person\'s language: the idea in two or three sentences. Wire it into nothing.',
       '2. A text card of direction notes, titled with the words for "cut list" in the person\'s language and written in it: the person (age, what they wear, from head to toe, and when it changes), each place and what is true in it, then one line per cut: "C<n> · place · shot size, angle and what the camera does · the first instant → what happens → how it ends · line", and for a cut that carries on, "(from the end of C<n-1>)".',
@@ -281,7 +285,7 @@ const shorts = {
   ].join('\n'); },
   going(options = {}) { return [
     'THIS CANVAS HOLDS A SHORT laid out by the Shorts preset: every cut is a column (its picture above its video, titled "C<n> …"), the shared cards (notes, Look, the person, the places, the voice, the music) stand to the left, the joining card to the right. Keep the titles true: a cut put in between C2 and C3 is "C2a". The canvas keeps the columns in order by itself.',
-    'The rules of this short:', SHORTS_RULES, ...(options.montage ? [MONTAGE_ALLOWED] : []), commonRules('shorts'),
+    'The rules of this short:', PICTURE_FIRST_RULES, ...(options.montage ? [MONTAGE_ALLOWED] : []), commonRules('shorts'),
     'Giving a cut up. When a cut (or a montage) is not to be used after all — the person says so, or it could not be made to work and the moment is told another way — do not remove its cards and do not reuse them: set the whole cut aside with {"op":"aside","cut":"C3"} (its cards, its montage shots and their takes are folded away at the side of the canvas, out of the short), and in the same answer add the new cut\'s picture and video cards under the same number ("C3 …"), wired as any cut, the video into the short\'s joining card in its place. Correct the cut list.',
     'For candidates of a cut picture, make it again in place two or three times and let the person choose among the takes.',
     'Judging. For everything you are shown, write "sees" first — from the picture alone — then hold it against the card\'s "intent", the notes and the rules: the first instant, hands and things, the place, the clothes (the same as the notes say and as the cut before shows — a T-shirt of another colour is a fault) and the hour (the same light as the cuts around it). A picture made with the character shows "faceLikeness", with the bars to read it by: below its "drifted" bar the face has drifted — it is NOT fine whatever else is right: mark it off and make it again (no video is made from such a picture); between the bars look hard at the face. A face turned away is measured against the person turned the same way and has lower bars: never turn a face to the camera only to raise its score. Hold every picture against the pictures of the same place: what can be seen of it in both (walls, floor, door, counter, light) must be the same — if not, make it again from the picture of its view; but what was used or changed between them must look used or changed (ingredients cooked are no longer full in their bowls) — if it looks untouched, make it again saying the change. Look at the staging (is the room possible from where the camera stands? nothing made up to fit the pose) and at the face (does it show the feeling of its moment, not a blank stare?). A video shows how much it flickers, whether it begins on its picture, and what was heard: a flickering video, one that begins elsewhere, or one whose words are not the line is made again; then look at its frames for hands, things and anything that appears from nowhere.',
@@ -318,7 +322,7 @@ const shorts = {
 // it (see lint): what a model "feels" is a minute of talk is not trusted. And from what was then tried on two
 // people in one kitchen: a shot of both carries five lines in fifteen seconds at the pace of real talk, each in
 // their own voice; a shot of one person takes its time, and is cut to its line when joined.
-const pick = (...starts) => SHORTS_RULES.split('\n').filter(line => starts.some(start => line.startsWith(start))).join('\n');
+const pick = (...starts) => PICTURE_FIRST_RULES.split('\n').filter(line => starts.some(start => line.startsWith(start))).join('\n');
 const DRAMA_SHARED = pick('A PICTURE IS THE FIRST INSTANT', 'Physics.', 'Staging.', 'Expression.', 'Places.', 'Things have names.', 'How a line is said.', 'Eating, drinking and speaking.', 'A picture that is right but', 'The face must be readable.', 'Beyond a door or a window', 'State is carried.', 'A CUT BEGINS AND ENDS.', 'Carrying on.');
 // Syllables of a line as the budget counts them: Hangul syllables; other letters as about three to a syllable.
 const syllables = text => { const hangul = (String(text).match(/[가-힣]/g) || []).length, other = String(text).replace(/[^\p{L}\p{N}]/gu, '').length - hangul; return hangul + Math.round(other / 3); };
@@ -401,8 +405,29 @@ const drama = {
       if (mine.length && /\b(he|she|they)\s+(says?|asks?|answers?|repl(?:y|ies)|whispers?|shouts?|mutters?|murmurs?|adds?|repeats?|mumbles?)\b/i.test(step.prompt || '') && mine.length > 1) problems.push(`"${name}": a line is given to "he" or "she". Name the speaker by the character card's name before every line.`); }
     return problems.slice(0, 10); },
   going(options = {}) { const seconds = Number(options?.seconds) || 60; return [SCENE_GOING, sceneWork({ seconds, ratio: options?.ratio || '9:16', budget: dramaBudget(seconds), fromStory: options?.fromStory === true }), CUT_FACTS, TECHNIQUES, SCENE_COMMON].join('\n'); },
-  count(board) { return shorts.count(board); },
+  count(board) { return shortsOld.count(board); },
 };
+
+// --- Shorts: any short, made the way a scene is ---------------------------------------------------------------------
+// (Written anew 2026-12-04, director-canvas-short.mjs. "way": "reference" marks a canvas laid out by it; one without it was
+// laid out by the old rules — a picture and a video per cut — and goes on by those.)
+const shorts = {
+  options(value = {}) { const seconds = Number(value.seconds); return { seconds: [30, 45, 60].includes(seconds) ? seconds : 45, ratio: RATIOS.includes(value.ratio) ? value.ratio : '9:16', way: 'reference' }; },
+  method({ seconds, ratio }) { return [
+    `PRESET — A SHORT. The request below is an idea for a short, not an instruction about cards. You are its writer and its director.`,
+    shortWork({ seconds, ratio }), CUT_FACTS,
+    `(Where the facts speak of the shot plan, a short keeps that in its cut list: from which side and from how near each cut is seen. Fact 6 gives way only in a vlog, where the person speaks to the camera.)`,
+    SCENE_COMMON, SHORT_CARDS,
+  ].join('\n'); },
+  review(options = {}) { return options?.way === 'reference' ? SHORT_REVIEW : shortsOld.review(); },
+  lint(answer, board) { const seconds = Number(answer?.options?.seconds) || Number(board?.preset?.options?.seconds) || 45; return shortLint(answer?.steps, seconds); },
+  going(options = {}) { if (options?.way !== 'reference') return shortsOld.going(options); const seconds = Number(options.seconds) || 45;
+    return [SHORT_GOING, shortWork({ seconds, ratio: options.ratio || '9:16' }), CUT_FACTS, SCENE_COMMON].join('\n'); },
+  count(board) { return shortsOld.count(board); },
+};
+// A canvas whose cuts are drawn from a place picture and the people's own pictures, with the places and the clothes approved
+// as stages of their own before any cut: a drama, and a short laid out by the new shorts preset.
+export const canvasSceneLike = board => board?.preset?.id === 'drama' || board?.preset?.id === 'shorts' && board.preset.options?.way === 'reference';
 
 // "C3 shower" → { id: '3', n: 3, part: '' }; "C2a pours" → { id: '2a', n: 2, part: 'a' }; anything else (a montage shot "C3-1" too) → null.
 export function shortsCut(title) { const match = /^\s*C(\d{1,3})([a-z]?)(?=$|[\s·:.]|-(?!\d))/i.exec(String(title || '')); return match ? { id: match[1] + match[2].toLowerCase(), n: Number(match[1]), part: match[2].toLowerCase() } : null; }
