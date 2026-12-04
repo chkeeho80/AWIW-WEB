@@ -52,21 +52,46 @@ export function trackFaces(start, moments) {
   return tracks;
 }
 
+// How loud a sound is, `fps` values a second: the root mean square of each stretch of a 16-bit mono WAV file (as the app writes them).
+export function soundLevels(wav, fps = 10) { const at = wav.indexOf('data'); if (at < 0 || wav.length < at + 8) return [];
+  const rate = wav.readUInt32LE(24), from = at + 8, count = Math.floor((wav.length - from) / 2), step = Math.max(1, Math.round(rate / fps)), out = [];
+  for (let start = 0; start + step <= count; start += step) { let sum = 0; for (let index = start; index < start + step; index += 1) { const value = wav.readInt16LE(from + index * 2); sum += value * value; } out.push(Math.sqrt(sum / step)); }
+  return out; }
+
 // Whose mouth moves while each line is said, in its first and its second half: [{ line, from, to, halves: [[share of each
 // face], [..]] }]. A half where no mouth clearly moves is left out of the judgement (null).
-export function linesSpoken(motion, fps, timed) {
-  const sum = (row, from, to) => { let total = 0; for (let index = Math.max(1, Math.floor(from * fps)); index < Math.min(row.length, Math.ceil(to * fps)); index += 1) total += row[index]; return total; };
-  return timed.map((line, index) => { const middle = (line.from + line.to) / 2;
-    const halves = [[line.from, middle], [middle, line.to]].map(([from, to]) => { const moved = motion.map(row => sum(row, from, to)), all = moved.reduce((a, b) => a + b, 0); return all > 0.5 * Math.max(0.2, to - from) * fps ? moved.map(value => Math.round(value / all * 100) / 100) : null; });
-    return { line: index, from: Math.round(line.from * 100) / 100, to: Math.round(line.to * 100) / 100, halves }; });
+// With the sound's loudness (`loud`, fps values a second) each row also says how much of each mouth's motion goes WITH the
+// voice ("bound": for each half, for each face, [what it moved in the sounding frames, what of that is beyond what it moves
+// anyway], or null when that cannot be told). A mouth that speaks moves while there is sound and rests in the pauses; a face that laughs moves the same in
+// both. (Eight takes of one cut gave the first half of Minjun's line to Leo, who was laughing beside him: frame by frame
+// Leo's mouth moved 6–12 for most of a second BEFORE the first word, went on the same through it, and stopped; Minjun's
+// lay still.) "What it moves anyway" is its motion in the silent frames next to the half — the three quarters of a second
+// before it, those after it, and its own pauses, whichever is busiest (in the whole video, when none of them has two silent
+// frames).
+export function linesSpoken(motion, fps, timed, loud = null) {
+  const span = (from, to, length) => [Math.max(1, Math.floor(from * fps)), Math.min(length, Math.ceil(to * fps))];
+  const sum = (row, from, to) => { let total = 0; const [first, last] = span(from, to, row.length); for (let index = first; index < last; index += 1) total += row[index]; return total; };
+  const top = Array.isArray(loud) && loud.length ? Math.max(...loud) : 0, sounds = index => (loud[index] ?? 0) > top * 0.08;
+  const rest = (row, from, to, least = 2) => { let total = 0, count = 0; const [first, last] = span(from, to, row.length); for (let index = first; index < last; index += 1) if (!sounds(index)) { total += row[index]; count += 1; } return count >= least ? total / count : null; };
+  const anyway = (row, line) => { const near = [rest(row, line.from - 0.75, line.from, 3), rest(row, line.from, line.to, 3)].filter(value => value !== null); return near.length ? Math.max(...near) : null; };
+  const withVoice = (row, from, to, base) => { let total = 0, count = 0; const [first, last] = span(from, to, row.length); for (let index = first; index < last; index += 1) if (sounds(index)) { total += row[index]; count += 1; } const round = value => Math.round(value * 10) / 10; return [round(total), round(Math.max(0, total - base * count))]; };
+  return timed.map((line, index) => { const middle = (line.from + line.to) / 2, parts = [[line.from, middle], [middle, line.to]], bases = top > 0 ? motion.map(row => anyway(row, line)) : null;
+    const halves = parts.map(([from, to]) => { const moved = motion.map(row => sum(row, from, to)), all = moved.reduce((a, b) => a + b, 0); return all > 0.5 * Math.max(0.2, to - from) * fps ? moved.map(value => Math.round(value / all * 100) / 100) : null; });
+    return { line: index, from: Math.round(line.from * 100) / 100, to: Math.round(line.to * 100) / 100, halves, ...(bases ? { bound: parts.map(([from, to]) => motion.map((row, who) => bases[who] === null ? null : withVoice(row, from, to, bases[who]))) } : {}) }; });
 }
 
 // Who said each line by those shares, against who was meant to: a half in which another mouth moved at least twice as much
-// as the speaker's (and most of all) is said by someone else. The rows come back with "by" (whose mouth moved most) and ok.
+// as the speaker's (and most of all) is said by someone else — unless that other mouth moved for something else than the
+// voice (a laugh): less than three tenths of what it moved in the sounding frames is beyond what it moves anyway, or no
+// more of it than of the speaker's. Such a half is the speaker's after all ("cleared" names those halves). The rows come
+// back with "by" (whose mouth moved most) and ok.
+export const LAUGH_SHARE = 0.3;
 export function speakersHeld(rows, meant) {
   return rows.map((row, index) => { const want = meant[index]; const by = row.halves.map(half => half ? half.indexOf(Math.max(...half)) : null);
-    const wrong = row.halves.some((half, part) => half && Number.isInteger(want) && by[part] !== want && half[by[part]] >= 2 * (half[want] || 0) && half[by[part]] >= 0.6);
-    return { ...row, meant: want, by, ok: !wrong }; });
+    const other = (half, part) => Boolean(half) && Number.isInteger(want) && by[part] !== want && half[by[part]] >= 2 * (half[want] || 0) && half[by[part]] >= 0.6;
+    const laughs = part => { const theirs = row.bound?.[part]?.[by[part]], own = row.bound?.[part]?.[want]; return Array.isArray(theirs) && (theirs[1] < LAUGH_SHARE * theirs[0] || theirs[1] <= (own?.[1] || 0)); };
+    const cleared = row.halves.map((half, part) => other(half, part) && laughs(part)), wrong = row.halves.some((half, part) => other(half, part) && !cleared[part]);
+    return { ...row, meant: want, by, ok: !wrong, ...(cleared.some(Boolean) ? { cleared } : {}) }; });
 }
 
 // Where a silent face's mouth moves, from its smoothed motion (fps values a second): the single movements (a grin coming,
