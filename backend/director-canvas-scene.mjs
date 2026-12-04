@@ -26,6 +26,7 @@ export const CUT_FACTS = [
   `12. A mouth with food in it does not speak: a line comes before the bite or the sip, or in the next cut, and what was eaten or drunk shows it afterwards.`,
   `13. Every thing in a picture is a thing the model may use, so a picture holds what the scene needs and nothing that could be mistaken for it. A thing is named the same way in every card it is in. A small mark that must be identical from cut to cut (a smear at the mouth, a stain) comes out different every time: tell it through what people do instead.`,
   `14. What is not said about light comes out as bright day: the scene has one hour and one light, said in every picture and video, and what is seen through a door or window is said with its hour.`,
+  `16. A face lifted toward something held high is no longer the person. A man holding his phone up at arm's length and looking up at its screen came out as someone else in five takes of two versions of one cut (0.38 to 0.40 against his own pictures), with a calm face as much as with a sulking one; the same cut with the phone low in his lap came out as him at once (0.68). The pictures of a person show the face from the front, and the model has nothing to draw an upturned face from. So what a person looks at is at eye height or lower: a phone is held low or in front of the chest, a thing shown is held out, not up.`,
   `15. Sound: every video's words end with "Sound: <the place's own sound>, no background music." There is no music card unless the person asks for music.`,
 ].join('\n');
 
