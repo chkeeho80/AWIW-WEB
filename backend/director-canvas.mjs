@@ -610,6 +610,10 @@ export function arrangeDrama(board) {
   for (const node of live.filter(node => node.kind === 'image' && cut(node) && / · 방 모습 · /.test(node.title))) { node.x = right; node.y = 200 + (cut(node) - 1) * 360; }
   return board;
 }
+// A canvas keeps itself in columns when a preset of cuts made it — and when nobody's preset did but its videos are titled as cuts
+// ("C1 …", "C2a …"): a short put together by hand or by an AI over the canvas tools, card by card, ended as forty cards lying where
+// each happened to be added, and nobody could find the cuts in their order (2026-12-04). A canvas with no cut-titled video is left alone.
+export const canvasColumned = board => board.preset?.flow !== 'stages' && (['shorts', 'drama', 'film'].includes(board.preset?.id) || !board.preset?.id && board.nodes.some(node => node.kind === 'video' && node.mode !== 'join' && shortsCut(node.title)));
 export function arrangeCanvasShorts(board) {
   const fresh = (board.groups || []).filter(group => group.approved && group.approved.key === canvasGroupKey(board, group)).map(group => ({ group, ids: [...group.nodeIds] }));
   arrangeShorts(board);
@@ -1341,7 +1345,7 @@ export async function createDirectorCanvas({ onActivity = () => {}, blenderHouse
           // stopped holds nothing, and its card goes.
           if (now?.status === 'done') next.results[earlier.id] = { ...now, earlier: true };
           else { delete next.results[earlier.id]; next.nodes = next.nodes.filter(item => item.id !== earlier.id); next.wires = next.wires.filter(wire => wire.from !== earlier.id && wire.to !== earlier.id); for (const group of next.groups) group.nodeIds = group.nodeIds.filter(id => id !== earlier.id); }
-          if ((['shorts', 'drama', 'film'].includes(next.preset?.id) && next.preset?.flow !== 'stages')) arrangeCanvasShorts(next); else if (next.preset?.flow === 'stages') arrangeDrama(next); }
+          if (canvasColumned(next)) arrangeCanvasShorts(next); else if (next.preset?.flow === 'stages') arrangeDrama(next); }
         else if (op.op === 'group') { const nodeIds = (Array.isArray(op.ids) ? op.ids : []).map(key => find(index, key).id); if (nodeIds.length < 1) throw step(index, 'a group holds at least one card.'); const name = words(op.name, 120), same = next.groups.find(row => row.name === name);
           // (A group of the name there is already takes the cards in: two boxes of one name were two "장소" on one board.)
           if (same) same.nodeIds = [...new Set([...same.nodeIds, ...nodeIds])]; else next.groups.push({ id: randomUUID(), name, nodeIds }); }
@@ -1378,7 +1382,7 @@ export async function createDirectorCanvas({ onActivity = () => {}, blenderHouse
       // flow lines no cut takes: what the person approves is held against what the story says, not only against what the AI wrote.
       if (next.preset?.id === 'drama' && next.preset?.flow !== 'stages' && next.story) { try { const brief = stories.sceneBrief(next.story.storyId, next.story.sceneId); canvasQuoteFlows(next, brief.scene.cuts?.length ? brief.scene.cuts : brief.scene.flow || []); } catch { /* no story to quote */ } }
       // A short keeps its columns in order after every change.
-      if ((['shorts', 'drama', 'film'].includes(next.preset?.id) && next.preset?.flow !== 'stages')) arrangeCanvasShorts(next); else if (next.preset?.flow === 'stages') arrangeDrama(next);
+      if (canvasColumned(next)) arrangeCanvasShorts(next); else if (next.preset?.flow === 'stages') arrangeDrama(next);
       // A film's joining card takes its sound from the ambience cards and the song that say which cuts they lie under.
       if (['film', 'drama', 'shorts'].includes(next.preset?.id)) fillCanvasSound(next);
       // A music video keeps its columns too: what is added (a place, a saved place, a singer) goes into its column and group at once,
@@ -2812,7 +2816,7 @@ export async function createDirectorCanvas({ onActivity = () => {}, blenderHouse
         for (const wire of next.wires.filter(row => row.to === node.id)) next.wires.push({ id: randomUUID(), from: wire.from, to: copy.id });
         const group = next.groups.find(row => row.nodeIds.includes(node.id)); if (group) group.nodeIds.push(copy.id);
         next.results[copy.id] = { status: 'done', kind: 'video', seconds: made.seconds, ...rest, passedOver: reasons, earlier: true, inputs: canvasInputs(next, job.nodeId), at: stamp() }; placed += 1; } } catch (error) { next.results[job.nodeId].passedOverLost = String(error?.message || error).slice(0, 200); }
-      if (placed) { if ((['shorts', 'drama', 'film'].includes(next.preset?.id) && next.preset?.flow !== 'stages')) arrangeCanvasShorts(next); else if (next.preset?.flow === 'stages') arrangeDrama(next); next.layoutRevision += 1; } });
+      if (placed) { if (canvasColumned(next)) arrangeCanvasShorts(next); else if (next.preset?.flow === 'stages') arrangeDrama(next); next.layoutRevision += 1; } });
     // A picture that carries on from this video ("carry") is cut again from what it is now: the promise of that mark.
     if (made?.kind === 'video') { const now = owned(job.boardId); for (const card of now.nodes.filter(row => row.kind === 'image' && row.carry === true && now.wires.some(wire => wire.from === job.nodeId && wire.to === row.id)))
       if (now.results[card.id]?.status === 'done') await run(job.boardId, { nodeId: card.id, again: true, recut: true }).catch(() => {}); }
@@ -2885,14 +2889,14 @@ export async function createDirectorCanvas({ onActivity = () => {}, blenderHouse
           delete copy.fileId; delete copy.touch; delete copy.assetId; delete copy.size; [copy.x, copy.y] = clearSpot(next.nodes, node.x, node.y + cardHeight(node) + 40, node.w, cardHeight(node)); next.nodes.push(copy);
           for (const wire of next.wires.filter(row => row.to === node.id)) next.wires.push({ id: randomUUID(), from: wire.from, to: copy.id });
           const group = next.groups.find(row => row.nodeIds.includes(node.id)); if (group) group.nodeIds.push(copy.id);
-          next.results[copy.id] = { ...old, earlier: true }; againCopy = copy.id; if (typeof node.touch === 'string' && node.kind === 'image') touchFrom = copy.id; if ((['shorts', 'drama', 'film'].includes(next.preset?.id) && next.preset?.flow !== 'stages')) arrangeCanvasShorts(next); else if (next.preset?.flow === 'stages') arrangeDrama(next); next.layoutRevision += 1; }
+          next.results[copy.id] = { ...old, earlier: true }; againCopy = copy.id; if (typeof node.touch === 'string' && node.kind === 'image') touchFrom = copy.id; if (canvasColumned(next)) arrangeCanvasShorts(next); else if (next.preset?.flow === 'stages') arrangeDrama(next); next.layoutRevision += 1; }
         delete next.results[nodeId]; }); }
     // Making again never replaces what was made: the new one is its own card just below, fed by the same cards.
     else if (owned(id).results[nodeId]?.status === 'done') await update(id, next => { if (next.nodes.length >= LIMITS.nodes) throw fail(409, FULL, 'canvas_full'); const node = next.nodes.find(row => row.id === nodeId), copy = { ...clone(node), id: randomUUID(), title: earlierTakeTitle(next, node) };
       delete copy.fileId; delete copy.assetId; delete copy.size; [copy.x, copy.y] = clearSpot(next.nodes, node.x, node.y + cardHeight(node) + 40, node.w, cardHeight(node)); next.nodes.push(copy);
       for (const wire of next.wires.filter(row => row.to === node.id)) next.wires.push({ id: randomUUID(), from: wire.from, to: copy.id });
       const group = next.groups.find(row => row.nodeIds.includes(node.id)); if (group) group.nodeIds.push(copy.id);
-      if ((['shorts', 'drama', 'film'].includes(next.preset?.id) && next.preset?.flow !== 'stages')) arrangeCanvasShorts(next); else if (next.preset?.flow === 'stages') arrangeDrama(next); next.layoutRevision += 1; nodeId = copy.id; });
+      if (canvasColumned(next)) arrangeCanvasShorts(next); else if (next.preset?.flow === 'stages') arrangeDrama(next); next.layoutRevision += 1; nodeId = copy.id; });
     // "touch" is for this making only: the card's next remake draws its people again unless it is asked for again.
     const touch = owned(id).nodes.find(row => row.id === nodeId)?.touch, touchAt = owned(id).nodes.find(row => row.id === nodeId)?.touchAt;
     const takes = plain(body) && body.quick === true ? { quick: true, ...(Number.isInteger(body.more) && body.more > 0 ? { more: Math.min(body.more, 7) } : {}) } : {};

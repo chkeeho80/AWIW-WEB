@@ -1303,7 +1303,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     if (name === 'files-sweep' && tidyArmed !== 'files') return armTidy('files');
     if (name === 'files-sweep') { tidyArmed = ''; await flush(); const done = await request(base() + '/sweep', {}); await reloadBoard(); toast(tr('sweepDone', { count: done.removed || 0, mb: Math.round((done.bytes || 0) / 1e6) })); return; }
     if (name === 'takes-fold') { takesOpen = !takesShown(); try { storage?.setItem('awiw.director.canvas.takes.' + s.board.id, takesOpen ? 'shown' : 'folded'); } catch {}
-      if (takesOpen && ['shorts', 'drama'].includes(s.board.preset?.id)) { void flush().then(() => request(base() + '/apply', { ops: [{ op: 'arrange' }] })).then(() => reloadBoard()).then(() => paint(true)).catch(report); return; }
+      if (takesOpen && (['shorts', 'drama'].includes(s.board.preset?.id) || !s.board.preset?.id)) { void flush().then(() => request(base() + '/apply', { ops: [{ op: 'arrange' }] })).then(() => reloadBoard()).then(() => paint(true)).catch(report); return; }
       return paint(true); }
     if (name.startsWith('drama-') && s.board?.drama) {
       if (name === 'drama-bible') { globalThis.location.hash = '#director/stories?story=' + encodeURIComponent(s.board.drama.storyId); return; }
