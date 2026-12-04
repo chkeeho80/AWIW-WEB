@@ -2345,7 +2345,10 @@ export async function createDirectorCanvas({ onActivity = () => {}, blenderHouse
       // Pictures first, then each character's pictures, in the order the prompt names them.
       const limit = recipe.maxReferenceImages || 9, scenes = pictures.slice(0, limit), cast = []; let room = limit - scenes.length;
       // (Several people: one picture each — three each, a back view among them, gave two men one face.)
-      // Someone whose card names a kept scene outfit: who they are comes from one face picture, what they wear from the outfit's picture.
+      // Someone whose card names a kept scene outfit: what they wear comes from the outfit's picture. Who they are came from ONE face picture
+      // until 2026-12-04: a man alone holding his phone up then came out as someone else in eight takes (0.36 to 0.45), and as himself in
+      // two takes of the same cut with three of his pictures (0.56 and 0.61) — one picture loses to what the engine has learnt of a scene
+      // it knows well. So one person alone is given three pictures, clothes wired or not. (Two people still get one each: not tried again.)
       // (Clothes told only in words came out different in every cut: a logo on a plain jacket, trousers of another colour, 2026-12-01.)
       const wholeBody = /fullbody|bodyFront|bodyBack/i.test(String(node.view || ''));
       for (const person of people) {
@@ -2353,7 +2356,7 @@ export async function createDirectorCanvas({ onActivity = () => {}, blenderHouse
         // (A clothes picture wired into the character card comes before a kept outfit named on it: a picture of the clothes alone, nobody in them.)
         const thing = room >= 2 ? (person.wears || [])[0] : null;
         const dress = thing ? { ...thing, thing: true, ...(wholeBody ? {} : { upper: true }) } : outfit?.assetId ? { kind: 'image', assetId: outfit.assetId, key: outfit.assetId, ...(wholeBody ? {} : { upper: true }) } : null;
-        const take = person.pictures.slice(0, Math.max(0, Math.min(room - (dress ? 1 : 0), dress || people.length > 1 ? 1 : 3)));
+        const take = person.pictures.slice(0, Math.max(0, Math.min(room - (dress ? 1 : 0), people.length > 1 ? 1 : 3)));
         if (take.length) { cast.push({ name: person.name, pictures: take, wear: person.wear, ...(dress ? { dress } : {}) }); room -= take.length + (dress ? 1 : 0); } }
       const referenceSourceIds = []; for (const item of scenes) referenceSourceIds.push(await forVideo(board, item));
       for (const person of cast) { for (const item of person.pictures) referenceSourceIds.push(await forVideo(board, item)); if (person.dress) referenceSourceIds.push(await forOutfit(board, person.dress)); }
