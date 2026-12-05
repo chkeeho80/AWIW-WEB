@@ -637,7 +637,19 @@ export function arrangeCanvasShorts(board) {
   // approved with it stay approved.)
   const placed = new Set((board.groups || []).find(group => /^(?:장소|Places)$/.test(group.name || ''))?.nodeIds || []);
   for (const { group, ids } of fresh) if (board.groups.includes(group) && group.approved && group.nodeIds.every(id => ids.includes(id)) && ids.every(id => group.nodeIds.includes(id) || aside.has(id) || placed.has(id) || board.results?.[id]?.earlier === true)) group.approved = { ...group.approved, key: canvasGroupKey(board, group) };
+  // A group the arranging made out of cards that were ALL approved as they are (the places approved in "생성된 장소" become the group
+  // "장소" once the first cut is laid) is approved with them: the person was asked to approve the same pictures a second time.
+  const passed = new Map(fresh.flatMap(({ group, ids }) => ids.map(id => [id, group.approved.at])));
+  for (const group of board.groups || []) if (!group.approved && group.nodeIds.length && !ASIDE_GROUP.test(group.name || '') && group.nodeIds.every(id => passed.has(id)) && !group.nodeIds.every(id => board.results?.[id]?.earlier === true))
+    group.approved = { key: canvasGroupKey(board, group), at: passed.get(group.nodeIds[0]) };
 }
+// What only shows an approved picture again — the same picture made larger, a part cut out of it — joins an approved group without
+// asking for the approval again: a place approved twice already waited a third time for its own sharper copy.
+const canvasOnlyDerived = (before, next, group) => { const was = (before.groups || []).find(row => row.id && row.id === group.id); if (!was?.approved || was.approved.key !== canvasGroupKey(before, was)) return false;
+  const added = group.nodeIds.filter(id => !was.nodeIds.includes(id)); if (!added.length || !was.nodeIds.every(id => group.nodeIds.includes(id)) || canvasGroupKey(next, { nodeIds: was.nodeIds }) !== was.approved.key) return false;
+  const members = was.nodeIds.map(id => next.nodes.find(row => row.id === id)).filter(Boolean);
+  return added.every(id => { const node = next.nodes.find(row => row.id === id); if (node?.kind !== 'image' || (node.prompt || '').trim()) return false;
+    return /· (?:선명하게|sharper)$/.test(node.title || '') && members.some(row => row.title && (node.title || '').startsWith(row.title + ' ·')) || Boolean(canvasCutBox(node.cut)) && next.wires.some(wire => wire.to === id && group.nodeIds.includes(wire.from)); }); };
 function arrangeShorts(board) {
   const earlier = node => board.results?.[node.id]?.earlier === true, gap = 40;
   // What was set aside is no part of the short: it is left out of everything below and stood at the far side at the end.
@@ -1007,7 +1019,7 @@ export async function createDirectorCanvas({ onActivity = () => {}, blenderHouse
   // change to the canvas: it keeps its "last changed", so opening one does not move it to the top of the list.)
   const canonical = value => JSON.stringify(value, (key, item) => item && typeof item === 'object' && !Array.isArray(item) ? Object.fromEntries(Object.entries(item).filter(([, part]) => part !== undefined).sort(([x], [y]) => x.localeCompare(y))) : item);
   const sameBut = (one, two) => canonical({ ...one, revision: 0, updatedAt: '', layoutRevision: 0, nodes: one.nodes.map(({ mh, ...node }) => node) }) === canonical({ ...two, revision: 0, updatedAt: '', layoutRevision: 0, nodes: two.nodes.map(({ mh, ...node }) => node) });
-  const update = (id, change) => { const run = (locks.get(id) || Promise.resolve()).catch(() => {}).then(async () => { const before = owned(id), next = clone(before); await change(next); canvasFaceSmall(next); nameEarlierTakes(next); for (const group of [...(next.groups || []), ...Object.values(plain(next.stages) ? next.stages : {}).map(approved => ({ nodeIds: approved.nodeIds || [], approved }))]) if (group.approved) { if (group.approved.key === canvasGroupKey(next, group)) delete group.approved.changed; else group.approved.changed = true; } next.revision += 1; next.updatedAt = change.quiet === true || sameBut(before, next) ? before.updatedAt : stamp(); await persist(next); boards.set(id, next); if (next.story) sceneJoined(next); return next; });
+  const update = (id, change) => { const run = (locks.get(id) || Promise.resolve()).catch(() => {}).then(async () => { const before = owned(id), next = clone(before); await change(next); canvasFaceSmall(next); nameEarlierTakes(next); for (const group of [...(next.groups || []), ...Object.values(plain(next.stages) ? next.stages : {}).map(approved => ({ nodeIds: approved.nodeIds || [], approved }))]) if (group.approved) { if (group.approved.key !== canvasGroupKey(next, group) && canvasOnlyDerived(before, next, group)) group.approved.key = canvasGroupKey(next, group); if (group.approved.key === canvasGroupKey(next, group)) delete group.approved.changed; else group.approved.changed = true; } next.revision += 1; next.updatedAt = change.quiet === true || sameBut(before, next) ? before.updatedAt : stamp(); await persist(next); boards.set(id, next); if (next.story) sceneJoined(next); return next; });
     locks.set(id, run); return run; };
   // Scene production (scene-production.mjs): a scene made by code from its approved direction, its cuts filling a canvas of
   // its own — the cards, the first pictures of close inserts and the joining are the canvas's.
