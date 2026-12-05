@@ -107,6 +107,8 @@ const ANSWER = [
   '  {"op":"add","kind":"image","ref":"name","assetId":"a library item you found or the person chose"}   (kind as the item says: image, video or audio; such a card takes nothing in)',
   '  {"op":"wire","from":"card id or ref","to":"card id or ref"}   {"op":"unwire","from":"card id","to":"card id"}',
   '  {"op":"take","id":"card id of an earlier take"}   (a card marked "earlierTake" and the card it was a take of change places in what they made; for when the earlier take is the better one. What was made from that card — a joined video — is then made again.)',
+  '  {"op":"larger","id":"card id of a picture that is made","ref":"name"}   (that picture made sharper and twice as large by the upscale model, as a NEW picture card beside it — it takes about a minute and is there at once, nothing to "make"; later steps point at it by its ref. For a part cut small out of a picture, or a moment taken out of a video, before a video is made from it.)',
+  '  {"op":"frame","id":"card id of a video that is made","at":5.8,"ref":"name"}   (the moment at that second of the video, as a NEW picture card beside it; there at once)',
   '  {"op":"unapprove","group":"the group\'s name"}   (only when the PERSON asks to take an approval back — "I pressed approve by mistake": that stage waits for approval again; nothing made is touched or made again)',
   '  {"op":"aside","cut":"C3"}   (a short only: a cut that is given up — its cards, montage shots and takes — is folded away at the side, out of the short; see "Giving a cut up")',
   '  {"op":"set","id":"card id or ref","fields":{"title":"…","text":"…","prompt":"…","x":0,"y":0}}   {"op":"remove","id":"card id"}',
@@ -257,6 +259,9 @@ export function guardCanvasAiSteps(answer, { board, picked = [], characters = []
     // (Cutting a wire loses nothing — both cards stay as they are — so while directing it is part of the work: a shot is re-wired to start from what was really made before it.)
     else if (step.op === 'unwire' && card(step.from) && card(step.to)) { ops.push({ op: 'unwire', from: step.from, to: step.to }); if (!directing) risky.push({ op: 'unwire', from: title(step.from), to: title(step.to) }); }
     else if (step.op === 'tone' && card(step.id) && card(step.like)) { changed.push({ id: step.id, was: { tone: null } }); ops.push({ op: 'tone', id: step.id, like: step.like, ...(step.at === 'first' ? { at: 'first' } : {}), ...(Number.isFinite(step.strength) ? { strength: step.strength } : {}), ...(step.mode === 'full' ? { mode: 'full' } : {}) }); }
+    // (What the person can do on a card by hand — make a picture sharper, take a moment out of a video — the AI can do too; the new card takes the step's ref.)
+    else if (step.op === 'larger' && card(step.id)?.kind === 'image' && board.results?.[step.id]?.status !== 'running') named({ op: 'larger', id: step.id }, step);
+    else if (step.op === 'frame' && card(step.id)?.kind === 'video' && Number.isFinite(Number(step.at)) && Number(step.at) >= 0) named({ op: 'frame', id: step.id, at: Number(step.at) }, step);
     else if (step.op === 'take' && card(step.id)) ops.push({ op: 'take', id: step.id, ...(typeof step.into === 'string' && card(step.into) ? { into: step.into } : {}) });
     else if (step.op === 'unapprove' && typeof step.group === 'string' && board.groups?.some(row => row.id === step.group || row.name === step.group.trim())) ops.push({ op: 'unapprove', group: step.group.trim() });
     else if (step.op === 'aside' && typeof step.cut === 'string' && /^C?\d{1,3}[a-z]?$/i.test(step.cut.trim())) ops.push({ op: 'aside', cut: step.cut.trim() });
@@ -274,7 +279,7 @@ export function guardCanvasAiSteps(answer, { board, picked = [], characters = []
       ops.push({ op: 'edit', id: step.id, field, find: step.find, put: step.put });
     } // (A group of one card is a group too: the layout makes them — a single saved place — and the AI asking for one was left out.)
     else if (step.op === 'group' && Array.isArray(step.ids) && step.ids.filter(known).length >= 1) ops.push({ op: 'group', name: short(step.name, 120), ids: step.ids.filter(known) });
-    else leave(step, step.op === 'group' ? 'emptyGroup' : ['set', 'edit', 'take', 'remove', 'line', 'wire', 'unwire'].includes(step.op) ? 'unknownCard' : 'unknown');
+    else leave(step, step.op === 'group' ? 'emptyGroup' : ['set', 'edit', 'take', 'remove', 'line', 'wire', 'unwire', 'larger', 'frame'].includes(step.op) ? 'unknownCard' : 'unknown');
   }
   // What was found on looking at made cards is written onto them before anything is made again.
   // A look that passes a picture whose face score is under its drifted bar does not stand: the score is what was measured,
