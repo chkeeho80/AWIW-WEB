@@ -110,6 +110,7 @@ const ANSWER = [
   '  {"op":"larger","id":"card id of a picture that is made","ref":"name"}   (that picture made sharper and twice as large by the upscale model, as a NEW picture card beside it — it takes about a minute and is there at once, nothing to "make"; later steps point at it by its ref. For a part cut small out of a picture, or a moment taken out of a video, before a video is made from it.)',
   '  {"op":"frame","id":"card id of a video that is made","at":5.8,"ref":"name"}   (the moment at that second of the video, as a NEW picture card beside it; there at once)',
   '  {"op":"unapprove","group":"the group\'s name"}   (only when the PERSON asks to take an approval back — "I pressed approve by mistake": that stage waits for approval again; nothing made is touched or made again)',
+  '  {"op":"aside","id":"…"}   (ONE picture, video or sound that is not used after all — a picture made an earlier way, a trial: it is folded away at the side with what it held before, kept, out of every stage. Use this, never a new title such as "보류 · …": a card only retitled stays where it is and counts as part of its stage)',
   '  {"op":"aside","cut":"C3"}   (a short only: a cut that is given up — its cards, montage shots and takes — is folded away at the side, out of the short; see "Giving a cut up")',
   '  {"op":"set","id":"card id or ref","fields":{"title":"…","text":"…","prompt":"…","x":0,"y":0}}   {"op":"remove","id":"card id"}',
   '  {"op":"edit","id":"card id","find":"words copied exactly from the card, standing there once","put":"what stands there instead"} (optional "field":"prompt"; the text otherwise). A long card (the cut list, the shot plan, the script) is changed with "edit", only where it changes — never by "set" of its whole text, which loses what you were not shown. When a cut is told another way, its line ends with why, in brackets in the person\'s language (e.g. "(바뀜: 두 사람 얼굴이 두 번 맞지 않아 어깨 너머로)").',
@@ -264,6 +265,7 @@ export function guardCanvasAiSteps(answer, { board, picked = [], characters = []
     else if (step.op === 'frame' && card(step.id)?.kind === 'video' && Number.isFinite(Number(step.at)) && Number(step.at) >= 0) named({ op: 'frame', id: step.id, at: Number(step.at) }, step);
     else if (step.op === 'take' && card(step.id)) ops.push({ op: 'take', id: step.id, ...(typeof step.into === 'string' && card(step.into) ? { into: step.into } : {}) });
     else if (step.op === 'unapprove' && typeof step.group === 'string' && board.groups?.some(row => row.id === step.group || row.name === step.group.trim())) ops.push({ op: 'unapprove', group: step.group.trim() });
+    else if (step.op === 'aside' && card(step.id) && ['image', 'video', 'audio'].includes(card(step.id).kind) && board.results?.[step.id]?.status !== 'running') ops.push({ op: 'aside', id: step.id });
     else if (step.op === 'aside' && typeof step.cut === 'string' && /^C?\d{1,3}[a-z]?$/i.test(step.cut.trim())) ops.push({ op: 'aside', cut: step.cut.trim() });
     else if (step.op === 'line' && card(step.id) && Number.isInteger(step.index) && Number.isFinite(step.from) && Number.isFinite(step.to)) ops.push({ op: 'line', id: step.id, index: step.index, from: step.from, to: step.to });
     // (A card this same request put down is the AI's own draft: taking it away again takes nothing from the person.)
@@ -663,6 +665,11 @@ export function createCanvasAsks({ ai, owned, update, apply, run, keepOwn = null
       entry.made.push(...queued.filter(key => !entry.made.includes(key))); entry.rounds = round + 1;
       // Cards that are there and are only to be looked at are shown with what was just made.
       for (const key of plan.see || []) if (!queued.includes(key)) queued.push(key);
+      // A moment taken out of a video, a part of one, a picture made larger: it is there at once, and it was taken to be looked at —
+      // it is shown like anything made, named or not. (Two moments were taken from a cut to see where the person lay, nothing was
+      // named to make, and the request ended with "named no card to make".)
+      if (answer.watch && plan.ops.some(op => ['frame', 'clip', 'larger'].includes(op.op))) { entry.shown = entry.shown || [];
+        for (const nodeId of done.added) { const node = owned(id).nodes.find(row => row.id === nodeId); if (typeof nodeId === 'string' && node && ['image', 'video'].includes(node.kind) && !(node.prompt || '').trim() && node.fileId && !entry.shown.includes(nodeId) && !queued.includes(nodeId)) { queued.push(nodeId); entry.shown.push(nodeId); } } }
       // An answer that means to go on (it watches what it makes) but started nothing ends the request: say so, and why — what it
       // named could not be made — instead of leaving its words ("making the next picture now") as if something were running.
       // The same Set studio action asked three times running is a loop, not work: it stops and says so.

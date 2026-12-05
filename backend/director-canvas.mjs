@@ -1397,6 +1397,15 @@ export async function createDirectorCanvas({ onActivity = () => {}, blenderHouse
         // aside, taken out of what they went into, and gathered in one folded group; arranging then stands them at the side.
         // An approval taken back (pressed by mistake): the stage waits for approval again; what was made stays as it is.
         else if (op.op === 'unapprove') { const group = (next.groups || []).find(row => row.id === op.group || row.name === op.group); if (!group) throw step(index, `there is no group "${op.group}".`); delete group.approved; }
+        // One card set aside (a picture that is not used after all, an earlier way of making a cut): it and what it held before go to the
+        // group at the side, its wires to what is still used are cut, and it is no longer part of any stage. There was no step for this,
+        // so cards were retitled "보류 · …" where they stood — and the arranging put them among the places, which then waited to be approved again.
+        else if (op.op === 'aside' && op.id) { const node = find(index, op.id), gone = take => next.results[take.id]?.earlier === true, ids = new Set([node.id]);
+          for (const take of next.nodes) if (gone(take) && take.kind === node.kind && Math.abs(take.x - node.x) < 3 && take.y > node.y && (take.title || '').startsWith((node.title || '') + ' ·')) ids.add(take.id);
+          next.wires = next.wires.filter(wire => !(ids.has(wire.from) && !ids.has(wire.to))); const korean = /[\uac00-\ud7a3]/.test(node.title || '') || next.nodes.some(row => /[\uac00-\ud7a3]/.test(row.title || ''));
+          if (!/^\s*\((?:보류|set aside)\)/i.test(node.title || '')) node.title = words(`${korean ? '(보류)' : '(set aside)'} ${node.title}`, 120);
+          next.groups = next.groups || []; let group = next.groups.find(item => ASIDE_GROUP.test(item.name || '')); if (!group) { group = { id: randomUUID(), name: korean ? '보류' : 'Set aside', nodeIds: [] }; next.groups.push(group); }
+          group.nodeIds = [...new Set([...group.nodeIds, ...ids])]; group.folded = true; for (const other of next.groups) if (other !== group) other.nodeIds = other.nodeIds.filter(key => !ids.has(key)); }
         else if (op.op === 'aside') { const cut = String(op.cut || '').replace(/^C/i, '').toLowerCase(), gone = node => next.results[node.id]?.earlier === true;
           const cards = next.nodes.filter(node => !gone(node) && ['image', 'video'].includes(node.kind) && (shortsCut(node.title)?.id === cut || shortsShot(node.title)?.cut === cut));
           if (!cards.length) throw step(index, 'there is no cut ' + op.cut + ' to set aside.');
