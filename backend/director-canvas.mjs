@@ -1012,7 +1012,10 @@ export async function createDirectorCanvas({ onActivity = () => {}, blenderHouse
       if (!Number.isInteger(board.layoutRevision)) board.layoutRevision = 1;
       boards.set(board.id, board); } } catch {} }
   const owned = id => { const board = ID.test(id || '') && boards.get(id); if (!board) throw fail(404, 'This canvas was not found.'); return board; };
-  const persist = async board => { const file = join(boardRoot, board.id + '.json'), temp = file + '.' + randomUUID() + '.tmp'; await writeFile(temp, JSON.stringify(board), { mode: 0o600 }); await rename(temp, file); };
+  const persist = async board => { const file = join(boardRoot, board.id + '.json'), temp = file + '.' + randomUUID() + '.tmp'; await writeFile(temp, JSON.stringify(board), { mode: 0o600 });
+    // (On Windows the rename is refused for an instant while anything else has the board's file open — a backup, a virus scan, a tool
+    // reading it: a card that had just been made was marked failed with "EPERM … rename". It is tried again for a second.)
+    for (let tries = 0; ; tries += 1) { try { await rename(temp, file); return; } catch (error) { if (tries >= 20 || !['EPERM', 'EBUSY', 'EACCES'].includes(error?.code)) throw error; await new Promise(done => setTimeout(done, 50)); } } };
   // One change at a time per canvas.
   const born = Date.now();
   // (A save that only writes down how tall the cards stood on the screen — done by itself when a canvas is opened — is not a
