@@ -736,8 +736,14 @@ function arrangeShorts(board) {
   // before (folded away unless the person shows earlier takes) below them.
   // A cut's picture is as wide as its video: a narrow one above a wide one read as something else, not the picture the cut starts on.
   for (const row of order) { const wideVideo = Math.max(0, ...row.cards.filter(node => node.kind === 'video').map(node => node.w || 0)); if (wideVideo) for (const node of row.cards) if (node.kind === 'image' && (node.w || 0) < wideVideo) node.w = wideVideo; }
-  const pictureRow = Math.max(0, ...order.map(row => row.cards.filter(node => node.kind === 'image').reduce((sum, node) => sum + tall(node) + gap, 0)));
-  for (const row of order) { const cards = row.cards.sort((a, b) => (a.kind === b.kind ? a.y - b.y : a.kind === 'image' ? -1 : 1)), held = cards.map(node => takes(node)); let at = top;
+  // A picture that is only a step toward the picture a cut starts on (a moment taken out, a nearer part cut from it, the same made
+  // sharper — wired into another picture, or into nothing, while another picture of the cut does go into its video) stands BELOW the
+  // cut's video, not above it: sixteen such steps in one column pushed every cut's video ten thousand pixels down, 2026-12-06.
+  const intoVideo = node => (board.wires || []).some(wire => wire.from === node.id && board.nodes.some(row => row.id === wire.to && row.kind === 'video' && !earlier(row)));
+  const stepOf = row => { const pictures = row.cards.filter(node => node.kind === 'image'); return pictures.some(intoVideo) ? new Set(pictures.filter(node => !intoVideo(node)).map(node => node.id)) : new Set(); };
+  const steps = new Map(order.map(row => [row, stepOf(row)])), columnRank = (row, node) => node.kind === 'video' ? 1 : steps.get(row).has(node.id) ? 2 : 0;
+  const pictureRow = Math.max(0, ...order.map(row => row.cards.filter(node => node.kind === 'image' && !steps.get(row).has(node.id)).reduce((sum, node) => sum + tall(node) + gap, 0)));
+  for (const row of order) { const cards = row.cards.sort((a, b) => columnRank(row, a) - columnRank(row, b) || a.y - b.y), held = cards.map(node => takes(node)); let at = top;
     // A cut told as a montage has no picture: its one joining card stands in the middle of the column (between the top of
     // the pictures and the bottom of the videos), so the column reads as one piece rather than a card left at the bottom.
     const montageCut = !cards.some(node => node.kind === 'image') && cards.every(node => node.mode === 'join');
