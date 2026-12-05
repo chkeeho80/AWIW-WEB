@@ -12,7 +12,7 @@ import { deflateSync } from 'node:zlib';
 import { filmShotFrames } from './film-plan.mjs';
 import { createCanvasAsks, canvasBehind, canvasAiChoice } from './director-canvas-ai.mjs';
 import { shortsCut, shortsShot, shortsAside, canvasSceneLike } from './director-canvas-presets.mjs';
-import { joinClips, blendedStart, probeClip, speechSpan, dialogueCaptions, clipLevel, levelGains, frameTone, toneMatch, toned, cutMatch, loudness, SOUND_LOUDNESS } from './director-canvas-join.mjs';
+import { joinClips, blendedStart, probeClip, speechSpan, dialogueCaptions, clipLevel, levelGains, frameTone, samePicture, toneMatch, toned, cutMatch, loudness, SOUND_LOUDNESS } from './director-canvas-join.mjs';
 import { CANVAS_SYMPTOMS, CANVAS_LESSONS_SEED } from './director-canvas-symptoms.mjs';
 import { createCanvasCasting, cleanCastBrief, CAST_VIEW } from './director-canvas-cast.mjs';
 import { measureSong, layoutSong } from './director-canvas-song.mjs';
@@ -2320,14 +2320,22 @@ export async function createDirectorCanvas({ onActivity = () => {}, blenderHouse
       // (It is held against the clip before a moment AFTER its start: its very first frames still have the colours of the frame it
       // was given, and only then settle into its own — matched on the first frame, the rest of the clip stayed off.)
       const tones = clips.map(() => null);
-      if (!pieces) { let shown = null;
+      if (!pieces) { let shown = null, last = null;
         for (const [index, path] of clips.entries()) { const info = await probeClip(ffmpegPath, path, { signal: job.controller.signal }), fps = info.fps >= 1 && info.fps <= 120 ? info.fps : 24, lead = Math.min((Number(request.leads?.[index]) || 0) / fps, Math.max(0, info.seconds - 0.2)), kept = Number(request.keeps?.[index]), ends = lead + (kept > 0 ? Math.min(info.seconds - lead, kept) : info.seconds - lead);
           // (A cut not carried on is brought part of the way across the cut: see cutMatch.)
           if (shown) { const first = await frameTone(ffmpegPath, path, Math.min(lead + 0.45, Math.max(lead, ends - 0.2)), { signal: job.controller.signal }); // (Not a cut drawn from people's pictures, nor the cut after one: such cuts are other views — a face close, then two people — and
           // their colours differ because what is in them differs. Brought to each other they changed colour: cuts four to six of a
           // scene went off though each was right by itself, 2026-12-02. Cuts that begin on pictures of one view are matched as before.)
-          tones[index] = request.carries?.[index] ? toneMatch(shown, first) : request.drawns?.[index] || request.drawns?.[index - 1] ? null : cutMatch(shown, first); }
-          shown = toned(await frameTone(ffmpegPath, path, Math.max(0, ends - 0.12), { signal: job.controller.signal }), tones[index]); }
+          // (A clip also carries on when it begins on the very picture the clip before it ends on though no wire says so — a join
+            // card, or a clip begun on a frame cut from the one before: left as it was after clips brought to the first one's
+            // colours, it stepped back darker at the cut, 2026-12-06. And a clip carried on is eased into its colours over its
+            // first moment: see joinClips.)
+            const carried = request.carries?.[index] || await samePicture(ffmpegPath, last.path, last.at, path, lead, { signal: job.controller.signal });
+            tones[index] = carried ? toneMatch(shown, first) : request.drawns?.[index] || request.drawns?.[index - 1] ? null : cutMatch(shown, first);
+            // (Eased from what takes its very first frame — the same picture as the last one shown — to that picture's colours:
+            // eased from the correction of the clip before, or from none, the first frame still stepped darker by 1.2 to 1.4.)
+            if (carried && tones[index]) { const begin = toneMatch(shown, await frameTone(ffmpegPath, path, lead, { signal: job.controller.signal })); if (begin) tones[index].from = begin; } }
+          shown = toned(await frameTone(ffmpegPath, path, Math.max(0, ends - 0.12), { signal: job.controller.signal }), tones[index]); last = { path, at: Math.max(0, ends - 0.12) }; }
  }
       const output = join(work, 'joined.mp4'), made = await joinClips({ ffmpegPath, clips, beds, output, gains, tones, seams: pieces, skips: pieces ? [] : request.leads || [], moves: pieces ? [] : request.moves || [], mutes: pieces ? [] : request.mutes || [], keeps: pieces ? [] : request.keeps || [], mix, talks: clips.map((_, index) => Boolean(request.spoken?.[index]?.length) && request.mutes?.[index] !== true), signal: job.controller.signal }).catch(error => { throw error?.name === 'AbortError' ? fail(499, 'Stopped.', 'canvas_stopped') : error; });
       // The lines said in the joined videos along the bottom, when the card asks for them (a join with no song to follow).

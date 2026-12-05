@@ -74,6 +74,18 @@ export function frameTone(ffmpegPath, path, seconds, { signal } = {}) {
       for (let channel = 0; channel < 3; channel += 1) for (let at = 0; at < count; at += 1) { const value = data[channel * count + at]; sum[channel] += value; square[channel] += value * value; }
       resolve({ mean: sum.map(value => value / count), spread: sum.map((value, channel) => Math.sqrt(Math.max(1e-6, square[channel] / count - (value / count) ** 2))) }); }); });
 }
+// Whether one moment of a clip and one moment of another are the same picture (a clip begun on the frame another ends on):
+// their brightness, held small, differs by little everywhere. False when either cannot be read.
+function framePlane(ffmpegPath, path, seconds, { signal } = {}) {
+  return new Promise(resolve => { let child; try { child = spawn(ffmpegPath, ['-hide_banner', '-nostdin', '-ss', Math.max(0, seconds).toFixed(3), '-i', path, '-frames:v', '1', '-vf', 'scale=32:32', '-f', 'rawvideo', '-pix_fmt', 'gray', '-'], { windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'], signal }); } catch { resolve(null); return; }
+    const chunks = []; child.stdout.on('data', chunk => chunks.push(chunk)); child.on('error', () => resolve(null));
+    child.on('close', () => { const data = Buffer.concat(chunks); resolve(data.length < 32 * 32 ? null : data.subarray(0, 32 * 32)); }); });
+}
+export async function samePicture(ffmpegPath, beforePath, beforeAt, path, at, { signal } = {}) {
+  const [before, first] = await Promise.all([framePlane(ffmpegPath, beforePath, beforeAt, { signal }), framePlane(ffmpegPath, path, at, { signal })]);
+  if (!before || !first) return false; let sum = 0; for (let index = 0; index < before.length; index += 1) sum += Math.abs(before[index] - first[index]);
+  return sum / before.length < 7;
+}
 // A clip that carries on from the clip before it shows the same moment at its start as that clip at its end — but not in
 // the same colours: a video model given a frame to begin on begins a little darker and harder than it, so every clip
 // carried on steps down. What takes the first moment of this clip to the colours of the last moment of the one before
@@ -173,7 +185,14 @@ export async function joinClips({ ffmpegPath, clips, beds = [], output, signal, 
   const even = value => Math.max(2, Math.round(value / 2) * 2), width = even(info[0].width), height = even(info[0].height), fps = info[0].fps >= 1 && info[0].fps <= 120 ? info[0].fps : 24, total = plays.reduce((sum, seconds) => sum + seconds, 0);
   const inputs = [], filters = [], parts = [];
   for (const [index, item] of info.entries()) { inputs.push('-i', clips[index]); const seconds = plays[index], lead = leads[index], cut = lead > 0 || seconds < item.seconds - 0.001, from = lead > 0 ? `start=${lead.toFixed(3)}:` : '';
-    const tone = tones[index], channel = at => `clip(val*${tone.gain[at]}+${tone.offset[at]}\\,0\\,255)`, colour = tone ? `format=yuv444p,lutyuv=y=${channel(0)}:u=${channel(1)}:v=${channel(2)},` : '';
+    // (A clip carried on is eased into its colours over its first half second, from what takes its first frame to the last one shown
+    // ("from"): its first frames are still the picture it was given, close to that picture's colours, and only then
+    // settle into its own — its whole correction laid on them too, the colours jumped at the cut and came back, 2026-12-06.
+    // The half added rounds: what the blend works out is cut down to a whole number, which took half a step off every plane.
+    // Worked out ten bits deep and rounded there too: eight deep, corrections a step or two apart did not ease, they flipped
+    // half way; and a correction cut down to a whole number took most of a step off the colour planes.)
+    const tone = tones[index], channel = (fix, at) => `clip(val*${fix.gain[at]}+${(fix.offset[at] * 4 + 0.5).toFixed(2)}\\,0\\,1023)`, lut = fix => `lutyuv=y=${channel(fix, 0)}:u=${channel(fix, 1)}:v=${channel(fix, 2)}`,
+      colour = !tone ? '' : 'from' in tone ? `format=yuv444p10le,split[e${index}a][e${index}b];[e${index}a]${tone.from ? lut(tone.from) : 'null'}[e${index}c];[e${index}b]${lut(tone)}[e${index}d];[e${index}c][e${index}d]blend=all_expr='A+(B-A)*min(1\\,T/0.5)+0.5',` : `format=yuv444p10le,${lut(tone)},`;
     filters.push(`[${index}:v]${cut ? `trim=${from}duration=${seconds.toFixed(3)},setpts=PTS-STARTPTS,` : ''}${colour}${cameraMove(moves[index], seconds, width, height, fps)}scale=${width}:${height}:force_original_aspect_ratio=decrease,pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1,fps=${fps},format=yuv420p[v${index}]`,
       mix ? '' : item.audio && mutes[index] !== true ? `[${index}:a]${cut ? `atrim=${from}duration=${seconds.toFixed(3)},asetpts=PTS-STARTPTS,` : ''}${Number.isFinite(gains[index]) && Math.abs(gains[index]) >= 0.5 ? `volume=${gains[index]}dB,` : ''}aresample=48000,aformat=channel_layouts=stereo,afade=t=in:d=0.03,afade=t=out:st=${Math.max(0, seconds - 0.03).toFixed(3)}:d=0.03[a${index}]`
         : `anullsrc=r=48000:cl=stereo,atrim=duration=${seconds.toFixed(3)}[a${index}]`);
