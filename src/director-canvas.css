@@ -483,6 +483,7 @@ audio.dc-audio { width:100%; height:36px; cursor:auto; }
 .dc-answer-text { width:100%; min-height:52px; resize:vertical; box-sizing:border-box; padding:8px 10px; border:1px solid var(--dc-line); border-radius:10px; background:color-mix(in srgb, var(--dc-ink) 4%, transparent); color:var(--dc-ink); font:inherit; font-size:12.5px; line-height:1.45; }
 .dc-answer-text:focus { outline:none; border-color:var(--dc-accent); }
 .dc-go-actions { display:flex; justify-content:flex-end; align-items:center; gap:6px; }
+.dc-go-actions.dc-look-row { justify-content:flex-start; flex-wrap:wrap; }
 .dc-go-actions .dc-go-ghost { background:transparent; border-color:var(--dc-line); color:var(--dc-soft); }
 .dc-ai-eta { margin:4px 0 0; padding:6px 9px; border-radius:9px; background:color-mix(in srgb, var(--dc-ink) 6%, transparent); color:var(--dc-soft); font-size:11.5px; line-height:1.45; }
 

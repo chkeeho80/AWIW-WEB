@@ -458,7 +458,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
           <div class="dc-vw-tool-row is-pair">${button('vw-in', tr('vwIn'), { value: node.id })}${button('vw-out', tr('vwOut'), { value: node.id })}</div>
           <p class="dc-vw-span" data-dc-vw-span>${esc(clipSpanText(node.id))}</p>
           <div class="dc-vw-tool-row">${button('vw-clip', tr('vwClip'), { value: node.id, off: !clipReady(node.id), title: tr('vwClipHint') })}</div></section>` : ''}
-        <div class="dc-vw-foot">${waits ? `${button('group-approve', tr('viewApprove', { name: group.name }), { value: group.id, cls: 'is-primary' })}<p class="dc-vw-hint">${esc(tr('viewApproveHint'))}</p>` : group?.approved && !group.approved.changed ? `<p class="dc-vw-hint is-ok">${esc(tr('viewApproved', { name: group.name }))}</p>` : ''}
+        <div class="dc-vw-foot">${looksNow().some(row => row.id === node.id) ? `${button('look-choose', tr('lookChooseCard'), { value: node.id, cls: 'is-primary' })}<p class="dc-vw-hint">${esc(tr('lookChooseHint'))}</p>` : waits ? `${button('group-approve', tr('viewApprove', { name: group.name }), { value: group.id, cls: 'is-primary' })}<p class="dc-vw-hint">${esc(tr('viewApproveHint'))}</p>` : group?.approved && !group.approved.changed ? `<p class="dc-vw-hint is-ok">${esc(tr('viewApproved', { name: group.name }))}</p>` : ''}
           <p class="dc-vw-keys">${esc(tr('viewKeys'))}</p></div></aside></div>`;
     box.querySelector('.dc-vw-close')?.focus({ preventScroll: true }); }
   function viewStep(by) { const node = byId(s.viewing); if (!node) return; const { rows } = viewGroup(node), at = rows.findIndex(row => row.id === node.id);
@@ -862,7 +862,9 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
       // A face taken from the picture it is made from shows as a chip too, and can be turned off (and on again) like any reference.
       + (() => { const cast = inheritedCast(node, true); if (cast.length !== 1) return ''; const off = node.inherit === false;
         return `<span class="dc-chip is-taken${off ? ' is-off' : ''}" title="${esc(tr(off ? 'castOff' : 'castTaken', { name: titleOf(cast[0]) }))}">${ICON.character}<button type="button" class="dc-chip-x" data-dc-action="inherit" data-value="${esc(node.id)}" title="${esc(tr(off ? 'castOn' : 'dropInput'))}" aria-label="${esc(tr(off ? 'castOn' : 'dropInput'))}">${off ? '↺' : '×'}</button></span>`; })();
-    const run = busy ? button('stop', tr('stop'), { icon: ICON.stop, cls: 'dc-run is-stop', value: node.id }) : button('run', tr(has ? 'again' : 'make'), { icon: ICON.run, cls: 'dc-run', value: node.id });
+    // (A look the place is offered in is chosen on its own card.)
+    const lookPick = !busy && looksNow().some(row => row.id === node.id) ? button('look-choose', tr('lookChooseCard'), { cls: 'dc-run dc-look-pick', value: node.id, title: tr('lookChooseHint') }) : '';
+    const run = lookPick + (busy ? button('stop', tr('stop'), { icon: ICON.stop, cls: 'dc-run is-stop', value: node.id }) : button('run', tr(has ? 'again' : 'make'), { icon: ICON.run, cls: 'dc-run', value: node.id }));
     const failed = value?.status === 'failed' ? `<p class="dc-note is-bad">${esc(value.error || tr('failed'))}</p>` : '';
     // What a card made stays with the canvas and out of the general list in Assets. From the card it opens there, and can be listed there.
     const keptKey = value?.status === 'done' ? value.fileId || (value.promptId ? value.promptId + ':' + value.index : '') : '', keptHere = Boolean(keptKey && s.board.kept?.[keptKey]);
@@ -1087,7 +1089,17 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
   const layEta = item => { if (!item?.preset || !['thinking', 'checking', 'making'].includes(item.status)) return ''; const [min, max] = LAY_MINUTES[item.preset] || [4, 9], step = item.status === 'checking' ? 2 : item.status === 'making' ? 3 : 1;
     return `<p class="dc-ai-eta">${esc(tr('layEta', { min, max, step }))}</p>`; };
   // (The AI asked something: the answer is written right here, under the question — or Go on lets it choose.)
-  const continueRow = (item, kind) => { const asked = kind === 'ask', go = ['ask', 'go'].includes(kind);
+  // The looks a place is offered in ("… · 안 A / B / C"): while more than one stands on the canvas, made and not set aside, the person has
+  // not chosen yet. They choose with a button — on the card or in the corner box — or say in words what to draw instead; no button
+  // lets the AI choose for them.
+  function looksNow() { if (!s.board || s.board.preset?.id !== 'shorts' || s.asks.running.length) return [];
+    const rows = s.board.nodes.filter(node => node.kind === 'image' && /·\s*(?:안|look)\s*[A-Z]\s*$/i.test(node.title || '') && !/^\s*\((?:보류|set aside)\)/i.test(node.title || '') && result(node)?.status === 'done' && !result(node)?.earlier); return rows.length > 1 ? rows : []; }
+  const lookLetter = node => (/([A-Z])\s*$/i.exec(node.title || '')?.[1] || '?').toUpperCase();
+  async function chooseLook(node) { if (!node) return; if (s.viewing) { s.viewing = ''; paintViewer(); } const last = [...(s.asks?.items || [])].filter(row => row?.provider).sort((a, b) => String(a.at).localeCompare(String(b.at))).at(-1); await flush();
+    const data = await request(base() + '/ask', { text: tr('lookChooseAsk', { t: node.title || '' }), cardIds: [], provider: last?.provider || 'claude', ...(last?.model ? { model: last.model } : {}), ...(last?.reasoning ? { reasoning: last.reasoning } : {}) });
+    s.asks.running.push(data.ask); ai.key = ''; paint(); paintAsking(); paintPulse(); schedule(true); }
+  const continueRow = (item, kind) => { const asked = kind === 'ask', go = ['ask', 'go'].includes(kind), looks = looksNow();
+    if (looks.length) return `<div class="dc-go-on is-ask"><p class="dc-go-state">${esc(tr('lookChoose', { n: looks.length }))}</p><div class="dc-go-actions dc-look-row">${looks.map(node => button('look-choose', tr('lookChooseOne', { x: lookLetter(node) }), { value: node.id, cls: 'is-primary', title: node.title || '' })).join('')}</div><p class="dc-go-hint">${esc(tr('lookNoneHint'))}</p><textarea class="dc-answer-text" data-dc-answer rows="2" placeholder="${esc(tr('lookNonePlaceholder'))}"></textarea><div class="dc-go-actions">${button('ai-answer', tr('answerSend'), { value: item.id })}</div></div>`;
     return `<div class="dc-go-on${asked ? ' is-ask' : ''}"><p class="dc-go-state">${esc(tr('pause_' + kind))}</p>${asked ? `<p class="dc-go-hint">${esc(tr('continueAskedHint'))}</p><textarea class="dc-answer-text" data-dc-answer rows="2" placeholder="${esc(tr('answerPlaceholder'))}"></textarea>` : ''}`
       + (go ? `<div class="dc-go-actions">${asked ? button('ai-continue', tr('continueGo'), { value: item.id, cls: 'dc-go-ghost', title: tr('continueAskedHint') }) + button('ai-answer', tr('answerSend'), { value: item.id, cls: 'is-primary' }) : button('ai-continue', tr('continueGo'), { value: item.id, cls: 'is-primary', title: tr('continueHint') })}</div>` : '') + '</div>'; };
   async function answerAsk(item, box) { const area = box?.querySelector('[data-dc-answer]'), text = (area?.value || '').trim(); if (!item || !text) { area?.focus(); return; } await flush();
@@ -1403,6 +1415,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     if (name === 'pulse-fold') { const box0 = host.querySelector('[data-dc-pulse]'); if (box0?.classList.contains('is-tucked')) { pulseShownFor = [...s.picked][0] || ''; pulseFolded = false; } else pulseFolded = !pulseFolded; const box = host.querySelector('[data-dc-pulse]'); if (box) box.dataset.key = ''; paintPulse(); return place(); }
     if (name === 'ai-close') return closeAi();
     if (name === 'ai-send') return sendAsk();
+    if (name === 'look-choose') return chooseLook(byId(value));
     if (name === 'ai-answer') return answerAsk(s.asks.items.find(row => row.id === value), target.closest('[data-dc-pulse]'));
     if (name === 'ai-continue') return continueAsk(s.asks.items.find(row => row.id === value));
     if (name === 'ai-stop' || name === 'ai-go') { await request(base() + (name === 'ai-go' ? '/ask-go' : '/ask-stop'), { askId: value }); return schedule(true); }
