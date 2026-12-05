@@ -466,7 +466,9 @@ export function canvasViewFor(text) {
   const whole = /\b(full[- ]body|head to toe|whole (body|figure)|full figure|full length)\b/.test(said);
   if (/\b(naked|nude|unclothed|shower|bath(ing|tub)?|changing room|locker room|undress)/.test(said)) return behind ? 'bodyBack' : whole ? 'bodyFront' : 'bareFront';
   if (/\b(swim(suit|ming|wear| briefs| trunks)?|speedo|beach|pool|sauna|(gym|sport|running|athletic) shorts|in (his|her|their) shorts)\b/.test(said)) return behind ? 'fullbodyBack' : 'fullbody';
-  if (/\b(shirtless|bare[- ](chest|chested|torso|back|upper bod(y|ies))|topless|no shirt|abs\b|six[- ]pack)/.test(said)) return behind ? 'back' : 'bareFront';
+  // ("Bare above the waist, in thin navy shorts" matched none of these: the tiny man was drawn from the portrait alone and his body was
+  // made up — slight, no muscle — one cut after the video had shown him with the chest and stomach of his own pictures.)
+  if (/\b(shirtless|bare[- ](chest|chested|torso|back|upper bod(y|ies))|bare (above|to|from) the waist|(naked|stripped) to the waist|topless|no shirt|no top|without (a|his|her|their) (shirt|top)|(his|her|their) (shirt|top) (is )?off|abs\b|six[- ]pack)/.test(said)) return behind ? 'back' : 'bareFront';
   if (behind) return /\b(full[- ]body|head to toe|whole figure|full figure|walks? away)\b/.test(said) ? 'fullbodyBack' : 'back';
   // A face seen from the side is taken from the angle set at that turn (see faceFrom), never from the profile reference: that is
   // the whole body seen from the side, its face too small to take from (Leo put in from it came out another man, 0.31).
