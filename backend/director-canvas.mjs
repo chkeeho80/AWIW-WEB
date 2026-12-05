@@ -2043,7 +2043,12 @@ export async function createDirectorCanvas({ onActivity = () => {}, blenderHouse
     if (typeof job?.touch === 'string' && job.touch) { const taken = job?.touchFrom && board.results[job.touchFrom]?.status === 'done' ? board.results[job.touchFrom] : null;
       const base = taken ? { ...item(taken) } : request.pictures[0] || null;
       if (base) { const sharp = (await import('sharp')).default, bytes = base.buffer || (base.assetId ? await readAsset(base.assetId) : await bytesOf(live(), base)); if (!Buffer.isBuffer(bytes)) throw fail(409, 'The picture to put right could not be read.');
-        const meta = await sharp(bytes).metadata(), size = [meta.width, meta.height], heads = await headsIn({ buffer: bytes }), from = request.pictures.filter(row => row.key !== base.key)[0] || bodyRef(job.touch);
+        const meta = await sharp(bytes).metadata(), size = [meta.width, meta.height], heads = await headsIn({ buffer: bytes });
+        // The picture this card was MADE FROM (the first one wired in when it was made: a place changed in one thing) is not a picture
+        // of the thing to draw: given as "the second picture", the editor drew the whole desk again, small, inside the box of a mug.
+        const firstWired = board.wires.filter(wire => wire.to === node.id).map(wire => board.nodes.find(row => row.id === wire.from)).find(row => row?.kind === 'image' && canvasMedia(board, row)),
+          madeFrom = taken && firstWired && firstWired.prop !== true && (taken.inputs || []).includes(firstWired.id) ? canvasMedia(board, firstWired).key : '';
+        const from = request.pictures.filter(row => row.key !== base.key && row.key !== madeFrom)[0] || bodyRef(job.touch);
         const told = withCleanSkin(`Keep this picture exactly as it is: the place, the light, the colours, the framing, every person — their faces, hair, expressions, poses, hands and clothes. Change only this: ${calmSkin(job.touch)}${from?.body ? `\n\nThe body that is changed is made exactly like ${from.body}'s body in the second picture — the same build, shoulders, arms and muscle, the same skin; nothing bigger or more defined.` : from ? '\n\nWhat is changed is made exactly like the thing in the second picture — the same shape, colour and material, at the size the words say.' : ''} Nothing else changes.`);
         const helped = KOREAN.test(told) && typeof editAssist === 'function' ? await editAssist(env, { engine: editEngine, operation: 'modify', replacementPrompt: told }) : null;
         // Where it changes, when that was said ("touchAt": boxes over the picture): only those parts are given to be drawn again,
