@@ -7,7 +7,7 @@ import { FIRST_PICTURE_MODELS } from './first-picture.mjs';
 // an asset. Every result made here is remembered so Home's sky shows Home's
 // own results first, newest nearest.
 export const HOME_KINDS = Object.freeze(['image', ...HOME_MEDIA_KINDS]);
-const ACTIVE = ['downloading', 'preparing', 'generating', 'saving'];
+const ACTIVE = ['downloading', 'preparing', 'generating', 'saving', 'aligning'];
 const MODEL_IDS = [...FIRST_PICTURE_MODELS.map(item => item.id), ...Object.values(HOME_MEDIA_MODELS).flat().map(item => item.id)];
 
 // One answer from the app AI turns the sentence into everything Home needs.
@@ -19,7 +19,7 @@ export const HOME_SUGGESTION_SCHEMA = Object.freeze({ type: 'object', additional
 const KIND_RULES = {
   image: 'image: a still picture. prompt = one rich English paragraph (subject, setting, light, framing, style), no negative prompt, no model names. shape = what the picture wants.',
   video: 'video: a short clip with its own sound. prompt = one English paragraph that describes one continuous shot: who/what, the one visible action, setting, light, camera framing and movement, and the sound heard. seconds 5-8 (one beat; at most 10). shape landscape unless the idea is vertical/phone.',
-  music: 'music: a song or instrumental. prompt = English style tags: genre, mood, instruments, tempo, vocal type (e.g. "lo-fi hip hop, mellow, rhodes piano, vinyl crackle, 80 bpm, instrumental"). lyrics = full lyrics with [Verse]/[Chorus]/[Bridge] section titles in the language of the idea for a song, or empty for an instrumental. yue2 for sung songs, ace-step-1.5 for instrumentals/background music. seconds 60-150.',
+  music: 'music: a song or instrumental. prompt = English style tags: genre, mood, instruments, tempo, vocal type (e.g. "lo-fi hip hop, mellow, rhodes piano, vinyl crackle, 80 bpm, instrumental"). lyrics = full lyrics with [Verse]/[Chorus]/[Bridge] section titles in the language of the idea for a song, or empty for an instrumental. yue2 for sung songs, ace-step-1.5 for instrumentals/background music. seconds 60-150. A sung song must be long enough for every lyric line to be sung: YuE2 sings about one line every 9 seconds after a 15-20 second intro, so seconds = 20 + 9 x lines, at most 180; write fewer lines (8-16) rather than a longer song.',
   sfx: 'sfx: one sound effect or ambience (no music, no speech). prompt = a precise English description of the sound source, action, space and texture. seconds 2-10 for effects, up to 30 for ambience.',
   voice: 'voice: one spoken line. prompt = EXACTLY the words to say, in the language they should be spoken (keep quoted words verbatim; otherwise write the natural line the idea asks for). voice = a fitting speaker: sohee (Korean woman), ryan or aiden (English men), ono_anna (Japanese woman), vivian/serena (Chinese women), eric/dylan/uncle_fu (Chinese men); any speaker can speak any language. language = Korean, English, Japanese, Chinese or Auto. instruction = how to say it in English (emotion, pace, tone).',
 };
@@ -67,7 +67,8 @@ export function createHomeCreate({ dataDir, picture, media, ask, now = () => new
       view.result = made;
       if (!current.remembered) {
         current.remembered = true;
-        await remember({ assetId: made.assetId, kind: current.kind, idea: current.idea, model: current.model, createdAt: now().toISOString() });
+        await remember({ assetId: made.assetId, kind: current.kind, idea: current.idea, model: current.model, createdAt: now().toISOString(),
+          ...(made.lyrics ? { lyrics: made.lyrics } : {}) });
       }
     }
     return view;

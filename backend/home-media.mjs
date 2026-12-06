@@ -5,6 +5,9 @@ import { randomUUID } from 'node:crypto';
 // engine (Comfy video and music, the Voice runtime); the job downloads what the
 // chosen model is missing, makes the result in the background and saves it as
 // an asset, so it is kept even when nobody watches Home when it lands.
+// A song with lyrics then has its lyrics placed on the recording with the
+// app's local lyric aligner (the one music videos use), so Home can light each
+// word as it is sung; when that cannot be done the plain lyrics are kept.
 export const HOME_MEDIA_MODELS = Object.freeze({
   video: Object.freeze([
     Object.freeze({ id: 'minimax-h3', bundleId: 'minimax-h3', name: 'MiniMax H3', strengths: 'The best looking video with sound: people, motion, camera moves, 5-15 seconds.' }),
@@ -27,7 +30,7 @@ export const HOME_VOICES = Object.freeze([
   { id: 'ono_anna', gender: 'female', language: 'Japanese' }, { id: 'vivian', gender: 'female', language: 'Chinese' }, { id: 'serena', gender: 'female', language: 'Chinese' },
   { id: 'eric', gender: 'male', language: 'Chinese' }, { id: 'dylan', gender: 'male', language: 'Chinese' }, { id: 'uncle_fu', gender: 'male', language: 'Chinese' },
 ]);
-const ACTIVE = ['downloading', 'preparing', 'generating', 'saving'];
+const ACTIVE = ['downloading', 'preparing', 'generating', 'saving', 'aligning'];
 const DONE = ['complete', 'failed', 'canceled', 'cancelled', 'interrupted', 'error', 'unknown'];
 const fail = (statusCode, message, code) => Object.assign(new Error(message), { statusCode, code });
 const owned = status => status === 'verified' || status === 'present';
@@ -43,7 +46,34 @@ function videoFrames(recipe, seconds, fps) {
   return clamp(n * step + offset, frames.min || 1, frames.max || wanted);
 }
 
-export function createHomeMedia({ environment, modelHub, comfyRequest, voiceRequest, sleep = ms => new Promise(done => setTimeout(done, ms)) }) {
+// YuE2 sings about one lyric line every 9 seconds after an intro of 15-20
+// seconds (measured on a 120 s Home song that cut off mid-chorus because its
+// lyrics needed more time). Lyric alignment works up to 180 seconds.
+export const SUNG_SECONDS = Object.freeze({ intro: 20, perLine: 9, max: 180 });
+export const sungSeconds = lines => SUNG_SECONDS.intro + SUNG_SECONDS.perLine * lines;
+// The lyrics without their last sections, for a song that ended before them.
+function lyricsWithoutLastSections(text, drop) {
+  const blocks = []; let current = null;
+  for (const raw of String(text).split(/\r?\n/u)) {
+    const value = raw.trim(); if (!value) continue;
+    if (/^\[[^\]]{1,40}\]$/u.test(value) || !current) { current = []; blocks.push(current); }
+    current.push(value);
+  }
+  return blocks.length - drop < 1 ? '' : blocks.slice(0, blocks.length - drop).map(block => block.join('\n')).join('\n\n');
+}
+// Lyric lines with the section each one is sung in ([Verse], [Chorus] ...).
+export function plainLyricLines(text = '') {
+  const lines = []; let section = '';
+  for (const raw of String(text).split(/\r?\n/u)) {
+    const value = raw.trim(); if (!value) continue;
+    const tag = /^\[([^\]]{1,40})\]$/u.exec(value);
+    if (tag) { section = tag[1].trim().toUpperCase(); continue; }
+    lines.push({ text: value, section });
+  }
+  return lines;
+}
+
+export function createHomeMedia({ environment, modelHub, comfyRequest, voiceRequest, lyrics = null, audioDuration = null, sleep = ms => new Promise(done => setTimeout(done, ms)) }) {
   let job = null;
   const model = (kind, id) => (HOME_MEDIA_MODELS[kind] || []).find(item => item.id === id) || null;
   const seed = () => Math.floor(Math.random() * 2 ** 31);
@@ -179,6 +209,38 @@ export function createHomeMedia({ environment, modelHub, comfyRequest, voiceRequ
   }
   const makeMusic = current => makeComfy(current, 'music', { recipeId: current.model, style: current.prompt, lyrics: current.lyrics || '',
     maxDuration: current.seconds, seed: seed() });
+  // Each sung line gets its time, and each word in it the time it is sung.
+  // When the song ended before its last sections were sung, the aligner
+  // cannot place those lines; it is tried again without the last section,
+  // then up to three, so the lines that were sung still get their times.
+  async function timeLyrics(current, assetId) {
+    const text = current.lyrics.trim(), plain = plainLyricLines(text);
+    if (!lyrics || !audioDuration) return { text, lines: plain, timed: false };
+    current.status = 'aligning';
+    let note = '';
+    try {
+      const duration = await audioDuration(assetId);
+      for (let drop = 0; drop <= 3; drop++) {
+        const sung = drop ? lyricsWithoutLastSections(text, drop) : text;
+        if (!sung) break;
+        stopped(current);
+        try {
+          const aligned = await lyrics.align({ assetId, duration, text: sung, signal: current.controller.signal });
+          const lines = aligned.lines.map(line => ({ text: line.text, section: aligned.sections?.[line.section]?.label || '', start: line.start, end: line.end, words: [] }));
+          for (const word of aligned.words || []) {
+            const middle = (word.start + word.end) / 2;
+            const line = lines.find(row => middle >= row.start - .05 && middle <= row.end + .05) || lines.findLast(row => row.start <= middle) || lines[0];
+            line?.words.push({ text: word.text, start: word.start, end: word.end });
+          }
+          return { text, lines, timed: true, duration, ...(drop ? { unsung: plain.slice(lines.length) } : {}) };
+        } catch (error) {
+          note = String(error?.message || '').slice(0, 300);
+          if (error?.code === 'music-video-alignment-not-ready' || current.controller.signal.aborted) break;
+        }
+      }
+    } catch (error) { note = String(error?.message || '').slice(0, 300); }
+    return { text, lines: plain, timed: false, note };
+  }
   const makeSfx = current => makeComfy(current, 'music', { recipeId: 'stable-audio-3-sfx', style: current.prompt, maxDuration: current.seconds, seed: seed() });
 
   async function create({ kind, model: id, prompt, lyrics = '', shape = 'landscape', seconds, voice, language, instruction, name = 'Home' } = {}) {
@@ -189,6 +251,9 @@ export function createHomeMedia({ environment, modelHub, comfyRequest, voiceRequ
     const env = environment();
     if (kind !== 'voice' && !env) throw fail(409, 'The engine is not ready yet.', 'no-engine');
     const range = { video: [3, 15, 6], music: [10, 240, kind === 'music' && chosen.id === 'yue2' ? 150 : 90], sfx: [1, 30, 6], voice: [1, 60, 0] }[kind];
+    // A sung song gets time for every lyric line, within what the lyric aligner reads.
+    const sungLines = kind === 'music' && chosen.id === 'yue2' ? plainLyricLines(lyrics).length : 0;
+    if (sungLines) seconds = Math.min(SUNG_SECONDS.max, Math.max(Number(seconds) || range[2], sungSeconds(sungLines)));
     const current = job = { id: randomUUID(), kind, model: chosen.id, environmentId: env?.id || null, prompt: prompt.trim(), lyrics: String(lyrics || '').slice(0, 8000),
       shape: ['landscape', 'portrait', 'square'].includes(shape) ? shape : 'landscape', seconds: clamp(Number(seconds) || range[2], range[0], range[1]),
       voice: HOME_VOICES.some(item => item.id === voice) ? voice : 'sohee', language: typeof language === 'string' ? language.slice(0, 40) : 'Auto',
@@ -199,6 +264,7 @@ export function createHomeMedia({ environment, modelHub, comfyRequest, voiceRequ
         if (kind === 'voice') await readyVoice(current); else await downloadBundle(current, current.environmentId, chosen.bundleId);
         stopped(current);
         current.result = { kind, ...(await ({ video: makeVideo, music: makeMusic, sfx: makeSfx, voice: makeVoice })[kind](current)) };
+        if (kind === 'music' && current.lyrics.trim()) current.result.lyrics = await timeLyrics(current, current.result.assetId);
         current.status = 'complete';
       } catch (error) { current.status = error.code === 'stopped' ? 'stopped' : 'failed'; current.error = error.message; }
       finally { current.finishedAt = new Date().toISOString(); }

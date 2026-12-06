@@ -165,6 +165,19 @@ body[data-workspace=home] .global-task-status{display:none}
 .hc-wave-on{position:absolute;inset:0;clip-path:inset(0 calc(100% - var(--p,0%)) 0 0);transition:clip-path .25s linear}
 .hc-wave-on path{stroke:rgb(var(--a));stroke-width:2px;filter:drop-shadow(0 0 5px rgba(var(--a),.7))}
 .hc-said-line{margin:0;max-width:min(60vw,calc(760px*var(--hc-unit)));text-align:center;color:#ecebe8;font-size:calc(20px*var(--hc-unit));line-height:1.5}
+/* A song's lyrics under its player: the sung line in the middle fills in word by word. */
+.hc-lyrics{--a:var(--hc-acc,200,140,255);width:min(56vw,calc(820px*var(--hc-unit)));text-align:center;margin:calc(6px*var(--hc-unit)) 0 calc(4px*var(--hc-unit))}
+.hc-lyrics i{display:block;min-height:1.3em;font-style:normal;font-size:calc(11px*var(--hc-unit));letter-spacing:.16em;color:rgba(var(--a),.75)}
+.hc-lyrics p{margin:0;line-height:1.45;min-height:1.45em}
+.hc-lyrics .is-prev,.hc-lyrics .is-next{font-size:calc(15px*var(--hc-unit));color:rgba(236,235,232,.3)}
+.hc-lyrics .is-now{font-size:calc(24px*var(--hc-unit));color:rgba(236,235,232,.55);margin:calc(4px*var(--hc-unit)) 0}
+.hc-lyrics .is-now span{background:linear-gradient(90deg,rgb(var(--a)) var(--f,0%),rgba(236,235,232,.55) var(--f,0%));-webkit-background-clip:text;background-clip:text;color:transparent;text-shadow:none}
+.hc-lyrics.is-moved p{animation:hc-ly-in .45s cubic-bezier(.2,.8,.2,1)}
+@keyframes hc-ly-in{from{transform:translateY(.6em);opacity:.2}to{transform:none;opacity:1}}
+.hc-lyrics.is-plain{max-height:calc(190px*var(--hc-unit));overflow:auto;scrollbar-width:thin}
+.hc-lyrics.is-plain p{font-size:calc(15px*var(--hc-unit));color:rgba(236,235,232,.75)}
+.hc-lyrics.is-plain i{margin-top:calc(10px*var(--hc-unit))}
+.hc-card .hc-lyrics{width:100%}
 /* A sound in the sky is drawn on the canvas as a ribbon; this is its hit area. */
 .hc-rib{display:block;width:calc(210px*var(--hc-unit));height:calc(120px*var(--hc-unit))}
 .hc-it:hover .hc-cap,.hc-it:focus-visible .hc-cap{opacity:1}

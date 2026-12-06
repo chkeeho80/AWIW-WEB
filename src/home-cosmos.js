@@ -12,7 +12,7 @@ registerMessages('homeCosmos', {
   ask:'What shall we make?', field:'One sentence of what comes to mind', auto:'AI decides', image:'Picture', video:'Video', music:'Music', sfx:'Sound effect', voice:'Voice', soon:'Coming soon',
   thinking:'Thinking it through', thinkingWith:'{name} is thinking it through', picked:'{model} · {shape}', shape_square:'square', shape_portrait:'portrait', shape_landscape:'landscape',
   needs:'{model} is not on this PC yet. It needs about {gb} GB first.', downloadMake:'Download and make', useOwned:'Make with {model} instead', cancel:'Cancel',
-  downloading:'Downloading the model', loading:'Loading the model. The first time takes a minute or two.', generating:'Making it', saving:'Saving',
+  downloading:'Downloading the model', loading:'Loading the model. The first time takes a minute or two.', generating:'Making it', saving:'Saving', aligning:'Placing the lyrics on the song',
   failed:'It could not be made: {message}', noEngine:'The drawing engine is not ready yet.', stop:'Stop', stopped:'Stopped.', again:'Make another like it', openAsset:'Open in assets', close:'Close',
   today:'Today', yesterday:'Yesterday', fromAssets:'from assets', justNow:'Just now', listen:'Play', memory:'A forgotten memory', reason:'{reason}',
   needsNoSize:'{model} is not on this PC yet. Its files need to be downloaded first.', preparing:'Preparing the voice engine', seconds:'{n} s', play:'Play', pause:'Pause', audio:'Sound'
@@ -21,7 +21,7 @@ registerMessages('homeCosmos', {
   ask:'무엇을 만들어 볼까요?', field:'떠오르는 걸 한 문장으로', auto:'AI가 정하기', image:'그림', video:'영상', music:'음악', sfx:'효과음', voice:'목소리', soon:'곧 열려요',
   thinking:'생각하는 중', thinkingWith:'{name}가 생각하는 중', picked:'{model} · {shape}', shape_square:'정사각', shape_portrait:'세로', shape_landscape:'가로',
   needs:'{model}은 아직 이 PC에 없어요. 먼저 약 {gb} GB를 내려받아야 해요.', downloadMake:'내려받고 만들기', useOwned:'{model}로 만들기', cancel:'그만두기',
-  downloading:'모델 내려받는 중', loading:'모델을 불러오는 중이에요. 처음에는 1~2분쯤 걸려요.', generating:'만드는 중', saving:'저장하는 중',
+  downloading:'모델 내려받는 중', loading:'모델을 불러오는 중이에요. 처음에는 1~2분쯤 걸려요.', generating:'만드는 중', saving:'저장하는 중', aligning:'가사를 노래에 맞추는 중',
   failed:'만들지 못했어요: {message}', noEngine:'그림 엔진이 아직 준비되지 않았어요.', stop:'멈추기', stopped:'멈췄어요.', again:'비슷하게 하나 더', openAsset:'자산에서 보기', close:'닫기',
   today:'오늘', yesterday:'어제', fromAssets:'자산에서', justNow:'방금', listen:'듣기', memory:'잊고 있던 기억', reason:'{reason}',
   needsNoSize:'{model}은 아직 이 PC에 없어요. 먼저 파일을 내려받아야 해요.', preparing:'목소리 엔진 준비 중', seconds:'{n}초', play:'재생', pause:'멈춤', audio:'소리'
@@ -31,7 +31,7 @@ const tr=(key,vars)=>t('homeCosmos.'+key,vars);
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const KINDS=[['auto',true],['image',true],['video',true],['music',true],['sfx',true],['voice',true]];
 const MODEL_NAMES={'z-image-turbo':'Z-Image Turbo',krea2:'Krea 2','moss-image':'MOSS-Image','minimax-h3':'MiniMax H3',ltx23:'LTX 2.3',yue2:'YuE2','ace-step-1.5':'ACE-Step 1.5','stable-audio-3-sfx':'Stable Audio 3','qwen3-tts-custom-voice':'Qwen3-TTS'};
-const ACTIVE=['downloading','preparing','generating','saving'];
+const ACTIVE=['downloading','preparing','generating','saving','aligning'];
 const SOUNDS=['audio','music','sfx','voice'];
 const isSound=kind=>SOUNDS.includes(kind);
 // Each kind spins its own galaxy colours. "AI decides" starts in plain
@@ -145,7 +145,7 @@ export function createHomeCosmos({fetcher=(...args)=>fetch(...args),openMedia}={
   const gone=new Set((await Promise.all(older.map(row=>fetcher('/api/gallery/images/'+encodeURIComponent(row.assetId),{cache:'no-store'}).then(r=>r.status===404?row.assetId:'').catch(()=>'')))).filter(Boolean));
   const seen=new Set(),list=[];
   for(const row of home.items||[]){if(seen.has(row.assetId)||gone.has(row.assetId))continue;seen.add(row.assetId);const asset=known.get(row.assetId);if(asset&&asset.availability&&asset.availability!=='available')continue;
-   list.push({assetId:row.assetId,kind:kindOf(row),idea:row.idea||'',model:row.model||'',day:dayLabel(row.createdAt),fromHome:true,name:asset?.name||''});}
+   list.push({assetId:row.assetId,kind:kindOf(row),idea:row.idea||'',model:row.model||'',day:dayLabel(row.createdAt),fromHome:true,name:asset?.name||'',lyrics:row.lyrics||null});}
   for(const row of recent.items||[]){if(seen.has(row.id)||row.availability&&row.availability!=='available')continue;seen.add(row.id);list.push(rowEntry(row));}
   olderFrom=(recent.items||[]).length;olderDone=olderFrom<SKY_FILL;
   if(root)setItems(list);
@@ -321,7 +321,7 @@ export function createHomeCosmos({fetcher=(...args)=>fetch(...args),openMedia}={
     if(!galaxy){lift(job.idea||'');startGalaxy([[W/2,H*.13]],job.kind);busy=true;}
     const done=job.download?.totalBytes?Math.floor(job.download.completedBytes/job.download.totalBytes*100):null;
     const pct=job.progress?.percent!=null?Math.floor(job.progress.percent):null;
-    const text=job.status==='downloading'&&job.download?tr('downloading')+(done!=null?` · ${done}%`:''):job.status==='preparing'?tr('preparing'):job.status==='saving'?tr('saving'):pct?`${tr('generating')} · ${pct}%`:tr('loading');
+    const text=job.status==='downloading'&&job.download?tr('downloading')+(done!=null?` · ${done}%`:''):job.status==='preparing'?tr('preparing'):job.status==='saving'?tr('saving'):job.status==='aligning'?tr('aligning'):pct?`${tr('generating')} · ${pct}%`:tr('loading');
     status(text,`<button type="button" data-hc-go="stop">${esc(tr('stop'))}</button>`);
     poll=setTimeout(tick,1200);return;
    }
@@ -372,6 +372,43 @@ export function createHomeCosmos({fetcher=(...args)=>fetch(...args),openMedia}={
    for(let k=0;k<want;k++){const at=k/(want-1||1)*total;while(j<p.length-1&&lengths[j]<at)j++;const f=(at-lengths[j-1])/((lengths[j]-lengths[j-1])||1);
     pts.push([rect.x+p[j-1][0]+(p[j][0]-p[j-1][0])*f,rect.y+p[j-1][1]+(p[j][1]-p[j-1][1])*f,colour]);}});
   return pts;}
+ // A song's lyrics under its player. With timings it runs like karaoke: the
+ // line being sung in the middle, each word filling in as it is sung, the
+ // lines before and after dimmed, and the part of the song above. Without
+ // timings the lyrics are simply listed.
+ function lyricsHtml(lyrics){
+  if(!lyrics?.lines?.length)return '';
+  if(!lyrics.timed)return `<div class="hc-lyrics is-plain">${lyrics.lines.map((line,i)=>`${line.section&&line.section!==lyrics.lines[i-1]?.section?`<i>${esc(line.section)}</i>`:''}<p>${esc(line.text)}</p>`).join('')}</div>`;
+  return '<div class="hc-lyrics" data-hc-lyrics><i data-hc-ly-sec></i><p class="is-prev" data-hc-ly="prev"></p><p class="is-now" data-hc-ly="now"></p><p class="is-next" data-hc-ly="next"></p></div>';
+ }
+ function wireLyrics(box,audio,lyrics){
+  const view=box.querySelector('[data-hc-lyrics]');if(!view||!audio||!lyrics?.timed)return;
+  const lines=lyrics.lines,slot=name=>view.querySelector(`[data-hc-ly="${name}"]`),sec=view.querySelector('[data-hc-ly-sec]');
+  let shown=-2,spans=[],frame=0;
+  const wordsOf=line=>line.words?.length?line.words:[{text:line.text,start:line.start,end:line.end}];
+  // The aligner splits words more finely than they are written (a Korean
+  // particle comes as its own piece), so the pieces are laid back into the
+  // line as written, keeping its own spaces.
+  function lineHtml(line){let at=0,html='';
+   for(const word of wordsOf(line)){const found=line.text.indexOf(word.text,at);
+    if(found<0){html+=(html?' ':'')+`<span>${esc(word.text)}</span>`;continue;}
+    html+=esc(line.text.slice(at,found))+`<span>${esc(word.text)}</span>`;at=found+word.text.length;}
+   return html+esc(line.text.slice(at));}
+  function update(){
+   if(!view.isConnected){cancelAnimationFrame(frame);return;}
+   const t=audio.currentTime;let i=-1;for(let n=0;n<lines.length;n++){if(lines[n].start<=t+.05)i=n;else break;}
+   if(i!==shown){shown=i;
+    slot('prev').textContent=lines[i-1]?.text||'';slot('next').textContent=lines[i+1]?.text||'';
+    const now=slot('now');now.innerHTML=i<0?'':lineHtml(lines[i]);spans=[...now.children];
+    if(i<0)slot('next').textContent=lines[0]?.text||'';
+    sec.textContent=(lines[Math.max(0,i)]?.section)||'';
+    view.classList.remove('is-moved');void view.offsetWidth;view.classList.add('is-moved');}
+   if(i>=0)wordsOf(lines[i]).forEach((word,n)=>{const span=spans[n];if(span)span.style.setProperty('--f',(Math.max(0,Math.min(1,(t-word.start)/Math.max(.05,word.end-word.start)))*100).toFixed(1)+'%');});
+   if(!audio.paused)frame=requestAnimationFrame(update);
+  }
+  for(const name of ['play','seeked','timeupdate','loadedmetadata'])audio.addEventListener(name,()=>{cancelAnimationFrame(frame);update();});
+  update();
+ }
  /* ---------- results ---------- */
  const resultLinks=job=>`<div class="hc-links"><button type="button" class="is-pri" data-hc-again="${esc(job.idea||'')}">${esc(tr('again'))}</button><button type="button" data-hc-open="${esc(job.result.assetId)}" data-hc-media="${esc(isSound(job.kind)?'audio':job.kind)}">${esc(tr('openAsset'))}</button></div>`;
  function resultMeta(job){const parts=[`<b>${esc(tr(job.kind||'image'))}</b>`,esc(MODEL_NAMES[job.model]||job.model||'')];
@@ -396,7 +433,7 @@ export function createHomeCosmos({fetcher=(...args)=>fetch(...args),openMedia}={
    void soundPeaks(job.result.assetId).then(peaks=>{
     if(!root)return;
     const said=kind==='voice'&&job.prompt?`<p class="hc-said-line">“${esc(job.prompt)}”</p>`:'';
-    const show=()=>reveal(rect.y,`${playerHtml(job.result.assetId,kind,peaks,true)}${said}${resultMeta(job)}${resultLinks(job)}`,()=>{const audio=wirePlayer(box,job.result.assetId);audio?.play().catch(()=>{});joinAfter(audio);});
+    const show=()=>reveal(rect.y,`${playerHtml(job.result.assetId,kind,peaks,true)}${lyricsHtml(job.result.lyrics)}${said}${resultMeta(job)}${resultLinks(job)}`,()=>{const audio=wirePlayer(box,job.result.assetId);wireLyrics(box,audio,job.result.lyrics);audio?.play().catch(()=>{});joinAfter(audio);});
     if(galaxy)galaxy.condense(soundPoints(peaks,rect,`rgb(${ACCENT[kind]||ACCENT.audio})`),show);else show();
    });
    return;
@@ -431,7 +468,7 @@ export function createHomeCosmos({fetcher=(...args)=>fetch(...args),openMedia}={
   if(box.classList.contains('is-in')){box.classList.add('is-away');closing.push(setTimeout(()=>{box.classList.remove('is-in','is-away');box.innerHTML='';},1300));}
   if(job?.result?.assetId&&!items.some(it=>it.assetId===job.result.assetId)){
    const kind=job.kind||job.result.kind||'image';
-   const entry={assetId:job.result.assetId,kind,idea:job.idea||'',model:job.model||'',day:tr('today'),fromHome:true};
+   const entry={assetId:job.result.assetId,kind,idea:job.idea||'',model:job.model||'',day:tr('today'),fromHome:true,lyrics:job.result.lyrics||null};
    const el=itemElement(entry);el.classList.add('is-new');$('[data-hc-items]').appendChild(el);
    items.forEach(it=>{it.z+=GAP();});shift=-GAP();shiftTarget=0;
    items.unshift({...entry,el,x:-H*.48,y:-H*.16,z:START(),tw:1,hue:isSound(kind)?'k_'+kind:'lime'});buildMarks();
@@ -495,12 +532,12 @@ export function createHomeCosmos({fetcher=(...args)=>fetch(...args),openMedia}={
  function openView(asset){
   const it=items.find(row=>row.assetId===asset)||(memory?.assetId===asset?memory:null);if(!it)return;
   const body=$('[data-hc-view-body]');body.closest('.hc-card').style.setProperty('--hc-acc',ACCENT[it.kind]||ACCENT.image);
-  body.innerHTML=isSound(it.kind)?`${playerHtml(it.assetId,it.kind,fakePeaks(hash(it.assetId)%97),true)}`
+  body.innerHTML=isSound(it.kind)?`${playerHtml(it.assetId,it.kind,fakePeaks(hash(it.assetId)%97),true)}${lyricsHtml(it.lyrics)}`
    :it.kind==='video'?`<video class="hc-video" src="${esc(fileOf(it.assetId))}" poster="${esc(thumb(it.assetId))}" controls autoplay playsinline></video>`:`<img src="${esc(thumb(it.assetId))}" alt="">`;
   $('[data-hc-view-meta]').innerHTML=`<b>${esc(tr(it.kind||'image'))}</b> · ${esc(it.day)}${it.model?' · '+esc(MODEL_NAMES[it.model]||it.model):''}${it.idea?`<p>${esc(it.idea)}</p>`:''}`;
   $('[data-hc-view-links]').innerHTML=`${it.idea?`<button type="button" class="is-pri" data-hc-again="${esc(it.idea)}">${esc(tr('again'))}</button>`:''}<button type="button" data-hc-open="${esc(it.assetId)}" data-hc-media="${esc(isSound(it.kind)?'audio':it.kind)}">${esc(tr('openAsset'))}</button>`;
   $('[data-hc-view]').classList.add('is-in');
-  if(isSound(it.kind))wirePlayer(body,it.assetId)?.play().catch(()=>{});
+  if(isSound(it.kind)){const audio=wirePlayer(body,it.assetId);wireLyrics(body,audio,it.lyrics);audio?.play().catch(()=>{});}
  }
  function click(event){
   const play=event.target.closest('[data-hc-play]');if(play){const audio=play.closest('[data-hc-player]')?.querySelector('audio');if(audio){if(audio.paused)audio.play().catch(()=>{});else audio.pause();}return;}
