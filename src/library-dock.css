@@ -494,8 +494,8 @@
 #main .gallery-audio-stage [data-cast="5"] { --cast:#b9d26a; }
 #main .gallery-audio-stage .gas-script>b { color:var(--cast,var(--gas-ink)); }
 #main .gallery-audio-stage .gas-words { min-width:0; }
-#main .gallery-audio-stage[data-audio-kind=music] .gas-text { display:block; columns:290px 3; column-gap:60px; font-size:17px; line-height:1.78; }
-#main .gallery-audio-stage .gas-stanza { display:flex; flex-direction:column; margin:0 0 28px; padding:2px 0 2px 16px; border-left:2px solid color-mix(in srgb,var(--part) 60%,transparent); break-inside:avoid; border-radius:0 10px 10px 0; }
+#main .gallery-audio-stage[data-audio-kind=music] .gas-text { display:block; columns:290px 3; column-gap:60px; font-size:17px; line-height:1.5; }
+#main .gallery-audio-stage .gas-stanza { display:flex; flex-direction:column; margin:0 0 22px; padding:2px 0 2px 16px; border-left:2px solid color-mix(in srgb,var(--part) 60%,transparent); break-inside:avoid; border-radius:0 10px 10px 0; }
 #main .gallery-audio-stage .gas-stanza>.gas-section { margin:0 0 6px; color:var(--part); }
 #main .gallery-audio-stage .gas-stanza[data-part=chorus] .gas-line { font-weight:600; }
 #main .gallery-audio-stage .gas-stanza.is-pointed { animation:gas-point 1400ms var(--gas-ease); }
