@@ -1674,8 +1674,13 @@ export async function createDirectorCanvas({ onActivity = () => {}, blenderHouse
   // What the library shows of the canvases (its Canvas space). A card's kind is told by the card: a joining card is the film, a
   // video a cut, a picture marked as a thing or standing with the props a prop, one standing with the places a place.
   const LIBRARY_PLACES = /^(?:장소|Places|기본 장소|Saved places|생성된 장소|Made here)$/, LIBRARY_PROPS = /^(?:소품|Props)$/;
+  // A joining card is the finished video only when it is the last join: one that feeds another joining card, or stands in a
+  // cut's group (C4b, C6…), joins the shots of one cut and is that cut. (Every join was called a finished video, so a canvas
+  // with two cuts made of several shots showed three "finished videos" where only the whole join was one.)
+  const libraryPart = (board, node) => (board.wires || []).some(wire => wire.from === node.id && board.nodes.some(other => other.id === wire.to && other.kind === 'video' && other.mode === 'join'))
+    || (board.groups || []).some(group => /^C\d/i.test(String(group.name || '').trim()) && group.nodeIds?.includes(node.id));
   const libraryKind = (board, node) => { const within = test => (board.groups || []).some(group => test.test(group.name || '') && group.nodeIds?.includes(node.id));
-    return node.kind === 'video' ? (node.mode === 'join' ? 'film' : 'cut') : node.kind === 'audio' ? 'sound' : node.prop === true || within(LIBRARY_PROPS) ? 'prop' : within(LIBRARY_PLACES) ? 'place' : 'picture'; };
+    return node.kind === 'video' ? (node.mode === 'join' && !libraryPart(board, node) ? 'film' : 'cut') : node.kind === 'audio' ? 'sound' : node.prop === true || within(LIBRARY_PROPS) ? 'prop' : within(LIBRARY_PLACES) ? 'place' : 'picture'; };
   const libraryCards = (board, state) => board.nodes.filter(node => ['image', 'video', 'audio'].includes(node.kind)).flatMap(node => { const result = board.results?.[node.id], item = canvasMedia(board, node); if (!item) return [];
     return (result?.earlier === true) === (state === 'discarded') ? [{ node, item, result }] : []; });
   const libraryPassed = board => { const standing = new Set(Object.values(board.results || {}).map(result => result?.promptId).filter(Boolean)); return (Array.isArray(board.made) ? board.made : []).filter(promptId => typeof promptId === 'string' && !standing.has(promptId)); };
