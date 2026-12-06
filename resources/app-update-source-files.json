@@ -5145,8 +5145,8 @@
     },
     {
       "path": "public/app/app.js",
-      "sha256": "a7c32d5988391761599514e6f9f609b7a88e9b5d38980242f974b936e252d22d",
-      "size": 888106,
+      "sha256": "6a3d06e59ed9c4018524e605ad30ba566f5c9de278413cb228225c60650a32bd",
+      "size": 888963,
       "text": false
     },
     {
@@ -5733,7 +5733,7 @@
     },
     {
       "path": "public/app/manifest.json",
-      "sha256": "9b7d0d24c98a68cfad3f8edbc25ff4910cee45ea12face3557ca3d7a8000f0f9",
+      "sha256": "cd9b2b11e9462fc9d60402ea89ec8af79b629b8ffd5cf40ebda9fa479ef4d5b2",
       "size": 91818,
       "text": false
     },
@@ -12621,8 +12621,8 @@
     },
     {
       "path": "src/nav-tiles.js",
-      "sha256": "86a89abe15aeec16976fbc0f6eb840578038a8d73e8c80a866fc7119066d382d",
-      "size": 9100,
+      "sha256": "f5944dadec6b219d6a1922ea0381fa7462aac1d5477681ee3843a7bf9af0d865",
+      "size": 10396,
       "text": true
     },
     {

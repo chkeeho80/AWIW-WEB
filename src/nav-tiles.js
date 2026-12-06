@@ -3,13 +3,29 @@
 // film runs, ComfyUI's wire carries a signal). Only the current page and the
 // link under the pointer or keyboard move; the rest rest on a still frame.
 
-// All tiles share the app's own colours: a quiet grey drawing at rest, a
-// brighter grey under the pointer, and the accent on the current page.
+// At rest every tile is the same quiet grey, so the sidebar reads as one.
+// A tile blooms into its own colour while it moves: under the pointer, and
+// on the current page, so at most one or two colours show at a time.
 const TONES = {
-  dark: { tile: '#1d1d22', rest: '#7d7d86', hover: '#cfcfd6' },
-  light: { tile: '#e7e7ed', rest: '#7a7a84', hover: '#3f3f47' },
+  dark: { tile: '#1d1d22', rest: '#7d7d86' },
+  light: { tile: '#e7e7ed', rest: '#7a7a84' },
 };
-const TILE_IDS = ['home', 'assets', 'composer', 'edit', 'director', 'civitai', 'comfy', 'synavique', 'records', 'settings'];
+const PALETTES = {
+  home:      { dark: ['#161c44', '#dfe4ff', '#c7f36b'], light: ['#e3e6ff', '#3c3f9a', '#3c3f9a'] },
+  assets:    { dark: ['#2a1e44', '#cecbf6', '#cecbf6'], light: ['#eeedfe', '#534ab7', '#534ab7'] },
+  composer:  { dark: ['#3b2a0c', '#ffd27a', '#ffd27a'], light: ['#faeeda', '#854f0b', '#854f0b'] },
+  edit:      { dark: ['#0e2f29', '#5dcaa5', '#c7f36b'], light: ['#e1f5ee', '#0f6e56', '#0f6e56'] },
+  director:  { dark: ['#3a1322', '#ed93b1', '#ed93b1'], light: ['#fbeaf0', '#993556', '#993556'] },
+  civitai:   { dark: ['#0f2849', '#85b7eb', '#85b7eb'], light: ['#e6f1fb', '#185fa5', '#185fa5'] },
+  comfy:     { dark: ['#262a33', '#b8bdca', '#c7f36b'], light: ['#e6e7ec', '#4a4d57', '#3b6d11'] },
+  synavique: { dark: ['#2c1040', '#cecbf6', '#cecbf6'], light: ['#f1e9fb', '#6a3fb0', '#6a3fb0'] },
+  records:   { dark: ['#22281a', '#c9de8a', '#c7f36b'], light: ['#eef4dc', '#4f6b1c', '#4f6b1c'] },
+  settings:  { dark: ['#25262d', '#c4c4cc', '#c4c4cc'], light: ['#e6e6ea', '#4a4a52', '#4a4a52'] },
+};
+const CARDS = { dark: ['#f0997b', '#7f77dd', '#5dcaa5'], light: ['#d85a30', '#7f77dd', '#1d9e75'] };
+const TILE_IDS = Object.keys(PALETTES);
+const rgb = hex => [1, 3, 5].map(at => parseInt(hex.slice(at, at + 2), 16));
+const mix = (from, to, amount) => { const a = rgb(from), b = rgb(to); return `rgb(${a.map((v, i) => Math.round(v + (b[i] - v) * amount)).join(',')})`; };
 
 export const navTileIds = Object.freeze(TILE_IDS.slice());
 export function navTile(id) {
@@ -26,10 +42,10 @@ const DRAW = {
       x.fillRect(15 + Math.cos(a) * r - .8, 15 + Math.sin(a) * r * .55 - .8, 1.7, 1.7);
     }
   },
-  assets(x, t, ink) {
-    [.4, .7, 1].forEach((alpha, i) => {
+  assets(x, t, ink, accent, cards) {
+    [.55, .8, 1].forEach((alpha, i) => {
       x.save(); x.translate(15, 23); x.rotate((i - 1) * .36 * (.8 + .4 * Math.sin(t * 2)));
-      x.globalAlpha = alpha; x.fillStyle = ink; roundRect(x, -4.8, -15, 9.6, 12.5, 1.6); x.fill(); x.restore();
+      x.globalAlpha = alpha; x.fillStyle = cards[i]; roundRect(x, -4.8, -15, 9.6, 12.5, 1.6); x.fill(); x.restore();
     });
   },
   composer(x, t, ink) {
@@ -91,29 +107,25 @@ function roundRect(x, left, top, width, height, radius) {
 
 export function createNavTiles({ root = document, win = window } = {}) {
   const doc = root.ownerDocument || root, html = doc.documentElement;
-  const clocks = new Map();
-  let frame = 0, last = 0, accent = '#d4f25a', accentSoft = '#2a3312', theme = 'dark', stillDrawn = new WeakSet();
+  const clocks = new Map(), blooms = new Map();
+  let frame = 0, last = 0, theme = 'dark', stillDrawn = new WeakSet();
   const reduced = () => html.dataset.motion === 'reduced' || (html.dataset.motion !== 'full' && win.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
   function readTheme() {
     theme = html.dataset.theme === 'dark' ? 'dark' : 'light';
-    const style = win.getComputedStyle(html);
-    accent = style.getPropertyValue(theme === 'dark' ? '--accent' : '--accent-ink').trim() || style.getPropertyValue('--accent').trim() || accent;
-    accentSoft = style.getPropertyValue('--accent-soft').trim() || accentSoft;
     stillDrawn = new WeakSet();
   }
-  function draw(tile, time) {
-    const canvas = tile.firstElementChild, id = tile.dataset.tile, tones = TONES[theme], drawing = DRAW[id];
-    if (!canvas || !drawing) return;
-    const item = tile.closest('.nav-item'), current = item?.getAttribute('aria-current') === 'page';
-    const ink = current ? accent : item?.matches(':hover,:focus-visible') ? tones.hover : tones.rest;
+  function draw(tile, time, bloom) {
+    const canvas = tile.firstElementChild, id = tile.dataset.tile, tones = TONES[theme], palette = PALETTES[id]?.[theme], drawing = DRAW[id];
+    if (!canvas || !palette || !drawing) return;
     const size = tile.clientWidth, ratio = win.devicePixelRatio || 1, pixels = Math.round(size * ratio);
     if (!size) return;
     if (canvas.width !== pixels) { canvas.width = pixels; canvas.height = pixels; }
     const x = canvas.getContext('2d'); if (!x) return;
+    const ease = bloom * bloom * (3 - 2 * bloom), ink = mix(tones.rest, palette[1], ease);
     x.setTransform(1, 0, 0, 1, 0, 0); x.globalAlpha = 1; x.globalCompositeOperation = 'source-over';
-    x.fillStyle = current ? accentSoft : tones.tile; x.fillRect(0, 0, pixels, pixels);
+    x.fillStyle = mix(tones.tile, palette[0], ease); x.fillRect(0, 0, pixels, pixels);
     x.setTransform(pixels / 30, 0, 0, pixels / 30, 0, 0);
-    drawing(x, time, ink, current ? ink : tones.hover);
+    drawing(x, time, ink, mix(tones.rest, palette[2], ease), CARDS[theme].map(card => mix(tones.rest, card, ease)));
   }
   function live(tile) {
     const item = tile.closest('.nav-item');
@@ -126,9 +138,13 @@ export function createNavTiles({ root = document, win = window } = {}) {
     for (const tile of root.querySelectorAll('.nav-tile')) {
       const id = tile.dataset.tile, key = tile.closest('[data-category]')?.dataset.category || id;
       if (!clocks.has(key)) clocks.set(key, (key.length * 1.7) % 3);
-      if (live(tile) && !still) {
-        clocks.set(key, clocks.get(key) + step); draw(tile, clocks.get(key)); stillDrawn.delete(tile); moving = true;
-      } else if (!stillDrawn.has(tile)) { draw(tile, clocks.get(key)); stillDrawn.add(tile); }
+      const on = live(tile), was = blooms.get(key) ?? (on ? 1 : 0);
+      const bloom = still ? (on ? 1 : 0) : Math.max(0, Math.min(1, was + (on ? step : -step) / .32));
+      blooms.set(key, bloom);
+      if ((on && !still) || (bloom > 0 && bloom < 1)) {
+        if (on && !still) clocks.set(key, clocks.get(key) + step);
+        draw(tile, clocks.get(key), bloom); stillDrawn.delete(tile); moving = true;
+      } else if (!stillDrawn.has(tile)) { draw(tile, clocks.get(key), bloom); stillDrawn.add(tile); }
     }
     if (moving && !doc.hidden) frame = win.requestAnimationFrame(tick);
     else last = 0;
