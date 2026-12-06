@@ -4425,8 +4425,8 @@
     },
     {
       "path": "index.html",
-      "sha256": "b36968e02ea712a5f69e77475335a313b62fac242163212d33cdadd85aa43173",
-      "size": 11188,
+      "sha256": "f781be6faa9ce0a0af3add83299c8018ac05f0ef8772be90001f2694c6c814a7",
+      "size": 11212,
       "text": true
     },
     {
@@ -5145,8 +5145,8 @@
     },
     {
       "path": "public/app/app.js",
-      "sha256": "730381a11cde3f23c7d57192fb8d684e4e95921112dfb3a9ff707c7b7e9b7721",
-      "size": 882247,
+      "sha256": "5ffddb70b3c0b47a0ab1eaeb9edbe3d0990c9bcdda9e20b31a1460d722edb8e5",
+      "size": 888343,
       "text": false
     },
     {
@@ -5733,8 +5733,8 @@
     },
     {
       "path": "public/app/manifest.json",
-      "sha256": "a27ba1c6076a0009c924475e9d2a2e9bb6642433a5539e683f4b4214729bc5bb",
-      "size": 91517,
+      "sha256": "7ce244fcd9225fe1859010aafd1300a1b9c15755147046ef6fdd36ebc97cb8ff",
+      "size": 91818,
       "text": false
     },
     {
@@ -5823,8 +5823,8 @@
     },
     {
       "path": "public/app/styles-13.css",
-      "sha256": "e6259fbc8de20a2e9f2eb279c276ae6775353d809a69da116f37233c40d1bdbc",
-      "size": 40176,
+      "sha256": "40eddc9d64b375ccc60c41127870784a395bcfc5af41cd8c9b446628274b7359",
+      "size": 44499,
       "text": false
     },
     {
@@ -10209,8 +10209,8 @@
     },
     {
       "path": "src/app.js",
-      "sha256": "7c2d4624bcebb9ff568a0b264dfce222d057c692a7d646877743f41b37cc95df",
-      "size": 40868,
+      "sha256": "ec728f67d7c5ece211e29d288db9a3ba41c238c5df713b6a850f14ce17722d7e",
+      "size": 41394,
       "text": true
     },
     {
@@ -12441,8 +12441,8 @@
     },
     {
       "path": "src/locales/shell.js",
-      "sha256": "d33442b6ee781a97798c31c18be1bb964f5af3d6e848cc13270a88fafe452483",
-      "size": 19534,
+      "sha256": "52290c39386fe68fc371ecd77320604285a2a5a614eef60aacbabddf4a40a26a",
+      "size": 19669,
       "text": true
     },
     {
@@ -12617,6 +12617,12 @@
       "path": "src/music-writing-materials.js",
       "sha256": "091d56b94f2b9bad0cd15cdd4088d5ae70a99cebf541660a85ba031735872407",
       "size": 10883,
+      "text": true
+    },
+    {
+      "path": "src/nav-tiles.js",
+      "sha256": "5c008835439ebc81b1263e07f14ed09c6c861b646ac5ab5579a0a6da524553b5",
+      "size": 9199,
       "text": true
     },
     {
@@ -12923,6 +12929,12 @@
       "path": "src/shell-search.js",
       "sha256": "114a3617de28ac30ba01d69a4389fc2578311422e43d94468d7b918bf152ef25",
       "size": 5804,
+      "text": true
+    },
+    {
+      "path": "src/sidebar-living.css",
+      "sha256": "4e056435f2974348ac0d93896127b68cf8910543b7a3b488f221c2c465dc6224",
+      "size": 5033,
       "text": true
     },
     {

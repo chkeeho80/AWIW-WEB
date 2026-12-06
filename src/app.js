@@ -33,6 +33,7 @@ import { mountComposerTooltips } from './composer-controls.js';
 import { mountMcpOperationApprovals } from './mcp-operation-approvals.js';
 import { mountCivitaiVisitLinks } from './civitai-visit-links.js';
 import { renderIcon as icon, renderNavigationIcon } from './icons.js';
+import { navTile, navTileIds, createNavTiles } from './nav-tiles.js';
 
 initializeMotionPreference();
 const startupDiagnostics=createStartupDiagnostics({readRoute:()=> '#'+canonicalWorkspaceRoute(location.hash)});
@@ -192,7 +193,7 @@ function navLink(c) {
   const name=escapeHtml(categoryName(c));
   const leaves=visibleLeaves(c),last=(c.id==='settings'&&appUpdates.snapshot?.available?leaves.find(leaf=>leaf[0]==='updates'):null)||(c.id==='director'?null:leaves.find(leaf=>leaf[0]===state.lastLeaves[c.id]))||leaves[0];
   const active=c.id===state.category,children=active&&c.leaves.length>1?'<div class="nav-subnavigation"'+(c.id==='settings'?' data-settings-navigation':'')+'>'+sectionNavigation(c)+'</div>':'';
-  return '<div class="nav-group" data-nav-group="'+c.id+'"><a class="nav-item" href="#'+c.id+'/'+last[0]+'" data-category="'+c.id+'" aria-label="'+name+'">'+(c.id==='home'?icon('grid-2x2'):renderNavigationIcon(c.id))+'<span class="nav-name">'+name+'</span></a>'+children+'</div>';
+  return '<div class="nav-group" data-nav-group="'+c.id+'"><a class="nav-item" href="#'+c.id+'/'+last[0]+'" data-category="'+c.id+'" aria-label="'+name+'">'+(navTileIds.includes(c.id)?navTile(c.id):c.id==='home'?icon('grid-2x2'):renderNavigationIcon(c.id))+'<span class="nav-name">'+name+'</span></a>'+children+'</div>';
 }
 function sectionNavigation(category) {
   const activeLeaf=category.id==='assets'&&state.leaf==='components'?'models':state.leaf;
@@ -219,11 +220,16 @@ if(typeof ResizeObserver==='function'){
 const sidebar = createSidebar({icon,translate:t});
 const resourceMonitor = createResourceMonitor({element:$('#resource-monitor')});
 const comfyStatus = createComfyStatus({element:$('#comfy-status')});
+createNavTiles();
+// Workspaces read as three small groups: what is kept, what is made, and
+// what the app connects to.
+const navGroupStarts={assets:'navGroupKeep',composer:'navGroupMake',civitai:'navGroupConnect'};
+const navGroupCaption=c=>navGroupStarts[c.id]?'<div class="nav-group-caption" role="presentation"><span>'+escapeHtml(t('shell.'+navGroupStarts[c.id]))+'</span></div>':'';
 function syncNav() {
   const { workspaces, utilities: utilityCategories } = navigationGroups();
-  $('#navigation').innerHTML = workspaces.map(navLink).join('');
+  $('#navigation').innerHTML = workspaces.map(c=>navGroupCaption(c)+navLink(c)).join('');
   const recordsActive=['tasks','activity'].includes(state.category);
-  $('#utility-navigation').innerHTML='<div class="nav-group"><a class="nav-item" href="#activity/all" data-category="records" aria-label="'+escapeHtml(t('shell.navRecords'))+'"'+(recordsActive?' aria-current="page"':'')+'>'+icon('history')+'<span class="nav-name">'+escapeHtml(t('shell.navRecords'))+'</span></a>'+(recordsActive?'<div class="nav-subnavigation" data-records-navigation>'+recordTabs(state.category==='tasks'?'tasks':'history',{scope:new URLSearchParams(location.hash.split('?')[1]||'').get('scope')},getLocale()).map(tab=>'<a href="'+tab.href+'"'+(tab.active?' aria-current="page"':'')+'>'+escapeHtml(tab.label)+'</a>').join('')+'</div>':'')+'</div>'+utilityCategories.filter(c=>c.id==='settings').map(navLink).join('');
+  $('#utility-navigation').innerHTML='<div class="nav-group"><a class="nav-item" href="#activity/all" data-category="records" aria-label="'+escapeHtml(t('shell.navRecords'))+'"'+(recordsActive?' aria-current="page"':'')+'>'+navTile('records')+'<span class="nav-name">'+escapeHtml(t('shell.navRecords'))+'</span></a>'+(recordsActive?'<div class="nav-subnavigation" data-records-navigation>'+recordTabs(state.category==='tasks'?'tasks':'history',{scope:new URLSearchParams(location.hash.split('?')[1]||'').get('scope')},getLocale()).map(tab=>'<a href="'+tab.href+'"'+(tab.active?' aria-current="page"':'')+'>'+escapeHtml(tab.label)+'</a>').join('')+'</div>':'')+'</div>'+utilityCategories.filter(c=>c.id==='settings').map(navLink).join('');
   document.querySelectorAll('[data-category]').forEach(a => {if(a.dataset.category === state.category)a.setAttribute('aria-current','page');});
   const modal = state.navOpen && sidebarMobileViewport();
   $('#sidebar').classList.toggle('is-open',modal); $('#shell-main').inert = modal;

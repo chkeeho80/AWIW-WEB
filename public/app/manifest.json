@@ -1,7 +1,7 @@
 {
   "version": 1,
   "esbuildVersion": "0.28.2",
-  "sourceIndexSha256": "e92ab4dc1220ecf86e00698bd7db6fee32fac70acc62140d8bc8d995c94dd602",
+  "sourceIndexSha256": "4f98b91666b7cc418c8cf7ea5827ed471009c59791bc325c5fe6646e04adf53d",
   "sources": [
     {
       "path": "package-lock.json",
@@ -85,7 +85,7 @@
     },
     {
       "path": "src/app.js",
-      "sha256": "7c2d4624bcebb9ff568a0b264dfce222d057c692a7d646877743f41b37cc95df"
+      "sha256": "ec728f67d7c5ece211e29d288db9a3ba41c238c5df713b6a850f14ce17722d7e"
     },
     {
       "path": "src/asset-activity.js",
@@ -1301,7 +1301,7 @@
     },
     {
       "path": "src/locales/shell.js",
-      "sha256": "d33442b6ee781a97798c31c18be1bb964f5af3d6e848cc13270a88fafe452483"
+      "sha256": "52290c39386fe68fc371ecd77320604285a2a5a614eef60aacbabddf4a40a26a"
     },
     {
       "path": "src/locales/video-ideas.js",
@@ -1414,6 +1414,10 @@
     {
       "path": "src/music-writing-materials.js",
       "sha256": "091d56b94f2b9bad0cd15cdd4088d5ae70a99cebf541660a85ba031735872407"
+    },
+    {
+      "path": "src/nav-tiles.js",
+      "sha256": "5c008835439ebc81b1263e07f14ed09c6c861b646ac5ab5579a0a6da524553b5"
     },
     {
       "path": "src/notifications.css",
@@ -1582,6 +1586,10 @@
     {
       "path": "src/shell-search.js",
       "sha256": "114a3617de28ac30ba01d69a4389fc2578311422e43d94468d7b918bf152ef25"
+    },
+    {
+      "path": "src/sidebar-living.css",
+      "sha256": "4e056435f2974348ac0d93896127b68cf8910543b7a3b488f221c2c465dc6224"
     },
     {
       "path": "src/sidebar.css",
@@ -1827,8 +1835,8 @@
   "outputs": [
     {
       "path": "public/app/app.js",
-      "size": 882247,
-      "sha256": "730381a11cde3f23c7d57192fb8d684e4e95921112dfb3a9ff707c7b7e9b7721"
+      "size": 888343,
+      "sha256": "5ffddb70b3c0b47a0ab1eaeb9edbe3d0990c9bcdda9e20b31a1460d722edb8e5"
     },
     {
       "path": "public/app/chunks/activity-TCCVG45S.js",
@@ -2387,8 +2395,8 @@
     },
     {
       "path": "public/app/styles-13.css",
-      "size": 40176,
-      "sha256": "e6259fbc8de20a2e9f2eb279c276ae6775353d809a69da116f37233c40d1bdbc"
+      "size": 44499,
+      "sha256": "40eddc9d64b375ccc60c41127870784a395bcfc5af41cd8c9b446628274b7359"
     },
     {
       "path": "public/app/styles-14.css",
@@ -2528,7 +2536,8 @@
         "/src/design-v2.css",
         "/src/ui-scale.css",
         "/src/home-workspace.css",
-        "/src/shell-navigation-v2.css"
+        "/src/shell-navigation-v2.css",
+        "/src/sidebar-living.css"
       ]
     },
     {

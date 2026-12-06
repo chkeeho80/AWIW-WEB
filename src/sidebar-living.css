@@ -1,0 +1,51 @@
+/* Living tiles: each workspace link leads with its own coloured tile. The
+   current page keeps a quiet surface; the tile itself carries the colour. */
+:root[data-ui=studio] .sidebar .nav-tile {
+  flex:none; display:block; width:26px; height:26px; border-radius:8px; overflow:hidden;
+  transition:transform 380ms cubic-bezier(.2,1.6,.4,1), box-shadow 200ms ease;
+}
+:root[data-ui=studio] .sidebar .nav-tile>canvas { display:block; width:100%; height:100%; }
+:root[data-ui=studio] .sidebar .nav-item:is(:hover,:focus-visible)>.nav-tile { transform:scale(1.08); }
+:root[data-ui=studio] .sidebar .nav-item[aria-current=page]>.nav-tile { transform:scale(1.08); box-shadow:0 0 0 1.5px var(--sidebar-surface), 0 0 0 2.5px color-mix(in srgb,var(--accent) 70%,transparent); }
+:root[data-ui=studio] .sidebar :is(#navigation,#utility-navigation) .nav-item { min-height:36px; gap:12px; padding:0 8px; border-radius:10px; transition:background 200ms ease,color 200ms ease; }
+:root[data-ui=studio] .sidebar :is(#navigation,#utility-navigation) .nav-item[aria-current=page] { background:var(--surface-3); color:var(--ink); }
+:root[data-ui=studio] .sidebar :is(#navigation,#utility-navigation) .nav-item[aria-current=page]>.nav-name { font-weight:550; }
+:root[data-ui=studio] #navigation { gap:2px; }
+
+/* Group captions; in the narrow rail they become a short divider. */
+:root[data-ui=studio] .sidebar .nav-group-caption { margin:10px 8px 2px; height:14px; display:flex; align-items:center; color:var(--subtle); font-size:11px; letter-spacing:.06em; }
+:root[data-ui=studio] .sidebar .nav-group-caption>span { white-space:nowrap; overflow:hidden; }
+
+/* Submenus hang from the tile's axis and mark the current page with a dot. */
+:root[data-ui=studio] .sidebar .nav-subnavigation { padding:2px 0 6px; animation:nav-sub-open 320ms cubic-bezier(.2,.9,.3,1); }
+:root[data-ui=studio] .sidebar .nav-subnavigation a { position:relative; min-height:28px; padding:4px 10px 4px 46px; border-radius:8px; background:transparent; font-weight:400; }
+:root[data-ui=studio] .sidebar .nav-subnavigation a:hover { background:var(--surface-3); }
+:root[data-ui=studio] .sidebar .nav-subnavigation a[aria-current=page] { background:transparent; color:var(--ink); font-weight:550; }
+:root[data-ui=studio] .sidebar .nav-subnavigation a[aria-current=page]::before { content:''; position:absolute; left:32px; top:50%; width:5px; height:5px; margin-top:-2.5px; border-radius:50%; background:var(--accent); }
+:root[data-ui=studio]:not([data-theme=dark]) .sidebar .nav-subnavigation a[aria-current=page]::before { background:var(--accent-ink,var(--accent)); }
+@keyframes nav-sub-open { from { opacity:0; transform:translateY(-4px); } to { opacity:1; transform:none; } }
+
+@media(min-width:721px) {
+  :root[data-ui=studio].sidebar-collapsed .sidebar :is(#navigation,#utility-navigation) .nav-item { justify-content:center; padding:0; }
+  :root[data-ui=studio].sidebar-collapsed .sidebar .nav-group-caption { justify-content:center; margin:10px 0 6px; height:1px; }
+  :root[data-ui=studio].sidebar-collapsed .sidebar .nav-group-caption>span { display:none; }
+  :root[data-ui=studio].sidebar-collapsed .sidebar .nav-group-caption::before { content:''; width:18px; height:1px; background:var(--line); }
+}
+:root[data-ui=studio][data-ui-viewport=mobile] .sidebar :is(#navigation,#utility-navigation) .nav-item { justify-content:flex-start; padding:0 8px; }
+:root[data-ui=studio][data-ui-viewport=mobile] .sidebar .nav-group-caption { justify-content:flex-start; margin:12px 8px 4px; height:14px; }
+:root[data-ui=studio][data-ui-viewport=mobile] .sidebar .nav-group-caption>span { display:block; }
+:root[data-ui=studio][data-ui-viewport=mobile] .sidebar .nav-group-caption::before { content:none; }
+:root[data-ui=studio][data-motion=reduced] .sidebar :is(.nav-tile,.nav-subnavigation) { transition:none; animation:none; }
+@media(prefers-reduced-motion:reduce) {
+  :root[data-ui=studio]:not([data-motion=full]) .sidebar :is(.nav-tile,.nav-subnavigation) { transition:none; animation:none; }
+}
+@media(forced-colors:active) { :root[data-ui=studio] .sidebar .nav-tile { forced-color-adjust:none; } }
+/* The live ComfyUI and PC signals sit on the same tile axis, in a quiet tile. */
+:root[data-ui=studio] .sidebar .comfy-status-link.nav-item { grid-template-columns:26px minmax(0,1fr); padding:0 8px; border-radius:10px; }
+:root[data-ui=studio] .sidebar .resource-monitor-toggle { grid-template-columns:26px minmax(0,1fr) 12px; padding:6px 8px; border-radius:10px; }
+:root[data-ui=studio] .sidebar :is(.comfy-status-icon,.resource-monitor-icon) { display:grid; place-items:center; width:26px; height:26px; flex-basis:26px; border-radius:8px; background:var(--surface-3); }
+:root[data-ui=studio] .sidebar :is(.comfy-status-icon>.icon,.resource-monitor-icon>svg) { width:16px; height:16px; }
+@media(min-width:721px) {
+  :root[data-ui=studio].sidebar-collapsed .sidebar .comfy-status-link.nav-item,
+  :root[data-ui=studio].sidebar-collapsed .sidebar .resource-monitor-toggle { padding:0; }
+}
