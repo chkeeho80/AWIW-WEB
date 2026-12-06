@@ -101,10 +101,6 @@ body[data-workspace=home] .global-task-status{display:none}
 .hc-it:focus-visible{outline:2px solid var(--hc-lime);outline-offset:6px;border-radius:12px}
 .hc-pic{display:block;width:calc(190px*var(--hc-unit));border-radius:10px;box-shadow:0 0 0 1px rgba(255,255,255,.06),0 0 40px rgba(170,190,255,.18),0 0 90px rgba(212,242,90,.06);background:#101219}
 .hc-it.is-new .hc-pic{box-shadow:0 0 0 1px rgba(212,242,90,.5),0 0 60px rgba(212,242,90,.35)}
-.hc-snd{--a:var(--hc-acc,212,242,90);width:calc(170px*var(--hc-unit));height:calc(170px*var(--hc-unit));border-radius:50%;display:grid;place-items:center;background:radial-gradient(circle,rgba(var(--a),.16),rgba(var(--a),.02) 55%,transparent 70%)}
-.hc-snd svg{width:88%;height:88%;overflow:visible}
-.hc-snd path{fill:none;stroke:rgb(var(--a));stroke-width:2.6;stroke-linecap:round;filter:drop-shadow(0 0 6px rgba(var(--a),.6))}
-.hc-snd.is-big{width:min(340px,40vh);height:min(340px,40vh)}
 .hc-cap{position:absolute;left:50%;top:100%;transform:translateX(-50%);margin-top:12px;white-space:nowrap;font-size:calc(13px*var(--hc-unit));color:#a6a6ad;opacity:var(--hc-capo,0)}
 .hc-cap b{color:#f2f2f0;font-weight:600}
 .hc-marks{position:absolute;inset:0;z-index:4;pointer-events:none}
@@ -135,7 +131,7 @@ body[data-workspace=home] .global-task-status{display:none}
 .hc-result.is-away{opacity:0;transform:translateX(-50%) scale(.25);transition:opacity 1.3s ease-in,transform 1.3s cubic-bezier(.6,0,.4,1);pointer-events:none}
 .hc-result-meta{font-size:calc(13px*var(--hc-unit));color:#a6a6ad}.hc-result-meta b{color:#f2f2f0;font-weight:600}
 .hc-links{display:flex;gap:24px;font-size:calc(14px*var(--hc-unit))}
-.hc-view{position:absolute;inset:0;z-index:10;display:grid;place-items:center;background:rgba(3,4,8,.55);backdrop-filter:blur(6px);opacity:0;pointer-events:none;transition:opacity .5s}
+.hc-view{position:absolute;inset:0;z-index:10;display:grid;place-items:center;background:rgba(3,4,8,.78);backdrop-filter:blur(10px);opacity:0;pointer-events:none;transition:opacity .5s}
 .hc-view.is-in{opacity:1;pointer-events:auto}
 .hc-card{display:flex;flex-direction:column;align-items:center;gap:16px;max-width:80%;transform:scale(.92);transition:transform .6s var(--hc-ease)}
 .hc-view.is-in .hc-card{transform:none}
@@ -169,4 +165,6 @@ body[data-workspace=home] .global-task-status{display:none}
 .hc-wave-on{position:absolute;inset:0;clip-path:inset(0 calc(100% - var(--p,0%)) 0 0);transition:clip-path .25s linear}
 .hc-wave-on rect{fill:rgb(var(--a));filter:drop-shadow(0 0 5px rgba(var(--a),.7))}
 .hc-said-line{margin:0;max-width:min(60vw,calc(760px*var(--hc-unit)));text-align:center;color:#ecebe8;font-size:calc(20px*var(--hc-unit));line-height:1.5}
-.hc-card .hc-snd.is-big{width:min(220px,26vh);height:min(220px,26vh)}
+/* A sound in the sky is drawn on the canvas as a ribbon; this is its hit area. */
+.hc-rib{display:block;width:calc(210px*var(--hc-unit));height:calc(120px*var(--hc-unit))}
+.hc-it:hover .hc-cap,.hc-it:focus-visible .hc-cap{opacity:1}

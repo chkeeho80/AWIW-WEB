@@ -51,8 +51,6 @@ function rnd(seed){let s=seed%2147483646+1;return()=>{s=(s*16807)%2147483647;ret
 function hash(text){let h=7;for(const c of String(text))h=(h*31+c.charCodeAt(0))%2147483647;return h;}
 function tinted(color,size=32){const c=document.createElement('canvas');c.width=c.height=size;const g=c.getContext('2d'),h=size/2;
  const r=g.createRadialGradient(h,h,0,h,h,h);r.addColorStop(0,'rgba(255,255,255,1)');r.addColorStop(.18,color);r.addColorStop(.5,color.replace(/[\d.]+\)$/,'.18)'));r.addColorStop(1,'rgba(0,0,0,0)');g.fillStyle=r;g.fillRect(0,0,size,size);return c;}
-function wavePath(seed){const r=rnd(seed+7);let d='';const n=56;for(let i=0;i<n;i++){const a=i/n*Math.PI*2,len=6+Math.abs(Math.sin(i*.55+seed)*Math.sin(i*.17+seed*2))*30+r()*6;
- d+=`M${(75+Math.cos(a)*38).toFixed(1)} ${(75+Math.sin(a)*38).toFixed(1)}L${(75+Math.cos(a)*(38+len)).toFixed(1)} ${(75+Math.sin(a)*(38+len)).toFixed(1)}`;}return d;}
 function dayLabel(value){const date=new Date(value);if(Number.isNaN(date.getTime()))return '';const today=new Date();today.setHours(0,0,0,0);const day=new Date(date);day.setHours(0,0,0,0);
  const diff=Math.round((today-day)/864e5);if(diff<=0)return tr('today');if(diff===1)return tr('yesterday');return date.toLocaleDateString(getLocale(),{month:'long',day:'numeric'});}
 const thumb=id=>'/api/gallery/images/'+encodeURIComponent(id)+'/thumbnail';
@@ -108,14 +106,15 @@ export function createHomeCosmos({fetcher=(...args)=>fetch(...args),openMedia}={
   const caption=`<b>${esc(tr(entry.kind||'image'))}</b> · ${esc(entry.day)}${entry.fromHome?'':' · '+esc(tr('fromAssets'))}`;
   el.style.setProperty('--hc-acc',ACCENT[entry.kind]||ACCENT.image);
   if(entry.kind==='video')el.classList.add('is-video');
-  el.innerHTML=isSound(entry.kind)?`<span class="hc-snd"><svg viewBox="0 0 150 150"><path d="${wavePath(hash(entry.assetId)%97)}"/></svg></span><span class="hc-cap">${caption}</span>`
+  // A sound has no picture: the sky draws it as a ribbon of light here.
+  el.innerHTML=isSound(entry.kind)?`<span class="hc-rib"></span><span class="hc-cap">${caption}</span>`
    :`<img class="hc-pic" src="${esc(thumb(entry.assetId))}" alt="" loading="lazy" decoding="async"><span class="hc-cap">${caption}</span>`;
   el.setAttribute('aria-label',(entry.idea||entry.name||entry.day));
   return el;
  }
  function setItems(list){
   const box=$('[data-hc-items]');box.innerHTML='';
-  items=list.map((entry,i)=>{const el=itemElement(entry);box.appendChild(el);return {...placeFor(i,hash(entry.assetId)),...entry,el,z:START()+i*GAP(),hue:entry.fromHome?'lime':placeFor(i,hash(entry.assetId)).hue};});
+  items=list.map((entry,i)=>{const el=itemElement(entry);box.appendChild(el);return {...placeFor(i,hash(entry.assetId)),...entry,el,z:START()+i*GAP(),hue:isSound(entry.kind)?'k_'+entry.kind:entry.fromHome?'lime':placeFor(i,hash(entry.assetId)).hue};});
   fitItems();
   buildMarks();
  }
@@ -168,7 +167,8 @@ export function createHomeCosmos({fetcher=(...args)=>fetch(...args),openMedia}={
    const ex=Math.hypot((p.sx-W/2)/(W*.25),(p.sy-H*.5)/(H*.36)),clear=1-frontVis*(1-Math.min(1,Math.max(0,(ex-.8)/.3)));
    dim+=((busy?.3:1)-dim)*.04*dt;const o=near*pass*clear*dim;it.seen={x:p.sx,y:p.sy,r:H*.16*p.k*1.05,o};it.el.style.opacity=o.toFixed(3);it.el.style.pointerEvents=o>.4?'auto':'none';it.el.style.zIndex=String(Math.round(10000-p.d));
    it.el.style.transform=`translate(${p.sx.toFixed(1)}px,${p.sy.toFixed(1)}px) translate(-50%,-50%) scale(${(p.k*1.05).toFixed(4)})`;
-   it.el.style.setProperty('--hc-capo',p.d<H*1.2?Math.min(1,(H*1.2-p.d)/(H*.37)).toFixed(3):'0');}
+   it.el.style.setProperty('--hc-capo',p.d<H*1.2?Math.min(1,(H*1.2-p.d)/(H*.37)).toFixed(3):'0');
+   if(o>.01&&isSound(it.kind))drawRibbon(it,p,o,time,unit);}
   // Rare sky events while Home is calm, and the forgotten result drifting by.
   const avoid=(x,y)=>items.some(it=>it.seen&&it.seen.o>.15&&Math.hypot(x-it.seen.x,y-it.seen.y)<it.seen.r+H*.04);
   events.draw(bx,{time,W,H,unit,turn,stars,place,avoid,calm:!busy&&streak<1.5&&still>20&&!$('[data-hc-view]').classList.contains('is-in')});
@@ -184,6 +184,20 @@ export function createHomeCosmos({fetcher=(...args)=>fetch(...args),openMedia}={
   front.style.opacity=frontVis.toFixed(3);front.style.pointerEvents=frontVis>.6?'auto':'none';
   if(!front.classList.contains('is-up'))front.style.transform=`translate(-50%,-50%) scale(${(cam<H*.3&&still<=40?1+cam/(H*.46):1+(1-frontVis)*.35).toFixed(4)})`;
   else front.style.transform='';
+ }
+ // An aurora ribbon: a few soft strands of the kind's colour that sway like
+ // sound, brighter while the pointer rests on it.
+ function drawRibbon(it,p,o,time,unit){
+  const s=p.k*1.05,len=200*unit*s,amp=28*unit*s,seed=hash(it.assetId)%997,waves=4.5+seed%3,hover=it.el.matches(':hover')?1.7:1;
+  it.lit=(it.lit||1)+(hover-(it.lit||1))*.15;const lit=it.lit,colour=ACCENT[it.kind]||ACCENT.audio,x0=p.sx-len/2;
+  bx.globalAlpha=Math.min(1,o*.2*lit);const g=len*.55;bx.drawImage(SPR[it.hue]||SPR.core,p.sx-g,p.sy-g*.55,g*2,g*1.1);
+  for(let layer=0;layer<5;layer++){
+   bx.globalAlpha=Math.min(1,o*(.46-layer*.075)*lit);bx.strokeStyle=`rgb(${colour})`;bx.lineWidth=Math.max(.6,(2.8-layer*.45)*unit*s*1.6);
+   bx.beginPath();
+   for(let i=0;i<=48;i++){const u=i/48,env=Math.pow(Math.sin(Math.PI*u),1.3),swell=.55+.45*Math.sin(time*.7+u*3+seed);
+    const y=p.sy+Math.sin(u*waves+time*(1.1+layer*.17)+layer*.8+seed)*env*amp*swell+(layer-2)*1.6*unit*s;
+    if(i)bx.lineTo(x0+u*len,y);else bx.moveTo(x0+u*len,y);}
+   bx.stroke();}
  }
  function wheel(event){
   if(!root||$('[data-hc-view]').classList.contains('is-in')||busy)return;
@@ -393,7 +407,7 @@ export function createHomeCosmos({fetcher=(...args)=>fetch(...args),openMedia}={
    const entry={assetId:job.result.assetId,kind,idea:job.idea||'',model:job.model||'',day:tr('today'),fromHome:true};
    const el=itemElement(entry);el.classList.add('is-new');$('[data-hc-items]').appendChild(el);
    items.forEach(it=>{it.z+=GAP();});shift=-GAP();shiftTarget=0;
-   items.unshift({...entry,el,x:-H*.48,y:-H*.16,z:START(),tw:1,hue:'lime'});buildMarks();
+   items.unshift({...entry,el,x:-H*.48,y:-H*.16,z:START(),tw:1,hue:isSound(kind)?'k_'+kind:'lime'});buildMarks();
   }
   closing.push(setTimeout(settle,1300));
  }
@@ -454,7 +468,7 @@ export function createHomeCosmos({fetcher=(...args)=>fetch(...args),openMedia}={
  function openView(asset){
   const it=items.find(row=>row.assetId===asset)||(memory?.assetId===asset?memory:null);if(!it)return;
   const body=$('[data-hc-view-body]');body.closest('.hc-card').style.setProperty('--hc-acc',ACCENT[it.kind]||ACCENT.image);
-  body.innerHTML=isSound(it.kind)?`<span class="hc-snd is-big"><svg viewBox="0 0 150 150"><path d="${wavePath(hash(it.assetId)%97)}"/></svg></span>${playerHtml(it.assetId,it.kind,fakePeaks(hash(it.assetId)%97),true)}`
+  body.innerHTML=isSound(it.kind)?`${playerHtml(it.assetId,it.kind,fakePeaks(hash(it.assetId)%97),true)}`
    :it.kind==='video'?`<video class="hc-video" src="${esc(fileOf(it.assetId))}" poster="${esc(thumb(it.assetId))}" controls autoplay playsinline></video>`:`<img src="${esc(thumb(it.assetId))}" alt="">`;
   $('[data-hc-view-meta]').innerHTML=`<b>${esc(tr(it.kind||'image'))}</b> · ${esc(it.day)}${it.model?' · '+esc(MODEL_NAMES[it.model]||it.model):''}${it.idea?`<p>${esc(it.idea)}</p>`:''}`;
   $('[data-hc-view-links]').innerHTML=`${it.idea?`<button type="button" class="is-pri" data-hc-again="${esc(it.idea)}">${esc(tr('again'))}</button>`:''}<button type="button" data-hc-open="${esc(it.assetId)}" data-hc-media="${esc(isSound(it.kind)?'audio':it.kind)}">${esc(tr('openAsset'))}</button>`;
@@ -484,6 +498,7 @@ export function createHomeCosmos({fetcher=(...args)=>fetch(...args),openMedia}={
   unmount();root=element;root.innerHTML=render();alive=true;
   stage=$('[data-hc]');bg=$('[data-hc-bg]');bx=bg.getContext('2d');fxc=$('[data-hc-fx]');cx=fxc.getContext('2d');
   if(!SPR.core)Object.assign(SPR,{core:tinted('rgba(255,236,190,.95)'),lime:tinted('rgba(212,242,90,.9)'),blue:tinted('rgba(130,160,255,.85)'),violet:tinted('rgba(180,140,255,.8)'),white:tinted('rgba(235,240,255,.9)'),orange:tinted('rgba(255,178,110,.85)'),red:tinted('rgba(255,112,92,.85)'),rose:tinted('rgba(255,120,150,.8)')});
+  for(const [kind,rgb] of Object.entries(ACCENT))SPR['k_'+kind]||=tinted(`rgba(${rgb},.8)`);
   makeStars();size();resizeObserver=new ResizeObserver(size);resizeObserver.observe(stage);
   stage.addEventListener('wheel',wheel,{passive:false});root.addEventListener('click',click);root.addEventListener('submit',submit);root.ownerDocument.addEventListener('keydown',key);
   stage.hcSky=events;last=0;raf=requestAnimationFrame(frame);

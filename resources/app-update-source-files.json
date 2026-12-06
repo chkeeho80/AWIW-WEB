@@ -5145,8 +5145,8 @@
     },
     {
       "path": "public/app/app.js",
-      "sha256": "9504442ea58dc6e48418a527a97575f17486df7e50f095ee06f619b654e92c74",
-      "size": 878873,
+      "sha256": "9e3c16128d9eb50c5b5c60ffae508853e361847a5e83191718f7d0ab2ec58479",
+      "size": 879295,
       "text": false
     },
     {
@@ -5733,7 +5733,7 @@
     },
     {
       "path": "public/app/manifest.json",
-      "sha256": "1b28ef1ea2809d96c3ff480cd3985491372754a271bd96d10a6518373604323b",
+      "sha256": "d55037cb9c72a1f85ca8e067b3c5f7ecba77b53f08ce16b7410d0f86522e5d24",
       "size": 91517,
       "text": false
     },
@@ -5823,8 +5823,8 @@
     },
     {
       "path": "public/app/styles-13.css",
-      "sha256": "e41f718003c1423032601f2f0269fa1e444a3c2768ecda6d0cabd54d73097e6f",
-      "size": 39326,
+      "sha256": "bffa608651b81d47d66bb5b05eec580d0efce270a7f1c98cb46e479fe444dcf4",
+      "size": 38922,
       "text": false
     },
     {
@@ -11781,8 +11781,8 @@
     },
     {
       "path": "src/home-cosmos.js",
-      "sha256": "c9ab2dcff575c9c5208fe1c7ad9afb6e12b71d0526a41121084ef27c4e722015",
-      "size": 44463,
+      "sha256": "6f74cfa706389fcd51ab70d5242d6b3713480e1fbd2df29bd378d83cbf724e7b",
+      "size": 45241,
       "text": true
     },
     {
@@ -11817,8 +11817,8 @@
     },
     {
       "path": "src/home-workspace.css",
-      "sha256": "09b25bdf101927d1934a963d0c9c8371de449e5b366ff44a79db0c724dd55c8e",
-      "size": 19863,
+      "sha256": "eda75f44f25d869550e3f9ed86ce67fa8f396925aa3cf9b26561d9f3dae61114",
+      "size": 19539,
       "text": true
     },
     {
