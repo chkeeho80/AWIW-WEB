@@ -149,7 +149,7 @@
     },
     {
       "path": "src/asset-progress.js",
-      "sha256": "f60fc3f490a1297ed3585f1dfcf3970d7c60d13cdf74b3b8416886184ad01046"
+      "sha256": "de59e37091939db12c093b10b0647b3a5fcc451a0e311b198ab6ad48f5023515"
     },
     {
       "path": "src/asset-record-remove.js",
@@ -1337,7 +1337,7 @@
     },
     {
       "path": "src/models-detail-view.js",
-      "sha256": "4611b04c4f0a4fe066f94af7f3a63bea2f937baeedd7f86414716bddc3fc33c8"
+      "sha256": "e797b9cf0664249f5ba6aafa68f5e1631ff1605c1dbf7898453e7e6da3212128"
     },
     {
       "path": "src/models-folder-tree.js",
@@ -1345,7 +1345,7 @@
     },
     {
       "path": "src/models-list-view.js",
-      "sha256": "cda506e191c332f34c3fbcd9d8361dab8bdd35ff6f03cdf276c5c5b93975cf22"
+      "sha256": "1caf5ed8d093e9ef24dd193bbf43c40871ff77f33ef40fcea70c7a67117dae04"
     },
     {
       "path": "src/models-presentation.js",
@@ -1823,8 +1823,8 @@
   "outputs": [
     {
       "path": "public/app/app.js",
-      "size": 826156,
-      "sha256": "13392a8ab537e933576937554462078c34f78e6ce1eb9c5147998d0ef21ca6a5"
+      "size": 827341,
+      "sha256": "13fdccf3696c1f0e585f7ed6ab8394b68233e07065b370f4693a6e02309543be"
     },
     {
       "path": "public/app/chunks/activity-TCCVG45S.js",

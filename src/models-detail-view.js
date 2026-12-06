@@ -82,7 +82,7 @@ export function createModelsDetailView({ state, presentation, icon, provenance, 
   }
   function overview(item) {
     const summary = item.metadataSummary || {};
-    const remote = item.civitai || {}, version = remote.version;
+    const remote = item.civitai || {}, version = remote.version, provisional = remote.provisional === true && remote.status === 'matched';
     const words = Array.isArray(item.triggerWords)
       ? item.triggerWords.filter(word => typeof word === 'string' && word.trim()).slice(0, 80) : [];
     const statuses = {
@@ -119,7 +119,13 @@ export function createModelsDetailView({ state, presentation, icon, provenance, 
     return [
       sourceShortcut,
       `<section class="model-info-section"><div class="panel-title"><h3>Civitai</h3>`,
-      `<span class="status-pill" data-studio-state="${esc(remote.status || 'not-checked')}">${esc(statuses[remote.status] || remote.status || ct('Not checked', '조회 전'))}</span></div>`,
+      provisional
+        ? `<span class="status-pill" data-studio-state="provisional">${esc(ct('Quick match · SHA-256 pending', '빠른 확인 · SHA-256 확인 전'))}</span></div>`
+        : `<span class="status-pill" data-studio-state="${esc(remote.status || 'not-checked')}">${esc(statuses[remote.status] || remote.status || ct('Not checked', '조회 전'))}</span></div>`,
+      provisional ? `<p class="model-section-note">${ct(
+        'Found from a 64 KB sample of this file (AutoV1). The full-file SHA-256 check will confirm or correct it.',
+        '이 파일의 64KB 일부(AutoV1)로 찾은 결과예요. 파일 전체 SHA-256 확인에서 확정하거나 바로잡아요.',
+      )}</p>` : '',
       remoteFacts, remote.error ? `<p class="small muted">${esc(remote.error)}</p>` : '',
       synchronize, synchronizationNote, '</section>',
       `<section class="model-info-section"><h3>${text('modelIdentity')}</h3>`,

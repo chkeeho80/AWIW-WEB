@@ -26,7 +26,7 @@ export function createModelRoleSourceSignal({ item, provider, sha256, type, tags
 }
 
 export function civitaiModelRoleSignal(item, match) {
-  if (!match?.version || !['matched','unavailable'].includes(match.status)) return null;
+  if (!match?.version || match.provisional === true || !['matched','unavailable'].includes(match.status)) return null;
   const digest = match.algorithm === 'SHA256' ? sha(match.digest) : '';
   const exact = digest || match.version.files?.find(file => sha(file.hashes?.SHA256) === sha(item?.hash))?.hashes?.SHA256;
   const version = match.version;

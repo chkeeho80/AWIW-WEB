@@ -31,6 +31,9 @@ import { validateDownloadPath, routeDownload, pathKey, inspectDownloadDirectory,
 const now=()=>new Date().toISOString();
 const parse=(s,f=null)=>{try{return JSON.parse(s);}catch{return f;}};
 const revision=m=>[m.id,m.path,m.sizeBytes,m.modifiedAt,m.hash].join('|');
+// A provisional AutoV1 match is written before the file has a SHA-256. It stays
+// shown, still marked unverified, until the SHA-256 pass replaces it.
+const matchFits=(rowRevision,item,provisional)=>rowRevision===revision(item)||provisional===true&&rowRevision===revision({...item,hash:''});
 const statSignature=info=>[info.dev,info.ino,info.size,info.mtimeNs,info.ctimeNs].map(String).join(':');
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const jobJson=field=>`json_extract(CASE WHEN json_valid(data) THEN data ELSE '{}' END,'$.${field}')`;
@@ -131,12 +134,12 @@ export async function createCivitaiService({dataDir,library,fetchImpl=fetch,base
   }
   function getMatch(id){return adaptMatch(parse(db.prepare('SELECT data FROM matches WHERE asset_id=?').get(id)?.data));}
   function writeMatch(id,rev,data){const item=currentModel(id);if(!item)throw fail(404,'The model no longer exists.');if(item.availability!=='available'||revision(item)!==rev)throw fail(409,'The local file changed during synchronization.');db.prepare('INSERT INTO matches VALUES(?,?,?) ON CONFLICT(asset_id) DO UPDATE SET revision=excluded.revision,data=excluded.data').run(id,rev,JSON.stringify(data));notifyRelations();videoPrefetch?.wake();return data;}
-  function decorate(item){if(!item)return item;const row=db.prepare('SELECT * FROM matches WHERE asset_id=?').get(item.id);if(!row)return {...item,civitai:{status:'not-checked'},roleSignals:[]};const match=adaptMatch(parse(row.data,{}));if(row.revision!==revision(item)||item.availability!=='available')return {...item,civitai:{...match,status:'stale'},roleSignals:[]};const v=match.version,remoteMedia=settings().mediaEnabled?versionCover(v):null,signal=civitaiModelRoleSignal(item,match);return {...item,civitai:match,roleSignals:signal?[signal]:[],...(v&&['matched','unavailable'].includes(match.status)?{displayName:v.modelName||item.name,metadataSummary:{...item.metadataSummary,title:v.modelName,version:v.name,creator:v.creator,description:v.description,baseModel:v.baseModel,triggerWords:v.triggerWords,tags:v.tags,source:'civitai'},triggerWords:v.triggerWords}:{}),remoteMedia,remotePreview:remoteMedia?.posterUrl||null};}
+  function decorate(item){if(!item)return item;const row=db.prepare('SELECT * FROM matches WHERE asset_id=?').get(item.id);if(!row)return {...item,civitai:{status:'not-checked'},roleSignals:[]};const match=adaptMatch(parse(row.data,{}));if(!matchFits(row.revision,item,match.provisional)||item.availability!=='available')return {...item,civitai:{...match,status:'stale'},roleSignals:[]};const v=match.version,remoteMedia=settings().mediaEnabled?versionCover(v):null,signal=civitaiModelRoleSignal(item,match);return {...item,civitai:match,roleSignals:signal?[signal]:[],...(v&&['matched','unavailable'].includes(match.status)?{displayName:v.modelName||item.name,metadataSummary:{...item.metadataSummary,title:v.modelName,version:v.name,creator:v.creator,description:v.description,baseModel:v.baseModel,triggerWords:v.triggerWords,tags:v.tags,source:'civitai'},triggerWords:v.triggerWords}:{}),remoteMedia,remotePreview:remoteMedia?.posterUrl||null};}
   // Role filtering reads cached identity and a bounded tag projection before
   // pagination. It neither fetches providers nor constructs image previews.
   function decorateRoleSummaries(items) {
     if (!items.length) return [];
-    const paths = ['$.status','$.algorithm','$.digest','$.version.id','$.version.modelId','$.version.type','$.version.tags'];
+    const paths = ['$.status','$.algorithm','$.digest','$.version.id','$.version.modelId','$.version.type','$.version.tags','$.provisional'];
     const rows = db.prepare(`WITH requested(asset_id,sha256) AS (VALUES ${items.map(()=>'(?,?)').join(',')}) SELECT matches.asset_id,revision,
       json_extract(CASE WHEN json_valid(data) THEN data ELSE '{}' END,${paths.map(value=>"'"+value+"'").join(',')}) AS evidence,
       (SELECT json_extract(file.value,'$.hashes.SHA256') FROM json_each(CASE WHEN json_valid(data) THEN data ELSE '{}' END,'$.version.files') AS file
@@ -146,12 +149,12 @@ export async function createCivitaiService({dataDir,library,fetchImpl=fetch,base
     return items.map(item=>{
       const row=matches.get(item.id);
       if (!row || row.revision!==revision(item) || item.availability!=='available') return { ...item, roleSignals:[] };
-      const [status,algorithm,digest,id,modelId,type,tags]=parse(row.evidence,[]);
-      const signal=civitaiModelRoleSignal(item,{status,algorithm,digest,version:{id,modelId,type,tags,files:row.exact_file_hash?[{hashes:{SHA256:row.exact_file_hash}}]:[]}});
+      const [status,algorithm,digest,id,modelId,type,tags,provisional]=parse(row.evidence,[]);
+      const signal=civitaiModelRoleSignal(item,{status,algorithm,digest,provisional,version:{id,modelId,type,tags,files:row.exact_file_hash?[{hashes:{SHA256:row.exact_file_hash}}]:[]}});
       return { ...item, roleSignals:signal?[signal]:[] };
     });
   }
-  const matchSummaryFields = ['status','checkedAt','refreshStatus','error','refreshError','reasonCode','unavailableAt','modelId','versionId','fileId','algorithm','digest'];
+  const matchSummaryFields = ['status','checkedAt','refreshStatus','error','refreshError','reasonCode','unavailableAt','modelId','versionId','fileId','algorithm','digest','provisional'];
   const versionSummaryFields = ['id','modelId','modelName','name','baseModel','type','creator','triggerWords','tags'];
   const coverSummaryFields = ['type','url','posterUrl','previewUrl','videoUrl','width','height'];
   const summaryPaths = [
@@ -179,7 +182,7 @@ export async function createCivitaiService({dataDir,library,fetchImpl=fetch,base
       const take = fields => Object.fromEntries(fields.map(key => [key, values[position++]]).filter(([, value]) => value !== null && value !== undefined));
       const match = take(matchSummaryFields), version = take(versionSummaryFields), cover = take(coverSummaryFields);
       if (row.version_type === 'object') match.version = version;
-      if (row.revision !== revision(item) || item.availability !== 'available') return { ...item, civitai: { ...match, status: 'stale' }, roleSignals:[] };
+      if (!matchFits(row.revision, item, match.provisional) || item.availability !== 'available') return { ...item, civitai: { ...match, status: 'stale' }, roleSignals:[] };
       // Normalize just the displayed cover through the same URL validation as
       // full details, including older video caches with only a preview URL.
       const image = mediaEnabled && row.cover_type === 'object' ? adaptImage(cover) : null;
@@ -219,7 +222,7 @@ export async function createCivitaiService({dataDir,library,fetchImpl=fetch,base
     if(sourceAssetRevision(item)!==identity)throw fail(409,'The local file changed during synchronization.');
     const rev=revision(item),previousRow=db.prepare('SELECT revision,data FROM matches WHERE asset_id=?').get(id),previous=previousRow?.revision===rev?adaptMatch(parse(previousRow.data)):null;
     let match,cached=false;
-    if(!force&&previous&&['matched','unavailable','no-match'].includes(previous.status)&&!['running','error'].includes(previous.refreshStatus)){match=previous;cached=true;}
+    if(!force&&previous&&!previous.provisional&&['matched','unavailable','no-match'].includes(previous.status)&&!['running','error'].includes(previous.refreshStatus)){match=previous;cached=true;}
     else{
       writeMatch(id,rev,{...(previous||{}),status:previous?.version?'matched':'checking',refreshStatus:'running',attemptedAt:now()});onPhase?.('metadata');
       try{const resolved=await resolveCivitaiHash(client,hashIdentity('SHA256',item.hash),{signal,knownVersionIds:()=>db.prepare(`SELECT DISTINCT versions.id FROM versions,json_each(CASE WHEN json_valid(versions.data) THEN versions.data ELSE '{}' END,'$.files') AS file WHERE upper(json_extract(file.value,'$.hashes.SHA256'))=? LIMIT 9`).all(item.hash.toUpperCase()).map(row=>row.id)});signal.throwIfAborted();const result=cacheResult(resolved),v=result.versions[0],file=v.files.find(f=>f.id===result.fileId);if(!file||file.hashes.SHA256!==item.hash.toUpperCase())throw fail(409,'The remote file could not be verified.');if(revision(currentModel(id)||{})!==rev||sourceAssetRevision(currentModel(id)||{})!==identity)throw fail(409,'The local file changed during synchronization.');match=writeMatch(id,rev,{status:'matched',refreshStatus:'complete',version:v,fileId:file.id,algorithm:'SHA256',digest:item.hash.toUpperCase(),fileRevision:identity,checkedAt:now(),error:''});}
@@ -231,6 +234,24 @@ export async function createCivitaiService({dataDir,library,fetchImpl=fetch,base
     }
     let previewError='',previewErrorCode=0,previewRetryAfterMs=0;if(prefetch&&settings().mediaEnabled){const preview=versionCover(match.version)?.posterUrl;if(preview){onPhase?.('thumbnail');try{const file=await media(preview.split('/').at(-1),{signal});await file.handle.close();}catch(error){if(signal.aborted)throw error;previewError=error.message;previewErrorCode=error.statusCode||0;previewRetryAfterMs=error.retryAfterMs||0;}}}
     return{...match,status:match.status==='unavailable'?'matched':match.status,cached,...(previewError?{previewError,previewErrorCode,previewRetryAfterMs}:{})};
+  }
+  // Provisional pass: 64 KiB per file, one lookup. Only a returned file whose
+  // AutoV1 equals this file's is kept, and only as unverified; the SHA-256 pass
+  // replaces it either way. A 404 or ambiguous answer writes nothing.
+  async function quickMatchOne(id,signal){
+    const item=currentModel(id);if(!item||item.availability!=='available'||item.componentKind)return {status:'skipped'};
+    if(item.hashStatus==='ready'&&item.hash)return {status:'skipped'};
+    const rev=revision(item);if(db.prepare('SELECT 1 FROM matches WHERE asset_id=? AND revision=?').get(id,rev))return {status:'skipped'};
+    const fingerprint=await library.quickFingerprint?.(id,{signal});signal.throwIfAborted();if(!fingerprint)return {status:'skipped'};
+    let resolved;
+    try{resolved=await client.resolve(hashIdentity(fingerprint.algorithm,fingerprint.digest),{signal});}
+    catch(error){if([404,409].includes(error.statusCode))return {status:'no-match'};throw error;}
+    signal.throwIfAborted();
+    const result=cacheResult(resolved),v=result.versions?.[0],file=v?.files?.find(f=>f.id===result.fileId);
+    if(!file||String(file.hashes?.AutoV1||'').toUpperCase()!==fingerprint.digest)return {status:'no-match'};
+    const current=currentModel(id);if(!current||revision(current)!==rev||sourceAssetRevision(current)!==sourceAssetRevision(item))return {status:'skipped'};
+    writeMatch(id,rev,{status:'matched',provisional:true,refreshStatus:'complete',version:v,fileId:file.id,algorithm:fingerprint.algorithm,digest:fingerprint.digest,fileRevision:sourceAssetRevision(item),checkedAt:now(),error:''});
+    return {status:'matched'};
   }
   function syncModels(ids){if(!Array.isArray(ids)||!ids.length||ids.length>10000||ids.some(id=>typeof id!=='string'||!library.getModel(id)))throw fail(400,'Select registered models to synchronize.');const unique=[...new Set(ids)];const active=jobs().find(j=>j.kind==='sync'&&['queued','running'].includes(j.status));if(active)throw fail(409,'A Civitai synchronization is already running.');return startJob('sync','Civitai metadata',{ids:unique},async(job,signal)=>{job.total=unique.length;saveJob(job);for(const id of unique){if(signal.aborted)break;job.current=id;saveJob(job);try{const result=await syncOne(id,signal);job.results.push({id,status:result.status,...(result.reasonCode?{reasonCode:result.reasonCode,reason:result.reason}:{} )});}catch(error){job.results.push({id,status:'error',error:error.message,...(error.reasonCode?{reasonCode:error.reasonCode}:{})});if(error.statusCode===429){job.error=error.message;throw error;}}job.completed++;job.updatedAt=now();saveJob(job);}if(job.results.some(r=>r.status==='error'))throw fail(502,'Some models could not be synchronized. See the per-model results.');});}
   function allModels(){if(library.listResourceModels)return library.listResourceModels();const result=[];let offset=0,total=1;while(offset<total){const page=library.listModels({limit:500,offset});result.push(...page.items);total=page.total;offset+=500;}return result;}
@@ -641,7 +662,7 @@ export async function createCivitaiService({dataDir,library,fetchImpl=fetch,base
       if([...running.keys()].some(id=>{const previous=parse(db.prepare('SELECT data FROM jobs WHERE id=?').get(id)?.data);return previous?.kind==='download'&&previous.payload?.expectedDestination&&pathKey(previous.payload.expectedDestination)===pathKey(request.expectedDestination);}))throw civitaiReviewError('Another download already targets the reviewed filename.','destination-conflict');
       downloadPlans.set(planKey(request,review.plan),review.directory);return download(request,{review});
     }});
-  sourceSync=createCivitaiSourceSync({db,library,syncOne,onActivity,manualBusy:()=>jobs().some(j=>j.kind==='sync'&&['queued','running'].includes(j.status)),...sourceSyncOptions});
+  sourceSync=createCivitaiSourceSync({db,library,syncOne,quickMatch:quickMatchOne,onActivity,manualBusy:()=>jobs().some(j=>j.kind==='sync'&&['queued','running'].includes(j.status)),...sourceSyncOptions});
   function videoCandidates(){
     const registered=new Set((library.listSources?.()||[]).map(source=>source.id)),items=[];
     // Catalog browsing also registers media. Only current model matches grant

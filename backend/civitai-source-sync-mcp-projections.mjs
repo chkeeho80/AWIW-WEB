@@ -2,10 +2,12 @@ import {fail} from './civitai-client.mjs';
 
 const SOURCE_STATUSES = new Set(['idle', 'scanning', 'ready', 'paused', 'error']);
 const SYNC_STATUSES = new Set(['disabled', 'paused', 'error', 'running', 'waiting', 'queued', 'complete']);
-const PHASES = new Set(['waiting', 'hashing', 'metadata', 'thumbnail', 'sync', 'complete']);
+const PHASES = new Set(['waiting', 'quick', 'hashing', 'metadata', 'thumbnail', 'sync', 'complete']);
 const FAILURE_PHASES = new Set(['hashing', 'metadata', 'thumbnail', 'sync']);
 const REASONS = new Set(['identity-mismatch', 'hash-not-found', 'hash-ambiguous', 'not-found', 'legacy-hash-recheck']);
-const COUNTERS = ['total', 'completed', 'failed', 'pending', 'matched', 'noMatch', 'cached', 'previewFailed'];
+// quickChecked: files through the 64 KiB AutoV1 lookup. provisional: files shown
+// with an unverified AutoV1 match that the SHA-256 pass has not confirmed yet.
+const COUNTERS = ['total', 'completed', 'failed', 'pending', 'matched', 'noMatch', 'cached', 'previewFailed', 'quickChecked', 'provisional'];
 const nonnegative = value => Number.isSafeInteger(value) && value >= 0;
 const invalid = () => {throw fail(502, 'The folder synchronization data is invalid.');};
 
@@ -45,7 +47,7 @@ export function sourceSyncSummary(value) {
     || !SYNC_STATUSES.has(sync.status) || !PHASES.has(sync.phase)
     || !nonnegative(value.modelCount) || COUNTERS.some(key => !nonnegative(sync[key]))) invalid();
   if (sync.completed > sync.total || sync.failed > sync.completed || sync.pending !== sync.total - sync.completed
-    || ['matched', 'noMatch', 'cached', 'previewFailed'].some(key => sync[key] > sync.total)) invalid();
+    || ['matched', 'noMatch', 'cached', 'previewFailed', 'quickChecked', 'provisional'].some(key => sync[key] > sync.total)) invalid();
   const bytesDone = sync.bytesDone ?? null, bytesTotal = sync.bytesTotal ?? null;
   if (bytesDone !== null && !nonnegative(bytesDone) || bytesTotal !== null && !nonnegative(bytesTotal)
     || bytesDone !== null && bytesTotal !== null && bytesDone > bytesTotal) invalid();

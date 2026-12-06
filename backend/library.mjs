@@ -13,6 +13,7 @@ import { createLibraryQueries } from './library-queries.mjs';
 import { classifyVoiceModelFile, VOICE_MODEL_DEFINITIONS } from './voice-model-catalog.mjs';
 import { validModelRoleEvidence } from './model-role-evidence.mjs';
 
+const QUICK_FINGERPRINT_OFFSET = 1024 * 1024, QUICK_FINGERPRINT_LENGTH = 64 * 1024;
 const PREVIEWS = [['.png', 'image/png'], ['.jpg', 'image/jpeg'], ['.jpeg', 'image/jpeg'], ['.webp', 'image/webp']];
 const keyPath = value => process.platform === 'win32' ? path.resolve(value).toLowerCase() : path.resolve(value);
 const inside = (root, file) => { const relative = path.relative(keyPath(root), keyPath(file)); return relative === '' || (!relative.startsWith(`..${path.sep}`) && relative !== '..' && !path.isAbsolute(relative)); };
@@ -646,6 +647,27 @@ export async function createLibrary({ dataDir, onActivity = () => {} }) {
     emit('hash-started',source.id,{modelId:id,priority});
     return modelDto(rawModel(id));
   }
+  // AutoV1 reads 64 KiB at 1 MiB, so a whole folder gets a provisional
+  // Civitai lookup in seconds. It is a lookup hint, never a verified identity:
+  // nothing is stored here and the full SHA-256 pass still decides the match.
+  async function quickFingerprint(id, {signal}={}) {
+    ensureOpen();signal?.throwIfAborted();
+    const row=rawModel(id);if(!row)throw error(404,'The model is not indexed.');
+    const source=requireSource(row.source_id);
+    if(source.status!=='ready'||row.availability!=='available')throw error(409,'Scan this folder successfully before reading the file.');
+    if(row.size_bytes<QUICK_FINGERPRINT_OFFSET+QUICK_FINGERPRINT_LENGTH)return null;
+    const full=path.join(source.path,row.relative_path);let handle;
+    try{
+      await validateRoot(source);await checkedPath(source,full);
+      handle=await fs.open(full,constants.O_RDONLY|(constants.O_NOFOLLOW||0));
+      const before=await handle.stat({bigint:true});
+      if(!before.isFile()||signature(before)!==row.signature)throw error(409,'The file changed. Scan the folder again.');
+      const buffer=Buffer.alloc(QUICK_FINGERPRINT_LENGTH),{bytesRead}=await handle.read(buffer,0,QUICK_FINGERPRINT_LENGTH,QUICK_FINGERPRINT_OFFSET);
+      if(bytesRead!==QUICK_FINGERPRINT_LENGTH||signature(await handle.stat({bigint:true}))!==row.signature)throw error(409,'The file changed. Scan the folder again.');
+      signal?.throwIfAborted();
+      return {algorithm:'AutoV1',digest:createHash('sha256').update(buffer).digest('hex').slice(0,8).toUpperCase(),signature:row.signature};
+    }finally{await handle?.close().catch(()=>{});}
+  }
   async function previewFile(id, {original=false}={}) {
     ensureOpen();
     const row = rawModel(id);
@@ -684,5 +706,5 @@ export async function createLibrary({ dataDir, onActivity = () => {} }) {
     await Promise.allSettled([...tasks.values()]);
     if (!closed) { subscribers.clear(); db.close(); closed = true; }
   }
-  return { activitySources:()=>db.prepare('SELECT id,name,path,progress FROM sources').all().map(s=>({...s,progress:JSON.parse(s.progress||'null'),sourceKind:'models'})), listSources, addSource, setSourceAutoSync, subscribe, scanSource, pauseScan, cancelScan:pauseScan, resumeScan, reconcileSources, setSourceWatchState:(id,value)=>sourceWatches.set(id,typeof value==='object'&&value!==null?{enabled:Boolean(value.enabled),watching:Boolean(value.watching),status:value.status||'off',error:value.error||''}:{enabled:Boolean(value),watching:Boolean(value),status:value?'watching':'off',error:''}), removeSource, removeModelRecord, getDeletionAsset, acquireDeletionLease, acquireAssetLease, assertMoveDestination, commitDeletion, getDeletionReceipt, listModels, listResourceModels, classifyVoicePackage, listComponentRoots, setComponentRoot, acceptVerifiedHash, waitForScan, findModelsBySha256, findModelIdentityCandidates, findModelPurposeCandidates, attachCivitaiMetadata, attachProvenanceMetadata, getModelMetadataRevision, getModel, hashModel, waitForHash, yieldBackgroundHashes, isForegroundBusy, canStartBackgroundHash, previewFile, isSourceBusy, acquireSourceLease, getFileActionModel, getFileActionReceipt, invalidateFileActionModel, commitFileAction, close };
+  return { activitySources:()=>db.prepare('SELECT id,name,path,progress FROM sources').all().map(s=>({...s,progress:JSON.parse(s.progress||'null'),sourceKind:'models'})), listSources, addSource, setSourceAutoSync, subscribe, scanSource, pauseScan, cancelScan:pauseScan, resumeScan, reconcileSources, setSourceWatchState:(id,value)=>sourceWatches.set(id,typeof value==='object'&&value!==null?{enabled:Boolean(value.enabled),watching:Boolean(value.watching),status:value.status||'off',error:value.error||''}:{enabled:Boolean(value),watching:Boolean(value),status:value?'watching':'off',error:''}), removeSource, removeModelRecord, getDeletionAsset, acquireDeletionLease, acquireAssetLease, assertMoveDestination, commitDeletion, getDeletionReceipt, listModels, listResourceModels, classifyVoicePackage, listComponentRoots, setComponentRoot, acceptVerifiedHash, waitForScan, findModelsBySha256, findModelIdentityCandidates, findModelPurposeCandidates, attachCivitaiMetadata, attachProvenanceMetadata, getModelMetadataRevision, getModel, hashModel, quickFingerprint, waitForHash, yieldBackgroundHashes, isForegroundBusy, canStartBackgroundHash, previewFile, isSourceBusy, acquireSourceLease, getFileActionModel, getFileActionReceipt, invalidateFileActionModel, commitFileAction, close };
 }

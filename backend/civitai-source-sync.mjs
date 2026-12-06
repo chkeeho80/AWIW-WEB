@@ -4,12 +4,13 @@ import {createSourceSyncActions} from './civitai-source-sync-actions.mjs';
 const now=()=>new Date().toISOString();
 export const sourceAssetRevision=model=>String(model.fileRevision||[model.id,model.path,model.sizeBytes,model.modifiedAt].join('|'));
 const failurePhases=new Set(['hashing','metadata','thumbnail']);
+const QUICK_RETRY_MS=60000;
 const legacyHashMatchError='The returned files do not identify one exact match for this hash.';
 const exactMatchErrors=new Set([legacyHashMatchError,'The remote file could not be verified.','Multiple returned Civitai files have this hash; an exact file could not be selected.']);
 
 // Folder intent belongs to the library; durable remote work belongs here. No
 // source path is opened by this scheduler and no Gallery asset is enumerated.
-export function createCivitaiSourceSync({db,library,syncOne,manualBusy=()=>false,retryBaseMs=30000,onActivity=()=>{}}={}){
+export function createCivitaiSourceSync({db,library,syncOne,quickMatch=null,manualBusy=()=>false,retryBaseMs=30000,onActivity=()=>{}}={}){
   const activityObserver=onActivity;onActivity=event=>{try{Promise.resolve(activityObserver(event)).catch(()=>{});}catch{ /* Logging cannot block the operation. */ }};
   let transactionId=0;
   function transaction(work){
@@ -28,6 +29,8 @@ export function createCivitaiSourceSync({db,library,syncOne,manualBusy=()=>false
     UPDATE source_sync_state SET phase='waiting',current='',bytes_done=NULL,bytes_total=NULL;`);
     if(!db.prepare('PRAGMA table_info(source_sync_items)').all().some(column=>column.name==='failure_phase'))db.exec("ALTER TABLE source_sync_items ADD COLUMN failure_phase TEXT NOT NULL DEFAULT ''");
     if(!db.prepare('PRAGMA table_info(source_sync_items)').all().some(column=>column.name==='reason_code'))db.exec("ALTER TABLE source_sync_items ADD COLUMN reason_code TEXT NOT NULL DEFAULT ''");
+    // '' = the provisional AutoV1 lookup has not run for this revision yet.
+    if(!db.prepare('PRAGMA table_info(source_sync_items)').all().some(column=>column.name==='quick_state'))db.exec("ALTER TABLE source_sync_items ADD COLUMN quick_state TEXT NOT NULL DEFAULT ''");
     // The old message covered both zero and multiple matching files. Do not
     // manufacture a no-match result: recheck it once under normal folder consent,
     // pause and provider backoff rules. The marker also bypasses a last-good cache.
@@ -66,19 +69,22 @@ export function createCivitaiSourceSync({db,library,syncOne,manualBusy=()=>false
       ensure(id);
       while(true){const page=library.listModels({sourceId:id,offset,limit:500});for(const model of page.items){if(model.sourceId!==id||model.availability!=='available'||model.componentKind)continue;seen.add(model.id);const rev=sourceAssetRevision(model),old=db.prepare('SELECT revision,state FROM source_sync_items WHERE asset_id=?').get(model.id);
         if(old?.revision===rev){if(old.state==='complete')db.prepare('UPDATE source_sync_items SET cached=1 WHERE asset_id=?').run(model.id);continue;}
-        db.prepare(`INSERT INTO source_sync_items(asset_id,source_id,revision,updated_at) VALUES(?,?,?,?) ON CONFLICT(asset_id) DO UPDATE SET source_id=excluded.source_id,revision=excluded.revision,state='queued',outcome='',cached=0,error='',preview_error='',failure_phase='',reason_code='',retry_at=0,attempts=0,updated_at=excluded.updated_at`).run(model.id,id,rev,now());
+        db.prepare(`INSERT INTO source_sync_items(asset_id,source_id,revision,updated_at) VALUES(?,?,?,?) ON CONFLICT(asset_id) DO UPDATE SET source_id=excluded.source_id,revision=excluded.revision,state='queued',quick_state='',outcome='',cached=0,error='',preview_error='',failure_phase='',reason_code='',retry_at=0,attempts=0,updated_at=excluded.updated_at`).run(model.id,id,rev,now());
       }offset+=page.items.length;if(!page.items.length||offset>=page.total)break;}
       for(const row of db.prepare('SELECT asset_id FROM source_sync_items WHERE source_id=?').all(id))if(!seen.has(row.asset_id))db.prepare('DELETE FROM source_sync_items WHERE asset_id=?').run(row.asset_id);
       refreshSourceError(id);
       db.prepare("UPDATE source_sync_state SET phase='waiting',updated_at=? WHERE source_id=?").run(now(),id);
     });
   }
+  // Provisional AutoV1 matches live in the Civitai matches table, present only
+  // where the quick pass is wired to that database.
+  const provisionalCount=quickMatch?"SUM(state<>'complete' AND EXISTS(SELECT 1 FROM matches WHERE matches.asset_id=source_sync_items.asset_id AND json_valid(matches.data) AND json_extract(matches.data,'$.provisional')=1))":'0';
   function progress(s){
-    const r=state(s.id),c=control(),n=db.prepare(`SELECT COUNT(*) AS total,SUM(state IN('complete','error')) AS completed,SUM(state='error') AS failed,SUM(outcome='matched') AS matched,SUM(outcome='no-match') AS no_match,SUM(cached=1) AS cached,SUM(preview_error<>'') AS preview_failed,MAX(CASE WHEN state='error' THEN updated_at END) AS failure_revision FROM source_sync_items WHERE source_id=?`).get(s.id);
+    const r=state(s.id),c=control(),n=db.prepare(`SELECT COUNT(*) AS total,SUM(state IN('complete','error')) AS completed,SUM(state='error') AS failed,SUM(outcome='matched') AS matched,SUM(outcome='no-match') AS no_match,SUM(cached=1) AS cached,SUM(preview_error<>'') AS preview_failed,SUM(state IN('complete','error') OR quick_state<>'') AS quick_checked,${provisionalCount} AS provisional,MAX(CASE WHEN state='error' THEN updated_at END) AS failure_revision FROM source_sync_items WHERE source_id=?`).get(s.id);
     const total=n.total,completed=n.completed||0,pending=total-completed,enabled=s.civitaiAutoSync===true;
     const waitingWork=pending>0||dirty.has(s.id);
     let status=!enabled?'disabled':r?.paused||s.userPaused||s.paused?'paused':c.blocked&&waitingWork?'error':active?.sourceId===s.id?'running':reconcileRetry.has(s.id)?'error':!ready(s)?'waiting':c.retry_at>Date.now()&&waitingWork?'waiting':waitingWork?'queued':n.failed?'error':'complete';
-    return{updatedAt:r?.updated_at||null,enabled,status,phase:status==='running'?r?.phase||'waiting':status==='complete'?'complete':'waiting',current:status==='running'?r?.current||'':'',total,completed,failed:n.failed||0,pending,matched:n.matched||0,noMatch:n.no_match||0,cached:n.cached||0,previewFailed:n.preview_failed||0,failureRevision:n.failure_revision||null,...(status==='running'&&r?.phase==='hashing'?{bytesDone:r.bytes_done||0,bytesTotal:r.bytes_total??null}:{}),...(c.retry_at>Date.now()&&pending?{retryAt:new Date(c.retry_at).toISOString()}:{}),error:enabled?(waitingWork&&(c.blocked||c.retry_at>Date.now())?c.error:r?.error||''):''};
+    return{updatedAt:r?.updated_at||null,enabled,status,phase:status==='running'?r?.phase||'waiting':status==='complete'?'complete':'waiting',current:status==='running'?r?.current||'':'',total,completed,failed:n.failed||0,pending,matched:n.matched||0,noMatch:n.no_match||0,cached:n.cached||0,previewFailed:n.preview_failed||0,quickChecked:quickMatch?n.quick_checked||0:total,provisional:n.provisional||0,failureRevision:n.failure_revision||null,...(status==='running'&&r?.phase==='hashing'?{bytesDone:r.bytes_done||0,bytesTotal:r.bytes_total??null}:{}),...(c.retry_at>Date.now()&&pending?{retryAt:new Date(c.retry_at).toISOString()}:{}),error:enabled?(waitingWork&&(c.blocked||c.retry_at>Date.now())?c.error:r?.error||''):''};
   }
   const decorateSource=s=>({...s,civitaiSync:progress(s)});
   const list=()=>sources().map(decorateSource);
@@ -135,6 +141,12 @@ export function createCivitaiSourceSync({db,library,syncOne,manualBusy=()=>false
     if(closed||manualBusy()){schedule(250);return;}
     const c=control();if(c.blocked)return;if(c.retry_at>Date.now()){schedule(Math.min(c.retry_at-Date.now(),2147483647));return;}
     const eligible=sources().filter(s=>ready(s)&&!state(s.id)?.paused&&!reconcileRetry.has(s.id));let next=null;
+    if(quickMatch){
+      // Every waiting file first gets the 64 KiB provisional lookup, so a large
+      // folder shows its Civitai names in minutes; full SHA-256 passes follow.
+      let quick=null;for(const s of eligible){quick=db.prepare("SELECT * FROM source_sync_items WHERE source_id=? AND state='queued' AND quick_state='' AND retry_at<=? ORDER BY asset_id LIMIT 1").get(s.id,Date.now());if(quick)break;}
+      if(quick){await runQuick(quick);return;}
+    }
     for(const s of eligible){next=db.prepare("SELECT * FROM source_sync_items WHERE source_id=? AND state='queued' AND retry_at<=? ORDER BY asset_id LIMIT 1").get(s.id,Date.now());if(next)break;}
     if(!next){if(dirty.size||unsettled.size||sources().some(s=>s.civitaiAutoSync&&!s.userPaused&&!s.paused&&!state(s.id)?.paused&&s.status==='ready'&&library.isSourceBusy?.(s.id)&&db.prepare("SELECT 1 FROM source_sync_items WHERE source_id=? AND state='queued' LIMIT 1").get(s.id)))schedule(500);return;}
     const item=model(next.asset_id);if(!item||item.availability!=='available'||item.componentKind||sourceAssetRevision(item)!==next.revision){dirty.add(next.source_id);schedule();return;}
@@ -168,6 +180,24 @@ export function createCivitaiSourceSync({db,library,syncOne,manualBusy=()=>false
         });
       }finally{if(active===currentRun)active=null;try{notify(next.source_id);}finally{if(!closed)schedule();}}
     }).catch(()=>{unsettled.set(next.asset_id,{revision:next.revision,retryAt:Date.now()+Math.max(250,retryBaseMs)});if(!closed)schedule(Math.max(250,retryBaseMs));});await currentRun.promise;
+  }
+  let lastQuickNotice=0;
+  async function runQuick(next){
+    const finish=()=>db.prepare("UPDATE source_sync_items SET quick_state='done' WHERE asset_id=? AND revision=? AND quick_state=''").run(next.asset_id,next.revision);
+    const item=model(next.asset_id);if(!item||item.availability!=='available'||item.componentKind||sourceAssetRevision(item)!==next.revision){dirty.add(next.source_id);schedule();return;}
+    const controller=new AbortController(),currentRun={sourceId:next.source_id,assetId:next.asset_id,controller,promise:null};active=currentRun;
+    currentRun.promise=Promise.resolve().then(async()=>{
+      try{
+        transaction(()=>{ensure(next.source_id);db.prepare("UPDATE source_sync_state SET phase='quick',current=?,bytes_done=NULL,bytes_total=NULL,updated_at=? WHERE source_id=?").run(item.file||item.name,now(),next.source_id);});
+        await quickMatch(next.asset_id,controller.signal);finish();
+      }catch(error){
+        if(controller.signal.aborted||closed)return;
+        // A provider limit pauses the whole queue as the full pass does. Any
+        // other failure leaves this file to the SHA-256 pass, which reports it.
+        if([429,503,504].includes(error.statusCode)){const retryAt=Date.now()+Math.max(Number(error.retryAfterMs)||0,Math.min(QUICK_RETRY_MS,retryBaseMs*2));db.prepare('UPDATE source_sync_control SET retry_at=?,blocked=0,error=? WHERE id=1').run(retryAt,error.message);}
+        else finish();
+      }finally{if(active===currentRun)active=null;try{if(Date.now()-lastQuickNotice>1000){lastQuickNotice=Date.now();notify(next.source_id);}}finally{if(!closed)schedule();}}
+    }).catch(()=>{if(!closed)schedule(Math.max(250,retryBaseMs));});await currentRun.promise;
   }
   function changed(event){
     if(closed||!['source-added','source-removed','model-record-removed','scan-started','scan-finished','file-action','auto-sync-changed'].includes(event?.type))return;

@@ -91,7 +91,7 @@ export function createModelsListView({
     const warning = itemWarning(item) ? `<div class="model-overlay-bottom">
       <span class="model-badge model-warning-badge">${esc(itemStatus(item))}</span></div>` : '';
     const provider = item.remotePreview && !item.hasPreview
-      ? `<span class="model-badge model-civitai-badge">${esc(remotePreviewLabel(item))}</span>` : '';
+      ? `<span class="model-badge model-civitai-badge"${item.civitai?.provisional === true ? ` title="${esc(ct('Quick match · SHA-256 pending', '빠른 확인 · SHA-256 확인 전'))}"` : ''}>${esc(remotePreviewLabel(item))}${item.civitai?.provisional === true ? esc(' · ' + ct('unverified', '확인 전')) : ''}</span>` : '';
     return `<div class="model-overlay-top">
       <span class="model-badge model-kind-badge${browseGroup(item) === 'auxiliary' ? ' model-auxiliary-badge' : ''}">${esc(groupLabel(browseGroup(item)))}</span>
       <span class="model-badge model-base-badge" title="${esc(familyBadgeLabel(item) === familyLabel(item) ? familyName(familyLabel(item)) : familyBadgeLabel(item))}">${esc(familyBadgeLabel(item))}</span>

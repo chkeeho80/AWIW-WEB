@@ -3465,8 +3465,8 @@
     },
     {
       "path": "backend/model-hashing.mjs",
-      "sha256": "fb9fa98795f2f7fa86e61a9da60da833f0039a6c90cc97dbfa13def164d3e675",
-      "size": 3327,
+      "sha256": "99e2c0079f2db414b3c60bdc50da920e6ef094cc16ea76cc7923d0b6938d6e5a",
+      "size": 3500,
       "text": true
     },
     {
@@ -5097,14 +5097,14 @@
     },
     {
       "path": "package-lock.json",
-      "sha256": "b2c94a264365b920a6402a8e70290f1b4e26aa0cd91c53c3dd6b77a2a6d8f561",
-      "size": 145359,
+      "sha256": "fe3031904a3a2618b3a4c20418c292e90aceb86aded104402d6a257b4fe5262c",
+      "size": 145200,
       "text": true
     },
     {
       "path": "package.json",
-      "sha256": "271011c2fc0fe62dd0a6c3cb1536395b487262e6169a6968caea16d60ea23230",
-      "size": 1455,
+      "sha256": "65a6d82d1bdf077ae2d13552c8feae307a2e05b77e3992f913d395cfaeede34f",
+      "size": 1452,
       "text": true
     },
     {
@@ -5709,7 +5709,7 @@
     },
     {
       "path": "public/app/manifest.json",
-      "sha256": "f457c47ac84c080a09abf073193e65f0cf855d14e2c8b3c399808888acccbeb0",
+      "sha256": "94a25f3aa2cbb1dec099db0169b839f38163ce5360f5da612629f5ce23a8d96f",
       "size": 91794,
       "text": false
     },
@@ -10041,8 +10041,8 @@
     },
     {
       "path": "scripts/start-awiw.ps1",
-      "sha256": "812c309832a91680fbde433617e60d38075bc8925bf646d6ded24b11ff05ae3e",
-      "size": 29669,
+      "sha256": "8677ea38f0d4e39f4ec807161a7a8b17d33d57bc0041acd13fb2e56408362303",
+      "size": 29655,
       "text": true
     },
     {
