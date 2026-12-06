@@ -90,7 +90,24 @@ export function renderAudioStage({item,detail,kind,id,ko,esc,icon,bytes,date,too
   const sampleRate=audio.sampleRate?Math.round(audio.sampleRate/100)/10+' kHz':'';
   const big=list=>{const shown=list.filter(([,value])=>value!==undefined&&value!==null&&String(value).trim()!=='');return shown.length?`<dl class="gas-big">${shown.map(([label,value,unit])=>`<div><dt>${esc(label)}</dt><dd title="${esc(value)}">${esc(value)}${unit?`<small>${esc(unit)}</small>`:''}</dd></div>`).join('')}</dl>`:'';};
   const caption=text=>`<div class="gas-caption">${esc(text)}</div>`;
-  const tags=text=>{const list=String(text||'').split(/\s*[,;\n]\s*/).map(part=>part.trim()).filter(Boolean);return list.length?`<ul class="gas-tags">${list.map(tag=>`<li>${esc(tag)}</li>`).join('')}</ul>`:'';};
+  // A style prompt mixes short descriptors, longer descriptions and things to
+  // avoid: short ones read as tags, long ones as lines, "no …" ones apart, so
+  // an instruction not to do something never looks like part of the style.
+  const styleSheet=text=>{
+   const parts=String(text||'').split(/\s*[,;\n]\s*/).map(part=>part.trim()).filter(Boolean);
+   if(!parts.length)return'';
+   const avoid=[],short=[],long=[];
+   for(const [index,part] of parts.entries()){
+    if(index===0&&part.length<=60&&!/^(no|without|avoid|not|never)\b/i.test(part)){short.push(part);continue;}
+    if(/^(no|without|avoid|not|never)\b/i.test(part))avoid.push(part.replace(/^(no|without|avoid|not|never)\s+/i,''));
+    else if(part.split(/\s+/).length<=4&&part.length<=34)short.push(part);
+    else long.push(part);
+   }
+   return caption(L('Musical style','음악 스타일'))
+    +(short.length?`<ul class="gas-tags">${short.map(tag=>`<li>${esc(tag)}</li>`).join('')}</ul>`:'')
+    +(long.length?`<ul class="gas-style-notes">${long.map(line=>`<li>${esc(line)}</li>`).join('')}</ul>`:'')
+    +(avoid.length?`<div class="gas-avoid"><span>${esc(L('Avoid','피할 것'))}</span><ul>${avoid.map(item=>`<li>${esc(item)}</li>`).join('')}</ul></div>`:'');
+  };
   let sheet='';
   if(music){
    const beat=String(music.timesignature||'').trim(),beatShown=/^\d+$/.test(beat)?beat+'/4':beat;
@@ -99,7 +116,7 @@ export function renderAudioStage({item,detail,kind,id,ko,esc,icon,bytes,date,too
    const form=songForm(music.lyrics,esc,ko);
    sheet=big(facts)
     +(form?caption(L('Song form','곡 구성'))+form:'')
-    +(music.style?caption(L('Musical style','음악 스타일'))+tags(music.style):'')
+    +styleSheet(music.style)
     +caption(L('Made with','만든 설정'))
     +rows([[L('Model','모델'),music.recipeId||music.model],[L('Checkpoint','체크포인트'),music.checkpoint,true],[L('Seed','시드'),music.seed],[L('Steps','스텝'),music.steps],[L('Planning','구성 계획'),music.planning],[L('Language','언어'),languageName(music.language,ko)],[L('Task','작업'),music.taskType],[L('Re-made section','다시 만든 구간'),repainted?clock(repaintStart)+' – '+clock(repaintEnd):''],[L('Sample rate','샘플레이트'),sampleRate]],esc);
   }else if(voice){
