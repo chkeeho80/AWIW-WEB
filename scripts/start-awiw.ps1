@@ -206,7 +206,7 @@ function Invoke-AwiwNodeProbe($context, [string]$workspace, [string]$probeOut, [
     # Imports can otherwise succeed through an ancestor checkout's node_modules,
     # hiding missing dependencies in a fresh copy nested under that checkout.
     $probeCode += 'const fs=await import(''node:fs'');const path=await import(''node:path'');const pkg=JSON.parse(fs.readFileSync(''package.json'',''utf8''));if(!Object.keys(pkg.dependencies||{}).every(name=>fs.existsSync(path.join(''node_modules'',...name.split(''/''),''package.json''))))process.exit(27);'
-    $probeCode += 'await import(''@noble/hashes/blake3.js'');const sharp=(await import(''sharp'')).default;if(!sharp.versions.vips)process.exit(1);await import(''./server.mjs'');'
+    $probeCode += 'await import(''hash-wasm'');const sharp=(await import(''sharp'')).default;if(!sharp.versions.vips)process.exit(1);await import(''./server.mjs'');'
     $probe = Invoke-AwiwNodeEnvironment $context {
         $child = Start-Process -FilePath $context.Node -ArgumentList ('--input-type=module -e ' + (Quote-Argument $probeCode)) -WorkingDirectory $workspace -WindowStyle Hidden -RedirectStandardOutput $probeOut -RedirectStandardError $probeErr -PassThru
         # Keep the handle before waiting so Windows PowerShell can retain the
