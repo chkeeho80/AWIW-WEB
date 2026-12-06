@@ -5,7 +5,7 @@ export {createAssetDetailRegions} from './asset-detail-regions.js';
 
 const escape=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const label=(en,ko)=>getLocale()==='ko'?ko:en;
-export const assetDetailScrollSelectors=['.asset-detail-visual-body','.asset-detail-content-body','.asset-detail-related-content','.asset-detail-visual','.asset-detail-content','.asset-detail-related','.asset-detail-grid'];
+export const assetDetailScrollSelectors=['.gallery-audio-stage-body','.asset-detail-visual-body','.asset-detail-content-body','.asset-detail-related-content','.asset-detail-visual','.asset-detail-content','.asset-detail-related','.asset-detail-grid'];
 
 const detailNodeKey=node=>{
   if(node.nodeType!==1)return '';

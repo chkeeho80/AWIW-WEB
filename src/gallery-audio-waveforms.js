@@ -21,8 +21,9 @@ export function waveformPaths(peaks,width=1000,height=100,fill=.9,swings=0){
 }
 // shownWidth: the CSS width it is seen at, so thin lines stay thin and the
 // swings stay about 16 px apart however large the canvas is.
-export function traceWaveform(context,peaks,width,height,fill=.9,shownWidth=width){
-  const colour=context.strokeStyle,pixel=width/Math.max(1,shownWidth),swings=Math.max(5,Math.round(shownWidth/16));context.save();context.lineJoin='round';context.lineCap='round';
+// spacing: about how many shown pixels one swing takes (wider = calmer).
+export function traceWaveform(context,peaks,width,height,fill=.9,shownWidth=width,spacing=16){
+  const colour=context.strokeStyle,pixel=width/Math.max(1,shownWidth),swings=Math.max(5,Math.round(shownWidth/Math.max(4,spacing)));context.save();context.lineJoin='round';context.lineCap='round';
   for(const line of waveformLines(peaks,width,height,fill,swings).reverse()){context.globalAlpha=line.alpha;context.lineWidth=pixel*(line.scale===1?1.3:.9);context.strokeStyle=colour;
     context.beginPath();line.points.forEach(([x,y],i)=>i?context.lineTo(x,y):context.moveTo(x,y));context.stroke();}
   context.restore();
@@ -34,7 +35,7 @@ export function createGalleryAudioWaveforms({getRoot,request,pathForId=id=>'/api
     const context=node.getContext('2d');if(!context)return;
     const width=node.width,height=node.height,peaks=value.peaks;
     context.clearRect(0,0,width,height);const color=getComputedStyle(node).color;context.strokeStyle=color;node.dataset.waveformColor=color;
-    traceWaveform(context,peaks,width,height,.9,node.clientWidth||width);
+    traceWaveform(context,peaks,width,height,.9,node.clientWidth||width,Number(node.dataset.waveformSpacing)||16);
     node.dataset.waveformState='ready';node.dataset.waveformDuration=String(value.duration);
     const help=node.parentElement?.querySelector('[data-audio-waveform-help]');if(help)help.hidden=true;
   }
@@ -43,9 +44,9 @@ export function createGalleryAudioWaveforms({getRoot,request,pathForId=id=>'/api
     if(!root||typeof root.ownerDocument?.defaultView?.CanvasRenderingContext2D!=='function')return;
     const scroll=root.querySelector('.asset-library-scroll'),bounds=scroll?.getBoundingClientRect();
     const nodes=[...root.querySelectorAll('canvas[data-audio-waveform]')].filter(node=>{
-      if(node.closest('.gallery-quick'))return true;
+      if(node.closest('.gallery-quick,.gallery-audio-stage'))return true;
       const rect=node.getBoundingClientRect();return !bounds||rect.bottom>=bounds.top&&rect.top<=bounds.bottom;
-    }).sort((a,b)=>Number(!!b.closest('.gallery-quick'))-Number(!!a.closest('.gallery-quick'))).slice(0,16);
+    }).sort((a,b)=>Number(!!b.closest('.gallery-quick,.gallery-audio-stage'))-Number(!!a.closest('.gallery-quick,.gallery-audio-stage'))).slice(0,16);
     for(const node of nodes){
       const id=key(node),value=cache.get(id);
       if(value){if(node.dataset.waveformState!=='ready'||node.dataset.waveformColor!==getComputedStyle(node).color)draw(node,value);continue;}
