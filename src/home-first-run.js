@@ -17,8 +17,26 @@ registerMessages('homeFirstRun', {
   pouring:'Bringing them in', pourSub:'Names and previews from Civitai are matched quietly in the background. Quick matches show as unverified until the full check.',
   broughtN:'{n} assets are coming in.', keepGoing:'The rest keeps coming in the background. Progress stays at the top.',
   q_bring:'Bring in what you have?', q_found:'Found folders', q_pour:'Bring in', a_none:'Nothing yet', a_n:'{n} places', a_assets:'{n} assets',
-  syncing:'Matching Civitai', synced:'Civitai matched', indexing:'Bringing in', preparing:'Making previews', home:'Go to Home', nextSoon:'From here: the engine, the Civitai key, an AI partner and your first picture.',
+  syncing:'Matching Civitai', synced:'Civitai matched', indexing:'Bringing in', preparing:'Making previews', home:'Go to Home',
   error:'Something went wrong: {message}', retry:'Try again',
+  goOn:'Next', later:'Later', a_ready:'Ready', a_preparing:'Preparing in the background', a_later:'Later', a_skip:'Skipped',
+  q_engine:'Drawing engine', engineReady:'The drawing engine is ready.', engineReadySub:'The built-in ComfyUI on this PC does the drawing. Nothing to set up.',
+  enginePreparing:'The drawing engine is still being prepared.', engineBgSub:'It keeps going in the background. Progress stays at the top.',
+  engineQ:'Shall we prepare the drawing engine on this PC?', engineRetryQ:'Preparing the drawing engine stopped last time. Try again?',
+  engineSub:'The built-in ComfyUI does the drawing. It needs about {gb} GB of free space and runs in the background while you go on.',
+  enginePrepare:'Prepare it now', engineUnsupported:'The built-in engine cannot run on this PC.', engineUnsupportedSub:'You can connect your own ComfyUI later from the ComfyUI menu.',
+  engineRun:'Preparing engine', engineDone:'Engine ready', engineStop:'Engine stopped',
+  q_key:'Civitai key', keyQ:'Do you have a Civitai API key?', keySub:'With a key, model names and previews are found and downloads start right away. Make one at civitai.com › Account settings › API keys.',
+  keyField:'Civitai API key', keySave:'Check and save', keyChecking:'Checking the key with Civitai…', keyOk:'Civitai accepted the key.', keyOkUser:'Civitai accepted the key · {name}',
+  keyBad:'Civitai did not accept this key. Copy it again and paste it here.', keyUnreached:'Saved. Civitai could not be reached now, so the key is checked later.', keyEmpty:'Paste the key first.',
+  keySavedBad:'The saved key was not accepted. Paste a new one?', keyEnv:'The key comes from an environment variable, so change it there.',
+  a_keyOk:'Accepted', a_keySaved:'Saved, check later',
+  q_ai:'AI partner', aiQ:'Pick an AI to help with writing and planning.', aiSub:'It polishes prompts and plans scenes. A subscription AI you already use joins on its own; a small AI can also live on this PC.',
+  aiLinked:'Subscription AI · connected', aiLocal:'On this PC', aiLocalReady:'Ready', aiLocalNeed:'About {gb} GB download', aiLocalBusy:'Downloading', aiLocalNo:'Not available on this PC',
+  aiNoLinked:'Subscription AIs like Codex or Claude join on their own once installed and signed in on this PC.',
+  aiPrepare:'Download the small AI ({gb} GB)', aiUseLinked:'Use the connected AI', aiRun:'Preparing small AI', aiDone:'Small AI ready',
+  a_aiLocal:'Small AI downloading', a_aiReady:'Small AI ready',
+  setupDone:'The basics are set.',
  },
  ko: {
   hello:'어서 오세요.', bringQ:'이미 가진 것부터 데려올까요?',
@@ -33,22 +51,42 @@ registerMessages('homeFirstRun', {
   pouring:'데려오는 중이에요', pourSub:'Civitai에서 이름과 미리보기를 맞추는 일은 뒤에서 조용히 해요. 빠르게 찾은 것은 전체 확인 전까지 "확인 전"으로 보여요.',
   broughtN:'자산 {n}개가 들어오고 있어요.', keepGoing:'나머지는 뒤에서 계속 데려와요. 진행은 위쪽에 계속 보여요.',
   q_bring:'이미 가진 것부터 데려올까요?', q_found:'찾은 곳', q_pour:'데려오기', a_none:'없음', a_n:'{n}곳', a_assets:'자산 {n}개',
-  syncing:'Civitai 맞추는 중', synced:'Civitai 맞춤', indexing:'데려오는 중', preparing:'미리보기 만드는 중', home:'홈으로 가기', nextSoon:'이어서 엔진, Civitai 키, 도와줄 AI, 첫 그림 순서로 갖춰요.',
+  syncing:'Civitai 맞추는 중', synced:'Civitai 맞춤', indexing:'데려오는 중', preparing:'미리보기 만드는 중', home:'홈으로 가기',
   error:'문제가 생겼어요: {message}', retry:'다시 해 볼게요',
+  goOn:'다음으로', later:'나중에', a_ready:'준비됨', a_preparing:'뒤에서 준비 중', a_later:'나중에', a_skip:'건너뜀',
+  q_engine:'그림 그릴 엔진', engineReady:'그림 그릴 엔진은 준비돼 있어요.', engineReadySub:'이 PC의 내장 ComfyUI가 그림을 그려요. 따로 할 일은 없어요.',
+  enginePreparing:'그림 그릴 엔진을 아직 준비하고 있어요.', engineBgSub:'뒤에서 계속 준비해요. 진행은 위쪽에 보여요.',
+  engineQ:'이 PC에 그림 그릴 엔진을 준비해 둘까요?', engineRetryQ:'지난번에 엔진 준비가 멈췄어요. 다시 해 볼까요?',
+  engineSub:'내장 ComfyUI가 그림을 그려요. 빈 공간이 {gb}GB쯤 필요하고, 준비는 뒤에서 하니 다음 단계를 계속할 수 있어요.',
+  enginePrepare:'지금 준비하기', engineUnsupported:'이 PC에서는 내장 엔진을 쓸 수 없어요.', engineUnsupportedSub:'나중에 ComfyUI 메뉴에서 가진 ComfyUI를 연결할 수 있어요.',
+  engineRun:'엔진 준비 중', engineDone:'엔진 준비됨', engineStop:'엔진 준비 멈춤',
+  q_key:'Civitai 키', keyQ:'Civitai API 키가 있으세요?', keySub:'키가 있으면 모델 이름과 미리보기를 찾고, 내려받기도 바로 돼요. civitai.com › 계정 설정 › API Keys에서 만들 수 있어요.',
+  keyField:'Civitai API 키', keySave:'확인하고 저장', keyChecking:'Civitai에 키를 확인하는 중…', keyOk:'Civitai가 키를 확인해 줬어요.', keyOkUser:'Civitai가 키를 확인해 줬어요 · {name}',
+  keyBad:'Civitai가 이 키를 받지 않았어요. 키를 다시 복사해서 붙여 주세요.', keyUnreached:'저장했어요. 지금은 Civitai에 닿지 않아 확인은 나중에 해요.', keyEmpty:'키를 먼저 붙여 주세요.',
+  keySavedBad:'저장된 키를 Civitai가 받지 않았어요. 새 키를 붙여 볼까요?', keyEnv:'키가 환경 변수에서 와서 그쪽에서 바꿔야 해요.',
+  a_keyOk:'확인됨', a_keySaved:'저장, 확인은 나중에',
+  q_ai:'도와줄 AI', aiQ:'글과 계획을 도와줄 AI를 정해요.', aiSub:'프롬프트를 다듬고 장면을 계획해요. 이미 쓰는 구독 AI는 저절로 이어지고, 이 PC에 작은 AI를 둘 수도 있어요.',
+  aiLinked:'구독 AI · 연결됨', aiLocal:'이 PC', aiLocalReady:'준비됨', aiLocalNeed:'약 {gb}GB 내려받기', aiLocalBusy:'내려받는 중', aiLocalNo:'이 PC에서는 쓸 수 없어요',
+  aiNoLinked:'Codex, Claude 같은 구독 AI는 이 PC에 설치하고 로그인하면 저절로 이어져요.',
+  aiPrepare:'작은 AI 내려받기 ({gb}GB)', aiUseLinked:'연결된 AI로 할게요', aiRun:'작은 AI 준비 중', aiDone:'작은 AI 준비됨',
+  a_aiLocal:'작은 AI 내려받는 중', a_aiReady:'작은 AI 준비됨',
+  setupDone:'기본 준비를 마쳤어요.',
  },
 });
 const tr=(key,vars)=>t('homeFirstRun.'+key,vars);
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const gb=bytes=>(Number(bytes||0)/1e9).toLocaleString(getLocale()==='ko'?'ko-KR':'en-US',{maximumFractionDigits:1});
+const STEPS=['assets','engine','civitai','ai'];
 const num=value=>Number(value||0).toLocaleString(getLocale()==='ko'?'ko-KR':'en-US');
 class Stop extends Error {}
 
 export function createHomeFirstRun({fetcher=(...args)=>fetch(...args),onDone=()=>{},reducedMotion=()=>globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches}={}){
  let root=null,now=null,past=null,pills=null,stage=null,run=0,poll=null;
- const live={sources:new Set(),progress:[]};
+ const live={sources:new Set(),progress:[],engine:null,localAi:null,watchEngine:false,watchAi:false,slowTick:0};
  const api=async(path,{method='GET',body}={})=>{
   const response=await fetcher(path,{method,cache:'no-store',headers:method==='GET'?{Accept:'application/json'}:{'Content-Type':'application/json','X-AWIW-Request':'1'},...(body===undefined?{}:{body:JSON.stringify(body)})});
   const data=await response.json().catch(()=>({}));
-  if(!response.ok)throw new Error(data?.error?.message||data?.message||response.statusText);
+  if(!response.ok)throw Object.assign(new Error(data?.error?.message||data?.message||response.statusText),{status:response.status,code:data?.error?.code||data?.code||''});
   return data;
  };
  const guard=token=>{if(token!==run||!root)throw new Stop();};
@@ -88,9 +126,25 @@ export function createHomeFirstRun({fetcher=(...args)=>fetch(...args),onDone=()=
   const sync=mine.map(item=>item.civitaiSync).filter(value=>value?.enabled);
   if(sync.length){const total=sync.reduce((n,s)=>n+Number(s.total||0),0),quick=sync.reduce((n,s)=>n+Number(s.quickChecked||0),0),done=sync.reduce((n,s)=>n+Number(s.completed||0),0);
    const finished=total>0&&done>=total;out.push(`<span class="hfr-pill"><i class="hfr-dot ${finished?'ok':'run'}"></i>${esc(tr(finished?'synced':'syncing'))}${total&&!finished?` <b>${num(Math.max(quick,done))} / ${num(total)}</b>`:''}</span>`);}
+  const pct=(done,total)=>total>0?` <b>${Math.min(99,Math.floor(done/total*100))}%</b>`:'';
+  if(live.watchEngine&&live.engine){const b=live.engine,state=b.status;
+   if(state==='complete')out.push(`<span class="hfr-pill"><i class="hfr-dot ok"></i>${esc(tr('engineDone'))}</span>`);
+   else if(['queued','running'].includes(state))out.push(`<span class="hfr-pill"><i class="hfr-dot run"></i>${esc(tr('engineRun'))}${b.progress?.mode==='determinate'?pct(b.progress.receivedBytes,b.progress.totalBytes):''}</span>`);
+   else if(['failed','canceled','interrupted'].includes(state))out.push(`<span class="hfr-pill"><i class="hfr-dot"></i>${esc(tr('engineStop'))}</span>`);}
+  if(live.watchAi&&live.localAi){const r=live.localAi,prep=r.preparation||{};
+   if(r.ready)out.push(`<span class="hfr-pill"><i class="hfr-dot ok"></i>${esc(tr('aiDone'))}</span>`);
+   else if(r.status==='preparing'||prep.status==='running')out.push(`<span class="hfr-pill"><i class="hfr-dot run"></i>${esc(tr('aiRun'))}${pct(prep.downloadedBytes,prep.totalBytes)}</span>`);}
   pills.innerHTML=out.join('');
  }
- async function refreshProgress(){try{live.progress=(await api('/api/assets/progress')).items||[];renderPills();}catch{ /* The next poll tries again. */ }}
+ async function refreshProgress(){
+  try{live.progress=(await api('/api/assets/progress')).items||[];}catch{ /* The next poll tries again. */ }
+  // Engine and local AI change slowly; read them every third tick.
+  if(live.slowTick++%3===0){
+   if(live.watchEngine)try{live.engine=(await api('/api/comfy/environments')).builtin||null;}catch{ /* Kept from the last read. */ }
+   if(live.watchAi)try{live.localAi=(await api('/api/prompts/ai/status')).runtime||null;}catch{ /* Kept from the last read. */ }
+  }
+  renderPills();
+ }
  function startPolling(){if(poll)return;poll=setInterval(()=>{if(root&&!root.ownerDocument.hidden)void refreshProgress();},900);}
 
  // ---- scenes ----
@@ -175,6 +229,102 @@ export function createHomeFirstRun({fetcher=(...args)=>fetch(...args),onDone=()=
   await sleep(1800,token);
   await settle(tr('q_pour'),tr('a_assets',{n:num(expectedTotal)}),token);
  }
+ // ---- engine, key and AI partner ----
+ async function engine(token){
+  const data=await api('/api/comfy/environments').catch(()=>null);guard(token);
+  const builtin=data?.builtin||null,state=builtin?.status||'not-prepared';
+  live.engine=builtin;
+  if(state==='complete'){await say(tr('engineReady'),'mid',token);sub(tr('engineReadySub'));await sleep(1700,token);await settle(tr('q_engine'),tr('a_ready'),token);return;}
+  if(['queued','running'].includes(state)){
+   live.watchEngine=true;startPolling();renderPills();
+   await say(tr('enginePreparing'),'mid',token);sub(tr('engineBgSub'));
+   await choose([['next',tr('goOn'),'pri']],token);await settle(tr('q_engine'),tr('a_preparing'),token);return;}
+  if(state==='unsupported'){
+   await say(tr('engineUnsupported'),'mid',token);sub(tr('engineUnsupportedSub'));
+   await choose([['next',tr('goOn'),'pri']],token);await settle(tr('q_engine'),tr('a_later'),token);return;}
+  const setup=await api('/api/comfy/setup/managed').catch(()=>null);guard(token);
+  const need=setup?.requirements?.minimumFreeBytes||0;
+  await say(tr(['failed','canceled','interrupted'].includes(state)?'engineRetryQ':'engineQ'),'mid',token);
+  if(need)sub(tr('engineSub',{gb:gb(need)}));
+  const choice=await choose([['prepare',tr('enginePrepare'),'pri'],['later',tr('later'),'ghost']],token);
+  if(choice.key==='prepare'){
+   await api('/api/comfy/setup/managed/prepare-default',{method:'POST',body:{}});guard(token);
+   live.watchEngine=true;live.slowTick=0;startPolling();void refreshProgress();
+   await settle(tr('q_engine'),tr('a_preparing'),token);return;}
+  await settle(tr('q_engine'),tr('a_later'),token);
+ }
+
+ // The key goes to the server, which keeps it and asks Civitai whose it is.
+ async function checkKey(token){
+  try{const result=await api('/api/civitai/check',{method:'POST',body:{}});guard(token);return {ok:true,username:result.username||''};}
+  catch(error){if(error instanceof Stop)throw error;return {ok:false,invalid:error.code==='invalid-key'||error.status===400,message:error.message};}
+ }
+ function keyForm(token){
+  return new Promise((ok,no)=>{
+   const form=document.createElement('form');form.className='hfr-key';form.noValidate=true;
+   form.innerHTML=`<label class="hfr-field"><span>${esc(tr('keyField'))}</span><input type="password" name="key" autocomplete="off" spellcheck="false" maxlength="200"></label>
+    <div class="hfr-acts"><button type="submit" class="hfr-btn pri">${esc(tr('keySave'))}</button><button type="button" class="hfr-btn ghost" data-hfr-k="skip">${esc(tr('later'))}</button></div><p class="hfr-note" role="status"></p>`;
+   const input=form.querySelector('input'),note=form.querySelector('.hfr-note');
+   form.addEventListener('submit',event=>{event.preventDefault();if(token!==run)return no(new Stop());const value=input.value.trim();if(!value){note.textContent=tr('keyEmpty');input.focus();return;}ok({key:'save',value,form,note,input});});
+   form.querySelector('[data-hfr-k=skip]').addEventListener('click',()=>{if(token!==run)return no(new Stop());ok({key:'skip',form});});
+   now.appendChild(form);input.focus({preventScroll:true});
+  });
+ }
+ async function civitaiKey(token){
+  const settings=await api('/api/civitai/settings').catch(()=>null);guard(token);
+  if(settings?.configured){
+   const line=sub(tr('keyChecking'));const result=await checkKey(token);line.remove();
+   if(result.ok){await say(result.username?tr('keyOkUser',{name:result.username}):tr('keyOk'),'mid',token);await sleep(1500,token);await settle(tr('q_key'),tr('a_keyOk'),token);return;}
+   if(!result.invalid){await say(tr('keyUnreached'),'mid',token);await sleep(1800,token);await settle(tr('q_key'),tr('a_keySaved'),token);return;}
+   if(settings.source==='environment'){await say(tr('keySavedBad'),'mid',token);sub(tr('keyEnv'));await choose([['next',tr('goOn'),'pri']],token);await settle(tr('q_key'),tr('a_later'),token);return;}
+   await say(tr('keySavedBad'),'mid',token);
+  }else{await say(tr('keyQ'),'mid',token);sub(tr('keySub'));}
+  for(;;){
+   const answer=await keyForm(token);
+   if(answer.key==='skip'){await settle(tr('q_key'),tr('a_skip'),token);return;}
+   const {form,note,input,value}=answer;form.classList.add('is-busy');note.textContent=tr('keyChecking');
+   for(const node of form.querySelectorAll('button,input'))node.disabled=true;
+   try{await api('/api/civitai/settings',{method:'POST',body:{apiKey:value}});}
+   catch(error){if(error instanceof Stop)throw error;note.textContent=tr('error',{message:error.message});for(const node of form.querySelectorAll('button,input'))node.disabled=false;form.classList.remove('is-busy');continue;}
+   guard(token);input.value='';
+   const result=await checkKey(token);
+   if(result.ok){form.remove();await say(result.username?tr('keyOkUser',{name:result.username}):tr('keyOk'),'mid',token);await sleep(1500,token);await settle(tr('q_key'),tr('a_keyOk'),token);return;}
+   if(!result.invalid){form.remove();await say(tr('keyUnreached'),'mid',token);await sleep(1800,token);await settle(tr('q_key'),tr('a_keySaved'),token);return;}
+   // A key Civitai refused is not kept.
+   await api('/api/civitai/settings',{method:'POST',body:{apiKey:''}}).catch(()=>{});guard(token);
+   form.remove();sub(tr('keyBad'));
+  }
+ }
+
+ async function partner(token){
+  const [health,status]=await Promise.all([
+   api('/api/synavique/health?providers=codex,claude,grok,gemini').catch(()=>null),
+   api('/api/prompts/ai/status').catch(()=>null)]);guard(token);
+  const linked=(health?.providers||[]).filter(item=>item.installed&&item.authenticated);
+  const runtime=status?.runtime||null;live.localAi=runtime;
+  const selected=(runtime?.models||[]).filter(model=>model.selected);
+  const missing=selected.filter(model=>!model.installed).reduce((n,model)=>n+Number(model.bytes||0),0)+(runtime?.runtime?.installed?0:Number(runtime?.runtime?.bytes||0));
+  const supported=runtime?.supported!==false&&runtime?.status!=='unsupported';
+  const ready=runtime?.ready===true,downloading=runtime?.status==='preparing'||runtime?.preparation?.status==='running';
+  await say(tr('aiQ'),'mid',token);sub(tr('aiSub'));
+  const box=document.createElement('div');box.className='hfr-cards';
+  const cards=linked.map(item=>`<div class="hfr-card is-on is-static"><svg aria-hidden="true"><rect/></svg><span class="hfr-card-k"><span>${esc(tr('aiLinked'))}</span><span class="hfr-check">✓</span></span><strong>${esc(item.name)}</strong><span class="hfr-path">${esc(item.plan||item.version||'')}</span></div>`);
+  if(runtime)cards.push(`<div class="hfr-card is-static ${ready?'is-on':''}"><svg aria-hidden="true"><rect/></svg><span class="hfr-card-k"><span>${esc(tr('aiLocal'))}</span>${ready?'<span class="hfr-check">✓</span>':''}</span><strong>${esc(selected.map(model=>model.name.split(' · ')[0]).join(' · ')||tr('aiLocal'))}</strong><span class="hfr-tags"><span class="hfr-tag">${esc(!supported?tr('aiLocalNo'):ready?tr('aiLocalReady'):downloading?tr('aiLocalBusy'):tr('aiLocalNeed',{gb:gb(missing)}))}</span></span></div>`);
+  box.innerHTML=cards.join('');now.appendChild(box);
+  if(!linked.length)sub(tr('aiNoLinked'));
+  const names=linked.map(item=>item.name).join(' · ');
+  if(downloading){live.watchAi=true;startPolling();}
+  if(ready||downloading||!supported||!missing){
+   await choose([['next',tr('goOn'),'pri']],token);
+   await settle(tr('q_ai'),[names,ready?tr('a_aiReady'):downloading?tr('a_aiLocal'):''].filter(Boolean).join(' · ')||tr('a_later'),token);return;}
+  const choice=await choose([['local',tr('aiPrepare',{gb:gb(missing)}),linked.length?'':'pri'],['later',linked.length?tr('aiUseLinked'):tr('later'),linked.length?'pri':'ghost']],token);
+  if(choice.key==='local'){
+   await api('/api/prompts/ai/runtime/prepare',{method:'POST',body:{}});guard(token);
+   live.watchAi=true;live.slowTick=0;startPolling();void refreshProgress();
+   await settle(tr('q_ai'),[names,tr('a_aiLocal')].filter(Boolean).join(' · '),token);return;}
+  await settle(tr('q_ai'),names||tr('a_later'),token);
+ }
+
  function fly(wrap,target,label){
   const chip=document.createElement('span');chip.className='hfr-fly';chip.textContent=label;
   const side=Math.random()<.5,box=wrap.getBoundingClientRect();
@@ -183,7 +333,7 @@ export function createHomeFirstRun({fetcher=(...args)=>fetch(...args),onDone=()=
   setTimeout(()=>chip.remove(),1000);
  }
  async function finish(token,outcome){
-  await say(tr('nextSoon'),'sm',token);
+  await say(tr('setupDone'),'mid',token);
   await choose([['home',tr('home'),'pri']],token);
   await api('/api/onboarding/complete',{method:'POST',body:{outcome}});
   close();onDone();
@@ -192,21 +342,13 @@ export function createHomeFirstRun({fetcher=(...args)=>fetch(...args),onDone=()=
  async function main(){
   const token=++run;past.innerHTML='';now.innerHTML='';
   try{
-   // A flow that already brought folders in resumes after that step.
+   // A flow that already finished some steps resumes after the last one.
    const saved=await api('/api/onboarding').catch(()=>null);guard(token);
-   if(saved?.step==='assets'){await finish(token,'finished');return;}
-   const how=await greet(token);
-   if(how==='none'){await finish(token,'finished');return;}
-   let found=[];
-   if(how==='scan'){found=await scan(token);await settle(tr('scan'),found.length?tr('a_n',{n:found.length}):tr('a_none'),token);}
-   if(how==='pick'||!found.length){
-    if(how==='scan'){await say(tr('foundNone'),'mid',token);const next=await choose([['pick',tr('tryPick'),'pri'],['none',tr('noneGo'),'ghost']],token);await settle(tr('foundNone'),next.label,token);if(next.key==='none'){await finish(token,'finished');return;}}
-    for(;;){const item=await pickFolder(token);if(item&&(item.models||item.images)){found=[item];break;}
-     await say(tr('cancelled'),'mid',token);const next=await choose([['pick',tr('pick'),'pri'],['none',tr('noneGo'),'ghost']],token);await settle(tr('cancelled'),next.label,token);if(next.key==='none'){await finish(token,'finished');return;}}
-   }
-   const chosen=await pickFound(token,found);
-   await pour(token,chosen);
-   await mark('assets');
+   const done=STEPS.indexOf(saved?.step);
+   if(done<0){await assets(token);await mark('assets');}
+   if(done<1){await engine(token);await mark('engine');}
+   if(done<2){await civitaiKey(token);await mark('civitai');}
+   if(done<3){await partner(token);await mark('ai');}
    await finish(token,'finished');
   }catch(error){
    if(error instanceof Stop)return;
@@ -214,6 +356,19 @@ export function createHomeFirstRun({fetcher=(...args)=>fetch(...args),onDone=()=
    const again=await choose([['retry',tr('retry'),'pri'],['skip',tr('skip'),'ghost']],token).catch(()=>null);
    if(again?.key==='retry')void main();else if(again)void skip();
   }
+ }
+ async function assets(token){
+  const how=await greet(token);
+  if(how==='none')return;
+  let found=[];
+  if(how==='scan'){found=await scan(token);await settle(tr('scan'),found.length?tr('a_n',{n:found.length}):tr('a_none'),token);}
+  if(how==='pick'||!found.length){
+   if(how==='scan'){await say(tr('foundNone'),'mid',token);const next=await choose([['pick',tr('tryPick'),'pri'],['none',tr('noneGo'),'ghost']],token);await settle(tr('foundNone'),next.label,token);if(next.key==='none')return;}
+   for(;;){const item=await pickFolder(token);if(item&&(item.models||item.images)){found=[item];break;}
+    await say(tr('cancelled'),'mid',token);const next=await choose([['pick',tr('pick'),'pri'],['none',tr('noneGo'),'ghost']],token);await settle(tr('cancelled'),next.label,token);if(next.key==='none')return;}
+  }
+  const chosen=await pickFound(token,found);
+  await pour(token,chosen);
  }
  async function mark(step){try{await api('/api/onboarding/progress',{method:'POST',body:{step}});}catch{ /* The flow still goes on; only resuming is lost. */ }}
  async function skip(){run++;try{await api('/api/onboarding/complete',{method:'POST',body:{outcome:'skipped'}});}catch{ /* Home still opens; the flow returns next visit. */ }close();onDone();}

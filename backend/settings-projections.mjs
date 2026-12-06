@@ -9,7 +9,7 @@ const pick = (value, keys, limit = 100) => Object.fromEntries(keys.filter(key =>
 
 // Selected fields cross the Settings summary boundary; owner receipts may also
 // contain provider notes, stored failures or other sections' private values.
-export const settingsConnectionCheckSummary = value => pick(value, ['at', 'status', 'keyPresent']);
+export const settingsConnectionCheckSummary = value => pick(value, ['at', 'status', 'keyPresent', 'username']);
 export function settingsCivitaiSummary(value) {
   return { ...pick(value, ['configured', 'source', 'mediaEnabled', 'preferredDomain']),
     lastCheck: value?.lastCheck ? settingsConnectionCheckSummary(value.lastCheck) : null };

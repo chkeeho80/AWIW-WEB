@@ -7,7 +7,7 @@ import { managedComfyPaths } from './comfy-managed-paths.mjs';
 // user's own is registered, or once it has begun until it is finished or
 // skipped: bringing in folders must not end it before the later steps. The
 // built-in ComfyUI output folder is registered by the app itself and does not count.
-const STEPS = ['assets'];
+const STEPS = ['assets', 'engine', 'civitai', 'ai'];
 const key = value => platform() === 'win32' ? path.resolve(value).toLowerCase() : path.resolve(value);
 
 export function createOnboarding({ dataDir, appRoot, listModelSources, listImageSources }) {

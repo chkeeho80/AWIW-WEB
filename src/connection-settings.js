@@ -27,7 +27,7 @@ export function createConnectionSettings({ escapeHtml, toast = () => {} } = {}) 
     const s = settings;
     const source = s.source === 'environment' ? tr('Environment variable', '환경 변수') : s.source === 'local' ? tr('Saved on this PC', '이 PC에 저장됨') : '';
     const check = s.lastCheck;
-    const checkLabel = check?.status === 'reachable' ? tr('Catalog reachable', '카탈로그 연결됨') : check?.status === 'error' ? tr('Connection failed', '연결 실패') : check?.status || '';
+    const checkLabel = check?.status === 'verified' ? (check.username ? tr(`Key accepted · ${check.username}`, `키 확인됨 · ${check.username}`) : tr('Key accepted', '키 확인됨')) : check?.status === 'invalid-key' ? tr('Key not accepted', '키가 맞지 않음') : check?.status === 'reachable' ? tr('Catalog reachable', '카탈로그 연결됨') : check?.status === 'error' ? tr('Connection failed', '연결 실패') : check?.status || '';
     let checkedAt = check?.at || '';
     if (checkedAt && Number.isFinite(Date.parse(checkedAt))) checkedAt = new Intl.DateTimeFormat(getLocale() === 'ko' ? 'ko-KR' : 'en-US', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(checkedAt));
     return renderCivitaiSettings({s,source,check,checkLabel,checkedAt,loaded,loading,busy,error,keySaved,returnTo,ratings,ratingsError,profile,profileLoaded,profileError,extrasLoading,e,tr,button});
@@ -105,7 +105,7 @@ export function createConnectionSettings({ escapeHtml, toast = () => {} } = {}) 
       if (action === 'domain') document.dispatchEvent(new CustomEvent('awiw:civitai-settings-changed', { detail: { preferredDomain: settings.preferredDomain } }));
       if (action === 'save-key' || action === 'remove-key') keyDraft = '';
       if (action === 'check') {
-        if (result.status === 'reachable') toast(tr('Civitai connection verified.', 'Civitai 연결을 확인했습니다.'),{kind:'success'});
+        if (result.status === 'reachable' || result.status === 'verified') toast(tr('Civitai connection verified.', 'Civitai 연결을 확인했습니다.'),{kind:'success'});
         else if (result.status === 'error') toast(result.error || result.note || tr('Civitai connection failed.', 'Civitai 연결에 실패했습니다.'),{kind:'error'});
       } else toast(action === 'save-key' ? tr('API key saved.', 'API 키를 저장했습니다.') : action === 'remove-key' ? tr('Saved API key removed.', '저장된 API 키를 제거했습니다.') : action === 'domain' ? tr('Civitai website preference saved.', 'Civitai 방문 주소를 저장했습니다.') : tr('Preview preference saved.', '미리보기 설정을 저장했습니다.'),{kind:'success'});
     } catch (reason) {

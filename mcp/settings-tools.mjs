@@ -71,8 +71,8 @@ export function createSettingsTools(http, { allowSettingsWrite = false } = {}) {
       'Set the computer-wide Components navigation preference to auto, show or hide. Does not alter the owner-controlled activated state, delete assets, register folders, scan or hash files. Read settings_read after an uncertain response before repeating.',
       z.strictObject({ visibility: z.enum(['auto', 'show', 'hide']) }), 'asset-navigation', navigation, saveHints),
     tool('settings_civitai_check', 'Check Civitai catalog connectivity',
-      'Explicitly contact the configured Civitai public catalog and record the latest connection check. Uses the existing key without returning it. Reachable means the catalog responded, not that the key has access to every model. A stale credential/check or cancellation must not overwrite newer state. After an uncertain reply read settings_read to inspect lastCheck before deciding to check again.',
-      z.strictObject({}), 'civitai/check', value => pick(value, ['at', 'status', 'keyPresent']),
+      'Explicitly contact the configured Civitai public catalog and record the latest connection check. Uses the existing key without returning it. With a saved key it also asks Civitai whose key it is: verified (with username) means Civitai accepted the key; invalid-key means Civitai refused it. Without a key, reachable means only that the catalog responded. A stale credential/check or cancellation must not overwrite newer state. After an uncertain reply read settings_read to inspect lastCheck before deciding to check again.',
+      z.strictObject({}), 'civitai/check', value => pick(value, ['at', 'status', 'keyPresent', 'username']),
       { ...saveHints, idempotentHint: false, openWorldHint: true }),
   );
   return tools;

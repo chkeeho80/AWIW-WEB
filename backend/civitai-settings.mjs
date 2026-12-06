@@ -16,7 +16,7 @@ const assertActive = signal => { if (signal && signalAborted.call(signal)) throw
 
 // Civitai still owns this database. Credential encryption, routing and browsing
 // policy have one owner, shared by HTTP and other in-process callers.
-export async function createCivitaiSettings({ db, dataDir, library, checkCatalog, onSaved = () => {}, getDownloadModelDefaults = () => null }) {
+export async function createCivitaiSettings({ db, dataDir, library, checkCatalog, checkAccount = null, onSaved = () => {}, getDownloadModelDefaults = () => null }) {
   const readSetting = (key, fallback) => parse(db.prepare('SELECT value FROM settings WHERE key=?').get(key)?.value, fallback);
   const setSetting = (key, value) => db.prepare('INSERT INTO settings VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').run(key, JSON.stringify(value));
   const keyFile = path.join(dataDir, '.credentials-key');
@@ -148,13 +148,35 @@ export async function createCivitaiSettings({ db, dataDir, library, checkCatalog
     try {
       await checkCatalog({ signal }); assertActive(signal);
       if (!current()) throw fail(409, 'This Civitai connection check is no longer current. Check the current settings again.');
+      // A reachable catalog says nothing about the key: with a key, ask
+      // Civitai who it belongs to, which only a valid key answers.
+      if (checkedToken && checkAccount) {
+        let account;
+        try { account = await checkAccount({ signal }); }
+        catch (error) {
+          assertActive(signal);
+          if (!current()) throw fail(409, 'This Civitai connection check is no longer current. Check the current settings again.');
+          if (error?.statusCode === 401 || error?.statusCode === 403) {
+            const message = 'Civitai did not accept this API key. Copy a new key from civitai.com › Account settings › API keys.';
+            setSetting('lastCheck', { at: now(), status: 'invalid-key', error: message });
+            throw Object.assign(fail(400, message), { code: 'invalid-key' });
+          }
+          throw error;
+        }
+        assertActive(signal);
+        if (!current()) throw fail(409, 'This Civitai connection check is no longer current. Check the current settings again.');
+        const username = typeof account?.username === 'string' ? account.username.slice(0, 80) : null;
+        const result = { at: now(), status: 'verified', keyPresent: true, ...(username ? { username } : {}),
+          note: 'Civitai accepted the API key.' };
+        setSetting('lastCheck', result); return result;
+      }
       const result = { at: now(), status: 'reachable', keyPresent: !!checkedToken,
         note: 'The catalog responded. Access to individual resources may differ.' };
       setSetting('lastCheck', result); return result;
     } catch (error) {
       assertActive(signal);
       if (!current()) throw fail(409, 'This Civitai connection check is no longer current. Check the current settings again.');
-      setSetting('lastCheck', { at: now(), status: 'error', error: error.message }); throw error;
+      if (error?.code !== 'invalid-key') setSetting('lastCheck', { at: now(), status: 'error', error: error.message }); throw error;
     }
   }
   function track(call) { active.add(call); void call.finally(() => active.delete(call)).catch(() => {}); return call; }

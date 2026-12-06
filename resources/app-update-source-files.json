@@ -4401,7 +4401,7 @@
     },
     {
       "path": "index.html",
-      "sha256": "41ee1154bce0c4473bf4a34283b9d96ccfb9853527be5daec9f1a60f85950cb6",
+      "sha256": "b36968e02ea712a5f69e77475335a313b62fac242163212d33cdadd85aa43173",
       "size": 11188,
       "text": true
     },
@@ -5121,8 +5121,8 @@
     },
     {
       "path": "public/app/app.js",
-      "sha256": "b0b2f91f3845b98a38f4605bf9e359a3bda42108bae1dd1c3bae69736d3e5c1b",
-      "size": 843048,
+      "sha256": "3863f5e4000292242371fb92617eeb43f462bf8b472e3604dc6075779f1412f4",
+      "size": 843037,
       "text": false
     },
     {
@@ -5708,9 +5708,9 @@
       "text": false
     },
     {
-      "path": "public/app/chunks/utilities-IUMOKKUT.js",
-      "sha256": "c3492eaa3a696cf9360ad9cc3ccc756552b8a099b0f351382826bacafd72332f",
-      "size": 26084,
+      "path": "public/app/chunks/utilities-OZZRBU45.js",
+      "sha256": "974ccbd2ff8d8ad5cdb7ab088cae016a31e858079cc2b73f3d56fff7edcf3d98",
+      "size": 26007,
       "text": false
     },
     {
@@ -5721,7 +5721,7 @@
     },
     {
       "path": "public/app/manifest.json",
-      "sha256": "7e50ca6f1672159f5a6077a84388e11f07aadae3a350b892dd26e1fb5dd17a74",
+      "sha256": "e0098e2ba230c3e179f5eb57a8956dadd00ff023ddca5fe4ec16d20bb91a784d",
       "size": 91929,
       "text": false
     },
@@ -5733,7 +5733,7 @@
     },
     {
       "path": "public/app/route-preload.js",
-      "sha256": "c6e8e748b51a1ab0c899141b5966690066c72756f287f6985ef9cd363588eaf9",
+      "sha256": "4447db4642834686a2a04eef4ea79ab23ee08ed618a12a1823f51325c4e5182c",
       "size": 997,
       "text": false
     },
@@ -10353,8 +10353,8 @@
     },
     {
       "path": "src/browser-preferences.js",
-      "sha256": "554324b7ffd2836617facdede937ed308def303d6ce849d1fb3945c343d5c55d",
-      "size": 3050,
+      "sha256": "e83f5172d0974c54040518da960d9339c6146b4ca6d1ca13d33f6ba74ca53e58",
+      "size": 3037,
       "text": true
     },
     {
@@ -13113,8 +13113,8 @@
     },
     {
       "path": "src/studio-settings.css",
-      "sha256": "f03a41e548cc7ad05f03ef75e50ed3d57aec79511a8b9c9715c4cc4af3cf4a39",
-      "size": 17425,
+      "sha256": "d3b1b9dab59fa7b0caa5854cdddeee4db7f5def115687b85e7de3546d89e847a",
+      "size": 17500,
       "text": true
     },
     {
@@ -13233,14 +13233,14 @@
     },
     {
       "path": "src/theme-init.js",
-      "sha256": "b3cd078e8fbadefd92b9a89682ae21043a0f962f060ec55ff5363f2dca14ced7",
-      "size": 1887,
+      "sha256": "24648c289ea8227b188a141f161741b7bd0db84e300e161b28c2e60577ea625e",
+      "size": 1908,
       "text": true
     },
     {
       "path": "src/theme-settings.js",
-      "sha256": "dd724ab73f393e1bf7c3e4f4cb73f9a7d08167a791076e2406f37b6674134be3",
-      "size": 1098,
+      "sha256": "87136579a9bce112ef990218102f1e4f2dff33bf8d96f2884340a2ab38a1816f",
+      "size": 1001,
       "text": true
     },
     {

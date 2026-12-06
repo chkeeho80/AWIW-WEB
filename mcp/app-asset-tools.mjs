@@ -105,8 +105,8 @@ export function createAppAssetTools(http) {
 
   add('onboarding_state', 'Read whether Home shows the first-run welcome flow: firstRun is true while no user model or image folder is registered, or once the flow has begun (step is set) until it is finished or skipped. step names the last finished step.',
     {}, () => ({ path: '/api/onboarding' }), read('assets', 'onboarding-state', 'Read the Home first-run state.'));
-  add('onboarding_progress', 'Record the last finished step of the Home first-run welcome flow, so Home resumes after it. assets: the user brought in (or declined) their model and image folders.',
-    { step: z.enum(['assets']) }, input => ({ method: 'POST', path: '/api/onboarding/progress', body: input }), write('assets', 'onboarding-progress', 'Record a Home first-run step.'));
+  add('onboarding_progress', 'Record the last finished step of the Home first-run welcome flow, so Home resumes after it. Steps in order: assets (model and image folders brought in or declined), engine (drawing engine ready, preparing or deferred), civitai (Civitai key checked, saved or skipped), ai (AI partner chosen).',
+    { step: z.enum(['assets', 'engine', 'civitai', 'ai']) }, input => ({ method: 'POST', path: '/api/onboarding/progress', body: input }), write('assets', 'onboarding-progress', 'Record a Home first-run step.'));
   add('onboarding_finish', 'Mark the Home first-run welcome flow finished or skipped, so Home shows the regular dashboard. Use only when the user finished or declined the welcome flow.',
     { outcome: z.enum(['finished', 'skipped']) }, input => ({ method: 'POST', path: '/api/onboarding/complete', body: input }), write('assets', 'onboarding-finish', 'Close the Home first-run welcome flow.'));
   add('asset_folder_inspect', 'Count models, LoRAs and images in one absolute local folder the user named, using the app layout when it is ComfyUI, Stability Matrix, WebUI/Forge, Fooocus or InvokeAI. Read-only: nothing is registered.',

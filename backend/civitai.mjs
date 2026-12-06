@@ -114,6 +114,7 @@ export async function createCivitaiService({dataDir,library,fetchImpl=fetch,base
   let settingsService;
   try{settingsService=await createCivitaiSettings({db,dataDir,library,getDownloadModelDefaults,
     checkCatalog:options=>client.request('/api/v1/models?limit=1',options),
+    checkAccount:options=>client.request('/api/v1/me',{...options,limit:64*1024}),
     onSaved:({mediaEnabled})=>{if(mediaEnabled===false){for(const request of mediaRequests.values())request.controller.abort();mediaThumbnails?.invalidate();}videoPrefetch?.wake({changed:false,busy:mediaEnabled===false});},
   });}catch(error){db.close();throw error;}
   const {settings,preferredVisitDomain,contentRatings,checkContentRatings,routingSettings,readSetting,downloadFallbackPath,tokenProvider:token,setSettingsEffects}=settingsService;
