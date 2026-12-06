@@ -103,7 +103,7 @@ export function renderAudioStage({item,detail,kind,id,ko,esc,icon,bytes,date,too
     else if(part.split(/\s+/).length<=4&&part.length<=34)short.push(part);
     else long.push(part);
    }
-   return caption(L('Musical style','음악 스타일'))
+   return caption(L('Style prompt','스타일 프롬프트'))
     +(short.length?`<ul class="gas-tags">${short.map(tag=>`<li>${esc(tag)}</li>`).join('')}</ul>`:'')
     +(long.length?`<ul class="gas-style-notes">${long.map(line=>`<li>${esc(line)}</li>`).join('')}</ul>`:'')
     +(avoid.length?`<div class="gas-avoid"><span>${esc(L('Avoid','피할 것'))}</span><ul>${avoid.map(item=>`<li>${esc(item)}</li>`).join('')}</ul></div>`:'');

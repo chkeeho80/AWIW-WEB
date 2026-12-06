@@ -841,7 +841,7 @@
     },
     {
       "path": "src/gallery-audio-stage.js",
-      "sha256": "a619beb812732a255528dcaca681045873e08e93a49ab143801a91c3908c27cf"
+      "sha256": "b48f18edb643ff2b7930f321c6ba40e29148e759a01b070ab90998eb53fee243"
     },
     {
       "path": "src/gallery-audio-waveforms.js",
@@ -1843,8 +1843,8 @@
   "outputs": [
     {
       "path": "public/app/app.js",
-      "size": 936449,
-      "sha256": "52c474e9101f738a1ae798a304917016f0dc8070dff783dc49c546863f214a3f"
+      "size": 936454,
+      "sha256": "50548eb8fcf0536905574ae63cb70676789f0e90ce3b488a5b35644ef248d80e"
     },
     {
       "path": "public/app/chunks/activity-TCCVG45S.js",

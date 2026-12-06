@@ -5145,8 +5145,8 @@
     },
     {
       "path": "public/app/app.js",
-      "sha256": "52c474e9101f738a1ae798a304917016f0dc8070dff783dc49c546863f214a3f",
-      "size": 936449,
+      "sha256": "50548eb8fcf0536905574ae63cb70676789f0e90ce3b488a5b35644ef248d80e",
+      "size": 936454,
       "text": false
     },
     {
@@ -5733,7 +5733,7 @@
     },
     {
       "path": "public/app/manifest.json",
-      "sha256": "5ba045eac1e6945495ee1081b707507d62e1e688485550bd4638ea27d4122d8e",
+      "sha256": "6e329303c8ed40131cb2ee9c00a3d7a664127e0a9df13aaf55ed7e938c78f1ef",
       "size": 92125,
       "text": false
     },
@@ -11685,8 +11685,8 @@
     },
     {
       "path": "src/gallery-audio-stage.js",
-      "sha256": "a619beb812732a255528dcaca681045873e08e93a49ab143801a91c3908c27cf",
-      "size": 19732,
+      "sha256": "b48f18edb643ff2b7930f321c6ba40e29148e759a01b070ab90998eb53fee243",
+      "size": 19737,
       "text": true
     },
     {
