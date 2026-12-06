@@ -29,9 +29,9 @@ export function createComponents({ icon = () => '', escapeHtml = escape, toast =
   const worksWithCache = new Map();
   const requests = new Set();
   let choicePickers = null;
-  let inspectorSplitters = null, inspectorCollapsed = false;
-  const inspectorStorageKey = 'awiw.asset-regions.components.inspector.collapsed';
-  try { inspectorCollapsed = globalThis.localStorage?.getItem(inspectorStorageKey) === 'true'; } catch {}
+  let inspectorSplitters = null;
+  // File details stay open beside the list; a fold saved by an earlier version is cleared.
+  try { globalThis.localStorage?.removeItem('awiw.asset-regions.components.inspector.collapsed'); } catch {}
   const picker = createFolderPicker({ esc, icon });
   const fileActions = createModelFileActions({ escapeHtml: esc, toast, onApplied: () => reload() });
   const recordRemoval = createAssetRecordRemoval({
@@ -127,7 +127,7 @@ export function createComponents({ icon = () => '', escapeHtml = escape, toast =
     const canHash = !liveJob() && state.items.some(item => item.availability === 'available' && hashState(item) !== 'fingerprint');
     const actions = canHash ? `<div class="components-preparation-actions">${button('start-hashes', tr('startHashes'), { disabled: state.busy })}</div>` : '';
     const headerActions = `<div class="components-header-actions" role="group" aria-label="${text('actions')}">${button('refresh', tr('refresh'), { disabled: state.loading })}${button('manage', tr('folders'), { iconName: 'folder' })}</div>`;
-    return `<div class="components-workspace">${headerActions}${browserView.renderBrowser({ actions, status: `${!state.manager ? warning(state.actionError) : ''}${progress()}`, inspectorCollapsed })}${manager()}</div>`;
+    return `<div class="components-workspace">${headerActions}${browserView.renderBrowser({ actions, status: `${!state.manager ? warning(state.actionError) : ''}${progress()}` })}${manager()}</div>`;
   }
   function bindInspector() {
     const layout = root?.querySelector('.components-browser-content');
@@ -137,32 +137,9 @@ export function createComponents({ icon = () => '', escapeHtml = escape, toast =
       key: 'awiw.asset-regions.components', breakpoint: 761,
       splitters: [...layout.querySelectorAll('[data-c-resize-inspector]')].map(handle => ({
         selector: handle, panel, variable: '--components-inspector-size', direction: -1,
-        min: 280, max: 560, maxRatio: .45, isCollapsed: () => inspectorCollapsed,
+        min: 280, max: 560, maxRatio: .45, isCollapsed: () => false,
       })),
     });
-  }
-  function toggleInspector() {
-    inspectorCollapsed = !inspectorCollapsed;
-    try { globalThis.localStorage?.setItem(inspectorStorageKey, String(inspectorCollapsed)); } catch {}
-    const layout = root?.querySelector('.components-browser-content');
-    const panel = layout?.querySelector('[data-c-inspector]');
-    const resize = layout?.querySelector('[data-c-resize-inspector]');
-    const content = panel?.querySelector('.components-inspector-content');
-    const toggles = [...panel?.querySelectorAll('[data-c-action="toggle-inspector"]') || []];
-    if (!panel || !toggles.length || !content) return;
-    const moveFocus = inspectorCollapsed ? content.contains(document.activeElement) || resize === document.activeElement : toggles.some(toggle => toggle.dataset.cInspectorToggle === 'rail' && toggle === document.activeElement);
-    layout.dataset.cInspectorCollapsed = panel.dataset.collapsed = String(inspectorCollapsed);
-    content.hidden = inspectorCollapsed;
-    if (resize) resize.hidden = inspectorCollapsed;
-    panel.querySelector('[data-c-inspector-label]').hidden = !inspectorCollapsed;
-    const label = tr(inspectorCollapsed ? 'showInspector' : 'hideInspector');
-    for (const toggle of toggles) {
-      toggle.hidden = inspectorCollapsed === (toggle.dataset.cInspectorToggle === 'header');
-      toggle.setAttribute('aria-expanded', String(!inspectorCollapsed));
-      toggle.setAttribute('aria-label', label); toggle.title = label;
-    }
-    if (moveFocus) toggles.find(toggle => !toggle.hidden)?.focus({ preventScroll: true });
-    inspectorSplitters?.refresh();
   }
   function paint() {
     if (!root || composing || state.picking && document.querySelector('dialog.awiw-folder-picker[open]')) return;
@@ -408,7 +385,6 @@ export function createComponents({ icon = () => '', escapeHtml = escape, toast =
       else if (kind === 'select-loaded' && state.selectionMode && !state.loading && !searchTimer) { for (const item of state.items) state.selectedIds.add(item.id); paint(); }
       else if (kind === 'clear-selection') { state.selectedIds.clear(); paint(); }
       else if (kind === 'batch-remove-records' && state.selectionMode && selectionMissing()) recordRemoval.open(selectedAssets());
-      else if (kind === 'toggle-inspector') toggleInspector();
       else if (kind === 'kind' && kinds.concat('all').includes(value)) { state.kind = value; state.offset = 0; state.selectedIds.clear(); resetListPosition(); void reload(); }
       else if (kind === 'source' && state.sources.some(source => source.id === value)) { state.sourceId = value; state.offset = 0; state.selectedIds.clear(); resetListPosition(); void reload(); }
       else if (kind === 'copy-hash') {

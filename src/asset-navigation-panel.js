@@ -19,12 +19,14 @@ export function renderAssetNavigationActions({ primary, tools = '', attributes =
 // Presentation state stays outside the library query and never replaces result nodes.
 export function createAssetNavigationPanel({ key, labels = {}, externalResize = false }) {
   const message = name => typeof labels[name] === 'function' ? labels[name]() : labels[name] || t(`assetNavigation.${name}`);
+  // Library navigation stays open: it is resized, never folded away. A fold
+  // saved by an earlier version is cleared so no panel comes back hidden.
   const storageKey = `awiw.asset-navigation.${key}.collapsed`;
-  let collapsed = false;
+  const collapsed = false;
   let toolsOpen = false;
   let restoreToolsFocus = false;
   let mountedRoot = null, binding = null, boundLayout = null, boundPanel = null;
-  try { collapsed = globalThis.localStorage?.getItem(storageKey) === 'true'; } catch {}
+  try { globalThis.localStorage?.removeItem(storageKey); } catch {}
 
   function layoutAttributes() {
     return `data-asset-navigation-layout${externalResize ? ' data-asset-navigation-external-resize' : ''} data-asset-navigation-collapsed="${collapsed}"`;
@@ -45,11 +47,9 @@ export function createAssetNavigationPanel({ key, labels = {}, externalResize = 
       toolsOpen = previousTools.open;
       restoreToolsFocus = previousTools.querySelector('summary') === previousTools.ownerDocument.activeElement;
     }
-    const description = message(collapsed ? 'show' : 'hide');
-    const toggle = (location, direction) => `<button type="button" class="asset-navigation-toggle ${location === 'header' ? 'panel-header-toggle' : 'asset-region-toggle'}" data-asset-navigation-toggle="${location}" ${collapsed === (location === 'header') ? 'hidden' : ''} aria-expanded="${!collapsed}" aria-controls="${escapeHtml(id)}" aria-label="${escapeHtml(description)}" title="${escapeHtml(description)}"><img class="icon" src="/public/icons/chevron-${direction}.svg" alt=""></button>`;
     return `<aside class="asset-navigation-panel ${escapeHtml(className)}" data-asset-navigation-panel data-asset-navigation-collapsed="${collapsed}" aria-label="${escapeHtml(label)}">
       <div class="asset-navigation-main">
-        <header class="asset-navigation-heading asset-region-header"><span class="asset-navigation-title">${escapeHtml(label)}</span>${headerActions ? `<span class="asset-navigation-header-actions">${headerActions}</span>` : ''}${toggle('header', 'left')}</header>
+        <header class="asset-navigation-heading asset-region-header"><span class="asset-navigation-title">${escapeHtml(label)}</span>${headerActions ? `<span class="asset-navigation-header-actions">${headerActions}</span>` : ''}</header>
         <div id="${escapeHtml(id)}" class="asset-navigation-body" data-asset-navigation-body ${collapsed ? 'hidden' : ''}>
           <div class="asset-navigation-content">${content}</div>
           ${actions ? `<footer class="asset-navigation-actions">${actions}</footer>` : ''}
@@ -57,32 +57,15 @@ export function createAssetNavigationPanel({ key, labels = {}, externalResize = 
       </div>
       <div class="asset-navigation-rail asset-region-rail panel-resize-gap">
         ${externalResize ? '' : resizeHandle(id, escapeHtml)}
-        ${toggle('rail', 'right')}
-        <span class="asset-navigation-rail-label asset-region-label" aria-hidden="true">${escapeHtml(label)}</span>
       </div>
     </aside>`;
   }
 
   function restore(root) {
-    root.querySelectorAll('[data-asset-navigation-layout],[data-asset-navigation-panel]').forEach(node => { node.dataset.assetNavigationCollapsed = String(collapsed); });
-    if (externalResize) root.querySelectorAll('[data-asset-navigation-gap] [data-asset-navigation-resize]').forEach(handle => { handle.hidden = collapsed; });
     root.querySelectorAll('[data-asset-navigation-panel]').forEach(panel => {
-      const buttons = [...panel.querySelectorAll('[data-asset-navigation-toggle]')];
-      const body = panel.querySelector('[data-asset-navigation-body]');
-      const focused = panel.ownerDocument.activeElement;
-      const moveFocus = collapsed ? panel.querySelector('.asset-navigation-main')?.contains(focused) : buttons.some(button => button.dataset.assetNavigationToggle === 'rail' && button === focused);
-      if (body) body.hidden = collapsed;
-      for (const button of buttons) {
-        button.hidden = collapsed === (button.dataset.assetNavigationToggle === 'header');
-        button.setAttribute('aria-expanded', String(!collapsed));
-        const description = message(collapsed ? 'show' : 'hide');
-        button.setAttribute('aria-label', description);
-        button.title = description;
-      }
-      if (moveFocus) buttons.find(button => !button.hidden)?.focus({ preventScroll: true });
       const tools = panel.querySelector('[data-asset-navigation-tools]');
       if (tools && tools.open !== toolsOpen) tools.open = toolsOpen;
-      if (tools && restoreToolsFocus && !collapsed) tools.querySelector('summary')?.focus({ preventScroll: true });
+      if (tools && restoreToolsFocus) tools.querySelector('summary')?.focus({ preventScroll: true });
     });
     restoreToolsFocus = false;
     if (mountedRoot !== root) return;
@@ -105,12 +88,6 @@ export function createAssetNavigationPanel({ key, labels = {}, externalResize = 
   function mount(root, { signal } = {}) {
     mountedRoot = root;
     signal?.addEventListener('abort', dispose, { once: true });
-    root.addEventListener('click', event => {
-      if (!event.target.closest('[data-asset-navigation-toggle]')) return;
-      collapsed = !collapsed;
-      try { globalThis.localStorage?.setItem(storageKey, String(collapsed)); } catch {}
-      restore(root);
-    }, { signal });
     root.addEventListener('toggle', event => {
       if (root.contains(event.target) && event.target.matches?.('[data-asset-navigation-tools]')) toolsOpen = event.target.open;
     }, { signal, capture: true });
