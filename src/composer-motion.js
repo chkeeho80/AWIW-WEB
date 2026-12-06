@@ -42,7 +42,10 @@ const WORDS = {
     estimate: '예상', estimateText: '3.4초 한 컷에 <b>약 {one}</b> · 지금 {s}초 구간이면 {n}컷, <b>약 {m}</b>', save: '저장', format: '형식', folder: '폴더', auto2: '자동 (video/Motion)',
     pickRef: '참조 영상 고르기', pickBase: '기본 그림 고르기', pickPerson: '바꿔 넣을 사람 고르기', pickPersonHelp: '얼굴·머리·옷이 잘 보이는 전신 사진을 골라 주세요.', close: '닫기', searchAssets: '자산에서 찾기', noItems: '찾은 항목이 없어요', loading: '불러오는 중…',
     query: '예: hip hop dance', lenShort: '15초 이하', lenMid: '15초~1분', lenLong: '1분 이상', suggest: '추천 검색어', keyNeeded: '키 필요', filter: '로컬 AI로 후보 거르기', vertical: '세로', horizontal: '가로',
-    keyHelp: '{site} 키를 넣으면 앱에서 바로 찾을 수 있어요.', keySave: '키 저장', keyGet: '키 받는 곳', business: '{site}는 사업자 요금제에서만 키를 줘서 아직 연결하지 않았어요.',
+    keySave: '키 저장', keyGet: '키 받는 곳', business: '{site}는 사업자 요금제에서만 키를 줘서 아직 연결하지 않았어요.',
+    siteKeys: '사이트 키', keysNote: '무료 스톡 영상 사이트에서 찾을 때 쓰는 키예요. 저장하기 전에 사이트에서 확인하고, 저장한 키는 다시 보여 주지 않아요. 가져온 영상은 출처·올린 사람·원본 페이지·라이선스와 함께 자산에 저장돼요.',
+    stConnected: '연결됨', stNoKey: '키 없음', stBusiness: '사업자 요금제 전용', stManual: 'API 없음', keyReplace: '바꾸려면 새 키를 넣으세요', keyRemove: '지우기', keyChecking: '확인하는 중…',
+    keySaved: '키를 저장했어요', keyRemoved: '키를 지웠어요', keyFirst: '먼저 키를 넣으세요.', keyEnv: '환경 변수에서 관리해요.', manualNote: '사이트에서 받은 뒤 "내 컴퓨터"에서 고르세요.', openSite: '사이트 열기',
     footer: '받은 영상은 출처·올린 사람·라이선스와 함께 자산에 저장돼요. API가 없는 곳(Mixkit 등)은 <a href="https://mixkit.co/free-stock-video/dance/" target="_blank" rel="noopener noreferrer">사이트 열기</a> → 받아서 "내 컴퓨터"에서 고르세요.',
     pickRefHelp: '동작을 따라 할 영상을 골라 주세요.', pickBaseHelp: '결과에 나올 사람이 크게 나온 그림을 골라 주세요.', searchVideos: '영상 찾기', searchPictures: '그림 찾기', nModels: '동작 따라하기에 필요한 모델이 아직 없어요', nModelsHelp: '모델 허브에서 한 번에 받을 수 있어요. 받은 뒤 이 화면으로 돌아오면 바로 쓸 수 있어요.', nGet: '모델 허브에서 받기 · {size}', nCheck: '다시 확인', nOffline: 'ComfyUI가 꺼져 있어요', nOfflineHelp: '동작 따라하기는 ComfyUI로 돌아가요. 런처에서 켜면 이 화면이 알아서 준비돼요.', nLauncher: '런처 열기', nNodes: 'ComfyUI를 업데이트해야 해요', nNodesHelp: '이 ComfyUI에는 SCAIL-2와 SAM3 영상 추적 기본 노드가 없어요: {nodes}', nUpdate: 'ComfyUI 업데이트 열기', nJudge: '3D·그래픽·실루엣 구분은 선택 모델(Gemma 4 E4B · {size})이 있어야 해요. 없으면 사람 수와 몸 크기만 봐요.', nJudgeGet: '받기', takes: '결과 기록', takesHint: '이 작업에서 만든 결과 {n}개 · 눌러서 다시 보기', takeLine: '{s}초 · {mode}', fastShort: '속도', qualityShort: '품질', removeTake: '목록에서 빼기 (자산 › 영상에는 그대로 남아요)', takeRunning: '만드는 중', takeFailed: '실패', takeStopped: '멈춤', useSettings: '이 설정 다시 쓰기', settingsBack: '이 결과를 만든 그림·영상·설정을 다시 불러왔어요', usePicture: '이 그림 쓰기', uploading: '올리는 중…', use: '이 영상 쓰기', importing: '받는 중…', checking: '살펴보는 중', out: '흐리게 표시: 조건에 안 맞음', pickFile: '파일 고르기', pickComputer: '이 컴퓨터에서 파일을 골라 주세요',
     bSolo: '사람 1명', bGroup: '여러 명', bFull: '전신', bPart: '몸 일부', bFar: '사람이 멀리 있음', bFace: '얼굴 보임', bNoPerson: '사람 없음', bAi: 'AI 생성 영상', bCg: '3D 캐릭터',
@@ -84,7 +87,10 @@ const WORDS = {
     estimate: 'Estimate', estimateText: 'About <b>{one}</b> per 3.4 s · this {s} s stretch is {n} piece(s), <b>about {m}</b>', save: 'Save', format: 'Format', folder: 'Folder', auto2: 'Automatic (video/Motion)',
     pickRef: 'Choose a reference video', pickBase: 'Choose a base picture', pickPerson: 'Choose the person to put in', pickPersonHelp: 'Choose a full-body picture where the face, hair and clothes are clear.', close: 'Close', searchAssets: 'Search assets', noItems: 'Nothing found', loading: 'Loading…',
     query: 'e.g. hip hop dance', lenShort: 'Up to 15 s', lenMid: '15 s–1 min', lenLong: 'Over 1 min', suggest: 'Try', keyNeeded: 'key needed', filter: 'Screen with local AI', vertical: 'Vertical', horizontal: 'Horizontal',
-    keyHelp: 'Add a {site} key to search it from the app.', keySave: 'Save key', keyGet: 'Get a key', business: '{site} gives keys only with a business plan, so it is not connected yet.',
+    keySave: 'Save key', keyGet: 'Get a key', business: '{site} gives keys only with a business plan, so it is not connected yet.',
+    siteKeys: 'Site keys', keysNote: 'Keys for searching free stock video sites. A key is checked with the site before it is saved, and it is never shown again. Imported videos keep their site, uploader, page and license in Assets.',
+    stConnected: 'Connected', stNoKey: 'No key', stBusiness: 'Business plan only', stManual: 'No API', keyReplace: 'Enter a new key to replace it', keyRemove: 'Remove', keyChecking: 'Checking…',
+    keySaved: 'Key saved', keyRemoved: 'Key removed', keyFirst: 'Enter a key first.', keyEnv: 'Managed by an environment variable.', manualNote: 'Download on the site, then choose the file with "This computer".', openSite: 'Open site',
     footer: 'Imported videos are saved with their source, uploader and license. Sites without an API (Mixkit and others): <a href="https://mixkit.co/free-stock-video/dance/" target="_blank" rel="noopener noreferrer">open the site</a> → download → "This computer".',
     pickRefHelp: 'Choose the video whose movement will be followed.', pickBaseHelp: 'Choose a picture where the person appears large.', searchVideos: 'Search videos', searchPictures: 'Search pictures', nModels: 'Motion needs models that are not on this computer yet', nModelsHelp: 'Model Hub downloads them in one go. Come back to this screen afterwards and it is ready to use.', nGet: 'Download in Model Hub · {size}', nCheck: 'Check again', nOffline: 'ComfyUI is off', nOfflineHelp: 'Motion runs on ComfyUI. Start it in Launcher and this screen gets ready by itself.', nLauncher: 'Open Launcher', nNodes: 'ComfyUI needs an update', nNodesHelp: 'This ComfyUI does not have the native SCAIL-2 and SAM3 video tracking nodes: {nodes}', nUpdate: 'Open ComfyUI updates', nJudge: 'Telling 3D, graphics and silhouettes apart needs the optional Gemma 4 E4B ({size}). Without it, only people and body size are checked.', nJudgeGet: 'Download', takes: 'Takes', takesHint: '{n} result(s) made in this work · click to view again', takeLine: '{s} s · {mode}', fastShort: 'Speed', qualityShort: 'Quality', removeTake: 'Remove from this list (it stays in Assets › Videos)', takeRunning: 'Making', takeFailed: 'Failed', takeStopped: 'Stopped', useSettings: 'Reuse these settings', settingsBack: 'The picture, video and settings of this take are back in place', usePicture: 'Use this picture', uploading: 'Uploading…', use: 'Use this video', importing: 'Downloading…', checking: 'Looking', out: 'Dimmed: does not fit', pickFile: 'Choose file', pickComputer: 'Choose a file from this computer',
     bSolo: 'One person', bGroup: 'Several people', bFull: 'Full body', bPart: 'Part of body', bFar: 'Person far away', bFace: 'Face visible', bNoPerson: 'No person', bAi: 'AI-made video', bCg: '3D character',
@@ -389,9 +395,7 @@ export function createMotionComposer({ escapeHtml, icon = () => '', toast = () =
   function searchTab() {
     const p = state.picker, sites = (p.sites || []).filter(row => !row.manual);
     const chips = sites.map(row => { const on = p.selected.includes(row.id) && row.configured; return `<button type="button" class="cmo-chip ${on ? 'on' : ''} ${row.configured ? '' : 'lock'}" data-site="${esc(row.id)}">${esc(row.label)}${row.configured ? '' : ` · ${esc(tr('keyNeeded'))}`}</button>`; }).join('');
-    const keySite = sites.find(row => row.id === p.keySite);
-    const keyPanel = !keySite ? '' : keySite.business ? `<div class="cmo-keyrow"><span>${esc(tr('business', { site: keySite.label }))}</span><a class="cmo-btn" href="${esc(keySite.keyUrl)}" target="_blank" rel="noopener noreferrer">${esc(tr('keyGet'))}</a></div>`
-      : `<div class="cmo-keyrow"><span>${esc(tr('keyHelp', { site: keySite.label }))}</span><input class="cmo-inp" type="password" autocomplete="off" data-key placeholder="API key"><button type="button" class="cmo-btn primary" data-act="save-key">${esc(tr('keySave'))}</button><a class="cmo-btn" href="${esc(keySite.keyUrl)}" target="_blank" rel="noopener noreferrer">${esc(tr('keyGet'))}</a></div>`;
+    const keyPanel = p.keys ? keysPanel() : '';
     const range = STOCK_LENGTHS[p.length];
     const items = (p.results || []).filter(item => (!p.orientation || (p.orientation === 'vertical' ? item.height > item.width : item.width >= item.height)) && (!range || item.duration >= range[0] && item.duration < range[1]));
     const grid = p.loading ? `<p class="cmo-muted">${esc(tr('loading'))}</p>` : items.map(item => {
@@ -399,8 +403,27 @@ export function createMotionComposer({ escapeHtml, icon = () => '', toast = () =
       return `<button type="button" class="cmo-it ${p.chosen === `${item.site}:${item.id}` ? 'pick' : ''}" data-hit="${esc(item.site)}:${esc(item.id)}"><img src="${esc(route(`stock/${item.site}/${item.id}/thumb`))}" alt="" loading="lazy">
         <span class="ib"><span class="cr">${esc(label)} #${esc(item.id)}${item.author ? ` · ${esc(item.author)}` : ''} · ${item.duration}${esc(tr('sec'))}</span></span></button>`;
     }).join('') || `<p class="cmo-muted">${esc(p.searched ? tr('noItems') : '')}</p>`;
-    return `<div class="cmo-q"><input class="cmo-inp" type="search" data-stock-query value="${esc(p.query || '')}" placeholder="${esc(tr('query'))}">${chips}
+    return `<div class="cmo-q"><input class="cmo-inp" type="search" data-stock-query value="${esc(p.query || '')}" placeholder="${esc(tr('query'))}">${chips}<button type="button" class="cmo-chip cmo-keys-chip ${p.keys ? 'on' : ''}" data-act="toggle-keys" aria-expanded="${p.keys ? 'true' : 'false'}">${esc(tr('siteKeys'))}</button>
       <button type="button" class="cmo-chip ${p.orientation === 'vertical' ? 'on' : ''}" data-orient="vertical">${esc(tr('vertical'))}</button><button type="button" class="cmo-chip ${p.orientation === 'horizontal' ? 'on' : ''}" data-orient="horizontal">${esc(tr('horizontal'))}</button></div><div class="cmo-ideas">${Object.keys(STOCK_LENGTHS).map(id => `<button type="button" class="cmo-chip ${p.length === id ? 'on' : ''}" data-len="${id}">${esc(tr('len' + id[0].toUpperCase() + id.slice(1)))}</button>`).join('')}<i class="cmo-sep"></i><span>${esc(tr('suggest'))}</span>${STOCK_IDEAS.map(idea => `<button type="button" class="cmo-chip ${p.query === idea ? 'on' : ''}" data-idea="${esc(idea)}">${esc(idea)}</button>`).join('')}</div>${keyPanel}<div class="cmo-grid">${grid}</div>`;
+  }
+
+  // Site keys: each stock site's state, with save, replace and remove. Keys are kept by the app, never shown again,
+  // and only the person enters them (no AI path), the same keys for every ComfyUI environment.
+  function keysPanel() {
+    const p = state.picker, busy = p.keyBusy || '';
+    const rows = (p.sites || []).map(site => {
+      const status = site.manual ? tr('stManual') : site.business ? tr('stBusiness') : site.configured ? tr('stConnected') : tr('stNoKey');
+      const link = (href, label) => `<a class="cmo-btn" href="${esc(href)}" target="_blank" rel="noopener noreferrer">${esc(label)}</a>`;
+      const controls = site.manual ? `<span class="cmo-key-note">${esc(tr('manualNote'))}</span>${link(site.home, tr('openSite'))}`
+        : site.business ? `<span class="cmo-key-note">${esc(tr('business', { site: site.label }))}</span>${link(site.keyUrl, tr('keyGet'))}`
+        : site.keySource === 'environment' ? `<span class="cmo-key-note">${esc(tr('keyEnv'))}</span>`
+        : `<input class="cmo-inp" type="password" autocomplete="off" spellcheck="false" data-key="${esc(site.id)}" placeholder="${esc(site.configured ? tr('keyReplace') : 'API key')}" ${busy ? 'disabled' : ''}>
+          <button type="button" class="cmo-btn primary" data-act="save-key" data-key-site="${esc(site.id)}" ${busy ? 'disabled' : ''}>${esc(busy === site.id ? tr('keyChecking') : tr('keySave'))}</button>
+          ${site.configured ? `<button type="button" class="cmo-btn" data-act="remove-key" data-key-site="${esc(site.id)}" ${busy ? 'disabled' : ''}>${esc(tr('keyRemove'))}</button>` : ''}${link(site.keyUrl, tr('keyGet'))}`;
+      return `<div class="cmo-key-site ${p.keyFocus === site.id ? 'focus' : ''}"><div class="cmo-key-head"><b>${esc(site.label)}</b><span class="cmo-key-state ${site.configured && !site.manual ? 'ok' : ''}">${esc(status)}</span></div>
+        <div class="cmo-key-lic">${esc(site.license || '')}</div><div class="cmo-key-ctl">${controls}</div></div>`;
+    }).join('');
+    return `<div class="cmo-keys"><p class="cmo-key-intro">${esc(tr('keysNote'))}</p><div class="cmo-key-list">${rows}</div></div>`;
   }
 
   // Assets open the shared library browser and This computer opens the file dialog at once; only stock search is a window of its own.
@@ -408,7 +431,7 @@ export function createMotionComposer({ escapeHtml, icon = () => '', toast = () =
     if (tab === 'assets') { if (state.picker) { state.lastPicker = state.picker; state.picker = null; paint(); } assetPickers[kind].openAssets(); return; }
     if (tab === 'computer') { if (state.picker) { state.lastPicker = state.picker; state.picker = null; paint(); } host?.querySelector(`[data-file="${kind}"]`)?.click(); return; }
     const previous = state.picker || state.lastPicker;
-    state.picker = { kind, tab: 'search', query: previous?.query || 'dance', selected: previous?.selected || [], orientation: previous?.orientation || '', length: previous?.length || '', scans: previous?.scans || {}, results: previous?.results || [], sites: previous?.sites, searched: previous?.searched, error: '' };
+    state.picker = { kind, tab: 'search', query: previous?.query || 'dance', selected: previous?.selected || [], orientation: previous?.orientation || '', length: previous?.length || '', scans: previous?.scans || {}, results: previous?.results || [], sites: previous?.sites, searched: previous?.searched, keys: previous?.keys || false, error: '' };
     paint();
     if (!state.picker.sites) {
       try { state.picker.sites = (await api(route('stock/sites'))).items; if (!state.picker.selected.length) state.picker.selected = state.picker.sites.filter(row => row.configured).map(row => row.id); } catch (error) { state.picker.error = error.message; }
@@ -445,11 +468,20 @@ export function createMotionComposer({ escapeHtml, icon = () => '', toast = () =
       choose('ref', { id: saved.id, from: 'search', name: item.title || `${item.site} #${item.id}`, url: saved.url, duration: item.duration, width: item.width, height: item.height, source: saved.source });
     } catch (error) { p.error = error.message; p.importing = false; paint(); }
   }
-  async function saveKey() {
-    const p = state.picker, input = host.querySelector('[data-key]'), value = input?.value || '';
-    if (input) input.value = '';
-    try { p.sites = (await api(route(`stock/keys/${p.keySite}`), { method: 'PUT', body: { key: value } })).items; if (p.sites.find(row => row.id === p.keySite)?.configured) { p.selected = [...new Set([...p.selected, p.keySite])]; p.keySite = ''; } p.error = ''; } catch (error) { p.error = error.message; }
-    paint();
+  // An empty key removes the site's key; a newly connected site joins the search at once, a removed one leaves it.
+  async function saveKey(id, remove = false) {
+    const p = state.picker; if (!p || !id || p.keyBusy) return;
+    const input = host.querySelector(`[data-key="${CSS.escape(id)}"]`), value = remove ? '' : (input?.value || '').trim();
+    if (!remove && !value) { p.error = tr('keyFirst'); p.keyFocus = id; paint(); return; }
+    p.keyBusy = id; p.error = ''; paint();
+    try {
+      p.sites = (await api(route(`stock/keys/${encodeURIComponent(id)}`), { method: 'PUT', body: { key: value } })).items;
+      const connected = p.sites.find(row => row.id === id)?.configured;
+      p.selected = connected ? [...new Set([...p.selected, id])] : p.selected.filter(site => site !== id);
+      toast(tr(remove ? 'keyRemoved' : 'keySaved'));
+      if (connected && !remove) { p.keyBusy = ''; stockSearch(); return; }
+    } catch (error) { p.error = error.message; }
+    p.keyBusy = ''; paint();
   }
   function choose(kind, value) {
     state.lastPicker = state.picker; state.picker = null;
@@ -549,7 +581,7 @@ export function createMotionComposer({ escapeHtml, icon = () => '', toast = () =
     if (target.dataset.hit) { p.chosen = target.dataset.hit; paint(); return; }
     if (target.dataset.site) {
       const row = p.sites.find(item => item.id === target.dataset.site);
-      if (!row?.configured) { p.keySite = p.keySite === row.id ? '' : row.id; paint(); return; }
+      if (!row?.configured) { p.keys = true; p.keyFocus = row.id; paint(); host.querySelector(`[data-key="${CSS.escape(row.id)}"]`)?.focus(); return; }
       p.selected = p.selected.includes(row.id) ? p.selected.filter(id => id !== row.id) : [...p.selected, row.id]; paint(); return;
     }
     if (target.dataset.orient) { p.orientation = p.orientation === target.dataset.orient ? '' : target.dataset.orient; paint(); return; }
@@ -563,7 +595,9 @@ export function createMotionComposer({ escapeHtml, icon = () => '', toast = () =
     const act = target.dataset.act;
     if (act === 'close-picker') { state.lastPicker = state.picker; state.picker = null; paint(); }
     else if (act === 'use-hit') useHit();
-    else if (act === 'save-key') saveKey();
+    else if (act === 'save-key') saveKey(target.dataset.keySite);
+    else if (act === 'remove-key') saveKey(target.dataset.keySite, true);
+    else if (act === 'toggle-keys') { p.keys = !p.keys; p.keyFocus = ''; paint(); }
     else if (act === 'make') make();
     else if (act === 'hub') hub(wayCat()?.missingModels?.map(row => row.component).filter(Boolean));
     else if (act === 'hub-judge') { state.lastPicker = state.picker; state.picker = null; paint(); hub(['judge']); }
@@ -596,6 +630,7 @@ export function createMotionComposer({ escapeHtml, icon = () => '', toast = () =
   function onKey(event) {
     if (event.key === 'Enter' && event.target.matches('[data-take]')) { event.target.click(); return; }
     if (event.key === 'Escape' && state.picker) { state.lastPicker = state.picker; state.picker = null; paint(); }
+    if (event.key === 'Enter' && event.target.matches('[data-key]')) { saveKey(event.target.dataset.key); return; }
     if (event.key === 'Enter' && event.target.matches('[data-stock-query]')) { state.picker.query = event.target.value; stockSearch(); }
   }
   // A stock result plays its small preview while the pointer rests on it, so its movement can be judged before choosing.

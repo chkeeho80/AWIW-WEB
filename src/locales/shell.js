@@ -2,7 +2,7 @@ import { registerMessages } from '../i18n.js';
 
 registerMessages('shell', {
   en: {
-    navYouTube:'YouTube',youtubeSettings:'Connect your YouTube account and read your channel and uploaded videos.',navStock:'Stock videos',stockSettings:'Keys for searching free stock videos in Motion.',
+    navYouTube:'YouTube',youtubeSettings:'Connect your YouTube account and read your channel and uploaded videos.',
     navHome:'Home',homeWorkspace:'Resume a saved work, explore your library, or start something new.',navRecords:'Records',searchShort:'Search',searchNavigate:'Search and navigate',searchHint:'Find assets, workspaces and settings',searchNoResults:'No matching workspaces or assets.',searchAssets:'Assets',searchWorkspaces:'Workspaces',
     navEdit:'Edit', editLabel:'Image and video editing', imageEditorTitle:'Image editor', videoEditorTitle:'Video editor', imageEditor:'Edit an existing image and save a new result.', videoEditor:'Finish your video with framing, titles, captions, watermarks and color.',
     navAudioAssets:'Music & voice',modelLibraryTabs:'Model library sections',navCharacterAssets:'Characters', characterAssets:'Browse each character’s approved references and previous generated images.',
@@ -49,7 +49,7 @@ registerMessages('shell', {
     sampleTask: 'This is a sample task. Real download results will be linked to Models when downloads are connected.', storageUnavailable: 'Language changed for this session. Browser storage is unavailable.', allTasks: 'All tasks', active: 'Active', attention: 'Attention',
   },
   ko: {
-    navYouTube:'YouTube',youtubeSettings:'YouTube 계정을 연결하고 내 채널과 업로드한 영상을 조회하세요.',navStock:'스톡 영상',stockSettings:'동작 따라하기에서 무료 스톡 영상을 찾는 키를 관리하세요.',
+    navYouTube:'YouTube',youtubeSettings:'YouTube 계정을 연결하고 내 채널과 업로드한 영상을 조회하세요.',
     navHome:'홈',homeWorkspace:'저장한 작업을 이어가거나 라이브러리를 둘러보고 새 작업을 시작하세요.',navRecords:'기록',searchShort:'검색',searchNavigate:'검색 · 이동',searchHint:'자산·작업 공간·설정 찾기',searchNoResults:'일치하는 작업 공간이나 자산이 없어요.',searchAssets:'자산',searchWorkspaces:'작업 공간',
     navEdit:'편집', editLabel:'이미지와 영상 편집', imageEditorTitle:'이미지 편집', videoEditorTitle:'영상 편집', imageEditor:'기존 이미지를 편집하고 새 결과로 저장하세요.', videoEditor:'화면 구성·제목·자막·워터마크·색감으로 영상을 마무리하세요.',
     navAudioAssets:'음악·음성',modelLibraryTabs:'모델 라이브러리 분류',navCharacterAssets:'캐릭터', characterAssets:'캐릭터별로 승인된 참조와 이전 생성 이미지를 살펴보세요.',

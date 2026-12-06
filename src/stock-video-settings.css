@@ -1,8 +1,0 @@
-body.settings-page .stock-settings .stock-site { padding:16px 0; border-bottom:1px solid var(--line); }
-body.settings-page .stock-settings .stock-site:last-of-type { border-bottom:0; }
-body.settings-page .stock-settings .stock-site-head { display:flex; align-items:center; gap:10px; margin-bottom:4px; }
-body.settings-page .stock-settings .stock-site-head h3 { margin:0; font-size:14px; }
-body.settings-page .stock-settings .stock-key-row { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-top:8px; }
-body.settings-page .stock-settings .stock-key-row .input { flex:1 1 260px; min-width:0; max-width:420px; }
-body.settings-page .stock-settings .is-error { color:var(--danger, #e5484d); }
-body.settings-page .stock-settings > :not(.settings-region-header) { max-width:760px; }

@@ -13,13 +13,15 @@ export const categories = [
   {id:'home',name:'navHome',label:'homeWorkspace',leaves:[['overview','navHome','homeWorkspace']]},
   {id:'tasks',name:'tasksTitle',utility:true,leaves:[['all','tasksTitle','tasks']]},
   {id:'activity',name:'activityTitle',utility:true,leaves:[['all','activityTitle','activity']]},
-  {id:'settings',name:'navSettings',utility:true,leaves:[['general','navGeneral','general'],['ai-connections','navAiConnections','aiConnections'],['civitai','navCivitai','civitaiSettings'],['youtube','navYouTube','youtubeSettings'],['stock','navStock','stockSettings'],['downloads','navDownloads','downloads'],['updates','navAppUpdates','appUpdates']]},
+  {id:'settings',name:'navSettings',utility:true,leaves:[['general','navGeneral','general'],['ai-connections','navAiConnections','aiConnections'],['civitai','navCivitai','civitaiSettings'],['youtube','navYouTube','youtubeSettings'],['downloads','navDownloads','downloads'],['updates','navAppUpdates','appUpdates']]},
 ];
 
 // Moving a workspace keeps saved links and their query context usable.
 export function canonicalWorkspaceRoute(value = '') {
   return String(value).replace(/^#/, '').replace(/^composer\/(music-video|radio)(?=\?|$)/, 'director/$1')
-    .replace(/^director\/character-studio(?=\?|$)/, 'composer/character-studio');
+    .replace(/^director\/character-studio(?=\?|$)/, 'composer/character-studio')
+    // Stock video keys moved from Settings into Create › Motion, where they are used.
+    .replace(/^settings\/stock(?=\?|$)/, 'composer/motion');
 }
 
 export function navigationGroups(items = categories) {
