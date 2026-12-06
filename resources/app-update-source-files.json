@@ -4425,8 +4425,8 @@
     },
     {
       "path": "index.html",
-      "sha256": "f781be6faa9ce0a0af3add83299c8018ac05f0ef8772be90001f2694c6c814a7",
-      "size": 11212,
+      "sha256": "78bd6c3b410cf6cde1c529bd374cc87a310cd1cd68fc1a881e31a3e0d7142148",
+      "size": 11234,
       "text": true
     },
     {
@@ -5145,8 +5145,8 @@
     },
     {
       "path": "public/app/app.js",
-      "sha256": "6a3d06e59ed9c4018524e605ad30ba566f5c9de278413cb228225c60650a32bd",
-      "size": 888963,
+      "sha256": "c72e4b53d34d9b3dff82aa7962ee7f58a91396ec4ecc64319346be4f7695a4f1",
+      "size": 892773,
       "text": false
     },
     {
@@ -5733,8 +5733,8 @@
     },
     {
       "path": "public/app/manifest.json",
-      "sha256": "cd9b2b11e9462fc9d60402ea89ec8af79b629b8ffd5cf40ebda9fa479ef4d5b2",
-      "size": 91818,
+      "sha256": "27181e7de878f5028a4a019c8cff5bf70e2070eb3580e2514324ae21f1dd0e00",
+      "size": 91985,
       "text": false
     },
     {
@@ -5829,8 +5829,8 @@
     },
     {
       "path": "public/app/styles-14.css",
-      "sha256": "6bee3cd5a18d1dfb8c7d92fd8692e39503803affea122ee8a330ec5a27ba1957",
-      "size": 105897,
+      "sha256": "a739e4e4f103302327a888da0d3034db311a1d787e78970985cd94352ab037bb",
+      "size": 108862,
       "text": false
     },
     {
@@ -10245,8 +10245,8 @@
     },
     {
       "path": "src/asset-detail.js",
-      "sha256": "8fa209716481610b36b4ce5fa7de01d13705057ac45f761230705ec362b5b51c",
-      "size": 19203,
+      "sha256": "178eba69a11b6d25b71328d87c26d7729ad0d4f0cf7341b6dda5d23bd970b022",
+      "size": 20266,
       "text": true
     },
     {
@@ -11751,8 +11751,8 @@
     },
     {
       "path": "src/gallery.js",
-      "sha256": "d977a0f7acc229b9a8b98f356df6550af11e43b5689703bd27698d01cb9dce2c",
-      "size": 155189,
+      "sha256": "6a5d68ad086702eb7e4e43cc224d16711b48c02333e8c5e17fc8534796a5170f",
+      "size": 160363,
       "text": true
     },
     {
@@ -12011,6 +12011,12 @@
       "path": "src/library-canvas.js",
       "sha256": "f31f582b4b5ba73d8b6bc3e7c7934f7ec3258a40bfb349052b704ecb45d5a6ad",
       "size": 12699,
+      "text": true
+    },
+    {
+      "path": "src/library-dock.css",
+      "sha256": "8b07a65155b2396a2f35a4614616e514847f9bab4b2d7b30adbfdb3737b763e7",
+      "size": 3224,
       "text": true
     },
     {

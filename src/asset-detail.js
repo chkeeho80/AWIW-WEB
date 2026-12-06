@@ -109,7 +109,8 @@ function bounds(element,contain=false){
 }
 export function captureAssetOrigin(element){
   if(element?.assetMotionSnapshot)return element;
-  const img=imageFor(element),rect=bounds(img),anchor=element?.closest?.('[data-m-select],[data-g-action="inspect"],[data-g-card]');
+  // A letterboxed preview flies from the picture it shows, not from its frame.
+  const img=imageFor(element),contain=typeof getComputedStyle==='function'&&img?.isConnected&&getComputedStyle(img).objectFit==='contain',rect=bounds(img,contain),anchor=element?.closest?.('[data-m-select],[data-g-action="inspect"],[data-g-card]');
   if(!rect||!img?.currentSrc&&!img?.src)return null;
   return {assetMotionSnapshot:true,src:img.currentSrc||img.src,rect,element:anchor||element,scrollX:typeof window!=='undefined'?window.scrollX:0,scrollY:typeof window!=='undefined'?window.scrollY:0,fromDetail:!!element?.closest?.('[data-asset-detail]'),modelId:anchor?.dataset?.mSelect||'',imageId:anchor?.dataset?.value||anchor?.dataset?.gCard||''};
 }
@@ -168,8 +169,19 @@ export function createAssetDetailMotion({getRoot}){
     try{
       const to=bounds(image,!flight.reverse);if(!to||flight.token!==token||reduceMotion())return;
       destination(flight,image);const from=snapshot.rect,img=flight.clone,reverse=flight.reverse;
+      // The clone is laid out once, at whichever end shows the whole picture,
+      // and moves only by transform and clip: no layout work per frame, and the
+      // picture never stretches. The cropped end is the same picture scaled to
+      // cover its box and clipped to it.
+      const whole=reverse?from:to,crop=reverse?to:from;
+      Object.assign(img.style,{left:whole.left+'px',top:whole.top+'px',width:whole.width+'px',height:whole.height+'px',transformOrigin:'50% 50%',objectFit:'cover',willChange:'transform,clip-path'});
       document.body.append(img);
-      flight.animation=img.animate([{left:from.left+'px',top:from.top+'px',width:from.width+'px',height:from.height+'px',borderRadius:reverse?'10px':'7px',opacity:1},{left:to.left+'px',top:to.top+'px',width:to.width+'px',height:to.height+'px',borderRadius:reverse?'7px':'10px',opacity:1}],{duration:reverse?260:360,easing:'cubic-bezier(.22,.8,.22,1)',fill:'both'});
+      const scale=Math.max(crop.width/whole.width,crop.height/whole.height);
+      const dx=crop.left+crop.width/2-(whole.left+whole.width/2),dy=crop.top+crop.height/2-(whole.top+whole.height/2);
+      const insetX=Math.max(0,(whole.width-crop.width/scale)/2),insetY=Math.max(0,(whole.height-crop.height/scale)/2);
+      const cropped={transform:`translate(${dx}px,${dy}px) scale(${scale})`,clipPath:`inset(${insetY}px ${insetX}px round ${7/scale}px)`};
+      const full={transform:'translate(0,0) scale(1)',clipPath:'inset(0px 0px round 10px)'};
+      flight.animation=img.animate(reverse?[full,cropped]:[cropped,full],{duration:reverse?440:540,easing:'cubic-bezier(.2,.9,.25,1)',fill:'both'});
       await flight.animation.finished;
     }catch{
       // Unsupported/failed animation still reveals the actual destination.

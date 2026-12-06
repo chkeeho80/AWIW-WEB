@@ -2,6 +2,7 @@ import { t, getLocale, registerMessages } from './i18n.js';
 import { galleryMessages } from './locales/gallery.js';
 import { classifyModelFamily, FAMILY_DESCRIPTIONS } from './model-families.js';
 import { renderAssetDetail, createAssetDetailMotion, patchAssetDetail, patchAssetDetailContent, assetDetailScrollSelectors } from './asset-detail.js';
+import { isMotionReduced } from './motion.js';
 import { createGalleryPreviewLoader } from './gallery-preview.js';
 import { createAssetVideos } from './asset-video.js';
 import { createAssetDelete } from './asset-delete.js';
@@ -256,7 +257,7 @@ export function createGallery({mediaType='',icon=()=>'',escapeHtml,toast=()=>{},
   const bottomBadges='<span class="gallery-card-bottom-badges">'+(item.availability!=='available'?'<span class="gallery-card-status">'+txt(item.availability)+'</span>':'')+(isGalleryVideo(item)?'<span class="gallery-badge gallery-video-badge" title="'+txt('videoHoverHint')+'">▶ '+(duration||txt('video'))+'</span>':'')+'<span class="gallery-badge gallery-workflow-badge '+workflow+'" title="'+esc(workflowDescription)+'">'+txt('workflowBadge-'+workflow)+'</span></span>';
   const width=summary.width||item.width,height=summary.height||item.height;
   const checkbox=state.selectionMode?'<label class="gallery-select-box"><input type="checkbox" data-g-select-image="'+esc(item.id)+'" aria-label="'+txt('select')+' '+esc(item.file)+'" '+(selected?'checked':'')+'></label>':'';
-  return '<article class="gallery-card '+(selected?'batch-selected ':'')+(state.selected===item.id||state.quickId===item.id?'selected':'')+'" data-g-card="'+esc(item.id)+'" draggable="'+(item.availability==='available')+'">'+checkbox+
+  return '<article class="gallery-card '+(selected?'batch-selected ':'')+((state.selected||state.quickId)===item.id?'selected':'')+'" data-g-card="'+esc(item.id)+'" draggable="'+(item.availability==='available')+'">'+checkbox+
    '<button class="gallery-cover" data-g-action="quick-view" data-video-hover data-value="'+esc(item.id)+'" aria-label="'+esc([item.file,format,metadataDescription,workflowDescription].filter(Boolean).join(' · '))+'">'+(isGalleryVideo(item)?videoPreview(item):'<img src="'+esc(item.thumbnailUrl||item.previewUrl)+'" alt="" loading="lazy" decoding="async"><span class="gallery-image-error" hidden>'+txt('thumbnailUnavailable')+'</span>')+badges+bottomBadges+'</button>'+
    '<div class="gallery-card-caption"><button data-g-action="inspect" data-value="'+esc(item.id)+'" title="'+esc(item.file)+'">'+esc(item.file)+'</button><button class="gallery-favorite" data-g-action="favorite" data-value="'+esc(item.id)+'" aria-label="'+txt(item.favorite?'unfavorite':'favorite')+'" aria-pressed="'+item.favorite+'">'+icon('star')+'</button></div>'+
    '<div class="gallery-card-summary">'+(width&&height?'<span>'+esc(width)+' × '+esc(height)+'</span> ':'')+videoFacts(item).map(([label,value])=>'<span title="'+esc(label)+'">'+esc(value)+'</span>').join(' ')+
@@ -346,7 +347,7 @@ export function createGallery({mediaType='',icon=()=>'',escapeHtml,toast=()=>{},
   }else{current.replaceWith(next);quickMarkup.set(next,markup);}
   videos.sync();audioWaveforms.sync();syncAudioButtons();syncFolderProgress();
  }
- function render(){return `<div class="gallery-live${fixedMediaType?' studio-gallery':''}" data-library-media="${fixedMediaType||'mixed'}">${studioHeading()}${libraryHeader()}<div class="asset-browser gallery-browser" ${navigationPanel.layoutAttributes()} data-gallery-quick-open="${state.quickOpen}" ${state.selected?'hidden inert aria-hidden="true"':''}>${scope()}${navigationPanel.renderResizeGap({id:'gallery-'+(fixedMediaType||'mixed')+'-navigation'})}${workspace()}${quickPreview()}</div>${state.selected?inspection():''}${state.manage?manageDialog():''}${state.manage&&state.browse?directoryDialog():''}${state.newCollection?collectionDialog():''}${state.preview?previewDialog():''}${state.comparison?comparisonDialog():''}${state.issuesOpen?issuesDialog():''}</div>`;}
+ function render(){return `<div class="gallery-live${fixedMediaType?' studio-gallery':''}" data-library-media="${fixedMediaType||'mixed'}">${studioHeading()}${libraryHeader()}<div class="asset-browser gallery-browser" ${navigationPanel.layoutAttributes()} data-gallery-quick-open="${state.quickOpen}" ${state.selected&&!docked()?'hidden inert aria-hidden="true"':''}${docked()?' data-gallery-docked="true"':''}>${scope()}${navigationPanel.renderResizeGap({id:'gallery-'+(fixedMediaType||'mixed')+'-navigation'})}${workspace()}${docked()?'<div class="gallery-dock">'+inspection()+'</div>':quickPreview()}</div>${state.selected&&!docked()?inspection():''}${state.manage?manageDialog():''}${state.manage&&state.browse?directoryDialog():''}${state.newCollection?collectionDialog():''}${state.preview?previewDialog():''}${state.comparison?comparisonDialog():''}${state.issuesOpen?issuesDialog():''}</div>`;}
  function promptBlock(label,key,value,actions=''){
   if(!value)return'';
   const body=value.length>1200?`<div class="gallery-prompt-text"><p class="gallery-prompt-excerpt">${esc(value.slice(0,600).trimEnd())}…</p><details data-g-expansion="prompt-${key}"><summary><span class="gallery-prompt-expand">${txt('showFullPrompt')}</span><span class="gallery-prompt-collapse">${txt('showLessPrompt')}</span></summary><p>${esc(value)}</p></details></div>`:`<p>${esc(value)}</p>`;
@@ -548,6 +549,55 @@ export function createGallery({mediaType='',icon=()=>'',escapeHtml,toast=()=>{},
   }
   restoreFocus();return true;
  }
+ // On a wide screen the detail opens in place of the quick preview: that panel
+ // widens over the right of the browser while the list stays usable beside it,
+ // and picking another picture in the list changes the detail in place.
+ function docked(){
+  if(!state.selected||globalThis.document?.documentElement?.dataset.uiViewport!=='wide')return false;
+  return !isGalleryAudio(state.detail||state.items.find(item=>item.id===state.selected));
+ }
+ // The list is laid out once at its new width; every visible card then glides
+ // from where it was to where it is (transform only), and the right panel
+ // opens or closes from its old edge.
+ function dockFlip(apply,opening){
+  const scrollerOf=()=>root?.querySelector('.asset-library-scroll');
+  const cards=()=>[...(root?.querySelectorAll('.gallery-grid>[data-g-card]')||[])];
+  if(!root||isMotionReduced()||typeof Element==='undefined'||typeof Element.prototype.animate!=='function'){apply();return;}
+  const area=scrollerOf()?.getBoundingClientRect(),before=new Map();let anchor=null;
+  for(const card of cards()){const rect=card.getBoundingClientRect();if(!area||rect.bottom<area.top||rect.top>area.bottom)continue;before.set(card.dataset.gCard,rect);if(!anchor||card.dataset.gCard===state.selected||card.dataset.gCard===state.quickId)anchor={id:card.dataset.gCard,top:rect.top};}
+  const panel=(root.querySelector('.gallery-dock')||root.querySelector('.gallery-quick'))?.getBoundingClientRect();
+  apply();
+  const scroller=scrollerOf();
+  if(anchor&&scroller){const card=cards().find(node=>node.dataset.gCard===anchor.id);if(card)scroller.scrollTop+=card.getBoundingClientRect().top-anchor.top;}
+  const now=scroller?.getBoundingClientRect(),ease='cubic-bezier(.2,.9,.25,1)';
+  for(const card of cards()){
+   const rect=card.getBoundingClientRect();if(!now||rect.bottom<now.top||rect.top>now.bottom)continue;
+   const from=before.get(card.dataset.gCard);
+   if(from){const dx=from.left-rect.left,dy=from.top-rect.top,sx=from.width/rect.width,sy=from.height/rect.height;
+    if(Math.abs(dx)>.5||Math.abs(dy)>.5||Math.abs(sx-1)>.005)card.animate([{transformOrigin:'0 0',transform:`translate(${dx}px,${dy}px) scale(${sx},${sy})`},{transformOrigin:'0 0',transform:'none'}],{duration:560,easing:ease});}
+   else card.animate([{opacity:0,transform:'scale(.94)'},{opacity:1,transform:'none'}],{duration:420,delay:90,easing:ease,fill:'backwards'});
+  }
+  if(!panel)return;
+  if(opening){const dock=root.querySelector('.gallery-dock');if(!dock)return;const rect=dock.getBoundingClientRect(),cut=Math.max(0,panel.left-rect.left);
+   dock.animate([{clipPath:`inset(0px 0px 0px ${cut}px round 14px)`},{clipPath:'inset(0px 0px 0px 0px round 0px)'}],{duration:560,easing:ease});
+   dock.querySelector('.asset-detail')?.animate([{opacity:0,transform:'translateX(24px)'},{opacity:1,transform:'none'}],{duration:440,delay:110,easing:ease,fill:'backwards'});}
+  else{const quick=root.querySelector('.gallery-quick');if(!quick)return;const rect=quick.getBoundingClientRect();
+   quick.animate([{opacity:0,transform:`translateX(${panel.left-rect.left}px)`},{opacity:1,transform:'none'}],{duration:520,easing:ease});}
+ }
+ // Opening and closing the docked detail swaps only the right panel; the list,
+ // its loaded thumbnails and scroll stay as they are.
+ function swapDock(open){
+  const browser=root?.querySelector('.gallery-browser'),current=browser?.querySelector(open?'.gallery-quick':'.gallery-dock'),template=document.createElement?.('template');
+  if(!browser||!current||!template?.content){redraw();return;}
+  template.innerHTML=open?'<div class="gallery-dock">'+inspection()+'</div>':quickPreview();
+  const next=template.content.firstElementChild;current.replaceWith(next);if(!open)quickMarkup.set(next,quickPreview());
+  browser.hidden=false;browser.inert=false;browser.removeAttribute('aria-hidden');
+  if(open)browser.dataset.galleryDocked='true';else delete browser.dataset.galleryDocked;
+  browser.dataset.galleryQuickOpen=String(state.quickOpen);
+  const marked=state.selected||state.quickId;
+  for(const card of browser.querySelectorAll('.gallery-grid>[data-g-card]'))card.classList.toggle('selected',card.dataset.gCard===marked);
+  motion.sync();previewLoader.sync();videos.sync();audioWaveforms.sync();syncAudioButtons();
+ }
  function redraw(){
   if(!root)return;const browser=root.querySelector('.gallery-browser');if(browser)browser.dataset.galleryQuickOpen=String(state.quickOpen);const listStatus=root.querySelector('[data-g-list-status]');if(listStatus)state.listStatusOpen=listStatus.open;if(state.manage&&!state.issuesOpen&&patchManageDialog()){redrawBackground();return;}const restoreFocus=retainFocus();
   const issueDetails=[...root.querySelectorAll('[data-g-issue-detail][open]')].map(node=>node.dataset.gIssueDetail);
@@ -663,8 +713,11 @@ export function createGallery({mediaType='',icon=()=>'',escapeHtml,toast=()=>{},
   const selected=state.selected,epoch=active,token=++detailSeq;let closed=false;
   closingDetail=Promise.resolve(motion.leave(()=>{
    if(epoch!==active||state.selected!==selected||detailSeq!==token)return;
+   const wasDocked=docked();
+   // The quick preview comes back showing the picture that was open.
+   if(wasDocked){state.quickId=selected;state.quickDetail=state.detail;state.quickOpen=true;}
    state.selected='';state.detail=null;state.detailLoading=false;state.detailError='';state.edit=false;state.editDraft=null;state.preview=false;rawOpen=false;
-   redraw();restoreBrowser();closed=true;
+   if(wasDocked)dockFlip(()=>swapDock(false),false);else{redraw();restoreBrowser();}closed=true;
   })).then(()=>{if(closed&&epoch===active&&!state.selected&&options.history!==false)onDetailChange(null,options);}).finally(()=>{closingDetail=null;});
   return closingDetail;
  }
@@ -708,7 +761,7 @@ export function createGallery({mediaType='',icon=()=>'',escapeHtml,toast=()=>{},
  function visibilityChanged(){clearTimeout(timer);timer=null;if(root&&backgroundVisible()&&!refreshReads&&!queryTimer)void refresh(false,{background:true});}
  async function inspect(id,remote=false,options={}){
   for(const audio of root?.querySelectorAll('audio')||[])audio.pause();
-  if(!id)return;const changed=state.selected!==id;if(changed){modelSearch.close();rememberDetail();}
+  if(!id)return;const wasOpen=!!state.selected;const changed=state.selected!==id;if(changed){modelSearch.close();rememberDetail();}
   filenameLookup.stop();state.filenameLookupError='';
   const token=++detailSeq,epoch=active,cached=!remote&&options.restoring?detailSnapshots.get(id):null;
   const knownItem=cached?.detail||state.items.find(item=>item.id===id),publishAfterRead=fixedMediaType&&!knownItem;
@@ -717,7 +770,10 @@ export function createGallery({mediaType='',icon=()=>'',escapeHtml,toast=()=>{},
   if(changed){rawOpen=false;rawValue=null;rawText='';}
   if(!remote){if(!state.selected&&(!options.restoring||!browserPosition))rememberBrowser();motion.capture(options.origin||null);}
   state.selected=id;state.detailLoading=!cached;state.detailError='';state.edit=!!cached?.view.edit;state.editDraft=cached?.view.editDraft?{...cached.view.editDraft}:null;
-  if(!remote)state.detail=cached?.detail||null;if(cached){rawOpen=cached.view.rawOpen;state.detailTab=cached.view.detailTab||'generation';}else if(changed)state.detailTab='generation';redraw();
+  if(!remote)state.detail=cached?.detail||null;if(cached){rawOpen=cached.view.rawOpen;state.detailTab=cached.view.detailTab||'generation';}else if(changed)state.detailTab='generation';if(!wasOpen&&docked())dockFlip(()=>swapDock(true),true);
+  // Docked, the list stays as it is: only the detail and the marked card change.
+  else if(wasOpen&&docked()){redrawDetailBackground();for(const card of root?.querySelectorAll('.gallery-grid>[data-g-card]')||[])card.classList.toggle('selected',card.dataset.gCard===id);}
+  else redraw();
   if(!remote){if(cached)restoreDetailView(cached.view);else motion.enter();if(changed&&options.history!==false&&!publishAfterRead)onDetailChange({type:isGalleryAudio(knownItem)?'audio':isGalleryVideo(knownItem)?'video':fixedMediaType||'image',id},options);}
   try{
    const detail=await api('/api/gallery/images/'+enc(id)+(remote?'/resolve':''),remote?'POST':'GET',remote?{}:undefined);
@@ -734,7 +790,7 @@ export function createGallery({mediaType='',icon=()=>'',escapeHtml,toast=()=>{},
    }
   }
   catch(e){if(e.name!=='AbortError'&&token===detailSeq&&epoch===active&&state.selected===id){state.detailError=e.message;if(e.status===404){detailSnapshots.delete(id);previewLoader.invalidate(id);state.detail=null;state.edit=false;state.editDraft=null;}}}
-  finally{if(token===detailSeq&&epoch===active&&state.selected===id){state.detailLoading=false;if(!cached)redraw();else if(!state.edit)redrawDetailBackground();if(state.detail){void loadRelationModels(state.detail);filenameLookup.start();}}if(detailReadToken===token)detailReadToken=0;}
+  finally{if(token===detailSeq&&epoch===active&&state.selected===id){state.detailLoading=false;if(!cached&&!docked())redraw();else if(!cached||!state.edit)redrawDetailBackground();if(state.detail){void loadRelationModels(state.detail);filenameLookup.start();}}if(detailReadToken===token)detailReadToken=0;}
  }
  async function directory(p=''){if(state.sourceBusy)return;const token=++directorySeq,epoch=active;state.browse=true;state.directory=null;state.directoryError='';state.directoryPath=p;redraw();try{const value=await api('/api/directories?path='+enc(p));if(token!==directorySeq||epoch!==active)return;state.directory=value;state.directoryPath=value.path||'';}catch(e){if(token!==directorySeq||epoch!==active)return;if(e.name!=='AbortError')state.directoryError=e.message;}redraw();}
  async function sourceAction(id,action,enabled){
@@ -846,7 +902,7 @@ export function createGallery({mediaType='',icon=()=>'',escapeHtml,toast=()=>{},
   if(action==='batch-remove-records'&&selectionMissing()){assetRecordRemoval.open(selectedAssets());return;}
   if(action==='batch-move'&&selectionAvailable()){assetMove.open(selectedAssets());return;}
   if(action==='inspect'){if(state.selectionMode)toggleSelected(value);else await inspect(value,false,{origin:origin?.querySelector?.('img')||origin?.closest?.('[data-g-card]')?.querySelector?.('.gallery-cover img')||origin});}
-  if(action==='quick-view'){if(state.selectionMode)toggleSelected(value);else await quickView(value);}
+  if(action==='quick-view'){if(state.selectionMode)toggleSelected(value);else if(docked())await inspect(value,false,{origin:origin?.querySelector?.('img')||origin});else await quickView(value);}
   if(action==='quick-edit'){const item=state.items.find(row=>row.id===value);if(item?.availability==='available'){if(isGalleryVideo(item))await openVideoEdit?.({assetId:item.id,name:item.file});else if(isStillImage(item))await openImage?.({assetId:item.id,name:item.file});}}
   if(action==='quick-video'){const item=state.items.find(row=>row.id===value);if(item?.availability==='available'&&isStillImage(item))await openVideo?.({assetId:item.id,name:item.file});}
   if(action==='detail-tab'&&['generation','raw','file','tags'].includes(value)){state.detailTab=value;rawOpen=value==='raw';redrawDetailBackground({preserveRaw:false});}

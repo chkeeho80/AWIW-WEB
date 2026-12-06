@@ -1,0 +1,21 @@
+/* Wide screens: the detail opens in the quick preview's place, widening over
+   the right of the browser while the list stays beside it. */
+:root[data-ui=studio] body[data-workspace=assets] #main .gallery-browser[data-gallery-docked=true] { --gallery-dock-width:clamp(820px,64%,1240px); grid-template-columns:var(--asset-navigation-size) var(--panel-divider-width) minmax(0,1fr) var(--gallery-dock-width); }
+:root[data-ui=studio] body[data-workspace=assets] #main .gallery-browser[data-gallery-docked=true][data-asset-navigation-collapsed=true] { grid-template-columns:var(--panel-collapsed-width) var(--panel-divider-width) minmax(0,1fr) var(--gallery-dock-width); }
+:root[data-ui=studio] body[data-workspace=assets] #main .gallery-dock { display:flex; flex-direction:column; min-width:0; min-height:0; overflow:hidden; border-left:1px solid var(--line-weak); background:var(--surface); will-change:clip-path; }
+:root[data-ui=studio] body[data-workspace=assets] #main .gallery-dock>.asset-detail { flex:1; height:auto; min-height:0; background:var(--surface); --asset-detail-visual-width:36%; --asset-detail-related-width:26%; --panel-divider-width:10px; }
+:root[data-ui=studio] body[data-workspace=assets] #main .gallery-dock .asset-detail-header { padding:12px 16px 6px; min-height:0; background:transparent; }
+:root[data-ui=studio] body[data-workspace=assets] #main .gallery-dock .asset-detail-heading h2 { font-size:15px; }
+:root[data-ui=studio] body[data-workspace=assets] #main .gallery-dock .asset-detail-heading>p { display:none; }
+:root[data-ui=studio] body[data-workspace=assets] #main .gallery-dock .asset-detail-actions .button { min-height:30px; padding:5px 10px; font-size:12px; }
+:root[data-ui=studio] body[data-workspace=assets] #main .gallery-dock .asset-detail-toolbar { padding:4px 16px 10px; min-height:0; }
+:root[data-ui=studio] body[data-workspace=assets] #main .gallery-dock .asset-detail-toolbar .button { min-height:30px; height:30px; padding:5px 10px; font-size:12px; }
+:root[data-ui=studio] body[data-workspace=assets] #main .gallery-dock .asset-detail-grid { padding:0 16px 16px; }
+:root[data-ui=studio] body[data-workspace=assets] #main .gallery-dock .asset-detail-grid .asset-region-header { height:42px; min-height:42px; padding:0 14px; font-size:13px; }
+:root[data-ui=studio] body[data-workspace=assets] #main .gallery-dock .asset-detail-content-body,
+:root[data-ui=studio] body[data-workspace=assets] #main .gallery-dock .asset-detail-tabbed>.asset-detail-content-body { padding:4px 14px 18px; font-size:13px; }
+:root[data-ui=studio] body[data-workspace=assets] #main .gallery-dock .asset-detail-tabbed>.asset-region-header .gallery-detail-tabs { gap:14px; height:42px; }
+:root[data-ui=studio] body[data-workspace=assets] #main .gallery-dock .asset-detail-tabbed>.asset-region-header .gallery-detail-tabs>button { font-size:12px; }
+:root[data-ui=studio] body[data-workspace=assets] #main .gallery-dock .asset-detail-related-content { padding:12px 14px; }
+:root[data-ui=studio] body[data-workspace=assets] #main .gallery-dock .asset-detail-visual-body { padding:0 10px 14px; }
+:root[data-ui=studio][data-motion=reduced] body[data-workspace=assets] #main .gallery-dock { will-change:auto; }

@@ -1,7 +1,7 @@
 {
   "version": 1,
   "esbuildVersion": "0.28.2",
-  "sourceIndexSha256": "4f98b91666b7cc418c8cf7ea5827ed471009c59791bc325c5fe6646e04adf53d",
+  "sourceIndexSha256": "428dfbaf5f6972a940a8ec2f10cc8bc4c79de8e0eaa91d742b1aea0e79aeb578",
   "sources": [
     {
       "path": "package-lock.json",
@@ -109,7 +109,7 @@
     },
     {
       "path": "src/asset-detail.js",
-      "sha256": "8fa209716481610b36b4ce5fa7de01d13705057ac45f761230705ec362b5b51c"
+      "sha256": "178eba69a11b6d25b71328d87c26d7729ad0d4f0cf7341b6dda5d23bd970b022"
     },
     {
       "path": "src/asset-dom.js",
@@ -885,7 +885,7 @@
     },
     {
       "path": "src/gallery.js",
-      "sha256": "d977a0f7acc229b9a8b98f356df6550af11e43b5689703bd27698d01cb9dce2c"
+      "sha256": "6a5d68ad086702eb7e4e43cc224d16711b48c02333e8c5e17fc8534796a5170f"
     },
     {
       "path": "src/global-task-status.css",
@@ -1030,6 +1030,10 @@
     {
       "path": "src/library-canvas.js",
       "sha256": "f31f582b4b5ba73d8b6bc3e7c7934f7ec3258a40bfb349052b704ecb45d5a6ad"
+    },
+    {
+      "path": "src/library-dock.css",
+      "sha256": "8b07a65155b2396a2f35a4614616e514847f9bab4b2d7b30adbfdb3737b763e7"
     },
     {
       "path": "src/library-navigation.js",
@@ -1835,8 +1839,8 @@
   "outputs": [
     {
       "path": "public/app/app.js",
-      "size": 888963,
-      "sha256": "6a3d06e59ed9c4018524e605ad30ba566f5c9de278413cb228225c60650a32bd"
+      "size": 892773,
+      "sha256": "c72e4b53d34d9b3dff82aa7962ee7f58a91396ec4ecc64319346be4f7695a4f1"
     },
     {
       "path": "public/app/chunks/activity-TCCVG45S.js",
@@ -2400,8 +2404,8 @@
     },
     {
       "path": "public/app/styles-14.css",
-      "size": 105897,
-      "sha256": "6bee3cd5a18d1dfb8c7d92fd8692e39503803affea122ee8a330ec5a27ba1957"
+      "size": 108862,
+      "sha256": "a739e4e4f103302327a888da0d3034db311a1d787e78970985cd94352ab037bb"
     },
     {
       "path": "public/app/styles-15.css",
@@ -2543,7 +2547,8 @@
     {
       "file": "/public/app/styles-14.css",
       "sources": [
-        "/src/library-v2.css"
+        "/src/library-v2.css",
+        "/src/library-dock.css"
       ]
     },
     {
