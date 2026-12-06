@@ -885,7 +885,7 @@
     },
     {
       "path": "src/gallery.js",
-      "sha256": "88d57cb1a623a5d840dd2ecc9d10c394394fef70ef4b18a2d2ed0782a4cad372"
+      "sha256": "85f155855ed53c3d9a50526000879dfe6d44d37f4835c4dfee7613fcaa4e31d7"
     },
     {
       "path": "src/global-task-status.css",
@@ -1839,8 +1839,8 @@
   "outputs": [
     {
       "path": "public/app/app.js",
-      "size": 898640,
-      "sha256": "eda95556d865f406d5fd76d265da5e81020483bf1ef3d6c3b26db2102b323f47"
+      "size": 899430,
+      "sha256": "f672bbab8fd55d7f78cca91f4d6be1311e5c7477542e801b792ebcf2055aee56"
     },
     {
       "path": "public/app/chunks/activity-TCCVG45S.js",

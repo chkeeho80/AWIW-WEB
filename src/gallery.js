@@ -640,10 +640,27 @@ export function createGallery({mediaType='',icon=()=>'',escapeHtml,toast=()=>{},
   const scroller=event.target.closest?.('.gallery-browser[data-gallery-docked=true] .asset-library-scroll');if(!scroller||event.ctrlKey||Math.abs(event.deltaX)>Math.abs(event.deltaY))return;
   event.preventDefault();scroller.scrollLeft+=event.deltaY;
  }
- function stripScroll(event){
-  const scroller=event.target;if(!scroller?.matches?.('.gallery-browser[data-gallery-docked=true] .asset-library-scroll'))return;
-  if(scroller.scrollLeft+scroller.clientWidth>scroller.scrollWidth-480&&!state.loading&&state.items.length<state.total&&!stripLoading){stripLoading=true;void refresh(true).finally(()=>{stripLoading=false;});}
+ // The list reads its next page by itself as it nears its end: downward in the
+ // grid, sideways in the film strip. A screen the first page does not fill
+ // keeps reading until it does. Hidden lists (no size) never read.
+ function autoMore(){
+  const scroller=root?.querySelector('.asset-library-scroll');
+  if(!scroller||!scroller.clientHeight||!scroller.clientWidth||stripLoading||state.loading||!state.listLoaded||state.items.length>=state.total)return;
+  const strip=!!scroller.closest('.gallery-browser[data-gallery-docked=true]');
+  if(strip?scroller.scrollLeft+scroller.clientWidth<scroller.scrollWidth-480:scroller.scrollTop+scroller.clientHeight<scroller.scrollHeight-Math.max(1400,scroller.clientHeight*2))return;
+  stripLoading=true;void refresh(true).finally(()=>{stripLoading=false;globalThis.requestAnimationFrame?.(autoMore);});
  }
+ // A next page only adds cards at the end: insert those and the new footer
+ // instead of rebuilding every loaded card, which grew slower with each page.
+ function appendCards(known){
+  const grid=root?.querySelector('.gallery-main .gallery-grid'),footer=root?.querySelector('.gallery-main .asset-list-footer'),template=document.createElement?.('template');
+  if(!grid||!footer||!template?.content)return false;
+  const fresh=state.items.filter(item=>!known.has(item.id));
+  if(fresh.length)grid.insertAdjacentHTML('beforeend',fresh.map(card).join(''));
+  template.innerHTML=listFooter();const nextFooter=template.content.firstElementChild;if(nextFooter)footer.replaceWith(nextFooter);
+  workspaceMarkup=workspace();redrawBackground({list:false});return true;
+ }
+ function stripScroll(event){if(event.target?.matches?.('.asset-library-scroll'))autoMore();}
  let stripLoading=false;
  function redraw(){
   if(!root)return;const browser=root.querySelector('.gallery-browser');if(browser)browser.dataset.galleryQuickOpen=String(state.quickOpen);const listStatus=root.querySelector('[data-g-list-status]');if(listStatus)state.listStatusOpen=listStatus.open;if(state.manage&&!state.issuesOpen&&patchManageDialog()){redrawBackground();return;}const restoreFocus=retainFocus();
@@ -667,10 +684,10 @@ export function createGallery({mediaType='',icon=()=>'',escapeHtml,toast=()=>{},
   restoreFocus();motion.sync();previewLoader.sync();comparisonControl.sync();videos.sync();audioWaveforms.sync();syncAudioButtons();syncFolderProgress();
   if(sameImage)for(const {selector,top}of positions){const node=root.querySelector(selector);if(node)node.scrollTop=top;}
  }
- function redrawBackground(){
+ function redrawBackground({list=true}={}){
   // Folder scans update the hidden browser behind the detail. Keep its actual nodes,
   // textarea selection, disclosure state, preview zoom and scroll positions intact.
-  if(!root)return;const browser=root.querySelector('.gallery-browser');if(browser)browser.dataset.galleryQuickOpen=String(state.quickOpen);const listStatus=root.querySelector('[data-g-list-status]');if(listStatus)state.listStatusOpen=listStatus.open;const restoreFocus=retainFocus(),nextScope=scope(),nextWorkspace=workspace(),nextHeader=libraryHeader();
+  if(!root)return;const browser=root.querySelector('.gallery-browser');if(browser)browser.dataset.galleryQuickOpen=String(state.quickOpen);const listStatus=root.querySelector('[data-g-list-status]');if(listStatus)state.listStatusOpen=listStatus.open;const restoreFocus=retainFocus(),nextScope=scope(),nextWorkspace=list?workspace():workspaceMarkup,nextHeader=libraryHeader();
   if(headerMarkup!==nextHeader){const node=root.querySelector('.gallery-library-header');if(node){node.outerHTML=nextHeader;headerMarkup=nextHeader;}}
   if(scopeMarkup!==nextScope){const node=root.querySelector('.gallery-scope');if(node){const top=root.querySelector('.asset-navigation-content')?.scrollTop||0;node.outerHTML=nextScope;const next=root.querySelector('.asset-navigation-content');if(next)next.scrollTop=top;scopeMarkup=nextScope;}}
   if(workspaceMarkup!==nextWorkspace){const node=root.querySelector('.gallery-main');if(node){
@@ -782,7 +799,7 @@ export function createGallery({mediaType='',icon=()=>'',escapeHtml,toast=()=>{},
   state.loading=!background;
   try{
    const results=await Promise.allSettled([
-     api(scopedPath('/api/gallery/sources')).then(sources=>{if(current()){state.sources=sources.items;state.sourcesLoaded=true;progressSummary.observe(state.sources);redrawBackground();}}),
+     more?Promise.resolve():api(scopedPath('/api/gallery/sources')).then(sources=>{if(current()){state.sources=sources.items;state.sourcesLoaded=true;progressSummary.observe(state.sources);redrawBackground();}}),
     (async()=>{
      const first=await page(offset,wanted);if(!current())return;
      const items=[...first.items];let list=first,lastPage=first;
@@ -793,9 +810,10 @@ export function createGallery({mediaType='',icon=()=>'',escapeHtml,toast=()=>{},
       lastPage=await page(items.length,wanted-items.length);if(!current())return;list=lastPage;items.push(...lastPage.items);
      }
      if(!current())return;
-      state.items=[...new Map((more?[...state.items,...items]:items).map(item=>[item.id,item])).values()];state.folders=list.folders;state.total=list.total;state.favorites=list.favorites;state.searchIndex=list.searchIndex||null;state.listLoaded=true;redrawBackground();
+      const known=more?new Set(state.items.map(item=>item.id)):null;
+      state.items=[...new Map((more?[...state.items,...items]:items).map(item=>[item.id,item])).values()];state.folders=list.folders;state.total=list.total;state.favorites=list.favorites;state.searchIndex=list.searchIndex||null;state.listLoaded=true;if(!(known&&appendCards(known)))redrawBackground();globalThis.requestAnimationFrame?.(autoMore);
       if(!state.selected&&state.items.length&&!state.items.some(item=>item.id===state.quickId))void quickView(state.items[0].id,{reveal:false});
-      void loadTypeFacets();
+      if(!more)void loadTypeFacets();
       await refreshSelectedMetadata();
     })(),
     api(scopedPath('/api/gallery/collections')).then(collections=>{if(current()){state.collections=collections.items;redrawBackground();}}),

@@ -1002,10 +1002,13 @@ export async function createGalleryService({dataDir,appRoot=fileURLToPath(new UR
     const recentTiming=route==='/api/gallery/recent'&&method==='GET'&&q.timing==='1'?{started:performance.now(),background:runtimeLatencySnapshot(),productionReused:Boolean(productionRefreshing),projection:{}}:null;
     if(route==='/api/gallery/recent'&&q.timing!==undefined&&q.timing!=='1')throw failure(400,'Choose the numeric recent-media timing view.');
     const productionStarted=recentTiming?performance.now():0;
-    const productionState=method==='GET'&&['/api/gallery/sources','/api/gallery/images','/api/gallery/recent','/api/gallery/collections','/api/gallery/facets','/api/gallery/origins'].includes(route)?await refreshProductionLinks(recentTiming?{onStage:(stage,ms)=>{const row=recentTiming.projection[stage]||={ms:0,calls:0};row.ms+=ms;row.calls++;}}:{}):null;
+    // A later page of the same list keeps the links its first page just read:
+    // re-reading them for every page made scrolling through the library wait.
+    const laterPage=route==='/api/gallery/images'&&Number(q.offset)>0;
+    const productionState=laterPage?{...productionLinksState}:method==='GET'&&['/api/gallery/sources','/api/gallery/images','/api/gallery/recent','/api/gallery/collections','/api/gallery/facets','/api/gallery/origins'].includes(route)?await refreshProductionLinks(recentTiming?{onStage:(stage,ms)=>{const row=recentTiming.projection[stage]||={ms:0,calls:0};row.ms+=ms;row.calls++;}}:{}):null;
     if(recentTiming)recentTiming.productionMs=performance.now()-productionStarted;
     const characterStarted=recentTiming?performance.now():0;
-    if(method==='GET'&&['/api/gallery/sources','/api/gallery/images','/api/gallery/recent','/api/gallery/collections','/api/gallery/facets','/api/gallery/origins'].includes(route))await refreshCharacterLinks();
+    if(!laterPage&&method==='GET'&&['/api/gallery/sources','/api/gallery/images','/api/gallery/recent','/api/gallery/collections','/api/gallery/facets','/api/gallery/origins'].includes(route))await refreshCharacterLinks();
     if(recentTiming)recentTiming.characterMs=performance.now()-characterStarted;
     if(route==='/api/gallery/preparation/issues'){
       if(method!=='GET')throw failure(405,'Method not allowed');
