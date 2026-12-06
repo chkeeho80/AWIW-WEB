@@ -1,21 +1,83 @@
-/* Wide screens: the detail opens in the quick preview's place, widening over
-   the right of the browser while the list stays beside it. */
-:root[data-ui=studio] body[data-workspace=assets] #main .gallery-browser[data-gallery-docked=true] { --gallery-dock-width:clamp(820px,64%,1240px); grid-template-columns:var(--asset-navigation-size) var(--panel-divider-width) minmax(0,1fr) var(--gallery-dock-width); }
-:root[data-ui=studio] body[data-workspace=assets] #main .gallery-browser[data-gallery-docked=true][data-asset-navigation-collapsed=true] { grid-template-columns:var(--panel-collapsed-width) var(--panel-divider-width) minmax(0,1fr) var(--gallery-dock-width); }
-:root[data-ui=studio] body[data-workspace=assets] #main .gallery-dock { display:flex; flex-direction:column; min-width:0; min-height:0; overflow:hidden; border-left:1px solid var(--line-weak); background:var(--surface); will-change:clip-path; }
-:root[data-ui=studio] body[data-workspace=assets] #main .gallery-dock>.asset-detail { flex:1; height:auto; min-height:0; background:var(--surface); --asset-detail-visual-width:36%; --asset-detail-related-width:26%; --panel-divider-width:10px; }
-:root[data-ui=studio] body[data-workspace=assets] #main .gallery-dock .asset-detail-header { padding:12px 16px 6px; min-height:0; background:transparent; }
-:root[data-ui=studio] body[data-workspace=assets] #main .gallery-dock .asset-detail-heading h2 { font-size:15px; }
-:root[data-ui=studio] body[data-workspace=assets] #main .gallery-dock .asset-detail-heading>p { display:none; }
-:root[data-ui=studio] body[data-workspace=assets] #main .gallery-dock .asset-detail-actions .button { min-height:30px; padding:5px 10px; font-size:12px; }
-:root[data-ui=studio] body[data-workspace=assets] #main .gallery-dock .asset-detail-toolbar { padding:4px 16px 10px; min-height:0; }
-:root[data-ui=studio] body[data-workspace=assets] #main .gallery-dock .asset-detail-toolbar .button { min-height:30px; height:30px; padding:5px 10px; font-size:12px; }
-:root[data-ui=studio] body[data-workspace=assets] #main .gallery-dock .asset-detail-grid { padding:0 16px 16px; }
-:root[data-ui=studio] body[data-workspace=assets] #main .gallery-dock .asset-detail-grid .asset-region-header { height:42px; min-height:42px; padding:0 14px; font-size:13px; }
-:root[data-ui=studio] body[data-workspace=assets] #main .gallery-dock .asset-detail-content-body,
-:root[data-ui=studio] body[data-workspace=assets] #main .gallery-dock .asset-detail-tabbed>.asset-detail-content-body { padding:4px 14px 18px; font-size:13px; }
-:root[data-ui=studio] body[data-workspace=assets] #main .gallery-dock .asset-detail-tabbed>.asset-region-header .gallery-detail-tabs { gap:14px; height:42px; }
-:root[data-ui=studio] body[data-workspace=assets] #main .gallery-dock .asset-detail-tabbed>.asset-region-header .gallery-detail-tabs>button { font-size:12px; }
-:root[data-ui=studio] body[data-workspace=assets] #main .gallery-dock .asset-detail-related-content { padding:12px 14px; }
-:root[data-ui=studio] body[data-workspace=assets] #main .gallery-dock .asset-detail-visual-body { padding:0 10px 14px; }
+/* Wide screens: the detail opens in place. The list folds into a film strip
+   along the bottom, the detail takes the whole stage above it (picture,
+   information tiles, and a column of the models used), and picking another
+   picture in the strip changes the detail in place. */
+:root[data-ui=studio] body[data-workspace=assets] #main .gallery-browser[data-gallery-docked=true] { --gallery-strip-height:132px; grid-template-columns:var(--asset-navigation-size) var(--panel-divider-width) minmax(0,1fr); grid-template-rows:minmax(0,1fr) var(--gallery-strip-height); }
+:root[data-ui=studio] body[data-workspace=assets] #main .gallery-browser[data-gallery-docked=true][data-asset-navigation-collapsed=true] { grid-template-columns:var(--panel-collapsed-width) var(--panel-divider-width) minmax(0,1fr); }
+:root[data-ui=studio] body[data-workspace=assets] #main .gallery-browser[data-gallery-docked=true]>.gallery-scope { grid-column:1; grid-row:1 / span 2; }
+:root[data-ui=studio] body[data-workspace=assets] #main .gallery-browser[data-gallery-docked=true]>.asset-navigation-gap { grid-column:2; grid-row:1 / span 2; }
+:root[data-ui=studio] body[data-workspace=assets] #main .gallery-browser[data-gallery-docked=true]>.gallery-dock { grid-column:3; grid-row:1; }
+:root[data-ui=studio] body[data-workspace=assets] #main .gallery-browser[data-gallery-docked=true]>.gallery-main { grid-column:3; grid-row:2; min-height:0; border-top:1px solid var(--line-weak); visibility:visible; pointer-events:auto; }
+
+/* The film strip: one row of square pictures, scrolled sideways. */
+:root[data-ui=studio] body[data-workspace=assets] #main .gallery-browser[data-gallery-docked=true]>.gallery-main>:not(.asset-library-scroll) { display:none; }
+:root[data-ui=studio] body[data-workspace=assets] #main .gallery-browser[data-gallery-docked=true] .asset-library-scroll { height:100%; overflow-x:auto; overflow-y:hidden; padding:14px 16px; scrollbar-width:thin; overscroll-behavior:contain; }
+:root[data-ui=studio] body[data-workspace=assets] #main .gallery-browser[data-gallery-docked=true] .gallery-grid { display:flex; flex-direction:row; gap:8px; width:max-content; height:100%; grid-template-columns:none; padding:0; }
+:root[data-ui=studio] body[data-workspace=assets] #main .gallery-browser[data-gallery-docked=true] .gallery-grid>.gallery-card { flex:0 0 auto; width:calc(var(--gallery-strip-height) - 30px); height:calc(var(--gallery-strip-height) - 30px); border-radius:10px; }
+:root[data-ui=studio] body[data-workspace=assets] #main .gallery-browser[data-gallery-docked=true] .gallery-grid .gallery-cover { aspect-ratio:auto; width:100%; height:100%; }
+:root[data-ui=studio] body[data-workspace=assets] #main .gallery-browser[data-gallery-docked=true] .gallery-grid :is(.gallery-card-caption,.gallery-card-badges,.gallery-card-bottom-badges,.gallery-selection-check) { display:none; }
+:root[data-ui=studio] body[data-workspace=assets] #main .gallery-browser[data-gallery-docked=true] .gallery-grid>.gallery-card.selected { border-color:var(--accent); box-shadow:0 0 0 2px var(--accent),0 0 0 6px color-mix(in srgb,var(--accent) 16%,transparent); }
+:root[data-ui=studio] body[data-workspace=assets] #main .gallery-browser[data-gallery-docked=true] .gallery-grid>.gallery-card:not(.selected):hover { border-color:var(--line-strong,var(--line)); transform:translateY(-2px); transition:transform 220ms cubic-bezier(.2,.9,.25,1); }
+
+/* The stage. */
+:root[data-ui=studio] body[data-workspace=assets] #main .gallery-dock { display:flex; flex-direction:column; min-width:0; min-height:0; overflow:hidden; background:var(--bg,var(--surface)); will-change:clip-path; }
+:root[data-ui=studio] body[data-workspace=assets] #main .gallery-dock>.asset-detail { flex:1; height:auto; min-height:0; display:grid; grid-template-columns:minmax(0,1fr) auto auto; grid-template-rows:auto minmax(0,1fr); align-items:center; column-gap:10px; padding:0 20px 18px; background:transparent; }
+:root[data-ui=studio] body[data-workspace=assets] #main .gallery-dock .asset-detail-header { display:contents; }
+:root[data-ui=studio] body[data-workspace=assets] #main .gallery-dock .asset-detail-heading { grid-column:1; grid-row:1; min-width:0; padding:14px 0 12px; }
+:root[data-ui=studio] body[data-workspace=assets] #main .gallery-dock .asset-detail-heading :is(.eyebrow,p) { display:none; }
+:root[data-ui=studio] body[data-workspace=assets] #main .gallery-dock .asset-detail-heading h2 { margin:0; font-size:16px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+:root[data-ui=studio] body[data-workspace=assets] #main .gallery-dock .asset-detail-toolbar { grid-column:2; grid-row:1; padding:0; min-height:0; border:0; background:transparent; }
+:root[data-ui=studio] body[data-workspace=assets] #main .gallery-dock .asset-detail-toolbar .gallery-detail-tools { flex-wrap:nowrap; gap:8px; }
+:root[data-ui=studio] body[data-workspace=assets] #main .gallery-dock .asset-detail-actions { grid-column:3; grid-row:1; gap:6px; }
+:root[data-ui=studio] body[data-workspace=assets] #main .gallery-dock :is(.asset-detail-actions,.asset-detail-toolbar) .button { min-height:32px; height:32px; padding:5px 11px; font-size:12.5px; }
+:root[data-ui=studio] body[data-workspace=assets] #main .gallery-dock .asset-detail-back { display:none; }
+:root[data-ui=studio] body[data-workspace=assets] #main .gallery-dock .asset-detail-error { grid-column:1 / -1; }
+:root[data-ui=studio] body[data-workspace=assets] #main .gallery-dock .asset-detail-grid { grid-column:1 / -1; grid-row:2; align-self:stretch; display:grid; grid-template-columns:minmax(360px,38%) minmax(0,1fr) minmax(320px,29%) !important; gap:14px; padding:0; min-height:0; height:100%; }
+:root[data-ui=studio] body[data-workspace=assets] #main .gallery-dock .asset-detail-grid>.asset-detail-divider,
+:root[data-ui=studio] body[data-workspace=assets] #main .gallery-dock .asset-detail-grid .asset-region-header,
+:root[data-ui=studio] body[data-workspace=assets] #main .gallery-dock .asset-detail-grid .asset-detail-closed { display:none; }
+:root[data-ui=studio] body[data-workspace=assets] #main .gallery-dock .asset-detail-grid>[data-asset-region] { display:flex; flex-direction:column; min-width:0; min-height:0; width:auto; border:0; border-radius:0; background:transparent; box-shadow:none; overflow:visible; }
+:root[data-ui=studio] body[data-workspace=assets] #main .gallery-dock :is(.asset-detail-visual-body,.asset-detail-content-body,.asset-detail-related-content) { flex:1; min-height:0; padding:0; overflow:auto; scrollbar-width:thin; }
+
+/* Tiles. */
+:root[data-ui=studio] body[data-workspace=assets] #main .gallery-dock :is(.gallery-visual,.gallery-dock-tile,.gallery-relations),
+:root[data-ui=studio] body[data-workspace=assets] #main .gallery-dock .gallery-detail-tab-panel>section[data-gallery-detail-tab=generation]>* { border:1px solid var(--line-weak); border-radius:14px; background:var(--surface); padding:14px 16px; }
+:root[data-ui=studio] body[data-workspace=assets] #main .gallery-dock :is(.asset-detail-content-body,.gallery-inspector-content,.gallery-detail-tab-panel) { display:flex; flex-direction:column; gap:12px; padding:0; margin:0; }
+:root[data-ui=studio] body[data-workspace=assets] #main .gallery-dock .gallery-detail-tab-panel>section { display:flex; flex-direction:column; gap:12px; margin:0; }
+:root[data-ui=studio] body[data-workspace=assets] #main .gallery-dock .gallery-detail-tab-panel>section[data-gallery-detail-tab=generation] { padding:0; border:0; background:transparent; }
+:root[data-ui=studio] body[data-workspace=assets] #main .gallery-dock .gallery-generation { display:flex; flex-direction:column; gap:12px; }
+:root[data-ui=studio] body[data-workspace=assets] #main .gallery-dock .gallery-generation>:is(section,details)+:is(section,details) { border-top:1px solid var(--line-weak); padding-top:12px; }
+:root[data-ui=studio] body[data-workspace=assets] #main .gallery-dock .gallery-generation-note { margin:0; }
+
+/* The picture fills its tile; its facts sit in a quiet row below. */
+:root[data-ui=studio] body[data-workspace=assets] #main .gallery-dock .gallery-visual { flex:1; display:flex; flex-direction:column; gap:10px; min-height:0; height:100%; padding:12px; box-sizing:border-box; }
+:root[data-ui=studio] body[data-workspace=assets] #main .gallery-dock .asset-detail-visual-body { display:flex; overflow:hidden; }
+:root[data-ui=studio] body[data-workspace=assets] #main .gallery-dock .gallery-hero { flex:1; min-height:0; height:auto; max-height:none; border-radius:10px; background:var(--surface-2); }
+:root[data-ui=studio] body[data-workspace=assets] #main .gallery-dock .gallery-hero>button { width:100%; height:100%; }
+:root[data-ui=studio] body[data-workspace=assets] #main .gallery-dock .gallery-hero img:not(.icon) { width:100%; height:100%; max-height:none; object-fit:contain; }
+:root[data-ui=studio] body[data-workspace=assets] #main .gallery-dock .gallery-visual>.facts { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px 14px; margin:0; font-size:12px; }
+
+/* The models column: grouped, each model a row with its picture. */
+:root[data-ui=studio] body[data-workspace=assets] #main .gallery-dock .gallery-relations { display:flex; flex-direction:column; min-height:100%; box-sizing:border-box; }
+:root[data-ui=studio] body[data-workspace=assets] #main .gallery-dock .gallery-related-models { display:flex; flex-direction:column; gap:8px; }
+:root[data-ui=studio] body[data-workspace=assets] #main .gallery-dock .gallery-relation-group { display:flex; flex-direction:column; gap:8px; }
+:root[data-ui=studio] body[data-workspace=assets] #main .gallery-dock .gallery-relation-group+.gallery-relation-group { margin-top:10px; }
+:root[data-ui=studio] body[data-workspace=assets] #main .gallery-dock .gallery-related-models .asset-related-card { width:auto; border-radius:12px; background:var(--surface-2); border:1px solid transparent; transition:border-color 200ms ease,transform 240ms cubic-bezier(.2,.9,.25,1); }
+:root[data-ui=studio] body[data-workspace=assets] #main .gallery-dock .gallery-related-models .asset-related-card:hover { border-color:var(--line); transform:translateX(-2px); }
+:root[data-ui=studio] body[data-workspace=assets] #main .gallery-dock .gallery-related-models .asset-related-link { display:grid; grid-template-columns:60px minmax(0,1fr); gap:12px; align-items:center; padding:8px; text-align:left; }
+:root[data-ui=studio] body[data-workspace=assets] #main .gallery-dock .gallery-related-models .asset-related-cover { width:60px; height:60px; aspect-ratio:1; border-radius:10px; }
 :root[data-ui=studio][data-motion=reduced] body[data-workspace=assets] #main .gallery-dock { will-change:auto; }
+
+/* Model groups (all detail views): a quiet caption with the count. */
+:root[data-ui=studio] .gallery-relation-group>h4 { display:flex; align-items:center; gap:6px; margin:4px 2px 2px; color:var(--muted); font-size:11.5px; font-weight:600; letter-spacing:.02em; }
+:root[data-ui=studio] .gallery-relation-group>h4>span { color:var(--subtle,var(--muted)); font-weight:500; }
+:root[data-ui=studio] .gallery-relation .asset-related-caption small { display:block; color:var(--subtle,var(--muted)); font:11px/1.4 ui-monospace,Consolas,monospace; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+:root[data-ui=studio] .gallery-relation .asset-related-tag { display:inline-flex; align-self:flex-start; width:max-content; margin-top:4px; align-items:center; height:19px; margin-right:6px; padding:0 7px; border-radius:6px; font-size:10.5px; font-weight:600; background:color-mix(in srgb,#7d5cf0 20%,transparent); color:#c4b6ff; }
+:root[data-ui=studio] .gallery-relation .asset-related-tag[data-kind=lora] { background:color-mix(in srgb,var(--accent) 14%,transparent); color:var(--accent); }
+:root[data-ui=studio]:not([data-theme=dark]) .gallery-relation .asset-related-tag { color:#5a3fd0; }
+:root[data-ui=studio]:not([data-theme=dark]) .gallery-relation .asset-related-tag[data-kind=lora] { color:var(--accent-ink,#4a6b00); }
+
+/* Cards out of view skip layout and painting, so the list changes shape
+   (grid ↔ film strip) without laying out every loaded card. */
+:root[data-ui=studio] body[data-workspace=assets] #main .gallery-grid:not(.gallery-audio-grid)>.gallery-card { content-visibility:auto; contain-intrinsic-size:auto 300px; }
+:root[data-ui=studio] body[data-workspace=assets] #main .gallery-browser[data-gallery-docked=true] .gallery-grid>.gallery-card { contain-intrinsic-size:auto 102px; }

@@ -102,6 +102,8 @@ function imageFor(element){
   return element.querySelector?.('[data-asset-image]')||element.querySelector?.('img:not(.icon)')||element.closest?.('.asset-card,.gallery-card,.gallery-relation,.asset-related-card')?.querySelector('img:not(.icon)')||null;
 }
 function bounds(element,contain=false){
+  // A card still gliding to its new place gives the place it is going to.
+  const saved=element?.assetMotionRect;if(saved&&saved.until>Date.now())return {left:saved.left,top:saved.top,width:saved.width,height:saved.height};
   const r=element?.getBoundingClientRect?.();if(!r?.width||!r?.height)return null;
   let {left,top,width,height}=r;
   if(contain&&element.naturalWidth&&element.naturalHeight){const scale=Math.min(width/element.naturalWidth,height/element.naturalHeight),w=element.naturalWidth*scale,h=element.naturalHeight*scale;left+=(width-w)/2;top+=(height-h)/2;width=w;height=h;}
