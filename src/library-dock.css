@@ -607,3 +607,7 @@
 :root[data-ui] body[data-workspace=assets] #main .gallery-audio-kinds .gallery-model-select>strong { display:flex; align-items:center; gap:10px; font-weight:500; }
 :root[data-ui] body[data-workspace=assets] #main .gallery-audio-kinds .gallery-model-select>strong>i { flex:none; width:8px; height:8px; border-radius:50%; background:var(--kind-ink); transition:box-shadow .18s ease, transform .18s ease; }
 :root[data-ui] body[data-workspace=assets] #main .gallery-audio-kinds .gallery-model-select[aria-pressed=true]>strong>i { transform:scale(1.15); box-shadow:0 0 0 4px color-mix(in srgb,var(--kind-ink) 22%,transparent); }
+
+/* A track row is clickable as a whole: it becomes the player bar's track. */
+:root[data-ui] body #main .gallery-live[data-library-media=audio] .gallery-audio-card:not([data-availability=missing]) { cursor:pointer; transition:background-color .18s ease; }
+:root[data-ui] body #main .gallery-live[data-library-media=audio] .gallery-audio-card:not([data-current=true]):hover { background:color-mix(in srgb,var(--row-ink) 5%,transparent); }

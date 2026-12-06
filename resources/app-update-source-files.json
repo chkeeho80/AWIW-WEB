@@ -5145,8 +5145,8 @@
     },
     {
       "path": "public/app/app.js",
-      "sha256": "e6f12ac4da34155f3ef0682deea132f7196f1d8bada5f30f592cf534bbe58951",
-      "size": 936779,
+      "sha256": "b7812cb4571ced8ad520a4e3044bf689dea547a6001ab795d83d40a42212a32e",
+      "size": 937533,
       "text": false
     },
     {
@@ -5733,7 +5733,7 @@
     },
     {
       "path": "public/app/manifest.json",
-      "sha256": "bb968ab8affd05dced9b4a5d03fb115400ee37c06be9c00bcc5ae1e29c359e0e",
+      "sha256": "0942a6c2856f51c8af1831523f15abe5704e4f50226e7aa2867d3a3202cb0d66",
       "size": 92260,
       "text": false
     },
@@ -5829,8 +5829,8 @@
     },
     {
       "path": "public/app/styles-14.css",
-      "sha256": "30fdecc67e262abc44c234bd873e3492a91569cd04ca5f81ff3a99cbbcf25e0e",
-      "size": 197768,
+      "sha256": "2bc2946e857d3fef63e17e2dd4e039ef52a6780455fc16390467f008d3d8ff37",
+      "size": 198117,
       "text": false
     },
     {
@@ -11757,8 +11757,8 @@
     },
     {
       "path": "src/gallery.js",
-      "sha256": "dd61eed4409904331923c6b1773c200ef06c6b4414cf6d349617a4ca0c44befc",
-      "size": 174292,
+      "sha256": "bea2c2aea5f5816e8e0cb79cedb85e249541f094b5f9145e6b258e51f34289ab",
+      "size": 175236,
       "text": true
     },
     {
@@ -12021,8 +12021,8 @@
     },
     {
       "path": "src/library-dock.css",
-      "sha256": "d91ed4fd3853b67e6b392bf73f304fa8602856a23e18daf295a7d65d9537514e",
-      "size": 100496,
+      "sha256": "49e20e3ff39a5899f10f5cd44e413a8ddc5f54ef50e4d5a4a169b7a7974d5887",
+      "size": 100935,
       "text": true
     },
     {
