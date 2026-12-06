@@ -831,14 +831,14 @@
     },
     {
       "path": "backend/civitai-source-sync-mcp-projections.mjs",
-      "sha256": "ff8a0482d4b7396fa91a08996f7fb4f7d80ac348646bcc492707b3583159a276",
-      "size": 5859,
+      "sha256": "56164bb9a386b499d44ff162639c56e0559a43d62e7541b629ad9e322f2ad3bb",
+      "size": 6092,
       "text": true
     },
     {
       "path": "backend/civitai-source-sync.mjs",
-      "sha256": "86764e7de911cbe70e53361c1d048ca90ded5a7918a5aa595621a138ce0ebeed",
-      "size": 20831,
+      "sha256": "4fc680286df3881167f5b5406ca9ea93ba6dbc41d793e5142654af70306849d4",
+      "size": 23901,
       "text": true
     },
     {
@@ -1005,8 +1005,8 @@
     },
     {
       "path": "backend/civitai.mjs",
-      "sha256": "7f2f4b822219cff2057914de842b0ddc1019314c2828d2db9e3d20aac92e4794",
-      "size": 81660,
+      "sha256": "1af7d5a3b81e813e36c81cb7b336c4a5c7c249f73f9b9fe6196ed504455e90d8",
+      "size": 83722,
       "text": true
     },
     {
@@ -3297,8 +3297,8 @@
     },
     {
       "path": "backend/library.mjs",
-      "sha256": "8b46c72a52225fbf39306af7846b31028d4dc8483de84b0ccdeff265f0d1229f",
-      "size": 60581,
+      "sha256": "cd77833c0fdddbb13e6f7d3c7d1b6e38dc4a7f2bc456acc9abb2b112ff9f5a63",
+      "size": 62302,
       "text": true
     },
     {
@@ -3501,8 +3501,8 @@
     },
     {
       "path": "backend/model-role-source-signals.mjs",
-      "sha256": "39dc06737a7d00dd660a26fe2f041ab678982c6d54ddd9c68e3719085763ac3b",
-      "size": 4594,
+      "sha256": "d3e82bfcd36b009c43454c3d822e0396917047a44c704b3bce2b8412dad0e71a",
+      "size": 4624,
       "text": true
     },
     {
@@ -5109,8 +5109,8 @@
     },
     {
       "path": "public/app/app.js",
-      "sha256": "13392a8ab537e933576937554462078c34f78e6ce1eb9c5147998d0ef21ca6a5",
-      "size": 826156,
+      "sha256": "13fdccf3696c1f0e585f7ed6ab8394b68233e07065b370f4693a6e02309543be",
+      "size": 827341,
       "text": false
     },
     {
@@ -5709,7 +5709,7 @@
     },
     {
       "path": "public/app/manifest.json",
-      "sha256": "94a25f3aa2cbb1dec099db0169b839f38163ce5360f5da612629f5ce23a8d96f",
+      "sha256": "44d2740f6401435b8ee2ff86c62eb0552f50e1b521a4b39cb210eb79f27b0e27",
       "size": 91794,
       "text": false
     },
@@ -10281,8 +10281,8 @@
     },
     {
       "path": "src/asset-progress.js",
-      "sha256": "f60fc3f490a1297ed3585f1dfcf3970d7c60d13cdf74b3b8416886184ad01046",
-      "size": 25989,
+      "sha256": "de59e37091939db12c093b10b0647b3a5fcc451a0e311b198ab6ad48f5023515",
+      "size": 26750,
       "text": true
     },
     {
@@ -12465,8 +12465,8 @@
     },
     {
       "path": "src/models-detail-view.js",
-      "sha256": "4611b04c4f0a4fe066f94af7f3a63bea2f937baeedd7f86414716bddc3fc33c8",
-      "size": 31273,
+      "sha256": "e797b9cf0664249f5ba6aafa68f5e1631ff1605c1dbf7898453e7e6da3212128",
+      "size": 31866,
       "text": true
     },
     {
@@ -12477,8 +12477,8 @@
     },
     {
       "path": "src/models-list-view.js",
-      "sha256": "cda506e191c332f34c3fbcd9d8361dab8bdd35ff6f03cdf276c5c5b93975cf22",
-      "size": 25136,
+      "sha256": "1caf5ed8d093e9ef24dd193bbf43c40871ff77f33ef40fcea70c7a67117dae04",
+      "size": 25364,
       "text": true
     },
     {

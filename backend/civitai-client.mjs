@@ -200,6 +200,9 @@ export function createCivitaiClient({fetchImpl=fetch,tokenProvider=()=>'',baseUr
       const matches=v.files.filter(f=>f.hashes[input.algorithm]===input.digest);
       if(!matches.length)throw Object.assign(fail(404,'No returned Civitai file has this exact hash.'),{reasonCode:'hash-not-found'});
       if(matches.length>1)throw Object.assign(fail(409,'Multiple returned Civitai files have this hash; an exact file could not be selected.'),{reasonCode:'hash-ambiguous'});
+      // The by-hash answer already names the model. Model details are a separate
+      // request Civitai limits to about 34 in a burst (then Retry-After 60).
+      if(options.hydrate===false)return {identity:input,versions:[v],fileId:matches[0].id};
       let model={};try{model=await request('/api/v1/models/'+v.modelId,options);}catch(error){if([429,499,503,504].includes(error.statusCode))throw error;}
       v=normalizeVersion(raw,model);return {identity:input,versions:[v],fileId:matches[0].id};
     }

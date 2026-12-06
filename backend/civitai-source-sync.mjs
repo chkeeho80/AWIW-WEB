@@ -4,7 +4,9 @@ import {createSourceSyncActions} from './civitai-source-sync-actions.mjs';
 const now=()=>new Date().toISOString();
 export const sourceAssetRevision=model=>String(model.fileRevision||[model.id,model.path,model.sizeBytes,model.modifiedAt].join('|'));
 const failurePhases=new Set(['hashing','metadata','thumbnail']);
-const QUICK_RETRY_MS=60000;
+// By-hash lookups ran 120 in a row at about 8 a second without a 429. Keep a
+// small gap anyway, and follow Retry-After when Civitai sends one.
+const QUICK_GAP_MS=150,QUICK_RETRY_MS=5000;
 const legacyHashMatchError='The returned files do not identify one exact match for this hash.';
 const exactMatchErrors=new Set([legacyHashMatchError,'The remote file could not be verified.','Multiple returned Civitai files have this hash; an exact file could not be selected.']);
 
@@ -194,9 +196,9 @@ export function createCivitaiSourceSync({db,library,syncOne,quickMatch=null,manu
         if(controller.signal.aborted||closed)return;
         // A provider limit pauses the whole queue as the full pass does. Any
         // other failure leaves this file to the SHA-256 pass, which reports it.
-        if([429,503,504].includes(error.statusCode)){const retryAt=Date.now()+Math.max(Number(error.retryAfterMs)||0,Math.min(QUICK_RETRY_MS,retryBaseMs*2));db.prepare('UPDATE source_sync_control SET retry_at=?,blocked=0,error=? WHERE id=1').run(retryAt,error.message);}
+        if([429,503,504].includes(error.statusCode)){const retryAt=Date.now()+(Number(error.retryAfterMs)||Math.min(QUICK_RETRY_MS,retryBaseMs*2));db.prepare('UPDATE source_sync_control SET retry_at=?,blocked=0,error=? WHERE id=1').run(retryAt,error.message);}
         else finish();
-      }finally{if(active===currentRun)active=null;try{if(Date.now()-lastQuickNotice>1000){lastQuickNotice=Date.now();notify(next.source_id);}}finally{if(!closed)schedule();}}
+      }finally{if(active===currentRun)active=null;try{if(Date.now()-lastQuickNotice>1000){lastQuickNotice=Date.now();notify(next.source_id);}}finally{if(!closed)schedule(Math.min(QUICK_GAP_MS,retryBaseMs));}}
     }).catch(()=>{if(!closed)schedule(Math.max(250,retryBaseMs));});await currentRun.promise;
   }
   function changed(event){

@@ -238,16 +238,22 @@ export async function createCivitaiService({dataDir,library,fetchImpl=fetch,base
   // Provisional pass: 64 KiB per file, one lookup. Only a returned file whose
   // AutoV1 equals this file's is kept, and only as unverified; the SHA-256 pass
   // replaces it either way. A 404 or ambiguous answer writes nothing.
+  // Base checkpoints and diffusion models are skipped: merges share their first
+  // tensors, and 5 of 61 such files here matched a different model by AutoV1.
+  const QUICK_SKIP_GROUPS=new Set(['checkpoints','diffusion']);
   async function quickMatchOne(id,signal){
-    const item=currentModel(id);if(!item||item.availability!=='available'||item.componentKind)return {status:'skipped'};
+    const item=currentModel(id);if(!item||item.availability!=='available'||item.componentKind||QUICK_SKIP_GROUPS.has(item.group))return {status:'skipped'};
     if(item.hashStatus==='ready'&&item.hash)return {status:'skipped'};
     const rev=revision(item);if(db.prepare('SELECT 1 FROM matches WHERE asset_id=? AND revision=?').get(id,rev))return {status:'skipped'};
     const fingerprint=await library.quickFingerprint?.(id,{signal});signal.throwIfAborted();if(!fingerprint)return {status:'skipped'};
     let resolved;
-    try{resolved=await client.resolve(hashIdentity(fingerprint.algorithm,fingerprint.digest),{signal});}
+    try{resolved=await client.resolve(hashIdentity(fingerprint.algorithm,fingerprint.digest),{signal,hydrate:false});}
     catch(error){if([404,409].includes(error.statusCode))return {status:'no-match'};throw error;}
     signal.throwIfAborted();
-    const result=cacheResult(resolved),v=result.versions?.[0],file=v?.files?.find(f=>f.id===result.fileId);
+    // A version cached by an earlier full lookup is richer (creator, tags);
+    // never overwrite it with this lighter by-hash answer.
+    const remote=resolved.versions?.[0],cached=remote?getCachedVersion(remote.id):null;
+    const v=cached?.id===remote?.id&&cached?.files?.some(f=>f.id===resolved.fileId)?adaptVersion(cached):cacheResult(resolved).versions?.[0],file=v?.files?.find(f=>f.id===resolved.fileId);
     if(!file||String(file.hashes?.AutoV1||'').toUpperCase()!==fingerprint.digest)return {status:'no-match'};
     const current=currentModel(id);if(!current||revision(current)!==rev||sourceAssetRevision(current)!==sourceAssetRevision(item))return {status:'skipped'};
     writeMatch(id,rev,{status:'matched',provisional:true,refreshStatus:'complete',version:v,fileId:file.id,algorithm:fingerprint.algorithm,digest:fingerprint.digest,fileRevision:sourceAssetRevision(item),checkedAt:now(),error:''});
