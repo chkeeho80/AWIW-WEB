@@ -140,11 +140,8 @@ export function createHomeCosmos({fetcher=(...args)=>fetch(...args),openMedia}={
  async function loadSky(){
   const [home,recent]=await Promise.all([api('/api/home/sky').catch(()=>({items:[]})),api('/api/gallery/images?limit='+SKY_FILL).catch(()=>({items:[]}))]);
   const known=new Map((recent.items||[]).map(row=>[row.id,row]));
-  // A Home result that was deleted from the assets since leaves the sky too.
-  const older=(home.items||[]).filter(row=>!known.has(row.assetId));
-  const gone=new Set((await Promise.all(older.map(row=>fetcher('/api/gallery/images/'+encodeURIComponent(row.assetId),{cache:'no-store'}).then(r=>r.status===404?row.assetId:'').catch(()=>'')))).filter(Boolean));
   const seen=new Set(),list=[];
-  for(const row of home.items||[]){if(seen.has(row.assetId)||gone.has(row.assetId))continue;seen.add(row.assetId);const asset=known.get(row.assetId);if(asset&&asset.availability&&asset.availability!=='available')continue;
+  for(const row of home.items||[]){if(seen.has(row.assetId))continue;seen.add(row.assetId);const asset=known.get(row.assetId);if(asset&&asset.availability&&asset.availability!=='available')continue;
    list.push({assetId:row.assetId,kind:kindOf(row),idea:row.idea||'',model:row.model||'',day:dayLabel(row.createdAt),fromHome:true,name:asset?.name||'',lyrics:row.lyrics||null});}
   for(const row of recent.items||[]){if(seen.has(row.id)||row.availability&&row.availability!=='available')continue;seen.add(row.id);list.push(rowEntry(row));}
   olderFrom=(recent.items||[]).length;olderDone=olderFrom<SKY_FILL;

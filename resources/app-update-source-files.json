@@ -3231,8 +3231,8 @@
     },
     {
       "path": "backend/home-create.mjs",
-      "sha256": "ff2b64804142e367d8b96cff96b42f321b405788b792b07168f3fba9fe6836dc",
-      "size": 10327,
+      "sha256": "cc3e1c6bad454471328579c761268a616ccbf29b223e4f7b0cf8b05526e6e92b",
+      "size": 10830,
       "text": true
     },
     {
@@ -5145,8 +5145,8 @@
     },
     {
       "path": "public/app/app.js",
-      "sha256": "b17315714ac9979c63279b3fbe9b836152246c7c6d2482e92c08b127f63d08ef",
-      "size": 882508,
+      "sha256": "730381a11cde3f23c7d57192fb8d684e4e95921112dfb3a9ff707c7b7e9b7721",
+      "size": 882247,
       "text": false
     },
     {
@@ -5733,7 +5733,7 @@
     },
     {
       "path": "public/app/manifest.json",
-      "sha256": "1e73bdffbefbd84fda8333fc3b58987e67ee19f35c26ef67fcbab4444c465872",
+      "sha256": "a27ba1c6076a0009c924475e9d2a2e9bb6642433a5539e683f4b4214729bc5bb",
       "size": 91517,
       "text": false
     },
@@ -10083,8 +10083,8 @@
     },
     {
       "path": "server.mjs",
-      "sha256": "bb9556da03dc5126f47a9e1ba05e3230dd21382900e565d1e00b0a07971a3034",
-      "size": 124709,
+      "sha256": "fb43e31fee88cc19c3ee32da8cf0afca434ad38a1b234e3aaf33c458c9a1906a",
+      "size": 125009,
       "text": true
     },
     {
@@ -11781,26 +11781,14 @@
     },
     {
       "path": "src/home-cosmos.js",
-      "sha256": "f97369fa5afee134d3c3ecf3b63e3dedf70b5d3e8b059c0acacd9b8c26ecd0e0",
-      "size": 50618,
+      "sha256": "62fbf4ddfe99240f4153c4058036e70d8d02d770363b3d24a0dbb676f8de11df",
+      "size": 50236,
       "text": true
     },
     {
       "path": "src/home-dashboard-actions.js",
       "sha256": "cf6de3cdb40654b34d5d0234bf4ab893420c2e019c50d6f22ed7e17dfaa9eabd",
       "size": 7607,
-      "text": true
-    },
-    {
-      "path": "src/home-dashboard-data.js",
-      "sha256": "c35f10f5c61801850c71ec3c32e45097c1cd337a9323c184706476b9b65c26ca",
-      "size": 22447,
-      "text": true
-    },
-    {
-      "path": "src/home-deck.js",
-      "sha256": "570bb756e74c3aee7625a603bd7194488f7da09e57c86cbc22f29e44d1a0b9c8",
-      "size": 7267,
       "text": true
     },
     {

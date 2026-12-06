@@ -26,7 +26,7 @@ const KIND_RULES = {
 const LIMIT = 200;
 const fail = (statusCode, message, code) => Object.assign(new Error(message), { statusCode, code });
 
-export function createHomeCreate({ dataDir, picture, media, ask, now = () => new Date(), sleep = ms => new Promise(done => setTimeout(done, ms)) }) {
+export function createHomeCreate({ dataDir, picture, media, ask, assetExists = null, now = () => new Date(), sleep = ms => new Promise(done => setTimeout(done, ms)) }) {
   const file = resolve(dataDir, 'home', 'creations.json');
   let creations = null, current = null, writing = Promise.resolve();
 
@@ -119,7 +119,17 @@ export function createHomeCreate({ dataDir, picture, media, ask, now = () => new
     if (running && ACTIVE.includes(running.status)) (current.kind === 'image' ? picture : media).stop();
     return job();
   }
-  async function sky() { return { items: (await load()).slice() }; }
+  // A result deleted from the assets since is forgotten here too, so the sky
+  // never shows an empty star for it. Only a definite "not found" counts.
+  async function sky() {
+    const list = await load();
+    if (assetExists) {
+      const gone = new Set();
+      await Promise.all(list.map(async item => { try { if (await assetExists(item.assetId) === false) gone.add(item.assetId); } catch {} }));
+      if (gone.size) { creations = list.filter(item => !gone.has(item.assetId)); await save(); }
+    }
+    return { items: creations.slice() };
+  }
 
   async function handle(method, pathname, body = {}) {
     const route = { '/api/home/sky': ['GET', sky], '/api/home/suggest': ['POST', () => suggest(body)], '/api/home/create': ['POST', () => create(body)],
