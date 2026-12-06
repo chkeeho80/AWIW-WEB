@@ -32,9 +32,9 @@ export function createLibraryCanvas({ icon = () => '', escapeHtml = value => Str
   const day = value => { const date = new Date(value); if (Number.isNaN(date.getTime())) return ''; try { return new Intl.DateTimeFormat(getLocale() === 'ko' ? 'ko-KR' : 'en-US', { month: 'short', day: 'numeric' }).format(date); } catch { return date.toLocaleDateString(); } };
   // Where one thing is read from: a library asset, a file the canvas keeps itself, or a result the library has not listed.
   const source = (item, board, environmentId) => item.assetId ? { thumb: `/api/gallery/images/${encodeURIComponent(item.assetId)}/thumbnail`, file: `/api/gallery/images/${encodeURIComponent(item.assetId)}/file` }
-    : item.fileId ? { file: `/api/canvas/boards/${encodeURIComponent(board)}/files/${encodeURIComponent(item.fileId)}` }
+    : item.fileId ? { thumb: `/api/canvas/boards/${encodeURIComponent(board)}/files/${encodeURIComponent(item.fileId)}/thumbnail`, file: `/api/canvas/boards/${encodeURIComponent(board)}/files/${encodeURIComponent(item.fileId)}` }
     : item.promptId ? { file: `/api/comfy/environments/${encodeURIComponent(environmentId)}/output?promptId=${encodeURIComponent(item.promptId)}&index=${encodeURIComponent(item.index)}` } : {};
-  // A still of one thing: its thumbnail, the picture itself, or a video's first frame (a sound shows a note).
+  // A still of one thing: its small picture (a canvas file has one too, made by the server), the picture itself, or a video's first frame (a sound shows a note).
   const still = (item, board, environmentId) => { const from = source(item, board, environmentId);
     if (item.media === 'audio') return `<span class="lc-sound">${icon('music')}</span>`;
     if (from.thumb) return `<img src="${h(from.thumb)}" alt="" loading="lazy" draggable="false">`;

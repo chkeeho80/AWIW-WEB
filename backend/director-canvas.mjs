@@ -996,7 +996,7 @@ function personCard(board, ops, ref, person, outfit) {
   ops.push({ op: 'add', ref, kind: 'character', characterId: person.characterId, title: person.name, pictures: [...(first ? [{ assetId: first, view: 'scene outfit' }] : []), ...person.pictures].slice(0, 24), ...(outfit?.wear ? { wear: outfit.wear } : {}), x, y: others.length * 460 });
   return ref;
 }
-export async function createDirectorCanvas({ onActivity = () => {}, blenderHouse = null, lipsync = null, dynamicVram = null, directory, imageGenerate, imageJob, imageEdit, videoCatalog, videoGenerate, videoJob, videoCancel, videoSource, readOutput, releaseMemory, memoryOf = null, restartComfy = null, gpuNow = null, songLines, songWords, voice, readSpeech, readVoicePreset, musicGenerate, musicJob, editAssist, motion = null, ai = null, readAsset = null, characters = null, characterAssets = null, keepVideo = null, assetOf = null, forgetAssets = null, assetsOf = null, usedAssets = null, recycleAssets = null, songLength = null, faceScore = null, faceScoreImages = null, backJudge = null, ffmpegPath, pollMs = 1500, random = Math.random }) {
+export async function createDirectorCanvas({ onActivity = () => {}, blenderHouse = null, lipsync = null, dynamicVram = null, directory, imageGenerate, imageJob, imageEdit, videoCatalog, videoGenerate, videoJob, videoCancel, videoSource, readOutput, releaseMemory, memoryOf = null, restartComfy = null, gpuNow = null, songLines, songWords, voice, readSpeech, readVoicePreset, musicGenerate, musicJob, editAssist, motion = null, ai = null, readAsset = null, characters = null, characterAssets = null, keepVideo = null, assetOf = null, forgetAssets = null, assetsOf = null, assetsAt = null, usedAssets = null, recycleAssets = null, songLength = null, faceScore = null, faceScoreImages = null, backJudge = null, ffmpegPath, pollMs = 1500, random = Math.random }) {
   const boardRoot = join(directory, 'boards'), fileRoot = join(directory, 'files'), trashRoot = join(directory, 'trash');
   await mkdir(boardRoot, { recursive: true }); await mkdir(fileRoot, { recursive: true });
   // The stories a canvas is made against (their bibles), kept beside the canvases.
@@ -1694,8 +1694,12 @@ export async function createDirectorCanvas({ onActivity = () => {}, blenderHouse
     for (const { node, item, result } of libraryCards(board, state)) { const base = { nodeId: node.id, title: (node.title || '').slice(0, 200), kind: libraryKind(board, node), media: item.kind, ...(Number(result?.seconds) > 0 ? { seconds: Number(result.seconds) } : {}) };
       if (item.assetId) items.push({ ...base, assetId: item.assetId });
       else if (item.fileId) items.push({ ...base, fileId: item.fileId });
-      else if (item.promptId) { const found = typeof assetOf === 'function' ? await assetOf(board.environmentId, item.promptId, item.index).catch(() => null) : null;
-        items.push({ ...base, promptId: item.promptId, index: item.index, ...(ID.test(found?.assetId || '') ? { assetId: found.assetId } : {}) }); } }
+      else if (item.promptId) items.push({ ...base, promptId: item.promptId, index: item.index }); }
+    // What stands only as a job's output is matched to its library item in one lookup (one by one took two seconds on a big canvas).
+    const asked = items.filter(row => row.promptId && !row.assetId);
+    if (asked.length) { const found = typeof assetsAt === 'function' ? await assetsAt(board.environmentId, asked.map(row => ({ promptId: row.promptId, index: row.index }))).catch(() => [])
+        : typeof assetOf === 'function' ? await Promise.all(asked.map(row => assetOf(board.environmentId, row.promptId, row.index).catch(() => null))) : [];
+      asked.forEach((row, at) => { if (ID.test(found?.[at]?.assetId || '')) row.assetId = found[at].assetId; }); }
     // (What it tried and passed over has no card: shown as it is in the library, without a name.)
     if (state === 'discarded' && typeof assetsOf === 'function') { const lists = await assetsOf(board.environmentId, libraryPassed(board)).catch(() => []);
       for (const list of lists) for (const asset of list || []) if (ID.test(asset?.assetId || '')) items.push({ title: '', kind: 'take', media: '', assetId: asset.assetId }); }
@@ -1715,6 +1719,17 @@ export async function createDirectorCanvas({ onActivity = () => {}, blenderHouse
     const known = board.kept?.[item.key]; if (known) return { assetId: known, kind: item.kind, kept: true };
     const found = item.promptId && typeof assetOf === 'function' ? await assetOf(board.environmentId, item.promptId, item.index) : null;
     return { assetId: ID.test(found?.assetId || '') ? found.assetId : null, kind: item.kind, kept: false }; }
+  // A small picture of a file the canvas keeps, made once and kept beside it (a picture scaled down, a video's first moment):
+  // the library's canvas page shows dozens at once, and reading the originals for them was 50 MB for one canvas.
+  const thumbsMaking = new Map(); let thumbsRunning = 0; const thumbsWaiting = [];
+  const thumbSlot = async work => { if (thumbsRunning >= 3) await new Promise(go => thumbsWaiting.push(go)); thumbsRunning += 1; try { return await work(); } finally { thumbsRunning -= 1; thumbsWaiting.shift()?.(); } };
+  async function makeThumb(source, target, video) { await mkdir(dirname(target), { recursive: true }); ffmpegPath ??= (await import('ffmpeg-static')).default; const temp = target + '.' + randomUUID() + '.jpg';
+    const run = seek => runFfmpeg(ffmpegPath, ['-y', ...(seek ? ['-ss', '0.5'] : []), '-i', source, '-frames:v', '1', '-vf', "scale='min(480,iw)':-2", '-q:v', '4', temp]);
+    try { try { await run(video); } catch (error) { if (!video) throw error; await run(false); } await stat(temp); await rename(temp, target); } finally { await rm(temp, { force: true }).catch(() => {}); } }
+  async function openThumb(id, fileId) { const board = owned(id), file = board.files?.[fileId]; if (!file) throw fail(404, 'This file was not found.'); if (!/^(?:image|video)\//.test(file.mime || '')) return openFile(id, fileId);
+    const target = join(fileRoot, board.id, 'thumbs', fileId + '.jpg');
+    if (!(await stat(target).catch(() => null))) { if (!thumbsMaking.has(target)) thumbsMaking.set(target, thumbSlot(() => makeThumb(filePath(board, fileId), target, /^video\//.test(file.mime))).finally(() => thumbsMaking.delete(target))); await thumbsMaking.get(target); }
+    return { handle: await open(target, 'r'), mime: 'image/jpeg', cacheKey: fileId + ':thumb' }; }
   async function openFile(id, fileId) { const board = owned(id); return { handle: await open(filePath(board, fileId), 'r'), mime: board.files[fileId].mime, cacheKey: fileId }; }
 
   // --- making ---------------------------------------------------------------
@@ -3106,7 +3121,7 @@ export async function createDirectorCanvas({ onActivity = () => {}, blenderHouse
     const { files, ...rest } = board, text = JSON.stringify(rest), gone = Object.keys(files || {}).filter(key => !text.includes(key)); if (!gone.length) return { removed: 0, bytes: 0 };
     const paths = gone.map(key => ({ key, path: filePath(board, key), bytes: Number(files[key]?.bytes) || 0 }));
     await update(id, Object.assign(next => { for (const key of gone) delete next.files[key]; }, { quiet: true }));
-    let removed = 0, bytes = 0; for (const row of paths) { try { await rm(row.path, { force: true }); removed += 1; bytes += row.bytes; } catch {} }
+    let removed = 0, bytes = 0; for (const row of paths) { try { await rm(row.path, { force: true }); removed += 1; bytes += row.bytes; } catch {} await rm(join(fileRoot, board.id, 'thumbs', row.key + '.jpg'), { force: true }).catch(() => {}); }
     return { removed, bytes }; }
   async function stop(id, body) {
     owned(id); const nodeId = plain(body) && body.nodeId, waiting = queue.findIndex(job => job.boardId === id && (!nodeId || job.nodeId === nodeId));
@@ -3679,6 +3694,8 @@ export async function createDirectorCanvas({ onActivity = () => {}, blenderHouse
       if (method === 'DELETE') { if (kept) await rm(kept.path, { force: true }); return { data: { removed: Boolean(kept) } }; }
       if (!['GET', 'HEAD'].includes(method)) throw fail(405, 'Use GET or DELETE.'); if (!kept) throw fail(404, 'This character has no voice of their own yet.');
       return { file: { handle: await open(kept.path, 'r'), mime: AUDIO_MIME[kept.kind], cacheKey: `${voiceOf[1]}:${kept.stamp}` } }; }
+    const thumb = path.match(/^\/api\/canvas\/boards\/([A-Za-z0-9_-]+)\/files\/([A-Za-z0-9_-]+)\/thumbnail$/);
+    if (thumb && ['GET', 'HEAD'].includes(method)) return { file: await openThumb(thumb[1], thumb[2]) };
     const file = path.match(/^\/api\/canvas\/boards\/([A-Za-z0-9_-]+)\/files\/([A-Za-z0-9_-]+)$/);
     if (file && ['GET', 'HEAD'].includes(method)) return { file: await openFile(file[1], file[2]) };
     const match = path.match(/^\/api\/canvas\/boards(?:\/([A-Za-z0-9_-]+))?(?:\/(state|run|stop|files|keep|own|angles|asset|clear|line|remove|apply|measure|speakers|approve|outline|asks|ask-stop|ask-go|ask|cast|place-shape|sweep|drama))?$/); if (!match) return null;
