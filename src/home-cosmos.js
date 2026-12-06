@@ -113,6 +113,20 @@ export function createHomeCosmos({fetcher=(...args)=>fetch(...args),openMedia}={
   el.setAttribute('aria-label',(entry.idea||entry.name||entry.day));
   return el;
  }
+ // Travelling further back brings in older assets, a page at a time, until
+ // the library runs out; there is no fixed end to the sky.
+ let olderFrom=0,olderDone=false,olderLoading=false;
+ function rowEntry(row){return {assetId:row.id,kind:kindOf(row),idea:'',model:'',day:dayLabel(row.modified),fromHome:false,name:row.name||row.file||''};}
+ async function loadOlder(){
+  if(olderDone||olderLoading||!root)return;olderLoading=true;
+  try{const page=await api('/api/gallery/images?limit='+SKY_FILL+'&offset='+olderFrom);if(!root)return;const rows=page.items||[];olderFrom+=rows.length;if(rows.length<SKY_FILL)olderDone=true;
+   const seen=new Set(items.map(it=>it.assetId)),box=$('[data-hc-items]'),start=items.length;
+   for(const row of rows){if(seen.has(row.id)||row.availability&&row.availability!=='available')continue;seen.add(row.id);
+    const entry=rowEntry(row),i=items.length,el=itemElement(entry);box.appendChild(el);const place=placeFor(i,hash(entry.assetId));
+    items.push({...place,...entry,el,z:START()+i*GAP(),hue:isSound(entry.kind)?'k_'+entry.kind:place.hue});}
+   if(items.length>start){fitItems();buildMarks();}
+  }catch{olderDone=true;}finally{olderLoading=false;}
+ }
  function setItems(list){
   const box=$('[data-hc-items]');box.innerHTML='';
   items=list.map((entry,i)=>{const el=itemElement(entry);box.appendChild(el);return {...placeFor(i,hash(entry.assetId)),...entry,el,z:START()+i*GAP(),hue:isSound(entry.kind)?'k_'+entry.kind:entry.fromHome?'lime':placeFor(i,hash(entry.assetId)).hue};});
@@ -126,11 +140,14 @@ export function createHomeCosmos({fetcher=(...args)=>fetch(...args),openMedia}={
  async function loadSky(){
   const [home,recent]=await Promise.all([api('/api/home/sky').catch(()=>({items:[]})),api('/api/gallery/images?limit='+SKY_FILL).catch(()=>({items:[]}))]);
   const known=new Map((recent.items||[]).map(row=>[row.id,row]));
+  // A Home result that was deleted from the assets since leaves the sky too.
+  const older=(home.items||[]).filter(row=>!known.has(row.assetId));
+  const gone=new Set((await Promise.all(older.map(row=>fetcher('/api/gallery/images/'+encodeURIComponent(row.assetId),{cache:'no-store'}).then(r=>r.status===404?row.assetId:'').catch(()=>'')))).filter(Boolean));
   const seen=new Set(),list=[];
-  for(const row of home.items||[]){if(seen.has(row.assetId))continue;seen.add(row.assetId);const asset=known.get(row.assetId);if(asset&&asset.availability&&asset.availability!=='available')continue;
+  for(const row of home.items||[]){if(seen.has(row.assetId)||gone.has(row.assetId))continue;seen.add(row.assetId);const asset=known.get(row.assetId);if(asset&&asset.availability&&asset.availability!=='available')continue;
    list.push({assetId:row.assetId,kind:kindOf(row),idea:row.idea||'',model:row.model||'',day:dayLabel(row.createdAt),fromHome:true,name:asset?.name||''});}
-  for(const row of recent.items||[]){if(seen.has(row.id)||row.availability&&row.availability!=='available')continue;seen.add(row.id);
-   list.push({assetId:row.id,kind:kindOf(row),idea:'',model:'',day:dayLabel(row.modified),fromHome:false,name:row.name||row.file||''});}
+  for(const row of recent.items||[]){if(seen.has(row.id)||row.availability&&row.availability!=='available')continue;seen.add(row.id);list.push(rowEntry(row));}
+  olderFrom=(recent.items||[]).length;olderDone=olderFrom<SKY_FILL;
   if(root)setItems(list);
  }
  function project(x,y,z){const d=z-cam;if(d<=1)return null;const k=F/d;return {sx:W/2+x*k,sy:H*.5+y*k,k,d};}
@@ -203,6 +220,7 @@ export function createHomeCosmos({fetcher=(...args)=>fetch(...args),openMedia}={
  function wheel(event){
   if(!root||$('[data-hc-view]').classList.contains('is-in')||busy)return;
   event.preventDefault();camTarget=Math.max(0,Math.min(MAX(),camTarget+event.deltaY*1.5*(H/1080)));
+  if(camTarget>MAX()-GAP()*8)void loadOlder();
  }
 
  /* ---------- the galaxy while making ---------- */
@@ -513,7 +531,7 @@ export function createHomeCosmos({fetcher=(...args)=>fetch(...args),openMedia}={
  function unmount(){
   alive=false;cancelAnimationFrame(raf);clearTimeout(poll);closing.forEach(clearTimeout);closing=[];stopGalaxy();resizeObserver?.disconnect();resizeObserver=null;
   if(root){stage?.removeEventListener('wheel',wheel);root.removeEventListener('click',click);root.removeEventListener('submit',submit);root.ownerDocument.removeEventListener('keydown',key);}
-  memory?.el.remove();memory=null;pending=null;busy=false;cam=camTarget=shift=shiftTarget=0;items=[];marks=[];root=null;stage=null;
+  memory?.el.remove();memory=null;pending=null;busy=false;cam=camTarget=shift=shiftTarget=0;items=[];marks=[];olderFrom=0;olderDone=false;olderLoading=false;root=null;stage=null;
  }
  return {render,mount,unmount};
 }

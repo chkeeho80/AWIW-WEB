@@ -5145,8 +5145,8 @@
     },
     {
       "path": "public/app/app.js",
-      "sha256": "f1f12a8cae7dfce9fe0ea763adf30e6e83afc6565d3c34a742fe2c5dea4c8707",
-      "size": 879205,
+      "sha256": "544ec86cabe5088e739a8c0911c814117f7139409f8408d0e600158d0e871a74",
+      "size": 880148,
       "text": false
     },
     {
@@ -5733,7 +5733,7 @@
     },
     {
       "path": "public/app/manifest.json",
-      "sha256": "2d02e3dd1474a6e5d75293bb1584e8e7fd948fa7faad34ab1b97b64cb647d9c5",
+      "sha256": "b272674e6ff31ca953d71564f8725188a6c2b3d074c5a9ea05b1917363098ded",
       "size": 91517,
       "text": false
     },
@@ -11781,8 +11781,8 @@
     },
     {
       "path": "src/home-cosmos.js",
-      "sha256": "640e9e4271d7ec61e4da0053cbc145b79a22f9951e9a1c3327d49794494af0f4",
-      "size": 45392,
+      "sha256": "b31793b883cd93f47e21fc40ff2b878866af77e21793768bee2e506731fb7e9a",
+      "size": 47018,
       "text": true
     },
     {
