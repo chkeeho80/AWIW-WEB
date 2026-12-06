@@ -6,7 +6,7 @@ import { relatedPreviewUrl } from "./related-assets.js";
 import { MODEL_CLASSIFICATION_PURPOSES } from './models-presentation.js';
 
 // Full metadata, file evidence, examples and related assets belong to this view.
-export function createModelsDetailView({ state, presentation, icon, provenance, openGallery }) {
+export function createModelsDetailView({ state, presentation, icon, provenance, openGallery, isStaged = () => false }) {
   const { esc, tr, text, locale, ct, button, alert, formatBytes, formatDate, facts, idPath, folderFor, itemStatus, previewKey, isVideo, coverMedia, videoPreview, preview, modelTitle, familyLabel, familyName, modelRole, roleLabel, roleSourceLabel, roleReason, roleEvidence, itemWarning, compactFacts, baseLabel, baseHint, purposeLabel } = presentation;
   function structureFacts(item) {
     const structure = item.modelStructure;
@@ -232,8 +232,82 @@ export function createModelsDetailView({ state, presentation, icon, provenance, 
     const local = item?.remoteOnly || String(state.selected).startsWith("civitai:") ? '<p class="model-section-note">' + text("remoteOnlyHelp") + "</p>" : (state.relatedLoading ? '<p class="model-section-note" role="status">' + text("loadingRelated") + "</p>" : "") + alert(state.relatedError) + relatedReadiness(related) + (related?.items?.length ? '<div class="asset-related-list model-related-grid">' + related.items.map((image) => relatedGalleryImage(image, evidence)).join("") + "</div>" : !state.relatedLoading && !state.relatedError && !related?.relationIndex?.pending ? '<p class="model-section-note">' + text("noRelatedImages") + "</p>" : "") + (related?.coverage ? '<p class="model-section-note model-related-coverage">' + text("relatedCoverage", { read: related.coverage.metadataReadImages, total: related.coverage.indexedImages }) + (related.total > related.items.length ? " " + text("relatedShowing", { count: related.items.length, total: related.total }) : "") + "</p>" : "") + (state.relatedError ? button(tr("retry"), "retry-related", "", "small-button") : "");
     return '<section class="model-related-section"><h3>' + text("localGalleryImages") + "</h3>" + local + "</section>";
   }
+  // Wide screens: the detail is a stage above the list's film strip. No tabs:
+  // what a model is, its trigger words, description and tags read first; its
+  // Civitai link and role follow; file, metadata and sources are folds; the
+  // images made with it fill the right column.
+  const stageRows = (entries) => {
+    const present = entries.filter(([, value]) => value !== void 0 && value !== null && String(value).trim() !== '');
+    return present.length ? `<dl class="stage-rows">${present.map(([label, value]) => `<dt>${esc(label)}</dt><dd>${esc(value)}</dd>`).join('')}</dl>` : '';
+  };
+  const stageSection = (title, body, actions = '', extra = '') => body ? `<section class="gallery-prompt model-stage-section${extra ? ' ' + extra : ''}"><div class="gallery-section-title"><h3>${esc(title)}</h3>${actions ? `<div class="gallery-section-actions">${actions}</div>` : ''}</div>${body}</section>` : '';
+  const stageFold = (key, label, hint, body, open = false) => `<section class="gallery-dock-tile"><details class="gallery-dock-fold model-metadata-item" data-m-stage-fold="${key}"${open ? ' open' : ''}><summary><span>${esc(label)}</span>${hint ? `<small>${esc(hint)}</small>` : ''}</summary><div class="gallery-dock-fold-body">${body}</div></details></section>`;
+  function stageContent(item) {
+    const summary = item.metadataSummary || {}, remote = item.civitai || {}, version = remote.version;
+    const words = (Array.isArray(item.triggerWords) ? item.triggerWords : []).filter(word => typeof word === 'string' && word.trim()).slice(0, 80);
+    const statuses = {
+      matched: ct('Matched', '일치 확인'), 'not-checked': ct('Not checked', '조회 전'), checking: ct('Checking', '조회 중'),
+      'no-match': ct('No public match', '공개 결과 없음'), unavailable: ct('Last known match', '마지막 확인 정보'),
+      stale: ct('File changed', '파일 변경'), error: ct('Sync failed', '동기화 실패'), cached: tr('cachedModel'),
+    };
+    const provisional = remote.provisional === true && remote.status === 'matched';
+    const identity = `<section class="gallery-generation-settings model-stage-identity"><dl class="gallery-facts">${[
+      [tr('type'), item.kind], [tr('baseModel'), version?.baseModel || baseLabel(item)], [tr('format'), item.format],
+      [tr('version'), summary.version], [tr('creator'), summary.creator],
+    ].filter(([, value]) => value !== void 0 && value !== null && String(value).trim() !== '').map(([label, value]) => `<div><dt>${esc(label)}</dt><dd title="${esc(value)}">${esc(value)}</dd></div>`).join('')}</dl></section>`;
+    const description = summary.description ? (() => {
+      const long = summary.description.length > 360;
+      const note = item.provenancePrimary?.provider === 'civarchive' ? `<p class="gallery-generation-note model-stage-note">${ct('CivArchive · shared model/version listing', 'CivArchive · 모델·버전 공통 페이지 정보')}</p>` : '';
+      return stageSection(text('description'), (long ? `<div class="gallery-prompt-body${state.descriptionOpen ? ' is-open' : ''}"><p>${esc(summary.description)}</p></div><button type="button" class="gallery-prompt-more" data-m-action="stage-more" aria-expanded="${!!state.descriptionOpen}">${state.descriptionOpen ? ct('Show less', '접기') : ct('Show all', '전체 보기')}</button>` : `<p>${esc(summary.description)}</p>`) + note);
+    })() : '';
+    const chips = values => `<div class="model-stage-chips">${values.map(value => `<span>${esc(value)}</span>`).join('')}</div>`;
+    const civitai = item.remoteOnly ? `<p class="gallery-generation-note model-stage-note">${text('remoteOnlyHelp')}</p>` : stageSection('Civitai',
+      `<p class="model-stage-status" data-studio-state="${esc(provisional ? 'provisional' : remote.status || 'not-checked')}"><span>${esc(provisional ? ct('Quick match · SHA-256 pending', '빠른 확인 · SHA-256 확인 전') : statuses[remote.status] || remote.status || ct('Not checked', '조회 전'))}</span>${version ? `<small>${esc(['Model ' + version.modelId, 'Version ' + version.id].join(' · '))}</small>` : ''}</p>`
+      + (version ? stageRows([['File ID', remote.fileId], ['AIR', version.air], [ct('Checked', '조회 시각'), formatDate(remote.checkedAt)]]) : '')
+      + (remote.error ? `<p class="gallery-generation-note model-stage-note">${esc(remote.error)}</p>` : '')
+      + (state.syncJob ? `<p class="gallery-generation-note model-stage-note">${ct('Synchronization is running. Progress is available in Tasks.', '동기화 중입니다. Tasks에서 진행 상태를 확인할 수 있습니다.')}</p>` : ''),
+      button(ct('Sync', '동기화'), 'sync', item.id, '', !!state.syncJob || item.availability !== 'available', ct('Sync Civitai metadata', 'Civitai 메타데이터 동기화'))
+      + button(ct('Sources', '출처'), 'detail-tab', 'sources', '', false, ct('Manage model sources', '모델 출처 관리')));
+    const role = item.remoteOnly ? '' : stageSection(ct('Model role', '모델 역할'), classificationDetails(item) + stageRows(structureFacts(item)));
+    const main = [identity,
+      words.length ? stageSection(text('triggerWords'), chips(words), button(text('usePrompt'), 'triggers')) : '',
+      description,
+      summary.tags?.length ? stageSection(text('tags'), chips(summary.tags.slice(0, 40))) : '',
+      civitai, role].join('');
+    const entries = metadataEntries();
+    const folds = item.remoteOnly
+      ? stageFold('metadata', text('metadataTab'), '', metadataDetails(item))
+      : stageFold('file', ct('File · hashes', '파일 · 해시'), item.file, fileDetails(item), state.detailTab === 'file')
+        + stageFold('metadata', text('metadataTab'), entries.length ? text('rawFields', { count: entries.length }) : '', metadataDetails(item), state.detailTab === 'metadata')
+        + stageFold('sources', ct('Sources', '출처'), 'Civitai · Hugging Face · CivArchive', provenance.render(item), state.detailTab === 'sources');
+    return missingRecordNotice(item) + `<div class="gallery-inspector-content"><div class="gallery-detail-tab-panel"><section data-gallery-detail-tab="generation"><div class="gallery-generation">${main}</div></section>${folds}</div></div>`;
+  }
+  function stageDetail(item) {
+    const canPreview = state.previewChoice || (item.hasPreview || item.remotePreview) && !state.brokenPreviews.has(previewKey(item));
+    const detailVideo = isVideo(state.previewChoice || coverMedia(item));
+    const media = canPreview && !detailVideo
+      ? `<button type="button" data-m-action="open-preview" aria-label="${text('openPreview')}">${detailPreview(item)}</button>` : detailPreview(item);
+    const glow = canPreview && !detailVideo ? (detailPreview(item).match(/src="([^"]+)"/) || [])[1] || '' : '';
+    const restore = state.previewChoice ? button(tr('restorePreview'), 'reset-preview', '', 'small-button') : '';
+    const visual = `<div class="gallery-visual model-stage-visual">${glow ? `<div class="gallery-stage-glow" aria-hidden="true" style="background-image:url(&quot;${glow}&quot;)"></div>` : ''}<div class="gallery-hero">${media}</div>${restore ? `<div class="model-stage-restore">${restore}</div>` : ''}${exampleStrip(item)}</div>`;
+    let tools = canSendLora(item) ? button(ct('Send to ComfyUI', 'ComfyUI로 보내기'), 'send-lora', '', 'primary', state.detailLoading)
+      : item.remoteOnly ? button(ct('Download model', '모델 다운로드'), 'download-model', '', 'primary', state.detailLoading)
+        : itemWarning(item) ? `<span class="status-pill warning">${esc(itemStatus(item))}</span>` : '';
+    if (canManageModelFile(item) && item.availability === 'available') {
+      tools += button(ct('Move…', '이동…'), 'move-asset', '', '', state.detailLoading) + button(ct('Delete…', '삭제…'), 'delete-asset', '', 'asset-delete-danger', state.detailLoading);
+    }
+    const related = `<section class="gallery-relations model-stage-related">${relatedContent(item).replace(`<h3>${text("localGalleryImages")}</h3>`, `<h3>${ct("Made with this model", "이 모델로 만든 이미지")}${state.related?.total ? ` <span>${Number(state.related.total).toLocaleString(locale())}</span>` : ""}</h3>`).replace('<section class="model-related-section"><h3>', `<div class="gallery-section-title"><h3>`).replace('</h3>', '</h3></div><div class="model-stage-related-body">').replace(/<\/section>$/, '</div>')}</section>`;
+    return renderAssetDetail({
+      type: 'model', id: state.selected, title: modelTitle(item),
+      subtitle: [item.kind, familyLabel(item), item.metadataSummary?.version, item.sizeBytes ? formatBytes(item.sizeBytes) : ''].filter(Boolean).join(' · '),
+      visual, content: stageContent(item), related,
+      toolbar: tools ? `<div class="gallery-actions gallery-detail-tools"><div class="asset-detail-tool-group">${tools}</div></div>` : '',
+      loading: false, error: state.detailError ? serverMessage(state.detailError) : '',
+    });
+  }
   function detailContent() {
     const item = state.detail || state.items.find(candidate => candidate.id === state.selected);
+    if (item && isStaged() && !isModelPackage(item)) return stageDetail(item);
     if (isModelPackage(item)) return renderModelPackageDetail({item, id:state.selected, presentation, icon, loading:state.detailLoading, error:state.detailError ? serverMessage(state.detailError) : ''});
     const remote = String(state.selected).startsWith('civitai:');
     const canPreview = item && (state.previewChoice

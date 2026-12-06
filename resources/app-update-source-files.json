@@ -3489,8 +3489,8 @@
     },
     {
       "path": "backend/model-asset-catalog.mjs",
-      "sha256": "4ab0c08c334b73b8a12dd78f2733fa1c16ea364889570652378356d2651e20bf",
-      "size": 23064,
+      "sha256": "6bf8275abfbec5bf2d4dbbe9f98652277e9b9e34898b14087763634417036dba",
+      "size": 23372,
       "text": true
     },
     {
@@ -5145,8 +5145,8 @@
     },
     {
       "path": "public/app/app.js",
-      "sha256": "af7c4f2c3bccf08386647d676dd48167c1e1f11aec0e0bfddea0fd212f602247",
-      "size": 900496,
+      "sha256": "e92f67eba382272feef46349bbec172bbe2b3d16f61a62e158f42d917acc92cf",
+      "size": 914107,
       "text": false
     },
     {
@@ -5733,7 +5733,7 @@
     },
     {
       "path": "public/app/manifest.json",
-      "sha256": "faf72840090e6465263b33c5afec544f64494174d210a620d937b1d45ae2ca88",
+      "sha256": "e44b7c4dcabc8bc4732ba742491319f603847007aef82acc4a409b1f2ca5599a",
       "size": 91985,
       "text": false
     },
@@ -5829,8 +5829,8 @@
     },
     {
       "path": "public/app/styles-14.css",
-      "sha256": "82e15dd2abd00caa61476e329c2d11152471b6badbd201f8147b1d2c420e15c6",
-      "size": 142163,
+      "sha256": "c7ba04549cb99a0a53d297244de5e1063499f28a8ecdffd610a5f1d3e8444036",
+      "size": 164643,
       "text": false
     },
     {
@@ -12015,8 +12015,8 @@
     },
     {
       "path": "src/library-dock.css",
-      "sha256": "18bbf2a5e03ec40acd228819c0de5a505dce13d90a6615cf0fb75f07b0320dd9",
-      "size": 39419,
+      "sha256": "85a46bd5c555e0b70aa2a9c3e3e323b17b7b4a62bedb0e7578c062c81ba13425",
+      "size": 63170,
       "text": true
     },
     {
@@ -12507,8 +12507,8 @@
     },
     {
       "path": "src/models-detail-view.js",
-      "sha256": "e797b9cf0664249f5ba6aafa68f5e1631ff1605c1dbf7898453e7e6da3212128",
-      "size": 31866,
+      "sha256": "8eea9893478e0a284d22fca798f671b4d53df43cc09960e48eda17e09ab25e1e",
+      "size": 40910,
       "text": true
     },
     {
@@ -12519,8 +12519,8 @@
     },
     {
       "path": "src/models-list-view.js",
-      "sha256": "1caf5ed8d093e9ef24dd193bbf43c40871ff77f33ef40fcea70c7a67117dae04",
-      "size": 25364,
+      "sha256": "a97a69cfa115a8a54b82f2ee0a63d78f2fa2faf2f1028f378a1fc3d45802075a",
+      "size": 25570,
       "text": true
     },
     {
@@ -12537,8 +12537,8 @@
     },
     {
       "path": "src/models.js",
-      "sha256": "88eedc856e4ac59540a2e51c89e81974cf846347e77efa0ce0f43181a743fddc",
-      "size": 100546,
+      "sha256": "e904ee9ef6e28041808cd4c74428a7a2622c3798c960f3cb2b9f5b1ee7af1f11",
+      "size": 110660,
       "text": true
     },
     {

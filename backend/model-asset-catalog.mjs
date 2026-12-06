@@ -104,7 +104,11 @@ export function createModelAssetCatalog({ library, modelQueries, getVoicePackage
   async function snapshot() {
     const providerRevision = metadataRevision();
     if (cached && current(cached) && clock() - cached.at < cacheMs) return cached;
-    if (pending) return pending;
+    // Only the time has run out (same files, same metadata): answer with the
+    // current inventory now and let the readiness check refresh it behind, so
+    // a list page never waits on package inspection.
+    const stale = cached && current(cached);
+    if (!pending) {
     const generation = revision;
     pending = (async () => {
       // Inventory owners decide which real packages exist. They never trigger
@@ -140,6 +144,8 @@ export function createModelAssetCatalog({ library, modelQueries, getVoicePackage
       if (current(value)) cached = value;
       return value;
     })().finally(() => { pending = null; });
+    }
+    if (stale) { pending.catch(() => {}); return cached; }
     return pending;
   }
   const scoped = (items,query) => items.filter(item => query.scope !== 'components' || item.entryType === 'file' && item.componentKind).filter(item => query.scope !== 'models' || !item.componentKind);

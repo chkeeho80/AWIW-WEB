@@ -95,8 +95,83 @@ export function createModels({ icon = () => '', escapeHtml, toast = () => {}, na
   const localSummary = createLocalProgressDismissal({ storageKey: 'awiw.models.dismissed-local-summary.v1' });
   const navigation = createAssetNavigationPanel({ key: 'models', externalResize: true });
   const folderSort = createAssetFolderSort({ key: 'models' });
-  const {renderBrowser} = createModelsListView({state, presentation, icon, selectionAvailable, selectionMissing, failureButton, localSummary, syncSummary, navigation, folderSort});
-  const {detailContent, fullPreview, metadataEntries, computedHashes, exampleImages, canSendLora} = createModelsDetailView({state, presentation, icon, provenance, openGallery});
+  const {renderBrowser} = createModelsListView({state, presentation, icon, selectionAvailable, selectionMissing, failureButton, localSummary, syncSummary, navigation, folderSort, isStaged, stage:()=>detailContent(), toTop:toTopButton});
+  const {detailContent, fullPreview, metadataEntries, computedHashes, exampleImages, canSendLora} = createModelsDetailView({state, presentation, icon, provenance, openGallery, isStaged});
+  // Wide screens: an opened model becomes a stage above the list, which folds
+  // into a film strip along the bottom. Every visible card glides from where it
+  // was to where it lands (transform only); the stage opens from the quick
+  // preview's edge and its parts draw in one after another.
+  function isStaged(){
+    if(!state.selected||state.quickView||globalThis.document?.documentElement?.dataset?.uiViewport!=='wide')return false;
+    return !isModelPackage(state.detail||state.items.find(item=>item.id===state.selected));
+  }
+  const stageEase='cubic-bezier(.2,.9,.25,1)';
+  const stageCards=()=>[...(root?.querySelectorAll('.asset-grid>[data-model-card]')||[])];
+  function centerStageCard(){
+    const scroller=root?.querySelector('.model-browser-view .asset-library-scroll'),id=state.selected;if(!scroller||!id)return;
+    const card=stageCards().find(node=>node.dataset.modelCard===id);if(!card)return;
+    const area=scroller.getBoundingClientRect(),rect=card.getBoundingClientRect();
+    if(root.querySelector('.model-browser-view .asset-browser')?.dataset.modelDocked==='true')scroller.scrollLeft+=rect.left-area.left-(area.width-rect.width)/2;
+    else scroller.scrollTop+=rect.top-area.top-(area.height-rect.height)/2;
+  }
+  function stageFlip(apply,opening){
+    const scrollerOf=()=>root?.querySelector('.model-browser-view .asset-library-scroll');
+    if(!root||isMotionReduced()||typeof Element==='undefined'||typeof Element.prototype.animate!=='function'){apply();centerStageCard();return;}
+    const inside=(rect,area)=>area&&rect.right>area.left&&rect.left<area.right&&rect.bottom>area.top&&rect.top<area.bottom;
+    const area=scrollerOf()?.getBoundingClientRect(),before=new Map();
+    for(const card of stageCards()){const rect=card.getBoundingClientRect();if(inside(rect,area))before.set(card.dataset.modelCard,rect);}
+    const panel=(root.querySelector('.model-dock')||root.querySelector('[data-model-quick]'))?.getBoundingClientRect();
+    apply();centerStageCard();
+    const now=scrollerOf()?.getBoundingClientRect();
+    for(const card of stageCards()){
+      const rect=card.getBoundingClientRect();if(!inside(rect,now))continue;const from=before.get(card.dataset.modelCard);
+      if(from){const dx=from.left-rect.left,dy=from.top-rect.top,sx=from.width/rect.width,sy=from.height/rect.height;
+        if(Math.abs(dx)>.5||Math.abs(dy)>.5||Math.abs(sx-1)>.005)card.animate([{transformOrigin:'0 0',transform:`translate(${dx}px,${dy}px) scale(${sx},${sy})`},{transformOrigin:'0 0',transform:'none'}],{duration:580,easing:stageEase});}
+      else card.animate([{opacity:0,transform:'scale(.9)'},{opacity:1,transform:'none'}],{duration:420,delay:120,easing:stageEase,fill:'backwards'});
+    }
+    if(!panel)return;
+    if(opening){const dock=root.querySelector('.model-dock');if(!dock)return;const rect=dock.getBoundingClientRect(),cut=Math.max(0,panel.left-rect.left);
+      dock.animate([{clipPath:`inset(0px 0px 0px ${cut}px)`},{clipPath:'inset(0px 0px 0px 0px)'}],{duration:580,easing:stageEase});
+      stageParts().forEach((part,index)=>part.animate([{opacity:0,transform:'translateY(16px)'},{opacity:1,transform:'none'}],{duration:480,delay:180+Math.min(index,14)*45,easing:stageEase,fill:'backwards'}));}
+    else{const quick=root.querySelector('[data-model-quick]');if(!quick)return;const rect=quick.getBoundingClientRect();
+      quick.animate([{opacity:0,transform:`translateX(${Math.min(160,panel.left-rect.left)}px)`},{opacity:1,transform:'none'}],{duration:520,delay:80,easing:stageEase,fill:'backwards'});}
+  }
+  function stageParts(){return [...(root?.querySelectorAll('.model-dock :is(.asset-detail-heading,.asset-detail-toolbar,.gallery-hero,.model-example-section,[data-gallery-detail-tab=generation] .gallery-generation>*,.gallery-dock-tile,.model-stage-related>.gallery-section-title,.model-related-grid>*)')||[])];}
+  function stageSwapMotion(){
+    if(!root||isMotionReduced()||typeof Element==='undefined'||typeof Element.prototype.animate!=='function')return;
+    root.querySelector('.model-dock .gallery-stage-glow')?.animate([{opacity:0},{}],{duration:600,easing:'ease-out'});
+    root.querySelector('.model-dock .gallery-hero')?.animate([{opacity:.35,transform:'scale(.985)'},{opacity:1,transform:'none'}],{duration:340,easing:stageEase});
+    [...root.querySelectorAll('.model-dock :is(.asset-detail-content-body,.asset-detail-related-content)')].forEach((pane,index)=>pane.animate([{opacity:0,transform:'translateY(8px)'},{opacity:1,transform:'none'}],{duration:320,delay:index*50,easing:stageEase,fill:'backwards'}));
+  }
+  function keepStageCardVisible(){
+    const scroller=root?.querySelector('.model-browser-view .asset-library-scroll'),card=stageCards().find(node=>node.dataset.modelCard===state.selected);if(!scroller||!card)return;
+    const area=scroller.getBoundingClientRect(),rect=card.getBoundingClientRect();
+    if(rect.left<area.left+40||rect.right>area.right-40)scroller.scrollBy({left:rect.left-area.left-(area.width-rect.width)/2,behavior:isMotionReduced()?'auto':'smooth'});
+  }
+  // Lists read their next page by themselves near the end (down in the grid,
+  // sideways in the strip); a well-scrolled grid offers Back to top.
+  let stripReading=false,topShown=false;
+  function readNearEnd(){
+    const scroller=root?.querySelector('.model-browser-view .asset-library-scroll');
+    if(!scroller||!scroller.clientHeight||!scroller.clientWidth||stripReading||state.listLoading||state.listError||state.items.length>=state.total)return;
+    const strip=root.querySelector('.model-browser-view .asset-browser')?.dataset.modelDocked==='true';
+    if(strip?scroller.scrollLeft+scroller.clientWidth<scroller.scrollWidth-480:scroller.scrollTop+scroller.clientHeight<scroller.scrollHeight-Math.max(1400,scroller.clientHeight*2))return;
+    stripReading=true;void loadMoreModels().finally(()=>{stripReading=false;globalThis.requestAnimationFrame?.(readNearEnd);});
+  }
+  function toTopButton(){const label=ct('Back to top','맨 위로');return '<button type="button" class="gallery-to-top" data-m-action="to-top" data-shown="'+topShown+'" aria-label="'+label+'" title="'+label+'"'+(topShown?'':' tabindex="-1" aria-hidden="true"')+'>'+icon('chevron-up')+'<span>'+label+'</span></button>';}
+  function syncToTop(scroller){
+    const shown=root?.querySelector('.model-browser-view .asset-browser')?.dataset.modelDocked!=='true'&&scroller.scrollTop>scroller.clientHeight*1.5;
+    if(shown===topShown)return;topShown=shown;
+    const button=root?.querySelector('.model-browser-view .gallery-to-top');if(!button)return;
+    button.dataset.shown=String(shown);if(shown){button.removeAttribute('tabindex');button.removeAttribute('aria-hidden');}else{button.setAttribute('tabindex','-1');button.setAttribute('aria-hidden','true');}
+  }
+  function toTop(){
+    const scroller=root?.querySelector('.model-browser-view .asset-library-scroll');if(!scroller)return;
+    if(document.documentElement.dataset.motion==='reduced'){scroller.scrollTop=0;return;}
+    const start=Math.min(scroller.scrollTop,scroller.clientHeight*2),began=performance.now(),duration=520;scroller.scrollTop=start;
+    const step=now=>{const t=Math.min(1,(now-began)/duration);scroller.scrollTop=start*Math.pow(1-t,3);if(t<1)requestAnimationFrame(step);};requestAnimationFrame(step);
+  }
+
 
   async function api(path, options = {}) {
     const controller = new AbortController(); requests.add(controller);
@@ -260,7 +335,7 @@ export function createModels({ icon = () => '', escapeHtml, toast = () => {}, na
     <dialog class="model-directory-dialog" data-m-dialog="directories" aria-labelledby="model-directory-title"><div class="panel-title"><h2 id="model-directory-title">${text('browseTitle')}</h2><button type="button" class="icon-button" data-m-action="close-browser" aria-label="${text('closeBrowser')}">${icon('x')}</button></div><p class="muted small">${text('browseHint')}</p><form class="model-directory-form" data-m-form="browse"><label class="field"><span>${text('browsePath')}</span><input data-m-field="browseInput" value="${esc(state.browseInput)}" placeholder="${text('browsePlaceholder')}" autocomplete="off" ${state.sourceBusy ? 'disabled' : ''}></label><button type="submit" class="button" ${state.directoryLoading || state.sourceBusy ? 'disabled' : ''}>${text('go')}</button></form><div class="toolbar" data-m-directory-nav>${button(tr('drives'), 'browse-path', '', '', state.sourceBusy)}${directory?.parent ? button(tr('parentFolder'), 'browse-path', directory.parent, '', state.sourceBusy) : ''}</div><div data-m-directory-error>${alert(state.directoryError)}</div><div class="model-directory-list folder-directory-list" aria-busy="${state.directoryLoading}">${state.directoryLoading ? `<p class="muted" role="status">${text('loadingFolders')}</p>` : !directory ? `<p class="muted">${text('chooseLocation')}</p>` : ((directory.path ? directory.items || [] : directory.roots || []).map(item => renderFolderBrowserEntry({ checkboxHtml: folderCheckbox(item.path, item.name || item.path), nameHtml: esc(item.name || item.path), browseAttributes: `data-m-browse="${esc(item.path)}"`, disabled: state.sourceBusy, icon })).join('') || `<p class="muted">${text('noChildren')}</p>`)}</div><div class="model-directory-footer"><p class="model-path folder-source-path">${esc(directory?.path || tr('chooseDrive'))}</p>${directory?.path && !state.directoryLoading && !state.directoryError ? folderCheckbox(directory.path, tr('selectCurrentFolder'), true) : ''}${selectedFolders()}<div class="toolbar">${button(tr('closeBrowser'), 'close-browser')}${button(text('reviewSelected', { count: state.selectedFolders.length }), 'choose-directory', '', 'primary', !state.selectedFolders.length || state.sourceBusy)}</div></div></dialog>`;
   }
 
-  function render(){const showConnectionGuidance=!state.manageOpen&&civitaiAccessFailure();return '<div class="real-models"><header class="studio-assets-heading"><div><span class="studio-kicker">'+text('studioKicker')+'</span><h1>'+text('studioTitle')+'</h1></div><p>'+text('studioDescription')+'</p></header><div data-model-civitai-guidance'+(showConnectionGuidance?'':' hidden')+'>'+(showConnectionGuidance?civitaiConnectionGuidance({accessFailure:true}):'')+'</div>'+renderBrowser()+(state.selected&&!state.quickView?detailContent():'')+dialogs()+'</div>';}
+  function render(){const showConnectionGuidance=!state.manageOpen&&civitaiAccessFailure();return '<div class="real-models"><header class="studio-assets-heading"><div><span class="studio-kicker">'+text('studioKicker')+'</span><h1>'+text('studioTitle')+'</h1></div><p>'+text('studioDescription')+'</p></header><div data-model-civitai-guidance'+(showConnectionGuidance?'':' hidden')+'>'+(showConnectionGuidance?civitaiConnectionGuidance({accessFailure:true}):'')+'</div>'+renderBrowser()+(state.selected&&!state.quickView&&!isStaged()?detailContent():'')+dialogs()+'</div>';}
 
   function refresh() {
     if (!root || !root.isConnected) return;
@@ -301,8 +376,8 @@ export function createModels({ icon = () => '', escapeHtml, toast = () => {}, na
         const oldNode=current.querySelector(selector),newNode=next.querySelector(selector);
         if(oldNode&&newNode){
           if(selector==='.model-browser-view'){
-            oldNode.hidden=!!state.selected&&!state.quickView;oldNode.inert=oldNode.hidden;
-            const oldBrowser=oldNode.querySelector('.asset-browser');if(oldBrowser){oldBrowser.hidden=oldNode.hidden;oldBrowser.inert=oldNode.hidden;oldBrowser.dataset.modelQuickOpen=String(state.quickView&&!!state.selected);}
+            oldNode.hidden=!!state.selected&&!state.quickView&&!isStaged();oldNode.inert=oldNode.hidden;
+            const oldBrowser=oldNode.querySelector('.asset-browser');if(oldBrowser){oldBrowser.hidden=oldNode.hidden;oldBrowser.inert=oldNode.hidden;oldBrowser.dataset.modelQuickOpen=String(state.quickView&&!!state.selected);if(isStaged())oldBrowser.dataset.modelDocked='true';else delete oldBrowser.dataset.modelDocked;}
           }
           if(!composingQuery&&oldNode.outerHTML!==newNode.outerHTML){
             if(selector==='.model-browser-view'&&oldNode.querySelector('.asset-grid')&&newNode.querySelector('.asset-grid')){
@@ -332,6 +407,8 @@ export function createModels({ icon = () => '', escapeHtml, toast = () => {}, na
                   const visual=quick.querySelector('.model-quick-visual'),nextVisual=nextQuick.querySelector('.model-quick-visual');if(visual&&nextVisual&&visual.outerHTML!==nextVisual.outerHTML&&!patchAssetMedia(visual,nextVisual))visual.replaceWith(nextVisual);
                 }else quick.replaceWith(nextQuick);
               }else if(nextQuick)oldNode.querySelector('.asset-browser')?.append(nextQuick);else quick?.remove();
+              const dock=oldNode.querySelector('.model-dock'),nextDock=newNode.querySelector('.model-dock');if(!dock&&nextDock)oldNode.querySelector('.asset-browser')?.append(nextDock.cloneNode(true));else if(dock&&!nextDock)dock.remove();
+              const top=oldNode.querySelector('.gallery-to-top'),nextTop=newNode.querySelector('.gallery-to-top');if(top&&nextTop&&top.outerHTML!==nextTop.outerHTML)top.replaceWith(nextTop);
               oldNode.querySelector('.asset-results')?.setAttribute('aria-busy',String(state.listLoading));
               continue;
             }
@@ -440,22 +517,28 @@ export function createModels({ icon = () => '', escapeHtml, toast = () => {}, na
     listRequest?.controller.abort();
     const token = epoch, sequence = ++listSequence, controller = new AbortController();
     const target = state.rangeLimit + (append ? state.limit : 0);
-    const request = { key, controller, append, promise: null }; listRequest = request;
-    state.listLoading = true; state.listRetry = append ? 'append' : 'refresh';
+    const request = { key, controller, append, quiet, promise: null }; listRequest = request;
+    // A background re-read stays silent: it neither shows Loading nor holds
+    // back the next page while the list is being scrolled.
+    if (!quiet) state.listLoading = true; state.listRetry = append ? 'append' : 'refresh';
     if (!quiet) refresh();
     request.promise = (async () => {
       try {
-        let offset = 0, total = 0, facets = null;
-        const items = new Map();
-        // Re-read the visible prefix when extending it: metadata filters can
-        // gain or lose members during sync, making a bare next offset unsafe.
+        // A next page reads only what follows the loaded list (reading the whole
+        // prefix again took seconds per page). If the list's total moved since
+        // it was loaded (a sync left or joined the filter), the prefix is read
+        // again so no member is skipped; the quiet refresh settles the rest.
+        let offset = append ? state.items.length : 0, total = 0, facets = null, partial = append;
+        const items = new Map(append ? state.items.map(item => [item.id, item]) : []);
         do {
           const limit = Math.min(120, target - offset);
           const page = new URLSearchParams(params); page.set('offset', String(offset)); page.set('limit', String(limit));
           const data = await api(`/api/model-assets?${page}`, { signal: controller.signal });
           if (!active(token) || sequence !== listSequence || key !== modelQuery().toString()) return;
           if (!Array.isArray(data.items)) throw new Error(tr('invalidModels'));
-          total = Number(data.total) || 0; facets = data.facets;
+          total = Number(data.total) || 0; facets = data.facets || facets;
+          if (partial && total !== state.total) { partial = false; offset = 0; items.clear(); continue; }
+          partial = false;
           for (const item of data.items) items.set(item.id, item);
           offset += data.items.length;
           if (!data.items.length) break;
@@ -463,7 +546,7 @@ export function createModels({ icon = () => '', escapeHtml, toast = () => {}, na
         if (!active(token) || sequence !== listSequence) return;
         // Commit together, keeping existing cards and scroll intact on failure.
         state.items = [...items.values()]; state.total = total; state.rangeLimit = target;
-        state.facets = { total: Number.isInteger(facets?.total) ? facets.total : null, libraryTotal: Number.isInteger(facets?.libraryTotal) ? facets.libraryTotal : null, purposes: facets?.purposes || [], groups: facets?.groups || [], bases: facets?.bases || [], statuses: facets?.statuses || [], familyGroups: facets?.familyGroups || [], folders: facets?.folders || [] };
+        if (facets || !append) state.facets = { total: Number.isInteger(facets?.total) ? facets.total : null, libraryTotal: Number.isInteger(facets?.libraryTotal) ? facets.libraryTotal : null, purposes: facets?.purposes || [], groups: facets?.groups || [], bases: facets?.bases || [], statuses: facets?.statuses || [], familyGroups: facets?.familyGroups || [], folders: facets?.folders || [] };
         state.listError = '';
         for (const item of state.items) if (['ready', 'error'].includes(item.hashStatus)) state.hashPending.delete(item.id);
         ensureQuickPreview();
@@ -471,13 +554,15 @@ export function createModels({ icon = () => '', escapeHtml, toast = () => {}, na
         if (active(token) && sequence === listSequence && !isAbort(error)) state.listError = error.message;
       } finally {
         if (listRequest === request) listRequest = null;
-        if (active(token) && sequence === listSequence) { state.listLoading = false; refresh(); }
+        if (active(token) && sequence === listSequence) { state.listLoading = false; refresh(); globalThis.requestAnimationFrame?.(readNearEnd); }
       }
     })();
     return request.promise;
   }
   async function loadMoreModels() {
     if (appendRequest || listRequest?.append || state.items.length >= state.total) return;
+    // A background re-read gives way to the page the user is scrolling to.
+    if (listRequest?.quiet && !listRequest.append) { ++listSequence; listRequest.controller.abort(); listRequest = null; }
     const request = {}, token = epoch, sequence = listSequence;
     appendRequest = request;
     try {
@@ -773,6 +858,7 @@ export function createModels({ icon = () => '', escapeHtml, toast = () => {}, na
     if(!id||typeof id!=='string')return Promise.resolve();
     if(id.startsWith('civitai:')&&!/^civitai:[1-9]\d*$/.test(id)){toast(tr('invalidDetail'));return Promise.resolve();}
     if(options.quick===true&&state.quickView&&state.selected===id){refresh();return Promise.resolve();}
+    const staged=isStaged();state.descriptionOpen=false;
     modelDownloads.close(); resetClassification();
     ++closeSequence;++detailSequence;++relatedSequence;
     clearTimeout(relatedTimer);relatedTimer=null;
@@ -789,7 +875,7 @@ export function createModels({ icon = () => '', escapeHtml, toast = () => {}, na
     if(options.history!==false)onDetailChange({type:'model',id},options);
     if(!root)return Promise.resolve();
     refresh();const rect=root.getBoundingClientRect?.();if(!options.automatic&&rect?.top<0)window.scrollTo?.({left:0,top:(window.scrollY||0)+rect.top-16,behavior:'instant'});
-    if(!state.quickView)motion.enter();return Promise.all([loadDetail(id),loadRelated(id)]);
+    if(!state.quickView&&!isStaged())motion.enter();if(staged&&isStaged()){stageSwapMotion();keepStageCardVisible();}return Promise.all([loadDetail(id),loadRelated(id)]);
   }
   async function closeDetail(options={}){
     if(!state.selected)return;
@@ -798,7 +884,7 @@ export function createModels({ icon = () => '', escapeHtml, toast = () => {}, na
     const closing=++closeSequence,id=state.selected,wasQuick=state.quickView,keepCurrent=state.items.some(item=>item.id===id);let closed=false;
     if(!keepCurrent){++detailSequence;++relatedSequence;clearTimeout(relatedTimer);relatedTimer=null;}
     const clear=()=>{if(closeSequence!==closing||state.selected!==id)return;closed=true;resetClassification();state.previewOpen=false;state.previewChoice=null;state.openingPreview=null;if(keepCurrent)state.quickView=true;else{state.selected='';state.quickView=false;state.detail=null;state.detailError='';state.detailLoading=false;state.related=null;state.relatedLoading=false;state.relatedError='';ensureQuickPreview();}refresh();schedulePoll();restoreListPosition();};
-    if(root&&!wasQuick)await motion.leave(clear);else clear();
+    if(root&&!wasQuick&&isStaged())stageFlip(clear,false);else if(root&&!wasQuick)await motion.leave(clear);else clear();
     if(closed&&!(state.selected&&!state.quickView)&&options.history!==false)onDetailChange(null,options);
   }
   function changeFilter(key, value) { state[key] = value; clearTimeout(queryTimer); queryTimer = null; resetModelRange(); loadModels(); }
@@ -822,7 +908,8 @@ export function createModels({ icon = () => '', escapeHtml, toast = () => {}, na
     bindAssetMoveDrag(root,{signal,cardSelector:'[data-model-card]',idAttribute:'data-model-card',getItems:()=>state.items.filter(canManageModelFile),getSelection:()=>state.selectedIds,kind:'model',openMove:(items,destination)=>{if(state.sources.find(source=>source.id===destination.sourceId)?.readOnly)return;assetMove.open(items,destination);}});
     window.addEventListener?.('awiw:gallery-prepared',()=>{if(state.selected&&!state.selected.startsWith('civitai:'))loadRelated(state.selected,{quiet:true});},{signal});
     window.addEventListener?.('resize',updateExampleNavigation,{signal});
-    root.addEventListener('scroll',event=>{if(event.target.hasAttribute?.('data-m-example-strip'))updateExampleNavigation();},{signal,capture:true});
+    root.addEventListener('scroll',event=>{if(event.target.hasAttribute?.('data-m-example-strip'))updateExampleNavigation();if(event.target.matches?.('.model-browser-view .asset-library-scroll')){readNearEnd();syncToTop(event.target);}},{signal,capture:true});
+    root.addEventListener('wheel',event=>{const scroller=event.target.closest?.('.asset-browser[data-model-docked=true] .asset-library-scroll');if(!scroller||event.ctrlKey||Math.abs(event.deltaX)>Math.abs(event.deltaY))return;event.preventDefault();scroller.scrollLeft+=event.deltaY;},{signal,passive:false});
     root.addEventListener('toggle', event => {
       const id = event.target.dataset?.mClassification;
       if (id && event.target.open && id === state.selected && state.classification?.id !== id && !state.classificationError) void loadClassification(id);
@@ -885,7 +972,7 @@ export function createModels({ icon = () => '', escapeHtml, toast = () => {}, na
       const d = target.dataset;
       if(target.hasAttribute('data-asset-close')){closeDetail();return;}
       if(isModelPackage(state.detail)&&['move-asset','delete-asset','file-actions','hash','sync','detail-tab','request-remove-record','confirm-remove-record','send-lora','triggers','metadata-prompt'].includes(d.mAction))return;
-      if (d.mSelect) { if(state.selectionMode&&canSelectModelFile(state.items.find(item=>item.id===d.mSelect)))toggleSelected(d.mSelect);else selectModel(d.mSelect,{quick:true,history:false,origin:target.closest('.model-library-card')?.querySelector('.asset-cover')||target}); return; }
+      if (d.mSelect) { if(state.selectionMode&&canSelectModelFile(state.items.find(item=>item.id===d.mSelect)))toggleSelected(d.mSelect);else if(isStaged())selectModel(d.mSelect,{origin:target}).catch(()=>{});else selectModel(d.mSelect,{quick:true,history:false,origin:target.closest('.model-library-card')?.querySelector('.asset-cover')||target}); return; }
       if (d.mBrowse !== undefined) { browse(d.mBrowse); return; }
       if (d.mPurpose) { if(d.mPurpose!=='local-ai')return;Object.assign(state,{scope:'classification',group:'all',base:'all',sourceId:'all',folder:''});changeFilter('purpose',d.mPurpose);void loadSources({quiet:true});return; }
       if (d.mGroup) { const purposeChanged=state.purpose!=='all';Object.assign(state,{scope:'classification',purpose:'all',sourceId:'all',folder:'',base:'all'});changeFilter('group',d.mGroup);if(purposeChanged)void loadSources({quiet:true});return; }
@@ -894,7 +981,9 @@ export function createModels({ icon = () => '', escapeHtml, toast = () => {}, na
       if (d.mFolderSelect) { const [sourceId,folder]=JSON.parse(d.mFolderSelect),source=state.sources.find(item=>item.id===sourceId);if(source){const purposeChanged=state.purpose!=='all';Object.assign(state,{scope:'folders',purpose:'all',group:'all',base:'all',sourceId});modelFolderAncestorKeys(source,folder).forEach(key=>state.expandedModelFolders.add(key));changeFilter('folder',folder);if(purposeChanged)void loadSources({quiet:true});}return; }
       if (d.mView) { state.view = d.mView === 'small' ? 'small' : 'large'; refresh(); return; }
       switch (d.mAction) {
-        case 'quick-details': if(state.selected&&state.quickView){listPosition=captureListPosition();state.quickView=false;onDetailChange({type:'model',id:state.selected},{origin:quickOrigin});refresh();motion.enter();}break;
+        case 'quick-details': if(state.selected&&state.quickView){listPosition=captureListPosition();const open=()=>{state.quickView=false;onDetailChange({type:'model',id:state.selected},{origin:quickOrigin});refresh();};if(globalThis.document?.documentElement?.dataset?.uiViewport==='wide'&&!isModelPackage(state.detail)){stageFlip(open,true);}else{open();motion.enter();}}break;
+        case 'stage-more': {state.descriptionOpen=!state.descriptionOpen;const body=target.previousElementSibling;if(body?.classList.contains('gallery-prompt-body')){body.style.setProperty('--prompt-full',body.scrollHeight+'px');body.classList.toggle('is-open',state.descriptionOpen);}target.setAttribute('aria-expanded',String(state.descriptionOpen));target.textContent=state.descriptionOpen?ct('Show less','접기'):ct('Show all','전체 보기');break;}
+        case 'to-top': toTop(); break;
         case 'use-generation-model': useAsGenerationModel(d.value); break;
         case 'save-classification': void saveClassification(); break;
         case 'reload-classification': void loadClassification(state.selected, { preserveDraft: true }); break;

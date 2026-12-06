@@ -7,7 +7,7 @@ import { isModelPackage, canManageModelFile, canSelectModelFile } from './model-
 
 // Loading, paging, selection changes and DOM patching remain in models.js.
 export function createModelsListView({
-  state, presentation, icon, selectionAvailable, selectionMissing=()=>false, failureButton, localSummary, syncSummary, navigation, folderSort,
+  state, presentation, icon, selectionAvailable, selectionMissing=()=>false, failureButton, localSummary, syncSummary, navigation, folderSort, isStaged=()=>false, stage=()=>'', toTop=()=>'',
 }) {
   const {
     esc, tr, text, locale, ct, button, option, alert, formatBytes,
@@ -100,7 +100,7 @@ export function createModelsListView({
 
   function card(item) {
     const title = modelTitle(item), subtitle = isModelPackage(item) ? ct('Model package', '모델 패키지') + ' · ' + formatBytes(item.sizeBytes) : cardSubtitle(item);
-    const selected = state.selectedIds.has(item.id),quickSelected=state.quickView&&state.selected===item.id;
+    const selected = state.selectedIds.has(item.id),quickSelected=(state.quickView||isStaged())&&state.selected===item.id;
     const selection = state.selectionMode && canSelectModelFile(item) ? `<label class="model-select-box">
       <input type="checkbox" data-m-select-item="${esc(item.id)}" aria-label="${ct('Select', '선택')} ${esc(title)}" ${selected ? 'checked' : ''}>
     </label>` : '';
@@ -229,7 +229,7 @@ export function createModelsListView({
   }
 
   function renderBrowser() {
-    const hidden = state.selected&&!state.quickView ? 'hidden inert' : '';
+    const staged = isStaged(), hidden = state.selected&&!state.quickView&&!staged ? 'hidden inert' : '';
     let contents;
     if (!state.sourcesLoaded && !state.items.length) {
       contents = `<div class="empty-state" role="status">${icon('rotate-ccw')}<h2>${text('checkingFolders')}</h2></div>`;
@@ -249,11 +249,11 @@ export function createModelsListView({
           <div class="model-list-error">${state.items.length ? alert(state.listError) : ''}</div>
           <div class="asset-library-scroll" tabindex="0" role="region" aria-label="${text('modelsList')}">
             <div class="asset-grid model-view-${state.view}">${contents}</div>
-          </div>
+          </div>${toTop()}
           <footer class="asset-list-footer"><div class="results-meta" title="${esc(scope)}${state.base !== 'all' ? ' / ' + esc(state.base) : ''}"><span>${esc(scope)}${state.base !== 'all' ? ' / ' + esc(state.base) : ''}</span></div>${pagination()}</footer>
         </section>`;
     return `<div class="model-browser-view" ${hidden}>${sourceStatus()}
-      <div class="asset-browser" data-model-quick-open="${Boolean(state.quickView&&state.selected)}" ${hidden} ${navigation.layoutAttributes()}>${scopeNavigation()}${navigation.renderResizeGap({id:'models-navigation'})}${results}${quickPreview()}</div>
+      <div class="asset-browser" data-model-quick-open="${Boolean(state.quickView&&state.selected)}"${staged?' data-model-docked="true"':''} ${hidden} ${navigation.layoutAttributes()}>${scopeNavigation()}${navigation.renderResizeGap({id:'models-navigation'})}${results}${staged?'<div class="model-dock gallery-dock">'+stage()+'</div>':quickPreview()}</div>
     </div>`;
   }
 
