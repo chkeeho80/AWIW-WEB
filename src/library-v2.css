@@ -105,10 +105,6 @@
 :root[data-ui=studio] body[data-workspace=assets] #main .gallery-quick-relations .gallery-relation-actions:empty { display:none; }
 
 /* 27 · Music and Voice share the existing audio asset owner. */
-:root[data-ui=studio] body[data-workspace=assets] #main .gallery-live[data-library-media=audio] .gallery-audio-tabs { display:flex; align-items:center; gap:6px; flex-wrap:wrap; padding:0 14px 12px; }
-:root[data-ui=studio] body[data-workspace=assets] #main .gallery-audio-tabs>button { display:flex; align-items:center; gap:6px; min-height:32px; height:32px; padding:0 10px; border:0; border-radius:8px; color:var(--muted); background:transparent; white-space:nowrap; font-size:13px; }
-:root[data-ui=studio] body[data-workspace=assets] #main .gallery-audio-tabs>button[aria-pressed=true] { color:var(--ink); background:var(--surface-3); }
-:root[data-ui=studio] body[data-workspace=assets] #main .gallery-audio-tabs small { color:var(--subtle); font-size:12px; }
 :root[data-ui=studio] body[data-workspace=assets] #main .gallery-audio-grid { display:block; }
 :root[data-ui=studio] body[data-workspace=assets] #main :is(.gallery-audio-columns,.gallery-audio-card) { display:grid; grid-template-columns:30px 130px minmax(100px,1fr) 82px 110px 50px 70px; align-items:center; gap:12px; }
 :root[data-ui=studio] body[data-workspace=assets] #main .gallery-audio-columns { padding:0 12px 8px; position:sticky; top:0; z-index:2; background:var(--background); font-size:12px; color:var(--subtle); border-bottom:1px solid var(--line-weak); }
@@ -161,7 +157,6 @@
 :root[data-ui=studio] body[data-workspace=assets] #main .gallery-audio-quick-actions { display:grid; flex:none; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; padding-top:14px; margin-top:14px; border-top:1px solid var(--line-weak); background:var(--surface); }
 :root[data-ui=studio]:not([data-theme=dark]) body[data-workspace=assets] #main .gallery-live[data-library-media=audio] { --audio-music-ink:#6842a3; --audio-music-bg:#eee7fa; }
 :root[data-ui=studio] body[data-workspace=assets] #main .gallery-audio-quick-actions>.button { min-width:0; font-size:12px; justify-content:center; }
-:root[data-ui=studio][data-ui-viewport=wide] body[data-workspace=assets] #main .gallery-audio-tabs { position:fixed; top:14px; left:calc(var(--sidebar-width) + 154px); z-index:26; padding:0; gap:2px; flex-wrap:nowrap; }
 :root[data-ui=studio][data-ui-viewport=wide] body[data-workspace=assets] #main .gallery-live[data-library-media=audio] .gallery-toolbar .search-field { left:calc(var(--sidebar-width) + 650px); right:220px; }
 @container (max-width:850px) {
  :root[data-ui=studio] body[data-workspace=assets] #main :is(.gallery-audio-columns,.gallery-audio-card) { grid-template-columns:30px 100px minmax(90px,1fr) 76px 50px 64px; gap:10px; }

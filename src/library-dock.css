@@ -598,3 +598,12 @@
   :root[data-ui] body #main .gallery-live[data-library-media=audio] :is(.gallery-audio-card>.gallery-audio-waveform,.gallery-audio-modified,.gallery-audio-columns>span:nth-child(2),.gallery-audio-columns>span:last-child) { display:none; }
 }
 :root[data-motion=reduced] #main .gallery-audio-bar :is(.gab-player,.gas-wave canvas) { transition:none; animation:none; }
+
+/* Audio kinds in the side list: a dot in the kind's colour leads each row. */
+:root[data-ui] body[data-workspace=assets] #main .gallery-audio-kinds .gallery-model-select { --kind-ink:var(--audio-music-ink,#c9a0ff); }
+:root[data-ui] body[data-workspace=assets] #main .gallery-audio-kinds .gallery-model-select[data-audio-kind=voice] { --kind-ink:var(--info,#6cb6ff); }
+:root[data-ui] body[data-workspace=assets] #main .gallery-audio-kinds .gallery-model-select[data-audio-kind=radio] { --kind-ink:var(--warning,#f2b84b); }
+:root[data-ui] body[data-workspace=assets] #main .gallery-audio-kinds .gallery-model-select[data-audio-kind=other] { --kind-ink:var(--muted,#9aa0a6); }
+:root[data-ui] body[data-workspace=assets] #main .gallery-audio-kinds .gallery-model-select>strong { display:flex; align-items:center; gap:10px; font-weight:500; }
+:root[data-ui] body[data-workspace=assets] #main .gallery-audio-kinds .gallery-model-select>strong>i { flex:none; width:8px; height:8px; border-radius:50%; background:var(--kind-ink); transition:box-shadow .18s ease, transform .18s ease; }
+:root[data-ui] body[data-workspace=assets] #main .gallery-audio-kinds .gallery-model-select[aria-pressed=true]>strong>i { transform:scale(1.15); box-shadow:0 0 0 4px color-mix(in srgb,var(--kind-ink) 22%,transparent); }
