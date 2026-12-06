@@ -1,15 +1,32 @@
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
+import { HOME_MEDIA_KINDS, HOME_MEDIA_MODELS, HOME_VOICES } from './home-media.mjs';
+import { FIRST_PICTURE_MODELS } from './first-picture.mjs';
 
 // Home's one-shot making: one sentence becomes one finished result, saved as
 // an asset. Every result made here is remembered so Home's sky shows Home's
 // own results first, newest nearest.
-export const HOME_KINDS = Object.freeze(['image']);
-const ACTIVE = ['downloading', 'generating', 'saving'];
+export const HOME_KINDS = Object.freeze(['image', ...HOME_MEDIA_KINDS]);
+const ACTIVE = ['downloading', 'preparing', 'generating', 'saving'];
+const MODEL_IDS = [...FIRST_PICTURE_MODELS.map(item => item.id), ...Object.values(HOME_MEDIA_MODELS).flat().map(item => item.id)];
+
+// One answer from the app AI turns the sentence into everything Home needs.
+export const HOME_SUGGESTION_SCHEMA = Object.freeze({ type: 'object', additionalProperties: false, required: ['kind', 'model', 'prompt', 'reason'],
+  properties: { kind: { type: 'string', enum: HOME_KINDS }, model: { type: 'string', enum: MODEL_IDS }, prompt: { type: 'string', minLength: 1, maxLength: 3000 },
+    lyrics: { type: 'string', maxLength: 6000 }, shape: { type: 'string', enum: ['square', 'portrait', 'landscape'] }, seconds: { type: 'number', minimum: 1, maximum: 240 },
+    voice: { type: 'string', enum: HOME_VOICES.map(item => item.id) }, language: { type: 'string', maxLength: 40 }, instruction: { type: 'string', maxLength: 400 },
+    reason: { type: 'string', maxLength: 300 } } });
+const KIND_RULES = {
+  image: 'image: a still picture. prompt = one rich English paragraph (subject, setting, light, framing, style), no negative prompt, no model names. shape = what the picture wants.',
+  video: 'video: a short clip with its own sound. prompt = one English paragraph that describes one continuous shot: who/what, the one visible action, setting, light, camera framing and movement, and the sound heard. seconds 5-8 (one beat; at most 10). shape landscape unless the idea is vertical/phone.',
+  music: 'music: a song or instrumental. prompt = English style tags: genre, mood, instruments, tempo, vocal type (e.g. "lo-fi hip hop, mellow, rhodes piano, vinyl crackle, 80 bpm, instrumental"). lyrics = full lyrics with [Verse]/[Chorus]/[Bridge] section titles in the language of the idea for a song, or empty for an instrumental. yue2 for sung songs, ace-step-1.5 for instrumentals/background music. seconds 60-150.',
+  sfx: 'sfx: one sound effect or ambience (no music, no speech). prompt = a precise English description of the sound source, action, space and texture. seconds 2-10 for effects, up to 30 for ambience.',
+  voice: 'voice: one spoken line. prompt = EXACTLY the words to say, in the language they should be spoken (keep quoted words verbatim; otherwise write the natural line the idea asks for). voice = a fitting speaker: sohee (Korean woman), ryan or aiden (English men), ono_anna (Japanese woman), vivian/serena (Chinese women), eric/dylan/uncle_fu (Chinese men); any speaker can speak any language. language = Korean, English, Japanese, Chinese or Auto. instruction = how to say it in English (emotion, pace, tone).',
+};
 const LIMIT = 200;
 const fail = (statusCode, message, code) => Object.assign(new Error(message), { statusCode, code });
 
-export function createHomeCreate({ dataDir, picture, now = () => new Date(), sleep = ms => new Promise(done => setTimeout(done, ms)) }) {
+export function createHomeCreate({ dataDir, picture, media, ask, now = () => new Date(), sleep = ms => new Promise(done => setTimeout(done, ms)) }) {
   const file = resolve(dataDir, 'home', 'creations.json');
   let creations = null, current = null, writing = Promise.resolve();
 
@@ -36,17 +53,21 @@ export function createHomeCreate({ dataDir, picture, now = () => new Date(), sle
     await save();
   }
 
-  // The running job is the picture engine's job plus what Home asked for.
+  // The running job is the engine's job (pictures, or every other kind) plus
+  // what Home asked for.
   async function job() {
     if (!current) return null;
-    const inner = picture.job();
+    const inner = current.kind === 'image' ? picture.job() : media.job();
     if (!inner || inner.id !== current.innerId) return { ...current };
     const view = { ...current, status: inner.status, download: inner.download || null, progress: inner.progress || null, error: inner.error || null, result: null };
-    if (inner.status === 'complete' && inner.image?.assetId) {
-      view.result = { kind: current.kind, assetId: inner.image.assetId, url: inner.image.url, assetUrl: inner.image.assetUrl };
+    const made = current.kind === 'image'
+      ? inner.status === 'complete' && inner.image?.assetId && { kind: 'image', assetId: inner.image.assetId, url: inner.image.url, assetUrl: inner.image.assetUrl }
+      : inner.status === 'complete' && inner.result?.assetId && { ...inner.result, assetUrl: inner.result.url };
+    if (made) {
+      view.result = made;
       if (!current.remembered) {
         current.remembered = true;
-        await remember({ assetId: inner.image.assetId, kind: current.kind, idea: current.idea, model: current.model, createdAt: now().toISOString() });
+        await remember({ assetId: made.assetId, kind: current.kind, idea: current.idea, model: current.model, createdAt: now().toISOString() });
       }
     }
     return view;
@@ -54,17 +75,39 @@ export function createHomeCreate({ dataDir, picture, now = () => new Date(), sle
 
   async function suggest({ idea, kind = 'auto', language = 'ko' } = {}) {
     if (kind !== 'auto' && !HOME_KINDS.includes(kind)) throw fail(400, 'Choose one of the kinds Home can make.', 'invalid-kind');
-    const answer = await picture.suggest({ idea, language });
-    return { kind: 'image', model: answer.model, prompt: answer.prompt, shape: answer.shape, reason: answer.reason, brain: answer.brain, models: answer.items, environment: answer.environment };
+    const text = typeof idea === 'string' ? idea.trim() : '';
+    if (!text || text.length > 600) throw fail(400, 'Describe it in a sentence or two.', 'invalid-idea');
+    const [pictures, others] = await Promise.all([picture.models(), media.models()]);
+    const models = { image: pictures.items.map(item => ({ ...item, strengths: FIRST_PICTURE_MODELS.find(row => row.id === item.id)?.strengths })), ...others };
+    const kinds = kind === 'auto' ? HOME_KINDS : [kind];
+    const list = kinds.map(name => KIND_RULES[name] + '\n  models: ' + models[name].map(item => `${item.id} (${item.name}: ${item.strengths}${item.owned ? ' On this PC.' : item.owned === false ? ' Needs a download first.' : ''})`).join('; ')).join('\n- ');
+    let data, brain;
+    try {
+      const answer = await ask({ maxTokens: 2400,
+        system: 'You are the making partner on the home screen of a local creative app. From one sentence, decide ' + (kind === 'auto' ? 'what kind of thing the person wants (image, video, music, sfx or voice; a still picture when unclear) and ' : '') + 'how to make it with one local model. Prefer a model already on this PC when it suits about as well. Keep any people adults. Give the reason in one short sentence in ' + (language === 'en' ? 'English' : 'Korean') + ', naming the model by its display name.\n\nKinds:\n- ' + list,
+        prompt: `Idea: ${text}`, schema: { ...HOME_SUGGESTION_SCHEMA, properties: { ...HOME_SUGGESTION_SCHEMA.properties, kind: { type: 'string', enum: kinds } } } });
+      ({ data, brain } = answer);
+    } catch (error) {
+      if (error.code !== 'no-ai') throw error;
+      // Without an AI the sentence itself is the prompt for the chosen kind.
+      const fallback = kind === 'auto' ? 'image' : kind;
+      data = { kind: fallback, model: models[fallback][0].id, prompt: text, reason: '' }; brain = { kind: 'none' };
+    }
+    if (!models[data.kind]?.some(item => item.id === data.model)) data.model = models[data.kind][0].id;
+    return { ...data, shape: data.shape || (data.kind === 'image' ? 'square' : 'landscape'), brain, models: models[data.kind], environment: pictures.environment };
   }
 
-  async function create({ kind = 'image', idea = '', model, prompt, shape } = {}) {
+  async function create({ kind = 'image', idea = '', model, prompt, shape, lyrics, seconds, voice, language, instruction } = {}) {
     if (!HOME_KINDS.includes(kind)) throw fail(400, 'Choose one of the kinds Home can make.', 'invalid-kind');
     const running = await job();
     if (running && ACTIVE.includes(running.status)) throw fail(409, 'Home is already making something.', 'busy');
     const text = typeof idea === 'string' ? idea.trim().slice(0, 600) : '';
-    const started = await picture.create({ model, prompt, shape, name: 'Home ' + (text.slice(0, 40) || 'picture') });
-    current = { id: started.id, innerId: started.id, kind, idea: text, model, prompt: started.prompt, shape: started.shape, startedAt: started.startedAt, status: started.status };
+    const name = 'Home ' + (text.slice(0, 40) || kind);
+    const started = kind === 'image' ? await picture.create({ model, prompt, shape, name })
+      : await media.create({ kind, model, prompt, shape, lyrics, seconds, voice, language, instruction, name });
+    current = { id: started.id, innerId: started.id, kind, idea: text, model: started.model || model, prompt: started.prompt, shape: started.shape,
+      ...(kind === 'image' ? {} : { seconds: started.seconds, lyrics: started.lyrics || '', voice: kind === 'voice' ? started.voice : undefined }),
+      startedAt: started.startedAt, status: started.status };
     // Remember the result even when nobody is watching Home when it lands.
     const mine = current;
     (async () => { try { for (let view = await job(); current === mine && view && ACTIVE.includes(view.status); view = await job()) await sleep(1500); } catch {} })();
@@ -72,7 +115,7 @@ export function createHomeCreate({ dataDir, picture, now = () => new Date(), sle
   }
   async function stop() {
     const running = await job();
-    if (running && ACTIVE.includes(running.status)) picture.stop();
+    if (running && ACTIVE.includes(running.status)) (current.kind === 'image' ? picture : media).stop();
     return job();
   }
   async function sky() { return { items: (await load()).slice() }; }

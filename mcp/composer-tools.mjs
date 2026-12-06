@@ -30,7 +30,7 @@ const videoSettings = z.strictObject({
   loras: z.array(z.strictObject({ name: choice, strengthModel: z.number().finite().optional(), strengthClip: z.number().finite().optional(), phase: z.enum(['both', 'high', 'low']).optional() })).max(16).optional(),
 });
 const musicSettings = z.strictObject({
-  recipeId: z.enum(['yue2', 'ace-step-1.5']), checkpoint: choice.optional(), style: text(10000).trim().min(1), lyrics: text(50000).optional(),
+  recipeId: z.enum(['yue2', 'ace-step-1.5', 'stable-audio-3-sfx']), checkpoint: choice.optional(), style: text(10000).trim().min(1), lyrics: text(50000).optional(),
   maxDuration: positive.optional(), seed: integer.optional(), steps: integer.min(1).optional(),
   planning: z.enum(['full', 'melody', 'off']).optional(), format: z.enum(['wav', 'mp3', 'flac', 'ogg', 'opus']).optional(),
   bpm: integer.optional(), keyscale: text(100).optional(), timesignature: text(100).optional(), language: text(100).optional(),
@@ -78,6 +78,12 @@ export const composerSchemas = Object.freeze({
   voice: z.strictObject({ requestId, kind: z.enum(['tts', 'stt']), settings: voiceSettings, name: name.optional(),
     sourceAssetId: identifier.optional(), referenceAssetId: identifier.optional(), presetId: identifier.optional() }),
 });
+// Sound effects run on the Music Composer's Stable Audio 3 recipe; the sfx tools
+// fix that recipe so a sound request can never start a song.
+export const sfxSettingsSchema = z.strictObject({ style: text(2000).trim().min(1).describe('The sound to make, in English: source, action, space and texture, e.g. "heavy wooden door creaks open slowly in a stone hall".'),
+  maxDuration: z.number().finite().min(1).max(120).describe('Length in seconds (1-120). Short effects are usually 2-10 seconds.').optional(),
+  seed: integer.optional(), steps: integer.min(1).max(100).optional(), format: z.enum(['wav', 'mp3', 'flac', 'ogg', 'opus']).optional() });
+export const sfxRequestSchema = z.strictObject({ ...environmentFields, requestId, settings: sfxSettingsSchema, name: name.optional() });
 export const composerSaveSchema = z.strictObject({ environmentId: identifier.optional(), requestId, fileIndex: integer.optional(), name: name.optional() });
 const readonly = { ...readonlyHints, openWorldHint: true };
 const mutation = { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true };
@@ -115,5 +121,30 @@ export function createComposerTools(http) {
         request: input => ({ method: 'POST', path: `${location}/save`, body: selectedFields(input, ['environmentId', 'requestId', 'fileIndex', 'name']) }),
         project: (value, input) => composerJob(value, { ...input, composer: kind }), annotations: mutation }),
     ];
-  });
+  }).concat(createSfxTools(http));
+}
+
+function createSfxTools(http) {
+  const location = '/api/mcp-composers/music';
+  const soundOnly = value => ({ ...value, recipes: (value?.recipes || []).filter(recipe => recipe?.id === 'stable-audio-3-sfx') });
+  return [
+    createHttpTool(http, { name: 'sfx_catalog', title: 'Sound effect model readiness',
+      description: 'Read live readiness of the Stable Audio 3 sound effect model (the Music Composer recipe stable-audio-3-sfx). Read this before generating. No runtime start, download or file change.',
+      inputSchema: z.strictObject(environmentFields), request: input => ({ path: location + '/catalog', query: { environmentId: input.environmentId } }),
+      project: (value, input) => composerCatalog(soundOnly(value), { ...input, composer: 'music' }), annotations: readonly }),
+    createHttpTool(http, { name: 'sfx_generate', title: 'Generate a sound effect',
+      description: 'Make one sound effect (foley, ambience, impact, nature, machine, UI sound) from an English description with Stable Audio 3. Not for songs or speech: use music_generate or voice_generate. Supply a stable lowercase UUID requestId; after an uncertain reply read sfx_job_get with the same ID instead of generating again. Call sfx_save for an Assets receipt. No download or model installation.',
+      inputSchema: sfxRequestSchema, request: input => ({ method: 'POST', path: location + '/generate',
+        body: { environmentId: input.environmentId, requestId: input.requestId, settings: { ...input.settings, recipeId: 'stable-audio-3-sfx' }, ...(input.name ? { name: input.name } : {}) } }),
+      project: (value, input) => composerJob(value, { ...input, composer: 'music' }), annotations: mutation }),
+    createHttpTool(http, { name: 'sfx_job_get', title: 'Read one sound effect request',
+      description: 'Read the sound effect request admitted by this exact requestId: status, output indexes and a saved asset receipt. Never generates again.',
+      inputSchema: z.strictObject({ ...environmentFields, requestId }), request: input => ({ path: location + '/jobs/' + encodeURIComponent(input.requestId), query: { environmentId: input.environmentId } }),
+      project: (value, input) => composerJob(value, { ...input, composer: 'music' }), annotations: readonly }),
+    createHttpTool(http, { name: 'sfx_save', title: 'Save a finished sound effect to Assets',
+      description: 'Save the exact completed sound effect of an sfx_generate request to audio Assets. fileIndex selects the recorded output (normally 0). Repeat the same call after a lost reply; never generate again to recover a save.',
+      inputSchema: z.strictObject({ ...environmentFields, requestId, fileIndex: integer.optional(), name: name.optional() }),
+      request: input => ({ method: 'POST', path: location + '/save', body: selectedFields(input, ['environmentId', 'requestId', 'fileIndex', 'name']) }),
+      project: (value, input) => composerJob(value, { ...input, composer: 'music' }), annotations: mutation }),
+  ];
 }

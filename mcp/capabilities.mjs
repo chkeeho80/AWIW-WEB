@@ -43,7 +43,7 @@ export const LEGACY_MCP_CAPABILITY_IDS = Object.freeze(LEGACY_MCP_CAPABILITIES.m
 
 const creativeDomains = Object.freeze({
   assets: ['awiw_asset_', 'awiw_assets_'], image: ['awiw_image_'], 'image-edit': ['awiw_image_edit_'],
-  video: ['awiw_video_'], music: ['awiw_music_'], voice: ['awiw_voice_'],
+  video: ['awiw_video_'], music: ['awiw_music_'], voice: ['awiw_voice_'], sfx: ['awiw_sfx_'],
 });
 const effects = new Set(['read', 'create', 'save']);
 const managementOperation = /(?:^|_)(?:delete|remove|move|overwrite|install|download|update|publish|upload|export|send|credential|settings|runtime|execute|shell|control)(?:_|$)/;
@@ -81,6 +81,9 @@ export const CREATIVE_TOOL_REGISTRY = createCreativeToolRegistry([
     effect: value.mutationTools.includes(name) ? name.endsWith('_save') ? 'save' : 'create' : 'read' }))),
   // Add future, reviewed creative operations here. Keep the creative scope
   // unchanged; leave the legacy capability tool lists above fixed.
+  // Sound effects: the Music Composer's Stable Audio 3 recipe behind its own tools.
+  { name: 'awiw_sfx_catalog', domain: 'sfx', effect: 'read' }, { name: 'awiw_sfx_job_get', domain: 'sfx', effect: 'read' },
+  { name: 'awiw_sfx_generate', domain: 'sfx', effect: 'create' }, { name: 'awiw_sfx_save', domain: 'sfx', effect: 'save' },
 ]);
 export const MCP_CAPABILITIES = Object.freeze([...LEGACY_MCP_CAPABILITIES,
   entry(CREATIVE_CAPABILITY, 'Use AWIW creative features', CREATIVE_SCOPE,
