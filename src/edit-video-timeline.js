@@ -1,4 +1,5 @@
 import {videoEditMediaUrl,videoEditCaptionCues} from './edit-video-state.js';
+import {waveformLines} from './gallery-audio-waveforms.js';
 
 const clamp=(value,min,max)=>Math.max(min,Math.min(max,value));
 const number=(value,fallback=0)=>Number.isFinite(Number(value))?Number(value):fallback;
@@ -77,13 +78,22 @@ export function createVideoEditTimeline({host,getState,onSeek=()=>{},onTrim=()=>
     const context=wave.getContext('2d');if(!context)return;wave.width=Math.round(width*ratio);wave.height=Math.round(height*ratio);context.setTransform(ratio,0,0,ratio,0,0);context.clearRect(0,0,width,height);
     const style=view.getComputedStyle(root),active=style.getPropertyValue('--studio-blue').trim()||style.getPropertyValue('--accent').trim()||'#8bb7fa',inactive=style.getPropertyValue('--muted').trim()||'#777';
     const step=width*value.duration/data.duration/value.peaks.length,fadeIn=Math.max(0,number(settings.fadeIn)),fadeOut=Math.max(0,number(settings.fadeOut)),gain=10**(clamp(number(settings.gainDb),-60,24)/20);
+    // The sound is drawn as thin flowing lines whose swing follows the loudness
+    // (with gain and fades applied inside the kept range), the kept range bright.
+    const amplitudes=[];
     for(const [index,peak]of value.peaks.entries()){
       const time=(index+.5)/value.peaks.length*value.duration;if(time>data.duration)break;
       const selected=time>=data.start&&time<=data.end,envelope=selected?Math.min(1,fadeIn?(time-data.start)/fadeIn:1,fadeOut?(data.end-time)/fadeOut:1):1;
-      const amplitude=clamp(peak*(selected?gain*Math.max(0,envelope):1),0,1),size=amplitude*height*.9;if(size<=0)continue;
-      context.fillStyle=selected?active:inactive;context.globalAlpha=settings.muted ? .35 : selected ? 1 : .35;
-      context.fillRect(index*step,(height-size)/2,Math.max(1,step*.65),Math.max(1,size));
-    }context.globalAlpha=1;
+      amplitudes.push(clamp(peak*(selected?gain*Math.max(0,envelope):1),0,1));
+    }
+    const span=step*amplitudes.length,keepFrom=data.start/data.duration*width,keepTo=data.end/data.duration*width;
+    if(amplitudes.length){const lines=waveformLines(amplitudes,span,height,.9,Math.max(5,Math.round(span/12))).reverse();
+      context.lineJoin='round';context.lineCap='round';
+      for(const [colour,alpha,from,to] of [[inactive,.35,0,width],[active,settings.muted?.35:1,keepFrom,keepTo]]){
+        context.save();context.beginPath();context.rect(from,0,Math.max(0,to-from),height);context.clip();context.strokeStyle=colour;
+        for(const line of lines){context.globalAlpha=alpha*line.alpha;context.lineWidth=line.scale===1?1.2:.8;context.beginPath();line.points.forEach(([x,y],i)=>i?context.lineTo(x,y):context.moveTo(x,y));context.stroke();}
+        context.restore();}}
+    context.globalAlpha=1;
   }
   function update(){
     if(destroyed)return;let data=read();

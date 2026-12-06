@@ -1,5 +1,6 @@
 import { registerMessages, t, getLocale } from './i18n.js';
 import { createSkyEvents } from './home-cosmos-events.js';
+import { waveformLines, waveformPaths } from './gallery-audio-waveforms.js';
 
 // Home: one question in the middle of a quiet sky. A sentence becomes a small
 // spiral galaxy while the result is made, the galaxy falls into the result,
@@ -313,11 +314,11 @@ export function createHomeCosmos({fetcher=(...args)=>fetch(...args),openMedia}={
   tick();
  }
  /* ---------- sounds ---------- */
- // Loudness of a sound file in a row of bars, read once per file. Without it
+ // How loud a sound is along its length, read once per file. Without it
  // (a file the browser cannot decode) a calm made-up shape stands in.
- const peaksCache=new Map();
- function fakePeaks(seed,n=96){const r=rnd(seed);return Array.from({length:n},(_,i)=>.18+.5*Math.abs(Math.sin(i*.21+seed))*(.6+.4*r()));}
- function soundPeaks(assetId,n=96){
+ const peaksCache=new Map(),PEAKS=160;
+ function fakePeaks(seed,n=PEAKS){const r=rnd(seed);return Array.from({length:n},(_,i)=>.18+.5*Math.abs(Math.sin(i*.12+seed))*(.6+.4*r()));}
+ function soundPeaks(assetId,n=PEAKS){
   if(!peaksCache.has(assetId))peaksCache.set(assetId,(async()=>{
    const data=await (await fetcher(fileOf(assetId),{cache:'force-cache'})).arrayBuffer();
    const Context=globalThis.OfflineAudioContext||globalThis.webkitOfflineAudioContext;const audio=await new Context(1,44100,44100).decodeAudioData(data);
@@ -327,12 +328,13 @@ export function createHomeCosmos({fetcher=(...args)=>fetch(...args),openMedia}={
   })().catch(()=>fakePeaks(hash(assetId)%97,n)));
   return peaksCache.get(assetId);
  }
- function waveBars(peaks){return peaks.map((v,i)=>`<rect x="${i*10+2}" y="${(50-v*46).toFixed(1)}" width="6" height="${Math.max(2,v*92).toFixed(1)}" rx="3"/>`).join('');}
+ // Thin flowing lines, the same waveform the rest of the app draws.
+ const waveShape=peaks=>waveformPaths(peaks,1000,100,.9,24).reverse().map(line=>`<path d="${line.d}" style="opacity:${line.alpha}" vector-effect="non-scaling-stroke"/>`).join('');
  // A sound plays in a waveform that lights up as it plays; touch it to jump.
  function playerHtml(assetId,kind,peaks,autoplay){
-  const n=peaks.length;return `<div class="hc-player" data-hc-player style="--hc-acc:${ACCENT[kind]||ACCENT.audio}">
+  return `<div class="hc-player" data-hc-player style="--hc-acc:${ACCENT[kind]||ACCENT.audio}">
    <button type="button" class="hc-play" data-hc-play aria-label="${esc(tr('play'))}"><i></i></button>
-   <div class="hc-wave" data-hc-wave><svg viewBox="0 0 ${n*10} 100" preserveAspectRatio="none">${waveBars(peaks)}</svg><div class="hc-wave-on"><svg viewBox="0 0 ${n*10} 100" preserveAspectRatio="none">${waveBars(peaks)}</svg></div></div>
+   <div class="hc-wave" data-hc-wave><svg viewBox="0 0 1000 100" preserveAspectRatio="none">${waveShape(peaks)}</svg><div class="hc-wave-on"><svg viewBox="0 0 1000 100" preserveAspectRatio="none">${waveShape(peaks)}</svg></div></div>
    <audio src="${esc(fileOf(assetId))}" preload="auto"${autoplay?' autoplay':''}></audio></div>`;
  }
  function wirePlayer(box,assetId){
@@ -340,11 +342,13 @@ export function createHomeCosmos({fetcher=(...args)=>fetch(...args),openMedia}={
   const sync=()=>{player.classList.toggle('is-playing',!audio.paused);player.style.setProperty('--p',((audio.currentTime/(audio.duration||1))*100).toFixed(2)+'%');};
   for(const name of ['play','pause','timeupdate','ended','loadedmetadata'])audio.addEventListener(name,sync);
   // The real shape replaces the stand-in when it is read.
-  void soundPeaks(assetId).then(peaks=>{if(!player.isConnected)return;player.querySelectorAll('.hc-wave svg').forEach(svg=>{svg.setAttribute('viewBox',`0 0 ${peaks.length*10} 100`);svg.innerHTML=waveBars(peaks);});});
+  void soundPeaks(assetId).then(peaks=>{if(!player.isConnected)return;player.querySelectorAll('.hc-wave svg').forEach(svg=>{svg.innerHTML=waveShape(peaks);});});
   return audio;
  }
- function soundPoints(peaks,rect,colour){const pts=[],n=peaks.length,step=rect.w/n;
-  for(let i=0;i<n;i++){const h=Math.max(4,peaks[i]*rect.h),x=rect.x+i*step+step/2;for(let y=rect.y+rect.h/2-h/2;y<=rect.y+rect.h/2+h/2;y+=3)pts.push([x,y,colour]);}return pts;}
+ // Points along the same lines, so the galaxy settles into the waveform.
+ function soundPoints(peaks,rect,colour){const pts=[];
+  for(const line of waveformLines(peaks,rect.w,rect.h,.9,24)){const every=line.scale===1?1:3;
+   line.points.forEach(([x,y],i)=>{if(i%every===0)pts.push([rect.x+x,rect.y+y,colour]);});}return pts;}
  /* ---------- results ---------- */
  const resultLinks=job=>`<div class="hc-links"><button type="button" class="is-pri" data-hc-again="${esc(job.idea||'')}">${esc(tr('again'))}</button><button type="button" data-hc-open="${esc(job.result.assetId)}" data-hc-media="${esc(isSound(job.kind)?'audio':job.kind)}">${esc(tr('openAsset'))}</button></div>`;
  function resultMeta(job){const parts=[`<b>${esc(tr(job.kind||'image'))}</b>`,esc(MODEL_NAMES[job.model]||job.model||'')];

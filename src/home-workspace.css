@@ -161,9 +161,9 @@ body[data-workspace=home] .global-task-status{display:none}
 .hc-wave{position:relative;height:calc(150px*var(--hc-unit));cursor:pointer}
 .hc-card .hc-wave{height:110px}
 .hc-wave svg{position:absolute;inset:0;width:100%;height:100%}
-.hc-wave rect{fill:rgba(var(--a),.24);transition:fill .3s}
+.hc-wave path{fill:none;stroke:rgba(var(--a),.32);stroke-width:1.6px;stroke-linejoin:round;transition:stroke .3s}
 .hc-wave-on{position:absolute;inset:0;clip-path:inset(0 calc(100% - var(--p,0%)) 0 0);transition:clip-path .25s linear}
-.hc-wave-on rect{fill:rgb(var(--a));filter:drop-shadow(0 0 5px rgba(var(--a),.7))}
+.hc-wave-on path{stroke:rgb(var(--a));stroke-width:2px;filter:drop-shadow(0 0 5px rgba(var(--a),.7))}
 .hc-said-line{margin:0;max-width:min(60vw,calc(760px*var(--hc-unit)));text-align:center;color:#ecebe8;font-size:calc(20px*var(--hc-unit));line-height:1.5}
 /* A sound in the sky is drawn on the canvas as a ribbon; this is its hit area. */
 .hc-rib{display:block;width:calc(210px*var(--hc-unit));height:calc(120px*var(--hc-unit))}
