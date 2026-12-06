@@ -917,7 +917,7 @@
     },
     {
       "path": "src/home-workspace.css",
-      "sha256": "43c4394e202c3b862397f99b7231d6c636add7727eb152aed43b0aa11bb93f1d"
+      "sha256": "8da3ffbcc62b258faa3ba77af6da85e51f7ba6302ba562536da3953e5a936f0f"
     },
     {
       "path": "src/home-workspace.js",
@@ -2397,8 +2397,8 @@
     },
     {
       "path": "public/app/styles-13.css",
-      "size": 42662,
-      "sha256": "95bed0af07761c3a769015e994e17a9ed0ad97febc8dd4a9aee2ad369a3851b1"
+      "size": 42663,
+      "sha256": "0e63e91d4c13e61efc2ad6fb2976a4f7b661c53ddf88e9dcb5d616cd1b90e229"
     },
     {
       "path": "public/app/styles-14.css",
