@@ -2127,8 +2127,8 @@
     },
     {
       "path": "backend/director-canvas.mjs",
-      "sha256": "cae3be7f07304f0085d43a61dde5481dfc757aae8c761434b5844b88e218eb44",
-      "size": 551093,
+      "sha256": "334ffdcc24bb90ece37ca306d5fd83c01c42ae85801ce0e8db3191f0c7d8466c",
+      "size": 551954,
       "text": true
     },
     {
@@ -5145,7 +5145,7 @@
     },
     {
       "path": "public/app/app.js",
-      "sha256": "c559084c8ff8de15745d73675d4f6d29548098c52f75d7f0b8c2640f461a78df",
+      "sha256": "911aa0869723f307572a8588baed43d76d142b62b23f664c609d794dfd808bcb",
       "size": 937533,
       "text": false
     },
@@ -5678,9 +5678,9 @@
       "text": false
     },
     {
-      "path": "public/app/chunks/library-canvas-E5ICWCND.js",
-      "sha256": "ca7318fdd2177871c9a5d82ea87cca5c97cc1f521cf4c8f3cf8d2ca7b1a6e9fc",
-      "size": 10963,
+      "path": "public/app/chunks/library-canvas-NL5SPNZY.js",
+      "sha256": "9ef6e4a4d268ffdd59d0557473fc20041b3f1083482a263a2c7a944cdbf0ace4",
+      "size": 22035,
       "text": false
     },
     {
@@ -5733,7 +5733,7 @@
     },
     {
       "path": "public/app/manifest.json",
-      "sha256": "1ddb77aecc47aea7cf27def4f205ca3ac3a9a61cbe3d9ff8249e7bf07dcba737",
+      "sha256": "31beda9aca1864d3c0a6d5b30309242cd779098847b5ad3bc74ca38a008ffd8a",
       "size": 92260,
       "text": false
     },
@@ -12009,14 +12009,14 @@
     },
     {
       "path": "src/library-canvas.css",
-      "sha256": "f49916bcaf4dd491405bfc58d9495ff6a84858b773b13b511583d01c01d4fb66",
-      "size": 6410,
+      "sha256": "3d6cd1afae93c3998180a5dfd13ea8a9f44d94436770c17fc5f8d3e7317a3ba5",
+      "size": 20494,
       "text": true
     },
     {
       "path": "src/library-canvas.js",
-      "sha256": "f31f582b4b5ba73d8b6bc3e7c7934f7ec3258a40bfb349052b704ecb45d5a6ad",
-      "size": 12699,
+      "sha256": "d97a635edd33e31fe226ba34c48609432aaebe2a905c4c34264d0e1475d5dafb",
+      "size": 27770,
       "text": true
     },
     {
@@ -12417,8 +12417,8 @@
     },
     {
       "path": "src/locales/library-canvas.js",
-      "sha256": "1e8bdcbeb997095942427f5215fb159dcfa0e6dc08062159dab2b0650b6f88a3",
-      "size": 2381,
+      "sha256": "0e50ebea03b573a4062f6cc1904381c0c2f078d73fbe475879973a2c213e54c9",
+      "size": 3434,
       "text": true
     },
     {

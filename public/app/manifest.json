@@ -1033,7 +1033,7 @@
     },
     {
       "path": "src/library-canvas.js",
-      "sha256": "f31f582b4b5ba73d8b6bc3e7c7934f7ec3258a40bfb349052b704ecb45d5a6ad"
+      "sha256": "d97a635edd33e31fe226ba34c48609432aaebe2a905c4c34264d0e1475d5dafb"
     },
     {
       "path": "src/library-dock.css",
@@ -1289,7 +1289,7 @@
     },
     {
       "path": "src/locales/library-canvas.js",
-      "sha256": "1e8bdcbeb997095942427f5215fb159dcfa0e6dc08062159dab2b0650b6f88a3"
+      "sha256": "0e50ebea03b573a4062f6cc1904381c0c2f078d73fbe475879973a2c213e54c9"
     },
     {
       "path": "src/locales/models.js",
@@ -1848,7 +1848,7 @@
     {
       "path": "public/app/app.js",
       "size": 937533,
-      "sha256": "c559084c8ff8de15745d73675d4f6d29548098c52f75d7f0b8c2640f461a78df"
+      "sha256": "911aa0869723f307572a8588baed43d76d142b62b23f664c609d794dfd808bcb"
     },
     {
       "path": "public/app/chunks/activity-TCCVG45S.js",
@@ -2291,9 +2291,9 @@
       "sha256": "fa02c50c6d78596d69c0fb8edca74db617e0cef17c7c4a5acd07109d26b8ad03"
     },
     {
-      "path": "public/app/chunks/library-canvas-E5ICWCND.js",
-      "size": 10963,
-      "sha256": "ca7318fdd2177871c9a5d82ea87cca5c97cc1f521cf4c8f3cf8d2ca7b1a6e9fc"
+      "path": "public/app/chunks/library-canvas-NL5SPNZY.js",
+      "size": 22035,
+      "sha256": "9ef6e4a4d268ffdd59d0557473fc20041b3f1083482a263a2c7a944cdbf0ace4"
     },
     {
       "path": "public/app/chunks/NOTICE",
@@ -2635,7 +2635,7 @@
     "/src/edit-video.js": "/public/app/chunks/edit-video-UM22TZEI.js",
     "/src/image-edit-source-picker.js": "/public/app/chunks/image-edit-source-picker-Y2ALUDLI.js",
     "/src/lazy-workspace.js": "/public/app/chunks/lazy-workspace-BMRGO7RC.js",
-    "/src/library-canvas.js": "/public/app/chunks/library-canvas-E5ICWCND.js",
+    "/src/library-canvas.js": "/public/app/chunks/library-canvas-NL5SPNZY.js",
     "/src/panorama-photo-view.js": "/public/app/chunks/panorama-photo-view-VG7GPWAY.js",
     "/src/prompts.js": "/public/app/chunks/prompts-RVB3CINB.js",
     "/src/route-preload.js": "/public/app/route-preload.js",
