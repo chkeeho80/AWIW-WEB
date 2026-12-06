@@ -302,7 +302,8 @@ export function createGallery({mediaType='',icon=()=>'',escapeHtml,toast=()=>{},
   <div class="asset-browse-controls"><div class="gallery-toolbar asset-library-toolbar"><label class="search-field">${icon('search')}<input type="search" data-g-search value="${esc(state.q)}" aria-label="${txt('search')}" placeholder="${txt('search')}" autocomplete="off"></label>${btn(txt('manage'),'manage')}${btn(txt(state.selectionMode?'done':'select'),'selection-mode','',`aria-pressed="${state.selectionMode}"`)}${fixedMediaType==='audio'?'':renderAssetViewSwitch({options:[{value:'small',glyph:'grid-2x2',label:tr('small')},{value:'large',glyph:'image',label:tr('large')}],value:state.view,dataAttribute:'data-value',actionAttributes:'data-g-action="view"',label:tr('viewOptions'),icon,escapeHtml:esc,className:'view-switch'})}</div>
   <div class="gallery-filter-row asset-library-filters">${fixedMediaType?'':`<label><span class="asset-control-label">${txt('mediaType')}</span><select data-g-select="mediaType" aria-label="${txt('mediaType')}">${['all','image','video'].map(v=>option(v,tr({all:'allMedia',image:'onlyImages',video:'onlyVideos'}[v]),state.mediaType)).join('')}</select></label>`}<label><span class="asset-control-label">${txt('formatLabel')}</span><select data-g-select="format" aria-label="${txt('format')}">${option('all',tr('allFormats'),state.format)}${formats.map(v=>option(v,v.toUpperCase(),state.format)).join('')}</select></label><label><span class="asset-control-label">${txt('sortLabel')}</span><select data-g-select="sort" aria-label="${txt('sort')}">${['recent','oldest','name','largest'].map(v=>option(v,tr(v==='name'?((fixedMediaType||state.mediaType)==='audio'?'titleSort':['image','video'].includes(fixedMediaType||state.mediaType)?'filenameSort':'nameSort'):v),state.sort)).join('')}</select></label><button type="button" class="button asset-library-filter-toggle" data-g-action="filters" aria-expanded="${state.filtersOpen}" aria-controls="gallery-advanced-filters">${icon('sliders-horizontal')}<span>${txt('filters')}</span><span class="asset-filter-count" data-g-filter-count ${activeFilterCount()?'':'hidden'}>${activeFilterCount()}</span></button></div>
   </div>${audioTabs()}${filters()}${notice(state.error)}${sourceAttentionNotice()}${selectionBar()}
-  <div class="asset-library-scroll" tabindex="0" role="region" aria-label="${txt('images')}">${!state.items.length?emptyLibrary():`${fixedMediaType==='audio'?audioColumns():''}<div class="gallery-grid ${fixedMediaType==='audio'?'gallery-audio-grid':state.view}">${state.items.map(card).join('')}</div>`}</div>${listFooter()}</section>`;}
+  <div class="asset-library-scroll" tabindex="0" role="region" aria-label="${txt('images')}">${!state.items.length?emptyLibrary():`${fixedMediaType==='audio'?audioColumns():''}<div class="gallery-grid ${fixedMediaType==='audio'?'gallery-audio-grid':state.view}">${state.items.map(card).join('')}</div>`}</div>${toTopButton()}${listFooter()}</section>`;}
+ function toTopButton(){const label=getLocale()==='ko'?'맨 위로':'Back to top';return '<button type="button" class="gallery-to-top" data-g-action="to-top" data-shown="'+topShown+'" aria-label="'+label+'" title="'+label+'"'+(topShown?'':' tabindex="-1" aria-hidden="true"')+'>'+icon('chevron-up')+'<span>'+label+'</span></button>';}
  function studioHeading(){const prefix=fixedMediaType==='video'?'videoStudio':fixedMediaType==='audio'?'audioStudio':'studio';return fixedMediaType?`<header class="studio-gallery-heading"><div><span class="studio-kicker">${txt(prefix+'Kicker')}</span><h1>${txt(prefix+'Title')}</h1></div><p>${txt(prefix+'Description')}</p></header>`:'';}
  function quickCloseButton(){return '<button type="button" class="button gallery-quick-close" data-g-action="quick-close" aria-label="'+txt('close')+'" title="'+txt('close')+'">'+icon('x')+'</button>';}
  function quickPreview(){
@@ -660,7 +661,24 @@ export function createGallery({mediaType='',icon=()=>'',escapeHtml,toast=()=>{},
   template.innerHTML=listFooter();const nextFooter=template.content.firstElementChild;if(nextFooter)footer.replaceWith(nextFooter);
   workspaceMarkup=workspace();redrawBackground({list:false});return true;
  }
- function stripScroll(event){if(event.target?.matches?.('.asset-library-scroll'))autoMore();}
+ function stripScroll(event){if(event.target?.matches?.('.asset-library-scroll')){autoMore();syncToTop(event.target);}}
+ // Back to top: shows once the list is well past its first screens.
+ let topShown=false;
+ function syncToTop(scroller){
+  const shown=!scroller.closest('.gallery-browser[data-gallery-docked=true]')&&scroller.scrollTop>scroller.clientHeight*1.5;
+  if(shown===topShown)return;topShown=shown;
+  const button=root?.querySelector('.gallery-main .gallery-to-top');if(!button)return;
+  button.dataset.shown=String(shown);if(shown){button.removeAttribute('tabindex');button.removeAttribute('aria-hidden');}else{button.setAttribute('tabindex','-1');button.setAttribute('aria-hidden','true');}
+ }
+ function toTop(){
+  const scroller=root?.querySelector('.gallery-main .asset-library-scroll');if(!scroller)return;
+  // Follows the app's own motion setting. A long way down jumps to two screens
+  // from the top first, then glides the rest and settles.
+  if(document.documentElement.dataset.motion==='reduced'){scroller.scrollTop=0;return;}
+  const start=Math.min(scroller.scrollTop,scroller.clientHeight*2),began=performance.now(),duration=520;scroller.scrollTop=start;
+  const step=now=>{const t=Math.min(1,(now-began)/duration);scroller.scrollTop=start*Math.pow(1-t,3);if(t<1)requestAnimationFrame(step);};
+  requestAnimationFrame(step);
+ }
  let stripLoading=false;
  function redraw(){
   if(!root)return;const browser=root.querySelector('.gallery-browser');if(browser)browser.dataset.galleryQuickOpen=String(state.quickOpen);const listStatus=root.querySelector('[data-g-list-status]');if(listStatus)state.listStatusOpen=listStatus.open;if(state.manage&&!state.issuesOpen&&patchManageDialog()){redrawBackground();return;}const restoreFocus=retainFocus();
@@ -969,6 +987,7 @@ export function createGallery({mediaType='',icon=()=>'',escapeHtml,toast=()=>{},
   if(action==='view'){state.view=value;redraw();}
   if(action==='filters'){state.filtersOpen=!state.filtersOpen;redraw();}
   if(action==='clear-filters'){for(const key of filterKeys){state[key]='';const input=root?.querySelector('[data-g-select="'+key+'"]');if(input)input.value='';}const clear=root?.querySelector('[data-g-action="clear-filters"]');if(clear)clear.disabled=true;updateFilterCount();filter();}
+  if(action==='to-top')toTop();
   if(action==='retry'||action==='more')await refresh(action==='more');
   if(action==='delete-asset'&&state.detail?.availability==='available'){assetDelete.open({...state.detail,kind:'image'});return;}
   if(action==='remove-record'&&!state.detailLoading&&state.detail?.id===state.selected&&state.detail.availability==='missing'){assetRecordRemoval.open(state.detail);return;}
