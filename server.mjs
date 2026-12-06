@@ -32,6 +32,7 @@ import { createModelRoleOverrides } from './backend/model-role-overrides.mjs';
 import { browseDirectories } from './backend/directories.mjs';
 import { discoverAssetFolders, inspectAssetFolder } from './backend/asset-folder-discovery.mjs';
 import { createOnboarding } from './backend/onboarding.mjs';
+import { createFirstPicture } from './backend/first-picture.mjs';
 import { createAiBrain } from './backend/ai-brain.mjs';
 import { createNativeFolderPicker } from './backend/native-folder-picker.mjs';
 import { registerSourceBatch } from './backend/source-registration.mjs';
@@ -626,6 +627,8 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
         reasoning:{[provider]:defaults.reasoning?.[provider]},permissions:{mode:'read',web:false,commands:[],mcpTools:[],allowedDirectories:[]}}})).text;},
     localRuntime:promptAi.runtime||null,
   });
+  const firstPicture=createFirstPicture({ask:input=>aiBrain.ask(input),listEnvironments:()=>comfy.listEnvironments(),modelHub:modelHub.operations,
+    comfyRequest:async(method,path,body={})=>{const result=await comfy.handle({method,path,query:new URLSearchParams(),body});if(!result||result.status>=400)throw failure(result?.status||502,result?.data?.error?.message||'The image request failed.');return result.data;}});
   const onboarding=createOnboarding({dataDir:resolve(dataDir),appRoot:resolve(appRoot),listModelSources:()=>library.listSources(),listImageSources:()=>gallery.listSources()});
   const aiConnections=await start('aiConnections',createAiConnections,{dataDir:resolve(dataDir),appRoot,getBaseUrl:()=>{
     const address=server.address();
@@ -895,6 +898,11 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
           send(request,response,200,await browseDirectories(url.searchParams.get('path')||''));return;
         }
         if(pathname==='/api/ai/brain'){send(request,response,200,await aiBrain.handle(method,pathname,url.searchParams));return;}
+        if(pathname==='/api/first-picture'||pathname.startsWith('/api/first-picture/')){
+          const result=await firstPicture.handle(method,pathname,body);
+          if(result===undefined)throw failure(404,'Not found');
+          send(request,response,200,result);return;
+        }
         if(pathname==='/api/onboarding'||pathname.startsWith('/api/onboarding/')){
           const result=await onboarding.handle(method,pathname,body);
           if(result===undefined)throw failure(405,'Method not allowed');

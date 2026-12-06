@@ -3056,6 +3056,12 @@
       "text": true
     },
     {
+      "path": "backend/first-picture.mjs",
+      "sha256": "a85dab2e190fddda3fbac21aed28a6d17d397dc3bb405c6c655b23ef931e81df",
+      "size": 10177,
+      "text": true
+    },
+    {
       "path": "backend/gallery-audio.mjs",
       "sha256": "c8fff7f0788dd5df0f4ac23aff777bf52db251c1cb5344d7cd73b30021ca520f",
       "size": 8119,

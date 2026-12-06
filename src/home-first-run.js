@@ -38,6 +38,18 @@ registerMessages('homeFirstRun', {
   aiPrepare:'Download the small AI ({gb} GB)', aiPrepareToo:'Also download the small AI ({gb} GB)', aiWithout:'Go on without AI', a_aiPaid:'{name} first · {n} connected', a_aiNone:'No AI', aiRun:'Preparing small AI', aiDone:'Small AI ready',
   a_aiLocal:'Small AI downloading', a_aiReady:'Small AI ready',
   setupDone:'The basics are set.',
+  q_pic:'First picture', q_model:'Model', picQ:'What would you like to make?', picSub:'Describe a scene in a sentence or two. {name} writes the prompt and picks a model that suits it.',
+  picSubNone:'Describe a scene in a sentence or two. Without an AI, the default model draws your words as they are.',
+  picField:'The picture you want', picAsk:'Let the AI pick', picNext:'Next', picIdea1:'A man drinking coffee by a sunny window in the morning', picIdea2:'A rainy night alley glowing with neon', picIdea3:'An old movie poster that reads "AWIW"',
+  picThinking:'{name} · writing the prompt and picking a model…', picPicked:'This is how I would draw it.', picPickedNone:'The default model draws it.',
+  picRec:'Recommended', picHave:'On this PC', picNeed:'About {gb} GB download', picUnknown:'Not checked',
+  descZit:'Fast (8 steps). Photoreal people and everyday scenes.', descKrea:'Stylised looks, mood and cinematic light.', descMoss:'Lettering in the picture, posters and designed layouts.',
+  licFree:'Commercial use OK · Apache 2.0', licKrea:'Commercial use only under $1M yearly revenue',
+  picPrompt:'Prompt', shape_square:'Square', shape_portrait:'Portrait', shape_landscape:'Landscape', picDraw:'Draw it', picDrawDl:'Download and draw ({gb} GB)',
+  picDl:'Downloading {model}', picGen:'Drawing', picLoad:'the model loads first, which can take a minute or two', picSave:'Saving to Assets', picLeave:'Go Home without waiting', picBg:'It keeps going in the background and saves to Assets when done.',
+  picDone:'Your first picture is here. It is saved in Assets.', picOpen:'See it in Assets', picFail:'The picture could not be made: {message}',
+  picNoEngine:'The first picture needs the drawing engine.', picEngineWait:'It is being prepared now. This step goes on by itself once it is ready.', picEngineLater:'Prepare the engine later from the ComfyUI menu and make pictures from Create.',
+  a_picLeft:'Making in the background', a_picDone:'Saved',
  },
  ko: {
   hello:'어서 오세요.', bringQ:'이미 가진 것부터 데려올까요?',
@@ -73,12 +85,24 @@ registerMessages('homeFirstRun', {
   aiPrepare:'작은 AI 내려받기 ({gb}GB)', aiPrepareToo:'작은 AI도 내려받기 ({gb}GB)', aiWithout:'AI 없이 할게요', a_aiPaid:'{name} 먼저 · {n}개 연결', a_aiNone:'AI 없음', aiRun:'작은 AI 준비 중', aiDone:'작은 AI 준비됨',
   a_aiLocal:'작은 AI 내려받는 중', a_aiReady:'작은 AI 준비됨',
   setupDone:'기본 준비를 마쳤어요.',
+  q_pic:'첫 그림', q_model:'모델', picQ:'무엇을 만들어 보고 싶으세요?', picSub:'떠오르는 장면을 한두 문장으로 적어 주세요. {name}가 프롬프트를 쓰고 어울리는 모델을 골라요.',
+  picSubNone:'떠오르는 장면을 한두 문장으로 적어 주세요. 도와줄 AI가 없어서 적은 문장 그대로 기본 모델이 그려요.',
+  picField:'만들고 싶은 그림', picAsk:'AI에게 맡기기', picNext:'다음으로', picIdea1:'아침 햇살이 드는 창가에서 커피를 마시는 남자', picIdea2:'비 내리는 밤, 네온이 번지는 골목', picIdea3:'"AWIW"라고 적힌 오래된 영화 포스터',
+  picThinking:'{name} · 프롬프트를 쓰고 모델을 고르는 중…', picPicked:'이렇게 그려 볼게요.', picPickedNone:'기본 모델로 그려 볼게요.',
+  picRec:'추천', picHave:'이 PC에 있음', picNeed:'약 {gb}GB 내려받기', picUnknown:'확인 못 함',
+  descZit:'빠르게(8단계) 그리는 사실적인 인물과 일상 장면', descKrea:'스타일과 분위기가 있는 그림, 영화 같은 빛', descMoss:'그림 속 글자, 포스터, 짜임새 있는 구성',
+  licFree:'상업 이용 가능 · Apache 2.0', licKrea:'상업 이용은 연 매출 100만 달러 미만만',
+  picPrompt:'프롬프트', shape_square:'정사각형', shape_portrait:'세로', shape_landscape:'가로', picDraw:'그리기', picDrawDl:'내려받고 그리기 ({gb}GB)',
+  picDl:'{model} 내려받는 중', picGen:'그리는 중', picLoad:'모델을 처음 불러올 때는 1~2분쯤 걸려요', picSave:'자산에 저장하는 중', picLeave:'기다리지 않고 홈으로', picBg:'뒤에서 계속 만들고, 끝나면 자산에 저장해요.',
+  picDone:'첫 그림이 나왔어요. 자산에 저장해 뒀어요.', picOpen:'자산에서 보기', picFail:'그림을 만들지 못했어요: {message}',
+  picNoEngine:'첫 그림은 그림 그릴 엔진이 있어야 만들 수 있어요.', picEngineWait:'지금 준비하고 있어요. 준비되면 이 단계가 저절로 이어져요.', picEngineLater:'엔진은 나중에 ComfyUI 메뉴에서 준비하고, 그림은 만들기에서 그릴 수 있어요.',
+  a_picLeft:'뒤에서 만드는 중', a_picDone:'저장됨',
  },
 });
 const tr=(key,vars)=>t('homeFirstRun.'+key,vars);
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const gb=bytes=>(Number(bytes||0)/1e9).toLocaleString(getLocale()==='ko'?'ko-KR':'en-US',{maximumFractionDigits:1});
-const STEPS=['assets','engine','civitai','ai'];
+const STEPS=['assets','engine','civitai','ai','picture'];
 const num=value=>Number(value||0).toLocaleString(getLocale()==='ko'?'ko-KR':'en-US');
 class Stop extends Error {}
 
@@ -321,6 +345,123 @@ export function createHomeFirstRun({fetcher=(...args)=>fetch(...args),onDone=()=
   await settle(tr('q_ai'),answer,token);
  }
 
+ // ---- first picture ----
+ const ACTIVE_PIC=['downloading','generating','saving'];
+ // Waits for the engine while it is being prepared; "later" ends the step.
+ async function waitEngine(token){
+  await say(tr('picNoEngine'),'mid',token);
+  const preparing=['queued','running'].includes(live.engine?.status)||['queued','running'].includes((await api('/api/comfy/environments').catch(()=>null))?.builtin?.status);guard(token);
+  if(!preparing){sub(tr('picEngineLater'));await choose([['next',tr('goOn'),'pri']],token);await settle(tr('q_pic'),tr('a_later'),token);return null;}
+  sub(tr('picEngineWait'));live.watchEngine=true;startPolling();
+  let left=false;const later=choose([['later',tr('later'),'ghost']],token).then(()=>{left=true;}).catch(()=>{});
+  for(;;){
+   await sleep(3000,token);if(left){await settle(tr('q_pic'),tr('a_later'),token);return null;}
+   const state=await api('/api/first-picture').catch(()=>null);guard(token);
+   if(state?.environment){now.innerHTML='';void later;return state;}
+  }
+ }
+ function ideaForm(token,brain){
+  return new Promise((ok,no)=>{
+   const form=document.createElement('form');form.className='hfr-key hfr-idea';form.noValidate=true;
+   const ideas=['picIdea1','picIdea2','picIdea3'].map(key=>tr(key));
+   form.innerHTML=`<label class="hfr-field"><span>${esc(tr('picField'))}</span><textarea name="idea" rows="2" maxlength="600"></textarea></label>
+    <div class="hfr-chips">${ideas.map(text=>`<button type="button" class="hfr-chip" data-hfr-idea="${esc(text)}">${esc(text)}</button>`).join('')}</div>
+    <div class="hfr-acts"><button type="submit" class="hfr-btn pri">${esc(tr(brain.kind==='none'?'picNext':'picAsk'))}</button><button type="button" class="hfr-btn ghost" data-hfr-k="later">${esc(tr('later'))}</button></div><p class="hfr-note" role="status"></p>`;
+   const input=form.querySelector('textarea'),note=form.querySelector('.hfr-note');
+   form.addEventListener('click',event=>{const chip=event.target.closest('[data-hfr-idea]');if(!chip)return;input.value=chip.dataset.hfrIdea;input.focus();});
+   input.addEventListener('keydown',event=>{if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();form.requestSubmit();}});
+   form.addEventListener('submit',event=>{event.preventDefault();if(token!==run)return no(new Stop());const value=input.value.trim();if(!value){note.textContent=tr('picField');input.focus();return;}ok({key:'go',value,form,note});});
+   form.querySelector('[data-hfr-k=later]').addEventListener('click',()=>{if(token!==run)return no(new Stop());ok({key:'later',form});});
+   now.appendChild(form);input.focus({preventScroll:true});
+  });
+ }
+ function modelCard(item,picked){
+  const have=item.owned===true,tag=have?tr('picHave'):item.owned===false?tr('picNeed',{gb:gb(item.missingBytes)}):tr('picUnknown');
+  return `<button type="button" class="hfr-card ${item.id===picked?'is-on':''}" data-hfr-model="${esc(item.id)}" aria-pressed="${item.id===picked}"><svg aria-hidden="true"><rect/></svg>
+   <span class="hfr-card-k"><span>${esc(item.id===picked?tr('picRec'):'')}</span><span class="hfr-check">✓</span></span><strong>${esc(item.name)}</strong><span class="hfr-desc">${esc(tr({'z-image-turbo':'descZit',krea2:'descKrea','moss-image':'descMoss'}[item.id]||'descZit'))}</span>
+   <span class="hfr-tags"><span class="hfr-tag ${have?'is-ok':''}">${esc(tag)}</span><span class="hfr-tag">${esc(tr(item.license==='krea-community'?'licKrea':'licFree'))}</span></span></button>`;
+ }
+ async function picture(token){
+  let state=await api('/api/first-picture').catch(()=>null);guard(token);
+  if(state?.job&&ACTIVE_PIC.includes(state.job.status))return watchPicture(token,state.job,state.items||[]);
+  if(!state?.environment){state=await waitEngine(token);if(!state)return;}
+  const brain=await api('/api/ai/brain').catch(()=>({kind:'none'}));guard(token);
+  await say(tr('picQ'),'mid',token);
+  sub(brain.kind==='none'?tr('picSubNone'):tr('picSub',{name:brain.kind==='paid'?brain.name:tr('aiSmall')}));
+  let suggestion=null,idea='';
+  for(;;){
+   const answer=await ideaForm(token,brain);
+   if(answer.key==='later'){answer.form.remove();await settle(tr('q_pic'),tr('a_later'),token);return;}
+   const {form,note,value}=answer;form.classList.add('is-busy');for(const node of form.querySelectorAll('button,textarea'))node.disabled=true;
+   note.textContent=brain.kind==='none'?'':tr('picThinking',{name:brain.kind==='paid'?brain.name:tr('aiSmall')});
+   try{suggestion=await api('/api/first-picture/suggest',{method:'POST',body:{idea:value,language:getLocale()==='ko'?'ko':'en'}});guard(token);idea=value;form.remove();break;}
+   catch(error){if(error instanceof Stop)throw error;form.remove();sub(tr('error',{message:error.message}));}
+  }
+  await settle(tr('q_pic'),idea,token);
+  const items=suggestion.items||state.items||[];
+  let picked=suggestion.model,shape=suggestion.shape||'square';
+  await say(tr(suggestion.brain?.kind==='none'?'picPickedNone':'picPicked'),'mid',token);
+  if(suggestion.reason)sub(suggestion.reason);
+  const box=document.createElement('div');box.className='hfr-cards';now.appendChild(box);
+  const paint=()=>{box.innerHTML=items.map(item=>modelCard(item,picked)).join('');};paint();
+  const editor=document.createElement('div');editor.className='hfr-key hfr-prompt';
+  editor.innerHTML=`<label class="hfr-field"><span>${esc(tr('picPrompt'))}</span><textarea rows="4" maxlength="4000"></textarea></label>
+   <div class="hfr-shapes" role="group">${['square','portrait','landscape'].map(key=>`<button type="button" class="hfr-chip" data-hfr-shape="${key}" aria-pressed="${key===shape}">${esc(tr('shape_'+key))}</button>`).join('')}</div>`;
+  const prompt=editor.querySelector('textarea');prompt.value=suggestion.prompt||idea;now.appendChild(editor);
+  editor.addEventListener('click',event=>{const node=event.target.closest('[data-hfr-shape]');if(!node)return;shape=node.dataset.hfrShape;for(const other of editor.querySelectorAll('[data-hfr-shape]'))other.setAttribute('aria-pressed',String(other===node));});
+  let actions=null;
+  const drawLabel=()=>{const item=items.find(row=>row.id===picked);return item?.owned===false?tr('picDrawDl',{gb:gb(item.missingBytes)}):tr('picDraw');};
+  box.addEventListener('click',event=>{const node=event.target.closest('[data-hfr-model]');if(!node)return;picked=node.dataset.hfrModel;paint();const button=actions?.querySelector('[data-hfr-k=draw]');if(button)button.textContent=drawLabel();});
+  for(;;){
+   const pending=choose([['draw',drawLabel(),'pri'],['later',tr('later'),'ghost']],token);
+   actions=now.querySelector('.hfr-acts:last-child');
+   const choice=await pending;
+   if(choice.key==='later'){await settle(tr('q_pic'),tr('a_later'),token);return;}
+   const text=prompt.value.trim();if(!text){prompt.focus();continue;}
+   try{
+    const job=await api('/api/first-picture/create',{method:'POST',body:{model:picked,prompt:text,shape}});guard(token);
+    await settle(tr('q_model'),items.find(row=>row.id===picked)?.name||picked,token);
+    return watchPicture(token,job,items);
+   }catch(error){if(error instanceof Stop)throw error;sub(tr('error',{message:error.message}));}
+  }
+ }
+ // Shows download, drawing and saving as they happen; leaving keeps the job going.
+ async function watchPicture(token,job,items){
+  const name=items.find(row=>row.id===job.model)?.name||job.model;
+  const bar=document.createElement('div');bar.className='hfr-prog';bar.innerHTML='<span class="hfr-prog-t"></span><i><b></b></i>';now.appendChild(bar);
+  const label=bar.querySelector('.hfr-prog-t'),fill=bar.querySelector('b');
+  let left=false;const leave=choose([['leave',tr('picLeave'),'ghost']],token).then(()=>{left=true;}).catch(()=>{});void leave;
+  const paint=current=>{
+   const d=current.download||{},p=current.progress||{};
+   if(current.status==='downloading'){const pct=d.totalBytes?Math.min(100,d.completedBytes/d.totalBytes*100):0;label.textContent=`${tr('picDl',{model:name})} · ${gb(d.completedBytes)} / ${gb(d.totalBytes)}GB`;fill.style.width=pct+'%';}
+   else if(current.status==='generating'){const pct=Number(p.percent||0);label.textContent=pct?`${tr('picGen')} · ${Math.round(pct)}%`:`${tr('picGen')} · ${tr('picLoad')}`;fill.style.width=pct+'%';}
+   else if(current.status==='saving'){label.textContent=tr('picSave');fill.style.width='100%';}
+   bar.classList.toggle('is-wait',current.status==='generating'&&!Number(p.percent||0));
+  };
+  paint(job);
+  for(;;){
+   if(left){now.innerHTML='';sub(tr('picBg'));await settle(tr('q_pic'),tr('a_picLeft'),token);return;}
+   await sleep(1000,token);
+   const current=(await api('/api/first-picture/job').catch(()=>null))?.job;guard(token);
+   if(!current)continue;
+   paint(current);
+   if(current.status==='complete'){
+    now.innerHTML='';
+    const figure=document.createElement('figure');figure.className='hfr-pic';
+    figure.innerHTML=`<img alt="" src="${esc(current.image?.url||'')}">${current.image?.assetUrl?`<figcaption><a href="${esc(current.image.assetUrl)}">${esc(tr('picOpen'))}</a></figcaption>`:''}`;
+    now.appendChild(figure);
+    await say(tr('picDone'),'mid',token);return 'shown';
+   }
+   if(['failed','stopped'].includes(current.status)){
+    now.innerHTML='';await say(tr('picFail',{message:current.error||current.status}),'mid',token);
+    const next=await choose([['retry',tr('retry'),'pri'],['later',tr('later'),'ghost']],token);
+    await settle(tr('q_pic'),next.key==='later'?tr('a_later'):'',token);
+    if(next.key==='retry')return picture(token);
+    return;
+   }
+  }
+ }
+
  function fly(wrap,target,label){
   const chip=document.createElement('span');chip.className='hfr-fly';chip.textContent=label;
   const side=Math.random()<.5,box=wrap.getBoundingClientRect();
@@ -345,6 +486,7 @@ export function createHomeFirstRun({fetcher=(...args)=>fetch(...args),onDone=()=
    if(done<1){await engine(token);await mark('engine');}
    if(done<2){await civitaiKey(token);await mark('civitai');}
    if(done<3){await partner(token);await mark('ai');}
+   if(done<4){await picture(token);await mark('picture');}
    await finish(token,'finished');
   }catch(error){
    if(error instanceof Stop)return;
