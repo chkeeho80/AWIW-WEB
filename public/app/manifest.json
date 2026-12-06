@@ -889,7 +889,7 @@
     },
     {
       "path": "src/gallery.js",
-      "sha256": "bc6d9b7072442838059aca48c5c21de0fa74fc21c5fabad0b0c6e110e4c00497"
+      "sha256": "758eb4adb4e8d765be29b2ea2f5d43d668f916bdf4178ac70fa67c9d39a67f62"
     },
     {
       "path": "src/global-task-status.css",
@@ -1037,7 +1037,7 @@
     },
     {
       "path": "src/library-dock.css",
-      "sha256": "ef8cab1e3e4877a6c44c04a0cb9256e8d1d10e0d63846e96ef270731ee8a111e"
+      "sha256": "afbb1a0d9374ea35bfe73b8cfe758b329be0c393d266b1ceda3580f19e5ca5a8"
     },
     {
       "path": "src/library-navigation.js",
@@ -1045,7 +1045,7 @@
     },
     {
       "path": "src/library-v2.css",
-      "sha256": "3829b52ce80f53bfed07af2c85a250db4b611d2e8bac01a40100b347415c752c"
+      "sha256": "68d02308d728a7b6f3fd9f0e585817f5fe262f2e73fe82a63d9dd1b56562bd3e"
     },
     {
       "path": "src/locales/ai-influencer-chat.js",
@@ -1843,8 +1843,8 @@
   "outputs": [
     {
       "path": "public/app/app.js",
-      "size": 930909,
-      "sha256": "a68ae9d25b81492b0f63c7b3e26fc8fcf13d2f0b655cb7f8d28b7d220425247e"
+      "size": 932296,
+      "sha256": "a6758f595a6a95c2039d19501681ac30c36cb07e9817a243e36f3c69f64670c0"
     },
     {
       "path": "public/app/chunks/activity-TCCVG45S.js",
@@ -2408,8 +2408,8 @@
     },
     {
       "path": "public/app/styles-14.css",
-      "size": 177860,
-      "sha256": "7364eb6b356d1c6b10bfac426f45739a0526b509c48420ef51f18551187cfa50"
+      "size": 190636,
+      "sha256": "add489682b17778ac2cda74528796a86fc8b1033d22b4ea22e1f2fe2f20344c4"
     },
     {
       "path": "public/app/styles-15.css",
