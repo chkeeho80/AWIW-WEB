@@ -32,6 +32,7 @@ import { createModelRoleOverrides } from './backend/model-role-overrides.mjs';
 import { browseDirectories } from './backend/directories.mjs';
 import { discoverAssetFolders, inspectAssetFolder } from './backend/asset-folder-discovery.mjs';
 import { createOnboarding } from './backend/onboarding.mjs';
+import { createAiBrain } from './backend/ai-brain.mjs';
 import { createNativeFolderPicker } from './backend/native-folder-picker.mjs';
 import { registerSourceBatch } from './backend/source-registration.mjs';
 import { createCivitaiService } from './backend/civitai.mjs';
@@ -616,6 +617,15 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
     getContentRatings:()=>civitai.contentRatings(),getMediaEnabled:()=>civitai.settings().mediaEnabled});
   civitai.setSettingsEffects({onCredentialsChanged:()=>{curateImagePreview.invalidate();return curate.resetProviderCache();},onContentRatingsChanged:()=>{curateImagePreview.invalidate();return curate.invalidateContentRatings();}});
   const settings=await start('settings',createSettingsService,{civitai,components});
+  // App features ask the AI picker: a signed-in paid AI first, else the small local AI.
+  const aiBrain=createAiBrain({
+    providerHealth:async force=>{const store=await synavique.directorConversationStore(),defaults=store.getDefaults();return synavique.health(force,defaults.commands,defaults.projectPath||resolve(appRoot));},
+    runPaid:async({provider,prompt,signal})=>{const [{runProvider},store,{mkdir}]=await Promise.all([import('./backend/synavique-providers.mjs'),synavique.directorConversationStore(),import('node:fs/promises')]);
+      const defaults=store.getDefaults(),cwd=resolve(dataDir,'ai-brain');await mkdir(cwd,{recursive:true});
+      return (await runProvider({provider,cwd,prompt,signal,readOnly:true,freshSession:true,sessionId:null,settings:{projectPath:cwd,commands:defaults.commands,models:{[provider]:defaults.models?.[provider]},
+        reasoning:{[provider]:defaults.reasoning?.[provider]},permissions:{mode:'read',web:false,commands:[],mcpTools:[],allowedDirectories:[]}}})).text;},
+    localRuntime:promptAi.runtime||null,
+  });
   const onboarding=createOnboarding({dataDir:resolve(dataDir),appRoot:resolve(appRoot),listModelSources:()=>library.listSources(),listImageSources:()=>gallery.listSources()});
   const aiConnections=await start('aiConnections',createAiConnections,{dataDir:resolve(dataDir),appRoot,getBaseUrl:()=>{
     const address=server.address();
@@ -884,6 +894,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
         if(pathname==='/api/directories'&&method==='GET'){
           send(request,response,200,await browseDirectories(url.searchParams.get('path')||''));return;
         }
+        if(pathname==='/api/ai/brain'){send(request,response,200,await aiBrain.handle(method,pathname,url.searchParams));return;}
         if(pathname==='/api/onboarding'||pathname.startsWith('/api/onboarding/')){
           const result=await onboarding.handle(method,pathname,body);
           if(result===undefined)throw failure(405,'Method not allowed');

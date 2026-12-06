@@ -909,7 +909,7 @@
     },
     {
       "path": "src/home-first-run.js",
-      "sha256": "5897b97695934b9ffc0785f81ee8845d8e26e9d1c9a6badde753eee39b1f42da"
+      "sha256": "5d0f770c35ac524b19c9e6553d2578dd58129d55dc367d9d4ef53a0f76da69db"
     },
     {
       "path": "src/home-readiness.js",
@@ -1827,8 +1827,8 @@
   "outputs": [
     {
       "path": "public/app/app.js",
-      "size": 856228,
-      "sha256": "2ee49d574c11e46e1749ede32a683fc7de1a76e95e32ae23737909a01065d4c3"
+      "size": 856375,
+      "sha256": "6fbb3a1f8c82f6ccff87d8eb6bfcd46199dc34cd3eab0459da689e34d74c3a67"
     },
     {
       "path": "public/app/chunks/activity-TCCVG45S.js",

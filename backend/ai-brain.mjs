@@ -1,0 +1,75 @@
+import { validateLocalAiOutput } from './local-ai-runtime.mjs';
+
+// Picks the AI that answers app features. A paid AI signed in on this PC
+// answers first (Claude, then Codex, then the others); without one, the small
+// AI on this PC answers; with neither, features that need AI say so.
+export const BRAIN_ORDER = Object.freeze(['claude', 'codex', 'grok', 'gemini']);
+const NAMES = { claude: 'Claude', codex: 'Codex', grok: 'Grok', gemini: 'Gemini' };
+const fail = (statusCode, message, code) => Object.assign(new Error(message), { statusCode, code });
+
+// A paid answer is text; the JSON object in it is read and held to the schema.
+export function readJsonAnswer(text, schema) {
+  const source = String(text || '');
+  const fenced = source.match(/```(?:json)?\s*([\s\S]*?)```/i)?.[1];
+  const candidates = [fenced, source].filter(Boolean);
+  for (const candidate of candidates) {
+    const start = candidate.indexOf('{'), end = candidate.lastIndexOf('}');
+    if (start < 0 || end <= start) continue;
+    let value; try { value = JSON.parse(candidate.slice(start, end + 1)); } catch { continue; }
+    validateLocalAiOutput(value, schema);
+    return value;
+  }
+  throw fail(422, 'The AI answer had no readable result.', 'invalid-ai-output');
+}
+
+export function createAiBrain({ providerHealth, runPaid, localRuntime }) {
+  async function local() {
+    let status = null;
+    try { status = localRuntime ? await localRuntime.status() : null; } catch { status = null; }
+    if (!status) return { supported: false, ready: false, modelId: null, missingBytes: 0, preparing: false };
+    const selected = (status.models || []).filter(model => model.selected);
+    const installed = selected.filter(model => model.installed);
+    // The larger text model writes better; any installed selected model will do.
+    const modelId = (installed.find(model => model.id === 'qwen3-8b') || installed[0])?.id || null;
+    const missingBytes = selected.filter(model => !model.installed).reduce((n, model) => n + Number(model.bytes || 0), 0)
+      + (status.runtime?.installed ? 0 : Number(status.runtime?.bytes || 0));
+    return { supported: status.supported !== false && status.status !== 'unsupported', ready: status.ready === true && !!modelId,
+      modelId, missingBytes, preparing: status.status === 'preparing' || status.preparation?.status === 'running' };
+  }
+  async function choose({ force = false } = {}) {
+    let providers = [];
+    try { providers = (await providerHealth(force))?.providers || []; } catch { providers = []; }
+    const signedIn = new Set(providers.filter(item => item.installed && item.authenticated).map(item => item.id));
+    const connected = BRAIN_ORDER.filter(id => signedIn.has(id));
+    const onPc = await local();
+    if (connected.length) return { kind: 'paid', provider: connected[0], name: NAMES[connected[0]], connected, local: onPc };
+    if (onPc.ready) return { kind: 'local', modelId: onPc.modelId, name: 'local', connected, local: onPc };
+    return { kind: 'none', connected, local: onPc };
+  }
+  // One question with a JSON answer, from whichever AI choose() picks.
+  async function ask({ system, prompt, schema, maxTokens = 1600, signal } = {}) {
+    if (typeof system !== 'string' || typeof prompt !== 'string' || !prompt.trim()) throw fail(400, 'Ask the AI with a system text and a prompt.', 'invalid-ai-request');
+    if (!schema || typeof schema !== 'object') throw fail(400, 'Give the answer schema.', 'invalid-ai-request');
+    const brain = await choose();
+    if (brain.kind === 'paid') {
+      const text = await runPaid({ provider: brain.provider, signal,
+        prompt: `${system}\n\nAnswer with one JSON object only, matching this JSON schema:\n${JSON.stringify(schema)}\n\n${prompt}` });
+      return { brain: publicBrain(brain), data: readJsonAnswer(text, schema) };
+    }
+    if (brain.kind === 'local') {
+      const data = await localRuntime.generate({ modelId: brain.modelId, schema, maxTokens, signal,
+        messages: [{ role: 'system', content: system }, { role: 'user', content: prompt }] });
+      return { brain: publicBrain(brain), data };
+    }
+    throw fail(409, 'No AI is available: sign in to a paid AI on this PC or prepare the small local AI.', 'no-ai');
+  }
+  const publicBrain = brain => ({ kind: brain.kind, ...(brain.provider ? { provider: brain.provider } : {}), ...(brain.modelId ? { modelId: brain.modelId } : {}),
+    ...(brain.name ? { name: brain.name } : {}), connected: brain.connected, local: brain.local });
+  async function handle(method, pathname, query) {
+    if (pathname !== '/api/ai/brain') return undefined;
+    if (method !== 'GET') throw fail(405, 'Read the AI choice with GET.', 'method');
+    const refresh = (query instanceof URLSearchParams ? query.get('refresh') : query?.refresh) === '1';
+    return publicBrain(await choose({ force: refresh }));
+  }
+  return { choose, ask, handle };
+}

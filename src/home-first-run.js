@@ -31,10 +31,11 @@ registerMessages('homeFirstRun', {
   keyBad:'Civitai did not accept this key. Copy it again and paste it here.', keyUnreached:'Saved. Civitai could not be reached now, so the key is checked later.', keyEmpty:'Paste the key first.',
   keySavedBad:'The saved key was not accepted. Paste a new one?', keyEnv:'The key comes from an environment variable, so change it there.',
   a_keyOk:'Accepted', a_keySaved:'Saved, check later',
-  q_ai:'AI partner', aiQ:'Writing and planning happen with the AIs in Synavique.', aiQNone:'No AI is connected for writing and planning yet.', aiSub:'In Synavique you talk with these AIs to polish prompts and plan scenes. Which one answers can be changed there.', aiLocalSub:'The small AI on this PC polishes prompts in Create › Prompt.',
-  aiLinked:'Subscription AI · connected', aiLocal:'On this PC', aiLocalReady:'Ready', aiLocalNeed:'About {gb} GB download', aiLocalBusy:'Downloading', aiLocalNo:'Not available on this PC',
-  aiNoLinked:'Subscription AIs like Codex or Claude join on their own once installed and signed in on this PC.',
-  aiPrepare:'Download the small AI ({gb} GB)', aiPrepareToo:'Also download the small AI ({gb} GB)', a_aiCount:'Synavique · {n} connected', a_aiNone:'No AI connected', aiRun:'Preparing small AI', aiDone:'Small AI ready',
+  q_ai:'AI partner', aiQ:'A paid AI connected on this PC will help.', aiSub:'It polishes prompts, plans scenes and suggests models. With several, Claude answers first, then Codex, then the rest.',
+  aiQLocal:'The small AI on this PC will help.', aiLocalSub:'If you sign in to a paid AI such as Claude or Codex on this PC, it answers first.',
+  aiQNone:'No AI is here to help yet.', aiNoneSub:'Download the small AI and it helps right on this PC. Paid AIs such as Codex or Claude join on their own once installed and signed in, and answer first. Everything else works without AI.',
+  aiFirst:'Paid AI · answers first', aiLinked:'Paid AI · connected', aiLocal:'On this PC', aiLocalBackup:'On this PC · backup', aiSmall:'Small AI', aiLocalReady:'Ready', aiLocalNeed:'About {gb} GB download', aiLocalBusy:'Downloading', aiLocalNo:'Not available on this PC',
+  aiPrepare:'Download the small AI ({gb} GB)', aiPrepareToo:'Also download the small AI ({gb} GB)', aiWithout:'Go on without AI', a_aiPaid:'{name} first · {n} connected', a_aiNone:'No AI', aiRun:'Preparing small AI', aiDone:'Small AI ready',
   a_aiLocal:'Small AI downloading', a_aiReady:'Small AI ready',
   setupDone:'The basics are set.',
  },
@@ -65,10 +66,11 @@ registerMessages('homeFirstRun', {
   keyBad:'Civitai가 이 키를 받지 않았어요. 키를 다시 복사해서 붙여 주세요.', keyUnreached:'저장했어요. 지금은 Civitai에 닿지 않아 확인은 나중에 해요.', keyEmpty:'키를 먼저 붙여 주세요.',
   keySavedBad:'저장된 키를 Civitai가 받지 않았어요. 새 키를 붙여 볼까요?', keyEnv:'키가 환경 변수에서 와서 그쪽에서 바꿔야 해요.',
   a_keyOk:'확인됨', a_keySaved:'저장, 확인은 나중에',
-  q_ai:'도와줄 AI', aiQ:'글과 계획은 시나비크의 AI들과 함께해요.', aiQNone:'글과 계획을 도와줄 AI가 아직 연결되지 않았어요.', aiSub:'시나비크에서 이 AI들과 대화하며 프롬프트를 다듬고 장면을 계획해요. 어느 AI가 답할지는 시나비크에서 바꿀 수 있어요.', aiLocalSub:'이 PC의 작은 AI는 만들기 › 프롬프트에서 글을 다듬어요.',
-  aiLinked:'구독 AI · 연결됨', aiLocal:'이 PC', aiLocalReady:'준비됨', aiLocalNeed:'약 {gb}GB 내려받기', aiLocalBusy:'내려받는 중', aiLocalNo:'이 PC에서는 쓸 수 없어요',
-  aiNoLinked:'Codex, Claude 같은 구독 AI는 이 PC에 설치하고 로그인하면 저절로 이어져요.',
-  aiPrepare:'작은 AI 내려받기 ({gb}GB)', aiPrepareToo:'작은 AI도 내려받기 ({gb}GB)', a_aiCount:'시나비크 · {n}개 연결', a_aiNone:'연결된 AI 없음', aiRun:'작은 AI 준비 중', aiDone:'작은 AI 준비됨',
+  q_ai:'도와줄 AI', aiQ:'이 PC에 연결된 유료 AI가 도와요.', aiSub:'프롬프트를 다듬고, 장면을 계획하고, 모델을 골라 줘요. 여러 개면 Claude, Codex, 그 밖의 순서로 먼저 써요.',
+  aiQLocal:'이 PC의 작은 AI가 도와요.', aiLocalSub:'Claude나 Codex 같은 유료 AI에 이 PC에서 로그인하면 그쪽이 먼저 답해요.',
+  aiQNone:'아직 도와줄 AI가 없어요.', aiNoneSub:'작은 AI를 내려받으면 이 PC에서 바로 도와요. Codex, Claude 같은 유료 AI는 설치하고 로그인하면 저절로 이어지고 먼저 답해요. AI가 없어도 다른 기능은 그대로 써요.',
+  aiFirst:'유료 AI · 먼저 답함', aiLinked:'유료 AI · 연결됨', aiLocal:'이 PC', aiLocalBackup:'이 PC · 예비', aiSmall:'작은 AI', aiLocalReady:'준비됨', aiLocalNeed:'약 {gb}GB 내려받기', aiLocalBusy:'내려받는 중', aiLocalNo:'이 PC에서는 쓸 수 없어요',
+  aiPrepare:'작은 AI 내려받기 ({gb}GB)', aiPrepareToo:'작은 AI도 내려받기 ({gb}GB)', aiWithout:'AI 없이 할게요', a_aiPaid:'{name} 먼저 · {n}개 연결', a_aiNone:'AI 없음', aiRun:'작은 AI 준비 중', aiDone:'작은 AI 준비됨',
   a_aiLocal:'작은 AI 내려받는 중', a_aiReady:'작은 AI 준비됨',
   setupDone:'기본 준비를 마쳤어요.',
  },
@@ -296,35 +298,27 @@ export function createHomeFirstRun({fetcher=(...args)=>fetch(...args),onDone=()=
   }
  }
 
+ // The app's AI picker answers features: a signed-in paid AI first, else the small AI on this PC.
  async function partner(token){
-  const [health,status]=await Promise.all([
-   api('/api/synavique/health?providers=codex,claude,grok,gemini').catch(()=>null),
-   api('/api/prompts/ai/status').catch(()=>null)]);guard(token);
-  const linked=(health?.providers||[]).filter(item=>item.installed&&item.authenticated);
-  const runtime=status?.runtime||null;live.localAi=runtime;
-  const selected=(runtime?.models||[]).filter(model=>model.selected);
-  const missing=selected.filter(model=>!model.installed).reduce((n,model)=>n+Number(model.bytes||0),0)+(runtime?.runtime?.installed?0:Number(runtime?.runtime?.bytes||0));
-  const supported=runtime?.supported!==false&&runtime?.status!=='unsupported';
-  const ready=runtime?.ready===true,downloading=runtime?.status==='preparing'||runtime?.preparation?.status==='running';
-  await say(tr(linked.length?'aiQ':'aiQNone'),'mid',token);if(linked.length)sub(tr('aiSub'));
-  const box=document.createElement('div');box.className='hfr-cards';
-  const cards=linked.map(item=>`<div class="hfr-card is-on is-static"><svg aria-hidden="true"><rect/></svg><span class="hfr-card-k"><span>${esc(tr('aiLinked'))}</span><span class="hfr-check">✓</span></span><strong>${esc(item.name)}</strong><span class="hfr-path">${esc(item.plan||item.version||'')}</span></div>`);
-  if(runtime)cards.push(`<div class="hfr-card is-static ${ready?'is-on':''}"><svg aria-hidden="true"><rect/></svg><span class="hfr-card-k"><span>${esc(tr('aiLocal'))}</span>${ready?'<span class="hfr-check">✓</span>':''}</span><strong>${esc(selected.map(model=>model.name.split(' · ')[0]).join(' · ')||tr('aiLocal'))}</strong><span class="hfr-tags"><span class="hfr-tag">${esc(!supported?tr('aiLocalNo'):ready?tr('aiLocalReady'):downloading?tr('aiLocalBusy'):tr('aiLocalNeed',{gb:gb(missing)}))}</span></span></div>`);
-  box.innerHTML=cards.join('');now.appendChild(box);
-  if(!linked.length)sub(tr('aiNoLinked'));
-  if(runtime&&supported)sub(tr('aiLocalSub'));
-  // The AIs are not chosen here: Synavique talks with whichever are connected.
-  const names=linked.length?tr('a_aiCount',{n:linked.length}):tr('a_aiNone');
+  const brain=await api('/api/ai/brain?refresh=1').catch(()=>null);guard(token);
+  const connected=brain?.connected||[],onPc=brain?.local||{},paidNames={claude:'Claude',codex:'Codex',grok:'Grok',gemini:'Gemini'};
+  const supported=onPc.supported!==false,ready=onPc.ready===true,downloading=onPc.preparing===true,missing=Number(onPc.missingBytes||0);
   if(downloading){live.watchAi=true;startPolling();}
-  if(ready||downloading||!supported||!missing){
-   await choose([['next',tr('goOn'),'pri']],token);
-   await settle(tr('q_ai'),[names,ready?tr('a_aiReady'):downloading?tr('a_aiLocal'):''].filter(Boolean).join(' · '),token);return;}
-  const choice=await choose(linked.length?[['next',tr('goOn'),'pri'],['local',tr('aiPrepareToo',{gb:gb(missing)})]]:[['local',tr('aiPrepare',{gb:gb(missing)}),'pri'],['next',tr('later'),'ghost']],token);
+  const kind=connected.length?'paid':ready?'local':'none';
+  await say(tr(kind==='paid'?'aiQ':kind==='local'?'aiQLocal':'aiQNone'),'mid',token);
+  sub(tr(kind==='paid'?'aiSub':kind==='local'?'aiLocalSub':'aiNoneSub'));
+  const box=document.createElement('div');box.className='hfr-cards';
+  const cards=connected.map((id,index)=>`<div class="hfr-card is-on is-static"><svg aria-hidden="true"><rect/></svg><span class="hfr-card-k"><span>${esc(index===0?tr('aiFirst'):tr('aiLinked'))}</span><span class="hfr-check">✓</span></span><strong>${esc(paidNames[id]||id)}</strong></div>`);
+  cards.push(`<div class="hfr-card is-static ${ready&&kind==='local'?'is-on':''}"><svg aria-hidden="true"><rect/></svg><span class="hfr-card-k"><span>${esc(tr(kind==='paid'?'aiLocalBackup':'aiLocal'))}</span>${ready?'<span class="hfr-check">✓</span>':''}</span><strong>${esc(tr('aiSmall'))}</strong><span class="hfr-tags"><span class="hfr-tag">${esc(!supported?tr('aiLocalNo'):ready?tr('aiLocalReady'):downloading?tr('aiLocalBusy'):tr('aiLocalNeed',{gb:gb(missing)}))}</span></span></div>`);
+  box.innerHTML=cards.join('');now.appendChild(box);
+  const answer=kind==='paid'?tr('a_aiPaid',{name:paidNames[connected[0]]||connected[0],n:connected.length}):kind==='local'?tr('a_aiReady'):downloading?tr('a_aiLocal'):tr('a_aiNone');
+  if(ready||downloading||!supported||!missing){await choose([['next',tr('goOn'),'pri']],token);await settle(tr('q_ai'),answer,token);return;}
+  const choice=await choose(kind==='paid'?[['next',tr('goOn'),'pri'],['local',tr('aiPrepareToo',{gb:gb(missing)})]]:[['local',tr('aiPrepare',{gb:gb(missing)}),'pri'],['next',tr('aiWithout'),'ghost']],token);
   if(choice.key==='local'){
    await api('/api/prompts/ai/runtime/prepare',{method:'POST',body:{}});guard(token);
    live.watchAi=true;live.slowTick=0;startPolling();void refreshProgress();
-   await settle(tr('q_ai'),[names,tr('a_aiLocal')].filter(Boolean).join(' · '),token);return;}
-  await settle(tr('q_ai'),names,token);
+   await settle(tr('q_ai'),kind==='paid'?answer+' · '+tr('a_aiLocal'):tr('a_aiLocal'),token);return;}
+  await settle(tr('q_ai'),answer,token);
  }
 
  function fly(wrap,target,label){

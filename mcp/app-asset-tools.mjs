@@ -103,6 +103,8 @@ export function createAppAssetTools(http) {
   add('components_hashes', 'Start, pause or resume the existing component hash operation. Use its current jobId when controlling an existing job; read component status after an uncertain reply.',
     { action: z.enum(['start', 'pause', 'resume']), sourceIds: uniqueIds.optional(), jobId: id.optional() }, input => ({ method: 'POST', path: '/api/components/hashes', body: input }), write('assets', 'components-hashes', 'Control the selected component hashing operation.'), changed());
 
+  add('ai_brain_read', 'Read which AI answers AWIW features now: kind paid (a signed-in paid AI, chosen in the order Claude, Codex, Grok, Gemini), local (the small AI on this PC) or none. Lists the connected paid AIs and the local AI state (ready, missing download bytes). refresh re-checks sign-ins.',
+    { refresh: z.boolean().optional() }, input => ({ path: '/api/ai/brain' + (input.refresh ? '?refresh=1' : '') }), read('assets', 'ai-brain', 'Read which AI answers app features.'));
   add('onboarding_state', 'Read whether Home shows the first-run welcome flow: firstRun is true while no user model or image folder is registered, or once the flow has begun (step is set) until it is finished or skipped. step names the last finished step.',
     {}, () => ({ path: '/api/onboarding' }), read('assets', 'onboarding-state', 'Read the Home first-run state.'));
   add('onboarding_progress', 'Record the last finished step of the Home first-run welcome flow, so Home resumes after it. Steps in order: assets (model and image folders brought in or declined), engine (drawing engine ready, preparing or deferred), civitai (Civitai key checked, saved or skipped), ai (AI partner chosen).',
