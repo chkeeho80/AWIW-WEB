@@ -18,7 +18,7 @@ export function createBrowserPreferences({ readTheme, saveTheme, readLocale, sav
     async readBrowserSettings(value = {}, options = {}) { validate(value, options, []); return structuredClone(snapshot()); },
     async saveBrowserSettings(value = {}, options = {}) {
       const data = validate(value, options, ['theme', 'locale', 'reducedMotion', ...(scaleAvailable ? ['uiScale'] : [])]);
-      if (data.theme !== undefined && !['light', 'dark', 'system'].includes(data.theme)) throw failure('Choose a supported theme.');
+      if (data.theme !== undefined && !['dark'].includes(data.theme)) throw failure('Dark is the only theme for now.');
       if (data.locale !== undefined && !['en', 'ko'].includes(data.locale)) throw failure('Choose a supported language.');
       if (data.reducedMotion !== undefined && typeof data.reducedMotion !== 'boolean') throw failure('Reduced motion must be enabled or disabled.');
       if (Object.hasOwn(data,'uiScale') && !['auto', '100', '125', '150'].includes(data.uiScale)) throw failure('Choose a supported UI size.');
