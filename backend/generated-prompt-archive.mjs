@@ -70,6 +70,19 @@ export function generatedPromptFromEvent(event){
     submittedAt,...combined,channels,outputs,provenance:{engine,...(environmentId?{environmentId}:{}),receiptId}};
 }
 
+// Edits of a selected area or a whole picture are recorded with the edit
+// owner's name; everything else is something made from a prompt.
+const EDIT_TITLE="(title='Modify selected area' OR lower(title) LIKE '%instruction edit%' OR lower(title) LIKE '%image edit%')";
+const SCOPES=['made','image','video','music','voice','edit'];
+const isEdit=item=>item.title==='Modify selected area'||/instruction edit|image edit/i.test(item.title||'');
+export const scopeOf=item=>isEdit(item)?'edit':item.kind==='radio'?'voice':item.kind;
+function scopeClause(scope){
+  if(scope==='edit')return EDIT_TITLE;
+  if(scope==='made')return 'NOT '+EDIT_TITLE;
+  if(scope==='voice')return "kind IN ('voice','radio') AND NOT "+EDIT_TITLE;
+  return "kind='"+scope+"' AND NOT "+EDIT_TITLE;
+}
+
 export function createGeneratedPromptArchive({dataDir,clock=()=>Date.now()}={}){
   if(typeof dataDir!=='string'||!path.isAbsolute(dataDir))throw fail(500,'Use the application prompt data directory.');
   mkdirSync(dataDir,{recursive:true});const db=new DatabaseSync(path.join(dataDir,'prompts.sqlite3'));
@@ -106,6 +119,32 @@ export function createGeneratedPromptArchive({dataDir,clock=()=>Date.now()}={}){
       const clause=where.length?' WHERE '+where.join(' AND '):'',total=db.prepare('SELECT COUNT(*) AS n FROM generated_prompt_archive'+clause).get(...args).n;
       const rows=db.prepare('SELECT payload,deleted_at FROM generated_prompt_archive'+clause+' ORDER BY created_at DESC,id LIMIT ? OFFSET ?').all(...args,limit,offset).map(row=>({...JSON.parse(row.payload),deletedAt:row.deleted_at||null}));
       return {items:rows.map(item=>({...item,positive:item.positive.slice(0,1200),negative:item.negative.slice(0,400),channels:item.channels.map(channel=>({...channel,text:channel.text.slice(0,400)})),truncated:item.positive.length>1200||item.negative.length>400||item.channels.some(channel=>channel.text.length>400)})),total,offset,limit,activatedAt};
+    },
+    // One row per distinct prompt: the same kind, words and negative words run
+    // again and again (a retry, a re-roll, an AI that keeps generating) read as
+    // one prompt with its runs. Edits of a selected area are their own scope.
+    groups(query={}){
+      const values=query instanceof URLSearchParams?Object.fromEntries(query):query;
+      if(!plain(values)||Object.keys(values).some(key=>!['offset','limit','q','scope','trashed'].includes(key)))throw fail(400,'Use supported generated prompt group filters.');
+      const integer=(value,fallback,max)=>{if(value===undefined)return fallback;if(!/^(?:0|[1-9]\d*)$/.test(String(value))||!Number.isSafeInteger(Number(value))||Number(value)>max)throw fail(400,'Choose a valid generated prompt page.');return Number(value);};
+      const offset=integer(values.offset,0,10000000),limit=integer(values.limit,48,100),q=text(values.q,500),scope=values.scope||'made';
+      if(!limit||!SCOPES.includes(scope)||values.q!==undefined&&typeof values.q!=='string')throw fail(400,'Choose a supported generated prompt scope and search.');
+      if(values.trashed!==undefined&&!['true','false'].includes(values.trashed))throw fail(400,'Choose active or trashed generated prompts.');
+      const base=[values.trashed==='true'?'deleted_at IS NOT NULL':'deleted_at IS NULL'],args=[];
+      if(q){base.push("(instr(lower(title||' '||model||' '||positive||' '||negative),lower(?))>0)");args.push(q);}
+      const scoped=[...base,scopeClause(scope)].filter(Boolean),clause=' WHERE '+scoped.join(' AND ');
+      const total=db.prepare('SELECT COUNT(*) AS n FROM (SELECT 1 FROM generated_prompt_archive'+clause+' GROUP BY kind,positive,negative)').get(...args).n;
+      const runs=db.prepare('SELECT COUNT(*) AS n FROM generated_prompt_archive'+clause).get(...args).n;
+      const counts=Object.fromEntries(SCOPES.map(name=>[name,db.prepare('SELECT COUNT(*) AS n FROM (SELECT 1 FROM generated_prompt_archive WHERE '+[...base,scopeClause(name)].filter(Boolean).join(' AND ')+' GROUP BY kind,positive,negative)').get(...args).n]));
+      const rows=db.prepare('SELECT payload,deleted_at,MAX(created_at) AS last_at,MIN(created_at) AS first_at,COUNT(*) AS runs FROM generated_prompt_archive'+clause+' GROUP BY kind,positive,negative ORDER BY last_at DESC LIMIT ? OFFSET ?').all(...args,limit,offset);
+      const items=rows.map(row=>{const item=JSON.parse(row.payload);return {id:item.id,kind:item.kind,scope:scopeOf(item),title:item.title,model:item.model,createdAt:item.createdAt,submittedAt:item.submittedAt,firstAt:row.first_at,runs:row.runs,positive:item.positive.slice(0,600),negative:item.negative.slice(0,200),outputs:item.outputs.slice(0,4),deletedAt:row.deleted_at||null,truncated:item.positive.length>600||item.negative.length>200};});
+      return {items,total,runs,counts,offset,limit,scope,activatedAt};
+    },
+    // Every run of the prompt one record belongs to, newest first.
+    runs(id){
+      const item=read(id),rows=db.prepare('SELECT payload,deleted_at FROM generated_prompt_archive WHERE kind=? AND positive=? AND negative=? AND (deleted_at IS NULL)=? ORDER BY created_at DESC,id LIMIT 200').all(item.kind,item.positive,item.negative,item.deletedAt?0:1);
+      const total=db.prepare('SELECT COUNT(*) AS n FROM generated_prompt_archive WHERE kind=? AND positive=? AND negative=? AND (deleted_at IS NULL)=?').get(item.kind,item.positive,item.negative,item.deletedAt?0:1).n;
+      return {item:{...item,scope:scopeOf(item)},runs:rows.map(row=>{const run=JSON.parse(row.payload);return {id:run.id,title:run.title,model:run.model,createdAt:run.createdAt,submittedAt:run.submittedAt,outputs:run.outputs,provenance:run.provenance,deletedAt:row.deleted_at||null};}),total};
     },
     trash(id){read(id);db.prepare('UPDATE generated_prompt_archive SET deleted_at=COALESCE(deleted_at,?) WHERE id=?').run(new Date(clock()).toISOString(),id);return {item:read(id)};},
     restore(id){read(id);db.prepare('UPDATE generated_prompt_archive SET deleted_at=NULL WHERE id=?').run(id);return {item:read(id)};},

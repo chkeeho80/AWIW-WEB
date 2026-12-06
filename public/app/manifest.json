@@ -1468,6 +1468,10 @@
       "sha256": "42a3bfbf8aab1365c79ef654fb4de5f5a3bc36e23c0ec322faa6646c364d6ebe"
     },
     {
+      "path": "src/prompt-archive.js",
+      "sha256": "c42a44454646853862d8ebeee35fa3fd6c720ea67e5d8e3ab4a3c241564ac5e3"
+    },
+    {
       "path": "src/prompt-cleanup.js",
       "sha256": "ea2207848f87a3b48d81a060bc92142550f4b81c4282db949b5b840c53399818"
     },
@@ -1501,7 +1505,7 @@
     },
     {
       "path": "src/prompts.js",
-      "sha256": "0398580a92bcf2a087b9529698f6440547973c3150652393a6b5cac1de4932f4"
+      "sha256": "4035f57cfb8bf9444f2499694f8c308537a77c3fbbf0599b593da97e95f5c307"
     },
     {
       "path": "src/records-layout.js",
@@ -1844,7 +1848,7 @@
     {
       "path": "public/app/app.js",
       "size": 936454,
-      "sha256": "50548eb8fcf0536905574ae63cb70676789f0e90ce3b488a5b35644ef248d80e"
+      "sha256": "7736bb212fc146ee26838690fe6d1e51d474978597325aa6b987417545427bf1"
     },
     {
       "path": "public/app/chunks/activity-TCCVG45S.js",
@@ -2302,9 +2306,9 @@
       "sha256": "3ec55083163b2186a8c1dfdcc1ad06cab4929c5a4263fbf05f0c931c8d53c59a"
     },
     {
-      "path": "public/app/chunks/prompts-3FCTBOCL.js",
-      "size": 122064,
-      "sha256": "682cac3e8897555126b9e89fe71a227264331f2c143b2a6e3f0b3a3d218435cb"
+      "path": "public/app/chunks/prompts-RVB3CINB.js",
+      "size": 136051,
+      "sha256": "5f64a539d900824b456cee0280df834dedb1cca440907f288ca53e1b3fb18edb"
     },
     {
       "path": "public/app/chunks/set-studio-S2XLIBRL.js",
@@ -2633,7 +2637,7 @@
     "/src/lazy-workspace.js": "/public/app/chunks/lazy-workspace-BMRGO7RC.js",
     "/src/library-canvas.js": "/public/app/chunks/library-canvas-E5ICWCND.js",
     "/src/panorama-photo-view.js": "/public/app/chunks/panorama-photo-view-VG7GPWAY.js",
-    "/src/prompts.js": "/public/app/chunks/prompts-3FCTBOCL.js",
+    "/src/prompts.js": "/public/app/chunks/prompts-RVB3CINB.js",
     "/src/route-preload.js": "/public/app/route-preload.js",
     "/src/set-studio.js": "/public/app/chunks/set-studio-S2XLIBRL.js",
     "/src/synavique.js": "/public/app/chunks/synavique-LRZ5DMZH.js",

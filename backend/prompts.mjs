@@ -168,6 +168,9 @@ export async function createPromptsService({ dataDir, onSaved = () => {}, genera
       if (route !== '/api/prompts' && !route.startsWith('/api/prompts/')) return null;
       const summary = (query instanceof URLSearchParams ? query.get('view') : query?.view) === 'mcp-summary';
       if(route==='/api/prompts/generated'&&method==='GET')return {data:generatedArchive.list(query||{})};
+      if(route==='/api/prompts/generated-groups'&&method==='GET')return {data:generatedArchive.groups(query||{})};
+      const generatedRuns=route.match(/^\/api\/prompts\/generated\/(generated_[a-f0-9]{64})\/runs$/);
+      if(generatedRuns&&method==='GET')return {data:generatedArchive.runs(generatedRuns[1])};
       const generatedAction=route.match(/^\/api\/prompts\/generated\/(generated_[a-f0-9]{64})\/(trash|restore)$/);
       if(generatedAction&&method==='POST')return {data:generatedArchive[generatedAction[2]](generatedAction[1])};
       if(/^\/api\/prompts\/generated\/generated_[a-f0-9]{64}$/.test(route)&&method==='DELETE')return {data:generatedArchive.remove(route.slice('/api/prompts/generated/'.length))};

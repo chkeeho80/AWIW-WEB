@@ -3213,8 +3213,8 @@
     },
     {
       "path": "backend/generated-prompt-archive.mjs",
-      "sha256": "dc92403406255fdc58a0e9d0c884f6b35a4c4a842b3b52db60bcdb0aaff6a5eb",
-      "size": 13210,
+      "sha256": "4cdfd462e6001f7c9dd9d9af16348359e4e973a7cd17d26d27fa4767e885fd58",
+      "size": 17710,
       "text": true
     },
     {
@@ -3681,8 +3681,8 @@
     },
     {
       "path": "backend/prompts.mjs",
-      "sha256": "8e79cd5a04eaa89f80a221a9c2a84c7cb3f9279f45861c2f9f9b4ffa3a3d2fda",
-      "size": 20295,
+      "sha256": "751db0d3a8d4a2da9fdee2a368ff5032b6ef0feb68adbbed870795bf2e8abf35",
+      "size": 20606,
       "text": true
     },
     {
@@ -4443,8 +4443,8 @@
     },
     {
       "path": "mcp/app-asset-tools.mjs",
-      "sha256": "9c648a74e6ed1b8c4fe677d6584936feb03cebb8cb6f17e46d5885e6e0e27384",
-      "size": 62718,
+      "sha256": "9ecd544aaf2a9b4df49d789088a0042b3303c8f7988c7e2f02b3f307a648fa4c",
+      "size": 64716,
       "text": true
     },
     {
@@ -5145,7 +5145,7 @@
     },
     {
       "path": "public/app/app.js",
-      "sha256": "50548eb8fcf0536905574ae63cb70676789f0e90ce3b488a5b35644ef248d80e",
+      "sha256": "7736bb212fc146ee26838690fe6d1e51d474978597325aa6b987417545427bf1",
       "size": 936454,
       "text": false
     },
@@ -5696,9 +5696,9 @@
       "text": false
     },
     {
-      "path": "public/app/chunks/prompts-3FCTBOCL.js",
-      "sha256": "682cac3e8897555126b9e89fe71a227264331f2c143b2a6e3f0b3a3d218435cb",
-      "size": 122064,
+      "path": "public/app/chunks/prompts-RVB3CINB.js",
+      "sha256": "5f64a539d900824b456cee0280df834dedb1cca440907f288ca53e1b3fb18edb",
+      "size": 136051,
       "text": false
     },
     {
@@ -5733,8 +5733,8 @@
     },
     {
       "path": "public/app/manifest.json",
-      "sha256": "d56435d9619418254e18ff90ee87a2b210e95da64c381cd5b027021d058f4ff7",
-      "size": 92125,
+      "sha256": "9b69879e01a0307274e8d99903b7986b4991d87e04628ff6d3426b2ae957f3df",
+      "size": 92260,
       "text": false
     },
     {
@@ -12710,6 +12710,12 @@
       "text": true
     },
     {
+      "path": "src/prompt-archive.js",
+      "sha256": "c42a44454646853862d8ebeee35fa3fd6c720ea67e5d8e3ab4a3c241564ac5e3",
+      "size": 13327,
+      "text": true
+    },
+    {
       "path": "src/prompt-cleanup.js",
       "sha256": "ea2207848f87a3b48d81a060bc92142550f4b81c4282db949b5b840c53399818",
       "size": 5366,
@@ -12771,8 +12777,8 @@
     },
     {
       "path": "src/prompts.js",
-      "sha256": "0398580a92bcf2a087b9529698f6440547973c3150652393a6b5cac1de4932f4",
-      "size": 118740,
+      "sha256": "4035f57cfb8bf9444f2499694f8c308537a77c3fbbf0599b593da97e95f5c307",
+      "size": 124349,
       "text": true
     },
     {
@@ -13137,8 +13143,8 @@
     },
     {
       "path": "src/studio-prompts.css",
-      "sha256": "4e5db2d88b94f33519944c16137a38f19e62b5f185ba90092351745689932264",
-      "size": 16853,
+      "sha256": "8b9f1148f6ebae2dface4050e6747609dbf00687a1848427813b3c4fa0b171d8",
+      "size": 29946,
       "text": true
     },
     {
