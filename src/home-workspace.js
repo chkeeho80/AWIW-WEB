@@ -4,6 +4,7 @@ import { createHomeDeck } from './home-deck.js';
 import { createHomeDashboardData, homeDashboardWorkRows, homeDashboardTimestamp } from './home-dashboard-data.js';
 import { createHomeDashboardActions } from './home-dashboard-actions.js';
 import { homeAppUpdateState } from './home-readiness.js';
+import { createHomeFirstRun, readFirstRun } from './home-first-run.js';
 
 registerMessages('home', {
  en: {image:'Image',video:'Video',character:'Character',sound:'Sound',direct:'Direct',civitai:'Civitai',recent:'Recent results',library:'Library',loading:'Loading…',unavailable:'Could not load this section',empty:'Your results will appear here.',newWork:'Start something new',saved:'Saved works',approved:'approved references',auto:'Auto preview · Click a card to pause',paused:'Paused · Move away to continue',selected:'Selected · Click again to open',reduced:'Motion reduced · Recent workspace',openImage:'Open Image studio',openVideo:'Open Video studio',openCharacter:'Open Character studio',openSound:'Open Music studio',openVoice:'Open Voice studio',openDirect:'Open Film',openCivitai:'Open Curate',openWork:'Continue work',synavique:'SYNAVIQUE',ask:'Ask your AI…',both:'Both',chatDraft:'Open draft in SYNAVIQUE',connected:'Connected',notConnected:'Not connected',unknown:'Not checked',usage:'Remaining subscription · Account-wide',usageUnknown:'Usage unavailable',environment:'Execution environment',manage:'Launcher',start:'Start',restart:'Restart',stop:'Stop',running:'Running',stopped:'Stopped',featured:'Civitai featured',curate:'Curate',cachedFeatured:'Featured images',noFeatured:'Open Curate to load featured images.',queue:'Queue',tasks:'Tasks',waiting:'Queued',refresh:'Refresh Home',audio:'Audio',update:'AWIW update available',allAreas:'All areas',views:'references',lastWork:'Latest work',errorAction:'The action could not be completed.'},
@@ -29,7 +30,7 @@ export function homeWorkRows({video=[],director=[],cached=[]}={}){return homeDas
 
 export function createHomeWorkspace({navigate=(category,leaf)=>{globalThis.location.hash=category+'/'+leaf;},openMedia,fetcher=(...args)=>fetch(...args),storage}={}) {
  if(storage===undefined)try{storage=globalThis.localStorage;}catch{storage=null;}
- let root=null,data=null,actions=null,deck=null,snapshot=null,refreshTimer=null,busy=false,deckTouched=false;
+ let root=null,data=null,actions=null,deck=null,snapshot=null,refreshTimer=null,busy=false,deckTouched=false,firstRun=null,mountToken=0;
  const rendered=new Map();
  const html=(selector,value)=>{const node=root?.querySelector(selector);if(node&&rendered.get(selector)!==value){node.innerHTML=value;rendered.set(selector,value);}};
  const empty=(key,message)=>`<p class="home-empty">${esc(tr((snapshot?.loading?.includes(key)||key==='featured'&&snapshot?.loading?.includes('featuredQuery'))?'loading':snapshot?.errors?.[key]?'unavailable':message))}</p>`;
@@ -107,7 +108,17 @@ export function createHomeWorkspace({navigate=(category,leaf)=>{globalThis.locat
   const button=event.target.closest('[data-home-env]');if(button&&snapshot?.environment&&!busy){busy=true;showError('');paintEnvironment();void actions.executeEnvironment(button.dataset.homeEnv,snapshot.environment).finally(()=>{busy=false;if(root)paintEnvironment();});}
  }
  function submit(event){if(!event.target.matches('[data-home-chat]'))return;event.preventDefault();const input=event.target.querySelector('input'),target=event.target.querySelector('select').value;if(input.value.trim())actions.openChatDraft(input.value.trim(),target,snapshot?.synavique.latestRoom?.id||'');}
- function mount(element){unmount();root=element;rendered.clear();root.innerHTML=render();root.addEventListener('click',click);root.addEventListener('submit',submit);
+ // A first visit with nothing registered gets the welcome conversation
+ // instead of an empty dashboard; it hands over to the dashboard when done.
+ function mount(element){
+  unmount();const token=++mountToken;
+  void readFirstRun(fetcher).then(first=>{
+   if(token!==mountToken||!element.isConnected)return;
+   if(!first){mountDashboard(element);return;}
+   firstRun=createHomeFirstRun({fetcher,onDone:()=>{firstRun=null;if(token===mountToken&&element.isConnected)mountDashboard(element);}});firstRun.mount(element);
+  });
+ }
+ function mountDashboard(element){root=element;rendered.clear();root.innerHTML=render();root.addEventListener('click',click);root.addEventListener('submit',submit);
   actions=createHomeDashboardActions({navigate,fetcher,onRefresh:()=>data.refresh(),onError:showError});
   data=createHomeDashboardData({fetcher,storage,onChange:paint});
   deck=createHomeDeck({root,onOpen:openDomain,onChange:paintDeck});deck.start();void data.start();
@@ -115,6 +126,6 @@ export function createHomeWorkspace({navigate=(category,leaf)=>{globalThis.locat
   // loader aborts/stales old replies; live input/card DOM never gets replaced.
   refreshTimer=setInterval(()=>{if(root&&!root.ownerDocument.hidden&&!busy)void data.refreshLive();},3000);
  }
- function unmount(){clearInterval(refreshTimer);refreshTimer=null;deck?.dispose();deck=null;data?.stop();data=null;actions?.dispose();actions=null;if(root){root.removeEventListener('click',click);root.removeEventListener('submit',submit);}root=null;snapshot=null;rendered.clear();busy=false;deckTouched=false;}
+ function unmount(){mountToken++;firstRun?.close();firstRun=null;clearInterval(refreshTimer);refreshTimer=null;deck?.dispose();deck=null;data?.stop();data=null;actions?.dispose();actions=null;if(root){root.removeEventListener('click',click);root.removeEventListener('submit',submit);}root=null;snapshot=null;rendered.clear();busy=false;deckTouched=false;}
  return {render,mount,unmount};
 }

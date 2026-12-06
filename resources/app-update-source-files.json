@@ -567,8 +567,8 @@
     },
     {
       "path": "backend/civitai-client.mjs",
-      "sha256": "68badd7e42c1c3372068fcd3bb2aef2c88942930461812ac33175af75664bef8",
-      "size": 21160,
+      "sha256": "378b5e61b86e51cf1ff5dbdcab4634fe2b9e1641b6a13442b3898c8924af9ce3",
+      "size": 21412,
       "text": true
     },
     {
@@ -837,8 +837,8 @@
     },
     {
       "path": "backend/civitai-source-sync.mjs",
-      "sha256": "4fc680286df3881167f5b5406ca9ea93ba6dbc41d793e5142654af70306849d4",
-      "size": 23901,
+      "sha256": "e956ead21c8fb05e1a031002dfe1bb6c39b26f9a47d93cfb5180ab0657270b1c",
+      "size": 24087,
       "text": true
     },
     {
@@ -1005,8 +1005,8 @@
     },
     {
       "path": "backend/civitai.mjs",
-      "sha256": "1af7d5a3b81e813e36c81cb7b336c4a5c7c249f73f9b9fe6196ed504455e90d8",
-      "size": 83722,
+      "sha256": "080d320573ffa94b8c7b16557f0dc9d2a94a00e00aba6f168ea279e2b7bd4bfb",
+      "size": 84301,
       "text": true
     },
     {

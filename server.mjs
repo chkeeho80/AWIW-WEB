@@ -30,6 +30,8 @@ import { createModelQueries } from './backend/model-queries.mjs';
 import { createModelAssetCatalog } from './backend/model-asset-catalog.mjs';
 import { createModelRoleOverrides } from './backend/model-role-overrides.mjs';
 import { browseDirectories } from './backend/directories.mjs';
+import { discoverAssetFolders, inspectAssetFolder } from './backend/asset-folder-discovery.mjs';
+import { createOnboarding } from './backend/onboarding.mjs';
 import { createNativeFolderPicker } from './backend/native-folder-picker.mjs';
 import { registerSourceBatch } from './backend/source-registration.mjs';
 import { createCivitaiService } from './backend/civitai.mjs';
@@ -614,6 +616,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
     getContentRatings:()=>civitai.contentRatings(),getMediaEnabled:()=>civitai.settings().mediaEnabled});
   civitai.setSettingsEffects({onCredentialsChanged:()=>{curateImagePreview.invalidate();return curate.resetProviderCache();},onContentRatingsChanged:()=>{curateImagePreview.invalidate();return curate.invalidateContentRatings();}});
   const settings=await start('settings',createSettingsService,{civitai,components});
+  const onboarding=createOnboarding({dataDir:resolve(dataDir),appRoot:resolve(appRoot),listModelSources:()=>library.listSources(),listImageSources:()=>gallery.listSources()});
   const aiConnections=await start('aiConnections',createAiConnections,{dataDir:resolve(dataDir),appRoot,getBaseUrl:()=>{
     const address=server.address();
     if(!address||typeof address!=='object')throw failure(503,'Start the AWIW local server before connecting.');
@@ -880,6 +883,23 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
         }
         if(pathname==='/api/directories'&&method==='GET'){
           send(request,response,200,await browseDirectories(url.searchParams.get('path')||''));return;
+        }
+        if(pathname==='/api/onboarding'||pathname.startsWith('/api/onboarding/')){
+          const result=await onboarding.handle(method,pathname,body);
+          if(result===undefined)throw failure(405,'Method not allowed');
+          send(request,response,200,result);return;
+        }
+        if(pathname==='/api/asset-folders/inspect'&&method==='GET'){
+          const controller=new AbortController(),abort=()=>controller.abort();response.once('close',abort);
+          try{send(request,response,200,await inspectAssetFolder(url.searchParams.get('path')||'',{appRoot:resolve(appRoot),signal:controller.signal,registered:async()=>({models:library.listSources().map(source=>source.path),images:gallery.listSources().map(source=>source.path)})}));}
+          finally{response.removeListener('close',abort);}
+          return;
+        }
+        if(pathname==='/api/asset-folders/discover'&&method==='GET'){
+          const controller=new AbortController(),abort=()=>controller.abort();response.once('close',abort);
+          try{send(request,response,200,await discoverAssetFolders({appRoot:resolve(appRoot),signal:controller.signal,registered:async()=>({models:library.listSources().map(source=>source.path),images:gallery.listSources().map(source=>source.path)})}));}
+          finally{response.removeListener('close',abort);}
+          return;
         }
         if(pathname==='/api/directories/pick'){
           if(method!=='POST')throw failure(405,'Method not allowed');

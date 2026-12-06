@@ -908,16 +908,20 @@
       "sha256": "570bb756e74c3aee7625a603bd7194488f7da09e57c86cbc22f29e44d1a0b9c8"
     },
     {
+      "path": "src/home-first-run.js",
+      "sha256": "834e9ba4eeff544d9d5a6dfdd8a30a1a6dcff3e9dd7cb33501d031ad5a296510"
+    },
+    {
       "path": "src/home-readiness.js",
       "sha256": "42740b4bf30e38f99366d05780ca8ea800b7a01355d8afbe4c84a38c2cda2db7"
     },
     {
       "path": "src/home-workspace.css",
-      "sha256": "a5b01ef8933f3f435939bff86223ec0833515e68ad61ffc9dad3ece99a643001"
+      "sha256": "43c4394e202c3b862397f99b7231d6c636add7727eb152aed43b0aa11bb93f1d"
     },
     {
       "path": "src/home-workspace.js",
-      "sha256": "83419d34200655077fe72735a5c5e9f8a3ddedf2992d2f1aeaca6f063354883c"
+      "sha256": "8363900d75f39a45ece7c0e2265e5e8d3a49031ed7de044b55803ed09c464a96"
     },
     {
       "path": "src/i18n.js",
@@ -1823,8 +1827,8 @@
   "outputs": [
     {
       "path": "public/app/app.js",
-      "size": 827341,
-      "sha256": "13fdccf3696c1f0e585f7ed6ab8394b68233e07065b370f4693a6e02309543be"
+      "size": 843048,
+      "sha256": "b0b2f91f3845b98a38f4605bf9e359a3bda42108bae1dd1c3bae69736d3e5c1b"
     },
     {
       "path": "public/app/chunks/activity-TCCVG45S.js",
@@ -2393,8 +2397,8 @@
     },
     {
       "path": "public/app/styles-13.css",
-      "size": 35167,
-      "sha256": "8636d85684d5ac06b3d6aa2be2aa27ee8321bc3afd6453c668ffc64fe680fafc"
+      "size": 42662,
+      "sha256": "95bed0af07761c3a769015e994e17a9ed0ad97febc8dd4a9aee2ad369a3851b1"
     },
     {
       "path": "public/app/styles-14.css",

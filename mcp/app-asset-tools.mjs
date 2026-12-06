@@ -103,6 +103,16 @@ export function createAppAssetTools(http) {
   add('components_hashes', 'Start, pause or resume the existing component hash operation. Use its current jobId when controlling an existing job; read component status after an uncertain reply.',
     { action: z.enum(['start', 'pause', 'resume']), sourceIds: uniqueIds.optional(), jobId: id.optional() }, input => ({ method: 'POST', path: '/api/components/hashes', body: input }), write('assets', 'components-hashes', 'Control the selected component hashing operation.'), changed());
 
+  add('onboarding_state', 'Read whether Home shows the first-run welcome flow: firstRun is true while no user model or image folder is registered, or once the flow has begun (step is set) until it is finished or skipped. step names the last finished step.',
+    {}, () => ({ path: '/api/onboarding' }), read('assets', 'onboarding-state', 'Read the Home first-run state.'));
+  add('onboarding_progress', 'Record the last finished step of the Home first-run welcome flow, so Home resumes after it. assets: the user brought in (or declined) their model and image folders.',
+    { step: z.enum(['assets']) }, input => ({ method: 'POST', path: '/api/onboarding/progress', body: input }), write('assets', 'onboarding-progress', 'Record a Home first-run step.'));
+  add('onboarding_finish', 'Mark the Home first-run welcome flow finished or skipped, so Home shows the regular dashboard. Use only when the user finished or declined the welcome flow.',
+    { outcome: z.enum(['finished', 'skipped']) }, input => ({ method: 'POST', path: '/api/onboarding/complete', body: input }), write('assets', 'onboarding-finish', 'Close the Home first-run welcome flow.'));
+  add('asset_folder_inspect', 'Count models, LoRAs and images in one absolute local folder the user named, using the app layout when it is ComfyUI, Stability Matrix, WebUI/Forge, Fooocus or InvokeAI. Read-only: nothing is registered.',
+    { path: localFolder }, input => ({ path: '/api/asset-folders/inspect', query: { path: input.path } }), read('assets', 'folder-inspect', 'Count the models and images in one chosen folder.'));
+  add('asset_folders_discover', 'Look through drive roots and the user folders (two levels down) for folders other image apps use for models and outputs (ComfyUI, Stability Matrix, WebUI/Forge, Fooocus, InvokeAI, hand-made models/output folders) and count their models, LoRAs and images. Read-only: nothing is registered. Use asset_sources_register only for folders the user chose.',
+    {}, () => ({ path: '/api/asset-folders/discover' }), read('assets', 'folders-discover', 'Find and count likely model and image folders on this PC.'));
   add('asset_sources_list', 'List registered model or Gallery media sources without scanning them. Gallery sources back images, videos and audio; source removal is separate from deleting physical files.',
     { library: sourceKind }, input => ({ path: sourceBase(input.library) }), read('assets', 'sources-list', 'Read registered asset folders.'));
   add('asset_sources_register', 'Register explicitly selected absolute local folders through the existing source owner. Starts existing scanning. Model autoSync can contact Civitai and retrieve metadata/previews; Gallery registration does not grant model sync.',
