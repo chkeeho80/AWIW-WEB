@@ -905,7 +905,7 @@
     },
     {
       "path": "src/home-cosmos.js",
-      "sha256": "b31793b883cd93f47e21fc40ff2b878866af77e21793768bee2e506731fb7e9a"
+      "sha256": "2e047c8129808f5953641578dfe7309bc8c8c34b420c597fbb020e3f801a68cd"
     },
     {
       "path": "src/home-dashboard-actions.js",
@@ -1827,8 +1827,8 @@
   "outputs": [
     {
       "path": "public/app/app.js",
-      "size": 880148,
-      "sha256": "544ec86cabe5088e739a8c0911c814117f7139409f8408d0e600158d0e871a74"
+      "size": 880493,
+      "sha256": "07f15f4e5dd89069363fa20a46c07e0cf3ece16a5abf0565b2d682af154d57ab"
     },
     {
       "path": "public/app/chunks/activity-TCCVG45S.js",

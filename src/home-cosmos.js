@@ -363,10 +363,15 @@ export function createHomeCosmos({fetcher=(...args)=>fetch(...args),openMedia}={
   void soundPeaks(assetId).then(peaks=>{if(!player.isConnected)return;player.querySelectorAll('.hc-wave svg').forEach(svg=>{svg.innerHTML=waveShape(peaks);});});
   return audio;
  }
- // Points along the same lines, so the galaxy settles into the waveform.
- function soundPoints(peaks,rect,colour){const pts=[];
-  for(const line of waveformLines(peaks,rect.w,rect.h,.9,24)){const every=line.scale===1?1:3;
-   line.points.forEach(([x,y],i)=>{if(i%every===0)pts.push([rect.x+x,rect.y+y,colour]);});}return pts;}
+ // Points spread evenly along the same lines, one for every particle of the
+ // galaxy, so the whole galaxy settles into the waveform and the lines read
+ // as lines (the bright line gets the most).
+ function soundPoints(peaks,rect,colour,count=2400){const pts=[],lines=waveformLines(peaks,rect.w,rect.h,.9,24),share=[.56,.26,.18];
+  lines.forEach((line,n)=>{const p=line.points,lengths=[0];for(let i=1;i<p.length;i++)lengths.push(lengths[i-1]+Math.hypot(p[i][0]-p[i-1][0],p[i][1]-p[i-1][1]));
+   const total=lengths.at(-1)||1,want=Math.round(count*share[n]);let j=1;
+   for(let k=0;k<want;k++){const at=k/(want-1||1)*total;while(j<p.length-1&&lengths[j]<at)j++;const f=(at-lengths[j-1])/((lengths[j]-lengths[j-1])||1);
+    pts.push([rect.x+p[j-1][0]+(p[j][0]-p[j-1][0])*f,rect.y+p[j-1][1]+(p[j][1]-p[j-1][1])*f,colour]);}});
+  return pts;}
  /* ---------- results ---------- */
  const resultLinks=job=>`<div class="hc-links"><button type="button" class="is-pri" data-hc-again="${esc(job.idea||'')}">${esc(tr('again'))}</button><button type="button" data-hc-open="${esc(job.result.assetId)}" data-hc-media="${esc(isSound(job.kind)?'audio':job.kind)}">${esc(tr('openAsset'))}</button></div>`;
  function resultMeta(job){const parts=[`<b>${esc(tr(job.kind||'image'))}</b>`,esc(MODEL_NAMES[job.model]||job.model||'')];
