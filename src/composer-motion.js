@@ -6,6 +6,7 @@ import { getLocale } from './i18n.js';
 import { createComposerWorkSession } from './composer-work-session.js';
 import { createImageEditSourcePicker } from './image-edit-source-picker.js';
 import { modelHubTarget } from './composer-hints.js';
+import { renderIcon } from './icons.js';
 
 const FPS = 24, CHUNK = 81, STEP = 76;
 const SIZES = { portrait: [640, 1120], landscape: [1120, 640] };
@@ -43,7 +44,7 @@ const WORDS = {
     pickRef: '참조 영상 고르기', pickBase: '기본 그림 고르기', pickPerson: '바꿔 넣을 사람 고르기', pickPersonHelp: '얼굴·머리·옷이 잘 보이는 전신 사진을 골라 주세요.', close: '닫기', searchAssets: '자산에서 찾기', noItems: '찾은 항목이 없어요', loading: '불러오는 중…',
     query: '예: hip hop dance', lenShort: '15초 이하', lenMid: '15초~1분', lenLong: '1분 이상', suggest: '추천 검색어', keyNeeded: '키 필요', filter: '로컬 AI로 후보 거르기', vertical: '세로', horizontal: '가로',
     keySave: '키 저장', keyGet: '키 받는 곳', business: '{site}는 사업자 요금제에서만 키를 줘서 아직 연결하지 않았어요.',
-    siteKeys: '사이트 키', keysNote: '무료 스톡 영상 사이트에서 찾을 때 쓰는 키예요. 저장하기 전에 사이트에서 확인하고, 저장한 키는 다시 보여 주지 않아요. 가져온 영상은 출처·올린 사람·원본 페이지·라이선스와 함께 자산에 저장돼요.',
+    siteKeys: '키 설정', keysNote: '무료 스톡 영상 사이트에서 찾을 때 쓰는 키예요. 저장하기 전에 사이트에서 확인하고, 저장한 키는 다시 보여 주지 않아요. 가져온 영상은 출처·올린 사람·원본 페이지·라이선스와 함께 자산에 저장돼요.',
     stConnected: '연결됨', stNoKey: '키 없음', stBusiness: '사업자 요금제 전용', stManual: 'API 없음', keyReplace: '바꾸려면 새 키를 넣으세요', keyRemove: '지우기', keyChecking: '확인하는 중…',
     keySaved: '키를 저장했어요', keyRemoved: '키를 지웠어요', keyFirst: '먼저 키를 넣으세요.', keyEnv: '환경 변수에서 관리해요.', manualNote: '사이트에서 받은 뒤 "내 컴퓨터"에서 고르세요.', openSite: '사이트 열기',
     footer: '받은 영상은 출처·올린 사람·라이선스와 함께 자산에 저장돼요. API가 없는 곳(Mixkit 등)은 <a href="https://mixkit.co/free-stock-video/dance/" target="_blank" rel="noopener noreferrer">사이트 열기</a> → 받아서 "내 컴퓨터"에서 고르세요.',
@@ -88,7 +89,7 @@ const WORDS = {
     pickRef: 'Choose a reference video', pickBase: 'Choose a base picture', pickPerson: 'Choose the person to put in', pickPersonHelp: 'Choose a full-body picture where the face, hair and clothes are clear.', close: 'Close', searchAssets: 'Search assets', noItems: 'Nothing found', loading: 'Loading…',
     query: 'e.g. hip hop dance', lenShort: 'Up to 15 s', lenMid: '15 s–1 min', lenLong: 'Over 1 min', suggest: 'Try', keyNeeded: 'key needed', filter: 'Screen with local AI', vertical: 'Vertical', horizontal: 'Horizontal',
     keySave: 'Save key', keyGet: 'Get a key', business: '{site} gives keys only with a business plan, so it is not connected yet.',
-    siteKeys: 'Site keys', keysNote: 'Keys for searching free stock video sites. A key is checked with the site before it is saved, and it is never shown again. Imported videos keep their site, uploader, page and license in Assets.',
+    siteKeys: 'Key settings', keysNote: 'Keys for searching free stock video sites. A key is checked with the site before it is saved, and it is never shown again. Imported videos keep their site, uploader, page and license in Assets.',
     stConnected: 'Connected', stNoKey: 'No key', stBusiness: 'Business plan only', stManual: 'No API', keyReplace: 'Enter a new key to replace it', keyRemove: 'Remove', keyChecking: 'Checking…',
     keySaved: 'Key saved', keyRemoved: 'Key removed', keyFirst: 'Enter a key first.', keyEnv: 'Managed by an environment variable.', manualNote: 'Download on the site, then choose the file with "This computer".', openSite: 'Open site',
     footer: 'Imported videos are saved with their source, uploader and license. Sites without an API (Mixkit and others): <a href="https://mixkit.co/free-stock-video/dance/" target="_blank" rel="noopener noreferrer">open the site</a> → download → "This computer".',
@@ -386,7 +387,7 @@ export function createMotionComposer({ escapeHtml, icon = () => '', toast = () =
   function picker() {
     const p = state.picker, kind = p.kind, tabs = [['assets', tr('assets')], ['computer', tr('computer')], ...(kind === 'ref' ? [['search', tr('search')]] : [])];
     return `<div class="cmo-shade" data-act="close-picker"></div><div class="cmo-modal" role="dialog" aria-modal="true" aria-label="${esc(kind === 'ref' ? tr('pickRef') : tr(swapOn() ? 'pickPerson' : 'pickBase'))}">
-      <header class="cmo-mh"><h2>${esc(kind === 'ref' ? tr('pickRef') : tr(swapOn() ? 'pickPerson' : 'pickBase'))}</h2><div class="cmo-tabs">${tabs.map(([id, label]) => `<button type="button" class="${p.tab === id ? 'on' : ''}" data-tab-switch="${id}">${esc(label)}</button>`).join('')}</div><button type="button" class="cmo-x" data-act="close-picker" aria-label="${esc(tr('close'))}">✕</button></header>
+      <header class="cmo-mh"><h2>${esc(kind === 'ref' ? tr('pickRef') : tr(swapOn() ? 'pickPerson' : 'pickBase'))}</h2><div class="cmo-tabs">${tabs.map(([id, label]) => `<button type="button" class="${p.tab === id ? 'on' : ''}" data-tab-switch="${id}">${esc(label)}</button>`).join('')}</div>${p.tab === 'search' ? `<button type="button" class="cmo-keyset ${p.keys ? 'on' : ''}" data-act="toggle-keys" aria-expanded="${p.keys ? 'true' : 'false'}">${renderIcon('settings', { size: 14 })}<span>${esc(tr('siteKeys'))}</span></button>` : ''}<button type="button" class="cmo-x" data-act="close-picker" aria-label="${esc(tr('close'))}">✕</button></header>
       ${searchTab()}
       ${p.error ? `<p class="cmo-error cmo-pad">${esc(p.error)}</p>` : ''}
       ${true ? `<footer class="cmo-mf"><span class="cmo-lic">${tr('footer')}</span><button type="button" class="cmo-btn primary" data-act="use-hit" ${p.chosen && !p.importing ? '' : 'disabled'}>${esc(p.importing ? tr('importing') : tr('use'))}</button></footer>` : ''}
@@ -403,7 +404,7 @@ export function createMotionComposer({ escapeHtml, icon = () => '', toast = () =
       return `<button type="button" class="cmo-it ${p.chosen === `${item.site}:${item.id}` ? 'pick' : ''}" data-hit="${esc(item.site)}:${esc(item.id)}"><img src="${esc(route(`stock/${item.site}/${item.id}/thumb`))}" alt="" loading="lazy">
         <span class="ib"><span class="cr">${esc(label)} #${esc(item.id)}${item.author ? ` · ${esc(item.author)}` : ''} · ${item.duration}${esc(tr('sec'))}</span></span></button>`;
     }).join('') || `<p class="cmo-muted">${esc(p.searched ? tr('noItems') : '')}</p>`;
-    return `<div class="cmo-q"><input class="cmo-inp" type="search" data-stock-query value="${esc(p.query || '')}" placeholder="${esc(tr('query'))}">${chips}<button type="button" class="cmo-chip cmo-keys-chip ${p.keys ? 'on' : ''}" data-act="toggle-keys" aria-expanded="${p.keys ? 'true' : 'false'}">${esc(tr('siteKeys'))}</button>
+    return `<div class="cmo-q"><input class="cmo-inp" type="search" data-stock-query value="${esc(p.query || '')}" placeholder="${esc(tr('query'))}">${chips}
       <button type="button" class="cmo-chip ${p.orientation === 'vertical' ? 'on' : ''}" data-orient="vertical">${esc(tr('vertical'))}</button><button type="button" class="cmo-chip ${p.orientation === 'horizontal' ? 'on' : ''}" data-orient="horizontal">${esc(tr('horizontal'))}</button></div><div class="cmo-ideas">${Object.keys(STOCK_LENGTHS).map(id => `<button type="button" class="cmo-chip ${p.length === id ? 'on' : ''}" data-len="${id}">${esc(tr('len' + id[0].toUpperCase() + id.slice(1)))}</button>`).join('')}<i class="cmo-sep"></i><span>${esc(tr('suggest'))}</span>${STOCK_IDEAS.map(idea => `<button type="button" class="cmo-chip ${p.query === idea ? 'on' : ''}" data-idea="${esc(idea)}">${esc(idea)}</button>`).join('')}</div>${keyPanel}<div class="cmo-grid">${grid}</div>`;
   }
 
