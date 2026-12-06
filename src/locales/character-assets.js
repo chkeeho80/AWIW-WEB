@@ -27,6 +27,7 @@ registerMessages('characterAssets', {
     deletedHelp:'This character is in Trash. Its files and reference history are preserved; they stay out of the normal Images list.',
     archiveHelp:'The character record was permanently removed. These verified generated files are preserved for inspection and can be managed individually in asset details.',
     restore:'Restore character', restoreTitle:'Restore this character?', restoreHelp:'Restore the same character and its references to Character Composer. The image files remain in their current locations.', restoreError:'The character could not be restored. Its latest saved state has been refreshed; review it before trying again.', cancel:'Cancel',
+    'cp.modeCover':'Display picture','cp.modeTurn':'Face angles','cp.modeVideo':'Turn video','cp.turnHint':'Move across the picture to turn the head','cp.voicePlay':'Play voice','cp.voicePause':'Pause voice','cp.references':'References','cp.referencesHelp':'Used to make this character · choose others in Character Composer','cp.displayHelp':'Shown in the list and here · never used to make anything','cp.historyHelp':'Earlier tries and replaced pictures stay here','cp.updated':'Changed {date}','cp.create':'New character','cp.createHelp':'Make one in Character Composer','cp.refs':'{count} references','cp.voice':'Voice',
   },
   ko: {
     renameLabel:'이름 바꾸기',renameSave:'저장',renameFailed:'이름을 바꾸지 못했어요.','cover.title':'대표 이미지','cover.help':'캐릭터 목록과 이 화면 맨 위에 보이는 사진이에요. 고르기 전에는 얼굴 클로즈업이 보여요. 대표 이미지는 무언가를 만들 때 참조로 쓰이지 않아요.','cover.needFace':'얼굴 클로즈업을 먼저 승인하세요. 대표 이미지는 그 얼굴로 만들어요.','cover.themeLabel':'분위기','cover.theme_normal':'노멀','cover.theme_fun':'펀','cover.theme_sensual':'센슈얼','cover.wordsPlaceholder':'원하는 장면이 있으면 적어 주세요 (비워 두면 AI가 정해요)','cover.make':'대표 이미지 3장 만들기','cover.stop':'멈추기','cover.making':'대표 이미지를 만드는 중… {count}/3 (몇 분 걸려요)','cover.use':'대표로 지정','cover.current':'대표','cover.useDefault':'얼굴 클로즈업으로 되돌리기','cover.failed':'처리하지 못했어요.',
@@ -54,5 +55,6 @@ registerMessages('characterAssets', {
     deletedHelp:'휴지통에 있는 캐릭터예요. 파일과 참조 이력은 보존되며 일반 이미지 목록에는 다시 나타나지 않아요.',
     archiveHelp:'캐릭터 기록은 영구 삭제되었어요. 검증된 생성 파일은 그대로 보존되어 상세정보를 확인하고 자산별로 관리할 수 있어요.',
     restore:'캐릭터 복원', restoreTitle:'이 캐릭터를 복원할까요?', restoreHelp:'같은 캐릭터와 참조를 캐릭터 컴포저에 복원해요. 이미지 파일의 저장 위치는 바뀌지 않아요.', restoreError:'캐릭터를 복원하지 못했어요. 최신 저장 상태를 다시 불러왔으니 확인한 뒤 다시 시도해 주세요.', cancel:'취소',
+    'cp.modeCover':'표시 사진','cp.modeTurn':'얼굴 각도','cp.modeVideo':'회전 영상','cp.turnHint':'사진 위에서 좌우로 움직이면 고개가 돌아가요','cp.voicePlay':'목소리 듣기','cp.voicePause':'목소리 멈추기','cp.references':'레퍼런스','cp.referencesHelp':'실제 생성에 쓰이는 사진 · 바꾸려면 캐릭터 컴포저에서 골라요','cp.displayHelp':'목록과 여기에 보이는 사진 · 생성에는 쓰이지 않아요','cp.historyHelp':'예전 시도와 교체된 사진도 여기 남아요','cp.updated':'{date} 수정','cp.create':'새 캐릭터','cp.createHelp':'캐릭터 컴포저에서 만들기','cp.refs':'레퍼런스 {count}','cp.voice':'목소리',
   },
 });
