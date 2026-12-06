@@ -86,7 +86,7 @@ export function createFirstPicture({ ask, listEnvironments, modelHub, comfyReque
     const base = `/api/comfy/environments/${encodeURIComponent(current.environmentId)}/mcp-image`;
     const [width, height] = SHAPES[current.shape];
     const settings = { recipeId: model(current.model).recipeId, prompt: current.prompt, width, height, generation: { seed: Math.floor(Math.random() * 2 ** 32) } };
-    let result = await comfyRequest('POST', `${base}/generate`, { requestId: current.requestId, settings, name: 'First picture' });
+    let result = await comfyRequest('POST', `${base}/generate`, { requestId: current.requestId, settings, name: current.name });
     while (!['complete', 'failed', 'canceled', 'error', 'unknown'].includes(result.status)) {
       if (current.controller.signal.aborted) throw fail(409, 'The first picture was stopped.', 'stopped');
       if (result.progress) current.progress = result.progress;
@@ -103,7 +103,7 @@ export function createFirstPicture({ ask, listEnvironments, modelHub, comfyReque
     current.image = { url: result.outputs[0].url, assetId: saved.asset?.assetId || null, assetUrl: saved.asset?.url || null };
   }
 
-  async function create({ model: id, prompt, shape = 'square' } = {}) {
+  async function create({ model: id, prompt, shape = 'square', name = 'First picture' } = {}) {
     if (!model(id)) throw fail(400, 'Choose one of the offered models.', 'invalid-model');
     if (typeof prompt !== 'string' || !prompt.trim() || prompt.length > 4000) throw fail(400, 'Describe the picture to draw.', 'invalid-prompt');
     if (!SHAPES[shape]) throw fail(400, 'Choose square, portrait or landscape.', 'invalid-shape');
@@ -111,7 +111,7 @@ export function createFirstPicture({ ask, listEnvironments, modelHub, comfyReque
     const env = environment();
     if (!env) throw fail(409, 'The drawing engine is not ready yet.', 'no-engine');
     const current = job = { id: randomUUID(), requestId: randomUUID(), environmentId: env.id, model: id, prompt: prompt.trim(), shape,
-      status: 'downloading', startedAt: new Date().toISOString(), controller: new AbortController() };
+      status: 'downloading', startedAt: new Date().toISOString(), name: String(name).slice(0, 80) || 'First picture', controller: new AbortController() };
     (async () => {
       try { await downloadMissing(current); await generate(current); current.status = 'complete'; }
       catch (error) { current.status = error.code === 'stopped' ? 'stopped' : 'failed'; current.error = error.message; }

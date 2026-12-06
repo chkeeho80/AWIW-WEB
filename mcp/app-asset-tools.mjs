@@ -122,6 +122,17 @@ export function createAppAssetTools(http) {
     {}, () => ({ path: '/api/first-picture/job' }), read('assets', 'first-picture-job', 'Read the first-picture progress.'));
   add('first_picture_stop', 'Stop the running first-picture job. A model download already started keeps its own Model Hub job.',
     {}, () => ({ method: 'POST', path: '/api/first-picture/stop', body: {} }), write('assets', 'first-picture-stop', 'Stop making the first picture.'));
+  add('home_sky', 'Read the results made on Home, newest first: asset id, kind, the idea of the user, model and time. Home shows them as its sky of stars.',
+    {}, () => ({ path: '/api/home/sky' }), read('assets', 'home-sky', 'Read the results made on Home.'));
+  add('home_suggest', 'Turn one sentence of the user into a Home one-shot result plan: which kind (image for now), which model, an English prompt, the shape and a short reason. Uses the app AI picker; without any AI the sentence becomes the prompt with z-image-turbo.',
+    { idea: z.string().min(1).max(600), kind: z.enum(['auto', 'image']).optional(), language: z.enum(['ko', 'en']).optional() }, input => ({ method: 'POST', path: '/api/home/suggest', body: input }), read('assets', 'home-suggest', 'Ask the app AI how Home should make a sentence.'));
+  add('home_create', 'Make one Home result in the background from a home_suggest plan: download missing model files from the official catalog when needed, generate, save it as an asset and add it to the Home sky. Poll home_job. Downloads can be many gigabytes; start only when the user chose it.',
+    { kind: z.enum(['image']).optional(), idea: z.string().max(600).optional(), model: z.enum(['z-image-turbo', 'krea2', 'moss-image']), prompt: z.string().min(1).max(4000), shape: z.enum(['square', 'portrait', 'landscape']).optional() },
+    input => ({ method: 'POST', path: '/api/home/create', body: input }), write('assets', 'home-create', 'Make one result on Home and save it as an asset.', true));
+  add('home_job', 'Read the running Home job: status downloading, generating, saving, complete, failed or stopped, progress and the saved result.',
+    {}, () => ({ path: '/api/home/job' }), read('assets', 'home-job', 'Read the Home making progress.'));
+  add('home_stop', 'Stop the running Home job.',
+    {}, () => ({ method: 'POST', path: '/api/home/stop', body: {} }), write('assets', 'home-stop', 'Stop making on Home.'));
   add('asset_folder_inspect', 'Count models, LoRAs and images in one absolute local folder the user named, using the app layout when it is ComfyUI, Stability Matrix, WebUI/Forge, Fooocus or InvokeAI. Read-only: nothing is registered.',
     { path: localFolder }, input => ({ path: '/api/asset-folders/inspect', query: { path: input.path } }), read('assets', 'folder-inspect', 'Count the models and images in one chosen folder.'));
   add('asset_folders_discover', 'Look through drive roots and the user folders (two levels down) for folders other image apps use for models and outputs (ComfyUI, Stability Matrix, WebUI/Forge, Fooocus, InvokeAI, hand-made models/output folders) and count their models, LoRAs and images. Read-only: nothing is registered. Use asset_sources_register only for folders the user chose.',
