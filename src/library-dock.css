@@ -361,9 +361,9 @@
 #main .gallery-audio-stage .gas-round:disabled { opacity:.3; cursor:default; }
 
 #main .gallery-audio-stage .gallery-audio-stage-body { flex:1; min-height:0; overflow:auto; padding:6px 32px 56px; outline:0; }
-#main .gallery-audio-stage .gas-player { --p:0; margin:10px 0 34px; transition:--p 260ms linear; }
+#main .gallery-audio-stage .gas-player { --p:0; margin:6px 0 30px; transition:--p 260ms linear; }
 #main .gallery-audio-stage .gas-player:has([data-dragging]) { transition:none; }
-#main .gallery-audio-stage .gas-wave { position:relative; height:clamp(150px,21vh,230px); color:var(--gas-ink); cursor:pointer; border-radius:14px; outline:0; touch-action:none; }
+#main .gallery-audio-stage .gas-wave { position:relative; height:clamp(110px,14vh,170px); color:var(--gas-ink); cursor:pointer; border-radius:14px; outline:0; touch-action:none; }
 #main .gallery-audio-stage .gas-wave:focus-visible { box-shadow:0 0 0 2px color-mix(in srgb,var(--gas-ink) 60%,transparent); }
 #main .gallery-audio-stage .gas-wave canvas { display:block; width:100%; height:100%; -webkit-mask-image:linear-gradient(90deg,#000 calc(var(--p) * 100%),rgba(0,0,0,.42) calc(var(--p) * 100%)); mask-image:linear-gradient(90deg,#000 calc(var(--p) * 100%),rgba(0,0,0,.42) calc(var(--p) * 100%)); }
 #main .gallery-audio-stage .gas-wave canvas[data-waveform-state=ready] { animation:gas-draw 1100ms var(--gas-ease) both; }
@@ -448,12 +448,66 @@
 #main .gallery-audio-stage .gas-numbers>div:first-child { grid-column:span 2; }
 #main .gallery-audio-stage .gas-numbers>div:first-child dd { white-space:normal; overflow-wrap:anywhere; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; }
 #main .gallery-audio-stage .gas-pause { margin-left:10px; color:var(--muted); font-size:11.5px; white-space:nowrap; }
-/* The words take only the width they need, so a short spoken line or lyric
-   keeps the settings right beside it instead of across an empty middle. */
-#main .gallery-audio-stage .gas-body { grid-template-columns:fit-content(820px) minmax(340px,780px); justify-content:start; }
-#main .gallery-audio-stage .gas-words { min-width:min(100%,320px); }
-#main .gallery-audio-stage .gas-words.is-empty { min-width:0; }
-@media (max-width:1100px) { #main .gallery-audio-stage .gas-body { grid-template-columns:minmax(0,1fr); } }
+/* The sheet stays on the left in the same place for every file (tempo, key,
+   beat and length large, the song form, the style as tags, how it was made);
+   the words fill the right and lyrics flow into columns. */
+#main .gallery-audio-stage .gas-body { grid-template-columns:minmax(340px,410px) minmax(0,1fr); gap:clamp(40px,4.6vw,92px); justify-content:stretch; }
+#main .gallery-audio-stage .gas-body.is-single { grid-template-columns:minmax(0,560px); }
+#main .gallery-audio-stage .gas-reading { display:flex; flex-direction:column; min-width:0; }
+#main .gallery-audio-stage .gas-reading>.gas-caption { margin-top:30px; }
+#main .gallery-audio-stage .gas-big { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:24px 28px; margin:0; padding:0 0 28px; border-bottom:1px solid var(--line-weak,var(--line)); }
+#main .gallery-audio-stage .gas-big>div { min-width:0; }
+#main .gallery-audio-stage .gas-big dt { margin:0 0 7px; color:var(--muted); font-size:11.5px; font-weight:500; }
+#main .gallery-audio-stage .gas-big dd { margin:0; color:var(--ink,var(--text)); font-size:31px; font-weight:650; letter-spacing:-.02em; line-height:1.05; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-variant-numeric:tabular-nums; }
+#main .gallery-audio-stage .gas-big dd small { margin-left:6px; color:var(--muted); font-size:11.5px; font-weight:650; letter-spacing:.06em; }
+#main .gallery-audio-stage .gas-form { display:flex; flex-wrap:wrap; gap:7px; margin:0; padding:0; list-style:none; }
+#main .gallery-audio-stage .gas-form button { display:inline-flex; align-items:center; gap:8px; height:31px; padding:0 13px 0 11px; border:0; border-radius:999px; background:color-mix(in srgb,var(--part) 15%,transparent); box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--part) 32%,transparent); color:var(--ink,var(--text)); font:inherit; font-size:12.5px; font-weight:600; cursor:pointer; transition:background 200ms ease,transform 220ms var(--gas-ease); }
+#main .gallery-audio-stage .gas-form button::before { content:''; width:7px; height:7px; flex:none; border-radius:50%; background:var(--part); }
+#main .gallery-audio-stage .gas-form button:hover { background:color-mix(in srgb,var(--part) 30%,transparent); transform:translateY(-1px); }
+#main .gallery-audio-stage .gas-form button:active { transform:scale(.96); }
+#main .gallery-audio-stage .gas-form button:focus-visible { outline:2px solid var(--part); outline-offset:2px; }
+#main .gallery-audio-stage .gas-tags { display:flex; flex-wrap:wrap; gap:6px; margin:0; padding:0; list-style:none; }
+#main .gallery-audio-stage .gas-tags li { padding:6px 11px; border-radius:9px; background:rgba(255,255,255,.045); color:var(--ink,var(--text)); font-size:12.5px; line-height:1.35; }
+#main .gallery-audio-stage .gas-tags li:first-child { background:color-mix(in srgb,var(--gas-ink) 22%,transparent); font-weight:650; }
+#main .gallery-audio-stage .gas-reading>.gas-rows { margin:0 0 26px; }
+#main .gallery-audio-stage .gas-reading .gas-style { margin:0; font-size:14px; }
+#main .gallery-audio-stage .gas-sample { margin:0; }
+#main .gallery-audio-stage .gas-sample blockquote { margin:0; padding:13px 16px; border-left:2px solid var(--gas-ink); border-radius:0 12px 12px 0; background:rgba(255,255,255,.04); color:var(--ink,var(--text)); font-size:14px; line-height:1.6; }
+#main .gallery-audio-stage .gas-sample figcaption { margin-top:8px; color:var(--muted); font:400 11.5px/1.4 ui-monospace,Consolas,monospace; overflow-wrap:anywhere; }
+#main .gallery-audio-stage .gas-cast-list { display:flex; flex-direction:column; gap:12px; margin:0; padding:0; list-style:none; }
+#main .gallery-audio-stage .gas-cast-list li { display:grid; grid-template-columns:10px minmax(0,1fr); column-gap:12px; align-items:baseline; }
+#main .gallery-audio-stage .gas-cast-list li::before { content:''; width:9px; height:9px; border-radius:50%; background:var(--cast); }
+#main .gallery-audio-stage .gas-cast-list b { color:var(--ink,var(--text)); font-size:15px; font-weight:650; }
+#main .gallery-audio-stage .gas-cast-list span { grid-column:2; color:var(--muted); font-size:12.5px; line-height:1.45; }
+#main .gallery-audio-stage [data-cast="0"] { --cast:#f2b45a; }
+#main .gallery-audio-stage [data-cast="1"] { --cast:#7cc4ff; }
+#main .gallery-audio-stage [data-cast="2"] { --cast:#c49bff; }
+#main .gallery-audio-stage [data-cast="3"] { --cast:#5fd0c0; }
+#main .gallery-audio-stage [data-cast="4"] { --cast:#ff8fa3; }
+#main .gallery-audio-stage [data-cast="5"] { --cast:#b9d26a; }
+#main .gallery-audio-stage .gas-script>b { color:var(--cast,var(--gas-ink)); }
+#main .gallery-audio-stage .gas-words { min-width:0; }
+#main .gallery-audio-stage[data-audio-kind=music] .gas-text { display:block; columns:290px 3; column-gap:60px; font-size:17px; line-height:1.78; }
+#main .gallery-audio-stage .gas-stanza { display:flex; flex-direction:column; margin:0 0 28px; padding:2px 0 2px 16px; border-left:2px solid color-mix(in srgb,var(--part) 60%,transparent); break-inside:avoid; border-radius:0 10px 10px 0; }
+#main .gallery-audio-stage .gas-stanza>.gas-section { margin:0 0 6px; color:var(--part); }
+#main .gallery-audio-stage .gas-stanza[data-part=chorus] .gas-line { font-weight:600; }
+#main .gallery-audio-stage .gas-stanza.is-pointed { animation:gas-point 1400ms var(--gas-ease); }
+@keyframes gas-point { 0%,30% { background:color-mix(in srgb,var(--part) 24%,transparent); } 100% { background:transparent; } }
+#main .gallery-audio-stage [data-part] { --part:var(--muted); }
+#main .gallery-audio-stage [data-part=verse] { --part:color-mix(in srgb,var(--gas-ink) 45%,#9aa3b2); }
+#main .gallery-audio-stage [data-part=pre-chorus] { --part:color-mix(in srgb,var(--gas-ink) 70%,#ffffff); }
+#main .gallery-audio-stage [data-part=chorus] { --part:var(--gas-ink); }
+#main .gallery-audio-stage [data-part=bridge] { --part:#f2b45a; }
+#main .gallery-audio-stage :is([data-part=intro],[data-part=outro]) { --part:#8d96a6; }
+#main .gallery-audio-stage [data-part=break] { --part:#5fd0c0; }
+#main .gallery-audio-stage .gas-spoken { margin:0; max-width:24em; color:var(--ink,var(--text)); font-size:clamp(24px,2vw,34px); font-weight:500; line-height:1.5; letter-spacing:-.01em; }
+#main .gallery-audio-stage .gas-repaint { position:absolute; top:0; bottom:0; border-radius:8px; background:color-mix(in srgb,#f2b45a 13%,transparent); box-shadow:inset 1px 0 0 rgba(242,180,90,.65),inset -1px 0 0 rgba(242,180,90,.65); pointer-events:none; }
+#main .gallery-audio-stage .gas-repaint>span { position:absolute; top:8px; left:8px; color:#f2b45a; font-size:11px; font-weight:650; white-space:nowrap; }
+:root[data-motion=reduced] #main .gallery-audio-stage .gas-stanza.is-pointed { animation:none; }
+@media (max-width:1100px) {
+  #main .gallery-audio-stage .gas-body,#main .gallery-audio-stage .gas-body.is-single { grid-template-columns:minmax(0,1fr); gap:40px; }
+  #main .gallery-audio-stage .gas-big { grid-template-columns:repeat(auto-fill,minmax(130px,1fr)); }
+}
 
 /* Music library: the list takes the full width and one player bar sits under
    it. The bar keeps playing while the list is searched, filtered or scrolled. */

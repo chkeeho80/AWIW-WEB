@@ -841,7 +841,7 @@
     },
     {
       "path": "src/gallery-audio-stage.js",
-      "sha256": "2305c68ccfaf95b515aeaf5da3bc16a1135ef7e5f128a3cbfd414f8cc2803aa9"
+      "sha256": "914de8704882bf1400f85c877dc23b37fba5f49021c7f0689163af1a6dd4c795"
     },
     {
       "path": "src/gallery-audio-waveforms.js",
@@ -1037,7 +1037,7 @@
     },
     {
       "path": "src/library-dock.css",
-      "sha256": "afbb1a0d9374ea35bfe73b8cfe758b329be0c393d266b1ceda3580f19e5ca5a8"
+      "sha256": "778c992af937f6dddb2188c89d422876c69e43b6c348ff3e9d982ce7019d730c"
     },
     {
       "path": "src/library-navigation.js",
@@ -1843,8 +1843,8 @@
   "outputs": [
     {
       "path": "public/app/app.js",
-      "size": 932296,
-      "sha256": "a6758f595a6a95c2039d19501681ac30c36cb07e9817a243e36f3c69f64670c0"
+      "size": 935910,
+      "sha256": "3150dfdc179320e37c9aede3500cf7062d78510772f8962977c876a1ba49444c"
     },
     {
       "path": "public/app/chunks/activity-TCCVG45S.js",
@@ -2408,8 +2408,8 @@
     },
     {
       "path": "public/app/styles-14.css",
-      "size": 190636,
-      "sha256": "add489682b17778ac2cda74528796a86fc8b1033d22b4ea22e1f2fe2f20344c4"
+      "size": 196584,
+      "sha256": "51bab4612ee6aab6dd304f9ba4423c7c90b7cb331b7ad59480de5fb54b08e372"
     },
     {
       "path": "public/app/styles-15.css",
