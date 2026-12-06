@@ -1037,7 +1037,7 @@
     },
     {
       "path": "src/library-dock.css",
-      "sha256": "6818e90174e55e4d9989a709a935967ed1359ce11e648a2a5906623305cff1c3"
+      "sha256": "ef8cab1e3e4877a6c44c04a0cb9256e8d1d10e0d63846e96ef270731ee8a111e"
     },
     {
       "path": "src/library-navigation.js",
@@ -2408,8 +2408,8 @@
     },
     {
       "path": "public/app/styles-14.css",
-      "size": 177518,
-      "sha256": "c424fe76eebdf7d0e48ad70a2c6f1c36d9b9afb0e9e2dabce59e119863a8c604"
+      "size": 177860,
+      "sha256": "7364eb6b356d1c6b10bfac426f45739a0526b509c48420ef51f18551187cfa50"
     },
     {
       "path": "public/app/styles-15.css",
