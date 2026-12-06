@@ -5145,8 +5145,8 @@
     },
     {
       "path": "public/app/app.js",
-      "sha256": "5ffddb70b3c0b47a0ab1eaeb9edbe3d0990c9bcdda9e20b31a1460d722edb8e5",
-      "size": 888343,
+      "sha256": "a7c32d5988391761599514e6f9f609b7a88e9b5d38980242f974b936e252d22d",
+      "size": 888106,
       "text": false
     },
     {
@@ -5733,7 +5733,7 @@
     },
     {
       "path": "public/app/manifest.json",
-      "sha256": "7ce244fcd9225fe1859010aafd1300a1b9c15755147046ef6fdd36ebc97cb8ff",
+      "sha256": "9b7d0d24c98a68cfad3f8edbc25ff4910cee45ea12face3557ca3d7a8000f0f9",
       "size": 91818,
       "text": false
     },
@@ -5823,8 +5823,8 @@
     },
     {
       "path": "public/app/styles-13.css",
-      "sha256": "40eddc9d64b375ccc60c41127870784a395bcfc5af41cd8c9b446628274b7359",
-      "size": 44499,
+      "sha256": "03a72a60401a19cc32d151765a970968f914df263f9bd74fba0a0bd71f7b2993",
+      "size": 44372,
       "text": false
     },
     {
@@ -12621,8 +12621,8 @@
     },
     {
       "path": "src/nav-tiles.js",
-      "sha256": "5c008835439ebc81b1263e07f14ed09c6c861b646ac5ab5579a0a6da524553b5",
-      "size": 9199,
+      "sha256": "86a89abe15aeec16976fbc0f6eb840578038a8d73e8c80a866fc7119066d382d",
+      "size": 9100,
       "text": true
     },
     {
@@ -12933,8 +12933,8 @@
     },
     {
       "path": "src/sidebar-living.css",
-      "sha256": "4e056435f2974348ac0d93896127b68cf8910543b7a3b488f221c2c465dc6224",
-      "size": 5033,
+      "sha256": "1a1438e4598f8a6c2f93f46f0798fdfbef37f7c10191c72928d62139296342aa",
+      "size": 4917,
       "text": true
     },
     {

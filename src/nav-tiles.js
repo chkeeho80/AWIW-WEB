@@ -1,25 +1,19 @@
-// Living navigation tiles: every workspace link carries a small coloured tile
+// Living navigation tiles: every workspace link carries a small tile
 // in which that workspace's own work moves (Home's galaxy turns, Director's
 // film runs, ComfyUI's wire carries a signal). Only the current page and the
 // link under the pointer or keyboard move; the rest rest on a still frame.
 
-const PALETTES = {
-  home:      { dark: ['#141a3f', '#dfe4ff'], light: ['#e3e6ff', '#3c3f9a'] },
-  assets:    { dark: ['#2a1e44', '#cecbf6'], light: ['#eeedfe', '#534ab7'] },
-  composer:  { dark: ['#3b2a0c', '#ffd27a'], light: ['#faeeda', '#854f0b'] },
-  edit:      { dark: ['#0e2f29', '#5dcaa5'], light: ['#e1f5ee', '#0f6e56'] },
-  director:  { dark: ['#3a1322', '#ed93b1'], light: ['#fbeaf0', '#993556'] },
-  civitai:   { dark: ['#0f2849', '#85b7eb'], light: ['#e6f1fb', '#185fa5'] },
-  comfy:     { dark: ['#1f2229', '#a9aebb'], light: ['#ececef', '#55555c'] },
-  synavique: { dark: ['#2c1040', '#cecbf6'], light: ['#f1e9fb', '#6a3fb0'] },
-  records:   { dark: ['#22281a', '#c9de8a'], light: ['#eef4dc', '#4f6b1c'] },
-  settings:  { dark: ['#212228', '#a6a6ad'], light: ['#ececef', '#5f5e5a'] },
+// All tiles share the app's own colours: a quiet grey drawing at rest, a
+// brighter grey under the pointer, and the accent on the current page.
+const TONES = {
+  dark: { tile: '#1d1d22', rest: '#7d7d86', hover: '#cfcfd6' },
+  light: { tile: '#e7e7ed', rest: '#7a7a84', hover: '#3f3f47' },
 };
-const CARDS = { dark: ['#f0997b', '#7f77dd', '#5dcaa5'], light: ['#d85a30', '#7f77dd', '#1d9e75'] };
+const TILE_IDS = ['home', 'assets', 'composer', 'edit', 'director', 'civitai', 'comfy', 'synavique', 'records', 'settings'];
 
-export const navTileIds = Object.freeze(Object.keys(PALETTES));
+export const navTileIds = Object.freeze(TILE_IDS.slice());
 export function navTile(id) {
-  return PALETTES[id] ? `<span class="nav-tile" data-tile="${id}" aria-hidden="true"><canvas></canvas></span>` : '';
+  return TILE_IDS.includes(id) ? `<span class="nav-tile" data-tile="${id}" aria-hidden="true"><canvas></canvas></span>` : '';
 }
 
 // Every drawing works in a 30-unit square; ink is the tile's own colour and
@@ -32,10 +26,10 @@ const DRAW = {
       x.fillRect(15 + Math.cos(a) * r - .8, 15 + Math.sin(a) * r * .55 - .8, 1.7, 1.7);
     }
   },
-  assets(x, t, ink, accent, theme) {
-    CARDS[theme].forEach((colour, i) => {
+  assets(x, t, ink) {
+    [.4, .7, 1].forEach((alpha, i) => {
       x.save(); x.translate(15, 23); x.rotate((i - 1) * .36 * (.8 + .4 * Math.sin(t * 2)));
-      x.fillStyle = colour; roundRect(x, -4.8, -15, 9.6, 12.5, 1.6); x.fill(); x.restore();
+      x.globalAlpha = alpha; x.fillStyle = ink; roundRect(x, -4.8, -15, 9.6, 12.5, 1.6); x.fill(); x.restore();
     });
   },
   composer(x, t, ink) {
@@ -98,24 +92,28 @@ function roundRect(x, left, top, width, height, radius) {
 export function createNavTiles({ root = document, win = window } = {}) {
   const doc = root.ownerDocument || root, html = doc.documentElement;
   const clocks = new Map();
-  let frame = 0, last = 0, accent = '#d4f25a', theme = 'dark', stillDrawn = new WeakSet();
+  let frame = 0, last = 0, accent = '#d4f25a', accentSoft = '#2a3312', theme = 'dark', stillDrawn = new WeakSet();
   const reduced = () => html.dataset.motion === 'reduced' || (html.dataset.motion !== 'full' && win.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
   function readTheme() {
     theme = html.dataset.theme === 'dark' ? 'dark' : 'light';
-    accent = win.getComputedStyle(html).getPropertyValue('--accent').trim() || accent;
+    const style = win.getComputedStyle(html);
+    accent = style.getPropertyValue(theme === 'dark' ? '--accent' : '--accent-ink').trim() || style.getPropertyValue('--accent').trim() || accent;
+    accentSoft = style.getPropertyValue('--accent-soft').trim() || accentSoft;
     stillDrawn = new WeakSet();
   }
   function draw(tile, time) {
-    const canvas = tile.firstElementChild, id = tile.dataset.tile, palette = PALETTES[id]?.[theme], drawing = DRAW[id];
-    if (!canvas || !palette || !drawing) return;
+    const canvas = tile.firstElementChild, id = tile.dataset.tile, tones = TONES[theme], drawing = DRAW[id];
+    if (!canvas || !drawing) return;
+    const item = tile.closest('.nav-item'), current = item?.getAttribute('aria-current') === 'page';
+    const ink = current ? accent : item?.matches(':hover,:focus-visible') ? tones.hover : tones.rest;
     const size = tile.clientWidth, ratio = win.devicePixelRatio || 1, pixels = Math.round(size * ratio);
     if (!size) return;
     if (canvas.width !== pixels) { canvas.width = pixels; canvas.height = pixels; }
     const x = canvas.getContext('2d'); if (!x) return;
     x.setTransform(1, 0, 0, 1, 0, 0); x.globalAlpha = 1; x.globalCompositeOperation = 'source-over';
-    x.fillStyle = palette[0]; x.fillRect(0, 0, pixels, pixels);
+    x.fillStyle = current ? accentSoft : tones.tile; x.fillRect(0, 0, pixels, pixels);
     x.setTransform(pixels / 30, 0, 0, pixels / 30, 0, 0);
-    drawing(x, time, palette[1], theme === 'dark' ? accent : palette[1], theme);
+    drawing(x, time, ink, current ? ink : tones.hover);
   }
   function live(tile) {
     const item = tile.closest('.nav-item');

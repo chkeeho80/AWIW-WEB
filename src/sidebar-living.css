@@ -1,12 +1,12 @@
-/* Living tiles: each workspace link leads with its own coloured tile. The
+/* Living tiles: each workspace link leads with a small tile in the app's own colours. The
    current page keeps a quiet surface; the tile itself carries the colour. */
 :root[data-ui=studio] .sidebar .nav-tile {
   flex:none; display:block; width:26px; height:26px; border-radius:8px; overflow:hidden;
-  transition:transform 380ms cubic-bezier(.2,1.6,.4,1), box-shadow 200ms ease;
+  transition:transform 380ms cubic-bezier(.2,1.6,.4,1);
 }
 :root[data-ui=studio] .sidebar .nav-tile>canvas { display:block; width:100%; height:100%; }
 :root[data-ui=studio] .sidebar .nav-item:is(:hover,:focus-visible)>.nav-tile { transform:scale(1.08); }
-:root[data-ui=studio] .sidebar .nav-item[aria-current=page]>.nav-tile { transform:scale(1.08); box-shadow:0 0 0 1.5px var(--sidebar-surface), 0 0 0 2.5px color-mix(in srgb,var(--accent) 70%,transparent); }
+:root[data-ui=studio] .sidebar .nav-item[aria-current=page]>.nav-tile { transform:scale(1.08); }
 :root[data-ui=studio] .sidebar :is(#navigation,#utility-navigation) .nav-item { min-height:36px; gap:12px; padding:0 8px; border-radius:10px; transition:background 200ms ease,color 200ms ease; }
 :root[data-ui=studio] .sidebar :is(#navigation,#utility-navigation) .nav-item[aria-current=page] { background:var(--surface-3); color:var(--ink); }
 :root[data-ui=studio] .sidebar :is(#navigation,#utility-navigation) .nav-item[aria-current=page]>.nav-name { font-weight:550; }
