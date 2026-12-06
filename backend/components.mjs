@@ -4,7 +4,7 @@ import path from 'node:path';
 import {randomUUID} from 'node:crypto';
 import {resolveHubModelPaths} from './comfy-model-hub-paths.mjs';
 import {containsPath,inspectDownloadDirectory,pathKey} from './download-routing.mjs';
-import {COMPONENT_KINDS,COMPONENT_ROLES} from './component-kinds.mjs';
+import {COMPONENT_KINDS,COMPONENT_ROLES,pairedModelFamilies} from './component-kinds.mjs';
 import {createComponentFolderSync} from './component-folder-sync.mjs';
 
 const fail=(code,message)=>Object.assign(new Error(message),{statusCode:code});
@@ -210,6 +210,23 @@ export async function createComponentsService({dataDir,library,getEnvironment,li
   folderSync=createComponentFolderSync({library,listEnvironments,getEnvironment,resolvePaths,
     intervalMs:discoveryPollMs,...folderState,saveState:value=>write('folderSync',value),
     canSync:()=>!closed&&!registering&&job?.status!=='paused'&&!(job?.status==='running'&&job.phase==='scan')});
+  // The main models in the library that load with one component, read from its
+  // recorded base. LoRAs of the same line are counted, not listed.
+  function worksWith(id){
+    if(typeof id!=='string'||!id||id.length>200)throw fail(400,'A component id is required.');
+    const item=library.getModel(id);
+    if(!item||!item.componentKind)throw fail(404,'Component not found.');
+    const families=pairedModelFamilies(item.base),models=[],loras={};
+    for(const family of families){
+      const page=library.listModels({scope:'models',family,view:'summary',sort:'name',limit:500});
+      for(const model of page.items||[]){
+        if(model.group==='loras'){loras[family]=(loras[family]||0)+1;continue;}
+        if(!['diffusion','checkpoints'].includes(model.group))continue;
+        models.push({id:model.id,name:model.displayName||model.name,file:model.file,group:model.group,family:model.family,base:model.base,availability:model.availability,hasPreview:!!model.hasPreview,previewRevision:model.previewRevision||''});
+      }
+    }
+    return{id:item.id,kind:item.componentKind,base:item.base&&item.base!=='Unknown'?item.base:'',baseSource:item.baseSource||'unknown',families,models:models.slice(0,60),modelTotal:models.length,loraCount:Object.values(loras).reduce((sum,count)=>sum+count,0),lorasByFamily:loras};
+  }
   schedule();
   return{activate,settings,operations,closeSettings,refreshFolders:()=>folderSync.refresh(),getJob:publicJob,activityJobs:()=>job?[publicJob()]:[],async handle({method,path:route,body={},query,signal}){
     if(!route.startsWith('/api/components'))return null;
@@ -221,6 +238,7 @@ export async function createComponentsService({dataDir,library,getEnvironment,li
       const filters=Object.fromEntries(['q','sourceId','status','sort','offset','limit'].map(key=>[key,qget(query,key)]).filter(([,value])=>value!=null&&value!==''));
       return{data:{...library.listModels({...filters,scope:'components',componentKind:qget(query,'kind')||'all',view:'summary'}),sources:sources(),job:publicJob(),settings:settings(),folderSync:folderSync.status()}};
     }
+    if(route==='/api/components/works-with'&&method==='GET')return{data:worksWith(qget(query,'id'))};
     if(route==='/api/components/discovery'&&method==='GET')return{data:await discovery(qget(query,'environmentId'))};
     if(route==='/api/components/sources'&&method==='POST')return{status:202,data:await register(body)};
     if(route==='/api/components/hashes'&&method==='POST')return{data:await action(body)};

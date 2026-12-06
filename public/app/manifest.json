@@ -461,7 +461,7 @@
     },
     {
       "path": "src/components-browser.js",
-      "sha256": "56b9312f2621daec60560448f2743d16ae64df4a5bcbfa00fef82ed2b221c213"
+      "sha256": "f1628e59621946ef468c81fc1532b57391cc3e1d8cc3e54aa7a9396e0b25de50"
     },
     {
       "path": "src/components.css",
@@ -469,7 +469,7 @@
     },
     {
       "path": "src/components.js",
-      "sha256": "8cec9b53f04ea7a2166c0bcb61a39950a33b9f93cc20ea5bddbc36b93e0cbcb1"
+      "sha256": "e12e3f7e7030f28ebf14329a867555cda8c6105e8d28a44b255af0e4bba94435"
     },
     {
       "path": "src/composer-ai-setup.js",
@@ -1133,7 +1133,7 @@
     },
     {
       "path": "src/locales/components.js",
-      "sha256": "58a459e2104d68aa77ce6c28e196eaf52f2e9ee7121e229c0a5b98b2345db2a3"
+      "sha256": "649b255a6ac65ff878dfb3298ca6f8f96bd42661d4da9f6282e63946cf37ecb9"
     },
     {
       "path": "src/locales/composer-director.js",
@@ -1633,7 +1633,7 @@
     },
     {
       "path": "src/studio-components.css",
-      "sha256": "6d77d305077b403f7f619195b99f50e4e6eb0ffb0e691f5e3196f5842b765003"
+      "sha256": "055a92a139ced8eb6210b1810a9465701bacbcae4b7a9fb3a7b346672bb40fd3"
     },
     {
       "path": "src/studio-controls.css",
@@ -1839,8 +1839,8 @@
   "outputs": [
     {
       "path": "public/app/app.js",
-      "size": 914107,
-      "sha256": "e92f67eba382272feef46349bbec172bbe2b3d16f61a62e158f42d917acc92cf"
+      "size": 922932,
+      "sha256": "b8e9c6e5a2ae26392d53dedf497f519065e556bce937c11d51e9fc305f7c4f33"
     },
     {
       "path": "public/app/chunks/activity-TCCVG45S.js",
@@ -2374,8 +2374,8 @@
     },
     {
       "path": "public/app/styles-08.css",
-      "size": 111995,
-      "sha256": "c7c49c1f12f570fd595d23d442b803e62663d39f81dbc14e8197b93b8a5283f3"
+      "size": 133247,
+      "sha256": "4fbc6dbed6c66b901c9f8fd9d7e715709b51cd0370637acaa39707429ba40aff"
     },
     {
       "path": "public/app/styles-09.css",

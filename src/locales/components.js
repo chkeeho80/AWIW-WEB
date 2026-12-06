@@ -41,6 +41,7 @@ registerMessages('components', {
     progress: '{completed} / {total} files', failed: '{count} failed', bytesProgress: 'Current file: {completed} / {total}', pauseHelp: 'You can pause preparation and resume unfinished files later.',
     scanProgress: '{count} files indexed', runningHelp: 'Large models can take time. You can leave this page while preparation continues.',
     requestFailed: 'The request failed ({status}).', invalidResponse: 'The server returned an unreadable response.',
+    worksWith: 'Works with', fileSection: 'File', worksWithAny: 'An image upscaler works on any picture, whichever model made it.', worksWithLoading: 'Finding models in your library…', worksWithFailed: 'Could not read the models that pair with this file.', worksWithUnknown: 'The file does not say which model line it was made for, so nothing is paired with it.', worksWithNone: 'No {base} models are in your library yet.', worksWithLoras: '{count} LoRAs of this line', worksWithMore: '+{count} more', worksWithOpen: 'Open {name} in Models', baseUnknown: 'Base model unknown', forBase: 'For {base}', modified: 'Modified', allHashes: 'All fingerprints', loadedRange: '{loaded} of {total}', toTop: 'Back to top', 'issue.missing': 'File missing', 'issue.hashing': 'Hashing…', 'issue.error': 'Hash needs attention', 'issue.pending': 'Hash pending', 'issue.unverified': 'Not checked',
     'kind.vae': 'VAE', 'kind.text-encoder': 'Text encoder', 'kind.clip-vision': 'CLIP Vision', 'kind.controlnet': 'ControlNet', 'kind.model-patch': 'Model Patch', 'kind.upscaler': 'Upscaler', 'kind.embedding': 'Embedding', 'kind.adapter': 'Adapter',
   },
   ko: {
@@ -83,6 +84,7 @@ registerMessages('components', {
     progress: '{total}개 중 {completed}개', failed: '{count}개 실패', bytesProgress: '현재 파일: {completed} / {total}', pauseHelp: '준비 작업을 멈췄다가 미완료 파일부터 다시 진행할 수 있어요.',
     scanProgress: '파일 {count}개 색인 완료', runningHelp: '큰 모델은 시간이 걸릴 수 있어요. 이 화면을 나가도 준비 작업은 계속돼요.',
     requestFailed: '요청을 처리하지 못했어요 ({status}).', invalidResponse: '서버 응답을 읽지 못했어요.',
+    worksWith: '같이 쓰는 모델', fileSection: '파일', worksWithAny: '이미지 업스케일러는 어떤 모델로 만든 그림에도 쓸 수 있어요.', worksWithLoading: '라이브러리에서 모델을 찾는 중…', worksWithFailed: '이 파일과 짝이 되는 모델을 읽지 못했어요.', worksWithUnknown: '어떤 모델 계열용인지 파일 정보에 없어서 짝을 짓지 않았어요.', worksWithNone: '라이브러리에 아직 {base} 모델이 없어요.', worksWithLoras: '이 계열 LoRA {count}개', worksWithMore: '외 {count}개', worksWithOpen: '모델에서 {name} 열기', baseUnknown: '베이스 모델 모름', forBase: '{base}용', modified: '수정일', allHashes: '모든 해시', loadedRange: '{total}개 중 {loaded}개', toTop: '맨 위로', 'issue.missing': '파일 없음', 'issue.hashing': '해시 계산 중…', 'issue.error': '해시 확인 필요', 'issue.pending': '해시 대기', 'issue.unverified': '확인 전',
     'kind.vae': 'VAE', 'kind.text-encoder': '텍스트 인코더', 'kind.clip-vision': 'CLIP Vision', 'kind.controlnet': 'ControlNet', 'kind.model-patch': '모델 패치', 'kind.upscaler': '업스케일러', 'kind.embedding': '임베딩', 'kind.adapter': '어댑터',
   },
 });

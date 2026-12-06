@@ -95,6 +95,8 @@ export function createAppAssetTools(http) {
   add('components_search', 'Search local component files using the current component owner and classification. Does not register folders or start hashing.',
     { query: text(500).optional(), kind: z.enum(['all', ...COMPONENT_KINDS.map(([kind]) => kind)]).optional(), sourceId: id.optional(), status: z.enum(['all', 'available', 'missing', 'unverified']).optional(), sort: z.enum(['recent', 'oldest', 'name', 'name-desc']).optional(), ...page },
     input => ({ path: '/api/components', query: { ...selectedFields(input, ['kind', 'sourceId', 'status', 'sort', 'offset', 'limit']), q: input.query || '' } }), read('assets', 'components-search', 'Search registered component files.'));
+  add('components_works_with', 'List the main models (checkpoints and diffusion models) in the library that load with one component, from the recorded base model, and count the LoRAs of the same model line. A component with an unknown base pairs with nothing. Read only.',
+    { id }, input => ({ path: '/api/components/works-with', query: { id: input.id } }), read('assets', 'components-works-with', 'Read which library models load with this component.'));
   add('components_discover', 'Discover component folders configured by one existing Comfy environment. This does not register the discovered folders or scan files.',
     { environmentId: id }, input => ({ path: '/api/components/discovery', query: input }), read('assets', 'components-discover', 'Inspect the selected environment component folders.'));
   add('components_register', 'Register explicitly reviewed component folders through the existing owner. This can start scanning/hash classification. Paths must be concrete local folders chosen by the user, never an external URL.',

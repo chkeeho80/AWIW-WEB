@@ -18,3 +18,19 @@ export function classifyComponent({kind='',group='',path:filename=''}={}) {
   if(typed)return typed;
   return role||'';
 }
+
+// A component's recorded base names the model line it was made for. These are
+// the model families in the library that load with it; an unknown or
+// unlisted base pairs with nothing rather than with a guess.
+const PAIRED_FAMILIES = [
+  [/^flux1/, ['F1D', 'F1K', 'F1S']], [/^flux2/, ['F2D', 'F2K']], [/^flux3/, ['F3K']],
+  [/^(sdxl|stablediffusionxl)/, ['XL', 'IL', 'PONY', 'NAI']], [/^(sd15|stablediffusion15)/, ['SD15']],
+  [/^qwenimage21/, ['QWEN21']], [/^qwenimage/, ['QWEN']], [/^wan(video)?/, ['WAN']], [/^ltx/, ['LTX']],
+  [/^minimaxh3/, ['H3']], [/^ernie/, ['ERN']], [/^zimage/, ['ZIB', 'ZIT']], [/^chroma/, ['CHR']],
+  [/^anima/, ['ANI']], [/^krea2/, ['KR2']], [/^moss/, ['MOSS']], [/^ideogram4/, ['ID4']],
+];
+export function pairedModelFamilies(base = '') {
+  const key = String(base || '').toLowerCase().replace(/[\s._/-]+/g, '');
+  if (!key || key === 'unknown') return [];
+  return PAIRED_FAMILIES.find(([pattern]) => pattern.test(key))?.[1] || [];
+}
