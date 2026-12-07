@@ -893,7 +893,7 @@
     },
     {
       "path": "src/gallery.js",
-      "sha256": "2f6c86248b779b92540df41f6b05ee39307a12f3251f6959a151b1792f50cf94"
+      "sha256": "09cc12dd2be406c1739d5a28fc93fadf7d06e31031d1dad13863e4b35b3210e8"
     },
     {
       "path": "src/global-task-status.css",
@@ -1041,7 +1041,7 @@
     },
     {
       "path": "src/library-dock.css",
-      "sha256": "b1c8763bd362a1cb865917efa643bf9bcdbfd5302929d90d782eeb24761739cd"
+      "sha256": "4161383b5591534d02b2f214dff4f2378da78159729abc24bf97f34460faa8fb"
     },
     {
       "path": "src/library-navigation.js",
@@ -1851,8 +1851,8 @@
   "outputs": [
     {
       "path": "public/app/app.js",
-      "size": 956732,
-      "sha256": "4543e59d31c05cfa738beb68769fd4e61c15a9b32417b11821251c338f558bd3"
+      "size": 956851,
+      "sha256": "18496431795330d14cb1316666aaa2da0dde58419bbac3633dd18f3886ec6525"
     },
     {
       "path": "public/app/chunks/activity-TCCVG45S.js",
@@ -2416,8 +2416,8 @@
     },
     {
       "path": "public/app/styles-14.css",
-      "size": 235538,
-      "sha256": "d1880285ab8a97d7a458314c6ad2bcdd55e414ccfa1fc32dcfac4dc6785942b1"
+      "size": 235284,
+      "sha256": "ec86fec93cb224f9ce9b8a4389c573552f1b7b8d673c682034fe5d12bcefa66e"
     },
     {
       "path": "public/app/styles-15.css",

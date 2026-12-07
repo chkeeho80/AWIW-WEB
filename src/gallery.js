@@ -321,7 +321,7 @@ export function createGallery({mediaType='',icon=()=>'',escapeHtml,toast=()=>{},
   const metadataStatus=item.metadataStatus||summary.metadataStatus;
   const metadata=['available','not_found','invalid','unsupported'].includes(metadataStatus)?metadataStatus:'not_read';
   const format=String(item.format||'').toUpperCase(),metadataDescription=tr('metadataBadgeHelp-'+metadata);
-  const badges='<span class="gallery-card-badges">'+(format?'<span class="gallery-badge gallery-format-badge" title="'+txt('originalFormat',{format})+'">'+esc(format)+'</span>':'')+'<span class="gallery-badge gallery-metadata-badge '+metadata+'" title="'+esc(metadataDescription)+'">'+txt('metadataBadge-'+metadata)+'</span></span>';
+  const badges='<span class="gallery-card-badges">'+(format?'<span class="gallery-badge gallery-format-badge" title="'+txt('originalFormat',{format})+'">'+esc(format)+(item.hasWorkflow===true?'<span class="gallery-format-workflow"> · '+(getLocale()==='ko'?'워크플로':'Workflow')+'</span>':'')+'</span>':'')+'<span class="gallery-badge gallery-metadata-badge '+metadata+'" title="'+esc(metadataDescription)+'">'+txt('metadataBadge-'+metadata)+'</span></span>';
   const workflow=item.hasWorkflow===true?'available':item.hasPromptGraph===true?'graph':['invalid','unsupported'].includes(metadata)?metadata:item.hasWorkflow===false&&item.hasPromptGraph===false?'absent':'not_read';
   const workflowDescription=tr('workflowBadgeHelp-'+workflow);
   const duration=isGalleryVideo(item)?galleryVideoDuration(item.duration??summary.duration):'';

@@ -744,11 +744,8 @@
 /* Marks: "has a workflow" stays as a dot; the format shows under the pointer; the metadata note lives in the preview. */
 :root[data-ui] body[data-workspace=assets] #main .gallery-browser:not([data-gallery-docked=true]) .gallery-grid.justified :is(.gallery-card-badges,.gallery-card-bottom-badges) { display:contents; }
 :root[data-ui] body[data-workspace=assets] #main .gallery-browser:not([data-gallery-docked=true]) .gallery-grid.justified .gallery-badge { position:absolute; z-index:2; display:inline-flex; align-items:center; gap:5px; height:22px; max-width:none; padding:0 7px; border:0; border-radius:7px; background:#000000a6; color:#ffffffd9; font-size:11px; font-weight:600; line-height:22px; letter-spacing:.02em; box-shadow:none; backdrop-filter:blur(8px); transition:opacity .2s; }
-:root[data-ui] body[data-workspace=assets] #main .gallery-browser:not([data-gallery-docked=true]) .gallery-grid.justified :is(.gallery-metadata-badge,.gallery-workflow-badge:not(.available)) { display:none; }
-:root[data-ui] body[data-workspace=assets] #main .gallery-browser:not([data-gallery-docked=true]) .gallery-grid.justified .gallery-workflow-badge.available { left:8px; top:8px; width:22px; padding:0; justify-content:center; font-size:0; }
-:root[data-ui] body[data-workspace=assets] #main .gallery-browser:not([data-gallery-docked=true]) .gallery-grid.justified .gallery-workflow-badge.available::before { content:""; width:6px; height:6px; border-radius:50%; background:var(--accent); }
+:root[data-ui] body[data-workspace=assets] #main .gallery-browser:not([data-gallery-docked=true]) .gallery-grid.justified :is(.gallery-metadata-badge,.gallery-workflow-badge) { display:none; }
 :root[data-ui] body[data-workspace=assets] #main .gallery-browser:not([data-gallery-docked=true]) .gallery-grid.justified .gallery-format-badge { left:8px; top:8px; opacity:0; }
-:root[data-ui] body[data-workspace=assets] #main .gallery-browser:not([data-gallery-docked=true]) .gallery-grid.justified .gallery-cover:has(.gallery-workflow-badge.available) .gallery-format-badge { left:34px; }
 :root[data-ui] body[data-workspace=assets] #main .gallery-browser:not([data-gallery-docked=true]) .gallery-grid.justified>.gallery-card:hover .gallery-format-badge { opacity:1; }
 :root[data-ui] body[data-workspace=assets] #main .gallery-browser:not([data-gallery-docked=true]) .gallery-grid.justified .gallery-video-badge { right:8px; bottom:8px; }
 :root[data-ui] body[data-workspace=assets] #main .gallery-browser:not([data-gallery-docked=true]) .gallery-grid.justified>.gallery-card:hover .gallery-video-badge { opacity:0; }
@@ -828,7 +825,7 @@
 :root[data-ui] body[data-workspace=assets] #main .gallery-quick-params dt { color:#ffffff8c; font-size:11px; }
 :root[data-ui] body[data-workspace=assets] #main .gallery-quick-params dd { margin:1px 0 0; font-size:13px; font-weight:550; font-variant-numeric:tabular-nums; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 :root[data-ui] body[data-workspace=assets] #main .gallery-quick-empty { margin:0; padding:14px; border-radius:10px; background:#ffffff0d; color:var(--subtle); font-size:12.5px; line-height:1.6; }
-:root[data-ui] body[data-workspace=assets] #main .gallery-quick-foot { display:flex; gap:8px; padding:12px 14px 14px; border-top:1px solid #ffffff12; background:#0e0e1099; backdrop-filter:blur(18px); }
+:root[data-ui] body[data-workspace=assets] #main .gallery-quick-foot { display:flex; align-items:center; gap:8px; height:56px; box-sizing:border-box; padding:0 14px; border-top:1px solid #ffffff12; background:#0e0e1099; backdrop-filter:blur(18px); }
 :root[data-ui] body[data-workspace=assets] #main .gallery-quick-foot>.button { display:inline-flex; align-items:center; justify-content:center; gap:6px; height:40px; min-height:40px; padding:0 13px; border:1px solid #ffffff1f; border-radius:10px; background:#ffffff0f; font-size:13px; white-space:nowrap; transition:background .18s,transform .2s var(--g-ease),filter .2s; }
 :root[data-ui] body[data-workspace=assets] #main .gallery-quick-foot>.button:hover { background:#ffffff1c; }
 :root[data-ui] body[data-workspace=assets] #main .gallery-quick-foot>.button.primary { flex:1; border:0; background:var(--accent); color:#0e0e10; font-weight:650; }
@@ -851,3 +848,7 @@
 @media (prefers-reduced-motion:reduce) {
   :root[data-ui] body[data-workspace=assets] #main :is(.gallery-grid.justified>.gallery-card,.gallery-grid.justified,.gallery-day,.gallery-quick-tint>i,.gallery-quick-frame,.gallery-quick-content,.gallery-quick-reopen) { transition:none !important; animation:none !important; }
 }
+
+/* The list's foot and the quick preview's foot share one height and one hairline, so they read as one bar. */
+:root[data-ui] body[data-workspace=assets] #main .gallery-browser:not([data-gallery-docked=true]) .gallery-main:not([data-asset-list-region=audio])>.asset-list-footer { height:56px; min-height:56px; box-sizing:border-box; padding-top:0; padding-bottom:0; align-items:center; border-top:1px solid #ffffff12; }
+:root[data-ui] body[data-workspace=assets] #main .gallery-format-workflow { color:var(--accent); }
