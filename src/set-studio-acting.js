@@ -1,8 +1,8 @@
 // Set studio "acting bible": short full-body acting clips kept as reusable material. The video model
 // acts naturally when it is asked for one plain action on a gray stage; a clip that came out well is
 // kept and reused as the acting reference of later realizations (other places, other episodes).
-// Clips are ordinary Assets: they live in the "연기 바이블" collection with the action and mood as tags,
-// so Assets, search and Canvas AI see the same library.
+// Clips are ordinary Assets videos; the bible keeps its own list of them on the server (action, mood, who, prompt),
+// so it adds no collection or tags to the Library. Canvas AI and MCP read the same list.
 const TAG='연기';
 
 export const ACTIONS=[
@@ -111,7 +111,7 @@ export function createActingBible({e,t,signal,repaint}){
     try{await call(ACTING,{signal,body:{remove:id}});await reload();}
     catch(err){s.error=err.message;repaint();}
   }
-  // The tab count, without creating the collection on a plain visit.
+  // The tab count on a plain visit.
   async function peek(){if(opened||s.clips)return;try{s.clips=await actingClips(signal);}catch{}repaint(true);}
   function close(){clearTimeout(timer);}
 

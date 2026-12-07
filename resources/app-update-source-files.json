@@ -285,8 +285,8 @@
     },
     {
       "path": "backend/blender-acting.mjs",
-      "sha256": "7d087727c93789913b24aebba25701063b0614d70471f6b101f4f9b4107c700e",
-      "size": 12260,
+      "sha256": "bb4c86fcc5cb98dc4c22fc74c8e6fed2d899584e4a7ee55a8084562e5d06679f",
+      "size": 13692,
       "text": true
     },
     {
@@ -4455,8 +4455,8 @@
     },
     {
       "path": "mcp/app-blender-tools.mjs",
-      "sha256": "741eff35ebe5768e6a8d266c43c27aaa3d0f71b94a748d569e17159d3b5bc769",
-      "size": 28066,
+      "sha256": "b21ba28b2a1e7db505de5021686f308bb8f9c5a79e476258154585474bedfe0a",
+      "size": 28102,
       "text": true
     },
     {
@@ -5733,7 +5733,7 @@
     },
     {
       "path": "public/app/manifest.json",
-      "sha256": "a4a613646c0f783bdc4d78a21a45a09d8a78a3db21063015ac0e4862fe1e3ad4",
+      "sha256": "d63ffc94ed5202cf1d45d9263774211d002e4450618f26ae942a7b06cdee13e4",
       "size": 92260,
       "text": false
     },
@@ -10083,8 +10083,8 @@
     },
     {
       "path": "server.mjs",
-      "sha256": "8791a6d5ba1e020e3a9d8e18b96a38c89c498ad2e95ea12a8c1da4379949d296",
-      "size": 125082,
+      "sha256": "69c0f4d1819eb191298f582f36fd78af48482a8052c9fecc9124db7d596f872d",
+      "size": 125200,
       "text": true
     },
     {
@@ -12843,8 +12843,8 @@
     },
     {
       "path": "src/set-studio-acting.js",
-      "sha256": "b3bb46536a24334604cf7bfe20cc2e217c903fa96d8fe1ac001700a870dceab0",
-      "size": 17161,
+      "sha256": "224164de162bcdec2ad09d6747ca50c945d73d4369ff2cd18ae3a2847c200dca",
+      "size": 17167,
       "text": true
     },
     {

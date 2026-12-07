@@ -1,8 +1,10 @@
 // Set studio "acting bible" on the server, so the screen, Canvas AI and MCP clients share one path.
 // Short full-body acting clips are kept as reusable material: the video model acts naturally when it
 // is asked for one plain action on a gray stage, and a clip that came out well is reused as the acting
-// reference of later realizations. Clips are ordinary Assets in the "연기 바이블" collection, tagged
-// [연기, action, mood, who], with the exact prompt in the notes so a good take can be redone.
+// reference of later realizations. (2026-12-08) The bible keeps its own list (.acting/clips.json: the clip's asset id, its
+// [연기, action, mood, who] tags and the prompt that made it). It used to be a Library collection named "연기 바이블" with
+// the tags and prompt written on the asset, which showed a collection in Images/Videos nobody had made; the videos themselves
+// stay ordinary Assets, and the list is read once from that collection when the bible's own list does not exist yet.
 import {mkdir, readFile, writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {randomUUID, randomInt} from 'node:crypto';
@@ -42,8 +44,14 @@ export function actingPrompt({action = 'walk', mood = 'calm', custom = '', frame
 export const actingTags = ({action, mood, custom, character}) =>
   [TAG, action === 'custom' ? (String(custom || '').trim() || '직접 쓰기').slice(0, 40) : actionOf(action)[1], moodOf(mood)[1], ...(character ? [character] : [])];
 
+// The asset ids the bible holds, so a library clean-up treats them as in use (read from disk; the service may not be loaded).
+export async function actingAssetIds(directory) {
+  try { const list = JSON.parse(await readFile(join(directory, '.acting', 'clips.json'), 'utf8')); return Array.isArray(list) ? list.map(c => c?.assetId).filter(id => typeof id === 'string' && id) : []; }
+  catch { return []; }
+}
+
 export function createActing({directory, video, characters, gallery}) {
-  const folder = join(directory, '.acting'), recordsPath = join(folder, 'records.json');
+  const folder = join(directory, '.acting'), recordsPath = join(folder, 'records.json'), clipsPath = join(folder, 'clips.json');
   const g = (method, path, {query = {}, body = {}} = {}) => gallery({method, path: '/api/gallery' + path, query, body}).then(r => r?.data ?? r);
   const readRecords = async () => { try { return JSON.parse(await readFile(recordsPath, 'utf8')); } catch { return []; } };
   let writing = Promise.resolve();
@@ -56,29 +64,39 @@ export function createActing({directory, video, characters, gallery}) {
   const watching = new Set();
   let closed = false;
 
-  async function collection(create) {
-    const found = ((await g('GET', '/collections')).items || []).find(c => c.name === ACTING_COLLECTION);
-    if (found || !create) return found?.id || '';
-    try { return (await g('POST', '/collections', {body: {name: ACTING_COLLECTION}})).id; }
-    catch { return ((await g('GET', '/collections')).items || []).find(c => c.name === ACTING_COLLECTION)?.id || ''; }
+  // The bible's own list. When it does not exist yet, the clips of the former "연기 바이블" collection are read into it once.
+  async function readClips() {
+    try { const list = JSON.parse(await readFile(clipsPath, 'utf8')); if (Array.isArray(list)) return list; } catch { /* not made yet */ }
+    let list = [];
+    try {
+      const found = ((await g('GET', '/collections')).items || []).find(c => c.name === ACTING_COLLECTION);
+      const items = found ? (await g('GET', '/images', {query: {collectionId: found.id, mediaType: 'video', limit: '120', sort: 'modified'}})).items || [] : [];
+      list = await Promise.all(items.map(async item => {
+        const detail = await g('GET', '/images/' + encodeURIComponent(item.id)).catch(() => null);
+        return {assetId: item.id, tags: (detail?.annotation?.tags || []).filter(x => typeof x === 'string'), notes: detail?.annotation?.notes || '', addedAt: item.modifiedAt || new Date().toISOString()};
+      }));
+    } catch { return []; }
+    await writeClips(list);
+    return list;
   }
+  const writeClips = list => (writing = writing.then(async () => { await mkdir(folder, {recursive: true}); await writeFile(clipsPath, JSON.stringify(list, null, 1)); }));
+  // One change at a time, so two clips finishing together do not lose each other.
+  let clipLock = Promise.resolve();
+  const changeClips = change => { const run = clipLock.then(async () => { const list = await readClips(); await writeClips(change(list.slice())); }); clipLock = run.catch(() => {}); return run; };
   async function clips() {
-    const id = await collection(false);
-    if (!id) return [];
-    const items = (await g('GET', '/images', {query: {collectionId: id, mediaType: 'video', limit: '120', sort: 'modified'}})).items || [];
-    // The list leaves out annotations; the tags (action, mood, who) come from each clip's details.
-    return Promise.all(items.map(async item => {
-      const detail = await g('GET', '/images/' + encodeURIComponent(item.id)).catch(() => null);
-      const tags = (detail?.annotation?.tags || []).filter(x => typeof x === 'string');
-      return {id: item.id, name: item.name || item.filename || '', tags, action: tags[0] === TAG ? tags[1] || '' : '', mood: tags[0] === TAG ? tags[2] || '' : '',
-        character: tags[0] === TAG ? tags[3] || '' : '', notes: detail?.annotation?.notes || '', duration: item.duration ?? detail?.duration ?? null, modifiedAt: item.modifiedAt || item.modified || null};
+    const list = await readClips();
+    const rows = await Promise.all(list.map(async clip => {
+      const item = await g('GET', '/images/' + encodeURIComponent(clip.assetId)).catch(() => null);
+      if (!item || item.availability === 'missing' || item.deletedAt) return null;
+      const tags = (clip.tags || []).filter(x => typeof x === 'string');
+      return {id: clip.assetId, name: item.name || item.file || item.filename || '', tags, action: tags[0] === TAG ? tags[1] || '' : '', mood: tags[0] === TAG ? tags[2] || '' : '',
+        character: tags[0] === TAG ? tags[3] || '' : '', notes: clip.notes || '', duration: item.duration ?? null, modifiedAt: item.modifiedAt || item.modified || clip.addedAt || null};
     }));
+    return rows.filter(Boolean);
   }
   async function enroll(assetId, info) {
-    const id = await collection(true);
-    if (!id) throw fail(500, 'The acting bible collection could not be made.');
-    await g('POST', '/batch', {body: {ids: [assetId], action: 'collection', collectionId: id, mode: 'add'}});
-    await g('POST', '/images/' + encodeURIComponent(assetId) + '/annotation', {body: {tags: actingTags(info), ...(info.prompt ? {notes: info.prompt} : {})}});
+    const clip = {assetId, tags: actingTags(info), notes: info.prompt || '', addedAt: new Date().toISOString()};
+    await changeClips(list => [clip, ...list.filter(c => c.assetId !== assetId)]);
   }
 
   // A clip being made is watched here until it is done, then put into the bible by itself.
@@ -157,8 +175,7 @@ export function createActing({directory, video, characters, gallery}) {
       return {data: {kept: k.assetId}};
     }
     if (typeof body.remove === 'string' && body.remove) {
-      const id = await collection(false);
-      if (id) await g('POST', '/batch', {body: {ids: [body.remove], action: 'collection', collectionId: id, mode: 'remove'}});
+      await changeClips(list => list.filter(c => c.assetId !== body.remove));
       return {data: {removed: body.remove}};
     }
     throw fail(400, 'Say make, keep or remove.');
