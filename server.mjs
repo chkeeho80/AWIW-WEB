@@ -496,6 +496,19 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
           permissions:{mode:'read',web:false,commands:[],mcpTools:[],allowedDirectories:[]}}})).text;
     }
   })));
+  // A character's own voice, kept from a canvas or the Voice page: read the collection, change that one character, save it back
+  // (once more on a clash with a save made meanwhile).
+  const keepCharacterAssets=async(characterId,change)=>{for(let attempt=0;;attempt+=1){const read=(await characterStudio.handle({method:'GET',path:'/api/character-studio/collection',query:new URLSearchParams(),body:{}}))?.data;
+      const state=structuredClone(read?.state||{}),item=(state.items||[]).find(row=>row?.id===characterId);if(!item)throw failure(404,'This character was not found.');
+      if(change.voiceId)item.voiceId=change.voiceId;if(change.voice)item.voice={text:String(change.voice.text||''),savedAt:new Date().toISOString()};
+      try{await characterStudio.handle({method:'PUT',path:'/api/character-studio/collection',query:new URLSearchParams(),body:{revision:read.revision,state}});return{id:item.id,name:item.name,...(item.voiceId?{voiceId:item.voiceId}:{}),...(item.voice?{voice:item.voice}:{})};}
+      catch(error){if(attempt||error?.statusCode!==409)throw error;}}};
+  // Voice page: a character's own voice found by the video model (three takes of one line), kept where the canvas keeps it.
+  const voiceCharacter=defer('voiceCharacter','voice-character','/api/voice-character',featureFactory('voiceCharacter','./backend/voice-character.mjs','createVoiceCharacterService',()=>({dataDir:resolve(dataDir),voiceRoot:resolve(dataDir,'director-canvas','voices'),onActivity,
+    environments:()=>comfy.listEnvironments(),videoCatalog:id=>comfy.videos.catalog(id),videoGenerate:(id,body)=>asMadeBy({feature:'voice'},()=>comfy.videos.generate(id,body)),videoJob:(id,promptId)=>comfy.videos.getJob(id,promptId),
+    videoCancel:(id,promptId)=>comfy.execution.cancel(id,{promptId}),videoSource:(id,body)=>comfy.videoSources.source(id,body),releaseMemory:id=>comfy.releaseMemory(id),runtime:promptAi.runtime,
+    collection:async()=>(await characterStudio.handle({method:'GET',path:'/api/character-studio/collection',query:new URLSearchParams(),body:{}}))?.data,characterAssets:keepCharacterAssets,
+    readOutput:async(id,promptId,index)=>{const result=await comfy.handle({method:'GET',path:'/api/comfy/environments/'+encodeURIComponent(id)+'/output',query:new URLSearchParams({promptId,index:String(index)}),body:{}});if(!result?.file?.handle)throw failure(409,'The video is no longer available.');try{return await result.file.handle.readFile();}finally{await result.file.handle.close();}}})),{workspace:false});
   // The Director canvas: free cards that use the same picture, picture-editing and video engines as the rest of the app.
   const directorCanvas=defer('directorCanvas','canvas','/api/canvas',featureFactory('directorCanvas','./backend/director-canvas.mjs','createDirectorCanvas',()=>({directory:resolve(dataDir,'director-canvas'),onActivity,blenderHouse:request=>blenderHouses.handle(request),
     imageGenerate:(id,body)=>asMadeBy({feature:'canvas'},()=>comfy.images.generate(id,body)),imageJob:(id,promptId)=>comfy.images.getJob(id,promptId),
@@ -535,11 +548,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
     characters:async(method,path,body={})=>(await characterMcp.handle({method,path:'/api/mcp-characters'+path,query:{},body}))?.data,
     // A character's own voice, kept from a canvas: read the collection, change that one character, save it back
     // (once more on a clash with a save made meanwhile).
-    characterAssets:async(characterId,change)=>{for(let attempt=0;;attempt+=1){const read=(await characterStudio.handle({method:'GET',path:'/api/character-studio/collection',query:new URLSearchParams(),body:{}}))?.data;
-      const state=structuredClone(read?.state||{}),item=(state.items||[]).find(row=>row?.id===characterId);if(!item)throw failure(404,'This character was not found.');
-      if(change.voiceId)item.voiceId=change.voiceId;if(change.voice)item.voice={text:String(change.voice.text||''),savedAt:new Date().toISOString()};
-      try{await characterStudio.handle({method:'PUT',path:'/api/character-studio/collection',query:new URLSearchParams(),body:{revision:read.revision,state}});return{id:item.id,name:item.name,...(item.voiceId?{voiceId:item.voiceId}:{}),...(item.voice?{voice:item.voice}:{})};}
-      catch(error){if(attempt||error?.statusCode!==409)throw error;}}},
+    characterAssets:keepCharacterAssets,
     readAsset:async id=>{const result=await gallery.handle({method:'GET',path:'/api/gallery/images/'+encodeURIComponent(id)+'/file',query:new URLSearchParams(),body:{}});if(!result?.file?.handle)throw failure(409,'This library picture is no longer available.');try{return await result.file.handle.readFile();}finally{await result.file.handle.close();}},
     // A song on a canvas is put on the clock with the app's own lyric aligner (the one the Music Video page uses): when each line is sung.
     songLines:async({inputPath,text,duration,signal})=>{const {musicVideoAlignmentText,alignRecordedLyricsToWords,MUSIC_VIDEO_ALIGNMENT_MODEL,lyricLanguage}=await import('./backend/music-video-lyrics.mjs');
@@ -770,7 +779,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
   };
   const mcpOperations=await start('mcpOperations',createMcpOperations,{directory:resolve(dataDir,'mcp-operations'),getTools:getOperationTools});
   mcpAudit=await start('mcpAudit',createMcpAuditService,{getTools:getOperationTools,recordEvent:event=>activity.capture(event)});
-  const services=[editVideo,appUpdates,synavique,directorWorkspace,directorChat,influencerChat,influencerWorkspace,influencerAuthoring,influencerAssembly,influencerProduction,runtimeControl,mcpAudit,mcpOperations,mcpEventsHttp,executionEnvironments,environmentMigration,activity,settings,youtube,remoteAiConnections,aiConnections,assetMediaAnalysis,mcpAssets,mcpComposers,characterMcp,characterAssets,components,characterPermanentDelete,assetDeletions,assetMoves,assetProvenance,modelHub,studio,updates,curateImagePreview,curate,modelActions,imagePostprocessingHdr,imagePostprocessing,productionMaterials,gallery,civitai,imageEditPromptAssist,imageEditGuidance,comfy,promptReferences,voice,radioAi,musicAi,videoIdeas,musicVideo,film,blenderHouses,directorCanvas,director,imageRemix,promptAi,prompts,characterPacks,characterFaceSimilarity,characterStudio,composerWorks];
+  const services=[editVideo,appUpdates,synavique,directorWorkspace,directorChat,influencerChat,influencerWorkspace,influencerAuthoring,influencerAssembly,influencerProduction,runtimeControl,mcpAudit,mcpOperations,mcpEventsHttp,executionEnvironments,environmentMigration,activity,settings,youtube,remoteAiConnections,aiConnections,assetMediaAnalysis,mcpAssets,mcpComposers,characterMcp,characterAssets,components,characterPermanentDelete,assetDeletions,assetMoves,assetProvenance,modelHub,studio,updates,curateImagePreview,curate,modelActions,imagePostprocessingHdr,imagePostprocessing,productionMaterials,gallery,civitai,imageEditPromptAssist,imageEditGuidance,comfy,promptReferences,voice,radioAi,musicAi,videoIdeas,musicVideo,film,blenderHouses,voiceCharacter,directorCanvas,director,imageRemix,promptAi,prompts,characterPacks,characterFaceSimilarity,characterStudio,composerWorks];
   services.splice(services.indexOf(youtube),0,youtubeActionCards,youtubeUploadCards,youtubeApprovalProbe,youtubeAnalytics);
   const hashEnrichment=await start('hashEnrichment',createHashEnrichment,{
     ...hashEnrichmentOptions,dataDir:resolve(dataDir),library,

@@ -673,14 +673,14 @@
 .cvoice-workspace .cvoice-rail-empty { margin:0; color:var(--subtle); font-size:12.5px; line-height:1.55; }
 /* a voice's mark: its own bars in its own colours, moving while it speaks or is being made */
 .cvoice-workspace .cvoice-mark { display:inline-flex; align-items:center; justify-content:center; gap:2.5px; width:34px; height:34px; border-radius:10px; background:linear-gradient(160deg,color-mix(in srgb,var(--cvoice-c1) 20%,var(--surface)),var(--surface) 70%); box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--cvoice-c1) 26%,transparent); }
-.cvoice-workspace :is(.cvoice-mark,.cvoice-sig,.cvoice-voice-card > i) > i { display:block; flex:none; border-radius:2px; background:linear-gradient(var(--cvoice-c1),var(--cvoice-c2)); transform-origin:center; }
+.cvoice-workspace :is(.cvoice-mark,.cvoice-sig) > i { display:block; flex:none; border-radius:2px; background:linear-gradient(var(--cvoice-c1),var(--cvoice-c2)); transform-origin:center; }
 .cvoice-workspace .cvoice-mark > i { width:3px; height:calc(var(--h) * 18px); }
-.cvoice-workspace :is(.cvoice-mark,.cvoice-sig,.cvoice-voice-card > i) > i:nth-child(2) { animation-delay:-.4s !important; }
-.cvoice-workspace :is(.cvoice-mark,.cvoice-sig,.cvoice-voice-card > i) > i:nth-child(3) { animation-delay:-.8s !important; }
-.cvoice-workspace :is(.cvoice-mark,.cvoice-sig,.cvoice-voice-card > i) > i:nth-child(4) { animation-delay:-.2s !important; }
-.cvoice-workspace :is(.cvoice-mark,.cvoice-sig,.cvoice-voice-card > i) > i:nth-child(5) { animation-delay:-.6s !important; }
-.cvoice-workspace :is(.cvoice-mark,.cvoice-sig,.cvoice-voice-card > i) > i:nth-child(6) { animation-delay:-.95s !important; }
-.cvoice-workspace :is(.cvoice-mark,.cvoice-sig,.cvoice-voice-card > i) > i:nth-child(7) { animation-delay:-.3s !important; }
+.cvoice-workspace :is(.cvoice-mark,.cvoice-sig) > i:nth-child(2) { animation-delay:-.4s !important; }
+.cvoice-workspace :is(.cvoice-mark,.cvoice-sig) > i:nth-child(3) { animation-delay:-.8s !important; }
+.cvoice-workspace :is(.cvoice-mark,.cvoice-sig) > i:nth-child(4) { animation-delay:-.2s !important; }
+.cvoice-workspace :is(.cvoice-mark,.cvoice-sig) > i:nth-child(5) { animation-delay:-.6s !important; }
+.cvoice-workspace :is(.cvoice-mark,.cvoice-sig) > i:nth-child(6) { animation-delay:-.95s !important; }
+.cvoice-workspace :is(.cvoice-mark,.cvoice-sig) > i:nth-child(7) { animation-delay:-.3s !important; }
 .cvoice-workspace .cvoice-rail-take:is([aria-pressed=true],[data-status=queued],[data-status=running]) .cvoice-mark > i { animation:cvoice-eq 1.1s ease-in-out infinite alternate; }
 .cvoice-workspace .cvoice-sig { flex:none; display:flex; align-items:center; gap:5px; height:72px; padding:0 6px; }
 .cvoice-workspace .cvoice-sig > i { width:6px; height:calc(var(--h) * 64px); border-radius:3px; box-shadow:0 0 18px color-mix(in srgb,var(--cvoice-c1) 45%,transparent); }
@@ -730,34 +730,95 @@
 .cvoice-workspace .cvoice-making p { margin:0; color:var(--muted); font-size:13px; }
 
 /* before the first take */
-.cvoice-workspace .cvoice-hello { margin:auto; display:flex; flex-direction:column; gap:30px; width:min(980px,calc(100% - 520px)); padding:8px 0 24px; animation:cvoice-rise .6s cubic-bezier(.2,.8,.2,1); }
-.cvoice-workspace .cvoice-hello h2 { margin:0; color:var(--ink); font-size:34px; font-weight:700; letter-spacing:-.02em; }
-.cvoice-workspace .cvoice-hello header p { margin:6px 0 0; color:var(--muted); font-size:14px; }
-.cvoice-workspace .cvoice-stage-label { display:flex; justify-content:space-between; align-items:baseline; margin:0 0 10px; color:var(--muted); font-size:12px; font-weight:600; }
-.cvoice-workspace .cvoice-stage-link { margin:0; padding:0; border:0; background:none; color:var(--subtle); font-size:12px; font-weight:500; cursor:pointer; }
-.cvoice-workspace .cvoice-stage-link:hover { color:var(--ink); }
-.cvoice-workspace .cvoice-voice-cards { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:10px; }
-.cvoice-workspace .cvoice-voice-card { display:grid; justify-items:center; gap:8px; min-width:0; margin:0; padding:18px 10px 14px; border:1px solid color-mix(in srgb,var(--ink) 7%,transparent); border-radius:16px; background:color-mix(in srgb,var(--ink) 4%,transparent); color:var(--ink); text-align:center; cursor:pointer; transition:transform .3s cubic-bezier(.2,.8,.2,1),background .25s,border-color .25s; }
-.cvoice-workspace .cvoice-voice-card:hover:not(:disabled) { background:color-mix(in srgb,var(--ink) 7%,transparent); transform:translateY(-3px); }
-.cvoice-workspace .cvoice-voice-card[aria-pressed=true] { border-color:color-mix(in srgb,var(--cvoice-c1) 55%,transparent); background:color-mix(in srgb,var(--cvoice-c1) 8%,transparent); }
-.cvoice-workspace .cvoice-voice-card:disabled { opacity:.45; cursor:default; }
-.cvoice-workspace .cvoice-voice-card > i { position:relative; display:flex; align-items:center; justify-content:center; gap:3.5px; width:64px; height:64px; border-radius:18px; background:linear-gradient(160deg,color-mix(in srgb,var(--cvoice-c1) 22%,var(--surface)),var(--surface) 72%); box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--cvoice-c1) 28%,transparent); color:var(--ink); font-style:normal; transition:box-shadow .3s,transform .3s cubic-bezier(.2,.8,.2,1); }
-.cvoice-workspace .cvoice-voice-card > i > i { width:4px; height:calc(var(--h) * 32px); }
-.cvoice-workspace .cvoice-voice-card > i > em { position:absolute; right:-6px; bottom:-6px; display:grid; place-items:center; width:24px; height:24px; border-radius:50%; background:var(--ink); opacity:0; transform:scale(.7); transition:opacity .2s,transform .25s cubic-bezier(.2,.8,.2,1); }
-.cvoice-workspace .cvoice-voice-card > i > em .icon { width:12px; height:12px; filter:brightness(0) invert(1); }
-:root[data-theme=dark] .cvoice-workspace .cvoice-voice-card > i > em .icon { filter:brightness(0); }
-.cvoice-workspace .cvoice-voice-card:is(:hover,:focus-visible,[data-state=playing]):not(:disabled) > i > em { opacity:1; transform:none; }
-.cvoice-workspace .cvoice-voice-card[data-state=playing] > i > i { animation:cvoice-eq 1.1s ease-in-out infinite alternate; }
-.cvoice-workspace .cvoice-voice-card[aria-pressed=true] > i { box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--cvoice-c1) 55%,transparent),0 0 30px color-mix(in srgb,var(--cvoice-c1) 32%,transparent); }
-.cvoice-workspace .cvoice-voice-card[data-state=preparing] > i { animation:cvoice-fade 1.2s ease-in-out infinite; }
-.cvoice-workspace .cvoice-voice-card.is-clone > i .icon { width:18px; height:18px; }
-.cvoice-workspace .cvoice-voice-card b { overflow:hidden; max-width:100%; font-size:14px; text-overflow:ellipsis; white-space:nowrap; }
-.cvoice-workspace .cvoice-voice-card small { margin-top:-6px; color:var(--subtle); font-size:11.5px; }
-.cvoice-workspace .cvoice-cosy-note, .cvoice-workspace .cvoice-audition-note { margin:10px 0 0; font-size:12.5px; }
-.cvoice-workspace .cvoice-audition-note:empty { display:none; }
-.cvoice-workspace .cvoice-starters > div { display:flex; flex-wrap:wrap; gap:8px; }
-.cvoice-workspace .cvoice-starter { height:34px; margin:0; padding:0 14px; border:1px solid var(--line); border-radius:17px; background:transparent; color:var(--muted); font-size:13px; cursor:pointer; transition:color .2s,border-color .2s,transform .25s cubic-bezier(.2,.8,.2,1); }
-.cvoice-workspace .cvoice-starter:hover { border-color:color-mix(in srgb,var(--ink) 30%,transparent); color:var(--ink); transform:translateY(-1px); }
+/* The empty stage: a line of light across the room, the question, two ways to make a voice and a few scripts to start from. */
+.cvoice-workspace .cvoice-hello { margin:auto; display:flex; flex-direction:column; align-items:center; width:min(1180px,calc(100% - 280px)); padding:0 0 24px; text-align:center; animation:cvoice-rise .6s cubic-bezier(.2,.8,.2,1); }
+.cvoice-workspace .cvoice-line { display:block; width:100%; height:190px; margin:0 0 14px; pointer-events:none; }
+.cvoice-workspace .cvoice-hello-kicker { color:var(--accent); font-size:12px; font-weight:650; letter-spacing:.2em; }
+.cvoice-workspace .cvoice-hello h2 { margin:12px 0 0; color:var(--ink); font-size:40px; font-weight:700; letter-spacing:-.025em; line-height:1.15; }
+.cvoice-workspace .cvoice-hello header p { max-width:560px; word-break:keep-all; margin:14px auto 0; color:var(--muted); font-size:14.5px; line-height:1.6; }
+.cvoice-workspace .cvoice-ways { display:flex; justify-content:center; align-items:stretch; margin-top:40px; }
+.cvoice-workspace .cvoice-ways-rule { flex:none; width:1px; margin:8px 6px; background:linear-gradient(transparent,color-mix(in srgb,var(--ink) 14%,transparent),transparent); }
+.cvoice-workspace .cvoice-way { display:grid; justify-items:center; align-content:start; gap:9px; width:330px; margin:0; padding:16px 26px 18px; border:0; border-radius:20px; background:transparent; color:var(--ink); text-align:center; cursor:pointer; transition:background .35s,transform .45s cubic-bezier(.2,.8,.2,1); }
+.cvoice-workspace .cvoice-way:hover:not(:disabled) { background:color-mix(in srgb,var(--cvoice-way) 6%,transparent); transform:translateY(-3px); }
+.cvoice-workspace .cvoice-way:disabled { opacity:.5; cursor:default; }
+.cvoice-workspace .cvoice-way i { color:var(--subtle); font-size:11.5px; font-style:normal; letter-spacing:.08em; }
+.cvoice-workspace .cvoice-way b { position:relative; color:color-mix(in srgb,var(--ink) 72%,transparent); font-size:19px; font-weight:650; transition:color .35s; }
+.cvoice-workspace .cvoice-way b::after { content:''; position:absolute; left:50%; bottom:-7px; width:22px; height:2px; border-radius:1px; background:var(--cvoice-way); box-shadow:0 0 12px var(--cvoice-way); opacity:0; transform:translateX(-50%) scaleX(.2); transition:opacity .35s,transform .45s cubic-bezier(.2,.8,.2,1); }
+.cvoice-workspace .cvoice-way[aria-checked=true] b { color:var(--cvoice-way); }
+.cvoice-workspace .cvoice-way[aria-checked=true] b::after { opacity:1; transform:translateX(-50%); }
+.cvoice-workspace .cvoice-way span { margin-top:6px; word-break:keep-all; color:var(--muted); font-size:13px; line-height:1.6; }
+.cvoice-workspace .cvoice-starters { display:flex; flex-wrap:wrap; justify-content:center; align-items:baseline; gap:8px 22px; margin:34px 0 0; color:var(--subtle); font-size:13px; }
+.cvoice-workspace .cvoice-starters em { font-style:normal; }
+.cvoice-workspace .cvoice-hello .cvoice-cosy-note { margin:18px 0 0; }
+/* The dock says which way the voice is made: the audio model reads; the video model finds a character's voice. */
+.cvoice-workspace .cvoice-dock-top { display:flex; align-items:center; min-width:0; padding:10px 12px 0; }
+.cvoice-workspace .cvoice-dock-top > [data-sf-recipe-slot] { flex:1; min-width:0; }
+.cvoice-workspace .cvoice-dock-top .sf-recipe { padding:0 0 0 8px; }
+.cvoice-workspace .cvoice-way-seg { flex:none; display:flex; gap:2px; padding:3px; border-radius:11px; background:color-mix(in srgb,var(--ink) 6%,transparent); }
+.cvoice-workspace .cvoice-way-seg button { height:28px; margin:0; padding:0 12px; border:0; border-radius:8px; background:transparent; color:var(--muted); font-size:12.5px; font-weight:550; white-space:nowrap; cursor:pointer; transition:background .25s,color .25s; }
+.cvoice-workspace .cvoice-way-seg button:hover { color:var(--ink); }
+.cvoice-workspace .cvoice-way-seg button[aria-checked=true] { background:color-mix(in srgb,var(--ink) 12%,transparent); color:var(--ink); }
+:root:not([data-ui-viewport=wide]) .cvoice-workspace .cvoice-dock-top { padding:10px 0 0; }
+/* Find a character voice: the cast, then who they are and their three voices, on the same line of light. */
+.cvoice-workspace .cvoice-cast { margin:auto; display:flex; flex-direction:column; align-items:center; width:min(1100px,calc(100% - 280px)); padding:0 0 24px; text-align:center; animation:cvoice-rise .6s cubic-bezier(.2,.8,.2,1); }
+.cvoice-workspace .cvoice-cast h2 { margin:12px 0 0; color:var(--ink); font-size:40px; font-weight:700; letter-spacing:-.025em; line-height:1.15; }
+.cvoice-workspace .cvoice-cast > header:not(.cvoice-cast-who) p { max-width:580px; margin:14px auto 0; color:var(--muted); font-size:14.5px; line-height:1.6; word-break:keep-all; }
+.cvoice-workspace .cvoice-cast-people { display:flex; flex-wrap:wrap; justify-content:center; gap:10px 6px; max-width:980px; margin-top:38px; }
+.cvoice-workspace .cvoice-cast-person { display:grid; justify-items:center; gap:4px; width:104px; margin:0; padding:10px 4px; border:0; border-radius:18px; background:transparent; color:var(--ink); cursor:pointer; transition:background .3s,transform .45s cubic-bezier(.2,.8,.2,1); }
+.cvoice-workspace .cvoice-cast-person:hover { background:color-mix(in srgb,#ff9d5c 7%,transparent); transform:translateY(-4px); }
+.cvoice-workspace .cvoice-cast-person img { width:64px; height:64px; margin-bottom:6px; border-radius:50%; object-fit:cover; object-position:50% 22%; box-shadow:0 0 0 1px color-mix(in srgb,var(--ink) 14%,transparent),0 10px 30px rgba(0,0,0,.35); transition:box-shadow .3s; }
+.cvoice-workspace .cvoice-cast-person:hover img { box-shadow:0 0 0 2px #ff9d5c,0 0 34px color-mix(in srgb,#ff9d5c 40%,transparent); }
+.cvoice-workspace .cvoice-cast-person b { max-width:100%; overflow:hidden; font-size:13.5px; font-weight:600; text-overflow:ellipsis; white-space:nowrap; }
+.cvoice-workspace .cvoice-cast-person small { color:var(--subtle); font-size:11px; }
+.cvoice-workspace .cvoice-cast-empty { margin-top:34px; color:var(--muted); font-size:13.5px; }
+.cvoice-workspace .cvoice-cast.is-chosen .cvoice-line { height:150px; margin-bottom:6px; }
+.cvoice-workspace .cvoice-cast-who { display:flex; align-items:center; gap:20px; width:min(860px,100%); text-align:left; }
+.cvoice-workspace .cvoice-cast-who img { flex:none; width:76px; height:76px; border-radius:50%; object-fit:cover; object-position:50% 22%; box-shadow:0 0 0 2px color-mix(in srgb,#ff9d5c 60%,transparent),0 0 40px color-mix(in srgb,#ff9d5c 30%,transparent); }
+.cvoice-workspace .cvoice-cast-who > div { flex:1; min-width:0; }
+.cvoice-workspace .cvoice-cast-who h2 { margin:0; }
+.cvoice-workspace .cvoice-cast-who p { margin:6px 0 0; color:var(--muted); font-size:13.5px; }
+.cvoice-workspace .cvoice-cast-own { display:inline-flex; align-items:center; gap:8px; max-width:100%; }
+.cvoice-workspace .cvoice-cast-own q { overflow:hidden; color:color-mix(in srgb,var(--ink) 80%,transparent); text-overflow:ellipsis; white-space:nowrap; }
+.cvoice-workspace .cvoice-cast-own button { display:grid; place-items:center; flex:none; width:24px; height:24px; margin:0; padding:0; border:0; border-radius:50%; background:color-mix(in srgb,var(--ink) 10%,transparent); cursor:pointer; }
+.cvoice-workspace .cvoice-cast-own button .icon { width:11px; height:11px; }
+.cvoice-workspace :is(.cvoice-cast-change,.cvoice-cast-link) { margin:0; padding:0 0 2px; border:0; border-bottom:1px solid color-mix(in srgb,var(--ink) 18%,transparent); background:none; color:var(--muted); font-size:12.5px; cursor:pointer; transition:color .2s,border-color .2s; }
+.cvoice-workspace :is(.cvoice-cast-change,.cvoice-cast-link):hover:not(:disabled) { border-color:var(--ink); color:var(--ink); }
+.cvoice-workspace :is(.cvoice-cast-change,.cvoice-cast-link):disabled { opacity:.4; cursor:default; }
+.cvoice-workspace .cvoice-cast-hint { width:min(860px,100%); margin:18px 0 0; color:var(--subtle); font-size:12.5px; line-height:1.6; text-align:left; word-break:keep-all; }
+.cvoice-workspace .cvoice-cast-hint.is-start { margin-top:34px; color:var(--muted); font-size:14px; text-align:center; }
+.cvoice-workspace .cvoice-cands { display:grid; gap:4px; width:min(860px,100%); margin:30px 0 0; padding:0; list-style:none; text-align:left; }
+.cvoice-workspace .cvoice-cand { position:relative; display:grid; grid-template-columns:34px auto minmax(0,1fr) auto; align-items:center; gap:18px; padding:10px 14px 10px 6px; border-radius:16px; transition:background .35s; animation:cvoice-rise .5s cubic-bezier(.2,.8,.2,1) both; }
+.cvoice-workspace .cvoice-cand:nth-child(2) { animation-delay:.06s; } .cvoice-workspace .cvoice-cand:nth-child(3) { animation-delay:.12s; }
+.cvoice-workspace .cvoice-cands.is-plan .cvoice-cand { grid-template-columns:34px minmax(0,1fr); padding:12px 14px 12px 6px; }
+.cvoice-workspace .cvoice-cand:hover, .cvoice-workspace .cvoice-cand[data-playing] { background:color-mix(in srgb,var(--cvoice-cand) 7%,transparent); }
+.cvoice-workspace .cvoice-cand[data-kept] { background:color-mix(in srgb,var(--cvoice-cand) 10%,transparent); }
+.cvoice-workspace .cvoice-cand-n { color:var(--subtle); font-size:12px; font-variant-numeric:tabular-nums; text-align:right; }
+.cvoice-workspace .cvoice-cand[data-playing] .cvoice-cand-n, .cvoice-workspace .cvoice-cand[data-kept] .cvoice-cand-n { color:var(--cvoice-cand); }
+.cvoice-workspace .cvoice-cand-clip { position:relative; display:block; width:92px; height:92px; margin:0; padding:0; overflow:hidden; border:0; border-radius:14px; background:#000; cursor:pointer; box-shadow:0 0 0 1px color-mix(in srgb,var(--ink) 10%,transparent); transition:box-shadow .3s,transform .4s cubic-bezier(.2,.8,.2,1); }
+.cvoice-workspace .cvoice-cand-clip:disabled { cursor:default; }
+.cvoice-workspace .cvoice-cand-clip :is(video,img) { display:block; width:100%; height:100%; object-fit:cover; object-position:50% 25%; }
+.cvoice-workspace .cvoice-cand:not([data-status=complete]) .cvoice-cand-clip img { filter:grayscale(.6) brightness(.55); }
+.cvoice-workspace .cvoice-cand[data-status=running] .cvoice-cand-clip img { animation:cvoice-fade 1.4s ease-in-out infinite; }
+.cvoice-workspace .cvoice-cand-clip > i { position:absolute; inset:auto 8px 8px auto; display:grid; place-items:center; width:26px; height:26px; border-radius:50%; background:var(--ink); opacity:0; transform:scale(.7); transition:opacity .2s,transform .25s cubic-bezier(.2,.8,.2,1); }
+.cvoice-workspace .cvoice-cand-clip > i .icon { width:12px; height:12px; filter:brightness(0) invert(1); }
+:root[data-theme=dark] .cvoice-workspace .cvoice-cand-clip > i .icon { filter:brightness(0); }
+.cvoice-workspace .cvoice-cand-clip:hover:not(:disabled) > i { opacity:1; transform:none; }
+.cvoice-workspace .cvoice-cand[data-status=complete]:not([data-playing]) .cvoice-cand-clip > i { opacity:.92; transform:none; }
+.cvoice-workspace .cvoice-cand-clip:hover:not(:disabled) { transform:scale(1.04); }
+.cvoice-workspace .cvoice-cand[data-playing] .cvoice-cand-clip { box-shadow:0 0 0 2px var(--cvoice-cand),0 0 30px color-mix(in srgb,var(--cvoice-cand) 45%,transparent); }
+.cvoice-workspace .cvoice-cand-what { min-width:0; }
+.cvoice-workspace .cvoice-cand-what b { display:block; color:var(--ink); font-size:17px; font-weight:650; letter-spacing:-.01em; transition:color .3s; }
+.cvoice-workspace .cvoice-cand[data-playing] .cvoice-cand-what b, .cvoice-workspace .cvoice-cand[data-kept] .cvoice-cand-what b { color:var(--cvoice-cand); }
+.cvoice-workspace .cvoice-cand-what small { display:block; margin-top:4px; overflow:hidden; color:var(--subtle); font-size:12.5px; text-overflow:ellipsis; white-space:nowrap; }
+.cvoice-workspace .cvoice-cand-keep { margin:0; padding:0 0 2px; border:0; border-bottom:1px solid color-mix(in srgb,var(--ink) 25%,transparent); background:none; color:var(--ink); font-size:13px; font-weight:600; white-space:nowrap; cursor:pointer; opacity:.55; transition:opacity .25s,border-color .25s; }
+.cvoice-workspace .cvoice-cand:is(:hover,[data-playing]) .cvoice-cand-keep { opacity:1; }
+.cvoice-workspace .cvoice-cand-keep:hover:not(:disabled) { border-color:var(--cvoice-cand); }
+.cvoice-workspace .cvoice-cand-kept { display:inline-flex; align-items:center; gap:6px; color:var(--cvoice-cand); font-size:13px; font-weight:650; white-space:nowrap; }
+.cvoice-workspace :is(.cvoice-cand-note,.cvoice-cand-error) { color:var(--subtle); font-size:12.5px; white-space:nowrap; }
+.cvoice-workspace .cvoice-cand-error { color:var(--danger,#ff7b7b); }
+.cvoice-workspace .cvoice-making .cvoice-line { width:min(1100px,70vw); height:170px; margin:0 0 6px; }
+.cvoice-workspace .cvoice-starter { margin:0; padding:0 0 3px; border:0; border-bottom:1px solid color-mix(in srgb,var(--ink) 18%,transparent); border-radius:0; background:transparent; color:var(--muted); font-size:13px; cursor:pointer; transition:color .2s,border-color .2s,transform .25s cubic-bezier(.2,.8,.2,1); }
+.cvoice-workspace .cvoice-starter:hover { border-color:var(--ink); color:var(--ink); transform:translateY(-1px); }
 
 /* narrower screens keep the same pieces in one column */
 :root:not([data-ui-viewport=wide]) .cvoice-workspace .cvoice-hero { grid-template-columns:minmax(0,1fr); }
@@ -768,7 +829,6 @@
 :root:not([data-ui-viewport=wide]) .cvoice-workspace .cvoice-sig > i { width:4px; height:calc(var(--h) * 42px); }
 :root:not([data-ui-viewport=wide]) .cvoice-workspace .cvoice-who-text h2 { font-size:26px; }
 :root:not([data-ui-viewport=wide]) .cvoice-workspace .cvoice-who { flex-wrap:wrap; }
-:root:not([data-ui-viewport=wide]) .cvoice-workspace .cvoice-voice-cards { grid-template-columns:repeat(auto-fill,minmax(110px,1fr)); }
 
 @keyframes cvoice-eq { from { transform:scaleY(.35); } to { transform:scaleY(1); } }
 @property --cvoice-w1 { syntax:'<color>'; inherits:true; initial-value:#7ee0a5; }
@@ -776,7 +836,7 @@
 @keyframes cvoice-fade { 50% { opacity:.45; } }
 @keyframes cvoice-rise { from { opacity:0; transform:translateY(12px); } }
 @keyframes cvoice-sub-in { from { opacity:0; transform:translateY(10px); } }
-@media (prefers-reduced-motion:reduce) { :root:not([data-motion="full"]) .cvoice-workspace :is(.cvoice-mark > i,.cvoice-sig > i,.cvoice-voice-card > i,.cvoice-voice-card > i > i,.cvoice-subs p,.cvoice-hero-main,.cvoice-hello,.cvoice-making){ animation:none !important; } }
+@media (prefers-reduced-motion:reduce) { :root:not([data-motion="full"]) .cvoice-workspace :is(.cvoice-mark > i,.cvoice-sig > i,.cvoice-subs p,.cvoice-hero-main,.cvoice-hello,.cvoice-making,.cvoice-cast,.cvoice-cand,.cvoice-cand-clip img){ animation:none !important; } }
 
 /* peeking at a take from another work */
 .cvoice-workspace .cvoice-peek { flex:1; display:flex; flex-direction:column; gap:8px; min-width:0; min-height:0; }

@@ -21,6 +21,8 @@ import { createVoiceTakePlayers } from './voice-take-player.js';
 import { createVoiceSpeakerPicker } from './voice-speaker-picker.js';
 import { renderComposerIconLink } from './composer-controls.js';
 import './locales/voice-stage.js';
+import { mountVoiceLightLine } from './voice-light-line.js';
+import { createVoiceCharacterStage, restoreCharacterDraft, CANDIDATE_COLORS } from './voice-character-stage.js';
 
 const STORAGE = 'awiw.composer.voice.v1';
 const TTS_MODEL = 'qwen3-tts-custom-voice';
@@ -48,8 +50,10 @@ const ttsLabel = value => tr(value===TTS_SMALL_MODEL?'smallTtsModel':value===COS
 const vs = (key, values) => t('voiceStage.' + key, values);
 const VOICE_COLORS = {sohee:['#ffb86b','#ff7b9c'],ryan:['#7ee0a5','#2b8fd6'],aiden:['#8fd3ff','#6a6cff'],ono_anna:['#c9a2ff','#ff7bd5'],vivian:['#ffd56b','#ff8f6b'],serena:['#9ff0e0','#5c9dff'],uncle_fu:['#e8c98a','#b0703f'],dylan:['#a98bff','#5cb8ff'],eric:['#8affc8','#2f9d7a']};
 const CLONE_COLORS = ['#9aa0a6','#4a4f55'];
-const CARD_ORDER = {ko:['sohee','ryan','aiden','ono_anna'],en:['ryan','aiden','sohee','ono_anna']};
 const STARTERS = ['ad','docu','game','intro','book'];
+// Two ways to make a voice: the audio model reads the words at once; the video model finds a character's own voice.
+const WAYS = ['reader','character'];
+const CHARACTER_COLOR = '#ff9d5c';
 // Each voice gets its own bar signature (heights from its id), drawn in its own colours.
 function voiceBars(id,count=5){
   let hash=2166136261;for(const char of String(id||'voice'))hash=Math.imul(hash^char.charCodeAt(0),16777619);
@@ -71,7 +75,7 @@ export function voiceSentenceAt(sentences, fraction) {
   for (let index = 0; index < sentences.length; index++) { at -= sentences[index].length; if (at < 0) return index; }
   return sentences.length - 1;
 }
-const defaults = () => ({text:'',language:getLocale() === 'ko' ? 'Korean' : 'English',speaker:getLocale() === 'ko' ? 'sohee' : 'ryan',instruct:'',seed:0,format:'wav',folder:'',model:TTS_MODEL,referenceText:'',sttLanguage:'Auto',sttModel:ASR_MODEL});
+const defaults = () => ({text:'',language:getLocale() === 'ko' ? 'Korean' : 'English',speaker:getLocale() === 'ko' ? 'sohee' : 'ryan',instruct:'',seed:0,format:'wav',folder:'',model:TTS_MODEL,referenceText:'',sttLanguage:'Auto',sttModel:ASR_MODEL,way:'reader',character:restoreCharacterDraft()});
 
 export function safeVoiceMediaUrl(value) {
   if(typeof value !== 'string' || /[\\\u0000-\u001f]/.test(value))return '';
@@ -100,6 +104,9 @@ export function restoreVoiceDraft(value) {
   if(Number.isSafeInteger(value.seed) && value.seed >= 0 && value.seed <= 2147483647)next.seed = value.seed;
   next.sttLanguage = bounded(value.sttLanguage,60,'Auto');
   next.sttModel = sttModel(value.sttModel);
+  // Work saved before the character way existed keeps its saved shape when it is merely opened.
+  if(Object.hasOwn(value,'way'))next.way = value.way === 'character' ? 'character' : 'reader'; else delete next.way;
+  if(Object.hasOwn(value,'character'))next.character = restoreCharacterDraft(value.character); else delete next.character;
   return next;
 }
 
@@ -145,6 +152,9 @@ export function createVoiceComposer({escapeHtml,toast=()=>{},navigate=()=>{},mic
     const field=host?.querySelector('[data-voice-field=speaker]');if(!field||busy())return;
     field.value=id;field.dispatchEvent(new host.ownerDocument.defaultView.Event('change',{bubbles:true}));
   },onStateChange:()=>{const own=epoch;queueMicrotask(()=>{if(host&&own===epoch)paint();});}});
+  const characterStage=createVoiceCharacterStage({request:(url,body)=>request(url,body),esc,toast,getDraft:()=>{state.draft.character||=restoreCharacterDraft();return state.draft;},onChange:save=>{if(!host)return;if(save)persist();paint();}});
+  const currentWay=()=>state.draft.way==='character'?'character':'reader';
+  const castWay=()=>state.mode==='tts'&&currentWay()==='character';
   const ttsRuntime=()=>{
     const entries=Array.isArray(state.catalog?.ttsModels)?state.catalog.ttsModels:object(state.catalog?.ttsModels)?Object.values(state.catalog.ttsModels):[];
     return entries.find(item=>item.modelId===state.draft.model||item.id===state.draft.model)||(state.draft.model===TTS_MODEL?state.catalog?.tts:state.draft.model===TTS_SMALL_MODEL?state.catalog?.tts06:state.catalog?.cosy);
@@ -165,7 +175,7 @@ export function createVoiceComposer({escapeHtml,toast=()=>{},navigate=()=>{},mic
   const button=(action,label,{disabled=false,value='',icon='',className='',primary=false,attributes=''}={})=>icon ? renderComposerIconButton({icon,label,disabled,className,attributes:`data-voice-action="${action}"${value?` data-value="${esc(value)}"`:''} ${attributes}`}) : `<button type="button" class="button${primary?' primary':''} ${esc(className)}" data-voice-action="${action}"${value?` data-value="${esc(value)}"`:''} ${attributes}${disabled?' disabled':''}>${esc(label)}</button>`;
   const option=(value,label,selected)=>`<option value="${esc(value)}"${value===selected?' selected':''}>${esc(label)}</option>`;
   const snapshot=()=>copy({mode:state.mode,draft:state.draft,textSource:state.textSource,source:state.source,reference:state.reference,referenceChoice:state.referenceChoice,referenceAsr:state.referenceAsr,referenceTextVersion:state.referenceTextVersion,transcript:state.transcript,transcriptEdited:state.transcriptEdited,transcripts:state.transcripts,jobIds:state.jobIds,selectedJobId:state.selectedJobId,resultName:state.resultName});
-  const createSnapshot=mode=>({mode:mode||state.mode,draft:{...defaults(),model:state.draft.model,language:state.draft.language,speaker:state.draft.speaker,instruct:state.draft.instruct,seed:state.draft.seed,sttLanguage:state.draft.sttLanguage,sttModel:state.draft.sttModel},textSource:null,source:null,reference:null,referenceChoice:'auto',transcript:'',transcriptEdited:false,transcripts:{},jobIds:[],selectedJobId:'',resultName:''});
+  const createSnapshot=mode=>({mode:mode||state.mode,draft:{...defaults(),model:state.draft.model,language:state.draft.language,speaker:state.draft.speaker,instruct:state.draft.instruct,seed:state.draft.seed,sttLanguage:state.draft.sttLanguage,sttModel:state.draft.sttModel,way:currentWay(),character:{...restoreCharacterDraft(),characterId:state.draft.character?.characterId||''}},textSource:null,source:null,reference:null,referenceChoice:'auto',transcript:'',transcriptEdited:false,transcripts:{},jobIds:[],selectedJobId:'',resultName:''});
   async function request(url,body,{method,signal=controller?.signal}={}) {
     const own=epoch,response=await fetcher(url,{signal,method:method||(body===undefined?'GET':'POST'),headers:body===undefined?{}:{'Content-Type':'application/json','X-AWIW-Request':'1'},...(body===undefined?{}:{body:JSON.stringify(body)})});
     const data=await response.json();
@@ -197,7 +207,7 @@ export function createVoiceComposer({escapeHtml,toast=()=>{},navigate=()=>{},mic
     mediaKey=resultKey=historyKey=modelKey=sourceKey=referenceKey=referenceAsrKey=referencePresetKey='';
     if(host){speakerPicker.mount(host.querySelector('[data-voice-speaker-picker]'));syncInputs();paint();await Promise.allSettled([refresh(),poll(),pollReferenceAsr()]);}
   }
-  workSession=createComposerWorkSession({kind:'voice',deferEmptyWork:true,onLastClose:()=>workSession.createWork({snapshot:createSnapshot('tts'),transient:true}),hasAuthoredContent:value=>Boolean(value.draft?.text?.trim()||value.source||value.referenceChoice==='custom'&&value.reference||value.jobIds?.length||value.transcript?.trim()),isAuthoringAction:target=>['mode','reuse','remove-source','remove-reference','reference-asr-apply','starter','clone-voice','peek-take'].includes(target.closest('[data-voice-action]')?.dataset.voiceAction),storage,store:workStore,hasLegacyWork:!!saved?.draft,getSnapshot:snapshot,applySnapshot,createSnapshot:()=>createSnapshot(),duplicateSnapshot:value=>({...value,referenceAsr:null,jobIds:[],selectedJobId:'',transcripts:{},transcript:value.transcript||'',transcriptEdited:!!value.transcript}),isBusy:busy,toast,onChange:()=>{paint();resumeAsset();}});
+  workSession=createComposerWorkSession({kind:'voice',deferEmptyWork:true,onLastClose:()=>workSession.createWork({snapshot:createSnapshot('tts'),transient:true}),hasAuthoredContent:value=>Boolean(value.draft?.text?.trim()||value.draft?.character?.auditionId||value.source||value.referenceChoice==='custom'&&value.reference||value.jobIds?.length||value.transcript?.trim()),isAuthoringAction:target=>['mode','reuse','remove-source','remove-reference','reference-asr-apply','starter','way','peek-take'].includes(target.closest('[data-voice-action]')?.dataset.voiceAction),storage,store:workStore,hasLegacyWork:!!saved?.draft,getSnapshot:snapshot,applySnapshot,createSnapshot:()=>createSnapshot(),duplicateSnapshot:value=>({...value,referenceAsr:null,jobIds:[],selectedJobId:'',transcripts:{},transcript:value.transcript||'',transcriptEdited:!!value.transcript}),isBusy:busy,toast,onChange:()=>{paint();resumeAsset();}});
 
   function startMarkup() {
     const disabled=!workSession.canCreateWork();
@@ -241,6 +251,7 @@ export function createVoiceComposer({escapeHtml,toast=()=>{},navigate=()=>{},mic
   function paintStageRecipeChips(){
     const slot=host?.querySelector('[data-sf-recipe-slot]');if(!slot)return;
     const d=state.draft,tts=state.mode==='tts';
+    if(castWay()){const person=characterStage.who();paintStageRecipe(slot,renderStageRecipe({chips:[{section:'',value:'FastH3',dot:'#ff9d5c',strong:true},{section:'',label:person?vs('chipCharacter',{name:person.name}):vs('chipCharacterNone')},{section:'',label:vs(d.character?.directionsBy==='default'?'chipDirectionsDefault':'chipDirectionsAi')},{section:'',label:vs('chipCandidates')}],allLabel:st('allSettings'),esc}));return;}
     const chips=tts?[
       {section:'model',value:ttsLabel(d.model),dot:'#5fd18a',strong:true},
       {section:'model',label:tr(d.language)},
@@ -285,7 +296,7 @@ export function createVoiceComposer({escapeHtml,toast=()=>{},navigate=()=>{},mic
     setup.dataset.sfDrawerPanel='';setup.querySelector('.cvoice-setup-scroll').dataset.sfDrawerScroll='';
     setup.insertAdjacentHTML('afterbegin',`<div class="sf-drawer-head"><h2>${esc(st('settings'))}</h2><button type="button" class="sf-drawer-close" data-sf-close aria-label="${esc(st('closeSettings'))}" title="${esc(st('closeSettings'))}">${renderIcon('x')}</button></div>`);
     columns.insertAdjacentHTML('afterbegin','<div class="sf-wash cvoice-wash" aria-hidden="true"></div>');
-    columns.insertAdjacentHTML('beforeend','<div class="cvoice-dock" data-sf-composer><div data-sf-recipe-slot></div><div class="cvoice-script" data-voice-tts></div></div>');
+    columns.insertAdjacentHTML('beforeend','<div class="cvoice-dock" data-sf-composer><div class="cvoice-dock-top"><div class="cvoice-way-seg" role="radiogroup" aria-label="'+esc(vs('wayLabel'))+'">'+WAYS.map(id=>'<button type="button" role="radio" data-voice-action="way" data-value="'+id+'" aria-checked="'+(currentWay()===id)+'">'+esc(vs('seg_'+id))+'</button>').join('')+'</div><div data-sf-recipe-slot></div></div><div class="cvoice-script" data-voice-tts></div></div>');
     // The script is the request: it rides in the floating composer, like a prompt.
     const dock=columns.querySelector('.cvoice-dock');
     dock.querySelector('.cvoice-script').append(host.querySelector('.cvoice-writing[data-voice-tts]'),host.querySelector('[data-voice-text-origin]'));
@@ -312,6 +323,7 @@ export function createVoiceComposer({escapeHtml,toast=()=>{},navigate=()=>{},mic
     host.querySelector('[data-voice-transcript]').value=state.transcript;
   }
   function blocker() {
+    if(castWay())return characterStage.blocker();
     if(speakerPicker.isBusy())return tr('speakerPreviewWorking');
     if(micBusy())return tr(micState.status==='requesting'?'microphoneRequesting':micState.status==='recording'?'microphoneRecording':'microphonePreparing',{time:Math.floor(micState.elapsedSeconds||0)});
     if(state.submitting)return tr('submitting');
@@ -367,12 +379,17 @@ export function createVoiceComposer({escapeHtml,toast=()=>{},navigate=()=>{},mic
     host.querySelector('[data-voice-field=sttModel]').disabled=busy();
     host.querySelector('[data-voice-field=model]').disabled=busy();
     const generating=state.jobs.find(active),reason=blocker(),generate=host.querySelector('[data-voice-action=generate]'),cancel=host.querySelector('[data-voice-action=cancel]');
-    generate.disabled=!!reason||state.saving;generate.textContent=tr(state.submitting?'submitting':state.mode==='tts'?'generate':'transcribe');
-    cancel.hidden=!generating;cancel.disabled=state.cancelling;
+    const cast=castWay(),casting=cast&&characterStage.auditioning();
+    generate.disabled=!!reason||state.saving;generate.textContent=cast?characterStage.buttonLabel():tr(state.submitting?'submitting':state.mode==='tts'?'generate':'transcribe');
+    cancel.hidden=cast?!casting:!generating;cancel.disabled=state.cancelling;
+    const script=host.querySelector('[data-voice-field=text]'),placeholder=cast?characterStage.who()?vs('castLinePlaceholder',{name:characterStage.who().name}):vs('castLinePlaceholderNone'):tr('textPlaceholder');if(script.placeholder!==placeholder)script.placeholder=placeholder;
+    for(const node of host.querySelectorAll('.cvoice-way-seg [data-voice-action=way]'))node.setAttribute('aria-checked',String(node.dataset.value===currentWay()));
+    if(cast&&!characterStage.state.characters&&!characterStage.state.loading&&!characterStage.state.error)void characterStage.load();
+    if(cast&&state.draft.character?.auditionId&&characterStage.state.audition?.id!==state.draft.character?.auditionId)void characterStage.poll();
     const started=Date.parse(generating?.startedAt||generating?.createdAt||'');
     const progress=generating?.progress,progressValue=typeof progress==='number'?progress:progress?.value,progressMax=typeof progress==='number'?1:progress?.max;
     const setupRun=setup(),installing=state.settingUp||setupRun?.status==='running';
-    paintComposerExecution(host,{state:state.error?'failed':generating?generating.status:micBusy()||installing?'running':reason?'blocked':current()?.status==='complete'?'complete':'ready',active:!!generating||state.submitting||installing||micBusy(),title:generating?phase(generating):reason||tr('ready'),detail:state.error||(installing?setupRun?.message:''),elapsedMs:Number.isFinite(started)&&generating?Date.now()-started:null,value:installing?setupRun?.progress:progressValue,max:installing?1:progressMax,progressLabel:tr(state.mode)});
+    paintComposerExecution(host,{state:state.error?'failed':generating?generating.status:micBusy()||installing?'running':reason?'blocked':current()?.status==='complete'?'complete':'ready',active:!!generating||casting||state.submitting||installing||micBusy(),title:generating?phase(generating):reason||tr('ready'),detail:state.error||(installing?setupRun?.message:''),elapsedMs:Number.isFinite(started)&&generating?Date.now()-started:null,value:installing?setupRun?.progress:progressValue,max:installing?1:progressMax,progressLabel:tr(state.mode)});
     paintMicrophone();paintModel();paintOutputFolder();paintSource();paintReferencePresets();paintReference();paintReferenceAsr();paintResult();paintHistory();takePlayers.sync();
     speakerPicker.update({modelId:state.mode==='tts'?state.draft.model:'',speakers:ttsRuntime()?.voices||VOICES,selected:state.draft.speaker,ready:!state.loading&&ttsRuntime()?.ready===true,busy:busy()});
   }
@@ -577,22 +594,28 @@ export function createVoiceComposer({escapeHtml,toast=()=>{},navigate=()=>{},mic
     const acts=peek?`<div class="cvoice-acts">${renderComposerIconLink({icon:'download',label:vs('downloadWav'),href:url,download:file,className:'cvoice-download'})}${takeDetails(job,false)}</div>`:`<div class="cvoice-acts">${saved?button('show-asset',tr('showAsset'),{icon:'action-open-library',value:job.id}):button('save-result',tr(state.saving?'saving':'saveAudio'),{icon:'save',value:job.id,disabled:state.saving})}${renderComposerIconLink({icon:'download',label:vs('downloadWav'),href:url,download:file,className:'cvoice-download'})}${button('reuse',tr('reuse'),{icon:'action-reuse-settings',value:job.id,disabled:busy()})}<span class="cvoice-acts-rule" aria-hidden="true"></span>${button('library',tr('library'),{icon:'library-big'})}${takeDetails(job,true)}</div>`;
     return `<article class="cvoice-audio-take cvoice-hero" data-selected="true" style="${voiceColors(voice.colors)}"><div class="cvoice-hero-main"><header class="cvoice-who">${voiceMark(voice.id||voice.name,voice.colors,'cvoice-sig',7)}<div class="cvoice-who-text"><h2>${esc(voice.name)}</h2><p>${esc(traits)}${instruct?` · <q>${esc(instruct)}</q>`:''}</p></div><p class="cvoice-who-meta">${peek?'':`<b>${esc(tr('takeTitle',{number}))}</b>`}${saved?`<span class="cvoice-take-saved" aria-label="${esc(tr('saved'))}" title="${esc(tr('saved'))}">${renderIcon('check',{size:12})}</span>`:''}${peek?'':' · '}${esc(resultModel(job))}<br>WAV${time?' · '+esc(time):''}${Number.isFinite(seconds)&&seconds>0?' · '+esc(clock(seconds)):''}</p></header>${takePlayer(job,url)}<div class="cvoice-subs" data-voice-subs title="${esc(vs('subsEstimate'))}"><p data-sub="prev"></p><p data-sub="cur"></p><p data-sub="next"></p></div></div>${acts}</article>`;
   }
+  // The line of light lives on the empty and making stages: it breathes, swells while a voice plays, and takes the voice's colour.
+  let line=null,lineCanvas=null;
+  function paintLine(){
+    const canvas=host?.querySelector('[data-voice-result] [data-voice-line]')||null;
+    if(canvas!==lineCanvas){line?.dispose();line=canvas?mountVoiceLightLine(canvas,{signal:controller?.signal}):null;lineCanvas=canvas;}
+    if(!line)return;
+    const job=current(),making=Boolean(job&&active(job)),playing=Boolean(speakerPicker.status().playing),way=state.wayHover||currentWay();
+    const cand=castWay()?characterStage.state.playing:-1;
+    if(castWay()){line.set({level:cand>=0||characterStage.state.ownPlaying?.85:characterStage.auditioning()?.4:characterStage.state.directing?.3:.12,color:cand>=0?CANDIDATE_COLORS[cand]:CHARACTER_COLOR});return;}
+    line.set({level:playing?.85:making?.45:state.draft.text.trim()?.22:.1,color:making?takeVoice(job).colors[0]:way==='character'?CHARACTER_COLOR:readerColor()});
+  }
   function makingTake(job){
     const voice=takeVoice(job);
-    return `<div class="cvoice-making" style="${voiceColors(voice.colors)}">${voiceMark(voice.id||voice.name,voice.colors,'cvoice-sig is-working',7)}<h2>${esc(phase(job))}</h2><p>${esc([voice.name,resultModel(job)].filter(Boolean).join(' · '))}</p></div>`;
+    return `<div class="cvoice-making" data-voice-line-area style="${voiceColors(voice.colors)}"><canvas class="cvoice-line" data-voice-line aria-hidden="true"></canvas>${voiceMark(voice.id||voice.name,voice.colors,'cvoice-sig is-working',7)}<h2>${esc(phase(job))}</h2><p>${esc([voice.name,resultModel(job)].filter(Boolean).join(' · '))}</p></div>`;
   }
-  function stageVoiceIds(){
-    const voices=(Array.isArray(ttsRuntime()?.voices)&&ttsRuntime().voices.length?ttsRuntime().voices:VOICES).map(value=>typeof value==='string'?value:value?.id).filter(validId);
-    return {all:voices,shown:[...new Set([state.draft.speaker,...CARD_ORDER[getLocale()==='ko'?'ko':'en'],...voices])].filter(id=>voices.includes(id)).slice(0,4)};
-  }
-  // Before the first take: choose a voice by ear, then write (or borrow) a script.
+  // Before the first take: the room is quiet but for a line of light; choose how the voice is made, then write (or borrow) the words.
+  const readerColor=()=>state.draft.model===COSY_MODEL?CLONE_COLORS[0]:(VOICE_COLORS[state.draft.speaker]||VOICE_COLORS.ryan)[0];
   function emptyStage(){
-    const {all,shown}=stageVoiceIds(),status=speakerPicker.status(),cosy=state.draft.model===COSY_MODEL,locked=busy();
-    const card=id=>{const [gender,language]=VOICE_META[id]||[],playing=status.playing===id,preparing=status.preparing===id,name=speakerName(id);
-      return `<button type="button" class="cvoice-voice-card" data-voice-action="audition" data-value="${esc(id)}" aria-pressed="${!cosy&&id===state.draft.speaker}" data-state="${playing?'playing':preparing?'preparing':''}" style="${voiceColors(VOICE_COLORS[id]||VOICE_COLORS.ryan)}" aria-label="${esc(vs('auditionVoice',{name}))}"${cosy||locked&&!playing?' disabled':''}><i>${barsHtml(id,5)}<em>${renderIcon(playing?'pause':'play',{size:12})}</em></i><b>${esc(name)}</b><small>${esc([gender?tr(gender):'',language?tr(language):''].filter(Boolean).join(' · '))}</small></button>`;};
-    const clone=`<button type="button" class="cvoice-voice-card is-clone" data-voice-action="clone-voice" aria-pressed="${cosy}" style="${voiceColors(CLONE_COLORS)}"${locked?' disabled':''}><i>${renderIcon('upload',{size:16})}</i><b>${esc(vs('cloneTitle'))}</b><small>${esc(vs('cloneHelp'))}</small></button>`;
-    const starters=state.draft.text.trim()?'':`<section class="cvoice-starters"><h3 class="cvoice-stage-label">${esc(vs('startersLabel'))}</h3><div>${STARTERS.map(id=>`<button type="button" class="cvoice-starter" data-voice-action="starter" data-value="${id}">${esc(vs('starter_'+id))}</button>`).join('')}</div></section>`;
-    return `<div class="cvoice-hello"><header><h2>${esc(vs('helloTitle'))}</h2><p>${esc(vs('helloHelp'))}</p></header><section class="cvoice-voices"><h3 class="cvoice-stage-label"><span>${esc(vs('voicesLabel'))}</span><button type="button" class="cvoice-stage-link" data-sf-open="speaker">${esc(vs('allVoices',{count:all.length}))}</button></h3><div class="cvoice-voice-cards">${shown.map(card).join('')}${clone}</div>${cosy?`<p class="cvoice-muted cvoice-cosy-note">${esc(vs('cosyNote'))}</p>`:''}<p class="cvoice-muted cvoice-audition-note" role="status">${esc(status.preparing?tr('speakerPreviewPreparing',{name:speakerName(status.preparing)}):'')}</p></section>${starters}</div>`;
+    const way=currentWay(),locked=busy(),cosy=state.draft.model===COSY_MODEL;
+    const wayButton=id=>`<button type="button" role="radio" class="cvoice-way" data-voice-action="way" data-value="${id}" aria-checked="${way===id}" style="--cvoice-way:${id==='character'?CHARACTER_COLOR:readerColor()}"${locked?' disabled':''}><i>${esc(vs('way_'+id+'_kicker'))}</i><b>${esc(vs('way_'+id))}</b><span>${esc(vs('way_'+id+'_help'))}</span></button>`;
+    const starters=state.draft.text.trim()?'':`<p class="cvoice-starters"><em>${esc(vs('startersLabel'))}</em>${STARTERS.map(id=>`<button type="button" class="cvoice-starter" data-voice-action="starter" data-value="${id}">${esc(vs('starter_'+id))}</button>`).join('')}</p>`;
+    return `<div class="cvoice-hello" data-voice-line-area data-way="${way}"><canvas class="cvoice-line" data-voice-line aria-hidden="true"></canvas><header><span class="cvoice-hello-kicker">${esc(vs('helloKicker'))}</span><h2>${esc(vs('helloTitle'))}</h2><p>${esc(vs(way==='character'?'helloHelpCharacter':'helloHelp'))}</p></header><div class="cvoice-ways" role="radiogroup" aria-label="${esc(vs('wayLabel'))}">${wayButton('reader')}<span class="cvoice-ways-rule" aria-hidden="true"></span>${wayButton('character')}</div>${cosy&&way==='reader'?`<p class="cvoice-muted cvoice-cosy-note">${esc(vs('cosyNote'))}</p>`:''}${starters}</div>`;
   }
   function paintSubs(){
     const box=host?.querySelector('[data-voice-result] [data-voice-subs]');if(!box)return;
@@ -613,7 +636,8 @@ export function createVoiceComposer({escapeHtml,toast=()=>{},navigate=()=>{},mic
       if(resultKey!==peekKey){slot.innerHTML=`<div class="cvoice-peek"><div class="cvoice-peek-bar" role="status"><span>${esc(st('peekFrom'))}</span><button type="button" class="button primary" data-voice-action="peek-take"${busy()?' disabled':''}>${esc(st('peekTake'))}</button><button type="button" class="button" data-voice-action="peek-close">${esc(st('peekClose'))}</button></div>${heroTake(run,url,{peek:true})}</div>`;resultKey=peekKey;mediaKey=url;}
       paintSubs();return;
     }
-    if(!job&&state.mode==='tts'){const emptyKey='hello:'+JSON.stringify([stageVoiceIds().shown,state.draft.speaker,state.draft.model,speakerPicker.status(),!state.draft.text.trim(),busy(),getLocale()]);if(resultKey!==emptyKey){slot.innerHTML=emptyStage();resultKey=emptyKey;}return;}
+    if(castWay()){const castKey='cast:'+characterStage.key()+getLocale();if(resultKey!==castKey){slot.innerHTML=characterStage.render();resultKey=castKey;characterStage.state.playing=-1;characterStage.state.ownPlaying=false;}paintLine();return;}
+    if(!job&&state.mode==='tts'){const emptyKey='hello:'+JSON.stringify([currentWay(),state.draft.model,!state.draft.text.trim(),busy(),getLocale()]);if(resultKey!==emptyKey){slot.innerHTML=emptyStage();resultKey=emptyKey;}paintLine();return;}
     if(!job){const emptyKey='empty:'+state.mode;if(resultKey!==emptyKey){slot.innerHTML=`<div class="cvoice-empty"><strong>${esc(tr(state.mode==='tts'?'emptyTakes':'emptyResult'))}</strong><p>${esc(tr(state.mode==='tts'?'emptyTakesHelp':'emptyResultHelp'))}</p></div>`;resultKey=emptyKey;}return;}
     const url=safeVoiceMediaUrl(job.result?.url || (job.kind==='tts'&&job.status==='complete'?`/api/voice/runs/${encodeURIComponent(job.id)}/file`:''));
     const structure=JSON.stringify([job.id,job.kind,job.status,job.kind==='tts'&&active(job)?job.phase:'',url,job.saved?.assetId,job.saved?.workId,job.result?.duration,job.result?.audioProcessing,job.error,state.saving]);
@@ -624,7 +648,7 @@ export function createVoiceComposer({escapeHtml,toast=()=>{},navigate=()=>{},mic
       if(sameAudio)slot.querySelector('audio')?.replaceWith(audio);mediaKey=url;resultKey=structure;
     }
     const preview=slot.querySelector('[data-voice-transcript-preview]');if(preview)preview.textContent=state.transcripts[job.id]?.text??job.result.text;
-    paintSubs();
+    paintSubs();paintLine();
   }
   // Results from other works are listed only once their file is confirmed to still exist (a deleted file keeps its record).
   const otherAlive=new Map();
@@ -779,7 +803,9 @@ export function createVoiceComposer({escapeHtml,toast=()=>{},navigate=()=>{},mic
     if(name==='mode'&&!busy()){state.mode=value==='stt'?'stt':'tts';state.error='';modelKey='';persist();paint();void ensureDefaultReference();return;}
     if(name==='refresh')return Promise.allSettled([refresh(),poll()]);
     if(name==='setup'&&!busy()){if(!canPrepareRuntime(model()))return;state.settingUp=true;state.error='';paint();try{const response=await request('/api/voice/setup',{kind:state.mode,...(state.mode==='tts'?{modelId:state.draft.model}:{})});state.catalog={...state.catalog,setupStatus:response.setup};await refresh();}finally{state.settingUp=false;paint();}return;}
-    if(name==='generate')return generate();
+    if(name==='generate')return castWay()?characterStage.generate():generate();
+    if(name==='cancel'&&castWay())return characterStage.cancel();
+    if(name.startsWith('cast-'))return characterStage.action(name,value,host);
     if(name==='cancel'){const job=state.jobs.find(active);if(!job||state.cancelling)return;state.cancelling=true;paint();try{const value=await request('/api/voice/runs/'+encodeURIComponent(job.id),{}, {method:'DELETE'});acceptRun(value.run||value);persist();}finally{state.cancelling=false;paint();}return;}
     if((name==='upload'||name==='reference-upload')&&!busy()){host.querySelector(name==='reference-upload'?'[data-voice-reference-file]':'[data-voice-file]').click();return;}
     if((name==='pick'||name==='reference-pick')&&!busy()){state.pickerPurpose=name==='reference-pick'?'reference':'source';const dialog=host.querySelector('[data-voice-picker]');dialog.querySelector('h2').textContent=tr(state.pickerPurpose==='reference'?'referenceAudio':'pickerTitle');dialog.showModal();return loadPicker();}
@@ -787,16 +813,7 @@ export function createVoiceComposer({escapeHtml,toast=()=>{},navigate=()=>{},mic
     if(name==='use-source'&&!busy()){host.querySelector('[data-voice-picker]').close();return uploadSource({assetId:value},state.pickerPurpose);}
     if(name==='remove-source'&&!busy()){state.source=null;persist();paint();return;}
     if(name==='remove-reference'&&!busy()){stopReferenceAsr({forget:true});state.reference=null;state.referenceChoice='custom';state.draft.referenceText='';state.referenceTextVersion++;host.querySelector('[data-voice-field=referenceText]').value='';persist();paint();return;}
-    if(name==='audition'){
-      if(!validId(value)||state.draft.model===COSY_MODEL)return;
-      const field=host.querySelector('[data-voice-field=speaker]');
-      if(state.draft.speaker!==value&&!busy()){field.value=value;field.dispatchEvent(new host.ownerDocument.defaultView.Event('change',{bubbles:true}));}
-      return speakerPicker.preview(value);
-    }
-    if(name==='clone-voice'&&!busy()){
-      if(state.draft.model!==COSY_MODEL){state.draft.model=COSY_MODEL;if(!state.reference)state.referenceChoice='custom';state.error='';syncInputs();persist();paint();}
-      stageFrame.open('speaker');return;
-    }
+    if(name==='way'&&!busy()){if(!WAYS.includes(value)||currentWay()===value)return;state.draft.way=value;state.wayHover='';persist();paint();return;}
     if(name==='starter'){
       if(!STARTERS.includes(value)||state.draft.text.trim())return;
       const field=host.querySelector('[data-voice-field=text]');state.draft.text=vs('starterText_'+value);field.value=state.draft.text;state.error='';persist();paint();field.focus();return;
@@ -830,18 +847,20 @@ export function createVoiceComposer({escapeHtml,toast=()=>{},navigate=()=>{},mic
       if(!hasWork())return;
       const field=event.target;
       if(field.matches('[data-voice-reference-preset]')){if(field.value==='custom'){stopReferenceAsr({forget:true});state.referenceChoice='custom';state.reference=null;state.draft.referenceText='';state.referenceTextVersion++;host.querySelector('[data-voice-field=referenceText]').value='';persist();paint();}else void chooseVoicePreset(field.value);}
-      else if(field.matches('[data-voice-field]')){const key=field.dataset.voiceField;state.draft[key]=key==='seed'?Number(field.value):field.value;if(key==='referenceText')state.referenceTextVersion++;state.error='';persist();paint();if(key==='model'||key==='language')void ensureDefaultReference();}
+      else if(field.matches('[data-voice-field]')){const key=field.dataset.voiceField;if(key==='text'&&event.type==='input')line?.pulse(.12);state.draft[key]=key==='seed'?Number(field.value):field.value;if(key==='referenceText')state.referenceTextVersion++;state.error='';persist();paint();if(key==='model'||key==='language')void ensureDefaultReference();}
       else if(field.matches('[data-voice-transcript]')){state.transcript=field.value;state.transcriptEdited=true;const job=current();if(job?.kind==='stt')state.transcripts[job.id]={text:state.transcript,edited:true};persist();paint();}
       else if(field.matches('[data-voice-result-name]')){state.resultName=field.value;persist();}
       else if(field.matches('[data-voice-query]')){state.pickerQuery=field.value;clearTimeout(searchTimer);searchTimer=setTimeout(()=>loadPicker(),250);}
     };
     host.addEventListener('input',changed,options);
+    host.addEventListener('pointerover',event=>{const way=event.target.closest?.('[data-voice-action=way]')?.dataset.value||'';if(way!==(state.wayHover||'')){state.wayHover=way;paintLine();}},options);
     host.addEventListener('change',event=>{if(event.target.matches('[data-voice-file],[data-voice-reference-file]')){void readFile(event.target.files?.[0],event.target.matches('[data-voice-reference-file]')?'reference':'source').catch(fail);event.target.value='';}else changed(event);},options);
     host.addEventListener('play',event=>{if(event.target.tagName==='AUDIO')for(const audio of host.querySelectorAll('audio'))if(audio!==event.target)audio.pause();},{...options,capture:true});
     host.addEventListener('scroll',()=>takePlayers.sync(),{...options,capture:true,passive:true});
+    for(const name of ['play','pause','ended'])host.addEventListener(name,event=>{const node=event.target;if(node.matches?.('[data-cast-video]'))characterStage.state.playing=name==='play'?Number(node.dataset.castVideo):-1;else if(node.matches?.('[data-cast-own]'))characterStage.state.ownPlaying=name==='play';else return;node.closest('.cvoice-cand')?.toggleAttribute('data-playing',name==='play');paintLine();},{...options,capture:true});
     for(const name of ['timeupdate','seeked','loadedmetadata','ended'])host.addEventListener(name,event=>{if(event.target.closest?.('.cvoice-hero'))paintSubs();},{...options,capture:true});
     void workSession.mount(host,mountOptions).then(async()=>{if(host!==element)return;if(!pendingAsset&&!hasWork())await workSession.createWork({snapshot:createSnapshot('tts'),transient:true});if(host!==element)return;sessionReady=true;resumeAsset();if(hasWork())await Promise.allSettled([refresh(),poll(),pollReferenceAsr()]);});
-    timer=setInterval(()=>{if(host&&!host.ownerDocument.hidden){void poll();void pollReferenceAsr();if(setup()?.status==='running'||runtimePrerequisite(model())?.status==='preparing')void refresh();}},pollMs);
+    timer=setInterval(()=>{if(host&&!host.ownerDocument.hidden){void poll();if(castWay())void characterStage.poll();void pollReferenceAsr();if(setup()?.status==='running'||runtimePrerequisite(model())?.status==='preparing')void refresh();}},pollMs);
   }
   function unmount() {
     stageFrame.unmount();
