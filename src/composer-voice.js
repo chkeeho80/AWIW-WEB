@@ -152,7 +152,7 @@ export function createVoiceComposer({escapeHtml,toast=()=>{},navigate=()=>{},mic
     const field=host?.querySelector('[data-voice-field=speaker]');if(!field||busy())return;
     field.value=id;field.dispatchEvent(new host.ownerDocument.defaultView.Event('change',{bubbles:true}));
   },onStateChange:()=>{const own=epoch;queueMicrotask(()=>{if(host&&own===epoch)paint();});}});
-  const characterStage=createVoiceCharacterStage({request:(url,body)=>request(url,body),esc,toast,getDraft:()=>{state.draft.character||=restoreCharacterDraft();return state.draft;},onChange:save=>{if(!host)return;if(save)persist();paint();}});
+  const characterStage=createVoiceCharacterStage({request:(url,body)=>request(url,body),esc,toast,setLine:text=>{if(String(state.draft.text||'').trim())return;state.draft.text=text;const field=host?.querySelector('[data-voice-field=text]');if(field)field.value=text;},getDraft:()=>{state.draft.character||=restoreCharacterDraft();return state.draft;},onChange:save=>{if(!host)return;if(save)persist();paint();}});
   const currentWay=()=>state.draft.way==='character'?'character':'reader';
   const castWay=()=>state.mode==='tts'&&currentWay()==='character';
   const ttsRuntime=()=>{

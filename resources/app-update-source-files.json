@@ -5157,7 +5157,7 @@
     },
     {
       "path": "public/app/app.js",
-      "sha256": "f24563f3c2bba68d8ebc2a0ccbbc2d464950e3bd9b585fff522b46422797b56c",
+      "sha256": "62574a2f04228bba4f826bd60878ce0a44fd60aac9b017b50c34cfda41c304f9",
       "size": 962602,
       "text": false
     },
@@ -5642,9 +5642,9 @@
       "text": false
     },
     {
-      "path": "public/app/chunks/composer-voice-NIT6UPFB.js",
-      "sha256": "eb7cf7a92449153dc9b6b6e2547b63545e59ccd02781e1c3bf75952d0796a63a",
-      "size": 146261,
+      "path": "public/app/chunks/composer-voice-EQN5MU5H.js",
+      "sha256": "edd1e05fceb7f68490dadf7dd60ede99df234aecbdff3a4d1f75e002b355670b",
+      "size": 146946,
       "text": false
     },
     {
@@ -5763,7 +5763,7 @@
     },
     {
       "path": "public/app/manifest.json",
-      "sha256": "31d6c78a75f2d3d52f753711425df3d6d40f5440a24110dab967028167e4bca1",
+      "sha256": "1c91ea81af5b8c004ba7f5b2c8f0040c1ebf32a40690bc23a59d70f1d24cba36",
       "size": 93927,
       "text": false
     },
@@ -11391,8 +11391,8 @@
     },
     {
       "path": "src/composer-voice.js",
-      "sha256": "3f82ba9a5898fe2230eaa7aebba6fce55289a5a6e4156dd2a68bd126d34c6fce",
-      "size": 115376,
+      "sha256": "8fc0d8a1b0e43bf99402a9b39658f9a8bd298aab227591dc9e0928291ea9f5df",
+      "size": 115546,
       "text": true
     },
     {
@@ -13485,8 +13485,8 @@
     },
     {
       "path": "src/voice-character-stage.js",
-      "sha256": "c39d77acb51aed83ad935e6b0a7f5c307d73716b5b8cd3ee0abe6053b9c19dbd",
-      "size": 12817,
+      "sha256": "2f2bfaf31adc093caf68d222f58f7d9d99ff793fa4858b3766ea27ce6b8a86ed",
+      "size": 13768,
       "text": true
     },
     {

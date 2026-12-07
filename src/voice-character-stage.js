@@ -25,7 +25,7 @@ export function restoreCharacterDraft(value) {
   };
 }
 
-export function createVoiceCharacterStage({ request, esc, getDraft, onChange, toast = () => {} }) {
+export function createVoiceCharacterStage({ request, esc, getDraft, onChange, setLine = () => {}, toast = () => {} }) {
   let polling = false;
   const state = { characters: null, loading: false, error: '', directing: false, starting: false, keeping: -1, confirmKeep: -1, audition: null, playing: -1, ownPlaying: false };
   const draft = () => getDraft().character;
@@ -37,6 +37,7 @@ export function createVoiceCharacterStage({ request, esc, getDraft, onChange, to
     try { state.characters = (await request(base + '/characters')).items || []; state.error = ''; }
     catch (error) { if (error.name !== 'AbortError') state.error = error.message; }
     finally { state.loading = false; onChange(); }
+    if (draft().characterId && !draft().auditionId && who()) await latest(draft().characterId);
   }
   async function poll() {
     const id = draft().auditionId; if (!id) { state.audition = null; return; }
@@ -57,6 +58,15 @@ export function createVoiceCharacterStage({ request, esc, getDraft, onChange, to
     if (state.directing) return vs('castDirecting');
     if (state.starting) return vs('castStarting');
     return '';
+  }
+  // Picking a character brings back their latest candidates (made here, by the AI tools or before), so nothing made is lost.
+  async function latest(characterId) {
+    try {
+      const run = (await request(base + '/auditions?characterId=' + encodeURIComponent(characterId))).items?.[0];
+      if (!run || draft().characterId !== characterId || draft().auditionId) return;
+      Object.assign(draft(), { auditionId: run.id, directions: run.candidates.map(row => ({ label: row.label, ...(row.note ? { note: row.note } : {}), how: row.how, voice: row.voice })), directionsLine: run.line, directionsBy: 'ai' });
+      state.audition = run; setLine(run.line); onChange(true);
+    } catch (error) { if (error.name !== 'AbortError') state.error = error.message; onChange(); }
   }
   const buttonLabel = () => fresh() ? vs('castMake') : vs('castPropose');
   async function propose() {
@@ -133,7 +143,7 @@ export function createVoiceCharacterStage({ request, esc, getDraft, onChange, to
     state, load, poll, blocker, buttonLabel, generate, cancel, render, who, auditioning, fresh,
     key: () => JSON.stringify([draft(), state.characters?.map(item => [item.id, item.ownVoice?.savedAt]), state.loading, state.error, state.directing, state.starting, state.keeping, state.confirmKeep, state.audition]),
     async action(name, value, root) {
-      if (name === 'cast-pick') { if (auditioning()) return; draft().characterId = ID.test(value || '') ? value : ''; Object.assign(draft(), { auditionId: '' }); state.audition = null; state.confirmKeep = -1; onChange(true); return; }
+      if (name === 'cast-pick') { if (auditioning()) return; draft().characterId = ID.test(value || '') ? value : ''; Object.assign(draft(), { auditionId: '' }); state.audition = null; state.confirmKeep = -1; onChange(true); if (draft().characterId) await latest(draft().characterId); return; }
       if (name === 'cast-again') return propose();
       if (name === 'cast-keep') return keep(Number(value));
       if (name === 'cast-play') return play(root, Number(value));
