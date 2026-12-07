@@ -1,6 +1,8 @@
 import { t, getLocale } from './i18n.js';
 import { createComposerHomePainter } from './composer-home-dom.js';
 import './locales/composer-voice.js';
+import { createStageFrame, renderStageRecipe, paintStageRecipe } from './create-stage-frame.js';
+import './locales/create-stage-frame.js';
 import { createComposerWorkSession, workText } from './composer-work-session.js';
 import { renderComposerStart } from './composer-start.js';
 import { createComposerRecentAudio } from './composer-recent-audio.js';
@@ -30,6 +32,7 @@ const VOICES = ['sohee','ryan','aiden','vivian','serena','uncle_fu','dylan','eri
 const VOICE_META = {sohee:['female','Korean'],ryan:['male','English'],aiden:['male','English'],vivian:['female','Chinese'],serena:['female','Chinese'],uncle_fu:['male','Chinese'],dylan:['male','Chinese'],eric:['male','Chinese'],ono_anna:['female','Japanese']};
 const LANGUAGES = ['Korean','English','Chinese','Japanese','German','French','Russian','Portuguese','Spanish','Italian'];
 const tr = (key, values) => t('composerVoice.' + key, values);
+const st = (key, values) => t('createStage.' + key, values);
 const copy = value => JSON.parse(JSON.stringify(value));
 const bounded = (value, max, fallback = '') => typeof value === 'string' ? value.slice(0,max) : fallback;
 const object = value => value && typeof value === 'object' && !Array.isArray(value);
@@ -204,6 +207,20 @@ export function createVoiceComposer({escapeHtml,toast=()=>{},navigate=()=>{},mic
     state.draft.folder=value;const field=host?.querySelector('[data-voice-field=folder]');if(field)field.value=value;
     state.error='';persist();workSession.capture({userEdit:true});paint();
   }
+  // Stage-first frame: the script owns the stage, Generate floats below it, settings slide in from the right.
+  const stageFrame=createStageFrame({kind:'voice',storage,sections:{model:'.cvoice-language-group',speaker:'.cvoice-speaker-group',delivery:'.cvoice-delivery-group',output:'.cvoice-save-settings'}});
+  function paintStageRecipeChips(){
+    const slot=host?.querySelector('[data-sf-recipe-slot]');if(!slot)return;
+    const d=state.draft,tts=state.mode==='tts';
+    const chips=tts?[
+      {section:'model',value:ttsLabel(d.model),dot:'#5fd18a',strong:true},
+      {section:'model',label:tr(d.language)},
+      d.model!==COSY_MODEL?{section:'speaker',label:tr('speaker_'+d.speaker)}:null,
+      d.instruct?.trim()?{section:'delivery',label:tr('instruct')}:null,
+      {section:'output',label:'WAV'}
+    ]:[{section:'',value:d.sttModel===WHISPER_MODEL?'Whisper · large-v3-turbo':'Qwen3-ASR · 0.6B',dot:'#5fd18a',strong:true}];
+    paintStageRecipe(slot,renderStageRecipe({chips,allLabel:st('allSettings'),esc}));
+  }
   function renderWorkbench() {
     const languages=LANGUAGES.map(value=>option(value,tr(value),state.draft.language)).join('');
     return `      <div class="cvoice-scroll" data-voice-body hidden><header class="studio-heading cvoice-studio-heading"><div><span class="studio-kicker">${esc(tr('studioKicker'))}</span><h1>${esc(tr('title'))}</h1></div><p>${esc(tr('description'))}</p></header><div class="cvoice-body">
@@ -228,20 +245,27 @@ export function createVoiceComposer({escapeHtml,toast=()=>{},navigate=()=>{},mic
     `;
   }
   function render() {
-    return `<section class="cvoice-workspace" data-writing-layout="v2" data-voice-workspace>${workSession.render({modesHtml:`<div class="cvoice-modes" role="tablist" aria-label="${esc(workText('mode'))}"><button type="button" role="tab" data-voice-action="mode" data-value="tts" aria-selected="${state.mode==='tts'}">${esc(tr('tts'))}</button><button type="button" role="tab" data-voice-action="mode" data-value="stt" aria-selected="${state.mode==='stt'}">${esc(tr('stt'))}</button></div>`})}
+    return `<section class="cvoice-workspace" data-writing-layout="v2" data-voice-workspace>${workSession.render({toolsHtml:`<button type="button" class="button sf-toggle" data-sf-toggle="voice" aria-expanded="false">${renderIcon('sliders-horizontal')}<span>${esc(st('settings'))}</span></button>`,modesHtml:`<div class="cvoice-modes" role="tablist" aria-label="${esc(workText('mode'))}"><button type="button" role="tab" data-voice-action="mode" data-value="tts" aria-selected="${state.mode==='tts'}">${esc(tr('tts'))}</button><button type="button" role="tab" data-voice-action="mode" data-value="stt" aria-selected="${state.mode==='stt'}">${esc(tr('stt'))}</button></div>`})}
       <div data-voice-start></div></section>`;
   }
   function ensureWorkbench() {
     if(!host||!hasWork()||host.querySelector('.cvoice-scroll'))return;
     host.querySelector('.cvoice-workspace').insertAdjacentHTML('beforeend',renderWorkbench());
     const columns=host.querySelector('.cvoice-body');
-    columns.querySelector('.cvoice-setup').append(host.querySelector('[data-composer-execution]'));
+    const setup=columns.querySelector('.cvoice-setup');
+    setup.dataset.sfDrawerPanel='';setup.querySelector('.cvoice-setup-scroll').dataset.sfDrawerScroll='';
+    setup.insertAdjacentHTML('afterbegin',`<div class="sf-drawer-head"><h2>${esc(st('settings'))}</h2><button type="button" class="sf-drawer-close" data-sf-close aria-label="${esc(st('closeSettings'))}" title="${esc(st('closeSettings'))}">${renderIcon('x')}</button></div>`);
+    columns.insertAdjacentHTML('afterbegin','<div class="sf-wash cvoice-wash" aria-hidden="true"></div>');
+    columns.insertAdjacentHTML('beforeend','<div class="cvoice-dock" data-sf-composer><div data-sf-recipe-slot></div></div>');
+    columns.querySelector('.cvoice-dock').append(host.querySelector('[data-composer-execution]'));
+    stageFrame.mount(host.querySelector('.cvoice-workspace'));
     speakerPicker.mount(host.querySelector('[data-voice-speaker-picker]'));
     const remaining=()=>Math.max(260,logicalRect(columns).width-460-readPanelGeometry(columns).dividerWidth);
     splitters=bindComposerSplitters(columns,{key:'awiw.composer.voice.regions',storage,onResize:(options,value)=>{const frame=host?.querySelector('.cvoice-workspace');if(value===null)frame?.style.removeProperty(options.variable);else frame?.style.setProperty(options.variable,value+'px');},splitters:[{selector:'[data-voice-region-resize="setup"]',panel:'.cvoice-setup',variable:'--cvoice-setup-width',min:260,max:remaining,direction:-1,preservePreferredWidth:true}]});
     microphone=microphoneFactory({getWindow:()=>host?.ownerDocument.defaultView,maxSeconds:120,onState:value=>{micState=value;if(host?.querySelector('[data-voice-microphone]')){paint();if(value.status==='idle'&&value.stopReason&&!micHandling)void finishMicrophone().catch(fail);}}});micState=microphone.getState();
   }
   function clearWorkbench() {
+    stageFrame.unmount();
     takePlayers.dispose();
     speakerPicker.unmount();
     outputPicker.cancel?.();host?.querySelector('[data-voice-model-settings][open]')?.close();
@@ -277,7 +301,7 @@ export function createVoiceComposer({escapeHtml,toast=()=>{},navigate=()=>{},mic
   }
   function paint() {
     if(!host)return;
-    workSession.paint();
+    workSession.paint();stageFrame.paint();paintStageRecipeChips();
     const currentWork=hasWork(),start=host.querySelector('[data-voice-start]');
     start.hidden=currentWork;
     if(!currentWork){stopReferenceAsr();if(host.querySelector('.cvoice-scroll'))clearWorkbench();paintHome(start,startMarkup());void recentAudio.load(workSession.getRecentItems());return;}
@@ -679,6 +703,7 @@ export function createVoiceComposer({escapeHtml,toast=()=>{},navigate=()=>{},mic
     timer=setInterval(()=>{if(host&&!host.ownerDocument.hidden){void poll();void pollReferenceAsr();if(setup()?.status==='running'||runtimePrerequisite(model())?.status==='preparing')void refresh();}},pollMs);
   }
   function unmount() {
+    stageFrame.unmount();
     takePlayers.dispose();
     speakerPicker.unmount();
     outputPicker.cancel?.();host?.querySelector('[data-voice-model-settings][open]')?.close();

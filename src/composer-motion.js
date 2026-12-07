@@ -2,7 +2,9 @@
 // The picture gives the face, the clothes and the place; the video gives only the movement and the expression.
 // The hard parts (finding people, framing, blurring the reference face, following the person) run on local AI
 // in the app's backend; this screen chooses the inputs, shows what was done and plays the result.
-import { getLocale } from './i18n.js';
+import { getLocale, t } from './i18n.js';
+import { createStageFrame, renderStageRecipe, paintStageRecipe, paintStageWash } from './create-stage-frame.js';
+import './locales/create-stage-frame.js';
 import { createComposerWorkSession } from './composer-work-session.js';
 import { createImageEditSourcePicker } from './image-edit-source-picker.js';
 import { modelHubTarget } from './composer-hints.js';
@@ -126,6 +128,9 @@ export function createMotionComposer({ escapeHtml, icon = () => '', toast = () =
   const lang = () => getLocale?.() === 'ko' ? 'ko' : 'en';
   const tr = (key, values = {}) => String(WORDS[lang()][key] ?? WORDS.en[key] ?? key).replace(/\{(\w+)\}/g, (_, name) => values[name] ?? '');
   let host = null, timer = null, catalogTimer = null, controller = null, lastHtml = {};
+  const st = (key, values) => t(`createStage.${key}`, values);
+  // Stage-first frame: the result owns the stage, the two inputs ride in the floating composer, settings slide in.
+  const stageFrame = createStageFrame({ kind: 'motion', sections: { way: '.cmo-sec:has(.cmo-ways)', engine: '.cmo-sec:has(.cmo-ready)', size: '.cmo-sec:has([data-num=seconds])', auto: '.cmo-sec:has([data-opt])', save: '.cmo-sec:last-child' } });
   const state = { env: '', catalog: null, draft: freshDraft(), base: null, ref: null, look: null, refLook: null, job: null, takes: [], view: 'pair', picker: null, busy: false, error: '', loop: true, playing: true };
 
   // --- works: the same tabs, rename and duplicate as the other Create screens ------------------------------------------
@@ -202,16 +207,33 @@ export function createMotionComposer({ escapeHtml, icon = () => '', toast = () =
     if (!host.querySelector('[data-cmo-root]')) {
       lastHtml = {};
       host.innerHTML = `<section class="cmo" data-cmo-root><div class="cmo-workbar" data-cmo-workbar></div>
-        <div class="cmo-body"><main class="cmo-main"><div class="cmo-notice" data-cmo-region="notice"></div><div class="cmo-inputs"><section class="cmo-card cmo-base" data-cmo-region="base"></section><section class="cmo-card cmo-ref" data-cmo-region="ref"></section></div>
+        <div class="cmo-body"><div class="sf-wash cmo-wash" data-sf-wash aria-hidden="true"></div><main class="cmo-main"><div class="cmo-notice" data-cmo-region="notice"></div>
           <div class="cmo-result"><section class="cmo-stage"><div class="cmo-stagein" data-cmo-region="stage"></div><div class="cmo-takes" data-cmo-region="takes"></div></section><section class="cmo-steps" data-cmo-region="steps"></section></div>
 </main>
-        <aside class="cmo-side"><div class="cmo-sidein" data-cmo-region="side"></div><div class="cmo-sidefoot" data-cmo-region="bar"></div></aside></div><div data-cmo-region="picker"></div><input type="file" hidden data-file="base" accept="image/png,image/jpeg,image/webp"><input type="file" hidden data-file="ref" accept="video/mp4,video/webm,video/quicktime"></section>`;
+        <div class="cmo-dock" data-sf-composer><div data-sf-recipe-slot></div><div class="cmo-inputs"><section class="cmo-card cmo-base" data-cmo-region="base"></section><section class="cmo-card cmo-ref" data-cmo-region="ref"></section></div><div class="cmo-sidefoot" data-cmo-region="bar"></div></div>
+        <aside class="cmo-side" data-sf-drawer-panel data-sf-drawer-scroll><div class="sf-drawer-head"><h2>${esc(st('settings'))}</h2><button type="button" class="sf-drawer-close" data-sf-close aria-label="${esc(st('closeSettings'))}" title="${esc(st('closeSettings'))}">${renderIcon('x')}</button></div><div class="cmo-sidein" data-cmo-region="side"></div></aside></div><div data-cmo-region="picker"></div><input type="file" hidden data-file="base" accept="image/png,image/jpeg,image/webp"><input type="file" hidden data-file="ref" accept="video/mp4,video/webm,video/quicktime"></section>`;
+      stageFrame.mount(host.querySelector('[data-cmo-root]'));
     }
     const bar = host.querySelector('[data-cmo-workbar]');
-    if (!bar.firstElementChild) bar.innerHTML = workSession.render(); else workSession.paint();
-    region('notice', notice()); region('base', baseCard()); region('ref', refCard()); region('stage', stage()); region('takes', takesRow()); region('steps', steps()); region('bar', promptBar()); region('side', side()); region('picker', state.picker ? picker() : '');
+    if (!bar.firstElementChild) bar.innerHTML = workSession.render({ toolsHtml: `<button type="button" class="button sf-toggle" data-sf-toggle="motion" aria-expanded="false">${renderIcon('sliders-horizontal')}<span>${esc(st('settings'))}</span></button>` }); else workSession.paint();
+    stageFrame.paint();
+    region('notice', notice()); region('base', baseCard()); region('ref', refCard()); region('stage', stage()); region('takes', takesRow()); region('steps', steps()); region('bar', promptBar()); region('side', side()); paintRecipe(); region('picker', state.picker ? picker() : '');
   }
 
+  function paintRecipe() {
+    const d = state.draft, swap = swapOn(), cat = wayCat();
+    const chips = [
+      { section: 'way', label: tr(swap ? 'waySwap' : 'wayMove'), strong: true, dot: cat?.ready ? '#7cc4ff' : '#8a8a92' },
+      { section: 'engine', label: swap ? 'H3 Ref2VA' : 'SCAIL-2', value: '' },
+      { section: swap ? 'size' : 'engine', label: swap ? tr(d.swapPace === 'fast' ? 'paceFast' : 'paceDetail') : tr(d.quality === 'quality' ? 'quality' : 'fast') },
+      swap ? null : { section: 'size', label: `${d.width} × ${d.height}` },
+      { section: 'size', label: `${Math.round(usedSeconds(d.seconds) * 10) / 10} s` },
+      { section: 'save', label: 'MP4' }
+    ];
+    paintStageRecipe(host?.querySelector('[data-sf-recipe-slot]'), renderStageRecipe({ chips, allLabel: st('allSettings'), esc }));
+    const done = state.job?.status === 'done' ? state.job : null;
+    paintStageWash(host?.querySelector('[data-sf-wash]'), done ? route(`jobs/${done.id}/thumb`) : '');
+  }
   const gb = bytes => `${(bytes / 1e9).toFixed(bytes > 1e10 ? 0 : 1)} GB`;
   const hub = componentIds => navigate('comfy', modelHubTarget({ environmentId: state.env, bundleId: wayCat()?.bundleId || 'scail-2', returnTo: 'composer/motion', ...(componentIds ? { componentIds } : {}) }));
   // What is missing before anything can be made, and the one place to fix it.
@@ -693,7 +715,7 @@ export function createMotionComposer({ escapeHtml, icon = () => '', toast = () =
       try { workSession.capture(); workSession.unmount(); } catch { /* Nothing to keep. */ }
       for (const picker of Object.values(assetPickers)) { try { picker.closeAssets({ restoreFocus: false }); picker.unmount(); } catch { /* Already closed. */ } }
       if (host) { for (const [name, fn] of [['click', onClick], ['change', onChange], ['input', onInput], ['keydown', onKey], ['pointerdown', onPointer], ['mouseover', onHover], ['mouseout', onLeave]]) host.removeEventListener(name, fn); host.innerHTML = ''; }
-      host = null;
+      stageFrame.unmount(); host = null;
     },
   };
 }
