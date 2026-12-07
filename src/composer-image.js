@@ -268,7 +268,7 @@ export function createImageComposer({escapeHtml,icon=()=>'',toast=()=>{},navigat
     if(!host||unmounting)return;
     const session=editorSession(),empty=!workSession.hasCurrent(),start=host.querySelector('[data-ci-start]');
     if(!empty)recentController?.abort();
-    if(start){start.hidden=editing()||!empty;paintHome(start,!editing()&&empty?startView():'');}
+    if(start){start.hidden=editing()||!empty;paintHome(start,!editing()&&empty?startView():'');paintSheet();}
     host.querySelector('.ci-workspace').dataset.emptyWorkspace=String(empty);
     const workbar=host.querySelector('[data-composer-workbar]');if(workbar)workbar.hidden=false;
     const modes=host.querySelector('.composer-work-modes');if(modes)modes.hidden=true;
@@ -596,11 +596,23 @@ export function createImageComposer({escapeHtml,icon=()=>'',toast=()=>{},navigat
     return mine.map(item=>runCard(item,'select-job')).join('')+(others.length?`<p class="ci-run-group is-other">${esc(st('otherWorks'))}</p><div class="ci-run-others">${shown.map(item=>runCard(item,'open-recent')).join('')}</div>${others.length>4?`<button type="button" class="ci-run-more" data-ci-action="rail-more" aria-expanded="${Boolean(state.railAll)}">${esc(st(state.railAll?'railLess':'railMore',{count:others.length}))}</button>`:''}`:'');
   }
   const starterIdeas=[['ideaPortrait','A man in his thirties reading by a rainy cafe window at dusk, warm lamp light, cinematic photo'],['ideaPlace','A quiet seaside town street at golden hour, soft film grain, wide shot'],['ideaStill','A ceramic coffee cup on a worn wooden table, morning window light, minimal still life'],['ideaCharacter','Full-body character sheet of a young man in a rain jacket, front, side and back views, plain grey background']];
+  function modelLabel(){const d=state.draft,r=recipe();return d.modelName&&r?.modelSelection?String(d.modelName).replaceAll('\\','/').split('/').pop().replace(/\.(safetensors|gguf|ckpt|pt)$/i,''):r?.name||'';}
+  function sheetInfo(){const d=state.draft,r=recipe(),w=Number(d.width)||1024,h=Number(d.height)||1024;return {w,h,model:modelLabel(),ready:Boolean(r?.available&&!modelSetupMissing()),steps:d.generation?.steps};}
+  const sheetModelText=s=>s.model?`${s.model} · ${st(s.ready?'filmReady':'filmNotReady')}`:st('startNoModel');
+  const sheetSizeText=s=>`${s.w} × ${s.h}`+(s.steps?` · ${st('sheetSteps',{steps:s.steps})}`:'');
+  const sheetRatio=s=>{let a=s.w,b=s.h;while(b){[a,b]=[b,a%b];}return `${s.w/a} : ${s.h/a}`;};
+  // The sheet's markup carries no size or model, so a size change keeps the same element and paintSheet eases it.
   function startView(){
-    const r=recipe(),name=r?.name||'',ready=Boolean(r?.available&&!modelSetupMissing());
-    const status=!name?st('startNoModel'):st(ready?'startReady':'startNotReady',{model:name});
-    return `<div class="ci-empty ci-start"><header class="ci-start-head"><h3>${esc(st('startTitle'))}</h3>${state.catalog?`<button type="button" class="ci-start-ready${ready?' is-ready':''}" data-sf-open="model"><i></i>${esc(status)}</button>`:''}</header>
-      <section class="ci-start-ideas" aria-label="${esc(st('startIdeas'))}"><h4>${esc(st('startIdeas'))}</h4><div>${starterIdeas.map(([key,text],index)=>`<button type="button" data-ci-action="starter" data-value="${index}"><b>${esc(st(key))}</b><span>${esc(text)}</span></button>`).join('')}</div></section></div>`;
+    return `<div class="ci-empty ci-start ci-sheet-start" data-ci-sheet-start><div class="ci-sheet-wrap"><div class="ci-sheet" data-ci-sheet><i class="ci-sheet-light" aria-hidden="true"><b></b><b></b><b></b></i><i class="ci-sheet-sheen" aria-hidden="true"></i><div class="ci-sheet-copy"><h3>${esc(st('startTitle'))}</h3><p>${esc(st('sheetHelp'))}</p></div><div class="ci-sheet-meta">${state.catalog?`<button type="button" class="ci-sheet-model" data-sf-open="model" data-ci-sheet-model></button>`:'<span></span>'}<span data-ci-sheet-size></span></div></div><span class="ci-sheet-ratio" data-ci-sheet-ratio aria-hidden="true"></span></div><div class="ci-sheet-ideas" role="group" aria-label="${esc(st('startIdeas'))}">${starterIdeas.map(([key],index)=>`<button type="button" data-ci-action="starter" data-value="${index}" data-ci-mood="${index}">${esc(st(key))}</button>`).join('')}</div></div>`;
+  }
+  // Size, model and steps change the sheet in place, so its shape eases to the new ratio instead of jumping.
+  function paintSheet(){
+    if(!host)return;const s=sheetInfo();
+    for(const sheet of host.querySelectorAll('[data-ci-sheet]')){
+      sheet.style.setProperty('--ci-sheet-ar',(s.w/s.h).toFixed(4));const start=sheet.closest('[data-ci-sheet-start]');
+      const model=start.querySelector('[data-ci-sheet-model]');if(model){model.textContent=sheetModelText(s);model.dataset.ready=String(s.ready);}
+      start.querySelector('[data-ci-sheet-size]').textContent=sheetSizeText(s);start.querySelector('[data-ci-sheet-ratio]').textContent=sheetRatio(s);
+    }
   }
   async function openRecent(promptId){
     const owner=workSession.getState().items.find(item=>!item.deletedAt&&Array.isArray(item.snapshot?.jobIds)&&item.snapshot.jobIds.includes(promptId));
@@ -622,9 +634,9 @@ export function createImageComposer({escapeHtml,icon=()=>'',toast=()=>{},navigat
   function executionView(){return renderComposerExecution({label:tr('generate'),attributes:'data-ci-execution',statusNotices:'<p class="ci-error" data-ci-form-error role="alert"></p><div class="ci-dock-notices" data-ci-execution-notices></div>',actions:`<div data-ci-connection>${connectionNotice()}</div><div data-ci-submit>${submitView()}</div>`});}
   function paintRecipe(){
     const slot=host?.querySelector('[data-sf-recipe-slot]');if(!slot)return;
-    const d=state.draft,r=recipe(),g=d.generation,model=d.modelName&&r?.modelSelection?String(d.modelName).replaceAll('\\','/').split('/').pop().replace(/\.(safetensors|gguf|ckpt|pt)$/i,''):r?.name;
+    const d=state.draft,r=recipe(),g=d.generation,model=modelLabel();
     const chips=[{section:'model',dot:r?.available&&!modelSetupMissing()?'#7cc7ff':'#ffb86b',value:model||st('noModel'),strong:true},{section:'size',label:`${d.width} × ${d.height}`},{section:'sampling',label:st('sampling',{steps:g.steps,cfg:g.cfg,sampler:g.sampler})},{section:'lora',label:st('lora'),value:String(d.loras.length)},{section:'seed',label:state.random?st('randomSeed'):st('seed',{seed:g.seed})},d.includeUpscale?{section:'finish',label:st('finish',{target:d.upscale.target.toUpperCase()})}:null,d.includeRefiner?{section:'finish',label:st('polish')}:null,r?.supportsNegativePrompt===false?null:{section:'avoid',label:st('avoid'),value:d.negativePrompt.trim()?'✓':''}];
-    paintStageRecipe(slot,renderStageRecipe({chips,allLabel:st('allSettings'),esc}));stageFrame.paint();
+    paintStageRecipe(slot,renderStageRecipe({chips,allLabel:st('allSettings'),esc}));stageFrame.paint();paintSheet();
   }
   function paintExecution(){
     if(!host)return;
@@ -803,7 +815,7 @@ export function createImageComposer({escapeHtml,icon=()=>'',toast=()=>{},navigat
     // Replacing the whole pane between pointerdown and pointerup loses the click.
     patchAssetWorkspace(slot,template,{gridSelector:'.ci-run-list',cardAttribute:'data-value',preserveSelectors:keepPreview?['.ci-stage']:[]});
     if(slot.querySelector('.ci-run-list'))slot.querySelector('.ci-run-list').scrollTop=left;
-    paintLayout();
+    paintSheet();paintLayout();
   }
   function applyRecipe(id){
     const previous=recipe(),r=state.catalog?.recipes.find(item=>item.id===id);
@@ -988,7 +1000,7 @@ export function createImageComposer({escapeHtml,icon=()=>'',toast=()=>{},navigat
     if(name==='rail-more'){state.railAll=!state.railAll;paintResults();return;}
     if(name==='peek-close'){state.peek=null;paintResults();return;}
     if(name==='peek-take'){const job=state.peek;state.peek=null;if(job?.settings){cleanupUndo=null;state.draft=restoreImageDraft(job.settings);remix.setGenerationProof(job.settings.remix);state.random=false;persist();paintForm();hydrateLoras();toast(st('tookSettings'));}paintResults();return;}
-    if(name==='starter'){const idea=starterIdeas[Number(value)];if(!idea)return;state.draft.prompt=idea[1];persist();paintForm();host.querySelector('[data-sf-composer] textarea')?.focus();return;}
+    if(name==='starter'){const idea=starterIdeas[Number(value)];if(!idea)return;const sheet=host.querySelector('[data-ci-sheet]');if(sheet){sheet.classList.remove('is-developing');void sheet.offsetWidth;sheet.classList.add('is-developing');}state.draft.prompt=idea[1];persist();paintForm();host.querySelector('[data-sf-composer] textarea')?.focus();return;}
     if(name==='file'){state.file=Number(value);paintResults();persist();return;}
     if(name==='reuse'&&state.selected?.settings){cleanupUndo=null;state.draft=restoreImageDraft(state.selected.settings);remix.setGenerationProof(state.selected.settings.remix);if(manualTileSize(state.draft.upscale.tileSize))upscaleManualTileSize=state.draft.upscale.tileSize;state.random=false;persist();paintForm();hydrateLoras();return;}
     if(name==='workflow'&&state.selected){const job=state.selected;return openWorkflow({name:job.name||'Image',environmentId:composerJobEnvironment(state,job.promptId),workflow:job.graph||job.prompt,format:job.graph?'comfy-ui':'comfy-api'});}
@@ -1014,6 +1026,11 @@ export function createImageComposer({escapeHtml,icon=()=>'',toast=()=>{},navigat
       if(field.dataset.ciField==='recipeId'){applyRecipe(field.value);return;}
       setField(field);if(['output.format','includeRefiner','includeUpscale'].includes(field.dataset.ciField))paintForm();
     },{signal});
+    const calmMotion=()=>Boolean(globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+    host.addEventListener('pointermove',event=>{const sheet=event.target.closest?.('[data-ci-sheet-start]')?.querySelector('[data-ci-sheet]');if(!sheet||calmMotion())return;const box=sheet.getBoundingClientRect(),clamp=v=>Math.max(-.6,Math.min(.6,v)),x=clamp((event.clientX-box.left)/box.width-.5),y=clamp((event.clientY-box.top)/box.height-.5);sheet.style.setProperty('--ci-tilt-x',(-y*7).toFixed(2)+'deg');sheet.style.setProperty('--ci-tilt-y',(x*9).toFixed(2)+'deg');sheet.style.setProperty('--ci-sheen-x',((x+.5)*100).toFixed(1)+'%');sheet.style.setProperty('--ci-sheen-y',((y+.5)*100).toFixed(1)+'%');sheet.dataset.lit='true';},{signal,passive:true});
+    const sheetMood=event=>{const sheet=event.target.closest?.('[data-ci-sheet-start]')?.querySelector('[data-ci-sheet]');if(sheet)sheet.dataset.mood=event.target.closest('[data-ci-mood]')?.dataset.ciMood||'';};
+    host.addEventListener('pointerover',sheetMood,{signal});host.addEventListener('focusin',sheetMood,{signal});
+    host.addEventListener('pointerout',event=>{const start=event.target.closest?.('[data-ci-sheet-start]');if(!start||start.contains(event.relatedTarget))return;const sheet=start.querySelector('[data-ci-sheet]');if(!sheet)return;for(const name of ['--ci-tilt-x','--ci-tilt-y','--ci-sheen-x','--ci-sheen-y'])sheet.style.removeProperty(name);delete sheet.dataset.lit;sheet.dataset.mood='';},{signal});
     host.addEventListener('click',event=>{const tab=event.target.closest('[data-ci-mode]');if(tab){setEditorMode(tab.dataset.ciMode==='edit');return;}const control=event.target.closest('[data-ci-action]');if(!control||control.disabled)return;void action(control.dataset.ciAction,control.dataset.value).catch(error=>{if(error.name!=='AbortError'){state.error=error.message;paintConnection();paintForm();toast(error.message);}});},{signal});
     const own=epoch;mountingWork=true;
     void workSession.mount(host,options).then(async()=>{if(own!==epoch)return;mountingWork=false;state.loading=false;const resumeId=options.restoreCurrent&&!explicitEntry?lastWorkspaceWork.get(workspace):'';if(resumeId&&!pendingEntry&&workSession.getActiveId()!==resumeId)await workSession.openWork(resumeId);if(own!==epoch)return;if(!pendingEntry&&!workSession.hasCurrent())await startWork(editing());if(own!==epoch)return;paintEditorMode();loadPendingEntry();if(pendingImage)void loadPendingImage();if(!checking)void refresh();}).catch(issue=>{if(own!==epoch||issue.name==='AbortError')return;mountingWork=false;state.loading=false;state.error=issue.message;paintConnection();toast(issue.message);});
