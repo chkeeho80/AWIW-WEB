@@ -576,7 +576,7 @@ export function createImageComposer({escapeHtml,icon=()=>'',toast=()=>{},navigat
       <div class="ci-stage ${file||preview?'has-media':''}" style="--ci-media-ratio:${resultRatio(file,job)}">${file?`<button type="button" class="ci-image-open" data-ci-action="enlarge" aria-label="${tr('enlarge')}"><img src="${esc(file.url)}" alt="${esc(job.name||tr('result'))}"></button>`:preview?`<div class="ci-live-preview" data-ci-preview="${esc(job.promptId)}" data-ci-preview-kind="${basePreview?'base':'sampling'}"><img src="${esc(preview.url)}" alt="${previewTitle}"><span>${previewTitle}<small>${esc(previewHelp)}</small></span></div>`:emptyResultView(job)}</div>
       ${files.length>1?`<div class="ci-files">${files.map((item,index)=>`<button type="button" class="button" data-ci-action="file" data-value="${index}" aria-pressed="${item===file}"><img src="${esc(item.url)}" alt="${index+1}" loading="lazy"></button>`).join('')}</div>`:''}
       ${job?`<div class="ci-result-actions" role="toolbar" aria-label="${tr('resultActions')}">${file?`${iconButton('edit-image',tr('editImage'),'action-edit-image',{value:JSON.stringify({environmentId:composerJobEnvironment(state,job.promptId),promptId:job.promptId,fileIndex:Number.isInteger(file.index)?file.index:job.files.indexOf(file)})})}${typeof openVideo==='function'?iconButton('create-video',tr('createVideo'),'video',{value:JSON.stringify({environmentId:composerJobEnvironment(state,job.promptId),promptId:job.promptId,fileIndex:Number.isInteger(file.index)?file.index:job.files.indexOf(file)})}):''}${iconButton('enlarge',tr('enlarge'),'image')}${renderComposerIconLink({icon:'download',label:tr('download'),href:file.url,download:file.filename})}`:''}${iconButton('reuse',tr('reuse'),'action-reuse-settings',{disabled:!job.settings||state.submitting})}${iconButton('workflow',tr('workspace'),'workflow',{disabled:!job.graph&&!job.prompt})}${iconButton('gallery',tr('gallery'),'action-open-library')}</div>${settingsView(job)}`:''}
-      ${state.jobs.length?`<div class="ci-run-list" aria-label="${tr('recent')}">${takesColumn()}</div>`:''}`;
+      <div class="ci-run-list" aria-label="${esc(st('takes'))}">${takesColumn()}</div>`;
   }
   // Takes of this work grouped by when they were made, then recent results of other works.
   function takeGroupLabel(item,now=Date.now()){
@@ -588,7 +588,8 @@ export function createImageComposer({escapeHtml,icon=()=>'',toast=()=>{},navigat
   }
   function runCard(item,action){const preview=imageFiles(item)[0];return `<button type="button" class="ci-run" data-ci-action="${action}" data-value="${esc(item.promptId)}" aria-label="${esc(item.name||tr('result'))} · ${esc(tr(item.status))}" aria-pressed="${action==='select-job'?!state.peek&&item.promptId===state.selectedId:state.peek?.promptId===item.promptId}">${preview?`<img src="${esc(preview.url)}" alt="" loading="lazy">`:`<span class="ci-run-placeholder">${icon(active(item)?'play':'image')}</span>`}<small>${esc(tr(item.status))}</small></button>`;}
   function takesColumn(){
-    const out=[];let last='',sessionStart=0;
+    const out=[`<h5 class="ci-run-title" data-value="title">${esc(st('takes'))}${state.jobs.length?`<span>${state.jobs.length}</span>`:''}</h5>`];let last='',sessionStart=0;
+    if(!state.jobs.length){out.push(`<p class="ci-run-empty" data-value="empty">${esc(st('takesEmpty'))}</p>`);return out.join('');}
     for(const item of state.jobs.slice(0,18)){
       const time=new Date(item.createdAt||0).getTime();
       // A burst of takes made close together keeps one heading.
@@ -619,7 +620,7 @@ export function createImageComposer({escapeHtml,icon=()=>'',toast=()=>{},navigat
     const job=state.peek,file=imageFiles(job)[0];
     return `<div class="ci-peek-bar" role="status"><span>${esc(st('peekFrom'))}</span>${job.settings?`<button type="button" class="button primary" data-ci-action="peek-take">${esc(st('peekTake'))}</button>`:''}<button type="button" class="button" data-ci-action="peek-close">${esc(st('peekClose'))}</button></div>
       <div class="ci-stage has-media ci-peek" style="--ci-media-ratio:${resultRatio(file,job)}"><div class="ci-image-open"><img src="${esc(file.url)}" alt="${esc(job.name||tr('result'))}"></div></div>
-      ${state.jobs.length?`<div class="ci-run-list" aria-label="${tr('recent')}">${takesColumn()}</div>`:''}`;
+      <div class="ci-run-list" aria-label="${esc(st('takes'))}">${takesColumn()}</div>`;
   }
   function settingsView(job){const s=job.settings;if(!s)return '';return `<details class="ci-result-settings"><summary title="${esc(tr('details'))}">${renderIcon('circle-info',{size:18})}<span>${tr('details')}</span></summary><dl><dt>${tr('preset')}</dt><dd>${esc(s.recipeId)}</dd>${s.modelName?`<dt>${tr('model')}</dt><dd>${esc(s.modelName)}</dd>`:''}<dt>${tr('size')}</dt><dd>${s.width} × ${s.height}</dd><dt>${tr('usedSeed')}</dt><dd>${esc(s.generation?.seed)}</dd><dt>${tr('sampling')}</dt><dd>${esc(s.generation?.steps)} / CFG ${esc(s.generation?.cfg)} / ${esc(s.generation?.sampler)} / ${esc(s.generation?.scheduler)}</dd></dl><pre>${esc(s.prompt)}</pre></details>`;}
   const executionJob=()=>state.jobs.find(item=>item.status==='running')||state.jobs.find(active);
@@ -788,7 +789,7 @@ export function createImageComposer({escapeHtml,icon=()=>'',toast=()=>{},navigat
     paintExecution();const slot=host?.querySelector('[data-ci-results]');if(!slot)return;
     {const files=imageFiles(state.selected),file=files[state.file]||files[0];paintStageWash(host.querySelector('[data-sf-wash]'),workSession.hasCurrent()?file?.url:'');}
     const next=workSession.hasCurrent()?resultView():'';if(next===resultHtml)return;resultHtml=next;
-    const list=slot.querySelector('.ci-run-list'),left=list?.scrollLeft||0,details=slot.querySelector('details')?.open;
+    const list=slot.querySelector('.ci-run-list'),left=list?.scrollTop||0,details=slot.querySelector('details')?.open;
     const template=document.createElement('div');template.innerHTML=next;
     if(details&&template.querySelector('details'))template.querySelector('details').open=true;
     // A new frame changes only src. Keep the connected image in place so the
@@ -808,7 +809,7 @@ export function createImageComposer({escapeHtml,icon=()=>'',toast=()=>{},navigat
     // Keep unchanged controls and decoded images connected while progress changes.
     // Replacing the whole pane between pointerdown and pointerup loses the click.
     patchAssetWorkspace(slot,template,{gridSelector:'.ci-run-list',cardAttribute:'data-value',preserveSelectors:keepPreview?['.ci-stage']:[]});
-    if(slot.querySelector('.ci-run-list'))slot.querySelector('.ci-run-list').scrollLeft=left;
+    if(slot.querySelector('.ci-run-list'))slot.querySelector('.ci-run-list').scrollTop=left;
     paintLayout();
   }
   function applyRecipe(id){

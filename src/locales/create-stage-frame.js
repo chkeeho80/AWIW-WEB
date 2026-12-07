@@ -14,3 +14,8 @@ registerMessages('createStage', {
   en:{peekFrom:'Made in another work',peekTake:'Use these settings',peekClose:'Back'},
   ko:{peekFrom:'다른 작업에서 만든 결과예요',peekTake:'이 설정 가져오기',peekClose:'돌아가기'}
 });
+
+registerMessages('createStage', {
+  en:{takesEmpty:'Nothing yet. What you make lands here.'},
+  ko:{takesEmpty:'아직 없어요. 만들면 여기에 쌓여요.'}
+});
