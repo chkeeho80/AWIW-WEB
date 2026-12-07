@@ -110,7 +110,8 @@ export function createJustifiedGrid({key = 'gallery', label = () => '', count = 
       const complete = Boolean(opt.complete), last = layout.labels.at(-1)?.day;
       const markup = withDays ? layout.labels.map(spot => {
         const node = cards[spot.index].node, total = complete || spot.day !== last ? count(spot.day, cards) : '';
-        return `<div class="gallery-day" style="translate:${px(spot.x)} ${px(spot.y)};width:${px(spot.width)}"><b>${label(node)}</b>${total ? `<span>${total}</span>` : ''}${opt.selecting ? `<button type="button" data-g-action="select-day" data-value="${spot.day}">${opt.selectDay || 'Select day'}</button>` : ''}</div>`;
+        const picked = opt.selecting && opt.dayPicked?.(spot.day);
+        return `<div class="gallery-day"${opt.selecting ? ' data-selecting' : ''} style="translate:${px(spot.x)} ${px(spot.y)};width:${px(spot.width)}">${opt.selecting ? `<button type="button" class="gallery-day-pick" data-g-action="select-day" data-value="${spot.day}" aria-pressed="${Boolean(picked)}" aria-label="${opt.selectDay || 'Pick this day'}" title="${opt.selectDay || 'Pick this day'}"></button>` : ''}<b>${label(node)}</b>${total ? `<span>${total}</span>` : ''}</div>`;
       }).join('') : '';
       if (days.innerHTML !== markup) days.innerHTML = markup;
       days.style.height = px(layout.height);
