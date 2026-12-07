@@ -581,18 +581,24 @@ export function createImageComposer({escapeHtml,icon=()=>'',toast=()=>{},navigat
   // Takes of this work grouped by when they were made, then recent results of other works.
   function runCard(item,action){const preview=imageFiles(item)[0];return `<button type="button" class="ci-run" data-ci-action="${action}" data-value="${esc(item.promptId)}" aria-label="${esc(item.name||tr('result'))} · ${esc(tr(item.status))}" aria-pressed="${action==='select-job'?!state.peek&&item.promptId===state.selectedId:state.peek?.promptId===item.promptId}">${preview?`<img src="${esc(preview.url)}" alt="" loading="lazy">`:`<span class="ci-run-placeholder">${icon(active(item)?'play':'image')}</span>`}<small>${esc(tr(item.status))}</small></button>`;}
   // The left list is simply the latest results, newest first: this work's and, after them in time order, other works'.
+  // Results from other works are listed only once their file is confirmed to still exist (a deleted file keeps its record).
+  const otherAlive=new Map();
+  function checkOtherFile(id,url){
+    if(!url||otherAlive.has(id))return;otherAlive.set(id,'checking');
+    fetcher(url,{headers:{Range:'bytes=0-0'}}).then(response=>{response.body?.cancel?.();return response.ok;},()=>false).then(alive=>{otherAlive.set(id,alive);if(host)paintResults();});
+  }
   function takesColumn(){
     // This work's takes first (newest first), then a few recent results from other works; the rest on request.
-    // An empty work already shows recent results on its stage, so the rail stays empty until the first take.
-    const mine=state.jobs.slice(0,24),others=mine.length?state.otherJobs||[]:[],shown=state.railAll?others:others.slice(0,4);
+    // Shown on every work, an empty one too: then it starts with other works.
+    const mine=state.jobs.slice(0,24);for(const item of state.otherJobs||[])checkOtherFile(item.promptId,imageFiles(item)[0]?.url);
+    const others=(state.otherJobs||[]).filter(item=>otherAlive.get(item.promptId)===true),shown=state.railAll?others:others.slice(0,4);
     return mine.map(item=>runCard(item,'select-job')).join('')+(others.length?`<p class="ci-run-group is-other">${esc(st('otherWorks'))}</p><div class="ci-run-others">${shown.map(item=>runCard(item,'open-recent')).join('')}</div>${others.length>4?`<button type="button" class="ci-run-more" data-ci-action="rail-more" aria-expanded="${Boolean(state.railAll)}">${esc(st(state.railAll?'railLess':'railMore',{count:others.length}))}</button>`:''}`:'');
   }
   const starterIdeas=[['ideaPortrait','A man in his thirties reading by a rainy cafe window at dusk, warm lamp light, cinematic photo'],['ideaPlace','A quiet seaside town street at golden hour, soft film grain, wide shot'],['ideaStill','A ceramic coffee cup on a worn wooden table, morning window light, minimal still life'],['ideaCharacter','Full-body character sheet of a young man in a rain jacket, front, side and back views, plain grey background']];
   function startView(){
-    const r=recipe(),name=r?.name||'',ready=Boolean(r?.available&&!modelSetupMissing()),others=(state.otherJobs||[]).slice(0,4);
+    const r=recipe(),name=r?.name||'',ready=Boolean(r?.available&&!modelSetupMissing());
     const status=!name?st('startNoModel'):st(ready?'startReady':'startNotReady',{model:name});
     return `<div class="ci-empty ci-start"><header class="ci-start-head"><h3>${esc(st('startTitle'))}</h3>${state.catalog?`<button type="button" class="ci-start-ready${ready?' is-ready':''}" data-sf-open="model"><i></i>${esc(status)}</button>`:''}</header>
-      ${others.length?`<section class="ci-start-recent" aria-label="${esc(st('startRecent'))}"><h4>${esc(st('startRecent'))}</h4><div>${others.map(item=>`<button type="button" data-ci-action="open-recent" data-value="${esc(item.promptId)}" aria-label="${esc(item.name||tr('result'))}"><img src="${esc(imageFiles(item)[0].url)}" alt="" loading="lazy"></button>`).join('')}</div></section>`:''}
       <section class="ci-start-ideas" aria-label="${esc(st('startIdeas'))}"><h4>${esc(st('startIdeas'))}</h4><div>${starterIdeas.map(([key,text],index)=>`<button type="button" data-ci-action="starter" data-value="${index}"><b>${esc(st(key))}</b><span>${esc(text)}</span></button>`).join('')}</div></section></div>`;
   }
   async function openRecent(promptId){

@@ -339,7 +339,7 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
     const settings=host.querySelector('[data-cv-action=open-settings]');if(settings)settings.hidden=readonly||blocked||empty;
     const archive=host.querySelector('[data-cv-archive]');archive.hidden=!readonly;
     const tools=host.querySelector('[data-cv-single-tools]');tools.hidden=readonly||!videoFile(state.selected);
-    const history=host.querySelector('[data-cv-candidate-history]');if(history)history.hidden=readonly||!candidateEntries().some(row=>row.owner);
+    const history=host.querySelector('[data-cv-candidate-history]');if(history)history.hidden=readonly;
     const globalHistory=host.querySelector('[data-cv-global-history]');if(globalHistory)globalHistory.hidden=readonly;
     host.querySelector('[data-cv-studio-heading]').hidden=blocked||empty;
     host.querySelector('.cv-editing-grid').hidden=blocked||empty;
@@ -429,7 +429,7 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
   function checkRailFile(job){
     const url=videoFile(job)?.url,id=job.promptId;if(!url||railAlive.has(id))return;
     railAlive.set(id,'checking');
-    fetch(url,{headers:{Range:'bytes=0-0'}}).then(response=>{response.body?.cancel?.();return response.ok;},()=>false).then(alive=>{railAlive.set(id,alive);if(host)paintCandidates();});
+    fetcher(url,{headers:{Range:'bytes=0-0'}}).then(response=>{response.body?.cancel?.();return response.ok;},()=>false).then(alive=>{railAlive.set(id,alive);if(host)paintCandidates();});
   }
   function railWhen(job){
     const made=Date.parse(job.finishedAt||job.createdAt||'');if(!Number.isFinite(made))return '';
@@ -447,7 +447,7 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
   }
   function paintRailOthers(entries){
     const slot=host?.querySelector('[data-cv-rail-others]');if(!slot)return;
-    const others=readOnlyProject()||!entries.some(row=>row.owner)?[]:entries.filter(row=>!row.owner&&row.job?.status==='complete'&&videoFile(row.job)).sort((a,b)=>String(b.job.finishedAt||b.job.createdAt||'').localeCompare(String(a.job.finishedAt||a.job.createdAt||''))).slice(0,24);
+    const others=readOnlyProject()?[]:entries.filter(row=>!row.owner&&row.job?.status==='complete'&&videoFile(row.job)).sort((a,b)=>String(b.job.finishedAt||b.job.createdAt||'').localeCompare(String(a.job.finishedAt||a.job.createdAt||''))).slice(0,24);
     for(const row of others)checkRailFile(row.job);
     const alive=others.filter(row=>railAlive.get(row.job.promptId)===true),shown=railAll?alive:alive.slice(0,4);
     const key=JSON.stringify([shown.map(row=>[row.key,row.name,row.job.finishedAt]),alive.length,railAll,state.selectedId,getLocale()]);
@@ -458,7 +458,7 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
     if(!host)return;
     const entries=candidateEntries();
     paintRailOthers(entries);
-    const history=host.querySelector('[data-cv-candidate-history]');if(history)history.hidden=readOnlyProject()||!entries.some(row=>row.owner);
+    const history=host.querySelector('[data-cv-candidate-history]');if(history)history.hidden=readOnlyProject();
     for(const [selector,currentWork] of [['[data-cv-candidates-list]',true],['[data-cv-global-candidates-list]',false]]){
       const list=host.querySelector(selector);if(!list)continue;
       if(readOnlyProject()){list.replaceChildren();continue;}

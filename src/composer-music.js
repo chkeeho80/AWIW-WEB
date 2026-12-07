@@ -439,8 +439,10 @@ export function createMusicComposer({escapeHtml, icon = () => '', toast = () => 
   }
   function paintHistoryVisibility() {
     const card=host?.querySelector('.cm-history-card');if(!card)return;
-    card.hidden=!state.jobs.length&&!state.historyError&&!state.loading;
-    if(!state.jobs.length){const markup=state.historyError&&!state.loading?'':`<p class="cm-muted">${esc(tr(state.loading?'refreshingTakes':'noHistory'))}</p>`;if(markup!==historyHtml){host.querySelector('[data-cm-history]').innerHTML=markup;historyHtml=markup;}}
+    // The list shows on every work, an empty one too: then it starts with other works.
+    const others=aliveOthers();
+    card.hidden=!state.jobs.length&&!others.length&&!state.historyError&&!state.loading;
+    if(!state.jobs.length&&!others.length){const markup=state.historyError&&!state.loading?'':`<p class="cm-muted">${esc(tr(state.loading?'refreshingTakes':'noHistory'))}</p>`;if(markup!==historyHtml){host.querySelector('[data-cm-history]').innerHTML=markup;historyHtml=markup;}}
   }
   async function resolveSource(assetId,{initialize=false,force=false}={}) {
     if(!assetId||!state.environmentId)return;
@@ -579,11 +581,12 @@ export function createMusicComposer({escapeHtml, icon = () => '', toast = () => 
   const jobAudio = job => job?.files?.find(item => item?.url && !/\.(json|txt)$/i.test(item.filename || '')) || null;
   // Results from other works are listed only once their file is confirmed to still exist (a deleted file keeps its job record).
   const fileAlive = new Map();
+  const aliveOthers = () => state.otherJobs.filter(job => fileAlive.get(job.promptId) === true);
   function checkOtherFiles() {
     for (const job of state.otherJobs) {
       const url = jobAudio(job)?.url; if (!url || fileAlive.has(job.promptId)) continue;
       fileAlive.set(job.promptId, 'checking');
-      fetch(url, { headers: { Range: 'bytes=0-0' } }).then(response => { response.body?.cancel?.(); return response.ok; }, () => false).then(alive => { fileAlive.set(job.promptId, alive); if (host) paintResults(); });
+      fetcher(url, { headers: { Range: 'bytes=0-0' } }).then(response => { response.body?.cancel?.(); return response.ok; }, () => false).then(alive => { fileAlive.set(job.promptId, alive); if (host) paintResults(); });
     }
   }
   // The chosen song owns the stage: its hook as a title, the sound, sections over the waveform, and a big play button.
@@ -641,9 +644,9 @@ export function createMusicComposer({escapeHtml, icon = () => '', toast = () => 
       const title = other ? musicSongTitle(item.settings) || item.name || tr('record') : st('take',{number:takeNumber(item)}) + ' · ' + musicRecipeName(item.settings?.recipeId);
       const meta = done ? (other ? [musicRecipeName(item.settings?.recipeId), seconds ? musicClock(seconds) : '', whenLabel(item.createdAt)] : [seconds ? musicClock(seconds) : '', whenLabel(item.createdAt)]) : [statusText(item)];
       return `<button type="button" class="cm-history-row${other ? ' is-other' : ''}" data-cm-action="${other ? 'peek' : 'select'}" data-value="${esc(item.promptId)}" data-status="${esc(item.status || '')}" aria-pressed="${other ? state.peek?.promptId === item.promptId : !state.peek && item.promptId === state.selectedId}" title="${esc(item.settings?.style || item.name || '')}">${musicMark(item.promptId)}<span><b>${esc(title)}</b><small>${esc(meta.filter(Boolean).join(' · '))}</small></span></button>`; };
-    const others = state.jobs.length ? state.otherJobs.filter(job => fileAlive.get(job.promptId) === true) : [], shown = state.railAll ? others : others.slice(0, 4);
+    const others = aliveOthers(), shown = state.railAll ? others : others.slice(0, 4);
     const history = state.jobs.map(item => row(item, false)).join('') + (others.length ? `<p class="cm-rail-label">${esc(st('otherWorks'))}</p>${shown.map(item => row(item, true)).join('')}${others.length > 4 ? `<button type="button" class="cm-rail-more" data-cm-action="rail-more" aria-expanded="${state.railAll}">${esc(st(state.railAll ? 'railLess' : 'railMore',{count:others.length}))}</button>` : ''}` : '');
-    if (state.jobs.length && history !== historyHtml) { const slot = host.querySelector('[data-cm-history]'), top = slot.scrollTop; slot.innerHTML = history; slot.scrollTop = top; historyHtml = history; }
+    if ((state.jobs.length || others.length) && history !== historyHtml) { const slot = host.querySelector('[data-cm-history]'), top = slot.scrollTop; slot.innerHTML = history; slot.scrollTop = top; historyHtml = history; }
     host.querySelector('[data-cm-history-error]').textContent = state.historyError;
     paintHistoryVisibility();paintNowLine();
   }

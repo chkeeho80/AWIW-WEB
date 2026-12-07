@@ -626,6 +626,12 @@ export function createVoiceComposer({escapeHtml,toast=()=>{},navigate=()=>{},mic
     const preview=slot.querySelector('[data-voice-transcript-preview]');if(preview)preview.textContent=state.transcripts[job.id]?.text??job.result.text;
     paintSubs();
   }
+  // Results from other works are listed only once their file is confirmed to still exist (a deleted file keeps its record).
+  const otherAlive=new Map();
+  function checkOtherFile(id,url){
+    if(!url||otherAlive.has(id))return;otherAlive.set(id,'checking');
+    fetcher(url,{headers:{Range:'bytes=0-0'}}).then(response=>{response.body?.cancel?.();return response.ok;},()=>false).then(alive=>{otherAlive.set(id,alive);if(host){historyKey='';paint();};});
+  }
   function whenLabel(made){
     if(!Number.isFinite(made))return '';
     const now=Date.now(),day=new Date();day.setHours(0,0,0,0);const locale=getLocale()==='ko'?'ko-KR':'en-US';
@@ -646,7 +652,7 @@ export function createVoiceComposer({escapeHtml,toast=()=>{},navigate=()=>{},mic
     const heading=host.querySelector('[data-voice-history-heading]');
     if(state.mode==='tts'){
       // This work's takes first (newest first), then a few recent results from other works; the rest on request.
-      const mine=state.jobIds.map(id=>state.jobs.find(item=>item.id===id&&item.kind==='tts')).filter(Boolean),others=state.otherRuns,shown=state.railAll?others:others.slice(0,4);
+      const mine=state.jobIds.map(id=>state.jobs.find(item=>item.id===id&&item.kind==='tts')).filter(Boolean),others=state.otherRuns.filter(run=>{checkOtherFile(run.id,safeVoiceMediaUrl(run.result?.url||`/api/voice/runs/${encodeURIComponent(run.id)}/file`));return otherAlive.get(run.id)===true;}),shown=state.railAll?others:others.slice(0,4);
       if(heading.textContent!==tr('takes'))heading.textContent=tr('takes');
       const key='rail:'+JSON.stringify([[...mine,...others].map(item=>[item.id,item.status,item.phase,item.result?.duration,item.settings?.voice||item.settings?.speaker,Math.floor((Date.now()-Date.parse(item.createdAt||''))/60000)>1]),state.selectedJobId,state.peekRun?.id,state.railAll,getLocale()]);
       if(key!==historyKey){historyKey=key;host.querySelector('[data-voice-history]').innerHTML=mine.map(item=>railTake(item)).join('')+(others.length?`<p class="cvoice-rail-label">${esc(vs('otherWorks'))}</p>${shown.map(item=>railTake(item,true)).join('')}${others.length>4?`<button type="button" class="cvoice-rail-more" data-voice-action="rail-more" aria-expanded="${state.railAll}">${esc(state.railAll?vs('railLess'):vs('railMore',{count:others.length}))}</button>`:''}`:'');}

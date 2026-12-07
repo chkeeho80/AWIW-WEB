@@ -233,9 +233,16 @@
 :root[data-ui=studio][data-ui-viewport=wide] #main .cm-workspace[data-writing-layout=v2] .cm-preview .cm-empty p { margin:0; color:var(--muted); font-size:13px; }
 
 /* lyrics face: one sheet */
-:root[data-ui=studio][data-ui-viewport=wide] #main .cm-workspace[data-writing-layout=v2] .cm-face-lyrics { gap:14px; width:min(880px,100%); }
-:root[data-ui=studio][data-ui-viewport=wide] #main .cm-workspace[data-writing-layout=v2] .cm-face-lyrics .cm-lyrics-card { flex:1 0 auto; min-height:min(560px,100%); padding:22px 28px; border-radius:20px; background:color-mix(in srgb,var(--surface-2) 72%,transparent); backdrop-filter:blur(20px); }
-:root[data-ui=studio][data-ui-viewport=wide] #main .cm-workspace[data-writing-layout=v2] .cm-face-lyrics .cm-assistant-card { border-radius:16px; background:color-mix(in srgb,var(--surface-2) 60%,transparent); }
+/* The sheet and the AI writer sit side by side inside the space above the composer; the sheet scrolls on its own, so the AI tools stay in view. */
+:root[data-ui=studio][data-ui-viewport=wide] #main .cm-workspace[data-writing-layout=v2] [data-cm-face=lyrics] .cm-face-lyrics { display:grid; grid-template-columns:minmax(0,1fr) 300px; grid-template-rows:minmax(0,1fr); gap:16px; width:min(1180px,100%); overflow:hidden; }
+:root[data-ui=studio][data-ui-viewport=wide] #main .cm-workspace[data-writing-layout=v2] .cm-face-lyrics .cm-lyrics-card { display:flex; flex-direction:column; min-height:0; padding:22px 28px; border-radius:20px; background:color-mix(in srgb,var(--surface-2) 72%,transparent); backdrop-filter:blur(20px); overflow:auto; scrollbar-width:thin; }
+:root[data-ui=studio][data-ui-viewport=wide] #main .cm-workspace[data-writing-layout=v2] .cm-face-lyrics .cm-assistant-card { align-self:start; max-height:100%; min-height:0; overflow:auto; scrollbar-width:thin; border-radius:16px; background:color-mix(in srgb,var(--surface-2) 60%,transparent); }
+:root[data-ui=studio][data-ui-viewport=wide] #main .cm-workspace[data-writing-layout=v2] .cm-face-lyrics .cm-assistant-card :is(.cm-heading,header) { flex-wrap:wrap; }
+:root[data-ui=studio][data-ui-viewport=wide] #main .cm-workspace[data-writing-layout=v2] .cm-face-lyrics .cm-assistant-card .cm-ai-toolbar { display:grid; gap:12px; }
+:root[data-ui=studio][data-ui-viewport=wide] #main .cm-workspace[data-writing-layout=v2] .cm-face-lyrics .cm-assistant-card .cm-ai-toolbar > .cm-actions { display:grid; grid-template-columns:1fr 1fr; gap:6px; margin:0; }
+:root[data-ui=studio][data-ui-viewport=wide] #main .cm-workspace[data-writing-layout=v2] .cm-face-lyrics .cm-assistant-card .cm-ai-toolbar > .cm-actions > * { justify-content:center; width:100%; margin:0; }
+@media (max-width:1439px) { :root[data-ui=studio][data-ui-viewport=wide] #main .cm-workspace[data-writing-layout=v2] .cm-face-lyrics .cm-assistant-card .cm-ai-toolbar > .cm-actions { grid-template-columns:repeat(4,auto); justify-content:start; } }
+@media (max-width:1439px) { :root[data-ui=studio][data-ui-viewport=wide] #main .cm-workspace[data-writing-layout=v2] [data-cm-face=lyrics] .cm-face-lyrics { grid-template-columns:minmax(0,1fr); grid-template-rows:auto minmax(0,1fr); } :root[data-ui=studio][data-ui-viewport=wide] #main .cm-workspace[data-writing-layout=v2] .cm-face-lyrics .cm-assistant-card { order:-1; align-self:stretch; max-height:40vh; } }
 
 /* floating composer */
 :root[data-ui=studio][data-ui-viewport=wide] #main .cm-workspace[data-writing-layout=v2] .cm-dock { position:absolute; left:calc((100% - var(--sf-drawer-space)) / 2); bottom:22px; z-index:5; width:min(920px,calc(100% - var(--sf-drawer-space) - 120px)); transform:translateX(-50%); padding:0 0 4px; border:1px solid color-mix(in srgb,var(--ink) 9%,transparent); border-radius:22px; background:color-mix(in srgb,var(--surface-2) 84%,transparent); backdrop-filter:blur(24px) saturate(1.2); box-shadow:0 24px 70px rgba(0,0,0,.45); transition:left .5s var(--sf-ease),width .5s var(--sf-ease); }
@@ -370,6 +377,7 @@
 :root[data-ui=studio][data-ui-viewport=wide][data-studio-page=video] #main .video-studio[data-video-layout=v2]:not([data-video-readonly=true]) .cv-candidate-actions :is(button,.button) { min-height:24px; padding:0 8px; font-size:11px; }
 :root[data-ui=studio][data-ui-viewport=wide][data-studio-page=video] #main .video-studio[data-video-layout=v2]:not([data-video-readonly=true]) .cv-rail-label { margin:14px 10px 4px; color:var(--subtle); font-size:11px; font-weight:600; }
 :root[data-ui=studio][data-ui-viewport=wide][data-studio-page=video] #main .video-studio[data-video-layout=v2]:not([data-video-readonly=true]) .cv-rail-others { display:flex; flex-direction:column; gap:2px; }
+:root[data-ui=studio][data-ui-viewport=wide][data-studio-page=video] #main .video-studio[data-video-layout=v2]:not([data-video-readonly=true]) .cv-take-strip .cv-run-list > p.cv-muted { display:none; }
 :root[data-ui=studio][data-ui-viewport=wide][data-studio-page=video] #main .video-studio[data-video-layout=v2]:not([data-video-readonly=true]) .cv-rail-more { align-self:flex-start; margin:8px 10px; padding:0; border:0; background:none; color:var(--subtle); font-size:12px; cursor:pointer; transition:color .2s; }
 :root[data-ui=studio][data-ui-viewport=wide][data-studio-page=video] #main .video-studio[data-video-layout=v2]:not([data-video-readonly=true]) .cv-rail-more:hover { color:var(--ink); }
 /* floating composer */
