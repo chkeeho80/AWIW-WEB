@@ -59,13 +59,41 @@ export function safeMusicSourceUrl(value) {
   return typeof value === 'string' && /^\/api\/comfy\/environments\/[^/]+\/music\/sources\/[^/]+\/file(?:\?|$)/.test(value) && !/[\\\u0000-\u001f]/.test(value) ? value : '';
 }
 
+const musicClock = seconds => { const value = Math.max(0, Math.round(Number(seconds) || 0)); return Math.floor(value / 60) + ':' + String(value % 60).padStart(2, '0'); };
+// Song sections from the lyrics, placed along the song by how much is sung in each (an estimate, not timing).
+export function musicSections(lyrics) {
+  const blocks = []; let current = null;
+  for (const raw of String(lyrics || '').split(/\r?\n/)) {
+    const line = raw.trim(), head = line.match(/^\[([^\]]{1,40})\]$/);
+    if (head) { current = {name:head[1].trim(), lines:[]}; blocks.push(current); continue; }
+    if (!line) continue;
+    if (!current) { current = {name:'', lines:[]}; blocks.push(current); }
+    current.lines.push(line);
+  }
+  const sung = blocks.filter(block => block.lines.length), weight = block => Math.max(4, block.lines.join('').length);
+  const total = sung.reduce((sum, block) => sum + weight(block), 0) || 1, lead = .06, span = .9;
+  let at = 0;
+  return sung.map(block => { const start = lead + at / total * span; at += weight(block); return {...block, start, end: lead + at / total * span}; });
+}
+export function musicSongTitle(settings = {}) {
+  const sections = musicSections(settings.lyrics), hook = sections.find(section => /chorus|hook|후렴|코러스/i.test(section.name)) || sections[0];
+  const line = hook?.lines?.[0] || String(settings.style || '').split(/[,·.]/)[0];
+  return String(line || '').replace(/\s+/g, ' ').trim().slice(0, 48);
+}
+// A take's mark: a few bars whose heights come from its id, in the song colours.
+function musicBars(id, count = 5) {
+  let hash = 2166136261; for (const char of String(id || 'music')) hash = Math.imul(hash ^ char.charCodeAt(0), 16777619);
+  const out = []; for (let index = 0; index < count; index++) { hash = Math.imul(hash ^ (hash >>> 13), 2654435761); out.push(.3 + ((hash >>> 0) % 71) / 100); }
+  const top = Math.max(...out); return out.map(value => Math.round(value / top * 100) / 100);
+}
+const musicMark = id => `<span class="cm-mark" aria-hidden="true">${musicBars(id).map(value => `<i style="--h:${value}"></i>`).join('')}</span>`;
 export function createMusicComposer({escapeHtml, icon = () => '', toast = () => {}, navigate = () => {}, openWorkflow = () => {}, openMusicVideo, fetcher = (...args) => fetch(...args), storage, workStore, folderPicker, pollMs = 2000} = {}) {
   if (storage === undefined) try { storage = globalThis.localStorage; } catch { storage = null; }
   const esc = escapeHtml || (value => String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char])));
   const outputPicker=folderPicker||createFolderPicker({esc,icon});
   let saved; try { saved = JSON.parse(storage?.getItem(STORAGE) || 'null'); } catch {}
   const draft = restoreMusicDraft(saved?.draft);
-  const state = {draft, durationAuto:typeof saved?.durationAuto === 'boolean' ? saved.durationAuto : !saved?.draft, materials:restoreMaterials(saved?.materials), sound:restoreMusicSound(saved?.sound, draft.style), styleLocked:saved?.styleLocked === true, random:saved?.random !== false, environmentId:typeof saved?.environmentId === 'string' ? saved.environmentId : '', environments:[], catalog:null, loading:true, starting:false, submitting:false, uncertain:false, canceling:false, releasing:false, error:'', historyError:'', storageError:!storage?.setItem, jobs:[], selectedId:'', selected:null, writingUndo:null};
+  const state = {otherJobs:[], peek:null, railAll:false, draft, durationAuto:typeof saved?.durationAuto === 'boolean' ? saved.durationAuto : !saved?.draft, materials:restoreMaterials(saved?.materials), sound:restoreMusicSound(saved?.sound, draft.style), styleLocked:saved?.styleLocked === true, random:saved?.random !== false, environmentId:typeof saved?.environmentId === 'string' ? saved.environmentId : '', environments:[], catalog:null, loading:true, starting:false, submitting:false, uncertain:false, canceling:false, releasing:false, error:'', historyError:'', storageError:!storage?.setItem, jobs:[], selectedId:'', selected:null, writingUndo:null};
   state.executionBinding = composerExecutionBinding(saved?.executionBinding);
   Object.assign(state,{source:null,sourceLoading:false,sourceError:'',sourceEnvironmentId:'',pickerItems:[],pickerLoading:false,pickerError:'',pickerQuery:''});
   state.engineDrafts = restoreMusicEngineDrafts(saved?.engineDrafts,draft,state.durationAuto);
@@ -539,14 +567,60 @@ export function createMusicComposer({escapeHtml, icon = () => '', toast = () => 
     lyricsEditor?.sync();
     paintChoices(); paintToolbar(); syncWriting();
   }
+  const takeNumber = job => { const index = state.jobs.findIndex(item => item.promptId === job.promptId); return index < 0 ? 0 : state.jobs.length - index; };
+  function whenLabel(value) {
+    const made = Date.parse(value || ''); if (!Number.isFinite(made)) return '';
+    const day = new Date(); day.setHours(0,0,0,0); const locale = getLocale() === 'ko' ? 'ko-KR' : 'en-US';
+    if (Date.now() - made < 120000) return st('now');
+    if (made >= day.getTime()) return new Date(made).toLocaleTimeString(locale,{hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+    if (made >= day.getTime() - 86400000) return st('yesterday');
+    return new Date(made).toLocaleDateString(locale,{month:'numeric',day:'numeric'});
+  }
+  const jobAudio = job => job?.files?.find(item => item?.url && !/\.(json|txt)$/i.test(item.filename || '')) || null;
+  // Results from other works are listed only once their file is confirmed to still exist (a deleted file keeps its job record).
+  const fileAlive = new Map();
+  function checkOtherFiles() {
+    for (const job of state.otherJobs) {
+      const url = jobAudio(job)?.url; if (!url || fileAlive.has(job.promptId)) continue;
+      fileAlive.set(job.promptId, 'checking');
+      fetch(url, { headers: { Range: 'bytes=0-0' } }).then(response => { response.body?.cancel?.(); return response.ok; }, () => false).then(alive => { fileAlive.set(job.promptId, alive); if (host) paintResults(); });
+    }
+  }
+  // The chosen song owns the stage: its hook as a title, the sound, sections over the waveform, and a big play button.
+  function musicHero(job, file, {peek = false} = {}) {
+    const settings = job.settings || {}, sections = musicSections(settings.lyrics), number = peek ? 0 : takeNumber(job), seconds = Number(file.duration) || 0;
+    const title = musicSongTitle(settings) || job.name || tr('record'), sound = String(settings.style || '').replace(/\s+/g, ' ').trim();
+    const meta = [number ? `<b>${esc(st('take',{number}))}</b>` : '', esc(musicRecipeName(settings.recipeId))].filter(Boolean).join(' · ');
+    const meta2 = [String(file.filename || '').split('.').pop()?.toUpperCase(), whenLabel(job.createdAt), seconds ? musicClock(seconds) : ''].filter(Boolean).map(esc).join(' · ');
+    const marks = sections.map(section => `<span style="left:${(section.start * 100).toFixed(2)}%;width:${((section.end - section.start) * 100).toFixed(2)}%" data-start="${section.start}" data-end="${section.end}" title="${esc(section.name || '')}">${esc(section.name || '♪')}</span>`).join('');
+    return `<article class="cm-hero" data-cm-hero data-playing="false"><header class="cm-hero-title"><div><h2>${esc(title)}</h2>${sound ? `<p>${esc(sound.length > 140 ? sound.slice(0, 139) + '…' : sound)}</p>` : ''}</div><p class="cm-hero-meta">${meta}<br>${meta2}</p></header><div class="cm-hero-wave">${marks ? `<div class="cm-sections" title="${esc(st('sectionsEstimate'))}">${marks}</div>` : ''}<div data-cm-result-waveform></div></div><div class="cm-transport"><button type="button" class="cm-play" data-cm-play aria-label="${esc(st('play'))}">${icon('play')}</button><div class="cm-now-line" data-cm-now-line aria-live="off"><b></b><span></span></div></div><strong class="cm-record-name">${esc(file.filename || job.name || tr('record'))}</strong><audio controls preload="metadata" src="${esc(file.url)}" aria-label="${esc(file.filename || tr('result'))}"></audio></article>`;
+  }
+  function musicHello() {
+    return `<div class="cm-hello"><h2>${esc(st('songHelloTitle'))}</h2><p>${esc(st('songHelloHelp'))}</p><div class="cm-hello-actions"><button type="button" class="cm-hello-card" data-cm-face-tab="lyrics">${icon('feather')}<b>${esc(st('songHelloLyrics'))}</b><small>${esc(st('songHelloLyricsHelp'))}</small></button><button type="button" class="cm-hello-card" data-cm-action="random-song">${icon('shuffle')}<b>${esc(st('songHelloIdea'))}</b><small>${esc(st('songHelloIdeaHelp'))}</small></button></div></div>`;
+  }
+  function paintNowLine() {
+    const hero = host?.querySelector('[data-cm-hero]'); if (!hero) return;
+    const audio = hero.querySelector('audio'), job = state.peek || state.selected, sections = musicSections(job?.settings?.lyrics);
+    const duration = Number(audio?.duration) > 0 && Number.isFinite(audio.duration) ? audio.duration : 0, at = duration ? (Number(audio.currentTime) || 0) / duration : 0;
+    const index = sections.findIndex(section => at >= section.start && at < section.end), section = sections[index];
+    let line = '';
+    if (section) { const local = (at - section.start) / Math.max(.0001, section.end - section.start), sizes = section.lines.map(text => Math.max(1, text.length)), total = sizes.reduce((sum, size) => sum + size, 0); let run = 0; line = section.lines.find((text, i) => (run += sizes[i]) / total > local) || section.lines.at(-1) || ''; }
+    const label = section ? section.name : at <= (sections[0]?.start ?? 1) ? st('intro') : sections.length ? st('outro') : '';
+    const box = hero.querySelector('[data-cm-now-line]'); if (!box) return;
+    const key = JSON.stringify([label, line]); if (box.dataset.key === key) return; box.dataset.key = key;
+    box.querySelector('b').textContent = line ? label : label ? '— ' + label + ' —' : ''; box.querySelector('span').textContent = line;
+    for (const mark of hero.querySelectorAll('.cm-sections span')) mark.classList.toggle('is-on', Number(mark.dataset.start) <= at && at < Number(mark.dataset.end));
+    box.classList.remove('is-step'); void box.offsetWidth; box.classList.add('is-step');
+  }
   function paintResults() {
     if (!host || !hasWork()) return;
     paintExecution();
-    const job = state.selected, file = selectedFile(), nextMediaKey = file ? `${state.environmentId}|${job.promptId}|${file.url}` : `empty|${job?.promptId || ''}|${job?.status || ''}`;
+    const peekFile = state.peek && jobAudio(state.peek), job = peekFile ? state.peek : state.selected, file = peekFile || selectedFile(), nextMediaKey = (peekFile ? 'peek|' : '') + (file ? `${state.environmentId}|${job.promptId}|${file.url}` : `empty|${job?.promptId || ''}|${job?.status || ''}`);
+    host.querySelector('.cm-listen-card')?.toggleAttribute('data-cm-peek', Boolean(peekFile));
     // Polling never replaces an existing audio element: playback and its controls remain live.
     if (nextMediaKey !== mediaKey) {
       const preview = host.querySelector('[data-cm-preview]');
-      preview.innerHTML = file ? `<strong class="cm-record-name">${esc(file.filename || job.name || tr('record'))}</strong><audio controls preload="metadata" src="${esc(file.url)}" aria-label="${esc(file.filename || tr('result'))}"></audio><div data-cm-result-waveform></div>` : `<div class="cm-empty">${icon('music')}<strong>${esc(job ? statusText(job) : tr('emptyTitle'))}</strong><p>${esc(job ? active(job) ? tr('background') : tr('noFiles') : tr('emptyHelp'))}</p></div>`;
+      preview.innerHTML = (peekFile ? `<div class="cm-peek-bar" role="status"><span>${esc(st('peekFrom'))}</span><button type="button" class="button primary" data-cm-action="peek-take">${esc(st('peekTake'))}</button><button type="button" class="button" data-cm-action="peek-close">${esc(st('peekClose'))}</button></div>` : '') + (file ? musicHero(job, file, {peek:Boolean(peekFile)}) : job ? `<div class="cm-empty${active(job) ? ' is-making' : ''}">${musicMark(job.promptId)}<strong>${esc(statusText(job))}</strong><p>${esc(active(job) ? tr('background') : tr('noFiles'))}</p></div>` : musicHello());
       host.querySelector('[data-cm-playback-error]').textContent = ''; mediaKey = nextMediaKey;
     }
     host.querySelector('[data-cm-result-status]').textContent = job ? `${statusText(job)}${job.settings ? ` · ${musicRecipeName(job.settings.recipeId)}` : ''}` : '';
@@ -563,10 +637,15 @@ export function createMusicComposer({escapeHtml, icon = () => '', toast = () => 
     const fileIndex=file?job.files.indexOf(file):-1,registration=job?.assetRegistrations?.[fileIndex];
     resultWaveform?.update({assetId:registration?.status==='complete'?registration.assetId:'',revision:registration?.revision,audio:host.querySelector('[data-cm-preview] audio'),sourceDuration:file?.duration,editable:false});
     if(registration?.status==='failed'&&!job.error)host.querySelector('[data-cm-result-error]').textContent=tr('assetNotLinked',{error:registration.error});
-    const history = state.jobs.length ? state.jobs.map(item => `<button type="button" class="cm-history-row" data-cm-action="select" data-value="${esc(item.promptId)}" aria-pressed="${item.promptId === state.selectedId}"><span>${esc(item.name || item.files?.[0]?.filename || item.settings?.style || tr('record'))}</span><small><span>${esc(statusText(item))}</span>${item.settings ? `<span>${esc(musicRecipeName(item.settings.recipeId))}</span>` : ''}<span>${esc(Number.isSafeInteger(item.settings?.seed) ? tr('usedSeed', {seed:item.settings.seed}) : '')}</span></small></button>`).join('') : `<p class="cm-muted">${tr('noHistory')}</p>`;
+    const row = (item, other) => { const audio = jobAudio(item), seconds = Number(audio?.duration) || 0, done = item.status === 'complete';
+      const title = other ? musicSongTitle(item.settings) || item.name || tr('record') : st('take',{number:takeNumber(item)}) + ' · ' + musicRecipeName(item.settings?.recipeId);
+      const meta = done ? (other ? [musicRecipeName(item.settings?.recipeId), seconds ? musicClock(seconds) : '', whenLabel(item.createdAt)] : [seconds ? musicClock(seconds) : '', whenLabel(item.createdAt)]) : [statusText(item)];
+      return `<button type="button" class="cm-history-row${other ? ' is-other' : ''}" data-cm-action="${other ? 'peek' : 'select'}" data-value="${esc(item.promptId)}" data-status="${esc(item.status || '')}" aria-pressed="${other ? state.peek?.promptId === item.promptId : !state.peek && item.promptId === state.selectedId}" title="${esc(item.settings?.style || item.name || '')}">${musicMark(item.promptId)}<span><b>${esc(title)}</b><small>${esc(meta.filter(Boolean).join(' · '))}</small></span></button>`; };
+    const others = state.jobs.length ? state.otherJobs.filter(job => fileAlive.get(job.promptId) === true) : [], shown = state.railAll ? others : others.slice(0, 4);
+    const history = state.jobs.map(item => row(item, false)).join('') + (others.length ? `<p class="cm-rail-label">${esc(st('otherWorks'))}</p>${shown.map(item => row(item, true)).join('')}${others.length > 4 ? `<button type="button" class="cm-rail-more" data-cm-action="rail-more" aria-expanded="${state.railAll}">${esc(st(state.railAll ? 'railLess' : 'railMore',{count:others.length}))}</button>` : ''}` : '');
     if (state.jobs.length && history !== historyHtml) { const slot = host.querySelector('[data-cm-history]'), top = slot.scrollTop; slot.innerHTML = history; slot.scrollTop = top; historyHtml = history; }
     host.querySelector('[data-cm-history-error]').textContent = state.historyError;
-    paintHistoryVisibility();
+    paintHistoryVisibility();paintNowLine();
   }
   async function loadJob(id) {
     const read = ++detailsRead, value = await api(route('/music/jobs/' + encodeURIComponent(id),composerJobEnvironment(state,id)));
@@ -580,11 +659,11 @@ export function createMusicComposer({escapeHtml, icon = () => '', toast = () => 
     try {
       const environments=composerJobEnvironmentGroups(state), results=await Promise.allSettled(environments.map(async environmentId=>({environmentId,value:await api(route('/music/jobs',environmentId))})));
       if(own!==epoch)return false;
-      const jobs=[],errors=[],unavailable=new Set();
-      for(const [index,result] of results.entries()){if(result.status==='rejected'){unavailable.add(environments[index]);if(result.reason.name!=='AbortError')errors.push(result.reason.message);continue;}const {environmentId,value}=result.value;for(const job of value.items||[]){if(legacyHistory||state.jobIds.includes(job.promptId)&&composerJobEnvironment(state,job.promptId)===environmentId){rememberComposerJobEnvironment(state,job.promptId,environmentId);jobs.push(job);}}const error=typeof value.error==='string'?value.error:value.error?.message;if(error){unavailable.add(environmentId);errors.push(error);}}
+      const jobs=[],errors=[],unavailable=new Set(),others=[];
+      for(const [index,result] of results.entries()){if(result.status==='rejected'){unavailable.add(environments[index]);if(result.reason.name!=='AbortError')errors.push(result.reason.message);continue;}const {environmentId,value}=result.value;for(const job of value.items||[])if(!legacyHistory&&!state.jobIds.includes(job.promptId)&&job.status==='complete'&&job.files?.some(item=>item?.url)&&!others.some(item=>item.promptId===job.promptId)){rememberComposerJobEnvironment(state,job.promptId,environmentId);others.push(job);}for(const job of value.items||[]){if(legacyHistory||state.jobIds.includes(job.promptId)&&composerJobEnvironment(state,job.promptId)===environmentId){rememberComposerJobEnvironment(state,job.promptId,environmentId);jobs.push(job);}}const error=typeof value.error==='string'?value.error:value.error?.message;if(error){unavailable.add(environmentId);errors.push(error);}}
       // A failed history read cannot confirm that an admitted job has finished.
       for(const job of state.jobs){const owner=composerJobEnvironment(state,job.promptId);if(unavailable.has(owner)&&!jobs.some(item=>item.promptId===job.promptId&&composerJobEnvironment(state,item.promptId)===owner))jobs.push(job);}
-      state.jobs=jobs;if(legacyHistory)state.jobIds=state.jobs.map(job=>job.promptId);state.historyError=errors.join(' ');
+      state.jobs=jobs;state.otherJobs=others.sort((a,b)=>String(b.createdAt||'').localeCompare(String(a.createdAt||''))).slice(0,24);checkOtherFiles();if(legacyHistory)state.jobIds=state.jobs.map(job=>job.promptId);state.historyError=errors.join(' ');
       const previous = state.selected, existing = state.jobs.find(job => job.promptId === state.selectedId);
       if (existing) state.selected = {...previous, ...existing};
       else if (!state.selectedId && state.jobs.length) { state.selectedId = state.jobs[0].promptId; state.selected = state.jobs[0]; }
@@ -708,7 +787,11 @@ export function createMusicComposer({escapeHtml, icon = () => '', toast = () => 
       try { await host.ownerDocument.defaultView.navigator.clipboard.writeText(text); toast(tr('copied'), {kind:'success'}); }
       catch { field.focus({preventScroll:true}); field.select(); toast(tr('copyFailed'), {kind:'error'}); } return;
     }
-    if (name === 'select') { state.selectedId = value; state.selected = state.jobs.find(job => job.promptId === value) || null; paintResults(); await loadJob(value); return; }
+    if (name === 'rail-more') { state.railAll = !state.railAll; paintResults(); return; }
+    if (name === 'peek-close') { state.peek = null; paintResults(); return; }
+    if (name === 'peek') { const owner = workSession.getState().items.find(item => !item.deletedAt && item.id !== workSession.getActiveId() && Array.isArray(item.snapshot?.jobIds) && item.snapshot.jobIds.includes(value)); if (owner) { if (!await workSession.openWork(owner.id)) return; state.selectedId = value; state.selected = null; persist(); await poll(); toast(st('openedWork')); return; } state.peek = state.otherJobs.find(job => job.promptId === value) || null; paintResults(); try { const data = await api(route('/music/jobs/' + encodeURIComponent(value), composerJobEnvironment(state, value))); if (state.peek?.promptId === value) { state.peek = data.job || data; mediaKey = ''; paintResults(); } } catch { /* the list entry still plays */ } return; }
+    if (name === 'peek-take' && state.peek?.settings) { const keep = state.selected; state.selected = state.peek; state.peek = null; await action('reuse'); state.selected = keep; paintResults(); return; }
+    if (name === 'select') { state.peek = null; state.selectedId = value; state.selected = state.jobs.find(job => job.promptId === value) || null; paintResults(); await loadJob(value); return; }
     if (name === 'reuse' && state.selected?.settings) { state.engineDrafts[state.draft.recipeId]=musicEngineSnapshot(state.draft,state.durationAuto);state.draft = restoreMusicDraft(state.selected.settings); state.durationAuto = false; if(ace()){state.aceTempoAuto=false;state.aceLanguageAuto=false;}state.sound=restoreMusicSound(undefined,state.draft.style);state.writingUndo=null;state.random = false; persist(); syncDraft();if(repaint()&&state.draft.sourceAssetId)await resolveSource(state.draft.sourceAssetId,{force:true}); toast(tr('settingsCopied')); return; }
     if (name === 'workflow' && state.selected) { const job = state.selected; return openWorkflow({name:job.name || `${musicRecipeName(job.settings?.recipeId)} Music`, environmentId:composerJobEnvironment(state,job.promptId), workflow:job.graph || job.prompt, format:job.graph ? 'comfy-ui' : 'comfy-api'}); }
     if (name === 'stop') { if (state.canceling || !state.jobs.some(job => job.promptId === value && active(job))) return; state.canceling = true; paintResults(); try { await api(route('/cancel',composerJobEnvironment(state,value)), {promptId:value}); toast(tr('cancelRequested')); await poll(); } finally { state.canceling = false; paintResults(); } return; }
@@ -749,6 +832,9 @@ export function createMusicComposer({escapeHtml, icon = () => '', toast = () => 
     }, {signal});
     host.addEventListener('click', event => { const tab = event.target.closest('[data-cm-face-tab]'); if (tab) { faceChoice = tab.dataset.cmFaceTab; paintFace(); return; } const control = event.target.closest('[data-cm-action]'); if (control) void action(control.dataset.cmAction, control.dataset.value).catch(showError); }, {signal});
     host.addEventListener('keydown',event=>{const title=event.target.closest('[data-composer-title][data-cm-action][role=button]');if(title&&['Enter',' '].includes(event.key)){event.preventDefault();title.click();}},{signal});
+    host.addEventListener('click', event => { const play = event.target.closest('[data-cm-play]'); if (!play) return; const audio = play.closest('[data-cm-hero]')?.querySelector('audio'); if (!audio) return; if (audio.paused) audio.play()?.catch?.(() => {}); else audio.pause(); }, {signal});
+    for (const type of ['play','pause','ended']) host.addEventListener(type, event => { const hero = event.target.closest?.('[data-cm-hero]'); if (!hero || !event.target.matches('audio')) return; const playing = type === 'play'; hero.dataset.playing = String(playing); const button = hero.querySelector('[data-cm-play]'); if (button) { button.innerHTML = icon(playing ? 'pause' : 'play'); button.setAttribute('aria-label', st(playing ? 'pause' : 'play')); } }, {signal, capture:true});
+    for (const type of ['timeupdate','seeked','loadedmetadata']) host.addEventListener(type, event => { if (event.target.matches?.('[data-cm-hero] audio')) paintNowLine(); }, {signal, capture:true});
     host.addEventListener('error', event => { if (event.target.matches('audio') && !event.target.closest('[data-cm-start]')) host.querySelector('[data-cm-playback-error]')?.replaceChildren(tr('playbackError')); }, {signal, capture:true});
     void workSession.mount(host,options).then(async()=>{if(host!==element)return;if(!pendingAsset&&!hasWork())await workSession.createWork({transient:true});if(host===element){sessionReady=true;resumeAsset();void refresh();}});
     timer = setInterval(async () => {

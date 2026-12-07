@@ -289,7 +289,7 @@ export function createMotionComposer({ escapeHtml, icon = () => '', toast = () =
     const job = state.job, single = state.view === 'single';
     const head = `<div class="cmo-ch"><h3>${esc(tr('result'))}</h3><span class="cmo-sub">${esc(single ? tr('resultOnlyHint') : tr('resultHint'))}</span><div class="cmo-acts">
       <button type="button" class="cmo-btn ${!single ? 'on' : ''}" data-view="pair">${esc(tr('pair'))}</button><button type="button" class="cmo-btn ${single ? 'on' : ''}" data-view="single">${esc(tr('single'))}</button>
-      <button type="button" class="cmo-btn" data-act="save-asset" ${job?.status === 'done' ? '' : 'disabled'}>${esc(tr('saveAsset'))}</button></div></div>`;
+      <button type="button" class="cmo-btn" data-act="save-asset" ${job?.status === 'done' ? '' : 'disabled'}>${esc(tr('saveAsset'))}</button>${job ? `<button type="button" class="cmo-btn" data-act="reuse">${esc(tr('useSettings'))}</button>` : ''}</div></div>`;
     if (!job) return head + `<div class="cmo-pair"><p class="cmo-empty-text">${esc(tr('empty'))}</p></div>`;
     const took = job.startedAt && job.finishedAt ? (Date.parse(job.finishedAt) - Date.parse(job.startedAt)) / 1000 : 0;
     const refSrc = job.prepared ? route(`jobs/${job.id}/prepared`) : state.ref?.url;
@@ -321,10 +321,10 @@ export function createMotionComposer({ escapeHtml, icon = () => '', toast = () =
       const took = take.startedAt && take.finishedAt ? clock((Date.parse(take.finishedAt) - Date.parse(take.startedAt)) / 1000) : '';
       const picture = done ? `<img src="${esc(route(`jobs/${take.id}/thumb`))}" alt="" loading="lazy">` : `<span class="cmo-takeph">${running ? '<i class="cmo-spin"></i>' : ''}<em>${esc(tr(running ? 'takeRunning' : take.status === 'stopped' ? 'takeStopped' : 'takeFailed'))}</em></span>`;
       return `<div class="cmo-take ${take.id === state.job?.id ? 'on' : ''}" data-take="${esc(take.id)}" role="button" tabindex="0" title="${esc(take.error || '')}">${picture}
-        <span class="cmo-takeinfo"><b>#${state.takes.length - index}</b> ${esc(tr('takeLine', { s: seconds, mode: tr(take.engine === 'swap' ? 'h3Short' : take.quality === 'quality' ? 'qualityShort' : 'fastShort') }))}<small>${esc(new Date(take.createdAt).toLocaleString(lang() === 'ko' ? 'ko-KR' : 'en-US', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }))}${took ? ' · ' + esc(took) : ''}</small></span>
+        <span class="cmo-takeinfo"><b>${esc(t('createStage.take', { number: state.takes.length - index }))} · ${esc(tr('takeLine', { s: seconds, mode: tr(take.engine === 'swap' ? 'h3Short' : take.quality === 'quality' ? 'qualityShort' : 'fastShort') }))}</b><small>${esc(new Date(take.createdAt).toLocaleString(lang() === 'ko' ? 'ko-KR' : 'en-US', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }))}${took ? ' · ' + esc(took) : ''}</small></span>
         <button type="button" class="cmo-takex" data-remove-take="${esc(take.id)}" title="${esc(tr('removeTake'))}" aria-label="${esc(tr('removeTake'))}">✕</button></div>`;
     }).join('');
-    return `<div class="cmo-takeshead"><b>${esc(tr('takes'))}</b><span>${esc(tr('takesHint', { n: state.takes.length }))}</span>${state.job ? `<button type="button" class="cmo-btn" data-act="reuse">${esc(tr('useSettings'))}</button>` : ''}</div><div class="cmo-takelist">${cards}</div>`;
+    return `<div class="cmo-takeshead"><b>${esc(tr('takes'))}</b><span>${esc(tr('takesHint', { n: state.takes.length }))}</span></div><div class="cmo-takelist">${cards}</div>`;
   }
   // The swap way has its own short list: cut, follow the person, swap, sound.
   function swapSteps(job) {

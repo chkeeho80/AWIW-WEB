@@ -17,6 +17,7 @@ import { composerHint, modelHubTarget } from './composer-hints.js';
 import './locales/composer-video.js';
 import { createStageFrame, renderStageRecipe, paintStageRecipe } from './create-stage-frame.js';
 import './locales/create-stage-frame.js';
+import './locales/composer-work.js';
 import { patchAssetCards, patchAssetWorkspace } from './asset-dom.js';
 import { createComposerLoraPicker } from './composer-lora-picker.js';
 import { resolveComposerLoraAsset, safeComposerLoraPreviewUrl } from './composer-lora-assets.js';
@@ -422,15 +423,47 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
     return [...rows.entries()].map(([key,row])=>({...row,key,name:sourceName(row.source,row.job?.name),status:row.job?.status}));
   }
 
+  // Left rail, part two: a few recent results from outside this work (newest first), the rest on request.
+  // Results from other works are listed only once their file is confirmed to still exist (a deleted file keeps its job record).
+  let railAll=false,othersKey='';const railAlive=new Map();
+  function checkRailFile(job){
+    const url=videoFile(job)?.url,id=job.promptId;if(!url||railAlive.has(id))return;
+    railAlive.set(id,'checking');
+    fetch(url,{headers:{Range:'bytes=0-0'}}).then(response=>{response.body?.cancel?.();return response.ok;},()=>false).then(alive=>{railAlive.set(id,alive);if(host)paintCandidates();});
+  }
+  function railWhen(job){
+    const made=Date.parse(job.finishedAt||job.createdAt||'');if(!Number.isFinite(made))return '';
+    const day=new Date();day.setHours(0,0,0,0);const locale=getLocale()==='ko'?'ko-KR':'en-US';
+    if(made>=day.getTime())return new Date(made).toLocaleTimeString(locale,{hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+    if(made>=day.getTime()-86400000)return t('createStage.yesterday');
+    return new Date(made).toLocaleDateString(locale,{month:'numeric',day:'numeric'});
+  }
+  // A result's title is the opening of a hand-written request. Reference-driven requests (Director cuts) open with
+  // fixed setup text, so those keep the model name and the thumbnail tells them apart.
+  function railTitle(prompt,name){
+    const text=String(prompt||'').replace(/\s+/g,' ').trim();
+    if(text&&!/<[^>]+>/.test(text))return text.split(/(?<=[.!?。])\s/)[0].slice(0,90);
+    return String(name||'').replace(/^AWIW\s*·\s*/,'');
+  }
+  function paintRailOthers(entries){
+    const slot=host?.querySelector('[data-cv-rail-others]');if(!slot)return;
+    const others=readOnlyProject()||!entries.some(row=>row.owner)?[]:entries.filter(row=>!row.owner&&row.job?.status==='complete'&&videoFile(row.job)).sort((a,b)=>String(b.job.finishedAt||b.job.createdAt||'').localeCompare(String(a.job.finishedAt||a.job.createdAt||''))).slice(0,24);
+    for(const row of others)checkRailFile(row.job);
+    const alive=others.filter(row=>railAlive.get(row.job.promptId)===true),shown=railAll?alive:alive.slice(0,4);
+    const key=JSON.stringify([shown.map(row=>[row.key,row.name,row.job.finishedAt]),alive.length,railAll,state.selectedId,getLocale()]);
+    if(key===othersKey)return;othersKey=key;
+    slot.innerHTML=alive.length?'<p class="cv-rail-label">'+esc(t('createStage.otherWorks'))+'</p>'+shown.map(({job,name})=>{const said=railTitle(job.settings?.prompt,name);return '<button type="button" class="cv-other" data-cv-action="select-job" data-value="'+esc(job.promptId)+'" aria-pressed="'+String(state.selectedId===job.promptId)+'" title="'+esc(said||name)+'">'+thumb(job)+'<span class="cv-take-text"><strong>'+esc(said||name)+'</strong><small>'+esc(railWhen(job))+'</small></span></button>';}).join('')+(alive.length>4?'<button type="button" class="cv-rail-more" data-cv-action="rail-more" aria-expanded="'+String(railAll)+'">'+esc(railAll?t('createStage.railLess'):t('createStage.railMore',{count:alive.length}))+'</button>':''):'';
+  }
   function paintCandidates(){
     if(!host)return;
     const entries=candidateEntries();
+    paintRailOthers(entries);
     const history=host.querySelector('[data-cv-candidate-history]');if(history)history.hidden=readOnlyProject()||!entries.some(row=>row.owner);
     for(const [selector,currentWork] of [['[data-cv-candidates-list]',true],['[data-cv-global-candidates-list]',false]]){
       const list=host.querySelector(selector);if(!list)continue;
       if(readOnlyProject()){list.replaceChildren();continue;}
       const next=document.createElement('div');next.className='cv-run-list';
-      next.innerHTML=entries.filter(row=>Boolean(row.owner)===currentWork).map(({key,job,owner,name,status})=>'<div class="cv-take" data-cv-candidate-key="'+esc(key)+'"'+(owner?' data-cv-take-id="'+esc(job.promptId)+'" data-cv-candidates':'')+'><button type="button" class="cv-candidate" data-cv-action="'+(owner?'candidate':'select-job')+'" data-value="'+esc(job.promptId)+'" aria-pressed="'+String(state.selectedId===job.promptId)+'">'+thumb(job)+'<strong>'+esc(name)+'</strong><span>'+esc(tr(status))+'</span>'+generationTimeView(job,true)+'</button><div class="cv-candidate-actions">'+button('rename-clip',tr('renameClip'),{value:key,disabled:busyProject()||state.conflict})+(owner&&!active(job)?button('remove-take',tr('removeTake'),{value:job.promptId,disabled:busyProject()||state.conflict||takeIsLinked(owner.id,job.promptId)}):!owner&&['complete','failed','canceled','interrupted'].includes(job.status)?button('remove-history',tr('removeHistory'),{value:job.promptId,disabled:busyProject()||state.conflict||takeIsLinked(null,job.promptId)}):'')+'</div></div>').join('')||'<p class="cv-muted cv-small">'+tr('noCandidates')+'</p>';
+      next.innerHTML=entries.filter(row=>Boolean(row.owner)===currentWork).map(({key,job,owner,name,status})=>'<div class="cv-take" data-cv-candidate-key="'+esc(key)+'"'+(owner?' data-cv-take-id="'+esc(job.promptId)+'" data-cv-candidates':'')+'><button type="button" class="cv-candidate" data-cv-action="'+(owner?'candidate':'select-job')+'" data-value="'+esc(job.promptId)+'" aria-pressed="'+String(state.selectedId===job.promptId)+'">'+thumb(job)+'<span class="cv-take-text"><strong>'+esc(name)+'</strong><span class="cv-take-status" data-status="'+esc(status||'')+'">'+esc(tr(status))+'</span>'+generationTimeView(job,true)+'</span></button><div class="cv-candidate-actions">'+button('rename-clip',tr('renameClip'),{value:key,disabled:busyProject()||state.conflict})+(owner&&!active(job)?button('remove-take',tr('removeTake'),{value:job.promptId,disabled:busyProject()||state.conflict||takeIsLinked(owner.id,job.promptId)}):!owner&&['complete','failed','canceled','interrupted'].includes(job.status)?button('remove-history',tr('removeHistory'),{value:job.promptId,disabled:busyProject()||state.conflict||takeIsLinked(null,job.promptId)}):'')+'</div></div>').join('')||'<p class="cv-muted cv-small">'+tr('noCandidates')+'</p>';
       patchAssetCards(list,next,'data-cv-candidate-key');
     }
   }
@@ -611,7 +644,7 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
     return renderComposerWorkbar({kind:'video',tabs,activeId:state.project?.id||'',titleLabel:tr('openProjects'),disabled:state.submitting||removingTake||state.projectTransition,
       newAttributes: 'data-cv-action="new-project"'+(!state.environmentId||state.loading?' disabled':''),openAttributes:'data-cv-action="open-projects" aria-haspopup="dialog"',
       tabAttributes:id=>'data-cv-action="select-project" data-value="'+esc(id)+'"',closeAttributes:id=>'data-cv-action="close-project" data-value="'+esc(id)+'"',
-      toolsHtml:(state.project&&!readOnlyProject()?`<button type="button" class="button sf-toggle" data-sf-toggle="video" aria-expanded="${stageFrame.isOpen()}">${icon('sliders-horizontal')}<span>${esc(st('settings'))}</span></button>`:'')+(readOnlyProject()?button('refresh',tr('refresh'),{className:'composer-control-bare',disabled:state.loading}):state.project?button('rename-project',tr('renameProject'),{className:'composer-control-bare',disabled:busyProject(),attributes:'aria-haspopup="dialog"'})+button('duplicate-project',tr('duplicateProject'),{className:'composer-control-bare',disabled:busyProject()||state.conflict}):'')});
+      toolsHtml:(state.project&&!readOnlyProject()?`<button type="button" class="button sf-toggle" data-sf-toggle="video" aria-expanded="${stageFrame.isOpen()}">${icon('sliders-horizontal')}<span>${esc(st('settings'))}</span></button>`:'')+(readOnlyProject()?button('refresh',tr('refresh'),{className:'composer-control-bare',disabled:state.loading}):state.project?'<details class="composer-work-more"><summary class="composer-work-more-button" aria-label="'+esc(t('composerWork.more'))+'" title="'+esc(t('composerWork.more'))+'"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg></summary><div class="composer-work-more-menu" role="menu">'+button('rename-project',tr('renameProject'),{className:'composer-control-bare composer-work-more-item',disabled:busyProject(),attributes:'aria-haspopup="dialog" role="menuitem"'})+button('duplicate-project',tr('duplicateProject'),{className:'composer-control-bare composer-work-more-item',disabled:busyProject()||state.conflict,attributes:'role="menuitem"'})+'</div></details>':'')});
   }
   function patchSavedRow(current,next){
     if(current.nodeType===3){if(current.nodeValue!==next.nodeValue)current.nodeValue=next.nodeValue;return;}
@@ -1104,7 +1137,7 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
     enhanceContextChoices();
     const trim=host.querySelector('[data-cv-trim-panel]');if(!trim.contains(document.activeElement))trim.innerHTML=trimView();
     paintExports();
-    const info=host.querySelector('[data-cv-run-state]');if(info)info.textContent=state.project?.run?tr('runState',{status:tr(state.project.run.status==='stopping'?'stopping':state.project.run.status),scene:state.project.scenes.find(item=>item.id===state.project.run.currentSceneId)?.name||''}):'';
+    const info=host.querySelector('[data-cv-run-state]');if(info)info.dataset.state=state.project?.run?.status||'';if(info)info.textContent=state.project?.run?tr('runState',{status:tr(state.project.run.status==='stopping'?'stopping':state.project.run.status),scene:state.project.scenes.find(item=>item.id===state.project.run.currentSceneId)?.name||''}):'';
     host.querySelector('[data-cv-action=archive-play]').textContent=tr(state.playing?'legacyPause':'legacyPlay');
     paintWorkspaceView();
     soundtrack.paint();
@@ -1788,6 +1821,7 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
       for (const key of ['width', 'height', 'frames', 'fps', 'steps', 'cfg', 'memoryMode']) if (values[key] !== undefined&&!(key==='steps'&&fixedSteps)) state.draft[key] = values[key];
       persist({userEdit:true}); paintForm(); return;
     }
+    if(name==='rail-more'){railAll=!railAll;paintCandidates();return;}
     if(name==='select-job'){const job=findJob(value);if(job)previewCandidate(job);else{previewChoice++;state.clipId='';state.previewSource=null;state.playing=false;state.previewOnly=true;state.selectedId=value;state.selected=null;}await loadJob(value);return;}
     if (name === 'reuse' && state.selected?.settings) {if(busyProject())return;const selected=state.selected,settings=clone(selected.settings),owner=jobEnvironment(selected),selectedId=state.selectedId,projectId=state.project?.id,sceneId=state.sceneId;const current=()=>host&&own===epoch&&projectId===state.project?.id&&sceneId===state.sceneId&&selectedId===state.selectedId;if(isH3(settings)){noticeTransition=true;paintToolbar();try{if(!await checkNotice({isCurrent:current})||!current())return;}finally{if(own===epoch){noticeTransition=false;paintForm();}}}if(owner!==state.environmentId){pendingSettings={environmentId:owner,settings,name:selected.name||tr('untitledVideo')};await openPendingSettings();return;}state.draft = restoreDraft(settings); state.random = false; state.source = null; state.sourceError = ''; state.lastSource=null;state.lastSourceError='';state.guideSource=null;state.guideSourceError='';persist(); await restoreSource(); paintForm(); return; }
     if (name === 'workflow' && state.selected) { const job = state.selected; return openWorkflow({ name: job.name || 'Video', environmentId: jobEnvironment(job), workflow: job.graph || job.prompt, format: job.graph ? 'comfy-ui' : 'comfy-api' }); }
@@ -1880,6 +1914,9 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
       setField(field);
       if(field.dataset.cvField==='frames')field.value=state.draft.frames;
     }, { signal });
+    // The work bar clips its tabs, so the open work menu is placed against the window; any click closes it.
+    host.addEventListener('toggle',event=>{const menu=event.target;if(!menu.matches?.('details.composer-work-more')||!menu.open)return;const box=menu.querySelector('summary').getBoundingClientRect(),list=menu.querySelector('.composer-work-more-menu'),width=host.ownerDocument.documentElement.clientWidth;list.style.top=Math.round(box.bottom+6)+'px';list.style.right=Math.round(width-box.right)+'px';},{signal,capture:true});
+    host.addEventListener('click',event=>{for(const menu of host.querySelectorAll('details.composer-work-more[open]'))if(!menu.contains(event.target)||event.target.closest('[data-cv-action]'))menu.open=false;},{signal,capture:true});
     host.addEventListener('click', event => { const control = event.target.closest('[data-cv-action]'); if (control) void action(control.dataset.cvAction, control.dataset.value).catch(showError); }, { signal });
     host.querySelector('.cv-rename-dialog').addEventListener('cancel',()=>{renameTarget=null;},{signal});
     host.querySelector('.cv-take-dialog').addEventListener('cancel',event=>{if(removingTake||takeSaving)event.preventDefault();else takeRemoval=null;},{signal});
