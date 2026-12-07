@@ -582,8 +582,10 @@ export function createImageComposer({escapeHtml,icon=()=>'',toast=()=>{},navigat
   function runCard(item,action){const preview=imageFiles(item)[0];return `<button type="button" class="ci-run" data-ci-action="${action}" data-value="${esc(item.promptId)}" aria-label="${esc(item.name||tr('result'))} · ${esc(tr(item.status))}" aria-pressed="${action==='select-job'?!state.peek&&item.promptId===state.selectedId:state.peek?.promptId===item.promptId}">${preview?`<img src="${esc(preview.url)}" alt="" loading="lazy">`:`<span class="ci-run-placeholder">${icon(active(item)?'play':'image')}</span>`}<small>${esc(tr(item.status))}</small></button>`;}
   // The left list is simply the latest results, newest first: this work's and, after them in time order, other works'.
   function takesColumn(){
-    const mine=state.jobs.slice(0,24).map(item=>[item,'select-job']),others=(state.otherJobs||[]).map(item=>[item,'open-recent']);
-    return [...mine,...others].sort((a,b)=>String(b[0].createdAt||'').localeCompare(String(a[0].createdAt||''))).slice(0,30).map(([item,action])=>runCard(item,action)).join('');
+    // This work's takes first (newest first), then a few recent results from other works; the rest on request.
+    // An empty work already shows recent results on its stage, so the rail stays empty until the first take.
+    const mine=state.jobs.slice(0,24),others=mine.length?state.otherJobs||[]:[],shown=state.railAll?others:others.slice(0,4);
+    return mine.map(item=>runCard(item,'select-job')).join('')+(others.length?`<p class="ci-run-group is-other">${esc(st('otherWorks'))}</p><div class="ci-run-others">${shown.map(item=>runCard(item,'open-recent')).join('')}</div>${others.length>4?`<button type="button" class="ci-run-more" data-ci-action="rail-more" aria-expanded="${Boolean(state.railAll)}">${esc(st(state.railAll?'railLess':'railMore',{count:others.length}))}</button>`:''}`:'');
   }
   const starterIdeas=[['ideaPortrait','A man in his thirties reading by a rainy cafe window at dusk, warm lamp light, cinematic photo'],['ideaPlace','A quiet seaside town street at golden hour, soft film grain, wide shot'],['ideaStill','A ceramic coffee cup on a worn wooden table, morning window light, minimal still life'],['ideaCharacter','Full-body character sheet of a young man in a rain jacket, front, side and back views, plain grey background']];
   function startView(){
@@ -976,6 +978,7 @@ export function createImageComposer({escapeHtml,icon=()=>'',toast=()=>{},navigat
     if(name==='remove-lora'){const focused=host.querySelector('[data-ci-loras]').contains(document.activeElement);state.draft.loras.splice(Number(value),1);persist();paintLoras();if(focused){const next=Math.min(Number(value),state.draft.loras.length-1);host.querySelector(state.draft.loras.length?`[data-ci-action="remove-lora"][data-value="${next}"]`:'[data-ci-action="add-lora"]')?.focus();}return;}
     if(name==='select-job'){state.peek=null;state.selectedId=value;state.selected=null;state.file=0;await loadJob(value);persist();return;}
     if(name==='open-recent')return openRecent(value);
+    if(name==='rail-more'){state.railAll=!state.railAll;paintResults();return;}
     if(name==='peek-close'){state.peek=null;paintResults();return;}
     if(name==='peek-take'){const job=state.peek;state.peek=null;if(job?.settings){cleanupUndo=null;state.draft=restoreImageDraft(job.settings);remix.setGenerationProof(job.settings.remix);state.random=false;persist();paintForm();hydrateLoras();toast(st('tookSettings'));}paintResults();return;}
     if(name==='starter'){const idea=starterIdeas[Number(value)];if(!idea)return;state.draft.prompt=idea[1];persist();paintForm();host.querySelector('[data-sf-composer] textarea')?.focus();return;}

@@ -19,7 +19,6 @@ import { composerWorkIsDeleted } from './composer-work-merge.js';
 import { createVoiceMicrophone } from './voice-microphone.js';
 import { createVoiceTakePlayers } from './voice-take-player.js';
 import { createVoiceSpeakerPicker } from './voice-speaker-picker.js';
-import { createGalleryAudioWaveforms } from './gallery-audio-waveforms.js';
 import { renderComposerIconLink } from './composer-controls.js';
 import './locales/voice-stage.js';
 
@@ -51,6 +50,14 @@ const VOICE_COLORS = {sohee:['#ffb86b','#ff7b9c'],ryan:['#7ee0a5','#2b8fd6'],aid
 const CLONE_COLORS = ['#9aa0a6','#4a4f55'];
 const CARD_ORDER = {ko:['sohee','ryan','aiden','ono_anna'],en:['ryan','aiden','sohee','ono_anna']};
 const STARTERS = ['ad','docu','game','intro','book'];
+// Each voice gets its own bar signature (heights from its id), drawn in its own colours.
+function voiceBars(id,count=5){
+  let hash=2166136261;for(const char of String(id||'voice'))hash=Math.imul(hash^char.charCodeAt(0),16777619);
+  const out=[];for(let index=0;index<count;index++){hash=Math.imul(hash^(hash>>>13),2654435761);out.push(.3+((hash>>>0)%71)/100);}
+  const top=Math.max(...out);return out.map(value=>Math.round(value/top*100)/100);
+}
+const barsHtml=(id,count)=>voiceBars(id,count).map(value=>`<i style="--h:${value}"></i>`).join('');
+const voiceMark=(id,colors,cls='cvoice-mark',count=5)=>`<span class="${cls}" style="--cvoice-c1:${colors[0]};--cvoice-c2:${colors[1]}" aria-hidden="true">${barsHtml(id,count)}</span>`;
 const clock = seconds => { const value = Math.max(0, Math.round(Number(seconds) || 0)); return Math.floor(value / 60) + ':' + String(value % 60).padStart(2, '0'); };
 // Subtitles follow the written script. Without word timings the current line is
 // estimated from each sentence's share of the characters; the stage says so.
@@ -120,7 +127,7 @@ export function createVoiceComposer({escapeHtml,toast=()=>{},navigate=()=>{},mic
   const esc=escapeHtml || (value=>String(value ?? '').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char])));
   const outputPicker=folderPicker||createFolderPicker({esc});
   let saved;try{saved=JSON.parse(storage?.getItem(STORAGE)||'null');}catch{}
-  const state={mode:saved?.mode==='stt'?'stt':'tts',draft:restoreVoiceDraft(saved?.draft),source:restoreSource(saved?.source),reference:restoreReference(saved?.reference,saved?.draft),transcript:bounded(saved?.transcript,64000),transcriptEdited:saved?.transcriptEdited===true,transcripts:object(saved?.transcripts)?copy(saved.transcripts):{},jobIds:Array.isArray(saved?.jobIds)?saved.jobIds.filter(validId).slice(0,256):[],selectedJobId:validId(saved?.selectedJobId)?saved.selectedJobId:'',catalog:null,loading:false,submitting:false,uploading:false,settingUp:false,saving:false,cancelling:false,error:'',historyError:'',jobs:[],resultName:bounded(saved?.resultName,160),storageError:false,pickerItems:[],pickerLoading:false,pickerError:'',pickerQuery:'',pickerPurpose:'source',otherRuns:[],peekRun:null};
+  const state={mode:saved?.mode==='stt'?'stt':'tts',draft:restoreVoiceDraft(saved?.draft),source:restoreSource(saved?.source),reference:restoreReference(saved?.reference,saved?.draft),transcript:bounded(saved?.transcript,64000),transcriptEdited:saved?.transcriptEdited===true,transcripts:object(saved?.transcripts)?copy(saved.transcripts):{},jobIds:Array.isArray(saved?.jobIds)?saved.jobIds.filter(validId).slice(0,256):[],selectedJobId:validId(saved?.selectedJobId)?saved.selectedJobId:'',catalog:null,loading:false,submitting:false,uploading:false,settingUp:false,saving:false,cancelling:false,error:'',historyError:'',jobs:[],resultName:bounded(saved?.resultName,160),storageError:false,pickerItems:[],pickerLoading:false,pickerError:'',pickerQuery:'',pickerPurpose:'source',otherRuns:[],peekRun:null,railAll:false};
   state.referenceAsr=restoreReferenceAsr(saved?.referenceAsr);state.referenceTextVersion=Number.isSafeInteger(saved?.referenceTextVersion)?saved.referenceTextVersion:0;state.referenceChoice=COSY_PRESETS.includes(saved?.referenceChoice)?saved.referenceChoice:saved?.referenceChoice==='custom'?'custom':state.reference?.presetId||(state.reference?'custom':'auto');
   state.textSource=restoreTextSource(saved?.textSource);
   let host,controller,timer,splitters,sessionReady=false,epoch=0,polling=false,refreshing=false,workSession,pendingAsset=null,assetOpening=false,pickerRead=0,searchTimer,mediaKey='',resultKey='',historyKey='',modelKey='',sourceKey='',referenceKey='';
@@ -134,7 +141,6 @@ export function createVoiceComposer({escapeHtml,toast=()=>{},navigate=()=>{},mic
   const paintHome=createComposerHomePainter();
   const recentAudio=createComposerRecentAudio({kind:'voice',fetcher,onPreview:(id,preview,options)=>{if(host&&!hasWork())updateComposerRecentPreview(host,id,preview,options);}});
   const takePlayers=createVoiceTakePlayers({getRoot:()=>host,request:path=>request(path),labels:Object.fromEntries(Object.entries({waveform:'waveformLabel',preparing:'waveformPreparing',unavailable:'waveformUnavailable',seek:'waveformSeek',play:'playTake',pause:'pauseTake',mute:'mute',unmute:'unmute',playbackError:'playbackError'}).map(([key,value])=>[key,()=>tr(value)]))});
-  const railWaves=createGalleryAudioWaveforms({getRoot:()=>state.mode==='tts'?host?.querySelector('[data-voice-history]'):null,request:path=>request(path),pathForId:id=>'/api/voice/runs/'+encodeURIComponent(id)+'/waveform?bins=64',unavailableText:()=>tr('waveformUnavailable')});
   const speakerPicker=createVoiceSpeakerPicker({fetcher,onSelect:id=>{
     const field=host?.querySelector('[data-voice-field=speaker]');if(!field||busy())return;
     field.value=id;field.dispatchEvent(new host.ownerDocument.defaultView.Event('change',{bubbles:true}));
@@ -569,11 +575,11 @@ export function createVoiceComposer({escapeHtml,toast=()=>{},navigate=()=>{},mic
     const made=Date.parse(job.completedAt||job.updatedAt||job.createdAt||''),time=Number.isFinite(made)?new Date(made).toLocaleTimeString(getLocale()==='ko'?'ko-KR':'en-US',{hour:'2-digit',minute:'2-digit'}):'';
     const seconds=Number(job.result?.duration),file=(state.resultName.trim()||tr('takeTitle',{number})).replace(/[\\/:*?"<>|]+/g,' ')+'.wav';
     const acts=peek?`<div class="cvoice-acts">${renderComposerIconLink({icon:'download',label:vs('downloadWav'),href:url,download:file,className:'cvoice-download'})}${takeDetails(job,false)}</div>`:`<div class="cvoice-acts">${saved?button('show-asset',tr('showAsset'),{icon:'action-open-library',value:job.id}):button('save-result',tr(state.saving?'saving':'saveAudio'),{icon:'save',value:job.id,disabled:state.saving})}${renderComposerIconLink({icon:'download',label:vs('downloadWav'),href:url,download:file,className:'cvoice-download'})}${button('reuse',tr('reuse'),{icon:'action-reuse-settings',value:job.id,disabled:busy()})}<span class="cvoice-acts-rule" aria-hidden="true"></span>${button('library',tr('library'),{icon:'library-big'})}${takeDetails(job,true)}</div>`;
-    return `<article class="cvoice-audio-take cvoice-hero" data-selected="true" style="${voiceColors(voice.colors)}"><div class="cvoice-hero-main"><header class="cvoice-who"><span class="cvoice-orb" aria-hidden="true"></span><div class="cvoice-who-text"><h2>${esc(voice.name)}</h2><p>${esc(traits)}${instruct?` · <q>${esc(instruct)}</q>`:''}</p></div><p class="cvoice-who-meta">${peek?'':`<b>${esc(tr('takeTitle',{number}))}</b>`}${saved?`<span class="cvoice-take-saved" aria-label="${esc(tr('saved'))}" title="${esc(tr('saved'))}">${renderIcon('check',{size:12})}</span>`:''}${peek?'':' · '}${esc(resultModel(job))}<br>WAV${time?' · '+esc(time):''}${Number.isFinite(seconds)&&seconds>0?' · '+esc(clock(seconds)):''}</p></header>${takePlayer(job,url)}<div class="cvoice-subs" data-voice-subs title="${esc(vs('subsEstimate'))}"><p data-sub="prev"></p><p data-sub="cur"></p><p data-sub="next"></p></div></div>${acts}</article>`;
+    return `<article class="cvoice-audio-take cvoice-hero" data-selected="true" style="${voiceColors(voice.colors)}"><div class="cvoice-hero-main"><header class="cvoice-who">${voiceMark(voice.id||voice.name,voice.colors,'cvoice-sig',7)}<div class="cvoice-who-text"><h2>${esc(voice.name)}</h2><p>${esc(traits)}${instruct?` · <q>${esc(instruct)}</q>`:''}</p></div><p class="cvoice-who-meta">${peek?'':`<b>${esc(tr('takeTitle',{number}))}</b>`}${saved?`<span class="cvoice-take-saved" aria-label="${esc(tr('saved'))}" title="${esc(tr('saved'))}">${renderIcon('check',{size:12})}</span>`:''}${peek?'':' · '}${esc(resultModel(job))}<br>WAV${time?' · '+esc(time):''}${Number.isFinite(seconds)&&seconds>0?' · '+esc(clock(seconds)):''}</p></header>${takePlayer(job,url)}<div class="cvoice-subs" data-voice-subs title="${esc(vs('subsEstimate'))}"><p data-sub="prev"></p><p data-sub="cur"></p><p data-sub="next"></p></div></div>${acts}</article>`;
   }
   function makingTake(job){
     const voice=takeVoice(job);
-    return `<div class="cvoice-making" style="${voiceColors(voice.colors)}"><span class="cvoice-orb is-working" aria-hidden="true"></span><h2>${esc(phase(job))}</h2><p>${esc([voice.name,resultModel(job)].filter(Boolean).join(' · '))}</p></div>`;
+    return `<div class="cvoice-making" style="${voiceColors(voice.colors)}">${voiceMark(voice.id||voice.name,voice.colors,'cvoice-sig is-working',7)}<h2>${esc(phase(job))}</h2><p>${esc([voice.name,resultModel(job)].filter(Boolean).join(' · '))}</p></div>`;
   }
   function stageVoiceIds(){
     const voices=(Array.isArray(ttsRuntime()?.voices)&&ttsRuntime().voices.length?ttsRuntime().voices:VOICES).map(value=>typeof value==='string'?value:value?.id).filter(validId);
@@ -583,7 +589,7 @@ export function createVoiceComposer({escapeHtml,toast=()=>{},navigate=()=>{},mic
   function emptyStage(){
     const {all,shown}=stageVoiceIds(),status=speakerPicker.status(),cosy=state.draft.model===COSY_MODEL,locked=busy();
     const card=id=>{const [gender,language]=VOICE_META[id]||[],playing=status.playing===id,preparing=status.preparing===id,name=speakerName(id);
-      return `<button type="button" class="cvoice-voice-card" data-voice-action="audition" data-value="${esc(id)}" aria-pressed="${!cosy&&id===state.draft.speaker}" data-state="${playing?'playing':preparing?'preparing':''}" style="${voiceColors(VOICE_COLORS[id]||VOICE_COLORS.ryan)}" aria-label="${esc(vs('auditionVoice',{name}))}"${cosy||locked&&!playing?' disabled':''}><i>${renderIcon(playing?'pause':'play',{size:16})}</i><b>${esc(name)}</b><small>${esc([gender?tr(gender):'',language?tr(language):''].filter(Boolean).join(' · '))}</small></button>`;};
+      return `<button type="button" class="cvoice-voice-card" data-voice-action="audition" data-value="${esc(id)}" aria-pressed="${!cosy&&id===state.draft.speaker}" data-state="${playing?'playing':preparing?'preparing':''}" style="${voiceColors(VOICE_COLORS[id]||VOICE_COLORS.ryan)}" aria-label="${esc(vs('auditionVoice',{name}))}"${cosy||locked&&!playing?' disabled':''}><i>${barsHtml(id,5)}<em>${renderIcon(playing?'pause':'play',{size:12})}</em></i><b>${esc(name)}</b><small>${esc([gender?tr(gender):'',language?tr(language):''].filter(Boolean).join(' · '))}</small></button>`;};
     const clone=`<button type="button" class="cvoice-voice-card is-clone" data-voice-action="clone-voice" aria-pressed="${cosy}" style="${voiceColors(CLONE_COLORS)}"${locked?' disabled':''}><i>${renderIcon('upload',{size:16})}</i><b>${esc(vs('cloneTitle'))}</b><small>${esc(vs('cloneHelp'))}</small></button>`;
     const starters=state.draft.text.trim()?'':`<section class="cvoice-starters"><h3 class="cvoice-stage-label">${esc(vs('startersLabel'))}</h3><div>${STARTERS.map(id=>`<button type="button" class="cvoice-starter" data-voice-action="starter" data-value="${id}">${esc(vs('starter_'+id))}</button>`).join('')}</div></section>`;
     return `<div class="cvoice-hello"><header><h2>${esc(vs('helloTitle'))}</h2><p>${esc(vs('helloHelp'))}</p></header><section class="cvoice-voices"><h3 class="cvoice-stage-label"><span>${esc(vs('voicesLabel'))}</span><button type="button" class="cvoice-stage-link" data-sf-open="speaker">${esc(vs('allVoices',{count:all.length}))}</button></h3><div class="cvoice-voice-cards">${shown.map(card).join('')}${clone}</div>${cosy?`<p class="cvoice-muted cvoice-cosy-note">${esc(vs('cosyNote'))}</p>`:''}<p class="cvoice-muted cvoice-audition-note" role="status">${esc(status.preparing?tr('speakerPreviewPreparing',{name:speakerName(status.preparing)}):'')}</p></section>${starters}</div>`;
@@ -600,6 +606,8 @@ export function createVoiceComposer({escapeHtml,toast=()=>{},navigate=()=>{},mic
   }
   function paintResult() {
     const job=current(),slot=host.querySelector('[data-voice-result]');
+    const washJob=state.mode==='tts'?state.peekRun||job:null,wash=washJob&&washJob.kind!=='stt'?takeVoice(washJob).colors:state.draft.model===COSY_MODEL?CLONE_COLORS:VOICE_COLORS[state.draft.speaker]||VOICE_COLORS.ryan,center=host.querySelector('.cvoice-center');
+    if(center){center.style.setProperty('--cvoice-w1',wash[0]);center.style.setProperty('--cvoice-w2',wash[1]);}
     if(state.peekRun&&state.mode==='tts'){
       const run=state.peekRun,url=safeVoiceMediaUrl(run.result?.url||`/api/voice/runs/${encodeURIComponent(run.id)}/file`),peekKey='peek:'+JSON.stringify([run.id,url,busy()]);
       if(resultKey!==peekKey){slot.innerHTML=`<div class="cvoice-peek"><div class="cvoice-peek-bar" role="status"><span>${esc(st('peekFrom'))}</span><button type="button" class="button primary" data-voice-action="peek-take"${busy()?' disabled':''}>${esc(st('peekTake'))}</button><button type="button" class="button" data-voice-action="peek-close">${esc(st('peekClose'))}</button></div>${heroTake(run,url,{peek:true})}</div>`;resultKey=peekKey;mediaKey=url;}
@@ -618,21 +626,31 @@ export function createVoiceComposer({escapeHtml,toast=()=>{},navigate=()=>{},mic
     const preview=slot.querySelector('[data-voice-transcript-preview]');if(preview)preview.textContent=state.transcripts[job.id]?.text??job.result.text;
     paintSubs();
   }
+  function whenLabel(made){
+    if(!Number.isFinite(made))return '';
+    const now=Date.now(),day=new Date();day.setHours(0,0,0,0);const locale=getLocale()==='ko'?'ko-KR':'en-US';
+    if(now-made<120000)return vs('justNow');
+    if(made>=day.getTime())return new Date(made).toLocaleTimeString(locale,{hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+    if(made>=day.getTime()-86400000)return vs('yesterday');
+    return new Date(made).toLocaleDateString(locale,{month:'numeric',day:'numeric'});
+  }
+  // A row: the voice's mark, then what it is (this work: "Take n · voice"; elsewhere: the script's opening) and when.
   function railTake(job,other=false){
     const voice=takeVoice(job),seconds=Number(job.result?.duration),complete=job.status==='complete',made=Date.parse(job.createdAt||'');
-    const day=new Date();day.setHours(0,0,0,0);const locale=getLocale()==='ko'?'ko-KR':'en-US';
-    const label=other?(!Number.isFinite(made)?'':made>=day.getTime()?new Date(made).toLocaleTimeString(locale,{hour:'2-digit',minute:'2-digit',hourCycle:'h23'}):new Date(made).toLocaleDateString(locale,{month:'numeric',day:'numeric'})):'#'+takeNumber(job);
-    return `<button type="button" class="cvoice-rail-take${other?' is-other':''}" data-voice-action="${other?'peek':'select'}" data-value="${esc(job.id)}" aria-pressed="${other?state.peekRun?.id===job.id:!state.peekRun&&job.id===state.selectedJobId}" data-status="${esc(job.status||'')}" title="${esc(bounded(job.settings?.text,200))}" style="${voiceColors(voice.colors)}">${complete?`<canvas data-audio-waveform="${esc(job.id)}" data-audio-waveform-key="${esc(job.id)}" data-waveform-spacing="7" width="280" height="64" aria-hidden="true"></canvas>`:`<span class="cvoice-rail-status">${esc(phase(job))}</span>`}<small><b>${esc(label)}</b><span>${esc(voice.name)}</span><span>${Number.isFinite(seconds)&&seconds>0?esc(clock(seconds)):''}</span></small></button>`;
+    const length=Number.isFinite(seconds)&&seconds>0?clock(seconds):'';
+    const title=other?bounded(String(job.settings?.text||'').replace(/\s+/g,' ').trim(),80)||voice.name:tr('takeTitle',{number:takeNumber(job)})+' · '+voice.name;
+    const meta=complete?(other?[voice.name,length,whenLabel(made)]:[length,whenLabel(made)]):[phase(job)];
+    return `<button type="button" class="cvoice-rail-take${other?' is-other':''}" data-voice-action="${other?'peek':'select'}" data-value="${esc(job.id)}" aria-pressed="${other?state.peekRun?.id===job.id:!state.peekRun&&job.id===state.selectedJobId}" data-status="${esc(job.status||'')}" title="${esc(bounded(job.settings?.text,200))}" style="${voiceColors(voice.colors)}">${voiceMark(voice.id||voice.name,voice.colors)}<span><b>${esc(title)}</b><small>${esc(meta.filter(Boolean).join(' · '))}</small></span></button>`;
   }
   function paintHistory() {
     const heading=host.querySelector('[data-voice-history-heading]');
     if(state.mode==='tts'){
-      // One list, newest first: this work's takes and the latest voice results from other works.
-      const takes=state.jobIds.map(id=>state.jobs.find(item=>item.id===id&&item.kind==='tts')).filter(Boolean).map(item=>[item,false]).concat(state.otherRuns.map(item=>[item,true])).sort((a,b)=>String(b[0].createdAt||'').localeCompare(String(a[0].createdAt||''))).slice(0,40);
+      // This work's takes first (newest first), then a few recent results from other works; the rest on request.
+      const mine=state.jobIds.map(id=>state.jobs.find(item=>item.id===id&&item.kind==='tts')).filter(Boolean),others=state.otherRuns,shown=state.railAll?others:others.slice(0,4);
       if(heading.textContent!==tr('takes'))heading.textContent=tr('takes');
-      const key='rail:'+JSON.stringify([takes.map(([item,other])=>[item.id,other,item.status,item.phase,item.result?.duration,item.settings?.voice||item.settings?.speaker,hasSavedResult(item)]),state.selectedJobId,state.peekRun?.id,getLocale()]);
-      if(key!==historyKey){historyKey=key;host.querySelector('[data-voice-history]').innerHTML=takes.map(([item,other])=>railTake(item,other)).join('');}
-      railWaves.sync();return;
+      const key='rail:'+JSON.stringify([[...mine,...others].map(item=>[item.id,item.status,item.phase,item.result?.duration,item.settings?.voice||item.settings?.speaker,Math.floor((Date.now()-Date.parse(item.createdAt||''))/60000)>1]),state.selectedJobId,state.peekRun?.id,state.railAll,getLocale()]);
+      if(key!==historyKey){historyKey=key;host.querySelector('[data-voice-history]').innerHTML=mine.map(item=>railTake(item)).join('')+(others.length?`<p class="cvoice-rail-label">${esc(vs('otherWorks'))}</p>${shown.map(item=>railTake(item,true)).join('')}${others.length>4?`<button type="button" class="cvoice-rail-more" data-voice-action="rail-more" aria-expanded="${state.railAll}">${esc(state.railAll?vs('railLess'):vs('railMore',{count:others.length}))}</button>`:''}`:'');}
+      return;
     }
     heading.textContent=tr('history');
     const items=state.jobs.filter(item=>state.jobIds.includes(item.id)&&(state.mode!=='tts'||item.id!==state.selectedJobId));
@@ -779,6 +797,7 @@ export function createVoiceComposer({escapeHtml,toast=()=>{},navigate=()=>{},mic
     }
     if(name==='peek'){const run=state.otherRuns.find(item=>item.id===value);if(!run)return;state.peekRun=run;paint();return;}
     if(name==='peek-close'){state.peekRun=null;paint();return;}
+    if(name==='rail-more'){state.railAll=!state.railAll;paint();return;}
     if(name==='peek-take'&&state.peekRun&&!busy()){const id=state.peekRun.id;state.peekRun=null;return action('reuse',id);}
     if(name==='select')return selectRun(value);
     if(name==='save-result')return saveResult(value);

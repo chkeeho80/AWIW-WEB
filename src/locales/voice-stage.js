@@ -25,6 +25,11 @@ registerMessages('voiceStage', {
     nativeVoice:'native {language}',
     readsIn:'reads {language}',
     making:'Making speech',
+    otherWorks:'From other works',
+    railMore:'See all · {count} →',
+    railLess:'Show less',
+    justNow:'Just now',
+    yesterday:'Yesterday',
   },
   ko: {
     helloTitle:'어떤 목소리로 읽을까요?',
@@ -49,5 +54,10 @@ registerMessages('voiceStage', {
     nativeVoice:'{language} 원어민',
     readsIn:'{language}로 읽기',
     making:'음성을 만드는 중',
+    otherWorks:'다른 작업에서',
+    railMore:'모두 보기 · {count}개 →',
+    railLess:'접기',
+    justNow:'지금',
+    yesterday:'어제',
   },
 });
