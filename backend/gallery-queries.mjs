@@ -8,7 +8,7 @@ import { galleryProductionScope } from './gallery-production-links.mjs';
 import { galleryOriginScope } from './gallery-origins.mjs';
 import { initializeGalleryCharacterScope, galleryCharacterScope } from './gallery-character-links.mjs';
 import { classifyModelFamily, FAMILY_DESCRIPTIONS, FAMILY_ORDER } from '../src/model-families.js';
-import { createGalleryModelFamilyIndex } from './gallery-model-families.mjs';
+import { createGalleryModelFamilyIndex, galleryModelFamily } from './gallery-model-families.mjs';
 import { createGalleryFacetRevision } from './gallery-facet-revision.mjs';
 
 const galleryFamily = value => classifyModelFamily({group:'loras',path:'image',base:value}).family;
@@ -78,6 +78,23 @@ export function createGalleryQueries({ db, searchIndex, presenceIndex, isScannin
   const familyIndex=createGalleryModelFamilyIndex(db);
   db.function('awiw_gallery_base_key',{deterministic:true},value=>normalizeSearch(value));
   const effectiveBase=alias=>`awiw_gallery_base_key(${familyIndex.baseSql(alias)})`;
+  // An image's effective base is resolved through per-row subqueries and a JSON reading of its relations, which takes
+  // seconds over a whole library. Filtering by base or family resolves every image once per classification revision (the
+  // same triggers that keep the facets current) and then reads the result by id, so a click on a model family no longer
+  // repeats that work for the count and again for the page while the server waits.
+  let baseCache=null;
+  function resolvedBases(){
+    const revision=classificationRevision();
+    if(baseCache?.revision===revision)return baseCache;
+    const bases=new Map(),families=new Map();
+    for(const row of db.prepare(`SELECT i.id AS id,${effectiveBase('i')} AS base FROM images i INDEXED BY images_presence_catalog`).all()){
+      bases.set(row.id,row.base);families.set(row.id,galleryModelFamily(row.base));
+    }
+    baseCache={revision,bases,families};
+    return baseCache;
+  }
+  db.function('awiw_gallery_resolved_base',{deterministic:false},id=>baseCache?.bases.get(id)??'');
+  db.function('awiw_gallery_resolved_family',{deterministic:false},id=>baseCache?.families.get(id)??galleryModelFamily(''));
   let folderCache = Object.create(null);
   const facetCache = new Map();
   const classificationRevision=facetRevision||createGalleryFacetRevision(db);
@@ -258,12 +275,14 @@ export function createGalleryQueries({ db, searchIndex, presenceIndex, isScannin
       where.push(`i.${column}${operator}?`); args.push(value);
     }
     if (query.baseModel) {
-      where.push(`${effectiveBase('i')}=?`);
+      resolvedBases();
+      where.push('awiw_gallery_resolved_base(i.id)=?');
       args.push(normalizeSearch(query.baseModel));
     }
     if(query.modelFamily){
       if(!Object.hasOwn(FAMILY_DESCRIPTIONS,query.modelFamily))throw failure(400,'Choose a model family from the library tree.');
-      where.push(`awiw_gallery_model_family(${effectiveBase('i')})=?`);args.push(query.modelFamily);
+      resolvedBases();
+      where.push('awiw_gallery_resolved_family(i.id)=?');args.push(query.modelFamily);
     }
     if (query.resourceKind || query.resourceName || query.resourceVersionId) {
       const filters = [];
