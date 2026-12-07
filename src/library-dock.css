@@ -940,3 +940,22 @@
   :root[data-ui] body[data-workspace=assets] #main .gallery-pick-bar :is(.button,summary.button) { width:36px; padding:0; justify-content:center; }
   :root[data-ui] body[data-workspace=assets] #main .gallery-pick-hint { max-width:240px; overflow:hidden; text-overflow:ellipsis; }
 }
+:root[data-ui] body[data-workspace=assets] #main .gallery-pick-bar .gallery-select-link { display:inline-flex; align-items:center; gap:6px; }
+:root[data-ui] body[data-workspace=assets] #main .gallery-pick-bar .gallery-select-link>.icon { display:none; width:15px; height:15px; }
+@container gallery-list (max-width:620px) {
+  :root[data-ui] body[data-workspace=assets] #main .gallery-pick-bar:not([data-empty]) .gallery-select-link>span { display:none; }
+  :root[data-ui] body[data-workspace=assets] #main .gallery-pick-bar:not([data-empty]) .gallery-select-link>.icon { display:block; }
+  :root[data-ui] body[data-workspace=assets] #main .gallery-pick-bar:not([data-empty]) .gallery-select-link { width:34px; padding:0; justify-content:center; }
+  :root[data-ui] body[data-workspace=assets] #main .gallery-pick-bar { gap:2px; padding:0 6px 0 14px; }
+  :root[data-ui] body[data-workspace=assets] #main .gallery-pick-bar .gallery-select-divider { margin:0 3px; }
+  :root[data-ui] body[data-workspace=assets] #main .gallery-pick-bar :is(.button,summary.button) { width:34px; }
+}
+@container gallery-list (max-width:440px) {
+  :root[data-ui] body[data-workspace=assets] #main .gallery-pick-hint { max-width:150px; }
+}
+:root[data-ui] body[data-workspace=assets] #main .gallery-main:not([data-asset-list-region=audio])>.asset-browse-controls>.gallery-filter-row { flex-wrap:wrap; row-gap:8px; justify-content:flex-start; }
+:root[data-ui] body[data-workspace=assets] #main .gallery-main:not([data-asset-list-region=audio])>.asset-browse-controls>.gallery-filter-row>* { flex-shrink:0; }
+@container gallery-controls (max-width:680px) {
+  :root[data-ui] body[data-workspace=assets] #main .gallery-main:not([data-asset-list-region=audio]) .gallery-filter-row>.gallery-shown .gallery-shown-word { display:none; }
+  :root[data-ui] body[data-workspace=assets] #main .gallery-zoom>input { width:60px; }
+}
