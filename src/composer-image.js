@@ -579,27 +579,11 @@ export function createImageComposer({escapeHtml,icon=()=>'',toast=()=>{},navigat
       <div class="ci-run-list" aria-label="${esc(st('takes'))}">${takesColumn()}</div>`;
   }
   // Takes of this work grouped by when they were made, then recent results of other works.
-  function takeGroupLabel(item,now=Date.now()){
-    const made=new Date(item.createdAt||0),age=now-made.getTime(),today=new Date(now);today.setHours(0,0,0,0);
-    if(age<10*60000)return st('now');
-    if(made>=today)return made.toLocaleTimeString(getLocale(),{hour:'2-digit',minute:'2-digit'});
-    if(made>=new Date(today.getTime()-86400000))return st('yesterday');
-    return made.toLocaleDateString(getLocale(),{month:'short',day:'numeric'});
-  }
   function runCard(item,action){const preview=imageFiles(item)[0];return `<button type="button" class="ci-run" data-ci-action="${action}" data-value="${esc(item.promptId)}" aria-label="${esc(item.name||tr('result'))} · ${esc(tr(item.status))}" aria-pressed="${action==='select-job'?!state.peek&&item.promptId===state.selectedId:state.peek?.promptId===item.promptId}">${preview?`<img src="${esc(preview.url)}" alt="" loading="lazy">`:`<span class="ci-run-placeholder">${icon(active(item)?'play':'image')}</span>`}<small>${esc(tr(item.status))}</small></button>`;}
+  // The left list is simply the latest results, newest first: this work's and, after them in time order, other works'.
   function takesColumn(){
-    const out=[`<h5 class="ci-run-title" data-value="title">${esc(st('takes'))}${state.jobs.length?`<span>${state.jobs.length}</span>`:''}</h5>`];let last='',sessionStart=0;
-    if(!state.jobs.length){out.push(`<p class="ci-run-empty" data-value="empty">${esc(st('takesEmpty'))}</p>`);return out.join('');}
-    for(const item of state.jobs.slice(0,18)){
-      const time=new Date(item.createdAt||0).getTime();
-      // A burst of takes made close together keeps one heading.
-      const label=last&&sessionStart-time<20*60000&&takeGroupLabel(item)!==st('yesterday')&&last!==st('now')?last:takeGroupLabel(item);
-      if(label!==last){out.push(`<h6 class="ci-run-group" data-value="group:${esc(label)}">${esc(label)}</h6>`);last=label;sessionStart=time;}
-      out.push(runCard(item,'select-job'));
-    }
-    const others=state.otherJobs||[];
-    if(others.length){out.push(`<h6 class="ci-run-group is-other" data-value="group:other" title="${esc(st('otherRecentHelp'))}">${esc(st('otherRecent'))}</h6>`);for(const item of others.slice(0,8))out.push(runCard(item,'open-recent'));}
-    return out.join('');
+    const mine=state.jobs.slice(0,24).map(item=>[item,'select-job']),others=(state.otherJobs||[]).map(item=>[item,'open-recent']);
+    return [...mine,...others].sort((a,b)=>String(b[0].createdAt||'').localeCompare(String(a[0].createdAt||''))).slice(0,30).map(([item,action])=>runCard(item,action)).join('');
   }
   const starterIdeas=[['ideaPortrait','A man in his thirties reading by a rainy cafe window at dusk, warm lamp light, cinematic photo'],['ideaPlace','A quiet seaside town street at golden hour, soft film grain, wide shot'],['ideaStill','A ceramic coffee cup on a worn wooden table, morning window light, minimal still life'],['ideaCharacter','Full-body character sheet of a young man in a rain jacket, front, side and back views, plain grey background']];
   function startView(){
@@ -866,7 +850,7 @@ export function createImageComposer({escapeHtml,icon=()=>'',toast=()=>{},navigat
     if(polling||!workSession.hasCurrent()||!host)return;polling=true;const own=epoch,work=readWorkContext(),current=()=>own===epoch&&sameWorkContext(work);
     try{const groups=[...new Set([...composerJobEnvironmentGroups({...state,jobIds:workJobIds||Object.keys(state.jobEnvironments)}),...(workJobIds===null&&historyEnvironmentId?[historyEnvironmentId]:[])])],all=[],errors=[];
       for(const environmentId of groups){try{const data=await api(path('/image/jobs',environmentId));if(!current())return;for(const item of data.items||data.jobs||[]){if(workJobIds===null||workJobIds.includes(item.promptId)||item.promptId===state.selectedId)rememberComposerJobEnvironment(state,item.promptId,environmentId);all.push(item);}if(data.error){errors.push(data.error);const listed=new Set((data.items||data.jobs||[]).map(item=>item.promptId));all.push(...state.jobs.filter(item=>composerJobEnvironment(state,item.promptId)===environmentId&&!listed.has(item.promptId)));}}catch(error){if(error.name==='AbortError')throw error;if(!current())return;errors.push(error.message);all.push(...state.jobs.filter(item=>composerJobEnvironment(state,item.promptId)===environmentId));}}
-      if(!current())return;state.jobs=(workJobIds===null?all:all.filter(item=>workJobIds.includes(item.promptId))).sort((a,b)=>String(b.createdAt||'').localeCompare(String(a.createdAt||'')));state.otherJobs=workJobIds===null?[]:all.filter(item=>!workJobIds.includes(item.promptId)&&item.status==='complete'&&imageFiles(item).length).sort((a,b)=>String(b.createdAt||'').localeCompare(String(a.createdAt||''))).slice(0,8);state.historyError=errors.join(' ');if(!state.selectedId&&state.jobs.length)state.selectedId=state.jobs[0].promptId;const selected=state.jobs.find(item=>item.promptId===state.selectedId);if(selected){if(!state.selected||state.selected.status!==selected.status||active(selected)||!imageFiles(state.selected).length)await loadJob(selected.promptId);else state.selected={...state.selected,...selected,graph:state.selected.graph,prompt:state.selected.prompt};}if(!current())return;paintResults();persist();return !errors.length&&!state.selected?.connectionError;}
+      if(!current())return;state.jobs=(workJobIds===null?all:all.filter(item=>workJobIds.includes(item.promptId))).sort((a,b)=>String(b.createdAt||'').localeCompare(String(a.createdAt||'')));state.otherJobs=workJobIds===null?[]:all.filter(item=>!workJobIds.includes(item.promptId)&&item.status==='complete'&&imageFiles(item).length).sort((a,b)=>String(b.createdAt||'').localeCompare(String(a.createdAt||''))).slice(0,24);state.historyError=errors.join(' ');if(!state.selectedId&&state.jobs.length)state.selectedId=state.jobs[0].promptId;const selected=state.jobs.find(item=>item.promptId===state.selectedId);if(selected){if(!state.selected||state.selected.status!==selected.status||active(selected)||!imageFiles(state.selected).length)await loadJob(selected.promptId);else state.selected={...state.selected,...selected,graph:state.selected.graph,prompt:state.selected.prompt};}if(!current())return;paintResults();persist();return !errors.length&&!state.selected?.connectionError;}
     catch(error){if(current()&&error.name!=='AbortError'){state.historyError=tr('historyError')+' '+error.message;paintResults();}}
     finally{if(own===epoch){polling=false;workSession.paint();}}
   }
