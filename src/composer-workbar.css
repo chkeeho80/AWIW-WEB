@@ -143,3 +143,17 @@ body.composer-page .cv-project-bar > .composer-workbar { flex:1 1 auto; }
   .composer-workbar-tools { gap:0; }
   body.composer-page .composer-work-mode { padding-inline:5px; gap:4px; font-size:11px; }
 }
+
+/* Work options menu and the saved status at the right end of the bar */
+.composer-work-saved { padding:0 8px; color:var(--muted); font-size:12px; white-space:nowrap; }
+.composer-work-saved::before { content:''; display:inline-block; width:6px; height:6px; margin-right:6px; border-radius:50%; background:#5fd18a; vertical-align:1px; }
+.composer-work-saved[data-phase=pending]::before, .composer-work-saved[data-phase=saving]::before { background:#f4c15d; }
+.composer-work-more { position:relative; flex:none; }
+.composer-work-more > summary { display:grid; place-items:center; width:32px; height:32px; border-radius:9px; color:var(--muted); list-style:none; cursor:pointer; transition:color .2s,background .2s; }
+.composer-work-more > summary::-webkit-details-marker { display:none; }
+.composer-work-more > summary::marker { content:''; }
+.composer-work-more > summary:hover, .composer-work-more[open] > summary { color:var(--ink); background:var(--surface-2); }
+.composer-work-more > summary svg { width:18px; height:18px; fill:currentColor; }
+.composer-work-more-menu { position:fixed; z-index:40; display:grid; min-width:190px; padding:6px; border:1px solid var(--line); border-radius:12px; background:var(--surface-3,#232328); box-shadow:0 18px 50px rgba(0,0,0,.45); transform-origin:top right; animation:composer-work-menu-in .18s cubic-bezier(.2,.8,.2,1); }
+@keyframes composer-work-menu-in { from { opacity:0; transform:translateY(-4px) scale(.97); } }
+body.composer-page .composer-workbar .composer-work-more-menu .composer-icon-button { justify-content:flex-start; width:100%; min-width:0; height:34px; padding:0 10px; gap:10px; border-radius:8px; }

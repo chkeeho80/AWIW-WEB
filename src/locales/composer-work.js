@@ -19,3 +19,7 @@ registerMessages('composerWork', {
   en: { pending:'Unsaved changes', retry:'Retry saving', recoveredCopy:'{title} — recovered', recovered:'Both versions are preserved. {count} recovered work(s) are available in Open saved work.', recoveryDetails:'Work save details', saveStatus:'Work save status', mergeLimit:'Both versions are preserved: your drafts in this browser and the other works on the server. There are too many saved works to combine them automatically.' },
   ko: { pending:'저장하지 않은 변경 내용', retry:'다시 저장', recoveredCopy:'{title} — 복구본', recovered:'두 버전을 모두 보존했어요. 저장한 작업 열기에서 복구본 {count}개를 확인할 수 있어요.', recoveryDetails:'작업 저장 안내', saveStatus:'작업 저장 상태', mergeLimit:'현재 초안은 이 브라우저에, 다른 작업은 서버에 보존되어 있어요. 저장한 작업이 너무 많아 자동으로 합칠 수 없어요.' },
 });
+registerMessages('composerWork', {
+  en:{more:'Work options',savedShort:'Saved',pendingShort:'Saving soon',savingShort:'Saving…'},
+  ko:{more:'작업 메뉴',savedShort:'저장됨',pendingShort:'곧 저장',savingShort:'저장 중…'},
+});

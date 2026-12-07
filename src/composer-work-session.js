@@ -171,7 +171,7 @@ export function createComposerWorkSession({kind,storage,store,getSnapshot,applyS
   async function mount(element,{restoreCurrent=false}={}){
     const reveal=explicitOpenPending||restoreCurrent&&!home;unmount();home=!reveal;explicitOpenPending=false;const own=lifecycle,startVersion=stateVersion;root=element;controller=new (root.ownerDocument.defaultView.AbortController)();
     bindComposerRecentThumbnails(root,{signal:controller.signal});
-    root.addEventListener('click',event=>{const button=event.target.closest('[data-work-action]');if(!button||!root.contains(button))return;event.preventDefault();void action(button.dataset.workAction,button.dataset.workId).catch(cause=>{if(own!==lifecycle)return;serverError=cause.message;notify();toast(cause.message,{kind:'error'});});},{signal:controller.signal});
+    root.addEventListener('click',event=>{for(const menu of root.querySelectorAll('details.composer-work-more[open]'))if(!menu.contains(event.target)||event.target.closest('[data-work-action]'))menu.open=false;const button=event.target.closest('[data-work-action]');if(!button||!root.contains(button))return;event.preventDefault();void action(button.dataset.workAction,button.dataset.workId).catch(cause=>{if(own!==lifecycle)return;serverError=cause.message;notify();toast(cause.message,{kind:'error'});});},{signal:controller.signal});
     root.addEventListener('keydown',event=>{
       const tab=event.target.closest('.composer-work-tab-button');if(!tab)return;
       const tabs=[...root.querySelectorAll('.composer-work-tab-button')],index=tabs.indexOf(tab);
@@ -187,6 +187,8 @@ export function createComposerWorkSession({kind,storage,store,getSnapshot,applyS
     root.addEventListener('input',authoring,{signal:controller.signal,capture:true});
     root.addEventListener('change',authoring,{signal:controller.signal,capture:true});
     root.addEventListener('click',authoring,{signal:controller.signal,capture:true});
+    // The bar clips its tabs, so the open menu is placed against the window.
+    root.addEventListener('toggle',event=>{const menu=event.target;if(!menu.matches?.('details.composer-work-more')||!menu.open)return;const box=menu.querySelector('summary').getBoundingClientRect(),list=menu.querySelector('.composer-work-more-menu'),width=root.ownerDocument.documentElement.clientWidth;list.style.top=`${Math.round(box.bottom+6)}px`;list.style.right=`${Math.round(width-box.right)}px`;},{signal:controller.signal,capture:true});
     root.insertAdjacentHTML('beforeend',renderWorkDialogs()+renderRecoveryDialog());
     root.querySelector('[data-work-rename] form').addEventListener('submit',event=>{event.preventDefault();void rename().catch(cause=>{if(own!==lifecycle)return;serverError=cause.message;notify();toast(cause.message,{kind:'error'});});},{signal:controller.signal});
     if(loaded){notify();await applyRequestedEntry(own);return;}
@@ -226,10 +228,16 @@ export function createComposerWorkSession({kind,storage,store,getSnapshot,applyS
     if(root){capture();controller?.abort();root.querySelector('[data-work-picker]')?.remove();root.querySelector('[data-work-rename]')?.remove();root.querySelector('[data-work-recovery]')?.remove();}
     root=null;clearTimeout(timer);if(loaded&&dirty)void flush().catch(()=>{});
   }
-  function renderCurrentTools(){return !home&&current()?renderComposerIconButton({icon:'action-rename',label:workText('rename'),className:'composer-control-bare',disabled:blocked(),attributes:'data-work-action="rename" data-work-current-tool'})
-      +renderComposerIconButton({icon:'copy',label:workText('duplicate'),className:'composer-control-bare',disabled:blocked(),attributes:'data-work-action="duplicate" data-work-current-tool'}):'';}
+  // Rename and duplicate sit in one menu so the bar keeps the tabs in front.
+  function renderCurrentTools(){
+    if(home||!current())return '';
+    const item=(name,icon,label)=>renderComposerIconButton({icon,label,className:'composer-control-bare composer-work-more-item',disabled:blocked(),attributes:`data-work-action="${name}" role="menuitem"`});
+    return `<details class="composer-work-more" data-work-current-tool><summary class="composer-work-more-button" aria-label="${workEscape(workText('more'))}" title="${workEscape(workText('more'))}"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg></summary><div class="composer-work-more-menu" role="menu">${item('rename','action-rename',workText('rename'))}${item('duplicate','copy',workText('duplicate'))}</div></details>`;
+  }
+  function savedText(status=getSaveStatus()){return status.phase==='saved'?workText('savedShort'):status.phase==='pending'?workText('pendingShort'):status.phase==='saving'?workText('savingShort'):'';}
+  function renderSavedText(){const status=getSaveStatus(),text=!home&&current()?savedText(status):'';return `<span class="composer-work-saved" data-work-saved-text data-phase="${status.phase}"${text?'':' hidden'}>${workEscape(text)}</span>`;}
   function render({modesHtml='',toolsHtml='',modesLeading}={}){
-    const tools=renderCurrentTools()+toolsHtml;
+    const tools=renderSavedText()+toolsHtml+renderCurrentTools();
     const tabs=state.openIds.map(key=>state.items.find(item=>item.id===key)).filter(accepts);if(draftWork&&accepts(draftWork))tabs.push(draftWork);
     const markup=renderComposerWorkbar({kind,tabs,activeId:home?'':current()?.id||'',modesHtml,modesLeading,toolsHtml:tools,disabled:blocked()});
     return home?markup.replace('<nav class="composer-work-modes"','<nav class="composer-work-modes" hidden'):markup;
@@ -255,7 +263,8 @@ export function createComposerWorkSession({kind,storage,store,getSnapshot,applyS
       if(tabs&&tabs.innerHTML!==next.innerHTML)patchComposerWorkTabs(tabs,next);
       const tools=bar.querySelector('.composer-workbar-tools'),currentTools=[...tools.querySelectorAll('[data-work-current-tool]')];
       if(home||!current())for(const button of currentTools)button.remove();
-      else if(!currentTools.length)tools.insertAdjacentHTML('afterbegin',renderCurrentTools());
+      else if(!currentTools.length)tools.insertAdjacentHTML('beforeend',renderCurrentTools());
+      const savedSlot=tools.querySelector('[data-work-saved-text]');if(savedSlot){const status=getSaveStatus(),text=!home&&current()?savedText(status):'';if(savedSlot.textContent!==text)savedSlot.textContent=text;savedSlot.hidden=!text;savedSlot.dataset.phase=status.phase;}
       for(const button of bar.querySelectorAll('[data-work-action]')){
         const disabled=blocked()||(['rename','duplicate'].includes(button.dataset.workAction)&&(home||!current()));
         if(button.disabled!==disabled)button.disabled=disabled;
