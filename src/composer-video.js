@@ -53,6 +53,7 @@ import { paintComposerWorkbar, renderSavedWorkRow } from './composer-workbar.js'
 import { describeSavedWork, savedWorkMatches } from './composer-work-summary.js';
 import { bindComposerSplitters, readPanelGeometry } from './composer-regions.js';
 import { libraryHasResult } from './create-library-check.js';
+import { bindStageTilt } from './stage-motion.js';
 
 const STORAGE = 'awiw.composer.video.v1';
 const tr = (key, values) => t(`composerVideo.${key}`, values);
@@ -625,9 +626,16 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
     host.querySelector('.cv-main-stage').insertAdjacentHTML('afterbegin','<div class="sf-wash cv-wash" aria-hidden="true"></div>');
     stageFrame.mount(host.querySelector('.cv-workspace'));
   }
+  // The empty frame stays while a take is being made: it rolls until the video arrives.
+  function filmView(rolling){
+    const corners=['tl','tr','bl','br'].map(corner=>`<i class="cv-film-corner" data-corner="${corner}"></i>`).join('');
+    return `<div class="cv-empty cv-film-empty"><div class="cv-film-wrap"><div class="cv-film-frame" data-cv-film-frame${rolling?' data-rolling="true"':''}><i class="cv-film-light" aria-hidden="true"><b></b><b></b><b></b></i><i class="cv-film-sheen" aria-hidden="true"></i>${corners}<div class="cv-film-copy"><h3>${esc(st(rolling?'filmRolling':'filmTitle'))}</h3><p>${esc(st(rolling?'filmRollingHelp':'filmHelp'))}</p><span class="sr-only cv-empty-label">${tr('result')}</span></div><div class="cv-film-meta" aria-hidden="true"><span class="cv-film-rec" data-cv-film-model></span><span data-cv-film-size></span></div></div></div>${rolling?'':`<div class="cv-film-ideas" role="group" aria-label="${esc(st('filmIdeas'))}">${[1,2,3,4].map(n=>`<button type="button" data-cv-action="film-idea" data-value="${n}">${esc(st('filmIdea'+n))}</button>`).join('')}</div>`}</div>`;
+  }
   let filmModel={name:'',ready:false};
   function paintFilmFrame(){
     const {name,ready}=filmModel,model=host?.querySelector('[data-cv-film-model]');if(!model)return;
+    // the frame comes into focus as the scene is written
+    const frame=host.querySelector('[data-cv-film-frame]'),focus=Math.min(1,String(state.draft.prompt||'').trim().length/90);frame.style.setProperty('--cv-film-focus',focus.toFixed(3));frame.dataset.focused=String(focus>=1);
     const d=state.draft,seconds=Number(host.querySelector('[data-cv-field=duration]')?.value),fps=host.querySelector('[data-cv-field=fps]')?.value||d.fps;
     model.textContent=`${name} · ${st(ready?'filmReady':'filmNotReady')}`;model.dataset.ready=String(ready);
     host.querySelector('[data-cv-film-size]').textContent=[Number(d.width)&&Number(d.height)?`${d.width} × ${d.height}`:'',seconds?`${seconds} s`:'',fps?`${fps} fps`:''].filter(Boolean).join(' · ');
@@ -1116,7 +1124,7 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
     const job = state.selected, file = videoFile(job),downloadFile=(job?.files||[]).find(item=>item.role==='download'&&safeVideoMediaUrl(item.url))||file;
     const deliveryError=job?.delivery?.error,deliveryWarning=job?.delivery?.warning;const displayName=state.previewSource?sourceName(state.previewSource,job?.name):job?sourceName(jobSource(job),job.name):tr('result');
     const referenceUrl=!file&&!job&&state.draft.mode==='image'?safeVideoMediaUrl(state.source?.url):'',referenceKey=referenceUrl?'reference:'+referenceUrl:'';
-    const media = file ? `<video data-cv-duration-key="${esc(mediaDurationKey(file))}" data-asset-media-key="${esc(job.promptId + ':' + file.url)}" src="${esc(file.url)}" controls playsinline preload="metadata" aria-label="${esc(displayName)}"></video>` : referenceUrl ? `<div class="cv-reference-preview"><img data-cv-reference-key="${esc(referenceKey)}" src="${esc(referenceUrl)}" alt="${esc(state.source.name || tr('source'))}"></div>` : !job ? `<div class="cv-empty cv-film-empty"><div class="cv-film-frame" data-cv-film-frame><i class="cv-film-corner" data-corner="tl"></i><i class="cv-film-corner" data-corner="tr"></i><i class="cv-film-corner" data-corner="bl"></i><i class="cv-film-corner" data-corner="br"></i><div class="cv-film-copy"><h3>${esc(st('filmTitle'))}</h3><p>${esc(st('filmHelp'))}</p><span class="sr-only cv-empty-label">${tr('result')}</span></div><div class="cv-film-meta" aria-hidden="true"><span class="cv-film-rec" data-cv-film-model></span><span data-cv-film-size></span></div></div><div class="cv-film-ideas" role="group" aria-label="${esc(st('filmIdeas'))}">${[1,2,3,4].map(n=>`<button type="button" data-cv-action="film-idea" data-value="${n}">${esc(st('filmIdea'+n))}</button>`).join('')}</div></div>` : `<div class="cv-empty">${icon('video')}<h3>${tr(active(job) ? 'waiting' : job.status === 'failed' ? 'failed' : job.status === 'complete' ? 'noFiles' : 'emptyTitle')}</h3><p class="cv-muted">${tr(active(job) ? 'background' : 'emptyHelp')}</p></div>`;
+    const media = file ? `<video data-cv-duration-key="${esc(mediaDurationKey(file))}" data-asset-media-key="${esc(job.promptId + ':' + file.url)}" src="${esc(file.url)}" controls playsinline preload="metadata" aria-label="${esc(displayName)}"></video>` : referenceUrl ? `<div class="cv-reference-preview"><img data-cv-reference-key="${esc(referenceKey)}" src="${esc(referenceUrl)}" alt="${esc(state.source.name || tr('source'))}"></div>` : !job||active(job) ? filmView(Boolean(job)) : `<div class="cv-empty">${icon('video')}<h3>${tr(active(job) ? 'waiting' : job.status === 'failed' ? 'failed' : job.status === 'complete' ? 'noFiles' : 'emptyTitle')}</h3><p class="cv-muted">${tr(active(job) ? 'background' : 'emptyHelp')}</p></div>`;
     const ratio=referenceUrl?mediaRatios.get(referenceKey)||Number(state.source.width)/Number(state.source.height):mediaRatios.get(mediaDurationKey(file))||Number(file?.width)/Number(file?.height)||Number(job?.settings?.width)/Number(job?.settings?.height)||(!file&&!referenceUrl?Number(state.draft.width)/Number(state.draft.height):0);
     const layout = videoMediaLayout({ratio}), downloadLabel = tr('download') + (downloadFile && downloadFile !== file ? ' · ' + (downloadFile.filename || '').split('.').pop().toUpperCase() : '');
     const download = downloadFile ? renderComposerIconLink({icon:'download',label:downloadLabel,href:downloadFile.url,download:downloadFile.filename || 'video.mp4'}).replace('</a>',`<span>${esc(downloadLabel)}</span></a>`) : '';
@@ -1137,8 +1145,10 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
     // Stable media and its stage remain attached while background jobs progress.
     const stage = result.querySelector('.cv-stage'), nextStage = template.querySelector('.cv-stage');
     const media=stage?.querySelector('video,.cv-reference-preview img'),nextMedia=nextStage?.querySelector('video,.cv-reference-preview img');
-    patchAssetWorkspace(result, template, { gridSelector: '.cv-run-list', cardAttribute: 'data-value', preserveSelectors: media&&media.tagName===nextMedia?.tagName&&media.getAttribute('src')===nextMedia.getAttribute('src') ? ['.cv-media-viewport'] : [] });
-    const attachedStage = result.querySelector('.cv-stage'); paintMediaLayout(attachedStage, attachedStage?.style.getPropertyValue('--cv-media-ratio'));
+    // An unchanged empty frame stays attached so a new size eases its shape instead of redrawing it.
+    const film=stage?.querySelector('[data-cv-film-frame]'),nextFilm=nextStage?.querySelector('[data-cv-film-frame]'),keepFilm=Boolean(film&&nextFilm&&film.dataset.rolling===nextFilm.dataset.rolling);
+    patchAssetWorkspace(result, template, { gridSelector: '.cv-run-list', cardAttribute: 'data-value', preserveSelectors: keepFilm||media&&media.tagName===nextMedia?.tagName&&media.getAttribute('src')===nextMedia.getAttribute('src') ? ['.cv-media-viewport'] : [] });
+    const attachedStage = result.querySelector('.cv-stage'); paintMediaLayout(attachedStage, (keepFilm?nextStage:attachedStage)?.style.getPropertyValue('--cv-media-ratio'));
     paintCandidates();paintFilmFrame();
     const generationTime=host.querySelector('[data-cv-result-time]');if(generationTime)generationTime.innerHTML=generationTimeView(state.selected,true);
     const previewName=host.querySelector('[data-cv-preview-name]');previewName.textContent=state.selected?(state.previewSource?sourceName(state.previewSource,state.selected.name):sourceName(jobSource(state.selected),state.selected.name)):'';previewName.title=previewName.textContent;
@@ -1907,7 +1917,7 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
     },{signal});
     host.addEventListener('submit', event => { if (event.target.matches('.cv-form')) { event.preventDefault(); void submit(); } }, { signal });
     host.addEventListener('invalid', event => revealInvalidField(event.target), { signal, capture: true });
-    host.addEventListener('input', event => {const field=event.target;if(field.matches('[data-cv-work-query]')){paintProjectHeader();return;}if(readOnlyProject()||busyProject())return;if(field.matches('[data-cv-trim]')){updateTrim(field,{report:false});return;}if(field.matches('[data-cv-clip-name]')&&timelineClip()){field.setCustomValidity(field.value.trim()?'':tr('clipNameRequired'));if(field.value.trim())renameSource(timelineClip().source,field.value);return;}if(field.matches('[data-cv-scene-name]')&&scene()){scene().name=field.value;persist({userEdit:true});paintClipTools();return;}if(field.matches('[data-cv-project-name]')&&state.project){state.project.name=field.value;persist({userEdit:true});paintProjectHeader();return;}if (field.matches('[data-cv-field]') && field.tagName !== 'SELECT') setField(field); }, { signal });
+    host.addEventListener('input', event => {const field=event.target;if(field.matches('[data-cv-work-query]')){paintProjectHeader();return;}if(readOnlyProject()||busyProject())return;if(field.matches('[data-cv-trim]')){updateTrim(field,{report:false});return;}if(field.matches('[data-cv-clip-name]')&&timelineClip()){field.setCustomValidity(field.value.trim()?'':tr('clipNameRequired'));if(field.value.trim())renameSource(timelineClip().source,field.value);return;}if(field.matches('[data-cv-scene-name]')&&scene()){scene().name=field.value;persist({userEdit:true});paintClipTools();return;}if(field.matches('[data-cv-project-name]')&&state.project){state.project.name=field.value;persist({userEdit:true});paintProjectHeader();return;}if (field.matches('[data-cv-field]') && field.tagName !== 'SELECT') setField(field); if(field.matches('[data-cv-field=prompt]'))paintFilmFrame(); }, { signal });
     host.addEventListener('change', event => {
       const field = event.target;
       if(readOnlyProject()&&!field.matches('[data-cv-project],[data-cv-environment],[data-cv-export]'))return;
@@ -1933,6 +1943,7 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
     host.addEventListener('toggle',event=>{const menu=event.target;if(!menu.matches?.('details.composer-work-more')||!menu.open)return;const box=menu.querySelector('summary').getBoundingClientRect(),list=menu.querySelector('.composer-work-more-menu'),width=host.ownerDocument.documentElement.clientWidth;list.style.top=Math.round(box.bottom+6)+'px';list.style.right=Math.round(width-box.right)+'px';},{signal,capture:true});
     host.addEventListener('click',event=>{for(const menu of host.querySelectorAll('details.composer-work-more[open]'))if(!menu.contains(event.target)||event.target.closest('[data-cv-action]'))menu.open=false;},{signal,capture:true});
     host.addEventListener('click', event => { const control = event.target.closest('[data-cv-action]'); if (control) void action(control.dataset.cvAction, control.dataset.value).catch(showError); }, { signal });
+    bindStageTilt(host,{area:'.cv-film-empty',target:'[data-cv-film-frame]',prefix:'--cv',signal});
     host.querySelector('.cv-rename-dialog').addEventListener('cancel',()=>{renameTarget=null;},{signal});
     host.querySelector('.cv-take-dialog').addEventListener('cancel',event=>{if(removingTake||takeSaving)event.preventDefault();else takeRemoval=null;},{signal});
 

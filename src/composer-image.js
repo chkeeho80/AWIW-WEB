@@ -32,7 +32,7 @@ import './locales/character-edit.js';
 import { createStageFrame, renderStageRecipe, paintStageRecipe, paintStageWash } from './create-stage-frame.js';
 import './locales/create-stage-frame.js';
 import { libraryHasResult } from './create-library-check.js';
-import { isMotionReduced } from './motion.js';
+import { bindStageTilt } from './stage-motion.js';
 
 const STORAGE = 'awiw.composer.image.v1';
 const tr = (key, values) => t('composerImage.' + key, values);
@@ -1027,11 +1027,10 @@ export function createImageComposer({escapeHtml,icon=()=>'',toast=()=>{},navigat
       if(field.dataset.ciField==='recipeId'){applyRecipe(field.value);return;}
       setField(field);if(['output.format','includeRefiner','includeUpscale'].includes(field.dataset.ciField))paintForm();
     },{signal});
-    const calmMotion=()=>isMotionReduced();
-    host.addEventListener('pointermove',event=>{const sheet=event.target.closest?.('[data-ci-sheet-start]')?.querySelector('[data-ci-sheet]');if(!sheet||calmMotion())return;const box=sheet.getBoundingClientRect(),clamp=v=>Math.max(-.6,Math.min(.6,v)),x=clamp((event.clientX-box.left)/box.width-.5),y=clamp((event.clientY-box.top)/box.height-.5);sheet.style.setProperty('--ci-tilt-x',(-y*7).toFixed(2)+'deg');sheet.style.setProperty('--ci-tilt-y',(x*9).toFixed(2)+'deg');sheet.style.setProperty('--ci-sheen-x',((x+.5)*100).toFixed(1)+'%');sheet.style.setProperty('--ci-sheen-y',((y+.5)*100).toFixed(1)+'%');sheet.dataset.lit='true';},{signal,passive:true});
+    bindStageTilt(host,{area:'[data-ci-sheet-start]',target:'[data-ci-sheet]',prefix:'--ci',signal});
     const sheetMood=event=>{const sheet=event.target.closest?.('[data-ci-sheet-start]')?.querySelector('[data-ci-sheet]');if(sheet)sheet.dataset.mood=event.target.closest('[data-ci-mood]')?.dataset.ciMood||'';};
     host.addEventListener('pointerover',sheetMood,{signal});host.addEventListener('focusin',sheetMood,{signal});
-    host.addEventListener('pointerout',event=>{const start=event.target.closest?.('[data-ci-sheet-start]');if(!start||start.contains(event.relatedTarget))return;const sheet=start.querySelector('[data-ci-sheet]');if(!sheet)return;for(const name of ['--ci-tilt-x','--ci-tilt-y','--ci-sheen-x','--ci-sheen-y'])sheet.style.removeProperty(name);delete sheet.dataset.lit;sheet.dataset.mood='';},{signal});
+    host.addEventListener('pointerout',event=>{const start=event.target.closest?.('[data-ci-sheet-start]');if(!start||start.contains(event.relatedTarget))return;const sheet=start.querySelector('[data-ci-sheet]');if(sheet)sheet.dataset.mood='';},{signal});
     host.addEventListener('click',event=>{const tab=event.target.closest('[data-ci-mode]');if(tab){setEditorMode(tab.dataset.ciMode==='edit');return;}const control=event.target.closest('[data-ci-action]');if(!control||control.disabled)return;void action(control.dataset.ciAction,control.dataset.value).catch(error=>{if(error.name!=='AbortError'){state.error=error.message;paintConnection();paintForm();toast(error.message);}});},{signal});
     const own=epoch;mountingWork=true;
     void workSession.mount(host,options).then(async()=>{if(own!==epoch)return;mountingWork=false;state.loading=false;const resumeId=options.restoreCurrent&&!explicitEntry?lastWorkspaceWork.get(workspace):'';if(resumeId&&!pendingEntry&&workSession.getActiveId()!==resumeId)await workSession.openWork(resumeId);if(own!==epoch)return;if(!pendingEntry&&!workSession.hasCurrent())await startWork(editing());if(own!==epoch)return;paintEditorMode();loadPendingEntry();if(pendingImage)void loadPendingImage();if(!checking)void refresh();}).catch(issue=>{if(own!==epoch||issue.name==='AbortError')return;mountingWork=false;state.loading=false;state.error=issue.message;paintConnection();toast(issue.message);});

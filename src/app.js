@@ -26,6 +26,7 @@ import { renderModelLibraryTabs, libraryNavigationLeaves } from './library-navig
 import { createResourceMonitor } from './resource-monitor.js';
 import { createComfyStatus } from './comfy-status.js';
 import { initializeMotionPreference, setMotionReduced, isMotionReduced } from './motion.js';
+import { bindCreateWashCarry } from './stage-motion.js';
 import { createBrowserPreferences } from './browser-preferences.js';
 import { createNotifications } from './notifications.js';
 import { mountShellPresentation } from './shell-presentation.js';
@@ -36,6 +37,7 @@ import { renderIcon as icon, renderNavigationIcon } from './icons.js';
 import { navTile, navTileIds, createNavTiles } from './nav-tiles.js';
 
 initializeMotionPreference();
+bindCreateWashCarry();
 const startupDiagnostics=createStartupDiagnostics({readRoute:()=> '#'+canonicalWorkspaceRoute(location.hash)});
 const browserPreferences=createBrowserPreferences({readTheme:()=>window.awiwTheme.get(),saveTheme:value=>window.awiwTheme.set(value),readLocale:getLocale,saveLocale:setLocale,readMotion:isMotionReduced,saveMotion:setMotionReduced,readUiScale:()=>window.awiwUiScale.get(),saveUiScale:value=>{window.awiwUiScale.set(value);return window.awiwUiScale.snapshot().persisted;}});
 const shellPresentation = new AbortController();
