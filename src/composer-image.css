@@ -239,7 +239,7 @@
   .ci-results { max-width: 620px; }
 }
 @media(max-width:500px) { .ci-context .field { flex-wrap: wrap; } .ci-submit { gap: 8px; } .ci-submit .primary { min-width: 150px; padding-inline: 12px; } }
-@media(prefers-reduced-motion:reduce) { .ci-progress progress::-webkit-progress-value { transition: none; } }
+@media(prefers-reduced-motion:reduce) { :root:not([data-motion="full"]) .ci-progress progress::-webkit-progress-value{ transition: none; } }
 html[data-reduce-motion=true] .ci-progress progress::-webkit-progress-value { transition: none; }
 
 .ci-model-settings { box-sizing: border-box; position: fixed; inset: 0; margin: auto; width: min(800px,calc(var(--awiw-viewport-width,100vw) - 48px)); max-width: none; height: fit-content; max-height: calc(var(--awiw-viewport-height,100dvh) - 48px); padding: 0; overflow: hidden; border: 1px solid var(--border-strong,var(--line)); border-radius: 14px; background: var(--surface); color: var(--ink); }

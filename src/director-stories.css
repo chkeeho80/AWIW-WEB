@@ -152,7 +152,7 @@ body.composer-page #director-stories-content { display:flex; flex-direction:colu
 .ds-st.is-making { background:color-mix(in srgb, var(--ds-accent) 12%, transparent); color:var(--ds-accent); } .ds-st.is-making i { background:var(--ds-accent); animation:ds-blink 1.4s infinite; }
 .ds-st.is-plan { background:color-mix(in srgb, var(--ds-ink) 5%, transparent); color:var(--ds-faint); } .ds-st.is-plan i { background:var(--ds-faint); }
 @keyframes ds-blink { 50% { opacity:.3; } }
-@media (prefers-reduced-motion: reduce) { .ds-st.is-making i { animation:none; } }
+@media (prefers-reduced-motion: reduce) { :root:not([data-motion="full"]) .ds-st.is-making i{ animation:none; } }
 
 /* forms */
 .ds-form { display:flex; flex-direction:column; gap:12px; box-shadow:0 0 0 1.5px color-mix(in srgb, var(--ds-accent) 45%, transparent); }

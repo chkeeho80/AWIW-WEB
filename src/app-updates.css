@@ -31,4 +31,4 @@
 .app-update-track[data-indeterminate="true"]>span { animation:app-update-progress 1.8s ease-in-out infinite alternate; }
 @keyframes app-update-progress { from { transform:translateX(-40%); } to { transform:translateX(230%); } }
 :root[data-motion="reduced"] .app-update-track>span { animation:none; transition:none; }
-@media(prefers-reduced-motion:reduce) { .app-update-track>span { animation:none!important; transition:none!important; } }
+@media(prefers-reduced-motion:reduce) { :root:not([data-motion="full"]) .app-update-track>span{ animation:none!important; transition:none!important; } }

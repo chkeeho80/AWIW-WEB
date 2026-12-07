@@ -1,4 +1,5 @@
 import { registerMessages, t, getLocale } from './i18n.js';
+import { isMotionReduced } from './motion.js';
 
 // Home's first-run conversation. Each step asks one thing, waits for the
 // person, then folds into a quiet line above. Every number shown is read from
@@ -106,7 +107,7 @@ const STEPS=['assets','engine','civitai','ai','picture'];
 const num=value=>Number(value||0).toLocaleString(getLocale()==='ko'?'ko-KR':'en-US');
 class Stop extends Error {}
 
-export function createHomeFirstRun({fetcher=(...args)=>fetch(...args),onDone=()=>{},reducedMotion=()=>globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches}={}){
+export function createHomeFirstRun({fetcher=(...args)=>fetch(...args),onDone=()=>{},reducedMotion=()=>isMotionReduced()}={}){
  let root=null,now=null,past=null,pills=null,stage=null,run=0,poll=null;
  const live={sources:new Set(),progress:[],engine:null,localAi:null,watchEngine:false,watchAi:false,slowTick:0};
  const api=async(path,{method='GET',body}={})=>{

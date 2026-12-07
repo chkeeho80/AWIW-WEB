@@ -211,7 +211,7 @@ body.composer-page :is(.cm-duration,.cm-writing-ai,.cr-ai,.cr-result) { border:0
   body.composer-page :is(.ci-mode-bar,.cv-project-bar) { flex-wrap:wrap; }
 }
 @media(prefers-reduced-motion:reduce) {
-  body.composer-page :is(.ci-mode-tabs,.cv-workspace-switch) > button { transition:none; }
+  :root:not([data-motion="full"]) body.composer-page :is(.ci-mode-tabs,.cv-workspace-switch) > button{ transition:none; }
 }
 :root[data-motion=reduced] body.composer-page :is(.ci-mode-tabs,.cv-workspace-switch) > button { transition:none; }
 @media(max-width:580px) {

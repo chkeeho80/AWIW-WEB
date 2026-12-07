@@ -139,7 +139,7 @@ body.composer-page #film-composer-content { display:flex; flex-direction:column;
 .fc-card[data-tone="running"] { border-color:var(--cf-info); animation:fc-pulse 1.5s ease-in-out infinite; }
 .fc-card.is-selected,.fc-group.is-selected { border-style:solid; border-color:var(--cf-info); box-shadow:0 0 0 2px color-mix(in srgb, var(--cf-info) 45%, transparent); }
 @keyframes fc-pulse { 50% { box-shadow:0 0 0 5px color-mix(in srgb, var(--cf-info) 28%, transparent); } }
-@media (prefers-reduced-motion: reduce) { .fc-card[data-tone="running"] { animation:none; } }
+@media (prefers-reduced-motion: reduce) { :root:not([data-motion="full"]) .fc-card[data-tone="running"]{ animation:none; } }
 .fc-kind { color:var(--muted); font-size:10.5px; white-space:nowrap; }
 .fc-card strong,.fc-group strong { font-size:12.5px; font-weight:650; line-height:1.35; }
 .fc-card p { color:var(--muted); font-size:11.5px; line-height:1.45; }

@@ -442,7 +442,7 @@
 :root[data-motion=reduced] #main .gallery-audio-stage .gas-player { transition:none; }
 :root[data-motion=reduced] #main .gallery-audio-stage .gas-fold::details-content { transition:none; }
 @media (prefers-reduced-motion:reduce) {
-  #main .gallery-audio-stage :is(.gas-top,.gas-player,.gas-words,.gas-reading,.gas-glow,.gas-wave canvas) { animation:none; }
+  :root:not([data-motion="full"]) #main .gallery-audio-stage :is(.gas-top,.gas-player,.gas-words,.gas-reading,.gas-glow,.gas-wave canvas){ animation:none; }
 }
 #main .gallery-audio-stage[data-audio-kind=voice] .gas-text { font-size:22px; line-height:1.55; font-weight:500; letter-spacing:-.005em; }
 #main .gallery-audio-stage .gas-numbers>div:first-child { grid-column:span 2; }
@@ -846,7 +846,7 @@
 :root[data-ui][data-ui-viewport=mobile] body[data-workspace=assets] #main .gallery-quick-shut { display:none; }
 @keyframes gallery-reopen-pop { from { opacity:0; transform:scale(.8); } }
 @media (prefers-reduced-motion:reduce) {
-  :root[data-ui] body[data-workspace=assets] #main :is(.gallery-grid.justified>.gallery-card,.gallery-grid.justified,.gallery-day,.gallery-quick-tint>i,.gallery-quick-frame,.gallery-quick-content,.gallery-quick-reopen) { transition:none !important; animation:none !important; }
+  :root:not([data-motion="full"])[data-ui] body[data-workspace=assets] #main :is(.gallery-grid.justified>.gallery-card,.gallery-grid.justified,.gallery-day,.gallery-quick-tint>i,.gallery-quick-frame,.gallery-quick-content,.gallery-quick-reopen){ transition:none !important; animation:none !important; }
 }
 
 /* No bar under Images and Videos: the cards run to the bottom, and a quiet line at the end says more is coming. */

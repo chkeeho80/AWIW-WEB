@@ -24,5 +24,5 @@
 .voice-speaker-picker .vsp-feedback {margin:0;font-size:11px;line-height:1.5;color:var(--muted);overflow-wrap:anywhere;}
 .voice-speaker-picker .vsp-feedback.is-error {color:var(--danger,var(--ink));}
 @container voice-speakers (max-width:260px) {.voice-speaker-picker .vsp-grid {grid-template-columns:minmax(0,1fr);}}
-@media(prefers-reduced-motion:reduce) {.voice-speaker-picker .vsp-preview.is-preparing::after {animation:none;}}
+@media(prefers-reduced-motion:reduce) {:root:not([data-motion="full"]) .voice-speaker-picker .vsp-preview.is-preparing::after{animation:none;}}
 @keyframes vsp-spin {to {transform:rotate(360deg);}}

@@ -170,4 +170,4 @@
 @keyframes lc-zoom { from { opacity:0; transform:scale(.96); } }
 @media (max-width: 1200px) { .library-canvas .lc-hero-row { flex-direction:column; align-items:flex-start; } .library-canvas .lc-player { max-width:100%; height:420px; } }
 @media (max-width: 900px) { .library-canvas .lc-body { grid-template-columns:1fr; } .library-canvas .lc-side { max-height:260px; } .library-canvas .lc-hero,.library-canvas .lc-content,.library-canvas .lc-jump { padding-inline:18px; } }
-@media (prefers-reduced-motion: reduce) { .library-canvas *,.library-canvas *::before,.library-canvas *::after { animation:none !important; transition:none !important; } .library-canvas .lc-row { opacity:1; } }
+@media (prefers-reduced-motion: reduce) { :root:not([data-motion="full"]) .library-canvas *,:root:not([data-motion="full"]) .library-canvas *::before,:root:not([data-motion="full"]) .library-canvas *::after{ animation:none !important; transition:none !important; } :root:not([data-motion="full"]) .library-canvas .lc-row{ opacity:1; } }

@@ -449,7 +449,7 @@
   .synavique-defaults-fields { padding-inline: 14px; }
   .synavique-defaults-heading { padding-inline: 14px; }
 }
-@media (prefers-reduced-motion: reduce) { .synavique * { scroll-behavior: auto !important; } }
+@media (prefers-reduced-motion: reduce) { :root:not([data-motion="full"]) .synavique *{ scroll-behavior: auto !important; } }
 
 .synavique-interactions { flex: 0 1 auto; min-height: 0; max-height: min(44vh, 420px); overflow: auto; padding: 10px 16px; border-top: 1px solid var(--line, #dce2dc); background: var(--surface-2, #f7f9f7); scrollbar-width: thin; }
 .synavique-interaction { padding: 9px 11px; border: 1px solid var(--line, #dce2dc); border-left: 3px solid var(--accent, #326c59); border-radius: 7px; background: var(--surface, #fff); font-size: 11px; line-height: 1.5; }

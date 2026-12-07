@@ -165,7 +165,7 @@
 .cv-result-settings pre { white-space:pre-wrap; overflow-wrap:anywhere; font-family:inherit; color:var(--muted); line-height:1.7; }
 @media(max-width:1150px) { .cv-columns { grid-template-columns:minmax(310px,.9fr) minmax(330px,1fr); gap:18px; } }
 @media(max-width:850px) { .cv-columns { grid-template-columns:minmax(0,1fr); } .cv-results { position:static; } .cv-toolbar { gap:10px; } .cv-submit { margin-left:auto; } .cv-submit .primary { min-width:150px; } .cv-stage { max-height:none; } }
-@media(prefers-reduced-motion:reduce) { .cv-progress progress::-webkit-progress-value { transition:none; } }
+@media(prefers-reduced-motion:reduce) { :root:not([data-motion="full"]) .cv-progress progress::-webkit-progress-value{ transition:none; } }
 [data-reduce-motion=true] .cv-progress progress::-webkit-progress-value { transition:none; }
 
 /* The project shell stays fixed; media, preview and inspector scroll independently. */

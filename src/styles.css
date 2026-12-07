@@ -367,6 +367,9 @@ dialog::backdrop { background: var(--overlay-scrim, #172118ba); backdrop-filter:
   .preview-dialog-bottom { font-size: 10px; }
 }
 /* AWIW's checkbox takes precedence; system motion is a pre-initialization fallback. */
+:root[data-motion="reduced"] *,
+:root[data-motion="reduced"] *::before,
+:root[data-motion="reduced"] *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
 @media (prefers-reduced-motion: reduce) {
   :root:not([data-motion="full"]) *,
   :root:not([data-motion="full"]) *::before,

@@ -1,3 +1,4 @@
+import { isMotionReduced } from './motion.js';
 // The detail of a song, voice clip or radio episode, drawn as one stage: a wide
 // flowing waveform that is also the playback bar, and under it the words (lyrics,
 // spoken line or script) beside the settings it was made with. No boxes and no
@@ -193,7 +194,7 @@ export function bindAudioStage(root,{signal}={}){
   root.addEventListener('click',event=>{
     const jump=event.target.closest?.('[data-gas-jump]');if(!jump)return;
     const stage=jump.closest('.gallery-audio-stage'),stanza=stage?.querySelector(`[data-gas-section="${jump.dataset.gasJump}"]`);if(!stanza)return;
-    const reduced=document.documentElement.dataset.motion==='reduced'||matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    const reduced=isMotionReduced();
     stanza.scrollIntoView?.({block:'center',behavior:reduced?'auto':'smooth'});
     stanza.classList.remove('is-pointed');void stanza.offsetWidth;stanza.classList.add('is-pointed');
     stanza.addEventListener('animationend',()=>stanza.classList.remove('is-pointed'),{once:true});
