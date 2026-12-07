@@ -228,7 +228,7 @@ export function createGalleryQueries({ db, searchIndex, presenceIndex, isScannin
     }
     if (query.folder !== undefined && query.folder !== 'all') {
       where.push('(i.folder=? OR i.folder LIKE ? ESCAPE \'!\')');
-      const folder = String(query.folder);
+      const folder = String(query.folder).split(/[\\/]/).join(path.sep);
       args.push(folder, folder.replace(/[!%_]/g, character => '!' + character) + path.sep + '%');
     }
     if (query.format && query.format !== 'all') {

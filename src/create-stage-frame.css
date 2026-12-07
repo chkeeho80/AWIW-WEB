@@ -79,6 +79,9 @@
 :root[data-ui=studio][data-ui-viewport=wide] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .ci-run-group.is-other ~ .ci-run:hover { opacity:.85; }
 :root[data-ui=studio][data-ui-viewport=wide] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .ci-run small { display:none; }
 :root[data-ui=studio][data-ui-viewport=wide] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .ci-run-group.is-other { text-transform:none; letter-spacing:0; }
+:root[data-ui=studio][data-ui-viewport=wide] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .ci-run-group.is-other:first-child { margin-top:0; padding-top:0; border-top:0; }
+/* Image keeps a soft colour of its own behind the stage until a result is chosen; then the chosen picture, blurred, covers it. */
+:root[data-ui=studio][data-ui-viewport=wide] #main .ci-workspace[data-image-layout=v2] .sf-wash { background:radial-gradient(44% 60% at 30% 16%,color-mix(in srgb,#ff7aa8 22%,transparent),transparent 72%),radial-gradient(42% 58% at 74% 24%,color-mix(in srgb,#46cfc0 17%,transparent),transparent 72%),var(--background); }
 :root[data-ui=studio][data-ui-viewport=wide] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .ci-run-others { flex:none; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; }
 :root[data-ui=studio][data-ui-viewport=wide] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .ci-run-others .ci-run { border-radius:8px; opacity:.55; }
 :root[data-ui=studio][data-ui-viewport=wide] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .ci-run-others .ci-run:is(:hover,[aria-pressed=true]) { opacity:1; }

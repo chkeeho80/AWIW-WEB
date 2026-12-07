@@ -31,6 +31,7 @@ import { restoreCharacterEditSession, characterEditSaveBinding, characterEditOut
 import './locales/character-edit.js';
 import { createStageFrame, renderStageRecipe, paintStageRecipe, paintStageWash } from './create-stage-frame.js';
 import './locales/create-stage-frame.js';
+import { libraryHasResult } from './create-library-check.js';
 
 const STORAGE = 'awiw.composer.image.v1';
 const tr = (key, values) => t('composerImage.' + key, values);
@@ -581,16 +582,16 @@ export function createImageComposer({escapeHtml,icon=()=>'',toast=()=>{},navigat
   // Takes of this work grouped by when they were made, then recent results of other works.
   function runCard(item,action){const preview=imageFiles(item)[0];return `<button type="button" class="ci-run" data-ci-action="${action}" data-value="${esc(item.promptId)}" aria-label="${esc(item.name||tr('result'))} · ${esc(tr(item.status))}" aria-pressed="${action==='select-job'?!state.peek&&item.promptId===state.selectedId:state.peek?.promptId===item.promptId}">${preview?`<img src="${esc(preview.url)}" alt="" loading="lazy">`:`<span class="ci-run-placeholder">${icon(active(item)?'play':'image')}</span>`}<small>${esc(tr(item.status))}</small></button>`;}
   // The left list is simply the latest results, newest first: this work's and, after them in time order, other works'.
-  // Results from other works are listed only once their file is confirmed to still exist (a deleted file keeps its record).
+  // Results from other works are listed only while their file is still in the Library (a deleted asset keeps its record).
   const otherAlive=new Map();
-  function checkOtherFile(id,url){
-    if(!url||otherAlive.has(id))return;otherAlive.set(id,'checking');
-    fetcher(url,{headers:{Range:'bytes=0-0'}}).then(response=>{response.body?.cancel?.();return response.ok;},()=>false).then(alive=>{otherAlive.set(id,alive);if(host)paintResults();});
+  function checkOtherFile(id,file){
+    if(!file?.url||otherAlive.has(id))return;otherAlive.set(id,'checking');
+    libraryHasResult(fetcher,file).then(alive=>{otherAlive.set(id,alive);if(host)paintResults();});
   }
   function takesColumn(){
     // This work's takes first (newest first), then a few recent results from other works; the rest on request.
     // Shown on every work, an empty one too: then it starts with other works.
-    const mine=state.jobs.slice(0,24);for(const item of state.otherJobs||[])checkOtherFile(item.promptId,imageFiles(item)[0]?.url);
+    const mine=state.jobs.slice(0,24);for(const item of state.otherJobs||[])checkOtherFile(item.promptId,imageFiles(item)[0]);
     const others=(state.otherJobs||[]).filter(item=>otherAlive.get(item.promptId)===true),shown=state.railAll?others:others.slice(0,4);
     return mine.map(item=>runCard(item,'select-job')).join('')+(others.length?`<p class="ci-run-group is-other">${esc(st('otherWorks'))}</p><div class="ci-run-others">${shown.map(item=>runCard(item,'open-recent')).join('')}</div>${others.length>4?`<button type="button" class="ci-run-more" data-ci-action="rail-more" aria-expanded="${Boolean(state.railAll)}">${esc(st(state.railAll?'railLess':'railMore',{count:others.length}))}</button>`:''}`:'');
   }

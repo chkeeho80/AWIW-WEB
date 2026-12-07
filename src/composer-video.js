@@ -52,6 +52,7 @@ import { renderComposerRecentWorks, bindComposerRecentThumbnails } from './compo
 import { paintComposerWorkbar, renderSavedWorkRow } from './composer-workbar.js';
 import { describeSavedWork, savedWorkMatches } from './composer-work-summary.js';
 import { bindComposerSplitters, readPanelGeometry } from './composer-regions.js';
+import { libraryHasResult } from './create-library-check.js';
 
 const STORAGE = 'awiw.composer.video.v1';
 const tr = (key, values) => t(`composerVideo.${key}`, values);
@@ -424,12 +425,12 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
   }
 
   // Left rail, part two: a few recent results from outside this work (newest first), the rest on request.
-  // Results from other works are listed only once their file is confirmed to still exist (a deleted file keeps its job record).
+  // Results from other works are listed only while their file is still in the Library (a deleted asset keeps its job record).
   let railAll=false,othersKey='';const railAlive=new Map();
   function checkRailFile(job){
-    const url=videoFile(job)?.url,id=job.promptId;if(!url||railAlive.has(id))return;
+    const file=videoFile(job),id=job.promptId;if(!file?.url||railAlive.has(id))return;
     railAlive.set(id,'checking');
-    fetcher(url,{headers:{Range:'bytes=0-0'}}).then(response=>{response.body?.cancel?.();return response.ok;},()=>false).then(alive=>{railAlive.set(id,alive);if(host)paintCandidates();});
+    libraryHasResult(fetcher,file).then(alive=>{railAlive.set(id,alive);if(host)paintCandidates();});
   }
   function railWhen(job){
     const made=Date.parse(job.finishedAt||job.createdAt||'');if(!Number.isFinite(made))return '';

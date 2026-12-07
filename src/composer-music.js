@@ -24,6 +24,7 @@ import { renderComposerStart, composerStartText } from './composer-start.js';
 import { createComposerRecentAudio } from './composer-recent-audio.js';
 import { updateComposerRecentPreview } from './composer-recent.js';
 import { createComposerHomePainter } from './composer-home-dom.js';
+import { libraryHasResult } from './create-library-check.js';
 import { restoreMusicDraft, musicRecipeCatalogs, musicRecipeName, musicEngineSnapshot, restoreMusicEngineDrafts, changeMusicEngine, musicGenerationSettings } from './music-engine-drafts.js';
 export { restoreMusicDraft } from './music-engine-drafts.js';
 
@@ -579,14 +580,14 @@ export function createMusicComposer({escapeHtml, icon = () => '', toast = () => 
     return new Date(made).toLocaleDateString(locale,{month:'numeric',day:'numeric'});
   }
   const jobAudio = job => job?.files?.find(item => item?.url && !/\.(json|txt)$/i.test(item.filename || '')) || null;
-  // Results from other works are listed only once their file is confirmed to still exist (a deleted file keeps its job record).
+  // Results from other works are listed only while their file is still in the Library (a deleted asset keeps its job record).
   const fileAlive = new Map();
   const aliveOthers = () => state.otherJobs.filter(job => fileAlive.get(job.promptId) === true);
   function checkOtherFiles() {
     for (const job of state.otherJobs) {
-      const url = jobAudio(job)?.url; if (!url || fileAlive.has(job.promptId)) continue;
+      const file = jobAudio(job); if (!file?.url || fileAlive.has(job.promptId)) continue;
       fileAlive.set(job.promptId, 'checking');
-      fetcher(url, { headers: { Range: 'bytes=0-0' } }).then(response => { response.body?.cancel?.(); return response.ok; }, () => false).then(alive => { fileAlive.set(job.promptId, alive); if (host) paintResults(); });
+      libraryHasResult(fetcher, file).then(alive => { fileAlive.set(job.promptId, alive); if (host) paintResults(); });
     }
   }
   // The chosen song owns the stage: its hook as a title, the sound, sections over the waveform, and a big play button.
