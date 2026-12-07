@@ -5145,7 +5145,7 @@
     },
     {
       "path": "public/app/app.js",
-      "sha256": "cb96e92ffceb50ec1b3b59079ea82b32bae4e9083443b740b111647b2418648f",
+      "sha256": "af062ece929ada1aee0726acce0a57c03507e7514909281e4d31dcaae8fe7c57",
       "size": 962562,
       "text": false
     },
@@ -5594,9 +5594,9 @@
       "text": false
     },
     {
-      "path": "public/app/chunks/composer-image-S7YUZAJ3.js",
-      "sha256": "a61bde0ba7f658fd8cf4779dcee38f7ab91bd4f5ba30457b73e8f33ccb461ec5",
-      "size": 452064,
+      "path": "public/app/chunks/composer-image-GHKCQD6L.js",
+      "sha256": "cbe7b6eb9807be101e026b638403d62967d40840556e95c65140d27c519063e6",
+      "size": 452257,
       "text": false
     },
     {
@@ -5745,7 +5745,7 @@
     },
     {
       "path": "public/app/manifest.json",
-      "sha256": "a5ad16f9abb3bc311b40ae0a734e34bffb0893c2bd250da5716afff404e0e2d3",
+      "sha256": "2fab5aa1795d972a0c03cc40c490abdceb37cae4dad6e4a8712fcd7cb52d95c9",
       "size": 93436,
       "text": false
     },
@@ -10995,8 +10995,8 @@
     },
     {
       "path": "src/composer-image.js",
-      "sha256": "cf1205084d2fd1ed2da6fe883a1014a45dd841ac97a48aeb78c4a77d3a7fba26",
-      "size": 135928,
+      "sha256": "a2f84221d3eca06a8c9d08ad2aaedf27655d8690c44b73f49fd1bca5efe0c427",
+      "size": 136552,
       "text": true
     },
     {

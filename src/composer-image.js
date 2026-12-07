@@ -108,7 +108,7 @@ export function createImageComposer({escapeHtml,icon=()=>'',toast=()=>{},navigat
   const collapsedColumns=Object.fromEntries(['settings','result'].map(name=>[name,saved?.collapsedColumns?.[name]===true]));
   if(collapsedColumns.settings&&collapsedColumns.result)collapsedColumns.result=false;
   const columnFocus=new Map();
-  let host,epoch=0,controller,timer,polling=false,checking=false,liveChecking=false,environmentStamp='',resultHtml='',loraHydrating=false,loraController,layoutObserver,splitters,nextPollAt=0;
+  let host,epoch=0,controller,timer,polling=false,checking=false,liveChecking=false,environmentStamp='',resultHtml='',stageHtml='',loraHydrating=false,loraController,layoutObserver,splitters,nextPollAt=0;
   const recentPreviews=new Map(),recentJobs=new Map();let recentHydration,recentController,recentRetry;
   const executionNoticeMarkup=new WeakMap();
   let pendingImage=saved?.pendingImage||null,pendingNeedsConfirmation=saved?.pendingNeedsConfirmation===true,editorVisible=saved?.editorVisible===true,editorStarted=false,choosingSource=saved?.choosingSource!==false,sourceOpening=false,sourceRevision=0;
@@ -160,7 +160,7 @@ export function createImageComposer({escapeHtml,icon=()=>'',toast=()=>{},navigat
       for(const key of Object.keys(loraLabels))delete loraLabels[key];Object.assign(loraLabels,Object.fromEntries(Object.entries(value.loraLabels||{}).filter(([key,label])=>key.length<1400&&typeof label==='string').slice(-256)));
       loraViewPreference=typeof value.loraAdvanced==='boolean'?value.loraAdvanced:null;for(const key of Object.keys(loraAdvancedByName))delete loraAdvancedByName[key];Object.assign(loraAdvancedByName,Object.fromEntries(Object.entries(value.loraAdvancedByName||{}).filter(([key,advanced])=>key.length<1400&&typeof advanced==='boolean').slice(-256)));const modelPanel=host?.querySelector('[data-ci-model-settings]');if(modelPanel?.open)modelPanel.close();
       for(const name of Object.keys(collapsedColumns))collapsedColumns[name]=value.collapsedColumns?.[name]===true;if(collapsedColumns.settings&&collapsedColumns.result)collapsedColumns.result=false;
-      loraController?.abort();loraController=null;loraHydrating=false;loraAttempted.clear();loraPresentations.clear();columnFocus.clear();resultHtml='';editorVisible=editing();editorStarted=Boolean(retainedSource());choosingSource=!editing()&&!editorStarted&&!retainedAiPending();editSourceError='';
+      loraController?.abort();loraController=null;loraHydrating=false;loraAttempted.clear();loraPresentations.clear();columnFocus.clear();resultHtml='';stageHtml='';editorVisible=editing();editorStarted=Boolean(retainedSource());choosingSource=!editing()&&!editorStarted&&!retainedAiPending();editSourceError='';
       // Filerobot needs the restored edit pane's measured size. Show it before
       // awaiting canvas readiness rather than relying on a later connection poll.
       paintEditorMode();
@@ -604,14 +604,14 @@ export function createImageComposer({escapeHtml,icon=()=>'',toast=()=>{},navigat
   const sheetRatio=s=>{let a=s.w,b=s.h;while(b){[a,b]=[b,a%b];}return `${s.w/a} : ${s.h/a}`;};
   // The sheet's markup carries no size or model, so a size change keeps the same element and paintSheet eases it.
   function startView(){
-    return `<div class="ci-empty ci-start ci-sheet-start" data-ci-sheet-start><div class="ci-sheet-wrap"><div class="ci-sheet" data-ci-sheet><i class="ci-sheet-light" aria-hidden="true"><b></b><b></b><b></b></i><i class="ci-sheet-sheen" aria-hidden="true"></i><div class="ci-sheet-copy"><h3>${esc(st('startTitle'))}</h3><p>${esc(st('sheetHelp'))}</p></div><div class="ci-sheet-meta">${state.catalog?`<button type="button" class="ci-sheet-model" data-sf-open="model" data-ci-sheet-model></button>`:'<span></span>'}<span data-ci-sheet-size></span></div></div><span class="ci-sheet-ratio" data-ci-sheet-ratio aria-hidden="true"></span></div><div class="ci-sheet-ideas" role="group" aria-label="${esc(st('startIdeas'))}">${starterIdeas.map(([key],index)=>`<button type="button" data-ci-action="starter" data-value="${index}" data-ci-mood="${index}">${esc(st(key))}</button>`).join('')}</div></div>`;
+    return `<div class="ci-empty ci-start ci-sheet-start" data-ci-sheet-start><div class="ci-sheet-wrap"><div class="ci-sheet" data-ci-sheet><i class="ci-sheet-light" aria-hidden="true"><b></b><b></b><b></b></i><i class="ci-sheet-sheen" aria-hidden="true"></i><div class="ci-sheet-copy"><h3>${esc(st('startTitle'))}</h3><p>${esc(st('sheetHelp'))}</p></div><div class="ci-sheet-meta"><button type="button" class="ci-sheet-model" data-sf-open="model" data-ci-sheet-model style="visibility:hidden"></button><span data-ci-sheet-size></span></div></div><span class="ci-sheet-ratio" data-ci-sheet-ratio aria-hidden="true"></span></div><div class="ci-sheet-ideas" role="group" aria-label="${esc(st('startIdeas'))}">${starterIdeas.map(([key],index)=>`<button type="button" data-ci-action="starter" data-value="${index}" data-ci-mood="${index}">${esc(st(key))}</button>`).join('')}</div></div>`;
   }
   // Size, model and steps change the sheet in place, so its shape eases to the new ratio instead of jumping.
   function paintSheet(){
     if(!host)return;const s=sheetInfo();
     for(const sheet of host.querySelectorAll('[data-ci-sheet]')){
       sheet.style.setProperty('--ci-sheet-ar',(s.w/s.h).toFixed(4));const start=sheet.closest('[data-ci-sheet-start]');
-      const model=start.querySelector('[data-ci-sheet-model]');if(model){model.textContent=sheetModelText(s);model.dataset.ready=String(s.ready);}
+      const model=start.querySelector('[data-ci-sheet-model]');if(model){model.style.visibility=state.catalog?'':'hidden';model.textContent=state.catalog?sheetModelText(s):'';model.dataset.ready=String(Boolean(state.catalog&&s.ready));}
       start.querySelector('[data-ci-sheet-size]').textContent=sheetSizeText(s);start.querySelector('[data-ci-sheet-ratio]').textContent=sheetRatio(s);
     }
   }
@@ -810,11 +810,15 @@ export function createImageComposer({escapeHtml,icon=()=>'',toast=()=>{},navigat
       currentPreview.dataset.ciPreviewKind=nextPreview.dataset.ciPreviewKind;
       if(currentPreview.querySelector('span').innerHTML!==nextPreview.querySelector('span').innerHTML)currentPreview.querySelector('span').innerHTML=nextPreview.querySelector('span').innerHTML;
     }
+    // The stage is painted after it is drawn (the empty sheet's size, model and light), so the live stage never matches
+    // fresh markup. Keep it whenever its markup is unchanged since the last paint, so updates elsewhere (the other-works
+    // list filling in) do not rebuild it and make it flash.
+    const nextStageHtml=template.querySelector('.ci-stage')?.outerHTML||'',sameStage=Boolean(nextStageHtml)&&nextStageHtml===stageHtml&&Boolean(slot.querySelector('.ci-stage'));stageHtml=nextStageHtml;
     const currentStage=slot.querySelector('.ci-stage'),nextStage=template.querySelector('.ci-stage'),currentImage=currentStage?.querySelector('img'),nextImage=nextStage?.querySelector('img');
     if(currentImage&&nextImage&&currentImage.getAttribute('src')===nextImage.getAttribute('src'))nextStage.style.setProperty('--ci-media-ratio',currentStage.style.getPropertyValue('--ci-media-ratio'));
     // Keep unchanged controls and decoded images connected while progress changes.
     // Replacing the whole pane between pointerdown and pointerup loses the click.
-    patchAssetWorkspace(slot,template,{gridSelector:'.ci-run-list',cardAttribute:'data-value',preserveSelectors:keepPreview?['.ci-stage']:[]});
+    patchAssetWorkspace(slot,template,{gridSelector:'.ci-run-list',cardAttribute:'data-value',preserveSelectors:keepPreview||sameStage?['.ci-stage']:[]});
     if(slot.querySelector('.ci-run-list'))slot.querySelector('.ci-run-list').scrollTop=left;
     paintSheet();paintLayout();
   }
