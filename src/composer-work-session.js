@@ -1,4 +1,4 @@
-import { renderComposerWorkbar, patchComposerWorkTabs, renderWorkDialogs, renderSavedWorkRow, renderSavedWorkControls, workText, workEscape } from './composer-workbar.js';
+import { renderComposerWorkbar, patchComposerWorkTabs, syncComposerWorkPill, renderWorkDialogs, renderSavedWorkRow, renderSavedWorkControls, workText, workEscape } from './composer-workbar.js';
 import { renderComposerIconButton } from './composer-controls.js';
 import { mergeComposerWorks, sameComposerWorkState, composerWorkIsDeleted } from './composer-work-merge.js';
 import { iconPath } from './icons.js';
@@ -237,9 +237,9 @@ export function createComposerWorkSession({kind,storage,store,getSnapshot,applyS
   function savedText(status=getSaveStatus()){return status.phase==='saved'?workText('savedShort'):status.phase==='pending'?workText('pendingShort'):status.phase==='saving'?workText('savingShort'):'';}
   function renderSavedText(){const status=getSaveStatus(),text=!home&&current()?savedText(status):'';return `<span class="composer-work-saved" data-work-saved-text data-phase="${status.phase}"${text?'':' hidden'}>${workEscape(text)}</span>`;}
   function render({modesHtml='',toolsHtml='',modesLeading}={}){
-    const tools=renderSavedText()+toolsHtml+renderCurrentTools();
+    const tools=toolsHtml+renderCurrentTools();
     const tabs=state.openIds.map(key=>state.items.find(item=>item.id===key)).filter(accepts);if(draftWork&&accepts(draftWork))tabs.push(draftWork);
-    const markup=renderComposerWorkbar({kind,tabs,activeId:home?'':current()?.id||'',modesHtml,modesLeading,toolsHtml:tools,disabled:blocked()});
+    const markup=renderComposerWorkbar({kind,tabs,activeId:home?'':current()?.id||'',modesHtml,modesLeading,toolsHtml:tools,statusHtml:renderSavedText(),disabled:blocked()});
     return home?markup.replace('<nav class="composer-work-modes"','<nav class="composer-work-modes" hidden'):markup;
   }
   function getSaveStatus(){
@@ -260,11 +260,11 @@ export function createComposerWorkSession({kind,storage,store,getSnapshot,applyS
       const modes=bar.querySelector('.composer-work-modes');if(modes)modes.hidden=home;
       const parsed=root.ownerDocument.createElement('div');parsed.innerHTML=render();
       const tabs=bar.querySelector('.composer-work-tabs'),next=parsed.querySelector('.composer-work-tabs');
-      if(tabs&&tabs.innerHTML!==next.innerHTML)patchComposerWorkTabs(tabs,next);
+      if(tabs&&tabs.innerHTML!==next.innerHTML)patchComposerWorkTabs(tabs,next);syncComposerWorkPill(bar,parsed);
       const tools=bar.querySelector('.composer-workbar-tools'),currentTools=[...tools.querySelectorAll('[data-work-current-tool]')];
       if(home||!current())for(const button of currentTools)button.remove();
       else if(!currentTools.length)tools.insertAdjacentHTML('beforeend',renderCurrentTools());
-      const savedSlot=tools.querySelector('[data-work-saved-text]');if(savedSlot){const status=getSaveStatus(),text=!home&&current()?savedText(status):'';if(savedSlot.textContent!==text)savedSlot.textContent=text;savedSlot.hidden=!text;savedSlot.dataset.phase=status.phase;}
+      const savedSlot=bar.querySelector('[data-work-saved-text]');if(savedSlot){const status=getSaveStatus(),text=!home&&current()?savedText(status):'';if(savedSlot.textContent!==text)savedSlot.textContent=text;savedSlot.hidden=!text;savedSlot.dataset.phase=status.phase;}
       for(const button of bar.querySelectorAll('[data-work-action]')){
         const disabled=blocked()||(['rename','duplicate'].includes(button.dataset.workAction)&&(home||!current()));
         if(button.disabled!==disabled)button.disabled=disabled;

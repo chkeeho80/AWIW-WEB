@@ -5,27 +5,71 @@ import { renderComposerIconButton } from './composer-controls.js';
 
 export const workText = (key, values) => t('composerWork.' + key, values);
 export const workEscape = value => String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
+// Works saved under another language keep that language's default name; show
+// the default in the current language so the open works read as one list.
+const DEFAULT_TITLES=new Set(['Untitled work','이름 없는 작업']);
+const tabTitle=title=>!title||DEFAULT_TITLES.has(String(title).trim())?workText('untitled'):title;
 const action = (name, icon, label, attributes, disabled) => renderComposerIconButton({icon,label,disabled,className:'composer-control-bare',attributes:attributes || `data-work-action="${name}"`});
 
-export function renderComposerWorkbar({kind='',tabs=[],activeId='',modesHtml='',toolsHtml='',newAttributes='',openAttributes='',tabAttributes,closeAttributes,disabled=false,titleLabel,showNew=true,modesLeading=kind==='voice'}={}) {
+// Create pages show the work as one floating title pill; its menu holds the
+// open works and the New/Open actions. Other workspaces lay the same menu out
+// inline (display:contents), so their row keeps the tab strip.
+export function renderComposerWorkbar({kind='',tabs=[],activeId='',modesHtml='',toolsHtml='',statusHtml='',newAttributes='',openAttributes='',tabAttributes,closeAttributes,disabled=false,titleLabel,showNew=true,modesLeading=kind==='voice'}={}) {
   const modes=modesHtml?`<nav class="composer-work-modes" aria-label="${workEscape(workText('mode'))}">${modesHtml}</nav>`:'';
+  const active=tabs.find(tab=>tab.id===activeId),pillTitle=active?tabTitle(active.title):(titleLabel||workText('works'));
   return `<header class="composer-workbench-toolbar composer-workbar" data-composer-workbar="${workEscape(kind)}">
     ${modesLeading?modes:''}
+    <div class="cwb-work"><button type="button" class="cwb-pill" data-cwb-pill aria-haspopup="menu" aria-expanded="false" title="${workEscape(pillTitle)}"><span class="cwb-pill-title" data-cwb-title>${workEscape(pillTitle)}</span><svg class="cwb-caret" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5 6 7.5 9 4.5"/></svg></button>${statusHtml?`<span class="cwb-status">${statusHtml}</span>`:''}
+    <div class="cwb-menu" data-cwb-menu popover="auto"><p class="cwb-menu-label">${workEscape(titleLabel || workText('works'))}</p>
     <div class="composer-workbar-actions">${showNew?action('new','plus',workText('new'),newAttributes,disabled):''}${action('open','action-open-library',workText('open'),openAttributes,disabled)}</div>
     <div class="composer-work-tabs" role="tablist" aria-label="${workEscape(titleLabel || workText('works'))}">${tabs.map(tab => {
-      const selected=tab.id===activeId, title=tab.title || workText('untitled');
+      const selected=tab.id===activeId, title=tabTitle(tab.title);
       return `<div class="composer-work-tab${selected?' is-active':''}" data-work-tab="${workEscape(tab.id)}"><button type="button" class="composer-work-tab-button" role="tab" aria-selected="${selected}" tabindex="${selected?0:-1}" title="${workEscape(title)}" ${tabAttributes?.(tab.id) || `data-work-action="activate" data-work-id="${workEscape(tab.id)}"`}${disabled?' disabled':''}>${workEscape(title)}</button>${tab.closable===false?'<span class="composer-work-tab-placeholder" aria-hidden="true"></span>':action('close','x',workText('close',{title}),closeAttributes?.(tab.id) || `data-work-action="close" data-work-id="${workEscape(tab.id)}"`,disabled)}</div>`;
-    }).join('')}</div>
+    }).join('')}</div></div></div>
     ${modesLeading?'':modes}<div class="composer-workbar-tools">${toolsHtml}</div>
   </header>`;
+}
+
+// Pages that patch only the tabs still keep the pill's title current.
+export function syncComposerWorkPill(bar,next) {
+  const title=bar?.querySelector('[data-cwb-title]'),fresh=next?.querySelector('[data-cwb-title]');
+  if(!title||!fresh)return;
+  if(title.textContent!==fresh.textContent)title.textContent=fresh.textContent;
+  const pill=title.closest('[data-cwb-pill]');if(pill&&pill.title!==fresh.textContent)pill.title=fresh.textContent;
+}
+
+// One document listener serves every workbar: the pill opens its menu under
+// itself, and choosing a work or an action closes it.
+function placeWorkMenu(pill,menu) {
+  const box=pill.getBoundingClientRect();
+  menu.style.left=Math.round(box.left)+'px';menu.style.top=Math.round(box.bottom+8)+'px';
+}
+if(typeof document!=='undefined'&&!globalThis.__awiwWorkPill){
+  globalThis.__awiwWorkPill=true;
+  document.addEventListener('click',event=>{
+    const pill=event.target.closest?.('[data-cwb-pill]');
+    if(pill){
+      const menu=pill.closest('.cwb-work')?.querySelector('[data-cwb-menu]');if(!menu?.showPopover)return;
+      if(menu.matches(':popover-open')){menu.hidePopover();return;}
+      placeWorkMenu(pill,menu);menu.showPopover();return;
+    }
+    const menu=event.target.closest?.('[data-cwb-menu]');
+    if(menu&&menu.matches(':popover-open')&&event.target.closest('button')&&!event.target.closest('.composer-work-tab .composer-icon-button'))setTimeout(()=>{if(menu.isConnected&&menu.matches(':popover-open'))menu.hidePopover();},0);
+  });
+  document.addEventListener('toggle',event=>{
+    const menu=event.target;if(!menu?.matches?.('[data-cwb-menu]'))return;
+    menu.closest('.cwb-work')?.querySelector('[data-cwb-pill]')?.setAttribute('aria-expanded',String(event.newState==='open'));
+  },true);
 }
 
 // Readiness and save-state paints update the existing controls. Recreating even
 // identical tabs interrupts focus, pointer clicks and decoded icon images.
 function patchWorkbarNode(current,next) {
   if(current.nodeType===3){if(current.nodeValue!==next.nodeValue)current.nodeValue=next.nodeValue;return;}
-  for(const attribute of [...current.attributes])if(!next.hasAttribute(attribute.name))current.removeAttribute(attribute.name);
-  for(const attribute of [...next.attributes])if(current.getAttribute(attribute.name)!==attribute.value)current.setAttribute(attribute.name,attribute.value);
+  // The open menu's position and the pill's expanded state live on the page.
+  const kept=current.matches('[data-cwb-menu]')?'style':current.matches('[data-cwb-pill]')?'aria-expanded':'';
+  for(const attribute of [...current.attributes])if(attribute.name!==kept&&!next.hasAttribute(attribute.name))current.removeAttribute(attribute.name);
+  for(const attribute of [...next.attributes])if(attribute.name!==kept&&current.getAttribute(attribute.name)!==attribute.value)current.setAttribute(attribute.name,attribute.value);
   if(current.matches('.composer-work-tabs')){patchComposerWorkTabs(current,next);return;}
   for(let index=0;index<next.childNodes.length;index++){
     const old=current.childNodes[index],fresh=next.childNodes[index];

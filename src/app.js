@@ -195,7 +195,9 @@ function navLink(c) {
   const name=escapeHtml(categoryName(c));
   const leaves=visibleLeaves(c),last=(c.id==='settings'&&appUpdates.snapshot?.available?leaves.find(leaf=>leaf[0]==='updates'):null)||(c.id==='director'?null:leaves.find(leaf=>leaf[0]===state.lastLeaves[c.id]))||leaves[0];
   const active=c.id===state.category,children=active&&c.leaves.length>1?'<div class="nav-subnavigation"'+(c.id==='settings'?' data-settings-navigation':'')+'>'+sectionNavigation(c)+'</div>':'';
-  return '<div class="nav-group" data-nav-group="'+c.id+'"><a class="nav-item" href="#'+c.id+'/'+last[0]+'" data-category="'+c.id+'" aria-label="'+name+'">'+(navTileIds.includes(c.id)?navTile(c.id):c.id==='home'?icon('grid-2x2'):renderNavigationIcon(c.id))+'<span class="nav-name">'+name+'</span></a>'+children+'</div>';
+  // The collapsed rail shows only icons; its flyout lists a section's pages.
+  const flyout=c.id!=='settings'&&leaves.length>1?'<template class="nav-flyout-source">'+visibleLeaves(c).filter(leaf=>c.id!=='assets'||leaf[0]!=='components').map(leaf=>'<a href="#'+c.id+'/'+leaf[0]+'"'+(active&&leaf[0]===(c.id==='assets'&&state.leaf==='components'?'models':state.leaf)?' aria-current="page"':'')+'>'+escapeHtml(leafName(leaf))+'</a>').join('')+'</template>':'';
+  return '<div class="nav-group" data-nav-group="'+c.id+'"><a class="nav-item" href="#'+c.id+'/'+last[0]+'" data-category="'+c.id+'" aria-label="'+name+'">'+(navTileIds.includes(c.id)?navTile(c.id):c.id==='home'?icon('grid-2x2'):renderNavigationIcon(c.id))+'<span class="nav-name">'+name+'</span></a>'+children+flyout+'</div>';
 }
 function sectionNavigation(category) {
   const activeLeaf=category.id==='assets'&&state.leaf==='components'?'models':state.leaf;
@@ -278,6 +280,8 @@ function renderRoute({restoreCurrent=false}={}) {
   document.body.dataset.workspace=category.id;
   document.body.dataset.workspaceLeaf=leaf[0];
   const modelLibraryRoute=category.id==='assets'&&['models','components'].includes(leaf[0]);
+  // The collapsed rail hides page names; Create's work pill names the page.
+  document.documentElement.style.setProperty('--awiw-page-name',JSON.stringify(String(modelLibraryRoute?t('shell.navModels'):headerTitle||'')));
   $('#breadcrumb').innerHTML = '<strong>'+escapeHtml(modelLibraryRoute?t('shell.navModels'):headerTitle)+'</strong>';
   const modelLibraryHeader=$('#model-library-header-tabs');
   modelLibraryHeader.hidden=!modelLibraryRoute;

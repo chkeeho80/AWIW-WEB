@@ -12,6 +12,31 @@ export function createSidebar({icon,translate}) {
   const tooltip=document.createElement('div');
   tooltip.id='sidebar-tooltip';tooltip.className='sidebar-tooltip';tooltip.role='tooltip';tooltip.hidden=true;
   document.body.append(tooltip);
+  // A section with several pages opens a flyout of them instead of a name tip.
+  const flyout=document.createElement('nav');
+  flyout.className='sidebar-flyout';flyout.hidden=true;
+  document.body.append(flyout);
+  let flyoutGroup=null,flyoutTimer=0;
+  function hideFlyout(){clearTimeout(flyoutTimer);flyout.hidden=true;flyoutGroup=null;}
+  function leaveFlyoutSoon(){clearTimeout(flyoutTimer);flyoutTimer=setTimeout(hideFlyout,160);}
+  function showFlyout(item){
+    const group=item.closest('.nav-group'),source=group?.querySelector('template.nav-flyout-source');
+    if(!source)return false;
+    clearTimeout(flyoutTimer);hideTooltip();
+    if(flyoutGroup!==group){
+      flyoutGroup=group;flyout.setAttribute('aria-label',item.getAttribute('aria-label')||'');
+      const title=document.createElement('p');title.className='sidebar-flyout-title';title.textContent=item.getAttribute('aria-label')||'';
+      flyout.replaceChildren(title,source.content.cloneNode(true));
+    }
+    flyout.hidden=false;
+    const bounds=item.getBoundingClientRect(),scale=window.awiwUiScale?.snapshot()?.scale||1,height=flyout.getBoundingClientRect().height;
+    flyout.style.left=((sidebar.getBoundingClientRect().right+6)/scale)+'px';
+    flyout.style.top=(Math.max(8,Math.min(innerHeight-height-8,bounds.top-6))/scale)+'px';
+    return true;
+  }
+  flyout.addEventListener('pointerenter',()=>clearTimeout(flyoutTimer));
+  flyout.addEventListener('pointerleave',leaveFlyoutSoon);
+  flyout.addEventListener('click',event=>{if(event.target.closest('a'))hideFlyout();});
   const tooltipObserver=new document.defaultView.MutationObserver(()=>{
     if(!tipTarget)return;
     tooltip.textContent=tipTarget.getAttribute('aria-label');
@@ -29,10 +54,12 @@ export function createSidebar({icon,translate}) {
     button.setAttribute('aria-expanded',String(!collapsed));
     button.setAttribute('aria-label',translate(collapsed?'shell.expandSidebar':'shell.collapseSidebar'));
     button.querySelector('span').textContent=translate(collapsed?'shell.expandMenu':'shell.collapseMenu');
-    hideTooltip();
+    hideTooltip();hideFlyout();
   }
   function showTooltip(target) {
     if(sidebarMobileViewport()||!collapsed||!target)return;
+    if(target.matches('.nav-item')&&showFlyout(target))return;
+    if(flyoutGroup)leaveFlyoutSoon();
     hideTooltip();
     tipTarget=target;tooltip.textContent=target.getAttribute('aria-label');tooltip.hidden=false;
     tipTitle=target.getAttribute('title');target.removeAttribute('title');
@@ -52,11 +79,12 @@ export function createSidebar({icon,translate}) {
   });
   sidebar.addEventListener('pointerout',event=>{
     if(tipTarget&&!tipTarget.contains(event.relatedTarget))hideTooltip();
+    if(flyoutGroup&&!flyoutGroup.contains(event.relatedTarget)&&!flyout.contains(event.relatedTarget))leaveFlyoutSoon();
   });
   sidebar.addEventListener('focusin',event=>showTooltip(event.target.closest('.nav-item,.sidebar-toggle,.brand')));
-  sidebar.addEventListener('focusout',hideTooltip);
-  sidebar.addEventListener('scroll',hideTooltip,{passive:true,capture:true});
-  document.addEventListener('keydown',event=>{if(event.key==='Escape')hideTooltip();});
+  sidebar.addEventListener('focusout',()=>{hideTooltip();leaveFlyoutSoon();});
+  sidebar.addEventListener('scroll',()=>{hideTooltip();hideFlyout();},{passive:true,capture:true});
+  document.addEventListener('keydown',event=>{if(event.key==='Escape'){hideTooltip();hideFlyout();}});
   function viewportChanged(){
     const mobile=sidebarMobileViewport();
     // Keep keyboard focus visible when the desktop navigation becomes a drawer.
