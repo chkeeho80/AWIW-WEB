@@ -309,7 +309,19 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
     // (A job whose files the library has not read yet is looked at again next time.)
     const missing=new Set(paths.flatMap((row,at)=>found[at]?[]:[row.path]));for(const row of fresh)if(!row.files.some(file=>missing.has(resolve(output,file))))originsSeen.add(row.promptId);};
   gallery.setOriginWorksProvider?.(()=>canvasAssets.works());
-  gallery.setProductionLinksProvider?.(async options=>{await recordJobOrigins().catch(()=>{});return[...await productionMaterials.links(options),...await canvasAssets.links().catch(()=>[])];});
+  // The library keeps what a production made along the way out of its lists. Asking production for that read the production
+  // database, its jobs and the library catalog again on the first page of every list (0.1-0.4 s, while the server waited),
+  // though nothing had changed. The answer is kept while the production database, the production jobs and the library
+  // catalog stay as they were; a production copy removed outside the app is noticed within a minute. A canvas's own list is
+  // cheap and read every time.
+  let productionMemo=null;
+  const productionFingerprint=async()=>{const file=resolve(dataDir,'director','director.sqlite3'),mark=async name=>{try{const info=await stat(name);return info.size+':'+info.mtimeMs;}catch{return'-';}};
+    return JSON.stringify([await mark(file),await mark(file+'-wal'),gallery.catalogRevision?.()??randomUUID(),(comfy.jobOrigins?.()||[]).length,comfy.productionMaterialJobs?.()||[]]);};
+  gallery.setProductionLinksProvider?.(async options=>{const stage=typeof options?.onStage==='function'?options.onStage:null,timed=async(name,work)=>{const started=performance.now();try{return await work();}finally{stage?.(name,performance.now()-started);}};
+    const fingerprint=await timed('productionFingerprint',productionFingerprint);let owned;
+    if(!options?.force&&productionMemo?.fingerprint===fingerprint&&Date.now()-productionMemo.at<60000){owned=productionMemo.rows;stage?.('productionReusedAnswer',0);}
+    else{await timed('jobOrigins',()=>recordJobOrigins().catch(()=>{}));owned=await timed('materialLinks',()=>productionMaterials.links(options));productionMemo={fingerprint,at:Date.now(),rows:owned};}
+    return[...owned,...await timed('canvasLinks',()=>canvasAssets.links().catch(()=>[]))];});
   comfy.setProductionMaterialContextValidator?.((context,request)=>productionMaterials.validateCreationContext(context,request));
   const imagePostprocessingHdr=await start('imagePostprocessingHdr',createImagePostprocessingHdr,{postprocessing:imagePostprocessing,hdr:comfy.imageHdr,outputDirectory:resolve(managedComfyPaths(resolve(appRoot)).outputDirectory,GENERATION_OUTPUT_FOLDERS.edit),managedOutputRoot:managedComfyPaths(resolve(appRoot)).outputDirectory,indexImageAsset:(filename,options)=>gallery.indexImageAsset(filename,options)});
   executionEnvironments=await start('executionEnvironments',createExecutionEnvironmentManager,{dataDir:resolve(dataDir),adapters:{comfy:createComfyExecutionAdapter({comfy,migration:()=>environmentMigration})}});
