@@ -831,6 +831,14 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
         if(runLease!==undefined)workTicket=await influencerRunLeases.begin(runLease,{method,path:pathname,query:Object.fromEntries(url.searchParams),body:body||{}});
         // Even read-only early returns honor an explicitly supplied run lease.
         if(pathname==='/api/director/mcp/timing'&&method==='GET'){send(request,response,200,directorTimingSnapshot());return;}
+        // Create's side lists ask whether their recent results are still in the Library: one indexed lookup of the
+        // built-in ComfyUI output files. A file outside that folder, or not found, answers false and the page searches.
+        if(pathname==='/api/gallery/results-present'&&method==='GET'){
+          const output=resolve(managedComfyPaths(resolve(appRoot)).outputDirectory),asked=url.searchParams.getAll('f').slice(0,48);
+          const paths=asked.map(file=>{const full=resolve(output,String(file));return full.startsWith(output+sep)?full:null;});
+          const found=paths.some(Boolean)?gallery.assetsAtFiles(paths.filter(Boolean)):[];let at=0;
+          send(request,response,200,{present:paths.map(full=>full?Boolean(found[at++]):false)});return;
+        }
         const workspaceReady=method==='GET'&&/^\/api\/workspaces\/([a-z-]+)\/ready$/.exec(pathname);
         if(workspaceReady){
           const entry=workspaces.get(workspaceReady[1]);

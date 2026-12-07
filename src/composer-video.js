@@ -1869,6 +1869,8 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
     loraPicker.unmount();loraTarget=null;loraHydrating=false;loraAttempted.clear();loraPresentations.clear();
     if(host&&state.project){persist();const local=transientRecord();if(local&&state.dirty&&!noticeBlocked())void materializeTransient(local).catch(()=>{});}clearTimeout(saveTimer);savePromise=null;state.playing=false;
     if (state.submitting) state.uncertain = true;
+    // The left list is drawn again into the next mount's empty slot.
+    othersKey='';
     epoch++; controller?.abort(); clearInterval(timer); host = null; checking = false; polling = false; liveChecking = false; admitting = false; state.submitting = false; state.canceling = false; state.uploading = false;
   }
   function mount(element,{restoreCurrent=false}={}) {

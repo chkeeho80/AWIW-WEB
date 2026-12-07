@@ -91,10 +91,40 @@ body[data-workspace=composer] #main .composer-workbar > .composer-workbar-tools 
 /* Room under the floating row. Stage pages move only what sits in the top-left
    and top-right corners; Prompt and Character, not yet redesigned, step their
    whole page down below the row. */
-:root[data-ui=studio][data-ui-viewport] body[data-workspace=composer] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .ci-run-list { padding-top:42px; }
 /* Transcribe has cards at the top centre, under the mode switch. */
 :root[data-ui=studio][data-ui-viewport] body[data-workspace=composer] #main .cvoice-workspace[data-writing-layout=v2]:has([data-voice-action=mode][data-value=stt][aria-selected=true]) .cvoice-editor-card { margin-top:44px; }
-body[data-workspace=composer] .cv-rail { padding-top:24px; }
-body[data-workspace=composer] .cmo-takelist { margin-top:48px; }
 body[data-workspace=composer] .cmo-result > .cmo-steps { margin-top:48px; }
 :root[data-ui=studio] body[data-workspace=composer] :is(.p-compose, .character-studio.creation-workbench) { box-sizing:border-box; padding-top:64px; }
+
+/* The left list under the pill is one part on every Create page: its label sits
+   72px from the top and 32px in from the content edge, rows are 54px with a 40px
+   preview (picture, or the sound's tile), and "See all" lines up with the label.
+   Images keep their picture grid on the same lines; Motion's list is this work's
+   takes, under its own label. */
+:root[data-ui=studio][data-ui-viewport] body[data-workspace=composer] #main :is(.ci-run-group.is-other, .cv-rail-label, .cm-rail-label, .cvoice-rail-label, .cmo .cmo-takeshead) {
+  display:block; margin:0 0 6px; padding:0 0 0 10px; color:var(--muted); font-size:11px; font-weight:600; line-height:17px; letter-spacing:.02em;
+}
+:root[data-ui=studio][data-ui-viewport] body[data-workspace=composer] #main .cmo .cmo-takeshead > :not(b) { display:none; }
+:root[data-ui=studio][data-ui-viewport] body[data-workspace=composer] #main .cmo .cmo-takeshead b { font-weight:inherit; }
+/* Where each page's list begins, so the label lands at 72px. */
+:root[data-ui=studio][data-ui-viewport] body[data-workspace=composer] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .ci-run-list { padding-top:72px; padding-left:22px; }
+:root[data-ui=studio][data-ui-viewport] body[data-workspace=composer] #main .cv-rail { padding-top:40px; }
+:root[data-ui=studio][data-ui-viewport=wide] body[data-workspace=composer] #main .cm-workspace[data-writing-layout=v2] .cm-listen-card > .cm-history-card { padding-top:0; }
+:root[data-ui=studio][data-ui-viewport=wide] body[data-workspace=composer] #main .cvoice-workspace[data-writing-layout=v2][data-voice-mode=tts] .cvoice-output > .cvoice-history-card.cvoice-panel { padding:72px 14px 24px 22px; }
+:root[data-ui=studio][data-ui-viewport] body[data-workspace=composer] #main .cmo .cmo-takeshead { margin-top:54px; }
+:root[data-ui=studio][data-ui-viewport] body[data-workspace=composer] #main .cmo .cmo-takes { margin-left:-4px; }
+/* Rows. */
+:root[data-ui=studio][data-ui-viewport] body[data-workspace=composer] #main :is(.cv-other, .cm-history-row.is-other, .cvoice-rail-take.is-other, .cmo-take) {
+  box-sizing:border-box; min-height:54px; padding:7px 10px; gap:12px; border-radius:10px;
+}
+:root[data-ui=studio][data-ui-viewport] body[data-workspace=composer] #main :is(.cv-other :is(img, video, .cv-thumb), .cm-history-row.is-other .cm-mark, .cvoice-rail-take.is-other .cvoice-mark, .cmo-take img) {
+  flex:none; width:40px; height:40px; min-width:40px; border-radius:8px; object-fit:cover;
+}
+:root[data-ui=studio][data-ui-viewport] body[data-workspace=composer] #main .ci-run-others { margin-left:10px; gap:6px; }
+:root[data-ui=studio][data-ui-viewport] body[data-workspace=composer] #main :is(.ci-run-more, .cv-rail-more, .cm-rail-more, .cvoice-rail-more) { margin-left:10px; margin-top:8px; padding:0; font-size:12px; }
+/* Video's and Image's stage rules are written for their own pages; match them. */
+:root[data-ui=studio][data-ui-viewport=wide][data-studio-page=video] body[data-workspace=composer] #main .video-studio[data-video-layout=v2]:not([data-video-readonly=true]) .cv-rail-label { margin:0 0 6px; padding-left:10px; color:var(--muted); }
+:root[data-ui=studio][data-ui-viewport=wide][data-studio-page=video] body[data-workspace=composer] #main .video-studio[data-video-layout=v2]:not([data-video-readonly=true]) .cv-other { grid-template-columns:40px minmax(0,1fr); gap:12px; padding:7px 10px; }
+:root[data-ui=studio][data-ui-viewport=wide][data-studio-page=video] body[data-workspace=composer] #main .video-studio[data-video-layout=v2]:not([data-video-readonly=true]) .cv-other :is(img,video,.cv-thumb) { width:40px; height:40px; border-radius:8px; object-fit:cover; }
+:root[data-ui=studio][data-ui-viewport=wide][data-studio-page=video] body[data-workspace=composer] #main .video-studio[data-video-layout=v2]:not([data-video-readonly=true]) .cv-rail-more { margin:8px 0 0 10px; }
+:root[data-ui=studio][data-ui-viewport=wide] body[data-workspace=composer] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .ci-run-more { margin:8px 0 0 10px; }
