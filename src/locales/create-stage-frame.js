@@ -16,8 +16,8 @@ registerMessages('createStage', {
 });
 
 registerMessages('createStage', {
-  en:{peekFrom:'Made in another work',peekTake:'Use these settings',peekClose:'Back'},
-  ko:{peekFrom:'다른 작업에서 만든 결과예요',peekTake:'이 설정 가져오기',peekClose:'돌아가기'}
+  en:{deckSounds:'Start from a sound',peekFrom:'Made in another work',peekTake:'Use these settings',peekClose:'Back'},
+  ko:{deckSounds:'이 소리로 시작',peekFrom:'다른 작업에서 만든 결과예요',peekTake:'이 설정 가져오기',peekClose:'돌아가기'}
 });
 
 registerMessages('createStage', {

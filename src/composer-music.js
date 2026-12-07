@@ -25,6 +25,8 @@ import { createComposerRecentAudio } from './composer-recent-audio.js';
 import { updateComposerRecentPreview } from './composer-recent.js';
 import { createComposerHomePainter } from './composer-home-dom.js';
 import { libraryHasResult } from './create-library-check.js';
+import { bindStageTilt } from './stage-motion.js';
+import { musicStyles, musicStyleName } from './music-writing-materials.js';
 import { restoreMusicDraft, musicRecipeCatalogs, musicRecipeName, musicEngineSnapshot, restoreMusicEngineDrafts, changeMusicEngine, musicGenerationSettings } from './music-engine-drafts.js';
 export { restoreMusicDraft } from './music-engine-drafts.js';
 
@@ -323,8 +325,8 @@ export function createMusicComposer({escapeHtml, icon = () => '', toast = () => 
     warning.textContent = estimate?.capped ? tr('durationCapped',{limit:formatTime(estimate.recommendedSeconds)}) : short ? tr(ace() ? 'durationShortAce' : 'durationShort') : '';
   }
   function currentFace() {
-    // Before the first take the lyrics are the work; afterwards the song is.
-    return faceChoice || (state.jobs.length || state.submitting ? 'listen' : 'lyrics');
+    // An empty work opens on the record and its ways to start; once words are written they are the work until the first take.
+    return faceChoice || (state.jobs.length || state.submitting || !String(state.draft.lyrics || '').trim() ? 'listen' : 'lyrics');
   }
   function paintFace() {
     const form = host?.querySelector('#cm-form'); if (!form) return;
@@ -346,6 +348,7 @@ export function createMusicComposer({escapeHtml, icon = () => '', toast = () => 
     ];
     if (state.durationAuto && chips[1]) chips[1].label += ` · ${st('fromLyrics')}`;
     paintStageRecipe(slot, renderStageRecipe({chips,allLabel:st('allSettings'),esc}));
+    paintDeck();
   }
   function renderWorkbench() {
     const author = renderAuthor();
@@ -599,8 +602,25 @@ export function createMusicComposer({escapeHtml, icon = () => '', toast = () => 
     const marks = sections.map(section => `<span style="left:${(section.start * 100).toFixed(2)}%;width:${((section.end - section.start) * 100).toFixed(2)}%" data-start="${section.start}" data-end="${section.end}" title="${esc(section.name || '')}">${esc(section.name || '♪')}</span>`).join('');
     return `<article class="cm-hero" data-cm-hero data-playing="false"><header class="cm-hero-title"><div><h2>${esc(title)}</h2>${sound ? `<p>${esc(sound.length > 140 ? sound.slice(0, 139) + '…' : sound)}</p>` : ''}</div><p class="cm-hero-meta">${meta}<br>${meta2}</p></header><div class="cm-hero-wave">${marks ? `<div class="cm-sections" title="${esc(st('sectionsEstimate'))}">${marks}</div>` : ''}<div data-cm-result-waveform></div></div><div class="cm-transport"><button type="button" class="cm-play" data-cm-play aria-label="${esc(st('play'))}">${icon('play')}</button><div class="cm-now-line" data-cm-now-line aria-live="off"><b></b><span></span></div></div><strong class="cm-record-name">${esc(file.filename || job.name || tr('record'))}</strong><audio controls preload="metadata" src="${esc(file.url)}" aria-label="${esc(file.filename || tr('result'))}"></audio></article>`;
   }
-  function musicHello() {
-    return `<div class="cm-hello"><h2>${esc(st('songHelloTitle'))}</h2><p>${esc(st('songHelloHelp'))}</p><div class="cm-hello-actions"><button type="button" class="cm-hello-card" data-cm-face-tab="lyrics">${icon('feather')}<b>${esc(st('songHelloLyrics'))}</b><small>${esc(st('songHelloLyricsHelp'))}</small></button><button type="button" class="cm-hello-card" data-cm-action="random-song">${icon('shuffle')}<b>${esc(st('songHelloIdea'))}</b><small>${esc(st('songHelloIdeaHelp'))}</small></button></div></div>`;
+  // The empty song is a record on the stage: it leans toward the pointer, its label takes the colour of the sound under the pointer,
+  // and while a take is made the arm drops and the record spins.
+  const deckSounds = [['synth','#ff9d5c'],['ballad','#7cc7ff'],['rock','#e0607a'],['dream','#b48cff']];
+  function musicDeck(job) {
+    const making = Boolean(job), style = id => musicStyles.find(item => item.id === id);
+    const side = making
+      ? `<h2>${esc(statusText(job))}</h2><p>${esc(tr('background'))}</p>`
+      : `<h2>${esc(st('songHelloTitle'))}</h2><p>${esc(st('songHelloHelp'))}</p><div class="cm-hello-actions"><button type="button" class="cm-hello-card" data-cm-face-tab="lyrics">${icon('feather')}<b>${esc(st('songHelloLyrics'))}</b><small>${esc(st('songHelloLyricsHelp'))}</small></button><button type="button" class="cm-hello-card" data-cm-action="random-song">${icon('shuffle')}<b>${esc(st('songHelloIdea'))}</b><small>${esc(st('songHelloIdeaHelp'))}</small></button></div><div class="cm-deck-sounds" role="group" aria-label="${esc(st('deckSounds'))}">${deckSounds.filter(([id]) => style(id)).map(([id,color]) => `<button type="button" data-cm-action="deck-sound" data-value="${id}" style="--c:${color}" aria-pressed="false">${esc(musicStyleName(style(id)))}</button>`).join('')}</div>`;
+    return `<div class="cm-deck-start" data-cm-deck-start data-spinning="${making}"><div class="cm-deck-wrap"><div class="cm-deck" data-cm-deck><div class="cm-disc" aria-hidden="true"><i class="cm-disc-sheen"></i><i class="cm-disc-light"></i></div><div class="cm-disc-label" aria-hidden="true"><span data-cm-deck-model></span></div><svg class="cm-arm" viewBox="0 0 120 330" aria-hidden="true"><circle cx="92" cy="30" r="20" fill="#1e1e22"/><circle cx="92" cy="30" r="9" fill="#3a3a40"/><path d="M92 30 L96 210 Q97 250 70 280" stroke="#55555d" stroke-width="5" stroke-linecap="round" fill="none"/><rect x="52" y="272" width="26" height="40" rx="5" transform="rotate(30 65 292)" fill="#3c3c44"/></svg></div></div><div class="cm-deck-side">${side}<p class="cm-deck-meta" aria-hidden="true"><span data-cm-deck-ready></span><span data-cm-deck-length></span></p></div></div>`;
+  }
+  function paintDeck() {
+    const deck = host?.querySelector('[data-cm-deck-start]'); if (!deck) return;
+    const name = musicRecipeName(state.draft.recipeId), ready = Boolean(recipe()?.ready), seconds = Number(state.draft.maxDuration);
+    deck.querySelector('[data-cm-deck-model]').textContent = name;
+    const status = deck.querySelector('[data-cm-deck-ready]'); status.textContent = `${name} · ${st(ready ? 'filmReady' : 'filmNotReady')}`; status.dataset.ready = String(ready);
+    deck.querySelector('[data-cm-deck-length]').textContent = Number.isFinite(seconds) && seconds > 0 ? st('upTo',{time:`${Math.floor(Math.round(seconds) / 60)}:${String(Math.round(seconds) % 60).padStart(2,'0')}`}) : '';
+    const chosen = deckSounds.find(([id]) => id === state.sound.preset);
+    const record = deck.querySelector('[data-cm-deck]'); if (chosen) record.style.setProperty('--cm-deck-c', chosen[1]); else record.style.removeProperty('--cm-deck-c');
+    for (const button of deck.querySelectorAll('[data-cm-action=deck-sound]')) { button.setAttribute('aria-pressed', String(button.dataset.value === state.sound.preset)); button.disabled = state.styleLocked; }
   }
   function paintNowLine() {
     const hero = host?.querySelector('[data-cm-hero]'); if (!hero) return;
@@ -624,8 +644,8 @@ export function createMusicComposer({escapeHtml, icon = () => '', toast = () => 
     // Polling never replaces an existing audio element: playback and its controls remain live.
     if (nextMediaKey !== mediaKey) {
       const preview = host.querySelector('[data-cm-preview]');
-      preview.innerHTML = (peekFile ? `<div class="cm-peek-bar" role="status"><span>${esc(st('peekFrom'))}</span><button type="button" class="button primary" data-cm-action="peek-take">${esc(st('peekTake'))}</button><button type="button" class="button" data-cm-action="peek-close">${esc(st('peekClose'))}</button></div>` : '') + (file ? musicHero(job, file, {peek:Boolean(peekFile)}) : job ? `<div class="cm-empty${active(job) ? ' is-making' : ''}">${musicMark(job.promptId)}<strong>${esc(statusText(job))}</strong><p>${esc(active(job) ? tr('background') : tr('noFiles'))}</p></div>` : musicHello());
-      host.querySelector('[data-cm-playback-error]').textContent = ''; mediaKey = nextMediaKey;
+      preview.innerHTML = (peekFile ? `<div class="cm-peek-bar" role="status"><span>${esc(st('peekFrom'))}</span><button type="button" class="button primary" data-cm-action="peek-take">${esc(st('peekTake'))}</button><button type="button" class="button" data-cm-action="peek-close">${esc(st('peekClose'))}</button></div>` : '') + (file ? musicHero(job, file, {peek:Boolean(peekFile)}) : job && active(job) && !peekFile ? musicDeck(job) : job ? `<div class="cm-empty${active(job) ? ' is-making' : ''}">${musicMark(job.promptId)}<strong>${esc(statusText(job))}</strong><p>${esc(active(job) ? tr('background') : tr('noFiles'))}</p></div>` : musicDeck(null));
+      host.querySelector('[data-cm-playback-error]').textContent = ''; mediaKey = nextMediaKey; paintDeck();
     }
     host.querySelector('[data-cm-result-status]').textContent = job ? `${statusText(job)}${job.settings ? ` · ${musicRecipeName(job.settings.recipeId)}` : ''}` : '';
     const count=host.querySelector('[data-cm-version-count]');if(count)count.textContent=state.jobs.length?tr('takeCount',{count:state.jobs.length}):'';
@@ -737,6 +757,8 @@ export function createMusicComposer({escapeHtml, icon = () => '', toast = () => 
     } finally { if (own === epoch) { state.submitting = false;persist(); paintToolbar(); } }
   }
   async function action(name, value) {
+    // a sound under the record sets the musical style, as the style picker does
+    if (name === 'deck-sound') { if (state.styleLocked || !musicStyles.some(item => item.id === value)) return; state.sound.preset = value; for (const key of Object.keys(musicSoundChoices)) if (!state.sound.locks[key]) state.sound[key] = 'preset'; state.draft.style = buildMusicStyle(state.sound); persist(); syncDraft(); paintDeck(); return; }
     if (!hasWork()) return;
     if(name==='browse-output'){
       const output=outputFolderDetails();if(!output.canBrowse)return;
@@ -808,6 +830,9 @@ export function createMusicComposer({escapeHtml, icon = () => '', toast = () => 
     refreshMusicWorkbench=mountWorkbenchInteractions(host,signal);
     host.addEventListener('invalid', event => { revealField(event.target,false); }, {signal,capture:true});
     host.addEventListener('submit', event => { if (event.target.matches('#cm-form')) { event.preventDefault(); void submit(); } }, {signal});
+    bindStageTilt(host, {area:'[data-cm-deck-start]', target:'[data-cm-deck]', prefix:'--cm', signal});
+    host.addEventListener('pointerover', event => { const sound = event.target.closest?.('[data-cm-action=deck-sound]'); if (sound) host.querySelector('[data-cm-deck]')?.style.setProperty('--cm-hover-c', sound.style.getPropertyValue('--c')); }, {signal});
+    host.addEventListener('pointerout', event => { const sound = event.target.closest?.('[data-cm-action=deck-sound]'); if (sound && !sound.contains(event.relatedTarget)) host.querySelector('[data-cm-deck]')?.style.removeProperty('--cm-hover-c'); }, {signal});
     host.addEventListener('input', event => { if(event.target.matches('[data-cm-source-query]')){state.pickerQuery=event.target.value;clearTimeout(pickerTimer);pickerTimer=setTimeout(()=>loadSourcePicker(),250);}else if (event.target.matches('[data-cm-field],[data-cm-material]') && event.target.tagName !== 'SELECT') setField(event.target); }, {signal});
     host.addEventListener('change', event => {
       if (!hasWork()) return;
