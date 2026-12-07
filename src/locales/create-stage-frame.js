@@ -11,6 +11,11 @@ registerMessages('createStage', {
 });
 
 registerMessages('createStage', {
+  en:{filmTitle:'What shall we film?',filmHelp:'Describe the scene below, or add a starting image',filmReady:'Ready',filmNotReady:'Needs setup',filmIdeas:'Starting ideas',filmIdea1:'Slow push-in portrait',filmIdea1Text:'A man in his thirties sits by a rainy cafe window at dusk, warm lamp light on his face; the camera slowly pushes in as he looks up.',filmIdea2:'Night street, tracking shot',filmIdea2Text:'A man in a dark coat walks down a wet neon street at night; the camera follows from behind at walking pace, reflections ripple on the ground.',filmIdea3:'Seaside town, drifting wide',filmIdea3Text:'A quiet seaside town at golden hour, white houses above the harbour; the camera drifts slowly sideways in a wide shot, soft film grain.',filmIdea4:'Product orbit',filmIdea4Text:'A ceramic coffee cup on a worn wooden table in morning window light; the camera orbits half a turn around it, steam rising.'},
+  ko:{filmTitle:'무엇을 찍을까요?',filmHelp:'아래에 장면을 적거나 시작 이미지를 넣어 보세요',filmReady:'준비됨',filmNotReady:'설정 필요',filmIdeas:'시작 아이디어',filmIdea1:'천천히 다가가는 인물',filmIdea1Text:'해 질 무렵 비 오는 카페 창가에 30대 남자가 앉아 있고 따뜻한 조명이 얼굴을 비춘다. 그가 고개를 드는 동안 카메라가 천천히 다가간다.',filmIdea2:'밤거리, 따라가는 카메라',filmIdea2Text:'어두운 코트를 입은 남자가 비에 젖은 네온 거리를 걷는다. 카메라가 걷는 속도로 뒤에서 따라가고 바닥에 반사광이 일렁인다.',filmIdea3:'바닷가 마을, 흐르는 와이드',filmIdea3Text:'황금빛 시간의 조용한 바닷가 마을, 항구 위로 흰 집들이 있다. 카메라가 넓은 화면으로 천천히 옆으로 흐르고 부드러운 필름 질감이 있다.',filmIdea4:'제품 한 바퀴',filmIdea4Text:'아침 창빛이 드는 낡은 나무 테이블 위 도자기 커피잔에서 김이 오른다. 카메라가 잔 주위를 반 바퀴 돈다.'}
+});
+
+registerMessages('createStage', {
   en:{peekFrom:'Made in another work',peekTake:'Use these settings',peekClose:'Back'},
   ko:{peekFrom:'다른 작업에서 만든 결과예요',peekTake:'이 설정 가져오기',peekClose:'돌아가기'}
 });

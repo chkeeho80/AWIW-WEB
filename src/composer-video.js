@@ -625,10 +625,18 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
     host.querySelector('.cv-main-stage').insertAdjacentHTML('afterbegin','<div class="sf-wash cv-wash" aria-hidden="true"></div>');
     stageFrame.mount(host.querySelector('.cv-workspace'));
   }
+  let filmModel={name:'',ready:false};
+  function paintFilmFrame(){
+    const {name,ready}=filmModel,model=host?.querySelector('[data-cv-film-model]');if(!model)return;
+    const d=state.draft,seconds=Number(host.querySelector('[data-cv-field=duration]')?.value),fps=host.querySelector('[data-cv-field=fps]')?.value||d.fps;
+    model.textContent=`${name} · ${st(ready?'filmReady':'filmNotReady')}`;model.dataset.ready=String(ready);
+    host.querySelector('[data-cv-film-size]').textContent=[Number(d.width)&&Number(d.height)?`${d.width} × ${d.height}`:'',seconds?`${seconds} s`:'',fps?`${fps} fps`:''].filter(Boolean).join(' · ');
+  }
   function paintStageRecipeChips(){
     const slot=host?.querySelector('[data-sf-recipe-slot]');if(!slot)return;
     const d=state.draft,model=host.querySelector('[data-cv-field=recipeId]'),name=model?.selectedOptions?.[0]?.textContent?.split(' · ')[0]||d.recipeId||st('noModel'),ready=host.querySelector('.cv-model-ready')?.dataset.ready==='true';
     const mode=tr(d.mode==='reference'?'referenceVideo':d.mode==='image'?'i2v':'t2v');
+    filmModel={name,ready};paintFilmFrame();
     const chips=[
       {section:'model',value:name,dot:ready?'#b48cff':'#8a8a92',strong:true},
       {section:'model',label:mode},
@@ -1108,7 +1116,7 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
     const job = state.selected, file = videoFile(job),downloadFile=(job?.files||[]).find(item=>item.role==='download'&&safeVideoMediaUrl(item.url))||file;
     const deliveryError=job?.delivery?.error,deliveryWarning=job?.delivery?.warning;const displayName=state.previewSource?sourceName(state.previewSource,job?.name):job?sourceName(jobSource(job),job.name):tr('result');
     const referenceUrl=!file&&!job&&state.draft.mode==='image'?safeVideoMediaUrl(state.source?.url):'',referenceKey=referenceUrl?'reference:'+referenceUrl:'';
-    const media = file ? `<video data-cv-duration-key="${esc(mediaDurationKey(file))}" data-asset-media-key="${esc(job.promptId + ':' + file.url)}" src="${esc(file.url)}" controls playsinline preload="metadata" aria-label="${esc(displayName)}"></video>` : referenceUrl ? `<div class="cv-reference-preview"><img data-cv-reference-key="${esc(referenceKey)}" src="${esc(referenceUrl)}" alt="${esc(state.source.name || tr('source'))}"></div>` : !job ? `<div class="cv-empty">${icon('video')}<span class="cv-empty-label">${tr('result')}</span></div>` : `<div class="cv-empty">${icon('video')}<h3>${tr(active(job) ? 'waiting' : job.status === 'failed' ? 'failed' : job.status === 'complete' ? 'noFiles' : 'emptyTitle')}</h3><p class="cv-muted">${tr(active(job) ? 'background' : 'emptyHelp')}</p></div>`;
+    const media = file ? `<video data-cv-duration-key="${esc(mediaDurationKey(file))}" data-asset-media-key="${esc(job.promptId + ':' + file.url)}" src="${esc(file.url)}" controls playsinline preload="metadata" aria-label="${esc(displayName)}"></video>` : referenceUrl ? `<div class="cv-reference-preview"><img data-cv-reference-key="${esc(referenceKey)}" src="${esc(referenceUrl)}" alt="${esc(state.source.name || tr('source'))}"></div>` : !job ? `<div class="cv-empty cv-film-empty"><div class="cv-film-frame" data-cv-film-frame><i class="cv-film-corner" data-corner="tl"></i><i class="cv-film-corner" data-corner="tr"></i><i class="cv-film-corner" data-corner="bl"></i><i class="cv-film-corner" data-corner="br"></i><div class="cv-film-copy"><h3>${esc(st('filmTitle'))}</h3><p>${esc(st('filmHelp'))}</p><span class="sr-only cv-empty-label">${tr('result')}</span></div><div class="cv-film-meta" aria-hidden="true"><span class="cv-film-rec" data-cv-film-model></span><span data-cv-film-size></span></div></div><div class="cv-film-ideas" role="group" aria-label="${esc(st('filmIdeas'))}">${[1,2,3,4].map(n=>`<button type="button" data-cv-action="film-idea" data-value="${n}">${esc(st('filmIdea'+n))}</button>`).join('')}</div></div>` : `<div class="cv-empty">${icon('video')}<h3>${tr(active(job) ? 'waiting' : job.status === 'failed' ? 'failed' : job.status === 'complete' ? 'noFiles' : 'emptyTitle')}</h3><p class="cv-muted">${tr(active(job) ? 'background' : 'emptyHelp')}</p></div>`;
     const ratio=referenceUrl?mediaRatios.get(referenceKey)||Number(state.source.width)/Number(state.source.height):mediaRatios.get(mediaDurationKey(file))||Number(file?.width)/Number(file?.height)||Number(job?.settings?.width)/Number(job?.settings?.height)||(!file&&!referenceUrl?Number(state.draft.width)/Number(state.draft.height):0);
     const layout = videoMediaLayout({ratio}), downloadLabel = tr('download') + (downloadFile && downloadFile !== file ? ' · ' + (downloadFile.filename || '').split('.').pop().toUpperCase() : '');
     const download = downloadFile ? renderComposerIconLink({icon:'download',label:downloadLabel,href:downloadFile.url,download:downloadFile.filename || 'video.mp4'}).replace('</a>',`<span>${esc(downloadLabel)}</span></a>`) : '';
@@ -1131,7 +1139,7 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
     const media=stage?.querySelector('video,.cv-reference-preview img'),nextMedia=nextStage?.querySelector('video,.cv-reference-preview img');
     patchAssetWorkspace(result, template, { gridSelector: '.cv-run-list', cardAttribute: 'data-value', preserveSelectors: media&&media.tagName===nextMedia?.tagName&&media.getAttribute('src')===nextMedia.getAttribute('src') ? ['.cv-media-viewport'] : [] });
     const attachedStage = result.querySelector('.cv-stage'); paintMediaLayout(attachedStage, attachedStage?.style.getPropertyValue('--cv-media-ratio'));
-    paintCandidates();
+    paintCandidates();paintFilmFrame();
     const generationTime=host.querySelector('[data-cv-result-time]');if(generationTime)generationTime.innerHTML=generationTimeView(state.selected,true);
     const previewName=host.querySelector('[data-cv-preview-name]');previewName.textContent=state.selected?(state.previewSource?sourceName(state.previewSource,state.selected.name):sourceName(jobSource(state.selected),state.selected.name)):'';previewName.title=previewName.textContent;
     const player=host.querySelector('.cv-stage video');if(player)player.setAttribute('aria-label',previewName.textContent||tr('result'));
@@ -1823,6 +1831,12 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
       persist({userEdit:true}); paintForm(); return;
     }
     if(name==='rail-more'){railAll=!railAll;paintCandidates();return;}
+    // starting ideas write a full scene into the prompt
+    if(name==='film-idea'){
+      if(readOnlyProject()||noticeBlocked()||!state.project||state.loading||pendingImage||busyProject()||state.conflict||state.submitting||state.uploading||videoAI.busy())return;
+      const text=st('filmIdea'+value+'Text'),field=host.querySelector('[data-cv-field=prompt]');state.draft.prompt=text;if(field){field.value=text;field.focus();}
+      persist({userEdit:true});paintClipTools();paintToolbar();return;
+    }
     if(name==='select-job'){const job=findJob(value);if(job)previewCandidate(job);else{previewChoice++;state.clipId='';state.previewSource=null;state.playing=false;state.previewOnly=true;state.selectedId=value;state.selected=null;}await loadJob(value);return;}
     if (name === 'reuse' && state.selected?.settings) {if(busyProject())return;const selected=state.selected,settings=clone(selected.settings),owner=jobEnvironment(selected),selectedId=state.selectedId,projectId=state.project?.id,sceneId=state.sceneId;const current=()=>host&&own===epoch&&projectId===state.project?.id&&sceneId===state.sceneId&&selectedId===state.selectedId;if(isH3(settings)){noticeTransition=true;paintToolbar();try{if(!await checkNotice({isCurrent:current})||!current())return;}finally{if(own===epoch){noticeTransition=false;paintForm();}}}if(owner!==state.environmentId){pendingSettings={environmentId:owner,settings,name:selected.name||tr('untitledVideo')};await openPendingSettings();return;}state.draft = restoreDraft(settings); state.random = false; state.source = null; state.sourceError = ''; state.lastSource=null;state.lastSourceError='';state.guideSource=null;state.guideSourceError='';persist(); await restoreSource(); paintForm(); return; }
     if (name === 'workflow' && state.selected) { const job = state.selected; return openWorkflow({ name: job.name || 'Video', environmentId: jobEnvironment(job), workflow: job.graph || job.prompt, format: job.graph ? 'comfy-ui' : 'comfy-api' }); }
