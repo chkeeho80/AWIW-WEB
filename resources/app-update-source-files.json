@@ -5145,7 +5145,7 @@
     },
     {
       "path": "public/app/app.js",
-      "sha256": "511d1b8165835516c04c616640b9b5f20ed3ebc956e65ea6c92f3c87cced3609",
+      "sha256": "bb83828a6ccfd5f526d0f8920c60542e5415d74f031f5f942801acfa32a64998",
       "size": 963367,
       "text": false
     },
@@ -5600,9 +5600,9 @@
       "text": false
     },
     {
-      "path": "public/app/chunks/composer-music-NDRHS5KL.js",
-      "sha256": "636102a4b8139e460172b86dab232ac3d18f90ff204c0ed9d81bc507d425e51e",
-      "size": 113247,
+      "path": "public/app/chunks/composer-music-JNFPULWF.js",
+      "sha256": "a57a84a367d9c855990a219b47e8ae8b480d851895453faa28fd90d88cae70dc",
+      "size": 113791,
       "text": false
     },
     {
@@ -5739,7 +5739,7 @@
     },
     {
       "path": "public/app/manifest.json",
-      "sha256": "ad950d9a54e71f6dfe5ca0ddb7dd2c5ebc3b7496f8a2531a7ef6315bfc6d5ff3",
+      "sha256": "28e936c2f1bc64f637b5f810bdaf92dfff25817a3310069c75826e2b537d5382",
       "size": 92993,
       "text": false
     },
@@ -11403,8 +11403,8 @@
     },
     {
       "path": "src/create-stage-frame.css",
-      "sha256": "6387b2ee424ecc10b3686d7e209d3f31bd3edd56bceedb575e027a7126d9b115",
-      "size": 109589,
+      "sha256": "420a0bb98e0c30efcdddd8b6e8874ded91ac40f4789e63b6c9b49e48481a391f",
+      "size": 119142,
       "text": true
     },
     {
@@ -12657,8 +12657,8 @@
     },
     {
       "path": "src/music-writing-ai.js",
-      "sha256": "0b6240b1aa3f23e28cdaba52b86059353f2ab2b3bebbfe8552d2240ab1948853",
-      "size": 20941,
+      "sha256": "52faacd79a792d8299b0432283a6382f9148ac0475a063eb0b38420463e46fec",
+      "size": 21638,
       "text": true
     },
     {
