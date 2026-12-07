@@ -115,5 +115,7 @@ export function createVoiceSpeakerPicker({fetcher=(...args)=>fetch(...args),onSe
   function unmount(){
     if(externalSignal&&externalAbort)externalSignal.removeEventListener('abort',externalAbort);externalSignal=externalAbort=null;events?.abort();events=null;stop();audio?.remove();audio=null;host=null;grid=feedback=filters=null;rows.clear();
   }
-  return {mount,update,unmount,isBusy:()=>Boolean(activeKey)};
+  const voiceOf=key=>key&&key.startsWith(keyFor(state.modelId,''))?key.slice(keyFor(state.modelId,'').length):'';
+  // The stage's voice cards audition through the same cached samples and player.
+  return {mount,update,unmount,isBusy:()=>Boolean(activeKey),preview:id=>previewVoice(id),status:()=>({preparing:voiceOf(activeKey),playing:voiceOf(playingKey),supported:supported.has(state.modelId),ready:state.ready})};
 }

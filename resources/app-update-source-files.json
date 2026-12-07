@@ -5145,7 +5145,7 @@
     },
     {
       "path": "public/app/app.js",
-      "sha256": "a514cfe635d30b6d642e5339a15ac913d9e39bc523459a5233f37e054cdbb212",
+      "sha256": "c3679fc6a1d31d5cfbb981452306fd735ac46baff8e047e167834f60aea70539",
       "size": 963367,
       "text": false
     },
@@ -5618,9 +5618,9 @@
       "text": false
     },
     {
-      "path": "public/app/chunks/composer-voice-DK2BI6RQ.js",
-      "sha256": "fbebc992c0e25f45e32f338601aaedff1a5e45b38e96c49e76085cc0c1d3159e",
-      "size": 111364,
+      "path": "public/app/chunks/composer-voice-3CZEUT6C.js",
+      "sha256": "b02b5135c654a8f479046bbafbbd8cd39a1d10027cc35cec866bdc5c274da1e3",
+      "size": 124911,
       "text": false
     },
     {
@@ -5739,8 +5739,8 @@
     },
     {
       "path": "public/app/manifest.json",
-      "sha256": "7a84c077b2fa7abf8d07c0bae8d214e638e07991be23756193a281852c67ab1a",
-      "size": 92853,
+      "sha256": "507da85f4015833981bd0a455ee6d8320340b03c2bb9cbac53be9f229182ad90",
+      "size": 92993,
       "text": false
     },
     {
@@ -11349,8 +11349,8 @@
     },
     {
       "path": "src/composer-voice.js",
-      "sha256": "3a701e94aea0617e199f78fa2f87a49556590c055fb1c9aa79fd475bcd0fd231",
-      "size": 93969,
+      "sha256": "dfd360eab739fadcd9d31191a9a8556b0791f536877c3c360b2479fd25d64676",
+      "size": 107195,
       "text": true
     },
     {
@@ -11403,8 +11403,8 @@
     },
     {
       "path": "src/create-stage-frame.css",
-      "sha256": "12644760c83e525d75a8f856a8cc97efcedae17b131286235953689be3350912",
-      "size": 61905,
+      "sha256": "05df7b7c276fec7b523aa927f24fb6bc08c93a108a2695faf05916c69261ffe8",
+      "size": 80426,
       "text": true
     },
     {
@@ -12494,6 +12494,12 @@
       "text": true
     },
     {
+      "path": "src/locales/voice-stage.js",
+      "sha256": "ba94d72c96be920d74494fa4fa520d6ed5bbfb4c4c50332f10ed3de5c330d847",
+      "size": 4024,
+      "text": true
+    },
+    {
       "path": "src/mcp-operation-approvals.js",
       "sha256": "f48af325e64ad6e8ca98c6eebe248a9c7a2efed507b41f5872beca9479d0c22d",
       "size": 7020,
@@ -13437,8 +13443,8 @@
     },
     {
       "path": "src/voice-speaker-picker.js",
-      "sha256": "f28e0348343ea8137cd2e99079bbf8fc5aa56196e1817dbdd799bb62e0dab5f8",
-      "size": 12852,
+      "sha256": "c14ee5792df850e52de6a9c0caf4ce7322f3fe9eb28a76b30110624df1f58beb",
+      "size": 13206,
       "text": true
     },
     {
