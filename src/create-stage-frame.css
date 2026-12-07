@@ -233,16 +233,42 @@
 :root[data-ui=studio][data-ui-viewport=wide] #main .cm-workspace[data-writing-layout=v2] .cm-preview .cm-empty p { margin:0; color:var(--muted); font-size:13px; }
 
 /* lyrics face: one sheet */
-/* The sheet and the AI writer sit side by side inside the space above the composer; the sheet scrolls on its own, so the AI tools stay in view. */
-:root[data-ui=studio][data-ui-viewport=wide] #main .cm-workspace[data-writing-layout=v2] [data-cm-face=lyrics] .cm-face-lyrics { display:grid; grid-template-columns:minmax(0,1fr) 300px; grid-template-rows:minmax(0,1fr); gap:16px; width:min(1180px,100%); overflow:hidden; }
-:root[data-ui=studio][data-ui-viewport=wide] #main .cm-workspace[data-writing-layout=v2] .cm-face-lyrics .cm-lyrics-card { display:flex; flex-direction:column; min-height:0; padding:22px 28px; border-radius:20px; background:color-mix(in srgb,var(--surface-2) 72%,transparent); backdrop-filter:blur(20px); overflow:auto; scrollbar-width:thin; }
-:root[data-ui=studio][data-ui-viewport=wide] #main .cm-workspace[data-writing-layout=v2] .cm-face-lyrics .cm-assistant-card { align-self:start; max-height:100%; min-height:0; overflow:auto; scrollbar-width:thin; border-radius:16px; background:color-mix(in srgb,var(--surface-2) 60%,transparent); }
-:root[data-ui=studio][data-ui-viewport=wide] #main .cm-workspace[data-writing-layout=v2] .cm-face-lyrics .cm-assistant-card :is(.cm-heading,header) { flex-wrap:wrap; }
-:root[data-ui=studio][data-ui-viewport=wide] #main .cm-workspace[data-writing-layout=v2] .cm-face-lyrics .cm-assistant-card .cm-ai-toolbar { display:grid; gap:12px; }
-:root[data-ui=studio][data-ui-viewport=wide] #main .cm-workspace[data-writing-layout=v2] .cm-face-lyrics .cm-assistant-card .cm-ai-toolbar > .cm-actions { display:grid; grid-template-columns:1fr 1fr; gap:6px; margin:0; }
-:root[data-ui=studio][data-ui-viewport=wide] #main .cm-workspace[data-writing-layout=v2] .cm-face-lyrics .cm-assistant-card .cm-ai-toolbar > .cm-actions > * { justify-content:center; width:100%; margin:0; }
-@media (max-width:1439px) { :root[data-ui=studio][data-ui-viewport=wide] #main .cm-workspace[data-writing-layout=v2] .cm-face-lyrics .cm-assistant-card .cm-ai-toolbar > .cm-actions { grid-template-columns:repeat(4,auto); justify-content:start; } }
-@media (max-width:1439px) { :root[data-ui=studio][data-ui-viewport=wide] #main .cm-workspace[data-writing-layout=v2] [data-cm-face=lyrics] .cm-face-lyrics { grid-template-columns:minmax(0,1fr); grid-template-rows:auto minmax(0,1fr); } :root[data-ui=studio][data-ui-viewport=wide] #main .cm-workspace[data-writing-layout=v2] .cm-face-lyrics .cm-assistant-card { order:-1; align-self:stretch; max-height:40vh; } }
+/* Lyrics: the sheet and the AI writer are two columns of the same height above the composer. The writer reads top to bottom:
+   direction, the four asks, then what came back (filling the column and scrolling); setup and history fold at its foot. */
+:root[data-ui=studio][data-ui-viewport=wide] #main .cm-workspace[data-writing-layout=v2] [data-cm-face=lyrics] .cm-face-lyrics { display:grid; grid-template-columns:minmax(0,1fr) 340px; grid-template-rows:minmax(0,1fr); gap:16px; width:min(1240px,100%); overflow:hidden; }
+:root[data-ui=studio][data-ui-viewport=wide] #main .cm-workspace[data-writing-layout=v2] .cm-face-lyrics :is(.cm-lyrics-card,.cm-assistant-card) { min-height:0; border-radius:20px; background:color-mix(in srgb,var(--surface-2) 72%,transparent); backdrop-filter:blur(20px); box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--ink) 6%,transparent); }
+:root[data-ui=studio][data-ui-viewport=wide] #main .cm-workspace[data-writing-layout=v2] .cm-face-lyrics .cm-lyrics-card { display:flex; flex-direction:column; padding:22px 28px; overflow:auto; scrollbar-width:thin; }
+:root[data-ui=studio][data-ui-viewport=wide] #main .cm-workspace[data-writing-layout=v2] .cm-face-lyrics .cm-assistant-card { display:flex; flex-direction:column; padding:0; overflow:hidden; max-height:none; align-self:stretch; }
+:root[data-ui=studio][data-ui-viewport=wide] #main .cm-workspace[data-writing-layout=v2] .cm-face-lyrics .cm-assistant-card > [data-cm-ai] { display:flex; flex:1; flex-direction:column; min-height:0; }
+:root[data-ui=studio][data-ui-viewport=wide] #main .cm-workspace[data-writing-layout=v2] .cm-face-lyrics .cm-writing-ai { display:flex; flex:1; flex-direction:column; gap:14px; min-height:0; padding:20px 20px 16px; }
+:root[data-ui=studio][data-ui-viewport=wide] #main .cm-workspace[data-writing-layout=v2] .cm-face-lyrics .cm-ai-toolbar { display:flex; align-items:center; gap:8px; margin:0; }
+:root[data-ui=studio][data-ui-viewport=wide] #main .cm-workspace[data-writing-layout=v2] .cm-face-lyrics .cm-ai-toolbar h3 { display:flex; align-items:center; gap:8px; margin:0; font-size:16px; }
+:root[data-ui=studio][data-ui-viewport=wide] #main .cm-workspace[data-writing-layout=v2] .cm-face-lyrics .cm-ai-direction { display:grid; gap:6px; margin:0; }
+:root[data-ui=studio][data-ui-viewport=wide] #main .cm-workspace[data-writing-layout=v2] .cm-face-lyrics .cm-ai-direction > span { color:var(--subtle); font-size:12px; }
+:root[data-ui=studio][data-ui-viewport=wide] #main .cm-workspace[data-writing-layout=v2] .cm-face-lyrics .cm-ai-direction textarea { min-height:76px; resize:vertical; border-radius:12px; }
+:root[data-ui=studio][data-ui-viewport=wide] #main .cm-workspace[data-writing-layout=v2] .cm-face-lyrics .cm-ai-asks { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin:0; }
+:root[data-ui=studio][data-ui-viewport=wide] #main .cm-workspace[data-writing-layout=v2] .cm-face-lyrics .cm-ai-asks > * { justify-content:center; width:100%; min-height:36px; margin:0; }
+:root[data-ui=studio][data-ui-viewport=wide] #main .cm-workspace[data-writing-layout=v2] .cm-face-lyrics .cm-ai-asks > :first-child { background:color-mix(in srgb,var(--accent) 16%,transparent); color:var(--ink); }
+:root[data-ui=studio][data-ui-viewport=wide] #main .cm-workspace[data-writing-layout=v2] .cm-face-lyrics .cm-ai-candidates { flex:1; min-height:0; overflow:auto; scrollbar-width:thin; margin:0 -6px; padding:0 6px; }
+:root[data-ui=studio][data-ui-viewport=wide] #main .cm-workspace[data-writing-layout=v2] .cm-face-lyrics .cm-ai-candidates:empty { display:grid; place-items:center; border:1px dashed color-mix(in srgb,var(--ink) 12%,transparent); border-radius:14px; }
+:root[data-ui=studio][data-ui-viewport=wide] #main .cm-workspace[data-writing-layout=v2] .cm-face-lyrics .cm-ai-candidates:empty::before { content:attr(data-empty); max-width:240px; color:var(--subtle); font-size:12.5px; line-height:1.6; text-align:center; }
+:root[data-ui=studio][data-ui-viewport=wide] #main .cm-workspace[data-writing-layout=v2] .cm-face-lyrics :is([data-cm-ai-error]:empty,[data-cm-ai-progress]:empty) { display:none; }
+:root[data-ui=studio][data-ui-viewport=wide] #main .cm-workspace[data-writing-layout=v2] .cm-face-lyrics .cm-ai-details { flex:none; margin:0; padding-top:12px; border-top:1px solid color-mix(in srgb,var(--ink) 8%,transparent); }
+:root[data-ui=studio][data-ui-viewport=wide] #main .cm-workspace[data-writing-layout=v2] .cm-face-lyrics .cm-ai-details[open] .cm-ai-details-body { max-height:30vh; overflow:auto; padding-top:10px; }
+@media (max-width:1439px) { :root[data-ui=studio][data-ui-viewport=wide] #main .cm-workspace[data-writing-layout=v2] [data-cm-face=lyrics] .cm-face-lyrics { grid-template-columns:minmax(0,1fr) 290px; } :root[data-ui=studio][data-ui-viewport=wide] #main .cm-workspace[data-writing-layout=v2] .cm-face-lyrics .cm-writing-ai { padding:16px 16px 12px; gap:12px; } }
+/* short windows: no room for the empty-results hint, so the column keeps only what can be used */
+@media (max-height:819px) { :root[data-ui=studio][data-ui-viewport=wide] #main .cm-workspace[data-writing-layout=v2] .cm-face-lyrics .cm-ai-candidates:empty { visibility:hidden; } }
+/* very narrow windows: the writer becomes a band above the sheet (direction beside the asks), results open below the asks */
+@media (max-width:1099px) {
+  :root[data-ui=studio][data-ui-viewport=wide] #main .cm-workspace[data-writing-layout=v2] [data-cm-face=lyrics] .cm-face-lyrics { grid-template-columns:minmax(0,1fr); grid-template-rows:auto minmax(0,1fr); }
+  :root[data-ui=studio][data-ui-viewport=wide] #main .cm-workspace[data-writing-layout=v2] .cm-face-lyrics .cm-assistant-card { order:-1; max-height:44vh; }
+  :root[data-ui=studio][data-ui-viewport=wide] #main .cm-workspace[data-writing-layout=v2] .cm-face-lyrics .cm-writing-ai { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); align-content:start; gap:10px 16px; padding:14px 18px; }
+  :root[data-ui=studio][data-ui-viewport=wide] #main .cm-workspace[data-writing-layout=v2] .cm-face-lyrics .cm-writing-ai > :not(.cm-ai-direction,.cm-ai-asks) { grid-column:1 / -1; }
+  :root[data-ui=studio][data-ui-viewport=wide] #main .cm-workspace[data-writing-layout=v2] .cm-face-lyrics .cm-ai-direction textarea { min-height:0; height:76px; }
+  :root[data-ui=studio][data-ui-viewport=wide] #main .cm-workspace[data-writing-layout=v2] .cm-face-lyrics .cm-ai-asks { align-self:end; }
+  :root[data-ui=studio][data-ui-viewport=wide] #main .cm-workspace[data-writing-layout=v2] .cm-face-lyrics .cm-ai-candidates:empty { display:none; }
+  :root[data-ui=studio][data-ui-viewport=wide] #main .cm-workspace[data-writing-layout=v2] .cm-face-lyrics .cm-ai-candidates { max-height:24vh; }
+}
 
 /* floating composer */
 :root[data-ui=studio][data-ui-viewport=wide] #main .cm-workspace[data-writing-layout=v2] .cm-dock { position:absolute; left:calc((100% - var(--sf-drawer-space)) / 2); bottom:22px; z-index:5; width:min(920px,calc(100% - var(--sf-drawer-space) - 120px)); transform:translateX(-50%); padding:0 0 4px; border:1px solid color-mix(in srgb,var(--ink) 9%,transparent); border-radius:22px; background:color-mix(in srgb,var(--surface-2) 84%,transparent); backdrop-filter:blur(24px) saturate(1.2); box-shadow:0 24px 70px rgba(0,0,0,.45); transition:left .5s var(--sf-ease),width .5s var(--sf-ease); }
