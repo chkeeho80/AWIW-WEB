@@ -1,0 +1,12 @@
+{
+  "family": "Nanum Pen Script",
+  "file": "NanumPenScript-Regular.ttf",
+  "source": "https://github.com/google/fonts/tree/main/ofl/nanumpenscript",
+  "download": "https://raw.githubusercontent.com/google/fonts/main/ofl/nanumpenscript/NanumPenScript-Regular.ttf",
+  "license": "SIL Open Font License 1.1 (Reserved Font Names include NanumPen)",
+  "licenseFile": "NanumPenScript-LICENSE.txt",
+  "sha256": "6f0d1ab29c7894010dc88831fb7a0a51edb79136e450344183de5b1a8b52bd43",
+  "licenseSha256": "eeacf16032901d0ed0456876ec77b8f0fda6b3fecec7d972f8543eb602e6c30f",
+  "modified": false,
+  "purpose": "Handwriting face for the Music lyrics notebook. Shipped unmodified so the Reserved Font Name stays valid."
+}

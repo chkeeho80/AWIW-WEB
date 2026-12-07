@@ -541,11 +541,11 @@
     },
     {
       "path": "src/composer-music-view.js",
-      "sha256": "df2d412860e542e2e107d4ec0c857f640624753f0c94af3d2be1ced488784c0f"
+      "sha256": "345b35dfcac4962e6354bb99f52644112dd4739581a789155bce2fe330af5877"
     },
     {
       "path": "src/composer-music.js",
-      "sha256": "84ca87a7f361ba132464e35f24e30969b9fbeb7b0fcec669d642160ed59c59f3"
+      "sha256": "6216234a879f188f0d17e439fc38cfbbb998f2488c8ba57f0ab3c3b5ac4957f6"
     },
     {
       "path": "src/composer-output-settings.js",
@@ -1221,7 +1221,7 @@
     },
     {
       "path": "src/locales/create-stage-frame.js",
-      "sha256": "7119350e8b9523abbf03a3ffe077f2df3775d1a09b82798795c07e97fd507218"
+      "sha256": "28ed36ecdca5b86eec4e13f45175fd7b0de21e76d5fa354dd49ecece23b775aa"
     },
     {
       "path": "src/locales/director-canvas.js",
@@ -1405,7 +1405,7 @@
     },
     {
       "path": "src/music-lyrics-editor.js",
-      "sha256": "20c8523e4c750680df2458b43df74a130d89e2406588c431d683cd99076548e4"
+      "sha256": "13266d997b685fc22422b33e4f4cf1153fba45458207e077453ececc11d25e8a"
     },
     {
       "path": "src/music-sound-core.js",
@@ -1437,7 +1437,7 @@
     },
     {
       "path": "src/music-writing-ai.js",
-      "sha256": "52faacd79a792d8299b0432283a6382f9148ac0475a063eb0b38420463e46fec"
+      "sha256": "20dc0dffc1fec58c33761ee4a1acc1f963957c8767560c728d150a64e8fe1407"
     },
     {
       "path": "src/music-writing-materials.js",
@@ -1872,7 +1872,7 @@
     {
       "path": "public/app/app.js",
       "size": 962562,
-      "sha256": "cb4a690a346b21cea69eeefa08f645b254e86f20477be0c35b1a68c06b0f003e"
+      "sha256": "736b25c5aa0a21b22bf9e7df61f9aa39dc7b0d42681991d85ac43d30ef8848f0"
     },
     {
       "path": "public/app/chunks/activity-TCCVG45S.js",
@@ -1923,11 +1923,6 @@
       "path": "public/app/chunks/chunk-2CIVPBIN.js",
       "size": 14496,
       "sha256": "d5471011a60ce882bda20d9231975731ef0092f40b3da060120a95aead40b3c0"
-    },
-    {
-      "path": "public/app/chunks/chunk-36U35X2R.js",
-      "size": 10162,
-      "sha256": "f90563da64b800d851f82d0728ff2fedc89b8f016c50d45e0e12f7921eb5cdb2"
     },
     {
       "path": "public/app/chunks/chunk-3BGXLBAN.js",
@@ -2160,6 +2155,11 @@
       "sha256": "4f34a06262ce04b49aa6ecce553f38c84faae5a273a4f769a5c4f6ed554a5f1b"
     },
     {
+      "path": "public/app/chunks/chunk-SPVLZUEK.js",
+      "size": 11441,
+      "sha256": "8cc561165fef06f8c522c52cca4e415a006e52ab7fdc474adff65d42a8959ab8"
+    },
+    {
       "path": "public/app/chunks/chunk-T7AIJWHH.js",
       "size": 11834,
       "sha256": "52e0a487873cbd7ed804d795ab121a84b631af0e906ccf602673711b27b5fd90"
@@ -2245,19 +2245,19 @@
       "sha256": "cfedd668a1b61bbfe49ff9ca77cc052745dc65ca1fd3747220fdc4d1ba36fde0"
     },
     {
-      "path": "public/app/chunks/composer-image-7U45HINR.js",
+      "path": "public/app/chunks/composer-image-VB6RFYCB.js",
       "size": 452257,
-      "sha256": "518ae63aca3586dadc175dd357f4300bee97157b1c677ed774dd4c5686e2241d"
+      "sha256": "c9c7637902313dcc8f4577161be67f65eb2fa961bab398a1188909f230292d46"
     },
     {
-      "path": "public/app/chunks/composer-motion-BPTCYOCZ.js",
+      "path": "public/app/chunks/composer-motion-P6BH3D3V.js",
       "size": 67122,
-      "sha256": "149dc5b64045d71222bce4bd27a7f478fb1a578f7490570074e75b779d6e3aca"
+      "sha256": "ba27048b81d3676ec7e95b0782f4a60a7e7fa0ae26d728330adde0e7185d5443"
     },
     {
-      "path": "public/app/chunks/composer-music-SJ7MSJTP.js",
-      "size": 116634,
-      "sha256": "8165aa6416175fa6f97c46d4c208a7adc667d14c4fe3776af34fccbac8d4609d"
+      "path": "public/app/chunks/composer-music-RM5BUXYK.js",
+      "size": 124217,
+      "sha256": "3619a4b88b865f18803ed10530c50e4737602b513bfa3ec1c5ef544a68c02d05"
     },
     {
       "path": "public/app/chunks/composer-music-video-C7OS24BZ.js",
@@ -2265,14 +2265,14 @@
       "sha256": "318d9fcbf77d9b80f82140c4421db4f234103200eb4830382a6ee416bb9791ab"
     },
     {
-      "path": "public/app/chunks/composer-video-LB3AXC2J.js",
+      "path": "public/app/chunks/composer-video-3ML6QZY6.js",
       "size": 384926,
-      "sha256": "f8aec4b146b45df387839e615095e0ac1cfb5346cb08ede3e7b4b2a4e7d75690"
+      "sha256": "86de2afadeccba1c9323f3689eb0883da9e0a56fa31fc8a3f7d0ac58a1aa9702"
     },
     {
-      "path": "public/app/chunks/composer-voice-O6QROD6Q.js",
+      "path": "public/app/chunks/composer-voice-6TJLJFF6.js",
       "size": 128123,
-      "sha256": "709be60378d2949f1261a83508f4bf62dbb16d430987580062d392197b614f19"
+      "sha256": "4ea87fccefaabfd0f4d76f2e0c0b9126db004e930fc12ccbd64a32c44be62faf"
     },
     {
       "path": "public/app/chunks/connection-settings-JECTLFTW.js",
@@ -2653,12 +2653,12 @@
     "/src/comfy-node-guide.js": "/public/app/chunks/comfy-node-guide-QBQ72G6X.js",
     "/src/comfy.js": "/public/app/chunks/comfy-R3D64VMT.js",
     "/src/composer-film.js": "/public/app/chunks/composer-film-6USYMLQ7.js",
-    "/src/composer-image.js": "/public/app/chunks/composer-image-7U45HINR.js",
-    "/src/composer-motion.js": "/public/app/chunks/composer-motion-BPTCYOCZ.js",
+    "/src/composer-image.js": "/public/app/chunks/composer-image-VB6RFYCB.js",
+    "/src/composer-motion.js": "/public/app/chunks/composer-motion-P6BH3D3V.js",
     "/src/composer-music-video.js": "/public/app/chunks/composer-music-video-C7OS24BZ.js",
-    "/src/composer-music.js": "/public/app/chunks/composer-music-SJ7MSJTP.js",
-    "/src/composer-video.js": "/public/app/chunks/composer-video-LB3AXC2J.js",
-    "/src/composer-voice.js": "/public/app/chunks/composer-voice-O6QROD6Q.js",
+    "/src/composer-music.js": "/public/app/chunks/composer-music-RM5BUXYK.js",
+    "/src/composer-video.js": "/public/app/chunks/composer-video-3ML6QZY6.js",
+    "/src/composer-voice.js": "/public/app/chunks/composer-voice-6TJLJFF6.js",
     "/src/connection-settings.js": "/public/app/chunks/connection-settings-JECTLFTW.js",
     "/src/director-canvas.js": "/public/app/chunks/director-canvas-BVNK66OS.js",
     "/src/director-film-workspace.js": "/public/app/chunks/director-film-workspace-NQCR6PJE.js",

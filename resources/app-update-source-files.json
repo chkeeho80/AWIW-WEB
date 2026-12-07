@@ -5145,7 +5145,7 @@
     },
     {
       "path": "public/app/app.js",
-      "sha256": "cb4a690a346b21cea69eeefa08f645b254e86f20477be0c35b1a68c06b0f003e",
+      "sha256": "736b25c5aa0a21b22bf9e7df61f9aa39dc7b0d42681991d85ac43d30ef8848f0",
       "size": 962562,
       "text": false
     },
@@ -5207,12 +5207,6 @@
       "path": "public/app/chunks/chunk-2CIVPBIN.js",
       "sha256": "d5471011a60ce882bda20d9231975731ef0092f40b3da060120a95aead40b3c0",
       "size": 14496,
-      "text": false
-    },
-    {
-      "path": "public/app/chunks/chunk-36U35X2R.js",
-      "sha256": "f90563da64b800d851f82d0728ff2fedc89b8f016c50d45e0e12f7921eb5cdb2",
-      "size": 10162,
       "text": false
     },
     {
@@ -5492,6 +5486,12 @@
       "text": false
     },
     {
+      "path": "public/app/chunks/chunk-SPVLZUEK.js",
+      "sha256": "8cc561165fef06f8c522c52cca4e415a006e52ab7fdc474adff65d42a8959ab8",
+      "size": 11441,
+      "text": false
+    },
+    {
       "path": "public/app/chunks/chunk-T7AIJWHH.js",
       "sha256": "52e0a487873cbd7ed804d795ab121a84b631af0e906ccf602673711b27b5fd90",
       "size": 11834,
@@ -5594,21 +5594,21 @@
       "text": false
     },
     {
-      "path": "public/app/chunks/composer-image-7U45HINR.js",
-      "sha256": "518ae63aca3586dadc175dd357f4300bee97157b1c677ed774dd4c5686e2241d",
+      "path": "public/app/chunks/composer-image-VB6RFYCB.js",
+      "sha256": "c9c7637902313dcc8f4577161be67f65eb2fa961bab398a1188909f230292d46",
       "size": 452257,
       "text": false
     },
     {
-      "path": "public/app/chunks/composer-motion-BPTCYOCZ.js",
-      "sha256": "149dc5b64045d71222bce4bd27a7f478fb1a578f7490570074e75b779d6e3aca",
+      "path": "public/app/chunks/composer-motion-P6BH3D3V.js",
+      "sha256": "ba27048b81d3676ec7e95b0782f4a60a7e7fa0ae26d728330adde0e7185d5443",
       "size": 67122,
       "text": false
     },
     {
-      "path": "public/app/chunks/composer-music-SJ7MSJTP.js",
-      "sha256": "8165aa6416175fa6f97c46d4c208a7adc667d14c4fe3776af34fccbac8d4609d",
-      "size": 116634,
+      "path": "public/app/chunks/composer-music-RM5BUXYK.js",
+      "sha256": "3619a4b88b865f18803ed10530c50e4737602b513bfa3ec1c5ef544a68c02d05",
+      "size": 124217,
       "text": false
     },
     {
@@ -5618,14 +5618,14 @@
       "text": false
     },
     {
-      "path": "public/app/chunks/composer-video-LB3AXC2J.js",
-      "sha256": "f8aec4b146b45df387839e615095e0ac1cfb5346cb08ede3e7b4b2a4e7d75690",
+      "path": "public/app/chunks/composer-video-3ML6QZY6.js",
+      "sha256": "86de2afadeccba1c9323f3689eb0883da9e0a56fa31fc8a3f7d0ac58a1aa9702",
       "size": 384926,
       "text": false
     },
     {
-      "path": "public/app/chunks/composer-voice-O6QROD6Q.js",
-      "sha256": "709be60378d2949f1261a83508f4bf62dbb16d430987580062d392197b614f19",
+      "path": "public/app/chunks/composer-voice-6TJLJFF6.js",
+      "sha256": "4ea87fccefaabfd0f4d76f2e0c0b9126db004e930fc12ccbd64a32c44be62faf",
       "size": 128123,
       "text": false
     },
@@ -5745,7 +5745,7 @@
     },
     {
       "path": "public/app/manifest.json",
-      "sha256": "dcfa1c65464a40accdc56ab57676dfd62fd84fd145c3f78b5a12c8120568a4da",
+      "sha256": "40a8e99d7ca23622195ede4a135795633f6ef9d3eae035323463c26a32509f3b",
       "size": 93436,
       "text": false
     },
@@ -6029,6 +6029,24 @@
       "path": "public/brand/awiw-wordmark.png",
       "sha256": "f51d777013cbfb5dde94fcf9f25f133b2a1f9983c91b923644739938b1623819",
       "size": 17096,
+      "text": false
+    },
+    {
+      "path": "public/fonts/NanumPenScript-LICENSE.txt",
+      "sha256": "eeacf16032901d0ed0456876ec77b8f0fda6b3fecec7d972f8543eb602e6c30f",
+      "size": 4534,
+      "text": true
+    },
+    {
+      "path": "public/fonts/NanumPenScript-NOTICE.json",
+      "sha256": "5a7a0fab59e63328c915c4e1ef08c29eaf24e9ad412a38bfb43c8c4072d2763b",
+      "size": 704,
+      "text": true
+    },
+    {
+      "path": "public/fonts/NanumPenScript-Regular.ttf",
+      "sha256": "6f0d1ab29c7894010dc88831fb7a0a51edb79136e450344183de5b1a8b52bd43",
+      "size": 3201664,
       "text": false
     },
     {
@@ -11055,8 +11073,8 @@
     },
     {
       "path": "src/composer-music-view.js",
-      "sha256": "df2d412860e542e2e107d4ec0c857f640624753f0c94af3d2be1ced488784c0f",
-      "size": 10170,
+      "sha256": "345b35dfcac4962e6354bb99f52644112dd4739581a789155bce2fe330af5877",
+      "size": 11874,
       "text": true
     },
     {
@@ -11067,8 +11085,8 @@
     },
     {
       "path": "src/composer-music.js",
-      "sha256": "84ca87a7f361ba132464e35f24e30969b9fbeb7b0fcec669d642160ed59c59f3",
-      "size": 102902,
+      "sha256": "6216234a879f188f0d17e439fc38cfbbb998f2488c8ba57f0ab3c3b5ac4957f6",
+      "size": 106313,
       "text": true
     },
     {
@@ -11415,8 +11433,8 @@
     },
     {
       "path": "src/create-stage-frame.css",
-      "sha256": "69f1463f7c282af5ddc9f0ca57efea3d4b3f58c79e36f302ff556728550e753a",
-      "size": 148486,
+      "sha256": "a2b277348a3cf7490f36620ce229adc9c68fa29085b9384df138e7a7e27d966c",
+      "size": 163757,
       "text": true
     },
     {
@@ -12333,8 +12351,8 @@
     },
     {
       "path": "src/locales/create-stage-frame.js",
-      "sha256": "7119350e8b9523abbf03a3ffe077f2df3775d1a09b82798795c07e97fd507218",
-      "size": 6292,
+      "sha256": "28ed36ecdca5b86eec4e13f45175fd7b0de21e76d5fa354dd49ecece23b775aa",
+      "size": 7571,
       "text": true
     },
     {
@@ -12615,8 +12633,8 @@
     },
     {
       "path": "src/music-lyrics-editor.js",
-      "sha256": "20c8523e4c750680df2458b43df74a130d89e2406588c431d683cd99076548e4",
-      "size": 2429,
+      "sha256": "13266d997b685fc22422b33e4f4cf1153fba45458207e077453ececc11d25e8a",
+      "size": 9414,
       "text": true
     },
     {
@@ -12669,8 +12687,8 @@
     },
     {
       "path": "src/music-writing-ai.js",
-      "sha256": "52faacd79a792d8299b0432283a6382f9148ac0475a063eb0b38420463e46fec",
-      "size": 21638,
+      "sha256": "20dc0dffc1fec58c33761ee4a1acc1f963957c8767560c728d150a64e8fe1407",
+      "size": 22095,
       "text": true
     },
     {

@@ -16,8 +16,8 @@ registerMessages('createStage', {
 });
 
 registerMessages('createStage', {
-  en:{deckSounds:'Start from a sound',peekFrom:'Made in another work',peekTake:'Use these settings',peekClose:'Back'},
-  ko:{deckSounds:'이 소리로 시작',peekFrom:'다른 작업에서 만든 결과예요',peekTake:'이 설정 가져오기',peekClose:'돌아가기'}
+  en:{deckSounds:'Start from a sound',nbWriting:'Notebook writing',nbPen:'Handwriting',nbPlain:'Plain',nbSound:'Pen sound',nbPlaceholder:'Write the first line…',nbStartTitle:'Start the song',nbStartHelp:'Write straight into the notebook, or pick a story and let AI write a first draft.',nbStories:'Start from a story',nbOtherStories:'Other stories',nbAiDraft:'AI writes a draft',nbAiSetup:'Set up writing AI',nbStoryAi:'AI writes from this story',nbStoryTheme:'Use as the song idea',nbNeedsStory:'Pick a story or write a song idea below first.',nbAiNotReady:'Writing AI is not set up yet. Stories still fill in the song idea.',peekFrom:'Made in another work',peekTake:'Use these settings',peekClose:'Back'},
+  ko:{deckSounds:'이 소리로 시작',nbWriting:'노트 글씨',nbPen:'손글씨',nbPlain:'일반',nbSound:'펜 소리',nbPlaceholder:'첫 줄을 써 보세요…',nbStartTitle:'노래를 시작해요',nbStartHelp:'노트에 바로 쓰거나, 이야기를 골라 AI와 함께 초안을 써요.',nbStories:'이야기로 시작',nbOtherStories:'다른 이야기',nbAiDraft:'AI가 초안 쓰기',nbAiSetup:'글쓰기 AI 설정',nbStoryAi:'이 이야기로 AI가 써요',nbStoryTheme:'노래 아이디어로 넣기',nbNeedsStory:'먼저 이야기를 고르거나 아래에 노래 아이디어를 적어 주세요.',nbAiNotReady:'글쓰기 AI가 아직 설정되지 않았어요. 이야기는 노래 아이디어로 들어가요.',peekFrom:'다른 작업에서 만든 결과예요',peekTake:'이 설정 가져오기',peekClose:'돌아가기'}
 });
 
 registerMessages('createStage', {

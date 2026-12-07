@@ -4,6 +4,7 @@ import { musicRecipeName } from './music-engine-drafts.js';
 import { composerOutputText, renderComposerOutputSettings } from './composer-output-settings.js';
 
 const tr = (key,values) => t(`composerMusic.${key}`,values);
+const nb = (key,values) => t(`createStage.${key}`,values);
 const helpIcon = (key,esc) => `<span class="cm-inline-help" role="note" tabindex="0" title="${esc(tr(key))}" aria-label="${esc(tr(key))}"><img class="icon" src="/public/icons/circle-info.svg" alt=""></span>`;
 
 export function renderMusicStudioHeading() {
@@ -41,10 +42,11 @@ export function renderMusicAuthor({state, esc, button, lockControl, materialSele
   </section><section class="cm-card cm-vocal-card"><div class="cm-heading composer-panel-header"><h2>${tr('vocalSection')}</h2>${helpIcon('voiceSelectionHelp',esc)}</div><div class="cm-two cm-author-pair">${soundField('vocalist')}${soundField('vocals')}</div></section>`;
   const lyrics = `<section class="cm-card cm-lyrics-card">
     <div class="cm-heading composer-panel-header cm-lyrics-heading">${renderMusicWorkareaHeading('lyrics','studioWritingKicker')}<div class="cm-lyrics-toolbar"><div class="cm-tags cm-editor-tools" role="group" aria-label="${tr('sections')}"><span class="cm-muted">${tr('sections')}</span>${['Verse','Chorus','Bridge','Outro'].map(tag => button('section',tr(tag.toLowerCase()),false,tag)).join('')}</div><span class="cm-muted" data-cm-count></span></div></div>
-    <div class="cm-lyrics-editor"><pre data-cm-lyrics-highlight aria-hidden="true"></pre><label class="field"><span class="sr-only">${tr('lyrics')}</span><textarea data-cm-field="lyrics" rows="7" maxlength="50000" placeholder="${esc(tr('lyricsPlaceholder'))}" required>${esc(state.draft.lyrics)}</textarea></label></div>
+    <div class="cm-notebook" data-cm-notebook data-font="pen"><div class="cm-notebook-paper"><div class="cm-notebook-tools" role="group" aria-label="${esc(nb('nbWriting'))}"><button type="button" data-cm-notebook-font="pen" aria-pressed="true">${esc(nb('nbPen'))}</button><button type="button" data-cm-notebook-font="plain" aria-pressed="false">${esc(nb('nbPlain'))}</button><button type="button" class="cm-notebook-sound" data-cm-notebook-sound aria-pressed="true" aria-label="${esc(nb('nbSound'))}" title="${esc(nb('nbSound'))}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path class="on" d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12"/><path class="off" d="M17 9l5 6M22 9l-5 6"/></svg></button></div>
+    <div class="cm-lyrics-editor"><pre data-cm-lyrics-highlight aria-hidden="true"></pre><label class="field"><span class="sr-only">${tr('lyrics')}</span><textarea data-cm-field="lyrics" rows="7" maxlength="50000" placeholder="${esc(nb('nbPlaceholder'))}" spellcheck="false" required>${esc(state.draft.lyrics)}</textarea></label></div></div></div>
     <details data-cm-details="lyrics"><summary>${tr('lyricsOptions')}</summary><div class="cm-stack"><p class="cm-muted" data-cm-lyrics-help>${tr('lyricsHelp')}</p></div></details>
     <span class="cm-save" data-cm-storage></span>
-  </section><section class="cm-card cm-assistant-card"><div data-cm-ai></div></section>`;
+  </section><section class="cm-notebook-start" data-cm-notebook-start><h2>${esc(nb('nbStartTitle'))}</h2><p>${esc(nb('nbStartHelp'))}</p><div class="cm-notebook-label"><span>${esc(nb('nbStories'))}</span><button type="button" class="cm-notebook-shuffle" data-cm-action="notebook-stories" title="${esc(nb('nbOtherStories'))}" aria-label="${esc(nb('nbOtherStories'))}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></svg></button></div><div class="cm-notebook-stories" data-cm-notebook-stories></div><button type="button" class="cm-notebook-ai" data-cm-action="notebook-draft"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/></svg><span data-cm-notebook-ai-label>${esc(nb('nbAiDraft'))}</span></button><p class="cm-notebook-note" data-cm-notebook-note></p></section><section class="cm-card cm-assistant-card"><div data-cm-ai></div></section>`;
   return { setup, lyrics };
 }
 

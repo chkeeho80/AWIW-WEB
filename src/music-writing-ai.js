@@ -176,5 +176,8 @@ export function createMusicWritingAi({fetcher,escapeHtml:esc,getDraft,getAuthorS
     Object.assign(state,{runs:[],activeRun:null,run:null,loading:true,pending:false,uncertain:value?.uncertain===true,error:'',pollError:'',direction:typeof value?.direction==='string'?value.direction.slice(0,2000):'',confirmCandidate:'',confirmMode:''});
     if(element)mount(element);
   }
-  return{mount,unmount,syncDraft,snapshot,restore,isBusy:busy};
+  // The empty notebook starts the same actions the panel offers.
+  const start=name=>{if(['draft','setup'].includes(name))void action(name).catch(handleError);};
+  const status=()=>({error:state.error||state.pollError||'',loading:state.loading,ready:runtimeReady(),busy:busy(),started:!!(state.run||state.activeRun||state.pending||state.autoApplyPending||state.runs.length),canDraft:hasDraftBrief({...getDraft(),direction:state.direction})});
+  return{mount,unmount,syncDraft,snapshot,restore,isBusy:busy,start,status};
 }
