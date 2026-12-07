@@ -27,7 +27,7 @@ export function restoreCharacterDraft(value) {
 
 export function createVoiceCharacterStage({ request, esc, getDraft, onChange, setLine = () => {}, toast = () => {} }) {
   let polling = false;
-  const state = { characters: null, loading: false, error: '', directing: false, starting: false, keeping: -1, confirmKeep: -1, audition: null, playing: -1, ownPlaying: false };
+  const state = { characters: null, loading: false, error: '', directing: false, starting: false, keeping: -1, confirmKeep: -1, dismissing: false, confirmDismiss: false, audition: null, playing: -1, ownPlaying: false };
   const draft = () => getDraft().character;
   const who = () => state.characters?.find(item => item.id === draft().characterId) || null;
   const auditioning = () => ACTIVE.has(state.audition?.status);
@@ -67,6 +67,15 @@ export function createVoiceCharacterStage({ request, esc, getDraft, onChange, se
       Object.assign(draft(), { auditionId: run.id, directions: run.candidates.map(row => ({ label: row.label, ...(row.note ? { note: row.note } : {}), how: row.how, voice: row.voice })), directionsLine: run.line, directionsBy: 'ai' });
       state.audition = run; setLine(run.line); onChange(true);
     } catch (error) { if (error.name !== 'AbortError') state.error = error.message; onChange(); }
+  }
+  // Not using these candidates: asked once more on the link itself, then the three are deleted and the plan comes back.
+  async function dismiss() {
+    const run = state.audition; if (!run || auditioning() || state.dismissing) return;
+    if (!state.confirmDismiss) { state.confirmDismiss = true; onChange(); return; }
+    state.dismissing = true; state.confirmDismiss = false; onChange();
+    try { await request(base + '/auditions/' + encodeURIComponent(run.id) + '/dismiss', {}); draft().auditionId = ''; state.audition = null; state.playing = -1; toast(vs('castDismissed')); }
+    catch (error) { if (error.name !== 'AbortError') state.error = error.message; }
+    finally { state.dismissing = false; onChange(true); }
   }
   const buttonLabel = () => fresh() ? vs('castMake') : vs('castPropose');
   async function propose() {
@@ -133,7 +142,7 @@ export function createVoiceCharacterStage({ request, esc, getDraft, onChange, se
           : `<button type="button" class="cvoice-cand-keep" data-voice-action="cast-keep" data-value="${index}"${state.keeping >= 0 ? ' disabled' : ''}>${esc(state.keeping === index ? vs('castKeeping') : state.confirmKeep === index ? vs('castReplace') : vs('castKeep'))}</button>`
           : row.status === 'failed' ? `<span class="cvoice-cand-error" title="${esc(row.error || '')}">${esc(vs('castFailed'))}</span>` : row.status === 'canceled' ? `<span class="cvoice-cand-note">${esc(vs('castStopped'))}</span>` : `<span class="cvoice-cand-note">${esc(row.status === 'running' ? vs('castRowMaking') : vs('castRowWaiting'))}</span>`;
         return `<li class="cvoice-cand" data-status="${esc(row.status)}"${kept ? ' data-kept' : ''} style="--cvoice-cand:${color}"><span class="cvoice-cand-n">${String(index + 1).padStart(2, '0')}</span><button type="button" class="cvoice-cand-clip" data-voice-action="cast-play" data-value="${index}"${done ? '' : ' disabled'} aria-label="${esc(vs('castListen', { label: row.label }))}">${thumb}<i>${renderIcon('play', { size: 14 })}</i></button><span class="cvoice-cand-what"><b>${esc(row.label)}</b><small>${esc(row.note || row.how)}</small></span>${action}</li>`;
-      }).join('')}</ol>${auditioning() ? `<p class="cvoice-cast-hint">${esc(vs('castMakingHint'))}</p>` : `<p class="cvoice-cast-hint">${esc(vs('castAgainHint'))}</p>`}`;
+      }).join('')}</ol>${auditioning() ? `<p class="cvoice-cast-hint">${esc(vs('castMakingHint'))}</p>` : `<p class="cvoice-cast-hint">${esc(vs('castAgainHint'))} <button type="button" class="cvoice-cast-link${state.confirmDismiss ? ' is-confirm' : ''}" data-voice-action="cast-dismiss"${state.dismissing || state.keeping >= 0 ? ' disabled' : ''}>${esc(vs(state.dismissing ? 'castDismissing' : state.confirmDismiss ? 'castDismissConfirm' : 'castDismiss'))}</button></p>`}`;
     } else if (fresh()) {
       body = `<ol class="cvoice-cands is-plan">${d.directions.map((row, index) => `<li class="cvoice-cand" data-status="plan" style="--cvoice-cand:${CANDIDATE_COLORS[index]}"><span class="cvoice-cand-n">${String(index + 1).padStart(2, '0')}</span><span class="cvoice-cand-what"><b>${esc(row.label)}</b><small>${esc(row.note || row.how)}</small></span></li>`).join('')}</ol><p class="cvoice-cast-hint">${esc(vs(d.directionsBy === 'ai' ? 'castPlanAi' : 'castPlanDefault'))} <button type="button" class="cvoice-cast-link" data-voice-action="cast-again"${state.directing ? ' disabled' : ''}>${esc(vs('castProposeAgain'))}</button></p>`;
     } else body = `<p class="cvoice-cast-hint is-start">${esc(vs(state.directing ? 'castDirecting' : 'castStartHint', { name: person.name }))}</p>`;
@@ -141,10 +150,11 @@ export function createVoiceCharacterStage({ request, esc, getDraft, onChange, se
   }
   return {
     state, load, poll, blocker, buttonLabel, generate, cancel, render, who, auditioning, fresh,
-    key: () => JSON.stringify([draft(), state.characters?.map(item => [item.id, item.ownVoice?.savedAt]), state.loading, state.error, state.directing, state.starting, state.keeping, state.confirmKeep, state.audition]),
+    key: () => JSON.stringify([draft(), state.characters?.map(item => [item.id, item.ownVoice?.savedAt]), state.loading, state.error, state.directing, state.starting, state.keeping, state.confirmKeep, state.dismissing, state.confirmDismiss, state.audition]),
     async action(name, value, root) {
-      if (name === 'cast-pick') { if (auditioning()) return; draft().characterId = ID.test(value || '') ? value : ''; Object.assign(draft(), { auditionId: '' }); state.audition = null; state.confirmKeep = -1; onChange(true); if (draft().characterId) await latest(draft().characterId); return; }
+      if (name === 'cast-pick') { if (auditioning()) return; draft().characterId = ID.test(value || '') ? value : ''; Object.assign(draft(), { auditionId: '' }); state.audition = null; state.confirmKeep = -1; state.confirmDismiss = false; onChange(true); if (draft().characterId) await latest(draft().characterId); return; }
       if (name === 'cast-again') return propose();
+      if (name === 'cast-dismiss') return dismiss();
       if (name === 'cast-keep') return keep(Number(value));
       if (name === 'cast-play') return play(root, Number(value));
       if (name === 'cast-own') return playOwn(root);

@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { filmShotFrames } from './film-plan.mjs';
 import { runFfmpeg } from './film-audio.mjs';
+import { nativeLines, speechRule } from './director-canvas-frames.mjs';
 
 // A character's own voice, found on the Voice page: the video model (FastH3) makes the character say one line in three different
 // voices; the person listens and keeps one. Kept, it is the same voice file the Director canvas keeps (director-canvas/voices/<id>),
@@ -36,17 +37,24 @@ export function normalizeVoiceDirections(value) {
   const rows = Array.isArray(value) ? value : Array.isArray(value?.directions) ? value.directions : [];
   // Labels and notes are read by the person in Korean: an answer with Chinese characters or another script in them is not used.
   const korean = value => /^[\uac00-\ud7a3\u3131-\u318e0-9\s.,·!?'"()~\-]+$/.test(value);
-  const out = rows.map(row => ({ label: text(row?.label, 60), note: text(row?.note, 120), how: text(row?.how, 200), voice: text(row?.voice, 200) })).filter(row => row.label && row.how && row.voice && korean(row.label) && (!row.note || korean(row.note))).slice(0, 3);
+  // How and voice go into the video prompt: they must be English. Korean there is not taken as direction — the video model reads it aloud.
+  const english = value => /^[\x20-\x7e]+$/.test(value) && /[A-Za-z]{3}/.test(value);
+  const out = rows.map(row => ({ label: text(row?.label, 60), note: text(row?.note, 120), how: text(row?.how, 200).replace(/["“”:]/g, ''), voice: text(row?.voice, 200).replace(/["“”]/g, '') })).filter(row => row.label && row.how && row.voice && korean(row.label) && (!row.note || korean(row.note)) && english(row.how) && english(row.voice)).slice(0, 3);
   return out.length === 3 ? out.map(row => row.note ? row : (({ note, ...rest }) => rest)(row)) : null;
 }
 
 // What the video model is told: the character from their pictures, saying the line once, in the given way, to the camera.
-export function voiceAuditionPrompt({ name, pictures = 1, line, direction }) {
-  const who = name || 'The person', tags = Array.from({ length: pictures }, (_, index) => `<Image ${index + 1}>`).join(pictures > 1 ? ' and ' : '');
+// Everything but the line is English and the line is written the way the video model reads speech (as the Director canvas
+// does: (S1) … <d>[Korean] line</d>); the character is "he"/"she", not their name, which in Hangul would be read aloud too.
+export function voiceAuditionPrompt({ gender = '', pictures = 1, line, direction }) {
+  const tags = Array.from({ length: pictures }, (_, index) => `<Image ${index + 1}>`).join(pictures > 1 ? ' and ' : '');
+  const [one, he, his] = gender === 'male' ? ['one man', 'He', 'His'] : gender === 'female' ? ['one woman', 'She', 'Her'] : ['one person', 'They', 'Their'];
+  const said = `A close-up of ${he.toLowerCase() === 'they' ? 'them' : he === 'He' ? 'him' : 'her'} against a plain, softly lit background. ${he} ${he === 'They' ? 'look' : 'looks'} into the camera. ${he} ${he === 'They' ? 'say' : 'says'} in Korean, ${direction.how}: "${line}".`;
   return [
-    `${tags} ${pictures > 1 ? 'show' : 'shows'} ${who}: keep this face, hair, build and clothes.`,
-    `A close-up of ${who} against a plain, softly lit background. ${who} looks into the camera and says in Korean, ${direction.how}: "${line}".`,
-    `${who}'s voice: ${direction.voice}. Only ${who} speaks, the line is said once and clearly; no other voices, no music.`,
+    `${tags} ${pictures > 1 ? 'show' : 'shows'} ${one}: keep this face, hair, build and clothes.`,
+    nativeLines(said, [1]),
+    `${his} voice: ${direction.voice}.`,
+    speechRule(said),
     'No captions, subtitles or text on screen.',
   ].join(' ');
 }
@@ -57,7 +65,10 @@ export function voiceAuditionSeconds(line) {
   return Math.max(4, Math.min(8, Math.ceil(syllables / 5.5) + 2));
 }
 
-const DIRECTIONS_SCHEMA = { type: 'object', additionalProperties: false, required: ['directions'], properties: { directions: { type: 'array', minItems: 3, maxItems: 3, items: { type: 'object', additionalProperties: false, required: ['label', 'note', 'how', 'voice'], properties: { label: { type: 'string' }, note: { type: 'string' }, how: { type: 'string' }, voice: { type: 'string' } } } } } };
+// The writer is held to the script of each field: Hangul for what the person reads, English for what the video model is told
+// (asked in words only, a small local model writes Korean there, and the video model reads Korean direction aloud).
+const KO = '^[\uac00-\ud7a3][\uac00-\ud7a30-9 ,.·]{1,40}$', EN = '^[A-Za-z][A-Za-z ,.\'-]{5,160}$';
+const DIRECTIONS_SCHEMA = { type: 'object', additionalProperties: false, required: ['directions'], properties: { directions: { type: 'array', minItems: 3, maxItems: 3, items: { type: 'object', additionalProperties: false, required: ['label', 'note', 'how', 'voice'], properties: { label: { type: 'string', pattern: KO }, note: { type: 'string', pattern: KO }, how: { type: 'string', pattern: EN }, voice: { type: 'string', pattern: EN } } } } } };
 
 function directionMessages({ character, line, wish }) {
   const look = character.appearance || {};
@@ -65,7 +76,7 @@ function directionMessages({ character, line, wish }) {
     { role: 'system', content: [
       'You cast voices. A character will say one Korean line on camera, three times, each time in a clearly different voice, so the person can pick the voice that is truly theirs.',
       'Propose exactly three voices that all fit the character (their age, sex and look) yet differ clearly from each other in pitch, weight, pace and feeling.',
-      'For each give: label — a short Korean name for the voice, in Hangul only (e.g. "밝고 가볍고 빠른 젊은 목소리"); note — one short Korean phrase, in Hangul only, saying how it is spoken (e.g. "경쾌하고 가볍게, 빠른 박자로"); how — in English, how the line is said (manner, pace, emotion), starting with an adverb; voice — in English, the voice itself (pitch, texture, age).',
+      'For each give: label — a short Korean name for the voice, in Hangul only (e.g. "밝고 가볍고 빠른 젊은 목소리"); note — one short Korean phrase, in Hangul only, saying how it is spoken (e.g. "경쾌하고 가볍게, 빠른 박자로"); how — in English only (no Korean: it would be read aloud), how the line is said (manner, pace, emotion), starting with an adverb; voice — in English only, the voice itself (pitch, texture, age).',
       'Answer with JSON only.',
     ].join('\n') },
     { role: 'user', content: JSON.stringify({ character: { name: character.name, sex: look.gender || '', age: look.age || '', build: look.bodyType || '' }, line, ...(wish ? { wish } : {}) }) },
@@ -84,10 +95,13 @@ export async function createVoiceCharacterService({ dataDir, voiceRoot, environm
     if (!ID.test(id || '')) throw fail(404, 'This voice audition could not be found.');
     try { return JSON.parse(await readFile(runPath(id), 'utf8')); } catch { throw fail(404, 'This voice audition could not be found.'); }
   }
+  // Candidates the person chose not to use: the record is marked first, so a file still open somewhere is retried at the next start.
+  async function sweep(run) { try { await rm(folder(run.id), { recursive: true, force: true }); await rm(runPath(run.id), { force: true }); return true; } catch { return false; } }
   // Auditions left running when the app stopped are over: their videos were lost with the engine.
   for (const name of await readdir(runsRoot).catch(() => [])) {
     if (!name.endsWith('.json')) continue;
     const run = await read(name.slice(0, -5)).catch(() => null);
+    if (run?.dismissed) { await sweep(run); continue; }
     if (run && ACTIVE.has(run.status)) { run.status = 'failed'; run.error = 'The app stopped while this was being made.'; for (const row of run.candidates) if (ACTIVE.has(row.status)) { row.status = 'failed'; row.error = run.error; } await save(run); }
   }
 
@@ -132,7 +146,7 @@ export async function createVoiceCharacterService({ dataDir, voiceRoot, environm
     if (closed) throw fail(503, 'Voice is stopping.');
     const who = await character(text(body?.characterId, 120)), line = text(body?.line, LINE_LIMIT), chosen = normalizeVoiceDirections(body?.directions);
     if (!line) throw fail(400, 'Write the line the character says.');
-    if (!chosen) throw fail(400, 'Give three voices to try.');
+    if (!chosen) throw fail(400, 'Give three voices to try: label (and note) in Korean, how and voice in English only.');
     if (queue.length + (active ? 1 : 0) >= 3) throw fail(409, 'Three auditions are already waiting. Let one finish first.');
     const run = { id: 'voice_audition_' + randomUUID(), status: 'queued', createdAt: now(), updatedAt: now(), characterId: who.id, name: who.name, line, seconds: voiceAuditionSeconds(line), recipeId: RECIPE,
       candidates: chosen.map((direction, index) => ({ index, ...direction, status: 'queued' })), kept: null, error: '' };
@@ -160,7 +174,8 @@ export async function createVoiceCharacterService({ dataDir, voiceRoot, environm
         row.status = 'running'; row.startedAt = now(); await save(run);
         try {
           const settings = { ...clone(recipe.defaults || {}), recipeId: RECIPE, width: SIZE[0], height: SIZE[1], frames, seed: Math.floor(Math.random() * 2147483647), mode: 'reference', referenceSourceIds: sources, referenceVideoSourceIds: [], referenceAudioSourceIds: [], generateAudio: true,
-            prompt: voiceAuditionPrompt({ name: who.name, pictures: sources.length, line: run.line, direction: row }) };
+            prompt: voiceAuditionPrompt({ gender: who.appearance?.gender, pictures: sources.length, line: run.line, direction: row }) };
+          row.prompt = settings.prompt;
           const started = await videoGenerate(env, { settings }), promptId = started?.prompt_id || started?.job?.promptId;
           if (!ID.test(promptId || '')) throw fail(502, 'The video could not be started.');
           Object.assign(row, { environmentId: env, promptId }); await save(run);
@@ -218,10 +233,18 @@ export async function createVoiceCharacterService({ dataDir, voiceRoot, environm
     return clone(run);
   }
 
+  async function dismiss(id) {
+    const run = await read(id);
+    if (ACTIVE.has(run.status)) throw fail(409, 'Stop this audition before setting its candidates aside.');
+    run.dismissed = now(); await save(run);
+    const gone = await sweep(run);
+    return { id: run.id, characterId: run.characterId, dismissed: true, filesRemoved: gone };
+  }
+
   async function list(query) {
     const characterId = typeof query?.get === 'function' ? query.get('characterId') : query?.characterId;
     const rows = [];
-    for (const name of await readdir(runsRoot).catch(() => [])) { if (!name.endsWith('.json')) continue; const run = await read(name.slice(0, -5)).catch(() => null); if (run && (!characterId || run.characterId === characterId)) rows.push(run); }
+    for (const name of await readdir(runsRoot).catch(() => [])) { if (!name.endsWith('.json')) continue; const run = await read(name.slice(0, -5)).catch(() => null); if (run && !run.dismissed && (!characterId || run.characterId === characterId)) rows.push(run); }
     return rows.sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 20);
   }
 
@@ -239,7 +262,7 @@ export async function createVoiceCharacterService({ dataDir, voiceRoot, environm
   }
 
   return {
-    characters, directions, start, cancel, keep, list, read,
+    characters, directions, start, cancel, keep, dismiss, list, read,
     busy: () => Boolean(active) || queue.length > 0,
     activityJobs: () => [],
     async close() { closed = true; queue.length = 0; active?.controller.abort(); },
@@ -251,11 +274,12 @@ export async function createVoiceCharacterService({ dataDir, voiceRoot, environm
       if (path === PREFIX + '/auditions' && method === 'POST') return { status: 202, data: await start(body) };
       let match = path.match(/^\/api\/voice-character\/characters\/([A-Za-z0-9_-]{1,120})\/voice$/);
       if (match && method === 'GET') return { file: await ownVoice(match[1]) };
-      match = path.match(/^\/api\/voice-character\/auditions\/([A-Za-z0-9_-]{1,120})(?:\/(cancel|keep)|\/candidates\/([0-2])\/(video|voice))?$/);
+      match = path.match(/^\/api\/voice-character\/auditions\/([A-Za-z0-9_-]{1,120})(?:\/(cancel|keep|dismiss)|\/candidates\/([0-2])\/(video|voice))?$/);
       if (!match) return null;
       if (!match[2] && !match[3] && method === 'GET') return { data: await read(match[1]) };
       if (match[2] === 'cancel' && method === 'POST') return { data: await cancel(match[1]) };
       if (match[2] === 'keep' && method === 'POST') return { data: await keep(match[1], body) };
+      if (match[2] === 'dismiss' && method === 'POST') return { data: await dismiss(match[1]) };
       if (match[3] && method === 'GET') return { file: await file(match[1], Number(match[3]), match[4]) };
       return null;
     },
