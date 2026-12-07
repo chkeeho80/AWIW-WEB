@@ -170,8 +170,6 @@
 /* Search and library actions share the existing shell header. No inputs are
    cloned or reparented: owner event delegation and draft state stay intact. */
 :root[data-ui=studio][data-ui-viewport=wide] body[data-workspace=assets] #main .gallery-toolbar .search-field { position:fixed; top:12px; left:calc(var(--sidebar-width) + 184px); right:260px; height:36px; min-height:36px; width:auto; z-index:26; padding:0 12px; background:var(--surface-2); border:1px solid var(--line); border-radius:12px; }
-:root[data-ui=studio][data-ui-viewport=wide] body[data-workspace=assets] #main .gallery-toolbar>[data-g-action=selection-mode] { position:fixed; top:13px; right:28px; z-index:26; }
-:root[data-ui=studio][data-ui-viewport=wide] body[data-workspace=assets] #main .gallery-toolbar>[data-g-action=manage] { position:fixed; top:13px; right:108px; z-index:26; }
 :root[data-ui=studio][data-ui-viewport=wide] body[data-workspace=assets] #main .gallery-toolbar { min-height:0; margin:0; padding:0; justify-content:flex-end; }
 :root[data-ui=studio][data-ui-viewport=wide] body[data-workspace=assets] #main .gallery-main>.asset-browse-controls { flex-wrap:nowrap; min-height:56px; }
 :root[data-ui=studio][data-ui-viewport=wide] body[data-workspace=assets] #main .gallery-main>.asset-browse-controls>.gallery-toolbar { flex:0 0 auto; }
