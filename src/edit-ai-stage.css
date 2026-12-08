@@ -1,0 +1,161 @@
+/* Edit › Image, AI editing, as one stage (wide screens): paint on the picture where, say in one sentence what.
+   No boxes: the ways of pointing stand beside the picture as words, the sentence lies under it, the tries land
+   beside it as prints, and Make is the one filled thing. edit-ai-touch.js measures and adds the small moving
+   parts. Narrower layouts keep the three columns in edit-studio-v2.css. */
+:root[data-ui=studio][data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace { --ea-side:330px; --ea-foot:196px; --ea-top:70px; --ea-w:min(940px,calc(100% - var(--ea-side) - 60px)); --ea-ease:cubic-bezier(.2,.8,.2,1); --ea-quiet:var(--subtle,var(--muted)); padding-top:0; position:relative; background:transparent; }
+:root[data-ui=studio][data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ie-layout { display:block; position:relative; flex:1; min-height:0; overflow:hidden; }
+:root[data-ui=studio][data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ie-settings, :root[data-ui=studio][data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ie-settings-scroll, :root[data-ui=studio][data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ie-controls, :root[data-ui=studio][data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ie-task-step, :root[data-ui=studio][data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ie-control-section, :root[data-ui=studio][data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ie-canvas-heading { display:contents; }
+:root[data-ui=studio][data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .composer-region-divider, :root[data-ui=studio][data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace [data-ie-view-label], :root[data-ui=studio][data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ie-control-section > h3, :root[data-ui=studio][data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ie-instruction > span, :root[data-ui=studio][data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ie-results-source-heading, :root[data-ui=studio][data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ie-results-takes-heading, :root[data-ui=studio][data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ie-results-empty, :root[data-ui=studio][data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ie-result-summary, :root[data-ui=studio][data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ie-method-card .icon { display:none; }
+:root:not([data-ui-viewport=wide]) #main .ie-workspace :is(.ea-wash,.ea-light,.ea-brush,.ea-more) { display:none; }
+
+/* the picture and its light */
+:root[data-ui=studio][data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ea-wash { position:absolute; inset:0; z-index:0; overflow:hidden; pointer-events:none; background:var(--background); }
+:root[data-ui=studio][data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ea-wash img { position:absolute; inset:-12%; width:124%; height:124%; object-fit:cover; filter:blur(90px) saturate(1.4) brightness(.34); opacity:0; transition:opacity 1s var(--ea-ease); }
+:root[data-ui=studio][data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ea-wash img.is-shown { opacity:.9; }
+:root[data-ui=studio][data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ea-wash::after { content:''; position:absolute; inset:0; background:radial-gradient(ellipse 55% 55% at 45% 44%,transparent,color-mix(in srgb,var(--background) 62%,transparent)); }
+:root[data-ui=studio][data-ui-viewport=wide]:not([data-theme=dark]) #main .image-editor-workspace .ie-workspace .ea-wash img { filter:blur(90px) saturate(1.2) brightness(1.15); }
+:root[data-ui=studio][data-ui-viewport=wide]:not([data-theme=dark]) #main .image-editor-workspace .ie-workspace .ea-wash img.is-shown { opacity:.5; }
+:root[data-ui=studio][data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ie-canvas-panel { position:absolute; z-index:1; inset:var(--ea-top) var(--ea-side) var(--ea-foot) 28px; width:auto; height:auto; padding:0; border:0; background:transparent; overflow:visible; }
+:root[data-ui=studio][data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ie-viewport { width:100%; height:100%; padding:0; border:0; border-radius:0; background:transparent; overflow:visible; }
+:root[data-ui=studio][data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ie-stage { border-radius:4px; box-shadow:0 40px 100px -30px rgba(0,0,0,.85); animation:ea-develop 1.2s var(--ea-ease) both; }
+:root[data-ui=studio][data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ie-stage > img { border-radius:4px; }
+:root[data-ui=studio][data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ie-stage > canvas[data-ie-canvas] { cursor:none; filter:drop-shadow(0 0 10px rgba(63,214,188,.75)); transition:opacity .5s; }
+@keyframes ea-develop { 0% { opacity:0; transform:translateY(14px) scale(.96); filter:blur(12px) brightness(1.7) saturate(0); } 60% { filter:blur(0) brightness(1.1) saturate(.6); } 100% { opacity:1; filter:none; } }
+:root[data-ui=studio][data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ie-stage::after { content:''; position:absolute; inset:0; border-radius:4px; pointer-events:none; overflow:hidden; background:linear-gradient(100deg,transparent 40%,rgba(255,255,255,.26) 50%,transparent 60%); background-size:300% 100%; background-position:150% 0; opacity:0; }
+:root[data-ui=studio][data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ie-layout:has(.ie-generation-dock[data-active=true]) .ie-stage::after { opacity:1; animation:ea-sweep 1.5s linear infinite; }
+:root[data-ui=studio][data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ie-layout:has(.ie-generation-dock[data-active=true]) .ie-stage > canvas[data-ie-canvas] { animation:ea-breathe 1.1s ease-in-out infinite; }
+@keyframes ea-sweep { to { background-position:-50% 0; } }
+@keyframes ea-breathe { 50% { opacity:.3; } }
+:root[data-ui=studio][data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ea-brush { position:fixed; z-index:40; border-radius:50%; border:1.5px solid #fff; box-shadow:0 0 0 1px rgba(0,0,0,.5),0 0 18px rgba(63,214,188,.6); pointer-events:none; transform:translate(-50%,-50%); opacity:0; transition:width .15s,height .15s,opacity .2s; }
+:root[data-ui=studio][data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ea-brush[data-shown] { opacity:1; }
+:root[data-ui=studio][data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ea-brush[data-tool=erase], :root[data-ui=studio][data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ea-brush[data-tool=exclude] { border-style:dashed; box-shadow:0 0 0 1px rgba(0,0,0,.5); }
+:root[data-ui=studio][data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ea-brush[data-tool=include], :root[data-ui=studio][data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ea-brush[data-tool=exclude] { width:14px !important; height:14px !important; }
+
+/* looking: quiet words at the lower left */
+:root[data-ui=studio][data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ie-canvas-views { position:absolute; z-index:5; left:0; bottom:calc(26px - var(--ea-foot)); display:flex; gap:2px; margin:0; padding:0; border:0; background:transparent; }
+:root[data-ui=studio][data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ie-canvas-views .button { border:0; background:transparent; color:var(--ea-quiet); }
+:root[data-ui=studio][data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ie-canvas-views .button[aria-pressed=true] { color:var(--ink); font-weight:650; background:transparent; }
+
+/* where: the ways of pointing, as words beside the picture */
+:root[data-ui=studio][data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ie-selection-toolbar { position:absolute; z-index:4; left:var(--ea-words-l,auto); top:calc(var(--ea-top) + var(--ea-pic-t,0px)); width:254px; box-sizing:border-box; margin:0; padding:0 0 0 18px; border:0; background:transparent; animation:ea-words .5s var(--ea-ease) both; }
+:root[data-ui=studio][data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace:not([style*="--ea-words-l"]) .ie-selection-toolbar { right:36px; }
+@keyframes ea-words { from { opacity:0; transform:translateX(24px); } }
+:root[data-ui=studio][data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ie-selection-toolbar > h3 { display:flex; align-items:center; justify-content:space-between; min-height:0; margin:0 0 6px; padding:0; border:0; font-size:10.5px; font-weight:500; letter-spacing:.14em; color:var(--ea-quiet); }
+:root[data-ui=studio][data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ie-selection-row { display:block; }
+:root[data-ui=studio][data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ie-tools { display:flex; flex-direction:column; align-items:flex-start; gap:0; grid-template-columns:none; }
+:root[data-ui=studio][data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ie-tools .button { position:relative; width:auto; min-height:0; height:34px; padding:0; border:0; border-radius:0; background:transparent; font-size:18px; font-weight:400; color:var(--muted); justify-content:flex-start; transition:color .25s, font-size .35s var(--ea-ease), height .35s var(--ea-ease), transform .35s var(--ea-ease); }
+:root[data-ui=studio][data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ie-tools .button:hover { color:var(--ink); background:transparent; transform:translateX(4px); }
+:root[data-ui=studio][data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ie-tools .button[aria-pressed=true] { height:46px; font-size:28px; font-weight:650; letter-spacing:-.02em; color:var(--ink); background:transparent; transform:none; }
+:root[data-ui=studio][data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ie-tools .button[aria-pressed=true]::before { content:''; position:absolute; left:-17px; top:20px; width:6px; height:6px; border-radius:50%; background:var(--accent); box-shadow:0 0 14px var(--accent); }
+:root[data-ui=studio][data-ui-viewport=wide]:not([data-theme=dark]) #main .image-editor-workspace .ie-workspace .ie-tools .button[aria-pressed=true]::before { background:var(--accent-ink,var(--accent)); box-shadow:none; }
+:root[data-ui=studio][data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ie-brush { display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:center; gap:10px; max-width:none; margin:12px 0 4px; font-size:12px; color:var(--ea-quiet); }
+:root[data-ui=studio][data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ie-brush input[type=range] { height:12px; }
+:root[data-ui=studio][data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ie-selection-bottom { display:flex; align-items:center; gap:2px; margin:6px 0 0 -9px; padding:0; border:0; background:transparent; }
+:root[data-ui=studio][data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ie-selection-bottom .button, :root[data-ui=studio][data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ie-selection-toolbar > h3 .button { border:0; background:transparent; opacity:.7; }
+:root[data-ui=studio][data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ie-selection-bottom .button:hover:not(:disabled), :root[data-ui=studio][data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ie-selection-toolbar > h3 .button:hover { opacity:1; }
+:root[data-ui=studio][data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ie-mask-summary { margin:0 0 0 6px; font-size:12px; color:var(--ea-quiet); }
+:root[data-ui=studio][data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ie-selection-guide-button { width:auto; min-height:0; height:28px; margin:8px 0 0; padding:0; gap:8px; border:0; background:transparent; font-size:12.5px; color:var(--ea-quiet); }
+:root[data-ui=studio][data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ie-selection-guide-button:hover { color:var(--ink); background:transparent; }
+:root[data-ui=studio][data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ie-selection-guide-button span { flex:none; }
+
+/* what: one sentence under the picture */
+:root[data-ui=studio][data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ie-method-cards { position:absolute; z-index:5; left:calc(calc((100% - var(--ea-side) + 28px) / 2) - var(--ea-w) / 2); bottom:30px; width:var(--ea-w); display:flex; flex-wrap:wrap; align-items:baseline; gap:0 16px; grid-template-columns:none; margin:0; }
+:root[data-ui=studio][data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ie-method-cards::before { content:var(--ea-where,''); order:0; font-size:24px; letter-spacing:-.02em; line-height:44px; color:var(--ea-quiet); white-space:nowrap; transition:color .4s; }
+:root[data-ui=studio][data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace[data-ea-has] .ie-method-cards::before { color:var(--ink); }
+:root[data-ui=studio][data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ie-method-cards::after { content:''; order:1; flex-basis:100%; height:26px; }
+:root[data-ui=studio][data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ie-method-card { flex:none; order:2; width:auto; min-height:0; height:22px; padding:0; border:0; border-radius:0; background:transparent; flex-direction:row; font-size:12.5px; color:var(--ea-quiet); transition:color .25s; }
+:root[data-ui=studio][data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ie-method-card:hover { color:var(--ink); background:transparent; }
+:root[data-ui=studio][data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ie-method-card[data-ie-action=operation] { order:0; height:44px; font-size:24px; letter-spacing:-.02em; color:var(--ea-quiet); }
+:root[data-ui=studio][data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ie-method-card[data-ie-action=operation][aria-pressed=true] { color:var(--ink); font-weight:650; background:transparent; border:0; }
+:root[data-ui=studio][data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ie-method-card[aria-pressed=true]:not([data-ie-action=operation]) { color:var(--ink); font-weight:650; background:transparent; border:0; }
+:root[data-ui=studio][data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ie-method-card span { font-size:inherit; white-space:nowrap; }
+:root[data-ui=studio][data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ea-light { position:absolute; z-index:5; height:2px; border-radius:2px; background:var(--accent); box-shadow:0 0 16px 1px var(--accent); pointer-events:none; transition:left .45s var(--ea-ease), width .45s var(--ea-ease), opacity .3s; }
+:root[data-ui=studio][data-ui-viewport=wide]:not([data-theme=dark]) #main .image-editor-workspace .ie-workspace .ea-light { background:var(--accent-ink,var(--accent)); box-shadow:none; }
+:root[data-ui=studio][data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ie-instruction { position:absolute; z-index:6; left:calc(calc((100% - var(--ea-side) + 28px) / 2) - var(--ea-w) / 2 + var(--ea-ops-w,360px)); bottom:79px; width:calc(var(--ea-w) - var(--ea-ops-w,360px)); margin:0; display:block; }
+:root[data-ui=studio][data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ie-instruction textarea { display:block; width:100%; height:42px; min-height:0; padding:5px 0 6px; border:0; border-bottom:1px solid color-mix(in srgb,var(--ink) 18%,transparent); border-radius:0; background:transparent; font-size:22px; line-height:30px; letter-spacing:-.02em; color:var(--ink); resize:none; overflow:hidden; box-shadow:none; transition:border-color .3s; scrollbar-width:none; }
+:root[data-ui=studio][data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ie-instruction textarea:focus { border-color:var(--accent); outline:0; box-shadow:none; }
+:root[data-ui=studio][data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ie-instruction textarea::placeholder { color:var(--ea-quiet); }
+/* the scene sentence and the language help open over the sentence when asked for */
+:root[data-ui=studio][data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ie-scene, :root[data-ui=studio][data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace [data-ie-prompt-assistance] { display:none; }
+:root[data-ui=studio][data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace[data-ea-more] .ie-scene { display:block; position:absolute; z-index:8; left:calc(calc((100% - var(--ea-side) + 28px) / 2) - var(--ea-w) / 2); bottom:calc(var(--ea-foot) + 62px); width:min(460px,var(--ea-w)); box-sizing:border-box; margin:0; padding:14px 16px 12px; border:1px solid color-mix(in srgb,var(--ink) 10%,transparent); border-radius:16px 16px 0 0; border-bottom:0; background:color-mix(in srgb,var(--surface-2,var(--surface)) 84%,transparent); backdrop-filter:blur(24px); animation:ea-rise .4s var(--ea-ease); }
+:root[data-ui=studio][data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace[data-ea-more] [data-ie-prompt-assistance] { display:block; position:absolute; z-index:8; left:calc(calc((100% - var(--ea-side) + 28px) / 2) - var(--ea-w) / 2); bottom:calc(var(--ea-foot) + 8px); width:min(460px,var(--ea-w)); height:54px; box-sizing:border-box; margin:0; padding:8px 16px; border:1px solid color-mix(in srgb,var(--ink) 10%,transparent); border-top:0; border-radius:0 0 16px 16px; background:color-mix(in srgb,var(--surface-2,var(--surface)) 84%,transparent); backdrop-filter:blur(24px); }
+@keyframes ea-rise { from { opacity:0; transform:translateY(10px); } }
+:root[data-ui=studio][data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ea-more { position:absolute; z-index:6; left:calc(calc((100% - var(--ea-side) + 28px) / 2) - var(--ea-w) / 2 + var(--ea-extras-w,300px) + 16px); bottom:30px; height:22px; padding:0; border:0; background:transparent; font-size:12.5px; color:var(--ea-quiet); cursor:pointer; white-space:nowrap; }
+:root[data-ui=studio][data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ea-more:hover, :root[data-ui=studio][data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace[data-ea-more] .ea-more { color:var(--ink); }
+:root[data-ui=studio][data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ea-more[data-filled]::after { content:''; display:inline-block; width:5px; height:5px; margin-left:6px; border-radius:50%; background:var(--accent); vertical-align:2px; }
+:root[data-ui=studio][data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ie-task-step > h3 { position:absolute; z-index:6; left:calc(calc((100% - var(--ea-side) + 28px) / 2) + var(--ea-w) / 2 - 30px); bottom:26px; margin:0; padding:0; border:0; min-height:0; font-size:0; }
+:root[data-ui=studio][data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ie-task-step > h3 .button { border:0; background:transparent; opacity:.6; }
+
+/* how it is made: the way and the memory, quiet at the end of the line under the sentence */
+:root[data-ui=studio][data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ie-dock-setup { position:absolute; z-index:6; inset:auto; right:calc(100% - calc((100% - var(--ea-side) + 28px) / 2) - var(--ea-w) / 2 + 40px); bottom:23px; width:auto; height:30px; margin:0; padding:0; border:0; background:transparent; display:flex; flex-direction:row; align-items:center; gap:14px; }
+:root[data-ui=studio][data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ie-editing-model { display:flex; flex-direction:row; align-items:center; gap:8px; margin:0; padding:0; border:0; background:transparent; }
+:root[data-ui=studio][data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ie-engine-summary { display:contents; }
+:root[data-ui=studio][data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ie-engine-summary label { font-size:12.5px; color:var(--ea-quiet); white-space:nowrap; }
+:root[data-ui=studio][data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ie-engine-summary .ie-settings-button { order:3; border:0; background:transparent; opacity:.7; }
+:root[data-ui=studio][data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ie-model-readiness { order:2; }
+:root[data-ui=studio][data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ie-editing-model select { order:1; width:auto; min-height:0; height:28px; padding:0 22px 0 2px; border:0; background-color:transparent; font-size:12.5px; font-weight:600; color:var(--ink); }
+:root[data-ui=studio][data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ie-memory-compact { margin:0; padding:0; border:0; background:transparent; }
+:root[data-ui=studio][data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ie-memory-summary { width:auto; min-height:0; height:28px; padding:0; gap:6px; border:0; background:transparent; font-size:12.5px; color:var(--ea-quiet); }
+
+/* make: the one filled thing */
+:root[data-ui=studio][data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ie-action-footer { position:absolute; z-index:7; inset:auto; right:30px; bottom:24px; width:auto; max-width:300px; margin:0; padding:0; border:0; background:transparent; box-shadow:none; backdrop-filter:none; display:flex; flex-direction:column; align-items:flex-end; gap:10px; }
+:root[data-ui=studio][data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ie-action-footer .creation-dock-status { justify-content:flex-end; text-align:right; font-size:12px; color:var(--ea-quiet); }
+:root[data-ui=studio][data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ie-action-footer .composer-execution-actions, :root[data-ui=studio][data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ie-action-footer .ie-dock-actions, :root[data-ui=studio][data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ie-action-footer .ie-dock-actions > div { display:flex; justify-content:flex-end; gap:8px; width:auto; }
+:root[data-ui=studio][data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ie-action-footer .ie-generate { width:auto; min-height:50px; height:50px; padding:0 28px; border-radius:25px; font-size:14.5px; font-weight:700; white-space:nowrap; transition:transform .25s var(--ea-ease), box-shadow .25s, opacity .3s; }
+:root[data-ui=studio][data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ie-action-footer .ie-generate:hover:not(:disabled) { transform:translateY(-2px); box-shadow:0 12px 30px -10px var(--accent); }
+
+/* the tries: prints beside the picture, level with its foot */
+:root[data-ui=studio][data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ie-results { position:absolute; z-index:4; inset:auto; left:var(--ea-words-l,auto); bottom:calc(var(--ea-foot) + var(--ea-pic-b,0px)); width:254px; height:auto; box-sizing:border-box; padding:0 0 0 18px; border:0; background:transparent; overflow:visible; display:block; }
+:root[data-ui=studio][data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace:not([style*="--ea-words-l"]) .ie-results { right:36px; }
+:root[data-ui=studio][data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ie-results-heading { display:flex; align-items:center; justify-content:space-between; height:auto; min-height:0; margin:0 0 6px; padding:0; border:0; background:transparent; }
+:root[data-ui=studio][data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ie-results-heading h3 { margin:0; font-size:10.5px; font-weight:500; letter-spacing:.14em; color:var(--ea-quiet); }
+:root[data-ui=studio][data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ie-results-list { display:flex; flex-wrap:wrap; align-items:flex-end; gap:12px; height:auto; padding:0; overflow:visible; }
+:root[data-ui=studio][data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ie-engine-comparison { display:contents; }
+:root[data-ui=studio][data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ie-result-card { flex:none; display:block; width:74px; min-height:0; margin:0; padding:4px 4px 14px; border:0; border-radius:2px; background:#f1efe9; box-shadow:0 14px 30px -12px rgba(0,0,0,.8); transform:rotate(-3deg); transition:transform .35s var(--ea-ease), box-shadow .3s; animation:ea-land .7s var(--ea-ease) both; }
+:root[data-ui=studio][data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ie-result-card:nth-child(even) { transform:rotate(2.5deg); }
+:root[data-ui=studio][data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ie-result-card:hover { transform:rotate(0) translateY(-6px) scale(1.06); background:#fff; }
+:root[data-ui=studio][data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ie-result-card[aria-pressed=true] { box-shadow:0 0 0 2px var(--accent), 0 14px 30px -12px rgba(0,0,0,.8); background:#fff; }
+:root[data-ui=studio][data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ie-result-card img { display:block; width:100%; height:auto; aspect-ratio:1; object-fit:cover; border-radius:1px; }
+:root[data-ui=studio][data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ie-result-card > span { display:none; }
+@keyframes ea-land { from { opacity:0; transform:translate(-220px,-160px) scale(2) rotate(0); } }
+:root[data-ui=studio][data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ie-result-actions { display:flex; flex-wrap:wrap; gap:6px; margin:14px 0 0; padding:0; border:0; background:transparent; }
+:root[data-ui=studio][data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ie-result-actions:empty { display:none; }
+
+/* nothing to edit yet */
+:root[data-ui=studio][data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ie-layout:has(.ie-stage[hidden]) :is(.ie-selection-toolbar,.ie-method-cards,.ie-instruction,.ie-dock-setup,.ie-action-footer,.ie-results,.ie-canvas-views,.ea-more,.ea-light,.ie-task-step > h3) { opacity:0; pointer-events:none; }
+@media (max-height:800px) {
+  :root[data-ui=studio][data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace { --ea-foot:170px; --ea-top:58px; --ea-side:300px; }
+  :root[data-ui=studio][data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ie-tools .button { height:28px; font-size:15px; }
+  :root[data-ui=studio][data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ie-tools .button[aria-pressed=true] { height:36px; font-size:22px; }
+  :root[data-ui=studio][data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ie-tools .button[aria-pressed=true]::before { top:15px; }
+  :root[data-ui=studio][data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ie-result-card { width:56px; }
+}
+:root[data-motion=reduced] #main .ie-workspace :is(.ie-stage,.ie-selection-toolbar,.ie-result-card) { animation:none; }
+
+/* a result is shown: what to do with it stands under the prints as quiet words; keeping it is the accent */
+:root[data-ui=studio][data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ie-engine-comparison > :not(.ie-result-card) { flex-basis:100%; margin:6px 0 0; padding:0; border:0; background:transparent; }
+:root[data-ui=studio][data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ie-engine-comparison :is(.button,button,summary):not(.ie-result-card) { width:auto; min-height:0; height:26px; padding:0; border:0; background:transparent; font-size:12.5px; color:var(--ea-quiet); }
+:root[data-ui=studio][data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ie-engine-comparison :is(.button,button,summary):not(.ie-result-card):hover { color:var(--ink); }
+:root[data-ui=studio][data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ie-review { display:flex; flex-wrap:wrap; align-items:center; gap:4px 10px; margin:0; padding:0; border:0; background:transparent; }
+:root[data-ui=studio][data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ie-review > h3 { display:none; }
+:root[data-ui=studio][data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ie-review .ie-control-actions { display:flex; gap:2px; margin:0; padding:0; }
+:root[data-ui=studio][data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ie-review .ie-review-primary { flex-basis:100%; }
+:root[data-ui=studio][data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ie-review .button.primary { width:auto; min-height:0; height:30px; padding:0; border:0; background:transparent; box-shadow:none; font-size:15px; font-weight:650; color:var(--accent); }
+:root[data-ui=studio][data-ui-viewport=wide]:not([data-theme=dark]) #main .image-editor-workspace .ie-workspace .ie-review .button.primary { color:var(--accent-ink,var(--accent)); }
+:root[data-ui=studio][data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ie-review .button.primary:hover { text-decoration:underline; text-underline-offset:4px; transform:none; }
+:root[data-ui=studio][data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ie-review .button:not(.primary) { border:0; background:transparent; color:var(--ea-quiet); }
+:root[data-ui=studio][data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ie-review .button:not(.primary):not(.composer-icon-button) { width:auto; min-height:0; height:26px; padding:0; font-size:12.5px; }
+:root[data-ui=studio][data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ie-review .button:not(.primary):hover { color:var(--ink); }
+:root[data-ui=studio][data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ie-review .ie-review-utilities { margin-left:-8px; }
+/* with a result on the stage the picture is for looking: hold it to see the original */
+:root[data-ui=studio][data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace[data-ie-reviewing=true] .ie-stage { cursor:pointer; }
+:root[data-ui=studio][data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ie-review .ie-control-actions { justify-content:flex-start; }
+:root[data-ui=studio][data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ie-engine-comparison :is(.button,button,summary):not(.ie-result-card) { justify-content:flex-start; gap:8px; }
+:root[data-ui=studio][data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ie-review .button.primary { flex:none; justify-content:flex-start; }
+/* the prints and holding the picture already switch between original and result */
+:root[data-ui=studio][data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ie-canvas-views { display:none; }
+@media (max-width:1700px) { :root[data-ui=studio][data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ie-engine-summary label { display:none; } }
+@media (max-height:800px) { :root[data-ui=studio][data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace[data-ie-reviewing=true] .ie-selection-toolbar { opacity:0; pointer-events:none; } }
+:root[data-ui=studio][data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ie-result-actions .button { margin-left:0; }
+:root[data-ui=studio][data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ie-result-actions .ie-control-actions { justify-content:flex-start; flex-basis:100%; margin-left:0; }
+:root[data-ui=studio][data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ie-result-actions .ie-review-utilities { margin-left:-8px; }

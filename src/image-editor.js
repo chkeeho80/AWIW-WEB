@@ -13,6 +13,7 @@ import { createImageEditGuidance } from './image-edit-guidance.js';
 import { createImageEditReferencePicker } from './image-edit-reference-picker.js';
 import { renderIcon } from './icons.js';
 import { modelHubTarget } from './composer-hints.js';
+import { bindEditAiTouch } from './edit-ai-touch.js';
 
 const tr = (key, values) => t('imageEditor.' + key, values);
 const running = job => ['queued', 'running'].includes(job?.status);
@@ -269,7 +270,7 @@ export function createImageEditor({ fetcher = (...args) => fetch(...args), escap
       <label class="field ie-brush"><span>${tr('brushSize')}</span><input type="range" data-ie-field="brushSize" min="4" max="240" step="2" value="${brushSize}" ${block?'disabled':''}><output data-ie-brush-value>${brushSize}</output></label>
       </div><div class="ie-selection-bottom">
       <div class="ie-control-actions">${button('select-all','wholeImage',block || !source,`aria-pressed="${wholeImage}"`)}${button('undo-selection','undoSelection', block || !history.length)}${button('clear','clear', block || !hasMask && !points.length)}</div>
-      <p class="ie-mask-summary" role="status" title="${esc(tr(wholeImage ? 'wholeImageReady' : hasMask ? 'selectionReady' : 'selectionEmpty'))}">${tr(wholeImage ? 'wholeImageShort' : hasMask ? 'selectionShort' : 'selectionEmptyShort')}</p>
+      <p class="ie-mask-summary" role="status" data-ie-mask-state="${wholeImage ? 'whole' : hasMask ? 'some' : 'none'}" title="${esc(tr(wholeImage ? 'wholeImageReady' : hasMask ? 'selectionReady' : 'selectionEmpty'))}">${tr(wholeImage ? 'wholeImageShort' : hasMask ? 'selectionShort' : 'selectionEmptyShort')}</p>
       <details class="ie-selection-help" data-ie-disclosure="selection-help"><summary title="${esc(tr('selectionHelpTitle'))}" aria-label="${esc(tr('selectionHelpTitle'))}"><img class="icon" src="/public/icons/circle-help.svg" alt="" aria-hidden="true"></summary><p class="muted small">${tr(wholeImage ? 'wholeImageReady' : hasMask ? 'selectionReady' : 'selectionEmpty')}</p><p class="muted small">${tr('selectionHelp')}</p>${selection && !selection.available ? `<p class="ie-help">${esc(selection.reason || tr('selectionMissing'))} ${source?tr('brushAvailable'):''}</p><div class="ie-control-actions">${catalog?.action==='openLauncher'?'':button('hub','setup',false,'data-value="selection"')}${button('refresh','refresh',Boolean(busy||job||!environmentId))}</div>` : ''}</details></div>`;
   }
   function guideControls() {
@@ -1038,7 +1039,7 @@ export function createImageEditor({ fetcher = (...args) => fetch(...args), escap
     image.addEventListener('error',()=>{error=tr('sourceLoadError');paintStatus();},{signal});
     image.addEventListener('load',()=>{if(error===tr('sourceLoadError')){error='';paintStatus();}},{signal});
     const canvas=host.querySelector('[data-ie-canvas]');canvas.addEventListener('pointerdown',pointerDown,{signal});canvas.addEventListener('pointermove',pointerMove,{signal});canvas.addEventListener('pointerup',pointerUp,{signal});canvas.addEventListener('pointercancel',pointerUp,{signal});
-    paintSource();paintControls();
+    paintSource();paintControls();bindEditAiTouch(host,{signal});
     if(job?.promptId){busy=jobKind==='segment'?'segmenting':'generating';void pollJob();}
     if(guideJob?.promptId){guideBusy=true;void pollGuide();}
     if(pendingRestore&&!restoring)void restoreState(pendingRestore);
