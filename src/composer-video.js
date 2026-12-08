@@ -150,13 +150,15 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
     transientProjects.set(id,{project,promise:null,touched:false});
     return project;
   }
+  // A new work starts on the reference model (FastH3 Omni) when it can run: a short video starts from a picture.
+  const startRecipe=()=>{const item=videoComposerModelRecipes(state.catalog).find(row=>row.id==='fasth3-omni');return item&&videoModelChoices(item,restoreDraft({...item.defaults,recipeId:item.id,mode:'reference',prompt:'',negativePrompt:''})).current.ready?item:null;};
   function initializeTransientRecipe(){
     if(!transientRecord()||state.draft.recipeId||!state.catalog)return;
     const recipes=videoComposerModelRecipes(state.catalog);
     const initialDraft=item=>restoreDraft({...item.defaults,recipeId:item.id,mode:item.modes?.includes('text')?'text':item.modes?.[0]||'text',prompt:'',negativePrompt:''});
     // Inventory presence does not mean the catalog's exact default files are selected.
     // Prefer a runnable default only while choosing this untouched work's first model.
-    const selected=recipes.find(item=>videoModelChoices(item,initialDraft(item)).current.ready)||recipes.find(item=>item.available)||recipes[0];
+    const selected=startRecipe()||recipes.find(item=>videoModelChoices(item,initialDraft(item)).current.ready)||recipes.find(item=>item.available)||recipes[0];
     if(!selected)return;
     state.draft=initialDraft(selected);
     scene().settings=clone(state.draft);baseline=fingerprint(state.project);baselineAuthoring=authoringFingerprint(state.project);
@@ -1788,7 +1790,7 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
       }finally{if(token===projectRead){state.projectTransition=false;paintForm();}}
       return;
     }
-    if(name==='new-project'){if(!state.environmentId||state.loading||state.projectTransition||state.submitting||removingTake||state.uploading)return;const token=++projectRead;state.projectTransition=true;paintToolbar();try{await flushSave();const target=newComposerEnvironment(state.environments,state.environmentId);if(target.environmentId!==state.environmentId){resetEnvironment(target.environmentId);state.loading=false;state.catalog=videoComposerCatalog(await api(route('/video/catalog')));}state.executionBinding=target.executionBinding;const alternative=noticeBlocked()?state.catalog?.recipes?.find(item=>item.id!=='minimax-h3'&&(!value||item.id===value)):null;if(noticeBlocked()&&!alternative){await action('open-projects');return;}const draft=restoreDraft({...resetVideoSources(alternative?{...alternative.defaults,recipeId:alternative.id}:state.draft),prompt:'',negativePrompt:''});if(token!==projectRead)return;newTransientProject(draft);persist();paintProjectHeader();paintForm();paintClipTools();paintResults();}finally{if(token===projectRead){state.projectTransition=false;paintForm();}}return;}
+    if(name==='new-project'){if(!state.environmentId||state.loading||state.projectTransition||state.submitting||removingTake||state.uploading)return;const token=++projectRead;state.projectTransition=true;paintToolbar();try{await flushSave();const target=newComposerEnvironment(state.environments,state.environmentId);if(target.environmentId!==state.environmentId){resetEnvironment(target.environmentId);state.loading=false;state.catalog=videoComposerCatalog(await api(route('/video/catalog')));}state.executionBinding=target.executionBinding;const alternative=noticeBlocked()?state.catalog?.recipes?.find(item=>item.id!=='minimax-h3'&&(!value||item.id===value)):null;if(noticeBlocked()&&!alternative){await action('open-projects');return;}const first=alternative||(noticeBlocked()?null:startRecipe());const draft=restoreDraft({...resetVideoSources(first?{...first.defaults,recipeId:first.id,mode:first.modes?.includes('text')?'text':first.modes?.[0]||'text'}:state.draft),prompt:'',negativePrompt:''});if(token!==projectRead)return;newTransientProject(draft);persist();paintProjectHeader();paintForm();paintClipTools();paintResults();}finally{if(token===projectRead){state.projectTransition=false;paintForm();}}return;}
 
     if(name==='candidate'){const candidate=findJob(value);if(candidate)previewCandidate(candidate);return;}
 
