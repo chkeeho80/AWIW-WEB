@@ -38,7 +38,7 @@ export function mountMotionSettingsDeck(side) {
 
   const sep = () => Object.assign(document.createElement('span'), { className: 'sd-sep' });
   const row = document.createElement('div');
-  row.className = 'sd-row';
+  row.className = 'sd-row sd-row-top';
   const shapeSep = sep();
   row.append(shape.element, size, shapeSep, length.element, fps.element, sep(), mode.element);
 

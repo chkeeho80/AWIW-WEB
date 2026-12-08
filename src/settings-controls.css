@@ -510,3 +510,8 @@
 :root[data-ui=studio][data-ui-viewport=wide] body[data-workspace=composer] #main [data-sf-drawer] .cvoice-setup .voice-speaker-picker .vsp-language { font-size:10px; }
 :root[data-ui=studio][data-ui-viewport=wide] body[data-workspace=composer] #main [data-sf-drawer] .cvoice-setup .voice-speaker-picker .vsp-grid { gap:8px; }
 :root[data-ui=studio][data-ui-viewport=wide] body[data-workspace=composer] #main [data-sf-drawer] .cvoice-setup .voice-speaker-picker .vsp-filters { margin:0 0 8px; }
+.sd-row-top .sd-shapes, .sd-row-top .sd-size, .sd-row-top .sd-segment { gap:6px; }
+.sd-row-top .sd-size b { display:flex; align-items:center; height:38px; }
+.sd-row-top .sd-segment-row { min-height:38px; }
+.sd-row-top .sd-seed { align-self:flex-start; }
+@media (max-height:820px) { .sd-row-top .sd-size b { height:32px; } }

@@ -61,7 +61,7 @@ export function mountImageSettingsDeck(column) {
 
   const sep = () => Object.assign(document.createElement('span'), { className: 'sd-sep' });
   const row = document.createElement('div');
-  row.className = 'sd-row';
+  row.className = 'sd-row sd-row-top';
   row.append(shape.element, size, sep(), steps.element, cfg.element, sep(), seedBox);
   const picks = document.createElement('div');
   picks.className = 'sd-picks';

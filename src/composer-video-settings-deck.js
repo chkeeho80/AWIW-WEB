@@ -55,7 +55,7 @@ export function mountVideoSettingsDeck(inspector) {
 
   const sep = () => Object.assign(document.createElement('span'), { className: 'sd-sep' });
   const row = document.createElement('div');
-  row.className = 'sd-row';
+  row.className = 'sd-row sd-row-top';
   row.append(shape.element, size, sep(), length.element, fps.element, sep(), audio.element);
   const hint = document.createElement('p');
   hint.className = 'sd-hint';
