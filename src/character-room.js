@@ -17,6 +17,7 @@ registerMessages('characterRoom', {
     lineup: 'Stand them side by side',
     pickKicker: '1 · The face', pickTitle: 'Which one is this person?', pickHelp: 'Tap someone standing behind to bring them forward.', pickWaiting: 'They step into the light as they are made.',
     makeBody: 'Make the {count} pictures still missing', makeOne: 'Make only this one', makeBodyHelp: 'Made one after another, up to three tries each. The try most like the chosen face is put in use; one that is not alike enough is left for you to confirm.',
+    lineNone: 'no picture yet', lineWaiting: 'not confirmed', linePeople: 'Every view, side by side',
     pickMore: 'Call {count} more', pickSentence: 'Change the sentence', pickChoose: 'This face', pickNote: 'The face you choose is what every later picture is held to.', pickPeople: 'The people to choose from',
   },
   ko: {
@@ -28,6 +29,7 @@ registerMessages('characterRoom', {
     lineup: '나란히 세워 보기',
     pickKicker: '1 · 얼굴', pickTitle: '누가 이 사람인가요?', pickHelp: '뒤에 선 사람을 누르면 앞으로 나옵니다.', pickWaiting: '만들어지는 대로 빛 속으로 걸어 나와요.',
     makeBody: '남은 사진 {count}장 만들기', makeOne: '이 자리만 만들기', makeBodyHelp: '한 장씩 차례로, 장마다 최대 세 번 만듭니다. 기준 얼굴과 가장 닮은 것을 사용하고, 충분히 닮지 않으면 직접 확정하도록 남겨 둡니다.',
+    lineNone: '아직 없음', lineWaiting: '확정 전', linePeople: '모든 시점을 나란히',
     pickMore: '{count}명 더 부르기', pickSentence: '문장 고치기', pickChoose: '이 얼굴로', pickNote: '고른 얼굴이 이 사람의 기준이 됩니다.', pickPeople: '고를 사람들',
   },
 });
@@ -195,4 +197,38 @@ export function mountCharacterPick(host, scene, { build } = {}) {
     for (const node of people) node.dataset.p = now.places[node.dataset.id];
   }
   stood = now; sync();
+}
+
+// Farthest first, as they stand from left to right; how tall each stands says how near they are.
+const LINE_ORDER = ['bodyBack', 'bodyFront', 'fullbodyBack', 'fullbody', 'back', 'front', 'portrait'];
+const LINE_SCALE = { bodyBack: .7, bodyFront: .7, fullbodyBack: .7, fullbody: .7, back: .85, front: .85, portrait: 1 };
+const LINE_OVERLAP = .2;
+
+/**
+ * Every view at once, in the same room: the person stands at each distance in one row, farthest on the left and nearest on
+ * the right, so one look says whether they are the same person all the way. Tapping one walks up to them.
+ * ctx: { id, name, roles: [role], refs, label(role), score(role) -> text, cutUrl, rawUrl, esc }
+ */
+export function characterLineView(ctx) {
+  const { esc, refs } = ctx, roles = LINE_ORDER.filter(role => ctx.roles.includes(role));
+  const k = roles.reduce((sum, role) => sum + LINE_SCALE[role] * (2 / 3) * (1 - LINE_OVERLAP), 0) + (2 / 3) * LINE_OVERLAP;
+  const people = roles.map((role, index) => {
+    const row = refs[role], near = LINE_SCALE[role] === 1 ? 'face' : LINE_SCALE[role] > .8 ? 'upper' : 'full';
+    const note = !row ? `<em>${esc(rr('lineNone'))}</em>` : !row.approved ? `<em>${esc(rr('lineWaiting'))}</em>` : ctx.score(role) ? `<small>${esc(ctx.score(role))}</small>` : '';
+    return `<figure class="cr-line-fig${row ? '' : ' is-none'}" data-role="${role}" data-near="${near}" style="--s:${LINE_SCALE[role]};--i:${index}"><button type="button" data-cs-action="review-open" data-role="${role}" aria-label="${esc(ctx.label(role))}">${row ? `<img data-raw="${esc(ctx.rawUrl(row))}" src="${esc(ctx.cutUrl(row))}" alt="" draggable="false">` : '<i aria-hidden="true"></i>'}</button><figcaption><b>${esc(ctx.label(role))}</b>${note}</figcaption></figure>`;
+  }).join('');
+  return `<div class="cr-line" data-cr-line data-character="${esc(ctx.id)}">
+    <div class="cr-lamp" aria-hidden="true"></div>
+    <p class="cr-name" aria-hidden="true">${esc(ctx.name)}</p>
+    <div class="cr-line-row" style="--k:${k.toFixed(3)}" role="group" aria-label="${esc(rr('linePeople'))}">${people}</div>
+  </div>`;
+}
+/** After every paint of the row: pictures come in as they load; one that cannot be cut out stands as a print. */
+export function mountCharacterLine(host) {
+  for (const img of host?.querySelectorAll('[data-cr-line] .cr-line-fig img') || []) {
+    const fig = img.closest('.cr-line-fig');
+    img.addEventListener('load', () => { arrived.add(img.currentSrc || img.src); fig.classList.add('is-in'); });
+    img.addEventListener('error', () => { if (img.dataset.raw && !fig.classList.contains('is-raw')) { fig.classList.add('is-raw'); img.src = img.dataset.raw; } });
+    if (arrived.has(img.src) || (img.complete && img.naturalWidth)) fig.classList.add('is-in', 'is-here');
+  }
 }

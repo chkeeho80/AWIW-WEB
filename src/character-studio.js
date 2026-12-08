@@ -23,7 +23,7 @@ import { createCharacterReferenceQueue } from './character-reference-queue.js';
 import { mountCharacterScene } from './character-stage-scene.js';
 import { characterStageView, characterStageSentence, characterStageTray } from './character-stage-view.js';
 import { ss, noteStudioFlight, mountStudioStage } from './character-studio-stage.js';
-import { rr, ROOM_ROLES, characterRoomView, mountCharacterRoom, mountCharacterPick } from './character-room.js';
+import { rr, ROOM_ROLES, characterRoomView, mountCharacterRoom, mountCharacterPick, characterLineView, mountCharacterLine } from './character-room.js';
 import { createCharacterRoomVoice } from './character-room-voice.js';
 import { normalizeCharacterGeneration, characterReferencePrompt, characterCandidatePrompt, characterIsDeleted, characterIsPurged, createCharacterVariant, createPurgedCharacter, characterReferenceUsesSourceAppearance, characterVersionView, characterVersionNeedsRepresentative } from './character-studio-state.js';
 // Appearance values that are numbers: every one in the range can be chosen from the list or typed.
@@ -836,7 +836,7 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},openVideo,openIn
   // What stands on the stage after a paint: the More menu and old pictures gliding (the studio stage), and the room.
   const roomVoice=createCharacterRoomVoice({fetcher,toast,before:async()=>{clearTimeout(saveTimer);await sync.flush();},after:async()=>{await sync.loadLatest({apply:true});},onChange:()=>{if(visible())paintResults();}});
   const roomVoiceContext=()=>{const draft=current();return {characterId:draft.id,name:String(draft.name||'').trim(),hasVoice:Boolean(draft.voice?.savedAt),line:draft.voice?.text||'',esc,blocked:busy()||readOnly};};
-  function mountStudio(){const stage=mountStudioStage(host),room=mountCharacterRoom(host,{build:current()?.appearance.bodyType});roomVoice.mount(host);return()=>{stage();room();};}
+  function mountStudio(){const stage=mountStudioStage(host),room=mountCharacterRoom(host,{build:current()?.appearance.bodyType});roomVoice.mount(host);mountCharacterLine(host);return()=>{stage();room();};}
   function studioDock(mode,primary=''){
     const draft=currentView(),step={studio:2,lineup:3,use:4}[mode];
     const modes=mode==='studio'?'<button type="button" class="sf-chip" data-cs-action="step" data-index="3">'+icon('layers')+'<span>'+esc(rr('lineup'))+'</span></button>':'<button type="button" class="sf-chip" data-cs-action="step" data-index="2">'+icon('chevron-left')+'<span>'+esc(ss('back'))+'</span></button>';
@@ -874,10 +874,7 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},openVideo,openIn
       const roles=[...CHARACTER_BASE_REFERENCE_ROLES,...(reviewWithBody?CHARACTER_BODY_REFERENCE_ROLES:[])],refs=draft.references;
       for(const role of roles)if(refs[role])loadTryScores(role);
       const fmt=role=>{if(['back','fullbodyBack','bodyBack'].includes(role))return '';const value=studioScore(role,refs[role]?.assetId);return value===null?'':value.toFixed(2);};
-      const band=roles.map(role=>refs[role]
-        ?'<figure class="cs-lineup-figure" data-role="'+role+'"><button type="button" data-cs-action="review-open" data-role="'+role+'" aria-label="'+esc(tr('role_'+role))+'"><img src="'+esc(imageUrl(refs[role]))+'" alt="" draggable="false"></button><figcaption><b>'+esc(tr('role_'+role))+'</b>'+(refs[role].approved?'<small>'+esc(fmt(role))+'</small>':'<em>'+esc(tr('needsReview'))+'</em>')+'</figcaption></figure>'
-        :'<figure class="cs-lineup-figure is-empty" data-role="'+role+'"><button type="button" data-cs-action="review-open" data-role="'+role+'"><span class="cs-lens" aria-hidden="true"></span></button><figcaption><b>'+esc(tr('role_'+role))+'</b><small>'+esc(tr('notCreated'))+'</small></figcaption></figure>').join('');
-      return '<div class="cs-character-workspace cs-studio-stage" data-mode="lineup"><header class="cs-stage-title"><p class="cs-stage-kicker">'+esc(tr('stepReview'))+'</p><p class="cs-stage-help">'+esc(ss('lineHelp'))+'</p></header><div class="cs-lineup" style="--cs-lineup:'+roles.length+'">'+band+'</div>'+studioDock('lineup')+'</div>';
+      return '<div class="cs-character-workspace cs-studio-stage" data-mode="lineup">'+characterLineView({id:draft.id,name:named(draft),roles,refs,label:role=>tr('role_'+role),score:fmt,cutUrl,rawUrl:imageUrl,esc})+studioDock('lineup')+'</div>';
     }
     if(mode==='use'){
       const shown=displayRow(draft)||canonical();

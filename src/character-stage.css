@@ -192,21 +192,6 @@
 .character-studio .cs-more-menu .icon { width:15px; height:15px; color:var(--muted); }
 
 /* Side by side: every view at one size on one long paper band; an empty one is a lens on the floor. */
-.character-studio .cs-studio-stage[data-mode="lineup"] .cs-stage-title { position:absolute; left:0; right:0; top:34px; text-align:center; }
-.character-studio .cs-lineup { position:absolute; left:40px; right:40px; top:96px; bottom:calc(var(--cs-dock) + 40px); display:flex; justify-content:center; align-items:flex-end; gap:0; }
-.character-studio .cs-lineup::before { content:''; position:absolute; z-index:-1; left:4%; right:4%; top:0; bottom:44px; border-radius:30px; background:linear-gradient(#e3e1dd,#d2d0cb); filter:blur(16px); opacity:.95; }
-.character-studio .cs-lineup-figure { margin:0; flex:0 1 auto; min-width:0; height:100%; display:flex; flex-direction:column; align-items:center; animation:cs-ring-in .6s cubic-bezier(.2,.8,.2,1) backwards; }
-.character-studio .cs-lineup-figure:nth-child(2) { animation-delay:.06s; } .character-studio .cs-lineup-figure:nth-child(3) { animation-delay:.12s; } .character-studio .cs-lineup-figure:nth-child(4) { animation-delay:.18s; } .character-studio .cs-lineup-figure:nth-child(5) { animation-delay:.24s; } .character-studio .cs-lineup-figure:nth-child(n+6) { animation-delay:.3s; }
-.character-studio .cs-lineup-figure button { flex:1; min-height:0; padding:0; border:0; background:none; cursor:pointer; display:flex; align-items:flex-end; justify-content:center; }
-.character-studio .cs-lineup-figure img { display:block; height:100%; max-width:calc((100vw - 400px) / var(--cs-lineup)); object-fit:cover; object-position:50% 30%; transition:transform .3s, filter .3s;
-  -webkit-mask:linear-gradient(90deg,transparent,#000 9%,#000 91%,transparent); mask:linear-gradient(90deg,transparent,#000 9%,#000 91%,transparent); }
-.character-studio .cs-lineup-figure button:hover img { transform:translateY(-6px); filter:brightness(1.05); }
-.character-studio .cs-lineup-figure figcaption { display:flex; gap:6px; align-items:baseline; justify-content:center; padding:14px 6px 0; height:44px; white-space:nowrap; font-size:12.5px; color:var(--ink); }
-.character-studio .cs-lineup-figure figcaption small { color:var(--muted); }
-.character-studio .cs-lineup-figure figcaption em { font-style:normal; color:#f2c46a; font-size:12px; }
-.character-studio .cs-lineup-figure.is-empty { width:150px; }
-.character-studio .cs-lineup-figure.is-empty button { align-items:center; }
-.character-studio .cs-lineup-figure.is-empty .cs-lens { margin:0; }
 .character-studio .cs-stage-check { display:inline-flex; align-items:center; gap:6px; margin-left:12px; font-size:12.5px; white-space:nowrap; }
 .character-studio .cs-stage-check .icon { width:13px; height:13px; }
 .character-studio .cs-stage-check.is-good { color:#c8ee6a; } .character-studio .cs-stage-check.is-warn { color:#f2a46a; } .character-studio .cs-stage-check.is-soft { color:var(--muted); }
@@ -253,7 +238,6 @@
   .character-studio .cs-studio-stage[data-mode="use"] { --cx:25%; }
 }
 @media (prefers-reduced-motion:reduce) {
-  .character-studio .cs-ring-item, .character-studio .cs-note, .character-studio .cs-lineup-figure, .character-studio .cs-ring-item.is-making img, .character-studio .cs-ring-item.is-making .cs-lens { animation:none; }
 }
 :root[data-motion="reduced"] .character-studio .cs-studio-stage * { animation-duration:0s !important; }
 
