@@ -1,7 +1,7 @@
 {
   "version": 1,
   "esbuildVersion": "0.28.2",
-  "sourceIndexSha256": "62cf4c932a6462c0f1734102a965d23e08a9a9279a0251f13672ce7cfebfeefe",
+  "sourceIndexSha256": "dbea24ac434b4b5381d4952b45f531e19fee4302e702246eb48e0b7ac53c630b",
   "sources": [
     {
       "path": "package-lock.json",
@@ -85,7 +85,7 @@
     },
     {
       "path": "src/app.js",
-      "sha256": "e159110acc7c143b87ceb04af3764968f02151d29ea01e27fdf851a43aed004d"
+      "sha256": "38239528deb9decbf63f249e844979ea3590764d5fa774849082192cea47ae13"
     },
     {
       "path": "src/asset-activity.js",
@@ -216,12 +216,24 @@
       "sha256": "5735f92cea11f821d51e938efdd6f03840228b9b4029fc5d9968cf515a6c4c42"
     },
     {
+      "path": "src/character-stage-scene.js",
+      "sha256": "9857f53f787d4d17e98b901ded5b148780043c51b5dfd2741c324e36c7dcca2c"
+    },
+    {
+      "path": "src/character-stage-view.js",
+      "sha256": "28d070b41b79a784874a27696cddd55db567d2de376afac23ad721bfb49d4b37"
+    },
+    {
       "path": "src/character-studio-api.js",
       "sha256": "16f085099392fd0c2a8b42b6383fb89236c5c5459cd6af378600a554b8e2bad2"
     },
     {
       "path": "src/character-studio-merge.js",
       "sha256": "c7743d414c986efd8412d2a2299882f0d5293237392da07451b31ad629345846"
+    },
+    {
+      "path": "src/character-studio-stage.js",
+      "sha256": "2dab9aafbb6def4952a2690f2ea7c34797eff9f07dcba0b76725ef4345a3182b"
     },
     {
       "path": "src/character-studio-state.js",
@@ -233,7 +245,7 @@
     },
     {
       "path": "src/character-studio.js",
-      "sha256": "27e20dc8e9ce0766048d31de48c5c7c46a3e99ad0761b57e6c898fab3e02c0e7"
+      "sha256": "efdf8d81f699ee197b9202db336f672331e74cbf30b83303f2b4faea68dd73b1"
     },
     {
       "path": "src/choice-picker.css",
@@ -1931,8 +1943,8 @@
   "outputs": [
     {
       "path": "public/app/app.js",
-      "size": 964175,
-      "sha256": "7a478b8581464d88c9de04f537006bb1b37ccbaf34d45fa64c3f9a5661639262"
+      "size": 964232,
+      "sha256": "6599dcc0c664720dedda73581dd395a81a417f3e608abd41c672393af2ffdc76"
     },
     {
       "path": "public/app/chunks/activity-TCCVG45S.js",
@@ -1975,9 +1987,9 @@
       "sha256": "07099fac08fb8cca41eabb555681ad61fe337242f56b9cf6074775429068e9de"
     },
     {
-      "path": "public/app/chunks/character-studio-WY7AOT6I.js",
-      "size": 141934,
-      "sha256": "7538993587ab50035f8e218dad4c604851f294fd4f7a70d8ea09fbf08fa809b1"
+      "path": "public/app/chunks/character-studio-QO7WZBCZ.js",
+      "size": 176881,
+      "sha256": "1d53c8a5e5e2612118aeb5878aedf1af6d95cb57a4ca137f9ded170013e40e6f"
     },
     {
       "path": "public/app/chunks/chunk-2CIVPBIN.js",
@@ -2717,7 +2729,7 @@
     "/src/blender-houses.js": "/public/app/chunks/blender-houses-RWXT3OYR.js",
     "/src/character-assets.js": "/public/app/chunks/character-assets-ZJ4ZJOTL.js",
     "/src/character-edit-session.js": "/public/app/chunks/character-edit-session-63F6VJSE.js",
-    "/src/character-studio.js": "/public/app/chunks/character-studio-WY7AOT6I.js",
+    "/src/character-studio.js": "/public/app/chunks/character-studio-QO7WZBCZ.js",
     "/src/civitai-studio.js": "/public/app/chunks/civitai-studio-QKQSQSFY.js",
     "/src/comfy-node-guide.js": "/public/app/chunks/comfy-node-guide-QBQ72G6X.js",
     "/src/comfy.js": "/public/app/chunks/comfy-R3D64VMT.js",

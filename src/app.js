@@ -121,7 +121,7 @@ const directorComposer = createLazyWorkspace({...lazyWorkspaceOptions,
   styles:['/src/composer-director.css',...directorWorkspaceStyles]});
 const characterStudio = createLazyWorkspace({...lazyWorkspaceOptions,
   load:()=>import('./character-studio.js'),create:module=>module.createCharacterStudio({icon,escapeHtml,toast,navigate,openMedia:showImage,openImageEdit:async data=>{const {createCharacterEditSession}=await import('./character-edit-session.js'),characterEdit=createCharacterEditSession(data);return imageComposer.openImage({assetId:characterEdit.context.sourceAssetId,environmentId:characterEdit.context.environmentId,name:characterEdit.context.characterName,characterEdit});},openInfluencer:data=>navigate('director/ai-influencer?characterId='+encodeURIComponent(data.characterId))}),
-  styles:['/src/character-studio.css','/src/character-studio-v2.css','/src/composer-lora-picker.css','/src/composer-loras.css']});
+  styles:['/src/character-studio.css','/src/character-studio-v2.css','/src/character-stage.css','/src/create-stage-frame.css','/src/composer-lora-picker.css','/src/composer-loras.css']});
 const aiInfluencer = createLazyWorkspace({...lazyWorkspaceOptions,
   load:()=>import('./ai-influencer.js'),create:module=>module.createAiInfluencer({icon,toast,navigate,workStore:composerWorkStore,openVideo:data=>videoComposer.openSettings(data)}),
   styles:['/src/ai-influencer.css',...directorWorkspaceStyles]});
