@@ -5769,7 +5769,7 @@
     },
     {
       "path": "public/app/manifest.json",
-      "sha256": "e81516297208f93fca0ad02c3e129e8362d4cb0ef7e475bf63d69d17949d5f63",
+      "sha256": "f0faf26f4eb7f07dd6593383eb5003e787b602023a612fd286a92a6e896303e4",
       "size": 95205,
       "text": false
     },
@@ -5859,8 +5859,8 @@
     },
     {
       "path": "public/app/styles-13.css",
-      "sha256": "f3e7cf87aa0490b110c055bc19731d20cf0aa93bcd3e028c348a68f0f53f62ce",
-      "size": 112347,
+      "sha256": "2bcd048ef83dbc91b557b697b64f82688b1db2d323792fa3ba8c906e71a24348",
+      "size": 112806,
       "text": false
     },
     {
@@ -13005,8 +13005,8 @@
     },
     {
       "path": "src/settings-controls.css",
-      "sha256": "d4cc647c91d9c77d9b66a6df4183288b457833eefb7c35ea8b0ed957e6309e47",
-      "size": 51233,
+      "sha256": "f67e2c13bc19639cd570c79d05b18124c35f00c33b8576b2ca45c02366d92f47",
+      "size": 51960,
       "text": true
     },
     {

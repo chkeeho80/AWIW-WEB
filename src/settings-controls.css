@@ -2,7 +2,9 @@
    with a small label over each and a ruler that appears under a value while it is dragged. */
 
 .sd-band { margin:2px 0 14px; padding:22px 8px 8px; }
-.sd-row { display:flex; align-items:flex-end; justify-content:center; gap:40px; flex-wrap:wrap; }
+/* One row that fits: spacing gives way first (space-between with a small minimum), never the values. */
+.sd-row { display:flex; align-items:flex-end; justify-content:space-between; gap:14px; flex-wrap:nowrap; max-width:860px; margin:0 auto; padding:0 20px; }
+.sd-row > * { flex:0 0 auto; }
 .sd-sep { align-self:center; width:1px; height:46px; margin-bottom:26px; background:color-mix(in srgb,var(--ink) 10%,transparent); }
 .sd-hint { margin:8px 0 0; text-align:center; font-size:11.5px; color:var(--muted); }
 .sd-dial-label { display:block; font-size:11px; font-weight:600; letter-spacing:.04em; color:var(--muted); white-space:nowrap; }
@@ -50,7 +52,7 @@
 
 /* On/off */
 .sd-switch { display:flex; flex-direction:column; align-items:center; gap:10px; padding:0 4px 30px; border:0; background:none; color:var(--ink); font:inherit; cursor:pointer; }
-.sd-switch b { display:flex; align-items:center; gap:9px; font-size:20px; font-weight:600; }
+.sd-switch b { display:flex; align-items:center; gap:9px; font-size:20px; font-weight:600; white-space:nowrap; }
 .sd-switch-knob { position:relative; width:34px; height:20px; border-radius:11px; background:color-mix(in srgb,var(--ink) 16%,transparent); transition:background .25s ease; }
 .sd-switch-knob::after { content:''; position:absolute; left:3px; top:3px; width:14px; height:14px; border-radius:50%; background:#c9c9cf; transition:transform .3s cubic-bezier(.22,1,.36,1),background .25s ease; }
 .sd-switch[aria-checked=true] .sd-switch-knob { background:var(--accent); }
@@ -327,3 +329,11 @@
 :root[data-ui=studio][data-ui-viewport=wide] body[data-workspace=composer] #main .video-studio[data-video-layout=v2] .cv-inspector section.cv-generation-output { display:none; }
 :root[data-ui=studio][data-ui-viewport=wide] body[data-workspace=composer] #main .ci-workspace[data-image-layout=v2] [data-ci-column=settings] .ci-prompt-options > summary::after { display:block; flex:0 0 7px; box-sizing:border-box; background:none; -webkit-mask:none; mask:none; border-top:0; border-left:0; }
 :root[data-ui=studio][data-ui-viewport=wide] body[data-workspace=composer] #main .video-studio[data-video-layout=v2] .cv-inspector > .sd-feet { margin:4px 14px 0; }
+/* Short windows (browser bars, taskbar): the same deck, with less air so the bottom lines stay in view. */
+@media (max-height: 820px) {
+  .sd-band { padding-top:10px; margin-bottom:6px; }
+  .sd-hint { display:none; }
+  .sd-dial .sd-dial-value { font-size:32px; }
+  :root[data-ui=studio][data-ui-viewport=wide] body[data-workspace=composer] #main :is(.cv-inspector .creation-model-stack, [data-ci-column=settings] .creation-model-stack) { padding-top:10px; }
+  .sd-foot-line > .sd-foot { padding:10px 8px 7px; }
+}
