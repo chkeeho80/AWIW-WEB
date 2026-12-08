@@ -27,6 +27,8 @@
 :root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .ci-empty .icon {width:34px;height:34px;opacity:.5;}
 :root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .ci-empty-label { display:block; font-size:13px; line-height:1.5; color:var(--muted); }
 :root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .ci-live-preview { position:absolute; inset:0; }
+/* The line under the stage and the composer already say a picture is being made; no bar lies over the forming picture. */
+:root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .ci-live-preview > span { position:absolute; inset:auto; left:0; bottom:0; width:1px; height:1px; padding:0; overflow:hidden; clip-path:inset(50%); white-space:nowrap; background:none; }
 :root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .ci-result-actions { display:flex; flex-wrap:wrap; gap:6px; padding:0; min-height:34px; }
 :root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .ci-result-actions .button { min-height:32px; font-size:12px; }
 :root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .ci-files { flex:none; display:flex; flex-wrap:nowrap; gap:6px; overflow:auto; }
