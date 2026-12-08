@@ -128,7 +128,9 @@ export function createImageMaterials({ fetcher, esc, getHost, getMaterials, setM
       const width = space.querySelector('.ci-v2-main')?.clientWidth; if (width) space.style.setProperty('--cim-span', width + 'px');
       const column = space.querySelector('[data-ci-column=result]'), stage = space.querySelector('.ci-stage'), shelf = root()?.querySelector('[data-cim-shelf]'), main = space.querySelector('.ci-v2-main');
       if (!open || !wide() || !column || !stage || !shelf || !main) { space.style.removeProperty('--cim-fit'); space.style.removeProperty('--cim-room'); return; }
-      const box = column.getBoundingClientRect(), top = box.top, current = column.offsetHeight ? box.height / column.offsetHeight || 1 : 1, bottom = top + (stage.getBoundingClientRect().bottom - top) / current, limit = shelf.getBoundingClientRect().top - 22;
+      const box = column.getBoundingClientRect(), top = box.top, rect = stage.getBoundingClientRect(), current = stage.offsetHeight ? rect.height / stage.offsetHeight || 1 : 1, bottom = top + (rect.bottom - top) / current, limit = shelf.getBoundingClientRect().top - 22;
+      // Only the stage steps back; it shrinks toward the top of its column so the list of other works beside it stays put.
+      space.style.setProperty('--cim-top', Math.round((rect.top - top) / current) + 'px');
       space.style.setProperty('--cim-fit', Math.max(.28, Math.min(1, (limit - top) / Math.max(1, bottom - top))).toFixed(3));
       space.style.setProperty('--cim-room', Math.max(120, Math.round(limit - main.getBoundingClientRect().top - 24)) + 'px');
     };
