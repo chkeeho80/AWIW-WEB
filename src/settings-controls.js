@@ -237,24 +237,28 @@ export function createPick(options) {
  */
 export function attachDeck(panel, { band, foot, paint, after = ':scope > .sf-drawer-head' }) {
   let frame = 0;
+  // The page's own window (not a global), so the deck also mounts where these are absent, as in tests.
+  const view = panel.ownerDocument?.defaultView || globalThis;
+  const nextFrame = view.requestAnimationFrame ? callback => view.requestAnimationFrame(callback) : callback => setTimeout(callback, 16);
+  const dropFrame = view.cancelAnimationFrame ? id => view.cancelAnimationFrame(id) : id => clearTimeout(id);
   const place = () => {
     const head = panel.querySelector(after);
     if (band && band.parentElement !== panel) (head ? head.after(band) : panel.prepend(band));
     if (foot && (foot.parentElement !== panel || panel.lastElementChild !== foot)) panel.append(foot);
   };
-  const schedule = () => { if (!frame) frame = requestAnimationFrame(() => { frame = 0; place(); paint(); }); };
+  const schedule = () => { if (!frame) frame = nextFrame(() => { frame = 0; place(); paint(); }); };
   // The deck's own nodes, parts it adds inside the page ([data-sd-own]) and the app's dropdowns repaint
   // themselves; none of that is the page changing its fields.
   const own = node => { const element = node.nodeType === 1 ? node : node.parentElement; return Boolean(band?.contains(node) || foot?.contains(node) || element?.closest?.('[data-sd-own], .choice-picker')); };
-  const observer = new MutationObserver(records => { if (records.some(record => !own(record.target) && record.target !== panel)) schedule(); });
-  observer.observe(panel, { subtree: true, childList: true, attributes: true, attributeFilter: ['aria-pressed', 'disabled', 'readonly', 'min', 'max', 'value', 'checked'] });
+  const observer = view.MutationObserver ? new view.MutationObserver(records => { if (records.some(record => !own(record.target) && record.target !== panel)) schedule(); }) : null;
+  observer?.observe(panel, { subtree: true, childList: true, attributes: true, attributeFilter: ['aria-pressed', 'disabled', 'readonly', 'min', 'max', 'value', 'checked'] });
   const onField = event => { if (!own(event.target)) schedule(); };
   panel.addEventListener('input', onField);
   panel.addEventListener('change', onField);
   place(); paint();
   return {
     paint: schedule,
-    unmount() { observer.disconnect(); panel.removeEventListener('input', onField); panel.removeEventListener('change', onField); cancelAnimationFrame(frame); band?.remove(); foot?.remove(); },
+    unmount() { observer?.disconnect(); panel.removeEventListener('input', onField); panel.removeEventListener('change', onField); dropFrame(frame); band?.remove(); foot?.remove(); },
   };
 }
 

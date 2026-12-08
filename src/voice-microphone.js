@@ -163,5 +163,5 @@ export function createVoiceMicrophone({getWindow=()=>window,onState=()=>{},maxSe
     if(session){session.cancelled=true;detachRecorder(session);try{if(session.recorder?.state!=='inactive')session.recorder?.stop();}catch{/* Device may already have stopped. */}clear(session);session.started.resolve(false);session.result.resolve(null);}
     emit({status:'idle',elapsedSeconds:0});
   }
-  return {start,stop,cancel,dispose:cancel,getState:snapshot};
+  return {start,stop,cancel,dispose:cancel,getState:snapshot,getStream:()=>current&&!current.stopping?current.stream:null};
 }

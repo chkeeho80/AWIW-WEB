@@ -23,6 +23,7 @@ import { createVoiceSpeakerPicker } from './voice-speaker-picker.js';
 import { renderComposerIconLink } from './composer-controls.js';
 import './locales/voice-stage.js';
 import { mountVoiceLightLine } from './voice-light-line.js';
+import { createTranscribeStage, transcribeColor, clock as listenClock } from './voice-transcribe-stage.js';
 import { createVoiceCharacterStage, restoreCharacterDraft, CANDIDATE_COLORS } from './voice-character-stage.js';
 
 const STORAGE = 'awiw.composer.voice.v1';
@@ -174,6 +175,7 @@ export function createVoiceComposer({escapeHtml,toast=()=>{},navigate=()=>{},mic
   const textLimit=()=>Number(model()?.maxTextLength)||3000;
   const phase=job=>tr(({loading:'loading_model',decoding:'preparing'}[job?.phase]) || (job?.phase && ['loading_model','generating','transcribing','preparing','saving','normalizing'].includes(job.phase) ? job.phase : job?.status || 'ready'));
   const button=(action,label,{disabled=false,value='',icon='',className='',primary=false,attributes=''}={})=>icon ? renderComposerIconButton({icon,label,disabled,className,attributes:`data-voice-action="${action}"${value?` data-value="${esc(value)}"`:''} ${attributes}`}) : `<button type="button" class="button${primary?' primary':''} ${esc(className)}" data-voice-action="${action}"${value?` data-value="${esc(value)}"`:''} ${attributes}${disabled?' disabled':''}>${esc(label)}</button>`;
+  const listen=createTranscribeStage({text:vs,esc,button});
   const option=(value,label,selected)=>`<option value="${esc(value)}"${value===selected?' selected':''}>${esc(label)}</option>`;
   const snapshot=()=>copy({mode:state.mode,draft:state.draft,textSource:state.textSource,source:state.source,reference:state.reference,referenceChoice:state.referenceChoice,referenceAsr:state.referenceAsr,referenceTextVersion:state.referenceTextVersion,transcript:state.transcript,transcriptEdited:state.transcriptEdited,transcripts:state.transcripts,jobIds:state.jobIds,selectedJobId:state.selectedJobId,resultName:state.resultName});
   const createSnapshot=mode=>({mode:mode||state.mode,draft:{...defaults(),model:state.draft.model,language:state.draft.language,speaker:state.draft.speaker,instruct:state.draft.instruct,seed:state.draft.seed,sttLanguage:state.draft.sttLanguage,sttModel:state.draft.sttModel,way:currentWay(),character:{...restoreCharacterDraft(),characterId:state.draft.character?.characterId||''}},textSource:null,source:null,reference:null,referenceChoice:'auto',transcript:'',transcriptEdited:false,transcripts:{},jobIds:[],selectedJobId:'',resultName:''});
@@ -260,7 +262,7 @@ export function createVoiceComposer({escapeHtml,toast=()=>{},navigate=()=>{},mic
       d.model!==COSY_MODEL?{section:'speaker',label:tr('speaker_'+d.speaker)}:null,
       d.instruct?.trim()?{section:'delivery',label:tr('instruct')}:null,
       {section:'output',label:'WAV'}
-    ]:[{section:'',value:d.sttModel===WHISPER_MODEL?'Whisper · large-v3-turbo':'Qwen3-ASR · 0.6B',dot:'#5fd18a',strong:true}];
+    ]:[{section:'',value:d.sttModel===WHISPER_MODEL?'Whisper · large-v3-turbo':'Qwen3-ASR · 0.6B',dot:'#5fd18a',strong:true},{section:'',label:tr(d.sttLanguage)},state.source?{section:'',label:'♪ '+state.source.name}:null];
     paintStageRecipe(slot,renderStageRecipe({chips,allLabel:st('allSettings'),esc}));
   }
   function renderWorkbench() {
@@ -394,6 +396,7 @@ export function createVoiceComposer({escapeHtml,toast=()=>{},navigate=()=>{},mic
     const progress=generating?.progress,progressValue=typeof progress==='number'?progress:progress?.value,progressMax=typeof progress==='number'?1:progress?.max;
     const setupRun=setup(),installing=state.settingUp||setupRun?.status==='running';
     paintComposerExecution(host,{state:state.error?'failed':generating?generating.status:micBusy()||installing?'running':reason?'blocked':current()?.status==='complete'?'complete':'ready',active:!!generating||casting||state.submitting||installing||micBusy(),title:generating?phase(generating):reason||tr('ready'),detail:state.error||(installing?setupRun?.message:''),elapsedMs:Number.isFinite(started)&&generating?Date.now()-started:null,value:installing?setupRun?.progress:progressValue,max:installing?1:progressMax,progressLabel:tr(state.mode)});
+    const listenTime=host.querySelector('[data-listen-time]');if(listenTime&&micState.status==='recording')listenTime.textContent=listenClock(micState.elapsedSeconds)+' / 2:00';
     paintMicrophone();paintModel();paintOutputFolder();paintSource();paintReferencePresets();paintReference();paintReferenceAsr();paintResult();paintHistory();takePlayers.sync();
     speakerPicker.update({modelId:state.mode==='tts'?state.draft.model:'',speakers:ttsRuntime()?.voices||VOICES,selected:state.draft.speaker,ready:!state.loading&&ttsRuntime()?.ready===true,busy:busy()});
   }
@@ -603,6 +606,12 @@ export function createVoiceComposer({escapeHtml,toast=()=>{},navigate=()=>{},mic
   function paintLine(){
     const canvas=host?.querySelector('[data-voice-result] [data-voice-line]')||null;
     if(canvas!==lineCanvas){line?.dispose();line=canvas?mountVoiceLightLine(canvas,{signal:controller?.signal}):null;lineCanvas=canvas;}
+    if(state.mode==='stt'){
+      const Window=host?.ownerDocument.defaultView;
+      if(micState.status==='recording'&&line)listen.follow(microphone?.getStream?.(),Window,level=>line?.set({level:.1+level*.9,color:transcribeColor()}));
+      else{listen.quiet();const job=current();line?.set({level:job&&job.kind==='stt'&&active(job)?.45:state.uploading||micState.status!=='idle'?.32:.12,color:transcribeColor()});}
+      return;
+    }
     if(!line)return;
     const job=current(),making=Boolean(job&&active(job)),playing=Boolean(speakerPicker.status().playing),way=state.wayHover||currentWay();
     const cand=castWay()?characterStage.state.playing:-1;
@@ -631,6 +640,27 @@ export function createVoiceComposer({escapeHtml,toast=()=>{},navigate=()=>{},mic
     for(const [name,value] of [['prev',list[index-1]],['cur',list[index]],['next',list[index+1]]])box.querySelector(`[data-sub=${name}]`).textContent=value||'';
     if(moved){box.classList.remove('is-step');void box.offsetWidth;box.classList.add('is-step');}
   }
+  // Transcribe's stage: the room asks for a sound, then shows it, then the words taken down from it.
+  function paintListen(job,slot){
+    const stt=job?.kind==='stt'?job:null,running=Boolean(stt&&active(stt)),same=!state.source||!stt?.source?.id||stt.source.id===state.source.id;
+    const complete=Boolean(stt&&stt.status==='complete'&&same),src=complete||running?stt.source||state.source:state.source;
+    const capturing=micState.status!=='idle'&&micState.status!=='error';
+    const stage=complete&&!capturing&&!state.uploading?'done':src&&!capturing&&!state.uploading?'source':'hello';
+    const url=src?safeVoiceMediaUrl(src.url):'',failed=stt&&stt.status==='failed'&&same?(typeof stt.error==='string'?stt.error:stt.error?.message||tr('error')):'';
+    const workspace=host.querySelector('.cvoice-workspace');if(workspace.dataset.sttStage!==stage)workspace.dataset.sttStage=stage;
+    const micNote=micState.error?microphoneError(micState.error.code):!micState.supported?tr('microphoneUnsupported'):failed&&!src?failed:'';
+    const saved=complete&&hasSavedResult(stt),key='stt:'+JSON.stringify([stage,micState.status,state.uploading,src?.id,url,stt?.id,stt?.status,running?phase(stt):'',failed,micNote,busy(),state.loading,!!model()?.ready,saved,stt?.saved?.workId,state.saving,getLocale()]);
+    if(resultKey===key){listen.hydrate(slot,host.ownerDocument.defaultView);paintLine();return;}
+    if(stage==='hello')slot.innerHTML=listen.hello({mic:micState.status,uploading:state.uploading,disabled:busy(),micDisabled:busy()||state.loading||!model()?.ready||!micState.supported,micNote});
+    else if(stage==='source')slot.innerHTML=listen.source({source:src,url,running,phase:running?phase(stt):'',error:failed,disabled:busy()});
+    else{
+      const savedWork=Boolean(stt.saved?.workId),seconds=Number(stt.result?.duration);
+      const details=`<details class="cvoice-take-details cvoice-listen-details"><summary aria-label="${esc(tr('originalSettings'))}" title="${esc(tr('originalSettings'))}">${renderIcon('circle-info',{size:16})}</summary><div class="cvoice-take-details-panel">${saved?'':`<label class="field cvoice-result-name"><span>${esc(tr('resultName'))}</span><input data-voice-result-name maxlength="160" value="${esc(state.resultName)}" placeholder="${esc(tr('resultNamePlaceholder'))}"></label>`}<p class="cvoice-muted">${esc([phase(stt),resultModel(stt),Number.isFinite(seconds)&&seconds>0?tr('duration',{seconds:Math.round(seconds*100)/100}):''].filter(Boolean).join(' · '))}</p><pre class="cvoice-settings-preview">${esc(JSON.stringify(stt.settings||{},null,2))}</pre></div></details>`;
+      const actions=`${saved?button('show-asset',tr(savedWork?'showWork':'showAsset'),{icon:'action-open-library'}):button('save-result',tr(state.saving?'saving':'saveText'),{icon:'save',disabled:state.saving})}${button('reuse',tr('reuse'),{icon:'action-reuse-settings',disabled:busy()})}${details}`;
+      slot.innerHTML=listen.done({name:src?.name||tr('stt'),url,actions});
+    }
+    resultKey=key;listen.hydrate(slot,host.ownerDocument.defaultView);paintLine();
+  }
   function paintResult() {
     const job=current(),slot=host.querySelector('[data-voice-result]');
     const washJob=state.mode==='tts'?state.peekRun||job:null,wash=washJob&&washJob.kind!=='stt'?takeVoice(washJob).colors:state.draft.model===COSY_MODEL?CLONE_COLORS:VOICE_COLORS[state.draft.speaker]||VOICE_COLORS.ryan,center=host.querySelector('.cvoice-center');
@@ -641,6 +671,7 @@ export function createVoiceComposer({escapeHtml,toast=()=>{},navigate=()=>{},mic
       paintSubs();return;
     }
     if(castWay()){const castKey='cast:'+characterStage.key()+getLocale();if(resultKey!==castKey){slot.innerHTML=characterStage.render();resultKey=castKey;characterStage.state.playing=-1;characterStage.state.ownPlaying=false;}paintLine();return;}
+    if(state.mode==='stt'){paintListen(job,slot);return;}
     if(!job&&state.mode==='tts'){const emptyKey='hello:'+JSON.stringify([currentWay(),state.draft.model,!state.draft.text.trim(),busy(),getLocale()]);if(resultKey!==emptyKey){slot.innerHTML=emptyStage();resultKey=emptyKey;}paintLine();return;}
     if(!job){const emptyKey='empty:'+state.mode;if(resultKey!==emptyKey){slot.innerHTML=`<div class="cvoice-empty"><strong>${esc(tr(state.mode==='tts'?'emptyTakes':'emptyResult'))}</strong><p>${esc(tr(state.mode==='tts'?'emptyTakesHelp':'emptyResultHelp'))}</p></div>`;resultKey=emptyKey;}return;}
     const url=safeVoiceMediaUrl(job.result?.url || (job.kind==='tts'&&job.status==='complete'?`/api/voice/runs/${encodeURIComponent(job.id)}/file`:''));
@@ -857,6 +888,9 @@ export function createVoiceComposer({escapeHtml,toast=()=>{},navigate=()=>{},mic
       else if(field.matches('[data-voice-query]')){state.pickerQuery=field.value;clearTimeout(searchTimer);searchTimer=setTimeout(()=>loadPicker(),250);}
     };
     host.addEventListener('input',changed,options);
+    host.addEventListener('dragover',event=>{const zone=event.target.closest?.('[data-voice-drop]');if(!zone||state.mode!=='stt'||busy()||!event.dataTransfer?.types?.includes('Files'))return;event.preventDefault();zone.dataset.dropping='true';},options);
+    host.addEventListener('dragleave',event=>{const zone=event.target.closest?.('[data-voice-drop]');if(zone&&!zone.contains(event.relatedTarget))delete zone.dataset.dropping;},options);
+    host.addEventListener('drop',event=>{const zone=event.target.closest?.('[data-voice-drop]');if(!zone||state.mode!=='stt')return;event.preventDefault();delete zone.dataset.dropping;const file=event.dataTransfer?.files?.[0];if(file&&!busy())void readFile(file,'source').catch(fail);},options);
     host.addEventListener('pointerover',event=>{const way=event.target.closest?.('[data-voice-action=way]')?.dataset.value||'';if(way!==(state.wayHover||'')){state.wayHover=way;paintLine();}},options);
     host.addEventListener('change',event=>{if(event.target.matches('[data-voice-file],[data-voice-reference-file]')){void readFile(event.target.files?.[0],event.target.matches('[data-voice-reference-file]')?'reference':'source').catch(fail);event.target.value='';}else changed(event);},options);
     host.addEventListener('play',event=>{if(event.target.tagName==='AUDIO')for(const audio of host.querySelectorAll('audio'))if(audio!==event.target)audio.pause();},{...options,capture:true});
@@ -867,6 +901,7 @@ export function createVoiceComposer({escapeHtml,toast=()=>{},navigate=()=>{},mic
     timer=setInterval(()=>{if(host&&!host.ownerDocument.hidden){void poll();if(castWay())void characterStage.poll();void pollReferenceAsr();if(setup()?.status==='running'||runtimePrerequisite(model())?.status==='preparing')void refresh();}},pollMs);
   }
   function unmount() {
+    listen.quiet();
     settingsDeck?.unmount();settingsDeck=null;
     stageFrame.unmount();
     takePlayers.dispose();

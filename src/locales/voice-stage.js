@@ -3,6 +3,11 @@ import { registerMessages } from '../i18n.js';
 // Voice's stage-first layout: the chosen voice on the stage, takes in the rail.
 registerMessages('voiceStage', {
   en: {
+    listenKicker:'TRANSCRIBE', listenTitle:'What shall we take down?', listenHelp:'Drop a sound here, or choose one below. The words come out ready to edit.',
+    listenWay_mic:'Record now', listenWay_mic_help:'Up to 2 minutes. Stop, and it is taken down at once.', listenWay_file:'Choose a file', listenWay_file_help:'WAV · MP3 · FLAC · M4A · OGG', listenWay_asset:'From assets', listenWay_asset_help:'A voice or sound you already made',
+    listenRecording:'Listening…', listenOpening:'Opening the microphone…', listenPreparing:'Handing the recording over…', listenUploading:'Bringing the sound in…', listenStop:'Stop and take down', listenCancel:'Cancel',
+    listenDrop:'Drop to take this sound down', listenChange:'Choose another file', listenFromAsset:'Choose from assets', listenRemove:'Remove this sound', listenMissing:'This sound can no longer be played.',
+    listenReadyHint:'Press Transcribe below to take it down.', listenPlay:'Play', listenPause:'Pause', listenSeek:'Position in the sound',
     helloKicker:'VOICE',
     helloTitle:'Whose voice should say it?',
     helloHelp:'Write the words below and the voice you chose reads them.',
@@ -43,6 +48,11 @@ registerMessages('voiceStage', {
     yesterday:'Yesterday',
   },
   ko: {
+    listenKicker:'받아쓰기', listenTitle:'무엇을 받아 적을까요?', listenHelp:'소리를 여기에 끌어다 놓거나, 아래에서 골라 주세요. 받아쓴 글은 바로 고칠 수 있어요.',
+    listenWay_mic:'지금 녹음', listenWay_mic_help:'최대 2분. 멈추면 바로 받아써요.', listenWay_file:'파일 고르기', listenWay_file_help:'WAV · MP3 · FLAC · M4A · OGG', listenWay_asset:'자산에서', listenWay_asset_help:'이미 만든 음성이나 소리',
+    listenRecording:'듣고 있어요…', listenOpening:'마이크를 여는 중…', listenPreparing:'녹음을 넘기는 중…', listenUploading:'소리를 가져오는 중…', listenStop:'멈추고 받아쓰기', listenCancel:'취소',
+    listenDrop:'놓으면 이 소리를 받아써요', listenChange:'다른 파일 고르기', listenFromAsset:'자산에서 고르기', listenRemove:'이 소리 빼기', listenMissing:'이 소리는 더 이상 재생할 수 없어요.',
+    listenReadyHint:'아래 받아쓰기를 누르면 시작해요.', listenPlay:'재생', listenPause:'일시정지', listenSeek:'소리 안의 위치',
     helloKicker:'VOICE',
     helloTitle:'누구의 목소리로 말할까요?',
     helloHelp:'아래에 할 말을 적으면, 고른 목소리가 읽어 줘요.',
