@@ -837,7 +837,7 @@
     },
     {
       "path": "src/edit-ai-touch.js",
-      "sha256": "1f3d32839408480cc17f32cc9f1dc905e7fd9eaca4e946fbad43c7fa0022116b"
+      "sha256": "ca041836f23cf45d43021a8c0af9ebf5f1c57ff73fb6b8e0077eb022e639af1d"
     },
     {
       "path": "src/edit-stage-touch.js",
@@ -1956,7 +1956,7 @@
     {
       "path": "public/app/app.js",
       "size": 965435,
-      "sha256": "3973457c88fb347ad06cdc2611dade9f76d1fcec89b3039623a7bce74ebf9634"
+      "sha256": "63447937827c92c65740aff8e987623a8206df534f2eae6ff8164fd89c83b7ef"
     },
     {
       "path": "public/app/chunks/activity-TCCVG45S.js",
@@ -2334,9 +2334,9 @@
       "sha256": "cfedd668a1b61bbfe49ff9ca77cc052745dc65ca1fd3747220fdc4d1ba36fde0"
     },
     {
-      "path": "public/app/chunks/composer-image-FWPBBPFB.js",
-      "size": 479840,
-      "sha256": "25190719edebe4682f6e40a6390183ab0f9a68b89b8b2d6bc2020d9193a11803"
+      "path": "public/app/chunks/composer-image-4R4LZUXP.js",
+      "size": 481515,
+      "sha256": "c6ea6c8a63f01b12d3e5c1ea10b7d0a98a20df0ef27a7398d0c44c7704dc3289"
     },
     {
       "path": "public/app/chunks/composer-motion-FX2XJGQ2.js",
@@ -2746,7 +2746,7 @@
     "/src/comfy-node-guide.js": "/public/app/chunks/comfy-node-guide-QBQ72G6X.js",
     "/src/comfy.js": "/public/app/chunks/comfy-R3D64VMT.js",
     "/src/composer-film.js": "/public/app/chunks/composer-film-6USYMLQ7.js",
-    "/src/composer-image.js": "/public/app/chunks/composer-image-FWPBBPFB.js",
+    "/src/composer-image.js": "/public/app/chunks/composer-image-4R4LZUXP.js",
     "/src/composer-motion.js": "/public/app/chunks/composer-motion-FX2XJGQ2.js",
     "/src/composer-music-video.js": "/public/app/chunks/composer-music-video-7PFP3NWM.js",
     "/src/composer-music.js": "/public/app/chunks/composer-music-GZECZ5LQ.js",

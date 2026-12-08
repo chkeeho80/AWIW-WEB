@@ -216,7 +216,37 @@ export function bindEditAiTouch(host, { signal } = {}) {
     const told = box.querySelector('.ea-refine-say'), saying = shownArea ? status : '';
     if (told && told.textContent !== saying) told.textContent = saying;
   }
-  const refresh = () => { words(); guides(); refine(); lines(); place(); grow(); };
+  // the sheets: every number gets a thin line to drag, memory shows as two bars, and the long guidance waits behind one word
+  let memoryOpen = false;
+  function sheets() {
+    if (!stageOn()) { for (const added of host.querySelectorAll('.ea-line-range,.ea-mem-more')) added.remove(); return; }
+    for (const number of host.querySelectorAll('[data-ie-dialog="engine-settings"] label.field > input[type="number"][min][max]')) {
+      if (!(Number(number.max) > Number(number.min)) || Number(number.max) > 1000) continue;
+      let range = number.parentElement.querySelector('.ea-line-range');
+      if (!range) {
+        range = make('input', 'ea-line-range'); range.type = 'range'; range.min = number.min; range.max = number.max; range.step = number.step || '1'; range.tabIndex = -1; range.setAttribute('aria-hidden', 'true');
+        range.addEventListener('input', () => { number.value = range.value; number.dispatchEvent(new win.Event('input', { bubbles: true })); }, { signal });
+        number.addEventListener('input', () => { range.value = number.value; }, { signal });
+        number.before(range);
+      }
+      if (doc.activeElement !== range && range.value !== number.value) range.value = number.value;
+      if (range.disabled !== number.disabled) range.disabled = number.disabled;
+    }
+    const memory = host.querySelector('[data-ie-dialog="memory-settings"]'); if (!memory) return;
+    for (const row of memory.querySelectorAll('.ie-memory-readings > div')) {
+      const amounts = (row.querySelector('dd')?.textContent.match(/[\d.]+/g) || []).map(Number);
+      const used = amounts.length >= 2 && amounts[1] > 0 ? String(Math.round(Math.min(1, Math.max(0, 1 - amounts[0] / amounts[1])) * 100)) : '';
+      if (row.dataset.eaUsed !== used) { row.dataset.eaUsed = used; row.style.setProperty('--ea-used', (used || '0') + '%'); }
+    }
+    const guidance = memory.querySelector('.ie-memory-guidance');
+    if (guidance && !memory.querySelector('.ea-mem-more')) {
+      const word = make('button', 'ea-mem-more'); word.type = 'button'; word.textContent = say('How this is judged', '어떻게 판단하나요');
+      word.setAttribute('aria-expanded', String(memoryOpen)); guidance.dataset.eaOpen = String(memoryOpen);
+      word.addEventListener('click', () => { memoryOpen = !memoryOpen; word.setAttribute('aria-expanded', String(memoryOpen)); guidance.dataset.eaOpen = String(memoryOpen); }, { signal });
+      guidance.before(word);
+    }
+  }
+  const refresh = () => { words(); guides(); refine(); sheets(); lines(); place(); grow(); };
 
   // the brush is a ring of its real size; the wheel changes that size
   function ring(event) {
