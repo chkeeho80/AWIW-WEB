@@ -1423,3 +1423,6 @@
 /* The shelf head: lines stay straight. The find field is a plain line with no rounded ends (the app's input rounding bent it into a bowl). */
 :root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .cim-groups button { border-radius:0; }
 :root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .cim-find { border-radius:0 !important; border-top:0 !important; border-left:0 !important; border-right:0 !important; }
+/* The chosen group's underline is drawn inside the word's own box. As a shadow it sat outside, where the row's clipping cut it to slivers down both sides. */
+:root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .cim-groups button { padding:0 0 4px; background:linear-gradient(var(--cat),var(--cat)) 0 100% / 0 1.5px no-repeat; box-shadow:none; transition:color .2s, background-size .4s cubic-bezier(.2,.8,.2,1); }
+:root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .cim-groups button[aria-pressed=true] { box-shadow:none; background-size:100% 1.5px; }
