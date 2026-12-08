@@ -1,8 +1,8 @@
 import { registerMessages } from '../i18n.js';
 registerMessages('composerVideoMoves', {
   en: { startLabel: 'Where the video starts', fromPicture: 'From a picture', recommended: 'Best', fromText: 'From words',
-    printsTitle: 'Pictures made in Create › Image', printsEmpty: 'No pictures yet. Make one in Create › Image, or add a reference image below.', usePicture: 'Start from this picture',
-    unfold: 'Split into moves', unfoldAgain: 'Split again', working: 'Splitting the line into moves…', writer: 'Who writes', localAi: 'AI on this PC', best: 'recommended',
+    printsTitle: 'Pictures made in Create › Image', printsEmpty: 'The Library has no pictures yet.', usePicture: 'Start from this picture', chooseLibrary: 'Choose a picture from the Library', orFile: 'or from a file', recent: 'Recent', favorites: 'Favorites', allLibrary: 'Whole Library →', fromFile: 'From a file', fold: 'Fold', noFavorites: 'No favorite pictures yet.', writerIs: 'Written by',
+    unfold: 'Split into moves', unfoldAgain: 'Split again', working: 'Splitting…', writer: 'Who writes', localAi: 'AI on this PC', best: 'recommended',
     lineLabel: 'What happens', planned: 'Shot as laid out', show: 'Show the moves', askPicture: 'What is in the picture? (a man, a white mug, a sofa, a window…)',
     needLine: 'Write one line about what happens.', needPicture: 'Say what is in the picture first.', needImage: 'Choose a picture first, or switch to "From words".',
     moves: 'Moves', beats: 'three beats in {seconds} s', editHint: 'Press a line to change it', first: 'Start', last: 'End', edit: 'Change', seconds: '{from} – {to} s',
@@ -12,8 +12,8 @@ registerMessages('composerVideoMoves', {
     textStage: 'The model draws the first moment', textStageHelp: 'It uses only the list below and the line you wrote. Each take differs a little.',
     hasEdit: 'What is there, separated by commas', failed: 'The line could not be split. Try again.', busy: 'The AI is busy. Try again in a moment.', noAi: 'No AI is ready. Prepare the AI on this PC in Settings or connect a paid AI.' },
   ko: { startLabel: '영상이 시작하는 곳', fromPicture: '그림에서 시작', recommended: '추천', fromText: '글로 시작',
-    printsTitle: '만들기 › 이미지에서 만든 그림', printsEmpty: '아직 그림이 없어요. 만들기 › 이미지에서 만들거나, 아래에서 참조 이미지를 넣으세요.', usePicture: '이 그림에서 시작',
-    unfold: '동작으로 풀기', unfoldAgain: '다시 풀기', working: '한 줄을 동작으로 풀고 있어요…', writer: '누가 쓰나', localAi: '이 PC의 AI', best: '추천',
+    printsTitle: '만들기 › 이미지에서 만든 그림', printsEmpty: '라이브러리에 그림이 아직 없어요.', usePicture: '이 그림에서 시작', chooseLibrary: '라이브러리에서 그림 고르기', orFile: '또는 파일에서', recent: '최근', favorites: '즐겨찾기', allLibrary: '라이브러리 전체 보기 →', fromFile: '파일에서', fold: '접기', noFavorites: '즐겨찾기한 그림이 아직 없어요.', writerIs: '푸는 AI ·',
+    unfold: '동작으로 풀기', unfoldAgain: '다시 풀기', working: '동작으로 푸는 중…', writer: '누가 쓰나', localAi: '이 PC의 AI', best: '추천',
     lineLabel: '무슨 일이 일어나나', planned: '풀어 둔 대로 찍습니다', show: '풀린 동작 보기', askPicture: '그림에 뭐가 있나요? (남자, 흰 잔, 소파, 창…)',
     needLine: '무슨 일이 일어나는지 한 줄 적어 주세요.', needPicture: '그림에 뭐가 있는지 먼저 적어 주세요.', needImage: '먼저 그림을 고르거나 "글로 시작"으로 바꾸세요.',
     moves: '동작', beats: '{seconds}초 안에 세 박자', editHint: '줄을 누르면 고칠 수 있어요', first: '처음', last: '끝', edit: '고치기', seconds: '{from} – {to}초',

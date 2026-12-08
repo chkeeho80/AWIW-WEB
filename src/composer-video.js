@@ -1231,6 +1231,8 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
       persist({userEdit:true});paintClipTools();paintToolbar();return true;
     },
     setWay:way=>movesMode(way==='text'?'text':'reference').then(done=>{if(done){persist({userEdit:true});paintForm();}return done;}),
+    openLibrary:async()=>{if(state.draft.mode!=='reference'&&!await movesMode('reference'))return;persist({userEdit:true});paintForm();await action('choose-reference-asset');},
+    openFile:async()=>{if(state.draft.mode!=='reference'&&!await movesMode('reference'))return;persist({userEdit:true});paintForm();await action('choose-reference-file');},
     addPicture:async body=>{
       if(state.draft.mode!=='reference'){if(!await movesMode('reference'))return '';persist({userEdit:true});paintForm();}
       const before=new Set(state.draft.referenceSourceIds||[]);if(!await importSource(body,{role:'reference'}))return '';
