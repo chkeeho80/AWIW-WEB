@@ -195,3 +195,29 @@
 /* layouts that still stand in columns (AI editing, and basic editing on narrower screens) start under the floating work name */
 :root[data-ui=studio] body[data-barless=true] #main .ie-workspace { box-sizing:border-box; padding-top:56px; }
 :root[data-ui=studio]:not([data-ui-viewport=wide]) body[data-barless=true] #main .ipp-workspace { box-sizing:border-box; padding-top:56px; }
+
+/* the Basic/AI switch sits in the floating glass as it is: no second box inside it */
+:root[data-ui=studio] body[data-barless=true] #main .composer-work-modes .image-editor-kinds { margin:0; padding:0; border:0; border-radius:0; background:transparent; gap:2px; }
+:root[data-ui=studio] body[data-barless=true] #main .composer-work-modes .image-editor-kinds .button { min-height:32px; height:32px; padding:0 14px; border-radius:9px; background:transparent; font-size:12.5px; }
+:root[data-ui=studio] body[data-barless=true] #main .composer-work-modes .image-editor-kinds .button[aria-selected=true] { background:color-mix(in srgb,var(--ink) 11%,transparent); color:var(--ink); font-weight:650; }
+:root[data-ui=studio] body[data-barless=true] #main .composer-work-modes .image-editor-kinds .button[aria-selected=false]:hover { background:color-mix(in srgb,var(--ink) 6%,transparent); color:var(--ink); }
+/* the words stand right beside the picture (edit-stage-touch.js measures where its edge is) */
+:root[data-ui=studio][data-ui-viewport=wide] #main .ipp-workspace[data-ipp-layout="14b"] :is([data-ipp-adjustments],.ipp-owned-inspector:not([data-ipp-filters]),.ipp-lut-inspector,.ipp-properties-heading) { left:var(--es-words-l,auto); right:auto; }
+:root[data-ui=studio][data-ui-viewport=wide] #main .ipp-workspace[data-ipp-layout="14b"]:not([style*="--es-words-l"]) :is([data-ipp-adjustments],.ipp-owned-inspector:not([data-ipp-filters]),.ipp-lut-inspector,.ipp-properties-heading) { right:36px; }
+/* the histogram (how bright and dark the result is spread) belongs to colour work: a faint trace under the words, level with the picture's foot */
+:root[data-ui=studio][data-ui-viewport=wide] #main .ipp-workspace[data-ipp-layout="14b"] :is(.ipp-review,.konvajs-content,.FIE_canvas-node,.FIE_canvas-container) { overflow:visible; }
+:root[data-ui=studio][data-ui-viewport=wide] #main .ipp-workspace[data-ipp-layout="14b"] .ipp-review-histogram { display:none; }
+:root[data-ui=studio][data-ui-viewport=wide] #main .ipp-workspace[data-ipp-layout="14b"][data-ipp-tool=color][data-ipp-view-mode=edit] .ipp-review-histogram { display:block; top:auto; right:auto; left:var(--es-hist-l,auto); bottom:var(--es-hist-b,16px); width:200px; padding:0; border:0; background:transparent; opacity:.5; mix-blend-mode:normal; }
+:root[data-ui=studio][data-ui-viewport=wide] #main .ipp-workspace[data-ipp-layout="14b"] .ipp-review-histogram canvas { width:100%; height:44px; }
+@media (max-height:800px) { :root[data-ui=studio][data-ui-viewport=wide] #main .ipp-workspace[data-ipp-layout="14b"] .ipp-review-histogram { display:none !important; } }
+/* the line under the word in hand must read on the dark stage */
+:root[data-ui=studio][data-ui-viewport=wide] #main .ipp-workspace[data-ipp-layout="14b"] .ipp-adjustment-row:not([data-ipp-adjust-row=temperature],[data-ipp-adjust-row=tint],[data-ipp-adjust-row=saturation],[data-ipp-adjust-row=vibrance]) input[type=range]::-webkit-slider-runnable-track { --es-rest:color-mix(in srgb,var(--ink) 24%,transparent); background:linear-gradient(to right,var(--es-rest) 0 var(--ipp-adjust-start),var(--accent) var(--ipp-adjust-start) calc(var(--ipp-adjust-start) + var(--ipp-adjust-width)),var(--es-rest) calc(var(--ipp-adjust-start) + var(--ipp-adjust-width)) 100%); }
+/* the column starts level with the picture's top: reset first, then the words */
+:root[data-ui=studio][data-ui-viewport=wide] #main .ipp-workspace[data-ipp-layout="14b"] .ipp-properties-heading { top:calc(var(--es-top) + 14px); }
+:root[data-ui=studio][data-ui-viewport=wide] #main .ipp-workspace[data-ipp-layout="14b"] :is([data-ipp-adjustments],.ipp-owned-inspector:not([data-ipp-filters]),.ipp-lut-inspector) { top:calc(var(--es-top) + 52px); transform:none; max-height:calc(100% - var(--es-foot) - var(--es-top) - 150px); animation-name:es-words-in; }
+@keyframes es-words-in { from { opacity:0; transform:translateX(24px); } }
+@media (max-height:800px) { :root[data-ui=studio][data-ui-viewport=wide] #main .ipp-workspace[data-ipp-layout="14b"] :is([data-ipp-adjustments],.ipp-owned-inspector:not([data-ipp-filters]),.ipp-lut-inspector) { max-height:calc(100% - var(--es-foot) - var(--es-top) - 60px); } }
+/* the size diagram joins the column, level with the picture's foot, without its box */
+:root[data-ui=studio][data-ui-viewport=wide] #main .ipp-workspace[data-ipp-layout="14b"] .ipp-canvas-tool-overlay { inset:auto; left:calc(var(--es-words-l,0px) + 18px); bottom:calc(var(--es-foot) + var(--es-hist-b,16px)); width:200px; padding:0; border:0; background:transparent; box-shadow:none; backdrop-filter:none; }
+:root[data-ui=studio][data-ui-viewport=wide] #main .ipp-workspace[data-ipp-layout="14b"] .ipp-canvas-tool-overlay :is(.ipp-resize-diagram,.ipp-resize-comparison) { border:0; background:transparent; padding:0; }
+@media (max-height:800px) { :root[data-ui=studio][data-ui-viewport=wide] #main .ipp-workspace[data-ipp-layout="14b"] .ipp-canvas-tool-overlay { display:none; } }

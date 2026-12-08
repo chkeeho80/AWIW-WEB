@@ -105,6 +105,23 @@ export function bindEditStageTouch(host, { signal } = {}) {
     if (words) wordsObserver.observe(words, { childList: true, subtree: true });
     signal?.addEventListener('abort', () => { observer.disconnect(); wordsObserver.disconnect(); win.clearTimeout(holdTimer); win.clearTimeout(hudTimer); });
   }
-  win.addEventListener('resize', moveLight, { signal });
-  paintHand(); win.requestAnimationFrame?.(moveLight); win.setTimeout(moveLight, 400);
+  // where the picture's right edge is: the words (and the faint histogram) stand right beside it, not at the screen's edge
+  function place() {
+    const editor = host.querySelector('[data-ipp-editor]'), main = host.querySelector('.ipp-main');
+    const size = host.querySelector('[data-ipp-output-dimensions]')?.textContent.match(/(\d+)\D+(\d+)/);
+    if (!editor || !main || !size || !stageOn() || !editor.offsetWidth) { workspace.style.removeProperty('--es-words-l'); return; }
+    const aspect = Number(size[1]) / Number(size[2]) || 1, pad = 16;
+    const width = Math.min(editor.offsetWidth - pad * 2, (editor.offsetHeight - pad * 2) * aspect), height = width / aspect;
+    const column = 254, gap = 44, edge = editor.offsetLeft + editor.offsetWidth / 2 + width / 2;
+    const left = Math.max(editor.offsetLeft, Math.min(edge + gap, main.clientWidth - 36 - column));
+    workspace.style.setProperty('--es-words-l', Math.round(left) + 'px');
+    workspace.style.setProperty('--es-hist-l', Math.round(left - editor.offsetLeft + 18) + 'px');
+    workspace.style.setProperty('--es-hist-b', Math.round((editor.offsetHeight - height) / 2) + 'px');
+  }
+  const sizeText = host.querySelector('[data-ipp-output-dimensions]');
+  if (Observer && sizeText) { const sizeObserver = new Observer(place); sizeObserver.observe(sizeText, { childList: true, characterData: true, subtree: true }); signal?.addEventListener('abort', () => sizeObserver.disconnect()); }
+  if (Observer) { const toolObserver = new Observer(() => win.setTimeout(place, 0)); toolObserver.observe(workspace, { attributes: true, attributeFilter: ['data-ipp-tool', 'data-ipp-has-image'] }); signal?.addEventListener('abort', () => toolObserver.disconnect()); }
+  if (win.ResizeObserver) { const resizeObserver = new win.ResizeObserver(place); const editor = host.querySelector('[data-ipp-editor]'); if (editor) resizeObserver.observe(editor); signal?.addEventListener('abort', () => resizeObserver.disconnect()); }
+  win.addEventListener('resize', () => { moveLight(); place(); }, { signal });
+  paintHand(); win.requestAnimationFrame?.(moveLight); win.setTimeout(() => { moveLight(); place(); }, 400);
 }
