@@ -30,6 +30,20 @@ function anchorOccurrences(value, phrase, ignoreCase = false) {
   return spans;
 }
 const hasAnchor = (value, phrase) => anchorOccurrences(value, phrase).length > 0;
+const edgeMarks = /^[\s"'“”‘’.,;:!?()-]+|[\s"'“”‘’.,;:!?()-]+$/gu;
+// For the subject the first words that can be found are the ones that name it; elsewhere the longest run wins.
+function settleTrait(prompt, phrase, first = false) {
+  const tidy = phrase.trim().replace(edgeMarks, '');
+  if (!tidy) return '';
+  const found = part => { const hit = anchorOccurrences(prompt, part, true)[0]; return hit ? prompt.slice(hit.start, hit.end) : ''; };
+  const whole = found(tidy); if (whole) return whole;
+  const words = tidy.split(/\s+/u).slice(0, 120), usable = text => text.length >= 6 && /\s/u.test(text) || text.length >= 10; let best = '';
+  for (let from = 0; from < words.length && !(first && usable(best)); from++) for (let to = words.length; to > from; to--) {
+    const part = words.slice(from, to).join(' ').replace(edgeMarks, ''); if (part.length <= best.length) break;
+    const hit = found(part); if (hit) { best = hit; break; }
+  }
+  return usable(best) ? best : '';
+}
 function replaceAnchor(value, phrase, replacement = '') {
   for (const { start, end } of anchorOccurrences(value, phrase).reverse()) value = value.slice(0, start) + replacement + value.slice(end);
   return value;
@@ -134,8 +148,13 @@ export function normalizeImageRemixAnalysis(value) {
   if (!englishScene(prompt)) throw outputError('Image analysis must return English prose; only quoted original scene lettering may use another language.', 'image-remix-output-language');
   const traits = Object.fromEntries(IMAGE_REMIX_CATEGORIES.map(category => {
     text(value.traits[category], 700, `${category} source trait`, category === 'subject', true); const phrase = value.traits[category];
-    if (phrase.trim() && (!englishScene(phrase, prompt) || !hasAnchor(prompt, phrase))) throw outputError('Observed trait phrases must be copied exactly from the English source prompt at whole-word boundaries.', 'image-remix-invalid-traits');
-    return [category, phrase];
+    if (!phrase.trim() || englishScene(phrase, prompt) && hasAnchor(prompt, phrase)) return [category, phrase];
+    // A small model often rewords a trait instead of copying it. The reading is kept: the phrase is brought back to
+    // words the prompt really holds, a trait that cannot be found is left empty, and only a lost subject fails.
+    const settled = settleTrait(prompt, phrase, category === 'subject');
+    if (settled && englishScene(settled, prompt)) return [category, settled];
+    if (category !== 'subject') return [category, ''];
+    throw outputError('Observed trait phrases must be copied exactly from the English source prompt at whole-word boundaries.', 'image-remix-invalid-traits');
   }));
   return { prompt, traits };
 }
