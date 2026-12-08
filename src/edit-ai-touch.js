@@ -18,10 +18,10 @@ export function bindEditAiTouch(host, { signal } = {}) {
   const brush = make('span', 'ea-brush'); brush.setAttribute('aria-hidden', 'true'); layout.append(brush);
   const more = make('button', 'ea-more'); more.type = 'button'; more.textContent = say('Scene & language', '장면 · 언어'); layout.append(more);
   more.addEventListener('click', () => { if (workspace.dataset.eaMore) delete workspace.dataset.eaMore; else workspace.dataset.eaMore = 'true'; }, { signal });
-  doc.addEventListener('pointerdown', event => {
-    if (!workspace.dataset.eaMore || event.target.closest?.('.ea-more,.ie-scene,[data-ie-prompt-assistance],dialog')) return;
-    delete workspace.dataset.eaMore;
-  }, { signal, capture: true });
+  more.addEventListener('click', () => { win.setTimeout(() => { refresh(); if (workspace.dataset.eaMore) host.querySelector('[data-ie-field="scenePrompt"]')?.focus(); }, 0); }, { signal });
+  const overlay = make('img', 'ea-map'); overlay.alt = ''; overlay.setAttribute('aria-hidden', 'true');
+  let lastOperation = 'modify', looking = false, openedOnce = false, asked = false, shownArea = false;
+  const note = make('p', 'ea-idea-note'); note.setAttribute('role', 'status'); layout.append(note);
 
   const stage = host.querySelector('[data-ie-stage]'), image = host.querySelector('[data-ie-image]');
   const canvas = () => host.querySelector('[data-ie-canvas]');
@@ -36,6 +36,9 @@ export function bindEditAiTouch(host, { signal } = {}) {
     workspace.style.setProperty('--ea-sheet-l', Math.round(Math.min(frame.left + left, win.innerWidth - 24 - 420)) + 'px');
     workspace.style.setProperty('--ea-pic-t', Math.max(0, Math.round(picture.top - panel.top)) + 'px');
     workspace.style.setProperty('--ea-pic-b', Math.max(0, Math.round(panel.bottom - picture.bottom)) + 'px');
+    // the words never run onto the prints under them: past that they scroll
+    const column = host.querySelector('.ie-selection-toolbar'), prints = host.querySelector('.ie-results');
+    if (column && prints && prints.offsetHeight) workspace.style.setProperty('--ea-col-max', Math.max(120, Math.round(prints.getBoundingClientRect().top - column.getBoundingClientRect().top - 14)) + 'px');
     const cards = host.querySelector('.ie-method-cards');
     const all = [...(cards?.querySelectorAll('.ie-method-card') || [])];
     const operations = all.filter(card => win.getComputedStyle(card).order === '0'), extras = all.filter(card => !operations.includes(card));
@@ -64,12 +67,21 @@ export function bindEditAiTouch(host, { signal } = {}) {
     const state = host.querySelector('[data-ie-mask-state]')?.dataset.ieMaskState || 'none', empty = state === 'none', whole = state === 'whole';
     const mode = host.querySelector('[data-ie-moss-scope]') ? 'moss' : host.querySelector('.ie-selection-toolbar [data-ie-guide-kind="guided"]') ? 'guided' : 'mask';
     workspace.dataset.eaMode = mode;
+    const verb = host.querySelector('.ie-method-card[data-ie-action="operation"][aria-pressed="true"]')?.dataset.value;
+    if (mode !== 'guided' && verb) lastOperation = verb;
+    const seeing = host.querySelector('.ie-guidance')?.dataset.ieGuidanceState, busy = ['loading', 'analyzing'].includes(seeing);
+    if (busy) workspace.dataset.eaLooking = 'true'; else delete workspace.dataset.eaLooking;
+    if (looking && !busy && seeing === 'error') host.querySelector('[data-ie-dialog="editing-ideas"]')?.showModal?.();
+    looking = busy;
     const text = mode === 'moss' ? say('The whole picture:', '그림 전체를') : mode === 'guided' ? say('Following this picture’s structure:', '이 그림의 구도를 따라') : empty ? say('The painted place:', '칠한 곳을') : whole ? say('The whole picture:', '그림 전체를') : say('The painted place:', '칠한 곳을');
     const lit = mode !== 'mask' || !empty;
     workspace.style.setProperty('--ea-where', JSON.stringify(text));
     if (lit) workspace.dataset.eaHas = 'true'; else delete workspace.dataset.eaHas;
     const scene = host.querySelector('[data-ie-field="scenePrompt"]');
     if (scene?.value.trim()) more.dataset.filled = 'true'; else delete more.dataset.filled;
+    if (!openedOnce && scene) { openedOnce = true; if (scene.value.trim()) workspace.dataset.eaMore = 'true'; }
+    workspace.style.setProperty('--ea-scene', JSON.stringify(say('Scene', '장면')));
+    workspace.style.setProperty('--ea-english', JSON.stringify(say('In English', '영문')));
     const url = image?.getAttribute('src');
     if (url && washImage.getAttribute('src') !== url) { washImage.classList.remove('is-shown'); washImage.onload = () => washImage.classList.add('is-shown'); washImage.src = url; }
   }
@@ -80,7 +92,105 @@ export function bindEditAiTouch(host, { signal } = {}) {
     box.style.height = '42px'; box.style.height = Math.min(132, Math.max(42, box.scrollHeight + 1)) + 'px'; box.style.overflowY = box.scrollHeight > 133 ? 'auto' : 'hidden';
   }
   host.addEventListener('input', event => { if (event.target?.dataset?.ieField === 'replacementPrompt') grow(); }, { signal });
-  const refresh = () => { words(); place(); grow(); };
+  function lines() {
+    if (!stageOn()) { workspace.style.removeProperty('--ea-extra'); workspace.style.removeProperty('--ea-over'); return; }
+    let extra = 0, over = 0;
+    const scene = host.querySelector('.ie-scene'), assist = host.querySelector('[data-ie-prompt-assistance]');
+    if (workspace.dataset.eaMore && scene && assist) {
+      const box = scene.querySelector('textarea');
+      if (box) { box.style.height = '30px'; box.style.height = Math.min(78, Math.max(30, box.scrollHeight + 1)) + 'px'; }
+      for (const english of assist.querySelectorAll('.ie-prepared-preview textarea')) { english.style.height = '22px'; english.style.height = Math.min(62, Math.max(22, english.scrollHeight)) + 'px'; }
+      const under = assist.offsetHeight;
+      workspace.style.setProperty('--ea-assist-h', under + 'px');
+      extra = scene.offsetHeight + under + 26;
+    } else host.querySelector('.ie-scene textarea')?.style.removeProperty('height');
+    const ideas = host.querySelector('[data-ie-idea-preview]');
+    if (ideas && !ideas.hidden && ideas.childElementCount) {
+      const guide = host.querySelector('[data-ie-guidance]'), summary = guide?.querySelector('.ie-guidance-summary')?.textContent.trim() || '';
+      let line = ideas.querySelector('.ea-idea-say');
+      if (!line) { line = make('p', 'ea-idea-say'); ideas.prepend(line); }
+      if (line.dataset.summary !== summary) { line.dataset.summary = summary; line.textContent = summary; }
+      over = 26;
+    }
+    // while the picture is being looked at, or when asking could not start, one quiet line says so in the same place
+    const guide = host.querySelector('[data-ie-guidance]'), seeing = guide?.querySelector('.ie-guidance')?.dataset.ieGuidanceState;
+    const said = over ? '' : ['loading', 'analyzing'].includes(seeing) ? guide.querySelector('.ie-guidance-summary')?.textContent.trim() || '' : asked ? guide?.querySelector('.ie-guidance-error,.ie-guidance-note')?.textContent.trim() || '' : '';
+    if (note.textContent !== said) note.textContent = said;
+    if (said) over = 26;
+    workspace.style.setProperty('--ea-extra', extra + 'px'); workspace.style.setProperty('--ea-over', over + 'px');
+  }
+  host.addEventListener('input', event => { if (event.target?.dataset?.ieField === 'scenePrompt') { lines(); words(); } }, { signal });
+  // an idea says why when the pointer rests on it
+  host.addEventListener('pointerover', event => {
+    const chip = event.target.closest?.('[data-ie-idea-preview] .ie-guidance-chip'), line = host.querySelector('.ea-idea-say');
+    if (chip && line && chip.title) { line.textContent = chip.title; line.dataset.why = 'true'; }
+    const map = event.target.closest?.('.ie-selection-toolbar [data-ie-guide-preview]');
+    if (map && stage && stageOn()) { if (overlay.parentElement !== stage) stage.append(overlay); overlay.src = map.src; overlay.dataset.shown = 'true'; }
+  }, { signal });
+  host.addEventListener('pointerout', event => {
+    const line = host.querySelector('.ea-idea-say');
+    if (line && event.target.closest?.('[data-ie-idea-preview] .ie-guidance-chip')) { line.textContent = line.dataset.summary || ''; delete line.dataset.why; }
+    if (event.target.closest?.('.ie-selection-toolbar [data-ie-guide-preview]')) delete overlay.dataset.shown;
+  }, { signal });
+  // "edit ideas" asks straight away: the picture is looked at and the ideas come to rest above the sentence
+  host.addEventListener('click', event => {
+    const word = event.target.closest?.('.ie-method-card[data-ie-action="editing-ideas"]'); if (!word || !stageOn()) return;
+    const state = host.querySelector('.ie-guidance')?.dataset.ieGuidanceState, found = host.querySelector('[data-ie-guidance] .ie-guidance-recommendations');
+    const ask = host.querySelector('[data-ie-dialog="editing-ideas"] [data-ie-action="analyze-guidance"]');
+    if (found || state !== 'idle' || !ask || ask.disabled) return;
+    event.stopPropagation(); event.preventDefault(); asked = true; ask.click();
+  }, { signal, capture: true });
+
+  // guided making: the kinds of guide are words, there is a way back, and the map can be laid over the picture
+  function guides() {
+    const section = host.querySelector('.ie-selection-toolbar .ie-guide-section[data-ie-guide-kind="guided"]');
+    if (!section || section.querySelector('.ea-back')) return;
+    const back = make('button', 'ea-back'); back.type = 'button'; back.textContent = say('Back to painting an area', '칠해서 고치기로 돌아가기');
+    back.addEventListener('click', () => host.querySelector('.ie-method-card[data-ie-action="operation"][data-value="' + lastOperation + '"]')?.click(), { signal });
+    section.prepend(back);
+    const select = section.querySelector('[data-ie-field="guideMode"]'); if (!select) return;
+    const list = make('div', 'ea-guides'); list.setAttribute('role', 'group'); list.setAttribute('aria-label', select.closest('label')?.querySelector('span')?.textContent || '');
+    for (const option of select.options) {
+      const parts = option.textContent.split(' · '), word = make('button', 'ea-guide'); word.type = 'button';
+      word.textContent = parts[0]; word.title = option.textContent; word.disabled = select.disabled;
+      word.setAttribute('aria-pressed', String(option.selected)); if (parts.length > 2) word.dataset.away = 'true';
+      word.addEventListener('click', () => { if (select.value === option.value) return; select.value = option.value; select.dispatchEvent(new win.Event('change', { bubbles: true })); }, { signal });
+      list.append(word);
+    }
+    select.closest('label')?.after(list);
+  }
+  // refining the painted area lives beside the brush: two thin lines instead of a window
+  const real = field => host.querySelector('[data-ie-dialog="area-settings"] [data-ie-field="' + field + '"]');
+  function refine() {
+    const row = host.querySelector('.ie-selection-toolbar .ie-selection-row'); if (!row || !real('maskExpansion')) return;
+    let box = row.querySelector('.ea-refine');
+    if (!box) {
+      box = make('div', 'ea-refine');
+      for (const [field, label] of [['maskExpansion', say('Grow', '넓히기')], ['feather', say('Soften', '번짐')], ['contextPadding', say('Around', '주변 폭')]]) {
+        const source = real(field); if (!source) continue;
+        const line = make('label', 'ea-refine-line'), name = make('span', ''), range = make('input', ''), out = make('output', '');
+        name.textContent = label; range.type = 'range'; range.dataset.eaField = field; range.min = source.min || '0'; range.max = source.max || '100'; range.step = source.step || '1'; range.value = source.value; out.textContent = source.value;
+        line.title = source.closest('section')?.querySelector('p.muted')?.textContent || '';
+        range.addEventListener('input', () => { out.textContent = range.value; const target = real(field); if (!target) return; target.value = range.value; target.dispatchEvent(new win.Event('input', { bubbles: true })); }, { signal });
+        line.append(name, range, out); box.append(line);
+      }
+      const foot = make('div', 'ea-refine-foot'), auto = make('button', 'ea-refine-word'), show = make('button', 'ea-refine-word');
+      auto.type = show.type = 'button'; auto.dataset.eaRole = 'auto'; show.dataset.eaRole = 'show';
+      auto.textContent = say('Read surroundings by itself', '주변은 알아서 살피기'); show.textContent = say('Show the refined area', '다듬은 영역 보기');
+      auto.addEventListener('click', () => real('contextAutomatic')?.click(), { signal });
+      show.addEventListener('click', () => { shownArea = true; host.querySelector('[data-ie-dialog="area-settings"] [data-ie-action="preview-region"]')?.click(); }, { signal });
+      const told = make('p', 'ea-refine-say'); told.setAttribute('role', 'status');
+      foot.append(auto, show); box.append(foot, told); row.append(box);
+    }
+    for (const range of box.querySelectorAll('input[type="range"]')) { const source = real(range.dataset.eaField); if (source && range.disabled !== source.disabled) range.disabled = source.disabled; }
+    const auto = box.querySelector('[data-ea-role="auto"]'), show = box.querySelector('[data-ea-role="show"]'), check = real('contextAutomatic'), preview = host.querySelector('[data-ie-dialog="area-settings"] [data-ie-action="preview-region"]');
+    if (auto && check) { const on = String(check.checked); if (auto.getAttribute('aria-pressed') !== on) auto.setAttribute('aria-pressed', on); if (auto.disabled !== check.disabled) auto.disabled = check.disabled; }
+    if (show && preview && show.disabled !== preview.disabled) show.disabled = preview.disabled;
+    const status = host.querySelector('[data-ie-region-status]')?.textContent.trim() || '';
+    const told = box.querySelector('.ea-refine-say'), saying = shownArea ? status : '';
+    if (told && told.textContent !== saying) told.textContent = saying;
+  }
+  const refresh = () => { words(); guides(); refine(); lines(); place(); grow(); };
 
   // the brush is a ring of its real size; the wheel changes that size
   function ring(event) {
