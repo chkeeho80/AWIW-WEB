@@ -12,6 +12,18 @@ const tr = (key, values) => t('imageRemixStage.' + key, values);
 const ACTIVE = ['queued', 'running', 'canceling'];
 const id = value => typeof value === 'string' && /^[A-Za-z0-9][A-Za-z0-9_.-]{0,199}$/.test(value);
 const short = (value, limit) => { const text = String(value || '').trim(); if (text.length <= limit) return text; const cut = text.slice(0, limit), stop = cut.lastIndexOf('. '); return (stop > limit / 2 ? cut.slice(0, stop + 1) : cut).trim(); };
+// When the subject or the framing stays, the picture itself is given to a reference-edit engine, so the same person
+// and place carry over; otherwise the new picture is drawn from words alone.
+const ENGINES = [['flux3-reference-edit', 'flux3ReferenceEdit', 'FLUX.3'], ['reference-edit', 'referenceEdit', 'Qwen']];
+const WHOLE = { subject: 'the subject (the same person or thing: face, body, hair and clothing)', composition: 'the framing, pose and camera angle', style: 'the visual style', background: 'the place and background', lighting: 'the lighting', color: 'the colors', mood: 'the mood' };
+const PART = { subject: 'the subject', composition: 'the framing', style: 'the visual style', background: 'the place and background', lighting: 'the lighting', color: 'the colors', mood: 'the mood' };
+export function imageRemixInstruction({ keep, change, direction, idea, prompt }) {
+  const parts = [], given = change.filter(category => direction?.[category]);
+  if (keep.length) parts.push(`Keep ${keep.map(category => WHOLE[category]).join('; ')} of this picture exactly as they are.`);
+  for (const category of given) parts.push(`Change ${PART[category]} to: ${String(direction[category]).replace(/[.s]+$/, '')}.`);
+  if (given.length < change.length || idea) parts.push(`Change only ${change.map(category => PART[category]).join(', ')}. The new picture: ${short(prompt, 5200)}`);
+  return parts.join(' ').slice(0, 7900);
+}
 const materialText = item => short(item?.text || item?.strengths?.blend?.natural?.[0] || item?.natural?.[0] || item?.name, 880);
 
 export function restoreImageRemixStage(value, jobIds = null) {
@@ -20,7 +32,8 @@ export function restoreImageRemixStage(value, jobIds = null) {
   const titles = Array.isArray(value?.titles) ? value.titles.filter(item => typeof item === 'string' && item.trim()).map(item => item.slice(0, 200)).slice(-60) : [];
   const parents = {};
   for (const [child, parent] of Object.entries(value?.parents || {}).slice(-256)) if (id(child) && id(parent) && (!jobIds || jobIds.includes(child))) parents[child] = parent;
-  return { seen, titles, parents };
+  const refs = Array.isArray(value?.refs) ? value.refs.filter(item => id(item) && (!jobIds || jobIds.includes(item))).slice(-256) : [];
+  return { seen, titles, parents, refs };
 }
 
 export function createImageRemixStage({ fetcher = (...args) => fetch(...args), esc, getHost, getContext = () => ({}), picture = () => null, makePictures, selectJob = () => {}, onChange = () => {}, pollMs = 1500 }) {
@@ -60,6 +73,8 @@ export function createImageRemixStage({ fetcher = (...args) => fetch(...args), e
       const status = await call('/api/image/remix/status?environmentId=' + encodeURIComponent(session.environmentId)); if (!alive(own)) return;
       session.paid = status.brain?.kind === 'paid'; session.brain = session.paid ? 'paid' : 'local'; session.brainName = status.brain?.kind === 'paid' ? String(status.brain.name || '') : '';
       session.writer = model(status, 'remix');
+      try { const editing = (await call(`/api/comfy/environments/${encodeURIComponent(session.environmentId)}/image/edit/catalog`)).editing || {}, engine = ENGINES.find(row => editing[row[1]]?.available); if (alive(own) && engine) { session.engine = engine[0]; session.engineName = engine[2]; } } catch { /* without an edit engine the pictures are drawn from words */ }
+      if (!alive(own)) return;
       const known = read.get(session.jobId + '|' + session.url);
       if (known) Object.assign(session, known);
       else {
@@ -102,7 +117,14 @@ export function createImageRemixStage({ fetcher = (...args) => fetch(...args), e
       const run = await finished(await call('/api/image/remix/runs', body), own); if (!run || !alive(own)) return;
       const candidates = (run.candidates || []).slice(0, 3); if (candidates.length !== 3) throw new Error(tr('failed'));
       session.round.candidates = candidates; session.round.state = 'making'; paint();
-      const ids = await makePictures({ sourceJobId: session.jobId, runId: run.id, candidates }); if (!alive(own)) return;
+      let reference = null;
+      if (byReference(keep)) {
+        if (!session.edit) { const response = await fetcher(session.url); if (!response.ok) throw new Error(tr('pictureGone')); const made = await call(`/api/comfy/environments/${encodeURIComponent(session.environmentId)}/image/edit/sources`, { imageDataUrl: await dataUrl(await response.blob()), name: session.name }); if (!alive(own)) return; const row = made.source || made; session.edit = { sourceId: row.id, width: row.width, height: row.height }; }
+        reference = { engine: session.engine, ...session.edit, instructions: candidates.map((candidate, index) => imageRemixInstruction({ keep, change, direction: directions?.[index], idea: session.idea.trim(), prompt: candidate.positivePrompt })) };
+      }
+      session.round.reference = Boolean(reference);
+      const ids = await makePictures({ sourceJobId: session.jobId, runId: run.id, candidates, reference }); if (!alive(own)) return;
+      if (reference) kept.refs = [...kept.refs, ...ids.filter(Boolean)].slice(-256);
       session.round.ids = ids; session.round.state = 'made';
       for (const [index, pick] of picks.entries()) for (const [category, item] of Object.entries(pick)) if (!kept.seen[category].includes(item.id)) kept.seen[category].push(item.id);
       for (const candidate of candidates) kept.titles.push(String(candidate.title || '').slice(0, 200));
@@ -112,14 +134,18 @@ export function createImageRemixStage({ fetcher = (...args) => fetch(...args), e
     finally { if (alive(own)) { session.working = false; paint(); onChange(); } }
   }
 
+  const byReference = keep => Boolean(session?.engine) && (keep.includes('subject') || keep.includes('composition'));
+  const keptNow = () => CATEGORIES.filter(category => session.choices[category] === 'keep');
   const label = category => tr(category);
   const pickName = item => ko() ? item.nameKo || item.name : item.name;
   function readView() {
+    // The picture could not be read (the local reader sometimes returns an unusable answer): say so and offer to read again.
+    if (!session.reading && !session.analysis) return `<div class="cir-read"><h2>${esc(tr('unreadTitle'))}</h2><p class="cir-help">${esc(tr('unreadHelp'))}</p><div class="cir-toward"><button type="button" class="cir-go" data-cir-act="retry">${esc(tr('readAgain'))}</button></div></div>`;
     const traits = session.analysis?.traits || {}, some = CATEGORIES.some(category => session.choices[category] === 'change');
     return `<div class="cir-read"><h2>${esc(tr(session.reading ? 'readingTitle' : 'readTitle'))}</h2><p class="cir-help">${esc(tr(session.reading ? 'readingHelp' : 'readHelp'))}</p>
       <div class="cir-parts">${session.reading ? '' : CATEGORIES.map((category, index) => `<button type="button" class="cir-part" style="--i:${index}" data-cir-part="${category}" data-cir-category="${category}" aria-pressed="${session.choices[category] === 'change'}"><b>${esc(label(category))}</b><span lang="en">${esc(traits[category] || tr('notSeen'))}</span><em>${esc(tr(session.choices[category] === 'change' ? 'change' : 'keep'))}</em></button>`).join('')}</div>
       ${session.reading ? '' : `<div class="cir-toward"><input type="text" data-cir-idea maxlength="2000" placeholder="${esc(tr('ideaPlaceholder'))}" value="${esc(session.idea)}" aria-label="${esc(tr('idea'))}"><button type="button" class="cir-go" data-cir-act="make" ${some ? '' : 'disabled'}>${esc(tr('make'))}</button></div>
-      <p class="cir-note">${esc(tr('keepNote'))}</p>`}</div>`;
+      <p class="cir-note"${byReference(keptNow()) ? ' data-cir-reference' : ''}>${esc(byReference(keptNow()) ? tr('keepNoteReference', { engine: session.engineName }) : tr(session.engine ? 'keepNoteWords' : 'keepNote'))}</p>`}</div>`;
   }
   function tile(index) {
     const round = session.round, candidate = round.candidates[index], pick = round.picks[index] || {}, jobId = round.ids[index], shot = jobId ? picture(jobId) : null;
@@ -133,7 +159,7 @@ export function createImageRemixStage({ fetcher = (...args) => fetch(...args), e
     const seenCount = CATEGORIES.reduce((count, category) => count + kept.seen[category].length, 0);
     return `<div class="cir-head"><h2>${esc(tr(session.round.state === 'made' ? 'madeTitle' : 'makingTitle'))}</h2><p class="cir-kept">${esc(tr('keep'))}: <b>${esc(keep || '—')}</b><br>${esc(tr('change'))}: <b>${esc(change)}</b>${session.idea.trim() ? `<br>${esc(tr('idea'))}: <b>${esc(session.idea.trim())}</b>` : ''}</p>
         <button type="button" data-cir-act="more" ${session.working ? 'disabled' : ''}>${esc(tr('more'))}</button><button type="button" data-cir-act="reread" ${session.working ? 'disabled' : ''}>${esc(tr('reread'))}</button>
-        <small>${esc(session.brain === 'paid' ? tr('avoidPaid') : tr('avoidLocal', { n: seenCount }))}</small></div>
+        <small>${esc(session.brain === 'paid' ? tr('avoidPaid') : tr('avoidLocal', { n: seenCount }))}</small><small>${esc(session.round.reference ? tr('drawnReference', { engine: session.engineName }) : session.round.state === 'thinking' ? '' : tr('drawnWords'))}</small></div>
       <div class="cir-trio">${[0, 1, 2].map(tile).join('')}</div>`;
   }
   function markup() {
@@ -152,7 +178,7 @@ export function createImageRemixStage({ fetcher = (...args) => fetch(...args), e
         const part = event.target.closest('[data-cir-part]'); if (part && session && !session.working) { session.choices[part.dataset.cirPart] = session.choices[part.dataset.cirPart] === 'change' ? 'keep' : 'change'; paint(); return; }
         const way = event.target.closest('[data-cir-way]'); if (way && session?.round) { const jobId = session.round.ids[Number(way.dataset.cirWay)]; if (jobId && picture(jobId)?.url) { close(); selectJob(jobId); } return; }
         const act = event.target.closest('[data-cir-act]')?.dataset.cirAct;
-        if (act === 'seat' && session?.paid && !session.working) { session.brain = session.brain === 'paid' ? 'local' : 'paid'; paint(); } else if (act === 'close') close(); else if (act === 'make' || act === 'more') void make(); else if (act === 'reread' && session && !session.working) { session.step = 'read'; session.error = ''; paint(); }
+        if (act === 'seat' && session?.paid && !session.working) { session.brain = session.brain === 'paid' ? 'local' : 'paid'; paint(); } else if (act === 'close') close(); else if (act === 'retry' && session && !session.reading) void open({ promptId: session.jobId }, { url: session.url, filename: session.name }); else if (act === 'make' || act === 'more') void make(); else if (act === 'reread' && session && !session.working) { session.step = 'read'; session.error = ''; paint(); }
       });
       node.addEventListener('input', event => { if (event.target.matches('[data-cir-idea]') && session) session.idea = event.target.value.slice(0, 2000); });
       node.addEventListener('keydown', event => { if (event.key === 'Escape') { event.stopPropagation(); close(); } else if (event.key === 'Enter' && event.target.matches('[data-cir-idea]')) { event.preventDefault(); void make(); } });
@@ -165,6 +191,6 @@ export function createImageRemixStage({ fetcher = (...args) => fetch(...args), e
       if (focused) { const input = node.querySelector('[data-cir-idea]'); input?.focus(); input?.setSelectionRange(input.value.length, input.value.length); }
     }
   }
-  return { open, close, paint, isOpen: () => Boolean(session), busy: () => Boolean(session?.working), parentOf: jobId => kept.parents[jobId] || '',
+  return { open, close, paint, isOpen: () => Boolean(session), busy: () => Boolean(session?.working), parentOf: jobId => kept.parents[jobId] || '', referenceIds: () => kept.refs.slice(),
     exportState: () => JSON.parse(JSON.stringify(kept)), restoreState(value, jobIds) { token++; session = null; kept = restoreImageRemixStage(value, jobIds); layer()?.remove(); delete workspace()?.dataset.cirOpen; } };
 }
