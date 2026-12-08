@@ -10,6 +10,7 @@ import { createComposerWorkSession } from './composer-work-session.js';
 import { createImageEditSourcePicker } from './image-edit-source-picker.js';
 import { modelHubTarget } from './composer-hints.js';
 import { renderIcon } from './icons.js';
+import { motionStageLayout } from './motion-stage-layout.js';
 
 const FPS = 24, CHUNK = 81, STEP = 76;
 const SIZES = { portrait: [640, 1120], landscape: [1120, 640] };
@@ -62,6 +63,11 @@ const WORDS = {
     oSoundSwap: '원본 음악 그대로 쓰기', oSoundSwapHint: '참조 영상의 소리를 결과에 그대로 붙여요',
     x1: '구간 잘라내기', x1n: '{s}초 · 24fps · 원본 소리 포함', x2: '사람 찾고 따라가기', x2n: 'SAM 3.1 · 가장 큰 사람 한 명', x3: '사람 바꾸기', pace: '만들기', paceDetail: '디테일 우선', paceFast: '빠르게', paceDetailHint: '한 번에 약 7초씩 그려요. 얼굴·입·손 같은 작은 부분이 더 잘 살아나요', paceFastHint: '한 번에 약 5초씩 그려요. 20~25% 빠르지만 작은 부분의 디테일이 조금 덜해요', x3piece: '{n}조각 중 {i}번째 만드는 중', x3pieces: '{n}조각으로 나눠 만든 뒤 이어 붙여요 (한 조각 최대 15초)', x3n: 'H3 Ref2VA + 사람 바꾸기 LoRA v1.5 · 8스텝 · 구간을 이어 만들기 (H3 Relay)', x4: '원본 소리 붙이기', x4off: '꺼 둠', x4none: '원본에 소리가 없어요',
     estimateSwap: '{s}초면 <b>약 {m}</b> · 처음 한 번은 모델을 불러오느라 더 걸려요', swapSpec: '권장 사양: 그래픽 메모리 32GB (RTX 5090급) · 시스템 메모리 64GB. 만드는 동안 그래픽 메모리를 거의 다 써서, 다른 생성 작업이나 게임은 꺼 두는 게 좋아요.', h3Short: 'H3 사람 바꾸기', nRelay: 'ComfyUI에 H3 Relay 노드가 필요해요', nRelayHelp: '영상 속 사람 바꾸기는 H3 Relay 커스텀 노드로 구간을 이어 만들어요. 설치한 뒤 ComfyUI를 다시 켜면 이 화면이 알아서 준비돼요.', nRelayOpen: 'H3 Relay 페이지 열기', wSoundFailed: '원본 소리를 붙이지 못했어요',
+    findOutside: '외부에서 찾기', tAssets: '자산에서 고르기', tComputer: '내 컴퓨터에서 고르기', remove: '빼기', refEmpty: '따라 할 동작', refEmptyHelp: '춤이나 움직임이 담긴 영상', refEmptySwap: '바꿀 영상', refEmptySwapHelp: '사람이 크게 나온 춤·동작 영상',
+    baseEmpty: '누가', baseEmptyHelp: '사람이 크고 또렷하게 나온 그림', baseEmptySwapHelp: '머리부터 발끝까지 나온 전신 사진', dropRef: '또는 영상을 여기에 끌어다 놓기', dropBase: '또는 그림을 여기에 끌어다 놓기', dropNeedsVideo: '여기에는 영상 파일을 놓아 주세요', dropNeedsImage: '여기에는 그림 파일을 놓아 주세요',
+    cropLabel: '결과 모양으로 잘라 따라가요', makingTitle: '영상 만드는 중', timeLeft: '약 {t} 남음', almostDone: '곧 끝나요', flowMove: '동작·표정만', flowSwap: '사람만 바꿔요', helloKicker: '동작 따라하기', helloTitle: '누가, 어떤 동작을 따라 할까요?',
+    helloHelp: '영상에서는 동작과 표정만 가져오고, 얼굴·옷·장소는 사람 그림에서 와요', helloTitleSwap: '영상 속 사람을 누구로 바꿀까요?', helloHelpSwap: '영상의 무대·카메라·음악은 그대로 두고, 사람만 사진 속 사람으로 바꿔요', stretch: '사용 구간', shorter: '더 짧게', longer: '더 길게', seek: '재생 위치',
+    savedOpen: '자산에 저장됨 · 열기', editInputs: '구간·입력 바꾸기', estShort: '{s} · 약 {m}', footEmpty: '영상과 사람 그림을 고르면 걸리는 시간을 알려 드려요',
     needInputs: '기본 그림과 참조 영상을 골라 주세요.', stopped: '멈췄어요', failed: '만들지 못했어요', untitled: '새 동작 따라하기', min: '{n}분', minSec: '{m}분 {s}초', secOnly: '{s}초',
   },
   en: {
@@ -107,6 +113,11 @@ const WORDS = {
     oSoundSwap: 'Keep the original music', oSoundSwapHint: "Put the reference video's sound on the result as it is",
     x1: 'Cut the stretch', x1n: '{s} s · 24 fps · with its sound', x2: 'Find and follow the person', x2n: 'SAM 3.1 · the largest person', x3: 'Swap the person', pace: 'Making', paceDetail: 'More detail', paceFast: 'Faster', paceDetailHint: 'Draws about 7 s at a time. Small parts such as the face, mouth and hands keep more detail', paceFastHint: 'Draws about 5 s at a time. 20–25% faster, with a little less detail in small parts', x3piece: 'Making piece {i} of {n}', x3pieces: 'Made in {n} pieces of up to 15 s, then joined', x3n: 'H3 Ref2VA + Character Swap LoRA v1.5 · 8 steps · made in joined windows (H3 Relay)', x4: 'Put the original sound back', x4off: 'Off', x4none: 'The reference has no sound',
     estimateSwap: '<b>About {m}</b> for {s} s · the first run takes longer while the models load', swapSpec: 'Recommended: 32 GB graphics memory (RTX 5090 class) and 64 GB system memory. It uses almost all graphics memory while making, so close other generation jobs and games.', h3Short: 'H3 swap', nRelay: 'ComfyUI needs the H3 Relay nodes', nRelayHelp: 'Swapping the person makes the video in joined windows with the H3 Relay custom nodes. Install them and restart ComfyUI; this screen gets ready by itself.', nRelayOpen: 'Open H3 Relay', wSoundFailed: 'The original sound could not be put back',
+    findOutside: 'Find online', tAssets: 'Choose from assets', tComputer: 'Choose from this computer', remove: 'Remove', refEmpty: 'The movement', refEmptyHelp: 'A video of a dance or movement', refEmptySwap: 'The video', refEmptySwapHelp: 'A dance or movement video with a large person',
+    baseEmpty: 'Who', baseEmptyHelp: 'A picture with a large, clear person', baseEmptySwapHelp: 'A full-body picture, head to feet', dropRef: 'or drop a video here', dropBase: 'or drop a picture here', dropNeedsVideo: 'Drop a video file here', dropNeedsImage: 'Drop a picture file here',
+    cropLabel: 'Cut to the result shape, following the person', makingTitle: 'Making the video', timeLeft: 'about {t} left', almostDone: 'almost done', flowMove: 'movement only', flowSwap: 'person swapped', helloKicker: 'Motion', helloTitle: 'Who follows which movement?',
+    helloHelp: 'Only the movement and expression come from the video; the face, clothes and place come from the picture', helloTitleSwap: 'Who goes into the video?', helloHelpSwap: "The video's stage, camera and music stay; only the person becomes the one in the picture", stretch: 'Stretch', shorter: 'Shorter', longer: 'Longer', seek: 'Position',
+    savedOpen: 'Saved in assets · open', editInputs: 'Change stretch and inputs', estShort: '{s} · about {m}', footEmpty: 'Choose a video and a picture to see how long it takes',
     needInputs: 'Choose a base picture and a reference video.', stopped: 'Stopped', failed: 'Could not make it', untitled: 'New motion', min: '{n} min', minSec: '{m} min {s} s', secOnly: '{s} s',
   },
 };
@@ -130,11 +141,11 @@ export function createMotionComposer({ escapeHtml, icon = () => '', toast = () =
   const tr = (key, values = {}) => String(WORDS[lang()][key] ?? WORDS.en[key] ?? key).replace(/\{(\w+)\}/g, (_, name) => values[name] ?? '');
   let motionDeck = null;
   let wayMemory = {};
-  let host = null, timer = null, catalogTimer = null, controller = null, lastHtml = {};
+  let host = null, timer = null, catalogTimer = null, controller = null, lastHtml = {}, benchObserver = null;
   const st = (key, values) => t(`createStage.${key}`, values);
   // Stage-first frame: the result owns the stage, the two inputs ride in the floating composer, settings slide in.
   const stageFrame = createStageFrame({ kind: 'motion', sections: { way: '.cmo-sec:has(.cmo-ways)', engine: '.cmo-sec:has(.cmo-ready)', size: '.cmo-sec:has([data-num=seconds])', auto: '.cmo-sec:has([data-opt])', save: '.cmo-sec:last-child' } });
-  const state = { env: '', catalog: null, draft: freshDraft(), base: null, ref: null, look: null, refLook: null, job: null, takes: [], view: 'pair', picker: null, busy: false, error: '', loop: true, playing: true };
+  const state = { env: '', catalog: null, draft: freshDraft(), base: null, ref: null, look: null, refLook: null, job: null, takes: [], view: 'pair', picker: null, busy: false, error: '', loop: true, playing: true, bench: false, showSteps: false, measured: {} };
 
   // --- works: the same tabs, rename and duplicate as the other Create screens ------------------------------------------
   const settled = value => value && !value.loading && !value.error ? value : null;
@@ -143,7 +154,7 @@ export function createMotionComposer({ escapeHtml, icon = () => '', toast = () =
     clearTimeout(timer);
     state.draft = { ...freshDraft(), ...(value.draft || {}), options: { ...freshDraft().options, ...(value.draft?.options || {}) } };
     state.base = value.base || null; state.ref = value.ref || null; state.look = value.look || null; state.refLook = value.refLook || null; state.view = value.view === 'single' ? 'single' : 'pair';
-    state.job = null; state.error = ''; state.picker = null;
+    state.job = null; state.error = ''; state.picker = null; state.bench = false; state.showSteps = false; state.measured = {};
     state.takes = [];
     // Every take made in this work is listed, newest first; older works kept only their last one.
     const ids = [...new Set([...(Array.isArray(value.jobIds) ? value.jobIds : []), ...(value.jobId ? [value.jobId] : [])])].slice(0, 40);
@@ -203,27 +214,38 @@ export function createMotionComposer({ escapeHtml, icon = () => '', toast = () =
   function region(name, html) {
     const element = host?.querySelector(`[data-cmo-region="${name}"]`); if (!element) return;
     if (lastHtml[name] === html) return; lastHtml[name] = html; element.innerHTML = html;
-    if (name === 'stage') bindPlayers();
+    if (name === 'ref' || name === 'base') { measure(element); bindPlayers(); }
+    if (name === 'ref') bindRef();
   }
   function paint() {
     if (!host) return;
     if (!host.querySelector('[data-cmo-root]')) {
-      lastHtml = {};
-      host.innerHTML = `<section class="cmo" data-cmo-root><div class="cmo-workbar" data-cmo-workbar></div>
-        <div class="cmo-body"><div class="sf-wash cmo-wash" data-sf-wash aria-hidden="true"></div><main class="cmo-main"><div class="cmo-notice" data-cmo-region="notice"></div>
-          <div class="cmo-result"><section class="cmo-stage"><div class="cmo-stagein" data-cmo-region="stage"></div><div class="cmo-takes" data-cmo-region="takes"></div></section><section class="cmo-steps" data-cmo-region="steps"></section></div>
-</main>
-        <div class="cmo-dock" data-sf-composer><div data-sf-recipe-slot></div><div class="cmo-inputs"><section class="cmo-card cmo-base" data-cmo-region="base"></section><section class="cmo-card cmo-ref" data-cmo-region="ref"></section></div><div class="cmo-sidefoot" data-cmo-region="bar"></div></div>
+      lastHtml = {}; placedOnce = false;
+      host.innerHTML = `<section class="cmo" data-cmo-root data-cmo-step="empty"><div class="cmo-workbar" data-cmo-workbar></div>
+        <div class="cmo-body"><div class="sf-wash cmo-wash" data-sf-wash aria-hidden="true"></div><main class="cmo-main"><div class="cmw" data-cmw>
+          <div class="cmo-notice" data-cmo-region="notice"></div><aside class="cmw-takes" data-cmo-region="takes"></aside>
+          <header class="cmw-hello" data-cmw-box="hello" data-cmo-region="hello"></header>
+          <section class="cmw-frame cmw-ref" data-cmw-box="ref" data-cmw-drop="ref" data-cmo-region="ref"></section>
+          <div class="cmw-flow" data-cmw-box="flow" data-cmo-region="flow"></div>
+          <section class="cmw-frame cmw-person" data-cmw-box="person" data-cmw-drop="base" data-cmo-region="base"></section>
+          <div class="cmw-making" data-cmw-box="making" data-cmo-region="making" aria-live="polite"></div>
+          <div class="cmw-trim" data-cmw-box="trim" data-cmo-region="trim"></div><div class="cmw-pfacts" data-cmw-box="facts" data-cmo-region="facts"></div>
+          <div class="cmw-transport" data-cmw-box="transport" data-cmo-region="transport"></div><div class="cmw-acts" data-cmw-box="acts" data-cmo-region="acts"></div>
+        </div></main>
+        <div class="cmo-dock" data-sf-composer><div data-sf-recipe-slot></div><div class="cmw-line" data-cmo-region="line"></div><div class="cmw-foot" data-cmo-region="bar"></div></div>
         <aside class="cmo-side" data-sf-drawer-panel data-sf-drawer-scroll><div class="sf-drawer-head"><h2>${esc(st('settings'))}</h2><button type="button" class="sf-drawer-close" data-sf-close aria-label="${esc(st('closeSettings'))}" title="${esc(st('closeSettings'))}">${renderIcon('x')}</button></div><div class="cmo-sidein" data-cmo-region="side"></div></aside></div><div data-cmo-region="picker"></div><input type="file" hidden data-file="base" accept="image/png,image/jpeg,image/webp"><input type="file" hidden data-file="ref" accept="video/mp4,video/webm,video/quicktime"></section>`;
       stageFrame.mount(host.querySelector('[data-cmo-root]'));
       motionDeck?.unmount(); motionDeck = mountMotionSettingsDeck(host.querySelector('.cmo-side'));
+      benchObserver?.disconnect(); benchObserver = globalThis.ResizeObserver ? new ResizeObserver(() => place()) : null; benchObserver?.observe(host.querySelector('[data-cmw]'));
     }
     const bar = host.querySelector('[data-cmo-workbar]');
     if (!bar.firstElementChild) bar.innerHTML = workSession.render({ toolsHtml: `<button type="button" class="button sf-toggle" data-sf-toggle="motion" aria-expanded="false">${renderIcon('sliders-horizontal')}<span>${esc(st('settings'))}</span></button>` }); else workSession.paint();
     stageFrame.paint();
-    region('notice', notice()); region('base', baseCard()); region('ref', refCard()); region('stage', stage()); region('takes', takesRow()); region('steps', steps()); region('bar', promptBar()); region('side', side()); paintRecipe(); region('picker', state.picker ? picker() : '');
+    region('notice', notice()); region('hello', hello()); region('ref', refFrame()); region('flow', flow()); region('base', personFrame()); region('making', making());
+    region('trim', trim()); region('facts', personFacts()); region('takes', takesRow()); region('transport', transport()); region('acts', actions());
+    region('line', line()); region('bar', footer()); region('side', side()); paintRecipe(); region('picker', state.picker ? picker() : '');
+    place(); syncPlayers(stepNow());
   }
-
   function paintRecipe() {
     const d = state.draft, swap = swapOn(), cat = wayCat();
     const chips = [
@@ -253,69 +275,197 @@ export function createMotionComposer({ escapeHtml, icon = () => '', toast = () =
     if (cat.missingNodes?.length) return `<div class="cmo-noticebox"><div><b>${esc(tr('nNodes'))}</b><p>${esc(tr('nNodesHelp', { nodes: cat.missingNodes.join(', ') }))}</p></div><div class="cmo-acts"><button type="button" class="cmo-btn primary" data-act="updates">${esc(tr('nUpdate'))}</button></div></div>`;
     return `<div class="cmo-noticebox"><div><b>${esc(cat.reason || '')}</b></div><div class="cmo-acts"><button type="button" class="cmo-btn" data-act="recheck">${esc(tr('nCheck'))}</button></div></div>`;
   }
-  function baseCard() {
-    const base = state.base, look = state.look;
-    const swap = swapOn();
-    const head = `<div class="cmo-ch"><h3>${esc(tr(swap ? 'basePerson' : 'base'))}</h3><span class="cmo-sub">${esc(tr(swap ? 'basePersonHint' : 'baseHint'))}</span><div class="cmo-acts">${base ? `<button type="button" class="cmo-btn" data-pick="base" data-tab="assets">${esc(tr('change'))}</button>` : ''}</div></div>`;
-    if (state.uploading === 'base') return head + `<div class="cmo-row"><div class="cmo-ph cmo-ph-empty"><i class="cmo-spin"></i></div><div class="cmo-meta"><p class="cmo-muted">${esc(tr('uploading'))}</p></div></div>`;
-    if (!base) return head + `<div class="cmo-row"><button type="button" class="cmo-ph cmo-ph-empty" data-pick="base" data-tab="assets">${esc(tr(swap ? 'chooseBasePerson' : 'chooseBase'))}</button><div class="cmo-meta"><div class="cmo-actline"><button type="button" class="cmo-btn" data-pick="base" data-tab="assets">${esc(tr('assets'))}</button><button type="button" class="cmo-btn" data-pick="base" data-tab="computer">${esc(tr('computer'))}</button></div><p class="cmo-note">${esc(tr(swap ? 'basePersonNote' : 'baseNote'))}</p></div></div>`;
-    const badges = look?.loading ? `<span class="cmo-muted">${esc(tr('looking'))}</span>` : look?.error ? `<span class="cmo-badge bad"><i></i>${esc(look.error)}</span>` : look ? look.badges.map(key => `<div>${badge(key)}</div>`).join('') : '';
-    return head + `<div class="cmo-row"><img class="cmo-ph" src="${esc(base.url)}" alt="">
-      <div class="cmo-meta"><div class="cmo-kv">${esc(tr('source'))} <b>${esc(tr(base.from === 'computer' ? 'fromComputer' : 'fromAsset', { name: base.name || '' }))}</b></div>
-        <div class="cmo-kv">${esc(tr('framing'))} <b>${look?.framing ? esc(tr(look.framing)) : '–'}</b></div>
-        <div class="cmo-kv">${esc(tr('size'))} <b>${base.width ? `${base.width} × ${base.height}` : '–'}</b></div>
-        <div class="cmo-badgecol">${badges}</div>
-        <p class="cmo-note">${esc(tr(swap ? 'basePersonNote' : 'baseNote'))}</p></div></div>`;
+  // --- the workbench: the reference and the person stand on the stage; between steps they only move -----------------
+  // empty: an input is missing · prep: both chosen, the stretch is picked under the reference
+  // running: same places, the person frame shows the making · result: the person frame plays the result beside the cut followed.
+  function stepNow() {
+    const job = state.job, running = job && ['queued', 'running'].includes(job.status);
+    if (job && !state.bench && !running) return 'result';
+    if (!state.base || !state.ref) return 'empty';
+    return running && !state.bench ? 'running' : 'prep';
   }
-  function refCard() {
-    const ref = state.ref, d = state.draft, look = state.refLook;
-    const head = `<div class="cmo-ch"><h3>${esc(tr('ref'))}</h3><span class="cmo-sub">${esc(tr(swapOn() ? 'refSwapHint' : 'refHint'))}</span><div class="cmo-acts"><button type="button" class="cmo-btn" data-pick="ref" data-tab="assets">${esc(tr('assets'))}</button><button type="button" class="cmo-btn" data-pick="ref" data-tab="computer">${esc(tr('computer'))}</button><button type="button" class="cmo-btn primary" data-pick="ref" data-tab="search">${esc(tr('search'))}</button></div></div>`;
-    if (state.uploading === 'ref') return head + `<div class="cmo-refrow"><div class="cmo-ph cmo-ph-empty"><i class="cmo-spin"></i></div><div class="cmo-refcol"><p class="cmo-muted">${esc(tr('uploading'))}</p></div></div>`;
-    if (!ref) return head + `<div class="cmo-refrow"><button type="button" class="cmo-ph cmo-ph-empty" data-pick="ref" data-tab="search">${esc(tr('chooseRef'))}</button><div class="cmo-refcol"><div class="cmo-strip cmo-strip-empty"></div></div></div>`;
-    const duration = ref.duration || look?.duration || 0, seconds = usedSeconds(d.seconds), end = Math.min(duration || d.start + seconds, d.start + seconds);
-    const left = duration ? d.start / duration * 100 : 0, width = duration ? Math.max(2, (end - d.start) / duration * 100) : 100;
-    const marks = duration ? Math.min(8, Math.max(1, Math.floor(duration))) : 0;
-    const ticks = Array.from({ length: marks ? marks + 1 : 0 }, (_, index) => Math.round(index * duration / marks * 10) / 10);
-    const info = [ref.name, duration ? `${duration.toFixed(1)}${tr('sec')}` : '', ref.width ? `${ref.width}×${ref.height}` : '', look?.fps ? `${Math.round(look.fps)}fps` : ''].filter(Boolean).join(' · ');
-    // The swap redraws the person at the reference's own scale: a small person means few pixels for the face.
+  const ic = (name, size = 16) => renderIcon(name, { size });
+  const ghost = kind => kind === 'ref'
+    ? '<svg class="cmw-ghost" viewBox="0 0 60 100" aria-hidden="true"><circle cx="31" cy="12" r="6"/><path d="M30 19c-1 10-1 20 1 30M30 24l-11 9-7-6M30 24l12 4 6-12M31 49l-9 18 2 22M31 49l12 15 10 14"/></svg>'
+    : '<svg class="cmw-ghost" viewBox="0 0 60 100" aria-hidden="true"><circle cx="30" cy="12" r="6"/><path d="M30 19v31M30 24l-10 15-1 14M30 24l10 15 1 14M30 50l-6 22v20M30 50l6 22v20"/></svg>';
+  const pickButtons = (kind, main) => (kind === 'ref' ? ['search', 'assets', 'computer'] : ['assets', 'computer']).map(tab =>
+    `<button type="button" class="cmw-way${tab === main ? ' main' : ''}" data-pick="${kind}" data-tab="${tab}">${ic({ search: 'search', assets: 'folder-open', computer: 'upload' }[tab])}<span>${esc(tr(tab === 'search' ? 'findOutside' : tab))}</span></button>`).join('');
+  const toolButtons = kind => [...(kind === 'ref' ? [['search', 'search', 'findOutside']] : []), ['assets', 'folder-open', 'tAssets'], ['computer', 'upload', 'tComputer']]
+    .map(([tab, name, label]) => `<button type="button" data-pick="${kind}" data-tab="${tab}" title="${esc(tr(label))}" aria-label="${esc(tr(label))}">${ic(name)}</button>`).join('')
+    + `<button type="button" data-act="remove-${kind}" title="${esc(tr('remove'))}" aria-label="${esc(tr('remove'))}">${ic('x')}</button>`;
+  function emptyFrame(kind) {
+    const swap = swapOn(), uploading = state.uploading === kind;
+    const title = kind === 'ref' ? tr(swap ? 'refEmptySwap' : 'refEmpty') : tr(swap ? 'basePerson' : 'baseEmpty');
+    const help = kind === 'ref' ? tr(swap ? 'refEmptySwapHelp' : 'refEmptyHelp') : tr(swap ? 'baseEmptySwapHelp' : 'baseEmptyHelp');
+    return `${ghost(kind)}<div class="cmw-empty"><div><h3>${esc(title)}</h3><p>${esc(help)}</p>${uploading ? `<p class="cmw-busy"><i class="cmo-spin"></i>${esc(tr('uploading'))}</p>`
+      : `<div class="cmw-ways">${pickButtons(kind, kind === 'ref' ? 'search' : 'assets')}</div><p class="cmw-drop">${esc(tr(kind === 'ref' ? 'dropRef' : 'dropBase'))}</p>`}</div></div>`;
+  }
+  function refFrame() {
+    const ref = state.ref, job = state.job; if (!ref) return emptyFrame('ref');
+    const duration = ref.duration || state.refLook?.duration || 0, mine = job && job.referenceSourceId === ref.id;
+    const info = [ref.name, duration ? `${duration.toFixed(1)}${tr('sec')}` : '', ref.width ? `${ref.width}×${ref.height}` : ''].filter(Boolean).join(' · ');
+    const prepared = job?.prepared ? `<video class="cmw-media cmw-prepared" src="${esc(route(`jobs/${job.id}/prepared`))}" muted loop playsinline preload="auto" data-player="ref" data-aspect="prepared"></video>` : '';
+    const vw = ref.width || state.refLook?.width, vh = ref.height || state.refLook?.height, crop = mine && job.crop && vw && vh ? job.crop : null;
+    const cut = crop ? `<div class="cmw-crop" style="left:${(crop.x / vw * 100).toFixed(2)}%;top:${(crop.y / vh * 100).toFixed(2)}%;width:${(crop.w / vw * 100).toFixed(2)}%;height:${(crop.h / vh * 100).toFixed(2)}%"><span>${esc(tr('cropLabel'))}</span></div>` : '';
+    return `<video class="cmw-media" src="${esc(ref.url)}" muted playsinline autoplay preload="auto" data-refvideo data-aspect="ref"></video>${prepared}${cut}
+      <div class="cmw-tag"><b>${esc(tr('ref'))}</b><span>${esc(info)}</span></div><div class="cmw-tools">${toolButtons('ref')}</div>
+      <span class="cmw-cap">${esc(tr(job?.prepared ? 'refCaptionDone' : 'refCaption'))}</span>`;
+  }
+  function personFrame() {
+    const base = state.base, look = state.look, job = state.job, done = job?.status === 'done';
+    const result = done ? `<video class="cmw-media cmw-result" src="${esc(route(`jobs/${job.id}/file`))}" muted loop playsinline preload="auto" data-player="result" data-aspect="result"></video>` : '';
+    const took = done && job.startedAt && job.finishedAt ? (Date.parse(job.finishedAt) - Date.parse(job.startedAt)) / 1000 : 0;
+    const failed = job && !done && !['queued', 'running'].includes(job.status) ? `<div class="cmw-fail"><b>${esc(job.status === 'stopped' ? tr('stopped') : tr('failed'))}</b>${job.status === 'stopped' ? '' : `<p>${esc(job.error || '')}</p>`}</div>` : '';
+    const caption = done ? `<span class="cmw-cap">${esc(tr('resultCaption', { s: job.result?.seconds ?? '', t: clock(took) }))}</span>` : '';
+    if (!base) return `${emptyFrame('base')}${result}${failed}${caption}`;
+    return `<img class="cmw-media cmw-base" src="${esc(base.url)}" alt="" data-aspect="base">${result}${failed}
+      <div class="cmw-tag"><b>${esc(tr(swapOn() ? 'basePerson' : 'base'))}</b>${look?.framing ? `<span>${esc(tr(look.framing))}</span>` : ''}</div><div class="cmw-tools">${toolButtons('base')}</div>${caption}`;
+  }
+  // The making shows on the person frame: what is done, what runs now and about how long is left.
+  function making() {
+    const job = state.job; if (!job || !['queued', 'running'].includes(job.status)) return '';
+    const total = job.engine === 'swap' ? estimateSwapSeconds(job.seconds, job.options?.windowFrames ? 'fast' : 'detail') : estimateSeconds(job.seconds, job.quality);
+    const passed = job.startedAt ? (Date.now() - Date.parse(job.startedAt)) / 1000 : 0, left = Math.max(0, total - passed);
+    const rows = steps(), doneRows = (rows.match(/cmo-st done|cmo-st skip/g) || []).length, allRows = (rows.match(/class="cmo-st /g) || []).length || 1;
+    return `<div class="cmw-mk"><h4>${esc(tr('makingTitle'))}<small>${esc(left > 5 ? tr('timeLeft', { t: clock(left) }) : tr('almostDone'))}</small></h4>
+      <div class="cmw-bar"><i style="width:${Math.round(Math.max(.06, doneRows / allRows) * 100)}%"></i></div>${rows}</div>`;
+  }
+  function flow() {
+    return `<svg viewBox="0 0 90 24" preserveAspectRatio="none" aria-hidden="true"><path class="cmw-line" d="M4 12H78"/><path class="cmw-head" d="M78 6l9 6-9 6z"/></svg><small>${esc(tr(swapOn() ? 'flowSwap' : 'flowMove'))}</small>`;
+  }
+  function hello() {
+    return `<em>${esc(tr('helloKicker'))}</em><h2>${esc(tr(swapOn() ? 'helloTitleSwap' : 'helloTitle'))}</h2><p>${esc(tr(swapOn() ? 'helloHelpSwap' : 'helloHelp'))}</p>`;
+  }
+  // The stretch is picked under the reference: the window moves along the strip, the length steps up and down beside it.
+  function trim() {
+    const ref = state.ref, d = state.draft, look = state.refLook; if (!ref) return '';
+    const duration = ref.duration || look?.duration || 0, seconds = usedSeconds(d.seconds), end = duration ? Math.min(duration, d.start + seconds) : d.start + seconds;
+    const w = duration ? Math.min(1, Math.max(.02, (end - d.start) / duration)) : 1, x = duration ? d.start / duration : 0;
+    const strip = route(`strip/${encodeURIComponent(ref.id)}`);
+    const win = `<div class="cmw-win" data-sel style="left:${(x * 100).toFixed(3)}%;width:${(w * 100).toFixed(3)}%;background-image:url('${esc(strip)}');background-size:${(100 / w).toFixed(3)}% 100%;background-position:${w < 1 ? (x / (1 - w) * 100).toFixed(3) : 0}% 0"><i class="cmw-ph" data-ph></i></div>`;
+    const canDown = Boolean(nextLength(-1)), canUp = Boolean(nextLength(1));
     const smallPerson = swapOn() && !look?.loading && look?.body?.h > 0 && look.body.h < 0.75;
-    const compare = smallPerson ? `<p class="cmo-warnline">${esc(tr('smallPerson', { p: Math.round(look.body.h * 100) }))}${d.options.frame ? '' : ` · ${esc(tr('smallPersonCloser'))}`}</p>` : '';
-    const badges = look?.loading ? `<span class="cmo-muted">${esc(tr('lookingRef'))}</span>` : (look?.badges || []).filter(key => SHOWN.includes(key)).map(badge).join('') + compare;
+    const badges = look?.loading ? `<span class="cmw-quiet">${esc(tr('lookingRef'))}</span>` : (look?.badges || []).filter(key => SHOWN.includes(key)).map(badge).join('')
+      + (smallPerson ? `<span class="cmo-badge warn"><i></i>${esc(tr('smallPerson', { p: Math.round(look.body.h * 100) }))}</span>` : '');
     const src = ref.source, site = { pixabay: 'Pixabay', coverr: 'Coverr', pexels: 'Pexels' }[src?.site] || src?.site;
-    return head + `<div class="cmo-refrow"><video class="cmo-ph" src="${esc(ref.url)}" muted loop autoplay playsinline data-refvideo></video>
-      <div class="cmo-refcol"><div class="cmo-kv">${esc(tr('video'))} <b>${esc(info)}</b></div>
-        <div class="cmo-strip" data-strip><img src="${esc(route(`strip/${encodeURIComponent(ref.id)}`))}" alt="" draggable="false"><div class="cmo-sel" style="left:${left}%;width:${width}%" data-sel><span>${esc(tr('used', { a: d.start.toFixed(1), b: end.toFixed(1) }))}</span></div></div>
-        <div class="cmo-ruler">${ticks.map((tick, index) => `<span>${index === 0 ? '0s' : index === ticks.length - 1 ? `${tick}s` : tick}</span>`).join('')}</div>
-        <div class="cmo-badges">${badges}</div>
-        ${src ? `<p class="cmo-src">${esc(tr('sourceLine', { site, id: src.id }))}${src.author ? ` · ${esc(tr('uploader', { name: src.author }))}` : ''} · ${esc(src.license || '')}${src.page ? ` · <a href="${esc(src.page)}" target="_blank" rel="noopener noreferrer">${esc(tr('page'))}</a>` : ''}</p>` : ''}</div></div>`;
+    return `<div class="cmw-strip" data-strip><img src="${esc(strip)}" alt="" draggable="false">${duration ? win : ''}</div>
+      <div class="cmw-trimrow"><span>${esc(tr('stretch'))} <b>${d.start.toFixed(1)} – ${end.toFixed(1)}${esc(tr('sec'))}</b></span><span class="cmw-sp"></span>
+        <span class="cmw-len"><span>${esc(tr('length'))}</span><button type="button" data-act="len" data-dir="-1" ${canDown ? '' : 'disabled'} aria-label="${esc(tr('shorter'))}">−</button><b>${esc(swapOn() ? `${d.seconds}${tr('sec')}` : `${seconds.toFixed(1)}${tr('sec')}`)}</b><button type="button" data-act="len" data-dir="1" ${canUp ? '' : 'disabled'} aria-label="${esc(tr('longer'))}">+</button></span></div>
+      <div class="cmw-facts">${badges}</div>
+      ${src ? `<p class="cmw-src">${esc(tr('sourceLine', { site, id: src.id }))}${src.author ? ` · ${esc(tr('uploader', { name: src.author }))}` : ''} · ${esc(src.license || '')}${src.page ? ` · <a href="${esc(src.page)}" target="_blank" rel="noopener noreferrer">${esc(tr('page'))}</a>` : ''}</p>` : ''}`;
   }
-  function stage() {
-    const job = state.job, single = state.view === 'single';
-    const head = `<div class="cmo-ch"><h3>${esc(tr('result'))}</h3><span class="cmo-sub">${esc(single ? tr('resultOnlyHint') : tr('resultHint'))}</span><div class="cmo-acts">
-      <button type="button" class="cmo-btn ${!single ? 'on' : ''}" data-view="pair">${esc(tr('pair'))}</button><button type="button" class="cmo-btn ${single ? 'on' : ''}" data-view="single">${esc(tr('single'))}</button>
-      <button type="button" class="cmo-btn" data-act="save-asset" ${job?.status === 'done' ? '' : 'disabled'}>${esc(tr('saveAsset'))}</button>${job ? `<button type="button" class="cmo-btn" data-act="reuse">${esc(tr('useSettings'))}</button>` : ''}</div></div>`;
-    if (!job) return head + `<div class="cmo-pair"><p class="cmo-empty-text">${esc(tr('empty'))}</p></div>`;
-    const took = job.startedAt && job.finishedAt ? (Date.parse(job.finishedAt) - Date.parse(job.startedAt)) / 1000 : 0;
-    const refSrc = job.prepared ? route(`jobs/${job.id}/prepared`) : state.ref?.url;
-    const refFigure = single || !refSrc ? '' : `<figure><video src="${esc(refSrc)}" muted loop playsinline data-player="ref"></video><figcaption>${esc(job.prepared ? tr('refCaptionDone') : tr('refCaption'))}</figcaption></figure>`;
-    const running = ['queued', 'running'].includes(job.status), stepName = job.steps?.find(row => row.status === 'running')?.id;
-    const resultFigure = job.status === 'done'
-      ? `<figure><video class="big" src="${esc(route(`jobs/${job.id}/file`))}" muted loop playsinline data-player="result"></video><figcaption>${esc(tr('resultCaption', { s: job.result?.seconds ?? '', t: clock(took) }))}</figcaption></figure>`
-      : `<figure><div class="cmo-wait big">${running ? `<i class="cmo-spin"></i>${esc(tr('making', { step: stepName ? '· ' + tr((job.engine === 'swap' ? { prepare: 'x1', generate: 'x3', sound: 'x4' } : { analyze: 's1', prepare: 's3', generate: 's6' })[stepName] || 's6') : '' }))}` : esc(job.status === 'stopped' ? tr('stopped') : (job.error || tr('failed')))}</div><figcaption>&nbsp;</figcaption></figure>`;
+  function personFacts() {
+    const look = state.look; if (!state.base || !look) return '';
+    if (look.loading) return `<span class="cmw-quiet">${esc(tr('looking'))}</span>`;
+    if (look.error) return `<span class="cmo-badge bad"><i></i>${esc(look.error)}</span>`;
+    const small = look.badges?.includes('faceSmall');
+    return look.badges.map(badge).join('') + (small ? `<p class="cmw-note">${esc(tr(swapOn() ? 'basePersonNote' : 'baseNote'))}</p>` : '');
+  }
+  function transport() {
+    const job = state.job; if (job?.status !== 'done') return '';
+    const single = state.view === 'single';
+    return `<button type="button" class="cmw-play" data-act="play" aria-label="${esc(tr(state.playing ? 'pause' : 'play'))}" title="${esc(tr(state.playing ? 'pause' : 'play'))}">${state.playing ? '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>' : '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l11-6.5z"/></svg>'}</button>
+      <span class="cmw-time" data-time>0:00.0 / ${timeText(job.result?.seconds)}</span><div class="cmw-scrub" data-scrub role="slider" tabindex="0" aria-label="${esc(tr('seek'))}" aria-valuemin="0" aria-valuemax="${Number(job.result?.seconds) || 0}" aria-valuenow="0"><i data-scrubbed></i></div>
+      <div class="cmw-seg"><button type="button" class="${single ? '' : 'on'}" data-view="pair">${esc(tr('pair'))}</button><button type="button" class="${single ? 'on' : ''}" data-view="single">${esc(tr('single'))}</button></div>
+      <div class="cmw-seg"><button type="button" data-act="loop" class="${state.loop ? 'on' : ''}" aria-pressed="${state.loop}">${esc(tr('loop'))}</button></div>`;
+  }
+  function actions() {
+    const job = state.job; if (!job) return '';
+    const done = job.status === 'done';
     const warnings = (job.warnings || []).map(key => `<span class="cmo-badge warn"><i></i>${esc(tr('w' + key[0].toUpperCase() + key.slice(1)))}</span>`).join('');
-    const controls = job.status === 'done' ? `<div class="cmo-ctrl"><button type="button" data-act="play">${state.playing ? '❚❚ ' + esc(tr('pause')) : '▶ ' + esc(tr('play'))}</button><span>·</span><span data-time>0:00.0 / ${timeText(job.result?.seconds)}</span><span>·</span><button type="button" data-act="loop" class="${state.loop ? 'on' : ''}">${esc(tr('loop'))}</button></div>` : '';
-    return head + `<div class="cmo-pair">${refFigure}${resultFigure}</div>${warnings ? `<div class="cmo-badges cmo-center">${warnings}</div>` : ''}${controls}`;
+    return `${done ? `<button type="button" class="cmw-act saved" data-act="save-asset">${ic('check')}<span>${esc(tr('savedOpen'))}</span></button>` : ''}
+      <button type="button" class="cmw-act" data-act="reuse">${ic('rotate-ccw')}<span>${esc(tr('useSettings'))}</span></button>
+      <button type="button" class="cmw-act" data-act="bench">${ic('pencil')}<span>${esc(tr('editInputs'))}</span></button><hr>
+      <button type="button" class="cmw-act${state.showSteps ? ' on' : ''}" data-act="steps" aria-expanded="${Boolean(state.showSteps)}">${ic('list')}<span>${esc(tr('steps'))}</span></button>
+      ${warnings ? `<div class="cmw-warns">${warnings}</div>` : ''}${state.showSteps ? `<div class="cmw-steps">${steps()}</div>` : ''}`;
   }
-  // The two videos play as one: the result leads and the reference follows it.
+  // The composer's middle line: what goes in, as two pills; pressing one brings the workbench back.
+  function line() {
+    const ref = state.ref, base = state.base, d = state.draft, look = state.look;
+    const end = ref ? Math.min(ref.duration || state.refLook?.duration || Infinity, d.start + usedSeconds(d.seconds)) : 0;
+    const refPill = ref ? `<span class="cmw-pill" data-act="bench" role="button" tabindex="0" title="${esc(ref.name || '')}"><img src="${esc(route(`strip/${encodeURIComponent(ref.id)}`))}" alt=""><b>${esc(ref.name || tr('ref'))}</b><em>${d.start.toFixed(1)}–${end.toFixed(1)}${esc(tr('sec'))}</em><button type="button" class="cmw-x" data-act="remove-ref" title="${esc(tr('remove'))}" aria-label="${esc(tr('remove'))}">${ic('x', 13)}</button></span>`
+      : `<button type="button" class="cmw-pill add" data-pick="ref" data-tab="search">＋ ${esc(tr(swapOn() ? 'refEmptySwap' : 'refEmpty'))}</button>`;
+    const basePill = base ? `<span class="cmw-pill tall" data-act="bench" role="button" tabindex="0" title="${esc(base.name || '')}"><img src="${esc(base.url)}" alt=""><b>${esc(tr(swapOn() ? 'basePerson' : 'base'))}</b>${look?.framing ? `<em>${esc(tr(look.framing))}</em>` : ''}<button type="button" class="cmw-x" data-act="remove-base" title="${esc(tr('remove'))}" aria-label="${esc(tr('remove'))}">${ic('x', 13)}</button></span>`
+      : `<button type="button" class="cmw-pill add" data-pick="base" data-tab="assets">＋ ${esc(tr(swapOn() ? 'basePerson' : 'baseEmpty'))}</button>`;
+    return `${refPill}<span class="cmw-arrow" aria-hidden="true">→</span>${basePill}`;
+  }
+  function footer() {
+    const d = state.draft, running = state.takes.find(take => ['queued', 'running'].includes(take.status)), ready = Boolean(wayCat()?.ready);
+    const seconds = swapOn() ? d.seconds : Math.round(motionFrames(d.seconds) / FPS * 10) / 10;
+    const total = swapOn() ? estimateSwapSeconds(d.seconds, d.swapPace) : estimateSeconds(d.seconds, d.quality);
+    const text = state.error ? `<span class="cmo-error">${esc(state.error)}</span>`
+      : running ? ''
+      : state.base && state.ref ? `<span class="cmw-est">${tr('estShort', { s: `<b>${seconds}${esc(tr('sec'))}</b>`, m: `<b>${esc(clock(total))}</b>` })}</span>`
+      : `<span class="cmw-est">${esc(tr('footEmpty'))}</span>`;
+    return `${text}${running ? `<button type="button" class="cmw-stop" data-act="stop" data-stop="${esc(running.id)}">${esc(tr('stop'))}</button>` : ''}<button type="button" class="cmo-make" data-act="make" ${!ready || running || state.busy || !state.base || !state.ref ? 'disabled' : ''}>${esc(running ? tr('makingShort') : tr('make'))}</button>`;
+  }
+
+  // --- placing the frames --------------------------------------------------------------------------------------------
+  const aspectOf = (width, height) => width > 0 && height > 0 ? width / height : 0;
+  function aspects() {
+    const m = state.measured, job = state.job, ref = state.ref, base = state.base;
+    const refAr = m.ref || aspectOf(ref?.width || state.refLook?.width, ref?.height || state.refLook?.height);
+    const result = m.result || (job?.engine === 'swap' ? 0 : aspectOf(job?.width, job?.height));
+    return { ref: refAr, base: m.base || aspectOf(base?.width, base?.height), result, prepared: job?.prepared ? (m.prepared || result) : refAr };
+  }
+  let placedOnce = false;
+  function place() {
+    const bench = host?.querySelector('[data-cmw]'), root = host?.querySelector('[data-cmo-root]'); if (!bench || !root) return;
+    const step = stepNow(); root.dataset.cmoStep = step;
+    const notice = host.querySelector('[data-cmo-region="notice"]'), extra = notice?.firstElementChild ? notice.offsetHeight + 12 : 0;
+    const layout = motionStageLayout({ width: bench.clientWidth, height: bench.clientHeight - extra, step, aspects: aspects(), takes: state.takes.length > 0, single: state.view === 'single', hasRef: Boolean(state.ref), hasBase: Boolean(state.base) });
+    if (!placedOnce) bench.classList.add('is-still');
+    for (const element of bench.querySelectorAll('[data-cmw-box]')) {
+      const b = layout[element.dataset.cmwBox]; if (!b) continue;
+      const sized = ['ref', 'person', 'making', 'flow'].includes(element.dataset.cmwBox);
+      Object.assign(element.style, { left: `${b.x}px`, top: `${b.y + extra}px`, width: `${b.w}px`, ...(sized ? { height: `${b.h}px` } : {}) });
+    }
+    if (!placedOnce) { placedOnce = true; requestAnimationFrame(() => requestAnimationFrame(() => bench.classList.remove('is-still'))); }
+  }
+  // Media tell their own shape once loaded; the frames then take it.
+  function measure(root) {
+    for (const media of root.querySelectorAll('[data-aspect]')) {
+      const key = media.dataset.aspect, take = () => { const ar = aspectOf(media.videoWidth || media.naturalWidth, media.videoHeight || media.naturalHeight); if (ar && Math.abs((state.measured[key] || 0) - ar) > 0.001) { state.measured[key] = ar; place(); } };
+      if (media.tagName === 'IMG') { if (media.complete) take(); else media.addEventListener('load', take, { once: true }); }
+      else if (media.readyState >= 1) take(); else media.addEventListener('loadedmetadata', take, { once: true });
+    }
+  }
+  // The reference plays only inside the chosen stretch, with the playhead running through the window.
+  function bindRef() {
+    const video = host?.querySelector('[data-refvideo]'); if (!video) return;
+    const loopStretch = () => {
+      const d = state.draft, start = d.start, end = start + usedSeconds(d.seconds);
+      if (video.currentTime < start - 0.05 || video.currentTime > end) video.currentTime = start;
+      const ph = host?.querySelector('[data-ph]'); if (ph) ph.style.left = `${Math.max(0, Math.min(100, (video.currentTime - start) / Math.max(0.1, end - start) * 100))}%`;
+    };
+    video.addEventListener('loadedmetadata', () => { video.currentTime = state.draft.start; });
+    video.addEventListener('timeupdate', loopStretch);
+    video.addEventListener('ended', () => { video.currentTime = state.draft.start; video.play().catch(() => {}); });
+  }
+  // The next length up or down that still fits inside the reference.
+  function nextLength(dir) {
+    const d = state.draft, lengths = swapOn() ? SWAP_LENGTHS : LENGTHS, duration = state.ref?.duration || state.refLook?.duration || 0;
+    const next = dir > 0 ? lengths.find(value => value > d.seconds + 0.05) : [...lengths].reverse().find(value => value < d.seconds - 0.05);
+    return next && (!duration || usedSeconds(next) <= duration + 0.05) ? next : 0;
+  }
+  // The two videos play as one: the result leads and the reference follows it. Bound once per video element.
   function bindPlayers() {
-    const result = host.querySelector('[data-player="result"]'), ref = host.querySelector('[data-player="ref"]');
-    for (const video of [result, ref]) if (video) { video.loop = state.loop; if (state.playing) video.play().catch(() => {}); }
-    if (!result) return;
+    const result = host.querySelector('[data-player="result"]'), ref = () => host?.querySelector('[data-player="ref"]');
+    for (const video of [result, ref()]) if (video) video.loop = state.loop;
+    if (!result || result.dataset.bound) return;
+    result.dataset.bound = '1';
     result.addEventListener('timeupdate', () => {
       const label = host?.querySelector('[data-time]'); if (label) label.textContent = `${timeText(result.currentTime)} / ${timeText(result.duration)}`;
-      if (ref && Math.abs(ref.currentTime - result.currentTime) > 0.15 && ref.duration >= result.currentTime) ref.currentTime = result.currentTime;
+      const fill = host?.querySelector('[data-scrubbed]'); if (fill && result.duration) fill.style.width = `${result.currentTime / result.duration * 100}%`;
+      const other = ref(); if (other && Math.abs(other.currentTime - result.currentTime) > 0.15 && other.duration >= result.currentTime) other.currentTime = result.currentTime;
     });
-    result.addEventListener('ended', () => { ref?.pause(); state.playing = false; const button = host?.querySelector('[data-act="play"]'); if (button) button.textContent = '▶ ' + tr('play'); });
+    result.addEventListener('ended', () => { ref()?.pause(); state.playing = false; region('transport', transport()); });
+  }
+  // Only what is on the stage plays: the reference while preparing, the pair at the result.
+  function syncPlayers(step) {
+    const refVideo = host?.querySelector('[data-refvideo]');
+    if (refVideo) { if (step === 'result') refVideo.pause(); else refVideo.play().catch(() => {}); }
+    for (const video of host?.querySelectorAll('[data-player]') || []) { if (step === 'result' && state.playing) video.play().catch(() => {}); else video.pause(); }
   }
   function takesRow() {
     if (!state.takes.length) return '';
@@ -324,7 +474,7 @@ export function createMotionComposer({ escapeHtml, icon = () => '', toast = () =
       const seconds = take.result?.seconds ?? (take.engine === 'swap' ? take.seconds : Math.round(motionFrames(take.seconds) / FPS * 10) / 10);
       const took = take.startedAt && take.finishedAt ? clock((Date.parse(take.finishedAt) - Date.parse(take.startedAt)) / 1000) : '';
       const picture = done ? `<img src="${esc(route(`jobs/${take.id}/thumb`))}" alt="" loading="lazy">` : `<span class="cmo-takeph">${running ? '<i class="cmo-spin"></i>' : ''}<em>${esc(tr(running ? 'takeRunning' : take.status === 'stopped' ? 'takeStopped' : 'takeFailed'))}</em></span>`;
-      return `<div class="cmo-take ${take.id === state.job?.id ? 'on' : ''}" data-take="${esc(take.id)}" role="button" tabindex="0" title="${esc(take.error || '')}">${picture}
+      return `<div class="cmo-take ${take.id === state.job?.id ? 'on' : ''}" data-take="${esc(take.id)}" role="button" tabindex="0" title="${esc(take.error || `${t('createStage.take', { number: state.takes.length - index })} · ${seconds}${tr('sec')}`)}">${picture}
         <span class="cmo-takeinfo"><b>${esc(t('createStage.take', { number: state.takes.length - index }))} · ${esc(tr('takeLine', { s: seconds, mode: tr(take.engine === 'swap' ? 'h3Short' : take.quality === 'quality' ? 'qualityShort' : 'fastShort') }))}</b><small>${esc(new Date(take.createdAt).toLocaleString(lang() === 'ko' ? 'ko-KR' : 'en-US', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }))}${took ? ' · ' + esc(took) : ''}</small></span>
         <button type="button" class="cmo-takex" data-remove-take="${esc(take.id)}" title="${esc(tr('removeTake'))}" aria-label="${esc(tr('removeTake'))}">✕</button></div>`;
     }).join('');
@@ -368,15 +518,6 @@ export function createMotionComposer({ escapeHtml, icon = () => '', toast = () =
       row(job && pieces > 1 ? s.generate : 'wait', tr('s7'), pieces > 1 ? tr('s7many', { n: pieces }) : tr('s7n'), false, ''),
     ];
     return `<h3>${esc(tr('steps'))}</h3><div class="cmo-sub cmo-stepsub">${esc(tr('stepsHint', { ai: '\u0000' })).replace('\u0000', `<span class="cmo-ai">${esc(tr('localAi'))}</span>`)}</div>${rows.join('')}`;
-  }
-  // Make sits under the settings it uses, with the time it will take right above it.
-  function promptBar() {
-    const d = state.draft, running = ['queued', 'running'].includes(state.job?.status) || state.takes.some(take => ['queued', 'running'].includes(take.status)), ready = Boolean(wayCat()?.ready);
-    const runningJob = state.takes.find(take => ['queued', 'running'].includes(take.status));
-    const estimate = swapOn() ? tr('estimateSwap', { s: d.seconds, m: esc(clock(estimateSwapSeconds(d.seconds, d.swapPace))) }) : tr('estimateText', { one: esc(clock(estimateSeconds(3.4, d.quality))), s: (motionFrames(d.seconds) / FPS).toFixed(1), n: motionPieces(d.seconds), m: esc(clock(estimateSeconds(d.seconds, d.quality))) });
-    return `<div class="cmo-est">${estimate}</div>
-      ${state.error ? `<p class="cmo-error cmo-small">${esc(state.error)}</p>` : ''}
-      <div class="cmo-baracts">${running && runningJob ? `<button type="button" class="cmo-btn" data-act="stop" data-stop="${esc(runningJob.id)}">${esc(tr('stop'))}</button>` : ''}<button type="button" class="cmo-make" data-act="make" ${!ready || running || state.busy ? 'disabled' : ''}>${esc(running ? tr('makingShort') : tr('make'))}</button></div>`;
   }
   function side() {
     const d = state.draft, cat = wayCat(), ready = Boolean(cat?.ready), seconds = usedSeconds(d.seconds), swap = swapOn();
@@ -512,6 +653,7 @@ export function createMotionComposer({ escapeHtml, icon = () => '', toast = () =
   }
   function choose(kind, value) {
     state.lastPicker = state.picker; state.picker = null;
+    state.bench = true; delete state.measured[kind];
     if (kind === 'base') { state.base = value; state.look = null; lookAtBase(); }
     else { state.ref = value; state.refLook = null; state.draft.start = 0; lookAtRef(); }
     edited(); paint();
@@ -540,7 +682,7 @@ export function createMotionComposer({ escapeHtml, icon = () => '', toast = () =
     try {
       state.job = await api(route('jobs'), { method: 'POST', body: { engine: swapOn() ? 'swap' : 'scail', baseSourceId: state.base.id, referenceSourceId: state.ref.id, start: d.start, seconds: d.seconds, width: d.width, height: d.height,
         quality: d.quality, prompt: '', title: title(), options: swapOn() && d.swapPace === 'fast' ? { ...d.options, windowFrames: 124 } : d.options, ...(state.ref.source ? { source: state.ref.source } : {}) } });
-      state.takes = [state.job, ...state.takes.filter(take => take.id !== state.job.id)]; state.playing = true; edited(); poll();
+      state.takes = [state.job, ...state.takes.filter(take => take.id !== state.job.id)]; state.playing = true; state.bench = false; state.showSteps = false; edited(); poll();
     } catch (error) { state.error = error.message; } finally { state.busy = false; paint(); }
   }
   // A take's own picture, video and settings, put back to make a variation of it.
@@ -552,7 +694,7 @@ export function createMotionComposer({ escapeHtml, icon = () => '', toast = () =
     if (d.options) { delete d.options.tune; delete d.options.seed; delete d.options.windowFrames; }
     if (state.base?.id !== job.baseSourceId) { state.base = { id: job.baseSourceId, from: 'assets', name: job.title, url: file(job.baseSourceId) }; state.look = null; lookAtBase(); }
     if (state.ref?.id !== job.referenceSourceId) { state.ref = { id: job.referenceSourceId, from: 'assets', name: job.source?.title || job.title, url: file(job.referenceSourceId), ...(job.source ? { source: job.source } : {}) }; state.refLook = null; lookAtRef(); }
-    toast(tr('settingsBack')); edited(); paint();
+    state.bench = true; state.showSteps = false; toast(tr('settingsBack')); edited(); paint();
   }
   function poll() {
     clearTimeout(timer);
@@ -575,7 +717,10 @@ export function createMotionComposer({ escapeHtml, icon = () => '', toast = () =
     const rect = strip.getBoundingClientRect(), length = Math.min(duration, usedSeconds(state.draft.seconds));
     const at = x => Math.max(0, Math.min(1, (x - rect.left) / rect.width)) * duration;
     const grab = event.target.closest('[data-sel]') ? at(event.clientX) - state.draft.start : length / 2;
-    const move = x => { state.draft.start = Math.round(Math.max(0, Math.min(duration - length, at(x) - grab)) * 10) / 10; region('ref', refCard()); };
+    const move = x => {
+      state.draft.start = Math.round(Math.max(0, Math.min(duration - length, at(x) - grab)) * 10) / 10; region('trim', trim()); region('line', line());
+      const video = host?.querySelector('[data-refvideo]'); if (video && Math.abs(video.currentTime - state.draft.start) > 0.2) video.currentTime = state.draft.start;
+    };
     move(event.clientX);
     drag = { move: e => move(e.clientX), up: () => { window.removeEventListener('pointermove', drag.move); window.removeEventListener('pointerup', drag.up); drag = null; const video = host?.querySelector('[data-refvideo]'); if (video) video.currentTime = state.draft.start; edited(); } };
     window.addEventListener('pointermove', drag.move); window.addEventListener('pointerup', drag.up);
@@ -585,7 +730,7 @@ export function createMotionComposer({ escapeHtml, icon = () => '', toast = () =
   // --- events ---------------------------------------------------------------------------------------------------------
   function onClick(event) {
     const take = event.target.closest('[data-take]');
-    if (take && !event.target.closest('[data-remove-take]') && host.contains(take)) { state.job = state.takes.find(row => row.id === take.dataset.take) || state.job; state.playing = true; edited(); paint(); return; }
+    if (take && !event.target.closest('[data-remove-take]') && host.contains(take)) { state.job = state.takes.find(row => row.id === take.dataset.take) || state.job; state.playing = true; state.bench = false; state.showSteps = false; delete state.measured.result; delete state.measured.prepared; edited(); paint(); return; }
     const target = event.target.closest('button, [data-act]'); if (!target || !host.contains(target) || target.closest('[data-composer-workbar]')) return;
     const d = state.draft, p = state.picker;
     if (target.dataset.pick) { openPicker(target.dataset.pick, target.dataset.tab); return; }
@@ -640,7 +785,20 @@ export function createMotionComposer({ escapeHtml, icon = () => '', toast = () =
     else if (act === 'play') {
       state.playing = !state.playing;
       for (const video of host.querySelectorAll('[data-player]')) state.playing ? video.play().catch(() => {}) : video.pause();
-      target.textContent = state.playing ? '❚❚ ' + tr('pause') : '▶ ' + tr('play');
+      region('transport', transport()); host.querySelector('[data-act="play"]')?.focus();
+    }
+    else if (act === 'bench') { state.bench = true; state.showSteps = false; paint(); }
+    else if (act === 'steps') { state.showSteps = !state.showSteps; paint(); }
+    else if (act === 'remove-ref' || act === 'remove-base') {
+      const kind = act.slice(7); delete state.measured[kind];
+      if (kind === 'ref') { state.ref = null; state.refLook = null; state.draft.start = 0; } else { state.base = null; state.look = null; }
+      state.bench = true; edited(); paint();
+    }
+    else if (act === 'len') {
+      const next = nextLength(Number(target.dataset.dir)); if (!next) return;
+      d.seconds = next; const duration = state.ref?.duration || state.refLook?.duration || 0, length = usedSeconds(d.seconds);
+      if (duration && d.start + length > duration) d.start = Math.max(0, Math.round((duration - length) * 10) / 10);
+      edited(); paint();
     }
     else if (act === 'loop') { state.loop = !state.loop; for (const video of host.querySelectorAll('[data-player]')) video.loop = state.loop; target.classList.toggle('on', state.loop); }
     else if (act === 'stop' && (target.dataset.stop || state.job)) api(route(`jobs/${target.dataset.stop || state.job.id}/stop`), { method: 'POST', body: {} }).then(job => { state.job = job; state.takes = state.takes.map(row => row.id === job.id ? job : row); paint(); }).catch(error => { state.error = error.message; paint(); });
@@ -660,6 +818,8 @@ export function createMotionComposer({ escapeHtml, icon = () => '', toast = () =
   function onInput() {}
   function onKey(event) {
     if (event.key === 'Enter' && event.target.matches('[data-take]')) { event.target.click(); return; }
+    if ((event.key === 'Enter' || event.key === ' ') && event.target.matches('.cmw-pill[data-act]')) { event.preventDefault(); event.target.click(); return; }
+    if (event.target.matches('[data-scrub]') && ['ArrowLeft', 'ArrowRight'].includes(event.key)) { const result = host?.querySelector('[data-player="result"]'); if (result?.duration) { result.currentTime = Math.max(0, Math.min(result.duration, result.currentTime + (event.key === 'ArrowRight' ? 0.5 : -0.5))); event.preventDefault(); } return; }
     if (event.key === 'Escape' && state.picker) { state.lastPicker = state.picker; state.picker = null; paint(); }
     if (event.key === 'Enter' && event.target.matches('[data-key]')) { saveKey(event.target.dataset.key); return; }
     if (event.key === 'Enter' && event.target.matches('[data-stock-query]')) { state.picker.query = event.target.value; stockSearch(); }
@@ -681,7 +841,27 @@ export function createMotionComposer({ escapeHtml, icon = () => '', toast = () =
     const hit = event.target.closest?.('[data-hit]'); if (!hit || hit.contains(event.relatedTarget)) return;
     clearTimeout(hoverTimer); hit.querySelector('.cmo-hitvid')?.remove();
   }
-  function onPointer(event) { if (event.button === 0 && event.target.closest('[data-strip]')) stripPointer(event); }
+  function onPointer(event) {
+    if (event.button !== 0) return;
+    if (event.target.closest('[data-strip]')) { stripPointer(event); return; }
+    const scrub = event.target.closest('[data-scrub]'), result = host?.querySelector('[data-player="result"]');
+    if (scrub && result?.duration) {
+      const seek = x => { const rect = scrub.getBoundingClientRect(); result.currentTime = Math.max(0, Math.min(1, (x - rect.left) / rect.width)) * result.duration; };
+      seek(event.clientX);
+      const move = e => seek(e.clientX), up = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); };
+      window.addEventListener('pointermove', move); window.addEventListener('pointerup', up); event.preventDefault();
+    }
+  }
+  // A picture or a video dropped on its frame is used as that input.
+  function onDrag(event) {
+    const zone = event.target.closest?.('[data-cmw-drop]'); if (!zone || !host?.contains(zone)) return;
+    if (event.type === 'dragover') { if (!Array.from(event.dataTransfer?.types || []).includes('Files')) return; event.preventDefault(); zone.classList.add('is-over'); return; }
+    if (event.type === 'dragleave') { if (!zone.contains(event.relatedTarget)) zone.classList.remove('is-over'); return; }
+    event.preventDefault(); zone.classList.remove('is-over');
+    const file = event.dataTransfer?.files?.[0], kind = zone.dataset.cmwDrop; if (!file) return;
+    if (!String(file.type).startsWith(kind === 'ref' ? 'video/' : 'image/')) { toast(tr(kind === 'ref' ? 'dropNeedsVideo' : 'dropNeedsImage'), 'error'); return; }
+    useFile(kind, file);
+  }
 
   // Assets › "Follow a movement": a picture becomes the person, a video the movement, in the work that is open here.
   let pending = null;
@@ -703,7 +883,7 @@ export function createMotionComposer({ escapeHtml, icon = () => '', toast = () =
     },
     async mount(element, options = {}) {
       host = element; controller = new AbortController(); lastHtml = {}; host.innerHTML = '';
-      for (const [name, fn] of [['click', onClick], ['change', onChange], ['input', onInput], ['keydown', onKey], ['pointerdown', onPointer], ['mouseover', onHover], ['mouseout', onLeave]]) host.addEventListener(name, fn);
+      for (const [name, fn] of [['click', onClick], ['change', onChange], ['input', onInput], ['keydown', onKey], ['pointerdown', onPointer], ['mouseover', onHover], ['mouseout', onLeave], ['dragover', onDrag], ['dragleave', onDrag], ['drop', onDrag]]) host.addEventListener(name, fn);
       paint();
       for (const picker of Object.values(assetPickers)) picker.mount(host);
       try { await findEnvironment(); } catch (error) { state.error = error.message; }
@@ -722,7 +902,8 @@ export function createMotionComposer({ escapeHtml, icon = () => '', toast = () =
       clearTimeout(timer); clearTimeout(catalogTimer); controller?.abort();
       try { workSession.capture(); workSession.unmount(); } catch { /* Nothing to keep. */ }
       for (const picker of Object.values(assetPickers)) { try { picker.closeAssets({ restoreFocus: false }); picker.unmount(); } catch { /* Already closed. */ } }
-      if (host) { for (const [name, fn] of [['click', onClick], ['change', onChange], ['input', onInput], ['keydown', onKey], ['pointerdown', onPointer], ['mouseover', onHover], ['mouseout', onLeave]]) host.removeEventListener(name, fn); host.innerHTML = ''; }
+      if (host) { for (const [name, fn] of [['click', onClick], ['change', onChange], ['input', onInput], ['keydown', onKey], ['pointerdown', onPointer], ['mouseover', onHover], ['mouseout', onLeave], ['dragover', onDrag], ['dragleave', onDrag], ['drop', onDrag]]) host.removeEventListener(name, fn); host.innerHTML = ''; }
+      benchObserver?.disconnect(); benchObserver = null;
       stageFrame.unmount(); motionDeck?.unmount(); motionDeck = null; wayMemory = {}; host = null;
     },
   };

@@ -125,9 +125,6 @@
   [data-ci-column=settings] .studio-settings-grid > *, .cv-inspector-fields > *, .cmo-sidein > .cmo-sec, .cm-side .cm-card, .cvoice-setup-card > .cvoice-panel-body > *):nth-child(n+4) { animation-delay:.24s; }
 
 /* Motion keeps its result and steps in place behind the deck. */
-:root[data-ui=studio][data-ui-viewport=wide] body[data-workspace=composer] #main .cmo[data-sf-drawer=open] .cmo-steps { display:block; }
-:root[data-ui=studio][data-ui-viewport=wide] body[data-workspace=composer] #main .cmo[data-sf-drawer=open] .cmo-result { grid-template-columns:minmax(0,1fr) 236px; }
-:root[data-ui=studio][data-ui-viewport=wide] body[data-workspace=composer] #main .cmo[data-sf-drawer=open] .cmo-dock { grid-template-columns:minmax(0,1fr) 230px; }
 
 @media (prefers-reduced-motion:reduce) {
   :root[data-ui=studio][data-ui-viewport=wide] body[data-workspace=composer] #main [data-sf-drawer] :is([data-ci-column=settings],.cm-side,.cmo-side,.cv-inspector,.cvoice-setup) { transition:opacity .15s ease,visibility 0s .15s; clip-path:none; }

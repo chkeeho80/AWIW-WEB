@@ -5157,7 +5157,7 @@
     },
     {
       "path": "public/app/app.js",
-      "sha256": "71cc79ac32382b878eab0ea571a75a4275914c1a881f13452f82c4ba0ad773b9",
+      "sha256": "29eb5b767582c8deb18fb5695e5f267e03f4d2c444c3107c65959ee261513cae",
       "size": 964156,
       "text": false
     },
@@ -5618,9 +5618,9 @@
       "text": false
     },
     {
-      "path": "public/app/chunks/composer-motion-3F6HZCCP.js",
-      "sha256": "6eca26e2c919a4f40bd4df055569e3ebbd27be5b230b247f070948e9d7c2b1e1",
-      "size": 70955,
+      "path": "public/app/chunks/composer-motion-DMERNAU3.js",
+      "sha256": "9b2d040b45844eec00c288791fd2d428456f36d520367ce7b9220c7c49bb5c20",
+      "size": 84802,
       "text": false
     },
     {
@@ -5763,8 +5763,8 @@
     },
     {
       "path": "public/app/manifest.json",
-      "sha256": "18a91e3145222cdbe90de71a5bc58cd429bbac319efff15a5b959c5ab78704d6",
-      "size": 95626,
+      "sha256": "27d73167efd440b0a42795c4e0b377bacaa11c1c405c0b25b54a919efdf0019e",
+      "size": 95766,
       "text": false
     },
     {
@@ -5853,8 +5853,8 @@
     },
     {
       "path": "public/app/styles-13.css",
-      "sha256": "15fc50b6182def1d452a062177134155c0b2096058a9280047674e149f6ec774",
-      "size": 138637,
+      "sha256": "d639bdcdccbafcaffccc0eaa7c8685c1cdb74c93b55f18ce84c353a9d1ab4534",
+      "size": 138185,
       "text": false
     },
     {
@@ -11085,8 +11085,8 @@
     },
     {
       "path": "src/composer-motion.js",
-      "sha256": "9dbe7909c261777ceb11e2fb9533706cb2eac21565ce27842339ea71a4c90f18",
-      "size": 90537,
+      "sha256": "dfd6e8d749b3775aabc0b9b5325009cffa9449742f20ce9d9a731680b9c17af0",
+      "size": 108008,
       "text": true
     },
     {
@@ -11481,14 +11481,14 @@
     },
     {
       "path": "src/create-settings-deck.css",
-      "sha256": "b2f9e9daa58eeb71b05efea6571684182f2c7e32c15a23ee27e154c9ff96c000",
-      "size": 10300,
+      "sha256": "09629b2b4ea442557a5420b00001664211d94a26354e8f9465b7981a5caad355",
+      "size": 9833,
       "text": true
     },
     {
       "path": "src/create-stage-frame.css",
-      "sha256": "0aa1a5f3e0f08d352a33c99665441066c23a49ae20d7d9fd107dadcccabb9239",
-      "size": 209563,
+      "sha256": "3a11936e8b5e8e8b4aab00187c5865a45777bae35b675e2447fae42746e2efce",
+      "size": 220939,
       "text": true
     },
     {
@@ -12677,6 +12677,12 @@
       "path": "src/models.js",
       "sha256": "e904ee9ef6e28041808cd4c74428a7a2622c3798c960f3cb2b9f5b1ee7af1f11",
       "size": 110660,
+      "text": true
+    },
+    {
+      "path": "src/motion-stage-layout.js",
+      "sha256": "0f7ddb542f251d329da2d948da1d480dedc5e7226e02cfb06c504e9a4689c0bd",
+      "size": 4841,
       "text": true
     },
     {
