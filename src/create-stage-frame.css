@@ -1080,3 +1080,17 @@
 .cvoice-workspace .cvoice-listen-details > summary::-webkit-details-marker { display:none; }
 .cvoice-workspace .cvoice-listen-details .cvoice-take-details-panel { position:absolute; top:0; right:52px; z-index:5; width:340px; max-height:360px; }
 @media (max-width:1500px) { :root[data-ui=studio][data-ui-viewport=wide] #main .cvoice-workspace[data-writing-layout=v2][data-voice-mode=stt][data-stt-stage=done] .cvoice-editor-card .cvoice-writing textarea { font-size:21px; } :root[data-ui=studio][data-ui-viewport=wide] #main .cvoice-workspace[data-writing-layout=v2][data-voice-mode=stt][data-stt-stage=done] .cvoice-result-card { padding-top:76px; } }
+/* Transcribe's line in the composer: what sound is taken down, in the place other pages write */
+:root[data-ui=studio][data-ui-viewport=wide] #main .cvoice-dock[data-sf-composer][data-sf-composer][data-sf-composer] .cvoice-listen-line:not([hidden]):not(#sf-composer-text) { display:flex; align-items:center; gap:8px; box-sizing:border-box; min-width:0; height:38px; padding:6px 16px 0; }
+.cvoice-dock .cvoice-line-hint { flex:1; min-width:0; overflow:hidden; color:color-mix(in srgb,var(--ink) 38%,transparent); font-size:15px; line-height:24px; text-overflow:ellipsis; white-space:nowrap; }
+#main .cvoice-dock .cvoice-line-action { flex:none; height:28px; margin:0; padding:0 12px; border:1px solid color-mix(in srgb,var(--ink) 9%,transparent); border-radius:14px; background:color-mix(in srgb,var(--ink) 4%,transparent); color:var(--muted); font-size:12.5px; font-weight:500; cursor:pointer; transition:color .2s,background .2s,border-color .2s; }
+#main .cvoice-dock .cvoice-line-action:hover:not(:disabled) { color:var(--ink); background:color-mix(in srgb,var(--ink) 9%,transparent); }
+#main .cvoice-dock .cvoice-line-action:disabled { opacity:.45; cursor:default; }
+.cvoice-dock .cvoice-line-source { display:inline-flex; align-items:center; gap:6px; min-width:0; max-width:min(560px,70%); height:30px; padding:0 4px 0 12px; border-radius:15px; background:color-mix(in srgb,#5fd18a 13%,transparent); color:var(--ink); font-size:13px; }
+.cvoice-dock .cvoice-line-source b { min-width:0; overflow:hidden; font-weight:600; text-overflow:ellipsis; white-space:nowrap; }
+#main .cvoice-dock .cvoice-line-source .composer-icon-button { flex:none; width:22px; min-width:22px; height:22px; min-height:22px; padding:0; border:0; border-radius:50%; background:transparent; color:var(--muted); }
+#main .cvoice-dock .cvoice-line-source .composer-icon-button:hover:not(:disabled) { color:var(--ink); background:color-mix(in srgb,var(--ink) 10%,transparent); }
+.cvoice-dock .cvoice-line-source + .cvoice-line-action { margin-left:2px; }
+.cvoice-dock .cvoice-line-rec { flex:1; display:inline-flex; align-items:center; gap:8px; color:var(--ink); font-size:14px; }
+.cvoice-dock .cvoice-line-rec i { width:8px; height:8px; border-radius:50%; background:#ff5d5d; animation:cvoice-breathe 1.2s ease-in-out infinite; }
+.cvoice-dock .cvoice-line-rec b { font-variant-numeric:tabular-nums; }

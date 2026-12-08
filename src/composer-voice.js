@@ -262,7 +262,7 @@ export function createVoiceComposer({escapeHtml,toast=()=>{},navigate=()=>{},mic
       d.model!==COSY_MODEL?{section:'speaker',label:tr('speaker_'+d.speaker)}:null,
       d.instruct?.trim()?{section:'delivery',label:tr('instruct')}:null,
       {section:'output',label:'WAV'}
-    ]:[{section:'',value:d.sttModel===WHISPER_MODEL?'Whisper · large-v3-turbo':'Qwen3-ASR · 0.6B',dot:'#5fd18a',strong:true},{section:'',label:tr(d.sttLanguage)},state.source?{section:'',label:'♪ '+state.source.name}:null];
+    ]:[{section:'',value:d.sttModel===WHISPER_MODEL?'Whisper · large-v3-turbo':'Qwen3-ASR · 0.6B',dot:'#5fd18a',strong:true},{section:'',label:tr(d.sttLanguage)},];
     paintStageRecipe(slot,renderStageRecipe({chips,allLabel:st('allSettings'),esc}));
   }
   function renderWorkbench() {
@@ -300,7 +300,7 @@ export function createVoiceComposer({escapeHtml,toast=()=>{},navigate=()=>{},mic
     setup.dataset.sfDrawerPanel='';setup.querySelector('.cvoice-setup-scroll').dataset.sfDrawerScroll='';
     setup.insertAdjacentHTML('afterbegin',`<div class="sf-drawer-head"><h2>${esc(st('settings'))}</h2><button type="button" class="sf-drawer-close" data-sf-close aria-label="${esc(st('closeSettings'))}" title="${esc(st('closeSettings'))}">${renderIcon('x')}</button></div>`);
     columns.insertAdjacentHTML('afterbegin','<div class="sf-wash cvoice-wash" aria-hidden="true"></div>');
-    columns.insertAdjacentHTML('beforeend','<div class="cvoice-dock" data-sf-composer><div class="cvoice-dock-top"><div class="cvoice-way-seg" role="radiogroup" aria-label="'+esc(vs('wayLabel'))+'">'+WAYS.map(id=>'<button type="button" role="radio" data-voice-action="way" data-value="'+id+'" aria-checked="'+(currentWay()===id)+'">'+esc(vs('seg_'+id))+'</button>').join('')+'</div><div data-sf-recipe-slot></div></div><div class="cvoice-script" data-voice-tts></div></div>');
+    columns.insertAdjacentHTML('beforeend','<div class="cvoice-dock" data-sf-composer><div class="cvoice-dock-top"><div class="cvoice-way-seg" role="radiogroup" aria-label="'+esc(vs('wayLabel'))+'">'+WAYS.map(id=>'<button type="button" role="radio" data-voice-action="way" data-value="'+id+'" aria-checked="'+(currentWay()===id)+'">'+esc(vs('seg_'+id))+'</button>').join('')+'</div><div data-sf-recipe-slot></div></div><div class="cvoice-script" data-voice-tts></div><div class="cvoice-script cvoice-listen-line" data-voice-stt data-listen-line hidden></div></div>');
     // The script is the request: it rides in the floating composer, like a prompt.
     const dock=columns.querySelector('.cvoice-dock');
     dock.querySelector('.cvoice-script').append(host.querySelector('.cvoice-writing[data-voice-tts]'),host.querySelector('[data-voice-text-origin]'));
@@ -397,6 +397,7 @@ export function createVoiceComposer({escapeHtml,toast=()=>{},navigate=()=>{},mic
     const setupRun=setup(),installing=state.settingUp||setupRun?.status==='running';
     paintComposerExecution(host,{state:state.error?'failed':generating?generating.status:micBusy()||installing?'running':reason?'blocked':current()?.status==='complete'?'complete':'ready',active:!!generating||casting||state.submitting||installing||micBusy(),title:generating?phase(generating):reason||tr('ready'),detail:state.error||(installing?setupRun?.message:''),elapsedMs:Number.isFinite(started)&&generating?Date.now()-started:null,value:installing?setupRun?.progress:progressValue,max:installing?1:progressMax,progressLabel:tr(state.mode)});
     const listenTime=host.querySelector('[data-listen-time]');if(listenTime&&micState.status==='recording')listenTime.textContent=listenClock(micState.elapsedSeconds)+' / 2:00';
+    paintListenLine();
     paintMicrophone();paintModel();paintOutputFolder();paintSource();paintReferencePresets();paintReference();paintReferenceAsr();paintResult();paintHistory();takePlayers.sync();
     speakerPicker.update({modelId:state.mode==='tts'?state.draft.model:'',speakers:ttsRuntime()?.voices||VOICES,selected:state.draft.speaker,ready:!state.loading&&ttsRuntime()?.ready===true,busy:busy()});
   }
@@ -660,6 +661,22 @@ export function createVoiceComposer({escapeHtml,toast=()=>{},navigate=()=>{},mic
       slot.innerHTML=listen.done({name:src?.name||tr('stt'),url,actions});
     }
     resultKey=key;listen.hydrate(slot,host.ownerDocument.defaultView);paintLine();
+  }
+  // Transcribe's line in the composer: the sound to take down, as Video's starting image sits in its text line.
+  let listenLineKey='';
+  function paintListenLine(){
+    const line=host?.querySelector('[data-listen-line]');if(!line||state.mode!=='stt')return;
+    const recording=micState.status==='recording',capturing=micState.status!=='idle'&&micState.status!=='error',src=state.source;
+    const key=JSON.stringify([recording,capturing,state.uploading,src?.id,src?.name,busy(),state.loading,!!model()?.ready,micState.supported,getLocale()]);
+    if(key!==listenLineKey||!line.firstChild){
+      listenLineKey=key;
+      const small=(action,label,disabled)=>`<button type="button" class="cvoice-line-action" data-voice-action="${action}"${disabled?' disabled':''}>${esc(label)}</button>`;
+      line.innerHTML=recording?`<span class="cvoice-line-rec"><i aria-hidden="true"></i>${esc(vs('listenRecording'))} <b data-listen-line-time>0:00</b></span>${small('microphone-stop',vs('listenStop'),false)}${small('microphone-cancel',vs('listenCancel'),false)}`
+        :capturing||state.uploading?`<span class="cvoice-line-hint">${esc(vs(state.uploading?'listenUploading':micState.status==='requesting'?'listenOpening':'listenPreparing'))}</span>`
+        :src?`<span class="cvoice-line-source" title="${esc(src.name)}">♪ <b>${esc(src.name)}</b>${button('remove-source',vs('listenRemove'),{icon:'x',disabled:busy()})}</span>${small('upload',vs('listenLineChange'),busy())}`
+        :`<span class="cvoice-line-hint">${esc(vs('listenLineHint'))}</span>${small('microphone-record',vs('listenLineRecord'),busy()||state.loading||!model()?.ready||!micState.supported)}${small('upload',vs('listenLineFile'),busy())}${small('pick',vs('listenLineAsset'),busy())}`;
+    }
+    const time=line.querySelector('[data-listen-line-time]');if(time)time.textContent=listenClock(micState.elapsedSeconds);
   }
   function paintResult() {
     const job=current(),slot=host.querySelector('[data-voice-result]');
