@@ -503,7 +503,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
   // (once more on a clash with a save made meanwhile).
   const keepCharacterAssets=async(characterId,change)=>{for(let attempt=0;;attempt+=1){const read=(await characterStudio.handle({method:'GET',path:'/api/character-studio/collection',query:new URLSearchParams(),body:{}}))?.data;
       const state=structuredClone(read?.state||{}),item=(state.items||[]).find(row=>row?.id===characterId);if(!item)throw failure(404,'This character was not found.');
-      if(change.voiceId)item.voiceId=change.voiceId;if(change.voice)item.voice={text:String(change.voice.text||''),savedAt:new Date().toISOString()};
+      if(change.voiceId)item.voiceId=change.voiceId;if(change.voice)item.voice={text:String(change.voice.text||''),savedAt:new Date().toISOString()};else if(change.voice===null)delete item.voice;
       try{await characterStudio.handle({method:'PUT',path:'/api/character-studio/collection',query:new URLSearchParams(),body:{revision:read.revision,state}});return{id:item.id,name:item.name,...(item.voiceId?{voiceId:item.voiceId}:{}),...(item.voice?{voice:item.voice}:{})};}
       catch(error){if(attempt||error?.statusCode!==409)throw error;}}};
   // Voice page: a character's own voice found by the video model (three takes of one line), kept where the canvas keeps it.

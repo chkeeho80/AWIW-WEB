@@ -825,7 +825,6 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},openVideo,openIn
   // A character whose face is chosen (not a version of another) is made on one stage: the views on a ring of cameras around
   // the person, then all of them side by side, then what using them needs. Earlier steps stay one click away (More).
   const studioStage=draft=>Boolean(draft&&draft.canonicalId&&!draft.parentId&&referenceIdentityReady());
-  const STUDIO_GROUP=role=>CHARACTER_BODY_REFERENCE_ROLES.includes(role)?'body':CHARACTER_EXPRESSION_REFERENCE_ROLES.includes(role)?'expression':'base';
   function studioMaking(){
     const draft=current(),roles=new Set(draft.jobs.filter(job=>!terminal(job)&&job.kind==='reference').map(job=>job.role));
     if(autoRun?.role)roles.add(autoRun.role);
@@ -1206,7 +1205,7 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},openVideo,openIn
     if(name==='cover-make'){coverState.error='';try{await coverCall({theme:coverState.theme,environmentId:effectiveEnvironment(current())});coverState.running=true;coverState.made=0;paintResults();void watchCovers(current().id);}catch(error){coverState.error=error.message;paintResults();}return;}
     if(name==='angles-make'){void makeAngles(current(),['left','right']);return;}
     if(name==='angles-side'){void makeAngles(current(),[node.dataset.value]);return;}
-    if(name==='voice-remove'){if(!window.confirm(tr('voiceRemoveAsk')))return;try{const response=await fetcher('/api/canvas/voices/'+encodeURIComponent(current().id),{method:'DELETE',headers:{'X-AWIW-Request':'1'}});if(!response.ok)throw new Error(tr('generationFailed'));delete current().voice;persist();}catch(error){toast(error.message,{kind:'error'});}if(visible())paintResults();return;}
+    if(name==='voice-remove'){if(!window.confirm(tr('voiceRemoveAsk')))return;try{clearTimeout(saveTimer);await sync.flush();const response=await fetcher('/api/voice-character/characters/'+encodeURIComponent(current().id)+'/voice',{method:'DELETE',headers:{'X-AWIW-Request':'1'}});if(!response.ok)throw new Error(tr('generationFailed'));await sync.loadLatest({apply:true});}catch(error){toast(error.message,{kind:'error'});}if(visible())paintResults();return;}
     // Scene outfits go through the server (the same route Canvas AI and MCP use): the shared collection is saved first and read
     // back after, so this window and the server never hold two versions of the character.
     if(['outfit-make','outfit-again','outfit-keep','outfit-unkeep','outfit-use','outfit-remove'].includes(name)){

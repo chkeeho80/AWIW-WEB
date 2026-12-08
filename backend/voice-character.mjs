@@ -233,6 +233,14 @@ export async function createVoiceCharacterService({ dataDir, voiceRoot, environm
     return clone(run);
   }
 
+  // The character goes back to having no voice of their own: the kept file and the note of its line. Auditions are untouched.
+  async function removeOwn(characterId) {
+    let gone = 0;
+    for (const kind of AUDIO_EXTS) { const path = join(voiceRoot, `${characterId}.${kind}`); if ((await stat(path).catch(() => null))?.isFile()) { await rm(path, { force: true }); gone += 1; } }
+    const saved = await characterAssets(characterId, { voice: null });
+    return { characterId, name: saved?.name || '', removed: true, filesRemoved: gone };
+  }
+
   async function dismiss(id) {
     const run = await read(id);
     if (ACTIVE.has(run.status)) throw fail(409, 'Stop this audition before setting its candidates aside.');
@@ -262,7 +270,7 @@ export async function createVoiceCharacterService({ dataDir, voiceRoot, environm
   }
 
   return {
-    characters, directions, start, cancel, keep, dismiss, list, read,
+    characters, directions, start, cancel, keep, dismiss, removeOwn, list, read,
     busy: () => Boolean(active) || queue.length > 0,
     activityJobs: () => [],
     async close() { closed = true; queue.length = 0; active?.controller.abort(); },
@@ -274,6 +282,7 @@ export async function createVoiceCharacterService({ dataDir, voiceRoot, environm
       if (path === PREFIX + '/auditions' && method === 'POST') return { status: 202, data: await start(body) };
       let match = path.match(/^\/api\/voice-character\/characters\/([A-Za-z0-9_-]{1,120})\/voice$/);
       if (match && method === 'GET') return { file: await ownVoice(match[1]) };
+      if (match && method === 'DELETE') return { data: await removeOwn(match[1]) };
       match = path.match(/^\/api\/voice-character\/auditions\/([A-Za-z0-9_-]{1,120})(?:\/(cancel|keep|dismiss)|\/candidates\/([0-2])\/(video|voice))?$/);
       if (!match) return null;
       if (!match[2] && !match[3] && method === 'GET') return { data: await read(match[1]) };
