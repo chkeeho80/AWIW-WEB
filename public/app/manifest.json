@@ -533,7 +533,7 @@
     },
     {
       "path": "src/composer-image.js",
-      "sha256": "68217e4c90552a1ca023270652a832d1aed7ed5e6571d5de2b8275e4e81558cf"
+      "sha256": "135aa0a2899080e9d9eac865ef619f88693c20dc14c1a33828fa57cf87777dad"
     },
     {
       "path": "src/composer-job-environments.js",
@@ -737,7 +737,7 @@
     },
     {
       "path": "src/composer-workbar.css",
-      "sha256": "8afcf64f67e5fab932b347594afbfee4d13434268a3f800b1bf0a51b39079db4"
+      "sha256": "5bc86c7039d33eed1fb29e611ee57c0ef00c946399f16606a2c047de9a916d1f"
     },
     {
       "path": "src/composer-workbar.js",
@@ -1956,7 +1956,7 @@
     {
       "path": "public/app/app.js",
       "size": 965435,
-      "sha256": "e89b075817fc758ca7c3790a46659f18615c28bb4d21d1cddddda56cbe1d27b5"
+      "sha256": "94214fa6887b7832e42c29488d35c4fd941561779a94ba8f8dd3334075c0ec49"
     },
     {
       "path": "public/app/chunks/activity-TCCVG45S.js",
@@ -2334,9 +2334,9 @@
       "sha256": "cfedd668a1b61bbfe49ff9ca77cc052745dc65ca1fd3747220fdc4d1ba36fde0"
     },
     {
-      "path": "public/app/chunks/composer-image-Z2INY4JJ.js",
-      "size": 487522,
-      "sha256": "f94b83b1b665a6cea9e141ad07a22ac66768e41830b9e3079def5c57d7334d4a"
+      "path": "public/app/chunks/composer-image-FHGRGPLZ.js",
+      "size": 488281,
+      "sha256": "515c0de6e35a07ad661fdb208b9699772a8c703341ef8d727ce76d8123b514a8"
     },
     {
       "path": "public/app/chunks/composer-motion-FX2XJGQ2.js",
@@ -2490,8 +2490,8 @@
     },
     {
       "path": "public/app/styles-05.css",
-      "size": 111529,
-      "sha256": "583037de43c2b18a67dfcceb58ef8a6a7e8901674e71ff066b476a1f6555768a"
+      "size": 111895,
+      "sha256": "865ef06aac1b405f78d078c5ea8f8d2df12e9f7b13f2c343050f69671754ca46"
     },
     {
       "path": "public/app/styles-06.css",
@@ -2746,7 +2746,7 @@
     "/src/comfy-node-guide.js": "/public/app/chunks/comfy-node-guide-QBQ72G6X.js",
     "/src/comfy.js": "/public/app/chunks/comfy-R3D64VMT.js",
     "/src/composer-film.js": "/public/app/chunks/composer-film-6USYMLQ7.js",
-    "/src/composer-image.js": "/public/app/chunks/composer-image-Z2INY4JJ.js",
+    "/src/composer-image.js": "/public/app/chunks/composer-image-FHGRGPLZ.js",
     "/src/composer-motion.js": "/public/app/chunks/composer-motion-FX2XJGQ2.js",
     "/src/composer-music-video.js": "/public/app/chunks/composer-music-video-7PFP3NWM.js",
     "/src/composer-music.js": "/public/app/chunks/composer-music-GZECZ5LQ.js",

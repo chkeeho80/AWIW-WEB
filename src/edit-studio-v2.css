@@ -710,3 +710,13 @@
   :root[data-ui=studio] #main .ipp-workspace[data-ipp-layout="14b"] .ipp-canvas-toolbar { gap:4px; padding:10px; flex-wrap:wrap; align-content:center; }
   :root[data-ui=studio] #main .ipp-workspace[data-ipp-layout="14b"] .ipp-view-actions { margin-left:0; }
 }
+/* the bar's marks are bare, but the lines of the work's menu keep their names */
+:root[data-ui="studio"] body.composer-page:has(:is(.image-editor-workspace,.ev-workspace)) .composer-workbar-tools .composer-work-more-menu .composer-icon-button { width:100%; min-width:0; max-width:none; flex:none; height:34px; min-height:34px; padding:0 12px 0 34px; justify-content:flex-start; }
+:root[data-ui="studio"] body.composer-page:has(:is(.image-editor-workspace,.ev-workspace)) .composer-workbar-tools .composer-work-more-menu .composer-icon-button::before { left:10px; }
+:root[data-ui="studio"] body.composer-page:has(:is(.image-editor-workspace,.ev-workspace)) .composer-workbar-tools .composer-work-more-menu .composer-icon-button[aria-label]::after { content:attr(aria-label); font-size:13px; font-weight:500; color:var(--ink); white-space:nowrap; }
+:root[data-ui="studio"] body.composer-page:has(:is(.image-editor-workspace,.ev-workspace)) .composer-workbar-tools .composer-work-more-menu .composer-icon-button[hidden] { display:none; }
+/* the way back from choosing another picture says so */
+:root[data-ui="studio"] body.composer-page:has(:is(.image-editor-workspace,.ev-workspace)) .composer-workbar-tools .composer-icon-button[data-ci-action="resume-edit"] { width:auto; min-width:0; max-width:none; flex:none; padding:0 12px 0 32px; justify-content:flex-start; }
+:root[data-ui="studio"] body.composer-page:has(:is(.image-editor-workspace,.ev-workspace)) .composer-workbar-tools .composer-icon-button[data-ci-action="resume-edit"]::before { left:9px; }
+:root[data-ui="studio"] body.composer-page:has(:is(.image-editor-workspace,.ev-workspace)) .composer-workbar-tools .composer-icon-button[data-ci-action="resume-edit"][aria-label]::after { content:attr(aria-label); font-size:13px; font-weight:500; color:var(--ink); white-space:nowrap; }
+:root[data-ui="studio"] body.composer-page:has(:is(.image-editor-workspace,.ev-workspace)) .composer-workbar-tools .composer-icon-button[data-ci-action="resume-edit"][hidden] { display:none; }

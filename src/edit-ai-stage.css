@@ -453,3 +453,5 @@
 :root[data-ui=studio][data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace[data-ea-tight="3"] .ea-set > :not(:first-child) { display:none; }
 :root[data-ui=studio][data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ea-set-num { gap:3px; }
 :root[data-ui=studio][data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace[data-ea-tight] .ie-dock-setup .ie-memory-compact[data-status=ready] .ie-memory-summary > span { display:none; }
+/* memory is watched in the sidebar; here it speaks only when it stops the work (the line above the sentence) */
+:root[data-ui=studio][data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ie-dock-setup .ie-memory-compact { display:none !important; }

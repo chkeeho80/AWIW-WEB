@@ -157,3 +157,7 @@ body.composer-page .cv-project-bar > .composer-workbar { flex:1 1 auto; }
 .composer-work-more-menu { position:fixed; z-index:40; display:grid; min-width:190px; padding:6px; border:1px solid var(--line); border-radius:12px; background:var(--surface-3,#232328); box-shadow:0 18px 50px rgba(0,0,0,.45); transform-origin:top right; animation:composer-work-menu-in .18s cubic-bezier(.2,.8,.2,1); }
 @keyframes composer-work-menu-in { from { opacity:0; transform:translateY(-4px) scale(.97); } }
 body.composer-page .composer-workbar .composer-work-more-menu .composer-icon-button { justify-content:flex-start; width:100%; min-width:0; height:34px; padding:0 10px; gap:10px; border-radius:8px; }
+/* the work's menu says what each line does */
+body.composer-page .composer-workbar .composer-work-more-menu .composer-icon-button::after { content:attr(aria-label); font-size:13px; font-weight:500; color:var(--ink); white-space:nowrap; }
+body.composer-page .composer-workbar .composer-work-more-menu .composer-icon-button[hidden] { display:none; }
+body.composer-page .composer-workbar .ci-change-in-menu { display:none !important; }

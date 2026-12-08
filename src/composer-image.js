@@ -292,6 +292,13 @@ export function createImageComposer({escapeHtml,icon=()=>'',toast=()=>{},navigat
     change.hidden=empty||!editorVisible||choosingSource;
     change.disabled=mountingWork||editorPreparing||sourceOpening||!session.canChangeSource;
     const sourceLabel=session.hasSource?tr('changeImage'):(getLocale()==='ko'?'이미지 추가':'Add image');change.setAttribute('aria-label',sourceLabel);change.title=sourceLabel;change.dataset.composerTooltip=sourceLabel;
+    if(editing()){
+      // changing the picture is a rare act: it lives in the work's menu with its name, not as a bare mark on the bar
+      change.classList.add('ci-change-in-menu');
+      const menu=host.querySelector('.composer-work-more-menu');let proxy=host.querySelector('[data-ci-change-proxy]');
+      if(menu&&!proxy){menu.insertAdjacentHTML('afterbegin',`<button type="button" class="button composer-icon-button composer-control-bare composer-work-more-item" style="--composer-control-icon:url('/public/icons/image.svg')" data-ci-change-proxy role="menuitem"><img class="icon" src="/public/icons/image.svg" alt="" width="18" height="18"></button>`);proxy=menu.firstElementChild;proxy.addEventListener('click',()=>{proxy.closest('details')?.removeAttribute('open');host.querySelector('[data-ci-action="change-image"]')?.click();});}
+      if(proxy){proxy.hidden=change.hidden||!session.hasSource;proxy.disabled=change.disabled;proxy.setAttribute('aria-label',sourceLabel);proxy.title=sourceLabel;}
+    }
     host.querySelector('[data-ci-action="resume-edit"]').hidden=empty||!editorVisible||!choosingSource;
     if(sourcePickerMounted)sourcePicker.setBusy(empty||mountingWork||editorPreparing||sourceOpening||!session.canChangeSource);
     const message=host.querySelector('[data-ci-source-error]');if(message){message.textContent=editSourceError;message.hidden=!editSourceError;}
