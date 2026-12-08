@@ -31,6 +31,7 @@ import { renderVideoDurationGuidance } from './composer-video-guidance-view.js';
 import { enhanceChoicePickers } from './choice-picker.js';
 
 import { createImageEditSourcePicker } from './image-edit-source-picker.js';
+import { createVideoMoves } from './composer-video-moves.js';
 import { createVideoAIAssistant } from './composer-video-ai.js';
 import { createComposerAiSetup } from './composer-ai-setup.js';
 import { createVideoModelNotice } from './composer-video-model-notice.js';
@@ -1209,6 +1210,30 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
     if (r?.modes?.includes('reference') && firstSource) referenceSources.set(referenceKey(firstSource.id), firstSource);
     referenceError='';persist({userEdit:true}); paintForm();await restoreSource();paintForm();return true;
   }
+  // Split-into-moves helper: a picture start uses the reference model, so the chosen picture keeps its person and place.
+  const movesPicture=()=>state.draft.mode==='reference'?referenceSource((state.draft.referenceSourceIds||[])[0]):state.draft.mode==='image'&&state.source?.id===state.draft.sourceId?state.source:null;
+  // The picture start needs a model that takes a reference picture (FastH3), the text start one that takes words alone: the model follows the start.
+  const movesMode=async mode=>{
+    if(videoComposerRecipeForMode(recipe(),mode,state.catalog))return applyInputMode(mode);
+    const first=mode==='reference'?'fasth3-omni':'minimax-h3',fit=(state.catalog?.recipes||[]).filter(item=>item.ready!==false&&item.modes?.includes(mode)),next=fit.find(item=>item.id===first)||fit[0];
+    if(!next||!await applyRecipe(next.id))return false;
+    return applyInputMode(mode);
+  };
+  const videoMoves=createVideoMoves({fetcher,storage,escapeHtml:esc,toast,
+    getContext:()=>({environmentId:state.environmentId,projectId:state.project?.id||'',sceneId:state.sceneId,mode:state.draft.mode,prompt:state.draft.prompt||'',seconds:state.draft.frames/state.draft.fps,
+      pictureId:movesPicture()?.id||'',pictureUrl:safeVideoMediaUrl(movesPicture()?.url)||'',hasResult:Boolean(state.selected),making:Boolean(busyProject()||state.submitting),stageKey:String(state.selectedId||''),
+      hidden:entryHome||readOnlyProject()||noticeBlocked()||emptyWorkspace()||!state.project||state.loading,disabled:Boolean(pendingImage)||busyProject()||state.conflict||state.submitting||state.uploading}),
+    applyPrompt:text=>{
+      if(readOnlyProject()||noticeBlocked()||!state.project||state.loading||pendingImage||busyProject()||state.conflict||state.submitting||state.uploading)return false;
+      state.draft.prompt=text;const field=host?.querySelector('[data-cv-field=prompt]');if(field)field.value=text;
+      persist({userEdit:true});paintClipTools();paintToolbar();return true;
+    },
+    setWay:way=>movesMode(way==='text'?'text':'reference').then(done=>{if(done){persist({userEdit:true});paintForm();}return done;}),
+    addPicture:async body=>{
+      if(state.draft.mode!=='reference'){if(!await movesMode('reference'))return '';persist({userEdit:true});paintForm();}
+      const before=new Set(state.draft.referenceSourceIds||[]);if(!await importSource(body,{role:'reference'}))return '';
+      return (state.draft.referenceSourceIds||[]).find(id=>!before.has(id))||(state.draft.referenceSourceIds||[])[0]||'';
+    }});
   async function applyInputMode(mode){
     if(!host||busyProject()||state.uploading||state.submitting||state.conflict)return false;
     const target=videoComposerRecipeForMode(recipe(),mode,state.catalog);if(!target)return false;
@@ -1864,7 +1889,7 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
     modelNotice.unmount();noticeTransition=false;noticeActivation='';assistantMounted=false;
     layoutObserver?.disconnect();layoutObserver=null;regionControls?.dispose();regionControls=null;inputFocus=null;
     soundtrack.unmount();
-    videoAI.unmount();
+    videoAI.unmount();videoMoves.unmount();
     upscaleDialog.destroy();upscaleReview=null;upscaleSubmitting=false;cancelingExports.clear();
     imageAssetPicker.unmount();for(const picker of Object.values(referenceMediaPickers))picker.unmount();referenceRangePicker.destroy();imageAssetTarget=null;
     takeRemoval=null;removingTake=false;takeSaving=false;renameTarget=null;contextMarkup='';state.projectTransition=false;
@@ -1956,6 +1981,7 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
     for(const type of ['load','loadedmetadata','timeupdate','ended','error','play','pause','seeking','seeked','ratechange','volumechange'])host.addEventListener(type,mediaEvent,{signal,capture:true});
     soundtrack.mount(host);
     if(!readOnlyProject()&&!noticeBlocked()&&!emptyWorkspace()){videoAI.mount(host);assistantMounted=true;}
+    videoMoves.mount(host);
     // Restore the complete retained workspace synchronously on route return.
     // Generation still waits for the fresh environment/catalog validation below.
     paintResults();paintClipTools();paintToolbar();

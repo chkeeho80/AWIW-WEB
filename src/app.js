@@ -100,7 +100,7 @@ const renderOnMount = workspace => ({...workspace,mount:(target,...args)=>{
   target.innerHTML=workspace.render(...args);return workspace.mount(target,...args);
 }});
 const imageWorkspaceStyles=['/src/composer-image.css','/src/image-remix.css','/src/image-editor.css','/src/image-postprocessing.css','/src/image-edit-source-picker.css','/src/composer-lora-picker.css','/src/prompt-ai.css','/src/prompt-reference.css','/src/studio-image.css','/src/create-studio-v2.css','/src/create-stage-frame.css','/src/edit-workbench.css','/src/edit-studio-v2.css','/src/edit-stage-frame.css','/src/edit-ai-stage.css','/src/composer-loras.css'];
-const videoWorkspaceStyles=['/src/composer-video.css','/src/composer-video-guidance.css','/src/video-ideas.css','/src/composer-video-upscale.css','/src/composer-video-assets.css','/src/composer-video-audio.css','/src/composer-video-workbench.css','/src/composer-lora-picker.css','/src/studio-video.css','/src/video-studio-v2.css','/src/composer-loras.css','/src/create-stage-frame.css'];
+const videoWorkspaceStyles=['/src/composer-video.css','/src/composer-video-moves.css','/src/composer-video-guidance.css','/src/video-ideas.css','/src/composer-video-upscale.css','/src/composer-video-assets.css','/src/composer-video-audio.css','/src/composer-video-workbench.css','/src/composer-lora-picker.css','/src/studio-video.css','/src/video-studio-v2.css','/src/composer-loras.css','/src/create-stage-frame.css'];
 const promptWorkspaceStyles=['/src/prompts.css','/src/prompt-ai.css','/src/prompt-reference.css','/src/studio-prompts.css','/src/studio-prompt-composer.css','/src/writing-studio-v2.css'];
 const directorWorkspaceStyles=['/src/director-start.css','/src/director-v2.css'];
 const prepareWorkspace = createWorkspacePreparation();

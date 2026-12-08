@@ -35,6 +35,7 @@ import { createOnboarding } from './backend/onboarding.mjs';
 import { createFirstPicture } from './backend/first-picture.mjs';
 import { createHomeMedia } from './backend/home-media.mjs';
 import { createHomeCreate } from './backend/home-create.mjs';
+import { createVideoMovesService } from './backend/video-moves.mjs';
 import { createAiBrain } from './backend/ai-brain.mjs';
 import { createNativeFolderPicker } from './backend/native-folder-picker.mjs';
 import { registerSourceBatch } from './backend/source-registration.mjs';
@@ -658,6 +659,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
     // A song's lyrics are placed on the recording with the music video lyric aligner.
     lyrics:createMusicVideoLyrics({resolveAudioFile:audioAssets.resolve,aligner:voiceRuntime}),
     audioDuration:async id=>{const result=await gallery.handle({method:'GET',path:'/api/gallery/images/'+encodeURIComponent(id)+'/waveform',query:new URLSearchParams('bins=32'),body:{}});const duration=Number(result?.data?.duration);if(!(duration>0))throw failure(409,'The song length could not be read.');return duration;}});
+  const videoMoves=createVideoMovesService({runtime:promptAi.runtime,askBrain:input=>aiBrain.ask(input),chooseBrain:()=>aiBrain.choose()});
   const homeCreate=createHomeCreate({dataDir:resolve(dataDir),picture:firstPicture,media:homeMedia,ask:input=>aiBrain.ask(input),
     assetExists:async id=>{const result=await gallery.handle({method:'GET',path:'/api/gallery/images/'+encodeURIComponent(id),query:new URLSearchParams(),body:{}}).catch(error=>error?.status===404||error?.statusCode===404?{status:404}:Promise.reject(error));return result?.status===404?false:true;}});
   const onboarding=createOnboarding({dataDir:resolve(dataDir),appRoot:resolve(appRoot),listModelSources:()=>library.listSources(),listImageSources:()=>gallery.listSources()});
@@ -941,6 +943,10 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
           const result=await firstPicture.handle(method,pathname,body);
           if(result===undefined)throw failure(404,'Not found');
           send(request,response,200,result);return;
+        }
+        if(pathname==='/api/video/moves'||pathname.startsWith('/api/video/moves/')){
+          const result=await videoMoves.handle({method,path:pathname,body:body||{}});
+          send(request,response,200,result.data);return;
         }
         if(pathname.startsWith('/api/home/')){
           const result=await homeCreate.handle(method,pathname,body);

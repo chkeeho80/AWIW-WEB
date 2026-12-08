@@ -46,15 +46,17 @@ export function createAiBrain({ providerHealth, runPaid, localRuntime }) {
     if (onPc.ready) return { kind: 'local', modelId: onPc.modelId, name: 'local', connected, local: onPc };
     return { kind: 'none', connected, local: onPc };
   }
-  // One question with a JSON answer, from whichever AI choose() picks.
-  async function ask({ system, prompt, schema, maxTokens = 1600, signal } = {}) {
+  // One question with a JSON answer, from whichever AI choose() picks. A feature that lets the person pick among
+  // the signed-in paid AIs names one with provider; a name that is not signed in falls back to the first.
+  async function ask({ system, prompt, schema, maxTokens = 1600, signal, provider = '' } = {}) {
     if (typeof system !== 'string' || typeof prompt !== 'string' || !prompt.trim()) throw fail(400, 'Ask the AI with a system text and a prompt.', 'invalid-ai-request');
     if (!schema || typeof schema !== 'object') throw fail(400, 'Give the answer schema.', 'invalid-ai-request');
     const brain = await choose();
     if (brain.kind === 'paid') {
-      const text = await runPaid({ provider: brain.provider, signal,
+      const chosen = brain.connected.includes(provider) ? provider : brain.provider;
+      const text = await runPaid({ provider: chosen, signal,
         prompt: `${system}\n\nAnswer with one JSON object only, matching this JSON schema:\n${JSON.stringify(schema)}\n\n${prompt}` });
-      return { brain: publicBrain(brain), data: readJsonAnswer(text, schema) };
+      return { brain: publicBrain({ ...brain, provider: chosen, name: NAMES[chosen] }), data: readJsonAnswer(text, schema) };
     }
     if (brain.kind === 'local') {
       const data = await localRuntime.generate({ modelId: brain.modelId, schema, maxTokens, signal,
