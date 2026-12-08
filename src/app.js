@@ -319,7 +319,7 @@ function renderRoute({restoreCurrent=false}={}) {
     else{host.innerHTML='<div id="ai-influencer-content"></div>';aiInfluencer.mount($('#ai-influencer-content'),{restoreCurrent});}
   }
   else if(category.id==='composer'&&leaf[0]==='music') {host.innerHTML='<div id="music-composer-content"></div>';musicComposer.mount($('#music-composer-content'),{restoreCurrent});}
-  else if(category.id==='composer'&&leaf[0]==='motion') {host.innerHTML='<div id="motion-composer-content" class="motion-composer-host"></div>';motionComposer.mount($('#motion-composer-content'));}
+  else if(category.id==='composer'&&leaf[0]==='motion') {host.innerHTML='<div id="motion-composer-content" class="motion-composer-host"></div>';motionComposer.mount($('#motion-composer-content'),{restoreCurrent});}
   else if(category.id==='composer'&&leaf[0]==='voice') {host.innerHTML='<div id="voice-composer-content"></div>';voiceComposer.mount($('#voice-composer-content'),{restoreCurrent});}
   else if(category.id==='composer'&&leaf[0]==='character-studio') {host.innerHTML='<div id="character-studio-content"></div>';characterStudio.mount($('#character-studio-content'),{restoreCurrent});}
   else if(category.id==='director'&&leaf[0]==='music-video') {host.innerHTML='<div id="music-video-composer-content"></div>';musicVideoComposer.mount($('#music-video-composer-content'));}

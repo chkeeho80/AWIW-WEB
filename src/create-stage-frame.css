@@ -590,6 +590,10 @@
 .cmo .cmw-takes .cmo-take { position:relative; display:grid; grid-template-columns:40px minmax(0,1fr); gap:10px; align-items:center; padding:7px 34px 7px 7px; border:0; border-radius:12px; background:none; cursor:pointer; transition:background .2s, transform .2s; }
 .cmo .cmw-takes .cmo-take:hover { background:color-mix(in srgb,var(--ink) 5%,transparent); transform:translateX(2px); }
 .cmo .cmw-takes .cmo-take.on { background:color-mix(in srgb,var(--accent) 10%,transparent); transform:none; }
+.cmo .cmw-otherhead { margin:0 0 6px; width:60px; color:var(--subtle,#8a8a93); font-size:11px; text-align:center; white-space:nowrap; }
+.cmo .cmw-takes .cmo-take.is-other { color:inherit; font:inherit; opacity:.72; }
+.cmo .cmw-takes .cmo-take.is-other:hover { opacity:1; }
+.cmo .cmw-takes .cmo-otherpic { display:block; width:40px; height:40px; border-radius:9px; background:color-mix(in srgb,var(--ink) 6%,transparent) center/cover no-repeat; }
 .cmo .cmw-takes .cmo-take :is(img,.cmo-takeph) { display:grid; place-items:center; width:40px; height:40px; border-radius:9px; object-fit:cover; background:color-mix(in srgb,var(--ink) 6%,transparent); }
 .cmo .cmw-takes .cmo-take .cmo-takeph em { display:none; }
 .cmo .cmw-takes .cmo-takeinfo { display:block; min-width:0; font-size:13px; }

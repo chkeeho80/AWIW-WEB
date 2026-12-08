@@ -7,6 +7,7 @@ import { createStageFrame, renderStageRecipe, paintStageRecipe, paintStageWash }
 import './locales/create-stage-frame.js';
 import { mountMotionSettingsDeck } from './composer-motion-settings-deck.js';
 import { createComposerWorkSession } from './composer-work-session.js';
+import { workText } from './composer-workbar.js';
 import { createImageEditSourcePicker } from './image-edit-source-picker.js';
 import { modelHubTarget } from './composer-hints.js';
 import { renderIcon } from './icons.js';
@@ -53,7 +54,7 @@ const WORDS = {
     stConnected: '연결됨', stNoKey: '키 없음', stBusiness: '사업자 요금제 전용', stManual: 'API 없음', keyReplace: '바꾸려면 새 키를 넣으세요', keyRemove: '지우기', keyChecking: '확인하는 중…',
     keySaved: '키를 저장했어요', keyRemoved: '키를 지웠어요', keyFirst: '먼저 키를 넣으세요.', keyEnv: '환경 변수에서 관리해요.', manualNote: '사이트에서 받은 뒤 "내 컴퓨터"에서 고르세요.', openSite: '사이트 열기',
     footer: '받은 영상은 출처·올린 사람·라이선스와 함께 자산에 저장돼요. API가 없는 곳(Mixkit 등)은 <a href="https://mixkit.co/free-stock-video/dance/" target="_blank" rel="noopener noreferrer">사이트 열기</a> → 받아서 "내 컴퓨터"에서 고르세요.',
-    pickRefHelp: '동작을 따라 할 영상을 골라 주세요.', pickBaseHelp: '결과에 나올 사람이 크게 나온 그림을 골라 주세요.', searchVideos: '영상 찾기', searchPictures: '그림 찾기', nModels: '동작 따라하기에 필요한 모델이 아직 없어요', nModelsHelp: '모델 허브에서 한 번에 받을 수 있어요. 받은 뒤 이 화면으로 돌아오면 바로 쓸 수 있어요.', nGet: '모델 허브에서 받기 · {size}', nCheck: '다시 확인', nOffline: 'ComfyUI가 꺼져 있어요', nOfflineHelp: '동작 따라하기는 ComfyUI로 돌아가요. 런처에서 켜면 이 화면이 알아서 준비돼요.', nLauncher: '런처 열기', nNodes: 'ComfyUI를 업데이트해야 해요', nNodesHelp: '이 ComfyUI에는 SCAIL-2와 SAM3 영상 추적 기본 노드가 없어요: {nodes}', nUpdate: 'ComfyUI 업데이트 열기', nJudge: '3D·그래픽·실루엣 구분은 선택 모델(Gemma 4 E4B · {size})이 있어야 해요. 없으면 사람 수와 몸 크기만 봐요.', nJudgeGet: '받기', takes: '결과 기록', takesHint: '이 작업에서 만든 결과 {n}개 · 눌러서 다시 보기', takeLine: '{s}초 · {mode}', fastShort: '속도', qualityShort: '품질', removeTake: '목록에서 빼기 (자산 › 영상에는 그대로 남아요)', takeRunning: '만드는 중', takeFailed: '실패', takeStopped: '멈춤', useSettings: '이 설정 다시 쓰기', settingsBack: '이 결과를 만든 그림·영상·설정을 다시 불러왔어요', usePicture: '이 그림 쓰기', uploading: '올리는 중…', use: '이 영상 쓰기', importing: '받는 중…', checking: '살펴보는 중', out: '흐리게 표시: 조건에 안 맞음', pickFile: '파일 고르기', pickComputer: '이 컴퓨터에서 파일을 골라 주세요',
+    pickRefHelp: '동작을 따라 할 영상을 골라 주세요.', pickBaseHelp: '결과에 나올 사람이 크게 나온 그림을 골라 주세요.', searchVideos: '영상 찾기', searchPictures: '그림 찾기', nModels: '동작 따라하기에 필요한 모델이 아직 없어요', nModelsHelp: '모델 허브에서 한 번에 받을 수 있어요. 받은 뒤 이 화면으로 돌아오면 바로 쓸 수 있어요.', nGet: '모델 허브에서 받기 · {size}', nCheck: '다시 확인', nOffline: 'ComfyUI가 꺼져 있어요', nOfflineHelp: '동작 따라하기는 ComfyUI로 돌아가요. 런처에서 켜면 이 화면이 알아서 준비돼요.', nLauncher: '런처 열기', nNodes: 'ComfyUI를 업데이트해야 해요', nNodesHelp: '이 ComfyUI에는 SCAIL-2와 SAM3 영상 추적 기본 노드가 없어요: {nodes}', nUpdate: 'ComfyUI 업데이트 열기', nJudge: '3D·그래픽·실루엣 구분은 선택 모델(Gemma 4 E4B · {size})이 있어야 해요. 없으면 사람 수와 몸 크기만 봐요.', nJudgeGet: '받기', takes: '결과 기록', others: '다른 작업', othersOpen: '다른 작업 열기 · {title} · {date}', takesHint: '이 작업에서 만든 결과 {n}개 · 눌러서 다시 보기', takeLine: '{s}초 · {mode}', fastShort: '속도', qualityShort: '품질', removeTake: '목록에서 빼기 (자산 › 영상에는 그대로 남아요)', takeRunning: '만드는 중', takeFailed: '실패', takeStopped: '멈춤', useSettings: '이 설정 다시 쓰기', settingsBack: '이 결과를 만든 그림·영상·설정을 다시 불러왔어요', usePicture: '이 그림 쓰기', uploading: '올리는 중…', use: '이 영상 쓰기', importing: '받는 중…', checking: '살펴보는 중', out: '흐리게 표시: 조건에 안 맞음', pickFile: '파일 고르기', pickComputer: '이 컴퓨터에서 파일을 골라 주세요',
     bSolo: '사람 1명', bGroup: '여러 명', bFull: '전신', bPart: '몸 일부', bFar: '사람이 멀리 있음', bFace: '얼굴 보임', bNoPerson: '사람 없음', bAi: 'AI 생성 영상', bCg: '3D 캐릭터',
     bGraphic: '그래픽 효과 (사람 아님)', bSilhouette: '실루엣 (얼굴 없음)', bSide: '옆모습', bBack: '뒷모습', bFixed: '고정 카메라', bMoving: '카메라 움직임', bDance: '춤', bLong: '4초 이상', bShort: '짧음',
     faceGood: '얼굴 크기 충분', faceSmall: '얼굴이 작아서 다른 사람처럼 나올 수 있어요', noFace: '얼굴을 찾지 못했어요', maskReady: '사람 1명 · 마스크 완료',
@@ -103,7 +104,7 @@ const WORDS = {
     stConnected: 'Connected', stNoKey: 'No key', stBusiness: 'Business plan only', stManual: 'No API', keyReplace: 'Enter a new key to replace it', keyRemove: 'Remove', keyChecking: 'Checking…',
     keySaved: 'Key saved', keyRemoved: 'Key removed', keyFirst: 'Enter a key first.', keyEnv: 'Managed by an environment variable.', manualNote: 'Download on the site, then choose the file with "This computer".', openSite: 'Open site',
     footer: 'Imported videos are saved with their source, uploader and license. Sites without an API (Mixkit and others): <a href="https://mixkit.co/free-stock-video/dance/" target="_blank" rel="noopener noreferrer">open the site</a> → download → "This computer".',
-    pickRefHelp: 'Choose the video whose movement will be followed.', pickBaseHelp: 'Choose a picture where the person appears large.', searchVideos: 'Search videos', searchPictures: 'Search pictures', nModels: 'Motion needs models that are not on this computer yet', nModelsHelp: 'Model Hub downloads them in one go. Come back to this screen afterwards and it is ready to use.', nGet: 'Download in Model Hub · {size}', nCheck: 'Check again', nOffline: 'ComfyUI is off', nOfflineHelp: 'Motion runs on ComfyUI. Start it in Launcher and this screen gets ready by itself.', nLauncher: 'Open Launcher', nNodes: 'ComfyUI needs an update', nNodesHelp: 'This ComfyUI does not have the native SCAIL-2 and SAM3 video tracking nodes: {nodes}', nUpdate: 'Open ComfyUI updates', nJudge: 'Telling 3D, graphics and silhouettes apart needs the optional Gemma 4 E4B ({size}). Without it, only people and body size are checked.', nJudgeGet: 'Download', takes: 'Takes', takesHint: '{n} result(s) made in this work · click to view again', takeLine: '{s} s · {mode}', fastShort: 'Speed', qualityShort: 'Quality', removeTake: 'Remove from this list (it stays in Assets › Videos)', takeRunning: 'Making', takeFailed: 'Failed', takeStopped: 'Stopped', useSettings: 'Reuse these settings', settingsBack: 'The picture, video and settings of this take are back in place', usePicture: 'Use this picture', uploading: 'Uploading…', use: 'Use this video', importing: 'Downloading…', checking: 'Looking', out: 'Dimmed: does not fit', pickFile: 'Choose file', pickComputer: 'Choose a file from this computer',
+    pickRefHelp: 'Choose the video whose movement will be followed.', pickBaseHelp: 'Choose a picture where the person appears large.', searchVideos: 'Search videos', searchPictures: 'Search pictures', nModels: 'Motion needs models that are not on this computer yet', nModelsHelp: 'Model Hub downloads them in one go. Come back to this screen afterwards and it is ready to use.', nGet: 'Download in Model Hub · {size}', nCheck: 'Check again', nOffline: 'ComfyUI is off', nOfflineHelp: 'Motion runs on ComfyUI. Start it in Launcher and this screen gets ready by itself.', nLauncher: 'Open Launcher', nNodes: 'ComfyUI needs an update', nNodesHelp: 'This ComfyUI does not have the native SCAIL-2 and SAM3 video tracking nodes: {nodes}', nUpdate: 'Open ComfyUI updates', nJudge: 'Telling 3D, graphics and silhouettes apart needs the optional Gemma 4 E4B ({size}). Without it, only people and body size are checked.', nJudgeGet: 'Download', takes: 'Takes', others: 'Others', othersOpen: 'Open another work · {title} · {date}', takesHint: '{n} result(s) made in this work · click to view again', takeLine: '{s} s · {mode}', fastShort: 'Speed', qualityShort: 'Quality', removeTake: 'Remove from this list (it stays in Assets › Videos)', takeRunning: 'Making', takeFailed: 'Failed', takeStopped: 'Stopped', useSettings: 'Reuse these settings', settingsBack: 'The picture, video and settings of this take are back in place', usePicture: 'Use this picture', uploading: 'Uploading…', use: 'Use this video', importing: 'Downloading…', checking: 'Looking', out: 'Dimmed: does not fit', pickFile: 'Choose file', pickComputer: 'Choose a file from this computer',
     bSolo: 'One person', bGroup: 'Several people', bFull: 'Full body', bPart: 'Part of body', bFar: 'Person far away', bFace: 'Face visible', bNoPerson: 'No person', bAi: 'AI-made video', bCg: '3D character',
     bGraphic: 'Graphics (not a person)', bSilhouette: 'Silhouette (no face)', bSide: 'Side view', bBack: 'Back view', bFixed: 'Fixed camera', bMoving: 'Moving camera', bDance: 'Dance', bLong: '4 s or longer', bShort: 'Short',
     faceGood: 'Face is large enough', faceSmall: 'Small face: may look like someone else', noFace: 'No face found', maskReady: 'One person · mask ready',
@@ -414,7 +415,7 @@ export function createMotionComposer({ escapeHtml, icon = () => '', toast = () =
     const bench = host?.querySelector('[data-cmw]'), root = host?.querySelector('[data-cmo-root]'); if (!bench || !root) return;
     const step = stepNow(); root.dataset.cmoStep = step;
     const notice = host.querySelector('[data-cmo-region="notice"]'), extra = notice?.firstElementChild ? notice.offsetHeight + 12 : 0;
-    const layout = motionStageLayout({ width: bench.clientWidth, height: bench.clientHeight - extra, step, aspects: aspects(), takes: state.takes.length > 0, single: state.view === 'single', hasRef: Boolean(state.ref), hasBase: Boolean(state.base) });
+    const layout = motionStageLayout({ width: bench.clientWidth, height: bench.clientHeight - extra, step, aspects: aspects(), takes: state.takes.length > 0 || Boolean(host.querySelector('.cmw-takes')?.firstElementChild), single: state.view === 'single', hasRef: Boolean(state.ref), hasBase: Boolean(state.base) });
     if (!placedOnce) bench.classList.add('is-still');
     for (const element of bench.querySelectorAll('[data-cmw-box]')) {
       const b = layout[element.dataset.cmwBox]; if (!b) continue;
@@ -469,8 +470,20 @@ export function createMotionComposer({ escapeHtml, icon = () => '', toast = () =
     if (refVideo) { if (step === 'result') refVideo.pause(); else refVideo.play().catch(() => {}); }
     for (const video of host?.querySelectorAll('[data-player]') || []) { if (step === 'result' && state.playing) video.play().catch(() => {}); else video.pause(); }
   }
+  // A new work has no takes yet: the rail lists the other Motion works that made something, to open them again.
+  function otherWorks() {
+    const here = workSession.getActiveId();
+    return workSession.getRecentItems().filter(item => item.id !== here && item.snapshot?.jobId).slice(0, 8);
+  }
   function takesRow() {
-    if (!state.takes.length) return '';
+    if (!state.takes.length) {
+      const others = state.env ? otherWorks() : []; if (!others.length) return '';
+      const when = item => { const time = Date.parse(item.updatedAt || item.createdAt || ''); return time ? new Date(time).toLocaleDateString(lang() === 'ko' ? 'ko-KR' : 'en-US', { month: 'numeric', day: 'numeric' }) : ''; };
+      return `<p class="cmw-otherhead">${esc(tr('others'))}</p><div class="cmo-takelist">${others.map(item => {
+        const title = String(item.title || workText('untitled')), label = tr('othersOpen', { title, date: when(item) });
+        return `<button type="button" class="cmo-take is-other" data-work-action="choose" data-work-id="${esc(item.id)}" title="${esc(label)}" aria-label="${esc(label)}"><span class="cmo-otherpic" style="background-image:url('${esc(route(`jobs/${encodeURIComponent(item.snapshot.jobId)}/thumb`))}')"></span></button>`;
+      }).join('')}</div>`;
+    }
     const cards = state.takes.map((take, index) => {
       const running = ['queued', 'running'].includes(take.status), done = take.status === 'done';
       const seconds = take.result?.seconds ?? (take.engine === 'swap' ? take.seconds : Math.round(motionFrames(take.seconds) / FPS * 10) / 10);
@@ -891,12 +904,10 @@ export function createMotionComposer({ escapeHtml, icon = () => '', toast = () =
       try { await findEnvironment(); } catch (error) { state.error = error.message; }
       if (!host) return;
       paint();
-      await workSession.mount(host, { restoreCurrent: true, ...options });
-      if (!workSession.hasCurrent()) {
-        const works = workSession.getState(), open = works.openIds.filter(id => works.items.some(item => item.id === id && !item.deletedAt));
-        if (open.length) await workSession.openWork(open.includes(works.activeId) ? works.activeId : open.at(-1));
-        else await workSession.createWork({ snapshot: { draft: freshDraft() }, transient: true });
-      }
+      // Like the other Create pages: coming in from the menu starts on the empty stage; a work is reopened only when
+      // this page was already open in this visit (restoreCurrent) or something was sent here to use.
+      await workSession.mount(host, options);
+      if (!workSession.hasCurrent()) await workSession.createWork({ snapshot: { draft: freshDraft() }, transient: true });
       paint();
       await takePending();
     },
