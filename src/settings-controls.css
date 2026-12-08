@@ -1,0 +1,170 @@
+/* Shared parts of the Create settings deck (settings-controls.js). No boxes: values stand on their own,
+   with a small label over each and a ruler that appears under a value while it is dragged. */
+
+.sd-band { margin:2px 0 14px; padding:22px 8px 8px; }
+.sd-row { display:flex; align-items:flex-end; justify-content:center; gap:40px; flex-wrap:wrap; }
+.sd-sep { align-self:center; width:1px; height:46px; margin-bottom:26px; background:color-mix(in srgb,var(--ink) 10%,transparent); }
+.sd-hint { margin:8px 0 0; text-align:center; font-size:11.5px; color:var(--muted); }
+.sd-dial-label { display:block; font-size:11px; font-weight:600; letter-spacing:.04em; color:var(--muted); white-space:nowrap; }
+
+/* Dial */
+.sd-dial { position:relative; display:flex; flex-direction:column; align-items:center; gap:6px; min-width:84px; padding:0 4px 30px; border-radius:12px; cursor:ew-resize; touch-action:none; user-select:none; outline:none; }
+.sd-dial-value { display:flex; align-items:baseline; gap:4px; font-size:38px; font-weight:620; letter-spacing:-.025em; line-height:1; font-variant-numeric:tabular-nums; color:var(--ink); transition:color .2s ease,transform .25s cubic-bezier(.22,1,.36,1); }
+.sd-dial-value em { font-style:normal; font-size:15px; font-weight:500; letter-spacing:0; color:var(--muted); }
+.sd-dial:hover .sd-dial-value { transform:translateY(-1px); }
+.sd-dial.is-dragging .sd-dial-value, .sd-dial:focus-visible .sd-dial-value { color:var(--accent); }
+.sd-dial.is-dragging .sd-dial-value { transform:scale(1.05); }
+.sd-dial-input { width:4.2ch; padding:0; border:0; border-bottom:2px solid var(--accent); background:transparent; color:var(--accent); font:inherit; text-align:center; outline:none; -moz-appearance:textfield; }
+.sd-dial-input::-webkit-inner-spin-button, .sd-dial-input::-webkit-outer-spin-button { -webkit-appearance:none; margin:0; }
+.sd-dial.is-readonly { cursor:default; }
+.sd-dial.is-readonly .sd-dial-value { color:color-mix(in srgb,var(--ink) 62%,transparent); }
+.sd-dial.is-readonly .sd-ruler { display:none; }
+.sd-dial.is-readonly[data-note]:not([data-note=""])::after { content:attr(data-note); position:absolute; left:50%; bottom:8px; transform:translateX(-50%); white-space:nowrap; font-size:10.5px; color:var(--muted); }
+
+/* The ruler slides under a fixed needle; it shows faintly on hover and fully while dragging. */
+.sd-ruler { position:absolute; left:50%; bottom:0; width:200px; height:26px; transform:translateX(-50%); opacity:0; pointer-events:none; transition:opacity .25s ease;
+  -webkit-mask:linear-gradient(90deg,transparent,#000 26%,#000 74%,transparent); mask:linear-gradient(90deg,transparent,#000 26%,#000 74%,transparent); }
+.sd-dial:hover .sd-ruler, .sd-dial:focus-visible .sd-ruler { opacity:.55; }
+.sd-dial.is-dragging .sd-ruler { opacity:1; }
+.sd-ruler-track { position:absolute; left:50%; top:0; bottom:0; transition:transform .18s cubic-bezier(.22,1,.36,1); }
+.sd-dial.is-dragging .sd-ruler-track { transition:transform .08s linear; }
+.sd-ruler-track i { position:absolute; top:4px; width:1.5px; height:6px; margin-left:-.75px; border-radius:1px; background:color-mix(in srgb,var(--ink) 34%,transparent); }
+.sd-ruler-track i.is-major { height:10px; background:color-mix(in srgb,var(--ink) 58%,transparent); }
+.sd-ruler-track em { position:absolute; top:15px; transform:translateX(-50%); font-style:normal; font-size:9.5px; color:var(--muted); font-variant-numeric:tabular-nums; white-space:nowrap; }
+.sd-ruler-needle { position:absolute; left:50%; top:0; width:2px; height:13px; margin-left:-1px; border-radius:2px; background:var(--accent); }
+
+/* Shape tiles */
+.sd-shapes { display:flex; flex-direction:column; align-items:center; gap:8px; padding-bottom:22px; }
+.sd-shapes-row { display:flex; gap:4px; }
+.sd-shape { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:6px; width:56px; height:58px; border:1px solid transparent; border-radius:12px; background:transparent; color:var(--muted); font:inherit; font-size:11px; cursor:pointer; transition:background .2s ease,color .2s ease,border-color .2s ease; }
+.sd-shape s { display:block; border:1.6px solid currentColor; border-radius:3px; transition:transform .3s cubic-bezier(.22,1,.36,1); }
+.sd-shape:hover { color:var(--ink); background:color-mix(in srgb,var(--ink) 6%,transparent); }
+.sd-shape:hover s { transform:scale(1.08); }
+.sd-shape.is-on { color:var(--accent); border-color:color-mix(in srgb,var(--accent) 50%,transparent); background:color-mix(in srgb,var(--accent) 13%,transparent); }
+
+/* Size: a quieter value that opens the exact fields */
+.sd-size { display:flex; flex-direction:column; align-items:center; gap:6px; padding:0 4px 22px; border:0; background:none; color:var(--ink); font:inherit; cursor:pointer; }
+.sd-size b { font-size:20px; font-weight:600; font-variant-numeric:tabular-nums; letter-spacing:-.01em; }
+.sd-size-edit { font-size:11px; color:var(--muted); border-bottom:1px dashed color-mix(in srgb,var(--ink) 30%,transparent); }
+.sd-size:hover .sd-size-edit, .sd-size[aria-expanded=true] .sd-size-edit { color:var(--accent); border-color:var(--accent); }
+
+/* On/off */
+.sd-switch { display:flex; flex-direction:column; align-items:center; gap:10px; padding:0 4px 30px; border:0; background:none; color:var(--ink); font:inherit; cursor:pointer; }
+.sd-switch b { display:flex; align-items:center; gap:9px; font-size:20px; font-weight:600; }
+.sd-switch-knob { position:relative; width:34px; height:20px; border-radius:11px; background:color-mix(in srgb,var(--ink) 16%,transparent); transition:background .25s ease; }
+.sd-switch-knob::after { content:''; position:absolute; left:3px; top:3px; width:14px; height:14px; border-radius:50%; background:#c9c9cf; transition:transform .3s cubic-bezier(.22,1,.36,1),background .25s ease; }
+.sd-switch[aria-checked=true] .sd-switch-knob { background:var(--accent); }
+.sd-switch[aria-checked=true] .sd-switch-knob::after { transform:translateX(14px); background:#111; }
+.sd-switch[aria-checked=false] b span { color:var(--muted); }
+.sd-switch:disabled { cursor:not-allowed; opacity:.45; }
+
+/* One quiet line for what is rarely changed */
+.sd-foot { display:flex; align-items:center; gap:6px; width:100%; margin:4px 0 0; padding:12px 8px 2px; border:0; border-top:1px solid color-mix(in srgb,var(--ink) 8%,transparent); background:none; color:var(--muted); font:inherit; font-size:12.5px; text-align:left; cursor:pointer; }
+.sd-foot b { color:var(--ink); font-weight:550; }
+.sd-foot span { margin-left:auto; }
+.sd-foot:hover b { color:var(--accent); }
+
+/* ── Video deck: the band replaces the size, length and sound fields; the rest stays below it ── */
+:root[data-ui=studio][data-ui-viewport=wide] body[data-workspace=composer] #main .video-studio[data-video-layout=v2] .cv-inspector .cv-generation-audio { display:none; }
+:root[data-ui=studio][data-ui-viewport=wide] body[data-workspace=composer] #main .video-studio[data-video-layout=v2] .cv-inspector:not([data-sd-size-open=true]) .cv-generation-timing { display:none; }
+:root[data-ui=studio][data-ui-viewport=wide] body[data-workspace=composer] #main .video-studio[data-video-layout=v2] .cv-inspector[data-sd-size-open=true] .cv-generation-timing :is(h2,.cv-timing-orientation,.cv-timing-row + .cv-timing-row) { display:none; }
+:root[data-ui=studio][data-ui-viewport=wide] body[data-workspace=composer] #main .video-studio[data-video-layout=v2] .cv-inspector:not([data-sd-output-open=true]) .cv-generation-output { display:none; }
+:root[data-ui=studio][data-ui-viewport=wide] body[data-workspace=composer] #main .video-studio[data-video-layout=v2] .cv-inspector fieldset.cv-inspector-fields { columns:auto; }
+:root[data-ui=studio]:not([data-ui-viewport=wide]) :is(.sd-band,.sd-foot) { display:none; }
+
+/* Focus shows as the value lighting up and an underline, never a box. */
+:root[data-ui=studio] body #main :is(.sd-dial,.sd-switch,.sd-size,.sd-shape,.sd-foot):focus-visible { outline:none; box-shadow:none; }
+.sd-dial:focus-visible .sd-dial-value { text-decoration:underline 2px color-mix(in srgb,var(--accent) 60%,transparent); text-underline-offset:6px; }
+.sd-switch:focus-visible b span, .sd-size:focus-visible b, .sd-foot:focus-visible b { color:var(--accent); }
+.sd-shape:focus-visible { border-color:var(--accent); }
+/* The rulers reach past their dials; the deck never scrolls sideways. */
+.sd-band { overflow:hidden; }
+:root[data-ui=studio][data-ui-viewport=wide] body[data-workspace=composer] #main .video-studio[data-video-layout=v2] .cv-inspector { overflow-x:hidden; }
+
+/* Video: model, input and LoRA read as one line under the dials — labels over plain values, no boxes. */
+:root[data-ui=studio][data-ui-viewport=wide] body[data-workspace=composer] #main .video-studio[data-video-layout=v2] .cv-inspector fieldset.cv-inspector-fields { display:block; columns:auto; }
+:root[data-ui=studio][data-ui-viewport=wide] body[data-workspace=composer] #main .video-studio[data-video-layout=v2] .cv-inspector .creation-model-stack {
+  display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:end; gap:0 36px; margin:0 0 6px; padding:16px 22px 10px;
+  border:0; border-top:1px solid color-mix(in srgb,var(--ink) 8%,transparent); border-radius:0; background:none; box-shadow:none; animation:none;
+}
+:root[data-ui=studio][data-ui-viewport=wide] body[data-workspace=composer] #main .video-studio[data-video-layout=v2] .cv-inspector .creation-model-stack > :is(.cv-generation-model,.cv-loras) {
+  margin:0; padding:0; border:0; border-radius:0; background:none; box-shadow:none;
+}
+:root[data-ui=studio][data-ui-viewport=wide] body[data-workspace=composer] #main .video-studio[data-video-layout=v2] .cv-inspector .cv-generation-model {
+  display:grid; grid-template-columns:minmax(0,1.25fr) minmax(0,1fr); grid-template-areas:"head modelabel" "model mode"; gap:6px 36px; align-items:end;
+}
+:root[data-ui=studio][data-ui-viewport=wide] body[data-workspace=composer] #main .video-studio[data-video-layout=v2] .cv-inspector .cv-generation-model > .studio-workarea-heading { display:none; }
+:root[data-ui=studio][data-ui-viewport=wide] body[data-workspace=composer] #main .video-studio[data-video-layout=v2] .cv-inspector .cv-model-heading { grid-area:head; display:flex; align-items:center; gap:8px; min-height:20px; margin:0; }
+:root[data-ui=studio][data-ui-viewport=wide] body[data-workspace=composer] #main .video-studio[data-video-layout=v2] .cv-inspector .cv-model-heading h2,
+:root[data-ui=studio][data-ui-viewport=wide] body[data-workspace=composer] #main .video-studio[data-video-layout=v2] .cv-inspector .cv-generation-model > label.field:not(.cv-model-selector) > span,
+:root[data-ui=studio][data-ui-viewport=wide] body[data-workspace=composer] #main .video-studio[data-video-layout=v2] .cv-inspector .cv-loras h2 {
+  margin:0; font-size:11px; font-weight:600; letter-spacing:.04em; color:var(--muted);
+}
+:root[data-ui=studio][data-ui-viewport=wide] body[data-workspace=composer] #main .video-studio[data-video-layout=v2] .cv-inspector .cv-model-settings-toggle { width:26px; height:26px; min-height:0; margin-left:auto; border:0; background:transparent; opacity:.55; }
+:root[data-ui=studio][data-ui-viewport=wide] body[data-workspace=composer] #main .video-studio[data-video-layout=v2] .cv-inspector .cv-model-settings-toggle:hover { opacity:1; background:color-mix(in srgb,var(--ink) 8%,transparent); }
+:root[data-ui=studio][data-ui-viewport=wide] body[data-workspace=composer] #main .video-studio[data-video-layout=v2] .cv-inspector .cv-model-selector { grid-area:model; margin:0; }
+:root[data-ui=studio][data-ui-viewport=wide] body[data-workspace=composer] #main .video-studio[data-video-layout=v2] .cv-inspector .cv-generation-model > label.field:not(.cv-model-selector) { display:contents; }
+:root[data-ui=studio][data-ui-viewport=wide] body[data-workspace=composer] #main .video-studio[data-video-layout=v2] .cv-inspector .cv-generation-model > label.field:not(.cv-model-selector) > span:not(.choice-picker) { grid-area:modelabel; }
+:root[data-ui=studio][data-ui-viewport=wide] body[data-workspace=composer] #main .video-studio[data-video-layout=v2] .cv-inspector .cv-generation-model > label.field:not(.cv-model-selector) > .choice-picker { grid-area:mode; }
+/* The pickers read as values with a caret, not as fields. */
+:root[data-ui=studio][data-ui-viewport=wide] body[data-workspace=composer] #main .video-studio[data-video-layout=v2] .cv-inspector .cv-generation-model .choice-picker-trigger {
+  min-height:0; height:auto; padding:2px 26px 4px 0; border:0; border-bottom:1px solid color-mix(in srgb,var(--ink) 14%,transparent); border-radius:0; background-color:transparent; box-shadow:none;
+  font-size:18px; font-weight:620; letter-spacing:-.01em; color:var(--ink); background-position:right 2px center;
+}
+:root[data-ui=studio][data-ui-viewport=wide] body[data-workspace=composer] #main .video-studio[data-video-layout=v2] .cv-inspector .cv-generation-model .choice-picker-trigger:hover { border-bottom-color:var(--accent); color:var(--accent); }
+:root[data-ui=studio][data-ui-viewport=wide] body[data-workspace=composer] #main .video-studio[data-video-layout=v2] .cv-inspector .cv-loras .creation-loras-heading { display:flex; flex-direction:column; align-items:flex-start; gap:4px; margin:0; padding:0; border:0; }
+:root[data-ui=studio][data-ui-viewport=wide] body[data-workspace=composer] #main .video-studio[data-video-layout=v2] .cv-inspector .cv-loras .creation-loras-heading h2 small { margin-left:6px; color:var(--ink); font-size:12px; }
+/* Size and save open below the line, side by side, without card chrome. */
+:root[data-ui=studio][data-ui-viewport=wide] body[data-workspace=composer] #main .video-studio[data-video-layout=v2] .cv-inspector :is(.cv-generation-timing,.cv-generation-output) { display:inline-block; vertical-align:top; width:calc(50% - 8px); margin:0 0 8px; padding:12px 22px; background:none; animation:none; }
+
+/* Video: LoRAs never squeeze the model line. The "LoRA n +" label stays at the end of the line;
+   added LoRAs list underneath as slim full-width rows (thumb, name, triggers, weight, details, remove). */
+:root[data-ui=studio][data-ui-viewport=wide] body[data-workspace=composer] #main .video-studio[data-video-layout=v2] .cv-inspector .creation-model-stack { grid-template-columns:minmax(0,1fr) 92px; row-gap:0; }
+:root[data-ui=studio][data-ui-viewport=wide] body[data-workspace=composer] #main .video-studio[data-video-layout=v2] .cv-inspector .creation-model-stack > .cv-loras { display:contents; }
+:root[data-ui=studio][data-ui-viewport=wide] body[data-workspace=composer] #main .video-studio[data-video-layout=v2] .cv-inspector .creation-model-stack > .cv-generation-model { grid-column:1; grid-row:1; }
+:root[data-ui=studio][data-ui-viewport=wide] body[data-workspace=composer] #main .video-studio[data-video-layout=v2] .cv-inspector .cv-loras .creation-loras-heading { grid-column:2; grid-row:1; align-self:end; flex-direction:row; align-items:center; justify-content:space-between; padding-bottom:4px; }
+:root[data-ui=studio][data-ui-viewport=wide] body[data-workspace=composer] #main .video-studio[data-video-layout=v2] .cv-inspector .cv-loras .creation-loras-heading .composer-icon-button { width:28px; min-width:28px; height:28px; min-height:28px; border-radius:50%; border:1px solid color-mix(in srgb,var(--ink) 16%,transparent); }
+:root[data-ui=studio][data-ui-viewport=wide] body[data-workspace=composer] #main .video-studio[data-video-layout=v2] .cv-inspector .cv-loras .creation-loras-heading .composer-icon-button:hover { border-color:var(--accent); background:color-mix(in srgb,var(--accent) 14%,transparent); }
+:root[data-ui=studio][data-ui-viewport=wide] body[data-workspace=composer] #main .video-studio[data-video-layout=v2] .cv-inspector .cv-lora-list {
+  grid-column:1/-1; grid-row:3; max-height:none; overflow:visible; margin:14px 0 0; padding:0;
+}
+:root[data-ui=studio][data-ui-viewport=wide] body[data-workspace=composer] #main .video-studio[data-video-layout=v2] .cv-inspector .cv-lora {
+  grid-template-columns:minmax(0,1fr) auto auto 28px 28px; grid-template-areas:"id trig weight adv rm" "expert expert expert expert expert";
+  gap:0 14px; padding:8px 0; margin:0; border:0; border-top:1px solid color-mix(in srgb,var(--ink) 7%,transparent); background:none; box-shadow:none; border-radius:0;
+}
+:root[data-ui=studio][data-ui-viewport=wide] body[data-workspace=composer] #main .video-studio[data-video-layout=v2] .cv-inspector .cv-lora .cv-lora-identity { grid-area:id; gap:10px; }
+:root[data-ui=studio][data-ui-viewport=wide] body[data-workspace=composer] #main .video-studio[data-video-layout=v2] .cv-inspector .cv-lora .cv-lora-thumb { width:30px; height:30px; border-radius:50%; }
+:root[data-ui=studio][data-ui-viewport=wide] body[data-workspace=composer] #main .video-studio[data-video-layout=v2] .cv-inspector .cv-lora .cv-lora-name { gap:1px; }
+:root[data-ui=studio][data-ui-viewport=wide] body[data-workspace=composer] #main .video-studio[data-video-layout=v2] .cv-inspector .cv-lora .cv-lora-name strong { -webkit-line-clamp:1; overflow-wrap:normal; white-space:nowrap; text-overflow:ellipsis; display:block; font-size:13px; }
+:root[data-ui=studio][data-ui-viewport=wide] body[data-workspace=composer] #main .video-studio[data-video-layout=v2] .cv-inspector .cv-lora .cv-lora-name small + small { display:none; }
+:root[data-ui=studio][data-ui-viewport=wide] body[data-workspace=composer] #main .video-studio[data-video-layout=v2] .cv-inspector .cv-lora .cv-lora-triggers { grid-area:trig; display:flex; align-items:center; gap:6px; margin:0; padding:0; min-width:0; max-width:280px; }
+:root[data-ui=studio][data-ui-viewport=wide] body[data-workspace=composer] #main .video-studio[data-video-layout=v2] .cv-inspector .cv-lora .cv-lora-triggers > span { display:none; }
+:root[data-ui=studio][data-ui-viewport=wide] body[data-workspace=composer] #main .video-studio[data-video-layout=v2] .cv-inspector .cv-lora .cv-trigger-chips { display:flex; flex-wrap:nowrap; gap:4px; overflow:hidden; }
+:root[data-ui=studio][data-ui-viewport=wide] body[data-workspace=composer] #main .video-studio[data-video-layout=v2] .cv-inspector .cv-lora .cv-trigger { white-space:nowrap; padding:3px 9px; border-radius:999px; font-size:11px; border:1px solid color-mix(in srgb,var(--ink) 12%,transparent); background:transparent; }
+:root[data-ui=studio][data-ui-viewport=wide] body[data-workspace=composer] #main .video-studio[data-video-layout=v2] .cv-inspector .cv-lora .cv-trigger:hover { border-color:var(--accent); color:var(--accent); }
+:root[data-ui=studio][data-ui-viewport=wide] body[data-workspace=composer] #main .video-studio[data-video-layout=v2] .cv-inspector .cv-lora .cv-lora-weight { grid-area:weight; }
+:root[data-ui=studio][data-ui-viewport=wide] body[data-workspace=composer] #main .video-studio[data-video-layout=v2] .cv-inspector .cv-lora .cv-lora-weight .field { display:flex; flex-direction:row; align-items:baseline; gap:6px; margin:0; font-size:11px; color:var(--muted); }
+:root[data-ui=studio][data-ui-viewport=wide] body[data-workspace=composer] #main .video-studio[data-video-layout=v2] .cv-inspector .cv-lora .cv-lora-weight input[type=number] {
+  width:44px; height:auto; min-height:0; padding:1px 0 2px; border:0; border-bottom:1px solid color-mix(in srgb,var(--ink) 14%,transparent); border-radius:0; background:transparent; box-shadow:none;
+  font-size:15px; font-weight:620; color:var(--ink); text-align:center; -moz-appearance:textfield;
+}
+:root[data-ui=studio][data-ui-viewport=wide] body[data-workspace=composer] #main .video-studio[data-video-layout=v2] .cv-inspector .cv-lora .cv-lora-weight input[type=number]::-webkit-inner-spin-button { -webkit-appearance:none; margin:0; }
+:root[data-ui=studio][data-ui-viewport=wide] body[data-workspace=composer] #main .video-studio[data-video-layout=v2] .cv-inspector .cv-lora .cv-lora-weight input[type=number]:focus { outline:none; border-bottom-color:var(--accent); }
+:root[data-ui=studio][data-ui-viewport=wide] body[data-workspace=composer] #main .video-studio[data-video-layout=v2] .cv-inspector .cv-lora .cv-lora-advanced { grid-area:adv; opacity:.6; }
+:root[data-ui=studio][data-ui-viewport=wide] body[data-workspace=composer] #main .video-studio[data-video-layout=v2] .cv-inspector .cv-lora .cv-remove-lora { grid-area:rm; opacity:.6; }
+:root[data-ui=studio][data-ui-viewport=wide] body[data-workspace=composer] #main .video-studio[data-video-layout=v2] .cv-inspector .cv-lora :is(.cv-lora-advanced,.cv-remove-lora):hover { opacity:1; }
+:root[data-ui=studio][data-ui-viewport=wide] body[data-workspace=composer] #main .video-studio[data-video-layout=v2] .cv-inspector .cv-lora .cv-lora-expert { grid-area:expert; margin:8px 0 0 40px; }
+/* The disk notice is one quiet line under the pickers, not a boxed paragraph. */
+:root[data-ui=studio][data-ui-viewport=wide] body[data-workspace=composer] #main .video-studio[data-video-layout=v2] .cv-inspector .cv-generation-model { grid-template-areas:"head modelabel" "model mode" "warn warn"; }
+:root[data-ui=studio][data-ui-viewport=wide] body[data-workspace=composer] #main .video-studio[data-video-layout=v2] .cv-inspector .cv-generation-model > [data-cv-storage-warning] { grid-area:warn; min-width:0; }
+:root[data-ui=studio][data-ui-viewport=wide] body[data-workspace=composer] #main .video-studio[data-video-layout=v2] .cv-inspector .cv-storage-warning {
+  margin:8px 0 0; padding:0 0 0 14px; border:0; background:none; position:relative; font-size:11.5px; line-height:1.5; color:var(--muted);
+}
+:root[data-ui=studio][data-ui-viewport=wide] body[data-workspace=composer] #main .video-studio[data-video-layout=v2] .cv-inspector .cv-storage-warning::before { content:""; position:absolute; left:0; top:.5em; width:6px; height:6px; border-radius:50%; background:#e8c35a; }
+:root[data-ui=studio][data-ui-viewport=wide] body[data-workspace=composer] #main .video-studio[data-video-layout=v2] .cv-inspector .cv-loras .creation-loras-heading { align-self:start; margin-top:26px; }
+:root[data-ui=studio][data-ui-viewport=wide] body[data-workspace=composer] #main .video-studio[data-video-layout=v2] .cv-inspector .cv-model-settings-toggle { margin-left:0; }
+:root[data-ui=studio][data-ui-viewport=wide] body[data-workspace=composer] #main .video-studio[data-video-layout=v2] .cv-inspector .cv-model-heading { justify-content:flex-start; }
+:root[data-ui=studio][data-ui-viewport=wide] body[data-workspace=composer] #main .video-studio[data-video-layout=v2] .cv-inspector .cv-model-heading > * { flex:0 0 auto; margin-left:0; margin-right:0; }
+/* LoRA details stay out of the deck: name, triggers, weight and remove are what people use here. */
+:root[data-ui=studio][data-ui-viewport=wide] body[data-workspace=composer] #main .video-studio[data-video-layout=v2] .cv-inspector .cv-lora :is(.cv-lora-advanced,.cv-lora-expert) { display:none; }
+:root[data-ui=studio][data-ui-viewport=wide] body[data-workspace=composer] #main .video-studio[data-video-layout=v2] .cv-inspector .cv-lora { grid-template-columns:minmax(0,1fr) auto auto 28px; grid-template-areas:"id trig weight rm"; }

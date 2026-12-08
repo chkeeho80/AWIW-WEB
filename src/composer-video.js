@@ -17,6 +17,7 @@ import { composerHint, modelHubTarget } from './composer-hints.js';
 import './locales/composer-video.js';
 import { createStageFrame, renderStageRecipe, paintStageRecipe } from './create-stage-frame.js';
 import './locales/create-stage-frame.js';
+import { mountVideoSettingsDeck } from './composer-video-settings-deck.js';
 import './locales/composer-work.js';
 import { patchAssetCards, patchAssetWorkspace } from './asset-dom.js';
 import { createComposerLoraPicker } from './composer-lora-picker.js';
@@ -617,6 +618,7 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
     else {openedProjectIds[state.environmentId]||=[];writeStorage();paintProjectHeader();}
   }
   // Stage-first frame: the take owns the stage, the prompt floats, settings slide in from the right.
+  let settingsDeck=null;
   const stageFrame=createStageFrame({kind:'video',sections:{model:'.cv-generation-model',lora:'.cv-loras',size:'.cv-generation-timing',audio:'.cv-generation-audio',output:'.cv-generation-output'}});
   function installStageFrame(){
     const inspector=host.querySelector('.cv-inspector'),dock=host.querySelector('.cv-prompt-dock-wrap');
@@ -625,6 +627,7 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
     dock.dataset.sfComposer='';dock.insertAdjacentHTML('afterbegin','<div data-sf-recipe-slot></div>');
     host.querySelector('.cv-main-stage').insertAdjacentHTML('afterbegin','<div class="sf-wash cv-wash" aria-hidden="true"></div>');
     stageFrame.mount(host.querySelector('.cv-workspace'));
+    settingsDeck?.unmount();settingsDeck=mountVideoSettingsDeck(inspector);
   }
   // The empty frame stays while a take is being made: it rolls until the video arrives.
   function filmView(rolling){
@@ -1854,7 +1857,7 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
   }
   function showError(error) { if (error.name !== 'AbortError') { state.error = error.message; paintToolbar(); toast(error.message,{kind:'error'}); } }
   function unmount() {
-    stageFrame.unmount();
+    stageFrame.unmount();settingsDeck?.unmount();settingsDeck=null;
     aiSetup.close({notify:false,restoreFocus:false});
     guidanceRead++;guidanceRefreshing=false;
     outputPicker.cancel();openingResultKey='';

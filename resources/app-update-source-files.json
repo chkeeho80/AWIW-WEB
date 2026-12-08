@@ -4431,8 +4431,8 @@
     },
     {
       "path": "index.html",
-      "sha256": "395364ff3dcdb8e4c08942cb276f55933f958ab21366d769ad138c58315f1709",
-      "size": 11321,
+      "sha256": "f07ef8900ac3214b6184db903991e4b856615837dae5d547c26d6a990a67a1e9",
+      "size": 11378,
       "text": true
     },
     {
@@ -5157,7 +5157,7 @@
     },
     {
       "path": "public/app/app.js",
-      "sha256": "d418ca6e425b67ee451adf0b0ddbbc0122f7b60d929cc93ba25798939dbe6cfb",
+      "sha256": "6dfb66ce1d029f0c3c77b5249043730ea93ca42df7461acb823ea226cec454d0",
       "size": 964156,
       "text": false
     },
@@ -5504,6 +5504,12 @@
       "text": false
     },
     {
+      "path": "public/app/chunks/chunk-SD43ZT2I.js",
+      "sha256": "6edbb094fb5bb96270daf5d0c34a1768f2bf089c989e2698ef5f49570b0739af",
+      "size": 11474,
+      "text": false
+    },
+    {
       "path": "public/app/chunks/chunk-SHLNINQ6.js",
       "sha256": "2acebcd88be761daec17b73b83b95ea0901c49197b949fb62daffeac9febf910",
       "size": 3465,
@@ -5513,12 +5519,6 @@
       "path": "public/app/chunks/chunk-SOET3B35.js",
       "sha256": "4f34a06262ce04b49aa6ecce553f38c84faae5a273a4f769a5c4f6ed554a5f1b",
       "size": 4160,
-      "text": false
-    },
-    {
-      "path": "public/app/chunks/chunk-SPVLZUEK.js",
-      "sha256": "8cc561165fef06f8c522c52cca4e415a006e52ab7fdc474adff65d42a8959ab8",
-      "size": 11441,
       "text": false
     },
     {
@@ -5612,20 +5612,20 @@
       "text": false
     },
     {
-      "path": "public/app/chunks/composer-image-LTDXDHFV.js",
-      "sha256": "66f731fc01ea7e7b34a406a646e7ee50c96d77a3aa06e06e79ab11c54ebeb7f5",
+      "path": "public/app/chunks/composer-image-IAECGGLL.js",
+      "sha256": "70d14f7d11a29208e6f7bc0c9270ea8a523efedc69e3f85c2aa1d03cbd9f05de",
       "size": 452285,
       "text": false
     },
     {
-      "path": "public/app/chunks/composer-motion-XB3QBTB7.js",
-      "sha256": "903f67425c0103c6ff35b47d1254e5df189591db64253fa601e0232bcffc1551",
+      "path": "public/app/chunks/composer-motion-43G543FB.js",
+      "sha256": "f56ca68fb347703b227fbf879dc06db6317abf0c638571c1018c69565d318cf0",
       "size": 67122,
       "text": false
     },
     {
-      "path": "public/app/chunks/composer-music-CVAA5S2T.js",
-      "sha256": "34ecf23290410331a300abd3de57085b6ec3d7e8589d6cb81b78cdbb1d3a95e0",
+      "path": "public/app/chunks/composer-music-HRC4EWVB.js",
+      "sha256": "543b2ddd7460a1bd2fd3551a2affc1ff59afc96924a3b4fb0de08327c5cbf4f9",
       "size": 124250,
       "text": false
     },
@@ -5636,14 +5636,14 @@
       "text": false
     },
     {
-      "path": "public/app/chunks/composer-video-EAD7T7DP.js",
-      "sha256": "49d76a4a2f5ca32ae54e160bec927dfc88513f477d654c3ff2f7c8c7bcef6dea",
-      "size": 384960,
+      "path": "public/app/chunks/composer-video-3WYHKVOF.js",
+      "sha256": "a4be0f73033aa511b86a4f808fcc671cbf4c417162aa081ea1b2c21d17cb12b8",
+      "size": 396208,
       "text": false
     },
     {
-      "path": "public/app/chunks/composer-voice-52MOQG6Q.js",
-      "sha256": "ded0bdcc357af361f057a7906a019be68a9018b9166585ea38f3a14843f2902b",
+      "path": "public/app/chunks/composer-voice-6JOTHPIW.js",
+      "sha256": "fa0abb69b1e79a977f7986d47cb6428f627339c1e56bb263395d645142b1da64",
       "size": 148053,
       "text": false
     },
@@ -5763,8 +5763,8 @@
     },
     {
       "path": "public/app/manifest.json",
-      "sha256": "499514420c86fd3df28b6ac686a10a87958063d7df7386b4e7bd105272a273f8",
-      "size": 94096,
+      "sha256": "7f90ef405283f78cc58ed106322019d3c2c10105f01a528ff2c7f115e505afe1",
+      "size": 94885,
       "text": false
     },
     {
@@ -5853,8 +5853,8 @@
     },
     {
       "path": "public/app/styles-13.css",
-      "sha256": "e492340eca5ce8cf285b440d7af9ea29e24fee23f361e51e261d202e8c29ded9",
-      "size": 57445,
+      "sha256": "a8e12863031a81ce12e013fba7bf5475597078593a6149a330b62b3bfdb3c0be",
+      "size": 86573,
       "text": false
     },
     {
@@ -11324,6 +11324,12 @@
       "text": true
     },
     {
+      "path": "src/composer-video-settings-deck.js",
+      "sha256": "7f1fe8ef36207d2ac6b5e8f4dfe68717b031907f9c2e2970a853d89f78974e34",
+      "size": 6314,
+      "text": true
+    },
+    {
       "path": "src/composer-video-settings.js",
       "sha256": "3e435951a9b758916f8bd39eb934affbce2e98d2eabda02ed3fec6cb58fdd526",
       "size": 11088,
@@ -11379,8 +11385,8 @@
     },
     {
       "path": "src/composer-video.js",
-      "sha256": "64d36b358cddd2cdeab6ae6e4c6c0cadbbbc6dbc5b5fd340175e91e9a15cd1db",
-      "size": 227858,
+      "sha256": "c1684346d6b94323a9c9f48d1a7d9fa863adb6b90bd81b93c93302e24f9a6cc9",
+      "size": 228077,
       "text": true
     },
     {
@@ -11450,6 +11456,12 @@
       "text": true
     },
     {
+      "path": "src/create-settings-deck.css",
+      "sha256": "2a4db3bd869390df44e36079bceb0aa1441910af60431aaea96e6fbd9a912770",
+      "size": 10300,
+      "text": true
+    },
+    {
       "path": "src/create-stage-frame.css",
       "sha256": "e095d7d5ba25c03c96468cbcff0db6596e8c0b0978dc39bd85026429686ba44d",
       "size": 172620,
@@ -11457,8 +11469,8 @@
     },
     {
       "path": "src/create-stage-frame.js",
-      "sha256": "22dbc00ea3e03fd2929bde65fa9ac15d735909588da69ce6067b4644c8640f04",
-      "size": 6952,
+      "sha256": "057430a2596c55de0ebb55c9cb9d2f6976f976e591af50bd922080203c7fd555",
+      "size": 7127,
       "text": true
     },
     {
@@ -12536,6 +12548,12 @@
       "text": true
     },
     {
+      "path": "src/locales/settings-deck.js",
+      "sha256": "0e5e85d6e239593bb0b4ad3cc171a61ce9dc96d6b0e0c0ac14a8d0180c7e6e91",
+      "size": 1088,
+      "text": true
+    },
+    {
       "path": "src/locales/shell.js",
       "sha256": "52290c39386fe68fc371ecd77320604285a2a5a614eef60aacbabddf4a40a26a",
       "size": 19669,
@@ -12971,6 +12989,18 @@
       "path": "src/settings-ai-v3.css",
       "sha256": "c6c880361cfbe235a2e2307f3e03fda052fbf0ecaa0d2e53eae72078db0a698e",
       "size": 19710,
+      "text": true
+    },
+    {
+      "path": "src/settings-controls.css",
+      "sha256": "e49eb7ba0840d640302b6fa9b064945fd22c93f03b7251f78dfab7336dbaf156",
+      "size": 23172,
+      "text": true
+    },
+    {
+      "path": "src/settings-controls.js",
+      "sha256": "777d1c5224f0a30cee524abaa3094742268eb669163f253c7aba3b0ba1221785",
+      "size": 11798,
       "text": true
     },
     {

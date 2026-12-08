@@ -1,6 +1,7 @@
 // Shared stage-first frame for Create tabs.
 // The result owns the stage; a floating composer carries the recipe chips and
-// the request; every setting lives in one drawer that slides in from the right.
+// the request; every setting lives in one deck that rises out of the composer
+// (create-settings-deck.css).
 // Tabs keep their own forms and listeners: the frame only arranges them.
 
 const OPEN_KEY = 'awiw.create.stageFrame.drawer.v1';
@@ -82,7 +83,9 @@ export function createStageFrame({ kind, storage = globalThis.localStorage, sect
       if (!section && open) setOpen(false); else setOpen(true, section);
       return;
     }
-    if (event.target.closest?.('[data-sf-close]') && frame?.contains(event.target)) setOpen(false);
+    if (event.target.closest?.('[data-sf-close]') && frame?.contains(event.target)) { setOpen(false); return; }
+    // The dimmed page behind the open deck is the frame's own ::after layer.
+    if (open && event.target === frame) setOpen(false);
   }
   function mount(element) {
     unmount(); frame = element; if (!frame) return;
