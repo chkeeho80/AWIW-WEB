@@ -5157,7 +5157,7 @@
     },
     {
       "path": "public/app/app.js",
-      "sha256": "497fa5fafcd6f5548884245edace117c624f4618b2d56e1e8b072b778d3253e5",
+      "sha256": "fc6901eac0a2bac1076f69f77829820b4998881bca549a34ba2f04789e36ebed",
       "size": 964156,
       "text": false
     },
@@ -5618,9 +5618,9 @@
       "text": false
     },
     {
-      "path": "public/app/chunks/composer-motion-HC6NKIGS.js",
-      "sha256": "bcf70ad50e6a514042d9e1f12b044f4d62158e57de015b816ce742453982eff5",
-      "size": 70770,
+      "path": "public/app/chunks/composer-motion-5ACEK6EG.js",
+      "sha256": "c806b8ad31e0a2dab9090dd077333c2f19af33cc7ca733a851f0d5404cc31088",
+      "size": 70955,
       "text": false
     },
     {
@@ -5763,7 +5763,7 @@
     },
     {
       "path": "public/app/manifest.json",
-      "sha256": "a9462e8eb76277afd391e8459fa192c0cd9824bad89c6c4f06bc4b4c14a67e14",
+      "sha256": "cec0ed996e2638712fa381a056470850c57d60e2a549d6ed7df69867141711c3",
       "size": 95483,
       "text": false
     },
@@ -11085,8 +11085,8 @@
     },
     {
       "path": "src/composer-motion.js",
-      "sha256": "6e764336631b0958eb9a22533969d8638b037f4262ac43ebbf3be618136fa8d8",
-      "size": 90132,
+      "sha256": "9dbe7909c261777ceb11e2fb9533706cb2eac21565ce27842339ea71a4c90f18",
+      "size": 90537,
       "text": true
     },
     {
@@ -11487,8 +11487,8 @@
     },
     {
       "path": "src/create-stage-frame.css",
-      "sha256": "f9046c68f4e63b0fc4db6ad87f3cfcb12a884b12a88b4ff7638760961364f9aa",
-      "size": 173097,
+      "sha256": "9f51f3171ac743cbcf6974cd71fb63db665f7712114891dcc1f1199bdb2f9390",
+      "size": 173124,
       "text": true
     },
     {

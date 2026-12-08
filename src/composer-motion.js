@@ -129,6 +129,7 @@ export function createMotionComposer({ escapeHtml, icon = () => '', toast = () =
   const lang = () => getLocale?.() === 'ko' ? 'ko' : 'en';
   const tr = (key, values = {}) => String(WORDS[lang()][key] ?? WORDS.en[key] ?? key).replace(/\{(\w+)\}/g, (_, name) => values[name] ?? '');
   let motionDeck = null;
+  let wayMemory = {};
   let host = null, timer = null, catalogTimer = null, controller = null, lastHtml = {};
   const st = (key, values) => t(`createStage.${key}`, values);
   // Stage-first frame: the result owns the stage, the two inputs ride in the floating composer, settings slide in.
@@ -596,8 +597,12 @@ export function createMotionComposer({ escapeHtml, icon = () => '', toast = () =
       else if (seg === 'engine') {
         if (d.engine === value) return;
         // Each way has its own lengths; the music is kept by default when the person is swapped.
+        // Coming back to a way brings back its own length and options instead of a guess from the other way.
+        wayMemory[d.engine] = { seconds: d.seconds, sound: d.options.sound, frame: d.options.frame };
         d.engine = value === 'swap' ? 'swap' : 'scail';
-        if (d.engine === 'swap') { d.seconds = 8; d.options.sound = true; d.options.frame = false; }
+        const kept = wayMemory[d.engine];
+        if (kept) { d.seconds = kept.seconds; d.options.sound = kept.sound; d.options.frame = kept.frame; }
+        else if (d.engine === 'swap') { d.seconds = 8; d.options.sound = true; d.options.frame = false; }
         else { d.seconds = LENGTHS.reduce((best, value) => Math.abs(value - d.seconds) < Math.abs(best - d.seconds) ? value : best, LENGTHS[0]); d.options.sound = false; d.options.frame = true; }
         const duration = state.ref?.duration || 0, length = usedSeconds(d.seconds); if (duration && d.start + length > duration) d.start = Math.max(0, Math.round((duration - length) * 10) / 10);
       }
@@ -718,7 +723,7 @@ export function createMotionComposer({ escapeHtml, icon = () => '', toast = () =
       try { workSession.capture(); workSession.unmount(); } catch { /* Nothing to keep. */ }
       for (const picker of Object.values(assetPickers)) { try { picker.closeAssets({ restoreFocus: false }); picker.unmount(); } catch { /* Already closed. */ } }
       if (host) { for (const [name, fn] of [['click', onClick], ['change', onChange], ['input', onInput], ['keydown', onKey], ['pointerdown', onPointer], ['mouseover', onHover], ['mouseout', onLeave]]) host.removeEventListener(name, fn); host.innerHTML = ''; }
-      stageFrame.unmount(); motionDeck?.unmount(); motionDeck = null; host = null;
+      stageFrame.unmount(); motionDeck?.unmount(); motionDeck = null; wayMemory = {}; host = null;
     },
   };
 }
