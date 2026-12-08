@@ -28,8 +28,9 @@ export function createDial(options) {
   function snap(next) {
     const list = stops();
     if (list) return list.reduce((best, stop) => Math.abs(stop - next) < Math.abs(best - next) ? stop : best, list[0]);
-    const step = Number(o.step) || 1, base = Number.isFinite(o.min) ? o.min : 0;
-    return Number(clamp(base + Math.round((next - base) / step) * step, o.min, o.max).toFixed(decimals(step)));
+    // Round values (5.2, not 5.17 + 0.1): the grid starts at zero; the ends of the range stay reachable.
+    const step = Number(o.step) || 1;
+    return clamp(Number((Math.round(next / step) * step).toFixed(decimals(step))), o.min, o.max);
   }
   // Ruler offset: the needle sits in the middle, the track slides under it.
   function offsetFor(current) {
@@ -83,7 +84,8 @@ export function createDial(options) {
   function stepBy(direction, large) {
     const list = stops();
     if (list) { const at = list.indexOf(snap(value)); move(list[clamp(at + direction * (large ? 2 : 1), 0, list.length - 1)], true); return; }
-    move(value + direction * (Number(o.step) || 1) * (large ? 10 : 1), true);
+    const step = Number(o.step) || 1, count = large ? 10 : 1, at = value / step;
+    move((direction > 0 ? Math.floor(at + 1e-6) + count : Math.ceil(at - 1e-6) - count) * step, true);
   }
 
   root.addEventListener('pointerdown', event => {
@@ -211,7 +213,7 @@ export function createPick(options) {
   let o = { ...options };
   const root = document.createElement('label');
   root.className = 'sd-pick';
-  root.innerHTML = '<small class="sd-dial-label"></small><select></select>';
+  root.innerHTML = '<small class="sd-dial-label"></small><select data-choice-picker></select>';
   const select = root.querySelector('select');
   select.addEventListener('change', () => o.onPick?.(select.value));
   function paint() {
@@ -241,7 +243,9 @@ export function attachDeck(panel, { band, foot, paint, after = ':scope > .sf-dra
     if (foot && (foot.parentElement !== panel || panel.lastElementChild !== foot)) panel.append(foot);
   };
   const schedule = () => { if (!frame) frame = requestAnimationFrame(() => { frame = 0; place(); paint(); }); };
-  const own = node => band?.contains(node) || foot?.contains(node);
+  // The deck's own nodes, parts it adds inside the page ([data-sd-own]) and the app's dropdowns repaint
+  // themselves; none of that is the page changing its fields.
+  const own = node => { const element = node.nodeType === 1 ? node : node.parentElement; return Boolean(band?.contains(node) || foot?.contains(node) || element?.closest?.('[data-sd-own], .choice-picker')); };
   const observer = new MutationObserver(records => { if (records.some(record => !own(record.target) && record.target !== panel)) schedule(); });
   observer.observe(panel, { subtree: true, childList: true, attributes: true, attributeFilter: ['aria-pressed', 'disabled', 'readonly', 'min', 'max', 'value', 'checked'] });
   const onField = event => { if (!own(event.target)) schedule(); };
@@ -252,4 +256,151 @@ export function attachDeck(panel, { band, foot, paint, after = ':scope > .sf-dra
     paint: schedule,
     unmount() { observer.disconnect(); panel.removeEventListener('input', onField); panel.removeEventListener('change', onField); cancelAnimationFrame(frame); band?.remove(); foot?.remove(); },
   };
+}
+
+/** A row of tiles for a short list of choices (file format, newline handling): one press, no dropdown. */
+export function createSegment(options) {
+  let o = { ...options };
+  const root = document.createElement('div');
+  root.className = 'sd-segment';
+  root.innerHTML = '<small class="sd-dial-label"></small><div class="sd-segment-row" role="radiogroup"></div>';
+  const row = root.querySelector('.sd-segment-row');
+  row.addEventListener('click', event => {
+    const tile = event.target.closest('button[data-value]');
+    if (tile && !o.disabled && tile.dataset.value !== o.value) o.onChange?.(tile.dataset.value);
+  });
+  function paint() {
+    root.querySelector('small').textContent = o.label || '';
+    root.querySelector('small').hidden = !o.label;
+    row.setAttribute('aria-label', o.label || '');
+    const choices = o.choices || [];
+    const key = choices.map(choice => choice.value + '\u0001' + choice.label).join('\u0002');
+    if (row.dataset.key !== key) {
+      row.dataset.key = key;
+      row.innerHTML = choices.map(choice => `<button type="button" role="radio" data-value="${escapeText(choice.value)}">${escapeText(choice.label)}</button>`).join('');
+    }
+    for (const tile of row.children) {
+      const on = tile.dataset.value === o.value;
+      tile.classList.toggle('is-on', on);
+      tile.setAttribute('aria-checked', String(on));
+      tile.disabled = Boolean(o.disabled);
+    }
+  }
+  paint();
+  return { element: root, update(next = {}) { o = { ...o, ...next }; paint(); } };
+}
+
+/**
+ * A quiet line at the bottom of a deck ("Save  PNG · auto folder  ›") that opens its own panel right
+ * under it. open/onToggle let the page keep the state across its redraws.
+ */
+export function createFootLine({ label, isOpen, onToggle }) {
+  const root = document.createElement('div');
+  root.className = 'sd-foot-line';
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'sd-foot';
+  const panel = document.createElement('div');
+  panel.className = 'sd-foot-panel';
+  root.append(button, panel);
+  button.addEventListener('click', () => onToggle?.(!isOpen()));
+  return {
+    element: root,
+    panel,
+    paint(summary) {
+      const open = Boolean(isOpen());
+      button.innerHTML = `${escapeText(label)} <b>${escapeText(summary || '')}</b><span class="sd-foot-caret" aria-hidden="true"></span>`;
+      button.setAttribute('aria-expanded', String(open));
+      root.classList.toggle('is-open', open);
+      panel.hidden = !open;
+    },
+  };
+}
+
+/**
+ * The save panel every Create page shares: format tiles, the format's own number (compression or
+ * quality) as a dial, the workflow switch, and the folder as one line with browse and reset. It reads
+ * the page's own save section (renderComposerOutputSettings) and writes back into it.
+ */
+export function createSavePanel({ section, autoFolder = 'auto' }) {
+  const root = document.createElement('div');
+  root.className = 'sd-save';
+  const top = document.createElement('div');
+  top.className = 'sd-save-row';
+  const format = createSegment({ onChange: value => writeField(parts().format, value) });
+  const detail = createDial({ step: 1, pxPerStep: 10, format: value => String(value),
+    onInput: value => writeField(parts().detail, value, { commit: false }),
+    onCommit: value => writeField(parts().detail, value) });
+  const embed = createSwitchDial({ onChange: on => writeField(parts().embed, on) });
+  top.append(format.element, detail.element, embed.element);
+
+  const folder = document.createElement('div');
+  folder.className = 'sd-folder';
+  folder.innerHTML = '<small class="sd-dial-label"></small><div class="sd-folder-row"><span class="sd-folder-icon" aria-hidden="true"></span><input type="text" spellcheck="false"><button type="button" class="sd-folder-browse"></button><button type="button" class="sd-folder-reset"></button></div><code class="sd-folder-path"></code>';
+  const input = folder.querySelector('input'), browse = folder.querySelector('.sd-folder-browse'), reset = folder.querySelector('.sd-folder-reset');
+  input.addEventListener('change', () => writeField(parts().folder, input.value.trim()));
+  input.addEventListener('keydown', event => { if (event.key === 'Enter') { event.preventDefault(); input.blur(); } });
+  browse.addEventListener('click', () => parts().browse?.click());
+  reset.addEventListener('click', () => parts().reset?.click());
+  const notes = document.createElement('p');
+  notes.className = 'sd-save-notes';
+  root.append(top, folder, notes);
+
+  const text = node => node?.textContent?.trim() || '';
+  function parts() {
+    const s = section();
+    const formatBox = s?.querySelector('.composer-output-format');
+    const row = s?.querySelector('.composer-output-folder-row');
+    const buttons = row ? [...row.querySelectorAll('button')] : [];
+    return {
+      format: formatBox?.querySelector('select'),
+      detail: formatBox?.querySelector('input[type=number]'),
+      embed: s?.querySelector('.composer-output-extra input[type=checkbox]'),
+      folder: row?.querySelector('input'),
+      browse: buttons.find(button => /browse/.test(button.dataset.ciAction || button.dataset.cvAction || button.dataset.action || '')) || buttons[0],
+      reset: buttons.find(button => /reset/.test(button.dataset.ciAction || button.dataset.cvAction || button.dataset.action || '')) || buttons[1],
+      folderLabel: s?.querySelector('.composer-output-label label') || s?.querySelector('.composer-output-folder label'),
+      path: s?.querySelector('.composer-output-folder code'),
+      notes: s ? [...s.querySelectorAll('.composer-output-notes p:not([hidden])')] : [],
+    };
+  }
+  function paint() {
+    const p = parts();
+    root.hidden = !section();
+    if (!section()) return;
+    const select = p.format;
+    format.element.hidden = !select;
+    if (select) format.update({ label: text(select.closest('label')?.querySelector('span')), value: select.value, disabled: select.disabled, choices: [...select.options].filter(option => !option.hidden).map(option => ({ value: option.value, label: option.textContent.trim() })) });
+    detail.element.hidden = !p.detail;
+    if (p.detail) {
+      const field = p.detail;
+      detail.update({ label: text(field.closest('label')?.querySelector('span')), value: field.valueAsNumber, min: Number(field.min || 0), max: Number(field.max || 100), step: Number(field.step) || 1, pxPerStep: Number(field.max || 100) - Number(field.min || 0) > 20 ? 4 : 10, readonly: field.disabled });
+    }
+    embed.element.hidden = !p.embed;
+    if (p.embed) {
+      const label = text(p.embed.closest('label'));
+      embed.update({ label, on: p.embed.checked, disabled: p.embed.disabled, onText: '', offText: '' });
+    }
+    folder.hidden = !p.folder;
+    if (p.folder) {
+      folder.querySelector('small').textContent = text(p.folderLabel);
+      if (document.activeElement !== input) input.value = p.folder.value;
+      input.placeholder = p.folder.placeholder || autoFolder;
+      input.maxLength = p.folder.maxLength > 0 ? p.folder.maxLength : 180;
+      input.disabled = p.folder.disabled;
+      for (const [mine, theirs] of [[browse, p.browse], [reset, p.reset]]) {
+        mine.hidden = !theirs;
+        if (!theirs) continue;
+        mine.disabled = theirs.disabled;
+        mine.title = theirs.title || theirs.getAttribute('aria-label') || '';
+        mine.setAttribute('aria-label', mine.title);
+      }
+      const path = folder.querySelector('code');
+      path.textContent = text(p.path);
+      path.title = p.path?.title || path.textContent;
+    }
+    notes.textContent = p.notes.map(text).filter(Boolean).join(' ');
+    notes.hidden = !notes.textContent;
+  }
+  return { element: root, paint, summary() { const p = parts(); return [p.format?.selectedOptions?.[0]?.textContent?.trim(), p.folder?.value?.trim() || autoFolder].filter(Boolean).join(' · '); } };
 }

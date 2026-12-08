@@ -3,7 +3,8 @@
 // own form stays the source of truth: these controls write into its fields and repaint from them.
 import { t } from './i18n.js';
 import './locales/settings-deck.js';
-import { attachDeck, createDial, createPick, createShapeTiles, createSwitchDial, escapeText, writeField } from './settings-controls.js';
+import { enhanceChoicePickers } from './choice-picker.js';
+import { attachDeck, createDial, createFootLine, createPick, createSavePanel, createSegment, createShapeTiles, createSwitchDial, escapeText, writeField } from './settings-controls.js';
 
 const sd = (key, values) => t('settingsDeck.' + key, values);
 const trimNumber = value => String(Number(Number(value).toFixed(2)));
@@ -70,16 +71,34 @@ export function mountImageSettingsDeck(column) {
   hint.textContent = sd('dragHint');
   band.append(row, picks, hint);
 
-  const foot = document.createElement('button');
-  foot.type = 'button';
-  foot.className = 'sd-foot';
-  foot.addEventListener('click', () => { open.output = !open.output; paint(); });
+  // Bottom lines: save opens its own panel; the prompt-cleanup line is the page's own details, dressed the same.
+  const foot = document.createElement('div');
+  foot.className = 'sd-feet';
+  const saveLine = createFootLine({ label: sd('save'), isOpen: () => open.output, onToggle: next => { open.output = next; paint(); } });
+  const save = createSavePanel({ section: () => column.querySelector('.ci-output'), autoFolder: sd('autoFolder') });
+  saveLine.panel.append(save.element);
+  foot.append(saveLine.element);
+
+  const newlines = createSegment({ onChange: value => writeField(column.querySelector('[data-ci-cleanup-newlines]'), value) });
+  const tools = document.createElement('div');
+  tools.className = 'sd-prompt-tools';
+  tools.dataset.sdOwn = '';
+  const toolButton = action => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'sd-text-button';
+    button.dataset.sdProxy = action;
+    button.addEventListener('click', () => column.querySelector(`[data-ci-action="${action}"]`)?.click());
+    return button;
+  };
+  const cleanup = toolButton('cleanup'), undo = toolButton('undo-cleanup');
+  tools.append(newlines.element, cleanup, undo);
+  const pickers = enhanceChoicePickers(band);
 
   const range = (input, fallbackMin, fallbackMax) => ({ min: input.min === '' ? fallbackMin : Number(input.min), max: input.max === '' ? fallbackMax : Number(input.max) });
 
   function paint() {
     column.dataset.sdSizeOpen = String(open.size);
-    column.dataset.sdOutputOpen = String(open.output);
     const pressed = column.querySelector('[data-ci-action="size"][aria-pressed="true"]');
     shape.update({ value: pressed?.dataset.value || '' });
     const width = Number(field('width')?.value), height = Number(field('height')?.value);
@@ -103,10 +122,26 @@ export function mountImageSettingsDeck(column) {
     scheduler.update({});
     picks.hidden = sampler.element.hidden && scheduler.element.hidden;
 
-    const format = field('output.format')?.value, folder = field('output.subfolder')?.value?.trim();
-    foot.innerHTML = `${escapeText(sd('save'))} <b>${escapeText([format ? format.toUpperCase() : '', folder || sd('autoFolder')].filter(Boolean).join(' · '))}</b><span aria-hidden="true">${open.output ? '⌃' : '›'}</span>`;
-    foot.setAttribute('aria-expanded', String(open.output));
+    pickers.sync();
+    enhanceChoicePickers(column, { selector: '[data-ci-field="recipeId"]' }).sync();
+
+    save.paint();
+    saveLine.paint(save.summary());
+
+    const options = column.querySelector('[data-ci-prompt-options]'), newlineSelect = column.querySelector('[data-ci-cleanup-newlines]');
+    if (options && tools.parentElement !== options) options.append(tools);
+    newlines.element.hidden = !newlineSelect;
+    if (newlineSelect) newlines.update({ label: newlineSelect.closest('label')?.firstChild?.textContent?.trim() || '', value: newlineSelect.value, choices: [...newlineSelect.options].map(option => ({ value: option.value, label: option.textContent.trim() })) });
+    for (const button of [cleanup, undo]) {
+      const theirs = column.querySelector(`[data-ci-action="${button.dataset.sdProxy}"]`);
+      button.hidden = !theirs;
+      if (!theirs) continue;
+      const name = theirs.getAttribute('aria-label') || theirs.title || '';
+      if (button.textContent !== name) button.textContent = name;
+      button.disabled = theirs.disabled;
+    }
   }
 
-  return attachDeck(column, { band, foot, paint });
+  const deck = attachDeck(column, { band, foot, paint });
+  return { paint: deck.paint, unmount() { deck.unmount(); tools.remove(); pickers.destroy(); } };
 }

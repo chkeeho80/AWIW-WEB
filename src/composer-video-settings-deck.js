@@ -3,7 +3,7 @@
 // source of truth: these controls write into its fields, and repaint from them after every change.
 import { t } from './i18n.js';
 import './locales/settings-deck.js';
-import { attachDeck, createDial, createShapeTiles, createSwitchDial, escapeText, writeField } from './settings-controls.js';
+import { attachDeck, createDial, createFootLine, createSavePanel, createShapeTiles, createSwitchDial, escapeText, writeField } from './settings-controls.js';
 
 const sd = (key, values) => t('settingsDeck.' + key, values);
 const FPS_STOPS = [8, 12, 15, 16, 20, 24, 25, 30, 48, 50, 60];
@@ -45,10 +45,13 @@ export function mountVideoSettingsDeck(inspector) {
     label: sd('audio'), onText: sd('on'), offText: sd('off'),
     onChange: on => writeField(field('generateAudio'), on),
   });
-  const foot = document.createElement('button');
-  foot.type = 'button';
-  foot.className = 'sd-foot';
-  foot.addEventListener('click', () => { inspector.dataset.sdOutputOpen = inspector.dataset.sdOutputOpen === 'true' ? 'false' : 'true'; paint(); });
+  const foot = document.createElement('div');
+  foot.className = 'sd-feet';
+  let saveOpen = false;
+  const saveLine = createFootLine({ label: sd('save'), isOpen: () => saveOpen, onToggle: next => { saveOpen = next; paint(); } });
+  const save = createSavePanel({ section: () => inspector.querySelector('.cv-generation-output'), autoFolder: sd('autoFolder') });
+  saveLine.panel.append(save.element);
+  foot.append(saveLine.element);
 
   const sep = () => Object.assign(document.createElement('span'), { className: 'sd-sep' });
   const row = document.createElement('div');
@@ -82,10 +85,8 @@ export function mountVideoSettingsDeck(inspector) {
     audio.element.hidden = !sound;
     if (sound) audio.update({ on: sound.checked, disabled: sound.disabled, title: sound.closest('label')?.title || '' });
 
-    const format = field('output.format')?.value, folder = field('output.folder')?.value?.trim();
-    const outputOpen = inspector.dataset.sdOutputOpen === 'true';
-    foot.innerHTML = `${escapeText(sd('save'))} <b>${escapeText([format ? format.toUpperCase() : '', folder || sd('autoFolder')].filter(Boolean).join(' · '))}</b><span aria-hidden="true">${outputOpen ? '⌃' : '›'}</span>`;
-    foot.setAttribute('aria-expanded', String(outputOpen));
+    save.paint();
+    saveLine.paint(save.summary());
   }
 
   return attachDeck(inspector, { band, foot, paint });
