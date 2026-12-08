@@ -27,6 +27,7 @@ import { createResourceMonitor } from './resource-monitor.js';
 import { createComfyStatus } from './comfy-status.js';
 import { initializeMotionPreference, setMotionReduced, isMotionReduced } from './motion.js';
 import { bindCreateWashCarry } from './stage-motion.js';
+import { createRouteTransition, routeMotionKind } from './route-transition.js';
 import { createBrowserPreferences } from './browser-preferences.js';
 import { createNotifications } from './notifications.js';
 import { mountShellPresentation } from './shell-presentation.js';
@@ -185,7 +186,12 @@ const curate = createCivitaiCurate({icon,escapeHtml,toast,navigate,openContentRa
 const curateWorkspace = createLazyWorkspace({...lazyWorkspaceOptions,prepare:()=>prepareWorkspace('civitai-curate'),load:()=>curate,
   create:workspace=>({mount:target=>{target.innerHTML=workspace.render();workspace.mount(target);},unmount:()=>workspace.unmount()})});
 const contentRatings=createContentRatingControl({onChange:prefs=>{civitai.setContentRatings(prefs);curate.setContentRatings(prefs);updates.setContentRatings(prefs);studio.setContentRatings(prefs);}});
+const routeTransition=createRouteTransition();
+// A plain move to another page is one continuous change; opening an item or redrawing the same page is immediate.
 function applyAssetRoute(route,options={}){
+  routeTransition.run(route.target||options.force?'':routeMotionKind(mountedRoute,route.base),()=>applyAssetRouteNow(route,options));
+}
+function applyAssetRouteNow(route,options={}){
   const same=mountedRoute===route.base;
   const utilityQueryChanged=(route.base.startsWith('composer/')||route.base.startsWith('director/')||['activity/all','tasks/all','edit/video','edit/image'].includes(route.base))&&mountedUtilityQuery!==new URLSearchParams(location.hash.split('?')[1]||'').toString();
   const homeEntry=homeNavigationHash===location.hash;if(homeEntry)homeNavigationHash='';
