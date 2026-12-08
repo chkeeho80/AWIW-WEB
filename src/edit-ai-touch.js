@@ -74,7 +74,7 @@ export function bindEditAiTouch(host, { signal } = {}) {
       delete workspace.dataset.eaTight;
       const gap = () => setup.getBoundingClientRect().left - edge;
       const edge = Math.max(more.getBoundingClientRect().right, ...[...(cards?.querySelectorAll('.ie-method-card') || [])].filter(card => card.offsetWidth && !operations.includes(card)).map(card => card.getBoundingClientRect().right));
-      if (gap() < 28) { workspace.dataset.eaTight = '1'; if (gap() < 28) workspace.dataset.eaTight = '2'; }
+      if (gap() < 28) { workspace.dataset.eaTight = '1'; if (gap() < 28) workspace.dataset.eaTight = '2'; if (gap() < 28) workspace.dataset.eaTight = '3'; }
     }
     // an attached reference picture shows as a small print in front of its word
     const attached = host.querySelector('.ie-reference-attached'), word = all.find(card => card.dataset.value === 'reference-settings');
@@ -135,11 +135,20 @@ export function bindEditAiTouch(host, { signal } = {}) {
       if (line.dataset.summary !== summary) { line.dataset.summary = summary; line.textContent = summary; }
       over = 26;
     }
-    // while the picture is being looked at, or when asking could not start, one quiet line says so in the same place
-    const guide = host.querySelector('[data-ie-guidance]'), seeing = guide?.querySelector('.ie-guidance')?.dataset.ieGuidanceState;
-    const said = over ? '' : ['loading', 'analyzing'].includes(seeing) ? guide.querySelector('.ie-guidance-summary')?.textContent.trim() || '' : asked ? guide?.querySelector('.ie-guidance-error,.ie-guidance-note')?.textContent.trim() || '' : '';
-    if (note.textContent !== said) note.textContent = said;
-    if (said) over = 26;
+    // one line above the sentence is where the stage speaks
+    const guide = host.querySelector('[data-ie-guidance]'), seeing = guide?.querySelector('.ie-guidance')?.dataset.ieGuidanceState, resting = over > 0;
+    const busy = !resting && ['loading', 'analyzing'].includes(seeing) ? guide.querySelector('.ie-guidance-summary')?.textContent.trim() || '' : '';
+    const refusal = !resting && asked ? guide?.querySelector('.ie-guidance-error,.ie-guidance-note')?.textContent.trim() || '' : '';
+    const told = speak(busy, refusal), key = told && (told.text || told.acts.length) ? told.text + '|' + told.acts.map(act => act.label + (act.off ? '-' : '')).join('|') : '';
+    if ((note.dataset.key || '') !== key) {
+      note.dataset.key = key; note.replaceChildren();
+      if (key) {
+        if (told.text) { const text = make('span', 'ea-voice-text'); text.textContent = told.text; note.append(text); }
+        for (const act of told.acts) { const word = make('button', 'ea-voice-act'); word.type = 'button'; word.textContent = act.label; word.disabled = Boolean(act.off); word.addEventListener('click', act.run, { signal }); note.append(word); }
+      }
+    }
+    workspace.style.setProperty('--ea-voice-up', resting ? '26px' : '0px');
+    if (key) over += note.offsetHeight + 4;
     workspace.style.setProperty('--ea-extra', extra + 'px'); workspace.style.setProperty('--ea-over', over + 'px');
   }
   host.addEventListener('input', event => { if (event.target?.dataset?.ieField === 'scenePrompt') { lines(); words(); } }, { signal });
@@ -166,18 +175,31 @@ export function bindEditAiTouch(host, { signal } = {}) {
 
   // guided making: the kinds of guide are words, there is a way back, and the map can be laid over the picture
   function guides() {
-    const section = host.querySelector('.ie-selection-toolbar .ie-guide-section[data-ie-guide-kind="guided"]');
-    if (!stageOn()) { for (const added of host.querySelectorAll('.ea-back,.ea-guides')) added.remove(); return; }
-    if (!section || section.querySelector('.ea-back')) return;
-    const back = make('button', 'ea-back'); back.type = 'button'; back.textContent = say('Back to painting an area', '칠해서 고치기로 돌아가기');
-    back.addEventListener('click', () => host.querySelector('.ie-method-card[data-ie-action="operation"][data-value="' + lastOperation + '"]')?.click(), { signal });
-    section.prepend(back);
-    const select = section.querySelector('[data-ie-field="guideMode"]'); if (!select) return;
+    if (!stageOn()) {
+      for (const added of host.querySelectorAll('.ea-back,.ea-guides,.ea-guide-title')) added.remove();
+      const moved = host.querySelector('.ie-selection-toolbar .ie-guide-section[data-ie-guide-dialog]');
+      if (moved) host.querySelector('[data-ie-dialog="selection-guide"] .ie-dialog-body')?.append(moved);
+      return;
+    }
+    // the optional structure guide of a painted area lives in the column too, not in a window
+    const loose = host.querySelector('[data-ie-dialog="selection-guide"] .ie-guide-section'), door = host.querySelector('.ie-selection-toolbar .ie-selection-guide-button');
+    if (loose && door) door.after(loose);
+    const section = host.querySelector('.ie-selection-toolbar .ie-guide-section[data-ie-guide-kind]');
+    if (!section || section.querySelector('.ea-guides')) return;
+    if (section.dataset.ieGuideKind === 'guided') {
+      const back = make('button', 'ea-back'); back.type = 'button'; back.textContent = say('Back to painting an area', '칠해서 고치기로 돌아가기');
+      back.addEventListener('click', () => host.querySelector('.ie-method-card[data-ie-action="operation"][data-value="' + lastOperation + '"]')?.click(), { signal });
+      section.prepend(back);
+    } else {
+      const title = make('p', 'ea-guide-title'); title.textContent = door?.querySelector('span')?.textContent.trim() || say('Structure guide', '구조 가이드');
+      title.title = host.querySelector('[data-ie-dialog="selection-guide"] .ie-selection-guide-help')?.textContent.trim() || ''; section.prepend(title);
+    }
+    const select = section.querySelector('[data-ie-field="guideMode"],[data-ie-field="selectionGuide"]'); if (!select) return;
     const list = make('div', 'ea-guides'); list.setAttribute('role', 'group'); list.setAttribute('aria-label', select.closest('label')?.querySelector('span')?.textContent || '');
     for (const option of select.options) {
       const parts = option.textContent.split(' · '), word = make('button', 'ea-guide'); word.type = 'button';
       word.textContent = parts[0]; word.title = option.textContent; word.disabled = select.disabled;
-      word.setAttribute('aria-pressed', String(option.selected)); if (parts.length > 2) word.dataset.away = 'true';
+      word.setAttribute('aria-pressed', String(option.selected)); if (parts.length > 2 || (parts.length > 1 && parts.at(-1).trim().includes(' '))) word.dataset.away = 'true';
       word.addEventListener('click', () => { if (select.value === option.value) return; select.value = option.value; select.dispatchEvent(new win.Event('change', { bubbles: true })); }, { signal });
       list.append(word);
     }
@@ -216,37 +238,104 @@ export function bindEditAiTouch(host, { signal } = {}) {
     const told = box.querySelector('.ea-refine-say'), saying = shownArea ? status : '';
     if (told && told.textContent !== saying) told.textContent = saying;
   }
-  // the sheets: every number gets a thin line to drag, memory shows as two bars, and the long guidance waits behind one word
-  let memoryOpen = false;
-  function sheets() {
-    if (!stageOn()) { for (const added of host.querySelectorAll('.ea-line-range,.ea-mem-more')) added.remove(); return; }
-    for (const number of host.querySelectorAll('[data-ie-dialog="engine-settings"] label.field > input[type="number"][min][max]')) {
-      if (!(Number(number.max) > Number(number.min)) || Number(number.max) > 1000) continue;
-      let range = number.parentElement.querySelector('.ea-line-range');
-      if (!range) {
-        range = make('input', 'ea-line-range'); range.type = 'range'; range.min = number.min; range.max = number.max; range.step = number.step || '1'; range.tabIndex = -1; range.setAttribute('aria-hidden', 'true');
-        range.addEventListener('input', () => { number.value = range.value; number.dispatchEvent(new win.Event('input', { bubbles: true })); }, { signal });
-        number.addEventListener('input', () => { range.value = number.value; }, { signal });
-        number.before(range);
-      }
-      if (doc.activeElement !== range && range.value !== number.value) range.value = number.value;
-      if (range.disabled !== number.disabled) range.disabled = number.disabled;
+  // nothing opens a window here. The settings of the way of editing are words on the quiet line; what the stage
+  // has to say (help, the reference picture's ways in, a way of editing that is not ready, memory that is short)
+  // is said in one line above the sentence, with the words that act on it.
+  let voice = '';
+  const press = selector => () => { voice = ''; host.querySelector(selector)?.click(); win.setTimeout(refresh, 0); };
+  function speak(busy, refusal) {
+    if (busy) return { text: busy, acts: [] };
+    if (voice === 'help') {
+      const text = [...host.querySelectorAll('[data-ie-dialog="editing-help"] .ie-operation-help > p:not([data-ie-engine])')].map(line => line.textContent.trim()).filter(Boolean).join(' ');
+      if (text) return { text, acts: [] };
     }
-    const memory = host.querySelector('[data-ie-dialog="memory-settings"]'); if (!memory) return;
-    for (const row of memory.querySelectorAll('.ie-memory-readings > div')) {
-      const amounts = (row.querySelector('dd')?.textContent.match(/[\d.]+/g) || []).map(Number);
-      const used = amounts.length >= 2 && amounts[1] > 0 ? String(Math.round(Math.min(1, Math.max(0, 1 - amounts[0] / amounts[1])) * 100)) : '';
-      if (row.dataset.eaUsed !== used) { row.dataset.eaUsed = used; row.style.setProperty('--ea-used', (used || '0') + '%'); }
+    if (voice === 'guide') {
+      const text = [...host.querySelectorAll('[data-ie-dialog="guide-settings"] .ie-guide-help-content > p')].map(line => line.textContent.trim()).filter(Boolean).join(' ');
+      if (text) return { text, acts: [] };
     }
-    const guidance = memory.querySelector('.ie-memory-guidance');
-    if (guidance && !memory.querySelector('.ea-mem-more')) {
-      const word = make('button', 'ea-mem-more'); word.type = 'button'; word.textContent = say('How this is judged', '어떻게 판단하나요');
-      word.setAttribute('aria-expanded', String(memoryOpen)); guidance.dataset.eaOpen = String(memoryOpen);
-      word.addEventListener('click', () => { memoryOpen = !memoryOpen; word.setAttribute('aria-expanded', String(memoryOpen)); guidance.dataset.eaOpen = String(memoryOpen); }, { signal });
-      guidance.before(word);
+    if (voice === 'ref') {
+      const sheet = '[data-ie-dialog="reference-settings"] ', pick = host.querySelector(sheet + '[data-ie-action="reference-assets"]'), file = host.querySelector(sheet + '[data-ie-field="referenceFile"]');
+      const attached = host.querySelector('.ie-reference-attached'), out = host.querySelector('[data-ie-action="remove-reference"]');
+      if (pick || file) return { text: attached ? attached.textContent.trim() : host.querySelector(sheet + '.ie-reference-content > p')?.textContent.trim() || '', acts: [
+        { label: attached ? say('Another from assets', '자산에서 다른 것') : say('Choose from assets', '자산에서 고르기'), off: !pick || pick.disabled, run: press(sheet + '[data-ie-action="reference-assets"]') },
+        { label: say('From a file', '파일에서'), off: !file || file.disabled, run: press(sheet + '[data-ie-field="referenceFile"]') },
+        ...(out ? [{ label: say('Take it out', '빼기'), off: out.disabled, run: press('[data-ie-action="remove-reference"]') }] : []),
+      ] };
     }
+    if (refusal) return { text: refusal, acts: [] };
+    const engine = '[data-ie-dialog="engine-settings"] ', ready = host.querySelector('.ie-dock-setup .ie-model-readiness');
+    if (ready && ready.dataset.ready === 'false') {
+      const text = [...host.querySelectorAll(engine + ':is([data-ie-native-status],[data-ie-reference-status],[data-ie-flux3-status],[data-ie-moss-status],.ie-help)')].map(line => line.textContent.trim()).filter(Boolean).join(' ') || ready.title || ready.textContent.trim();
+      const acts = [...host.querySelectorAll(engine + '.ie-control-actions .button[data-ie-action]')].filter(button => button.dataset.ieAction !== 'reset-steps').map(button => ({ label: button.textContent.trim() || button.getAttribute('aria-label') || '', off: button.disabled, run: press(engine + '[data-ie-action="' + button.dataset.ieAction + '"]' + (button.dataset.value ? '[data-value="' + button.dataset.value + '"]' : '')) }));
+      return { text, acts: acts.filter(act => act.label && !act.off) };
+    }
+    const memory = host.querySelector('.ie-memory-compact'), sheet = '[data-ie-dialog="memory-settings"] ';
+    if (memory && ['caution', 'blocked'].includes(memory.dataset.status)) {
+      const lines = [host.querySelector(sheet + '[data-ie-memory-status]'), ...host.querySelectorAll(sheet + '.ie-memory-issues li')].map(line => line?.textContent.trim()).filter(Boolean);
+      const free = host.querySelector(sheet + '[data-ie-action="release-models"]');
+      return { text: [...new Set(lines)].join(' '), acts: [
+        ...(free && !free.disabled ? [{ label: free.textContent.trim(), run: press(sheet + '[data-ie-action="release-models"]') }] : []),
+        { label: say('Check again', '다시 확인'), run: press(sheet + '[data-ie-action="check-resources"]') },
+      ] };
+    }
+    const pinned = host.querySelector(engine + '[data-ie-action="moss-current-models"]');
+    if (pinned) return { text: pinned.previousElementSibling?.textContent.trim() || '', acts: [{ label: pinned.textContent.trim(), off: pinned.disabled, run: press(engine + '[data-ie-action="moss-current-models"]') }] };
+    return null;
   }
-  const refresh = () => { words(); guides(); refine(); sheets(); lines(); place(); grow(); };
+  host.addEventListener('click', event => {
+    if (!stageOn()) return;
+    const dot = event.target.closest?.('.ie-dock-setup .ie-model-readiness');
+    if (dot) { host.querySelector('[data-ie-dialog="engine-settings"] [data-ie-action="refresh"]')?.click(); return; }
+    const target = event.target.closest?.('[data-ie-action]'); if (!target || target.closest('dialog')) return;
+    const name = target.dataset.ieAction, value = target.dataset.value;
+    if (name === 'open-dialog' && value === 'reference-settings') voice = voice === 'ref' ? '' : 'ref';
+    else if (name === 'open-dialog' && value === 'editing-help') voice = voice === 'help' ? '' : 'help';
+    else if (name === 'open-dialog' && value === 'guide-settings') voice = voice === 'guide' ? '' : 'guide';
+    else if (name === 'memory-settings') host.querySelector('[data-ie-dialog="memory-settings"] [data-ie-action="check-resources"]')?.click();
+    else return;
+    event.stopPropagation(); event.preventDefault(); win.setTimeout(refresh, 0);
+  }, { signal, capture: true });
+  doc.addEventListener('pointerdown', event => {
+    if (!voice || note.contains(event.target) || event.target.closest?.('[data-value="reference-settings"],[data-value="editing-help"],[data-value="guide-settings"]')) return;
+    voice = ''; win.setTimeout(refresh, 0);
+  }, { signal, capture: true });
+  doc.addEventListener('keydown', event => { if (voice && event.key === 'Escape') { voice = ''; win.setTimeout(refresh, 0); } }, { signal });
+  const setting = field => host.querySelector('[data-ie-dialog="engine-settings"] [data-ie-field="' + field + '"]');
+  function settings() {
+    const dock = host.querySelector('.ie-dock-setup'), sheet = host.querySelector('[data-ie-dialog="engine-settings"]');
+    if (!stageOn()) { host.querySelector('.ea-set')?.remove(); return; }
+    if (!dock || !sheet) return;
+    const fields = [...sheet.querySelectorAll('input[data-ie-field]')].filter(field => field.type === 'number' || field.type === 'checkbox');
+    const reset = sheet.querySelector('[data-ie-action="reset-steps"]'), resettable = Boolean(reset && !reset.disabled);
+    const key = fields.map(field => field.dataset.ieField + (field.type === 'checkbox' ? field.checked : '') + field.disabled).join('|') + '|' + resettable;
+    let box = dock.querySelector('.ea-set');
+    if (!box) { box = make('div', 'ea-set'); const model = dock.querySelector('.ie-editing-model'); if (model) model.after(box); else dock.prepend(box); }
+    if (box.dataset.key !== key) {
+      box.dataset.key = key; box.replaceChildren();
+      for (const field of fields) {
+        const id = field.dataset.ieField, name = field.closest('label')?.textContent.trim() || '';
+        if (field.type === 'checkbox') {
+          const word = make('button', 'ea-set-word'); word.type = 'button'; word.title = name; word.disabled = field.disabled; word.setAttribute('aria-pressed', String(field.checked));
+          word.textContent = id === 'seedRandom' ? (field.checked ? say('new seed', '새 시드') : say('fixed seed', '고정 시드')) : name;
+          word.addEventListener('click', () => setting(id)?.click(), { signal }); box.append(word); continue;
+        }
+        const label = make('label', 'ea-set-num'), input = make('input', ''); label.title = name; input.type = 'number'; input.dataset.eaField = id; input.setAttribute('aria-label', name);
+        for (const limit of ['min', 'max', 'step']) if (field.getAttribute(limit) !== null) input.setAttribute(limit, field.getAttribute(limit));
+        input.disabled = field.disabled;
+        input.addEventListener('change', () => { const target = setting(id); if (!target) return; target.value = input.value; target.dispatchEvent(new win.Event('input', { bubbles: true })); }, { signal });
+        input.addEventListener('input', () => { input.style.width = Math.max(1, input.value.length) + .6 + 'ch'; }, { signal });
+        input.addEventListener('keydown', event => { if (event.key === 'Enter') input.blur(); }, { signal });
+        const lead = id === 'steps' || id === 'seed' ? '' : id === 'controlStrength' ? say('strength', '강도') : name, unit = id === 'steps' ? say('steps', '스텝') : '';
+        if (lead) { const before = make('span', ''); before.textContent = lead; label.append(before); }
+        label.append(input);
+        if (unit) { const after = make('span', ''); after.textContent = unit; label.append(after); }
+        box.append(label);
+      }
+      if (resettable) { const word = make('button', 'ea-set-word'); word.type = 'button'; word.dataset.eaRole = 'reset'; word.textContent = say('default', '기본값'); word.title = reset.textContent.trim(); word.addEventListener('click', () => sheet.isConnected ? host.querySelector('[data-ie-dialog="engine-settings"] [data-ie-action="reset-steps"]')?.click() : null, { signal }); box.append(word); }
+    }
+    for (const input of box.querySelectorAll('input')) { const field = setting(input.dataset.eaField); if (!field || doc.activeElement === input) continue; if (input.value !== field.value) input.value = field.value; input.style.width = Math.max(1, input.value.length) + .6 + 'ch'; }
+  }
+  const refresh = () => { words(); guides(); refine(); settings(); lines(); place(); grow(); };
 
   // the brush is a ring of its real size; the wheel changes that size
   function ring(event) {
