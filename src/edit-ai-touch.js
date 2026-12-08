@@ -33,11 +33,12 @@ export function bindEditAiTouch(host, { signal } = {}) {
     const frame = layout.getBoundingClientRect(), picture = stage.getBoundingClientRect(), panel = host.querySelector('.ie-canvas-panel').getBoundingClientRect();
     const left = Math.min(picture.right - frame.left + 44, frame.width - 36 - 254);
     workspace.style.setProperty('--ea-words-l', Math.round(left) + 'px');
+    workspace.style.setProperty('--ea-sheet-l', Math.round(Math.min(frame.left + left, win.innerWidth - 24 - 420)) + 'px');
     workspace.style.setProperty('--ea-pic-t', Math.max(0, Math.round(picture.top - panel.top)) + 'px');
     workspace.style.setProperty('--ea-pic-b', Math.max(0, Math.round(panel.bottom - picture.bottom)) + 'px');
     const cards = host.querySelector('.ie-method-cards');
-    const operations = [...(cards?.querySelectorAll('[data-ie-action="operation"]') || [])];
-    const extras = [...(cards?.querySelectorAll('.ie-method-card:not([data-ie-action="operation"])') || [])];
+    const all = [...(cards?.querySelectorAll('.ie-method-card') || [])];
+    const operations = all.filter(card => win.getComputedStyle(card).order === '0'), extras = all.filter(card => !operations.includes(card));
     if (cards && operations.length) {
       const last = operations.at(-1);
       workspace.style.setProperty('--ea-ops-w', Math.round(last.offsetLeft + last.offsetWidth + 18) + 'px');
@@ -47,15 +48,26 @@ export function bindEditAiTouch(host, { signal } = {}) {
         light.style.opacity = '1'; light.style.left = Math.round(box.left - frame.left) + 'px'; light.style.width = Math.round(box.width) + 'px'; light.style.top = Math.round(box.bottom - frame.top - 3) + 'px';
       } else light.style.opacity = '0';
     }
-    if (extras.length) { const last = extras.at(-1); workspace.style.setProperty('--ea-extras-w', Math.round(last.offsetLeft + last.offsetWidth) + 'px'); }
+    const shown = extras.filter(card => card.offsetWidth), last = shown.at(-1);
+    workspace.style.setProperty('--ea-extras-w', (last ? Math.round(last.offsetLeft + last.offsetWidth) : -16) + 'px');
+    // an attached reference picture shows as a small print in front of its word
+    const attached = host.querySelector('.ie-reference-attached'), word = all.find(card => card.dataset.value === 'reference-settings');
+    if (attached && word) {
+      workspace.dataset.eaRef = 'true';
+      const box = word.getBoundingClientRect();
+      if (box.width) { workspace.style.setProperty('--ea-ref-l', Math.round(box.left - frame.left) + 'px'); workspace.style.setProperty('--ea-ref-t', Math.round(box.top - frame.top + (box.height - 20) / 2) + 'px'); }
+    } else delete workspace.dataset.eaRef;
   }
 
   // the sentence begins with where: "the painted place" / "the whole picture" / (nothing chosen yet)
   function words() {
     const state = host.querySelector('[data-ie-mask-state]')?.dataset.ieMaskState || 'none', empty = state === 'none', whole = state === 'whole';
-    const text = empty ? say('The painted place:', '칠한 곳을') : whole ? say('The whole picture:', '그림 전체를') : say('The painted place:', '칠한 곳을');
+    const mode = host.querySelector('[data-ie-moss-scope]') ? 'moss' : host.querySelector('.ie-selection-toolbar [data-ie-guide-kind="guided"]') ? 'guided' : 'mask';
+    workspace.dataset.eaMode = mode;
+    const text = mode === 'moss' ? say('The whole picture:', '그림 전체를') : mode === 'guided' ? say('Following this picture’s structure:', '이 그림의 구도를 따라') : empty ? say('The painted place:', '칠한 곳을') : whole ? say('The whole picture:', '그림 전체를') : say('The painted place:', '칠한 곳을');
+    const lit = mode !== 'mask' || !empty;
     workspace.style.setProperty('--ea-where', JSON.stringify(text));
-    if (empty) delete workspace.dataset.eaHas; else workspace.dataset.eaHas = 'true';
+    if (lit) workspace.dataset.eaHas = 'true'; else delete workspace.dataset.eaHas;
     const scene = host.querySelector('[data-ie-field="scenePrompt"]');
     if (scene?.value.trim()) more.dataset.filled = 'true'; else delete more.dataset.filled;
     const url = image?.getAttribute('src');
