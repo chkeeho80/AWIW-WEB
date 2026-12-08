@@ -128,7 +128,9 @@
 :root[data-ui=studio][data-ui-viewport=wide] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .ci-sheet-model::before { content:''; flex:none; width:7px; height:7px; border-radius:50%; background:#ffb86b; }
 :root[data-ui=studio][data-ui-viewport=wide] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .ci-sheet-model[data-ready=true]::before { background:#7cc7ff; box-shadow:0 0 8px #7cc7ff; }
 :root[data-ui=studio][data-ui-viewport=wide] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .ci-sheet-ratio { position:absolute; left:calc(100% + 18px); top:50%; transform:translateY(-50%); color:var(--faint); font-size:10.5px; font-weight:600; letter-spacing:.12em; white-space:nowrap; }
-:root[data-ui=studio][data-ui-viewport=wide] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .ci-sheet-ideas { display:flex; flex-wrap:wrap; justify-content:center; gap:8px; }
+:root[data-ui=studio][data-ui-viewport=wide] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .ci-sheet-ideas { display:flex; flex-wrap:wrap; justify-content:center; gap:8px; transition:opacity .3s,visibility .3s; }
+/* The ideas are for an empty sentence: once something is written they step back instead of replacing it. */
+:root[data-ui=studio][data-ui-viewport=wide] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create]:has([data-sf-composer] textarea:not(:placeholder-shown)) .ci-sheet-ideas { opacity:0; visibility:hidden; }
 :root[data-ui=studio][data-ui-viewport=wide] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .ci-sheet-ideas > button { height:32px; padding:0 14px; border:1px solid color-mix(in srgb,var(--ink) 10%,transparent); border-radius:16px; background:color-mix(in srgb,var(--ink) 3%,transparent); color:var(--muted); font-size:12.5px; cursor:pointer; transition:color .2s,border-color .2s,transform .3s var(--sf-ease); }
 :root[data-ui=studio][data-ui-viewport=wide] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .ci-sheet-ideas > button:is(:hover,:focus-visible) { color:var(--ink); border-color:color-mix(in srgb,var(--ink) 24%,transparent); transform:translateY(-1px); }
 @keyframes ci-sheet-in { from { opacity:0; transform:translateY(26px) rotate(-3deg) scale(.96); } }
@@ -995,7 +997,7 @@
 
 /* peeking at a take from another work */
 .cvoice-workspace .cvoice-peek { flex:1; display:flex; flex-direction:column; gap:8px; min-width:0; min-height:0; }
-.cvoice-workspace .cvoice-peek-bar { align-self:center; display:flex; align-items:center; gap:10px; padding:6px 6px 6px 16px; border:1px solid color-mix(in srgb,var(--ink) 9%,transparent); border-radius:14px; background:color-mix(in srgb,var(--surface-2) 84%,transparent); backdrop-filter:blur(20px); animation:cvoice-rise .4s cubic-bezier(.2,.8,.2,1); }
+.cvoice-workspace .cvoice-peek-bar { align-self:center; margin-top:48px; /* stands under the mode tabs that float at the top centre */ display:flex; align-items:center; gap:10px; padding:6px 6px 6px 16px; border:1px solid color-mix(in srgb,var(--ink) 9%,transparent); border-radius:14px; background:color-mix(in srgb,var(--surface-2) 84%,transparent); backdrop-filter:blur(20px); animation:cvoice-rise .4s cubic-bezier(.2,.8,.2,1); }
 .cvoice-workspace .cvoice-peek-bar span { margin-right:6px; color:var(--muted); font-size:13px; }
 .cvoice-workspace .cvoice-hero-main { position:relative; }
 :root[data-ui=studio][data-ui-viewport=wide] #main .cvoice-workspace[data-writing-layout=v2][data-voice-mode=tts] .cvoice-output > .cvoice-history-card.cvoice-panel:has(.cvoice-history:empty) { border-right-color:transparent; background:none; backdrop-filter:none; }

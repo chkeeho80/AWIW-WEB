@@ -49,6 +49,9 @@ const mcpOperationApprovals = mountMcpOperationApprovals();
 const $ = (selector) => document.querySelector(selector);
 const escapeHtml = (value = '') => String(value).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const notifications = createNotifications({host:$('#toast'),getBottomOffset:()=>{
+  // A Create page's composer floats above the window's bottom edge: stand clear of the whole composer.
+  const dock = document.querySelector('[data-sf-composer]');
+  if (dock?.offsetHeight) return Math.max(16, window.innerHeight - dock.getBoundingClientRect().top + 12);
   const footer = document.querySelector('.composer-execution, .settings-form-actions, .activity-tools');
   const bounds = footer?.getBoundingClientRect();
   return bounds?.height && bounds.bottom >= window.innerHeight - 1 ? window.innerHeight - bounds.top + 12 : 16;

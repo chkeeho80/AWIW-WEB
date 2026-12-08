@@ -112,14 +112,17 @@ body[data-workspace=home] .global-task-status{display:none}
 .hc-front.is-up{top:13%}
 .hc-front.is-up h1{opacity:0;height:0;margin-top:calc(-22px*var(--hc-unit));overflow:hidden}
 .hc-input{width:100%;border:0;outline:0;background:none;color:#f2f2f0;text-align:center;font:inherit;font-size:calc(24px*var(--hc-unit));line-height:1.4;padding:6px 0;caret-color:var(--hc-lime)}
-.hc-input::placeholder{color:#5f5f67}
+.hc-input::placeholder{color:#7c7c85}
+/* The app-wide field rules (13px, focus ring) are for forms; this is the one sentence in the middle of the sky. */
+:root[data-ui] .hc input.hc-input.hc-input.hc-input{font-size:calc(24px*var(--hc-unit));border-radius:0}
+:root[data-ui] .hc input.hc-input.hc-input.hc-input:focus-visible{outline:0}
 .hc-said{font-size:calc(17px*var(--hc-unit));color:#a6a6ad;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.hc-words{display:flex;gap:14px;justify-content:center;flex-wrap:wrap;font-size:calc(14px*var(--hc-unit));color:#5f5f67}
+.hc-words{display:flex;gap:14px;justify-content:center;flex-wrap:wrap;font-size:calc(14px*var(--hc-unit));color:#9a9aa2}
 .hc-words button{border:0;background:none;padding:2px 0;color:inherit;font:inherit;cursor:pointer;transition:color .4s,text-shadow .4s}
 .hc-words button:hover:not(:disabled){color:#c9c9cf}
 .hc-words button.is-on{color:var(--hc-lime);text-shadow:0 0 18px rgba(212,242,90,.45)}
-.hc-words button:disabled{color:#34343b;cursor:default}
-.hc-words i{font-style:normal;color:#2e2e34}
+.hc-words button:disabled{color:#5a5a62;cursor:default}
+.hc-words i{font-style:normal;color:#45454d}
 .hc-status{position:absolute;left:50%;bottom:calc(64px*var(--hc-unit));transform:translateX(-50%);z-index:7;display:flex;align-items:center;gap:18px;flex-wrap:wrap;justify-content:center;max-width:80%;font-size:calc(14px*var(--hc-unit));color:#a6a6ad;text-align:center}
 .hc-status[hidden]{display:none}
 .hc-status button,.hc-links button{border:0;border-bottom:1px solid #44444b;background:none;padding:2px 0;color:#a6a6ad;font:inherit;cursor:pointer}
