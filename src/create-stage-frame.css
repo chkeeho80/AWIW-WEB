@@ -1420,8 +1420,6 @@
 :root[data-ui=studio][data-ui-viewport=wide] #main .ci-workspace[data-image-workspace=create] .ci-v2-dock[data-sf-composer]:not(#a):not(#b) > footer.creation-dock[data-active=true] .creation-dock-status { flex:1; max-width:none; margin:0; padding-left:16px; justify-content:flex-start; }
 /* While the materials shelf is open only the stage steps back; the list of other works keeps its place and size, and ends above the shelf. */
 :root[data-ui=studio][data-ui-viewport=wide] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create][data-cim-open] .ci-run-list { bottom:auto; height:calc(var(--cim-room,400px) + 24px); padding-bottom:28px; }
-/* The shelf head without rules: the chosen group reads in its category colour, and the find field shows its line only while it is in use. */
-:root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .cim-groups button[aria-pressed=true] { color:var(--cat); font-weight:600; box-shadow:none; }
-:root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .cim-find { border-bottom-color:transparent; text-align:right; }
-:root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .cim-find:is(:focus,:not(:placeholder-shown)) { border-bottom-color:var(--cat); text-align:left; }
-:root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .cim-find:hover::placeholder { color:var(--ink); }
+/* The shelf head: lines stay straight. The find field is a plain line with no rounded ends (the app's input rounding bent it into a bowl). */
+:root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .cim-groups button { border-radius:0; }
+:root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .cim-find { border-radius:0 !important; border-top:0 !important; border-left:0 !important; border-right:0 !important; }
