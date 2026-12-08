@@ -92,7 +92,7 @@
 
 /* Cards in columns: whatever each page has, laid out side by side. */
 :root[data-ui=studio][data-ui-viewport=wide] body[data-workspace=composer] #main [data-sf-drawer] :is(
-  [data-ci-column=settings] .ci-column-body > div:last-child, .cv-inspector-fields, .cmo-sidein, .cvoice-setup-card > .cvoice-panel-body) {
+  [data-ci-column=settings] .ci-column-body > [data-ci-form], .cv-inspector-fields, .cmo-sidein, .cvoice-setup-card > .cvoice-panel-body) {
   display:block; columns:3 260px; column-gap:12px;
 }
 /* Music's deck is its own scroller, where columns would also have to hold the sticky head: a grid instead. */

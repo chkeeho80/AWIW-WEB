@@ -3,7 +3,7 @@
 // source of truth: these controls write into its fields, and repaint from them after every change.
 import { t } from './i18n.js';
 import './locales/settings-deck.js';
-import { createDial, createShapeTiles, createSwitchDial, escapeText, writeField } from './settings-controls.js';
+import { attachDeck, createDial, createShapeTiles, createSwitchDial, escapeText, writeField } from './settings-controls.js';
 
 const sd = (key, values) => t('settingsDeck.' + key, values);
 const FPS_STOPS = [8, 12, 15, 16, 20, 24, 25, 30, 48, 50, 60];
@@ -88,21 +88,5 @@ export function mountVideoSettingsDeck(inspector) {
     foot.setAttribute('aria-expanded', String(outputOpen));
   }
 
-  // The form repaints its fields (model changes, rounding); follow it, but never react to this band itself.
-  let frame = 0;
-  const schedule = () => { if (!frame) frame = requestAnimationFrame(() => { frame = 0; place(); paint(); }); };
-  function place() {
-    const head = inspector.querySelector(':scope > .sf-drawer-head');
-    if (band.parentElement !== inspector) (head ? head.after(band) : inspector.prepend(band));
-    if (foot.parentElement !== inspector) inspector.append(foot); else if (inspector.lastElementChild !== foot) inspector.append(foot);
-  }
-  const observer = new MutationObserver(records => { if (records.some(record => !band.contains(record.target) && !foot.contains(record.target) && record.target !== inspector)) schedule(); });
-  observer.observe(inspector, { subtree: true, childList: true, attributes: true, attributeFilter: ['aria-pressed', 'disabled', 'readonly', 'min', 'max', 'value', 'checked'] });
-  inspector.addEventListener('input', schedule);
-  inspector.addEventListener('change', schedule);
-  place(); paint();
-  return {
-    paint: schedule,
-    unmount() { observer.disconnect(); inspector.removeEventListener('input', schedule); inspector.removeEventListener('change', schedule); cancelAnimationFrame(frame); band.remove(); foot.remove(); },
-  };
+  return attachDeck(inspector, { band, foot, paint });
 }

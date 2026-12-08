@@ -202,3 +202,54 @@ export function writeField(field, value, { commit = true } = {}) {
   field.dispatchEvent(new Event('input', { bubbles: true }));
   if (commit) field.dispatchEvent(new Event('change', { bubbles: true }));
 }
+
+/**
+ * A small value with a caret that picks from one of the page's own <select>s: it copies that select's
+ * options on every paint and writes the choice back into it.
+ */
+export function createPick(options) {
+  let o = { ...options };
+  const root = document.createElement('label');
+  root.className = 'sd-pick';
+  root.innerHTML = '<small class="sd-dial-label"></small><select></select>';
+  const select = root.querySelector('select');
+  select.addEventListener('change', () => o.onPick?.(select.value));
+  function paint() {
+    root.querySelector('small').textContent = o.label || '';
+    const source = o.source?.();
+    root.hidden = !source;
+    if (!source) return;
+    const key = [...source.options].map(option => option.value + '\u0001' + option.textContent).join('\u0002');
+    if (select.dataset.key !== key) { select.dataset.key = key; select.innerHTML = [...source.options].map(option => `<option value="${escapeText(option.value)}">${escapeText(option.textContent)}</option>`).join(''); }
+    select.value = source.value;
+    select.disabled = source.disabled;
+    select.title = source.value;
+  }
+  paint();
+  return { element: root, update(next = {}) { o = { ...o, ...next }; paint(); } };
+}
+
+/**
+ * Keeps a deck's band (after the drawer head) and foot line (at the end) inside a settings panel and
+ * repaints them whenever the page changes its own fields — but never in reaction to the band itself.
+ */
+export function attachDeck(panel, { band, foot, paint, after = ':scope > .sf-drawer-head' }) {
+  let frame = 0;
+  const place = () => {
+    const head = panel.querySelector(after);
+    if (band && band.parentElement !== panel) (head ? head.after(band) : panel.prepend(band));
+    if (foot && (foot.parentElement !== panel || panel.lastElementChild !== foot)) panel.append(foot);
+  };
+  const schedule = () => { if (!frame) frame = requestAnimationFrame(() => { frame = 0; place(); paint(); }); };
+  const own = node => band?.contains(node) || foot?.contains(node);
+  const observer = new MutationObserver(records => { if (records.some(record => !own(record.target) && record.target !== panel)) schedule(); });
+  observer.observe(panel, { subtree: true, childList: true, attributes: true, attributeFilter: ['aria-pressed', 'disabled', 'readonly', 'min', 'max', 'value', 'checked'] });
+  const onField = event => { if (!own(event.target)) schedule(); };
+  panel.addEventListener('input', onField);
+  panel.addEventListener('change', onField);
+  place(); paint();
+  return {
+    paint: schedule,
+    unmount() { observer.disconnect(); panel.removeEventListener('input', onField); panel.removeEventListener('change', onField); cancelAnimationFrame(frame); band?.remove(); foot?.remove(); },
+  };
+}
