@@ -130,6 +130,9 @@ export function mountCharacterRoom(host, { build } = {}) {
     walk(event.deltaY < 0 ? 1 : -1);
   };
   room.addEventListener('wheel', wheel, { passive: false });
+  // The name on the wall follows the name being typed in the dock.
+  const wall = room.querySelector('.cr-name'), named = event => { if (wall && event.target?.matches?.('[data-cs-name]')) wall.textContent = event.target.value.trim(); };
+  host.addEventListener('input', named);
   let from = null;
   body.addEventListener('pointerdown', event => { if (event.button === 0) from = event.clientX; });
   body.addEventListener('pointerup', event => { const dx = from === null ? 0 : event.clientX - from; from = null; if (Math.abs(dx) > 40) setTimeout(turn, 0); });
@@ -146,7 +149,7 @@ export function mountCharacterRoom(host, { build } = {}) {
     play.addEventListener('click', () => { if (audio.paused) { audio.currentTime = 0; audio.play().catch(() => {}); } else audio.pause(); });
     if (came && now.at === '2' && now.side === 'front') audio.play().catch(() => {});
   }
-  return () => { scene.stop(); audio?.pause(); room.removeEventListener('wheel', wheel); };
+  return () => { scene.stop(); audio?.pause(); room.removeEventListener('wheel', wheel); host.removeEventListener('input', named); };
 }
 
 /**
