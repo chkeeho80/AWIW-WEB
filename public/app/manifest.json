@@ -1,7 +1,7 @@
 {
   "version": 1,
   "esbuildVersion": "0.28.2",
-  "sourceIndexSha256": "05fe92c6e50776246b17acfb88d6f0d324d4443c0c9ab513b9b6b755c27d6d23",
+  "sourceIndexSha256": "0cae8cddb972e55be1143e31726e57c7c4ed37c2080862f833511cd94476d76c",
   "sources": [
     {
       "path": "package-lock.json",
@@ -85,7 +85,7 @@
     },
     {
       "path": "src/app.js",
-      "sha256": "70f25db0150794e8f1c7395369efe1cb435c398685588e4bc85d66c42940f774"
+      "sha256": "c0c794c5f703590efe89171f023d17c70085e3c186e7f2bff2903728218e1583"
     },
     {
       "path": "src/asset-activity.js",
@@ -216,6 +216,10 @@
       "sha256": "5735f92cea11f821d51e938efdd6f03840228b9b4029fc5d9968cf515a6c4c42"
     },
     {
+      "path": "src/character-room.js",
+      "sha256": "06c3e2abee2e8b1f3bdc33eb7c64b372852c69d93167f0516409a7d9c6fda49d"
+    },
+    {
       "path": "src/character-stage-scene.js",
       "sha256": "9857f53f787d4d17e98b901ded5b148780043c51b5dfd2741c324e36c7dcca2c"
     },
@@ -245,7 +249,7 @@
     },
     {
       "path": "src/character-studio.js",
-      "sha256": "efdf8d81f699ee197b9202db336f672331e74cbf30b83303f2b4faea68dd73b1"
+      "sha256": "d41f27c0b916635c88e44c412068a2569d2ee85a984457a40741124caaa42405"
     },
     {
       "path": "src/choice-picker.css",
@@ -1979,8 +1983,8 @@
   "outputs": [
     {
       "path": "public/app/app.js",
-      "size": 965467,
-      "sha256": "d3cd2ab0c093469d5d1d8e68614eb260a2803ec788371479b7e2fb8c0f7db6fb"
+      "size": 965493,
+      "sha256": "55a6ae2e12cc71c835b20752d7b503590d89f2f0899d6273fc9e251280dda59d"
     },
     {
       "path": "public/app/chunks/activity-TCCVG45S.js",
@@ -2023,9 +2027,9 @@
       "sha256": "07099fac08fb8cca41eabb555681ad61fe337242f56b9cf6074775429068e9de"
     },
     {
-      "path": "public/app/chunks/character-studio-QO7WZBCZ.js",
-      "size": 176881,
-      "sha256": "1d53c8a5e5e2612118aeb5878aedf1af6d95cb57a4ca137f9ded170013e40e6f"
+      "path": "public/app/chunks/character-studio-HTVKNOWW.js",
+      "size": 181195,
+      "sha256": "c077e40b811e96fa271f9f8d1f57b85c642bcb35654947e9e04268ec6c27e6c6"
     },
     {
       "path": "public/app/chunks/chunk-2CIVPBIN.js",
@@ -2770,7 +2774,7 @@
     "/src/blender-houses.js": "/public/app/chunks/blender-houses-RWXT3OYR.js",
     "/src/character-assets.js": "/public/app/chunks/character-assets-ZJ4ZJOTL.js",
     "/src/character-edit-session.js": "/public/app/chunks/character-edit-session-63F6VJSE.js",
-    "/src/character-studio.js": "/public/app/chunks/character-studio-QO7WZBCZ.js",
+    "/src/character-studio.js": "/public/app/chunks/character-studio-HTVKNOWW.js",
     "/src/civitai-studio.js": "/public/app/chunks/civitai-studio-QKQSQSFY.js",
     "/src/comfy-node-guide.js": "/public/app/chunks/comfy-node-guide-QBQ72G6X.js",
     "/src/comfy.js": "/public/app/chunks/comfy-R3D64VMT.js",

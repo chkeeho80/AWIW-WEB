@@ -8,6 +8,7 @@ import { originOfJob } from './gallery-origins.mjs';
 import { normalizeWorkflow, resultFiles, RESULT_FILES_VERSION } from './comfy-workflows.mjs';
 import { createComfyTransport, validateComfyUrl, isComfyPromptRejection } from './comfy-transport.mjs';
 import { createComfyImageHdr } from './comfy-image-hdr.mjs';
+import { createComfyImageCutout } from './comfy-image-cutout.mjs';
 import { createComfyMotion } from './comfy-motion.mjs';
 import { createComposerModelPurposeFilter } from './composer-model-purpose-filter.mjs';
 import { filterImageModelInputs } from './comfy-image-workflow.mjs';
@@ -1341,6 +1342,7 @@ export async function createComfyService({ dataDir, appRoot = fileURLToPath(new 
   observer.unref?.();
   // ComfyUI set to start with AWIW starts once everything here is ready (a moment after, so the app answers first).
   { const later = setTimeout(() => { if (!stopping && !lifecycle.closing) void runtime.startWithApp?.().catch(() => {}); }, 1500); later.unref?.(); }
+  const imageCutout=createComfyImageCutout({getEnvironment:env,request,submit:submitWorkflow,refreshHistory:history});
   const imageHdr=createComfyImageHdr({getEnvironment:env,request,submit:submitWorkflow,refreshHistory:history,isBusy:id=>Boolean(maintenanceBusy(id)||externalEnvironmentBusy(id)||pendingSubmissions.get(id)?.count)});
   return {
     peekCharacterImageAsset: assetId => imageMcp.peekAsset(assetId),
@@ -1374,7 +1376,7 @@ export async function createComfyService({ dataDir, appRoot = fileURLToPath(new 
       return { ramTotal: value?.system?.ram_total ?? null, ramFree: value?.system?.ram_free ?? null, vramTotal: device?.vram_total ?? null, vramFree: device?.vram_free ?? null }; },
     environments, workflows, execution, inspection, jobs, runtime: runtime.operations, resources,
     management: management.operations, terminal: terminal.operations,
-    images: imageService, imageEdits: imageEditService, imageHdr, videos: videoService, motion: motionService, videoSources, videoPrompts: videoPromptService, videoIdeasRuntime, imageRemixRuntime, music: musicService, radio: radioService,
+    images: imageService, imageEdits: imageEditService, imageHdr, imageCutout, videos: videoService, motion: motionService, videoSources, videoPrompts: videoPromptService, videoIdeasRuntime, imageRemixRuntime, music: musicService, radio: radioService,
     mcpComposerAdmission: {
       ...createExternalDirectorNativePins({ assertEnvironment: env, save,
         find: ({ kind, environmentId, requestId }) => state.jobs.find(item => item.mcpComposerRequest === true && item.mcpComposerKind === kind && item.environmentId === environmentId && item.requestId === requestId) }),
