@@ -19,6 +19,7 @@ export function bindEditAiTouch(host, { signal } = {}) {
   const more = make('button', 'ea-more'); more.type = 'button'; more.textContent = say('Scene & language', '장면 · 언어'); layout.append(more);
   more.addEventListener('click', () => { if (workspace.dataset.eaMore) delete workspace.dataset.eaMore; else workspace.dataset.eaMore = 'true'; }, { signal });
   more.addEventListener('click', () => { win.setTimeout(() => { refresh(); if (workspace.dataset.eaMore) host.querySelector('[data-ie-field="scenePrompt"]')?.focus(); }, 0); }, { signal });
+  const ruler = make('span', 'ea-ruler'); ruler.setAttribute('aria-hidden', 'true'); ruler.style.cssText = 'position:absolute;left:-9999px;top:0;visibility:hidden;white-space:nowrap;'; layout.append(ruler);
   const overlay = make('img', 'ea-map'); overlay.alt = ''; overlay.setAttribute('aria-hidden', 'true');
   let lastOperation = 'modify', looking = false, openedOnce = false, asked = false, shownArea = false;
   const note = make('p', 'ea-idea-note'); note.setAttribute('role', 'status'); layout.append(note);
@@ -29,6 +30,13 @@ export function bindEditAiTouch(host, { signal } = {}) {
   const size = () => host.querySelector('[data-ie-field="brushSize"]');
 
   function place() {
+    if (!stageOn()) {
+      // the three-column workbench of narrow windows keeps its own parts where they were
+      const moved = layout.querySelector(':scope > [data-ie-work-save]'), home = host.querySelector('.ie-results-heading');
+      if (moved && home) home.append(moved);
+      host.querySelector('.ie-dock-setup select[data-ie-field="editEngine"]')?.style.removeProperty('width');
+      delete workspace.dataset.eaTight;
+    }
     if (!stageOn() || !stage || stage.hidden || !stage.offsetWidth) { workspace.style.removeProperty('--ea-words-l'); light.style.opacity = '0'; return; }
     const frame = layout.getBoundingClientRect(), picture = stage.getBoundingClientRect(), panel = host.querySelector('.ie-canvas-panel').getBoundingClientRect();
     const left = Math.min(picture.right - frame.left + 44, frame.width - 36 - 254);
@@ -53,6 +61,21 @@ export function bindEditAiTouch(host, { signal } = {}) {
     }
     const shown = extras.filter(card => card.offsetWidth), last = shown.at(-1);
     workspace.style.setProperty('--ea-extras-w', (last ? Math.round(last.offsetLeft + last.offsetWidth) : -16) + 'px');
+    // the work's save marks stand by the work's name at the top, not by the prints
+    const marks = host.querySelector('.ie-results [data-ie-work-save]'), pill = doc.querySelector('.cwb-work');
+    if (marks) { layout.querySelector(':scope > [data-ie-work-save]')?.remove(); layout.append(marks); }
+    if (pill) { const box = pill.getBoundingClientRect(); workspace.style.setProperty('--ea-save-l', Math.round(box.right - frame.left + 8) + 'px'); workspace.style.setProperty('--ea-save-t', Math.round(box.top - frame.top + (box.height - 28) / 2) + 'px'); }
+    // the quiet line: when its two halves would meet, the right half says less
+    const setup = host.querySelector('.ie-dock-setup');
+    if (setup && setup.offsetWidth) {
+      // the way of editing is as wide as its own name, not as the longest name in its list
+      const way = setup.querySelector('select[data-ie-field="editEngine"]'), name = way?.selectedOptions[0]?.textContent.trim();
+      if (way && name && !win.CSS?.supports?.('field-sizing', 'content')) { ruler.style.font = win.getComputedStyle(way).font; ruler.textContent = name; way.style.width = Math.ceil(ruler.getBoundingClientRect().width) + 44 + 'px'; }
+      delete workspace.dataset.eaTight;
+      const gap = () => setup.getBoundingClientRect().left - edge;
+      const edge = Math.max(more.getBoundingClientRect().right, ...[...(cards?.querySelectorAll('.ie-method-card') || [])].filter(card => card.offsetWidth && !operations.includes(card)).map(card => card.getBoundingClientRect().right));
+      if (gap() < 28) { workspace.dataset.eaTight = '1'; if (gap() < 28) workspace.dataset.eaTight = '2'; }
+    }
     // an attached reference picture shows as a small print in front of its word
     const attached = host.querySelector('.ie-reference-attached'), word = all.find(card => card.dataset.value === 'reference-settings');
     if (attached && word) {
@@ -144,6 +167,7 @@ export function bindEditAiTouch(host, { signal } = {}) {
   // guided making: the kinds of guide are words, there is a way back, and the map can be laid over the picture
   function guides() {
     const section = host.querySelector('.ie-selection-toolbar .ie-guide-section[data-ie-guide-kind="guided"]');
+    if (!stageOn()) { for (const added of host.querySelectorAll('.ea-back,.ea-guides')) added.remove(); return; }
     if (!section || section.querySelector('.ea-back')) return;
     const back = make('button', 'ea-back'); back.type = 'button'; back.textContent = say('Back to painting an area', '칠해서 고치기로 돌아가기');
     back.addEventListener('click', () => host.querySelector('.ie-method-card[data-ie-action="operation"][data-value="' + lastOperation + '"]')?.click(), { signal });
@@ -162,7 +186,9 @@ export function bindEditAiTouch(host, { signal } = {}) {
   // refining the painted area lives beside the brush: two thin lines instead of a window
   const real = field => host.querySelector('[data-ie-dialog="area-settings"] [data-ie-field="' + field + '"]');
   function refine() {
-    const row = host.querySelector('.ie-selection-toolbar .ie-selection-row'); if (!row || !real('maskExpansion')) return;
+    const row = host.querySelector('.ie-selection-toolbar .ie-selection-row');
+    if (!stageOn()) { host.querySelector('.ea-refine')?.remove(); return; }
+    if (!row || !real('maskExpansion')) return;
     let box = row.querySelector('.ea-refine');
     if (!box) {
       box = make('div', 'ea-refine');
@@ -228,7 +254,7 @@ export function bindEditAiTouch(host, { signal } = {}) {
     observer.observe(layout, { childList: true, subtree: true, attributes: true, attributeFilter: ['aria-pressed', 'hidden', 'src', 'disabled'] });
     signal?.addEventListener('abort', () => { observer.disconnect(); win.clearTimeout(queued); });
   }
-  if (win.ResizeObserver && stage) { const resize = new win.ResizeObserver(place); resize.observe(stage); resize.observe(layout); signal?.addEventListener('abort', () => resize.disconnect()); }
-  win.addEventListener('resize', place, { signal });
+  if (win.ResizeObserver && stage) { const resize = new win.ResizeObserver(place); resize.observe(stage); resize.observe(layout); const pill = doc.querySelector('.cwb-work'); if (pill) resize.observe(pill); signal?.addEventListener('abort', () => resize.disconnect()); }
+  win.addEventListener('resize', () => { place(); win.setTimeout(refresh, 80); }, { signal });
   refresh(); win.setTimeout(refresh, 400);
 }
