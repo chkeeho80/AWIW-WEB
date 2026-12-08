@@ -11,6 +11,7 @@ import { createImageEditSourcePicker } from './image-edit-source-picker.js';
 import { modelHubTarget } from './composer-hints.js';
 import { renderIcon } from './icons.js';
 import { motionStageLayout } from './motion-stage-layout.js';
+import { mountMotionScene } from './motion-empty-scene.js';
 
 const FPS = 24, CHUNK = 81, STEP = 76;
 const SIZES = { portrait: [640, 1120], landscape: [1120, 640] };
@@ -64,7 +65,7 @@ const WORDS = {
     x1: '구간 잘라내기', x1n: '{s}초 · 24fps · 원본 소리 포함', x2: '사람 찾고 따라가기', x2n: 'SAM 3.1 · 가장 큰 사람 한 명', x3: '사람 바꾸기', pace: '만들기', paceDetail: '디테일 우선', paceFast: '빠르게', paceDetailHint: '한 번에 약 7초씩 그려요. 얼굴·입·손 같은 작은 부분이 더 잘 살아나요', paceFastHint: '한 번에 약 5초씩 그려요. 20~25% 빠르지만 작은 부분의 디테일이 조금 덜해요', x3piece: '{n}조각 중 {i}번째 만드는 중', x3pieces: '{n}조각으로 나눠 만든 뒤 이어 붙여요 (한 조각 최대 15초)', x3n: 'H3 Ref2VA + 사람 바꾸기 LoRA v1.5 · 8스텝 · 구간을 이어 만들기 (H3 Relay)', x4: '원본 소리 붙이기', x4off: '꺼 둠', x4none: '원본에 소리가 없어요',
     estimateSwap: '{s}초면 <b>약 {m}</b> · 처음 한 번은 모델을 불러오느라 더 걸려요', swapSpec: '권장 사양: 그래픽 메모리 32GB (RTX 5090급) · 시스템 메모리 64GB. 만드는 동안 그래픽 메모리를 거의 다 써서, 다른 생성 작업이나 게임은 꺼 두는 게 좋아요.', h3Short: 'H3 사람 바꾸기', nRelay: 'ComfyUI에 H3 Relay 노드가 필요해요', nRelayHelp: '영상 속 사람 바꾸기는 H3 Relay 커스텀 노드로 구간을 이어 만들어요. 설치한 뒤 ComfyUI를 다시 켜면 이 화면이 알아서 준비돼요.', nRelayOpen: 'H3 Relay 페이지 열기', wSoundFailed: '원본 소리를 붙이지 못했어요',
     findOutside: '외부에서 찾기', tAssets: '자산에서 고르기', tComputer: '내 컴퓨터에서 고르기', remove: '빼기', refEmpty: '따라 할 동작', refEmptyHelp: '춤이나 움직임이 담긴 영상', refEmptySwap: '바꿀 영상', refEmptySwapHelp: '사람이 크게 나온 춤·동작 영상',
-    baseEmpty: '누가', baseEmptyHelp: '사람이 크고 또렷하게 나온 그림', baseEmptySwapHelp: '머리부터 발끝까지 나온 전신 사진', dropRef: '또는 영상을 여기에 끌어다 놓기', dropBase: '또는 그림을 여기에 끌어다 놓기', dropNeedsVideo: '여기에는 영상 파일을 놓아 주세요', dropNeedsImage: '여기에는 그림 파일을 놓아 주세요',
+    baseEmpty: '누가', baseEmptyHelp: '사람이 크고 또렷하게 나온 그림', baseEmptySwapHelp: '머리부터 발끝까지 나온 전신 사진', dropRef: '영상을 이 빛 안으로 끌어다 놓아도 돼요', dropBase: '그림을 이 빛 안으로 끌어다 놓아도 돼요', dropNeedsVideo: '여기에는 영상 파일을 놓아 주세요', dropNeedsImage: '여기에는 그림 파일을 놓아 주세요',
     cropLabel: '결과 모양으로 잘라 따라가요', makingTitle: '영상 만드는 중', timeLeft: '약 {t} 남음', almostDone: '곧 끝나요', flowMove: '동작·표정만', flowSwap: '사람만 바꿔요', helloKicker: '동작 따라하기', helloTitle: '누가, 어떤 동작을 따라 할까요?',
     helloHelp: '영상에서는 동작과 표정만 가져오고, 얼굴·옷·장소는 사람 그림에서 와요', helloTitleSwap: '영상 속 사람을 누구로 바꿀까요?', helloHelpSwap: '영상의 무대·카메라·음악은 그대로 두고, 사람만 사진 속 사람으로 바꿔요', stretch: '사용 구간', shorter: '더 짧게', longer: '더 길게', seek: '재생 위치',
     savedOpen: '자산에 저장됨 · 열기', editInputs: '구간·입력 바꾸기', estShort: '{s} · 약 {m}', footEmpty: '영상과 사람 그림을 고르면 걸리는 시간을 알려 드려요',
@@ -114,7 +115,7 @@ const WORDS = {
     x1: 'Cut the stretch', x1n: '{s} s · 24 fps · with its sound', x2: 'Find and follow the person', x2n: 'SAM 3.1 · the largest person', x3: 'Swap the person', pace: 'Making', paceDetail: 'More detail', paceFast: 'Faster', paceDetailHint: 'Draws about 7 s at a time. Small parts such as the face, mouth and hands keep more detail', paceFastHint: 'Draws about 5 s at a time. 20–25% faster, with a little less detail in small parts', x3piece: 'Making piece {i} of {n}', x3pieces: 'Made in {n} pieces of up to 15 s, then joined', x3n: 'H3 Ref2VA + Character Swap LoRA v1.5 · 8 steps · made in joined windows (H3 Relay)', x4: 'Put the original sound back', x4off: 'Off', x4none: 'The reference has no sound',
     estimateSwap: '<b>About {m}</b> for {s} s · the first run takes longer while the models load', swapSpec: 'Recommended: 32 GB graphics memory (RTX 5090 class) and 64 GB system memory. It uses almost all graphics memory while making, so close other generation jobs and games.', h3Short: 'H3 swap', nRelay: 'ComfyUI needs the H3 Relay nodes', nRelayHelp: 'Swapping the person makes the video in joined windows with the H3 Relay custom nodes. Install them and restart ComfyUI; this screen gets ready by itself.', nRelayOpen: 'Open H3 Relay', wSoundFailed: 'The original sound could not be put back',
     findOutside: 'Find online', tAssets: 'Choose from assets', tComputer: 'Choose from this computer', remove: 'Remove', refEmpty: 'The movement', refEmptyHelp: 'A video of a dance or movement', refEmptySwap: 'The video', refEmptySwapHelp: 'A dance or movement video with a large person',
-    baseEmpty: 'Who', baseEmptyHelp: 'A picture with a large, clear person', baseEmptySwapHelp: 'A full-body picture, head to feet', dropRef: 'or drop a video here', dropBase: 'or drop a picture here', dropNeedsVideo: 'Drop a video file here', dropNeedsImage: 'Drop a picture file here',
+    baseEmpty: 'Who', baseEmptyHelp: 'A picture with a large, clear person', baseEmptySwapHelp: 'A full-body picture, head to feet', dropRef: 'or drop a video into this light', dropBase: 'or drop a picture into this light', dropNeedsVideo: 'Drop a video file here', dropNeedsImage: 'Drop a picture file here',
     cropLabel: 'Cut to the result shape, following the person', makingTitle: 'Making the video', timeLeft: 'about {t} left', almostDone: 'almost done', flowMove: 'movement only', flowSwap: 'person swapped', helloKicker: 'Motion', helloTitle: 'Who follows which movement?',
     helloHelp: 'Only the movement and expression come from the video; the face, clothes and place come from the picture', helloTitleSwap: 'Who goes into the video?', helloHelpSwap: "The video's stage, camera and music stay; only the person becomes the one in the picture", stretch: 'Stretch', shorter: 'Shorter', longer: 'Longer', seek: 'Position',
     savedOpen: 'Saved in assets · open', editInputs: 'Change stretch and inputs', estShort: '{s} · about {m}', footEmpty: 'Choose a video and a picture to see how long it takes',
@@ -141,7 +142,7 @@ export function createMotionComposer({ escapeHtml, icon = () => '', toast = () =
   const tr = (key, values = {}) => String(WORDS[lang()][key] ?? WORDS.en[key] ?? key).replace(/\{(\w+)\}/g, (_, name) => values[name] ?? '');
   let motionDeck = null;
   let wayMemory = {};
-  let host = null, timer = null, catalogTimer = null, controller = null, lastHtml = {}, benchObserver = null;
+  let host = null, timer = null, catalogTimer = null, controller = null, lastHtml = {}, benchObserver = null, scene = null;
   const st = (key, values) => t(`createStage.${key}`, values);
   // Stage-first frame: the result owns the stage, the two inputs ride in the floating composer, settings slide in.
   const stageFrame = createStageFrame({ kind: 'motion', sections: { way: '.cmo-sec:has(.cmo-ways)', engine: '.cmo-sec:has(.cmo-ready)', size: '.cmo-sec:has([data-num=seconds])', auto: '.cmo-sec:has([data-opt])', save: '.cmo-sec:last-child' } });
@@ -223,6 +224,7 @@ export function createMotionComposer({ escapeHtml, icon = () => '', toast = () =
       lastHtml = {}; placedOnce = false;
       host.innerHTML = `<section class="cmo" data-cmo-root data-cmo-step="empty"><div class="cmo-workbar" data-cmo-workbar></div>
         <div class="cmo-body"><div class="sf-wash cmo-wash" data-sf-wash aria-hidden="true"></div><main class="cmo-main"><div class="cmw" data-cmw>
+          <div class="cmw-scene" data-cmw-scene aria-hidden="true"><i class="cmw-beam is-cool" data-beam="ref"></i><i class="cmw-beam is-warm" data-beam="base"></i><i class="cmw-floor"></i><canvas></canvas></div>
           <div class="cmo-notice" data-cmo-region="notice"></div><aside class="cmw-takes" data-cmo-region="takes"></aside>
           <header class="cmw-hello" data-cmw-box="hello" data-cmo-region="hello"></header>
           <section class="cmw-frame cmw-ref" data-cmw-box="ref" data-cmw-drop="ref" data-cmo-region="ref"></section>
@@ -237,6 +239,7 @@ export function createMotionComposer({ escapeHtml, icon = () => '', toast = () =
       stageFrame.mount(host.querySelector('[data-cmo-root]'));
       motionDeck?.unmount(); motionDeck = mountMotionSettingsDeck(host.querySelector('.cmo-side'));
       benchObserver?.disconnect(); benchObserver = globalThis.ResizeObserver ? new ResizeObserver(() => place()) : null; benchObserver?.observe(host.querySelector('[data-cmw]'));
+      scene?.stop(); scene = mountMotionScene(host.querySelector('[data-cmw]'));
     }
     const bar = host.querySelector('[data-cmo-workbar]');
     if (!bar.firstElementChild) bar.innerHTML = workSession.render({ toolsHtml: `<button type="button" class="button sf-toggle" data-sf-toggle="motion" aria-expanded="false">${renderIcon('sliders-horizontal')}<span>${esc(st('settings'))}</span></button>` }); else workSession.paint();
@@ -285,9 +288,6 @@ export function createMotionComposer({ escapeHtml, icon = () => '', toast = () =
     return running && !state.bench ? 'running' : 'prep';
   }
   const ic = (name, size = 16) => renderIcon(name, { size });
-  const ghost = kind => kind === 'ref'
-    ? '<svg class="cmw-ghost" viewBox="0 0 60 100" aria-hidden="true"><circle cx="31" cy="12" r="6"/><path d="M30 19c-1 10-1 20 1 30M30 24l-11 9-7-6M30 24l12 4 6-12M31 49l-9 18 2 22M31 49l12 15 10 14"/></svg>'
-    : '<svg class="cmw-ghost" viewBox="0 0 60 100" aria-hidden="true"><circle cx="30" cy="12" r="6"/><path d="M30 19v31M30 24l-10 15-1 14M30 24l10 15 1 14M30 50l-6 22v20M30 50l6 22v20"/></svg>';
   const pickButtons = (kind, main) => (kind === 'ref' ? ['search', 'assets', 'computer'] : ['assets', 'computer']).map(tab =>
     `<button type="button" class="cmw-way${tab === main ? ' main' : ''}" data-pick="${kind}" data-tab="${tab}">${ic({ search: 'search', assets: 'folder-open', computer: 'upload' }[tab])}<span>${esc(tr(tab === 'search' ? 'findOutside' : tab))}</span></button>`).join('');
   const toolButtons = kind => [...(kind === 'ref' ? [['search', 'search', 'findOutside']] : []), ['assets', 'folder-open', 'tAssets'], ['computer', 'upload', 'tComputer']]
@@ -297,8 +297,9 @@ export function createMotionComposer({ escapeHtml, icon = () => '', toast = () =
     const swap = swapOn(), uploading = state.uploading === kind;
     const title = kind === 'ref' ? tr(swap ? 'refEmptySwap' : 'refEmpty') : tr(swap ? 'basePerson' : 'baseEmpty');
     const help = kind === 'ref' ? tr(swap ? 'refEmptySwapHelp' : 'refEmptyHelp') : tr(swap ? 'baseEmptySwapHelp' : 'baseEmptyHelp');
-    return `${ghost(kind)}<div class="cmw-empty"><div><h3>${esc(title)}</h3><p>${esc(help)}</p>${uploading ? `<p class="cmw-busy"><i class="cmo-spin"></i>${esc(tr('uploading'))}</p>`
-      : `<div class="cmw-ways">${pickButtons(kind, kind === 'ref' ? 'search' : 'assets')}</div><p class="cmw-drop">${esc(tr(kind === 'ref' ? 'dropRef' : 'dropBase'))}</p>`}</div></div>`;
+    // No frame: the place stands open under its light (the figure is drawn by the stage), named on the floor with its ways in.
+    return `<div class="cmw-empty cmw-spotlabel"><h3>${esc(title)}</h3><p>${esc(help)}</p>${uploading ? `<p class="cmw-busy"><i class="cmo-spin"></i>${esc(tr('uploading'))}</p>`
+      : `<div class="cmw-ways">${pickButtons(kind, kind === 'ref' ? 'search' : 'assets')}</div><p class="cmw-drop">${esc(tr(kind === 'ref' ? 'dropRef' : 'dropBase'))}</p>`}</div>`;
   }
   function refFrame() {
     const ref = state.ref, job = state.job; if (!ref) return emptyFrame('ref');
@@ -421,6 +422,7 @@ export function createMotionComposer({ escapeHtml, icon = () => '', toast = () =
       Object.assign(element.style, { left: `${b.x}px`, top: `${b.y + extra}px`, width: `${b.w}px`, ...(sized ? { height: `${b.h}px` } : {}) });
     }
     if (!placedOnce) { placedOnce = true; requestAnimationFrame(() => requestAnimationFrame(() => bench.classList.remove('is-still'))); }
+    scene?.update(step);
   }
   // Media tell their own shape once loaded; the frames then take it.
   function measure(root) {
@@ -903,7 +905,7 @@ export function createMotionComposer({ escapeHtml, icon = () => '', toast = () =
       try { workSession.capture(); workSession.unmount(); } catch { /* Nothing to keep. */ }
       for (const picker of Object.values(assetPickers)) { try { picker.closeAssets({ restoreFocus: false }); picker.unmount(); } catch { /* Already closed. */ } }
       if (host) { for (const [name, fn] of [['click', onClick], ['change', onChange], ['input', onInput], ['keydown', onKey], ['pointerdown', onPointer], ['mouseover', onHover], ['mouseout', onLeave], ['dragover', onDrag], ['dragleave', onDrag], ['drop', onDrag]]) host.removeEventListener(name, fn); host.innerHTML = ''; }
-      benchObserver?.disconnect(); benchObserver = null;
+      benchObserver?.disconnect(); benchObserver = null; scene?.stop(); scene = null;
       stageFrame.unmount(); motionDeck?.unmount(); motionDeck = null; wayMemory = {}; host = null;
     },
   };

@@ -5157,7 +5157,7 @@
     },
     {
       "path": "public/app/app.js",
-      "sha256": "29eb5b767582c8deb18fb5695e5f267e03f4d2c444c3107c65959ee261513cae",
+      "sha256": "054a27ad9e486ccc6686e99df67db062bc9914383cf613e33299d0448b11082b",
       "size": 964156,
       "text": false
     },
@@ -5618,9 +5618,9 @@
       "text": false
     },
     {
-      "path": "public/app/chunks/composer-motion-DMERNAU3.js",
-      "sha256": "9b2d040b45844eec00c288791fd2d428456f36d520367ce7b9220c7c49bb5c20",
-      "size": 84802,
+      "path": "public/app/chunks/composer-motion-RWGWMAJG.js",
+      "sha256": "221ddda8d810e3e632d1e5696661ae262a662b590bb4351f3947b1fe77403446",
+      "size": 90120,
       "text": false
     },
     {
@@ -5763,8 +5763,8 @@
     },
     {
       "path": "public/app/manifest.json",
-      "sha256": "27d73167efd440b0a42795c4e0b377bacaa11c1c405c0b25b54a919efdf0019e",
-      "size": 95766,
+      "sha256": "dab17979161c77045ca07911855e752fe2df6b85767bdddf2d79ecc1116c7084",
+      "size": 95905,
       "text": false
     },
     {
@@ -11085,8 +11085,8 @@
     },
     {
       "path": "src/composer-motion.js",
-      "sha256": "dfd6e8d749b3775aabc0b9b5325009cffa9449742f20ce9d9a731680b9c17af0",
-      "size": 108008,
+      "sha256": "f0be3b401ec828d3720bdfe09749af5165d8552c1ea3f8e4188eb3656192308f",
+      "size": 108147,
       "text": true
     },
     {
@@ -11487,8 +11487,8 @@
     },
     {
       "path": "src/create-stage-frame.css",
-      "sha256": "3a11936e8b5e8e8b4aab00187c5865a45777bae35b675e2447fae42746e2efce",
-      "size": 220939,
+      "sha256": "01e3e5654496a0bea714896ae4730e10fa092e912f3d8c1a9f678731ecc09503",
+      "size": 223227,
       "text": true
     },
     {
@@ -12680,9 +12680,15 @@
       "text": true
     },
     {
+      "path": "src/motion-empty-scene.js",
+      "sha256": "1d7ff01b55ce95c077fe8fd2fd4feecb3437d1eb689ffbbc594aa3930d47bab6",
+      "size": 8684,
+      "text": true
+    },
+    {
       "path": "src/motion-stage-layout.js",
-      "sha256": "0f7ddb542f251d329da2d948da1d480dedc5e7226e02cfb06c504e9a4689c0bd",
-      "size": 4841,
+      "sha256": "ca3257106b40b1df8a7398b5a82bb40223a55cecf2af10a8dab89eaf2fed99d1",
+      "size": 4978,
       "text": true
     },
     {

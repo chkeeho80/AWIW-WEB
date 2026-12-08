@@ -15,12 +15,13 @@ export const MOTION_STAGE = Object.freeze({ top: 70, helloH: 118, gap: 90, trimH
 /**
  * width, height: the workbench box. aspects: { ref, base, result, prepared } as width / height.
  * takes: whether the takes rail stands on the left; it is a slim column of pictures while preparing and its full width at the result.
- * hasRef / hasBase: which inputs are chosen (an empty person frame is a wider placeholder; no stretch is reserved without a reference).
+ * hasRef / hasBase: which inputs are chosen (a place still open is a pool of light of one narrow shape; no stretch is reserved without a reference).
  * single: the result is shown alone.
  */
 export function motionStageLayout({ width, height, step = 'empty', aspects = {}, takes = false, single = false, hasRef = true, hasBase = true } = {}) {
   const S = MOTION_STAGE, W = Math.max(320, width || 0), H = Math.max(320, height || 0);
-  const arRef = aspects.ref > 0 ? aspects.ref : 16 / 9, arBase = hasBase && aspects.base > 0 ? aspects.base : hasBase ? 2 / 3 : 3 / 4;
+  // A place still open (no input yet) is a pool of light, not a frame: both stand the same narrow shape.
+  const OPEN = 0.8, arRef = !hasRef ? OPEN : aspects.ref > 0 ? aspects.ref : 16 / 9, arBase = !hasBase ? OPEN : aspects.base > 0 ? aspects.base : 2 / 3;
   // The rail and the action column take room at the sides; the stage stays centred on the composer, so both sides keep the larger margin.
   const railRoom = takes ? S.railX + (step === 'result' ? S.railW : S.slimRailW) + 20 : 36;
   if (step === 'result') {
