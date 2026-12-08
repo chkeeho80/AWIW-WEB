@@ -23,7 +23,8 @@ import { createCharacterReferenceQueue } from './character-reference-queue.js';
 import { mountCharacterScene } from './character-stage-scene.js';
 import { characterStageView, characterStageSentence, characterStageTray } from './character-stage-view.js';
 import { ss, noteStudioFlight, mountStudioStage } from './character-studio-stage.js';
-import { rr, ROOM_ROLES, characterRoomView, mountCharacterRoom } from './character-room.js';
+import { rr, ROOM_ROLES, characterRoomView, mountCharacterRoom, mountCharacterPick } from './character-room.js';
+import { createCharacterRoomVoice } from './character-room-voice.js';
 import { normalizeCharacterGeneration, characterReferencePrompt, characterCandidatePrompt, characterIsDeleted, characterIsPurged, createCharacterVariant, createPurgedCharacter, characterReferenceUsesSourceAppearance, characterVersionView, characterVersionNeedsRepresentative } from './character-studio-state.js';
 // Appearance values that are numbers: every one in the range can be chosen from the list or typed.
 const NUMBER_FIELDS = { age: [CHARACTER_AGE_MIN, CHARACTER_AGE_MAX], height: [CHARACTER_HEIGHT_MIN, CHARACTER_HEIGHT_MAX] };
@@ -795,7 +796,7 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},openVideo,openIn
   function stageMode(draft){return candidateRun||draft.candidates.length&&viewedStep(currentView())!==0?'faces':'who';}
   function stageView(draft){
     const settings=draft.generation;
-    return characterStageView({draft,mode:stageMode(draft),openWord:stageWord,fields:stageFields(),optionLabel,esc,icon,imageUrl,
+    return characterStageView({draft,mode:stageMode(draft),openWord:stageWord,fields:stageFields(),optionLabel,esc,icon,imageUrl,cutUrl,
       recipes:CHARACTER_RECIPE_IDS.map(id=>{const row=catalog?.recipes?.find(item=>item.id===id);return {id,name:row?.name||tr('model_'+id),available:row?row.available!==false:true};}),
       faceWay,candidateRun,look:candidateLook,busy:busy(),readOnly,loading,ready:Boolean(!loading&&recipe()?.available&&effectiveEnvironment(draft)),
       size:settings.width+' × '+settings.height,loras:settings.loras.length,error:connectionError});
@@ -803,7 +804,7 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},openVideo,openIn
   function mountStage(){
     stageScene?.stop();stageScene=null;
     const stage=host?.querySelector('.cs-stage');if(!stage)return;
-    stageScene=mountCharacterScene(stage);stageScene.update({mode:stage.dataset.csStage,build:current()?.appearance.bodyType});
+    stageScene=mountCharacterScene(stage);stageScene.update({mode:'who',build:current()?.appearance.bodyType});mountCharacterPick(stage,stageScene,{build:current()?.appearance.bodyType});
   }
   // A word changed (or opened): the sentence, its choices and the figure follow without repainting the page.
   function paintStageWords(){
@@ -833,7 +834,9 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},openVideo,openIn
   }
   const studioScore=(role,assetId)=>{if(!assetId)return null;const value=tryScores.get(assetId);if(Number.isFinite(value))return value;const shown=facePresentation(role,assetId);return shown.score?Number(shown.score):null;};
   // What stands on the stage after a paint: the More menu and old pictures gliding (the studio stage), and the room.
-  function mountStudio(){const stage=mountStudioStage(host),room=mountCharacterRoom(host,{build:current()?.appearance.bodyType});return()=>{stage();room();};}
+  const roomVoice=createCharacterRoomVoice({fetcher,toast,before:async()=>{clearTimeout(saveTimer);await sync.flush();},after:async()=>{await sync.loadLatest({apply:true});},onChange:()=>{if(visible())paintResults();}});
+  const roomVoiceContext=()=>{const draft=current();return {characterId:draft.id,name:String(draft.name||'').trim(),hasVoice:Boolean(draft.voice?.savedAt),line:draft.voice?.text||'',esc,blocked:busy()||readOnly};};
+  function mountStudio(){const stage=mountStudioStage(host),room=mountCharacterRoom(host,{build:current()?.appearance.bodyType});roomVoice.mount(host);return()=>{stage();room();};}
   function studioDock(mode,primary=''){
     const draft=currentView(),step={studio:2,lineup:3,use:4}[mode];
     const modes=mode==='studio'?'<button type="button" class="sf-chip" data-cs-action="step" data-index="3">'+icon('layers')+'<span>'+esc(rr('lineup'))+'</span></button>':'<button type="button" class="sf-chip" data-cs-action="step" data-index="2">'+icon('chevron-left')+'<span>'+esc(ss('back'))+'</span></button>';
@@ -881,7 +884,9 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},openVideo,openIn
       return '<div class="cs-character-workspace cs-studio-stage" data-mode="use">'+studioPerson(shown,'cover')+'<section class="cs-use-flow-wrap"><header><p class="cs-stage-kicker">'+esc(tr('stepVideo'))+'</p><h2>'+esc(named(draft))+'</h2><p class="cs-stage-help">'+esc(ss('useHelp'))+'</p></header>'+useStepView({studio:true})+'</section>'+studioDock('use')+'</div>';
     }
     // The room: the person under one lamp. How near you stand and which side you see are the pictures a video takes.
-    const role=ROOM_ROLES.includes(reviewRole)?reviewRole:draft.references.fullbody?'fullbody':'portrait';reviewRole=role;
+    // (The voice is found at face distance: walking anywhere else leaves the finder; what is being made goes on.)
+    if(roomVoice.isOpen(draft.id)&&ROOM_ROLES.includes(reviewRole)&&reviewRole!=='portrait')roomVoice.state.open=false;
+    const role=ROOM_ROLES.includes(reviewRole)?reviewRole:draft.references.fullbody?'fullbody':draft.references.front?'front':'portrait';reviewRole=role;
     const making=studioMaking(),tries=triesFor(role),row=draft.references[role],lookId=looking.role===role&&tries.some(item=>item.row.assetId===looking.assetId)?looking.assetId:row?.assetId||'',look=tries.find(item=>item.row.assetId===lookId);
     if(tries.length)loadTryScores(role);
     const blocked=busy()||readOnly||characterVersionNeedsRepresentative(draft),ready=Boolean(editCatalog?.editing?.flux3ReferenceEdit?.available),attributes='data-role="'+role+'"',other=Boolean(look&&!look.current);
@@ -891,14 +896,19 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},openVideo,openIn
     const primary=!row&&!look?'<button type="button" class="cs-stage-make" data-cs-action="reference" '+attributes+(blocked||!ready?' disabled':'')+'>'+icon('sparkles')+'<span>'+esc(tr('createView'))+'</span></button>'
       :other?'<button type="button" class="cs-stage-make" data-cs-action="use-try" '+attributes+' data-id="'+esc(look.row.assetId)+'"'+(blocked?' disabled':'')+'>'+icon('check')+'<span>'+esc(tr('useTry'))+'</span></button>'
       :row?.approved?'':'<button type="button" class="cs-stage-make" data-cs-action="approve" '+attributes+(blocked||!row?' disabled':'')+'>'+icon('check')+'<span>'+esc(tr('approve'))+'</span></button>';
+    // Several needed views still missing: one button has them all made in turn (the room follows the one being made).
+    const needed=ROOM_NEEDED.filter(name=>!draft.references[name]),all=!autoRun&&!other&&needed.length>1&&(!row||row.approved);
+    const foot=autoRun?'<span class="cs-stage-run" role="status"><span class="cs-spin"></span>'+esc(tr(autoRun.judging?'autoJudging':'autoRunning',{view:tr('role_'+(autoRun.role||'front')),done:autoRun.done,total:autoRun.total,attempt:autoRun.attempt}))+'</span><button type="button" class="cs-stage-ghost" data-cs-action="auto-stop"'+(autoRun.stopped?' disabled':'')+'>'+esc(tr('faceStop'))+'</button>'
+      :all?'<button type="button" class="cs-stage-make" data-cs-action="auto-references" data-value="room"'+(blocked||!ready?' disabled':'')+' title="'+esc(rr('makeBodyHelp'))+'">'+icon('sparkles')+'<span>'+esc(rr('makeBody',{count:needed.length}))+'</span></button>':primary;
     const link=(action,label,disabled,extra='')=>'<button type="button" class="cs-note-link" data-cs-action="'+action+'" '+attributes+extra+(disabled?' disabled':'')+'>'+esc(label)+'</button>';
-    const links=(row?link('reference',tr('regenerate'),blocked||!ready):'')+link('reference-assets',tr(row?'replaceImage':'chooseReferenceAsset'),blocked)+link('edit-reference',tr('reviewEdit'),blocked||!row||!openImageEdit)+link('reference-settings',tr('reviewSettings'),blocked)
+    const links=(row?link('reference',tr('regenerate'),blocked||!ready):all?link('reference',rr('makeOne'),blocked||!ready):'')+link('reference-assets',tr(row?'replaceImage':'chooseReferenceAsset'),blocked)+link('edit-reference',tr('reviewEdit'),blocked||!row||!openImageEdit)+link('reference-settings',tr('reviewSettings'),blocked)
       +(look?link('inspect-reference-image',tr('viewLarger'),false,' data-id="'+esc(look.row.assetId)+'"'):'')+(row?.approved?link('unapprove',tr('unapprove'),blocked):'');
     const note='<section class="cs-note" data-cs-review-role="'+role+'">'+score+tryRow+(other?'<p class="cs-note-sub">'+esc(tr('tryLooking',{number:look.number}))+' · '+esc(tr('useTryHelp'))+'</p>':'')+'<div class="cs-note-links">'+links+'</div></section>';
     const voice=draft.voice?.savedAt?{url:'/api/canvas/voices/'+encodeURIComponent(draft.id)+'?v='+encodeURIComponent(draft.voice.savedAt),text:draft.voice.text||''}:null;
-    const room=characterRoomView({id:draft.id,name:named(draft),summary:summary(),role,esc,icon,refs:draft.references,shown:look?.row||null,cutUrl,rawUrl:imageUrl,voice,note,score:role==='portrait'?value:null,
+    const finder=roomVoice.view(roomVoiceContext()),voiceLinks=finder.open?'':roomVoice.links(roomVoiceContext());
+    const room=characterRoomView({id:draft.id,name:named(draft),summary:summary(),role,esc,icon,refs:draft.references,shown:look?.row||null,cutUrl,rawUrl:imageUrl,voice,note,voiceLinks,finder:finder.side,score:role==='portrait'?value:null,
       state:name=>making.has(name)?'making':draft.references[name]?.approved?'ready':draft.references[name]?'waiting':'empty'});
-    return '<div class="cs-character-workspace cs-studio-stage" data-mode="room">'+room+studioDock('studio',primary)+'</div>';
+    return '<div class="cs-character-workspace cs-studio-stage" data-mode="room">'+room+studioDock('studio',finder.open?finder.foot:foot||(!voice&&!needed.length?roomVoice.invite(roomVoiceContext()):''))+'</div>';
   }
   function openStudioCompare(assetId){
     const draft=currentView(),role=reviewedRole(),base=canonical(),row=triesFor(role).find(item=>item.row.assetId===assetId)?.row||draft.references[role];if(!row||!base)return;
@@ -989,7 +999,7 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},openVideo,openIn
   // Every base view not approved yet, made the way the Director canvas makes them: each up to three times and held against the
   // chosen face (Character face comparison); a try alike enough is approved at once. A view none of whose tries is alike enough
   // keeps its most alike try, unapproved, for the person to choose. Back views show no face: their first try is approved.
-  const AUTO_ROLES=['front','portrait','back','fullbody','fullbodyBack'],AUTO_ENOUGH={default:.7,profileLeft:.35,profileRight:.35,fullbody:.6},NO_FACE=['back','fullbodyBack'];
+  const ROOM_NEEDED=['front','portrait','back','fullbody'],AUTO_ROLES=['front','portrait','back','fullbody','fullbodyBack'],AUTO_ENOUGH={default:.7,profileLeft:.35,profileRight:.35,fullbody:.6},NO_FACE=['back','fullbodyBack'];
   async function faceScoreOf(assetId){
     try{const response=await fetcher('/api/character-studio/face-similarity/score',{method:'POST',headers:{'Content-Type':'application/json','X-AWIW-Request':'1'},body:JSON.stringify({characterId:current().id,assetIds:[assetId]})});
       const value=(await response.json())?.items?.[0]?.score;if(Number.isFinite(value)){tryScores.set(assetId,value);return value;}}catch{}
@@ -1015,12 +1025,12 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},openVideo,openIn
     else draft.references[role].approved=approved;
     persist();return true;
   }
-  async function autoReferences(){
+  async function autoReferences(wanted=AUTO_ROLES){
     if(readOnly||busy()||!referenceIdentityReady()||autoRun)return;
-    const draft=current(),roles=AUTO_ROLES.filter(role=>!draft.references[role]?.approved);
+    const draft=current(),roles=wanted.filter(role=>!draft.references[role]?.approved);
     if(!roles.length){toast(tr('autoNothing'));return;}
     autoRun={total:roles.length,done:0,role:'',attempt:0,stopped:false,review:[]};paint();
-    try{for(const role of roles){if(autoRun.stopped||current()?.id!==draft.id)break;autoRun.role=role;const tries=[];
+    try{for(const role of roles){if(autoRun.stopped||current()?.id!==draft.id)break;autoRun.role=role;if(ROOM_ROLES.includes(role))reviewRole=role;const tries=[];
         for(let attempt=1;attempt<=3&&!autoRun.stopped;attempt+=1){autoRun.attempt=attempt;paint();let job=null;
           try{job=await submitReference(role,{queued:true});if(!job||['failed','canceled'].includes(job.status))break;await waitForJob(job);}catch(error){toast(error.message,{kind:'error'});break;}
           const made=current().references[role];if(!made)break;
@@ -1194,7 +1204,7 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},openVideo,openIn
       if(!saved)throw new Error(storageError||tr('sharedSaveError'));if(name==='delete')toast(workText('deleted'));return;
     }
     if(name==='generate'){viewStep=1;return runCandidates();}
-    if(name==='auto-references')return autoReferences();
+    if(name==='auto-references')return autoReferences(node.dataset.value==='room'?ROOM_NEEDED:AUTO_ROLES);
     if(name==='cover-theme'){coverState.theme=node.dataset.value;paintResults();return;}
     if(name==='cover-make'){coverState.error='';try{await coverCall({theme:coverState.theme,environmentId:effectiveEnvironment(current())});coverState.running=true;coverState.made=0;paintResults();void watchCovers(current().id);}catch(error){coverState.error=error.message;paintResults();}return;}
     if(name==='angles-make'){void makeAngles(current(),['left','right']);return;}
@@ -1243,6 +1253,7 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},openVideo,openIn
     }
     if(name==='review-body'){reviewWithBody=node.dataset.value==='1';paintResults();return;}
     if(name==='review-open'){const role=node.dataset.role;if(!CHARACTER_REFERENCE_ROLES.includes(role))return;noteStudioFlight(node);viewStep=2;reviewRole=role;looking={role:'',assetId:''};paintResults();return;}
+    if(name.startsWith('room-voice-')){if(name==='room-voice-open')reviewRole='portrait';return roomVoice.action(name,node,roomVoiceContext());}
     if(name==='auto-stop'){if(autoRun)autoRun.stopped=true;paint();return;}
     if(name==='candidates-stop'){if(candidateRun)candidateRun.stopped=true;paint();return;}
     if(name==='face-way'){faceWay.spread=node.dataset.value==='many';paint();return;}
@@ -1269,7 +1280,6 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},openVideo,openIn
     if(name==='confirm'){
       if(host.querySelector('[data-cs-inspect]')?.open)host.querySelector('[data-cs-inspect]').close();
       if(current().canonicalId)return;const row=node.dataset.id?current().candidates.find(item=>item.assetId===node.dataset.id):selectedRow();if(!row)return;
-      const orbiting=host.querySelector('.cs-look-picture[data-id="'+CSS.escape(row.assetId)+'"]')||host.querySelector('.cs-orbit-face[data-id="'+CSS.escape(row.assetId)+'"]');if(orbiting&&stageScene&&!orbiting.dataset.flying){orbiting.dataset.flying='1';stageScene.fly(orbiting);await new Promise(resolve=>setTimeout(resolve,820));if(current().canonicalId)return;}
       selectedAsset=row.assetId;if(row.appearance)current().appearance={...row.appearance};current().canonicalId=row.assetId;current().references.front={...row,approved:true};viewStep=2;persist();paint();return;
     }
     if(name==='approve'||name==='unapprove'){const row=currentView().references[node.dataset.role];if(row&&CHARACTER_REFERENCE_ROLES.includes(node.dataset.role)){current().references[node.dataset.role].approved=name==='approve';persist();paintResults();}return;}

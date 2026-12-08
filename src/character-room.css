@@ -45,6 +45,11 @@
 
 .character-studio .cr-none { position:absolute; z-index:3; left:var(--cr-x); bottom:calc(var(--cr-dock) + 12px); transform:translateX(-50%); margin:0; font-size:13px; color:var(--muted); white-space:nowrap; opacity:0; transition:opacity .5s; pointer-events:none; }
 .character-studio .cr-room[data-missing="true"] .cr-none { opacity:1; }
+.character-studio .cr-room[data-making="true"] .cr-none { opacity:0; }
+.character-studio .cr-room[data-missing="true"]:not([data-at="3"]) .cr-name { opacity:.14; }
+/* (No picture from this near yet: the figure of light stays whole enough to read as a person.) */
+.character-studio .cr-room[data-missing="true"][data-at="1"] .cr-spot { transform:scale(1.5); }
+.character-studio .cr-room[data-missing="true"][data-at="2"] .cr-spot { transform:scale(2.1); }
 .character-studio .cr-room[data-missing="true"] .cr-turn { bottom:calc(var(--cr-dock) + 38px); }
 
 /* The turn: a line on the floor with a bead of light on the side you see. */
@@ -97,8 +102,68 @@
   .character-studio .cr-stop { font-size:20px; } .character-studio .cr-stop.is-on { font-size:26px; padding-left:36px; } .character-studio .cr-stop.is-on::before { width:24px; }
   .character-studio .cr-hint { display:none; }
 }
+/* A short window: the list beside them draws in so nothing under it is cut off. */
+@media (max-height:800px) {
+  .character-studio .cr-is { margin-bottom:12px; } .character-studio .cr-stop { padding-top:3px; padding-bottom:3px; }
+  .character-studio .cr-says { margin-top:14px; } .character-studio .cr-voice-links { margin-top:4px; } .character-studio .cr-play { width:34px; height:34px; }
+  .character-studio .cr-walk .cs-note { margin-top:12px; } .character-studio .cr-walk .cs-note-score strong { font-size:22px; }
+}
 @media (prefers-reduced-motion:reduce) {
   .character-studio .cr-layer, .character-studio .cr-name, .character-studio .cr-spot, .character-studio .cr-heard { transition-duration:0s !important; }
   .character-studio .cr-room .cr-lamp, .character-studio .cr-wave i { animation:none !important; }
 }
 :root[data-motion="reduced"] .character-studio .cr-room * { animation-duration:0s !important; transition-duration:0s !important; }
+
+/* The view in front is being made: a line of light passes down the figure, again and again, until the picture stands there. */
+.character-studio .cr-scan { position:absolute; left:14%; right:14%; top:4%; height:2px; border-radius:1px; opacity:0; pointer-events:none;
+  background:linear-gradient(90deg, transparent, #ffb46a, #fff3df, #ffb46a, transparent); box-shadow:0 0 22px 4px rgba(255,180,106,.5); }
+.character-studio .cr-room[data-making="true"] .cr-scan { animation:cr-scan 2.6s cubic-bezier(.45,0,.55,1) infinite; }
+@keyframes cr-scan { 0% { top:4%; opacity:0; } 12% { opacity:1; } 88% { opacity:1; } 100% { top:97%; opacity:0; } }
+.character-studio .cr-pick .cr-name { display:none; }
+
+/* Finding the voice: beside the face, the line said three ways. The one being heard stands forward. */
+.character-studio .cr-voice-links { margin-top:10px; padding-left:54px; flex-wrap:nowrap; white-space:nowrap; }
+.character-studio .cr-says.is-none + .cr-voice-links { padding-left:0; }
+.character-studio .cr-voices { position:absolute; z-index:4; left:5%; top:50%; transform:translateY(calc(-50% - var(--cr-dock) / 2)); width:min(440px, 27%); max-height:calc(100% - var(--cr-dock) - 60px); overflow:hidden auto; padding-right:18px; box-sizing:border-box; scrollbar-width:none; animation:cr-voices-in .7s var(--ease) backwards; }
+@keyframes cr-voices-in { from { opacity:0; transform:translateY(calc(-50% - var(--cr-dock) / 2)) translateX(-24px); } }
+.character-studio .cr-voices h2 { margin:10px 0 10px; font-size:clamp(26px, 2.2vw, 40px); line-height:1.15; letter-spacing:-.04em; color:var(--ink); }
+.character-studio .cr-voices-help { margin:0 0 22px; font-size:14px; line-height:1.55; color:var(--muted); }
+.character-studio .cr-voices .cr-line textarea, :root[data-ui="studio"] #main .character-studio[data-character-layout="v2"] .cr-voices .cr-line textarea { display:block; width:100%; resize:none; padding:0 0 10px; border:0; border-bottom:1.5px solid color-mix(in srgb,var(--ink) 22%,transparent); border-radius:0; background:none; outline:none;
+  height:auto; min-height:0; font:inherit; font-size:clamp(20px, 1.7vw, 30px); font-weight:600; line-height:1.4; letter-spacing:-.03em; color:var(--ink); transition:border-color .3s; }
+.character-studio .cr-voices .cr-line textarea:focus, :root[data-ui="studio"] #main .character-studio[data-character-layout="v2"] .cr-voices .cr-line textarea:focus { border-bottom-color:var(--accent,#d4f25a); box-shadow:none; }
+.character-studio .cr-line textarea::placeholder { color:color-mix(in srgb,var(--ink) 30%,transparent); }
+.character-studio .cr-vos { display:grid; gap:22px; }
+.character-studio .cr-vo { display:block; padding:0; border:0; background:none; text-align:left; cursor:pointer; color:color-mix(in srgb,var(--ink) 38%,transparent); transition:color .4s, transform .7s var(--ease); }
+.character-studio .cr-vo p { margin:0 0 6px; font-size:clamp(16px, 1.25vw, 22px); font-weight:600; line-height:1.4; letter-spacing:-.03em; text-wrap:balance; transition:font-size .6s var(--ease); }
+.character-studio .cr-vo small { display:block; margin-top:4px; font-size:12.5px; color:var(--muted); } .character-studio .cr-vo small b { font-weight:500; }
+.character-studio .cr-vo .cr-wave { height:24px; opacity:.3; transition:opacity .4s; }
+.character-studio .cr-vo:hover:not(:disabled) { color:var(--muted); }
+.character-studio .cr-vo:disabled { cursor:default; } .character-studio .cr-vo[data-status="running"] small { color:#ffb46a; }
+.character-studio .cr-vo.is-on { color:var(--ink); transform:translateX(14px); } .character-studio .cr-vo.is-on p { font-size:clamp(20px, 1.7vw, 30px); } .character-studio .cr-vo.is-on .cr-wave { opacity:.75; }
+.character-studio .cr-vo.is-saying .cr-wave { opacity:1; } .character-studio .cr-vo.is-saying .cr-wave i { opacity:1; animation:cr-say .7s ease-in-out infinite alternate; animation-delay:calc(var(--n) * -53ms); }
+.character-studio .cr-vo[data-status="running"] .cr-wave i { animation:cr-say 1.4s ease-in-out infinite alternate; animation-delay:calc(var(--n) * -90ms); }
+@media (max-width:1400px) { .character-studio .cr-voices { left:3%; width:min(340px, 27%); } }
+
+/* Choosing the face, in the same room: one person in front, the others behind in the dark. Whoever is tapped steps forward. */
+.character-studio .cr-pick { --cr-dock:calc(var(--cs-dock) + 22px); --cr-x:44%; --ease:cubic-bezier(.2,.8,.2,1); position:absolute; inset:0; overflow:hidden; user-select:none; }
+.character-studio .cs-stage[data-cs-stage="faces"] .cr-spot { left:32%; right:32%; top:1%; bottom:1.5%; width:auto; }
+.character-studio .cr-pick .cr-walk { width:min(420px, 27%); }
+.character-studio .cr-pick .cr-walk h2 { margin:10px 0 10px; font-size:clamp(28px, 2.4vw, 44px); line-height:1.15; letter-spacing:-.04em; }
+.character-studio .cr-pick .cr-stop small { opacity:0; transition:opacity .4s; } .character-studio .cr-pick .cr-stop.is-on small { opacity:1; }
+.character-studio .cr-acts { margin-top:26px; }
+.character-studio .cr-cands { cursor:default; }
+.character-studio .cr-cand { position:absolute; inset:0; padding:0; border:0; background:none; cursor:pointer; opacity:0; pointer-events:none;
+  transition:transform 1s var(--ease), filter .8s, opacity .8s; will-change:transform, opacity; }
+.character-studio .cr-cand img { display:block; width:100%; height:100%; object-fit:contain; object-position:50% 100%; pointer-events:none;
+  -webkit-mask-image:linear-gradient(#000 74%, transparent 99%); mask-image:linear-gradient(#000 74%, transparent 99%); }
+.character-studio .cr-cand.is-raw img { -webkit-mask-image:none; mask-image:none; border-radius:10px; }
+.character-studio .cr-cand.is-in { opacity:1; pointer-events:auto; }
+.character-studio .cr-cand[data-p="0"] { z-index:5; cursor:default; pointer-events:none; filter:drop-shadow(0 30px 50px rgba(0,0,0,.55)); }
+.character-studio .cr-cand[data-p="1"] { z-index:4; transform:translate(-62%, -8%) scale(.54); filter:brightness(.42) blur(1.5px); }
+.character-studio .cr-cand[data-p="2"] { z-index:3; transform:translate(-34%, -30%) scale(.36); filter:brightness(.26) blur(2.5px); }
+.character-studio .cr-cand[data-p="3"] { z-index:2; transform:translate(-88%, -31%) scale(.3); filter:brightness(.2) blur(3px); }
+.character-studio .cr-cand[data-p="4"] { z-index:1; transform:translate(-60%, -45%) scale(.24); filter:brightness(.15) blur(3.5px); }
+.character-studio .cr-cand:not([data-p="0"]):not([data-p="1"]):not([data-p="2"]):not([data-p="3"]):not([data-p="4"]) { transform:translate(-70%, -50%) scale(.18); opacity:0; pointer-events:none; }
+.character-studio .cr-cand:not([data-p="0"]):hover, .character-studio .cr-cand:not([data-p="0"]):focus-visible { filter:brightness(.8); outline:none; }
+@media (prefers-reduced-motion:reduce) { .character-studio .cr-cand { transition-duration:0s !important; } }
+:root[data-motion="reduced"] .character-studio .cr-pick * { animation-duration:0s !important; transition-duration:0s !important; }
