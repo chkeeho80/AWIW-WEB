@@ -167,3 +167,9 @@
 .character-studio .cr-cand:not([data-p="0"]):hover, .character-studio .cr-cand:not([data-p="0"]):focus-visible { filter:brightness(.8); outline:none; }
 @media (prefers-reduced-motion:reduce) { .character-studio .cr-cand { transition-duration:0s !important; } }
 :root[data-motion="reduced"] .character-studio .cr-pick * { animation-duration:0s !important; transition-duration:0s !important; }
+
+/* No bar above the room: the title pill and the tools float over it, so the room's light reaches the top of the window
+   instead of stopping at a line under them. (The lists reached from More keep their place below the floating tools.) */
+:root[data-ui="studio"] body[data-barless="true"] .character-studio.creation-workbench:has(.cs-stage, .cs-studio-stage:not(.cs-studio-archive)) { padding-top:0; }
+.character-studio .cs-studio-stage[data-mode="lineup"] .cs-stage-title { top:64px; } .character-studio .cs-studio-stage[data-mode="lineup"] .cs-lineup { top:126px; }
+.character-studio .cs-studio-stage[data-mode="use"] .cs-use-flow-wrap { padding-top:84px; }

@@ -12,7 +12,7 @@ registerMessages('characterRoomVoice', {
     start: 'Find three voices', directing: 'Choosing three voices to try…', starting: 'Starting…', stop: 'Stop', close: 'Close',
     making: 'Making voice {number} of 3 · about three minutes each', rowMaking: 'being made…', rowWaiting: 'waiting', rowFailed: 'could not be made', rowStopped: 'stopped',
     listenHelp: 'Tap a voice to hear it.', keep: 'This voice', keeping: 'Keeping…', replace: 'Replace the voice they have', keepNote: 'The voice you keep goes into every video with them.',
-    dismiss: 'Find three other voices', kept: '{name} now has a voice of their own.', voices: 'Voices to choose from', failed: 'No voice could be made.',
+    dismiss: 'Find three other voices', kept: '{name} now has a voice of their own.', voices: 'Voices to choose from', failed: 'No voice could be made.', stopped: 'Stopped before a voice was made.',
   },
   ko: {
     find: '목소리 찾기', again: '목소리 다시 찾기', remove: '목소리 지우기', kicker: '목소리', title: '어떤 목소리인가요?',
@@ -21,7 +21,7 @@ registerMessages('characterRoomVoice', {
     start: '세 가지 목소리 찾기', directing: '시험할 목소리 세 가지를 정하는 중…', starting: '시작하는 중…', stop: '멈추기', close: '닫기',
     making: '목소리 {number}/3 만드는 중 · 하나에 3분쯤', rowMaking: '만드는 중…', rowWaiting: '기다리는 중', rowFailed: '만들지 못했어요', rowStopped: '멈춤',
     listenHelp: '말을 누르면 그 목소리로 들려줍니다.', keep: '이 목소리로', keeping: '정하는 중…', replace: '지금 목소리를 이걸로 바꾸기', keepNote: '고른 목소리가 이 사람이 나오는 영상에 항상 함께 들어갑니다.',
-    dismiss: '세 가지 다시 찾기', kept: '{name}에게 자기 목소리가 생겼어요.', voices: '고를 목소리', failed: '목소리를 만들지 못했어요.',
+    dismiss: '세 가지 다시 찾기', kept: '{name}에게 자기 목소리가 생겼어요.', voices: '고를 목소리', failed: '목소리를 만들지 못했어요.', stopped: '목소리가 만들어지기 전에 멈췄어요.',
   },
 });
 const vv = (key, values) => t('characterRoomVoice.' + key, values);
@@ -61,7 +61,7 @@ export function createCharacterRoomVoice({ fetcher, before = async () => {}, aft
     try {
       await before();
       const run = (await request(BASE + '/auditions?characterId=' + encodeURIComponent(characterId))).items?.[0];
-      if (run && !run.kept && state.characterId === characterId && state.open && (ACTIVE.has(run.status) || run.status === 'complete')) { state.audition = run; state.line = run.line; pickFirst(); onChange(); watch(); }
+      if (run && !run.kept && state.characterId === characterId && state.open) { state.audition = run; state.line = run.line; pickFirst(); onChange(); watch(); }
     } catch { /* The finder simply starts empty. */ }
   }
   function close() { silence(); clearTimeout(timer); state.open = false; state.confirm = false; onChange(); }
@@ -127,9 +127,10 @@ export function createCharacterRoomVoice({ fetcher, before = async () => {}, aft
         const what = done ? row.note || '' : vv(row.status === 'running' ? 'rowMaking' : row.status === 'failed' ? 'rowFailed' : row.status === 'canceled' ? 'rowStopped' : 'rowWaiting');
         return `<button type="button" class="cr-vo${on ? ' is-on' : ''}${state.playing === index ? ' is-saying' : ''}" data-status="${esc(row.status)}" data-cs-action="room-voice-listen" data-value="${index}" aria-pressed="${on}"${done ? '' : ' disabled'}${row.error ? ` title="${esc(row.error)}"` : ''}><p>“${esc(run.line)}”</p><span class="cr-wave">${WAVE}</span><small><b>${esc(row.label)}</b>${what ? ' · ' + esc(what) : ''}</small></button>`;
       }).join('');
-      const links = live ? '' : `<button type="button" class="cs-note-link" data-cs-action="room-voice-dismiss"${busy ? ' disabled' : ''}>${esc(vv('dismiss'))}</button>`;
-      const side = `<section class="cr-voices" data-phase="${live ? 'making' : 'made'}">${head}<p class="cr-voices-help">${esc(live ? vv('making', { number: Math.max(1, at + 1) }) : state.chosen >= 0 ? vv('listenHelp') : run.error || vv('failed'))}</p><div class="cr-vos" role="group" aria-label="${esc(vv('voices'))}">${rows}</div>${error}<div class="cs-note-links cr-acts">${links}${shut}</div></section>`;
+      const links = live || state.chosen < 0 ? '' : `<button type="button" class="cs-note-link" data-cs-action="room-voice-dismiss"${busy ? ' disabled' : ''}>${esc(vv('dismiss'))}</button>`;
+      const side = `<section class="cr-voices" data-phase="${live ? 'making' : 'made'}">${head}<p class="cr-voices-help">${esc(live ? vv('making', { number: Math.max(1, at + 1) }) : state.chosen >= 0 ? vv('listenHelp') : run.status === 'canceled' ? vv('stopped') : run.error || vv('failed'))}</p><div class="cr-vos" role="group" aria-label="${esc(vv('voices'))}">${rows}</div>${error}<div class="cs-note-links cr-acts">${links}${shut}</div></section>`;
       const foot = live ? `<span class="cs-stage-run" role="status"><span class="cs-spin"></span>${esc(vv('making', { number: Math.max(1, at + 1) }))}</span><button type="button" class="cs-stage-ghost" data-cs-action="room-voice-stop"${run.cancelRequested ? ' disabled' : ''}>${esc(vv('stop'))}</button>`
+        : state.chosen < 0 ? `<button type="button" class="cs-stage-make" data-cs-action="room-voice-dismiss"${busy ? ' disabled' : ''}><span>${esc(vv('dismiss'))}</span></button>`
         : `<span>${esc(vv('keepNote'))}</span><button type="button" class="cs-stage-make" data-cs-action="room-voice-keep"${ctx.blocked || busy || state.chosen < 0 ? ' disabled' : ''}><span>${esc(vv(state.phase === 'keeping' ? 'keeping' : state.confirm ? 'replace' : 'keep'))}</span></button>`;
       return { open: true, side, foot };
     },
