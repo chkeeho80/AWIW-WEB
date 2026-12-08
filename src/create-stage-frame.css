@@ -898,3 +898,6 @@
 :root[data-ui=studio][data-ui-viewport=wide] #main .cm-workspace[data-writing-layout=v2] .cm-deck-meta [data-cm-deck-ready][data-ready=true]::before { background:#ff9d5c; box-shadow:0 0 8px #ff9d5c; }
 :root[data-ui=studio][data-ui-viewport=wide] #main .cm-workspace[data-writing-layout=v2] .cm-deck-start[data-spinning=true] .cm-deck-meta [data-cm-deck-ready]::before { background:#ff5c7a; box-shadow:0 0 10px #ff5c7a; animation:cv-film-pulse 1.2s ease-in-out infinite; }
 @media (max-height:760px) { :root[data-ui=studio][data-ui-viewport=wide] #main .cm-workspace[data-writing-layout=v2] .cm-deck { --d:min(38vh,440px,30vw); } }
+/* The chips stay on one line: what does not fit slides sideways under a soft fade instead of dropping to a second line. */
+:root[data-ui-viewport=wide] .cvoice-workspace .cvoice-dock-top > [data-sf-recipe-slot] { overflow:hidden; margin-right:var(--cvoice-all-w,120px); }
+:root[data-ui-viewport=wide] .cvoice-workspace .cvoice-dock-top .sf-recipe { flex-wrap:nowrap; padding-right:24px; overflow-x:auto; mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent); }

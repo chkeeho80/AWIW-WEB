@@ -50,7 +50,7 @@ export function mountMusicSettingsDeck(side) {
 
   const sep = () => Object.assign(document.createElement('span'), { className: 'sd-sep' });
   const row = document.createElement('div');
-  row.className = 'sd-row';
+  row.className = 'sd-row sd-row-top';
   row.append(modelBox, sep(), length.element, auto.element, sep(), steps.element, seedBox);
 
   // Lyric language, mood and the vocals: each a pick with the page's own "keep" box as a small switch.

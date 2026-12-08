@@ -36,7 +36,7 @@ export function mountVoiceSettingsDeck(setup) {
 
   const sep = () => Object.assign(document.createElement('span'), { className: 'sd-sep' });
   const row = document.createElement('div');
-  row.className = 'sd-row sd-row-picks';
+  row.className = 'sd-row sd-row-top sd-row-picks';
   row.append(modelBox, language.element, sep(), settings);
   band.append(row);
 

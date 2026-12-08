@@ -5157,7 +5157,7 @@
     },
     {
       "path": "public/app/app.js",
-      "sha256": "ddd00c0754efb7b49f5e1d806ca139a650583109977b46ed2e25af7bd6048fb1",
+      "sha256": "c500e9fb2fa6619e7839798d171354278217c17acb18c87a400450cb66230771",
       "size": 964156,
       "text": false
     },
@@ -5624,9 +5624,9 @@
       "text": false
     },
     {
-      "path": "public/app/chunks/composer-music-AH3Q37S5.js",
-      "sha256": "cb2ff35b20d7908e3ae1f4025db6171f1d4d3c0897fe0b43736dc7e8f4557d50",
-      "size": 128460,
+      "path": "public/app/chunks/composer-music-5MWFFJEG.js",
+      "sha256": "1c7c23a6dd7bcb3879fde50e6b92aa4003ae41a4c579ca8b127e57e658530bbd",
+      "size": 128471,
       "text": false
     },
     {
@@ -5642,9 +5642,9 @@
       "text": false
     },
     {
-      "path": "public/app/chunks/composer-voice-WJD76G22.js",
-      "sha256": "94bb487a566bcbf2ed04616968cda92038b9f5c1fa14ce51130f666dbf05a03b",
-      "size": 150221,
+      "path": "public/app/chunks/composer-voice-2CFKU7SE.js",
+      "sha256": "14ad839bbd542242200d08a33868e513b33e5a92c3f2e37ca8cf705ba6984274",
+      "size": 150232,
       "text": false
     },
     {
@@ -5763,7 +5763,7 @@
     },
     {
       "path": "public/app/manifest.json",
-      "sha256": "fb8ebd852bfa925d7f36f2bdd0b0693cd0fb7225a959e76d5e5f0cbd4337e73e",
+      "sha256": "780f33a8bdb189b07c3b9e3ff143ec542d9278e201f1f8a5eaa53ba6a490bb37",
       "size": 95483,
       "text": false
     },
@@ -5853,8 +5853,8 @@
     },
     {
       "path": "public/app/styles-13.css",
-      "sha256": "ede4a4d2e48cc901299265410864a419d54ab684d2917b6ee76e2b3b7d134407",
-      "size": 135756,
+      "sha256": "05974c870b5d7254dc5bb8408f595befe865fcb9e8b2f8fd6a81c463a8788329",
+      "size": 138346,
       "text": false
     },
     {
@@ -11091,8 +11091,8 @@
     },
     {
       "path": "src/composer-music-settings-deck.js",
-      "sha256": "5a46ddb3deef02505b3d01a9cfb201c25a874dd97f4e464345add907b6772455",
-      "size": 7024,
+      "sha256": "e02cad43b3174cfe5319ef03f4ea334846b92e2cfa02d1286e4c0ee8d630ea51",
+      "size": 7035,
       "text": true
     },
     {
@@ -11409,8 +11409,8 @@
     },
     {
       "path": "src/composer-voice-settings-deck.js",
-      "sha256": "9f8d66c4f008c640d4e19b228c740bf9ca914e2da519eceeaefe1102a14850ca",
-      "size": 3741,
+      "sha256": "8056ee3d23a6b3751f17bef4c0ec0fde29dcbbec791ffac91182396cd1009393",
+      "size": 3752,
       "text": true
     },
     {
@@ -11487,8 +11487,8 @@
     },
     {
       "path": "src/create-stage-frame.css",
-      "sha256": "e095d7d5ba25c03c96468cbcff0db6596e8c0b0978dc39bd85026429686ba44d",
-      "size": 172620,
+      "sha256": "f9046c68f4e63b0fc4db6ad87f3cfcb12a884b12a88b4ff7638760961364f9aa",
+      "size": 173097,
       "text": true
     },
     {
@@ -13017,8 +13017,8 @@
     },
     {
       "path": "src/settings-controls.css",
-      "sha256": "811c0ea080474697cb46772a82190bbd3256ab251540e0c5132282da647eca5c",
-      "size": 76927,
+      "sha256": "2fff113e0108bd8a3558fabb51bf5b22f1eececd2139722bfa0a6def1cb26c4c",
+      "size": 79940,
       "text": true
     },
     {
