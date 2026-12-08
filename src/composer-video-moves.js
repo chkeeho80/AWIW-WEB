@@ -104,7 +104,12 @@ export function createVideoMoves({ fetcher, storage, escapeHtml, toast = () => {
     if (!bar || bar.parentElement !== direction) { bar?.remove(); bar = document.createElement('div'); bar.dataset.cvmBar = ''; direction.append(bar); }
     const active = document.activeElement, keepFocus = active && (root.contains(active) || bar.contains(active)) && active.matches('input,select');
     const wrap = host.querySelector('.cv-prompt-dock-wrap'), room = wrap ? Math.round(stage.getBoundingClientRect().bottom - wrap.getBoundingClientRect().top) + 16 : 0;
-    if (room > 0) root.style.setProperty('--cvm-dock', room + 'px');
+    if (room > 0) { root.style.setProperty('--cvm-dock', room + 'px'); host.style.setProperty('--cvm-dock', room + 'px'); }
+    // The composer shows the chosen picture as a small print where the add button was, and asks for one line.
+    if (wrap) { const print = way === 'picture' && value.pictureUrl ? String(value.pictureUrl).replace(/[\s"'()\\]/g, encodeURIComponent) : ''; wrap.dataset.cvmDock = 'true'; wrap.dataset.cvmPrint = String(Boolean(print)); if (print) wrap.style.setProperty('--cvm-print', 'url("' + print + '")'); else wrap.style.removeProperty('--cvm-print');
+      const summary = wrap.querySelector('.cv-dock-materials > summary'), count = parseInt(summary?.querySelector('.cv-reference-count')?.textContent || '', 10) || 0, label = summary?.querySelector('.cv-materials-trigger > span')?.textContent || '';
+      if (summary) { if (summary.title !== label) summary.title = label; const more = count > 1 ? String(count) : ''; if ((summary.dataset.cvmCount || '') !== more) summary.dataset.cvmCount = more; }
+      const field = wrap.querySelector('textarea[data-cv-field="prompt"]'), ask = tr('linePlaceholder'); if (field && field.placeholder !== ask) field.placeholder = ask; }
     const rootHtml = (open ? layerView(value, way, plan) : '') + startView(way) + (showPick && !open ? pickView() : '');
     const barHtml = barView(value, way, plan);
     // An input being typed in is never rebuilt under the cursor.

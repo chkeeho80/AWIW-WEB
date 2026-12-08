@@ -23,8 +23,14 @@
 .cvm-cards img:nth-child(1) { transform:rotate(-10deg) translateX(-12px); } .cvm-cards img:nth-child(2) { transform:rotate(5deg) translateX(10px); } .cvm-cards img:nth-child(3) { transform:rotate(-2deg); }
 .cvm-pile > button:hover .cvm-cards img:nth-child(1) { transform:rotate(-16deg) translateX(-24px); } .cvm-pile > button:hover .cvm-cards img:nth-child(2) { transform:rotate(11deg) translateX(22px); } .cvm-pile > button:hover .cvm-cards img:nth-child(3) { transform:translateY(-4px); }
 /* opened: the library as one strip under the stage */
-.cvm-strip { position:absolute; left:0; right:0; bottom:var(--cvm-dock,190px); z-index:4; animation:cvm-rise .55s var(--cvm-ease) both; }
-.cvm-strip nav { width:min(880px,calc(100% - 120px)); margin:0 auto 12px; display:flex; gap:20px; font-size:13px; color:var(--cvm-quiet); }
+.cvm-strip { position:absolute; left:0; right:0; bottom:calc(var(--cvm-dock,190px) + 14px); z-index:4; animation:cvm-rise .55s var(--cvm-ease) both; }
+.cvm-strip nav { width:min(880px,calc(100% - 120px)); margin:0 auto 4px; display:flex; gap:20px; font-size:13px; color:var(--cvm-quiet); }
+/* the stage is laid out in the room the window really has: above the composer, and above the strip while it is open */
+[data-cvm-way]:not(#a):not(#b) .cv-stage:has(.cv-film-empty) { box-sizing:border-box; padding:20px 0 64px; transition:padding .6s var(--cvm-ease,cubic-bezier(.2,.8,.2,1)); }
+[data-cvm-way][data-cvm-strip=true]:not(#a):not(#b) .cv-stage:has(.cv-film-empty) { padding-bottom:172px; }
+[data-cvm-way]:not(#a):not(#b) .cv-film-frame { --cv-film-h:min(44vh,520px,calc(70cqw / var(--cv-media-ratio,1.777778)),calc(100vh - var(--cvm-dock,190px) - 210px)); }
+[data-cvm-way][data-cvm-strip=true]:not(#a):not(#b) .cv-film-frame { --cv-film-h:min(44vh,520px,calc(70cqw / var(--cv-media-ratio,1.777778)),calc(100vh - var(--cvm-dock,190px) - 262px)); }
+[data-cvm-way][data-cvm-strip=true]:not(#a):not(#b) .cv-film-ideas { display:none; }
 .cvm-strip nav i { flex:1; }
 .cvm-strip nav button { transition:color .25s; } .cvm-strip nav button:hover, .cvm-strip nav button[aria-pressed=true] { color:var(--cvm-ink); }
 .cvm-strip p { width:min(880px,calc(100% - 120px)); margin:0 auto; height:118px; display:flex; align-items:center; font-size:13.5px; color:var(--cvm-muted); }
@@ -44,7 +50,7 @@
 .cv-film-frame:has(> [data-cvm-frame-picture]) .cv-film-copy { opacity:0; }
 
 /* the laid-out shot: the viewfinder beside the moves, type on one time line, no panel */
-.cvm-scene { position:absolute; inset:0 0 0 278px; z-index:4; display:grid; grid-template-columns:minmax(0,47fr) minmax(0,53fr); gap:64px; align-items:start; padding:156px 72px var(--cvm-dock,190px) 44px; overflow:auto; color:var(--cvm-ink);
+.cvm-scene { position:absolute; inset:0 0 0 278px; z-index:4; display:grid; grid-template-columns:minmax(0,47fr) minmax(0,53fr); gap:64px; align-items:start; align-content:safe center; padding:64px 72px calc(var(--cvm-dock,190px) + 40px) 44px; overflow:auto; color:var(--cvm-ink);
   background:linear-gradient(90deg,transparent,var(--bg,#0b0b0d) 64px); animation:cvm-fade .45s both; }
 @keyframes cvm-fade { from { opacity:0; } }
 .cvm-finder { position:relative; aspect-ratio:16/9; border-radius:10px; overflow:hidden; box-shadow:0 44px 90px -34px #000; background:#15151b; animation:cvm-arrive .9s var(--cvm-ease) both; transform-origin:70% 40%; }
@@ -97,8 +103,49 @@ button.cvm-beat:hover span, button.cvm-beat:focus-visible span { background-size
 .cvm-menu button:hover { color:#f2f2f0 !important; background:rgba(255,255,255,.06) !important; } .cvm-menu button[aria-checked=true] { color:#f2f2f0 !important; }
 .cvm-menu small { font-size:11px; font-weight:700; color:#d6f25e; }
 .cvm-state { margin-left:auto; color:#8a8a93; } .cvm-state button { color:#d9d9dc !important; text-decoration:underline; text-underline-offset:3px; }
-.cvm-line, .cvm-has-ask { width:100%; height:34px; padding:0 2px; border:0; background:none; color:#f2f2f0; font:inherit; font-size:15px; outline:0; }
-.cvm-has-ask { font-size:13.5px; border-bottom:1px solid rgba(255,255,255,.1); } .cvm-has-ask:focus { border-bottom-color:#d6f25e; }
+.cvm-line, .cvm-has-ask { width:100%; height:34px; padding:0 2px !important; border:0 !important; border-radius:0 !important; background:none !important; box-shadow:none !important; color:#f2f2f0; font:inherit; font-size:15px; outline:0; }
+.cvm-has-ask { font-size:13.5px; border-bottom:1px solid rgba(255,255,255,.1) !important; } .cvm-has-ask:focus { border-bottom-color:#d6f25e !important; }
+/* the composer in three lines, as drawn: what it is made with, the sentence beside the chosen print, and one line that ends in the make button */
+:root[data-ui=studio] #main .cv-prompt-dock-wrap[data-cvm-dock]:not(#a):not(#b) { padding-bottom:10px; }
+:root[data-ui=studio] #main .cv-prompt-dock-wrap[data-cvm-dock]:not(#a):not(#b) .cv-prompt-fields { gap:12px; align-items:flex-start; }
+:root[data-ui=studio] #main .cv-prompt-dock-wrap[data-cvm-dock]:not(#a):not(#b) .cv-dock-materials { margin:0; }
+:root[data-ui=studio] #main .cv-prompt-dock-wrap[data-cvm-dock]:not(#a):not(#b) .cv-dock-materials > summary { position:relative; display:block; width:50px; height:34px; padding:0; border:0; border-radius:4px; background:rgba(255,255,255,.055) var(--cvm-print,none) center / cover no-repeat; cursor:pointer; transition:background-color .25s, transform .4s cubic-bezier(.2,.8,.2,1); }
+:root[data-ui=studio] #main .cv-prompt-dock-wrap[data-cvm-dock]:not(#a):not(#b) .cv-dock-materials > summary:hover { background-color:rgba(255,255,255,.1); transform:translateY(-1px); }
+:root[data-ui=studio] #main .cv-prompt-dock-wrap[data-cvm-dock]:not(#a):not(#b) .cv-dock-materials > summary .cv-materials-trigger { display:flex; align-items:center; justify-content:center; width:100%; height:100%; padding:0; border:0; border-radius:0; background:none; }
+:root[data-ui=studio] #main .cv-prompt-dock-wrap[data-cvm-dock]:not(#a):not(#b) .cv-dock-materials > summary .cv-materials-trigger > span { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+:root[data-ui=studio] #main .cv-prompt-dock-wrap[data-cvm-dock]:not(#a):not(#b) .cv-dock-materials > summary :is(.cv-reference-count,.cv-materials-chevron,.cv-reference-chip) { display:none; }
+:root[data-ui=studio] #main .cv-prompt-dock-wrap[data-cvm-dock][data-cvm-print=true]:not(#a):not(#b) .cv-dock-materials > summary .icon { opacity:0; }
+:root[data-ui=studio] #main .cv-prompt-dock-wrap[data-cvm-dock]:not(#a):not(#b) .cv-dock-materials > summary[data-cvm-count]:not([data-cvm-count=""])::after { content:attr(data-cvm-count); position:absolute; right:-5px; top:-5px; min-width:16px; height:16px; padding:0 4px; box-sizing:border-box; border-radius:8px; background:#d6f25e; color:#14140f; font-size:10.5px; font-weight:700; line-height:16px; text-align:center; }
+:root[data-ui=studio] #main .cv-prompt-dock-wrap[data-cvm-dock]:not(#a):not(#b) .cvm-words { height:40px; min-height:0; padding:0; margin:4px 204px 0 -62px; }
+:root[data-ui=studio] #main .cv-prompt-dock-wrap[data-cvm-dock]:not(#a):not(#b) .cvm-menu { bottom:36px; }
+:root[data-ui=studio] #main .cv-prompt-dock-wrap[data-cvm-dock]:not(#a):not(#b) > footer.creation-dock { position:relative; height:40px; margin:-40px 0 0; padding:0 8px 0 0; justify-content:flex-end; pointer-events:none; }
+:root[data-ui=studio] #main .cv-prompt-dock-wrap[data-cvm-dock]:not(#a):not(#b) > footer.creation-dock > * { pointer-events:auto; }
+:root[data-ui=studio] #main .cv-prompt-dock-wrap[data-cvm-dock]:not(#a):not(#b) > footer.creation-dock .composer-execution-actions { margin-left:14px; }
+:root[data-ui=studio] #main .cv-prompt-dock-wrap[data-cvm-dock]:not(#a):not(#b) > footer.creation-dock .creation-dock-status { flex:0 1 auto; max-width:340px; margin-left:auto; padding:0; justify-content:flex-end; pointer-events:none; }
+:root[data-ui=studio] #main .cv-prompt-dock-wrap[data-cvm-dock]:not(#a):not(#b) > footer.creation-dock[data-active=false] :is(.composer-execution-marker,.composer-execution-heading) { display:none; }
+:root[data-ui=studio] #main .cv-prompt-dock-wrap[data-cvm-dock]:not(#a):not(#b) > footer.creation-dock[data-active=false] [data-composer-detail] { color:#6c6c75; }
+:root[data-ui=studio] #main .cv-prompt-dock-wrap[data-cvm-dock]:not(#a):not(#b) > footer.creation-dock[data-active=false] .composer-execution-copy { margin-left:auto; justify-content:flex-end; text-align:right; }
+/* while a video is being made the line belongs to its progress */
+:root[data-ui=studio] #main .cv-prompt-dock-wrap[data-cvm-dock]:not(#a):not(#b):has(> footer.creation-dock[data-active=true]) .cvm-words { visibility:hidden; }
+:root[data-ui=studio] #main .cv-prompt-dock-wrap[data-cvm-dock]:not(#a):not(#b) > footer.creation-dock[data-active=true] .creation-dock-status { flex:1; max-width:none; margin:0; padding-left:16px; justify-content:flex-start; }
 /* while a plan stands, the sentence for the model stays in the work but out of sight */
 [data-cvm-planned=true] .cv-generation-prompt > label.field { display:none; }
 @media (prefers-reduced-motion:reduce) { .cvm-scene, .cvm-beat, .cvm-shot, .cvm-pile, .cvm-strip, .cvm-finder, .cvm-facts, .cvm-foot, [data-cvm-frame-picture] { animation:none; } }
+/* smaller windows: the same scene, drawn tighter, so nothing rides over the start words or under the composer */
+@media (max-width:1500px) {
+  .cvm-scene { grid-template-columns:minmax(0,40fr) minmax(0,60fr); gap:36px; padding-left:28px; padding-right:40px; }
+  .cvm-beat { grid-template-columns:76px minmax(0,1fr); padding-left:22px; }
+  .cvm-beat span, .cvm-beat input { font-size:20px; }
+  .cvm-foot, .cvm-sentence { margin-left:98px; }
+  .cvm-facts { grid-template-columns:88px minmax(0,1fr); font-size:13px; }
+}
+@media (max-height:800px) {
+  .cvm-script { padding-top:8px; }
+  .cvm-beat { margin-bottom:18px; }
+  .cvm-facts { margin-top:14px; gap:5px 0; }
+  .cvm-scene { padding-bottom:calc(var(--cvm-dock,190px) + 20px); }
+}
+[data-cvm-open=true] .cv-film-ideas { visibility:hidden; }
+:root[data-ui=studio] #main .cv-prompt-dock-wrap[data-cvm-dock]:not(#a):not(#b) .cv-dock-materials-body { left:-4px; right:auto; width:min(440px,calc(100vw - 340px)); }
+/* one voice at a time on the line: what blocks making the video comes before the note about the plan */
+:root[data-ui=studio] #main .cv-prompt-dock-wrap[data-cvm-dock]:not(#a):not(#b):has(> footer.creation-dock[data-state=blocked]) .cvm-state { display:none; }
