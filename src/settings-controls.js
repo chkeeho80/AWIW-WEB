@@ -354,6 +354,7 @@ export function createSavePanel({ section, autoFolder = 'auto' }) {
     const buttons = row ? [...row.querySelectorAll('button')] : [];
     return {
       format: formatBox?.querySelector('select'),
+      fixed: formatBox?.querySelector('output'),
       detail: formatBox?.querySelector('input[type=number]'),
       embed: s?.querySelector('.composer-output-extra input[type=checkbox]'),
       folder: row?.querySelector('input'),
@@ -369,7 +370,9 @@ export function createSavePanel({ section, autoFolder = 'auto' }) {
     root.hidden = !section();
     if (!section()) return;
     const select = p.format;
-    format.element.hidden = !select;
+    format.element.hidden = !select && !p.fixed;
+    // A page with only one format shows it as a single lit tile.
+    if (!select && p.fixed) format.update({ label: text(p.fixed.parentElement?.querySelector('span')), value: 'fixed', disabled: true, choices: [{ value: 'fixed', label: text(p.fixed) }] });
     if (select) format.update({ label: text(select.closest('label')?.querySelector('span')), value: select.value, disabled: select.disabled, choices: [...select.options].filter(option => !option.hidden).map(option => ({ value: option.value, label: option.textContent.trim() })) });
     detail.element.hidden = !p.detail;
     if (p.detail) {
@@ -402,5 +405,5 @@ export function createSavePanel({ section, autoFolder = 'auto' }) {
     notes.textContent = p.notes.map(text).filter(Boolean).join(' ');
     notes.hidden = !notes.textContent;
   }
-  return { element: root, paint, summary() { const p = parts(); return [p.format?.selectedOptions?.[0]?.textContent?.trim(), p.folder?.value?.trim() || autoFolder].filter(Boolean).join(' · '); } };
+  return { element: root, paint, summary() { const p = parts(); return [p.format?.selectedOptions?.[0]?.textContent?.trim() || text(p.fixed), p.folder?.value?.trim() || autoFolder].filter(Boolean).join(' · '); } };
 }

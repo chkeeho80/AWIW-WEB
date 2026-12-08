@@ -5,6 +5,7 @@
 import { getLocale, t } from './i18n.js';
 import { createStageFrame, renderStageRecipe, paintStageRecipe, paintStageWash } from './create-stage-frame.js';
 import './locales/create-stage-frame.js';
+import { mountMotionSettingsDeck } from './composer-motion-settings-deck.js';
 import { createComposerWorkSession } from './composer-work-session.js';
 import { createImageEditSourcePicker } from './image-edit-source-picker.js';
 import { modelHubTarget } from './composer-hints.js';
@@ -127,6 +128,7 @@ export function createMotionComposer({ escapeHtml, icon = () => '', toast = () =
   const esc = escapeHtml || (value => String(value ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`));
   const lang = () => getLocale?.() === 'ko' ? 'ko' : 'en';
   const tr = (key, values = {}) => String(WORDS[lang()][key] ?? WORDS.en[key] ?? key).replace(/\{(\w+)\}/g, (_, name) => values[name] ?? '');
+  let motionDeck = null;
   let host = null, timer = null, catalogTimer = null, controller = null, lastHtml = {};
   const st = (key, values) => t(`createStage.${key}`, values);
   // Stage-first frame: the result owns the stage, the two inputs ride in the floating composer, settings slide in.
@@ -213,6 +215,7 @@ export function createMotionComposer({ escapeHtml, icon = () => '', toast = () =
         <div class="cmo-dock" data-sf-composer><div data-sf-recipe-slot></div><div class="cmo-inputs"><section class="cmo-card cmo-base" data-cmo-region="base"></section><section class="cmo-card cmo-ref" data-cmo-region="ref"></section></div><div class="cmo-sidefoot" data-cmo-region="bar"></div></div>
         <aside class="cmo-side" data-sf-drawer-panel data-sf-drawer-scroll><div class="sf-drawer-head"><h2>${esc(st('settings'))}</h2><button type="button" class="sf-drawer-close" data-sf-close aria-label="${esc(st('closeSettings'))}" title="${esc(st('closeSettings'))}">${renderIcon('x')}</button></div><div class="cmo-sidein" data-cmo-region="side"></div></aside></div><div data-cmo-region="picker"></div><input type="file" hidden data-file="base" accept="image/png,image/jpeg,image/webp"><input type="file" hidden data-file="ref" accept="video/mp4,video/webm,video/quicktime"></section>`;
       stageFrame.mount(host.querySelector('[data-cmo-root]'));
+      motionDeck?.unmount(); motionDeck = mountMotionSettingsDeck(host.querySelector('.cmo-side'));
     }
     const bar = host.querySelector('[data-cmo-workbar]');
     if (!bar.firstElementChild) bar.innerHTML = workSession.render({ toolsHtml: `<button type="button" class="button sf-toggle" data-sf-toggle="motion" aria-expanded="false">${renderIcon('sliders-horizontal')}<span>${esc(st('settings'))}</span></button>` }); else workSession.paint();
@@ -715,7 +718,7 @@ export function createMotionComposer({ escapeHtml, icon = () => '', toast = () =
       try { workSession.capture(); workSession.unmount(); } catch { /* Nothing to keep. */ }
       for (const picker of Object.values(assetPickers)) { try { picker.closeAssets({ restoreFocus: false }); picker.unmount(); } catch { /* Already closed. */ } }
       if (host) { for (const [name, fn] of [['click', onClick], ['change', onChange], ['input', onInput], ['keydown', onKey], ['pointerdown', onPointer], ['mouseover', onHover], ['mouseout', onLeave]]) host.removeEventListener(name, fn); host.innerHTML = ''; }
-      stageFrame.unmount(); host = null;
+      stageFrame.unmount(); motionDeck?.unmount(); motionDeck = null; host = null;
     },
   };
 }

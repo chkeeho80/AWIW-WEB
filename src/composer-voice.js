@@ -1,3 +1,4 @@
+import { mountVoiceSettingsDeck } from './composer-voice-settings-deck.js';
 import { t, getLocale } from './i18n.js';
 import { createComposerHomePainter } from './composer-home-dom.js';
 import './locales/composer-voice.js';
@@ -247,6 +248,7 @@ export function createVoiceComposer({escapeHtml,toast=()=>{},navigate=()=>{},mic
     state.error='';persist();workSession.capture({userEdit:true});paint();
   }
   // Stage-first frame: the script owns the stage, Generate floats below it, settings slide in from the right.
+  let settingsDeck=null;
   const stageFrame=createStageFrame({kind:'voice',storage,sections:{model:'.cvoice-language-group',speaker:'.cvoice-speaker-group',delivery:'.cvoice-delivery-group',output:'.cvoice-save-settings'}});
   function paintStageRecipeChips(){
     const slot=host?.querySelector('[data-sf-recipe-slot]');if(!slot)return;
@@ -303,11 +305,13 @@ export function createVoiceComposer({escapeHtml,toast=()=>{},navigate=()=>{},mic
     dock.append(host.querySelector('[data-composer-execution]'));
     stageFrame.mount(host.querySelector('.cvoice-workspace'));
     speakerPicker.mount(host.querySelector('[data-voice-speaker-picker]'));
+    settingsDeck?.unmount();settingsDeck=mountVoiceSettingsDeck(host.querySelector('.cvoice-setup'));
     const remaining=()=>Math.max(260,logicalRect(columns).width-460-readPanelGeometry(columns).dividerWidth);
     splitters=bindComposerSplitters(columns,{key:'awiw.composer.voice.regions',storage,onResize:(options,value)=>{const frame=host?.querySelector('.cvoice-workspace');if(value===null)frame?.style.removeProperty(options.variable);else frame?.style.setProperty(options.variable,value+'px');},splitters:[{selector:'[data-voice-region-resize="setup"]',panel:'.cvoice-setup',variable:'--cvoice-setup-width',min:260,max:remaining,direction:-1,preservePreferredWidth:true}]});
     microphone=microphoneFactory({getWindow:()=>host?.ownerDocument.defaultView,maxSeconds:120,onState:value=>{micState=value;if(host?.querySelector('[data-voice-microphone]')){paint();if(value.status==='idle'&&value.stopReason&&!micHandling)void finishMicrophone().catch(fail);}}});micState=microphone.getState();
   }
   function clearWorkbench() {
+    settingsDeck?.unmount();settingsDeck=null;
     stageFrame.unmount();
     takePlayers.dispose();
     speakerPicker.unmount();
@@ -863,6 +867,7 @@ export function createVoiceComposer({escapeHtml,toast=()=>{},navigate=()=>{},mic
     timer=setInterval(()=>{if(host&&!host.ownerDocument.hidden){void poll();if(castWay())void characterStage.poll();void pollReferenceAsr();if(setup()?.status==='running'||runtimePrerequisite(model())?.status==='preparing')void refresh();}},pollMs);
   }
   function unmount() {
+    settingsDeck?.unmount();settingsDeck=null;
     stageFrame.unmount();
     takePlayers.dispose();
     speakerPicker.unmount();

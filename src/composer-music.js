@@ -1,3 +1,4 @@
+import { mountMusicSettingsDeck } from './composer-music-settings-deck.js';
 import { builtinPreparationHint, readBuiltinPreparation } from './comfy-preparation.js';
 import { composerExecutionBinding, composerEnvironmentBinding, newComposerEnvironment, retainComposerEnvironment, composerExecutionRequest } from './composer-execution-environment.js';
 import { restoreComposerJobEnvironments, rememberComposerJobEnvironment, composerJobEnvironment, composerJobEnvironmentGroups } from './composer-job-environments.js';
@@ -108,6 +109,7 @@ export function createMusicComposer({escapeHtml, icon = () => '', toast = () => 
   let workSession, lyricsEditor, resultWaveform, sourceWaveform, legacyHistory=true, displayedWork=false, writingMounted=false, sessionReady=false, pendingAsset=null, assetOpening=false;
   const hasWork = () => workSession?.hasCurrent() === true;
   // Stage-first frame: the song owns the stage, settings slide in from the right.
+  let settingsDeck=null;
   const stageFrame = createStageFrame({kind:'music',storage,sections:{model:'.cm-generation-card',length:'.cm-duration',language:'.cm-idea-card',style:'.cm-sound-card',vocals:'.cm-vocal-card',generation:'.cm-generation-options',output:'.cm-output-settings'}});
   const paintHome = createComposerHomePainter();
   const recentAudio = createComposerRecentAudio({kind:'music',fetcher,onPreview:(id,preview,options)=>{if(host&&!hasWork())updateComposerRecentPreview(host,id,preview,options);}});
@@ -383,6 +385,7 @@ export function createMusicComposer({escapeHtml, icon = () => '', toast = () => 
     // The song idea rides in the floating composer; everything else stays in the drawer.
     host.querySelector('[data-cm-dock-idea]').append(host.querySelector('.cm-idea-grid .cm-theme'));
     stageFrame.mount(host.querySelector('.cm-workspace'));
+    settingsDeck?.unmount();settingsDeck=mountMusicSettingsDeck(host.querySelector('.cm-side'));
     refreshMusicWorkbench();
     mountMusicWaveforms();
     lyricsEditor=mountMusicLyricsEditor({textarea:host.querySelector('[data-cm-field=lyrics]'),highlight:host.querySelector('[data-cm-lyrics-highlight]'),notebook:host.querySelector('[data-cm-notebook]'),signal:controller.signal});
@@ -391,7 +394,7 @@ export function createMusicComposer({escapeHtml, icon = () => '', toast = () => 
   function clearWorkbench() {
     lyricsEditor?.dispose();lyricsEditor=null;
     resultWaveform?.dispose();sourceWaveform?.dispose();resultWaveform=sourceWaveform=null;
-    writingAi.unmount();writingMounted=false;stageFrame.unmount();faceChoice='';
+    writingAi.unmount();writingMounted=false;settingsDeck?.unmount();settingsDeck=null;stageFrame.unmount();faceChoice='';
     for(const node of host.querySelectorAll('.cm-scroll,[data-composer-execution],.cm-source-picker'))node.remove();
     mediaKey=historyHtml=durationHtml='';resultActionsHtml=null;
   }
@@ -856,7 +859,7 @@ export function createMusicComposer({escapeHtml, icon = () => '', toast = () => 
     if (name === 'release') { if (state.releasing || state.jobs.some(active)) return; state.releasing = true; paintToolbar(); try { const result = await api(route('/memory/release'), {}); toast(tr(result.requested ? 'memoryReleased' : 'memoryBusy')); } finally { state.releasing = false; paintToolbar(); } }
   }
   function showError(error) { if (error.name === 'AbortError' || !host) return; state.error = error.message; paintToolbar(); }
-  function unmount() { outputPicker.cancel?.();lyricsEditor?.dispose();lyricsEditor=null;resultWaveform?.dispose();sourceWaveform?.dispose();resultWaveform=sourceWaveform=null;recentAudio.cancel();sessionReady=false;if (state.submitting) state.uncertain = true;writingAi.unmount();writingMounted=false;workSession.unmount();stageFrame.unmount(); epoch++; controller?.abort(); clearInterval(timer);clearTimeout(pickerTimer);++pickerRead;++sourceRead;state.sourceLoading=false;state.source=null;state.sourceEnvironmentId='';sourceMediaKey=''; host = null; checking = false; polling = false; liveChecking = false; admitting = false; state.submitting = false; state.canceling = false; state.releasing = false; ++detailsRead; }
+  function unmount() { outputPicker.cancel?.();lyricsEditor?.dispose();lyricsEditor=null;resultWaveform?.dispose();sourceWaveform?.dispose();resultWaveform=sourceWaveform=null;recentAudio.cancel();sessionReady=false;if (state.submitting) state.uncertain = true;writingAi.unmount();writingMounted=false;workSession.unmount();settingsDeck?.unmount();settingsDeck=null;stageFrame.unmount(); epoch++; controller?.abort(); clearInterval(timer);clearTimeout(pickerTimer);++pickerRead;++sourceRead;state.sourceLoading=false;state.source=null;state.sourceEnvironmentId='';sourceMediaKey=''; host = null; checking = false; polling = false; liveChecking = false; admitting = false; state.submitting = false; state.canceling = false; state.releasing = false; ++detailsRead; }
   function mount(element,options={}) {
     unmount();state.loading=true; host = element; controller = new AbortController(); historyHtml = mediaKey = durationHtml = '';resultActionsHtml=null; host.innerHTML = render(); const signal = controller.signal;
     refreshMusicWorkbench=mountWorkbenchInteractions(host,signal);
