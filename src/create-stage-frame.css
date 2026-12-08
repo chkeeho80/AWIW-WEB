@@ -1426,3 +1426,15 @@
 /* The chosen group's underline is drawn inside the word's own box. As a shadow it sat outside, where the row's clipping cut it to slivers down both sides. */
 :root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .cim-groups button { padding:0 0 4px; background:linear-gradient(var(--cat),var(--cat)) 0 100% / 0 1.5px no-repeat; box-shadow:none; transition:color .2s, background-size .4s cubic-bezier(.2,.8,.2,1); }
 :root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .cim-groups button[aria-pressed=true] { box-shadow:none; background-size:100% 1.5px; }
+
+/* Start from a photo: one more way in beside the ideas, and the blank sheet becomes the place to drop it. */
+:root[data-ui=studio][data-ui-viewport=wide] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .ci-sheet-ideas > button.ci-sheet-photo { display:inline-flex; align-items:center; gap:7px; background:none; border-color:color-mix(in srgb,var(--ink) 26%,transparent); color:var(--ink); }
+:root[data-ui=studio][data-ui-viewport=wide] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .ci-sheet-ideas > button.ci-sheet-photo .icon { width:15px; height:15px; }
+:root[data-ui=studio][data-ui-viewport=wide] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .ci-sheet-ideas > button.ci-sheet-photo:is(:hover,:focus-visible) { background:color-mix(in srgb,var(--ink) 8%,transparent); border-color:color-mix(in srgb,var(--ink) 40%,transparent); }
+.ci-workspace .ci-sheet-drop { position:absolute; inset:0; z-index:3; display:grid; place-items:center; padding:24px; text-align:center; border-radius:inherit; background:#17171a; color:var(--accent,#d6f25e); font-size:17px; font-weight:650; line-height:1.4; box-shadow:inset 0 0 0 1.5px var(--accent,#d6f25e); opacity:0; pointer-events:none; transition:opacity .25s; }
+.ci-workspace[data-ci-photo-drop] .ci-sheet-drop { opacity:1; }
+.ci-workspace[data-ci-photo-drop] .ci-sheet { transform:scale(1.04); box-shadow:0 0 60px rgba(214,242,94,.18), 0 30px 60px rgba(0,0,0,.5); transition:transform .45s cubic-bezier(.2,.8,.2,1), box-shadow .45s; }
+.ci-workspace[data-ci-photo-drop] :is(.ci-sheet-ideas, [data-sf-composer]) { opacity:.25; transition:opacity .25s; }
+/* Dropped while results are showing: a line of light around the stage says the photo will be taken. */
+.ci-workspace[data-ci-photo-drop]:not(:has([data-ci-sheet-start]))::after { content:''; position:absolute; inset:10px; z-index:40; border-radius:18px; box-shadow:inset 0 0 0 1.5px var(--accent,#d6f25e), inset 0 0 80px rgba(214,242,94,.08); pointer-events:none; }
+.cir .cir-error button { margin-left:10px; padding:5px 12px; border-radius:999px; background:var(--accent,#d6f25e); color:#15180a; font-weight:650; font-size:12px; }

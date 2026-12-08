@@ -44,6 +44,7 @@ export function loadWorkspaceStyles(document, paths) {
  * @property {((value: unknown) => unknown)} [openImage]
  * @property {((value: unknown) => unknown)} [openSettings]
  * @property {((value: unknown) => unknown)} [openPrompt]
+ * @property {((value: unknown) => unknown)} [openPhoto]
  * @property {((value: unknown) => unknown)} [openFromAsset]
  * @property {((value: unknown) => unknown)} [openReferenceImage]
  * @property {((value: unknown) => unknown)} [receiveEditedAsset]
@@ -195,6 +196,7 @@ export function createLazyWorkspace({ load, create, styles = [], document = glob
     openImage: /** @param {unknown} value */ value => invoke('openImage', value),
     openSettings: /** @param {unknown} value */ value => invoke('openSettings', value),
     openPrompt: /** @param {unknown} value */ value => invoke('openPrompt', value),
+    openPhoto: /** @param {unknown} value */ value => invoke('openPhoto', value),
     openFromAsset: /** @param {unknown} value */ value => invoke('openFromAsset', value),
     openReferenceImage: /** @param {unknown} value */ value => invoke('openReferenceImage', value),
     receiveEditedAsset: /** @param {unknown} value */ value => invoke('receiveEditedAsset', value),

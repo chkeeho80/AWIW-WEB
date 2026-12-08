@@ -16,6 +16,7 @@ import { createImageEditorWorkspace as createImageEditor } from './image-editor-
 import { createImageEditSourcePicker } from './image-edit-source-picker.js';
 import { createImageRemixAssistant } from './image-remix.js';
 import { createImageRemixStage } from './composer-image-remix-stage.js';
+import { createComposerAiSetup } from './composer-ai-setup.js';
 import { patchAssetWorkspace } from './asset-dom.js';
 import { renderComposerExecution, paintComposerExecution } from './composer-execution.js';
 import { renderComposerIconButton, renderComposerIconLink } from './composer-controls.js';
@@ -148,11 +149,24 @@ export function createImageComposer({escapeHtml,icon=()=>'',toast=()=>{},navigat
     }
     persist();paintResults();void poll();return ids;
   }
-  const remixStage=createImageRemixStage({fetcher,esc,getHost:()=>host,getContext:()=>({environmentId:state.environmentId,locked:editorVisible||state.submitting||state.uncertain||!workSession.hasCurrent()}),
+  // The AI on this PC (the reader and the writer the remix needs) is prepared in the shared settings window, opened from where it is missing.
+  const aiSetup=createComposerAiSetup({fetcher,toast,onClose:()=>remixStage.retry()});
+  const remixStage=createImageRemixStage({fetcher,esc,getHost:()=>host,openSetup:()=>aiSetup.open(),getContext:()=>({environmentId:state.environmentId,locked:editorVisible||state.submitting||state.uncertain||!workSession.hasCurrent()}),
     picture:id=>{const job=state.jobs.find(item=>item.promptId===id);if(!job)return null;const file=imageFiles(job)[0],preview=!file?imageJobPreview(job,composerJobEnvironment(state,id)):null;
       return {url:file?.url||'',previewUrl:preview?.url||'',failed:['failed','canceled','interrupted','error'].includes(job.status),error:job.error||''};},
     makePictures:makeRemixPictures,selectJob:async id=>{state.peek=null;state.selectedId=id;state.selected=null;state.file=0;await loadJob(id);persist();},onChange:()=>{if(!applyingWork)persist();}});
   remixStage.restoreState(saved?.remixStage,workJobIds);
+  // A picture of the person's own (no prompt behind it) can start a remix: it is read like a result and three pictures are made from it.
+  // It is not added to the Library; only the pictures made from it are results.
+  let photoUrl='';
+  const photoAllowed=()=>workSession?.hasCurrent()&&!editorVisible&&!state.submitting&&!state.uncertain&&!remixStage.isOpen();
+  function startFromPhoto(file){
+    if(!file||!photoAllowed())return;
+    if(!['image/png','image/jpeg','image/webp'].includes(file.type)){toast(st('photoKind'));return;}
+    if(file.size>30*1024*1024){toast(st('photoLarge'));return;}
+    if(photoUrl)URL.revokeObjectURL(photoUrl);photoUrl=URL.createObjectURL(file);
+    void remixStage.open({promptId:'photo-'+globalThis.crypto.randomUUID()},{url:photoUrl,blob:file,filename:String(file.name||'photo.png').slice(0,120)});
+  }
   const takeRunMaterials=id=>{const run=materialRuns[id];imageMaterials=run?clone(run.materials):[];if(run)state.draft.prompt=run.prompt;};
   const readWorkContext=()=>({revision:workRevision,id:workSession?.getActiveId()||''});
   const sameWorkContext=context=>context.revision===workRevision&&context.id===(workSession?.getActiveId()||'');
@@ -210,7 +224,7 @@ export function createImageComposer({escapeHtml,icon=()=>'',toast=()=>{},navigat
   const legacyDraft=restoreImageDraft(saved?.draft),baseDraft=defaults();
   const authoredImage=value=>Boolean(value.draft?.prompt?.trim()||value.draft?.negativePrompt?.trim()||value.draft?.loras?.length||value.materials?.length||value.jobIds?.length||value.pendingImage||value.remix?.source||value.editor?.source||value.editor?.basic?.source||value.editor?.ai?.source);
   const hasLegacyWork=Boolean(legacyDraft.prompt.trim()||legacyDraft.negativePrompt.trim()||legacyDraft.modelName||legacyDraft.clipName1||legacyDraft.clipName2||legacyDraft.vaeName||legacyDraft.loras.length||legacyDraft.includeUpscale||legacyDraft.includeRefiner||legacyDraft.width!==baseDraft.width||legacyDraft.height!==baseDraft.height||['generation','output','refiner','upscale'].some(key=>JSON.stringify(legacyDraft[key])!==JSON.stringify(baseDraft[key]))||saved?.editor?.source||saved?.editor?.job||saved?.editor?.uncertain||saved?.editor?.replacementPrompt?.trim()||saved?.editor?.scenePrompt?.trim()||saved?.pendingImage||saved?.characterEdit||saved?.selectedId||saved?.jobIds?.length||saved?.imageUncertain);
-  workSession=createComposerWorkSession({kind:'image',deferEmptyWork:true,hasAuthoredContent:authoredImage,isAuthoringAction:target=>['size','add-lora','remove-lora','reuse','cleanup-apply','starter','peek-take'].includes(target.closest('[data-ci-action]')?.dataset.ciAction),acceptsWork:work=>imageWorkSupportsWorkspace(work,workspace),storage,store:workStore,hasLegacyWork,getSnapshot:snapshot,applySnapshot,createSnapshot:()=>newWorkSnapshot(editing()),duplicateSnapshot:value=>({...value,materialRuns:{},remixStage:null,characterEdit:null,selectedId:'',file:0,jobIds:[],jobEnvironments:{},imageUncertain:false,...(value.editor?{editor:{...value.editor,job:null,uncertain:false,jobKind:'edit',jobPoints:[]}}:{})}),isBusy:()=>Boolean(workSession?.hasCurrent()&&(mountingWork||state.loading||remix.busy()||editorPreparing||state.submitting||state.uncertain||state.starting||state.canceling||sourceOpening||resolveSourceConfirmation||characterEditBusy||!editorSession().canChangeSource||executionJob())),toast,onLastClose:()=>startWork(editing()),onChange:()=>{paintEditorMode();loadPendingEntry();}});
+  workSession=createComposerWorkSession({kind:'image',deferEmptyWork:true,hasAuthoredContent:authoredImage,isAuthoringAction:target=>['size','add-lora','remove-lora','reuse','cleanup-apply','starter','peek-take','photo-start'].includes(target.closest('[data-ci-action]')?.dataset.ciAction),acceptsWork:work=>imageWorkSupportsWorkspace(work,workspace),storage,store:workStore,hasLegacyWork,getSnapshot:snapshot,applySnapshot,createSnapshot:()=>newWorkSnapshot(editing()),duplicateSnapshot:value=>({...value,materialRuns:{},remixStage:null,characterEdit:null,selectedId:'',file:0,jobIds:[],jobEnvironments:{},imageUncertain:false,...(value.editor?{editor:{...value.editor,job:null,uncertain:false,jobKind:'edit',jobPoints:[]}}:{})}),isBusy:()=>Boolean(workSession?.hasCurrent()&&(mountingWork||state.loading||remix.busy()||editorPreparing||state.submitting||state.uncertain||state.starting||state.canceling||sourceOpening||resolveSourceConfirmation||characterEditBusy||!editorSession().canChangeSource||executionJob())),toast,onLastClose:()=>startWork(editing()),onChange:()=>{paintEditorMode();loadPendingEntry();}});
   function recentWorkKey(work){const snapshot=work.snapshot||{},editor=snapshot.editor||{},ai=editor.workspaceVersion?editor.ai:editor;return JSON.stringify([imageRecentWorkRequests(work),snapshot.file,snapshot.editorVisible,editor.mode,ai?.candidate?.id,ai?.accepted?.at(-1)?.id,ai?.source?.id,editor.basic?.source?.id,editor.basic?.savedResult?.assetId,snapshot.characterEdit?.savedAsset?.assetId]);}
   function recentWorkItem(work){
     const cached=recentPreviews.get(work.id),key=recentWorkKey(work);
@@ -274,9 +288,10 @@ export function createImageComposer({escapeHtml,icon=()=>'',toast=()=>{},navigat
       }
       if(own!==epoch||!host)return;
       if(entry.kind==='settings'||entry.value?.characterEdit||!workSession.hasCurrent()){
-        if(!await startWork(entry.kind==='image',entry)&&own===epoch)pendingEntry??=entry;
-        return;
+        const started=await startWork(entry.kind==='image',entry);if(!started&&own===epoch)pendingEntry??=entry;
+        if(!started||entry.kind!=='photo'||own!==epoch||!host)return;
       }
+      if(entry.kind==='photo'){remixStage.close();setEditorMode(false);startFromPhoto(entry.value.file);return;}
       if(entry.kind==='image')await beginImageEdit(entry.value);
       else{
         remix.setGenerationProof(null);setEditorMode(false);cleanupUndo=null;
@@ -644,7 +659,7 @@ export function createImageComposer({escapeHtml,icon=()=>'',toast=()=>{},navigat
   const sheetRatio=s=>{let a=s.w,b=s.h;while(b){[a,b]=[b,a%b];}return `${s.w/a} : ${s.h/a}`;};
   // The sheet's markup carries no size or model, so a size change keeps the same element and paintSheet eases it.
   function startView(){
-    return `<div class="ci-empty ci-start ci-sheet-start" data-ci-sheet-start><div class="ci-sheet-wrap"><div class="ci-sheet" data-ci-sheet><i class="ci-sheet-light" aria-hidden="true"><b></b><b></b><b></b></i><i class="ci-sheet-sheen" aria-hidden="true"></i><div class="ci-sheet-copy"><h3>${esc(st('startTitle'))}</h3><p>${esc(st('sheetHelp'))}</p></div><div class="ci-sheet-meta"><button type="button" class="ci-sheet-model" data-sf-open="model" data-ci-sheet-model style="visibility:hidden"></button><span data-ci-sheet-size></span></div></div><span class="ci-sheet-ratio" data-ci-sheet-ratio aria-hidden="true"></span></div><div class="ci-sheet-ideas" role="group" aria-label="${esc(st('startIdeas'))}">${starterIdeas.map(([key],index)=>`<button type="button" data-ci-action="starter" data-value="${index}" data-ci-mood="${index}">${esc(st(key))}</button>`).join('')}</div></div>`;
+    return `<div class="ci-empty ci-start ci-sheet-start" data-ci-sheet-start><div class="ci-sheet-wrap"><div class="ci-sheet" data-ci-sheet><i class="ci-sheet-light" aria-hidden="true"><b></b><b></b><b></b></i><i class="ci-sheet-sheen" aria-hidden="true"></i><div class="ci-sheet-copy"><h3>${esc(st('startTitle'))}</h3><p>${esc(st('sheetHelp'))}</p></div><div class="ci-sheet-drop" aria-hidden="true">${esc(st('photoDrop'))}</div><div class="ci-sheet-meta"><button type="button" class="ci-sheet-model" data-sf-open="model" data-ci-sheet-model style="visibility:hidden"></button><span data-ci-sheet-size></span></div></div><span class="ci-sheet-ratio" data-ci-sheet-ratio aria-hidden="true"></span></div><div class="ci-sheet-ideas" role="group" aria-label="${esc(st('startIdeas'))}">${starterIdeas.map(([key],index)=>`<button type="button" data-ci-action="starter" data-value="${index}" data-ci-mood="${index}">${esc(st(key))}</button>`).join('')}<button type="button" class="ci-sheet-photo" data-ci-action="photo-start">${icon('image')}<span>${esc(st('startPhoto'))}</span></button><input type="file" accept="image/png,image/jpeg,image/webp" data-ci-photo hidden></div></div>`;
   }
   // Size, model and steps change the sheet in place, so its shape eases to the new ratio instead of jumping.
   function paintSheet(){
@@ -988,6 +1003,7 @@ export function createImageComposer({escapeHtml,icon=()=>'',toast=()=>{},navigat
     }
     if(name==='model-settings'){setModelSettingsOpen(true);return;}
     if(name==='close-model-settings'){setModelSettingsOpen(false);return;}
+    if(name==='photo-start'){const input=host.querySelector('[data-ci-photo]');if(input){input.value='';input.click();}return;}
     if(name==='remix-open'){const job=state.selected,files=imageFiles(job),file=files[state.file]||files[0];if(job&&file)void remixStage.open(job,file);return;}
     if(name==='toggle-column'){toggleColumn(value);return;}
     if(name==='resume-edit'){choosingSource=false;setEditorMode(true);return;}
@@ -1053,7 +1069,7 @@ export function createImageComposer({escapeHtml,icon=()=>'',toast=()=>{},navigat
     if(name==='workflow'&&state.selected){const job=state.selected;return openWorkflow({name:job.name||'Image',environmentId:composerJobEnvironment(state,job.promptId),workflow:job.graph||job.prompt,format:job.graph?'comfy-ui':'comfy-api'});}
     if(name==='stop'){state.canceling=true;paintResults();try{await api(path('/cancel',composerJobEnvironment(state,value)),{promptId:value});toast(tr('cancelRequested'));await poll();}finally{if(own===epoch){state.canceling=false;paintResults();}}}
   }
-  function unmount(){if(host&&workSession.hasCurrent())lastWorkspaceWork.set(workspace,workSession.getActiveId());unmounting=true;recentController?.abort();clearTimeout(recentRetry);if(host&&!applyingWork)persist();workSession.unmount();finishSourceConfirmation(false);sourceRevision++;if(editorMounted||editorPreparing)suspendEditor();if(sourceOpening)characterEdit=sourceOpeningCharacter;sourceOpening=false;sourceOpeningCharacter=null;sourcePicker.unmount();sourcePickerMounted=false;createDomReady=false;editDomReady=false;remix.unmount();remixHost=null;picker.cancel();loraPicker.unmount();const modelPanel=host?.querySelector('[data-ci-model-settings]');if(modelPanel?.open)modelPanel.close();host?.querySelector('.ci-image-dialog[open]')?.close();if(state.submitting)state.uncertain=true;epoch++;controller?.abort();layoutObserver?.disconnect();layoutObserver=null;stageFrame.unmount();imageDeck?.unmount();imageDeck=null;splitters?.dispose();splitters=null;clearInterval(timer);host=null;polling=false;checking=false;liveChecking=false;environmentStamp='';loraHydrating=false;loraAttempted.clear();loraPresentations.clear();state.submitting=false;state.canceling=false;resultHtml='';unmounting=false;}
+  function unmount(){aiSetup.close({notify:false,restoreFocus:false});if(host&&workSession.hasCurrent())lastWorkspaceWork.set(workspace,workSession.getActiveId());unmounting=true;recentController?.abort();clearTimeout(recentRetry);if(host&&!applyingWork)persist();workSession.unmount();finishSourceConfirmation(false);sourceRevision++;if(editorMounted||editorPreparing)suspendEditor();if(sourceOpening)characterEdit=sourceOpeningCharacter;sourceOpening=false;sourceOpeningCharacter=null;sourcePicker.unmount();sourcePickerMounted=false;createDomReady=false;editDomReady=false;remix.unmount();remixHost=null;picker.cancel();loraPicker.unmount();const modelPanel=host?.querySelector('[data-ci-model-settings]');if(modelPanel?.open)modelPanel.close();host?.querySelector('.ci-image-dialog[open]')?.close();if(state.submitting)state.uncertain=true;epoch++;controller?.abort();layoutObserver?.disconnect();layoutObserver=null;stageFrame.unmount();imageDeck?.unmount();imageDeck=null;splitters?.dispose();splitters=null;clearInterval(timer);host=null;polling=false;checking=false;liveChecking=false;environmentStamp='';loraHydrating=false;loraAttempted.clear();loraPresentations.clear();state.submitting=false;state.canceling=false;resultHtml='';unmounting=false;}
   function mount(element,options={}){const previousWorkspace=workspace;unmount();workspace=options.workspace==='edit'?'edit':'create';editorVisible=editing();const explicitEntry=composerWorkEntry(element.ownerDocument?.defaultView?.location.hash,'image');if(previousWorkspace!==workspace||explicitEntry||!options.restoreCurrent||!workSession.hasCurrent())workSession.showHome();mountingWork=true;state.loading=true;host=element;controller=new AbortController();host.innerHTML=render();const signal=controller.signal;
     paintEditorMode();
     // Reflow all columns before splitter bounds inspect peer widths from the previous viewport.
@@ -1065,6 +1081,12 @@ export function createImageComposer({escapeHtml,icon=()=>'',toast=()=>{},navigat
     host.addEventListener('focusin',event=>rememberColumnFocus(event.target),{signal});
     host.addEventListener('close',event=>{if(event.target.matches('[data-ci-model-settings]'))host?.querySelector('[data-ci-action="model-settings"]')?.setAttribute('aria-expanded','false');},{signal,capture:true});
     host.addEventListener('invalid',event=>{for(let parent=event.target.parentElement;parent&&parent!==host;parent=parent.parentElement)if(parent.tagName==='DETAILS')parent.open=true;if(event.target.closest('[data-ci-model-settings]'))setModelSettingsOpen(true);const column=event.target.closest('[data-ci-column]');if(column&&collapsedColumns[column.dataset.ciColumn]){collapsedColumns[column.dataset.ciColumn]=false;paintLayout();persist();}},{signal,capture:true});
+    host.addEventListener('change',event=>{if(event.target.matches('[data-ci-photo]'))startFromPhoto(event.target.files?.[0]);},{signal});
+    const carriesFile=event=>[...(event.dataTransfer?.types||[])].includes('Files'),dropRoot=()=>host?.querySelector('.ci-workspace');let dropDepth=0;
+    host.addEventListener('dragenter',event=>{if(!carriesFile(event)||!photoAllowed())return;event.preventDefault();dropDepth+=1;dropRoot()?.setAttribute('data-ci-photo-drop','');},{signal});
+    host.addEventListener('dragover',event=>{if(!carriesFile(event)||!photoAllowed())return;event.preventDefault();event.dataTransfer.dropEffect='copy';},{signal});
+    host.addEventListener('dragleave',event=>{if(!carriesFile(event))return;dropDepth=Math.max(0,dropDepth-1);if(!dropDepth)dropRoot()?.removeAttribute('data-ci-photo-drop');},{signal});
+    host.addEventListener('drop',event=>{if(!carriesFile(event))return;event.preventDefault();dropDepth=0;dropRoot()?.removeAttribute('data-ci-photo-drop');startFromPhoto([...event.dataTransfer.files].find(file=>file.type.startsWith('image/')));},{signal});
     host.addEventListener('submit',event=>{if(!event.target.matches('.ci-form'))return;event.preventDefault();void submit();},{signal});
     host.addEventListener('input',event=>{if(event.target.matches('[data-ci-field]')&&event.target.tagName!=='SELECT')setField(event.target);},{signal});
     host.addEventListener('change',event=>{if(!workSession.hasCurrent())return;const field=event.target;
@@ -1103,5 +1125,13 @@ export function createImageComposer({escapeHtml,icon=()=>'',toast=()=>{},navigat
     if(resolveSourceConfirmation||sourceOpening||!session.canChangeSource){toast(tr('editSourceBusy'));return false;}
     sourcePicker.cancelPendingRead();persist();pendingEntry={kind:'image',value:{...value},workId:workSession.getActiveId()};
     navigate('edit','image');queueMicrotask(loadPendingEntry);return true;
+  },
+  // A saved picture (from the Library) starts a remix here, the same way as a photo the person drops in.
+  async openPhoto(value){
+    if(!value?.assetId||!/^[A-Za-z0-9_-]{1,200}$/.test(String(value.assetId)))return false;
+    try{const response=await fetcher('/api/gallery/images/'+encodeURIComponent(value.assetId)+'/file');if(!response.ok)throw new Error(st('photoGone'));const blob=await response.blob();
+      const file=new File([blob],String(value.name||'picture.png').slice(0,120),{type:blob.type||'image/png'});
+      persist();pendingEntry={kind:'photo',value:{file},...(!editing()&&workSession.hasCurrent()?{workId:workSession.getActiveId()}:{})};navigate('composer','image');queueMicrotask(loadPendingEntry);return true;
+    }catch(error){toast(error.message||st('photoGone'),{kind:'error'});return false;}
   },openPrompt(value){if(typeof value?.text!=='string'||!value.text.trim())return false;persist();pendingEntry={kind:'prompt',value:{...value},...(!editing()&&workSession.hasCurrent()?{workId:workSession.getActiveId()}:{})};navigate('composer','image');queueMicrotask(loadPendingEntry);return true;}};
 }

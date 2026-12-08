@@ -299,7 +299,7 @@ export async function createLocalAiRuntime({dataDir,runtimeRoot,catalog=LOCAL_AI
   }
   async function assetInventory(){
     assertOpen();
-    const sourceId='local-ai-runtime',manageRoute='#composer/prompt';
+    const sourceId='local-ai-runtime',manageRoute='#composer/image';
     const runtimeReady=Boolean(await installedRuntime()||(runtimeSpec?.fallback&&await installedRuntime(runtimeSpec.fallback)));
     async function fileFor(spec,role){
       const absolutePath=modelPath(spec);await assertPrivate(absolutePath);

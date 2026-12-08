@@ -276,8 +276,8 @@ Object.assign(galleryMessages.en,{createVideoSettings:'Create with these setting
 Object.assign(galleryMessages.ko,{createVideoSettings:'이 설정으로 새 영상'});
 Object.assign(galleryMessages.en,{useImageSettings:'Use generation settings'});
 Object.assign(galleryMessages.ko,{useImageSettings:'생성 설정 사용'});
-Object.assign(galleryMessages.en,{analyzeImage:'Analyze image',analyzeImageHelp:'Open this original image in Prompt image analysis. Review the result before using it as a separate draft.'});
-Object.assign(galleryMessages.ko,{analyzeImage:'이미지 분석',analyzeImageHelp:'원본 이미지를 프롬프트의 이미지 분석으로 엽니다. 분석 결과를 확인한 뒤 별도 초안으로 사용할 수 있습니다.'});
+Object.assign(galleryMessages.en,{analyzeImage:'Remix',analyzeImageHelp:'Open this picture in Create › Image: it is read, and three new pictures are made from what you choose to change.'});
+Object.assign(galleryMessages.ko,{analyzeImage:'리믹스',analyzeImageHelp:'이 그림을 만들기 › 이미지에서 엽니다. 그림을 읽고, 바꿀 것을 고르면 새 그림 세 장을 만듭니다.'});
 Object.assign(galleryMessages.en,{createMusicVideo:'Create music video',openMusicVideoWork:'Open music video work'});
 Object.assign(galleryMessages.ko,{createMusicVideo:'뮤직비디오 만들기',openMusicVideoWork:'뮤직비디오 작업 열기'});
 

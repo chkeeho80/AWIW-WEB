@@ -9,7 +9,7 @@ export const workspaceRoute = item => {
     if (item.action === 'music-ai') return '#composer/music';
     if (item.action === 'director-ai') return '#director/film';
     if (item.action === 'image-remix') return '#composer/image';
-    return '#composer/prompt';
+    return '#assets/prompts';
   }
   return item?.route?.replace(/^#assets\/gallery(?=\?|$)/, '#assets/images').replace(/^#composer\/radio(?=\?|$)/, '#director/radio');
 };

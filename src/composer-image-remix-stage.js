@@ -36,7 +36,7 @@ export function restoreImageRemixStage(value, jobIds = null) {
   return { seen, titles, parents, refs };
 }
 
-export function createImageRemixStage({ fetcher = (...args) => fetch(...args), esc, getHost, getContext = () => ({}), picture = () => null, makePictures, selectJob = () => {}, onChange = () => {}, pollMs = 1500 }) {
+export function createImageRemixStage({ fetcher = (...args) => fetch(...args), esc, getHost, getContext = () => ({}), picture = () => null, makePictures, selectJob = () => {}, onChange = () => {}, openSetup = null, pollMs = 1500 }) {
   let kept = restoreImageRemixStage(), session = null, token = 0;
   const read = new Map(); // result → what was read from it, so opening the same picture again does not read it twice
   const ko = () => getLocale() === 'ko';
@@ -58,16 +58,19 @@ export function createImageRemixStage({ fetcher = (...args) => fetch(...args), e
   }
   function model(status, kind) {
     const rows = status.models || status.groups?.flatMap(group => group.models || []) || [], row = rows.find(item => item.id === status[kind + 'ModelId']);
-    if (!row || row.available === false || row[kind === 'analysis' ? 'canAnalyze' : 'canRemix'] === false || status[kind + 'Ready'] === false) throw new Error(tr(kind === 'analysis' ? 'needReader' : 'needWriter'));
+    if (!row || row.available === false || row[kind === 'analysis' ? 'canAnalyze' : 'canRemix'] === false || status[kind + 'Ready'] === false) throw Object.assign(new Error(tr(kind === 'analysis' ? 'needReader' : 'needWriter')), { needsAi: true });
     return row.id;
   }
   const dataUrl = blob => new Promise((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(reader.result); reader.onerror = () => reject(new Error(tr('failed'))); reader.readAsDataURL(blob); });
+
+  // The picture's bytes: a photo the person brought is already in hand; a result is read from its file.
+  async function pixels() { if (session.blob) return session.blob; const response = await fetcher(session.url); if (!response.ok) throw new Error(tr('pictureGone')); return response.blob(); }
 
   async function open(job, file) {
     const context = getContext();
     if (!job?.promptId || !file?.url || !context.environmentId || context.locked) return;
     const own = ++token;
-    session = { jobId: job.promptId, url: file.url, name: file.filename || 'picture.png', environmentId: context.environmentId, step: 'read', reading: true, working: false, error: '', choices: { ...DEFAULTS }, idea: '', brain: 'local', brainName: '', analysis: null, round: null, runId: '' };
+    session = { jobId: job.promptId, url: file.url, blob: file.blob || null, name: file.filename || 'picture.png', environmentId: context.environmentId, step: 'read', reading: true, working: false, error: '', choices: { ...DEFAULTS }, idea: '', brain: 'local', brainName: '', analysis: null, round: null, runId: '' };
     paint(); onChange();
     try {
       const status = await call('/api/image/remix/status?environmentId=' + encodeURIComponent(session.environmentId)); if (!alive(own)) return;
@@ -79,15 +82,15 @@ export function createImageRemixStage({ fetcher = (...args) => fetch(...args), e
       if (known) Object.assign(session, known);
       else {
         const reader = model(status, 'analysis');
-        const response = await fetcher(session.url); if (!response.ok) throw new Error(tr('pictureGone'));
-        const source = await call(`/api/comfy/environments/${encodeURIComponent(session.environmentId)}/video/sources`, { dataUrl: await dataUrl(await response.blob()), name: session.name }); if (!alive(own)) return;
+        const bytes = await pixels();
+        const source = await call(`/api/comfy/environments/${encodeURIComponent(session.environmentId)}/video/sources`, { dataUrl: await dataUrl(bytes), name: session.name }); if (!alive(own)) return;
         session.sourceId = (source.source || source).id;
         const run = await finished(await call('/api/image/remix/analyze', { environmentId: session.environmentId, sourceId: session.sourceId, modelId: reader, locale: getLocale() === 'ko' ? 'ko' : 'en' }), own); if (!run || !alive(own)) return;
         session.analysis = { id: run.id, traits: run.analysis?.traits || {} };
         read.set(session.jobId + '|' + session.url, { sourceId: session.sourceId, analysis: session.analysis });
       }
       session.reading = false; paint();
-    } catch (error) { if (alive(own)) { session.reading = false; session.error = error.message || tr('failed'); paint(); } }
+    } catch (error) { if (alive(own)) { session.reading = false; session.error = error.message || tr('failed'); session.needsAi = Boolean(error.needsAi); paint(); } }
     finally { if (alive(own)) onChange(); }
   }
   function close() { if (!session) return; token++; const run = session.working ? session.runId : ''; session = null; layer()?.remove(); delete workspace()?.dataset.cirOpen; if (run) void call('/api/image/remix/runs/' + encodeURIComponent(run) + '/cancel', {}).catch(() => {}); onChange(); }
@@ -119,7 +122,7 @@ export function createImageRemixStage({ fetcher = (...args) => fetch(...args), e
       session.round.candidates = candidates; session.round.state = 'making'; paint();
       let reference = null;
       if (byReference(keep)) {
-        if (!session.edit) { const response = await fetcher(session.url); if (!response.ok) throw new Error(tr('pictureGone')); const made = await call(`/api/comfy/environments/${encodeURIComponent(session.environmentId)}/image/edit/sources`, { imageDataUrl: await dataUrl(await response.blob()), name: session.name }); if (!alive(own)) return; const row = made.source || made; session.edit = { sourceId: row.id, width: row.width, height: row.height }; }
+        if (!session.edit) { const made = await call(`/api/comfy/environments/${encodeURIComponent(session.environmentId)}/image/edit/sources`, { imageDataUrl: await dataUrl(await pixels()), name: session.name }); if (!alive(own)) return; const row = made.source || made; session.edit = { sourceId: row.id, width: row.width, height: row.height }; }
         reference = { engine: session.engine, ...session.edit, instructions: candidates.map((candidate, index) => imageRemixInstruction({ keep, change, direction: directions?.[index], idea: session.idea.trim(), prompt: candidate.positivePrompt })) };
       }
       session.round.reference = Boolean(reference);
@@ -166,7 +169,7 @@ export function createImageRemixStage({ fetcher = (...args) => fetch(...args), e
     const who = session.brain === 'paid' ? tr('whoPaid', { name: session.brainName || 'AI' }) : tr('whoLocal');
     return `<div class="cir-pic"><img src="${esc(session.url)}" alt=""><i class="cir-scan" aria-hidden="true"></i></div>
       <p class="cir-under"><i aria-hidden="true"></i><span>${esc(who)}</span>${session.paid && !session.working ? `<button type="button" data-cir-act="seat">${esc(tr(session.brain === 'paid' ? 'toLocal' : 'toPaid', { name: session.brainName || 'AI' }))}</button>` : ''}<button type="button" data-cir-act="close">${esc(tr('back'))}</button></p>
-      ${session.error ? `<p class="cir-error" role="alert">${esc(session.error)}</p>` : ''}${session.step === 'ways' && session.round ? waysView() : readView()}`;
+      ${session.error ? `<p class="cir-error" role="alert">${esc(session.error)}${session.needsAi && openSetup ? ` <button type="button" data-cir-act="setup">${esc(tr('prepareAi'))}</button>` : ''}</p>` : ''}${session.step === 'ways' && session.round ? waysView() : readView()}`;
   }
   function paint() {
     const root = workspace(); if (!root) return;
@@ -178,7 +181,7 @@ export function createImageRemixStage({ fetcher = (...args) => fetch(...args), e
         const part = event.target.closest('[data-cir-part]'); if (part && session && !session.working) { session.choices[part.dataset.cirPart] = session.choices[part.dataset.cirPart] === 'change' ? 'keep' : 'change'; paint(); return; }
         const way = event.target.closest('[data-cir-way]'); if (way && session?.round) { const jobId = session.round.ids[Number(way.dataset.cirWay)]; if (jobId && picture(jobId)?.url) { close(); selectJob(jobId); } return; }
         const act = event.target.closest('[data-cir-act]')?.dataset.cirAct;
-        if (act === 'seat' && session?.paid && !session.working) { session.brain = session.brain === 'paid' ? 'local' : 'paid'; paint(); } else if (act === 'close') close(); else if (act === 'retry' && session && !session.reading) void open({ promptId: session.jobId }, { url: session.url, filename: session.name }); else if (act === 'make' || act === 'more') void make(); else if (act === 'reread' && session && !session.working) { session.step = 'read'; session.error = ''; paint(); }
+        if (act === 'seat' && session?.paid && !session.working) { session.brain = session.brain === 'paid' ? 'local' : 'paid'; paint(); } else if (act === 'close') close(); else if (act === 'setup') openSetup?.(); else if (act === 'retry' && session && !session.reading) void open({ promptId: session.jobId }, { url: session.url, blob: session.blob, filename: session.name }); else if (act === 'make' || act === 'more') void make(); else if (act === 'reread' && session && !session.working) { session.step = 'read'; session.error = ''; paint(); }
       });
       node.addEventListener('input', event => { if (event.target.matches('[data-cir-idea]') && session) session.idea = event.target.value.slice(0, 2000); });
       node.addEventListener('keydown', event => { if (event.key === 'Escape') { event.stopPropagation(); close(); } else if (event.key === 'Enter' && event.target.matches('[data-cir-idea]')) { event.preventDefault(); void make(); } });
@@ -191,6 +194,8 @@ export function createImageRemixStage({ fetcher = (...args) => fetch(...args), e
       if (focused) { const input = node.querySelector('[data-cir-idea]'); input?.focus(); input?.setSelectionRange(input.value.length, input.value.length); }
     }
   }
-  return { open, close, paint, isOpen: () => Boolean(session), busy: () => Boolean(session?.working), parentOf: jobId => kept.parents[jobId] || '', referenceIds: () => kept.refs.slice(),
+  // After the AI on this PC was prepared in its settings window: read the picture again if that was what stopped it.
+  function retry() { if (session && session.needsAi && !session.reading && !session.working) void open({ promptId: session.jobId }, { url: session.url, blob: session.blob, filename: session.name }); }
+  return { open, close, retry, paint, isOpen: () => Boolean(session), busy: () => Boolean(session?.working), parentOf: jobId => kept.parents[jobId] || '', referenceIds: () => kept.refs.slice(),
     exportState: () => JSON.parse(JSON.stringify(kept)), restoreState(value, jobIds) { token++; session = null; kept = restoreImageRemixStage(value, jobIds); layer()?.remove(); delete workspace()?.dataset.cirOpen; } };
 }

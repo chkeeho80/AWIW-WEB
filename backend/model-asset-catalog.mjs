@@ -98,7 +98,7 @@ export function createModelAssetCatalog({ library, modelQueries, getVoicePackage
       hasPreview:false, hasCachedPreview:false, hash:'', hashStatus:'unsupported', metadataSummary:{},
       purposes:packagePurposes, purposeEvidence:[{ source:owner === 'local-ai' ? 'runtime-receipt' : 'package-layout', modelId, ...(item.bundleId ? { bundleId:item.bundleId } : {}) }],
       capabilities:{ ...packageCapabilities },
-      package:{ modelId, bundleId:item.bundleId || '', modelReady:item.modelReady === true, runtimeReady:item.runtimeReady === true, ready:item.ready === true, files, locations, requiredCount:item.requiredCount ?? files.length, presentCount:present, reason:item.reason || '', manageRoute:item.manageRoute || (owner === 'voice' ? '#composer/voice' : '#composer/prompt') },
+      package:{ modelId, bundleId:item.bundleId || '', modelReady:item.modelReady === true, runtimeReady:item.runtimeReady === true, ready:item.ready === true, files, locations, requiredCount:item.requiredCount ?? files.length, presentCount:present, reason:item.reason || '', manageRoute:item.manageRoute || (owner === 'voice' ? '#composer/voice' : '#composer/image') },
     });
   }
   async function snapshot() {

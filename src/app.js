@@ -87,9 +87,10 @@ function navigate(category, leaf) {
   if (location.hash === '#' + route) assetNavigation.sync({force:true}); else location.hash = route;
 }
 const composerWorkStore = createComposerWorkStore();
+// A prompt found elsewhere (a model's trigger words, a Civitai picture) goes straight to where pictures are made.
+const promptToImage=draft=>{const text=String(draft?.positive||'').trim();if(text)imageComposer.openPrompt({text,negativePrompt:String(draft?.negative||'')});};
 const homeWorkspace=createHomeWorkspace({navigate,openMedia:showImage,start:(kind,text)=>{
   if(!text){navigate('composer',kind);return;}
-  if(kind==='prompt'){void prompts.openFromAsset({positive:text,title:text.slice(0,80)});return;}
   navigate('composer',kind+'?'+new URLSearchParams({newWork:'1',idea:text}));
 }});
 const shellSearch=createShellSearch({navigate,openMedia:showImage});
@@ -159,19 +160,19 @@ const prompts = createLazyWorkspace({...lazyWorkspaceOptions,prepare:()=>prepare
 },styles:promptWorkspaceStyles});
 const motionComposer = createLazyWorkspace({...lazyWorkspaceOptions,
   load:()=>import('./composer-motion.js'),create:module=>module.createMotionComposer({escapeHtml,icon,toast,navigate,workStore:composerWorkStore}),styles:['/src/image-edit-source-picker.css','/src/composer-motion.css','/src/create-stage-frame.css']});
-const mediaOptions={icon,escapeHtml,toast,navigate,openMusicVideo:data=>musicVideoComposer.openAsset(data),openMusicVideoWork:id=>musicVideoComposer.openWork(id),openMedia:showImage,openImage:data=>imageComposer.openImage(data),openImageSettings:data=>imageComposer.openSettings(data),openVideo:data=>videoComposer.openImage(data),sendVideo:data=>videoComposer.receiveVideo(data),openVideoEdit:data=>videoEditor.openAsset(data),openVideoSettings:data=>videoComposer.openSettings(data),openMusic:data=>musicComposer.openAsset(data),openVoice:data=>voiceComposer.openAsset(data),openPrompt: draft => prompts.openFromAsset(draft),openPromptReference:data=>prompts.openReferenceImage(data),openModel:showModel,onDetailChange:assetNavigation.changed,openSearch:query=>civitai.openSearch(query),openWorkflow:data=>comfy.openWorkflow(data),openMetadataWorkflow:data=>comfy.openMetadataWorkflow(data),openStudio:data=>studio.open(data),openMotion:data=>motionComposer.openAsset(data)};
+const mediaOptions={icon,escapeHtml,toast,navigate,openMusicVideo:data=>musicVideoComposer.openAsset(data),openMusicVideoWork:id=>musicVideoComposer.openWork(id),openMedia:showImage,openImage:data=>imageComposer.openImage(data),openImageSettings:data=>imageComposer.openSettings(data),openVideo:data=>videoComposer.openImage(data),sendVideo:data=>videoComposer.receiveVideo(data),openVideoEdit:data=>videoEditor.openAsset(data),openVideoSettings:data=>videoComposer.openSettings(data),openMusic:data=>musicComposer.openAsset(data),openVoice:data=>voiceComposer.openAsset(data),openPromptReference:data=>imageComposer.openPhoto(data),openModel:showModel,onDetailChange:assetNavigation.changed,openSearch:query=>civitai.openSearch(query),openWorkflow:data=>comfy.openWorkflow(data),openMetadataWorkflow:data=>comfy.openMetadataWorkflow(data),openStudio:data=>studio.open(data),openMotion:data=>motionComposer.openAsset(data)};
 const assets = createGallery({...mediaOptions,mediaType:'image'});
 const videoAssets = createGallery({...mediaOptions,mediaType:'video'});
 const musicAssets = createGallery({...mediaOptions,mediaType:'audio'});
-const localModels = createModels({icon,escapeHtml,toast,navigate,openPrompt: draft => prompts.openFromAsset(draft),openGallery:showImage,openLora:data=>comfy.openLora(data),onDetailChange:assetNavigation.changed,getLibraryScope:()=>componentPreferences.get().visible?'models':'all'});
+const localModels = createModels({icon,escapeHtml,toast,navigate,openPrompt: promptToImage,openGallery:showImage,openLora:data=>comfy.openLora(data),onDetailChange:assetNavigation.changed,getLibraryScope:()=>componentPreferences.get().visible?'models':'all'});
 const localComponents = createComponents({icon,escapeHtml,toast,navigate,openModel:showModel,onVisibilityChanged:settings=>componentPreferences.accept(settings)});
-const civitai = createCivitai({icon,escapeHtml,toast,navigate,openContentRatings:()=>contentRatings.open(),openPrompt:draft=>prompts.openFromAsset(draft),openModel:showModel,openGallery:()=>navigate('assets/images')});
+const civitai = createCivitai({icon,escapeHtml,toast,navigate,openContentRatings:()=>contentRatings.open(),openPrompt:promptToImage,openModel:showModel,openGallery:()=>navigate('assets/images')});
 let studioInstance;
 const lazyStudio=createLazyWorkspace({...lazyWorkspaceOptions,load:()=>import('./civitai-studio.js'),create:module=>{
   studioInstance=module.createCivitaiStudio({icon,escapeHtml,toast,navigate,openGallery:id=>id?showImage(id,{mediaType:'image'}):navigate('assets/images')});return renderOnMount(studioInstance);
 },styles:['/src/civitai-studio.css','/src/studio-civitai-publishing.css']});
 const studio={...lazyStudio,open:data=>lazyStudio.invoke('open',data),setContentRatings:()=>studioInstance?.setContentRatings()};
-const lazyComfy=createLazyWorkspace({...lazyWorkspaceOptions,load:()=>import('./comfy.js'),create:module=>renderOnMount(module.createComfy({icon,escapeHtml,toast,navigate,openPrompt:draft=>prompts.openFromAsset(draft),openGallery:data=>{if(data?.id)showImage(data.id,{mediaType:data.mediaType});else navigate('assets/images');},onEnvironmentsChanged:()=>void componentPreferences.refresh({force:true}),onEnvironmentSelected:(id,name)=>comfyStatus.setEnvironment(id,name,{followDefault:!id})})),
+const lazyComfy=createLazyWorkspace({...lazyWorkspaceOptions,load:()=>import('./comfy.js'),create:module=>renderOnMount(module.createComfy({icon,escapeHtml,toast,navigate,openPrompt:promptToImage,openGallery:data=>{if(data?.id)showImage(data.id,{mediaType:data.mediaType});else navigate('assets/images');},onEnvironmentsChanged:()=>void componentPreferences.refresh({force:true}),onEnvironmentSelected:(id,name)=>comfyStatus.setEnvironment(id,name,{followDefault:!id})})),
   styles:['/src/comfy.css','/src/comfy-launcher.css','/src/comfy-workspace.css','/src/comfy-node-guide.css','/src/comfy-execution.css','/src/comfy-manager.css','/src/comfy-model-hub.css','/src/comfy-terminal.css','/src/comfy-workbench.css','/src/studio-comfy.css','/src/studio-comfy-manager.css','/src/studio-comfy-model-hub.css','/src/studio-comfy-workspace.css','/src/studio-comfy-launcher.css','/src/studio-comfy-console.css']});
 const comfy={...lazyComfy,openLora:data=>lazyComfy.invoke('openLora',data),openWorkflow:data=>lazyComfy.invoke('openWorkflow',data),openMetadataWorkflow:data=>lazyComfy.invoke('openMetadataWorkflow',data)};
 const appUpdateIndicator = createAppUpdateIndicator();
@@ -182,7 +183,7 @@ const appUpdates = createAppUpdates({escapeHtml,onChange:snapshot=>{
 const utilities = createUtilityWorkspaces({...lazyWorkspaceOptions,escapeHtml,toast,navigate,openModel:showModel,openMedia:showImage,componentPreferences,appUpdates,
   onPhase:phase=>startupDiagnostics.workspacePhase(phase)});
 const updates = createCivitaiUpdates({icon,escapeHtml,toast});
-const curate = createCivitaiCurate({icon,escapeHtml,toast,navigate,openContentRatings:()=>contentRatings.open(),openPrompt:draft=>prompts.openFromAsset(draft),openSearch:q=>civitai.openSearch(q),openModel:showModel});
+const curate = createCivitaiCurate({icon,escapeHtml,toast,navigate,openContentRatings:()=>contentRatings.open(),openPrompt:promptToImage,openSearch:q=>civitai.openSearch(q),openModel:showModel});
 const curateWorkspace = createLazyWorkspace({...lazyWorkspaceOptions,prepare:()=>prepareWorkspace('civitai-curate'),load:()=>curate,
   create:workspace=>({mount:target=>{target.innerHTML=workspace.render();workspace.mount(target);},unmount:()=>workspace.unmount()})});
 const contentRatings=createContentRatingControl({onChange:prefs=>{civitai.setContentRatings(prefs);curate.setContentRatings(prefs);updates.setContentRatings(prefs);studio.setContentRatings(prefs);}});
