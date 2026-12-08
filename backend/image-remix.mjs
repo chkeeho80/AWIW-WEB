@@ -28,7 +28,7 @@ async function sourceImage(readSourceImage, input, forAnalysis) {
   } catch { throw fail(400, 'image-remix-invalid-source', 'This source image could not be analyzed. Choose a readable PNG, JPEG, WebP or AVIF still image.'); }
 }
 
-export async function createImageRemixService({ dataDir, runtime, textEncoderRuntime, readSourceImage, onActivity = () => {} } = {}) {
+export async function createImageRemixService({ dataDir, runtime, textEncoderRuntime, readSourceImage, askBrain = null, chooseBrain = null, onActivity = () => {} } = {}) {
   if (!path.isAbsolute(dataDir || '') || typeof runtime?.status !== 'function' || typeof runtime?.generate !== 'function' || typeof readSourceImage !== 'function') throw fail(500, 'image-remix-service-config', 'Image remix requires a data directory, shared Prompt AI runtime and verified image access.');
   await mkdir(dataDir, { recursive: true });
   const databasePath = path.join(dataDir, 'image-remix.sqlite3');
@@ -95,7 +95,9 @@ export async function createImageRemixService({ dataDir, runtime, textEncoderRun
           const messages = run.kind === 'analysis' ? imageRemixAnalysisMessages(dataUrl) : imageRemixMessages(run.input, run.analysis, repair);
           if (run.kind === 'analysis' && repair) messages.push({ role: 'user', content: JSON.stringify({ repair: 'Return a corrected complete analysis in the requested format. This is the single automatic repair.', validationError: repair.error }) });
           const args = { modelId: run.input.modelId, messages, schema: run.kind === 'analysis' ? imageRemixAnalysisSchema : imageRemixSchema, maxTokens: run.kind === 'analysis' ? 3000 : 5000, signal };
-          output = await (run.input.modelProvider === 'comfy' ? textEncoderRuntime.generate({ ...args, environmentId: run.input.environmentId, sourceId: run.kind === 'analysis' ? run.input.sourceId : '' }) : runtime.generate({ ...args, unloadAfter: true }));
+          // A connected paid AI writes the three alternatives when the request asks for it; reading the picture stays on this PC.
+          if (run.kind === 'remix' && run.input.brain === 'paid' && askBrain) output = (await askBrain({ system: messages[0].content, prompt: messages.slice(1).map(message => message.content).join('\n\n'), schema: args.schema, maxTokens: args.maxTokens, signal })).data;
+          else output = await (run.input.modelProvider === 'comfy' ? textEncoderRuntime.generate({ ...args, environmentId: run.input.environmentId, sourceId: run.kind === 'analysis' ? run.input.sourceId : '' }) : runtime.generate({ ...args, unloadAfter: true }));
           check(signal);
           if (run.kind === 'analysis') run.analysis = freeze({ ...normalizeImageRemixAnalysis(output), source: clone(run.source), model: clone(model) });
           else run.candidates = freeze(normalizeImageRemixOutput(output, run.input, run.analysis, model));
@@ -148,7 +150,8 @@ export async function createImageRemixService({ dataDir, runtime, textEncoderRun
   async function status(environmentId) {
     assertOpen(); if (environmentId !== undefined && !identifier(environmentId)) throw fail(400, 'image-remix-invalid-environment', 'Choose a registered ComfyUI environment.');
     const state = await modelState(environmentId); assertOpen(); const runs = list();
-    return clone({ ...state, environmentId: environmentId || '', activeRun: runs.find(run => ACTIVE.has(run.status)) || null, runs: runs.map(summary) });
+    let brain = null; try { const chosen = chooseBrain ? await chooseBrain() : null; brain = chosen ? { kind: chosen.kind, ...(chosen.name ? { name: chosen.name } : {}) } : null; } catch { brain = null; }
+    return clone({ ...state, brain, environmentId: environmentId || '', activeRun: runs.find(run => ACTIVE.has(run.status)) || null, runs: runs.map(summary) });
   }
   function resolveProvenance(environmentId, reference, positivePrompt) {
     assertOpen();

@@ -46,6 +46,7 @@ export function restoreImageMaterialRuns(value, ids) {
 }
 
 let catalogRequest = null;
+export const loadMaterialCatalog = fetcher => loadCatalog(fetcher);
 function loadCatalog(fetcher) {
   catalogRequest ||= (async () => {
     const response = await fetcher('/api/prompts/catalog'); if (!response.ok) throw new Error('catalog');

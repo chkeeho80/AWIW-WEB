@@ -1319,3 +1319,77 @@
 :root[data-ui=studio][data-ui-viewport=wide] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create][data-cim-color] .ci-sheet .ci-sheet-light b:nth-child(1) { --c:var(--cim-c1); } :root[data-ui=studio][data-ui-viewport=wide] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create][data-cim-color] .ci-sheet .ci-sheet-light b:nth-child(2) { --c:var(--cim-c2); } :root[data-ui=studio][data-ui-viewport=wide] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create][data-cim-color] .ci-sheet .ci-sheet-light b:nth-child(3) { --c:var(--cim-c3); }
 :root[data-ui=studio][data-ui-viewport=wide] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create][data-cim-style][data-cim-color] .ci-sheet .ci-sheet-light { opacity:.45; mix-blend-mode:soft-light; }
 @media (prefers-reduced-motion:reduce) { :root:not([data-motion=full]) .ci-workspace :is(.cim-print,.cim-shelf,.cim-slot b) { animation:none; opacity:1; transform:none; } }
+
+/* ── Remix of a result, on the stage (composer-image-remix-stage.js) ─────────────────────────────────────────────
+   The picture steps aside and is read into seven lines; the lines to change are pressed; three pictures are made. */
+.ci-workspace > .cir { --cir-subject:#f2f2f0; --cir-composition:#7fd4ff; --cir-style:#c9a7ff; --cir-background:#b7e08a; --cir-lighting:#ffe27a; --cir-color:#ffb86b; --cir-mood:#ff8fb1; --cir-ease:cubic-bezier(.2,.8,.2,1);
+  position:absolute; inset:0; z-index:60; display:grid; grid-template-columns:minmax(0,auto) minmax(0,640px); grid-template-rows:auto auto; column-gap:clamp(28px,4vw,72px); align-content:center; justify-content:center;
+  padding:72px clamp(24px,5vw,96px) 40px; overflow:auto; background:radial-gradient(60% 70% at 30% 30%,rgba(60,44,30,.5),transparent 70%),radial-gradient(50% 60% at 80% 70%,rgba(24,40,48,.5),transparent 70%),#0c0c0e; color:var(--text,#f2f2f0); animation:cir-in .35s ease both; }
+@keyframes cir-in { from { opacity:0; } }
+.cir :where(button) { font:inherit; color:inherit; background:none; border:0; padding:0; cursor:pointer; text-align:left; }
+.cir button:disabled { cursor:default; }
+.cir-pic { grid-column:1; grid-row:1; align-self:center; position:relative; width:min(56vh,36vw,680px); border-radius:8px; overflow:hidden; box-shadow:0 40px 90px -30px rgba(0,0,0,.9), 0 0 0 1px rgba(255,255,255,.06); animation:cir-pic .7s var(--cir-ease) both; }
+@keyframes cir-pic { from { transform:translateX(18%) scale(1.12); } }
+.cir-pic img { display:block; width:100%; height:auto; max-height:70vh; object-fit:cover; }
+.cir-scan { position:absolute; left:0; right:0; top:-30%; height:30%; background:linear-gradient(180deg,transparent,rgba(214,242,94,.18),transparent); opacity:0; }
+.cir[data-reading] .cir-scan { opacity:1; animation:cir-scan 1.6s var(--cir-ease) infinite; }
+@keyframes cir-scan { to { top:100%; } }
+.cir-under { grid-column:1; grid-row:2; display:flex; align-items:center; gap:10px; margin:14px 0 0; font-size:12px; color:var(--muted,#a6a6ad); }
+.cir-under > i { width:6px; height:6px; border-radius:50%; background:var(--accent,#d6f25e); flex:none; }
+.cir-under > span { flex:1; min-width:0; }
+.cir-under > button { color:var(--muted,#a6a6ad); white-space:nowrap; text-decoration:underline; text-underline-offset:3px; } .cir-under > button:hover { color:var(--text,#f2f2f0); }
+.cir-error { grid-column:2; grid-row:2; margin:14px 0 0; font-size:13px; color:#ff9d8a; }
+.cir-read { grid-column:2; grid-row:1; align-self:center; min-width:0; }
+.cir h2 { margin:0 0 6px; font-size:26px; letter-spacing:-.03em; font-weight:700; }
+.cir-help { margin:0 0 20px; font-size:13.5px; color:var(--muted,#a6a6ad); }
+.cir-part { display:grid; grid-template-columns:64px minmax(0,1fr) 64px; align-items:baseline; gap:14px; width:100%; padding:11px 0; border-top:1px solid rgba(255,255,255,.09); animation:cir-row .55s var(--cir-ease) both; animation-delay:calc(var(--i) * 80ms); }
+@keyframes cir-row { from { opacity:0; transform:translateX(26px); } }
+.cir [data-cir-category=subject] { --c:var(--cir-subject); } .cir [data-cir-category=composition] { --c:var(--cir-composition); } .cir [data-cir-category=style] { --c:var(--cir-style); } .cir [data-cir-category=background] { --c:var(--cir-background); }
+.cir [data-cir-category=lighting] { --c:var(--cir-lighting); } .cir [data-cir-category=color] { --c:var(--cir-color); } .cir [data-cir-category=mood] { --c:var(--cir-mood); }
+.cir-part b { font-size:12.5px; font-weight:700; color:var(--c); }
+.cir-part span { font-size:15px; line-height:1.45; text-decoration:line-through transparent; transition:color .3s, text-decoration-color .3s; }
+.cir-part em { font-style:normal; font-size:12px; text-align:right; color:color-mix(in srgb,var(--muted,#a6a6ad) 70%,transparent); transition:color .3s; }
+.cir-part[aria-pressed=true] span { color:var(--muted,#a6a6ad); text-decoration-color:var(--c); }
+.cir-part[aria-pressed=true] em { color:var(--c); font-weight:700; }
+.cir-part:hover em { color:var(--text,#f2f2f0); }
+.cir-toward { display:flex; gap:12px; align-items:center; margin-top:18px; padding-top:18px; border-top:1px solid rgba(255,255,255,.09); animation:cir-row .5s var(--cir-ease) .6s both; }
+.ci-workspace > .cir .cir-toward input { flex:1; min-width:0; height:42px; background:transparent; border:0; border-bottom:1px solid rgba(255,255,255,.12); border-radius:0; color:inherit; font:inherit; font-size:15px; outline:0; box-shadow:none; }
+.ci-workspace > .cir .cir-toward input:focus { border-color:var(--accent,#d6f25e); }
+.cir .cir-go { height:42px; padding:0 20px; border-radius:21px; background:var(--accent,#d6f25e); color:#15170a; font-weight:700; font-size:14px; white-space:nowrap; transition:transform .25s var(--cir-ease), opacity .3s; }
+.cir .cir-go:hover { transform:translateY(-2px); } .cir .cir-go:disabled { opacity:.35; transform:none; }
+.cir-note { margin:14px 0 0; font-size:12px; line-height:1.6; color:color-mix(in srgb,var(--muted,#a6a6ad) 72%,transparent); animation:cir-row .5s var(--cir-ease) .7s both; }
+/* three pictures */
+.cir[data-step=ways] { grid-template-columns:minmax(220px,300px) minmax(0,1180px); align-content:center; }
+.cir[data-step=ways] .cir-pic { width:100%; grid-row:1; align-self:start; animation:none; }
+.cir[data-step=ways] .cir-under { grid-row:2; justify-content:flex-end; } .cir[data-step=ways] .cir-under > :is(i,span) { display:none; }
+.cir[data-step=ways] .cir-error { grid-column:2; grid-row:3; }
+.cir-head { grid-column:1; grid-row:3; margin-top:22px; }
+.cir-kept { margin:0 0 16px; font-size:13px; line-height:1.7; color:var(--muted,#a6a6ad); } .cir-kept b { color:var(--text,#f2f2f0); font-weight:600; }
+.cir-head > button { display:block; margin-bottom:10px; font-size:13.5px; color:var(--muted,#a6a6ad); } .cir-head > button:hover:not(:disabled) { color:var(--text,#f2f2f0); } .cir-head > button:disabled { opacity:.4; }
+.cir-head > small { display:block; margin-top:14px; font-size:12px; line-height:1.6; color:color-mix(in srgb,var(--muted,#a6a6ad) 72%,transparent); }
+.cir-trio { grid-column:2; grid-row:1 / span 3; align-self:start; display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:22px; }
+.cir-way { min-width:0; animation:cir-rise .6s var(--cir-ease) both; animation-delay:calc(var(--i) * 120ms); }
+@keyframes cir-rise { from { opacity:0; transform:translateY(30px); } }
+.cir-shot { display:block; position:relative; aspect-ratio:1; border-radius:8px; overflow:hidden; background:linear-gradient(120deg,#3b2b4d,#1f4a45,#5a3b22); background-size:300% 300%; animation:cir-drift 5s linear infinite; box-shadow:0 30px 60px -30px #000, 0 0 0 1px rgba(255,255,255,.06); transition:transform .35s var(--cir-ease), box-shadow .3s; }
+@keyframes cir-drift { 50% { background-position:100% 50%; } }
+.cir-shot img { display:block; width:100%; height:100%; object-fit:cover; animation:cir-develop 1.1s var(--cir-ease) both; }
+.cir-shot img.is-preview { filter:blur(6px); transform:scale(1.04); animation:none; }
+@keyframes cir-develop { from { opacity:0; filter:blur(18px); transform:scale(1.06); } }
+.cir-shot em { position:absolute; left:14px; right:14px; bottom:12px; font-style:normal; font-size:12px; color:rgba(255,255,255,.85); text-shadow:0 1px 8px rgba(0,0,0,.6); }
+.cir-way.is-done:hover .cir-shot { transform:translateY(-8px); box-shadow:0 40px 70px -30px #000, 0 0 0 2px var(--accent,#d6f25e); }
+.cir-way strong { display:block; margin:14px 0 6px; font-size:16px; letter-spacing:-.02em; font-weight:700; }
+.cir-line { display:block; margin:0 0 8px; font-size:13px; line-height:1.5; color:var(--muted,#a6a6ad); display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; }
+.cir-swaps { display:flex; flex-wrap:wrap; gap:4px 14px; font-size:12.5px; color:var(--muted,#a6a6ad); }
+.cir-swap small { font-size:11px; font-weight:700; color:var(--c); margin-right:5px; }
+.cir-open { display:block; margin-top:10px; font-size:12.5px; font-weight:700; color:var(--accent,#d6f25e); opacity:0; transition:opacity .25s; } .cir-way.is-done:hover .cir-open { opacity:1; }
+/* the way in, beside a result; and a result that came from a remix */
+.ci-result-actions .cir-enter { height:34px; padding:0 14px; border:0; border-radius:17px; background:var(--accent,#d6f25e); color:#15170a; font:inherit; font-size:13px; font-weight:700; cursor:pointer; white-space:nowrap; transition:transform .25s cubic-bezier(.2,.8,.2,1); }
+.ci-result-actions .cir-enter:hover:not(:disabled) { transform:translateY(-2px); } .ci-result-actions .cir-enter:disabled { opacity:.4; cursor:default; }
+.ci-run[data-cir-child] { position:relative; } .ci-run[data-cir-child]::after { content:''; position:absolute; left:4px; top:4px; width:7px; height:7px; border-radius:50%; background:var(--accent,#d6f25e); box-shadow:0 0 0 2px rgba(0,0,0,.5); }
+/* narrow screens: one column that scrolls */
+:root:not([data-ui-viewport=wide]) .ci-workspace > .cir, :root:not([data-ui-viewport=wide]) .ci-workspace > .cir[data-step=ways] { grid-template-columns:minmax(0,1fr); padding:64px 18px 28px; align-content:start; }
+:root:not([data-ui-viewport=wide]) .cir :is(.cir-pic,.cir-under,.cir-error,.cir-read,.cir-head,.cir-trio) { grid-column:1; grid-row:auto; }
+:root:not([data-ui-viewport=wide]) .cir .cir-pic { width:min(100%,360px); justify-self:center; }
+:root:not([data-ui-viewport=wide]) .cir .cir-read { margin-top:22px; }
+:root:not([data-ui-viewport=wide]) .cir .cir-trio { grid-template-columns:minmax(0,1fr); margin-top:22px; }
+@media (prefers-reduced-motion:reduce) { .cir, .cir * { animation:none !important; transition:none !important; } }

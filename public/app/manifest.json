@@ -529,7 +529,11 @@
     },
     {
       "path": "src/composer-image-materials.js",
-      "sha256": "53e7b7aba4b995612aa2c25a221e14d8ab916fcbadbb0761dea8c405394d06b9"
+      "sha256": "af0449e8306bdec7bab76c49c7919fbd985c8e8a093845171169a65aaab6b3f4"
+    },
+    {
+      "path": "src/composer-image-remix-stage.js",
+      "sha256": "b93f278535d1bf714527c889ade8d3ffecca58b318521057e8add02bea3092b9"
     },
     {
       "path": "src/composer-image-settings-deck.js",
@@ -537,7 +541,7 @@
     },
     {
       "path": "src/composer-image.js",
-      "sha256": "80d2ff4398558e7a82079b61e318a282adcc79453ab66bf38027cae89d232a0a"
+      "sha256": "358e461ae5f16f52c78b8a6ece22c4930ccb8018a004290572dd91d5f24c7aee"
     },
     {
       "path": "src/composer-job-environments.js",
@@ -1218,6 +1222,10 @@
     {
       "path": "src/locales/composer-image-materials.js",
       "sha256": "96f6d81e3fe58282bbe34ecf453b92f1e1270c9ab8852fc3a8a10dc7fd26cbdf"
+    },
+    {
+      "path": "src/locales/composer-image-remix-stage.js",
+      "sha256": "d303f3fd7a8fe95934387b608e804e83b9f786144a87696a2895e7c2c6bcfec2"
     },
     {
       "path": "src/locales/composer-image.js",
@@ -1964,7 +1972,7 @@
     {
       "path": "public/app/app.js",
       "size": 965435,
-      "sha256": "bc4d0169b7feef102693378cabaadba3babc52fe62f662d6af91fb6db1153cb5"
+      "sha256": "9ee75afda21112a7a8e805b4308f63b773b54d06495ac72bd7695bdb014ca24f"
     },
     {
       "path": "public/app/chunks/activity-TCCVG45S.js",
@@ -2347,9 +2355,9 @@
       "sha256": "cfedd668a1b61bbfe49ff9ca77cc052745dc65ca1fd3747220fdc4d1ba36fde0"
     },
     {
-      "path": "public/app/chunks/composer-image-RFOZXC7V.js",
-      "size": 501664,
-      "sha256": "7ab8d5467199c366c8d82fcbd53709f1506458f5ef48ad9c91ab405f65e6f43b"
+      "path": "public/app/chunks/composer-image-22T4DTDZ.js",
+      "size": 517280,
+      "sha256": "08c0d6056bcbd00b37daae6b923a200353e2d1dfbcb7323340eb667c39eeca07"
     },
     {
       "path": "public/app/chunks/composer-motion-FX2XJGQ2.js",
@@ -2759,7 +2767,7 @@
     "/src/comfy-node-guide.js": "/public/app/chunks/comfy-node-guide-QBQ72G6X.js",
     "/src/comfy.js": "/public/app/chunks/comfy-R3D64VMT.js",
     "/src/composer-film.js": "/public/app/chunks/composer-film-6USYMLQ7.js",
-    "/src/composer-image.js": "/public/app/chunks/composer-image-RFOZXC7V.js",
+    "/src/composer-image.js": "/public/app/chunks/composer-image-22T4DTDZ.js",
     "/src/composer-motion.js": "/public/app/chunks/composer-motion-FX2XJGQ2.js",
     "/src/composer-music-video.js": "/public/app/chunks/composer-music-video-6GMMP42S.js",
     "/src/composer-music.js": "/public/app/chunks/composer-music-PEKQSG5Z.js",
