@@ -569,6 +569,8 @@ export async function createComfyRuntime({ dir, appRoot, getEnv, log = () => {},
       catch (error) { log(`ComfyUI did not start with AWIW (${id}): ${error?.message || error}`); } }
     return started; }
   return { activityRuns:()=>runs.map(publicRun), handle, operations, startWithApp, isActive: id => processes.has(id) || locks.has(id),
+    // True when any launch preset of this ComfyUI saves results somewhere other than its default folder.
+    hasCustomOutputDirectory: id => { const own = ownedOutputDirectory(getEnv(id)); return !own || allPresets(id).some(item => resolve(item.config.outputDirectory).toLowerCase() !== resolve(own).toLowerCase()); },
     modelHubConfig(id) {
       const active = processes.get(id)?.run;
       const prefs = settings(id);

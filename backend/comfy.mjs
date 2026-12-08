@@ -1,5 +1,6 @@
 import { mkdir, readFile, writeFile, rename, open, realpath, stat, readdir, unlink } from 'node:fs/promises';
-import { resolve, join, extname } from 'node:path';
+import { resolve, join, extname, relative, isAbsolute } from 'node:path';
+import { managedComfyOutputDirectory } from './comfy-managed-paths.mjs';
 import { randomUUID, createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { AsyncLocalStorage } from 'node:async_hooks';
@@ -208,6 +209,26 @@ export async function createComfyService({ dataDir, appRoot = fileURLToPath(new 
   };
   lifecycle.register('output-downloads', () => Promise.allSettled([...outputCachePending.values(), ...basePreviewPending.values()]));
   lifecycle.register('connection-checks', () => Promise.allSettled([...pendingChecks]));
+  // AWIW's own ComfyUI saves results inside AWIW's output folder, so a saved result is read where it lies: no
+  // second copy is made, and a result whose file was deleted (Library, Explorer) is gone here too. Another ComfyUI,
+  // a custom output folder in any launch preset, and ComfyUI's temporary previews keep the downloaded copy.
+  async function ownedOutput(item, file) {
+    if (!builtIn(item) || file?.type !== 'output' || runtime?.hasCustomOutputDirectory?.(item.id) !== false) return { state: 'unknown' };
+    const root = managedComfyOutputDirectory(item, { appRoot });
+    if (!root || typeof file.filename !== 'string' || !file.filename) return { state: 'unknown' };
+    const path = resolve(root, String(file.subfolder || ''), file.filename), inside = relative(root, path);
+    if (!inside || inside.startsWith('..') || isAbsolute(inside)) return { state: 'unknown' };
+    try { if (!(await stat(root)).isDirectory()) return { state: 'unknown' }; } catch { return { state: 'unknown' }; }
+    try { return (await stat(path)).isFile() ? { state: 'present', path } : { state: 'unknown' }; }
+    catch (error) { return error.code === 'ENOENT' ? { state: 'missing' } : { state: 'unknown' }; }
+  }
+  async function outputsDeleted(item, job) {
+    if (job?.status !== 'complete') return false;
+    const saved = (job.files || []).filter(file => file?.type === 'output');
+    if (!saved.length) return false;
+    for (const file of saved) if ((await ownedOutput(item, file)).state !== 'missing') return false;
+    return true;
+  }
   async function openCachedOutput(item, promptId, file, mime) {
     const key=createHash('sha256').update(JSON.stringify([item.id,promptId,file])).digest('hex'),cached=join(dir,'results',key);
     if(!outputCachePending.has(key)){
@@ -389,13 +410,14 @@ export async function createComfyService({ dataDir, appRoot = fileURLToPath(new 
   async function listComposerJobs(environmentId, origin, {purpose}={}) {
     const item = env(environmentId), jobs = state.jobs.filter(job => job.environmentId === environmentId && job.origin === origin && (purpose?job.purpose===purpose:!job.purpose)).slice(-40).reverse();
     const error = await refreshComposerJobs(item, jobs);
-    return { items: jobs.map(job => composerJobSnapshot(job)), connection: publicEnv(item), ...(error ? { error } : {}) };
+    const items = await Promise.all(jobs.map(async job => ({ ...composerJobSnapshot(job), ...(await outputsDeleted(item, job) ? { outputsDeleted: true } : {}) })));
+    return { items, connection: publicEnv(item), ...(error ? { error } : {}) };
   }
   async function getComposerJob(environmentId, promptId, origin) {
     const item = env(environmentId), job = state.jobs.find(job => job.environmentId === environmentId && job.promptId === promptId && job.origin === origin);
     if (!job) throw fail(404, `This Composer ${origin === 'composer-video-prompt' ? 'Video prompt' : origin === 'composer-radio' ? 'Radio' : origin === 'composer-music' ? 'Music' : origin === 'composer-video' ? 'Video' : 'Image'} job does not belong to the selected environment.`);
     const error = await refreshComposerJobs(item, [job]);
-    return { ...composerJobSnapshot(job, true), ...(error ? { connectionError: error } : {}) };
+    return { ...composerJobSnapshot(job, true), ...(await outputsDeleted(item, job) ? { outputsDeleted: true } : {}), ...(error ? { connectionError: error } : {}) };
   }
   const listImageJobs = environmentId => listComposerJobs(environmentId, 'composer-image');
   const getImageJob = (environmentId, promptId) => getComposerJob(environmentId, promptId, 'composer-image');
@@ -780,6 +802,13 @@ export async function createComfyService({ dataDir, appRoot = fileURLToPath(new 
     if (!Number.isSafeInteger(index) || index < 0) throw fail(400, 'Choose a recorded generated image.');
     const job = await getImageJob(environmentId, promptId), file = job.files?.[index];
     if (!file || !/\.(png|jpe?g|webp|avif)$/i.test(file.filename)) throw fail(404, 'This job does not contain the selected still image.');
+    const owned = await ownedOutput(env(environmentId), file);
+    if (owned.state === 'missing') throw fail(404, 'This result file was deleted.');
+    if (owned.state === 'present') {
+      const handle = await open(owned.path, 'r');
+      try { if ((await handle.stat()).size > EDIT_MAX_BYTES) throw fail(413, 'Use an image smaller than 64 MiB.'); return { buffer: await handle.readFile(), name: file.filename }; }
+      finally { await handle.close(); }
+    }
     const key = createHash('sha256').update(JSON.stringify([environmentId, promptId, file])).digest('hex'), cached = join(dir, 'results', key);
     try {
       const handle = await open(cached, 'r');
@@ -1068,6 +1097,9 @@ export async function createComfyService({ dataDir, appRoot = fileURLToPath(new 
       '.gif': 'image/gif', '.avif': 'image/avif', '.mp4': 'video/mp4', '.webm': 'video/webm',
       '.wav': 'audio/wav', '.mp3': 'audio/mpeg', '.flac': 'audio/flac', '.ogg': 'audio/ogg' }[extname(file.filename).toLowerCase()];
     if (!mime) throw fail(415, 'This output format cannot be previewed.');
+    const owned = await ownedOutput(item, file);
+    if (owned.state === 'missing') throw fail(404, 'This result file was deleted.');
+    if (owned.state === 'present') return { file: { handle: await open(owned.path, 'r'), mime } };
     return openCachedOutput(item, promptId, file, mime);
   }
   catalog = createComfyCatalog({ getState: () => state, save, commitEnvironments: stateCommit.commitEnvironments, getEnvironment: env,
