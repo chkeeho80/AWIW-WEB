@@ -997,15 +997,6 @@
 :root[data-ui=studio][data-ui-viewport=wide] #main .cvoice-workspace[data-writing-layout=v2][data-voice-mode=stt] .cvoice-result-card > .cvoice-panel-body { flex:1; display:flex; min-height:0; padding:0; overflow:visible; }
 :root[data-ui=studio][data-ui-viewport=wide] #main .cvoice-workspace[data-writing-layout=v2][data-voice-mode=stt] [data-voice-result] { flex:1; display:flex; min-width:0; min-height:0; }
 :root[data-ui=studio][data-ui-viewport=wide] #main .cvoice-workspace[data-writing-layout=v2][data-voice-mode=stt] .cvoice-editor { display:none; }
-/* taken down: the sound in a slim row, the words on a sheet below it */
-:root[data-ui=studio][data-ui-viewport=wide] #main .cvoice-workspace[data-writing-layout=v2][data-voice-mode=stt][data-stt-stage=done] .cvoice-center { grid-template-rows:auto minmax(0,1fr); }
-:root[data-ui=studio][data-ui-viewport=wide] #main .cvoice-workspace[data-writing-layout=v2][data-voice-mode=stt][data-stt-stage=done] .cvoice-result-card { padding-top:28px; }
-:root[data-ui=studio][data-ui-viewport=wide] #main .cvoice-workspace[data-writing-layout=v2][data-voice-mode=stt][data-stt-stage=done] .cvoice-editor { grid-column:2; grid-row:2; justify-self:stretch; display:flex; width:100%; max-width:none; min-height:0; padding:14px 0 0; overflow:visible; animation:cvoice-rise .6s cubic-bezier(.2,.8,.2,1); }
-:root[data-ui=studio][data-ui-viewport=wide] #main .cvoice-workspace[data-writing-layout=v2][data-voice-mode=stt][data-stt-stage=done] .cvoice-editor-card { padding:20px 28px 14px; border-radius:20px; }
-:root[data-ui=studio][data-ui-viewport=wide] #main .cvoice-workspace[data-writing-layout=v2][data-voice-mode=stt][data-stt-stage=done] .cvoice-editor-card > .composer-panel-header { margin:0 0 6px; }
-:root[data-ui=studio][data-ui-viewport=wide] #main .cvoice-workspace[data-writing-layout=v2][data-voice-mode=stt][data-stt-stage=done] .cvoice-editor-card .cvoice-writing textarea { padding:0; font-size:17px; line-height:1.8; color:var(--ink); outline:none; }
-:root[data-ui=studio][data-ui-viewport=wide] #main .cvoice-workspace[data-writing-layout=v2][data-voice-mode=stt][data-stt-stage=done] .cvoice-text-footer { display:flex; align-items:center; gap:12px; padding-top:10px; border-top:1px solid color-mix(in srgb,var(--ink) 6%,transparent); }
-:root[data-ui=studio][data-ui-viewport=wide] #main .cvoice-workspace[data-writing-layout=v2][data-voice-mode=stt][data-stt-stage=done] .cvoice-text-footer > .cvoice-muted { flex:1; min-width:0; font-size:12px; }
 
 .cvoice-workspace .cvoice-listen { position:relative; width:100%; }
 .cvoice-workspace .cvoice-sources .cvoice-way { width:250px; }
@@ -1046,20 +1037,6 @@
 /* being taken down: light sweeps across the sound */
 .cvoice-workspace .cvoice-listen-source[data-state=running] .cvoice-listen-bars::after { content:''; position:absolute; inset:0; background:linear-gradient(90deg,transparent,color-mix(in srgb,#5fd18a 38%,transparent),transparent); transform:translateX(-100%); animation:cvoice-sweep 1.8s ease-in-out infinite; }
 @keyframes cvoice-sweep { to { transform:translateX(100%); } }
-/* taken down: one slim row */
-.cvoice-workspace .cvoice-listen-done { flex:1; min-width:0; }
-.cvoice-workspace .cvoice-listen-row { display:flex; align-items:center; gap:16px; min-width:0; padding:10px 12px 10px 10px; border:1px solid color-mix(in srgb,var(--ink) 7%,transparent); border-radius:18px; background:color-mix(in srgb,var(--surface-2) 60%,transparent); backdrop-filter:blur(16px); }
-.cvoice-workspace .cvoice-listen-row .cvoice-listen-wave { flex:1; order:2; grid-template-columns:38px minmax(0,1fr) auto; gap:12px; }
-.cvoice-workspace .cvoice-listen-row .cvoice-listen-bars { height:38px; }
-#main .cvoice-workspace .cvoice-listen-row .cvoice-listen-play { width:38px; height:38px; }
-.cvoice-workspace .cvoice-listen-row .cvoice-listen-clock { min-width:70px; font-size:12px; }
-.cvoice-workspace .cvoice-listen-name { order:1; flex:none; max-width:240px; overflow:hidden; color:var(--ink); font-size:14px; font-weight:600; text-overflow:ellipsis; white-space:nowrap; }
-.cvoice-workspace .cvoice-listen-row .cvoice-listen-tools { order:3; }
-.cvoice-workspace .cvoice-listen-details { position:relative; }
-.cvoice-workspace .cvoice-listen-details > summary { display:inline-flex; align-items:center; justify-content:center; width:32px; height:32px; border-radius:10px; color:var(--muted); cursor:pointer; list-style:none; }
-.cvoice-workspace .cvoice-listen-details > summary::-webkit-details-marker { display:none; }
-.cvoice-workspace .cvoice-listen-details > summary:hover { color:var(--ink); background:color-mix(in srgb,var(--ink) 7%,transparent); }
-.cvoice-workspace .cvoice-listen-details .cvoice-take-details-panel { position:absolute; top:40px; right:0; z-index:5; width:340px; max-height:360px; }
 @media (max-height:820px) {
   :root[data-ui=studio][data-ui-viewport=wide] #main .cvoice-workspace[data-writing-layout=v2][data-voice-mode=stt] .cvoice-listen .cvoice-line { height:64px; }
   :root[data-ui=studio][data-ui-viewport=wide] #main .cvoice-workspace[data-writing-layout=v2][data-voice-mode=stt] .cvoice-listen h2 { font-size:30px; }
@@ -1067,19 +1044,39 @@
   :root[data-ui=studio][data-ui-viewport=wide] #main .cvoice-workspace[data-writing-layout=v2][data-voice-mode=stt] .cvoice-listen-bars { height:80px; }
 }
 @media (prefers-reduced-motion:reduce) { :root:not([data-motion="full"]) .cvoice-workspace :is(.cvoice-listen.is-capturing h2,.cvoice-listen-bars::after) { animation:none; } }
-/* the taken-down page keeps the chosen sound's width and clears the top bar; the sheet grows with the words */
-:root[data-ui=studio][data-ui-viewport=wide] #main .cvoice-workspace[data-writing-layout=v2][data-voice-mode=stt][data-stt-stage=done] .cvoice-result-card { justify-self:center; width:min(920px,100%); padding-top:76px; }
-:root[data-ui=studio][data-ui-viewport=wide] #main .cvoice-workspace[data-writing-layout=v2][data-voice-mode=stt][data-stt-stage=done] .cvoice-editor { justify-self:center; align-self:start; width:min(920px,100%); max-height:100%; }
-:root[data-ui=studio][data-ui-viewport=wide] #main .cvoice-workspace[data-writing-layout=v2][data-voice-mode=stt][data-stt-stage=done] .cvoice-editor-card { flex:0 1 auto; max-height:100%; }
-:root[data-ui=studio][data-ui-viewport=wide] #main .cvoice-workspace[data-writing-layout=v2][data-voice-mode=stt][data-stt-stage=done] .cvoice-editor-card .cvoice-writing textarea { flex:0 1 auto; min-height:180px; max-height:100%; field-sizing:content; overflow:auto; }
-/* the way on to Speak is named, not just an icon */
-:root[data-ui=studio][data-ui-viewport=wide] #main .cvoice-workspace[data-writing-layout=v2][data-voice-mode=stt][data-stt-stage=done] .cvoice-text-footer [data-voice-action=read-transcript] { flex:none; width:auto; min-width:0; gap:6px; padding:0 14px 0 10px; border-radius:16px; color:var(--ink); background:color-mix(in srgb,#5fd18a 12%,transparent); }
-:root[data-ui=studio][data-ui-viewport=wide] #main .cvoice-workspace[data-writing-layout=v2][data-voice-mode=stt][data-stt-stage=done] .cvoice-text-footer [data-voice-action=read-transcript]::after { content:attr(data-composer-tooltip) " →"; font-size:12.5px; font-weight:600; white-space:nowrap; }
-:root[data-ui=studio][data-ui-viewport=wide] #main .cvoice-workspace[data-writing-layout=v2][data-voice-mode=stt][data-stt-stage=done] .cvoice-text-footer [data-voice-action=read-transcript]:hover:not(:disabled) { background:color-mix(in srgb,#5fd18a 20%,transparent); }
-/* the slim row: name and tools on top, the whole width for the sound below */
-.cvoice-workspace .cvoice-listen-row { display:grid; grid-template-columns:minmax(0,1fr) auto; grid-template-areas:"name tools" "wave wave"; align-items:center; gap:6px 12px; padding:10px 12px 12px 16px; }
-.cvoice-workspace .cvoice-listen-row .cvoice-listen-name { grid-area:name; max-width:none; font-size:13px; }
-.cvoice-workspace .cvoice-listen-row .cvoice-listen-tools { grid-area:tools; }
-.cvoice-workspace .cvoice-listen-row .cvoice-listen-wave { grid-area:wave; }
-/* narrower windows give the right-hand margin back to the stage */
-@media (max-width:1600px) { :root[data-ui=studio][data-ui-viewport=wide] #main .cvoice-workspace[data-writing-layout=v2][data-voice-mode=stt] .cvoice-center { grid-template-columns:236px minmax(0,1fr) 32px; } }
+
+/* Taken down: no boxes. The words are the stage, large on the room itself and edited in place; the sound is one
+   quiet line above them; the take's actions stand in the right margin as Speak's do. The column sits in the page's
+   centre, over the composer. */
+:root[data-ui=studio][data-ui-viewport=wide] #main .cvoice-workspace[data-writing-layout=v2][data-voice-mode=stt][data-stt-stage=done] .cvoice-center { grid-template-rows:auto minmax(0,1fr); }
+:root[data-ui=studio][data-ui-viewport=wide] #main .cvoice-workspace[data-writing-layout=v2][data-voice-mode=stt][data-stt-stage=done] .cvoice-result-card { justify-self:center; width:min(820px,100%); padding-top:84px; overflow:visible; }
+:root[data-ui=studio][data-ui-viewport=wide] #main .cvoice-workspace[data-writing-layout=v2][data-voice-mode=stt][data-stt-stage=done] .cvoice-editor { grid-column:2; grid-row:2; justify-self:center; display:flex; width:min(820px,100%); max-width:none; min-height:0; padding:26px 0 0; overflow:visible; animation:cvoice-rise .6s cubic-bezier(.2,.8,.2,1); }
+:root[data-ui=studio][data-ui-viewport=wide] #main .cvoice-workspace[data-writing-layout=v2][data-voice-mode=stt][data-stt-stage=done] .cvoice-editor-card { flex:1; display:flex; flex-direction:column; min-height:0; padding:0; border:0; border-radius:0; background:none; backdrop-filter:none; box-shadow:none; }
+:root[data-ui=studio][data-ui-viewport=wide] #main .cvoice-workspace[data-writing-layout=v2][data-voice-mode=stt][data-stt-stage=done] .cvoice-editor-card > .composer-panel-header { display:flex; align-items:baseline; justify-content:space-between; min-height:0; margin:0 0 10px; padding:0; border:0; background:none; }
+:root[data-ui=studio][data-ui-viewport=wide] #main .cvoice-workspace[data-writing-layout=v2][data-voice-mode=stt][data-stt-stage=done] .cvoice-editor-card > .composer-panel-header :is(h2,h3,.studio-kicker) { margin:0; color:var(--subtle); font-size:11.5px; font-weight:600; letter-spacing:.08em; }
+:root[data-ui=studio][data-ui-viewport=wide] #main .cvoice-workspace[data-writing-layout=v2][data-voice-mode=stt][data-stt-stage=done] .cvoice-editor-card > .composer-panel-header [data-voice-count] { color:var(--subtle); font-size:11.5px; }
+:root[data-ui=studio][data-ui-viewport=wide] #main .cvoice-workspace[data-writing-layout=v2][data-voice-mode=stt][data-stt-stage=done] .cvoice-editor-card > .cvoice-panel-body { flex:1; display:flex; flex-direction:column; min-height:0; padding:0; }
+:root[data-ui=studio][data-ui-viewport=wide] #main .cvoice-workspace[data-writing-layout=v2][data-voice-mode=stt][data-stt-stage=done] .cvoice-editor-card .cvoice-writing:not([hidden]) { flex:0 1 auto; display:flex; min-height:0; overflow:auto; scrollbar-width:thin; }
+:root[data-ui=studio][data-ui-viewport=wide] #main .cvoice-workspace[data-writing-layout=v2][data-voice-mode=stt][data-stt-stage=done] .cvoice-editor-card .cvoice-writing textarea { flex:1; height:auto; min-height:0; max-height:none; padding:0; border:0; border-radius:0; background:transparent; box-shadow:none; outline:none; resize:none; field-sizing:content; color:var(--ink); font-size:26px; font-weight:500; letter-spacing:-.01em; line-height:1.6; caret-color:#5fd18a; }
+:root[data-ui=studio][data-ui-viewport=wide] #main .cvoice-workspace[data-writing-layout=v2][data-voice-mode=stt][data-stt-stage=done] .cvoice-text-footer { display:flex; align-items:center; gap:8px; margin:0; padding:22px 0 0; border:0; }
+:root[data-ui=studio][data-ui-viewport=wide] #main .cvoice-workspace[data-writing-layout=v2][data-voice-mode=stt][data-stt-stage=done] .cvoice-text-footer > .cvoice-muted { display:none; }
+:root[data-ui=studio][data-ui-viewport=wide] #main .cvoice-workspace[data-writing-layout=v2][data-voice-mode=stt][data-stt-stage=done] .cvoice-text-footer .cvoice-actions { display:flex; align-items:center; gap:6px; }
+:root[data-ui=studio][data-ui-viewport=wide] #main .cvoice-workspace[data-writing-layout=v2][data-voice-mode=stt][data-stt-stage=done] .cvoice-text-footer [data-voice-action=read-transcript] { flex:none; width:auto; min-width:0; height:36px; gap:6px; padding:0 16px 0 12px; border:0; border-radius:18px; color:var(--ink); background:color-mix(in srgb,#5fd18a 14%,transparent); }
+:root[data-ui=studio][data-ui-viewport=wide] #main .cvoice-workspace[data-writing-layout=v2][data-voice-mode=stt][data-stt-stage=done] .cvoice-text-footer [data-voice-action=read-transcript]::after { content:attr(data-composer-tooltip) " →"; font-size:13px; font-weight:600; white-space:nowrap; }
+:root[data-ui=studio][data-ui-viewport=wide] #main .cvoice-workspace[data-writing-layout=v2][data-voice-mode=stt][data-stt-stage=done] .cvoice-text-footer [data-voice-action=read-transcript]:hover:not(:disabled) { background:color-mix(in srgb,#5fd18a 22%,transparent); }
+/* the sound: one quiet line */
+.cvoice-workspace .cvoice-listen-done { position:relative; flex:1; min-width:0; }
+.cvoice-workspace .cvoice-listen-row { display:grid; grid-template-columns:minmax(0,1fr); gap:10px; min-width:0; }
+.cvoice-workspace .cvoice-listen-name { order:1; overflow:hidden; color:var(--muted); font-size:13px; font-weight:500; text-overflow:ellipsis; white-space:nowrap; }
+.cvoice-workspace .cvoice-listen-row .cvoice-listen-wave { order:2; grid-template-columns:40px minmax(0,1fr) auto; gap:14px; }
+.cvoice-workspace .cvoice-listen-row .cvoice-listen-bars { height:40px; }
+#main .cvoice-workspace .cvoice-listen-row .cvoice-listen-play { width:40px; height:40px; }
+.cvoice-workspace .cvoice-listen-row .cvoice-listen-clock { min-width:74px; font-size:12px; }
+/* the take's actions in the right margin */
+.cvoice-workspace .cvoice-listen-row .cvoice-listen-tools { position:absolute; top:0; left:calc(100% + 28px); display:flex; flex-direction:column; align-items:center; gap:8px; }
+#main .cvoice-workspace .cvoice-listen-row .cvoice-listen-tools > .composer-icon-button, .cvoice-workspace .cvoice-listen-details > summary { display:inline-flex; align-items:center; justify-content:center; box-sizing:border-box; width:40px; min-width:40px; height:40px; min-height:40px; padding:0; border:1px solid color-mix(in srgb,var(--ink) 8%,transparent); border-radius:12px; background:color-mix(in srgb,var(--surface-2) 70%,transparent); color:var(--muted); cursor:pointer; list-style:none; transition:color .2s,background .2s,transform .25s cubic-bezier(.2,.8,.2,1); }
+.cvoice-workspace .cvoice-listen-row .cvoice-listen-tools > .composer-icon-button:hover:not(:disabled), .cvoice-workspace .cvoice-listen-details > summary:hover { color:var(--ink); background:color-mix(in srgb,var(--ink) 9%,transparent); transform:translateX(2px); }
+.cvoice-workspace .cvoice-listen-details { position:relative; }
+.cvoice-workspace .cvoice-listen-details > summary::-webkit-details-marker { display:none; }
+.cvoice-workspace .cvoice-listen-details .cvoice-take-details-panel { position:absolute; top:0; right:52px; z-index:5; width:340px; max-height:360px; }
+@media (max-width:1500px) { :root[data-ui=studio][data-ui-viewport=wide] #main .cvoice-workspace[data-writing-layout=v2][data-voice-mode=stt][data-stt-stage=done] .cvoice-editor-card .cvoice-writing textarea { font-size:21px; } :root[data-ui=studio][data-ui-viewport=wide] #main .cvoice-workspace[data-writing-layout=v2][data-voice-mode=stt][data-stt-stage=done] .cvoice-result-card { padding-top:76px; } }
