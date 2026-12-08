@@ -22,6 +22,7 @@ export const filerobotKoreanMessages = {
 registerMessages('imagePostprocessing', {
   en: {
     resetCrop:'Reset crop',resetFilter:'Remove filter',lutGrid:'Imported · {size}³',lutActive:'In use',lutLatest:'Current',lutOlder:'Update preview',lutColorRamp:'LUT color ramp',lutToneOriginal:'Before LUT',lutToneApplied:'LUT applied',lutRampCaption:'Top: before LUT · Bottom: LUT applied',lutPreviewMode:'LUT preview',
+    stageNoChanges:'Nothing changed yet. Pick a tool above and what you change gathers here.',stagePick:'Which picture needs a touch?',stagePickHint:'Pick one around here, or bring one in below',stageRecent:'The scattered ones are pictures made lately',
     appliedEdits:'Applied edits',resetColor:'Reset color',viewMode:'Image view',viewEdit:'Edit',viewOriginal:'Original',viewCompare:'Slide to compare',undo:'Undo',redo:'Redo',lastSaved:'Last saved image',
     summaryNone:'None',summaryCrop:'Crop {width} × {height}',summaryRotation:'Rotate {value}°',summaryAdjustment:'1 adjustment',summaryAdjustments:'{count} adjustments',summaryActiveFilter:'Filter applied',summaryLut:'{name} · {strength}%',summaryOriginalSize:'Original size',
     previewHistogram:'Preview histogram',histogramUnavailable:'Histogram unavailable',beforeAdjustments:'Before adjustments',compareOriginal:'Original',compareEdited:'Edit',comparisonPosition:'Comparison position',adjustmentError:'The adjustment could not be applied. Try again.',
@@ -54,6 +55,7 @@ registerMessages('imagePostprocessing', {
   },
   ko: {
     resetCrop:'크롭 초기화',resetFilter:'필터 해제',lutGrid:'가져옴 · {size}³',lutActive:'사용 중',lutLatest:'최신',lutOlder:'다시 미리보기',lutColorRamp:'LUT 색 변화',lutToneOriginal:'LUT 전',lutToneApplied:'LUT 적용',lutRampCaption:'위 원래 톤 · 아래 LUT 적용',lutPreviewMode:'LUT 미리보기',
+    stageNoChanges:'아직 바꾼 것이 없어요. 위에서 도구를 골라 손보면 여기에 쌓입니다.',stagePick:'어떤 그림을 손볼까요?',stagePickHint:'주변의 그림을 고르거나 아래에서 가져오세요',stageRecent:'흩어진 것은 최근에 만든 그림이에요',
     appliedEdits:'적용된 편집',resetColor:'색보정 초기화',viewMode:'이미지 보기',viewEdit:'편집',viewOriginal:'원본',viewCompare:'밀어서 비교',undo:'되돌리기',redo:'다시 하기',lastSaved:'마지막 저장 이미지',
     summaryNone:'없음',summaryCrop:'크롭 {width} × {height}',summaryRotation:'회전 {value}°',summaryAdjustment:'1개 항목',summaryAdjustments:'{count}개 항목',summaryActiveFilter:'필터 적용됨',summaryLut:'{name} · {strength}%',summaryOriginalSize:'원본 크기 유지',
     previewHistogram:'미리보기 히스토그램',histogramUnavailable:'히스토그램을 표시할 수 없어요',beforeAdjustments:'보정 전',compareOriginal:'원본',compareEdited:'편집',comparisonPosition:'비교 위치',adjustmentError:'보정값을 적용하지 못했어요. 다시 시도해 주세요.',

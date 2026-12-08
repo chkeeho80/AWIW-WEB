@@ -223,6 +223,18 @@ export function createImagePostprocessing({ fetcher = (...args) => fetch(...args
   function outputControls() {
     return `<section class="ipp-output"><h3>${esc(tr('output'))}</h3><label class="ipp-output-format"><span>${esc(tr('outputFormat'))}</span><select class="sr-only" data-ipp-output aria-label="${esc(tr('outputFormat'))}"><option value="png">${esc(tr('outputPng'))}</option><option value="hdr-avif">${esc(tr('outputHdr'))}</option></select></label><div class="ipp-format-options" role="group" aria-label="${esc(tr('outputFormat'))}"><button type="button" class="button" data-ipp-format="png" aria-pressed="true">PNG</button><button type="button" class="button" data-ipp-format="hdr-avif" aria-pressed="false">HDR AVIF</button></div><div data-ipp-hdr hidden><label class="ipp-target-nits"><span>${esc(tr('targetNits'))}</span><input type="number" min="100" max="2000" step="1" value="650" data-ipp-nits></label><label class="ipp-hdr-background"><span>${esc(tr('hdrBackground'))}</span><input type="color" value="#ffffff" data-ipp-hdr-background aria-label="${esc(tr('hdrBackground'))}"></label><p class="ipp-hdr-help">${esc(tr('hdrBackgroundHelp'))}</p><p class="ipp-hdr-help">${esc(tr('hdrHelp'))}</p><p data-ipp-hdr-status role="status" aria-live="polite"></p><button type="button" class="button" data-ipp-action="hdr-refresh">${esc(tr('hdrCheck'))}</button></div></section>`;
   }
+  // The empty stage lays out the pictures made lately; one click brings a picture into the light.
+  async function loadRecentPictures() {
+    const box=host?.querySelector('[data-es-prints]');if(!box||box.dataset.loaded)return;box.dataset.loaded='true';
+    try{
+      const response=await fetcher('/api/gallery/images?limit=40&mediaType=image',{headers:{Accept:'application/json'}});if(!response.ok)throw new Error('recent pictures');
+      const data=await response.json();
+      const items=(Array.isArray(data.items)?data.items:[]).filter(item=>item&&typeof item.id==='string'&&typeof item.thumbnailUrl==='string'&&!['video','audio'].includes(item.mediaType)&&item.availability!=='missing'&&item.width>0&&item.height>0).slice(0,6);
+      if(!box.isConnected||!items.length)return;
+      box.innerHTML=items.map(item=>`<button type="button" class="es-print" data-ipp-action="add-recent" data-asset-id="${esc(item.id)}" title="${esc(item.name||'')}" style="--es-ratio:${Math.min(1.6,Math.max(.66,item.width/item.height)).toFixed(3)}"><img alt="${esc(item.name||'')}" src="${esc(item.thumbnailUrl)}" loading="lazy"></button>`).join('');
+      const note=host.querySelector('[data-es-recent-note]');if(note)note.hidden=false;
+    }catch{delete box.dataset.loaded;}
+  }
   function shell() {
     return imagePostprocessingWorkbench({tr,esc,renderSaveButton,outputControls});
   }
@@ -231,6 +243,9 @@ export function createImagePostprocessing({ fetcher = (...args) => fetch(...args
     host.querySelector('.ipp-workspace')?.setAttribute('aria-busy', String(Boolean(busy)));
     const empty = host.querySelector('[data-ipp-empty]'); empty.hidden = Boolean(source && ready);
     const emptySource=host.querySelector('[data-ipp-empty-source]');emptySource.hidden=Boolean(source);
+    if(!source&&!busy)void loadRecentPictures();
+    // The stage is lit by the picture being edited.
+    const wash=host.querySelector('[data-es-wash]');if(wash){const washUrl=source?.url||'';if((wash.getAttribute('src')||'')!==washUrl){if(washUrl)wash.setAttribute('src',washUrl);else wash.removeAttribute('src');}wash.classList.toggle('is-shown',Boolean(washUrl));}
     const emptyStatus=host.querySelector('[data-ipp-empty-status]');emptyStatus.hidden=!busy&&!source;emptyStatus.textContent=busy==='loading'?tr('loading'):source&&!ready?tr('loadingEditor'):'';
     for(const control of host.querySelectorAll('[data-ipp-action="add-assets"],[data-ipp-action="add-file"]'))control.disabled=Boolean(busy);
     for(const control of host.querySelectorAll('[data-ipp-flip]'))control.disabled=Boolean(busy||!source||!ready);
@@ -469,6 +484,7 @@ export function createImagePostprocessing({ fetcher = (...args) => fetch(...args
       if(action==='show-lut-preview'&&!busy&&preview){previewVisible=true;paint();return;}
       if (action === 'back' && !busy) onBack();
       if ((action === 'add-assets' || action === 'add-file') && !busy) onAddSource(action === 'add-assets' ? 'assets' : 'file');
+      if (action === 'add-recent' && !busy) { const assetId = event.target.closest('[data-ipp-action="add-recent"]')?.dataset.assetId; if (assetId) onAddSource('asset', assetId); }
       if (action === 'preview') void process('preview');
       if (action === 'save') void process('save');
       if (action === 'editing') { previewVisible = false; paint(); }
