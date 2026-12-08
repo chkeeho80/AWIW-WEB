@@ -13,6 +13,7 @@ import {createImagePostprocessingReview} from './image-postprocessing-review.js'
 import {normalizePhotoAdjustments,photoAdjustmentsFromState,preparePhotoDesignState} from './image-postprocessing-photo.js';
 import {renderImageLutList,paintImageLutRamp,imageLutName} from './image-postprocessing-lut-panel.js';
 import {createImagePostprocessingCrop} from './image-postprocessing-crop.js';
+import {bindEditStageTouch} from './edit-stage-touch.js';
 import {createImagePostprocessingResize} from './image-postprocessing-resize.js';
 import {createImagePostprocessingFilters,normalizeFilterStrength,filterStrengthFromState,prepareFilterDesignState} from './image-postprocessing-filters.js';
 
@@ -459,6 +460,7 @@ export function createImagePostprocessing({ fetcher = (...args) => fetch(...args
     adjustments.mount(host.querySelector('[data-ipp-adjustments]'));
     crop.mount(host.querySelector('[data-ipp-crop]'));resize.mount(host.querySelector('[data-ipp-resize]'),host.querySelector('[data-ipp-resize-diagram]'));filters.mount(host.querySelector('[data-ipp-filters]'));
     const signal = controller.signal;
+    bindEditStageTouch(host,{signal});
     host.ownerDocument.addEventListener('click',event=>{const menu=host?.querySelector('.ipp-output-menu');if(menu?.open&&!menu.contains(event.target))closeOutputSettings();},{capture:true,signal});
     host.addEventListener('keydown',event=>{if(event.key==='Escape'&&closeOutputSettings({restoreFocus:true})){event.preventDefault();event.stopPropagation();}},{capture:true,signal});
     host.addEventListener('click',event=>{

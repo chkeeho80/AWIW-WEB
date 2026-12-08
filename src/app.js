@@ -287,6 +287,8 @@ function renderRoute({restoreCurrent=false}={}) {
   document.body.classList.toggle('composer-page',['composer','director','edit'].includes(category.id));
   document.body.classList.toggle('director-page',category.id==='director');
   document.body.dataset.workspace=category.id;
+  // Create and Edit › Image run to the top edge: no shared top bar, the work floats over the page.
+  document.body.dataset.barless=String(category.id==='composer'||(category.id==='edit'&&leaf[0]==='image'));
   document.body.dataset.workspaceLeaf=leaf[0];
   const modelLibraryRoute=category.id==='assets'&&['models','components'].includes(leaf[0]);
   // The collapsed rail hides page names; Create's work pill names the page.
