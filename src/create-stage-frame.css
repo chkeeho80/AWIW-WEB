@@ -902,3 +902,19 @@
    "All settings" lives inside the chip row but is placed against the dock top, so the slot's clip does not reach it. */
 :root[data-ui-viewport=wide] .cvoice-workspace .cvoice-dock-top > [data-sf-recipe-slot] { overflow:hidden; margin-right:var(--cvoice-all-w,120px); }
 :root[data-ui-viewport=wide] .cvoice-workspace .cvoice-dock-top .sf-recipe { flex-wrap:nowrap; padding-right:0; overflow-x:auto; }
+/* The two ways (audio model / video model · character voice) sit as their own pill just above the composer,
+   so the chip row inside it has the whole width. It steps aside while the settings deck is open. */
+:root[data-ui=studio][data-ui-viewport=wide] #main .cvoice-workspace[data-writing-layout=v2] .cvoice-way-seg { position:absolute; left:50%; bottom:calc(100% + 12px); transform:translateX(-50%); z-index:2; padding:4px; border-radius:13px; background:color-mix(in srgb,var(--surface,#16161a) 78%,transparent); backdrop-filter:blur(14px); box-shadow:0 0 0 1px color-mix(in srgb,var(--ink) 8%,transparent),0 8px 24px rgba(0,0,0,.28); transition:opacity .2s ease,transform .3s cubic-bezier(.22,1,.36,1); }
+:root[data-ui=studio][data-ui-viewport=wide] #main .cvoice-workspace[data-writing-layout=v2][data-sf-drawer=open] .cvoice-way-seg { opacity:0; pointer-events:none; transform:translate(-50%,6px); }
+:root[data-ui=studio][data-ui-viewport=wide] #main .cvoice-workspace[data-writing-layout=v2] .cvoice-dock-top .sf-recipe { padding-left:0; }
+/* While the empty page shows its own big way cards (the same choice), the pill would only repeat it. */
+:root[data-ui=studio][data-ui-viewport=wide] #main .cvoice-workspace[data-writing-layout=v2]:has(.cvoice-hello .cvoice-ways) .cvoice-way-seg { display:none; }
+/* The page above the composer keeps clear of that pill too. */
+:root[data-ui=studio][data-ui-viewport=wide] #main .cvoice-workspace[data-writing-layout=v2][data-voice-mode=tts]:not(:has(.cvoice-hello .cvoice-ways)) .cvoice-center { padding-bottom:calc(var(--sf-composer,190px) + 88px); }
+/* Short windows: the empty voice page tightens (smaller line of light and title) so its choices stay in view above the composer. */
+@media (max-height:820px) {
+  :root[data-ui=studio][data-ui-viewport=wide] #main .cvoice-workspace :is(.cvoice-hello,.cvoice-cast):not(.is-chosen) .cvoice-line { height:64px; }
+  :root[data-ui=studio][data-ui-viewport=wide] #main .cvoice-workspace :is(.cvoice-hello,.cvoice-cast) h2 { font-size:30px; }
+  :root[data-ui=studio][data-ui-viewport=wide] #main .cvoice-workspace .cvoice-cast > header:not(.cvoice-cast-who) p { margin-top:8px; }
+  :root[data-ui=studio][data-ui-viewport=wide] #main .cvoice-workspace .cvoice-cast-people { margin-top:16px; }
+}
