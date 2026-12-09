@@ -418,9 +418,9 @@ export function createLibraryTable({ escapeHtml, toast, openImage, openVideo, op
     if (sameModel.length) rows.push({ h: 84, html: `<h2><em>${L('같은 모델', 'Same model')}</em>${L('로 만든 다른 촬영 — 누르면 그 자리로 가요', ' — other shoots; click to fly there')}</h2><div class="lt-row">${sameModel.map(o => image(o.top, 84, o.pics.length > 1 ? 'is-roll' : '', o.pics.length)).join('')}</div>` });
     if (sameDay.length) rows.push({ h: 84, html: `<h2><em>${L('같은 날', 'Same day')}</em> · ${esc(day)}</h2><div class="lt-row">${sameDay.map(o => image(o.top, 84, o.pics.length > 1 ? 'is-roll' : '', o.pics.length)).join('')}</div>` });
     const top = 276, need = rows.reduce((n, r) => n + r.h + 30, 0), space = clamp((vh - top - 50 - need) / Math.max(1, rows.length - 1), 20, 50), kin = $('[data-lt-kin]');
-    Object.assign(kin.style, { left: left + 'px', top: top + 'px', width: Math.max(260, vw - left - 40) + 'px', maxHeight: Math.max(160, vh - top - 16) + 'px' }); kin.scrollTop = 0; kin.style.setProperty('--space', space + 'px');
+    Object.assign(kin.style, { left: left + 'px', top: top + 'px', width: Math.max(260, vw - left - 40) + 'px' }); kin.scrollTop = 0; kin.style.setProperty('--space', space + 'px');
     kin.innerHTML = rows.map((r, i) => `<section style="--d:${(.1 + i * .1).toFixed(2)}s">${r.html}</section>`).join('');
-    threads(); requestAnimationFrame(() => requestAnimationFrame(() => { if (focus === token) root.classList.add('is-settled'); }));
+    placeKin(top); requestAnimationFrame(() => requestAnimationFrame(() => { if (focus === token) root.classList.add('is-settled'); }));
     fetch(url(pic), { headers: { Accept: 'application/json' } }).then(response => response.ok ? response.json() : null).then(detail => {
       if (!detail || focus !== token || focus.pic !== pic) return;
       const text = String(detail.annotation?.positive || detail.metadata?.positive || '').trim(), links = (detail.relations || []).filter(r => r.reference?.name);
@@ -456,11 +456,17 @@ export function createLibraryTable({ escapeHtml, toast, openImage, openVideo, op
         ${settings.length ? `<div class="lt-params">${settings.map(item => `<span><b>${esc(item.label)}</b>${esc(item.value)}</span>`).join('')}</div>` : ''}
         ${negative ? `<p class="lt-neg" title="${esc(negative)}"><b>${L('빼는 것', 'Negative')}</b>${esc(negative)}</p>` : ''}
         <p class="lt-path" title="${esc(detail.path || '')}"><b>${L('파일', 'File')}</b>${esc(file)}${detail.path ? ' · ' + esc(detail.path) : ''}</p>`;
-      (spot?.closest('section') || kin.lastElementChild).after(set); threads();
+      (spot?.closest('section') || kin.lastElementChild).after(set); placeKin();
     }).catch(() => {});
   }
   // The panel under the prompt starts lower when there is a prompt to read, lower still when it is shown whole.
-  function placeKin(top) { const kin = $('[data-lt-kin]'); kin.style.top = top + 'px'; kin.style.maxHeight = Math.max(160, vh - top - 16) + 'px'; threads(); }
+  // On a tall screen the whole block sits level with the middle of the picture; when it is longer than the screen it starts at the top and scrolls.
+  function placeKin(base) {
+    if (!focus) return; if (base) focus.kinBase = base; else base = focus.kinBase || 276;
+    const kin = $('[data-lt-kin]'), about = $('[data-lt-about]'), TOP = 96, room = vh - TOP - 16; kin.style.maxHeight = 'none';
+    const total = base - TOP + kin.scrollHeight, shift = total < room ? Math.round(clamp(focus.box.y + focus.box.h / 2 - (TOP + total / 2), 0, room - total)) : 0;
+    about.style.top = TOP + shift + 'px'; kin.style.top = base + shift + 'px'; kin.style.maxHeight = Math.max(160, vh - base - shift - 16) + 'px'; threads();
+  }
   function threads() {
     if (!focus) return; const box = focus.box, kin = $('[data-lt-kin]'), top = parseFloat(kin.style.top), sx = box.x + box.w, sy = box.y + box.h / 2, ex = parseFloat(kin.style.left) - 16;
     $('[data-lt-threads]').innerHTML = [...kin.children].map((section, i) => { const ay = top + section.offsetTop - kin.scrollTop + 7, mx = sx + (ex - sx) * .5; if (ay < top - 2 || ay > top + kin.clientHeight) return ''; return `<path d="M${sx} ${sy} C${mx} ${sy} ${mx} ${ay} ${ex} ${ay}" style="--len:${(Math.hypot(ex - sx, ay - sy) * 1.25).toFixed(0)};--d:${(.05 + i * .1).toFixed(2)}s"/><circle cx="${ex}" cy="${ay}" r="3" style="--d:${(.05 + i * .1).toFixed(2)}s"/>`; }).join('');

@@ -164,4 +164,4 @@
 .library-table .lt-said-acts button{padding:0;color:#8c8a82;font-size:12.5px;transition:color .2s}
 .library-table .lt-said-acts button:hover{color:#d8f36a}
 .lt-about.is-full h1.is-said{font-size:14px;line-height:1.6;font-weight:400;max-width:60em;max-height:150px;overflow-y:auto;color:#d6d4cc;scrollbar-width:thin}
-.lt-kin{transition:top .35s cubic-bezier(.2,.8,.2,1)}
+.lt-kin,.lt-about{transition:top .45s cubic-bezier(.2,.8,.2,1)}
