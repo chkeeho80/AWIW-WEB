@@ -91,18 +91,22 @@
 .library-dial .ld-acts .is-main{background:#d8f36a;color:#141412;font-weight:600;box-shadow:none}
 .library-dial .ld-acts .is-main:hover{background:#e3f98a}
 .ld-words{max-height:62px}
-.ld-note{display:flex;gap:18px;margin-top:14px}
+.ld-note{display:flex;align-items:flex-start;gap:10px;margin-top:14px}
 .ld-note label{display:block;min-width:0}
-.ld-note span{display:block;margin-bottom:5px;font-size:11.5px;letter-spacing:.04em;color:#8c8a82}
+.ld-note span{display:block;margin-bottom:6px;font-size:11.5px;letter-spacing:.04em;color:#8c8a82}
 .ld-note span i{font-style:normal;color:#d8f36a;letter-spacing:0}
-.ld-str{flex:none;width:92px}
+.ld-str{flex:none;width:96px}
 .ld-memo{flex:1}
-.library-dial .ld-note :is(input,textarea){display:block;width:100%;padding:5px 0 6px;background:none;border:0;border-bottom:1px solid rgba(255,255,255,.16);border-radius:0!important;outline:0;box-shadow:none;font:inherit;font-size:13.5px;line-height:1.45;color:#f3f2ee;resize:none;user-select:text;transition:border-color .2s}
-.library-dial .ld-note input{font-size:18px;font-weight:300;font-variant-numeric:tabular-nums;padding:1px 0 5px;appearance:textfield;-moz-appearance:textfield}
+/* No line under these: a soft filled field of one height, so the two sit level. */
+.library-dial .ld-note :is(input,textarea),.library-dial .ld-note :is(input,textarea):focus{display:block;width:100%;height:38px!important;min-height:0!important;margin:0;padding:9px 12px!important;border:0!important;border-radius:9px!important;outline:0!important;box-shadow:none!important;background:rgba(255,255,255,.055)!important;font:inherit;font-size:13.5px;line-height:20px;color:#f3f2ee;resize:none;user-select:text;transition:background .2s}
+.library-dial .ld-note :is(input,textarea):hover{background:rgba(255,255,255,.08)!important}
+.library-dial .ld-note :is(input,textarea):focus{background:rgba(255,255,255,.1)!important;box-shadow:inset 0 0 0 1px rgba(216,243,106,.55)!important}
+.library-dial .ld-note input{font-variant-numeric:tabular-nums;appearance:textfield;-moz-appearance:textfield}
 .ld-note input::-webkit-inner-spin-button{display:none}
-.library-dial .ld-note :is(input,textarea):focus{border-bottom-color:#d8f36a}
-.ld-note :is(input,textarea)::placeholder{color:#5f5d57}
-.ld-memo textarea{height:46px;scrollbar-width:thin}
+.ld-note :is(input,textarea)::placeholder{color:#6a6862}
+.library-dial .ld-memo textarea:focus{height:78px!important}
+.ld-memo textarea{scrollbar-width:none;overflow:hidden}
+.ld-memo textarea:focus{overflow:auto}
 .ld-foot{display:flex;align-items:center;gap:9px;margin-top:14px;font-size:12px;color:#8c8a82}
 .ld-foot i{font-style:normal;color:#55534d}
 .library-dial .ld-foot button{color:#a8a69e;transition:color .2s}
@@ -126,8 +130,8 @@
 .library-dial .ld-sheet header button{width:36px;height:36px;border-radius:50%;color:#a8a69e;display:grid;place-items:center}
 .library-dial .ld-sheet header button:hover{background:rgba(255,255,255,.08);color:#fff}
 .ld-sheet-find{display:block;margin:18px 30px 6px}
-.library-dial .ld-sheet-find input{width:100%;height:38px;padding:0;background:none;border:0;border-bottom:1px solid rgba(255,255,255,.16);border-radius:0!important;outline:0;box-shadow:none;font:inherit;font-size:14px;color:#f3f2ee}
-.library-dial .ld-sheet-find input:focus{border-bottom-color:#d8f36a}
+.library-dial .ld-sheet-find input,.library-dial .ld-sheet-find input:focus{width:100%;height:40px!important;padding:0 14px!important;border:0!important;border-radius:10px!important;outline:0!important;box-shadow:none!important;background:rgba(255,255,255,.055)!important;font:inherit;font-size:14px;color:#f3f2ee}
+.library-dial .ld-sheet-find input:focus{background:rgba(255,255,255,.1)!important;box-shadow:inset 0 0 0 1px rgba(216,243,106,.55)!important}
 .ld-sheet-list{flex:1;min-height:0;overflow-y:auto;padding:4px 18px 30px;scrollbar-width:thin}
 .ld-sheet-list h4{position:sticky;top:0;margin:0;padding:16px 12px 7px;font-size:11.5px;font-weight:500;letter-spacing:.06em;color:#8c8a82;background:linear-gradient(rgba(20,20,22,.96) 70%,transparent)}
 .ld-sheet-list h4 i{font-style:normal;color:#5f5d57;margin-left:4px}
@@ -164,8 +168,7 @@
 .library-dial .ld-vacant button{height:40px;padding:0 20px;border-radius:999px;background:#d8f36a;color:#141412;font-weight:600}
 .ld-stage.is-vacant :is(.ld-ring,.ld-hero,.ld-hero-text,.ld-scrub){opacity:.12;transition:opacity .5s}
 @media (prefers-reduced-motion:reduce){.ld-hero-text>*,.ld-vacant-slot{animation:none}}
-/* The app's own input rule rounds every input; an underlined one here must stay a dead-straight line, focused or not. */
-.library-dial :is(input,textarea),.library-dial :is(input,textarea):focus{border-radius:0!important;outline:0!important;box-shadow:none!important}
+.library-dial .ld-find input,.library-dial .ld-find input:focus{border:0!important;border-radius:0!important;outline:0!important;box-shadow:none!important;background:none!important}
 .library-dial .ld-side button.is-on{color:#141412;background:#d8f36a}
 .library-dial.is-picking .ld-stage.is-detail .ld-tray{display:none}
 .ld-rc-img u{position:absolute;right:7px;top:7px;width:22px;height:22px;border-radius:50%;background:#d8f36a url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23141412' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 12.5 4 4 8-9'/%3E%3C/svg%3E") center/14px no-repeat;transform:scale(0);transition:transform .3s var(--ease)}
@@ -223,3 +226,7 @@
 .ld-class-err{display:block;margin-top:8px;font-size:12px;color:#e8a27a}
 .ld-class .ld-foot{margin-top:10px}
 .ld-stage.is-detail:has(.ld-panel .ld-class) .ld-strip{opacity:0}
+.ld-src p b{font-weight:400;color:#d8f36a}
+.ld-src-head{justify-content:flex-start}
+.ld-src-head em{margin-left:auto}
+.ld-src-head i{flex:none;font-style:normal;font-size:11px;color:#d8f36a;white-space:nowrap}

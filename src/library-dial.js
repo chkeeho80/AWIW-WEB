@@ -159,7 +159,7 @@ export function createLibraryDial({ escapeHtml: esc, toast = () => {}, door = {}
     panel.innerHTML = `<div class="ld-have${gone ? ' is-gone' : ''}" style="--k:0"><svg viewBox="0 0 24 24">${gone ? '<circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16.5v.1"/>' : '<path d="m5 12.5 4.5 4.5L19 7.5"/>'}</svg>${gone ? L('기록만 남고 파일이 없어요', 'Only the record is left; the file is gone') : L('내 라이브러리에 있어요', 'In your library')}</div>
       <div class="ld-facts" style="--k:1">${facts.map(([v, k]) => `<div><b>${esc(v)}</b>${k}</div>`).join('')}</div>
       ${base ? '' : `<div class="ld-h" style="--k:2">${L('트리거 단어 · 누르면 복사', 'Trigger words · click to copy')}</div><div style="--k:2">${words.length ? `<div class="ld-words">${words.slice(0, 12).map(w => `<button type="button" data-ld-word="${esc(w)}" title="${esc(w)}">${esc(w)}</button>`).join('')}</div>` : `<div class="ld-none">${L('적힌 단어가 없어요', 'No trigger words recorded')}</div>`}</div>`}
-      <div class="ld-note" style="--k:3">${base ? '' : `<label class="ld-str"><span>${L('내가 쓰는 강도', 'My strength')}</span><input type="number" step="0.05" min="-10" max="10" inputmode="decimal" placeholder="—" data-ld-strength></label>`}<label class="ld-memo"><span>${L('메모', 'Memo')} <i data-ld-saved></i></span><textarea rows="2" maxlength="2000" spellcheck="false" placeholder="${L('어디에 잘 맞는지, 같이 쓰는 모델…', 'What it suits, what you pair it with…')}" data-ld-memo></textarea></label></div>
+      <div class="ld-note" style="--k:3">${base ? '' : `<label class="ld-str"><span>${L('내가 쓰는 강도', 'My strength')}</span><input type="number" step="0.05" min="-10" max="10" inputmode="decimal" placeholder="—" data-ld-strength></label>`}<label class="ld-memo"><span>${L('메모', 'Memo')} <i data-ld-saved></i></span><textarea rows="1" maxlength="2000" spellcheck="false" placeholder="${L('어디에 잘 맞는지, 같이 쓰는 모델…', 'What it suits, what you pair it with…')}" data-ld-memo></textarea></label></div>
       <div class="ld-acts" style="--k:4">${words.length ? `<button type="button" class="is-main" data-ld-act="prompt">${L('만들기에서 쓰기', 'Use in Create')}</button>` : ''}${base || gone ? '' : `<button type="button" data-ld-act="lora">${L('ComfyUI로 보내기', 'Send to ComfyUI')}</button>`}${page ? `<a href="${page}" target="_blank" rel="noreferrer">${L('Civitai에서 보기 ↗', 'View on Civitai ↗')}</a>` : ''}</div>
       ${manage ? `<div class="ld-foot" style="--k:5">${state_ ? `<span class="ld-busy">${esc(state_)}</span>` : foot.map(([act, label]) => `<button type="button" data-ld-act="${act}">${label}</button>`).join('<i>·</i>')}</div>${classBlock(m)}` : ''}`;
   }
@@ -281,10 +281,12 @@ export function createLibraryDial({ escapeHtml: esc, toast = () => {}, door = {}
       : (gone.length ? `<div class="ld-src-gone"><span>${L(`파일이 없어진 모델 ${gone.length}개의 기록이 남아 있어요.`, `Records remain for ${gone.length} models whose files are gone.`)}</span><button type="button" data-ld-act="gone-records">${L('기록 지우기…', 'Remove records…')}</button></div>` : '')
       + (shed.sources.map(source => {
         const st = shedState(source), doing = shed.busy.has(source.id), asking = shed.asking === source.id, n = source.totalCount ?? source.modelCount ?? 0;
+        const auto = !!(source.civitaiAutoSync ?? source.civitaiSync?.enabled), cs = source.civitaiSync || {}, syncing = auto && ['running', 'queued'].includes(cs.status);
+        const autoText = !auto ? '' : syncing ? L(` · Civitai와 맞추는 중 ${cs.completed || 0} / ${cs.total || 0}`, ` · syncing with Civitai ${cs.completed || 0} / ${cs.total || 0}`) : cs.status === 'paused' ? L(' · Civitai 맞추기 멈춤', ' · Civitai sync paused') : cs.error ? L(' · Civitai 맞추기 실패', ' · Civitai sync failed') : '';
         const tool = (name, label, risky) => `<button type="button" data-ld-shed-do="${name}" data-id="${esc(source.id)}"${doing ? ' disabled' : ''}${risky ? ' class="is-risky"' : ''}>${label}</button>`;
-        return `<article class="ld-src is-${st.kind}${asking ? ' is-asking' : ''}"><div class="ld-src-head"><b>${esc(source.name)}</b><em>${n.toLocaleString()}${L('개', '')}</em></div><small title="${esc(source.path)}">${esc(source.path)}</small><p>${esc(st.text)}</p>${st.kind === 'running' ? `<u><s style="width:${(st.ratio * 100).toFixed(1)}%"></s></u>` : ''}
+        return `<article class="ld-src is-${st.kind}${asking ? ' is-asking' : ''}"><div class="ld-src-head"><b>${esc(source.name)}</b>${auto ? `<i title="${L('이 폴더의 모델은 Civitai 정보와 자동으로 맞춰요', 'Models here are synced with Civitai automatically')}">${L('Civitai 자동', 'Civitai auto')}</i>` : ''}<em>${n.toLocaleString()}${L('개', '')}</em></div><small title="${esc(source.path)}">${esc(source.path)}</small><p title="${esc(st.text)}">${esc(st.text)}${autoText ? `<b>${esc(autoText)}</b>` : ''}</p>${st.kind === 'running' ? `<u><s style="width:${(st.ratio * 100).toFixed(1)}%"></s></u>` : ''}
           <div class="ld-foot">${asking ? `<span>${L('등록을 풀까요? 다이얼에서만 사라지고 파일은 그대로 있어요.', 'Unregister? It only leaves the dial; the files stay.')}</span>${tool('remove-yes', L('등록 풀기', 'Unregister'), true)}<i>·</i>${tool('remove-no', L('그만두기', 'Keep'))}`
-            : `${st.kind === 'running' ? tool('pause', L('멈추기', 'Pause')) : st.kind === 'paused' ? tool('resume', L('이어서 읽기', 'Resume')) : tool('scan', L('다시 읽기', 'Read again'))}${st.kind === 'running' ? '' : '<i>·</i>' + tool('remove', L('등록 풀기…', 'Unregister…'), true)}`}</div></article>`;
+            : `${st.kind === 'running' ? tool('pause', L('멈추기', 'Pause')) : st.kind === 'paused' ? tool('resume', L('이어서 읽기', 'Resume')) : tool('scan', L('다시 읽기', 'Read again'))}<i>·</i>${tool(auto ? 'auto-off' : 'auto-on', auto ? L('Civitai 자동 끄기', 'Civitai auto off') : L('Civitai 자동 켜기', 'Civitai auto on'))}${st.kind === 'running' ? '' : '<i>·</i>' + tool('remove', L('등록 풀기…', 'Unregister…'), true)}`}</div></article>`;
       }).join('') || `<p class="ld-none">${L('아직 등록한 폴더가 없어요. 모델이 든 폴더를 추가하면 다이얼에 놓여요.', 'No folders yet. Add a folder of models and they stand on the dial.')}</p>`);
     list.scrollTop = top;
   }
@@ -293,7 +295,7 @@ export function createLibraryDial({ escapeHtml: esc, toast = () => {}, door = {}
     try {
       const read = await ask('/api/model-sources'); if (shed !== mine || !root) return;
       mine.sources = (read.items || []).slice().sort((a, b) => (b.totalCount || 0) - (a.totalCount || 0) || a.name.localeCompare(b.name)); mine.error = '';
-      const running = mine.sources.some(source => shedState(source).kind === 'running'), mark = mine.sources.map(source => source.id + ':' + (source.totalCount || 0)).join('|');
+      const running = mine.sources.some(source => shedState(source).kind === 'running' || (source.civitaiAutoSync && ['running', 'queued'].includes(source.civitaiSync?.status))), mark = mine.sources.map(source => source.id + ':' + (source.totalCount || 0)).join('|');
       // What the folders hold changed and nothing is being read any more: the dial is laid out again.
       if (mine.mark !== undefined && mark !== mine.mark) mine.stale = true; mine.mark = mark;
       if (mine.stale && !running) { mine.stale = false; await reload(); if (shed !== mine || !root) return; }
@@ -323,6 +325,7 @@ export function createLibraryDial({ escapeHtml: esc, toast = () => {}, door = {}
     shed.busy.add(id); drawShed();
     try {
       if (name === 'remove-yes') { await ask('/api/model-sources/' + encodeURIComponent(id), 'DELETE', {}); shed.asking = ''; shed.stale = true; }
+      else if (name === 'auto-on' || name === 'auto-off') { await ask('/api/civitai/source-sync/' + encodeURIComponent(id), 'POST', { action: name === 'auto-on' ? 'enable' : 'disable' }); toast(name === 'auto-on' ? L('이 폴더의 모델을 Civitai와 자동으로 맞춰요', 'Models in this folder are synced with Civitai automatically') : L('이 폴더는 Civitai와 자동으로 맞추지 않아요', 'This folder is no longer synced automatically')); }
       else await ask(`/api/model-sources/${encodeURIComponent(id)}/${name}`, 'POST', {});
     } catch (error) { toast(error.message, { kind: 'error' }); }
     if (shed) { shed.busy.delete(id); readShed(); }
