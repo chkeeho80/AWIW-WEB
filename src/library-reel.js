@@ -42,8 +42,8 @@ export function createLibraryReel({ escapeHtml: esc, toast = () => {}, door = {}
     if (!response.ok) throw new Error(read.error?.message || read.error || String(response.status)); return read;
   }
   const page = (offset, query = '') => ask('/api/gallery/images?' + new URLSearchParams({ mediaType: 'video', limit: PAGE, offset, ...pickQuery(pick), ...(query ? { q: query } : {}) }));
-  const fileOps = { escapeHtml: esc, toast, onApplied: () => { closeBig(); reload(); } }, assetDelete = createAssetDelete(fileOps), assetMove = createAssetMove(fileOps);
-  let pick = pickAll();
+  const fileOps = { escapeHtml: esc, toast, onApplied: () => { closeBig(); if (choosing) setChoosing(false); reload(); } }, assetDelete = createAssetDelete(fileOps), assetMove = createAssetMove(fileOps);
+  let pick = pickAll(), choosing = false, lastChosen = -1, selMenu = '', selCollections = null, selBusy = false, $sel = null; const chosen = new Set();
   // What the film shows was chosen anew: it is laid again from the start, and a search in progress is run again.
   const picker = createReelPick({ ask, escapeHtml: esc, toast, onPick: next => { pick = next; closeLayer(); title(); root.classList.add('is-loading'); root.classList.remove('is-empty'); stopPlay(); const mine = ++token; all = []; load(mine).then(() => { if (q && mine === token) find(q); }).catch(error => toast(error.message, { kind: 'error' })); } });
   const title = () => { const el = root?.querySelector('[data-lr-picked]'); if (el) { const text = pickLabel(pick); el.textContent = text ? ' › ' + text : ''; root.classList.toggle('is-picked', !!text); } };
@@ -68,7 +68,7 @@ export function createLibraryReel({ escapeHtml: esc, toast = () => {}, door = {}
     const keep = where.get(keepId), first = frames[keep === undefined ? 0 : keep]; cur = -1; drawn = ''; vel = 0; pos = target = first ? mid(first) : 0;
     const sum = frames.length || 1; $segs.innerHTML = groups.map(g => `<i style="left:${(g.from / sum * 100).toFixed(3)}%;width:${(g.list.length / sum * 100).toFixed(3)}%"></i>`).join('');
     let last = -1, month = ''; $months.innerHTML = groups.map(g => { if (g.month === month) return ''; month = g.month; const p = g.from / sum; if (last >= 0 && p - last < .09) return ''; last = p; return `<span style="left:${(p * 100).toFixed(2)}%">${monthName(month)}</span>`; }).join('');
-    $farIn.innerHTML = ''; root.classList.toggle('is-empty', !groups.length);
+    $farIn.innerHTML = ''; if (choosing) { const keep = new Set(items.map(v => v.id)); for (const id of [...chosen]) if (!keep.has(id)) chosen.delete(id); drawSel(); } root.classList.toggle('is-empty', !groups.length);
     $empty.innerHTML = groups.length ? '' : q ? `<h3>${L('찾는 영상이 없어요', 'Nothing matches')}</h3><p>${L('다른 말로 찾아 보세요. 프롬프트가 남아 있지 않은 영상은 파일 이름으로만 찾을 수 있어요.', 'Try other words. Videos without a saved prompt can only be found by file name.')}</p>` : pickNarrow(pick) ? `<h3>${L('여기에 맞는 영상이 없어요', 'Nothing here')}</h3><p>${esc(pickLabel(pick))}</p><button type="button" class="lr-link" data-lr-act="pick-all">${L('전체 영상 보기', 'Show all videos')}</button>` : `<h3>${L('아직 영상이 없어요', 'No videos yet')}</h3><p>${L('영상을 만들거나, 위의 폴더에서 영상이 든 폴더를 추가하면 여기에 줄지어 놓여요.', 'Make a video, or add a folder of videos under Folders above, and they will line up here.')}</p>`;
     layout();
   }
@@ -156,22 +156,67 @@ export function createLibraryReel({ escapeHtml: esc, toast = () => {}, door = {}
 
   // ── far view ──
   function setFar(on) {
-    if (!groups.length && on) return; farOn = on; $far.classList.toggle('is-on', on); root.querySelector('[data-lr-act="far"]').textContent = on ? L('가까이 보기', 'Near view') : L('멀리 보기', 'Far view'); $float.classList.remove('is-on'); clearTimeout(farTimer);
+    if (!groups.length && on) return; farOn = on; $far.classList.toggle('is-on', on); root.querySelector('[data-lr-act="far"]').textContent = on ? L('가까이 보기', 'Near view') : L('멀리 보기', 'Far view'); $float.classList.remove('is-on'); clearTimeout(farTimer); if (!on) setChoosing(false);
     if (on && !$farIn.childElementCount) {
       let html = '', month = ''; const counts = new Map(); for (const g of groups) counts.set(g.month, (counts.get(g.month) || 0) + g.list.length);
-      for (const g of groups) { if (g.month !== month) { if (month) html += '</div>'; month = g.month; html += `<h3 data-lr-month="${month}">${monthName(month)}<span>${L(counts.get(month) + '개', counts.get(month) + ' videos')}</span></h3><div class="lr-far-tiles">`; } html += g.list.map(v => `<button type="button" data-lr-far="${esc(v.id)}" style="aspect-ratio:${ratio(v)}"><img loading="lazy" decoding="async" src="${esc(v.thumbnailUrl || '')}" alt=""></button>`).join(''); }
+      for (const g of groups) { if (g.month !== month) { if (month) html += '</div>'; month = g.month; html += `<h3 data-lr-month="${month}">${monthName(month)}<span>${L(counts.get(month) + '개', counts.get(month) + ' videos')}</span><button type="button" class="lr-link lr-far-month" data-lr-act="choose-month" data-month="${month}">${L('이 달 모두', 'Whole month')}</button></h3><div class="lr-far-tiles">`; } html += g.list.map(v => `<button type="button" data-lr-far="${esc(v.id)}"${chosen.has(v.id) ? ' class="is-chosen"' : ''} style="aspect-ratio:${ratio(v)}"><img loading="lazy" decoding="async" src="${esc(v.thumbnailUrl || '')}" alt=""></button>`).join(''); }
       $farIn.innerHTML = html + (month ? '</div>' : '');
     }
     if (on) { const h = $farIn.querySelector(`[data-lr-month="${frames[cur]?.g.month || groups[0].month}"]`); $farIn.scrollTop = h ? h.offsetTop - 8 : 0; stopPlay(); } else play();
   }
   function floatOver(tile) {
-    clearTimeout(farTimer); if (!tile) { $float.classList.remove('is-on'); return; }
+    clearTimeout(farTimer); if (!tile || choosing) { $float.classList.remove('is-on'); return; }
     const v = frames[where.get(tile.dataset.lrFar)]?.v; if (!v) return;
     farTimer = setTimeout(() => {
       const r = tile.getBoundingClientRect(), s = root.getBoundingClientRect(), h = Math.round(420 * k()), w = h * ratio(v), video = $float.querySelector('video');
       Object.assign($float.style, { width: w + 'px', height: h + 'px', left: clamp(r.left - s.left + r.width / 2 - w / 2, 16, s.width - w - 16) + 'px', top: (r.top - s.top > h + 110 ? r.top - s.top - h - 12 : r.bottom - s.top + 12) + 'px' });
       video.poster = v.thumbnailUrl || ''; video.src = v.videoUrl; video.play().catch(() => {}); $float.classList.add('is-on');
     }, 160);
+  }
+
+  // ── choosing several in the far view ──
+  const chosenList = () => shown.filter(v => chosen.has(v.id));
+  function setChoosing(on) {
+    if (choosing === on) return; choosing = on; if (!on) { chosen.clear(); lastChosen = -1; selMenu = ''; }
+    root.classList.toggle('is-choosing', on); const b = root.querySelector('[data-lr-act="choose"]'); if (b) b.textContent = on ? L('고르기 끝', 'Done choosing') : L('고르기', 'Choose');
+    $farIn.querySelectorAll('.is-chosen').forEach(x => x.classList.remove('is-chosen')); $float.classList.remove('is-on'); drawSel();
+  }
+  function mark(id, on) { if (on && !chosen.has(id) && chosen.size >= 500) return false; on ? chosen.add(id) : chosen.delete(id); $farIn.querySelector(`[data-lr-far="${CSS.escape(id)}"]`)?.classList.toggle('is-chosen', on); return true; }
+  function choose(id, range) {
+    const n = where.get(id); if (n === undefined) return; let full = false;
+    if (range && lastChosen >= 0) { for (let i = Math.min(n, lastChosen); i <= Math.max(n, lastChosen); i++) if (!mark(frames[i].v.id, true)) { full = true; break; } }
+    else if (!mark(id, !chosen.has(id))) full = true;
+    lastChosen = n; if (full) toast(L('한 번에 500개까지 고를 수 있어요', 'Up to 500 can be chosen at once')); drawSel();
+  }
+  function chooseMonth(month) {
+    const list = groups.filter(g => g.month === month).flatMap(g => g.list), every = list.every(v => chosen.has(v.id)); let full = false;
+    for (const v of list) if (!mark(v.id, !every)) { full = true; break; }
+    if (full) toast(L('한 번에 500개까지 고를 수 있어요', 'Up to 500 can be chosen at once')); drawSel();
+  }
+  function drawSel() {
+    root.classList.toggle('has-chosen', chosen.size > 0); if (!choosing) { $sel.innerHTML = ''; return; }
+    const n = chosen.size, here = n > 0 && chosenList().every(v => v.availability !== 'missing'), b = (name, label, off, cls = '') => `<button type="button" data-lr-act="${name}"${cls ? ` class="${cls}"` : ''}${off ? ' disabled' : ''}>${label}</button>`;
+    const menu = selMenu ? `<div class="lr-sel-menu"><h4>${selMenu === 'add' ? L('어느 컬렉션에 넣을까요', 'Add to which collection') : L('어느 컬렉션에서 뺄까요', 'Take out of which collection')}</h4>${!selCollections ? `<p>${L('읽는 중…', 'Reading…')}</p>` : selCollections.length ? selCollections.map(c => `<button type="button" data-lr-act="sel-collection" data-id="${esc(c.id)}">${esc(c.name)}</button>`).join('') : `<p>${L('아직 컬렉션이 없어요. 왼쪽 위 글자를 눌러 만들 수 있어요.', 'No collections yet. Make one from the title at the top left.')}</p>`}</div>` : '';
+    $sel.innerHTML = menu + `<div class="lr-sel-line"><b>${n ? L(n.toLocaleString() + '개 고름', n.toLocaleString() + ' chosen') : L('영상을 눌러 고르세요 · Shift를 누른 채 누르면 사이의 것까지', 'Click videos to choose · Shift-click takes everything between')}</b>${n ? b('sel-love', L('즐겨찾기', 'Favourite'), selBusy) + b('sel-unlove', L('즐겨찾기 풀기', 'Unfavourite'), selBusy) + b('sel-add', L('컬렉션에 넣기', 'Add to collection'), selBusy, selMenu === 'add' ? 'is-now' : '') + b('sel-take', L('컬렉션에서 빼기', 'Take out of collection'), selBusy, selMenu === 'take' ? 'is-now' : '') + b('sel-move', L('옮기기', 'Move'), selBusy || !here) + b('sel-delete', L('지우기', 'Delete'), selBusy || !here, 'is-risky') + b('sel-clear', L('고르기 풀기', 'Clear')) : ''}</div>`;
+  }
+  async function selAct(name, el) {
+    if (name === 'sel-clear') { chosen.clear(); lastChosen = -1; selMenu = ''; $farIn.querySelectorAll('.is-chosen').forEach(x => x.classList.remove('is-chosen')); return drawSel(); }
+    const list = chosenList(); if (!list.length) return;
+    if (name === 'sel-move') return assetMove.open(list.map(v => ({ ...v, kind: 'image' })));
+    if (name === 'sel-delete') return assetDelete.open(list.map(v => ({ ...v, kind: 'image' })));
+    if (name === 'sel-add' || name === 'sel-take') {
+      const want = name === 'sel-add' ? 'add' : 'take'; selMenu = selMenu === want ? '' : want; drawSel(); if (!selMenu) return;
+      try { selCollections = (await ask('/api/gallery/collections?mediaType=video')).items || []; } catch (error) { selCollections = []; toast(error.message, { kind: 'error' }); }
+      return drawSel();
+    }
+    const ids = list.map(v => v.id), body = name === 'sel-collection' ? { ids, action: 'collection', collectionId: el.dataset.id, mode: selMenu === 'take' ? 'remove' : 'add' } : { ids, action: 'favorite', favorite: name === 'sel-love' };
+    selBusy = true; drawSel();
+    try {
+      await ask('/api/gallery/batch', 'POST', body);
+      if (name === 'sel-collection') { toast(selMenu === 'take' ? L(`${ids.length}개를 컬렉션에서 뺐어요`, `${ids.length} taken out of the collection`) : L(`${ids.length}개를 컬렉션에 넣었어요`, `${ids.length} added to the collection`), { kind: 'success' }); selMenu = ''; }
+      else { for (const v of list) v.favorite = name === 'sel-love'; drawn = ''; toast(name === 'sel-love' ? L(`${ids.length}개를 즐겨찾기에 넣었어요`, `${ids.length} added to favourites`) : L(`${ids.length}개를 즐겨찾기에서 뺐어요`, `${ids.length} removed from favourites`), { kind: 'success' }); }
+    } catch (error) { toast(L('바꾸지 못했어요: ', 'Could not change it: ') + error.message, { kind: 'error' }); }
+    selBusy = false; drawSel();
   }
 
   // ── a video opened large ──
@@ -276,7 +321,7 @@ export function createLibraryReel({ escapeHtml: esc, toast = () => {}, door = {}
     }, { ...o, passive: false });
     document.addEventListener('keydown', e => {
       if (!root || e.defaultPrevented || document.querySelector('dialog[open]')) return; const typing = e.target.matches?.('input, textarea, [contenteditable]');
-      if (e.key === 'Escape') { if (picker.isOpen()) { picker.escape(); if (!picker.isOpen()) closeLayer(); e.preventDefault(); } else if (folders.isOpen()) { closeFolders(); e.preventDefault(); } else if (big) { closeBig(); e.preventDefault(); } else if (farOn) { setFar(false); e.preventDefault(); } else if (typing && $find.value) { $find.value = ''; find(''); } return; }
+      if (e.key === 'Escape') { if (choosing && !layerOpen()) { if (selMenu) { selMenu = ''; drawSel(); } else setChoosing(false); e.preventDefault(); } else if (picker.isOpen()) { picker.escape(); if (!picker.isOpen()) closeLayer(); e.preventDefault(); } else if (folders.isOpen()) { closeFolders(); e.preventDefault(); } else if (big) { closeBig(); e.preventDefault(); } else if (farOn) { setFar(false); e.preventDefault(); } else if (typing && $find.value) { $find.value = ''; find(''); } return; }
       if (typing || layerOpen()) return;
       if (big) { if (e.key === 'ArrowRight') stepBig(1); else if (e.key === 'ArrowLeft') stepBig(-1); return; }
       if (e.key === 'z' || e.key === 'Z') return setFar(!farOn); if (farOn || !frames.length) return;
@@ -303,10 +348,11 @@ export function createLibraryReel({ escapeHtml: esc, toast = () => {}, door = {}
       const t = e.target, a = t.closest('[data-lr-act]')?.dataset.lrAct;
       if (a === 'folders') return openFolders(); if (a === 'pick') return openPick(); if (a === 'pick-all') return picker.reset();
       if (a === 'far') return setFar(!farOn); if (a === 'old') return openOld();
+      if (a === 'choose') return setChoosing(!choosing); if (a === 'choose-month') return chooseMonth(t.closest('[data-month]').dataset.month); if (a?.startsWith('sel-')) return void selAct(a, t.closest('[data-lr-act]'));
       if (a === 'big-close') return void closeBig(); if (a === 'big-prev') return stepBig(-1); if (a === 'big-next') return stepBig(1);
       const model = t.closest('[data-lr-model]'); if (model) return openModel?.(model.dataset.lrModel);
       if (big) { if (a) act(a, big.v); else if (t === $big || t.classList.contains('lr-big-screen')) closeBig(); return; }
-      const tile = t.closest('[data-lr-far]'); if (tile) { const n = where.get(tile.dataset.lrFar); if (n !== undefined) { setFar(false); seat(n); } return; }
+      const tile = t.closest('[data-lr-far]'); if (tile && choosing) return choose(tile.dataset.lrFar, e.shiftKey); if (tile) { const n = where.get(tile.dataset.lrFar); if (n !== undefined) { setFar(false); seat(n); } return; }
       if (a === 'big') return openBig(current()); if (a) return void act(a, current());
     }, o);
     root.addEventListener('submit', e => { picker.submit(e); }, o);
@@ -317,14 +363,14 @@ export function createLibraryReel({ escapeHtml: esc, toast = () => {}, door = {}
     root = element; root.className = 'library-reel is-loading'; const mine = ++token;
     root.innerHTML = `<header class="lr-top"><button type="button" class="lr-where" data-lr-act="pick" title="${L('무엇을 볼지 고르기', 'Choose what to show')}">${L('라이브러리 · 영상', 'Library · Videos')}<span data-lr-picked></span><b><span data-lr-total></span><i>⌄</i></b></button>
       <label class="lr-find"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.6-3.6"/></svg><input type="search" autocomplete="off" spellcheck="false" placeholder="${L('장면, 프롬프트, 파일 이름으로 찾기', 'Find by scene, prompt or file name')}"><span class="lr-count"></span></label>
-      <div class="lr-tools"><button type="button" data-lr-act="folders">${L('폴더', 'Folders')}</button><button type="button" data-lr-act="far">${L('멀리 보기', 'Far view')}</button><button type="button" data-lr-act="old">${L('예전 화면', 'Earlier screen')}</button></div></header>
+      <div class="lr-tools"><button type="button" class="lr-choose" data-lr-act="choose">${L('고르기', 'Choose')}</button><button type="button" data-lr-act="folders">${L('폴더', 'Folders')}</button><button type="button" data-lr-act="far">${L('멀리 보기', 'Far view')}</button><button type="button" data-lr-act="old">${L('예전 화면', 'Earlier screen')}</button></div></header>
       <div class="lr-stage"><div class="lr-glow"></div><div class="lr-film"><div class="lr-ribbon"></div><div class="lr-frames"></div></div></div><div class="lr-cap"></div>
       <div class="lr-all"><div class="lr-segs"></div><div class="lr-months"></div><i class="lr-now"></i><div class="lr-tip"></div></div>
       <p class="lr-hint">${L('휠, 끌기, ← → · 필름 넘기기　　↑ ↓ · 날짜 넘기기　　아래 줄 끌기 · 처음부터 끝까지　　Z · 멀리 보기', 'Wheel, drag, ← → · run the film　　↑ ↓ · days　　Drag the line below · start to end　　Z · far view')}<span class="lr-more">${L('　　나머지 영상을 읽는 중…', '　　reading the rest…')}</span></p>
       <div class="lr-empty"></div><p class="lr-loading">${L('영상을 불러오는 중…', 'Bringing your videos…')}</p>
-      <div class="lr-far"><div class="lr-far-in"></div><div class="lr-float"><video muted loop playsinline></video></div></div><div class="lr-big"></div><div class="lr-folders"></div><div class="lr-folders lr-pick"></div>`;
+      <div class="lr-far"><div class="lr-far-in"></div><div class="lr-float"><video muted loop playsinline></video></div><div class="lr-sel"></div></div><div class="lr-big"></div><div class="lr-folders"></div><div class="lr-folders lr-pick"></div>`;
     const $ = s => root.querySelector(s);
-    $stage = $('.lr-stage'); $film = $('.lr-film'); $ribbon = $('.lr-ribbon'); $frames = $('.lr-frames'); $glow = $('.lr-glow'); $cap = $('.lr-cap'); $all = $('.lr-all'); $segs = $('.lr-segs'); $months = $('.lr-months'); $now = $('.lr-now'); $tip = $('.lr-tip'); $far = $('.lr-far'); $farIn = $('.lr-far-in'); $float = $('.lr-float'); $big = $('.lr-big'); $find = $('.lr-find input'); $count = $('.lr-count'); $empty = $('.lr-empty');
+    $stage = $('.lr-stage'); $film = $('.lr-film'); $ribbon = $('.lr-ribbon'); $frames = $('.lr-frames'); $glow = $('.lr-glow'); $cap = $('.lr-cap'); $all = $('.lr-all'); $segs = $('.lr-segs'); $months = $('.lr-months'); $now = $('.lr-now'); $tip = $('.lr-tip'); $far = $('.lr-far'); $farIn = $('.lr-far-in'); $float = $('.lr-float'); $big = $('.lr-big'); $find = $('.lr-find input'); $count = $('.lr-count'); $empty = $('.lr-empty'); $sel = $('.lr-sel'); choosing = false; chosen.clear(); selMenu = '';
     q = ''; found = null; farOn = false; big = null; drag = null; groups = []; cells = []; frames = []; els = []; cur = -1;
     bind(); title(); door.open = id => openById(id); door.close = () => { closeBig(true); };
     load(mine, remembered).catch(error => { if (mine === token && root) { root.classList.remove('is-loading'); $empty.innerHTML = `<h3>${L('영상을 불러오지 못했어요', 'The videos could not be read')}</h3><p>${esc(error.message)}</p>`; root.classList.add('is-empty'); } });

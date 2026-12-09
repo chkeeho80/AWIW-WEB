@@ -150,6 +150,33 @@
 .library-reel .lr-big-close{position:absolute;right:20px;top:16px;width:40px;height:40px;border-radius:50%;font-size:15px;color:#a8a69e;transition:background .2s,color .2s}
 .library-reel .lr-big-close:hover{background:rgba(255,255,255,.1);color:#fff}
 @media (max-height:760px){.lr-big{gap:44px;padding:36px}.lr-big-side{gap:18px}.lr-prompt{max-height:110px}}
+/* A narrow window: the find field gives way so the buttons on the right stay clear of it. */
+@media (max-width:1500px){.lr-find{width:300px;left:46%}.lr-find:focus-within{width:340px}.library-reel .lr-tools button{padding:0 11px}}
+/* Choosing several in the far view: the chosen stay bright with a mark, the rest step back; what can be done is a line below. */
+.library-reel .lr-tools .lr-choose{display:none}
+.library-reel:has(.lr-far.is-on) .lr-tools .lr-choose{display:block}
+.is-choosing .lr-tools .lr-choose{color:#d8f36a}
+.library-reel .lr-far-month{margin-left:18px;font-size:12.5px;display:none}
+.is-choosing .lr-far-month{display:inline}
+.is-choosing .lr-far-tiles button:hover{transform:none;box-shadow:none}
+.is-choosing.has-chosen .lr-far-tiles button:not(.is-chosen) img{opacity:.38}
+.lr-far-tiles img{transition:opacity .2s}
+.lr-far-tiles button.is-chosen::after{content:"✓";position:absolute;right:5px;top:5px;width:20px;height:20px;border-radius:50%;background:#d8f36a;color:#14140f;font-size:12px;font-weight:700;line-height:20px;text-align:center}
+.is-choosing .lr-far-in{padding-bottom:150px}
+.lr-sel{position:absolute;left:0;right:0;bottom:0;z-index:6;padding:70px 44px 26px;background:linear-gradient(transparent,rgba(11,11,10,.94) 55%);opacity:0;transform:translateY(12px);pointer-events:none;transition:opacity .3s,transform .45s var(--ease)}
+.is-choosing .lr-sel{opacity:1;transform:none}
+.lr-sel-line{display:flex;flex-wrap:wrap;align-items:baseline;gap:8px 26px;pointer-events:auto}
+.lr-sel-line b{margin-right:10px;font-size:17px;font-weight:300;color:#f3f2ee;font-variant-numeric:tabular-nums}
+.library-reel .lr-sel-line button{font-size:14px;color:#cfcdc5;transition:color .2s}
+.library-reel .lr-sel-line button:hover,.library-reel .lr-sel-line button.is-now{color:#d8f36a}
+.library-reel .lr-sel-line button.is-risky:hover{color:#f0a38c}
+.library-reel .lr-sel-line button:disabled{opacity:.35;pointer-events:none}
+.library-reel .lr-sel-line button[data-lr-act="sel-clear"]{margin-left:auto;color:#77756e}
+.lr-sel-menu{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 24px;margin-bottom:16px;pointer-events:auto}
+.lr-sel-menu h4{flex-basis:100%;margin:0 0 4px;font-size:11.5px;font-weight:500;letter-spacing:.05em;color:#77756e}
+.lr-sel-menu p{margin:0;font-size:13px;color:#8c8a82}
+.library-reel .lr-sel-menu button{font-size:15px;color:#f3f2ee;transition:color .2s}
+.library-reel .lr-sel-menu button:hover{color:#d8f36a}
 /* Folders: plain lines over the film, which stays behind slightly out of focus. */
 .is-folders .lr-cap,.is-folders .lr-all,.is-folders .lr-hint,.is-folders .lr-top{opacity:0;pointer-events:none;transition:opacity .3s}
 .lr-folders{position:absolute;inset:0;z-index:30;display:flex;justify-content:center;padding:96px 60px 60px;background:radial-gradient(70% 100% at 50% 50%,rgba(9,9,8,.88) 0,rgba(9,9,8,.6) 100%);backdrop-filter:blur(12px);opacity:0;pointer-events:none;transition:opacity .35s;overflow-y:auto;scrollbar-width:none}
