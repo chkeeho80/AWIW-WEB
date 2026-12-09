@@ -54,6 +54,7 @@ export function createCivitaiFilenameLookup({db, client, getVersions, storeVersi
   const localMap = () => localChoices || (localChoices = new Map(db.prepare('SELECT * FROM local_filename_choices').all().map(row => [row.lookup_key,{modelId:row.model_id,choice:row.choice,chosenAt:row.chosen_at}])));
   function localAnswer(reference, modelId) {const key = localKey(reference,modelId);return key ? localMap().get(key) || null : null;}
   const localAnswers = () => [...localMap().values()];
+  function localAnswersFor(reference) {const stem = localKey(reference,'-').slice(0,-1);return stem ? [...localMap()].filter(([key]) => key.startsWith(stem)).map(([,value]) => value) : [];}
   function chooseLocal(reference, modelId, choice) {
     const key = localKey(reference,modelId);
     if (!key)throw Object.assign(new Error('There is no file-name match to answer for this model.'), {statusCode:409});
@@ -248,5 +249,5 @@ export function createCivitaiFilenameLookup({db, client, getVersions, storeVersi
     timer?.ref?.();
     await new Promise(resolve => waiters.add(resolve));
   }
-  return {inspect,request,choose,localAnswer,localAnswers,chooseLocal,invalidateCatalog,waitForIdle,close};
+  return {inspect,request,choose,localAnswer,localAnswers,localAnswersFor,chooseLocal,invalidateCatalog,waitForIdle,close};
 }
