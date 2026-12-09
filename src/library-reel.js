@@ -1,11 +1,13 @@
 // Library › Videos as one film. Every video is a frame on a single film that bends away to both sides around a wide drum;
 // the frame in the middle faces you and plays. The line below is the whole library, newest on the left; the far view shows
-// every video small. A video opens large with what can be done with it.
+// every video small. A video opens large with what can be done with it. Folders, choosing what to show, choosing several
+// and the details are all here; the earlier three-column screen is no longer used for videos.
 import { getLocale } from './i18n.js';
 import { createAssetDelete } from './asset-delete.js';
 import { createAssetMove } from './asset-move.js';
 import { relatedModelTarget } from './related-assets.js';
 import { createReelFolders } from './library-reel-folders.js';
+import { createGalleryModelSearch, hasLookupIdentity } from './gallery-model-search.js';
 import { createReelPick, pickAll, pickQuery, pickLabel, pickNarrow } from './library-reel-pick.js';
 
 const L = (ko, en) => getLocale() === 'ko' ? ko : en;
@@ -31,7 +33,7 @@ function days(items) {
 
 let remembered = null;
 
-export function createLibraryReel({ escapeHtml: esc, toast = () => {}, door = {}, openOld = () => {}, openEdit, openMotion, sendVideo, openWorkflow, openMusicVideoWork, openSettings, openModel, openPrompt, onDetailChange = () => {} }) {
+export function createLibraryReel({ escapeHtml: esc, toast = () => {}, door = {}, openEdit, openMotion, sendVideo, openWorkflow, openMusicVideoWork, openSettings, openModel, openPrompt, onDetailChange = () => {} }) {
   let root = null, off = null, token = 0, watch = null;
   let all = [], shown = [], total = 0, groups = [], cells = [], frames = [], vis = [], els = [], where = new Map(), cur = -1, q = '', found = null;
   let pos = 0, target = 0, vel = 0, raf = 0, idle = 0, drag = null, drawn = '', lift = 0, liftGoal = 0, restAt = 0, restTimer = 0, lastWheel = 0, wheelFrom = -1, wheelDir = 0, noteTimer = 0, playTimer = 0, farOn = false, farTimer = 0, findTimer = 0, big = null, loadingMore = false;
@@ -44,6 +46,7 @@ export function createLibraryReel({ escapeHtml: esc, toast = () => {}, door = {}
   const page = (offset, query = '') => ask('/api/gallery/images?' + new URLSearchParams({ mediaType: 'video', limit: PAGE, offset, ...pickQuery(pick), ...(query ? { q: query } : {}) }));
   const fileOps = { escapeHtml: esc, toast, onApplied: () => { closeBig(); if (choosing) setChoosing(false); reload(); } }, assetDelete = createAssetDelete(fileOps), assetMove = createAssetMove(fileOps);
   let bigCollections = [], bigEdit = false, bigBusy = false;
+  const modelSearch = createGalleryModelSearch({ request: ask, getDetail: () => big?.detail, openModel, onLinked: detail => { if (big && detail?.id === big.v.id) { big.detail = detail; drawBig(true); toast(L('모델을 이었어요', 'Model linked'), { kind: 'success' }); } } });
   let pick = pickAll(), choosing = false, lastChosen = -1, selMenu = '', selCollections = null, selBusy = false, $sel = null; const chosen = new Set();
   // What the film shows was chosen anew: it is laid again from the start, and a search in progress is run again.
   const picker = createReelPick({ ask, escapeHtml: esc, toast, onPick: next => { pick = next; closeLayer(); title(); root.classList.add('is-loading'); root.classList.remove('is-empty'); stopPlay(); const mine = ++token; all = []; load(mine).then(() => { if (q && mine === token) find(q); }).catch(error => toast(error.message, { kind: 'error' })); } });
@@ -222,13 +225,13 @@ export function createLibraryReel({ escapeHtml: esc, toast = () => {}, door = {}
 
   // ── a video opened large ──
   async function openBig(v, quiet) {
-    if (!v) return; stopPlay(); bigEdit = false; const fresh = !$big.classList.contains('is-on'), mine = big = { v, detail: null }; $big.classList.add('is-on'); root.classList.add('is-big'); drawBig(); if (fresh) fly(false);
+    if (!v) return; stopPlay(); bigEdit = false; modelSearch.close(); const fresh = !$big.classList.contains('is-on'), mine = big = { v, detail: null }; $big.classList.add('is-on'); root.classList.add('is-big'); drawBig(); if (fresh) fly(false);
     if (!quiet) onDetailChange({ type: 'video', id: v.id });
     try { const [detail, cols] = await Promise.all([ask('/api/gallery/images/' + encodeURIComponent(v.id)), ask('/api/gallery/collections?mediaType=video').catch(() => null)]); if (big === mine && root) { mine.detail = detail; if (cols) bigCollections = cols.items || []; drawBig(true); } } catch { /* the list item is enough to watch it */ }
   }
   function drawBig(keepVideo) {
     const { v, detail: d } = big, prompt = (d?.metadata?.positive || d?.videoGeneration?.settings?.prompt || '').trim();
-    const models = (d?.relations || []).map(r => ({ r, t: relatedModelTarget(r) })).map(({ r, t }) => ({ id: t.local?.id || '', name: t.local?.name || r.reference?.name?.split(/[\\/]/).pop()?.replace(/\.\w+$/, '') || '' })).filter(m => m.name);
+    const models = (d?.relations || []).map(r => ({ r, t: relatedModelTarget(r) })).map(({ r, t }) => ({ key: r.referenceKey || '', mine: !!r.userLink, link: !!(r.canLink && r.referenceKey && (!t.local || r.userLink)), id: t.local?.id || '', name: t.local?.name || r.reference?.name?.split(/[\\/]/).pop()?.replace(/\.\w+$/, '') || '' })).filter(m => m.name);
     const reuse = d?.availability === 'available' && d?.videoGeneration?.kind !== 'video-edit' && d?.videoGeneration?.settings && Object.keys(d.videoGeneration.settings).length;
     const index = where.has(v.id) ? where.get(v.id) : -1, order = frames;
     const mine = new Set((d?.collections || []).map(c => typeof c === 'string' ? c : c.id)), tags = [...new Set([...(d?.annotation?.tags || []), ...((d?.originalMetadata || d?.metadata)?.tags || [])].filter(x => typeof x === 'string' && x.trim()))], notes = String(d?.annotation?.notes || '').trim();
@@ -237,12 +240,12 @@ export function createLibraryReel({ escapeHtml: esc, toast = () => {}, door = {}
       <section><h4>${L('태그와 메모', 'Tags and notes')}${bigEdit ? '' : `<button type="button" class="lr-link" data-lr-act="note-edit">${tags.length || notes ? L('고치기', 'Edit') : L('적기', 'Add')}</button>`}</h4>
         ${bigEdit ? `<form class="lr-note-form" data-lr-note-form><input name="tags" autocomplete="off" maxlength="4000" value="${esc((d.annotation?.tags || []).join(', '))}" placeholder="${L('태그 · 쉼표로 나눠 적어요', 'Tags · separate with commas')}"><textarea name="notes" rows="3" maxlength="32768" placeholder="${L('메모', 'Notes')}">${esc(d.annotation?.notes || '')}</textarea><div><button type="submit" class="lr-link"${bigBusy ? ' disabled' : ''}>${L('저장', 'Save')}</button><button type="button" data-lr-act="note-cancel">${L('그만두기', 'Cancel')}</button></div></form>`
           : tags.length || notes ? `${tags.length ? `<p class="lr-tags">${tags.map(x => `<span>${esc(x)}</span>`).join('')}</p>` : ''}${notes ? `<p class="lr-notes">${esc(notes)}</p>` : ''}` : `<p class="lr-none">${L('아직 적은 것이 없어요.', 'Nothing written yet.')}</p>`}</section>
-      <section><h4>${L('파일', 'File')}</h4><p class="lr-path">${esc(d.path || d.relativePath || d.file || '')}</p><div class="lr-words">${d.availability === 'available' && d.videoUrl ? `<a href="${esc(d.videoUrl)}" download="${esc(d.file || '')}">${L('내려받기', 'Download')}</a>` : ''}${flow && openWorkflow ? `<button type="button" data-lr-act="flow">${L('워크플로 열기', 'Open workflow')}</button>` : ''}${work && openMusicVideoWork ? `<button type="button" data-lr-act="mv-work">${L('뮤직비디오 작업 열기', 'Open music video work')}</button>` : ''}<button type="button" data-lr-act="old-detail">${L('모델 연결 고치기 · 예전 상세', 'Fix model links · earlier detail')}</button></div></section>`;
+      <section><h4>${L('파일', 'File')}</h4><p class="lr-path">${esc(d.path || d.relativePath || d.file || '')}</p><div class="lr-words">${d.availability === 'available' && d.videoUrl ? `<a href="${esc(d.videoUrl)}" download="${esc(d.file || '')}">${L('내려받기', 'Download')}</a>` : ''}${flow && openWorkflow ? `<button type="button" data-lr-act="flow">${L('워크플로 열기', 'Open workflow')}</button>` : ''}${work && openMusicVideoWork ? `<button type="button" data-lr-act="mv-work">${L('뮤직비디오 작업 열기', 'Open music video work')}</button>` : ''}</div></section>`;
     const row = (name, title, text, main) => `<button type="button" class="lr-do${main ? ' is-main' : ''}" data-lr-act="${name}"><b>${title}</b><span>${text}</span><i>→</i></button>`;
     const side = `<header><small>${esc(dayName(dayKey(v)))}${index >= 0 ? ' · ' + (index + 1).toLocaleString() + ' / ' + order.length.toLocaleString() : ''}${index >= 0 ? `<span class="lr-big-steps"><button type="button" data-lr-act="big-prev" aria-label="${L('이전 영상', 'Previous')}"${index > 0 ? '' : ' disabled'}>‹</button><button type="button" data-lr-act="big-next" aria-label="${L('다음 영상', 'Next')}"${index < order.length - 1 ? '' : ' disabled'}>›</button></span>` : ''}</small><h2>${esc(v.name || v.file || '')}</h2><p>${esc(meta(v))}</p></header>
       <nav class="lr-dos">${openEdit ? row('edit', L('편집으로', 'Edit'), L('편집 화면에서 열어요', 'Opens in the editor'), true) : ''}${sendVideo ? row('send', L('이어서 만들기', 'Continue in Create'), L('만들기로 보내 이어서 만들어요', 'Sends it to Create to carry on from it')) : ''}${openMotion ? row('motion', L('동작 따라하기에 쓰기', 'Use as motion'), L('동작 화면의 참고 영상으로 써요', 'Becomes the reference video in Motion')) : ''}${reuse && openSettings ? row('reuse', L('같은 설정으로 만들기', 'Make with these settings'), L('쓴 모델과 값을 만들기에 불러와요', 'Brings its models and values into Create')) : ''}</nav>
       ${prompt ? `<section><h4>${L('프롬프트', 'Prompt')}<button type="button" class="lr-link" data-lr-act="copy">${L('복사', 'Copy')}</button></h4><p class="lr-prompt">${esc(prompt)}</p>${openPrompt ? `<button type="button" class="lr-link" data-lr-act="prompt">${L('이 프롬프트로 이미지 만들기', 'Make an image with this prompt')}</button>` : ''}</section>` : d ? `<section><h4>${L('프롬프트', 'Prompt')}</h4><p class="lr-none">${L('이 영상에는 만든 정보가 남아 있지 않아요.', 'No generation details are saved in this video.')}</p></section>` : ''}
-      ${models.length ? `<section><h4>${L('쓴 모델', 'Models used')}</h4><div class="lr-models">${models.map(m => m.id && openModel ? `<button type="button" data-lr-model="${esc(m.id)}">${esc(m.name)}</button>` : `<span>${esc(m.name)}</span>`).join('')}</div></section>` : ''}
+      ${models.length ? `<section><h4>${L('쓴 모델', 'Models used')}${(d?.generationReferences || d?.metadata?.references || []).some(hasLookupIdentity) ? `<button type="button" class="lr-link" data-lr-act="resolve"${bigBusy ? ' disabled' : ''}>${L('다시 확인', 'Check again')}</button>` : ''}</h4><div class="lr-models">${models.map(m => `<div class="lr-model">${m.id && openModel ? `<button type="button" data-lr-model="${esc(m.id)}">${esc(m.name)}</button>` : `<span title="${L('내 모델과 이어지지 않았어요', 'Not linked to one of your models')}">${esc(m.name)}</span>`}${m.link ? `<button type="button" class="lr-model-do" data-lr-act="find-model" data-id="${esc(m.key)}"${bigBusy ? ' disabled' : ''}>${m.mine ? L('연결 바꾸기', 'Change link') : L('찾아 잇기', 'Find and link')}</button>` : ''}${m.mine ? `<button type="button" class="lr-model-do" data-lr-act="unlink-model" data-id="${esc(m.key)}"${bigBusy ? ' disabled' : ''}>${L('연결 풀기', 'Unlink')}</button>` : ''}</div>`).join('')}</div></section>` : ''}
       ${more}
       <footer><button type="button" class="${v.favorite ? 'is-loved' : ''}" data-lr-act="love">${v.favorite ? '♥ ' + L('즐겨찾기 해제', 'Unfavourite') : '♡ ' + L('즐겨찾기', 'Favourite')}</button><button type="button" data-lr-act="move">${L('옮기기', 'Move')}</button><button type="button" data-lr-act="delete">${L('지우기', 'Delete')}</button></footer>`;
     if (keepVideo && $big.querySelector('video')) { const box = $big.querySelector('.lr-big-side'), top = box.scrollTop; box.innerHTML = side; box.scrollTop = top; if (bigEdit) box.querySelector('.lr-note-form input')?.focus(); return; }
@@ -290,7 +293,15 @@ export function createLibraryReel({ escapeHtml: esc, toast = () => {}, door = {}
     if (name === 'note-edit' || name === 'note-cancel') { bigEdit = name === 'note-edit'; return drawBig(true); }
     if (name === 'flow' && d) return openWorkflow?.({ name: d.name, workflow: d.metadata.workflow || d.metadata.promptGraph, format: d.metadata.workflow ? 'comfy-ui' : 'comfy-api', source: { type: 'gallery', id: d.id } });
     if (name === 'mv-work' && d?.musicVideo?.workId) return openMusicVideoWork?.(d.musicVideo.workId);
-    if (name === 'old-detail') return openOld();
+    if (name === 'find-model') return modelSearch.open(el?.dataset.id);
+    if ((name === 'unlink-model' || name === 'resolve') && d && !bigBusy) {
+      const mine = big; bigBusy = true; drawBig(true);
+      try {
+        const next = name === 'resolve' ? await ask('/api/gallery/images/' + encodeURIComponent(d.id) + '/resolve', 'POST', {}) : await ask('/api/gallery/images/' + encodeURIComponent(d.id) + '/model-links', 'DELETE', { referenceKey: el?.dataset.id, modelLinksRevision: d.modelLinksRevision });
+        if (big === mine && next?.id === d.id) big.detail = next; toast(name === 'resolve' ? L('모델을 다시 확인했어요', 'Models checked again') : L('연결을 풀었어요', 'Link removed'), { kind: 'success' });
+      } catch (error) { toast(L('하지 못했어요: ', 'Could not do it: ') + error.message, { kind: 'error' }); }
+      bigBusy = false; if (big === mine) drawBig(true); return;
+    }
     if (name === 'collect' && d && !bigBusy) {
       const id = el?.dataset.id, ids = new Set((d.collections || []).map(c => typeof c === 'string' ? c : c.id)), mine = big; ids.has(id) ? ids.delete(id) : ids.add(id); bigBusy = true; drawBig(true);
       try { await ask('/api/gallery/images/' + encodeURIComponent(d.id) + '/collections', 'POST', { ids: [...ids] }); d.collections = [...ids]; }
@@ -375,7 +386,7 @@ export function createLibraryReel({ escapeHtml: esc, toast = () => {}, door = {}
       if (picker.isOpen()) { if (picker.click(e) && !layerOpen()) closeLayer(); return; }
       const t = e.target, a = t.closest('[data-lr-act]')?.dataset.lrAct;
       if (a === 'folders') return openFolders(); if (a === 'pick') return openPick(); if (a === 'pick-all') return picker.reset();
-      if (a === 'far') return setFar(!farOn); if (a === 'old') return openOld();
+      if (a === 'far') return setFar(!farOn);
       if (a === 'choose') return setChoosing(!choosing); if (a === 'choose-month') return chooseMonth(t.closest('[data-month]').dataset.month); if (a?.startsWith('sel-')) return void selAct(a, t.closest('[data-lr-act]'));
       if (a === 'big-close') return void closeBig(); if (a === 'big-prev') return stepBig(-1); if (a === 'big-next') return stepBig(1);
       const model = t.closest('[data-lr-model]'); if (model) return openModel?.(model.dataset.lrModel);
@@ -391,7 +402,7 @@ export function createLibraryReel({ escapeHtml: esc, toast = () => {}, door = {}
     root = element; root.className = 'library-reel is-loading'; const mine = ++token;
     root.innerHTML = `<header class="lr-top"><button type="button" class="lr-where" data-lr-act="pick" title="${L('무엇을 볼지 고르기', 'Choose what to show')}">${L('라이브러리 · 영상', 'Library · Videos')}<span data-lr-picked></span><b><span data-lr-total></span><i>⌄</i></b></button>
       <label class="lr-find"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.6-3.6"/></svg><input type="search" autocomplete="off" spellcheck="false" placeholder="${L('장면, 프롬프트, 파일 이름으로 찾기', 'Find by scene, prompt or file name')}"><span class="lr-count"></span></label>
-      <div class="lr-tools"><button type="button" class="lr-choose" data-lr-act="choose">${L('고르기', 'Choose')}</button><button type="button" data-lr-act="folders">${L('폴더', 'Folders')}</button><button type="button" data-lr-act="far">${L('멀리 보기', 'Far view')}</button><button type="button" data-lr-act="old">${L('예전 화면', 'Earlier screen')}</button></div></header>
+      <div class="lr-tools"><button type="button" class="lr-choose" data-lr-act="choose">${L('고르기', 'Choose')}</button><button type="button" data-lr-act="folders">${L('폴더', 'Folders')}</button><button type="button" data-lr-act="far">${L('멀리 보기', 'Far view')}</button></div></header>
       <div class="lr-stage"><div class="lr-glow"></div><div class="lr-film"><div class="lr-ribbon"></div><div class="lr-frames"></div></div></div><div class="lr-cap"></div>
       <div class="lr-all"><div class="lr-segs"></div><div class="lr-months"></div><i class="lr-now"></i><div class="lr-tip"></div></div>
       <p class="lr-hint">${L('휠, 끌기, ← → · 필름 넘기기　　↑ ↓ · 날짜 넘기기　　아래 줄 끌기 · 처음부터 끝까지　　Z · 멀리 보기', 'Wheel, drag, ← → · run the film　　↑ ↓ · days　　Drag the line below · start to end　　Z · far view')}<span class="lr-more">${L('　　나머지 영상을 읽는 중…', '　　reading the rest…')}</span></p>
@@ -405,7 +416,7 @@ export function createLibraryReel({ escapeHtml: esc, toast = () => {}, door = {}
   }
   function unmount() {
     if (!root) return; remembered = current()?.id || remembered; ++token; off?.abort(); watch?.disconnect(); cancelAnimationFrame(raf); raf = 0; clearTimeout(idle); idle = 0; clearTimeout(restTimer); clearTimeout(noteTimer); clearTimeout(playTimer); clearTimeout(farTimer); clearTimeout(findTimer);
-    assetDelete.close(); assetMove.close(); folders.unmount(); picker.unmount(); root.querySelectorAll('video').forEach(v => { v.pause(); v.removeAttribute('src'); v.load(); });
+    assetDelete.close(); assetMove.close(); modelSearch.close(); folders.unmount(); picker.unmount(); root.querySelectorAll('video').forEach(v => { v.pause(); v.removeAttribute('src'); v.load(); });
     door.open = null; door.close = null; root.innerHTML = ''; root = null; groups = []; cells = []; frames = []; els = []; all = []; shown = []; big = null; farOn = false; drag = null;
   }
   return { mount, unmount };
