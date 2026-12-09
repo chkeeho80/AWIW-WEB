@@ -92,7 +92,7 @@ export function galleryAssetSummary(row) {
       frameRate: summary.video?.frameRate ?? null,
       hasAudio: typeof summary.video?.hasAudio === 'boolean' ? summary.video.hasAudio : null,
     } : {}),
-    ...(audio ? { audioUrl: previewUrl, duration: summary.audio?.duration ?? null, audio: summary.audio || {} } : {}),
+    ...(audio ? { audioUrl: previewUrl, duration: summary.audio?.duration ?? null, audio: summary.audio || {}, title: typeof row.user_title === 'string' ? row.user_title : '' } : {}),
     size: row.size,
     modified: row.modified,
     width: row.width,

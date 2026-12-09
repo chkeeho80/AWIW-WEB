@@ -145,7 +145,7 @@ export function renderAudioStage({item,detail,kind,id,ko,esc,icon,bytes,date,too
   return `<section class="asset-detail gallery-audio-stage" data-asset-detail="audio" data-asset-id="${esc(id||'')}" data-audio-kind="${esc(kind)}" aria-label="${L('Asset details','자산 상세정보')}">
   <div class="gas-glow" aria-hidden="true"></div>
   <header class="gas-top">
-   <div class="gas-heading"><h2 tabindex="-1" data-asset-title title="${esc(title)}">${esc(title)}</h2>${subtitle?`<p>${esc(subtitle)}</p>`:''}</div>
+   <div class="gas-heading"><h2 tabindex="-1" data-asset-title title="${esc(title)}">${esc(title)}</h2>${tools.rename||''}${subtitle?`<p>${esc(subtitle)}</p>`:''}</div>
    <div class="gas-tools" role="group" aria-label="${L('Asset actions','자산 작업')}">${tools.favorite||''}${tools.file||''}${tools.send||''}</div>
    <div class="gas-nav">${tools.nav||''}<button type="button" class="gas-round asset-detail-close" data-asset-close aria-label="${L('Back to library','목록으로 돌아가기')}" title="${L('Close','닫기')}">${icon('x')}</button></div>
   </header>

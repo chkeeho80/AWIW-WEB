@@ -905,7 +905,7 @@
     },
     {
       "path": "src/gallery-audio-stage.js",
-      "sha256": "19fd1d96e8c8e87dc0904558a32652a0e6753d46dd8a3b2210573617083f3744"
+      "sha256": "e57dd3b295825658af1c3d2ad5281860e8d2d697b2dd62548024f19788d5ba3b"
     },
     {
       "path": "src/gallery-audio-waveforms.js",
@@ -957,7 +957,7 @@
     },
     {
       "path": "src/gallery.js",
-      "sha256": "1e0694b3f41361f46b7475f66c821d90dc89be0f292085d465ef00de3437aecd"
+      "sha256": "d5be40dfd7c2f84b3d4cb3d978e26f5421fed17b293275c8ecad5a7c934c24ca"
     },
     {
       "path": "src/global-task-status.css",
@@ -1109,7 +1109,7 @@
     },
     {
       "path": "src/library-dock.css",
-      "sha256": "3caebc805383709f3010e24216a537e89213e53f68efdd413ae41d09bea02765"
+      "sha256": "22490a96d9661cfe1d12493dd696d8dee12ff20d5bccbd6bd87017d96242108d"
     },
     {
       "path": "src/library-navigation.js",
@@ -1939,8 +1939,8 @@
   "outputs": [
     {
       "path": "public/app/app.js",
-      "size": 631581,
-      "sha256": "5813d2d0416cea3bcb7ebb93b1632705c168f7639d6d4bc76012ae9a23ba1d58"
+      "size": 633139,
+      "sha256": "c949a2c3fdb590585b4388a4459730eeb6e309f88e3669b62f7c4fd304a81bd8"
     },
     {
       "path": "public/app/chunks/activity-DZMXOWGE.js",
@@ -2559,8 +2559,8 @@
     },
     {
       "path": "public/app/styles-14.css",
-      "size": 250394,
-      "sha256": "656ec150a2d23a08f41bafe87cbe225225abf4e1e441a34eb96b7e27ff372cb2"
+      "size": 250830,
+      "sha256": "8c423da55df8d74bb64ddde3b0837de3ed5eab67752ab8b58debcca0a9187d0c"
     },
     {
       "path": "public/app/styles-15.css",

@@ -1145,6 +1145,8 @@ export async function createGalleryService({dataDir,appRoot=fileURLToPath(new UR
         const annotation=saved&&typeof saved==='object'&&!Array.isArray(saved)?{...saved}:{};
         for(const k of ['positive','negative','notes'])if(body[k]!==undefined){if(typeof body[k]!=='string'||body[k].length>32768)throw failure(400,'Image annotations are limited to 32,768 characters.');annotation[k]=body[k];}
         if(body.tags!==undefined)annotation.tags=normalizeGalleryTags(body.tags,{strict:true});
+        // A title the user gives a sound or picture. The file and its own tags stay as they are; an empty title takes it away.
+        if(body.title!==undefined){if(typeof body.title!=='string'||body.title.length>160||/[ -]/.test(body.title))throw failure(400,'A title is one line of at most 160 characters.');const title=body.title.trim();if(title)annotation.title=title;else delete annotation.title;}
         // Publish the saved annotation and its search projection together.
         // A manual edit is immediately searchable even when its source is paused.
         db.exec('SAVEPOINT gallery_annotation_write');

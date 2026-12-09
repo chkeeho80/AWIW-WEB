@@ -324,7 +324,7 @@ export function createGalleryQueries({ db, searchIndex, presenceIndex, isScannin
     const from = boundedPage ? 'gallery_page page CROSS JOIN images i ON i.id=page.id' : 'images i';
     const tail = boundedPage ? ' ORDER BY ' + (audioNameSort ? 'page.gallery_name COLLATE NOCASE ASC' : sort) + ',i.id' : clause + ' ORDER BY ' + sort + ',i.id LIMIT ? OFFSET ?';
     let audioRows;
-    const items = db.prepare(page + 'SELECT i.id,i.source_id,i.file,i.folder,i.relative_path,i.format,i.size,i.modified,i.width,i.height,i.favorite,i.availability,i.summary,i.signature,i.metadata_signature,i.thumbnail_signature,i.metadata_revision,p.metadata_state,p.thumbnail_state,'
+    const items = db.prepare(page + 'SELECT i.id,i.source_id,i.file,i.folder,i.relative_path,i.format,i.size,i.modified,i.width,i.height,i.favorite,i.availability,i.summary,i.signature,i.metadata_signature,i.thumbnail_signature,i.metadata_revision,json_extract(i.annotation,\'$.title\') AS user_title,p.metadata_state,p.thumbnail_state,'
       + workflowColumns + ',s.name AS source_name,s.status AS source_status FROM ' + from
       + ' JOIN sources s ON s.id=i.source_id LEFT JOIN preparation p INDEXED BY preparation_image_status ON p.image_id=i.id AND p.signature=i.signature' + tail)
       .all(...args, limit, offset).map(galleryAssetSummary).map(item=>{if(item.mediaType!=='audio')return item;const creation=(audioRows??=audioInventory()).get(item.id)||{kind:'other'};return{...item,audioKind:creation.kind,audioCreation:creation};});

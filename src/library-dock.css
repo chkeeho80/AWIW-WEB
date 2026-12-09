@@ -347,6 +347,9 @@
 #main .gallery-audio-stage .gas-top { flex:none; display:grid; grid-template-columns:minmax(0,1fr) auto auto; align-items:center; gap:18px; padding:20px 32px 4px; }
 #main .gallery-audio-stage .gas-heading { min-width:0; }
 #main .gallery-audio-stage .gas-heading h2 { margin:0; font-size:22px; font-weight:650; line-height:1.2; letter-spacing:-.015em; color:var(--ink,var(--text)); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+#main .gallery-audio-stage .gas-rename { margin:4px 0 0; padding:0; border:0; background:none; color:var(--muted); font:inherit; font-size:12.5px; cursor:pointer; }
+#main .gallery-audio-stage .gas-rename:hover { color:var(--accent,#d8f36a); }
+#main .gallery-audio-stage .gas-title-field { width:min(520px,100%); height:38px; padding:0 12px; border:0; border-radius:10px; background:rgba(255,255,255,.08); color:inherit; font:inherit; font-size:18px; font-weight:500; outline:0; }
 #main .gallery-audio-stage .gas-heading p { margin:5px 0 0; color:var(--muted); font-size:12.5px; font-variant-numeric:tabular-nums; }
 #main .gallery-audio-stage .gas-tools { display:flex; align-items:center; gap:4px; }
 :root[data-ui] body #main .gallery-audio-stage .gas-tools>.button,:root[data-ui] body #main .gallery-audio-stage .gas-menu:not(.is-primary)>summary { height:36px; min-height:36px; padding:0 13px; display:inline-flex; align-items:center; gap:7px; border:0; border-radius:10px; background:transparent; box-shadow:none; color:var(--muted); font-size:12.5px; font-weight:560; transition:background-color 180ms ease,color 180ms ease; }

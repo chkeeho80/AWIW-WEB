@@ -61,7 +61,7 @@ export function createGallerySearch(db){
   function update(id){
     const r=read.get(id);if(!r)return;
     const annotation=parse(r.annotation,{}),summary=parse(r.summary,{}),references=parse(r.refs,[]),parameters=parse(r.parameters,[]),tags=parse(r.tags,[]);
-    const values=[r.file,r.folder,r.positive,r.negative,annotation.positive,annotation.negative,annotation.notes,summary.modelName,summary.baseModel,summary.audio?.title,summary.audio?.artist,summary.audio?.album,r.music_style,r.music_lyrics];
+    const values=[r.file,r.folder,r.positive,r.negative,annotation.positive,annotation.negative,annotation.notes,annotation.title,summary.modelName,summary.baseModel,summary.audio?.title,summary.audio?.artist,summary.audio?.album,r.music_style,r.music_lyrics];
     for(const tag of Array.isArray(tags)?tags:[])values.push(scalar(tag));
     const tagLabels=normalizeGalleryTags([...normalizeGalleryTags(annotation.tags),...normalizeGalleryTags(tags)]);
     values.push(...tagLabels);
