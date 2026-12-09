@@ -94,7 +94,7 @@ export function renderArchiveStage({detail,selected,ko,esc,icon,busy=false,error
     <div class="parch-stage-actions">
      <button type="button" class="button parch-ghost" data-p-action="generated-copy" data-p-value="${esc(item.id)}">${icon('copy')}${ko?'복사':'Copy'}</button>
      ${output?.assetId?`<a class="button parch-ghost" href="${esc(libraryHref(output))}">${icon('arrow-up-right')}${ko?'결과 열기':'Open result'}</a>`:''}
-     <button type="button" class="button primary" data-p-action="generated-open" data-p-value="${esc(item.id)}">${icon('pencil')}${ko?'컴포저에서 다시 쓰기':'Reuse in Composer'}</button>
+     ${item.kind==='image'?`<button type="button" class="button primary" data-p-action="generated-image" data-p-value="${esc(item.id)}">${icon('image')}${ko?'이 프롬프트로 이미지 만들기':'Make a picture with this'}</button>`:''}
      <button type="button" class="parch-round" data-p-action="${item.deletedAt?'generated-restore':'generated-trash'}" data-p-value="${esc(item.id)}" aria-label="${ko?(item.deletedAt?'되살리기':'휴지통으로'):(item.deletedAt?'Restore':'Move to Trash')}" title="${ko?(item.deletedAt?'되살리기':'휴지통으로'):(item.deletedAt?'Restore':'Move to Trash')}">${icon(item.deletedAt?'rotate-ccw':'trash-2')}</button>
     </div>
    </header>
