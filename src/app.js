@@ -1,6 +1,5 @@
 import { recordTabs } from './records-presentation.js';
 import { createGallery } from './gallery.js';
-import { createModels } from './models.js';
 import { createComponents } from './components.js';
 import { createComponentPreferences, assetLeavesWithComponents } from './component-preferences.js';
 import { createComposerWorkStore } from './composer-work-store.js';
@@ -116,12 +115,11 @@ let imagesSurface='';
 const tableDoor={want:'',open:null,close:null,closed:()=>{if(readAssetRoute(location.hash).target)assetNavigation.changed(null,{replace:true});}};
 const libraryTable = createLazyWorkspace({...lazyWorkspaceOptions,
   load:()=>import('./library-table.js'),create:module=>module.createLibraryTable({escapeHtml,toast,openImage:data=>imageComposer.openImage(data),openVideo:data=>videoComposer.openImage(data),openPromptReference:data=>imageComposer.openPhoto(data),door:tableDoor,openCreate:()=>navigate('composer','image'),openModel:id=>showModel(id,{fromDetail:true}),openMotion:data=>motionComposer.openAsset(data),openStudio:data=>studio.open(data),openWorkflow:data=>comfy.openWorkflow(data),openMetadataWorkflow:data=>comfy.openMetadataWorkflow(data),openImageSettings:data=>imageComposer.openSettings(data)}),styles:['/src/library-table.css']});
-// Library › Models as a dial (library-dial.js). The earlier screen stays for what the dial does not do yet; it is opened from the dial.
-let modelsOld=false;
+// Library › Models as a dial (library-dial.js).
 const dialDoor={want:'',open:null,close:null};
 const libraryDial = createLazyWorkspace({...lazyWorkspaceOptions,
   load:()=>import('./library-dial.js'),create:module=>module.createLibraryDial({escapeHtml,toast,door:dialDoor,openImage:id=>showImage(id,{fromDetail:true}),openPrompt:promptToImage,openLora:data=>comfy.openLora(data),openSearch:q=>civitai.openSearch(q),onDetailChange:assetNavigation.changed,
-    openOld:id=>{modelsOld=true;renderRoute();if(id)localModels.open(id,{navigate:false});}}),styles:['/src/library-dial.css']});
+    navigate}),styles:['/src/library-dial.css']});
 const libraryCanvas = createLazyWorkspace({...lazyWorkspaceOptions,
   load:()=>import('./library-canvas.js'),create:module=>module.createLibraryCanvas({icon,escapeHtml}),styles:['/src/library-canvas.css']});
 const characterAssets = createLazyWorkspace({...lazyWorkspaceOptions,
@@ -169,7 +167,6 @@ const mediaOptions={icon,escapeHtml,toast,navigate,openMusicVideo:data=>musicVid
 const assets = createGallery({...mediaOptions,mediaType:'image'});
 const videoAssets = createGallery({...mediaOptions,mediaType:'video'});
 const musicAssets = createGallery({...mediaOptions,mediaType:'audio'});
-const localModels = createModels({icon,escapeHtml,toast,navigate,openPrompt: promptToImage,openGallery:showImage,openLora:data=>comfy.openLora(data),onDetailChange:assetNavigation.changed,getLibraryScope:()=>componentPreferences.get().visible?'models':'all'});
 const localComponents = createComponents({icon,escapeHtml,toast,navigate,openModel:showModel,onVisibilityChanged:settings=>componentPreferences.accept(settings)});
 const civitai = createCivitai({icon,escapeHtml,toast,navigate,openContentRatings:()=>contentRatings.open(),openPrompt:promptToImage,openModel:showModel,openGallery:()=>navigate('assets/images')});
 let studioInstance;
@@ -204,9 +201,8 @@ function applyAssetRouteNow(route,options={}){
   const imagesWant=route.base==='assets/images'?'table':'';
   if(!same||options.force||utilityQueryChanged||homeEntry||(imagesWant&&imagesSurface!==imagesWant))renderRoute({restoreCurrent:options.restoreCurrent===true&&!homeEntry});
   if(route.base==='assets/images'){if(route.target){if(tableDoor.open)tableDoor.open(route.target.id);else tableDoor.want=route.target.id;}else{tableDoor.want='';tableDoor.close?.();}}
-  if(route.base!=='assets/models')modelsOld=false;
-  if(route.base==='assets/models'&&!modelsOld){if(route.target){if(dialDoor.open)dialDoor.open(route.target.id);else dialDoor.want=route.target.id;}else{dialDoor.want='';dialDoor.close?.();}return;}
-  const workspace=route.base==='assets/models'?localModels:route.base==='assets/videos'?videoAssets:route.base==='assets/music'?musicAssets:null;
+  if(route.base==='assets/models'){if(route.target){if(dialDoor.open)dialDoor.open(route.target.id);else dialDoor.want=route.target.id;}else{dialDoor.want='';dialDoor.close?.();}return;}
+  const workspace=route.base==='assets/videos'?videoAssets:route.base==='assets/music'?musicAssets:null;
   if(route.target)workspace?.open(route.target.id,{...options,history:false,navigate:false});
   else if(workspace?.hasDetail())workspace.closeDetail({history:false});
 }
@@ -227,7 +223,7 @@ function componentsPreferenceChanged(next,previous) {
   syncNav();
   if(state.category==='assets')$('#section-navigation').innerHTML=sectionNavigation(categories[0]);
   const tabs=$('[data-model-library-tabs]');if(tabs)tabs.outerHTML=renderModelLibraryTabs({active:state.leaf,componentsVisible:next.visible});
-  localModels.refreshLibraryScope();
+
 }
 function measureModelLibraryHeader() {
   const tabs=$('#model-library-header-tabs');
@@ -265,7 +261,7 @@ function renderRoute({restoreCurrent=false}={}) {
   const canonicalHash = '#' + canonicalWorkspaceRoute(location.hash);
   if (location.hash && location.hash !== canonicalHash) history.replaceState(history.state, '', canonicalHash);
   startupDiagnostics.beginRoute(canonicalHash);
-  localModels.unmount();homeWorkspace.unmount();
+  homeWorkspace.unmount();
   localComponents.unmount();
   synaviqueWorkspace.unmount();directorComposer.unmount();characterStudio.unmount();aiInfluencer.unmount();aiInfluencerCreate.unmount();musicVideoComposer.unmount();filmComposer.unmount();directorCanvas.unmount();directorStories.unmount();blenderHouses.unmount();radioSavedWorkspace.unmount();libraryCanvas.unmount();libraryTable.unmount();libraryDial.unmount();characterAssets.unmount();
   assets.unmount();videoAssets.unmount();musicAssets.unmount();prompts.unmount?.();imageComposer.unmount();videoComposer.unmount();videoEditor.unmount();musicComposer.unmount();voiceComposer.unmount();motionComposer.unmount();civitai.unmount();studio.unmount();updates.unmount();curateWorkspace.unmount();comfy.unmount();utilities.unmount();
@@ -318,8 +314,7 @@ function renderRoute({restoreCurrent=false}={}) {
   $('#page-heading').innerHTML = '<h1>'+escapeHtml(pageTitle)+'</h1>';
   const host=$('#workspace-content');
   if(category.id==='home'){host.innerHTML='<div id="home-content"></div>';homeWorkspace.mount($('#home-content'));}
-  else if(liveModels&&!modelsOld) {document.body.dataset.barless='true';host.innerHTML='<div id="library-dial-content"></div>';libraryDial.mount($('#library-dial-content'));}
-  else if(liveModels) {host.innerHTML='<div id="models-content">'+localModels.render()+'</div>';localModels.mount($('#models-content'));}
+  else if(liveModels) {document.body.dataset.barless='true';host.innerHTML='<div id="library-dial-content"></div>';libraryDial.mount($('#library-dial-content'));}
   else if(category.id==='assets'&&leaf[0]==='components') {host.innerHTML='<div id="components-content">'+localComponents.render()+'</div>';localComponents.mount($('#components-content'));}
   else if(category.id==='assets'&&leaf[0]==='prompts') {host.innerHTML='<div id="prompt-content"></div>';prompts.mount($('#prompt-content'),'saved');}
   else if(category.id==='assets'&&leaf[0]==='canvas') {host.innerHTML='<div id="library-canvas-content"></div>';libraryCanvas.mount($('#library-canvas-content'));}

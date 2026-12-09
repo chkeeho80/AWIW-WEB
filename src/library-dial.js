@@ -4,6 +4,7 @@ import { createAssetDelete } from './asset-delete.js';
 import { createAssetMove } from './asset-move.js';
 import { createAssetRecordRemoval } from './asset-record-remove.js';
 import { createFolderPicker } from './folder-picker.js';
+import { createModelDownloadDialog } from './model-download.js';
 
 // Library › Models as a dial: one base model stands in the middle and the LoRAs of its family turn on an
 // arc above it. Turning the arc (wheel, drag, arrow keys) is the only way of looking around; a LoRA at the
@@ -30,7 +31,7 @@ const wait = ms => new Promise(done => setTimeout(done, ms));
 // What was in the middle and how far the arc was turned is kept while the app is open.
 let remembered = null;
 
-export function createLibraryDial({ escapeHtml: esc, toast = () => {}, door = {}, openOld = () => {}, openImage = () => {}, openPrompt = () => {}, openLora = () => {}, openSearch = () => {}, onDetailChange = () => {} }) {
+export function createLibraryDial({ escapeHtml: esc, toast = () => {}, door = {}, navigate = () => {}, openImage = () => {}, openPrompt = () => {}, openLora = () => {}, openSearch = () => {}, onDetailChange = () => {} }) {
   let root = null, stage, ringEl, heroEl, heroText, panel, back, strip, find, vacant, tint, off = null, watch = null;
   let scale = 1, width = 1920, running = 0, settle = 0, drag = null, token = 0, sheet, noteTimer = 0, noteFor = null;
   const busy = new Map(); let hush = false, cls = null, shed = null, shedTimer = 0, auxOpen = '', auxQ = '', tray;
@@ -42,6 +43,7 @@ export function createLibraryDial({ escapeHtml: esc, toast = () => {}, door = {}
   }
   const fileOps = { escapeHtml: esc, toast, onApplied: () => reload() };
   const assetDelete = createAssetDelete(fileOps), assetMove = createAssetMove(fileOps);
+  const modelDownloads = createModelDownloadDialog({ escapeHtml: esc, toast, navigate, openOwned: id => openById(id) }); let remote = null;
   const recordRemoval = createAssetRecordRemoval({ request: ask, recordPath: id => `/api/models/${encodeURIComponent(id)}/record`, ...fileOps });
   const state = { items: [], byId: new Map(), fams: new Map(), fam: null, base: null, detail: null, hits: [], hit: 0, q: '' };
   const ring = { list: [], kind: 'lora', rot: 0, target: 0, span: 50, born: 0, from: 0, nodes: new Map(), total: 0 };
@@ -306,7 +308,7 @@ export function createLibraryDial({ escapeHtml: esc, toast = () => {}, door = {}
   function openShed() {
     auxOpen = ''; shed = Object.assign(shed || { busy: new Set(), asking: '' }, { shown: true });
     sheet.innerHTML = `<header><div><small>${L('여기 등록한 폴더의 모델이 다이얼에 놓여요 · 파일은 건드리지 않아요', 'Models in these folders stand on the dial · the files are never touched')}</small><h3>${L('모델이 든 폴더', 'Folders of models')}</h3></div><button type="button" data-ld-act="sheet-close" aria-label="${L('닫기', 'Close')}"><svg viewBox="0 0 24 24" width="18" height="18"><path d="M6 6l12 12M18 6 6 18"/></svg></button></header>
-      <div class="ld-sheet-bar"><button type="button" class="ld-add" data-ld-act="folder-add"><svg viewBox="0 0 24 24" width="16" height="16"><path d="M12 5v14M5 12h14"/></svg>${L('폴더 추가', 'Add a folder')}</button><button type="button" data-ld-act="old-all">${L('예전 화면', 'Earlier screen')}</button></div><div class="ld-sheet-list" data-ld-shed-list></div>`;
+      <div class="ld-sheet-bar"><button type="button" class="ld-add" data-ld-act="folder-add"><svg viewBox="0 0 24 24" width="16" height="16"><path d="M12 5v14M5 12h14"/></svg>${L('폴더 추가', 'Add a folder')}</button></div><div class="ld-sheet-list" data-ld-shed-list></div>`;
     sheet.classList.add('is-on'); drawShed(); readShed();
   }
   function closeShed() { if (shed) { shed.shown = false; shed.asking = ''; } }
@@ -352,6 +354,7 @@ export function createLibraryDial({ escapeHtml: esc, toast = () => {}, door = {}
 
   // ---- find ----
   function search() {
+    if (remote) closeRemote();
     const words = state.q.split(/\s+/).filter(Boolean);
     state.hits = words.length ? state.items.filter(m => !isAux(m) && words.every(w => [title(m), m.name, m.file, version(m), ...(m.triggerWords || [])].join(' ').toLowerCase().includes(w))) : [];
     const aux = words.length ? state.items.filter(m => isAux(m) && words.every(w => `${m.name} ${m.file} ${m.kind}`.toLowerCase().includes(w))).length : 0;
@@ -368,12 +371,25 @@ export function createLibraryDial({ escapeHtml: esc, toast = () => {}, door = {}
     if (state.fam === fam && !state.detail) turn(at); else browse(fam.key, fam.bases.includes(state.base) ? state.base : fam.bases[0], null, at);
   }
 
-  // A model asked for from another screen: one the dial holds opens here, any other on the earlier screen.
+  // A model asked for from another screen: one on the dial opens in the middle, an auxiliary one in its list,
+  // and one that is only known on Civitai is shown as not here yet, with a way to get it.
   function openById(id) {
-    const m = state.byId.get(id); if (state.detail?.m.id === id) return;
-    if (!m || isAux(m)) return openOld(id);
-    detail(m, null, true);
+    if (state.detail?.m.id === id) return; const m = state.byId.get(id);
+    if (m && !isAux(m)) return detail(m, null, true);
+    if (m) { openSheet(); auxOpen = id; drawAux(); sheet.querySelector(`[data-ld-aux="${CSS.escape(id)}"]`)?.scrollIntoView({ block: 'center' }); return; }
+    if (/^civitai:[1-9]\d*$/.test(id)) return void showRemote(id.slice(8));
+    toast(L('이 모델은 라이브러리에 없어요', 'This model is not in your library'));
   }
+  async function showRemote(versionId) {
+    const mine = remote = { id: versionId, version: null }; find.value = ''; state.q = ''; state.hits = [];
+    stage.classList.add('is-vacant'); vacant.classList.add('is-on'); vacant.innerHTML = `<div class="ld-vacant-slot"></div><div><h3>${L('Civitai에서 알아보는 중…', 'Asking Civitai…')}</h3></div>`;
+    try {
+      const value = await ask(`/api/civitai/versions/${encodeURIComponent(versionId)}?cached=1`), v = value.version || value; if (remote !== mine || !root) return;
+      mine.version = v; const cover = (v.images || []).find(image => image.posterUrl || image.previewUrl?.startsWith('/api/civitai/media/')), src = cover?.posterUrl || cover?.previewUrl || '';
+      vacant.innerHTML = `<div class="ld-vacant-slot"${src ? ` style="background:url('${esc(src.startsWith('/api/civitai/media/') ? src + '/thumbnail?size=320' : src)}') center/cover"` : ''}></div><div><small>${L('아직 내 라이브러리에 없는 모델', 'Not in your library yet')}</small><h3>${esc(v.modelName || v.name || '')}</h3><p>${[v.name, v.baseModel, v.type].filter(Boolean).map(esc).join(' · ')}</p><div class="ld-vacant-acts"><button type="button" data-ld-act="remote-get">${L('내려받기', 'Download')}</button>${v.modelId ? `<a href="https://civitai.com/models/${encodeURIComponent(v.modelId)}?modelVersionId=${encodeURIComponent(v.id)}" target="_blank" rel="noreferrer">${L('Civitai에서 보기 ↗', 'View on Civitai ↗')}</a>` : ''}<button type="button" class="is-quiet" data-ld-act="remote-close">${L('닫기', 'Close')}</button></div></div>`;
+    } catch (error) { if (remote !== mine || !root) return; vacant.innerHTML = `<div class="ld-vacant-slot"></div><div><h3>${L('이 모델을 알아보지 못했어요', 'This model could not be looked up')}</h3><p>${esc(error.message)}</p><div class="ld-vacant-acts"><button type="button" class="is-quiet" data-ld-act="remote-close">${L('닫기', 'Close')}</button></div></div>`; }
+  }
+  function closeRemote(quiet) { if (!remote) return false; remote = null; stage.classList.remove('is-vacant'); vacant.classList.remove('is-on'); if (!quiet) onDetailChange(null); return true; }
 
   function bind() {
     off = new AbortController(); const o = { signal: off.signal };
@@ -425,8 +441,8 @@ export function createLibraryDial({ escapeHtml: esc, toast = () => {}, door = {}
       if (m && act === 'record') return recordRemoval.open([{ id: m.id, file: m.file, name: m.name, path: m.path || '', availability: 'missing' }]);
       if (m && act === 'hash') return void startHash(m);
       if (m && act === 'sync') return void startSync(m);
-      if (act === 'old') return openOld(m?.id);
-      if (act === 'old-all') return openOld();
+      if (act === 'remote-get' && remote?.version) return modelDownloads.open(remote.version);
+      if (act === 'remote-close') return void closeRemote();
       if (act === 'civitai') return openSearch(find.value.trim());
       if (act === 'prompt' && m) return openPrompt({ positive: (m.triggerWords || []).filter(w => typeof w === 'string').join(', '), negative: '', source: `${title(m)} · ${L('트리거 단어', 'Trigger words')}`, sourceReference: { type: 'model', id: m.id } });
       if (act === 'lora' && m) return openLora({ modelId: m.id, name: title(m), file: m.file });
@@ -440,6 +456,7 @@ export function createLibraryDial({ escapeHtml: esc, toast = () => {}, door = {}
     window.addEventListener('keydown', e => {
       if (!root || e.defaultPrevented) return;
       if (e.key === 'Escape' && sheet.classList.contains('is-on')) { closeSheet(); e.preventDefault(); return; }
+      if (e.key === 'Escape' && remote) { closeRemote(); e.preventDefault(); return; }
       if (e.key === 'Escape' && root.classList.contains('is-picking')) { picking(false); e.preventDefault(); return; }
       if (e.key === 'Escape' && e.target instanceof HTMLElement && e.target.matches('[data-ld-memo],[data-ld-strength]')) { e.target.blur(); e.preventDefault(); return; }
       if (e.key === 'Escape') { if (state.detail) { leave(); e.preventDefault(); } else if (find.value) { find.value = ''; state.q = ''; search(); e.preventDefault(); } return; }
@@ -465,7 +482,7 @@ export function createLibraryDial({ escapeHtml: esc, toast = () => {}, door = {}
     const fams = [...state.fams.values()].sort((a, b) => (a.key === 'OTHER') - (b.key === 'OTHER') || (b.loras.length + b.bases.length) - (a.loras.length + a.bases.length));
     for (const f of fams) { f.bases.sort((a, b) => b.sizeBytes - a.sizeBytes); f.loras.sort((a, b) => title(a).localeCompare(title(b))); }
     $('.ld-loading')?.remove(); $('[data-ld-aux-n]').textContent = String(items.filter(isAux).length);
-    if (!fams.length) { heroWords(L('모델', 'Models'), L('아직 모델이 없어요', 'No models yet'), L('예전 화면의 폴더 관리에서 모델 폴더를 등록하면 여기에 놓여요', 'Register a model folder on the earlier screen and they will stand here')); return; }
+    if (!fams.length) { heroWords(L('모델', 'Models'), L('아직 모델이 없어요', 'No models yet'), L('오른쪽 위 폴더 관리에서 모델이 든 폴더를 추가하면 여기에 놓여요', 'Add a folder of models in Folders, top right, and they will stand here')); return; }
     strip.innerHTML = fams.map(f => `<div class="ld-sg" data-f="${esc(f.key)}"><small>${esc(f.name)} · ${f.loras.length}</small><div>${(f.bases.length ? f.bases : [null]).map(b => `<button type="button" class="ld-sb" data-f="${esc(f.key)}" data-id="${esc(b?.id || '')}" style="--c:${b ? tone(b) : '40 5% 16%'}" title="${esc(b ? title(b) : f.name)}"><i>${esc(b ? title(b) : L('베이스 없음', 'No base'))}</i>${b ? '<img alt="">' : ''}</button>`).join('')}</div></div>`).join('');
     $$('.ld-sb img').forEach(img => { img.style.cssText = 'position:relative'; picture(img, small(state.byId.get(img.parentElement.dataset.id))); });
     const keep = at?.fam && state.fams.get(at.fam), first = keep || fams[0];
@@ -475,7 +492,7 @@ export function createLibraryDial({ escapeHtml: esc, toast = () => {}, door = {}
   async function load(mine) {
     const items = await fetchAll(); if (mine !== token || !root) return;
     const want = door.want; door.want = ''; build(items, remembered);
-    if (want) openById(want);
+    if (want) openById(want); else if (/[?&]civitai=sync\b/.test(location.hash)) openShed();
   }
 
   function mount(element) {
@@ -491,11 +508,11 @@ export function createLibraryDial({ escapeHtml: esc, toast = () => {}, door = {}
     stage = $('.ld-stage'); ringEl = $('.ld-ring'); heroEl = $('.ld-hero'); heroText = $('.ld-hero-text'); panel = $('.ld-panel'); back = $('.ld-back'); strip = $('.ld-strip'); find = $('.ld-find input'); vacant = $('.ld-vacant'); tint = $('.ld-tint'); sheet = $('.ld-sheet'); tray = $('.ld-tray');
     bind(); fit();
     door.open = id => { if (state.items.length) openById(id); else door.want = id; };
-    door.close = () => { if (state.detail) leave(); };
+    door.close = () => { closeRemote(true); if (state.detail) leave(); };
     load(mine).catch(() => { if (mine === token && root) { const p = $('.ld-loading'); if (p) p.textContent = L('모델을 불러오지 못했어요', 'Could not bring your models'); } });
   }
   function unmount() {
-    if (!root) return; flushNote(); assetDelete.close(); assetMove.close(); recordRemoval.close(); busy.clear(); noteFor = null; cls = null; clearTimeout(shedTimer); shed = null; picked.clear(); auxOpen = '';
+    if (!root) return; flushNote(); assetDelete.close(); assetMove.close(); recordRemoval.close(); modelDownloads.close(); remote = null; busy.clear(); noteFor = null; cls = null; clearTimeout(shedTimer); shed = null; picked.clear(); auxOpen = '';
     if (state.fam) remembered = { fam: state.fam.key, base: state.base?.id || '', rot: state.detail ? state.detail.at : Math.round(ring.target) };
     ++token; off?.abort(); watch?.disconnect(); cancelAnimationFrame(running); running = 0; clearTimeout(settle); drag = null;
     door.open = null; door.close = null; ring.nodes.clear(); Object.assign(state, { items: [], byId: new Map(), fams: new Map(), fam: null, base: null, detail: null, hits: [], hit: 0, q: '' });
