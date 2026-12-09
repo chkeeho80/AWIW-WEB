@@ -17,7 +17,7 @@
 .ld-find{display:flex;align-items:center;gap:10px;width:460px;height:46px;padding:0 20px;border-radius:999px;background:rgba(30,30,32,.78);backdrop-filter:blur(18px);box-shadow:0 0 0 1px rgba(255,255,255,.08),0 14px 40px rgba(0,0,0,.45);color:#8c8a82;transition:width .45s var(--ease),color .3s}
 .ld-find svg{width:16px;height:16px}
 .ld-find:focus-within{width:560px;color:#d8f36a}
-.library-dial .ld-find input{flex:1;min-width:0;height:44px;padding:0;background:none;border:0;border-radius:0;outline:0;box-shadow:none;font:inherit;font-size:14.5px;color:#f3f2ee}
+.library-dial .ld-find input{flex:1;min-width:0;height:44px;padding:0;background:none;border:0;border-radius:0!important;outline:0;box-shadow:none;font:inherit;font-size:14.5px;color:#f3f2ee}
 .ld-find input::placeholder{color:#77756e}
 .ld-find-n{font-size:12.5px;color:#a8a69e;white-space:nowrap}
 .ld-side{position:absolute;right:30px;top:26px;z-index:6;display:flex;gap:4px}
@@ -97,7 +97,7 @@
 .ld-note span i{font-style:normal;color:#d8f36a;letter-spacing:0}
 .ld-str{flex:none;width:92px}
 .ld-memo{flex:1}
-.library-dial .ld-note :is(input,textarea){display:block;width:100%;padding:5px 0 6px;background:none;border:0;border-bottom:1px solid rgba(255,255,255,.16);border-radius:0;outline:0;box-shadow:none;font:inherit;font-size:13.5px;line-height:1.45;color:#f3f2ee;resize:none;user-select:text;transition:border-color .2s}
+.library-dial .ld-note :is(input,textarea){display:block;width:100%;padding:5px 0 6px;background:none;border:0;border-bottom:1px solid rgba(255,255,255,.16);border-radius:0!important;outline:0;box-shadow:none;font:inherit;font-size:13.5px;line-height:1.45;color:#f3f2ee;resize:none;user-select:text;transition:border-color .2s}
 .library-dial .ld-note input{font-size:18px;font-weight:300;font-variant-numeric:tabular-nums;padding:1px 0 5px;appearance:textfield;-moz-appearance:textfield}
 .ld-note input::-webkit-inner-spin-button{display:none}
 .library-dial .ld-note :is(input,textarea):focus{border-bottom-color:#d8f36a}
@@ -126,7 +126,7 @@
 .library-dial .ld-sheet header button{width:36px;height:36px;border-radius:50%;color:#a8a69e;display:grid;place-items:center}
 .library-dial .ld-sheet header button:hover{background:rgba(255,255,255,.08);color:#fff}
 .ld-sheet-find{display:block;margin:18px 30px 6px}
-.library-dial .ld-sheet-find input{width:100%;height:38px;padding:0;background:none;border:0;border-bottom:1px solid rgba(255,255,255,.16);border-radius:0;outline:0;box-shadow:none;font:inherit;font-size:14px;color:#f3f2ee}
+.library-dial .ld-sheet-find input{width:100%;height:38px;padding:0;background:none;border:0;border-bottom:1px solid rgba(255,255,255,.16);border-radius:0!important;outline:0;box-shadow:none;font:inherit;font-size:14px;color:#f3f2ee}
 .library-dial .ld-sheet-find input:focus{border-bottom-color:#d8f36a}
 .ld-sheet-list{flex:1;min-height:0;overflow-y:auto;padding:4px 18px 30px;scrollbar-width:thin}
 .ld-sheet-list h4{position:sticky;top:0;margin:0;padding:16px 12px 7px;font-size:11.5px;font-weight:500;letter-spacing:.06em;color:#8c8a82;background:linear-gradient(rgba(20,20,22,.96) 70%,transparent)}
@@ -164,3 +164,51 @@
 .library-dial .ld-vacant button{height:40px;padding:0 20px;border-radius:999px;background:#d8f36a;color:#141412;font-weight:600}
 .ld-stage.is-vacant :is(.ld-ring,.ld-hero,.ld-hero-text,.ld-scrub){opacity:.12;transition:opacity .5s}
 @media (prefers-reduced-motion:reduce){.ld-hero-text>*,.ld-vacant-slot{animation:none}}
+/* The app's own input rule rounds every input; an underlined one here must stay a dead-straight line, focused or not. */
+.library-dial :is(input,textarea),.library-dial :is(input,textarea):focus{border-radius:0!important;outline:0!important;box-shadow:none!important}
+.library-dial .ld-side button.is-on{color:#141412;background:#d8f36a}
+.library-dial.is-picking .ld-stage.is-detail .ld-tray{display:none}
+.ld-rc-img u{position:absolute;right:7px;top:7px;width:22px;height:22px;border-radius:50%;background:#d8f36a url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23141412' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 12.5 4 4 8-9'/%3E%3C/svg%3E") center/14px no-repeat;transform:scale(0);transition:transform .3s var(--ease)}
+.ld-rc.is-picked .ld-rc-img u{transform:none}
+.ld-rc.is-picked .ld-rc-img,.ld-rc.is-picked.is-front .ld-rc-img{box-shadow:0 0 0 2px #d8f36a,0 22px 34px -14px #000}
+.library-dial.is-picking .ld-rc:not(.is-picked) .ld-rc-img{filter:brightness(.72)}
+.ld-tray{position:absolute;left:50%;top:124px;z-index:6;display:flex;align-items:center;gap:4px;height:44px;padding:0 8px 0 20px;border-radius:999px;background:rgba(30,30,32,.86);backdrop-filter:blur(18px);box-shadow:0 0 0 1px rgba(216,243,106,.35),0 14px 40px rgba(0,0,0,.5);white-space:nowrap;opacity:0;pointer-events:none;transform:translate(-50%,-10px);transition:opacity .3s,transform .5s var(--ease)}
+.ld-tray.is-on{opacity:1;pointer-events:auto;transform:translate(-50%,0)}
+.ld-tray b{margin-right:10px;font-weight:500;font-size:13px;color:#d8f36a}
+.ld-tray i{width:1px;height:16px;margin:0 6px;background:rgba(255,255,255,.14)}
+.library-dial .ld-tray button{height:30px;padding:0 12px;border-radius:999px;font-size:12.5px;color:#e3e1d9;transition:background .2s,color .2s}
+.library-dial .ld-tray button:hover{background:rgba(255,255,255,.1)}
+.library-dial .ld-tray button.is-risky:hover{color:#f0907a}
+.library-dial .ld-tray button:disabled{opacity:.35;pointer-events:none}
+.library-dial .ld-aux.is-open{background:rgba(255,255,255,.06)}
+.ld-aux-more{padding:2px 12px 12px}
+.ld-aux-more small{display:block;font-size:11.5px;line-height:1.5;color:#77756e;overflow-wrap:anywhere}
+.ld-aux-more .ld-foot{margin-top:8px}
+.ld-sheet-bar{display:flex;align-items:center;justify-content:space-between;margin:18px 30px 8px}
+.library-dial .ld-sheet-bar button{font-size:12.5px;color:#8c8a82;transition:color .2s}
+.library-dial .ld-sheet-bar button:hover{color:#fff}
+.library-dial .ld-sheet-bar .ld-add{display:flex;align-items:center;gap:7px;height:36px;padding:0 16px 0 12px;border-radius:999px;background:#d8f36a;color:#141412;font-size:13px;font-weight:600}
+.library-dial .ld-sheet-bar .ld-add:hover{color:#141412;background:#e3f98a}
+.library-dial .ld-sheet-bar .ld-add:disabled{opacity:.5}
+.ld-src{padding:13px 12px 12px;border-top:1px solid rgba(255,255,255,.07)}
+.ld-src-head{display:flex;align-items:baseline;justify-content:space-between;gap:14px}
+.ld-src-head b{min-width:0;font-weight:500;font-size:14px;color:#f3f2ee;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ld-src-head em{flex:none;font-style:normal;font-size:12.5px;color:#a8a69e;font-variant-numeric:tabular-nums}
+.ld-src small{display:block;margin-top:2px;font-size:11.5px;color:#77756e;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;direction:rtl;text-align:left}
+.ld-src p{margin:6px 0 0;font-size:12px;color:#8c8a82}
+.ld-src.is-running p{color:#d8f36a}.ld-src.is-error p{color:#e8a27a}.ld-src.is-paused p{color:#d9c27a}
+.ld-src u{display:block;height:2px;margin-top:8px;border-radius:2px;background:rgba(255,255,255,.1);overflow:hidden;text-decoration:none}
+.ld-src u s{display:block;height:100%;background:#d8f36a;transition:width .6s}
+.ld-src .ld-foot{margin-top:8px;flex-wrap:wrap;opacity:0;transition:opacity .2s}
+.ld-src:is(:hover,:focus-within,.is-asking,.is-running,.is-paused,.is-error) .ld-foot{opacity:1}
+.library-dial .ld-foot button.is-risky:hover{color:#f0907a}
+.library-dial .ld-foot button:disabled{opacity:.4;pointer-events:none}
+.ld-src-gone{display:flex;align-items:center;justify-content:space-between;gap:14px;margin:6px 12px 14px;font-size:12.5px;line-height:1.5;color:#e8a27a}
+.library-dial .ld-src-gone button{flex:none;height:30px;padding:0 12px;border-radius:999px;font-size:12.5px;color:#e8a27a;box-shadow:inset 0 0 0 1px rgba(232,162,122,.4)}
+.library-dial .ld-src-gone button:hover{background:rgba(232,162,122,.12)}
+.ld-src{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:14px}
+.ld-src-head,.ld-src small{grid-column:1/-1}
+.ld-src p{grid-row:3;grid-column:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ld-src .ld-foot{grid-row:3;grid-column:2;margin-top:6px;flex-wrap:nowrap}
+.ld-src u{grid-row:4;grid-column:1/-1}
+.ld-src.is-asking .ld-foot{grid-row:4;grid-column:1/-1;flex-wrap:wrap}

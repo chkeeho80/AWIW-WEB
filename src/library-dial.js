@@ -3,6 +3,7 @@ import { FAMILY_DESCRIPTIONS } from './model-families.js';
 import { createAssetDelete } from './asset-delete.js';
 import { createAssetMove } from './asset-move.js';
 import { createAssetRecordRemoval } from './asset-record-remove.js';
+import { createFolderPicker } from './folder-picker.js';
 
 // Library › Models as a dial: one base model stands in the middle and the LoRAs of its family turn on an
 // arc above it. Turning the arc (wheel, drag, arrow keys) is the only way of looking around; a LoRA at the
@@ -30,7 +31,9 @@ let remembered = null;
 export function createLibraryDial({ escapeHtml: esc, toast = () => {}, door = {}, openOld = () => {}, openImage = () => {}, openPrompt = () => {}, openLora = () => {}, openSearch = () => {}, onDetailChange = () => {} }) {
   let root = null, stage, ringEl, heroEl, heroText, panel, back, strip, find, vacant, tint, off = null, watch = null;
   let scale = 1, width = 1920, running = 0, settle = 0, drag = null, token = 0, sheet, noteTimer = 0, noteFor = null;
-  const busy = new Map(); let hush = false;
+  const busy = new Map(); let hush = false, shed = null, shedTimer = 0, auxOpen = '', auxQ = '', tray;
+  const picked = new Map(), folderPicker = createFolderPicker({ inApp: true });
+  const pickable = m => canManage(m) && m.availability === 'available';
   async function ask(path, method = 'GET', body) {
     const response = await fetch(path, { method, cache: 'no-store', headers: method === 'GET' ? { Accept: 'application/json' } : { 'Content-Type': 'application/json', 'X-AWIW-Request': '1' }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) }), read = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(read.error?.message || read.error || String(response.status)); return read;
@@ -60,7 +63,7 @@ export function createLibraryDial({ escapeHtml: esc, toast = () => {}, door = {}
     const it = ring.list[i], el = document.createElement('button'); el.type = 'button'; el.dataset.i = i;
     if (ring.kind === 'lora') {
       el.className = `ld-rc${it.availability === 'missing' ? ' is-gone' : ''}`;
-      el.innerHTML = `<span class="ld-rc-img" style="--c:${tone(it)}"><b>${esc(title(it))}</b><img alt=""></span><span class="ld-rc-name">${esc(title(it))}</span>`;
+      el.innerHTML = `<span class="ld-rc-img" style="--c:${tone(it)}"><b>${esc(title(it))}</b><img alt=""><u></u></span><span class="ld-rc-name">${esc(title(it))}</span>`;
       const img = el.querySelector('img'); img.style.cssText = 'position:relative'; picture(img, small(it));
     } else if (ring.kind === 'ghost') { el.className = 'ld-rc is-pic is-ghost'; el.innerHTML = `<span class="ld-rc-img">${i === 2 ? `<b>${L('만들면 여기에 놓여요', 'Pictures you make will stand here')}</b>` : ''}</span>`; el.tabIndex = -1;
     } else { el.className = 'ld-rc is-pic'; el.innerHTML = '<span class="ld-rc-img"><img alt=""></span>'; picture(el.querySelector('img'), `/api/gallery/images/${encodeURIComponent(it.id)}/thumbnail`); }
@@ -81,7 +84,7 @@ export function createLibraryDial({ escapeHtml: esc, toast = () => {}, door = {}
       const near = Math.max(0, 1 - Math.abs(a) / STEP), r = R * (.5 + .5 * e), s = (1 + .2 * near) * (.6 + .4 * e);
       el.style.transform = `translate(${(cx + r * Math.sin(a)).toFixed(1)}px,${(WY - r * Math.cos(a)).toFixed(1)}px) rotate(${a.toFixed(4)}rad) scale(${s.toFixed(3)})`;
       el.style.opacity = (edge * e).toFixed(3); el.style.zIndex = String(20 - Math.abs(i - front));
-      el.classList.toggle('is-front', i === front); el.classList.toggle('is-hit', !!hits?.has(ring.list[i].id));
+      el.classList.toggle('is-front', i === front); el.classList.toggle('is-hit', !!hits?.has(ring.list[i].id)); if (ring.kind === 'lora') el.classList.toggle('is-picked', picked.has(ring.list[i].id));
     }
     for (const [i, el] of ring.nodes) if (!keep.has(i)) { el.remove(); ring.nodes.delete(i); }
     ringEl.classList.toggle('is-finding', !!hits);
@@ -121,6 +124,7 @@ export function createLibraryDial({ escapeHtml: esc, toast = () => {}, door = {}
     $$('.ld-sg').forEach(g => g.classList.toggle('is-on', g.dataset.f === famKey));
     const on = $('.ld-sb.is-on'); if (on) strip.scrollTo({ left: on.offsetLeft - strip.clientWidth / 2 + 27 });
     if (was && !hush) onDetailChange(null);
+    if (root.classList.contains('is-picking')) drawTray();
   }
 
   async function detail(m, fromRect, quiet) {
@@ -180,7 +184,7 @@ export function createLibraryDial({ escapeHtml: esc, toast = () => {}, door = {}
   function noteChanged() { if (!noteFor) return; const mark = $('[data-ld-saved]'); if (mark) mark.textContent = ''; clearTimeout(noteTimer); noteTimer = setTimeout(flushNote, 800); }
 
   // ---- hash and Civitai sync: started here, watched until the model's own record changes ----
-  function working(m, text) { if (text) busy.set(m.id, text); else busy.delete(m.id); if (root && state.detail?.m === m) { const keep = noteFor === m ? noteBody() : null; renderPanel(m); panel.querySelectorAll(':scope > *').forEach(el => { el.style.transitionDelay = '0s'; }); if (keep) { const memo = $('[data-ld-memo]'), strength = $('[data-ld-strength]'); if (memo) memo.value = keep.memo ?? ''; if (strength) strength.value = keep.strength ?? ''; } } }
+  function working(m, text) { if (text) busy.set(m.id, text); else busy.delete(m.id); if (root && isAux(m)) drawAux(); if (root && state.detail?.m === m) { const keep = noteFor === m ? noteBody() : null; renderPanel(m); panel.querySelectorAll(':scope > *').forEach(el => { el.style.transitionDelay = '0s'; }); if (keep) { const memo = $('[data-ld-memo]'), strength = $('[data-ld-strength]'); if (memo) memo.value = keep.memo ?? ''; if (strength) strength.value = keep.strength ?? ''; } } }
   async function refreshOne(m) { const fresh = await ask(`/api/model-assets/${encodeURIComponent(m.id)}`); Object.assign(m, fresh.item || fresh); }
   async function startHash(m) {
     if (busy.has(m.id)) return; const mine = token; working(m, L('해시 계산 중…', 'Working out the hash…'));
@@ -205,7 +209,7 @@ export function createLibraryDial({ escapeHtml: esc, toast = () => {}, door = {}
   // After a move, a delete or a removed record the whole list is read again and the dial stands where it stood.
   async function reload() {
     if (!root) return; const mine = token, at = { fam: state.fam?.key, base: state.base?.id, rot: state.detail ? state.detail.at : Math.round(ring.target), open: state.detail?.m.id };
-    try { const items = await fetchAll(); if (mine !== token || !root) return; build(items, at); } catch { /* The screen keeps what it showed. */ }
+    try { const items = await fetchAll(); if (mine !== token || !root) return; picked.clear(); root.classList.remove('is-picking'); build(items, at); drawTray(); drawAux(); drawShed(); } catch { /* The screen keeps what it showed. */ }
   }
 
   // ---- auxiliary models: not on the dial; a plain list to see whether one is here ----
@@ -213,15 +217,100 @@ export function createLibraryDial({ escapeHtml: esc, toast = () => {}, door = {}
     const words = q.toLowerCase().split(/\s+/).filter(Boolean), groups = new Map();
     for (const m of state.items) if (isAux(m) && words.every(w => `${m.name} ${m.file} ${m.kind}`.toLowerCase().includes(w))) { const k = m.kind || L('그 밖', 'Other'); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(m); }
     const rows = [...groups].sort((a, b) => b[1].length - a[1].length);
-    return rows.length ? rows.map(([k, list]) => `<h4>${esc(k)} <i>${list.length}</i></h4>${list.sort((a, b) => a.name.localeCompare(b.name)).map(m => `<button type="button" class="ld-aux${m.availability === 'missing' ? ' is-gone' : ''}" data-ld-aux="${esc(m.id)}" title="${esc(m.path || m.file || m.name)}"><b>${esc(m.file || m.name)}</b><span>${[m.availability === 'missing' ? L('파일 없음', 'File gone') : '', precision(m), m.sizeBytes ? size(m.sizeBytes) : ''].filter(Boolean).join(' · ')}</span></button>`).join('')}`).join('') : `<p class="ld-none">${L('이 이름의 보조 모델은 없어요', 'No auxiliary model of this name')}</p>`;
+    const row = m => {
+      const gone = m.availability === 'missing', open = auxOpen === m.id, doing = busy.get(m.id);
+      const tools = !canManage(m) ? `<span>${L('앱이 묶어서 관리하는 모델이에요', 'Managed by the app as a package')}</span>` : doing ? `<span class="ld-busy">${esc(doing)}</span>` : (gone ? [['record', L('남은 기록 지우기', 'Remove the leftover record')]] : [['move', L('옮기기', 'Move')], ['delete', L('지우기', 'Delete')], m.hashStatus !== 'ready' && ['hash', L('해시 계산', 'Work out hash')]]).filter(Boolean).map(([act, label]) => `<button type="button" data-ld-act="${act}" data-id="${esc(m.id)}">${label}</button>`).join('<i>·</i>');
+      return `<button type="button" class="ld-aux${gone ? ' is-gone' : ''}${open ? ' is-open' : ''}" data-ld-aux="${esc(m.id)}" aria-expanded="${open}"><b>${esc(m.file || m.name)}</b><span>${[gone ? L('파일 없음', 'File gone') : '', precision(m), m.sizeBytes ? size(m.sizeBytes) : ''].filter(Boolean).join(' · ')}</span></button>${open ? `<div class="ld-aux-more"><small>${esc(m.path || m.file || '')}</small><div class="ld-foot">${tools}</div></div>` : ''}`;
+    };
+    return rows.length ? rows.map(([k, list]) => `<h4>${esc(k)} <i>${list.length}</i></h4>${list.sort((a, b) => a.name.localeCompare(b.name)).map(row).join('')}`).join('') : `<p class="ld-none">${L('이 이름의 보조 모델은 없어요', 'No auxiliary model of this name')}</p>`;
   }
+  const drawAux = () => { const list = sheet.querySelector('[data-ld-aux-list]'); if (list) { const top = list.scrollTop; list.innerHTML = auxList(auxQ); list.scrollTop = top; } };
   function openSheet(q = '') {
-    const n = state.items.filter(isAux).length;
+    closeShed(); auxQ = q; const n = state.items.filter(isAux).length;
     sheet.innerHTML = `<header><div><small>${L('생성에 직접 고르지 않는 파일', 'Files you do not pick for generating')}</small><h3>${L('보조 모델', 'Auxiliary models')} <i>${n}</i></h3></div><button type="button" data-ld-act="sheet-close" aria-label="${L('닫기', 'Close')}"><svg viewBox="0 0 24 24" width="18" height="18"><path d="M6 6l12 12M18 6 6 18"/></svg></button></header>
-      <label class="ld-sheet-find"><input type="search" value="${esc(q)}" placeholder="${L('이름으로 있는지 보기', 'See whether a name is here')}" autocomplete="off" spellcheck="false" data-ld-aux-find></label><div class="ld-sheet-list">${auxList(q)}</div>`;
+      <label class="ld-sheet-find"><input type="search" value="${esc(q)}" placeholder="${L('이름으로 있는지 보기', 'See whether a name is here')}" autocomplete="off" spellcheck="false" data-ld-aux-find></label><div class="ld-sheet-list" data-ld-aux-list>${auxList(q)}</div>`;
     sheet.classList.add('is-on');
   }
-  const closeSheet = () => sheet.classList.remove('is-on');
+
+  // ---- folders: which folders the models are read from ----
+  function shedState(source) {
+    const p = source.progress;
+    if (source.userPaused || p?.status === 'paused') return { kind: 'paused', text: L('읽기를 멈춰 뒀어요', 'Reading is paused') };
+    if (['running', 'queued'].includes(p?.status) || source.status === 'scanning') return { kind: 'running', text: p?.total ? L(`읽는 중 · ${p.indexed || 0} / ${p.total}`, `Reading · ${p.indexed || 0} / ${p.total}`) : L('파일 찾는 중…', 'Finding files…'), ratio: p?.total ? clamp((p.indexed || 0) / p.total, 0, 1) : 0 };
+    if (source.error || source.status === 'error') return { kind: 'error', text: source.error || L('읽지 못했어요', 'Could not be read') };
+    if (source.watchError) return { kind: 'error', text: L('새 파일을 지켜보지 못하고 있어요', 'Not watching for new files') };
+    return { kind: 'ok', text: source.watching ? L('새 파일이 생기면 알아서 올라와요', 'New files come up on their own') : L('직접 다시 읽어야 새 파일이 올라와요', 'Read again by hand for new files') };
+  }
+  function drawShed() {
+    if (!shed?.shown) return; const list = sheet.querySelector('[data-ld-shed-list]'); if (!list) return; const top = list.scrollTop;
+    const gone = state.items.filter(m => m.availability === 'missing' && canManage(m)), add = sheet.querySelector('[data-ld-act=folder-add]'); if (add) add.disabled = !!shed.adding;
+    list.innerHTML = !shed.sources ? `<p class="ld-none">${shed.error ? esc(shed.error) : L('폴더를 읽는 중…', 'Reading folders…')}</p>`
+      : (gone.length ? `<div class="ld-src-gone"><span>${L(`파일이 없어진 모델 ${gone.length}개의 기록이 남아 있어요.`, `Records remain for ${gone.length} models whose files are gone.`)}</span><button type="button" data-ld-act="gone-records">${L('기록 지우기…', 'Remove records…')}</button></div>` : '')
+      + (shed.sources.map(source => {
+        const st = shedState(source), doing = shed.busy.has(source.id), asking = shed.asking === source.id, n = source.totalCount ?? source.modelCount ?? 0;
+        const tool = (name, label, risky) => `<button type="button" data-ld-shed-do="${name}" data-id="${esc(source.id)}"${doing ? ' disabled' : ''}${risky ? ' class="is-risky"' : ''}>${label}</button>`;
+        return `<article class="ld-src is-${st.kind}${asking ? ' is-asking' : ''}"><div class="ld-src-head"><b>${esc(source.name)}</b><em>${n.toLocaleString()}${L('개', '')}</em></div><small title="${esc(source.path)}">${esc(source.path)}</small><p>${esc(st.text)}</p>${st.kind === 'running' ? `<u><s style="width:${(st.ratio * 100).toFixed(1)}%"></s></u>` : ''}
+          <div class="ld-foot">${asking ? `<span>${L('등록을 풀까요? 다이얼에서만 사라지고 파일은 그대로 있어요.', 'Unregister? It only leaves the dial; the files stay.')}</span>${tool('remove-yes', L('등록 풀기', 'Unregister'), true)}<i>·</i>${tool('remove-no', L('그만두기', 'Keep'))}`
+            : `${st.kind === 'running' ? tool('pause', L('멈추기', 'Pause')) : st.kind === 'paused' ? tool('resume', L('이어서 읽기', 'Resume')) : tool('scan', L('다시 읽기', 'Read again'))}${st.kind === 'running' ? '' : '<i>·</i>' + tool('remove', L('등록 풀기…', 'Unregister…'), true)}`}</div></article>`;
+      }).join('') || `<p class="ld-none">${L('아직 등록한 폴더가 없어요. 모델이 든 폴더를 추가하면 다이얼에 놓여요.', 'No folders yet. Add a folder of models and they stand on the dial.')}</p>`);
+    list.scrollTop = top;
+  }
+  async function readShed() {
+    if (!shed) return; clearTimeout(shedTimer); const mine = shed;
+    try {
+      const read = await ask('/api/model-sources'); if (shed !== mine || !root) return;
+      mine.sources = (read.items || []).slice().sort((a, b) => (b.totalCount || 0) - (a.totalCount || 0) || a.name.localeCompare(b.name)); mine.error = '';
+      const running = mine.sources.some(source => shedState(source).kind === 'running'), mark = mine.sources.map(source => source.id + ':' + (source.totalCount || 0)).join('|');
+      // What the folders hold changed and nothing is being read any more: the dial is laid out again.
+      if (mine.mark !== undefined && mark !== mine.mark) mine.stale = true; mine.mark = mark;
+      if (mine.stale && !running) { mine.stale = false; await reload(); if (shed !== mine || !root) return; }
+      if (!mine.shown && !running) { shed = null; return; }
+      drawShed(); shedTimer = setTimeout(readShed, running ? 1200 : 6000);
+    } catch (error) { if (shed !== mine) return; mine.error = error.message; drawShed(); shedTimer = setTimeout(readShed, 6000); }
+  }
+  function openShed() {
+    auxOpen = ''; shed = Object.assign(shed || { busy: new Set(), asking: '' }, { shown: true });
+    sheet.innerHTML = `<header><div><small>${L('여기 등록한 폴더의 모델이 다이얼에 놓여요 · 파일은 건드리지 않아요', 'Models in these folders stand on the dial · the files are never touched')}</small><h3>${L('모델이 든 폴더', 'Folders of models')}</h3></div><button type="button" data-ld-act="sheet-close" aria-label="${L('닫기', 'Close')}"><svg viewBox="0 0 24 24" width="18" height="18"><path d="M6 6l12 12M18 6 6 18"/></svg></button></header>
+      <div class="ld-sheet-bar"><button type="button" class="ld-add" data-ld-act="folder-add"><svg viewBox="0 0 24 24" width="16" height="16"><path d="M12 5v14M5 12h14"/></svg>${L('폴더 추가', 'Add a folder')}</button><button type="button" data-ld-act="old-all">${L('분류 고치기 · 예전 화면', 'Fix a classification · earlier screen')}</button></div><div class="ld-sheet-list" data-ld-shed-list></div>`;
+    sheet.classList.add('is-on'); drawShed(); readShed();
+  }
+  function closeShed() { if (shed) { shed.shown = false; shed.asking = ''; } }
+  async function addFolder() {
+    if (!shed || shed.adding) return; shed.adding = true; drawShed();
+    try {
+      const chosen = await folderPicker.choose({ title: L('모델이 든 폴더 고르기', 'Choose a folder of models') }), path = typeof chosen === 'string' ? chosen : chosen?.path;
+      if (path) { const read = await ask('/api/model-sources/batch', 'POST', { paths: [path] }), item = read.items?.[0]; if (item?.status === 'error') throw new Error(item.error?.message || item.error || L('폴더를 등록하지 못했어요', 'The folder could not be registered')); shed.stale = true; toast(L('폴더를 등록했어요 · 모델을 읽는 중이에요', 'Folder registered · reading its models'), { kind: 'success' }); }
+    } catch (error) { toast(error.message, { kind: 'error' }); }
+    if (shed) { shed.adding = false; readShed(); }
+  }
+  async function shedDo(name, id) {
+    if (!shed?.sources?.some(item => item.id === id)) return;
+    if (name === 'remove') { shed.asking = id; drawShed(); return; }
+    if (name === 'remove-no') { shed.asking = ''; drawShed(); return; }
+    shed.busy.add(id); drawShed();
+    try {
+      if (name === 'remove-yes') { await ask('/api/model-sources/' + encodeURIComponent(id), 'DELETE', {}); shed.asking = ''; shed.stale = true; }
+      else await ask(`/api/model-sources/${encodeURIComponent(id)}/${name}`, 'POST', {});
+    } catch (error) { toast(error.message, { kind: 'error' }); }
+    if (shed) { shed.busy.delete(id); readShed(); }
+  }
+
+  // ---- picking several: any LoRA on the arc, across families, then move or delete them together ----
+  function drawTray() {
+    const on = root.classList.contains('is-picking'), n = picked.size, here = (state.fam?.loras || []).filter(pickable), all = here.length > 0 && here.every(m => picked.has(m.id));
+    tray.classList.toggle('is-on', on);
+    if (on) tray.innerHTML = `<b>${n ? L(`${n}개 골랐어요`, `${n} picked`) : L('고를 로라를 누르세요', 'Click the LoRAs to pick')}</b><button type="button" data-ld-act="pick-all">${all ? L('이 계열 풀기', 'Unpick this family') : L(`이 계열 ${here.length}개 전부`, `All ${here.length} of this family`)}</button><i></i><button type="button" data-ld-act="pick-move"${n ? '' : ' disabled'}>${L('옮기기', 'Move')}</button><button type="button" data-ld-act="pick-delete" class="is-risky"${n ? '' : ' disabled'}>${L('지우기', 'Delete')}</button><i></i><button type="button" data-ld-act="pick-end">${L('그만두기', 'Done')}</button>`;
+    $('[data-ld-act=pick]').classList.toggle('is-on', on); kick();
+  }
+  function picking(on) { if (on && state.detail) leave(); if (!on) picked.clear(); root.classList.toggle('is-picking', on); drawTray(); }
+  function togglePick(m) {
+    if (!pickable(m)) return toast(L('파일이 없거나 앱이 관리하는 모델은 고를 수 없어요', 'A model with no file, or one the app manages, cannot be picked'));
+    if (picked.has(m.id)) picked.delete(m.id); else picked.set(m.id, m);
+    if (!root.classList.contains('is-picking')) root.classList.add('is-picking'); drawTray();
+  }
+  const pickedAssets = () => [...picked.values()].map(m => ({ ...m, kind: 'model' }));
+
+  const closeSheet = () => { sheet.classList.remove('is-on'); closeShed(); auxOpen = ''; };
 
   function leave() { const d = state.detail; if (d) browse(state.fam.key, state.base, null, d.at); }
 
@@ -264,6 +353,7 @@ export function createLibraryDial({ escapeHtml: esc, toast = () => {}, door = {}
     ringEl.addEventListener('pointerup', e => {
       const d = drag; drag = null; if (!d) return; if (d.moved) return turn(Math.round(ring.target));
       const el = document.elementFromPoint(e.clientX, e.clientY)?.closest('.ld-rc'); if (!el) return; const i = Number(el.dataset.i);
+      if (ring.kind === 'lora' && (root.classList.contains('is-picking') || e.ctrlKey || e.metaKey)) return togglePick(ring.list[i]);
       if (i !== Math.round(ring.target)) return turn(i);
       if (ring.kind === 'lora') detail(ring.list[i], local(el.querySelector('.ld-rc-img').getBoundingClientRect())); else if (ring.kind === 'pic') openImage(ring.list[i].id);
     }, o);
@@ -274,8 +364,17 @@ export function createLibraryDial({ escapeHtml: esc, toast = () => {}, door = {}
       const sb = t.closest('.ld-sb'); if (sb) return browse(sb.dataset.f, state.byId.get(sb.dataset.id), local(sb.getBoundingClientRect()));
       const bar = t.closest('.ld-scrub-bar'); if (bar) { const r = bar.getBoundingClientRect(); return turn(Math.round((e.clientX - r.left) / r.width * (ring.list.length - 1))); }
       const word = t.closest('[data-ld-word]'); if (word) { navigator.clipboard?.writeText(word.dataset.ldWord).then(() => toast(L('복사했어요', 'Copied')), () => {}); return; }
-      const act = t.closest('[data-ld-act]')?.dataset.ldAct, m = state.detail?.m;
-      const auxRow = t.closest('[data-ld-aux]'); if (auxRow) return openOld(auxRow.dataset.ldAux);
+      const actEl = t.closest('[data-ld-act]'), act = actEl?.dataset.ldAct, m = state.byId.get(actEl?.dataset.id) || state.detail?.m;
+      const auxRow = t.closest('[data-ld-aux]'); if (auxRow) { auxOpen = auxOpen === auxRow.dataset.ldAux ? '' : auxRow.dataset.ldAux; return drawAux(); }
+      const shedTool = t.closest('[data-ld-shed-do]'); if (shedTool) return void shedDo(shedTool.dataset.ldShedDo, shedTool.dataset.id);
+      if (act === 'folders') return openShed();
+      if (act === 'folder-add') return void addFolder();
+      if (act === 'gone-records') return recordRemoval.open(state.items.filter(x => x.availability === 'missing' && canManage(x)).map(x => ({ id: x.id, file: x.file, name: x.name, path: x.path || '', availability: 'missing' })));
+      if (act === 'pick') return picking(!root.classList.contains('is-picking'));
+      if (act === 'pick-end') return picking(false);
+      if (act === 'pick-all') { const here = (state.fam?.loras || []).filter(pickable), all = here.every(x => picked.has(x.id)); for (const x of here) if (all) picked.delete(x.id); else picked.set(x.id, x); return drawTray(); }
+      if (act === 'pick-move' && picked.size) return assetMove.open(pickedAssets());
+      if (act === 'pick-delete' && picked.size) return assetDelete.open(pickedAssets());
       if (act === 'sheet') return openSheet();
       if (act === 'aux-found') return openSheet(find.value.trim());
       if (act === 'sheet-close') return closeSheet();
@@ -293,12 +392,13 @@ export function createLibraryDial({ escapeHtml: esc, toast = () => {}, door = {}
     find.addEventListener('input', () => { state.q = find.value.trim().toLowerCase(); search(); }, o);
     root.addEventListener('input', e => {
       if (e.target.matches('[data-ld-memo],[data-ld-strength]')) noteChanged();
-      else if (e.target.matches('[data-ld-aux-find]')) sheet.querySelector('.ld-sheet-list').innerHTML = auxList(e.target.value);
+      else if (e.target.matches('[data-ld-aux-find]')) { auxQ = e.target.value; drawAux(); }
     }, o);
     root.addEventListener('focusout', e => { if (e.target.matches('[data-ld-memo],[data-ld-strength]')) flushNote(); }, o);
     window.addEventListener('keydown', e => {
       if (!root || e.defaultPrevented) return;
       if (e.key === 'Escape' && sheet.classList.contains('is-on')) { closeSheet(); e.preventDefault(); return; }
+      if (e.key === 'Escape' && root.classList.contains('is-picking')) { picking(false); e.preventDefault(); return; }
       if (e.key === 'Escape' && e.target instanceof HTMLElement && e.target.matches('[data-ld-memo],[data-ld-strength]')) { e.target.blur(); e.preventDefault(); return; }
       if (e.key === 'Escape') { if (state.detail) { leave(); e.preventDefault(); } else if (find.value) { find.value = ''; state.q = ''; search(); e.preventDefault(); } return; }
       if (e.key === 'Enter' && state.hits.length && document.activeElement === find) { go(state.hit + (e.shiftKey ? -1 : 1)); e.preventDefault(); return; }
@@ -343,17 +443,17 @@ export function createLibraryDial({ escapeHtml: esc, toast = () => {}, door = {}
       <div class="ld-ring"></div><div class="ld-hero"></div><div class="ld-hero-text"></div>
       <button type="button" class="ld-back"></button><aside class="ld-panel"></aside>
       <header class="ld-top"><label class="ld-find"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input type="search" placeholder="${L('있는지 찾아보기 — 이름, 트리거 단어', 'Is it here? — name, trigger word')}" autocomplete="off" spellcheck="false" aria-label="${L('모델 찾기', 'Find a model')}"><span class="ld-find-n" data-ld-found></span></label></header>
-      <div class="ld-side"><button type="button" data-ld-act="sheet">${L('보조 모델', 'Auxiliary models')} <i data-ld-aux-n></i></button><button type="button" data-ld-act="old-all">${L('폴더 관리 · 예전 화면', 'Folders · earlier screen')}</button></div>
+      <div class="ld-side"><button type="button" data-ld-act="pick">${L('고르기', 'Pick')}</button><button type="button" data-ld-act="sheet">${L('보조 모델', 'Auxiliary models')} <i data-ld-aux-n></i></button><button type="button" data-ld-act="folders">${L('폴더 관리', 'Folders')}</button></div><div class="ld-tray"></div>
       <div class="ld-scrub"><span data-ld-what></span><div class="ld-scrub-bar"><i data-ld-dot></i></div><span class="ld-scrub-n" data-ld-count></span></div>
       <nav class="ld-strip" aria-label="${L('베이스 모델', 'Base models')}"></nav><div class="ld-vacant"></div><aside class="ld-sheet" aria-label="${L('보조 모델', 'Auxiliary models')}"></aside></div>`;
-    stage = $('.ld-stage'); ringEl = $('.ld-ring'); heroEl = $('.ld-hero'); heroText = $('.ld-hero-text'); panel = $('.ld-panel'); back = $('.ld-back'); strip = $('.ld-strip'); find = $('.ld-find input'); vacant = $('.ld-vacant'); tint = $('.ld-tint'); sheet = $('.ld-sheet');
+    stage = $('.ld-stage'); ringEl = $('.ld-ring'); heroEl = $('.ld-hero'); heroText = $('.ld-hero-text'); panel = $('.ld-panel'); back = $('.ld-back'); strip = $('.ld-strip'); find = $('.ld-find input'); vacant = $('.ld-vacant'); tint = $('.ld-tint'); sheet = $('.ld-sheet'); tray = $('.ld-tray');
     bind(); fit();
     door.open = id => { if (state.items.length) openById(id); else door.want = id; };
     door.close = () => { if (state.detail) leave(); };
     load(mine).catch(() => { if (mine === token && root) { const p = $('.ld-loading'); if (p) p.textContent = L('모델을 불러오지 못했어요', 'Could not bring your models'); } });
   }
   function unmount() {
-    if (!root) return; flushNote(); assetDelete.close(); assetMove.close(); recordRemoval.close(); busy.clear(); noteFor = null;
+    if (!root) return; flushNote(); assetDelete.close(); assetMove.close(); recordRemoval.close(); busy.clear(); noteFor = null; clearTimeout(shedTimer); shed = null; picked.clear(); auxOpen = '';
     if (state.fam) remembered = { fam: state.fam.key, base: state.base?.id || '', rot: state.detail ? state.detail.at : Math.round(ring.target) };
     ++token; off?.abort(); watch?.disconnect(); cancelAnimationFrame(running); running = 0; clearTimeout(settle); drag = null;
     door.open = null; door.close = null; ring.nodes.clear(); Object.assign(state, { items: [], byId: new Map(), fams: new Map(), fam: null, base: null, detail: null, hits: [], hit: 0, q: '' });
