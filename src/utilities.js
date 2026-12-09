@@ -9,6 +9,7 @@ import { resetPanelSizes } from './panel-size-preferences.js';
 export function createUtilities({escapeHtml,toast=()=>{},navigate=()=>{},componentPreferences,appUpdates}={}) {
   const esc=escapeHtml, tr=(en,ko)=>getLocale()==='ko'?ko:en;
   const serverControls=createServerControls({escapeHtml});
+  let localAi=null;
   const componentSettings=createComponentSettings({preferences:componentPreferences,tr,escapeHtml:esc,navigate});
   let root=null,stopScaleUpdates=()=>{},settingsController=null,stopGeneralPreview=()=>{};
   function scaleControls(){
@@ -44,6 +45,7 @@ export function createUtilities({escapeHtml,toast=()=>{},navigate=()=>{},compone
         <div class="settings-preference-row settings-panel-sizes"><span><strong>${tr('Panel sizes','패널 크기')}</strong><small>${tr('Restore workspace panels to their default widths.','작업 화면에서 조절한 패널 너비를 기본값으로 되돌려요.')}</small><small data-u-panel-sizes-status role="status"></small></span><button type="button" class="button" data-u-action="reset-panel-sizes">${tr('Reset to defaults','기본 크기로 되돌리기')}</button></div>
         <div class="settings-preference-row"><span><strong>${tr('Reduce motion','움직임 줄이기')}</strong><small>${tr('Reduce transitions and progress animations.','화면 전환과 진행 표시 애니메이션을 줄여요.')}</small></span><div class="settings-segment" role="group" aria-label="${tr('Reduce motion','움직임 줄이기')}"><button type="button" data-general-motion="false" aria-pressed="${!document.body.classList.contains('reduce-motion')}">${tr('Standard','기본')}</button><button type="button" data-general-motion="true" aria-pressed="${document.body.classList.contains('reduce-motion')}">${tr('Reduced','항상 줄이기')}</button></div><input id="reduce-motion" type="checkbox" hidden aria-hidden="true" tabindex="-1" ${document.body.classList.contains('reduce-motion')?'checked':''}></div>
       </section>
+      <section class="settings-card settings-local-ai"><div class="settings-preference-row"><span><strong>${tr('AI on this PC','이 PC의 AI')}</strong><small>${tr('Choose and prepare the models that read pictures for a remix and write for video and music.','리믹스에서 그림을 읽고 영상·음악 글을 쓰는 모델을 고르고 준비해요.')}</small></span><button type="button" class="button" data-u-action="local-ai">${tr('Open AI settings','AI 설정 열기')}</button></div></section>
       ${componentPreferences?`<section class="settings-card" data-u-component-settings>${componentSettings.render()}</section>`:''}
       <div class="settings-card settings-server-card" data-u-server-controls>${serverControls.render()}</div>
     </div>
@@ -61,6 +63,8 @@ export function createUtilities({escapeHtml,toast=()=>{},navigate=()=>{},compone
       root.onclick=event=>{
         const language=event.target.closest('[data-general-language]');if(language){const select=root.querySelector('#language-select');select.value=language.dataset.generalLanguage;select.dispatchEvent(new Event('change',{bubbles:true}));return;}
         const motion=event.target.closest('[data-general-motion]');if(motion){const input=root.querySelector('#reduce-motion');input.checked=motion.dataset.generalMotion==='true';input.dispatchEvent(new Event('change',{bubbles:true}));paintGeneralPreview();return;}
+        // The models on this PC used to be reachable only from the Prompt screen, which is gone.
+        if(event.target.closest('[data-u-action="local-ai"]')){void import('./composer-ai-setup.js').then(module=>{if(!root)return;localAi?.close({notify:false,restoreFocus:false});localAi=module.createComposerAiSetup({toast});localAi.open();}).catch(error=>toast(error.message,{kind:'error'}));return;}
         if(!event.target.closest('[data-u-action="reset-panel-sizes"]'))return;
         const {persisted}=resetPanelSizes();
         const status=root.querySelector('[data-u-panel-sizes-status]');
@@ -83,6 +87,6 @@ export function createUtilities({escapeHtml,toast=()=>{},navigate=()=>{},compone
       }
       componentSettings.mount(root.querySelector('[data-u-component-settings]'));serverControls.mount(root.querySelector('[data-u-server-controls]'));
   }
-  function unmount() {settingsController?.abort();settingsController=null;stopGeneralPreview();stopGeneralPreview=()=>{};stopScaleUpdates();stopScaleUpdates=()=>{};componentSettings.unmount();serverControls.unmount();if(root){root.onclick=null;root.onchange=null;}root=null;}
+  function unmount() {localAi?.close({notify:false,restoreFocus:false});localAi=null;settingsController?.abort();settingsController=null;stopGeneralPreview();stopGeneralPreview=()=>{};stopScaleUpdates();stopScaleUpdates=()=>{};componentSettings.unmount();serverControls.unmount();if(root){root.onclick=null;root.onchange=null;}root=null;}
   return {render,mount,unmount};
 }

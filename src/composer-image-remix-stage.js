@@ -143,6 +143,8 @@ export function createImageRemixStage({ fetcher = (...args) => fetch(...args), e
   const pickName = item => ko() ? item.nameKo || item.name : item.name;
   function readView() {
     // The picture could not be read (the local reader sometimes returns an unusable answer): say so and offer to read again.
+    // The AI on this PC is missing: that is the whole reason, so it is the title, and preparing it is the one button.
+    if (!session.reading && !session.analysis && session.needsAi && openSetup) return `<div class="cir-read"><h2>${esc(tr('needAiTitle'))}</h2><p class="cir-help">${esc(session.error)} ${esc(tr('needAiHelp'))}</p><div class="cir-toward"><button type="button" class="cir-go" data-cir-act="setup">${esc(tr('prepareAi'))}</button></div></div>`;
     if (!session.reading && !session.analysis) return `<div class="cir-read"><h2>${esc(tr('unreadTitle'))}</h2><p class="cir-help">${esc(tr('unreadHelp'))}</p><div class="cir-toward"><button type="button" class="cir-go" data-cir-act="retry">${esc(tr('readAgain'))}</button></div></div>`;
     const traits = session.analysis?.traits || {}, some = CATEGORIES.some(category => session.choices[category] === 'change');
     return `<div class="cir-read"><h2>${esc(tr(session.reading ? 'readingTitle' : 'readTitle'))}</h2><p class="cir-help">${esc(tr(session.reading ? 'readingHelp' : 'readHelp'))}</p>
@@ -169,7 +171,7 @@ export function createImageRemixStage({ fetcher = (...args) => fetch(...args), e
     const who = session.brain === 'paid' ? tr('whoPaid', { name: session.brainName || 'AI' }) : tr('whoLocal');
     return `<div class="cir-pic"><img src="${esc(session.url)}" alt=""><i class="cir-scan" aria-hidden="true"></i></div>
       <p class="cir-under"><i aria-hidden="true"></i><span>${esc(who)}</span>${session.paid && !session.working ? `<button type="button" data-cir-act="seat">${esc(tr(session.brain === 'paid' ? 'toLocal' : 'toPaid', { name: session.brainName || 'AI' }))}</button>` : ''}<button type="button" data-cir-act="close">${esc(tr('back'))}</button></p>
-      ${session.error ? `<p class="cir-error" role="alert">${esc(session.error)}${session.needsAi && openSetup ? ` <button type="button" data-cir-act="setup">${esc(tr('prepareAi'))}</button>` : ''}</p>` : ''}${session.step === 'ways' && session.round ? waysView() : readView()}`;
+      ${session.error && !(session.needsAi && openSetup && !session.analysis) ? `<p class="cir-error" role="alert">${esc(session.error)}${session.needsAi && openSetup ? ` <button type="button" data-cir-act="setup">${esc(tr('prepareAi'))}</button>` : ''}</p>` : ''}${session.step === 'ways' && session.round ? waysView() : readView()}`;
   }
   function paint() {
     const root = workspace(); if (!root) return;
