@@ -143,6 +143,24 @@
 .lr-models{display:flex;flex-direction:column;align-items:flex-start;gap:5px}
 .lr-models span,.library-reel .lr-models button{max-width:100%;font-size:13.5px;color:#cfcdc5;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;transition:color .2s}
 .library-reel .lr-models button:hover{color:#d8f36a}
+/* The details can be longer than the window: they scroll, and fade at the bottom to show there is more. */
+.lr-big-side{padding-bottom:34px;-webkit-mask-image:linear-gradient(#000 calc(100% - 34px),transparent);mask-image:linear-gradient(#000 calc(100% - 34px),transparent)}
+.lr-words{display:flex;flex-wrap:wrap;gap:6px 18px}
+.library-reel .lr-words button,.lr-words a{font-size:13.5px;color:#cfcdc5;text-decoration:none;transition:color .2s}
+.library-reel .lr-words button:hover,.lr-words a:hover,.library-reel .lr-words button.is-now{color:#d8f36a}
+.library-reel .lr-words button:disabled{opacity:.4;pointer-events:none}
+.lr-tags{display:flex;flex-wrap:wrap;gap:4px 14px;margin:0 0 6px;font-size:13.5px;color:#cfcdc5}
+.lr-tags span::before{content:"#";color:#77756e}
+.lr-notes{margin:0;font-size:13.5px;line-height:1.65;color:#cfcdc5;white-space:pre-wrap}
+.lr-path{margin:0 0 8px;font-size:12.5px;line-height:1.55;color:#8c8a82;overflow-wrap:anywhere}
+.lr-note-form{display:flex;flex-direction:column;gap:8px}
+.library-reel .lr-note-form input,.library-reel .lr-note-form textarea{width:100%;box-sizing:border-box;border:0!important;border-radius:10px!important;background:rgba(255,255,255,.08)!important;box-shadow:none!important;outline:0!important;font:inherit;font-size:13.5px;color:#f3f2ee;text-shadow:none}
+.library-reel .lr-note-form input{height:40px!important;padding:0 14px!important}
+.library-reel .lr-note-form textarea{min-height:84px;padding:10px 14px!important;line-height:1.6;resize:vertical}
+.library-reel .lr-note-form input:focus,.library-reel .lr-note-form textarea:focus{background:rgba(255,255,255,.12)!important}
+.lr-note-form div{display:flex;gap:18px}
+.library-reel .lr-note-form div button{font-size:13px;color:#a8a69e}
+.library-reel .lr-note-form div .lr-link{color:#d8f36a}
 .lr-big-side footer{display:flex;gap:20px}
 .library-reel .lr-big-side footer button{font-size:12.5px;color:#8c8a82;transition:color .2s}
 .library-reel .lr-big-side footer button:hover{color:#fff}

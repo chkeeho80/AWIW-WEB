@@ -117,7 +117,7 @@ const libraryTable = createLazyWorkspace({...lazyWorkspaceOptions,
 // Library › Videos as film strips (library-reel.js). The three-column screen stays for what the strips do not do yet; it is opened from them.
 let videosOld=false;const reelDoor={want:'',open:null,close:null};
 const libraryReel = createLazyWorkspace({...lazyWorkspaceOptions,
-  load:()=>import('./library-reel.js'),create:module=>module.createLibraryReel({escapeHtml,toast,door:reelDoor,openOld:()=>{videosOld=true;renderRoute();},openEdit:data=>videoEditor.openAsset(data),openMotion:data=>motionComposer.openAsset(data),sendVideo:data=>videoComposer.receiveVideo(data),openSettings:data=>videoComposer.openSettings(data),openModel:id=>showModel(id,{fromDetail:true}),openPrompt:promptToImage,onDetailChange:assetNavigation.changed}),styles:['/src/library-reel.css']});
+  load:()=>import('./library-reel.js'),create:module=>module.createLibraryReel({escapeHtml,toast,door:reelDoor,openOld:()=>{videosOld=true;renderRoute();},openEdit:data=>videoEditor.openAsset(data),openMotion:data=>motionComposer.openAsset(data),sendVideo:data=>videoComposer.receiveVideo(data),openSettings:data=>videoComposer.openSettings(data),openWorkflow:data=>comfy.openWorkflow(data),openMusicVideoWork:id=>musicVideoComposer.openWork(id),openModel:id=>showModel(id,{fromDetail:true}),openPrompt:promptToImage,onDetailChange:assetNavigation.changed}),styles:['/src/library-reel.css']});
 // Library › Models as a dial (library-dial.js).
 const dialDoor={want:'',aux:false,open:null,close:null};
 const libraryDial = createLazyWorkspace({...lazyWorkspaceOptions,

@@ -81,7 +81,7 @@
     },
     {
       "path": "src/app.js",
-      "sha256": "9316cbe82ee23f18765366027f1b1115739b7419c04393487559b0f6ed4e5224"
+      "sha256": "597fcc02fb85e788251b9e3a783324d9656b55e4b5146418cf693e0dfb526fda"
     },
     {
       "path": "src/asset-activity.js",
@@ -1125,7 +1125,7 @@
     },
     {
       "path": "src/library-reel.js",
-      "sha256": "c83c2735d288e4de0553a5328cf9ab2c59a49d531015dc44576428ef525b96c3"
+      "sha256": "b8a82f21b7c78bace96f28c706b489989c7dacd7c71048351ade43344a3d0bfb"
     },
     {
       "path": "src/library-table.js",
@@ -1939,8 +1939,8 @@
   "outputs": [
     {
       "path": "public/app/app.js",
-      "size": 631677,
-      "sha256": "9a88af0f19d93cb93ffc9c605d8ba9173ef58ccc4c5a077f9fc716d882886186"
+      "size": 631749,
+      "sha256": "3c34c80f34060da33b336497986ebac09f7640e4155cbc6d9fee078d30f66469"
     },
     {
       "path": "public/app/chunks/activity-DZMXOWGE.js",
@@ -2433,9 +2433,9 @@
       "sha256": "dee4788bb8ee8c137e19879d07a32b718e2dcc2a60da9874981579d9aca46a0e"
     },
     {
-      "path": "public/app/chunks/library-reel-ZVCRBGYK.js",
-      "size": 48498,
-      "sha256": "cfbeba005ee3a836bc11da9fec9d98404f350ae35fdca03a62c6b83a106cfa49"
+      "path": "public/app/chunks/library-reel-3LDIUCXN.js",
+      "size": 52840,
+      "sha256": "7ec756ef5fa4614fa9ce17e0750019df0f4e33424a1ec113c5f6664c2c8e2a91"
     },
     {
       "path": "public/app/chunks/library-table-CIE3DNT4.js",
@@ -2792,7 +2792,7 @@
     "/src/lazy-workspace.js": "/public/app/chunks/lazy-workspace-37RGUXPB.js",
     "/src/library-canvas.js": "/public/app/chunks/library-canvas-D7RWV2JU.js",
     "/src/library-dial.js": "/public/app/chunks/library-dial-SHLJZDHZ.js",
-    "/src/library-reel.js": "/public/app/chunks/library-reel-ZVCRBGYK.js",
+    "/src/library-reel.js": "/public/app/chunks/library-reel-3LDIUCXN.js",
     "/src/library-table.js": "/public/app/chunks/library-table-CIE3DNT4.js",
     "/src/panorama-photo-view.js": "/public/app/chunks/panorama-photo-view-VG7GPWAY.js",
     "/src/prompt-library.js": "/public/app/chunks/prompt-library-E6IEU5RE.js",
