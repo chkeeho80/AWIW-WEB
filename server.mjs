@@ -29,6 +29,7 @@ import { createLibrary } from './backend/library.mjs';
 import { createModelQueries } from './backend/model-queries.mjs';
 import { createModelAssetCatalog } from './backend/model-asset-catalog.mjs';
 import { createModelRoleOverrides } from './backend/model-role-overrides.mjs';
+import { createModelNotes } from './backend/model-notes.mjs';
 import { browseDirectories } from './backend/directories.mjs';
 import { discoverAssetFolders, inspectAssetFolder } from './backend/asset-folder-discovery.mjs';
 import { createOnboarding } from './backend/onboarding.mjs';
@@ -202,7 +203,7 @@ async function serveHandle(request,response,file){
 // Close consumers before the services they use. Activity remains available
 // while final job states are persisted; its polling stops before workers close.
 const appCloseOrder = ['httpStop','folderPicker','requestProducersStop','influencerRunLeases','appUpdates','remoteAiConnections','aiConnections','mcpOperations','httpDrain','influencerChat','influencerWorkspace','influencerAuthoring','influencerAssembly','influencerProduction','directorChat','directorWorkspace','synavique','mcpAudit','activityObserver','settings','youtubeActionCards','youtubeUploadCards','youtubeApprovalProbe','youtubeAnalytics','youtube',
-  'environmentMigration','modelAssetCatalog','modelRoleOverrides','hashEnrichment','components','characterPermanentDelete','assetDeletions','assetMoves','assetProvenance','characterPacks','characterMcp','characterCutout','characterFaceSimilarity','assetMediaAnalysis','mcpComposers','mcpImageEditSave','mcpAssets',
+  'environmentMigration','modelAssetCatalog','modelRoleOverrides','modelNotes','hashEnrichment','components','characterPermanentDelete','assetDeletions','assetMoves','assetProvenance','characterPacks','characterMcp','characterCutout','characterFaceSimilarity','assetMediaAnalysis','mcpComposers','mcpImageEditSave','mcpAssets',
   'modelHub','studio','updates','curateImagePreview','curate','modelActions','imagePostprocessingHdr','imagePostprocessing','editVideo','imageEditPromptAssist','imageEditGuidance','imageRemix','blenderHouses','directorCanvas','film','musicVideo','director','videoIdeas','voice','comfy','executionEnvironments','gallery','civitai',
   'radioAi','musicAi','promptAi','prompts','characterStudio','composerWorks','library','activity'];
 
@@ -795,6 +796,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
   });
   const modelQueries=createModelQueries({library,civitai,hashEnrichment,assetProvenance});
   const modelRoleOverrides=await start('modelRoleOverrides',createModelRoleOverrides,{dataDir:resolve(dataDir)});
+  const modelNotes=await start('modelNotes',createModelNotes,{dataDir:resolve(dataDir)});
   const modelAssetCatalog=await start('modelAssetCatalog',createModelAssetCatalog,{library,modelQueries,roleOverrides:modelRoleOverrides,getVoicePackages:()=>voiceModelAssets.list(),getLocalAiPackages:()=>promptAi.runtime.assetInventory?.()||{items:[],sources:[]}});
   const server=createServer((request,response)=>httpLifecycle.track(request,response,async signal=>{
     // Presentation preference travels beside canonical API payloads so MCP
@@ -1016,6 +1018,12 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
           if(method!=='GET')throw failure(405,'Method not allowed');
           const query=Object.fromEntries(['q','group','sourceId','folder','status','base','family','metadata','sort','scope','componentKind','purpose','view','excludeOther','offset','limit'].map(key=>[key,url.searchParams.get(key)??undefined]).filter(([,v])=>v!==undefined));
           send(request,response,200,await modelAssetCatalog.list(query));return;
+        }
+        const modelNote=pathname.match(/^\/api\/model-assets\/([^/]+)\/note$/);
+        if(modelNote){
+          if(!['GET','PUT'].includes(method))throw failure(405,'Method not allowed');
+          let id;try{id=decodeURIComponent(modelNote[1]);}catch{throw failure(400,'Invalid model asset ID.');}
+          send(request,response,200,method==='GET'?modelNotes.get(id):await modelNotes.set(id,body||{}));return;
         }
         const modelClassification=pathname.match(/^\/api\/model-assets\/([^/]+)\/classification$/);
         if(modelClassification){

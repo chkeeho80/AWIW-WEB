@@ -1,0 +1,363 @@
+import { getLocale } from './i18n.js';
+import { FAMILY_DESCRIPTIONS } from './model-families.js';
+import { createAssetDelete } from './asset-delete.js';
+import { createAssetMove } from './asset-move.js';
+import { createAssetRecordRemoval } from './asset-record-remove.js';
+
+// Library › Models as a dial: one base model stands in the middle and the LoRAs of its family turn on an
+// arc above it. Turning the arc (wheel, drag, arrow keys) is the only way of looking around; a LoRA at the
+// front can be opened, which makes it the one in the middle and puts the pictures made with it on the arc.
+// The screen is drawn on a stage 1080 high and scaled to the room it has, so cards keep one readable size.
+const L = (ko, en) => getLocale() === 'ko' ? ko : en;
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const WY = 1440, R = 1100, STEP = 7.1 * Math.PI / 180, EASE = 'cubic-bezier(.2,.9,.2,1)';
+const HERO = { y: 492, w: 240, h: 336 };
+const hash = s => [...s].reduce((n, c) => (n * 31 + c.charCodeAt(0)) >>> 0, 7);
+const title = m => m.civitai?.version?.modelName || m.metadataSummary?.title || m.name;
+const version = m => m.civitai?.version?.name || m.metadataSummary?.version || '';
+const size = b => b >= 1e9 ? (b / 1073741824).toFixed(b >= 1e10 ? 0 : 1) + ' GB' : Math.round(b / 1048576) + ' MB';
+const precision = m => (String(m.file || '').match(/(?:^|[_.-])(bf16|fp16|fp8(?:_scaled)?|fp32|int8|q\d(?:_k_[ms])?|nvfp4)(?=[_.-])/i) || [])[1]?.toLowerCase() || '';
+const isAux = m => ['auxiliary', 'other'].includes(m.browseGroup) || m.entryType === 'package';
+const isBase = m => m.browseGroup !== 'loras';
+const tone = m => `${hash(m.family + m.id) % 360} 16% 22%`;
+const poster = m => m?.remoteMedia?.posterUrl || '';
+const small = m => { const url = poster(m); return url.startsWith('/api/civitai/media/') ? url + '/thumbnail?size=320' : url || (m.hasPreview ? `/api/models/${encodeURIComponent(m.id)}/preview` : ''); };
+const canManage = m => m.entryType !== 'package' && !m.remoteOnly && m.capabilities?.fileActions !== false;
+const wait = ms => new Promise(done => setTimeout(done, ms));
+// What was in the middle and how far the arc was turned is kept while the app is open.
+let remembered = null;
+
+export function createLibraryDial({ escapeHtml: esc, toast = () => {}, door = {}, openOld = () => {}, openImage = () => {}, openPrompt = () => {}, openLora = () => {}, openSearch = () => {}, onDetailChange = () => {} }) {
+  let root = null, stage, ringEl, heroEl, heroText, panel, back, strip, find, vacant, tint, off = null, watch = null;
+  let scale = 1, width = 1920, running = 0, settle = 0, drag = null, token = 0, sheet, noteTimer = 0, noteFor = null;
+  const busy = new Map(); let hush = false;
+  async function ask(path, method = 'GET', body) {
+    const response = await fetch(path, { method, cache: 'no-store', headers: method === 'GET' ? { Accept: 'application/json' } : { 'Content-Type': 'application/json', 'X-AWIW-Request': '1' }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) }), read = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(read.error?.message || read.error || String(response.status)); return read;
+  }
+  const fileOps = { escapeHtml: esc, toast, onApplied: () => reload() };
+  const assetDelete = createAssetDelete(fileOps), assetMove = createAssetMove(fileOps);
+  const recordRemoval = createAssetRecordRemoval({ request: ask, recordPath: id => `/api/models/${encodeURIComponent(id)}/record`, ...fileOps });
+  const state = { items: [], byId: new Map(), fams: new Map(), fam: null, base: null, detail: null, hits: [], hit: 0, q: '' };
+  const ring = { list: [], kind: 'lora', rot: 0, target: 0, span: 50, born: 0, from: 0, nodes: new Map(), total: 0 };
+  const $ = s => root.querySelector(s), $$ = s => [...root.querySelectorAll(s)];
+  const famName = key => key === 'OTHER' ? L('그 밖', 'Other') : FAMILY_DESCRIPTIONS[key] || key;
+  const local = r => { const s = stage.getBoundingClientRect(); return { x: (r.left - s.left) / scale, y: (r.top - s.top) / scale, w: r.width / scale, h: r.height / scale }; };
+
+  function fit() {
+    if (!root) return; const w = root.clientWidth, h = root.clientHeight; if (!w || !h) return;
+    scale = Math.min(h / 1080, w / 1400); width = Math.round(w / scale);
+    stage.style.width = width + 'px'; stage.style.transform = `translate(0,${Math.max(0, (h - 1080 * scale) / 2)}px) scale(${scale})`; kick();
+  }
+  function picture(img, src) { if (!src) return img.remove(); img.onload = () => img.classList.add('is-in'); img.onerror = () => img.remove(); img.src = src; }
+
+  // ---- the arc ----
+  function setRing(list, kind, at = 0, total = list.length) {
+    for (const n of ring.nodes.values()) n.remove(); ring.nodes.clear();
+    Object.assign(ring, { list, kind, rot: at, target: at, born: performance.now(), from: at, total }); kick();
+  }
+  function card(i) {
+    const it = ring.list[i], el = document.createElement('button'); el.type = 'button'; el.dataset.i = i;
+    if (ring.kind === 'lora') {
+      el.className = `ld-rc${it.availability === 'missing' ? ' is-gone' : ''}`;
+      el.innerHTML = `<span class="ld-rc-img" style="--c:${tone(it)}"><b>${esc(title(it))}</b><img alt=""></span><span class="ld-rc-name">${esc(title(it))}</span>`;
+      const img = el.querySelector('img'); img.style.cssText = 'position:relative'; picture(img, small(it));
+    } else if (ring.kind === 'ghost') { el.className = 'ld-rc is-pic is-ghost'; el.innerHTML = `<span class="ld-rc-img">${i === 2 ? `<b>${L('만들면 여기에 놓여요', 'Pictures you make will stand here')}</b>` : ''}</span>`; el.tabIndex = -1;
+    } else { el.className = 'ld-rc is-pic'; el.innerHTML = '<span class="ld-rc-img"><img alt=""></span>'; picture(el.querySelector('img'), `/api/gallery/images/${encodeURIComponent(it.id)}/thumbnail`); }
+    ringEl.append(el); return el;
+  }
+  function kick() { if (root) running ||= requestAnimationFrame(tick); }
+  function tick(now) {
+    running = 0; if (!root) return;
+    const n = ring.list.length, cx = width / 2, span = Math.min(ring.span * Math.PI / 180, Math.asin(Math.min(1, (cx - 70) / R)));
+    ring.rot += (ring.target - ring.rot) * .17; if (Math.abs(ring.target - ring.rot) < .002) ring.rot = ring.target;
+    const lo = Math.max(0, Math.floor(ring.rot - span / STEP - 1)), hi = Math.min(n - 1, Math.ceil(ring.rot + span / STEP + 1)), keep = new Set();
+    const front = Math.round(ring.rot), hits = state.hits.length && ring.kind === 'lora' ? new Set(state.hits.map(m => m.id)) : null;
+    let young = false;
+    for (let i = lo; i <= hi; i++) {
+      const a = (i - ring.rot) * STEP, edge = clamp((span - Math.abs(a)) / (STEP * .9), 0, 1); if (edge <= 0) continue;
+      keep.add(i); let el = ring.nodes.get(i); if (!el) { el = card(i); ring.nodes.set(i, el); }
+      const age = clamp((now - ring.born - Math.abs(i - ring.from) * 45) / 520, 0, 1), e = 1 - Math.pow(1 - age, 3); if (age < 1) young = true;
+      const near = Math.max(0, 1 - Math.abs(a) / STEP), r = R * (.5 + .5 * e), s = (1 + .2 * near) * (.6 + .4 * e);
+      el.style.transform = `translate(${(cx + r * Math.sin(a)).toFixed(1)}px,${(WY - r * Math.cos(a)).toFixed(1)}px) rotate(${a.toFixed(4)}rad) scale(${s.toFixed(3)})`;
+      el.style.opacity = (edge * e).toFixed(3); el.style.zIndex = String(20 - Math.abs(i - front));
+      el.classList.toggle('is-front', i === front); el.classList.toggle('is-hit', !!hits?.has(ring.list[i].id));
+    }
+    for (const [i, el] of ring.nodes) if (!keep.has(i)) { el.remove(); ring.nodes.delete(i); }
+    ringEl.classList.toggle('is-finding', !!hits);
+    $('[data-ld-dot]').style.left = (n > 1 ? ring.rot / (n - 1) * 100 : 50) + '%';
+    if (n && ring.kind !== 'ghost') $('[data-ld-count]').textContent = `${front + 1} / ${ring.total.toLocaleString()}`;
+    if (ring.rot !== ring.target || young) kick();
+  }
+  const turn = to => { ring.target = clamp(to, 0, Math.max(0, ring.list.length - 1)); kick(); };
+
+  // ---- the one in the middle ----
+  function setHero(m, fromRect, label) {
+    const old = heroEl.querySelector('.ld-hero-card'), el = document.createElement('div');
+    el.className = 'ld-hero-card'; el.style.setProperty('--c', m ? tone(m) : '40 6% 18%');
+    el.innerHTML = `<b>${esc(label || title(m))}</b>`;
+    if (m && (poster(m) || small(m))) { const probe = new Image(); probe.onload = () => { el.style.backgroundImage = `url("${probe.src}")`; el.textContent = ''; }; probe.src = poster(m) || small(m); }
+    heroEl.append(el);
+    if (fromRect) { const x = width / 2 - HERO.w / 2; el.animate([{ transform: `translate(${fromRect.x - x}px,${fromRect.y - HERO.y}px) scale(${fromRect.w / HERO.w},${fromRect.h / HERO.h})`, transformOrigin: '0 0', opacity: .4 }, { transform: 'none', transformOrigin: '0 0', opacity: 1 }], { duration: 760, easing: EASE }); }
+    else el.animate([{ opacity: 0, transform: 'scale(.9) translateY(30px)' }, { opacity: 1, transform: 'none' }], { duration: 600, easing: EASE });
+    if (old) old.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(.86) translateY(40px)' }], { duration: 420, easing: 'ease-in' }).onfinish = () => old.remove();
+    tint.classList.remove('is-in');
+    if (m && small(m)) { const probe = new Image(); probe.onload = () => { if (state.detail?.m === m || state.base === m) { tint.style.backgroundImage = `url("${probe.src}")`; tint.classList.add('is-in'); } }; probe.src = small(m); }
+  }
+  const heroWords = (kind, name, line) => { heroText.innerHTML = `<small>${esc(kind)}</small><h1>${esc(name)}</h1><p>${line}</p>`; };
+
+  function browse(famKey, base, fromRect, at) {
+    const fam = state.fams.get(famKey); if (!fam) return; flushNote();
+    at ??= Math.min(6, Math.floor((fam.loras.length - 1) / 2));
+    const same = state.fam === fam && state.base === (base || null) && !state.detail, was = state.detail;
+    state.fam = fam; state.base = base || null; state.detail = null; stage.classList.remove('is-detail'); ring.span = 50;
+    if (!same) setHero(base || null, fromRect, `${fam.name}\n${L('베이스 없음', 'No base model')}`);
+    heroWords(`${fam.name} · ${L('베이스 모델', 'Base model')}`, base ? title(base) : L('이 계열의 베이스 모델은 없어요', 'No base model of this family'),
+      base ? [version(base), precision(base), size(base.sizeBytes)].filter(Boolean).map(esc).join(' · ') + ` · <em>${L('눌러서 자세히', 'Click for details')}</em>` : L('로라만 있어요', 'LoRAs only'));
+    setRing(fam.loras, 'lora', clamp(at, 0, Math.max(0, fam.loras.length - 1)));
+    $('[data-ld-what]').innerHTML = `<b>${esc(fam.name)}</b> ${L('로라', 'LoRAs')}`;
+    if (!fam.loras.length) $('[data-ld-count]').textContent = L('로라 없음', 'No LoRAs');
+    $$('.ld-sb').forEach(b => b.classList.toggle('is-on', b.dataset.f === famKey && b.dataset.id === (base?.id || '')));
+    $$('.ld-sg').forEach(g => g.classList.toggle('is-on', g.dataset.f === famKey));
+    const on = $('.ld-sb.is-on'); if (on) strip.scrollTo({ left: on.offsetLeft - strip.clientWidth / 2 + 27 });
+    if (was && !hush) onDetailChange(null);
+  }
+
+  async function detail(m, fromRect, quiet) {
+    const fam = state.fams.get(m.family), base = isBase(m), gone = m.availability === 'missing';
+    hush = true;
+    if (!base && (state.fam !== fam || state.detail)) browse(fam.key, fam.bases.includes(state.base) ? state.base : fam.bases[0], null, fam.loras.indexOf(m));
+    if (base && (state.fam !== fam || state.base !== m || state.detail)) browse(fam.key, m);
+    hush = false;
+    const home = base ? null : state.base;
+    state.detail = { m, at: base ? Math.round(ring.target) : fam.loras.indexOf(m) }; stage.classList.add('is-detail'); ring.span = 24;
+    if (!base) setHero(m, fromRect);
+    heroWords(`${fam.name} · ${base ? L('베이스 모델', 'Base model') : L('로라', 'LoRA')}`, title(m), esc(version(m) || m.file));
+    flushNote(); renderPanel(m); readNote(m);
+    back.innerHTML = `${home ? `<span style="background-image:url('${small(home)}')"></span>` : ''}<div><small>${base ? L('이 계열', 'This family') : L('베이스', 'Base')}</small><b>${esc(home ? title(home) : fam.name)}</b><em>${L(`← 로라 ${fam.loras.length}개로 돌아가기`, `← Back to ${fam.loras.length} LoRAs`)}</em></div>`;
+    setRing([], 'pic'); $('[data-ld-what]').textContent = L('이 모델로 만든 그림', 'Pictures made with this model'); $('[data-ld-count]').textContent = L('찾는 중…', 'Looking…');
+    if (!quiet) onDetailChange({ type: 'model', id: m.id });
+    try {
+      const res = await (await fetch(`/api/models/${encodeURIComponent(m.id)}/related-images?limit=60`)).json();
+      if (!root || state.detail?.m !== m) return;
+      const list = res.items || []; setRing(list, 'pic', Math.min(3, Math.floor(list.length / 2)), res.total || list.length);
+      if (!list.length) { setRing(Array.from({ length: 5 }, () => ({})), 'ghost', 2, 0); $('[data-ld-count]').textContent = L('아직 없어요', 'None yet'); }
+    } catch { if (root && state.detail?.m === m) $('[data-ld-count]').textContent = ''; }
+  }
+  function renderPanel(m) {
+    const base = isBase(m), gone = m.availability === 'missing', manage = canManage(m), state_ = busy.get(m.id) || '';
+    const words = (m.triggerWords || []).filter(w => typeof w === 'string').flatMap(w => w.split(',')).map(w => w.trim()).filter(Boolean);
+    const page = m.civitai?.version ? `https://civitai.com/models/${m.civitai.version.modelId}?modelVersionId=${m.civitai.version.id}` : '';
+    const facts = [[size(m.sizeBytes), L('용량', 'Size')], precision(m) && [precision(m), L('정밀도', 'Precision')], [m.civitai?.version?.baseModel || (m.base !== 'Unknown' && m.base) || '—', L('베이스', 'Base')], [m.civitai?.status === 'matched' ? 'Civitai' : L('내 파일만', 'My file only'), L('확인된 곳', 'Confirmed by')]].filter(Boolean);
+    const foot = gone ? [['record', L('남은 기록 지우기', 'Remove the leftover record')]] : [['move', L('옮기기', 'Move')], ['delete', L('지우기', 'Delete')], m.hashStatus !== 'ready' && ['hash', L('해시 계산', 'Work out hash')], ['sync', L('Civitai와 맞추기', 'Sync with Civitai')]].filter(Boolean);
+    panel.innerHTML = `<div class="ld-have${gone ? ' is-gone' : ''}" style="--k:0"><svg viewBox="0 0 24 24">${gone ? '<circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16.5v.1"/>' : '<path d="m5 12.5 4.5 4.5L19 7.5"/>'}</svg>${gone ? L('기록만 남고 파일이 없어요', 'Only the record is left; the file is gone') : L('내 라이브러리에 있어요', 'In your library')}</div>
+      <div class="ld-facts" style="--k:1">${facts.map(([v, k]) => `<div><b>${esc(v)}</b>${k}</div>`).join('')}</div>
+      ${base ? '' : `<div class="ld-h" style="--k:2">${L('트리거 단어 · 누르면 복사', 'Trigger words · click to copy')}</div><div style="--k:2">${words.length ? `<div class="ld-words">${words.slice(0, 12).map(w => `<button type="button" data-ld-word="${esc(w)}" title="${esc(w)}">${esc(w)}</button>`).join('')}</div>` : `<div class="ld-none">${L('적힌 단어가 없어요', 'No trigger words recorded')}</div>`}</div>`}
+      <div class="ld-note" style="--k:3">${base ? '' : `<label class="ld-str"><span>${L('내가 쓰는 강도', 'My strength')}</span><input type="number" step="0.05" min="-10" max="10" inputmode="decimal" placeholder="—" data-ld-strength></label>`}<label class="ld-memo"><span>${L('메모', 'Memo')} <i data-ld-saved></i></span><textarea rows="2" maxlength="2000" spellcheck="false" placeholder="${L('어디에 잘 맞는지, 같이 쓰는 모델…', 'What it suits, what you pair it with…')}" data-ld-memo></textarea></label></div>
+      <div class="ld-acts" style="--k:4">${words.length ? `<button type="button" class="is-main" data-ld-act="prompt">${L('만들기에서 쓰기', 'Use in Create')}</button>` : ''}${base || gone ? '' : `<button type="button" data-ld-act="lora">${L('ComfyUI로 보내기', 'Send to ComfyUI')}</button>`}${page ? `<a href="${page}" target="_blank" rel="noreferrer">${L('Civitai에서 보기 ↗', 'View on Civitai ↗')}</a>` : ''}</div>
+      ${manage ? `<div class="ld-foot" style="--k:5">${state_ ? `<span class="ld-busy">${esc(state_)}</span>` : foot.map(([act, label]) => `<button type="button" data-ld-act="${act}">${label}</button>`).join('<i>·</i>')}</div>` : ''}`;
+  }
+  // ---- memo and strength: written down by the user, kept by model (backend/model-notes.mjs) ----
+  async function readNote(m) {
+    noteFor = null;
+    try {
+      const note = await ask(`/api/model-assets/${encodeURIComponent(m.id)}/note`); if (!root || state.detail?.m !== m) return;
+      const memo = $('[data-ld-memo]'), strength = $('[data-ld-strength]'); if (memo) memo.value = note.memo || ''; if (strength) strength.value = note.strength ?? '';
+      noteFor = m;
+    } catch { /* The memo stays empty and is not saved over what could not be read. */ }
+  }
+  function noteBody() {
+    const memo = $('[data-ld-memo]'), strength = $('[data-ld-strength]'), body = {}; if (memo) body.memo = memo.value.slice(0, 2000);
+    if (strength) { const v = strength.value.trim() === '' ? null : Number(strength.value); if (v === null || (Number.isFinite(v) && v >= -10 && v <= 10)) body.strength = v; }
+    return body;
+  }
+  function flushNote() {
+    if (!noteTimer || !noteFor || !root) { clearTimeout(noteTimer); noteTimer = 0; return; }
+    clearTimeout(noteTimer); noteTimer = 0; const m = noteFor, body = noteBody(), mark = $('[data-ld-saved]');
+    if (!Object.keys(body).length) return;
+    ask(`/api/model-assets/${encodeURIComponent(m.id)}/note`, 'PUT', body).then(() => { if (mark?.isConnected) mark.textContent = L('· 적어 뒀어요', '· saved'); }, error => toast(error.message, { kind: 'error' }));
+  }
+  function noteChanged() { if (!noteFor) return; const mark = $('[data-ld-saved]'); if (mark) mark.textContent = ''; clearTimeout(noteTimer); noteTimer = setTimeout(flushNote, 800); }
+
+  // ---- hash and Civitai sync: started here, watched until the model's own record changes ----
+  function working(m, text) { if (text) busy.set(m.id, text); else busy.delete(m.id); if (root && state.detail?.m === m) { const keep = noteFor === m ? noteBody() : null; renderPanel(m); panel.querySelectorAll(':scope > *').forEach(el => { el.style.transitionDelay = '0s'; }); if (keep) { const memo = $('[data-ld-memo]'), strength = $('[data-ld-strength]'); if (memo) memo.value = keep.memo ?? ''; if (strength) strength.value = keep.strength ?? ''; } } }
+  async function refreshOne(m) { const fresh = await ask(`/api/model-assets/${encodeURIComponent(m.id)}`); Object.assign(m, fresh.item || fresh); }
+  async function startHash(m) {
+    if (busy.has(m.id)) return; const mine = token; working(m, L('해시 계산 중…', 'Working out the hash…'));
+    try {
+      await ask(`/api/models/${encodeURIComponent(m.id)}/hash`, 'POST', {});
+      for (let i = 0; i < 600 && mine === token; i++) { await wait(2000); await refreshOne(m); if (['ready', 'error', 'failed'].includes(m.hashStatus)) break; }
+      if (mine === token) toast(m.hashStatus === 'ready' ? L('해시를 계산했어요', 'Hash worked out') : L('해시를 계산하지 못했어요', 'The hash could not be worked out'));
+    } catch (error) { toast(error.message, { kind: 'error' }); }
+    if (mine === token) working(m, '');
+    else busy.delete(m.id);
+  }
+  async function startSync(m) {
+    if (busy.has(m.id)) return; const mine = token; working(m, L('Civitai와 맞추는 중…', 'Syncing with Civitai…'));
+    try {
+      const job = await ask('/api/civitai/sync', 'POST', { ids: [m.id] });
+      for (let i = 0; i < 300 && mine === token; i++) { await wait(1500); const now = await ask(`/api/civitai/jobs/${encodeURIComponent(job.id)}`); if (!['queued', 'running'].includes(now.status)) break; }
+      if (mine === token) { await refreshOne(m); toast(m.civitai?.status === 'matched' ? L('Civitai 정보와 맞췄어요', 'Synced with Civitai') : L('Civitai에서 이 파일을 찾지 못했어요', 'Civitai does not know this file')); }
+    } catch (error) { toast(error.message, { kind: 'error' }); }
+    if (mine === token) working(m, '');
+    else busy.delete(m.id);
+  }
+  // After a move, a delete or a removed record the whole list is read again and the dial stands where it stood.
+  async function reload() {
+    if (!root) return; const mine = token, at = { fam: state.fam?.key, base: state.base?.id, rot: state.detail ? state.detail.at : Math.round(ring.target), open: state.detail?.m.id };
+    try { const items = await fetchAll(); if (mine !== token || !root) return; build(items, at); } catch { /* The screen keeps what it showed. */ }
+  }
+
+  // ---- auxiliary models: not on the dial; a plain list to see whether one is here ----
+  function auxList(q = '') {
+    const words = q.toLowerCase().split(/\s+/).filter(Boolean), groups = new Map();
+    for (const m of state.items) if (isAux(m) && words.every(w => `${m.name} ${m.file} ${m.kind}`.toLowerCase().includes(w))) { const k = m.kind || L('그 밖', 'Other'); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(m); }
+    const rows = [...groups].sort((a, b) => b[1].length - a[1].length);
+    return rows.length ? rows.map(([k, list]) => `<h4>${esc(k)} <i>${list.length}</i></h4>${list.sort((a, b) => a.name.localeCompare(b.name)).map(m => `<button type="button" class="ld-aux${m.availability === 'missing' ? ' is-gone' : ''}" data-ld-aux="${esc(m.id)}" title="${esc(m.path || m.file || m.name)}"><b>${esc(m.file || m.name)}</b><span>${[m.availability === 'missing' ? L('파일 없음', 'File gone') : '', precision(m), m.sizeBytes ? size(m.sizeBytes) : ''].filter(Boolean).join(' · ')}</span></button>`).join('')}`).join('') : `<p class="ld-none">${L('이 이름의 보조 모델은 없어요', 'No auxiliary model of this name')}</p>`;
+  }
+  function openSheet(q = '') {
+    const n = state.items.filter(isAux).length;
+    sheet.innerHTML = `<header><div><small>${L('생성에 직접 고르지 않는 파일', 'Files you do not pick for generating')}</small><h3>${L('보조 모델', 'Auxiliary models')} <i>${n}</i></h3></div><button type="button" data-ld-act="sheet-close" aria-label="${L('닫기', 'Close')}"><svg viewBox="0 0 24 24" width="18" height="18"><path d="M6 6l12 12M18 6 6 18"/></svg></button></header>
+      <label class="ld-sheet-find"><input type="search" value="${esc(q)}" placeholder="${L('이름으로 있는지 보기', 'See whether a name is here')}" autocomplete="off" spellcheck="false" data-ld-aux-find></label><div class="ld-sheet-list">${auxList(q)}</div>`;
+    sheet.classList.add('is-on');
+  }
+  const closeSheet = () => sheet.classList.remove('is-on');
+
+  function leave() { const d = state.detail; if (d) browse(state.fam.key, state.base, null, d.at); }
+
+  // ---- find ----
+  function search() {
+    const words = state.q.split(/\s+/).filter(Boolean);
+    state.hits = words.length ? state.items.filter(m => !isAux(m) && words.every(w => [title(m), m.name, m.file, version(m), ...(m.triggerWords || [])].join(' ').toLowerCase().includes(w))) : [];
+    const aux = words.length ? state.items.filter(m => isAux(m) && words.every(w => `${m.name} ${m.file} ${m.kind}`.toLowerCase().includes(w))).length : 0;
+    state.hit = 0; state.aux = aux; const none = words.length > 0 && !state.hits.length && !aux;
+    stage.classList.toggle('is-vacant', none); vacant.classList.toggle('is-on', none);
+    if (none) vacant.innerHTML = `<div class="ld-vacant-slot"></div><div><h3>${L(`“${esc(find.value.trim())}”은(는) 아직 없어요`, `“${esc(find.value.trim())}” is not here yet`)}</h3><p>${L('내 라이브러리에는 없는 모델이에요.<br>Civitai에서 같은 이름을 찾아 받을 수 있어요.', 'This model is not in your library.<br>You can look for the same name on Civitai and get it.')}</p><button type="button" data-ld-act="civitai">${L('Civitai에서 찾아보기', 'Look on Civitai')}</button></div>`;
+    if (state.hits.length) go(0); else { $('[data-ld-found]').innerHTML = aux ? `<button type="button" data-ld-act="aux-found">${L(`보조 모델에 ${aux}개 있어요`, `${aux} among auxiliary models`)}</button>` : words.length ? L('없어요', 'Not here') : ''; kick(); }
+  }
+  function go(i) {
+    const n = state.hits.length; if (!n) return; state.hit = (i + n) % n; const m = state.hits[state.hit], fam = state.fams.get(m.family);
+    $('[data-ld-found]').innerHTML = L(`${state.hit + 1} / ${n}개 있어요`, `${state.hit + 1} of ${n} here`) + (n > 1 ? L(' · Enter 다음', ' · Enter for next') : '') + (state.aux ? ` · <button type="button" data-ld-act="aux-found">${L(`보조 ${state.aux}`, `${state.aux} auxiliary`)}</button>` : '');
+    if (isBase(m)) return browse(fam.key, m);
+    const at = fam.loras.indexOf(m);
+    if (state.fam === fam && !state.detail) turn(at); else browse(fam.key, fam.bases.includes(state.base) ? state.base : fam.bases[0], null, at);
+  }
+
+  // A model asked for from another screen: one the dial holds opens here, any other on the earlier screen.
+  function openById(id) {
+    const m = state.byId.get(id); if (state.detail?.m.id === id) return;
+    if (!m || isAux(m)) return openOld(id);
+    detail(m, null, true);
+  }
+
+  function bind() {
+    off = new AbortController(); const o = { signal: off.signal };
+    root.addEventListener('wheel', e => {
+      if (e.target.closest('.ld-sheet,textarea')) return;
+      if (e.target.closest('.ld-strip')) { strip.scrollLeft += e.deltaY || e.deltaX; e.preventDefault(); return; }
+      e.preventDefault(); turn(ring.target + clamp((Math.abs(e.deltaY) > Math.abs(e.deltaX) ? e.deltaY : e.deltaX) / 100, -3, 3));
+      clearTimeout(settle); settle = setTimeout(() => turn(Math.round(ring.target)), 140);
+    }, { signal: off.signal, passive: false });
+    ringEl.addEventListener('pointerdown', e => { if (e.button) return; drag = { x: e.clientX, at: ring.target, moved: false }; ringEl.setPointerCapture(e.pointerId); }, o);
+    ringEl.addEventListener('pointermove', e => { if (!drag) return; const d = (e.clientX - drag.x) / scale; if (Math.abs(d) > 5) drag.moved = true; if (drag.moved) turn(drag.at - d / 136); }, o);
+    ringEl.addEventListener('pointercancel', () => { drag = null; }, o);
+    ringEl.addEventListener('pointerup', e => {
+      const d = drag; drag = null; if (!d) return; if (d.moved) return turn(Math.round(ring.target));
+      const el = document.elementFromPoint(e.clientX, e.clientY)?.closest('.ld-rc'); if (!el) return; const i = Number(el.dataset.i);
+      if (i !== Math.round(ring.target)) return turn(i);
+      if (ring.kind === 'lora') detail(ring.list[i], local(el.querySelector('.ld-rc-img').getBoundingClientRect())); else if (ring.kind === 'pic') openImage(ring.list[i].id);
+    }, o);
+    root.addEventListener('click', e => {
+      const t = e.target;
+      if (t.closest('.ld-hero-card')) { if (!state.detail && state.base) detail(state.base); return; }
+      if (t.closest('.ld-back')) return leave();
+      const sb = t.closest('.ld-sb'); if (sb) return browse(sb.dataset.f, state.byId.get(sb.dataset.id), local(sb.getBoundingClientRect()));
+      const bar = t.closest('.ld-scrub-bar'); if (bar) { const r = bar.getBoundingClientRect(); return turn(Math.round((e.clientX - r.left) / r.width * (ring.list.length - 1))); }
+      const word = t.closest('[data-ld-word]'); if (word) { navigator.clipboard?.writeText(word.dataset.ldWord).then(() => toast(L('복사했어요', 'Copied')), () => {}); return; }
+      const act = t.closest('[data-ld-act]')?.dataset.ldAct, m = state.detail?.m;
+      const auxRow = t.closest('[data-ld-aux]'); if (auxRow) return openOld(auxRow.dataset.ldAux);
+      if (act === 'sheet') return openSheet();
+      if (act === 'aux-found') return openSheet(find.value.trim());
+      if (act === 'sheet-close') return closeSheet();
+      if (m && act === 'move') return assetMove.open({ ...m, kind: 'model' });
+      if (m && act === 'delete') return assetDelete.open({ ...m, kind: 'model' });
+      if (m && act === 'record') return recordRemoval.open([{ id: m.id, file: m.file, name: m.name, path: m.path || '', availability: 'missing' }]);
+      if (m && act === 'hash') return void startHash(m);
+      if (m && act === 'sync') return void startSync(m);
+      if (act === 'old') return openOld(m?.id);
+      if (act === 'old-all') return openOld();
+      if (act === 'civitai') return openSearch(find.value.trim());
+      if (act === 'prompt' && m) return openPrompt({ positive: (m.triggerWords || []).filter(w => typeof w === 'string').join(', '), negative: '', source: `${title(m)} · ${L('트리거 단어', 'Trigger words')}`, sourceReference: { type: 'model', id: m.id } });
+      if (act === 'lora' && m) return openLora({ modelId: m.id, name: title(m), file: m.file });
+    }, o);
+    find.addEventListener('input', () => { state.q = find.value.trim().toLowerCase(); search(); }, o);
+    root.addEventListener('input', e => {
+      if (e.target.matches('[data-ld-memo],[data-ld-strength]')) noteChanged();
+      else if (e.target.matches('[data-ld-aux-find]')) sheet.querySelector('.ld-sheet-list').innerHTML = auxList(e.target.value);
+    }, o);
+    root.addEventListener('focusout', e => { if (e.target.matches('[data-ld-memo],[data-ld-strength]')) flushNote(); }, o);
+    window.addEventListener('keydown', e => {
+      if (!root || e.defaultPrevented) return;
+      if (e.key === 'Escape' && sheet.classList.contains('is-on')) { closeSheet(); e.preventDefault(); return; }
+      if (e.key === 'Escape' && e.target instanceof HTMLElement && e.target.matches('[data-ld-memo],[data-ld-strength]')) { e.target.blur(); e.preventDefault(); return; }
+      if (e.key === 'Escape') { if (state.detail) { leave(); e.preventDefault(); } else if (find.value) { find.value = ''; state.q = ''; search(); e.preventDefault(); } return; }
+      if (e.key === 'Enter' && state.hits.length && document.activeElement === find) { go(state.hit + (e.shiftKey ? -1 : 1)); e.preventDefault(); return; }
+      if (e.target instanceof HTMLElement && e.target.closest('input,textarea,select,[contenteditable]')) return;
+      if (e.key === 'ArrowRight') turn(Math.round(ring.target) + 1); else if (e.key === 'ArrowLeft') turn(Math.round(ring.target) - 1);
+    }, o);
+    watch = new ResizeObserver(fit); watch.observe(root);
+  }
+
+  async function fetchAll() {
+    const items = [];
+    for (let offset = 0; ; offset += 120) { const page = await ask(`/api/model-assets?limit=120&offset=${offset}`); items.push(...page.items); if (page.items.length < 120) break; }
+    return items;
+  }
+  function build(items, at) {
+    state.items = items; state.byId = new Map(items.map(m => [m.id, m])); state.fams = new Map(); state.fam = null; state.base = null; state.detail = null;
+    for (const m of items) {
+      if (isAux(m)) continue;
+      if (!state.fams.has(m.family)) state.fams.set(m.family, { key: m.family, name: famName(m.family), bases: [], loras: [] });
+      state.fams.get(m.family)[isBase(m) ? 'bases' : 'loras'].push(m);
+    }
+    const fams = [...state.fams.values()].sort((a, b) => (a.key === 'OTHER') - (b.key === 'OTHER') || (b.loras.length + b.bases.length) - (a.loras.length + a.bases.length));
+    for (const f of fams) { f.bases.sort((a, b) => b.sizeBytes - a.sizeBytes); f.loras.sort((a, b) => title(a).localeCompare(title(b))); }
+    $('.ld-loading')?.remove(); $('[data-ld-aux-n]').textContent = String(items.filter(isAux).length);
+    if (!fams.length) { heroWords(L('모델', 'Models'), L('아직 모델이 없어요', 'No models yet'), L('예전 화면의 폴더 관리에서 모델 폴더를 등록하면 여기에 놓여요', 'Register a model folder on the earlier screen and they will stand here')); return; }
+    strip.innerHTML = fams.map(f => `<div class="ld-sg" data-f="${esc(f.key)}"><small>${esc(f.name)} · ${f.loras.length}</small><div>${(f.bases.length ? f.bases : [null]).map(b => `<button type="button" class="ld-sb" data-f="${esc(f.key)}" data-id="${esc(b?.id || '')}" style="--c:${b ? tone(b) : '40 5% 16%'}" title="${esc(b ? title(b) : f.name)}"><i>${esc(b ? title(b) : L('베이스 없음', 'No base'))}</i>${b ? '<img alt="">' : ''}</button>`).join('')}</div></div>`).join('');
+    $$('.ld-sb img').forEach(img => { img.style.cssText = 'position:relative'; picture(img, small(state.byId.get(img.parentElement.dataset.id))); });
+    const keep = at?.fam && state.fams.get(at.fam), first = keep || fams[0];
+    browse(first.key, keep ? state.byId.get(at.base) || first.bases[0] : first.bases[0], null, keep ? at.rot : undefined);
+    const open = at?.open && state.byId.get(at.open); if (open && !isAux(open)) detail(open, null, true); else if (at?.open) onDetailChange(null);
+  }
+  async function load(mine) {
+    const items = await fetchAll(); if (mine !== token || !root) return;
+    const want = door.want; door.want = ''; build(items, remembered);
+    if (want) openById(want);
+  }
+
+  function mount(element) {
+    root = element; root.className = 'library-dial'; const mine = ++token;
+    root.innerHTML = `<div class="ld-stage"><div class="ld-tint"></div><div class="ld-glow"></div><div class="ld-arc"></div>
+      <p class="ld-loading">${L('모델을 불러오는 중…', 'Bringing your models…')}</p>
+      <div class="ld-ring"></div><div class="ld-hero"></div><div class="ld-hero-text"></div>
+      <button type="button" class="ld-back"></button><aside class="ld-panel"></aside>
+      <header class="ld-top"><label class="ld-find"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input type="search" placeholder="${L('있는지 찾아보기 — 이름, 트리거 단어', 'Is it here? — name, trigger word')}" autocomplete="off" spellcheck="false" aria-label="${L('모델 찾기', 'Find a model')}"><span class="ld-find-n" data-ld-found></span></label></header>
+      <div class="ld-side"><button type="button" data-ld-act="sheet">${L('보조 모델', 'Auxiliary models')} <i data-ld-aux-n></i></button><button type="button" data-ld-act="old-all">${L('폴더 관리 · 예전 화면', 'Folders · earlier screen')}</button></div>
+      <div class="ld-scrub"><span data-ld-what></span><div class="ld-scrub-bar"><i data-ld-dot></i></div><span class="ld-scrub-n" data-ld-count></span></div>
+      <nav class="ld-strip" aria-label="${L('베이스 모델', 'Base models')}"></nav><div class="ld-vacant"></div><aside class="ld-sheet" aria-label="${L('보조 모델', 'Auxiliary models')}"></aside></div>`;
+    stage = $('.ld-stage'); ringEl = $('.ld-ring'); heroEl = $('.ld-hero'); heroText = $('.ld-hero-text'); panel = $('.ld-panel'); back = $('.ld-back'); strip = $('.ld-strip'); find = $('.ld-find input'); vacant = $('.ld-vacant'); tint = $('.ld-tint'); sheet = $('.ld-sheet');
+    bind(); fit();
+    door.open = id => { if (state.items.length) openById(id); else door.want = id; };
+    door.close = () => { if (state.detail) leave(); };
+    load(mine).catch(() => { if (mine === token && root) { const p = $('.ld-loading'); if (p) p.textContent = L('모델을 불러오지 못했어요', 'Could not bring your models'); } });
+  }
+  function unmount() {
+    if (!root) return; flushNote(); assetDelete.close(); assetMove.close(); recordRemoval.close(); busy.clear(); noteFor = null;
+    if (state.fam) remembered = { fam: state.fam.key, base: state.base?.id || '', rot: state.detail ? state.detail.at : Math.round(ring.target) };
+    ++token; off?.abort(); watch?.disconnect(); cancelAnimationFrame(running); running = 0; clearTimeout(settle); drag = null;
+    door.open = null; door.close = null; ring.nodes.clear(); Object.assign(state, { items: [], byId: new Map(), fams: new Map(), fam: null, base: null, detail: null, hits: [], hit: 0, q: '' });
+    root.innerHTML = ''; root.className = ''; root = null;
+  }
+  return { mount, unmount };
+}
