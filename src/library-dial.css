@@ -212,3 +212,14 @@
 .ld-src .ld-foot{grid-row:3;grid-column:2;margin-top:6px;flex-wrap:nowrap}
 .ld-src u{grid-row:4;grid-column:1/-1}
 .ld-src.is-asking .ld-foot{grid-row:4;grid-column:1/-1;flex-wrap:wrap}
+.ld-class{margin-top:10px;padding-top:10px;border-top:1px solid rgba(255,255,255,.08)}
+.ld-class small{display:block;margin-bottom:8px;font-size:11.5px;color:#8c8a82}
+.ld-class-row{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.ld-class-row.is-sub{margin-top:8px}
+.ld-class-row span{margin-right:4px;font-size:11.5px;color:#8c8a82}
+.library-dial .ld-class-row button{height:28px;padding:0 12px;border-radius:999px;font-size:12px;color:#c9c7bf;box-shadow:inset 0 0 0 1px rgba(255,255,255,.14);transition:background .2s,color .2s}
+.library-dial .ld-class-row button:hover{background:rgba(255,255,255,.08)}
+.library-dial .ld-class-row button.is-on{background:#d8f36a;color:#141412;font-weight:600;box-shadow:none}
+.ld-class-err{display:block;margin-top:8px;font-size:12px;color:#e8a27a}
+.ld-class .ld-foot{margin-top:10px}
+.ld-stage.is-detail:has(.ld-panel .ld-class) .ld-strip{opacity:0}
