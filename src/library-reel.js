@@ -6,6 +6,7 @@ import { createAssetDelete } from './asset-delete.js';
 import { createAssetMove } from './asset-move.js';
 import { relatedModelTarget } from './related-assets.js';
 import { createReelFolders } from './library-reel-folders.js';
+import { createReelPick, pickAll, pickQuery, pickLabel, pickNarrow } from './library-reel-pick.js';
 
 const L = (ko, en) => getLocale() === 'ko' ? ko : en;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -40,11 +41,18 @@ export function createLibraryReel({ escapeHtml: esc, toast = () => {}, door = {}
     const response = await fetch(path, { method, cache: 'no-store', headers: method === 'GET' ? { Accept: 'application/json' } : { 'Content-Type': 'application/json', 'X-AWIW-Request': '1' }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) }), read = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(read.error?.message || read.error || String(response.status)); return read;
   }
-  const page = (offset, query = '') => ask('/api/gallery/images?' + new URLSearchParams({ mediaType: 'video', limit: PAGE, offset, ...(query ? { q: query } : {}) }));
+  const page = (offset, query = '') => ask('/api/gallery/images?' + new URLSearchParams({ mediaType: 'video', limit: PAGE, offset, ...pickQuery(pick), ...(query ? { q: query } : {}) }));
   const fileOps = { escapeHtml: esc, toast, onApplied: () => { closeBig(); reload(); } }, assetDelete = createAssetDelete(fileOps), assetMove = createAssetMove(fileOps);
+  let pick = pickAll();
+  // What the film shows was chosen anew: it is laid again from the start, and a search in progress is run again.
+  const picker = createReelPick({ ask, escapeHtml: esc, toast, onPick: next => { pick = next; closeLayer(); title(); root.classList.add('is-loading'); root.classList.remove('is-empty'); stopPlay(); const mine = ++token; all = []; load(mine).then(() => { if (q && mine === token) find(q); }).catch(error => toast(error.message, { kind: 'error' })); } });
+  const title = () => { const el = root?.querySelector('[data-lr-picked]'); if (el) { const text = pickLabel(pick); el.textContent = text ? ' › ' + text : ''; root.classList.toggle('is-picked', !!text); } };
+  const layerOpen = () => folders.isOpen() || picker.isOpen();
+  const closeLayer = () => { root?.classList.remove('is-folders'); if (frames.length) render(); };
+  const openPick = () => { if (big) closeBig(); if (farOn) setFar(false); stopPlay(); root.classList.add('is-folders'); picker.open(root.querySelector('.lr-pick'), pick); };
   const folders = createReelFolders({ ask, escapeHtml: esc, toast, onChanged: () => reload() });
   const openFolders = () => { if (big) closeBig(); if (farOn) setFar(false); stopPlay(); root.classList.add('is-folders'); folders.open(root.querySelector('.lr-folders')); };
-  const closeFolders = () => { if (!folders.close()) return false; root?.classList.remove('is-folders'); if (frames.length) render(); return true; };
+  const closeFolders = () => { if (!folders.close()) return false; closeLayer(); return true; };
   const current = () => frames[cur]?.v || null;
   const k = () => clamp((root?.clientHeight || 1080) / 1080, .55, 1.7);
   const mid = c => c.x + c.w / 2, notes = new Map();
@@ -61,7 +69,7 @@ export function createLibraryReel({ escapeHtml: esc, toast = () => {}, door = {}
     const sum = frames.length || 1; $segs.innerHTML = groups.map(g => `<i style="left:${(g.from / sum * 100).toFixed(3)}%;width:${(g.list.length / sum * 100).toFixed(3)}%"></i>`).join('');
     let last = -1, month = ''; $months.innerHTML = groups.map(g => { if (g.month === month) return ''; month = g.month; const p = g.from / sum; if (last >= 0 && p - last < .09) return ''; last = p; return `<span style="left:${(p * 100).toFixed(2)}%">${monthName(month)}</span>`; }).join('');
     $farIn.innerHTML = ''; root.classList.toggle('is-empty', !groups.length);
-    $empty.innerHTML = groups.length ? '' : q ? `<h3>${L('찾는 영상이 없어요', 'Nothing matches')}</h3><p>${L('다른 말로 찾아 보세요. 프롬프트가 남아 있지 않은 영상은 파일 이름으로만 찾을 수 있어요.', 'Try other words. Videos without a saved prompt can only be found by file name.')}</p>` : `<h3>${L('아직 영상이 없어요', 'No videos yet')}</h3><p>${L('영상을 만들거나, 예전 화면의 폴더 관리에서 영상이 든 폴더를 추가하면 여기에 줄지어 놓여요.', 'Make a video, or add a folder of videos in the earlier screen, and they will line up here.')}</p>`;
+    $empty.innerHTML = groups.length ? '' : q ? `<h3>${L('찾는 영상이 없어요', 'Nothing matches')}</h3><p>${L('다른 말로 찾아 보세요. 프롬프트가 남아 있지 않은 영상은 파일 이름으로만 찾을 수 있어요.', 'Try other words. Videos without a saved prompt can only be found by file name.')}</p>` : pickNarrow(pick) ? `<h3>${L('여기에 맞는 영상이 없어요', 'Nothing here')}</h3><p>${esc(pickLabel(pick))}</p><button type="button" class="lr-link" data-lr-act="pick-all">${L('전체 영상 보기', 'Show all videos')}</button>` : `<h3>${L('아직 영상이 없어요', 'No videos yet')}</h3><p>${L('영상을 만들거나, 위의 폴더에서 영상이 든 폴더를 추가하면 여기에 줄지어 놓여요.', 'Make a video, or add a folder of videos under Folders above, and they will line up here.')}</p>`;
     layout();
   }
   // The film is one unbroken ribbon of narrow slices around the drum. It turns by one perforation and snaps back, so it seems to run on.
@@ -93,7 +101,7 @@ export function createLibraryReel({ escapeHtml: esc, toast = () => {}, door = {}
     const c = near, settled = Math.abs(pos - target) < 1.5 && !drag;
     // Resting means staying put for a moment: a frame passing through the middle is not at rest.
     if (!settled) { restAt = 0; clearTimeout(restTimer); } else if (!restAt) { restAt = performance.now(); clearTimeout(restTimer); restTimer = setTimeout(() => { if (root) render(); }, 440); }
-    liftGoal = settled && restAt && performance.now() - restAt >= 420 && !big && !farOn && !folders.isOpen() ? 1 : 0; if (lift !== liftGoal) go();
+    liftGoal = settled && restAt && performance.now() - restAt >= 420 && !big && !farOn && !layerOpen() ? 1 : 0; if (lift !== liftGoal) go();
     $now.style.left = ((c.n + .5) / frames.length * 100).toFixed(3) + '%';
     if (c.n !== cur) { cur = c.n; els.forEach(el => el.classList.toggle('is-on', Number(el.dataset.lrN) === cur)); $glow.style.backgroundImage = c.v.thumbnailUrl ? `url("${c.v.thumbnailUrl}")` : ''; caption(); stopPlay(); }
     $cap.classList.toggle('is-on', settled); if (settled && !$frames.querySelector('.is-on video')) play();
@@ -259,7 +267,7 @@ export function createLibraryReel({ escapeHtml: esc, toast = () => {}, door = {}
   function bind() {
     off = new AbortController(); const o = { signal: off.signal };
     root.addEventListener('wheel', e => {
-      if (farOn || big || folders.isOpen() || !frames.length || e.target.closest('.lr-top')) return; e.preventDefault();
+      if (farOn || big || layerOpen() || !frames.length || e.target.closest('.lr-top')) return; e.preventDefault();
       const d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY; if (!d) return; vel = 0;
       // A mouse wheel notch is one frame (two when turned fast); a touchpad runs the film freely and it settles on the frame it was heading for.
       if (e.deltaMode || Math.abs(d) >= 40) { clearTimeout(idle); idle = 0; const now = performance.now(), fast = now - lastWheel < 70; lastWheel = now; return center(nearest(target).n + Math.sign(d) * (fast ? 2 : 1)); }
@@ -268,8 +276,8 @@ export function createLibraryReel({ escapeHtml: esc, toast = () => {}, door = {}
     }, { ...o, passive: false });
     document.addEventListener('keydown', e => {
       if (!root || e.defaultPrevented || document.querySelector('dialog[open]')) return; const typing = e.target.matches?.('input, textarea, [contenteditable]');
-      if (e.key === 'Escape') { if (folders.isOpen()) { closeFolders(); e.preventDefault(); } else if (big) { closeBig(); e.preventDefault(); } else if (farOn) { setFar(false); e.preventDefault(); } else if (typing && $find.value) { $find.value = ''; find(''); } return; }
-      if (typing || folders.isOpen()) return;
+      if (e.key === 'Escape') { if (picker.isOpen()) { picker.escape(); if (!picker.isOpen()) closeLayer(); e.preventDefault(); } else if (folders.isOpen()) { closeFolders(); e.preventDefault(); } else if (big) { closeBig(); e.preventDefault(); } else if (farOn) { setFar(false); e.preventDefault(); } else if (typing && $find.value) { $find.value = ''; find(''); } return; }
+      if (typing || layerOpen()) return;
       if (big) { if (e.key === 'ArrowRight') stepBig(1); else if (e.key === 'ArrowLeft') stepBig(-1); return; }
       if (e.key === 'z' || e.key === 'Z') return setFar(!farOn); if (farOn || !frames.length) return;
       if (e.key === 'ArrowRight') center(nearest(target).n + 1); else if (e.key === 'ArrowLeft') center(nearest(target).n - 1); else if (e.key === 'ArrowDown') dayStep(1); else if (e.key === 'ArrowUp') dayStep(-1); else if (e.key === 'Home') center(0); else if (e.key === 'End') center(frames.length - 1); else if (e.key === 'Enter') openBig(current()); else return;
@@ -290,9 +298,10 @@ export function createLibraryReel({ escapeHtml: esc, toast = () => {}, door = {}
     $farIn.addEventListener('mouseover', e => floatOver(e.target.closest('[data-lr-far]')), o); $far.addEventListener('mouseleave', () => floatOver(null), o);
     $find.addEventListener('input', e => { if (!e.isComposing) find($find.value); }, o); $find.addEventListener('compositionend', () => find($find.value), o);
     root.addEventListener('click', e => {
-      if (folders.isOpen()) { if (folders.click(e) && !folders.isOpen()) { root.classList.remove('is-folders'); if (frames.length) render(); } return; }
+      if (folders.isOpen()) { if (folders.click(e) && !folders.isOpen()) closeLayer(); return; }
+      if (picker.isOpen()) { if (picker.click(e) && !layerOpen()) closeLayer(); return; }
       const t = e.target, a = t.closest('[data-lr-act]')?.dataset.lrAct;
-      if (a === 'folders') return openFolders();
+      if (a === 'folders') return openFolders(); if (a === 'pick') return openPick(); if (a === 'pick-all') return picker.reset();
       if (a === 'far') return setFar(!farOn); if (a === 'old') return openOld();
       if (a === 'big-close') return void closeBig(); if (a === 'big-prev') return stepBig(-1); if (a === 'big-next') return stepBig(1);
       const model = t.closest('[data-lr-model]'); if (model) return openModel?.(model.dataset.lrModel);
@@ -300,28 +309,29 @@ export function createLibraryReel({ escapeHtml: esc, toast = () => {}, door = {}
       const tile = t.closest('[data-lr-far]'); if (tile) { const n = where.get(tile.dataset.lrFar); if (n !== undefined) { setFar(false); seat(n); } return; }
       if (a === 'big') return openBig(current()); if (a) return void act(a, current());
     }, o);
+    root.addEventListener('submit', e => { picker.submit(e); }, o);
     watch = new ResizeObserver(() => { layout(); sizeBig(); }); watch.observe(root);
   }
 
   function mount(element) {
     root = element; root.className = 'library-reel is-loading'; const mine = ++token;
-    root.innerHTML = `<header class="lr-top"><div class="lr-where">${L('라이브러리 · 영상', 'Library · Videos')}<b><span data-lr-total></span></b></div>
+    root.innerHTML = `<header class="lr-top"><button type="button" class="lr-where" data-lr-act="pick" title="${L('무엇을 볼지 고르기', 'Choose what to show')}">${L('라이브러리 · 영상', 'Library · Videos')}<span data-lr-picked></span><b><span data-lr-total></span><i>⌄</i></b></button>
       <label class="lr-find"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.6-3.6"/></svg><input type="search" autocomplete="off" spellcheck="false" placeholder="${L('장면, 프롬프트, 파일 이름으로 찾기', 'Find by scene, prompt or file name')}"><span class="lr-count"></span></label>
       <div class="lr-tools"><button type="button" data-lr-act="folders">${L('폴더', 'Folders')}</button><button type="button" data-lr-act="far">${L('멀리 보기', 'Far view')}</button><button type="button" data-lr-act="old">${L('예전 화면', 'Earlier screen')}</button></div></header>
       <div class="lr-stage"><div class="lr-glow"></div><div class="lr-film"><div class="lr-ribbon"></div><div class="lr-frames"></div></div></div><div class="lr-cap"></div>
       <div class="lr-all"><div class="lr-segs"></div><div class="lr-months"></div><i class="lr-now"></i><div class="lr-tip"></div></div>
       <p class="lr-hint">${L('휠, 끌기, ← → · 필름 넘기기　　↑ ↓ · 날짜 넘기기　　아래 줄 끌기 · 처음부터 끝까지　　Z · 멀리 보기', 'Wheel, drag, ← → · run the film　　↑ ↓ · days　　Drag the line below · start to end　　Z · far view')}<span class="lr-more">${L('　　나머지 영상을 읽는 중…', '　　reading the rest…')}</span></p>
       <div class="lr-empty"></div><p class="lr-loading">${L('영상을 불러오는 중…', 'Bringing your videos…')}</p>
-      <div class="lr-far"><div class="lr-far-in"></div><div class="lr-float"><video muted loop playsinline></video></div></div><div class="lr-big"></div><div class="lr-folders"></div>`;
+      <div class="lr-far"><div class="lr-far-in"></div><div class="lr-float"><video muted loop playsinline></video></div></div><div class="lr-big"></div><div class="lr-folders"></div><div class="lr-folders lr-pick"></div>`;
     const $ = s => root.querySelector(s);
     $stage = $('.lr-stage'); $film = $('.lr-film'); $ribbon = $('.lr-ribbon'); $frames = $('.lr-frames'); $glow = $('.lr-glow'); $cap = $('.lr-cap'); $all = $('.lr-all'); $segs = $('.lr-segs'); $months = $('.lr-months'); $now = $('.lr-now'); $tip = $('.lr-tip'); $far = $('.lr-far'); $farIn = $('.lr-far-in'); $float = $('.lr-float'); $big = $('.lr-big'); $find = $('.lr-find input'); $count = $('.lr-count'); $empty = $('.lr-empty');
     q = ''; found = null; farOn = false; big = null; drag = null; groups = []; cells = []; frames = []; els = []; cur = -1;
-    bind(); door.open = id => openById(id); door.close = () => { closeBig(true); };
+    bind(); title(); door.open = id => openById(id); door.close = () => { closeBig(true); };
     load(mine, remembered).catch(error => { if (mine === token && root) { root.classList.remove('is-loading'); $empty.innerHTML = `<h3>${L('영상을 불러오지 못했어요', 'The videos could not be read')}</h3><p>${esc(error.message)}</p>`; root.classList.add('is-empty'); } });
   }
   function unmount() {
     if (!root) return; remembered = current()?.id || remembered; ++token; off?.abort(); watch?.disconnect(); cancelAnimationFrame(raf); raf = 0; clearTimeout(idle); idle = 0; clearTimeout(restTimer); clearTimeout(noteTimer); clearTimeout(playTimer); clearTimeout(farTimer); clearTimeout(findTimer);
-    assetDelete.close(); assetMove.close(); folders.unmount(); root.querySelectorAll('video').forEach(v => { v.pause(); v.removeAttribute('src'); v.load(); });
+    assetDelete.close(); assetMove.close(); folders.unmount(); picker.unmount(); root.querySelectorAll('video').forEach(v => { v.pause(); v.removeAttribute('src'); v.load(); });
     door.open = null; door.close = null; root.innerHTML = ''; root = null; groups = []; cells = []; frames = []; els = []; all = []; shown = []; big = null; farOn = false; drag = null;
   }
   return { mount, unmount };
