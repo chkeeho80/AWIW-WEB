@@ -202,3 +202,6 @@
 .library-table .lt-acts [data-lt-act="more"] svg{stroke-width:2.8;stroke-linecap:round}
 .library-table .lt-more h3{padding:0;text-indent:0}
 .library-table .lt-more button{padding:0 10px!important;margin:0 -10px!important;width:calc(100% + 20px)}
+/* the prompt's own buttons leave with the rest of the opened picture */
+.lt-said-acts{opacity:0;transition:opacity .2s}
+.library-table.is-settled .lt-said-acts{opacity:1;transition:opacity .45s .2s}
