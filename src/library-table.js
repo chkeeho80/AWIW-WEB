@@ -16,6 +16,7 @@ import { createAssetDelete } from './asset-delete.js';
 import { createGalleryModelSearch, hasLookupIdentity } from './gallery-model-search.js';
 import { createGalleryFilenameLookup } from './gallery-filename-lookup.js';
 import { createAssetMove } from './asset-move.js';
+import { createGalleryComparison } from './gallery-comparison.js';
 import { createMetadataWorkflowDraft } from './comfy-metadata-workflow.js';
 import { imageGenerationSettings } from './image-generation-settings.js';
 export function createLibraryTable({ escapeHtml, toast, openImage, openVideo, openPromptReference, openDetail, openClassic, openCreate, openModel, openMotion, openStudio, openWorkflow, openMetadataWorkflow, openImageSettings }) {
@@ -106,6 +107,7 @@ export function createLibraryTable({ escapeHtml, toast, openImage, openVideo, op
       if (q && unit.hit) box = box ? { x0: Math.min(box.x0, unit.x), y0: Math.min(box.y0, unit.y), x1: Math.max(box.x1, unit.x + unit.w), y1: Math.max(box.y1, unit.y + H) } : { x0: unit.x, y0: unit.y, x1: unit.x + unit.w, y1: unit.y + H };
     }
     const count = $('[data-lt-found]'); if (count) count.textContent = q ? L(`${number(units.reduce((n, u) => n + (u.hit ? u.pics.length : 0), 0))}장 비춤`, `${number(units.reduce((n, u) => n + (u.hit ? u.pics.length : 0), 0))} lit`) : '';
+    if (picking) drawTray();
     return box;
   }
 
@@ -249,6 +251,19 @@ export function createLibraryTable({ escapeHtml, toast, openImage, openVideo, op
         for (let r = first; r <= last; r++) for (const unit of island.rows[r].units) { if (unit.x > x1) break; if (unit.x + unit.w < x0 || unit === focus?.unit) continue; paint(unit, unit.x, unit.y, k, want); }
       }
       if (focus) drawUnit(focus.unit, focus.unit.x, focus.unit.y, k, want);
+    }
+    if (a >= 1 && !focus && (chosenUnits.length || marquee)) {
+      ctx.globalAlpha = 1; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+      for (const unit of chosenUnits) {
+        const sx = unit.x * k + cam.x, sy = unit.y * k + cam.y, sw = unit.w * k, sh = H * k; if (sx > vw || sy > vh || sx + sw < 0 || sy + sh < 0) continue;
+        ctx.fillStyle = 'rgba(216,243,106,.2)'; ctx.fillRect(sx, sy, sw, sh); ctx.strokeStyle = LIME; ctx.lineWidth = sh > 60 ? 2.5 : 1.5; ctx.strokeRect(sx - 1, sy - 1, sw + 2, sh + 2);
+        if (sh > 44) {
+          const r = clamp(sh * .07, 9, 13), cx = sx + r + 7, cy = sy + r + 7; ctx.fillStyle = LIME; ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill();
+          ctx.strokeStyle = '#141412'; ctx.lineWidth = 2; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.beginPath(); ctx.moveTo(cx - r * .42, cy + r * .02); ctx.lineTo(cx - r * .1, cy + r * .34); ctx.lineTo(cx + r * .44, cy - r * .3); ctx.stroke();
+          if (unit.sel < unit.pics.length) { const text = `${unit.sel}/${unit.pics.length}`; ctx.font = '600 11.5px Inter, "Noto Sans KR", system-ui, sans-serif'; const tw = ctx.measureText(text).width + 14; ctx.fillStyle = 'rgba(12,12,13,.8)'; ctx.beginPath(); ctx.roundRect(cx + r + 5, cy - 10, tw, 20, 10); ctx.fill(); ctx.fillStyle = LIME; ctx.fillText(text, cx + r + 12, cy + .5); }
+        }
+      }
+      if (marquee) { const x = Math.min(marquee.x0, marquee.x1), y = Math.min(marquee.y0, marquee.y1), w = Math.abs(marquee.x1 - marquee.x0), h = Math.abs(marquee.y1 - marquee.y0); ctx.fillStyle = 'rgba(216,243,106,.1)'; ctx.fillRect(x, y, w, h); ctx.strokeStyle = LIME; ctx.lineWidth = 1; ctx.strokeRect(x + .5, y + .5, w, h); }
     }
     ctx.globalAlpha = focus ? .14 : a < 1 ? Math.abs(a - .5) * 2 : 1;
     // group names keep their size on screen however far away you are
@@ -591,6 +606,74 @@ export function createLibraryTable({ escapeHtml, toast, openImage, openVideo, op
     if (unit === focus.unit) { focus.pic = index; $('[data-lt-tint]').style.backgroundImage = `url("${url(index)}/thumbnail")`; schedule(); setTimeout(() => { if (focus?.unit === unit && focus.pic === index) gather(); }, 220); }
     else openFocus(unit, focus.before);
   }
+  // ---- picking many: pictures are picked where they lie, and what is picked waits in a tray ------
+  const chosen = new Set(), PICK_MAX = 500; let picking = false, chosenUnits = [], marquee = null, compareBox = null;
+  const comparison = createGalleryComparison({ getRoot: () => compareBox });
+  function tally() {
+    chosenUnits = []; if (!data || !root) return; data.at ||= new Map(data.ids.map((id, i) => [id, i]));
+    for (const id of [...chosen]) if (!data.at.has(id)) chosen.delete(id);
+    for (const unit of units) { let n = 0; if (chosen.size) for (const i of unit.pics) if (chosen.has(data.ids[i])) n++; unit.sel = n; if (n) chosenUnits.push(unit); }
+    root.classList.toggle('is-picking', picking); $('[data-lt-pick]')?.classList.toggle('is-on', picking); drawTray(); schedule();
+  }
+  function choose(indices, on) {
+    let full = false; for (const i of indices) { const id = data.ids[i]; if (on === false) chosen.delete(id); else if (chosen.size < PICK_MAX) chosen.add(id); else full = true; }
+    if (full) toast?.(L(`한 번에 ${PICK_MAX}장까지 고를 수 있어요`, `Up to ${PICK_MAX} pictures can be picked at once`)); picking = true; tally();
+  }
+  const toggleUnit = unit => choose(unit.pics, !unit.pics.every(i => chosen.has(data.ids[i])));
+  function setPicking(on) { picking = on; if (!on) chosen.clear(); closeTrayMenu(); tally(); }
+  const chosenPics = () => [...chosen].map(id => data.at.get(id)).filter(i => i !== undefined);
+  function closeTrayMenu() { const menu = root && $('[data-lt-tray-menu]'); if (!menu?.classList.contains('is-open')) return false; menu.classList.remove('is-open'); return true; }
+  function drawTray() {
+    const tray = $('[data-lt-tray]'); if (!tray) return; tray.classList.toggle('is-in', picking); if (!picking) return;
+    const pics = chosenPics(), n = pics.length, allFav = n > 0 && pics.every(i => data.favoriteSet.has(i)), lit = searching ? units.reduce((sum, unit) => sum + (unit.hit ? unit.pics.length : 0), 0) : 0;
+    const button = (name, label, extra = '') => `<button type="button" data-lt-tray-do="${name}"${extra}>${label}</button>`;
+    tray.querySelector('[data-lt-tray-row]').innerHTML = `<b>${n ? L(`${number(n)}장 고름`, `${number(n)} picked`) : L('그림을 눌러 고르세요', 'Click pictures to pick them')}</b>${n ? '' : `<small>${L('Shift를 누른 채 끌면 한꺼번에 골라요', 'Hold Shift and drag to pick an area')}</small>`}
+      ${lit ? button('lit', L(`비춘 ${number(lit)}장 전부`, `All ${number(lit)} lit`)) : ''}
+      ${n ? `<i></i>${button('favorite', allFav ? L('즐겨찾기 빼기', 'Unfavourite') : L('즐겨찾기', 'Favourite'))}${button('shelf', L('컬렉션', 'Collection'))}${n === 2 ? button('compare', L('비교', 'Compare')) : ''}${n <= 20 && openStudio ? button('studio', L('스튜디오로', 'To Studio')) : ''}<i></i>${button('move', L('옮기기…', 'Move…'))}${button('delete', L('지우기…', 'Delete…'), ' class="is-risky"')}<i></i>${button('clear', L('비우기', 'Clear'))}` : ''}
+      <button type="button" class="lt-tray-end" data-lt-tray-do="end" title="${L('고르기 끝내기 (Esc)', 'Stop picking (Esc)')}" aria-label="${L('고르기 끝내기', 'Stop picking')}">×</button>`;
+  }
+  async function trayDo(name, target) {
+    const pics = chosenPics(), ids = pics.map(i => data.ids[i]);
+    if (name === 'end') { setPicking(false); return; }
+    if (name === 'clear') { chosen.clear(); closeTrayMenu(); tally(); return; }
+    if (name === 'lit') { const add = []; for (const unit of units) if (unit.hit) add.push(...unit.pics); choose(add, true); return; }
+    if (!ids.length) return;
+    try {
+      if (name === 'favorite') {
+        const favorite = !pics.every(i => data.favoriteSet.has(i)); await ask('/api/gallery/batch', 'POST', { ids, action: 'favorite', favorite });
+        for (const i of pics) favorite ? data.favoriteSet.add(i) : data.favoriteSet.delete(i); tally(); toast?.(favorite ? L(`${number(ids.length)}장을 즐겨찾기에 넣었어요`, `${number(ids.length)} added to favourites`) : L(`${number(ids.length)}장을 즐겨찾기에서 뺐어요`, `${number(ids.length)} removed from favourites`), { kind: 'success' });
+      } else if (name === 'shelf') {
+        const menu = $('[data-lt-tray-menu]'); if (closeTrayMenu()) return;
+        if (!shelves) shelves = (await ask('/api/gallery/collections?mediaType=image')).items || [];
+        const column = (title, mode) => `<div><h3>${title}</h3>${shelves.map((item, i) => `<button type="button" data-lt-tray-shelf="${esc(item.id)}" data-mode="${mode}" style="--i:${i}">${esc(item.name)}</button>`).join('') || `<p>${L('아직 컬렉션이 없어요', 'No collections yet')}</p>`}</div>`;
+        menu.innerHTML = column(L('넣기', 'Add to'), 'add') + column(L('빼기', 'Remove from'), 'remove') + `<input data-lt-tray-new type="text" maxlength="120" placeholder="${L('+ 새 컬렉션 쓰고 Enter — 고른 그림을 바로 넣어요', '+ new collection, then Enter — the picked pictures go in')}" autocomplete="off" spellcheck="false">`;
+        menu.style.left = Math.max(0, target.offsetLeft + target.offsetWidth / 2 - 200) + 'px'; void menu.offsetWidth; menu.classList.add('is-open');
+      } else if (name === 'studio') { resume = true; openStudio?.({ imageIds: ids, source: 'gallery' }); }
+      else if (name === 'compare') openCompare(pics);
+      else if (name === 'move' || name === 'delete') {
+        const items = pics.map(i => ({ kind: 'image', id: data.ids[i], assetId: data.ids[i], file: data.files[i], name: data.files[i].replace(/\.[^.]+$/, ''), path: data.folders[data.folder[i]] + ' / ' + data.files[i] }));
+        (name === 'move' ? assetMove : assetDelete).open(items);
+      }
+    } catch (error) { toast?.(error.message, { kind: 'error' }); }
+  }
+  async function trayShelf(id, mode, name) {
+    const ids = chosenPics().map(i => data.ids[i]); closeTrayMenu(); if (!ids.length) return;
+    try {
+      if (!id) { const made = await ask('/api/gallery/collections', 'POST', { name }); shelves = (await ask('/api/gallery/collections?mediaType=image')).items || []; id = made.id || shelves.find(item => item.name === name)?.id; if (!id) return; }
+      await ask('/api/gallery/batch', 'POST', { ids, action: 'collection', collectionId: id, mode }); const title = shelves?.find(item => item.id === id)?.name || name || '';
+      toast?.(mode === 'add' ? L(`${number(ids.length)}장을 '${title}'에 넣었어요`, `${number(ids.length)} added to '${title}'`) : L(`${number(ids.length)}장을 '${title}'에서 뺐어요`, `${number(ids.length)} removed from '${title}'`), { kind: 'success' });
+    } catch (error) { toast?.(error.message, { kind: 'error' }); }
+  }
+  function closeCompare() { comparison.dispose(); compareBox?.close(); compareBox?.remove(); compareBox = null; }
+  function openCompare([left, right]) {
+    closeCompare(); const ratio = data.w[left] > 0 && data.h[left] > 0 ? data.w[left] / data.h[left] : 1, differs = Math.abs(ratio - data.w[right] / data.h[right]) > .01;
+    compareBox = document.createElement('dialog'); compareBox.className = 'gallery-comparison'; document.body.append(compareBox);
+    compareBox.innerHTML = `<header><div><h2>${L('두 그림 비교', 'Compare two pictures')}</h2><p>${L('가운데 선을 끌어 양쪽을 견줘 보세요', 'Drag the divider to compare the two')}${differs ? ' · ' + L('두 그림의 비율이 달라요', 'the two have different shapes') : ''}</p></div><button type="button" class="button" data-lt-compare-close>${L('닫기', 'Close')}</button></header>
+      <div class="gallery-comparison-viewport"><div class="gallery-comparison-stage" data-g-compare-stage data-g-compare-ratio="${ratio}" style="--compare-position:50%">${[right, left].map((i, n) => `<div class="gallery-comparison-layer ${n ? 'is-left' : 'is-right'}"><img src="${url(i)}/file" alt="" draggable="false"></div>`).join('')}<span class="gallery-comparison-label is-left" aria-hidden="true">A</span><span class="gallery-comparison-label is-right" aria-hidden="true">B</span><span class="gallery-comparison-divider" aria-hidden="true"><span>‹ ›</span></span><input type="range" min="0" max="100" step="1" value="50" data-g-compare-position aria-label="${L('가르는 선', 'Divider')}"></div></div>
+      <footer class="gallery-comparison-captions">${[left, right].map((i, n) => `<div><b aria-hidden="true">${n ? 'B' : 'A'}</b><span><strong>${esc(data.files[i])}</strong><small>${data.w[i]} × ${data.h[i]}</small></span></div>`).join('')}</footer>`;
+    compareBox.addEventListener('cancel', event => { event.preventDefault(); closeCompare(); }); compareBox.addEventListener('click', event => { if (event.target.closest('[data-lt-compare-close]')) closeCompare(); });
+    compareBox.showModal(); comparison.sync();
+  }
   // ---- more: where the picture can be sent, and what can be done with its file ---------------
   const fileOps = { onApplied: () => reloadKeeping() }, assetDelete = createAssetDelete({ escapeHtml: esc, toast, ...fileOps }), assetMove = createAssetMove({ escapeHtml: esc, toast, ...fileOps });
   // After a file was moved or deleted the table is dealt again from the library, and you stand where you stood.
@@ -614,6 +697,7 @@ export function createLibraryTable({ escapeHtml, toast, openImage, openVideo, op
         here && ['download', L('내려받기', 'Download'), L('원본 파일을 그대로 내려받습니다', 'Download the original file')],
         ['export', L('정보 내보내기', 'Export info'), L('프롬프트·설정·내가 붙인 것을 JSON 파일로 저장합니다', 'Save prompt, settings and your additions as a JSON file')],
         here && ['clean', L('정보 뺀 사본', 'Clean copy'), L('프롬프트와 설정이 들어 있지 않은 사본을 따로 저장합니다. 원본은 그대로예요', 'Save a separate copy without the prompt and settings inside. The original is unchanged')],
+        ['pick', chosen.has(d.id) ? L('고른 것에서 빼기', 'Unpick this picture') : L('고르기에 담기', 'Pick this picture'), L('이 그림 한 장을 여러 장 고르기에 담습니다. 한 촬영에서 몇 장만 고를 때 써요', 'Puts this one picture among the picked ones, for picking a few out of a shoot')],
         here && ['move', L('다른 폴더로 옮기기…', 'Move to a folder…'), L('옮길 곳을 고르고 확인한 뒤에 옮깁니다', 'Choose where, review, then move')],
         here && ['delete', L('지우기…', 'Delete…'), L('무엇이 지워지는지 확인한 뒤에 지웁니다', 'Review what is deleted, then delete'), true],
       ].filter(Boolean),
@@ -645,6 +729,7 @@ export function createLibraryTable({ escapeHtml, toast, openImage, openVideo, op
         if (!blob) throw new Error(L('사본을 만들지 못했어요', 'The copy could not be made'));
         save(blob, d.name + '.clean.' + ({ 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp' }[blob.type] || 'png')); toast?.(L('정보 뺀 사본을 저장했어요', 'Clean copy saved'));
       }
+      else if (name === 'pick') { choose([focus.pic], !chosen.has(d.id)); toast?.(chosen.has(d.id) ? L(`고르기에 담았어요 · 지금 ${number(chosen.size)}장`, `Picked · ${number(chosen.size)} now`) : L('고른 것에서 뺐어요', 'Unpicked')); }
       else if (name === 'move') assetMove.open({ ...d, kind: 'image' });
       else if (name === 'delete') assetDelete.open({ ...d, kind: 'image' });
     } catch (error) { toast?.(error.message, { kind: 'error' }); }
@@ -686,6 +771,7 @@ export function createLibraryTable({ escapeHtml, toast, openImage, openVideo, op
           <span class="lt-lens-label">${L('별로 모으기', 'gathers the table')}</span>
           <label class="lt-find"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input data-lt-q type="search" placeholder="${L('비추기 — 이름, 모델, 프롬프트, #태그', 'Light up — name, model, prompt, #tag')}" title="${L('파일 이름·모델·폴더, 프롬프트에 든 말로 찾아요. #을 붙이면 그 태그가 붙은 그림만 찾아요', 'Finds by file name, model, folder and words in the prompt. Start with # to find a tag only')}" autocomplete="off" spellcheck="false"><span data-lt-found></span></label>
           <button type="button" class="lt-fit" data-lt-fit><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>${L('전체', 'All')}</button>
+          <button type="button" class="lt-fit" data-lt-pick title="${L('여러 장을 골라 한꺼번에 옮기고, 지우고, 컬렉션에 넣어요. Ctrl을 누른 채 그림을 눌러도 돼요', 'Pick many to move, delete or collect at once. Ctrl+click a picture also works')}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h10v10H4zM10 9h10v10H10z"/></svg>${L('고르기', 'Pick')}</button>
         </div>
         <button type="button" class="lt-classic" data-lt-classic title="${L('폴더·컬렉션·태그·여러 장 고르기는 정리 화면에서 해요', 'Folders, collections, tags and picking many: the tidy screen')}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>${L('정리 화면', 'Tidy screen')}</button>
       </header>
@@ -694,6 +780,7 @@ export function createLibraryTable({ escapeHtml, toast, openImage, openVideo, op
       <svg class="lt-threads" data-lt-threads aria-hidden="true"></svg>
       <div class="lt-acts" data-lt-acts>${button('remix', L('리믹스', 'Remix'), true)}${button('edit', L('편집', 'Edit'))}${button('video', L('영상으로', 'To video'))}${button('favorite', L('즐겨찾기', 'Favourite'))}${button('more', L('더 보기', 'More'))}${button('detail', L('자세히', 'Details'))}<div class="lt-more" data-lt-more></div></div>
       <div class="lt-about" data-lt-about></div><div class="lt-kin" data-lt-kin></div>
+      <div class="lt-tray" data-lt-tray><div class="lt-more lt-tray-menu" data-lt-tray-menu></div><div class="lt-tray-row" data-lt-tray-row></div></div>
       <p class="lt-hint"><b>${L('휠', 'Wheel')}</b> ${L('다가가기 · 물러나기', 'closer · back')} <i></i> <b>${L('끌기', 'Drag')}</b> ${L('옮기기', 'move')} <i></i> ${L('충분히 다가가면 그 그림이 열려요', 'walk right up to a picture and it opens')}<span data-lt-progress></span></p>
     </section>`;
   }
@@ -729,7 +816,7 @@ export function createLibraryTable({ escapeHtml, toast, openImage, openVideo, op
     // Gathered by folder, a pile is a registered folder and its first level: hundreds of dated subfolders would scatter the table.
     data.folderTop = read.folders.map(name => name.split(' / ').slice(0, 2).join(' / ')); tilesKey = read.key; units = shoots(); sheets = [];
     $('[data-lt-loading]').classList.add('is-gone');
-    if (!units.length) { islands = []; showLanding(true); return; }
+    if (!units.length) { islands = []; chosen.clear(); picking = false; showLanding(true); return; }
     layout(); for (const unit of units) { unit.px = unit.x; unit.py = unit.y; }
     loadSheets(read.tiles.version); if (read.tiles.waiting) pollStatus(token);
     // Back from a picture's details you stand where you stood; from anywhere else you arrive on the landing.
@@ -737,7 +824,7 @@ export function createLibraryTable({ escapeHtml, toast, openImage, openVideo, op
       // The picture you were looking at when you left for a model or its details is open again.
       const pic = remembered.pic ? data.ids.indexOf(remembered.pic) : -1, unit = pic < 0 ? null : units.find(item => item.pics.includes(pic)); if (unit) { unit.top = pic; openFocus(unit, { ...remembered.cam }); } }
     else showLanding(true);
-    resume = false;
+    resume = false; tally();
   }
   function mount(target) {
     unmount(); const token = ++alive; target.innerHTML = html(); root = target.querySelector('[data-lt-root]'); canvas = $('[data-lt-canvas]'); ctx = canvas.getContext('2d', { alpha: true });
@@ -775,37 +862,50 @@ export function createLibraryTable({ escapeHtml, toast, openImage, openVideo, op
         changeMine(() => {}, async mine => { const made = await send('/api/gallery/collections', { name }), list = (await (await fetch('/api/gallery/collections?mediaType=image', { headers: { Accept: 'application/json' } })).json()).items || []; shelves = list; const id = made.id || made.collection?.id || list.find(item => item.name === name)?.id; if (id) { mine.collections.add(id); await saveShelves(mine); } if (focus?.mine === mine) { renderMine('[data-lt-shelf-in]'); placeKin(); } }, '[data-lt-shelf-in]');
       } else if (field.matches('[data-lt-note]') && !event.shiftKey) { event.preventDefault(); field.blur(); }
     }, { signal });
+    $('[data-lt-tray]').addEventListener('keydown', event => { if (event.key !== 'Enter' || event.isComposing || !event.target.matches('[data-lt-tray-new]')) return; event.preventDefault(); const name = event.target.value.trim(); if (name) trayShelf('', 'add', name); }, { signal });
     $('[data-lt-kin]').addEventListener('input', event => { if (event.target.matches('[data-lt-note]')) { event.target.style.height = 'auto'; event.target.style.height = event.target.scrollHeight + 'px'; } }, { signal });
     $('[data-lt-kin]').addEventListener('focusout', event => {
       if (!event.target.matches('[data-lt-note]')) return; const notes = event.target.value, mine = focus?.mine; if (!mine || notes === mine.notes) return;
       const id = mine.id; mine.notes = notes; send(`/api/gallery/images/${encodeURIComponent(id)}/annotation`, { notes }).then(() => toast?.(L('메모를 저장했어요', 'Note saved')), error => toast?.(L('저장하지 못했어요: ', 'Could not save: ') + error.message, { kind: 'error' }));
     }, { signal });
     root.addEventListener('error', event => { if (event.target.matches?.('.lt-disc img')) event.target.remove(); }, { capture: true, signal });
-    canvas.addEventListener('pointerdown', event => { if (event.button || !data) return; drag = { x: event.clientX, y: event.clientY, cx: cam.x, cy: cam.y, moved: false }; try { canvas.setPointerCapture(event.pointerId); } catch { /* a synthetic pointer */ } }, { signal });
+    canvas.addEventListener('pointerdown', event => { if (event.button || !data) return; drag = { x: event.clientX, y: event.clientY, cx: cam.x, cy: cam.y, moved: false, area: event.shiftKey && !focus && !landing }; try { canvas.setPointerCapture(event.pointerId); } catch { /* a synthetic pointer */ } }, { signal });
     canvas.addEventListener('pointermove', event => {
       const rect = canvas.getBoundingClientRect();
       if (!drag) { const next = focus || flying ? null : unitAt(event.clientX - rect.left, event.clientY - rect.top); if (next !== hover) { hover = next; canvas.style.cursor = next ? 'pointer' : ''; schedule(); } return; }
       const dx = event.clientX - drag.x, dy = event.clientY - drag.y; if (!drag.moved && Math.hypot(dx, dy) < 5) return;
-      if (focus) return; drag.moved = true; flight++; flying = false; root.classList.add('is-dragging'); cam.x = drag.cx + dx; cam.y = drag.cy + dy; keepInView(); schedule();
+      if (focus) return; drag.moved = true;
+      if (drag.area) { marquee = { x0: drag.x - rect.left, y0: drag.y - rect.top, x1: event.clientX - rect.left, y1: event.clientY - rect.top }; schedule(); return; }
+      flight++; flying = false; root.classList.add('is-dragging'); cam.x = drag.cx + dx; cam.y = drag.cy + dy; keepInView(); schedule();
     }, { signal });
     const release = event => {
       const was = drag; drag = null; root?.classList.remove('is-dragging'); if (!was || !root) return;
-      if (was.moved) { settle(); return; }
+      if (was.area && was.moved && marquee) {
+        const x0 = (Math.min(marquee.x0, marquee.x1) - cam.x) / cam.k, x1 = (Math.max(marquee.x0, marquee.x1) - cam.x) / cam.k, y0 = (Math.min(marquee.y0, marquee.y1) - cam.y) / cam.k, y1 = (Math.max(marquee.y0, marquee.y1) - cam.y) / cam.k, add = [];
+        for (const unit of units) if (unit.x < x1 && unit.x + unit.w > x0 && unit.y < y1 && unit.y + H > y0 && !(searching && !unit.hit)) add.push(...unit.pics);
+        marquee = null; choose(add, true); return;
+      }
+      marquee = null; if (was.moved) { settle(); return; }
       const rect = canvas.getBoundingClientRect(), unit = unitAt(event.clientX - rect.left, event.clientY - rect.top);
       if (!unit) { if (focus) closeFocus(true); return; }
+      if (!focus && (picking || event.ctrlKey || event.metaKey || event.shiftKey)) { if (!(searching && !unit.hit)) toggleUnit(unit); return; }
       if (focus?.unit === unit || (searching && !unit.hit)) return;
       openFocus(unit, focus ? focus.before : { ...cam });
     };
-    canvas.addEventListener('pointerup', release, { signal }); canvas.addEventListener('pointercancel', () => { drag = null; root?.classList.remove('is-dragging'); }, { signal });
+    canvas.addEventListener('pointerup', release, { signal }); canvas.addEventListener('pointercancel', () => { drag = null; marquee = null; root?.classList.remove('is-dragging'); }, { signal });
     canvas.addEventListener('pointerleave', () => { if (hover) { hover = null; schedule(); } }, { signal });
     root.addEventListener('click', event => {
-      const target = event.target.closest('[data-lt-by],[data-lt-fit],[data-lt-classic],[data-lt-back],[data-lt-act],[data-lt-pic],[data-lt-home],[data-lt-door],[data-lt-land-pic],[data-lt-descend],[data-lt-create],[data-lt-model],[data-lt-say],[data-lt-untag],[data-lt-shelf],[data-lt-do],[data-lt-find],[data-lt-unlink],[data-lt-lookup],[data-lt-resolve],[data-lt-tagfind]');
+      const target = event.target.closest('[data-lt-by],[data-lt-fit],[data-lt-classic],[data-lt-back],[data-lt-act],[data-lt-pic],[data-lt-home],[data-lt-door],[data-lt-land-pic],[data-lt-descend],[data-lt-create],[data-lt-model],[data-lt-say],[data-lt-untag],[data-lt-shelf],[data-lt-do],[data-lt-find],[data-lt-unlink],[data-lt-lookup],[data-lt-resolve],[data-lt-tagfind],[data-lt-pick],[data-lt-tray-do],[data-lt-tray-shelf]');
+      if (!event.target.closest('[data-lt-tray-menu],[data-lt-tray-do="shelf"]')) closeTrayMenu();
       if (!event.target.closest('[data-lt-more],[data-lt-act="more"]')) closeMore();
       if (!target) { if (landing && data && event.target.closest('.lt-word')) $('[data-lt-land-q]')?.focus(); else if (landing && data && event.target.closest('[data-lt-landing]')) descend(); return; }
       if (!data && !target.matches('[data-lt-classic]')) return;
       if (target.matches('[data-lt-create]')) { openCreate?.(); return; }
       if (target.dataset.ltModel) { resume = true; openModel?.(target.dataset.ltModel); return; }
       if (target.dataset.ltDo) { doMore(target.dataset.ltDo); return; }
+      if (target.matches('[data-lt-pick]')) { if (focus) closeFocus(false); setPicking(!picking); return; }
+      if (target.dataset.ltTrayDo) { trayDo(target.dataset.ltTrayDo, target); return; }
+      if (target.dataset.ltTrayShelf) { trayShelf(target.dataset.ltTrayShelf, target.dataset.mode); return; }
       if (target.dataset.ltTagfind) {
         const main = $('[data-lt-q]'); query = '#' + target.dataset.ltTagfind; main.value = query; closeFocus(false); light(); schedule();
         seek(() => { const found = light(); schedule(); if (found) fly(fitCamera(found, 150), 900); else toast?.(L('그 태그가 붙은 그림을 찾지 못했어요', 'No picture with that tag was found')); }); return;
@@ -844,10 +944,11 @@ export function createLibraryTable({ escapeHtml, toast, openImage, openVideo, op
       const box = light(); schedule(); clearTimeout(findTimer); findTimer = setTimeout(() => { if (root) fly(box ? fitCamera(box, 150) : fitCamera(), 900); }, 280);
       seek(() => { const found = light(); schedule(); if (found && !focus) fly(fitCamera(found, 150), 900); });
     }, { signal });
-    document.addEventListener('keydown', event => { if (event.key === 'Escape' && focus && root && !document.querySelector('dialog[open]')) { event.preventDefault(); if (!closeMore()) closeFocus(true); } }, { signal });
+    document.addEventListener('keydown', event => { if (event.key !== 'Escape' || !root || document.querySelector('dialog[open]')) return; if (focus) { event.preventDefault(); if (!closeMore()) closeFocus(true); } else if (picking && !landing && !event.target.matches?.('input,textarea')) { event.preventDefault(); if (!closeTrayMenu()) setPicking(false); } }, { signal });
     load(token).catch(error => { if (token !== alive) return; const note = $('[data-lt-loading]'); if (note) { note.classList.remove('is-gone'); note.textContent = L('그림을 읽지 못했어요: ', 'The pictures could not be read: ') + error.message; } });
   }
   function unmount() {
+    closeCompare();
     if (root && data && units.length && !landing) remembered = { cam: focus?.before ? { ...focus.before } : { ...cam }, by, count: data.ids.length, pic: focus ? data.ids[focus.pic] : null };
     landing = false; clearInterval(wallTimer); clearTimeout(previewTimer);
     alive++; flight++; events?.abort(); events = null; resizeObserver?.disconnect(); resizeObserver = null;
