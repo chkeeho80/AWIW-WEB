@@ -205,3 +205,21 @@
 /* the prompt's own buttons leave with the rest of the opened picture */
 .lt-said-acts{opacity:0;transition:opacity .2s}
 .library-table.is-settled .lt-said-acts{opacity:1;transition:opacity .45s .2s}
+
+/* ---- the opened picture: a model that is not linked can be found and linked ------------ */
+.lt-model.is-find .lt-disc{opacity:.6;transition:opacity .2s,transform .35s cubic-bezier(.2,.9,.2,1),box-shadow .25s}
+.lt-model.is-find:hover .lt-disc{opacity:1}
+.lt-model.is-find>i{align-self:flex-start;margin:3px 0 0 -4px;font-style:normal;font-size:11.5px;color:#d8f36a;opacity:0;transform:translateX(-4px);transition:opacity .2s,transform .3s cubic-bezier(.2,.9,.2,1)}
+.lt-model.is-find:hover>i,.lt-model.is-find:focus-visible>i{opacity:1;transform:none}
+.lt-model-box{display:flex;flex-direction:column;gap:5px;min-width:0}
+.lt-model-box p{display:flex;flex-wrap:wrap;gap:2px 14px;margin:0 0 0 58px;max-width:260px}
+.library-table .lt-model-box p button,.library-table .lt-kin h2 button{padding:0;font-size:12px;color:#8c8a82;transition:color .2s}
+.library-table .lt-model-box p button{max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.library-table .lt-model-box p button:hover,.library-table .lt-kin h2 button:hover{color:#d8f36a}
+.library-table .lt-kin h2 button{margin-left:14px}
+.library-table .lt-kin h2 button:disabled{color:#6f6d66;pointer-events:none}
+.lt-kin h2 .lt-head-say{margin-left:14px;color:#8c8a82;font-size:12px}
+/* the small choices under a model wait in the gap below it and show when you point at it */
+.lt-model-box{position:relative}
+.lt-model-box p{position:absolute;left:0;top:100%;margin-top:-1px;white-space:nowrap;opacity:0;transform:translateY(-3px);pointer-events:none;transition:opacity .18s,transform .3s cubic-bezier(.2,.9,.2,1)}
+.lt-model-box:hover p,.lt-model-box:focus-within p{opacity:1;transform:none;pointer-events:auto}

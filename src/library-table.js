@@ -13,6 +13,8 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
 
 import { relatedModelTarget, relatedPreviewUrl } from './related-assets.js';
 import { createAssetDelete } from './asset-delete.js';
+import { createGalleryModelSearch, hasLookupIdentity } from './gallery-model-search.js';
+import { createGalleryFilenameLookup } from './gallery-filename-lookup.js';
 import { createAssetMove } from './asset-move.js';
 import { createMetadataWorkflowDraft } from './comfy-metadata-workflow.js';
 import { imageGenerationSettings } from './image-generation-settings.js';
@@ -395,13 +397,69 @@ export function createLibraryTable({ escapeHtml, toast, openImage, openVideo, op
     gather();
   }
   function closeFocus(goBack = true) {
-    const was = focus; if (!was) return; closeMore(); focus = null;
+    const was = focus; if (!was) return; closeMore(); nameLookup.stop(); focus = null;
     root.classList.remove('is-focused', 'is-settled'); $('[data-lt-threads]').innerHTML = ''; $('[data-lt-hero]').classList.remove('is-in');
     if (goBack) { const unit = was.unit, k = cam.k * .42; fly(was.before && was.before.k < cam.k * .8 ? was.before : { k, x: vw / 2 - (unit.x + unit.w / 2) * k, y: vh / 2 - (unit.y + H / 2) * k }, 760, false); } else schedule();
   }
+  // ---- the models a picture was made with: shown, opened, found and linked ---------------------
+  async function ask(path, method = 'GET', body) {
+    const response = await fetch(path, { method, cache: 'no-store', headers: method === 'GET' ? { Accept: 'application/json' } : { 'Content-Type': 'application/json', 'X-AWIW-Request': '1' }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) }), read = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(read.error?.message || String(response.status)); return read;
+  }
+  function modelsChanged(detail, whole) {
+    const token = focus; if (!token?.detail || token.detail.id !== detail.id) return;
+    token.detail = whole ? detail : { ...token.detail, relations: detail.relations, summary: detail.summary, modelLinksRevision: detail.modelLinksRevision ?? token.detail.modelLinksRevision };
+    drawModels(token.detail); placeKin();
+  }
+  const nameLookup = createGalleryFilenameLookup({ request: ask, getDetail: () => focus?.detail, onDetail: detail => modelsChanged(detail, false), onError: error => toast?.(error.message, { kind: 'error' }) });
+  const modelSearch = createGalleryModelSearch({ request: ask, getDetail: () => focus?.detail, openModel: id => { resume = true; openModel?.(id); }, onLinked: detail => { nameLookup.stop(); modelsChanged(detail, true); toast?.(L('모델을 연결했어요', 'Model linked'), { kind: 'success' }); } });
+  async function unlinkModel(key) {
+    const d = focus?.detail; if (!d || linking || !d.relations?.some(r => r.referenceKey === key && r.userLink)) return; linking = true; nameLookup.stop();
+    try { modelsChanged(await ask(`/api/gallery/images/${encodeURIComponent(d.id)}/model-links`, 'DELETE', { referenceKey: key, modelLinksRevision: d.modelLinksRevision }), true); toast?.(L('연결을 해제했어요', 'Link removed'), { kind: 'success' }); }
+    catch (error) { toast?.(error.message, { kind: 'error' }); } finally { linking = false; }
+  }
+  async function resolveModels(button) {
+    const d = focus?.detail; if (!d || linking) return; linking = true; button.disabled = true; button.textContent = L('확인하는 중…', 'Checking…');
+    try { modelsChanged(await ask(`/api/gallery/images/${encodeURIComponent(d.id)}/resolve`, 'POST', {}), true); }
+    catch (error) { toast?.(error.message, { kind: 'error' }); if (focus?.detail === d) drawModels(d); } finally { linking = false; }
+  }
+  let linking = false;
+  function drawModels(detail) {
+    const kin = $('[data-lt-kin]'), links = (detail.relations || []).filter(r => r.reference?.name);
+      const spot = kin.querySelector('[data-lt-models]');
+      if (spot && links.length) {
+        const order = kind => { const k = String(kind || '').toLowerCase(); return /lora|lycoris|locon/.test(k) ? 1 : !k || /checkpoint|diffusion|unet|model/.test(k) ? 0 : 2; };
+        const names = { vae: 'VAE', text_encoder: L('글 읽는 모델', 'Text encoder'), clip: L('글 읽는 모델', 'Text encoder') }, count = [0, 0, 0];
+        const sorted = links.map((r, i) => ({ r, i, o: order(r.reference.kind) })).sort((a, b) => a.o - b.o || a.i - b.i);
+        spot.innerHTML = sorted.map(({ r, o }) => {
+          count[o]++; const link = relatedModelTarget(r), file = r.reference.name.split(/[\\/]/).pop().replace(/\.(safetensors|ckpt|pt|gguf)$/i, ''), name = r.remote?.name || link.local?.name || file;
+          const preview = relatedPreviewUrl(r.remote?.previewUrl);
+          const looking = !link.local && !r.remote ? { queued: L('이름으로 찾는 중…', 'Looking it up by name…'), searching: L('이름으로 찾는 중…', 'Looking it up by name…'), 'not-found': L('같은 이름을 찾지 못함', 'No file of that name found'), ambiguous: L('후보가 여럿 · 골라야 함', 'Several matches · choose one'), incomplete: L('다 찾지 못함 · 골라야 함', 'Search incomplete · choose one'), error: L('이름으로 찾을 수 없음', 'Lookup unavailable') }[r.filenameLookup?.status] : '';
+          const where = r.userLink ? L(link.local ? '직접 연결 · 내 라이브러리' : '직접 연결 · Civitai', link.local ? 'Linked by you · in my library' : 'Linked by you · Civitai') : looking || (link.local?.basis === 'filename' ? L('내 라이브러리 · 파일 이름이 같음', 'In my library · same file name') : !link.local && r.remote?.basis === 'filename' ? L('Civitai · 파일 이름이 같음', 'Civitai · same file name') : '') || { local: L('내 라이브러리', 'In my library'), remote: 'Civitai', review: L('후보 확인 필요', 'Needs a check'), unresolved: L('연결된 모델 없음', 'Not linked') }[link.state];
+          const can = r.canLink && r.referenceKey && detail.modelLinksRevision, key = esc(r.referenceKey || '');
+          const tools = (link.state === 'review' && openModel ? link.candidates.slice(0, 4).map(c => `<button type="button" data-lt-model="${esc(c.id)}" title="${L('이 후보를 모델 화면에서 보기', 'See this candidate on the model screen')}">${esc(c.name)}</button>`).join('') : '') + (can && r.userLink ? `<button type="button" data-lt-find="${key}">${L('연결 바꾸기', 'Change link')}</button><button type="button" data-lt-unlink="${key}">${L('연결 해제', 'Unlink')}</button>` : can && link.target && !link.local ? `<button type="button" data-lt-find="${key}">${L('다른 모델로 연결', 'Link another')}</button>` : '');
+          const kind = o === 0 ? L('모델', 'Model') : o === 1 ? 'LoRA' : names[String(r.reference.kind).toLowerCase()] || r.reference.kind || L('그 밖', 'Other');
+          const body = `<div class="lt-disc"${link.local ? ` data-lt-local="${esc(link.local.id)}"` : ''}>${esc(name.replace(/[^A-Za-z0-9가-힣]/g, '').slice(0, 2).toUpperCase() || '?')}${preview ? `<img src="${esc(preview)}" alt="" loading="lazy">` : ''}</div><div><b title="${esc(name)}">${esc(name)}</b><span>${esc(kind)} · ${esc(where)}</span></div>`;
+          const row = link.target && openModel ? `<button type="button" class="lt-model is-link" data-lt-model="${esc(link.target)}" title="${L('모델 화면에서 열기', 'Open on the model screen')}">${body}</button>`
+            : can ? `<button type="button" class="lt-model is-link is-find" data-lt-find="${key}" title="${L('Civitai에서 찾아 연결하기', 'Find it on Civitai and link it')}">${body}<i>${L('찾기', 'Find')}</i></button>` : `<div class="lt-model">${body}</div>`;
+          return tools ? `<div class="lt-model-box">${row}<p>${tools}</p></div>` : row;
+        }).join('');
+        // A model of this library shows its own cover and title, read the way the model screen reads them.
+        for (const disc of spot.querySelectorAll('[data-lt-local]')) fetch(`/api/models/${encodeURIComponent(disc.dataset.ltLocal)}`, { headers: { Accept: 'application/json' } }).then(response => response.ok ? response.json() : null).then(model => {
+          if (!model || !disc.isConnected) return; const title = model.metadataSummary?.title || model.displayName, src = model.hasPreview ? `/api/models/${encodeURIComponent(disc.dataset.ltLocal)}/preview?v=${encodeURIComponent(model.previewRevision || '')}` : relatedPreviewUrl(model.remotePreview);
+          if (title) { const b = disc.nextElementSibling?.querySelector('b'); if (b) { b.textContent = title; b.title = title; } }
+          if (src && !disc.querySelector('img')) { const img = new Image(); img.alt = ''; img.src = src; disc.append(img); }
+        }).catch(() => {});
+        const busy = links.some(r => ['queued', 'searching'].includes(r.filenameLookup?.status)), loose = links.some(r => { const link = relatedModelTarget(r); return !link.local && !r.remote && !r.userLink && ['idle', 'not-found', 'incomplete', 'error'].includes(r.filenameLookup?.status); });
+        const again = (detail.generationReferences || detail.metadata?.references || []).some(hasLookupIdentity);
+        const head = spot.previousElementSibling; if (head) head.innerHTML = `<em>${L('만든 재료', 'Made with')}</em> · ${[[L('모델', 'Model'), count[0]], ['LoRA', count[1]], [L('그 밖', 'Other'), count[2]]].filter(item => item[1]).map(item => `${item[0]} ${item[1]}`).join(' · ')}`
+          + (busy ? `<span class="lt-head-say">${L('이름으로 찾는 중…', 'Looking up by name…')}</span>` : loose ? `<button type="button" data-lt-lookup title="${L('연결 안 된 모델을 파일 이름으로 Civitai에서 한꺼번에 찾아 봅니다', 'Look up every unlinked model on Civitai by its file name')}">${L('이름으로 한꺼번에 찾기', 'Look up all by name')}</button>` : '')
+          + (again ? `<button type="button" data-lt-resolve title="${L('그림에 적힌 모델 정보로 Civitai에서 다시 확인합니다', 'Check Civitai again with the model details stored in the picture')}">${L('다시 확인', 'Check again')}</button>` : '');
+      }
+  }
   function gather() {
     const { unit, box } = focus, pic = focus.pic, left = box.x + box.w + 96, when = new Date(data.t[pic] * 1000), token = focus;
-    token.detail = null; closeMore(); $('[data-lt-act="more"]')?.classList.add('is-wait');
+    token.detail = null; nameLookup.stop(); closeMore(); $('[data-lt-act="more"]')?.classList.add('is-wait');
     const hero = $('[data-lt-hero]'); Object.assign(hero.style, { left: box.x + 'px', top: box.y + 'px', width: box.w + 'px', height: box.h + 'px' });
     hero.onload = () => { if (focus === token && focus.pic === pic) hero.classList.add('is-in'); }; hero.classList.remove('is-in'); hero.src = url(pic) + '/file';
     const acts = $('[data-lt-acts]'); acts.style.left = box.x + 'px'; acts.style.top = box.y + box.h + 18 + 'px';
@@ -435,27 +493,7 @@ export function createLibraryTable({ escapeHtml, toast, openImage, openVideo, op
       const text = String(detail.annotation?.positive || detail.metadata?.positive || '').trim(), links = (detail.relations || []).filter(r => r.reference?.name);
       if (text) { token.text = text; about.querySelector('[data-lt-said-acts]').hidden = false; placeKin(306); const said = text.split(/\s+/), h1 = about.querySelector('h1'); h1.classList.add('is-said'); h1.title = text; h1.innerHTML = said.slice(0, 30).map((word, i) => `<span style="transition-delay:${(i * .02).toFixed(2)}s">${esc(word)}&nbsp;</span>`).join('') + (said.length > 30 ? '<span>…</span>' : ''); about.querySelector('[data-lt-prompt-mark]').hidden = false; }
       if (typeof detail.favorite === 'boolean') { detail.favorite ? data.favoriteSet.add(pic) : data.favoriteSet.delete(pic); acts.querySelector('[data-lt-act="favorite"]').classList.toggle('is-on', detail.favorite); }
-      const spot = kin.querySelector('[data-lt-models]');
-      if (spot && links.length) {
-        const order = kind => { const k = String(kind || '').toLowerCase(); return /lora|lycoris|locon/.test(k) ? 1 : !k || /checkpoint|diffusion|unet|model/.test(k) ? 0 : 2; };
-        const names = { vae: 'VAE', text_encoder: L('글 읽는 모델', 'Text encoder'), clip: L('글 읽는 모델', 'Text encoder') }, count = [0, 0, 0];
-        const sorted = links.map((r, i) => ({ r, i, o: order(r.reference.kind) })).sort((a, b) => a.o - b.o || a.i - b.i);
-        spot.innerHTML = sorted.map(({ r, o }) => {
-          count[o]++; const link = relatedModelTarget(r), file = r.reference.name.split(/[\\/]/).pop().replace(/\.(safetensors|ckpt|pt|gguf)$/i, ''), name = r.remote?.name || link.local?.name || file;
-          const preview = relatedPreviewUrl(r.remote?.previewUrl);
-          const where = { local: L('내 라이브러리', 'In my library'), remote: 'Civitai', review: L('후보 확인 필요', 'Needs a check'), unresolved: L('연결된 모델 없음', 'Not linked') }[link.state];
-          const kind = o === 0 ? L('모델', 'Model') : o === 1 ? 'LoRA' : names[String(r.reference.kind).toLowerCase()] || r.reference.kind || L('그 밖', 'Other');
-          const body = `<div class="lt-disc"${link.local ? ` data-lt-local="${esc(link.local.id)}"` : ''}>${esc(name.replace(/[^A-Za-z0-9가-힣]/g, '').slice(0, 2).toUpperCase() || '?')}${preview ? `<img src="${esc(preview)}" alt="" loading="lazy">` : ''}</div><div><b title="${esc(name)}">${esc(name)}</b><span>${esc(kind)} · ${esc(where)}</span></div>`;
-          return link.target && openModel ? `<button type="button" class="lt-model is-link" data-lt-model="${esc(link.target)}" title="${L('모델 화면에서 열기', 'Open on the model screen')}">${body}</button>` : `<div class="lt-model">${body}</div>`;
-        }).join('');
-        // A model of this library shows its own cover and title, read the way the model screen reads them.
-        for (const disc of spot.querySelectorAll('[data-lt-local]')) fetch(`/api/models/${encodeURIComponent(disc.dataset.ltLocal)}`, { headers: { Accept: 'application/json' } }).then(response => response.ok ? response.json() : null).then(model => {
-          if (!model || !disc.isConnected) return; const title = model.metadataSummary?.title || model.displayName, src = model.hasPreview ? `/api/models/${encodeURIComponent(disc.dataset.ltLocal)}/preview?v=${encodeURIComponent(model.previewRevision || '')}` : relatedPreviewUrl(model.remotePreview);
-          if (title) { const b = disc.nextElementSibling?.querySelector('b'); if (b) { b.textContent = title; b.title = title; } }
-          if (src && !disc.querySelector('img')) { const img = new Image(); img.alt = ''; img.src = src; disc.append(img); }
-        }).catch(() => {});
-        const head = spot.previousElementSibling; if (head) head.innerHTML = `<em>${L('만든 재료', 'Made with')}</em> · ${[[L('모델', 'Model'), count[0]], ['LoRA', count[1]], [L('그 밖', 'Other'), count[2]]].filter(item => item[1]).map(item => `${item[0]} ${item[1]}`).join(' · ')}`;
-      }
+      drawModels(detail); const spot = kin.querySelector('[data-lt-models]');
       const meta = detail.metadata || {}, settings = (Array.isArray(meta.parameters) ? meta.parameters : []).filter(item => item && item.label && String(item.label).toLowerCase() !== 'size' && item.value !== '' && item.value != null);
       const negative = String(detail.annotation?.negative || meta.negative || '').trim(), bytes = Number(detail.size) || 0, size = bytes >= 1048576 ? (bytes / 1048576).toFixed(1) + ' MB' : bytes ? Math.round(bytes / 1024) + ' KB' : '';
       const file = [String(detail.format || '').toUpperCase(), size, detail.hasWorkflow || detail.summary?.hasWorkflow ? L('워크플로 있음', 'Has workflow') : ''].filter(Boolean).join(' · ');
@@ -726,13 +764,17 @@ export function createLibraryTable({ escapeHtml, toast, openImage, openVideo, op
     canvas.addEventListener('pointerup', release, { signal }); canvas.addEventListener('pointercancel', () => { drag = null; root?.classList.remove('is-dragging'); }, { signal });
     canvas.addEventListener('pointerleave', () => { if (hover) { hover = null; schedule(); } }, { signal });
     root.addEventListener('click', event => {
-      const target = event.target.closest('[data-lt-by],[data-lt-fit],[data-lt-classic],[data-lt-back],[data-lt-act],[data-lt-pic],[data-lt-home],[data-lt-door],[data-lt-land-pic],[data-lt-descend],[data-lt-create],[data-lt-model],[data-lt-say],[data-lt-untag],[data-lt-shelf],[data-lt-do]');
+      const target = event.target.closest('[data-lt-by],[data-lt-fit],[data-lt-classic],[data-lt-back],[data-lt-act],[data-lt-pic],[data-lt-home],[data-lt-door],[data-lt-land-pic],[data-lt-descend],[data-lt-create],[data-lt-model],[data-lt-say],[data-lt-untag],[data-lt-shelf],[data-lt-do],[data-lt-find],[data-lt-unlink],[data-lt-lookup],[data-lt-resolve]');
       if (!event.target.closest('[data-lt-more],[data-lt-act="more"]')) closeMore();
       if (!target) { if (landing && data && event.target.closest('.lt-word')) $('[data-lt-land-q]')?.focus(); else if (landing && data && event.target.closest('[data-lt-landing]')) descend(); return; }
       if (!data && !target.matches('[data-lt-classic]')) return;
       if (target.matches('[data-lt-create]')) { openCreate?.(); return; }
       if (target.dataset.ltModel) { resume = true; openModel?.(target.dataset.ltModel); return; }
       if (target.dataset.ltDo) { doMore(target.dataset.ltDo); return; }
+      if (target.dataset.ltFind) { modelSearch.open(target.dataset.ltFind); return; }
+      if (target.dataset.ltUnlink) { unlinkModel(target.dataset.ltUnlink); return; }
+      if (target.matches('[data-lt-lookup]')) { nameLookup.start({ force: true }); target.disabled = true; target.textContent = L('이름으로 찾는 중…', 'Looking up by name…'); return; }
+      if (target.matches('[data-lt-resolve]')) { resolveModels(target); return; }
       if (target.dataset.ltUntag) { const tag = target.dataset.ltUntag; changeMine(mine => { mine.tags = mine.tags.filter(item => item !== tag); }, saveTags); return; }
       if (target.dataset.ltShelf) { const id = target.dataset.ltShelf; changeMine(mine => { mine.collections.has(id) ? mine.collections.delete(id) : mine.collections.add(id); }, saveShelves); return; }
       if (target.dataset.ltSay) {
