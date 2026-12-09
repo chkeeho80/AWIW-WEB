@@ -314,7 +314,7 @@ export function createLibraryDial({ escapeHtml: esc, toast = () => {}, door = {}
     if (!shed || shed.adding) return; shed.adding = true; drawShed();
     try {
       const chosen = await folderPicker.choose({ title: L('모델이 든 폴더 고르기', 'Choose a folder of models') }), path = typeof chosen === 'string' ? chosen : chosen?.path;
-      if (path) { const read = await ask('/api/model-sources/batch', 'POST', { paths: [path] }), item = read.items?.[0]; if (item?.status === 'error') throw new Error(item.error?.message || item.error || L('폴더를 등록하지 못했어요', 'The folder could not be registered')); shed.stale = true; toast(L('폴더를 등록했어요 · 모델을 읽는 중이에요', 'Folder registered · reading its models'), { kind: 'success' }); }
+      if (path) { const read = await ask('/api/model-sources/batch', 'POST', { paths: [path], autoSync: true }), item = read.items?.[0]; if (item?.status === 'error') throw new Error(item.error?.message || item.error || L('폴더를 등록하지 못했어요', 'The folder could not be registered')); shed.stale = true; toast(L('폴더를 등록했어요 · 모델을 읽고 Civitai와 자동으로 맞춰요', 'Folder registered · reading its models and syncing them with Civitai'), { kind: 'success' }); }
     } catch (error) { toast(error.message, { kind: 'error' }); }
     if (shed) { shed.adding = false; readShed(); }
   }
