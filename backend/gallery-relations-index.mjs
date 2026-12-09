@@ -8,7 +8,7 @@ import { initializeGalleryCharacterScope, galleryCharacterScope } from './galler
 
 // Resolver improvements must also reach existing documents. Rebuild only this
 // derived projection from compact search references, never the source metadata.
-export const GALLERY_RELATIONS_REVISION = 5;
+export const GALLERY_RELATIONS_REVISION = 6;
 const parse = (value, fallback = null) => { try { return JSON.parse(value) ?? fallback; } catch { return fallback; } };
 const stable = value => Array.isArray(value) ? value.map(stable) : value && typeof value === 'object' ? Object.fromEntries(Object.keys(value).sort().map(key => [key, stable(value[key])])) : value;
 const digest = value => createHash('sha256').update(JSON.stringify(stable(value))).digest('hex');

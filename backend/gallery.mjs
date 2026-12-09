@@ -44,7 +44,7 @@ const now=()=>new Date().toISOString();
 const finite=(n,d,min,max)=>Number.isInteger(Number(n))&&Number(n)>=min&&Number(n)<=max?Number(n):d;
 const metadataRevisionSql=galleryMetadataRevisionSql;
 
-export async function createGalleryService({dataDir,appRoot=fileURLToPath(new URL('..',import.meta.url)),library,resolveResources,getRelationCatalog,createRelationResolver,subscribeRelations,getCachedVersion,requestFilenameLookup,answerFilenameMatch,watchDebounceMs=800,preparationDelayMs=0,videoProcessorOptions={},waveformOptions={},onActivity=()=>{}}={}){
+export async function createGalleryService({dataDir,appRoot=fileURLToPath(new URL('..',import.meta.url)),library,resolveResources,getRelationCatalog,createRelationResolver,subscribeRelations,getCachedVersion,requestFilenameLookup,answerFilenameMatch,localFilenameAnswer,watchDebounceMs=800,preparationDelayMs=0,videoProcessorOptions={},waveformOptions={},onActivity=()=>{}}={}){
   const activityObserver=onActivity;onActivity=event=>{try{activityObserver(event);}catch{ /* Logging cannot block the operation. */ }};
   await fs.mkdir(dataDir,{recursive:true});
   const db=openGalleryDatabase(dataDir);
@@ -725,7 +725,11 @@ export async function createGalleryService({dataDir,appRoot=fileURLToPath(new UR
       const hasHash=!!reference.hash||!!reference.hashes?.length||!!reference.hashes&&Object.keys(reference.hashes).length>0;
       const candidates=external?[]:local.flatMap(m=>{
         if(hashMatch(hashes,m.values)){const evidence=matchedHash(hashes,m.values);return [{id:m.id,name:m.name,confidence:strongHash(evidence)?'exact':'candidate',basis:evidence.algorithm}];}
-        return !hasHash&&nameMatch(reference.name,m)?[{id:m.id,name:m.name,confidence:named?.id===m.id?'resource':'candidate',basis:'filename'}]:[];
+        if(hasHash||!nameMatch(reference.name,m))return [];
+        // The same file name is offered; it is the model only once the user has said so.
+        const mine=named?.id===m.id,said=mine?localFilenameAnswer?.(reference.kind||!reference.type?reference:{...reference,kind:reference.type}):null,answered=said?.modelId===m.id?said.choice:'';
+        if(answered==='refused')return [];
+        return [{id:m.id,name:m.name,confidence:answered==='confirmed'?'resource':'candidate',basis:answered==='confirmed'?'filename · confirmed by user':'filename',...(mine&&answered!=='confirmed'?{offer:true}:{})}];
       });
       return{reference,candidates,remote:null,status:candidates.some(c=>['exact','resource'].includes(c.confidence))?'matched':candidates.length?'candidate':'unresolved'};
     });
@@ -766,6 +770,7 @@ export async function createGalleryService({dataDir,appRoot=fileURLToPath(new UR
     const modelLinksRevision=modelLinks.revision(r,generationReferences),linkedReferences=modelLinks.prepare(r,generationReferences);
     let relations;try{relations=resolveResources?await resolveResources(linkedReferences,{remote}):await fallbackRelations(linkedReferences);}catch(e){relations=linkedReferences.map(reference=>({reference,candidates:[],remote:null,status:'error',error:e.message}));}
     relations=modelLinks.decorate(relations);
+    if(localFilenameAnswer)relations=relations.map(relation=>{const said=relation.userLink?null:localFilenameAnswer(relation.reference.kind||!relation.reference.type?relation.reference:{...relation.reference,kind:relation.reference.type});return said?{...relation,localAnswer:said}:relation;});
     const candidateIds=[...new Set(relations.flatMap(relation=>(relation.candidates||[]).map(candidate=>candidate.id)))];
     const relationModels=candidateIds.length&&library?.listResourceModels?library.listResourceModels():candidateIds.map(id=>library?.getModel?.(id)).filter(Boolean);
     relations=filterGenerationModelRelations(relations,{models:relationModels});
@@ -1098,10 +1103,12 @@ export async function createGalleryService({dataDir,appRoot=fileURLToPath(new UR
           if(!answerFilenameMatch)throw failure(503,'Civitai filename lookup is unavailable.');
           const asked=details.relations.find(relation=>relation.referenceKey===body.referenceKey);
           if(!asked||!asked.canLink||asked.userLink)throw failure(409,'The model reference changed. Reload the image details.');
-          answerFilenameMatch(asked.reference,body.choice);scheduleRelations();return{data:await detail(id)};
+          if(body.modelId!==undefined&&(typeof body.modelId!=='string'||body.choice!=='clear'&&!(asked.candidates||[]).some(candidate=>candidate.id===body.modelId&&candidate.offer)&&!(asked.candidates||[]).some(candidate=>candidate.id===body.modelId&&String(candidate.basis).startsWith('filename'))))throw failure(409,'The model reference changed. Reload the image details.');
+          answerFilenameMatch(asked.reference,body.choice,body.modelId);scheduleRelations();return{data:await detail(id)};
         }
         for(const relation of details.relations){
-          if(!relation.canLink||relation.userLink||relation.remote||(relation.candidates||[]).some(candidate=>['exact','resource'].includes(candidate.confidence)))continue;
+          // A model waiting for the user's yes or no about a library file is not sent to Civitai meanwhile.
+          if(!relation.canLink||relation.userLink||relation.remote||(relation.candidates||[]).some(candidate=>['exact','resource'].includes(candidate.confidence)||candidate.offer))continue;
           requestFilenameLookup(relation.reference,{force:body.force===true});
         }
         return{data:await detail(id)};

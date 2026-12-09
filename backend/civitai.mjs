@@ -411,10 +411,13 @@ export async function createCivitaiService({dataDir,library,fetchImpl=fetch,base
         const providerOwned=!!evidence&&!strongHash(evidence)&&!!provider&&provider.algorithm==='SHA256'
           &&provider.version.id===found?.versionId&&provider.version.modelId===found?.modelId&&provider.fileId===found?.fileId
           &&!!model.values.SHA256&&file?.hashes?.SHA256===model.values.SHA256&&resolvedFile?.hashes?.SHA256===model.values.SHA256;
-        const filenameOwned=uniqueNamedModel===model.id;
+        // A file of the same name in the library is offered, and is the model only once the user has said so.
+        const named=uniqueNamedModel===model.id&&!evidence&&!resource,said=named?filenameLookup?.localAnswer(ref.kind||!ref.type?ref:{...ref,kind:ref.type}):null,answered=said?.modelId===model.id?said.choice:'';
+        if(named&&answered==='refused')return [];
+        const filenameOwned=named&&answered==='confirmed';
         const confidence=evidence&&strongHash(evidence)?'exact':resource&&!hasHash||providerOwned||filenameOwned?'resource':'candidate';
         const basis=providerOwned?evidence.algorithm+' + Civitai SHA256':evidence?.algorithm||(resource?'Civitai version/file':'filename');
-        return [{id:model.id,name:model.name,confidence,basis,provider:provider?{modelId:provider.version.modelId,versionId:provider.version.id,fileId:provider.fileId}:undefined}];
+        return [{id:model.id,name:model.name,confidence,basis:filenameOwned?'filename · confirmed by user':basis,...(named&&!filenameOwned?{offer:true}:{}),provider:provider?{modelId:provider.version.modelId,versionId:provider.version.id,fileId:provider.fileId}:undefined}];
       });
       if(!error&&!found&&!boundUnknown){
         const confirmed=candidates.filter(candidate=>['exact','resource'].includes(candidate.confidence));
@@ -436,7 +439,7 @@ export async function createCivitaiService({dataDir,library,fetchImpl=fetch,base
       // inspects shared cache; neither path silently starts remote searches.
       let filenameState=null;
       const filenameReference=ref.kind||!ref.type?ref:{...ref,kind:ref.type};
-      if(!error&&!found&&canLinkGalleryReference(filenameReference)&&!candidates.some(candidate=>['exact','resource'].includes(candidate.confidence))){
+      if(!error&&!found&&canLinkGalleryReference(filenameReference)&&!candidates.some(candidate=>['exact','resource'].includes(candidate.confidence)||candidate.offer)){
         filenameState=filenameLookup?.inspect(filenameReference)||null;
         if(filenameState?.status==='matched'){
           const v=versions.find(version=>version.id===filenameState.versionId)||(context?null:getCachedVersion(filenameState.versionId)),file=v?.files.find(file=>file.id===filenameState.fileId);
@@ -772,5 +775,5 @@ export async function createCivitaiService({dataDir,library,fetchImpl=fetch,base
       db.close();
     })();return closePromise;
   }
-  return {operations,activityJobs:()=>db.prepare('SELECT data FROM jobs').all().map(r=>parse(r.data,{})),handle,decorate,decorateSummaries,decorateRoleSummaries,decorateSource:sourceSync.decorateSource,sourceSync,videoPrefetch,filenameLookup,requestFilenameLookup:(reference,options)=>filenameLookup.request(reference,options),answerFilenameMatch:(reference,choice)=>filenameLookup.choose(reference,choice),waitForSourceSync:sourceSync.waitForIdle,relationCatalog,createResourceResolver,subscribeRelations,resolveResources,syncModels,jobs,settings,preferredVisitDomain,contentRatings,setSettingsEffects,closeSettings:settingsService.close,client,mediaURL,storeVersion,getCachedVersion,record,saveRecord,tokenProvider:token,close};
+  return {operations,activityJobs:()=>db.prepare('SELECT data FROM jobs').all().map(r=>parse(r.data,{})),handle,decorate,decorateSummaries,decorateRoleSummaries,decorateSource:sourceSync.decorateSource,sourceSync,videoPrefetch,filenameLookup,requestFilenameLookup:(reference,options)=>filenameLookup.request(reference,options),answerFilenameMatch:(reference,choice,modelId)=>modelId?filenameLookup.chooseLocal(reference,modelId,choice):filenameLookup.choose(reference,choice),localFilenameAnswer:reference=>filenameLookup.localAnswer(reference),waitForSourceSync:sourceSync.waitForIdle,relationCatalog,createResourceResolver,subscribeRelations,resolveResources,syncModels,jobs,settings,preferredVisitDomain,contentRatings,setSettingsEffects,closeSettings:settingsService.close,client,mediaURL,storeVersion,getCachedVersion,record,saveRecord,tokenProvider:token,close};
 }
