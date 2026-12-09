@@ -12,7 +12,11 @@ const ease = t => t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 import { relatedModelTarget, relatedPreviewUrl } from './related-assets.js';
-export function createLibraryTable({ escapeHtml, toast, openImage, openVideo, openPromptReference, openDetail, openClassic, openCreate, openModel }) {
+import { createAssetDelete } from './asset-delete.js';
+import { createAssetMove } from './asset-move.js';
+import { createMetadataWorkflowDraft } from './comfy-metadata-workflow.js';
+import { imageGenerationSettings } from './image-generation-settings.js';
+export function createLibraryTable({ escapeHtml, toast, openImage, openVideo, openPromptReference, openDetail, openClassic, openCreate, openModel, openMotion, openStudio, openWorkflow, openMetadataWorkflow, openImageSettings }) {
   let root = null, canvas = null, ctx = null, events = null, raf = 0, alive = 0, statusTimer = 0, findTimer = 0, settleTimer = 0, resizeObserver = null;
   let data = null, units = [], islands = [], world = { w: 1, h: 1 }, by = 'time', query = '', searching = false;
   const ISLAND_GAP = 230, ROW_GAP = 330;
@@ -391,15 +395,19 @@ export function createLibraryTable({ escapeHtml, toast, openImage, openVideo, op
     gather();
   }
   function closeFocus(goBack = true) {
-    const was = focus; if (!was) return; focus = null;
+    const was = focus; if (!was) return; closeMore(); focus = null;
     root.classList.remove('is-focused', 'is-settled'); $('[data-lt-threads]').innerHTML = ''; $('[data-lt-hero]').classList.remove('is-in');
     if (goBack) { const unit = was.unit, k = cam.k * .42; fly(was.before && was.before.k < cam.k * .8 ? was.before : { k, x: vw / 2 - (unit.x + unit.w / 2) * k, y: vh / 2 - (unit.y + H / 2) * k }, 760, false); } else schedule();
   }
   function gather() {
     const { unit, box } = focus, pic = focus.pic, left = box.x + box.w + 96, when = new Date(data.t[pic] * 1000), token = focus;
+    token.detail = null; closeMore(); $('[data-lt-act="more"]')?.classList.add('is-wait');
     const hero = $('[data-lt-hero]'); Object.assign(hero.style, { left: box.x + 'px', top: box.y + 'px', width: box.w + 'px', height: box.h + 'px' });
     hero.onload = () => { if (focus === token && focus.pic === pic) hero.classList.add('is-in'); }; hero.classList.remove('is-in'); hero.src = url(pic) + '/file';
     const acts = $('[data-lt-acts]'); acts.style.left = box.x + 'px'; acts.style.top = box.y + box.h + 18 + 'px';
+    // Under a narrow picture the row keeps to the picture's side of the screen: only the first button keeps its word.
+    acts.classList.remove('is-tight'); const wide = [...acts.querySelectorAll('[data-lt-act]')].reduce((sum, item) => sum + item.offsetWidth + 8, 0); acts.classList.toggle('is-tight', wide - 8 > box.w + 84);
+    for (const item of acts.querySelectorAll('[data-lt-act]')) item.title = acts.classList.contains('is-tight') ? item.textContent : '';
     acts.querySelector('[data-lt-act="favorite"]').classList.toggle('is-on', data.favoriteSet.has(pic));
     const about = $('[data-lt-about]'); about.style.left = left + 'px'; about.style.width = Math.max(260, vw - left - 60) + 'px';
     const words = data.files[pic].replace(/\.[a-z0-9]+$/i, '').replace(/[_-]+/g, ' ').trim().split(/\s+/).slice(0, 14);
@@ -423,6 +431,7 @@ export function createLibraryTable({ escapeHtml, toast, openImage, openVideo, op
     placeKin(top); requestAnimationFrame(() => requestAnimationFrame(() => { if (focus === token) root.classList.add('is-settled'); }));
     fetch(url(pic), { headers: { Accept: 'application/json' } }).then(response => response.ok ? response.json() : null).then(detail => {
       if (!detail || focus !== token || focus.pic !== pic) return;
+      token.detail = detail; $('[data-lt-act="more"]')?.classList.remove('is-wait');
       const text = String(detail.annotation?.positive || detail.metadata?.positive || '').trim(), links = (detail.relations || []).filter(r => r.reference?.name);
       if (text) { token.text = text; about.querySelector('[data-lt-said-acts]').hidden = false; placeKin(306); const said = text.split(/\s+/), h1 = about.querySelector('h1'); h1.classList.add('is-said'); h1.title = text; h1.innerHTML = said.slice(0, 30).map((word, i) => `<span style="transition-delay:${(i * .02).toFixed(2)}s">${esc(word)}&nbsp;</span>`).join('') + (said.length > 30 ? '<span>…</span>' : ''); about.querySelector('[data-lt-prompt-mark]').hidden = false; }
       if (typeof detail.favorite === 'boolean') { detail.favorite ? data.favoriteSet.add(pic) : data.favoriteSet.delete(pic); acts.querySelector('[data-lt-act="favorite"]').classList.toggle('is-on', detail.favorite); }
@@ -509,8 +518,66 @@ export function createLibraryTable({ escapeHtml, toast, openImage, openVideo, op
     if (unit === focus.unit) { focus.pic = index; $('[data-lt-tint]').style.backgroundImage = `url("${url(index)}/thumbnail")`; schedule(); setTimeout(() => { if (focus?.unit === unit && focus.pic === index) gather(); }, 220); }
     else openFocus(unit, focus.before);
   }
+  // ---- more: where the picture can be sent, and what can be done with its file ---------------
+  const fileOps = { onApplied: () => reloadKeeping() }, assetDelete = createAssetDelete({ escapeHtml: esc, toast, ...fileOps }), assetMove = createAssetMove({ escapeHtml: esc, toast, ...fileOps });
+  // After a file was moved or deleted the table is dealt again from the library, and you stand where you stood.
+  function reloadKeeping() {
+    if (!root) return; const target = root.parentElement; unmount(); if (remembered) remembered.loose = true; resume = true; mount(target);
+  }
+  function moreItems() {
+    const d = focus?.detail; if (!d) return null; const m = d.metadata || {}, here = d.availability === 'available', original = d.originalMetadata || m;
+    const recorded = !m.workflow && !m.promptGraph && !!(m.positive || m.negative || original.parameters?.length || (d.generationReferences || original.references)?.length);
+    const settings = here ? imageGenerationSettings(m.workflow?.extra?.awiw_composer) : null;
+    return {
+      send: [
+        here && openMotion && ['motion', L('동작 따라하기', 'Follow a movement'), L('이 사진 속 인물이 영상의 동작을 따라 하게 합니다', 'Have the person in this picture follow a movement')],
+        openStudio && ['studio', L('스튜디오로', 'To Studio'), L('이 그림과 프롬프트를 스튜디오로 가져갑니다', 'Take this picture and its prompt to Studio')],
+        settings && openImageSettings && ['settings', L('이 설정 그대로 만들기', 'Make with these settings'), L('만들 때 쓴 설정을 만들기 화면에 그대로 채웁니다', 'Fill Create with the settings this was made with')],
+        m.workflow && openWorkflow && ['workflow', L('워크플로 열기', 'Open workflow'), L('그림에 들어 있는 ComfyUI 워크플로를 엽니다', 'Open the ComfyUI workflow stored in the picture')],
+        m.promptGraph && openWorkflow && ['graph', L('실행 그래프 열기', 'Open run graph'), L('그림에 들어 있는 ComfyUI 실행 그래프를 엽니다', 'Open the ComfyUI run graph stored in the picture')],
+        recorded && openMetadataWorkflow && ['recorded', L('기록으로 워크플로 만들기', 'Workflow from the record'), L('워크플로가 없는 그림이라, 남아 있는 프롬프트와 설정으로 새 워크플로를 짭니다', 'This picture has no workflow, so one is drafted from its prompt and settings')],
+      ].filter(Boolean),
+      file: [
+        here && ['download', L('내려받기', 'Download'), L('원본 파일을 그대로 내려받습니다', 'Download the original file')],
+        ['export', L('정보 내보내기', 'Export info'), L('프롬프트·설정·내가 붙인 것을 JSON 파일로 저장합니다', 'Save prompt, settings and your additions as a JSON file')],
+        here && ['clean', L('정보 뺀 사본', 'Clean copy'), L('프롬프트와 설정이 들어 있지 않은 사본을 따로 저장합니다. 원본은 그대로예요', 'Save a separate copy without the prompt and settings inside. The original is unchanged')],
+        here && ['move', L('다른 폴더로 옮기기…', 'Move to a folder…'), L('옮길 곳을 고르고 확인한 뒤에 옮깁니다', 'Choose where, review, then move')],
+        here && ['delete', L('지우기…', 'Delete…'), L('무엇이 지워지는지 확인한 뒤에 지웁니다', 'Review what is deleted, then delete'), true],
+      ].filter(Boolean),
+    };
+  }
+  function closeMore() { const more = root && $('[data-lt-more]'); if (!more || !more.classList.contains('is-open')) return false; more.classList.remove('is-open'); $('[data-lt-act="more"]')?.classList.remove('is-on'); return true; }
+  function toggleMore() {
+    if (closeMore()) return; const items = moreItems(), more = $('[data-lt-more]'), button = $('[data-lt-act="more"]'); if (!items) return;
+    const column = (title, list, from) => `<div><h3>${title}</h3>${list.map(([name, label, help, risky], i) => `<button type="button" data-lt-do="${name}" title="${esc(help)}"${risky ? ' class="is-risky"' : ''} style="--i:${from + i}">${esc(label)}</button>`).join('') || `<p>${L('보낼 수 있는 곳이 없어요', 'Nowhere to send it')}</p>`}</div>`;
+    more.innerHTML = column(L('보내기', 'Send to'), items.send, 0) + column(L('파일', 'File'), items.file, items.send.length);
+    more.style.left = Math.max(0, Math.min(button.offsetLeft + button.offsetWidth - 400, focus.box.w + 60 - 400)) + 'px'; void more.offsetWidth; more.classList.add('is-open'); button.classList.add('is-on');
+  }
+  function save(blob, name) { const link = document.createElement('a'), href = URL.createObjectURL(blob); link.href = href; link.download = name; link.click(); setTimeout(() => URL.revokeObjectURL(href), 1000); }
+  async function doMore(name) {
+    const d = focus?.detail; closeMore(); if (!d) return; const m = d.metadata || {}, payload = { assetId: d.id, name: d.file };
+    try {
+      if (name === 'motion') { resume = true; await openMotion?.({ ...payload, mediaType: 'image', asset: d }); }
+      else if (name === 'studio') { resume = true; openStudio?.({ imageIds: [d.id], source: 'gallery', positive: m.positive, negative: m.negative }); }
+      else if (name === 'settings') { const settings = imageGenerationSettings(m.workflow?.extra?.awiw_composer); if (settings) await openImageSettings?.({ ...payload, generation: { version: 1, kind: 'image', settings } }); }
+      else if (name === 'workflow' || name === 'graph') { resume = true; openWorkflow?.({ name: d.name, workflow: name === 'workflow' ? m.workflow : m.promptGraph, format: name === 'workflow' ? 'comfy-ui' : 'comfy-api', source: { type: 'gallery', id: d.id } }); }
+      else if (name === 'recorded') { resume = true; openMetadataWorkflow?.(createMetadataWorkflowDraft(d, { models: [...new Set((d.relations || []).map(relation => relatedModelTarget(relation).local?.id).filter(Boolean))] })); }
+      else if (name === 'download') { const link = document.createElement('a'); link.href = d.previewUrl || url(focus.pic) + '/file'; link.download = d.file; link.click(); }
+      else if (name === 'export') save(new Blob([JSON.stringify({ image: { id: d.id, file: d.file }, generation: d.metadata, localEdits: { ...d.annotation, ...(focus.mine ? { tags: focus.mine.tags, notes: focus.mine.notes } : {}) } }, null, 2)], { type: 'application/json' }), d.name + '.metadata.json');
+      else if (name === 'clean') {
+        const image = new Image(); image.src = d.previewUrl || url(focus.pic) + '/file'; await image.decode();
+        if (image.naturalWidth * image.naturalHeight > 64000000) throw new Error(L('사본을 만들기에는 그림이 너무 커요', 'This picture is too large for a clean copy'));
+        const sheet = document.createElement('canvas'); sheet.width = image.naturalWidth; sheet.height = image.naturalHeight; sheet.getContext('2d').drawImage(image, 0, 0);
+        const mime = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp' }[String(d.format).toLowerCase()] || 'image/png', blob = await new Promise(resolve => sheet.toBlob(resolve, mime, .95)); sheet.width = sheet.height = 1;
+        if (!blob) throw new Error(L('사본을 만들지 못했어요', 'The copy could not be made'));
+        save(blob, d.name + '.clean.' + ({ 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp' }[blob.type] || 'png')); toast?.(L('정보 뺀 사본을 저장했어요', 'Clean copy saved'));
+      }
+      else if (name === 'move') assetMove.open({ ...d, kind: 'image' });
+      else if (name === 'delete') assetDelete.open({ ...d, kind: 'image' });
+    } catch (error) { toast?.(error.message, { kind: 'error' }); }
+  }
   async function act(name) {
-    if (!focus) return; const pic = focus.pic, id = data.ids[pic], payload = { assetId: id, name: data.files[pic] };
+    if (!focus) return; if (name === 'more') { toggleMore(); return; } closeMore(); const pic = focus.pic, id = data.ids[pic], payload = { assetId: id, name: data.files[pic] };
     if (name === 'remix') await openPromptReference?.(payload);
     else if (name === 'edit') await openImage?.(payload);
     else if (name === 'video') await openVideo?.(payload);
@@ -526,10 +593,10 @@ export function createLibraryTable({ escapeHtml, toast, openImage, openVideo, op
   }
 
   // ---- screen -------------------------------------------------------------------------------
-  const glyph = { remix: '<path d="M4 12a8 8 0 0 1 13.7-5.6L20 8M20 4v4h-4M20 12a8 8 0 0 1-13.7 5.6L4 16M4 20v-4h4"/>', edit: '<path d="M4 20h4L19 9l-4-4L4 16v4ZM13.5 6.5l4 4"/>', video: '<path d="M4 6h11v12H4zM15 10l5-3v10l-5-3"/>', favorite: '<path d="m12 4 2.5 5.2 5.7.8-4.1 4 1 5.7-5.1-2.7-5.1 2.7 1-5.7-4.1-4 5.7-.8Z"/>', detail: '<path d="M5 5h14v14H5zM9 9h6M9 12h6M9 15h3"/>' };
+  const glyph = { remix: '<path d="M4 12a8 8 0 0 1 13.7-5.6L20 8M20 4v4h-4M20 12a8 8 0 0 1-13.7 5.6L4 16M4 20v-4h4"/>', edit: '<path d="M4 20h4L19 9l-4-4L4 16v4ZM13.5 6.5l4 4"/>', video: '<path d="M4 6h11v12H4zM15 10l5-3v10l-5-3"/>', favorite: '<path d="m12 4 2.5 5.2 5.7.8-4.1 4 1 5.7-5.1-2.7-5.1 2.7 1-5.7-4.1-4 5.7-.8Z"/>', detail: '<path d="M5 5h14v14H5zM9 9h6M9 12h6M9 15h3"/>', more: '<path d="M6 12h.01M12 12h.01M18 12h.01"/>' };
   function html() {
     const seg = [['time', L('시간', 'Time')], ['model', L('모델', 'Model')], ['folder', L('폴더', 'Folder')], ['shape', L('모양', 'Shape')]];
-    const button = (name, label, primary = false) => `<button type="button" data-lt-act="${name}"${primary ? ' class="is-primary"' : ''}><svg viewBox="0 0 24 24" aria-hidden="true">${glyph[name]}</svg>${label}</button>`;
+    const button = (name, label, primary = false) => `<button type="button" data-lt-act="${name}"${primary ? ' class="is-primary"' : ''}><svg viewBox="0 0 24 24" aria-hidden="true">${glyph[name]}</svg><span>${label}</span></button>`;
     return `<section class="library-table" data-lt-root>
       <div class="lt-glow" aria-hidden="true"></div><div class="lt-tint" data-lt-tint aria-hidden="true"></div>
       <canvas class="lt-canvas" data-lt-canvas aria-label="${L('라이브러리의 모든 그림', 'Every picture in the library')}"></canvas>
@@ -552,7 +619,7 @@ export function createLibraryTable({ escapeHtml, toast, openImage, openVideo, op
       <button type="button" class="lt-back" data-lt-back><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg>${L('물러나기', 'Step back')}</button>
       <img class="lt-hero" data-lt-hero alt="" draggable="false">
       <svg class="lt-threads" data-lt-threads aria-hidden="true"></svg>
-      <div class="lt-acts" data-lt-acts>${button('remix', L('리믹스', 'Remix'), true)}${button('edit', L('편집', 'Edit'))}${button('video', L('영상으로', 'To video'))}${button('favorite', L('즐겨찾기', 'Favourite'))}${button('detail', L('자세히', 'Details'))}</div>
+      <div class="lt-acts" data-lt-acts>${button('remix', L('리믹스', 'Remix'), true)}${button('edit', L('편집', 'Edit'))}${button('video', L('영상으로', 'To video'))}${button('favorite', L('즐겨찾기', 'Favourite'))}${button('more', L('더 보기', 'More'))}${button('detail', L('자세히', 'Details'))}<div class="lt-more" data-lt-more></div></div>
       <div class="lt-about" data-lt-about></div><div class="lt-kin" data-lt-kin></div>
       <p class="lt-hint"><b>${L('휠', 'Wheel')}</b> ${L('다가가기 · 물러나기', 'closer · back')} <i></i> <b>${L('끌기', 'Drag')}</b> ${L('옮기기', 'move')} <i></i> ${L('충분히 다가가면 그 그림이 열려요', 'walk right up to a picture and it opens')}<span data-lt-progress></span></p>
     </section>`;
@@ -593,7 +660,7 @@ export function createLibraryTable({ escapeHtml, toast, openImage, openVideo, op
     layout(); for (const unit of units) { unit.px = unit.x; unit.py = unit.y; }
     loadSheets(read.tiles.version); if (read.tiles.waiting) pollStatus(token);
     // Back from a picture's details you stand where you stood; from anywhere else you arrive on the landing.
-    if (resume && remembered && remembered.count === data.ids.length && remembered.by === by) { $('[data-lt-total]').textContent = L(`${number(data.ids.length)}장`, `${number(data.ids.length)} pictures`); Object.assign(cam, remembered.cam); keepInView(); schedule();
+    if (resume && remembered && (remembered.count === data.ids.length || remembered.loose) && remembered.by === by) { $('[data-lt-total]').textContent = L(`${number(data.ids.length)}장`, `${number(data.ids.length)} pictures`); Object.assign(cam, remembered.cam); keepInView(); schedule();
       // The picture you were looking at when you left for a model or its details is open again.
       const pic = remembered.pic ? data.ids.indexOf(remembered.pic) : -1, unit = pic < 0 ? null : units.find(item => item.pics.includes(pic)); if (unit) { unit.top = pic; openFocus(unit, { ...remembered.cam }); } }
     else showLanding(true);
@@ -659,11 +726,13 @@ export function createLibraryTable({ escapeHtml, toast, openImage, openVideo, op
     canvas.addEventListener('pointerup', release, { signal }); canvas.addEventListener('pointercancel', () => { drag = null; root?.classList.remove('is-dragging'); }, { signal });
     canvas.addEventListener('pointerleave', () => { if (hover) { hover = null; schedule(); } }, { signal });
     root.addEventListener('click', event => {
-      const target = event.target.closest('[data-lt-by],[data-lt-fit],[data-lt-classic],[data-lt-back],[data-lt-act],[data-lt-pic],[data-lt-home],[data-lt-door],[data-lt-land-pic],[data-lt-descend],[data-lt-create],[data-lt-model],[data-lt-say],[data-lt-untag],[data-lt-shelf]');
+      const target = event.target.closest('[data-lt-by],[data-lt-fit],[data-lt-classic],[data-lt-back],[data-lt-act],[data-lt-pic],[data-lt-home],[data-lt-door],[data-lt-land-pic],[data-lt-descend],[data-lt-create],[data-lt-model],[data-lt-say],[data-lt-untag],[data-lt-shelf],[data-lt-do]');
+      if (!event.target.closest('[data-lt-more],[data-lt-act="more"]')) closeMore();
       if (!target) { if (landing && data && event.target.closest('.lt-word')) $('[data-lt-land-q]')?.focus(); else if (landing && data && event.target.closest('[data-lt-landing]')) descend(); return; }
       if (!data && !target.matches('[data-lt-classic]')) return;
       if (target.matches('[data-lt-create]')) { openCreate?.(); return; }
       if (target.dataset.ltModel) { resume = true; openModel?.(target.dataset.ltModel); return; }
+      if (target.dataset.ltDo) { doMore(target.dataset.ltDo); return; }
       if (target.dataset.ltUntag) { const tag = target.dataset.ltUntag; changeMine(mine => { mine.tags = mine.tags.filter(item => item !== tag); }, saveTags); return; }
       if (target.dataset.ltShelf) { const id = target.dataset.ltShelf; changeMine(mine => { mine.collections.has(id) ? mine.collections.delete(id) : mine.collections.add(id); }, saveShelves); return; }
       if (target.dataset.ltSay) {
@@ -689,7 +758,7 @@ export function createLibraryTable({ escapeHtml, toast, openImage, openVideo, op
       if (!event.target.matches('[data-lt-q]') || !data) return; query = event.target.value; if (focus) closeFocus(false);
       const box = light(); schedule(); clearTimeout(findTimer); findTimer = setTimeout(() => { if (root) fly(box ? fitCamera(box, 150) : fitCamera(), 900); }, 280);
     }, { signal });
-    document.addEventListener('keydown', event => { if (event.key === 'Escape' && focus && root) { event.preventDefault(); closeFocus(true); } }, { signal });
+    document.addEventListener('keydown', event => { if (event.key === 'Escape' && focus && root && !document.querySelector('dialog[open]')) { event.preventDefault(); if (!closeMore()) closeFocus(true); } }, { signal });
     load(token).catch(error => { if (token !== alive) return; const note = $('[data-lt-loading]'); if (note) { note.classList.remove('is-gone'); note.textContent = L('그림을 읽지 못했어요: ', 'The pictures could not be read: ') + error.message; } });
   }
   function unmount() {
