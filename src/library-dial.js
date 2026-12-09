@@ -34,8 +34,8 @@ let remembered = null;
 export function createLibraryDial({ escapeHtml: esc, toast = () => {}, door = {}, navigate = () => {}, openImage = () => {}, openPrompt = () => {}, openLora = () => {}, openSearch = () => {}, onDetailChange = () => {} }) {
   let root = null, stage, ringEl, heroEl, heroText, panel, back, strip, find, vacant, tint, off = null, watch = null;
   let scale = 1, width = 1920, running = 0, settle = 0, drag = null, token = 0, sheet, noteTimer = 0, noteFor = null;
-  const busy = new Map(); let hush = false, cls = null, shed = null, shedTimer = 0, auxOpen = '', auxQ = '', tray;
-  const picked = new Map(), folderPicker = createFolderPicker({ inApp: true });
+  const busy = new Map(); let hush = false, cls = null, shed = null, shedTimer = 0, auxOpen = '', auxQ = '', tray, found = null;
+  const worksWith = new Map(), picked = new Map(), folderPicker = createFolderPicker({ inApp: true });
   const pickable = m => canManage(m) && m.availability === 'available';
   async function ask(path, method = 'GET', body) {
     const response = await fetch(path, { method, cache: 'no-store', headers: method === 'GET' ? { Accept: 'application/json' } : { 'Content-Type': 'application/json', 'X-AWIW-Request': '1' }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) }), read = await response.json().catch(() => ({}));
@@ -255,9 +255,19 @@ export function createLibraryDial({ escapeHtml: esc, toast = () => {}, door = {}
     const row = m => {
       const gone = m.availability === 'missing', open = auxOpen === m.id, doing = busy.get(m.id);
       const tools = !canManage(m) ? `<span>${L('앱이 묶어서 관리하는 모델이에요', 'Managed by the app as a package')}</span>` : doing ? `<span class="ld-busy">${esc(doing)}</span>` : (gone ? [['record', L('남은 기록 지우기', 'Remove the leftover record')]] : [['move', L('옮기기', 'Move')], ['delete', L('지우기', 'Delete')], m.hashStatus !== 'ready' && ['hash', L('해시 계산', 'Work out hash')], ['class', L('분류 고치기', 'Fix classification')]]).filter(Boolean).map(([act, label]) => `<button type="button" data-ld-act="${act}" data-id="${esc(m.id)}">${label}</button>`).join('<i>·</i>');
-      return `<button type="button" class="ld-aux${gone ? ' is-gone' : ''}${open ? ' is-open' : ''}" data-ld-aux="${esc(m.id)}" aria-expanded="${open}"><b>${esc(m.file || m.name)}</b><span>${[gone ? L('파일 없음', 'File gone') : '', precision(m), m.sizeBytes ? size(m.sizeBytes) : ''].filter(Boolean).join(' · ')}</span></button>${open ? `<div class="ld-aux-more"><small>${esc(m.path || m.file || '')}</small><div class="ld-foot">${tools}</div>${classBlock(m)}</div>` : ''}`;
+      return `<button type="button" class="ld-aux${gone ? ' is-gone' : ''}${open ? ' is-open' : ''}" data-ld-aux="${esc(m.id)}" aria-expanded="${open}"><b>${esc(m.file || m.name)}</b><span>${[gone ? L('파일 없음', 'File gone') : '', precision(m), m.sizeBytes ? size(m.sizeBytes) : ''].filter(Boolean).join(' · ')}</span></button>${open ? `<div class="ld-aux-more"><small>${esc(m.path || m.file || '')}</small>${worksBlock(m)}<div class="ld-foot">${tools}</div>${classBlock(m)}</div>` : ''}`;
     };
     return rows.length ? rows.map(([k, list]) => `<h4>${esc(k)} <i>${list.length}</i></h4>${list.sort((a, b) => a.name.localeCompare(b.name)).map(row).join('')}`).join('') : `<p class="ld-none">${L('이 이름의 보조 모델은 없어요', 'No auxiliary model of this name')}</p>`;
+  }
+  // Which base models an auxiliary file goes with, as the app works it out from the file (backend components owner).
+  function worksBlock(m) {
+    const w = worksWith.get(m.id); if (!w || w === 'loading' || !m.componentKind) return '';
+    const bases = (w.models || []).filter(x => x.availability !== 'missing' && state.byId.has(x.id)).slice(0, 6); if (!bases.length && !w.families?.length) return '';
+    return `<div class="ld-works"><span>${L('함께 쓰는 모델', 'Goes with')}${w.families?.length ? ' · ' + w.families.map(f => esc(famName(f))).join(', ') : ''}</span>${bases.map(x => `<button type="button" data-ld-open="${esc(x.id)}">${esc(title(state.byId.get(x.id)))}</button>`).join('')}</div>`;
+  }
+  function readWorks(m) {
+    if (!m?.componentKind || worksWith.has(m.id)) return; worksWith.set(m.id, 'loading');
+    ask('/api/components/works-with?' + new URLSearchParams({ id: m.id })).then(data => { worksWith.set(m.id, data); if (root && auxOpen === m.id) drawAux(); }, () => worksWith.delete(m.id));
   }
   const drawAux = () => { const list = sheet.querySelector('[data-ld-aux-list]'); if (list) { const top = list.scrollTop; list.innerHTML = auxList(auxQ); list.scrollTop = top; } };
   function openSheet(q = '') {
@@ -308,10 +318,33 @@ export function createLibraryDial({ escapeHtml: esc, toast = () => {}, door = {}
   function openShed() {
     auxOpen = ''; shed = Object.assign(shed || { busy: new Set(), asking: '' }, { shown: true });
     sheet.innerHTML = `<header><div><small>${L('여기 등록한 폴더의 모델이 다이얼에 놓여요 · 파일은 건드리지 않아요', 'Models in these folders stand on the dial · the files are never touched')}</small><h3>${L('모델이 든 폴더', 'Folders of models')}</h3></div><button type="button" data-ld-act="sheet-close" aria-label="${L('닫기', 'Close')}"><svg viewBox="0 0 24 24" width="18" height="18"><path d="M6 6l12 12M18 6 6 18"/></svg></button></header>
-      <div class="ld-sheet-bar"><button type="button" class="ld-add" data-ld-act="folder-add"><svg viewBox="0 0 24 24" width="16" height="16"><path d="M12 5v14M5 12h14"/></svg>${L('폴더 추가', 'Add a folder')}</button></div><div class="ld-sheet-list" data-ld-shed-list></div>`;
+      <div class="ld-sheet-bar"><button type="button" class="ld-add" data-ld-act="folder-add"><svg viewBox="0 0 24 24" width="16" height="16"><path d="M12 5v14M5 12h14"/></svg>${L('폴더 추가', 'Add a folder')}</button><button type="button" data-ld-act="folder-find">${L('ComfyUI 폴더에서 찾기', 'Find in ComfyUI folders')}</button></div><div class="ld-found" data-ld-found-folders hidden></div><div class="ld-sheet-list" data-ld-shed-list></div>`;
     sheet.classList.add('is-on'); drawShed(); readShed();
   }
-  function closeShed() { if (shed) { shed.shown = false; shed.asking = ''; } }
+  // Folders a connected ComfyUI keeps its models in that are not registered here yet.
+  function drawFound() {
+    const box = sheet.querySelector('[data-ld-found-folders]'); if (!box) return; box.hidden = !found; if (!found) return;
+    box.innerHTML = found.loading ? `<p>${L('ComfyUI의 모델 폴더를 살펴보는 중…', 'Looking through the ComfyUI model folders…')}</p>` : found.error ? `<p>${esc(found.error)}</p>`
+      : !found.folders.length ? `<p>${L('ComfyUI의 모델 폴더는 이미 모두 등록돼 있어요.', 'Every ComfyUI model folder is already registered.')}</p>`
+      : `<p>${L(`아직 등록하지 않은 폴더 ${found.folders.length}개`, `${found.folders.length} folders not registered yet`)}</p>${found.folders.map((f, i) => `<div class="ld-found-row"><div><b>${esc(f.label || f.path)}</b><small title="${esc(f.path)}">${esc(f.path)}</small></div><button type="button" data-ld-found-add="${i}"${found.busy ? ' disabled' : ''}>${L('등록', 'Register')}</button></div>`).join('')}`;
+  }
+  async function findFolders() {
+    if (found?.loading) return; if (found) { found = null; return drawFound(); }
+    const mine = found = { loading: true, folders: [] }; drawFound();
+    try {
+      const envs = (await ask('/api/comfy/environments')).items || [], seen = new Set();
+      for (const env of envs) { const read = await ask('/api/components/discovery?' + new URLSearchParams({ environmentId: env.id })).catch(() => null); for (const f of read?.folders || []) if (f.exists && !f.registered && !seen.has(f.path.toLowerCase())) { seen.add(f.path.toLowerCase()); mine.folders.push({ ...f, environmentId: env.id }); } }
+      if (!envs.length) mine.error = L('연결된 ComfyUI가 없어요.', 'No ComfyUI is connected.');
+    } catch (error) { mine.error = error.message; }
+    mine.loading = false; if (found === mine) drawFound();
+  }
+  async function addFound(i) {
+    const f = found?.folders[i]; if (!f || found.busy) return; found.busy = true; drawFound();
+    try { await ask('/api/components/sources', 'POST', { folders: [{ path: f.path, ...(f.kind ? { kind: f.kind } : {}) }], environmentId: f.environmentId }); found.folders.splice(i, 1); if (shed) shed.stale = true; toast(L('폴더를 등록했어요 · 파일을 읽는 중이에요', 'Folder registered · reading its files'), { kind: 'success' }); }
+    catch (error) { toast(error.message, { kind: 'error' }); }
+    if (found) { found.busy = false; drawFound(); } readShed();
+  }
+  function closeShed() { found = null; if (shed) { shed.shown = false; shed.asking = ''; } }
   async function addFolder() {
     if (!shed || shed.adding) return; shed.adding = true; drawShed();
     try {
@@ -376,7 +409,7 @@ export function createLibraryDial({ escapeHtml: esc, toast = () => {}, door = {}
   function openById(id) {
     if (state.detail?.m.id === id) return; const m = state.byId.get(id);
     if (m && !isAux(m)) return detail(m, null, true);
-    if (m) { openSheet(); auxOpen = id; drawAux(); sheet.querySelector(`[data-ld-aux="${CSS.escape(id)}"]`)?.scrollIntoView({ block: 'center' }); return; }
+    if (m) { openSheet(); auxOpen = id; readWorks(m); drawAux(); sheet.querySelector(`[data-ld-aux="${CSS.escape(id)}"]`)?.scrollIntoView({ block: 'center' }); return; }
     if (/^civitai:[1-9]\d*$/.test(id)) return void showRemote(id.slice(8));
     toast(L('이 모델은 라이브러리에 없어요', 'This model is not in your library'));
   }
@@ -417,7 +450,8 @@ export function createLibraryDial({ escapeHtml: esc, toast = () => {}, door = {}
       const bar = t.closest('.ld-scrub-bar'); if (bar) { const r = bar.getBoundingClientRect(); return turn(Math.round((e.clientX - r.left) / r.width * (ring.list.length - 1))); }
       const word = t.closest('[data-ld-word]'); if (word) { navigator.clipboard?.writeText(word.dataset.ldWord).then(() => toast(L('복사했어요', 'Copied')), () => {}); return; }
       const actEl = t.closest('[data-ld-act]'), act = actEl?.dataset.ldAct, m = state.byId.get(actEl?.dataset.id) || state.detail?.m;
-      const auxRow = t.closest('[data-ld-aux]'); if (auxRow) { auxOpen = auxOpen === auxRow.dataset.ldAux ? '' : auxRow.dataset.ldAux; return drawAux(); }
+      const opener = t.closest('[data-ld-open]'); if (opener) { closeSheet(); return openById(opener.dataset.ldOpen); }
+      const auxRow = t.closest('[data-ld-aux]'); if (auxRow) { auxOpen = auxOpen === auxRow.dataset.ldAux ? '' : auxRow.dataset.ldAux; readWorks(state.byId.get(auxOpen)); return drawAux(); }
       const shedTool = t.closest('[data-ld-shed-do]'); if (shedTool) return void shedDo(shedTool.dataset.ldShedDo, shedTool.dataset.id);
       const modeEl = t.closest('[data-ld-mode]'), purposeEl = t.closest('[data-ld-purpose]');
       if (modeEl && cls?.data) { cls.mode = modeEl.dataset.ldMode; cls.error = ''; return redraw(state.byId.get(cls.id)); }
@@ -427,6 +461,8 @@ export function createLibraryDial({ escapeHtml: esc, toast = () => {}, door = {}
       if (m && act === 'class-close') { cls = null; return redraw(m); }
       if (act === 'folders') return openShed();
       if (act === 'folder-add') return void addFolder();
+      if (act === 'folder-find') return void findFolders();
+      const foundAdd = t.closest('[data-ld-found-add]'); if (foundAdd) return void addFound(Number(foundAdd.dataset.ldFoundAdd));
       if (act === 'gone-records') return recordRemoval.open(state.items.filter(x => x.availability === 'missing' && canManage(x)).map(x => ({ id: x.id, file: x.file, name: x.name, path: x.path || '', availability: 'missing' })));
       if (act === 'pick') return picking(!root.classList.contains('is-picking'));
       if (act === 'pick-end') return picking(false);
@@ -492,6 +528,7 @@ export function createLibraryDial({ escapeHtml: esc, toast = () => {}, door = {}
   async function load(mine) {
     const items = await fetchAll(); if (mine !== token || !root) return;
     const want = door.want; door.want = ''; build(items, remembered);
+    if (door.aux) { door.aux = false; openSheet(); }
     if (want) openById(want); else if (/[?&]civitai=sync\b/.test(location.hash)) openShed();
   }
 
