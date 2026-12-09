@@ -34,7 +34,7 @@ export function galleryMediaScope(mediaType, prefix = 'i.') {
   };
 }
 
-function browseScope(query) {
+export function browseScope(query) {
   // (A section of its own — a canvas's, the Set studio's — is listed whole: the rule that keeps working results out of the general
   // list is for the general list. Asked for everything, working results included, the sections are not taken out either.)
   const everything = query.productionScope === 'all' || query.productionScope === 'production', origin = everything && !query.origin ? { sql: '', args: [], own: false } : galleryOriginScope(query);
@@ -362,5 +362,5 @@ export function createGalleryQueries({ db, searchIndex, presenceIndex, isScannin
     return { items: rows.map(galleryRecentAssetSummary) };
   }
   function invalidateFolders() { folderCache = Object.create(null); facetCache.clear(); }
-  return { listSources, listImages, listRecentImages, listCollections, listFacets, invalidateFolders };
+  return { listSources, listImages, listRecentImages, listCollections, listFacets, invalidateFolders, resolvedBases };
 }

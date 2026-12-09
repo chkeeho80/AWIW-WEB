@@ -20,6 +20,7 @@ import { modelHashes,referenceHashes,hashMatch,matchedHash,strongHash,nameMatch,
 import { registerSourceBatch } from './source-registration.mjs';
 import { createGalleryPreparationIssues } from './gallery-preparation-issues.mjs';
 import { createGalleryThumbnailRenderer } from './gallery-thumbnail.mjs';
+import { createGalleryTable } from './gallery-table.mjs';
 import { createGalleryVideoProcessor } from './gallery-video.mjs';
 import {AUDIO_MIME,isAudio,audioThumbnail,normalizeCachedMusicSettings} from './gallery-audio.mjs';
 import { isVideo, galleryMediaTypeSql } from './gallery-media-types.mjs';
@@ -192,6 +193,8 @@ export async function createGalleryService({dataDir,appRoot=fileURLToPath(new UR
   function source(id){const row=db.prepare('SELECT * FROM sources WHERE id=?').get(id);if(!row)throw failure(404,'The Gallery folder could not be found.');return row;}
   function row(id){const r=db.prepare('SELECT i.*,p.metadata_state,p.thumbnail_state,s.path AS source_path,s.identity AS source_identity,s.name AS source_name,s.status AS source_status FROM images i JOIN sources s ON s.id=i.source_id LEFT JOIN preparation p INDEXED BY preparation_image_status ON p.image_id=i.id AND p.signature=i.signature WHERE i.id=?').get(id);if(!r)throw failure(404,'The image could not be found.');return r;}
   const thumbName=(r,sig=r.signature)=>createHash('sha256').update('awiw-thumb-v1:384:webp:'+r.id+':'+sig).digest('hex')+'.webp';
+  // Library table: every picture on one surface (gallery-table.mjs). Reads cached thumbnails only.
+  const table=createGalleryTable({db,dataDir,catalogRevision,openCachedThumbnail:name=>cacheFile(name),thumbnailName:thumbName,resolveBases:()=>queries.resolvedBases().bases,isClosed:()=>closed});
   function writeProgress(id,p){p.updatedAt=now();measureRuntimeSync('gallery.progressWrite',()=>db.prepare('UPDATE sources SET progress=? WHERE id=?').run(JSON.stringify(p),id));const s=source(id);if(s)measureRuntimeSync('gallery.progressActivity',()=>onActivity({kind:'scan',sourceKind:'gallery',data:{id,name:s.name,path:s.path,progress:p},issues:['error','complete'].includes(p.status)?preparationIssues.list({sourceId:id,limit:50}).items:[]}));}
   function clearProgressTimer(id){clearTimeout(progressTimers.get(id));progressTimers.delete(id);}
   function preparationProgress(id,force=false){
@@ -1002,6 +1005,7 @@ export async function createGalleryService({dataDir,appRoot=fileURLToPath(new UR
     }catch(cause){db.exec('ROLLBACK');throw cause;}
     queries.invalidateFolders();return result;
   }
+  const galleryTableMedia=value=>{if(value!==undefined&&!['image','video'].includes(value))throw failure(400,'The library table shows pictures or videos.');};
   async function handle({method,path:route,query={},body={},signal}){
     if(!/^\/api\/gallery(?:\/|$)/.test(route))return null;if(closed)throw failure(503,'Gallery is closed.');
     const annotationBody=body;
@@ -1012,10 +1016,10 @@ export async function createGalleryService({dataDir,appRoot=fileURLToPath(new UR
     // A later page of the same list keeps the links its first page just read:
     // re-reading them for every page made scrolling through the library wait.
     const laterPage=route==='/api/gallery/images'&&Number(q.offset)>0;
-    const productionState=laterPage?{...productionLinksState}:method==='GET'&&['/api/gallery/sources','/api/gallery/images','/api/gallery/recent','/api/gallery/collections','/api/gallery/facets','/api/gallery/origins'].includes(route)?await refreshProductionLinks(recentTiming?{onStage:(stage,ms)=>{const row=recentTiming.projection[stage]||={ms:0,calls:0};row.ms+=ms;row.calls++;}}:{}):null;
+    const productionState=laterPage?{...productionLinksState}:method==='GET'&&['/api/gallery/sources','/api/gallery/images','/api/gallery/recent','/api/gallery/collections','/api/gallery/facets','/api/gallery/origins','/api/gallery/table'].includes(route)?await refreshProductionLinks(recentTiming?{onStage:(stage,ms)=>{const row=recentTiming.projection[stage]||={ms:0,calls:0};row.ms+=ms;row.calls++;}}:{}):null;
     if(recentTiming)recentTiming.productionMs=performance.now()-productionStarted;
     const characterStarted=recentTiming?performance.now():0;
-    if(!laterPage&&method==='GET'&&['/api/gallery/sources','/api/gallery/images','/api/gallery/recent','/api/gallery/collections','/api/gallery/facets','/api/gallery/origins'].includes(route))await refreshCharacterLinks();
+    if(!laterPage&&method==='GET'&&['/api/gallery/sources','/api/gallery/images','/api/gallery/recent','/api/gallery/collections','/api/gallery/facets','/api/gallery/origins','/api/gallery/table'].includes(route))await refreshCharacterLinks();
     if(recentTiming)recentTiming.characterMs=performance.now()-characterStarted;
     if(route==='/api/gallery/preparation/issues'){
       if(method!=='GET')throw failure(405,'Method not allowed');
@@ -1046,6 +1050,17 @@ export async function createGalleryService({dataDir,appRoot=fileURLToPath(new UR
       return{data:{...result,...(recentTiming?{timings:{productionMs:recentTiming.productionMs,characterMs:recentTiming.characterMs,queryMs:performance.now()-queryStarted,totalMs:performance.now()-recentTiming.started,productionReused:recentTiming.productionReused,projection:recentTiming.projection,background:runtimeLatencySince(recentTiming.background)}}:{})}};
     }
     if(route==='/api/gallery/origins'&&method==='GET')return{data:await originCounts(q)};
+    if(route==='/api/gallery/table'||route==='/api/gallery/table/status'){
+      if(method!=='GET')throw failure(405,'The library table is read-only.');
+      galleryTableMedia(q.mediaType);
+      return{data:await(route.endsWith('/status')?table.status(q.mediaType||'image'):table.read(q.mediaType||'image'))};
+    }
+    match=route.match(/^\/api\/gallery\/table\/sheets\/(\d{1,4})$/);
+    if(match){
+      if(!['GET','HEAD'].includes(method))throw failure(405,'The library table is read-only.');
+      galleryTableMedia(q.mediaType);
+      return{file:await table.sheet(q.mediaType||'image',Number(match[1]))};
+    }
     if(route==='/api/gallery/images'&&method==='GET')return{data:{...listImages(q),...productionStatus(productionState)}};
     if(route==='/api/gallery/batch'&&method==='POST'){
       if(!Array.isArray(body.ids)||!body.ids.length||body.ids.length>500||body.ids.some(value=>typeof value!=='string'))throw failure(400,'Select between 1 and 500 Gallery images.');
@@ -1126,7 +1141,7 @@ export async function createGalleryService({dataDir,appRoot=fileURLToPath(new UR
     if(stopPromise)return stopPromise;
     const cleanup=[];
     const attempt=work=>{try{cleanup.push(Promise.resolve(work()));}catch(error){cleanup.push(Promise.reject(error));}};
-    closed=true;attempt(()=>unsubscribeRelations?.());attempt(()=>unsubscribeModels?.());
+    closed=true;attempt(()=>table.close());attempt(()=>unsubscribeRelations?.());attempt(()=>unsubscribeModels?.());
     if(relationTimer){clearTimeout(relationTimer);relationTimer=null;}
     for(const id of progressTimers.keys())clearProgressTimer(id);progressTimes.clear();
     clearPreparationTimer();if(searchTimer){clearImmediate(searchTimer);searchTimer=null;}

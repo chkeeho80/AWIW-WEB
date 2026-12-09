@@ -62,3 +62,8 @@ body.asset-library-page :is(.model-source-status,.gallery-progress):empty { disp
   .asset-browse-controls > .asset-library-filters { flex-basis: 100%; flex-wrap: wrap; }
   .asset-browse-controls .asset-library-filters > label { flex-basis: 120px; }
 }
+
+/* the way back to the table from the tidy screen */
+.library-table-return{position:fixed;right:22px;top:10px;z-index:40;display:flex;align-items:center;gap:8px;height:34px;padding:0 18px;border:0;border-radius:999px;background:#d8f36a;color:#141412;font:600 13px/1 Inter,"Noto Sans KR",system-ui,sans-serif;cursor:pointer;box-shadow:0 12px 34px rgba(0,0,0,.55);transition:transform .2s}
+.library-table-return:hover{transform:translateY(-2px)}
+.library-table-return svg{width:15px;height:15px}
