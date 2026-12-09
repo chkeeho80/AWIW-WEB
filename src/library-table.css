@@ -165,3 +165,22 @@
 .library-table .lt-said-acts button:hover{color:#d8f36a}
 .lt-about.is-full h1.is-said{font-size:14px;line-height:1.6;font-weight:400;max-width:60em;max-height:150px;overflow-y:auto;color:#d6d4cc;scrollbar-width:thin}
 .lt-kin,.lt-about{transition:top .45s cubic-bezier(.2,.8,.2,1)}
+
+/* ---- the opened picture: what you added yourself --------------------------------------- */
+.lt-mine-row{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;min-height:28px;margin-top:4px}
+.lt-mine-row>b{flex:none;width:52px;font-size:12px;font-weight:500;color:#8c8a82}
+.lt-mytag{display:inline-flex;align-items:center;gap:5px;font-size:13.5px;color:#ecebe7;white-space:nowrap}
+.lt-mytag::before{content:"#";color:#6f6d66}
+.lt-mytag.is-given{color:#8c8a82}
+.library-table .lt-mytag button{width:16px;height:16px;padding:0;border-radius:50%;color:#6f6d66;font-size:14px;line-height:14px;opacity:0;transition:opacity .15s,color .15s,background .15s}
+.lt-mytag:hover button{opacity:1}
+.library-table .lt-mytag button:hover{color:#141412;background:#d8f36a}
+.library-table .lt-shelf{position:relative;padding:0 0 0 13px;font-size:13.5px;color:#a8a69e;white-space:nowrap;transition:color .2s}
+.lt-shelf::before{content:"";position:absolute;left:0;top:50%;width:7px;height:7px;margin-top:-3.5px;border-radius:50%;box-shadow:inset 0 0 0 1.5px #6f6d66;transition:background .2s,box-shadow .2s,transform .3s cubic-bezier(.2,.9,.2,1)}
+.library-table .lt-shelf:hover{color:#ecebe7}
+.library-table .lt-shelf.is-on{color:#d8f36a}
+.lt-shelf.is-on::before{background:#d8f36a;box-shadow:none;transform:scale(1.15)}
+.library-table .lt-mine-row input,.library-table .lt-mine-row input:focus,.library-table .lt-mine-row textarea,.library-table .lt-mine-row textarea:focus{height:auto!important;min-height:0!important;padding:0!important;border:0!important;border-radius:0!important;outline:0!important;box-shadow:none!important;background:none!important;color:#ecebe7;caret-color:#d8f36a;font-family:inherit;font-size:13.5px!important;line-height:1.5}
+.library-table .lt-mine-row input{flex:0 1 190px;width:190px}
+.library-table .lt-mine-row textarea{flex:1 1 320px;max-width:56em;resize:none;overflow:hidden}
+.lt-mine-row input::placeholder,.lt-mine-row textarea::placeholder{color:#6f6d66}

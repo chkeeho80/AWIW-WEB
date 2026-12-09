@@ -456,9 +456,41 @@ export function createLibraryTable({ escapeHtml, toast, openImage, openVideo, op
         ${settings.length ? `<div class="lt-params">${settings.map(item => `<span><b>${esc(item.label)}</b>${esc(item.value)}</span>`).join('')}</div>` : ''}
         ${negative ? `<p class="lt-neg" title="${esc(negative)}"><b>${L('빼는 것', 'Negative')}</b>${esc(negative)}</p>` : ''}
         <p class="lt-path" title="${esc(detail.path || '')}"><b>${L('파일', 'File')}</b>${esc(file)}${detail.path ? ' · ' + esc(detail.path) : ''}</p>`;
-      (spot?.closest('section') || kin.lastElementChild).after(set); placeKin();
+      (spot?.closest('section') || kin.lastElementChild).after(set);
+      // What you added yourself: tags, collections, a note. Each change is saved as it is made.
+      const clean = list => (Array.isArray(list) ? list : []).filter(tag => typeof tag === 'string' && tag.trim()).slice(0, 50);
+      token.mine = { id: data.ids[pic], tags: clean(detail.annotation?.tags), given: clean((detail.originalMetadata || detail.metadata)?.tags), notes: String(detail.annotation?.notes || ''), collections: new Set((detail.collections || []).map(item => typeof item === 'string' ? item : item?.id).filter(Boolean)) };
+      kin.querySelector('[data-lt-mine]')?.remove(); const mine = document.createElement('section'); mine.dataset.ltMine = ''; mine.style.setProperty('--d', '.16s'); set.after(mine);
+      renderMine(); placeKin();
+      if (!shelves) fetch('/api/gallery/collections?mediaType=image', { headers: { Accept: 'application/json' } }).then(response => response.ok ? response.json() : null).then(read => { if (!read) return; shelves = read.items || []; if (focus === token) { renderMine(); placeKin(); } }).catch(() => {});
     }).catch(() => {});
   }
+  let shelves = null;
+  async function send(path, body) {
+    const response = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-AWIW-Request': '1' }, body: JSON.stringify(body) }), read = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(read.error?.message || String(response.status)); return read;
+  }
+  function renderMine(keep) {
+    const mine = focus?.mine, box = $('[data-lt-mine]'); if (!mine || !box) return;
+    box.innerHTML = `<h2><em>${L('내가 붙인 것', 'Added by me')}</em></h2>
+      <div class="lt-mine-row"><b>${L('태그', 'Tags')}</b>${mine.tags.map(tag => `<span class="lt-mytag">${esc(tag)}<button type="button" data-lt-untag="${esc(tag)}" aria-label="${L('태그 빼기', 'Remove tag')}">×</button></span>`).join('')}${mine.given.filter(tag => !mine.tags.some(own => own.toLowerCase() === tag.toLowerCase())).map(tag => `<span class="lt-mytag is-given" title="${L('그림 파일에 들어 있던 태그', 'A tag stored in the picture file')}">${esc(tag)}</span>`).join('')}<input data-lt-tag-in type="text" maxlength="80" placeholder="${L('+ 태그 쓰고 Enter', '+ tag, then Enter')}" autocomplete="off" spellcheck="false"></div>
+      <div class="lt-mine-row"><b>${L('컬렉션', 'Collections')}</b>${(shelves || []).map(item => `<button type="button" class="lt-shelf${mine.collections.has(item.id) ? ' is-on' : ''}" data-lt-shelf="${esc(item.id)}">${esc(item.name)}</button>`).join('')}<input data-lt-shelf-in type="text" maxlength="120" placeholder="${L('+ 새 컬렉션 쓰고 Enter', '+ new collection, then Enter')}" autocomplete="off" spellcheck="false"></div>
+      <div class="lt-mine-row"><b>${L('메모', 'Note')}</b><textarea data-lt-note rows="1" maxlength="4000" placeholder="${L('메모 쓰기', 'Write a note')}" spellcheck="false">${esc(mine.notes)}</textarea></div>`;
+    const note = box.querySelector('[data-lt-note]'); note.style.height = 'auto'; note.style.height = note.scrollHeight + 'px';
+    if (keep) box.querySelector(keep)?.focus();
+  }
+  // Change first, save behind it; a refused save puts the old state back and says why.
+  function changeMine(change, save, keep) {
+    const token = focus, mine = token?.mine; if (!mine) return;
+    // One change at a time, in the order they were made: a tag typed while the last one is still saving is not lost.
+    mine.line = (mine.line || Promise.resolve()).then(async () => {
+      const before = { tags: [...mine.tags], notes: mine.notes, collections: new Set(mine.collections) };
+      if (change(mine) === false) return; if (focus === token) { renderMine(keep); placeKin(); }
+      try { await save(mine); } catch (error) { Object.assign(mine, before); toast?.(L('저장하지 못했어요: ', 'Could not save: ') + error.message, { kind: 'error' }); if (focus === token) { renderMine(keep); placeKin(); } }
+    });
+  }
+  const saveTags = mine => send(`/api/gallery/images/${encodeURIComponent(mine.id)}/annotation`, { tags: mine.tags });
+  const saveShelves = mine => send(`/api/gallery/images/${encodeURIComponent(mine.id)}/collections`, { ids: [...mine.collections] });
   // The panel under the prompt starts lower when there is a prompt to read, lower still when it is shown whole.
   // On a tall screen the whole block sits level with the middle of the picture; when it is longer than the screen it starts at the top and scrolls.
   function placeKin(base) {
@@ -591,6 +623,23 @@ export function createLibraryTable({ escapeHtml, toast, openImage, openVideo, op
       clearTimeout(previewTimer); previewTimer = setTimeout(() => { if (!landing || query) return; say(); deal(usualPool()); }, 420);
     }, { signal });
     $('[data-lt-kin]').addEventListener('scroll', threads, { passive: true, signal });
+    // Focusing a field low in the panel must not scroll the table itself out of place.
+    root.addEventListener('scroll', () => { if (root.scrollTop || root.scrollLeft) root.scrollTo(0, 0); }, { signal });
+    $('[data-lt-kin]').addEventListener('keydown', event => {
+      const field = event.target; if (event.key === 'Escape') { event.stopPropagation(); field.blur?.(); return; } if (event.key !== 'Enter' || event.isComposing) return;
+      if (field.matches('[data-lt-tag-in]')) {
+        event.preventDefault(); const tag = field.value.normalize('NFKC').trim(); if (!tag) return; field.value = '';
+        changeMine(mine => { if (mine.tags.some(item => item.toLowerCase() === tag.toLowerCase())) return false; if (mine.tags.length >= 50) { toast?.(L('태그는 50개까지 붙일 수 있어요', 'A picture takes up to 50 tags')); return false; } mine.tags.push(tag); }, saveTags, '[data-lt-tag-in]');
+      } else if (field.matches('[data-lt-shelf-in]')) {
+        event.preventDefault(); const name = field.value.trim(); if (!name) return; field.value = '';
+        changeMine(() => {}, async mine => { const made = await send('/api/gallery/collections', { name }), list = (await (await fetch('/api/gallery/collections?mediaType=image', { headers: { Accept: 'application/json' } })).json()).items || []; shelves = list; const id = made.id || made.collection?.id || list.find(item => item.name === name)?.id; if (id) { mine.collections.add(id); await saveShelves(mine); } if (focus?.mine === mine) { renderMine('[data-lt-shelf-in]'); placeKin(); } }, '[data-lt-shelf-in]');
+      } else if (field.matches('[data-lt-note]') && !event.shiftKey) { event.preventDefault(); field.blur(); }
+    }, { signal });
+    $('[data-lt-kin]').addEventListener('input', event => { if (event.target.matches('[data-lt-note]')) { event.target.style.height = 'auto'; event.target.style.height = event.target.scrollHeight + 'px'; } }, { signal });
+    $('[data-lt-kin]').addEventListener('focusout', event => {
+      if (!event.target.matches('[data-lt-note]')) return; const notes = event.target.value, mine = focus?.mine; if (!mine || notes === mine.notes) return;
+      const id = mine.id; mine.notes = notes; send(`/api/gallery/images/${encodeURIComponent(id)}/annotation`, { notes }).then(() => toast?.(L('메모를 저장했어요', 'Note saved')), error => toast?.(L('저장하지 못했어요: ', 'Could not save: ') + error.message, { kind: 'error' }));
+    }, { signal });
     root.addEventListener('error', event => { if (event.target.matches?.('.lt-disc img')) event.target.remove(); }, { capture: true, signal });
     canvas.addEventListener('pointerdown', event => { if (event.button || !data) return; drag = { x: event.clientX, y: event.clientY, cx: cam.x, cy: cam.y, moved: false }; try { canvas.setPointerCapture(event.pointerId); } catch { /* a synthetic pointer */ } }, { signal });
     canvas.addEventListener('pointermove', event => {
@@ -610,11 +659,13 @@ export function createLibraryTable({ escapeHtml, toast, openImage, openVideo, op
     canvas.addEventListener('pointerup', release, { signal }); canvas.addEventListener('pointercancel', () => { drag = null; root?.classList.remove('is-dragging'); }, { signal });
     canvas.addEventListener('pointerleave', () => { if (hover) { hover = null; schedule(); } }, { signal });
     root.addEventListener('click', event => {
-      const target = event.target.closest('[data-lt-by],[data-lt-fit],[data-lt-classic],[data-lt-back],[data-lt-act],[data-lt-pic],[data-lt-home],[data-lt-door],[data-lt-land-pic],[data-lt-descend],[data-lt-create],[data-lt-model],[data-lt-say]');
+      const target = event.target.closest('[data-lt-by],[data-lt-fit],[data-lt-classic],[data-lt-back],[data-lt-act],[data-lt-pic],[data-lt-home],[data-lt-door],[data-lt-land-pic],[data-lt-descend],[data-lt-create],[data-lt-model],[data-lt-say],[data-lt-untag],[data-lt-shelf]');
       if (!target) { if (landing && data && event.target.closest('.lt-word')) $('[data-lt-land-q]')?.focus(); else if (landing && data && event.target.closest('[data-lt-landing]')) descend(); return; }
       if (!data && !target.matches('[data-lt-classic]')) return;
       if (target.matches('[data-lt-create]')) { openCreate?.(); return; }
       if (target.dataset.ltModel) { resume = true; openModel?.(target.dataset.ltModel); return; }
+      if (target.dataset.ltUntag) { const tag = target.dataset.ltUntag; changeMine(mine => { mine.tags = mine.tags.filter(item => item !== tag); }, saveTags); return; }
+      if (target.dataset.ltShelf) { const id = target.dataset.ltShelf; changeMine(mine => { mine.collections.has(id) ? mine.collections.delete(id) : mine.collections.add(id); }, saveShelves); return; }
       if (target.dataset.ltSay) {
         const text = focus?.text; if (!text) return; const about = $('[data-lt-about]');
         if (target.dataset.ltSay === 'copy') { navigator.clipboard.writeText(text).then(() => toast?.(L('프롬프트를 복사했어요', 'Prompt copied')), () => toast?.(L('복사하지 못했어요', 'Could not copy'))); return; }
