@@ -315,3 +315,15 @@
 .lt-shed-gone span{flex:1}
 .library-table .lt-shed-gone button{flex:none;height:30px;padding:0 11px;border-radius:999px;font-size:12.5px;color:#f0a08c;transition:background .15s}
 .library-table .lt-shed-gone button:hover{background:rgba(240,120,95,.16)}
+/* a model found only by its file name waits for a yes or no: dimmed, with the two answers always in view */
+.lt-model.is-offer .lt-disc{opacity:.55;box-shadow:0 0 0 1.5px rgba(230,194,122,.7)}
+.lt-model.is-offer b{color:#c9c7bf}
+.lt-model.is-offer span{color:#e6c27a}
+.lt-model-box.is-asking{margin-bottom:22px}
+.lt-model-box.is-asking p{opacity:1;transform:none;pointer-events:auto;left:58px;margin-top:3px}
+.library-table .lt-model-box.is-asking p button{height:24px;padding:0 10px;margin-right:6px;border-radius:999px;box-shadow:inset 0 0 0 1px rgba(255,255,255,.16);color:#ecebe7;font-size:12px}
+.library-table .lt-model-box.is-asking p button:first-child{background:#d8f36a;color:#141412;box-shadow:none;font-weight:600}
+.library-table .lt-model-box.is-asking p button:hover{color:#fff;background:rgba(255,255,255,.1)}
+.library-table .lt-model-box.is-asking p button:first-child:hover{background:#e4f98c;color:#141412}
+.lt-model.is-offer>div:last-child{max-width:300px}
+.lt-model.is-offer span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

@@ -440,7 +440,10 @@ export async function createCivitaiService({dataDir,library,fetchImpl=fetch,base
         filenameState=filenameLookup?.inspect(filenameReference)||null;
         if(filenameState?.status==='matched'){
           const v=versions.find(version=>version.id===filenameState.versionId)||(context?null:getCachedVersion(filenameState.versionId)),file=v?.files.find(file=>file.id===filenameState.fileId);
-          if(v&&file){
+          if(v&&file&&!filenameState.confirmed){
+            // Offered to the user; nothing is linked until they say it is the one.
+            filenameState={...filenameState,proposal:{modelId:v.modelId,versionId:v.id,fileId:file.id,name:v.modelName,version:v.name,type:v.type,baseModel:v.baseModel,creator:v.creator,fileName:file.name,...resourcePreview(v)}};
+          }else if(v&&file){
             found={modelId:v.modelId,versionId:v.id,fileId:file.id,name:v.modelName,version:v.name,air:v.air,type:v.type,baseModel:v.baseModel,creator:v.creator,triggerWords:[...(v.triggerWords||[])],...resourcePreview(v),checkedAt:v.checkedAt||null,confidence:'resource',basis:'filename'};
             // The remote filename identified a resource, not the image's bytes.
             // Its full hash can nevertheless identify an owned renamed copy.
@@ -769,5 +772,5 @@ export async function createCivitaiService({dataDir,library,fetchImpl=fetch,base
       db.close();
     })();return closePromise;
   }
-  return {operations,activityJobs:()=>db.prepare('SELECT data FROM jobs').all().map(r=>parse(r.data,{})),handle,decorate,decorateSummaries,decorateRoleSummaries,decorateSource:sourceSync.decorateSource,sourceSync,videoPrefetch,filenameLookup,requestFilenameLookup:(reference,options)=>filenameLookup.request(reference,options),waitForSourceSync:sourceSync.waitForIdle,relationCatalog,createResourceResolver,subscribeRelations,resolveResources,syncModels,jobs,settings,preferredVisitDomain,contentRatings,setSettingsEffects,closeSettings:settingsService.close,client,mediaURL,storeVersion,getCachedVersion,record,saveRecord,tokenProvider:token,close};
+  return {operations,activityJobs:()=>db.prepare('SELECT data FROM jobs').all().map(r=>parse(r.data,{})),handle,decorate,decorateSummaries,decorateRoleSummaries,decorateSource:sourceSync.decorateSource,sourceSync,videoPrefetch,filenameLookup,requestFilenameLookup:(reference,options)=>filenameLookup.request(reference,options),answerFilenameMatch:(reference,choice)=>filenameLookup.choose(reference,choice),waitForSourceSync:sourceSync.waitForIdle,relationCatalog,createResourceResolver,subscribeRelations,resolveResources,syncModels,jobs,settings,preferredVisitDomain,contentRatings,setSettingsEffects,closeSettings:settingsService.close,client,mediaURL,storeVersion,getCachedVersion,record,saveRecord,tokenProvider:token,close};
 }

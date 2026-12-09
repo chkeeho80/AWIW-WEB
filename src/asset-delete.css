@@ -23,3 +23,48 @@
 @media(max-width:600px){.asset-delete-dialog footer{gap:8px}.asset-delete-dialog footer>.button{flex:1 1 auto}.asset-delete-dialog[open]{padding:16px}.asset-delete-dialog h2{font-size:18px}}
 
 .asset-move-source select{box-sizing:border-box;color:var(--ink);background:var(--surface-2,#f1f4ef);border:1px solid var(--line);border-radius:7px;padding:9px 11px;font:inherit}
+
+/* ---- one look for move, delete and record removal: a quiet glass sheet, pill buttons, no boxes inside boxes ---- */
+:root[data-ui] dialog.asset-delete-dialog,:root[data-ui] dialog.asset-delete-dialog[open]{width:min(560px,calc(100vw - 32px));padding:26px 26px 20px;gap:18px;border:0;border-radius:24px;background:rgba(24,23,21,.94);backdrop-filter:blur(30px) saturate(1.3);color:#ecebe7;box-shadow:0 40px 120px rgba(0,0,0,.7),inset 0 0 0 1px rgba(255,255,255,.08)}
+:root[data-ui] dialog.asset-delete-dialog[open]{animation:asset-sheet-in .38s cubic-bezier(.2,.9,.2,1) both}
+@keyframes asset-sheet-in{from{opacity:0;transform:translateY(14px) scale(.98)}}
+:root[data-ui] dialog.asset-delete-dialog::backdrop{background:rgba(8,8,9,.62);backdrop-filter:blur(8px)}
+:root[data-ui] dialog.asset-delete-dialog header{align-items:flex-start}
+:root[data-ui] dialog.asset-delete-dialog h2{margin:0;font-size:21px;font-weight:600;letter-spacing:-.01em;line-height:1.3;color:#f3f2ee}
+:root[data-ui] dialog.asset-delete-dialog .asset-delete-step{display:block;margin-bottom:6px;font-size:12px;font-weight:500;letter-spacing:0;color:#8c8a82}
+:root[data-ui] dialog.asset-delete-dialog p{margin:0 0 12px;font-size:13.5px;line-height:1.6;color:#c9c7bf}
+:root[data-ui] dialog.asset-delete-dialog .asset-operation-count{margin:0 0 6px;font-size:12.5px;font-weight:500;color:#8c8a82}
+:root[data-ui] dialog.asset-delete-dialog .button{height:38px;min-height:0;padding:0 18px;border:0;border-radius:999px;background:rgba(255,255,255,.07);box-shadow:none;color:#ecebe7;font-size:13.5px;font-weight:500;transition:background .15s,color .15s,transform .2s}
+:root[data-ui] dialog.asset-delete-dialog .button:hover:not(:disabled){background:rgba(255,255,255,.13);color:#fff}
+:root[data-ui] dialog.asset-delete-dialog .button:active:not(:disabled){transform:scale(.97)}
+:root[data-ui] dialog.asset-delete-dialog .button:disabled{opacity:.4}
+:root[data-ui] dialog.asset-delete-dialog header>.button{height:32px;padding:0 14px;background:none;color:#8c8a82}
+:root[data-ui] dialog.asset-delete-dialog footer{margin:0;padding:6px 0 0;border:0;gap:8px}
+:root[data-ui] dialog.asset-delete-dialog footer .button:last-child{background:#d8f36a;color:#141412;font-weight:600}
+:root[data-ui] dialog.asset-delete-dialog footer .button:last-child:hover:not(:disabled){background:#e4f98c;color:#141412}
+:root[data-ui] dialog.asset-delete-dialog .button.asset-delete-danger,:root[data-ui] dialog.asset-delete-dialog footer .button.asset-delete-danger:last-child{background:rgba(240,120,95,.16);color:#ffb5a3;font-weight:600}
+:root[data-ui] dialog.asset-delete-dialog .button.asset-delete-danger:hover:not(:disabled),:root[data-ui] dialog.asset-delete-dialog footer .button.asset-delete-danger:last-child:hover:not(:disabled){background:rgba(240,120,95,.28);color:#fff}
+:root[data-ui] dialog.asset-delete-dialog .button.asset-delete-permanent,:root[data-ui] dialog.asset-delete-dialog footer .button.asset-delete-permanent:last-child{background:#e2573f;color:#fff;font-weight:600}
+:root[data-ui] dialog.asset-delete-dialog .button.asset-delete-permanent:hover:not(:disabled),:root[data-ui] dialog.asset-delete-dialog footer .button.asset-delete-permanent:last-child:hover:not(:disabled){background:#f0694f;color:#fff}
+:root[data-ui] dialog.asset-delete-dialog .asset-operation-targets,:root[data-ui] dialog.asset-delete-dialog .asset-operation-results{border:0;border-radius:0;max-height:200px;margin-bottom:16px;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.14) transparent}
+:root[data-ui] dialog.asset-delete-dialog .asset-operation-targets li,:root[data-ui] dialog.asset-delete-dialog .asset-operation-results li{padding:9px 0;border-top:1px solid rgba(255,255,255,.07)}
+:root[data-ui] dialog.asset-delete-dialog .asset-operation-targets strong,:root[data-ui] dialog.asset-delete-dialog .asset-operation-results strong{font-size:14px;font-weight:600;color:#ecebe7}
+:root[data-ui] dialog.asset-delete-dialog .asset-operation-targets small,:root[data-ui] dialog.asset-delete-dialog .asset-operation-results span{font-size:11.5px;color:#6f6d66}
+:root[data-ui] dialog.asset-delete-dialog .asset-delete-pending{padding:0 0 0 12px;border:0;border-left:2px solid #e6c27a;border-radius:0;background:none;font-size:13px;color:#c9c7bf}
+:root[data-ui] dialog.asset-delete-dialog .asset-delete-pending strong{color:#ecebe7;font-weight:600}
+:root[data-ui] dialog.asset-delete-dialog .asset-delete-check{padding:6px 0 10px;font-size:13.5px}
+:root[data-ui] dialog.asset-delete-dialog .asset-delete-check input{accent-color:#d8f36a}
+:root[data-ui] dialog.asset-delete-dialog .asset-delete-check small{margin-top:4px;font-size:12px;color:#8c8a82;opacity:1}
+:root[data-ui] dialog.asset-delete-dialog .asset-delete-note{margin:0;font-size:12px;color:#6f6d66;opacity:1}
+:root[data-ui] dialog.asset-delete-dialog .asset-delete-error{padding:0 0 0 12px;border:0;border-left:2px solid #f0785f;border-radius:0;background:none;color:#ffb5a3}
+:root[data-ui] dialog.asset-delete-dialog .asset-delete-target,:root[data-ui] dialog.asset-delete-dialog .asset-move-destination{padding:0 0 0 12px;border:0;border-left:2px solid rgba(255,255,255,.14);border-radius:0;background:none}
+:root[data-ui] dialog.asset-delete-dialog dl>div{font-size:13px}
+:root[data-ui] dialog.asset-delete-dialog dt{color:#8c8a82;opacity:1}
+:root[data-ui] dialog.asset-delete-dialog .asset-move-source{gap:8px;font-size:12.5px;color:#8c8a82}
+:root[data-ui] dialog.asset-delete-dialog .asset-move-source select{min-height:42px;padding:0 14px;border:0;border-radius:14px;background:rgba(255,255,255,.07);color:#ecebe7;font-size:13.5px}
+:root[data-ui] dialog.asset-delete-dialog .asset-move-location code{font-size:12px;color:#b9b7af;background:none}
+:root[data-ui] dialog.asset-delete-dialog .asset-move-folders{padding:0;border:0;border-radius:0;gap:2px;margin-bottom:12px;scrollbar-width:thin}
+:root[data-ui] dialog.asset-delete-dialog .asset-move-folders .button{height:36px;padding:0 12px;border-radius:12px;background:none;font-weight:400}
+:root[data-ui] dialog.asset-delete-dialog .asset-move-folders .button:hover:not(:disabled){background:rgba(255,255,255,.08)}
+:root[data-ui] dialog.asset-delete-dialog .asset-move-location .button{height:32px;padding:0 13px}
+:root[data-ui] dialog.asset-delete-dialog .muted{color:#8c8a82}

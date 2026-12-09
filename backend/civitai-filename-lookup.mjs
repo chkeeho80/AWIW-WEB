@@ -42,7 +42,9 @@ export function createCivitaiFilenameLookup({db, client, getVersions, storeVersi
     lookup_key TEXT PRIMARY KEY,kind TEXT NOT NULL,name TEXT NOT NULL,status TEXT NOT NULL,
     model_id INTEGER,version_id INTEGER,file_id INTEGER,checked_at INTEGER,retry_at INTEGER,error TEXT);
     CREATE TABLE IF NOT EXISTS civitai_filename_lookup_state(state_key TEXT PRIMARY KEY,value INTEGER NOT NULL);
+    CREATE TABLE IF NOT EXISTS civitai_filename_choices(lookup_key TEXT PRIMARY KEY,choice TEXT NOT NULL,version_id INTEGER NOT NULL,file_id INTEGER NOT NULL,chosen_at INTEGER NOT NULL);
     UPDATE civitai_filename_lookups SET status='idle',retry_at=NULL WHERE status IN ('queued','searching');`);
+  const readChoice = db.prepare('SELECT * FROM civitai_filename_choices WHERE lookup_key=?');
   const read = db.prepare('SELECT * FROM civitai_filename_lookups WHERE lookup_key=?');
   const put = db.prepare(`INSERT INTO civitai_filename_lookups VALUES(?,?,?,?,?,?,?,?,?,?)
     ON CONFLICT(lookup_key) DO UPDATE SET kind=excluded.kind,name=excluded.name,status=excluded.status,model_id=excluded.model_id,version_id=excluded.version_id,file_id=excluded.file_id,checked_at=excluded.checked_at,retry_at=excluded.retry_at,error=excluded.error`);
@@ -82,7 +84,26 @@ export function createCivitaiFilenameLookup({db, client, getVersions, storeVersi
     }
     return [...(catalog.get(ref.kind + ':' + ref.nameKey)?.values() || [])];
   }
+  // A file of the same name is a guess about what made the picture, not proof.
+  // It counts as the model only after the user says it is; a refusal is kept too.
   function inspect(reference) {
+    const state = found(reference);
+    if (state.status !== 'matched')return state;
+    const choice = readChoice.get(state.key), same = choice && choice.version_id === state.versionId && choice.file_id === state.fileId;
+    if (same && choice.choice === 'refused')return {key:state.key,status:'refused',basis:'filename',modelId:state.modelId,versionId:state.versionId,fileId:state.fileId};
+    return {...state,confirmed:!!(same && choice.choice === 'confirmed')};
+  }
+  function choose(reference, choice) {
+    const ref = identity(reference), state = ref ? found(reference) : null;
+    if (!ref || state.status !== 'matched')throw Object.assign(new Error('There is no file-name match to answer for this model.'), {statusCode:409});
+    if (choice === 'clear')db.prepare('DELETE FROM civitai_filename_choices WHERE lookup_key=?').run(ref.key);
+    else if (['confirmed','refused'].includes(choice))db.prepare('INSERT INTO civitai_filename_choices VALUES(?,?,?,?,?) ON CONFLICT(lookup_key) DO UPDATE SET choice=excluded.choice,version_id=excluded.version_id,file_id=excluded.file_id,chosen_at=excluded.chosen_at').run(ref.key,choice,state.versionId,state.fileId,clock());
+    else throw Object.assign(new Error('Answer with confirmed, refused or clear.'), {statusCode:400});
+    const result = inspect(reference);
+    try {onChange(reference,result);}catch { /* A listener cannot break the answer. */ }
+    return result;
+  }
+  function found(reference) {
     const ref = identity(reference);
     if (!ref)return {status:'unsupported',basis:'filename'};
     if (closed)return {key:ref.key,status:'idle',basis:'filename'};
@@ -188,7 +209,7 @@ export function createCivitaiFilenameLookup({db, client, getVersions, storeVersi
   }
   function request(reference,{force = false} = {}) {
     const ref = identity(reference), state = inspect(reference);
-    if (!ref || closed || state.status === 'matched' || ['queued','searching'].includes(state.status) || !force && state.status !== 'idle')return state;
+    if (!ref || closed || ['matched','refused'].includes(state.status) || ['queued','searching'].includes(state.status) || !force && state.status !== 'idle')return state;
     queue.set(ref.key,ref);
     const result = persist(ref,{status:'queued'});
     schedule();
@@ -208,5 +229,5 @@ export function createCivitaiFilenameLookup({db, client, getVersions, storeVersi
     timer?.ref?.();
     await new Promise(resolve => waiters.add(resolve));
   }
-  return {inspect,request,invalidateCatalog,waitForIdle,close};
+  return {inspect,request,choose,invalidateCatalog,waitForIdle,close};
 }
