@@ -412,7 +412,7 @@ export async function createCivitaiService({dataDir,library,fetchImpl=fetch,base
           &&provider.version.id===found?.versionId&&provider.version.modelId===found?.modelId&&provider.fileId===found?.fileId
           &&!!model.values.SHA256&&file?.hashes?.SHA256===model.values.SHA256&&resolvedFile?.hashes?.SHA256===model.values.SHA256;
         // A file of the same name in the library is offered, and is the model only once the user has said so.
-        const named=uniqueNamedModel===model.id&&!evidence&&!resource,said=named?filenameLookup?.localAnswer(ref.kind||!ref.type?ref:{...ref,kind:ref.type}):null,answered=said?.modelId===model.id?said.choice:'';
+        const named=uniqueNamedModel===model.id&&!evidence&&!resource,said=named?filenameLookup?.localAnswer(ref,model.id):null,answered=said?.choice||'';
         if(named&&answered==='refused')return [];
         const filenameOwned=named&&answered==='confirmed';
         const confidence=evidence&&strongHash(evidence)?'exact':resource&&!hasHash||providerOwned||filenameOwned?'resource':'candidate';
@@ -775,5 +775,5 @@ export async function createCivitaiService({dataDir,library,fetchImpl=fetch,base
       db.close();
     })();return closePromise;
   }
-  return {operations,activityJobs:()=>db.prepare('SELECT data FROM jobs').all().map(r=>parse(r.data,{})),handle,decorate,decorateSummaries,decorateRoleSummaries,decorateSource:sourceSync.decorateSource,sourceSync,videoPrefetch,filenameLookup,requestFilenameLookup:(reference,options)=>filenameLookup.request(reference,options),answerFilenameMatch:(reference,choice,modelId)=>modelId?filenameLookup.chooseLocal(reference,modelId,choice):filenameLookup.choose(reference,choice),localFilenameAnswer:reference=>filenameLookup.localAnswer(reference),waitForSourceSync:sourceSync.waitForIdle,relationCatalog,createResourceResolver,subscribeRelations,resolveResources,syncModels,jobs,settings,preferredVisitDomain,contentRatings,setSettingsEffects,closeSettings:settingsService.close,client,mediaURL,storeVersion,getCachedVersion,record,saveRecord,tokenProvider:token,close};
+  return {operations,activityJobs:()=>db.prepare('SELECT data FROM jobs').all().map(r=>parse(r.data,{})),handle,decorate,decorateSummaries,decorateRoleSummaries,decorateSource:sourceSync.decorateSource,sourceSync,videoPrefetch,filenameLookup,requestFilenameLookup:(reference,options)=>filenameLookup.request(reference,options),answerFilenameMatch:(reference,choice,modelId)=>modelId?filenameLookup.chooseLocal(reference,modelId,choice):filenameLookup.choose(reference,choice),localFilenameAnswer:(reference,modelId)=>filenameLookup.localAnswer(reference,modelId),localFilenameAnswers:()=>filenameLookup.localAnswers(),waitForSourceSync:sourceSync.waitForIdle,relationCatalog,createResourceResolver,subscribeRelations,resolveResources,syncModels,jobs,settings,preferredVisitDomain,contentRatings,setSettingsEffects,closeSettings:settingsService.close,client,mediaURL,storeVersion,getCachedVersion,record,saveRecord,tokenProvider:token,close};
 }

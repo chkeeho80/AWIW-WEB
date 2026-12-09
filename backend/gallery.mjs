@@ -44,7 +44,7 @@ const now=()=>new Date().toISOString();
 const finite=(n,d,min,max)=>Number.isInteger(Number(n))&&Number(n)>=min&&Number(n)<=max?Number(n):d;
 const metadataRevisionSql=galleryMetadataRevisionSql;
 
-export async function createGalleryService({dataDir,appRoot=fileURLToPath(new URL('..',import.meta.url)),library,resolveResources,getRelationCatalog,createRelationResolver,subscribeRelations,getCachedVersion,requestFilenameLookup,answerFilenameMatch,localFilenameAnswer,watchDebounceMs=800,preparationDelayMs=0,videoProcessorOptions={},waveformOptions={},onActivity=()=>{}}={}){
+export async function createGalleryService({dataDir,appRoot=fileURLToPath(new URL('..',import.meta.url)),library,resolveResources,getRelationCatalog,createRelationResolver,subscribeRelations,getCachedVersion,requestFilenameLookup,answerFilenameMatch,localFilenameAnswer,localFilenameAnswers,watchDebounceMs=800,preparationDelayMs=0,videoProcessorOptions={},waveformOptions={},onActivity=()=>{}}={}){
   const activityObserver=onActivity;onActivity=event=>{try{activityObserver(event);}catch{ /* Logging cannot block the operation. */ }};
   await fs.mkdir(dataDir,{recursive:true});
   const db=openGalleryDatabase(dataDir);
@@ -727,7 +727,7 @@ export async function createGalleryService({dataDir,appRoot=fileURLToPath(new UR
         if(hashMatch(hashes,m.values)){const evidence=matchedHash(hashes,m.values);return [{id:m.id,name:m.name,confidence:strongHash(evidence)?'exact':'candidate',basis:evidence.algorithm}];}
         if(hasHash||!nameMatch(reference.name,m))return [];
         // The same file name is offered; it is the model only once the user has said so.
-        const mine=named?.id===m.id,said=mine?localFilenameAnswer?.(reference.kind||!reference.type?reference:{...reference,kind:reference.type}):null,answered=said?.modelId===m.id?said.choice:'';
+        const mine=named?.id===m.id,said=mine?localFilenameAnswer?.(reference,m.id):null,answered=said?.choice||'';
         if(answered==='refused')return [];
         return [{id:m.id,name:m.name,confidence:answered==='confirmed'?'resource':'candidate',basis:answered==='confirmed'?'filename · confirmed by user':'filename',...(mine&&answered!=='confirmed'?{offer:true}:{})}];
       });
@@ -770,7 +770,6 @@ export async function createGalleryService({dataDir,appRoot=fileURLToPath(new UR
     const modelLinksRevision=modelLinks.revision(r,generationReferences),linkedReferences=modelLinks.prepare(r,generationReferences);
     let relations;try{relations=resolveResources?await resolveResources(linkedReferences,{remote}):await fallbackRelations(linkedReferences);}catch(e){relations=linkedReferences.map(reference=>({reference,candidates:[],remote:null,status:'error',error:e.message}));}
     relations=modelLinks.decorate(relations);
-    if(localFilenameAnswer)relations=relations.map(relation=>{const said=relation.userLink?null:localFilenameAnswer(relation.reference.kind||!relation.reference.type?relation.reference:{...relation.reference,kind:relation.reference.type});return said?{...relation,localAnswer:said}:relation;});
     const candidateIds=[...new Set(relations.flatMap(relation=>(relation.candidates||[]).map(candidate=>candidate.id)))];
     const relationModels=candidateIds.length&&library?.listResourceModels?library.listResourceModels():candidateIds.map(id=>library?.getModel?.(id)).filter(Boolean);
     relations=filterGenerationModelRelations(relations,{models:relationModels});
@@ -1035,6 +1034,23 @@ export async function createGalleryService({dataDir,appRoot=fileURLToPath(new UR
     if(route==='/api/gallery/sources/batch'){
       if(method!=='POST')throw failure(405,'Method not allowed');
       return{data:await registerSourceBatch(body.paths,{register:p=>addSource(p,{scan:false}),scan:scanSource})};
+    }
+    // Files of my library that share only a name with what pictures wrote: one list, one answer per file.
+    if(route==='/api/gallery/name-matches'){
+      const model=id=>{const found=library?.getModel?.(id);return found&&found.availability==='available'&&found.file?found:null;},reference=found=>({kind:found.kind,name:String(found.file).split(/[\\/]/).at(-1)});
+      if(method==='POST'){
+        if(!answerFilenameMatch)throw failure(503,'File-name answers are unavailable.');
+        const found=typeof body.modelId==='string'?model(body.modelId):null;if(!found)throw failure(404,'That model is not in the library.');
+        answerFilenameMatch(reference(found),body.choice,found.id);scheduleRelations();
+      }else if(method!=='GET')throw failure(405,'Method not allowed.');
+      const counted=new Map(db.prepare("SELECT model_id id,COUNT(*) n FROM gallery_model_relations WHERE basis IN ('filename','filename · confirmed by user') GROUP BY model_id").all().map(row=>[row.id,row.n]));
+      const answers=new Map((localFilenameAnswers?.()||[]).map(answer=>[answer.modelId,answer.choice]));
+      const found=[...new Set([...counted.keys(),...answers.keys()])].map(model).filter(Boolean);
+      const resolved=[];for(let at=0;at<found.length;at+=200){const part=found.slice(at,at+200).map(reference);resolved.push(...(resolveResources?await resolveResources(part,{remote:false}):await fallbackRelations(part)));}
+      const items=found.map((value,index)=>{const own=(resolved[index]?.candidates||[]).find(candidate=>candidate.id===value.id),answer=answers.get(value.id)||'';
+        return answer||own?.offer?{modelId:value.id,name:value.metadataSummary?.title||value.displayName||value.name,file:reference(value).name,kind:value.kind,pictures:counted.get(value.id)||0,answer}:null;}).filter(Boolean)
+        .sort((a,b)=>(a.answer?1:0)-(b.answer?1:0)||b.pictures-a.pictures||a.file.localeCompare(b.file));
+      return{data:{items,waiting:items.filter(item=>!item.answer).length,relations:relationIndex.counts()}};
     }
     if(route==='/api/gallery/sources'){
       if(method==='GET')return{data:{items:listSources(q),...productionStatus(productionState)}};

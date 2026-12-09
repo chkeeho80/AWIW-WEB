@@ -48,18 +48,21 @@ export function createCivitaiFilenameLookup({db, client, getVersions, storeVersi
   // The same rule for a file of the same name in the user's own library: a name is
   // not the file's identity, so the user's answer is what makes it the model.
   db.exec('CREATE TABLE IF NOT EXISTS local_filename_choices(lookup_key TEXT PRIMARY KEY,model_id TEXT NOT NULL,choice TEXT NOT NULL,chosen_at INTEGER NOT NULL)');
+  // An answer says "this file name is (or is not) that model of my library", whatever kind word or folder the picture wrote.
   let localChoices = null;
-  const localMap = () => localChoices || (localChoices = new Map(db.prepare('SELECT * FROM local_filename_choices').all().map(row => [row.lookup_key,{modelId:row.model_id,choice:row.choice}])));
-  function localAnswer(reference) {const ref = identity(reference);return ref ? localMap().get(ref.key) || null : null;}
+  const localKey = (reference, modelId) => {const stem = reference && typeof reference.name === 'string' && reference.name.length <= 512 ? keyText(leaf(reference.name).replace(MODEL_EXT,'')) : '';return stem && typeof modelId === 'string' && modelId ? stem + '|' + modelId : '';};
+  const localMap = () => localChoices || (localChoices = new Map(db.prepare('SELECT * FROM local_filename_choices').all().map(row => [row.lookup_key,{modelId:row.model_id,choice:row.choice,chosenAt:row.chosen_at}])));
+  function localAnswer(reference, modelId) {const key = localKey(reference,modelId);return key ? localMap().get(key) || null : null;}
+  const localAnswers = () => [...localMap().values()];
   function chooseLocal(reference, modelId, choice) {
-    const ref = identity(reference);
-    if (!ref || typeof modelId !== 'string' || !modelId)throw Object.assign(new Error('There is no file-name match to answer for this model.'), {statusCode:409});
-    if (choice === 'clear')db.prepare('DELETE FROM local_filename_choices WHERE lookup_key=?').run(ref.key);
-    else if (['confirmed','refused'].includes(choice))db.prepare('INSERT INTO local_filename_choices VALUES(?,?,?,?) ON CONFLICT(lookup_key) DO UPDATE SET model_id=excluded.model_id,choice=excluded.choice,chosen_at=excluded.chosen_at').run(ref.key,modelId,choice,clock());
+    const key = localKey(reference,modelId);
+    if (!key)throw Object.assign(new Error('There is no file-name match to answer for this model.'), {statusCode:409});
+    if (choice === 'clear')db.prepare('DELETE FROM local_filename_choices WHERE lookup_key=?').run(key);
+    else if (['confirmed','refused'].includes(choice))db.prepare('INSERT INTO local_filename_choices VALUES(?,?,?,?) ON CONFLICT(lookup_key) DO UPDATE SET model_id=excluded.model_id,choice=excluded.choice,chosen_at=excluded.chosen_at').run(key,modelId,choice,clock());
     else throw Object.assign(new Error('Answer with confirmed, refused or clear.'), {statusCode:400});
     localChoices = null;
     try {onChange(reference,{status:'local-choice'});}catch { /* A listener cannot break the answer. */ }
-    return localAnswer(reference);
+    return localAnswer(reference,modelId);
   }
   const read = db.prepare('SELECT * FROM civitai_filename_lookups WHERE lookup_key=?');
   const put = db.prepare(`INSERT INTO civitai_filename_lookups VALUES(?,?,?,?,?,?,?,?,?,?)
@@ -245,5 +248,5 @@ export function createCivitaiFilenameLookup({db, client, getVersions, storeVersi
     timer?.ref?.();
     await new Promise(resolve => waiters.add(resolve));
   }
-  return {inspect,request,choose,localAnswer,chooseLocal,invalidateCatalog,waitForIdle,close};
+  return {inspect,request,choose,localAnswer,localAnswers,chooseLocal,invalidateCatalog,waitForIdle,close};
 }
