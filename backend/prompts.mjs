@@ -21,7 +21,7 @@ const list = (value, limit, label) => { if (!Array.isArray(value) || value.lengt
 const id = value => string(value, 160, 'identifier') || (() => { throw fail(400, 'Empty prompt identifier.'); })();
 const initialState = () => normalizePromptsState({ draft: {}, boards: [{ id: 'inbox', name: 'Inbox', cards: [] }] });
 const digest = value => createHash('sha256').update(JSON.stringify(value)).digest('hex');
-function protectWorkRecords(previous,incoming,{permanentSavedDeletes=[]}={}){
+function protectWorkRecords(previous,incoming,{permanentSavedDeletes=[],permanentDraftDeletes=[]}={}){
   const state=structuredClone(incoming),metadata=mergePromptWorkMetadata(previous.workMetadata,incoming.workMetadata),archives=new Map((previous.archivedDrafts||[]).map(row=>[row.id,row]));
   state.workMetadata=metadata;
   const explicitDeletes=new Set(permanentSavedDeletes);
@@ -59,6 +59,10 @@ function protectWorkRecords(previous,incoming,{permanentSavedDeletes=[]}={}){
     if(activeIds.has(key)&&!record?.deleted_at&&record?.restored_at)archives.delete(key);
     else if(activeIds.has(key))throw fail(400,'An archived prompt work requires an explicit restoration.');
   }
+  // Closed drafts are kept through ordinary saves. Only an explicit, named request removes one for good,
+  // and never a draft that is still open.
+  for(const key of permanentDraftDeletes){if(activeIds.has(key))throw fail(400,'An open prompt work cannot be permanently deleted.');archives.delete(key);metadata.rows=metadata.rows.filter(row=>row.type!=='draft'||row.id!==key);}
+  state.workMetadata.rows=state.workMetadata.rows.filter(row=>row.type!=='draft'||!permanentDraftDeletes.includes(row.id));
   state.archivedDrafts=[...archives.values()];
   return normalizePromptsState(state);
 }
@@ -222,7 +226,9 @@ export async function createPromptsService({ dataDir, onSaved = () => {}, genera
         if(!body.state?.workMetadata)delete normalized.workMetadata;
         const permanentSavedDeletes=body.permanentSavedDeletes===undefined?[]:list(body.permanentSavedDeletes,2000,'permanent Saved deletions').map(id);
         if(permanentSavedDeletes.some(key=>normalized.saved.some(row=>row.id===key)))throw fail(400,'A permanently deleted Saved prompt must be removed from the collection.');
-        const result = write(protectWorkRecords(before,normalized,{permanentSavedDeletes}), body.revision);
+        const permanentDraftDeletes=body.permanentDraftDeletes===undefined?[]:list(body.permanentDraftDeletes,2000,'permanent draft deletions').map(id);
+        if(permanentDraftDeletes.some(key=>normalized.archivedDrafts.some(row=>row.id===key)))throw fail(400,'A permanently deleted draft must be removed from the collection.');
+        const result = write(protectWorkRecords(before,normalized,{permanentSavedDeletes,permanentDraftDeletes}), body.revision);
         publishSaved(before, result.state);
         return { data: summary ? { revision: result.revision, committed: true } : result };
       }
