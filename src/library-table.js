@@ -494,6 +494,8 @@ export function createLibraryTable({ escapeHtml, toast, openImage, openVideo, op
       if (text) { token.text = text; about.querySelector('[data-lt-said-acts]').hidden = false; placeKin(306); const said = text.split(/\s+/), h1 = about.querySelector('h1'); h1.classList.add('is-said'); h1.title = text; h1.innerHTML = said.slice(0, 30).map((word, i) => `<span style="transition-delay:${(i * .02).toFixed(2)}s">${esc(word)}&nbsp;</span>`).join('') + (said.length > 30 ? '<span>…</span>' : ''); about.querySelector('[data-lt-prompt-mark]').hidden = false; }
       if (typeof detail.favorite === 'boolean') { detail.favorite ? data.favoriteSet.add(pic) : data.favoriteSet.delete(pic); acts.querySelector('[data-lt-act="favorite"]').classList.toggle('is-on', detail.favorite); }
       drawModels(detail); const spot = kin.querySelector('[data-lt-models]');
+      // As on the old detail screen, models not yet looked up by file name are looked up when the picture opens; the answer is kept per file name, so each name is asked once.
+      nameLookup.start();
       const meta = detail.metadata || {}, settings = (Array.isArray(meta.parameters) ? meta.parameters : []).filter(item => item && item.label && String(item.label).toLowerCase() !== 'size' && item.value !== '' && item.value != null);
       const negative = String(detail.annotation?.negative || meta.negative || '').trim(), bytes = Number(detail.size) || 0, size = bytes >= 1048576 ? (bytes / 1048576).toFixed(1) + ' MB' : bytes ? Math.round(bytes / 1024) + ' KB' : '';
       const file = [String(detail.format || '').toUpperCase(), size, detail.hasWorkflow || detail.summary?.hasWorkflow ? L('워크플로 있음', 'Has workflow') : ''].filter(Boolean).join(' · ');
