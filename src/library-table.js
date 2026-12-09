@@ -17,6 +17,8 @@ import { createGalleryModelSearch, hasLookupIdentity } from './gallery-model-sea
 import { createGalleryFilenameLookup } from './gallery-filename-lookup.js';
 import { createAssetMove } from './asset-move.js';
 import { createGalleryComparison } from './gallery-comparison.js';
+import { createFolderPicker } from './folder-picker.js';
+import { sourceProgress } from './asset-progress.js';
 import { createMetadataWorkflowDraft } from './comfy-metadata-workflow.js';
 import { imageGenerationSettings } from './image-generation-settings.js';
 export function createLibraryTable({ escapeHtml, toast, openImage, openVideo, openPromptReference, openDetail, openClassic, openCreate, openModel, openMotion, openStudio, openWorkflow, openMetadataWorkflow, openImageSettings }) {
@@ -375,7 +377,7 @@ export function createLibraryTable({ escapeHtml, toast, openImage, openVideo, op
         <b>${number(total)}</b>
         <span>${note}</span>
         ${total ? `<input data-lt-land-q type="text" placeholder="${L('찾는 것을 써 보세요', 'Type what you are looking for')}" title="${L('파일 이름·모델·폴더, 프롬프트에 든 말로 찾아요. #을 붙이면 그 태그가 붙은 그림만 찾아요', 'Finds by file name, model, folder and words in the prompt. Start with # to find a tag only')}" autocomplete="off" spellcheck="false"><em data-lt-land-say></em>` : ''}
-        <nav>${doors.map((door, i) => `<button type="button" data-lt-door="${i}">${esc(door.title)}<i>${number(door.count)}</i></button>`).join('')}${few ? make : ''}${!total ? `<button type="button" data-lt-classic>${L('폴더 등록하기', 'Register a folder')}</button>` : ''}</nav>
+        <nav>${doors.map((door, i) => `<button type="button" data-lt-door="${i}">${esc(door.title)}<i>${number(door.count)}</i></button>`).join('')}${few ? make : ''}${!total ? `<button type="button" data-lt-folders>${L('폴더 등록하기', 'Register a folder')}</button>` : ''}</nav>
       </div>`;
     say(); deal(usualPool());
     clearInterval(wallTimer); wallTimer = setInterval(() => {
@@ -674,6 +676,81 @@ export function createLibraryTable({ escapeHtml, toast, openImage, openVideo, op
     compareBox.addEventListener('cancel', event => { event.preventDefault(); closeCompare(); }); compareBox.addEventListener('click', event => { if (event.target.closest('[data-lt-compare-close]')) closeCompare(); });
     compareBox.showModal(); comparison.sync();
   }
+  // ---- folders: where the pictures come from, kept in a drawer at the side of the table ---------
+  const folderPicker = createFolderPicker(); let shed = null, shedTimer = 0, shedMark = '';
+  const shedBox = () => root && $('[data-lt-shed]');
+  const WHY = { 'metadata-unsupported': ['만든 정보를 읽을 수 없는 형식', 'no readable details in this format'], 'thumbnail-input-limit': ['파일이 너무 커서 미리보기를 못 만듦', 'too large for a preview'], 'thumbnail-pixel-limit': ['그림이 너무 커서 미리보기를 못 만듦', 'too many pixels for a preview'], 'thumbnail-output-limit': ['미리보기가 너무 커서 저장하지 않음', 'preview too large to keep'], 'file-unavailable': ['파일이나 폴더를 찾을 수 없음', 'file or folder not found'], 'file-changed': ['읽는 중에 파일이 바뀜 · 다시 읽으면 돼요', 'changed while reading · read again'], 'permission-denied': ['파일을 읽을 권한이 없음', 'no permission to read'] };
+  const why = item => L(...(WHY[item.reasonCode] || { metadata: ['만든 정보를 읽지 못함', 'details could not be read'], thumbnails: ['미리보기를 만들지 못함', 'preview could not be made'], search: ['찾기에 올리지 못함', 'could not be added to finding'] }[item.stage] || ['까닭을 알 수 없음', 'reason unknown']));
+  const progressOf = source => sourceProgress(source.sharedProgress ? { ...source, progress: source.sharedProgress } : source);
+  function shedState(source) {
+    const p = progressOf(source);
+    if (source.paused || p?.status === 'paused') return { kind: 'paused', text: L('읽기를 멈춰 뒀어요', 'Reading is paused') };
+    if (p?.status === 'running') {
+      const part = p.phase === 'discovering' ? L(`파일 찾는 중 · ${number(p.discovered)}개`, `Finding files · ${number(p.discovered)}`) : p.total && p.indexed < p.total ? L(`읽는 중 · ${number(p.indexed)} / ${number(p.total)}`, `Reading · ${number(p.indexed)} / ${number(p.total)}`) : L('미리보기와 찾기를 준비하는 중', 'Preparing previews and finding');
+      const stage = p.thumbnails?.total ? p.thumbnails : null, ratio = p.phase === 'discovering' ? 0 : p.total && p.indexed < p.total ? p.indexed / p.total : stage ? (stage.completed + stage.failed + stage.skipped) / stage.total : 0;
+      return { kind: 'running', text: part, ratio: clamp(ratio, 0, 1) };
+    }
+    if (source.error || p?.status === 'error') return { kind: 'error', text: source.error || p?.error || L('읽지 못했어요', 'Could not be read') };
+    if (source.watchError) return { kind: 'error', text: L('새 파일을 지켜보지 못하고 있어요 · ', 'Not watching for new files · ') + source.watchError };
+    if (!source.watchEnabled) return { kind: 'quiet', text: L('새 파일을 지켜보지 않음 · 직접 다시 읽어야 해요', 'Not watching for new files · read again by hand') };
+    return { kind: 'ok', text: L('새 파일이 생기면 알아서 올라와요', 'New files come up on their own') };
+  }
+  function drawShed() {
+    const box = shedBox(); if (!box || !shed) return; const list = box.querySelector('[data-lt-shed-list]'), sources = shed.sources;
+    if (!sources) { list.innerHTML = `<p class="lt-shed-note">${shed.error ? esc(shed.error) : L('폴더를 읽는 중…', 'Reading folders…')}</p>`; return; }
+    box.querySelector('[data-lt-shed-add]').disabled = !!shed.adding;
+    list.innerHTML = sources.map(source => {
+      const state = shedState(source), busy = shed.busy.has(source.id), skipped = shed.skipped.get(source.id) || [], open = shed.open === source.id, asking = shed.asking === source.id, other = Math.max(0, (shed.every?.get(source.id) || 0) - source.count);
+      const tool = (name, label, extra = '') => `<button type="button" data-lt-shed-do="${name}" data-id="${esc(source.id)}"${busy ? ' disabled' : ''}${extra}>${label}</button>`;
+      return `<article class="lt-src is-${state.kind}${open ? ' is-open' : ''}">
+        <button type="button" class="lt-src-head" data-lt-shed-open="${esc(source.id)}" aria-expanded="${open}"><span><b>${esc(source.name)}</b><em>${source.count || !other ? number(source.count) + L('장', '') : L(`영상·소리 ${number(other)}개`, `${number(other)} video or sound`)}</em></span><small title="${esc(source.path)}">${esc(source.path)}</small><i>${esc(state.text)}</i>${state.kind === 'running' ? `<u><s style="width:${(state.ratio * 100).toFixed(1)}%"></s></u>` : ''}</button>
+        ${skipped.length ? `<details class="lt-src-skip"><summary>${L(`${number(skipped.length)}개 파일은 다 읽지 못했어요`, `${number(skipped.length)} files were not fully read`)}</summary><ul>${skipped.slice(0, 40).map(item => `<li><b>${esc(item.file || '')}</b><span>${esc(why(item))}</span></li>`).join('')}</ul></details>` : ''}
+        <div class="lt-src-tools">${asking ? `<p>${L('등록을 풀까요? 책상에서만 사라지고 원본 파일은 그대로 있어요.', 'Unregister this folder? It only leaves the table; the files stay where they are.')}</p>${tool('remove-yes', L('등록 풀기', 'Unregister'), ' class="is-risky"')}${tool('remove-no', L('그만두기', 'Keep'))}`
+          : `${state.kind === 'running' ? tool('pause', L('멈추기', 'Pause')) : state.kind === 'paused' ? tool('resume', L('이어서 읽기', 'Resume')) : tool('scan', L('다시 읽기', 'Read again'))}${tool('watch', source.watchEnabled ? L('지켜보기 끄기', 'Stop watching') : L('지켜보기 켜기', 'Watch for new files'))}${state.kind === 'running' ? '' : tool('remove', L('등록 풀기…', 'Unregister…'), ' class="is-risky"')}`}</div>
+      </article>`;
+    }).join('') || `<p class="lt-shed-note">${L('아직 등록한 폴더가 없어요. 그림이 든 폴더를 추가하면 책상에 올라와요.', 'No folders yet. Add a folder of pictures and they come up on the table.')}</p>`;
+  }
+  async function readShed() {
+    if (!shed) return; clearTimeout(shedTimer); const mine = shed;
+    try {
+      const [sources, every, issues] = await Promise.all([ask('/api/gallery/sources?mediaType=image'), ask('/api/gallery/sources').catch(() => null), mine.issuesAt && Date.now() - mine.issuesAt < 15000 ? null : ask('/api/gallery/preparation/issues?mediaType=image&offset=0&limit=200').catch(() => null)]);
+      if (shed !== mine || !root) return;
+      if (issues) { mine.issuesAt = Date.now(); mine.skipped = new Map(); for (const item of issues.items || []) { const list = mine.skipped.get(item.sourceId) || []; list.push(item); mine.skipped.set(item.sourceId, list); } }
+      if (every) mine.every = new Map((every.items || []).map(item => [item.id, item.count])); mine.sources = (sources.items || []).slice().sort((a, b) => b.count - a.count || a.name.localeCompare(b.name)); mine.error = '';
+      const running = mine.sources.some(source => shedState(source).kind === 'running'), mark = mine.sources.map(source => source.id + ':' + source.count).join('|');
+      // What the folders hold changed and nothing is being read any more: the table is dealt again.
+      if (mine.mark !== undefined && mark !== mine.mark) mine.stale = true; mine.mark = mark;
+      if (mine.stale && !running && !focus && !picking) { mine.stale = false; shedMark = 'open'; reloadKeeping(); return; }
+      if (!mine.shown && !running && !mine.stale) { shed = null; return; }
+      if (mine.shown && !shedBox()?.querySelector('details[open]')) drawShed();
+      shedTimer = setTimeout(readShed, running ? 1000 : 5000);
+    } catch (error) { if (shed !== mine) return; mine.error = error.message; if (mine.shown) drawShed(); shedTimer = setTimeout(readShed, 5000); }
+  }
+  function openShed() {
+    if (!root) return; if (focus) closeFocus(false); closeTrayMenu();
+    shed = Object.assign(shed || { busy: new Set(), skipped: new Map(), open: '', asking: '' }, { shown: true }); root.classList.add('is-shed'); drawShed(); readShed();
+  }
+  function closeShed() { if (!shed?.shown) return false; shed.shown = false; shed.asking = ''; root?.classList.remove('is-shed'); return true; }
+  async function addFolder() {
+    if (!shed || shed.adding) return; shed.adding = true; drawShed();
+    try {
+      const chosen = await folderPicker.choose({ title: L('그림이 든 폴더 고르기', 'Choose a folder of pictures') }), path = typeof chosen === 'string' ? chosen : chosen?.path;
+      if (path) { const read = await ask('/api/gallery/sources/batch', 'POST', { paths: [path] }), item = read.items?.[0]; if (item?.status === 'error') throw new Error(item.error?.message || item.error || L('폴더를 등록하지 못했어요', 'The folder could not be registered')); shed.stale = true; toast?.(item?.scanStarted === false ? L('등록했지만 읽기를 시작하지 못했어요 · 다시 읽기를 눌러 주세요', 'Registered, but reading did not start · press Read again') : L('폴더를 등록했어요 · 그림을 읽는 중이에요', 'Folder registered · reading its pictures'), { kind: 'success' }); }
+    } catch (error) { toast?.(error.message, { kind: 'error' }); }
+    if (shed) { shed.adding = false; readShed(); }
+  }
+  async function shedDo(name, id) {
+    if (!shed) return; const source = shed.sources?.find(item => item.id === id); if (!source) return;
+    if (name === 'remove') { shed.asking = id; drawShed(); return; }
+    if (name === 'remove-no') { shed.asking = ''; drawShed(); return; }
+    shed.busy.add(id); drawShed();
+    try {
+      if (name === 'remove-yes') { await ask('/api/gallery/sources/' + encodeURIComponent(id), 'DELETE', {}); shed.asking = ''; shed.stale = true; }
+      else if (name === 'watch') await ask(`/api/gallery/sources/${encodeURIComponent(id)}/watch`, 'POST', { enabled: !source.watchEnabled });
+      else { await ask(`/api/gallery/sources/${encodeURIComponent(id)}/${name === 'pause' ? 'pause' : name === 'resume' ? 'resume' : 'scan'}`, 'POST', {}); if (name !== 'pause') shed.issuesAt = 0; }
+    } catch (error) { toast?.(error.message, { kind: 'error' }); }
+    if (shed) { shed.busy.delete(id); readShed(); }
+  }
   // ---- more: where the picture can be sent, and what can be done with its file ---------------
   const fileOps = { onApplied: () => reloadKeeping() }, assetDelete = createAssetDelete({ escapeHtml: esc, toast, ...fileOps }), assetMove = createAssetMove({ escapeHtml: esc, toast, ...fileOps });
   // After a file was moved or deleted the table is dealt again from the library, and you stand where you stood.
@@ -773,13 +850,15 @@ export function createLibraryTable({ escapeHtml, toast, openImage, openVideo, op
           <button type="button" class="lt-fit" data-lt-fit><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>${L('전체', 'All')}</button>
           <button type="button" class="lt-fit" data-lt-pick title="${L('여러 장을 골라 한꺼번에 옮기고, 지우고, 컬렉션에 넣어요. Ctrl을 누른 채 그림을 눌러도 돼요', 'Pick many to move, delete or collect at once. Ctrl+click a picture also works')}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h10v10H4zM10 9h10v10H10z"/></svg>${L('고르기', 'Pick')}</button>
         </div>
-        <button type="button" class="lt-classic" data-lt-classic title="${L('폴더·컬렉션·태그·여러 장 고르기는 정리 화면에서 해요', 'Folders, collections, tags and picking many: the tidy screen')}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>${L('정리 화면', 'Tidy screen')}</button>
+        <button type="button" class="lt-classic lt-folders" data-lt-folders title="${L('그림이 든 폴더를 추가하고, 다시 읽고, 등록을 풀어요', 'Add folders of pictures, read them again, unregister them')}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7V5h6l2 2h10v12H3Z"/></svg>${L('폴더 관리', 'Folders')}</button>
+        <button type="button" class="lt-classic" data-lt-classic title="${L('예전 세 칸짜리 화면으로 봐요', 'The earlier three-column screen')}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>${L('정리 화면', 'Tidy screen')}</button>
       </header>
       <button type="button" class="lt-back" data-lt-back><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg>${L('물러나기', 'Step back')}</button>
       <img class="lt-hero" data-lt-hero alt="" draggable="false">
       <svg class="lt-threads" data-lt-threads aria-hidden="true"></svg>
       <div class="lt-acts" data-lt-acts>${button('remix', L('리믹스', 'Remix'), true)}${button('edit', L('편집', 'Edit'))}${button('video', L('영상으로', 'To video'))}${button('favorite', L('즐겨찾기', 'Favourite'))}${button('more', L('더 보기', 'More'))}${button('detail', L('자세히', 'Details'))}<div class="lt-more" data-lt-more></div></div>
       <div class="lt-about" data-lt-about></div><div class="lt-kin" data-lt-kin></div>
+      <aside class="lt-shed" data-lt-shed aria-label="${L('폴더 관리', 'Folders')}"><header><div><h2>${L('그림이 든 폴더', 'Folders of pictures')}</h2><p>${L('등록한 폴더의 그림이 책상에 올라와요. 원본 파일은 건드리지 않아요.', 'Pictures in these folders come up on the table. The files themselves are never touched.')}</p></div><button type="button" data-lt-shed-close aria-label="${L('닫기', 'Close')}">×</button></header><button type="button" class="lt-shed-add" data-lt-shed-add><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>${L('폴더 추가', 'Add a folder')}</button><div class="lt-shed-list" data-lt-shed-list></div></aside>
       <div class="lt-tray" data-lt-tray><div class="lt-more lt-tray-menu" data-lt-tray-menu></div><div class="lt-tray-row" data-lt-tray-row></div></div>
       <p class="lt-hint"><b>${L('휠', 'Wheel')}</b> ${L('다가가기 · 물러나기', 'closer · back')} <i></i> <b>${L('끌기', 'Drag')}</b> ${L('옮기기', 'move')} <i></i> ${L('충분히 다가가면 그 그림이 열려요', 'walk right up to a picture and it opens')}<span data-lt-progress></span></p>
     </section>`;
@@ -829,6 +908,7 @@ export function createLibraryTable({ escapeHtml, toast, openImage, openVideo, op
   function mount(target) {
     unmount(); const token = ++alive; target.innerHTML = html(); root = target.querySelector('[data-lt-root]'); canvas = $('[data-lt-canvas]'); ctx = canvas.getContext('2d', { alpha: true });
     events = new AbortController(); const signal = events.signal;
+    if (shedMark === 'open') { shedMark = ''; if (shed) { root.classList.toggle('is-shed', !!shed.shown); if (shed.shown) drawShed(); readShed(); } }
     resizeObserver = new ResizeObserver(resize); resizeObserver.observe(root); resize(); moveSeg(); document.fonts?.ready.then(() => { if (token === alive) moveSeg(); });
     canvas.addEventListener('wheel', event => {
       event.preventDefault(); if (!data || anim) return; flight++; flying = false;
@@ -869,7 +949,7 @@ export function createLibraryTable({ escapeHtml, toast, openImage, openVideo, op
       const id = mine.id; mine.notes = notes; send(`/api/gallery/images/${encodeURIComponent(id)}/annotation`, { notes }).then(() => toast?.(L('메모를 저장했어요', 'Note saved')), error => toast?.(L('저장하지 못했어요: ', 'Could not save: ') + error.message, { kind: 'error' }));
     }, { signal });
     root.addEventListener('error', event => { if (event.target.matches?.('.lt-disc img')) event.target.remove(); }, { capture: true, signal });
-    canvas.addEventListener('pointerdown', event => { if (event.button || !data) return; drag = { x: event.clientX, y: event.clientY, cx: cam.x, cy: cam.y, moved: false, area: event.shiftKey && !focus && !landing }; try { canvas.setPointerCapture(event.pointerId); } catch { /* a synthetic pointer */ } }, { signal });
+    canvas.addEventListener('pointerdown', event => { closeShed(); if (event.button || !data) return; drag = { x: event.clientX, y: event.clientY, cx: cam.x, cy: cam.y, moved: false, area: event.shiftKey && !focus && !landing }; try { canvas.setPointerCapture(event.pointerId); } catch { /* a synthetic pointer */ } }, { signal });
     canvas.addEventListener('pointermove', event => {
       const rect = canvas.getBoundingClientRect();
       if (!drag) { const next = focus || flying ? null : unitAt(event.clientX - rect.left, event.clientY - rect.top); if (next !== hover) { hover = next; canvas.style.cursor = next ? 'pointer' : ''; schedule(); } return; }
@@ -895,10 +975,15 @@ export function createLibraryTable({ escapeHtml, toast, openImage, openVideo, op
     canvas.addEventListener('pointerup', release, { signal }); canvas.addEventListener('pointercancel', () => { drag = null; marquee = null; root?.classList.remove('is-dragging'); }, { signal });
     canvas.addEventListener('pointerleave', () => { if (hover) { hover = null; schedule(); } }, { signal });
     root.addEventListener('click', event => {
-      const target = event.target.closest('[data-lt-by],[data-lt-fit],[data-lt-classic],[data-lt-back],[data-lt-act],[data-lt-pic],[data-lt-home],[data-lt-door],[data-lt-land-pic],[data-lt-descend],[data-lt-create],[data-lt-model],[data-lt-say],[data-lt-untag],[data-lt-shelf],[data-lt-do],[data-lt-find],[data-lt-unlink],[data-lt-lookup],[data-lt-resolve],[data-lt-tagfind],[data-lt-pick],[data-lt-tray-do],[data-lt-tray-shelf]');
+      const target = event.target.closest('[data-lt-by],[data-lt-fit],[data-lt-classic],[data-lt-back],[data-lt-act],[data-lt-pic],[data-lt-home],[data-lt-door],[data-lt-land-pic],[data-lt-descend],[data-lt-create],[data-lt-model],[data-lt-say],[data-lt-untag],[data-lt-shelf],[data-lt-do],[data-lt-find],[data-lt-unlink],[data-lt-lookup],[data-lt-resolve],[data-lt-tagfind],[data-lt-pick],[data-lt-tray-do],[data-lt-tray-shelf],[data-lt-folders],[data-lt-shed-close],[data-lt-shed-add],[data-lt-shed-do],[data-lt-shed-open]');
       if (!event.target.closest('[data-lt-tray-menu],[data-lt-tray-do="shelf"]')) closeTrayMenu();
       if (!event.target.closest('[data-lt-more],[data-lt-act="more"]')) closeMore();
       if (!target) { if (landing && data && event.target.closest('.lt-word')) $('[data-lt-land-q]')?.focus(); else if (landing && data && event.target.closest('[data-lt-landing]')) descend(); return; }
+      if (target.matches('[data-lt-folders]')) { shed?.shown ? closeShed() : openShed(); return; }
+      if (target.matches('[data-lt-shed-close]')) { closeShed(); return; }
+      if (target.matches('[data-lt-shed-add]')) { addFolder(); return; }
+      if (target.dataset.ltShedDo) { shedDo(target.dataset.ltShedDo, target.dataset.id); return; }
+      if (target.dataset.ltShedOpen) { shed.open = shed.open === target.dataset.ltShedOpen ? '' : target.dataset.ltShedOpen; shed.asking = ''; drawShed(); return; }
       if (!data && !target.matches('[data-lt-classic]')) return;
       if (target.matches('[data-lt-create]')) { openCreate?.(); return; }
       if (target.dataset.ltModel) { resume = true; openModel?.(target.dataset.ltModel); return; }
@@ -944,11 +1029,11 @@ export function createLibraryTable({ escapeHtml, toast, openImage, openVideo, op
       const box = light(); schedule(); clearTimeout(findTimer); findTimer = setTimeout(() => { if (root) fly(box ? fitCamera(box, 150) : fitCamera(), 900); }, 280);
       seek(() => { const found = light(); schedule(); if (found && !focus) fly(fitCamera(found, 150), 900); });
     }, { signal });
-    document.addEventListener('keydown', event => { if (event.key !== 'Escape' || !root || document.querySelector('dialog[open]')) return; if (focus) { event.preventDefault(); if (!closeMore()) closeFocus(true); } else if (picking && !landing && !event.target.matches?.('input,textarea')) { event.preventDefault(); if (!closeTrayMenu()) setPicking(false); } }, { signal });
+    document.addEventListener('keydown', event => { if (event.key !== 'Escape' || !root || document.querySelector('dialog[open]')) return; if (shed?.shown) { event.preventDefault(); closeShed(); } else if (focus) { event.preventDefault(); if (!closeMore()) closeFocus(true); } else if (picking && !landing && !event.target.matches?.('input,textarea')) { event.preventDefault(); if (!closeTrayMenu()) setPicking(false); } }, { signal });
     load(token).catch(error => { if (token !== alive) return; const note = $('[data-lt-loading]'); if (note) { note.classList.remove('is-gone'); note.textContent = L('그림을 읽지 못했어요: ', 'The pictures could not be read: ') + error.message; } });
   }
   function unmount() {
-    closeCompare();
+    closeCompare(); clearTimeout(shedTimer); folderPicker.cancel(); if (shedMark !== 'open') shed = null;
     if (root && data && units.length && !landing) remembered = { cam: focus?.before ? { ...focus.before } : { ...cam }, by, count: data.ids.length, pic: focus ? data.ids[focus.pic] : null };
     landing = false; clearInterval(wallTimer); clearTimeout(previewTimer);
     alive++; flight++; events?.abort(); events = null; resizeObserver?.disconnect(); resizeObserver = null;
