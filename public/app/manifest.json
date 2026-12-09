@@ -85,7 +85,7 @@
     },
     {
       "path": "src/app.js",
-      "sha256": "b0878394d90ad9d5267180c945f9cd48e60f154304f59380b1a28b696d83a8ed"
+      "sha256": "8fdd070d1f19e64735678823b77eed44bb72ad4c574349ffad7075ad599e9af5"
     },
     {
       "path": "src/asset-activity.js",
@@ -121,7 +121,7 @@
     },
     {
       "path": "src/asset-library-controls.css",
-      "sha256": "64676d44f2146df6b82025a3deeeba4c9b69af296828f08c0b685475c29c37d3"
+      "sha256": "c101849388630699629ab2eb8b7d53bf2ef482dee85fb5df011831c575dbef0d"
     },
     {
       "path": "src/asset-library-controls.js",
@@ -1125,7 +1125,7 @@
     },
     {
       "path": "src/library-table.js",
-      "sha256": "69e9e7b1875b4a520c5433e1082aacf511e4d6e30a7591c00a6eb6fe3918d40f"
+      "sha256": "e7e697668e1a953099038e34265d8fc06133b5747c7e24bb99664c7ffdb9c9bf"
     },
     {
       "path": "src/library-v2.css",
@@ -1979,8 +1979,8 @@
   "outputs": [
     {
       "path": "public/app/app.js",
-      "size": 923135,
-      "sha256": "78b6756ea24b28e92f7f247a9298eeb707427c0742f4762670bc7d5422e142af"
+      "size": 919024,
+      "sha256": "d7d6c693a79e1812ed6023e4754c3bc93b56ed56f3fb737ee4f3d3fdbb14e6a0"
     },
     {
       "path": "public/app/chunks/activity-DZMXOWGE.js",
@@ -2103,6 +2103,11 @@
       "sha256": "60d00b993f6453e4fa0b1baecc0b8dd42733afa89fff1ccbc36860e2e66de4c3"
     },
     {
+      "path": "public/app/chunks/chunk-7DTLDDGD.js",
+      "size": 47260,
+      "sha256": "b269246f7e903fd4fdd3a104a6a425416fdb5702bf5066c182436f48a2ec98fe"
+    },
+    {
       "path": "public/app/chunks/chunk-7VDVLLBC.js",
       "size": 3990,
       "sha256": "bbef37969cd6d4016bbe13ce1fae14432b8c65f74683cb519e5833655bcd4e80"
@@ -2186,11 +2191,6 @@
       "path": "public/app/chunks/chunk-HJNXIB4B.js",
       "size": 38485,
       "sha256": "47c266e03deaa5eb2b8da75abee7e149644d3217c01de35a38d11823048b9aa2"
-    },
-    {
-      "path": "public/app/chunks/chunk-I7PJCGPD.js",
-      "size": 43667,
-      "sha256": "26019c21fce56ae214ca3bf9f5adee4c7516a556bb413ece884b97e343348d1c"
     },
     {
       "path": "public/app/chunks/chunk-IAYCBKQW.js",
@@ -2453,9 +2453,9 @@
       "sha256": "f5830bac7caeeb6ae01f2f04d12193a01b2e6700c7b49e84209cfba9556bc748"
     },
     {
-      "path": "public/app/chunks/library-table-NYCMTM7J.js",
-      "size": 79920,
-      "sha256": "e9a6eb1384dc8661953d02fc5ee15f3eddad4bf5d4c5fdfc5abb5f5b900816a4"
+      "path": "public/app/chunks/library-table-CAC7OMSU.js",
+      "size": 82307,
+      "sha256": "7e3db49983a2586d977fd41ad9342ae3cd1333673bac95f0319ff16d825a12fb"
     },
     {
       "path": "public/app/chunks/NOTICE",
@@ -2524,8 +2524,8 @@
     },
     {
       "path": "public/app/styles-04.css",
-      "size": 83122,
-      "sha256": "cdba0c7afcb5e2e438aa1f3011602903a7e50be7f2d5779c01cfb7a3f84f4f1e"
+      "size": 82692,
+      "sha256": "3db10eeb02c4c33a60fcc34c384b3f9bbe7d967204d5ab8707b3155e0e733f04"
     },
     {
       "path": "public/app/styles-05.css",
@@ -2750,13 +2750,13 @@
     "/public/app/chunks/chunk-5W5HNESK.js",
     "/public/app/chunks/chunk-6FLYVZHG.js",
     "/public/app/chunks/chunk-75Y7PD7X.js",
+    "/public/app/chunks/chunk-7DTLDDGD.js",
     "/public/app/chunks/chunk-CKGU2KVZ.js",
     "/public/app/chunks/chunk-CWH45RVO.js",
     "/public/app/chunks/chunk-D6D6YH62.js",
     "/public/app/chunks/chunk-DJ23SIBS.js",
     "/public/app/chunks/chunk-GCNJRJP5.js",
     "/public/app/chunks/chunk-GNDAYPNV.js",
-    "/public/app/chunks/chunk-I7PJCGPD.js",
     "/public/app/chunks/chunk-JGAW2P3P.js",
     "/public/app/chunks/chunk-MX54BB5W.js",
     "/public/app/chunks/chunk-NHXDDTI2.js",
@@ -2804,7 +2804,7 @@
     "/src/image-edit-source-picker.js": "/public/app/chunks/image-edit-source-picker-Y2ALUDLI.js",
     "/src/lazy-workspace.js": "/public/app/chunks/lazy-workspace-37RGUXPB.js",
     "/src/library-canvas.js": "/public/app/chunks/library-canvas-D7RWV2JU.js",
-    "/src/library-table.js": "/public/app/chunks/library-table-NYCMTM7J.js",
+    "/src/library-table.js": "/public/app/chunks/library-table-CAC7OMSU.js",
     "/src/panorama-photo-view.js": "/public/app/chunks/panorama-photo-view-VG7GPWAY.js",
     "/src/prompt-library.js": "/public/app/chunks/prompt-library-E6IEU5RE.js",
     "/src/route-preload.js": "/public/app/route-preload.js",

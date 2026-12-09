@@ -111,12 +111,11 @@ const videoEditor = createLazyWorkspace({...lazyWorkspaceOptions,
   load:()=>import('./edit-video.js'),create:module=>module.createVideoEditor({icon,escapeHtml,toast,navigate}),styles:['/src/edit-video.css','/src/edit-workbench.css','/src/edit-studio-v2.css']});
 // (What the canvases made, as a space of the library of its own. It took the place of the production flow screen, which is gone.)
 // Library › Images as one table (library-table.js). The three-column screen stays as the tidy screen; which of the two opens is remembered.
-const LIBRARY_IMAGES_VIEW='awiw.library.images.view';
-const libraryTablePreferred=()=>{try{return localStorage.getItem(LIBRARY_IMAGES_VIEW)!=='classic';}catch{return true;}};
-let imagesSurface='',imagesDetailWanted=false;
-const setLibraryImagesView=view=>{try{localStorage.setItem(LIBRARY_IMAGES_VIEW,view);}catch{/* the choice lasts for this visit only */}if(mountedRoute==='assets/images')renderRoute();};
+let imagesSurface='';
+// A picture asked for from another screen: the table opens it once it is there, and says when it was put away.
+const tableDoor={want:'',open:null,close:null,closed:()=>{if(readAssetRoute(location.hash).target)assetNavigation.changed(null,{replace:true});}};
 const libraryTable = createLazyWorkspace({...lazyWorkspaceOptions,
-  load:()=>import('./library-table.js'),create:module=>module.createLibraryTable({escapeHtml,toast,openImage:data=>imageComposer.openImage(data),openVideo:data=>videoComposer.openImage(data),openPromptReference:data=>imageComposer.openPhoto(data),openDetail:id=>showImage(id,{mediaType:'image'}),openClassic:()=>setLibraryImagesView('classic'),openCreate:()=>navigate('composer','image'),openModel:id=>showModel(id,{fromDetail:true}),openMotion:data=>motionComposer.openAsset(data),openStudio:data=>studio.open(data),openWorkflow:data=>comfy.openWorkflow(data),openMetadataWorkflow:data=>comfy.openMetadataWorkflow(data),openImageSettings:data=>imageComposer.openSettings(data)}),styles:['/src/library-table.css']});
+  load:()=>import('./library-table.js'),create:module=>module.createLibraryTable({escapeHtml,toast,openImage:data=>imageComposer.openImage(data),openVideo:data=>videoComposer.openImage(data),openPromptReference:data=>imageComposer.openPhoto(data),door:tableDoor,openCreate:()=>navigate('composer','image'),openModel:id=>showModel(id,{fromDetail:true}),openMotion:data=>motionComposer.openAsset(data),openStudio:data=>studio.open(data),openWorkflow:data=>comfy.openWorkflow(data),openMetadataWorkflow:data=>comfy.openMetadataWorkflow(data),openImageSettings:data=>imageComposer.openSettings(data)}),styles:['/src/library-table.css']});
 const libraryCanvas = createLazyWorkspace({...lazyWorkspaceOptions,
   load:()=>import('./library-canvas.js'),create:module=>module.createLibraryCanvas({icon,escapeHtml}),styles:['/src/library-canvas.css']});
 const characterAssets = createLazyWorkspace({...lazyWorkspaceOptions,
@@ -196,9 +195,10 @@ function applyAssetRouteNow(route,options={}){
   const same=mountedRoute===route.base;
   const utilityQueryChanged=(route.base.startsWith('composer/')||route.base.startsWith('director/')||['activity/all','tasks/all','edit/video','edit/image'].includes(route.base))&&mountedUtilityQuery!==new URLSearchParams(location.hash.split('?')[1]||'').toString();
   const homeEntry=homeNavigationHash===location.hash;if(homeEntry)homeNavigationHash='';
-  const imagesWant=route.base==='assets/images'?(route.target||!libraryTablePreferred()?'classic':'table'):'';imagesDetailWanted=imagesWant==='classic'&&Boolean(route.target);
+  const imagesWant=route.base==='assets/images'?'table':'';
   if(!same||options.force||utilityQueryChanged||homeEntry||(imagesWant&&imagesSurface!==imagesWant))renderRoute({restoreCurrent:options.restoreCurrent===true&&!homeEntry});
-  const workspace=route.base==='assets/models'?localModels:route.base==='assets/images'?assets:route.base==='assets/videos'?videoAssets:route.base==='assets/music'?musicAssets:null;
+  if(route.base==='assets/images'){if(route.target){if(tableDoor.open)tableDoor.open(route.target.id);else tableDoor.want=route.target.id;}else{tableDoor.want='';tableDoor.close?.();}}
+  const workspace=route.base==='assets/models'?localModels:route.base==='assets/videos'?videoAssets:route.base==='assets/music'?musicAssets:null;
   if(route.target)workspace?.open(route.target.id,{...options,history:false,navigate:false});
   else if(workspace?.hasDetail())workspace.closeDetail({history:false});
 }
@@ -315,10 +315,8 @@ function renderRoute({restoreCurrent=false}={}) {
   else if(category.id==='assets'&&leaf[0]==='prompts') {host.innerHTML='<div id="prompt-content"></div>';prompts.mount($('#prompt-content'),'saved');}
   else if(category.id==='assets'&&leaf[0]==='canvas') {host.innerHTML='<div id="library-canvas-content"></div>';libraryCanvas.mount($('#library-canvas-content'));}
   else if(category.id==='assets'&&leaf[0]==='characters') {host.innerHTML='<div id="character-assets-content"></div>';characterAssets.mount($('#character-assets-content'));}
-  else if(category.id==='assets'&&leaf[0]==='images'&&libraryTablePreferred()&&!imagesDetailWanted) {imagesSurface='table';document.body.dataset.barless='true';host.innerHTML='<div id="library-table-content"></div>';libraryTable.mount($('#library-table-content'));}
-  else if(category.id==='assets') {const library=leaf[0]==='videos'?videoAssets:leaf[0]==='music'?musicAssets:assets;host.innerHTML='<div id="assets-content">'+library.render(leaf[0])+'</div>';library.mount($('#assets-content'),leaf[0]);
-    if(leaf[0]==='images'){imagesSurface='classic';host.insertAdjacentHTML('beforeend','<button type="button" class="library-table-return" data-library-table-return>'+icon('grid')+'<span>'+(getLocale()==='ko'?'책상으로 보기':'Back to the table')+'</span></button>');
-      host.querySelector('[data-library-table-return]').addEventListener('click',()=>{try{localStorage.setItem(LIBRARY_IMAGES_VIEW,'table');}catch{/* this visit only */}if(assets.hasDetail())assets.closeDetail();imagesDetailWanted=false;renderRoute();});}}
+  else if(category.id==='assets'&&leaf[0]==='images') {imagesSurface='table';document.body.dataset.barless='true';host.innerHTML='<div id="library-table-content"></div>';libraryTable.mount($('#library-table-content'));}
+  else if(category.id==='assets') {const library=leaf[0]==='videos'?videoAssets:leaf[0]==='music'?musicAssets:assets;host.innerHTML='<div id="assets-content">'+library.render(leaf[0])+'</div>';library.mount($('#assets-content'),leaf[0]);}
   else if(category.id==='composer'&&leaf[0]==='image') {host.innerHTML='<div id="image-composer-content"></div>';imageComposer.mount($('#image-composer-content'),{restoreCurrent,workspace:'create'});}
   else if(category.id==='edit'&&leaf[0]==='image') {host.innerHTML='<div id="image-composer-content"></div>';imageComposer.mount($('#image-composer-content'),{restoreCurrent,workspace:'edit'});}
   else if(category.id==='edit'&&leaf[0]==='video') {host.innerHTML='<div id="video-editor-content"></div>';videoEditor.mount($('#video-editor-content'),{restoreCurrent});}
