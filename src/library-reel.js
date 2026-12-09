@@ -32,7 +32,7 @@ let remembered = null;
 export function createLibraryReel({ escapeHtml: esc, toast = () => {}, door = {}, openOld = () => {}, openEdit, openMotion, sendVideo, openSettings, openModel, openPrompt, onDetailChange = () => {} }) {
   let root = null, off = null, token = 0, watch = null;
   let all = [], shown = [], total = 0, groups = [], cells = [], frames = [], vis = [], els = [], where = new Map(), cur = -1, q = '', found = null;
-  let pos = 0, target = 0, vel = 0, raf = 0, idle = 0, drag = null, drawn = '', lift = 0, liftGoal = 0, noteTimer = 0, playTimer = 0, farOn = false, farTimer = 0, findTimer = 0, big = null, loadingMore = false;
+  let pos = 0, target = 0, vel = 0, raf = 0, idle = 0, drag = null, drawn = '', lift = 0, liftGoal = 0, restAt = 0, restTimer = 0, lastWheel = 0, wheelFrom = -1, wheelDir = 0, noteTimer = 0, playTimer = 0, farOn = false, farTimer = 0, findTimer = 0, big = null, loadingMore = false;
   let $stage, $film, $ribbon, $frames, $glow, $cap, $all, $segs, $months, $now, $tip, $far, $farIn, $float, $big, $find, $count, $empty;
 
   async function ask(path, method = 'GET', body) {
@@ -87,7 +87,9 @@ export function createLibraryReel({ escapeHtml: esc, toast = () => {}, door = {}
     });
     $ribbon.style.transform = `translate3d(${(w / 2).toFixed(1)}px,${BY}px,${-R}px) rotateY(${(-(((pos % STEP) + STEP) % STEP) / R).toFixed(5)}rad)`;
     const c = near, settled = Math.abs(pos - target) < 1.5 && !drag;
-    liftGoal = settled && !big && !farOn ? 1 : 0; if (lift !== liftGoal) go();
+    // Resting means staying put for a moment: a frame passing through the middle is not at rest.
+    if (!settled) { restAt = 0; clearTimeout(restTimer); } else if (!restAt) { restAt = performance.now(); clearTimeout(restTimer); restTimer = setTimeout(() => { if (root) render(); }, 440); }
+    liftGoal = settled && restAt && performance.now() - restAt >= 420 && !big && !farOn ? 1 : 0; if (lift !== liftGoal) go();
     $now.style.left = ((c.n + .5) / frames.length * 100).toFixed(3) + '%';
     if (c.n !== cur) { cur = c.n; els.forEach(el => el.classList.toggle('is-on', Number(el.dataset.lrN) === cur)); $glow.style.backgroundImage = c.v.thumbnailUrl ? `url("${c.v.thumbnailUrl}")` : ''; caption(); stopPlay(); }
     $cap.classList.toggle('is-on', settled); if (settled && !$frames.querySelector('.is-on video')) play();
@@ -128,7 +130,7 @@ export function createLibraryReel({ escapeHtml: esc, toast = () => {}, door = {}
   function tick() {
     raf = 0; if (!root) return;
     if (!drag || drag.all) { if (Math.abs(vel) > .3) { target = lim(target + vel); vel *= .94; if (Math.abs(vel) <= .3) snap(); } const gap = target - pos; pos += Math.abs(gap) < .4 ? gap : gap * (drag ? .3 : .16); }
-    lift += (liftGoal - lift) * .2; if (Math.abs(liftGoal - lift) < .004) lift = liftGoal;
+    lift += (liftGoal - lift) * (liftGoal < lift ? .45 : .2); if (Math.abs(liftGoal - lift) < .004) lift = liftGoal;
     render(); if (pos !== target || Math.abs(vel) > .3 || lift !== liftGoal) raf = requestAnimationFrame(tick);
   }
   const go = () => { if (!raf) raf = requestAnimationFrame(tick); };
@@ -162,7 +164,7 @@ export function createLibraryReel({ escapeHtml: esc, toast = () => {}, door = {}
 
   // ── a video opened large ──
   async function openBig(v, quiet) {
-    if (!v) return; stopPlay(); const mine = big = { v, detail: null }; $big.classList.add('is-on'); drawBig();
+    if (!v) return; stopPlay(); const fresh = !$big.classList.contains('is-on'), mine = big = { v, detail: null }; $big.classList.add('is-on'); drawBig(); if (fresh) fly(false);
     if (!quiet) onDetailChange({ type: 'video', id: v.id });
     try { const detail = await ask('/api/gallery/images/' + encodeURIComponent(v.id)); if (big === mine && root) { mine.detail = detail; drawBig(true); } } catch { /* the list item is enough to watch it */ }
   }
@@ -171,18 +173,30 @@ export function createLibraryReel({ escapeHtml: esc, toast = () => {}, door = {}
     const models = (d?.relations || []).map(r => ({ r, t: relatedModelTarget(r) })).map(({ r, t }) => ({ id: t.local?.id || '', name: t.local?.name || r.reference?.name?.split(/[\\/]/).pop()?.replace(/\.\w+$/, '') || '' })).filter(m => m.name);
     const reuse = d?.availability === 'available' && d?.videoGeneration?.kind !== 'video-edit' && d?.videoGeneration?.settings && Object.keys(d.videoGeneration.settings).length;
     const index = where.has(v.id) ? where.get(v.id) : -1, order = frames;
-    const side = `<header><small>${esc(dayName(dayKey(v)))}${index >= 0 ? ' · ' + (index + 1) + ' / ' + order.length : ''}</small><h2>${esc(v.name || v.file || '')}</h2><p>${esc(meta(v))}</p></header>
-      <div class="lr-acts lr-big-acts">${openEdit ? `<button type="button" class="is-main" data-lr-act="edit">${L('편집으로', 'Edit')}</button>` : ''}${sendVideo ? `<button type="button" data-lr-act="send">${L('이어서 만들기', 'Continue in Create')}</button>` : ''}${openMotion ? `<button type="button" data-lr-act="motion">${L('동작 따라하기에 쓰기', 'Use as motion')}</button>` : ''}${reuse && openSettings ? `<button type="button" data-lr-act="reuse">${L('같은 설정으로 만들기', 'Make with these settings')}</button>` : ''}</div>
-      ${prompt ? `<section><h4>${L('프롬프트', 'Prompt')}</h4><p class="lr-prompt">${esc(prompt)}</p>${openPrompt ? `<button type="button" class="lr-link" data-lr-act="prompt">${L('이 프롬프트로 이미지 만들기', 'Make an image with this prompt')}</button>` : ''}</section>` : d ? `<section><h4>${L('프롬프트', 'Prompt')}</h4><p class="lr-none">${L('이 영상에는 만든 정보가 남아 있지 않아요.', 'No generation details are saved in this video.')}</p></section>` : ''}
+    const row = (name, title, text, main) => `<button type="button" class="lr-do${main ? ' is-main' : ''}" data-lr-act="${name}"><b>${title}</b><span>${text}</span><i>→</i></button>`;
+    const side = `<header><small>${esc(dayName(dayKey(v)))}${index >= 0 ? ' · ' + (index + 1).toLocaleString() + ' / ' + order.length.toLocaleString() : ''}</small><h2>${esc(v.name || v.file || '')}</h2><p>${esc(meta(v))}</p></header>
+      <section class="lr-dos"><h4>${L('이 영상으로', 'With this video')}</h4>${openEdit ? row('edit', L('편집으로', 'Edit'), L('편집 화면에서 열어요', 'Opens in the editor'), true) : ''}${sendVideo ? row('send', L('이어서 만들기', 'Continue in Create'), L('만들기로 보내 이어서 만들어요', 'Sends it to Create to carry on from it')) : ''}${openMotion ? row('motion', L('동작 따라하기에 쓰기', 'Use as motion'), L('동작 화면의 참고 영상으로 써요', 'Becomes the reference video in Motion')) : ''}${reuse && openSettings ? row('reuse', L('같은 설정으로 만들기', 'Make with these settings'), L('쓴 모델과 값을 만들기에 불러와요', 'Brings its models and values into Create')) : ''}</section>
+      ${prompt ? `<section><h4>${L('프롬프트', 'Prompt')}<button type="button" class="lr-link" data-lr-act="copy">${L('복사', 'Copy')}</button></h4><p class="lr-prompt">${esc(prompt)}</p>${openPrompt ? `<button type="button" class="lr-link" data-lr-act="prompt">${L('이 프롬프트로 이미지 만들기', 'Make an image with this prompt')}</button>` : ''}</section>` : d ? `<section><h4>${L('프롬프트', 'Prompt')}</h4><p class="lr-none">${L('이 영상에는 만든 정보가 남아 있지 않아요.', 'No generation details are saved in this video.')}</p></section>` : ''}
       ${models.length ? `<section><h4>${L('쓴 모델', 'Models used')}</h4><div class="lr-models">${models.map(m => m.id && openModel ? `<button type="button" data-lr-model="${esc(m.id)}">${esc(m.name)}</button>` : `<span>${esc(m.name)}</span>`).join('')}</div></section>` : ''}
       <footer><button type="button" class="${v.favorite ? 'is-loved' : ''}" data-lr-act="love">${v.favorite ? '♥ ' + L('즐겨찾기 해제', 'Unfavourite') : '♡ ' + L('즐겨찾기', 'Favourite')}</button><button type="button" data-lr-act="move">${L('옮기기', 'Move')}</button><button type="button" data-lr-act="delete">${L('지우기', 'Delete')}</button></footer>`;
     if (keepVideo && $big.querySelector('video')) { $big.querySelector('.lr-big-side').innerHTML = side; return; }
-    $big.innerHTML = `<button type="button" class="lr-big-close" data-lr-act="big-close" aria-label="${L('닫기', 'Close')}">✕</button>${index > 0 ? `<button type="button" class="lr-big-step is-prev" data-lr-act="big-prev" aria-label="${L('이전 영상', 'Previous')}">‹</button>` : ''}${index >= 0 && index < order.length - 1 ? `<button type="button" class="lr-big-step is-next" data-lr-act="big-next" aria-label="${L('다음 영상', 'Next')}">›</button>` : ''}
-      <div class="lr-big-screen"><video controls loop playsinline poster="${esc(v.thumbnailUrl || '')}" src="${esc(v.videoUrl || '')}" style="aspect-ratio:${(v.width || 9) / (v.height || 16)}"></video></div><aside class="lr-big-side">${side}</aside>`;
+    // The neighbours on the film stay within reach under the video.
+    const near = index < 0 ? [] : order.slice(Math.max(0, index - 5), index + 6);
+    $big.innerHTML = `<button type="button" class="lr-big-close" data-lr-act="big-close" aria-label="${L('닫기', 'Close')}">✕</button>
+      <div class="lr-big-screen"><video controls loop playsinline poster="${esc(v.thumbnailUrl || '')}" src="${esc(v.videoUrl || '')}" style="--r:${((v.width || 9) / (v.height || 16)).toFixed(4)}"></video></div>
+      <div class="lr-big-strip">${near.length > 1 ? `<span>←</span>${near.map(c => `<button type="button" class="${c.n === index ? 'is-on' : ''}" data-lr-go="${c.n}" style="aspect-ratio:${ratio(c.v)}" aria-label="${esc(c.v.name || c.v.file || '')}"><img decoding="async" src="${esc(c.v.thumbnailUrl || '')}" alt=""></button>`).join('')}<span>→</span>` : ''}</div>
+      <aside class="lr-big-side">${side}</aside>`;
     const video = $big.querySelector('video'); video.play().catch(() => { video.muted = true; video.play().catch(() => {}); });
   }
+  // The video grows out of the frame in the middle of the film, and goes back into it.
+  function fly(back) {
+    const video = $big.querySelector('.lr-big-screen video'), a = $frames.querySelector('.lr-cell.is-on .lr-fr')?.getBoundingClientRect(); if (!video || !a?.width || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const b = video.getBoundingClientRect(); if (!b.width) return;
+    const from = `translate(${(a.left + a.width / 2 - b.left - b.width / 2).toFixed(1)}px,${(a.top + a.height / 2 - b.top - b.height / 2).toFixed(1)}px) scale(${(a.width / b.width).toFixed(4)},${(a.height / b.height).toFixed(4)})`;
+    video.animate(back ? [{ transform: 'none' }, { transform: from }] : [{ transform: from }, { transform: 'none' }], { duration: back ? 300 : 480, easing: 'cubic-bezier(.2,.8,.2,1)', fill: back ? 'forwards' : 'none' });
+  }
   function stepBig(n) { if (!big) return; const i = where.get(big.v.id), next = frames[i + n]?.v; if (i === undefined || !next) return; seat(i + n); big = { v: next, detail: null }; onDetailChange({ type: 'video', id: next.id }); openBig(next, true); }
-  function closeBig(quiet) { if (!big) return false; big = null; $big.classList.remove('is-on'); $big.querySelector('video')?.pause(); setTimeout(() => { if (!big && $big) $big.innerHTML = ''; }, 300); if (!quiet) onDetailChange(null); if (frames.length) render(); return true; }
+  function closeBig(quiet) { if (!big) return false; big = null; fly(true); $big.classList.remove('is-on'); $big.querySelector('video')?.pause(); setTimeout(() => { if (!big && $big) $big.innerHTML = ''; }, 300); if (!quiet) onDetailChange(null); if (frames.length) render(); return true; }
   async function love(v) {
     try { const result = await ask('/api/gallery/images/' + encodeURIComponent(v.id) + '/favorite', 'POST', { favorite: !v.favorite }); v.favorite = !!result.favorite; drawn = ''; if (big) drawBig(true); else caption(); render(); }
     catch (error) { toast(L('바꾸지 못했어요: ', 'Could not change it: ') + error.message, { kind: 'error' }); }
@@ -194,6 +208,7 @@ export function createLibraryReel({ escapeHtml: esc, toast = () => {}, door = {}
     if (name === 'motion') return openMotion?.({ ...data, mediaType: 'video', asset: big?.detail || v });
     if (name === 'reuse') { const g = big?.detail?.videoGeneration; return g && openSettings?.({ ...data, environmentId: g.environmentId, promptId: g.promptId, fileIndex: g.fileIndex, settings: structuredClone(g.settings) }); }
     if (name === 'prompt') { const m = big?.detail?.metadata, text = (m?.positive || big?.detail?.videoGeneration?.settings?.prompt || '').trim(); return text && openPrompt?.({ positive: text, negative: m?.negative || '', source: v.file, sourceReference: { type: 'gallery', id: v.id } }); }
+    if (name === 'copy') { const m = big?.detail?.metadata, text = (m?.positive || big?.detail?.videoGeneration?.settings?.prompt || '').trim(); return text && navigator.clipboard?.writeText(text).then(() => toast(L('프롬프트를 복사했어요', 'Prompt copied')), () => toast(L('복사하지 못했어요', 'Could not copy'), { kind: 'error' })); }
     if (name === 'love') return love(v);
     if (name === 'move') return assetMove.open({ ...(big?.detail || v), kind: 'image' });
     if (name === 'delete') return assetDelete.open({ ...(big?.detail || v), kind: 'image' });
@@ -239,7 +254,11 @@ export function createLibraryReel({ escapeHtml: esc, toast = () => {}, door = {}
     off = new AbortController(); const o = { signal: off.signal };
     root.addEventListener('wheel', e => {
       if (farOn || big || !frames.length || e.target.closest('.lr-top')) return; e.preventDefault();
-      const d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY; vel = 0; target = lim(target + d * (e.deltaMode ? 60 : 1.7)); go(); clearTimeout(idle); idle = setTimeout(snap, 150);
+      const d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY; if (!d) return; vel = 0;
+      // A mouse wheel notch is one frame (two when turned fast); a touchpad runs the film freely and it settles on the frame it was heading for.
+      if (e.deltaMode || Math.abs(d) >= 40) { clearTimeout(idle); idle = 0; const now = performance.now(), fast = now - lastWheel < 70; lastWheel = now; return center(nearest(target).n + Math.sign(d) * (fast ? 2 : 1)); }
+      if (!idle) wheelFrom = nearest(target).n; wheelDir = Math.sign(d); target = lim(target + d * 1.7); go(); clearTimeout(idle);
+      idle = setTimeout(() => { idle = 0; let n = nearest(target).n; if (n === wheelFrom && Math.abs(target - mid(frames[n])) > 24) n += wheelDir; center(n); }, 150);
     }, { ...o, passive: false });
     document.addEventListener('keydown', e => {
       if (!root || e.defaultPrevented || document.querySelector('dialog[open]')) return; const typing = e.target.matches?.('input, textarea, [contenteditable]');
@@ -269,7 +288,7 @@ export function createLibraryReel({ escapeHtml: esc, toast = () => {}, door = {}
       if (a === 'far') return setFar(!farOn); if (a === 'old') return openOld();
       if (a === 'big-close') return void closeBig(); if (a === 'big-prev') return stepBig(-1); if (a === 'big-next') return stepBig(1);
       const model = t.closest('[data-lr-model]'); if (model) return openModel?.(model.dataset.lrModel);
-      if (big) { if (a) act(a, big.v); else if (t === $big || t.classList.contains('lr-big-screen')) closeBig(); return; }
+      if (big) { const to = t.closest('[data-lr-go]'); if (to) stepBig(Number(to.dataset.lrGo) - where.get(big.v.id)); else if (a) act(a, big.v); else if (t === $big || t.classList.contains('lr-big-screen') || t.classList.contains('lr-big-strip')) closeBig(); return; }
       const tile = t.closest('[data-lr-far]'); if (tile) { const n = where.get(tile.dataset.lrFar); if (n !== undefined) { setFar(false); seat(n); } return; }
       if (a === 'big') return openBig(current()); if (a) return void act(a, current());
     }, o);
@@ -293,7 +312,7 @@ export function createLibraryReel({ escapeHtml: esc, toast = () => {}, door = {}
     load(mine, remembered).catch(error => { if (mine === token && root) { root.classList.remove('is-loading'); $empty.innerHTML = `<h3>${L('영상을 불러오지 못했어요', 'The videos could not be read')}</h3><p>${esc(error.message)}</p>`; root.classList.add('is-empty'); } });
   }
   function unmount() {
-    if (!root) return; remembered = current()?.id || remembered; ++token; off?.abort(); watch?.disconnect(); cancelAnimationFrame(raf); raf = 0; clearTimeout(idle); clearTimeout(noteTimer); clearTimeout(playTimer); clearTimeout(farTimer); clearTimeout(findTimer);
+    if (!root) return; remembered = current()?.id || remembered; ++token; off?.abort(); watch?.disconnect(); cancelAnimationFrame(raf); raf = 0; clearTimeout(idle); idle = 0; clearTimeout(restTimer); clearTimeout(noteTimer); clearTimeout(playTimer); clearTimeout(farTimer); clearTimeout(findTimer);
     assetDelete.close(); assetMove.close(); root.querySelectorAll('video').forEach(v => { v.pause(); v.removeAttribute('src'); v.load(); });
     door.open = null; door.close = null; root.innerHTML = ''; root = null; groups = []; cells = []; frames = []; els = []; all = []; shown = []; big = null; farOn = false; drag = null;
   }
