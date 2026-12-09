@@ -223,3 +223,20 @@
 .lt-model-box{position:relative}
 .lt-model-box p{position:absolute;left:0;top:100%;margin-top:-1px;white-space:nowrap;opacity:0;transform:translateY(-3px);pointer-events:none;transition:opacity .18s,transform .3s cubic-bezier(.2,.9,.2,1)}
 .lt-model-box:hover p,.lt-model-box:focus-within p{opacity:1;transform:none;pointer-events:auto}
+
+/* ---- the opened picture: a tag finds its pictures, the prompt can be rewritten ---------- */
+.library-table .lt-mytag .lt-tagfind{width:auto;height:auto;padding:0;border-radius:0;font-size:13.5px;line-height:inherit;color:inherit;opacity:1;transition:color .2s}
+.library-table .lt-mytag .lt-tagfind:hover{color:#d8f36a;background:none}
+.lt-rewrite{display:flex;flex-direction:column;gap:12px;margin-top:14px;max-width:56em}
+.lt-rewrite label{display:flex;flex-direction:column;gap:6px;font-size:12px;color:#8c8a82}
+.library-table .lt-rewrite textarea,.library-table .lt-rewrite textarea:focus{width:100%;min-height:0!important;padding:12px 14px!important;border:0!important;border-radius:12px!important;outline:0!important;background:rgba(255,255,255,.06)!important;box-shadow:inset 0 0 0 1px rgba(255,255,255,.08)!important;color:#ecebe7;caret-color:#d8f36a;font-family:inherit;font-size:14px!important;line-height:1.6;resize:vertical;scrollbar-width:thin;transition:box-shadow .2s,background .2s}
+.library-table .lt-rewrite textarea:focus{background:rgba(255,255,255,.09)!important;box-shadow:inset 0 0 0 1px rgba(216,243,106,.55)!important}
+.lt-rewrite p{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;margin:0}
+.library-table .lt-rewrite p button{padding:0;font-size:12.5px;color:#8c8a82;transition:color .2s,background .2s}
+.library-table .lt-rewrite p button:hover{color:#d8f36a}
+.library-table .lt-rewrite p button.is-go{height:30px;padding:0 16px;border-radius:999px;background:#d8f36a;color:#141412;font-weight:600}
+.library-table .lt-rewrite p button.is-go:hover{background:#e6fb8c;color:#141412}
+.lt-rewrite small{flex-basis:100%;font-size:11.5px;color:#6f6d66}
+.lt-about.is-rewriting h1,.lt-about.is-rewriting .lt-said-acts{display:none}
+.lt-rewrite{animation:lt-rewrite-in .4s cubic-bezier(.2,.9,.2,1)}
+@keyframes lt-rewrite-in{from{opacity:0;transform:translateY(8px)}}

@@ -311,6 +311,8 @@ export function createGalleryQueries({ db, searchIndex, presenceIndex, isScannin
     const sort = { recent: 'i.modified DESC', oldest: 'i.modified ASC', name: audioNameSort ? 'gallery_name COLLATE NOCASE ASC' : 'i.file COLLATE NOCASE ASC', largest: 'i.size DESC' }[query.sort] || 'i.modified DESC';
     const catalog = presenceFiltered || availabilityFiltered ? ' INDEXED BY images_presence_catalog' : '';
     const total = db.prepare('SELECT COUNT(*) AS n FROM images i' + catalog + clause).get(...args).n;
+    // The library table lights matches where they lie, so it asks only for which pictures match, not for a page of them.
+    if (query.only === 'ids') return { ids: db.prepare('SELECT i.id FROM images i' + catalog + clause + ' LIMIT 200000').all(...args).map(row => row.id), total, partial: !!(coverage.pending || coverage.failed || metadataPending || metadataFailed || presencePending) };
     const offset = finite(query.offset, 0, 0, 1000000), limit = finite(query.limit, 60, 1, 120);
     const scoped = query.sourceId && query.sourceId !== 'all' || query.folder !== undefined && query.folder !== 'all';
     const boundedPage = presenceFiltered || availabilityFiltered || scoped || ['name', 'largest'].includes(query.sort);

@@ -86,10 +86,23 @@ export function createLibraryTable({ escapeHtml, toast, openImage, openVideo, op
     fly(fitCamera(light()), 950, false);
   }
   // Finding moves nothing: what matches stays lit, the rest steps back.
+  // Names, models and folders are matched here at once. What a picture's prompt says and the tags on it are asked of the library, and light up when the answer comes. '#word' finds a tag only.
+  let farHits = null, farFor = '', seekTimer = 0, seekRun = 0;
+  function seek(done) {
+    const q = query.trim(), run = ++seekRun; clearTimeout(seekTimer); if (farFor !== q) { farHits = null; farFor = ''; }
+    if (!q || q === '★' || !data || farFor === q) return; const tag = q.startsWith('#') ? q.slice(1).trim() : ''; if (q.startsWith('#') && !tag) return;
+    seekTimer = setTimeout(async () => {
+      try {
+        const read = await (await fetch('/api/gallery/images?mediaType=image&only=ids&' + new URLSearchParams(tag ? { tag } : { q }), { headers: { Accept: 'application/json' } })).json();
+        if (run !== seekRun || !root || !data || !Array.isArray(read.ids)) return;
+        data.at ||= new Map(data.ids.map((id, i) => [id, i])); farHits = new Set(read.ids.map(id => data.at.get(id)).filter(i => i !== undefined)); farFor = q; done?.();
+      } catch { /* names still match */ }
+    }, 320);
+  }
   function light() {
-    const q = query.trim().toLocaleLowerCase(); searching = Boolean(q); let box = null;
+    const q = query.trim().toLocaleLowerCase(), tagOnly = q.startsWith('#'), far = farFor === query.trim() ? farHits : null; searching = Boolean(q); let box = null;
     for (const unit of units) {
-      unit.hit = !q || (q === '★' ? unit.pics.some(i => data.favoriteSet.has(i)) : unit.pics.some(i => (data.files[i] + ' ' + data.models[data.model[i]] + ' ' + data.folders[data.folder[i]]).toLocaleLowerCase().includes(q)));
+      unit.hit = !q || (q === '★' ? unit.pics.some(i => data.favoriteSet.has(i)) : (!tagOnly && unit.pics.some(i => (data.files[i] + ' ' + data.models[data.model[i]] + ' ' + data.folders[data.folder[i]]).toLocaleLowerCase().includes(q))) || (far ? unit.pics.some(i => far.has(i)) : false));
       if (q && unit.hit) box = box ? { x0: Math.min(box.x0, unit.x), y0: Math.min(box.y0, unit.y), x1: Math.max(box.x1, unit.x + unit.w), y1: Math.max(box.y1, unit.y + H) } : { x0: unit.x, y0: unit.y, x1: unit.x + unit.w, y1: unit.y + H };
     }
     const count = $('[data-lt-found]'); if (count) count.textContent = q ? L(`${number(units.reduce((n, u) => n + (u.hit ? u.pics.length : 0), 0))}장 비춤`, `${number(units.reduce((n, u) => n + (u.hit ? u.pics.length : 0), 0))} lit`) : '';
@@ -346,7 +359,7 @@ export function createLibraryTable({ escapeHtml, toast, openImage, openVideo, op
         <small>${L('라이브러리 · 이미지', 'Library · Images')}</small>
         <b>${number(total)}</b>
         <span>${note}</span>
-        ${total ? `<input data-lt-land-q type="text" placeholder="${L('찾는 것을 써 보세요', 'Type what you are looking for')}" autocomplete="off" spellcheck="false"><em data-lt-land-say></em>` : ''}
+        ${total ? `<input data-lt-land-q type="text" placeholder="${L('찾는 것을 써 보세요', 'Type what you are looking for')}" title="${L('파일 이름·모델·폴더, 프롬프트에 든 말로 찾아요. #을 붙이면 그 태그가 붙은 그림만 찾아요', 'Finds by file name, model, folder and words in the prompt. Start with # to find a tag only')}" autocomplete="off" spellcheck="false"><em data-lt-land-say></em>` : ''}
         <nav>${doors.map((door, i) => `<button type="button" data-lt-door="${i}">${esc(door.title)}<i>${number(door.count)}</i></button>`).join('')}${few ? make : ''}${!total ? `<button type="button" data-lt-classic>${L('폴더 등록하기', 'Register a folder')}</button>` : ''}</nav>
       </div>`;
     say(); deal(usualPool());
@@ -366,7 +379,10 @@ export function createLibraryTable({ escapeHtml, toast, openImage, openVideo, op
   function descend(to) { if (!landing || !units.length) return; landing = false; clearInterval(wallTimer); clearTimeout(previewTimer); root.classList.remove('is-landing', 'is-arrived'); if (to) return fly(to, 1050, false); schedule(); }
   // What the wall shows for a word: the same matching the table uses to light pictures.
   function wallFind(value) {
-    query = value.trim(); const main = $('[data-lt-q]'); if (main) main.value = query; const box = light(); wallHold = Date.now() + 6000;
+    query = value.trim(); const main = $('[data-lt-q]'); if (main) main.value = query; seek(() => { if (root && landing && query === value.trim()) wallShow(); }); return wallShow();
+  }
+  function wallShow() {
+    const box = light(); wallHold = Date.now() + 6000;
     if (!query) { say(); deal(usualPool()); return null; }
     if (!units.length) return null;
     const hits = units.filter(unit => unit.hit); let count = 0; for (const unit of hits) count += unit.pics.length;
@@ -473,7 +489,7 @@ export function createLibraryTable({ escapeHtml, toast, openImage, openVideo, op
     about.innerHTML = `<div class="lt-file">${esc(data.folders[data.folder[pic]])} · ${esc(data.files[pic])}<b data-lt-prompt-mark hidden> · ${L('프롬프트', 'Prompt')}</b></div>
       <div class="lt-facts"><span><b>${L('크기', 'Size')}</b>${data.w[pic]} × ${data.h[pic]}</span><span><b>${L('만든 날', 'Made')}</b>${esc(day)}</span></div>
       <h1>${words.map((word, i) => `<span style="transition-delay:${(.1 + i * .04).toFixed(2)}s">${esc(word)}&nbsp;</span>`).join('')}</h1>
-      <div class="lt-said-acts" data-lt-said-acts hidden><button type="button" data-lt-say="full">${L('전체 보기', 'Show all')}</button><button type="button" data-lt-say="copy">${L('복사', 'Copy')}</button></div>`;
+      <div class="lt-said-acts" data-lt-said-acts hidden><button type="button" data-lt-say="full" data-lt-has-text>${L('전체 보기', 'Show all')}</button><button type="button" data-lt-say="copy" data-lt-has-text>${L('복사', 'Copy')}</button><button type="button" data-lt-say="edit">${L('프롬프트 쓰기', 'Write a prompt')}</button></div><div class="lt-rewrite" data-lt-rewrite hidden></div>`;
     about.classList.remove('is-full'); token.text = '';
     const image = (index, h, cls = '', count = 0) => `<button class="lt-pic ${cls}" data-lt-pic="${index}" style="--kh:${h}px"><img src="${url(index)}/thumbnail" alt="" loading="lazy" style="aspect-ratio:${data.w[index] || 1}/${data.h[index] || 1}">${count > 1 ? `<small>${count}</small>` : ''}</button>`;
     const others = (test, limit) => { const found = []; for (const other of units) { if (other !== unit && test(other.pics[0])) { found.push(other); if (found.length >= limit) break; } } return found; };
@@ -491,7 +507,8 @@ export function createLibraryTable({ escapeHtml, toast, openImage, openVideo, op
       if (!detail || focus !== token || focus.pic !== pic) return;
       token.detail = detail; $('[data-lt-act="more"]')?.classList.remove('is-wait');
       const text = String(detail.annotation?.positive || detail.metadata?.positive || '').trim(), links = (detail.relations || []).filter(r => r.reference?.name);
-      if (text) { token.text = text; about.querySelector('[data-lt-said-acts]').hidden = false; placeKin(306); const said = text.split(/\s+/), h1 = about.querySelector('h1'); h1.classList.add('is-said'); h1.title = text; h1.innerHTML = said.slice(0, 30).map((word, i) => `<span style="transition-delay:${(i * .02).toFixed(2)}s">${esc(word)}&nbsp;</span>`).join('') + (said.length > 30 ? '<span>…</span>' : ''); about.querySelector('[data-lt-prompt-mark]').hidden = false; }
+      { const said = about.querySelector('[data-lt-said-acts]'); said.hidden = false; for (const item of said.querySelectorAll('[data-lt-has-text]')) item.hidden = !text; if (text) said.querySelector('[data-lt-say="edit"]').textContent = L('고치기', 'Edit'); else placeKin(Math.max(276, about.offsetHeight + 120)); }
+      if (text) { token.text = text; placeKin(306); const said = text.split(/\s+/), h1 = about.querySelector('h1'); h1.classList.add('is-said'); h1.title = text; h1.innerHTML = said.slice(0, 30).map((word, i) => `<span style="transition-delay:${(i * .02).toFixed(2)}s">${esc(word)}&nbsp;</span>`).join('') + (said.length > 30 ? '<span>…</span>' : ''); about.querySelector('[data-lt-prompt-mark]').hidden = false; }
       if (typeof detail.favorite === 'boolean') { detail.favorite ? data.favoriteSet.add(pic) : data.favoriteSet.delete(pic); acts.querySelector('[data-lt-act="favorite"]').classList.toggle('is-on', detail.favorite); }
       drawModels(detail); const spot = kin.querySelector('[data-lt-models]');
       // As on the old detail screen, models not yet looked up by file name are looked up when the picture opens; the answer is kept per file name, so each name is asked once.
@@ -514,6 +531,22 @@ export function createLibraryTable({ escapeHtml, toast, openImage, openVideo, op
       if (!shelves) fetch('/api/gallery/collections?mediaType=image', { headers: { Accept: 'application/json' } }).then(response => response.ok ? response.json() : null).then(read => { if (!read) return; shelves = read.items || []; if (focus === token) { renderMine(); placeKin(); } }).catch(() => {});
     }).catch(() => {});
   }
+  // The prompt and what is left out can be rewritten; the picture file itself is never changed, and the first wording can be put back.
+  function rewrite() {
+    const d = focus?.detail, about = $('[data-lt-about]'), box = about.querySelector('[data-lt-rewrite]'); if (!d) return;
+    const first = d.originalMetadata || {}, changed = String(d.annotation?.positive ?? '') !== '' && d.annotation.positive !== (first.positive || '') || String(d.annotation?.negative ?? '') !== '' && d.annotation.negative !== (first.negative || '');
+    box.innerHTML = `<label>${L('프롬프트', 'Prompt')}<textarea data-lt-re="positive" rows="5" maxlength="32768" spellcheck="false">${esc(d.annotation?.positive || d.metadata?.positive || '')}</textarea></label>
+      <label>${L('빼는 것', 'Left out')}<textarea data-lt-re="negative" rows="2" maxlength="32768" spellcheck="false">${esc(d.annotation?.negative || d.metadata?.negative || '')}</textarea></label>
+      <p><button type="button" class="is-go" data-lt-say="save">${L('저장', 'Save')}</button><button type="button" data-lt-say="cancel">${L('취소', 'Cancel')}</button>${changed ? `<button type="button" data-lt-say="original">${L('처음 글로 되돌리기', 'Back to the first wording')}</button>` : ''}<small>${L('그림 파일은 바뀌지 않아요. 이 앱에 적어 두는 글이에요', 'The picture file is not changed. This wording is kept in the app')}</small></p>`;
+    box.hidden = false; about.classList.add('is-rewriting'); placeKin(about.offsetHeight + 124); box.querySelector('textarea').focus();
+  }
+  async function saveRewrite(original) {
+    const token = focus, d = token?.detail, box = $('[data-lt-rewrite]'); if (!d || token.saving) return; const first = d.originalMetadata || {};
+    const body = original ? { positive: first.positive || '', negative: first.negative || '' } : { positive: box.querySelector('[data-lt-re="positive"]').value, negative: box.querySelector('[data-lt-re="negative"]').value };
+    token.saving = true;
+    try { await send(`/api/gallery/images/${encodeURIComponent(d.id)}/annotation`, body); if (focus === token) { $('[data-lt-about]').classList.remove('is-rewriting', 'is-full'); gather(); toast?.(original ? L('처음 글로 되돌렸어요', 'Back to the first wording') : L('프롬프트를 저장했어요', 'Prompt saved'), { kind: 'success' }); } }
+    catch (error) { toast?.(L('저장하지 못했어요: ', 'Could not save: ') + error.message, { kind: 'error' }); } finally { token.saving = false; }
+  }
   let shelves = null;
   async function send(path, body) {
     const response = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-AWIW-Request': '1' }, body: JSON.stringify(body) }), read = await response.json().catch(() => ({}));
@@ -522,7 +555,7 @@ export function createLibraryTable({ escapeHtml, toast, openImage, openVideo, op
   function renderMine(keep) {
     const mine = focus?.mine, box = $('[data-lt-mine]'); if (!mine || !box) return;
     box.innerHTML = `<h2><em>${L('내가 붙인 것', 'Added by me')}</em></h2>
-      <div class="lt-mine-row"><b>${L('태그', 'Tags')}</b>${mine.tags.map(tag => `<span class="lt-mytag">${esc(tag)}<button type="button" data-lt-untag="${esc(tag)}" aria-label="${L('태그 빼기', 'Remove tag')}">×</button></span>`).join('')}${mine.given.filter(tag => !mine.tags.some(own => own.toLowerCase() === tag.toLowerCase())).map(tag => `<span class="lt-mytag is-given" title="${L('그림 파일에 들어 있던 태그', 'A tag stored in the picture file')}">${esc(tag)}</span>`).join('')}<input data-lt-tag-in type="text" maxlength="80" placeholder="${L('+ 태그 쓰고 Enter', '+ tag, then Enter')}" autocomplete="off" spellcheck="false"></div>
+      <div class="lt-mine-row"><b>${L('태그', 'Tags')}</b>${mine.tags.map(tag => `<span class="lt-mytag"><button type="button" class="lt-tagfind" data-lt-tagfind="${esc(tag)}" title="${L('이 태그가 붙은 그림 찾기', 'Find pictures with this tag')}">${esc(tag)}</button><button type="button" data-lt-untag="${esc(tag)}" aria-label="${L('태그 빼기', 'Remove tag')}">×</button></span>`).join('')}${mine.given.filter(tag => !mine.tags.some(own => own.toLowerCase() === tag.toLowerCase())).map(tag => `<span class="lt-mytag is-given"><button type="button" class="lt-tagfind" data-lt-tagfind="${esc(tag)}" title="${L('그림 파일에 들어 있던 태그 · 눌러서 같은 태그 찾기', 'A tag stored in the picture file · click to find the same tag')}">${esc(tag)}</button></span>`).join('')}<input data-lt-tag-in type="text" maxlength="80" placeholder="${L('+ 태그 쓰고 Enter', '+ tag, then Enter')}" autocomplete="off" spellcheck="false"></div>
       <div class="lt-mine-row"><b>${L('컬렉션', 'Collections')}</b>${(shelves || []).map(item => `<button type="button" class="lt-shelf${mine.collections.has(item.id) ? ' is-on' : ''}" data-lt-shelf="${esc(item.id)}">${esc(item.name)}</button>`).join('')}<input data-lt-shelf-in type="text" maxlength="120" placeholder="${L('+ 새 컬렉션 쓰고 Enter', '+ new collection, then Enter')}" autocomplete="off" spellcheck="false"></div>
       <div class="lt-mine-row"><b>${L('메모', 'Note')}</b><textarea data-lt-note rows="1" maxlength="4000" placeholder="${L('메모 쓰기', 'Write a note')}" spellcheck="false">${esc(mine.notes)}</textarea></div>`;
     const note = box.querySelector('[data-lt-note]'); note.style.height = 'auto'; note.style.height = note.scrollHeight + 'px';
@@ -651,7 +684,7 @@ export function createLibraryTable({ escapeHtml, toast, openImage, openVideo, op
           <button type="button" class="lt-home" data-lt-home title="${L('맞이하는 화면으로', 'Back to the landing')}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11.5 12 5l8 6.5V19a1 1 0 0 1-1 1h-4v-5h-6v5H5a1 1 0 0 1-1-1Z"/></svg></button>
           <div class="lt-seg" data-lt-arrange>${seg.map(([key, label]) => `<button type="button" data-lt-by="${key}"${key === by ? ' class="is-on"' : ''}>${label}</button>`).join('')}</div>
           <span class="lt-lens-label">${L('별로 모으기', 'gathers the table')}</span>
-          <label class="lt-find"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input data-lt-q type="search" placeholder="${L('비추기 — 이름, 모델, 폴더', 'Light up — name, model, folder')}" autocomplete="off" spellcheck="false"><span data-lt-found></span></label>
+          <label class="lt-find"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input data-lt-q type="search" placeholder="${L('비추기 — 이름, 모델, 프롬프트, #태그', 'Light up — name, model, prompt, #tag')}" title="${L('파일 이름·모델·폴더, 프롬프트에 든 말로 찾아요. #을 붙이면 그 태그가 붙은 그림만 찾아요', 'Finds by file name, model, folder and words in the prompt. Start with # to find a tag only')}" autocomplete="off" spellcheck="false"><span data-lt-found></span></label>
           <button type="button" class="lt-fit" data-lt-fit><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>${L('전체', 'All')}</button>
         </div>
         <button type="button" class="lt-classic" data-lt-classic title="${L('폴더·컬렉션·태그·여러 장 고르기는 정리 화면에서 해요', 'Folders, collections, tags and picking many: the tidy screen')}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>${L('정리 화면', 'Tidy screen')}</button>
@@ -766,13 +799,17 @@ export function createLibraryTable({ escapeHtml, toast, openImage, openVideo, op
     canvas.addEventListener('pointerup', release, { signal }); canvas.addEventListener('pointercancel', () => { drag = null; root?.classList.remove('is-dragging'); }, { signal });
     canvas.addEventListener('pointerleave', () => { if (hover) { hover = null; schedule(); } }, { signal });
     root.addEventListener('click', event => {
-      const target = event.target.closest('[data-lt-by],[data-lt-fit],[data-lt-classic],[data-lt-back],[data-lt-act],[data-lt-pic],[data-lt-home],[data-lt-door],[data-lt-land-pic],[data-lt-descend],[data-lt-create],[data-lt-model],[data-lt-say],[data-lt-untag],[data-lt-shelf],[data-lt-do],[data-lt-find],[data-lt-unlink],[data-lt-lookup],[data-lt-resolve]');
+      const target = event.target.closest('[data-lt-by],[data-lt-fit],[data-lt-classic],[data-lt-back],[data-lt-act],[data-lt-pic],[data-lt-home],[data-lt-door],[data-lt-land-pic],[data-lt-descend],[data-lt-create],[data-lt-model],[data-lt-say],[data-lt-untag],[data-lt-shelf],[data-lt-do],[data-lt-find],[data-lt-unlink],[data-lt-lookup],[data-lt-resolve],[data-lt-tagfind]');
       if (!event.target.closest('[data-lt-more],[data-lt-act="more"]')) closeMore();
       if (!target) { if (landing && data && event.target.closest('.lt-word')) $('[data-lt-land-q]')?.focus(); else if (landing && data && event.target.closest('[data-lt-landing]')) descend(); return; }
       if (!data && !target.matches('[data-lt-classic]')) return;
       if (target.matches('[data-lt-create]')) { openCreate?.(); return; }
       if (target.dataset.ltModel) { resume = true; openModel?.(target.dataset.ltModel); return; }
       if (target.dataset.ltDo) { doMore(target.dataset.ltDo); return; }
+      if (target.dataset.ltTagfind) {
+        const main = $('[data-lt-q]'); query = '#' + target.dataset.ltTagfind; main.value = query; closeFocus(false); light(); schedule();
+        seek(() => { const found = light(); schedule(); if (found) fly(fitCamera(found, 150), 900); else toast?.(L('그 태그가 붙은 그림을 찾지 못했어요', 'No picture with that tag was found')); }); return;
+      }
       if (target.dataset.ltFind) { modelSearch.open(target.dataset.ltFind); return; }
       if (target.dataset.ltUnlink) { unlinkModel(target.dataset.ltUnlink); return; }
       if (target.matches('[data-lt-lookup]')) { nameLookup.start({ force: true }); target.disabled = true; target.textContent = L('이름으로 찾는 중…', 'Looking up by name…'); return; }
@@ -780,7 +817,11 @@ export function createLibraryTable({ escapeHtml, toast, openImage, openVideo, op
       if (target.dataset.ltUntag) { const tag = target.dataset.ltUntag; changeMine(mine => { mine.tags = mine.tags.filter(item => item !== tag); }, saveTags); return; }
       if (target.dataset.ltShelf) { const id = target.dataset.ltShelf; changeMine(mine => { mine.collections.has(id) ? mine.collections.delete(id) : mine.collections.add(id); }, saveShelves); return; }
       if (target.dataset.ltSay) {
-        const text = focus?.text; if (!text) return; const about = $('[data-lt-about]');
+        const about = $('[data-lt-about]');
+        if (target.dataset.ltSay === 'edit') { rewrite(); return; }
+        if (target.dataset.ltSay === 'cancel') { about.classList.remove('is-rewriting'); about.querySelector('[data-lt-rewrite]').hidden = true; placeKin(focus?.text ? (about.classList.contains('is-full') ? 366 : 306) : Math.max(276, about.offsetHeight + 120)); return; }
+        if (target.dataset.ltSay === 'save' || target.dataset.ltSay === 'original') { saveRewrite(target.dataset.ltSay === 'original'); return; }
+        const text = focus?.text; if (!text) return;
         if (target.dataset.ltSay === 'copy') { navigator.clipboard.writeText(text).then(() => toast?.(L('프롬프트를 복사했어요', 'Prompt copied')), () => toast?.(L('복사하지 못했어요', 'Could not copy'))); return; }
         const full = about.classList.toggle('is-full'), h1 = about.querySelector('h1'), said = text.split(/\s+/); target.textContent = full ? L('줄여 보기', 'Show less') : L('전체 보기', 'Show all');
         placeKin(full ? 366 : 306); if (full) h1.textContent = text; else h1.innerHTML = said.slice(0, 30).map(word => `<span>${esc(word)}&nbsp;</span>`).join('') + (said.length > 30 ? '<span>…</span>' : '');
@@ -801,6 +842,7 @@ export function createLibraryTable({ escapeHtml, toast, openImage, openVideo, op
       if (event.target.matches('[data-lt-land-q]') && data) { const value = event.target.value; clearTimeout(findTimer); clearTimeout(previewTimer); findTimer = setTimeout(() => { if (root && landing) wallFind(value); }, 240); return; }
       if (!event.target.matches('[data-lt-q]') || !data) return; query = event.target.value; if (focus) closeFocus(false);
       const box = light(); schedule(); clearTimeout(findTimer); findTimer = setTimeout(() => { if (root) fly(box ? fitCamera(box, 150) : fitCamera(), 900); }, 280);
+      seek(() => { const found = light(); schedule(); if (found && !focus) fly(fitCamera(found, 150), 900); });
     }, { signal });
     document.addEventListener('keydown', event => { if (event.key === 'Escape' && focus && root && !document.querySelector('dialog[open]')) { event.preventDefault(); if (!closeMore()) closeFocus(true); } }, { signal });
     load(token).catch(error => { if (token !== alive) return; const note = $('[data-lt-loading]'); if (note) { note.classList.remove('is-gone'); note.textContent = L('그림을 읽지 못했어요: ', 'The pictures could not be read: ') + error.message; } });
