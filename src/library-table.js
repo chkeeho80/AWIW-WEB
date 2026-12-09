@@ -11,12 +11,13 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const ease = t => t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
-export function createLibraryTable({ escapeHtml, toast, openImage, openVideo, openPromptReference, openDetail, openClassic }) {
+import { relatedModelTarget, relatedPreviewUrl } from './related-assets.js';
+export function createLibraryTable({ escapeHtml, toast, openImage, openVideo, openPromptReference, openDetail, openClassic, openCreate, openModel }) {
   let root = null, canvas = null, ctx = null, events = null, raf = 0, alive = 0, statusTimer = 0, findTimer = 0, settleTimer = 0, resizeObserver = null;
   let data = null, units = [], islands = [], world = { w: 1, h: 1 }, by = 'time', query = '', searching = false;
   const ISLAND_GAP = 230, ROW_GAP = 330;
   let vw = 1, vh = 1, dpr = 1, frame = 0, anim = null, flight = 0, flying = false, hover = null, focus = null, drag = null;
-  const cam = { x: 0, y: 0, k: 1 }; let remembered = null;
+  const cam = { x: 0, y: 0, k: 1 }; let remembered = null, landing = false, resume = false, doors = [];
   let sheets = [], sheetVersion = -1, tilesKey = '', snap = null, layoutMark = 0, sheetMark = 0;
   const thumbs = new Map(), pending = new Map(), failed = new Map(); let thumbPixels = 0, wanted = [], loading = 0;
   const $ = selector => root?.querySelector(selector);
@@ -82,7 +83,7 @@ export function createLibraryTable({ escapeHtml, toast, openImage, openVideo, op
   function light() {
     const q = query.trim().toLocaleLowerCase(); searching = Boolean(q); let box = null;
     for (const unit of units) {
-      unit.hit = !q || unit.pics.some(i => (data.files[i] + ' ' + data.models[data.model[i]] + ' ' + data.folders[data.folder[i]]).toLocaleLowerCase().includes(q));
+      unit.hit = !q || (q === '★' ? unit.pics.some(i => data.favoriteSet.has(i)) : unit.pics.some(i => (data.files[i] + ' ' + data.models[data.model[i]] + ' ' + data.folders[data.folder[i]]).toLocaleLowerCase().includes(q)));
       if (q && unit.hit) box = box ? { x0: Math.min(box.x0, unit.x), y0: Math.min(box.y0, unit.y), x1: Math.max(box.x1, unit.x + unit.w), y1: Math.max(box.y1, unit.y + H) } : { x0: unit.x, y0: unit.y, x1: unit.x + unit.w, y1: unit.y + H };
     }
     const count = $('[data-lt-found]'); if (count) count.textContent = q ? L(`${number(units.reduce((n, u) => n + (u.hit ? u.pics.length : 0), 0))}장 비춤`, `${number(units.reduce((n, u) => n + (u.hit ? u.pics.length : 0), 0))} lit`) : '';
@@ -277,6 +278,103 @@ export function createLibraryTable({ escapeHtml, toast, openImage, openVideo, op
     return null;
   }
 
+  // ---- the landing: a wall dealt from the whole library, different on every visit ---------
+  // It answers before you go anywhere: a word typed or a pile pointed at re-deals the wall with what is there.
+  const WALL = [[4, 1, 1, 1], [5, 1, 2, 2], [7, 1, 1, 1], [8, 1, 2, 1], [10, 1, 1, 2], [11, 1, 2, 1], [4, 2, 1, 1], [7, 2, 1, 1], [8, 2, 1, 1], [9, 2, 1, 1], [11, 2, 1, 1], [12, 2, 1, 1],
+    [1, 3, 1, 1], [2, 3, 2, 2], [4, 3, 2, 1], [6, 3, 1, 1], [7, 3, 2, 2], [9, 3, 1, 1], [10, 3, 1, 1], [11, 3, 2, 2], [1, 4, 1, 1], [4, 4, 1, 1], [5, 4, 2, 1], [9, 4, 2, 1],
+    [1, 5, 2, 2], [3, 5, 1, 1], [4, 5, 2, 1], [6, 5, 2, 2], [8, 5, 1, 1], [9, 5, 1, 1], [10, 5, 3, 2], [3, 6, 1, 1], [4, 6, 1, 1], [5, 6, 1, 1], [8, 6, 2, 1]];
+  // A small library gets fewer, larger places: a wall never repeats a picture to look full.
+  const WALL_MID = [[4, 1, 3, 2], [7, 1, 2, 2], [9, 1, 2, 2], [11, 1, 2, 2], [1, 3, 3, 2], [4, 3, 2, 2], [6, 3, 3, 2], [9, 3, 2, 2], [11, 3, 2, 2], [1, 5, 2, 2], [3, 5, 3, 2], [6, 5, 2, 2], [8, 5, 3, 2], [11, 5, 2, 2]];
+  const WALL_FEW = [[4, 1, 5, 4], [9, 1, 4, 2], [9, 3, 4, 2], [1, 3, 3, 4], [4, 5, 5, 2], [9, 5, 4, 2]];
+  let wallPool = [], wallTimer = 0, wallHold = 0, previewTimer = 0, wallShape = null, wallStill = false;
+  function shapeWall(shape) {
+    if (shape === wallShape && $('[data-lt-wall] .lt-cell')) return; wallShape = shape; const wall = $('[data-lt-wall]');
+    for (const cell of [...wall.querySelectorAll('.lt-cell')]) cell.remove();
+    wall.insertAdjacentHTML('beforeend', shape.map(([c, r, w, h]) => `<button type="button" class="lt-cell is-bare" data-lt-land-pic data-c="${c}" data-r="${r}" data-wide="${w * 1.25 > h * 1.6 ? 1 : 0}"${w * h >= 4 ? ' data-big="1"' : ''} style="grid-column:${c}/span ${w};grid-row:${r}/span ${h};--d:${((c + r * 1.6) * .026).toFixed(3)}s;--hue:${(c * 47 + r * 83) % 360}"><span class="lt-cap"></span></button>`).join(''));
+  }
+  const anyOf = list => list[Math.floor(Math.random() * list.length)];
+  function pick(wide, used) {
+    for (let n = 0; n < 16; n++) { const unit = anyOf(wallPool); if (!used.has(unit) && (n > 10 || (unit.w / H > 1.1) === wide)) return unit; }
+    return wallPool.find(unit => !used.has(unit)) || anyOf(wallPool);
+  }
+  function setCell(cell, unit, delay = 0) {
+    const img = new Image(), when = new Date(data.t[unit.top] * 1000); img.alt = ''; img.draggable = false; img.style.transitionDelay = `${delay}ms`; cell.unit = unit; cell.classList.remove('is-bare');
+    cell.querySelector('.lt-cap').textContent = `${getLocale() === 'ko' ? `${when.getFullYear()}년 ${when.getMonth() + 1}월 ${when.getDate()}일` : `${MONTHS[when.getMonth()]} ${when.getDate()}, ${when.getFullYear()}`} · ${modelName(unit.top)}`;
+    img.onload = () => {
+      img.onload = null; if (!root || cell.unit !== unit) return; const old = [...cell.querySelectorAll('img')]; cell.append(img);
+      requestAnimationFrame(() => requestAnimationFrame(() => img.classList.add('is-in')));
+      setTimeout(() => { img.style.transitionDelay = ''; for (const item of old) item.remove(); }, delay + 1200);
+      // A large place shows the thumbnail at once and sharpens when the original has arrived.
+      if (cell.dataset.big) { const sharp = new Image(); sharp.onload = () => { if (root && cell.unit === unit && img.isConnected) img.src = sharp.src; }; sharp.src = `${url(unit.top)}/file`; }
+    };
+    img.src = `${url(unit.top)}/thumbnail`;
+  }
+  function deal(list) {
+    wallPool = list; const distinct = [...new Set(list)], count = distinct.length;
+    shapeWall(count >= WALL.length ? WALL : count >= WALL_MID.length ? WALL_MID : WALL_FEW);
+    const cells = [...$('[data-lt-wall]').querySelectorAll('.lt-cell')], used = new Set(); wallStill = count <= cells.length;
+    if (wallStill) for (let i = distinct.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [distinct[i], distinct[j]] = [distinct[j], distinct[i]]; }
+    cells.forEach((cell, i) => {
+      const unit = wallStill ? distinct[i] : pick(cell.dataset.wide === '1', used), delay = (Number(cell.dataset.c) + Number(cell.dataset.r) * 1.6) * 26;
+      if (!unit) { cell.unit = null; cell.classList.add('is-bare'); cell.querySelector('.lt-cap').textContent = ''; for (const img of [...cell.querySelectorAll('img')]) img.remove(); return; }
+      used.add(unit); setCell(cell, unit, delay);
+    });
+  }
+  // The usual wall: what you made lately mixed with pictures from anywhere in the library.
+  function usualPool() { if (units.length <= WALL.length) return units.slice(); const pool = units.slice(0, 36); for (let n = 0; n < 220; n++) pool.push(anyOf(units)); return pool; }
+  function say(text) { const line = $('[data-lt-land-say]'); if (line) line.textContent = text || L('이름 · 모델 · 폴더를 쓰면 벽이 먼저 보여 줘요', 'Type a name, model or folder and the wall shows it first'); }
+  function buildLanding() {
+    const total = data.ids.length, few = units.length < WALL_MID.length;
+    $('[data-lt-total]').textContent = L(`${number(total)}장`, `${number(total)} pictures`);
+    doors = [];
+    const first = islands[0]; if (first && by === 'time') doors.push({ kind: 'time', key: first.key, title: getLocale() === 'ko' ? `${first.sub}년 ${first.title}` : `${first.title} ${first.sub}`, count: first.pics, all: first.units });
+    if (data.favoriteSet.size) doors.push({ kind: 'favorite', title: L('즐겨찾기', 'Favourites'), count: data.favoriteSet.size, all: units.filter(unit => unit.pics.some(i => data.favoriteSet.has(i))) });
+    const counts = new Map(); for (const unit of units) { const m = data.model[unit.pics[0]]; if (!data.models[m]) continue; let row = counts.get(m); if (!row) counts.set(m, row = { kind: 'model', key: 'm' + m, title: titled(data.models[m]), count: 0, all: [] }); row.count += unit.pics.length; row.all.push(unit); }
+    doors.push(...[...counts.values()].sort((a, b) => b.count - a.count).slice(0, (few ? 3 : 6) - doors.length));
+    const note = !total ? L('아직 그림이 없어요 · 만들면 이 벽에 걸려요', 'No pictures yet · what you make hangs on this wall')
+      : few ? L('장의 그림 · 만들수록 벽이 채워져요', 'pictures · the wall fills as you make more')
+      : L('장의 그림 · 벽은 들를 때마다 다르게 뽑아요', 'pictures · a different wall every visit');
+    const make = `<button type="button" class="lt-make" data-lt-create>${L('그림 만들러 가기', 'Make a picture')}</button>`;
+    wallShape = null; root.classList.toggle('is-empty', !total);
+    $('[data-lt-wall]').innerHTML = `<div class="lt-word">
+        <small>${L('라이브러리 · 이미지', 'Library · Images')}</small>
+        <b>${number(total)}</b>
+        <span>${note}</span>
+        ${total ? `<input data-lt-land-q type="text" placeholder="${L('찾는 것을 써 보세요', 'Type what you are looking for')}" autocomplete="off" spellcheck="false"><em data-lt-land-say></em>` : ''}
+        <nav>${doors.map((door, i) => `<button type="button" data-lt-door="${i}">${esc(door.title)}<i>${number(door.count)}</i></button>`).join('')}${few ? make : ''}${!total ? `<button type="button" data-lt-classic>${L('폴더 등록하기', 'Register a folder')}</button>` : ''}</nav>
+      </div>`;
+    say(); deal(usualPool());
+    clearInterval(wallTimer); wallTimer = setInterval(() => {
+      if (!root) { clearInterval(wallTimer); return; } if (!landing || wallStill || document.hidden || Date.now() < wallHold || root.querySelector('.lt-cell:hover')) return;
+      const cells = [...$('[data-lt-wall]').querySelectorAll('.lt-cell')], cell = anyOf(cells), used = new Set(cells.map(item => item.unit)); setCell(cell, pick(cell.dataset.wide === '1', used));
+    }, 2400);
+  }
+  function showLanding(instant = false) {
+    if (!data) return; if (focus) closeFocus(false);
+    if (query) { query = ''; const input = $('[data-lt-q]'); if (input) input.value = ''; light(); }
+    // Stepping down puts you where you last stood; only a first visit starts at the newest pictures.
+    landing = true; hover = null; if (instant && units.length) Object.assign(cam, remembered && remembered.count === data.ids.length && remembered.by === by ? remembered.cam : nearCamera()); buildLanding(); root.classList.add('is-landing'); root.classList.remove('is-arrived');
+    requestAnimationFrame(() => requestAnimationFrame(() => { root?.classList.add('is-arrived'); $('[data-lt-land-q]')?.focus({ preventScroll: true }); }));
+    if (units.length) schedule();
+  }
+  function descend(to) { if (!landing || !units.length) return; landing = false; clearInterval(wallTimer); clearTimeout(previewTimer); root.classList.remove('is-landing', 'is-arrived'); if (to) return fly(to, 1050, false); schedule(); }
+  // What the wall shows for a word: the same matching the table uses to light pictures.
+  function wallFind(value) {
+    query = value.trim(); const main = $('[data-lt-q]'); if (main) main.value = query; const box = light(); wallHold = Date.now() + 6000;
+    if (!query) { say(); deal(usualPool()); return null; }
+    if (!units.length) return null;
+    const hits = units.filter(unit => unit.hit); let count = 0; for (const unit of hits) count += unit.pics.length;
+    say(hits.length ? L(`${number(count)}장을 찾았어요 · Enter를 누르면 책상의 그 자리로 가요`, `${number(count)} found · press Enter to go to where they lie`) : L('맞는 그림이 없어요', 'Nothing matches'));
+    if (hits.length) deal(hits); return box;
+  }
+  async function throughDoor(door) {
+    if (door.kind === 'favorite') { query = '★'; const input = $('[data-lt-q]'); if (input) input.value = '★'; const box = light(); descend(box ? fitCamera(box, 150) : undefined); return; }
+    if (door.kind !== by) { for (const unit of units) { unit.px = unit.x; unit.py = unit.y; } by = door.kind; layout(); anim = { t0: performance.now(), ms: 950 }; for (const item of $('[data-lt-arrange]').children) item.classList.toggle('is-on', item.dataset.ltBy === by); moveSeg(); }
+    const island = islands.find(item => item.key === door.key); if (!island) { descend(); return; }
+    const k = clamp(Math.min((vw - 160) / island.w, (vh - 300) / island.h), .62, 1.2);
+    descend({ k, x: Math.max(70, (vw - island.w * k) / 2) - island.x * k, y: 200 - island.y * k });
+  }
+
   // ---- a picture you have walked up to ----------------------------------------------------
   function heroBox(unit) {
     const k = Math.min((vh - 230) / H, vw * .4 / unit.w), w = unit.w * k, h = H * k;
@@ -308,7 +406,9 @@ export function createLibraryTable({ escapeHtml, toast, openImage, openVideo, op
     const day = getLocale() === 'ko' ? `${when.getFullYear()}년 ${when.getMonth() + 1}월 ${when.getDate()}일` : `${MONTHS[when.getMonth()]} ${when.getDate()}, ${when.getFullYear()}`;
     about.innerHTML = `<div class="lt-file">${esc(data.folders[data.folder[pic]])} · ${esc(data.files[pic])}<b data-lt-prompt-mark hidden> · ${L('프롬프트', 'Prompt')}</b></div>
       <div class="lt-facts"><span><b>${L('크기', 'Size')}</b>${data.w[pic]} × ${data.h[pic]}</span><span><b>${L('만든 날', 'Made')}</b>${esc(day)}</span></div>
-      <h1>${words.map((word, i) => `<span style="transition-delay:${(.1 + i * .04).toFixed(2)}s">${esc(word)}&nbsp;</span>`).join('')}</h1>`;
+      <h1>${words.map((word, i) => `<span style="transition-delay:${(.1 + i * .04).toFixed(2)}s">${esc(word)}&nbsp;</span>`).join('')}</h1>
+      <div class="lt-said-acts" data-lt-said-acts hidden><button type="button" data-lt-say="full">${L('전체 보기', 'Show all')}</button><button type="button" data-lt-say="copy">${L('복사', 'Copy')}</button></div>`;
+    about.classList.remove('is-full'); token.text = '';
     const image = (index, h, cls = '', count = 0) => `<button class="lt-pic ${cls}" data-lt-pic="${index}" style="--kh:${h}px"><img src="${url(index)}/thumbnail" alt="" loading="lazy" style="aspect-ratio:${data.w[index] || 1}/${data.h[index] || 1}">${count > 1 ? `<small>${count}</small>` : ''}</button>`;
     const others = (test, limit) => { const found = []; for (const other of units) { if (other !== unit && test(other.pics[0])) { found.push(other); if (found.length >= limit) break; } } return found; };
     const dayKey = when.toDateString(), sameModel = data.models[data.model[pic]] ? others(i => data.model[i] === data.model[pic], 7) : [], sameDay = others(i => new Date(data.t[i] * 1000).toDateString() === dayKey, 7);
@@ -318,22 +418,52 @@ export function createLibraryTable({ escapeHtml, toast, openImage, openVideo, op
     if (sameModel.length) rows.push({ h: 84, html: `<h2><em>${L('같은 모델', 'Same model')}</em>${L('로 만든 다른 촬영 — 누르면 그 자리로 가요', ' — other shoots; click to fly there')}</h2><div class="lt-row">${sameModel.map(o => image(o.top, 84, o.pics.length > 1 ? 'is-roll' : '', o.pics.length)).join('')}</div>` });
     if (sameDay.length) rows.push({ h: 84, html: `<h2><em>${L('같은 날', 'Same day')}</em> · ${esc(day)}</h2><div class="lt-row">${sameDay.map(o => image(o.top, 84, o.pics.length > 1 ? 'is-roll' : '', o.pics.length)).join('')}</div>` });
     const top = 276, need = rows.reduce((n, r) => n + r.h + 30, 0), space = clamp((vh - top - 50 - need) / Math.max(1, rows.length - 1), 20, 50), kin = $('[data-lt-kin]');
-    Object.assign(kin.style, { left: left + 'px', top: top + 'px', width: Math.max(260, vw - left - 40) + 'px' }); kin.style.setProperty('--space', space + 'px');
+    Object.assign(kin.style, { left: left + 'px', top: top + 'px', width: Math.max(260, vw - left - 40) + 'px', maxHeight: Math.max(160, vh - top - 16) + 'px' }); kin.scrollTop = 0; kin.style.setProperty('--space', space + 'px');
     kin.innerHTML = rows.map((r, i) => `<section style="--d:${(.1 + i * .1).toFixed(2)}s">${r.html}</section>`).join('');
     threads(); requestAnimationFrame(() => requestAnimationFrame(() => { if (focus === token) root.classList.add('is-settled'); }));
     fetch(url(pic), { headers: { Accept: 'application/json' } }).then(response => response.ok ? response.json() : null).then(detail => {
       if (!detail || focus !== token || focus.pic !== pic) return;
       const text = String(detail.annotation?.positive || detail.metadata?.positive || '').trim(), links = (detail.relations || []).filter(r => r.reference?.name);
-      if (text) { const said = text.split(/\s+/), h1 = about.querySelector('h1'); h1.classList.add('is-said'); h1.title = text; h1.innerHTML = said.slice(0, 30).map((word, i) => `<span style="transition-delay:${(i * .02).toFixed(2)}s">${esc(word)}&nbsp;</span>`).join('') + (said.length > 30 ? '<span>…</span>' : ''); about.querySelector('[data-lt-prompt-mark]').hidden = false; }
+      if (text) { token.text = text; about.querySelector('[data-lt-said-acts]').hidden = false; placeKin(306); const said = text.split(/\s+/), h1 = about.querySelector('h1'); h1.classList.add('is-said'); h1.title = text; h1.innerHTML = said.slice(0, 30).map((word, i) => `<span style="transition-delay:${(i * .02).toFixed(2)}s">${esc(word)}&nbsp;</span>`).join('') + (said.length > 30 ? '<span>…</span>' : ''); about.querySelector('[data-lt-prompt-mark]').hidden = false; }
       if (typeof detail.favorite === 'boolean') { detail.favorite ? data.favoriteSet.add(pic) : data.favoriteSet.delete(pic); acts.querySelector('[data-lt-act="favorite"]').classList.toggle('is-on', detail.favorite); }
       const spot = kin.querySelector('[data-lt-models]');
-      if (spot && links.length) { const kinds = { diffusion: L('모델', 'Model'), checkpoint: L('모델', 'Model'), lora: 'LoRA', vae: 'VAE', text_encoder: L('글 읽는 모델', 'Text encoder'), clip: L('글 읽는 모델', 'Text encoder') };
-        spot.innerHTML = links.slice(0, 3).map(r => { const poster = r.remote?.images?.find(x => x.posterUrl)?.posterUrl, name = r.remote?.name || r.reference.name.split(/[\\/]/).pop().replace(/\.safetensors$/, ''); return `<div class="lt-model"><div class="lt-disc"${poster ? ` style="background:url('${esc(poster)}') center/cover"` : ''}>${poster ? '' : esc(name.slice(0, 2).toUpperCase())}</div><div><b>${esc(name)}</b><span>${esc(kinds[r.reference.kind] || r.reference.kind || '')}${r.candidates?.length ? L(' · 내 라이브러리에 있음', ' · in my library') : ''}</span></div></div>`; }).join(''); threads(); }
+      if (spot && links.length) {
+        const order = kind => { const k = String(kind || '').toLowerCase(); return /lora|lycoris|locon/.test(k) ? 1 : !k || /checkpoint|diffusion|unet|model/.test(k) ? 0 : 2; };
+        const names = { vae: 'VAE', text_encoder: L('글 읽는 모델', 'Text encoder'), clip: L('글 읽는 모델', 'Text encoder') }, count = [0, 0, 0];
+        const sorted = links.map((r, i) => ({ r, i, o: order(r.reference.kind) })).sort((a, b) => a.o - b.o || a.i - b.i);
+        spot.innerHTML = sorted.map(({ r, o }) => {
+          count[o]++; const link = relatedModelTarget(r), file = r.reference.name.split(/[\\/]/).pop().replace(/\.(safetensors|ckpt|pt|gguf)$/i, ''), name = r.remote?.name || link.local?.name || file;
+          const preview = relatedPreviewUrl(r.remote?.previewUrl);
+          const where = { local: L('내 라이브러리', 'In my library'), remote: 'Civitai', review: L('후보 확인 필요', 'Needs a check'), unresolved: L('연결된 모델 없음', 'Not linked') }[link.state];
+          const kind = o === 0 ? L('모델', 'Model') : o === 1 ? 'LoRA' : names[String(r.reference.kind).toLowerCase()] || r.reference.kind || L('그 밖', 'Other');
+          const body = `<div class="lt-disc"${link.local ? ` data-lt-local="${esc(link.local.id)}"` : ''}>${esc(name.replace(/[^A-Za-z0-9가-힣]/g, '').slice(0, 2).toUpperCase() || '?')}${preview ? `<img src="${esc(preview)}" alt="" loading="lazy">` : ''}</div><div><b title="${esc(name)}">${esc(name)}</b><span>${esc(kind)} · ${esc(where)}</span></div>`;
+          return link.target && openModel ? `<button type="button" class="lt-model is-link" data-lt-model="${esc(link.target)}" title="${L('모델 화면에서 열기', 'Open on the model screen')}">${body}</button>` : `<div class="lt-model">${body}</div>`;
+        }).join('');
+        // A model of this library shows its own cover and title, read the way the model screen reads them.
+        for (const disc of spot.querySelectorAll('[data-lt-local]')) fetch(`/api/models/${encodeURIComponent(disc.dataset.ltLocal)}`, { headers: { Accept: 'application/json' } }).then(response => response.ok ? response.json() : null).then(model => {
+          if (!model || !disc.isConnected) return; const title = model.metadataSummary?.title || model.displayName, src = model.hasPreview ? `/api/models/${encodeURIComponent(disc.dataset.ltLocal)}/preview?v=${encodeURIComponent(model.previewRevision || '')}` : relatedPreviewUrl(model.remotePreview);
+          if (title) { const b = disc.nextElementSibling?.querySelector('b'); if (b) { b.textContent = title; b.title = title; } }
+          if (src && !disc.querySelector('img')) { const img = new Image(); img.alt = ''; img.src = src; disc.append(img); }
+        }).catch(() => {});
+        const head = spot.previousElementSibling; if (head) head.innerHTML = `<em>${L('만든 재료', 'Made with')}</em> · ${[[L('모델', 'Model'), count[0]], ['LoRA', count[1]], [L('그 밖', 'Other'), count[2]]].filter(item => item[1]).map(item => `${item[0]} ${item[1]}`).join(' · ')}`;
+      }
+      const meta = detail.metadata || {}, settings = (Array.isArray(meta.parameters) ? meta.parameters : []).filter(item => item && item.label && String(item.label).toLowerCase() !== 'size' && item.value !== '' && item.value != null);
+      const negative = String(detail.annotation?.negative || meta.negative || '').trim(), bytes = Number(detail.size) || 0, size = bytes >= 1048576 ? (bytes / 1048576).toFixed(1) + ' MB' : bytes ? Math.round(bytes / 1024) + ' KB' : '';
+      const file = [String(detail.format || '').toUpperCase(), size, detail.hasWorkflow || detail.summary?.hasWorkflow ? L('워크플로 있음', 'Has workflow') : ''].filter(Boolean).join(' · ');
+      kin.querySelector('[data-lt-set]')?.remove();
+      const set = document.createElement('section'); set.dataset.ltSet = ''; set.style.setProperty('--d', '.1s');
+      set.innerHTML = `<h2><em>${L('만든 설정', 'Settings')}</em>${settings.length ? '' : ' · ' + L('이 그림에는 기록된 설정이 없어요', 'none recorded in this picture')}</h2>
+        ${settings.length ? `<div class="lt-params">${settings.map(item => `<span><b>${esc(item.label)}</b>${esc(item.value)}</span>`).join('')}</div>` : ''}
+        ${negative ? `<p class="lt-neg" title="${esc(negative)}"><b>${L('빼는 것', 'Negative')}</b>${esc(negative)}</p>` : ''}
+        <p class="lt-path" title="${esc(detail.path || '')}"><b>${L('파일', 'File')}</b>${esc(file)}${detail.path ? ' · ' + esc(detail.path) : ''}</p>`;
+      (spot?.closest('section') || kin.lastElementChild).after(set); threads();
     }).catch(() => {});
   }
+  // The panel under the prompt starts lower when there is a prompt to read, lower still when it is shown whole.
+  function placeKin(top) { const kin = $('[data-lt-kin]'); kin.style.top = top + 'px'; kin.style.maxHeight = Math.max(160, vh - top - 16) + 'px'; threads(); }
   function threads() {
     if (!focus) return; const box = focus.box, kin = $('[data-lt-kin]'), top = parseFloat(kin.style.top), sx = box.x + box.w, sy = box.y + box.h / 2, ex = parseFloat(kin.style.left) - 16;
-    $('[data-lt-threads]').innerHTML = [...kin.children].map((section, i) => { const ay = top + section.offsetTop + 7, mx = sx + (ex - sx) * .5; return `<path d="M${sx} ${sy} C${mx} ${sy} ${mx} ${ay} ${ex} ${ay}" style="--len:${(Math.hypot(ex - sx, ay - sy) * 1.25).toFixed(0)};--d:${(.05 + i * .1).toFixed(2)}s"/><circle cx="${ex}" cy="${ay}" r="3" style="--d:${(.05 + i * .1).toFixed(2)}s"/>`; }).join('');
+    $('[data-lt-threads]').innerHTML = [...kin.children].map((section, i) => { const ay = top + section.offsetTop - kin.scrollTop + 7, mx = sx + (ex - sx) * .5; if (ay < top - 2 || ay > top + kin.clientHeight) return ''; return `<path d="M${sx} ${sy} C${mx} ${sy} ${mx} ${ay} ${ex} ${ay}" style="--len:${(Math.hypot(ex - sx, ay - sy) * 1.25).toFixed(0)};--d:${(.05 + i * .1).toFixed(2)}s"/><circle cx="${ex}" cy="${ay}" r="3" style="--d:${(.05 + i * .1).toFixed(2)}s"/>`; }).join('');
   }
   function showPic(index) {
     const unit = units.find(u => u.pics.includes(index)); if (!unit || !focus || focus.pic === index) return;
@@ -346,7 +476,7 @@ export function createLibraryTable({ escapeHtml, toast, openImage, openVideo, op
     if (name === 'remix') await openPromptReference?.(payload);
     else if (name === 'edit') await openImage?.(payload);
     else if (name === 'video') await openVideo?.(payload);
-    else if (name === 'detail') openDetail?.(id);
+    else if (name === 'detail') { resume = true; openDetail?.(id); }
     else if (name === 'favorite') {
       const next = !data.favoriteSet.has(pic);
       try {
@@ -365,9 +495,15 @@ export function createLibraryTable({ escapeHtml, toast, openImage, openVideo, op
     return `<section class="library-table" data-lt-root>
       <div class="lt-glow" aria-hidden="true"></div><div class="lt-tint" data-lt-tint aria-hidden="true"></div>
       <canvas class="lt-canvas" data-lt-canvas aria-label="${L('라이브러리의 모든 그림', 'Every picture in the library')}"></canvas>
+      <div class="lt-landing" data-lt-landing>
+        <div class="lt-wall" data-lt-wall></div>
+        <button type="button" class="lt-descend" data-lt-descend>${L('휠을 굴리면 책상으로 내려가요', 'Roll the wheel to step down to the table')}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+      </div>
+      <div class="lt-id"><b>${L('라이브러리', 'Library')}</b><span>${L('이미지', 'Images')} · <em data-lt-total></em></span></div>
       <p class="lt-loading" data-lt-loading>${L('책상에 그림을 펼치는 중…', 'Laying the pictures out…')}</p>
       <header class="lt-top">
         <div class="lt-lens" role="toolbar" aria-label="${L('책상 정리', 'Arrange the table')}">
+          <button type="button" class="lt-home" data-lt-home title="${L('맞이하는 화면으로', 'Back to the landing')}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11.5 12 5l8 6.5V19a1 1 0 0 1-1 1h-4v-5h-6v5H5a1 1 0 0 1-1-1Z"/></svg></button>
           <div class="lt-seg" data-lt-arrange>${seg.map(([key, label]) => `<button type="button" data-lt-by="${key}"${key === by ? ' class="is-on"' : ''}>${label}</button>`).join('')}</div>
           <span class="lt-lens-label">${L('별로 모으기', 'gathers the table')}</span>
           <label class="lt-find"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input data-lt-q type="search" placeholder="${L('비추기 — 이름, 모델, 폴더', 'Light up — name, model, folder')}" autocomplete="off" spellcheck="false"><span data-lt-found></span></label>
@@ -393,13 +529,6 @@ export function createLibraryTable({ escapeHtml, toast, openImage, openVideo, op
   function settle() {
     clearTimeout(settleTimer); settleTimer = setTimeout(() => {
       if (!root || focus || anim || flying || drag) return; const unit = unitAt(vw / 2, vh / 2);
-      // Standing in the empty space between piles with nothing in sight: walk to the nearest picture.
-      const x0 = -cam.x / cam.k, y0 = -cam.y / cam.k, x1 = (vw - cam.x) / cam.k, y1 = (vh - cam.y) / cam.k, mx = (x0 + x1) / 2, my = (y0 + y1) / 2; let near = null, best = Infinity, seen = false;
-      for (const other of units) {
-        if (other.x < x1 && other.x + other.w > x0 && other.y < y1 && other.y + H > y0) { seen = true; break; }
-        const d = Math.hypot(other.x + other.w / 2 - mx, other.y + H / 2 - my); if (d < best) { best = d; near = other; }
-      }
-      if (!seen && near) { const k = Math.min(cam.k, vh * .32 / H); fly({ k, x: vw / 2 - (near.x + near.w / 2) * k, y: vh / 2 - (near.y + H / 2) * k }, 700, false); return; }
       if (unit && H * cam.k > vh * .6 && !(searching && !unit.hit)) openFocus(unit, null);
     }, 260);
   }
@@ -422,12 +551,15 @@ export function createLibraryTable({ escapeHtml, toast, openImage, openVideo, op
     // Gathered by folder, a pile is a registered folder and its first level: hundreds of dated subfolders would scatter the table.
     data.folderTop = read.folders.map(name => name.split(' / ').slice(0, 2).join(' / ')); tilesKey = read.key; units = shoots(); sheets = [];
     $('[data-lt-loading]').classList.add('is-gone');
-    if (!units.length) { const empty = $('[data-lt-loading]'); empty.classList.remove('is-gone'); empty.innerHTML = `${L('아직 책상에 올릴 그림이 없어요.', 'There are no pictures to lay out yet.')} <button type="button" data-lt-classic>${L('정리 화면에서 폴더 등록하기', 'Register a folder on the tidy screen')}</button>`; return; }
+    if (!units.length) { islands = []; showLanding(true); return; }
     layout(); for (const unit of units) { unit.px = unit.x; unit.py = unit.y; }
     loadSheets(read.tiles.version); if (read.tiles.waiting) pollStatus(token);
-    // Coming back (from a picture's details, from another screen) you stand where you stood.
-    if (remembered && remembered.count === data.ids.length && remembered.by === by) { Object.assign(cam, remembered.cam); keepInView(); schedule(); }
-    else { const start = nearCamera(); Object.assign(cam, { k: start.k * .8, x: start.x + vw * .1, y: start.y + vh * .12 }); fly(start, 1100, false); }
+    // Back from a picture's details you stand where you stood; from anywhere else you arrive on the landing.
+    if (resume && remembered && remembered.count === data.ids.length && remembered.by === by) { $('[data-lt-total]').textContent = L(`${number(data.ids.length)}장`, `${number(data.ids.length)} pictures`); Object.assign(cam, remembered.cam); keepInView(); schedule();
+      // The picture you were looking at when you left for a model or its details is open again.
+      const pic = remembered.pic ? data.ids.indexOf(remembered.pic) : -1, unit = pic < 0 ? null : units.find(item => item.pics.includes(pic)); if (unit) { unit.top = pic; openFocus(unit, { ...remembered.cam }); } }
+    else showLanding(true);
+    resume = false;
   }
   function mount(target) {
     unmount(); const token = ++alive; target.innerHTML = html(); root = target.querySelector('[data-lt-root]'); canvas = $('[data-lt-canvas]'); ctx = canvas.getContext('2d', { alpha: true });
@@ -437,10 +569,23 @@ export function createLibraryTable({ escapeHtml, toast, openImage, openVideo, op
       event.preventDefault(); if (!data || anim) return; flight++; flying = false;
       if (event.shiftKey) { cam.x -= event.deltaY || event.deltaX; keepInView(); schedule(); settle(); return; }
       if (focus) { if (event.deltaY > 0) closeFocus(false); else return; }
+      if (event.deltaY > 0 && cam.k <= fitCamera().k * 1.02) { showLanding(); return; }
       const rect = canvas.getBoundingClientRect(), px = event.clientX - rect.left, py = event.clientY - rect.top;
       const k = clamp(cam.k * Math.exp(-event.deltaY * (event.ctrlKey ? .012 : .0017)), .008, vh * 1.1 / H), ratio = k / cam.k;
       cam.x = px - (px - cam.x) * ratio; cam.y = py - (py - cam.y) * ratio; cam.k = k; keepInView(); schedule(); settle();
     }, { passive: false, signal });
+    root.addEventListener('wheel', event => { if (!landing) return; event.preventDefault(); if (data && Math.abs(event.deltaY) > 2) descend(); }, { passive: false, signal });
+    root.addEventListener('keydown', event => { if (event.key !== 'Enter' || !event.target.matches('[data-lt-land-q]') || event.isComposing || !data || !query) return; const box = light(); descend(box ? fitCamera(box, 150) : fitCamera()); }, { signal });
+    root.addEventListener('pointerover', event => {
+      const door = landing && event.target.closest('.lt-word [data-lt-door]'); if (!door || door.contains(event.relatedTarget) || query) return;
+      clearTimeout(previewTimer); previewTimer = setTimeout(() => { if (!landing || query) return; const item = doors[Number(door.dataset.ltDoor)]; wallHold = Date.now() + 6000; say(L(`${item.title} · ${number(item.count)}장`, `${item.title} · ${number(item.count)}`)); deal(item.all); }, 160);
+    }, { signal });
+    root.addEventListener('pointerout', event => {
+      const door = landing && event.target.closest('.lt-word [data-lt-door]'); if (!door || door.contains(event.relatedTarget) || query) return;
+      clearTimeout(previewTimer); previewTimer = setTimeout(() => { if (!landing || query) return; say(); deal(usualPool()); }, 420);
+    }, { signal });
+    $('[data-lt-kin]').addEventListener('scroll', threads, { passive: true, signal });
+    root.addEventListener('error', event => { if (event.target.matches?.('.lt-disc img')) event.target.remove(); }, { capture: true, signal });
     canvas.addEventListener('pointerdown', event => { if (event.button || !data) return; drag = { x: event.clientX, y: event.clientY, cx: cam.x, cy: cam.y, moved: false }; try { canvas.setPointerCapture(event.pointerId); } catch { /* a synthetic pointer */ } }, { signal });
     canvas.addEventListener('pointermove', event => {
       const rect = canvas.getBoundingClientRect();
@@ -459,7 +604,22 @@ export function createLibraryTable({ escapeHtml, toast, openImage, openVideo, op
     canvas.addEventListener('pointerup', release, { signal }); canvas.addEventListener('pointercancel', () => { drag = null; root?.classList.remove('is-dragging'); }, { signal });
     canvas.addEventListener('pointerleave', () => { if (hover) { hover = null; schedule(); } }, { signal });
     root.addEventListener('click', event => {
-      const target = event.target.closest('[data-lt-by],[data-lt-fit],[data-lt-classic],[data-lt-back],[data-lt-act],[data-lt-pic]'); if (!target || !data && !target.matches('[data-lt-classic]')) return;
+      const target = event.target.closest('[data-lt-by],[data-lt-fit],[data-lt-classic],[data-lt-back],[data-lt-act],[data-lt-pic],[data-lt-home],[data-lt-door],[data-lt-land-pic],[data-lt-descend],[data-lt-create],[data-lt-model],[data-lt-say]');
+      if (!target) { if (landing && data && event.target.closest('.lt-word')) $('[data-lt-land-q]')?.focus(); else if (landing && data && event.target.closest('[data-lt-landing]')) descend(); return; }
+      if (!data && !target.matches('[data-lt-classic]')) return;
+      if (target.matches('[data-lt-create]')) { openCreate?.(); return; }
+      if (target.dataset.ltModel) { resume = true; openModel?.(target.dataset.ltModel); return; }
+      if (target.dataset.ltSay) {
+        const text = focus?.text; if (!text) return; const about = $('[data-lt-about]');
+        if (target.dataset.ltSay === 'copy') { navigator.clipboard.writeText(text).then(() => toast?.(L('프롬프트를 복사했어요', 'Prompt copied')), () => toast?.(L('복사하지 못했어요', 'Could not copy'))); return; }
+        const full = about.classList.toggle('is-full'), h1 = about.querySelector('h1'), said = text.split(/\s+/); target.textContent = full ? L('줄여 보기', 'Show less') : L('전체 보기', 'Show all');
+        placeKin(full ? 366 : 306); if (full) h1.textContent = text; else h1.innerHTML = said.slice(0, 30).map(word => `<span>${esc(word)}&nbsp;</span>`).join('') + (said.length > 30 ? '<span>…</span>' : '');
+        return;
+      }
+      if (target.matches('[data-lt-home]')) { showLanding(); return; }
+      if (target.matches('[data-lt-descend]')) { descend(); return; }
+      if (target.dataset.ltDoor) { throughDoor(doors[Number(target.dataset.ltDoor)]); return; }
+      if (target.matches('[data-lt-land-pic]')) { const unit = target.unit; if (!unit) return; const k = .9, before = { k, x: vw / 2 - (unit.x + unit.w / 2) * k, y: vh / 2 - (unit.y + H / 2) * k }; Object.assign(cam, before); descend(); openFocus(unit, before); return; }
       if (target.dataset.ltBy) { if (target.dataset.ltBy === by || !units.length) return; if (focus) closeFocus(false); for (const item of $('[data-lt-arrange]').children) item.classList.toggle('is-on', item === target); moveSeg(); arrange(target.dataset.ltBy); }
       else if (target.matches('[data-lt-fit]')) { if (focus) closeFocus(false); fly(fitCamera(), 900); }
       else if (target.matches('[data-lt-classic]')) openClassic?.();
@@ -468,6 +628,7 @@ export function createLibraryTable({ escapeHtml, toast, openImage, openVideo, op
       else if (target.dataset.ltPic) showPic(Number(target.dataset.ltPic));
     }, { signal });
     root.addEventListener('input', event => {
+      if (event.target.matches('[data-lt-land-q]') && data) { const value = event.target.value; clearTimeout(findTimer); clearTimeout(previewTimer); findTimer = setTimeout(() => { if (root && landing) wallFind(value); }, 240); return; }
       if (!event.target.matches('[data-lt-q]') || !data) return; query = event.target.value; if (focus) closeFocus(false);
       const box = light(); schedule(); clearTimeout(findTimer); findTimer = setTimeout(() => { if (root) fly(box ? fitCamera(box, 150) : fitCamera(), 900); }, 280);
     }, { signal });
@@ -475,7 +636,8 @@ export function createLibraryTable({ escapeHtml, toast, openImage, openVideo, op
     load(token).catch(error => { if (token !== alive) return; const note = $('[data-lt-loading]'); if (note) { note.classList.remove('is-gone'); note.textContent = L('그림을 읽지 못했어요: ', 'The pictures could not be read: ') + error.message; } });
   }
   function unmount() {
-    if (root && data && units.length) remembered = { cam: focus?.before ? { ...focus.before } : { ...cam }, by, count: data.ids.length };
+    if (root && data && units.length && !landing) remembered = { cam: focus?.before ? { ...focus.before } : { ...cam }, by, count: data.ids.length, pic: focus ? data.ids[focus.pic] : null };
+    landing = false; clearInterval(wallTimer); clearTimeout(previewTimer);
     alive++; flight++; events?.abort(); events = null; resizeObserver?.disconnect(); resizeObserver = null;
     cancelAnimationFrame(raf); raf = 0; clearTimeout(statusTimer); clearTimeout(findTimer); clearTimeout(settleTimer);
     for (const entry of thumbs.values()) entry.bitmap.close(); thumbs.clear(); pending.clear(); failed.clear(); thumbPixels = 0; wanted = []; loading = 0;

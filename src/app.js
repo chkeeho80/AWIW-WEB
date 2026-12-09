@@ -116,7 +116,7 @@ const libraryTablePreferred=()=>{try{return localStorage.getItem(LIBRARY_IMAGES_
 let imagesSurface='',imagesDetailWanted=false;
 const setLibraryImagesView=view=>{try{localStorage.setItem(LIBRARY_IMAGES_VIEW,view);}catch{/* the choice lasts for this visit only */}if(mountedRoute==='assets/images')renderRoute();};
 const libraryTable = createLazyWorkspace({...lazyWorkspaceOptions,
-  load:()=>import('./library-table.js'),create:module=>module.createLibraryTable({escapeHtml,toast,openImage:data=>imageComposer.openImage(data),openVideo:data=>videoComposer.openImage(data),openPromptReference:data=>imageComposer.openPhoto(data),openDetail:id=>showImage(id,{mediaType:'image'}),openClassic:()=>setLibraryImagesView('classic')}),styles:['/src/library-table.css']});
+  load:()=>import('./library-table.js'),create:module=>module.createLibraryTable({escapeHtml,toast,openImage:data=>imageComposer.openImage(data),openVideo:data=>videoComposer.openImage(data),openPromptReference:data=>imageComposer.openPhoto(data),openDetail:id=>showImage(id,{mediaType:'image'}),openClassic:()=>setLibraryImagesView('classic'),openCreate:()=>navigate('composer','image'),openModel:id=>showModel(id,{fromDetail:true})}),styles:['/src/library-table.css']});
 const libraryCanvas = createLazyWorkspace({...lazyWorkspaceOptions,
   load:()=>import('./library-canvas.js'),create:module=>module.createLibraryCanvas({icon,escapeHtml}),styles:['/src/library-canvas.css']});
 const characterAssets = createLazyWorkspace({...lazyWorkspaceOptions,
@@ -315,7 +315,7 @@ function renderRoute({restoreCurrent=false}={}) {
   else if(category.id==='assets'&&leaf[0]==='prompts') {host.innerHTML='<div id="prompt-content"></div>';prompts.mount($('#prompt-content'),'saved');}
   else if(category.id==='assets'&&leaf[0]==='canvas') {host.innerHTML='<div id="library-canvas-content"></div>';libraryCanvas.mount($('#library-canvas-content'));}
   else if(category.id==='assets'&&leaf[0]==='characters') {host.innerHTML='<div id="character-assets-content"></div>';characterAssets.mount($('#character-assets-content'));}
-  else if(category.id==='assets'&&leaf[0]==='images'&&libraryTablePreferred()&&!imagesDetailWanted) {imagesSurface='table';host.innerHTML='<div id="library-table-content"></div>';libraryTable.mount($('#library-table-content'));}
+  else if(category.id==='assets'&&leaf[0]==='images'&&libraryTablePreferred()&&!imagesDetailWanted) {imagesSurface='table';document.body.dataset.barless='true';host.innerHTML='<div id="library-table-content"></div>';libraryTable.mount($('#library-table-content'));}
   else if(category.id==='assets') {const library=leaf[0]==='videos'?videoAssets:leaf[0]==='music'?musicAssets:assets;host.innerHTML='<div id="assets-content">'+library.render(leaf[0])+'</div>';library.mount($('#assets-content'),leaf[0]);
     if(leaf[0]==='images'){imagesSurface='classic';host.insertAdjacentHTML('beforeend','<button type="button" class="library-table-return" data-library-table-return>'+icon('grid')+'<span>'+(getLocale()==='ko'?'책상으로 보기':'Back to the table')+'</span></button>');
       host.querySelector('[data-library-table-return]').addEventListener('click',()=>{try{localStorage.setItem(LIBRARY_IMAGES_VIEW,'table');}catch{/* this visit only */}if(assets.hasDetail())assets.closeDetail();imagesDetailWanted=false;renderRoute();});}}
