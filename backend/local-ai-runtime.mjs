@@ -295,7 +295,8 @@ export async function createLocalAiRuntime({dataDir,runtimeRoot,catalog=LOCAL_AI
   async function status(){
     const models=await Promise.all(catalog.models.map(async model=>({id:model.id,name:model.name,family:model.family||model.id,bytes:model.bytes,installed:await installedModel(model),default:selectedModelIds.includes(model.id),selected:selectedModelIds.includes(model.id),license:model.license,licenseUrl:model.licenseUrl,context:model.context||8192,vision:model.projector?{bytes:model.projector.bytes,installed:await installedModel(model.projector)}:null})));
     const runtimeInstalled=await installedRuntime(),fallbackInstalled=runtimeSpec?.fallback?await installedRuntime(runtimeSpec.fallback):false,ready=!preferencesTask&&!preparationTask&&(runtimeInstalled||fallbackInstalled)&&selectedModelIds.every(id=>models.some(model=>model.id===id&&model.installed));
-    return {status:closed?'stopped':!runtimeSpec?'unsupported':preparation.status==='running'?'preparing':running?'running':lastError?'error':ready?'ready':'not-prepared',phase,ready,supported:Boolean(runtimeSpec),defaultModelIds:[...selectedModelIds],selectedModelIds:[...selectedModelIds],models,runtime:{id:runtimeSpec?.id||null,version:runtimeSpec?.version||null,installed:runtimeInstalled,bytes:(runtimeSpec?.bytes||0)+(runtimeSpec?.fallback?.bytes||0),backend:active?.acceleration||runtimeSpec?.acceleration||'cpu',fallbackInstalled,fallbackReason,startupFailure:startupFailure?{...startupFailure}:null,failure:runtimeFailure?structuredClone(runtimeFailure):null,platform:`${platform}-${arch}`},preparation:{...preparation},activeModelId:active?.modelId||null,queued,error:lastError};
+    const visionRow=models.find(model=>model.vision),vision=visionRow?{modelId:visionRow.id,ready:Boolean(visionRow.installed&&visionRow.vision.installed),bytes:(visionRow.vision.installed?0:visionRow.vision.bytes)+(visionRow.installed||visionRow.selected?0:visionRow.bytes)}:null;
+    return {vision,status:closed?'stopped':!runtimeSpec?'unsupported':preparation.status==='running'?'preparing':running?'running':lastError?'error':ready?'ready':'not-prepared',phase,ready,supported:Boolean(runtimeSpec),defaultModelIds:[...selectedModelIds],selectedModelIds:[...selectedModelIds],models,runtime:{id:runtimeSpec?.id||null,version:runtimeSpec?.version||null,installed:runtimeInstalled,bytes:(runtimeSpec?.bytes||0)+(runtimeSpec?.fallback?.bytes||0),backend:active?.acceleration||runtimeSpec?.acceleration||'cpu',fallbackInstalled,fallbackReason,startupFailure:startupFailure?{...startupFailure}:null,failure:runtimeFailure?structuredClone(runtimeFailure):null,platform:`${platform}-${arch}`},preparation:{...preparation},activeModelId:active?.modelId||null,queued,error:lastError};
   }
   async function assetInventory(){
     assertOpen();
@@ -352,7 +353,8 @@ export async function createLocalAiRuntime({dataDir,runtimeRoot,catalog=LOCAL_AI
     assertOpen();if(!runtimeSpec)throw error('unsupported-platform','Managed local AI is not yet packaged for this operating system.',422);
     const pair=validatePair(modelIds);
     if(pair.some((id,index)=>id!==selectedModelIds[index]))throw error('model-selection-changed','Save the selected model pair before preparing it.',409);
-    const visionModel=visionModelId?modelSpec(visionModelId):null;
+    // Preparing the AI on this PC always includes the part that reads pictures (image remix needs it).
+    const visionModel=visionModelId?modelSpec(visionModelId):catalog.models.find(model=>model.projector)||null;
     if(visionModelId&&!visionModel?.projector)throw error('vision-model-required','Choose a supported image analysis model.',400);
     if(preferencesTask||running||queue.length)throw error('local-ai-busy','Wait for local AI work to finish before preparing models.',409);
     if(preparationTask)return status();

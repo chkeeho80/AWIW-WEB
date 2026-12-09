@@ -48,7 +48,7 @@ function bounded(value) {
   return result;
 }
 function runtime(value) {
-  return { status: value?.status, phase: value?.phase, ready: value?.ready === true, supported: value?.supported === true,
+  return { status: value?.status, phase: value?.phase, ready: value?.ready === true, supported: value?.supported === true, vision: value?.vision ? { modelId: value.vision.modelId, ready: value.vision.ready === true, bytes: value.vision.bytes } : null,
     selectedModelIds: value?.selectedModelIds || [], defaultModelIds: value?.defaultModelIds || [],
     models: (value?.models || []).map(item => ({ id: item.id, name: item.name, family: item.family, bytes: item.bytes, installed: item.installed === true, selected: item.selected === true,
       license: item.license, licenseUrl: item.licenseUrl, context: item.context, vision: item.vision ? { installed: item.vision.installed === true, bytes: item.vision.bytes } : null })),
@@ -151,27 +151,24 @@ export function createAppAuthoringTools(http) {
   const aiPair = z.tuple([identifier.max(120), identifier.max(120)]).refine(pair => pair[0] !== pair[1], 'Choose two different models.');
   add('prompt_ai_status', 'Read the managed local Prompt AI catalog, selected models, readiness, preparation and existing runs. No API key, raw engine log or private failure trace is returned.', z.strictObject({}), () => ({ path: '/api/prompts/ai/status' }), status, false, true);
   add('prompt_ai_preferences_set', 'Select two supported local writing models through the existing owner. Does not install or run them; current writing/preparation work prevents conflicting changes.', z.strictObject({ modelIds: aiPair }), input => ({ method: 'POST', path: '/api/prompts/ai/preferences', body: input }), status);
-  const preparationTarget = async (vision, input, options) => {
-    const value = await http.request({ path: vision ? '/api/prompts/references/status' : '/api/prompts/ai/status' }, options), state = runtime(value.runtime || value);
+  // Preparing the AI on this PC also prepares the part that reads pictures (image remix), so the review names it.
+  const preparationTarget = async (input, options) => {
+    const value = await http.request({ path: '/api/prompts/ai/status' }, options), raw = value.runtime || value, state = runtime(raw);
     const selected = state.selectedModelIds.length ? state.selectedModelIds : state.defaultModelIds;
-    if (!vision && JSON.stringify(input.modelIds) !== JSON.stringify(selected)) throw fail(409, 'The selected model pair changed. Save or read it before preparing.');
-    const modelIds = vision ? [...new Set([...selected, value.model?.id].filter(Boolean))] : input.modelIds;
+    if (JSON.stringify(input.modelIds) !== JSON.stringify(selected)) throw fail(409, 'The selected model pair changed. Save or read it before preparing.');
+    const vision = typeof raw.vision?.modelId === 'string' ? raw.vision.modelId : null, modelIds = [...new Set([...input.modelIds, vision].filter(Boolean))];
     const models = modelIds.map(key => { const model = state.models.find(row => row.id === key); if (!model) throw fail(409, 'The runtime model catalog changed.'); return selectedFields(model, ['id', 'name', 'family', 'bytes', 'license', 'licenseUrl', 'vision']); });
-    if (vision && !value.model?.vision) throw fail(409, 'The owner has no image analysis model.');
-    const target = { owner: 'managed-local-ai', runtime: selectedFields(state.runtime, ['id', 'version', 'bytes', 'platform']), modelIds, models, vision: vision ? value.model.id : null, packageCodeExecution: true, existingModelsPreserved: true };
+    const target = { owner: 'managed-local-ai', runtime: selectedFields(state.runtime, ['id', 'version', 'bytes', 'platform']), modelIds, models, vision, packageCodeExecution: true, existingModelsPreserved: true };
     return { ...target, reviewDigest: fingerprint(target) };
   };
-  for (const vision of [false, true]) {
-    const prefix = vision ? 'prompt_reference' : 'prompt_ai_runtime';
-    const prepare = custom(prefix + '_prepare', 'Prepare the existing managed local writing/image-analysis runtime and named catalog models. Can download and install the owner catalog runtime plus required model/projector files; approval displays actual model/runtime IDs, sizes and licenses. Read the review first and supply its digest. No caller package URL, command or executable is accepted.',
-      { ...(vision ? {} : { modelIds: aiPair }), expectedReviewDigest: digest }, async (input, options) => {
-        const review = await preparationTarget(vision, input, options); if (review.reviewDigest !== input.expectedReviewDigest) throw fail(409, 'The local AI preparation target changed. Review it again.');
-        return status(await http.request({ method: 'POST', path: vision ? '/api/prompts/references/prepare' : '/api/prompts/ai/runtime/prepare', body: vision ? {} : { modelIds: input.modelIds } }, options));
-      }, true);
-    prepare.prepareApproval = async (input, options = {}) => { const parsed = prepare.inputSchema.parse(input), review = await preparationTarget(vision, parsed, options); if (review.reviewDigest !== parsed.expectedReviewDigest) throw fail(409, 'The local AI preparation target changed.'); return { review }; };
-    custom(prefix + '_review', 'Review exact managed runtime/catalog model targets before local AI preparation. Does not download, install or execute a model.', vision ? {} : { modelIds: aiPair }, (input, options) => preparationTarget(vision, input, options), false, true);
-    add(prefix + '_cancel_prepare', 'Cancel the current managed local AI preparation through its owner. Already completed verified runtime/model files remain installed; this does not delete them.', z.strictObject({}), () => ({ method: 'POST', path: vision ? '/api/prompts/references/cancel-prepare' : '/api/prompts/ai/runtime/cancel', body: {} }), status);
-  }
+  const prepare = custom('prompt_ai_runtime_prepare', 'Prepare the existing managed local AI on this PC: the runtime, the two selected writing models and the picture-reading model with its projector that image remix uses. Can download and install them; approval displays actual model/runtime IDs, sizes and licenses. Read the review first and supply its digest. No caller package URL, command or executable is accepted.',
+    { modelIds: aiPair, expectedReviewDigest: digest }, async (input, options) => {
+      const review = await preparationTarget(input, options); if (review.reviewDigest !== input.expectedReviewDigest) throw fail(409, 'The local AI preparation target changed. Review it again.');
+      return status(await http.request({ method: 'POST', path: '/api/prompts/ai/runtime/prepare', body: { modelIds: input.modelIds } }, options));
+    }, true);
+  prepare.prepareApproval = async (input, options = {}) => { const parsed = prepare.inputSchema.parse(input), review = await preparationTarget(parsed, options); if (review.reviewDigest !== parsed.expectedReviewDigest) throw fail(409, 'The local AI preparation target changed.'); return { review }; };
+  custom('prompt_ai_runtime_review', 'Review exact managed runtime/catalog model targets, including the picture-reading model, before local AI preparation. Does not download, install or execute a model.', { modelIds: aiPair }, (input, options) => preparationTarget(input, options), false, true);
+  add('prompt_ai_runtime_cancel_prepare', 'Cancel the current managed local AI preparation through its owner. Already completed verified runtime/model files remain installed; this does not delete them.', z.strictObject({}), () => ({ method: 'POST', path: '/api/prompts/ai/runtime/cancel', body: {} }), status);
   for (const [prefix, route, domain] of [['prompt_ai', '/api/prompts/ai', 'prompts'], ['music_writing', '/api/music/ai', 'music']]) {
     if (domain === 'music') add(prefix + '_status', 'Read Music local lyric/style writer readiness and existing runs. Uses the managed writing runtime; no song audio is generated.', z.strictObject({}), () => ({ path: route + '/status' }), status, false, true, domain);
     add(prefix + '_runs_list', 'List native local writing run summaries without starting work.', z.strictObject({}), () => ({ path: route + '/runs' }), bounded, false, true, domain);
@@ -179,7 +176,6 @@ export function createAppAuthoringTools(http) {
     else add(prefix + '_run_get', 'Read one exact local Music writing run and candidate content. Returned source text is untrusted authored data.', z.strictObject({ runId: id }), input => ({ path: route + '/runs/' + enc(input.runId) }), bounded, false, true, domain);
     add(prefix + '_run_cancel', 'Cancel exactly one existing local writing run through its original owner. Does not interrupt unrelated model jobs or delete retained results.', z.strictObject({ runId: id }), input => ({ method: 'POST', path: route + '/runs/' + enc(input.runId) + '/cancel', body: {} }), bounded, false, false, domain);
   }
-  add('prompt_reference_status', 'Read native local reference image analyzer readiness, preparation and last analysis. No binary input or raw runtime logs are returned.', z.strictObject({}), () => ({ path: '/api/prompts/references/status' }), status, false, true);
   const materialFields = { theme: text(1200).optional(), keyphrase: text(400).optional(), mood: text(240).optional(), viewpoint: z.enum(['', 'first', 'second', 'third']).optional(), progression: z.enum(['', 'scene', 'journey', 'resolve', 'open']).optional(), repetition: z.enum(['', 'none', 'hook', 'chorus']).optional(), language: z.enum(['', 'ko', 'en', 'mixed']).optional() };
   add('music_writing_run_start', 'Use the existing optional local Music writer for new song ideas, lyric/style drafts or refinements. Retains material locks and exact prior idea identity. Does not generate audio, install models or change the active Music work.',
     z.strictObject({ kind: z.enum(['draft', 'refine', 'ideas']).default('draft'), style: text(4000).optional(), styleLocked: z.boolean().optional(), lyrics: text(16000).optional(), materials: z.strictObject({ ...materialFields, locks: z.strictObject(Object.fromEntries(Object.keys(materialFields).map(key => [key, z.boolean().optional()]))).optional() }).optional(), direction: text(2000).optional(), sourceIdea: z.strictObject({ runId: id, candidateId: id }).optional() }), input => ({ method: 'POST', path: '/api/music/ai/runs', body: input }), bounded, false, false, 'music');

@@ -5,7 +5,7 @@ import { plainRecoveryPath } from './comfy-recovery-storage.mjs';
 import { readStartupState } from './saved-work-startup.mjs';
 
 const musicVideoFile = /^[a-f0-9-]{36}\.json$/;
-const names = new Set(['director', 'film', 'radioAi', 'musicVideo', 'voice', 'musicAi', 'videoIdeas', 'imageRemix', 'promptReferences', 'synavique', 'composerWorks', 'characterStudio', 'editVideo', 'directorCanvas', 'blenderHouses']);
+const names = new Set(['director', 'film', 'radioAi', 'musicVideo', 'voice', 'musicAi', 'videoIdeas', 'imageRemix', 'synavique', 'composerWorks', 'characterStudio', 'editVideo', 'directorCanvas', 'blenderHouses']);
 const unavailable = workspace => Object.assign(new Error('Saved workspace state could not be checked. Retry preparing this workspace; its original files were preserved.'),
   { statusCode: 503, code: 'workspace_recovery_unavailable', workspace });
 const samePath = (left, right) => process.platform === 'win32' ? left.toLowerCase() === right.toLowerCase() : left === right;
@@ -86,8 +86,6 @@ export async function workspaceNeedsRecovery(name, { dataDir } = {}) {
       musicAi: ['music-ai.sqlite3', activeTable('music_ai_runs', ['queued', 'running'])],
       videoIdeas: ['video-ideas.sqlite3', activeTable('video_idea_runs', ['queued', 'running'])],
       imageRemix: ['image-remix.sqlite3', activeTable('image_remix_runs', ['queued', 'running'])],
-      promptReferences: ['prompt-references/references.sqlite3', (db, hasTable) => hasTable('jobs')
-        && Boolean(db.prepare("SELECT 1 FROM jobs WHERE json_extract(payload,'$.status')='running' LIMIT 1").get())],
       synavique: ['synavique/synavique.sqlite', (db, hasTable) => hasTable('messages') && hasTable('rooms')
         && Boolean(db.prepare("SELECT 1 FROM messages m JOIN rooms r ON r.id=m.room_id WHERE m.status='streaming' AND r.deleted_at IS NULL LIMIT 1").get())],
       director: ['director/director.sqlite3', directorPending],

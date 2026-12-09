@@ -8,7 +8,7 @@ const titles = {
   'video-sequence': ['Video scene generation', '영상 장면 생성'], 'video-export': ['Video export', '영상 내보내기'],
   'asset-move': ['Asset file move', '자산 파일 이동'], 'asset-deletion': ['Asset file deletion', '자산 파일 삭제'],
   'model-operation': ['Model file operation', '모델 파일 변경'],
-  ai: ['Prompt generation', '프롬프트 생성'], 'prompt-reference': ['Reference image analysis', '레퍼런스 이미지 분석'],
+  ai: ['Prompt generation', '프롬프트 생성'],
   voice: ['Voice generation or transcription', '음성 생성 또는 받아쓰기'],
   'radio-ai': ['Radio script generation', '라디오 대본 생성'], 'music-ai': ['Lyrics generation', '가사 생성'],
   'video-ai': ['Video concept generation', '영상 구상 생성'], 'prompt-assist': ['Edit prompt preparation', '편집 프롬프트 준비'],
@@ -29,7 +29,7 @@ function task(owner, item, override) {
 // This adapter only inspects existing owners. It never starts, cancels, or adopts
 // a Comfy process and does not turn the server controls into a general proxy.
 export function createAppRuntimeSources({ civitai, comfy, modelHub, modelActions, assetMoves, assetDeletions,
-  promptReferences, promptAi, radioAi, musicAi, voice, videoIdeas, director, imageRemix, imageEditPromptAssist, imageEditGuidance, studio } = {}) {
+  promptAi, radioAi, musicAi, voice, videoIdeas, director, imageRemix, imageEditPromptAssist, imageEditGuidance, studio } = {}) {
   let pendingComfySnapshot;
   function readComfy() {
     if (pendingComfySnapshot) return pendingComfySnapshot;
@@ -65,7 +65,6 @@ export function createAppRuntimeSources({ civitai, comfy, modelHub, modelActions
     };
     addJobs('civitai', civitai);
     addJobs('model-hub', modelHub, 'model-download');
-    addJobs('references', promptReferences, 'prompt-reference');
     addJobs('prompt-ai', promptAi, 'ai');
     addJobs('radio-ai', radioAi, 'radio-ai');
     addJobs('music-ai', musicAi, 'music-ai');

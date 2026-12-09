@@ -30,6 +30,7 @@ const rows = [
   ['preparing', 'Preparing local AI', '로컬 AI 준비 중'],
   ['ready', 'Ready on this PC', '이 PC에서 사용 가능'],
   ['notReady', 'Prepare local AI to start', '로컬 AI를 준비하면 시작할 수 있습니다'],
+  ['visionMissing', 'Writing is ready. Reading pictures (image remix) needs one more download.', '글쓰기는 준비됐어요. 사진 읽기(이미지 리믹스)는 한 번 더 내려받아야 해요.'],
   ['setupHelp', 'AWIW downloads the runtime and models, then runs them on this PC. No Ollama or Comfy connection is needed.', 'AWIW가 실행기와 모델을 다운로드하고 이 PC에서 실행합니다. Ollama나 Comfy 연결 없이 사용할 수 있습니다.'],
   ['downloadSize', 'Download: {size}', '다운로드: {size}'],
   ['downloadProgress', '{done} of {total}', '{total} 중 {done}'],
