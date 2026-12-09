@@ -14,7 +14,7 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
 export function createLibraryTable({ escapeHtml, toast, openImage, openVideo, openPromptReference, openDetail, openClassic }) {
   let root = null, canvas = null, ctx = null, events = null, raf = 0, alive = 0, statusTimer = 0, findTimer = 0, settleTimer = 0, resizeObserver = null;
   let data = null, units = [], islands = [], world = { w: 1, h: 1 }, by = 'time', query = '', searching = false;
-  let ISLAND_GAP = 230, ROW_GAP = 330;
+  const ISLAND_GAP = 230, ROW_GAP = 330;
   let vw = 1, vh = 1, dpr = 1, frame = 0, anim = null, flight = 0, flying = false, hover = null, focus = null, drag = null;
   const cam = { x: 0, y: 0, k: 1 }; let remembered = null;
   let sheets = [], sheetVersion = -1, tilesKey = '', snap = null, layoutMark = 0, sheetMark = 0;
@@ -50,15 +50,11 @@ export function createLibraryTable({ escapeHtml, toast, openImage, openVideo, op
     const groups = new Map();
     for (const unit of units) { const g = groupOf(unit); let found = groups.get(g.key); if (!found) groups.set(g.key, found = { ...g, units: [] }); found.units.push(unit); }
     const made = [...groups.values()].sort((a, b) => a.order < b.order ? -1 : a.order > b.order ? 1 : 0);
-    // Seen whole, the names above the groups still need room on screen: the gaps grow with the size of the library.
-    let rough = 0; for (const unit of units) rough += (H * .8 + GAP) * (H + GAP);
-    const seen = clamp(Math.sqrt(vw * Math.max(300, vh - 220) / Math.max(1, rough * 1.9)), .004, 1), least = Math.max(460, 96 / seen);
-    ISLAND_GAP = Math.max(230, 46 / seen); ROW_GAP = Math.max(330, 92 / seen);
     let area = 0;
     for (const island of made) {
       let sum = 0; island.pics = 0;
       for (const unit of island.units) { const i = unit.top; unit.w = Math.round(H * clamp((data.w[i] || 1) / (data.h[i] || 1), .6, 1.9)); sum += (unit.w + GAP) * (H + GAP); island.pics += unit.pics.length; }
-      island.w = clamp(Math.sqrt(sum * 1.75), least, 1e6);
+      island.w = clamp(Math.sqrt(sum * 1.75), 460, 1e6);
       let x = 0, y = 0; island.rows = [];
       let row = { y: 0, units: [] }; island.rows.push(row);
       for (const unit of island.units) {
@@ -103,6 +99,16 @@ export function createLibraryTable({ escapeHtml, toast, openImage, openVideo, op
   function keepInView() {
     const w = world.w * cam.k, h = world.h * cam.k;
     cam.x = clamp(cam.x, vw * .35 - w, vw * .65); cam.y = clamp(cam.y, vh * .4 - h, vh * .62);
+  }
+  // Where the screen opens: close to the first piles (the newest pictures), large enough to look at.
+  function nearCamera() {
+    let count = 0, box = null;
+    for (const island of islands) {
+      if (box && (count >= 40 || island.y > box.y0 + 1)) break;
+      box = box ? { ...box, x1: island.x + island.w, y1: Math.max(box.y1, island.y + island.h) } : { x0: island.x, y0: island.y, x1: island.x + island.w, y1: island.y + island.h }; count += island.units.length;
+    }
+    const k = clamp(Math.min((vw - 120) / (box.x1 - box.x0), (vh - 260) / (box.y1 - box.y0)), .95, 1.3);
+    return { k, x: Math.max(60, (vw - (box.x1 - box.x0) * k) / 2) - box.x0 * k, y: 190 - box.y0 * k };
   }
   function fly(to, ms = 900, arc = true) {
     const from = { ...cam }, id = ++flight, t0 = performance.now(), cx = vw / 2, cy = vh / 2;
@@ -228,14 +234,28 @@ export function createLibraryTable({ escapeHtml, toast, openImage, openVideo, op
     // group names keep their size on screen however far away you are
     const big = clamp(170 * k + 14, 17, 34), small = clamp(big * .4, 11, 13);
     ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+    const over = ROW_GAP * k < 64;
     for (const island of islands) {
-      const sx = island.x * k + cam.x, sy = island.y * k + cam.y, room = (island.w + ISLAND_GAP * .7) * k - 22;
-      if (sx > vw || sy - 70 > vh || sx + island.w * k < 0 || sy < -10 || room < 26) continue;
+      const sx = island.x * k + cam.x, sy = island.y * k + cam.y, iw = island.w * k, ih = island.h * k;
+      if (sx > vw || sy - 70 > vh || sx + iw < 0 || sy + ih < 0) continue;
+      const count = `${island.sub ? island.sub + ' · ' : ''}${L(`${number(island.pics)}장`, number(island.pics))}`;
+      if (over) {
+        // far away the name lies over the corner of its pile, so the piles can sit close together
+        if (iw < 74 || ih < 34) continue;
+        const size = clamp(iw * .09, 12, 19); ctx.font = `650 ${size}px Inter, "Noto Sans KR", system-ui, sans-serif`;
+        const title = fit(island.title, iw - 34), tw = ctx.measureText(title).width; ctx.font = `400 ${Math.max(10.5, size * .62)}px Inter, "Noto Sans KR", system-ui, sans-serif`;
+        const extra = tw + ctx.measureText(count).width + 44 < iw ? count : '', cw = extra ? ctx.measureText(extra).width + 8 : 0, ph = size * 1.75, px = sx + 5, py = Math.max(sy + 5, Math.min(84, sy + ih - ph - 5));
+        ctx.fillStyle = 'rgba(12,12,13,.84)'; ctx.beginPath(); ctx.roundRect(px, py, tw + cw + 26, ph, ph / 2); ctx.fill();
+        ctx.fillStyle = LIME; ctx.beginPath(); ctx.arc(px + 11, py + ph / 2, 2.5, 0, Math.PI * 2); ctx.fill();
+        ctx.textBaseline = 'middle'; ctx.fillStyle = '#9a988f'; if (extra) ctx.fillText(extra, px + 26 + tw - 2, py + ph / 2 + .5);
+        ctx.font = `650 ${size}px Inter, "Noto Sans KR", system-ui, sans-serif`; ctx.fillStyle = '#f1efe8'; ctx.fillText(title, px + 19, py + ph / 2 + .5); ctx.textBaseline = 'alphabetic';
+        continue;
+      }
+      const room = (island.w + ISLAND_GAP * .7) * k - 22; if (sy < -10 || room < 26) continue;
       ctx.fillStyle = LIME; ctx.beginPath(); ctx.arc(sx + 4, sy - small - big * .62 - 12, big > 26 ? 3.5 : 2.5, 0, Math.PI * 2); ctx.fill();
       ctx.font = `650 ${big}px Inter, "Noto Sans KR", system-ui, sans-serif`; ctx.fillStyle = '#f1efe8'; ctx.fillText(fit(island.title, room - 18), sx + 18, sy - small - 22);
       ctx.font = `400 ${small}px Inter, "Noto Sans KR", system-ui, sans-serif`; ctx.fillStyle = '#9a988f';
-      const sub = k > .34 ? `${island.sub ? island.sub + ' · ' : ''}${L(`촬영 ${number(island.units.length)}번 · ${number(island.pics)}장`, `${number(island.units.length)} shoots · ${number(island.pics)} pictures`)}` : `${island.sub ? island.sub + ' · ' : ''}${L(`${number(island.pics)}장`, number(island.pics))}`;
-      ctx.fillText(fit(sub, room), sx + 1, sy - 12);
+      ctx.fillText(fit(`${island.sub ? island.sub + ' · ' : ''}${L(`촬영 ${number(island.units.length)}번 · ${number(island.pics)}장`, `${number(island.units.length)} shoots · ${number(island.pics)} pictures`)}`, room), sx + 1, sy - 12);
     }
     ctx.globalAlpha = 1;
     if (want.length && !flying && !anim) { want.sort((p, q) => p.d - q.d); wanted = want.slice(0, 260); pump(); } else if (flying || anim) wanted = [];
@@ -407,7 +427,7 @@ export function createLibraryTable({ escapeHtml, toast, openImage, openVideo, op
     loadSheets(read.tiles.version); if (read.tiles.waiting) pollStatus(token);
     // Coming back (from a picture's details, from another screen) you stand where you stood.
     if (remembered && remembered.count === data.ids.length && remembered.by === by) { Object.assign(cam, remembered.cam); keepInView(); schedule(); }
-    else { const start = fitCamera(); Object.assign(cam, { k: start.k * .84, x: start.x + vw * .08, y: start.y + vh * .1 }); fly(start, 1200, false); }
+    else { const start = nearCamera(); Object.assign(cam, { k: start.k * .8, x: start.x + vw * .1, y: start.y + vh * .12 }); fly(start, 1100, false); }
   }
   function mount(target) {
     unmount(); const token = ++alive; target.innerHTML = html(); root = target.querySelector('[data-lt-root]'); canvas = $('[data-lt-canvas]'); ctx = canvas.getContext('2d', { alpha: true });
