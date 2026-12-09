@@ -421,13 +421,15 @@ export function createLibraryTable({ escapeHtml, toast, openImage, openVideo, op
     const k = Math.min((vh - 230) / H, vw * .4 / unit.w), w = unit.w * k, h = H * k;
     return { x: Math.max(64, vw * .25 - w / 2), y: Math.max(96, (vh - h) / 2 - 16), w, h, k };
   }
-  async function openFocus(unit, before) {
+  async function openFocus(unit, before, instant = false) {
     const box = heroBox(unit), target = { k: box.k, x: box.x - unit.x * box.k, y: box.y - unit.y * box.k };
     focus = { unit, pic: unit.top, before: focus?.before || before, box }; hover = null;
     root.classList.add('is-focused'); root.classList.remove('is-settled'); $('[data-lt-threads]').innerHTML = ''; $('[data-lt-hero]').classList.remove('is-in');
     $('[data-lt-tint]').style.backgroundImage = `url("${url(unit.top)}/thumbnail")`;
     const far = Math.abs(Math.log(target.k / cam.k)) + Math.hypot(target.x - cam.x, target.y - cam.y) / 900;
-    const arrived = await fly(target, clamp(520 + far * 170, 620, 1250));
+    // Coming back to a picture you had open, you stand before it at once: the flight is for going somewhere new.
+    if (instant) { Object.assign(cam, target); schedule(); }
+    const arrived = instant || await fly(target, clamp(520 + far * 170, 620, 1250));
     if (!arrived || focus?.unit !== unit) return;
     gather();
   }
@@ -936,7 +938,7 @@ export function createLibraryTable({ escapeHtml, toast, openImage, openVideo, op
     // Back from a picture's details you stand where you stood; from anywhere else you arrive on the landing.
     if (resume && remembered && (remembered.count === data.ids.length || remembered.loose) && remembered.by === by) { $('[data-lt-total]').textContent = L(`${number(data.ids.length)}장`, `${number(data.ids.length)} pictures`); Object.assign(cam, remembered.cam); keepInView(); schedule();
       // The picture you were looking at when you left for a model or its details is open again.
-      const pic = remembered.pic ? data.ids.indexOf(remembered.pic) : -1, unit = pic < 0 ? null : units.find(item => item.pics.includes(pic)); if (unit) { unit.top = pic; openFocus(unit, { ...remembered.cam }); } }
+      const pic = remembered.pic ? data.ids.indexOf(remembered.pic) : -1, unit = pic < 0 ? null : units.find(item => item.pics.includes(pic)); if (unit) { unit.top = pic; openFocus(unit, { ...remembered.cam }, true); } }
     else showLanding(true);
     resume = false; tally(); if (door?.want) { const id = door.want; door.want = ''; showAsked(id); }
   }

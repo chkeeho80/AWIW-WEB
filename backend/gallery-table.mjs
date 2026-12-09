@@ -11,12 +11,11 @@ import {browseScope} from './gallery-queries.mjs';
 // Nothing here reads an original file or changes the library catalog.
 const CELL=16,SHEET_CELLS=128,PER_SHEET=SHEET_CELLS*SHEET_CELLS,SHEET_PIXELS=CELL*SHEET_CELLS;
 const failure=(statusCode,message)=>Object.assign(new Error(message),{statusCode});
-const json=(value,fallback)=>{try{return JSON.parse(value)??fallback;}catch{return fallback;}};
 
 export function createGalleryTable({db,dataDir,catalogRevision,openCachedThumbnail,thumbnailName,resolveBases=()=>new Map(),isClosed=()=>false,loadSharp=()=>import('sharp').then(module=>module.default)}){
   const directory=path.join(dataDir,'gallery-table');
   let tiles=null,ready=null,sharpPromise=null,building=null,tilesVersion=0,stopped=false;
-  const indexes=new Map(),sheets=new Map();
+  const indexes=new Map(),sheets=new Map();let covered=false;
   async function open(){
     ready??=(async()=>{
       await fs.mkdir(directory,{recursive:true});
@@ -27,9 +26,15 @@ export function createGalleryTable({db,dataDir,catalogRevision,openCachedThumbna
   }
   function rows(mediaType){
     const media=browseScope({mediaType:mediaType||'image'});
-    return db.prepare(`SELECT i.id,i.file,i.folder,i.width,i.height,i.modified,i.favorite,i.summary,i.signature,i.thumbnail_signature,s.name AS source
-      FROM images i JOIN sources s ON s.id=i.source_id WHERE i.availability='available' AND s.status<>'error'${media.sql?' AND '+media.sql:''}
-      ORDER BY i.modified DESC,i.id ASC`).all(...media.args);
+    // Every column the table needs is read from one index. The image rows carry each picture's whole metadata, and
+    // reading past it for 40,000 pictures took seconds every time anything in the library had been written.
+    const select=by=>`SELECT i.id,i.file,i.folder,i.width,i.height,i.modified,i.favorite,json_extract(i.summary,'$.baseModel') AS base,i.thumbnail_signature,s.name AS source
+      FROM images i ${by} JOIN sources s ON s.id=i.source_id WHERE i.availability='available' AND s.status<>'error'${media.sql?' AND '+media.sql:''}
+      ORDER BY i.modified DESC,i.id ASC`;
+    try{
+      if(!covered){db.exec("CREATE INDEX IF NOT EXISTS images_table_cover ON images(id,source_id,availability,folder,format,favorite,width,height,modified,file,thumbnail_signature,json_extract(summary,'$.baseModel'))");covered=true;}
+      return db.prepare(select('INDEXED BY images_table_cover')).all(...media.args);
+    }catch{return db.prepare(select('')).all(...media.args);}
   }
   // One compact list of everything: columns, not objects, so 40,000 pictures stay a few megabytes.
   function index(mediaType='image'){
@@ -39,11 +44,10 @@ export function createGalleryTable({db,dataDir,catalogRevision,openCachedThumbna
     const place=(names,at,value)=>{let found=at.get(value);if(found===undefined){found=names.length;names.push(value);at.set(value,found);}return found;};
     const ids=[],files=[],w=[],h=[],t=[],folder=[],model=[],favorite=[],thumbs=[];
     for(const r of list){
-      const summary=json(r.summary,{});
       ids.push(r.id);files.push(r.file);w.push(r.width||0);h.push(r.height||0);t.push(Math.round(Date.parse(r.modified)/1000)||0);
       folder.push(place(folders,folderAt,r.folder?r.source+' / '+r.folder.split(/[\\/]/).filter(Boolean).join(' / '):r.source));
       // The base model the library's own model tree files this picture under; a picture without one keeps an empty name.
-      model.push(place(models,modelAt,bases.get(r.id)||typeof summary.baseModel==='string'&&summary.baseModel.trim().toLowerCase()||''));
+      model.push(place(models,modelAt,bases.get(r.id)||typeof r.base==='string'&&r.base.trim().toLowerCase()||''));
       if(r.favorite)favorite.push(ids.length-1);thumbs.push(r.thumbnail_signature||'');
     }
     const made={revision,key:createHash('sha256').update(mediaType+'|'+revision).digest('hex').slice(0,16),mediaType,list,thumbs,
