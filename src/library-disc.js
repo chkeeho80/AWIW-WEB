@@ -31,18 +31,20 @@ export function soundWords(detail) {
   return String(m.music?.settings?.lyrics || m.voice?.settings?.text || (m.radio?.settings?.lines || []).map(line => (line.speaker ? line.speaker + ' — ' : '') + (line.text || '')).join('\n') || '');
 }
 export const firstLine = text => String(text).split(/\r?\n/).map(x => x.trim()).find(x => x && !/^[\[(].*[\])]$/.test(x)) || '';
-// A sound is called by the title a person gave it, then a name that is not just a number, then the first words of its style.
+// A sound is called by the title a person gave it, then a name that is not just a number, then the first line of its
+// chorus or of what it says (the same name Create shows for a song), then the first words of its style.
 export function soundLabel(item, said = '') {
   if (item.title) return item.title; if (item.audio?.title) return item.audio.title;
   const name = String(item.name || item.file || '').replace(/\s+-\s+[0-9a-f]{6,}.*$/i, '');
   if (!junk.test(name)) return name;
+  const hook = String(item.audioCreation?.hook || '').trim(); if (hook) return hook.length > 48 ? hook.slice(0, 47) + '…' : hook;
   const head = String(item.audioCreation?.description || '').split(',')[0].trim();
   if (head) return cap(head); if (said) return said.length > 44 ? said.slice(0, 43) + '…' : said; return name;
 }
 
 export function createLibraryDisc({ escapeHtml: esc, toast = () => {}, door = {}, openMusic, openVoice, openMusicVideo, openWorkflow, onDetailChange = () => {} }) {
   let root = null, off = null, token = 0, raf = 0, cv = null, g = null, audio = null, ac = null, watch = null;
-  let W = 0, H = 0, K = 1, mid = 0, S = [], list = [], total = 0, f = 0, ft = 0, O = 0, opened = false, order = 'recent', kind = 'all', query = '', found = null, findTimer = 0, findSeq = 0;
+  let W = 0, H = 0, K = 1, T = 1, mid = 0, S = [], list = [], total = 0, f = 0, ft = 0, O = 0, opened = false, order = 'recent', kind = 'all', query = '', found = null, findTimer = 0, findSeq = 0;
   let mouse = { x: -999, y: -999, in: false }, hover = null, sounding = null, shown = null, shownKey = '', dwell = 0, lastX = -999, moved = false, wheel = 0, lastStep = 0, rot = 0, wrapOn = false, sp = 30;
   let fade = 0, fadeTo = 0, unlocked = false, lean = .5, phase = 0, level = .12, showLift = 0, loading = true, calm = false;
   let pick = pickAll(), choosing = false, lastChosen = -1, selMenu = '', selCollections = null, selBusy = false, more = null, moreEdit = false, moreBusy = false, collections = [], naming = false, hintKey = '';
@@ -107,7 +109,7 @@ export function createLibraryDisc({ escapeHtml: esc, toast = () => {}, door = {}
   }
   function sound(s, from, loudly) {
     if (!s || !audio) return; if (s.v.availability === 'missing') { if (loudly) toast(L('이 소리의 파일을 찾을 수 없어요.', 'The file of this sound cannot be found.'), { kind: 'error' }); return; }
-    const failed = () => { if (loudly) toast(L('이 소리를 재생하지 못했어요.', 'This sound could not be played.'), { kind: 'error' }); };
+    const failed = error => { if (error?.name === 'AbortError') return; /* another sound took its place before it began */ if (loudly) toast(L('이 소리를 재생하지 못했어요.', 'This sound could not be played.'), { kind: 'error' }); };
     if (sounding !== s) { sounding = s; audio.src = s.v.audioUrl || '/api/gallery/images/' + encodeURIComponent(s.id) + '/file'; audio.volume = 0; fade = 0; const at = from ?? s.loud * s.duration; audio.addEventListener('loadedmetadata', () => { try { if (at > 0) audio.currentTime = at; } catch { /* starts at the beginning */ } }, { once: true }); audio.play().catch(failed); }
     else { if (from != null) audio.currentTime = from; audio.play().catch(failed); }
     fadeTo = 1;
@@ -255,7 +257,7 @@ export function createLibraryDisc({ escapeHtml: esc, toast = () => {}, door = {}
   const Yc = (x, t) => { const u = x / W; return mid + H * .06 * Math.sin(u * 6.3 + 1 + Math.sin(t * .25) * .3) + H * .018 * Math.sin(u * 14 + 2 - t * .15); };
   const Hh = x => { const u = clamp(x / W, 0, 1); return H * .2 * (.16 + .84 * Math.abs(Math.sin(u * 10.4 + .6)) * (.45 + .55 * Math.pow(Math.sin(u * 3.3 + 1.1), 2))) * Math.pow(Math.sin(Math.PI * u), .45) * (.6 + .4 * Math.abs(Math.sin(x * .21 / K))); };
   function resize() {
-    const r = devicePixelRatio || 1; W = root.clientWidth; H = root.clientHeight; if (!W || !H) return; K = Math.min(W / 1920, H / 1080) * (W < 1500 ? 1.12 : 1); root.style.setProperty('--k', K.toFixed(4));
+    const r = devicePixelRatio || 1; W = root.clientWidth; H = root.clientHeight; if (!W || !H) return; K = Math.min(W / 1920, H / 1080) * (W < 1500 ? 1.12 : 1); T = Math.max(K, .8); root.style.setProperty('--k', T.toFixed(4)); root.classList.toggle('is-narrow', W < 1400); root.classList.toggle('is-short', H < 820);
     cv.width = Math.round(W * r); cv.height = Math.round(H * r); g.setTransform(r, 0, 0, r, 0, 0);
   }
   function icon(s, x, y, R, a, playing, t, full) {
@@ -307,7 +309,7 @@ export function createLibraryDisc({ escapeHtml: esc, toast = () => {}, door = {}
     lastX = mouse.in && !busy ? mouse.x : -999;
     if (hit !== hover) { hover = hit; dwell = now; if (hover) learn(hover); if (!hover && !(opened && sounding === cur)) hush(); }
     if (hover && unlocked && !opened && !choosing && now - dwell > 280 && (sounding !== hover || fadeTo === 0)) sound(hover);
-    if (moved && Math.abs(f - ft) < .03) { moved = false; if (opened && !hover) sound(cur, 0, true); }
+    if (moved && Math.abs(f - ft) < .03) { moved = false; if (opened && cur) { sound(cur, 0, true); if (/[?&]asset=/.test(location.hash) && !location.hash.includes('asset=' + encodeURIComponent(cur.id))) history.replaceState(history.state, '', location.hash.replace(/asset=[^&]*/, 'asset=' + encodeURIComponent(cur.id))); } }
     const onMid = cur && !opened && Math.abs(mouse.x - cur.sx) < 60 * K && mouse.y > cur.cy - cur.A - 150 * K && mouse.y < cur.cy + cur.A + 30 * K; cv.style.cursor = hover || onDisc || onMid ? 'pointer' : 'default';
     g.clearRect(0, 0, W, H);
     const c0 = cur ? cur.base : GOLD, rad = g.createRadialGradient(cx, mid, 0, cx, mid, H * .8); rad.addColorStop(0, 'rgba(58,53,47,.75)'); rad.addColorStop(.5, 'rgba(40,37,34,.3)'); rad.addColorStop(1, 'rgba(27,26,25,0)'); g.fillStyle = rad; g.fillRect(0, 0, W, H);
@@ -329,10 +331,10 @@ export function createLibraryDisc({ escapeHtml: esc, toast = () => {}, door = {}
         const x = cx + (k - f * m) * p, y = Yc(x, t), quiet = wrapOn && at > n - 1 ? .4 : 1, own = n ? list[clamp(Math.round(at), 0, n - 1)] : null, v = rnd(kk * 7.3 + 2.1), v2 = rnd(kk * 1.9 + 5.7), base = own ? own.c : GOLD, c = lift > .01 ? mix(base, pal(x, t), lift * .9) : base;
         const hh = Hh(x) * (.16 + .84 * v * v) * quiet * (1 + .16 * lift * Math.sin(t * 7 + x * .02)), fadeX = clamp(Math.min(x - 20 * K, W - 20 * K - x) / (200 * K), 0, 1);
         g.lineWidth = (1.3 + 1.3 * v2) * K; g.strokeStyle = rgba(c, fadeX * (.2 + .38 * v2) * (quiet < 1 ? .7 : 1) * (choosing ? .45 : 1)); g.beginPath(); g.moveTo(x, y - hh); g.lineTo(x, y + hh); g.stroke(); } }
-    if (!n) { g.font = `${Math.round(22 * K)}px Georgia, "Noto Serif KR", "Nanum Myeongjo", serif`; g.textAlign = 'center'; g.textBaseline = 'top'; g.fillStyle = 'rgba(236,231,220,.62)'; g.fillText(loading ? L('소리를 읽는 중…', 'Reading the sounds…') : S.length || query || pick.view !== 'all' || pick.format ? L('찾는 소리가 없습니다', 'No sound matches') : L('아직 소리가 없습니다 · 만들기에서 첫 소리를 만들어 보세요', 'No sounds yet · make your first one in Create'), cx, mid + H * .25); }
+    if (!n) { g.font = `${Math.round(22 * T)}px Georgia, "Noto Serif KR", "Nanum Myeongjo", serif`; g.textAlign = 'center'; g.textBaseline = 'top'; g.fillStyle = 'rgba(236,231,220,.62)'; g.fillText(loading ? L('소리를 읽는 중…', 'Reading the sounds…') : S.length || query || pick.view !== 'all' || pick.format ? L('찾는 소리가 없습니다', 'No sound matches') : L('아직 소리가 없습니다 · 만들기에서 첫 소리를 만들어 보세요', 'No sounds yet · make your first one in Create'), cx, mid + H * .25); }
     g.lineCap = 'butt';
     // Where the row begins and ends, and which month each stretch is from.
-    if (n && oe < .98) { g.font = `${Math.round(15 * K)}px "Pretendard Variable", Pretendard, "Malgun Gothic", sans-serif`; g.textBaseline = 'top'; const y = mid + H * .245, see = 1 - oe, taken = [], recent = order === 'recent', pad = 18 * K;
+    if (n && oe < .98) { g.font = `${Math.round(15 * T)}px "Pretendard Variable", Pretendard, "Malgun Gothic", sans-serif`; g.textBaseline = 'top'; const y = mid + H * .245, see = 1 - oe, taken = [], recent = order === 'recent', pad = 18 * K;
       // A label is drawn only where it has room: the two ends of the row first, then the months.
       const put = (x, text, a, align, tick, must) => { const w = g.measureText(text).width, x0 = align === 'right' ? x - 8 * K - w : x + 8 * K, x1 = x0 + w; if (!must && taken.some(([p, q]) => x0 < q + pad && x1 > p - pad)) return; taken.push([x0, x1]); g.fillStyle = tick; g.fillRect(x, y - 12 * K, 1, 8 * K); g.textAlign = 'left'; g.fillStyle = `rgba(236,231,220,${a * see})`; g.fillText(text, x0, y); };
       const a = list[0], z = list[n - 1]; if (a.sa > .05) put(a.sx - sp / 2, recent ? (pick.sort === 'oldest' ? L('처음 · ', 'First · ') : L('최근 · ', 'Newest · ')) + months(a.month) : L('짧은 것', 'Shortest'), a.sa * .8, 'left', rgba(a.base, a.sa * .7 * see), true);
@@ -344,7 +346,7 @@ export function createLibraryDisc({ escapeHtml: esc, toast = () => {}, door = {}
     // A small sign over the bar the pointer is on, or over the one standing in the middle.
     const tag = $('.ld-tag'), who = choosing ? null : hover || marked, sa = busy ? 0 : hover ? 1 : clamp(1 - O * 2.5, 0, 1);
     if (who && sa > .02) { const y = who.cy - who.A - 78 * K, c = who.base; g.setLineDash([3 * K, 5 * K]); g.beginPath(); g.moveTo(who.sx, y + 32 * K); g.lineTo(who.sx, who.cy - who.A - 14 * K); g.strokeStyle = rgba(c, .5 * sa); g.lineWidth = K; g.stroke(); g.setLineDash([]); icon(who, who.sx, y, 28 * K, sa, sounding === who, time, false);
-      tag.style.left = clamp(who.sx, 220 * K, W - 220 * K) + 'px'; tag.style.top = y - 44 * K + 'px'; const text = who.label.length > 40 ? who.label.slice(0, 39) + '…' : who.label, sub = EYE[who.kind] + ' · ' + clock(who.duration) + (who.v.favorite ? ' · ★' : ''); if (tag.firstChild.textContent !== text) tag.firstChild.textContent = text; if (tag.lastChild.textContent !== sub) tag.lastChild.textContent = sub; tag.style.opacity = sa; } else tag.style.opacity = 0;
+      tag.style.left = clamp(who.sx, 220 * K, W - 220 * K) + 'px'; tag.style.top = y - 40 * K - 4 * T + 'px'; const text = who.label.length > 40 ? who.label.slice(0, 39) + '…' : who.label, sub = EYE[who.kind] + ' · ' + clock(who.duration) + (who.v.favorite ? ' · ★' : ''); if (tag.firstChild.textContent !== text) tag.firstChild.textContent = text; if (tag.lastChild.textContent !== sub) tag.lastChild.textContent = sub; tag.style.opacity = sa; } else tag.style.opacity = 0;
     const nowEl = $('.ld-now'), oa = cur ? oe * clamp(1 - Math.abs(f - ft) * 2.2, 0, 1) : 0; nowEl.style.opacity = oa; nowEl.style.visibility = oa < .02 ? 'hidden' : 'visible'; const acts = $('.ld-acts'); acts.style.opacity = oe; acts.style.visibility = oe < .02 ? 'hidden' : 'visible';
     const sign = playing ? '❙❙' : '▶', play = $('[data-ld="play"]'); if (play.textContent !== sign) play.textContent = sign;
     if (opened && cur) { const here = sounding === cur && audio.duration ? audio.currentTime : 0, long = sounding === cur && audio.duration ? audio.duration : cur.duration; $('.ld-seek i').style.width = (long ? clamp(here / long, 0, 1) * 100 : 0) + '%'; const text = clock(here) + ' / ' + clock(long), el = $('.ld-time'); if (el.textContent !== text) el.textContent = text; }

@@ -52,6 +52,7 @@
 .ld-time{min-width:calc(104px*var(--k));text-align:left;font-size:calc(13px*var(--k));letter-spacing:.08em;color:var(--faint);font-variant-numeric:tabular-nums}
 
 .ld-foot{position:absolute;left:calc(56px*var(--k));right:calc(56px*var(--k));bottom:calc(30px*var(--k));padding-top:calc(20px*var(--k));border-top:1px solid rgba(255,255,255,.07);display:flex;align-items:center;gap:calc(28px*var(--k));font-size:calc(14px*var(--k));letter-spacing:.1em;color:var(--faint);z-index:5;transition:opacity .3s;min-height:calc(40px*var(--k))}
+.ld-hint{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ld-acts,.ld-sel{display:flex;align-items:center;gap:calc(28px*var(--k));white-space:nowrap}
 .ld-sel:empty{display:none}
 .ld-sel b{font-weight:400;color:var(--ink)}
@@ -66,6 +67,18 @@
 .ld-sel-menu p{margin:0;font-size:calc(14px*var(--k));color:var(--dim)}
 .library-disc .ld-sel-menu button{font-size:calc(16px*var(--k));color:var(--ink)}
 .library-disc .ld-sel-menu button:hover{color:var(--gold)}
+
+/* Small windows: the kinds go to a second line, and an opened sound's text sits a little higher and tighter. */
+.is-narrow .ld-top{flex-wrap:wrap;row-gap:calc(14px*var(--k));gap:calc(24px*var(--k))}
+.is-narrow .ld-kinds{order:9;flex-basis:100%;justify-content:flex-end}
+.is-narrow .ld-find{width:calc(230px*var(--k))}
+.is-short .ld-now{top:60%}
+.is-short .ld-now h2{font-size:calc(42px*var(--k));margin:calc(8px*var(--k)) auto calc(6px*var(--k))}
+.is-short .ld-line{margin-top:calc(6px*var(--k))}
+.is-short .ld-ctl{margin-top:calc(8px*var(--k))}
+.is-short .ld-ctl .ld-play{width:calc(54px*var(--k));height:calc(54px*var(--k))}
+.is-short .ld-run{margin-top:calc(8px*var(--k))}
+.is-short .ld-foot{bottom:calc(18px*var(--k));padding-top:calc(14px*var(--k))}
 
 /* The details: plain text over the wave, which stays behind out of focus. */
 .is-more .ld-top,.is-more .ld-foot,.is-more .ld-now,.is-more .ld-tag,.is-layer .ld-top,.is-layer .ld-foot,.is-layer .ld-now,.is-layer .ld-tag{opacity:0!important;pointer-events:none}

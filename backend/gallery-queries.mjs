@@ -113,6 +113,19 @@ export function createGalleryQueries({ db, searchIndex, presenceIndex, isScannin
   const audioKindExpression = `COALESCE(${hasAudioReceipts?`NULLIF((SELECT ${audioReceiptKind} FROM gallery_music_generations g WHERE g.image_id=i.id AND g.signature=i.signature),'other'),`:''}${cachedAudioKind},'other')`;
   let audioInventoryCache;
   const databaseRevision = () => `${db.prepare('SELECT total_changes() AS n').get().n}:${db.prepare('PRAGMA data_version').get().data_version}`;
+  // What a sound is called when nobody named it: a song by the first line of its chorus (as Create > Music shows it),
+  // anything spoken by its first words. Section marks like [Verse] are not lines.
+  function audioHook(kind, lyrics, text) {
+    const lines = String((kind === 'music' ? lyrics : text) || '').slice(0, 20000).split(/\r?\n/).map(line => line.trim()).filter(Boolean);
+    let first = '', chorus = '', inChorus = false;
+    for (const line of lines) {
+      const head = line.match(/^\[([^\]]{1,40})\]$/);
+      if (head) { inChorus = /chorus|hook|후렴|코러스/i.test(head[1]); continue; }
+      if (/^\(.*\)$/.test(line)) continue;
+      if (!first) first = line; if (inChorus && !chorus) chorus = line; if (chorus || kind !== 'music') break;
+    }
+    return (chorus || first).replace(/\s+/g, ' ').slice(0, 80);
+  }
   function audioInventory() {
     const revision = databaseRevision();
     if (audioInventoryCache?.revision === revision) return audioInventoryCache.rows;
@@ -122,6 +135,8 @@ export function createGalleryQueries({ db, searchIndex, presenceIndex, isScannin
     const rows = new Map(db.prepare(`SELECT i.id,${audioKindExpression} AS kind,
       COALESCE(${saved('settings.style')},${cached('music.settings.style')}) AS style,
       COALESCE(${saved('settings.speaker')},${cached('voice.settings.speaker')}) AS speaker,
+      COALESCE(${saved('settings.lyrics')},${cached('music.settings.lyrics')}) AS lyrics,
+      COALESCE(${saved('settings.text')},${cached('voice.settings.text')}) AS spokenText,
       COALESCE(${saved('settings.instruct')},${cached('voice.settings.instruct')}) AS instruction,
       COALESCE(${saved('settings.modelId')},${saved('settings.model')},${saved('recipeId')},${cached('voice.settings.modelId')},${cached('radio.settings.model')},${cached('music.settings.recipeId')}) AS model,
       ${hasAudioReceipts?"CASE WHEN json_valid(g.generation) THEN json_array_length(g.generation,'$.settings.cast') END":'NULL'} AS castCount
@@ -129,6 +144,7 @@ export function createGalleryQueries({ db, searchIndex, presenceIndex, isScannin
       WHERE ${audioScope.sql}`).all(...audioScope.args).map(row=>[row.id,{
         kind:row.kind, model:String(row.model||'').slice(0,500),
         description:String(row.kind==='music'?row.style||'':row.kind==='voice'?[row.speaker,row.instruction].filter(Boolean).join(' · '):'').slice(0,1000),
+        ...(row.kind==='music'||row.kind==='voice'?{hook:audioHook(row.kind,row.lyrics,row.spokenText)}:{}),
         ...(row.kind==='radio'&&Number.isSafeInteger(row.castCount)?{castCount:row.castCount}:{}),
       }]));
     audioInventoryCache = { revision, rows };
