@@ -221,3 +221,38 @@
 :root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-model-settings.cs-stage-sheet .cs-model-settings-body { flex:0 1 auto; }
 :root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-model-settings.cs-stage-sheet .cs-model-settings-toggle { border:0; background:color-mix(in srgb,var(--ink) 7%,transparent); color:var(--ink); }
 :root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-model-settings.cs-stage-sheet .cs-model-settings-toggle[aria-pressed=true], :root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-model-settings.cs-stage-sheet .cs-model-settings-toggle[aria-expanded=true] { background:color-mix(in srgb,var(--accent) 22%,transparent); }
+
+/* The studio dock is the composer of the view in front: its words are the line beside the name. They rest as one line
+   and open upward while being written. */
+.character-studio .cs-dock-prompt { position:relative; flex:1 1 auto; min-width:0; height:30px; margin-left:14px; }
+.character-studio .cs-dock-prompt textarea { all:unset; box-sizing:border-box; position:absolute; left:0; right:0; bottom:0; height:30px; padding:5px 12px; border-radius:12px; background:color-mix(in srgb,var(--ink) 6%,transparent); color:color-mix(in srgb,var(--ink) 78%,transparent); font-size:13px; line-height:20px; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; transition:height .3s cubic-bezier(.22,1,.36,1),background .2s; }
+.character-studio .cs-dock-prompt textarea:focus { height:168px; padding:10px 12px; white-space:pre-wrap; overflow:auto; background:#1d1d22; color:var(--ink); box-shadow:0 18px 50px rgba(0,0,0,.5); z-index:3; }
+.character-studio .cs-dock-prompt textarea:disabled { opacity:.5; }
+.character-studio .cs-dock-note { margin-right:auto; padding-left:4px; white-space:nowrap; }
+.character-studio .cs-dock-note button { all:unset; cursor:pointer; margin-left:8px; color:#ffcfa8; }
+.character-studio .cs-dock-size select { max-width:120px; }
+
+/* More on the studio stage: no box. The stage behind dims and blurs, and what the old windows held stands as plain lines. */
+.character-studio .cs-studio-stage .cs-more-menu { min-width:0; width:min(620px,calc(100vw - 420px)); padding:0; border:0; border-radius:0; background:none; box-shadow:none; right:-12px; bottom:calc(100% + 26px); display:block; animation:cs-facts-in .4s cubic-bezier(.22,1,.36,1); }
+@keyframes cs-facts-in { from { opacity:0; transform:translateY(12px); } }
+.character-studio .cs-studio-stage .cs-more-menu > button { display:inline-flex; height:30px; padding:0 12px 0 0; background:none !important; color:color-mix(in srgb,var(--ink) 78%,transparent); }
+.character-studio .cs-studio-stage .cs-more-menu > button:hover:not(:disabled) { color:#ffcfa8; }
+.character-studio .cs-studio-stage:has(.cs-more[open]) > :not(.cs-stage-dock) { filter:blur(10px) brightness(.38); transition:filter .35s; }
+.character-studio .cs-studio-stage > :not(.cs-stage-dock) { transition:filter .35s; }
+.character-studio .cs-facts { margin-top:10px; font-size:14px; line-height:2; color:color-mix(in srgb,var(--ink) 72%,transparent); }
+.character-studio .cs-facts p { margin:0; }
+.character-studio .cs-facts b { font-weight:650; color:var(--ink); margin-right:10px; }
+.character-studio .cs-facts i { font-style:normal; opacity:.4; margin:0 2px; }
+.character-studio .cs-facts .is-good { color:#b9e88a; } .character-studio .cs-facts .is-warn { color:#ffb4a6; }
+.character-studio .cs-facts button { all:unset; cursor:pointer; color:#ffcfa8; }
+.character-studio .cs-facts button:disabled { opacity:.4; cursor:default; }
+.character-studio .cs-facts select, .character-studio .cs-facts input[type=number] { all:unset; cursor:pointer; color:#ffcfa8; }
+.character-studio .cs-facts select option { color:#f2f2f0; background:#1d1d22; }
+.character-studio .cs-facts input[type=number] { width:52px; cursor:text; text-align:center; border-radius:8px; background:color-mix(in srgb,var(--ink) 7%,transparent); line-height:24px; }
+.character-studio .cs-facts-added { display:block; margin-top:4px; }
+.character-studio .cs-facts-added textarea { all:unset; box-sizing:border-box; display:block; width:100%; margin-top:2px; padding:8px 12px; border-radius:12px; background:color-mix(in srgb,var(--ink) 7%,transparent); color:var(--ink); line-height:1.6; white-space:pre-wrap; }
+.character-studio .cs-facts-note { font-size:12px; opacity:.75; }
+.character-studio .cs-facts-last summary { cursor:pointer; list-style:none; } .character-studio .cs-facts-last summary::-webkit-details-marker { display:none; }
+.character-studio .cs-facts-last summary::after { content:'›'; color:#ffcfa8; }
+.character-studio .cs-facts-last pre { max-height:140px; overflow:auto; margin:4px 0 0; white-space:pre-wrap; font:inherit; font-size:12px; line-height:1.6; opacity:.8; scrollbar-width:thin; }
+.character-studio .cs-facts-loras[hidden] { display:none; }

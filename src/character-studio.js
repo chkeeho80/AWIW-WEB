@@ -362,7 +362,7 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},openVideo,openIn
     const help=tr(target==='candidate'?'candidateLoraHelp':'referenceLoraHelp');
     return '<section class="cs-loras"><header><strong title="'+esc(help)+'">LoRAs <span data-cs-lora-count="'+target+'">'+rows.length+'</span></strong>'+renderComposerIconButton({icon:'plus',label:tr('addLora'),className:'composer-control-bare',attributes:'data-cs-action="add-lora" data-target="'+target+'" aria-haspopup="dialog"',disabled:busy()||!effectiveEnvironment(current())||target==='candidate'&&Boolean(current().canonicalId)})+'</header><fieldset class="cs-lora-selection"'+(target==='candidate'&&current().canonicalId?' disabled':'')+'><div data-cs-loras="'+target+'">'+loraRows(target)+'</div></fieldset></section>';
   }
-  function paintLoras(target){const list=host?.querySelector('[data-cs-loras="'+target+'"]');if(list)list.innerHTML=loraRows(target);const count=host?.querySelector('[data-cs-lora-count="'+target+'"]');if(count)count.textContent=String(generation(target).loras.length);hydrateLoras();}
+  function paintLoras(target){const list=host?.querySelector('[data-cs-loras="'+target+'"]');if(list)list.innerHTML=loraRows(target);const count=host?.querySelector('[data-cs-lora-count="'+target+'"]');if(count)count.textContent=String(generation(target).loras.length);const facts=list?.closest('.cs-facts-loras');if(facts)facts.hidden=!generation(target).loras.length;hydrateLoras();}
   function sizeFields(target){
     const settings=generation(target),locked=busy()||target==='candidate'&&Boolean(current().canonicalId),value=settings.width+'x'+settings.height;
     const presets=['1024x1536','1536x1024','1024x1024','768x1152','576x1024'];
@@ -842,16 +842,43 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},openVideo,openIn
   const roomVoice=createCharacterRoomVoice({fetcher,toast,before:async()=>{clearTimeout(saveTimer);await sync.flush();},after:async()=>{await sync.loadLatest({apply:true});},onChange:()=>{if(visible())paintResults();}});
   const roomVoiceContext=()=>{const draft=current();return {characterId:draft.id,name:String(draft.name||'').trim(),hasVoice:Boolean(draft.voice?.savedAt),line:draft.voice?.text||'',esc,blocked:busy()||readOnly};};
   function mountStudio(){const stage=mountStudioStage(host),room=mountCharacterRoom(host,{build:current()?.appearance.bodyType});roomVoice.mount(host);mountCharacterLine(host);return()=>{stage();room();};}
-  function studioDock(mode,primary=''){
+  // What the three old windows held, as plain lines over the dimmed stage (opened by More): how the face was first made,
+  // where it runs and with which files, what is added for every character, the last words sent, LoRA strengths, a custom size.
+  const sf=(key,values)=>t('characterStage.'+key,values);
+  function studioFacts(role){
+    const draft=current(),r=recipe(),made=generation('candidate'),ref=editCatalog?.editing?.flux3ReferenceEdit;
+    const ready=Boolean(!loading&&r?.available&&effectiveEnvironment(draft)),refReady=Boolean(!loading&&ref?.available&&ref.outputSize?.available===true);
+    const files=Object.values(r?.modelFields||{}).filter(field=>field?.selected).map(field=>String(field.selected).split(/[\\/]/).pop().replace(/\.[a-z0-9]+$/i,''));
+    const line=(label,body)=>'<p><b>'+esc(label)+'</b>'+body+'</p>',dot=' <i>·</i> ',state=good=>'<span class="'+(good?'is-good':'is-warn')+'">'+esc(sf(good?'ready':'notReady'))+'</span>';
+    let out=line(sf('factsMade'),esc(r?.name||tr('model_'+draft.candidateRecipeId))+dot+made.width+' × '+made.height+dot+(made.loras.length?'LoRA '+made.loras.length:esc(sf('noLora')))+dot+'<button type="button" data-cs-action="copy-prompt">'+esc(sf('copySent'))+'</button>');
+    out+=line(sf('factsRuns'),'<select data-cs-environment aria-label="'+esc(tr('environment'))+'"'+(busy()?' disabled':'')+'>'+(!environments.length?'<option value="">'+esc(tr('noEnvironment'))+'</option>':'')+environments.map(row=>'<option value="'+esc(row.id)+'"'+(effectiveEnvironment(draft)===row.id?' selected':'')+'>'+esc(row.name)+'</option>').join('')+'</select>'+dot+esc(sf('factsFace'))+' '+state(ready)+dot+esc(sf('factsViews'))+' '+state(refReady)+dot+'<button type="button" data-cs-action="refresh"'+(loading||busy()?' disabled':'')+'>'+esc(tr('refresh'))+'</button>'+(connectionError?'<span class="is-warn"> '+esc(connectionError)+'</span>':''));
+    if(files.length)out+=line(sf('factsFiles'),esc(files.join(' · ')));
+    if(!role)return out;
+    const body=CHARACTER_BODY_REFERENCE_ROLES.includes(role),settings=generation(role),last=draft.jobs.findLast(item=>item.kind==='reference'&&item.role===role&&(item.nativeId||item.promptId)),lastPrompt=last?.settings?.replacementPrompt||last?.replacementPrompt;
+    out+=line(sf('factsSize',{view:tr('role_'+role)}),['width','height'].map(key=>'<input type="number" min="512" max="2048" step="64" data-cs-size="'+key+'" data-target="'+role+'" value="'+settings[key]+'" aria-label="'+esc(tr(key))+'"'+(busy()?' disabled':'')+'>').join(' × '));
+    out+='<div class="cs-facts-loras"'+(settings.loras.length?'':' hidden')+'><b>'+esc(sf('factsWeights'))+'</b><div data-cs-loras="'+role+'">'+loraRows(role)+'</div></div>';
+    out+='<label class="cs-facts-added"><b>'+esc(sf('factsAdded'))+'</b><textarea rows="2" maxlength="2000" data-cs-reference-default="'+role+'" placeholder="'+esc(tr(body?'rgAddedPlaceholderBody':'rgAddedPlaceholder'))+'">'+esc(referenceDefaults[role]||'')+'</textarea></label>';
+    if(body)out+='<p class="cs-facts-note">'+esc(tr('rgAddedNudeNote'))+'</p>';
+    if(lastPrompt)out+='<details class="cs-facts-last"><summary><b>'+esc(sf('factsLast'))+'</b></summary><pre>'+esc(lastPrompt)+'</pre></details>';
+    return out;
+  }
+  function studioDock(mode,primary='',role=''){
     const draft=currentView(),step={studio:2,lineup:3,use:4}[mode];
     const modes=mode==='studio'?'<button type="button" class="sf-chip" data-cs-action="step" data-index="3">'+icon('layers')+'<span>'+esc(rr('lineup'))+'</span></button>':'<button type="button" class="sf-chip" data-cs-action="step" data-index="2">'+icon('chevron-left')+'<span>'+esc(ss('back'))+'</span></button>';
     const more='<details class="cs-more"><summary class="sf-chip">'+icon('menu')+'<span>'+esc(ss('more'))+'</span></summary><div class="cs-more-menu">'
-      +[['step',ss('firstLook'),'data-index="0"','sliders-horizontal'],['step',ss('faceCandidates'),'data-index="1"','grid-2x2'],['inspect-candidate',tr('viewSourceFace'),'data-id="'+esc(draft.canonicalId)+'"','scan'],['edit-canonical',ex('editIdentity'),'','pencil'],['original-settings',tr('originalGenerationSettings'),'','settings-2'],['model-settings',tr('modelSettings'),'','sliders-horizontal']]
-        .map(([action,label,attributes,iconName])=>'<button type="button" data-cs-action="'+action+'" '+attributes+(['edit-canonical','variant'].includes(action)&&(busy()||readOnly)||action==='edit-canonical'&&!openImageEdit?' disabled':'')+'>'+icon(iconName)+'<span>'+esc(label)+'</span></button>').join('')+'</div></details>';
+      +[['step',ss('firstLook'),'data-index="0"','sliders-horizontal'],['step',ss('faceCandidates'),'data-index="1"','grid-2x2'],['inspect-candidate',tr('viewSourceFace'),'data-id="'+esc(draft.canonicalId)+'"','scan'],['edit-canonical',ex('editIdentity'),'','pencil']]
+        .map(([action,label,attributes,iconName])=>'<button type="button" data-cs-action="'+action+'" '+attributes+(['edit-canonical','variant'].includes(action)&&(busy()||readOnly)||action==='edit-canonical'&&!openImageEdit?' disabled':'')+'>'+icon(iconName)+'<span>'+esc(label)+'</span></button>').join('')+'<div class="cs-facts">'+studioFacts(mode==='studio'?role:'')+'</div></div></details>';
     const engine='<span class="sf-chip is-strong"><i class="sf-dot" style="--sf-dot:#ffcfa8"></i>'+esc(tr('referenceEngine'))+'</span>';
     let extra='',line='',foot='';
     const name='<label class="cs-stage-name"><span class="sr-only">'+esc(tr('name'))+'</span><input data-cs-name maxlength="160" placeholder="'+esc(tr('namePlaceholder'))+'" value="'+esc(draft.name)+'"'+(busy()||readOnly?' disabled':'')+'></label>';
-    if(mode==='studio'){
+    if(mode==='studio'&&role){
+      // The dock is the composer of the view in front: its size and LoRAs as chips, the words it is made with as the line.
+      const settings=generation(role),value=settings.width+'x'+settings.height,presets=['1024x1536','1536x1024','1024x1024','768x1152','576x1024'],own=Boolean(String(current().referencePrompts?.[role]||'').trim()),canLora=editCatalog?.editing?.flux3ReferenceEdit?.loraSupport?.available===true;
+      extra=engine+'<label class="sf-chip cs-stage-model cs-dock-size"><span class="sr-only">'+esc(tr('resolution'))+'</span><select data-cs-size-preset data-target="'+role+'"'+(busy()?' disabled':'')+'>'+presets.map(size=>'<option value="'+size+'"'+(value===size?' selected':'')+'>'+size.replace('x',' × ')+'</option>').join('')+(presets.includes(value)?'':'<option value="custom" selected>'+value.replace('x',' × ')+'</option>')+'</select></label>'
+        +'<button type="button" class="sf-chip" data-cs-action="add-lora" data-target="'+role+'" aria-haspopup="dialog"'+(busy()||!canLora||!effectiveEnvironment(current())?' disabled':'')+'>LoRA <span data-cs-lora-count="'+role+'">'+settings.loras.length+'</span></button>';
+      line=name+'<label class="cs-dock-prompt"><span class="sr-only">'+esc(sf('promptLabel',{view:tr('role_'+role)}))+'</span><textarea rows="1" maxlength="8000" data-cs-reference-prompt="'+role+'" placeholder="'+esc(sf('promptLabel',{view:tr('role_'+role)}))+'"'+(busy()||readOnly?' disabled':'')+'>'+esc(characterReferencePrompt(current(),role,{added:referenceDefaults}))+'</textarea></label>';
+      foot='<span class="cs-dock-note">'+esc(sf(own?'promptOwn':'promptSuggested'))+(own?' <button type="button" data-cs-action="reset-reference-prompt" data-role="'+role+'"'+(busy()?' disabled':'')+'>'+esc(tr('resetViewPrompt'))+'</button>':'')+'</span><div class="cs-stage-batch" data-cs-batch-status>'+batchStatusView()+'</div>'+primary;
+    }else if(mode==='studio'){
       extra=engine;line=name;
       foot='<div class="cs-stage-batch" data-cs-batch-status>'+batchStatusView()+'</div>'+primary;
     }else if(mode==='lineup'){
@@ -910,7 +937,7 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},openVideo,openIn
     const finder=roomVoice.view(roomVoiceContext()),voiceLinks=finder.open?'':roomVoice.links(roomVoiceContext());
     const room=characterRoomView({id:draft.id,name:named(draft),summary:summary(),role,esc,icon,refs:draft.references,shown:look?.row||null,cutUrl,rawUrl:imageUrl,voice,note,voiceLinks,finder:finder.side,score:role==='portrait'?value:null,
       state:name=>making.has(name)?'making':draft.references[name]?.approved?'ready':draft.references[name]?'waiting':'empty'});
-    return '<div class="cs-character-workspace cs-studio-stage" data-mode="room">'+room+studioDock('studio',finder.open?finder.foot:foot||(!voice&&!needed.length?roomVoice.invite(roomVoiceContext()):''))+'</div>';
+    return '<div class="cs-character-workspace cs-studio-stage" data-mode="room">'+room+studioDock('studio',finder.open?finder.foot:foot||(!voice&&!needed.length?roomVoice.invite(roomVoiceContext()):''),role)+'</div>';
   }
   function openStudioCompare(assetId){
     const draft=currentView(),role=reviewedRole(),base=canonical(),row=triesFor(role).find(item=>item.row.assetId===assetId)?.row||draft.references[role];if(!row||!base)return;
@@ -923,7 +950,7 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},openVideo,openIn
     if(pointerActive){deferredFullPaint=true;return;}deferredFullPaint=false;deferredResultPaint=false;
     mediaPreview.close();
     const draft=home?null:current();
-    const focused=host.ownerDocument.activeElement,keys=['data-cs-field','data-value','data-cs-group','data-cs-input','data-cs-recipe','data-cs-environment','data-cs-name','data-cs-size','data-cs-size-preset','data-cs-candidate-prompt','data-cs-lora-weight','data-index','data-target','data-cs-version-role','data-cs-version-prompt'].filter(key=>focused?.hasAttribute(key)).map(key=>[key,focused.getAttribute(key)]);
+    const focused=host.ownerDocument.activeElement,keys=['data-cs-field','data-value','data-cs-group','data-cs-input','data-cs-recipe','data-cs-environment','data-cs-name','data-cs-size','data-cs-size-preset','data-cs-candidate-prompt','data-cs-lora-weight','data-index','data-target','data-cs-version-role','data-cs-version-prompt','data-cs-reference-prompt','data-cs-reference-default'].filter(key=>focused?.hasAttribute(key)).map(key=>[key,focused.getAttribute(key)]);
     const formScroll=host.querySelector('.cs-form-scroll')?.scrollTop||0,generationScroll=host.querySelector('.cs-generation-scroll')?.scrollTop||0;
     const workspaceScroll=host.querySelector('.cs-character-workspace')?.scrollTop||0,identityScroll=host.querySelector('.cs-identity-pane')?.scrollTop||0,referenceScroll=host.querySelector('.cs-reference-scroll')?.scrollTop||0,candidateScroll=host.querySelector('.cs-candidates-scroll')?.scrollTop||0;
     const profileOpen=host.querySelector('.cs-profile-settings')?.open,promptHelpOpen=host.querySelector('.cs-prompt details')?.open,originalSettingsOpen=host.querySelector('[data-cs-original-settings]')?.open,libraryOpen=host.querySelector('[data-work-picker]')?.open,modelSettingsOpen=host.querySelector('[data-cs-model-settings]')?.open;
@@ -1101,6 +1128,7 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},openVideo,openIn
     if(name==='face-prepare'){await faceSimilarity.prepare();return;}
     if(name==='stage-details'){stageMore=!stageMore;if(!stageMore&&CHARACTER_STAGE_MORE_WORDS.includes(stageWord))stageWord='';node.setAttribute('aria-pressed',String(stageMore));paintStageWords();return;}
     if(name==='stage-settings'){if(current()&&!current().canonicalId)openStageDialog();return;}
+    if((name==='original-settings'||name==='model-settings')&&host.querySelector('.cs-studio-stage .cs-more')){host.querySelector('.cs-studio-stage .cs-more').open=true;return;}
     if(name==='original-settings'){const sheet=host.querySelector('[data-cs-original-settings]');sheet?.classList.remove('cs-stage-sheet');sheet?.showModal();hydrateLoras();return;}
     if(name==='close-original-settings'){host.querySelector('[data-cs-original-settings]')?.close();return;}
     if(name==='model-settings'){host.querySelector('[data-cs-model-settings]')?.showModal();node.setAttribute('aria-expanded','true');return;}
@@ -1134,15 +1162,20 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},openVideo,openIn
     if(name==='retry-save'){await sync.retryPreservingLocal();sharedReady=true;storageError='';await refresh();return;}
     if(name==='reset-candidate-prompt'){if(busy()||current().canonicalId)return;current().candidatePrompt='';host.querySelector('[data-cs-candidate-prompt]').value=characterCandidatePrompt(current());void persist();return;}
     if(name==='close-generation'){host.querySelector('[data-cs-generation-dialog]').close();generationRole='';paintResults();return;}
+    // On the studio stage nothing opens a window: making goes straight ahead with the words in the dock, and settings are the More lines.
+    if(studioStage(current())&&ROOM_ROLES.includes(reviewRole)&&host.querySelector('.cs-studio-stage[data-mode="room"]')){
+      if(name==='reference'){const role=node.dataset.role;if(busy()||!referenceIdentityReady()||!CHARACTER_REFERENCE_ROLES.includes(role))return;return submitReference(role);}
+      if(name==='reference-settings'){const more=host.querySelector('.cs-studio-stage .cs-more');if(more)more.open=true;host.querySelector('[data-cs-reference-prompt]')?.focus();return;}
+    }
     if(name==='reference-settings'||name==='reference')return openReferenceSettings(node.dataset.role);
     if(name==='reference-generate'){const role=node.dataset.role;host.querySelector('[data-cs-generation-dialog]').close();generationRole='';return submitReference(role);}
-    if(name==='reset-reference-prompt'){const role=node.dataset.role;if(!CHARACTER_REFERENCE_ROLES.includes(role))return;current().referencePrompts[role]='';host.querySelector('[data-cs-reference-prompt="'+role+'"]').value=characterReferencePrompt(current(),role);void persist();return;}
+    if(name==='reset-reference-prompt'){const role=node.dataset.role;if(!CHARACTER_REFERENCE_ROLES.includes(role))return;current().referencePrompts[role]='';host.querySelector('[data-cs-reference-prompt="'+role+'"]').value=characterReferencePrompt(current(),role,{added:referenceDefaults});void persist();if(host.querySelector('.cs-dock-note'))paintResults();return;}
     if(name==='add-lora'){
       const target=node.dataset.target;if(busy()||target!=='candidate'&&!CHARACTER_REFERENCE_ROLES.includes(target)||target==='candidate'&&current().canonicalId)return;
       if(target!=='candidate'&&editCatalog?.editing?.flux3ReferenceEdit?.loraSupport?.available!==true)throw new Error(tr('referenceLoraUnavailable'));
       const draftId=current().id,own=loadEpoch,environmentId=effectiveEnvironment(current());
       loraTarget=target;const choices=api.allLoraChoices?await api.allLoraChoices(environmentId):api.loraChoices?await api.loraChoices(environmentId):catalog?.options?.loras||[];
-      if(!visible()||busy()||own!==loadEpoch||current()?.id!==draftId||effectiveEnvironment(current())!==environmentId||target!=='candidate'&&(!host.querySelector('[data-cs-generation-dialog]')?.open||generationRole!==target))return;
+      if(!visible()||busy()||own!==loadEpoch||current()?.id!==draftId||effectiveEnvironment(current())!==environmentId||target!=='candidate'&&reviewRole!==target&&(!host.querySelector('[data-cs-generation-dialog]')?.open||generationRole!==target))return;
       loraPicker.open({host:host.querySelector('[data-cs-lora-host]'),environmentId,model:loraModel(target),files:Array.isArray(choices)?choices:choices.items||[],focusReturn:()=>host?.querySelector('[data-cs-action="add-lora"][data-target="'+target+'"]')?.focus()});return;
     }
     if(name==='lora-advanced'){const target=node.dataset.target,row=generation(target)?.loras[Number(node.dataset.index)];if(!row||busy()||target==='candidate'&&current().canonicalId||row.strengthModel!==row.strengthClip)return;loraDetails.set(loraKey(row.name),!loraDetails.get(loraKey(row.name)));paintLoras(target);return;}
