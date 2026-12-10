@@ -41,8 +41,8 @@ export function createCurateGallery({ thumb = url => url, onWalk = () => {}, onP
     void palette(image).then(colors => {
       if (glowFor !== key || !stage) return;
       const bright = colors.filter(color => color.lum > 40), pick = bright.length ? bright : colors;
-      if (pick[0]) glowA.style.background = pick[0].css;
-      if (pick[0]) glowB.style.background = (pick[1] || pick[0]).css;
+      if (pick[0]) glowA.style.setProperty('--cg-c', pick[0].css);
+      if (pick[0]) glowB.style.setProperty('--cg-c', (pick[1] || pick[0]).css);
       if (level === 'street') return;
       [...cap.querySelectorAll('i')].forEach((dot, index) => { dot.style.background = colors[index]?.css || 'transparent'; dot.hidden = !colors[index]; });
     });
@@ -162,7 +162,7 @@ export function createCurateGallery({ thumb = url => url, onWalk = () => {}, onP
         element.style.width = hallWidth + 'px'; element.style.marginLeft = -hallWidth / 2 + 'px'; element.style.marginTop = -(gridHeight + 80) / 2 + 'px';
         element.firstChild.style.height = gridHeight + 'px';
         element.style.zIndex = String(100 - Math.round(a * 10)); element.style.opacity = String(opacity); element.style.visibility = opacity <= 0 ? 'hidden' : '';
-        element.style.filter = a > .5 ? `brightness(${Math.max(.4, 1 - a * .28)})` : '';
+        element.style.setProperty('--dim', a > .5 ? String(Math.min(.6, a * .28)) : '0');
         element.style.transform = `translate(${Math.sign(d) * (Math.min(a, 1) * w * .34 + Math.max(0, a - 1) * w * .2)}px,0) rotateY(${-clamp(d, -1.4, 1.4) * 30}deg) scale(${1 - Math.min(a, 1) * .24})`;
         element.classList.toggle('is-centre', Math.round(spos) === index); element.tabIndex = Math.round(spos) === index ? 0 : -1;
       });
@@ -179,7 +179,7 @@ export function createCurateGallery({ thumb = url => url, onWalk = () => {}, onP
       images.forEach((image, index) => {
         const element = pics.get(image.id), g = plan[index]; if (!element || !g) return;
         element.style.width = g.w + 'px'; element.style.height = g.h + 'px'; element.style.marginLeft = -g.w / 2 + 'px'; element.style.marginTop = -g.h / 2 + 'px';
-        element.style.opacity = '1'; element.style.visibility = ''; element.style.zIndex = '1'; element.style.filter = ''; element.tabIndex = 0;
+        element.style.opacity = '1'; element.style.visibility = ''; element.style.zIndex = '1'; element.style.setProperty('--dim', '0'); element.tabIndex = 0;
         element.style.transform = `translate(${g.x - w / 2}px,${g.y - h * .46 + offset}px)`;
       });
       count.textContent = images.length ? String(images.length) : '';
@@ -194,7 +194,7 @@ export function createCurateGallery({ thumb = url => url, onWalk = () => {}, onP
       const opacity = about ? (a < .5 ? 1 : 0) : Math.max(0, 1 - Math.max(0, a - 1) * .4);
       element.style.width = pw + 'px'; element.style.height = ph + 'px'; element.style.marginLeft = -pw / 2 + 'px'; element.style.marginTop = -ph / 2 + 'px';
       element.style.zIndex = String(100 - Math.round(a * 10)); element.style.opacity = String(opacity); element.style.visibility = opacity <= 0 ? 'hidden' : '';
-      element.style.filter = a > .5 ? `brightness(${Math.max(.4, 1 - a * .2)})` : ''; element.tabIndex = index === at ? 0 : -1;
+      element.style.setProperty('--dim', a > .5 ? String(Math.min(.6, a * .2)) : '0'); element.tabIndex = index === at ? 0 : -1;
       element.style.transform = `translate(${x}px,${offset}px) rotateY(${-clamp(d, -1.6, 1.6) * 22}deg) scale(${scale})`;
     });
     const image = images[at];
@@ -226,11 +226,16 @@ export function createCurateGallery({ thumb = url => url, onWalk = () => {}, onP
   function kick() {
     if (!stage || raf) return;
     const view = stage.ownerDocument.defaultView;
-    const frame = () => {
+    // The walk takes the same time whatever the screen's frame rate: on a large or slow
+    // screen fewer frames are drawn, each one covers more ground.
+    let last = 0;
+    const frame = now => {
       raf = 0; if (!stage) return;
+      const dt = last ? Math.min(100, Math.max(1, now - last)) : 16.7; last = now;
+      const k = 1 - Math.exp(-dt / 96);
       const d = target - pos, e = starget - spos; let moving = false;
-      if (Math.abs(d) > .002) { pos += d * .16; moving = true; } else pos = target;
-      if (Math.abs(e) > .002) { spos += e * .16; moving = true; } else spos = starget;
+      if (Math.abs(d) > .002) { pos += d * k; moving = true; } else pos = target;
+      if (Math.abs(e) > .002) { spos += e * k; moving = true; } else spos = starget;
       stage.classList.toggle('is-moving', moving); layout();
       if (moving) raf = view.requestAnimationFrame(frame); else sharpen();
     };

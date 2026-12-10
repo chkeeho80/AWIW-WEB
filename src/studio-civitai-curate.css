@@ -254,15 +254,16 @@
 /* Curate as a gallery walk: one stage, three distances (walk, wall, street). */
 .curate-live.cg{position:relative;flex:1 1 0;min-height:0;overflow:hidden;background:#0b0b0d;color:var(--ink);user-select:none;isolation:isolate}
 .cg .cg-stage{position:absolute;inset:0;overflow:hidden;z-index:0}
-.cg .cg-glow{position:absolute;width:70%;aspect-ratio:1;border-radius:50%;filter:blur(160px);opacity:.26;transition:background 1.4s ease;pointer-events:none;animation:cg-drift 26s ease-in-out infinite alternate}
-.cg .cg-glow-a{left:-18%;top:-55%}
-.cg .cg-glow-b{right:-20%;bottom:-60%;animation-duration:34s;animation-direction:alternate-reverse}
+@property --cg-c{syntax:'<color>';inherits:false;initial-value:transparent}
+.cg .cg-glow{position:absolute;width:110%;aspect-ratio:1;border-radius:50%;background:radial-gradient(closest-side,var(--cg-c) 0%,color-mix(in srgb,var(--cg-c) 55%,transparent) 38%,transparent 100%);opacity:.3;transition:--cg-c 1.4s ease;will-change:transform;pointer-events:none;animation:cg-drift 26s ease-in-out infinite alternate}
+.cg .cg-glow-a{left:-38%;top:-95%}
+.cg .cg-glow-b{right:-40%;bottom:-100%;animation-duration:34s;animation-direction:alternate-reverse}
 @keyframes cg-drift{from{transform:translate(0,0) scale(1)}to{transform:translate(6%,4%) scale(1.12)}}
 .cg .cg-floor{position:absolute;left:0;right:0;bottom:0;height:22%;background:linear-gradient(to bottom,transparent,rgba(0,0,0,.55));pointer-events:none}
 .cg .cg-strip,.cg .cg-street{position:absolute;inset:0;perspective:1800px;transition:opacity .55s,transform .8s cubic-bezier(.2,.8,.2,1)}
 .cg .cg-stage[data-level=street] .cg-strip{opacity:0;transform:scale(.35);pointer-events:none}
 .cg .cg-stage:not([data-level=street]) .cg-street{opacity:0;transform:scale(1.9);pointer-events:none;visibility:hidden;transition:opacity .55s,transform .8s cubic-bezier(.2,.8,.2,1),visibility 0s .6s}
-.cg .cg-stage[data-level=wall] .cg-strip{perspective:none;-webkit-mask-image:linear-gradient(to bottom,transparent 120px,#000 200px,#000 calc(100% - 150px),transparent calc(100% - 70px));mask-image:linear-gradient(to bottom,transparent 120px,#000 200px,#000 calc(100% - 150px),transparent calc(100% - 70px));overflow:hidden auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:color-mix(in srgb,var(--ink) 18%,transparent) transparent}
+.cg .cg-stage[data-level=wall] .cg-strip{perspective:none;overflow:hidden auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:color-mix(in srgb,var(--ink) 18%,transparent) transparent}
 .cg .cg-spacer{width:1px;height:0;pointer-events:none}
 .cg .cg-pic{position:absolute;left:50%;top:46%;padding:0;border:0;background:none;cursor:pointer;will-change:transform,opacity;transition:transform .7s cubic-bezier(.2,.8,.2,1),opacity .5s,filter .5s}
 .cg .cg-pic>img{display:block;width:100%;height:100%;object-fit:cover;border-radius:6px;background:#16161a;box-shadow:0 40px 90px rgba(0,0,0,.6);-webkit-user-drag:none;transition:box-shadow .4s}
@@ -489,3 +490,15 @@
 :root[data-ui=studio] .civitai-ratings-dialog footer span:empty{display:none!important}
 #main .cg .cg-tool kbd{margin-left:8px;padding:0;border:0;background:none;box-shadow:none;font:inherit;font-size:11px;color:color-mix(in srgb,var(--ink) 38%,transparent)}
 #main .cg .cg-tool.is-on kbd,#main .cg .cg-place-actions .cg-tool kbd{color:inherit;opacity:.55}
+
+/* Cheap to draw on a 4K screen: no blur filters, no per-frame filters, no mask over the scrolling wall. */
+.cg .cg-pic,.cg .cg-hall{transition:transform .7s cubic-bezier(.2,.8,.2,1),opacity .5s}
+.cg .cg-pic::after,.cg .cg-hall::after{content:'';position:absolute;inset:0;border-radius:6px;background:#0b0b0d;opacity:var(--dim,0);pointer-events:none;transition:opacity .5s}
+.cg .cg-stage.is-moving :is(.cg-pic,.cg-hall)::after{transition:none}
+.cg .cg-stage::before,.cg .cg-stage::after{content:'';position:absolute;left:0;right:0;z-index:2;pointer-events:none;opacity:0;transition:opacity .4s}
+.cg .cg-stage::before{top:0;height:210px;background:linear-gradient(to bottom,#0b0b0d 55%,transparent)}
+.cg .cg-stage::after{bottom:0;height:150px;background:linear-gradient(to top,#0b0b0d 45%,transparent)}
+.cg .cg-stage[data-level=wall]::before,.cg .cg-stage[data-level=wall]::after{opacity:1}
+:root:has(dialog[open]) .cg :is(.cg-glow,.cg-hall-grid img){animation-play-state:paused}
+.cg .cg-count{z-index:3}
+.cg .cg-stage::before{height:236px;background:linear-gradient(to bottom,#0b0b0d 72%,transparent)}
