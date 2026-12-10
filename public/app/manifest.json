@@ -1057,7 +1057,7 @@
     },
     {
       "path": "src/library-canvas.js",
-      "sha256": "93905dccf07b15aa793ee75c86393b1ef3fcd98fcc29be0870f50e5347744541"
+      "sha256": "90f482d2c0225163b3168a438b40b23c22f9e44ccce12d4116924a562ed8d6c4"
     },
     {
       "path": "src/library-dial.js",
@@ -1341,7 +1341,7 @@
     },
     {
       "path": "src/locales/library-canvas.js",
-      "sha256": "0e50ebea03b573a4062f6cc1904381c0c2f078d73fbe475879973a2c213e54c9"
+      "sha256": "4f7afe866d28c136fed95157ce04dcd2b17b08ec0293c66df311d7b3c39ca95b"
     },
     {
       "path": "src/locales/prompt-ai.js",
@@ -1880,7 +1880,7 @@
     {
       "path": "public/app/app.js",
       "size": 367786,
-      "sha256": "b574ce66230ae88cd863772d32c29803599f2ab2ad6f33569f26d3ee53cc8cda"
+      "sha256": "b9de57487dc06d4f92fc4894f3252c9cd56e02fe67abc7d8f2d37a4d09c4d716"
     },
     {
       "path": "public/app/chunks/activity-GX2QFK7Z.js",
@@ -2348,9 +2348,9 @@
       "sha256": "cd86e84b4cb9778b343c0ba12ea3d615ede6bce4fa2f0f65e0d151cefc1a5d2c"
     },
     {
-      "path": "public/app/chunks/library-canvas-D7RWV2JU.js",
-      "size": 22135,
-      "sha256": "f5830bac7caeeb6ae01f2f04d12193a01b2e6700c7b49e84209cfba9556bc748"
+      "path": "public/app/chunks/library-canvas-MHAMMAS4.js",
+      "size": 29362,
+      "sha256": "4bfa6c0cb1ef2b4ec54a0bc8bf243c474be60508d71215c3fda33aee3d151469"
     },
     {
       "path": "public/app/chunks/library-dial-2E42ZSCK.js",
@@ -2710,7 +2710,7 @@
     "/src/edit-video.js": "/public/app/chunks/edit-video-5BWMCHCS.js",
     "/src/image-edit-source-picker.js": "/public/app/chunks/image-edit-source-picker-IVBUTEYC.js",
     "/src/lazy-workspace.js": "/public/app/chunks/lazy-workspace-37RGUXPB.js",
-    "/src/library-canvas.js": "/public/app/chunks/library-canvas-D7RWV2JU.js",
+    "/src/library-canvas.js": "/public/app/chunks/library-canvas-MHAMMAS4.js",
     "/src/library-dial.js": "/public/app/chunks/library-dial-2E42ZSCK.js",
     "/src/library-disc.js": "/public/app/chunks/library-disc-HUBWGE54.js",
     "/src/library-lineup.js": "/public/app/chunks/library-lineup-WLG4TBIP.js",

@@ -1703,7 +1703,24 @@ export async function createDirectorCanvas({ onActivity = () => {}, blenderHouse
     // (What it tried and passed over has no card: shown as it is in the library, without a name.)
     if (state === 'discarded' && typeof assetsOf === 'function') { const lists = await assetsOf(board.environmentId, libraryPassed(board)).catch(() => []);
       for (const list of lists) for (const asset of list || []) if (ID.test(asset?.assetId || '')) items.push({ title: '', kind: 'take', media: '', assetId: asset.assetId }); }
-    return { id: board.id, name: board.name || '', environmentId: board.environmentId, state, items }; }
+    return { id: board.id, name: board.name || '', environmentId: board.environmentId, state, items, ...(state === 'used' ? { screening: libraryScreening(board) } : {}) }; }
+  // How a canvas's film came to be, read from its wires: the cuts the last join takes, in the order it joins them, and for every
+  // cut what is wired into it (its place, its people, its props). The library plays the film and shows, cut by cut, what made it.
+  // A joined cut (C4b, C6…) is made from what its own shots were made from.
+  function libraryScreening(board) { const nodes = new Map(board.nodes.map(node => [node.id, node])), live = node => node && board.results?.[node.id]?.earlier !== true;
+    const into = id => [...new Set((board.wires || []).filter(wire => wire.to === id).map(wire => wire.from))].map(key => nodes.get(key)).filter(live);
+    const from = (node, seen = new Set()) => { const found = [];
+      for (const one of into(node.id)) { if (seen.has(one.id)) continue; seen.add(one.id);
+        if (one.kind === 'video') { if (node.mode === 'join') found.push(...from(one, seen)); continue; }
+        if (one.kind === 'character') { const picture = (one.pictures || []).find(row => row?.view === 'portrait' && ID.test(row.assetId || '')) || (one.pictures || []).find(row => ID.test(row?.assetId || ''));
+          found.push({ role: 'person', title: (one.title || '').slice(0, 200), ...(picture ? { assetId: picture.assetId } : {}) }); continue; }
+        if (one.kind === 'image' && canvasMedia(board, one)) { const kind = libraryKind(board, one); found.push({ nodeId: one.id, role: kind === 'place' || kind === 'prop' ? kind : 'picture', title: (one.title || '').slice(0, 200) }); } }
+      return found; };
+    const videos = board.nodes.filter(node => node.kind === 'video' && live(node) && canvasMedia(board, node)), film = videos.find(node => libraryKind(board, node) === 'film');
+    const parts = film ? into(film.id).filter(node => node.kind === 'video' && canvasMedia(board, node)).map(node => node.id) : [];
+    const made = {}; for (const node of videos) { if (node === film) continue; const list = from(node).slice(0, 8); if (list.length) made[node.id] = list; }
+    const first = (parts.length ? nodes.get(parts[0]) : null) || film || videos[0];
+    return { film: film ? { nodeId: film.id, parts } : null, made, ratio: /^\d{1,2}:\d{1,2}$/.test(first?.ratio || '') ? first.ratio : '' }; }
   // What the other canvases made, found for the canvas AI by a word in a card's name, in the words it was made from or in its canvas's
   // name (an empty word lists the newest). Only things that are library items: those can be put on another canvas as they are.
   async function libraryFind({ q = '', kind = 'image', except = '' } = {}) { const needle = String(q || '').trim().toLowerCase(), rows = [];
