@@ -124,3 +124,22 @@
 .lu-empty { position:absolute; left:0; right:0; top:46%; display:flex; flex-direction:column; align-items:center; gap:calc(26px * var(--k)); z-index:20; text-align:center; }
 .lu-empty p { margin:0; font-size:calc(26px * var(--k)); font-weight:600; letter-spacing:-.03em; color:#f4efe8; }
 .library-lineup[data-state="loading"] .lu-hint, .library-lineup[data-state="empty"] .lu-hint, .library-lineup[data-state="empty"] .lu-names { opacity:0; }
+
+/* The stage: one person in the room, picked along a strip of faces. */
+.lu-fig .lu-walk { position:absolute; display:none; pointer-events:none; }
+.lu-fig.is-walking .lu-walk { display:block; pointer-events:auto; }
+.lu-fig.is-walking img { display:none; }
+.library-lineup[data-view="trash"] .lu-fig .lu-walk { filter:grayscale(.75); }
+.library-lineup[data-mode="line"][data-on="0"] .lu-lamp { opacity:.45; }
+.library-lineup .lu-lamp { transition:opacity .5s, left .8s var(--ease); }
+.library-lineup[data-mode="line"][data-on="0"] .lu-wall, .library-lineup[data-mode="line"][data-on="0"] .lu-under { opacity:0; }
+.library-lineup .lu-under { top:80.5%; }
+.library-lineup .lu-names { display:block; bottom:calc(26px * var(--k)); height:calc(104px * var(--k)); }
+.lu-chip { position:absolute; left:50%; top:0; width:calc(120px * var(--k)); margin-left:calc(-60px * var(--k)) !important; display:flex; flex-direction:column; align-items:center; gap:calc(8px * var(--k)); will-change:transform, opacity; }
+.lu-chip i { display:block; width:calc(58px * var(--k)); height:calc(58px * var(--k)); border-radius:50%; overflow:hidden; background:#1c1a17; transition:box-shadow .3s; }
+.lu-chip i img { width:100%; height:100%; object-fit:cover; object-position:50% 20%; display:block; }
+.lu-chip span { font-size:max(11px, calc(14px * var(--k))); color:var(--muted); white-space:nowrap; transition:color .25s; }
+.lu-chip:hover span { color:#fff; }
+.lu-chip.is-on span { color:var(--lime); font-weight:650; }
+.lu-chip.is-on i { box-shadow:0 0 0 calc(2px * var(--k)) rgba(216,243,106,.85), 0 0 calc(26px * var(--k)) rgba(255,200,140,.35); }
+.library-lineup[data-view="trash"] .lu-chip i img { filter:grayscale(.75); }
