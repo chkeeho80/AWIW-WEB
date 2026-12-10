@@ -37,7 +37,8 @@ export function mountVoiceSettingsDeck(setup) {
   const sep = () => Object.assign(document.createElement('span'), { className: 'sd-sep' });
   const row = document.createElement('div');
   row.className = 'sd-row sd-row-top sd-row-picks';
-  row.append(modelBox, language.element, sep(), settings);
+  const settingsSep = sep();
+  row.append(modelBox, language.element, settingsSep, settings);
   band.append(row);
 
   const foot = document.createElement('div');
@@ -83,6 +84,7 @@ export function mountVoiceSettingsDeck(setup) {
     ready.hidden = !ready.textContent || Boolean(chip?.hidden);
     const theirs = q('[data-voice-action="model-settings"]');
     settings.hidden = !theirs || Boolean(theirs.closest('[hidden]')) || doc.documentElement.dataset.uiViewport === 'wide';
+    settingsSep.hidden = settings.hidden;
     const name = theirs?.getAttribute('aria-label') || '';
     if (settings.textContent !== name) settings.textContent = name;
     pickers.sync();
