@@ -256,3 +256,15 @@
 .character-studio .cs-facts-last summary::after { content:'›'; color:#ffcfa8; }
 .character-studio .cs-facts-last pre { max-height:140px; overflow:auto; margin:4px 0 0; white-space:pre-wrap; font:inherit; font-size:12px; line-height:1.6; opacity:.8; scrollbar-width:thin; }
 .character-studio .cs-facts-loras[hidden] { display:none; }
+
+/* Before a face is chosen: the words sent to make the faces open under the sentence as plain text (no sheet, no window). */
+.character-studio .cs-stage-sent { margin-top:22px; font-size:13px; line-height:2; color:color-mix(in srgb,var(--ink) 72%,transparent); animation:cs-more-in .45s cubic-bezier(.2,.8,.2,1); }
+.character-studio .cs-stage-sent[hidden] { display:none; }
+.character-studio .cs-stage-sent p { margin:0; display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
+.character-studio .cs-stage-sent b { font-weight:650; color:var(--ink); }
+.character-studio .cs-stage-sent button { all:unset; cursor:pointer; color:#ffcfa8; }
+.character-studio .cs-stage-sent button:disabled { opacity:.4; cursor:default; }
+.character-studio .cs-stage-sent textarea { all:unset; box-sizing:border-box; display:block; width:100%; height:150px; margin:4px 0 8px; padding:12px 14px; border-radius:14px; background:color-mix(in srgb,var(--ink) 6%,transparent); color:var(--ink); font-size:13px; line-height:1.65; white-space:pre-wrap; overflow:auto; scrollbar-width:thin; }
+.character-studio .cs-stage-sent textarea:focus { background:color-mix(in srgb,var(--ink) 9%,transparent); }
+.character-studio .cs-stage-sent input[type=number] { all:unset; width:56px; text-align:center; border-radius:8px; background:color-mix(in srgb,var(--ink) 7%,transparent); color:#ffcfa8; line-height:24px; }
+.character-studio .cs-stage-sent .cs-facts-loras { margin-top:6px; }

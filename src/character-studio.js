@@ -55,7 +55,7 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},openVideo,openIn
   const jobWaiters=new Map(),appliedEditTokens=new Set();
   let viewStep=null;
   // The stage before a face is chosen: which word of the sentence is open, and the drawing on it.
-  let stageWord='',stageMore=false,stageScene=null,studioStop=()=>{};
+  let stageWord='',stageMore=false,stageSent=false,stageScene=null,studioStop=()=>{};
   // Scene outfits: what is being drawn (per character|outfit), the new outfit being written, the last refusal.
   let outfitWork={},outfitDraft={name:'',wear:''},outfitError='';
   let autoRun=null,reviewWithBody=false,lastClickX=0,usedIn={characterId:'',rows:null},angleSet={characterId:'',data:undefined,job:null},coverState={characterId:'',theme:'normal',running:false,made:0,error:''};
@@ -802,7 +802,7 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},openVideo,openIn
   function stageMode(draft){return candidateRun||draft.candidates.length&&viewedStep(currentView())!==0?'faces':'who';}
   function stageView(draft){
     const settings=draft.generation;
-    return characterStageView({draft,mode:stageMode(draft),openWord:stageWord,more:stageMore,fields:stageFields(),optionLabel,esc,icon,imageUrl,cutUrl,
+    return characterStageView({draft,mode:stageMode(draft),openWord:stageWord,more:stageMore,sent:stageSent,sizeValue:generation('candidate').width+'x'+generation('candidate').height,prompt:characterCandidatePrompt(draft),promptOwn:Boolean(String(draft.candidatePrompt||'').trim()),loraRows:draft.canonicalId?'':loraRows('candidate'),fields:stageFields(),optionLabel,esc,icon,imageUrl,cutUrl,
       recipes:CHARACTER_RECIPE_IDS.map(id=>{const row=catalog?.recipes?.find(item=>item.id===id);return {id,name:row?.name||tr('model_'+id),available:row?row.available!==false:true};}),
       faceWay,candidateRun,look:candidateLook,busy:busy(),readOnly,loading,ready:Boolean(!loading&&recipe()?.available&&effectiveEnvironment(draft)),
       size:settings.width+' × '+settings.height,loras:settings.loras.length,error:connectionError});
@@ -1127,7 +1127,7 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},openVideo,openIn
     if(name==='face-refresh'){await faceSimilarity.refresh();return;}
     if(name==='face-prepare'){await faceSimilarity.prepare();return;}
     if(name==='stage-details'){stageMore=!stageMore;if(!stageMore&&CHARACTER_STAGE_MORE_WORDS.includes(stageWord))stageWord='';node.setAttribute('aria-pressed',String(stageMore));paintStageWords();return;}
-    if(name==='stage-settings'){if(current()&&!current().canonicalId)openStageDialog();return;}
+    if(name==='stage-settings'){stageSent=!stageSent;node.setAttribute('aria-pressed',String(stageSent));const block=host.querySelector('[data-cs-sent]');if(block){block.hidden=!stageSent;if(stageSent){hydrateLoras();block.querySelector('textarea')?.focus({preventScroll:true});}}return;}
     if((name==='original-settings'||name==='model-settings')&&host.querySelector('.cs-studio-stage .cs-more')){host.querySelector('.cs-studio-stage .cs-more').open=true;return;}
     if(name==='original-settings'){const sheet=host.querySelector('[data-cs-original-settings]');sheet?.classList.remove('cs-stage-sheet');sheet?.showModal();hydrateLoras();return;}
     if(name==='close-original-settings'){host.querySelector('[data-cs-original-settings]')?.close();return;}
