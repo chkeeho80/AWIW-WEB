@@ -173,7 +173,7 @@ export function createMotionComposer({ escapeHtml, icon = () => '', toast = () =
     if (state.ref && !state.refLook && state.catalog?.ready) lookAtRef();
   }
   const workSession = createComposerWorkSession({ kind: 'motion', store: workStore, toast, getSnapshot: snapshot, applySnapshot, createSnapshot: () => ({ draft: freshDraft() }),
-    deferEmptyWork: true, hasAuthoredContent: value => Boolean(value.base || value.ref || value.jobId || value.jobIds?.length || value.draft?.prompt), isBusy: () => state.busy,
+    deferEmptyWork: true, saveSettingsOnlyDraft: false, hasLegacyWork: false, hasAuthoredContent: value => Boolean(value.base || value.ref || value.jobId || value.jobIds?.length || value.draft?.prompt), isBusy: () => state.busy,
     onLastClose: () => workSession.createWork({ snapshot: { draft: freshDraft() }, transient: true }), onChange: () => paint() });
   // Assets are chosen in the app's shared library browser, the same one the other Create screens use.
   const assetPickers = Object.fromEntries(['base', 'ref'].map(kind => [kind, createImageEditSourcePicker({ escapeHtml: esc, icon, assetsOnly: true, assetMediaType: kind === 'ref' ? 'video' : 'image',

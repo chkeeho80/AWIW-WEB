@@ -72,6 +72,8 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},openVideo,openIn
   let localBaseline=structuredClone(collection);
   const liveItems = () => collection.items.filter(item=>!characterIsDeleted(item));
   const current = () => liveItems().find(item=>item.id===collection.activeId);
+  const blankAppearance=JSON.stringify(createCharacterDraft().appearance);
+  const blankCharacter=row=>!String(row.name||'').trim()&&!row.candidates?.length&&!row.canonicalId&&!String(row.candidatePrompt||'').trim()&&JSON.stringify(row.appearance)===blankAppearance;
   const transientCapacityBlocked = () => transientIds.has(collection.activeId)&&liveItems().filter(item=>!transientIds.has(item.id)).length>=64;
   const currentView = () => characterVersionView(current(),collection.items);
   // The home screen is a view, not a mutation of the saved workspace tabs.
@@ -307,7 +309,8 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},openVideo,openIn
   function persist({immediate=false,touch=true,manual=false,touchId=collection.activeId}={}) {
     const target=liveItems().find(row=>row.id===touchId),savedAt=new Date().toISOString();
     if(target&&transientIds.has(target.id)&&transientCapacityBlocked()&&(touch||manual)){storageError=tr('limit');paintStatus();return Promise.resolve(false);}
-    if(target&&(touch||manual))transientIds.delete(target.id);
+    // A new character with nothing in it (no name, no face, the starting description, no words of its own) is not saved just because a setting was changed.
+    if(target&&(manual||touch&&!blankCharacter(target)))transientIds.delete(target.id);
     if(target&&touch){target.updatedAt=savedAt;target.saveKind='auto';delete target.savedAt;manualRequests.delete(target.id);}
     if(manual&&target)manualRequests.set(target.id,{savedAt,signature:contentSignature(target)});
     const version=++editVersion;dirty=true;clearTimeout(saveTimer);
