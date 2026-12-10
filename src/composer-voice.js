@@ -224,6 +224,7 @@ export function createVoiceComposer({escapeHtml,toast=()=>{},navigate=()=>{},mic
   }
   function modelSettingsOpen(open){
     const dialog=host?.querySelector('[data-voice-model-settings]');if(!dialog)return;
+    if(open&&host.ownerDocument.documentElement.dataset.uiViewport==='wide'&&host.querySelector('.sd-voice-model')){host.ownerDocument.dispatchEvent(new CustomEvent('awiw:voice-model-line'));return;}
     if(open&&!dialog.open)dialog.showModal();else if(!open&&dialog.open)dialog.close();
     host.querySelector('[data-voice-action=model-settings]')?.setAttribute('aria-expanded',String(Boolean(open)));
   }
