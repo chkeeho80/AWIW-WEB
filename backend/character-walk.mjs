@@ -18,36 +18,47 @@ export const characterWalkPrompt=({face=false}={})=>'The person from @image1, sa
   +'The person starts far back as a small figure in an empty, plain mid-grey seamless studio with an even grey floor and no objects, and walks straight toward the camera with a slow, confident runway stride, arms relaxed, eyes on the camera. '
   +'In the last second the person stops, feet together, arms at the sides, standing upright and facing the camera, still, the whole body from head to feet filling the height of the frame. Soft, even warm light from above and the front; the face and the whole body are clearly lit. The camera never moves. No cuts.';
 
-// Takes away what the cut-out left of the studio. The studio's colour is known (it is what the cut-out made see-through,
-// read row by row), so near the edge of the person: a pixel of that colour is background the cut-out kept (between
-// fingers, beside the hair) and becomes see-through, and a half see-through pixel gives back the part of its colour
-// that was studio, which is what showed as a light rim in the dark room. Far from the edge nothing is touched.
-export async function characterWalkClean(png,{near=14,far=34,tintNear=5,tintFar=14}={}){
-  const {data,info}=await sharp(png).ensureAlpha().raw().toBuffer({resolveWithObject:true}),W=info.width,H=info.height,size=W*H;
-  const studio=new Float32Array(H*3),seen=new Uint8Array(H);
-  for(let y=0;y<H;y++){let r=0,g=0,b=0,n=0;for(let x=0;x<W;x++){const i=(y*W+x)*4;if(data[i+3]<8){r+=data[i];g+=data[i+1];b+=data[i+2];n++;}}if(n>W*.05){studio[y*3]=r/n;studio[y*3+1]=g/n;studio[y*3+2]=b/n;seen[y]=1;}}
-  let last=-1;for(let y=0;y<H;y++)if(seen[y]){if(last<0)for(let k=0;k<y;k++)for(let c=0;c<3;c++)studio[k*3+c]=studio[y*3+c];last=y;}else if(last>=0)for(let c=0;c<3;c++)studio[y*3+c]=studio[last*3+c];
-  if(last<0)return png;
-  // Which pixels lie within reach of the see-through part: counted with a summed table of the see-through pixels.
-  const sum=new Uint32Array((W+1)*(H+1));
-  for(let y=0;y<H;y++){let row=0;for(let x=0;x<W;x++){row+=data[(y*W+x)*4+3]<128?1:0;sum[(y+1)*(W+1)+x+1]=sum[y*(W+1)+x+1]+row;}}
-  // The edge band is as wide as a hand is thick: a fortieth of the person's height. Skin in shadow can be as dark as
-  // the studio but never as colourless, so a pixel counts as studio only when brightness and tint both match.
-  let top=-1,bottom=-1;for(let y=0;y<H;y++){if(sum[(y+1)*(W+1)+W]-sum[y*(W+1)+W]<W){if(top<0)top=y;bottom=y;}}
-  const reach=Math.max(3,Math.round((bottom-top)/40));
-  const out=Buffer.from(data);
+// Takes away what the cut-out left of the studio, so nothing light is left around the person in the dark room.
+// The studio's colour is read from what the cut-out made see-through, close to each pixel (the studio is darker near
+// the body, where the shadow falls). Near the edge of the person a pixel counts as studio when it has the studio's
+// tint, which is none, and is not far from its brightness: skin in shadow can be as dark but is never colourless.
+// Then the edge is drawn in by one pixel, half see-through pixels are darkened by how see-through they are, and
+// everything see-through is made black underneath, so what the video's compression smears across the edge is dark.
+export async function characterWalkClean(png,{near=26,far=58,tintNear=6,tintFar=16}={}){
+  const {data,info}=await sharp(png).ensureAlpha().raw().toBuffer({resolveWithObject:true}),W=info.width,H=info.height,S=W+1;
+  const clear=new Uint32Array(S*(H+1)),red=new Float64Array(S*(H+1)),green=new Float64Array(S*(H+1)),blue=new Float64Array(S*(H+1));
+  let top=-1,bottom=-1;
   for(let y=0;y<H;y++){
-    const y0=Math.max(0,y-reach),y1=Math.min(H,y+reach+1),br=studio[y*3],bg=studio[y*3+1],bb=studio[y*3+2];
+    let n=0,r=0,g=0,b=0,solid=false;
     for(let x=0;x<W;x++){
-      const i=(y*W+x)*4;let a=data[i+3];if(!a)continue;
-      const x0=Math.max(0,x-reach),x1=Math.min(W,x+reach+1);
-      if(!(sum[y1*(W+1)+x1]-sum[y0*(W+1)+x1]-sum[y1*(W+1)+x0]+sum[y0*(W+1)+x0]))continue;
+      const i=(y*W+x)*4,at=(y+1)*S+x+1,up=y*S+x+1;
+      if(data[i+3]<8){n++;r+=data[i];g+=data[i+1];b+=data[i+2];}else if(data[i+3]>60)solid=true;
+      clear[at]=clear[up]+n;red[at]=red[up]+r;green[at]=green[up]+g;blue[at]=blue[up]+b;
+    }
+    if(solid){if(top<0)top=y;bottom=y;}
+  }
+  if(top<0||!clear[H*S+W])return png;
+  const box=(table,x0,y0,x1,y1)=>table[y1*S+x1]-table[y0*S+x1]-table[y1*S+x0]+table[y0*S+x0];
+  // The edge band is as wide as a hand is thick; the studio's colour is read from a window three times that.
+  const reach=Math.max(3,Math.round((bottom-top)/40)),wide=reach*3,alpha=new Uint8Array(W*H);
+  for(let y=0;y<H;y++)for(let x=0;x<W;x++){
+    const i=(y*W+x)*4;let a=data[i+3];if(a<8){alpha[y*W+x]=0;continue;}
+    const x0=Math.max(0,x-reach),x1=Math.min(W,x+reach+1),y0=Math.max(0,y-reach),y1=Math.min(H,y+reach+1);
+    if(box(clear,x0,y0,x1,y1)){
+      const X0=Math.max(0,x-wide),X1=Math.min(W,x+wide+1),Y0=Math.max(0,y-wide),Y1=Math.min(H,y+wide+1),n=box(clear,X0,Y0,X1,Y1);
+      const br=box(red,X0,Y0,X1,Y1)/n,bg=box(green,X0,Y0,X1,Y1)/n,bb=box(blue,X0,Y0,X1,Y1)/n;
       const d=Math.max(Math.abs(data[i]-br),Math.abs(data[i+1]-bg),Math.abs(data[i+2]-bb)),tint=Math.max(Math.abs((data[i]-data[i+1])-(br-bg)),Math.abs((data[i+1]-data[i+2])-(bg-bb)));
       const keep=Math.max(Math.min(1,Math.max(0,(d-near)/(far-near))),Math.min(1,Math.max(0,(tint-tintNear)/(tintFar-tintNear))));
       if(keep<1)a=Math.round(a*keep);
-      if(a<250&&a>0){const k=a/255;out[i]=Math.max(0,Math.min(255,Math.round((data[i]-(1-k)*br)/k)));out[i+1]=Math.max(0,Math.min(255,Math.round((data[i+1]-(1-k)*bg)/k)));out[i+2]=Math.max(0,Math.min(255,Math.round((data[i+2]-(1-k)*bb)/k)));}
-      out[i+3]=a;
     }
+    alpha[y*W+x]=a;
+  }
+  const out=Buffer.alloc(W*H*4);
+  for(let y=0;y<H;y++)for(let x=0;x<W;x++){
+    const p=y*W+x;let a=alpha[p];
+    if(a){if(x>0&&alpha[p-1]<a)a=alpha[p-1];if(x<W-1&&alpha[p+1]<a)a=alpha[p+1];if(y>0&&alpha[p-W]<a)a=alpha[p-W];if(y<H-1&&alpha[p+W]<a)a=alpha[p+W];}
+    if(!a)continue;
+    const i=p*4,k=a/255;out[i]=Math.round(data[i]*k);out[i+1]=Math.round(data[i+1]*k);out[i+2]=Math.round(data[i+2]*k);out[i+3]=a;
   }
   return sharp(out,{raw:{width:W,height:H,channels:4}}).png({compressionLevel:3}).toBuffer();
 }
