@@ -11,8 +11,9 @@ const sha = bytes => createHash('sha256').update(bytes).digest('hex');
 // What a walk is cut out with: BEN3 (Prama LLC, MIT), a background-removal model, and the small ComfyUI node that
 // loads it for ComfyUI's own Remove Background node. Neither ships with the app: both are fetched once, from pinned
 // revisions and checked against pinned hashes, into the ComfyUI the app uses.
-// The node's resize has a fallback for a Python without OpenCV (the app's ComfyUI has none) that hands the picture
-// over in the wrong layout and fails; `fix` puts that one call right after the file has been checked.
+// Two calls in the node are put right after the file has been checked (`fix.edits`): its resize has a fallback for a
+// Python without OpenCV (the app's ComfyUI has none) that hands the picture over in the wrong layout and fails, and
+// ComfyUI 0.48's Remove Background node hands encode_image a resolution the node did not take (BEN3 keeps its own size).
 const commit = 'ca2cffeee06141401bf860e7ca755d67dfc0b7be', revision = '7b3e49e2b12e5ea3fc18ca52a410dc9fe3e9f538';
 export const WALK_CUT_PROFILE = Object.freeze({
   folder: 'ComfyUI-BEN3', repository: 'https://github.com/smthemex/ComfyUI-BEN3', commit,
@@ -23,14 +24,18 @@ export const WALK_CUT_PROFILE = Object.freeze({
     ['ben3_model.py', 8511, '7241162765db55799dfc3a0cf6f5682769c019d3df8a6953c13eb7740fa55762'],
     ['nodes.py', 3583, '8bff10d9c7e19b5e09a6a6c6b6708d03d15366d5985c2b45dd6fe82ab7f74765'],
   ].map(([name, bytes, sha256]) => ({ name, bytes, sha256, url: `https://raw.githubusercontent.com/smthemex/ComfyUI-BEN3/${commit}/${name}` })),
-  fix: { name: 'ben3_model.py',
-    from: '            x = img_chw.permute(1, 2, 0).unsqueeze(0).float()\n            out = comfy.utils.common_upscale(x, size, size, "lanczos", "disabled")[0]\n            out = out.permute(2, 0, 1)\n',
-    to: '            # AWIW: common_upscale takes NCHW; the original handed it NHWC, which fails without OpenCV.\n            out = comfy.utils.common_upscale(img_chw.unsqueeze(0).float(), size, size, "lanczos", "disabled")[0]\n' },
+  fix: { name: 'ben3_model.py', edits: [
+    { from: '            x = img_chw.permute(1, 2, 0).unsqueeze(0).float()\n            out = comfy.utils.common_upscale(x, size, size, "lanczos", "disabled")[0]\n            out = out.permute(2, 0, 1)\n',
+      to: '            # AWIW: common_upscale takes NCHW; the original handed it NHWC, which fails without OpenCV.\n            out = comfy.utils.common_upscale(img_chw.unsqueeze(0).float(), size, size, "lanczos", "disabled")[0]\n' },
+    { from: '    def encode_image(self, image):\n',
+      to: '    def encode_image(self, image, image_size=None):  # AWIW: ComfyUI 0.48 passes the node\'s resolution; BEN3 keeps its own size.\n' },
+  ] },
   model: { name: 'ben3.pth', bytes: 464534494, sha256: '9cdac727cb8df75158fc996af8c311b5f61590e638710b6b8af3c6eee4f90e97',
     url: `https://huggingface.co/PramaLLC/BEN3/resolve/${revision}/ben3.pth`, page: 'https://huggingface.co/PramaLLC/BEN3', license: 'MIT' },
 });
-const fixed = (item, bytes) => { if (item.name !== WALK_CUT_PROFILE.fix.name) return bytes; const text = bytes.toString('utf8'), { from, to } = WALK_CUT_PROFILE.fix;
-  if (text.split(from).length !== 2) throw fail(502, 'The BEN3 node is not the pinned revision.'); return Buffer.from(text.replace(from, to), 'utf8'); };
+const fixed = (item, bytes) => { if (item.name !== WALK_CUT_PROFILE.fix.name) return bytes;
+  return Buffer.from(WALK_CUT_PROFILE.fix.edits.reduce((text, { from, to }) => {
+    if (text.split(from).length !== 2) throw fail(502, 'The BEN3 node is not the pinned revision.'); return text.replace(from, to); }, bytes.toString('utf8')), 'utf8'); };
 const hashFile = file => new Promise((resolve, reject) => { const digest = createHash('sha256'); createReadStream(file).on('data', chunk => digest.update(chunk)).on('error', reject).on('end', () => resolve(digest.digest('hex'))); });
 
 // What is on disk. A file that is there but is neither the pinned one nor the one this installer writes was put
@@ -42,10 +47,11 @@ export async function inspectWalkCut(root) {
     const bytes = await fs.readFile(path.join(folder, item.name)).catch(() => null);
     if (!bytes) { node = false; continue; }
     // (A checkout on Windows may hold the same text with CRLF line ends.) The file that gets the fix counts when it
-    // is the pinned text with the fix in it; still without the fix it is simply written again.
+    // is the pinned text with the fixes in it; with only some of them (an earlier install) it is simply written again.
     const { fix } = WALK_CUT_PROFILE, text = bytes.toString('utf8').replaceAll(String.fromCharCode(13, 10), String.fromCharCode(10)), mine = item.name === fix.name;
-    if (mine && text.includes(fix.from) && sha(Buffer.from(text, 'utf8')) === item.sha256) { node = false; continue; }
-    if (sha(Buffer.from(mine ? text.replace(fix.to, fix.from) : text, 'utf8')) !== item.sha256) { node = false; foreign ||= WALK_CUT_PROFILE.folder + '/' + item.name; }
+    const original = mine ? fix.edits.reduce((value, { from, to }) => value.replace(to, from), text) : text;
+    if (sha(Buffer.from(original, 'utf8')) !== item.sha256) { node = false; foreign ||= WALK_CUT_PROFILE.folder + '/' + item.name; }
+    else if (mine && fix.edits.some(({ to }) => !text.includes(to))) node = false;
   }
   const info = await fs.stat(target).catch(() => null);
   let model = false; if (info?.isFile()) { if (info.size === WALK_CUT_PROFILE.model.bytes) model = true; else foreign ||= 'models/background_removal/' + WALK_CUT_PROFILE.model.name; }
