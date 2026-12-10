@@ -219,7 +219,7 @@
 .library-table .lt-model-box p button:hover,.library-table .lt-kin h2 button:hover{color:#d8f36a}
 .library-table .lt-kin h2 button{margin-left:14px}
 .library-table .lt-kin h2 button:disabled{color:#6f6d66;pointer-events:none}
-.lt-kin h2 .lt-head-say{margin-left:14px;color:#8c8a82;font-size:12px}
+
 /* the small choices under a model wait in the gap below it and show when you point at it */
 .lt-model-box{position:relative}
 .lt-model-box p{position:absolute;left:0;top:100%;margin-top:-1px;white-space:nowrap;opacity:0;transform:translateY(-3px);pointer-events:none;transition:opacity .18s,transform .3s cubic-bezier(.2,.9,.2,1)}

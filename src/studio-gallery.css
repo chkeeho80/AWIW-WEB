@@ -530,11 +530,6 @@
   font-weight: 600;
 }
 
-:root[data-ui="studio"]:is([data-studio-page="gallery"],[data-studio-page="video-library"],[data-studio-page="music-library"]) body.asset-library-page .studio-gallery .gallery-local-edit {
-  color: var(--ink);
-  background: var(--library-green-chip);
-}
-
 :root[data-ui="studio"]:is([data-studio-page="gallery"],[data-studio-page="video-library"],[data-studio-page="music-library"]) body.asset-library-page .studio-gallery :is(input,select,textarea) {
   color: var(--ink);
   border-color: var(--library-field-border);
@@ -561,27 +556,6 @@
   color: var(--ink);
   font-size: 13px;
   line-height: 1.5;
-}
-
-:root[data-ui="studio"]:is([data-studio-page="gallery"],[data-studio-page="video-library"],[data-studio-page="music-library"]) body.asset-library-page .studio-gallery .gallery-confidence.exact {
-  color: var(--ink);
-  background: var(--library-green-chip);
-}
-
-:root[data-ui="studio"]:is([data-studio-page="gallery"],[data-studio-page="video-library"],[data-studio-page="music-library"]) body.asset-library-page .studio-gallery .gallery-confidence {
-  color: var(--ink);
-  background: var(--library-hover-low);
-}
-
-:root[data-ui="studio"]:is([data-studio-page="gallery"],[data-studio-page="video-library"],[data-studio-page="music-library"]) body.asset-library-page .studio-gallery .gallery-trigger-words p > span {
-  color: var(--ink);
-  background: var(--library-hover-low);
-  border-radius: 4px;
-  padding: 4px 6px;
-}
-
-:root[data-ui="studio"]:is([data-studio-page="gallery"],[data-studio-page="video-library"],[data-studio-page="music-library"]) body.asset-library-page .studio-gallery .gallery-local-models {
-  border-color: var(--library-line);
 }
 
 :root[data-ui="studio"]:is([data-studio-page="gallery"],[data-studio-page="video-library"],[data-studio-page="music-library"]) body.asset-library-page .studio-gallery .asset-detail-closed,
@@ -635,10 +609,6 @@
 :root[data-ui="studio"]:is([data-studio-page="gallery"],[data-studio-page="video-library"],[data-studio-page="music-library"]) body.asset-library-page .studio-gallery :is(.gallery-directory,.gallery-source-basket,.gallery-source-results li,.gallery-issue,.gallery-model-search-result,.gallery-comparison-viewport) {
   background: var(--library-card);
   border-color: var(--library-line);
-}
-
-:root[data-ui="studio"]:is([data-studio-page="gallery"],[data-studio-page="video-library"],[data-studio-page="music-library"]) body.asset-library-page .studio-gallery .gallery-directory-row {
-  background: var(--library-detail);
 }
 
 :root[data-ui="studio"]:is([data-studio-page="gallery"],[data-studio-page="video-library"],[data-studio-page="music-library"]) body.asset-library-page .studio-gallery .gallery-comparison-layer {
@@ -780,14 +750,6 @@
 
 /* Audio cards put listening first, with compact technical facts below. */
 
-:root[data-ui="studio"][data-studio-page="music-library"] body.asset-library-page .studio-gallery .gallery-audio-emblem {
-  width: 46px;
-  height: 46px;
-  border-radius: 9px;
-  background: var(--library-violet-chip);
-  color: var(--ink);
-}
-
 :root[data-ui="studio"][data-studio-page="music-library"] body.asset-library-page .studio-gallery .gallery-audio-title {
   font-size: 14px;
   font-weight: 600;
@@ -796,39 +758,6 @@
 
 :root[data-ui="studio"][data-studio-page="music-library"] body.asset-library-page .studio-gallery .gallery-audio-heading small {
   font-size: 11px;
-}
-
-:root[data-ui="studio"][data-studio-page="music-library"] body.asset-library-page .studio-gallery .gallery-audio-facts {
-  align-items: center;
-  gap: 8px 12px;
-  font-size: 11px;
-}
-
-:root[data-ui="studio"][data-studio-page="music-library"] body.asset-library-page .studio-gallery .gallery-audio-facts > span:first-child {
-  padding: 4px 7px;
-  border-radius: 4px;
-  background: var(--library-blue-chip);
-  color: var(--ink);
-  font-weight: 550;
-}
-
-:root[data-ui="studio"][data-studio-page="music-library"] body.asset-library-page .studio-gallery .gallery-audio-detail {
-  padding: 0;
-  gap: 18px;
-}
-
-:root[data-ui="studio"][data-studio-page="music-library"] body.asset-library-page .studio-gallery .gallery-audio-art {
-  min-height: 120px;
-  height: 120px;
-  border: 1px solid var(--library-line);
-  background: linear-gradient(135deg,var(--library-violet-chip),var(--library-card-low) 75%);
-  color: var(--ink);
-}
-
-:root[data-ui="studio"][data-studio-page="music-library"] body.asset-library-page .studio-gallery .gallery-audio-art svg {
-  width: 42px;
-  height: 42px;
-  opacity: .8;
 }
 
 :root[data-ui="studio"][data-studio-page="music-library"] body.asset-library-page .studio-gallery .asset-detail-toolbar :is([data-g-action="music"],[data-g-action="radio"]) {

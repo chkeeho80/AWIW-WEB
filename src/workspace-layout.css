@@ -37,8 +37,7 @@ body[data-workspace=composer] .cv-project-bar > [data-cv-storage] { max-width:19
 body[data-workspace=composer] .cv-timeline-workspace { max-width:none; }
 
 body[data-workspace=civitai] :is(.curate-topbar,.studio-topbar,.studio-editor-header) { gap:8px; min-height:var(--workspace-control-height); }
-body[data-workspace=civitai] .curate-topbar > .toolbar { margin:0; gap:6px; }
-body[data-workspace=civitai] .curate-topbar-location { gap:8px; }
+
 body[data-workspace=civitai] .studio-topbar { margin-bottom:6px; }
 body[data-workspace=civitai] .studio-topbar .filter-tabs button { padding-block:6px; }
 body[data-workspace=civitai] .studio-editor-header { padding-bottom:6px; }

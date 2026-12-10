@@ -12,4 +12,4 @@ html[data-ui-scale] body dialog[open] { max-height:calc(var(--awiw-viewport-heig
 .settings-ui-scale-options button { min-width:52px; height:32px; padding:0 10px; border-radius:6px; color:var(--muted); font-size:13px; }
 .settings-ui-scale-options button[aria-pressed=true] { background:var(--accent-soft); color:var(--accent-ink,var(--accent)); font-weight:600; }
 .settings-ui-scale-options button:hover { color:var(--ink); }
-.settings-ui-scale-status { margin-block:8px 0; color:var(--muted); font-size:12px; line-height:1.5; }
+

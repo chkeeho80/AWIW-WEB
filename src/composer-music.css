@@ -88,10 +88,9 @@
 .cm-ai-idea-materials dt { color:var(--muted); font-size:11px; }
 .cm-ai-idea-materials dd { margin:0; overflow-wrap:anywhere; line-height:1.6; }
 .cm-ai-warning { padding:10px; border-left:3px solid var(--accent); font-size:11px; line-height:1.6; }
-.cm-note { padding:12px 14px; border:1px solid var(--line); border-radius:8px; margin-bottom:14px; font-size:12px; line-height:1.7; }
-.cm-note p { margin:3px 0 9px; color:var(--muted); }
+
 .cm-workspace .cm-error { padding:0; border-radius:0; background:transparent; color:var(--danger,#cf6363); font-size:11px; line-height:1.6; overflow-wrap:anywhere; }
-.cm-error:empty,.cm-note:empty,[data-cm-active]:empty,[data-cm-history-error]:empty { display:none; }
+.cm-error:empty,[data-cm-active]:empty,[data-cm-history-error]:empty { display:none; }
 .cm-save { font-size:10px; color:var(--muted); }
 .cm-save[data-state=error] { color:var(--danger,#cf6363); }
 .cm-preview { display:grid; gap:10px; min-height:98px; align-content:center; }

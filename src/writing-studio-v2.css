@@ -199,75 +199,6 @@
 :root[data-ui=studio] #main .cvoice-workspace[data-writing-layout=v2] .cvoice-result details>summary {color:var(--muted);font-size:12px;cursor:pointer;}
 
 /* Prompt keeps the material catalog and exact draft/final ownership. */
-:root[data-ui=studio] #main .p-compose[data-writing-layout=v2] .p-compose-body {padding:0 0 0 24px;}
-:root[data-ui=studio] #main .p-compose[data-writing-layout=v2] .p-compose-grid {max-width:none;grid-template-columns:minmax(0,var(--p-materials-width,320px)) 14px minmax(0,1fr);}
-:root[data-ui=studio] #main .p-compose[data-writing-layout=v2] .p-compose-grid[data-materials=closed] {grid-template-columns:32px 14px minmax(0,1fr);}
-:root[data-ui=studio] #main .p-compose[data-writing-layout=v2] .materials-panel {background:transparent;border:0;border-right:1px solid var(--line);border-radius:0;box-shadow:none;}
-:root[data-ui=studio] #main .p-compose[data-writing-layout=v2] .p-material-heading {min-height:56px;padding:16px 14px 12px 0;border:0;}
-:root[data-ui=studio] #main .p-compose[data-writing-layout=v2] .p-material-heading h2 {font-size:16px;}
-:root[data-ui=studio] #main .p-compose[data-writing-layout=v2] .p-material-browser-head {padding:0 16px 16px 0;}
-:root[data-ui=studio] #main .p-compose[data-writing-layout=v2] .p-material-kinds {display:flex;flex-wrap:wrap;gap:6px;}
-:root[data-ui=studio] #main .p-compose[data-writing-layout=v2] .p-material-kinds .button {flex:0 0 auto;min-width:0;min-height:30px;padding:5px 11px;border-radius:16px;border:1px solid var(--line);font-size:12px;white-space:nowrap;}
-:root[data-ui=studio] #main .p-compose[data-writing-layout=v2] .p-material-kinds .button[aria-pressed=true] {color:var(--accent);border-color:var(--accent);background:var(--accent-soft);}
-:root[data-ui=studio] #main .p-compose[data-writing-layout=v2] .p-work-quick {display:flex;gap:4px;}
-:root[data-ui=studio] #main .p-compose[data-writing-layout=v2] .p-work-quick .composer-icon-button {width:32px;height:32px;min-width:32px;padding:0;}
-:root[data-ui=studio] #main .p-compose[data-writing-layout=v2] .p-work-quick .composer-icon-button:after {display:none;}
-:root[data-ui=studio] #main .p-compose[data-writing-layout=v2] .p-work-more {position:relative;}
-:root[data-ui=studio] #main .p-compose[data-writing-layout=v2] .p-work-more>summary {display:flex;align-items:center;gap:8px;min-height:34px;padding:6px 10px;color:var(--muted);font-size:13px;cursor:pointer;list-style:none;border:1px solid var(--line);border-radius:8px;white-space:nowrap;}
-:root[data-ui=studio] #main .p-compose[data-writing-layout=v2] .p-work-more>summary::-webkit-details-marker {display:none;}
-:root[data-ui=studio] #main .p-compose[data-writing-layout=v2] .p-work-more>div {position:absolute;right:0;top:calc(100% + 8px);z-index:90;display:flex;flex-direction:column;gap:4px;width:230px;padding:8px;border:1px solid var(--line);border-radius:10px;background:var(--surface);box-shadow:0 12px 30px #0005;}
-:root[data-ui=studio] #main .p-compose[data-writing-layout=v2] .p-work-more>div .button {justify-content:flex-start;min-height:36px;width:100%;padding:8px 10px;border:0;background:transparent;}
-:root[data-ui=studio] #main .p-compose[data-writing-layout=v2] .p-material-catalog {padding:0 16px 16px 0;}
-:root[data-ui=studio] #main .p-compose[data-writing-layout=v2] .p-material-grid {grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;}
-:root[data-ui=studio] #main .p-compose[data-writing-layout=v2] .p-material-card {background:var(--surface);border:1px solid var(--line);border-radius:9px;}
-:root[data-ui=studio] #main .p-compose[data-writing-layout=v2] .p-material-card.is-selected {border-color:var(--accent);background:var(--accent-soft);}
-:root[data-ui=studio] #main .p-compose[data-writing-layout=v2] .p-material-select :is(img,.p-material-illustration),
-:root[data-ui=studio] #main .p-compose[data-writing-layout=v2] :is(.p-material-text-example,.p-material-swatches) {height:96px;min-height:96px;max-height:96px;}
-:root[data-ui=studio] #main .p-compose[data-writing-layout=v2] .p-material-card-name {font-size:13px;}
-:root[data-ui=studio] #main .p-compose[data-writing-layout=v2] .p-editor-workarea {display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:20px;}
-:root[data-ui=studio] #main .p-compose[data-writing-layout=v2] .p-editor-writing {display:flex;flex-direction:column;gap:14px;padding:20px 10px 0;border:0;border-radius:0;background:transparent;}
-:root[data-ui=studio] #main .p-compose[data-writing-layout=v2] .p-editor-header {order:0;display:flex;flex-direction:column;align-items:stretch;padding:0;gap:20px;}
-:root[data-ui=studio] #main .p-compose[data-writing-layout=v2] .p-editor-controls {order:-1;justify-content:space-between;width:100%;}
-:root[data-ui=studio] #main .p-compose[data-writing-layout=v2] .p-editor-identity {flex:none;width:100%;}
-:root[data-ui=studio] #main .p-compose[data-writing-layout=v2] .p-editor-header .prompt-v2-title {min-height:42px;padding:0;background:transparent;border:0;border-radius:0;font-size:26px;}
-:root[data-ui=studio] #main .p-compose[data-writing-layout=v2] .p-active-pane {order:1;flex:1;min-height:300px;display:flex;flex-direction:column;}
-:root[data-ui=studio] #main .p-compose[data-writing-layout=v2] :is(.p-draft-body,.p-final-body) {display:flex;flex:1;flex-direction:column;min-height:0;}
-:root[data-ui=studio] #main .p-compose[data-writing-layout=v2] :is(.p-main-draft,.p-final-body>.prompt-field) {flex:1;min-height:220px;max-width:none;}
-:root[data-ui=studio] #main .p-compose[data-writing-layout=v2] :is(#p-positive,[data-p-final]) {flex:1;height:auto;min-height:240px;resize:vertical;padding:8px 0;border:0;background:transparent;border-radius:0;font-size:16px;line-height:1.9;box-shadow:none;}
-:root[data-ui=studio] #main .p-compose[data-writing-layout=v2] .p-draft-tools {border:0;border-top:1px solid var(--line);border-radius:0;background:transparent;}
-:root[data-ui=studio] #main .p-compose[data-writing-layout=v2] .p-draft-tools>details>summary {padding:9px 0;}
-:root[data-ui=studio] #main .p-compose[data-writing-layout=v2] .p-compose-assistance {order:2;margin-top:auto;max-height:300px;overflow:auto;}
-:root[data-ui=studio] #main .p-compose[data-writing-layout=v2] .p-compose-assistance .p-ai-idea {border:0;border-top:1px solid var(--line);border-radius:0;background:transparent;}
-:root[data-ui=studio] #main .p-compose[data-writing-layout=v2] .p-compose-assistance .p-ai-idea>summary {padding:12px 0;background:transparent;color:var(--ink);}
-:root[data-ui=studio] #main .p-compose[data-writing-layout=v2] .p-composition-materials {align-self:stretch;display:flex;flex-direction:column;min-height:0;padding:22px 20px 0;max-height:none;border:0;border-left:1px solid var(--line);border-radius:0;background:var(--surface);box-shadow:none;}
-:root[data-ui=studio] #main .p-compose[data-writing-layout=v2] .p-selected-material-chips {min-height:0;flex:0 1 auto;overflow:auto;}
-:root[data-ui=studio] #main .p-compose[data-writing-layout=v2] .p-composition-materials>.composer-execution {flex:none;height:auto;min-height:0;flex-basis:auto;display:flex;flex-direction:column;align-items:stretch;gap:10px;margin-top:auto;padding:18px 0 20px;border:0;background:transparent;}
-:root[data-ui=studio] #main .p-compose[data-writing-layout=v2] .composer-execution .composer-execution-marker {display:none;}
-:root[data-ui=studio] #main .p-compose[data-writing-layout=v2] .composer-execution .composer-execution-heading {font-size:12px;color:var(--muted);}
-:root[data-ui=studio] #main .p-compose[data-writing-layout=v2] .composer-execution-actions {width:100%;margin:0;}
-:root[data-ui=studio] #main .p-compose[data-writing-layout=v2] .p-editor-actions {display:flex;width:100%;align-items:center;gap:8px;}
-:root[data-ui=studio] #main .p-compose[data-writing-layout=v2] .p-editor-actions>.primary {flex:1;}
-:root[data-ui=studio] #main .p-compose[data-writing-layout=v2] .p-composition-heading h2 {font-size:16px;}
-:root[data-ui=studio] #main .p-compose[data-writing-layout=v2] .p-composition-count[data-active="0"] {color:var(--muted);background:transparent;border:0;padding:0;}
-:root[data-ui=studio] #main .p-compose[data-writing-layout=v2] .p-selected-material {min-height:68px;background:var(--studio-input,var(--surface));border-radius:8px;}
-:root[data-ui=studio] #main .p-compose[data-writing-layout=v2] .p-composition-material-name {font-size:13px;}
-:root[data-ui=studio] #main .p-compose[data-writing-layout=v2] .p-material-search {display:grid;gap:8px;margin-top:14px;}
-:root[data-ui=studio] #main .p-compose[data-writing-layout=v2] .p-material-search-row {display:flex;align-items:center;gap:8px;}
-
-:root[data-ui=studio] #main .p-compose[data-writing-layout=v2] .p-material-favorites {flex:0 0 36px;width:36px;height:36px;min-width:36px;padding:8px;border:1px solid var(--line);border-radius:8px;}
-:root[data-ui=studio] #main .p-compose[data-writing-layout=v2] .p-material-favorites[aria-pressed=true] {color:var(--accent);border-color:var(--accent);background:var(--accent-soft);}
-:root[data-ui=studio] #main .p-compose[data-writing-layout=v2] .p-material-favorites[aria-pressed=true] .icon {fill:currentColor;}
-:root[data-ui=studio] #main .p-compose[data-writing-layout=v2] .p-material-search select {width:100%;min-height:34px;max-width:none;font-size:13px;border-radius:8px;}
-:root[data-ui=studio] #main .p-compose[data-writing-layout=v2] .p-shuffle-once {gap:6px;min-height:32px;padding:5px 8px;font-size:12px;white-space:nowrap;border-color:transparent;background:transparent;}
-:root[data-ui=studio] #main .p-compose[data-writing-layout=v2] .p-shuffle-once .icon {width:15px;height:15px;}
-:root[data-ui=studio] #main .p-compose[data-writing-layout=v2] .p-composition-lock {width:auto;min-width:42px;font-size:12px;padding:4px 7px;border:0;background:transparent;color:var(--muted);}
-:root[data-ui=studio] #main .p-compose[data-writing-layout=v2] .p-composition-lock[aria-pressed=true] {color:var(--accent);background:var(--accent-soft);}
-:root[data-ui=studio] #main .p-compose[data-writing-layout=v2] .p-subject-options {margin:20px 0 0;border-top:1px solid var(--line);padding-top:8px;}
-:root[data-ui=studio] #main .p-compose[data-writing-layout=v2] .p-subject-options>summary {padding:10px 0;font-size:14px;}
-:root[data-ui=studio] #main .p-compose[data-writing-layout=v2] .p-subject-options>summary>span {display:none;}
-:root[data-ui=studio] #main .p-compose[data-writing-layout=v2] .p-subject-replacement {padding:10px 0;}
-:root[data-ui=studio] #main .p-compose[data-writing-layout=v2] .p-composition-ai-settings {margin-top:20px;padding-top:16px;border-top:1px solid var(--line);}
-:root[data-ui=studio] #main .p-compose[data-writing-layout=v2] .p-composition-ai-settings>.button {width:100%;justify-content:flex-start;gap:8px;}
 
 /* Logical viewport tiers also apply when the user chooses 150% UI scale. */
 :root[data-ui=studio][data-ui-viewport=compact] #main .cm-workspace[data-writing-layout=v2] .cm-scroll {overflow:auto;}
@@ -277,8 +208,7 @@
 :root[data-ui=studio][data-ui-viewport=compact] #main .cm-workspace[data-writing-layout=v2] :is(.cm-author,.cm-side,.cm-writing) {flex:none;overflow:visible;min-height:0;padding:14px;border:1px solid var(--line);border-radius:12px;}
 :root[data-ui=studio][data-ui-viewport=compact] #main .cm-workspace[data-writing-layout=v2] .cm-writing {order:-1;min-height:550px;}
 :root[data-ui=studio][data-ui-viewport=compact] #main .cm-workspace[data-writing-layout=v2] .composer-region-divider {display:none;}
-:root[data-ui=studio][data-ui-viewport=compact] #main .p-compose[data-writing-layout=v2] .p-editor-workarea {grid-template-columns:minmax(260px,1fr);gap:12px;overflow:auto;}
-:root[data-ui=studio][data-ui-viewport=compact] #main .p-compose[data-writing-layout=v2] .p-compose-grid {grid-template-columns:minmax(230px,var(--p-materials-width,260px)) 12px minmax(0,1fr);overflow:auto;}
+
 :root[data-ui=studio][data-ui-viewport=compact] #main .cvoice-workspace[data-writing-layout=v2] .cvoice-body {grid-template-columns:minmax(300px,1fr) 12px minmax(260px,var(--cvoice-setup-width,320px));}
 :root[data-ui=studio][data-ui-viewport=compact] #main .cvoice-workspace[data-writing-layout=v2] .cvoice-history-card {border:0;padding-left:0;}
 :root[data-ui=studio][data-ui-viewport=mobile] #main [data-writing-layout=v2] :is(.cm-scroll,.cvoice-scroll,.p-compose-body) {overflow:auto;padding:12px;}
@@ -298,13 +228,4 @@
 @media(max-width:600px) { :root[data-ui=studio] #main .cvoice-workspace[data-writing-layout=v2] .cvoice-runtime-details dl {grid-template-columns:minmax(0,1fr);gap:4px;} }
 
 /* Generation receipts are reusable Prompt assets, independent of open drafts. */
-:root[data-ui=studio] #main .p-generated-origin { display:grid; gap:5px; color:var(--subtle); font-size:12px; line-height:1.5; min-width:0; }
-:root[data-ui=studio] #main .p-generated-origin>span { min-width:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
-:root[data-ui=studio] #main .p-generated-card .p-saved-card-actions { flex-wrap:wrap; }
-:root[data-ui=studio] #main .p-generated-card .p-saved-card-tools { justify-content:flex-end; gap:8px; }
-:root[data-ui=studio] #main .p-generated-dialog { width:min(900px,calc(100vw - 48px)); max-height:85dvh; overflow:auto; padding:24px; }
-:root[data-ui=studio] #main .p-generated-dialog section { margin:22px 0; }
-:root[data-ui=studio] #main .p-generated-dialog section h3 { font-size:13px; color:var(--subtle); margin:0 0 10px; }
-:root[data-ui=studio] #main .p-generated-dialog pre { margin:0; white-space:pre-wrap; overflow-wrap:anywhere; font-size:13px; line-height:1.7; padding:16px; border:1px solid var(--line); border-radius:10px; background:var(--surface-2); }
-:root[data-ui=studio] #main .p-generated-output-links { display:flex; flex-wrap:wrap; gap:8px; }
-:root[data-ui=studio] #main .p-generated-output-links .button { max-width:100%; min-width:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; font-size:12px; }
+

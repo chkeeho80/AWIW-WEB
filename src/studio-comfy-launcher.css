@@ -78,11 +78,9 @@
  & [data-cl-changed]>span {position:relative;color:var(--ink)}
  & [data-cl-changed]>span::before {content:'';display:inline-block;width:5px;height:5px;margin-right:5px;border-radius:50%;background:var(--accent);vertical-align:middle}
  & [data-cl-changed]>:is(input,select,textarea) {border-color:var(--accent)}
- & .cl-option-guidance {margin:10px 0;font-size:11px;color:var(--subtle)}
- & .cl-option-guidance>summary {cursor:pointer}
- & .cl-options :is(p.small,.small) {font-size:11px;line-height:1.6;color:var(--subtle);margin:7px 0}
- & .cl-options>details:not(.cl-option-guidance),& .cl-recent-runs {margin:18px 0 0;padding:14px 0 0;border:0;border-top:1px solid var(--line-weak);font-size:12px}
- & .cl-options>details>summary {font-weight:600;cursor:pointer;color:var(--ink)}
+
+ & .cl-recent-runs {margin:18px 0 0;padding:14px 0 0;border:0;border-top:1px solid var(--line-weak);font-size:12px}
+
  & .cl-path-row {display:flex;gap:6px;align-items:end;margin:10px 0}
  & .cl-path-row>.field {flex:1;min-width:0}
  & .cl-path-row>.button {flex:none;font-size:11px;padding:5px 8px}

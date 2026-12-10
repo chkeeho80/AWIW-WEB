@@ -26,12 +26,7 @@ body.composer-page .composer-workbench-toolbar {
   border:0; border-bottom:1px solid var(--line); border-radius:0;
   background:var(--composer-region-surface); box-shadow:none;
 }
-body.composer-page:has([data-p-compose]) .p-compose-toolbar {
-  padding:6px 12px; gap:12px;
-}
-body.composer-page .p-draft-tabs .p-working-draft-close {
-  width:32px; min-width:32px; height:32px; min-height:32px; flex:0 0 32px;
-}
+
 /* Writing tools stay light; the mask lets every theme use its own accent. */
 body.composer-page :is(.p-compose-toolbar .composer-icon-button,.composer-control-bare) {
   position:relative; border:0; border-radius:0; background:transparent;
@@ -112,7 +107,7 @@ body.composer-page .composer-execution .button.composer-icon-button:is(:hover,:f
 .composer-execution-actions :is(.p-editor-actions,.cv-submit,.ie-dock-actions) {
   display:flex; align-items:center; gap:8px; padding:0; margin:0;
 }
-.composer-execution .p-save-status { margin:0; min-height:0; font-size:11px; }
+
 .composer-execution-actions > :empty { display:none; }
 
 /* Region boundaries are attached to the workspace rather than floating cards. */
@@ -164,13 +159,9 @@ body.composer-page .composer-region-rail {
 }
 body.composer-page :is(.ci-column,.ie-canvas-panel,.ie-settings)[data-collapsed=true] > .composer-region-rail { display:flex; }
 body.composer-page :is(.p-materials-slot,.cm-author,.cm-side,.cr-preparation,.cr-side) > .composer-region-rail { display:none; }
-body.composer-page .p-compose-grid[data-materials=closed] .materials-panel { display:none; }
+
 @media(min-width:1000px) {
-  body.composer-page .p-compose-grid[data-materials=closed] .p-materials-slot > .composer-region-rail,
-  body.composer-page .cm-columns[data-cm-idea-collapsed=true] > .cm-author > .composer-region-rail,
-  body.composer-page .cm-columns[data-cm-listen-collapsed=true] > .cm-side > .composer-region-rail,
-  body.composer-page .cr-columns[data-cr-idea-collapsed=true] .cr-preparation > .composer-region-rail,
-  body.composer-page .cr-columns[data-cr-listen-collapsed=true] > .cr-side > .composer-region-rail { display:flex; }
+  body.composer-page .cm-columns[data-cm-idea-collapsed=true]>.cm-author>.composer-region-rail,body.composer-page .cm-columns[data-cm-listen-collapsed=true]>.cm-side>.composer-region-rail,body.composer-page .cr-columns[data-cr-idea-collapsed=true] .cr-preparation>.composer-region-rail,body.composer-page .cr-columns[data-cr-listen-collapsed=true]>.cr-side>.composer-region-rail { display:flex; }
 }
 body.composer-page .composer-region-rail img { width:14px; height:14px; flex:0 0 14px; }
 body.composer-page .composer-region-rail span { writing-mode:vertical-rl; font-size:11px; line-height:1.4; font-weight:600; white-space:nowrap; }
@@ -203,10 +194,7 @@ body.composer-page :is(.cm-duration,.cm-writing-ai,.cr-ai,.cr-result) { border:0
   .composer-region-divider.panel-resize-gap { display:none!important; }
   body.composer-page .composer-region-rail { width:100%; height:40px; flex-direction:row; padding:0 12px; }
   body.composer-page .composer-region-rail span { writing-mode:horizontal-tb; }
-  body.composer-page:has([data-p-compose]) .p-compose-grid[data-materials=closed] .p-materials-slot {
-    height:40px; max-height:40px; opacity:1;
-  }
-  body.composer-page .p-compose-grid[data-materials=closed] .p-materials-slot > .composer-region-rail { display:flex; }
+
   body.composer-page .composer-workbench-toolbar { height:auto; flex-basis:auto; }
   body.composer-page :is(.ci-mode-bar,.cv-project-bar) { flex-wrap:wrap; }
 }

@@ -21,8 +21,7 @@
 .download-path-controls > .button { flex: 0 0 auto; min-height: 32px; padding: 6px 10px; font-size: 11px; }
 .download-path-controls > input:disabled { color: var(--muted); background: var(--surface-2, var(--background)); }
 .download-path-help { margin: 6px 0 0; font-size: 11px; color: var(--muted); line-height: 1.6; overflow-wrap: anywhere; }
-.download-intro { margin: 0 0 14px; line-height: 1.65; }
-.download-default-hint { margin: 8px 0 0; line-height: 1.65; }
+
 .download-categories { border: 0; border-radius: 0; }
 .download-categories > summary, .download-kind > summary { display: flex; align-items: center; gap: 9px; min-height: 32px; list-style: none; cursor: pointer; padding: 0; font-size: 12px; font-weight: 600; line-height: 18px; }
 .download-categories > summary::-webkit-details-marker, .download-kind > summary::-webkit-details-marker { display: none; }
@@ -55,7 +54,7 @@
 .download-registered { margin: 14px 0; }
 .download-directory-list { margin-top: 14px; }
 .download-directory-list .folder-directory-entry > .folder-directory-row { padding-left: 14px; }
-.download-directory-list .download-folder-arrow { flex: 0 0 auto; font-size: 22px; }
+
 .download-browser-footer { display: flex; align-items: center; gap: 14px; margin-top: 14px; }
 .download-current-path { flex: 1; min-width: 0; color: var(--muted); font-size: 12px; line-height: 1.6; overflow-wrap: anywhere; }
 .download-browser-footer > .button { flex: 0 0 auto; }

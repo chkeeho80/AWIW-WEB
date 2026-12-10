@@ -101,7 +101,7 @@
     },
     {
       "path": "src/asset-detail.css",
-      "sha256": "a075bbe3b2d984b32b3cf036da893d76a299e7f5aebee4eaf44f02627729e12f"
+      "sha256": "6df2f13a0fc89cc844fa8826646c616d91563ed45b2ad8494d7d8c8099bc7c43"
     },
     {
       "path": "src/asset-detail.js",
@@ -117,7 +117,7 @@
     },
     {
       "path": "src/asset-library-controls.css",
-      "sha256": "c46e72dab0d1f3ce614be0946dc5e274707279e00e13f7f16c5b6a4dad73c8fa"
+      "sha256": "b8a1e87c0d38cf551d4155b71d9ce08e92699d38069d6be4bf80a12cfae74b8f"
     },
     {
       "path": "src/asset-library-controls.js",
@@ -149,11 +149,11 @@
     },
     {
       "path": "src/assets-list-regions.css",
-      "sha256": "6e813d1b460aedfbb702e6f0ff110cdb38abc8a3f7146ea57daf9d33c74f6023"
+      "sha256": "d874d7406ca2cf038ea49fa742e03368d66cb8de81c6ac11ad0a3cfe05c80fc6"
     },
     {
       "path": "src/assets-workbench.css",
-      "sha256": "64ee4b8e7cd78dfa74daebdd294285c13451673747ec465c785ad9845c1baa46"
+      "sha256": "4d330393cf772d3ac70778d1297a7186fae44747e09cfdc66a9732683364fe2a"
     },
     {
       "path": "src/blender-actors.js",
@@ -265,7 +265,7 @@
     },
     {
       "path": "src/civitai-curate.css",
-      "sha256": "f74a4164a2d77a88689fad8b7231e4950e8d512532ad5315d25420a5d8d72085"
+      "sha256": "bf750408f2c0a780b4699fd014f279b737c895a358800e4f6461a913fcefd1c5"
     },
     {
       "path": "src/civitai-curate.js",
@@ -465,7 +465,7 @@
     },
     {
       "path": "src/components.css",
-      "sha256": "ae7d2cd76eb44bed1b21bb58b15a52d5deda669f282ab75b34b055624114626d"
+      "sha256": "c401e07b989be4122df191604de973d133618da4b04292ce20570472e6de5144"
     },
     {
       "path": "src/composer-ai-setup.js",
@@ -741,7 +741,7 @@
     },
     {
       "path": "src/composer-workbench.css",
-      "sha256": "f2afc1995955b51d7367b3cc4f4af38899cdba1885d2b71d0af6e1a93a5e099e"
+      "sha256": "bc97e344bd07ea0aeb4bf52a7627ec414358872fbb22c893ac99050cccfac4c6"
     },
     {
       "path": "src/connection-settings.js",
@@ -761,7 +761,7 @@
     },
     {
       "path": "src/create-topbar.css",
-      "sha256": "a30ee7be052568b1d917d1b96c09fd33a4dc125b7571210735d7942cde664ab8"
+      "sha256": "66ca9c10b9342dd349e9db1935285e921b89a33ce930354f6baf1648e8db4526"
     },
     {
       "path": "src/design-v2.css",
@@ -881,7 +881,7 @@
     },
     {
       "path": "src/folder-manager.css",
-      "sha256": "021622b17686d604bbe5d17b84c3a155ed5d53cd003422eb0cc4f434a7a9ede8"
+      "sha256": "1de8190df77bc4d6a520a2deb6873cac651463b8d4d57c3ce8ba2a6b3e1c2f4c"
     },
     {
       "path": "src/folder-picker.css",
@@ -913,7 +913,7 @@
     },
     {
       "path": "src/gallery.css",
-      "sha256": "926d5247d6534a9860ba1db0272ba83b87eca9c0799f5bf3aeb082228a20b152"
+      "sha256": "e7c358957f7d371d27a1b00e80bb713e3adfe7b0f76a5c7aee822ee75bf45109"
     },
     {
       "path": "src/global-task-status.css",
@@ -1069,7 +1069,7 @@
     },
     {
       "path": "src/library-dock.css",
-      "sha256": "ded51fd90d1301e08ce145c85752f3375c9c42c82bd8308458689fb78bfbca1a"
+      "sha256": "ca7da95a82adef77a280b32719cca14f15dafdc007db6e5a0fd175042821c1a7"
     },
     {
       "path": "src/library-lineup.js",
@@ -1097,7 +1097,7 @@
     },
     {
       "path": "src/library-v2.css",
-      "sha256": "362f7b73224e4db9b8da22936bc2a1846ded1ecc98d9bc6b453040324e2cfa17"
+      "sha256": "de65ec08291539067202abf50aabbdc978c2d343b28c0e62b0c1c8dc4db53a2b"
     },
     {
       "path": "src/locales/ai-influencer-chat.js",
@@ -1385,7 +1385,7 @@
     },
     {
       "path": "src/models.css",
-      "sha256": "9e5e094e13baf5b71651d59e62130ead36a3ffb8636db68c43ec7761513f877f"
+      "sha256": "e54f800b1a54d63a2da7d892a45e7f9806ef52990295c283c327f6f9c470d029"
     },
     {
       "path": "src/motion-empty-scene.js",
@@ -1641,7 +1641,7 @@
     },
     {
       "path": "src/studio-assets.css",
-      "sha256": "a5baba7702596f3d8d739294cb4fac12414a4fe99f23a86918d6b46b52b4f7bb"
+      "sha256": "bf4ddfd73eb018833b07e2fdb7f2d06fb5fc5925bb5ad1c08012302653c2a759"
     },
     {
       "path": "src/studio-civitai-curate.css",
@@ -1661,11 +1661,11 @@
     },
     {
       "path": "src/studio-components.css",
-      "sha256": "55cb23a8a8f0a1c393e89172002bf98b3b4db46ff6aed744d8a2c6fd0556f53e"
+      "sha256": "32176b2f8acbe34350ba22e09b317a3fe31a3a835ca4f147ee9a29f98d8b701e"
     },
     {
       "path": "src/studio-controls.css",
-      "sha256": "5c9ad4de08856a374f379d005a4e32ce06bd1dd8c655bf60ca0ad17ec81d017a"
+      "sha256": "979f278a867397c783c444af98ce6dcc00838b3adfea0b80c5d698915d2fdeb1"
     },
     {
       "path": "src/studio-dialogs.css",
@@ -1673,11 +1673,11 @@
     },
     {
       "path": "src/studio-frames.css",
-      "sha256": "18d48b42a668af88c1daafe761a5584bee9e16751ac4c70728b8f637fb8fa702"
+      "sha256": "e17854eee5d732540da91a3877c3de1e8be1c61d9b3546d3f39979fc64ab067d"
     },
     {
       "path": "src/studio-gallery.css",
-      "sha256": "0968158e4e081f5a351670cfd7b60cf2d727a828b23e3531a485de115d3bc422"
+      "sha256": "eb5618b6c4ac817cc18c2e5fd05e5634c87339b6a9066e23d20bc0c4e84c35ec"
     },
     {
       "path": "src/studio-header-menu.js",
@@ -1717,7 +1717,7 @@
     },
     {
       "path": "src/styles.css",
-      "sha256": "4506dcfc79deb5e3dc1909aa32cf5778c3eb16e953c674b9e12d5b11949017e3"
+      "sha256": "175ac2e37558c6280f408c1fa0e22f7f70ef679ca1c726210b851e0867208b4c"
     },
     {
       "path": "src/synavique-asset-picker.js",
@@ -1781,7 +1781,7 @@
     },
     {
       "path": "src/ui-scale.css",
-      "sha256": "b21843081e5f180ae6d2ba4b4a0b0573ae7cda43da28d38beb35227c1e5b6f93"
+      "sha256": "35116bfada2d0c4eb6e91e898cb2edebf08e9dbf1edf35cf9ecb3e940dd1732a"
     },
     {
       "path": "src/utilities.js",
@@ -1861,7 +1861,7 @@
     },
     {
       "path": "src/workspace-layout.css",
-      "sha256": "8afdd5600614922f0da7f7a53cb8d4265d73def02582abcda0bd0033f26ee043"
+      "sha256": "e74ceb9e495f712c9b56f2e7044a003cf99f8acdd8123886e82fdf680a606717"
     },
     {
       "path": "src/workspace-loading.js",
@@ -2424,8 +2424,8 @@
     },
     {
       "path": "public/app/styles-01.css",
-      "size": 114584,
-      "sha256": "437f60a1133d947de7536ac366b06adcf1517d72ce0243ac55ebb965e8a02b55"
+      "size": 77286,
+      "sha256": "a4c380a39d717677f38311c0e8cbbebc8561f01e6a71c9f57ed861fe2ee5ad23"
     },
     {
       "path": "public/app/styles-02.css",
@@ -2439,13 +2439,13 @@
     },
     {
       "path": "public/app/styles-04.css",
-      "size": 78829,
-      "sha256": "bbb37a8114fc61d251d7acbb9f343ceacdb061a8c107f5fa97a2df86eb4ea473"
+      "size": 77118,
+      "sha256": "c49167ff3229d702038d0c103969bd2eb108d470afa0541c57eefc6283e686a5"
     },
     {
       "path": "public/app/styles-05.css",
-      "size": 111393,
-      "sha256": "016405a86beb875dc3d1f4492156b7c5295d6a1fa749a14042f7d24f2132eea8"
+      "size": 109589,
+      "sha256": "b084f7f309b629785330e28c8d1b3be5cd798607cce8173ddb20ba7964197fcf"
     },
     {
       "path": "public/app/styles-06.css",
@@ -2459,8 +2459,8 @@
     },
     {
       "path": "public/app/styles-08.css",
-      "size": 112725,
-      "sha256": "0e887b2feb09e87576f29dfc15c80e970e1094a74c14a6a60c608c06d8af7e99"
+      "size": 50918,
+      "sha256": "8f659309707f0b9fceb2f47bc3ae315d0969c83508f506d49e2d27a158c35f88"
     },
     {
       "path": "public/app/styles-09.css",
@@ -2474,8 +2474,8 @@
     },
     {
       "path": "public/app/styles-11.css",
-      "size": 14850,
-      "sha256": "388d8fec6de7dc1b2cf01a3a3616e73be105cce6a52c094f7334c9b24a3cd245"
+      "size": 14045,
+      "sha256": "4f7ff5887590568804782cc2182e3e481c8210d3ec3cb1f7317293cea71a23be"
     },
     {
       "path": "public/app/styles-12.css",
@@ -2484,13 +2484,13 @@
     },
     {
       "path": "public/app/styles-13.css",
-      "size": 140581,
-      "sha256": "1be48332279eff826470086cd2252e6d930636b906831c1d1d7c0aba90d699bd"
+      "size": 140320,
+      "sha256": "666a11d045842550f89f0e5700b3a9218c998f9c80f26a8f514964b0ab4b2c2a"
     },
     {
       "path": "public/app/styles-14.css",
-      "size": 114974,
-      "sha256": "5d3d713ab82855d2c9fd2b5ca4dff2dad7f50dce570cc64e37e84475fe0496d8"
+      "size": 70340,
+      "sha256": "f95253f418c53fb797fb71769ff67ff900b03330bd97e98312aa6e4b4bd425dc"
     },
     {
       "path": "public/app/styles-15.css",

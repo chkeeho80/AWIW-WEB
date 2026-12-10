@@ -64,14 +64,8 @@ body.asset-library-page .asset-detail-grid .asset-detail-closed{display:flex;wid
 .asset-detail-visual-body>.asset-hero-media,.asset-detail-visual-body>button:first-child{display:flex;flex:1;align-items:center;justify-content:center;width:100%;min-height:180px;overflow:hidden;padding:0;background:var(--surface-3);border-radius:0}
 .asset-detail-visual-body img:not(.icon){object-fit:contain;max-width:100%;max-height:100%}
 .asset-detail-grid .asset-detail-visual-body>.model-detail-media{display:flex;flex:1 1 0;min-height:180px;align-items:center;justify-content:center;border-radius:0}
-.real-models .asset-detail-grid .model-hero-preview{height:100%;min-height:0;max-height:100%}
-.real-models .asset-detail-grid .model-hero-preview .model-detail-preview{height:100%;max-height:100%;object-fit:contain}
-.real-models .asset-detail-grid .model-detail-media>.asset-video-detail{width:100%;height:100%;min-height:0;max-height:100%;aspect-ratio:auto}
-.real-models .asset-detail-grid .model-detail-media>.detail-no-preview{min-height:180px;height:100%;max-height:100%;width:100%}
+
 .asset-detail-visual-body .model-example-section{margin-top:10px;padding-top:10px}
-.asset-detail-visual-body .gallery-audio-detail{padding:0;gap:12px}
-.asset-detail-visual-body .gallery-audio-art{border-radius:0;min-height:160px;max-height:28dvh;background:var(--surface-3)}
-.real-models .asset-detail-content .model-detail-tabs{position:static;background:transparent}
 
 .asset-detail-error{flex:none;margin:0;padding:8px 12px;border-bottom:1px solid var(--danger-border);background:var(--danger-bg);font-size:12px;max-height:12dvh;overflow:auto}
 .asset-detail-loading{display:flex;gap:8px;align-items:center;font-size:12px;color:var(--muted);padding:12px 0}

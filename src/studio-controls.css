@@ -6,27 +6,18 @@
   background:var(--studio-mode-well);
   border-radius:6px;
 }
-:root[data-ui="studio"][data-studio-page="models"] body.asset-library-page .real-models .asset-navigation-content>.segmented,
-:root[data-ui="studio"][data-studio-page="prompt-composer"] .p-compose-tabs,
-:root[data-ui="studio"] .cm-manager :is(.cm-header,.cm-source) .segmented,
-:root[data-ui="studio"][data-studio-page="comfy-nodes"] .cm-manager .segmented {
+:root[data-ui="studio"] .cm-manager :is(.cm-header,.cm-source) .segmented,:root[data-ui="studio"][data-studio-page="comfy-nodes"] .cm-manager .segmented {
   border:0;
   box-shadow:none;
   background:var(--studio-mode-well);
   border-radius:6px;
 }
-:root[data-ui="studio"] :is(.segmented,.p-compose-tabs)>.button,
-:root[data-ui="studio"][data-studio-page="models"] .real-models .asset-navigation-content>.segmented>[data-m-scope] {
+:root[data-ui="studio"] :is(.segmented,.p-compose-tabs)>.button {
   border:0;
   box-shadow:none;
   background:var(--studio-mode-rest);
 }
-:root[data-ui="studio"][data-studio-page="prompt-composer"] .p-editor-controls [data-p-ai-action="refine-setup"] {
-  border:0;
-  box-shadow:none;
-  color:var(--studio-ai-ink);
-  background:var(--studio-ai-fill);
-}
+
 :root[data-ui="studio"] :is(.segmented,.p-compose-tabs)>:is(button,.button):is([aria-pressed="true"],[aria-selected="true"],.primary) {
   color:var(--studio-selection-ink);
   background:var(--studio-selection-fill);

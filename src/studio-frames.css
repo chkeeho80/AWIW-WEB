@@ -114,12 +114,7 @@
   background:var(--studio-card);
 }
 :root[data-ui="studio"][data-studio-page="video"] #main .video-studio[data-view="assemble"] .cv-input-heading { padding-inline:0; }
-:root[data-ui="studio"][data-studio-page="prompt-composer"] #main .p-editor-header {
-  margin:0; padding:0; background:transparent; border:0; align-items:flex-start;
-}
-:root[data-ui="studio"][data-studio-page="prompt-composer"] #main .p-editor-header .prompt-v2-title {
-  font-size:18px; height:26px; min-height:26px; line-height:1.3;
-}
+
 :root[data-ui="studio"][data-studio-page="prompt-composer"] #main .p-material-heading {
   height:auto; min-height:72px; flex-basis:auto; padding:var(--studio-workarea-inset);
 }

@@ -95,7 +95,7 @@ body[data-barless=true] #main .composer-workbar > .composer-workbar-tools { orde
    whole page down below the row. */
 /* Transcribe has cards at the top centre, under the mode switch. */
 :root[data-ui=studio][data-ui-viewport] body[data-barless=true] #main .cvoice-workspace[data-writing-layout=v2]:has([data-voice-action=mode][data-value=stt][aria-selected=true]) .cvoice-editor-card { margin-top:44px; }
-body[data-barless=true] .cmo-result > .cmo-steps { margin-top:48px; }
+
 :root[data-ui=studio] body[data-barless=true] :is(.p-compose, .character-studio.creation-workbench) { box-sizing:border-box; padding-top:64px; }
 
 /* The left list under the pill is one part on every Create page: its label sits
@@ -114,7 +114,7 @@ body[data-barless=true] .cmo-result > .cmo-steps { margin-top:48px; }
 :root[data-ui=studio][data-ui-viewport=wide] body[data-barless=true] #main .cm-workspace[data-writing-layout=v2] .cm-listen-card > .cm-history-card { padding-top:0; }
 :root[data-ui=studio][data-ui-viewport=wide] body[data-barless=true] #main .cvoice-workspace[data-writing-layout=v2][data-voice-mode=tts] .cvoice-output > .cvoice-history-card.cvoice-panel { padding:72px 14px 24px 22px; }
 :root[data-ui=studio][data-ui-viewport] body[data-barless=true] #main .cmo .cmo-takeshead { margin-top:54px; }
-:root[data-ui=studio][data-ui-viewport] body[data-barless=true] #main .cmo .cmo-takes { margin-left:-4px; }
+
 /* Rows. */
 :root[data-ui=studio][data-ui-viewport] body[data-barless=true] #main :is(.cv-other, .cm-history-row.is-other, .cvoice-rail-take.is-other, .cmo-take) {
   box-sizing:border-box; min-height:54px; padding:7px 10px; gap:12px; border-radius:10px;
