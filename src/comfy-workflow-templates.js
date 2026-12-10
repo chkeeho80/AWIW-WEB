@@ -101,17 +101,48 @@ export function createComfyWorkflowTemplates({esc,toast=()=>{},onNodes=()=>{},on
     const waiting=stage==='checkingConnection',key=waiting?'connectionChecking':availability==='noEnvironment'?'connectionMissing':availability==='unsupported'?'connectionUnsupported':availability==='ready'||availability==='checking'?'connectionWaiting':'connectionOffline';
     return `<section class="comfy-template-readiness" role="status"><strong>${esc(tr(key))}</strong><p>${esc(tr(draft?'connectionMetadataHelp':'connectionHelp'))}</p>${waiting?'':`<div class="comfy-template-recovery">${button('launcher','launcher',false,true)}</div>`}</section>`;
   }
+  let step='model';
+  function syncChain(){
+    if(!dialog?.querySelector)return;
+    if(dialog.dataset)dialog.dataset.step=step;
+    if(!dialog.chainBound){dialog.chainBound=true;
+      dialog.addEventListener('click',event=>{
+        const node=event.target.closest?.('[data-template-step]');if(node){step=node.dataset.templateStep;syncChain();return;}
+        const pick=event.target.closest?.('[data-template-recipe-pick]'),select=dialog.querySelector('[data-template-recipe]');if(pick&&select&&!pick.disabled){select.value=pick.dataset.templateRecipePick;select.dispatchEvent(new Event('change',{bubbles:true}));return;}
+        const choice=event.target.closest?.('[data-template-choice]');if(choice&&!choice.disabled){const target=choice.closest('[data-template-proxy]')?.previousElementSibling;if(target?.tagName==='SELECT'){target.value=choice.dataset.templateChoice;target.dispatchEvent(new Event('change',{bubbles:true}));queueMicrotask(syncChain);}return;}
+        const shape=event.target.closest?.('[data-template-shape]'),sizes=dialog.querySelector('[data-template-resolution]');if(shape&&sizes&&!shape.disabled){sizes.value=shape.dataset.templateShape;sizes.dispatchEvent(new Event('change',{bubbles:true}));}
+      });
+      for(const type of ['input','change'])dialog.addEventListener(type,()=>queueMicrotask(syncChain));
+    }
+    const q=selector=>dialog.querySelector(selector),set=(key,value,note='')=>{const node=q(`[data-template-step="${key}"]`);if(!node)return;node.setAttribute('aria-pressed',String(step===key));node.querySelector('[data-chain-value]').textContent=value;node.querySelector('[data-chain-note]').textContent=note;};
+    if(!q('[data-template-chain]'))return;
+    const recipe=selected(),w=q('[data-template-width]')?.value,h=q('[data-template-height]')?.value,text=(q('[data-template-prompt]')?.value||'').trim(),format=q('[data-template-output="format"]'),sizes=q('[data-template-resolution]');
+    set('model',recipe?.name||tr('chooseRecipe'),recipe?tr(recipe.available?'chainReady':'chainMissing'):'');
+    set('size',w&&h?`${w} × ${h}`:'—',(sizes?.selectedOptions?.[0]?.textContent||'').split(' · ')[0]);
+    set('prompt',text?text.slice(0,16)+(text.length>16?'…':''):tr('chainEmpty'),text?'':tr('chainLater'));
+    set('sampler',generationSummary(),'');
+    set('save',format?.selectedOptions?.[0]?.textContent||'—',q('[data-template-output="embedWorkflow"]')?.checked?tr('embedWorkflow'):'');
+    const shapes=q('[data-template-shapes]');
+    if(shapes&&sizes){const html=[...sizes.options].map(option=>{const size=option.textContent.match(/(\d+)\s*×\s*(\d+)/);return size?`<button type="button" data-template-shape="${esc(option.value)}" aria-pressed="${option.selected}" ${sizes.disabled?'disabled':''}><i style="width:${Math.round(size[1]/11)}px;height:${Math.round(size[2]/11)}px"></i><span>${size[1]} × ${size[2]}</span><small>${esc(option.textContent.split(' · ')[0])}</small></button>`:'';}).join('');if(shapes.innerHTML!==html)shapes.innerHTML=html;}
+    for(const select of dialog.querySelectorAll('select:not([data-template-recipe]):not([data-template-resolution])')){
+      select.classList?.add('cwt-native');let proxy=select.nextElementSibling;if(!proxy?.matches?.('[data-template-proxy]')){proxy=document.createElement('div');proxy.setAttribute('data-template-proxy','');select.after(proxy);}
+      const options=[...select.options].filter(option=>option.value!==''),long=options.length>12,buttons=options.map(option=>`<button type="button" data-template-choice="${esc(option.value)}" aria-pressed="${option.selected}" ${select.disabled?'disabled':''}>${esc(option.textContent)}</button>`).join('');
+      const html=long?`<details class="cwt-drop"><summary>${esc(select.selectedOptions?.[0]?.textContent||'—')}</summary><div class="cwt-drop-list">${buttons}</div></details>`:`<div class="cwt-chips">${buttons}</div>`;
+      if(proxy.dataset.html!==html){proxy.dataset.html=html;proxy.innerHTML=html;}
+    }
+    if(step==='sampler'){const details=q('[data-template-settings]');if(details&&!details.open)details.open=true;}
+  }
   function paint(){
     if(!dialog)return;
     advancedOpen=dialog.querySelector('[data-template-advanced]')?.open??advancedOpen;settingsOpen=dialog.querySelector('[data-template-settings]')?.open??settingsOpen;sourceNoticesOpen=dialog.querySelector('[data-template-source-notices]')?.open??sourceNoticesOpen;
     const recipe=selected(),busy=isBusy(),connectionState=['connection','checkingConnection'].includes(stage);
     dialog.innerHTML=`<header><div><h2 id="comfy-template-title">${esc(tr(draft?'metadataTitle':'title'))}</h2><p>${esc(tr('intro'))}</p></div>${button('close','close',busy)}</header><div class="comfy-template-body">${notices()}${connectionView()}${error?`<p class="comfy-template-error" role="alert">${esc(error)}</p>${draft?`<div class="comfy-template-recovery">${button('nodes','nodes')}${button('launcher','launcher')}</div>`:''}`:''}${stage==='checking'?`<p role="status">${esc(tr('checking'))}</p>`:''}
-      ${discovery?`<label class="field"><span>${esc(tr('recipe'))}</span><select data-template-recipe ${busy?'disabled':''}>${draft?`<option value="">${esc(tr('chooseRecipe'))}</option>`:''}${discovery.recipes.map(item=>`<option value="${esc(item.id)}" ${item.id===recipeId?'selected':''}>${esc(item.name)}</option>`).join('')}</select></label>
+      ${discovery?`<div class="cwt-chain" data-template-chain>${['model','size','prompt','sampler','save'].map(key=>`<button type="button" class="cwt-node" data-template-step="${key}" aria-pressed="${step===key}"><small>${esc(tr('chain_'+key))}</small><b data-chain-value></b><em data-chain-note></em></button>`).join('')}</div><section class="cwt-step" data-step="model"><div class="cwt-chips" data-template-recipes>${discovery.recipes.map(item=>`<button type="button" data-template-recipe-pick="${esc(item.id)}" aria-pressed="${item.id===recipeId}" ${busy?'disabled':''}><i data-ok="${item.available!==false}"></i>${esc(item.name)}</button>`).join('')}</div><label class="field cwt-recipe-select"><span>${esc(tr('recipe'))}</span><select data-template-recipe ${busy?'disabled':''}>${draft?`<option value="">${esc(tr('chooseRecipe'))}</option>`:''}${discovery.recipes.map(item=>`<option value="${esc(item.id)}" ${item.id===recipeId?'selected':''}>${esc(item.name)}</option>`).join('')}</select></label>
       ${recipe?`<div class="comfy-template-summary"><span class="comfy-template-state" data-template-model-state></span><span data-template-generation-summary>${esc(generationSummary())}</span></div>${recipe.available?'':`<p class="comfy-template-error">${esc(tr(recipe.reasonCode||'missingHelp'))}</p><div class="comfy-template-recovery">${recipe.reasonCode==='unsupported_runtime'?button('updates','openUpdates',busy):['missing_files','catalog_unavailable'].includes(recipe.reasonCode)?button('models','prepareModels',busy):''}</div>`}${models(recipe,busy)}`:''}
-      <div class="comfy-template-inputs">${resolutionFields(busy)}
-      <div class="comfy-template-prompts"><label class="field"><span>${esc(tr('prompt'))}</span><textarea data-template-prompt rows="3" maxlength="262144" placeholder="${esc(tr('promptHint'))}" ${busy?'disabled':''}>${esc(prompt)}</textarea></label>${extended()||draft?`<label class="field"><span>${esc(tr('negativePrompt'))}</span><textarea data-template-negative rows="3" maxlength="262144" ${busy?'disabled':''}>${esc(negativePrompt)}</textarea>${recipe?.supportsNegativePrompt===false?`<small data-template-negative-help></small>`:''}</label>`:''}</div>
-      ${samplerFields(busy)}${loraFields(busy)}${outputFields(busy)}${advancedFields(busy)}</div><p class="comfy-template-help">${esc(tr('outputHelp'))}</p>`:''}${busy?`<p role="status">${esc(tr(stage==='preparing'?'connectionChecking':'opening'))}</p>`:''}</div><footer>${button('refresh',connectionState?'connectionRetry':'refresh',busy||stage==='checking'||stage==='checkingConnection')}${connectionState?'':button('create','create',!valid(),true)}</footer>`;
-    updateState();
+      </section><div class="comfy-template-inputs"><section class="cwt-step" data-step="size"><div class="cwt-shapes" data-template-shapes></div>${resolutionFields(busy)}</section>
+      <div class="comfy-template-prompts cwt-step" data-step="prompt"><label class="field"><span>${esc(tr('prompt'))}</span><textarea data-template-prompt rows="3" maxlength="262144" placeholder="${esc(tr('promptHint'))}" ${busy?'disabled':''}>${esc(prompt)}</textarea></label>${extended()||draft?`<label class="field"><span>${esc(tr('negativePrompt'))}</span><textarea data-template-negative rows="3" maxlength="262144" ${busy?'disabled':''}>${esc(negativePrompt)}</textarea>${recipe?.supportsNegativePrompt===false?`<small data-template-negative-help></small>`:''}</label>`:''}</div>
+      <section class="cwt-step" data-step="sampler">${samplerFields(busy)}${loraFields(busy)}${advancedFields(busy)}</section><section class="cwt-step" data-step="save">${outputFields(busy)}</section></div><p class="comfy-template-help">${esc(tr('outputHelp'))}</p>`:''}${busy?`<p role="status">${esc(tr(stage==='preparing'?'connectionChecking':'opening'))}</p>`:''}</div><footer>${button('refresh',connectionState?'connectionRetry':'refresh',busy||stage==='checking'||stage==='checkingConnection')}${connectionState?'':button('create','create',!valid(),true)}</footer>`;
+    updateState();syncChain();
   }
   function show(){
     if(dialog){dialog.focus?.();return;}if(!host?.isConnected)return;

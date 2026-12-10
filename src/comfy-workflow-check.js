@@ -26,7 +26,9 @@ export function createComfyWorkflowCheck({ api, esc, toast = () => {}, onResult 
   }
   function renderResult(report) {
     const errors = report.errors || [], warnings = report.warnings || [];
-    node('result').innerHTML = `<h3 data-state="${report.valid ? 'valid' : 'invalid'}">${esc(tr(report.valid ? 'valid' : 'invalid'))}</h3><p>${esc(tr('summary', { nodes: report.nodeCount, errors: errors.length, warnings: warnings.length }))}</p>${errors.length ? diagnostics(errors) : ''}${warnings.length ? `<details><summary>${esc(tr('warnings', { count: warnings.length }))}</summary>${diagnostics(warnings)}</details>` : ''}${report.truncated ? `<p>${esc(tr('truncated'))}</p>` : ''}<p class="comfy-workflow-check-help">${esc(tr('scope'))}</p>`;
+    const bad = new Set(errors.map(item => item.nodeId).filter(id => id !== undefined)), total = Math.max(Number(report.nodeCount) || 0, bad.size), shown = Math.min(total, 48), good = Math.max(0, shown - bad.size);
+    const wire = total ? `<div class="cwc-wire" data-state="${report.valid ? 'valid' : 'invalid'}" aria-hidden="true">${Array.from({ length: good }, (_, index) => `<i style="--i:${index}"></i>`).join('')}${[...bad].slice(0, 12).map((id, index) => `<i data-bad style="--i:${good + index}"><b>${esc(id)}</b></i>`).join('')}${total > shown ? `<em>+${total - shown}</em>` : ''}</div>` : '';
+    node('result').innerHTML = `${wire}<h3 data-state="${report.valid ? 'valid' : 'invalid'}">${esc(tr(report.valid ? 'valid' : 'invalid'))}</h3><p>${esc(tr('summary', { nodes: report.nodeCount, errors: errors.length, warnings: warnings.length }))}</p>${errors.length ? diagnostics(errors) : ''}${warnings.length ? `<details><summary>${esc(tr('warnings', { count: warnings.length }))}</summary>${diagnostics(warnings)}</details>` : ''}${report.truncated ? `<p>${esc(tr('truncated'))}</p>` : ''}<p class="comfy-workflow-check-help">${esc(tr('scope'))}</p>`;
   }
   async function run() {
     if (!dialog || busy || !node('json')?.value.trim()) return;

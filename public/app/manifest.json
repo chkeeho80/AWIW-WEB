@@ -433,7 +433,7 @@
     },
     {
       "path": "src/comfy-workflow-check.js",
-      "sha256": "f1bbf407430d5d5dcd8cb2a849c45c89355e134a88d70badf1fd64b6888e6265"
+      "sha256": "9d7b70316db7aece20738d464a4b203e971b2b43f88a91a00a64352bd7644be6"
     },
     {
       "path": "src/comfy-workflow-import.js",
@@ -445,11 +445,11 @@
     },
     {
       "path": "src/comfy-workflow-templates.js",
-      "sha256": "c9c70df4340029825b9a36f025077d2d867969a3830e5c6f69e79b92630a9b99"
+      "sha256": "9e2d087f2e80b63d3e45fde2ca8278504213421a633f0d606809cb50133cf8bf"
     },
     {
       "path": "src/comfy-workspace.js",
-      "sha256": "837161dd0b3ce89d37605faafa707a300cbf8863e6c14344e0ca1cd38c1047b2"
+      "sha256": "3e5d784c2b32befc0007d88f3a7ae25a8b66b6475d7e7a32c55bca406f97f127"
     },
     {
       "path": "src/comfy.js",
@@ -1169,11 +1169,11 @@
     },
     {
       "path": "src/locales/comfy-workflow-templates.js",
-      "sha256": "43bd8196545cdddf44107601d3ed142648d2177370b9d6ec548fef9d54c6e073"
+      "sha256": "a1b22de564bd46bf8d2d046acfbf3d51754193f7c5e1ee7de68feae91494527e"
     },
     {
       "path": "src/locales/comfy-workspace.js",
-      "sha256": "1299c5c33ad907af8bdfb46f201c230b56914dd4eb16dd1a3228175ae6827a99"
+      "sha256": "e49ede66630284eb70b0e251009e22bd8312c6f5ea4c5054d6b7cb222e8bbc11"
     },
     {
       "path": "src/locales/comfy.js",
@@ -1880,7 +1880,7 @@
     {
       "path": "public/app/app.js",
       "size": 368959,
-      "sha256": "72617998ed6ddca7c68741a7497f4e5853a8ef9fad59e5f44074693dea42bfcf"
+      "sha256": "39376348a0dddbe44790e2a6db313038e5a19b803627e5c2f2de12293ca97767"
     },
     {
       "path": "public/app/chunks/activity-GX2QFK7Z.js",
@@ -2253,14 +2253,14 @@
       "sha256": "5012255e84f53329f805578034ec4ef4ef3cd00fa47a335ea648adc3a3522a36"
     },
     {
+      "path": "public/app/chunks/comfy-G5SSBKXB.js",
+      "size": 530991,
+      "sha256": "c1c9632773a428259514666ad42ac3dc3cb7f505ea8766dea89c2362af213fbd"
+    },
+    {
       "path": "public/app/chunks/comfy-node-guide-QBQ72G6X.js",
       "size": 71442,
       "sha256": "53388d7127aa7e4e71c4fcb2ce9440ec6bf836d26e390084755e7a2fe04eea98"
-    },
-    {
-      "path": "public/app/chunks/comfy-XWTYVJ46.js",
-      "size": 525362,
-      "sha256": "8eaca8434b49b8f2d43effee320334c8c8db1be928cf60d5cea0ed67c3082e4b"
     },
     {
       "path": "public/app/chunks/composer-ai-setup-O622BVUG.js",
@@ -2695,7 +2695,7 @@
     "/src/character-studio.js": "/public/app/chunks/character-studio-MUIWYZRV.js",
     "/src/civitai-studio.js": "/public/app/chunks/civitai-studio-242N5C6S.js",
     "/src/comfy-node-guide.js": "/public/app/chunks/comfy-node-guide-QBQ72G6X.js",
-    "/src/comfy.js": "/public/app/chunks/comfy-XWTYVJ46.js",
+    "/src/comfy.js": "/public/app/chunks/comfy-G5SSBKXB.js",
     "/src/composer-ai-setup.js": "/public/app/chunks/composer-ai-setup-O622BVUG.js",
     "/src/composer-film.js": "/public/app/chunks/composer-film-6BOJA422.js",
     "/src/composer-image.js": "/public/app/chunks/composer-image-D3UEBTG3.js",
