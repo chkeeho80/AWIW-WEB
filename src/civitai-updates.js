@@ -1,18 +1,14 @@
 import { UPDATE_NEW_WINDOW } from './civitai-update-labels.js';
 import { createCivitaiUpdatesViews } from './civitai-updates-view.js';
-import { createWorkbenchRegionPanel } from './workbench-region-panel.js';
 import { logicalRect } from './ui-geometry.js';
 import { getLocale } from './i18n.js';
 
 const escape=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-export function createCivitaiUpdates({escapeHtml=escape,now=Date.now,scheduleTask=setTimeout,cancelTask=clearTimeout}={}) {
-  const state={source:'all',query:'',type:'',tag:'',scope:'all',catalog:{items:[],sources:[],counts:{},facets:{tags:[],types:[]}},selected:'',detail:null,error:'',detailError:'',loading:true,refreshing:false,reading:false,focused:false,sourcesOpen:false};
+export function createCivitaiUpdates({escapeHtml=escape,now=Date.now,scheduleTask=setTimeout,cancelTask=clearTimeout,openContentRatings=()=>{}}={}) {
+  const state={source:'all',query:'',type:'',tag:'',scope:'all',catalog:{items:[],sources:[],counts:{},facets:{tags:[],types:[]}},selected:'',detail:null,error:'',detailError:'',loading:true,refreshing:false,reading:false,topicsOpen:false,ratings:null};
   const detailCache=new Map(),parts=new Map();
-  let root,events,requests,catalogRequest,detailRequest,generation=0,poll,searchTimer,detailSequence=0,catalogSequence=0,pollFailures=0,ratingKey='',freshnessTimer,headerActions,articleHeadings=[];
+  let root,events,requests,catalogRequest,detailRequest,generation=0,poll,searchTimer,detailSequence=0,catalogSequence=0,pollFailures=0,ratingKey='',freshnessTimer,articleHeadings=[],visitedBefore=null;
   const identity=item=>item.source+':'+item.id;
-  const regionOptions={prefix:'civitai',storagePrefix:'awiw.civitai-region'};
-  const sourcesPanel=createWorkbenchRegionPanel({...regionOptions,key:'updates-sources',label:()=>getLocale()==='ko'?'출처':'Sources',defaultWidth:250,min:184,max:360,maxRatio:.4,breakpoint:1101,collapsible:false});
-  const listPanel=createWorkbenchRegionPanel({...regionOptions,key:'updates-list',label:()=>getLocale()==='ko'?'업데이트':'Updates',defaultWidth:500,min:260,max:620,maxRatio:.6,collapsible:false});
   async function api(route='',body,{controller=new AbortController()}={}) {
     const parent=requests?.signal,abort=()=>controller.abort(parent.reason);
     if(parent?.aborted)abort();else parent?.addEventListener('abort',abort,{once:true});
@@ -21,7 +17,8 @@ export function createCivitaiUpdates({escapeHtml=escape,now=Date.now,scheduleTas
       const data=await response.json();if(!response.ok)throw new Error(data.error?.message||data.message||response.statusText);return data;
     } finally {parent?.removeEventListener('abort',abort);}
   }
-  const {render,views,layoutClass,visibleItems}=createCivitaiUpdatesViews({state,escapeHtml,now,sourcesPanel,listPanel,hasHeader:()=>Boolean(headerActions)});
+  // "New" means posted since the last visit on an earlier day (the last 7 days on a first visit).
+  const {render,views,visibleItems,ratingsText}=createCivitaiUpdatesViews({state,escapeHtml,now,since:()=>visitedBefore||0});
   function updateOutlineActive(){
     const reader=root?.querySelector('[data-cu-scroll="reader"]');if(!reader||!articleHeadings.length)return;
     const top=logicalRect(reader).top+48;let selected=0;
@@ -33,7 +30,6 @@ export function createCivitaiUpdates({escapeHtml=escape,now=Date.now,scheduleTas
     const outline=root.querySelector('.cu-reader-outline'),target=outline?.querySelector('[data-cu-toc]');
     articleHeadings=[...(root.querySelectorAll?.('.cu-prose :is(h1,h2,h3,h4)')||[])].filter(heading=>heading.textContent.trim()).slice(0,64);
     if(!outline||!target)return;outline.hidden=!articleHeadings.length;
-    root.querySelector('.cu-reader-layout')?.classList.toggle('has-outline',Boolean(articleHeadings.length));
     const signature=JSON.stringify(articleHeadings.map(heading=>[heading.tagName,heading.textContent.trim()]));
     if(target.dataset.signature!==signature){
       const children=articleHeadings.map((heading,index)=>{const button=root.ownerDocument.createElement('button');button.type='button';button.dataset.cuAction='section';button.dataset.value=String(index);button.dataset.level=heading.tagName.slice(1);button.textContent=heading.textContent.trim();return button;});
@@ -46,47 +42,26 @@ export function createCivitaiUpdates({escapeHtml=escape,now=Date.now,scheduleTas
     const top=Math.max(0,reader.scrollTop+logicalRect(heading).top-logicalRect(reader).top-16);
     if(reader.scrollTo)reader.scrollTo({top,behavior:'smooth'});else reader.scrollTop=top;
   }
-  function restoreLayoutFocus(){
-    const focused=Boolean(state.focused&&state.selected);
-    root.querySelector('.cu-workspace')?.classList.toggle('reading-focus',focused);
-    for(const key of ['updates-sources','updates-list']){const panel=root.querySelector(`[data-civitai-region-key="${key}"]`);if(panel)panel.hidden=focused;}
-    // A full-width timeline is not a resized side pane. Disable its splitter
-    // until the article is open so the measured full width cannot replace it.
-    const rail=root.querySelector('[data-civitai-region-key="updates-list"] .civitai-region-rail');
-    if(rail)rail.hidden=!state.selected;
-  }
-  function repaint({resetList=false,resetReader=false,preserveReader=false}={}) {
+  function repaint({resetList=false,resetReader=false}={}) {
     if(!root?.isConnected)return;
-    if(!state.selected&&listPanel.isCollapsed())listPanel.setCollapsed(false);
-    const active=globalThis.document?.activeElement;
-    const field=active&&root.contains?.(active)&&active.matches?.('.cu-filters input')?{value:active.value,start:active.selectionStart,end:active.selectionEnd}:null;
-    const focusedHeader=active&&root.contains(active)&&active.matches?.('.panel-header-toggle')?active.closest('[data-civitai-region-key]')?.dataset.civitaiRegionKey:null;
-    const view=views(),layout=root.querySelector('.cu-layout');
-    if(!layout){root.innerHTML=render();parts.clear();restoreLayoutFocus();sourcesPanel.restore(root);listPanel.restore(root);syncOutline();return;}
-    layout.className=layoutClass();
-    restoreLayoutFocus();
-    for(const [name,html] of Object.entries(view)) {
-      const element=name==='heading'&&headerActions?headerActions:root.querySelector(`[data-cu-part="${name}"]`);if(!element)continue;
-      if(name==='reader')element.hidden=!state.selected;
-      if(name==='reader'&&preserveReader&&parts.has(name)){
-        const focus=element.querySelector('[data-cu-action="focus"]');
-        if(focus){focus.textContent=getLocale()==='ko'?(state.focused?'타임라인 표시':'읽기에 집중'):(state.focused?'Show timeline':'Focus reading');focus.setAttribute('aria-pressed',String(state.focused));}
-        parts.set(name,html);continue;
-      }
-      const scrollName=name==='list'?'list':name==='reader'?'reader':null,scroll=scrollName?element.querySelector(`[data-cu-scroll="${scrollName}"]`):null;
-      const position=scroll?.scrollTop||0;
-      if(parts.get(name)!==html){
-        element.innerHTML=html;
-        parts.set(name,html);const next=scrollName?element.querySelector(`[data-cu-scroll="${scrollName}"]`):null;if(next)next.scrollTop=position;
-      }
-      if((name==='list'&&resetList)||(name==='reader'&&resetReader)){const next=element.querySelector(`[data-cu-scroll="${scrollName}"]`);if(next)next.scrollTop=0;}
+    let host=root.querySelector('.un');
+    if(!host){root.innerHTML=render();parts.clear();host=root.querySelector('.un');for(const [name,html] of Object.entries(views()))parts.set(name,html);}
+    else for(const [name,html] of Object.entries(views())) {
+      const element=root.querySelector(`[data-un="${name}"]`);if(!element||parts.get(name)===html)continue;
+      const position=name==='reader'?element.querySelector('[data-cu-scroll="reader"]')?.scrollTop||0:0;
+      element.innerHTML=html;parts.set(name,html);
+      if(name==='reader'&&position){const next=element.querySelector('[data-cu-scroll="reader"]');if(next)next.scrollTop=position;}
     }
-    if(field){const replacement=root.querySelector('.cu-filters input');if(replacement&&replacement!==active){replacement.value=field.value;replacement.focus({preventScroll:true});replacement.setSelectionRange(field.start,field.end);}}
-    sourcesPanel.restore(root);listPanel.restore(root);
+    host.dataset.read=String(Boolean(state.selected));
+    const reader=root.querySelector('[data-un="reader"]'),topics=root.querySelector('[data-un="topics"]');
+    if(reader)reader.hidden=!state.selected;if(topics)topics.hidden=!state.topicsOpen;
+    const ratings=root.querySelector('.un-ratings');if(ratings&&ratings.textContent!==ratingsText())ratings.textContent=ratingsText();
+    const field=root.querySelector('.un-field');if(field&&field.value!==state.query&&globalThis.document?.activeElement!==field)field.value=state.query;
+    if(resetList){const page=root.querySelector('[data-cu-scroll="list"]');if(page)page.scrollTop=0;}
+    if(resetReader){const scroll=root.querySelector('[data-cu-scroll="reader"]');if(scroll)scroll.scrollTop=0;}
     syncOutline();
-    if(focusedHeader&&!active.isConnected){const replacement=root.querySelector(`[data-civitai-region-key="${focusedHeader}"] .panel-header-toggle`);if(replacement&&!replacement.closest('[hidden]'))replacement.focus({preventScroll:true});}
   }
-  function closeDetail(){detailSequence++;detailRequest?.abort();state.selected='';state.detail=null;state.reading=false;state.detailError='';state.focused=false;}
+  function closeDetail(){detailSequence++;detailRequest?.abort();state.selected='';state.detail=null;state.reading=false;state.detailError='';}
   function invalidateCatalog(){catalogSequence++;catalogRequest?.abort();cancelTask(poll);}
   function scheduleFreshness() {
     cancelTask(freshnessTimer);
@@ -131,35 +106,44 @@ export function createCivitaiUpdates({escapeHtml=escape,now=Date.now,scheduleTas
   function applyFilters(){cancelTask(searchTimer);load(false,{resetList:true});}
   function mount(element) {
     unmount();root=element;events=new AbortController();requests=new AbortController();parts.clear();globalThis.document?.body?.classList.add('civitai-updates-page','civitai-workbench-page');const options={signal:events.signal};
-    const header=root.ownerDocument?.getElementById?.('section-navigation');if(header){headerActions=root.ownerDocument.createElement('div');headerActions.className='cu-global-actions';headerActions.innerHTML=views().heading;header.append(headerActions);root.querySelector('.cu-inline-heading')?.remove?.();}
-    repaint();sourcesPanel.mount(root,options);listPanel.mount(root,options);
-    const onClick=event=>{const target=event.target.closest('[data-cu-action]');if(!target)return;const action=target.dataset.cuAction,value=target.dataset.value;
-      if(action==='refresh')refresh();else if(action==='refresh-source')refresh(value);else if(action==='select')read(value);
+    if(visitedBefore===null){
+      // Every visit on the same day shares one mark (the last visit on an earlier day), so reopening the app does not make today's news old.
+      visitedBefore=0;
+      try{
+        const key='awiw.civitai.updates.visit',stored=JSON.parse(globalThis.localStorage?.getItem(key)||'null'),time=now(),day=new Date(time).toDateString();
+        const last=Number(stored?.last),kept=Number(stored?.since);
+        if(stored?.day===day)visitedBefore=Number.isFinite(kept)&&kept>0&&kept<=time?kept:0;
+        else visitedBefore=Number.isFinite(last)&&last>0&&last<=time?last:0;
+        globalThis.localStorage?.setItem(key,JSON.stringify({day,since:visitedBefore,last:time}));
+      }catch{/* Without storage every visit shows the last 7 days as new. */}
+    }
+    root.innerHTML='';repaint();
+    root.addEventListener('click',event=>{const target=event.target.closest('[data-cu-action]');if(!target||target.disabled)return;const action=target.dataset.cuAction,value=target.dataset.value;
+      if(action==='content-ratings')openContentRatings();
+      else if(action==='refresh')refresh();else if(action==='refresh-source')refresh(value);else if(action==='select')read(value);
       else if(action==='retry-catalog'){pollFailures=0;load();}
       else if(action==='refresh-detail'){if(state.selected.startsWith('changelog:')){const selected=state.selected,current=generation;refresh('changelog').then(()=>{if(root&&generation===current&&state.selected===selected)read(selected,false,true);});}else read(state.selected,true);}
       else if(action==='close-detail'){closeDetail();repaint();}
-      else if(action==='focus'){state.focused=!state.focused;repaint({preserveReader:true});}
-      else if(action==='outline'){const outline=root.querySelector('.cu-reader-outline');if(outline){const open=outline.classList.toggle('is-open');target.setAttribute('aria-expanded',String(open));}}
       else if(action==='section')scrollSection(value);
-      else if(action==='scope'&&['all','new','pinned'].includes(value)){state.scope=value;if(state.selected&&!visibleItems().some(item=>identity(item)===state.selected))closeDetail();repaint({resetList:true});}
-      else if(action==='sources'){state.sourcesOpen=!state.sourcesOpen;repaint();}
-      else if(action==='source'){state.source=value;state.type='';state.tag='';state.scope='all';applyFilters();}
-      else if(action==='tag'){state.tag=value;applyFilters();}
-      else if(action==='type'){state.type=value;applyFilters();}
-      else if(action==='clear'){state.query='';state.type='';state.tag='';state.scope='all';applyFilters();}
-    };
-    root.addEventListener('click',onClick,options);headerActions?.addEventListener('click',onClick,options);
+      else if(action==='topics'){state.topicsOpen=!state.topicsOpen;repaint();}
+      else if(action==='source'){state.source=value;state.type='';state.tag='';state.topicsOpen=false;applyFilters();}
+      else if(action==='tag'){state.tag=value;state.topicsOpen=false;closeDetail();applyFilters();}
+      else if(action==='type'){state.type=value;closeDetail();applyFilters();}
+      else if(action==='clear'){state.query='';state.type='';state.tag='';state.source='all';state.topicsOpen=false;applyFilters();}
+    },options);
     root.addEventListener('scroll',event=>{if(event.target.matches?.('[data-cu-scroll="reader"]'))updateOutlineActive();},{...options,capture:true});
-    root.addEventListener('input',event=>{if(!event.target.matches('.cu-filters input'))return;state.query=event.target.value;invalidateCatalog();cancelTask(searchTimer);searchTimer=scheduleTask(applyFilters,250);},options);
-    root.addEventListener('change',event=>{if(!event.target.matches('.cu-filters select'))return;state[event.target.name]=event.target.value;applyFilters();},options);
-    root.addEventListener('submit',event=>{if(!event.target.matches('.cu-filters'))return;event.preventDefault();const data=new FormData(event.target);state.query=String(data.get('q')||'');state.type=String(data.get('type')||'');state.tag=String(data.get('tag')||'');applyFilters();},options);
-    root.addEventListener('keydown',event=>{if(event.key==='Escape'&&state.selected){closeDetail();repaint();}if(['ArrowDown','ArrowUp'].includes(event.key)&&event.target.matches('.cu-item')){event.preventDefault();const buttons=[...root.querySelectorAll('.cu-item')],index=buttons.indexOf(event.target);buttons[index+(event.key==='ArrowDown'?1:-1)]?.focus();}},options);
-    root.addEventListener('error',event=>{if(event.target.tagName==='IMG')event.target.hidden=true;},{...options,capture:true});
+    root.addEventListener('input',event=>{if(!event.target.matches('.un-field'))return;state.query=event.target.value;invalidateCatalog();cancelTask(searchTimer);searchTimer=scheduleTask(applyFilters,250);},options);
+    root.addEventListener('submit',event=>{if(!event.target.matches('.un-find'))return;event.preventDefault();state.query=String(new FormData(event.target).get('q')||'');applyFilters();},options);
+    root.ownerDocument?.addEventListener?.('keydown',event=>{
+      if(event.key!=='Escape'||event.defaultPrevented||!root?.isConnected||root.ownerDocument.querySelector('dialog[open]'))return;
+      if(state.selected){event.preventDefault();closeDetail();repaint();}else if(state.topicsOpen){event.preventDefault();state.topicsOpen=false;repaint();}
+    },options);
+    root.addEventListener('error',event=>{if(event.target.tagName==='IMG')(event.target.closest('.un-pic')||event.target).hidden=true;},{...options,capture:true});
     load(true);
   }
-  function unmount(){headerActions?.remove();headerActions=null;articleHeadings=[];cancelTask(freshnessTimer);generation++;detailSequence++;invalidateCatalog();detailRequest?.abort();cancelTask(searchTimer);events?.abort();requests?.abort();sourcesPanel.dispose();listPanel.dispose();root=null;state.refreshing=false;state.reading=false;parts.clear();globalThis.document?.body?.classList.remove('civitai-updates-page','civitai-workbench-page');}
+  function unmount(){articleHeadings=[];cancelTask(freshnessTimer);generation++;detailSequence++;invalidateCatalog();detailRequest?.abort();cancelTask(searchTimer);events?.abort();requests?.abort();root=null;state.refreshing=false;state.reading=false;parts.clear();globalThis.document?.body?.classList.remove('civitai-updates-page','civitai-workbench-page');}
   function setContentRatings(prefs){
-    const next=JSON.stringify([prefs?.configured,prefs?.mask,prefs?.revision]);if(next===ratingKey)return;ratingKey=next;
+    const next=JSON.stringify([prefs?.configured,prefs?.mask,prefs?.revision]);state.ratings=prefs?{configured:prefs.configured===true,levels:Array.isArray(prefs.levels)?[...prefs.levels]:[]}:null;if(next===ratingKey)return;ratingKey=next;
     generation++;detailSequence++;invalidateCatalog();detailRequest?.abort();requests?.abort();requests=new AbortController();cancelTask(searchTimer);detailCache.clear();state.refreshing=false;state.reading=false;
     const withoutMedia=item=>({...item,previewUrl:null,bodyHtml:item.bodyHtml?.replace(/<img\b[^>]*>/gi,'')});
     state.catalog.items=state.catalog.items.map(withoutMedia);if(state.detail)state.detail={...state.detail,item:withoutMedia(state.detail.item)};repaint();

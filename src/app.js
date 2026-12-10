@@ -181,7 +181,7 @@ const appUpdates = createAppUpdates({escapeHtml,onChange:snapshot=>{
 }});
 const utilities = createUtilityWorkspaces({...lazyWorkspaceOptions,escapeHtml,toast,navigate,openModel:showModel,openMedia:showImage,appUpdates,
   onPhase:phase=>startupDiagnostics.workspacePhase(phase)});
-const updates = createCivitaiUpdates({icon,escapeHtml,toast});
+const updates = createCivitaiUpdates({icon,escapeHtml,toast,openContentRatings:()=>contentRatings.open()});
 const curate = createCivitaiCurate({icon,escapeHtml,toast,navigate,openContentRatings:()=>contentRatings.open(),openPrompt:promptToImage,openSearch:q=>civitai.openSearch(q),openModel:showModel});
 const curateWorkspace = createLazyWorkspace({...lazyWorkspaceOptions,prepare:()=>prepareWorkspace('civitai-curate'),load:()=>curate,
   create:workspace=>({mount:target=>{target.innerHTML=workspace.render();workspace.mount(target);},unmount:()=>workspace.unmount()})});
@@ -342,7 +342,7 @@ function renderRoute({restoreCurrent=false}={}) {
   else if(category.id==='synavique') {host.innerHTML='<div id="synavique-content"></div>';synaviqueWorkspace.mount($('#synavique-content'));}
   else if(category.id==='comfy') {host.innerHTML='<div id="comfy-content"></div>';comfy.mount($('#comfy-content'),leaf[0]);}
   else if(category.id==='civitai'&&leaf[0]==='studio') {host.innerHTML='<div id="studio-content"></div>';studio.mount($('#studio-content'));}
-  else if(category.id==='civitai'&&leaf[0]==='updates') {host.innerHTML='<div id="updates-content">'+updates.render()+'</div>';updates.mount($('#updates-content'));}
+  else if(category.id==='civitai'&&leaf[0]==='updates') {document.body.dataset.barless='true';host.innerHTML='<div id="updates-content"></div>';updates.mount($('#updates-content'));}
   else if(category.id==='civitai'&&leaf[0]==='curate') {document.body.dataset.barless='true';host.innerHTML='<div id="curate-content"></div>';curateWorkspace.mount($('#curate-content'));}
   else if(category.id==='civitai') {document.body.dataset.barless='true';host.innerHTML='<div id="civitai-content"></div>';civitai.mount($('#civitai-content'),leaf[0]);}
   else {host.innerHTML='<div id="utilities-content"></div>';utilities.mount($('#utilities-content'),category.id,leaf[0],utilityParams);}
