@@ -124,6 +124,10 @@ const libraryDial = createLazyWorkspace({...lazyWorkspaceOptions,
     navigate}),styles:['/src/library-dial.css']});
 const libraryCanvas = createLazyWorkspace({...lazyWorkspaceOptions,
   load:()=>import('./library-canvas.js'),create:module=>module.createLibraryCanvas({icon,escapeHtml}),styles:['/src/library-canvas.css']});
+// Library › Music & voice as one wave (library-disc.js); the three-column screen is no longer used for sounds.
+const discDoor={want:'',open:null,close:null};
+const libraryDisc = createLazyWorkspace({...lazyWorkspaceOptions,
+  load:()=>import('./library-disc.js'),create:module=>module.createLibraryDisc({escapeHtml,toast,door:discDoor,openMusic:data=>musicComposer.openAsset(data),openVoice:data=>voiceComposer.openAsset(data),openMusicVideo:data=>musicVideoComposer.openAsset(data),openWorkflow:data=>comfy.openWorkflow(data),onDetailChange:assetNavigation.changed}),styles:['/src/library-reel.css','/src/library-disc.css']});
 const characterAssets = createLazyWorkspace({...lazyWorkspaceOptions,
   load:()=>import('./library-lineup.js'),create:module=>module.createLibraryLineup({escapeHtml,toast}),styles:['/src/library-lineup.css']});
 const imageComposer = createLazyWorkspace({...lazyWorkspaceOptions,prepare:()=>prepareWorkspace('composer-works'),
@@ -164,7 +168,6 @@ const motionComposer = createLazyWorkspace({...lazyWorkspaceOptions,
   load:()=>import('./composer-motion.js'),create:module=>module.createMotionComposer({escapeHtml,icon,toast,navigate,workStore:composerWorkStore}),styles:['/src/image-edit-source-picker.css','/src/composer-motion.css','/src/create-stage-frame.css']});
 const mediaOptions={icon,escapeHtml,toast,navigate,openMusicVideo:data=>musicVideoComposer.openAsset(data),openMusicVideoWork:id=>musicVideoComposer.openWork(id),openMedia:showImage,openImage:data=>imageComposer.openImage(data),openImageSettings:data=>imageComposer.openSettings(data),openVideo:data=>videoComposer.openImage(data),sendVideo:data=>videoComposer.receiveVideo(data),openVideoEdit:data=>videoEditor.openAsset(data),openVideoSettings:data=>videoComposer.openSettings(data),openMusic:data=>musicComposer.openAsset(data),openVoice:data=>voiceComposer.openAsset(data),openPromptReference:data=>imageComposer.openPhoto(data),openModel:showModel,onDetailChange:assetNavigation.changed,openSearch:query=>civitai.openSearch(query),openWorkflow:data=>comfy.openWorkflow(data),openMetadataWorkflow:data=>comfy.openMetadataWorkflow(data),openStudio:data=>studio.open(data),openMotion:data=>motionComposer.openAsset(data)};
 const assets = createGallery({...mediaOptions,mediaType:'image'});
-const musicAssets = createGallery({...mediaOptions,mediaType:'audio'});
 const civitai = createCivitai({icon,escapeHtml,toast,navigate,openContentRatings:()=>contentRatings.open(),openPrompt:promptToImage,openModel:showModel,openGallery:()=>navigate('assets/images')});
 let studioInstance;
 const lazyStudio=createLazyWorkspace({...lazyWorkspaceOptions,load:()=>import('./civitai-studio.js'),create:module=>{
@@ -200,9 +203,7 @@ function applyAssetRouteNow(route,options={}){
   if(route.base==='assets/images'){if(route.target){if(tableDoor.open)tableDoor.open(route.target.id);else tableDoor.want=route.target.id;}else{tableDoor.want='';tableDoor.close?.();}}
   if(route.base==='assets/models'){if(route.target){if(dialDoor.open)dialDoor.open(route.target.id);else dialDoor.want=route.target.id;}else{dialDoor.want='';dialDoor.close?.();}return;}
   if(route.base==='assets/videos'){if(route.target){if(reelDoor.open)reelDoor.open(route.target.id);else reelDoor.want=route.target.id;}else{reelDoor.want='';reelDoor.close?.();}return;}
-  const workspace=route.base==='assets/music'?musicAssets:null;
-  if(route.target)workspace?.open(route.target.id,{...options,history:false,navigate:false});
-  else if(workspace?.hasDetail())workspace.closeDetail({history:false});
+  if(route.base==='assets/music'){if(route.target){if(discDoor.open)discDoor.open(route.target.id);else discDoor.want=route.target.id;}else{discDoor.want='';discDoor.close?.();}}
 }
 function navLink(c) {
   const name=escapeHtml(categoryName(c));
@@ -261,7 +262,7 @@ function renderRoute({restoreCurrent=false}={}) {
   startupDiagnostics.beginRoute(canonicalHash);
   homeWorkspace.unmount();
   synaviqueWorkspace.unmount();directorComposer.unmount();characterStudio.unmount();aiInfluencer.unmount();aiInfluencerCreate.unmount();musicVideoComposer.unmount();filmComposer.unmount();directorCanvas.unmount();directorStories.unmount();blenderHouses.unmount();radioSavedWorkspace.unmount();libraryCanvas.unmount();libraryTable.unmount();libraryDial.unmount();characterAssets.unmount();
-  assets.unmount();libraryReel.unmount();musicAssets.unmount();imageComposer.unmount();videoComposer.unmount();videoEditor.unmount();musicComposer.unmount();voiceComposer.unmount();motionComposer.unmount();civitai.unmount();studio.unmount();updates.unmount();curateWorkspace.unmount();comfy.unmount();utilities.unmount();
+  assets.unmount();libraryReel.unmount();libraryDisc.unmount();imageComposer.unmount();videoComposer.unmount();videoEditor.unmount();musicComposer.unmount();voiceComposer.unmount();motionComposer.unmount();civitai.unmount();studio.unmount();updates.unmount();curateWorkspace.unmount();comfy.unmount();utilities.unmount();
   translateDocument();
   let [categoryId,leafId] = readAssetRoute(location.hash).base.split('/');
   const category = categories.find(c=>c.id === categoryId) || categories[0];
@@ -318,7 +319,8 @@ function renderRoute({restoreCurrent=false}={}) {
   else if(category.id==='assets'&&leaf[0]==='characters') {document.body.dataset.barless='true';host.innerHTML='<div id="library-lineup-content"></div>';characterAssets.mount($('#library-lineup-content'));}
   else if(category.id==='assets'&&leaf[0]==='images') {imagesSurface='table';document.body.dataset.barless='true';host.innerHTML='<div id="library-table-content"></div>';libraryTable.mount($('#library-table-content'));}
   else if(category.id==='assets'&&leaf[0]==='videos') {document.body.dataset.barless='true';host.innerHTML='<div id="library-reel-content"></div>';libraryReel.mount($('#library-reel-content'));}
-  else if(category.id==='assets') {const library=leaf[0]==='music'?musicAssets:assets;host.innerHTML='<div id="assets-content">'+library.render(leaf[0])+'</div>';library.mount($('#assets-content'),leaf[0]);}
+  else if(category.id==='assets'&&leaf[0]==='music') {document.body.dataset.barless='true';host.innerHTML='<div id="library-disc-content"></div>';libraryDisc.mount($('#library-disc-content'));}
+  else if(category.id==='assets') {host.innerHTML='<div id="assets-content">'+assets.render(leaf[0])+'</div>';assets.mount($('#assets-content'),leaf[0]);}
   else if(category.id==='composer'&&leaf[0]==='image') {host.innerHTML='<div id="image-composer-content"></div>';imageComposer.mount($('#image-composer-content'),{restoreCurrent,workspace:'create'});}
   else if(category.id==='edit'&&leaf[0]==='image') {host.innerHTML='<div id="image-composer-content"></div>';imageComposer.mount($('#image-composer-content'),{restoreCurrent,workspace:'edit'});}
   else if(category.id==='edit'&&leaf[0]==='video') {host.innerHTML='<div id="video-editor-content"></div>';videoEditor.mount($('#video-editor-content'),{restoreCurrent});}
