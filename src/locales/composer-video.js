@@ -55,7 +55,7 @@ registerMessages('composerVideo', {
     videoInputs:'Video inputs',resizeInputs:'Resize video inputs',hideInput:'Collapse video inputs',showInput:'Show video inputs',
     projects:'Projects',savedProjects:'Saved projects',currentProject:'Current project',currentDraft:'Current draft',openProject:'Open project',untitledVideo:'Untitled video',noSavedProjects:'No saved projects yet.',loadingProjects:'Loading projects…',draftSavedLocal:'Draft kept on this PC',hideProjects:'Collapse projects',showProjects:'Show projects',resizeProjects:'Resize projects',
     promptRequired:'Describe what should happen in Scene & motion.',stageStatusOnly:'Showing the current execution stage.',
-    settingsSummary:'Current settings',allSettings:'All settings',configured:'Set',notSet:'Not set',execution:'Video execution',environmentActivity:'Environment activity',secondsShort:'s',progressUnmeasured:'Step progress appears when sampling begins.',inputPreviewCaption:'Starting image · Your generated video appears here',
+    settingsSummary:'Current settings',allSettings:'Model files · Advanced',advancedTitle:'Model files · Advanced',advancedHelp:'Change these only to use your own model files instead of the preset.',configured:'Set',notSet:'Not set',execution:'Video execution',environmentActivity:'Environment activity',secondsShort:'s',progressUnmeasured:'Step progress appears when sampling begins.',inputPreviewCaption:'Starting image · Your generated video appears here',
     execution_ready:'Ready to generate',execution_blocked:'Prepare your video',execution_canceling:'Canceling…',execution_complete:'Video complete',execution_failed:'Generation failed',execution_canceled:'Generation canceled',execution_disconnected:'Connection needs attention',stage_submitting:'Submitting video',
 
     planningBusy:'Writing with AI. Review and apply the result before generating the video.',
@@ -106,7 +106,7 @@ registerMessages('composerVideo', {
     videoInputs:'영상 입력',resizeInputs:'영상 입력 폭 조절',hideInput:'영상 입력 접기',showInput:'영상 입력 펼치기',
     projects:'프로젝트',savedProjects:'저장된 프로젝트',currentProject:'현재 프로젝트',currentDraft:'현재 초안',openProject:'프로젝트 열기',untitledVideo:'제목 없는 영상',noSavedProjects:'아직 저장된 프로젝트가 없습니다.',loadingProjects:'프로젝트 확인 중…',draftSavedLocal:'이 PC에 초안 보관됨',hideProjects:'프로젝트 접기',showProjects:'프로젝트 펼치기',resizeProjects:'프로젝트 폭 조절',
     promptRequired:'장면과 움직임에 영상에서 일어날 일을 적어주세요.',stageStatusOnly:'현재 실행 단계를 표시하고 있어요.',
-    settingsSummary:'현재 설정',allSettings:'전체 설정',configured:'설정됨',notSet:'미설정',execution:'영상 실행 상태',environmentActivity:'환경에서 실행 중',secondsShort:'초',progressUnmeasured:'샘플링이 시작되면 단계 진행률이 표시돼요.',inputPreviewCaption:'시작 이미지 · 생성된 영상이 이곳에 표시돼요',
+    settingsSummary:'현재 설정',allSettings:'모델 파일 · 고급',advancedTitle:'모델 파일 · 고급',advancedHelp:'프리셋 대신 내 모델 파일을 골라 쓸 때만 여기서 바꿔요.',configured:'설정됨',notSet:'미설정',execution:'영상 실행 상태',environmentActivity:'환경에서 실행 중',secondsShort:'초',progressUnmeasured:'샘플링이 시작되면 단계 진행률이 표시돼요.',inputPreviewCaption:'시작 이미지 · 생성된 영상이 이곳에 표시돼요',
     execution_ready:'생성 준비 완료',execution_blocked:'영상 생성 준비',execution_canceling:'취소 중…',execution_complete:'영상 생성 완료',execution_failed:'영상 생성 실패',execution_canceled:'영상 생성 취소됨',execution_disconnected:'연결 확인 필요',stage_submitting:'영상 제출 중',
 
     planningBusy:'AI가 작성 중이에요. 결과를 확인하고 적용한 뒤 영상을 생성하세요.',

@@ -58,6 +58,9 @@ span.ies-caret{cursor:default}
 .ies-center{display:flex;flex-direction:column;min-width:0;min-height:0;padding:12px 14px 0}
 .ies-tools{display:flex;align-items:center;gap:8px;flex-shrink:0}
 .ies-tools input[type=search]{flex:1}
+/* A host screen's own field rules (width:100%) must not reach into this window. */
+dialog.ies-dialog .ies-tools input[type=search]{flex:1 1 0;width:auto!important;min-width:160px!important}
+dialog.ies-dialog .ies-tools select{flex:none;width:auto!important}
 .ies-tools select{padding:9px 10px;background:var(--background);color:var(--ink);border:1px solid var(--line);border-radius:7px;font:inherit;font-size:12px}
 .ies-sizes{display:flex;border:1px solid var(--line);border-radius:7px;overflow:hidden;flex-shrink:0}
 .ies-sizes button{padding:8px 11px;border:0;background:var(--background);color:var(--muted);font:inherit;font-size:12px;cursor:pointer}

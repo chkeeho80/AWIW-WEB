@@ -1,6 +1,7 @@
 import { t } from './i18n.js';
 import './locales/image-edit-source-picker.js';
 import { buildGalleryFolderTree } from './gallery-folder-tree.js';
+import { loadWorkspaceStyles } from './lazy-workspace.js';
 
 const defaultText = (key, values) => t('imageEditSource.' + key, values);
 const escape = value => String(value ?? '').replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[character]));
@@ -247,6 +248,8 @@ export function createImageEditSourcePicker({ escapeHtml = escape, icon = () => 
   }
   function openAssets() {
     if (!host?.isConnected || busy()) return false;
+    // The window brings its own styles: a screen that forgot to list them once showed it as bare text.
+    const styled = loadWorkspaceStyles(host.ownerDocument, ['/src/image-edit-source-picker.css']).catch(() => {});
     closeAssets({ restoreFocus: false });
     error = ''; onError(''); paintLanding(); opener = host.ownerDocument.activeElement;
     query = ''; offset = 0; total = 0; pageCount = 0; items = []; assetError = ''; scope = { kind: 'all' }; sort = 'recent'; selected = ''; more = true; rail = null; expanded = new Set();
@@ -293,6 +296,7 @@ export function createImageEditSourcePicker({ escapeHtml = escape, icon = () => 
       else if (!busy() && action === 'retry') void loadAssets();
       else if (!busy() && ['previous', 'next'].includes(action)) { offset = Math.max(0, offset + (action === 'next' ? pageCount || limit : -limit)); void loadAssets({ append: action === 'next' }); }
     });
+    dialog.style.opacity = '0'; void styled.finally(() => { dialog.style.opacity = ''; });
     dialog.showModal(); dialog.querySelector('[data-ies-search]').focus(); void loadAssets(); void loadRail(); return true;
   }
   function hasFiles(event) { return [...(event.dataTransfer?.types || [])].includes('Files'); }
