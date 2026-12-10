@@ -34,7 +34,7 @@ export function createComfyWorkspace({api,esc,icon=()=>'',toast=()=>{},navigate=
   let reloadDialog=null, reloadOpener=null, reloadSequence=0;
   /* From a picture: the shared asset explorer window, the same one every other screen opens. The chosen picture's stored workflow opens; with none, one is drafted from its recorded prompt and settings. */
   let pickerHost=null;
-  const picturePicker=createImageEditSourcePicker({icon,escapeHtml:esc,assetsOnly:true,dialogContainer:()=>globalThis.document?.body,getMessage:key=>({useThis:tr('pictureUse'),assetsDescription:tr('pictureHelp')})[key],onChoose:async value=>{
+  const picturePicker=createImageEditSourcePicker({icon,escapeHtml:esc,assetsOnly:true,workflowFilter:'present',dialogContainer:()=>globalThis.document?.body,getMessage:key=>({useThis:tr('pictureUse'),assetsDescription:tr('pictureHelp')})[key],onChoose:async value=>{
     const id=value?.assetId;if(!id)return false;
     const response=await fetch('/api/gallery/images/'+encodeURIComponent(id),{headers:{Accept:'application/json'}});if(!response.ok)return false;
     const d=await response.json(),m=d?.metadata||{},original=d?.originalMetadata||m;

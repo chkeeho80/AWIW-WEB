@@ -16,7 +16,7 @@ registerMessages('imageEditSource', {
     collapse: 'Collapse', expand: 'Expand', dayUnknown: 'Unknown date', today: 'Today', yesterday: 'Yesterday', pickHint: 'Select one to see its details.',
     detailFolder: 'Folder', detailDate: 'Date', detailSize: 'Size', detailModel: 'Model', favoriteAdd: 'Add to favorites', favoriteRemove: 'Remove from favorites',
     loadMore: 'Load more', useThis: 'Use this image', searchWide: 'Search file names and prompts', sort: 'Sort',
-    sort_recent: 'Newest', sort_oldest: 'Oldest', sort_name: 'Name', tileSize: 'Thumbnail size', size_s: 'Small', size_m: 'Medium', size_l: 'Large',
+    sort_recent: 'Newest', sort_oldest: 'Oldest', sort_name: 'Name', flowFilter: 'Workflow', flow_all: 'All', flow_present: 'With workflow', flow_absent: 'Without', tileSize: 'Thumbnail size', size_s: 'Small', size_m: 'Medium', size_l: 'Large',
     where: 'Current location', keysHelp: 'Arrow keys to move · Enter or double-click to use', unnamed: 'Untitled',
   },
   ko: {
@@ -34,7 +34,7 @@ registerMessages('imageEditSource', {
     collapse: '접기', expand: '펼치기', dayUnknown: '날짜 모름', today: '오늘', yesterday: '어제', pickHint: '하나를 고르면 자세한 정보가 보여요.',
     detailFolder: '폴더', detailDate: '날짜', detailSize: '크기', detailModel: '모델', favoriteAdd: '즐겨찾기 추가', favoriteRemove: '즐겨찾기 해제',
     loadMore: '더 불러오기', useThis: '이 이미지 쓰기', searchWide: '파일 이름이나 프롬프트로 검색', sort: '정렬',
-    sort_recent: '최신순', sort_oldest: '오래된순', sort_name: '이름순', tileSize: '썸네일 크기', size_s: '작게', size_m: '보통', size_l: '크게',
+    sort_recent: '최신순', sort_oldest: '오래된순', sort_name: '이름순', flowFilter: '워크플로', flow_all: '전체', flow_present: '워크플로 있음', flow_absent: '없음', tileSize: '썸네일 크기', size_s: '작게', size_m: '보통', size_l: '크게',
     where: '현재 위치', keysHelp: '방향키로 이동 · Enter나 더블클릭으로 쓰기', unnamed: '이름 없음',
   },
 });
