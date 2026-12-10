@@ -340,7 +340,7 @@ function renderRoute({restoreCurrent=false}={}) {
   else if(category.id==='director'&&leaf[0]==='radio') {host.innerHTML='<div id="radio-saved-content"></div>';radioSavedWorkspace.mount($('#radio-saved-content'),{restoreCurrent});}
   else if(category.id==='composer') {host.innerHTML='';location.replace('#composer/image');}
   else if(category.id==='synavique') {host.innerHTML='<div id="synavique-content"></div>';synaviqueWorkspace.mount($('#synavique-content'));}
-  else if(category.id==='comfy') {host.innerHTML='<div id="comfy-content"></div>';comfy.mount($('#comfy-content'),leaf[0]);}
+  else if(category.id==='comfy') {if(leaf[0]==='launcher')document.body.dataset.barless='true';host.innerHTML='<div id="comfy-content"></div>';comfy.mount($('#comfy-content'),leaf[0]);}
   else if(category.id==='civitai'&&leaf[0]==='studio') {document.body.dataset.barless='true';host.innerHTML='<div id="studio-content"></div>';studio.mount($('#studio-content'));}
   else if(category.id==='civitai'&&leaf[0]==='updates') {document.body.dataset.barless='true';host.innerHTML='<div id="updates-content"></div>';updates.mount($('#updates-content'));}
   else if(category.id==='civitai'&&leaf[0]==='curate') {document.body.dataset.barless='true';host.innerHTML='<div id="curate-content"></div>';curateWorkspace.mount($('#curate-content'));}

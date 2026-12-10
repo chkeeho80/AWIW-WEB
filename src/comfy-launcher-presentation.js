@@ -20,3 +20,34 @@ export function launcherStartupMilestones(snapshot){
  return result;
 }
 export const launcherLogLabel=row=>row.level==='warning'?'WARN':row.level==='error'?'ERROR':row.level==='success'?/ready|GUI/i.test(row.text)?'READY':'DONE':/got prompt|Requested to load|KSampler/i.test(row.text)?'RUN':row.stream==='system'||row.level==='info'?'INFO':row.stream==='stderr'?'ERR':'OUT';
+// The start of a ComfyUI process always passes the same stretches. Each line joins the stretch it was
+// printed in; a later stretch begins at its first recognisable line and never goes back.
+const stretches=[
+ ['paths',/Adding extra search path/i,0],
+ ['python',/Security scan|^\*\* /,0],
+ ['device',/comfy_kitchen backend|Total VRAM|pytorch version/i,0],
+ ['comfy',/^(?:\[\w+\]\s*)?Python version|ComfyUI version/i,2],
+ ['nodes',/\[START\] ComfyUI-Manager|Import times for custom nodes|custom_nodes[\\/]/i,4],
+ ['server',/RAM pressure cache|Starting server|To see the GUI go to/i,1]
+];
+export function launcherLogGroups(rows,run){
+ const order=['command',...stretches.map(row=>row[0]),'after'],groups=new Map(order.map(kind=>[kind,{kind,lines:[],facts:{}}]));
+ const ready=run?.readyAt?new Date(run.readyAt).getTime()+500:Infinity,started=run?.startedAt?new Date(run.startedAt).getTime():rows[0]?new Date(rows[0].at).getTime():0;
+ let at=0;
+ for(const row of rows){
+  if(at<7&&new Date(row.at).getTime()>ready)at=7;
+  if(at<7)for(let k=at;k<stretches.length;k++){const [,pattern,from]=stretches[k];if(at>=from&&pattern.test(row.text)){at=k+1;break;}}
+  const group=groups.get(order[at]);group.lines.push(row);
+  if(group.offset===undefined)group.offset=Math.max(0,(new Date(row.at).getTime()-started)/1000);
+ }
+ const find=(kind,pattern)=>{for(const row of groups.get(kind).lines){const match=row.text.match(pattern);if(match)return match;}return null;},all=pattern=>{for(const row of rows){const match=row.text.match(pattern);if(match)return match;}return null;};
+ groups.get('paths').facts.count=groups.get('paths').lines.filter(row=>/Adding extra search path/i.test(row.text)).length;
+ groups.get('python').facts.version=all(/Python version:\s*([\d.]+)/i)?.[1]||'';
+ const vram=all(/Total VRAM\s+(\d+)\s*MB/i),device=all(/Device:\s*\S+\s+(.+?)\s*(?::|$)/i);
+ groups.get('device').facts={name:(device?.[1]||'').replace(/^NVIDIA\s+(?:GeForce\s+)?/i,''),gb:vram?(Number(vram[1])/1024).toFixed(1):''};
+ groups.get('comfy').facts.version=find('comfy',/ComfyUI version:\s*([\w.+-]+)/i)?.[1]||'';
+ groups.get('nodes').facts.count=groups.get('nodes').lines.filter(row=>/^\s*(?:\[\w+\]\s*)?\d+(?:\.\d+)?\s+seconds\b/i.test(row.text)).length;
+ groups.get('server').facts.port=all(/To see the GUI go to:\s*\S*?:(\d+)/i)?.[1]||'';
+ groups.get('server').facts.ready=Boolean(run?.readyAt);
+ return order.map(kind=>groups.get(kind)).filter(group=>group.lines.length);
+}

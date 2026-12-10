@@ -2,17 +2,22 @@ import { t, getLocale } from './i18n.js';
 import './locales/comfy-launcher.js';
 import { createFolderPicker } from './folder-picker.js';
 import { formatComfyLogEntries } from './comfy-launcher-log-format.js';
-import {launcherIsRemote,launcherConfigurationChanges,launcherMetrics,launcherStartupMilestones,launcherLogLabel} from './comfy-launcher-presentation.js';
-import { logicalRect, logicalViewport } from './ui-geometry.js';
+import {launcherIsRemote,launcherConfigurationChanges,launcherMetrics,launcherLogGroups} from './comfy-launcher-presentation.js';
+import { logicalRect } from './ui-geometry.js';
 export { cleanComfyOutput, classifyComfyOutput, formatComfyLogLines, formatComfyLogEntries } from './comfy-launcher-log-format.js';
 const tr = (key, values) => t('comfyLauncher.' + key, values);
 const defaults = () => ({ memory:'automatic',manager:'disabled',attention:'automatic',previewMethod:'default',disableSmartMemory:false,outputDirectory:'',modelsDirectory:'',extraModelPathsConfigs:[],advancedArguments:'' });
 const equal = (a,b) => JSON.stringify(a) === JSON.stringify(b);
 const quote = args => args.map(value => /\s|"/.test(value) ? JSON.stringify(value) : value).join(' ');
-export function createComfyLauncher({ api, esc: escapeHtml, icon = () => '', toast = () => {}, onChange = () => {}, getEnvironment = () => null, renderEnvironment = () => '', confirm = message => globalThis.confirm(message), clipboard = value => navigator.clipboard.writeText(value), chooseFolder, folderPicker } = {}) {
+const FIELDS = ['memory','attention','previewMethod','manager'];
+const STREAMS = ['all','stdout','stderr','system'];
+export function createComfyLauncher({ api, esc: escapeHtml, icon = () => '', toast = () => {}, onChange = () => {}, getEnvironment = () => null, renderEnvironment = () => '', confirm: confirmOverride, clipboard = value => navigator.clipboard.writeText(value), chooseFolder, folderPicker } = {}) {
   const esc = escapeHtml || (value => String(value ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])));
-  const state = { loaded:false,busy:false,error:'',options:null,draft:defaults(),snapshot:null,pathsOpen:true,advancedOpen:false,yamlOpen:false,overrideOpen:false,presetName:'',preview:null,scriptPath:'',modelRoot:'',notice:'',logRunId:'',stream:'all',level:'all',filter:'',follow:true,picking:false,settingsPanel:'' };
-  let host, controller, timer, epoch=0, refreshTask=null, runtimeMutation=null, logRevision=0, envId='', logSignature='', layoutObserver, capabilityRefreshRequested=false;
+  const state = { loaded:false,busy:false,error:'',options:null,draft:defaults(),snapshot:null,yamlOpen:false,overrideOpen:false,presetName:'',preview:null,scriptPath:'',modelRoot:'',notice:'',logRunId:'',stream:'all',level:'all',filter:'',picking:false,settingsPanel:'',sheet:'',question:null,justOn:false,allOpen:false,openGroups:new Set() };
+  // The stream keeps one element per line, so a line can sink into its tick instead of being redrawn.
+  const view = { lines:new Map(),rows:new Map(),known:new Set(),fresh:new Map(),runId:null,primed:false,pending:0,budget:0,lift:0,timer:0,lastState:'',justTimer:0,lastPoll:0 };
+  let host, controller, timer, clock, epoch=0, refreshTask=null, runtimeMutation=null, logRevision=0, envId='', layoutObserver, capabilityRefreshRequested=false;
+  const painted = new WeakMap();
   const picker=folderPicker||createFolderPicker({esc,icon});
 
   const pickFolder=chooseFolder||((options)=>picker.choose(options));
@@ -20,56 +25,82 @@ export function createComfyLauncher({ api, esc: escapeHtml, icon = () => '', toa
   const selected = () => state.options?.presets?.find(item=>item.id===state.options.selectedPresetId);
   const dirty = () => !equal(state.draft,{...defaults(),...selected()?.config});
   const runtime = () => state.snapshot?.runtime || {state:'stopped',owned:false};
-  const button = (label, action, {primary=false,disabled=false,value=''}={}) => `<button type="button" class="button ${primary?'primary':''}" data-cl-action="${action}" data-value="${esc(value)}" ${disabled||state.busy?'disabled':''}>${esc(label)}</button>`;
-  const textField = (label,key,value,placeholder='') => `<label class="field"><span>${esc(label)}</span><input data-cl-field="${key}" value="${esc(value)}" placeholder="${esc(placeholder)}"></label>`;
-  const stamp = value => value ? new Date(value).toLocaleString(getLocale()==='ko'?'ko-KR':'en-US',{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit',second:'2-digit'}) : '';
+  const off = extra => extra||state.busy?'disabled':'';
+  const button = (label, action, {primary=false,disabled=false,value=''}={}) => `<button type="button" class="${primary?'cl-go':'cl-t'}" data-cl-action="${action}" data-value="${esc(value)}" ${off(disabled)}>${esc(label)}</button>`;
+  const quiet = (label, action, {disabled=false,value=''}={}) => `<button type="button" class="cl-t cl-q" data-cl-action="${action}" data-value="${esc(value)}" ${off(disabled)}>${esc(label)}</button>`;
+  const textField = (label,key,value,placeholder='') => `<label class="cl-field"><span>${esc(label)}</span><input data-cl-field="${key}" value="${esc(value)}" placeholder="${esc(placeholder)}" spellcheck="false"></label>`;
+  const locale = () => getLocale()==='ko'?'ko-KR':'en-US';
+  const clockText = value => new Date(value).toLocaleTimeString(locale(),{hour:'numeric',minute:'2-digit'});
+  const dayText = value => {const day=new Date(value),now=new Date();return day.toDateString()===now.toDateString()?tr('today'):day.toLocaleDateString(locale(),{month:'short',day:'numeric'});};
+  const between = (from,to) => Math.max(0,(new Date(to).getTime()-new Date(from).getTime())/1000);
+  const duration = seconds => {const h=Math.floor(seconds/3600),m=Math.floor(seconds%3600/60);return h?tr('durH',{h,m}):m?tr('durM',{m}):tr('durS',{s:Math.round(seconds)});};
+  const mode = () => !getEnvironment()?.id?'none':launcherIsRemote(getEnvironment())?'remote':'local';
+  const power = () => {
+    if(!state.loaded)return 'loading';
+    const value=runtime().state||'stopped';
+    return value==='running'?'on':value==='starting'||value==='starting-slow'?'starting':value==='stopping'?'stopping':value==='failed'?'failed':'off';
+  };
+  const elapsed = () => runtime().startedAt?between(runtime().startedAt,Date.now()):0;
+  const usualStart = () => {const times=(state.snapshot?.history||[]).filter(run=>run.readyAt&&run.startedAt).slice(0,9).map(run=>between(run.startedAt,run.readyAt)).sort((a,b)=>a-b);return times.length?Math.max(3,times[Math.floor(times.length/2)]):12;};
+  const changedKeys = () => {
+    if(!state.loaded)return [];
+    if(runtime().owned&&runtime().config)return launcherConfigurationChanges(state.draft,runtime());
+    const base={...defaults(),...selected()?.config};
+    return Object.keys(defaults()).filter(key=>!equal(state.draft[key]??defaults()[key],base[key]));
+  };
+
+  /* ---------- top line and state ---------- */
+  function topView(){
+    const env=getEnvironment()||{};
+    return `<button type="button" class="cl-word cl-env" data-cl-action="sheet" data-value="env" data-cl-anchor="env" aria-expanded="${state.sheet==='env'}" title="${esc(env.root||env.url||'')}">${esc(env.name||tr('title'))}</button><span class="cl-top-side">${mode()==='local'?`<button type="button" class="cl-word" data-cl-action="refresh" ${off()}>${esc(tr('recheck'))}</button>`:`<button type="button" class="cl-word" data-comfy="check">${esc(tr('recheck'))}</button>`}<button type="button" class="cl-word cl-open" data-comfy="workspace">${esc(tr('workspace'))} ↗</button></span>`;
+  }
   function statusView(){
-    if(launcherIsRemote(getEnvironment()))return `<div class="cl-runtime-heading"><div><div class="cl-runtime-title"><h2>${esc(getEnvironment().name||tr('title'))}</h2><span class="status-pill ${getEnvironment().connection==='connected'?'success':''}">${esc(getEnvironment().connection||'')}</span></div><code class="cl-runtime-location">${esc(getEnvironment().url)}</code></div><button type="button" class="button" data-comfy="check">${esc(tr('refresh'))}</button></div>`;
-    const r=runtime(),env=getEnvironment()||{},status=state.loaded?r.state||'stopped':'loading',label=tr('status_'+(status==='starting-slow'?'starting':status));
-    return `<div class="cl-runtime-heading"><div><div class="cl-runtime-title"><h2>${esc(env.name||tr('title'))}</h2><span class="status-pill ${r.state==='running'?'success':''}" data-state="${esc(r.state||'stopped')}" title="${esc(tr(status))}" role="status">${esc(label)}</span></div><code class="cl-runtime-location" title="${esc(env.root||env.url||'')}">${esc(env.root||env.url||'')}</code></div><div class="cl-actions"><button type="button" class="button" data-comfy="workspace">${esc(tr('workspace'))}</button>${r.owned?button(tr('restart'),'restart',{disabled:r.state==='stopping'})+button(tr('stop'),'stop',{disabled:r.state==='stopping'}):button(tr(dirty()?'startOnce':'start'),'start',{primary:true,disabled:!state.loaded})}${button(tr('refresh'),'refresh')}</div></div>`;
+    const r=runtime(),p=power(),env=getEnvironment()||{},status=state.loaded?r.state||'stopped':'loading';
+    const elsewhere=p==='off'&&!r.owned&&env.connection==='connected';
+    const head=p==='starting'?`${esc(tr('headStarting'))}<span class="cl-sec" data-cl-sec>${esc(tr('seconds',{seconds:elapsed().toFixed(1)}))}</span>`
+      :esc(tr(p==='loading'?'status_loading':p==='on'?(state.justOn?'headJustOn':'headOn'):p==='stopping'?'headStopping':p==='failed'?'headFailed':elsewhere?'headElsewhere':r.state==='interrupted'?'headInterrupted':'headOff'));
+    const last=(state.snapshot?.history||[]).find(run=>run.startedAt);
+    let since='';
+    if(p==='on'&&r.startedAt)since=tr('sinceOn',{time:clockText(r.startedAt),duration:duration(between(r.startedAt,Date.now()))})+(r.readyAt?' · '+tr('tookReady',{seconds:between(r.startedAt,r.readyAt).toFixed(1)}):'');
+    else if(p==='failed')since=[r.exitCode!=null?tr('exitLine',{code:r.exitCode}):'',last?tr('sinceOff',{time:dayText(last.startedAt)+' '+clockText(last.startedAt)}):''].filter(Boolean).join(' · ');
+    else if(p==='off')since=elsewhere?tr('unowned'):last?tr('sinceOff',{time:dayText(last.startedAt)+' '+clockText(last.startedAt)}):tr('neverStarted');
+    else if(p==='loading')since=tr('loading');
+    const facts=launcherMetrics(env,r),line=p==='on'?[facts.comfyVersion?'ComfyUI '+facts.comfyVersion:'',facts.pythonVersion?'Python '+facts.pythonVersion.split(/\s+/)[0]:'',facts.torchVersion?'PyTorch '+facts.torchVersion:'',facts.pid?'PID '+facts.pid:'',facts.port].filter(Boolean).join(' · '):'';
+    return `<h1 class="cl-head" data-state="${esc(r.state||'stopped')}" data-head="${p}${state.justOn?'-new':''}${elsewhere?'-elsewhere':''}" title="${esc(tr(status))}" role="status">${head}</h1><p class="cl-since">${esc(since)}</p><p class="cl-facts" title="${esc(env.root||env.url||'')}">${esc(line)}</p>${r.state==='starting-slow'?`<p class="cl-notice">${esc(tr('slowHelp'))}</p>`:''}${r.error?`<p class="cl-error" role="status">${esc(r.error)}</p>`:''}${r.logError?`<p class="cl-error">${esc(tr('logError'))}: ${esc(r.logError)}</p>`:''}`;
   }
-  function metricsView(){
-    const facts=launcherMetrics(getEnvironment(),runtime()),gb=value=>(value/1073741824).toFixed(1),empty=tr('noMeasurement');
-    const memory=(used,total)=>total!==null?`<strong>${used===null?'—':gb(used)} <small>/ ${gb(total)} GB</small></strong>${used!==null?`<progress max="${total}" value="${used}"></progress>`:''}`:`<strong class="cl-metric-empty">${esc(empty)}</strong>`;
-    return `<div class="cl-metric"><span title="${esc(facts.device)}">${esc(facts.device||tr('metricsGpu'))}</span>${memory(facts.vramUsed,facts.vramTotal)}</div><div class="cl-metric"><span>${tr('metricsRam')}</span>${memory(facts.ramUsed,facts.ramTotal)}</div><div class="cl-metric"><span>${tr('metricsComfy')}</span><strong>${esc(facts.comfyVersion||'—')}</strong><small>${esc(tr('updateNotChecked'))}</small></div><div class="cl-metric"><span>${tr('metricsPython')}</span><strong title="${esc(facts.pythonVersion)}">${esc(facts.pythonVersion.split(/\s+/)[0]||'—')}</strong><small>${esc(facts.torchVersion)}</small></div><div class="cl-metric"><span>${tr('metricsProcess')}</span><strong>${facts.pid?'PID '+esc(facts.pid):'—'}</strong><small>${esc(facts.port)}</small></div>`;
-  }
-  function configurationFooter(){const changes=launcherConfigurationChanges(state.draft,runtime());return `<div class="cl-configuration-summary" ${changes.length?'data-changed':''}><strong>${esc(changes.length?tr('changedCount',{count:changes.length}):runtime().owned?tr('unchanged'):tr('nextStart'))}</strong>${changes.length?`<small>${changes.map(key=>esc(tr(key))).join(' · ')}</small>`:''}</div><div class="cl-actions">${button(tr('resetDraft'),'reset-draft',{disabled:!dirty()&&!changes.length})}${button(tr('saveAs'),'save-as',{disabled:!state.loaded})}</div>${runtime().owned?button(tr('applyRestart'),'restart',{primary:true,disabled:runtime().state==='stopping'}):button(tr('startOnce'),'start',{primary:true,disabled:!state.loaded})}`;}
-  function paintConfiguration(){
-    const changes=launcherConfigurationChanges(state.draft,runtime());
-    for(const field of host?.querySelectorAll?.('[data-cl-field]')||[]){const label=field.closest?.('label');if(label)label.toggleAttribute('data-cl-changed',changes.includes(field.dataset.clField));}
-    const footer=host?.querySelector('[data-cl-configuration-footer]');if(footer)footer.innerHTML=configurationFooter();
-  }
-  function recentRunsView(){return `<h3>${esc(tr('recentRuns'))}</h3>${(state.snapshot?.history||[]).slice(0,3).map(run=>`<button type="button" data-cl-action="view-run" data-value="${esc(run.id)}" class="cl-history-row" title="${esc(run.error||stamp(run.startedAt))}" ${state.busy?'disabled':''}><time>${esc(stamp(run.startedAt))}</time><span data-state="${esc(run.state)}">${esc(tr(run.state))}${run.exitCode!=null?' · '+esc(run.exitCode):''}</span></button>`).join('')||`<small class="muted">${esc(tr('noHistory'))}</small>`}`;}
-  function startupView(){return launcherStartupMilestones(state.snapshot).map(row=>`<span class="cl-startup-step" title="${esc(row.text)}"><i></i>${esc(tr({python:'startupPython',nodes:'startupNodes',paths:'startupPaths',ready:'startupReady'}[row.kind]))}<time>${esc(row.at?new Date(row.at).toLocaleTimeString(getLocale()==='ko'?'ko-KR':'en-US',{hour12:false}):'')}</time></span>`).join('');}
-  function runtimeNoticesView() {
-    const r=runtime();
-    return `${r.state==='starting-slow'?`<p class="cl-notice">${tr('slowHelp')}</p>`:''}${r.error?`<p class="cl-error" role="status">${esc(r.error)}</p>`:''}${r.logError?`<p class="cl-error">${tr('logError')}: ${esc(r.logError)}</p>`:''}`;
-  }
-  function optionSelect(field) {
-    return `<label class="field"><span>${tr(field)}</span><select data-cl-field="${field}">${optionRows(field)}</select></label>`;
-  }
-  function optionRows(field) {
+
+  /* ---------- the settings as one sentence ---------- */
+  function optionEntries(field) {
     const fallback={memory:['automatic','normal_vram','high_vram','conserve_vram','no_vram','cpu','gpu_only','dynamic_off'],manager:['disabled','enabled','background','legacy'],attention:['automatic','sage','flash','pytorch','split','quad','ck'],previewMethod:['default','none','auto','latent2rgb','taesd']};
-    const entries=state.options?.capabilities?.[field] || fallback[field].map(id=>({id,available:id==='automatic'||id==='disabled'||id==='default'}));
-    return entries.map(item=>{
-      const managedSage=field==='attention'&&item.id==='sage'&&state.options?.capabilities?.dependencyCheck==='sage-managed-receipt';
-      const unavailable=managedSage&&item.flagSupported===true&&item.dependencyReady===false?'sageSetupRequired':'unsupported';
-      return `<option value="${item.id}" ${state.draft[field]===item.id?'selected':''} ${item.available?'':'disabled'}>${esc(tr(managedSage?'sage2':field==='previewMethod'?'preview_'+item.id:item.id))}${item.available?'':' · '+esc(tr(unavailable))}</option>`;
+    return state.options?.capabilities?.[field] || fallback[field].map(id=>({id,available:id==='automatic'||id==='disabled'||id==='default'}));
+  }
+  const managedSage = (field,id) => field==='attention'&&id==='sage'&&state.options?.capabilities?.dependencyCheck==='sage-managed-receipt';
+  const optionLabel = (field,id) => tr(managedSage(field,id)?'sage2':field==='previewMethod'?'preview_'+id:id);
+  function optionRows(field) {
+    return optionEntries(field).map(item=>{
+      const unavailable=managedSage(field,item.id)&&item.flagSupported===true&&item.dependencyReady===false?'sageSetupRequired':'unsupported';
+      return `<button type="button" class="${state.draft[field]===item.id?'sel':''}" data-cl-action="pick" data-field="${field}" data-value="${esc(item.id)}" ${item.available?'':'disabled'}><span>${esc(optionLabel(field,item.id))}${item.available?'':`<small>${esc(tr(unavailable))}</small>`}</span></button>`;
     }).join('');
   }
-  function optionHelp() {
-    const flags=state.options?.capabilities?.flags||[],advanced=String(state.draft.advancedArguments||'');
-    const dynamicDisabled=state.draft.memory==='conserve_vram'||state.draft.memory==='dynamic_off'||/(?:^|\s)--disable-dynamic-vram(?:\s|=|$)/.test(advanced);
-    const memoryKey=state.draft.memory==='cpu'?'memoryCpuHelp':dynamicDisabled?'memoryConserveHelp':state.draft.memory==='automatic'||state.draft.memory==='normal_vram'?'memoryVideoHelp':state.draft.memory==='high_vram'||state.draft.memory==='gpu_only'?'memoryResidentHelp':'';
-    const previewKey=/(?:^|\s)--preview-method(?:\s|=|$)/.test(advanced)?'previewAdvancedHelp':state.draft.previewMethod==='taesd'?'previewTinyHelp':state.draft.previewMethod==='default'?'previewDefaultHelp':'previewHelp';
-    const capabilities=state.options?.capabilities,sageMode=capabilities?.attention?.find(item=>item.id==='sage'),sage=capabilities?.accelerators?.sage;
-    let sageHelp='';
-    if(capabilities?.dependencyCheck==='sage-managed-receipt'&&sageMode?.flagSupported===true){
-      const ready=sageMode.dependencyReady===true&&sage?.status==='ready';
-      const key=ready?'sageReadyHelp':['queued','running'].includes(sage?.status)?'sagePreparingHelp':sage?.status==='failed'?'sageFailedHelp':sage?.status==='unsupported'?'sageUnsupportedHelp':'sageSetupHelp';
-      sageHelp=`<p class="muted small" data-cl-sage-status>${esc(tr(key,{version:sage?.version||'2'}))}</p>`;
+  function optionHelp(field) {
+    const advanced=String(state.draft.advancedArguments||''),lines=[];
+    if(field==='memory'){
+      const dynamicDisabled=state.draft.memory==='conserve_vram'||state.draft.memory==='dynamic_off'||/(?:^|\s)--disable-dynamic-vram(?:\s|=|$)/.test(advanced);
+      const key=state.draft.memory==='cpu'?'memoryCpuHelp':dynamicDisabled?'memoryConserveHelp':state.draft.memory==='automatic'||state.draft.memory==='normal_vram'?'memoryVideoHelp':state.draft.memory==='high_vram'||state.draft.memory==='gpu_only'?'memoryResidentHelp':'';
+      if(key)lines.push(`<p>${esc(tr(key))}</p>`);
     }
-    return `${memoryKey?`<p class="muted small">${tr(memoryKey)}</p>`:''}<p class="muted small">${tr(previewKey)}</p>${sageHelp}`;
+    if(field==='previewMethod')lines.push(`<p>${esc(tr(/(?:^|\s)--preview-method(?:\s|=|$)/.test(advanced)?'previewAdvancedHelp':state.draft.previewMethod==='taesd'?'previewTinyHelp':state.draft.previewMethod==='default'?'previewDefaultHelp':'previewHelp'))}</p>`);
+    const capabilities=state.options?.capabilities;
+    if(field==='attention'){
+      const sageMode=capabilities?.attention?.find(item=>item.id==='sage'),sage=capabilities?.accelerators?.sage;
+      if(capabilities?.dependencyCheck==='sage-managed-receipt'&&sageMode?.flagSupported===true){
+        const ready=sageMode.dependencyReady===true&&sage?.status==='ready';
+        const key=ready?'sageReadyHelp':['queued','running'].includes(sage?.status)?'sagePreparingHelp':sage?.status==='failed'?'sageFailedHelp':sage?.status==='unsupported'?'sageUnsupportedHelp':'sageSetupHelp';
+        lines.push(`<p data-cl-sage-status>${esc(tr(key,{version:sage?.version||'2'}))}</p>`);
+      }
+    }
+    if(field==='attention'||field==='manager'||capabilities?.known===false)lines.push(`<p>${esc(tr(capabilities?.known===false?'unknownCatalog':capabilities?.dependencyCheck==='sage-managed-receipt'?'managedCapabilityHelp':'capabilityHelp'))}</p>`);
+    return lines.join('');
   }
   const pathKey = value => {
     const path=String(value||'').trim().replaceAll('\\','/').replace(/\/+$/,'');
@@ -79,102 +110,311 @@ export function createComfyLauncher({ api, esc: escapeHtml, icon = () => '', toa
   const automaticConfigs = () => modelPathInfo().automaticConfigs || [];
   const configuredPaths = () => state.draft.extraModelPathsConfigs.map(path => (modelPathInfo().configs||[]).find(item=>pathKey(item.path)===pathKey(path))||{path,folders:[],categories:[]});
   const folderNames = entry => entry.folders?.length?entry.folders:entry.folder?[entry.folder]:[];
-  function modelPathCard(entry, automatic=false) {
+  function folderEntries() {
+    const base=modelPathInfo().defaultModelsDirectory||(getEnvironment()?.root?getEnvironment().root.replace(/[\\/]+$/,'')+'/models':'');
+    return [{path:base,automatic:true},...automaticConfigs().flatMap(row=>folderNames(row).map(path=>({path,automatic:true}))),...configuredPaths().flatMap(row=>(folderNames(row).length?folderNames(row):[row.path]).map(path=>({path,automatic:false})))].filter(row=>row.path);
+  }
+  function sayView() {
+    if(!state.loaded)return '';
+    const changes=changedKeys(),preset=selected();
+    const word=(key,label,changed,action='sheet')=>`<button type="button" class="cl-w${changed?' ch':''}" data-cl-action="${action}" data-value="${key}" data-cl-anchor="${key}" aria-expanded="${state.sheet===key}" ${off()}>${label}</button>`;
+    const words={
+      preset:word('preset',esc(preset?.builtin||!preset?tr('defaults'):preset.name),false),
+      folders:word('paths',esc(tr('foldersWord',{count:folderEntries().length})),changes.includes('extraModelPathsConfigs')||changes.includes('modelsDirectory'),'settings'),
+      advanced:word('advanced',`<code>${esc(state.draft.advancedArguments||tr('noArgs'))}</code>`,['advancedArguments','disableSmartMemory','outputDirectory'].some(key=>changes.includes(key)),'settings'),
+      auto:word('auto',esc(tr(state.options.startWithApp?'autoOn':'autoOff')),false,'auto')
+    };
+    for(const field of FIELDS)words[field]=word(field,esc(optionLabel(field,state.draft[field])),changes.includes(field));
+    return tr('say').replace(/\{(\w+)\}([,.!?…]?)/g,(match,name,mark)=>words[name]?(mark?`<span class="cl-nb">${words[name]}${mark}</span>`:words[name]):match);
+  }
+  function actsView() {
+    const r=runtime(),p=power(),changes=changedKeys(),unsaved=state.loaded&&dirty();
+    const saveAs=quiet(tr('saveAs'),'settings',{value:'presets',disabled:!state.loaded});
+    let html='';
+    if(r.owned&&p==='on')html=changes.length?button(tr('applyRestart'),'restart',{primary:true})+quiet(tr('resetDraft'),'reset-draft')+saveAs:button(tr('restart'),'restart')+quiet(tr('stop'),'stop')+(unsaved?saveAs:'');
+    else if(r.owned&&p==='starting')html=quiet(tr('stop'),'stop');
+    else if(r.owned&&p==='stopping')html='';
+    else html=button(tr(unsaved?'startOnce':'start'),'start',{primary:true,disabled:!state.loaded})+(unsaved?quiet(tr('resetDraft'),'reset-draft')+saveAs:'');
+    const note=r.owned&&changes.length?tr('changeNote',{count:changes.length}):unsaved?tr('unsaved'):'';
+    return `${html}<span class="cl-note" data-cl-dirty ${r.owned&&changes.length?'data-changed':''}>${esc(note)}</span>`;
+  }
+
+  /* ---------- the small sheet under a word ---------- */
+  function askView(){return state.question?`<div class="cl-ask" role="alertdialog"><p>${esc(state.question.message)}</p><div>${`<button type="button" class="cl-go" data-cl-action="answer" data-value="yes">${esc(state.question.yes)}</button><button type="button" class="cl-t cl-q" data-cl-action="answer" data-value="no">${esc(tr('keep'))}</button>`}</div></div>`:'';}
+  function sheetView() {
+    const key=state.sheet;
+    if(key==='env')return `<div class="cl-sheet-env" data-cl-environment>${renderEnvironment()}</div>`;
+    if(!key||!state.loaded)return '';
+    if(key==='preset')return `${state.options.presets.map(item=>`<button type="button" class="${item.id===state.options.selectedPresetId?'sel':''}" data-cl-action="preset" data-value="${esc(item.id)}"><span>${esc(item.builtin?tr('defaults'):item.name)}${item.id===state.options.defaultPresetId?`<small>${esc(tr('default'))}</small>`:''}</span></button>`).join('')}<hr><button type="button" class="act" data-cl-action="settings" data-value="presets">${esc(tr('presetActions'))}</button><p>${esc(tr('presetSheetHelp'))}</p>`;
+    if(key==='stream')return STREAMS.map(value=>`<button type="button" class="${state.stream===value?'sel':''}" data-cl-action="stream" data-value="${value}"><span>${esc(tr(value==='all'?'allStreams':value))}</span></button>`).join('');
+    if(!FIELDS.includes(key))return '';
+    const help=optionHelp(key);
+    return `${optionRows(key)}${help?`<hr><div data-cl-option-help>${help}</div>`:''}`;
+  }
+  function placeSheet() {
+    const sheet=host?.querySelector('[data-cl-sheet]'),root=host?.querySelector('.cl-ignite');
+    if(!sheet?.style||!root||!state.sheet)return;
+    const anchor=host.querySelector(`[data-cl-anchor="${state.sheet}"]`);
+    if(!anchor?.getBoundingClientRect)return;
+    const window=host.ownerDocument?.defaultView,a=logicalRect(anchor,window),r=logicalRect(root,window),width=sheet.offsetWidth||300,height=sheet.offsetHeight||200;
+    const below=a.bottom-r.top+8,above=a.top-r.top-height-8,top=below+height>r.height-12&&above>12?above:below;
+    sheet.style.left=Math.max(12,Math.min(a.left-r.left-8,r.width-width-12))+'px';
+    sheet.style.top=Math.max(12,top)+'px';
+    sheet.style.maxHeight=Math.max(160,r.height-Math.max(12,top)-12)+'px';
+  }
+  function paintSheet() {
+    const sheet=put('[data-cl-sheet]',sheetView());
+    sheet?.classList?.toggle('on',Boolean(state.sheet&&(state.loaded||state.sheet==='env')));
+    if(sheet?.dataset)sheet.dataset.key=state.sheet;
+    for(const anchor of host?.querySelectorAll?.('[data-cl-anchor]')||[])anchor.setAttribute('aria-expanded',String(anchor.dataset.clAnchor===state.sheet));
+    placeSheet();
+  }
+  function openSheet(key){state.sheet=state.sheet===key?'':key;paintSheet();}
+  function closeSheet(){if(!state.sheet)return;state.sheet='';paintSheet();}
+  function ask(message,yes) {
+    if(confirmOverride)return Promise.resolve(confirmOverride(message));
+    state.question?.resolve(false);
+    return new Promise(resolve=>{state.question={message,yes,resolve};paintAsk();});
+  }
+  function paintAsk(){const html=askView();for(const slot of host?.querySelectorAll?.('[data-cl-ask]')||[])slot.innerHTML=slot.closest?.('dialog')||!state.settingsPanel?html:'';host?.querySelector('[data-cl-ask] .cl-go')?.focus?.();}
+  function answer(value){const question=state.question;state.question=null;paintAsk();question?.resolve(value);}
+
+  /* ---------- the full sheets: folders, advanced, presets ---------- */
+  function modelPathRow(entry, automatic=false) {
     const folders=folderNames(entry),categories=entry.categories||[];
-    return `<li class="cl-model-link"><div class="cl-model-link-main"><div class="cl-model-link-heading"><strong>${esc(folders.length?tr('linkedModelFolder'):tr('externalModelConfig'))}</strong><span class="cl-path-badge">${tr(automatic?'automaticModelConfig':entry.managed?'managedModelConfig':'externalModelConfig')}</span></div>${folders.length?folders.map(folder=>`<div class="cl-model-folder">${esc(folder)}</div>`).join(''):`<div class="cl-model-folder">${esc(entry.path)}</div>`}${categories.length?`<details class="cl-model-categories"><summary>${tr('modelCategoryCount',{count:categories.length})}</summary><small class="muted">${esc(categories.join(' · '))}</small></details>`:''}${entry.exists===false?`<small class="cl-path-error">${tr('missingModelConfig')}</small>`:entry.readable===false?`<small class="muted">${tr('unreadModelConfig')}</small>`:''}${automatic?`<small class="muted">${tr('automaticModelConfigHelp')}</small>`:''}</div>${automatic?'':`<button type="button" class="button cl-unlink" data-cl-action="remove-model-folder" data-value="${esc(entry.path)}" aria-label="${esc(tr('unlinkModelFolder'))}: ${esc(folders.join(', ')||entry.path)}" ${state.busy?'disabled':''}>${tr('unlinkModelFolder')}</button>`}</li>`;
+    return `<li class="cl-model-link"><div class="cl-model-link-main">${(folders.length?folders:[entry.path]).map(folder=>`<code class="cl-model-folder">${esc(folder)}</code>`).join('')}<small>${esc(tr(automatic?'automaticModelConfig':entry.managed?'managedModelConfig':'externalModelConfig'))}${categories.length?' · '+esc(tr('modelCategoryCount',{count:categories.length})):''}${entry.exists===false?` · <b class="cl-path-error">${esc(tr('missingModelConfig'))}</b>`:entry.readable===false?' · '+esc(tr('unreadModelConfig')):''}</small>${categories.length?`<small class="cl-model-categories" title="${esc(categories.join(' · '))}">${esc(categories.join(' · '))}</small>`:''}</div>${automatic?'':`<button type="button" class="cl-t cl-q cl-unlink" data-cl-action="remove-model-folder" data-value="${esc(entry.path)}" aria-label="${esc(tr('unlinkModelFolder'))}: ${esc(folders.join(', ')||entry.path)}" ${off()}>${esc(tr('unlinkModelFolder'))}</button>`}</li>`;
   }
   function pathsView() {
     const defaultPath=modelPathInfo().defaultModelsDirectory||(getEnvironment()?.root?getEnvironment().root.replace(/[\\/]+$/,'')+'/models':'');
     const automatic=automaticConfigs(),added=configuredPaths();
-    return `<details data-cl-details="paths" ${state.pathsOpen?'open':''}><summary title="${esc(tr('modelPathsPending'))}">${tr('paths')}</summary>
-      <section class="cl-model-path-section"><h3>${tr('defaultModelsDirectory')}</h3><div class="cl-default-model-path">${esc(defaultPath||tr('installationDefault'))}</div>
-        <details class="cl-path-advanced" data-cl-details="override" ${state.overrideOpen||state.draft.modelsDirectory?'open':''}><summary>${tr('overrideModelsDirectory')}</summary><p class="muted small">${tr('modelsOverrideHelp')}</p><div class="cl-path-row">${textField(tr('modelsDirectory'),'modelsDirectory',state.draft.modelsDirectory,defaultPath)}${button(tr('browse'),'browse',{value:'modelsDirectory'})}</div>
-          <div data-cl-override-actions ${state.draft.modelsDirectory?'':'hidden'}><p class="cl-path-warning">${tr('modelsOverrideActive')}</p><div class="cl-actions">${button(tr('useDefaultModels'),'clear-model-override')}${button(tr('convertToAdditional'),'convert-model-override')}</div></div>
+    return `<section class="cl-model-path-section"><h3>${esc(tr('defaultModelsDirectory'))}</h3><code class="cl-default-model-path">${esc(defaultPath||tr('installationDefault'))}</code>
+        <details class="cl-path-advanced" data-cl-details="override" ${state.overrideOpen||state.draft.modelsDirectory?'open':''}><summary>${esc(tr('overrideModelsDirectory'))}</summary><p>${esc(tr('modelsOverrideHelp'))}</p><div class="cl-path-row">${textField(tr('modelsDirectory'),'modelsDirectory',state.draft.modelsDirectory,defaultPath)}${button(tr('browse'),'browse',{value:'modelsDirectory'})}</div>
+          <div data-cl-override-actions ${state.draft.modelsDirectory?'':'hidden'}><p class="cl-path-warning">${esc(tr('modelsOverrideActive'))}</p><div class="cl-actions">${button(tr('useDefaultModels'),'clear-model-override')}${button(tr('convertToAdditional'),'convert-model-override')}</div></div>
         </details>
       </section>
-      <section class="cl-model-path-section"><div class="cl-model-path-heading"><h3 title="${esc(tr('additionalModelsHelp'))}">${tr('additionalModels')}</h3>${button(tr('addModelFolder'),'add-model-folder',{disabled:state.picking})}</div>
-        ${automatic.length||added.length?`<ul class="cl-model-links">${automatic.map(entry=>modelPathCard(entry,true)).join('')}${added.map(entry=>modelPathCard(entry)).join('')}</ul>`:`<p class="cl-path-empty muted small">${tr('noAdditionalModels')}</p>`}
-        <details class="cl-path-advanced" data-cl-details="yaml" ${state.yamlOpen?'open':''}><summary>${tr('advancedModelYaml')}</summary><label class="field"><span>${tr('extraModelPathsConfigs')}</span><textarea rows="3" data-cl-field="extraModelPathsConfigs">${esc(state.draft.extraModelPathsConfigs.join('\n'))}</textarea><small class="muted">${tr('yamlHelp')}</small></label></details>
-      </section></details>`;
-  }
-  function folderSummaryView() {
-    const base=modelPathInfo().defaultModelsDirectory||(getEnvironment()?.root?getEnvironment().root.replace(/[\\/]+$/,'')+'/models':''),entries=[{path:base,automatic:true},...automaticConfigs().flatMap(row=>folderNames(row).map(path=>({path,automatic:true}))),...configuredPaths().flatMap(row=>(folderNames(row).length?folderNames(row):[row.path]).map(path=>({path,automatic:false})))].filter(row=>row.path);
-    return `<section class="cl-folder-summary"><header><h3>${esc(tr('modelFoldersTitle'))}</h3><button type="button" class="button cl-icon-button" data-cl-action="settings" data-value="paths" title="${esc(tr('manageFolders'))}" aria-label="${esc(tr('manageFolders'))}">${icon('settings-2')||icon('sliders-horizontal')||'⋯'}</button></header><ul>${entries.slice(0,3).map((row,index)=>`<li title="${esc(row.path)}">${icon('folder')}<span><strong>${esc(index===0?tr('defaultModelsDirectory'):tr('linkedModelFolder'))}</strong><code>${esc(row.path)}</code></span></li>`).join('')}</ul>${entries.length>3?`<button type="button" class="cl-text-button" data-cl-action="settings" data-value="paths">${esc(tr('moreFolders',{count:entries.length-3}))}</button>`:''}<button type="button" class="button cl-add-folder" data-cl-action="add-model-folder" ${state.picking||state.busy?'disabled':''}>${icon('plus')}${esc(tr('addModelFolder'))}</button></section>`;
-  }
-  function optionsView() {
-    if(!state.loaded)return `<p class="muted">${tr('loading')}</p>`;
-    return `<section class="cl-launch-card"><header class="cl-options-heading"><h3>${esc(tr('configurationTitle'))}</h3><button type="button" class="button cl-icon-button" data-cl-action="settings" data-value="help" title="${esc(tr('optionGuidance'))}" aria-label="${esc(tr('optionGuidance'))}">${icon('circle-info')}</button></header><div class="cl-preset-bar"><label class="field"><span>${tr('preset')}</span><select data-cl-preset>${state.options.presets.map(item=>`<option value="${esc(item.id)}" ${item.id===state.options.selectedPresetId?'selected':''}>${esc(item.builtin?tr('defaults'):item.name)}${item.id===state.options.defaultPresetId?' · '+tr('default'):''}</option>`).join('')}</select></label><label class="cl-start-with-app" title="${esc(tr('startWithAppHint'))}"><input type="checkbox" data-cl-start-with-app ${state.options.startWithApp?'checked':''} ${state.busy?'disabled':''}><span>${esc(tr('startWithApp'))}</span></label></div><div class="cl-option-grid">${optionSelect('memory')}${optionSelect('attention')}${optionSelect('previewMethod')}${optionSelect('manager')}</div><span class="cl-dirty" data-cl-dirty>${dirty()?tr('unsaved'):''}</span>${folderSummaryView()}<div class="cl-settings-links"><button type="button" class="cl-text-button" data-cl-action="settings" data-value="advanced">${icon('sliders-horizontal')}${esc(tr('advancedShort'))}${icon('chevron-right')}</button><button type="button" class="cl-text-button" data-cl-action="settings" data-value="presets">${icon('save')}${esc(tr('presetActions'))}${icon('chevron-right')}</button></div></section>`;
-  }
-  function settingsView(){
-    if(!state.settingsPanel||!state.loaded)return '';
-    const panel=state.settingsPanel,preset=selected(),opts=state.options,title={paths:'manageFolders',advanced:'advancedShort',presets:'presetActions',help:'optionGuidance'}[panel];
-    const content=panel==='paths'?pathsView().replace(/<details data-cl-details="paths"[^>]*><summary[^>]*>.*?<\/summary>/,'<div class="cl-path-settings">').replace(/<\/details>$/,'</div>'):panel==='presets'?`<div class="cl-preset-save">${textField(tr('presetName'),'presetName',state.presetName)}<div class="cl-actions">${button(tr('saveAs'),'save-as')}${button(tr('update'),'update',{disabled:preset?.builtin})}${button(tr('setDefault'),'set-default',{disabled:preset?.id===opts.defaultPresetId})}${button(tr('delete'),'delete',{disabled:preset?.builtin})}</div><p class="muted small">${esc(tr(preset?.builtin?'builtinHint':'defaultHint'))}</p></div>`:panel==='help'?`<div data-cl-option-help>${optionHelp()}</div><p class="muted small">${tr(!opts.capabilities.known?'unknownCatalog':opts.capabilities.dependencyCheck==='sage-managed-receipt'?'managedCapabilityHelp':'capabilityHelp')}</p>`:`<div class="cl-advanced-grid"><section>${textField(tr('advancedArguments'),'advancedArguments',state.draft.advancedArguments,'--reserve-vram 2')}<p class="muted small">${tr('advancedHelp')}</p><label class="cl-checkbox"><input type="checkbox" data-cl-field="disableSmartMemory" ${state.draft.disableSmartMemory?'checked':''} ${opts.capabilities.flags.includes('--disable-smart-memory')?'':'disabled'}>${tr('smartMemory')}</label></section><section><div class="cl-path-row">${textField(tr('outputDirectory'),'outputDirectory',state.draft.outputDirectory)}${button(tr('browse'),'browse',{value:'outputDirectory'})}</div><div class="cl-path-row">${textField(tr('scriptPath'),'scriptPath',state.scriptPath)}${button(tr('importScript'),'import-script')}</div><p class="muted small">${tr('scriptHelp')}</p></section></div><div class="cl-command-review">${button(tr('preview'),'preview')}${previewView()}</div>`;
-    return `<dialog class="cl-settings-dialog" data-cl-settings aria-labelledby="cl-settings-title"><header><h2 id="cl-settings-title">${esc(tr(title))}</h2><button type="button" class="button cl-icon-button" data-cl-action="close-settings" aria-label="${esc(tr('close'))}">${icon('x')||'×'}</button></header><div class="cl-settings-body">${content}</div><footer>${button(tr('close'),'close-settings')}</footer></dialog>`;
+      <section class="cl-model-path-section"><h3>${esc(tr('additionalModels'))}</h3><p>${esc(tr('additionalModelsHelp'))}</p>
+        ${automatic.length||added.length?`<ul class="cl-model-links">${automatic.map(entry=>modelPathRow(entry,true)).join('')}${added.map(entry=>modelPathRow(entry)).join('')}</ul>`:`<p class="cl-path-empty">${esc(tr('noAdditionalModels'))}</p>`}${automatic.length?`<p>${esc(tr('automaticModelConfigHelp'))}</p>`:''}
+        <div class="cl-actions">${button(tr('addModelFolder'),'add-model-folder',{primary:true,disabled:state.picking})}</div><p>${esc(tr('modelPathsPending'))}</p>
+        <details class="cl-path-advanced" data-cl-details="yaml" ${state.yamlOpen?'open':''}><summary>${esc(tr('advancedModelYaml'))}</summary><label class="cl-field"><span>${esc(tr('extraModelPathsConfigs'))}</span><textarea rows="3" data-cl-field="extraModelPathsConfigs" spellcheck="false">${esc(state.draft.extraModelPathsConfigs.join('\n'))}</textarea><small>${esc(tr('yamlHelp'))}</small></label></details>
+      </section>`;
   }
   function previewView() {
     if(!state.preview)return '';
-    return `<section class="cl-review" aria-label="${tr('review')}"><h3>${tr('review')}</h3><pre>${esc(quote(state.preview.command))}</pre>${(state.preview.warnings||[]).map(warning=>`<p class="muted small">${esc(warning)}</p>`).join('')}<div class="cl-actions">${button(tr('close'),'cancel-preview')}</div></section>`;
+    return `<section class="cl-review" aria-label="${esc(tr('review'))}"><h3>${esc(tr('review'))}</h3><pre>${esc(quote(state.preview.command))}</pre>${(state.preview.warnings||[]).map(warning=>`<p>${esc(warning)}</p>`).join('')}<div class="cl-actions">${button(tr('close'),'cancel-preview')}</div></section>`;
   }
-  function filteredLogs() { return formatComfyLogEntries(state.snapshot?.logs?.entries||[],esc).filter(row=>(state.stream==='all'||row.stream===state.stream)&&(state.level==='all'||row.level===state.level)&&(!state.filter||row.text.toLowerCase().includes(state.filter.toLowerCase()))); }
-  function logLines() {
-    const rows=filteredLogs();
-    return rows.length?rows.map(row=>{
-      return `<div class="cl-log-line cl-log-${esc(row.stream)}${row.level?' cl-level-'+row.level:''}"><time>${esc(new Date(row.at).toLocaleTimeString(getLocale()==='ko'?'ko-KR':'en-US',{hour12:false}))}</time><span class="cl-log-stream">${esc(launcherLogLabel(row))}</span><span class="cl-log-message">${row.html}${['warning','error'].includes(row.level)&&/custom.nodes?|IMPORT FAILED|No module named/i.test(row.text)?` <a href="#comfy/custom-nodes">${esc(tr('viewNodeWarnings'))}</a>`:''}</span></div>`;
-    }).join(''):`<p class="muted">${tr(state.snapshot?.logs?.entries?.length?'noMatches':'noLogs')}</p>`;
+  function settingsView(){
+    if(!state.settingsPanel||!state.loaded)return '';
+    const panel=state.settingsPanel,preset=selected(),opts=state.options,title={paths:'manageFolders',advanced:'advancedShort',presets:'presetActions'}[panel];
+    const content=panel==='paths'?`<div class="cl-path-settings">${pathsView()}</div>`
+      :panel==='presets'?`<div class="cl-preset-save"><p class="cl-lead">${esc(preset?.builtin||!preset?tr('defaults'):preset.name)}${preset?.id===opts.defaultPresetId?' · '+esc(tr('default')):''}</p>${textField(tr('presetName'),'presetName',state.presetName)}<div class="cl-actions">${button(tr('saveAs'),'save-as',{primary:true})}${button(tr('overwritePreset'),'update',{disabled:preset?.builtin})}${button(tr('setDefault'),'set-default',{disabled:preset?.id===opts.defaultPresetId})}${quiet(tr('delete'),'delete',{disabled:preset?.builtin})}</div><div data-cl-ask>${askView()}</div><p>${esc(tr(preset?.builtin?'builtinHint':'defaultHint'))}</p></div>`
+      :`<div class="cl-advanced-grid"><section>${textField(tr('advancedArguments'),'advancedArguments',state.draft.advancedArguments,'--reserve-vram 2')}<p>${esc(tr('advancedHelp'))}</p><p>${esc(tr('headroomHelp'))}</p><label class="cl-checkbox"><input type="checkbox" data-cl-field="disableSmartMemory" ${state.draft.disableSmartMemory?'checked':''} ${opts.capabilities.flags.includes('--disable-smart-memory')?'':'disabled'}><span>${esc(tr('smartMemory'))}</span></label></section><section><div class="cl-path-row">${textField(tr('outputDirectory'),'outputDirectory',state.draft.outputDirectory)}${button(tr('browse'),'browse',{value:'outputDirectory'})}</div><div class="cl-path-row">${textField(tr('scriptPath'),'scriptPath',state.scriptPath)}${button(tr('importScript'),'import-script')}</div><p>${esc(tr('scriptHelp'))}</p></section></div><div class="cl-command-review"><div class="cl-actions">${button(tr('preview'),'preview')}</div><div data-cl-preview>${previewView()}</div></div>`;
+    return `<dialog class="cl-settings-dialog" data-cl-settings data-panel="${panel}" aria-labelledby="cl-settings-title"><div class="cl-settings-page"><header><h2 id="cl-settings-title">${esc(tr(title))}</h2><button type="button" class="cl-word cl-close" data-cl-action="close-settings">${esc(tr('close'))}</button></header>${state.notice?`<p class="cl-notice">${esc(state.notice)}</p>`:''}${state.error?`<p class="cl-error" role="alert">${esc(state.error)}</p>`:''}<div class="cl-settings-body">${content}</div></div></dialog>`;
   }
-  function historyOptions() { return `<option value="">${tr('current')}</option>${(state.snapshot?.history||[]).map(run=>`<option value="${esc(run.id)}" ${state.logRunId===run.id?'selected':''}>${esc(stamp(run.startedAt))} · ${esc(tr(run.state))}${run.presetName?' · '+esc(run.presetName):''}</option>`).join('')}`; }
-  function logsView(){
-    const logId=state.snapshot?.logs?.runId,url=envId&&logId?'/api/comfy'+route('runtime/log-file')+'?runId='+encodeURIComponent(logId):'',rows=formatComfyLogEntries(state.snapshot?.logs?.entries||[],esc);
-    return `<section class="cl-logs"><header class="cl-log-heading"><h2>${esc(tr('outputTitle'))}</h2><div class="cl-level-filters">${['all','warning','error'].map(level=>`<button type="button" data-cl-action="level" data-value="${level}" aria-pressed="${state.level===level}">${esc(tr({all:'all',warning:'warnings',error:'errors'}[level]))}${level==='all'?'':' '+rows.filter(row=>row.level===level).length}</button>`).join('')}</div><div class="cl-actions">${button(tr('copy'),'copy',{disabled:!logId})}<a class="button ${logId?'':'cl-disabled'}" data-cl-download ${url?`href="${esc(url)}" download="comfy-${esc(logId)}.log"`:'aria-disabled="true"'}>${esc(tr('download'))}</a></div></header><div class="cl-startup-summary" data-cl-startup-summary>${startupView()}</div><div class="cl-log-tools"><select data-cl-history aria-label="${esc(tr('history'))}">${historyOptions()}</select><input data-cl-log-filter value="${esc(state.filter)}" placeholder="${esc(tr('filter'))}" aria-label="${esc(tr('filter'))}"><select data-cl-stream aria-label="${esc(tr('stream'))}" title="${esc(tr('stream'))}">${['all','stdout','stderr','system'].map(value=>`<option value="${value}" ${state.stream===value?'selected':''}>${esc(tr(value==='all'?'allStreams':value))}</option>`).join('')}</select><label class="cl-checkbox" title="${esc(tr('follow'))}"><input type="checkbox" data-cl-follow aria-label="${esc(tr('follow'))}" ${state.follow?'checked':''}>${esc(tr('followShort'))}</label><a href="#activity/all?domain=comfy&amp;scope=comfy-runtime" title="${esc(tr('activityHistory'))}">${esc(tr('activityHistory'))}</a></div><div class="cl-log-content" data-cl-log-content tabindex="0" aria-label="${esc(tr('logs'))}">${logLines()}</div><div class="cl-log-path muted small" data-cl-log-path>${esc(state.snapshot?.logs?.path||'')}</div></section>`;
+  function paintSettings() {
+    const slot=host?.querySelector('[data-cl-settings-slot]');if(!slot)return;
+    const html=settingsView();
+    if(painted.get(slot)!==html){
+      const focused=slot.querySelector?.(':focus')?.dataset?.clField,top=slot.querySelector?.('.cl-settings-page')?.scrollTop||0;
+      slot.innerHTML=html;painted.set(slot,html);
+      const page=slot.querySelector?.('.cl-settings-page');if(page)page.scrollTop=top;
+      if(focused){const field=slot.querySelector(`[data-cl-field="${focused}"]`);field?.focus?.();const end=field?.value?.length;if(end!=null)field.setSelectionRange?.(end,end);}
+    }
+    const dialog=slot.querySelector?.('[data-cl-settings]');
+    if(dialog&&!dialog.open){dialog.showModal?.();dialog.addEventListener('cancel',()=>{state.settingsPanel='';state.question?.resolve(false);state.question=null;painted.delete(slot);dialog.remove();},{once:true});}
   }
-  function render(){if(!getEnvironment()?.id)return `<div data-cl-environment>${renderEnvironment()}</div><p class="muted">${esc(tr('noEnv'))}</p>`;if(launcherIsRemote(getEnvironment()))return `<div class="comfy-launcher-runtime cl-studio-frame cl-remote-frame"><aside class="cl-environments"><div data-cl-environment>${renderEnvironment()}</div></aside><section class="cl-stage"><div data-cl-status>${statusView()}</div><div class="cl-remote-notice"><h3>${esc(tr('remoteTitle'))}</h3><p>${esc(tr('remoteHelp'))}</p><code>${esc(getEnvironment().url)}</code><p>${esc(tr(getEnvironment().hasToken?'remoteTokenSaved':'remoteNoToken'))}</p><div class="cl-actions"><button type="button" class="button" data-comfy="edit-env">${esc(tr('remoteEdit'))}</button><button type="button" class="button" data-comfy="workspace">${esc(tr('workspace'))}</button></div></div></section></div>`;return `<div class="comfy-launcher-runtime cl-studio-frame"><aside class="cl-environments"><div data-cl-environment>${renderEnvironment()}</div></aside><section class="cl-stage"><div data-cl-status>${statusView()}</div><div class="cl-metrics" data-cl-metrics>${metricsView()}</div><div data-cl-runtime-notices>${runtimeNoticesView()}</div><div data-cl-error>${state.error?`<p class="cl-error" role="alert">${esc(state.error)}</p>`:''}</div>${state.notice?`<p class="cl-notice">${esc(state.notice)}</p>`:''}${logsView()}</section><aside class="cl-runtime"><div class="cl-controls-scroll" role="region" aria-label="${esc(tr('options'))}" tabindex="0"><div data-cl-options>${optionsView()}</div><section class="cl-recent-runs" data-cl-recent-runs>${recentRunsView()}</section></div><footer class="cl-configuration-footer" data-cl-configuration-footer>${configurationFooter()}</footer></aside>${settingsView()}</div>`;}
-  function fitLayout() {
-    const layout=host?.querySelector('.comfy-launcher-runtime');
-    if(!layout?.getBoundingClientRect||!layout.style)return;
-    const view=host?.ownerDocument?.defaultView||globalThis.window||globalThis;
-    const viewport=logicalViewport(view).height;
-    if(!viewport)return;
-    const height=Math.max(0,Math.floor(viewport-logicalRect(layout,view).top));
-    const value=height+'px';
-    if(layout.style.getPropertyValue('--cl-available-height')!==value)layout.style.setProperty('--cl-available-height',value);
+  function openSettings(panel){state.sheet='';state.settingsPanel=panel;paintParts(true);const dialog=host?.querySelector('[data-cl-settings]');(panel==='presets'?dialog?.querySelector('[data-cl-field="presetName"]'):dialog?.querySelector('.cl-close'))?.focus?.();}
+  function closeSettings(){const dialog=host?.querySelector('[data-cl-settings]'),slot=host?.querySelector('[data-cl-settings-slot]');state.settingsPanel='';if(state.question){state.question.resolve(false);state.question=null;}dialog?.close?.();dialog?.remove();if(slot)painted.delete(slot);}
+
+  /* ---------- the stream of start-up text ---------- */
+  function streamRows() {
+    const counts=new Map();
+    return formatComfyLogEntries(state.snapshot?.logs?.entries||[],esc).map((row,index)=>{const id=row.seq??'i'+index,n=counts.get(id)||0;counts.set(id,n+1);return {...row,key:id+':'+n};});
   }
-  function mountSettings(){
-    const dialog=host?.querySelector('[data-cl-settings]');if(!dialog)return;
-    dialog.showModal?.();dialog.addEventListener('cancel',()=>{state.settingsPanel='';dialog.remove();},{once:true});
+  const matches = row => (state.stream==='all'||row.stream===state.stream)&&(state.level==='all'||row.level===state.level)&&(!state.filter||row.text.toLowerCase().includes(state.filter.toLowerCase()));
+  const filtering = () => state.stream!=='all'||state.level!=='all'||Boolean(state.filter);
+  function filteredLogs() { return streamRows().filter(matches); }
+  function groupLabel(group) {
+    const facts=group.facts;
+    if(group.kind==='command')return tr('gCommand');
+    if(group.kind==='paths')return facts.count?tr('gPaths',{count:facts.count}):tr('gPathsPlain');
+    if(group.kind==='python')return tr('gPython',{version:facts.version||''}).trim();
+    if(group.kind==='device')return facts.name?tr('gDevice',{name:facts.name+(facts.gb?' · '+facts.gb+'GB':'')}):tr('gDevicePlain');
+    if(group.kind==='comfy')return tr('gComfy',{version:facts.version||''}).trim();
+    if(group.kind==='nodes')return facts.count?tr('gNodes',{count:facts.count}):tr('gNodesPlain');
+    if(group.kind==='server')return facts.ready&&facts.port?tr('gServer',{port:facts.port}):tr('gServerPlain');
+    return tr('gAfter');
   }
-  function openSettings(panel){
-    closeSettings();state.settingsPanel=panel;host.querySelector('.cl-studio-frame').insertAdjacentHTML('beforeend',settingsView());mountSettings();
+  function resetStream(){for(const element of view.lines.values())element.remove?.();for(const element of view.rows.values())element.remove?.();view.lines.clear();view.rows.clear();}
+  function syncStream() {
+    const pane=host?.querySelector('[data-cl-log-content]'),inner=pane?.querySelector?.('.cl-inner'),root=host?.querySelector('.cl-ignite');
+    if(!inner||!root?.style)return;
+    const document=host.ownerDocument,snapshot=state.snapshot,runId=snapshot?.logs?.runId||'';
+    const run=runId?(snapshot?.history?.find(row=>row.id===runId)||(snapshot?.runtime?.id===runId?snapshot.runtime:null)):null;
+    const p=power(),starting=p==='starting'&&!state.logRunId,now=Date.now();
+    let rows=streamRows();
+    if(view.runId!==runId){resetStream();view.known=new Set(starting?[]:rows.map(row=>row.key));view.fresh.clear();view.runId=runId;view.primed=!starting;view.budget=0;}
+    // While it starts, the lines of one poll come out one after another instead of in a block.
+    let pending=0;const arrived=new Set();
+    for(const row of rows){
+      if(view.known.has(row.key))continue;
+      if(starting&&view.budget<=0){pending++;continue;}
+      if(starting)view.budget--;
+      view.known.add(row.key);arrived.add(row.key);
+      if(!starting&&view.primed)view.fresh.set(row.key,now+2400);
+    }
+    view.pending=pending;view.primed=true;
+    for(const [key,until]of view.fresh)if(until<=now)view.fresh.delete(key);
+    while(view.fresh.size>6)view.fresh.delete(view.fresh.keys().next().value);
+    if(view.fresh.size){clearTimeout(view.timer);view.timer=setTimeout(()=>{if(host)syncStream();},2450);view.timer.unref?.();}
+    rows=rows.filter(row=>view.known.has(row.key));
+    const groups=launcherLogGroups(rows,run),finding=filtering();
+    const left=root.querySelector('.cl-left'),runs=root.querySelector('.cl-runs'),tools=root.querySelector('.cl-tools'),runline=root.querySelector('.cl-runline');
+    const W=Math.max(360,inner.clientWidth||0),SH=root.clientHeight||0,RUNSH=runs?.offsetHeight||0,EXTRA=(tools?.offsetHeight||0)+(runline?.offsetHeight||0);
+    const AVAIL=Math.max(220,SH-78-RUNSH-EXTRA-16),ROW=Math.round(Math.max(30,Math.min(50,(AVAIL-130)/Math.max(8,groups.length)))),LH=21,XL=96,KEEP=9,PIN=3,TH=ROW*.5;
+    inner.style.setProperty('--row',ROW+'px');
+    const live=starting&&groups.length?groups.at(-1).kind:'';
+    const usedRows=new Set(),usedLines=new Set();
+    for(const group of groups){
+      let element=view.rows.get(group.kind);
+      if(!element){element=document.createElement('button');element.type='button';element.className='cl-row';element.dataset.clAction='group';element.dataset.value=group.kind;element.innerHTML='<span class="o"></span><span class="d"></span><span class="l"></span><span class="c"></span>';inner.append(element);view.rows.set(group.kind,element);}
+      element.querySelector('.l').textContent=groupLabel(group);usedRows.add(group.kind);
+    }
+    for(const [kind,element]of view.rows)if(!usedRows.has(kind)){element.remove();view.rows.delete(kind);}
+    const labelWidth=Math.max(120,...[...view.rows.values()].map(element=>element.querySelector('.l').offsetWidth||0))+28,XT=XL+labelWidth;
+    const pitch=Math.max(3,Math.min(6,(W-XT-70)/48)),fit=Math.max(12,Math.floor((W-XT-24)/pitch));
+    let y=6,last=6,pinned=0,shownGroups=0;
+    for(const group of groups){
+      const element=view.rows.get(group.kind),open=state.allOpen||state.openGroups.has(group.kind),visible=finding?group.lines.filter(matches):group.lines,asText=finding||open;
+      element.style.width=W+'px';element.style.transform=`translateY(${y}px)`;
+      element.classList.toggle('hid',!visible.length);element.classList.toggle('open',open&&!finding);element.classList.toggle('live',group.kind===live);
+      element.classList.toggle('bad',p==='failed'&&!state.logRunId&&group===groups.at(-1));element.classList.toggle('done',group.kind!==live);
+      element.setAttribute('aria-expanded',String(asText));
+      element.querySelector('.o').textContent=group.kind==='after'?'':tr('seconds',{seconds:(group.offset||0).toFixed(1)});
+      element.querySelector('.c').textContent=tr('lineCount',{count:group.lines.length});
+      if(!visible.length)continue;
+      const rowY=y;last=y;y+=ROW;shownGroups++;
+      const marked=asText?[]:visible.filter(row=>row.level==='warning'||row.level==='error').slice(-PIN),pins=new Set(marked.map(row=>row.key));
+      const from=Math.max(0,visible.length-(asText?400:fit));
+      let tick=0,texts=0;
+      visible.forEach((row,index)=>{
+        const text=asText?index>=from:pins.has(row.key)||view.fresh.has(row.key)||(group.kind===live&&visible.length-1-index<KEEP);
+        if(!text&&index<from)return;
+        let line=view.lines.get(row.key);
+        if(!line){
+          line=document.createElement('div');
+          line.className='cl-ln t-'+(row.level==='warning'?'w':row.level==='error'?'x':row.level==='success'?'s':row.stream==='system'?'y':'o')+(arrived.has(row.key)?' in':'');
+          line.innerHTML=row.html+(['warning','error'].includes(row.level)&&/custom.nodes?|IMPORT FAILED|No module named/i.test(row.text)?` <a href="#comfy/custom-nodes">${esc(tr('viewNodeWarnings'))}</a>`:'');
+          line.title=row.text;inner.append(line);view.lines.set(row.key,line);
+        }
+        usedLines.add(row.key);
+        if(text){line.classList.remove('k');line.style.width=(W-XL-12)+'px';line.style.height=LH+'px';line.style.transform=`translate(${XL}px,${y}px)`;y+=LH+(pins.has(row.key)?3:0);texts++;if(pins.has(row.key))pinned++;}
+        else{const height=5+Math.min(1,row.text.length/110)*(TH-5);line.classList.add('k');line.style.width=Math.max(2,pitch-2)+'px';line.style.height=height+'px';line.style.transform=`translate(${XT+tick*pitch}px,${rowY+ROW*.74-height}px)`;tick++;}
+      });
+      // The oldest lines of a very long stretch stay in the saved log.
+      if(asText&&from>0)element.querySelector('.c').textContent=tr('olderHidden',{count:from});
+      if(texts)y+=8;
+    }
+    for(const [key,element]of view.lines)if(!usedLines.has(key)){element.remove();view.lines.delete(key);}
+    const all=inner.querySelector('.cl-all'),empty=inner.querySelector('[data-cl-empty]'),thread=inner.querySelector('.cl-thread');
+    if(all){all.style.transform=`translateY(${y+10}px)`;all.textContent=tr(state.allOpen?'foldAll':'unfoldAll');all.hidden=finding||!shownGroups||p==='starting'||p==='stopping';}
+    if(empty)empty.textContent=shownGroups?'':tr(rows.length?'noMatches':p==='starting'?'starting':'noLogs');
+    if(thread){thread.style.top=(6+ROW/2)+'px';thread.style.height=Math.max(0,last-6)+'px';}
+    inner.style.height=(y+56)+'px';
+    // The whole block sits in the middle of the window, with past runs right beneath it.
+    const closed=6+Math.max(1,shownGroups)*ROW+pinned*24+32+56,wanted=Math.min(AVAIL,Math.max(closed,y+56)),rest=Math.max(closed+EXTRA,left?.offsetHeight||0);
+    if(!starting||!view.lift)view.lift=Math.max(78,Math.round((SH-rest-RUNSH)/2));
+    root.style.setProperty('--lift',view.lift+'px');
+    pane.style?.setProperty('--sh',Math.max(120,Math.min(wanted,SH-view.lift-RUNSH-EXTRA))+'px');
+    if(starting){const over=(y+56)-(pane.clientHeight||0);if(over>0)pane.scrollTop=over;}
   }
-  function closeSettings(){const dialog=host?.querySelector('[data-cl-settings]');state.settingsPanel='';dialog?.close?.();dialog?.remove();}
+  function levelsView(){
+    const rows=streamRows();
+    return ['all','warning','error'].map(level=>`<button type="button" class="cl-word" data-cl-action="level" data-value="${level}" aria-pressed="${state.level===level}">${esc(tr({all:'levelAll',warning:'warnings',error:'errors'}[level]))}${level==='all'?'':' '+rows.filter(row=>row.level===level).length}</button>`).join('');
+  }
+  function findView(){return `<input class="cl-find" data-cl-log-filter value="${esc(state.filter)}" placeholder="${esc(tr('findOutput'))}" aria-label="${esc(tr('filter'))}" spellcheck="false"><button type="button" class="cl-word" data-cl-action="sheet" data-value="stream" data-cl-anchor="stream" aria-expanded="${state.sheet==='stream'}" title="${esc(tr('stream'))}">${esc(tr(state.stream==='all'?'allStreams':state.stream))}</button>`;}
+  function linksView(){
+    const logId=state.snapshot?.logs?.runId,url=envId&&logId?'/api/comfy'+route('runtime/log-file')+'?runId='+encodeURIComponent(logId):'';
+    return `<button type="button" class="cl-word" data-cl-action="copy" title="${esc(tr('copy'))}" ${off(!logId)}>${esc(tr('copyShort'))}</button><a class="cl-word ${logId?'':'cl-disabled'}" data-cl-download title="${esc(state.snapshot?.logs?.path||tr('download'))}" ${url?`href="${esc(url)}" download="comfy-${esc(logId)}.log"`:'aria-disabled="true"'}>${esc(tr('downloadShort'))}</a>`;
+  }
+  function runlineView(){
+    if(!state.logRunId)return '';
+    const run=(state.snapshot?.history||[]).find(row=>row.id===state.logRunId);
+    return `<span>${esc(tr('runOf',{time:run?.startedAt?dayText(run.startedAt)+' '+clockText(run.startedAt):''}))}</span><button type="button" class="cl-word cl-back" data-cl-action="view-run" data-value="">${esc(tr('backToCurrent'))}</button>`;
+  }
+
+  /* ---------- past runs ---------- */
+  const isCurrent = run => run.id===runtime().id&&runtime().owned&&['running','starting','starting-slow','stopping'].includes(runtime().state);
+  function runInfo(run) {
+    if(!run)return esc((state.snapshot?.history||[]).length?tr('runsInfo',{count:state.snapshot.history.length}):state.loaded?tr('noHistory'):'');
+    const current=isCurrent(run),length=between(run.startedAt,current?Date.now():run.finishedAt||run.readyAt||run.startedAt);
+    return `<b>${esc(dayText(run.startedAt)+' '+clockText(run.startedAt))}</b> · ${esc(current?tr('onNow'):tr('ranFor',{duration:duration(length)}))} · ${esc(run.readyAt?tr('tookReady',{seconds:between(run.startedAt,run.readyAt).toFixed(1)}):current?tr('headStarting'):tr('neverReady'))}${['interrupted','failed'].includes(run.state)?' · '+esc(tr(run.state)):''}${run.exitCode?' · '+esc(tr('exitLine',{code:run.exitCode})):''}${run.presetName?' · '+esc(run.presetName):''}`;
+  }
+  function runsView() {
+    const runs=[...(state.snapshot?.history||[])].filter(run=>run.startedAt).reverse();let previous='';
+    const ticks=runs.map((run,index)=>{
+      const day=dayText(run.startedAt),first=day!==previous;previous=day;
+      const current=isCurrent(run),length=between(run.startedAt,current?Date.now():run.finishedAt||run.readyAt||run.startedAt),height=14+86*Math.min(1,Math.log10(length+1)/4.6);
+      return `<button type="button" class="cl-tk${first&&index?' day':''}${current?' cur':''}${run.state==='interrupted'?' int':''}${run.state==='failed'?' bad':''}${run.readyAt?'':' nr'}${state.logRunId===run.id?' sel':''}" data-cl-action="view-run" data-value="${current?'':esc(run.id)}" data-run="${esc(run.id)}" ${first?`data-day="${esc(day)}"`:''} aria-label="${esc(dayText(run.startedAt)+' '+clockText(run.startedAt))}" ${off()}><i style="height:${height.toFixed(0)}%"></i></button>`;
+    }).join('');
+    return `<div class="cl-rhead"><p class="cl-rinfo" data-cl-rinfo>${runInfo(state.logRunId?runs.find(run=>run.id===state.logRunId):null)}</p><a class="cl-word" href="#activity/all?domain=comfy&amp;scope=comfy-runtime">${esc(tr('activityHistory'))}</a></div><div class="cl-ticks">${ticks}</div>`;
+  }
+
+  /* ---------- drawing ---------- */
+  function render(){
+    const env=getEnvironment();
+    if(!env?.id)return `<div class="cl-ignite cl-plain" data-mode="none"><div class="cl-left"><h1 class="cl-head">ComfyUI</h1><p class="cl-since">${esc(tr('noEnv'))}</p><div class="cl-sheet-env" data-cl-environment>${renderEnvironment()}</div></div></div>`;
+    if(launcherIsRemote(env))return `<div class="cl-ignite cl-plain" data-mode="remote"><div class="cl-top" data-cl-top>${topView()}</div><div class="cl-left"><div data-cl-status><h1 class="cl-head">${esc(env.name||tr('title'))}</h1><p class="cl-since">${esc(tr('remoteLine',{state:env.connection||'',url:env.url}))}</p></div><div class="cl-remote-notice"><h3>${esc(tr('remoteTitle'))}</h3><p>${esc(tr('remoteHelp'))}</p><p>${esc(tr(env.hasToken?'remoteTokenSaved':'remoteNoToken'))}</p></div><div class="cl-acts"><button type="button" class="cl-go" data-comfy="edit-env">${esc(tr('remoteEdit'))}</button></div></div><div class="cl-sheet${state.sheet==='env'?' on':''}" data-cl-sheet>${state.sheet==='env'?sheetView():''}</div></div>`;
+    return `<div class="cl-ignite" data-mode="local" data-power="${power()}"><div class="cl-top" data-cl-top>${topView()}</div><div class="cl-left"><div data-cl-status>${statusView()}</div><div data-cl-error>${state.error&&!state.settingsPanel?`<p class="cl-error" role="alert">${esc(state.error)}</p>`:''}</div><div data-cl-notice>${state.notice&&!state.settingsPanel?`<p class="cl-notice">${esc(state.notice)}</p>`:''}</div><p class="cl-say" data-cl-options>${sayView()}</p><div class="cl-acts" data-cl-configuration-footer>${actsView()}</div></div><div class="cl-right"><div class="cl-runline" data-cl-runline>${runlineView()}</div><div class="cl-stream" data-cl-log-content tabindex="0" aria-label="${esc(tr('logs'))}"><div class="cl-inner"><i class="cl-thread"></i><p class="cl-empty" data-cl-empty></p><button type="button" class="cl-word cl-all" data-cl-action="unfold" hidden></button></div></div><div class="cl-tools"><span data-cl-levels>${levelsView()}</span><span data-cl-find>${findView()}</span><span data-cl-links>${linksView()}</span></div></div><div class="cl-runs" data-cl-recent-runs>${runsView()}</div><div class="cl-sheet${state.sheet?' on':''}" data-cl-sheet data-key="${esc(state.sheet)}">${sheetView()}</div><div class="cl-ask-slot" data-cl-ask>${state.settingsPanel?'':askView()}</div><div data-cl-settings-slot>${settingsView()}</div></div>`;
+  }
+  // Everything the screen can show, sheets and unfolded text included: the tests read this in one piece.
+  function renderAll(){
+    const keep={sheet:state.sheet,panel:state.settingsPanel};
+    const sheets=state.loaded?['preset',...FIELDS,'stream'].map(key=>{state.sheet=key;return `<div data-sheet="${key}">${sheetView()}</div>`;}).join(''):'';
+    const panels=state.loaded?['paths','advanced','presets'].map(panel=>{state.settingsPanel=panel;return settingsView();}).join(''):'';
+    state.sheet=keep.sheet;state.settingsPanel=keep.panel;
+    return render()+`<div data-sheet="env">${renderEnvironment()}</div>`+sheets+panels+`<div data-lines>${filteredLogs().map(row=>`<div class="cl-ln cl-log-${esc(row.stream)}${row.level?' cl-level-'+row.level:''}">${row.html}</div>`).join('')}</div>`;
+  }
+  function put(selector,html){const node=host?.querySelector(selector);if(!node)return null;if(painted.get(node)!==html){node.innerHTML=html;painted.set(node,html);}return node;}
+  function noteState() {
+    const now=runtime().state||'stopped',wasStarting=['starting','starting-slow'].includes(view.lastState);
+    if(wasStarting&&now==='running'){state.justOn=true;clearTimeout(view.justTimer);view.justTimer=setTimeout(()=>{state.justOn=false;if(host)paintLive();},2600);view.justTimer.unref?.();}
+    if(['starting','starting-slow'].includes(now)&&!wasStarting){view.lift=0;state.allOpen=false;state.openGroups.clear();}
+    view.lastState=now;
+  }
+  function paintHead() {
+    const slot=host?.querySelector('[data-cl-status]');if(!slot)return;
+    const before=slot.querySelector?.('.cl-head')?.dataset?.head,html=statusView();
+    if(painted.get(slot)===html)return;
+    slot.innerHTML=html;painted.set(slot,html);
+    const head=slot.querySelector?.('.cl-head');
+    if(head&&before&&before!==head.dataset.head)head.animate?.([{opacity:0,transform:'translateY(14px)',filter:'blur(6px)'},{opacity:1,transform:'none',filter:'none'}],{duration:520,easing:'cubic-bezier(.2,.85,.2,1)'});
+  }
+  function paintParts(full) {
+    const root=host?.querySelector('.cl-ignite');if(!root||root.dataset.mode!=='local')return;
+    noteState();
+    root.dataset.power=power();
+    put('[data-cl-top]',topView());paintHead();
+    if(full){
+      const error=host.querySelector('[data-cl-error]');if(error)error.innerHTML=state.error&&!state.settingsPanel?`<p class="cl-error" role="alert">${esc(state.error)}</p>`:'';
+      put('[data-cl-notice]',state.notice&&!state.settingsPanel?`<p class="cl-notice">${esc(state.notice)}</p>`:'');
+      put('[data-cl-options]',sayView());put('[data-cl-find]',findView());
+      paintSettings();paintAsk();
+    }
+    put('[data-cl-configuration-footer]',actsView());
+    put('[data-cl-levels]',levelsView());put('[data-cl-links]',linksView());put('[data-cl-recent-runs]',runsView());
+    put('[data-cl-runline]',runlineView())?.classList?.toggle('on',Boolean(state.logRunId));
+    if(full)paintSheet();
+    syncStream();
+    if(full)placeSheet();
+  }
   function paint() {
     if(!host)return;
-    const controlsTop=host.querySelector('.cl-controls-scroll')?.scrollTop||0;
-    const logsTop=host.querySelector('[data-cl-log-content]')?.scrollTop||0;
-    host.innerHTML=render();logSignature='';
-    paintConfiguration();
-    mountSettings();
-    const controls=host.querySelector('.cl-controls-scroll');if(controls)controls.scrollTop=controlsTop;
-    const logs=host.querySelector('[data-cl-log-content]');if(logs)logs.scrollTop=logsTop;
-    scrollLogs();fitLayout();
+    const root=host.querySelector('.cl-ignite'),next=mode();
+    if(!root||root.dataset?.mode!==next||next!=='local'){host.innerHTML=render();view.lines.clear();view.rows.clear();view.runId=null;}
+    paintParts(true);
   }
-  function scrollLogs() { const pane=host?.querySelector('[data-cl-log-content]');if(state.follow&&pane)pane.scrollTop=pane.scrollHeight; }
-  function paintLive() {
-    if(!host)return;
-    const status=host.querySelector('[data-cl-status]');if(status)status.innerHTML=statusView();
-    for(const [selector,html]of [['[data-cl-metrics]',metricsView()],['[data-cl-startup-summary]',startupView()],['[data-cl-recent-runs]',recentRunsView()]]){const node=host.querySelector(selector);if(node)node.innerHTML=html;}paintConfiguration();
-    const notices=host.querySelector('[data-cl-runtime-notices]');if(notices)notices.innerHTML=runtimeNoticesView();
-    const rows=state.snapshot?.logs?.entries||[],sig=[state.snapshot?.logs?.runId,rows.at(-1)?.seq,state.stream,state.level,state.filter].join('|');
-    const formatted=formatComfyLogEntries(rows,esc);for(const control of host.querySelectorAll?.('[data-cl-action="level"]')||[]){const level=control.dataset.value;control.textContent=tr({all:'all',warning:'warnings',error:'errors'}[level])+(level==='all'?'':' '+formatted.filter(row=>row.level===level).length);control.setAttribute('aria-pressed',String(state.level===level));}
-    if(sig!==logSignature){const pane=host.querySelector('[data-cl-log-content]');if(pane)pane.innerHTML=logLines();const path=host.querySelector('[data-cl-log-path]');if(path)path.textContent=state.snapshot?.logs?.path||'';logSignature=sig;scrollLogs();}
-    const history=host.querySelector('[data-cl-history]');if(history&&history!==globalThis.document?.activeElement)history.innerHTML=historyOptions();
-    const link=host.querySelector('[data-cl-download]');const logId=state.snapshot?.logs?.runId;if(link){if(logId){link.href='/api/comfy'+route('runtime/log-file')+'?runId='+encodeURIComponent(logId);link.download='comfy-'+logId+'.log';link.classList?.remove('cl-disabled');link.removeAttribute?.('aria-disabled');}else{link.removeAttribute?.('href');link.removeAttribute?.('download');link.classList?.add('cl-disabled');link.setAttribute?.('aria-disabled','true');}}
-    const copyButton=host.querySelector('[data-cl-action="copy"]');if(copyButton)copyButton.disabled=!logId;
-  }
-  function paintSageCapabilities() {
-    const attention=host?.querySelector('[data-cl-field="attention"]');
-    if(attention){attention.innerHTML=optionRows('attention');attention.value=state.draft.attention;}
-    const help=host?.querySelector('[data-cl-option-help]');if(help)help.innerHTML=optionHelp();
-  }
+  function paintLive() { if(host)paintParts(false); }
+  function paintSageCapabilities() { if(state.sheet==='attention')paintSheet(); }
   function refresh({initial=false,checkCapabilities=false}={}) {
     const generation=epoch,id=envId;if(!id||launcherIsRemote(getEnvironment()))return Promise.resolve();
     const current=()=>generation===epoch&&id===envId&&getEnvironment()?.id===id;
@@ -275,23 +515,52 @@ export function createComfyLauncher({ api, esc: escapeHtml, icon = () => '', toa
       if(generation===epoch){state.picking=false;const button=host?.querySelector(field==='modelRoot'?'[data-cl-action="add-model-folder"]':`[data-cl-action="browse"][data-value="${field}"]`);if(button){button.disabled=state.busy;button.focus?.();}}
     }
   }
+  function setDraft(key,value) {
+    state.draft[key]=value;state.preview=null;
+    const preview=host?.querySelector('[data-cl-preview]');if(preview)preview.innerHTML='';
+    if(key==='modelsDirectory'){const actions=host?.querySelector('[data-cl-override-actions]');if(actions)actions.hidden=!state.draft.modelsDirectory;}
+    put('[data-cl-options]',sayView());put('[data-cl-configuration-footer]',actsView());
+  }
   function input(event) {
     const target=event.target,key=target.dataset?.clField;
-    if(key){if(['presetName','scriptPath','modelRoot'].includes(key))state[key]=target.value;else if(Object.hasOwn(state.draft,key)){state.draft[key]=key==='disableSmartMemory'?target.checked:key==='extraModelPathsConfigs'?target.value.split(/\r?\n/).map(line=>line.trim()).filter(Boolean):target.value;state.preview=null;const preview=host?.querySelector('[data-cl-preview]');if(preview)preview.innerHTML='';const marker=host?.querySelector('[data-cl-dirty]');if(marker)marker.textContent=dirty()?tr('unsaved'):'';if(['memory','previewMethod','advancedArguments'].includes(key)){const help=host?.querySelector('[data-cl-option-help]');if(help)help.innerHTML=optionHelp();}if(key==='modelsDirectory'){const actions=host?.querySelector('[data-cl-override-actions]');if(actions)actions.hidden=!state.draft.modelsDirectory;}}paintConfiguration();return;}
+    if(key){
+      if(['presetName','scriptPath','modelRoot'].includes(key))state[key]=target.value;
+      else if(Object.hasOwn(state.draft,key))setDraft(key,key==='disableSmartMemory'?target.checked:key==='extraModelPathsConfigs'?target.value.split(/\r?\n/).map(line=>line.trim()).filter(Boolean):target.value);
+      return;
+    }
     if(target.matches?.('[data-cl-log-filter]')||Object.hasOwn(target.dataset||{},'clLogFilter')){state.filter=target.value;paintLive();}
   }
+  async function choosePreset(id,revert=()=>{}) {
+    if(dirty()&&!(await ask(tr('discardQuestion'),tr('discardYes')))){revert();return;}
+    state.sheet='';
+    await act(async()=>setOptions(await api(route('launch-options/presets'),{action:'select',id})));
+  }
+  function setStartWithApp(value){return act(async()=>{await setOptions(await api(route('launch-options/presets'),{action:'startWithApp',value}));toast(tr(value?'startWithAppOn':'startWithAppOff'),{kind:'success'});});}
+  function viewRun(id){state.logRunId=id||'';logRevision++;return state.busy?refresh():act(()=>refresh());}
   async function click(event) {
-    const target=event.target.closest?.('[data-cl-action]');if(!target||target.disabled)return;const action=target.dataset.clAction,value=target.dataset.value;if(launcherIsRemote(getEnvironment()))return;
+    const target=event.target.closest?.('[data-cl-action]'),action=target?.dataset.clAction,value=target?.dataset.value;
+    if(state.sheet&&action!=='sheet'&&!event.target.closest?.('[data-cl-sheet]'))closeSheet();
+    if(state.sheet==='env'&&event.target.closest?.('[data-cl-sheet] [data-comfy]:not([data-comfy="select-env"])'))queueMicrotask(closeSheet);
+    if(!target||target.disabled)return;
+    if(action==='sheet'){openSheet(value);return;}
+    if(action==='answer'){answer(value==='yes');return;}
+    if(launcherIsRemote(getEnvironment()))return;
     if(action==='settings'){openSettings(value);return;}
-    if(action==='close-settings'){closeSettings();return;}
-    if(action==='level'){state.level=value;for(const row of host?.querySelectorAll?.('[data-cl-action=level]')||[])row.setAttribute('aria-pressed',String(row.dataset.value===value));paintLive();return;}
-    if(action==='view-run'){state.logRunId=value;logRevision++;await act(()=>refresh());return;}
+    if(action==='close-settings'){closeSettings();paintParts(true);return;}
+    if(action==='level'){state.level=value;paintLive();return;}
+    if(action==='stream'){state.stream=value;state.sheet='';put('[data-cl-find]',findView());paintSheet();paintLive();return;}
+    if(action==='group'){if(state.allOpen){state.allOpen=false;state.openGroups.clear();}else if(state.openGroups.has(value))state.openGroups.delete(value);else state.openGroups.add(value);syncStream();return;}
+    if(action==='unfold'){state.allOpen=!state.allOpen;state.openGroups.clear();syncStream();return;}
+    if(action==='pick'){const field=target.dataset.field;if(Object.hasOwn(state.draft,field)){state.sheet='';setDraft(field,value);paintSheet();}return;}
+    if(action==='preset'){if(value!==state.options?.selectedPresetId)await choosePreset(value);else closeSheet();return;}
+    if(action==='auto'){await setStartWithApp(!state.options?.startWithApp);return;}
+    if(action==='view-run'){await viewRun(value);return;}
     if(action==='reset-draft'){state.draft={...defaults(),...structuredClone(runtime().owned&&runtime().config?runtime().config:selected()?.config||{})};state.preview=null;paint();return;}
     if(action==='cancel-preview'){state.preview=null;paint();return;}
     if(action==='refresh'){await refresh({checkCapabilities:true});return;}
     if(action==='browse'){await selectFolder(value);return;}
     if(action==='add-model-folder'){await selectFolder('modelRoot');return;}
-    if(action==='delete'&&!confirm(tr('deleteQuestion')))return;
+    if(action==='delete'&&!(await ask(tr('deleteQuestion'),tr('delete'))))return;
     await act(async()=>{
       if(action==='start'||action==='restart')await launch(action);
       else if(action==='preview'){const generation=epoch,config=structuredClone(state.draft),result=await api(route('launch-options/preview'),{config});if(generation===epoch&&equal(config,state.draft))state.preview=result;}
@@ -302,25 +571,57 @@ export function createComfyLauncher({ api, esc: escapeHtml, icon = () => '', toa
       else if(action==='remove-model-folder'){state.draft.extraModelPathsConfigs=state.draft.extraModelPathsConfigs.filter(path=>pathKey(path)!==pathKey(value));state.preview=null;state.notice=tr('modelFolderUnlinked');}
       else if(action==='import-script'){const result=await api(route('launch-options/import-script'),{path:state.scriptPath});state.draft={...defaults(),...result.config};state.preview=result;state.notice=tr('imported');}
       else if(action==='copy'){try{await clipboard(filteredLogs().map(row=>`[${row.at}] [${row.stream}] ${row.text}`).join('\n'));toast(tr('copied'),{kind:'success'});}catch(error){toast(error.message||tr('error'),{kind:'error'});throw error;}}
-
     },{notifyFailure:['save-as','update','set-default','delete'].includes(action)});
   }
   function change(event) {
     const target=event.target;
-    if(Object.hasOwn(target.dataset||{},'clPreset')){const prior=state.options?.selectedPresetId;if(dirty()&&!confirm(tr('discardQuestion'))){target.value=prior;return;}void act(async()=>setOptions(await api(route('launch-options/presets'),{action:'select',id:target.value})));}
-    else if(Object.hasOwn(target.dataset||{},'clStartWithApp')){const value=target.checked;void act(async()=>{await setOptions(await api(route('launch-options/presets'),{action:'startWithApp',value}));toast(tr(value?'startWithAppOn':'startWithAppOff'),{kind:'success'});});}
-    else if(Object.hasOwn(target.dataset||{},'clHistory')){state.logRunId=target.value;logRevision++;if(state.busy)void refresh();else void act(()=>refresh());}
+    if(Object.hasOwn(target.dataset||{},'clPreset')){const prior=state.options?.selectedPresetId;void choosePreset(target.value,()=>{target.value=prior;});}
+    else if(Object.hasOwn(target.dataset||{},'clStartWithApp'))void setStartWithApp(target.checked);
+    else if(Object.hasOwn(target.dataset||{},'clHistory'))void viewRun(target.value);
     else if(Object.hasOwn(target.dataset||{},'clStream')){state.stream=target.value;paintLive();}
-    else if(Object.hasOwn(target.dataset||{},'clFollow')){state.follow=target.checked;scrollLogs();}
     else {input(event);if(target.dataset?.clField==='extraModelPathsConfigs')paint();}
   }
-  function unmount(){epoch++;controller?.abort();picker.cancel();layoutObserver?.disconnect();layoutObserver=null;clearInterval(timer);timer=null;host=null;refreshTask=null;runtimeMutation=null;capabilityRefreshRequested=false;}
-  function mount(nextHost){unmount();host=nextHost;envId=getEnvironment()?.id||'';Object.assign(state,{loaded:false,busy:false,error:'',options:null,draft:defaults(),snapshot:null,preview:null,logRunId:'',notice:'',picking:false,modelRoot:'',overrideOpen:false,yamlOpen:false,settingsPanel:''});controller=new AbortController();const signal=controller.signal;host.addEventListener('click',click,{signal});host.addEventListener('input',input,{signal});host.addEventListener('change',change,{signal});host.addEventListener('toggle',event=>{const kind=event.target.dataset?.clDetails;if(kind==='paths')state.pathsOpen=event.target.open;if(kind==='advanced')state.advancedOpen=event.target.open;if(kind==='yaml')state.yamlOpen=event.target.open;if(kind==='override')state.overrideOpen=event.target.open;},{signal,capture:true});paint();if(globalThis.ResizeObserver){layoutObserver=new ResizeObserver(fitLayout);layoutObserver.observe(host);}globalThis.addEventListener?.('resize',fitLayout,{signal});globalThis.addEventListener?.('awiw:uiscalechange',fitLayout,{signal});void refresh({initial:true});timer=setInterval(()=>{if(host?.isConnected&&!state.busy&&!globalThis.document?.hidden)void refresh();},1200);timer.unref?.();return()=>unmount();}
-  function refreshEnvironment(){
-    const slot=host?.querySelector('[data-cl-environment]');if(!slot)return;
-    const disclosures=new Map([...slot.querySelectorAll('.comfy-registration')].map((row,index)=>[row.dataset.comfyDisclosure||String(index),row.open]));
-    slot.innerHTML=renderEnvironment();const metrics=host.querySelector('[data-cl-metrics]');if(metrics)metrics.innerHTML=metricsView();
-    slot.querySelectorAll('.comfy-registration').forEach((row,index)=>{const open=disclosures.get(row.dataset.comfyDisclosure||String(index));if(open!==undefined)row.open=open;});
+  function hover(event) {
+    const tick=event.target.closest?.('.cl-tk'),info=host?.querySelector('[data-cl-rinfo]');if(!info)return;
+    if(event.type==='mouseover'&&!tick)return;
+    const runs=state.snapshot?.history||[],run=event.type==='mouseover'?runs.find(row=>row.id===tick.dataset.run):state.logRunId?runs.find(row=>row.id===state.logRunId):null;
+    info.innerHTML=runInfo(run);
   }
-  return {render,mount,unmount,refresh,refreshEnvironment};
+  function beat() {
+    if(!host?.isConnected||globalThis.document?.hidden||power()!=='starting')return;
+    const seconds=elapsed(),label=host.querySelector('[data-cl-sec]'),root=host.querySelector('.cl-ignite');
+    if(label)label.textContent=tr('seconds',{seconds:seconds.toFixed(1)});
+    root?.style?.setProperty('--heat',Math.min(1,seconds/usualStart()).toFixed(2));
+    if(view.pending>0){view.budget=Math.max(1,Math.ceil(view.pending/6));syncStream();}
+    if(!state.busy&&Date.now()-view.lastPoll>420){view.lastPoll=Date.now();void refresh();}
+  }
+  function unmount(){epoch++;controller?.abort();picker.cancel();layoutObserver?.disconnect();layoutObserver=null;clearInterval(timer);clearInterval(clock);clearTimeout(view.timer);clearTimeout(view.justTimer);timer=null;clock=null;state.question?.resolve(false);state.question=null;host=null;refreshTask=null;runtimeMutation=null;capabilityRefreshRequested=false;view.lines.clear();view.rows.clear();view.runId=null;view.lastState='';}
+  function mount(nextHost){
+    unmount();host=nextHost;envId=getEnvironment()?.id||'';
+    Object.assign(state,{loaded:false,busy:false,error:'',options:null,draft:defaults(),snapshot:null,preview:null,logRunId:'',notice:'',picking:false,modelRoot:'',overrideOpen:false,yamlOpen:false,settingsPanel:'',sheet:'',justOn:false,allOpen:false});state.openGroups.clear();
+    controller=new AbortController();const signal=controller.signal;
+    host.addEventListener('click',click,{signal});host.addEventListener('input',input,{signal});host.addEventListener('change',change,{signal});
+    host.addEventListener('mouseover',hover,{signal});host.addEventListener('mouseout',hover,{signal});
+    host.addEventListener('keydown',event=>{if(event.key==='Escape'&&state.sheet)closeSheet();},{signal});
+    host.addEventListener('toggle',event=>{const kind=event.target.dataset?.clDetails;if(kind==='yaml')state.yamlOpen=event.target.open;if(kind==='override')state.overrideOpen=event.target.open;},{signal,capture:true});
+    paint();
+    const relayout=()=>{if(host){syncStream();placeSheet();}};
+    if(globalThis.ResizeObserver){layoutObserver=new ResizeObserver(relayout);layoutObserver.observe(host);}
+    globalThis.addEventListener?.('resize',relayout,{signal});globalThis.addEventListener?.('awiw:uiscalechange',relayout,{signal});
+    void refresh({initial:true});
+    timer=setInterval(()=>{if(host?.isConnected&&!state.busy&&!globalThis.document?.hidden){view.lastPoll=Date.now();void refresh();}},1200);timer.unref?.();
+    clock=setInterval(beat,100);clock.unref?.();
+    return()=>unmount();
+  }
+  function refreshEnvironment(){
+    if(!host)return;
+    const slot=host.querySelector('[data-cl-environment]');
+    if(slot){
+      const disclosures=new Map([...slot.querySelectorAll('.comfy-registration')].map((row,index)=>[row.dataset.comfyDisclosure||String(index),row.open]));
+      slot.innerHTML=renderEnvironment();
+      slot.querySelectorAll('.comfy-registration').forEach((row,index)=>{const open=disclosures.get(row.dataset.comfyDisclosure||String(index));if(open!==undefined)row.open=open;});
+    }
+    put('[data-cl-top]',topView());paintHead();
+  }
+  return {render,renderAll,mount,unmount,refresh,refreshEnvironment};
 }
