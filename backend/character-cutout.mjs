@@ -2,11 +2,14 @@ import { mkdir, open, readFile, rename, rm, stat, writeFile } from 'node:fs/prom
 import path from 'node:path';
 import sharp from 'sharp';
 import { createCharacterWalks } from './character-walk.mjs';
+import { createCharacterWalkSetup } from './character-walk-setup.mjs';
 
 const fail=(statusCode,message)=>Object.assign(new Error(message),{statusCode});
 const ROUTE=/^\/api\/character-studio\/cutout\/([A-Za-z0-9_-]{1,120})$/;
 const MAX_SIDE=2000;
 // A character's walk (character-walk.mjs) shares this address: the list, one character's video, and making one.
+// What a walk is cut out with (character-walk-setup.mjs): whether it is there, and installing it.
+const SETUP='/api/character-studio/cutout/walk-setup';
 const WALKS=/^\/api\/character-studio\/cutout\/walk(?:\/([A-Za-z0-9][A-Za-z0-9_-]{0,199}))?$/;
 
 // A character's picture lifted off its backdrop, so the person can stand in the Character room. Made once per picture
@@ -16,6 +19,7 @@ export function createCharacterCutoutService({dataDir,readImage,cutout,environme
   const fileOf=id=>path.join(directory,id+'.webp');
   // The walk maker reads the character's cut-out picture for its skin colour; it is made first if it is not there yet.
   const still=async id=>{if(!await stat(fileOf(id)).catch(()=>null)){let job=making.get(id);if(!job){job=make(id).finally(()=>making.delete(id));making.set(id,job);}await job;}return readFile(fileOf(id));};
+  const setup=createCharacterWalkSetup({app,cutout,environmentId});
   const walks=createCharacterWalks({dataDir,app,cutout,environmentId,ffmpeg,still});
   async function make(id){
     const source=await readImage(id,{original:true});
@@ -29,6 +33,7 @@ export function createCharacterCutoutService({dataDir,readImage,cutout,environme
   }
   return {
     async handle({method,path:route}={}){
+      if(route===SETUP){if(method==='POST'&&walks.busy())throw fail(409,'Wait for the walk that is being made.');return setup.handle({method});}
       const walk=WALKS.exec(String(route||''));
       if(walk)return walks.handle({method,id:walk[1]||''});
       const match=ROUTE.exec(String(route||''));if(!match)return null;

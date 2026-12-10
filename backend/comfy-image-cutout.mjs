@@ -130,5 +130,7 @@ export function createComfyImageCutout({getEnvironment,request,submit,refreshHis
   }
   const cutVideo=(environmentId,options)=>{const next=line.then(()=>runVideo(environmentId,options));line=next.catch(()=>{});return next;};
   const cut=(environmentId,options)=>{const next=line.then(()=>run(environmentId,options));line=next.catch(()=>{});return next;};
-  return {capabilities,cut,cutVideo};
+  // (What ComfyUI is working on now, for a caller that must not interrupt it.)
+  const queue=environmentId=>request(getEnvironment(environmentId),'queue');
+  return {capabilities,cut,cutVideo,queue};
 }

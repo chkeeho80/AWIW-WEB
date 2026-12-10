@@ -18,7 +18,7 @@ export function createLibraryLineup({ escapeHtml: esc, toast = () => {}, fetcher
   const L = (en, ko) => getLocale() === 'ko' ? ko : en, word = (group, key) => WORDS[group][key] ? L(...WORDS[group][key]) : '';
   const api = createCharacterStudioApi({ fetcher });
   let root = null, off = null, raf = 0, token = 0, cast = [], figs = [], trash = false, mode = 'line', audio = null, shown = -1, asking = '', wantId = '', wantAsset = '';
-  let W = 0, H = 0, k = 1, pos = 0, target = 0, far = 0, farTo = 0, near = 0, nearTo = 0, last = 0, drag = null, wheelAt = 0, chips = [], on = -1, lit = 0, restAt = 0, walkMaking = new Map(), walkTimer = 0;
+  let W = 0, H = 0, k = 1, pos = 0, target = 0, far = 0, farTo = 0, near = 0, nearTo = 0, last = 0, drag = null, wheelAt = 0, chips = [], on = -1, lit = 0, restAt = 0, walkMaking = new Map(), walkTimer = 0, walkSetup = null, setupTimer = 0, setupFor = '';
   const WALK_RATE = 1.5;
   const boxes = new Map(), $ = name => root?.querySelector(`[data-lu="${name}"]`);
   const deletion = createCharacterDeletionDialog({ getRoot: () => root, fetcher, escapeHtml: esc, isCurrent: snapshot => Boolean(root && trash && cast[at()]?.id === snapshot.id) });
@@ -110,6 +110,32 @@ export function createLibraryLineup({ escapeHtml: esc, toast = () => {}, fetcher
     catch (error) { toast(error.message, 'error'); }
     if (root && mode === 'near') paintNear();
   }
+  // A walk is cut out with the BEN3 model, which is installed once into ComfyUI (about 465 MB, then ComfyUI restarts).
+  // Asking for a walk looks first whether it is there; when it is not, the same place offers the install and shows it.
+  const setupWord = s => s.stage === 'model' ? L('downloading the model', '모델 내려받는 중') + ' ' + Math.min(99, Math.floor((s.downloadedBytes || 0) / (s.bytes || 1) * 100)) + '%' : s.stage === 'restarting' ? L('restarting ComfyUI', 'ComfyUI 다시 시작하는 중') : L('getting ready', '준비하는 중');
+  const setupWhy = s => s.why === 'offline' ? L('Start ComfyUI first.', '먼저 ComfyUI를 시작해 주세요.') : s.why === 'remote' ? L('This ComfyUI is not on this computer, so the app cannot install BEN3 into it.', '이 ComfyUI는 이 컴퓨터에 있지 않아 앱이 BEN3를 설치할 수 없습니다.') : s.why === 'foreign' ? L('A different BEN3 file is already in ComfyUI. The app keeps it and cannot install over it.', 'ComfyUI에 다른 BEN3 파일이 이미 있습니다. 앱은 그 파일을 그대로 두며 덮어쓰지 않습니다.') : s.why === 'restart' ? L('BEN3 is installed. Restart ComfyUI to load it.', 'BEN3가 설치되어 있습니다. ComfyUI를 다시 시작하면 사용할 수 있습니다.') : '';
+  async function askWalk() {
+    const p = cast[at()]; if (!p || walkMaking.has(p.id)) return; let setup = null;
+    try { setup = await read('/api/character-studio/cutout/walk-setup'); } catch { /* The walk request itself says what is wrong. */ }
+    if (!root || cast[at()] !== p) return;
+    if (setup && !setup.ready) { walkSetup = setup; setupFor = p.id; asking = 'setup'; if (setup.installing) watchSetup(); paintNear(); return; }
+    if (p.walk) { asking = 'walk'; paintNear(); } else void makeWalk();
+  }
+  async function installSetup() {
+    try { const response = await fetcher('/api/character-studio/cutout/walk-setup', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-AWIW-Request': '1' }, body: '{}' }), value = await response.json().catch(() => null); if (!response.ok) throw new Error(value?.error?.message || L('BEN3 could not be installed.', 'BEN3를 설치하지 못했습니다.')); walkSetup = value?.data || value; watchSetup(); }
+    catch (error) { toast(error.message, 'error'); }
+    if (root && mode === 'near') paintNear();
+  }
+  function watchSetup() {
+    clearTimeout(setupTimer); setupTimer = setTimeout(async () => {
+      if (!root) return; let now; try { now = await read('/api/character-studio/cutout/walk-setup'); } catch { watchSetup(); return; } if (!root) return;
+      walkSetup = now;
+      if (now.installing) watchSetup();
+      else if (now.ready) { toast(L('BEN3 is installed.', 'BEN3를 설치했습니다.')); const same = asking === 'setup' && cast[at()]?.id === setupFor; if (asking === 'setup') asking = ''; if (same) { void makeWalk(); return; } }
+      else if (now.error) toast(L('BEN3 could not be installed: ', 'BEN3를 설치하지 못했습니다: ') + now.error, 'error');
+      if (mode === 'near') paintNear();
+    }, 2000);
+  }
   function watchWalks() {
     clearTimeout(walkTimer); walkTimer = setTimeout(async () => {
       if (!root) return; let made; try { made = await read('/api/character-studio/cutout/walk'); } catch { watchWalks(); return; } if (!root) return;
@@ -177,6 +203,9 @@ export function createLibraryLineup({ escapeHtml: esc, toast = () => {}, fetcher
     $('made').innerHTML = p.made.slice(0, 16).map((m, j) => `<button type="button" data-lu-made="${j}" aria-label="${esc(m.file || '')}"><img src="${esc(m.thumbnailUrl)}" alt="" loading="lazy"></button>`).join('');
     $('acts').innerHTML = asking === 'trash' ? `<span>${L('Move this character to the trash?', '이 캐릭터를 휴지통으로 옮길까요?')}</span><button type="button" class="lu-word is-warm" data-lu-act="trash-yes">${L('Move', '옮기기')}</button><button type="button" class="lu-word" data-lu-act="ask-no">${L('Keep', '그만두기')}</button>`
       : trash ? `${p.canRestore ? `<button type="button" class="lu-go" data-lu-act="restore">${L('Bring back', '되살리기')}</button>` : ''}${p.canDelete ? `<button type="button" class="lu-word" data-lu-act="purge">${L('Delete for good', '완전히 삭제')}</button>` : ''}`
+      : asking === 'setup' && walkSetup ? (walkSetup.installing ? `<span class="lu-busy">BEN3 · ${setupWord(walkSetup)}</span>`
+        : walkSetup.canInstall && walkSetup.why !== 'restart' ? `<span>${L('A walk is cut out with the BEN3 model, which is not installed yet. Install it now? ' + (walkSetup.bytes ? 'About ' + Math.round(walkSetup.bytes / 1e6) + ' MB is downloaded once' : 'Its small loader is downloaded once') + ', then ComfyUI restarts.', '워킹은 BEN3 모델로 오려내는데, 아직 설치되어 있지 않습니다. 지금 설치할까요? ' + (walkSetup.bytes ? '약 ' + Math.round(walkSetup.bytes / 1e6) + 'MB를' : '작은 연결 파일을') + ' 한 번 내려받고 ComfyUI를 다시 시작합니다.')}</span><button type="button" class="lu-word" data-lu-act="setup-yes">${L('Install', '설치')}</button><button type="button" class="lu-word" data-lu-act="ask-no">${L('Not now', '그만두기')}</button>`
+        : `<span>${esc(setupWhy(walkSetup) || walkSetup.message || '')}</span><button type="button" class="lu-word" data-lu-act="ask-no">${L('Close', '닫기')}</button>`)
       : asking === 'walk' ? `<span>${L('Make the walk again? The new one replaces this one.', '워킹을 다시 만들까요? 새 워킹이 지금 것을 대신합니다.')}</span><button type="button" class="lu-word" data-lu-act="walk-yes">${L('Make again', '다시 만들기')}</button><button type="button" class="lu-word" data-lu-act="ask-no">${L('Keep', '그만두기')}</button>`
       : `<a class="lu-go" href="${esc(p.composerUrl)}">${L('Open in Create', '만들기에서 열기')} →</a>${walkMaking.has(p.id) ? `<span class="lu-busy">${L('Walk', '워킹')} · ${walkWord(walkMaking.get(p.id))}</span>` : p.roles.fullbody ? `<button type="button" class="lu-word" data-lu-act="walk">${p.walk ? L('Make the walk again', '워킹 다시 만들기') : L('Make a walk', '워킹 만들기')}</button>` : ''}<button type="button" class="lu-word" data-lu-act="rename">${L('Rename', '이름 바꾸기')}</button><button type="button" class="lu-word" data-lu-act="trash">${L('Move to trash', '휴지통으로')}</button>`;
   }
@@ -305,7 +334,7 @@ export function createLibraryLineup({ escapeHtml: esc, toast = () => {}, fetcher
       if (el.dataset.luGo) go(Number(el.dataset.luGo));
       else if (el.dataset.luView) changeView(el.dataset.luView);
       else if (el.dataset.luMade) { if (el.classList.contains('is-on')) { hideShot(); writeRoute(); } else showShot(Number(el.dataset.luMade)); }
-      else if (el.dataset.luAct) { const act = el.dataset.luAct; if (act === 'rename') rename(); else if (act === 'walk') { if (cast[at()]?.walk) { asking = 'walk'; paintNear(); } else void makeWalk(); } else if (act === 'walk-yes') void makeWalk(); else if (act === 'trash') { asking = 'trash'; paintNear(); } else if (act === 'ask-no') { asking = ''; paintNear(); } else if (act === 'trash-yes') void lifecycle('trash'); else if (act === 'restore') void lifecycle('restore'); else if (act === 'purge') void purge(); }
+      else if (el.dataset.luAct) { const act = el.dataset.luAct; if (act === 'rename') rename(); else if (act === 'walk') void askWalk(); else if (act === 'walk-yes') void makeWalk(); else if (act === 'setup-yes') void installSetup(); else if (act === 'trash') { asking = 'trash'; paintNear(); } else if (act === 'ask-no') { asking = ''; paintNear(); } else if (act === 'trash-yes') void lifecycle('trash'); else if (act === 'restore') void lifecycle('restore'); else if (act === 'purge') void purge(); }
       else if (el.dataset.lu === 'say' || el.dataset.lu === 'nsay') speak(el);
       else if (el.dataset.lu === 'back') closeNear();
       else if (el.dataset.lu === 'far') setMode(mode === 'far' ? 'line' : 'far');
@@ -315,6 +344,6 @@ export function createLibraryLineup({ escapeHtml: esc, toast = () => {}, fetcher
     window.addEventListener('hashchange', () => { const next = readRoute(); if (!next || !root) return; if (next.trash !== trash) { trash = next.trash; paintTop(); wantId = next.id; wantAsset = next.asset; setMode('line'); void load(); return; } const i = next.id ? cast.findIndex(p => p.id === next.id) : -1; if (i >= 0) { target = i; names(); if (mode !== 'near' || next.asset) openNear(next.asset); } else if (!next.id && mode === 'near') closeNear(); }, { signal });
     last = performance.now(); raf = requestAnimationFrame(layout); void load();
   }
-  function unmount() { clearTimeout(walkTimer); token++; cancelAnimationFrame(raf); raf = 0; if (audio) { audio.pause(); audio = null; } off?.(); off = null; root?.remove(); root = null; cast = []; figs = []; drag = null; }
+  function unmount() { clearTimeout(walkTimer); clearTimeout(setupTimer); token++; cancelAnimationFrame(raf); raf = 0; if (audio) { audio.pause(); audio = null; } off?.(); off = null; root?.remove(); root = null; cast = []; figs = []; drag = null; }
   return { mount, unmount };
 }
