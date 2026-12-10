@@ -321,7 +321,7 @@
     },
     {
       "path": "src/civitai.js",
-      "sha256": "bf622a1399f7770ece55552dd2df5a22f025629f4c654fa06f233cf1ba98ac33"
+      "sha256": "ed32a95993cdc1be380bbb272d5fb0b2af0cd2d4eb9ae77cd6bc2cb2354dd0e2"
     },
     {
       "path": "src/comfy-canvas-reload.js",
@@ -1887,8 +1887,8 @@
   "outputs": [
     {
       "path": "public/app/app.js",
-      "size": 370188,
-      "sha256": "354149c5cf726fa8a756f84f2e361d9557028806b8143ea10752fa28c163e109"
+      "size": 370404,
+      "sha256": "ee204c58fe0ef747d6a6924df2530a47d27f5a3d4ff8954a4eb0d4dd109d8057"
     },
     {
       "path": "public/app/chunks/activity-GX2QFK7Z.js",

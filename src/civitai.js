@@ -8,7 +8,7 @@ export function createCivitai({icon=()=>'',escapeHtml,toast=()=>{},navigate=()=>
   const esc=escapeHtml||((s='')=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])));
   const tr=(en,ko)=>getLocale()==='ko'?ko:en;
   const state={q:'',type:'',creator:'',sort:'Newest',submitted:null,searched:false,detail:false,mediaIndex:0,
-    items:[],versions:[],version:null,cursor:null,busy:false,contextLoading:false,contextReady:false,contextError:'',error:'',sources:[],destination:'',downloadFolderPath:'',settings:null,downloadPlan:null,hideDownloadNotice:false,fileId:0,baseModel:'',hideOwned:false,recent:[],started:false,descOpen:false};
+    items:[],versions:[],version:null,cursor:null,busy:false,contextLoading:false,contextReady:false,contextError:'',error:'',sources:[],destination:'',downloadFolderPath:'',settings:null,downloadPlan:null,hideDownloadNotice:false,fileId:0,baseModel:'',hideOwned:false,recent:[],started:false,descOpen:false,baseCatalog:[]};
   let root=null,generation=0,abort=null,pendingSearch=false,creatorFeedPicker=null,searchQuery=null,queued=false,typeTimer=0,hoverTimer=0,hoverTile=null,bigTimer=0,sizeWatch=null;
   let contentRatings={configured:false,mask:0,revision:0,levels:[]},ratingsReload=false;
   const scroll={results:0,info:0,files:0,detail:0};
@@ -174,7 +174,7 @@ ${text?`<h3>${tr('About this version','이 버전 설명')}</h3><p class="sv-abo
     host.dataset.idle=String(!state.started);host.dataset.open=String(open);host.dataset.typing=String(Boolean(state.q.trim()));
     const query=root.querySelector('#c-query');if(query&&query.value!==state.q&&root.ownerDocument.activeElement!==query)query.value=state.q;fitQuery();
     for(const [id,key] of [['c-base','baseModel'],['c-creator','creator']]){const input=root.querySelector('#'+id);if(input&&input.value!==state[key]&&root.ownerDocument.activeElement!==input)input.value=state[key];}
-    const bases=[...new Set([state.baseModel,...state.items.flatMap(versionsOf).map(item=>item.baseModel)].filter(Boolean))].sort();
+    const bases=state.baseCatalog.length?state.baseCatalog:[...new Set(state.items.flatMap(versionsOf).map(item=>item.baseModel).filter(Boolean))].sort();
     const catalog=root.querySelector('#c-base-catalog'),options=bases.map(base=>`<option value="${esc(base)}"></option>`).join('');if(catalog&&catalog.innerHTML!==options)catalog.innerHTML=options;
     part('types',typesView());part('sorts',sortsView());part('help',helpView());part('state',stateView());
     const ratings=root.querySelector('.sv-ratings'),summary=`${tr('Showing','보는 등급')} · ${contentRatingSummary(contentRatings)}`;if(ratings&&ratings.textContent!==summary)ratings.textContent=summary;
@@ -304,6 +304,8 @@ ${text?`<h3>${tr('About this version','이 버전 설명')}</h3><p class="sv-abo
       const [sources,settings]=await Promise.all([api('/api/model-sources'),api('/api/civitai/settings')]);
       if(current!==generation||!root?.isConnected)return;
       state.sources=sources.items;state.settings=settings;state.contextLoading=false;state.contextReady=true;
+      // Civitai's own list of base models; without it the field can only suggest what the current results happen to contain.
+      if(!state.baseCatalog.length)void api('/api/civitai/curate/catalog').then(catalog=>{state.baseCatalog=Array.isArray(catalog?.baseModels)?catalog.baseModels.filter(base=>typeof base==='string'&&base):[];refresh();}).catch(()=>{});
       if(state.destination&&!state.sources.some(source=>source.id===state.destination))state.destination='';
       refresh({capture:false});
       if(contentRatings.configured&&(pendingSearch||ratingsReload&&state.started)){
