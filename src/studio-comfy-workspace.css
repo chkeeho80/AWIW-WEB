@@ -406,3 +406,9 @@
  & .comfy-template-generation>.field:first-child{flex-basis:180px}
  & .comfy-template-generation>.field:has(.cwt-drop){flex:1 1 150px}
 }
+/* No leftover rules from the old form inside the steps. */
+:root[data-ui=studio][data-ui][data-ui][data-ui] dialog.comfy-template-dialog{
+ & .cwt-step :is(div,section,details,summary,dl,p,label,fieldset){border:0}
+ & .comfy-template-generation{padding-top:0;margin-top:0}
+ & .comfy-template-options{padding-top:0;margin-top:12px}
+}
