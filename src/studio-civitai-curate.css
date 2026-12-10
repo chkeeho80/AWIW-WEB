@@ -487,3 +487,5 @@
 :root[data-ui=studio] .civitai-ratings-dialog footer{align-items:center!important;min-height:46px}
 :root[data-ui=studio] .civitai-ratings-dialog footer>*{margin-top:0!important;margin-bottom:0!important}
 :root[data-ui=studio] .civitai-ratings-dialog footer span:empty{display:none!important}
+#main .cg .cg-tool kbd{margin-left:8px;padding:0;border:0;background:none;box-shadow:none;font:inherit;font-size:11px;color:color-mix(in srgb,var(--ink) 38%,transparent)}
+#main .cg .cg-tool.is-on kbd,#main .cg .cg-place-actions .cg-tool kbd{color:inherit;opacity:.55}

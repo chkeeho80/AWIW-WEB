@@ -208,7 +208,7 @@ export function createCivitaiCurate({ icon = () => '', escapeHtml, toast = () =>
   function back() { if (state.image) { closeImage(); return; } if (state.level === 'walk') setLevel('wall'); else if (state.level === 'wall') setLevel('street'); }
   function closer() { if (state.image) { closeImage(); return; } if (state.level === 'street') enterPlace(state.streetAt); else if (state.level === 'wall') setLevel('walk'); }
 
-  const tool = (label, action, value = '', disabled = false, on = false) => `<button type="button" class="cg-tool${on ? ' is-on' : ''}" data-curate="${action}" data-value="${esc(value)}" ${disabled ? 'disabled' : ''}>${label}</button>`;
+  const tool = (label, action, value = '', disabled = false, on = false, key = '') => `<button type="button" class="cg-tool${on ? ' is-on' : ''}" data-curate="${action}" data-value="${esc(value)}" ${disabled ? 'disabled' : ''}>${label}${key ? `<kbd>${key}</kbd>` : ''}</button>`;
   function placeTitle() { return state.mode === 'featured' ? tr('Featured Images', '추천 그림') : state.mode === 'collection' ? state.collection?.name || '' : state.applied?.name || state.feed.name || tr('Unsaved feed', '저장 전 피드'); }
   function headView() {
     const street = state.level === 'street', result = state.result;
@@ -227,18 +227,18 @@ export function createCivitaiCurate({ icon = () => '', escapeHtml, toast = () =>
   }
   function toolsView() {
     if (state.level === 'street') return state.collectionOrderDraft ? tool(tr('Save order', '순서 저장'), 'save-collection-order', '', false, true) + tool(tr('Cancel', '취소'), 'cancel-collection-order') : tool(tr('New feed', '새 피드'), 'new') + tool(tr('Add a collection', '컬렉션 등록'), 'add-collection') + tool(tr('Reorder collections', '컬렉션 순서 바꾸기'), 'edit-collection-order', '', state.collections.length < 2);
-    if (state.level === 'wall') return `${state.mode === 'feed' ? tool(tr('Filters', '조건') + (filterCount() ? ' ' + filterCount() : ''), 'editor') + tool(tr('Save feed', '피드 저장'), 'save') : ''}${state.mode === 'collection' ? tool(tr('Remove registration', '등록 해제'), 'remove-collection') : ''}${tool(tr('Refresh', '새로 고침'), 'load')}${state.cursor && !state.queryProgress && !state.result?.partial ? tool(tr('Load more', '더 불러오기'), 'more') : ''}${tool(tr('Step back · other places', '한 걸음 더 물러나기 · 다른 곳 보기'), 'level', 'street')}`;
-    return tool(tr('Step back · see all', '한 걸음 물러나기 · 한눈에 보기'), 'level', 'wall') + tool(tr('About this picture', '이 그림에 대해'), 'about', '', state.at == null, Boolean(state.image));
+    if (state.level === 'wall') return `${state.mode === 'feed' ? tool(tr('Filters', '조건') + (filterCount() ? ' ' + filterCount() : ''), 'editor') + tool(tr('Save feed', '피드 저장'), 'save') : ''}${state.mode === 'collection' ? tool(tr('Remove registration', '등록 해제'), 'remove-collection') : ''}${tool(tr('Refresh', '새로 고침'), 'load')}${state.cursor && !state.queryProgress && !state.result?.partial ? tool(tr('Load more', '더 불러오기'), 'more') : ''}${tool(tr('Step back · other places', '한 걸음 더 물러나기 · 다른 곳 보기'), 'level', 'street', false, false, 'Space')}`;
+    return tool(tr('Step back · see all', '한 걸음 물러나기 · 한눈에 보기'), 'level', 'wall', false, false, 'Space') + tool(tr('About this picture', '이 그림에 대해'), 'about', '', state.at == null, Boolean(state.image), 'I');
   }
   function placeActionsView() {
     const key = state.streetAt, feed = key.startsWith('feed:') ? state.feeds.find(item => item.id === key.slice(5)) : null, order = state.collectionOrderDraft, id = key.startsWith('collection:') ? Number(key.slice(11)) : 0;
     const moves = order && id ? tool('← ' + tr('Move earlier', '앞으로'), 'move-collection-up', id, order.indexOf(id) <= 0) + tool(tr('Move later', '뒤로') + ' →', 'move-collection-down', id, order.indexOf(id) === order.length - 1) : '';
-    return `<div class="cg-place-actions">${order ? moves || `<span>${tr('Walk to a collection to move it.', '옮길 컬렉션 앞으로 가세요.')}</span>` : tool(tr('Go in', '들어가기'), 'enter-place', key, false, true) + (feed ? tool(feed.favorite ? '★ ' + tr('Remove favorite', '즐겨찾기 해제') : '☆ ' + tr('Favorite', '즐겨찾기'), 'favorite', feed.id) : '')}</div>`;
+    return `<div class="cg-place-actions">${order ? moves || `<span>${tr('Walk to a collection to move it.', '옮길 컬렉션 앞으로 가세요.')}</span>` : tool(tr('Go in', '들어가기'), 'enter-place', key, false, true, 'Enter') + (feed ? tool(feed.favorite ? '★ ' + tr('Remove favorite', '즐겨찾기 해제') : '☆ ' + tr('Favorite', '즐겨찾기'), 'favorite', feed.id) : '')}</div>`;
   }
   function hintView() {
-    return state.level === 'street' ? tr('Wheel · ← → walk between places　　Enter go in', '휠 · ← → 로 둘러볼 곳 사이를 걷기　　Enter 들어가기')
-      : state.level === 'wall' ? tr('Click a picture to stand in front of it　　Space step back　　Esc closer', '그림을 누르면 그 앞으로　　Space 더 물러나기　　Esc 다시 가까이')
-      : tr('Wheel · ← → walk　　Space step back　　I about this picture', '휠 · ← → 로 걷기　　Space 물러나기　　I 이 그림에 대해');
+    return state.level === 'street' ? tr('Wheel · ← → walk between places', '휠 · ← → 로 둘러볼 곳 사이를 걷기')
+      : state.level === 'wall' ? tr('Click a picture to stand in front of it', '그림을 누르면 그 앞으로')
+      : tr('Wheel · ← → walk', '휠 · ← → 로 걷기');
   }
   function aboutView() {
     const image = state.image, facts = [image.width > 0 && image.height > 0 ? `${image.width} × ${image.height}` : '', (image.createdAt || '').slice(0, 10)].filter(Boolean).join(' · ');
