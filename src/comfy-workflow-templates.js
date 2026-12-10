@@ -101,19 +101,28 @@ export function createComfyWorkflowTemplates({esc,toast=()=>{},onNodes=()=>{},on
     const waiting=stage==='checkingConnection',key=waiting?'connectionChecking':availability==='noEnvironment'?'connectionMissing':availability==='unsupported'?'connectionUnsupported':availability==='ready'||availability==='checking'?'connectionWaiting':'connectionOffline';
     return `<section class="comfy-template-readiness" role="status"><strong>${esc(tr(key))}</strong><p>${esc(tr(draft?'connectionMetadataHelp':'connectionHelp'))}</p>${waiting?'':`<div class="comfy-template-recovery">${button('launcher','launcher',false,true)}</div>`}</section>`;
   }
-  let step='model';
+  let step='',stepTimer=0;
+  function place(){
+    if(!dialog?.getBoundingClientRect)return;
+    for(const node of dialog.querySelectorAll('.cwt-node'))if(node.dataset.templateStep!==step)node.style.width='';
+    const node=step&&dialog.querySelector(`[data-template-step="${step}"]`),tray=step&&dialog.querySelector(`.cwt-step[data-step="${step}"]`);if(!node||!tray)return;
+    if(tray.offsetWidth)node.style.width=`${tray.offsetWidth}px`;
+    const own=dialog,until=Date.now()+700,tick=()=>{if(dialog!==own||!node.isConnected||!tray.isConnected)return;const frame=own.getBoundingClientRect(),box=node.getBoundingClientRect();tray.style.left=`${box.left-frame.left}px`;tray.style.bottom=`${frame.bottom-box.top}px`;if(Date.now()<until&&typeof requestAnimationFrame==='function')requestAnimationFrame(tick);};tick();
+  }
   function syncChain(){
     if(!dialog?.querySelector)return;
     if(dialog.dataset)dialog.dataset.step=step;
     if(!dialog.chainBound){dialog.chainBound=true;
       dialog.addEventListener('click',event=>{
+        if(event.target===dialog){if(step){step='';syncChain();}else if(!isBusy())close();return;}
         for(const drop of dialog.querySelectorAll('.cwt-drop[open]'))if(!drop.contains(event.target)||event.target.closest?.('[data-template-choice]'))drop.open=false;
-        const node=event.target.closest?.('[data-template-step]');if(node){const order=['model','size','prompt','sampler','save'];dialog.dataset.dir=order.indexOf(node.dataset.templateStep)<order.indexOf(step)?'back':'fwd';step=node.dataset.templateStep;syncChain();return;}
+        const node=event.target.closest?.('[data-template-step]');if(node){const order=['model','size','prompt','sampler','save'];step=step===node.dataset.templateStep?'':node.dataset.templateStep;dialog.dataset.moving='';clearTimeout(stepTimer);stepTimer=setTimeout(()=>{if(dialog)delete dialog.dataset.moving;},520);syncChain();return;}
         const dice=event.target.closest?.('[data-template-dice]'),seed=dialog.querySelector('[data-template-generation="seed"]');if(dice&&seed&&!seed.disabled){seed.value=String(Math.floor(Math.random()*4294967296));seed.dispatchEvent(new Event('input',{bubbles:true}));seed.dispatchEvent(new Event('change',{bubbles:true}));return;}
         const pick=event.target.closest?.('[data-template-recipe-pick]'),select=dialog.querySelector('[data-template-recipe]');if(pick&&select&&!pick.disabled){select.value=pick.dataset.templateRecipePick;select.dispatchEvent(new Event('change',{bubbles:true}));return;}
         const choice=event.target.closest?.('[data-template-choice]');if(choice&&!choice.disabled){const target=choice.closest('[data-template-proxy]')?.previousElementSibling;if(target?.tagName==='SELECT'){target.value=choice.dataset.templateChoice;target.dispatchEvent(new Event('change',{bubbles:true}));queueMicrotask(syncChain);}return;}
         const shape=event.target.closest?.('[data-template-shape]'),sizes=dialog.querySelector('[data-template-resolution]');if(shape&&sizes&&!shape.disabled){sizes.value=shape.dataset.templateShape;sizes.dispatchEvent(new Event('change',{bubbles:true}));}
       });
+      dialog.addEventListener('pointerdown',event=>{const label=event.target.closest?.('.comfy-template-resolution .field>span'),input=label?.parentElement?.querySelector('input');if(!input||input.disabled)return;event.preventDefault();const startX=event.clientX,start=Number(input.value)||1024,move=moved=>{const next=Math.min(2048,Math.max(512,start+Math.round((moved.clientX-startX)/8)*64));if(String(next)!==input.value){input.value=String(next);input.dispatchEvent(new Event('input',{bubbles:true}));}},up=()=>{removeEventListener('pointermove',move);removeEventListener('pointerup',up);};addEventListener('pointermove',move);addEventListener('pointerup',up);});
       dialog.addEventListener('input',event=>{const slide=event.target;if(!slide.matches?.('[data-template-slide]'))return;const number=slide.previousElementSibling;if(!number||number.disabled)return;number.value=slide.value;number.dispatchEvent(new Event('input',{bubbles:true}));number.dispatchEvent(new Event('change',{bubbles:true}));});
       for(const type of ['input','change'])dialog.addEventListener(type,()=>queueMicrotask(syncChain));
     }
@@ -136,6 +145,7 @@ export function createComfyWorkflowTemplates({esc,toast=()=>{},onNodes=()=>{},on
     const slides=[['[data-template-generation="steps"]',1,60,1],['[data-template-generation="cfg"]',0,15,0.1],['[data-template-output="quality"]',1,100,1],['[data-template-output="pngCompression"]',0,9,1],['[data-template-refiner-strength]',0,2,0.05]];
     for(const [selector,min,max,stepSize] of slides){const number=q(selector);if(!number)continue;let slide=number.nextElementSibling;if(!slide?.matches?.('[data-template-slide]')){slide=document.createElement('input');slide.type='range';slide.setAttribute('data-template-slide','');slide.setAttribute('aria-hidden','true');slide.tabIndex=-1;number.after(slide);}const value=Number(number.value);slide.min=String(min);slide.max=String(Math.max(max,Number.isFinite(value)?value:max));slide.step=String(stepSize);slide.disabled=number.disabled;if(Number.isFinite(value)&&Number(slide.value)!==value)slide.value=String(value);slide.style?.setProperty('--p',`${Number.isFinite(value)?Math.round((value-min)/(Number(slide.max)-min)*1000)/10:0}%`);}
     const seedField=q('[data-template-generation="seed"]');if(seedField&&!seedField.nextElementSibling?.matches?.('[data-template-dice]')){const dice=document.createElement('button');dice.type='button';dice.setAttribute('data-template-dice','');dice.title=tr('chainDice');dice.setAttribute('aria-label',tr('chainDice'));dice.innerHTML='<i></i><i></i><i></i><i></i><i></i>';seedField.after(dice);}
+    place();
     if(step==='sampler')for(const details of [q('[data-template-settings]'),q('[data-template-advanced]')])if(details&&!details.open)details.open=true;
   }
   function paint(){
@@ -153,7 +163,7 @@ export function createComfyWorkflowTemplates({esc,toast=()=>{},onNodes=()=>{},on
   function show(){
     if(dialog){dialog.focus?.();return;}if(!host?.isConnected)return;
     pendingOpen=false;resumePending=false;opener=document.activeElement;dialog=document.createElement('dialog');dialog.className='comfy-template-dialog';dialog.setAttribute('aria-labelledby','comfy-template-title');host.append(dialog);
-    dialog.addEventListener('cancel',event=>{event.preventDefault();if(!isBusy())close();});paint();dialog.showModal?.();void refresh();
+    dialog.addEventListener('cancel',event=>{event.preventDefault();if(step){step='';syncChain();return;}if(!isBusy())close();});dialog.dataset.fresh='';setTimeout(()=>{if(dialog)delete dialog.dataset.fresh;},1100);step='';paint();dialog.showModal?.();void refresh();
   }
   function fail(failure,uncertain=false){error=uncertain&&failure.code==='bridge-unavailable'?tr('unconfirmed'):['stale-catalog','stale-session'].includes(failure.code)?tr('stale'):failure.code==='bridge-unavailable'?tr('unavailable'):failure.message||tr('failed');stage='error';paint();}
   function waitForConnection(){bridge.cancel();discovery=null;error='';stage='connection';paint();}
