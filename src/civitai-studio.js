@@ -160,14 +160,14 @@ export function createCivitaiStudio({icon=()=>'',escapeHtml,toast=()=>{},navigat
  async function action(action,value){const token=epoch,draftId=state.draft?.id,exclusive=['kind','desk','new','draft','duplicate','delete','add-picked','remove-attachment','review','submit','recover','use-saved','clear-cover'].includes(action);if(exclusive&&transition)return;if(exclusive)transition=true;try{state.error='';
   if(action==='retry-library'){if(!state.loading)await loadLibrary();return;}
   if(action==='templates'){await loadTemplates();return;}
-  if(action==='desk'){await flushBeforeSwitch();clearMetadata(state.draft?.id);state.draft=null;state.dirty=false;state.imageOpen=false;saveError='';conflicted=false;try{await refresh();}catch{}redraw();return;}
+  if(action==='desk'){await flushBeforeSwitch();clearMetadata(state.draft?.id);if(state.draft)state.kind=state.draft.kind;state.draft=null;state.dirty=false;state.imageOpen=false;saveError='';conflicted=false;try{await refresh();}catch{}redraw();return;}
   if(action==='close-image'){captureMeta();state.imageOpen=false;redraw();return;}
   if(action==='toggle-meta'){if(locked()||!activeImage())return;activeImage().hideMeta=!activeImage().hideMeta;markDirty();redraw();return;}
   if(action==='tag-remove'){if(locked())return;state.draft.tags.splice(Number(value),1);markDirty();redraw();return;}
   if(action==='set-category'){if(locked())return;const chosen=state.categories.find(c=>String(c.id)===value)||(String(state.draft.category?.id)===value?state.draft.category:null);state.draft.category=String(state.draft.category?.id)===value?null:chosen;markDirty();redraw();return;}
   if(action==='set-rating'){if(locked())return;state.draft.rating=value;markDirty();redraw();return;}
   if(action==='template-pick'){state.templateChoice=state.templateChoice===value?'':value;redraw();return;}
-  if(action==='kind'){await flushBeforeSwitch();clearMetadata(state.draft?.id);state.kind=value;state.draft=null;state.dirty=false;saveError='';conflicted=false;redraw();}
+  if(action==='kind'){if(state.draft)return;state.kind=value;redraw();return;}
   if(action==='new'){await flushBeforeSwitch();if(value)state.kind=value;await make();}
   if(action==='draft'){state.imageOpen=false;await loadDraft(value);}
   if(action==='save'){if(!draftId)return;await save();if(token!==epoch||state.draft?.id!==draftId||state.dirty)return;toast(tr('Saved on this PC','이 PC에 저장됨'),{kind:'success'});redraw();}
