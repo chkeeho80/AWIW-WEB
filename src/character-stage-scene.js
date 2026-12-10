@@ -65,12 +65,15 @@ export function mountCharacterScene(root) {
     if (w === W && h === H && canvas.width === Math.round(w * dpr)) return;
     W = w; H = h; canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   }
+  // On a large screen the app is drawn enlarged (page zoom): measured rectangles come in enlarged pixels while the
+  // canvas draws in its own, so every measured length is brought back by that factor.
+  const zoomOf = box => box.width / (layer.clientWidth || box.width) || 1;
   // Where the figure stands: the centre line, its floor and its height, read from the spot the page laid out.
   function spot() {
     const el = root.querySelector('.cs-stage-spot'); if (!el) return null;
-    const box = layer.getBoundingClientRect(), r = el.getBoundingClientRect();
+    const box = layer.getBoundingClientRect(), r = el.getBoundingClientRect(), z = zoomOf(box);
     if (!r.width || !r.height) return null;
-    return { x: r.left - box.left + r.width / 2, floor: r.bottom - box.top, h: r.height };
+    return { x: (r.left - box.left + r.width / 2) / z, floor: (r.bottom - box.top) / z, h: r.height / z };
   }
 
   function draw(time, dt) {
@@ -150,7 +153,7 @@ export function mountCharacterScene(root) {
       const side = Math.max(60, s.h * .16);
       // A picture outside the orbit (the large look) flies as a copy that starts where it stands.
       if (!el.classList.contains('cs-orbit-face')) {
-        const box = layer.getBoundingClientRect(), r = el.getBoundingClientRect(), copy = document.createElement('div');
+        const box = layer.getBoundingClientRect(), raw = el.getBoundingClientRect(), z = zoomOf(box), r = { width: raw.width / z, height: raw.height / z, left: box.left + (raw.left - box.left) / z, top: box.top + (raw.top - box.top) / z }, copy = document.createElement('div');
         copy.className = 'cs-fly-face';
         copy.style.cssText = `position:absolute;left:0;top:0;z-index:6;pointer-events:none;width:${r.width}px;height:${r.height}px;border-radius:18px;background:center 18%/cover no-repeat url("${String(el.currentSrc || el.src).replace(/"/g, '%22')}");transform:translate(${r.left - box.left}px,${r.top - box.top}px)`;
         layer.parentElement.append(copy); el.style.visibility = 'hidden'; copy.getBoundingClientRect(); el = copy;
