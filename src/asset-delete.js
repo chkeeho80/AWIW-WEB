@@ -59,5 +59,16 @@ export function createAssetDelete({escapeHtml,toast=()=>{},onDeleted=()=>{},onAp
     render();dialog.showModal();dialog.querySelector('[data-delete-action="close"]')?.focus();
   }
   function close(){generation++;if(dialog){dialog.close();dialog.remove();dialog=null;}opener?.isConnected&&opener.focus?.({preventScroll:true});opener=null;}
-  return {open,close};
+  // One asset, no window: review, then Recycle Bin, keeping the record (the window's own default path).
+  // A review that carries warnings is shown in the window instead, and false is returned.
+  async function quick(asset){
+    const [item]=normalizeOperationItems(asset);if(!item)return false;
+    const data=await assetOperationRequest('deletions','review',{items:[{kind:item.kind,assetId:item.assetId}],deleteMetadata:false});
+    if((data.review?.warnings||[]).length){open(asset);return false;}
+    const applied=await assetOperationRequest('deletions','apply',{reviewId:data.review.id,nonce:data.review.nonce,mode:'recycle'});
+    const assets=assetOperationResults(applied);for(const done of assets)await onDeleted(done);await onApplied(assets,applied.operation);
+    if(applied.operation?.status!=='completed')throw new Error(applied.operation?.error||tr('The file could not be deleted.','파일을 삭제하지 못했습니다.'));
+    return true;
+  }
+  return {open,close,quick};
 }

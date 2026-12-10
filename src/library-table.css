@@ -348,3 +348,6 @@
 .library-table .lt-ask-say p button.is-yes:hover{background:#e4f98c;transform:translateY(-1px)}
 .library-table .lt-ask-say p .lt-ask-go{padding:0 8px;color:#8c8a82}
 .lt-ask-say p .lt-ask-go:first-of-type{margin-left:8px}
+
+/* Delete held down: the opened picture closes like an aperture and goes dark; letting go opens it again. */
+.lt-hero[style*="--hold"]{clip-path:inset(calc(var(--hold,0)*50%) round 8px);filter:brightness(calc(1 - var(--hold,0)*.75));transition:none}

@@ -280,3 +280,7 @@
 @media (max-height:760px){.lr-pick{padding:56px 40px 36px}.lr-pk-in h2{margin-bottom:20px}.lr-pk-cols{gap:24px 36px}.lr-pk-cols section{min-width:150px;max-width:236px}.lr-pk-scroll{max-height:46vh}.library-reel .lr-pk{padding:5px 0;font-size:15px}}
 @media (max-height:760px){.lr-folders{padding:56px 40px 36px}.lr-fo-in header p{margin-bottom:18px}}
 @media (prefers-reduced-motion:reduce){.lr-cap,.lr-far{transition:none}}
+
+/* Delete held down: the opened video lifts out of the film, tilts and fades; letting go drops it back. Its frame then stays as a ghost while Undo is offered. */
+.lr-big-screen video[style*="--hold"]{translate:0 calc(var(--hold,0)*-28px);rotate:calc(var(--hold,0)*3deg);scale:calc(1 - var(--hold,0)*.1);opacity:calc(1 - var(--hold,0)*.88)}
+.lr-fr.is-held{opacity:.06;transition:opacity .4s}
