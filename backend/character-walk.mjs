@@ -11,10 +11,11 @@ const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 const FPS=24,FRAMES=124,WIDTH=768,HEIGHT=1344;
 
 // What the video model is asked for: the person of the picture walking out of the back of an empty grey studio and
-// standing still at the end, so the last frame can stay on the stage. A plain grey room cuts out cleanly.
+// standing still at the end, so the last frame can stay on the stage. The studio is as dark as the stage itself, so
+// whatever the cut-out leaves behind (between fingers, around hair) melts into the room instead of showing as light.
 export const characterWalkPrompt=({face=false}={})=>'The person from @image1, same hair, same body and the same clothes as in @image1'+(face?', with exactly the face of @image2 (the same person, shown close): keep that face, its features and its expression recognisable in every frame, most of all when the person is near the camera':', same face')+'. A fashion runway walk filmed by one fixed camera at waist height, full body in frame from head to feet the whole time, vertical framing. '
-  +'The person starts far back as a small figure in an empty, plain mid-grey seamless studio with an even grey floor and no objects, and walks straight toward the camera with a slow, confident runway stride, arms relaxed, eyes on the camera. '
-  +'In the last second the person stops, feet together, arms at the sides, standing upright and facing the camera, still, the whole body from head to feet filling the height of the frame. Soft warm light from above. The camera never moves. No cuts.';
+  +'The person starts far back as a small figure in an empty, pitch-dark studio: a plain, even, almost black background and an almost black matte floor, no objects, no haze, no visible walls, no light on the background, and walks straight toward the camera with a slow, confident runway stride, arms relaxed, eyes on the camera. '
+  +'In the last second the person stops, feet together, arms at the sides, standing upright and facing the camera, still, the whole body from head to feet filling the height of the frame. Soft warm light from above and the front falls only on the person, whose whole body stays clearly lit and bright against the dark. The camera never moves. No cuts.';
 
 // Where the person stands in a cut frame: the box of everything that is not see-through, in the frame's own pixels.
 export async function characterWalkStanding(png){
