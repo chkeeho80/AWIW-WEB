@@ -143,3 +143,5 @@
 .lu-chip.is-on span { color:var(--lime); font-weight:650; }
 .lu-chip.is-on i { box-shadow:0 0 0 calc(2px * var(--k)) rgba(216,243,106,.85), 0 0 calc(26px * var(--k)) rgba(255,200,140,.35); }
 .library-lineup[data-view="trash"] .lu-chip i img { filter:grayscale(.75); }
+.lu-acts .lu-busy { color:var(--lime); }
+.lu-acts { flex-wrap:wrap; row-gap:calc(14px * var(--k)); }

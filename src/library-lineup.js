@@ -18,10 +18,13 @@ export function createLibraryLineup({ escapeHtml: esc, toast = () => {}, fetcher
   const L = (en, ko) => getLocale() === 'ko' ? ko : en, word = (group, key) => WORDS[group][key] ? L(...WORDS[group][key]) : '';
   const api = createCharacterStudioApi({ fetcher });
   let root = null, off = null, raf = 0, token = 0, cast = [], figs = [], trash = false, mode = 'line', audio = null, shown = -1, asking = '', wantId = '', wantAsset = '';
-  let W = 0, H = 0, k = 1, pos = 0, target = 0, far = 0, farTo = 0, near = 0, nearTo = 0, last = 0, drag = null, wheelAt = 0, chips = [], on = -1, lit = 0, restAt = 0;
+  let W = 0, H = 0, k = 1, pos = 0, target = 0, far = 0, farTo = 0, near = 0, nearTo = 0, last = 0, drag = null, wheelAt = 0, chips = [], on = -1, lit = 0, restAt = 0, walkMaking = new Map(), walkTimer = 0;
   const WALK_RATE = 1.5;
   const boxes = new Map(), $ = name => root?.querySelector(`[data-lu="${name}"]`);
   const deletion = createCharacterDeletionDialog({ getRoot: () => root, fetcher, escapeHtml: esc, isCurrent: snapshot => Boolean(root && trash && cast[at()]?.id === snapshot.id) });
+  // On the stage a character with a walk stands full length; one without shows the upper body, where the face can be seen. Far away everyone stands full length.
+  const stageRole = p => p.walk && p.roles.fullbody ? 'fullbody' : ['front', 'portrait', 'fullbody', 'fullbodyBack'].find(role => p.roles[role]) || '';
+  const farRole = p => VIEWS.find(role => p.roles[role]) || '';
   const at = () => clamp(Math.round(target), 0, Math.max(0, cast.length - 1));
   const cutout = id => '/api/character-studio/cutout/' + encodeURIComponent(id);
   async function read(url) { const response = await fetcher(url, { headers: { Accept: 'application/json' } }); if (!response.ok) throw new Error(L('The characters could not be read.', '캐릭터를 읽지 못했습니다.')); return response.json(); }
@@ -50,7 +53,7 @@ export function createLibraryLineup({ escapeHtml: esc, toast = () => {}, fetcher
       while (rows.length < total && rows.length < 600) { const page = await read('/api/character-assets?' + new URLSearchParams({ offset: String(rows.length), limit: '60', view })); if (mine !== token || !root) return; total = page.total ?? 0; revision = page.revision; if (!page.items?.length) break; rows.push(...page.items); }
       const details = new Array(rows.length); let next = 0;
       await Promise.all(Array.from({ length: Math.min(6, rows.length) }, async () => { while (next < rows.length) { const i = next++; try { details[i] = await read('/api/character-assets/' + encodeURIComponent(rows[i].id) + '?' + new URLSearchParams({ offset: '0', limit: '24', view })); } catch { details[i] = null; } } }));
-      try { for (const item of (await read('/api/character-studio/cutout/walk')).items || []) walks.set(item.characterId, item); } catch { walks = new Map(); }
+      try { const made = await read('/api/character-studio/cutout/walk'); for (const item of made.items || []) walks.set(item.characterId, item); walkMaking = new Map((made.making || []).map(item => [item.characterId, item.stage])); if (walkMaking.size) watchWalks(); } catch { walks = new Map(); }
       if (mine !== token || !root) return;
       cast = rows.map((row, i) => {
         const d = details[i], c = d?.character || row, a = c.appearance || {}, roles = {}, thumbs = {};
@@ -76,7 +79,7 @@ export function createLibraryLineup({ escapeHtml: esc, toast = () => {}, fetcher
       el.querySelector('.lu-tag').textContent = p.name; el.querySelector('.lu-body').alt = p.name; stage.append(el);
       const fig = { p, i, el, body: el.querySelector('.lu-body'), refl: el.querySelector('.lu-refl'), walk: el.querySelector('.lu-walk'), tag: el.querySelector('.lu-tag'), box: { aspect: .4, cx: .5, wide: 1, top: 0, bottom: 1, cut: false, ghost: true }, role: '', over: false };
       el.addEventListener('pointerenter', () => { fig.over = true; }); el.addEventListener('pointerleave', () => { fig.over = false; });
-      void setRole(fig, VIEWS.find(role => p.roles[role]) || '').then(() => placeWalk(fig)); return fig;
+      void setRole(fig, stageRole(p)); return fig;
     });
     $('count').textContent = String(cast.length); names();
   }
@@ -90,7 +93,7 @@ export function createLibraryLineup({ escapeHtml: esc, toast = () => {}, fetcher
     fig.refl.style.transformOrigin = '50% ' + box.bottom * 100 + '%'; fig.refl.style.display = box.cut ? 'none' : '';
     const veil = box.cut ? 'linear-gradient(180deg,#000 62%,transparent 97%),linear-gradient(90deg,transparent 1%,#000 20%,#000 80%,transparent 99%)' : '';
     fig.body.style.webkitMaskImage = fig.body.style.maskImage = veil; fig.body.style.webkitMaskComposite = veil ? 'source-in' : ''; fig.body.style.maskComposite = veil ? 'intersect' : '';
-    return true;
+    placeWalk(fig); return true;
   }
 
   // The walk video is laid in the person's own space so its last frame stands exactly where the still stands.
@@ -98,6 +101,26 @@ export function createLibraryLineup({ escapeHtml: esc, toast = () => {}, fetcher
     const v = fig.p.walk, b = fig.box; if (!v || b.cut || b.ghost || fig.role !== 'fullbody') return;
     const s = (b.bottom - b.top) * BASE / (v.bottom - v.top);
     Object.assign(fig.walk.style, { width: v.width * s + 'px', height: v.height * s + 'px', left: -v.centre * s + 'px', top: -v.bottom * s + 'px' }); fig.canWalk = true;
+  }
+  // Making a walk takes a few minutes on the server; this only asks for it and looks in now and then until it is there.
+  const walkWord = stage => stage === 'cutting' ? L('cutting out', '오려내는 중') : stage === 'saving' ? L('saving', '저장하는 중') : L('making the video', '영상 만드는 중');
+  async function makeWalk() {
+    const p = cast[at()]; if (!p || walkMaking.has(p.id)) return; asking = '';
+    try { const response = await fetcher('/api/character-studio/cutout/walk/' + encodeURIComponent(p.id), { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-AWIW-Request': '1' }, body: '{}' }); if (!response.ok) throw new Error((await response.json().catch(() => null))?.error?.message || L('The walk could not be started.', '워킹을 시작하지 못했습니다.')); walkMaking.set(p.id, 'video'); watchWalks(); }
+    catch (error) { toast(error.message, 'error'); }
+    if (root && mode === 'near') paintNear();
+  }
+  function watchWalks() {
+    clearTimeout(walkTimer); walkTimer = setTimeout(async () => {
+      if (!root) return; let made; try { made = await read('/api/character-studio/cutout/walk'); } catch { watchWalks(); return; } if (!root) return;
+      const now = new Map((made.making || []).map(item => [item.characterId, item.stage]));
+      for (const id of walkMaking.keys()) if (!now.has(id)) {
+        const p = cast.find(one => one.id === id), fig = figs.find(one => one.p === p), walk = (made.items || []).find(item => item.characterId === id), why = (made.failed || []).find(item => item.characterId === id);
+        if (why) toast(L('The walk could not be made: ', '워킹을 만들지 못했습니다: ') + why.message, 'error');
+        else if (p && fig && walk) { p.walk = walk; still(fig); fig.walk.removeAttribute('src'); fig.walk.load(); fig.canWalk = false; toast(L(p.name + ' has a walk now.', p.name + '의 워킹이 만들어졌습니다.')); if (mode !== 'far') void setRole(fig, stageRole(p)).then(() => { if (!root) return; if (mode === 'line' && on === fig.i) on = -1; else { fig.fresh = true; if (mode === 'near') paintNear(); } }); }
+      }
+      walkMaking = now; if (mode === 'near') paintNear(); if (walkMaking.size) watchWalks();
+    }, 3000);
   }
   function still(fig) { if (!fig) return; fig.el.classList.remove('is-walking'); fig.walk.pause(); }
   // Someone comes on: with a walk they walk out of the dark and stay as its last frame; without one the still rises out of it.
@@ -132,7 +155,7 @@ export function createLibraryLineup({ escapeHtml: esc, toast = () => {}, fetcher
     audio.addEventListener('ended', stop); audio.play().catch(stop);
   }
 
-  function setMode(next) { if (next === 'far') figs.forEach(still); mode = next; root.dataset.mode = next; farTo = next === 'far' ? 1 : 0; nearTo = next === 'near' ? 1 : 0; const far = $('far'); far.setAttribute('aria-pressed', String(next === 'far')); far.textContent = next === 'far' ? L('Back to the stage', '무대로 보기') : L('From far away', '멀리서 보기'); stop(); }
+  function setMode(next) { if (next === 'far') figs.forEach(still); if ((next === 'far') !== (mode === 'far')) for (const fig of figs) { const role = next === 'far' ? farRole(fig.p) : stageRole(fig.p); if (role && role !== fig.role) void setRole(fig, role); } mode = next; root.dataset.mode = next; farTo = next === 'far' ? 1 : 0; nearTo = next === 'near' ? 1 : 0; const far = $('far'); far.setAttribute('aria-pressed', String(next === 'far')); far.textContent = next === 'far' ? L('Back to the stage', '무대로 보기') : L('From far away', '멀리서 보기'); stop(); }
   function writeRoute(asset = '') {
     const params = new URLSearchParams(), p = mode === 'near' ? cast[at()] : null; if (p) params.set('character', p.id); if (p && asset) params.set('asset', asset); if (trash) params.set('view', 'trash');
     const hash = '#assets/characters' + (params.size ? '?' + params : ''); if (hash !== location.hash) history.replaceState(history.state, '', hash);
@@ -154,11 +177,12 @@ export function createLibraryLineup({ escapeHtml: esc, toast = () => {}, fetcher
     $('made').innerHTML = p.made.slice(0, 16).map((m, j) => `<button type="button" data-lu-made="${j}" aria-label="${esc(m.file || '')}"><img src="${esc(m.thumbnailUrl)}" alt="" loading="lazy"></button>`).join('');
     $('acts').innerHTML = asking === 'trash' ? `<span>${L('Move this character to the trash?', '이 캐릭터를 휴지통으로 옮길까요?')}</span><button type="button" class="lu-word is-warm" data-lu-act="trash-yes">${L('Move', '옮기기')}</button><button type="button" class="lu-word" data-lu-act="ask-no">${L('Keep', '그만두기')}</button>`
       : trash ? `${p.canRestore ? `<button type="button" class="lu-go" data-lu-act="restore">${L('Bring back', '되살리기')}</button>` : ''}${p.canDelete ? `<button type="button" class="lu-word" data-lu-act="purge">${L('Delete for good', '완전히 삭제')}</button>` : ''}`
-      : `<a class="lu-go" href="${esc(p.composerUrl)}">${L('Open in Create', '만들기에서 열기')} →</a><button type="button" class="lu-word" data-lu-act="rename">${L('Rename', '이름 바꾸기')}</button><button type="button" class="lu-word" data-lu-act="trash">${L('Move to trash', '휴지통으로')}</button>`;
+      : asking === 'walk' ? `<span>${L('Make the walk again? The new one replaces this one.', '워킹을 다시 만들까요? 새 워킹이 지금 것을 대신합니다.')}</span><button type="button" class="lu-word" data-lu-act="walk-yes">${L('Make again', '다시 만들기')}</button><button type="button" class="lu-word" data-lu-act="ask-no">${L('Keep', '그만두기')}</button>`
+      : `<a class="lu-go" href="${esc(p.composerUrl)}">${L('Open in Create', '만들기에서 열기')} →</a>${walkMaking.has(p.id) ? `<span class="lu-busy">${L('Walk', '워킹')} · ${walkWord(walkMaking.get(p.id))}</span>` : p.roles.fullbody ? `<button type="button" class="lu-word" data-lu-act="walk">${p.walk ? L('Make the walk again', '워킹 다시 만들기') : L('Make a walk', '워킹 만들기')}</button>` : ''}<button type="button" class="lu-word" data-lu-act="rename">${L('Rename', '이름 바꾸기')}</button><button type="button" class="lu-word" data-lu-act="trash">${L('Move to trash', '휴지통으로')}</button>`;
   }
   function closeNear() {
-    if (mode !== 'near') return; const fig = figs[at()]; hideShot(); setMode('line'); writeRoute();
-    if (fig && fig.role !== 'fullbody' && fig.p.roles.fullbody) dip(() => setRole(fig, 'fullbody'));
+    if (mode !== 'near') return; const fig = figs[at()]; hideShot(); setMode('line'); writeRoute(); if (fig?.fresh) { fig.fresh = false; on = -1; restAt = 0; }
+    if (fig && stageRole(fig.p) && fig.role !== stageRole(fig.p)) dip(() => setRole(fig, stageRole(fig.p)));
   }
   // Changing what you see of them: the lamp dips for a breath and comes back up on the new view.
   function dip(swap) { root.dataset.dip = '1'; setTimeout(async () => { if (!root) return; await swap(); requestAnimationFrame(() => { if (root) delete root.dataset.dip; }); }, 190); }
@@ -281,7 +305,7 @@ export function createLibraryLineup({ escapeHtml: esc, toast = () => {}, fetcher
       if (el.dataset.luGo) go(Number(el.dataset.luGo));
       else if (el.dataset.luView) changeView(el.dataset.luView);
       else if (el.dataset.luMade) { if (el.classList.contains('is-on')) { hideShot(); writeRoute(); } else showShot(Number(el.dataset.luMade)); }
-      else if (el.dataset.luAct) { const act = el.dataset.luAct; if (act === 'rename') rename(); else if (act === 'trash') { asking = 'trash'; paintNear(); } else if (act === 'ask-no') { asking = ''; paintNear(); } else if (act === 'trash-yes') void lifecycle('trash'); else if (act === 'restore') void lifecycle('restore'); else if (act === 'purge') void purge(); }
+      else if (el.dataset.luAct) { const act = el.dataset.luAct; if (act === 'rename') rename(); else if (act === 'walk') { if (cast[at()]?.walk) { asking = 'walk'; paintNear(); } else void makeWalk(); } else if (act === 'walk-yes') void makeWalk(); else if (act === 'trash') { asking = 'trash'; paintNear(); } else if (act === 'ask-no') { asking = ''; paintNear(); } else if (act === 'trash-yes') void lifecycle('trash'); else if (act === 'restore') void lifecycle('restore'); else if (act === 'purge') void purge(); }
       else if (el.dataset.lu === 'say' || el.dataset.lu === 'nsay') speak(el);
       else if (el.dataset.lu === 'back') closeNear();
       else if (el.dataset.lu === 'far') setMode(mode === 'far' ? 'line' : 'far');
@@ -291,6 +315,6 @@ export function createLibraryLineup({ escapeHtml: esc, toast = () => {}, fetcher
     window.addEventListener('hashchange', () => { const next = readRoute(); if (!next || !root) return; if (next.trash !== trash) { trash = next.trash; paintTop(); wantId = next.id; wantAsset = next.asset; setMode('line'); void load(); return; } const i = next.id ? cast.findIndex(p => p.id === next.id) : -1; if (i >= 0) { target = i; names(); if (mode !== 'near' || next.asset) openNear(next.asset); } else if (!next.id && mode === 'near') closeNear(); }, { signal });
     last = performance.now(); raf = requestAnimationFrame(layout); void load();
   }
-  function unmount() { token++; cancelAnimationFrame(raf); raf = 0; if (audio) { audio.pause(); audio = null; } off?.(); off = null; root?.remove(); root = null; cast = []; figs = []; drag = null; }
+  function unmount() { clearTimeout(walkTimer); token++; cancelAnimationFrame(raf); raf = 0; if (audio) { audio.pause(); audio = null; } off?.(); off = null; root?.remove(); root = null; cast = []; figs = []; drag = null; }
   return { mount, unmount };
 }
