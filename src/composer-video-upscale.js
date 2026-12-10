@@ -19,7 +19,7 @@ export function createVideoUpscale({ escapeHtml = escape, icon = () => '', fetch
   const esc = escapeHtml, titleId = 'video-upscale-' + ++serial;
   let modal = null, opener = null, context = {}, catalog = null, controller = null, epoch = 0;
   let setup = null, setupController = null, setupTimer = null, setupLoading = false, setupPosting = false, setupReview = false, setupError = '';
-  let target = 'clip', outputTarget = '2x', engineId = 'seedvr2', model = '', vae = '', quality = 'ULTRA', strength = 1, loading = false, submitting = false, error = '';
+  let enginePicked = false, target = 'clip', outputTarget = '2x', engineId = 'seedvr2', model = '', vae = '', quality = 'ULTRA', strength = 1, loading = false, submitting = false, error = '';
   const current = own => own === epoch && modal?.isConnected;
   const engine = () => catalog?.engines?.find(value => value.id === engineId);
   const rtx = () => engineId === 'rtx-vsr';
@@ -66,8 +66,20 @@ export function createVideoUpscale({ escapeHtml = escape, icon = () => '', fetch
     return sizeIssue();
   }
   const button = (action, label, primary = false) => `<button type="button" class="button${primary ? ' primary' : ''}" data-vu-action="${action}">${esc(label)}</button>`;
+  const pick = (kind, value, label, note = '') => `<button type="button" role="radio" class="vu-pick" data-vu-pick="${kind}" data-value="${value}" aria-checked="false"><b>${esc(label)}</b>${note ? `<small>${esc(note)}</small>` : ''}</button>`;
+  // One screen, read top to bottom: how big, which way, then the one button. The selects stay as the
+  // hidden source of truth for the picks; everything rarely touched waits behind "More".
   function shell() {
-    return `<header><div><h2 id="${titleId}">${esc(tr('title'))}</h2><p>${esc(tr('help'))}</p></div>${button('close', tr('close'))}</header><div class="cv-upscale-engine"><label class="field"><span>${esc(tr('engine'))}</span><select data-vu-field="engine"><option value="seedvr2">${esc(tr('seedvrEngine'))}</option><option value="rtx-vsr">NVIDIA RTX VSR</option></select></label><p data-vu-engine-help></p></div><fieldset class="cv-upscale-targets"><legend>${esc(tr('target'))}</legend><label class="cv-upscale-target"><input type="radio" name="${titleId}-target" data-vu-target="sequence"><span><strong data-vu-sequence-label></strong><small data-vu-sequence-help></small></span></label><label class="cv-upscale-target"><input type="radio" name="${titleId}-target" data-vu-target="clip"><span><strong data-vu-clip-label></strong><small data-vu-clip-help></small></span></label></fieldset><div class="cv-upscale-size"><label class="cv-upscale-output"><span>${esc(tr('outputSize'))}</span><select data-vu-field="output" aria-label="${esc(tr('outputSize'))}"><option value="2x">2X</option><option value="4k">4K</option></select></label><span data-vu-dimensions></span><small data-vu-fit hidden>${esc(tr('rtx4kFit'))}</small><small>${esc(tr('output'))}</small><small data-vu-mixed hidden>${esc(tr('mixedSizes'))}</small></div><div class="cv-upscale-description"><p data-vu-temporal></p><p class="cv-upscale-memory" data-vu-memory></p><p class="cv-upscale-memory" data-vu-release></p></div><div class="cv-upscale-catalog"><span data-vu-status role="status" aria-live="polite"></span>${button('refresh', tr('refresh'))}</div><p class="cv-upscale-error" data-vu-error role="alert" hidden></p><p class="cv-upscale-missing" data-vu-missing hidden></p><section class="cv-upscale-rtx" data-vu-rtx hidden><label class="field"><span>${esc(tr('rtxQuality'))}</span><select data-vu-field="quality"></select></label><label class="field"><span class="cv-upscale-strength-label">${esc(tr('rtxStrength'))}<output data-vu-strength-value>1.00</output></span><input type="range" min="0" max="1" step="0.05" value="1" data-vu-field="strength"></label></section><details class="cv-upscale-setup" data-vu-rtx-setup hidden><summary>${esc(tr('rtxSetup'))}</summary><p data-vu-setup-help>${esc(tr('rtxSetupHelp'))}</p><a data-vu-official-guide href="https://github.com/Comfy-Org/ComfyUI_Nvidia_VFX_Nodes#installation" target="_blank" rel="noopener noreferrer">${esc(tr('rtxOfficialGuide'))}</a></details><details class="cv-upscale-models" data-vu-models><summary>${esc(tr('advanced'))}</summary><div data-vu-model-fields></div></details><footer><p data-vu-original></p><div class="cv-upscale-footer-actions">${button('rtx-review-cancel', tr('rtxReviewCancel'))}${button('rtx-prepare', tr('rtxPrepare'), true)}${button('submit', tr('submit'), true)}</div></footer>`;
+    return `<header><h2 id="${titleId}">${esc(tr('title'))}</h2><button type="button" class="vu-close" data-vu-action="close" aria-label="${esc(tr('close'))}" title="${esc(tr('close'))}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></header>
+<div class="vu-sizes" role="radiogroup" aria-label="${esc(tr('outputSize'))}">${pick('output', '2x', tr('size2x'))}${pick('output', '4k', '4K')}</div>
+<p class="vu-dims"><span data-vu-dimensions></span><small data-vu-fit hidden>${esc(tr('rtx4kFit'))}</small><small data-vu-mixed hidden>${esc(tr('mixedSizes'))}</small></p>
+<div class="vu-ways" role="radiogroup" aria-label="${esc(tr('engine'))}">${pick('engine', 'rtx-vsr', 'RTX VSR', tr('wayRtx'))}${pick('engine', 'seedvr2', 'SeedVR2', tr('waySeed'))}</div>
+<div class="vu-source" hidden><select data-vu-field="engine"><option value="seedvr2">SeedVR2</option><option value="rtx-vsr">NVIDIA RTX VSR</option></select><select data-vu-field="output"><option value="2x">2X</option><option value="4k">4K</option></select></div>
+<fieldset class="cv-upscale-targets" data-vu-targets><legend>${esc(tr('target'))}</legend><label class="cv-upscale-target"><input type="radio" name="${titleId}-target" data-vu-target="sequence"><span><strong data-vu-sequence-label></strong><small data-vu-sequence-help></small></span></label><label class="cv-upscale-target"><input type="radio" name="${titleId}-target" data-vu-target="clip"><span><strong data-vu-clip-label></strong><small data-vu-clip-help></small></span></label></fieldset>
+<p class="vu-state" data-vu-status role="status" aria-live="polite"></p><p class="cv-upscale-error" data-vu-error role="alert" hidden></p><p class="cv-upscale-missing" data-vu-missing hidden></p>
+<details class="cv-upscale-setup" data-vu-rtx-setup hidden><summary>${esc(tr('rtxSetup'))}</summary><p data-vu-setup-help>${esc(tr('rtxSetupHelp'))}</p><a data-vu-official-guide href="https://github.com/Comfy-Org/ComfyUI_Nvidia_VFX_Nodes#installation" target="_blank" rel="noopener noreferrer">${esc(tr('rtxOfficialGuide'))}</a></details>
+<details class="vu-more" data-vu-more><summary>${esc(tr('more'))}</summary><p data-vu-engine-help></p><section class="cv-upscale-rtx" data-vu-rtx hidden><label class="field"><span>${esc(tr('rtxQuality'))}</span><select data-vu-field="quality"></select></label><label class="field"><span class="cv-upscale-strength-label">${esc(tr('rtxStrength'))}<output data-vu-strength-value>1.00</output></span><input type="range" min="0" max="1" step="0.05" value="1" data-vu-field="strength"></label></section><div class="cv-upscale-models" data-vu-models><div data-vu-model-fields></div></div><div class="cv-upscale-description"><p data-vu-temporal></p><p class="cv-upscale-memory" data-vu-memory></p><p class="cv-upscale-memory" data-vu-release></p><p>${esc(tr('output'))}</p><p data-vu-original></p></div><div class="cv-upscale-catalog">${button('refresh', tr('refresh'))}</div></details>
+<footer><div class="cv-upscale-footer-actions">${button('rtx-review-cancel', tr('rtxReviewCancel'))}${button('rtx-prepare', tr('rtxPrepare'), true)}${button('submit', tr('submit'), true)}</div></footer>`;
   }
   function paint() {
     if (!modal) return;
@@ -98,14 +110,14 @@ export function createVideoUpscale({ escapeHtml = escape, icon = () => '', fetch
     modal.querySelector('[data-vu-release]').textContent = tr(context.autoReleaseMemory === false ? 'releaseOff' : 'releaseOn');
     const status = modal.querySelector('[data-vu-status]'); status.textContent = tr(preparing() ? 'rtxSetupRunning' : loading ? 'checking' : ready() ? rtx() ? 'rtxReady' : 'ready' : rtx() ? 'rtxUnavailable' : 'unavailable'); status.dataset.ready = String(!loading && !preparing() && ready());
     const message = error || blocker(), setupReason = composerHint(engine()) || tr('rtxUnavailable'), setupBlocker = rtx() && !ready() && !error && message === setupReason;
-    const alert = modal.querySelector('[data-vu-error]'); alert.textContent = message; alert.hidden = !message || setupBlocker || preparing();
+    const alert = modal.querySelector('[data-vu-error]'); alert.textContent = message; alert.hidden = !message || setupBlocker || preparing(); status.hidden = !alert.hidden;
     const missing = names(engine()?.missingNodes), missingRow = modal.querySelector('[data-vu-missing]');
     missingRow.textContent = missing.length ? tr('missingNodes', { nodes: missing.join(', ') }) : ''; missingRow.hidden = !missing.length || rtx();
     const models = modelNames(), vaes = vaeNames();
     modal.querySelector('[data-vu-models]').hidden = rtx();
     modal.querySelector('[data-vu-rtx]').hidden = !rtx() || !ready() || preparing();
     modal.querySelector('.cv-upscale-description').hidden = rtx() && (!ready() || preparing());
-    modal.querySelector('[data-vu-rtx-setup]').hidden = !rtx();
+    modal.querySelector('[data-vu-rtx-setup]').hidden = !rtx() || ready() && !setupReview && !preparing();
     const guide = modal.querySelector('[data-vu-rtx-setup]');
     guide.querySelector('summary').textContent = tr(ready() && setup?.installed ? 'rtxDetails' : 'rtxSetup');
     if (rtx() && (!ready() || preparing() || setupReview)) guide.open = true;
@@ -143,9 +155,16 @@ export function createVideoUpscale({ escapeHtml = escape, icon = () => '', fetch
     modal.querySelector('[data-vu-action=refresh]').disabled = busy() || !executionEnvironment(context);
     modal.querySelector('[data-vu-action=close]').disabled = submitting;
     let setupButton=modal.querySelector('[data-vu-action=hub]');
-    if(!setupButton){setupButton=modal.ownerDocument.createElement('button');setupButton.type='button';setupButton.className='button';setupButton.dataset.vuAction='hub';modal.querySelector('.cv-upscale-catalog').append(setupButton);}
+    if(!setupButton){setupButton=modal.ownerDocument.createElement('button');setupButton.type='button';setupButton.className='button';setupButton.dataset.vuAction='hub';modal.querySelector('.cv-upscale-footer-actions').prepend(setupButton);}
     setupButton.textContent=tr(needsAwiwNode()?'nodeSetup':rtx()?'rtxSetup':'modelHub');
     setupButton.hidden=loading||ready()||rtx()&&!needsAwiwNode();setupButton.disabled=submitting||loading||!executionEnvironment(context);
+    const modes = id => { const item = catalog?.engines?.find(value => value.id === id); return item?.limits?.targetModes || item?.targetModes || ['2x']; };
+    for (const node of modal.querySelectorAll('[data-vu-pick]')) {
+      const value = node.dataset.value, output = node.dataset.vuPick === 'output';
+      node.setAttribute('aria-checked', String(output ? outputTarget === value : engineId === value));
+      node.disabled = busy() || Boolean(context.disabled) || output && value === '4k' && !modes('rtx-vsr').includes('4k');
+    }
+    const targets = modal.querySelector('[data-vu-targets]'); targets.hidden = !(hasSequence() && hasClip());
     modal.setAttribute('aria-busy', String(busy()));
   }
   async function loadCatalog() {
@@ -166,6 +185,9 @@ export function createVideoUpscale({ escapeHtml = escape, icon = () => '', fetch
       if (!availableVaes.includes(vae)) vae = availableVaes.includes(defaults.vae) ? defaults.vae : '';
       const rtxEngine = catalog.engines.find(value => value.id === 'rtx-vsr'), qualities = names(rtxEngine?.qualities);
       if (!qualities.includes(quality)) quality = qualities.includes(rtxEngine?.defaults?.quality) ? rtxEngine.defaults.quality : qualities[0] || 'ULTRA';
+      // The faster way is offered first, once per opening; a later re-check never moves the user's choice.
+      if (!enginePicked && rtxEngine?.ready === true) { engineId = 'rtx-vsr'; void loadRtxSetup(); }
+      enginePicked = true;
       return true;
     } catch (problem) { if (current(own) && !signal.aborted) { catalog = null; error = problem.message || tr('loadFailed'); } return false; }
     finally { if (current(own) && !signal.aborted) { loading = false; paint(); } }
@@ -223,7 +245,7 @@ export function createVideoUpscale({ escapeHtml = escape, icon = () => '', fetch
   function open({ host = globalThis.document?.body, context: next = {}, target: requestedTarget } = {}) {
     close({ restoreFocus: false });
     if (!host?.isConnected) return false;
-    context = next || {}; target = requestedTarget === 'clip' && hasClip() ? 'clip' : requestedTarget === 'sequence' && hasSequence() ? 'sequence' : hasSequence() ? 'sequence' : 'clip'; catalog = null; engineId = 'seedvr2'; outputTarget = '2x'; model = ''; vae = ''; quality = 'ULTRA'; strength = 1; error = ''; setup = null; setupReview = false; setupError = '';
+    context = next || {}; target = requestedTarget === 'clip' && hasClip() ? 'clip' : requestedTarget === 'sequence' && hasSequence() ? 'sequence' : hasSequence() ? 'sequence' : 'clip'; catalog = null; engineId = 'seedvr2'; enginePicked = false; outputTarget = '2x'; model = ''; vae = ''; quality = 'ULTRA'; strength = 1; error = ''; setup = null; setupReview = false; setupError = '';
     opener = host.ownerDocument.activeElement;
     modal = host.ownerDocument.createElement('dialog'); const dialog = modal;
     dialog.className = 'cv-upscale-dialog'; dialog.setAttribute('aria-labelledby', titleId); dialog.innerHTML = shell(); host.append(dialog);
@@ -247,6 +269,14 @@ export function createVideoUpscale({ escapeHtml = escape, icon = () => '', fetch
       strength = Math.min(1, Math.max(0, value)); modal.querySelector('[data-vu-strength-value]').textContent = strength.toFixed(2);
     });
     dialog.addEventListener('click', event => {
+      const choice = event.target.closest('[data-vu-pick]');
+      if (choice && !choice.disabled && !busy()) {
+        const value = choice.dataset.value;
+        if (choice.dataset.vuPick === 'engine' && ['seedvr2', 'rtx-vsr'].includes(value)) { enginePicked = true; engineId = value; if (rtx()) void loadRtxSetup(); else outputTarget = '2x'; }
+        // 4K exists only on RTX VSR, so asking for it chooses that way too.
+        if (choice.dataset.vuPick === 'output' && ['2x', '4k'].includes(value)) { if (value === '4k' && !rtx()) { enginePicked = true; engineId = 'rtx-vsr'; void loadRtxSetup(); } outputTarget = value; }
+        error = ''; paint(); return;
+      }
       const control = event.target.closest('[data-vu-action]');
       if (control && !control.disabled) {
         if (control.dataset.vuAction === 'close') close();

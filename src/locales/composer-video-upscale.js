@@ -1,6 +1,6 @@
 import { registerMessages } from '../i18n.js';
 
-registerMessages('videoUpscale',{en:{modelHub:'Prepare SeedVR2 models',nodeSetup:'Prepare AWIW nodes'},ko:{modelHub:'SeedVR2 모델 준비',nodeSetup:'AWIW 노드 준비'}});
+registerMessages('videoUpscale',{en:{modelHub:'Prepare SeedVR2 models',nodeSetup:'Prepare AWIW nodes',size2x:'2×',wayRtx:'Fast · up to 4K',waySeed:'Slow · 2× only',more:'More'},ko:{modelHub:'SeedVR2 모델 준비',nodeSetup:'AWIW 노드 준비',size2x:'2배',wayRtx:'빠름 · 4K까지',waySeed:'느림 · 2배만',more:'자세히'}});
 
 registerMessages('videoUpscale',{
   en:{outputSize:'Output',submit4k:'Upscale to 4K',rtx4kFit:'Follows video orientation · Original proportions · Padding only if needed',rtx4kScale:'4K for {name} needs 1–4× enlargement. Choose a compatible source; it will not be reduced silently.',inputTooLarge:'The input for {name} exceeds 4 megapixels. Choose a smaller source.',outputUnavailable:'This engine does not support the selected output.',memoryStreaming:'RTX processes one frame at a time; memory use does not grow with the video length.'},

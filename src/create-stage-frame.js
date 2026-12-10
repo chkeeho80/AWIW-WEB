@@ -14,9 +14,11 @@ function writeOpenPreference(storage, kind, open) {
 }
 
 /** One row of recipe chips. Each chip opens the drawer at its section. */
-export function renderStageRecipe({ chips = [], allLabel = 'All settings', esc = value => String(value ?? '') } = {}) {
-  const chip = item => `<button type="button" class="sf-chip${item.strong ? ' is-strong' : ''}" data-sf-open="${esc(item.section || '')}" title="${esc(item.title || item.label)}">${item.dot ? `<i class="sf-dot" style="--sf-dot:${esc(item.dot)}"></i>` : ''}${item.label ? `<span>${esc(item.label)}</span>` : ''}${item.value ? `<b>${esc(item.value)}</b>` : ''}</button>`;
-  return `<div class="sf-recipe" data-sf-recipe>${chips.filter(Boolean).map(chip).join('')}<button type="button" class="sf-chip sf-chip-all" data-sf-open="" aria-expanded="false" data-sf-all>${allLabel ? `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/></svg>${esc(allLabel)}` : ''}</button></div>`;
+export function renderStageRecipe({ chips = [], allLabel = 'All settings', all = true, esc = value => String(value ?? '') } = {}) {
+  // A plain chip only states a fact: nothing behind it to open.
+  const inner = item => `${item.dot ? `<i class="sf-dot" style="--sf-dot:${esc(item.dot)}"></i>` : ''}${item.label ? `<span>${esc(item.label)}</span>` : ''}${item.value ? `<b>${esc(item.value)}</b>` : ''}`;
+  const chip = item => item.plain ? `<span class="sf-chip is-plain${item.strong ? ' is-strong' : ''}">${inner(item)}</span>` : `<button type="button" class="sf-chip${item.strong ? ' is-strong' : ''}" data-sf-open="${esc(item.section || '')}" title="${esc(item.title || item.label)}">${item.dot ? `<i class="sf-dot" style="--sf-dot:${esc(item.dot)}"></i>` : ''}${item.label ? `<span>${esc(item.label)}</span>` : ''}${item.value ? `<b>${esc(item.value)}</b>` : ''}</button>`;
+  return `<div class="sf-recipe" data-sf-recipe>${chips.filter(Boolean).map(chip).join('')}${all ? `<button type="button" class="sf-chip sf-chip-all" data-sf-open="" aria-expanded="false" data-sf-all>${allLabel ? `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/></svg>${esc(allLabel)}` : ''}</button>` : ''}</div>`;
 }
 
 /** Paints the recipe row only when its markup changed, so hover and focus survive. */

@@ -15,6 +15,7 @@ import { composerExecutionBinding, composerEnvironmentBinding, newComposerEnviro
 import { t, getLocale } from './i18n.js';
 import { composerHint, modelHubTarget } from './composer-hints.js';
 import './locales/composer-video.js';
+import { mountStageTransport } from './stage-video-transport.js';
 import { createStageFrame, renderStageRecipe, paintStageRecipe } from './create-stage-frame.js';
 import './locales/create-stage-frame.js';
 import { mountVideoSettingsDeck } from './composer-video-settings-deck.js';
@@ -643,7 +644,7 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
     // the frame comes into focus as the scene is written
     const frame=host.querySelector('[data-cv-film-frame]'),focus=Math.min(1,String(state.draft.prompt||'').trim().length/90);frame.style.setProperty('--cv-film-focus',focus.toFixed(3));frame.dataset.focused=String(focus>=1);
     const d=state.draft,seconds=Number(host.querySelector('[data-cv-field=duration]')?.value),fps=host.querySelector('[data-cv-field=fps]')?.value||d.fps;
-    model.textContent=`${name} · ${st(ready?'filmReady':'filmNotReady')}`;model.dataset.ready=String(ready);
+    const waiting=state.loading||!state.catalog;model.textContent=waiting?st('filmChecking'):`${name} · ${st(ready?'filmReady':'filmNotReady')}`;model.dataset.ready=String(ready);model.dataset.waiting=String(waiting);
     host.querySelector('[data-cv-film-size]').textContent=[Number(d.width)&&Number(d.height)?`${d.width} × ${d.height}`:'',seconds?`${seconds} s`:'',fps?`${fps} fps`:''].filter(Boolean).join(' · ');
   }
   function paintStageRecipeChips(){
@@ -1156,6 +1157,7 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
     patchAssetWorkspace(result, template, { gridSelector: '.cv-run-list', cardAttribute: 'data-value', preserveSelectors: keepFilm||media&&media.tagName===nextMedia?.tagName&&media.getAttribute('src')===nextMedia.getAttribute('src') ? ['.cv-media-viewport'] : [] });
     const attachedStage = result.querySelector('.cv-stage'); paintMediaLayout(attachedStage, (keepFilm?nextStage:attachedStage)?.style.getPropertyValue('--cv-media-ratio'));
     paintCandidates();paintFilmFrame();
+    mountStageTransport(attachedStage,{play:st('svtPlay'),pause:st('svtPause'),mute:st('svtMute'),unmute:st('svtUnmute'),loop:st('svtLoop'),full:st('svtFull'),seek:st('svtSeek')});
     const generationTime=host.querySelector('[data-cv-result-time]');if(generationTime)generationTime.innerHTML=generationTimeView(state.selected,true);
     const previewName=host.querySelector('[data-cv-preview-name]');previewName.textContent=state.selected?(state.previewSource?sourceName(state.previewSource,state.selected.name):sourceName(jobSource(state.selected),state.selected.name)):'';previewName.title=previewName.textContent;
     const player=host.querySelector('.cv-stage video');if(player)player.setAttribute('aria-label',previewName.textContent||tr('result'));

@@ -48,6 +48,18 @@ export function mountVoiceSettingsDeck(setup) {
   foot.append(saveLine.element);
   const pickers = enhanceChoicePickers(band);
 
+  // The cast row flows sideways: the chosen voice is brought into view once per choice, never while the user scrolls.
+  let shownVoice = '';
+  function showChosenVoice() {
+    const grid = q('.voice-speaker-picker .vsp-grid'), chosen = grid?.querySelector('.vsp-choice.is-selected');
+    if (!grid || !chosen || !grid.clientWidth) return;
+    const key = chosen.textContent.trim() + ':' + grid.children.length;
+    if (key === shownVoice) return;
+    shownVoice = key;
+    const left = chosen.offsetLeft - grid.offsetLeft, right = left + chosen.offsetWidth;
+    if (left < grid.scrollLeft + 20 || right > grid.scrollLeft + grid.clientWidth - 20) grid.scrollLeft = Math.max(0, left - (grid.clientWidth - chosen.offsetWidth) / 2);
+  }
+
   function paint() {
     model.update({});
     language.update({ label: [field('language'), field('sttLanguage')].find(Boolean)?.closest('label')?.querySelector('span')?.textContent?.trim() || '' });
@@ -60,6 +72,7 @@ export function mountVoiceSettingsDeck(setup) {
     const name = theirs?.getAttribute('aria-label') || '';
     if (settings.textContent !== name) settings.textContent = name;
     pickers.sync();
+    showChosenVoice();
     const section = q('.cvoice-save-settings');
     saveLine.element.hidden = !section || Boolean(section.closest('[hidden]'));
     save.paint();

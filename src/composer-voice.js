@@ -255,7 +255,7 @@ export function createVoiceComposer({escapeHtml,toast=()=>{},navigate=()=>{},mic
   function paintStageRecipeChips(){
     const slot=host?.querySelector('[data-sf-recipe-slot]');if(!slot)return;
     const d=state.draft,tts=state.mode==='tts';
-    if(castWay()){const person=characterStage.who();paintStageRecipe(slot,renderStageRecipe({chips:[{section:'',value:'FastH3',dot:'#ff9d5c',strong:true},{section:'',label:person?vs('chipCharacter',{name:person.name}):vs('chipCharacterNone')},{section:'',label:vs(d.character?.directionsBy==='default'?'chipDirectionsDefault':'chipDirectionsAi')},{section:'',label:vs('chipCandidates')}],allLabel:st('allSettings'),esc}));return;}
+    if(castWay()){if(stageFrame.isOpen())stageFrame.close();const person=characterStage.who();paintStageRecipe(slot,renderStageRecipe({chips:[{plain:true,value:'FastH3',dot:'#ff9d5c',strong:true},{plain:true,label:person?vs('chipCharacter',{name:person.name}):vs('chipCharacterNone')},{plain:true,label:vs(d.character?.directionsBy==='default'?'chipDirectionsDefault':'chipDirectionsAi')},{plain:true,label:vs('chipCandidates')}],all:false,esc}));return;}
     const chips=tts?[
       {section:'model',value:ttsLabel(d.model),dot:'#5fd18a',strong:true},
       {section:'model',label:tr(d.language)},
