@@ -132,3 +132,6 @@
 
 @media (max-width:1100px){.ld-more-cols{grid-template-columns:1fr}}
 @media (prefers-reduced-motion:reduce){.library-disc *{transition:none!important}}
+
+/* Delete held down: the sound dies away and the wave goes dark with it; letting go brings both back. */
+.library-disc[style*="--hold"] .ld-wave{filter:brightness(calc(1 - var(--hold,0)*.8)) saturate(calc(1 - var(--hold,0)))}

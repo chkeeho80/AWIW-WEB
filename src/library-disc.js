@@ -6,6 +6,7 @@
 import { getLocale } from './i18n.js';
 import { isMotionReduced } from './motion.js';
 import { createAssetDelete } from './asset-delete.js';
+import { bindHoldDelete, createHeldDeletes } from './hold-delete.js';
 import { createAssetMove } from './asset-move.js';
 import { createReelFolders } from './library-reel-folders.js';
 import { createReelPick, pickAll, pickQuery, pickLabel } from './library-reel-pick.js';
@@ -77,6 +78,14 @@ export function createLibraryDisc({ escapeHtml: esc, toast = () => {}, door = {}
     const keep = current()?.id; S = items.map(make); total = all; loading = false; root.classList.remove('is-loading'); for (const id of [...chosen]) if (!S.some(s => s.id === id)) chosen.delete(id);
     kinds(); arrange(keep); f = ft; lastStep = ft; shown = null; drawSel();
     if (door.want) { const id = door.want; door.want = ''; openById(id); }
+  }
+  // A sound whose delete was held: it leaves the wave at once while Undo is offered, then it really goes to the Recycle Bin.
+  let holdP = 0; const held = createHeldDeletes();
+  function heldDelete(s) {
+    const at = S.indexOf(s); if (at < 0) return; const asset = { ...(s.detail || s.v), kind: 'image' };
+    const back = () => { if (!root || S.includes(s)) return; S.splice(Math.min(at, S.length), 0, s); total++; kinds(); arrange(s.id); shown = null; };
+    closeMore(); close(); S.splice(at, 1); total = Math.max(0, total - 1); kinds(); arrange(); shown = null; holdP = 0; root.style.removeProperty('--hold');
+    held.add({ name: s.label || s.v.name || s.v.file || '', undo: back, commit: async () => { try { if (!await assetDelete.quick(asset)) back(); } catch (error) { back(); throw error; } } });
   }
   function reload() { if (!root) return; const mine = ++token; return load(mine).catch(error => { if (mine === token && root) { loading = false; root.classList.remove('is-loading'); toast(L('소리를 불러오지 못했어요: ', 'The sounds could not be read: ') + error.message, { kind: 'error' }); } }); }
   const current = () => list[clamp(Math.round(ft), 0, list.length - 1)] || null;
@@ -172,7 +181,7 @@ export function createLibraryDisc({ escapeHtml: esc, toast = () => {}, door = {}
       <section><h4>${L('태그와 메모', 'Tags and notes')}</h4>${!d ? `<p class="ld-none">${L('읽는 중…', 'Reading…')}</p>` : moreEdit ? `<form class="ld-note" data-ld-note><input name="tags" maxlength="2000" autocomplete="off" placeholder="${L('태그 · 쉼표로 나눠요', 'Tags · separate with commas')}" value="${esc(tags.join(', '))}"><textarea name="notes" maxlength="4000" rows="4" placeholder="${L('메모', 'Notes')}">${esc(notes)}</textarea><div><button type="submit"${moreBusy ? ' disabled' : ''}>${L('저장', 'Save')}</button><button type="button" data-ld="note-cancel">${L('그만두기', 'Cancel')}</button></div></form>`
         : `${tags.length ? `<p class="ld-tags">${tags.map(tag => `<i>${esc(tag)}</i>`).join('')}</p>` : ''}${notes ? `<p class="ld-notes">${esc(notes)}</p>` : ''}${!tags.length && !notes ? `<p class="ld-none">${L('아직 없어요', 'None yet')}</p>` : ''}<button type="button" class="ld-word" data-ld="note-edit">${tags.length || notes ? L('고치기', 'Edit') : L('적기', 'Write')}</button>`}
         <h4 class="is-next">${L('컬렉션', 'Collections')}</h4>${collections.length ? `<p class="ld-cols">${collections.map(c => `<button type="button" data-ld="collect" data-id="${esc(c.id)}" class="${mine.has(c.id) ? 'is-on' : ''}"${d && !moreBusy ? '' : ' disabled'}>${esc(c.name)}</button>`).join('')}</p>` : `<p class="ld-none">${L('아직 컬렉션이 없어요. 왼쪽 위 글자를 눌러 만들 수 있어요.', 'No collections yet. Make one from the title at the top left.')}</p>`}
-        <h4 class="is-next">${L('이 소리로', 'With this sound')}</h4><p class="ld-do">${flow && openWorkflow ? `<button type="button" data-ld="flow">${L('워크플로 열기', 'Open the workflow')}</button>` : ''}<button type="button" data-ld="move"${here ? '' : ' disabled'}>${L('옮기기', 'Move')}</button><button type="button" class="is-risky" data-ld="delete">${L('지우기', 'Delete')}</button></p></section>
+        <h4 class="is-next">${L('이 소리로', 'With this sound')}</h4><p class="ld-do">${flow && openWorkflow ? `<button type="button" data-ld="flow">${L('워크플로 열기', 'Open the workflow')}</button>` : ''}<button type="button" data-ld="move"${here ? '' : ' disabled'}>${L('옮기기', 'Move')}</button><button type="button" class="is-risky" data-ld="delete" data-hold-delete title="${L('누르고 있는 동안 소리가 잦아들고, 다 잦아들면 휴지통으로 보냅니다. 손을 떼면 돌아와요. 기록은 남습니다', 'While held the sound dies away; when it is silent it goes to the Recycle Bin. Let go to keep it. The record stays')}">${L('꾹 눌러 지우기', 'Hold to delete')}</button></p></section>
     </div></div><button type="button" class="ld-close" data-ld="more-close" aria-label="${L('닫기', 'Close')}">✕</button>`;
   }
   async function saveNote(form) {
@@ -197,7 +206,7 @@ export function createLibraryDisc({ escapeHtml: esc, toast = () => {}, door = {}
       if (what === 'note-edit' || what === 'note-cancel') { moreEdit = what === 'note-edit'; return drawMore(); }
       if (what === 'love') { const read = await ask('/api/gallery/images/' + encodeURIComponent(v.id) + '/favorite', 'POST', { favorite: !v.favorite }); v.favorite = !!read.favorite; shown = null; return; }
       if (what === 'move') return assetMove.open({ ...(s.detail || v), kind: 'image' });
-      if (what === 'delete') return assetDelete.open({ ...(s.detail || v), kind: 'image' });
+      if (what === 'delete') return heldDelete(s);
       const d = s.detail || await ask('/api/gallery/images/' + encodeURIComponent(v.id)), source = { type: 'gallery', id: v.id }; if (!s.detail) took(s, d);
       if (what === 'again') { if (s.kind === 'music') await openMusic?.({ settings: d.metadata.music.settings, sourceReference: source }); else await openVoice?.({ settings: d.metadata.voice.settings, referenceSource: d.metadata.voice.referenceSource || d.metadata.voice.source || null, kind: 'tts', title: v.title || d.metadata.audio?.title || v.file, sourceReference: source }); }
       else if (what === 'mv') await openMusicVideo?.({ assetId: v.id });
@@ -289,7 +298,7 @@ export function createLibraryDisc({ escapeHtml: esc, toast = () => {}, door = {}
   }
   function step(now) {
     if (!root) return; raf = requestAnimationFrame(step); if (!W || !H) return; const time = now / 1000, t = calm ? 0 : time, busy = layerOpen();
-    f += (ft - f) * (calm ? 1 : .13); fade += (fadeTo - fade) * .12; audio.volume = clamp(fade, 0, 1); O += ((opened ? 1 : 0) - O) * (calm ? 1 : .09); const oe = ease(clamp(O, 0, 1)); mid = H * lerp(.47, .385, oe);
+    f += (ft - f) * (calm ? 1 : .13); fade += (fadeTo - fade) * .12; audio.volume = clamp(fade, 0, 1) * (1 - holdP); O += ((opened ? 1 : 0) - O) * (calm ? 1 : .09); const oe = ease(clamp(O, 0, 1)); mid = H * lerp(.47, .385, oe);
     if (fadeTo === 0 && fade < .02 && !audio.paused) { audio.pause(); sounding = null; }
     const cur = current(), n = list.length, cx = W / 2; sp = clamp(W / Math.max(1, n), 17 * K, 46 * K); wrapOn = n * sp >= W * .9; const extra = Math.max(1, Math.round(sp / (11.6 * K)) - 1), playing = cur && sounding === cur && fadeTo > 0;
     if (playing && !calm) rot += .012;
@@ -357,7 +366,8 @@ export function createLibraryDisc({ escapeHtml: esc, toast = () => {}, door = {}
   // The bar at a place on the screen, the one in the middle included.
   const barAt = p => { let hit = null; if (p.y > 110 * K && p.y < H * .63) for (const s of list) if (s.sa > .08 && Math.abs(p.x - s.sx) < sp / 2 && Math.abs(p.y - s.cy) < s.A + 46 * K) hit = s; return hit; };
   function bind() {
-    off = new AbortController(); const signal = off.signal, at = event => { const box = cv.getBoundingClientRect(); return { x: event.clientX - box.left, y: event.clientY - box.top }; };
+    off = new AbortController(); bindHoldDelete(root, { signal: off.signal, selector: '[data-ld="delete"]', target: () => root, onProgress: p => { holdP = p; }, onDone: () => { const s = more?.s || current(); if (s) heldDelete(s); } });
+    const signal = off.signal, at = event => { const box = cv.getBoundingClientRect(); return { x: event.clientX - box.left, y: event.clientY - box.top }; };
     cv.addEventListener('pointermove', event => { mouse = { ...at(event), in: true }; }, { signal });
     cv.addEventListener('pointerleave', () => { mouse.in = false; }, { signal });
     addEventListener('pointerdown', () => { unlocked = true; }, { capture: true, signal });
@@ -415,7 +425,7 @@ export function createLibraryDisc({ escapeHtml: esc, toast = () => {}, door = {}
     raf = requestAnimationFrame(step); reload();
   }
   function unmount() {
-    if (!root) return; token++; cancelAnimationFrame(raf); clearTimeout(findTimer); off?.abort(); off = null; watch?.disconnect(); watch = null; audio?.pause(); audio?.removeAttribute('src'); audio = null; ac?.close().catch(() => {}); ac = null;
+    if (!root) return; void held.flush(); holdP = 0; token++; cancelAnimationFrame(raf); clearTimeout(findTimer); off?.abort(); off = null; watch?.disconnect(); watch = null; audio?.pause(); audio?.removeAttribute('src'); audio = null; ac?.close().catch(() => {}); ac = null;
     picker.unmount(); folders.unmount(); door.open = door.close = null; sounding = null; root = null;
   }
   return { mount, unmount };

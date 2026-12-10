@@ -374,7 +374,26 @@ export function createComposerWorkSession({kind,storage,store,getSnapshot,applyS
     state.openIds=state.openIds.filter(key=>key!==workId);if(state.activeId===workId)state.activeId='';manualRequests.delete(workId);changed();
     const own=lifecycle;if(await flush()&&own===lifecycle&&root)toast(workText('deleted'));
   }
-  function renameDialog(){const dialog=root?.querySelector('[data-work-rename]');if(!dialog||home||!current())return;const input=dialog.querySelector('input');input.value=current().title;dialog.showModal();input.focus();input.select();}
+  // Renaming happens where the name stands: the title in the top bar becomes a field (Enter keeps, Esc leaves it).
+  // Where the title pill is not shown, the small window is still used.
+  function renameDialog(){
+    if(!root||home||!current())return;
+    const pill=root.querySelector('[data-cwb-pill]');
+    if(!pill||!pill.getClientRects().length||root.querySelector('.cwb-rename')){const dialog=root.querySelector('[data-work-rename]');if(!dialog)return;const input=dialog.querySelector('input');input.value=current().title;dialog.showModal();input.focus();input.select();return;}
+    try{root.querySelector('[data-cwb-menu]')?.hidePopover?.();}catch{/* not open */}
+    const own=lifecycle,work=current(),input=root.ownerDocument.createElement('input');
+    input.className='cwb-rename';input.maxLength=160;input.value=work.title;input.setAttribute('aria-label',workText('name'));
+    pill.style.display='none';pill.before(input);input.focus();input.select();
+    let done=false;
+    const end=keep=>{
+      if(done)return;done=true;const value=input.value.trim().slice(0,160);input.remove();pill.style.removeProperty('display');
+      if(!keep||!value||own!==lifecycle||current()!==work||value===work.title||blocked())return;
+      if(!promoteDraft()){toast(serverError,{kind:'error'});return;}
+      work.title=value;work.updatedAt=now();changed();void flush().catch(cause=>{if(own!==lifecycle)return;serverError=cause.message;notify();toast(cause.message,{kind:'error'});});
+    };
+    input.addEventListener('keydown',event=>{if(event.isComposing)return;if(event.key==='Enter'){event.preventDefault();end(true);}else if(event.key==='Escape'){event.preventDefault();event.stopPropagation();end(false);}});
+    input.addEventListener('blur',()=>end(true));
+  }
   async function rename(){
     const dialog=root?.querySelector('[data-work-rename]'),input=dialog?.querySelector('input');
     if(blocked()||!input||!current())return;input.setCustomValidity(input.value.trim()? '':workText('invalidName'));if(!input.reportValidity())return;

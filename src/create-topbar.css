@@ -130,3 +130,8 @@ body[data-barless=true] #main .composer-workbar > .composer-workbar-tools { orde
 :root[data-ui=studio][data-ui-viewport=wide][data-studio-page=video] body[data-barless=true] #main .video-studio[data-video-layout=v2]:not([data-video-readonly=true]) .cv-other :is(img,video,.cv-thumb) { width:40px; height:40px; border-radius:8px; object-fit:cover; }
 :root[data-ui=studio][data-ui-viewport=wide][data-studio-page=video] body[data-barless=true] #main .video-studio[data-video-layout=v2]:not([data-video-readonly=true]) .cv-rail-more { margin:8px 0 0 10px; }
 :root[data-ui=studio][data-ui-viewport=wide] body[data-barless=true] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .ci-run-more { margin:8px 0 0 10px; }
+
+/* Renaming in place: the title in the bar becomes a soft filled field of the same height. */
+.cwb-rename { all:unset; box-sizing:border-box; height:34px; min-width:220px; max-width:min(520px,40vw); padding:0 14px; border-radius:17px; background:color-mix(in srgb, var(--ink) 10%, transparent); color:var(--ink); font-size:14px; font-weight:600; animation:cwb-rename-in .25s cubic-bezier(.22,1,.36,1); }
+.cwb-rename:focus { box-shadow:inset 0 0 0 1px color-mix(in srgb, var(--accent) 55%, transparent); }
+@keyframes cwb-rename-in { from { opacity:0; transform:scale(.97); } }

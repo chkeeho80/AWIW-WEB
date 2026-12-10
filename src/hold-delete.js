@@ -43,11 +43,12 @@ export function holdLine(doc = document) {
  * Makes every button matching `selector` under root a hold-to-delete button.
  * target(button) → the element that leaves while the button is held (it gets --hold and .is-holding too).
  * onDone(button, target) is called once when the hold completes. A short press only explains.
+ * onProgress(p, button) follows the hold from 0 to 1 and back (for things CSS cannot reach, such as a sound's volume).
  */
-export function bindHoldDelete(root, { signal, selector, target = () => null, onDone, duration = 650 } = {}) {
+export function bindHoldDelete(root, { signal, selector, target = () => null, onDone, onProgress, duration = 650 } = {}) {
   const doc = root.ownerDocument, win = doc.defaultView; ready(doc);
   let run = null;
-  const paint = () => { for (const el of run.els) el.style.setProperty('--hold', run.p.toFixed(3)); };
+  const paint = () => { for (const el of run.els) el.style.setProperty('--hold', run.p.toFixed(3)); onProgress?.(run.p, run.button); };
   function step(now) {
     if (!run) return;
     run.p = Math.max(0, Math.min(1, run.p + run.dir * (now - run.last) / (run.dir > 0 ? duration : 220))); run.last = now; paint();
