@@ -142,6 +142,13 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
   const noticeKey = () => JSON.stringify([epoch,state.generationEnvironmentId,state.project?.id||'',state.sceneId,'minimax-h3']);
   const emptyWorkspace = () => !state.project;
   const transientRecord=()=>transientProjects.get(state.project?.id);
+  function videoHasContent(){
+    const project=state.project,draft=state.draft||{};if(!project)return false;
+    if(String(draft.prompt||'').trim()||String(draft.negativePrompt||'').trim()||draft.loras?.length)return true;
+    if(Object.entries(draft).some(([key,value])=>/SourceId$/.test(key)&&value||/SourceIds$/.test(key)&&Array.isArray(value)&&value.length))return true;
+    if(project.clips?.length||project.timeline?.length||project.audioTrack||project.scenes?.length>1||project.scenes?.some(row=>row.candidates?.length||row.continuation))return true;
+    return Boolean(project.name&&project.name!==tr('untitledVideo'));
+  }
   function newTransientProject(draft=restoreVideoDraft(),{name=tr('untitledVideo'),random=true}={}){
     const previous=transientRecord();if(previous&&!previous.promise)transientProjects.delete(previous.project.id);
     const uuid=()=>globalThis.crypto.randomUUID(),id='draft-'+uuid(),sceneId=uuid();
@@ -303,7 +310,8 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
     }state.dirty=fingerprint(state.project)!==baseline;
       const local=transientRecord();
       const pendingDraft=Boolean(local&&current&&(payloadFingerprint(state.draft)!==payloadFingerprint(restoreDraft(current.settings))||state.random!==(current.random!==false)));
-      if(local&&userEdit&&(state.dirty||pendingDraft))local.touched=true;
+      // A work with nothing in it is not saved just because a setting was changed: it needs words, a picture or other source, a LoRA, a clip or a name.
+      if(local&&userEdit&&(state.dirty||pendingDraft)&&videoHasContent())local.touched=true;
       if(local?.touched&&pendingDraft)state.dirty=true;
       // Catalog hydration and current execution bindings are not user edits.
       // Keep an untouched default editor transient even if defaults normalize.

@@ -76,7 +76,7 @@ export function createComposerWorkSession({kind,storage,store,getSnapshot,applyS
       // A draft with nothing made in it is not kept as a work just because a setting was changed (when the page asks for that).
       const edited=userEdit||saveSettingsOnlyDraft&&editBaseline!==null&&!sameComposerWorkState(editBaseline,snapshot);
       draftWork.snapshot=snapshot;
-      if(edited||hasAuthoredContent(snapshot)){if(!promoteDraft())return;}
+      if(saveSettingsOnlyDraft&&edited||hasAuthoredContent(snapshot)){if(!promoteDraft())return;}
       else return;
     }
     if(JSON.stringify(snapshot)===JSON.stringify(current().snapshot))return;
