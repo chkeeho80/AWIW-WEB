@@ -1,6 +1,7 @@
 import { getLocale } from './i18n.js';
 import { createCreatorFeedPicker } from './civitai-creator-actions.js';
 import { createCurateGallery } from './civitai-curate-gallery.js';
+import { contentRatingSummary } from './civitai-content-ratings.js';
 export function createCivitaiCurate({ icon = () => '', escapeHtml, toast = () => {}, navigate = () => {}, openPrompt = () => {}, openSearch = () => navigate('civitai', 'search'), openModel = () => {}, openContentRatings = () => {} } = {}) {
   const esc = escapeHtml || (value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])));
   const tr = (en, ko) => getLocale() === 'ko' ? ko : en;
@@ -19,7 +20,7 @@ export function createCivitaiCurate({ icon = () => '', escapeHtml, toast = () =>
     host?.querySelector('[data-curate="creator-feed"]')?.focus?.({ preventScroll: true });
     if (state.mode === 'feed' && state.feed.id === feed.id && !state.dirty) void task(() => loadPage(false, false, true));
   } });
-  let contentRatings = { configured: false, mask: 0, revision: 0 }, ratingsReload = false;
+  let contentRatings = { configured: false, mask: 0, revision: 0, levels: [] }, ratingsReload = false;
   const relations = new Map();
   const snapshots = new Map();
   Object.assign(state, { mode: 'featured', draftCreated: false, collectionOrderDraft: null, collectionOrderBase: null, collectionOrderError: '', collections: [], collection: null, collectionsError: '', collectionsAuth: false, libraryOpen: false, libraryLoading: false, libraryError: '', collectionDialog: false, collectionIdentity: '', collectionQuery: '', collectionSort: 'Most Followers', collectionResults: [], collectionCursor: null, collectionSearched: false, collectionBusy: false, collectionError: '', collectionAuth: false, errorAuth: false });
@@ -129,7 +130,7 @@ export function createCivitaiCurate({ icon = () => '', escapeHtml, toast = () =>
       return `<article class="curate-related-card">${preview?`<img src="${esc(preview)}" alt="" loading="lazy" decoding="async">`:`<span class="curate-resource-placeholder" aria-hidden="true">${esc(previewNotice(remote?.previewStatus)||remote?.type||attribution?.type||resource.type||'MODEL')}</span>`}<div><strong title="${esc(modelName)}">${esc(modelName)}</strong>${versionName?`<small title="${esc(versionName)}">${esc(versionName)}</small>`:''}<span class="curate-presence ${owned?'owned':''}">${owned?tr('In your assets','내 자산에 있음'):linked?tr('Linked on Civitai','Civitai에 연결된 모델'):remote?tr('Not in your assets','내 자산에 없음'):tr('Identity from image','이미지에 기록된 정보')}</span>${linked&&!remote&&match?.error?`<small class="muted">${tr('Model page details unavailable.','모델 페이지의 추가 정보를 불러오지 못했습니다.')}</small>`:''}${owned?(compact?iconButton(tr('Open model','모델 열기'),'local-model','arrow-up-right',owned.id):detailButton(tr('Open model','모델 열기'),'local-model',owned.id)):linked&&!remote&&page?`<a class="button curate-provider-link" href="${esc(page)}" target="_blank" rel="noopener noreferrer">${tr('View on Civitai','Civitai에서 보기')} ↗</a>`:(remote?.versionId||resourceIdentity(resource))?(compact?iconButton(remote?.metadataOnly===true ? tr('Model details','모델 상세정보') : tr('Details & download','상세정보 및 다운로드'),'resource-search','arrow-up-right',index):detailButton(remote?.metadataOnly===true ? tr('Model details','모델 상세정보') : tr('Details & download','상세정보 및 다운로드'),'resource-search',index)):`<small class="muted">${tr('No Civitai ID recorded','Civitai 식별자 없음')}</small>`}</div></article>`;
     }).join('')}</div>${!state.image.resources?.length&&!state.relationBusy&&!state.imageBusy?`<p class="muted small">${tr('No linked model identities are available for this image.','이 이미지에는 확인 가능한 모델 식별자가 없습니다.')}</p>`:''}`;
   }
-  function filtersDialogView(){return state.editor&&state.mode==='feed'?`<dialog class="curate-filters-dialog" aria-labelledby="curate-filters-title"><header><h2 id="curate-filters-title">${tr('Feed filters','피드 필터')}</h2>${iconButton(tr('Close filters','필터 닫기'),'close-filters','x')}</header><div class="curate-filter-dialog-body">${rulesView()}</div></dialog>`:'';}
+  function filtersDialogView(){return state.editor&&state.mode==='feed'?`<dialog class="curate-filters-dialog" aria-labelledby="curate-filters-title"><header><h2 id="curate-filters-title">${state.feed.id?tr('What this feed shows','이 피드가 보여 줄 그림'):tr('A new feed','새 피드')}</h2>${iconButton(tr('Close filters','필터 닫기'),'close-filters','x')}</header><div class="curate-filter-dialog-body">${rulesView()}</div></dialog>`:'';}
   function extraMetadataView(meta={}) {
     const entries=Object.entries(meta),simple=entries.filter(([,value])=>value==null||typeof value!=='object'&&String(value).length<=200),extra=entries.filter(row=>!simple.includes(row));
     return `<dl class="curate-facts">${simple.map(([key,value])=>`<div><dt>${esc(key)}</dt><dd>${esc(value)}</dd></div>`).join('')||`<p class="muted small">${tr('Not recorded','기록 없음')}</p>`}</dl>${extra.length?`<details class="curate-extra-metadata"><summary>${tr('Workflow & additional metadata','워크플로 및 추가 메타데이터')}</summary>${extra.map(([key,value])=>`<h4>${esc(key)}</h4><pre>${esc(typeof value==='object'?JSON.stringify(value,null,2):value)}</pre>`).join('')}</details>`:''}`;
@@ -225,7 +226,7 @@ export function createCivitaiCurate({ icon = () => '', escapeHtml, toast = () =>
     return `<div class="cg-empty"><p>${words}</p><div>${!result ? tool(tr('Browse images', '이미지 둘러보기'), 'load', '', false, true) : state.cursor ? tool(tr('Load more', '더 보기'), 'more', '', false, true) : ''}${state.mode === 'feed' ? tool(tr('Choose filters', '필터 선택'), 'show-filters') : ''}</div></div>`;
   }
   function toolsView() {
-    if (state.level === 'street') return state.collectionOrderDraft ? tool(tr('Save order', '순서 저장'), 'save-collection-order', '', false, true) + tool(tr('Cancel', '취소'), 'cancel-collection-order') : tool(tr('Add a collection', '컬렉션 등록'), 'add-collection') + tool(tr('Reorder collections', '컬렉션 순서 바꾸기'), 'edit-collection-order', '', state.collections.length < 2);
+    if (state.level === 'street') return state.collectionOrderDraft ? tool(tr('Save order', '순서 저장'), 'save-collection-order', '', false, true) + tool(tr('Cancel', '취소'), 'cancel-collection-order') : tool(tr('New feed', '새 피드'), 'new') + tool(tr('Add a collection', '컬렉션 등록'), 'add-collection') + tool(tr('Reorder collections', '컬렉션 순서 바꾸기'), 'edit-collection-order', '', state.collections.length < 2);
     if (state.level === 'wall') return `${state.mode === 'feed' ? tool(tr('Filters', '조건') + (filterCount() ? ' ' + filterCount() : ''), 'editor') + tool(tr('Save feed', '피드 저장'), 'save') : ''}${state.mode === 'collection' ? tool(tr('Remove registration', '등록 해제'), 'remove-collection') : ''}${tool(tr('Refresh', '새로 고침'), 'load')}${state.cursor && !state.queryProgress && !state.result?.partial ? tool(tr('Load more', '더 불러오기'), 'more') : ''}${tool(tr('Step back · other places', '한 걸음 더 물러나기 · 다른 곳 보기'), 'level', 'street')}`;
     return tool(tr('Step back · see all', '한 걸음 물러나기 · 한눈에 보기'), 'level', 'wall') + tool(tr('About this picture', '이 그림에 대해'), 'about', '', state.at == null, Boolean(state.image));
   }
@@ -247,7 +248,7 @@ export function createCivitaiCurate({ icon = () => '', escapeHtml, toast = () =>
   function render() {
     if (!contentRatings.configured) return `<div class="curate-live cg"><section class="curate-empty curate-ratings-gate panel"><span class="curate-gate-icon" aria-hidden="true">${icon('sliders-horizontal')}</span><h2>${tr('Choose content ratings to browse Civitai', 'Civitai를 탐색할 콘텐츠 등급을 선택하세요')}</h2><p class="muted">${tr('Your selection applies to Search, Curate, and image collections.', '선택한 등급은 검색, 큐레이션, 이미지 컬렉션에 함께 적용됩니다.')}</p>${detailButton(tr('Choose content ratings', '콘텐츠 등급 선택'), 'content-ratings')}</section></div>`;
     const about = Boolean(state.image) && state.level === 'walk';
-    return `<div class="curate-live cg" data-level="${state.level}" data-about="${about}"><div id="curate-gallery" class="cg-stage" data-curate-gallery></div>${headView()}${emptyView()}${about ? aboutView() : ''}${state.level === 'street' ? placeActionsView() : ''}<nav class="cg-tools" aria-label="${tr('Curate actions', '큐레이트 동작')}">${toolsView()}</nav><p class="cg-hint">${hintView()}</p>${filtersDialogView()}${collectionDialogView()}</div>`;
+    return `<div class="curate-live cg" data-level="${state.level}" data-about="${about}"><div id="curate-gallery" class="cg-stage" data-curate-gallery></div>${headView()}${emptyView()}${about ? aboutView() : ''}${state.level === 'street' ? placeActionsView() : ''}<button type="button" class="cg-tool cg-ratings" data-curate="content-ratings" title="${tr('Choose which content ratings to show', '표시할 콘텐츠 등급 고르기')}">${tr('Showing', '보는 등급')} · ${esc(contentRatingSummary(contentRatings))}</button><nav class="cg-tools" aria-label="${tr('Curate actions', '큐레이트 동작')}">${toolsView()}</nav><p class="cg-hint">${hintView()}</p>${filtersDialogView()}${collectionDialogView()}</div>`;
   }
   function paint({ retryFailedThumbnails = false, preserveInput = false } = {}) {
     if (!host?.isConnected) return;
@@ -728,7 +729,7 @@ export function createCivitaiCurate({ icon = () => '', escapeHtml, toast = () =>
     if (ratingsReload || state.mode === 'feed' && (state.queryInterrupted || state.result?.partial) && (!state.applied || JSON.stringify(state.feed.rules) === JSON.stringify(state.applied.rules))) await task(() => loadPage(false, false, true));
   }
   function setContentRatings(prefs) {
-    const next = { configured: prefs?.configured === true, mask: Number(prefs?.mask) || 0, revision: Number(prefs?.revision) || 0 };
+    const next = { configured: prefs?.configured === true, mask: Number(prefs?.mask) || 0, revision: Number(prefs?.revision) || 0, levels: Array.isArray(prefs?.levels) ? [...prefs.levels] : [] };
     if (JSON.stringify(next) === JSON.stringify(contentRatings)) return Promise.resolve();
     contentRatings = next; resetRequests(); clearView(); snapshots.clear(); relations.clear(); placeThumbs.clear(); creatorPicker.close();
     dialogEpoch++; state.collectionDialog = false; state.collectionBusy = false;
@@ -745,7 +746,7 @@ export function createCivitaiCurate({ icon = () => '', escapeHtml, toast = () =>
   }
   function unmount() { headerNew?.remove();headerNew=null; homeImageEntry = null; state.collectionOrderDraft = null; state.collectionOrderBase = null; state.collectionOrderError = ''; cancelQuery(); stopFeaturedSync(); creatorPicker.destroy(); if (host) rememberView(); epoch++; detailEpoch++; dialogEpoch++; state.collectionDialog = false; state.collectionBusy = false; state.libraryLoading = false; controller?.abort(); requests?.abort(); gallery.detach(); thumbsEpoch++; const dialog = host?.querySelector('dialog'); dialog?.close(); host = null; state.image = null; state.original=false; state.busy = false; globalThis.document?.body?.classList?.remove('civitai-curate-page', 'civitai-workbench-page'); }
   function mount(element) {
-    unmount(); host = element; controller = new AbortController(); requests = new AbortController(); globalThis.document?.body?.classList?.add('civitai-curate-page', 'civitai-workbench-page'); const options = { signal: controller.signal };const header=host.ownerDocument?.getElementById?.('section-navigation');if(header){headerNew=host.ownerDocument.createElement('button');headerNew.type='button';headerNew.className='button civitai-curate-new';headerNew.dataset.curate='new';headerNew.innerHTML=icon('plus')+'<span>'+tr('New feed','새 피드')+'</span>';header.append(headerNew);}
+    unmount(); host = element; controller = new AbortController(); requests = new AbortController(); globalThis.document?.body?.classList?.add('civitai-curate-page', 'civitai-workbench-page'); const options = { signal: controller.signal };
     const location = host.ownerDocument?.defaultView?.location;
     if (location?.hash.split('?')[0] === '#civitai/curate') {
       const query = new URLSearchParams(location.hash.split('?')[1] || ''), image = query.get('image');
