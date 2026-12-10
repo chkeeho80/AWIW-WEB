@@ -321,7 +321,7 @@
     },
     {
       "path": "src/civitai.js",
-      "sha256": "ed32a95993cdc1be380bbb272d5fb0b2af0cd2d4eb9ae77cd6bc2cb2354dd0e2"
+      "sha256": "8e6fdabdff59bbd07468b2143926921e7fdd40931ce64db856329e154d12a261"
     },
     {
       "path": "src/comfy-canvas-reload.js",
@@ -1657,7 +1657,7 @@
     },
     {
       "path": "src/studio-civitai-search.css",
-      "sha256": "e4eeaa328f0b3658785263dc56be10d59995d8d25afa737951b6e81b82eb894e"
+      "sha256": "7b7c7f014f2012f2200173cefa89b1acb6d01d6c58cce84ad9d62b5efc10e854"
     },
     {
       "path": "src/studio-civitai-updates.css",
@@ -1887,8 +1887,8 @@
   "outputs": [
     {
       "path": "public/app/app.js",
-      "size": 370404,
-      "sha256": "ee204c58fe0ef747d6a6924df2530a47d27f5a3d4ff8954a4eb0d4dd109d8057"
+      "size": 371986,
+      "sha256": "53afa3675d1091eb9c23fc9b19fc7725072bc86b6f62e632470ebf77b3c27fb2"
     },
     {
       "path": "public/app/chunks/activity-GX2QFK7Z.js",
@@ -2477,8 +2477,8 @@
     },
     {
       "path": "public/app/styles-09.css",
-      "size": 89022,
-      "sha256": "08bf82b3f181cd675d1ad6d2b2ed9919b306016cb75dd5a1f20049e5f18a09a5"
+      "size": 90199,
+      "sha256": "712bf172b34ccd2f7e1389c56ffabb8e2f9cee102cbdca2929e1bc19dd6a416d"
     },
     {
       "path": "public/app/styles-10.css",

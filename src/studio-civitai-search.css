@@ -53,6 +53,18 @@
 .sv[data-idle=true] .sv-state{opacity:0;pointer-events:none}
 .sv-warn{color:var(--warning,#d9b25f)}
 
+.sv-base{position:relative;display:inline-flex}
+.sv-bases{position:absolute;left:-18px;top:calc(100% + 12px);z-index:8;box-sizing:border-box;width:min(900px,calc(100cqw - var(--sv-pad) * 2));max-height:min(430px,52cqh);padding:18px 22px 20px;border-radius:16px;background:#17171b;box-shadow:0 30px 70px rgba(0,0,0,.6),0 0 0 1px color-mix(in srgb,var(--ink) 7%,transparent);overflow:hidden auto;scrollbar-width:thin;scrollbar-color:color-mix(in srgb,var(--ink) 18%,transparent) transparent;animation:sv-bases-in .28s var(--sv-ease)}
+.sv-bases[hidden]{display:none}
+@keyframes sv-bases-in{from{opacity:0;transform:translateY(-10px)}}
+.sv-bases>small{display:block;margin-bottom:10px;font-size:12.5px;color:var(--muted)}
+.sv-bases>em{display:block;font-style:normal;font-size:14px;line-height:1.6;color:var(--muted)}
+.sv-bases-words{display:flex;flex-wrap:wrap;gap:2px 22px}
+.sv-bases .sv-word{font-size:15px;line-height:30px;color:color-mix(in srgb,var(--ink) 66%,transparent);white-space:nowrap}
+.sv-bases .sv-word:hover{color:var(--accent)}
+.sv-bases .sv-word[aria-pressed=true]{color:var(--ink)}
+@media(max-width:1100px){.sv-bases{left:0;width:min(760px,calc(100cqw - var(--sv-pad) * 2 - 320px))}}
+
 /* The wall: every result at once, in rows that fill the width. */
 .sv-wall{position:relative;z-index:1;flex:1 1 0;min-height:0;margin-top:26px;overflow:hidden auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:color-mix(in srgb,var(--ink) 18%,transparent) transparent;transition:opacity .5s .1s,transform .75s var(--sv-ease)}
 .sv[data-idle=true] .sv-wall{opacity:0;transform:translateY(70px);pointer-events:none;transition-delay:0s}
