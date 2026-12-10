@@ -2,7 +2,7 @@
 
 [AWIW](../README.md) · [User guides](README.en.md) · [한국어](assets.md)
 
-**Library** brings together models, images, videos, music, voice, prompts and character materials on your PC. Registering a folder builds a catalog; it does not copy every original into the app folder. If you have no files yet, you can start in [Create](composers.en.md).
+**Library** brings together models, images, videos, music, voice and character materials on your PC. Registering a folder builds a catalog; it does not copy every original into the app folder. If you have no files yet, you can start in [Create](composers.en.md).
 
 ## Register folders and follow preparation
 
@@ -20,7 +20,7 @@ Narrow the list using the left classification or folder tree, search and filters
 
 - **Images and videos:** inspect generation information and used models, then send supported items to Create or Edit.
 - **Music & voice:** play audio and choose supported actions such as reusing generation settings or transcription.
-- **Prompts:** search saved text and reuse it in supported creation workspaces. Inputs from supported generations, including prompts, lyrics and speech text, are archived automatically. Transcription results are saved as Voice work, not Prompt assets.
+- **Prompts:** there is no separate screen for them. Open a picture or a video to see the prompt that made it and send it back to Create from there. Transcription results are saved as Voice work.
 - **Models:** inspect file type, family and provenance before using the file in a compatible generation setup.
 
 Opening an item or sending it elsewhere does not generate anything. **Saved work** contains drafts and settings; a **result asset** is an actual file.

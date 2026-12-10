@@ -198,7 +198,7 @@ export async function createActivityService({dataDir,clock=()=>Date.now(),pollMs
     } else if(event.kind==='prompt-saved'){
       const savedKey='prompt-saved:last:'+j.id;if(event.imported&&store.getState(savedKey)===j.updatedAt)return;store.setState(savedKey,j.updatedAt||'');
       const titles={saved:['Prompt saved','프롬프트 저장'],updated:['Saved prompt updated','저장된 프롬프트 수정'],removed:['Saved prompt removed','저장된 프롬프트 삭제']},t=titles[j.action]||titles.saved;
-      item={id:activityId('prompt-saved:'+j.id+':'+(event.imported?j.updatedAt:randomUUID())),domain:'prompts',action:'prompt-'+j.action,titleEn:t[0],titleKo:t[1],target:j.title,status:'complete',createdAt:event.imported?j.updatedAt:stamp(),route:route('assets','prompts'),detail:{facts:[fact('Prompt ID','프롬프트 ID',j.id)],errors:[]}};
+      item={id:activityId('prompt-saved:'+j.id+':'+(event.imported?j.updatedAt:randomUUID())),domain:'prompts',action:'prompt-'+j.action,titleEn:t[0],titleKo:t[1],target:j.title,status:'complete',createdAt:event.imported?j.updatedAt:stamp(),route:route('activity','all'),detail:{facts:[fact('Prompt ID','프롬프트 ID',j.id)],errors:[]}};
     }
     if(item){
       if(event.kind==='comfy-job'&&j.kind==='execution'&&typeof j.requestId==='string'&&/^[a-f0-9]{64}$/.test(j.requestFingerprint||'')){

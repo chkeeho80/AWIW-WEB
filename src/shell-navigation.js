@@ -3,7 +3,7 @@ import './locales/shell.js';
 
 // Route IDs stay independent of the current display language.
 export const categories = [
-  {id:'assets',name:'navAssets',label:'assetsLabel',leaves:[['models','navModels','models'],['components','navComponents','components'],['images','navImages','imageAssets'],['videos','navVideos','videoAssets'],['music','navAudioAssets','musicAssets'],['prompts','navPrompts','savedPrompts'],['characters','navCharacterAssets','characterAssets'],['canvas','navCanvasAssets','canvasAssets']]},
+  {id:'assets',name:'navAssets',label:'assetsLabel',leaves:[['models','navModels','models'],['components','navComponents','components'],['images','navImages','imageAssets'],['videos','navVideos','videoAssets'],['music','navAudioAssets','musicAssets'],['characters','navCharacterAssets','characterAssets'],['canvas','navCanvasAssets','canvasAssets']]},
   {id:'composer',name:'navComposer',label:'promptsLabel',leaves:[['image','navImage','imageComposer'],['video','navVideo','videoComposer'],['motion','navMotion','motionComposer'],['music','navMusic','musicComposer'],['voice','navVoice','voiceComposer'],['character-studio','navCharacterStudio','characterStudio']]},
   {id:'director',name:'navDirector',label:'directorLabel',leaves:[['canvas','navCanvas','directorCanvas'],['works','navWorks','directorWorks'],['stories','navStories','directorStories'],['set-studio','navSetStudio','setStudio'],['blender','navBlender','blenderHouses',{hidden:true}],['film','navFilm','directorFilm',{hidden:true}],['ai-influencer','navAiInfluencer','aiInfluencer',{hidden:true}],['music-video','navMusicVideo','musicVideoComposer',{hidden:true}],['radio','navRadio','radioComposer']]},
   {id:'edit',name:'navEdit',label:'editLabel',leaves:[['image','navImage','imageEditor'],['video','navVideo','videoEditor']]},
@@ -22,8 +22,10 @@ export function canonicalWorkspaceRoute(value = '') {
     .replace(/^director\/character-studio(?=\?|$)/, 'composer/character-studio')
     // Stock video keys moved from Settings into Create › Motion, where they are used.
     .replace(/^settings\/stock(?=\?|$)/, 'composer/motion')
-    // The Prompt composer is gone: saved prompts live in the Library, and prompts are written where pictures are made.
-    .replace(/^composer\/prompt(?=\?|$)/, 'assets/prompts');
+    // The Prompt composer and the Library's Prompts screen are gone: prompts are written where pictures are made,
+    // and a picture or video keeps its own prompt.
+    .replace(/^composer\/prompt(?=\?|$)/, 'composer/image')
+    .replace(/^assets\/prompts(?=\?|$)/, 'assets/images');
 }
 
 export function navigationGroups(items = categories) {
