@@ -3,10 +3,11 @@ import { setTimeout as delay } from 'node:timers/promises';
 
 const fail=(statusCode,message)=>Object.assign(new Error(message),{statusCode});
 const nodes=['LoadBackgroundRemovalModel','RemoveBackground','InvertMask','JoinImageWithAlpha'];
-export function imageCutoutWorkflow({image,model='birefnet.safetensors'}) {
+// (`fine`: the name of a BEN3 model file, to cut with BEN3 at its largest input size instead.)
+export function imageCutoutWorkflow({image,model='birefnet.safetensors',fine=''}) {
   return {
     '1':{class_type:'LoadImage',inputs:{image}},
-    '2':{class_type:'LoadBackgroundRemovalModel',inputs:{bg_removal_name:model}},
+    '2':fine?{class_type:'BEN3ModelLoader',inputs:{model_name:fine,precision:'auto',resolution:'1536'}}:{class_type:'LoadBackgroundRemovalModel',inputs:{bg_removal_name:model}},
     '3':{class_type:'RemoveBackground',inputs:{image:['1',0],bg_removal_model:['2',0]}},
     '4':{class_type:'InvertMask',inputs:{mask:['3',0]}},
     '5':{class_type:'JoinImageWithAlpha',inputs:{image:['1',0],alpha:['4',0]}},
@@ -70,7 +71,8 @@ export function createComfyImageCutout({getEnvironment,request,submit,refreshHis
       return {available:true,model,fine};
     }catch{return {available:false,reason:'Start the selected ComfyUI environment to cut a picture out.'};}
   }
-  async function run(environmentId,{buffer,key='',signal}={}){
+  // With `fine` the picture is cut by BEN3 when this ComfyUI has it, and by the usual model when it has not.
+  async function run(environmentId,{buffer,key='',signal,fine=false}={}){
     if(!Buffer.isBuffer(buffer)||!buffer.length||buffer.length>64*1024*1024)throw fail(413,'The picture to cut out must be a PNG image smaller than 64 MiB.');
     let promptId,item;
     try{
@@ -79,7 +81,8 @@ export function createComfyImageCutout({getEnvironment,request,submit,refreshHis
       formData.set('image',new Blob([buffer],{type:'image/png'}),'AWIW-cut-'+createHash('sha256').update(String(key)||buffer).digest('hex').slice(0,20)+'.png');formData.set('subfolder','awiw_cutout');formData.set('overwrite','true');
       const uploaded=await request(item,'upload/image',{method:'POST',formData,signal});
       if(typeof uploaded?.name!=='string'||!uploaded.name||/[\\/\x00-\x1f]/.test(uploaded.name)||uploaded.name.includes('..')||typeof uploaded.subfolder!=='string'||uploaded.subfolder.split(/[\\/]/).some(part=>part==='..'))throw fail(502,'ComfyUI returned an invalid uploaded image.');
-      const graph=imageCutoutWorkflow({image:(uploaded.subfolder?uploaded.subfolder+'/':'')+uploaded.name,model:capability.model});
+      const better=fine?capability.fine:'';
+      const graph=imageCutoutWorkflow({image:(uploaded.subfolder?uploaded.subfolder+'/':'')+uploaded.name,model:capability.model,fine:better});
       const submitted=await submit(item,{name:'Picture cut-out',workflow:graph});promptId=submitted.prompt_id||submitted.promptId;
       if(typeof promptId!=='string'||!promptId)throw fail(502,'ComfyUI did not confirm the cut-out. Check its queue before trying again.');
       const started=Date.now();let record;
@@ -93,7 +96,7 @@ export function createComfyImageCutout({getEnvironment,request,submit,refreshHis
       const file=record.outputs?.['6']?.images?.[0];
       if(!file||typeof file.filename!=='string'||/[\\/\x00-\x1f]/.test(file.filename)||file.type!=='temp'||String(file.subfolder||'').split(/[\\/]/).some(part=>part==='..'))throw fail(502,'ComfyUI did not return the cut-out picture.');
       const output=await request(item,'view?'+new URLSearchParams({filename:file.filename,subfolder:file.subfolder||'',type:'temp'}),{binary:true,maxBytes:64*1024*1024,signal});
-      return {buffer:output.buffer,promptId,environmentId,model:capability.model};
+      return {buffer:output.buffer,promptId,environmentId,model:better||capability.model};
     }finally{if(promptId&&item)await refreshHistory?.(item,promptId).catch(()=>{});}
   }
   // The same for every frame of a short video in one run: the frames come back as PNGs with transparency, in order.
