@@ -10,55 +10,40 @@ const ID=/^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/;
 const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 const FPS=24,FRAMES=124,WIDTH=768,HEIGHT=1344;
 
-// What the video model is asked for: the person of the picture walking out of the back of an empty grey studio and
-// standing still at the end, so the last frame can stay on the stage. The studio is an even mid-grey: dark hair and dark
-// clothes stand out against it, so the cut-out keeps their shape from frame to frame (against black they were cut
-// differently in every frame). What the cut-out leaves of the grey is taken away afterwards, by characterWalkClean.
+// What the video model is asked for: the person of the picture walking out of the back of an empty studio and standing
+// still at the end, so the last frame can stay on the stage. The studio is a green screen: green is on no skin, hair or
+// black cloth, so what the cut-out leaves of it (between fingers, beside hair) can be told apart by colour alone and
+// taken away by characterWalkClean without touching the person. Grey could not be told from skin in shadow, and
+// against black the hair was cut differently in every frame.
 export const characterWalkPrompt=({face=false}={})=>'The person from @image1, same hair, same body and the same clothes as in @image1'+(face?', with exactly the face of @image2 (the same person, shown close): keep that face, its features and its expression recognisable in every frame, most of all when the person is near the camera':', same face')+'. A fashion runway walk filmed by one fixed camera at waist height, full body in frame from head to feet the whole time, vertical framing. '
-  +'The person starts far back as a small figure in an empty, plain mid-grey seamless studio with an even grey floor and no objects, and walks straight toward the camera with a slow, confident runway stride, arms relaxed, eyes on the camera. '
-  +'In the last second the person stops, feet together, arms at the sides, standing upright and facing the camera, still, the whole body from head to feet filling the height of the frame. Soft, even warm light from above and the front; the face and the whole body are clearly lit. The camera never moves. No cuts.';
+  +'The person starts far back as a small figure in an empty green-screen studio: one flat, even, bright pure chroma-key green covers the whole background and the whole floor, with no objects, no props, no texture and no other colour anywhere, and walks straight toward the camera with a slow, confident runway stride, arms relaxed, eyes on the camera. '
+  +'In the last second the person stops, feet together, arms at the sides, standing upright and facing the camera, still, the whole body from head to feet filling the height of the frame. Soft, even, neutral white light from the front; the face and the whole body are clearly lit in their natural colours, with no green tint on the skin or hair. The camera never moves. No cuts.';
 
-// Takes away what the cut-out left of the studio, so nothing light is left around the person in the dark room.
-// The studio's colour is read from what the cut-out made see-through, close to each pixel (the studio is darker near
-// the body, where the shadow falls). Near the edge of the person a pixel counts as studio when it has the studio's
-// tint, which is none, and is not far from its brightness: skin in shadow can be as dark but is never colourless.
-// Then the edge is drawn in by one pixel, half see-through pixels are darkened by how see-through they are, and
-// everything see-through is made black underneath, so what the video's compression smears across the edge is dark.
-export async function characterWalkClean(png,{near=26,far=58,tintNear=6,tintFar=16}={}){
-  const {data,info}=await sharp(png).ensureAlpha().raw().toBuffer({resolveWithObject:true}),W=info.width,H=info.height,S=W+1;
-  const clear=new Uint32Array(S*(H+1)),red=new Float64Array(S*(H+1)),green=new Float64Array(S*(H+1)),blue=new Float64Array(S*(H+1));
-  let top=-1,bottom=-1;
-  for(let y=0;y<H;y++){
-    let n=0,r=0,g=0,b=0,solid=false;
-    for(let x=0;x<W;x++){
-      const i=(y*W+x)*4,at=(y+1)*S+x+1,up=y*S+x+1;
-      if(data[i+3]<8){n++;r+=data[i];g+=data[i+1];b+=data[i+2];}else if(data[i+3]>60)solid=true;
-      clear[at]=clear[up]+n;red[at]=red[up]+r;green[at]=green[up]+g;blue[at]=blue[up]+b;
-    }
-    if(solid){if(top<0)top=y;bottom=y;}
-  }
-  if(top<0||!clear[H*S+W])return png;
-  const box=(table,x0,y0,x1,y1)=>table[y1*S+x1]-table[y0*S+x1]-table[y1*S+x0]+table[y0*S+x0];
-  // The edge band is as wide as a hand is thick; the studio's colour is read from a window three times that.
-  const reach=Math.max(3,Math.round((bottom-top)/40)),wide=reach*3,alpha=new Uint8Array(W*H);
-  for(let y=0;y<H;y++)for(let x=0;x<W;x++){
-    const i=(y*W+x)*4;let a=data[i+3];if(a<8){alpha[y*W+x]=0;continue;}
-    const x0=Math.max(0,x-reach),x1=Math.min(W,x+reach+1),y0=Math.max(0,y-reach),y1=Math.min(H,y+reach+1);
-    if(box(clear,x0,y0,x1,y1)){
-      const X0=Math.max(0,x-wide),X1=Math.min(W,x+wide+1),Y0=Math.max(0,y-wide),Y1=Math.min(H,y+wide+1),n=box(clear,X0,Y0,X1,Y1);
-      const br=box(red,X0,Y0,X1,Y1)/n,bg=box(green,X0,Y0,X1,Y1)/n,bb=box(blue,X0,Y0,X1,Y1)/n;
-      const d=Math.max(Math.abs(data[i]-br),Math.abs(data[i+1]-bg),Math.abs(data[i+2]-bb)),tint=Math.max(Math.abs((data[i]-data[i+1])-(br-bg)),Math.abs((data[i+1]-data[i+2])-(bg-bb)));
-      const keep=Math.max(Math.min(1,Math.max(0,(d-near)/(far-near))),Math.min(1,Math.max(0,(tint-tintNear)/(tintFar-tintNear))));
-      if(keep<1)a=Math.round(a*keep);
-    }
-    alpha[y*W+x]=a;
+// Takes away what the cut-out left of the green studio, and the green it cast on the person.
+// A pixel is green screen when green stands well above red and blue, both in itself and as a share of its brightness;
+// that never happens on skin, hair or black cloth, so it is taken away wherever it is, not only at the edge. Then the
+// green is taken down to what red and blue allow (the spill on skin and hair), the edge is drawn in by one pixel, half
+// see-through pixels are darkened by how see-through they are, and everything see-through is made black underneath,
+// so what the video's compression smears across the edge is dark in the dark room.
+export async function characterWalkClean(png){
+  const {data,info}=await sharp(png).ensureAlpha().raw().toBuffer({resolveWithObject:true}),W=info.width,H=info.height,alpha=new Uint8Array(W*H);
+  const ramp=(value,from,to)=>Math.min(1,Math.max(0,(value-from)/(to-from)));
+  for(let p=0;p<W*H;p++){
+    const i=p*4;let a=data[i+3];if(a<8)continue;
+    const r=data[i],g=data[i+1],b=data[i+2],over=g-Math.max(r,b);
+    if(over>10){const screen=Math.min(ramp(over,10,30),ramp(over/Math.max(g,1),.12,.3));if(screen>0)a=Math.round(a*(1-screen));}
+    alpha[p]=a;
   }
   const out=Buffer.alloc(W*H*4);
   for(let y=0;y<H;y++)for(let x=0;x<W;x++){
-    const p=y*W+x;let a=alpha[p];
-    if(a){if(x>0&&alpha[p-1]<a)a=alpha[p-1];if(x<W-1&&alpha[p+1]<a)a=alpha[p+1];if(y>0&&alpha[p-W]<a)a=alpha[p-W];if(y<H-1&&alpha[p+W]<a)a=alpha[p+W];}
+    const p=y*W+x;let a=alpha[p];if(!a)continue;
+    let edge=false;
+    if(x>0&&alpha[p-1]<a){a=alpha[p-1];edge=true;}if(x<W-1&&alpha[p+1]<a){a=alpha[p+1];edge=true;}if(y>0&&alpha[p-W]<a){a=alpha[p-W];edge=true;}if(y<H-1&&alpha[p+W]<a){a=alpha[p+W];edge=true;}
     if(!a)continue;
-    const i=p*4,k=a/255;out[i]=Math.round(data[i]*k);out[i+1]=Math.round(data[i+1]*k);out[i+2]=Math.round(data[i+2]*k);out[i+3]=a;
+    const i=p*4,k=a/255,r=data[i],b=data[i+2];
+    // Spill: green may not stand above the brighter of red and blue; right at the edge, not above their middle.
+    const g=Math.min(data[i+1],edge||a<250?Math.round((r+b)/2):Math.max(r,b));
+    out[i]=Math.round(r*k);out[i+1]=Math.round(g*k);out[i+2]=Math.round(b*k);out[i+3]=a;
   }
   return sharp(out,{raw:{width:W,height:H,channels:4}}).png({compressionLevel:3}).toBuffer();
 }
