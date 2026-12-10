@@ -6,8 +6,11 @@
 .character-studio .cs-scene canvas { width:100%; height:100%; display:block; }
 /* Where the figure stands: the scene reads this box (centre line, floor, height). */
 .character-studio .cs-stage-spot { position:absolute; z-index:0; width:120px; pointer-events:none; transition:left .8s cubic-bezier(.2,.8,.2,1),top .8s cubic-bezier(.2,.8,.2,1);
-  left:calc(33% - 60px); bottom:calc(var(--cs-dock) + 22px + 54px); top:max(64px, calc(100% - var(--cs-dock) - 22px - 54px - 620px)); }
-.character-studio .cs-stage[data-cs-stage="faces"] .cs-stage-spot { left:calc(50% - 60px); top:max(200px, calc(100% - var(--cs-dock) - 22px - 54px - 560px)); }
+  left:calc(33% - 60px); bottom:var(--cs-floor); top:max(64px, calc(100% - var(--cs-floor) - max(620px, 58%))); }
+/* On a tall screen the figure grows with the stage and its floor rises, so it stays level with the words beside it
+   instead of standing small at the bottom (at 1080 these are the same 620px and the same floor as before). */
+.character-studio .cs-stage { --cs-floor:max(calc(var(--cs-dock) + 76px), 21%); }
+.character-studio .cs-stage[data-cs-stage="faces"] .cs-stage-spot { left:calc(50% - 60px); top:max(200px, calc(100% - var(--cs-floor) - max(560px, 52%))); }
 /* A face looked at: the person steps left and the picture stands large on the right, with the choice under it. */
 .character-studio .cs-stage[data-cs-look] .cs-stage-spot { left:calc(34% - 60px); }
 .character-studio .cs-stage-look { position:absolute; z-index:4; left:54%; top:calc((100% - var(--cs-dock) - 22px) / 2); transform:translateY(-50%); display:grid; justify-items:center; gap:12px; width:max-content; max-width:44%;
