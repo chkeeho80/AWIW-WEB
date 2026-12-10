@@ -8,6 +8,9 @@ import { createComfyExecution } from './comfy-execution.js';
 import { createComfyWorkflowImport } from './comfy-workflow-import.js';
 import { createComfyWorkflowCheck } from './comfy-workflow-check.js';
 import { createComfyCanvasReload } from './comfy-canvas-reload.js';
+import { createImageEditSourcePicker } from './image-edit-source-picker.js';
+import { createMetadataWorkflowDraft } from './comfy-metadata-workflow.js';
+import { relatedModelTarget } from './related-assets.js';
 const tr = (key, values) => t(`comfyCanvas.${key}`, values);
 export function localCanvasUrl(value, parentOrigin) {
   const url = new URL(value), parent = new URL(parentOrigin);
@@ -29,6 +32,16 @@ export function createComfyWorkspace({api,esc,icon=()=>'',toast=()=>{},navigate=
   }});
   const execution = createComfyExecution({esc});
   let reloadDialog=null, reloadOpener=null, reloadSequence=0;
+  /* From a picture: the shared asset explorer window, the same one every other screen opens. The chosen picture's stored workflow opens; with none, one is drafted from its recorded prompt and settings. */
+  let pickerHost=null;
+  const picturePicker=createImageEditSourcePicker({icon,escapeHtml:esc,assetsOnly:true,dialogContainer:()=>globalThis.document?.body,getMessage:key=>({useThis:tr('pictureUse'),assetsDescription:tr('pictureHelp')})[key],onChoose:async value=>{
+    const id=value?.assetId;if(!id)return false;
+    const response=await fetch('/api/gallery/images/'+encodeURIComponent(id),{headers:{Accept:'application/json'}});if(!response.ok)return false;
+    const d=await response.json(),m=d?.metadata||{},original=d?.originalMetadata||m;
+    if(m.workflow||m.promptGraph)return workflowImport.open({name:d.name,workflow:m.workflow||m.promptGraph,format:m.workflow?'comfy-ui':'comfy-api',source:{type:'gallery',id:d.id}})!==false;
+    if(m.positive||m.negative||original.parameters?.length||(d.generationReferences||original.references)?.length){resumeEnvironmentId=null;return workflowTemplates.openFromMetadata(createMetadataWorkflowDraft(d,{models:[...new Set((d.relations||[]).map(relation=>relatedModelTarget(relation).local?.id).filter(Boolean))]}))!==false;}
+    toast(tr('pictureNoInfo'));return null;
+  }});
   let resumeEnvironmentId=null;
   const loraSend=createComfyLoraSend({api,esc,icon});
   const promptSend=createComfyPromptSend({esc,toast});
@@ -144,7 +157,7 @@ export function createComfyWorkspace({api,esc,icon=()=>'',toast=()=>{},navigate=
     void pending.finally(()=>{if(connectionCheck===pending)connectionCheck=null;});
     return pending;
   }
-  function unmount() { closeReloadDialog({restoreFocus:false});canvasReload.suspend();workflowCheck.unmount();loraSend.unmount(); promptSend.unmount(); workflowTemplates.unmount(); nodePack.unmount(); execution.unmount(); workflowImport.unmount(); generation++; controller?.abort(); clearInterval(timer);headerHost?.replaceChildren();headerHost=null; host=null; connectionCheck=null; if(surface)surface.hidden=true; if(typeof document!=='undefined')document.body?.classList.remove('comfy-native-page'); }
+  function unmount() { closeReloadDialog({restoreFocus:false});canvasReload.suspend();workflowCheck.unmount();loraSend.unmount(); promptSend.unmount(); workflowTemplates.unmount(); nodePack.unmount(); execution.unmount(); workflowImport.unmount(); picturePicker.unmount();pickerHost?.remove();pickerHost=null; generation++; controller?.abort(); clearInterval(timer);headerHost?.replaceChildren();headerHost=null; host=null; connectionCheck=null; if(surface)surface.hidden=true; if(typeof document!=='undefined')document.body?.classList.remove('comfy-native-page'); }
   function mount(element,{environment:next}) {
     unmount(); host=element; environment=next;headerHost=getHeaderHost(); controller=new AbortController(); status=environment?'checking':'noEnvironment'; error=''; document.body.classList.add('comfy-native-page');
     if(surface && frames.has(environment?.id)) { for(const [id,frame] of frames)frame.hidden=id!==environment.id; surface.hidden=false; }
@@ -152,6 +165,7 @@ export function createComfyWorkspace({api,esc,icon=()=>'',toast=()=>{},navigate=
     workflowCheck.mount(host,{environment});
     execution.mount(surface.querySelector('[data-canvas-side-execution]'),{timerHost:headerHost?.querySelector('[data-canvas-timer]')||host.querySelector('[data-canvas-timer]')});
     workflowImport.mount(host.querySelector('[data-canvas-workflow-import]'));
+    pickerHost?.remove();pickerHost=host.ownerDocument?.createElement?.('div')||null;if(pickerHost){pickerHost.hidden=true;host.after?.(pickerHost);picturePicker.mount(pickerHost);}
     workflowImport.setAvailability(status);
     loraSend.mount(host.querySelector('[data-canvas-lora]'),environment);
     promptSend.mount(host.querySelector('[data-canvas-prompt]'));
@@ -165,7 +179,7 @@ export function createComfyWorkspace({api,esc,icon=()=>'',toast=()=>{},navigate=
       const action=event.target.closest('[data-canvas]')?.dataset.canvas; if(!action)return;
       if(action==='nodes') {nodePack.open();return;}
       if(action==='guide') {void nodePack.openGuide();return;}
-      if(action==='images') {navigate('assets','images');return;}
+      if(action==='images') {picturePicker.openAssets();return;}
       if(action==='toggle-tools'){toolsCollapsed=!toolsCollapsed;surface.dataset.toolsCollapsed=String(toolsCollapsed);const trigger=surface.querySelector('[data-canvas="toggle-tools"]');trigger.setAttribute('aria-expanded',String(!toolsCollapsed));trigger.title=tr(toolsCollapsed?'expandTools':'collapseTools');trigger.setAttribute('aria-label',trigger.title);return;}
       if(action==='workflow-check') {workflowCheck.open(event.target.closest('[data-canvas]'));return;}
       if(action==='templates') {

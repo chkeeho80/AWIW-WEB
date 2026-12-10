@@ -4,8 +4,8 @@ registerMessages('comfyCanvas',{
  ko:{collapseTools:'워크플로 도구 접기',expandTools:'워크플로 도구 펼치기',fromImage:'이미지 생성 정보에서 만들기',fromTemplate:'템플릿에서 만들기',nodeGuide:'AWIW 노드 알아보기',environmentExecutions:'이 환경의 실행',lastCheck:'방금 검사한 워크플로',checkValid:'구조 오류 없음',checkInvalid:'확인 필요',checkCounts:'노드 {nodes} · 오류 {errors} · 경고 {warnings}',noCheck:'아직 검사한 워크플로가 없어요.',checkScope:'모델 파일·노드 실행·메모리는 ComfyUI 실행 시 최종 확인해요.',installedVersion:'설치된 버전',bundledVersion:'앱에 포함된 버전',reviewNodes:'전용 노드 검토'}
 });
 registerMessages('comfyCanvas', {
-  en:{dockNew:'New workflow',dockFromImage:'From a picture',dockGuide:'Node guide',dockMore:'Checks and runs',workflowTools:'Workflow tools',canvasTools:'Canvas and connection controls'},
-  ko:{dockNew:'새 워크플로',dockFromImage:'그림에서 가져오기',dockGuide:'노드 안내',dockMore:'검사와 실행 기록',workflowTools:'워크플로 도구',canvasTools:'캔버스와 연결 관리'}
+  en:{dockNew:'New workflow',dockFromImage:'From a picture',pictureUse:'Open its workflow',pictureHelp:'Opens the workflow stored in the picture. With none, a new one is drafted from its recorded prompt and settings.',pictureNoInfo:'This picture has no workflow or generation record.',dockGuide:'Node guide',dockMore:'Checks and runs',workflowTools:'Workflow tools',canvasTools:'Canvas and connection controls'},
+  ko:{dockNew:'새 워크플로',dockFromImage:'그림에서 가져오기',pictureUse:'이 그림의 워크플로 열기',pictureHelp:'그림에 들어 있는 워크플로를 엽니다. 없으면 남아 있는 프롬프트와 설정으로 새로 짭니다.',pictureNoInfo:'이 그림에는 워크플로나 생성 기록이 없습니다.',dockGuide:'노드 안내',dockMore:'검사와 실행 기록',workflowTools:'워크플로 도구',canvasTools:'캔버스와 연결 관리'}
 });
 registerMessages('comfyCanvas', {
   en:{nodesUpdate:'AWIW nodes · update available'},ko:{nodesUpdate:'전용 노드 · 업데이트 있음'}
