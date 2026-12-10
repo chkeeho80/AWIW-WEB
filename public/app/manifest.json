@@ -349,7 +349,7 @@
     },
     {
       "path": "src/comfy-launcher.js",
-      "sha256": "29a7868d1f7e44d54256f0e9539aec5f422814c0040c7e4d8df8b5960d4389b4"
+      "sha256": "747b278e9083a7210973be555c5836d577f9f6d064b0cfcff2e347c479844a28"
     },
     {
       "path": "src/comfy-lora-send.js",
@@ -453,7 +453,7 @@
     },
     {
       "path": "src/comfy.js",
-      "sha256": "1a0002077f60a5eeda10ab48714261ade797945971ce0b9a736805f6e7ce0faf"
+      "sha256": "e3a61c0188c111fd707151c0e2d45d13195d1b55afa5b1a4c1c7685468a66e9f"
     },
     {
       "path": "src/component-preferences.js",
@@ -1880,7 +1880,7 @@
     {
       "path": "public/app/app.js",
       "size": 368959,
-      "sha256": "72d4ef784e668ebbbaffeb0514b4aed79a699705554784278883d700fcf161cd"
+      "sha256": "7118af326b36884eb05fff8518202fb29aba32ca048a3c8690cbe0f3cd525111"
     },
     {
       "path": "public/app/chunks/activity-GX2QFK7Z.js",
@@ -2253,9 +2253,9 @@
       "sha256": "5012255e84f53329f805578034ec4ef4ef3cd00fa47a335ea648adc3a3522a36"
     },
     {
-      "path": "public/app/chunks/comfy-N4ORUAS6.js",
-      "size": 524544,
-      "sha256": "a6e1b8a578880029f17875abb05a7963e24550ad713b157d5eb3689317bd6a87"
+      "path": "public/app/chunks/comfy-M463JON7.js",
+      "size": 525001,
+      "sha256": "3c0aebae172eadd045c9d68153c55824d318191aa916d99a5e8768ac36a9e524"
     },
     {
       "path": "public/app/chunks/comfy-node-guide-QBQ72G6X.js",
@@ -2695,7 +2695,7 @@
     "/src/character-studio.js": "/public/app/chunks/character-studio-MUIWYZRV.js",
     "/src/civitai-studio.js": "/public/app/chunks/civitai-studio-242N5C6S.js",
     "/src/comfy-node-guide.js": "/public/app/chunks/comfy-node-guide-QBQ72G6X.js",
-    "/src/comfy.js": "/public/app/chunks/comfy-N4ORUAS6.js",
+    "/src/comfy.js": "/public/app/chunks/comfy-M463JON7.js",
     "/src/composer-ai-setup.js": "/public/app/chunks/composer-ai-setup-O622BVUG.js",
     "/src/composer-film.js": "/public/app/chunks/composer-film-6BOJA422.js",
     "/src/composer-image.js": "/public/app/chunks/composer-image-D3UEBTG3.js",
