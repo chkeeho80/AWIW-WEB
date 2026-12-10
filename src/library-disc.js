@@ -102,7 +102,7 @@ export function createLibraryDisc({ escapeHtml: esc, toast = () => {}, door = {}
   // ── hearing ──
   // The instrument's own voice while sounds pass the middle or the pointer runs across them: short sounds ring higher.
   function pluckTone(s, soft) {
-    if (!unlocked || calm) return; try { ac ||= new AudioContext(); if (ac.state === 'suspended') ac.resume(); const t = ac.currentTime, o = ac.createOscillator(), o2 = ac.createOscillator(), v = ac.createGain(), f0 = 880 * Math.pow(2, -3.2 * big(s.duration));
+    if (!unlocked || calm || choosing || (opened && fadeTo > 0)) return; try { ac ||= new AudioContext(); if (ac.state === 'suspended') ac.resume(); const t = ac.currentTime, o = ac.createOscillator(), o2 = ac.createOscillator(), v = ac.createGain(), f0 = 880 * Math.pow(2, -3.2 * big(s.duration));
       o.type = 'triangle'; o.frequency.value = f0; o2.type = 'sine'; o2.frequency.value = f0 * 2.01; v.gain.setValueAtTime(0, t); v.gain.linearRampToValueAtTime(soft ? .025 : .04, t + .006); v.gain.exponentialRampToValueAtTime(.0005, t + 1.1); o.connect(v); o2.connect(v); v.connect(ac.destination); o.start(t); o2.start(t); o.stop(t + 1.2); o2.stop(t + 1.2); } catch { /* the wave is silent without it */ }
   }
   function sound(s, from, loudly) {
@@ -134,7 +134,9 @@ export function createLibraryDisc({ escapeHtml: esc, toast = () => {}, door = {}
     $('.ld-eye').textContent = `${EYE[s.kind]} · ${s.li + 1} / ${list.length}`; $('.ld-eye').style.color = rgba(s.base, 1);
     if (!naming) $('.ld-now h2').textContent = s.label;
     $('.ld-meta').innerHTML = [s.v.audioCreation?.model, clock(s.duration), date.toLocaleDateString(getLocale() === 'ko' ? 'ko-KR' : 'en', { month: 'long', day: 'numeric' })].filter(Boolean).map(esc).join(' · ') + `<button type="button" data-ld="name">${s.v.title ? L('이름 바꾸기', 'Rename') : L('이름 붙이기', 'Give it a name')}</button>`;
-    $('.ld-line').textContent = s.first && s.first !== s.label ? '“' + s.first + '”' : '';
+    // Words carry no times, so a song shows its mood instead of a line of lyrics; a voice shows what it says.
+    const line = $('.ld-line'), mood = String(s.v.audioCreation?.description || '').split(',').map(x => x.trim()).filter(Boolean), rest = mood.length && cap(mood[0]) === s.label ? mood.slice(1) : mood;
+    if (spoken(s.kind)) { line.className = 'ld-line'; line.textContent = s.first && s.first !== s.label ? '“' + s.first + '”' : ''; } else { line.className = 'ld-line is-mood'; line.textContent = rest.join(' · '); }
     const d = s.detail, again = d && (s.kind === 'music' ? openMusic && d.metadata?.music?.settings : s.kind === 'voice' ? openVoice && d.metadata?.voice?.settings : null), here = s.v.availability !== 'missing', b = (name, label) => `<button type="button" data-ld="${name}">${label}</button>`;
     $('.ld-acts').innerHTML = b('love', s.v.favorite ? L('즐겨찾기 빼기', 'Remove favourite') : L('즐겨찾기', 'Favourite')) + (again ? b('again', L('이 설정으로 다시 만들기', 'Make again with these settings')) : '') + (s.kind === 'music' && here && openMusicVideo ? b('mv', L('뮤직비디오 만들기', 'Make a music video')) : '') + (here && openVoice ? b('write', L('받아쓰기', 'Transcribe')) : '') + (here ? `<a href="${esc(s.v.audioUrl || '')}" download="${esc(s.v.file || '')}">${L('내려받기', 'Download')}</a>` : '') + b('more', L('자세히', 'Details'));
   }
@@ -304,7 +306,7 @@ export function createLibraryDisc({ escapeHtml: esc, toast = () => {}, door = {}
     if (!busy) for (const s of list) if (s.front < .5 && lastX > -900 && (lastX - s.sx) * (mouse.x - s.sx) < 0 && Math.abs(mouse.y - s.cy) < s.A + 20 * K) { s.pluck = 1; pluckTone(s); }
     lastX = mouse.in && !busy ? mouse.x : -999;
     if (hit !== hover) { hover = hit; dwell = now; if (hover) learn(hover); if (!hover && !(opened && sounding === cur)) hush(); }
-    if (hover && unlocked && now - dwell > 280 && (sounding !== hover || fadeTo === 0)) sound(hover);
+    if (hover && unlocked && !opened && !choosing && now - dwell > 280 && (sounding !== hover || fadeTo === 0)) sound(hover);
     if (moved && Math.abs(f - ft) < .03) { moved = false; if (opened && !hover) sound(cur, 0, true); }
     const onMid = cur && !opened && Math.abs(mouse.x - cur.sx) < 60 * K && mouse.y > cur.cy - cur.A - 150 * K && mouse.y < cur.cy + cur.A + 30 * K; cv.style.cursor = hover || onDisc || onMid ? 'pointer' : 'default';
     g.clearRect(0, 0, W, H);
@@ -313,9 +315,12 @@ export function createLibraryDisc({ escapeHtml: esc, toast = () => {}, door = {}
     lightLines(c0, .16 + .7 * lift, t);
     g.lineCap = 'round';
     for (const s of list) {
-      if (s.sa < .02) continue; const picked = choosing && chosen.has(s.id), c = lift > .01 ? mix(s.c, pal(s.sx, t), lift * .9) : s.c, on = s === hover || s === marked || picked, h = s.A * (1 + (on ? .14 : 0) + .3 * s.pluck * Math.sin(time * 26) + .16 * lift * Math.sin(t * 7 + s.sx * .02));
-      g.lineWidth = (on ? 5 : 3.2) * K; g.strokeStyle = picked ? `rgba(236,231,220,${s.sa})` : on ? rgba(lift > .01 ? mix(s.base, pal(s.sx, t), lift * .9) : s.base, s.sa) : rgba(c, s.sa * lerp(s.al, .5 + .5 * s.al, lift) * (choosing ? .7 : 1)); g.beginPath(); g.moveTo(s.sx, s.cy - h); g.lineTo(s.sx, s.cy + h); g.stroke();
-      if (picked) { g.beginPath(); g.arc(s.sx, s.cy + h + 14 * K, 3.2 * K, 0, 7); g.fillStyle = `rgba(236,231,220,${s.sa})`; g.fill(); }
+      if (s.sa < .02) continue; const picked = choosing && chosen.has(s.id), c = lift > .01 ? mix(s.c, pal(s.sx, t), lift * .9) : s.c, on = !choosing && (s === hover || s === marked), h = s.A * (1 + (on ? .14 : 0) + .3 * s.pluck * Math.sin(time * 26) + .16 * lift * Math.sin(t * 7 + s.sx * .02));
+      // While choosing, the rest of the wave goes dim; a chosen bar is white and thick with a filled mark over it, and the bar under the pointer shows the empty mark it would get.
+      const aim = choosing && s === hover && !picked;
+      if (picked) { g.save(); g.shadowColor = `rgba(255,250,235,${.7 * s.sa})`; g.shadowBlur = 16 * K; g.lineWidth = 6.5 * K; g.strokeStyle = `rgba(250,246,236,${s.sa})`; g.beginPath(); g.moveTo(s.sx, s.cy - h); g.lineTo(s.sx, s.cy + h); g.stroke(); g.restore(); }
+      else { g.lineWidth = (on ? 5 : 3.2) * K; g.strokeStyle = choosing ? rgba(s.c, s.sa * (aim ? .9 : .3)) : on ? rgba(lift > .01 ? mix(s.base, pal(s.sx, t), lift * .9) : s.base, s.sa) : rgba(c, s.sa * lerp(s.al, .5 + .5 * s.al, lift)); g.beginPath(); g.moveTo(s.sx, s.cy - h); g.lineTo(s.sx, s.cy + h); g.stroke(); }
+      if (picked || aim) { const my = s.cy - h - 20 * K, mr = 8.5 * K; g.beginPath(); g.arc(s.sx, my, mr, 0, 7); if (picked) { g.fillStyle = `rgba(250,246,236,${s.sa})`; g.fill(); g.beginPath(); g.moveTo(s.sx - mr * .45, my + mr * .02); g.lineTo(s.sx - mr * .1, my + mr * .38); g.lineTo(s.sx + mr * .48, my - mr * .34); g.strokeStyle = `rgba(27,26,25,${s.sa})`; g.lineWidth = 1.9 * K; g.stroke(); } else { g.strokeStyle = `rgba(236,231,220,${.7 * s.sa})`; g.lineWidth = 1.4 * K; g.stroke(); } }
     }
     // The wave is a frame that is always there: faint bars fill the whole width, and a sound is one of them lit up.
     // Between the newest and the first sound the bars stay low, so the join can still be seen.
@@ -323,7 +328,7 @@ export function createLibraryDisc({ escapeHtml: esc, toast = () => {}, door = {}
       for (let k = k0; k <= k1; k++) { const kk = wrapOn ? ((k % turn) + turn) % turn : k, at = kk / m; if (kk % m === 0 && at >= 0 && at < n) continue;
         const x = cx + (k - f * m) * p, y = Yc(x, t), quiet = wrapOn && at > n - 1 ? .4 : 1, own = n ? list[clamp(Math.round(at), 0, n - 1)] : null, v = rnd(kk * 7.3 + 2.1), v2 = rnd(kk * 1.9 + 5.7), base = own ? own.c : GOLD, c = lift > .01 ? mix(base, pal(x, t), lift * .9) : base;
         const hh = Hh(x) * (.16 + .84 * v * v) * quiet * (1 + .16 * lift * Math.sin(t * 7 + x * .02)), fadeX = clamp(Math.min(x - 20 * K, W - 20 * K - x) / (200 * K), 0, 1);
-        g.lineWidth = (1.3 + 1.3 * v2) * K; g.strokeStyle = rgba(c, fadeX * (.2 + .38 * v2) * (quiet < 1 ? .7 : 1)); g.beginPath(); g.moveTo(x, y - hh); g.lineTo(x, y + hh); g.stroke(); } }
+        g.lineWidth = (1.3 + 1.3 * v2) * K; g.strokeStyle = rgba(c, fadeX * (.2 + .38 * v2) * (quiet < 1 ? .7 : 1) * (choosing ? .45 : 1)); g.beginPath(); g.moveTo(x, y - hh); g.lineTo(x, y + hh); g.stroke(); } }
     if (!n) { g.font = `${Math.round(22 * K)}px Georgia, "Noto Serif KR", "Nanum Myeongjo", serif`; g.textAlign = 'center'; g.textBaseline = 'top'; g.fillStyle = 'rgba(236,231,220,.62)'; g.fillText(loading ? L('소리를 읽는 중…', 'Reading the sounds…') : S.length || query || pick.view !== 'all' || pick.format ? L('찾는 소리가 없습니다', 'No sound matches') : L('아직 소리가 없습니다 · 만들기에서 첫 소리를 만들어 보세요', 'No sounds yet · make your first one in Create'), cx, mid + H * .25); }
     g.lineCap = 'butt';
     // Where the row begins and ends, and which month each stretch is from.
@@ -337,7 +342,7 @@ export function createLibraryDisc({ escapeHtml: esc, toast = () => {}, door = {}
     for (const s of list.filter(s => s.front > .02).sort((a, b) => a.front - b.front)) { const r = RMAX * K * ease(s.front) * oe; if (r < 1) continue; const a = clamp(r / (40 * K), 0, 1), c = s === cur && lift > .01 ? mix(s.base, pal(W * (.5 + .3 * Math.sin(t * .5)), t), lift * .8) : s.base; g.save(); g.shadowColor = rgba(c, (.3 + .2 * s.amp) * a); g.shadowBlur = 70 * K; g.beginPath(); g.arc(s.sx, s.cy, r, 0, 7); g.fillStyle = 'rgba(30,28,26,1)'; g.fill(); g.restore(); icon(s, s.sx, s.cy, r, a, playing && s === cur, time, r > 60 * K);
       if (sounding === s && audio.duration && s.front > .8) { const p = audio.currentTime / audio.duration; g.beginPath(); g.arc(s.sx, s.cy, r + 12 * K, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * p); g.strokeStyle = rgba(c, s.amp * oe); g.lineWidth = 2.5 * K; g.lineCap = 'round'; g.stroke(); g.lineCap = 'butt'; } }
     // A small sign over the bar the pointer is on, or over the one standing in the middle.
-    const tag = $('.ld-tag'), who = hover || marked, sa = busy ? 0 : hover ? 1 : clamp(1 - O * 2.5, 0, 1);
+    const tag = $('.ld-tag'), who = choosing ? null : hover || marked, sa = busy ? 0 : hover ? 1 : clamp(1 - O * 2.5, 0, 1);
     if (who && sa > .02) { const y = who.cy - who.A - 78 * K, c = who.base; g.setLineDash([3 * K, 5 * K]); g.beginPath(); g.moveTo(who.sx, y + 32 * K); g.lineTo(who.sx, who.cy - who.A - 14 * K); g.strokeStyle = rgba(c, .5 * sa); g.lineWidth = K; g.stroke(); g.setLineDash([]); icon(who, who.sx, y, 28 * K, sa, sounding === who, time, false);
       tag.style.left = clamp(who.sx, 220 * K, W - 220 * K) + 'px'; tag.style.top = y - 44 * K + 'px'; const text = who.label.length > 40 ? who.label.slice(0, 39) + '…' : who.label, sub = EYE[who.kind] + ' · ' + clock(who.duration) + (who.v.favorite ? ' · ★' : ''); if (tag.firstChild.textContent !== text) tag.firstChild.textContent = text; if (tag.lastChild.textContent !== sub) tag.lastChild.textContent = sub; tag.style.opacity = sa; } else tag.style.opacity = 0;
     const nowEl = $('.ld-now'), oa = cur ? oe * clamp(1 - Math.abs(f - ft) * 2.2, 0, 1) : 0; nowEl.style.opacity = oa; nowEl.style.visibility = oa < .02 ? 'hidden' : 'visible'; const acts = $('.ld-acts'); acts.style.opacity = oe; acts.style.visibility = oe < .02 ? 'hidden' : 'visible';
