@@ -28,7 +28,7 @@ export function composerWorkEntry(hash='',kind='') {
 
 // A domain adapter supplies authoring snapshots. Results stay in their existing
 // asset/job stores; closing a tab never removes either a work or an output.
-export function createComposerWorkSession({kind,storage,store,getSnapshot,applySnapshot,createSnapshot,hasLegacyWork=true,legacyWorkId,legacyTitle,duplicateSnapshot=copy,isBusy=()=>false,toast=()=>{},onChange=()=>{},onLastClose,acceptsWork=()=>true,deferEmptyWork=false,hasAuthoredContent=()=>false,isAuthoringAction=()=>false}) {
+export function createComposerWorkSession({kind,storage,store,getSnapshot,applySnapshot,createSnapshot,hasLegacyWork=true,legacyWorkId,legacyTitle,duplicateSnapshot=copy,isBusy=()=>false,toast=()=>{},onChange=()=>{},onLastClose,acceptsWork=()=>true,deferEmptyWork=false,hasAuthoredContent=()=>false,isAuthoringAction=()=>false,saveSettingsOnlyDraft=true}) {
   const key='awiw.composer.works.'+kind+'.v1';
   if(storage===undefined)try{storage=globalThis.localStorage;}catch{storage=null;}
   let cached,cacheError='';
@@ -73,7 +73,8 @@ export function createComposerWorkSession({kind,storage,store,getSnapshot,applyS
     if(home||!current()||appliedWorkId!==current().id)return;
     const snapshot=copy(getSnapshot());
     if(draftActive){
-      const edited=userEdit||editBaseline!==null&&!sameComposerWorkState(editBaseline,snapshot);
+      // A draft with nothing made in it is not kept as a work just because a setting was changed (when the page asks for that).
+      const edited=userEdit||saveSettingsOnlyDraft&&editBaseline!==null&&!sameComposerWorkState(editBaseline,snapshot);
       draftWork.snapshot=snapshot;
       if(edited||hasAuthoredContent(snapshot)){if(!promoteDraft())return;}
       else return;

@@ -1,6 +1,7 @@
 // Film: the direct editing screen. The film work lives on the server
 // (/api/film); this screen edits its story, cast, locations, scenes and shots,
 // starts generation and shows each shot's takes.
+import { renameInPlace } from './rename-in-place.js';
 import { t } from './i18n.js';
 import './locales/composer-film.js';
 import { createFilmCanvas, filmCanvasText } from './film-canvas.js';
@@ -290,6 +291,7 @@ export function createFilmComposer({ escapeHtml = fallbackEscape, toast = () => 
     openDialog(dialogHead(tr('open')) + `<div class="cf-list">${state.works.length ? state.works.map(work => `<article class="cf-row-head"><div class="cf-grow"><strong>${esc(work.name)}</strong><span class="cf-muted">${esc(`${clock(work.duration)} · ${work.scenes} / ${work.shots} · ${new Date(work.updatedAt).toLocaleString()}`)}</span></div>${button('open-work', tr('open'), { value: work.id, primary: work.id === state.work?.id })}</article>`).join('') : `<p class="cf-muted">${esc(tr('noWorks'))}</p>`}</div>`);
   }
   function showRename() {
+    if (renameInPlace(host.querySelector('[data-cf-name]'), { value: state.work.name || '', label: tr('name'), onKeep: next => { state.work.name = next; structural(); } })) return;
     openDialog(`<form data-cf-rename>${dialogHead(tr('rename'))}<label class="field"><span>${esc(tr('name'))}</span><input name="name" maxlength="160" required value="${esc(state.work.name)}"></label><div class="cf-actions">${button('close-dialog', tr('cancel'))}<button class="button primary cf-small">${esc(tr('save'))}</button></div></form>`);
     dialog.querySelector('form').addEventListener('submit', event => { event.preventDefault(); const name = new FormData(event.target).get('name').trim(); if (!name) return; state.work.name = name; closeDialog(); structural(); });
   }

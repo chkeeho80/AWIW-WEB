@@ -1,3 +1,4 @@
+import { renameInPlace } from './rename-in-place.js';
 import {workEscape as esc} from './composer-workbar.js';
 import {createImageEditSourcePicker} from './image-edit-source-picker.js';
 import {createFolderPicker} from './folder-picker.js';
@@ -384,7 +385,7 @@ export function createVideoEditor({icon=()=>'',toast=()=>{},navigate=()=>{},fetc
     }
     else if(name==='undo'||name==='redo'){const position=sourceTime(),value=history[name](state.draft);if(value){state.draft=value;if(!videoEditCaptionCues(value.subtitles.srt)[state.selectedCue])state.selectedCue=-1;state.dirty=videoEditFingerprint(value)!==videoEditFingerprint(state.work.settings);store();clearTimeout(saveTimer);saveTimer=setTimeout(()=>void flush(),700);paint();restorePlayhead(position);}}
     else if(name==='save')await flush();
-    else if(name==='rename')openDialog('[data-ev-rename]');
+    else if(name==='rename'){if(!renameInPlace(host.querySelector('.evs-name'),{value:state.work?.name||'',label:tr('name'),onKeep:next=>{const form=host.querySelector('[data-ev-rename-form]');form.querySelector('[data-ev-name]').value=next;form.requestSubmit();}}))openDialog('[data-ev-rename]');}
     else if(name==='reload'){delete cache[state.work.id];await readWork(state.work.id,{discard:true});}
     else if(name==='restore-draft'&&state.recovery){state.draft=copy(state.recovery.settings);state.recovery=null;changed('restore');paint();}
     else if(name==='select-tool'){livePreview?.finish();state.compare='edit';selectPanel(control.dataset.evPanel);}

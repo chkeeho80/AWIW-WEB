@@ -1,3 +1,4 @@
+import { renameInPlace } from './rename-in-place.js';
 import { videoRecentWorkItem } from './composer-recent-video.js';
 export { videoRecentWorkItem } from './composer-recent-video.js';
 import { createComposerHomePainter } from './composer-home-dom.js';
@@ -1695,7 +1696,7 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
       if(entryHome&&entryListPromise)await entryListPromise;else await refreshSavedProjects();return;
     }
     if(name==='close-projects'){host.querySelector('.cv-work-open-dialog').close();host.querySelector('[data-cv-action=open-projects]')?.focus();return;}
-    if(name==='rename-project'){if(!state.project||busyProject())return;const dialog=host.querySelector('.cv-work-name-dialog');dialog.showModal();const field=dialog.querySelector('input');field.focus();field.select();return;}
+    if(name==='rename-project'){if(!state.project||busyProject())return;if(renameInPlace(host.querySelector('[data-cwb-pill]'),{value:state.project.name||'',label:tr('projectName'),onKeep:next=>{const field=host.querySelector('[data-cv-project-name]');field.value=next;field.dispatchEvent(new Event('input',{bubbles:true}));void action('confirm-project-name').catch(showError);}}))return;const dialog=host.querySelector('.cv-work-name-dialog');dialog.showModal();const field=dialog.querySelector('input');field.focus();field.select();return;}
     if(name==='close-project-name'){host.querySelector('.cv-work-name-dialog').close();host.querySelector('[data-cv-action=rename-project]')?.focus();return;}
     if(name==='confirm-project-name'){const field=host.querySelector('[data-cv-project-name]');if(!field.reportValidity())return;if(await saveProject({manual:false}))host.querySelector('.cv-work-name-dialog').close();return;}
     if(name==='close-project'){

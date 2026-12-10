@@ -1,3 +1,4 @@
+import { renameInPlace } from './rename-in-place.js';
 import { t } from './i18n.js';
 import './locales/composer-music-video.js';
 import './locales/composer-music.js';
@@ -845,7 +846,7 @@ export function createMusicVideoComposer({ escapeHtml = workEscape, icon = () =>
     songPicker.addEventListener('cancel',event=>{event.preventDefault();closeSongPicker();});host.querySelector('[data-cmv-dialogs]').append(songPicker);songPicker.showModal();void loadSongs();
   }
   function closeSongPicker() {pickerRevision++;pickerRequest?.abort();clearTimeout(pickerTimer);closeDialog(songPicker);songPicker=null;}
-  function rename() {const dialog=openDialog('',`<form><header><h2>${esc(tr('rename'))}</h2></header><label class="field"><span>${esc(tr('name'))}</span><input name="name" maxlength="160" required value="${esc(state.work.name)}"></label><footer>${button('close-dialog',tr('close'))}<button type="submit" class="button primary">${esc(tr('confirm'))}</button></footer></form>`);dialog.addEventListener('submit',event=>{event.preventDefault();state.work.name=dialog.querySelector('input').value.trim();edited();closeDialog(dialog);void flush().catch(report);});}
+  function rename() {if(renameInPlace(host.querySelector('[data-cwb-pill]'),{value:state.work.name||'',label:tr('name'),onKeep:next=>{state.work.name=next;edited();void flush().catch(report);}}))return;const dialog=openDialog('',`<form><header><h2>${esc(tr('rename'))}</h2></header><label class="field"><span>${esc(tr('name'))}</span><input name="name" maxlength="160" required value="${esc(state.work.name)}"></label><footer>${button('close-dialog',tr('close'))}<button type="submit" class="button primary">${esc(tr('confirm'))}</button></footer></form>`);dialog.addEventListener('submit',event=>{event.preventDefault();state.work.name=dialog.querySelector('input').value.trim();edited();closeDialog(dialog);void flush().catch(report);});}
   function report(problem) {if(problem.name==='AbortError')return;state.error=problem.message||tr('error');paint();toast(state.error,{kind:'error'});}
   const imagePicker=createImageEditSourcePicker({escapeHtml:esc,icon,fetcher,assetsOnly:true,onChoose:async value=>{if(!state.work||busy())throw new Error(tr('busy'));const id=state.work.id,environment=state.work.environmentId,data=await request(`/api/comfy/environments/${encodeURIComponent(environment)}/video/sources`,{assetId:value.assetId});if(state.work?.id!==id||state.work.environmentId!==environment)throw new Error(tr('busy'));const source=data.source||data;state.work.settings.sourceId=source.id;edited();return true;}});
   function selectScene(id,{seekTo=true}={}) {
