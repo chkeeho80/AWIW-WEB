@@ -11,11 +11,46 @@ const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 const FPS=24,FRAMES=124,WIDTH=768,HEIGHT=1344;
 
 // What the video model is asked for: the person of the picture walking out of the back of an empty grey studio and
-// standing still at the end, so the last frame can stay on the stage. The studio is as dark as the stage itself, so
-// whatever the cut-out leaves behind (between fingers, around hair) melts into the room instead of showing as light.
+// standing still at the end, so the last frame can stay on the stage. The studio is an even mid-grey: dark hair and dark
+// clothes stand out against it, so the cut-out keeps their shape from frame to frame (against black they were cut
+// differently in every frame). What the cut-out leaves of the grey is taken away afterwards, by characterWalkClean.
 export const characterWalkPrompt=({face=false}={})=>'The person from @image1, same hair, same body and the same clothes as in @image1'+(face?', with exactly the face of @image2 (the same person, shown close): keep that face, its features and its expression recognisable in every frame, most of all when the person is near the camera':', same face')+'. A fashion runway walk filmed by one fixed camera at waist height, full body in frame from head to feet the whole time, vertical framing. '
-  +'The person starts far back as a small figure in an empty, pitch-dark studio: a plain, even, almost black background and an almost black matte floor, no objects, no haze, no visible walls, no light on the background, and walks straight toward the camera with a slow, confident runway stride, arms relaxed, eyes on the camera. '
-  +'In the last second the person stops, feet together, arms at the sides, standing upright and facing the camera, still, the whole body from head to feet filling the height of the frame. Soft warm light from above and the front falls only on the person, whose whole body stays clearly lit and bright against the dark. The camera never moves. No cuts.';
+  +'The person starts far back as a small figure in an empty, plain mid-grey seamless studio with an even grey floor and no objects, and walks straight toward the camera with a slow, confident runway stride, arms relaxed, eyes on the camera. '
+  +'In the last second the person stops, feet together, arms at the sides, standing upright and facing the camera, still, the whole body from head to feet filling the height of the frame. Soft, even warm light from above and the front; the face and the whole body are clearly lit. The camera never moves. No cuts.';
+
+// Takes away what the cut-out left of the studio. The studio's colour is known (it is what the cut-out made see-through,
+// read row by row), so near the edge of the person: a pixel of that colour is background the cut-out kept (between
+// fingers, beside the hair) and becomes see-through, and a half see-through pixel gives back the part of its colour
+// that was studio, which is what showed as a light rim in the dark room. Far from the edge nothing is touched.
+export async function characterWalkClean(png,{near=14,far=34,tintNear=5,tintFar=14}={}){
+  const {data,info}=await sharp(png).ensureAlpha().raw().toBuffer({resolveWithObject:true}),W=info.width,H=info.height,size=W*H;
+  const studio=new Float32Array(H*3),seen=new Uint8Array(H);
+  for(let y=0;y<H;y++){let r=0,g=0,b=0,n=0;for(let x=0;x<W;x++){const i=(y*W+x)*4;if(data[i+3]<8){r+=data[i];g+=data[i+1];b+=data[i+2];n++;}}if(n>W*.05){studio[y*3]=r/n;studio[y*3+1]=g/n;studio[y*3+2]=b/n;seen[y]=1;}}
+  let last=-1;for(let y=0;y<H;y++)if(seen[y]){if(last<0)for(let k=0;k<y;k++)for(let c=0;c<3;c++)studio[k*3+c]=studio[y*3+c];last=y;}else if(last>=0)for(let c=0;c<3;c++)studio[y*3+c]=studio[last*3+c];
+  if(last<0)return png;
+  // Which pixels lie within reach of the see-through part: counted with a summed table of the see-through pixels.
+  const sum=new Uint32Array((W+1)*(H+1));
+  for(let y=0;y<H;y++){let row=0;for(let x=0;x<W;x++){row+=data[(y*W+x)*4+3]<128?1:0;sum[(y+1)*(W+1)+x+1]=sum[y*(W+1)+x+1]+row;}}
+  // The edge band is as wide as a hand is thick: a fortieth of the person's height. Skin in shadow can be as dark as
+  // the studio but never as colourless, so a pixel counts as studio only when brightness and tint both match.
+  let top=-1,bottom=-1;for(let y=0;y<H;y++){if(sum[(y+1)*(W+1)+W]-sum[y*(W+1)+W]<W){if(top<0)top=y;bottom=y;}}
+  const reach=Math.max(3,Math.round((bottom-top)/40));
+  const out=Buffer.from(data);
+  for(let y=0;y<H;y++){
+    const y0=Math.max(0,y-reach),y1=Math.min(H,y+reach+1),br=studio[y*3],bg=studio[y*3+1],bb=studio[y*3+2];
+    for(let x=0;x<W;x++){
+      const i=(y*W+x)*4;let a=data[i+3];if(!a)continue;
+      const x0=Math.max(0,x-reach),x1=Math.min(W,x+reach+1);
+      if(!(sum[y1*(W+1)+x1]-sum[y0*(W+1)+x1]-sum[y1*(W+1)+x0]+sum[y0*(W+1)+x0]))continue;
+      const d=Math.max(Math.abs(data[i]-br),Math.abs(data[i+1]-bg),Math.abs(data[i+2]-bb)),tint=Math.max(Math.abs((data[i]-data[i+1])-(br-bg)),Math.abs((data[i+1]-data[i+2])-(bg-bb)));
+      const keep=Math.max(Math.min(1,Math.max(0,(d-near)/(far-near))),Math.min(1,Math.max(0,(tint-tintNear)/(tintFar-tintNear))));
+      if(keep<1)a=Math.round(a*keep);
+      if(a<250&&a>0){const k=a/255;out[i]=Math.max(0,Math.min(255,Math.round((data[i]-(1-k)*br)/k)));out[i+1]=Math.max(0,Math.min(255,Math.round((data[i+1]-(1-k)*bg)/k)));out[i+2]=Math.max(0,Math.min(255,Math.round((data[i+2]-(1-k)*bb)/k)));}
+      out[i+3]=a;
+    }
+  }
+  return sharp(out,{raw:{width:W,height:H,channels:4}}).png({compressionLevel:3}).toBuffer();
+}
 
 // Where the person stands in a cut frame: the box of everything that is not see-through, in the frame's own pixels.
 export async function characterWalkStanding(png){
@@ -72,6 +107,7 @@ export function createCharacterWalks({dataDir,app,cutout,environmentId,ffmpeg,po
     job.stage='cutting';
     const cut=await cutout().cutVideo(environment,{buffer:bytes,key:id});
     if(cut.frames.length<FPS)throw fail(502,'The walk came back too short.');
+    for(let index=0;index<cut.frames.length;index++)cut.frames[index]=await characterWalkClean(cut.frames[index]);
     const standing=await characterWalkStanding(cut.frames.at(-1));
     job.stage='saving';
     const folder=await mkdtemp(path.join(os.tmpdir(),'awiw-walk-'));
