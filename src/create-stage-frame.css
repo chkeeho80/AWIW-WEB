@@ -1477,3 +1477,7 @@
 :root[data-ui=studio][data-ui-viewport=wide] #main :is(.ci-v2-dock,.cv-prompt-dock-wrap,.cm-dock,.cvoice-dock)[data-sf-composer][data-sf-composer][data-sf-composer] footer.creation-dock[data-active=false] :is(.composer-execution-heading,.composer-execution-heading span,[data-composer-detail]) { color:var(--muted); font-size:12.5px; font-weight:400; }
 :root[data-ui=studio][data-ui-viewport=wide] #main :is(.ci-v2-dock,.cv-prompt-dock-wrap,.cm-dock,.cvoice-dock,.cmw-dock,[data-sf-composer]) :is(.button.primary,button[type=submit]):disabled { opacity:1; background:color-mix(in srgb,var(--ink) 9%,transparent); border-color:transparent; color:color-mix(in srgb,var(--ink) 38%,transparent); box-shadow:none; cursor:default; }
 .cmo .cmw-foot .cmo-make:disabled { opacity:1; background:color-mix(in srgb,var(--ink) 9%,transparent); color:color-mix(in srgb,var(--ink) 38%,transparent); cursor:default; }
+
+/* The top-right corner belongs to the page's own menu (the three dots): a result's actions start below it. */
+:root[data-ui-viewport=wide] .cvoice-workspace .cvoice-acts { margin-top:44px; }
+:root[data-ui=studio][data-ui-viewport=wide][data-studio-page=video] #main .video-studio[data-video-layout=v2]:not([data-video-readonly=true]) .cv-take-heading { margin-top:44px; }

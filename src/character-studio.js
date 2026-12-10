@@ -60,7 +60,7 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},openVideo,openIn
   let outfitWork={},outfitDraft={name:'',wear:''},outfitError='';
   let autoRun=null,reviewWithBody=false,lastClickX=0,usedIn={characterId:'',rows:null},angleSet={characterId:'',data:undefined,job:null},coverState={characterId:'',theme:'normal',running:false,made:0,error:''};
   let faceWay={spread:false,models:[...CHARACTER_RECIPE_IDS]},candidateRun=null,candidateLook='';
-  let looking={role:'',assetId:''};const tryScores=new Map();
+  let looking={role:'',assetId:''};const tryScores=new Map();const scoresPending=new Set();
   const loraPresentations=new Map(),loraAttempted=new Set(),loraDetails=new Map(),loraLoads=new Map();
   const profilePanel=createWorkbenchRegionPanel({key:'character-profile',label:()=>ex('profile'),defaultWidth:300,min:280,max:440,maxRatio:.38,collapsible:false});
   const generationPanel=createWorkbenchRegionPanel({key:'character-generation',label:()=>tr('generationPanel'),prefix:'character-generation',defaultWidth:340,min:300,max:480,maxRatio:.58,collapsible:false});
@@ -601,10 +601,10 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},openVideo,openIn
   function loadTryScores(role){
     if(readOnly||!referenceIdentityReady()||['back','fullbodyBack','bodyBack'].includes(role))return;
     const ids=triesFor(role).map(item=>item.row.assetId).filter(id=>!tryScores.has(id));if(!ids.length)return;
-    for(const id of ids)tryScores.set(id,null);
+    for(const id of ids){tryScores.set(id,null);scoresPending.add(id);}
     void fetcher('/api/character-studio/face-similarity/score',{method:'POST',headers:{'Content-Type':'application/json','X-AWIW-Request':'1'},body:JSON.stringify({characterId:current().id,assetIds:ids})})
-      .then(response=>response.ok?response.json():null).then(data=>{let changed=false;for(const item of data?.items||[])if(Number.isFinite(item?.score)){tryScores.set(item.assetId,item.score);changed=true;}if(changed&&visible())paintResults();})
-      .catch(()=>{for(const id of ids)tryScores.delete(id);});
+      .then(response=>response.ok?response.json():null).then(data=>{let changed=false;for(const item of data?.items||[])if(Number.isFinite(item?.score)){tryScores.set(item.assetId,item.score);changed=true;}for(const id of ids)scoresPending.delete(id);if(visible())paintResults();})
+      .catch(()=>{for(const id of ids){tryScores.delete(id);scoresPending.delete(id);}if(visible())paintResults();});
   }
   function reviewView(){
     const draft=currentView(),role=reviewedRole(),row=draft.references[role],base=canonical();
@@ -923,7 +923,7 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},openVideo,openIn
     if(tries.length)loadTryScores(role);
     const blocked=busy()||readOnly||characterVersionNeedsRepresentative(draft),ready=Boolean(editCatalog?.editing?.flux3ReferenceEdit?.available),attributes='data-role="'+role+'"',other=Boolean(look&&!look.current);
     const back=['back','fullbodyBack','bodyBack'].includes(role),value=back?null:studioScore(role,look?.row.assetId);
-    const score=look&&role!=='portrait'?(value!==null?'<div class="cs-note-score"><strong>'+value.toFixed(2)+'</strong><span>'+esc(ss('scoreHelp'))+'</span></div>':back&&backNotes.get(look.row.assetId)?'<div class="cs-note-score"><span>'+esc(ss('scoreHelpBack'))+' · '+esc(backNotes.get(look.row.assetId))+'</span></div>':''):'';
+    const score=look&&role!=='portrait'?(value!==null?'<div class="cs-note-score"><strong>'+value.toFixed(2)+'</strong><span>'+esc(ss('scoreHelp'))+'</span></div>':back&&backNotes.get(look.row.assetId)?'<div class="cs-note-score"><span>'+esc(ss('scoreHelpBack'))+' · '+esc(backNotes.get(look.row.assetId))+'</span></div>':scoresPending.has(look.row.assetId)?'<div class="cs-note-score" aria-hidden="true"><strong>&nbsp;</strong></div>':''):'';
     const tryRow=tries.length>1?'<div class="cs-note-tries" role="group" aria-label="'+esc(tr('triesTitle',{count:tries.length}))+'">'+tries.map(item=>{const s=tryScores.get(item.row.assetId);return '<button type="button" class="cs-note-try'+(item.current?' is-current':'')+(item.row.assetId===lookId?' is-looking':'')+'" data-cs-action="look-try" '+attributes+' data-id="'+esc(item.row.assetId)+'" aria-pressed="'+(item.row.assetId===lookId)+'" title="'+esc('#'+item.number+(item.current?' · '+tr('tryCurrent'):'')+(Number.isFinite(s)?' · '+s.toFixed(2):''))+'"><img src="'+esc(thumbUrl(item.row))+'" alt="" loading="lazy">'+(item.current?'<i aria-hidden="true"></i>':'')+'</button>';}).join('')+'</div>':'';
     const primary=!row&&!look?'<button type="button" class="cs-stage-make" data-cs-action="reference" '+attributes+(blocked||!ready?' disabled':'')+'>'+icon('sparkles')+'<span>'+esc(tr('createView'))+'</span></button>'
       :other?'<button type="button" class="cs-stage-make" data-cs-action="use-try" '+attributes+' data-id="'+esc(look.row.assetId)+'"'+(blocked?' disabled':'')+'>'+icon('check')+'<span>'+esc(tr('useTry'))+'</span></button>'

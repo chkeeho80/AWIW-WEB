@@ -121,11 +121,11 @@ export function createImageComposer({escapeHtml,icon=()=>'',toast=()=>{},navigat
   let retainedEditorState=saved?.editor||null,editorMounted=false,editorPreparing=false,editorReadyPromise=null,createDomReady=false,editDomReady=false,sourcePickerMounted=false,nextHomeCheck=0;
   const paintHome=createComposerHomePainter();
   let imageDeck=null;
-  const stageFrame=createStageFrame({kind:'image',storage,sections:{model:'.ci-model',lora:'[data-ci-loras]',size:'.ci-generation',sampling:'.ci-generation-grid',seed:'.ci-seed-setting',finish:'.studio-finishing',output:'.ci-output',avoid:'.ci-prompt-options'}});
+  const stageFrame=createStageFrame({kind:'image',storage,onToggle:opened=>{if(opened)materialsUi.close();},sections:{model:'.ci-model',lora:'[data-ci-loras]',size:'.ci-generation',sampling:'.ci-generation-grid',seed:'.ci-seed-setting',finish:'.studio-finishing',output:'.ci-output',avoid:'.ci-prompt-options'}});
   // Prompt materials chosen in the composer: one per category, saved with the work. A run remembers the sentence
   // as it was written and the materials it used, so using its settings again does not add them twice.
   let imageMaterials=restoreImageMaterials(saved?.materials),materialRuns=restoreImageMaterialRuns(saved?.materialRuns,workJobIds||[]);
-  const materialsUi=createImageMaterials({fetcher,esc,getHost:()=>host,getMaterials:()=>imageMaterials,setMaterials:value=>{imageMaterials=value;if(!applyingWork)persist();},isLocked:()=>editorVisible||state.submitting||state.uncertain});
+  const materialsUi=createImageMaterials({fetcher,esc,getHost:()=>host,getMaterials:()=>imageMaterials,setMaterials:value=>{imageMaterials=value;if(!applyingWork)persist();},isLocked:()=>editorVisible||state.submitting||state.uncertain,onOpen:()=>stageFrame.close()});
   // Remix of a result, on the stage: three new pictures from the lines chosen to change.
   async function makeRemixPictures({sourceJobId,runId,candidates,reference}){
     if(reference){

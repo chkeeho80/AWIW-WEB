@@ -56,7 +56,7 @@ function loadCatalog(fetcher) {
   return catalogRequest;
 }
 
-export function createImageMaterials({ fetcher, esc, getHost, getMaterials, setMaterials, isLocked = () => false }) {
+export function createImageMaterials({ fetcher, esc, getHost, getMaterials, setMaterials, isLocked = () => false, onOpen = () => {} }) {
   let catalog = null, open = '', group = '', query = '', failed = false, bound = new WeakSet(), hover = null, preview = null, fitTimer = 0;
   const ko = () => getLocale() === 'ko';
   const root = () => getHost()?.querySelector('[data-ci-materials]');
@@ -144,6 +144,7 @@ export function createImageMaterials({ fetcher, esc, getHost, getMaterials, setM
   async function openShelf(category) {
     if (isLocked()) return;
     if (open === category) return close();
+    onOpen();
     open = category; group = ''; query = ''; hover = null; say('', null); showPreview('', null); const input = root()?.querySelector('[data-cim-find]'); if (input) input.value = '';
     paintShelf();
     if (!catalog) { await ensureCatalog(); if (open === category) { paintShelf(); paintLine(); paintStage(); } }
