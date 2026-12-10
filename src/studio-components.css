@@ -183,11 +183,7 @@
 :root[data-ui=studio][data-studio-page=components] body.asset-library-page #main .cx-issue[data-c-issue=active] { color:var(--info); }
 :root[data-ui=studio][data-studio-page=components] body.asset-library-page #main .cx-row[data-c-availability=missing] .cx-main>strong { color:var(--subtle); text-decoration:line-through; text-decoration-color:color-mix(in srgb,var(--subtle) 60%,transparent); }
 :root[data-ui=studio][data-studio-page=components] body.asset-library-page #main .cx-more { margin:10px 0 0; padding:0 12px; color:var(--subtle); font-size:12px; }
-:root[data-ui=studio][data-studio-page=components] body.asset-library-page #main .cx-scroll-frame>.gallery-to-top { position:absolute; right:22px; bottom:22px; z-index:5; display:inline-flex; align-items:center; gap:7px; height:38px; padding:0 16px 0 12px; border:1px solid color-mix(in srgb,var(--ink,#fff) 12%,transparent); border-radius:999px; background:color-mix(in srgb,var(--surface,#16161a) 82%,transparent); -webkit-backdrop-filter:blur(14px) saturate(1.4); backdrop-filter:blur(14px) saturate(1.4); box-shadow:0 14px 34px -12px rgba(0,0,0,.55); color:var(--ink,var(--text)); font-size:12.5px; font-weight:600; cursor:pointer; opacity:0; transform:translateY(14px) scale(.96); pointer-events:none; transition:opacity 260ms ease,transform 380ms cubic-bezier(.2,.9,.25,1),background-color 180ms ease,border-color 180ms ease; }
-:root[data-ui=studio][data-studio-page=components] body.asset-library-page #main .cx-scroll-frame>.gallery-to-top[data-shown=true] { opacity:1; transform:none; pointer-events:auto; }
-:root[data-ui=studio][data-studio-page=components] body.asset-library-page #main .cx-scroll-frame>.gallery-to-top:hover { border-color:color-mix(in srgb,var(--accent) 60%,transparent); }
-:root[data-ui=studio][data-studio-page=components] body.asset-library-page #main .cx-scroll-frame>.gallery-to-top .icon { width:16px; height:16px; margin:0; }
-:root[data-ui=studio][data-motion=reduced][data-studio-page=components] body.asset-library-page #main .cx-scroll-frame>.gallery-to-top { transition:opacity 120ms linear; transform:none; }
+
 /* Detail */
 :root[data-ui=studio][data-studio-page=components] body.asset-library-page #main .components-inspector { background:var(--background); }
 :root[data-ui=studio][data-studio-page=components] body.asset-library-page #main .components-inspector-body { padding:4px 28px 28px; }

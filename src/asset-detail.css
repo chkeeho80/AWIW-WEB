@@ -20,7 +20,7 @@ body:has([data-asset-detail]) .sidebar{min-height:0;overflow-y:auto}
 .asset-detail-back,.asset-detail-close{gap:5px}.asset-detail-close .icon{width:14px;height:14px}
 
 .asset-detail-toolbar{display:flex;align-items:center;flex:0 0 40px;min-height:40px;padding:4px 12px;border-bottom:1px solid var(--line);min-width:0;overflow-x:auto;overflow-y:hidden;scrollbar-width:thin;background:var(--surface)}
-.asset-detail-toolbar .gallery-detail-tools{flex-wrap:nowrap;gap:12px;width:100%;margin:0}
+
 .asset-detail-toolbar .asset-detail-tool-group{display:flex;flex-wrap:nowrap;align-items:center;gap:5px;flex:none;min-width:0}
 .asset-detail-tool-group+.asset-detail-tool-group{border-left:1px solid var(--line);padding-left:12px}
 .asset-detail-tool-exports{margin-left:auto}
@@ -60,11 +60,7 @@ body.asset-library-page .asset-detail-grid .asset-detail-closed{display:flex;wid
 
 /* Keep a portrait preview legible while fitting its facts or example strip. */
 .asset-detail-visual-body>.gallery-visual{display:flex;flex:1;flex-direction:column;min-width:0;min-height:0}
-.asset-detail-visual-body .gallery-hero{display:flex;flex:1;align-items:center;justify-content:center;min-height:180px;min-width:0;overflow:hidden;border-radius:0;background:var(--surface-3)}
-.asset-detail-visual-body .gallery-hero>button{display:flex;width:100%;height:100%;min-width:0;max-height:none;justify-content:center;align-items:center;padding:0;overflow:hidden}
-.asset-detail-visual-body .gallery-hero img:not(.icon){width:100%;height:100%;max-height:100%;object-fit:contain}
-.asset-detail-visual-body .gallery-hero :is(.asset-video-detail,.gallery-video-detail){width:100%;height:100%;min-height:0;max-height:100%;aspect-ratio:auto}
-.asset-detail-visual-body .gallery-visual>.gallery-facts{flex:none;margin:12px 0 0;font-size:11px;gap:10px 12px}
+
 .asset-detail-visual-body>.asset-hero-media,.asset-detail-visual-body>button:first-child{display:flex;flex:1;align-items:center;justify-content:center;width:100%;min-height:180px;overflow:hidden;padding:0;background:var(--surface-3);border-radius:0}
 .asset-detail-visual-body img:not(.icon){object-fit:contain;max-width:100%;max-height:100%}
 .asset-detail-grid .asset-detail-visual-body>.model-detail-media{display:flex;flex:1 1 0;min-height:180px;align-items:center;justify-content:center;border-radius:0}

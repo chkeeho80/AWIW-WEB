@@ -216,15 +216,7 @@
   min-height:70px; height:auto; padding:14px 16px; gap:14px; background:transparent; border:0; flex-wrap:wrap;
 }
 :root[data-ui="studio"][data-studio-page="models"] body.asset-library-page .real-models .asset-library-toolbar { gap:8px; flex:1 1 560px; }
-:root[data-ui="studio"][data-studio-page="models"] body.asset-library-page .real-models .asset-browse-controls .search-field {
-  height:40px; padding:0 13px; gap:9px; border:1px solid var(--library-line); border-radius:9px;
-  background:var(--library-input); box-shadow:inset 0 1px 3px #00000013;
-}
-:root[data-ui="studio"][data-studio-page="models"] body.asset-library-page .real-models .asset-browse-controls .search-field > .icon { width:17px; height:17px; color:var(--studio-blue,#8bbce8); }
-:root[data-ui="studio"][data-studio-page="models"] body.asset-library-page .real-models .asset-browse-controls .search-field input {
-  padding:7px 0; font-size:13px; font-weight:400; color:var(--ink);
-}
-:root[data-ui="studio"][data-studio-page="models"] body.asset-library-page .real-models .search-field input::placeholder { color:var(--muted); }
+
 :root[data-ui="studio"][data-studio-page="models"] body.asset-library-page .real-models .asset-library-toolbar > .button {
   height:36px; min-height:36px; padding:7px 12px; font-size:12px; border-radius:8px;
   border:1px solid var(--library-line); background:var(--library-button); color:var(--ink);
@@ -289,7 +281,7 @@
 :root[data-ui="studio"][data-studio-page="models"] body.asset-library-page .real-models .model-library-card[data-studio-kind=checkpoint] .model-kind-badge { color:var(--asset-active-ink); border-color:#6d8dac4d; background:var(--asset-blue-chip); }
 :root[data-ui="studio"][data-studio-page="models"] body.asset-library-page .real-models .model-library-card[data-studio-kind=diffusion] .model-kind-badge { color:var(--asset-active-ink); border-color:#8e74544d; background:var(--asset-amber-chip); }
 :root[data-ui="studio"][data-studio-page="models"] body.asset-library-page .real-models .model-library-card[data-studio-kind=lora] .model-kind-badge { color:var(--asset-active-ink); border-color:#8a72a74d; background:var(--asset-violet-chip); }
-:root[data-ui="studio"][data-studio-page="models"] body.asset-library-page .real-models .asset-card.batch-selected { border-color:transparent; border-radius:4px; background:var(--asset-selected-fill); box-shadow:none; }
+
 :root[data-ui="studio"][data-studio-page="models"] body.asset-library-page .real-models .model-select-box { accent-color:var(--studio-blue,#8bbce8); }
 :root[data-ui="studio"][data-studio-page="models"] body.asset-library-page .real-models .asset-list-footer {
   min-height:46px; padding:8px 17px; background:var(--library-chrome); border-color:var(--library-line); color:var(--muted); font-size:11px;
@@ -388,7 +380,7 @@
 :root[data-ui="studio"][data-studio-page="models"] body.asset-library-page .real-models .status-pill[data-studio-state=matched] { background:var(--asset-green-chip); color:var(--asset-active-ink); border-color:#70967e4d; }
 :root[data-ui="studio"][data-studio-page="models"] body.asset-library-page .real-models .status-pill.warning { background:var(--asset-amber-chip); color:var(--asset-active-ink); border-color:#8e74544d; }
 :root[data-ui="studio"][data-studio-page="models"] body.asset-library-page .real-models :is(button,a,input,select,textarea,summary):focus-visible { outline-color:var(--studio-blue,#8bbce8); }
-:root[data-ui="studio"][data-studio-page="models"] body.asset-library-page .real-models .asset-browse-controls .search-field:focus-within { outline-color:var(--studio-blue,#8bbce8); }
+
 :root[data-ui="studio"][data-studio-page="models"] body.asset-library-page :is(.model-source-dialog,.model-directory-dialog,.model-preview-dialog) {
   background:var(--library-card-low); border-color:var(--library-line);
 }
@@ -457,6 +449,6 @@
   :root[data-ui="studio"][data-studio-page="models"] body.asset-library-page .real-models { padding:0 12px 12px; }
   :root[data-ui="studio"][data-studio-page="models"] body.asset-library-page .real-models .asset-navigation-heading.asset-region-header { min-height:45px; height:45px; }
   :root[data-ui="studio"][data-studio-page="models"] body.asset-library-page .real-models .asset-library-toolbar { flex-wrap:wrap; }
-  :root[data-ui="studio"][data-studio-page="models"] body.asset-library-page .real-models .asset-library-toolbar .search-field { flex-basis:100%; }
+
   :root[data-ui="studio"][data-studio-page="models"] body.asset-library-page .real-models .asset-library-filters select { min-width:92px; max-width:150px; }
 }

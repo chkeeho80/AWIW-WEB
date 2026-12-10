@@ -11,7 +11,7 @@ body.asset-library-page [data-asset-list-region] { display:flex; flex-direction:
 body.asset-library-page [data-asset-list-region] > :not(.asset-library-scroll) { flex:0 0 auto; }
 body.asset-library-page [data-asset-list-region] .asset-browse-controls { display:flex; flex-wrap:nowrap; align-items:center; gap:8px; height:40px; min-height:40px; padding:4px 10px; margin:0; border-bottom:0; background:var(--surface); }
 body.asset-library-page [data-asset-list-region] .asset-library-toolbar { display:flex; flex:1 1 220px; flex-wrap:nowrap; align-items:center; justify-content:flex-start; gap:6px; min-width:0; margin:0; }
-body.asset-library-page [data-asset-list-region] .asset-library-toolbar .search-field { flex:1 1 180px; width:auto; min-width:100px; max-width:none; }
+
 body.asset-library-page [data-asset-list-region] .asset-library-toolbar > .button { flex:0 0 auto; min-height:30px; height:30px; padding:5px 9px; font-size:11px; border-radius:4px; }
 body.asset-library-page [data-asset-list-region] .asset-library-filters { display:flex; flex:0 0 auto; flex-wrap:nowrap; align-items:center; gap:6px; margin:0; }
 body.asset-library-page [data-asset-list-region] .asset-library-filters > label { position:relative; display:flex; flex:0 1 auto; align-items:center; gap:0; min-width:0; }
@@ -52,7 +52,7 @@ body.asset-library-page [data-asset-list-region] .asset-list-footer .toolbar { m
 body.asset-library-page [data-asset-list-region] .asset-list-footer .button { min-width:0; min-height:26px; padding:4px 8px; font-size:10px; border-radius:4px; }
 body.asset-library-page [data-asset-list-region] .asset-list-status { position:relative; margin-left:auto; min-width:0; }
 body.asset-library-page [data-asset-list-region] .asset-list-status summary { padding:5px 0; cursor:pointer; font-size:10px; white-space:nowrap; }
-body.asset-library-page [data-asset-list-region] .asset-list-status .gallery-search-coverage { position:absolute; z-index:5; bottom:calc(100% + 9px); right:0; width:360px; max-width:calc(100vw - 80px); padding:12px; margin:0; border:1px solid var(--line); border-radius:5px; background:var(--surface); box-shadow:0 3px 14px var(--shadow); white-space:normal; font-size:11px; }
+
 body.asset-library-page [data-asset-list-region] .asset-list-status-note { margin-left:auto; font-size:10px; }
 
 /* Preparation remains visible when active, in a flat status region above the list. */

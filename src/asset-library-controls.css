@@ -11,11 +11,11 @@
 .asset-navigation-more .toolbar { display:grid; gap:6px; margin:6px 0 0; }
 .asset-navigation-content :is(.scope-link,.gallery-scope-row) { min-height:32px; padding:7px 8px; font-size:11px; }
 .asset-navigation-content :is(.gallery-rail-heading,.model-scope-options h3) { margin-top:14px; font-size:9px; }
-.asset-navigation-content .gallery-folder-line > .gallery-folder-select { padding:7px 5px; font-size:11px; }
+
 .real-models .asset-navigation-content .model-scope-options { gap:4px; }
 .real-models .asset-navigation-content .model-scope-options button { min-height:32px; padding-top:7px; padding-bottom:7px; font-size:11px; }
 .asset-library-toolbar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin: 0 0 14px; min-width: 0; }
-.asset-library-toolbar .search-field { flex: 1 1 210px; min-width: 0; max-width: none; height: 37px; }
+
 .asset-view-switch { display: flex; flex: 0 0 auto; gap: 2px; padding: 3px; border: 1px solid var(--line); border-radius: 7px; background: var(--surface-2, #f5f7f2); }
 .asset-view-switch > button { display: flex; align-items: center; justify-content: center; gap: 6px; padding: 7px 9px; font-size: 11px; line-height: normal; border-radius: 4px; }
 .asset-view-switch .icon { width: 14px; height: 14px; }
@@ -34,7 +34,7 @@
 .asset-library-advanced input { width: 100%; min-width: 0; height: 29px; padding: 6px 7px; border: 1px solid var(--line); border-radius: 5px; font-size: 11px; background: var(--surface, #fff); }
 .asset-library-advanced > .button { align-self: end; padding: 6px 9px; font-size: 11px; font-weight: 520; line-height: 1.4; min-height: 29px; }
 @media (max-width: 480px) {
-  .asset-library-toolbar .search-field { flex-basis: 100%; }
+
   .asset-library-filters { gap: 10px; }
   .asset-library-filters > label { flex: 1 1 110px; min-width: 80px; }
   .asset-library-filter-actions { flex-basis: 100%; }
@@ -45,7 +45,7 @@
 .asset-browse-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; min-width: 0; margin-bottom: 8px; }
 .asset-browse-controls > .asset-library-toolbar { flex: 1 1 500px; flex-wrap: nowrap; gap: 8px; margin: 0; }
 .asset-browse-controls > .asset-library-filters { flex: 0 1 auto; flex-wrap: nowrap; align-items: center; gap: 8px; margin: 0; }
-.asset-browse-controls .asset-library-toolbar .search-field { flex: 1 1 150px; height: 34px; }
+
 .asset-browse-controls .asset-library-toolbar > .button { min-height: 34px; padding: 7px 10px; font-size: 11px; }
 .asset-browse-controls .asset-library-filters > label { display: flex; align-items: center; gap: 6px; flex: 0 1 auto; min-width: 0; white-space: nowrap; }
 .asset-browse-controls .asset-library-filters select { flex: 1; min-width: 120px; max-width:190px; min-height: 34px; padding: 6px 7px; }
