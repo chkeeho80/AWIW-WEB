@@ -502,3 +502,5 @@
 :root:has(dialog[open]) .cg :is(.cg-glow,.cg-hall-grid img){animation-play-state:paused}
 .cg .cg-count{z-index:3}
 .cg .cg-stage::before{height:236px;background:linear-gradient(to bottom,#0b0b0d 72%,transparent)}
+/* The dimming veil is its own layer, so changing it never redraws the picture under it. */
+.cg .cg-pic::after,.cg .cg-hall::after{will-change:opacity}

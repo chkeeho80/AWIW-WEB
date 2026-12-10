@@ -218,7 +218,8 @@ export function createCurateGallery({ thumb = url => url, onWalk = () => {}, onP
       if (picture.getAttribute('src') === image.previewUrl) continue;
       // Load it aside first, so the small picture stays up until it is ready.
       const large = new Image(); large.decoding = 'async';
-      large.onload = () => { if (picture.isConnected) picture.src = image.previewUrl; };
+      // Decode it off the screen first: swapping in an undecoded large file makes the walk hitch.
+      large.onload = () => { const swap = () => { if (picture.isConnected) picture.src = image.previewUrl; }; if (large.decode) large.decode().then(swap, swap); else swap(); };
       large.onerror = () => { delete element.dataset.full; };
       large.src = image.previewUrl;
     }
