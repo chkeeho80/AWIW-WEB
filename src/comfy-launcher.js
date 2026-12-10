@@ -117,7 +117,7 @@ export function createComfyLauncher({ api, esc: escapeHtml, icon = () => '', toa
   function sayView() {
     if(!state.loaded)return '';
     const changes=changedKeys(),preset=selected();
-    const word=(key,label,changed,action='sheet')=>`<button type="button" class="cl-w${changed?' ch':''}" data-cl-action="${action}" data-value="${key}" data-cl-anchor="${key}" aria-expanded="${state.sheet===key}" ${off()}>${label}</button>`;
+    const word=(key,label,changed,action='sheet')=>`<button type="button" class="cl-w${changed?' ch':''}" data-cl-action="${action}" data-value="${key}" data-cl-anchor="${key}" aria-expanded="${state.sheet===key||state.settingsPanel===key||(key==='preset'&&state.settingsPanel==='presets')}" ${off()}>${label}</button>`;
     const words={
       preset:word('preset',esc(preset?.builtin||!preset?tr('defaults'):preset.name),false),
       folders:word('paths',esc(tr('foldersWord',{count:folderEntries().length})),changes.includes('extraModelPathsConfigs')||changes.includes('modelsDirectory'),'settings'),
@@ -220,10 +220,10 @@ export function createComfyLauncher({ api, esc: escapeHtml, icon = () => '', toa
       if(focused){const field=slot.querySelector(`[data-cl-field="${focused}"]`);field?.focus?.();const end=field?.value?.length;if(end!=null)field.setSelectionRange?.(end,end);}
     }
     const dialog=slot.querySelector?.('[data-cl-settings]');
-    if(dialog&&!dialog.open){dialog.showModal?.();dialog.addEventListener('cancel',()=>{state.settingsPanel='';state.question?.resolve(false);state.question=null;painted.delete(slot);dialog.remove();},{once:true});}
+    if(dialog&&!dialog.open){dialog.show?.();dialog.addEventListener('cancel',()=>{state.settingsPanel='';state.question?.resolve(false);state.question=null;painted.delete(slot);dialog.remove();},{once:true});}
   }
-  function openSettings(panel){state.sheet='';state.settingsPanel=panel;paintParts(true);const dialog=host?.querySelector('[data-cl-settings]');(panel==='presets'?dialog?.querySelector('[data-cl-field="presetName"]'):dialog?.querySelector('.cl-close'))?.focus?.();}
-  function closeSettings(){const dialog=host?.querySelector('[data-cl-settings]'),slot=host?.querySelector('[data-cl-settings-slot]');state.settingsPanel='';if(state.question){state.question.resolve(false);state.question=null;}dialog?.close?.();dialog?.remove();if(slot)painted.delete(slot);}
+  function openSettings(panel){host?.querySelector('dialog.comfy-environment-dialog [data-comfy="close-environment-details"]')?.click?.();state.sheet='';state.settingsPanel=panel;paintParts(true);const dialog=host?.querySelector('[data-cl-settings]');(panel==='presets'?dialog?.querySelector('[data-cl-field="presetName"]'):dialog?.querySelector('.cl-close'))?.focus?.();}
+  function closeSettings(){const dialog=host?.querySelector('[data-cl-settings]'),slot=host?.querySelector('[data-cl-settings-slot]');state.settingsPanel='';if(state.question){state.question.resolve(false);state.question=null;}dialog?.close?.();dialog?.remove();if(slot)painted.delete(slot);put('[data-cl-options]',sayView());}
 
   /* ---------- the stream of start-up text ---------- */
   function streamRows() {
@@ -248,6 +248,7 @@ export function createComfyLauncher({ api, esc: escapeHtml, icon = () => '', toa
   function syncStream() {
     const pane=host?.querySelector('[data-cl-log-content]'),inner=pane?.querySelector?.('.cl-inner'),root=host?.querySelector('.cl-ignite');
     if(!inner||!root?.style)return;
+    if(pane.offsetLeft)root.style.setProperty('--px',pane.offsetLeft+'px');
     const document=host.ownerDocument,snapshot=state.snapshot,runId=snapshot?.logs?.runId||'';
     const run=runId?(snapshot?.history?.find(row=>row.id===runId)||(snapshot?.runtime?.id===runId?snapshot.runtime:null)):null;
     const p=power(),starting=p==='starting'&&!state.logRunId,now=Date.now();
@@ -602,7 +603,7 @@ export function createComfyLauncher({ api, esc: escapeHtml, icon = () => '', toa
     controller=new AbortController();const signal=controller.signal;
     host.addEventListener('click',click,{signal});host.addEventListener('input',input,{signal});host.addEventListener('change',change,{signal});
     host.addEventListener('mouseover',hover,{signal});host.addEventListener('mouseout',hover,{signal});
-    host.addEventListener('keydown',event=>{if(event.key==='Escape'&&state.sheet)closeSheet();},{signal});
+    host.addEventListener('keydown',event=>{if(event.key!=='Escape')return;if(state.sheet)closeSheet();else if(state.settingsPanel)closeSettings();},{signal});
     host.addEventListener('toggle',event=>{const kind=event.target.dataset?.clDetails;if(kind==='yaml')state.yamlOpen=event.target.open;if(kind==='override')state.overrideOpen=event.target.open;},{signal,capture:true});
     paint();
     const relayout=()=>{if(host){syncStream();placeSheet();}};
