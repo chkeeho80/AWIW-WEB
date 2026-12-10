@@ -269,7 +269,7 @@
     },
     {
       "path": "src/civitai-curate.js",
-      "sha256": "c75cf233a8508212ea233fd79cfebbe7a5fa5b76d6c3f433a370cab45df9c49d"
+      "sha256": "8f3dc39083aaad66d4ac07ae6a2dc33e3a3d2905116f4e1ba1dd93a7030200d6"
     },
     {
       "path": "src/civitai-file-presentation.js",
@@ -1887,8 +1887,8 @@
   "outputs": [
     {
       "path": "public/app/app.js",
-      "size": 368366,
-      "sha256": "24e225f82a69eb937ef55410ace006a4b1df58d15fa32a384da609af122b829c"
+      "size": 368559,
+      "sha256": "401d48af41965a454ac5824e33df8165254e95a7aa0f78630aec5a3ec5969814"
     },
     {
       "path": "public/app/chunks/activity-GX2QFK7Z.js",

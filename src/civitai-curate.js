@@ -885,13 +885,16 @@ export function createCivitaiCurate({ icon = () => '', escapeHtml, toast = () =>
       if (event.ctrlKey || event.metaKey || event.altKey) return;
       if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') { if (gallery.step(event.key === 'ArrowLeft' ? -1 : 1)) event.preventDefault(); return; }
       if (event.key === 'Escape') { event.preventDefault(); closer(); return; }
-      if (target?.closest?.('button,a,summary') && !walkable(target)) return;
+      // A control that was pressed with the mouse keeps focus without showing it. The gallery keys
+      // must still work then; only a control reached with the keyboard keeps Enter and Space for itself.
+      const control = target?.closest?.('button,a,summary'), byKeyboard = Boolean(control?.matches?.(':focus-visible'));
+      if (control && byKeyboard && !walkable(target)) return;
       if (event.key === ' ') { event.preventDefault(); back(); }
-      else if (event.key === 'Enter' && !walkable(target)) { event.preventDefault(); closer(); }
+      else if (event.key === 'Enter' && !(byKeyboard && walkable(target))) { event.preventDefault(); closer(); }
       else if ((event.key === 'i' || event.key === 'I') && state.level === 'walk') { event.preventDefault(); if (state.image) closeImage(); else if (state.at != null) showImage(state.at); }
     }, options);
     // Space on a focused picture steps back; it must not also press the picture.
-    page?.addEventListener?.('keyup', event => { if (event.key === ' ' && host?.contains(event.target) && walkable(event.target)) event.preventDefault(); }, options);
+    page?.addEventListener?.('keyup', event => { if (event.key === ' ' && host?.contains(event.target) && (walkable(event.target) || event.target?.closest?.('button,a,summary') && !event.target.closest('button,a,summary').matches(':focus-visible')) && !event.target.closest('dialog')) event.preventDefault(); }, options);
     const mountedEpoch = epoch; load().catch(error => { if (mountedEpoch === epoch && error.name !== 'AbortError') { state.error = error.message; paint(); } });
   }
   return { render, mount, unmount, setContentRatings };
