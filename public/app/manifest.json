@@ -120,10 +120,6 @@
       "sha256": "b8a1e87c0d38cf551d4155b71d9ce08e92699d38069d6be4bf80a12cfae74b8f"
     },
     {
-      "path": "src/asset-library-controls.js",
-      "sha256": "c342dc97f3e26953770f9b983ae5df676046e2ab3eecc097778c800ba2128e74"
-    },
-    {
       "path": "src/asset-move.js",
       "sha256": "8d44c04baef5867e4985e35aab3d3f5486b5c31d922defb962e5094a1b92b063"
     },
@@ -264,12 +260,16 @@
       "sha256": "21ee2c077bf8110010ee30fae8df9676a693ce49d01753251ef334f94b3245c0"
     },
     {
+      "path": "src/civitai-curate-gallery.js",
+      "sha256": "bbe00930b4f2763140c3e54a34bcb92940295353d8113a84c8ddd388724abf9a"
+    },
+    {
       "path": "src/civitai-curate.css",
       "sha256": "bf750408f2c0a780b4699fd014f279b737c895a358800e4f6461a913fcefd1c5"
     },
     {
       "path": "src/civitai-curate.js",
-      "sha256": "61e825a79a2aea397551a14d8dd0300f56a94ba4c1ee951ec4d132aa246ba887"
+      "sha256": "68ca6aab57083168b96b1a00a164c27bc5030f7f248f384699019e8a73898695"
     },
     {
       "path": "src/civitai-file-presentation.js",
@@ -1653,7 +1653,7 @@
     },
     {
       "path": "src/studio-civitai-curate.css",
-      "sha256": "1a0f2cba63505c289ec7e604f1e6d21512fdc652605799ece4a6aa31f1c4d135"
+      "sha256": "f8b98b78d85ce0c1046e30b76625816bfd55cd6a69152e70c3cff0f737cd4391"
     },
     {
       "path": "src/studio-civitai-search.css",
@@ -1887,8 +1887,8 @@
   "outputs": [
     {
       "path": "public/app/app.js",
-      "size": 367830,
-      "sha256": "577c78f590fc145c3854b0ec00e3cfc8112df97a8baabda23ef9095343853b6e"
+      "size": 368111,
+      "sha256": "0c2376b6fcd8d73f5636c3581015255f8315239a0fe17ba7194cadd7e116e69e"
     },
     {
       "path": "public/app/chunks/activity-GX2QFK7Z.js",
@@ -2477,8 +2477,8 @@
     },
     {
       "path": "public/app/styles-09.css",
-      "size": 68091,
-      "sha256": "1693f2803401e0928ffa7559f36a974d190279a4806cb43d230004064504c39f"
+      "size": 81410,
+      "sha256": "649c99b84cb866485564d218633f0922f5648ed922b38c4472927f3cca5af2e7"
     },
     {
       "path": "public/app/styles-10.css",
