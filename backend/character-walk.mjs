@@ -11,13 +11,19 @@ const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 const FPS=24,FRAMES=124,WIDTH=768,HEIGHT=1344;
 
 // What the video model is asked for: the person of the picture walking out of the back of an empty studio and standing
-// still at the end, so the last frame can stay on the stage. The studio is a green screen: green is on no skin, hair or
-// black cloth, so what the cut-out leaves of it (between fingers, beside hair) can be told apart by colour alone and
-// taken away by characterWalkClean without touching the person. Grey could not be told from skin in shadow, and
-// against black the hair was cut differently in every frame.
-export const characterWalkPrompt=({face=false}={})=>'The person from @image1, same hair, same body and the same clothes as in @image1'+(face?', with exactly the face of @image2 (the same person, shown close): keep that face, its features and its expression recognisable in every frame, most of all when the person is near the camera':', same face')+'. A fashion runway walk filmed by one fixed camera at waist height, full body in frame from head to feet the whole time, vertical framing. '
-  +'The person starts far back as a small figure in an empty green-screen studio: one flat, even, bright pure chroma-key green covers the whole background and the whole floor, with no objects, no props, no texture and no other colour anywhere, and walks straight toward the camera with a slow, confident runway stride, arms relaxed, eyes on the camera. '
-  +'In the last second the person stops, feet together, arms at the sides, standing upright and facing the camera, still, the whole body from head to feet filling the height of the frame. Soft, even, neutral white light from the front; the face and the whole body are clearly lit in their natural colours, with no green tint on the skin or hair. The camera never moves. No cuts.';
+// still at the end, so the last frame can stay on the stage. There are two studios.
+// 'grey', when ComfyUI has the BEN3 cut-out model: an even mid-grey studio. BEN3 leaves nothing of it between fingers
+// or around hair, and grey throws no colour on the person.
+// 'green', otherwise: a green screen. BiRefNet leaves some of the studio between fingers and beside hair; green is on
+// no skin, hair or black cloth, so that can be told apart by colour alone and taken away by characterWalkClean
+// (grey could not be told from skin in shadow). Its price is the green light it throws on the person, which
+// characterWalkClean can only bring back on average. Against black the hair was cut differently in every frame.
+export const characterWalkPrompt=({face=false,studio='green'}={})=>'The person from @image1, same hair, same body and the same clothes as in @image1'+(face?', with exactly the face of @image2 (the same person, shown close): keep that face, its features and its expression recognisable in every frame, most of all when the person is near the camera':', same face')+'. A fashion runway walk filmed by one fixed camera at waist height, full body in frame from head to feet the whole time, vertical framing. '
+  +(studio==='grey'
+    ?'The person starts far back as a small figure in an empty, plain mid-grey seamless studio with an even grey floor and no objects, and walks straight toward the camera with a slow, confident runway stride, arms relaxed, eyes on the camera. '
+    :'The person starts far back as a small figure in an empty green-screen studio: one flat, even, bright pure chroma-key green covers the whole background and the whole floor, with no objects, no props, no texture and no other colour anywhere, and walks straight toward the camera with a slow, confident runway stride, arms relaxed, eyes on the camera. ')
+  +'In the last second the person stops, feet together, arms at the sides, standing upright and facing the camera, still, the whole body from head to feet filling the height of the frame. '
+  +(studio==='grey'?'Soft, even warm light from above and the front; the face and the whole body are clearly lit.':'Soft, even, neutral white light from the front; the face and the whole body are clearly lit in their natural colours, with no green tint on the skin or hair.')+' The camera never moves. No cuts.';
 
 // Takes away what the cut-out left of the green studio, and the green it cast on the person.
 // A pixel is green screen when green stands well above red and blue, both in itself and as a share of its brightness;
@@ -110,9 +116,11 @@ export function createCharacterWalks({dataDir,app,cutout,environmentId,ffmpeg,st
     // The face is small in a full-body picture, so the face picture goes along as a second reference.
     const close=(character?.approved||[]).find(item=>item.role==='portrait'&&item.available!==false);
     const source=await prepare(picture.assetId),faceSource=close?await prepare(close.assetId):null;
+    // Which studio: grey when this ComfyUI can cut with BEN3, the green screen when it cannot.
+    const studio=(await cutout().capabilities(environment))?.fine?'grey':'green';
     const requestId=randomUUID();
     await app({method:'POST',path:'/api/mcp-composers/video/generate',body:{environmentId:environment,requestId,name:('Character walk · '+String(character.character?.name||id)).slice(0,120),
-      settings:{recipeId:'fasth3-omni',mode:'reference',prompt:characterWalkPrompt({face:Boolean(faceSource)}),width:WIDTH,height:HEIGHT,frames:FRAMES,fps:FPS,seed:Math.floor(Math.random()*2**31),generateAudio:false,referenceSourceIds:[source.id,...(faceSource?[faceSource.id]:[])]}}});
+      settings:{recipeId:'fasth3-omni',mode:'reference',prompt:characterWalkPrompt({face:Boolean(faceSource),studio}),width:WIDTH,height:HEIGHT,frames:FRAMES,fps:FPS,seed:Math.floor(Math.random()*2**31),generateAudio:false,referenceSourceIds:[source.id,...(faceSource?[faceSource.id]:[])]}}});
     let made;const started=Date.now();
     for(;;){
       await wait(pollMs);made=(await app({path:'/api/mcp-composers/video/jobs/'+requestId,query:{environmentId:environment}})).data;
@@ -123,9 +131,10 @@ export function createCharacterWalks({dataDir,app,cutout,environmentId,ffmpeg,st
     const output=await app({path:'/api/comfy/environments/'+encodeURIComponent(environment)+'/output',query:{promptId:made.nativeId,index:String(made.outputs?.find(item=>item.kind==='video')?.index??0)}});
     let bytes;try{bytes=await output.file.handle.readFile();}finally{await output.file?.handle?.close().catch(()=>{});}
     job.stage='cutting';
-    const cut=await cutout().cutVideo(environment,{buffer:bytes,key:id});
+    const cut=await cutout().cutVideo(environment,{buffer:bytes,key:id,fine:studio==='grey',frames:FRAMES});
     if(cut.frames.length<FPS)throw fail(502,'The walk came back too short.');
-    // Without the picture's skin colour the walk would keep the green screen's cast, so this may not fail quietly.
+    // The frames are brought to the skin colour of the character's picture in both studios (the grey studio's light
+    // is warmer than the picture's). Without it a green-screen walk would keep its cast, so this may not fail quietly.
     const tone=await characterWalkToneOf(await still(picture.assetId));
     if(!tone)throw fail(422,'The full-body picture has no skin colour to match the walk to.');
     for(let index=0;index<cut.frames.length;index++)cut.frames[index]=await characterWalkClean(cut.frames[index],{tone});
@@ -136,7 +145,7 @@ export function createCharacterWalks({dataDir,app,cutout,environmentId,ffmpeg,st
       for(let index=0;index<cut.frames.length;index++)await writeFile(path.join(folder,'f'+String(index+1).padStart(4,'0')+'.png'),cut.frames[index]);
       await encode(folder,path.join(folder,'walk.webm'));
       await mkdir(directory,{recursive:true});
-      await writeFile(note(id)+'.tmp',JSON.stringify({...standing,frames:cut.frames.length,fps:FPS,picture:picture.assetId,face:close?.assetId||null,requestId,tone:tone.bands.map(band=>band.map(value=>Math.round(value*1000)/1000)),madeAt:new Date().toISOString()}));
+      await writeFile(note(id)+'.tmp',JSON.stringify({...standing,frames:cut.frames.length,fps:FPS,picture:picture.assetId,face:close?.assetId||null,requestId,studio,cutModel:cut.model,tone:tone.bands.map(band=>band.map(value=>Math.round(value*1000)/1000)),madeAt:new Date().toISOString()}));
       await writeFile(video(id)+'.tmp',await readFile(path.join(folder,'walk.webm')));
       await rename(video(id)+'.tmp',video(id));await rename(note(id)+'.tmp',note(id));
     }finally{await rm(folder,{recursive:true,force:true}).catch(()=>{});await rm(video(id)+'.tmp',{force:true}).catch(()=>{});await rm(note(id)+'.tmp',{force:true}).catch(()=>{});}
