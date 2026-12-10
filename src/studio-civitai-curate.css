@@ -482,3 +482,8 @@
 :root[data-ui=studio] .curate-filters-dialog .curate-filter-footer{bottom:0!important;padding:26px 0 34px!important;background:linear-gradient(to bottom,transparent,rgba(9,9,11,.96) 30%)!important}
 :root[data-ui=studio] .curate-filters-dialog .curate-filter-footer *{border:0!important}
 :root[data-ui=studio] .creator-feed-dialog .creator-feed-row>span:last-child{padding:0!important;border:0!important;border-radius:0!important;background:none!important}
+/* The picture comes first: the words that made it stay a short, quiet excerpt until asked for. */
+#main .cg .cg-about .curate-prompt.is-short{display:-webkit-box!important;-webkit-box-orient:vertical;-webkit-line-clamp:4;line-clamp:4;overflow:hidden!important;font-size:14px!important;color:var(--muted)!important}
+:root[data-ui=studio] .civitai-ratings-dialog footer{align-items:center!important;min-height:46px}
+:root[data-ui=studio] .civitai-ratings-dialog footer>*{margin-top:0!important;margin-bottom:0!important}
+:root[data-ui=studio] .civitai-ratings-dialog footer span:empty{display:none!important}
