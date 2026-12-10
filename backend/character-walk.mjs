@@ -25,7 +25,22 @@ export const characterWalkPrompt=({face=false}={})=>'The person from @image1, sa
 // green is taken down to what red and blue allow (the spill on skin and hair), the edge is drawn in by one pixel, half
 // see-through pixels are darkened by how see-through they are, and everything see-through is made black underneath,
 // so what the video's compression smears across the edge is dark in the dark room.
-export async function characterWalkClean(png){
+// The colour of a picture's skin: for the upper, middle and lower third of the person, how the brightness of the
+// skin-coloured pixels (red well above blue) is shared between red, green and blue. A green screen throws its light
+// back on the person, which shows as an olive cast (too little blue, most on the legs and when the person is far);
+// the walk's frames are brought back to the shares of the character's own full-body picture.
+export function characterWalkTone(data,W,H){
+  let top=-1,bottom=-1;
+  for(let y=0;y<H;y++){let solid=false;for(let x=0;x<W;x+=2)if(data[(y*W+x)*4+3]>200){solid=true;break;}if(solid){if(top<0)top=y;bottom=y;}}
+  if(top<0||bottom-top<30)return null;
+  const sums=[[0,0,0,0],[0,0,0,0],[0,0,0,0]];
+  for(let y=top;y<=bottom;y++){const part=sums[Math.min(2,Math.floor((y-top)/(bottom-top+1)*3))];for(let x=0;x<W;x+=2){const i=(y*W+x)*4,r=data[i],b=data[i+2];if(data[i+3]>=250&&r>=50&&r-b>=15){part[0]+=r;part[1]+=data[i+1];part[2]+=b;part[3]++;}}}
+  const bands=sums.map(part=>{const total=part[0]+part[1]+part[2];return part[3]<80||!total?null:[part[0]/total,part[1]/total,part[2]/total];});
+  return bands.some(Boolean)?{top,bottom,bands:bands.map(band=>band||bands.find(Boolean))}:null;
+}
+export async function characterWalkToneOf(image){const {data,info}=await sharp(image).ensureAlpha().raw().toBuffer({resolveWithObject:true});return characterWalkTone(data,info.width,info.height);}
+
+export async function characterWalkClean(png,{tone=null}={}){
   const {data,info}=await sharp(png).ensureAlpha().raw().toBuffer({resolveWithObject:true}),W=info.width,H=info.height,alpha=new Uint8Array(W*H);
   const ramp=(value,from,to)=>Math.min(1,Math.max(0,(value-from)/(to-from)));
   for(let p=0;p<W*H;p++){
@@ -34,16 +49,23 @@ export async function characterWalkClean(png){
     if(over>10){const screen=Math.min(ramp(over,10,30),ramp(over/Math.max(g,1),.12,.3));if(screen>0)a=Math.round(a*(1-screen));}
     alpha[p]=a;
   }
+  // The colour this frame's skin has against the colour it should have: one gain for red, green and blue per third
+  // of the person, eased from one third into the next, and held within limits so a wrong reading cannot repaint.
+  const here=tone?characterWalkTone(data,W,H):null,hold=value=>Math.min(1.3,Math.max(.78,value));
+  const gains=here?here.bands.map((band,index)=>[0,1,2].map(c=>hold(tone.bands[index][c]/band[c]))):null,gain=[1,1,1];
   const out=Buffer.alloc(W*H*4);
-  for(let y=0;y<H;y++)for(let x=0;x<W;x++){
+  for(let y=0;y<H;y++){
+   if(gains){const at=Math.min(2,Math.max(0,(y-here.top)/(here.bottom-here.top+1)*3-.5)),low=Math.floor(at),high=Math.min(2,low+1),mix=at-low;for(let c=0;c<3;c++)gain[c]=gains[low][c]*(1-mix)+gains[high][c]*mix;}
+   for(let x=0;x<W;x++){
     const p=y*W+x;let a=alpha[p];if(!a)continue;
     let edge=false;
     if(x>0&&alpha[p-1]<a){a=alpha[p-1];edge=true;}if(x<W-1&&alpha[p+1]<a){a=alpha[p+1];edge=true;}if(y>0&&alpha[p-W]<a){a=alpha[p-W];edge=true;}if(y<H-1&&alpha[p+W]<a){a=alpha[p+W];edge=true;}
     if(!a)continue;
-    const i=p*4,k=a/255,r=data[i],b=data[i+2];
-    // Spill: green may not stand above the brighter of red and blue; right at the edge, not above their middle.
-    const g=Math.min(data[i+1],edge||a<250?Math.round((r+b)/2):Math.max(r,b));
+    const i=p*4,k=a/255,r=Math.min(255,data[i]*gain[0]),b=Math.min(255,data[i+2]*gain[2]);
+    // Spill: green may not stand above the brighter of red and blue; on skin and right at the edge, not above their middle.
+    const g=Math.min(Math.min(255,data[i+1]*gain[1]),r>b||edge||a<250?(r+b)/2:Math.max(r,b));
     out[i]=Math.round(r*k);out[i+1]=Math.round(g*k);out[i+2]=Math.round(b*k);out[i+3]=a;
+   }
   }
   return sharp(out,{raw:{width:W,height:H,channels:4}}).png({compressionLevel:3}).toBuffer();
 }
@@ -60,7 +82,7 @@ export async function characterWalkStanding(png){
 // A character's walk: a short video of them walking out of the dark, made by the app's video model from their
 // full-body picture, cut out frame by frame and kept as one see-through WebM beside a note of where they stand in its
 // last frame. One walk per character; making it again replaces it. The generated video itself stays in ComfyUI's output.
-export function createCharacterWalks({dataDir,app,cutout,environmentId,ffmpeg,pollMs=3000,timeoutMs=30*60*1000}={}){
+export function createCharacterWalks({dataDir,app,cutout,environmentId,ffmpeg,still,pollMs=3000,timeoutMs=30*60*1000}={}){
   const directory=path.resolve(dataDir,'character-walk'),making=new Map(),failed=new Map();
   const video=id=>path.join(directory,id+'.webm'),note=id=>path.join(directory,id+'.json');
   async function list(){
@@ -103,7 +125,10 @@ export function createCharacterWalks({dataDir,app,cutout,environmentId,ffmpeg,po
     job.stage='cutting';
     const cut=await cutout().cutVideo(environment,{buffer:bytes,key:id});
     if(cut.frames.length<FPS)throw fail(502,'The walk came back too short.');
-    for(let index=0;index<cut.frames.length;index++)cut.frames[index]=await characterWalkClean(cut.frames[index]);
+    // Without the picture's skin colour the walk would keep the green screen's cast, so this may not fail quietly.
+    const tone=await characterWalkToneOf(await still(picture.assetId));
+    if(!tone)throw fail(422,'The full-body picture has no skin colour to match the walk to.');
+    for(let index=0;index<cut.frames.length;index++)cut.frames[index]=await characterWalkClean(cut.frames[index],{tone});
     const standing=await characterWalkStanding(cut.frames.at(-1));
     job.stage='saving';
     const folder=await mkdtemp(path.join(os.tmpdir(),'awiw-walk-'));
@@ -111,7 +136,7 @@ export function createCharacterWalks({dataDir,app,cutout,environmentId,ffmpeg,po
       for(let index=0;index<cut.frames.length;index++)await writeFile(path.join(folder,'f'+String(index+1).padStart(4,'0')+'.png'),cut.frames[index]);
       await encode(folder,path.join(folder,'walk.webm'));
       await mkdir(directory,{recursive:true});
-      await writeFile(note(id)+'.tmp',JSON.stringify({...standing,frames:cut.frames.length,fps:FPS,picture:picture.assetId,face:close?.assetId||null,requestId,madeAt:new Date().toISOString()}));
+      await writeFile(note(id)+'.tmp',JSON.stringify({...standing,frames:cut.frames.length,fps:FPS,picture:picture.assetId,face:close?.assetId||null,requestId,tone:tone.bands.map(band=>band.map(value=>Math.round(value*1000)/1000)),madeAt:new Date().toISOString()}));
       await writeFile(video(id)+'.tmp',await readFile(path.join(folder,'walk.webm')));
       await rename(video(id)+'.tmp',video(id));await rename(note(id)+'.tmp',note(id));
     }finally{await rm(folder,{recursive:true,force:true}).catch(()=>{});await rm(video(id)+'.tmp',{force:true}).catch(()=>{});await rm(note(id)+'.tmp',{force:true}).catch(()=>{});}

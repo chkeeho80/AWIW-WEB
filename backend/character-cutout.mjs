@@ -1,4 +1,4 @@
-import { mkdir, open, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, open, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import sharp from 'sharp';
 import { createCharacterWalks } from './character-walk.mjs';
@@ -14,7 +14,9 @@ const WALKS=/^\/api\/character-studio\/cutout\/walk(?:\/([A-Za-z0-9][A-Za-z0-9_-
 export function createCharacterCutoutService({dataDir,readImage,cutout,environmentId,app,ffmpeg}={}){
   const directory=path.resolve(dataDir,'character-cutout'),making=new Map();
   const fileOf=id=>path.join(directory,id+'.webp');
-  const walks=createCharacterWalks({dataDir,app,cutout,environmentId,ffmpeg});
+  // The walk maker reads the character's cut-out picture for its skin colour; it is made first if it is not there yet.
+  const still=async id=>{if(!await stat(fileOf(id)).catch(()=>null)){let job=making.get(id);if(!job){job=make(id).finally(()=>making.delete(id));making.set(id,job);}await job;}return readFile(fileOf(id));};
+  const walks=createCharacterWalks({dataDir,app,cutout,environmentId,ffmpeg,still});
   async function make(id){
     const source=await readImage(id,{original:true});
     const png=await sharp(source.buffer).rotate().resize({width:MAX_SIDE,height:MAX_SIDE,fit:'inside',withoutEnlargement:true}).removeAlpha().png().toBuffer();
