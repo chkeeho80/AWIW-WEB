@@ -24,6 +24,7 @@ const STOCK_IDEAS = ['solo dance', 'hip hop dance', 'k-pop dance', 'street dance
 const WORDS = {
   ko: {
     base: '기본 그림', baseHint: '결과의 얼굴·옷·배경이 이 그림에서 와요', ref: '참조 영상', refHint: '여기서는 동작과 표정만 가져와요',
+    stSolo: '한 사람만', stUse: '이 동작으로', stNoPreview: '이 영상은 미리보기가 없어 멈춘 그림으로 보여요', stAssets: '자산에서', stComputer: '내 컴퓨터에서', stHint: '필름 한 칸의 너비가 영상 길이예요. 올려 두면 무대에서 움직이고, 누르면 골라져요.', stCount: '{n}개', stSoloHelp: '제목과 태그에 여럿·군중이라고 적힌 영상을 빼요',
     change: '바꾸기', assets: '자산', computer: '내 컴퓨터', search: '외부 검색', chooseBase: '사람이 크고 또렷하게 나온 그림을 골라 주세요', chooseRef: '따라 할 춤이나 동작 영상을 골라 주세요',
     source: '출처', framing: '구도', size: '크기', video: '영상', fromAsset: '자산 · {name}', fromComputer: '내 컴퓨터 · {name}',
     looking: '그림을 살펴보는 중…', lookingRef: '영상을 살펴보는 중…', baseNote: '얼굴이 작게 나온 그림이면 결과가 다른 사람처럼 보일 수 있어요.',
@@ -74,6 +75,7 @@ const WORDS = {
   },
   en: {
     base: 'Base picture', baseHint: 'Face, clothes and place come from this picture', ref: 'Reference video', refHint: 'Only the motion and expression come from here',
+    stSolo: 'One person', stUse: 'Use this movement', stNoPreview: 'This video has no preview, so it is shown as a still', stAssets: 'From assets', stComputer: 'From this computer', stHint: 'A frame is as wide as its video is long. Rest on one and it moves on the stage; press it to choose it.', stCount: '{n}', stSoloHelp: 'Leaves out videos whose title or tags say group or crowd',
     change: 'Change', assets: 'Assets', computer: 'This computer', search: 'Stock search', chooseBase: 'Choose a picture with a large, clear person', chooseRef: 'Choose a video of the dance or movement to follow',
     source: 'Source', framing: 'Framing', size: 'Size', video: 'Video', fromAsset: 'Assets · {name}', fromComputer: 'This computer · {name}',
     looking: 'Looking at the picture…', lookingRef: 'Looking at the video…', baseNote: 'If the face is small in the picture, the result may look like someone else.',
@@ -566,28 +568,44 @@ export function createMotionComposer({ escapeHtml, icon = () => '', toast = () =
   }
 
   // --- the chooser: assets, this computer, stock search --------------------------------------------------------------
-  function picker() {
-    const p = state.picker, kind = p.kind, tabs = [['assets', tr('assets')], ['computer', tr('computer')], ...(kind === 'ref' ? [['search', tr('search')]] : [])];
-    return `<div class="cmo-shade" data-act="close-picker"></div><div class="cmo-modal" role="dialog" aria-modal="true" aria-label="${esc(kind === 'ref' ? tr('pickRef') : tr(swapOn() ? 'pickPerson' : 'pickBase'))}">
-      <header class="cmo-mh"><h2>${esc(kind === 'ref' ? tr('pickRef') : tr(swapOn() ? 'pickPerson' : 'pickBase'))}</h2><div class="cmo-tabs">${tabs.map(([id, label]) => `<button type="button" class="${p.tab === id ? 'on' : ''}" data-tab-switch="${id}">${esc(label)}</button>`).join('')}</div>${p.tab === 'search' ? `<button type="button" class="cmo-keyset ${p.keys ? 'on' : ''}" data-act="toggle-keys" aria-expanded="${p.keys ? 'true' : 'false'}">${renderIcon('settings', { size: 14 })}<span>${esc(tr('siteKeys'))}</span></button>` : ''}<button type="button" class="cmo-x" data-act="close-picker" aria-label="${esc(tr('close'))}">✕</button></header>
-      ${searchTab()}
-      ${p.error ? `<p class="cmo-error cmo-pad">${esc(p.error)}</p>` : ''}
-      ${true ? `<footer class="cmo-mf"><span class="cmo-lic">${tr('footer')}</span><button type="button" class="cmo-btn primary" data-act="use-hit" ${p.chosen && !p.importing ? '' : 'disabled'}>${esc(p.importing ? tr('importing') : tr('use'))}</button></footer>` : ''}
-    </div>`;
+  function stockShown() {
+    const p = state.picker, range = STOCK_LENGTHS[p.length];
+    return (p.results || []).filter(item => (!p.orientation || (p.orientation === 'vertical' ? item.height > item.width : item.width >= item.height))
+      && (!range || item.duration >= range[0] && item.duration < range[1]) && (p.solo === false || !item.badges?.includes('group')));
   }
-  function searchTab() {
-    const p = state.picker, sites = (p.sites || []).filter(row => !row.manual);
-    const chips = sites.map(row => { const on = p.selected.includes(row.id) && row.configured; return `<button type="button" class="cmo-chip ${on ? 'on' : ''} ${row.configured ? '' : 'lock'}" data-site="${esc(row.id)}">${esc(row.label)}${row.configured ? '' : ` · ${esc(tr('keyNeeded'))}`}</button>`; }).join('');
-    const keyPanel = p.keys ? keysPanel() : '';
-    const range = STOCK_LENGTHS[p.length];
-    const items = (p.results || []).filter(item => (!p.orientation || (p.orientation === 'vertical' ? item.height > item.width : item.width >= item.height)) && (!range || item.duration >= range[0] && item.duration < range[1]));
-    const grid = p.loading ? `<p class="cmo-muted">${esc(tr('loading'))}</p>` : items.map(item => {
-      const label = sites.find(row => row.id === item.site)?.label || item.site;
-      return `<button type="button" class="cmo-it ${p.chosen === `${item.site}:${item.id}` ? 'pick' : ''}" data-hit="${esc(item.site)}:${esc(item.id)}"><img src="${esc(route(`stock/${item.site}/${item.id}/thumb`))}" alt="" loading="lazy">
-        <span class="ib"><span class="cr">${esc(label)} #${esc(item.id)}${item.author ? ` · ${esc(item.author)}` : ''} · ${item.duration}${esc(tr('sec'))}</span></span></button>`;
-    }).join('') || `<p class="cmo-muted">${esc(p.searched ? tr('noItems') : '')}</p>`;
-    return `<div class="cmo-q"><input class="cmo-inp" type="search" data-stock-query value="${esc(p.query || '')}" placeholder="${esc(tr('query'))}">${chips}
-      <button type="button" class="cmo-chip ${p.orientation === 'vertical' ? 'on' : ''}" data-orient="vertical">${esc(tr('vertical'))}</button><button type="button" class="cmo-chip ${p.orientation === 'horizontal' ? 'on' : ''}" data-orient="horizontal">${esc(tr('horizontal'))}</button></div><div class="cmo-ideas">${Object.keys(STOCK_LENGTHS).map(id => `<button type="button" class="cmo-chip ${p.length === id ? 'on' : ''}" data-len="${id}">${esc(tr('len' + id[0].toUpperCase() + id.slice(1)))}</button>`).join('')}<i class="cmo-sep"></i><span>${esc(tr('suggest'))}</span>${STOCK_IDEAS.map(idea => `<button type="button" class="cmo-chip ${p.query === idea ? 'on' : ''}" data-idea="${esc(idea)}">${esc(idea)}</button>`).join('')}</div>${keyPanel}<div class="cmo-grid">${grid}</div>`;
+  const stockKey = item => `${item.site}:${item.id}`;
+  function stockStage(item) {
+    if (!item) return '';
+    const sites = state.picker.sites || [], label = sites.find(row => row.id === item.site)?.label || item.site, thumb = route(`stock/${item.site}/${item.id}/thumb`);
+    return `<div class="cms-screen ${item.height > item.width ? 'tall' : 'wide'}"><img src="${esc(thumb)}" alt="">${item.hasPreview ? `<video muted loop playsinline autoplay preload="auto" src="${esc(route(`stock/${item.site}/${item.id}/preview`))}"></video>` : ''}</div>
+      <div class="cms-say"><b>${esc(item.title || `${label} #${item.id}`)}</b><small>${esc(label)}${item.author ? ` · ${esc(item.author)}` : ''} · ${item.duration}${esc(tr('sec'))}${item.width && item.height ? ` · ${item.width}×${item.height}` : ''}</small>${item.hasPreview ? '' : `<small>${esc(tr('stNoPreview'))}</small>`}</div>`;
+  }
+  // The stage shows one result without repainting the screen, so resting on a frame never restarts the others.
+  function stockShow(key) {
+    const p = state.picker, node = host?.querySelector('[data-stock-stage]'); if (!p || !node) return;
+    const item = stockShown().find(row => stockKey(row) === key); if (!item || node.dataset.stockStage === key) return;
+    node.dataset.stockStage = key; node.innerHTML = stockStage(item);
+    for (const frame of host.querySelectorAll('[data-hit]')) frame.classList.toggle('at', frame.dataset.hit === key);
+  }
+  function picker() {
+    const p = state.picker, kind = p.kind, sites = (p.sites || []).filter(row => !row.manual), items = stockShown();
+    const word = (on, attrs, label, title = '') => `<button type="button" class="cms-word ${on ? 'on' : ''}" ${attrs} aria-pressed="${on ? 'true' : 'false'}"${title ? ` title="${esc(title)}"` : ''}>${esc(label)}</button>`;
+    const siteWords = sites.map(row => { const on = p.selected.includes(row.id) && row.configured; return `<button type="button" class="cms-word ${on ? 'on' : ''} ${row.configured ? '' : 'lock'}" data-site="${esc(row.id)}" aria-pressed="${on ? 'true' : 'false'}">${esc(row.label)}${row.configured ? '' : ` · ${esc(tr('keyNeeded'))}`}</button>`; }).join('');
+    const current = items.find(row => stockKey(row) === p.chosen) || items[0] || null;
+    const strip = items.map(item => `<button type="button" class="cms-frame ${p.chosen === stockKey(item) ? 'pick' : ''} ${current && stockKey(current) === stockKey(item) ? 'at' : ''}" data-hit="${esc(stockKey(item))}" style="--w:${Math.round(Math.min(300, Math.max(84, 70 + item.duration * 3.2)))}px" aria-label="${esc(item.title || item.id)} · ${item.duration}${esc(tr('sec'))}"><img src="${esc(route(`stock/${item.site}/${item.id}/thumb`))}" alt="" loading="lazy" draggable="false"><i>${item.duration}${esc(tr('sec'))}</i></button>`).join('');
+    return `<div class="cms" role="dialog" aria-modal="true" aria-label="${esc(kind === 'ref' ? tr('pickRef') : tr(swapOn() ? 'pickPerson' : 'pickBase'))}">
+      <header class="cms-top"><input class="cms-find" type="search" data-stock-query value="${esc(p.query || '')}" placeholder="${esc(tr('query'))}" aria-label="${esc(tr('search'))}">
+        ${word(p.solo !== false, 'data-solo="1"', tr('stSolo'), tr('stSoloHelp'))}<i class="cms-dot"></i>${word(p.orientation === 'vertical', 'data-orient="vertical"', tr('vertical'))}${word(p.orientation === 'horizontal', 'data-orient="horizontal"', tr('horizontal'))}<i class="cms-dot"></i>${Object.keys(STOCK_LENGTHS).map(id => word(p.length === id, `data-len="${id}"`, tr('len' + id[0].toUpperCase() + id.slice(1)))).join('')}
+        <span class="cms-right"><button type="button" class="cms-word" data-tab-switch="assets">${esc(tr('stAssets'))}</button><button type="button" class="cms-word" data-tab-switch="computer">${esc(tr('stComputer'))}</button><button type="button" class="cms-gear ${p.keys ? 'on' : ''}" data-act="toggle-keys" aria-expanded="${p.keys ? 'true' : 'false'}" aria-label="${esc(tr('siteKeys'))}" title="${esc(tr('siteKeys'))}">${renderIcon('settings', { size: 16 })}</button><button type="button" class="cms-x" data-act="close-picker" aria-label="${esc(tr('close'))}">✕</button></span></header>
+      <div class="cms-ideas"><span>${esc(tr('suggest'))}</span>${STOCK_IDEAS.map(idea => `<button type="button" class="cms-word ${p.query === idea ? 'on' : ''}" data-idea="${esc(idea)}">${esc(idea)}</button>`).join('')}<i class="cms-dot"></i>${siteWords}</div>
+      ${p.keys ? keysPanel() : ''}
+      <section class="cms-stage"><div class="cms-floor" aria-hidden="true"></div>
+        ${p.loading ? `<p class="cms-note">${esc(tr('loading'))}</p>` : current ? `<div class="cms-show" data-stock-stage="${esc(stockKey(current))}">${stockStage(current)}</div>` : `<p class="cms-note">${esc(p.searched ? tr('noItems') : '')}</p>`}
+        ${p.error ? `<p class="cmo-error cms-error">${esc(p.error)}</p>` : ''}
+        <button type="button" class="cms-use" data-act="use-hit" ${p.chosen && !p.importing ? '' : 'disabled'}>${esc(p.importing ? tr('importing') : tr('stUse'))}</button></section>
+      <div class="cms-strip" data-stock-strip>${strip}</div>
+      <footer class="cms-foot"><span>${esc(tr('stHint'))}${items.length ? ` · ${esc(tr('stCount', { n: items.length }))}` : ''}</span><span class="cmo-lic">${tr('footer')}</span></footer>
+    </div>`;
   }
 
   // Site keys: each stock site's state, with save, replace and remove. Keys are kept by the app, never shown again,
@@ -614,7 +632,7 @@ export function createMotionComposer({ escapeHtml, icon = () => '', toast = () =
     if (tab === 'assets') { if (state.picker) { state.lastPicker = state.picker; state.picker = null; paint(); } assetPickers[kind].openAssets(); return; }
     if (tab === 'computer') { if (state.picker) { state.lastPicker = state.picker; state.picker = null; paint(); } host?.querySelector(`[data-file="${kind}"]`)?.click(); return; }
     const previous = state.picker || state.lastPicker;
-    state.picker = { kind, tab: 'search', query: previous?.query || 'dance', selected: previous?.selected || [], orientation: previous?.orientation || '', length: previous?.length || '', scans: previous?.scans || {}, results: previous?.results || [], sites: previous?.sites, searched: previous?.searched, keys: previous?.keys || false, error: '' };
+    state.picker = { kind, tab: 'search', query: previous?.query || 'dance', selected: previous?.selected || [], orientation: previous?.orientation || '', length: previous?.length || '', scans: previous?.scans || {}, solo: previous?.solo !== false, chosen: previous?.chosen || null, results: previous?.results || [], sites: previous?.sites, searched: previous?.searched, keys: previous?.keys || false, error: '' };
     paint();
     if (!state.picker.sites) {
       try { state.picker.sites = (await api(route('stock/sites'))).items; if (!state.picker.selected.length) state.picker.selected = state.picker.sites.filter(row => row.configured).map(row => row.id); } catch (error) { state.picker.error = error.message; }
@@ -769,7 +787,13 @@ export function createMotionComposer({ escapeHtml, icon = () => '', toast = () =
       else d[seg] = value;
       edited(); paint(); return;
     }
-    if (target.dataset.hit) { p.chosen = target.dataset.hit; paint(); return; }
+    if (target.dataset.hit) {
+      p.chosen = target.dataset.hit; stockShow(p.chosen);
+      for (const frame of host.querySelectorAll('[data-hit]')) frame.classList.toggle('pick', frame.dataset.hit === p.chosen);
+      const use = host.querySelector('[data-act="use-hit"]'); if (use) use.disabled = Boolean(p.importing);
+      return;
+    }
+    if (target.dataset.solo) { p.solo = p.solo === false; paint(); return; }
     if (target.dataset.site) {
       const row = p.sites.find(item => item.id === target.dataset.site);
       if (!row?.configured) { p.keys = true; p.keyFocus = row.id; paint(); host.querySelector(`[data-key="${CSS.escape(row.id)}"]`)?.focus(); return; }
@@ -839,22 +863,20 @@ export function createMotionComposer({ escapeHtml, icon = () => '', toast = () =
     if (event.key === 'Enter' && event.target.matches('[data-key]')) { saveKey(event.target.dataset.key); return; }
     if (event.key === 'Enter' && event.target.matches('[data-stock-query]')) { state.picker.query = event.target.value; stockSearch(); }
   }
-  // A stock result plays its small preview while the pointer rests on it, so its movement can be judged before choosing.
+  // Resting on a frame of the film puts that result on the stage, moving; leaving the film returns to the chosen one.
   let hoverTimer = null;
   function onHover(event) {
     const hit = event.target.closest?.('[data-hit]'); if (!hit || !host?.contains(hit) || hit.contains(event.relatedTarget)) return;
-    clearTimeout(hoverTimer);
-    hoverTimer = setTimeout(() => {
-      if (!hit.isConnected || hit.querySelector('.cmo-hitvid') || !hit.matches(':hover')) return;
-      const [site, id] = hit.dataset.hit.split(':'), video = host.ownerDocument.createElement('video');
-      Object.assign(video, { muted: true, loop: true, playsInline: true, autoplay: true, preload: 'auto', className: 'cmo-hitvid', src: route(`stock/${site}/${id}/preview`) });
-      video.addEventListener('canplay', () => video.classList.add('on'), { once: true });
-      hit.prepend(video);
-    }, 250);
+    clearTimeout(hoverTimer); hoverTimer = setTimeout(() => { if (hit.isConnected && hit.matches(':hover')) stockShow(hit.dataset.hit); }, 140);
   }
   function onLeave(event) {
-    const hit = event.target.closest?.('[data-hit]'); if (!hit || hit.contains(event.relatedTarget)) return;
-    clearTimeout(hoverTimer); hit.querySelector('.cmo-hitvid')?.remove();
+    const strip = event.target.closest?.('[data-stock-strip]'); if (!strip || strip.contains(event.relatedTarget)) return;
+    clearTimeout(hoverTimer); const back = state.picker?.chosen || stockShown()[0] && stockKey(stockShown()[0]); if (back) stockShow(back);
+  }
+  // The wheel over the film moves along it.
+  function onWheel(event) {
+    const strip = event.target.closest?.('[data-stock-strip]'); if (!strip || Math.abs(event.deltaX) > Math.abs(event.deltaY)) return;
+    strip.scrollLeft += event.deltaY; event.preventDefault();
   }
   function onPointer(event) {
     if (event.button !== 0) return;
@@ -898,7 +920,7 @@ export function createMotionComposer({ escapeHtml, icon = () => '', toast = () =
     },
     async mount(element, options = {}) {
       host = element; controller = new AbortController(); lastHtml = {}; host.innerHTML = '';
-      for (const [name, fn] of [['click', onClick], ['change', onChange], ['input', onInput], ['keydown', onKey], ['pointerdown', onPointer], ['mouseover', onHover], ['mouseout', onLeave], ['dragover', onDrag], ['dragleave', onDrag], ['drop', onDrag]]) host.addEventListener(name, fn);
+      for (const [name, fn] of [['click', onClick], ['change', onChange], ['input', onInput], ['keydown', onKey], ['pointerdown', onPointer], ['mouseover', onHover], ['mouseout', onLeave], ['wheel', onWheel], ['dragover', onDrag], ['dragleave', onDrag], ['drop', onDrag]]) host.addEventListener(name, fn);
       paint();
       for (const picker of Object.values(assetPickers)) picker.mount(host);
       try { await findEnvironment(); } catch (error) { state.error = error.message; }
@@ -915,7 +937,7 @@ export function createMotionComposer({ escapeHtml, icon = () => '', toast = () =
       clearTimeout(timer); clearTimeout(catalogTimer); controller?.abort();
       try { workSession.capture(); workSession.unmount(); } catch { /* Nothing to keep. */ }
       for (const picker of Object.values(assetPickers)) { try { picker.closeAssets({ restoreFocus: false }); picker.unmount(); } catch { /* Already closed. */ } }
-      if (host) { for (const [name, fn] of [['click', onClick], ['change', onChange], ['input', onInput], ['keydown', onKey], ['pointerdown', onPointer], ['mouseover', onHover], ['mouseout', onLeave], ['dragover', onDrag], ['dragleave', onDrag], ['drop', onDrag]]) host.removeEventListener(name, fn); host.innerHTML = ''; }
+      if (host) { for (const [name, fn] of [['click', onClick], ['change', onChange], ['input', onInput], ['keydown', onKey], ['pointerdown', onPointer], ['mouseover', onHover], ['mouseout', onLeave], ['wheel', onWheel], ['dragover', onDrag], ['dragleave', onDrag], ['drop', onDrag]]) host.removeEventListener(name, fn); host.innerHTML = ''; }
       benchObserver?.disconnect(); benchObserver = null; scene?.stop(); scene = null;
       stageFrame.unmount(); motionDeck?.unmount(); motionDeck = null; wayMemory = {}; host = null;
     },

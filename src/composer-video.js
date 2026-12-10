@@ -1772,7 +1772,7 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
       return;
     }
     if(name==='release-memory'){if(releasingMemory||busyProject())return;releasingMemory=true;paintToolbar();try{const result=await api(executionRoute('/video/memory/release'),{});toast(tr(result.requested?'memoryReleaseRequested':'memoryReleaseBusy'));}finally{releasingMemory=false;paintToolbar();}return;}
-    if(name==='add-lora'){if(busyProject()||state.submitting||!recipe()?.loraSupport?.available)return;loraTarget={environmentId:state.generationEnvironmentId,projectId:state.project?.id,sceneId:state.sceneId};return loraPicker.open({host:host.querySelector('[data-cv-dialogs]'),environmentId:state.generationEnvironmentId,files:state.catalog?.options?.loras||[],focusReturn:()=>host?.querySelector('[data-cv-action=add-lora]')?.focus()});}
+    if(name==='add-lora'){if(busyProject()||state.submitting||!recipe()?.loraSupport?.available)return;loraTarget={environmentId:state.generationEnvironmentId,projectId:state.project?.id,sceneId:state.sceneId};return loraPicker.open({host:host.querySelector('[data-cv-dialogs]'),environmentId:state.generationEnvironmentId,files:state.catalog?.options?.loras||[],model:{label:recipe()?.name||'',files:[state.draft.models?.primary,state.draft.models?.secondary].filter(Boolean)},focusReturn:()=>host?.querySelector('[data-cv-action=add-lora]')?.focus()});}
     if(name==='lora-trigger'){
       if(busyProject()||state.submitting)return;
       const [index,wordIndex]=String(value).split(':').map(Number),row=state.draft.loras[index],word=loraPresentations.get(loraKey(row?.name))?.triggerWords?.[wordIndex];

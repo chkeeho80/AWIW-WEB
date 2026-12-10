@@ -1042,7 +1042,7 @@ export function createImageComposer({escapeHtml,icon=()=>'',toast=()=>{},navigat
     }
     if(name==='reset-output'){state.error='';state.draft.output.subfolder='';persist();workSession.capture({userEdit:true});paintForm();return;}
     if(name==='lora-advanced'){const index=Number(value),row=state.draft.loras[index];if(!row)return;loraAdvancedByName[loraKey(row.name)]=!isLoraAdvanced(row);persist();paintLoras();host?.querySelector(`[data-ci-action="lora-advanced"][data-value="${index}"]`)?.focus();return;}
-    if(name==='add-lora'){return loraPicker.open({host:host.querySelector('[data-ci-dialogs]'),environmentId:state.environmentId,files:options().loras||[],focusReturn:()=>host?.querySelector('[data-ci-action="add-lora"]')?.focus()});}
+    if(name==='add-lora'){return loraPicker.open({host:host.querySelector('[data-ci-dialogs]'),environmentId:state.environmentId,files:options().loras||[],model:{label:modelLabel(),files:modelFields().filter(field=>field.key==='modelName').map(field=>selectedModelFile(field)).filter(Boolean)},focusReturn:()=>host?.querySelector('[data-ci-action="add-lora"]')?.focus()});}
     if(name==='enlarge'){
       const files=imageFiles(state.selected),file=files[state.file]||files[0],dialog=host.querySelector('.ci-image-dialog');
       if(file&&dialog){dialog.querySelector('img').src=file.url;dialog.showModal();}return;
