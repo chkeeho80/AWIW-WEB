@@ -81,7 +81,7 @@
     },
     {
       "path": "src/app.js",
-      "sha256": "b04aa670a86d473098331df237028c305563a4249aa1fdca1aa9b6c703ddea0d"
+      "sha256": "33d425546fe6836c366c9e8ef22bd9895a2d8f8ce09e404e05032414975ae19d"
     },
     {
       "path": "src/asset-activity.js",
@@ -1879,8 +1879,8 @@
   "outputs": [
     {
       "path": "public/app/app.js",
-      "size": 367786,
-      "sha256": "b9de57487dc06d4f92fc4894f3252c9cd56e02fe67abc7d8f2d37a4d09c4d716"
+      "size": 367822,
+      "sha256": "dbac3161afceb4f7aed22f879e4b6c7abe3b3de61cde2e7d45522335dcf8e7c2"
     },
     {
       "path": "public/app/chunks/activity-GX2QFK7Z.js",
