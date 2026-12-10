@@ -107,6 +107,7 @@ export function createComfyWorkflowTemplates({esc,toast=()=>{},onNodes=()=>{},on
     if(dialog.dataset)dialog.dataset.step=step;
     if(!dialog.chainBound){dialog.chainBound=true;
       dialog.addEventListener('click',event=>{
+        for(const drop of dialog.querySelectorAll('.cwt-drop[open]'))if(!drop.contains(event.target)||event.target.closest?.('[data-template-choice]'))drop.open=false;
         const node=event.target.closest?.('[data-template-step]');if(node){step=node.dataset.templateStep;syncChain();return;}
         const pick=event.target.closest?.('[data-template-recipe-pick]'),select=dialog.querySelector('[data-template-recipe]');if(pick&&select&&!pick.disabled){select.value=pick.dataset.templateRecipePick;select.dispatchEvent(new Event('change',{bubbles:true}));return;}
         const choice=event.target.closest?.('[data-template-choice]');if(choice&&!choice.disabled){const target=choice.closest('[data-template-proxy]')?.previousElementSibling;if(target?.tagName==='SELECT'){target.value=choice.dataset.templateChoice;target.dispatchEvent(new Event('change',{bubbles:true}));queueMicrotask(syncChain);}return;}
@@ -126,7 +127,7 @@ export function createComfyWorkflowTemplates({esc,toast=()=>{},onNodes=()=>{},on
     if(shapes&&sizes){const html=[...sizes.options].map(option=>{const size=option.textContent.match(/(\d+)\s*×\s*(\d+)/);return size?`<button type="button" data-template-shape="${esc(option.value)}" aria-pressed="${option.selected}" ${sizes.disabled?'disabled':''}><i style="width:${Math.round(size[1]/11)}px;height:${Math.round(size[2]/11)}px"></i><span>${size[1]} × ${size[2]}</span><small>${esc(option.textContent.split(' · ')[0])}</small></button>`:'';}).join('');if(shapes.innerHTML!==html)shapes.innerHTML=html;}
     for(const select of dialog.querySelectorAll('select:not([data-template-recipe]):not([data-template-resolution])')){
       select.classList?.add('cwt-native');let proxy=select.nextElementSibling;if(!proxy?.matches?.('[data-template-proxy]')){proxy=document.createElement('div');proxy.setAttribute('data-template-proxy','');select.after(proxy);}
-      const options=[...select.options].filter(option=>option.value!==''),long=options.length>12,buttons=options.map(option=>`<button type="button" data-template-choice="${esc(option.value)}" aria-pressed="${option.selected}" ${select.disabled?'disabled':''}>${esc(option.textContent)}</button>`).join('');
+      const options=[...select.options].filter(option=>option.value!==''),long=options.length>5,buttons=options.map(option=>`<button type="button" data-template-choice="${esc(option.value)}" aria-pressed="${option.selected}" ${select.disabled?'disabled':''}>${esc(option.textContent)}</button>`).join('');
       const html=long?`<details class="cwt-drop"><summary>${esc(select.selectedOptions?.[0]?.textContent||'—')}</summary><div class="cwt-drop-list">${buttons}</div></details>`:`<div class="cwt-chips">${buttons}</div>`;
       if(proxy.dataset.html!==html){proxy.dataset.html=html;proxy.innerHTML=html;}
     }
