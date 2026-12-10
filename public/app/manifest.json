@@ -1653,7 +1653,7 @@
     },
     {
       "path": "src/studio-civitai-curate.css",
-      "sha256": "a71898f245a8667c1cc6d7cb6e70474cff2e4fa4649a5cd49722c6018788d7b1"
+      "sha256": "bbd6504f45e0100b1714bbf84a0d3bb5fe982b1f2a21a0f04d90d6d4f81c522b"
     },
     {
       "path": "src/studio-civitai-search.css",
@@ -2477,8 +2477,8 @@
     },
     {
       "path": "public/app/styles-09.css",
-      "size": 100537,
-      "sha256": "6ef7f3f5b5538882da75ea8807258add2a54d97341b6ae98ee541f9647382481"
+      "size": 100705,
+      "sha256": "511ed2662cc9ce145f66b3bab3f117bdd1ea5490839dfcc82fd3e22f48486a9d"
     },
     {
       "path": "public/app/styles-10.css",
