@@ -131,7 +131,7 @@ export function createComfyWorkflowTemplates({esc,toast=()=>{},onNodes=()=>{},on
       const html=long?`<details class="cwt-drop"><summary>${esc(select.selectedOptions?.[0]?.textContent||'—')}</summary><div class="cwt-drop-list">${buttons}</div></details>`:`<div class="cwt-chips">${buttons}</div>`;
       if(proxy.dataset.html!==html){proxy.dataset.html=html;proxy.innerHTML=html;}
     }
-    if(step==='sampler'){const details=q('[data-template-settings]');if(details&&!details.open)details.open=true;}
+    if(step==='sampler')for(const details of [q('[data-template-settings]'),q('[data-template-advanced]')])if(details&&!details.open)details.open=true;
   }
   function paint(){
     if(!dialog)return;
