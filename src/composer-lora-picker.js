@@ -104,17 +104,17 @@ export function createComposerLoraPicker({ escapeHtml, fetcher = (...args) => fe
   }
   function place() {
     if (!dialog) return;
-    const ring = $('[data-clp-ring]'), width = ring.clientWidth, height = ring.clientHeight;
+    const ring = $('[data-clp-ring]'), width = dialog.clientWidth, height = dialog.clientHeight;
     if (!width || !height) return;
-    const tall = Math.min(height * .6, 430), wide = tall * .74, radius = Math.max(width * 1.05, 1100), step = wide * 1.14 / radius;
+    const top = Math.round(Math.min(112, height * .135)), tall = Math.min(height * .43, 400), wide = tall * .74, radius = Math.max(width * 1.1, 1200), step = wide * 1.14 / radius;
     const reach = Math.ceil((width / 2 + wide) / (wide * 1.14)) + 1, centre = Math.round(rot), keep = new Set();
-    ring.style.setProperty('--clp-w', wide + 'px'); ring.style.setProperty('--clp-h', tall + 'px');
+    for (const [name, value] of [['--clp-w', wide], ['--clp-h', tall], ['--clp-y', top]]) dialog.style.setProperty(name, value + 'px');
     for (let index = Math.max(0, centre - reach); index <= Math.min(items.length - 1, centre + reach); index++) {
       const item = items[index], angle = (index - rot) * step; keep.add(item.key);
       let element = nodes.get(item.key);
       if (!element) { element = card(item, index); nodes.set(item.key, element); ring.append(element); }
       element.dataset.clpCard = String(index);
-      const near = Math.max(0, 1 - Math.abs(index - rot)), x = width / 2 + radius * Math.sin(angle) - wide / 2, y = height * .09 + radius * (1 - Math.cos(angle));
+      const near = Math.max(0, 1 - Math.abs(index - rot)), x = width / 2 + radius * Math.sin(angle) - wide / 2, y = top + tall * .08 + radius * (1 - Math.cos(angle));
       element.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) rotate(${(angle * 57.2958).toFixed(2)}deg) scale(${(1 + near * .16).toFixed(3)})`;
       element.style.zIndex = String(100 - Math.abs(index - centre));
       element.classList.toggle('is-mid', index === centre);
