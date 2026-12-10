@@ -1146,6 +1146,16 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
     const download = downloadFile ? renderComposerIconLink({icon:'download',label:downloadLabel,href:downloadFile.url,download:downloadFile.filename || 'video.mp4'}).replace('</a>',`<span>${esc(downloadLabel)}</span></a>`) : '';
     return `<div class="cv-media-viewport"><div class="cv-stage" data-cv-orientation="${layout.orientation}" style="--cv-media-ratio:${layout.ratio}">${media}</div></div>${referenceUrl?`<p class="cv-reference-caption">${tr('inputPreviewCaption')}</p>`:''}${state.playbackError?`<p class="cv-muted cv-small" role="status">${esc(state.playbackError)}</p>`:''}<div class="cv-result-toolbar"${job||download?'':' hidden'}><div class="cv-actions cv-result-tools">${download}${!readOnlyProject()&&file&&job?.status==='complete'?button('upscale-clip',tr('aiUpscale'),{disabled:busyProject()||state.conflict||upscaleSubmitting}):''}</div><details class="cv-result-more"><summary>${tr('resultDetails')}</summary><div class="cv-result-more-body"><div class="cv-actions">${!readOnlyProject()&&job?.settings ? button('reuse', tr('reuse')) : ''}${job?.graph || job?.prompt ? button('workflow', tr('workflow')) : ''}</div>${resultSaveView()}<div data-cv-preview-audio>${resultAudioView(file)}</div>${resultSettingsView(job)}</div></details></div>${deliveryWarning?`<p class="cv-muted cv-small" role="status">${esc(typeof deliveryWarning==='string'?deliveryWarning:deliveryWarning.message||'')}</p>`:''}${deliveryError?`<p class="cv-error" role="alert">${tr('conversionFailed')} ${esc(typeof deliveryError==='string'?deliveryError:deliveryError.message||'')}</p>`:''}${job?.error ? `<p class="cv-error" role="alert">${esc(typeof job.error === 'string' ? job.error : job.error.message)}</p>` : ''}`;
   }
+  // A clip whose file is gone from this computer: say so where the video stands, and show the finished video when there is one.
+  function clipFileGone(video){
+    if(!video?.matches?.('.cv-stage > video')||video.dataset.cvMissing||!host||!video.isConnected)return;
+      const film=[...(state.project?.exports||[])].reverse().find(item=>item.status==='complete'&&!item.deletedAt&&item.fileAvailable!==false&&safeVideoMediaUrl(item.url));
+      const useFilm=Boolean(film)&&!video.src.endsWith(film.url);video.dataset.cvMissing=useFilm?'film':'none';
+      const viewport=video.closest('.cv-media-viewport');viewport?.parentElement.querySelector('.cv-missing-note')?.remove();
+      viewport?.insertAdjacentHTML('afterend',`<p class="cv-missing-note" role="status">${tr(useFilm?'clipFileMissingFilm':'clipFileMissing')}</p>`);
+      if(useFilm){video.src=film.url;video.load();}
+  }
+  function watchStageVideo(){const video=host?.ownerDocument.querySelector('#main .cv-stage > video');if(!video||video.dataset.cvMissing)return;if(video.error)clipFileGone(video);else video.addEventListener('error',()=>clipFileGone(video),{once:true});}
   function paintResults() {
     if (!host) return;
     if(noticeBlocked()||emptyWorkspace()){
@@ -1156,7 +1166,7 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
     const errorHtml = `${error ? `<p class="cv-error" role="alert">${esc(error)}</p>` : ''}${state.uncertain ? button('recover', tr('reconnect')) : ''}`;
     if (errors.innerHTML !== errorHtml) errors.innerHTML = errorHtml;
     paintExecution();
-    const result = host.querySelector('[data-cv-result]'), template = document.createElement('div'); template.innerHTML = resultView();
+    const result = host.querySelector('[data-cv-result]'), template = document.createElement('div'); template.innerHTML = resultView();queueMicrotask(watchStageVideo);
     for(const selector of ['.cv-result-more','.cv-result-file','.cv-result-settings']){const current=result.querySelector(selector),next=template.querySelector(selector);if(current&&next)next.open=current.open;}
     // Stable media and its stage remain attached while background jobs progress.
     const stage = result.querySelector('.cv-stage'), nextStage = template.querySelector('.cv-stage');
@@ -1633,7 +1643,8 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
     }
     if(!stage)return;
     soundtrack.sync();
-    if(event.type==='error'){state.playing=false;state.playbackError=tr('playbackUnavailable');paintResults();return;}
+    // No repaint here: painting again makes a new video, which fails again, without end.
+    if(event.type==='error'){state.playing=false;clipFileGone(video);return;}
     const item=timelineClip();
     if(state.playing&&(event.type==='ended'||event.type==='timeupdate'&&video.currentTime>=(item?.trimEnd??video.duration)-.035))void advanceSequence();
     else if(item&&!state.playing){
@@ -1962,6 +1973,8 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
     },{signal});
     host.addEventListener('submit', event => { if (event.target.matches('.cv-form')) { event.preventDefault(); void submit(); } }, { signal });
     host.addEventListener('invalid', event => revealInvalidField(event.target), { signal, capture: true });
+    // A clip whose file is gone from this computer: say so where the video stands, and show the finished video when there is one.
+    host.ownerDocument.addEventListener('error', event => clipFileGone(event.target), { signal, capture: true });
     host.addEventListener('input', event => {const field=event.target;if(field.matches('[data-cv-work-query]')){paintProjectHeader();return;}if(readOnlyProject()||busyProject())return;if(field.matches('[data-cv-trim]')){updateTrim(field,{report:false});return;}if(field.matches('[data-cv-clip-name]')&&timelineClip()){field.setCustomValidity(field.value.trim()?'':tr('clipNameRequired'));if(field.value.trim())renameSource(timelineClip().source,field.value);return;}if(field.matches('[data-cv-scene-name]')&&scene()){scene().name=field.value;persist({userEdit:true});paintClipTools();return;}if(field.matches('[data-cv-project-name]')&&state.project){state.project.name=field.value;persist({userEdit:true});paintProjectHeader();return;}if (field.matches('[data-cv-field]') && field.tagName !== 'SELECT') setField(field); if(field.matches('[data-cv-field=prompt]'))paintFilmFrame(); }, { signal });
     host.addEventListener('change', event => {
       const field = event.target;

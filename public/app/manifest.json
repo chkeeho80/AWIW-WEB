@@ -705,7 +705,7 @@
     },
     {
       "path": "src/composer-video.js",
-      "sha256": "a692fcfc87f66d5d9ec319f8a45360393b27379e3bace45ee2c25f07ea9ad2e2"
+      "sha256": "c7547e6ff868f10281077e4f207220d44cf84da1ecaeb9e8654a46e6add4c70d"
     },
     {
       "path": "src/composer-voice-settings-deck.js",
@@ -1249,7 +1249,7 @@
     },
     {
       "path": "src/locales/composer-video.js",
-      "sha256": "17fe172b710af3d3906b22ef36f83760a8aa4ce057db6538f2180fe63fd7b482"
+      "sha256": "39dbe1710193fa58aaf82eaebb4c698376585b56b79864170093388d0bc1b4ef"
     },
     {
       "path": "src/locales/composer-voice.js",
@@ -1888,7 +1888,7 @@
     {
       "path": "public/app/app.js",
       "size": 367830,
-      "sha256": "b63dda8269bd89c35f616df3b1df261a585a70a9a9f62b84b727dc703ad40cf3"
+      "sha256": "577c78f590fc145c3854b0ec00e3cfc8112df97a8baabda23ef9095343853b6e"
     },
     {
       "path": "public/app/chunks/activity-GX2QFK7Z.js",
@@ -2301,9 +2301,9 @@
       "sha256": "b013e65b8be20bf0d34f50b76fa455bef3a42a009413c08e84d8a2440917cd4e"
     },
     {
-      "path": "public/app/chunks/composer-video-MGEPXD73.js",
-      "size": 414488,
-      "sha256": "74837788a560f77a4c0dd31f3c1ff1156f76713bf9bc880cf28434ea7925661b"
+      "path": "public/app/chunks/composer-video-V73XQN35.js",
+      "size": 415621,
+      "sha256": "c194568df9ffb6ba08684ccecae71775a90fc07ead73fe1c13b02f9b923418ed"
     },
     {
       "path": "public/app/chunks/composer-voice-NM4XUK6C.js",
@@ -2711,7 +2711,7 @@
     "/src/composer-motion.js": "/public/app/chunks/composer-motion-IRITDTMT.js",
     "/src/composer-music-video.js": "/public/app/chunks/composer-music-video-UKCPQMFO.js",
     "/src/composer-music.js": "/public/app/chunks/composer-music-FDFTU3MQ.js",
-    "/src/composer-video.js": "/public/app/chunks/composer-video-MGEPXD73.js",
+    "/src/composer-video.js": "/public/app/chunks/composer-video-V73XQN35.js",
     "/src/composer-voice.js": "/public/app/chunks/composer-voice-NM4XUK6C.js",
     "/src/connection-settings.js": "/public/app/chunks/connection-settings-JECTLFTW.js",
     "/src/director-canvas.js": "/public/app/chunks/director-canvas-BVNK66OS.js",

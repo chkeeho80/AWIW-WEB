@@ -192,3 +192,4 @@
   .creation-workbench .cv-stage { --cv-preview-height:min(62dvh,560px); }
 }
 @media(max-width:480px) { .creation-workbench .cv-fields:has(.cv-generation-source,.cv-scene-title) { grid-template-columns:minmax(0,1fr); }.creation-workbench .cv-fields > .cv-generation-timing { grid-column:1!important; grid-row:auto!important; }.creation-workbench .cv-memory-control { gap:6px; } }
+.cv-missing-note { margin:10px 0 0; text-align:center; font-size:13px; color:var(--muted); }

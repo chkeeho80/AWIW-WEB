@@ -35,6 +35,7 @@ registerMessages('composerVideo',{en:{modelInputRules:'Model input rules'},ko:{m
 
 registerMessages('composerVideo', {
   en: {
+    clipFileMissing:'This clip\'s file is no longer on this computer.',clipFileMissingFilm:'This clip\'s file is no longer on this computer. Showing the finished video instead.',
     legacyReadOnlyTitle:'Saved multi-clip work',legacyReadOnlyHelp:'This work keeps its saved scenes, clips, trims and soundtrack. You can view, play and export it; arranging and editing are no longer available.',legacyMedia:'Saved clips',legacyPlay:'Play saved sequence',legacyPause:'Pause saved sequence',singleClipSettings:'Video trim and soundtrack',exportVideo:'Export video',removeHistory:'Remove from history',
     installedConfigurations:'Installed acceleration options · your existing works stay unchanged',startWithConfiguration:'Start with {name}',
     prepareAcceleration:'Prepare acceleration model',
@@ -86,6 +87,7 @@ registerMessages('composerVideo', {
     generate: 'Generate video', submitting: 'Submitting…', stop: 'Stop this generation', cancelRequested: 'Cancellation requested', result: 'Result', emptyTitle: 'Your next scene starts here', emptyHelp: 'Choose a preset, describe the motion and generate. The video and its settings stay together.', background: 'Runs in ComfyUI in the background.', waiting: 'Waiting for the video', queued: 'Queued', running: 'Generating', complete: 'Completed', failed: 'Failed', canceled: 'Canceled', progress: 'Current step', preparing: 'Preparing models or processing frames…', recent: 'Recent generations', download: 'Download video', reuse: 'Use these settings', workflow: 'Open in Workspace', details: 'Generation settings', usedSeed: 'Used seed', noFiles: 'No saved video is available in this record.', historyError: 'Could not refresh generations.', elapsed: 'Elapsed', networkHelp: 'The connection was interrupted. Your submitted job may still be running. Check its status before generating again.', reconnect: 'Check submitted job', imported: 'Prompt copied to Video. Review the settings before generating.', invalidSettings: 'Check the highlighted settings.',
   },
   ko: {
+    clipFileMissing:'이 클립의 파일이 이 컴퓨터에 없습니다.',clipFileMissingFilm:'이 클립의 파일이 이 컴퓨터에 없어서, 완성된 영상을 대신 보여 줍니다.',
     legacyReadOnlyTitle:'저장된 여러 클립 작업',legacyReadOnlyHelp:'저장된 장면·클립·자르기·오디오는 그대로 보존돼요. 열람·재생·내보내기를 할 수 있으며, 클립 조립과 편집은 제공하지 않아요.',legacyMedia:'저장된 클립',legacyPlay:'저장된 순서로 재생',legacyPause:'저장된 재생 멈추기',singleClipSettings:'영상 자르기와 오디오',exportVideo:'영상 내보내기',removeHistory:'기록에서 제거',
     installedConfigurations:'설치가 확인된 가속 구성 · 기존 작업은 그대로 유지돼요',startWithConfiguration:'{name} 구성으로 시작',
     prepareAcceleration:'가속 모델 준비',
