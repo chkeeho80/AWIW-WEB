@@ -1279,8 +1279,8 @@
 :root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .cim-groups button { padding:0 0 2px; border:0; background:none; color:inherit; font:inherit; cursor:pointer; transition:color .2s; }
 :root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .cim-groups button:is(:hover,:focus-visible) { color:var(--ink); } :root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .cim-groups button[aria-pressed=true] { color:var(--ink); box-shadow:0 1px 0 var(--cat); }
 :root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .cim-groups span { overflow:hidden; text-overflow:ellipsis; }
-:root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .cim-find { flex:none; width:170px; height:26px; padding:0; border:0; border-bottom:1px solid var(--line); border-radius:0; background:transparent; color:var(--ink); font:inherit; font-size:13px; outline:0; box-shadow:none; transition:border-color .2s; }
-:root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .cim-find:focus { border-color:var(--cat); } :root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .cim-find::placeholder { color:color-mix(in srgb,var(--muted) 68%,transparent); }
+:root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .cim-find { flex:none; width:190px; height:32px; padding:0 14px; border:0; border-radius:999px; background:color-mix(in srgb,var(--ink) 6%,transparent); color:var(--ink); font:inherit; font-size:13px; outline:0; box-shadow:none; transition:border-color .2s; }
+:root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .cim-find:focus { background:color-mix(in srgb,var(--ink) 10%,transparent); } :root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .cim-find::placeholder { color:color-mix(in srgb,var(--muted) 68%,transparent); }
 :root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .cim-row { display:flex; align-items:flex-end; gap:16px; padding:10px 0 14px; overflow-x:auto; overflow-y:hidden; scrollbar-width:none; }
 :root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .cim-row::-webkit-scrollbar { display:none; }
 :root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .cim-note { margin:0 auto; padding:40px 0; color:var(--muted); font-size:13px; }
@@ -1422,7 +1422,7 @@
 :root[data-ui=studio][data-ui-viewport=wide] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create][data-cim-open] .ci-run-list { bottom:auto; height:calc(var(--cim-room,400px) + 24px); padding-bottom:28px; }
 /* The shelf head: lines stay straight. The find field is a plain line with no rounded ends (the app's input rounding bent it into a bowl). */
 :root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .cim-groups button { border-radius:0; }
-:root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .cim-find { border-radius:0 !important; border-top:0 !important; border-left:0 !important; border-right:0 !important; }
+:root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .cim-find { border:0 !important; border-radius:999px !important; }
 /* The chosen group's underline is drawn inside the word's own box. As a shadow it sat outside, where the row's clipping cut it to slivers down both sides. */
 :root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .cim-groups button { padding:0 0 4px; background:linear-gradient(var(--cat),var(--cat)) 0 100% / 0 1.5px no-repeat; box-shadow:none; transition:color .2s, background-size .4s cubic-bezier(.2,.8,.2,1); }
 :root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .cim-groups button[aria-pressed=true] { box-shadow:none; background-size:100% 1.5px; }
@@ -1481,3 +1481,7 @@
 /* The top-right corner belongs to the page's own menu (the three dots): a result's actions start below it. */
 :root[data-ui-viewport=wide] .cvoice-workspace .cvoice-acts { margin-top:44px; }
 :root[data-ui=studio][data-ui-viewport=wide][data-studio-page=video] #main .video-studio[data-video-layout=v2]:not([data-video-readonly=true]) .cv-take-heading { margin-top:44px; }
+/* A transcript (or any result that is not a spoken take) sits in the middle of the stage, clear of the list on the left. */
+:root[data-ui-viewport=wide] #main .cvoice-workspace .cvoice-result-card .cvoice-result { width:min(720px,100%); height:auto; margin:96px auto 0; align-content:start; align-self:flex-start; }
+/* A saved multi-clip work (view only): its "play the sequence" line starts below the page's own tools. */
+:root[data-ui=studio][data-ui-viewport=wide][data-studio-page=video] #main .video-studio[data-video-readonly=true] .cv-result-heading { margin-top:44px; }
