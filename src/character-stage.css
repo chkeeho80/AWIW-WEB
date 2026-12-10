@@ -200,3 +200,24 @@
 :root[data-theme=light] .character-studio .cs-studio-stage { background:radial-gradient(60% 70% at var(--cx) 42%, #f3eee8 0, var(--background) 70%); }
 :root[data-theme=light] .character-studio .cs-person-pool { background:radial-gradient(closest-side, rgba(232,230,226,1) 0, rgba(226,224,220,.7) 52%, rgba(220,216,210,.2) 78%, transparent 100%); }
 :root[data-theme=light] .character-studio .cs-stage-dock { box-shadow:0 18px 50px rgba(60,40,20,.14); }
+
+/* More details: a second paragraph of the sentence, a little quieter, that folds in under the first. */
+.character-studio .cs-sentence-more { display:block; margin-top:14px; font-size:.8em; color:color-mix(in srgb,var(--ink) 70%,transparent); animation:cs-more-in .45s cubic-bezier(.2,.8,.2,1); }
+@keyframes cs-more-in { from { opacity:0; transform:translateY(-6px); } }
+.character-studio .cs-stage-chips .sf-chip[aria-pressed="true"] { background:rgba(255,207,168,.16); color:#ffcfa8; }
+
+/* The stage's settings: a plain sheet that rises over the dock, like the settings of the other Create menus. No boxes, soft filled fields. */
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-model-settings.cs-stage-sheet { inset:0; margin:auto auto 196px; width:min(920px,calc(var(--awiw-viewport-width,100vw) - 80px)); height:fit-content !important; max-height:min(640px,calc(var(--awiw-viewport-height,100vh) - 260px)); border:0; border-radius:24px; background:#17171b; box-shadow:0 30px 90px rgba(0,0,0,.55); animation:cs-sheet-in .35s cubic-bezier(.22,1,.36,1); }
+@keyframes cs-sheet-in { from { opacity:0; transform:translateY(16px); } }
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-model-settings.cs-stage-sheet::backdrop { background:rgba(6,6,9,.4); }
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-model-settings.cs-stage-sheet > header { min-height:56px; padding:8px 14px 0 26px; border:0; }
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-model-settings.cs-stage-sheet > header h2 { font-size:15px; font-weight:650; }
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-model-settings.cs-stage-sheet .cs-model-settings-body { gap:22px; padding:10px 26px 26px; }
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-model-settings.cs-stage-sheet :is(section,fieldset,.cs-model-settings-card,.cs-loras,.cs-prompt) { margin:0; padding:0; border:0; border-radius:0; background:none; box-shadow:none; }
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-model-settings.cs-stage-sheet :is(select,.choice-picker-trigger,input[type=number],input[type=text],textarea) { border:1px solid transparent; border-radius:12px; background:color-mix(in srgb,var(--ink) 6%,transparent); box-shadow:none; color:var(--ink); }
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-model-settings.cs-stage-sheet :is(select,.choice-picker-trigger,input[type=number],input[type=text]) { height:40px; min-height:40px; padding-inline:14px; }
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-model-settings.cs-stage-sheet textarea { padding:12px 14px; line-height:1.6; }
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-model-settings.cs-stage-sheet :is(select,input,textarea):focus { outline:none; border-color:color-mix(in srgb,var(--accent) 60%,transparent); }
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-model-settings.cs-stage-sheet .cs-model-settings-body { flex:0 1 auto; }
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-model-settings.cs-stage-sheet .cs-model-settings-toggle { border:0; background:color-mix(in srgb,var(--ink) 7%,transparent); color:var(--ink); }
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-model-settings.cs-stage-sheet .cs-model-settings-toggle[aria-pressed=true], :root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-model-settings.cs-stage-sheet .cs-model-settings-toggle[aria-expanded=true] { background:color-mix(in srgb,var(--accent) 22%,transparent); }

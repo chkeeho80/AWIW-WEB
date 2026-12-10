@@ -10,6 +10,7 @@ registerMessages('characterStage', {
     kicker: 'Create a character', whoTitle: 'Who are you making?', whoHelp: 'Tap an underlined word to change it — the person on the stage follows.',
     facesKicker: 'The face', facesTitle: 'Whose face is it?', facesHelp: 'Tap a circling face to see it large, then make it this person.',
     making: 'Making faces · {done} of {total}', waiting: 'The faces appear here as they are made',
+    sentenceMore: '{facialHair}, {brows}, {eyeColor} eyes. {nose}, {lips}, {skinDetails}.', settingsTitle: 'Settings',
     name: 'Name', namePlaceholder: 'Give your character a name', details: 'More details', settings: 'All settings', fromAssets: 'From Assets',
     makeFaces: 'Make face candidates', moreFaces: 'Make {count} more', made: '{count} made', editLook: 'Change the look', stop: 'Stop',
     plan: '{count} face candidates', wayOne: 'One model', wayMany: 'Each model', size: 'Size', close: 'Close',
@@ -19,6 +20,7 @@ registerMessages('characterStage', {
     kicker: '캐릭터 만들기', whoTitle: '누구를 만들까요?', whoHelp: '밑줄 친 말을 눌러 바꾸면 무대의 사람이 따라 바뀌어요',
     facesKicker: '기준 얼굴', facesTitle: '누구의 얼굴일까요?', facesHelp: '돌고 있는 얼굴을 눌러 크게 보고, 이 사람으로 정해요',
     making: '얼굴을 만드는 중 · {done}/{total}', waiting: '얼굴이 만들어지는 대로 여기에 나타나요',
+    sentenceMore: '{facialHair}, {brows}, 눈동자는 {eyeColor}. {nose}, {lips}, {skinDetails}.', settingsTitle: '설정',
     name: '이름', namePlaceholder: '캐릭터에게 이름을 지어 주세요', details: '세부 모습', settings: '모든 설정', fromAssets: '자산에서 고르기',
     makeFaces: '얼굴 후보 만들기', moreFaces: '{count}장 더', made: '{count}장 나옴', editLook: '모습 고치기', stop: '멈추기',
     plan: '얼굴 후보 {count}장', wayOne: '한 모델로', wayMany: '모델마다', size: '크기', close: '닫기',
@@ -28,22 +30,25 @@ registerMessages('characterStage', {
 const st = (key, values) => t('characterStage.' + key, values);
 
 export const CHARACTER_STAGE_WORDS = ['age', 'heritage', 'gender', 'height', 'bodyType', 'skinTone', 'faceShape', 'eyes', 'hairStyle', 'hairColor', 'outfit', 'style'];
+export const CHARACTER_STAGE_MORE_WORDS = ['facialHair', 'brows', 'eyeColor', 'nose', 'lips', 'skinDetails'];
 const NUMBER_WORDS = new Set(['age', 'height']);
 const KEEP_CASE = new Set(['heritage']);
 
 /** The sentence, with every changeable word a button. */
-export function characterStageSentence({ appearance, optionLabel, esc, openWord = '', disabled = false }) {
+export function characterStageSentence({ appearance, optionLabel, esc, openWord = '', disabled = false, more = false }) {
   const english = !String(getLocale() || '').startsWith('ko');
   const words = {};
-  for (const key of CHARACTER_STAGE_WORDS) {
+  for (const key of [...CHARACTER_STAGE_WORDS, ...CHARACTER_STAGE_MORE_WORDS]) {
     let label = optionLabel(key, appearance[key]);
     if (english && !KEEP_CASE.has(key)) label = label.toLocaleLowerCase();
     if (english && key === 'age') label = String(appearance.age ?? label).replace(/\D+$/, '');
     words[key] = `<button type="button" class="cs-word${openWord === key ? ' is-open' : ''}" data-cs-word="${key}" aria-expanded="${openWord === key}"${disabled ? ' disabled' : ''}>${esc(label)}</button>`;
   }
   // The template is plain text with {word} slots: escape the text, then put the buttons in.
-  return esc(st('sentence', Object.fromEntries(CHARACTER_STAGE_WORDS.map(key => [key, `\u0000${key}\u0000`]))))
+  const fill = (template, keys) => esc(st(template, Object.fromEntries(keys.map(key => [key, `\u0000${key}\u0000`]))))
     .replace(/\u0000(\w+)\u0000/g, (_, key) => words[key] || '');
+  // More details is a second paragraph of the same sentence: the finer features, changed the same way.
+  return fill('sentence', CHARACTER_STAGE_WORDS) + (more ? `<span class="cs-sentence-more">${fill('sentenceMore', CHARACTER_STAGE_MORE_WORDS)}</span>` : '');
 }
 
 /** The choices of the word that is open: chips that set it (or a number box for age and height). */
@@ -68,7 +73,7 @@ export function characterStageView(ctx) {
   const field = ctx.fields.find(row => row.key === ctx.openWord);
   const words = mode === 'who'
     ? `<section class="cs-stage-words"><p class="cs-stage-kicker">${esc(st('kicker'))}</p><h2>${esc(st('whoTitle'))}</h2><p class="cs-stage-help">${esc(st('whoHelp'))}</p>
-        <p class="cs-sentence" data-cs-sentence>${characterStageSentence({ appearance: draft.appearance, optionLabel: ctx.optionLabel, esc, openWord: ctx.openWord, disabled: busy })}</p>
+        <p class="cs-sentence" data-cs-sentence>${characterStageSentence({ appearance: draft.appearance, optionLabel: ctx.optionLabel, esc, openWord: ctx.openWord, disabled: busy, more: ctx.more })}</p>
         <div data-cs-tray-slot>${characterStageTray({ field, appearance: draft.appearance, esc, disabled: busy, label: field ? t(field.labelKey) : '' })}</div></section>`
     : '';
   // Choosing the face happens in the room: whoever stands in front is the one the button takes.
@@ -79,7 +84,7 @@ export function characterStageView(ctx) {
   const model = faceWay.spread
     ? ctx.recipes.filter(row => faceWay.models.includes(row.id)).map(row => `<span class="sf-chip">${esc(row.name)}</span>`).join('')
     : `<label class="sf-chip is-strong cs-stage-model"><i class="sf-dot" style="--sf-dot:#ffcfa8"></i><span class="sr-only">${esc(t('characterStudio.model'))}</span><select data-cs-recipe${busy ? ' disabled' : ''}>${ctx.recipes.map(row => `<option value="${esc(row.id)}"${row.id === draft.candidateRecipeId ? ' selected' : ''}${row.available === false ? ' disabled' : ''}>${esc(row.name)}</option>`).join('')}</select></label>`;
-  const chips = `<div class="cs-stage-chips">${model}${way}<button type="button" class="sf-chip" data-cs-action="stage-settings">${esc(ctx.size)}</button><button type="button" class="sf-chip" data-cs-action="stage-settings">LoRA ${ctx.loras}</button><span class="cs-grow"></span><button type="button" class="sf-chip" data-cs-action="assets"${loading || busy ? ' disabled' : ''}>${icon('folder-open')}<span>${esc(st('fromAssets'))}</span></button><button type="button" class="sf-chip" data-cs-action="stage-details">${esc(st('details'))}</button><button type="button" class="sf-chip" data-cs-action="stage-settings">${esc(st('settings'))}</button></div>`;
+  const chips = `<div class="cs-stage-chips">${model}${way}<button type="button" class="sf-chip" data-cs-action="stage-settings">${esc(ctx.size)}</button><button type="button" class="sf-chip" data-cs-action="stage-settings">LoRA ${ctx.loras}</button><span class="cs-grow"></span><button type="button" class="sf-chip" data-cs-action="assets"${loading || busy ? ' disabled' : ''}>${icon('folder-open')}<span>${esc(st('fromAssets'))}</span></button><button type="button" class="sf-chip" data-cs-action="stage-details" aria-pressed="${ctx.more ? 'true' : 'false'}">${esc(st('details'))}</button><button type="button" class="sf-chip" data-cs-action="stage-settings">${esc(st('settings'))}</button></div>`;
   const nameLine = `<label class="cs-stage-name"><span>${esc(st('name'))}</span><input data-cs-name maxlength="160" placeholder="${esc(st('namePlaceholder'))}" value="${esc(draft.name)}"${busy || readOnly ? ' disabled' : ''}></label>`;
   const make = candidateRun
     ? `<span class="cs-stage-run" role="status"><span class="cs-spin"></span>${esc(st('making', { done: candidateRun.done, total: candidateRun.total }))}</span><button type="button" class="cs-stage-ghost" data-cs-action="candidates-stop"${candidateRun.stopped ? ' disabled' : ''}>${esc(st('stop'))}</button>`

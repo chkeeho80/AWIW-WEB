@@ -21,7 +21,7 @@ import { mergeCharacterCollections } from './character-studio-merge.js';
 import { createWorkbenchRegionPanel } from './workbench-region-panel.js';
 import { createCharacterReferenceQueue } from './character-reference-queue.js';
 import { mountCharacterScene } from './character-stage-scene.js';
-import { characterStageView, characterStageSentence, characterStageTray } from './character-stage-view.js';
+import { characterStageView, characterStageSentence, characterStageTray,CHARACTER_STAGE_MORE_WORDS} from './character-stage-view.js';
 import { ss, noteStudioFlight, mountStudioStage } from './character-studio-stage.js';
 import { rr, ROOM_ROLES, characterRoomView, mountCharacterRoom, mountCharacterPick, characterLineView, mountCharacterLine } from './character-room.js';
 import { createCharacterRoomVoice } from './character-room-voice.js';
@@ -55,7 +55,7 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},openVideo,openIn
   const jobWaiters=new Map(),appliedEditTokens=new Set();
   let viewStep=null;
   // The stage before a face is chosen: which word of the sentence is open, and the drawing on it.
-  let stageWord='',stageScene=null,studioStop=()=>{};
+  let stageWord='',stageMore=false,stageScene=null,studioStop=()=>{};
   // Scene outfits: what is being drawn (per character|outfit), the new outfit being written, the last refusal.
   let outfitWork={},outfitDraft={name:'',wear:''},outfitError='';
   let autoRun=null,reviewWithBody=false,lastClickX=0,usedIn={characterId:'',rows:null},angleSet={characterId:'',data:undefined,job:null},coverState={characterId:'',theme:'normal',running:false,made:0,error:''};
@@ -141,6 +141,12 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},openVideo,openIn
     repaintSynced();
   }
   const generation=(target='candidate')=>target==='candidate'?current().generation:current().referenceGeneration[target];
+  // Which model the LoRAs are for: the face model's own file (candidate) or the reference-edit model's.
+  function loraModel(target){
+    const r=target==='candidate'?recipe():null,fields=r?.modelFields||{};
+    const files=[fields.modelName?.selected,r?.modelName,r?.defaults?.modelName,r?.models?.primary].filter(value=>typeof value==='string'&&value);
+    return {label:r?.name||'',files};
+  }
   const loraPicker=createComposerLoraPicker({icon,fetcher,escapeHtml:esc,getSelectedNames:()=>generation(loraTarget)?.loras.map(row=>row.name)||[],onAdd:row=>{
     if(busy()||!visible()||!current())return;const settings=generation(loraTarget);
     if(!settings||settings.loras.some(item=>item.name===row.name))return;
@@ -796,7 +802,7 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},openVideo,openIn
   function stageMode(draft){return candidateRun||draft.candidates.length&&viewedStep(currentView())!==0?'faces':'who';}
   function stageView(draft){
     const settings=draft.generation;
-    return characterStageView({draft,mode:stageMode(draft),openWord:stageWord,fields:stageFields(),optionLabel,esc,icon,imageUrl,cutUrl,
+    return characterStageView({draft,mode:stageMode(draft),openWord:stageWord,more:stageMore,fields:stageFields(),optionLabel,esc,icon,imageUrl,cutUrl,
       recipes:CHARACTER_RECIPE_IDS.map(id=>{const row=catalog?.recipes?.find(item=>item.id===id);return {id,name:row?.name||tr('model_'+id),available:row?row.available!==false:true};}),
       faceWay,candidateRun,look:candidateLook,busy:busy(),readOnly,loading,ready:Boolean(!loading&&recipe()?.available&&effectiveEnvironment(draft)),
       size:settings.width+' × '+settings.height,loras:settings.loras.length,error:connectionError});
@@ -810,16 +816,16 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},openVideo,openIn
   function paintStageWords(){
     const stage=host?.querySelector('.cs-stage[data-cs-stage="who"]'),draft=current();if(!stage||!draft)return;
     const sentence=stage.querySelector('[data-cs-sentence]'),slot=stage.querySelector('[data-cs-tray-slot]'),field=stageFields().find(row=>row.key===stageWord);
-    if(sentence)sentence.innerHTML=characterStageSentence({appearance:draft.appearance,optionLabel,esc,openWord:stageWord,disabled:busy()});
+    if(sentence)sentence.innerHTML=characterStageSentence({appearance:draft.appearance,optionLabel,esc,openWord:stageWord,disabled:busy(),more:stageMore});
     if(slot&&!slot.contains(host.ownerDocument.activeElement)||slot&&slot.dataset.word!==stageWord){slot.innerHTML=characterStageTray({field,appearance:draft.appearance,esc,disabled:busy(),label:field?t(field.labelKey):''});slot.dataset.word=stageWord;}
     else if(slot)for(const node of slot.querySelectorAll('[data-cs-field]'))node.setAttribute('aria-pressed',String(draft.appearance[node.dataset.csField]===node.dataset.value));
     stageScene?.update({build:draft.appearance.bodyType});
   }
-  function openStageDialog(kind){
+  // The stage's settings open as a sheet over the dock, like the settings of the other Create menus (More details is not a window: it is a second paragraph of the sentence).
+  function openStageDialog(){
     const dialog=host.querySelector('[data-cs-original-settings]');if(!dialog)return;
-    dialog.innerHTML=kind==='details'
-      ?'<header><h2 id="cs-original-settings-title">'+esc(t('characterStage.details'))+'</h2>'+workButton('close-original-settings',tr('close'),'x')+'</header><div class="cs-model-settings-body cs-stage-details">'+appearanceEditView()+'</div><footer>'+button('close-original-settings',tr('done'))+'</footer>'
-      :originalSettingsView();
+    dialog.classList.add('cs-stage-sheet');
+    dialog.innerHTML='<header><h2 id="cs-original-settings-title">'+esc(t('characterStage.settingsTitle'))+'</h2>'+workButton('close-original-settings',tr('close'),'x')+'</header><div class="cs-model-settings-body cs-original-settings-body">'+generationView({inDialog:true})+'</div>';
     dialog.showModal();hydrateLoras();
   }
   // A character whose face is chosen (not a version of another) is made on one stage: the views on a ring of cameras around
@@ -1093,8 +1099,9 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},openVideo,openIn
   async function action(name,node) {
     if(name==='face-refresh'){await faceSimilarity.refresh();return;}
     if(name==='face-prepare'){await faceSimilarity.prepare();return;}
-    if(name==='stage-settings'||name==='stage-details'){if(current()&&!current().canonicalId)openStageDialog(name==='stage-details'?'details':'settings');return;}
-    if(name==='original-settings'){host.querySelector('[data-cs-original-settings]')?.showModal();hydrateLoras();return;}
+    if(name==='stage-details'){stageMore=!stageMore;if(!stageMore&&CHARACTER_STAGE_MORE_WORDS.includes(stageWord))stageWord='';node.setAttribute('aria-pressed',String(stageMore));paintStageWords();return;}
+    if(name==='stage-settings'){if(current()&&!current().canonicalId)openStageDialog();return;}
+    if(name==='original-settings'){const sheet=host.querySelector('[data-cs-original-settings]');sheet?.classList.remove('cs-stage-sheet');sheet?.showModal();hydrateLoras();return;}
     if(name==='close-original-settings'){host.querySelector('[data-cs-original-settings]')?.close();return;}
     if(name==='model-settings'){host.querySelector('[data-cs-model-settings]')?.showModal();node.setAttribute('aria-expanded','true');return;}
     if(name==='close-model-settings'){host.querySelector('[data-cs-model-settings]')?.close();return;}
@@ -1136,7 +1143,7 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},openVideo,openIn
       const draftId=current().id,own=loadEpoch,environmentId=effectiveEnvironment(current());
       loraTarget=target;const choices=api.allLoraChoices?await api.allLoraChoices(environmentId):api.loraChoices?await api.loraChoices(environmentId):catalog?.options?.loras||[];
       if(!visible()||busy()||own!==loadEpoch||current()?.id!==draftId||effectiveEnvironment(current())!==environmentId||target!=='candidate'&&(!host.querySelector('[data-cs-generation-dialog]')?.open||generationRole!==target))return;
-      loraPicker.open({host:host.querySelector('[data-cs-lora-host]'),environmentId,files:Array.isArray(choices)?choices:choices.items||[],focusReturn:()=>host?.querySelector('[data-cs-action="add-lora"][data-target="'+target+'"]')?.focus()});return;
+      loraPicker.open({host:host.querySelector('[data-cs-lora-host]'),environmentId,model:loraModel(target),files:Array.isArray(choices)?choices:choices.items||[],focusReturn:()=>host?.querySelector('[data-cs-action="add-lora"][data-target="'+target+'"]')?.focus()});return;
     }
     if(name==='lora-advanced'){const target=node.dataset.target,row=generation(target)?.loras[Number(node.dataset.index)];if(!row||busy()||target==='candidate'&&current().canonicalId||row.strengthModel!==row.strengthClip)return;loraDetails.set(loraKey(row.name),!loraDetails.get(loraKey(row.name)));paintLoras(target);return;}
     if(name==='remove-lora'){const target=node.dataset.target,index=Number(node.dataset.index);if(busy()||target==='candidate'&&current().canonicalId||target!=='candidate'&&!CHARACTER_REFERENCE_ROLES.includes(target))return;generation(target).loras.splice(index,1);void persist();paintLoras(target);return;}
