@@ -285,11 +285,11 @@
     },
     {
       "path": "src/civitai-studio-view.js",
-      "sha256": "a2a31043b5df9e86132b10b73b9a471f37029a3579149ce4192c9bf2a429b8f7"
+      "sha256": "57dadcc9b5943fc6695c31e5366eafcab683c72601801b6edc06188c041d8bef"
     },
     {
       "path": "src/civitai-studio.js",
-      "sha256": "b00f8a880295a8384fe15df8dd1ae644925c4a270e5f269d99819ad66b1bf826"
+      "sha256": "28909a93b73e6243af15acc75390b9635b9233322c5e9bf81fb671f263c422a3"
     },
     {
       "path": "src/civitai-update-labels.js",
@@ -1880,7 +1880,7 @@
     {
       "path": "public/app/app.js",
       "size": 368901,
-      "sha256": "d11118af30b9a98f667ca8a3013a4fe129fa25377a4335d49ddb063c25486073"
+      "sha256": "7adbf0288bc1a884f77c72a3c7c8043a1b108b41b9a97e1858db71dcade09472"
     },
     {
       "path": "public/app/chunks/activity-GX2QFK7Z.js",
@@ -2248,9 +2248,9 @@
       "sha256": "139c679f5b800456d878f1dfa3a06754a606d321d34468e6a28566ffac61a62f"
     },
     {
-      "path": "public/app/chunks/civitai-studio-WXMXG4TS.js",
-      "size": 563827,
-      "sha256": "b320a9f2f1e66b12e9105645869b2d29b8cab6c4c83118a0703152778ab8a0b6"
+      "path": "public/app/chunks/civitai-studio-242N5C6S.js",
+      "size": 564126,
+      "sha256": "5012255e84f53329f805578034ec4ef4ef3cd00fa47a335ea648adc3a3522a36"
     },
     {
       "path": "public/app/chunks/comfy-N4TM572O.js",
@@ -2693,7 +2693,7 @@
     "/src/blender-houses.js": "/public/app/chunks/blender-houses-RWXT3OYR.js",
     "/src/character-edit-session.js": "/public/app/chunks/character-edit-session-3SIHOOOX.js",
     "/src/character-studio.js": "/public/app/chunks/character-studio-MUIWYZRV.js",
-    "/src/civitai-studio.js": "/public/app/chunks/civitai-studio-WXMXG4TS.js",
+    "/src/civitai-studio.js": "/public/app/chunks/civitai-studio-242N5C6S.js",
     "/src/comfy-node-guide.js": "/public/app/chunks/comfy-node-guide-QBQ72G6X.js",
     "/src/comfy.js": "/public/app/chunks/comfy-N4TM572O.js",
     "/src/composer-ai-setup.js": "/public/app/chunks/composer-ai-setup-O622BVUG.js",
