@@ -125,8 +125,7 @@ const libraryDial = createLazyWorkspace({...lazyWorkspaceOptions,
 const libraryCanvas = createLazyWorkspace({...lazyWorkspaceOptions,
   load:()=>import('./library-canvas.js'),create:module=>module.createLibraryCanvas({icon,escapeHtml}),styles:['/src/library-canvas.css']});
 const characterAssets = createLazyWorkspace({...lazyWorkspaceOptions,
-  load:()=>import('./character-assets.js'),create:module=>module.createCharacterAssets({icon,escapeHtml,openMedia:showImage}),
-  styles:['/src/character-assets.css']});
+  load:()=>import('./library-lineup.js'),create:module=>module.createLibraryLineup({escapeHtml,toast}),styles:['/src/library-lineup.css']});
 const imageComposer = createLazyWorkspace({...lazyWorkspaceOptions,prepare:()=>prepareWorkspace('composer-works'),
   load:()=>import('./composer-image.js'),create:module=>module.createImageComposer({icon,escapeHtml,toast,navigate,workStore:composerWorkStore,receiveCharacterEdit:data=>characterStudio.receiveEditedAsset(data),openWorkflow:data=>comfy.openWorkflow(data),openVideo:data=>videoComposer.openImage(data)}),styles:imageWorkspaceStyles});
 const synaviqueWorkspace = createLazyWorkspace({...lazyWorkspaceOptions,
@@ -316,7 +315,7 @@ function renderRoute({restoreCurrent=false}={}) {
   // The component files screen is folded into the dial's auxiliary list; its old address opens that list.
   else if(category.id==='assets'&&leaf[0]==='components') {dialDoor.aux=true;location.replace('#assets/models');return;}
   else if(category.id==='assets'&&leaf[0]==='canvas') {host.innerHTML='<div id="library-canvas-content"></div>';libraryCanvas.mount($('#library-canvas-content'));}
-  else if(category.id==='assets'&&leaf[0]==='characters') {host.innerHTML='<div id="character-assets-content"></div>';characterAssets.mount($('#character-assets-content'));}
+  else if(category.id==='assets'&&leaf[0]==='characters') {document.body.dataset.barless='true';host.innerHTML='<div id="library-lineup-content"></div>';characterAssets.mount($('#library-lineup-content'));}
   else if(category.id==='assets'&&leaf[0]==='images') {imagesSurface='table';document.body.dataset.barless='true';host.innerHTML='<div id="library-table-content"></div>';libraryTable.mount($('#library-table-content'));}
   else if(category.id==='assets'&&leaf[0]==='videos') {document.body.dataset.barless='true';host.innerHTML='<div id="library-reel-content"></div>';libraryReel.mount($('#library-reel-content'));}
   else if(category.id==='assets') {const library=leaf[0]==='music'?musicAssets:assets;host.innerHTML='<div id="assets-content">'+library.render(leaf[0])+'</div>';library.mount($('#assets-content'),leaf[0]);}

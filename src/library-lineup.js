@@ -1,0 +1,273 @@
+// Library › Characters as a line-up. Everyone stands in one dark room at their real height; the one under the lamp
+// is the one you look at. The wheel walks along the line, a click brings them near, and from far away the whole
+// cast stands in rows. The people are the cut-outs Create › Character already keeps, so both screens are one room.
+import { getLocale } from './i18n.js';
+import { createCharacterStudioApi } from './character-studio-api.js';
+import { createCharacterDeletionDialog } from './character-delete-dialog.js';
+
+const BASE = 1000; // every picture is laid out 1000px tall and scaled, so one transform moves a person
+const VIEWS = ['fullbody', 'front', 'portrait', 'fullbodyBack'];
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), lerp = (a, b, t) => a + (b - a) * t;
+const WORDS = {
+  heritage: { korean: ['Korean', '한국인'], eastAsian: ['East Asian', '동아시아인'], southAsian: ['South Asian', '남아시아인'], black: ['Black', '흑인'], white: ['White', '백인'], latino: ['Latino', '라틴계'], middleEastern: ['Middle Eastern', '중동계'] },
+  body: { athletic: ['athletic', '탄탄한 체형'], slim: ['slim', '마른 체형'], muscular: ['muscular', '근육질'], average: ['average build', '보통 체형'], lean: ['lean', '슬림한 체형'], stocky: ['stocky', '다부진 체형'] },
+  view: { fullbody: ['Full body', '전신'], front: ['Upper body', '상반신'], portrait: ['Face', '얼굴'], fullbodyBack: ['Back', '뒤'] },
+};
+
+export function createLibraryLineup({ escapeHtml: esc, toast = () => {}, fetcher = (...args) => fetch(...args) } = {}) {
+  const L = (en, ko) => getLocale() === 'ko' ? ko : en, word = (group, key) => WORDS[group][key] ? L(...WORDS[group][key]) : '';
+  const api = createCharacterStudioApi({ fetcher });
+  let root = null, off = null, raf = 0, token = 0, cast = [], figs = [], trash = false, mode = 'line', audio = null, shown = -1, asking = '', wantId = '', wantAsset = '';
+  let W = 0, H = 0, k = 1, pos = 0, target = 0, far = 0, farTo = 0, near = 0, nearTo = 0, last = 0, drag = null, wheelAt = 0;
+  const boxes = new Map(), $ = name => root?.querySelector(`[data-lu="${name}"]`);
+  const deletion = createCharacterDeletionDialog({ getRoot: () => root, fetcher, escapeHtml: esc, isCurrent: snapshot => Boolean(root && trash && cast[at()]?.id === snapshot.id) });
+  const at = () => clamp(Math.round(target), 0, Math.max(0, cast.length - 1));
+  const cutout = id => '/api/character-studio/cutout/' + encodeURIComponent(id);
+  async function read(url) { const response = await fetcher(url, { headers: { Accept: 'application/json' } }); if (!response.ok) throw new Error(L('The characters could not be read.', '캐릭터를 읽지 못했습니다.')); return response.json(); }
+
+  // Where the person is inside a cut-out picture: the box of everything that is not transparent.
+  function boxOf(url) {
+    if (boxes.has(url)) return boxes.get(url);
+    const promise = new Promise(resolve => {
+      const img = new Image();
+      img.onload = () => {
+        const w = 96, h = Math.max(1, Math.round(96 * img.naturalHeight / img.naturalWidth)), canvas = document.createElement('canvas'); canvas.width = w; canvas.height = h;
+        const g = canvas.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0, w, h);
+        const a = g.getImageData(0, 0, w, h).data; let x0 = w, x1 = 0, y0 = h, y1 = 0;
+        for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (a[(y * w + x) * 4 + 3] > 60) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+        if (x1 < x0) { x0 = 0; x1 = w - 1; y0 = 0; y1 = h - 1; }
+        resolve({ aspect: img.naturalWidth / img.naturalHeight, cx: (x0 + x1 + 1) / 2 / w, wide: (x1 + 1 - x0) / w, top: y0 / h, bottom: (y1 + 1) / h, cut: (y1 + 1) / h > .985 });
+      };
+      img.onerror = () => resolve(null); img.src = url;
+    });
+    boxes.set(url, promise); return promise;
+  }
+
+  async function load(keep = '') {
+    const mine = ++token, view = trash ? 'trash' : 'active'; let rows = [], total = Infinity, revision = 0;
+    try {
+      while (rows.length < total && rows.length < 600) { const page = await read('/api/character-assets?' + new URLSearchParams({ offset: String(rows.length), limit: '60', view })); if (mine !== token || !root) return; total = page.total ?? 0; revision = page.revision; if (!page.items?.length) break; rows.push(...page.items); }
+      const details = new Array(rows.length); let next = 0;
+      await Promise.all(Array.from({ length: Math.min(6, rows.length) }, async () => { while (next < rows.length) { const i = next++; try { details[i] = await read('/api/character-assets/' + encodeURIComponent(rows[i].id) + '?' + new URLSearchParams({ offset: '0', limit: '24', view })); } catch { details[i] = null; } } }));
+      if (mine !== token || !root) return;
+      cast = rows.map((row, i) => {
+        const d = details[i], c = d?.character || row, a = c.appearance || {}, roles = {};
+        for (const item of d?.approved || []) if (item.role && item.available !== false) roles[item.role] = item.assetId;
+        if (!roles.fullbodyBack && roles.back) roles.fullbodyBack = roles.back;
+        const first = VIEWS.find(role => roles[role]) || '', spare = !first && (row.preview?.available ? row.preview.assetId : row.canonical?.available ? row.canonical.assetId : '');
+        if (spare) roles.portrait = spare;
+        return { id: row.id, name: row.name || L('No name', '이름 없음'), revision: d?.revision ?? revision, cm: Number(a.height) || 175, age: a.age || '', heritage: word('heritage', a.heritage), body: word('body', a.bodyType), voice: c.voice?.text || '', voiceAt: c.voice?.savedAt || '',
+          roles, approved: (d?.approved || []).length, ready: row.approvedCount >= 5, made: d?.history?.items || [], madeTotal: d?.history?.total || 0, composerUrl: c.composerUrl || '#composer/character-studio?characterId=' + encodeURIComponent(row.id), canDelete: Boolean(c.canPermanentlyDelete), canRestore: Boolean(c.canRestore) };
+      });
+    } catch (error) { if (mine !== token || !root) return; cast = []; toast(error.message, 'error'); }
+    const index = keep ? cast.findIndex(p => p.id === keep) : -1; target = index >= 0 ? index : clamp(target, 0, Math.max(0, cast.length - 1)); pos = target;
+    build(); root.dataset.state = cast.length ? 'ready' : 'empty'; $('empty').hidden = cast.length > 0;
+    $('emptyText').textContent = trash ? L('The trash is empty.', '휴지통이 비어 있습니다.') : L('No one is here yet. Make the first one in Create.', '아직 아무도 없습니다. 만들기에서 첫 사람을 만들어 보세요.');
+    if (wantId) { const want = cast.findIndex(p => p.id === wantId), asset = wantAsset; wantId = wantAsset = ''; if (want >= 0) { target = pos = want; names(); openNear(asset); } }
+  }
+
+  function build() {
+    const stage = $('stage'); stage.textContent = ''; shown = -1;
+    figs = cast.map((p, i) => {
+      const el = document.createElement('div'); el.className = 'lu-fig'; el.dataset.luFig = String(i);
+      el.innerHTML = '<img class="lu-refl" alt=""><img class="lu-body" alt=""><i class="lu-ghost"></i><span class="lu-tag"></span>';
+      el.querySelector('.lu-tag').textContent = p.name; el.querySelector('.lu-body').alt = p.name; stage.append(el);
+      const fig = { p, i, el, body: el.querySelector('.lu-body'), refl: el.querySelector('.lu-refl'), tag: el.querySelector('.lu-tag'), box: { aspect: .4, cx: .5, wide: 1, top: 0, bottom: 1, cut: false, ghost: true }, role: '', over: false };
+      el.addEventListener('pointerenter', () => { fig.over = true; }); el.addEventListener('pointerleave', () => { fig.over = false; });
+      void setRole(fig, VIEWS.find(role => p.roles[role]) || ''); return fig;
+    });
+    $('count').textContent = String(cast.length); names();
+  }
+
+  // Standing: the person on the floor at their real height. A picture that ends at the waist sinks into the dark instead of being cut by a line.
+  async function setRole(fig, role) {
+    const id = fig.p.roles[role]; if (!id) { fig.el.classList.add('is-ghost'); return false; }
+    const url = cutout(id), box = await boxOf(url); if (!box || !root || !fig.el.isConnected) return false;
+    fig.role = role; fig.box = box; fig.el.classList.remove('is-ghost'); fig.body.src = url; fig.refl.src = url;
+    for (const img of [fig.body, fig.refl]) { img.style.height = BASE + 'px'; img.style.width = BASE * box.aspect + 'px'; img.style.left = -box.cx * BASE * box.aspect + 'px'; img.style.top = -box.bottom * BASE + 'px'; }
+    fig.refl.style.transformOrigin = '50% ' + box.bottom * 100 + '%'; fig.refl.style.display = box.cut ? 'none' : '';
+    const veil = box.cut ? 'linear-gradient(180deg,#000 62%,transparent 97%),linear-gradient(90deg,transparent 1%,#000 20%,#000 80%,transparent 99%)' : '';
+    fig.body.style.webkitMaskImage = fig.body.style.maskImage = veil; fig.body.style.webkitMaskComposite = veil ? 'source-in' : ''; fig.body.style.maskComposite = veil ? 'intersect' : '';
+    return true;
+  }
+
+  function names() {
+    const nav = $('names'); if (!nav) return; const n = cast.length, here = at(), span = 5, from = clamp(here - span, 0, Math.max(0, n - span * 2 - 1)), to = Math.min(n, from + span * 2 + 1);
+    nav.innerHTML = (from > 0 ? '<span>…</span>' : '') + cast.slice(from, to).map((p, j) => `<button type="button" data-lu-go="${from + j}" class="${from + j === here ? 'is-on' : ''}">${esc(p.name)}</button>`).join('') + (to < n ? '<span>…</span>' : '');
+  }
+  const facts = p => [p.age && L(p.age + ' years', p.age + '세'), p.cm + 'cm', p.heritage, p.body].filter(Boolean).join(' · ');
+  const sayHtml = p => p.voice ? `“${esc(p.voice)}”<i>▸ ${L('Listen', '듣기')}</i>` : '';
+  function show(i) {
+    if (i === shown) return; shown = i; const p = cast[i], wall = $('wall'), under = $('under'); if (!p) { wall.textContent = ''; $('facts').textContent = ''; $('say').innerHTML = ''; return; }
+    wall.classList.add('is-out'); under.classList.add('is-out'); stop();
+    setTimeout(() => {
+      if (!root || shown !== i) return; const wide = [...p.name].reduce((sum, ch) => sum + (ch.charCodeAt(0) > 255 ? 1 : .58), 0);
+      wall.textContent = p.name; wall.style.fontSize = `calc(${Math.min(330, 1500 / Math.max(2.2, wide))}px * var(--k))`;
+      $('facts').textContent = facts(p); $('say').innerHTML = sayHtml(p); wall.classList.remove('is-out'); under.classList.remove('is-out');
+    }, 150);
+    names();
+  }
+  function stop() { if (audio) { audio.pause(); audio = null; } for (const b of root?.querySelectorAll('.lu-say') || []) b.classList.remove('is-on'); }
+  function speak(button) {
+    const p = cast[at()]; if (!p?.voice) return; const was = button.classList.contains('is-on'); stop(); if (was) return;
+    audio = new Audio('/api/canvas/voices/' + encodeURIComponent(p.id) + '?v=' + encodeURIComponent(p.voiceAt)); button.classList.add('is-on');
+    audio.addEventListener('ended', stop); audio.play().catch(stop);
+  }
+
+  function setMode(next) { mode = next; root.dataset.mode = next; farTo = next === 'far' ? 1 : 0; nearTo = next === 'near' ? 1 : 0; const far = $('far'); far.setAttribute('aria-pressed', String(next === 'far')); far.textContent = next === 'far' ? L('Back to the line', '줄로 보기') : L('From far away', '멀리서 보기'); stop(); }
+  function writeRoute(asset = '') {
+    const params = new URLSearchParams(), p = mode === 'near' ? cast[at()] : null; if (p) params.set('character', p.id); if (p && asset) params.set('asset', asset); if (trash) params.set('view', 'trash');
+    const hash = '#assets/characters' + (params.size ? '?' + params : ''); if (hash !== location.hash) history.replaceState(history.state, '', hash);
+  }
+  // Near: the chosen one steps forward and left, the others leave the light, and who they are is written beside them.
+  function openNear(asset = '') {
+    const p = cast[at()]; if (!p) return; setMode('near'); asking = ''; paintNear();
+    const made = asset ? p.made.findIndex(m => m.assetId === asset) : -1, role = asset ? VIEWS.find(name => p.roles[name] === asset) : '';
+    if (made >= 0) showShot(made); else if (role && role !== figs[at()].role) changeView(role);
+    writeRoute(asset);
+  }
+  function paintNear() {
+    const p = cast[at()], fig = figs[at()]; if (!p) return;
+    $('kicker').innerHTML = `${L('Character', '캐릭터')} · <b>${trash ? L('In the trash', '휴지통') : p.ready ? L('Ready', '준비됨') : L('In progress', '진행 중')}</b> · ${L(p.approved + ' reference pictures', '기준 사진 ' + p.approved + '장')}`;
+    $('name').textContent = p.name; $('nfacts').textContent = facts(p); $('nsay').innerHTML = sayHtml(p); $('nsay').hidden = !p.voice;
+    const views = VIEWS.filter(role => p.roles[role]); $('viewsRow').hidden = views.length < 2;
+    $('views').innerHTML = views.map(role => `<button type="button" data-lu-view="${role}" class="${role === fig.role ? 'is-on' : ''}">${word('view', role)}</button>`).join('');
+    $('madeRow').hidden = !p.made.length; $('madeLabel').textContent = L('Pictures made', '만든 그림') + ' ' + p.madeTotal;
+    $('made').innerHTML = p.made.slice(0, 16).map((m, j) => `<button type="button" data-lu-made="${j}" aria-label="${esc(m.file || '')}"><img src="${esc(m.thumbnailUrl)}" alt="" loading="lazy"></button>`).join('');
+    $('acts').innerHTML = asking === 'trash' ? `<span>${L('Move this character to the trash?', '이 캐릭터를 휴지통으로 옮길까요?')}</span><button type="button" class="lu-word is-warm" data-lu-act="trash-yes">${L('Move', '옮기기')}</button><button type="button" class="lu-word" data-lu-act="ask-no">${L('Keep', '그만두기')}</button>`
+      : trash ? `${p.canRestore ? `<button type="button" class="lu-go" data-lu-act="restore">${L('Bring back', '되살리기')}</button>` : ''}${p.canDelete ? `<button type="button" class="lu-word" data-lu-act="purge">${L('Delete for good', '완전히 삭제')}</button>` : ''}`
+      : `<a class="lu-go" href="${esc(p.composerUrl)}">${L('Open in Create', '만들기에서 열기')} →</a><button type="button" class="lu-word" data-lu-act="rename">${L('Rename', '이름 바꾸기')}</button><button type="button" class="lu-word" data-lu-act="trash">${L('Move to trash', '휴지통으로')}</button>`;
+  }
+  function closeNear() {
+    if (mode !== 'near') return; const fig = figs[at()]; hideShot(); setMode('line'); writeRoute();
+    if (fig && fig.role !== 'fullbody' && fig.p.roles.fullbody) dip(() => setRole(fig, 'fullbody'));
+  }
+  // Changing what you see of them: the lamp dips for a breath and comes back up on the new view.
+  function dip(swap) { root.dataset.dip = '1'; setTimeout(async () => { if (!root) return; await swap(); requestAnimationFrame(() => { if (root) delete root.dataset.dip; }); }, 190); }
+  function changeView(role) { const fig = figs[at()]; hideShot(); for (const b of $('views').children) b.classList.toggle('is-on', b.dataset.luView === role); if (role !== fig.role) dip(() => setRole(fig, role)); writeRoute(fig.p.roles[role]); }
+  function hideShot() { $('shot').classList.remove('is-on'); $('shotLink').hidden = true; for (const b of $('made').children) b.classList.remove('is-on'); }
+  function showShot(index) {
+    const p = cast[at()], m = p?.made[index], shot = $('shot'); if (!m) return;
+    for (const b of $('made').children) b.classList.toggle('is-on', Number(b.dataset.luMade) === index);
+    shot.classList.remove('is-on'); shot.onload = () => shot.classList.add('is-on'); shot.src = m.mediaUrl;
+    const link = $('shotLink'); link.hidden = !m.detailUrl; link.href = m.detailUrl || '#'; writeRoute(m.assetId);
+  }
+
+  // A name is changed where it stands: the field opens in place of the name; Enter keeps it, Esc leaves it.
+  function rename() {
+    const p = cast[at()], h1 = $('name'); if (!p || h1.querySelector('input')) return;
+    const input = document.createElement('input'); input.className = 'lu-field'; input.maxLength = 80; input.value = p.name; input.setAttribute('aria-label', L('Name', '이름')); h1.replaceChildren(input); input.focus(); input.select(); let settled = false;
+    const done = async save => {
+      if (settled) return; settled = true; const name = input.value.trim();
+      if (save && name && name !== p.name) {
+        try {
+          const response = await fetcher('/api/mcp-characters/characters/' + encodeURIComponent(p.id) + '/update', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-AWIW-Request': '1' }, body: JSON.stringify({ name }) });
+          if (!response.ok) throw new Error(L('The name could not be changed.', '이름을 바꾸지 못했습니다.'));
+          p.name = name; const fig = figs.find(f => f.p === p); if (fig) fig.tag.textContent = name; shown = -1;
+        } catch (error) { toast(error.message, 'error'); }
+      }
+      if (root) { $('name').textContent = p.name; names(); }
+    };
+    input.addEventListener('keydown', event => { event.stopPropagation(); if (event.key === 'Enter') void done(true); else if (event.key === 'Escape') void done(false); });
+    input.addEventListener('blur', () => void done(false));
+  }
+  async function lifecycle(action) {
+    const p = cast[at()]; if (!p) return;
+    try { await api.lifecycle({ revision: p.revision, id: p.id, action }); toast(action === 'trash' ? L('Moved to the trash.', '휴지통으로 옮겼습니다.') : L('Brought back.', '되살렸습니다.')); }
+    catch (error) { toast(error.message, 'error'); }
+    if (!root) return; hideShot(); setMode('line'); if (action === 'restore') trash = false; paintTop(); writeRoute(); await load(action === 'restore' ? p.id : '');
+  }
+  async function purge() {
+    const p = cast[at()]; if (!p?.canDelete || deletion.isOpen()) return;
+    const result = await deletion.open({ id: p.id, revision: p.revision, title: p.name }); if (!root) return;
+    if (result.kind === 'deleted' || result.kind === 'incomplete') { hideShot(); setMode('line'); writeRoute(); await load(); }
+  }
+  function paintTop() { const b = $('trash'); b.setAttribute('aria-pressed', String(trash)); b.textContent = trash ? L('Back to characters', '캐릭터로 돌아가기') : L('Trash', '휴지통'); root.dataset.view = trash ? 'trash' : 'active'; }
+
+  function layout(now) {
+    if (!root) return; raf = requestAnimationFrame(layout);
+    const dt = Math.min(.05, (now - last) / 1000 || 0); last = now; const ease = rate => 1 - Math.exp(-dt * rate);
+    pos += (target - pos) * ease(9); far += (farTo - far) * ease(7); near += (nearTo - near) * ease(7);
+    const n = figs.length, here = at(), unit = H * .66 / 180, floor = H * .8, shot = $('shot').classList.contains('is-on'), query = $('find').value.trim().toLowerCase();
+    const rows = n <= 8 ? 1 : n <= 20 ? 2 : n <= 33 ? 3 : n <= 48 ? 4 : Math.ceil(n / 14), cols = Math.max(1, Math.ceil(n / rows)), farSize = Math.min(.54, .84 / rows - .035);
+    for (const fig of figs) {
+      const b = fig.box, p = fig.p, d = fig.i - pos, ad = Math.abs(d), frac = Math.max(.05, b.bottom - b.top), full = !b.cut, depth = 1 / (1 + .42 * ad);
+      let x = W * .5 + Math.sign(d) * W * .52 * (1 - Math.exp(-.62 * ad)), y = floor - (1 - depth) * H * .1, tall = unit * p.cm * depth;
+      let light = (ad < .25 ? 1 : lerp(1, .3, clamp((ad - .25) / .75, 0, 1)) - clamp((ad - 1) * .07, 0, .14)) + (fig.over && ad > .5 ? .22 : 0), alpha = clamp(5.2 - ad, 0, 1), blur = clamp((ad - 1.2) * 1.1, 0, 2.4), tag = clamp(ad - .45, 0, .5);
+      const bust = full ? 0 : Math.min(H * .74, W * .3 * frac / (b.wide * b.aspect)); // a picture that ends at the chest: a bust that never reaches the words
+      if (!full && fig.i === here && near < .5) { tall = Math.min(H * .7, bust); y = H * .86; }
+      if (far > .002) {
+        const row = Math.floor(fig.i / cols), col = fig.i % cols, inRow = Math.min(cols, n - row * cols), step = Math.min(W * .9 / cols, H * farSize * .56), match = !query || p.name.toLowerCase().includes(query);
+        const fx = W * .5 + (col - (inRow - 1) / 2) * step, fy = rows === 1 ? H * .82 : H * (.945 - (rows - 1 - row) * (farSize + .045));
+        x = lerp(x, fx, far); y = lerp(y, fy, far); tall = lerp(tall, unit * p.cm * farSize / .66, far); light = lerp(light, (fig.over ? 1.08 : .86) * (match ? 1 : .22), far); alpha = lerp(alpha, 1, far); blur = lerp(blur, 0, far); tag = lerp(tag, match ? .78 : .2, far);
+      }
+      if (near > .002) {
+        if (fig.i === here) { x = lerp(x, W * .34, near); y = lerp(y, full ? H * .93 : Math.min(H * .95, H * .57 + bust / 2), near); tall = lerp(tall, full ? unit * p.cm * 1.21 : bust, near); light = lerp(light, 1, near); alpha = lerp(alpha, shot ? 0 : 1, near); tag = 0; }
+        else { alpha *= clamp(1 - near * 1.6, 0, 1); x += Math.sign(d) * W * .12 * near; blur += near * 6; tag *= 1 - near; }
+      }
+      const s = tall / (frac * BASE), el = fig.el;
+      el.style.transform = `translate3d(${x.toFixed(1)}px,${y.toFixed(1)}px,0) scale(${s.toFixed(4)})`;
+      el.style.zIndex = String(far > .5 ? 100 + Math.floor(fig.i / cols) : 100 - Math.round(ad * 10));
+      el.style.opacity = alpha.toFixed(3); el.style.visibility = alpha < .01 ? 'hidden' : '';
+      el.style.filter = `brightness(${clamp(light, 0, 1.1).toFixed(3)})` + (blur > .05 ? ` blur(${(blur * k).toFixed(1)}px)` : '');
+      fig.tag.style.fontSize = (Math.max(12, 15 * k) / s).toFixed(1) + 'px'; fig.tag.style.top = (14 * k / s).toFixed(1) + 'px'; fig.tag.style.opacity = tag.toFixed(2);
+    }
+    const quiet = far > .4 || near > .25 || !n; $('wall').style.visibility = quiet ? 'hidden' : ''; $('under').style.visibility = quiet ? 'hidden' : '';
+    if (!quiet) show(here);
+  }
+
+  const go = i => { target = clamp(i, 0, Math.max(0, cast.length - 1)); names(); };
+  function size() { if (!root) return; const rect = root.getBoundingClientRect(); W = rect.width; H = rect.height; k = H / 1080; root.style.setProperty('--k', String(k)); }
+  function readRoute() { const [route, search = ''] = location.hash.split('?'), query = new URLSearchParams(search); return route === '#assets/characters' ? { id: query.get('character') || '', asset: query.get('asset') || '', trash: query.get('view') === 'trash' } : null; }
+
+  function mount(node) {
+    unmount(); root = document.createElement('section'); root.className = 'library-lineup'; root.dataset.mode = 'line'; root.dataset.state = 'loading';
+    root.innerHTML = `<div class="lu-lamp"></div><div class="lu-wall" data-lu="wall"></div><div class="lu-floor"></div><div class="lu-stage" data-lu="stage"></div>
+      <header class="lu-top"><div class="lu-title"><small>${L('Library', '라이브러리')}</small><b>${L('Characters', '캐릭터')}</b><span data-lu="count"></span></div>
+        <div class="lu-tools"><input class="lu-find" data-lu="find" type="search" placeholder="${L('Find by name', '이름으로 찾기')}" autocomplete="off" aria-label="${L('Find by name', '이름으로 찾기')}">
+          <button type="button" class="lu-word" data-lu="far" aria-pressed="false">${L('From far away', '멀리서 보기')}</button><button type="button" class="lu-word" data-lu="trash" aria-pressed="false">${L('Trash', '휴지통')}</button>
+          <a class="lu-new" href="#composer/character-studio">${L('New character', '새 캐릭터')}</a></div></header>
+      <section class="lu-under" data-lu="under"><p class="lu-facts" data-lu="facts"></p><button type="button" class="lu-say" data-lu="say"></button></section>
+      <nav class="lu-names" data-lu="names" aria-label="${L('Characters', '캐릭터')}"></nav>
+      <aside class="lu-near"><button type="button" class="lu-word lu-back" data-lu="back">← ${L('Back to the line', '줄로 돌아가기')}</button>
+        <p class="lu-kicker" data-lu="kicker"></p><h1 data-lu="name"></h1><p class="lu-nfacts" data-lu="nfacts"></p><button type="button" class="lu-say lu-nsay" data-lu="nsay"></button>
+        <div class="lu-row" data-lu="viewsRow"><span>${L('View', '모습')}</span><div class="lu-words" data-lu="views"></div></div>
+        <div class="lu-row lu-made" data-lu="madeRow"><span data-lu="madeLabel"></span><div class="lu-thumbs" data-lu="made"></div></div>
+        <div class="lu-acts" data-lu="acts"></div></aside>
+      <img class="lu-shot" data-lu="shot" alt=""><a class="lu-word lu-shot-link" data-lu="shotLink" hidden>${L('See it in Images', '이미지에서 자세히 보기')} →</a>
+      <div class="lu-empty" data-lu="empty" hidden><p data-lu="emptyText"></p><a class="lu-new" href="#composer/character-studio">${L('New character', '새 캐릭터')}</a></div>
+      <p class="lu-hint">${L('Wheel or ← → for the next person · click to come near', '휠이나 ← → 로 옆 사람 · 눌러서 가까이')}</p>`;
+    node.replaceChildren(root); const events = new AbortController(), signal = events.signal; off = () => events.abort();
+    const route = readRoute(); trash = Boolean(route?.trash); wantId = route?.id || ''; wantAsset = route?.asset || ''; mode = 'line'; far = farTo = near = nearTo = 0; target = pos = 0; paintTop(); size();
+    const watch = new ResizeObserver(size); watch.observe(root); signal.addEventListener('abort', () => watch.disconnect());
+    root.addEventListener('wheel', event => { if (mode !== 'line' || event.target.closest('.lu-near')) return; event.preventDefault(); const now = performance.now(); if (now - wheelAt < 130) return; wheelAt = now; go(at() + (event.deltaY + event.deltaX > 0 ? 1 : -1)); }, { signal, passive: false });
+    window.addEventListener('keydown', event => {
+      if (!root || deletion.isOpen() || event.target.closest?.('input,textarea,[contenteditable]')) { if (event.key === 'Escape' && event.target === $('find')) event.target.blur(); return; }
+      if (event.key === 'Escape') { if (mode === 'near') closeNear(); else if (mode === 'far') setMode('line'); }
+      else if (mode === 'line') { if (event.key === 'ArrowRight') go(at() + 1); else if (event.key === 'ArrowLeft') go(at() - 1); else if (event.key === 'Enter' && !event.target.closest?.('button,a')) openNear(); }
+    }, { signal });
+    $('stage').addEventListener('pointerdown', event => { drag = { x: event.clientX, from: target, moved: 0, still: mode !== 'line' }; }, { signal });
+    window.addEventListener('pointermove', event => { if (!drag || drag.still) return; drag.moved = event.clientX - drag.x; if (Math.abs(drag.moved) > 6) { target = clamp(drag.from - drag.moved / (W * .22), 0, Math.max(0, cast.length - 1)); pos = lerp(pos, target, .5); } }, { signal });
+    window.addEventListener('pointerup', event => {
+      if (!drag) return; const d = drag; drag = null; if (!d.still && Math.abs(d.moved) > 6) { go(at()); return; }
+      const hit = event.target.closest?.('[data-lu-fig]'); if (!hit || !root.contains(hit)) return; const i = Number(hit.dataset.luFig);
+      if (mode === 'far') { setMode('line'); go(i); } else if (mode === 'line') { if (i === at()) openNear(); else go(i); }
+    }, { signal });
+    root.addEventListener('click', event => {
+      const el = event.target.closest('[data-lu-go],[data-lu-view],[data-lu-made],[data-lu-act],[data-lu]'); if (!el) return;
+      if (el.dataset.luGo) go(Number(el.dataset.luGo));
+      else if (el.dataset.luView) changeView(el.dataset.luView);
+      else if (el.dataset.luMade) { if (el.classList.contains('is-on')) { hideShot(); writeRoute(); } else showShot(Number(el.dataset.luMade)); }
+      else if (el.dataset.luAct) { const act = el.dataset.luAct; if (act === 'rename') rename(); else if (act === 'trash') { asking = 'trash'; paintNear(); } else if (act === 'ask-no') { asking = ''; paintNear(); } else if (act === 'trash-yes') void lifecycle('trash'); else if (act === 'restore') void lifecycle('restore'); else if (act === 'purge') void purge(); }
+      else if (el.dataset.lu === 'say' || el.dataset.lu === 'nsay') speak(el);
+      else if (el.dataset.lu === 'back') closeNear();
+      else if (el.dataset.lu === 'far') setMode(mode === 'far' ? 'line' : 'far');
+      else if (el.dataset.lu === 'trash') { trash = !trash; hideShot(); setMode('line'); paintTop(); writeRoute(); void load(); }
+    }, { signal });
+    $('find').addEventListener('input', event => { const q = event.target.value.trim().toLowerCase(); if (!q || mode !== 'line') return; const i = cast.findIndex(p => p.name.toLowerCase().includes(q)); if (i >= 0) go(i); }, { signal });
+    window.addEventListener('hashchange', () => { const next = readRoute(); if (!next || !root) return; if (next.trash !== trash) { trash = next.trash; paintTop(); wantId = next.id; wantAsset = next.asset; setMode('line'); void load(); return; } const i = next.id ? cast.findIndex(p => p.id === next.id) : -1; if (i >= 0) { target = i; names(); if (mode !== 'near' || next.asset) openNear(next.asset); } else if (!next.id && mode === 'near') closeNear(); }, { signal });
+    last = performance.now(); raf = requestAnimationFrame(layout); void load();
+  }
+  function unmount() { token++; cancelAnimationFrame(raf); raf = 0; if (audio) { audio.pause(); audio = null; } off?.(); off = null; root?.remove(); root = null; cast = []; figs = []; drag = null; }
+  return { mount, unmount };
+}
