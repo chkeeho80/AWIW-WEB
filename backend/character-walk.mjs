@@ -12,7 +12,7 @@ const FPS=24,FRAMES=124,WIDTH=768,HEIGHT=1344;
 
 // What the video model is asked for: the person of the picture walking out of the back of an empty grey studio and
 // standing still at the end, so the last frame can stay on the stage. A plain grey room cuts out cleanly.
-export const characterWalkPrompt=()=>'The person from @image1, same face, same hair, same body and the same clothes as in @image1. A fashion runway walk filmed by one fixed camera at waist height, full body in frame from head to feet the whole time, vertical framing. '
+export const characterWalkPrompt=({face=false}={})=>'The person from @image1, same hair, same body and the same clothes as in @image1'+(face?', with exactly the face of @image2 (the same person, shown close): keep that face, its features and its expression recognisable in every frame, most of all when the person is near the camera':', same face')+'. A fashion runway walk filmed by one fixed camera at waist height, full body in frame from head to feet the whole time, vertical framing. '
   +'The person starts far back as a small figure in an empty, plain mid-grey seamless studio with an even grey floor and no objects, and walks straight toward the camera with a slow, confident runway stride, arms relaxed, eyes on the camera. '
   +'In the last second the person stops, feet together, arms at the sides, standing upright and facing the camera, still, the whole body from head to feet filling the height of the frame. Soft warm light from above. The camera never moves. No cuts.';
 
@@ -52,10 +52,13 @@ export function createCharacterWalks({dataDir,app,cutout,environmentId,ffmpeg,po
     const picture=(character?.approved||[]).find(item=>item.role==='fullbody'&&item.available!==false);
     if(!picture)throw fail(409,'A walk needs the character\'s full-body picture.');
     const environment=await environmentId();if(!environment)throw fail(503,'Start ComfyUI to make a walk.');
-    const source=(await app({method:'POST',path:'/api/comfy/environments/'+encodeURIComponent(environment)+'/video/sources',body:{assetId:picture.assetId}})).data;
+    const prepare=async assetId=>(await app({method:'POST',path:'/api/comfy/environments/'+encodeURIComponent(environment)+'/video/sources',body:{assetId}})).data;
+    // The face is small in a full-body picture, so the face picture goes along as a second reference.
+    const close=(character?.approved||[]).find(item=>item.role==='portrait'&&item.available!==false);
+    const source=await prepare(picture.assetId),faceSource=close?await prepare(close.assetId):null;
     const requestId=randomUUID();
     await app({method:'POST',path:'/api/mcp-composers/video/generate',body:{environmentId:environment,requestId,name:('Character walk · '+String(character.character?.name||id)).slice(0,120),
-      settings:{recipeId:'fasth3-omni',mode:'reference',prompt:characterWalkPrompt(),width:WIDTH,height:HEIGHT,frames:FRAMES,fps:FPS,seed:Math.floor(Math.random()*2**31),generateAudio:false,referenceSourceIds:[source.id]}}});
+      settings:{recipeId:'fasth3-omni',mode:'reference',prompt:characterWalkPrompt({face:Boolean(faceSource)}),width:WIDTH,height:HEIGHT,frames:FRAMES,fps:FPS,seed:Math.floor(Math.random()*2**31),generateAudio:false,referenceSourceIds:[source.id,...(faceSource?[faceSource.id]:[])]}}});
     let made;const started=Date.now();
     for(;;){
       await wait(pollMs);made=(await app({path:'/api/mcp-composers/video/jobs/'+requestId,query:{environmentId:environment}})).data;
@@ -75,7 +78,7 @@ export function createCharacterWalks({dataDir,app,cutout,environmentId,ffmpeg,po
       for(let index=0;index<cut.frames.length;index++)await writeFile(path.join(folder,'f'+String(index+1).padStart(4,'0')+'.png'),cut.frames[index]);
       await encode(folder,path.join(folder,'walk.webm'));
       await mkdir(directory,{recursive:true});
-      await writeFile(note(id)+'.tmp',JSON.stringify({...standing,frames:cut.frames.length,fps:FPS,picture:picture.assetId,requestId,madeAt:new Date().toISOString()}));
+      await writeFile(note(id)+'.tmp',JSON.stringify({...standing,frames:cut.frames.length,fps:FPS,picture:picture.assetId,face:close?.assetId||null,requestId,madeAt:new Date().toISOString()}));
       await writeFile(video(id)+'.tmp',await readFile(path.join(folder,'walk.webm')));
       await rename(video(id)+'.tmp',video(id));await rename(note(id)+'.tmp',note(id));
     }finally{await rm(folder,{recursive:true,force:true}).catch(()=>{});await rm(video(id)+'.tmp',{force:true}).catch(()=>{});await rm(note(id)+'.tmp',{force:true}).catch(()=>{});}
