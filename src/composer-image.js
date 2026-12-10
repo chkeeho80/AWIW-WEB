@@ -562,6 +562,8 @@ export function createImageComposer({escapeHtml,icon=()=>'',toast=()=>{},navigat
   }
   function setModelSettingsOpen(open){
     const panel=host?.querySelector('[data-ci-model-settings]');if(!panel)return;
+    // Wide layout: no window. The settings drawer opens and its Files used line unfolds.
+    if(open&&host.ownerDocument.documentElement.dataset.uiViewport==='wide'&&host.querySelector('.sd-files')){stageFrame.open();host.ownerDocument.dispatchEvent(new CustomEvent('awiw:image-model-files'));return;}
     if(open){if(!panel.open)panel.showModal();([...panel.querySelectorAll('select')].find(field=>!field.validity.valid)||panel.querySelector('select'))?.focus();}
     else if(panel.open)panel.close();
     host.querySelector('[data-ci-action="model-settings"]')?.setAttribute('aria-expanded',String(Boolean(open)));

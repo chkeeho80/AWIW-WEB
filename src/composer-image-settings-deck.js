@@ -9,7 +9,7 @@ import { attachDeck, createDial, createFootLine, createPick, createSavePanel, cr
 const sd = (key, values) => t('settingsDeck.' + key, values);
 const trimNumber = value => String(Number(Number(value).toFixed(2)));
 // The image page redraws its whole settings column now and then; what the person opened stays open.
-const open = { size: false, output: false };
+const open = { size: false, output: false, files: false };
 
 export function mountImageSettingsDeck(column) {
   if (!column) return { unmount() {} };
@@ -78,6 +78,14 @@ export function mountImageSettingsDeck(column) {
   const save = createSavePanel({ section: () => column.querySelector('.ci-output'), autoFolder: sd('autoFolder') });
   saveLine.panel.append(save.element);
   foot.append(saveLine.element);
+  // The files the model uses: one line at the bottom (their names), opening to the page's own file choices in place.
+  // This replaces the Model settings window on the wide layout; narrower layouts keep the window.
+  const filesLine = createFootLine({ label: sd('files'), isOpen: () => open.files, onToggle: next => { open.files = next; paint(); } });
+  filesLine.element.classList.add('sd-files');
+  foot.append(filesLine.element);
+  const doc = column.ownerDocument, shortName = text => String(text || '').split(/[\\/]/).pop().replace(/\.[a-z0-9]+$/i, '');
+  const showFiles = () => { open.files = true; paint(); filesLine.element.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); filesLine.panel.querySelector('select')?.focus({ preventScroll: true }); };
+  doc.addEventListener('awiw:image-model-files', showFiles);
 
   const newlines = createSegment({ onChange: value => writeField(column.querySelector('[data-ci-cleanup-newlines]'), value) });
   const tools = document.createElement('div');
@@ -128,6 +136,15 @@ export function mountImageSettingsDeck(column) {
     save.paint();
     saveLine.paint(save.summary());
 
+    const slot = doc.querySelector('[data-ci-model-settings-fields]'), wide = doc.documentElement.dataset.uiViewport === 'wide';
+    if (slot && wide && slot.parentElement !== filesLine.panel) filesLine.panel.append(slot);
+    else if (slot && !wide && slot.parentElement === filesLine.panel) { const dialog = doc.querySelector('[data-ci-model-settings]'); dialog?.insertBefore(slot, dialog.querySelector('footer')); }
+    const selects = [...(slot?.querySelectorAll('select') || [])], missing = selects.some(select => !select.validity.valid);
+    const names = selects.map(select => shortName(select.value)).filter(Boolean);
+    if (missing) open.files = true;
+    filesLine.element.hidden = !slot || !wide || !selects.length && !slot.querySelector('li');
+    filesLine.paint(missing ? sd('filesChoose') : names.join(' · ') || sd('filesAuto'));
+
     const options = column.querySelector('[data-ci-prompt-options]'), newlineSelect = column.querySelector('[data-ci-cleanup-newlines]');
     if (options && tools.parentElement !== options) options.append(tools);
     newlines.element.hidden = !newlineSelect;
@@ -143,5 +160,5 @@ export function mountImageSettingsDeck(column) {
   }
 
   const deck = attachDeck(column, { band, foot, paint });
-  return { paint: deck.paint, unmount() { deck.unmount(); tools.remove(); pickers.destroy(); } };
+  return { paint: deck.paint, unmount() { doc.removeEventListener('awiw:image-model-files', showFiles); deck.unmount(); tools.remove(); pickers.destroy(); } };
 }
