@@ -552,3 +552,5 @@
 :root[data-ui=studio][data-ui][data-studio-page=comfy-updates] #main .cm-manager .upx .upx-tick.now{color:#e6deff;font-size:15px}:root[data-ui=studio][data-ui][data-studio-page=comfy-updates] #main .cm-manager .upx .upx-tick.next{color:var(--warn)}
 :root[data-ui=studio][data-ui][data-studio-page=comfy-updates] #main .cm-manager .upx .upx-row{transition:opacity .25s}:root[data-ui=studio][data-ui][data-studio-page=comfy-updates] #main .cm-manager .upx .upx-nodes.dim .upx-row:not(.hot){opacity:.4}
 @media (max-width:1400px){:root[data-ui=studio][data-ui][data-studio-page=comfy-updates] #main .cm-manager .upx .upx-figure{left:36px}}
+/* earlier operations are plain lines of words: no rule across the page */
+:root[data-ui=studio][data-ui][data-studio-page=comfy-updates] #main .cm-manager .upx .upx-old{border:0}:root[data-ui=studio][data-ui][data-studio-page=comfy-updates] #main .cm-manager .upx .upx-old::before{content:none}
