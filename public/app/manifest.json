@@ -397,7 +397,7 @@
     },
     {
       "path": "src/comfy-node-pack.js",
-      "sha256": "0356f7ad06dd4e792799a751e465c3fa00b153035ba776d0a3591e9e05129a07"
+      "sha256": "69fa988d0d1af1141a0abb6dbacebcb96f23e51eace8c9b0b84e37e428dfcb12"
     },
     {
       "path": "src/comfy-preparation.js",
@@ -449,7 +449,7 @@
     },
     {
       "path": "src/comfy-workspace.js",
-      "sha256": "40a97d66a57289e99af0c89e4ab33be390d305f1d7fbe6bb2f40a1aefbc52c94"
+      "sha256": "7ec5fed557c80a3a4d584ec615846c32ffe4d4f3abb7bf1a15759710cc4905c6"
     },
     {
       "path": "src/comfy.js",
@@ -1880,7 +1880,7 @@
     {
       "path": "public/app/app.js",
       "size": 368959,
-      "sha256": "f25dfc6ef0d56eae55a75cc1af66ca2d7fdeb019ce3c5fbc5c0ce5bbf4b3745a"
+      "sha256": "243f7660ebf1092bc4828d0998553a6989998b3178f4ac4a70cf32ad45b08eed"
     },
     {
       "path": "public/app/chunks/activity-GX2QFK7Z.js",
@@ -2263,9 +2263,9 @@
       "sha256": "53388d7127aa7e4e71c4fcb2ce9440ec6bf836d26e390084755e7a2fe04eea98"
     },
     {
-      "path": "public/app/chunks/comfy-RS4AALKM.js",
-      "size": 536479,
-      "sha256": "ccea84679f8ff815f4cbe97232b5815c85336fdad4cf8c765ff6be7be98c64c5"
+      "path": "public/app/chunks/comfy-X3XH6B3H.js",
+      "size": 536543,
+      "sha256": "4463f948924f44bf159abcb45dd8d73b82a42a391477e524e538a50ecfce980a"
     },
     {
       "path": "public/app/chunks/composer-ai-setup-O622BVUG.js",
@@ -2700,7 +2700,7 @@
     "/src/character-studio.js": "/public/app/chunks/character-studio-JACZ6E4W.js",
     "/src/civitai-studio.js": "/public/app/chunks/civitai-studio-5BSCWCON.js",
     "/src/comfy-node-guide.js": "/public/app/chunks/comfy-node-guide-QBQ72G6X.js",
-    "/src/comfy.js": "/public/app/chunks/comfy-RS4AALKM.js",
+    "/src/comfy.js": "/public/app/chunks/comfy-X3XH6B3H.js",
     "/src/composer-ai-setup.js": "/public/app/chunks/composer-ai-setup-O622BVUG.js",
     "/src/composer-film.js": "/public/app/chunks/composer-film-6BOJA422.js",
     "/src/composer-image.js": "/public/app/chunks/composer-image-BLOQ3PVC.js",

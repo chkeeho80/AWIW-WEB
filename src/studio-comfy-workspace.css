@@ -453,3 +453,13 @@
  & .cwt-shapes{gap:8px;height:62px}
  & .cwt-shapes button i{zoom:.38}
 }}
+
+/* Folded bar: the environment's lamp and name stay, with the arrow that brings the bar back. */
+:root[data-ui=studio][data-ui][data-ui][data-ui][data-studio-page=comfy-workspace]{
+ & [data-tools-collapsed=true] .comfy-dock{padding:6px;gap:0}
+ & [data-tools-collapsed=true] .comfy-dock>.comfy-dock-env{display:inline-flex}
+ & [data-tools-collapsed=true] .comfy-dock>.comfy-dock-env span{display:inline;max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+ & [data-tools-collapsed=true] .comfy-dock>.comfy-dock-env{padding:8px 6px 8px 14px!important}
+ & [data-tools-collapsed=true] .comfy-dock-fold{padding:8px 10px!important}
+ & [data-tools-collapsed=true] .comfy-dock-fold::before{display:none}
+}

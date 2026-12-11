@@ -189,6 +189,7 @@ export function createComfyWorkspace({api,esc,icon=()=>'',toast=()=>{},navigate=
         if(await nodePack.ensureReady()&&own===generation)workflowTemplates.open();
         return;
       }
+      if(action==='launcher'&&toolsCollapsed){surface.querySelector('[data-canvas="toggle-tools"]')?.click();return;}
       if(action==='launcher') {navigate('comfy','launcher');return;}
       if(action==='check') {void check();void nodePack.refresh();return;}
       if(action==='reload') {openReloadDialog(event.target.closest('[data-canvas]'));return;}
