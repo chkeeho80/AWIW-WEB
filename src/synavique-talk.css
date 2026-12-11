@@ -37,7 +37,8 @@
 /* talk */
 .syt-talk{position:absolute;left:var(--pad);top:92px;bottom:150px;width:var(--col);overflow:auto;scrollbar-width:none;mask-image:linear-gradient(transparent 0,#000 48px,#000 calc(100% - 28px),transparent 100%);padding:48px 0 28px;opacity:0;transform:translateY(14px);transition:opacity .7s var(--ease) .15s,transform .7s var(--ease) .15s,width .7s var(--ease);pointer-events:none}
 .syt:not([data-view=empty]) .syt-talk{opacity:1;transform:none;pointer-events:auto}
-.syt-talk::-webkit-scrollbar{display:none}
+.syt .syt-talk::-webkit-scrollbar,.syt .syt-line::-webkit-scrollbar,.syt .syt-past::-webkit-scrollbar{display:none;width:0;height:0}
+.syt .syt-shot[data-act=big]{cursor:zoom-in}.syt[data-big] .syt-shot[data-act=big]{cursor:zoom-out}
 .syt-say{margin:0 0 26px;animation:syt-rise .6s var(--ease) both;overflow-wrap:anywhere}
 @keyframes syt-rise{from{opacity:0;transform:translateY(12px)}}
 .syt-me{font-size:21px;line-height:1.5;font-weight:600;letter-spacing:-.01em}

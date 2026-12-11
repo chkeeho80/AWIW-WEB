@@ -140,7 +140,7 @@ export function createSynaviqueWorkspace({ toast = () => {}, icon = () => '', es
       const state = message.status === 'error' ? `<p class="syt-bad">${esc(message.execution?.failure?.message || tr('The answer failed.', '답변에 실패했어요.'))}</p>` : message.status === 'cancelled' ? `<p class="syt-note">${tr('Stopped.', '멈췄어요.')}</p>` : '';
       const text = body(message);
       if (!text.replace(/<[^>]+>/g, '').trim() && !state && index < 0 && message.status !== 'streaming') return '';
-      return `<div class="syt-say syt-them${index === at && index >= 0 ? ' syt-lit' : ''}${message.status === 'streaming' ? ' syt-streaming' : ''}" data-id="${message.id}">${label}<div class="syt-md">${text}</div>${state}${index >= 0 ? `<button type="button" class="syt-ref" data-act="goto" data-index="${index}">${tr(`See picture ${index + 1}`, `${index + 1}번째 결과 보기`)}</button>` : ''}</div>`;
+      return `<div class="syt-say syt-them${index === at && index >= 0 ? ' syt-lit' : ''}${message.status === 'streaming' ? ' syt-streaming' : ''}" data-id="${message.id}">${label}<div class="syt-md">${text}</div>${state}${index >= 0 && list.length > 1 ? `<button type="button" class="syt-ref" data-act="goto" data-index="${index}">${tr(`See result ${index + 1}`, `${index + 1}번째 결과 보기`)}</button>` : ''}</div>`;
     }).join('');
     const asks = (running?.interactions || []).map(item => {
       if (item.kind === 'question') return `<div class="syt-ask" data-ask="${esc(item.id)}"><b>${esc(item.title || tr('The AI is asking', 'AI가 물어봐요'))}</b>${(item.questions || []).map(q => `<label><span>${esc(q.question || q.header)}</span>${(q.options || []).length ? `<span class="syt-opts">${q.options.map(o => `<button type="button" data-act="option" data-q="${esc(q.id)}" data-value="${esc(o.label)}" title="${esc(o.description || '')}">${esc(o.label)}</button>`).join('')}</span>` : ''}<input type="text" data-q="${esc(q.id)}" placeholder="${tr('Type an answer', '답을 적어 주세요')}"></label>`).join('')}<span class="syt-ask-acts"><button type="button" class="syt-go" data-act="answer">${tr('Send answer', '답 보내기')}</button><button type="button" class="syt-word" data-act="deny">${tr('Skip', '건너뛰기')}</button></span></div>`;
@@ -164,7 +164,7 @@ export function createSynaviqueWorkspace({ toast = () => {}, icon = () => '', es
     if (choosing) { const order = choosing.order || (choosing.order = choosing.items.map((_, i) => i)); pickOrder.set(choosing.key, order);
       frame = choosing.items.map((item, i) => { const k = (pickOrder.get(choosing.key) || order).indexOf(i), pos = k === 0 ? 'centre' : k === 1 ? 'right' : k === choosing.items.length - 1 ? 'left' : 'out';
         return `<button type="button" class="syt-shot" data-act="turn" data-i="${i}" data-pos="${pos}">${media(item, 'syt-pic')}</button>`; }).join(''); }
-    else if (current) frame = `<div class="syt-shot" data-pos="centre">${media(current, 'syt-pic syt-main')}</div>`;
+    else if (current) frame = `<div class="syt-shot" data-pos="centre"${current.mediaType === 'image' ? ' data-act="big"' : ''}>${media(current, 'syt-pic syt-main')}</div>`;
     const key = (choosing ? 'p' + choosing.key + (pickOrder.get(choosing.key) || []).join() : 'c' + (current?.id || '')) + list.length;
     if (refs.frame.dataset.key !== key) { refs.frame.dataset.key = key; refs.frame.innerHTML = frame + `<div class="syt-sweep"><b><span data-ref="sweepWords"></span><small data-ref="sweepSmall"></small></b></div>`; }
     refs.stage.toggleAttribute('data-making', Boolean(busy)); refs.stage.toggleAttribute('data-bare', !choosing && !current);
@@ -176,7 +176,7 @@ export function createSynaviqueWorkspace({ toast = () => {}, icon = () => '', es
       refs.pickbar.innerHTML = `<span>${tr(`${order[0] + 1} of ${n}`, `${n}개 가운데 ${order[0] + 1}번째`)}</span><button type="button" class="syt-yes" data-act="choose">${tr('This one', '이걸로')}</button><button type="button" class="syt-word" data-act="none">${tr('None of these', '다 아니에요')}</button>`; }
     else refs.pickbar.innerHTML = '';
     if (current && !choosing) { const size = current.width && current.height ? `${current.width}×${current.height}` : '';
-      refs.facts.innerHTML = `<span>${[esc(short(current.title, 60)), size, current.assetId ? `<em>${tr('In the library', '라이브러리에 있음')}</em>` : ''].filter(Boolean).join(' · ')}</span><span class="syt-acts"><button type="button" data-act="big">${tr('See it large', '크게 보기')}</button>${current.mediaType === 'image' && current.assetId ? `<button type="button" data-act="to-video">${tr('Make it a video', '영상으로 만들기')}</button>` : ''}</span>`; }
+      refs.facts.innerHTML = `<span>${[esc(short(current.title, 60)), size, current.assetId ? `<em>${tr('In the library', '라이브러리에 있음')}</em>` : ''].filter(Boolean).join(' · ')}</span><span class="syt-acts"><button type="button" data-act="big">${big ? tr('Back to the talk', '이야기로 돌아가기') : tr('See it large', '크게 보기')}</button>${!big && current.mediaType === 'image' && current.assetId ? `<button type="button" data-act="to-video">${tr('Make it a video', '영상으로 만들기')}</button>` : ''}</span>`; }
     else refs.facts.innerHTML = '';
     const steps = list.filter(v => v.chosen);
     refs.line.innerHTML = steps.length > 1 || (steps.length === 1 && list.length === 1 && steps[0].items.length > 1) ? steps.map(v => { const i = list.indexOf(v);
@@ -209,7 +209,7 @@ export function createSynaviqueWorkspace({ toast = () => {}, icon = () => '', es
 <div class="syt-perm" data-ref-perm><h3>${tr('What the AI may do without asking', 'AI가 묻지 않고 해도 되는 일')}</h3>
 <p>${tr('When it uses AWIW features such as Create or the Library', '만들기·라이브러리 같은 AWIW 기능을 쓸 때')}</p>
 <div class="syt-ways">${[['ask', tr('Ask every time', '매번 물어보기'), tr('Every use shows Allow once / Refuse.', '쓸 때마다 이번만 허용 / 거절이 뜹니다.')], ['read', tr('Reading without asking', '읽기는 묻지 않기'), tr('Looking things up and showing results just happens; making and changing is asked.', '찾아보기·결과 보여 주기는 바로 하고, 만들기·바꾸기는 물어봅니다.')], ['actions', tr('Ordinary work without asking', '보통 작업도 묻지 않기'), tr('Making and editing just happens too.', '만들기·편집까지 바로 합니다.')]].map(([id, name, note]) => `<button type="button" data-act="approval" data-mode="${id}"${(p.appApproval || 'ask') === id ? ' data-on' : ''}><b>${name}</b><span>${note}</span></button>`).join('')}</div>
-<p class="syt-toggles">${tr('Web search', '웹 검색')} <button type="button" data-act="web">${p.web === false ? tr('off', '꺼짐') : tr('on', '켜짐')}</button> · ${tr('Editing project files', '프로젝트 파일 수정')} <button type="button" data-act="mode">${p.mode === 'work' ? tr('on', '켜짐') : tr('off', '꺼짐')}</button></p>
+<p class="syt-toggles">${tr('Web search', '웹 검색')} <button type="button" data-act="web">${p.web === false ? tr('off', '꺼짐') : tr('on', '켜짐')}</button></p>
 <small>${tr('Deleting, installing and uploading outside are always asked separately, whatever is chosen here.', '삭제·설치·외부 업로드는 여기서 무엇을 골라도 따로 확인합니다.')}</small></div>`;
     requestAnimationFrame(() => refs.links.toggleAttribute('data-filled', true));
   }
@@ -325,7 +325,7 @@ export function createSynaviqueWorkspace({ toast = () => {}, icon = () => '', es
     else if (act === 'assets') picker?.openAssets();
     else if (act === 'file') refs.file.click();
     else if (act === 'unstage') { const [gone] = staged.splice(Number(node.dataset.i), 1); if (gone?.assetId && seed?.assetId === gone.assetId && !roomId) seed = null; paint(); }
-    else if (act === 'goto') { at = Number(node.dataset.index); big = false; paint(); refs.talk.querySelector('.syt-lit')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+    else if (act === 'goto') { at = Number(node.dataset.index); big = false; paint(); const lit = refs.talk.querySelector('.syt-lit'); if (lit) refs.talk.scrollTo({ top: lit.offsetTop - (refs.talk.clientHeight - lit.offsetHeight) / 2, behavior: 'smooth' }); }
     else if (act === 'turn') { const order = pickOrder.get(choosing?.key), i = Number(node.dataset.i), k = order?.indexOf(i); if (k > 0) { pickOrder.set(choosing.key, [...order.slice(k), ...order.slice(0, k)]); paint(); } }
     else if (act === 'choose' && choosing) { picks[choosing.messageId] = choosing.items[pickOrder.get(choosing.key)[0]].id; save(); at = -1; paint(); refs.input.focus(); }
     else if (act === 'none') { refs.input.placeholder = tr('Say what is wrong with them', '어떤 점이 아닌지 말해 주세요'); refs.input.focus(); }
@@ -335,10 +335,9 @@ export function createSynaviqueWorkspace({ toast = () => {}, icon = () => '', es
     else if (act === 'models') { openModels = openModels === node.dataset.ai ? '' : node.dataset.ai; paintLinks(); }
     else if (act === 'model') saveSettings({ models: { [node.dataset.ai]: node.dataset.model }, reasoning: { [node.dataset.ai]: '' } }, { models: { [node.dataset.ai]: node.dataset.model }, reasoning: { [node.dataset.ai]: '' } });
     else if (act === 'effort') saveSettings({ reasoning: { [node.dataset.ai]: node.dataset.effort } }, { reasoning: { [node.dataset.ai]: node.dataset.effort } });
-    else if (act === 'rules') { sheet = 'links'; refs.links.removeAttribute('data-filled'); paint(); requestAnimationFrame(() => refs.links.querySelector('.syt-perm')?.scrollIntoView({ block: 'end' })); }
+    else if (act === 'rules') { sheet = 'links'; refs.links.removeAttribute('data-filled'); paint(); requestAnimationFrame(() => { refs.links.scrollTop = refs.links.scrollHeight; }); }
     else if (act === 'approval') { const next = node.dataset.mode; saveSettings({ permissions: { appApproval: next } }, { permissions: { appApproval: next } }); }
     else if (act === 'web') saveSettings({ permissions: { web: settings().permissions?.web === false } });
-    else if (act === 'mode') saveSettings({ permissions: { mode: settings().permissions?.mode === 'work' ? 'read' : 'work' } });
     else if (act === 'login') startLogin(node.dataset.ai);
     else if (act === 'allow' || act === 'deny' || act === 'answer') interact(node, act);
     else if (act === 'option') { const input = node.closest('label')?.querySelector('input'); if (input) input.value = node.dataset.value; }
@@ -357,6 +356,7 @@ export function createSynaviqueWorkspace({ toast = () => {}, icon = () => '', es
     answering = AIS.includes(memory.answering) ? memory.answering : 'claude'; picks = memory.picks && typeof memory.picks === 'object' ? memory.picks : {};
     root = host.ownerDocument.createElement('div'); root.className = 'syt'; root.dataset.view = 'empty'; host.replaceChildren(root); shell();
     root.addEventListener('click', click);
+    root.addEventListener('scroll', () => { root.scrollTop = 0; root.scrollLeft = 0; });
     refs.composer.addEventListener('submit', event => { event.preventDefault(); send(); });
     refs.input.addEventListener('input', grow);
     refs.input.addEventListener('keydown', event => { if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) { event.preventDefault(); send(); } });
