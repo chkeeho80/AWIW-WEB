@@ -976,3 +976,9 @@
 :root[data-ui=studio][data-ui][data-ui][data-ui][data-ui][data-studio-page=comfy-nodes] #main .cm-manager .nx .cm-install-path-error{margin-top:8px;font-size:13.5px}
 :root[data-ui=studio][data-ui][data-ui][data-ui][data-ui][data-studio-page=comfy-nodes] #main .cm-manager .nx .cm-install-advanced{margin-top:16px}
 :root[data-ui=studio][data-ui][data-ui][data-ui][data-ui][data-studio-page=comfy-nodes] #main .cm-manager .nx [data-cm-install-submit]{margin-top:22px}
+/* a message from an action: one plain line at the right of the top line, never over the way back; pressing it puts it away */
+:root[data-ui=studio][data-ui][data-ui][data-ui][data-ui][data-studio-page=comfy-nodes] #main .cm-manager>.cm-error{left:auto;right:max(56px,calc(50% - 1020px + 56px));top:24px;max-width:min(760px,48%);padding:0;border:0;border-radius:0;background:none;color:#ff9a8a;font-size:13.5px;line-height:1.5;text-align:right;cursor:pointer;animation:nx-open .4s cubic-bezier(.2,.8,.2,1)}
+:root[data-ui=studio][data-ui][data-ui][data-ui][data-ui][data-studio-page=comfy-nodes] #main .cm-manager>.cm-error::after{content:"  ×";color:#ffffff66}
+:root[data-ui=studio][data-ui][data-ui][data-ui][data-ui][data-studio-page=comfy-nodes] #main .cm-manager>.cm-working{top:22px}
+:root[data-ui=studio][data-ui][data-ui][data-ui][data-ui][data-studio-page=comfy-nodes] #main .cm-manager .nx .nx-one{cursor:default}
+@media (max-width:1400px){:root[data-ui=studio][data-ui][data-ui][data-ui][data-ui][data-studio-page=comfy-nodes] #main .cm-manager>.cm-error{right:36px;max-width:44%;font-size:12.5px}}

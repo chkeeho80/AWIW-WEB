@@ -523,7 +523,11 @@ export function createComfyManager({ api, esc = value => String(value ?? '').rep
         else await plan({ ...body, kind: form.dataset.cmForm });
       });
     }, listener);
-    const handleManagerClick=event => { const target = event.target.closest('[data-cm]'); if (!target || target.disabled) return; const action = target.dataset.cm, value = target.dataset.value;
+    const handleManagerClick=event => { const target = event.target.closest('[data-cm]');
+      // The message line goes away when pressed; an opened node closes when an empty part of the page is pressed.
+      if (!target && event.target.closest?.('.cm-manager>.cm-error')) { state.error = ''; paint(); return; }
+      if (!target && state.opened && event.target.matches?.('.nx-one,.nx-one>.cm-detail-heading,.nx-state,.cm-package-detail-body,.nx-facts,.nx-does,.cm-facts')) { state.opened = ''; paint(); return; }
+      if (!target || target.disabled) return; const action = target.dataset.cm, value = target.dataset.value;
       if(action==='environments'){envOpen=!envOpen;paint();return;}if(action==='pick-environment'){envOpen=false;if(value!==environmentId)selectEnvironment?.(value);else paint();return;}
       if(action==='review-source'){void openSourceReview(value);return;}if(action==='close-source'){closeSourceReview();return;}if(action==='save-source-patch'){void downloadSourcePatch(value);return;}
       if(action==='source-recovery'||action==='source-update'){const data=state.sourceReview?.data;if(!data||data.nodeId!==value||data.readOnly!==true||!sourceNode()||state.busy||!canReview()||(action==='source-recovery'?!sourceRecoveryAllowed():!data.canUpdate))return;const kind=action==='source-recovery'?'node-remove':'git-update';closeSourceReview({repaint:false});void work(()=>plan({kind,name:value}),'preparingReview');return;}
