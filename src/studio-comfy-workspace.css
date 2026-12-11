@@ -588,3 +588,12 @@
 :root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-workspace] .comfy-canvas-surface .comfy-canvas-offline .cw-off-words>h2{white-space:nowrap}
 :root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-workspace] .comfy-canvas-surface .comfy-canvas-offline .cw-off-words>.cw-off-body{max-width:540px}
 @container (min-height:1300px){:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-workspace] .comfy-canvas-surface .comfy-canvas-offline .cw-off-words>.cw-off-body{max-width:680px}}
+/* coming on: the wires carry light, the picture frame warms, the button steps aside */
+:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-workspace] .comfy-canvas-surface .comfy-canvas-offline[data-state=starting] .cw-light{opacity:1;stroke:#d7f25c;filter:drop-shadow(0 0 8px #d7f25c);animation-duration:1.8s}
+:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-workspace] .comfy-canvas-surface .comfy-canvas-offline[data-state=starting] .cw-node rect{stroke:#ffffff44}
+:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-workspace] .comfy-canvas-surface .comfy-canvas-offline[data-state=starting] .cw-node .cw-pic{fill:#d7f25c;fill-opacity:.16;animation:cw-warm 2.4s ease-in-out infinite}
+@keyframes cw-warm{0%,100%{fill-opacity:.1}50%{fill-opacity:.26}}
+:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-workspace] .comfy-canvas-surface .comfy-canvas-offline[data-state=starting] .cw-off-art{animation:none;opacity:1}
+:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-workspace] .comfy-canvas-surface .comfy-canvas-offline[data-state=starting] .cw-off-go .primary{display:none}
+:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-workspace] .comfy-canvas-surface .comfy-canvas-offline[data-state=starting] .cw-off-words>.cw-off-note{color:#d7f25c;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:min(600px,100%)}
+:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-workspace] .comfy-canvas-surface .comfy-canvas-offline .cw-off-words>.cw-off-note{transition:color .3s}
