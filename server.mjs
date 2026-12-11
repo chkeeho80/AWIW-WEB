@@ -392,7 +392,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
     const factory=serviceFactories.characterFaceSimilarity||createCharacterFaceSimilarityService;
     // Back views are looked at by the signed-in AI (read-only, a fresh session each time), as the Director canvas looks at what it made.
     const think=async({prompt,attachments,provider,signal})=>{const [{runProvider},store,{mkdir}]=await Promise.all([import('./backend/synavique-providers.mjs'),synavique.directorConversationStore(),import('node:fs/promises')]);
-      const defaults=store.getDefaults(),cwd=resolve(dataDir,'character-studio','ai');await mkdir(cwd,{recursive:true});const who=['claude','codex'].includes(provider)?provider:['claude','codex'].includes(defaults.editAgent)?defaults.editAgent:'claude';
+      const defaults=store.getDefaults(),cwd=resolve(dataDir,'character-studio','ai');await mkdir(cwd,{recursive:true});const who=['claude','codex'].includes(provider)?provider:'claude';
       return (await runProvider({provider:who,cwd,prompt,attachments,signal,readOnly:true,freshSession:true,sessionId:null,settings:{projectPath:cwd,commands:defaults.commands,models:{[who]:defaults.models?.[who]},
         reasoning:{[who]:defaults.reasoning?.[who]},permissions:{mode:'read',web:false,commands:[],mcpTools:[],allowedDirectories:[]}}})).text;};
     return factory({dataDir:resolve(dataDir),characterStudio,gallery,think,runtime:createCharacterFaceRuntime({appRoot:resolve(appRoot),dataDir:resolve(dataDir),

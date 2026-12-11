@@ -21,7 +21,7 @@ These guides follow the current Library, Create, Edit and Director workspaces. M
 | [Director](director.en.md) | AI Influencer cuts and assembly, experimental Film, retained Music Video/Radio work |
 | [Civitai](civitai.en.md) | Curate, model search and downloads, Studio drafts and announcements |
 | [ComfyUI](comfy.en.md) | Launcher, Workspace, Model Hub, Updates, Custom Nodes and Console |
-| [SYNAVIQUE](synavique.en.md) | Codex/Claude conversations, attachments and execution approvals |
+| [SYNAVIQUE](synavique.en.md) | Talking with an AI while making, attachments and approvals |
 | [AI and MCP connections](local-mcp.en.md) | Connect compatible external clients and choose tool permissions |
 
 Records contains tasks, activity, execution history and saved work. Changing workspace does not cancel accepted work; stopping the server also stops background processing.

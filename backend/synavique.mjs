@@ -704,9 +704,6 @@ export async function createSynaviqueService({ dataDir, directory, appRoot = pro
         if (operation === 'chunks') return { status: 200, data: { upload: await materials.append(roomId, attachmentId, body) } };
         return { status: 200, data: { attachment: await materials.finish(roomId, attachmentId) } };
       }
-      const detailRoute = path.match(/^\/api\/synavique\/rooms\/([a-zA-Z0-9-]+)\/messages\/([a-zA-Z0-9_-]+)$/);
-      if (detailRoute) return method === 'GET' ? { status: 200, data: { message: liveMessageView(detailRoute[1], store.getMessage(detailRoute[1], detailRoute[2])) } }
-        : { status: 405, data: { error: '지원하지 않는 요청입니다.' } };
       const interactionRoute = path.match(/^\/api\/synavique\/rooms\/([a-zA-Z0-9-]+)\/interactions\/([a-zA-Z0-9-]+)$/);
       if (interactionRoute && method === 'POST') {
         const [, roomId, requestId] = interactionRoute;
@@ -748,6 +745,8 @@ export async function createSynaviqueService({ dataDir, directory, appRoot = pro
         return { status: 200, data: { room } };
       }
       if (!action && ['PUT', 'PATCH'].includes(method)) {
+        // A new name changes nothing about a running answer, so a talk can be renamed (also by its own AI) while it answers.
+        if (body && Object.keys(body).length === 1 && typeof body.title === 'string') { const result = store.updateRoom(id, { title: body.title }); emit(id, 'changed'); return { status: 200, data: result }; }
         if (runs.has(id)) throw synaviqueError('응답 중에는 설정을 변경할 수 없습니다. 응답 완료 후 저장해 주세요.', 409, 'ROOM_BUSY');
         refuseFileWork(body.settings);
         return updateConfiguration(id, async () => {

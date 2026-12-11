@@ -262,3 +262,15 @@
 .syt-sheet{padding:32px 40px 36px}
 }
 @media (prefers-reduced-motion:reduce){.syt *{animation:none!important;transition:none!important}}
+
+/* rename in place, and choosing a canvas for a result */
+.syt button.syt-title{text-align:left;cursor:text;border-radius:8px;padding:4px 8px;margin:-4px -8px;transition:background .2s}
+.syt button.syt-title:not([data-plain]):hover,.syt button.syt-title:not([data-plain]):focus-visible{background:var(--field)}
+.syt button.syt-title[data-plain]{cursor:default}
+.syt-rename{height:34px;width:min(34vw,360px);padding:0 14px;margin:-8px 0 -8px -14px;border:0;border-radius:17px;background:var(--field);color:var(--ink);font:inherit;font-size:15px;font-weight:600;outline:0}
+.syt-facts .syt-ask-where{flex:none;color:var(--soft)}
+.syt-boards{flex:1;min-width:0;display:flex;gap:8px;align-items:center;overflow-x:auto;white-space:nowrap;mask-image:linear-gradient(90deg,#000 calc(100% - 40px),transparent)}
+:root[data-ui=studio] #main .syt .syt-boards{scrollbar-width:none}
+.syt-boards button{flex:none;height:30px;padding:0 14px;border-radius:15px;background:var(--field);color:var(--soft);font-size:13px;transition:color .2s,background .2s}
+.syt .syt-boards button:hover,.syt .syt-boards button:focus-visible{color:#fff;background:rgba(255,255,255,.14)}
+.syt-boards i{font-style:normal;color:var(--dim)}

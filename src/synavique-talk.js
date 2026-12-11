@@ -13,16 +13,19 @@ const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;
 const thumbOf = id => '/api/gallery/images/' + encodeURIComponent(id) + '/thumbnail', fileOf = id => '/api/gallery/images/' + encodeURIComponent(id) + '/file';
 const short = (text, n) => { const value = String(text || '').replace(/\s+/g, ' ').trim(); return value.length > n ? value.slice(0, n) + '…' : value; };
 
+import { newComposerEnvironment } from './composer-execution-environment.js';
+
 export function createSynaviqueWorkspace({ toast = () => {}, icon = () => '', escapeHtml = esc } = {}) {
   let root = null, alive = 0, events = null, poll = null, usageTimer = null, tick = null, loginTimer = null, picker = null, pickerHost = null;
+  let boards = null, boardPick = '', placed = null;
   let rooms = [], trashed = [], trashOpen = false, sure = '', roomId = '', room = null, messages = [], running = false, health = [], usage = [], config = null, recent = [];
   let answering = 'claude', picks = {}, at = -1, choosing = null, sheet = '', seed = null, staged = [], draftSettings = {}, openModels = '', sending = false, lastActivity = '', runStarted = 0, login = null, big = false;
   const live = new Map();
 
   const saved = () => { try { return JSON.parse(localStorage.getItem(STORE) || '{}') || {}; } catch { return {}; } };
   const save = () => { try { localStorage.setItem(STORE, JSON.stringify({ answering, picks, roomId })); } catch { /* private mode */ } };
-  async function request(path, { method = 'GET', body } = {}) {
-    const response = await fetch(API + path, { method, credentials: 'same-origin', headers: { 'X-AWIW-Request': '1', ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+  async function request(path, { method = 'GET', body, base = API } = {}) {
+    const response = await fetch(base + path, { method, credentials: 'same-origin', headers: { 'X-AWIW-Request': '1', ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
     let data; try { data = await response.json(); } catch { throw new Error(tr('The local server returned an unreadable response.', '로컬 서버의 응답을 읽을 수 없습니다.')); }
     if (!response.ok) throw new Error(data?.error?.message || tr('Request failed', '요청 실패') + ' (' + response.status + ')');
     return data;
@@ -84,7 +87,7 @@ export function createSynaviqueWorkspace({ toast = () => {}, icon = () => '', es
   /* ---- drawing ---- */
   function shell() {
     root.innerHTML = `<div class="syt-glow"></div><div class="syt-veil"></div>
-<div class="syt-hub"><div class="syt-hub-left"><span class="syt-title" data-ref="title"></span><button type="button" class="syt-word" data-act="past" data-ref="pastWord"></button></div>
+<div class="syt-hub"><div class="syt-hub-left"><button type="button" class="syt-title" data-ref="title" data-act="rename"></button><input class="syt-rename" data-ref="rename" maxlength="120" hidden><button type="button" class="syt-word" data-act="past" data-ref="pastWord"></button></div>
 <button type="button" class="syt-names" data-act="links" data-ref="names" aria-label="${tr('Connected AIs', '연결된 AI 보기')}"></button></div>
 <div class="syt-hello"><h1>${tr('What shall we keep making?', '무엇을 이어서 만들까요?')}</h1><p>${tr('Start with words, or pick up something you made and carry on.', '말로 시작하거나, 만들어 둔 것을 집어 들고 이어 가세요.')}</p></div>
 <div class="syt-recent-label" data-ref="recentLabel">${tr('Recently made', '최근에 만든 것')}</div><div class="syt-recent" data-ref="recent"></div>
@@ -113,6 +116,7 @@ export function createSynaviqueWorkspace({ toast = () => {}, icon = () => '', es
   }
   function paintHub() {
     refs.title.textContent = room?.title || (seed ? seed.title || tr('New talk', '새 이야기') : tr('New talk', '새 이야기'));
+    refs.title.toggleAttribute('data-plain', !room); refs.title.title = room ? tr('Rename this talk', '이 이야기 이름 바꾸기') : ''; if (!room && !refs.rename.hidden) endRename();
     refs.pastWord.textContent = tr('Earlier talks', '이전 이야기') + (rooms.length ? ' ' + rooms.length : '');
     const busy = busyAi();
     refs.names.innerHTML = AIS.map(id => { const value = left(id), ok = ready(id);
@@ -175,8 +179,10 @@ export function createSynaviqueWorkspace({ toast = () => {}, icon = () => '', es
     if (choosing) { const order = pickOrder.get(choosing.key), n = choosing.items.length;
       refs.pickbar.innerHTML = `<span>${tr(`${order[0] + 1} of ${n}`, `${n}개 가운데 ${order[0] + 1}번째`)}</span><button type="button" class="syt-yes" data-act="choose">${tr('This one', '이걸로')}</button><button type="button" class="syt-word" data-act="none">${tr('None of these', '다 아니에요')}</button>`; }
     else refs.pickbar.innerHTML = '';
-    if (current && !choosing) { const size = current.width && current.height ? `${current.width}×${current.height}` : '';
-      refs.facts.innerHTML = `<span>${[esc(short(current.title, 60)), size, current.assetId ? `<em>${tr('In the library', '라이브러리에 있음')}</em>` : ''].filter(Boolean).join(' · ')}</span><span class="syt-acts"><button type="button" data-act="big">${big ? tr('Back to the talk', '이야기로 돌아가기') : tr('See it large', '크게 보기')}</button>${!big && current.mediaType === 'image' && current.assetId ? `<button type="button" data-act="to-video">${tr('Make it a video', '영상으로 만들기')}</button>` : ''}</span>`; }
+    if (current && !choosing && boardPick && boardPick === current.assetId) {
+      refs.facts.innerHTML = `<span class="syt-ask-where">${tr('Put it on which canvas?', '어느 캔버스에 놓을까요?')}</span><span class="syt-boards"><button type="button" data-act="canvas-new">+ ${tr('New canvas', '새 캔버스')}</button>${boards ? boards.map(item => `<button type="button" data-act="canvas-put" data-id="${esc(item.id)}">${esc(short(item.name, 28))}</button>`).join('') : `<i>${tr('Looking…', '찾는 중…')}</i>`}</span><span class="syt-acts"><button type="button" data-act="canvas-cancel">${tr('Not now', '그만두기')}</button></span>`; }
+    else if (current && !choosing) { const size = current.width && current.height ? `${current.width}×${current.height}` : '';
+      refs.facts.innerHTML = `<span>${[esc(short(current.title, 60)), size, current.assetId ? `<em>${tr('In the library', '라이브러리에 있음')}</em>` : ''].filter(Boolean).join(' · ')}</span><span class="syt-acts"><button type="button" data-act="big">${big ? tr('Back to the talk', '이야기로 돌아가기') : tr('See it large', '크게 보기')}</button>${!big && current.mediaType === 'image' && current.assetId ? `<button type="button" data-act="to-video">${tr('Make it a video', '영상으로 만들기')}</button>` : ''}${!big && current.assetId ? placed?.assetId === current.assetId ? `<button type="button" data-act="canvas-open">${tr(`On “${short(placed.name, 18)}” · open the Canvas`, `“${short(placed.name, 18)}”에 놓았어요 · 캔버스 열기`)}</button>` : `<button type="button" data-act="to-canvas">${tr('Send to the Canvas', '캔버스로 보내기')}</button>` : ''}</span>`; }
     else refs.facts.innerHTML = '';
     const steps = list.filter(v => v.chosen);
     refs.line.innerHTML = steps.length > 1 || (steps.length === 1 && list.length === 1 && steps[0].items.length > 1) ? steps.map(v => { const i = list.indexOf(v);
@@ -332,6 +338,11 @@ export function createSynaviqueWorkspace({ toast = () => {}, icon = () => '', es
     const node = event.target.closest('[data-act]'); if (!node || !root.contains(node)) return; const act = node.dataset.act;
     if (act === 'close') { sheet = ''; openModels = ''; refs.links.removeAttribute('data-filled'); paint(); }
     else if (act === 'links' || act === 'past') { sheet = act; if (act === 'past') loadRooms().then(() => sheet === 'past' && paintPast()); else { refs.links.removeAttribute('data-filled'); refreshUsage(alive); } paint(); }
+    else if (act === 'rename') startRename();
+    else if (act === 'to-canvas') { const current = versions()[at]?.chosen; if (current?.assetId) { boardPick = current.assetId; paint(); request('/api/canvas/boards', { base: '' }).then(data => { boards = data.items || []; paint(); }, error => { boardPick = ''; paint(); fail(error); }); } }
+    else if (act === 'canvas-cancel') { boardPick = ''; paint(); }
+    else if (act === 'canvas-put' || act === 'canvas-new') putOnCanvas(act === 'canvas-new' ? '' : node.dataset.id);
+    else if (act === 'canvas-open' && placed) { try { localStorage.setItem('awiw.director.canvas.v1', placed.boardId); } catch { /* the Canvas opens its latest canvas */ } location.hash = '#director/canvas'; }
     else if (act === 'new') { leave(); sheet = ''; paint(); refs.input.focus(); }
     else if (act === 'open-room') openRoom(node.dataset.id);
     else if (act === 'trash-room') trash(node.dataset.id);
@@ -363,6 +374,19 @@ export function createSynaviqueWorkspace({ toast = () => {}, icon = () => '', es
     else if (act === 'allow' || act === 'deny' || act === 'answer') interact(node, act);
     else if (act === 'option') { const input = node.closest('label')?.querySelector('input'); if (input) input.value = node.dataset.value; }
   }
+  function startRename() { if (!room) return; refs.title.hidden = true; refs.rename.hidden = false; refs.rename.value = room.title; refs.rename.focus(); refs.rename.select(); }
+  function endRename() { refs.rename.hidden = true; refs.title.hidden = false; }
+  async function rename() { if (refs.rename.hidden) return; const title = refs.rename.value.trim().slice(0, 120), id = roomId; endRename(); if (!room || !title || title === room.title) return;
+    try { await request(`/rooms/${id}`, { method: 'PUT', body: { title } }); if (id === roomId) room.title = title; const item = rooms.find(entry => entry.id === id); if (item) item.title = title; paint(); if (sheet === 'past') paintPast(); } catch (error) { fail(error); } }
+  // The picture or video is already in the Library; the canvas gets a card that points at it.
+  async function putOnCanvas(boardId) { const current = versions()[at]?.chosen; if (!current?.assetId || current.assetId !== boardPick) return; boardPick = ''; paint();
+    try { let name = boards?.find(item => item.id === boardId)?.name;
+      if (!boardId) { const binding = newComposerEnvironment((await request('/api/comfy/environments', { base: '' })).items || []);
+        if (!binding.environmentId) throw new Error(tr('Start ComfyUI first; a new canvas needs an engine.', '먼저 ComfyUI를 켜 주세요. 새 캔버스에는 엔진이 필요해요.'));
+        const made = await request('/api/canvas/boards', { base: '', method: 'POST', body: { name: short(room?.title || current.title || tr('From Synavique', '시나비크에서'), 60), environmentId: binding.environmentId, ...(binding.executionBinding ? { executionBinding: binding.executionBinding } : {}) } });
+        boardId = made.id; name = made.name; }
+      await request(`/api/canvas/boards/${encodeURIComponent(boardId)}/apply`, { base: '', method: 'POST', body: { ops: [{ op: 'add', kind: current.mediaType === 'video' ? 'video' : 'image', assetId: current.assetId, title: short(current.title || '', 80), ...(current.width > 0 && current.height > 0 ? { size: [current.width, current.height] } : {}) }] } });
+      placed = { assetId: current.assetId, boardId, name: name || '' }; boards = null; paint(); } catch (error) { fail(error); } }
   async function trash(id) {
     const item = rooms.find(entry => entry.id === id); if (!item) return;
     try { await request(`/rooms/${id}`, { method: 'DELETE', body: {} }); if (id === roomId) leave(); await loadRooms(); paint(); toast(tr(`"${short(item.title, 30)}" moved to the trash.`, `"${short(item.title, 30)}"을(를) 휴지통으로 옮겼어요.`)); } catch (error) { fail(error); }
@@ -396,6 +420,9 @@ export function createSynaviqueWorkspace({ toast = () => {}, icon = () => '', es
     refs.input.addEventListener('input', grow);
     refs.input.addEventListener('keydown', event => { if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) { event.preventDefault(); send(); } });
     refs.file.addEventListener('change', () => files([...refs.file.files]));
+    refs.rename.addEventListener('keydown', event => { if (event.isComposing) return; if (event.key === 'Enter') { event.preventDefault(); rename(); } else if (event.key === 'Escape') { event.stopPropagation(); endRename(); refs.title.focus(); } });
+    refs.rename.addEventListener('blur', () => rename());
+    refs.facts.addEventListener('wheel', event => { const row = event.target.closest?.('.syt-boards'); if (row && !event.shiftKey && Math.abs(event.deltaY) > Math.abs(event.deltaX)) { row.scrollLeft += event.deltaY; event.preventDefault(); } }, { passive: false });
     root.addEventListener('keydown', event => { if (event.key === 'Escape' && (sheet || big)) { sheet = ''; big = false; paint(); } });
     pickerHost = host.ownerDocument.createElement('div'); pickerHost.hidden = true; root.after(pickerHost);
     picker = createImageEditSourcePicker({ icon, escapeHtml, assetsOnly: true, dialogContainer: () => globalThis.document?.body,

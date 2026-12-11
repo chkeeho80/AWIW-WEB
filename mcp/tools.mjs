@@ -35,6 +35,7 @@ import { createMediaResultTools } from './media-results.mjs';
 import { createMediaAnalysisTools } from './media-analysis-tools.mjs';
 import { createCivitaiMediaResultTools } from './civitai-media-results.mjs';
 import { createSynaviqueMaterialTools } from './synavique-material-tools.mjs';
+import { createSynaviqueTalkTools } from './synavique-talk-tools.mjs';
 import { createHttpTool, identifier as id, pageOffset as offset, pageLimit as limit,
   environmentFields as env, environmentRoute as route, selectedFields as fields, readonlyHints as readonly } from './tool-support.mjs';
 
@@ -114,5 +115,6 @@ export function createAwiwTools(http, options = {}) {
     ...(app ? createMediaAnalysisTools(http) : []),
     ...(app ? createCivitaiMediaResultTools(http) : []),
     ...(app ? createSynaviqueMaterialTools(http) : []),
+    ...(app ? createSynaviqueTalkTools(http) : []),
   ];
 }

@@ -14,7 +14,6 @@ export function synaviqueError(message, statusCode = 400, code = 'INVALID_REQUES
 export function defaultSettings(projectPath = '') {
   return {
     projectPath,
-    editAgent: 'auto',
     models: { codex: '', claude: '', grok: '', gemini: '' },
     reasoning: { codex: '', claude: '', grok: '', gemini: '' },
     commands: { codex: '', claude: '', grok: '', gemini: '' },
@@ -48,10 +47,7 @@ export function normalizeSettings(value = {}, previous = defaultSettings()) {
     if (next.projectPath && !isAbsolute(next.projectPath)) throw synaviqueError('프로젝트는 절대 경로를 입력해 주세요.');
     if (next.projectPath) next.projectPath = resolve(next.projectPath);
   }
-  if ('editAgent' in value) {
-    if (!['auto', 'codex', 'claude'].includes(value.editAgent)) throw synaviqueError('수정 담당 AI를 확인해 주세요.');
-    next.editAgent = value.editAgent;
-  }
+  delete next.editAgent; // a leftover of the removed file-editing feature in older saved settings
   for (const group of ['models', 'commands', 'reasoning']) {
     if (!(group in value)) continue;
     if (!value[group] || typeof value[group] !== 'object' || Array.isArray(value[group])) throw synaviqueError('AI 설정을 확인해 주세요.');
@@ -80,16 +76,12 @@ export function normalizeSettings(value = {}, previous = defaultSettings()) {
       next.permissions.appApproval = p.appApproval;
     }
     for (const key of ['allowedDirectories', 'commands', 'mcpTools']) {
-      if (key in p) next.permissions[key] = stringList(p[key], key);
-    }
-    next.permissions.allowedDirectories = next.permissions.allowedDirectories.map(directory => {
-      if (!isAbsolute(directory)) throw synaviqueError('추가 폴더는 절대 경로를 입력해 주세요.');
-      return resolve(directory);
-    });
-    if (next.permissions.mcpTools.some(tool => !/^mcp__[A-Za-z0-9_.:-]+$/.test(tool))) {
-      throw synaviqueError('MCP 도구는 mcp__로 시작하는 정확한 도구 이름을 입력해 주세요.');
+      if (key in p && stringList(p[key], key).length) throw synaviqueError('이 대화에서는 로컬 파일을 수정할 수 없습니다.', 400, 'FILE_WORK_UNAVAILABLE');
     }
   }
+  // These three stay as empty lists only because saved AI sessions are matched by the shape of these settings.
+  next.permissions.mode = 'read';
+  for (const key of ['allowedDirectories', 'commands', 'mcpTools']) next.permissions[key] = [];
   return next;
 }
 
@@ -198,14 +190,10 @@ export async function createSynaviqueStore({ directory, appRoot = process.cwd() 
   });
   const activitiesFor = id => db.prepare('SELECT * FROM message_activities WHERE message_id=? ORDER BY seq').all(id).map(activityFrom);
   // Read only recorded participation and the latest user's exact run mode.
-  // Old assistant metadata normalized multiple behaviors to "mention", so it
-  // cannot identify the mode that a historical user actually chose.
-  const roomSummaryColumns = `(SELECT group_concat(DISTINCT p.provider) FROM messages p WHERE p.room_id=r.id AND p.role='assistant' AND p.provider IN ('codex','claude','grok','gemini')) provider_ids,
-    (SELECT u.execution FROM messages u WHERE u.room_id=r.id AND u.role='user' ORDER BY u.seq DESC LIMIT 1) last_request_execution`;
+  const roomSummaryColumns = `(SELECT group_concat(DISTINCT p.provider) FROM messages p WHERE p.room_id=r.id AND p.role='assistant' AND p.provider IN ('codex','claude','grok','gemini')) provider_ids`;
   function roomSummary(row) {
-    const request = decode(row.last_request_execution), present = new Set((row.provider_ids || '').split(','));
-    return { providerIds: SYNAVIQUE_PROVIDERS.filter(id => present.has(id)),
-      lastFollowupMode: request?.followupVersion >= 3 && request.automaticLimit > 0 && ['discussion', 'review', 'mention'].includes(request.followupMode) ? request.followupMode : null };
+    const present = new Set((row.provider_ids || '').split(','));
+    return { providerIds: SYNAVIQUE_PROVIDERS.filter(id => present.has(id)) };
   }
   const roomFrom = row => row && ({
     id: row.id, title: row.title, note: row.note,
@@ -230,10 +218,10 @@ export async function createSynaviqueStore({ directory, appRoot = process.cwd() 
   }
   function updateDefaults(settings) {
     if (!settings || typeof settings !== 'object' || Array.isArray(settings)
-      || Object.keys(settings).some(key => !['models', 'reasoning', 'commands', 'editAgent', 'permissions'].includes(key))
+      || Object.keys(settings).some(key => !['models', 'reasoning', 'commands', 'permissions'].includes(key))
       || 'permissions' in settings && (!settings.permissions || typeof settings.permissions !== 'object' || Array.isArray(settings.permissions)
         || Object.keys(settings.permissions).some(key => key !== 'appApproval'))) {
-      throw synaviqueError('기본 AI 설정에는 모델, 추론 단계, CLI 경로, 수정 담당 AI와 AWIW 승인 방식만 저장할 수 있습니다.');
+      throw synaviqueError('기본 AI 설정에는 모델, 추론 단계, CLI 경로와 AWIW 승인 방식만 저장할 수 있습니다.');
     }
     const next = normalizeSettings(settings, getDefaults());
     db.prepare("INSERT INTO app_settings VALUES('ai-defaults',?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at")

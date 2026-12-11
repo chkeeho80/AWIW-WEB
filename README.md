@@ -184,9 +184,9 @@ Home brings recent work, results and preparation status together. Settings manag
 
 ### SYNAVIQUE
 
-Bring Codex and Claude into a shared conversation inside AWIW. Ask either AI, invite both into a discussion, attach relevant files and let them check proposals or carry out requested work through the permitted tools.
+Keep talking with an AI inside AWIW and keep making pictures and videos. Choose which of Codex, Claude, Grok or Gemini answers, attach files or Library assets, say what you want, and the AI makes it with AWIW's features. Results can be sent to the Canvas.
 
-Conversations remain in the local database. Follow working/waiting states, inspect reported usage and choose the conversation's AWIW execution approvals. Provider subscriptions, native CLI permissions and external-service approvals still apply.
+Talks stay on this PC. See sign-in state and usage, and choose how the AI asks before using AWIW features. The AI cannot edit files on your PC.
 
 [SYNAVIQUE guide](docs/synavique.en.md)
 

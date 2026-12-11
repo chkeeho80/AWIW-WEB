@@ -21,7 +21,7 @@
 | [Director](director.md) | AI 인플루언서의 컷 제작·조립, 실험용 Film, 기존 뮤직비디오·라디오 작업 열람 |
 | [Civitai](civitai.md) | 큐레이트, 모델 검색·다운로드, 스튜디오 초안과 공지 |
 | [ComfyUI](comfy.md) | 실행 환경·작업 공간·모델 허브·업데이트·커스텀 노드·콘솔 |
-| [SYNAVIQUE](synavique.md) | Codex·Claude 대화, 첨부와 실행 승인 |
+| [SYNAVIQUE](synavique.md) | AI와 이야기하며 만들기, 첨부와 허용 방식 |
 | [AI·MCP 연결](local-mcp.md) | 외부 클라이언트 연결과 도구 권한 선택 |
 
 기록에서는 작업·활동 기록·실행 이력·저장 작업을 확인합니다. 다른 작업 공간으로 이동해도 접수된 작업은 취소되지 않으며, 앱 서버를 종료하면 백그라운드 처리도 멈춥니다.
