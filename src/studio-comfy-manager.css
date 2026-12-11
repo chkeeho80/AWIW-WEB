@@ -580,3 +580,11 @@
 /* the node column lists every node by name; the groups are headings that can still fold */
 :root[data-ui=studio][data-ui][data-studio-page=comfy-updates] #main .cm-manager .upx :is(.upx-calm,.upx-omitted){margin-top:14px}
 :root[data-ui=studio][data-ui][data-studio-page=comfy-updates] #main .cm-manager .upx .upx-calm>summary span{display:none}
+/* left column: the core and its earlier versions; right column: the nodes, then what the check found and the last operation */
+:root[data-ui=studio][data-ui][data-studio-page=comfy-updates] #main .cm-manager .upx .upx-cola,:root[data-ui=studio][data-ui][data-studio-page=comfy-updates] #main .cm-manager .upx .upx-colb{display:block;min-width:0}
+:root[data-ui=studio][data-ui][data-studio-page=comfy-updates] #main .cm-manager .upx .upx-core,:root[data-ui=studio][data-ui][data-studio-page=comfy-updates] #main .cm-manager .upx .upx-side,:root[data-ui=studio][data-ui][data-studio-page=comfy-updates] #main .cm-manager .upx .upx-past,:root[data-ui=studio][data-ui][data-studio-page=comfy-updates] #main .cm-manager .upx .upx-nodes{grid-column:auto;grid-row:auto}
+:root[data-ui=studio][data-ui][data-studio-page=comfy-updates] #main .cm-manager .upx .upx-colb{align-self:start;position:sticky;top:var(--pt);max-height:calc(100vh - var(--pt) - 130px);overflow-y:auto;overflow-x:hidden;scrollbar-width:none;padding-bottom:50px;-webkit-mask:linear-gradient(#000 calc(100% - 60px),#0000);mask:linear-gradient(#000 calc(100% - 60px),#0000)}
+:root[data-ui=studio][data-ui][data-studio-page=comfy-updates] #main .cm-manager .upx .upx-nodes{position:static;max-height:46vh;padding-bottom:0;-webkit-mask:none;mask:none}
+:root[data-ui=studio][data-ui][data-studio-page=comfy-updates] #main .cm-manager .upx .upx-nodes:has(.upx-row:nth-of-type(n+9),.upx-line:nth-of-type(n+9)){padding-bottom:30px;-webkit-mask:linear-gradient(#000 calc(100% - 44px),#0000);mask:linear-gradient(#000 calc(100% - 44px),#0000)}
+:root[data-ui=studio][data-ui][data-studio-page=comfy-updates] #main .cm-manager .upx .upx-side{margin-top:38px}
+:root[data-ui=studio][data-ui][data-studio-page=comfy-updates] #main .cm-manager .upx .upx-past{margin-top:30px}
