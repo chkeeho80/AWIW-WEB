@@ -1,7 +1,7 @@
 {
   "profile": "node-only",
   "manifest_version": 1,
-  "version": "0.1.11",
+  "version": "0.1.12",
   "canonical_node_count": 23,
   "preserved_user_prompt_files": [],
   "files": [
@@ -13,7 +13,7 @@
     {
       "path": "__init__.py",
       "bytes": 5914,
-      "sha256": "a7d5ef6b3088e3e4f7949a34f0e0bfc30c41f6cd85bfc7dc9d6052e2eb2c57b1"
+      "sha256": "e2762512d6d636fdbb3d36313f2406ffd45946a9f82b90b53931c12ad45e0b1f"
     },
     {
       "path": "_awiw_core/__init__.py",
@@ -88,7 +88,7 @@
     {
       "path": "contracts/awiw_contracts.json",
       "bytes": 89535,
-      "sha256": "9536832776ef8050ef8dd5f09c1e92334c717b961543dbbfddcd12401d7f6240"
+      "sha256": "cedb5a341d071c5c1ac3b41d68eaae90122f936781ddafb95a82eda38c851d13"
     },
     {
       "path": "contracts/native_v3_migration.json",
@@ -657,8 +657,8 @@
     },
     {
       "path": "web/WorkflowTemplates/workflow_recipes.js",
-      "bytes": 54688,
-      "sha256": "5d781c4fd46101abc18f5f7d459a0d7f9f4c86920c5dfa57f2774f8cfd8e5466"
+      "bytes": 53205,
+      "sha256": "21d6ed5940127b0389f1c1bea3dd54282505e7a61f7d75230906c57e6dfff197"
     },
     {
       "path": "web/WorkflowTemplates/workflow_templates.js",

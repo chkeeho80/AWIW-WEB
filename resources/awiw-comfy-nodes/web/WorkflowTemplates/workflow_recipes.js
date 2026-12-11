@@ -39,18 +39,6 @@ const DIFFUSION_RECIPES = Object.freeze([
         samplerPreset: "builtin:comfyui-native-moss-image-sft", sourceUrl: MOSS_WORKFLOW,
         modelFiles: ["moss_image_sft_bf16.safetensors", "moss_image_sft_int8_convrot.safetensors"],
         description: "Native ComfyUI MOSS-Image SFT baseline: 25 steps, CFG 2.5, ER-SDE/simple, shift 5, SLG off. A separate 9B encoder is required. Layout JSON is passed unchanged; Korean text quality is unverified." },
-    ...[null, "8-steps-dmd-lora.safetensors", "8-steps-dmd2-lora.safetensors"].map((accelerator) => ({
-        id: accelerator ? accelerator.includes("dmd2") ? "kromoss-dmd2" : "kromoss-dmd" : "kromoss",
-        name: accelerator ? accelerator.includes("dmd2") ? "Kromoss + DMD2 (8 steps)" : "Kromoss + DMD (8 steps)" : "Kromoss",
-        profileId: "builtin:kromoss", folder: accelerator ? accelerator.includes("dmd2") ? "KromossDMD2" : "KromossDMD" : "Kromoss",
-        clipMode: "single", clipType: "moss_image", steps: accelerator ? 8 : 50, cfg: accelerator ? 1 : 3,
-        sampler: "euler", scheduler: "simple", negativeMode: accelerator ? "zero_out" : "normal",
-        latentFamily: "flux2", latentMode: "manual", shift: 5,
-        sourceUrl: "https://huggingface.co/lodestones/Kromoss",
-        modelFiles: ["kromoss_bf16.safetensors", "kromoss_int8_convrot.safetensors"], accelerator,
-        description: accelerator ? "Separate experimental Kromoss accelerator recipe. Requires its exact model-only LoRA at strength 1 with 8 steps, CFG 1, Euler/simple; no automatic stacking. Local generation quality is unverified."
-            : "Kromoss native-file generation with the creator's 50-step CFG 3 Euler/simple baseline. Local quality and Edit LoRA compatibility are unverified.",
-    })),
     { id: "flux1-dev", name: "FLUX.1 Dev", profileId: "builtin:flux1-dev", folder: "Flux1Dev",
         clipMode: "dual", clipType: "flux", steps: 20, cfg: 1, sampler: "euler", scheduler: "simple",
         negativeMode: "zero_out", latentFamily: "sd3_flux1", samplerPreset: "builtin:comfyui-official-flux1-dev",
@@ -626,7 +614,7 @@ export function buildRecipe({ recipeId, snapshot, createNode, width, height, pro
                 throw failure("invalid_loras", "Use only this recipe's exact accelerator at model strength 1 and text strength 0; do not stack DMD and DMD2.");
             }
             if (!suppliedAccelerators.length) resolvedLoras.unshift({ ...requiredLora });
-        } else if (suppliedAccelerators.length) throw failure("invalid_loras", "Choose the separate Kromoss DMD or DMD2 recipe to use an acceleration LoRA. It is not an ordinary style LoRA.");
+        }
     }
     if (resolvedLoras.length > 64) throw failure("invalid_loras", "Choose at most 64 LoRAs including the recipe's accelerator.");
     for (const [key, choices] of [["sampler", options.samplers], ["scheduler", options.schedulers]]) {
