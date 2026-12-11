@@ -111,6 +111,7 @@ export function createComfyManager({ api, esc = value => String(value ?? '').rep
     const batch=host?.querySelector('[data-cm="batch-update"]');if(batch){batch.textContent=tr('selectedUpdates',{count:state.selection.size});batch.disabled=state.busy||!canReview()||!state.selection.size;}
     const count=host?.querySelector('[data-cm-selection-count]');if(count)count.textContent=tr('selectedCount',{count:state.selection.size});
     for(const row of host?.querySelectorAll?.('[data-cm-update-row]')||[])row.classList.toggle('selected',state.selection.has(row.dataset.cmUpdateRow));
+    for(const plate of host?.querySelectorAll?.('[data-cm-plate]')||[])plate.classList.toggle('selected',state.selection.has(plate.dataset.cmPlate));
     const clear=host?.querySelector('[data-cm="clear-updates"]');if(clear)clear.disabled=state.busy||!state.selection.size;
     for(const checkbox of host?.querySelectorAll?.('[data-cm-target]')||[])checkbox.checked=state.selection.has(checkbox.dataset.cmTarget);
   }

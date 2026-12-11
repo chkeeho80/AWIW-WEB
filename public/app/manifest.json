@@ -357,11 +357,11 @@
     },
     {
       "path": "src/comfy-manager-layout.js",
-      "sha256": "e8738a74d5e60a4be3d2390ed45c567c28bfd19131dc956b0259283c262afdb7"
+      "sha256": "913e7ca4e460b80f9340d00be4f9cf9d0329a7a6f0700d9ea891e403f1c2aaba"
     },
     {
       "path": "src/comfy-manager.js",
-      "sha256": "886604150efdf743844faa37a24c3e283e4f35270589d75729158eb7d23e1b6d"
+      "sha256": "67f613d24ca7d52c6080b54fe7bceab23e06b5661dab8a63e796e187ccaf1e59"
     },
     {
       "path": "src/comfy-metadata-workflow.js",
@@ -1880,7 +1880,7 @@
     {
       "path": "public/app/app.js",
       "size": 368959,
-      "sha256": "0e108a1669de107fdae3951d7dcb5f608cadbdfaba4e583b3db2ab45e62e217f"
+      "sha256": "d920c11aa5d55d8f8ebbbd5b4c0239844ad42d881bfa6920c3d7fff749f6f9c2"
     },
     {
       "path": "public/app/chunks/activity-GX2QFK7Z.js",
@@ -2258,14 +2258,14 @@
       "sha256": "940dd2eacd6688ed975f88d8075c5774e41554dfd233ca5ed904905ecb13997d"
     },
     {
-      "path": "public/app/chunks/comfy-KTPUEGJS.js",
-      "size": 552746,
-      "sha256": "2d31f09f4fe879df3455f1ccb38d9c7f30a80a91b20d8e16827c3b233520a541"
-    },
-    {
       "path": "public/app/chunks/comfy-node-guide-QBQ72G6X.js",
       "size": 71442,
       "sha256": "53388d7127aa7e4e71c4fcb2ce9440ec6bf836d26e390084755e7a2fe04eea98"
+    },
+    {
+      "path": "public/app/chunks/comfy-TLLX4CFN.js",
+      "size": 553292,
+      "sha256": "f99e0337ba69fba54d752c6a2b3dce93a122ccb9b399026c3b4eb4cd304cfdca"
     },
     {
       "path": "public/app/chunks/composer-ai-setup-O622BVUG.js",
@@ -2700,7 +2700,7 @@
     "/src/character-studio.js": "/public/app/chunks/character-studio-JACZ6E4W.js",
     "/src/civitai-studio.js": "/public/app/chunks/civitai-studio-5BSCWCON.js",
     "/src/comfy-node-guide.js": "/public/app/chunks/comfy-node-guide-QBQ72G6X.js",
-    "/src/comfy.js": "/public/app/chunks/comfy-KTPUEGJS.js",
+    "/src/comfy.js": "/public/app/chunks/comfy-TLLX4CFN.js",
     "/src/composer-ai-setup.js": "/public/app/chunks/composer-ai-setup-O622BVUG.js",
     "/src/composer-film.js": "/public/app/chunks/composer-film-6BOJA422.js",
     "/src/composer-image.js": "/public/app/chunks/composer-image-PK5QH5KA.js",
