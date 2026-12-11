@@ -991,3 +991,10 @@
 :root[data-ui=studio][data-ui][data-ui][data-ui][data-ui][data-studio-page=comfy-nodes] #main .cm-manager>.cm-working{top:22px}
 :root[data-ui=studio][data-ui][data-ui][data-ui][data-ui][data-studio-page=comfy-nodes] #main .cm-manager .nx .nx-one{cursor:default}
 @media (max-width:1400px){:root[data-ui=studio][data-ui][data-ui][data-ui][data-ui][data-studio-page=comfy-nodes] #main .cm-manager>.cm-error{right:36px;max-width:44%;font-size:12.5px}}
+/* Folder window: one way to cancel, and the waiting state is a short sheet. */
+:root[data-ui=studio][data-ui][data-ui][data-ui][data-ui][data-studio-page^=comfy-] dialog.awiw-folder-picker .awiw-folder-picker-heading button{display:none}
+:root[data-ui=studio][data-ui][data-ui][data-ui][data-ui][data-studio-page^=comfy-] dialog.awiw-folder-picker:has(.awiw-folder-picker-pending){height:fit-content}
+:root[data-ui=studio][data-ui][data-ui][data-ui][data-ui][data-studio-page^=comfy-] dialog.awiw-folder-picker .awiw-folder-picker-pending{flex:none;align-items:flex-start;justify-content:flex-start;gap:8px;padding:28px 36px 10px}
+:root[data-ui=studio][data-ui][data-ui][data-ui][data-ui][data-studio-page^=comfy-] dialog.awiw-folder-picker .awiw-folder-picker-pending p[role=status]{font-size:20px;font-weight:600;letter-spacing:-.02em;line-height:1.35;color:#f3f2ec}
+:root[data-ui=studio][data-ui][data-ui][data-ui][data-ui][data-studio-page^=comfy-] dialog.awiw-folder-picker .awiw-folder-picker-pending button{margin-top:14px;color:#f3f2ec;font-weight:600}
+:root[data-ui=studio][data-ui][data-ui][data-ui][data-ui][data-studio-page^=comfy-] dialog.awiw-folder-picker .awiw-folder-picker-pending button::after{content:"→";margin-left:8px;color:#8f8e88}
