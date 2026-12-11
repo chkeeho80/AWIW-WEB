@@ -31,7 +31,7 @@ export function createComfyManager({ api, esc = value => String(value ?? '').rep
   const state = { data: null, operation:null, jobs: [], followedJobs: new Set(), dismissedJobs:new Set(), inventoryPending:false, progressReadError:false, error: '', busy: false, busyAction:'waiting', search: '', filter: 'all', updateFilter:'all', selectedJob:'',historyClosed:false, selected: '', opened: '', selection: new Set(), mode: 'installed', source: 'registry', results: [], registryState:'idle', package: null, version: null, plan: null, sourceReview:null, query: '', script: false };
   const freshInstallDrafts = () => ({ git:{source:'',name:'',advanced:false},local:{source:'',name:'',advanced:false} });
   state.installDrafts = freshInstallDrafts(); state.picking = false;
-  const picker = folderPicker || createFolderPicker({ esc, icon });
+  const picker = folderPicker || createFolderPicker({ esc, icon, inApp: true });
   const pickFolder = chooseFolder || (options => picker.choose(options));
   const route = action => `/environments/${encodeURIComponent(environmentId)}/${action}`;
   const request = async (action, body, method) => { const generation = epoch; const path = route(action) + (['management', 'jobs'].includes(action) ? '?includeCompletedOutput=0' : ''); const result = await api(path, body, method); if (generation !== epoch) throw new DOMException('The selected environment changed.', 'AbortError'); return result; };
@@ -207,7 +207,7 @@ export function createComfyManager({ api, esc = value => String(value ?? '').rep
     // A source chosen without typing (the folder picker) still shows its form.
     const value = state.search.trim(), typed = findKind(value), kind = typed || (state.source === 'registry' ? '' : state.source);
     const find = `<form data-cm-form="search" class="nx-find"><input type="search" name="query" data-cm-search placeholder="${tr('nxPlaceholder')}" aria-label="${tr('nxFind')}" value="${esc(state.search)}" autocomplete="off" spellcheck="false">${typed === 'name' ? `<button class="button nx-go" ${state.busy ? 'disabled' : ''}>${esc(tr('nxFindRegistry', {query:value}))}</button>` : ''}</form>`;
-    if (kind === 'git' || kind === 'local') return find + `<p class="nx-kind">${tr(kind === 'git' ? 'nxKindGit' : 'nxKindLocal')}</p>` + sourceInstallForm();
+    if (kind === 'git' || kind === 'local') return find + `<p class="nx-kind">${tr(kind === 'git' ? 'nxKindGit' : 'nxKindLocal')}${kind === 'local' && typed ? ` <span class="nx-browse">${button(tr('browseSource'), 'browse-source', '', state.busy || state.picking)}</span>` : ''}</p>` + sourceInstallForm();
     return find + (typed ? '' : `<p class="nx-hint">${tr('nxHint')}</p><div class="nx-browse">${button(tr('browseSource'), 'browse-source', '', state.picking)}</div>`) + registryList();
   }
   function install() {
@@ -242,11 +242,11 @@ export function createComfyManager({ api, esc = value => String(value ?? '').rep
   }
   async function browseSource() {
     if (state.busy || state.picking) return;
-    state.source = 'local';
+    // The form for a folder appears only once a folder has been chosen.
     const generation = epoch; state.picking = true; paint();
     try {
       const path = await pickFolder({ initialPath:state.installDrafts.local.source || state.data?.root || '', title:tr('chooseNodeSource'), signal:controller?.signal });
-      if (generation === epoch && state.source === 'local' && path) { state.installDrafts.local.source = path; state.search = path; }
+      if (generation === epoch && path) { state.source = 'local'; state.installDrafts.local.source = path; state.search = path; }
     } catch (error) { if (generation === epoch && error.name !== 'AbortError') state.error = error.message || tr('error'); }
     finally { if (generation === epoch) { state.picking = false; paint(); } }
   }
