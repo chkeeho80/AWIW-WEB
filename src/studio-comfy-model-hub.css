@@ -1,9 +1,5 @@
 
-/* The Model Hub owns its three-column layout. Comfy keeps the shared shell. */
-:root[data-ui=studio][data-studio-page=comfy-model-hub] .mh-hub{--surface-alt:var(--surface-2);--input-background:var(--studio-input)}
-:root[data-ui=studio][data-studio-page=comfy-model-hub] #main .mh-hub .mh-search>input{border:0;background:transparent;box-shadow:none;border-radius:0;padding:0;min-height:0;height:30px}
-:root[data-ui=studio][data-studio-page=comfy-model-hub] .mh-detail-actions>.button.primary{background:var(--studio-primary-fill);color:var(--studio-primary-ink);border-color:transparent;box-shadow:none}
-:root[data-ui=studio][data-studio-page=comfy-model-hub] .mh-variant-row.is-selected{background:color-mix(in srgb,var(--accent) 5%,var(--surface))}
-:root[data-ui=studio][data-studio-page=comfy-model-hub] .mh-bundle-group>button[aria-pressed=true]{background:var(--studio-card-alt)}
-:root[data-ui=studio][data-studio-page=comfy-model-hub] .mh-review{background:var(--studio-card);border-color:var(--line);color:var(--ink)}
-:root[data-ui=studio][data-studio-page=comfy-model-hub] .mh-review footer>.primary{background:var(--studio-primary-fill);color:var(--studio-primary-ink);border-color:transparent}
+/* Model Hub fills the page: no top bar, no page heading. Its own look lives in comfy-model-hub.css. */
+:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-model-hub] #app-header{display:none}
+:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-model-hub] .comfy-live{background:#0b0b0d;padding:0;gap:0}
+:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-model-hub] [data-comfy-component]{display:flex;flex:1;min-height:0;min-width:0;padding:0;overflow:hidden}

@@ -193,7 +193,7 @@ export function createComfy({icon=()=>'',escapeHtml,toast=()=>{},navigate=()=>{}
     if(!state.loaded||state.editing||!current())return;
     const slot=host.querySelector('[data-comfy-component]');if(!slot)return;
     active=leaf==='launcher'?launcher:leaf==='workspace'?workspace:leaf==='console'?terminal:leaf==='model-hub'?modelHub:manager;
-    active.mount(slot,{environmentId:state.environmentId,environment:current(),leaf,...(leaf==='model-hub'?{target:hubTarget}:{}),...(leaf==='launcher'?{renderEnvironment:environmentView}:{})});
+    active.mount(slot,{environmentId:state.environmentId,environment:current(),leaf,...(leaf==='model-hub'?{target:hubTarget,environments:state.environments,onSelectEnvironment:id=>{select(id);paint();}}:{}),...(leaf==='launcher'?{renderEnvironment:environmentView}:{})});
     if(leaf==='workspace'&&nodeToolsRequested){nodeToolsRequested=false;void Promise.resolve(workspace.openNodePack?.()).catch(error=>toast(error.message));}
   }
   function select(id) {

@@ -2379,8 +2379,8 @@
       "summary": "Original complete checkpoint with built-in encoder and VAE. Select it for the corresponding AWIW checkpoint workflow.",
       "sources": [
         {
-          "label": "Comfy-Org/stable-diffusion-v1-5-archive",
-          "url": "https://huggingface.co/Comfy-Org/stable-diffusion-v1-5-archive"
+          "label": "Comfy-Org/stable-diffusion-1.5",
+          "url": "https://huggingface.co/Comfy-Org/stable-diffusion-1.5"
         }
       ],
       "dependencies": [],
@@ -2406,12 +2406,12 @@
               },
               "label": "FP16",
               "filename": "v1-5-pruned-emaonly-fp16.safetensors",
-              "repo": "Comfy-Org/stable-diffusion-v1-5-archive",
+              "repo": "Comfy-Org/stable-diffusion-1.5",
               "path": "v1-5-pruned-emaonly-fp16.safetensors",
               "revision": "9cfd069101959ca3828bf9c04a4419870832b74f",
               "sha256": "e9476a13728cd75d8279f6ec8bad753a66a1957ca375a1464dc63b37db6e3916",
               "sizeBytes": 2132696762,
-              "sourceUrl": "https://huggingface.co/Comfy-Org/stable-diffusion-v1-5-archive/blob/9cfd069101959ca3828bf9c04a4419870832b74f/v1-5-pruned-emaonly-fp16.safetensors",
+              "sourceUrl": "https://huggingface.co/Comfy-Org/stable-diffusion-1.5/blob/9cfd069101959ca3828bf9c04a4419870832b74f/v1-5-pruned-emaonly-fp16.safetensors",
               "gated": false,
               "license": "creativeml-openrail-m",
               "presetCompatible": true
