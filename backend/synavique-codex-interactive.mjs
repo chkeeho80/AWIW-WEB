@@ -4,15 +4,14 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { sanitizeActivityText, classifyMcpFailure } from './synavique-activity.mjs';
 import { SYNAVIQUE_APP_SERVER, synaviqueCodexAppApprovalTools } from './synavique-app-permissions.mjs';
-import {directorCodexApprovalTools} from './director-chat-permissions.mjs';
 import { synaviqueMediaResultPreviews } from './synavique-media-previews.mjs';
 
 const MAX_OUTPUT = 8 * 1024 * 1024, MAX_LINE = 1024 * 1024, MAX_TEXT = 2 * 1024 * 1024;
-// The bound Director bridge can return 4,000,000-byte native media results.
-// Its trusted production runs and the ordinary AWIW App connection need room
+// The ordinary AWIW App connection can return 4,000,000-byte native media
+// results and needs room
 // for native image-result echoes and their repetition in turn/completed.items.
 // Unconnected ordinary/read-only runs retain their original finite budgets.
-const MAX_DIRECTOR_OUTPUT = 64 * 1024 * 1024, MAX_DIRECTOR_LINE = 32 * 1024 * 1024;
+const MAX_APP_OUTPUT = 64 * 1024 * 1024, MAX_APP_LINE = 32 * 1024 * 1024;
 const approvalPolicy = { granular: { sandbox_approval: false, rules: false, mcp_elicitations: true, request_permissions: false, skill_approval: false } };
 const sensitive = /token|password|passwd|secret|credential|authorization|cookie|api.?key|private.?key/i;
 const safeId = value => typeof value === 'string' && value.length > 0 && value.length <= 160 && !['__proto__', 'prototype', 'constructor'].includes(value) && /^[A-Za-z0-9_.:/-]+$/.test(value);
@@ -89,27 +88,21 @@ export function normalizeSynaviqueCodexItem(item, appProfile) {
 /** One app-server process and native turn; decisions never persist permission rules. */
 export function runInteractiveCodex({ spec, args, env, cwd, signal, parseLine = () => {}, onInput = () => {}, onInteraction,
   terminate = child => { try { child.kill(); } catch {} }, timeout = 600000, sessionId = null, prompt, images = [], settings = {}, readOnly = false, ephemeral = false,
-  directorProfile, directorConfig, appProfile, appConfig }) {
+  appProfile, appConfig }) {
   if (ephemeral && sessionId) return Promise.reject(failure('INVALID_SESSION_MODE', 'A disposable Codex turn cannot resume a persistent thread.'));
-  if (appProfile && (directorProfile || !appConfig || !ephemeral || sessionId || appProfile.serverName !== SYNAVIQUE_APP_SERVER
+  if (appProfile && (!appConfig || !ephemeral || sessionId || appProfile.serverName !== SYNAVIQUE_APP_SERVER
     || !Array.isArray(appProfile.toolNames) || appProfile.toolNames.length !== 7 || new Set(appProfile.toolNames).size !== 7
     || !Array.isArray(appProfile.toolAccess) || appProfile.toolAccess.length !== 7))
     return Promise.reject(failure('APP_MCP_CONFIGURATION', 'Use the current AWIW application connection and a temporary native thread.'));
-  if (directorProfile && (!directorConfig || !ephemeral || sessionId || !/^[A-Za-z0-9_-]{1,80}$/.test(directorProfile.serverName || '')
-    || !Array.isArray(directorProfile.toolNames) || !directorProfile.toolNames.length || new Set(directorProfile.toolNames).size !== directorProfile.toolNames.length))
-    return Promise.reject(failure('DIRECTOR_MCP_CONFIGURATION', 'Use the current work connection and a temporary native thread.'));
   if (signal?.aborted) return Promise.reject(failure('CANCELLED', 'AI request was cancelled.'));
   const roots = [cwd].map(canonical);
-  const production = directorProfile?.mode === 'production' || Boolean(appProfile);
-  const maxOutput = production ? MAX_DIRECTOR_OUTPUT : MAX_OUTPUT, maxLine = production ? MAX_DIRECTOR_LINE : MAX_LINE;
+  const maxOutput = appProfile ? MAX_APP_OUTPUT : MAX_OUTPUT, maxLine = appProfile ? MAX_APP_LINE : MAX_LINE;
   return new Promise((resolve, reject) => {
     let child, sequence = 0, activitySequence = 0, pendingText = '', outputBytes = 0, settled = false, closing = false;
     let threadId = sessionId, turnId = null, terminalResult = null, terminalError = null, exitTimer;
     let usage = null;
     const rpc = new Map(), requests = new Map(), seenRequests = new Set(), messages = new Map(), mcpItems = new Map(), mediaInputs = new Map(), decoder = new StringDecoder('utf8');
-    const timeoutMessage = timeout === 90 * 60 * 1000
-      ? 'The Director AI response exceeded its ninety minute wait limit. Previously admitted work is preserved; recover it before retrying.'
-      : timeout === 600000 ? 'The AI CLI exceeded the ten minute time limit.' : 'The AI CLI exceeded this response’s time limit.';
+    const timeoutMessage = timeout === 600000 ? 'The AI CLI exceeded the ten minute time limit.' : 'The AI CLI exceeded this response’s time limit.';
     const timer = setTimeout(() => stop(failure('TIMEOUT', timeoutMessage)), timeout);
     timer.unref?.();
     const activity = (label, status = 'declined', id = null) => parseLine(JSON.stringify({ type: 'item.completed', item: { id: id || `synavique:native-${++activitySequence}`, type: 'tool_call', tool: clean(label, 160), status } }));
@@ -253,8 +246,6 @@ export function runInteractiveCodex({ spec, args, env, cwd, signal, parseLine = 
           let error = nativeFailure(value.error, pending.method === 'thread/resume');
           // A configuration parser may echo the per-run MCP environment. Keep
           // connection setup failures useful without retaining bridge secrets.
-          if (directorProfile && ['thread/start', 'mcpServerStatus/list'].includes(pending.method) && !['AUTH_REQUIRED', 'RATE_LIMITED'].includes(error.code))
-            error = failure('DIRECTOR_MCP_CONNECTION_FAILED', 'The native host could not initialize the work MCP connection. No model input was sent.');
           if (appProfile && ['thread/start', 'mcpServerStatus/list'].includes(pending.method) && !['AUTH_REQUIRED', 'RATE_LIMITED'].includes(error.code))
             error = failure('APP_MCP_CONNECTION_FAILED', 'The native host could not initialize the AWIW application connection. No model input was sent.');
           pending.reject(error);
@@ -353,8 +344,7 @@ export function runInteractiveCodex({ spec, args, env, cwd, signal, parseLine = 
         ...(settings.models?.codex ? { model: settings.models.codex } : {}),
         // This override belongs only to this temporary thread. Native login
         // and persisted MCP settings remain unchanged; no built-ins are removed.
-        ...(directorProfile ? { config: { mcp_servers: { [directorProfile.serverName]: { ...directorConfig, enabled: true, required: true,tools:directorCodexApprovalTools(directorProfile,settings) } } } }
-          : appProfile ? { config: { mcp_servers: { [appProfile.serverName]: { ...appConfig, enabled: true, required: true,
+        ...(appProfile ? { config: { mcp_servers: { [appProfile.serverName]: { ...appConfig, enabled: true, required: true,
             tools: synaviqueCodexAppApprovalTools(settings) } } } } : {}) };
       const thread = await call(sessionId ? 'thread/resume' : 'thread/start', { ...options, ...(sessionId ? { threadId: sessionId, excludeTurns: true } : ephemeral ? { ephemeral: true } : {}) });
       if (!safeId(thread?.thread?.id) || sessionId && thread.thread.id !== sessionId) throw failure('CLI_PROTOCOL_ERROR', 'Codex returned an unexpected native thread.');
@@ -363,27 +353,6 @@ export function runInteractiveCodex({ spec, args, env, cwd, signal, parseLine = 
       if (ephemeral && thread.thread.ephemeral !== true) throw failure('EPHEMERAL_SESSION_REQUIRED', 'Codex did not confirm a temporary thread for this automatic reply. Update the CLI before retrying; no model input was sent.');
       threadId = thread.thread.id;
       parseLine(JSON.stringify({ type: 'thread.started', thread_id: threadId }));
-      if (directorProfile) {
-        // Confirm our bound connection, not a global absence of native tools.
-        // MCP's thread-scoped inventory also establishes that the native host
-        // discovered the actual server definitions before model input.
-        let catalog;
-        for (let attempt = 0; attempt < 3; attempt++) {
-          const status = await call('mcpServerStatus/list', { threadId, serverName: directorProfile.serverName, detail: 'toolsAndAuthOnly', limit: 100 });
-          catalog = status?.data?.find(server => server.name === directorProfile.serverName);
-          if (!['starting', 'notStarted'].includes(catalog?.runtimeStatus) || attempt === 2) break;
-          await new Promise(resolve => setTimeout(resolve, 100));
-        }
-        const tools = catalog?.tools && typeof catalog.tools === 'object' && !Array.isArray(catalog.tools) ? Object.values(catalog.tools) : [];
-        const expectedAccess = name => directorProfile.mode === 'production' ? directorProfile.toolAccess?.find(tool => tool.name === name)?.readOnly : true;
-        const exact = catalog?.runtimeStatus === 'connected' && !catalog.toolsError && tools.length === directorProfile.toolNames.length
-          && new Set(tools.map(tool => tool?.name)).size === tools.length && tools.every(tool => {
-            const expected = expectedAccess(tool?.name), hints = [tool?.annotations?.readOnlyHint, tool?.annotations?.readOnly].filter(value => value !== undefined);
-            return directorProfile.toolNames.includes(tool?.name) && typeof expected === 'boolean' && hints.length > 0 && hints.every(hint => hint === expected);
-          });
-        if (!exact) throw failure('DIRECTOR_MCP_CONNECTION_FAILED', 'The work MCP connection did not confirm its declared tools. No model input was sent.');
-        activity('작품 전용 MCP 연결과 도구 정의를 확인했습니다.', 'completed');
-      }
       if (appProfile) {
         // Inspect only our run-owned server. Other native MCP/plugin servers
         // remain enabled and are not mistaken for a connection failure.

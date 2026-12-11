@@ -30,7 +30,7 @@ export function createRecordsLayout({ state, view, locale, e, title, localized, 
       return `<button type="button" class="activity-category-button" data-ac-action="${category ? 'category' : 'scope'}" data-ac-id="${e(id)}" data-ac-key="category:${e(id)}"${selected ? ' aria-current="page"' : ''}><span>${e(name)}</span>${count == null ? '' : `<span>${n(count)}</span>`}</button>`;
     };
     const groups = [
-      [tr('Create · Director', '만들기 · 연출'), [[tr('Composer', '컴포저'), 'prompts', true], [tr('Director AI', '디렉터 AI'), 'director-ai'], [tr('Prompt AI', '프롬프트 AI'), 'prompt-ai'], [tr('Music AI', '음악 AI'), 'music-ai']]],
+      [tr('Create · Director', '만들기 · 연출'), [[tr('Composer', '컴포저'), 'prompts', true], [tr('Prompt AI', '프롬프트 AI'), 'prompt-ai'], [tr('Music AI', '음악 AI'), 'music-ai']]],
       [tr('Files · Models', '파일 · 모델'), [[tr('Folder scans', '폴더 스캔'), 'folder-scans'], [tr('Model files', '모델 파일'), 'model-files'], [tr('Model Hub downloads', '모델 허브 다운로드'), 'comfy-model-downloads'], ['Civitai', 'civitai', true], [tr('Civitai downloads', 'Civitai 다운로드'), 'civitai-downloads']]],
       ['ComfyUI', [[tr('Sessions', '실행 환경'), 'comfy-runtime'], [tr('Updates', '업데이트'), 'comfy-updates'], [tr('Custom nodes', '커스텀 노드'), 'comfy-nodes']]],
       [tr('External', '외부'), [[tr('External AI (MCP)', '외부 AI (MCP)'), 'mcp', true]]],

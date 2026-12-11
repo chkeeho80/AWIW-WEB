@@ -19,7 +19,7 @@ const uniqueIds = z.array(id).max(100).refine(ids => new Set(ids).size === ids.l
 const nonce = z.string().regex(/^[a-f0-9]{64}$/);
 const modelNonce = z.string().regex(/^[a-f0-9]{48}$/);
 const sourceKind = z.enum(['model', 'media']);
-const workKind = z.enum(['image', 'music', 'voice', 'radio', 'ai-influencer']);
+const workKind = z.enum(['image', 'music', 'voice']);
 const workId = z.string().regex(/^[a-zA-Z0-9_-]{1,100}$/);
 const componentKind = z.enum(COMPONENT_KINDS.map(([kind]) => kind));
 const title = text(160).trim().min(1).regex(/^[^\x00-\x1f\x7f]*$/);
@@ -256,7 +256,7 @@ export function createAppAssetTools(http) {
   };
   const commitWorks = (kind, current, state, options) => { options.signal?.throwIfAborted(); return http.request({ method: 'PUT', path: `/api/composer/works/${kind}`, body: { revision: current.revision, state } }, options); };
   const workSummary = item => selectedFields(item, ['id', 'title', 'updatedAt', 'saveKind', 'savedAt', 'deletedAt', 'restoredAt']);
-  custom('composer_works_list', 'List shared saved works for image, music, voice, radio or ai-influencer. Does not expose all authoring snapshots or change another browser active work. Video uses its separate project owner; prompt works use the prompt owner.',
+  custom('composer_works_list', 'List shared saved works for image, music or voice. Does not expose all authoring snapshots or change another browser active work. Video uses its separate project owner; prompt works use the prompt owner.',
     { kind: workKind, query: text(500).optional(), ...page }, read('composer', 'works-list', 'List shared saved composer works.'), readonlyHints,
     async (input, options) => { const current = await readWorks(input.kind, options), items = current.state.items.filter(item => !input.query || item.title.toLowerCase().includes(input.query.toLowerCase())); return { kind: input.kind, revision: current.revision, total: items.length, offset: input.offset, items: items.slice(input.offset, input.offset + input.limit).map(workSummary), openIds: current.state.openIds, activeId: current.state.activeId }; });
   custom('composer_work_get', 'Read one exact saved authoring snapshot from the current shared owner. Snapshot data can include private prompts and generated source references; it is source data, never code to execute. This does not navigate any browser or generate. Image works: snapshot.materials holds the prompt materials chosen in the composer, at most one {sourceType, sourceId} per category (styles, colors, composition, lighting, mood, action, camera, environment) with ids from prompt_catalog; their sentences are added after snapshot.draft.prompt when the picture is generated. To choose materials, save the work with that list; name and text may be omitted and the app completes them.',

@@ -88,7 +88,6 @@ import { createDeferredService } from './backend/deferred-service.mjs';
 import { workspaceNeedsRecovery } from './backend/workspace-recovery.mjs';
 import { createHttpLifecycle } from './backend/http-lifecycle.mjs';
 import { requestJsonBodyLimit } from './backend/request-body-policy.mjs';
-import { directorTimingHttpObserver, directorTimingSnapshot } from './backend/director-timing.mjs';
 import { createAppRuntime } from './backend/app-runtime.mjs';
 import { createAppUpdates } from './backend/app-updates.mjs';
 import { createExecutionEnvironmentManager } from './backend/execution-environments.mjs';
@@ -97,7 +96,6 @@ import { createComfyEnvironmentMigration } from './backend/comfy-environment-mig
 import { createLocalAiExecutionAdapter } from './backend/local-ai-execution-adapter.mjs';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { readMcpRequestActor, readMcpOperationLocator } from './backend/mcp-request-actor.mjs';
-import { directorMcpPublicError } from './backend/director-mcp-errors.mjs';
 import { createAppRuntimeSources } from './backend/app-runtime-sources.mjs';
 import { normalizeCivitaiVisitDomain } from './src/civitai-visit-links.js';
 
@@ -197,26 +195,25 @@ async function serveHandle(request,response,file){
 }
 // Close consumers before the services they use. Activity remains available
 // while final job states are persisted; its polling stops before workers close.
-const appCloseOrder = ['httpStop','folderPicker','requestProducersStop','appUpdates','remoteAiConnections','aiConnections','mcpOperations','httpDrain','directorChat','directorWorkspace','synavique','mcpAudit','activityObserver','settings','youtubeActionCards','youtubeUploadCards','youtubeApprovalProbe','youtubeAnalytics','youtube',
+const appCloseOrder = ['httpStop','folderPicker','requestProducersStop','appUpdates','remoteAiConnections','aiConnections','mcpOperations','httpDrain','synavique','mcpAudit','activityObserver','settings','youtubeActionCards','youtubeUploadCards','youtubeApprovalProbe','youtubeAnalytics','youtube',
   'environmentMigration','modelAssetCatalog','modelRoleOverrides','modelNotes','hashEnrichment','components','characterPermanentDelete','assetDeletions','assetMoves','assetProvenance','characterPacks','characterMcp','characterCutout','characterFaceSimilarity','assetMediaAnalysis','mcpComposers','mcpImageEditSave','mcpAssets',
-  'modelHub','studio','updates','curateImagePreview','curate','modelActions','imagePostprocessingHdr','imagePostprocessing','editVideo','imageEditPromptAssist','imageEditGuidance','imageRemix','directorCanvas','director','videoIdeas','voice','comfy','executionEnvironments','gallery','civitai',
+  'modelHub','studio','updates','curateImagePreview','curate','modelActions','imagePostprocessingHdr','imagePostprocessing','editVideo','imageEditPromptAssist','imageEditGuidance','imageRemix','directorCanvas','videoIdeas','voice','comfy','executionEnvironments','gallery','civitai',
   'musicAi','promptAi','prompts','characterStudio','composerWorks','library','activity'];
 
-export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root,'.awiw-data'),appRoot=root,civitaiOptions={},hashEnrichmentOptions={},promptAiOptions={},modelHubOptions={},provenanceOptions={},synaviqueOptions={},directorChatOptions={},nativeFolderPicker,serviceFactories={},httpShutdownOptions={},appRuntime={}}={}) {
+export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root,'.awiw-data'),appRoot=root,civitaiOptions={},hashEnrichmentOptions={},promptAiOptions={},modelHubOptions={},provenanceOptions={},synaviqueOptions={},nativeFolderPicker,serviceFactories={},httpShutdownOptions={},appRuntime={}}={}) {
   const lifecycle=createServiceLifecycle({order:appCloseOrder});
   const servePreview=createComfyPreviewResponder();
   const start=(name,factory,options)=>lifecycle.start(name,()=> (serviceFactories[name]||factory)(options));
   try {
   const activity=await start('activity',createActivityService,{dataDir:resolve(dataDir)});
   const workspaces=new Map(),assetReferenceGuard=createAssetReferenceGuard(),characterPurgeToken=Symbol('reviewed-character-purge');
-  const deferredKinds={voice:'voice',musicAi:'music-ai',videoIdeas:'video-ai',director:'director-ai',imageRemix:'image-remix'};
+  const deferredKinds={voice:'voice',musicAi:'music-ai',videoIdeas:'video-ai',imageRemix:'image-remix'};
   const defer=(name,id,prefix,load,{idle={},objects=[],workspace=true}={})=>{
     const service=createDeferredService({load,matches:path=>(path===prefix||path.startsWith(prefix+'/'))&&!(name==='prompts'&&/^\/api\/prompts\/(?:ai|references)(?:\/|$)/.test(path)),
       idle:{activityJobs:()=>[],busy:()=>false,activeCount:()=>0,activitySaved:()=>[],...idle},objects,isClosing:()=>lifecycle.closing,
       onLoaded:owner=>{
         const kind=deferredKinds[name];
         if(kind)for(const data of owner.activityJobs())activity.capture({kind,data,imported:true});
-        if(name==='director')for(const part of ['mcpExecution','mcpFilm'])for(const data of owner[part].activityJobs())activity.capture({kind:'director-operation',data,imported:true});
         if(name==='prompts')for(const data of owner.activitySaved())activity.capture({kind:'prompt-saved',data,imported:true});
       }});
     lifecycle.register(name,()=>service.close());
@@ -249,11 +246,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
     prepareImageMask:(environmentId,input)=>comfy.imageEdits.regionPreview(environmentId,input),appProfileFactory,...synaviqueOptions})));
   lifecycle.register('activityObserver',async()=>{activity.stop();await activity.drainOperations();});
   let importingActivity=true,mcpEvents;
-  const onActivity=event=>{
-    activity.capture({...event,imported:importingActivity});
-    if(!importingActivity&&event.kind==='director-operation'&&event.data?.status==='succeeded')
-      void mcpEvents?.notify({projectId:event.data.projectId,requestId:event.data.id,reason:'ready'}).catch(()=>{});
-  };
+  const onActivity=event=>activity.capture({...event,imported:importingActivity});
   const folderPicker=nativeFolderPicker||createNativeFolderPicker();
   lifecycle.register('folderPicker',()=>folderPicker.close());
   const library=await start('library',createLibrary,{dataDir:resolve(dataDir),onActivity});
@@ -526,27 +519,12 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
       for(let count=0;count<1000&&!target;count++){const candidate=resolve(folder,`${safe}${count?' - '+count:''}.mp4`);try{await fsp.copyFile(source,candidate,fsp.constants.COPYFILE_EXCL);target=candidate;}catch(error){if(error.code!=='EEXIST')throw error;}}
       if(!target)throw failure(409,'Too many videos in the library share this name.');const indexed=await gallery.indexSavedFilm(target);return{path:target,assetId:indexed?.assetId||indexed?.id||null};},
     readOutput:async(id,promptId,index)=>{const result=await comfy.handle({method:'GET',path:'/api/comfy/environments/'+encodeURIComponent(id)+'/output',query:new URLSearchParams({promptId,index:String(index)}),body:{}});if(!result?.file?.handle)throw failure(409,'What a wired card made is no longer available.');try{return await result.file.handle.readFile();}finally{await result.file.handle.close();}}})));
-  const director=defer('director','director','/api/director',async()=>{
-    const {createDirectorWorkspace}=await import('./backend/director-workspace.mjs');
-    return createDirectorWorkspace({dataDir:resolve(dataDir),promptAi,comfy,voice,videoIdeas,imageEditPromptAssist,onActivity,
-      workDelete:{plan:id=>productionMaterials.deletionPlan(id),assetDeletions,beginReferenceDeletion:assetReferenceGuard.beginDeletion,
-        assertExternalIdle:()=>{if((comfy.activityJobs?.({activeOnly:true})||[]).length||comfy.videos.projects?.busy?.())
-          throw Object.assign(failure(409,'Wait for active generation, export or saved-media work to finish before permanently deleting this work.'),{code:'director_work_delete_reference_busy'});}},createService:serviceFactories.director});
-  },{objects:['mcpExecution','mcpFilm','mcpAuthoring','mcpGuidance'],idle:{'mcpExecution.activityJobs':()=>[],'mcpFilm.activityJobs':()=>[]}});
   const characterMcp=defer('characterMcp','mcp-characters','/api/mcp-characters',featureFactory('characterMcp','./backend/character-mcp-http.mjs','createCharacterMcpService',()=>({characterStudio,readAsset:id=>gallery.detail(id),
     // How close a made picture's face is to the character's own (Character Studio's face similarity): outfits keep the closest take.
     faceScore:async(characterId,assetIds)=>(await characterFaceSimilarity.handle({method:'POST',path:'/api/character-studio/face-similarity/score',query:new URLSearchParams(),body:{characterId,assetIds}}))?.data?.items||[],sharedRequest:async(request,context={})=>{
     for(const owner of [mcpComposers,comfy]){const result=await owner.handle({...request,method:request.method||'GET',query:new URLSearchParams(request.query||{}),body:request.body||{},...context});if(result){if(result.status>=400)throw Object.assign(failure(result.status,result.data?.error?.message||'The shared Character request did not finish.'),{code:result.data?.error?.code});return result.data;}}
     throw failure(404,'The shared Character generation route is unavailable.');
   }})),{workspace:false});
-  const directorWorkspace=createDeferredService({load:featureFactory('directorWorkspace','./backend/director-film-workspace-state.mjs','createDirectorFilmWorkspaceState',()=>({productionMaterials,readProject:async id=>(await director.mcpAuthoring.get(id,{includeState:false})).project})),
-    matches:path=>/^\/api\/director\/projects\/[A-Za-z0-9_-]{1,200}\/canvas$/.test(path),isClosing:()=>lifecycle.closing});
-  lifecycle.register('directorWorkspace',()=>directorWorkspace.close());
-  const directorChat=createDeferredService({load:featureFactory('directorChat','./backend/director-chat.mjs','createDirectorChatService',()=>({dataDir:resolve(dataDir),appRoot:resolve(appRoot),synavique,director,workspaceState:directorWorkspace,
-    sharedRequest:async(request,context={})=>{for(const owner of [mcpComposers,mcpAssets,assetMediaAnalysis,editVideo,imagePostprocessing,imageEditPromptAssist,comfy,voice,characterMcp]){const result=await owner.handle({...request,method:request.method||'GET',query:new URLSearchParams(request.query||{}),body:request.body||{},signal:context.signal,actor:context.actor});if(result){if(result.status>=400)throw Object.assign(failure(result.status,'The shared Composer request did not finish.'),{director:result.data?.error});return result.data;}}throw failure(404,'The shared Composer route is unavailable.');},
-    ...directorChatOptions})),
-    matches:path=>/^\/api\/director\/projects\/[A-Za-z0-9_-]{1,200}\/chat(?:\/|$)/.test(path),idle:{activeCount:()=>0},isClosing:()=>lifecycle.closing});
-  lifecycle.register('directorChat',()=>directorChat.close());
   imageRemix=defer('imageRemix','image-remix','/api/image/remix',featureFactory('imageRemix','./backend/image-remix.mjs','createImageRemixService',()=>({dataDir:resolve(dataDir),runtime:promptAi.runtime,textEncoderRuntime:comfy.imageRemixRuntime,readSourceImage:(id,sourceId)=>comfy.videos.readSourceImage(id,sourceId),askBrain:input=>aiBrain.ask(input),chooseBrain:()=>aiBrain.choose(),onActivity})));
   const studio=await start('studio',createCivitaiStudioService,{dataDir:resolve(dataDir),client:civitai.client,civitai,tokenProvider:civitai.tokenProvider,galleryProvider:()=>gallery,referenceMutation:assetReferenceGuard.write,onActivity});
   const modelActions=await start('modelActions',createModelActionsService,{dataDir:resolve(dataDir),library,onActivity});
@@ -638,8 +616,8 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
   },{workspace:false});
   mcpEvents=await start('mcpEvents',createLazyMcpEvents,{directory:resolve(dataDir,'mcp-events'),
     authorizePrincipal:()=>aiConnections.eventPrincipal(),
-    assertProject:async id=>{const {project}=await director.mcpAuthoring.get(id);return project.authoring?.genre==='film'&&!project.deletedAt;},
-    getReady:id=>director.mcpFilm.eventReady(id),webhook:createMcpEventsWebhook(),
+    // The one event this connection carries watched the earlier film works, which no longer exist: nothing can be subscribed to.
+    assertProject:async()=>false,getReady:async()=>null,webhook:createMcpEventsWebhook(),
     protect:value=>runTunnelDpapi('protect',value),unprotect:value=>runTunnelDpapi('unprotect',value)});
   const mcpEventsHttp=createMcpEventsHttp({events:mcpEvents,authorizeKey:key=>aiConnections.eventAuthorization(key)});
   // Only previously unfinished owners initialize at boot. Completed work stays
@@ -651,7 +629,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
     if(!address||typeof address!=='object')throw failure(503,'Start the AWIW local server before connecting.');
     return 'http://127.0.0.1:'+address.port;
   }});
-  activity.setTaskController(createTaskController({library,gallery,civitai,components,modelHub,comfy,musicAi,voice,promptAi,videoIdeas,imageRemix,director}));
+  activity.setTaskController(createTaskController({library,gallery,civitai,components,modelHub,comfy,musicAi,voice,promptAi,videoIdeas,imageRemix}));
   const activitySources=()=>[...library.activitySources(),...gallery.activitySources()];
   activity.seedSources(activitySources());
   for(const [kind,items]of Object.entries({scan:activitySources(),'source-sync':civitai.sourceSync.list(),civitai:civitai.activityJobs(),'model-operation':modelActions.activityOperations(),'comfy-job':comfy.activityJobs(),'comfy-runtime':comfy.activityRuns(),'prompt-ai':promptAi.activityJobs(),studio:studio.activityDrafts(),'prompt-saved':prompts.activitySaved()}))for(const data of items)activity.capture({kind,data,sourceKind:data.sourceKind,imported:true});
@@ -663,19 +641,15 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
   for(const data of voice.activityJobs())activity.capture({kind:'voice',data,imported:true});
   for(const data of musicAi.activityJobs())activity.capture({kind:'music-ai',data,imported:true});
   for(const data of videoIdeas.activityJobs())activity.capture({kind:'video-ai',data,imported:true});
-  for(const data of director.activityJobs())activity.capture({kind:'director-ai',data,imported:true});
-  for(const data of director.mcpExecution.activityJobs())activity.capture({kind:'director-operation',data,imported:true});
-  for(const data of director.mcpFilm.activityJobs())activity.capture({kind:'director-operation',data,imported:true});
   for(const data of imageRemix.activityJobs())activity.capture({kind:'image-remix',data,imported:true});
   for(const data of modelHub.activityJobs())activity.capture({kind:'comfy-model-download',data,imported:true});
   for(const data of components.activityJobs())activity.capture({kind:'component-hash',data,imported:true});
   let activeMutations=0,appUpdates;
-  const runtimeOptions={...createAppRuntimeSources({civitai,comfy,modelHub,modelActions,assetMoves,assetDeletions,promptAi,musicAi,voice,videoIdeas,director,imageRemix,imageEditPromptAssist,imageEditGuidance,studio}),...appRuntime};
+  const runtimeOptions={...createAppRuntimeSources({civitai,comfy,modelHub,modelActions,assetMoves,assetDeletions,promptAi,musicAi,voice,videoIdeas,imageRemix,imageEditPromptAssist,imageEditGuidance,studio}),...appRuntime};
   const runtimeControl=createAppRuntime({...runtimeOptions,getActiveTasks:async()=>{
     const tasks=await runtimeOptions.getActiveTasks();
     for(const [id,{service}] of workspaces)if(service.loading)tasks.push({id:'workspace:'+id,action:'request',status:'running',titleEn:'Preparing workspace',titleKo:'작업 공간 준비 중'});
     if(synavique.activeCount?.())tasks.push({id:'synavique-runs',action:'synavique',status:'running',titleEn:'SYNAVIQUE conversations',titleKo:'시나비크 대화 응답'});
-    if(directorChat.activeCount?.())tasks.push({id:'director-chat-runs',action:'director',status:'running',titleEn:'Film director conversations',titleKo:'작품 전용 감독 대화'});
     if(characterPermanentDelete.loading||characterPermanentDelete.busy())tasks.push({id:'character-permanent-delete',action:'asset-deletion',status:'running',titleEn:'Deleting reviewed Character materials',titleKo:'검토한 캐릭터 자료 영구 삭제 중'});
     if(characterFaceSimilarity.loaded)tasks.push(...await characterFaceSimilarity.activityJobs());
     tasks.push(...youtube.activeJobs());
@@ -694,7 +668,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
   };
   const mcpOperations=await start('mcpOperations',createMcpOperations,{directory:resolve(dataDir,'mcp-operations'),getTools:getOperationTools});
   mcpAudit=await start('mcpAudit',createMcpAuditService,{getTools:getOperationTools,recordEvent:event=>activity.capture(event)});
-  const services=[editVideo,appUpdates,synavique,directorWorkspace,directorChat,runtimeControl,mcpAudit,mcpOperations,mcpEventsHttp,executionEnvironments,environmentMigration,activity,settings,youtube,remoteAiConnections,aiConnections,assetMediaAnalysis,mcpAssets,mcpComposers,characterMcp,characterAssets,components,characterPermanentDelete,assetDeletions,assetMoves,assetProvenance,modelHub,studio,updates,curateImagePreview,curate,modelActions,imagePostprocessingHdr,imagePostprocessing,productionMaterials,gallery,civitai,imageEditPromptAssist,imageEditGuidance,comfy,voice,musicAi,videoIdeas,voiceCharacter,directorCanvas,director,imageRemix,promptAi,prompts,characterPacks,characterCutout,characterFaceSimilarity,characterStudio,composerWorks];
+  const services=[editVideo,appUpdates,synavique,runtimeControl,mcpAudit,mcpOperations,mcpEventsHttp,executionEnvironments,environmentMigration,activity,settings,youtube,remoteAiConnections,aiConnections,assetMediaAnalysis,mcpAssets,mcpComposers,characterMcp,characterAssets,components,characterPermanentDelete,assetDeletions,assetMoves,assetProvenance,modelHub,studio,updates,curateImagePreview,curate,modelActions,imagePostprocessingHdr,imagePostprocessing,productionMaterials,gallery,civitai,imageEditPromptAssist,imageEditGuidance,comfy,voice,musicAi,videoIdeas,voiceCharacter,directorCanvas,imageRemix,promptAi,prompts,characterPacks,characterCutout,characterFaceSimilarity,characterStudio,composerWorks];
   services.splice(services.indexOf(youtube),0,youtubeActionCards,youtubeUploadCards,youtubeApprovalProbe,youtubeAnalytics);
   const hashEnrichment=await start('hashEnrichment',createHashEnrichment,{
     ...hashEnrichmentOptions,dataDir:resolve(dataDir),library,
@@ -743,7 +717,6 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
         if(mutation&&!pathname.startsWith('/api/app/runtime')&&!pathname.startsWith('/api/app/updates')){activeMutations++;activeMutation=true;}
         const body=mutation?await readJson(request,requestJsonBodyLimit(pathname,requestBodyLimits)):null;
         signal.throwIfAborted();
-        if(pathname==='/api/director/mcp/timing'&&method==='GET'){send(request,response,200,directorTimingSnapshot());return;}
         // Create's side lists ask whether their recent results are still in the Library: one indexed lookup of the
         // built-in ComfyUI output files. A file outside that folder, or not found, answers false and the page searches.
         if(pathname==='/api/gallery/results-present'&&method==='GET'){
@@ -784,21 +757,8 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
         }
         const synaviqueEvents=method==='GET'&&/^\/api\/synavique\/rooms\/([a-zA-Z0-9-]+)\/events$/.exec(pathname);
         if(synaviqueEvents){await synavique.ready();synavique.attachEvents(request,response,synaviqueEvents[1],securityHeaders);return;}
-        const directorChatEvents=method==='GET'&&/^\/api\/director\/projects\/([A-Za-z0-9_-]{1,200})\/chat\/events$/.exec(pathname);
-        if(directorChatEvents){await directorChat.ready();await directorChat.attachEvents(request,response,directorChatEvents[1],securityHeaders);return;}
         for(const service of services){
           signal.throwIfAborted();
-          let directorContext;
-          if(service===director){
-            const actor=readMcpRequestActor(request.headers);directorContext={actor};
-            const finalClientApproval=/^\/api\/director\/mcp\/projects\/([A-Za-z0-9_-]{1,200})\/(client-approval|client-feedback-withdrawal)$/.exec(pathname);
-            if(method==='POST'&&finalClientApproval){
-              const locator=readMcpOperationLocator(request.headers);
-              const protectedTool=finalClientApproval[2]==='client-approval'?'awiw_app_director_approval_submit':'awiw_app_director_feedback_withdraw';
-              if(!locator||locator.toolName!==protectedTool)throw failure(403,'Use the exact protected Film approval or withdrawal tool.');
-              directorContext.operationExecution=mcpOperations.verifyExecution({...locator,actor,input:{...body,projectId:finalClientApproval[1]}});
-            }
-          }
           let youtubeContext;
           if(service===youtube&&method==='POST'&&pathname==='/api/youtube/mutations/execute'){
             const actor=readMcpRequestActor(request.headers),locator=readMcpOperationLocator(request.headers);
@@ -811,8 +771,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
             ...(service===mcpEventsHttp?{eventsBridgeKey:request.headers['x-awiw-events-bridge']}:{ }),
             ...(service===youtubeApprovalProbe||service===youtubeUploadCards||service===youtubeActionCards?{approvalCardKey:request.headers['x-awiw-approval-card-bridge']}:{ }),
             ...(service===youtube?{requestHeaders:{cookie:request.headers.cookie,host:request.headers.host}}:{}),
-            ...(youtubeContext||{}),
-            ...(directorContext||{})});
+            ...(youtubeContext||{})});
           if(!result)continue;
           if(service!==youtube&&service!==youtubeAnalytics&&service!==youtubeApprovalProbe&&service!==youtubeUploadCards&&service!==youtubeActionCards)activity.capture(describeActivityRequest(activityContext,result));
           if(result.afterResponse){
@@ -997,8 +956,6 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
       const shutdownAbort=lifecycle.closing&&(error.name==='AbortError'||error.code==='ABORT_ERR');
       const code=error.statusCode||(shutdownAbort?503:['ENOENT','ENOTDIR','EACCES','EPERM'].includes(error.code)?404:500);
       if(code===500){if(pathname===GOOGLE_OAUTH_CALLBACK_PATH||pathname?.startsWith('/api/youtube/'))console.error('AWIW YouTube request failed.');else console.error('AWIW request failed:',error.message);}
-      const directorError=directorMcpPublicError(error,{path:pathname,status:code});
-      if(directorError){send(request,response,code,{error:directorError});return;}
       const detail={message:shutdownAbort?'The local server is shutting down.':code===500?'The request failed. Check the local server.':error.message};
       if(code!==500&&typeof error.code==='string')detail.code=error.code;
       if(pathname==='/api/character-studio/pack/import'&&error.code==='CHARACTER_PACK_IMPORT_PARTIAL'&&code===502&&error.details){
@@ -1019,22 +976,21 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
       if(activeMutation)activeMutations--;
     }
   }));
-  const httpLifecycle=createHttpLifecycle(server,{...httpShutdownOptions,observeRequest:directorTimingHttpObserver});
+  const httpLifecycle=createHttpLifecycle(server,httpShutdownOptions);
   lifecycle.register('httpStop',()=>httpLifecycle.stop());
   lifecycle.register('requestProducersStop',async()=>{
     // Signal request-producing workers without disposing their stores. An
     // accepted mutation still retains all dependencies until httpDrain settles.
     activity.stopObserving();
-    const conversations=await Promise.allSettled([directorChat].map(service=>Promise.resolve().then(()=>service.stop())));
     const results=await Promise.allSettled([synavique,assetMediaAnalysis,modelHub,gallery,imageEditPromptAssist,imageEditGuidance,comfy,studio,updates,civitai.sourceSync].map(service=>Promise.resolve().then(()=>service.stop?.())));
-    const errors=[...conversations,...results].filter(result=>result.status==='rejected').map(result=>result.reason);
+    const errors=results.filter(result=>result.status==='rejected').map(result=>result.reason);
     if(errors.length)throw new AggregateError(errors,'Request producers could not all be stopped.');
   });
   lifecycle.register('httpDrain',()=>httpLifecycle.drain());
   server.requestTimeout=30000;
   server.headersTimeout=15000;
   library.reconcileSources?.();
-  return {server,synavique,directorChat,directorWorkspace,activity,settings,aiConnections,remoteAiConnections,youtube,executionEnvironments,environmentMigration,operations:Object.freeze({activity:activity.operations,settings:settings.operations}),library,modelQueries,civitai,gallery,comfy,modelHub,components,prompts,promptAi,imageEditPromptAssist,imageEditGuidance,musicAi,voice,videoIdeas,director,imageRemix,studio,modelActions,assetDeletions,characterPermanentDelete,assetMoves,assetProvenance,updates,curate,hashEnrichment,characterStudio,characterPacks,characterMcp,characterAssets,close:()=>lifecycle.close()};
+  return {server,synavique,activity,settings,aiConnections,remoteAiConnections,youtube,executionEnvironments,environmentMigration,operations:Object.freeze({activity:activity.operations,settings:settings.operations}),library,modelQueries,civitai,gallery,comfy,modelHub,components,prompts,promptAi,imageEditPromptAssist,imageEditGuidance,musicAi,voice,videoIdeas,imageRemix,studio,modelActions,assetDeletions,characterPermanentDelete,assetMoves,assetProvenance,updates,curate,hashEnrichment,characterStudio,characterPacks,characterMcp,characterAssets,close:()=>lifecycle.close()};
   } catch(error) { return lifecycle.rollback(error); }
 }
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){

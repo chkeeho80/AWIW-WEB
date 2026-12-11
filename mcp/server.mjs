@@ -1,7 +1,7 @@
 import { McpServer } from '@modelcontextprotocol/server';
-import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import * as z from 'zod/v4';
-import { composerValidationHint, directorValidationHint } from './awiw-http-client.mjs';
+import { composerValidationHint } from './awiw-http-client.mjs';
 import { createAwiwTools } from './tools.mjs';
 import { mcpScopeOptions } from './scopes.mjs';
 import { validateMcpProfile, selectMcpProfileTools, mcpProfileInstructions } from './profiles.mjs';
@@ -11,14 +11,10 @@ import { createAppToolGateway, APP_GATEWAY_NAMES, gatewayArgumentValidationHint 
 import { registerMediaTools } from './media-tools.mjs';
 import {imageTransformPreviewResult} from './image-transform-preview-result.mjs';
 import { mediaResultEnvelope } from './media-results.mjs';
-import { directorEvidenceResult } from './director-media-results.mjs';
 import { mediaAnalysisPartResult } from './media-analysis-results.mjs';
 import { mapCivitaiVisitLinks } from '../src/civitai-visit-links.js';
 import { civitaiVisitResult } from './civitai-visit-result.mjs';
 import { sanitizeMcpActor, mcpActorLabel } from './actor.mjs';
-import { directorMcpPublicError } from '../backend/director-mcp-errors.mjs';
-import { directorMcpInputError } from '../backend/director-mcp-authoring.mjs';
-import { directorTimingRun } from '../backend/director-timing.mjs';
 import { registerMcpEvents } from './events.mjs';
 import { registerYouTubeApprovalCardTools } from './youtube-approval-card-tools.mjs';
 import { registerYouTubeUploadCardTools, YOUTUBE_UPLOAD_CARD_TOOL_NAMES, youtubePrivateUploadPrepareDefinition } from './youtube-upload-card-tools.mjs';
@@ -27,17 +23,6 @@ import { YOUTUBE_MUTATION_ACTIONS } from './app-youtube-tools.mjs';
 import { youtubeMcpToolError } from './youtube-public-errors.mjs';
 
 const outputSchema = z.strictObject({ data: z.record(z.string(), z.unknown()) });
-const directorAuthoredWrite = name => ['awiw_app_director_film_create', 'awiw_app_director_plan_save'].includes(name);
-const timingTransportSalt = randomBytes(32);
-function directorTransportTiming(ctx) {
-  // SDK-owned transport session, never params/_meta, actor or a conversation ID.
-  // Salted per process so the raw session value is not retained or forwarded.
-  try {
-    const sessionId = ctx?.sessionId;
-    return typeof sessionId === 'string' && sessionId.length > 0 && sessionId.length <= 512
-      ? { transportId: createHash('sha256').update(timingTransportSalt).update(sessionId).digest('hex') } : {};
-  } catch { return {}; }
-}
 const messages = {
   400: 'Check the tool arguments.', 404: 'The requested AWIW record or feature was not found.',
   401: 'The configured provider credential was not accepted. Check the corresponding AWIW settings.',
@@ -144,7 +129,6 @@ export function createAwiwMcpServer({ http, profile, capabilities, actor: suppli
               ...(actor ? { actor } : {}) } }, { signal: ctx.mcpReq.signal });
         } else data = await execute(input, { signal: ctx.mcpReq.signal, ...(actor ? { actor } : {}) });
         if (['awiw_media_results_get','awiw_civitai_image_results_get'].includes(name)) return civitaiVisitResult(mediaResultEnvelope(data), http);
-        if (name === 'awiw_app_director_evidence_part_get') return directorEvidenceResult(data);
         if (name === 'awiw_media_analysis_part_get') return mediaAnalysisPartResult(data, input);
         if (name === 'awiw_app_postprocess_transform_preview') return imageTransformPreviewResult(data);
         let image;
@@ -173,7 +157,7 @@ export function createAwiwMcpServer({ http, profile, capabilities, actor: suppli
             graphLocation: 'structuredContent.data' } }) : serialized;
         return { content: [{ type: 'text', text }, ...(image ? [image] : [])], structuredContent };
       } catch (error) {
-      const status = Number.isInteger(error?.statusCode) ? error.statusCode : (directorAuthoredWrite(name) || name.startsWith('awiw_youtube_')) && error instanceof z.ZodError ? 400 : 500;
+      const status = Number.isInteger(error?.statusCode) ? error.statusCode : name.startsWith('awiw_youtube_') && error instanceof z.ZodError ? 400 : 500;
         const uncertain = [499, 500, 502, 503, 504].includes(status);
         const composerOperation = /^awiw_(image_edit|video|music|voice)_(generate|save)$/.exec(name);
         const recovery = ['awiw_image_generate', 'awiw_image_save'].includes(name) && (uncertain || status === 409)
@@ -242,14 +226,11 @@ export function createAwiwMcpServer({ http, profile, capabilities, actor: suppli
                               ? ' The category cache may already have refreshed. Read awiw_civitai_studio_categories_list before deciding to refresh again. No draft change, upload or publishing was requested.'
                             : /^awiw_civitai_studio_(?:draft_(?:create|update|image_update|images_add|cover_set|attachment_add|attachment_remove|duplicate|remove)|template_save)$/.test(name) && uncertain
                               ? ' The local Studio write may already have committed. Read awiw_civitai_studio_drafts_list/awiw_civitai_studio_draft_get or awiw_civitai_studio_templates_list before deciding to repeat; creating, duplicating, adding attachments or saving templates again can produce duplicates. No remote submission was requested.' : '';
-        const validation = status === 400 ? name === 'awiw_video_generate' ? composerValidationHint(error?.validation?.code)
-          : directorAuthoredWrite(name) ? directorValidationHint(error?.validation?.code || error?.code || (error instanceof z.ZodError ? 'director_mcp_input_invalid' : undefined)) : undefined : undefined;
-        const directorError = name.startsWith('awiw_app_director_')
-          ? directorMcpPublicError(error?.director || error, { path: '/api/director/mcp', status }) : undefined;
+        const validation = status === 400 && name === 'awiw_video_generate' ? composerValidationHint(error?.validation?.code) : undefined;
         const youtubeError = youtubeMcpToolError(error?.youtube, { toolName:name, status });
         const retryAfterMs = status === 429 && Number.isSafeInteger(error?.retryAfterMs)
           && error.retryAfterMs >= 0 && error.retryAfterMs <= 86400000 ? error.retryAfterMs : undefined;
-        const result = { error: { ...(directorError || youtubeError ? { ...(directorError || youtubeError), status } : { code: `AWIW_${status}`, status, message: (messages[status] ?? 'The AWIW request could not be completed.') + recovery,
+        const result = { error: { ...(youtubeError ? { ...youtubeError, status } : { code: `AWIW_${status}`, status, message: (messages[status] ?? 'The AWIW request could not be completed.') + recovery,
           ...(validation ? { validation } : {}) }), ...(status === 429 ? { nextAction: 'wait-then-read-original-state', automaticRetry: false,
             ...(retryAfterMs === undefined ? {} : { retryAfterMs }) } : {}) } };
         // Never forward provider errors, raw HTML or command lines to the client.
@@ -264,9 +245,7 @@ export function createAwiwMcpServer({ http, profile, capabilities, actor: suppli
       } : {}), ...(actor ? { actor } : {}) };
       await observeTool({ ...base, phase: 'started', at: new Date().toISOString() });
       try {
-        const result = await (name.startsWith('awiw_app_director_')
-          ? directorTimingRun('mcp-callback', { callId: id, ...directorTransportTiming(ctx) }, () => runTool(input, ctx))
-          : runTool(input, ctx));
+        const result = await runTool(input, ctx);
         const statusCode = result?.isError ? result.structuredContent?.error?.status : undefined;
         await observeTool({ ...base, phase: result?.isError ? 'failed' : 'completed', at: new Date().toISOString(),
           ...(Number.isInteger(statusCode) ? { statusCode } : {}) });
@@ -292,11 +271,7 @@ export function createAwiwMcpServer({ http, profile, capabilities, actor: suppli
       entries: registrations.map(({ name, definition, appEffect }) => ({ ...definition, name, appEffect })),
       dispatch: async (name, args, context) => {
         const target = dispatchers.get(name), parsed = target?.schema.safeParse(args);
-        if (!parsed?.success) {
-          const error = target && directorAuthoredWrite(name) ? directorMcpInputError(args, parsed?.error?.issues, target.schema) : Object.assign(new Error(), { statusCode: 400 });
-          if (target && directorAuthoredWrite(name)) error.validation = directorValidationHint(error.code);
-          throw error;
-        }
+        if (!parsed?.success) throw Object.assign(new Error(), { statusCode: 400 });
         return target.callback(parsed.data, context);
       },
     });
@@ -311,14 +286,11 @@ export function createAwiwMcpServer({ http, profile, capabilities, actor: suppli
           const status = Number.isInteger(error?.statusCode) ? error.statusCode : error instanceof z.ZodError ? 400 : 500;
           const mode = status === 403 && ['read', 'action', 'owner_request'].includes(error?.gatewayMode) ? error.gatewayMode : null;
           const gatewayName = mode ? ({ read: APP_GATEWAY_NAMES.read, action: APP_GATEWAY_NAMES.action, owner_request: APP_GATEWAY_NAMES.ownerRequest })[mode] : undefined;
-          const validation = status === 400 ? directorValidationHint(error?.validation?.code) : undefined;
           const argumentShape = status === 400 ? gatewayArgumentValidationHint(error) : undefined;
-          const directorError = typeof input?.toolName === 'string' && input.toolName.startsWith('awiw_app_director_')
-            ? directorMcpPublicError(error?.director || error, { path: '/api/director/mcp', status }) : undefined;
           const youtubeError = youtubeMcpToolError(error?.youtube, { toolName:input?.toolName, status });
-          const result = { error: directorError || youtubeError ? { ...(directorError || youtubeError), status } : argumentShape ? { ...argumentShape, status } : { code: `AWIW_${status}`, status,
+          const result = { error: youtubeError ? { ...youtubeError, status } : argumentShape ? { ...argumentShape, status } : { code: `AWIW_${status}`, status,
             message: gatewayName ? `This tool must use ${gatewayName}. Read awiw_app_describe for its exact invocation and schema; the original permission and owner-confirmation policy is unchanged. No underlying tool was executed by this rejected invocation.` : messages[status] ?? 'The AWIW request could not be completed.',
-            ...(gatewayName ? { gatewayName } : {}), ...(validation ? { validation } : {}) } };
+            ...(gatewayName ? { gatewayName } : {}) } };
           return { isError: true, content: [{ type: 'text', text: JSON.stringify(result) }], structuredContent: result };
         }
       });

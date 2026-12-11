@@ -43,7 +43,7 @@ export function soundLabel(item, said = '') {
   if (head) return cap(head); if (said) return said.length > 44 ? said.slice(0, 43) + '…' : said; return name;
 }
 
-export function createLibraryDisc({ escapeHtml: esc, toast = () => {}, door = {}, openMusic, openVoice, openMusicVideo, openWorkflow, onDetailChange = () => {} }) {
+export function createLibraryDisc({ escapeHtml: esc, toast = () => {}, door = {}, openMusic, openVoice, openWorkflow, onDetailChange = () => {} }) {
   let root = null, off = null, token = 0, raf = 0, cv = null, g = null, audio = null, ac = null, watch = null;
   let W = 0, H = 0, K = 1, T = 1, mid = 0, S = [], list = [], total = 0, f = 0, ft = 0, O = 0, opened = false, order = 'recent', kind = 'all', query = '', found = null, findTimer = 0, findSeq = 0;
   let mouse = { x: -999, y: -999, in: false }, hover = null, sounding = null, shown = null, shownKey = '', dwell = 0, lastX = -999, moved = false, wheel = 0, lastStep = 0, rot = 0, wrapOn = false, sp = 30;
@@ -149,7 +149,7 @@ export function createLibraryDisc({ escapeHtml: esc, toast = () => {}, door = {}
     const line = $('.ld-line'), mood = String(s.v.audioCreation?.description || '').split(',').map(x => x.trim()).filter(Boolean), rest = mood.length && cap(mood[0]) === s.label ? mood.slice(1) : mood;
     if (spoken(s.kind)) { line.className = 'ld-line'; line.textContent = s.first && s.first !== s.label ? '“' + s.first + '”' : ''; } else { line.className = 'ld-line is-mood'; line.textContent = rest.join(' · '); }
     const d = s.detail, again = d && (s.kind === 'music' ? openMusic && d.metadata?.music?.settings : s.kind === 'voice' ? openVoice && d.metadata?.voice?.settings : null), here = s.v.availability !== 'missing', b = (name, label) => `<button type="button" data-ld="${name}">${label}</button>`;
-    $('.ld-acts').innerHTML = b('love', s.v.favorite ? L('즐겨찾기 빼기', 'Remove favourite') : L('즐겨찾기', 'Favourite')) + (again ? b('again', L('이 설정으로 다시 만들기', 'Make again with these settings')) : '') + (s.kind === 'music' && here && openMusicVideo ? b('mv', L('뮤직비디오 만들기', 'Make a music video')) : '') + (here && openVoice ? b('write', L('받아쓰기', 'Transcribe')) : '') + (here ? `<a href="${esc(s.v.audioUrl || '')}" download="${esc(s.v.file || '')}">${L('내려받기', 'Download')}</a>` : '') + b('more', L('자세히', 'Details'));
+    $('.ld-acts').innerHTML = b('love', s.v.favorite ? L('즐겨찾기 빼기', 'Remove favourite') : L('즐겨찾기', 'Favourite')) + (again ? b('again', L('이 설정으로 다시 만들기', 'Make again with these settings')) : '') + (here && openVoice ? b('write', L('받아쓰기', 'Transcribe')) : '') + (here ? `<a href="${esc(s.v.audioUrl || '')}" download="${esc(s.v.file || '')}">${L('내려받기', 'Download')}</a>` : '') + b('more', L('자세히', 'Details'));
   }
   // Naming where it stands: the title becomes a field.
   function name() {
@@ -209,7 +209,6 @@ export function createLibraryDisc({ escapeHtml: esc, toast = () => {}, door = {}
       if (what === 'delete') return heldDelete(s);
       const d = s.detail || await ask('/api/gallery/images/' + encodeURIComponent(v.id)), source = { type: 'gallery', id: v.id }; if (!s.detail) took(s, d);
       if (what === 'again') { if (s.kind === 'music') await openMusic?.({ settings: d.metadata.music.settings, sourceReference: source }); else await openVoice?.({ settings: d.metadata.voice.settings, referenceSource: d.metadata.voice.referenceSource || d.metadata.voice.source || null, kind: 'tts', title: v.title || d.metadata.audio?.title || v.file, sourceReference: source }); }
-      else if (what === 'mv') await openMusicVideo?.({ assetId: v.id });
       else if (what === 'write') await openVoice?.({ kind: 'stt', source: { assetId: v.id, name: v.file }, title: v.file });
       else if (what === 'flow') await openWorkflow?.({ name: d.name, workflow: d.metadata.workflow || d.metadata.promptGraph, format: d.metadata.workflow ? 'comfy-ui' : 'comfy-api', source });
       else if (what === 'collect' && !moreBusy) {

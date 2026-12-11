@@ -1,6 +1,5 @@
 import { t, getLocale } from './i18n.js';
 import './locales/director-work-delete-dialog.js';
-import { reviewDirectorWorkDeletion, readDirectorWorkDeletion, confirmDirectorWorkDeletion } from './director-work-trash.js';
 
 const escape = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
 const idPattern = /^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/;
@@ -8,11 +7,11 @@ const finalEntry = item => item.role === 'final-result' || item.reason === 'fina
 const roleKeys = { 'scene-take': 'roleScene', 'generated-native-clip': 'roleScene', 'generated-reference': 'roleReference', reference: 'roleReference', 'final-result': 'roleFinal', 'film-assembly': 'roleAssembly', 'assembly-preview': 'roleAssembly', 'linked-existing-asset': 'roleExisting' };
 const reasonKeys = { 'final-result': 'keepFinal', 'final-result-preserved': 'keepFinal', 'materials-kept-by-choice': 'keepChoice', 'asset-unavailable': 'keepUnavailable', 'generation-ownership-unconfirmed': 'keepOwnership', 'ownership-not-established': 'keepOwnership', 'existing-or-borrowed-asset': 'keepExisting', 'generated-or-owned-by-another-work': 'keepOtherWork', 'used-by-another-work': 'keepOtherWork', 'used-by-another-saved-work': 'keepOtherWork', 'source-used-by-another-work': 'keepOtherWork', 'other-saved-work-usage-unconfirmed': 'keepUsageUnconfirmed', 'gallery-file-alias': 'keepSharedFile', 'file-alias-check-unavailable': 'keepFileUnconfirmed', 'other-reference-origin-unconfirmed': 'keepReferenceUnconfirmed' };
 
-// A local UI for the existing Director owner. It prepares and confirms the
-// owner's exact deletion review; it never classifies or deletes files itself.
+// A local UI for a reviewed permanent deletion. The caller supplies its owner's
+// review, read and confirm steps; this never classifies or deletes files itself.
 export function createReviewedWorkDeletionDialog({ getRoot, request, isCurrent = () => true, escapeHtml = escape,
-  namespace = 'directorWorkDelete', reviewDeletion = reviewDirectorWorkDeletion, readDeletion = readDirectorWorkDeletion,
-  confirmDeletion = confirmDirectorWorkDeletion, deletedField = 'workDeleted', className = 'director-work-delete-dialog', extraReasons = {} } = {}) {
+  namespace = 'directorWorkDelete', reviewDeletion, readDeletion,
+  confirmDeletion, deletedField = 'workDeleted', className = 'director-work-delete-dialog', extraReasons = {} } = {}) {
   const text = (key, values) => t(`${namespace}.${key}`, values), h = escapeHtml;
   let current = null;
   function finish(run, result) {
@@ -124,4 +123,3 @@ export function createReviewedWorkDeletionDialog({ getRoot, request, isCurrent =
   return { open, unmount, isOpen: () => Boolean(current) };
 }
 
-export function createDirectorWorkDeletionDialog(options = {}) { return createReviewedWorkDeletionDialog(options); }

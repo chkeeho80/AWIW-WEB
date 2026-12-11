@@ -4,7 +4,7 @@ import { dirname, join, resolve } from 'node:path';
 import { plainRecoveryPath } from './comfy-recovery-storage.mjs';
 import { readStartupState } from './saved-work-startup.mjs';
 
-const names = new Set(['director', 'voice', 'musicAi', 'videoIdeas', 'imageRemix', 'synavique', 'composerWorks', 'characterStudio', 'editVideo', 'directorCanvas']);
+const names = new Set(['voice', 'musicAi', 'videoIdeas', 'imageRemix', 'synavique', 'composerWorks', 'characterStudio', 'editVideo', 'directorCanvas']);
 const unavailable = workspace => Object.assign(new Error('Saved workspace state could not be checked. Retry preparing this workspace; its original files were preserved.'),
   { statusCode: 503, code: 'workspace_recovery_unavailable', workspace });
 const samePath = (left, right) => process.platform === 'win32' ? left.toLowerCase() === right.toLowerCase() : left === right;
@@ -36,19 +36,6 @@ async function databasePending(filename, query) {
 const activeTable = (table, states) => (db, hasTable) => hasTable(table)
   && Boolean(db.prepare(`SELECT 1 FROM ${table} WHERE status IN (${states.map(() => '?').join(',')}) LIMIT 1`).get(...states));
 
-function directorPending(db, hasTable, hasColumn) {
-  if (hasTable('director_projects')) {
-    // Legacy rows need the owner's one-time, archive-aware state projection.
-    // A same-row marker is updated with the existing project transaction; no
-    // separate index or copied project history can drift from the commit.
-    if (!hasColumn('director_projects', 'startup_pending')) return true;
-    if (db.prepare('SELECT 1 FROM director_projects WHERE startup_pending IS NULL OR startup_pending NOT IN (0,1) OR startup_pending=1 LIMIT 1').get()) return true;
-  }
-  for (const table of ['director_external_operations', 'director_external_film_operations'])
-    if (activeTable(table, ['queued', 'running', 'canceling', 'unknown'])(db, hasTable)) return true;
-  return false;
-}
-
 export async function workspaceNeedsRecovery(name, { dataDir } = {}) {
   if (!names.has(name)) throw Object.assign(new Error('This workspace is not supported.'), { statusCode: 400, code: 'workspace_unknown' });
   // The Director canvas keeps nothing unfinished across a restart: what was being made is marked as not made when it loads.
@@ -72,7 +59,6 @@ export async function workspaceNeedsRecovery(name, { dataDir } = {}) {
       imageRemix: ['image-remix.sqlite3', activeTable('image_remix_runs', ['queued', 'running'])],
       synavique: ['synavique/synavique.sqlite', (db, hasTable) => hasTable('messages') && hasTable('rooms')
         && Boolean(db.prepare("SELECT 1 FROM messages m JOIN rooms r ON r.id=m.room_id WHERE m.status='streaming' AND r.deleted_at IS NULL LIMIT 1").get())],
-      director: ['director/director.sqlite3', directorPending],
     };
     const [filename, query] = definitions[name];
     return Boolean(await databasePending(resolve(root, filename), query));

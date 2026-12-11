@@ -249,7 +249,7 @@ function renderRoute({restoreCurrent=false}={}) {
   mountedRoute=category.id+'/'+leaf[0];
   const utilityParams=new URLSearchParams(location.hash.split('?')[1]||'');
   if(['composer','edit','director'].includes(category.id)){
-    const workRoute=mountedRoute+(category.id==='director'&&leaf[0]==='ai-influencer'&&utilityParams.get('view')==='ai'?'?view=ai':'');
+    const workRoute=mountedRoute;
     restoreCurrent=restoreCurrent||visitedWorkRoutes.has(workRoute);
     visitedWorkRoutes.add(workRoute);
   }

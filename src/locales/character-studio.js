@@ -64,8 +64,6 @@ for(const [key,pair] of Object.entries({eyeColor:['Eye color','눈동자 색'],b
 for(const [field,entries] of Object.entries(choices))for(const [value,pair] of Object.entries(entries)){en[`option.${field}.${value}`]=pair[0];ko[`option.${field}.${value}`]=pair[1];}
 for(let age=18;age<=80;age+=1){en['option.age.'+age]=age+' years';ko['option.age.'+age]=age+'세';}
 for(let height=140;height<=210;height+=1){en['option.height.'+height]=height+' cm';ko['option.height.'+height]=height+' cm';}
-en.startInfluencer='Make a video in AI Influencer';
-ko.startInfluencer='AI 인플루언서에서 영상 만들기';
 Object.assign(en,{
   role_portrait:'Face close-up',role_smile:'Smile',role_talking:'Talking face',role_seated:'Seated',role_hands:'Hands',role_cover:'Display picture',role_front:'Upper body · front',role_back:'Upper body · back',role_fullbody:'Full body · front',role_fullbodyBack:'Full body · back',role_profileLeft:'Left profile · 90°',role_profileRight:'Right profile · 90°',role_shirtlessFront:'Shirtless · front',role_shirtlessBack:'Shirtless · back',role_swimFront:'Swimwear full body · front',role_swimBack:'Swimwear full body · back',role_bodyFront:'Full-body nude · front',role_bodyBack:'Full-body nude · back',
   referencePackHelp:'Keep the same character in seven core views. Choose existing images or create a view, compare it, then approve it.',baseReferenceCount:'References: {count}',

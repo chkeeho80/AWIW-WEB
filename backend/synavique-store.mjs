@@ -244,36 +244,6 @@ export async function createSynaviqueStore({ directory, appRoot = process.cwd() 
     db.prepare('INSERT INTO rooms(id,title,note,settings,created_at,updated_at) VALUES(?,?,?,?,?,?)').run(id, name, shortString(note, '기억할 내용', 12000), JSON.stringify(next), now, now);
     return getRoom(id);
   }
-  function ownedBinding(purpose, ownerId) {
-    if (!['director-film', 'director-ai-influencer'].includes(purpose) || typeof ownerId !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/.test(ownerId)) {
-      throw synaviqueError('작품 대화의 종류와 소유 작품을 확인해 주세요.', 400, 'INVALID_ROOM_OWNER_BINDING');
-    }
-  }
-  function getOwnedRoom(purpose, ownerId) {
-    ownedBinding(purpose, ownerId);
-    // A deleted conversation remains bound to its work. Looking it up never
-    // restores it or creates a second history under the same work identity.
-    return roomFrom(db.prepare('SELECT * FROM rooms WHERE purpose=? AND owner_id=?').get(purpose, ownerId)) || null;
-  }
-  function createOwnedRoom({ purpose, ownerId, provider, title = 'Director', settings } = {}) {
-    ownedBinding(purpose, ownerId);
-    if (!['codex','claude'].includes(provider)) throw synaviqueError('작품을 맡을 구독 AI를 선택해 주세요.', 400, 'INVALID_ROOM_OWNER_PROVIDER');
-    const previous = getOwnedRoom(purpose, ownerId);
-    if (previous) {
-      if (previous.provider && previous.provider !== provider) throw synaviqueError('이 작품 대화는 이미 다른 감독 AI와 연결되어 있습니다.', 409, 'ROOM_OWNER_PROVIDER_MISMATCH');
-      return previous;
-    }
-    const id = randomUUID(), now = new Date().toISOString(), name = shortString(title, '대화방 이름', 120) || 'Director';
-    // General-room defaults can contain unrelated workspace permissions.
-    // An owner supplies its explicit settings against the neutral baseline.
-    const next = normalizeSettings(settings || {}, defaultSettings(resolve(appRoot)));
-    db.prepare(`INSERT INTO rooms(id,title,note,settings,created_at,updated_at,purpose,owner_id,owner_provider)
-      VALUES(?,?,'',?,?,?,?,?,?) ON CONFLICT DO NOTHING`)
-      .run(id, name, JSON.stringify(next), now, now, purpose, ownerId, provider);
-    const created = getOwnedRoom(purpose, ownerId);
-    if (created.provider && created.provider !== provider) throw synaviqueError('이 작품 대화는 이미 다른 감독 AI와 연결되어 있습니다.', 409, 'ROOM_OWNER_PROVIDER_MISMATCH');
-    return created;
-  }
   const isGeneralRoom = id => Boolean(db.prepare("SELECT 1 FROM rooms WHERE id=? AND purpose='general'").get(id));
   function addMessage(roomId, value) {
     getRoom(roomId);
@@ -376,7 +346,7 @@ export async function createSynaviqueStore({ directory, appRoot = process.cwd() 
     };
   }
   return {
-    getRoom, createRoom, getOwnedRoom, createOwnedRoom, isGeneralRoom, addMessage, getDefaults, updateDefaults, recordActivity, finishActivities,
+    getRoom, createRoom, isGeneralRoom, addMessage, getDefaults, updateDefaults, recordActivity, finishActivities,
     listRooms() {
       return db.prepare(`SELECT r.*, ${roomSummaryColumns}, (SELECT content FROM messages m WHERE m.room_id=r.id AND m.role!='system' ORDER BY seq DESC LIMIT 1) last_message
         FROM rooms r WHERE r.purpose='general' AND r.deleted_at IS NULL ORDER BY updated_at DESC, id`).all().map(roomFrom);

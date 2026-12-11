@@ -54,43 +54,6 @@ export function assertExternalDirectorVideoReservation(environmentId, key, reser
     throw fail(409, 'The exact native Director video reservation does not match this operation.');
 }
 
-export function createExternalDirectorNativePins({ find, save, assertEnvironment }) {
-  let tail = Promise.resolve();
-  const change = (input, retain) => {
-    const pending = tail.then(async () => {
-      const allowed = ['kind', 'environmentId', 'requestId', 'fingerprint', 'workId', 'operationId', ...(!retain ? ['provenNotSubmitted', 'outcome'] : [])];
-      if (!plain(input) || Object.keys(input).some(name => !allowed.includes(name)) || input.kind !== 'video'
-        || input.requestId !== input.operationId || typeof input.environmentId !== 'string') throw fail(400, 'Use the exact private Director video reservation identity.');
-      const key = externalDirectorVideoKey(Object.fromEntries(['workId', 'operationId', 'fingerprint'].map(name => [name, input[name]])));
-      if (!retain && (input.provenNotSubmitted !== undefined && input.provenNotSubmitted !== true
-        || input.provenNotSubmitted === true && !['failed', 'canceled'].includes(input.outcome)
-        || input.provenNotSubmitted !== true && input.outcome !== undefined)) throw fail(400, 'Use an explicit terminal outcome only for a proven unsubmitted operation.');
-      assertEnvironment(input.environmentId);
-      const row = find(input);
-      if (!row) throw fail(404, 'The native Director reservation is missing. Do not create or resubmit it while inspecting ownership.');
-      assertExternalDirectorVideoReservation(input.environmentId, key, row);
-      if (row.directorOwner && JSON.stringify(canonical(row.directorOwner)) !== JSON.stringify(canonical(key)))
-        throw fail(409, 'The native reservation belongs to another Director owner.');
-      if (!retain && !row.directorOwner) throw fail(409, 'This native reservation has no trusted Director pin to release.');
-      if (input.provenNotSubmitted === true && (row.promptId || row.mcpComposerDispatchPrepared === true || !['submitting', 'unknown', input.outcome].includes(row.status)))
-        throw fail(409, 'An acknowledged or dispatched native operation cannot be marked unsubmitted.');
-      const previous = { directorOwner: row.directorOwner, retainUntilDirectorSettled: row.retainUntilDirectorSettled,
-        status: row.status, directorProvenNotSubmitted: row.directorProvenNotSubmitted };
-      row.directorOwner = key; row.retainUntilDirectorSettled = retain;
-      if (input.provenNotSubmitted === true) { row.status = input.outcome; row.directorProvenNotSubmitted = true; }
-      try { await save(); }
-      catch (error) {
-        // Never leave a failed unpin eligible for the bounded history window.
-        if (!retain) for (const [name, value] of Object.entries(previous)) { if (value === undefined) delete row[name]; else row[name] = value; }
-        throw error;
-      }
-      return row;
-    });
-    tail = pending.catch(() => {});
-    return pending;
-  };
-  return Object.freeze({ pinDirector: input => change(input, true), unpinDirector: input => change(input, false) });
-}
 
 // All ports are private shared-owner closures. No public HTTP/MCP body can
 // supply these ports, callbacks, reservation records or internal ownership.

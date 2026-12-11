@@ -91,7 +91,7 @@ function musicBars(id, count = 5) {
   const top = Math.max(...out); return out.map(value => Math.round(value / top * 100) / 100);
 }
 const musicMark = id => `<span class="cm-mark" aria-hidden="true">${musicBars(id).map(value => `<i style="--h:${value}"></i>`).join('')}</span>`;
-export function createMusicComposer({escapeHtml, icon = () => '', toast = () => {}, navigate = () => {}, openWorkflow = () => {}, openMusicVideo, fetcher = (...args) => fetch(...args), storage, workStore, folderPicker, pollMs = 2000} = {}) {
+export function createMusicComposer({escapeHtml, icon = () => '', toast = () => {}, navigate = () => {}, openWorkflow = () => {}, fetcher = (...args) => fetch(...args), storage, workStore, folderPicker, pollMs = 2000} = {}) {
   if (storage === undefined) try { storage = globalThis.localStorage; } catch { storage = null; }
   const esc = escapeHtml || (value => String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char])));
   const outputPicker=folderPicker||createFolderPicker({esc,icon});
@@ -142,7 +142,7 @@ export function createMusicComposer({escapeHtml, icon = () => '', toast = () => 
   const statusText = job => tr(['queued','running','complete','failed','canceled','interrupted'].includes(job?.status) ? job.status : 'unknown');
   const styleMaximum = () => Number.isInteger(recipe()?.limits?.styleMaxLength) && recipe().limits.styleMaxLength > 0 ? recipe().limits.styleMaxLength : 10000;
   const ready = () => !!(state.environmentId && recipe()?.ready && !repaintIssue() && recipe().models?.includes(state.draft.checkpoint) && supportedFormats().includes(state.draft.format) && generationStyle().trim() && generationStyle().length <= styleMaximum() && (state.draft.lyrics.trim() || recipe().supportsInstrumental) && (!ace() || ['keyscale','timesignature','language'].every(key => !recipe().choices?.[key]?.length || recipe().choices[key].includes(state.draft[key]))) && !checking && !state.loading && !state.starting && !state.submitting && !state.uncertain);
-  const actionIcons = {library:'action-open-library','show-asset':'action-open-library','pick-source':'library-big',reuse:'action-reuse-settings',workflow:'workflow',refresh:'action-refresh',hub:'box','ai-refresh':'action-refresh',undo:'action-undo','random-song':'shuffle','random-style':'shuffle','edit-audio':'pencil','music-video':'video'};
+  const actionIcons = {library:'action-open-library','show-asset':'action-open-library','pick-source':'library-big',reuse:'action-reuse-settings',workflow:'workflow',refresh:'action-refresh',hub:'box','ai-refresh':'action-refresh',undo:'action-undo','random-song':'shuffle','random-style':'shuffle','edit-audio':'pencil'};
   const button = (action, label, disabled = false, value) => {
     const attributes = `data-cm-action="${action}"${value !== undefined ? ` data-value="${esc(value)}"` : ''}`;
     return actionIcons[action] ? renderComposerIconButton({icon:actionIcons[action],label,disabled,attributes,className:['random-song','random-style'].includes(action)?'composer-control-bare':''}) : `<button type="button" class="button" ${attributes}${disabled ? ' disabled' : ''}>${esc(label)}</button>`;
@@ -671,7 +671,7 @@ export function createMusicComposer({escapeHtml, icon = () => '', toast = () => 
     const count=host.querySelector('[data-cm-version-count]');if(count)count.textContent=state.jobs.length?tr('takeCount',{count:state.jobs.length}):'';
     host.querySelector('[data-cm-result-error]').textContent = typeof job?.error === 'string' ? job.error : job?.error?.message || '';
     const recorded = job?.status === 'complete' && file;
-    const actions = `${file ? renderComposerIconLink({icon:'download',label:tr('download'),href:file.url,download:file.filename || ''}) : ''}${recorded ? button('show-asset',tr('showAsset'),!!assetOpeningId) : ''}${recorded && job.settings?.recipeId==='ace-step-1.5' ? button('edit-audio',tr('editAudio'),!!assetOpeningId||state.sourceLoading||state.submitting) : ''}${recorded && job.settings && openMusicVideo ? button('music-video',tr('makeMusicVideo'),!!assetOpeningId) : ''}${job?.settings ? button('reuse', tr('reuse')) : ''}${job?.graph || job?.prompt ? button('workflow', tr('workflow')) : ''}`;
+    const actions = `${file ? renderComposerIconLink({icon:'download',label:tr('download'),href:file.url,download:file.filename || ''}) : ''}${recorded ? button('show-asset',tr('showAsset'),!!assetOpeningId) : ''}${recorded && job.settings?.recipeId==='ace-step-1.5' ? button('edit-audio',tr('editAudio'),!!assetOpeningId||state.sourceLoading||state.submitting) : ''}${job?.settings ? button('reuse', tr('reuse')) : ''}${job?.graph || job?.prompt ? button('workflow', tr('workflow')) : ''}`;
     if (actions !== resultActionsHtml) { host.querySelector('[data-cm-result-actions]').innerHTML = actions; resultActionsHtml = actions; }
     const details=host.querySelector('[data-cm-record-settings]'),settings=job?.settings;
     details.hidden=!settings;
@@ -817,7 +817,7 @@ export function createMusicComposer({escapeHtml, icon = () => '', toast = () => 
     if (name === 'random-materials') { state.materials=restoreMaterials(randomMusicMaterials(state.materials));persist();syncDraft();toast(tr('randomMaterialsDone'));return; }
     if (name === 'launcher') return navigate('comfy', 'launcher?' + new URLSearchParams({returnTo:'composer/music'}));
     if (name === 'hub') return navigate('comfy', modelHubTarget({environmentId:state.environmentId,bundleId:state.draft.recipeId,returnTo:'composer/music'}));
-    if (['show-asset','music-video','edit-audio'].includes(name)) {
+    if (['show-asset','edit-audio'].includes(name)) {
       const job=state.selected,file=selectedFile();if(assetOpeningId||job?.status!=='complete'||!file)return;
       const own=epoch,owner=composerJobEnvironment(state,job.promptId),fileIndex=job.files.indexOf(file),settings=job.settings?clone(job.settings):null;
       assetOpeningId=job.promptId;paintResults();
@@ -828,8 +828,7 @@ export function createMusicComposer({escapeHtml, icon = () => '', toast = () => 
         persist();
         if(name==='edit-audio'){
           state.engineDrafts[state.draft.recipeId]=musicEngineSnapshot(state.draft,state.durationAuto);state.draft=restoreMusicDraft({...settings,taskType:'repaint',sourceAssetId:receipt.assetId,sourceRevision:''});state.durationAuto=false;state.aceTempoAuto=state.aceLanguageAuto=false;state.random=false;state.sound=restoreMusicSound(undefined,state.draft.style);state.writingUndo=null;persist();syncDraft();await resolveSource(receipt.assetId,{initialize:true,force:true});
-        }else if(name==='music-video')await openMusicVideo?.({assetId:receipt.assetId,environmentId:owner,promptId:job.promptId,fileIndex,settings});
-        else navigate('assets',`music?asset=${encodeURIComponent(receipt.assetId)}`);
+        }else navigate('assets',`music?asset=${encodeURIComponent(receipt.assetId)}`);
       }finally{assetOpeningId='';if(own===epoch)paintResults();}
       return;
     }

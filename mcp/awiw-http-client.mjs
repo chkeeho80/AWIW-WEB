@@ -1,36 +1,12 @@
 import { normalizeCivitaiVisitDomain } from '../src/civitai-visit-links.js';
 import { sanitizeMcpActor } from './actor.mjs';
-import { randomUUID } from 'node:crypto';
-import { directorMcpPublicError, isDirectorMcpErrorPath, DIRECTOR_MCP_ERROR_MAX_BYTES } from '../backend/director-mcp-errors.mjs';
-import { directorTimingContext } from '../backend/director-timing.mjs';
 import { youtubeMcpPublicError, isYouTubeMcpErrorPath, YOUTUBE_MCP_ERROR_MAX_BYTES } from './youtube-public-errors.mjs';
 const internalErrors = new WeakSet();
-const timingUuid = '[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}';
-const timingCallId = new RegExp('^' + timingUuid + '$');
-const timingOperationPath = new RegExp('^/api/mcp/operations/(?:request|host-request|' + timingUuid + ')$');
-function directorTimingHeaders(path) {
-  // Correlation only, minted inside an existing Director callback context.
-  // No caller option, body, query, raw SDK session or arbitrary header is read.
-  try {
-    const context = directorTimingContext();
-    if (!timingCallId.test(context.callId || '') || !isDirectorMcpErrorPath(path) && !timingOperationPath.test(path)) return {};
-    return { 'x-awiw-timing-call': context.callId, 'x-awiw-timing-request': randomUUID(),
-      ...(/^[a-f0-9]{64}$/.test(context.transportId || '') ? { 'x-awiw-timing-transport': context.transportId } : {}) };
-  } catch { return {}; } // Diagnostic failure must not change the original call.
-}
 // Public validation guidance is authored here, never copied from provider text.
 export const composerValidationHint = code => code === 'invalid_video_prompt' ? {
   code,
   message: 'Use a non-empty video prompt of at most 16,000 characters. Check the selected recipe supportsNegativePrompt: when false, omit negativePrompt or leave it empty. Read the current video catalog before correcting the request.',
 } : undefined;
-export const directorValidationHint = code => {
-  const messages = {
-    director_mcp_input_invalid: 'Read awiw_app_describe for the exact Director create or plan-save schema and correct only the invalid authored fields. Story endingPrompt must be an English visual ending prompt; use the typed shot camera fields and enum values from that schema, not framing. Empty character and location arrays are valid when the story needs none. Keep the current project revision and original request identity; read the project and request receipt before recovering an uncertain write.',
-    director_mcp_ending_prompt_english_required: 'Set story.endingPrompt to an English visual description of the ending, even when the story and dialogue use Korean. Read the exact Director plan-save schema; do not translate the user request or other authored fields automatically. Keep the current project revision and request identity.',
-    director_mcp_camera_invalid: 'Read the exact Director plan-save camera schema and its enum choices. Use shotSize, angle, movement, focusEntityId and optional frameCast; framing is not supported. Camera entity IDs must belong to the authored story. Omit camera to use the existing defaults when no camera direction is needed. Keep the current project revision and request identity.',
-  };
-  return typeof code === 'string' && Object.hasOwn(messages, code) ? { code, message: messages[code] } : undefined;
-};
 const fail = (statusCode, message) => { const error = Object.assign(new Error(message), { statusCode }); internalErrors.add(error); return error; };
 /** Normalize only a real Retry-After header; never retain provider prose.
  * @param {unknown} value
@@ -144,10 +120,6 @@ export function createAwiwHttpClient({ url = 'http://127.0.0.1:4173', fetchImpl 
     const method = requestFields.method?.value ?? 'GET', path = requestFields.path?.value;
     if (!['GET', 'POST', 'PUT', 'PATCH', 'DELETE'].includes(method) || typeof path !== 'string' || !path.startsWith('/api/')) throw fail(400, 'Use a supported API request.');
     safePath(path);
-    // One already revision-pinned native evidence part may contain up to
-    // 2.5 MB of media plus base64/receipt overhead. Other reads keep their cap.
-    const nativeDirectorPart = method === 'GET' && /^\/api\/director\/mcp\/projects\/[A-Za-z0-9][A-Za-z0-9_-]{0,199}\/evidence\/[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}\/parts\/(?:0|[1-9]\d*)$/.test(path);
-    const responseLimit = nativeDirectorPart ? 4_000_000 : maxResponseBytes;
     const target = new URL(path, base);
     if (target.origin !== base.origin || !target.pathname.startsWith('/api/')) throw fail(400, 'Use a supported API request.');
     if (requestFields.query?.value !== undefined) for (const [key, field] of Object.entries(fields(requestFields.query.value))) {
@@ -160,7 +132,6 @@ export function createAwiwHttpClient({ url = 'http://127.0.0.1:4173', fetchImpl 
     if (target.href.length > 8192) throw fail(400, 'The API request URL is too long.');
     const body = requestFields.body?.value === undefined ? undefined : jsonBody(requestFields.body.value);
     if (body !== undefined && method === 'GET') throw fail(400, 'GET requests cannot contain a body.');
-    const timingHeaders = directorTimingHeaders(path);
     const controller = new AbortController(); controllers.add(controller);
     const abort = (status, message) => { if (!controller.signal.aborted) controller.abort(fail(status, message)); };
     const callerAbort = () => abort(499, 'The AWIW request was cancelled.');
@@ -181,7 +152,6 @@ export function createAwiwHttpClient({ url = 'http://127.0.0.1:4173', fetchImpl 
               ? { 'x-awiw-events-bridge': eventsKey } : {}),
             ...(approvalCardKey !== undefined && method === 'POST' && /^\/api\/youtube\/(?:approval-probe|private-upload-card|action-card)\/(?:prepare|status|decide)$/.test(path)
               ? { 'x-awiw-approval-card-bridge': approvalCardKey } : {}),
-            ...timingHeaders,
             ...(actor ? { 'x-awiw-mcp-actor': Buffer.from(JSON.stringify(actor)).toString('base64url') } : {}),
             ...(execution ? { 'x-awiw-mcp-operation': Buffer.from(JSON.stringify(execution)).toString('base64url') } : {}),
             ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) }, ...(body === undefined ? {} : { body }) });
@@ -196,16 +166,14 @@ export function createAwiwHttpClient({ url = 'http://127.0.0.1:4173', fetchImpl 
         }
         // Only explicit local domain codes and typed identifiers may cross.
         // Provider prose, paths and unknown error details remain opaque.
-        const directorWrite = path === '/api/director/mcp/projects' || /^\/api\/director\/mcp\/projects\/[A-Za-z0-9][A-Za-z0-9_-]{0,199}\/plan$/.test(path);
-        const directorEndpoint = isDirectorMcpErrorPath(path);
         const youtubeEndpoint = isYouTubeMcpErrorPath(path);
-        const validationHint = path === '/api/mcp-composers/video/generate' ? composerValidationHint : directorWrite ? directorValidationHint : null;
-        if ((directorEndpoint || youtubeEndpoint || response.status === 400 && method === 'POST' && validationHint)
+        const validationHint = path === '/api/mcp-composers/video/generate' ? composerValidationHint : null;
+        if ((youtubeEndpoint || response.status === 400 && method === 'POST' && validationHint)
           && /^application\/json(?:\s*;|$)/i.test(response.headers.get('content-type') ?? '')
           && response.body?.getReader) {
           const length = response.headers.get('content-length');
-          const errorLimit = directorEndpoint ? DIRECTOR_MCP_ERROR_MAX_BYTES : youtubeEndpoint ? YOUTUBE_MCP_ERROR_MAX_BYTES : 8192;
-          const boundedError = directorEndpoint || directorWrite || youtubeEndpoint ? length === null || /^\d+$/.test(length) && Number(length) <= errorLimit : Number(length ?? 0) <= errorLimit;
+          const errorLimit = youtubeEndpoint ? YOUTUBE_MCP_ERROR_MAX_BYTES : 8192;
+          const boundedError = youtubeEndpoint ? length === null || /^\d+$/.test(length) && Number(length) <= errorLimit : Number(length ?? 0) <= errorLimit;
           if (boundedError) try {
             reader = response.body.getReader();
             const chunks = []; let bytes = 0, complete = false;
@@ -219,8 +187,6 @@ export function createAwiwHttpClient({ url = 'http://127.0.0.1:4173', fetchImpl 
               const legacyLength = length === null || /^\d+$/.test(length) && Number(length) <= 8192;
               const hint = legacyLength && bytes <= 8192 && response.status === 400 && method === 'POST' ? validationHint?.(value?.error?.code) : undefined;
               if (hint) error.validation = hint;
-              const projected = directorMcpPublicError(value?.error, { path, status: response.status });
-              if (projected) error.director = projected;
               const youtube = youtubeMcpPublicError(value?.error, { path, status: response.status });
               if (youtube) error.youtube = youtube;
             }
@@ -230,13 +196,13 @@ export function createAwiwHttpClient({ url = 'http://127.0.0.1:4173', fetchImpl 
       }
       if (!/^application\/(?:[a-z\d.+-]+\+)?json(?:\s*;|$)/i.test(response.headers.get('content-type') ?? '')) throw fail(502, 'The AWIW API did not return JSON.');
       const length = response.headers.get('content-length');
-      if (length !== null && (!/^\d+$/.test(length) || Number(length) > responseLimit)) throw fail(502, 'The AWIW JSON response exceeds the byte limit.');
+      if (length !== null && (!/^\d+$/.test(length) || Number(length) > maxResponseBytes)) throw fail(502, 'The AWIW JSON response exceeds the byte limit.');
       if (!response.body?.getReader) throw fail(502, 'The AWIW API returned an empty JSON response.');
       reader = response.body.getReader();
       const chunks = []; let bytes = 0;
       for (;;) {
         const item = await race(reader.read()); if (item.done) break;
-        if (!(item.value instanceof Uint8Array) || (bytes += item.value.byteLength) > responseLimit) throw fail(502, 'The AWIW JSON response exceeds the byte limit.');
+        if (!(item.value instanceof Uint8Array) || (bytes += item.value.byteLength) > maxResponseBytes) throw fail(502, 'The AWIW JSON response exceeds the byte limit.');
         chunks.push(item.value);
       }
       try {

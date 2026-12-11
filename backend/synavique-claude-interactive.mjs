@@ -97,8 +97,8 @@ function questionsFor(input) {
 
 /** Native Claude stream-json control transport. It never changes persisted permissions. */
 export function runInteractiveClaude({ spec, args, material, env, cwd, signal, parseLine = () => {}, onInput = () => {},
-  onInteraction, terminate = child => child.kill(), timeout = 600000, directorProfile, appProfile, localReadOnly = false }) {
-  if (appProfile && (directorProfile || appProfile.serverName !== SYNAVIQUE_APP_SERVER
+  onInteraction, terminate = child => child.kill(), timeout = 600000, appProfile, localReadOnly = false }) {
+  if (appProfile && (appProfile.serverName !== SYNAVIQUE_APP_SERVER
     || !Array.isArray(appProfile.toolNames) || appProfile.toolNames.length !== 7 || new Set(appProfile.toolNames).size !== 7
     || !Array.isArray(appProfile.toolAccess) || appProfile.toolAccess.length !== 7))
     return Promise.reject(fail('APP_MCP_CONFIGURATION', 'Use the current AWIW application connection.'));
@@ -114,28 +114,8 @@ export function runInteractiveClaude({ spec, args, material, env, cwd, signal, p
         detached: process.platform !== 'win32', stdio: ['pipe', 'pipe', 'pipe'] });
     } catch { reject(fail('CLI_START_FAILED', 'Could not start the AI CLI.')); return; }
     const initializationId = 'synavique-init-' + randomUUID(), decoder = new StringDecoder('utf8');
-    const directorStatusId = 'director-mcp-status-' + randomUUID();
     const appStatusId = 'app-mcp-status-' + randomUUID();
-    const directorTools = directorProfile ? new Set(directorProfile.toolNames.map(name => `mcp__${directorProfile.serverName}__${name}`)) : null;
-    const expectedReadOnly = name => directorProfile?.mode === 'production'
-      ? directorProfile.toolAccess?.find(item => item.name === name)?.readOnly : true;
-    const exactToolAccess = tool => {
-      const expected = expectedReadOnly(tool.name), hints = [tool.annotations?.readOnlyHint, tool.annotations?.readOnly].filter(value => value !== undefined);
-      return typeof expected === 'boolean' && hints.length > 0 && hints.every(value => value === expected);
-    };
-    const isolationFailure = (stage, message, { tools, servers, commands } = {}) => {
-      const identifier = value => typeof value === 'string' && /^[A-Za-z0-9_.:-]{1,160}$/.test(value);
-      const names = Array.isArray(tools) ? tools.map(tool => typeof tool === 'string' ? tool : tool?.name) : [];
-      const extraToolNames = names.filter(name => identifier(name) && !directorTools?.has(name) && !directorProfile?.toolNames.includes(name)).slice(0, 16);
-      const diagnostic = { stage, ...(Array.isArray(tools) ? { toolCount: tools.length, extraToolNames } : {}),
-        ...(Array.isArray(commands) ? { commandCount: commands.length } : {}),
-        ...(Array.isArray(servers) ? { serverNames: servers.slice(0, 16).map(server => ({
-          name: identifier(server?.name) ? server.name : 'unknown',
-          status: ['connected', 'pending', 'failed', 'disabled', 'needs-auth'].includes(server?.status) ? server.status : 'unknown',
-        })) } : {}) };
-      return Object.assign(fail('DIRECTOR_TOOL_ISOLATION_FAILED', message), { directorDiagnostic: diagnostic });
-    };
-    let directorStatusAttempts = 0, appStatusAttempts = 0;
+    let appStatusAttempts = 0;
     const waiting = new Map(), usedRequests = new Set();
     let stdout = '', stderr = '', pending = '', bytes = 0, stopError = null, settled = false;
     let initialized = false, submitted = false, resultReceived = false, inputEnded = false, closeTimer;
@@ -192,9 +172,6 @@ export function runInteractiveClaude({ spec, args, material, env, cwd, signal, p
       if (typeof request.tool_name !== 'string' || !request.tool_name || !object(request.input)) {
         deny(id, 'Invalid tool permission request.'); return;
       }
-      if (directorTools && !directorTools.has(request.tool_name)) {
-        deny(id, 'Only the exact bound Director read tools are available in this phase.'); return;
-      }
       if (readOnly && localWriteTools.has(request.tool_name)) {
         deny(id, 'This conversation is read-only. File edits and command execution cannot be approved here.'); return;
       }
@@ -243,25 +220,9 @@ export function runInteractiveClaude({ spec, args, material, env, cwd, signal, p
           if (value.response.subtype !== 'success') throw fail('CLI_PROTOCOL_ERROR', 'The AI CLI rejected control initialization.');
           if (!initialized) {
             initialized = true;
-            if (directorProfile) {
-              if (!Array.isArray(value.response.response?.commands) || value.response.response.commands.length !== 0) throw isolationFailure('initialize', 'The native CLI still exposes custom commands. No model input was sent.', { commands: value.response.response?.commands });
-              write({ type: 'control_request', request_id: directorStatusId, request: { subtype: 'mcp_status' } });
-            }
-            else if (appProfile) write({ type: 'control_request', request_id: appStatusId, request: { subtype: 'mcp_status' } });
+            if (appProfile) write({ type: 'control_request', request_id: appStatusId, request: { subtype: 'mcp_status' } });
             else submit();
           }
-        } else if (directorProfile && value.response?.request_id === directorStatusId) {
-          const servers = value.response.response?.mcpServers;
-          if (value.response.subtype !== 'success' || !Array.isArray(servers) || servers.length !== 1
-            || servers[0].name !== directorProfile.serverName) throw isolationFailure('mcp-status', 'The native CLI did not confirm the sole scoped Director connection. No model input was sent.', { servers });
-          if (servers[0].status === 'pending' && directorStatusAttempts++ < 10) {
-            const next = setTimeout(() => write({ type: 'control_request', request_id: directorStatusId, request: { subtype: 'mcp_status' } }), 1000); next.unref?.(); return;
-          }
-          const tools = servers[0].tools;
-          if (servers[0].status !== 'connected' || !Array.isArray(tools) || tools.length !== directorProfile.toolNames.length
-            || new Set(tools.map(tool => tool.name)).size !== tools.length
-            || tools.some(tool => !directorProfile.toolNames.includes(tool.name) || !exactToolAccess(tool))) throw isolationFailure('mcp-status', 'The native CLI did not confirm the exact declared Director tool access. No model input was sent.', { tools, servers });
-          submit();
         } else if (appProfile && value.response?.request_id === appStatusId) {
           // A named per-run application server is added beside the user's
           // existing native connections; their presence is not an error.
@@ -293,9 +254,6 @@ export function runInteractiveClaude({ spec, args, material, env, cwd, signal, p
         const controller = waiting.get(value.request_id);
         if (controller) { waiting.delete(value.request_id); controller.abort(); }
       } else {
-        if (directorTools && value.type === 'system' && value.subtype === 'init') {
-          if (!Array.isArray(value.tools) || value.tools.some(name => !directorTools.has(name))) throw isolationFailure('system-init', 'The native CLI exposed a tool outside the bound Director read connection.', { tools: value.tools });
-        }
         parseLine(line);
         if (value.type === 'result') { resultReceived = true; cancelPending(); endInput(); }
       }

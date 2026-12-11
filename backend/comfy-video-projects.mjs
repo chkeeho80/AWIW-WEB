@@ -765,30 +765,6 @@ export async function createComfyVideoProjects({
       await write(project); projects.set(id, project); return dto(project);
     }));
   }
-  async function createMusicVideo(environmentId, body, musicVideo) {
-    if (!plain(musicVideo) || !ID.test(musicVideo.workId || '') || JSON.stringify(musicVideo).length > 1024 * 1024) throw fail(400, 'Provide the owned music video work.');
-    return create(environmentId, body, { musicVideo });
-  }
-  // A Film work owns one sequence per reel. The owner keeps only the work and
-  // reel identity here; the film itself stays with the Film service.
-  async function createFilmReel(environmentId, body, film) {
-    if (!plain(film) || Object.keys(film).some(key => !['workId', 'reelId'].includes(key)) || !ID.test(film.workId || '') || !ID.test(film.reelId || '')) throw fail(400, 'Provide the owning film work and reel.');
-    return create(environmentId, body, { film });
-  }
-  async function createInfluencerVideo(environmentId,body,influencer){
-    if(!plain(influencer)||Object.keys(influencer).some(key=>!['version','workId','cutId'].includes(key))||influencer.version!==1||!ID.test(influencer.workId||'')||influencer.cutId!==undefined&&!ID.test(influencer.cutId))throw fail(400,'Provide one exact Influencer work origin.');
-    if(body.scenes&&body.scenes.length!==1)throw fail(400,'An Influencer work owns one independent video scene.');
-    return create(environmentId,body,{influencer});
-  }
-  async function setMusicVideoMetadata(environmentId, projectId, { revision, musicVideo }) {
-    assertOrdinaryVideoMutation(owned(environmentId, projectId));
-    return commit(environmentId, projectId, project => {
-      if (project.workspace !== 'music-video' || project.musicVideo?.workId !== musicVideo?.workId) throw fail(403, 'This project belongs to another music video work.');
-      if (active(project)) throw fail(409, 'Stop production before changing music video scenes.');
-      if (!plain(musicVideo) || JSON.stringify(musicVideo).length > 1024 * 1024) throw fail(400, 'Provide the owned music video work.');
-      project.musicVideo = clone(musicVideo);
-    }, { revision });
-  }
   async function duplicate(environmentId, projectId, body = {}) {
     assertOrdinaryVideoMutation(owned(environmentId, projectId));
     const revision=requireRevision(body);
@@ -1691,10 +1667,6 @@ export async function createComfyVideoProjects({
     }),
     list: (env, options) => runOperation(() => list(env, options)), listAll: options => runOperation(() => listAll(options)), create: (env, body) => runOperation(() => create(env, body)), get: (env, id) => runOperation(() => get(env, id)),
     save: (env, id, body) => runOperation(() => save(env, id, body)), generate: (env, id, body) => runOperation(() => generateProject(env, id, body)),
-    createMusicVideo: (env, body, metadata) => runOperation(() => createMusicVideo(env, body, metadata)),
-    createInfluencerVideo: (env, body, metadata) => runOperation(() => createInfluencerVideo(env, body, metadata)),
-    createFilmReel: (env, body, metadata) => runOperation(() => createFilmReel(env, body, metadata)),
-    setMusicVideoMetadata: (env, id, body) => runOperation(() => setMusicVideoMetadata(env, id, body)),
     duplicate: (env, id, body) => runOperation(() => duplicate(env, id, body)),
     delete: (env, id, body) => runOperation(() => setDeleted(env, id, body, true)), restore: (env, id, body) => runOperation(() => setDeleted(env, id, body, false)),
     removeTake: (env, id, body) => runOperation(() => removeTake(env, id, body)),

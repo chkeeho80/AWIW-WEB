@@ -12,9 +12,6 @@ const titles = {
   voice: ['Voice generation or transcription', '음성 생성 또는 받아쓰기'],
   'music-ai': ['Lyrics generation', '가사 생성'],
   'video-ai': ['Video concept generation', '영상 구상 생성'], 'prompt-assist': ['Edit prompt preparation', '편집 프롬프트 준비'],
-  'director-ai': ['Director story planning', '디렉터 이야기 계획'],
-  'director-operation': ['Director shot generation', '디렉터 샷 생성'],
-  'director-film-render': ['Director film assembly', '디렉터 필름 조립'],
   'image-remix': ['Image remix suggestions', '이미지 리믹스 후보'],
   'image-edit-guidance': ['Editing image analysis', '편집 이미지 분석'],
   'studio-submit': ['Civitai draft submission', 'Civitai 초안 전송'],
@@ -29,7 +26,7 @@ function task(owner, item, override) {
 // This adapter only inspects existing owners. It never starts, cancels, or adopts
 // a Comfy process and does not turn the server controls into a general proxy.
 export function createAppRuntimeSources({ civitai, comfy, modelHub, modelActions, assetMoves, assetDeletions,
-  promptAi, musicAi, voice, videoIdeas, director, imageRemix, imageEditPromptAssist, imageEditGuidance, studio } = {}) {
+  promptAi, musicAi, voice, videoIdeas, imageRemix, imageEditPromptAssist, imageEditGuidance, studio } = {}) {
   let pendingComfySnapshot;
   function readComfy() {
     if (pendingComfySnapshot) return pendingComfySnapshot;
@@ -69,9 +66,6 @@ export function createAppRuntimeSources({ civitai, comfy, modelHub, modelActions
     addJobs('music-ai', musicAi, 'music-ai');
     addJobs('voice', voice, 'voice');
     addJobs('video-ai', videoIdeas, 'video-ai');
-    addJobs('director-ai', director, 'director-ai');
-    addJobs('director-operation', director?.mcpExecution, 'director-operation');
-    addJobs('director-film', director?.mcpFilm, 'director-film-render');
     addJobs('image-remix', imageRemix, 'image-remix');
     addJobs('image-edit-guidance', imageEditGuidance, 'image-edit-guidance');
     for (const [owner, service, action] of [['model-files', modelActions, 'model-operation'],

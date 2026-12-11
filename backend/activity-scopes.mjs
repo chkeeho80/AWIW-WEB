@@ -10,6 +10,5 @@ export const ACTIVITY_SCOPES = {
   'comfy-model-downloads': { domain:'comfy', actions:['model-download'] },
   'prompt-ai': { domain:'prompts', actions:['ai'] },
   'music-ai': { domain:'prompts', actions:['music-ai'] },
-  'director-ai': { domain:'prompts', actions:['director-ai'] },
   'civitai-downloads': { domain:'civitai', actions:['download'] },
 };

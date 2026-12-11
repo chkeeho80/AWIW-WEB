@@ -10,7 +10,6 @@ import { createSynaviqueAcpApproval } from './synavique-acp-approval.mjs';
 import { runInteractiveClaude } from './synavique-claude-interactive.mjs';
 import { runInteractiveCodex } from './synavique-codex-interactive.mjs';
 import { SYNAVIQUE_APP_SERVER, synaviqueClaudeAppApprovalTools, synaviqueClaudeAppAskTools } from './synavique-app-permissions.mjs';
-import {directorClaudeApprovedTools,directorClaudeAskTools} from './director-chat-permissions.mjs';
 import { normalizeSynaviqueMediaPreview, synaviqueMediaResultPreviews } from './synavique-media-previews.mjs';
 
 import { connectSynaviqueAcp, initializeSynaviqueAcp, synaviqueAcpCatalog, runSynaviqueAcp } from './synavique-acp.mjs';
@@ -19,7 +18,6 @@ const MAX_OUTPUT = 8 * 1024 * 1024;
 const MAX_TEXT = 2 * 1024 * 1024;
 const MAX_LINE = 1024 * 1024;
 const RUN_TIMEOUT = 10 * 60 * 1000;
-const DIRECTOR_PRODUCTION_TIMEOUT = 90 * 60 * 1000;
 const MAX_ATTACHMENT_BYTES = 12 * 1024 * 1024;
 const MAX_ATTACHMENT_INPUT = 20 * 1024 * 1024;
 
@@ -448,21 +446,15 @@ export async function runProvider(options) {
   try { const result = await runProviderNow(options); if (refusedLogins.delete(options?.provider)) for (const listener of refusalListeners) listener(options.provider); return result; }
   catch (err) { if (err?.code === 'AUTH_REQUIRED' && options?.provider) { refusedLogins.set(options.provider, { at: Date.now(), files: loginFileTimes(options.provider) }); for (const listener of refusalListeners) { try { listener(options.provider); } catch { /* a listener's own trouble */ } } } throw err; }
 }
-async function runProviderNow({ provider, settings = {}, sessionId, prompt, attachments = [], onEvent = () => {}, signal, cwd, readOnly = false, freshSession = false, onInteraction, directorProfile, appProfile }) {
+async function runProviderNow({ provider, settings = {}, sessionId, prompt, attachments = [], onEvent = () => {}, signal, cwd, readOnly = false, freshSession = false, onInteraction, appProfile }) {
   checkProvider(provider);
-  if (appProfile && (directorProfile || readOnly)) throw error('APP_MCP_CONFIGURATION', 'The ordinary AWIW connection cannot be attached to a Director or isolated reviewer run.');
+  if (appProfile && readOnly) throw error('APP_MCP_CONFIGURATION', 'The ordinary AWIW connection cannot be attached to an isolated reviewer run.');
   if (provider === 'grok' || provider === 'gemini') {
-    if (directorProfile) throw error('INVALID_PROVIDER', 'This provider is only available in individual SYNAVIQUE conversations.');
     return runAcpConversation({ provider, settings, prompt, attachments, onEvent, signal, cwd, appProfile, onInteraction, readOnly });
   }
-  const directorConfig = directorProfile ? (await import('./director-chat-tools.mjs')).directorChatProfileConfiguration(directorProfile) : null;
   const appTools = appProfile ? await import('./synavique-app-tools.mjs') : null;
   const appConfig = appTools ? appTools.synaviqueAppProfileConfiguration(appProfile) : null;
-  const appRunContext = appTools ? appTools.synaviqueAppProfileRunContext(appProfile) : null;
-  const productionWork = directorConfig && directorProfile.mode === 'production'
-    || appRunContext?.purpose === 'director-ai-influencer' && appRunContext.mode === 'production';
-  const timeout = productionWork ? DIRECTOR_PRODUCTION_TIMEOUT : RUN_TIMEOUT;
-  if (directorConfig && typeof onInteraction !== 'function') throw error('DIRECTOR_APPROVAL_REQUIRED', 'The Director read connection needs its per-call tool permission handler.');
+  const timeout = RUN_TIMEOUT;
   if (appConfig && typeof onInteraction !== 'function') throw error('APP_APPROVAL_REQUIRED', 'The AWIW connection needs its per-call tool permission handler.');
   if (!path.isAbsolute(cwd || '')) throw error('INVALID_DIRECTORY', 'The workspace folder must be an absolute path.');
   try { if (!fs.statSync(cwd).isDirectory()) throw new Error(); } catch { throw error('INVALID_DIRECTORY', 'The workspace folder is unavailable.'); }
@@ -479,15 +471,15 @@ async function runProviderNow({ provider, settings = {}, sessionId, prompt, atta
   // session whose previous turn had a different editor/reviewer role.
   // SYNAVIQUE Codex conversations use the web app's saved history. Never
   // create or resume a durable Codex desktop thread, even for the first reply.
-  const disposable = provider === 'codex' || readOnly || freshSession || Boolean(directorConfig);
+  const disposable = provider === 'codex' || readOnly || freshSession;
   const sess = disposable ? null : safeSession(sessionId);
-  const web = !directorConfig && settings.permissions?.web !== false;
+  const web = settings.permissions?.web !== false;
   const model = settings.models?.[provider];
   if (model != null && (typeof model !== 'string' || model.length > 160 || /[\r\n\0]/.test(model))) throw error('INVALID_MODEL', 'Invalid model name.');
   const reasoning = settings.reasoning?.[provider];
   if (reasoning != null && reasoning !== '' && (typeof reasoning !== 'string' || !/^[a-z][a-z0-9_-]{0,39}$/.test(reasoning))) throw error('INVALID_REASONING', 'Invalid reasoning effort.');
   const parser = createSynaviqueEventParser(provider, onEvent, { appProfile });
-  const interactive = typeof onInteraction === 'function' && (!readOnly || Boolean(directorConfig));
+  const interactive = typeof onInteraction === 'function' && !readOnly;
   let args, tempDir, input = material.text;
   try {
     if (provider === 'codex' && interactive) {
@@ -510,7 +502,7 @@ async function runProviderNow({ provider, settings = {}, sessionId, prompt, atta
       return await runInteractiveCodex({spec,args,env:subscriptionEnvironment(),cwd,signal,parseLine:parser.parse,
         onInput:()=>onEvent({type:'input-submitted'}),onInteraction,terminate:terminateProviderProcess,
         timeout,
-        sessionId:sess,prompt:material.text,images,settings,readOnly:true,ephemeral:disposable,directorProfile,directorConfig,appProfile,appConfig});
+        sessionId:sess,prompt:material.text,images,settings,readOnly:true,ephemeral:disposable,appProfile,appConfig});
     }
     if (provider === 'codex') {
       tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'synavique-codex-'));
@@ -549,15 +541,7 @@ async function runProviderNow({ provider, settings = {}, sessionId, prompt, atta
       // The control handler denies non-MCP permission escalations.
       args = ['-p', '--output-format', 'stream-json', '--verbose', '--include-partial-messages', '--permission-mode', appConfig ? 'manual' : 'plan', '--permission-prompts', interactive ? 'host' : 'none', '--tools', builtins.join(','), '--allowedTools', grants.join(',')];
       if (interactive) args.push('--input-format', 'stream-json', '--permission-prompt-tool', 'stdio');
-      if (directorConfig) {
-        // Per-run flags only. No native config, login, approval or plugin file
-        // is changed. Built-ins are absent, not merely described as read-only.
-        args = ['-p', '--output-format', 'stream-json', '--verbose', '--include-partial-messages',
-          '--permission-mode', 'manual', '--permission-prompts', 'host', '--input-format', 'stream-json', '--permission-prompt-tool', 'stdio',
-          '--tools', '', '--allowedTools', directorClaudeApprovedTools(directorProfile,settings).join(','), '--restricted', '--setting-sources', '', '--disable-slash-commands',
-          '--strict-mcp-config', '--mcp-config', JSON.stringify({ mcpServers: { [directorProfile.serverName]: directorConfig } }),
-          '--no-session-persistence', '--no-chrome', '--settings', JSON.stringify({ disableAllHooks: true, enabledPlugins: {},permissions:{ask:directorClaudeAskTools(directorProfile,settings)} })];
-      } else if (appConfig) {
+      if (appConfig) {
         // Add this run's application connection while retaining the user's
         // other native servers/plugins. No persisted CLI configuration changes.
         args.push('--mcp-config', JSON.stringify({ mcpServers: { [appProfile.serverName]: appConfig } }));
@@ -581,7 +565,7 @@ async function runProviderNow({ provider, settings = {}, sessionId, prompt, atta
     }
     onEvent({ type: 'activity', message: `Starting ${NAMES[provider]} with native subscription authentication` });
     const result = interactive && provider === 'claude'
-      ? await runInteractiveClaude({spec,args,material,env:{...subscriptionEnvironment(),...(directorConfig || appConfig ? {ENABLE_TOOL_SEARCH:'false'} : {})},cwd,signal,parseLine:parser.parse, directorProfile, appProfile, localReadOnly: true,
+      ? await runInteractiveClaude({spec,args,material,env:{...subscriptionEnvironment(),...(appConfig ? {ENABLE_TOOL_SEARCH:'false'} : {})},cwd,signal,parseLine:parser.parse, appProfile, localReadOnly: true,
         onInput:()=>onEvent({type:'input-submitted'}),onInteraction,terminate:terminateProviderProcess,timeout})
       : await execute(spec, args, { cwd, input, signal, onLine: parser.parse, onInput: () => onEvent({ type: 'input-submitted' }) });
     if (result.code !== 0 || parser.state.failed) throw classifyFailure(result.stderr + '\n' + result.stdout + '\n' + parser.state.errorText, Boolean(sess));

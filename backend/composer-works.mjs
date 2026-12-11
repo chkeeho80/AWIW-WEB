@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto';
 import { createAtomicStateStore } from './atomic-state-store.mjs';
 import { applyAuthoringStatePatches } from './authoring-state-patch.mjs';
 
-const kinds=['image','music','radio','voice','ai-influencer','motion'];
+const kinds=['image','music','voice','motion'];
 const fail=(statusCode,message)=>Object.assign(new Error(message),{statusCode});
 const object=value=>value && typeof value==='object' && !Array.isArray(value);
 const MAX_BYTES=32*1024*1024;
@@ -219,7 +219,7 @@ export async function createComposerWorksService({dataDir,referenceMutation=task
         }
         throw fail(405, 'Use the exact Music writing context read or patch method.');
       }
-      const match=route.match(/^\/api\/composer\/works\/(image|music|radio|voice|ai-influencer|motion)$/);
+      const match=route.match(/^\/api\/composer\/works\/(image|music|voice|motion)$/);
       if(!match)return null;
       if(method==='GET')return {status:200,data:get(match[1])};
       if(method==='PUT')return {status:200,data:await save(match[1],body)};

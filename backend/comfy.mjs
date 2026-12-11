@@ -58,8 +58,6 @@ import { createComfyVideoSources } from './comfy-video-sources.mjs';
 import { createVideoAudioSources, VIDEO_AUDIO_UPLOAD_LIMIT } from './comfy-video-audio-sources.mjs';
 import { AUDIO_MIME } from './gallery-audio.mjs';
 import { createComfyVideoProjects } from './comfy-video-projects.mjs';
-import { createExternalDirectorNativePins } from './comfy-video-director-external.mjs';
-import { createDirectorMcpFilmMedia } from './director-mcp-film-media.mjs';
 import { createComfyVideoProjectMedia } from './comfy-video-project-media.mjs';
 import { createComfyVideoOutputCache } from './comfy-video-output-cache.mjs';
 import { createComfyVideoDelivery } from './comfy-video-delivery.mjs';
@@ -99,7 +97,7 @@ export const madeByNow = () => madeByScope.getStore() || null;
 export async function createComfyService({ dataDir, appRoot = fileURLToPath(new URL('..', import.meta.url)), library, readGalleryImage, resolveGalleryVideo, resolveGalleryAudio, indexImageAsset, indexVideoAsset, indexMusicAsset, filmSave, promptAssist = () => null, imageEditGuidance = () => null, imageRemix = () => null, setupSystemInspector = inspectComfySystem, setupInstallationInspector = inspectComfyInstallation, resourceMonitor = createComfyResourceMonitor(), onActivity = () => {}, onEnvironmentRegistered = () => {}, externalEnvironmentBusy = () => false, serviceFactories = {}, referenceMutation = task => task() }) {
   const lifecycle = createServiceLifecycle({ order: [
     'managed-setup', 'mcp-images', 'jobs', 'connections', 'catalog', 'connection-checks', 'consumers-stop', 'nvidia-vfx', 'node-pack', 'video-upscale-media', 'video-upscale', 'video-upscale-cache', 'output-downloads', 'video-output-cache',
-    'video-job-assets', 'music-job-assets', 'video-projects', 'video-delivery', 'director-film-media', 'video-project-media', 'video-audio-sources', 'video-storage', 'image-edits',
+    'video-job-assets', 'music-job-assets', 'video-projects', 'video-delivery', 'video-project-media', 'video-audio-sources', 'video-storage', 'image-edits',
     'music', 'music-sources', 'image-remix-runtime', 'video-ideas-runtime', 'video-prompt', 'motion', 'video', 'video-sources', 'observation', 'resources', 'runtime', 'terminal',
     'management', 'model-notices', 'state',
   ] });
@@ -114,7 +112,7 @@ export async function createComfyService({ dataDir, appRoot = fileURLToPath(new 
   let executionManager, excludedExecutionOperations=()=>[];
   const sharedMutationBusy=id=>Boolean(executionManager?.busy({adapterId:'comfy',environmentId:id},{kind:'environment-mutation',excludeOperationIds:excludedExecutionOperations()}));
   let stopping = false, observer, previews, observation = Promise.resolve(), stopConnections = () => {},
-    videoProjects, videoDelivery, directorFilmMedia, videoJobAssets, musicJobAssets, videoUpscale, projectsClosing, deliveryClosing, filmMediaClosing;
+    videoProjects, videoDelivery, videoJobAssets, musicJobAssets, videoUpscale, projectsClosing, deliveryClosing;
   const resources = createComfyResourceOperations({ readSnapshot: () => resourceMonitor.snapshot(),
     isClosing: () => stopping || lifecycle.closing });
   const resourceHttp = createComfyResourceHttpHandler({ operations: resources });
@@ -127,7 +125,6 @@ export async function createComfyService({ dataDir, appRoot = fileURLToPath(new 
   lifecycle.register('consumers-stop', () => {
     if (videoProjects) { projectsClosing = Promise.resolve().then(() => videoProjects.close()); projectsClosing.catch(() => {}); }
     if (videoDelivery) { deliveryClosing = Promise.resolve().then(() => videoDelivery.close()); deliveryClosing.catch(() => {}); }
-    if (directorFilmMedia) { filmMediaClosing = Promise.resolve().then(() => directorFilmMedia.close()); filmMediaClosing.catch(() => {}); }
   });
   lifecycle.register('resources', () => resourceMonitor.close());
   lifecycle.register('observation', () => observation);
@@ -931,8 +928,6 @@ export async function createComfyService({ dataDir, appRoot = fileURLToPath(new 
     sources: videoSources, media: videoProjectMedia, validateUpscale: videoUpscale.validate, releaseMemory: videoMemory.release, prepareTakeInspection: prepareDirectorInspection, onActivity, assertModelNoticeAcknowledged: modelNotices.assertAcknowledged });
   lifecycle.register('video-projects', () => projectsClosing || videoProjects.close());
   videoService.projects = videoProjects;
-  directorFilmMedia = videoService.directorFilmMedia = createDirectorMcpFilmMedia({ media: videoProjectMedia, sources: videoSources });
-  lifecycle.register('director-film-media', () => filmMediaClosing || directorFilmMedia.close());
   videoService.probeAudio = (environmentId, value) => videoProjectMedia.probeAudio(environmentId, value);
   videoService.probeTake = (environmentId, value) => videoProjectMedia.probe(environmentId, value?.source ? value : { source: value });
   videoService.extractFrame = (environmentId, body) => videoProjectMedia.frame(environmentId, body);
@@ -1345,8 +1340,6 @@ export async function createComfyService({ dataDir, appRoot = fileURLToPath(new 
     management: management.operations, terminal: terminal.operations,
     images: imageService, imageEdits: imageEditService, imageHdr, imageCutout, videos: videoService, motion: motionService, videoSources, videoPrompts: videoPromptService, videoIdeasRuntime, imageRemixRuntime, music: musicService,
     mcpComposerAdmission: {
-      ...createExternalDirectorNativePins({ assertEnvironment: env, save,
-        find: ({ kind, environmentId, requestId }) => state.jobs.find(item => item.mcpComposerRequest === true && item.mcpComposerKind === kind && item.environmentId === environmentId && item.requestId === requestId) }),
       async reserve({kind,environmentId,requestId,fingerprint}) {
         env(environmentId);
         if(!['video','music','image-edit'].includes(kind)||!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(requestId)||!/^[a-f0-9]{64}$/.test(fingerprint))throw fail(400,'Use a supported MCP Composer request.');

@@ -177,7 +177,7 @@ export function createLazyWorkspace({ load, create, styles = [], document = glob
     try {
       const module = await prepare();
       if (generation !== own) return false;
-      // Film has no asset handoffs. Calling an absent optional handler follows
+      // A workspace may have no asset handoffs. Calling an absent optional handler follows
       // the same caught failure path as a handler error.
       const ui = workspace(module), handler = /** @type {Workspace & Record<string, unknown>} */ (ui)[method];
       if (typeof handler !== 'function') throw new Error('Workspace handler is unavailable.');

@@ -51,15 +51,6 @@ export function sanitizeMcpActor(value) {
 
 export const managedChatGptActor = () => sanitizeMcpActor({ version: 1, kind: 'managed-tunnel', provider: 'chatgpt' });
 
-// Only the native conversation owner calls this after subscription login and
-// chooses the tested transport profile. A model argument or native client name
-// never supplies this identity, capabilities, approval or credentials.
-export function nativeDirectorActor({ provider = 'codex', workId, chatId, evidenceProfile = NATIVE_CODEX_EVIDENCE_PROFILES.image } = {}) {
-  const actor = sanitizeMcpActor({ version: 1, kind: 'native-subscription', provider, workId, chatId, evidenceProfile });
-  if (!actor) throw new TypeError('Use the exact native Codex work, conversation and tested evidence profile.');
-  return actor;
-}
-
 export function mcpActorLabel(value, fallback = 'External AI') {
   const actor = sanitizeMcpActor(value);
   if (!actor) return typeof fallback === 'string' ? redactSensitiveText(fallback).slice(0, 80) : 'External AI';

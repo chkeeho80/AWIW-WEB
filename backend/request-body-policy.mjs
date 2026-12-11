@@ -19,7 +19,6 @@ export function requestJsonBodyLimit(pathname, { audioUploadJsonLimit, postproce
   // The canvas owner has its own limits (2000 cards, 20 000 characters a text) and says so; this transport limit sits
   // far above anything those allow in practice, so it is never the first thing a person runs into.
   if (pathname.startsWith('/api/canvas/')) return 64 * 1024 * 1024;
-  if (pathname.startsWith('/api/director/')) return 1024 * 1024;
   if (['/api/video/ideas/runs', '/api/video/ideas/revisions', '/api/video/ideas/prompts'].includes(pathname)) return 128 * 1024;
 
   // Music writing includes Unicode lyrics/materials, while settings owners
@@ -29,7 +28,7 @@ export function requestJsonBodyLimit(pathname, { audioUploadJsonLimit, postproce
   if (pathname === '/api/voice/sources') return audioUploadJsonLimit;
   if (pathname.startsWith('/api/voice/') || pathname.startsWith('/api/mcp-composers/') || pathname.startsWith('/api/mcp-characters/')) return 256 * 1024;
   if (pathname.startsWith('/api/image-postprocessing/')) return postprocessingJsonLimit;
-  if (/^\/api\/composer\/works\/(image|music|radio|voice|ai-influencer)$/.test(pathname)) return 32 * 1024 * 1024 + 4096;
+  if (/^\/api\/composer\/works\/(image|music|voice)$/.test(pathname)) return 32 * 1024 * 1024 + 4096;
   if (pathname === '/api/settings/downloads') return 256 * 1024;
   if (pathname === '/api/settings/civitai') return 32 * 1024;
   if (pathname === '/api/music/ai/runs') return 256 * 1024;
