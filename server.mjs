@@ -21,7 +21,6 @@ import { realpath, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { createServer } from 'node:http';
 import { randomUUID } from 'node:crypto';
-import { createInfluencerRunLeases } from './backend/influencer-run-leases.mjs';
 import { pipeline } from 'node:stream/promises';
 import { dirname, extname, isAbsolute, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -72,11 +71,8 @@ import { createMcpComposers } from './backend/mcp-composers.mjs';
 import { createMcpImageEditSave } from './backend/mcp-image-edit-save.mjs';
 import { createCharacterOutputResolver, GENERATION_OUTPUT_FOLDERS } from './backend/generation-output-folders.mjs';
 import { createVoiceTranscriptSaver } from './backend/voice-assets.mjs';
-import { createMusicVideoPlanner } from './backend/music-video-plan.mjs';
-import { createMusicVideoSource } from './backend/music-video-source.mjs';
 import { createMusicVideoLyrics } from './backend/music-video-lyrics.mjs';
 import { createDirectorFilmSave } from './backend/director-film-save.mjs';
-import { createRadioAudioAssets } from './backend/comfy-radio-assets.mjs';
 import { createCivitaiStudioService } from './backend/civitai-studio.mjs';
 import { createModelActionsService } from './backend/model-actions.mjs';
 import { createAssetDeletionsService } from './backend/asset-deletions.mjs';
@@ -201,21 +197,19 @@ async function serveHandle(request,response,file){
 }
 // Close consumers before the services they use. Activity remains available
 // while final job states are persisted; its polling stops before workers close.
-const appCloseOrder = ['httpStop','folderPicker','requestProducersStop','influencerRunLeases','appUpdates','remoteAiConnections','aiConnections','mcpOperations','httpDrain','influencerChat','influencerWorkspace','influencerAuthoring','influencerAssembly','influencerProduction','directorChat','directorWorkspace','synavique','mcpAudit','activityObserver','settings','youtubeActionCards','youtubeUploadCards','youtubeApprovalProbe','youtubeAnalytics','youtube',
+const appCloseOrder = ['httpStop','folderPicker','requestProducersStop','appUpdates','remoteAiConnections','aiConnections','mcpOperations','httpDrain','directorChat','directorWorkspace','synavique','mcpAudit','activityObserver','settings','youtubeActionCards','youtubeUploadCards','youtubeApprovalProbe','youtubeAnalytics','youtube',
   'environmentMigration','modelAssetCatalog','modelRoleOverrides','modelNotes','hashEnrichment','components','characterPermanentDelete','assetDeletions','assetMoves','assetProvenance','characterPacks','characterMcp','characterCutout','characterFaceSimilarity','assetMediaAnalysis','mcpComposers','mcpImageEditSave','mcpAssets',
-  'modelHub','studio','updates','curateImagePreview','curate','modelActions','imagePostprocessingHdr','imagePostprocessing','editVideo','imageEditPromptAssist','imageEditGuidance','imageRemix','directorCanvas','film','musicVideo','director','videoIdeas','voice','comfy','executionEnvironments','gallery','civitai',
-  'radioAi','musicAi','promptAi','prompts','characterStudio','composerWorks','library','activity'];
+  'modelHub','studio','updates','curateImagePreview','curate','modelActions','imagePostprocessingHdr','imagePostprocessing','editVideo','imageEditPromptAssist','imageEditGuidance','imageRemix','directorCanvas','director','videoIdeas','voice','comfy','executionEnvironments','gallery','civitai',
+  'musicAi','promptAi','prompts','characterStudio','composerWorks','library','activity'];
 
-export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root,'.awiw-data'),appRoot=root,civitaiOptions={},hashEnrichmentOptions={},promptAiOptions={},modelHubOptions={},provenanceOptions={},synaviqueOptions={},directorChatOptions={},influencerChatOptions={},nativeFolderPicker,serviceFactories={},httpShutdownOptions={},appRuntime={}}={}) {
+export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root,'.awiw-data'),appRoot=root,civitaiOptions={},hashEnrichmentOptions={},promptAiOptions={},modelHubOptions={},provenanceOptions={},synaviqueOptions={},directorChatOptions={},nativeFolderPicker,serviceFactories={},httpShutdownOptions={},appRuntime={}}={}) {
   const lifecycle=createServiceLifecycle({order:appCloseOrder});
-  const influencerRunLeases=createInfluencerRunLeases({instanceId:randomUUID()});
-  lifecycle.register('influencerRunLeases',()=>influencerRunLeases.close());
   const servePreview=createComfyPreviewResponder();
   const start=(name,factory,options)=>lifecycle.start(name,()=> (serviceFactories[name]||factory)(options));
   try {
   const activity=await start('activity',createActivityService,{dataDir:resolve(dataDir)});
   const workspaces=new Map(),assetReferenceGuard=createAssetReferenceGuard(),characterPurgeToken=Symbol('reviewed-character-purge');
-  const deferredKinds={radioAi:'radio-ai',voice:'voice',musicAi:'music-ai',videoIdeas:'video-ai',director:'director-ai',imageRemix:'image-remix'};
+  const deferredKinds={voice:'voice',musicAi:'music-ai',videoIdeas:'video-ai',director:'director-ai',imageRemix:'image-remix'};
   const defer=(name,id,prefix,load,{idle={},objects=[],workspace=true}={})=>{
     const service=createDeferredService({load,matches:path=>(path===prefix||path.startsWith(prefix+'/'))&&!(name==='prompts'&&/^\/api\/prompts\/(?:ai|references)(?:\/|$)/.test(path)),
       idle:{activityJobs:()=>[],busy:()=>false,activeCount:()=>0,activitySaved:()=>[],...idle},objects,isClosing:()=>lifecycle.closing,
@@ -237,16 +231,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
       const address=server.address();
       if(!address||typeof address!=='object')throw failure(503,'Start the AWIW local server before connecting.');
       const {createSynaviqueAppTools}=await import('./backend/synavique-app-tools.mjs');
-      const lease=binding.conversationPurpose==='director-ai-influencer'?await influencerRunLeases.issue({...binding,
-        beginCall:(context,request,call)=>influencerWorkspace.beginCall(context,request,call),
-        finishCall:async(_context,_request,result,{admission})=>{
-          const recorded=await influencerWorkspace.finishCall(admission,result);
-          if(recorded?.acceptedIntent)binding.onIntentAccepted?.(recorded.acceptedIntent);
-        },
-        failCall:(_context,_request,error,{admission})=>influencerWorkspace.failCall(admission,error),
-      }):undefined;
-      try{return createSynaviqueAppTools({...binding,...(lease?{lease}:{}),appRoot:resolve(appRoot),baseUrl:'http://127.0.0.1:'+address.port});}
-      catch(error){lease?.close();throw error;}
+      return createSynaviqueAppTools({...binding,appRoot:resolve(appRoot),baseUrl:'http://127.0.0.1:'+address.port});
     });
   let synaviqueMedia;
   const synaviqueMediaOwner=async request=>{
@@ -288,10 +273,9 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
   const directorFilmSave=await createDirectorFilmSave({directory:resolve(dataDir,'director-film-save'),appRoot:resolve(appRoot),gallery});
   const musicVideoSave=await createDirectorFilmSave({directory:resolve(dataDir,'music-video-save'),appRoot:resolve(appRoot),gallery,kind:'music-video'});
   const filmSave={validateFolder:(folder,context)=>(context?.musicVideo?musicVideoSave:directorFilmSave).validateFolder(folder),...Object.fromEntries(['save','view','trash','restore'].map(method=>[method,(record,...args)=>(record.musicVideo?musicVideoSave:directorFilmSave)[method](record,...args)]))};
-  comfy=await start('comfy',createComfyService,{dataDir:resolve(dataDir),appRoot:resolve(appRoot),library,referenceMutation:assetReferenceGuard.write,readGalleryImage:id=>gallery.readImageForEdit(id),resolveGalleryVideo:videoAssets.resolve,resolveGalleryAudio:audioAssets.resolve,indexImageAsset:(filename,options)=>gallery.indexImageAsset(filename,options),indexVideoAsset:(filename,options)=>gallery.indexSavedFilm(filename,options),indexMusicAsset:(filename,options)=>gallery.indexGeneratedMusic(filename,options),radioAudioAssets:createRadioAudioAssets({gallery}),filmSave,onActivity,onEnvironmentRegistered:async item=>{components?.activate();if(item.setup?.managed&&item.setup.origin==='awiw')await gallery.addManagedOutputSource?.(item);await executionEnvironments?.refresh();},externalEnvironmentBusy:id=>Boolean(modelHub?.busy(id)),promptAssist:()=>imageEditPromptAssist,imageEditGuidance:()=>imageEditGuidance,imageRemix:()=>imageRemix});
+  comfy=await start('comfy',createComfyService,{dataDir:resolve(dataDir),appRoot:resolve(appRoot),library,referenceMutation:assetReferenceGuard.write,readGalleryImage:id=>gallery.readImageForEdit(id),resolveGalleryVideo:videoAssets.resolve,resolveGalleryAudio:audioAssets.resolve,indexImageAsset:(filename,options)=>gallery.indexImageAsset(filename,options),indexVideoAsset:(filename,options)=>gallery.indexSavedFilm(filename,options),indexMusicAsset:(filename,options)=>gallery.indexGeneratedMusic(filename,options),filmSave,onActivity,onEnvironmentRegistered:async item=>{components?.activate();if(item.setup?.managed&&item.setup.origin==='awiw')await gallery.addManagedOutputSource?.(item);await executionEnvironments?.refresh();},externalEnvironmentBusy:id=>Boolean(modelHub?.busy(id)),promptAssist:()=>imageEditPromptAssist,imageEditGuidance:()=>imageEditGuidance,imageRemix:()=>imageRemix});
   const outsideAssetUsage=async()=>{const composer=await composerWorks.referenceUsage(),characters=await characterStudio.referenceUsage(),edits=await editVideo.referenceUsage();return{
-      assetIds:new Set([...(comfy.videos.projects?.referencedAssetIds?.()||[]),...(await musicVideo.referencedAssetIds()),...(await film.referencedAssetIds()),
-        ...(studio.referencedAssetIds?.()||[]),...composer.assetIds,...characters.assetIds,...edits.assetIds,...(gallery.collectedAssetIds?.()||[])]),
+      assetIds:new Set([...(comfy.videos.projects?.referencedAssetIds?.()||[]),...(studio.referencedAssetIds?.()||[]),...composer.assetIds,...characters.assetIds,...edits.assetIds,...(gallery.collectedAssetIds?.()||[])]),
       promptIds:new Set([...(comfy.videos.projects?.referencedPromptIds?.()||[]),...composer.promptIds]),complete:characters.complete!==false};};
   const assetMentions=createAssetMentions({dataDir:resolve(dataDir)});
   const productionMaterials=await start('productionMaterials',createProductionMaterials,{dataDir:resolve(dataDir),gallery,getJobs:()=>comfy.productionMaterialJobs?.()||[],
@@ -458,19 +442,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
   imageEditGuidance=await start('imageEditGuidance',createImageEditGuidanceService,{runtime:promptAi.runtime,textEncoderRuntime:comfy.imageRemixRuntime,
     getEnvironment:id=>comfy.environments.get(id),readSourceImage:(id,sourceId)=>comfy.imageEdits.readSourceImage(id,sourceId),isComfyBusy:id=>comfy.isImageEditGuidanceBusy(id)});
   const musicAi=defer('musicAi','music-ai','/api/music/ai',featureFactory('musicAi','./backend/music-ai.mjs','createMusicAiService',()=>({dataDir:resolve(dataDir),runtime:promptAi.runtime,onActivity})));
-  const radioAi=defer('radioAi','radio','/api/radio/ai',featureFactory('radioAi','./backend/radio-ai.mjs','createRadioAiService',()=>({dataDir:resolve(dataDir),runtime:promptAi.runtime,onActivity})));
   const videoIdeas=defer('videoIdeas','video-ideas','/api/video/ideas',featureFactory('videoIdeas','./backend/video-ideas.mjs','createVideoIdeasService',()=>({dataDir:resolve(dataDir),runtime:promptAi.runtime,textEncoderRuntime:comfy.videoIdeasRuntime,sources:comfy.videoSources,validateExecutionBinding:comfy.validateExecutionBinding,readSourceImage:(id,sourceId)=>comfy.videos.readSourceImage(id,sourceId),onActivity})));
-  const musicVideo=defer('musicVideo','music-video','/api/music-video',featureFactory('musicVideo','./backend/music-video.mjs','createMusicVideo',()=>({directory:resolve(dataDir,'music-video'),referenceMutation:assetReferenceGuard.write,videoProjects:comfy.videos.projects,videoCatalog:id=>comfy.videos.catalog(id),videoPreflight:(id,body)=>comfy.videos.preflight(id,body),
-    inspectMusicAsset:createMusicVideoSource({gallery,probeAudio:(id,body)=>comfy.videos.probeAudio(id,body),getEnvironmentId:()=>{const items=comfy.listEnvironments();return(items.find(item=>item.defaultForNewWork)||items.find(item=>item.connection==='connected')||items[0])?.id;}}),planner:createMusicVideoPlanner({runtime:promptAi.runtime}),songSegment:(id,body)=>comfy.videoSources.source(id,body),lyricsOwner:createMusicVideoLyrics({resolveAudioFile:audioAssets.resolve,aligner:voiceRuntime}),onActivity})));
-  // Film reads a finished Voice run's WAV and stores its premixed sound bed through the existing owners.
-  const film=defer('film','film','/api/film',featureFactory('film','./backend/film.mjs','createFilm',()=>({directory:resolve(dataDir,'film'),referenceMutation:assetReferenceGuard.write,videoProjects:comfy.videos.projects,videoCatalog:id=>comfy.videos.catalog(id),videoPreflight:(id,body)=>comfy.videos.preflight(id,body),
-    videoSource:(id,body)=>comfy.videoSources.source(id,body),imageEdit:{source:(id,body)=>comfy.imageEdits.source(id,body),generate:(id,body)=>asMadeBy({feature:'film'},()=>comfy.imageEdits.generate(id,body)),getJob:(id,promptId)=>comfy.imageEdits.getJob(id,promptId)},voice:{submit:body=>voice.submit(body),get:id=>voice.get(id),cancel:id=>voice.cancel(id),catalog:()=>voice.catalog(),putSource:body=>voice.putSource(body)},
-    readSpeech:async id=>{const result=await voice.handle({method:'GET',path:'/api/voice/runs/'+id+'/file',query:{},body:{}});if(!result?.file?.handle)throw failure(409,'The spoken line is unavailable.');try{return await result.file.handle.readFile();}finally{await result.file.handle.close();}},
-    readImage:id=>gallery.readImageForEdit(id,{original:true}),
-    faces:(()=>{let runtime;const load=async()=>runtime||=(await import('./backend/character-face-runtime.mjs')).createCharacterFaceRuntime({appRoot:resolve(appRoot),dataDir:resolve(dataDir),getBasePython:async()=>resolve(managedComfyPaths(resolve(appRoot)).root,'venv',process.platform==='win32'?'Scripts':'bin',process.platform==='win32'?'python.exe':'python')});return{status:async()=>(await load()).status(),compare:async value=>(await load()).compare(value)};})(),
-    readTake:async(id,promptId,index)=>{const result=await comfy.handle({method:'GET',path:'/api/comfy/environments/'+encodeURIComponent(id)+'/output',query:new URLSearchParams({promptId,index:String(index)}),body:{}});if(!result?.file?.handle)throw failure(409,'A finished take is unavailable for the film sound mix.');try{return await result.file.handle.readFile();}finally{await result.file.handle.close();}},
-    uploadAudio:async(id,body)=>{const result=await comfy.handle({method:'POST',path:'/api/comfy/environments/'+encodeURIComponent(id)+'/video/audio/sources',query:new URLSearchParams(),body});if(!result||result.status>=400)throw failure(result?.status||502,result?.data?.error?.message||'The film sound bed could not be stored.');return result.data;},
-    resolveAudioFile:audioAssets.resolve,releaseMemory:id=>comfy.releaseMemory(id),videoGenerate:(id,body)=>asMadeBy({feature:'film'},()=>comfy.videos.generate(id,body)),videoJob:(id,promptId)=>comfy.videos.getJob(id,promptId),videoCancel:(id,promptId)=>comfy.execution.cancel(id,{promptId}),readVoicePreset:async id=>{if(!/^[a-z0-9][a-z0-9-]{0,79}$/.test(id))throw failure(400,'Choose a bundled recorded voice.');return (await import('node:fs/promises')).readFile(resolve(appRoot,'resources','voice-presets',id+'.wav'));},onActivity})));
   // A character's own voice, kept from a canvas or the Voice page: read the collection, change that one character, save it back
   // (once more on a clash with a save made meanwhile).
   const keepCharacterAssets=async(characterId,change)=>{for(let attempt=0;;attempt+=1){const read=(await characterStudio.handle({method:'GET',path:'/api/character-studio/collection',query:new URLSearchParams(),body:{}}))?.data;
@@ -558,7 +530,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
     const {createDirectorWorkspace}=await import('./backend/director-workspace.mjs');
     return createDirectorWorkspace({dataDir:resolve(dataDir),promptAi,comfy,voice,videoIdeas,imageEditPromptAssist,onActivity,
       workDelete:{plan:id=>productionMaterials.deletionPlan(id),assetDeletions,beginReferenceDeletion:assetReferenceGuard.beginDeletion,
-        assertExternalIdle:()=>{if((comfy.activityJobs?.({activeOnly:true})||[]).length||comfy.videos.projects?.busy?.()||musicVideo.busy?.())
+        assertExternalIdle:()=>{if((comfy.activityJobs?.({activeOnly:true})||[]).length||comfy.videos.projects?.busy?.())
           throw Object.assign(failure(409,'Wait for active generation, export or saved-media work to finish before permanently deleting this work.'),{code:'director_work_delete_reference_busy'});}},createService:serviceFactories.director});
   },{objects:['mcpExecution','mcpFilm','mcpAuthoring','mcpGuidance'],idle:{'mcpExecution.activityJobs':()=>[],'mcpFilm.activityJobs':()=>[]}});
   const characterMcp=defer('characterMcp','mcp-characters','/api/mcp-characters',featureFactory('characterMcp','./backend/character-mcp-http.mjs','createCharacterMcpService',()=>({characterStudio,readAsset:id=>gallery.detail(id),
@@ -575,35 +547,15 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
     ...directorChatOptions})),
     matches:path=>/^\/api\/director\/projects\/[A-Za-z0-9_-]{1,200}\/chat(?:\/|$)/.test(path),idle:{activeCount:()=>0},isClosing:()=>lifecycle.closing});
   lifecycle.register('directorChat',()=>directorChat.close());
-  const influencerWorkspace=createDeferredService({load:featureFactory('influencerWorkspace','./backend/ai-influencer-workspace.mjs','createAiInfluencerWorkspace',()=>({dataDir:resolve(dataDir),composerWorks,characterStudio,
-    readAsset:id=>gallery.detail(id),readComposerReceipt:input=>mcpComposers.peek(input),readProductionState:workId=>influencerProduction.peek(workId),readAssemblyState:workId=>influencerAssembly.peek(workId),requestOwner:async request=>{
-      for(const owner of [mcpComposers,characterMcp,influencerAuthoring,influencerAssembly,influencerProduction,comfy]){
-        const result=await owner.handle({...request,method:request.method||'GET',query:new URLSearchParams(request.query||{}),body:request.body||{}});
-        if(result)return result;
-      }
-      throw failure(404,'The original production receipt is unavailable.');
-    }})),matches:path=>/^\/api\/ai-influencer\/works\/[A-Za-z0-9_-]{1,200}\/canvas(?:\/select)?$/.test(path),isClosing:()=>lifecycle.closing});
-  lifecycle.register('influencerWorkspace',()=>influencerWorkspace.close());
-  const influencerChat=createDeferredService({load:featureFactory('influencerChat','./backend/ai-influencer-chat.mjs','createAiInfluencerChatService',()=>({dataDir:resolve(dataDir),synavique,composerWorks,workspaceState:influencerWorkspace,appProfileFactory,...influencerChatOptions})),
-    matches:path=>/^\/api\/ai-influencer\/works\/[A-Za-z0-9_-]{1,200}\/chat(?:\/|$)/.test(path),idle:{activeCount:()=>0},isClosing:()=>lifecycle.closing});
-  lifecycle.register('influencerChat',()=>influencerChat.close());
-  const influencerAuthoring=createDeferredService({load:featureFactory('influencerAuthoring','./backend/ai-influencer-authoring.mjs','createAiInfluencerAuthoring',()=>({composerWorks,characterStudio,videoCatalog:comfy.videos.catalog,listEnvironments:()=>comfy.listEnvironments()})),
-    matches:path=>path==='/api/ai-influencer/catalog'||path==='/api/ai-influencer/works'||/^\/api\/ai-influencer\/works\/[A-Za-z0-9_-]{1,100}\/(authoring|preflight)$/.test(path),isClosing:()=>lifecycle.closing});
-  lifecycle.register('influencerAuthoring',()=>influencerAuthoring.close());
-  const influencerProduction=defer('influencerProduction','ai-influencer-production','/api/ai-influencer',featureFactory('influencerProduction','./backend/ai-influencer-production.mjs','createAiInfluencerProduction',()=>({dataDir:resolve(dataDir),composerWorks,characterStudio,
-    videoProjects:comfy.videos.projects,videoCatalog:comfy.videos.catalog,videoSources:comfy.videoSources,videoJobs:comfy.videos,listEnvironments:()=>comfy.listEnvironments()})),{workspace:false,idle:{busy:()=>false}});
-  const influencerAssembly=createDeferredService({load:featureFactory('influencerAssembly','./backend/ai-influencer-assembly.mjs','createAiInfluencerAssembly',()=>({directory:resolve(dataDir,'influencer-assembly'),outputDirectory:managedComfyPaths(resolve(appRoot)).outputDirectory,
-    production:influencerProduction,composerWorks,resolveAssetFile:videoAssets.resolve,indexVideoAsset:(filename,options)=>gallery.indexSavedFilm(filename,options),onActivity})),matches:path=>/^\/api\/ai-influencer\/works\/[A-Za-z0-9_-]{1,200}\/assembly(?:\/|$)/.test(path),idle:{busy:()=>false,peek:()=>null,activityJobs:()=>[],referenceUsage:async()=>({assetIds:new Set(),complete:true})},isClosing:()=>lifecycle.closing});
-  lifecycle.register('influencerAssembly',()=>influencerAssembly.close());
   imageRemix=defer('imageRemix','image-remix','/api/image/remix',featureFactory('imageRemix','./backend/image-remix.mjs','createImageRemixService',()=>({dataDir:resolve(dataDir),runtime:promptAi.runtime,textEncoderRuntime:comfy.imageRemixRuntime,readSourceImage:(id,sourceId)=>comfy.videos.readSourceImage(id,sourceId),askBrain:input=>aiBrain.ask(input),chooseBrain:()=>aiBrain.choose(),onActivity})));
   const studio=await start('studio',createCivitaiStudioService,{dataDir:resolve(dataDir),client:civitai.client,civitai,tokenProvider:civitai.tokenProvider,galleryProvider:()=>gallery,referenceMutation:assetReferenceGuard.write,onActivity});
   const modelActions=await start('modelActions',createModelActionsService,{dataDir:resolve(dataDir),library,onActivity});
   const assetDeletions=await start('assetDeletions',createAssetDeletionsService,{dataDir:resolve(dataDir),library,gallery,assertModelRemovable:modelActions.assertModelRecordRemovable,onActivity});
   const characterPermanentDelete=defer('characterPermanentDelete','character-deletion','/api/character-studio/characters',featureFactory('characterPermanentDelete','./backend/character-permanent-delete.mjs','createCharacterPermanentDelete',()=>({
     dataDir:resolve(dataDir),characterStudio,characterAssets,gallery,assetDeletions,purgeToken:characterPurgeToken,beginReferenceDeletion:assetReferenceGuard.beginDeletion,
-    assertExternalIdle:()=>{if((comfy.activityJobs?.({activeOnly:true})||[]).length||comfy.videos.projects?.busy?.()||musicVideo.busy?.())throw Object.assign(failure(409,'Wait for active generation or saved-media work to finish before permanently deleting Character files.'),{code:'CHARACTER_DELETE_REFERENCE_BUSY'});},
-    getAssetUsage:async characterId=>{const [composer,characters,films,music]=await Promise.all([composerWorks.referenceUsage(),characterStudio.referenceUsage({excludeCharacterId:characterId}),productionMaterials.referenceUsage(),musicVideo.referencedAssetIds()]);
-      return {assetIds:new Set([...composer.assetIds,...characters.assetIds,...films.assetIds,...music,...(comfy.videos.projects?.referencedAssetIds?.()||[]),...(studio.referencedAssetIds?.()||[]),...(await editVideo.referenceUsage()).assetIds]),complete:characters.complete!==false&&films.complete!==false};},
+    assertExternalIdle:()=>{if((comfy.activityJobs?.({activeOnly:true})||[]).length||comfy.videos.projects?.busy?.())throw Object.assign(failure(409,'Wait for active generation or saved-media work to finish before permanently deleting Character files.'),{code:'CHARACTER_DELETE_REFERENCE_BUSY'});},
+    getAssetUsage:async characterId=>{const [composer,characters,films]=await Promise.all([composerWorks.referenceUsage(),characterStudio.referenceUsage({excludeCharacterId:characterId}),productionMaterials.referenceUsage()]);
+      return {assetIds:new Set([...composer.assetIds,...characters.assetIds,...films.assetIds,...(comfy.videos.projects?.referencedAssetIds?.()||[]),...(studio.referencedAssetIds?.()||[]),...(await editVideo.referenceUsage()).assetIds]),complete:characters.complete!==false&&films.complete!==false};},
   })),{workspace:false});
   const assetMoves=await start('assetMoves',createAssetMovesService,{dataDir:resolve(dataDir),library,gallery,assertModelRemovable:modelActions.assertModelRecordRemovable,onActivity});
   const assetProvenance=await start('assetProvenance',createAssetProvenanceService,{...provenanceOptions,dataDir:resolve(dataDir),library,civitai,onActivity});
@@ -699,7 +651,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
     if(!address||typeof address!=='object')throw failure(503,'Start the AWIW local server before connecting.');
     return 'http://127.0.0.1:'+address.port;
   }});
-  activity.setTaskController(createTaskController({library,gallery,civitai,components,modelHub,comfy,radioAi,musicAi,voice,promptAi,videoIdeas,imageRemix,director,influencerAssembly}));
+  activity.setTaskController(createTaskController({library,gallery,civitai,components,modelHub,comfy,musicAi,voice,promptAi,videoIdeas,imageRemix,director}));
   const activitySources=()=>[...library.activitySources(),...gallery.activitySources()];
   activity.seedSources(activitySources());
   for(const [kind,items]of Object.entries({scan:activitySources(),'source-sync':civitai.sourceSync.list(),civitai:civitai.activityJobs(),'model-operation':modelActions.activityOperations(),'comfy-job':comfy.activityJobs(),'comfy-runtime':comfy.activityRuns(),'prompt-ai':promptAi.activityJobs(),studio:studio.activityDrafts(),'prompt-saved':prompts.activitySaved()}))for(const data of items)activity.capture({kind,data,sourceKind:data.sourceKind,imported:true});
@@ -708,7 +660,6 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
   activity.connect({scan:activitySources,'source-sync':()=>civitai.sourceSync.list(),'comfy-job':()=>comfy.activityJobs({activeOnly:true})});
   for(const data of assetDeletions.activityOperations())activity.capture({kind:'asset-deletion',data,imported:true});
   for(const data of assetMoves.activityOperations())activity.capture({kind:'asset-move',data,imported:true});
-  for(const data of radioAi.activityJobs())activity.capture({kind:'radio-ai',data,imported:true});
   for(const data of voice.activityJobs())activity.capture({kind:'voice',data,imported:true});
   for(const data of musicAi.activityJobs())activity.capture({kind:'music-ai',data,imported:true});
   for(const data of videoIdeas.activityJobs())activity.capture({kind:'video-ai',data,imported:true});
@@ -719,23 +670,18 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
   for(const data of modelHub.activityJobs())activity.capture({kind:'comfy-model-download',data,imported:true});
   for(const data of components.activityJobs())activity.capture({kind:'component-hash',data,imported:true});
   let activeMutations=0,appUpdates;
-  const runtimeOptions={...createAppRuntimeSources({civitai,comfy,modelHub,modelActions,assetMoves,assetDeletions,promptAi,radioAi,musicAi,voice,videoIdeas,director,imageRemix,imageEditPromptAssist,imageEditGuidance,studio}),...appRuntime};
+  const runtimeOptions={...createAppRuntimeSources({civitai,comfy,modelHub,modelActions,assetMoves,assetDeletions,promptAi,musicAi,voice,videoIdeas,director,imageRemix,imageEditPromptAssist,imageEditGuidance,studio}),...appRuntime};
   const runtimeControl=createAppRuntime({...runtimeOptions,getActiveTasks:async()=>{
     const tasks=await runtimeOptions.getActiveTasks();
     for(const [id,{service}] of workspaces)if(service.loading)tasks.push({id:'workspace:'+id,action:'request',status:'running',titleEn:'Preparing workspace',titleKo:'작업 공간 준비 중'});
     if(synavique.activeCount?.())tasks.push({id:'synavique-runs',action:'synavique',status:'running',titleEn:'SYNAVIQUE conversations',titleKo:'시나비크 대화 응답'});
     if(directorChat.activeCount?.())tasks.push({id:'director-chat-runs',action:'director',status:'running',titleEn:'Film director conversations',titleKo:'작품 전용 감독 대화'});
-    if(influencerChat.activeCount?.())tasks.push({id:'influencer-chat-runs',action:'director',status:'running',titleEn:'AI Influencer conversations',titleKo:'AI 인플루언서 전용 대화'});
-    if(influencerProduction.busy?.())tasks.push({id:'influencer-production',action:'director',status:'running',titleEn:'Preparing AI Influencer video',titleKo:'AI 인플루언서 영상 준비 중'});
-    if(influencerAssembly.busy?.())tasks.push({id:'influencer-assembly',action:'video-edit',status:'running',titleEn:'Assembling Influencer cuts',titleKo:'AI 인플루언서 컷 연결 중'});
     if(characterPermanentDelete.loading||characterPermanentDelete.busy())tasks.push({id:'character-permanent-delete',action:'asset-deletion',status:'running',titleEn:'Deleting reviewed Character materials',titleKo:'검토한 캐릭터 자료 영구 삭제 중'});
     if(characterFaceSimilarity.loaded)tasks.push(...await characterFaceSimilarity.activityJobs());
     tasks.push(...youtube.activeJobs());
     if(assetMediaAnalysis.loading||assetMediaAnalysis.isBusy())tasks.push({id:'asset-media-analysis',action:'media-analysis',status:'running',titleEn:'Analyzing selected media',titleKo:'선택한 미디어 분석 중'});
     if(editVideo.busy())tasks.push({id:'edit-video',action:'video-edit',status:'running',titleEn:'Editing video',titleKo:'영상 편집 처리 중'});
-    if(film.busy())tasks.push({id:'film-production',action:'film',status:'running',titleEn:'Film production',titleKo:'필름 제작'});
     if(directorCanvas.busy())tasks.push({id:'director-canvas',action:'film',status:'running',titleEn:'Director canvas',titleKo:'디렉터 캔버스'});
-    if(musicVideo.busy())tasks.push({id:'music-video-production',action:'music-video',status:'running',titleEn:'Music video production',titleKo:'뮤직비디오 제작'});
     if(appUpdates?.busy())tasks.push({id:'app-update-preparation',action:'update',status:'running',titleEn:'Preparing an AWIW update',titleKo:'AWIW 업데이트 준비 중'});
     return activeMutations?[...tasks,{id:'http-mutations',action:'request',status:'running',titleEn:'Saving or preparing a request',titleKo:'저장 또는 요청 준비 중'}]:tasks;
   }});
@@ -748,7 +694,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
   };
   const mcpOperations=await start('mcpOperations',createMcpOperations,{directory:resolve(dataDir,'mcp-operations'),getTools:getOperationTools});
   mcpAudit=await start('mcpAudit',createMcpAuditService,{getTools:getOperationTools,recordEvent:event=>activity.capture(event)});
-  const services=[editVideo,appUpdates,synavique,directorWorkspace,directorChat,influencerChat,influencerWorkspace,influencerAuthoring,influencerAssembly,influencerProduction,runtimeControl,mcpAudit,mcpOperations,mcpEventsHttp,executionEnvironments,environmentMigration,activity,settings,youtube,remoteAiConnections,aiConnections,assetMediaAnalysis,mcpAssets,mcpComposers,characterMcp,characterAssets,components,characterPermanentDelete,assetDeletions,assetMoves,assetProvenance,modelHub,studio,updates,curateImagePreview,curate,modelActions,imagePostprocessingHdr,imagePostprocessing,productionMaterials,gallery,civitai,imageEditPromptAssist,imageEditGuidance,comfy,voice,radioAi,musicAi,videoIdeas,musicVideo,film,voiceCharacter,directorCanvas,director,imageRemix,promptAi,prompts,characterPacks,characterCutout,characterFaceSimilarity,characterStudio,composerWorks];
+  const services=[editVideo,appUpdates,synavique,directorWorkspace,directorChat,runtimeControl,mcpAudit,mcpOperations,mcpEventsHttp,executionEnvironments,environmentMigration,activity,settings,youtube,remoteAiConnections,aiConnections,assetMediaAnalysis,mcpAssets,mcpComposers,characterMcp,characterAssets,components,characterPermanentDelete,assetDeletions,assetMoves,assetProvenance,modelHub,studio,updates,curateImagePreview,curate,modelActions,imagePostprocessingHdr,imagePostprocessing,productionMaterials,gallery,civitai,imageEditPromptAssist,imageEditGuidance,comfy,voice,musicAi,videoIdeas,voiceCharacter,directorCanvas,director,imageRemix,promptAi,prompts,characterPacks,characterCutout,characterFaceSimilarity,characterStudio,composerWorks];
   services.splice(services.indexOf(youtube),0,youtubeActionCards,youtubeUploadCards,youtubeApprovalProbe,youtubeAnalytics);
   const hashEnrichment=await start('hashEnrichment',createHashEnrichment,{
     ...hashEnrichmentOptions,dataDir:resolve(dataDir),library,
@@ -768,7 +714,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
     // Presentation preference travels beside canonical API payloads so MCP
     // validators and remote submission identities keep their original URLs.
     request.civitaiVisitDomain=civitai.preferredVisitDomain;
-    let activeMutation=false,pathname,workTicket;
+    let activeMutation=false,pathname;
     try{
       if(lifecycle.closing)throw failure(503,'The local server is shutting down.');
       const googleCallbackRequest=isYouTubeOAuthCallbackRequest(request);
@@ -797,9 +743,6 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
         if(mutation&&!pathname.startsWith('/api/app/runtime')&&!pathname.startsWith('/api/app/updates')){activeMutations++;activeMutation=true;}
         const body=mutation?await readJson(request,requestJsonBodyLimit(pathname,requestBodyLimits)):null;
         signal.throwIfAborted();
-        const runLease=request.headers['x-awiw-influencer-run-lease'];
-        if(runLease!==undefined)workTicket=await influencerRunLeases.begin(runLease,{method,path:pathname,query:Object.fromEntries(url.searchParams),body:body||{}});
-        // Even read-only early returns honor an explicitly supplied run lease.
         if(pathname==='/api/director/mcp/timing'&&method==='GET'){send(request,response,200,directorTimingSnapshot());return;}
         // Create's side lists ask whether their recent results are still in the Library: one indexed lookup of the
         // built-in ComfyUI output files. A file outside that folder, or not found, answers false and the page searches.
@@ -843,8 +786,6 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
         if(synaviqueEvents){await synavique.ready();synavique.attachEvents(request,response,synaviqueEvents[1],securityHeaders);return;}
         const directorChatEvents=method==='GET'&&/^\/api\/director\/projects\/([A-Za-z0-9_-]{1,200})\/chat\/events$/.exec(pathname);
         if(directorChatEvents){await directorChat.ready();await directorChat.attachEvents(request,response,directorChatEvents[1],securityHeaders);return;}
-        const influencerChatEvents=method==='GET'&&/^\/api\/ai-influencer\/works\/([A-Za-z0-9_-]{1,200})\/chat\/events$/.exec(pathname);
-        if(influencerChatEvents){await influencerChat.ready();await influencerChat.attachEvents(request,response,influencerChatEvents[1],securityHeaders);return;}
         for(const service of services){
           signal.throwIfAborted();
           let directorContext;
@@ -873,7 +814,6 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
             ...(youtubeContext||{}),
             ...(directorContext||{})});
           if(!result)continue;
-          await workTicket?.finish(result);
           if(service!==youtube&&service!==youtubeAnalytics&&service!==youtubeApprovalProbe&&service!==youtubeUploadCards&&service!==youtubeActionCards)activity.capture(describeActivityRequest(activityContext,result));
           if(result.afterResponse){
             response.once('finish',()=>setImmediate(()=>Promise.resolve().then(()=>result.afterResponse()).catch(()=>console.error('AWIW server action could not be completed.'))));
@@ -892,7 +832,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
           }
           else if(Buffer.isBuffer(result.buffer)&&pathname.startsWith('/api/image-postprocessing/')){response.writeHead(200,{...securityHeaders,'Content-Type':result.mime,'Content-Length':result.buffer.length});response.end(method==='HEAD'?undefined:result.buffer);}
           else if(Buffer.isBuffer(result.buffer))servePreview(request,response,result,securityHeaders);
-          else send(request,response,result.status||200,result.data??{},service===musicVideo?result.headers||{}:service===youtube||service===youtubeAnalytics||service===youtubeApprovalProbe||service===youtubeUploadCards||service===youtubeActionCards?{'Cache-Control':'no-store','Referrer-Policy':'no-referrer',...(result.headers||{})}:{});
+          else send(request,response,result.status||200,result.data??{},service===youtube||service===youtubeAnalytics||service===youtubeApprovalProbe||service===youtubeUploadCards||service===youtubeActionCards?{'Cache-Control':'no-store','Referrer-Policy':'no-referrer',...(result.headers||{})}:{});
           return;
         }
         if(pathname==='/api/health'&&['GET','HEAD'].includes(method)){
@@ -1052,7 +992,6 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
       const info=await stat(path);if(!info.isFile())throw failure(404,'Not found');
       serveFile(request,response,path,info,contentTypes[extname(path).toLowerCase()]||'application/octet-stream');
     }catch(error){
-      try{await workTicket?.fail(error);}catch{/* The original admission stays retained for exact receipt recovery. */}
       if(signal.aborted||request.aborted||response.destroyed||response.writableEnded)return;
       if(response.headersSent){response.destroy();return;}
       const shutdownAbort=lifecycle.closing&&(error.name==='AbortError'||error.code==='ABORT_ERR');
@@ -1077,9 +1016,6 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
       if(code!==500&&typeof error.sourceUrl==='string'&&/^https:\/\/huggingface\.co\//.test(error.sourceUrl))detail.sourceUrl=error.sourceUrl;
       send(request,response,code,{error:detail});
     }finally{
-      // Non-feature API reads have no journal entry, but their ticket must also
-      // settle. Finished/failed tickets are idempotent and never dispatch again.
-      try{await workTicket?.finish(null);}catch{/* An admitted owner's locator remains retained for recovery. */}
       if(activeMutation)activeMutations--;
     }
   }));
@@ -1089,7 +1025,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
     // Signal request-producing workers without disposing their stores. An
     // accepted mutation still retains all dependencies until httpDrain settles.
     activity.stopObserving();
-    const conversations=await Promise.allSettled([directorChat,influencerChat].map(service=>Promise.resolve().then(()=>service.stop())));
+    const conversations=await Promise.allSettled([directorChat].map(service=>Promise.resolve().then(()=>service.stop())));
     const results=await Promise.allSettled([synavique,assetMediaAnalysis,modelHub,gallery,imageEditPromptAssist,imageEditGuidance,comfy,studio,updates,civitai.sourceSync].map(service=>Promise.resolve().then(()=>service.stop?.())));
     const errors=[...conversations,...results].filter(result=>result.status==='rejected').map(result=>result.reason);
     if(errors.length)throw new AggregateError(errors,'Request producers could not all be stopped.');
@@ -1098,7 +1034,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
   server.requestTimeout=30000;
   server.headersTimeout=15000;
   library.reconcileSources?.();
-  return {server,synavique,directorChat,influencerChat,directorWorkspace,activity,settings,aiConnections,remoteAiConnections,youtube,executionEnvironments,environmentMigration,operations:Object.freeze({activity:activity.operations,settings:settings.operations}),library,modelQueries,civitai,gallery,comfy,modelHub,components,prompts,promptAi,imageEditPromptAssist,imageEditGuidance,musicAi,radioAi,voice,videoIdeas,musicVideo,director,imageRemix,studio,modelActions,assetDeletions,characterPermanentDelete,assetMoves,assetProvenance,updates,curate,hashEnrichment,characterStudio,characterPacks,characterMcp,characterAssets,close:()=>lifecycle.close()};
+  return {server,synavique,directorChat,directorWorkspace,activity,settings,aiConnections,remoteAiConnections,youtube,executionEnvironments,environmentMigration,operations:Object.freeze({activity:activity.operations,settings:settings.operations}),library,modelQueries,civitai,gallery,comfy,modelHub,components,prompts,promptAi,imageEditPromptAssist,imageEditGuidance,musicAi,voice,videoIdeas,director,imageRemix,studio,modelActions,assetDeletions,characterPermanentDelete,assetMoves,assetProvenance,updates,curate,hashEnrichment,characterStudio,characterPacks,characterMcp,characterAssets,close:()=>lifecycle.close()};
   } catch(error) { return lifecycle.rollback(error); }
 }
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){

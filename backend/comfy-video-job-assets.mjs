@@ -22,8 +22,8 @@ function recordedPath(root, file, noun = 'video') {
 // Connect an already-saved, owned result to Assets. This service never fetches,
 // converts, copies or generates media, including when its selected format failed.
 export function createComfyVideoJobAssets({ kind = 'video', getJob, getOutputLocation, indexVideo, onRegistration = async () => {} } = {}) {
-  if (!['video', 'music', 'radio'].includes(kind)) throw new TypeError('Choose video, music or radio asset registration.');
-  const audio = kind !== 'video', extensions = audio ? AUDIO : VIDEO, origin = 'composer-' + kind, noun = audio ? 'audio' : 'video', label = kind === 'radio' ? 'Radio' : audio ? 'Music' : 'Video';
+  if (!['video', 'music'].includes(kind)) throw new TypeError('Choose video or music asset registration.');
+  const audio = kind !== 'video', extensions = audio ? AUDIO : VIDEO, origin = 'composer-' + kind, noun = audio ? 'audio' : 'video', label = audio ? 'Music' : 'Video';
   const pending = new Map(), attempted = new Set(); let closed = false, queue = Promise.resolve();
   const ordinary = job => job?.origin === origin && !job.purpose && !job.relay && !job.director && !job.directorVerification && !job.directorProjectId;
   async function connect(environmentId, promptId, body = {}) {
@@ -66,7 +66,7 @@ export function createComfyVideoJobAssets({ kind = 'video', getJob, getOutputLoc
         return signature(info);
       };
       const fileSignature = await inspect();
-      const generation = { version: 1, ...(kind === 'radio' ? { kind: 'radio', ...(typeof job.name === 'string' && job.name.trim() ? { name: job.name.trim().slice(0,160) } : {}) } : {}), environmentId, promptId, fileIndex: body.fileIndex, recipeId: job.recipeId || job.settings.recipeId, settings: structuredClone(job.settings), ...(job.createdAt ? { createdAt: job.createdAt } : {}) };
+      const generation = { version: 1, environmentId, promptId, fileIndex: body.fileIndex, recipeId: job.recipeId || job.settings.recipeId, settings: structuredClone(job.settings), ...(job.createdAt ? { createdAt: job.createdAt } : {}) };
       // Serialize only the small catalog mutations; sibling results must not
       // race to register the same previously-unregistered output subfolder.
       const indexed = queue.then(async () => {

@@ -10,7 +10,7 @@ const titles = {
   'model-operation': ['Model file operation', '모델 파일 변경'],
   ai: ['Prompt generation', '프롬프트 생성'],
   voice: ['Voice generation or transcription', '음성 생성 또는 받아쓰기'],
-  'radio-ai': ['Radio script generation', '라디오 대본 생성'], 'music-ai': ['Lyrics generation', '가사 생성'],
+  'music-ai': ['Lyrics generation', '가사 생성'],
   'video-ai': ['Video concept generation', '영상 구상 생성'], 'prompt-assist': ['Edit prompt preparation', '편집 프롬프트 준비'],
   'director-ai': ['Director story planning', '디렉터 이야기 계획'],
   'director-operation': ['Director shot generation', '디렉터 샷 생성'],
@@ -29,7 +29,7 @@ function task(owner, item, override) {
 // This adapter only inspects existing owners. It never starts, cancels, or adopts
 // a Comfy process and does not turn the server controls into a general proxy.
 export function createAppRuntimeSources({ civitai, comfy, modelHub, modelActions, assetMoves, assetDeletions,
-  promptAi, radioAi, musicAi, voice, videoIdeas, director, imageRemix, imageEditPromptAssist, imageEditGuidance, studio } = {}) {
+  promptAi, musicAi, voice, videoIdeas, director, imageRemix, imageEditPromptAssist, imageEditGuidance, studio } = {}) {
   let pendingComfySnapshot;
   function readComfy() {
     if (pendingComfySnapshot) return pendingComfySnapshot;
@@ -66,7 +66,6 @@ export function createAppRuntimeSources({ civitai, comfy, modelHub, modelActions
     addJobs('civitai', civitai);
     addJobs('model-hub', modelHub, 'model-download');
     addJobs('prompt-ai', promptAi, 'ai');
-    addJobs('radio-ai', radioAi, 'radio-ai');
     addJobs('music-ai', musicAi, 'music-ai');
     addJobs('voice', voice, 'voice');
     addJobs('video-ai', videoIdeas, 'video-ai');
@@ -111,7 +110,7 @@ export function createAppRuntimeSources({ civitai, comfy, modelHub, modelActions
       }
       if (imageEditPromptAssist?.busy?.(environment.id)) tasks.push(task('prompt-assist', { id: environment.id, status: 'running' }, 'prompt-assist'));
       if (imageEditGuidance?.busy?.(environment.id) && !tasks.some(item => item.action === 'image-edit-guidance' && ['queued', 'running'].includes(item.status))) tasks.push(task('image-edit-guidance', { id: environment.id, status: 'running' }, 'image-edit-guidance'));
-      for (const [name, service] of [['video', comfy.videos], ['video-prompt', comfy.videoPrompts], ['video-ideas', comfy.videoIdeasRuntime], ['image-remix', comfy.imageRemixRuntime], ['music', comfy.music], ['radio', comfy.radio]]) {
+      for (const [name, service] of [['video', comfy.videos], ['video-prompt', comfy.videoPrompts], ['video-ideas', comfy.videoIdeasRuntime], ['image-remix', comfy.imageRemixRuntime], ['music', comfy.music]]) {
         if (service?.isPreparing?.(environment.id)) tasks.push({ id: 'comfy-preparing:' + name + ':' + environment.id,
           action: 'generation-preparation', status: 'running', titleEn: 'ComfyUI generation preparation', titleKo: 'ComfyUI 생성 준비' });
       }

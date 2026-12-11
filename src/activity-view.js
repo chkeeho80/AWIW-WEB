@@ -4,7 +4,6 @@ const ATTENTION = new Set(['paused', 'failed', 'partial', 'interrupted']);
 export const TERMINAL = new Set(['complete', 'canceled', 'failed', 'partial', 'interrupted']);
 export const workspaceRoute = item => {
   if (item?.domain === 'prompts') {
-    if (item.action === 'radio-ai') return '#director/canvas';
     if (item.action === 'music-ai') return '#composer/music';
     if (item.action === 'director-ai') return '#director/canvas';
     if (item.action === 'image-remix') return '#composer/image';
@@ -27,7 +26,6 @@ const scopes = {
   'comfy-model-downloads': { domain:'comfy', label:['Model Hub downloads','모델 허브 다운로드 기록'] },
   'prompt-ai': { domain:'prompts', label:['Prompt AI history','프롬프트 AI 기록'] },
   'music-ai': { domain:'prompts', label:['Music AI history','음악 AI 기록'] },
-  'radio-ai': { domain:'prompts', label:['Radio script AI history','라디오 대본 AI 기록'] },
   'director-ai': { domain:'prompts', label:['Director planning history','디렉터 계획 기록'] },
   'civitai-downloads': { domain:'civitai', label:['Civitai download history','Civitai 다운로드 기록'] },
 };

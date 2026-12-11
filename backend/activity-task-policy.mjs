@@ -22,7 +22,7 @@ export const TASK_PERSISTENT_SQL = `(
   domain='assets'
   OR (domain='civitai' AND action='source-sync')
   OR (domain='civitai' AND action='studio-submit' AND status='interrupted')
-  OR (domain='comfy' AND action NOT IN ('','execution','launch','video-sequence','video-export','video-edit','influencer-assembly'))
+  OR (domain='comfy' AND action NOT IN ('','execution','launch','video-sequence','video-export','video-edit'))
   OR json_extract(summary,'$.resumeAvailable')=1
   OR (domain<>'mcp' AND json_extract(summary,'$.observationStatus')='disconnected')
   OR (domain='mcp' AND (status='interrupted' OR json_extract(summary,'$.observationStatus')='disconnected')

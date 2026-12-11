@@ -51,12 +51,6 @@ function registry() {
   return fonts;
 }
 
-export function musicVideoSubtitleFonts() {
-  return registry().map(({ id, label, family, browserFamily, sha256 }) => ({
-    id, label, family, browserFamily, url: `/api/music-video/subtitles/fonts/${id}`, sha256,
-  }));
-}
-
 function entryFor(id) {
   if (typeof id !== 'string' || !knownIds.has(id)) throw Object.assign(new Error('Choose a supported subtitle font.'), {
     statusCode: 400, code: 'INVALID_MUSIC_VIDEO_SUBTITLE_FONT',

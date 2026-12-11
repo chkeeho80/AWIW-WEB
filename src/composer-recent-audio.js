@@ -29,7 +29,7 @@ function outputUrl(value, job, index) {
 // Loading a landing page reads saved receipts only. It must not refresh Comfy
 // history, register an asset, stage an input source, or start generation.
 export function createComposerRecentAudio({ kind, fetcher = (...args) => fetch(...args), onPreview = () => {}, now = Date.now } = {}) {
-  if (!['music', 'radio', 'voice'].includes(kind)) throw new TypeError('Choose an audio composer kind.');
+  if (!['music', 'voice'].includes(kind)) throw new TypeError('Choose an audio composer kind.');
   const cache = new Map(), previews = new Map();
   let controller, signature = '', generation = 0, loading = Promise.resolve();
   const key = item => JSON.stringify([item.snapshot?.selectedJobId, item.snapshot?.jobIds, item.snapshot?.jobEnvironments, item.snapshot?.environmentId, kind === 'voice' ? [item.snapshot?.transcripts, item.snapshot?.transcript] : null]);

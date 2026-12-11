@@ -30,7 +30,7 @@ export function composerRecentMediaUrl(value) {
   if(typeof value!=='string'||value.length>2400||!value.startsWith('/api/')||/[\\\u0000-\u0020]/.test(value))return '';
   let url;try{url=new URL(value,'http://localhost');}catch{return '';}
   if(url.origin!=='http://localhost'||url.hash)return '';
-  const id='[A-Za-z0-9_-]{1,200}',simple=new RegExp('^/api/(?:gallery/images/'+id+'/(?:thumbnail|file|preview|audio)|voice/(?:sources|runs)/'+id+'/file|image-postprocessing/sources/'+id+'/file|comfy/environments/'+id+'/(?:(?:video|music|radio)/sources/'+id+'/file|video/project-exports/'+id+'/(?:file|preview)|video/project-sources/(?:asset/'+id+'|job/'+id+'/[0-9]{1,5})/file|image-edit/results/'+id+'/file|image/edit/(?:sources|results)/'+id+'/file))$');
+  const id='[A-Za-z0-9_-]{1,200}',simple=new RegExp('^/api/(?:gallery/images/'+id+'/(?:thumbnail|file|preview|audio)|voice/(?:sources|runs)/'+id+'/file|image-postprocessing/sources/'+id+'/file|comfy/environments/'+id+'/(?:(?:video|music)/sources/'+id+'/file|video/project-exports/'+id+'/(?:file|preview)|video/project-sources/(?:asset/'+id+'|job/'+id+'/[0-9]{1,5})/file|image-edit/results/'+id+'/file|image/edit/(?:sources|results)/'+id+'/file))$');
   if(simple.test(url.pathname)&&!url.search)return value;
   if(new RegExp('^/api/edit-video/(?:sources|jobs)/'+id+'/(?:file|poster)$').test(url.pathname)&&!url.search)return value;
   if(new RegExp('^/api/comfy/environments/'+id+'/output$').test(url.pathname)){

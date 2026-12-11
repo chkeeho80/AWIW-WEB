@@ -173,17 +173,13 @@ export function createAwiwMcpServer({ http, profile, capabilities, actor: suppli
             graphLocation: 'structuredContent.data' } }) : serialized;
         return { content: [{ type: 'text', text }, ...(image ? [image] : [])], structuredContent };
       } catch (error) {
-      const status = Number.isInteger(error?.statusCode) ? error.statusCode : (directorAuthoredWrite(name) || name.startsWith('awiw_music_video_') || name.startsWith('awiw_youtube_')) && error instanceof z.ZodError ? 400 : 500;
+      const status = Number.isInteger(error?.statusCode) ? error.statusCode : (directorAuthoredWrite(name) || name.startsWith('awiw_youtube_')) && error instanceof z.ZodError ? 400 : 500;
         const uncertain = [499, 500, 502, 503, 504].includes(status);
         const composerOperation = /^awiw_(image_edit|video|music|voice)_(generate|save)$/.exec(name);
         const recovery = ['awiw_image_generate', 'awiw_image_save'].includes(name) && (uncertain || status === 409)
           ? ' An image generation or save may already have been accepted. Read awiw_image_job_get with the original environmentId and requestId before deciding to replay the exact same intent. Never create a new requestId to retry an uncertain generation. Deduplication is limited to retained job history; a 404 after eviction does not prove execution failed and must not trigger automatic regeneration. Accepted work can finish after a cancelled wait.'
           : ['awiw_media_analysis_prepare', 'awiw_media_analysis_cancel'].includes(name) && (uncertain || status === 409)
           ? ' Read awiw_media_analysis_get with the original requestId before replaying this exact media-analysis request. Accepted work or cancellation may outlive the caller wait. Never create a replacement UUID to recover an uncertain request; missing retained history does not prove nothing ran. If the source changed, inspect that exact asset again before explicitly requesting another analysis.'
-          : name === 'awiw_music_video_work_create' && (uncertain || status === 409)
-          ? ' Read awiw_music_video_works_list with the original creationRequestId to recover the work. Retrying creation must keep the exact same requestId and arguments; never create a replacement UUID after an uncertain reply. Retained creation receipts survive app restart.'
-          : /^awiw_music_video_(?:work_update|settings_update|cast_set|layout|plan|plan_apply|scenes_write|generate|produce|take_select|save|stop|lyrics_find)$/.test(name) && (uncertain || status === 409)
-          ? ' A Music Video write or background operation may already have been admitted. Read awiw_music_video_work_get for this exact work and retain its original operation ID, scene IDs, take IDs and export IDs. Never blindly generate again, automatically apply a new revision or substitute a new work after an uncertain reply. Technical completion does not establish media quality.'
           : composerOperation && (uncertain || status === 409)
           ? ` A Composer generation or save may already have been accepted. Read awiw_${composerOperation[1]}_job_get with the original request identity before deciding to replay the exact same intent. Never create a new requestId to retry an uncertain generation. Deduplication is limited to retained history; a missing old record does not prove no work ran. Accepted work can finish after a cancelled wait.`
           : /^awiw_runtime_preset_(?:save|select|default|delete)$/.test(name) && (uncertain || status === 409)

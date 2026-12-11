@@ -1,11 +1,10 @@
 import { DatabaseSync } from 'node:sqlite';
-import { lstat, readdir, realpath, readFile } from 'node:fs/promises';
+import { lstat, realpath, readFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { plainRecoveryPath } from './comfy-recovery-storage.mjs';
 import { readStartupState } from './saved-work-startup.mjs';
 
-const musicVideoFile = /^[a-f0-9-]{36}\.json$/;
-const names = new Set(['director', 'film', 'radioAi', 'musicVideo', 'voice', 'musicAi', 'videoIdeas', 'imageRemix', 'synavique', 'composerWorks', 'characterStudio', 'editVideo', 'directorCanvas']);
+const names = new Set(['director', 'voice', 'musicAi', 'videoIdeas', 'imageRemix', 'synavique', 'composerWorks', 'characterStudio', 'editVideo', 'directorCanvas']);
 const unavailable = workspace => Object.assign(new Error('Saved workspace state could not be checked. Retry preparing this workspace; its original files were preserved.'),
   { statusCode: 503, code: 'workspace_recovery_unavailable', workspace });
 const samePath = (left, right) => process.platform === 'win32' ? left.toLowerCase() === right.toLowerCase() : left === right;
@@ -63,22 +62,9 @@ export async function workspaceNeedsRecovery(name, { dataDir } = {}) {
       const value=JSON.parse(await readFile(filename,'utf8'));if(value.version!==1||!Array.isArray(value.jobs))throw new Error('Invalid editing state.');
       return value.jobs.some(job=>['queued','running'].includes(job.status));
     }
-    if (name === 'radioAi' || name === 'voice') {
-      const filename = name === 'radioAi' ? join(root, 'radio-ai', 'runs.json') : join(root, 'voice', 'state.json');
-      const state = await readStartupState(filename, name === 'radioAi' ? 'radio-ai' : 'voice');
+    if (name === 'voice') {
+      const state = await readStartupState(join(root, 'voice', 'state.json'), 'voice');
       return Boolean(state.hasPending || state.legacy);
-    }
-    if (name === 'musicVideo' || name === 'film') {
-      const owner = name === 'film' ? 'film' : 'music-video', directory = join(root, owner);
-      await plainRecoveryPath(directory, { allowMissing: true });
-      const info = await exists(directory);
-      if (!info) return false;
-      if (!info.isDirectory() || info.isSymbolicLink()) throw new Error('Invalid saved state directory.');
-      for (const filename of (await readdir(directory)).filter(value => musicVideoFile.test(value))) {
-        const state = await readStartupState(join(directory, filename), owner);
-        if (state.hasPending || state.legacy || state.missing) return true;
-      }
-      return false;
     }
     const definitions = {
       musicAi: ['music-ai.sqlite3', activeTable('music_ai_runs', ['queued', 'running'])],

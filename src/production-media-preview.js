@@ -1,7 +1,6 @@
 // Saved production media stays on its existing local owner. The viewer never
 // turns saved plan text into external requests or file/executable URLs.
 export function productionPreviewMediaUrl(value) {
-  if (typeof value === 'string' && /^\/api\/ai-influencer\/works\/[A-Za-z0-9_-]{1,200}\/assembly\/jobs\/[a-f0-9-]{36}\/(?:file|poster)$/.test(value)) return value;
   if (typeof value === 'string' && /^\/api\/edit-video\/(?:sources|jobs)\/[A-Za-z0-9_-]{1,200}\/(?:file|poster)$/.test(value)) return value;
   if (typeof value !== 'string' || value.length > 2048 || !/^\/api\/(?:gallery|comfy|director|production-materials)\//.test(value)
     || /[\s\\\u0000-\u001f\u007f]/.test(value) || /%2f|%5c/i.test(value)) return '';

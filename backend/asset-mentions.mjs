@@ -1,7 +1,7 @@
 // Every library asset id written anywhere in the stores of the features that keep their own files (2026-12-02).
 // The check of "is this asset used elsewhere" was a list of readers written one feature at a time, and features that hold
 // asset ids were not in it: the Set studio (a place's picture, a stage's pictures), canvases in the trash,
-// the AI influencer's production, voice sources, upload cards. Here a store is not understood, only read: any text in its
+// voice sources, upload cards. Here a store is not understood, only read: any text in its
 // JSON files that is shaped like an asset id counts as a use. A store that cannot be read makes the answer incomplete, and
 // what asks then deletes nothing — the check falls on the side of keeping.
 import { readdir, readFile, stat } from 'node:fs/promises';
@@ -11,8 +11,7 @@ const ASSET_ID = /image_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]
 // Paths under the data folder: a JSON file, or a folder whose JSON files are read down to `depth` folders below it.
 export const ASSET_MENTION_STORES = [
   { path: 'director-canvas/trash', depth: 1 },
-  { path: 'director-canvas/stories', depth: 2 }, { path: 'ai-influencer-production.json' }, { path: 'ai-influencer-workspace.json' },
-  { path: 'influencer-assembly', depth: 2 }, { path: 'voice', depth: 2 }, { path: 'youtube', depth: 2 },
+  { path: 'director-canvas/stories', depth: 2 }, { path: 'voice', depth: 2 }, { path: 'youtube', depth: 2 },
 ];
 
 export function createAssetMentions({ dataDir, stores = ASSET_MENTION_STORES } = {}) {
