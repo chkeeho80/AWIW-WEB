@@ -291,7 +291,7 @@ export function createSynaviqueWorkspace({ toast = () => {}, icon = () => '', es
   async function saveSettings(patch, alsoDefaults) {
     try {
       if (roomId && running) throw new Error(tr('Change this after the answer is finished.', '답변이 끝난 뒤에 바꿔 주세요.'));
-      if (alsoDefaults) config = { ...config, defaults: (await request('/defaults', { method: 'PUT', body: alsoDefaults })).defaults };
+      if (alsoDefaults) config = { ...config, defaults: (await request('/defaults', { method: 'PUT', body: { settings: alsoDefaults } })).defaults };
       if (roomId) { if (running) throw new Error(tr('Change this after the answer is finished.', '답변이 끝난 뒤에 바꿔 주세요.')); room = (await request(`/rooms/${roomId}`, { method: 'PUT', body: { settings: patch } })).room; }
       else draftSettings = { ...draftSettings, ...patch, ...(patch.permissions ? { permissions: { ...(draftSettings.permissions || {}), ...patch.permissions } } : {}) };
     } catch (error) { fail(error); }
