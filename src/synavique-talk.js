@@ -280,8 +280,7 @@ export function createSynaviqueWorkspace({ toast = () => {}, icon = () => '', es
       if (assetIds.length) ids.push(...((await request(`/rooms/${roomId}/attachments/assets`, { method: 'POST', body: { assetIds } })).attachments || []).map(item => item.id));
       for (const item of items.filter(item => item.file)) ids.push(await uploadFile(item));
       if (own !== alive) return;
-      const body = /^@(codex|claude|grok|gemini|both|둘다)\s/i.test(content) ? ' ' + content : content;
-      await request(`/rooms/${roomId}/messages`, { method: 'POST', body: { content: body, target: answering, automaticLimit: 0, ...(ids.length ? { attachmentIds: ids } : {}) } });
+      await request(`/rooms/${roomId}/messages`, { method: 'POST', body: { content, target: answering, ...(ids.length ? { attachmentIds: ids } : {}) } });
       refs.input.value = ''; grow(); staged = []; for (const v of versions()) if (!v.chosen && v.messageId) picks[v.messageId] = v.items[(pickOrder.get(v.key) || [0])[0]].id; save(); at = -1; runStarted = Date.now();
       await refreshRoom(own);
     } catch (error) { fail(error); }
