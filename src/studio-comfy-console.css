@@ -133,3 +133,6 @@
 :root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line .ct-hint:hover b{text-decoration:underline}
 :root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line .ct-bottom:has(.ct-hint:not([hidden])) :is(.ct-follow,.comfy-error){top:-58px}
 :root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line .ct-tabs>[data-terminal-action=create]{display:none}
+:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line .comfy-terminal-saved-row [data-terminal-delete]>*{display:none}
+:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line .comfy-terminal-saved-row [data-terminal-delete]::after{content:"×";font-size:16px;line-height:1}
+:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line .comfy-terminal-saved-row [data-terminal-delete]{cursor:pointer}

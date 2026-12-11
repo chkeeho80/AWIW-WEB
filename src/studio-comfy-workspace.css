@@ -668,3 +668,17 @@
 :root[data-ui=studio][data-ui][data-ui][data-ui][data-ui] dialog.comfy-canvas-reload-dialog .button.primary:hover{background:#e3f98a;color:#111;transform:scale(1.03)}
 :root[data-ui=studio][data-ui][data-ui][data-ui][data-ui] dialog.comfy-canvas-reload-dialog .button:focus-visible{outline:2px solid #ffffff70;outline-offset:5px;border-radius:8px}
 @media (min-height:1300px) and (min-width:2200px){:root[data-ui=studio][data-ui][data-ui][data-ui][data-ui] dialog.comfy-node-pack-dialog,:root[data-ui=studio][data-ui][data-ui][data-ui][data-ui] dialog.comfy-canvas-reload-dialog{zoom:1.25}}
+@media (min-height:1300px) and (min-width:2200px){:root[data-ui=studio][data-ui][data-ui][data-ui][data-ui] dialog.comfy-node-pack-dialog,:root[data-ui=studio][data-ui][data-ui][data-ui][data-ui] dialog.comfy-canvas-reload-dialog{left:calc(var(--sidebar-width,0px)/1.25)!important}}
+:root[data-ui=studio][data-ui][data-ui][data-ui][data-ui] dialog:is(.comfy-node-pack-dialog,.comfy-node-guide)>header>.button:focus-visible{outline:0!important;color:#fff!important}
+@media (min-height:1300px) and (min-width:2200px){:root[data-ui=studio][data-ui][data-ui][data-ui][data-ui] dialog.comfy-node-guide{zoom:1.25;left:calc(var(--sidebar-width,0px)/1.25)!important}}
+:root[data-ui=studio][data-ui][data-ui][data-ui][data-ui] dialog.comfy-node-guide .node-guide-image-frame{border:0!important;border-radius:16px!important;background:#0c0c0e!important;overflow:hidden}
+:root[data-ui=studio][data-ui][data-ui][data-ui][data-ui] dialog.comfy-node-guide .node-guide-screenshot figcaption{margin-top:10px;font-size:13px!important;color:#96958e!important}
+:root[data-ui=studio][data-ui][data-ui][data-ui][data-ui] dialog.comfy-node-guide .node-guide-structure{margin-top:14px}
+:root[data-ui=studio][data-ui][data-ui][data-ui][data-ui] dialog.comfy-node-guide .node-guide-structure>summary{font-size:14px!important;color:#cfcec8!important;cursor:pointer}
+:root[data-ui=studio][data-ui][data-ui][data-ui][data-ui] dialog.comfy-node-guide .node-guide-card{margin:14px 0 0!important;padding:0!important;border:0!important;border-radius:0!important;background:none!important}
+:root[data-ui=studio][data-ui][data-ui][data-ui][data-ui] dialog.comfy-node-guide .node-guide-card figcaption{padding:0!important;border:0!important;background:none!important}
+:root[data-ui=studio][data-ui][data-ui][data-ui][data-ui] dialog.comfy-node-guide .node-guide-card figcaption small{color:#7d7c76!important;font-size:12px!important}
+:root[data-ui=studio][data-ui][data-ui][data-ui][data-ui] dialog.comfy-node-guide .node-guide-card figcaption h3{margin:2px 0 10px!important;font-size:17px!important}
+:root[data-ui=studio][data-ui][data-ui][data-ui][data-ui] dialog.comfy-node-guide .node-guide-card :is(.node-guide-port-columns,.node-guide-ports){padding:0!important;border:0!important;background:none!important}
+:root[data-ui=studio][data-ui][data-ui][data-ui][data-ui] dialog.comfy-node-guide .node-guide-ports strong{font-size:12px!important;font-weight:500!important;color:#7d7c76!important}
+:root[data-ui=studio][data-ui][data-ui][data-ui][data-ui] dialog.comfy-node-guide .node-guide-ports span,:root[data-ui=studio][data-ui][data-ui][data-ui][data-ui] dialog.comfy-node-guide .node-guide-card span{padding:2px 0!important;border:0!important;border-radius:0!important;background:none!important;font:12.5px/1.6 ui-monospace,"Cascadia Code",Consolas,monospace!important;color:#cfcec8!important}
