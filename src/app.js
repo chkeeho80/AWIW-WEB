@@ -133,7 +133,7 @@ const imageComposer = createLazyWorkspace({...lazyWorkspaceOptions,prepare:()=>p
   load:()=>import('./composer-image.js'),create:module=>module.createImageComposer({icon,escapeHtml,toast,navigate,workStore:composerWorkStore,receiveCharacterEdit:data=>characterStudio.receiveEditedAsset(data),openWorkflow:data=>comfy.openWorkflow(data),openVideo:data=>videoComposer.openImage(data)}),styles:imageWorkspaceStyles});
 const synaviqueWorkspace = createLazyWorkspace({...lazyWorkspaceOptions,
   prepare:()=>prepareWorkspace('synavique'),
-  load:()=>import('./synavique.js'),create:module=>module.createSynaviqueWorkspace({icon,escapeHtml,toast,navigate}),styles:['/src/synavique.css']});
+  load:()=>import('./synavique-talk.js'),create:module=>module.createSynaviqueWorkspace({icon,escapeHtml,toast,navigate}),styles:['/src/synavique-talk.css']});
 const directorComposer = createLazyWorkspace({...lazyWorkspaceOptions,
   prepare:()=>prepareWorkspace('director'),
   load:()=>import('./director-film-workspace.js'),create:module=>module.createDirectorFilmWorkspace({icon,escapeHtml,toast,navigate}),

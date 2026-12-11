@@ -1,0 +1,370 @@
+// Synavique: keep talking and keep making. One AI answers at a time, what it made is the main thing on the page,
+// and the connected AIs (login, usage) stay in sight as names that are filled by what is left.
+import { getLocale } from './i18n.js';
+import { renderSynaviqueMarkdown } from './synavique-markdown.js';
+import { synaviquePreviewItem } from './synavique-media-previews.js';
+import { attachmentAccept, attachmentLimits, inspectAttachmentFile, readAttachmentChunk, attachmentChunkBase64 } from './synavique-materials-ui.js';
+import { createImageEditSourcePicker } from './image-edit-source-picker.js';
+
+const API = '/api/synavique', STORE = 'awiw.synavique.talk.v1';
+const AIS = ['codex', 'claude', 'grok', 'gemini'], NAMES = { codex: 'Codex', claude: 'Claude', grok: 'Grok', gemini: 'Gemini' };
+const tr = (en, ko) => getLocale() === 'ko' ? ko : en;
+const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const thumbOf = id => '/api/gallery/images/' + encodeURIComponent(id) + '/thumbnail', fileOf = id => '/api/gallery/images/' + encodeURIComponent(id) + '/file';
+const short = (text, n) => { const value = String(text || '').replace(/\s+/g, ' ').trim(); return value.length > n ? value.slice(0, n) + '…' : value; };
+
+export function createSynaviqueWorkspace({ toast = () => {}, icon = () => '', escapeHtml = esc } = {}) {
+  let root = null, alive = 0, events = null, poll = null, usageTimer = null, tick = null, loginTimer = null, picker = null, pickerHost = null;
+  let rooms = [], roomId = '', room = null, messages = [], running = false, health = [], usage = [], config = null, recent = [];
+  let answering = 'claude', picks = {}, at = -1, choosing = null, sheet = '', seed = null, staged = [], draftSettings = {}, openModels = '', sending = false, lastActivity = '', runStarted = 0, login = null, big = false;
+  const live = new Map();
+
+  const saved = () => { try { return JSON.parse(localStorage.getItem(STORE) || '{}') || {}; } catch { return {}; } };
+  const save = () => { try { localStorage.setItem(STORE, JSON.stringify({ answering, picks, roomId })); } catch { /* private mode */ } };
+  async function request(path, { method = 'GET', body } = {}) {
+    const response = await fetch(API + path, { method, credentials: 'same-origin', headers: { 'X-AWIW-Request': '1', ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+    let data; try { data = await response.json(); } catch { throw new Error(tr('The local server returned an unreadable response.', '로컬 서버의 응답을 읽을 수 없습니다.')); }
+    if (!response.ok) throw new Error(data?.error?.message || tr('Request failed', '요청 실패') + ' (' + response.status + ')');
+    return data;
+  }
+  const fail = error => toast(error?.message || String(error), 'error');
+  const $ = selector => root?.querySelector(selector);
+
+  /* ---- what is known about each AI ---- */
+  const provider = id => health.find(item => item.id === id);
+  const ready = id => { if (!health.length) return true; const p = provider(id); return Boolean(p?.installed && p.authenticated && p.authMode === 'subscription'); };
+  function left(id) {
+    const row = usage.find(item => item.provider === id); if (row?.status !== 'ready' || !row.windows?.length) return null;
+    const window = row.windows.find(item => item.windowMinutes === 10080) || row.windows.at(-1);
+    const percent = Math.max(0, Math.min(100, Math.round(window.remainingPercent ?? 100 - (window.usedPercent || 0))));
+    const resets = window.resetsAt ? new Date(window.resetsAt < 1e12 ? window.resetsAt * 1000 : window.resetsAt) : null;
+    return { percent, resets };
+  }
+  const day = (date, time) => date ? new Intl.DateTimeFormat(getLocale() === 'ko' ? 'ko-KR' : 'en-US', { month: 'short', day: 'numeric', ...(time ? { hour: 'numeric', minute: '2-digit' } : {}) }).format(date) : '';
+  function usageWords(id, time) {
+    if (!health.length) return tr('Checking…', '확인하는 중…');
+    if (!provider(id)?.installed) return tr('CLI not installed', 'CLI가 설치되지 않았어요');
+    if (!ready(id)) return tr('Login needed', '로그인이 필요해요');
+    const value = left(id); if (!value) return tr('Usage: check /usage in the CLI', '사용량은 CLI에서 /usage로 확인');
+    return tr(`${value.percent}% left`, `${value.percent}% 남음`) + (value.resets ? ' · ' + tr(`resets ${day(value.resets, time)}`, `${day(value.resets, time)} 초기화`) : '');
+  }
+  const settings = () => ({ ...(config?.defaults || {}), ...(room?.settings || {}), permissions: { ...(config?.defaults?.permissions || {}), ...(room?.settings?.permissions || {}), ...(draftSettings.permissions || {}) } });
+  function modelWords(id) {
+    const s = settings(), catalog = config?.providers?.find(item => item.id === id), chosen = s.models?.[id] || catalog?.defaultModel || '';
+    const model = catalog?.models?.find(item => item.id === chosen) || catalog?.models?.find(item => item.isDefault);
+    const effort = s.reasoning?.[id] || model?.defaultReasoningEffort || '';
+    return [model?.name || chosen || tr('CLI default model', 'CLI 기본 모델'), model?.reasoningEfforts?.find(item => item.id === effort)?.name || effort].filter(Boolean).join(' · ');
+  }
+  const busyAi = () => running ? (running.currentProvider || running.activeProviders?.[0] || running.providers?.[0] || '') : '';
+
+  /* ---- pictures made in this talk, in order ---- */
+  function versions() {
+    const list = []; let words = '';
+    if (seed) list.push({ key: 'seed', items: [seed], chosen: seed, words: tr('Picked up to continue', '집어 든 것') });
+    for (const message of messages) {
+      if (message.role === 'user') { words = message.content || words; for (const a of message.attachments || []) if (!seed && a.origin === 'asset' && a.assetId && !list.length) list.push({ key: 'a' + a.id, items: [assetItem(a.assetId, a.name, a.kind)], chosen: assetItem(a.assetId, a.name, a.kind), words: tr('Picked up to continue', '집어 든 것') }); continue; }
+      if (message.role !== 'assistant') continue;
+      const items = (message.mediaPreviews || []).map(item => { const view = synaviquePreviewItem(item, { roomId, messageId: message.id }); return view && !view.unavailable ? { ...view, assetId: item.source === 'asset' ? item.assetId : '', src: view.mediaType === 'image' ? view.previewUrl : view.fileUrl, thumb: view.mediaType === 'image' ? view.previewUrl : '' } : null; }).filter(Boolean);
+      if (!items.length) continue;
+      const alike = items.every(item => item.mediaType === items[0].mediaType);
+      const chosen = items.find(item => item.id === picks[message.id]) || (items.length === 1 || !alike ? items[0] : null);
+      list.push({ key: message.id, messageId: message.id, items, chosen, words: short(words, 40) || tr('Made', '만든 것') });
+    }
+    return list;
+  }
+  const assetItem = (id, name, kind = 'image') => ({ id: 'asset:' + id, assetId: id, mediaType: kind === 'video' ? 'video' : 'image', title: name || '', src: kind === 'video' ? fileOf(id) : fileOf(id), thumb: thumbOf(id), width: 0, height: 0 });
+
+  /* ---- drawing ---- */
+  function shell() {
+    root.innerHTML = `<div class="syt-glow"></div><div class="syt-veil"></div>
+<div class="syt-hub"><div class="syt-hub-left"><span class="syt-title" data-ref="title"></span><button type="button" class="syt-word" data-act="past" data-ref="pastWord"></button></div>
+<button type="button" class="syt-names" data-act="links" data-ref="names" aria-label="${tr('Connected AIs', '연결된 AI 보기')}"></button></div>
+<div class="syt-hello"><h1>${tr('What shall we keep making?', '무엇을 이어서 만들까요?')}</h1><p>${tr('Start with words, or pick up something you made and carry on.', '말로 시작하거나, 만들어 둔 것을 집어 들고 이어 가세요.')}</p></div>
+<div class="syt-recent-label" data-ref="recentLabel">${tr('Recently made', '최근에 만든 것')}</div><div class="syt-recent" data-ref="recent"></div>
+<section class="syt-talk" data-ref="talk" aria-live="polite"></section>
+<section class="syt-stage" data-ref="stage"><div class="syt-frame" data-ref="frame"></div>
+<div class="syt-below"><div class="syt-pickbar" data-ref="pickbar"></div><div class="syt-facts" data-ref="facts"></div><div class="syt-line" data-ref="line"></div></div></section>
+<form class="syt-composer" data-ref="composer"><div class="syt-chips" data-ref="chips"></div>
+<div class="syt-field"><textarea rows="1" data-ref="input" autocomplete="off"></textarea><button type="submit" class="syt-send" data-ref="send"></button></div>
+<div class="syt-under"><button type="button" class="syt-says" data-act="links" data-ref="says"></button><button type="button" class="syt-word" data-act="assets">${tr('From assets', '자산에서 가져오기')}</button><button type="button" class="syt-word" data-act="file">${tr('Attach a file', '파일 붙이기')}</button><input type="file" hidden multiple data-ref="file" accept="${attachmentAccept}"></div></form>
+<div class="syt-shade" data-act="close"></div>
+<aside class="syt-past" data-ref="past"></aside>
+<section class="syt-sheet" data-ref="links" role="dialog" aria-label="${tr('Connected AIs', '연결된 AI')}"></section>`;
+    root.querySelectorAll('[data-ref]').forEach(node => { refs[node.dataset.ref] = node; });
+  }
+  const refs = {};
+  const view = () => choosing ? 'pick' : (roomId || seed || sending) ? 'talk' : 'empty';
+
+  function paint() {
+    if (!root) return;
+    const list = versions(); if (at >= list.length) at = list.length - 1;
+    for (const v of list.slice(0, -1)) if (!v.chosen) v.chosen = v.items[0];
+    const open = list.at(-1) && !list.at(-1).chosen ? list.at(-1) : null;
+    choosing = open && !big ? open : null;
+    root.dataset.view = view(); root.dataset.sheet = sheet; root.toggleAttribute('data-big', big);
+    paintHub(); paintTalk(); paintStage(list); paintComposer(); if (sheet === 'links') paintLinks(); if (sheet === 'past') paintPast(); paintRecent();
+  }
+  function paintHub() {
+    refs.title.textContent = room?.title || (seed ? seed.title || tr('New talk', '새 이야기') : tr('New talk', '새 이야기'));
+    refs.pastWord.textContent = tr('Earlier talks', '이전 이야기') + (rooms.length ? ' ' + rooms.length : '');
+    const busy = busyAi();
+    refs.names.innerHTML = AIS.map(id => { const value = left(id), ok = ready(id);
+      return `<span class="syt-nm" data-ai="${id}"${id === answering ? ' data-on' : ''}${!ok ? ' data-off' : value ? '' : ' data-unknown'}${busy === id ? ' data-busy' : ''} style="--v:${value ? value.percent / 100 : 1}"><b>${NAMES[id]}</b><i>${esc(usageWords(id))}</i></span>`; }).join('');
+  }
+  function paintRecent() {
+    refs.recent.innerHTML = recent.map(item => `<button type="button" class="syt-rc" data-act="pick-up" data-id="${esc(item.id)}"><img src="${thumbOf(item.id)}" alt="" loading="lazy"><span>${tr('Carry on with this', '이어서 다듬기')}</span></button>`).join('');
+    refs.recentLabel.hidden = !recent.length;
+  }
+  function body(message) {
+    const text = live.has(message.id) ? live.get(message.id) : message.content || '';
+    if (message.role === 'user') return esc(text).replace(/\n/g, '<br>');
+    return renderSynaviqueMarkdown(text, { copyLabel: tr('Copy code', '코드 복사'), codeLabel: tr('Code', '코드'), tableLabel: tr('Table', '표'), imageLabel: tr('Image', '이미지') }).html;
+  }
+  function paintTalk() {
+    const stick = refs.talk.scrollHeight - refs.talk.scrollTop - refs.talk.clientHeight < 80, list = versions();
+    let previous = '';
+    const html = messages.map(message => {
+      if (message.role === 'system') return message.content ? `<p class="syt-note">${esc(short(message.content, 200))}</p>` : '';
+      if (message.role === 'user') { previous = '';
+        const files = (message.attachments || []).map(a => `<span class="syt-att">${a.previewUrl && a.kind !== 'text' ? `<img src="${esc(a.previewUrl)}" alt="">` : ''}${esc(short(a.name, 24))}</span>`).join('');
+        return `<div class="syt-say syt-me" data-id="${message.id}">${body(message)}${files ? `<div class="syt-atts">${files}</div>` : ''}</div>`; }
+      const label = previous === message.provider ? '' : `<small>${NAMES[message.provider] || ''}</small>`; previous = message.provider;
+      const index = list.findIndex(v => v.messageId === message.id);
+      const state = message.status === 'error' ? `<p class="syt-bad">${esc(message.execution?.failure?.message || tr('The answer failed.', '답변에 실패했어요.'))}</p>` : message.status === 'cancelled' ? `<p class="syt-note">${tr('Stopped.', '멈췄어요.')}</p>` : '';
+      const text = body(message);
+      if (!text.replace(/<[^>]+>/g, '').trim() && !state && index < 0 && message.status !== 'streaming') return '';
+      return `<div class="syt-say syt-them${index === at && index >= 0 ? ' syt-lit' : ''}${message.status === 'streaming' ? ' syt-streaming' : ''}" data-id="${message.id}">${label}<div class="syt-md">${text}</div>${state}${index >= 0 ? `<button type="button" class="syt-ref" data-act="goto" data-index="${index}">${tr(`See picture ${index + 1}`, `${index + 1}번째 결과 보기`)}</button>` : ''}</div>`;
+    }).join('');
+    const asks = (running?.interactions || []).map(item => {
+      if (item.kind === 'question') return `<div class="syt-ask" data-ask="${esc(item.id)}"><b>${esc(item.title || tr('The AI is asking', 'AI가 물어봐요'))}</b>${(item.questions || []).map(q => `<label><span>${esc(q.question || q.header)}</span>${(q.options || []).length ? `<span class="syt-opts">${q.options.map(o => `<button type="button" data-act="option" data-q="${esc(q.id)}" data-value="${esc(o.label)}" title="${esc(o.description || '')}">${esc(o.label)}</button>`).join('')}</span>` : ''}<input type="text" data-q="${esc(q.id)}" placeholder="${tr('Type an answer', '답을 적어 주세요')}"></label>`).join('')}<span class="syt-ask-acts"><button type="button" class="syt-go" data-act="answer">${tr('Send answer', '답 보내기')}</button><button type="button" class="syt-word" data-act="deny">${tr('Skip', '건너뛰기')}</button></span></div>`;
+      return `<div class="syt-ask" data-ask="${esc(item.id)}"><b>${esc(NAMES[item.provider] || 'AI')} · ${esc(item.title || tr('wants to do this', '이걸 하려고 해요'))}</b>${item.detail ? `<p>${esc(short(item.detail, 300))}</p>` : ''}<span class="syt-ask-acts"><button type="button" class="syt-go" data-act="allow">${tr('Allow once', '이번만 허용')}</button><button type="button" class="syt-word" data-act="deny">${tr('Refuse', '거절')}</button></span></div>`;
+    }).join('');
+    const key = html + asks; if (refs.talk.dataset.key === key) return; refs.talk.dataset.key = key;
+    const typed = [...refs.talk.querySelectorAll('.syt-ask input')].map(input => [input.closest('[data-ask]').dataset.ask + '/' + input.dataset.q, input.value]);
+    refs.talk.innerHTML = html + asks;
+    for (const [id, value] of typed) { const [ask, q] = id.split('/'); const input = refs.talk.querySelector(`[data-ask="${CSS.escape(ask)}"] input[data-q="${CSS.escape(q)}"]`); if (input) input.value = value; }
+    if (stick) refs.talk.scrollTop = refs.talk.scrollHeight;
+  }
+  function media(item, cls, extra = '') {
+    if (item.mediaType === 'video') return `<video class="${cls}" src="${esc(item.src)}" ${cls.includes('syt-main') ? 'controls' : 'muted'} playsinline preload="metadata" ${extra}></video>`;
+    if (item.mediaType === 'audio') return `<div class="${cls} syt-audio" ${extra}><b>${esc(item.title || tr('Sound', '소리'))}</b><audio src="${esc(item.src)}" controls preload="metadata"></audio></div>`;
+    return `<img class="${cls}" src="${esc(item.src)}" alt="${esc(item.title)}" ${extra}>`;
+  }
+  function paintStage(list) {
+    const busy = busyAi(), current = choosing ? null : list[at]?.chosen || list.findLast?.(v => v.chosen)?.chosen || null;
+    if (!choosing && at < 0 && current) at = list.findLastIndex(v => v.chosen);
+    let frame = '';
+    if (choosing) { const order = choosing.order || (choosing.order = choosing.items.map((_, i) => i)); pickOrder.set(choosing.key, order);
+      frame = choosing.items.map((item, i) => { const k = (pickOrder.get(choosing.key) || order).indexOf(i), pos = k === 0 ? 'centre' : k === 1 ? 'right' : k === choosing.items.length - 1 ? 'left' : 'out';
+        return `<button type="button" class="syt-shot" data-act="turn" data-i="${i}" data-pos="${pos}">${media(item, 'syt-pic')}</button>`; }).join(''); }
+    else if (current) frame = `<div class="syt-shot" data-pos="centre">${media(current, 'syt-pic syt-main')}</div>`;
+    const key = (choosing ? 'p' + choosing.key + (pickOrder.get(choosing.key) || []).join() : 'c' + (current?.id || '')) + list.length;
+    if (refs.frame.dataset.key !== key) { refs.frame.dataset.key = key; refs.frame.innerHTML = frame + `<div class="syt-sweep"><b><span data-ref="sweepWords"></span><small data-ref="sweepSmall"></small></b></div>`; }
+    refs.stage.toggleAttribute('data-making', Boolean(busy)); refs.stage.toggleAttribute('data-bare', !choosing && !current);
+    const sweep = refs.frame.querySelector('[data-ref=sweepWords]'), small = refs.frame.querySelector('[data-ref=sweepSmall]');
+    if (sweep) { sweep.textContent = busy ? tr(`${NAMES[busy]} is working · ${Math.max(0, Math.round((Date.now() - runStarted) / 1000))}s`, `${NAMES[busy]} 작업 중 · ${Math.max(0, Math.round((Date.now() - runStarted) / 1000))}초`) : ''; small.textContent = busy ? short(lastActivity, 60) : ''; }
+    const glow = (choosing ? choosing.items[(pickOrder.get(choosing.key) || [0])[0]] : current), image = glow?.thumb || (recent[0] ? thumbOf(recent[0].id) : '');
+    root.querySelector('.syt-glow').style.backgroundImage = image ? `url("${image}")` : '';
+    if (choosing) { const order = pickOrder.get(choosing.key), n = choosing.items.length;
+      refs.pickbar.innerHTML = `<span>${tr(`${order[0] + 1} of ${n}`, `${n}개 가운데 ${order[0] + 1}번째`)}</span><button type="button" class="syt-yes" data-act="choose">${tr('This one', '이걸로')}</button><button type="button" class="syt-word" data-act="none">${tr('None of these', '다 아니에요')}</button>`; }
+    else refs.pickbar.innerHTML = '';
+    if (current && !choosing) { const size = current.width && current.height ? `${current.width}×${current.height}` : '';
+      refs.facts.innerHTML = `<span>${[esc(short(current.title, 60)), size, current.assetId ? `<em>${tr('In the library', '라이브러리에 있음')}</em>` : ''].filter(Boolean).join(' · ')}</span><span class="syt-acts"><button type="button" data-act="big">${tr('See it large', '크게 보기')}</button>${current.mediaType === 'image' && current.assetId ? `<button type="button" data-act="to-video">${tr('Make it a video', '영상으로 만들기')}</button>` : ''}</span>`; }
+    else refs.facts.innerHTML = '';
+    const steps = list.filter(v => v.chosen);
+    refs.line.innerHTML = steps.length > 1 || (steps.length === 1 && list.length === 1 && steps[0].items.length > 1) ? steps.map(v => { const i = list.indexOf(v);
+      return `<div class="syt-step"${i === at ? ' data-now' : ''}><button type="button" data-act="goto" data-index="${i}">${v.chosen.thumb ? `<img src="${esc(v.chosen.thumb)}" alt="">` : `<i>${v.chosen.mediaType === 'video' ? tr('Video', '영상') : tr('Sound', '소리')}</i>`}<span>${esc(v.words)}</span>${v.items.length > 1 ? `<span class="syt-rest">${tr(`${v.items.length - 1} not chosen`, `안 고른 ${v.items.length - 1}개`)}</span>` : ''}</button></div>`; }).join('') : '';
+  }
+  const pickOrder = new Map();
+  function paintComposer() {
+    const busy = Boolean(running) || sending;
+    refs.send.textContent = busy ? tr('Stop', '멈춤') : tr('Send', '보내기'); refs.send.toggleAttribute('data-stop', busy); refs.send.type = busy ? 'button' : 'submit'; refs.send.dataset.act = busy ? 'stop' : '';
+    refs.input.placeholder = choosing ? tr('Choose one, or say what to change', '고르거나, 어떻게 바꿀지 말해 주세요') : view() === 'empty' ? tr('Say what you want to make', '만들고 싶은 것을 말해 보세요') : tr('e.g. darker, light only in the middle', '예: 더 어둡게, 조명은 가운데만');
+    refs.says.innerHTML = ready(answering) ? tr(`<b>${NAMES[answering]}</b> answers ▾`, `<b>${NAMES[answering]}</b>가 답해요 ▾`) : tr(`<b>${NAMES[answering]}</b> needs login ▾`, `<b>${NAMES[answering]}</b> 로그인이 필요해요 ▾`);
+    refs.chips.innerHTML = staged.map((item, i) => `<span class="syt-chip">${item.thumb ? `<img src="${esc(item.thumb)}" alt="">` : ''}${esc(short(item.name, 22))}${item.progress != null && item.progress < 1 ? ` · ${Math.round(item.progress * 100)}%` : ''}<button type="button" data-act="unstage" data-i="${i}" aria-label="${tr('Remove', '빼기')}">×</button></span>`).join('');
+  }
+  function paintPast() {
+    refs.past.innerHTML = `<h2>${tr('Earlier talks', '이전 이야기')}</h2><button type="button" class="syt-new" data-act="new">+ ${tr('New talk', '새 이야기')}</button>` +
+      (rooms.length ? rooms.map(item => `<div class="syt-pt"${item.id === roomId ? ' data-now' : ''}><button type="button" data-act="open-room" data-id="${item.id}"><b>${esc(item.title)}</b><small>${day(new Date(item.updatedAt))}${item.running ? ' · ' + tr('answering', '답하는 중') : ''}</small></button><button type="button" class="syt-word" data-act="trash-room" data-id="${item.id}">${tr('Remove', '지우기')}</button></div>`).join('') : `<p class="syt-note">${tr('No earlier talks yet.', '아직 이전 이야기가 없어요.')}</p>`);
+  }
+  function paintLinks() {
+    const s = settings(), p = s.permissions || {};
+    const approval = { ask: tr('it asks every time', '매번 물어봐요'), read: tr('reading is allowed, the rest is asked', '읽기는 그냥 하고 나머지는 물어봐요'), actions: tr('ordinary work is allowed', '보통 작업은 그냥 해요') }[p.appApproval || 'ask'];
+    refs.links.innerHTML = `<header><h2>${tr('Connected AIs', '연결된 AI')}</h2><button type="button" class="syt-word" data-act="close">${tr('Close', '닫기')}</button></header>
+<p class="syt-sub">${tr('The CLIs installed and logged in on this computer are used as they are. Limits count everything on the account, also outside Synavique.', '내 컴퓨터에 설치하고 로그인해 둔 CLI를 그대로 씁니다. 한도는 시나비크 밖에서 쓴 것까지 합친 계정 전체 기준입니다.')}</p>
+<div class="syt-whos">${AIS.map(id => { const info = provider(id), value = left(id), ok = ready(id), catalog = config?.providers?.find(item => item.id === id);
+      const facts = [!info?.installed ? tr('CLI not installed', 'CLI가 설치되지 않음') : ok ? tr('Logged in', '로그인됨') : info.authMode === 'api' ? tr('Logged in with an API key (subscription login needed)', 'API 키로 로그인됨(구독 로그인이 필요해요)') : tr('Not logged in', '로그인 안 됨'), info?.version ? 'CLI ' + info.version : '', info?.plan || ''].filter(Boolean).join(' · ');
+      const chosen = s.models?.[id] || '', model = catalog?.models?.find(item => item.id === chosen) || catalog?.models?.find(item => item.isDefault), effort = s.reasoning?.[id] || '';
+      const models = openModels === id && catalog?.models?.length ? `<div class="syt-models"><span>${catalog.models.map(item => `<button type="button" data-act="model" data-ai="${id}" data-model="${esc(item.id)}"${item.id === (model?.id || '') ? ' data-on' : ''}>${esc(item.name)}</button>`).join('')}</span>${model?.reasoningEfforts?.length ? `<span>${model.reasoningEfforts.map(item => `<button type="button" data-act="effort" data-ai="${id}" data-effort="${esc(item.id)}"${item.id === (effort || model.defaultReasoningEffort) ? ' data-on' : ''}>${esc(item.name)}</button>`).join('')}</span>` : ''}</div>` : '';
+      return `<div class="syt-who"${id === answering ? ' data-on' : ''}${!ok ? ' data-off' : value ? '' : ' data-unknown'} style="--v:${value ? value.percent / 100 : 1}"><button type="button" class="syt-who-name" data-act="answer-with" data-ai="${id}"${ok ? '' : ' disabled'}><h3>${NAMES[id]}</h3></button><span>${esc(usageWords(id, true))}</span>
+<p>${id === answering && ok ? `<em>${tr('Answering now', '지금 답하는 AI')}</em> · ` : ''}${esc(facts)}${ok ? ` · <button type="button" data-act="models" data-ai="${id}">${esc(modelWords(id))} ▾</button>` : info?.installed ? ` · <button type="button" class="syt-login" data-act="login" data-ai="${id}">${login?.provider === id && login.status === 'waiting' ? tr('Waiting for login in the opened window…', '열린 창에서 로그인을 기다리는 중…') : tr('Log in', '로그인하기')}</button>` : ''}</p>${models}</div>`; }).join('')}</div>
+<p class="syt-rules">${tr('Press a name and that AI answers. The lit part of a name is how much is left.', '이름을 누르면 그 AI가 답합니다. 글자가 밝게 찬 만큼이 남은 사용량입니다.')} ${tr('When it uses AWIW features such as Create or the Library,', '만들기·라이브러리 같은 AWIW 기능을 쓸 때는')} <button type="button" data-act="approval">${approval}</button>. ${tr('Web search is', '웹 검색은')} <button type="button" data-act="web">${p.web === false ? tr('off', '꺼짐') : tr('on', '켜짐')}</button>, ${tr('editing project files is', '프로젝트 파일 수정은')} <button type="button" data-act="mode">${p.mode === 'work' ? tr('on', '켜짐') : tr('off', '꺼짐')}</button>.
+<small>${tr('Deleting, installing and uploading outside are always asked separately.', '삭제·설치·외부 업로드는 어떤 설정에서도 따로 확인합니다.')}</small></p>`;
+    requestAnimationFrame(() => refs.links.toggleAttribute('data-filled', true));
+  }
+
+  /* ---- data ---- */
+  async function loadRooms() { try { rooms = (await request('/rooms')).rooms || []; } catch (error) { fail(error); } }
+  async function loadSide(own) {
+    const [h, u, c, g] = await Promise.all([request('/health').catch(() => null), request('/usage').catch(() => null), request('/config').catch(() => null), fetch('/api/gallery/images?limit=3&mediaType=image&sort=recent', { credentials: 'same-origin' }).then(r => r.json()).catch(() => null)]);
+    if (own !== alive) return;
+    if (h) health = h.providers || []; if (u) usage = u.providers || []; if (c) config = c; if (g) recent = (g.items || []).filter(item => item.availability !== 'missing').slice(0, 3);
+    if (!ready(answering)) { const other = AIS.find(ready); if (other) answering = other; }
+    paint();
+  }
+  async function refreshUsage(own) { try { const data = await request('/usage' + (roomId ? '?roomId=' + roomId : '')); if (own === alive) { usage = data.providers || []; paintHub(); if (sheet === 'links') paintLinks(); } } catch { /* shown as unknown */ } }
+  async function refreshRoom(own = alive) {
+    if (!roomId) return;
+    try { const data = await request(`/rooms/${roomId}?view=timeline&limit=100`); if (own !== alive || data.room?.id !== roomId) return;
+      room = data.room; messages = data.messages || []; setRunning(data.running);
+      for (const id of [...live.keys()]) if (messages.find(item => item.id === id)?.status !== 'streaming') live.delete(id);
+      paint();
+    } catch (error) { if (own === alive) fail(error); }
+  }
+  function setRunning(value) { const was = Boolean(running); running = value || false; if (running && !was) { runStarted = Date.now(); lastActivity = ''; } if (!running) lastActivity = ''; clearInterval(tick); if (running) tick = setInterval(() => paintStage(versions()), 1000); }
+  function listen() {
+    events?.close(); events = null; clearInterval(poll); poll = null; if (!roomId || typeof EventSource !== 'function') { if (roomId) poll = setInterval(() => refreshRoom(), 4000); return; }
+    const own = alive, id = roomId, source = events = new EventSource(`${API}/rooms/${id}/events`), on = (name, handler) => source.addEventListener(name, event => { if (own !== alive || id !== roomId) return; let data = {}; try { data = JSON.parse(event.data || '{}'); } catch { return; } handler(data); });
+    on('changed', () => refreshRoom(own));
+    on('delta', data => {
+      if (!data.messageId) return; let message = messages.find(item => item.id === data.messageId);
+      if (!message) { message = { id: data.messageId, role: 'assistant', provider: data.provider, content: '', status: 'streaming', mediaPreviews: [] }; messages.push(message); }
+      if (typeof data.content === 'string') { live.set(message.id, data.content); message.content = data.content; }
+      else { const now = live.get(message.id) ?? message.content ?? ''; if ((data.offset ?? now.length) > now.length) { refreshRoom(own); return; } live.set(message.id, now.slice(0, data.offset ?? now.length) + (data.text || '')); }
+      if (data.status) message.status = data.status; if (data.execution) message.execution = data.execution; if (data.mediaPreviews) message.mediaPreviews = data.mediaPreviews;
+      if (data.status && data.status !== 'streaming') { message.content = live.get(message.id) ?? message.content; live.delete(message.id); paint(); } else paintTalk();
+    });
+    on('running', data => { setRunning(data); paintHub(); paintTalk(); paintStage(versions()); paintComposer(); });
+    on('activity', data => { const label = data.activity?.label || data.activity?.detail || ''; if (label) { lastActivity = label; paintStage(versions()); } });
+    on('media-preview', data => { const message = messages.find(item => item.id === data.messageId); if (message) { message.mediaPreviews = data.mediaPreviews || []; at = -1; paint(); } else refreshRoom(own); });
+    on('done', async () => { setRunning(false); sending = false; at = -1; await refreshRoom(own); loadRooms().then(() => own === alive && paintHub()); refreshUsage(own); });
+    on('deleted', () => { leave(); paint(); });
+    source.onerror = () => { if (own !== alive || id !== roomId) return; if (!poll) poll = setInterval(() => refreshRoom(own), 4000); };
+    source.onopen = () => { clearInterval(poll); poll = null; };
+  }
+  function leave() { events?.close(); events = null; clearInterval(poll); poll = null; roomId = ''; room = null; messages = []; setRunning(false); live.clear(); seed = null; staged = []; at = -1; big = false; draftSettings = {}; save(); }
+  async function openRoom(id) { leave(); roomId = id; save(); sheet = ''; paint(); await refreshRoom(); listen(); refs.input?.focus(); }
+
+  /* ---- doing ---- */
+  async function ensureRoom(title) {
+    if (roomId) return;
+    const data = await request('/rooms', { method: 'POST', body: { title: short(title, 60) || undefined, ...(Object.keys(draftSettings).length ? { settings: draftSettings } : {}) } });
+    room = data.room; roomId = room.id; draftSettings = {}; save(); listen(); loadRooms();
+  }
+  async function uploadFile(item) {
+    const file = item.file, size = attachmentLimits.uploadChunkBytes;
+    const start = await request(`/rooms/${roomId}/attachments`, { method: 'POST', body: { name: file.name, mime: file.type || '', size: file.size, chunkBytes: size } });
+    const total = Math.max(1, Math.ceil(file.size / size));
+    for (let index = 0; index < total; index++) { const bytes = await readAttachmentChunk(file, index, size); await request(`/rooms/${roomId}/attachments/${start.upload.id}/chunks`, { method: 'POST', body: { index, dataBase64: attachmentChunkBase64(bytes, 0, btoa, size) } }); item.progress = (index + 1) / total; paintComposer(); }
+    return (await request(`/rooms/${roomId}/attachments/${start.upload.id}/complete`, { method: 'POST', body: {} })).attachment.id;
+  }
+  async function send(text) {
+    const content = String(text ?? refs.input.value).trim(); if (sending || running) return;
+    if (!content && !staged.length) return;
+    if (!ready(answering)) { sheet = 'links'; paint(); toast(tr(`${NAMES[answering]} is not logged in. Choose another AI or log in.`, `${NAMES[answering]}가 로그인되어 있지 않아요. 다른 AI를 고르거나 로그인해 주세요.`), 'error'); return; }
+    sending = true; const own = alive, items = staged.slice(); paintComposer();
+    try {
+      await ensureRoom(content || items[0]?.name || '');
+      const assetIds = items.filter(item => item.assetId).map(item => item.assetId), ids = [];
+      if (assetIds.length) ids.push(...((await request(`/rooms/${roomId}/attachments/assets`, { method: 'POST', body: { assetIds } })).attachments || []).map(item => item.id));
+      for (const item of items.filter(item => item.file)) ids.push(await uploadFile(item));
+      if (own !== alive) return;
+      const body = /^@(codex|claude|grok|gemini|both|둘다)\s/i.test(content) ? ' ' + content : content;
+      await request(`/rooms/${roomId}/messages`, { method: 'POST', body: { content: body, target: answering, automaticLimit: 0, ...(ids.length ? { attachmentIds: ids } : {}) } });
+      refs.input.value = ''; grow(); staged = []; for (const v of versions()) if (!v.chosen && v.messageId) picks[v.messageId] = v.items[(pickOrder.get(v.key) || [0])[0]].id; save(); at = -1; runStarted = Date.now();
+      await refreshRoom(own);
+    } catch (error) { fail(error); }
+    finally { sending = false; if (own === alive) paint(); }
+  }
+  async function stop() { if (!roomId) return; try { await request(`/rooms/${roomId}/stop`, { method: 'POST', body: {} }); } catch (error) { fail(error); } }
+  async function saveSettings(patch, alsoDefaults) {
+    try {
+      if (alsoDefaults) config = { ...config, defaults: (await request('/defaults', { method: 'PUT', body: alsoDefaults })).defaults };
+      if (roomId) { if (running) throw new Error(tr('Change this after the answer is finished.', '답변이 끝난 뒤에 바꿔 주세요.')); room = (await request(`/rooms/${roomId}`, { method: 'PUT', body: { settings: patch } })).room; }
+      else draftSettings = { ...draftSettings, ...patch, ...(patch.permissions ? { permissions: { ...(draftSettings.permissions || {}), ...patch.permissions } } : {}) };
+    } catch (error) { fail(error); }
+    paint();
+  }
+  async function startLogin(id) {
+    try { login = await request(`/providers/${id}/login`, { method: 'POST', body: {} }); paintLinks(); clearInterval(loginTimer); const own = alive;
+      loginTimer = setInterval(async () => { try { const data = await request(`/providers/${id}/login`); if (own !== alive) return clearInterval(loginTimer); login = data.status === 'idle' ? null : data;
+        if (!login || login.status !== 'waiting') { clearInterval(loginTimer); login = null; const h = await request('/health?refresh=1'); if (own !== alive) return; health = h.providers || []; refreshUsage(own); paint(); } } catch { clearInterval(loginTimer); login = null; } }, 1500);
+    } catch (error) { fail(error); }
+  }
+  async function interact(node, decision) {
+    const box = node.closest('[data-ask]'), id = box?.dataset.ask, item = running?.interactions?.find(entry => entry.id === id); if (!item) return;
+    const body = { runId: item.runId, decision };
+    if (decision === 'answer') { body.answers = {}; for (const input of box.querySelectorAll('input[data-q]')) { if (!input.value.trim()) { input.focus(); return; } body.answers[input.dataset.q] = input.value.trim(); } }
+    try { await request(`/rooms/${roomId}/interactions/${id}`, { method: 'POST', body }); running = { ...running, interactions: running.interactions.filter(entry => entry.id !== id) }; paintTalk(); } catch (error) { fail(error); }
+  }
+  function stage(item) { if (staged.length >= attachmentLimits.count) { toast(tr(`Up to ${attachmentLimits.count} files.`, `파일은 ${attachmentLimits.count}개까지예요.`), 'error'); return false; } staged.push(item); paintComposer(); return true; }
+  function pickUp(id) { const item = recent.find(entry => entry.id === id); if (!item) return; leave(); seed = { ...assetItem(id, item.name || item.file, item.mediaType), width: item.width || 0, height: item.height || 0 }; staged = [{ assetId: id, name: item.name || item.file, thumb: thumbOf(id) }]; at = 0; paint(); refs.input.focus(); }
+  function grow() { const input = refs.input; input.style.height = 'auto'; input.style.height = Math.min(input.scrollHeight, 168) + 'px'; refs.composer.toggleAttribute('data-tall', input.scrollHeight > 44); }
+
+  function click(event) {
+    const node = event.target.closest('[data-act]'); if (!node || !root.contains(node)) return; const act = node.dataset.act;
+    if (act === 'close') { sheet = ''; openModels = ''; refs.links.removeAttribute('data-filled'); paint(); }
+    else if (act === 'links' || act === 'past') { sheet = act; if (act === 'past') loadRooms().then(() => sheet === 'past' && paintPast()); else { refs.links.removeAttribute('data-filled'); refreshUsage(alive); } paint(); }
+    else if (act === 'new') { leave(); sheet = ''; paint(); refs.input.focus(); }
+    else if (act === 'open-room') openRoom(node.dataset.id);
+    else if (act === 'trash-room') trash(node.dataset.id);
+    else if (act === 'pick-up') pickUp(node.dataset.id);
+    else if (act === 'stop') stop();
+    else if (act === 'assets') picker?.openAssets();
+    else if (act === 'file') refs.file.click();
+    else if (act === 'unstage') { const [gone] = staged.splice(Number(node.dataset.i), 1); if (gone?.assetId && seed?.assetId === gone.assetId && !roomId) seed = null; paint(); }
+    else if (act === 'goto') { at = Number(node.dataset.index); big = false; paint(); refs.talk.querySelector('.syt-lit')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+    else if (act === 'turn') { const order = pickOrder.get(choosing?.key), i = Number(node.dataset.i), k = order?.indexOf(i); if (k > 0) { pickOrder.set(choosing.key, [...order.slice(k), ...order.slice(0, k)]); paint(); } }
+    else if (act === 'choose' && choosing) { picks[choosing.messageId] = choosing.items[pickOrder.get(choosing.key)[0]].id; save(); at = -1; paint(); refs.input.focus(); }
+    else if (act === 'none') { refs.input.placeholder = tr('Say what is wrong with them', '어떤 점이 아닌지 말해 주세요'); refs.input.focus(); }
+    else if (act === 'big') { big = !big; paint(); }
+    else if (act === 'to-video') { const current = versions()[at]?.chosen; if (current?.assetId && !staged.some(item => item.assetId === current.assetId)) stage({ assetId: current.assetId, name: current.title, thumb: current.thumb }); if (!refs.input.value.trim()) refs.input.value = tr('Make this picture into a video.', '이 그림을 영상으로 만들어 줘.'); grow(); refs.input.focus(); }
+    else if (act === 'answer-with') { answering = node.dataset.ai; save(); paint(); }
+    else if (act === 'models') { openModels = openModels === node.dataset.ai ? '' : node.dataset.ai; paintLinks(); }
+    else if (act === 'model') saveSettings({ models: { [node.dataset.ai]: node.dataset.model }, reasoning: { [node.dataset.ai]: '' } }, { models: { [node.dataset.ai]: node.dataset.model }, reasoning: { [node.dataset.ai]: '' } });
+    else if (act === 'effort') saveSettings({ reasoning: { [node.dataset.ai]: node.dataset.effort } }, { reasoning: { [node.dataset.ai]: node.dataset.effort } });
+    else if (act === 'approval') { const next = { ask: 'read', read: 'actions', actions: 'ask' }[settings().permissions?.appApproval || 'ask']; saveSettings({ permissions: { appApproval: next } }, { permissions: { appApproval: next } }); }
+    else if (act === 'web') saveSettings({ permissions: { web: settings().permissions?.web === false } });
+    else if (act === 'mode') saveSettings({ permissions: { mode: settings().permissions?.mode === 'work' ? 'read' : 'work' } });
+    else if (act === 'login') startLogin(node.dataset.ai);
+    else if (act === 'allow' || act === 'deny' || act === 'answer') interact(node, act);
+    else if (act === 'option') { const input = node.closest('label')?.querySelector('input'); if (input) input.value = node.dataset.value; }
+  }
+  async function trash(id) {
+    const item = rooms.find(entry => entry.id === id); if (!item) return;
+    try { await request(`/rooms/${id}`, { method: 'DELETE', body: {} }); if (id === roomId) leave(); await loadRooms(); paint(); toast(tr(`"${short(item.title, 30)}" moved to the trash.`, `"${short(item.title, 30)}"을(를) 휴지통으로 옮겼어요.`)); } catch (error) { fail(error); }
+  }
+  function files(list) {
+    for (const file of list) { const checked = inspectAttachmentFile(file); if (checked?.error) { toast(file.name + ' · ' + ({ size: tr('too large to attach.', '너무 커서 붙일 수 없어요.'), type: tr('this kind of file cannot be attached.', '붙일 수 없는 종류의 파일이에요.') }[checked.error] || tr('this file name cannot be used.', '쓸 수 없는 파일 이름이에요.')), 'error'); continue; } stage({ file, name: file.name, thumb: file.type.startsWith('image/') ? URL.createObjectURL(file) : '', progress: 0 }); }
+    refs.file.value = '';
+  }
+
+  function mount(host) {
+    unmount(); if (!host) return; const own = ++alive, memory = saved();
+    answering = AIS.includes(memory.answering) ? memory.answering : 'claude'; picks = memory.picks && typeof memory.picks === 'object' ? memory.picks : {};
+    root = host.ownerDocument.createElement('div'); root.className = 'syt'; root.dataset.view = 'empty'; host.replaceChildren(root); shell();
+    root.addEventListener('click', click);
+    refs.composer.addEventListener('submit', event => { event.preventDefault(); send(); });
+    refs.input.addEventListener('input', grow);
+    refs.input.addEventListener('keydown', event => { if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) { event.preventDefault(); send(); } });
+    refs.file.addEventListener('change', () => files([...refs.file.files]));
+    root.addEventListener('keydown', event => { if (event.key === 'Escape' && (sheet || big)) { sheet = ''; big = false; paint(); } });
+    pickerHost = host.ownerDocument.createElement('div'); pickerHost.hidden = true; root.after(pickerHost);
+    picker = createImageEditSourcePicker({ icon, escapeHtml, assetsOnly: true, dialogContainer: () => root,
+      getMessage: key => ({ useThis: tr('Bring into the talk', '이야기에 가져오기'), assetsDescription: tr('The picture is attached to your next words.', '고른 그림이 다음 말에 함께 붙습니다.') })[key],
+      onChoose: value => { if (value?.assetId) stage({ assetId: value.assetId, name: value.name || value.file || tr('Picture', '그림'), thumb: thumbOf(value.assetId) }); } });
+    picker.mount(pickerHost);
+    onLanguage = () => { const text = refs.input?.value || ''; const keep = { roomId }; mount(host); if (refs.input) { refs.input.value = text; } if (keep.roomId && !roomId) openRoom(keep.roomId); };
+    globalThis.addEventListener?.('awiw:languagechange', onLanguage, { once: true });
+    paint(); loadSide(own); loadRooms().then(() => { if (own !== alive) return; const last = rooms.find(item => item.id === memory.roomId && item.running); if (last) openRoom(last.id); else paintHub(); });
+    usageTimer = setInterval(() => refreshUsage(own), 60000);
+  }
+  let onLanguage = null;
+  function unmount() {
+    alive++; events?.close(); events = null; clearInterval(poll); clearInterval(usageTimer); clearInterval(tick); clearInterval(loginTimer); poll = usageTimer = tick = loginTimer = null;
+    if (onLanguage) globalThis.removeEventListener?.('awiw:languagechange', onLanguage); onLanguage = null;
+    picker?.unmount(); picker = null; pickerHost?.remove(); pickerHost = null;
+    root?.remove(); root = null; roomId = ''; room = null; messages = []; running = false; live.clear(); seed = null; staged = []; sheet = ''; sending = false; big = false; at = -1;
+  }
+  return { mount, unmount };
+}
