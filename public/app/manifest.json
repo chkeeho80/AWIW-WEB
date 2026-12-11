@@ -1,7 +1,7 @@
 {
   "version": 1,
   "esbuildVersion": "0.28.2",
-  "sourceIndexSha256": "6ec0615196f0b27c23b73ab7b1518c7e8a5429409860e8aa8dabe9406224a40c",
+  "sourceIndexSha256": "94c71b3517ec040a21d8e9eda7cfef779213a122d04a14f7d88261b2b335737f",
   "sources": [
     {
       "path": "package-lock.json",
@@ -1732,10 +1732,6 @@
       "sha256": "4da653ceef6fbc714e719c0ee5dcb21b8bf0996939c88aa64e2c1fc5c7abdc2f"
     },
     {
-      "path": "src/synavique-v2.css",
-      "sha256": "8a691ea43249283224a02a0e76000807f756048116cec0c1b30142702d5ff3da"
-    },
-    {
       "path": "src/system-tools-v2.css",
       "sha256": "582bba1123a64dbbbc64a13bfd8f19207ba1e3cdf206d84eab12294050d9bb7e"
     },
@@ -2480,16 +2476,11 @@
     },
     {
       "path": "public/app/styles-15.css",
-      "size": 55459,
-      "sha256": "dc6a9c8b36f4de03e740548d8a51dd2d34329c106943b7e5e0f5af53d57b58a4"
-    },
-    {
-      "path": "public/app/styles-16.css",
       "size": 366,
       "sha256": "e209f8af20eefab58da4239800fd225804b2132a26cd61106966ef22541959f0"
     },
     {
-      "path": "public/app/styles-17.css",
+      "path": "public/app/styles-16.css",
       "size": 707,
       "sha256": "430c10ddda094c49a2ffaec7f6ff7a8116e2e6c49c6a6f95a72153d67838413d"
     }
@@ -2628,17 +2619,11 @@
     {
       "file": "/public/app/styles-15.css",
       "sources": [
-        "/src/synavique-v2.css"
-      ]
-    },
-    {
-      "file": "/public/app/styles-16.css",
-      "sources": [
         "/src/system-v2.css"
       ]
     },
     {
-      "file": "/public/app/styles-17.css",
+      "file": "/public/app/styles-16.css",
       "sources": [
         "/src/system-tools-v2.css"
       ]
