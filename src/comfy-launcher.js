@@ -199,9 +199,19 @@ export function createComfyLauncher({ api, esc: escapeHtml, icon = () => '', toa
         <details class="cl-path-advanced" data-cl-details="yaml" ${state.yamlOpen?'open':''}><summary>${esc(tr('advancedModelYaml'))}</summary><label class="cl-field"><span>${esc(tr('extraModelPathsConfigs'))}</span><textarea rows="3" data-cl-field="extraModelPathsConfigs" spellcheck="false">${esc(state.draft.extraModelPathsConfigs.join('\n'))}</textarea><small>${esc(tr('yamlHelp'))}</small></label></details>
       </section>`;
   }
+  // The server sends launch notes as fixed English sentences (the AI tools read them as they are); the screen shows them in the chosen language.
+  function warningText(warning){
+    const text=String(warning||'');
+    if(text.startsWith('The option catalog is unavailable.'))return tr('warnNoCatalog');
+    if(text.startsWith('The installed command-line option is supported;'))return tr('warnOptionalPackages');
+    if(text.startsWith('Only literal launch arguments were imported.'))return tr('warnImportedLiteral');
+    const kept=/^The registered local address is retained; script (--[a-z-]+) was not imported\.$/.exec(text);
+    if(kept)return tr('warnAddressKept',{flag:kept[1]});
+    return text;
+  }
   function previewView() {
     if(!state.preview)return '';
-    return `<section class="cl-review" aria-label="${esc(tr('review'))}"><h3>${esc(tr('review'))}</h3><pre>${esc(quote(state.preview.command))}</pre>${(state.preview.warnings||[]).map(warning=>`<p>${esc(warning)}</p>`).join('')}<div class="cl-actions">${button(tr('close'),'cancel-preview')}</div></section>`;
+    return `<section class="cl-review" aria-label="${esc(tr('review'))}"><h3>${esc(tr('review'))}</h3><pre>${esc(quote(state.preview.command))}</pre>${(state.preview.warnings||[]).map(warning=>`<p>${esc(warningText(warning))}</p>`).join('')}<div class="cl-actions">${button(tr('close'),'cancel-preview')}</div></section>`;
   }
   function settingsView(){
     if(!state.settingsPanel||!state.loaded)return '';
