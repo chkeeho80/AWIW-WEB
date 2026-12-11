@@ -619,3 +619,9 @@
 :root[data-ui=studio][data-ui][data-studio-page=comfy-updates] #main .cm-manager .upx .upx-stage{--pt:clamp(96px,13cqh,150px)}
 @container (min-height:1300px){:root[data-ui=studio][data-ui][data-studio-page=comfy-updates] #main .cm-manager .upx .upx-stage{--pt:calc(50cqh - 333px)}}
 :root[data-ui=studio][data-ui][data-studio-page=comfy-updates] #main .cm-manager .upx .upx-colb{max-height:calc(100cqh - var(--pt) - 130px)}
+/* the way to the full record sits beside the last operation, not in the top bar */
+:root[data-ui=studio][data-ui][data-studio-page=comfy-updates] #main .cm-manager .upx .cm-history-heading{display:flex;align-items:baseline;gap:16px}
+:root[data-ui=studio][data-ui][data-studio-page=comfy-updates] #main .cm-manager .upx .cm-history-heading h3{margin-bottom:18px}
+:root[data-ui=studio][data-ui][data-studio-page=comfy-updates] #main .cm-manager .upx .cm-history-heading .cm-activity-link{all:unset;margin-left:auto;font-size:12.5px;color:var(--faint);cursor:pointer;white-space:nowrap;transition:color .2s}
+:root[data-ui=studio][data-ui][data-studio-page=comfy-updates] #main .cm-manager .upx .cm-history-heading .cm-activity-link::after{content:" →"}
+:root[data-ui=studio][data-ui][data-studio-page=comfy-updates] #main .cm-manager .upx .cm-history-heading .cm-activity-link:hover,:root[data-ui=studio][data-ui][data-studio-page=comfy-updates] #main .cm-manager .upx .cm-history-heading .cm-activity-link:focus-visible{color:#fff}
