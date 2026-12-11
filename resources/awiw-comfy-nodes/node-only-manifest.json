@@ -272,8 +272,8 @@
     },
     {
       "path": "features/ModelStudio/__init__.py",
-      "bytes": 61815,
-      "sha256": "9594ede1bcd6889b50d02d268689e923fb7bd7105ed7accb09c5ea732b42b4ef"
+      "bytes": 61666,
+      "sha256": "1be627ef9959140cfc41cc19e5423cc1fe7d9643fc78eccc234d70917309486e"
     },
     {
       "path": "features/MultilineText/__init__.py",

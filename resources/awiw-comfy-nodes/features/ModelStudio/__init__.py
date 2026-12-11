@@ -172,7 +172,6 @@ BUILTIN_PROFILE_SPECS: tuple[dict[str, Any], ...] = (
         }
         for identity, label, filenames in (
             ("moss-image-sft", "MOSS-Image SFT", ("moss_image_sft_bf16.safetensors", "moss_image_sft_int8_convrot.safetensors")),
-            ("kromoss", "Kromoss", ("kromoss_bf16.safetensors", "kromoss_int8_convrot.safetensors")),
         )
     ),
     {
@@ -1417,7 +1416,7 @@ def _family_hint(settings: dict[str, Any], preset_id: str, preset_name: str) -> 
     )
     probe = f"{source} {settings['clip_type']} {preset_name}".casefold()
     if "moss_image" in probe or "moss-image" in probe or "kromoss" in probe:
-        return "MOSS-Image", preset_id or ("builtin:kromoss" if "kromoss" in probe else "builtin:moss-image-sft")
+        return "MOSS-Image", preset_id or "builtin:moss-image-sft"
     if "ideogram4" in probe or "ideogram 4" in probe:
         return "Ideogram 4", preset_id or "builtin:ideogram4"
     if "anima-base" in probe or "anima base" in probe:
