@@ -632,6 +632,15 @@
 @media (max-width:1400px){:root[data-ui=studio][data-ui][data-studio-page=comfy-updates] #main .cm-manager .upx .upx-reading{font-size:22px}}
 /* with no buttons left in the top bar, what the check found sits at its right end */
 :root[data-ui=studio][data-ui][data-studio-page=comfy-updates] #main .cm-manager .upx .upx-top>.upx-found{margin-left:auto;text-align:right}
+/* a single node switched, moved or restored: plain words first, no unrelated lists */
+:root[data-ui=studio][data-ui][data-ui]:is([data-studio-page=comfy-nodes],[data-studio-page=comfy-updates]) #main .cm-manager dialog.cm-review[data-plain=true] :is(.cm-recoverable,.cm-ready,.cm-previous-operations){display:none}
+:root[data-ui=studio][data-ui][data-ui]:is([data-studio-page=comfy-nodes],[data-studio-page=comfy-updates]) #main .cm-manager dialog.cm-review[data-plain=true]{width:min(640px,calc(100vw - var(--sidebar-width,232px) - 64px))}
+:root[data-ui=studio][data-ui][data-ui]:is([data-studio-page=comfy-nodes],[data-studio-page=comfy-updates]) #main .cm-manager dialog.cm-review[data-plain=true] .cm-review-body h3{margin:10px 0 12px;font-size:34px;font-weight:720;letter-spacing:-.03em;line-height:1.15;overflow-wrap:anywhere}
+:root[data-ui=studio][data-ui][data-ui]:is([data-studio-page=comfy-nodes],[data-studio-page=comfy-updates]) #main .cm-manager dialog.cm-review .cm-review-what{margin:0 0 18px;font-size:16px;line-height:1.6;color:#dedcd5}
+:root[data-ui=studio][data-ui][data-ui]:is([data-studio-page=comfy-nodes],[data-studio-page=comfy-updates]) #main .cm-manager dialog.cm-review[data-plain=true] .cm-review-body .small{font:12.5px/1.6 ui-monospace,"Cascadia Mono",Consolas,monospace;color:#6f6e68}
+:root[data-ui=studio][data-ui][data-ui]:is([data-studio-page=comfy-nodes],[data-studio-page=comfy-updates]) #main .cm-manager dialog.cm-review[data-plain=true] .cm-review-body ul:not(:empty){margin:14px 0}
+:root[data-ui=studio][data-ui][data-ui]:is([data-studio-page=comfy-nodes],[data-studio-page=comfy-updates]) #main .cm-manager dialog.cm-review[data-plain=true] .cm-review-target-path{display:none}
+:root[data-ui=studio][data-ui][data-ui]:is([data-studio-page=comfy-nodes],[data-studio-page=comfy-updates]) #main .cm-manager dialog.cm-review[data-plain=true]>.cm-detail-heading h2{visibility:hidden}
 
 /* ComfyUI > Custom Nodes: the names are the screen. A node that is on carries light in the line before its name. */
 :root[data-ui=studio][data-ui][data-ui][data-ui][data-ui][data-studio-page=comfy-nodes] #app-header{display:none}
