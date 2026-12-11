@@ -5,7 +5,7 @@ import { plainRecoveryPath } from './comfy-recovery-storage.mjs';
 import { readStartupState } from './saved-work-startup.mjs';
 
 const musicVideoFile = /^[a-f0-9-]{36}\.json$/;
-const names = new Set(['director', 'film', 'radioAi', 'musicVideo', 'voice', 'musicAi', 'videoIdeas', 'imageRemix', 'synavique', 'composerWorks', 'characterStudio', 'editVideo', 'directorCanvas', 'blenderHouses']);
+const names = new Set(['director', 'film', 'radioAi', 'musicVideo', 'voice', 'musicAi', 'videoIdeas', 'imageRemix', 'synavique', 'composerWorks', 'characterStudio', 'editVideo', 'directorCanvas']);
 const unavailable = workspace => Object.assign(new Error('Saved workspace state could not be checked. Retry preparing this workspace; its original files were preserved.'),
   { statusCode: 503, code: 'workspace_recovery_unavailable', workspace });
 const samePath = (left, right) => process.platform === 'win32' ? left.toLowerCase() === right.toLowerCase() : left === right;
@@ -52,8 +52,6 @@ function directorPending(db, hasTable, hasColumn) {
 
 export async function workspaceNeedsRecovery(name, { dataDir } = {}) {
   if (!names.has(name)) throw Object.assign(new Error('This workspace is not supported.'), { statusCode: 400, code: 'workspace_unknown' });
-  // A Blender house is reopened on demand; its unfinished native render can be resumed from the project.
-  if (name === 'blenderHouses') return false;
   // The Director canvas keeps nothing unfinished across a restart: what was being made is marked as not made when it loads.
   if (name === 'composerWorks' || name === 'characterStudio' || name === 'directorCanvas') return false;
   try {

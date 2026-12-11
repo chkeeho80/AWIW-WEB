@@ -15,7 +15,6 @@ import { createAppCanvasTools } from './app-canvas-tools.mjs';
 import { createAppYouTubeTools } from './app-youtube-tools.mjs';
 import {createAppVideoEditTools} from './app-video-edit-tools.mjs';
 import {createAppImageTransformTools} from './app-image-transform-tools.mjs';
-import {createAppBlenderTools} from './app-blender-tools.mjs';
 import {createAppMotionTools} from './app-motion-tools.mjs';
 import {createAppVoiceCharacterTools} from './app-voice-character-tools.mjs';
 
@@ -23,7 +22,7 @@ export function createAppTools(http) {
   return [
     ...createAppManagementTools(http), ...createAppAssetTools(http), ...createAppCivitaiTools(http),
     ...createAppVideoTools(http), ...createAppVideoEditTools(http), ...createAppMotionTools(http), ...createAppVoiceCharacterTools(http), ...createAppImageTransformTools(http), ...createAppNativeComposerTools(http),
-    ...createAppAuthoringTools(http), ...createAppDirectorTools(http), ...createAppCharacterTools(http), ...createAppInfluencerTools(http), ...createAppMusicVideoTools(http), ...createAppFilmTools(http), ...createAppCanvasTools(http), ...createAppBlenderTools(http), ...createAppYouTubeTools(http), ...createAppManagementExtraTools(http),
+    ...createAppAuthoringTools(http), ...createAppDirectorTools(http), ...createAppCharacterTools(http), ...createAppInfluencerTools(http), ...createAppMusicVideoTools(http), ...createAppFilmTools(http), ...createAppCanvasTools(http), ...createAppYouTubeTools(http), ...createAppManagementExtraTools(http),
     createHttpTool(http, { name: 'operations_list', title: 'Read requested application operations',
       description: 'Read recent MCP operations awaiting local approval or their execution receipts. Chat-confirmed connections execute through their host tool-permission policy without another AWIW click. This read tool cannot approve, deny or execute a request.',
       inputSchema: z.strictObject({ status: z.enum(['pending', 'all']).default('pending') }),

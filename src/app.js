@@ -57,7 +57,7 @@ const notifications = createNotifications({host:$('#toast'),getBottomOffset:()=>
 const toast = notifications.show;
 const state = {category:'assets',leaf:'models',navOpen:false,lastLeaves:{}};
 const componentPreferences = createComponentPreferences({onChange:componentsPreferenceChanged});
-// Hidden leaves keep their routes for saved links but leave the sidebar (Set studio now holds Sets, Location tours and Blender).
+// Hidden leaves keep their routes for saved links but leave the sidebar.
 const visibleLeaves = category => category.id === 'assets' ? libraryNavigationLeaves(assetLeavesWithComponents(category.leaves, componentPreferences.get().visible)) : category.leaves.filter(leaf => !leaf[3]?.hidden);
 let mountedRoute='',mountedUtilityQuery='',homeNavigationHash='';
 // Create and Edit keep the current work while this application window is running.

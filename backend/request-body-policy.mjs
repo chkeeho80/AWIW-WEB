@@ -1,8 +1,6 @@
 // Transport byte limits only. Owner field validation and request admission stay
 // with their existing services. Large media caps come from those owners.
 export function requestJsonBodyLimit(pathname, { audioUploadJsonLimit, postprocessingJsonLimit } = {}) {
-  if (pathname === '/api/blender-houses/performances') return 2 * 1024 * 1024;
-  if (pathname === '/api/blender-houses/native') return 1024 * 1024;
   if (pathname === '/api/youtube/client/import') return 2 * 32 * 1024 + 1024;
   // Exact/specialized routes precede broader families. These were previously
   // selected separately at readJson(), overriding the general route policy.

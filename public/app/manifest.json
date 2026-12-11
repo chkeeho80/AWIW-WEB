@@ -41,7 +41,7 @@
     },
     {
       "path": "src/app.js",
-      "sha256": "f64aa0671723de62d8488aa61f20d89d5821481914230bca38961ea675d6e1e5"
+      "sha256": "9b8c4c605452f6c97af92d1fdc371e67674b08620231bc1e92ce8408d4a56681"
     },
     {
       "path": "src/asset-activity.js",
@@ -1573,7 +1573,7 @@
     },
     {
       "path": "src/vendor/NOTICE",
-      "sha256": "4bfe6bf3afa8a71e794fa018678fa1bb4f6ed834573009d11ad3c77ff4d1500f"
+      "sha256": "b218d46cde7621cc57a78afe415a1e3f16d4936966afdb03ab484824d08ac551"
     },
     {
       "path": "src/vendor/markdown-it.js",
@@ -2002,8 +2002,8 @@
     },
     {
       "path": "public/app/chunks/NOTICE",
-      "size": 34403,
-      "sha256": "4bfe6bf3afa8a71e794fa018678fa1bb4f6ed834573009d11ad3c77ff4d1500f"
+      "size": 33014,
+      "sha256": "b218d46cde7621cc57a78afe415a1e3f16d4936966afdb03ab484824d08ac551"
     },
     {
       "path": "public/app/chunks/synavique-talk-WQJSVVBO.js",
@@ -2022,8 +2022,8 @@
     },
     {
       "path": "public/app/NOTICE",
-      "size": 34403,
-      "sha256": "4bfe6bf3afa8a71e794fa018678fa1bb4f6ed834573009d11ad3c77ff4d1500f"
+      "size": 33014,
+      "sha256": "b218d46cde7621cc57a78afe415a1e3f16d4936966afdb03ab484824d08ac551"
     },
     {
       "path": "public/app/route-preload.js",

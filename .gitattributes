@@ -6,7 +6,6 @@
 *.jpeg binary
 *.webp binary
 *.glb binary
-/resources/blender-sets/west-atelier.blend binary
 *.gif binary
 *.ico binary
 *.woff binary
