@@ -99,8 +99,7 @@ export function runInteractiveCodex({ spec, args, env, cwd, signal, parseLine = 
     || !Array.isArray(directorProfile.toolNames) || !directorProfile.toolNames.length || new Set(directorProfile.toolNames).size !== directorProfile.toolNames.length))
     return Promise.reject(failure('DIRECTOR_MCP_CONFIGURATION', 'Use the current work connection and a temporary native thread.'));
   if (signal?.aborted) return Promise.reject(failure('CANCELLED', 'AI request was cancelled.'));
-  const read = readOnly || settings.permissions?.mode !== 'work';
-  const roots = [cwd, ...(read ? [] : settings.permissions?.allowedDirectories || [])].map(canonical);
+  const roots = [cwd].map(canonical);
   const production = directorProfile?.mode === 'production' || Boolean(appProfile);
   const maxOutput = production ? MAX_DIRECTOR_OUTPUT : MAX_OUTPUT, maxLine = production ? MAX_DIRECTOR_LINE : MAX_LINE;
   return new Promise((resolve, reject) => {
@@ -350,7 +349,7 @@ export function runInteractiveCodex({ spec, args, env, cwd, signal, parseLine = 
     void (async () => {
       await call('initialize', { clientInfo: { name: 'synavique', title: 'SYNAVIQUE', version: '0.2.0' }, capabilities: { experimentalApi: true } });
       send({ jsonrpc: '2.0', method: 'initialized' });
-      const options = { cwd, approvalPolicy, approvalsReviewer: 'user', sandbox: read ? 'read-only' : 'workspace-write', runtimeWorkspaceRoots: roots,
+      const options = { cwd, approvalPolicy, approvalsReviewer: 'user', sandbox: 'read-only', runtimeWorkspaceRoots: roots,
         ...(settings.models?.codex ? { model: settings.models.codex } : {}),
         // This override belongs only to this temporary thread. Native login
         // and persisted MCP settings remain unchanged; no built-ins are removed.
@@ -407,7 +406,7 @@ export function runInteractiveCodex({ spec, args, env, cwd, signal, parseLine = 
       }
       const result = await call('turn/start', { threadId, cwd, input: [{ type: 'text', text: prompt }, ...images.map(image => ({ type: 'localImage', path: typeof image === 'string' ? image : image.path }))],
         approvalPolicy, approvalsReviewer: 'user', runtimeWorkspaceRoots: roots,
-        sandboxPolicy: read ? { type: 'readOnly', networkAccess: false } : { type: 'workspaceWrite', writableRoots: roots, networkAccess: false },
+        sandboxPolicy: { type: 'readOnly', networkAccess: false },
         ...(settings.reasoning?.codex ? { effort: settings.reasoning.codex } : {}) }, true);
       turnId = result?.turn?.id || turnId;
     })().catch(error => stop(error.code ? error : nativeFailure(error)));

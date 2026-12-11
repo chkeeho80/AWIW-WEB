@@ -68,7 +68,7 @@ export function normalizeSettings(value = {}, previous = defaultSettings()) {
     const p = value.permissions;
     if (!p || typeof p !== 'object' || Array.isArray(p)) throw synaviqueError('작업 권한을 확인해 주세요.');
     if ('mode' in p) {
-      if (!['read', 'work'].includes(p.mode)) throw synaviqueError('지원하지 않는 작업 모드입니다.');
+      if (p.mode !== 'read') throw synaviqueError('지원하지 않는 작업 모드입니다.');
       next.permissions.mode = p.mode;
     }
     if ('web' in p) {

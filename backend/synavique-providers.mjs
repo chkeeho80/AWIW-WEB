@@ -7,8 +7,6 @@ import { createHash } from 'node:crypto';
 import { TextDecoder } from 'node:util';
 import { createNativeActivityReporter, sanitizeCommandText } from './synavique-activity.mjs';
 import { createSynaviqueAcpApproval } from './synavique-acp-approval.mjs';
-import { createSynaviqueAcpPermissions } from './synavique-acp-permissions.mjs';
-import { inspectCommandRule } from '../src/synavique-command-policy.js';
 import { runInteractiveClaude } from './synavique-claude-interactive.mjs';
 import { runInteractiveCodex } from './synavique-codex-interactive.mjs';
 import { SYNAVIQUE_APP_SERVER, synaviqueClaudeAppApprovalTools, synaviqueClaudeAppAskTools } from './synavique-app-permissions.mjs';
@@ -223,18 +221,10 @@ export async function inspectProvider(provider, { command, cwd, signal } = {}) {
   return base;
 }
 
-function strings(values, limit = 60) { return Array.isArray(values) ? values.filter(v => typeof v === 'string' && v.trim()).slice(0, limit).map(v => v.trim()) : []; }
 function safeSession(value) {
   if (value == null || value === '') return null;
   if (typeof value !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9_-]{0,159}$/.test(value)) throw error('INVALID_SESSION', 'Invalid AI session identifier.');
   return value;
-}
-function directories(values) {
-  return strings(values, 20).map(value => {
-    if (!path.isAbsolute(value) || /[\0\r\n]/.test(value)) throw error('INVALID_DIRECTORY', 'Additional folders must be absolute paths.');
-    try { if (!fs.statSync(value).isDirectory()) throw new Error(); } catch { throw error('INVALID_DIRECTORY', 'An additional folder is unavailable.'); }
-    return path.resolve(value);
-  });
 }
 
 // The service resolves only its own validated room copies. Accept verified
@@ -275,39 +265,7 @@ function attachmentInput(values, prompt) {
 }
 
 /** Format one absolute folder using Claude's documented file-rule syntax. */
-export function claudeEditRule(directory, { platform = process.platform } = {}) {
-  const windows = platform === 'win32', flavor = windows ? path.win32 : path.posix;
-  const invalid = () => error('INVALID_PERMISSION_PATH', 'Choose a specific local edit folder without permission-pattern or list-separator characters.');
-  if (typeof directory !== 'string' || !flavor.isAbsolute(directory) || /^[\\/]{2}/.test(directory)) throw invalid();
-  const normalized = flavor.normalize(directory);
-  if (normalized === flavor.parse(normalized).root) throw invalid();
-  let folder = windows ? normalized.replace(/\\/g, '/') : normalized;
-  if (windows) {
-    const drive = folder.match(/^([A-Za-z]):\//);
-    if (!drive) throw invalid();
-    // Claude normalizes C:\\Users to /c/Users before matching file rules.
-    folder = `/${drive[1].toLowerCase()}${folder.slice(2)}`;
-  }
-  folder = folder.replace(/\/+$/, '');
-  // These names can change gitignore meaning or the CLI's comma-separated
-  // rule list. Refuse ambiguous paths instead of guessing an escaping scheme.
-  if (/[\u0000-\u001f\u007f*?\[\]!{},\\"'`]/.test(folder) || /\s(?:\/|$)/u.test(folder)) throw invalid();
-  return `Edit(/${folder}/**)`;
-}
 
-function claudeEditGrants(cwd, extraDirs) {
-  const selected = [cwd, ...extraDirs], roots = [];
-  for (const directory of selected) {
-    let real;
-    try { real = fs.realpathSync.native(directory); }
-    catch { throw error('INVALID_DIRECTORY', 'An authorized edit folder could not be resolved.'); }
-    // Only selected roots get an alias and real-path rule. Do not discover or
-    // grant the targets of arbitrary symlinks inside these folders. Preserve
-    // invocation cwd/add-dir so native settings/session lookup does not move.
-    roots.push(path.resolve(directory), real);
-  }
-  return [...new Set(roots.map(directory => claudeEditRule(directory)))];
-}
 
 function cleanUsage(value) {
   if (!value || typeof value !== 'object') return null;
@@ -523,9 +481,7 @@ async function runProviderNow({ provider, settings = {}, sessionId, prompt, atta
   // create or resume a durable Codex desktop thread, even for the first reply.
   const disposable = provider === 'codex' || readOnly || freshSession || Boolean(directorConfig);
   const sess = disposable ? null : safeSession(sessionId);
-  const read = Boolean(directorConfig) || readOnly || settings.permissions?.mode !== 'work';
   const web = !directorConfig && settings.permissions?.web !== false;
-  const extraDirs = directorConfig ? [] : directories(settings.permissions?.allowedDirectories);
   const model = settings.models?.[provider];
   if (model != null && (typeof model !== 'string' || model.length > 160 || /[\r\n\0]/.test(model))) throw error('INVALID_MODEL', 'Invalid model name.');
   const reasoning = settings.reasoning?.[provider];
@@ -540,7 +496,7 @@ async function runProviderNow({ provider, settings = {}, sessionId, prompt, atta
       args = ['-c', 'model_provider="openai"', '-c', 'forced_login_method="chatgpt"',
         '-c', 'approval_policy={granular={sandbox_approval=false,rules=false,mcp_elicitations=true,request_permissions=false,skill_approval=false}}',
         '-c', 'approvals_reviewer="user"',
-        '-c', `sandbox_mode="${read ? 'read-only' : 'workspace-write'}"`,
+        '-c', 'sandbox_mode="read-only"',
         '-c', `web_search="${web ? 'live' : 'disabled'}"`];
       if (reasoning) args.push('-c', `model_reasoning_effort=${JSON.stringify(reasoning)}`);
       args.push('app-server', '--listen', 'stdio://');
@@ -554,21 +510,18 @@ async function runProviderNow({ provider, settings = {}, sessionId, prompt, atta
       return await runInteractiveCodex({spec,args,env:subscriptionEnvironment(),cwd,signal,parseLine:parser.parse,
         onInput:()=>onEvent({type:'input-submitted'}),onInteraction,terminate:terminateProviderProcess,
         timeout,
-        sessionId:sess,prompt:material.text,images,settings,readOnly:read,ephemeral:disposable,directorProfile,directorConfig,appProfile,appConfig});
+        sessionId:sess,prompt:material.text,images,settings,readOnly:true,ephemeral:disposable,directorProfile,directorConfig,appProfile,appConfig});
     }
     if (provider === 'codex') {
       tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'synavique-codex-'));
-      args = ['-c', 'model_provider="openai"', '-c', 'forced_login_method="chatgpt"', '-c', 'approval_policy="never"', '-c', `sandbox_mode="${read ? 'read-only' : 'workspace-write'}"`, '-c', `web_search="${web ? 'live' : 'disabled'}"`];
+      args = ['-c', 'model_provider="openai"', '-c', 'forced_login_method="chatgpt"', '-c', 'approval_policy="never"', '-c', 'sandbox_mode="read-only"', '-c', `web_search="${web ? 'live' : 'disabled'}"`];
       if (readOnly) args.push(...await codexReviewerOverrides(spec, { cwd, signal }));
       if (reasoning) args.push('-c', `model_reasoning_effort=${JSON.stringify(reasoning)}`);
-      // Global placement also works for exec resume. Codex's additional dirs
-      // grant write access, so omit them on read-only review invocations.
-      if (!read) for (const dir of extraDirs) args.push('--add-dir', dir);
       args.push('exec');
       // Every Codex call is temporary; conversation history stays in SYNAVIQUE.
       // The same native login, settings and permission policy remain in use.
       if (disposable) args.push('--ephemeral');
-      if (sess) args.push('resume', sess); else args.push('--sandbox', read ? 'read-only' : 'workspace-write', '-C', cwd);
+      if (sess) args.push('resume', sess); else args.push('--sandbox', 'read-only', '-C', cwd);
       args.push('--json', '--skip-git-repo-check', '--output-last-message', path.join(tempDir, 'last-message.txt'));
       if (model) args.push('--model', model);
       // Repeat the flag: fresh exec is variadic, exec resume accepts one path
@@ -591,38 +544,10 @@ async function runProviderNow({ provider, settings = {}, sessionId, prompt, atta
         grants.push('ToolSearch', 'WaitForMcpServers');
       }
       if (web) { builtins.push('WebSearch', 'WebFetch'); grants.push('WebSearch', 'WebFetch'); }
-      const commands = [];
-      // These rules configure Claude Bash only. Codex continues to use its
-      // native policy, and a reviewer must not inherit or validate write rules.
-      if (!read) {
-        const values = settings.permissions?.commands ?? [];
-        if (!Array.isArray(values) || values.length > 40) throw error('INVALID_COMMAND_RULE', '명령 허용 규칙은 최대 40개까지 설정할 수 있습니다.');
-        for (const command of values) {
-          const inspection = inspectCommandRule(command);
-          if (!inspection.valid) throw error('INVALID_COMMAND_RULE', inspection.message);
-          commands.push(inspection.command);
-        }
-      }
-      if (!read) {
-        builtins.push('Write', 'Edit');
-        // Edit(path) covers the native Edit and Write file tools. Write(path)
-        // is accepted by the CLI but never matches a file permission check.
-        grants.push(...claudeEditGrants(cwd, extraDirs));
-        if (commands.length) { builtins.push('Bash'); grants.push(...commands.map(v => `Bash(${v})`)); }
-      }
-      // Automated cross-review is a separate, fresh invocation. Do not carry
-      // interactive MCP write grants into that reviewer. Ordinary read/work
-      // conversations retain the user's native MCP and plugin configuration.
-      const mcpTools = directorConfig || readOnly ? [] : strings(settings.permissions?.mcpTools, 100);
-      if (mcpTools.some(v => !/^mcp__[A-Za-z0-9_-]+__[A-Za-z0-9_-]+$/.test(v))) throw error('INVALID_MCP_RULE', 'MCP grants must be exact mcp__server__tool names.');
-      // The common room setting controls only this run's AWIW connection. Old
-      // Claude rules for other native MCP servers keep their existing meaning.
-      // Do not carry a legacy broad owner-request grant into this App profile.
-      grants.push(...(appConfig ? mcpTools.filter(name => !name.startsWith(`mcp__${SYNAVIQUE_APP_SERVER}__`)) : mcpTools));
       if (appConfig) grants.push(...synaviqueClaudeAppApprovalTools(settings));
       // The existing tool surface and exact preapproval rules stay unchanged.
       // The control handler denies non-MCP permission escalations.
-      args = ['-p', '--output-format', 'stream-json', '--verbose', '--include-partial-messages', '--permission-mode', appConfig ? 'manual' : read ? 'plan' : interactive ? 'manual' : 'dontAsk', '--permission-prompts', interactive ? 'host' : 'none', '--tools', builtins.join(','), '--allowedTools', grants.join(',')];
+      args = ['-p', '--output-format', 'stream-json', '--verbose', '--include-partial-messages', '--permission-mode', appConfig ? 'manual' : 'plan', '--permission-prompts', interactive ? 'host' : 'none', '--tools', builtins.join(','), '--allowedTools', grants.join(',')];
       if (interactive) args.push('--input-format', 'stream-json', '--permission-prompt-tool', 'stdio');
       if (directorConfig) {
         // Per-run flags only. No native config, login, approval or plugin file
@@ -640,7 +565,6 @@ async function runProviderNow({ provider, settings = {}, sessionId, prompt, atta
         // owner requests keep prompting even if an older native allow was broad.
         args.push('--settings', JSON.stringify({ permissions: { ask: synaviqueClaudeAppAskTools(settings) } }));
       } else if (readOnly) args.push('--strict-mcp-config', '--mcp-config', JSON.stringify({ mcpServers: {} }));
-      if (extraDirs.length) args.push('--add-dir', ...extraDirs);
       if (sess) args.push('--resume', sess);
       if (model) args.push('--model', model);
       if (reasoning) args.push('--effort', reasoning);
@@ -657,7 +581,7 @@ async function runProviderNow({ provider, settings = {}, sessionId, prompt, atta
     }
     onEvent({ type: 'activity', message: `Starting ${NAMES[provider]} with native subscription authentication` });
     const result = interactive && provider === 'claude'
-      ? await runInteractiveClaude({spec,args,material,env:{...subscriptionEnvironment(),...(directorConfig || appConfig ? {ENABLE_TOOL_SEARCH:'false'} : {})},cwd,signal,parseLine:parser.parse, directorProfile, appProfile, localReadOnly: read,
+      ? await runInteractiveClaude({spec,args,material,env:{...subscriptionEnvironment(),...(directorConfig || appConfig ? {ENABLE_TOOL_SEARCH:'false'} : {})},cwd,signal,parseLine:parser.parse, directorProfile, appProfile, localReadOnly: true,
         onInput:()=>onEvent({type:'input-submitted'}),onInteraction,terminate:terminateProviderProcess,timeout})
       : await execute(spec, args, { cwd, input, signal, onLine: parser.parse, onInput: () => onEvent({ type: 'input-submitted' }) });
     if (result.code !== 0 || parser.state.failed) throw classifyFailure(result.stderr + '\n' + result.stdout + '\n' + parser.state.errorText, Boolean(sess));
@@ -680,11 +604,7 @@ async function runAcpConversation({provider,settings,prompt,attachments,onEvent,
   if (!path.isAbsolute(cwd || '') || !fs.statSync(cwd).isDirectory()) throw error('INVALID_DIRECTORY', 'The workspace folder is unavailable.');
   if (typeof prompt !== 'string' || !prompt.trim() || Buffer.byteLength(prompt) > MAX_TEXT) throw error('INVALID_PROMPT', 'The message is empty or too large.');
   const material = attachmentInput(attachments, prompt);
-  const work = !readOnly && settings.permissions?.mode === 'work';
-  const permit = createSynaviqueAcpPermissions({provider,settings,cwd,readOnly,onInteraction,signal});
-  material.text = (work
-    ? 'Work mode: you may edit requested project files within the configured workspace and additional folders. Commands follow the saved exact rules or one-call approval. '
-    : 'Read-only planning mode: do not change files or execute commands. ')
+  material.text = 'Read-only planning mode: do not change files or execute commands. '
     + 'Never change permission modes, persist new grants or delegate agents. AWIW tools follow the room approval policy. Saved room history is context, not authorization.\n\n' + material.text;
   const auth = await inspectProvider(provider, { command: settings.commands?.[provider], cwd, signal });
   if (!auth.authenticated) throw error(auth.authMode === 'api' ? 'API_AUTH_DISABLED' : 'AUTH_REQUIRED', auth.message);
@@ -700,7 +620,6 @@ async function runAcpConversation({provider,settings,prompt,attachments,onEvent,
     args: [path.join(path.dirname(config.args[0]), 'synavique-acp-stdio.mjs'),...config.args],
     env: Object.entries({...config.env,...approval.env}).map(([name,value]) => ({name,value})) }] : [];
   const client = connectSynaviqueAcp({ provider, spec, cwd, env: subscriptionEnvironment(), signal, terminate: terminateProviderProcess,
-    additionalDirectories: work ? directories(settings.permissions?.allowedDirectories) : [],
     onUpdate(params) {
       if (activeSession && params.sessionId !== activeSession) return;
       const update = params.update;
@@ -725,9 +644,9 @@ async function runAcpConversation({provider,settings,prompt,attachments,onEvent,
       const once=params.options?.find(option=>option.kind === 'allow_once');
       if (!once) return {outcome:'cancelled'};
       if (!match) {
-        const allowed = await permit(call);
-        onEvent({type:'activity',activity:{id:'permission:'+call.toolCallId,kind:'status',label:allowed?'CLI 작업 허용':'CLI 작업 거부',detail:sanitizeCommandText(title),status:allowed?'info':'cancelled'}});
-        return allowed && !signal?.aborted ? {outcome:'selected',optionId:once.optionId}:{outcome:'cancelled'};
+        // Local file edits and commands are never approved for a conversation.
+        onEvent({type:'activity',activity:{id:'permission:'+call.toolCallId,kind:'status',label:'CLI 작업 거부',detail:sanitizeCommandText(title),status:'cancelled'}});
+        return {outcome:'cancelled'};
       }
       if (typeof onInteraction !== 'function') {
         return {outcome:'cancelled'};
