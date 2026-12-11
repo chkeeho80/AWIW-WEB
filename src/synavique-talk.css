@@ -89,7 +89,7 @@
 .syt .syt-send{flex:none;height:40px;padding:0 20px;border-radius:20px;background:var(--lime);color:#11130a;font-weight:700;font-size:14px;transition:transform .2s var(--ease),filter .2s,background .3s}
 .syt .syt-send:hover{transform:scale(1.04);filter:brightness(1.06)}
 .syt .syt-send[data-stop]{background:#2a2a30;color:var(--ink)}
-.syt-under{display:flex;gap:20px;align-items:center;padding:12px 24px 0;font-size:13px;color:var(--dim);white-space:nowrap}
+.syt-under{display:flex;flex-wrap:wrap;gap:6px 20px;align-items:center;padding:12px 24px 0;font-size:13px;color:var(--dim);white-space:nowrap}
 .syt-says{color:var(--soft);font-size:13px}.syt-says b{font-weight:600;color:var(--ink)}
 .syt-chips{display:flex;flex-wrap:wrap;gap:8px 16px;padding:0 24px}
 .syt-chips:not(:empty){padding-bottom:12px}
@@ -196,10 +196,22 @@
 .syt-models span{display:flex;flex-wrap:wrap;gap:4px 18px}
 .syt-models button{font-size:14px;color:var(--dim);transition:color .2s}
 .syt .syt-models button:hover{color:var(--soft)}.syt .syt-models button[data-on]{color:#fff;font-weight:600}
-.syt-rules{margin-top:22px!important;font-size:16px;line-height:2.05;color:var(--dim)}
-.syt-rules button{color:var(--ink);font-weight:600;font-size:16px;transition:color .2s}
-.syt .syt-rules button:hover{color:var(--lime)}
-.syt-rules small{display:block;font-size:12.5px;color:var(--faint);line-height:1.6;margin-top:6px}
+.syt-hint{margin-top:10px!important;font-size:13px;color:var(--faint)}
+.syt-perm{margin-top:30px}
+.syt-perm h3{font-size:20px;font-weight:650;letter-spacing:-.01em;color:var(--ink)}
+.syt-perm>p:first-of-type{font-size:13.5px;color:var(--dim);margin-top:4px}
+.syt-ways{display:grid;grid-template-columns:repeat(3,1fr);gap:28px;margin-top:16px}
+.syt .syt-ways button{text-align:left;opacity:.72;transition:opacity .25s,transform .35s var(--ease)}
+.syt .syt-ways button:hover{opacity:.9}
+.syt .syt-ways button[data-on]{opacity:1}
+.syt-ways b{display:block;font-size:16px;font-weight:650;color:var(--soft)}
+.syt-ways button[data-on] b{color:#fff}
+.syt-ways button[data-on] b::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--ok);margin-right:9px;vertical-align:2px}
+.syt-ways span{display:block;margin-top:5px;font-size:12.5px;line-height:1.55;color:var(--dim)}
+.syt-toggles{margin-top:20px!important;font-size:14.5px;color:var(--dim)}
+.syt-toggles button{color:var(--ink);font-weight:600;font-size:14.5px;transition:color .2s}
+.syt .syt-toggles button:hover{color:var(--lime)}
+.syt-perm small{display:block;font-size:12.5px;color:var(--faint);line-height:1.6;margin-top:8px}
 /* earlier talks */
 .syt-past{position:absolute;left:0;top:0;bottom:0;width:460px;background:#0f0f12;padding:92px 40px 40px var(--pad);transform:translateX(-102%);transition:transform .55s var(--ease);z-index:21;overflow:auto;scrollbar-width:none}
 .syt[data-sheet=past] .syt-past{transform:none}

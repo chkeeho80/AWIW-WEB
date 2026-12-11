@@ -61,6 +61,7 @@ export function createSynaviqueWorkspace({ toast = () => {}, icon = () => '', es
       : /awiw_show_media|awiw_media_chunk/.test(tool) ? tr('wants to show a result here', '가 결과를 여기에 보여 주려고 해요') : /awiw_app_owner_request/.test(tool) ? tr('asks for something only you can allow in AWIW', '가 AWIW에서 직접 허락이 필요한 일을 요청해요') : /awiw_app_action/.test(tool) ? tr('wants to do work in AWIW, such as making something', '가 만들기 같은 AWIW 작업을 하려고 해요') : '';
     return words ? who + (getLocale() === 'ko' ? '' : ' ') + words : who + ' · ' + (item.title || tr('wants to do this', '이걸 하려고 해요'));
   }
+  const approvalShort = () => ({ ask: tr('ask every time', '매번 묻기'), read: tr('reading without asking', '읽기는 바로'), actions: tr('work without asking', '작업도 바로') })[settings().permissions?.appApproval || 'ask'];
   const busyAi = () => running ? (running.currentProvider || running.activeProviders?.[0] || running.providers?.[0] || '') : '';
 
   /* ---- pictures made in this talk, in order ---- */
@@ -92,7 +93,7 @@ export function createSynaviqueWorkspace({ toast = () => {}, icon = () => '', es
 <div class="syt-below"><div class="syt-pickbar" data-ref="pickbar"></div><div class="syt-facts" data-ref="facts"></div><div class="syt-line" data-ref="line"></div></div></section>
 <form class="syt-composer" data-ref="composer"><div class="syt-chips" data-ref="chips"></div>
 <div class="syt-field"><textarea rows="1" data-ref="input" autocomplete="off"></textarea><button type="submit" class="syt-send" data-ref="send"></button></div>
-<div class="syt-under"><button type="button" class="syt-says" data-act="links" data-ref="says"></button><button type="button" class="syt-word" data-act="assets">${tr('From assets', '자산에서 가져오기')}</button><button type="button" class="syt-word" data-act="file">${tr('Attach a file', '파일 붙이기')}</button><input type="file" hidden multiple data-ref="file" accept="${attachmentAccept}"></div></form>
+<div class="syt-under"><button type="button" class="syt-says" data-act="links" data-ref="says"></button><button type="button" class="syt-says" data-act="rules" data-ref="mode"></button><button type="button" class="syt-word" data-act="assets">${tr('From assets', '자산에서')}</button><button type="button" class="syt-word" data-act="file">${tr('Attach a file', '파일 붙이기')}</button><input type="file" hidden multiple data-ref="file" accept="${attachmentAccept}"></div></form>
 <div class="syt-shade" data-act="close"></div>
 <aside class="syt-past" data-ref="past"></aside>
 <section class="syt-sheet" data-ref="links" role="dialog" aria-label="${tr('Connected AIs', '연결된 AI')}"></section>`;
@@ -143,7 +144,7 @@ export function createSynaviqueWorkspace({ toast = () => {}, icon = () => '', es
     }).join('');
     const asks = (running?.interactions || []).map(item => {
       if (item.kind === 'question') return `<div class="syt-ask" data-ask="${esc(item.id)}"><b>${esc(item.title || tr('The AI is asking', 'AI가 물어봐요'))}</b>${(item.questions || []).map(q => `<label><span>${esc(q.question || q.header)}</span>${(q.options || []).length ? `<span class="syt-opts">${q.options.map(o => `<button type="button" data-act="option" data-q="${esc(q.id)}" data-value="${esc(o.label)}" title="${esc(o.description || '')}">${esc(o.label)}</button>`).join('')}</span>` : ''}<input type="text" data-q="${esc(q.id)}" placeholder="${tr('Type an answer', '답을 적어 주세요')}"></label>`).join('')}<span class="syt-ask-acts"><button type="button" class="syt-go" data-act="answer">${tr('Send answer', '답 보내기')}</button><button type="button" class="syt-word" data-act="deny">${tr('Skip', '건너뛰기')}</button></span></div>`;
-      return `<div class="syt-ask" data-ask="${esc(item.id)}"><b>${esc(wants(item))}</b>${item.detail && !/^mcp__/.test(item.detail) ? `<p>${esc(short(item.detail, 300))}</p>` : ''}<span class="syt-ask-acts"><button type="button" class="syt-go" data-act="allow">${tr('Allow once', '이번만 허용')}</button><button type="button" class="syt-word" data-act="deny">${tr('Refuse', '거절')}</button></span></div>`;
+      return `<div class="syt-ask" data-ask="${esc(item.id)}"><b>${esc(wants(item))}</b>${item.detail && !/^mcp__/.test(item.detail) ? `<p>${esc(short(item.detail, 300))}</p>` : ''}<span class="syt-ask-acts"><button type="button" class="syt-go" data-act="allow">${tr('Allow once', '이번만 허용')}</button><button type="button" class="syt-word" data-act="deny">${tr('Refuse', '거절')}</button><button type="button" class="syt-word" data-act="rules">${tr('Change how it asks', '묻는 방식 바꾸기')}</button></span></div>`;
     }).join('');
     const key = html + asks; if (refs.talk.dataset.key === key) return; refs.talk.dataset.key = key;
     const typed = [...refs.talk.querySelectorAll('.syt-ask input')].map(input => [input.closest('[data-ask]').dataset.ask + '/' + input.dataset.q, input.value]);
@@ -187,6 +188,7 @@ export function createSynaviqueWorkspace({ toast = () => {}, icon = () => '', es
     refs.send.textContent = busy ? tr('Stop', '멈춤') : tr('Send', '보내기'); refs.send.toggleAttribute('data-stop', busy); refs.send.type = busy ? 'button' : 'submit'; refs.send.dataset.act = busy ? 'stop' : '';
     refs.input.placeholder = choosing ? tr('Choose one, or say what to change', '고르거나, 어떻게 바꿀지 말해 주세요') : view() === 'empty' ? tr('Say what you want to make', '만들고 싶은 것을 말해 보세요') : tr('e.g. darker, light only in the middle', '예: 더 어둡게, 조명은 가운데만');
     refs.says.innerHTML = ready(answering) ? tr(`<b>${NAMES[answering]}</b> answers ▾`, `<b>${NAMES[answering]}</b>가 답해요 ▾`) : tr(`<b>${NAMES[answering]}</b> needs login ▾`, `<b>${NAMES[answering]}</b> 로그인이 필요해요 ▾`);
+    refs.mode.innerHTML = tr('Permission: ', '허용: ') + '<b>' + approvalShort() + '</b> ▾';
     refs.chips.innerHTML = staged.map((item, i) => `<span class="syt-chip">${item.thumb ? `<img src="${esc(item.thumb)}" alt="">` : ''}${esc(short(item.name, 22))}${item.progress != null && item.progress < 1 ? ` · ${Math.round(item.progress * 100)}%` : ''}<button type="button" data-act="unstage" data-i="${i}" aria-label="${tr('Remove', '빼기')}">×</button></span>`).join('');
   }
   function paintPast() {
@@ -195,7 +197,6 @@ export function createSynaviqueWorkspace({ toast = () => {}, icon = () => '', es
   }
   function paintLinks() {
     const s = settings(), p = s.permissions || {};
-    const approval = { ask: tr('it asks every time', '매번 물어봐요'), read: tr('reading is allowed, the rest is asked', '읽기는 그냥 하고 나머지는 물어봐요'), actions: tr('ordinary work is allowed', '보통 작업은 그냥 해요') }[p.appApproval || 'ask'];
     refs.links.innerHTML = `<header><h2>${tr('Connected AIs', '연결된 AI')}</h2><button type="button" class="syt-word" data-act="close">${tr('Close', '닫기')}</button></header>
 <p class="syt-sub">${tr('The CLIs installed and logged in on this computer are used as they are. Limits count everything on the account, also outside Synavique.', '내 컴퓨터에 설치하고 로그인해 둔 CLI를 그대로 씁니다. 한도는 시나비크 밖에서 쓴 것까지 합친 계정 전체 기준입니다.')}</p>
 <div class="syt-whos">${AIS.map(id => { const info = provider(id), value = left(id), ok = ready(id), catalog = config?.providers?.find(item => item.id === id);
@@ -204,8 +205,12 @@ export function createSynaviqueWorkspace({ toast = () => {}, icon = () => '', es
       const models = openModels === id && catalog?.models?.length ? `<div class="syt-models"><span>${catalog.models.map(item => `<button type="button" data-act="model" data-ai="${id}" data-model="${esc(item.id)}"${item.id === (model?.id || '') ? ' data-on' : ''}>${esc(item.name)}</button>`).join('')}</span>${model?.reasoningEfforts?.length ? `<span>${model.reasoningEfforts.map(item => `<button type="button" data-act="effort" data-ai="${id}" data-effort="${esc(item.id)}"${item.id === (effort || model.defaultReasoningEffort) ? ' data-on' : ''}>${esc(item.name)}</button>`).join('')}</span>` : ''}</div>` : '';
       return `<div class="syt-who"${id === answering ? ' data-on' : ''}${!ok ? ' data-off' : value ? '' : ' data-unknown'} style="--v:${value ? value.percent / 100 : 1}"><button type="button" class="syt-who-name" data-act="answer-with" data-ai="${id}"${ok ? '' : ' disabled'}><h3>${NAMES[id]}</h3></button><span>${esc(usageWords(id, true))}</span>
 <p>${id === answering && ok ? `<em>${tr('Answering now', '지금 답하는 AI')}</em> · ` : ''}${esc(facts)}${ok ? ` · <button type="button" data-act="models" data-ai="${id}">${esc(modelWords(id))} ▾</button>` : info?.installed ? ` · <button type="button" class="syt-login" data-act="login" data-ai="${id}">${login?.provider === id && login.status === 'waiting' ? tr('Waiting for login in the opened window…', '열린 창에서 로그인을 기다리는 중…') : tr('Log in', '로그인하기')}</button>` : ''}</p>${models}</div>`; }).join('')}</div>
-<p class="syt-rules">${tr('Press a name and that AI answers. The lit part of a name is how much is left.', '이름을 누르면 그 AI가 답합니다. 글자가 밝게 찬 만큼이 남은 사용량입니다.')} ${tr('When it uses AWIW features such as Create or the Library,', '만들기·라이브러리 같은 AWIW 기능을 쓸 때는')} <button type="button" data-act="approval">${approval}</button>. ${tr('Web search is', '웹 검색은')} <button type="button" data-act="web">${p.web === false ? tr('off', '꺼짐') : tr('on', '켜짐')}</button>, ${tr('editing project files is', '프로젝트 파일 수정은')} <button type="button" data-act="mode">${p.mode === 'work' ? tr('on', '켜짐') : tr('off', '꺼짐')}</button>.
-<small>${tr('Deleting, installing and uploading outside are always asked separately.', '삭제·설치·외부 업로드는 어떤 설정에서도 따로 확인합니다.')}</small></p>`;
+<p class="syt-hint">${tr('Press a name and that AI answers. The lit part of a name is how much is left.', '이름을 누르면 그 AI가 답합니다. 글자가 밝게 찬 만큼이 남은 사용량입니다.')}</p>
+<div class="syt-perm" data-ref-perm><h3>${tr('What the AI may do without asking', 'AI가 묻지 않고 해도 되는 일')}</h3>
+<p>${tr('When it uses AWIW features such as Create or the Library', '만들기·라이브러리 같은 AWIW 기능을 쓸 때')}</p>
+<div class="syt-ways">${[['ask', tr('Ask every time', '매번 물어보기'), tr('Every use shows Allow once / Refuse.', '쓸 때마다 이번만 허용 / 거절이 뜹니다.')], ['read', tr('Reading without asking', '읽기는 묻지 않기'), tr('Looking things up and showing results just happens; making and changing is asked.', '찾아보기·결과 보여 주기는 바로 하고, 만들기·바꾸기는 물어봅니다.')], ['actions', tr('Ordinary work without asking', '보통 작업도 묻지 않기'), tr('Making and editing just happens too.', '만들기·편집까지 바로 합니다.')]].map(([id, name, note]) => `<button type="button" data-act="approval" data-mode="${id}"${(p.appApproval || 'ask') === id ? ' data-on' : ''}><b>${name}</b><span>${note}</span></button>`).join('')}</div>
+<p class="syt-toggles">${tr('Web search', '웹 검색')} <button type="button" data-act="web">${p.web === false ? tr('off', '꺼짐') : tr('on', '켜짐')}</button> · ${tr('Editing project files', '프로젝트 파일 수정')} <button type="button" data-act="mode">${p.mode === 'work' ? tr('on', '켜짐') : tr('off', '꺼짐')}</button></p>
+<small>${tr('Deleting, installing and uploading outside are always asked separately, whatever is chosen here.', '삭제·설치·외부 업로드는 여기서 무엇을 골라도 따로 확인합니다.')}</small></div>`;
     requestAnimationFrame(() => refs.links.toggleAttribute('data-filled', true));
   }
 
@@ -285,6 +290,7 @@ export function createSynaviqueWorkspace({ toast = () => {}, icon = () => '', es
   async function stop() { if (!roomId) return; try { await request(`/rooms/${roomId}/stop`, { method: 'POST', body: {} }); } catch (error) { fail(error); } }
   async function saveSettings(patch, alsoDefaults) {
     try {
+      if (roomId && running) throw new Error(tr('Change this after the answer is finished.', '답변이 끝난 뒤에 바꿔 주세요.'));
       if (alsoDefaults) config = { ...config, defaults: (await request('/defaults', { method: 'PUT', body: alsoDefaults })).defaults };
       if (roomId) { if (running) throw new Error(tr('Change this after the answer is finished.', '답변이 끝난 뒤에 바꿔 주세요.')); room = (await request(`/rooms/${roomId}`, { method: 'PUT', body: { settings: patch } })).room; }
       else draftSettings = { ...draftSettings, ...patch, ...(patch.permissions ? { permissions: { ...(draftSettings.permissions || {}), ...patch.permissions } } : {}) };
@@ -329,7 +335,8 @@ export function createSynaviqueWorkspace({ toast = () => {}, icon = () => '', es
     else if (act === 'models') { openModels = openModels === node.dataset.ai ? '' : node.dataset.ai; paintLinks(); }
     else if (act === 'model') saveSettings({ models: { [node.dataset.ai]: node.dataset.model }, reasoning: { [node.dataset.ai]: '' } }, { models: { [node.dataset.ai]: node.dataset.model }, reasoning: { [node.dataset.ai]: '' } });
     else if (act === 'effort') saveSettings({ reasoning: { [node.dataset.ai]: node.dataset.effort } }, { reasoning: { [node.dataset.ai]: node.dataset.effort } });
-    else if (act === 'approval') { const next = { ask: 'read', read: 'actions', actions: 'ask' }[settings().permissions?.appApproval || 'ask']; saveSettings({ permissions: { appApproval: next } }, { permissions: { appApproval: next } }); }
+    else if (act === 'rules') { sheet = 'links'; refs.links.removeAttribute('data-filled'); paint(); requestAnimationFrame(() => refs.links.querySelector('.syt-perm')?.scrollIntoView({ block: 'end' })); }
+    else if (act === 'approval') { const next = node.dataset.mode; saveSettings({ permissions: { appApproval: next } }, { permissions: { appApproval: next } }); }
     else if (act === 'web') saveSettings({ permissions: { web: settings().permissions?.web === false } });
     else if (act === 'mode') saveSettings({ permissions: { mode: settings().permissions?.mode === 'work' ? 'read' : 'work' } });
     else if (act === 'login') startLogin(node.dataset.ai);
