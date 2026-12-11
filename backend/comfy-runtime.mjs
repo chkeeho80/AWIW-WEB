@@ -181,6 +181,26 @@ async function terminate(child) {
   if (process.platform === 'win32') await exec('taskkill', ['/PID', String(child.pid), '/T', '/F'], { windowsHide: true, timeout: 10000 }).catch(() => child.kill());
   else { try { process.kill(-child.pid, 'SIGTERM'); } catch { child.kill('SIGTERM'); } }
 }
+// ComfyUI can replace its own process: ComfyUI-Manager's Restart starts a new one and ends the one AWIW started. The new one
+// keeps the same command line, so it is found by that - the same main.py and the same --port - never by the port alone.
+async function comfyProcessIds(command) {
+  if (process.platform !== 'win32' || !Array.isArray(command)) return [];
+  const main = String(command[1] || ''), at = command.indexOf('--port'), port = at > 0 ? String(command[at + 1] || '') : '';
+  if (!main || !/^\d+$/.test(port)) return [];
+  const script = "Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -and $_.CommandLine.Contains($env:AWIW_COMFY_MAIN) -and $_.CommandLine -match ('--port ' + $env:AWIW_COMFY_PORT + '(\\s|$)') } | ForEach-Object { $_.ProcessId }";
+  const { stdout } = await exec('powershell', ['-NoProfile', '-NonInteractive', '-Command', script], { windowsHide: true, timeout: 20000, env: { ...process.env, AWIW_COMFY_MAIN: main, AWIW_COMFY_PORT: port } });
+  return String(stdout).split(/\s+/).filter(value => /^\d+$/.test(value)).map(Number);
+}
+async function terminateComfyByCommand(command) {
+  const ids = await comfyProcessIds(command).catch(() => []);
+  for (const id of ids) await exec('taskkill', ['/PID', String(id), '/T', '/F'], { windowsHide: true, timeout: 10000 }).catch(() => {});
+  return ids;
+}
+async function comfyQueueBusy({ host, port }) {
+  const response = await fetch(`http://${host.includes(':') ? '[' + host + ']' : host}:${port}/queue`, { signal: AbortSignal.timeout(1500), redirect: 'error' }).catch(() => null);
+  const queue = response?.ok ? await response.json().catch(() => null) : null;
+  return Boolean(queue?.queue_running?.length || queue?.queue_pending?.length);
+}
 const quote = args => args.map(arg => /\s|"/.test(arg) ? JSON.stringify(arg) : arg).join(' ');
 
 export async function createComfyRuntime({ dir, appRoot, getEnv, log = () => {}, isEnvironmentBusy = () => false, isClosing = () => false, startupTimeoutMs = 120000, probeIntervalMs = 700, onActivity = () => {}, stateStoreFs, spawnProcess = spawn } = {}) {
@@ -202,6 +222,7 @@ export async function createComfyRuntime({ dir, appRoot, getEnv, log = () => {},
       return (stateStoreFs?.rename || rename)(...args);
     } },
   });
+  const leftBehind = runs.filter(run => liveStates.has(run.state) && Array.isArray(run.command)).map(run => [...run.command]);
   for (const run of runs) if (liveStates.has(run.state)) { run.state = 'interrupted'; run.finishedAt = new Date().toISOString(); run.error = 'AWIW stopped before this session ended. Saved output is still available.'; delete run.pid; }
   // Snapshot each checkpoint after prior writes settle. Preset candidates only
   // enter live state after commit, so another environment cannot persist a
@@ -387,6 +408,11 @@ export async function createComfyRuntime({ dir, appRoot, getEnv, log = () => {},
     // Releasing an owned process must not depend on available disk space.
     await persist().catch(error => log(id, 'comfy-runtime-save-error', error.message));
     await terminate(runtime.child);
+    // The process AWIW started has already ended, yet its output is still open: ComfyUI restarted itself. Stop the new one.
+    if ((typeof runtime.child?.exitCode === 'number' || runtime.child?.signalCode) && !runtime.finished) {
+      const ids = await terminateComfyByCommand(runtime.run.command);
+      if (ids.length) await append(runtime.run, 'system', `ComfyUI had restarted itself; the new process was stopped (${ids.join(', ')}).`).catch(() => {});
+    }
     await waitForExit(runtime);
     await stateStore.flush();
     return summary ? summarySnapshot(id, { history: false }) : snapshot(id);
@@ -553,11 +579,21 @@ export async function createComfyRuntime({ dir, appRoot, getEnv, log = () => {},
     const errors = results.filter(result => result.status === 'rejected').map(result => result.reason);
     await persistenceQueue;
     try { await stateStore.flush(); } catch (error) { if (!errors.includes(error)) errors.push(error); }
+    for (const error of errors) log(`ComfyUI could not be closed: ${error?.message || error}`);
     if (errors.length) throw new AggregateError(errors, 'ComfyUI runtime cleanup failed.');
   }
   function close() {
     if (!closing) { closed = true; closing = shutdown(); }
     return closing;
+  }
+  // A ComfyUI that AWIW itself started and could not stop before it closed is stopped now, so it can be started and stopped from
+  // AWIW again. One that is still working through its queue is left alone.
+  for (const command of leftBehind) {
+    const at = command.indexOf('--port'), listen = command.indexOf('--listen'), target = { host: String(listen > 0 ? command[listen + 1] : '127.0.0.1'), port: Number(at > 0 ? command[at + 1] : 0) };
+    if (!target.port || !(await portOpen(target))) continue;
+    if (await comfyQueueBusy(target)) { log(`A ComfyUI left running by an earlier AWIW session is still working (port ${target.port}); it was left as it is.`); continue; }
+    const ids = await terminateComfyByCommand(command);
+    if (ids.length) log(`A ComfyUI left running by an earlier AWIW session was stopped (port ${target.port}; ${ids.join(', ')}).`);
   }
   await persist();
   // When AWIW starts: each environment set to start with it, not already running, is started with the preset it was last started
