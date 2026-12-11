@@ -453,7 +453,7 @@
     },
     {
       "path": "src/comfy.js",
-      "sha256": "c4b867b623fb4a22de18ba579b901bf6fce5f8cdc089b904b57ece4434d5aa77"
+      "sha256": "76b03feb91a3262bfd9f06b9123628bf2f9235e336ca790c6c987c3eb7e0760f"
     },
     {
       "path": "src/component-preferences.js",
@@ -1177,7 +1177,7 @@
     },
     {
       "path": "src/locales/comfy.js",
-      "sha256": "5135b16967ecf9d3fb10a3a91f41ce3579b338680a2f56e038bf1e4603ac377c"
+      "sha256": "cba52b4b5ab999b72ac7589db9aba054c3260b6dd1c0990dc0a2a47f3a45bda9"
     },
     {
       "path": "src/locales/composer-director.js",
@@ -1880,7 +1880,7 @@
     {
       "path": "public/app/app.js",
       "size": 368959,
-      "sha256": "2067688841545dc852b4c8da0929c834e98f971b3cc05850a395d31000021316"
+      "sha256": "09a73179e4fa8c88a8ea2325858ae4984410a61f8a29e88e844cdaffb238046b"
     },
     {
       "path": "public/app/chunks/activity-GX2QFK7Z.js",
@@ -2258,9 +2258,9 @@
       "sha256": "940dd2eacd6688ed975f88d8075c5774e41554dfd233ca5ed904905ecb13997d"
     },
     {
-      "path": "public/app/chunks/comfy-C46SDXAP.js",
-      "size": 573730,
-      "sha256": "1a5b27cdbe7b7c2d61c432e95e850b58c420aeb388b144e0f5ff92462d577973"
+      "path": "public/app/chunks/comfy-A6NTTXP5.js",
+      "size": 573770,
+      "sha256": "005bcec9c535533842fb50d551deb6d01763b7abfe735a0b093728059273ac9b"
     },
     {
       "path": "public/app/chunks/comfy-node-guide-QBQ72G6X.js",
@@ -2700,7 +2700,7 @@
     "/src/character-studio.js": "/public/app/chunks/character-studio-JACZ6E4W.js",
     "/src/civitai-studio.js": "/public/app/chunks/civitai-studio-5BSCWCON.js",
     "/src/comfy-node-guide.js": "/public/app/chunks/comfy-node-guide-QBQ72G6X.js",
-    "/src/comfy.js": "/public/app/chunks/comfy-C46SDXAP.js",
+    "/src/comfy.js": "/public/app/chunks/comfy-A6NTTXP5.js",
     "/src/composer-ai-setup.js": "/public/app/chunks/composer-ai-setup-O622BVUG.js",
     "/src/composer-film.js": "/public/app/chunks/composer-film-6BOJA422.js",
     "/src/composer-image.js": "/public/app/chunks/composer-image-PK5QH5KA.js",
