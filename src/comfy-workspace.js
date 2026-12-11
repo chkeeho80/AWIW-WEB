@@ -11,6 +11,7 @@ import { createComfyCanvasReload } from './comfy-canvas-reload.js';
 import { createImageEditSourcePicker } from './image-edit-source-picker.js';
 import { createMetadataWorkflowDraft } from './comfy-metadata-workflow.js';
 import { relatedModelTarget } from './related-assets.js';
+import { createComposerLoraPicker } from './composer-lora-picker.js';
 const tr = (key, values) => t(`comfyCanvas.${key}`, values);
 export function localCanvasUrl(value, parentOrigin) {
   const url = new URL(value), parent = new URL(parentOrigin);
@@ -45,7 +46,10 @@ export function createComfyWorkspace({api,esc,icon=()=>'',toast=()=>{},navigate=
   let resumeEnvironmentId=null;
   const loraSend=createComfyLoraSend({api,esc,icon});
   const promptSend=createComfyPromptSend({esc,toast});
-  const workflowTemplates=createComfyWorkflowTemplates({esc,toast,onCheck:()=>check(),onNodes:()=>nodePack.ensureReady(),onModels:request=>{resumeEnvironmentId=environment?.id||null;onPrepareModels(request);},onUpdates:()=>{resumeEnvironmentId=environment?.id||null;navigate('comfy','updates');},onLauncher:()=>{resumeEnvironmentId=environment?.id||null;navigate('comfy','launcher');}});
+  /* LoRAs for a new workflow are chosen in the same dial Create > Image opens. */
+  let loraPick=null;
+  const loraDial=createComposerLoraPicker({escapeHtml:esc,getSelectedNames:()=>loraPick?.selected()||[],onAdd:row=>loraPick?.add(row)});
+  const workflowTemplates=createComfyWorkflowTemplates({esc,toast,onPickLora:request=>{if(!environment?.id||!globalThis.document?.body)return;loraPick=request;loraDial.open({host:globalThis.document.body,environmentId:environment.id,files:request.files,model:request.model});},onCheck:()=>check(),onNodes:()=>nodePack.ensureReady(),onModels:request=>{resumeEnvironmentId=environment?.id||null;onPrepareModels(request);},onUpdates:()=>{resumeEnvironmentId=environment?.id||null;navigate('comfy','updates');},onLauncher:()=>{resumeEnvironmentId=environment?.id||null;navigate('comfy','launcher');}});
   const nodePack=createComfyNodePack({api,esc,toast,onLauncher:()=>navigate('comfy','launcher'),onReload:()=>openReloadDialog(host?.querySelector('[data-canvas="reload"]')),onStatus:paintNodePack});
   const workflowImport=createComfyWorkflowImport({esc,toast,onNodes:()=>nodePack.open()});
   const workflowCheck=createComfyWorkflowCheck({api,esc,toast,onResult(report,environmentId){checkedWorkflows.set(environmentId,structuredClone(report));paintInspector();}});
@@ -157,7 +161,7 @@ export function createComfyWorkspace({api,esc,icon=()=>'',toast=()=>{},navigate=
     void pending.finally(()=>{if(connectionCheck===pending)connectionCheck=null;});
     return pending;
   }
-  function unmount() { closeReloadDialog({restoreFocus:false});canvasReload.suspend();workflowCheck.unmount();loraSend.unmount(); promptSend.unmount(); workflowTemplates.unmount(); nodePack.unmount(); execution.unmount(); workflowImport.unmount(); picturePicker.unmount();pickerHost?.remove();pickerHost=null; generation++; controller?.abort(); clearInterval(timer);headerHost?.replaceChildren();headerHost=null; host=null; connectionCheck=null; if(surface)surface.hidden=true; if(typeof document!=='undefined')document.body?.classList.remove('comfy-native-page'); }
+  function unmount() { closeReloadDialog({restoreFocus:false});canvasReload.suspend();workflowCheck.unmount();loraSend.unmount(); promptSend.unmount(); workflowTemplates.unmount(); nodePack.unmount(); execution.unmount(); workflowImport.unmount(); if(loraPick){loraDial.unmount();loraPick=null;} picturePicker.unmount();pickerHost?.remove();pickerHost=null; generation++; controller?.abort(); clearInterval(timer);headerHost?.replaceChildren();headerHost=null; host=null; connectionCheck=null; if(surface)surface.hidden=true; if(typeof document!=='undefined')document.body?.classList.remove('comfy-native-page'); }
   function mount(element,{environment:next}) {
     unmount(); host=element; environment=next;headerHost=getHeaderHost(); controller=new AbortController(); status=environment?'checking':'noEnvironment'; error=''; document.body.classList.add('comfy-native-page');
     if(surface && frames.has(environment?.id)) { for(const [id,frame] of frames)frame.hidden=id!==environment.id; surface.hidden=false; }
