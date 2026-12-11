@@ -71,9 +71,8 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     // What a preset laid out is brought into view once it is all there.
     // What a preset laid out is brought into view as soon as it is on the canvas — the request itself may go on watching what it has made.
     if (ai.laying && !s.asks.running.some(item => item.id === ai.laying && ['thinking', 'checking'].includes(item.status))) { ai.laying = ''; if (!s.dirty && !saving) await reloadBoard().catch(() => {}); fit(); } }
-  // (A preset is a way of working the AI is handed with the first request made in this box: "film" lays a whole film out,
-  // "mv" a music video cut to a song.)
-  const PRESETS = { film: { name: 'presetFilm', menu: 'presetFilmMenu', note: 'presetFilmNote', ask: 'aiAskFilm', length: true, icon: 'video' }, mv: { name: 'presetMv', menu: 'presetMvMenu', note: 'presetMvNote', ask: 'aiAskMv', length: false, icon: 'audio' }, shorts: { name: 'presetShorts', menu: 'presetShortsMenu', note: 'presetShortsNote', ask: 'aiAskShorts', length: true, lengths: [[30, 'shortsLength30'], [45, 'shortsLength45'], [60, 'shortsLength60']], seconds: 45, ratio: '9:16', icon: 'video' }, drama: { name: 'presetDrama', menu: 'presetDramaMenu', note: 'presetDramaNote', ask: 'aiAskDrama', length: true, lengths: [[30, 'shortsLength30'], [60, 'shortsLength60'], [90, 'dramaLength90']], seconds: 60, ratio: '9:16', icon: 'video' } };
+  // (A preset is a way of working the AI is handed with the first request made in this box.)
+  const PRESETS = { shorts: { name: 'presetShorts', menu: 'presetShortsMenu', note: 'presetShortsNote', ask: 'aiAskShorts', length: true, lengths: [[30, 'shortsLength30'], [45, 'shortsLength45'], [60, 'shortsLength60']], seconds: 45, ratio: '9:16', icon: 'video' }, drama: { name: 'presetDrama', menu: 'presetDramaMenu', note: 'presetDramaNote', ask: 'aiAskDrama', length: true, lengths: [[30, 'shortsLength30'], [60, 'shortsLength60'], [90, 'dramaLength90']], seconds: 60, ratio: '9:16', icon: 'video' } };
   const song = node => node?.kind === 'audio' && node.mode === 'music';
   function openAi(cardIds, at = null, preset = '') { s.ai = { cardIds: cardIds.filter(byId), at, text: '', preset, options: { seconds: PRESETS[preset]?.seconds || 60, ratio: PRESETS[preset]?.ratio || '16:9' } }; s.menu = null; s.boardsOpen = false; ai.key = ai.formKey = ''; topKey = ''; paint(); void loadAis(); host.querySelector('[data-dc-ai-text]')?.focus(); }
   function closeAi() { s.ai = null; topKey = ''; paintAi(); paintTop(); }
@@ -90,7 +89,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
       return `<div class="dc-ai-record"><p>${esc(tr('recordLabel'))}</p><ul>${lines.join('')}</ul></div>`; };
     const by = [aiName(item.provider), item.model, item.took ? tr('aiTook', { seconds: item.took }) : ''].filter(Boolean).join(' · '), fresh = [...new Set([...(item.added || []), ...(item.made || [])])].filter(byId), busy = ['thinking', 'checking', 'making', 'looking'].includes(item.status), live = busy || item.status === 'waiting';
     const say = (text, cls = '') => text ? `<p class="dc-ai-say ${cls}">${esc(text)}</p>` : '';
-    const kind = value => ['text', 'image', 'video', 'audio', 'character'].includes(value) ? tr(value) : value || '', want = row => row.op==='blender'?row.title:tr(row.op === 'remove' ? 'aiWantRemove' : row.op === 'unwire' ? 'aiWantUnwire' : 'aiWantSet', { title: kind(row.title), from: kind(row.from), to: kind(row.to) });
+    const kind = value => ['text', 'image', 'video', 'audio', 'character'].includes(value) ? tr(value) : value || '', want = row => tr(row.op === 'remove' ? 'aiWantRemove' : row.op === 'unwire' ? 'aiWantUnwire' : 'aiWantSet', { title: kind(row.title), from: kind(row.from), to: kind(row.to) });
     // What the AI found when it looked: the plan it corrected before laying it out, and each card it was shown.
     const found = ((item.fixed || []).length ? `<div class="dc-ai-found"><p>${esc(tr('aiFixed'))}</p><ul>${item.fixed.map(row => `<li>${esc(row)}</li>`).join('')}</ul></div>` : '')
       + ((item.checks || []).length ? `<div class="dc-ai-found"><p>${esc(tr('aiChecked', { count: item.checks.length, off: item.checks.filter(row => !row.ok).length }))}</p><ul>${item.checks.filter(row => !row.ok).map(row => `<li class="is-off">${esc((row.title || '—') + (row.note ? ' — ' + row.note : ''))}</li>`).join('')}</ul></div>` : '');
@@ -518,7 +517,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     const head = fresh ? '' : `<div class="dc-head"><span class="dc-ico">${ICON[node.kind]}</span>${outdated(node).length ? `<span class="dc-outdated" title="${esc(tr('outdated', { from: outdated(node).map(titleOf).join(', ') }))}">↻</span>` : ''}${takeName(node) ? `<span class="dc-take-no">${esc(takeName(node).no)}</span>` : ''}<span class="dc-title" data-dc-title title="${esc(titleOf(node))}">${esc(takeName(node)?.base ?? titleOf(node))}</span>${likenessBadge(value)}${size ? `<span class="dc-size">${size[0]} × ${size[1]}</span>` : ''}</div>`;
     let body;
     // A character that already has its face stays in view while one more picture of them is made.
-    const person = node.kind === 'character' && !node.casting, wait = working(node) && !person ? `<div class="dc-wait"><span class="dc-spin"></span><span data-dc-clock>${esc(value.step || tr(value.status))}</span>${Number.isFinite(value.percent) ? `<span class="dc-wait-bar"><i style="width:${Math.max(2, Math.min(100, value.percent))}%"></i></span>` : ''}</div>` : '';
+    const person = node.kind === 'character' && !node.casting, wait = working(node) && !person ? `<div class="dc-wait"><span class="dc-spin"></span><span data-dc-clock>${esc(tr(value.status))}</span></div>` : '';
     const empty = hint => `<div class="dc-empty">${ICON[node.kind]}<span>${esc(value?.status === 'failed' ? value.error || tr('failed') : hint)}</span></div>`;
     if (node.kind === 'text') body = `<textarea class="dc-words" data-dc-text spellcheck="false" placeholder="${esc(tr('textPlaceholder'))}">${esc(node.text || '')}</textarea>`;
     else if (songOf(node)) body = songStrip(node, songOf(node));
@@ -703,7 +702,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
   // begins with its song, a film with its faces. A stage with a group waits for the person's approval there; the others
   // are done when what they make is made, and choosing them brings their cards into view.
   const PRESET_STEPS = { drama: ['direction', 'voices', 'places', 'props', 'pictures', 'videos', 'join'], shorts: ['direction', 'voices', 'pictures', 'videos', 'join'], mv: ['song', 'direction', 'places', 'pictures', 'videos', 'join'], film: ['direction', 'faces', 'voices', 'places', 'pictures', 'videos', 'sound', 'join'] };
-  function steps() { if (s.board?.drama) return []; /* (the drama preset has its own bar: paintDrama) */ const keys = s.board?.preset?.id === 'shorts' && sceneLike() ? ['direction', 'voices', 'places', 'props', 'videos', 'join'] : PRESET_STEPS[s.board?.preset?.id]; if (!keys) return [];
+  function steps() { const keys = s.board?.preset?.id === 'shorts' && sceneLike() ? ['direction', 'voices', 'places', 'props', 'videos', 'join'] : PRESET_STEPS[s.board?.preset?.id]; if (!keys) return [];
     const approved = key => { const group = stepGroup(key); return Boolean(group?.approved && !group.approved.changed); }, live = node => !result(node)?.earlier, made = node => result(node)?.status === 'done';
     const join = s.board.nodes.find(node => node.kind === 'video' && node.mode === 'join' && live(node) && !/^C\d/.test(node.title || ''));
     // The shots are what the joining card joins; before there is one, the videos titled as shots (C3, S1-2) or set on the song.
@@ -745,61 +744,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     const ways = stuckWays(card).map((way, at) => button('stuck-another', tr('stuckAnother', { n: at + 1 }), { value: `${card.id}|${at}`, title: way.how })).join('');
     return `<span class="dc-step-actions dc-stuck${cls}">${button('stuck-use', tr('stuckUse', { t: title }), { value: card.id, cls: 'is-primary' })}${ways}${button('stuck-redo', tr('stuckRedo', { t: title }), { value: card.id })}</span>`; };
   // Tidying asks for a second press too (the earlier takes, the files no card uses): what goes is gone for good.
-  // The drama preset can begin from a scene of a story there is already (Stories): the scene is chosen here instead of writing an
-  // idea, and the flow starts at that scene. Done scenes are not offered; one being made elsewhere says so.
-  let dramaScenes = null;
-  function dramaScenePick(open) {
-    if (!dramaScenes) { dramaScenes = []; void request('/api/canvas/stories').then(async data => { const out = [];
-      for (const item of data.items || []) { const story = await request('/api/canvas/stories/' + encodeURIComponent(item.id)).catch(() => null); if (!story) continue;
-        for (const ep of story.episodes) ep.scenes.forEach((sc, i) => { if (sc.state !== 'done') out.push({ story: story.title, value: story.id + '|' + sc.id, label: `${ep.no}화 ${i + 1}장면 「${sc.title || ''}」${sc.canvasId ? ' · ' + tr('dramaSceneHasCanvas') : ''}` }); }); }
-      dramaScenes = out; ai.formKey = ''; paintAi(); }).catch(() => {}); }
-    return `<label class="dc-drama-scene"><span>${esc(tr('dramaSceneOr'))}</span><select class="dc-select" data-dc-ai-option="scene"><option value="">${esc(tr('dramaSceneNew'))}</option>${[...new Set(dramaScenes.map(row => row.story))].map(title => `<optgroup label="${esc(title)}">${dramaScenes.filter(row => row.story === title).map(row => `<option value="${esc(row.value)}"${open.options.scene === row.value ? ' selected' : ''}>${esc(row.label)}</option>`).join('')}</optgroup>`).join('')}</select></label>`;
-  }
-  // The drama preset's bar (backend/drama-flow.mjs): where the scene is, from the idea to the joined scene, and what the person
-  // can do now — pick a story, ask for new ones, tell the AI what they think, see the bible, stop or go on.
-  const DRAMA_CHIPS = ['candidates', 'bible', 'scene', 'making', 'done'];
-  let dramaProd = null, dramaProdAt = 0, dramaTick = null;
-  const stuckCuts = prod => [...new Set((prod.problems || []).map(p => Number((String(p).match(/^Cut (\d+):/) || [])[1])).filter(Boolean))];
-  // The cuts as a gauge: one block a cut (made, with a problem, failed, being made — filled as far as its steps have come).
-  const CUT_PHASE = { shooting: 0.15, picture: 0.35, realizing: 0.45 };
-  function dramaGauge(prod) {
-    const share = c => c.status === 'done' ? 1 : c.status === 'failed' ? 0 : CUT_PHASE[c.status] === undefined ? 0 : c.status === 'realizing' && c.stepText !== '결과 검사' ? CUT_PHASE.realizing + 0.45 * (Number.isFinite(c.percent) ? c.percent : 0) / 100 : c.stepText === '결과 검사' ? 0.95 : CUT_PHASE[c.status];
-    const all = Math.round(prod.cuts.reduce((sum, c) => sum + share(c), 0) / prod.cuts.length * 100);
-    const block = c => { const kind = c.status === 'done' ? (c.check?.ok === false ? 'is-flawed' : 'is-done') : c.status === 'failed' ? 'is-failed' : CUT_PHASE[c.status] !== undefined ? 'is-now' : '';
-      return `<i class="dc-gauge-cut ${kind}" title="${esc('C' + c.no + ' · ' + (c.title || '') + ' · ' + (c.status === 'done' && c.check?.ok === false ? tr('gaugeFlawed') : c.stepText && CUT_PHASE[c.status] !== undefined ? c.stepText : tr('gauge_' + (['done', 'failed'].includes(c.status) ? c.status : 'waiting'))))}"><b style="width:${Math.round(share(c) * 100)}%"></b></i>`; };
-    return `<div class="dc-gauge" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${all}" aria-label="${esc(tr('gaugeLabel'))}"><span class="dc-gauge-cuts">${prod.cuts.map(block).join('')}</span><span class="dc-gauge-n">${all}%</span></div>`;
-  }
-  function paintDrama(bar) {
-    const d = s.board.drama; bar.hidden = false; bar.classList.add('is-drama');
-    if (d.productionId && Date.now() - dramaProdAt > 4000) { dramaProdAt = Date.now(); void request('/api/canvas/productions/' + encodeURIComponent(d.productionId)).then(row => { dramaProd = row; paintSteps(); }).catch(() => {}); }
-    const prod = dramaProd?.id === d.productionId ? dramaProd : null, stage = prod?.state === 'done' ? 'done' : d.stage, at = DRAMA_CHIPS.indexOf(stage);
-    // (While the making or a step runs, the bar looks again every few seconds: nothing else may change on the canvas meanwhile.)
-    clearTimeout(dramaTick); if (d.busy || d.productionId && !['done', 'failed'].includes(prod?.state)) dramaTick = setTimeout(() => { if (host && s.board?.drama) paintSteps(); }, 5000);
-    const chips = DRAMA_CHIPS.map((key, i) => `${i ? '<span class="dc-step-sep" aria-hidden="true">›</span>' : ''}<span class="dc-step${i < at ? ' is-done' : ''}${i === at ? ' is-now' : ''}">${esc(tr('drama_' + key))}</span>`).join('');
-    // (A cut made but failing its check is counted apart: it is not done.)
-    const flawed = prod ? prod.cuts.filter(c => c.status === 'done' && c.check?.ok === false).length : 0, done = prod ? prod.cuts.filter(c => c.status === 'done').length - flawed : 0;
-    const what = d.error ? `<span class="dc-step-what is-bad">${esc(d.error)}</span>` : d.busy || d.step ? `<span class="dc-step-what is-busy">${esc(d.step || tr('dramaWorking'))}${d.at ? ` · <span data-dc-ai-clock="${esc(d.at)}">${esc(clock(Math.max(0, (Date.now() - Date.parse(d.at)) / 1000)))}</span>` : ''}</span>`
-      : prod && prod.running && prod.stepAt ? `<span class="dc-step-what is-busy">${esc(prod.step || tr('dramaProd_' + prod.state))} · <span data-dc-ai-clock="${esc(prod.stepAt)}">${esc(clock(Math.max(0, (Date.now() - Date.parse(prod.stepAt)) / 1000)))}</span>${prod.cuts.length ? ' · ' + esc(tr('dramaCuts', { done, n: prod.cuts.length })) : ''}${flawed ? ' · ' + esc(tr('dramaFlawed', { n: flawed })) : ''}</span>`
-      : prod ? `<span class="dc-step-what${prod.state === 'failed' || prod.state === 'blocked' ? ' is-bad' : ''}">${esc(prod.state === 'blocked' && stuckCuts(prod).length ? tr('dramaBlocked', { cuts: stuckCuts(prod).map(n => 'C' + n).join(', '), n: (prod.problems || []).length }) : prod.error || prod.step || tr('dramaProd_' + prod.state))}${prod.cuts.length ? ' · ' + esc(tr('dramaCuts', { done, n: prod.cuts.length })) : ''}${flawed ? ' · ' + esc(tr('dramaFlawed', { n: flawed })) : ''}</span>`
-      : d.stage === 'candidates' && d.candidates?.length || d.needPlace ? `<span class="dc-step-what">${esc(d.say || tr('dramaPickHint'))}</span>` : '';
-    const acts = [];
-    if (d.stage === 'candidates' && !d.busy && d.candidates?.length) {
-      for (const c of d.candidates) acts.push(button('drama-pick', tr('dramaPick', { n: c.no }), { value: String(c.no), title: c.title, cls: 'is-primary' }));
-      acts.push(button('drama-more', tr('dramaMore')));
-      acts.push(`<span class="dc-drama-note"><input type="text" maxlength="1500" data-dc-drama-note placeholder="${esc(tr('dramaNoteHint'))}">${button('drama-note', tr('dramaNote'))}</span>`); }
-    if (d.needPlace && !d.busy) { for (const set of d.sets || []) acts.push(button('drama-place', tr('dramaPlace', { name: set.name }), { value: set.setId, cls: 'is-primary' })); }
-    if (d.error && !d.busy) acts.push(button('drama-again', tr('dramaAgain'), { cls: 'is-primary' }));
-    if (prod?.state === 'making') acts.push(button('drama-stop', tr('dramaStop')));
-    if (prod && ['stopped', 'failed'].includes(prod.state)) acts.push(button('drama-go', tr('dramaGo'), { cls: 'is-primary' }));
-    // A plan the room check still refuses: plan it again (the AI gets the problems), from here.
-    if (prod?.state === 'blocked' && !prod.running) acts.push(button('drama-replan', tr('dramaReplan'), { cls: 'is-primary' }));
-    if (d.storyId) acts.push(button('drama-bible', tr('dramaBible')));
-    const html = `<div class="dc-steps-row">${chips}</div>${what}${prod?.cuts?.length ? dramaGauge(prod) : ''}${acts.length ? `<span class="dc-step-actions">${acts.join('')}</span>` : ''}`;
-    // (Not while the person is writing a note to the AI there: the note would be lost.)
-    const writing = globalThis.document.activeElement?.matches?.('[data-dc-drama-note]') && globalThis.document.activeElement.value;
-    if (bar.dataset.html !== html && !writing) { bar.innerHTML = html; bar.dataset.html = html; }
-  }
-  function paintSteps() { const bar = host?.querySelector('[data-dc-steps]'); if (!bar) return; if (s.board?.drama) return paintDrama(bar); bar.classList.remove('is-drama'); const rows = steps(); bar.hidden = !rows.length; if (!rows.length) { bar.innerHTML = ''; bar.dataset.html = ''; return; }
+  function paintSteps() { const bar = host?.querySelector('[data-dc-steps]'); if (!bar) return; const rows = steps(); bar.hidden = !rows.length; if (!rows.length) { bar.innerHTML = ''; bar.dataset.html = ''; return; }
     const now = rows.find(row => row.current), count = now?.group ? stageTargets(now.group).length : 0;
     // A stage after the one waiting is not shown as done: what it made came from the earlier stage as it was, and is looked at again.
     const at = rows.findIndex(row => row.current), stale = (row, index) => row.done && at >= 0 && index > at;
@@ -1008,9 +953,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
       const thread = box.querySelector('[data-dc-ai-thread]'); thread.innerHTML = turns.map(aiTurn).join(''); thread.hidden = !turns.length; thread.scrollTop = thread.scrollHeight; tick(); }
     const provider = aiProvider(), model = aiModel(provider), depth = aiDepth(provider, model), formKey = JSON.stringify([ai.providers?.map(row => row.id), provider?.id, model?.id, depth?.id, cards.length > 0, open.preset, open.options]);
     if (formKey !== ai.formKey) { ai.formKey = formKey; const form = box.querySelector('[data-dc-ai-form]'), kept = form.querySelector('[data-dc-ai-text]')?.value ?? open.text, focused = doc().activeElement?.matches?.('[data-dc-ai-text]');
-      const way = PRESETS[open.preset], film = way ? `<p class="dc-note">${esc(tr(way.note))}</p>${way.pickScene ? dramaScenePick(open) : ''}<div class="dc-ai-foot">${way.length ? `<select class="dc-select" data-dc-ai-option="seconds" aria-label="${esc(tr('length'))}">${(way.lengths || [[30, 'filmLength30'], [60, 'filmLength60'], [120, 'filmLength120']]).map(([value, label]) => option(value, tr(label), open.options.seconds)).join('')}</select>` : ''}${way.noRatio ? '' : `<select class="dc-select" data-dc-ai-option="ratio" aria-label="${esc(tr('ratio'))}">${[['16:9', 'filmWide'], ['9:16', 'filmTall'], ['1:1', 'filmSquare']].map(([value, label]) => option(value, tr(label), open.options.ratio)).join('')}</select>`}${way.canMontage ? `<label class="dc-check" title="${esc(tr('shortsMontageHint'))}"><input type="checkbox" data-dc-ai-option="montage"${open.options.montage ? ' checked' : ''}><span>${esc(tr('shortsMontage'))}</span></label>` : ''}</div>`
-        // A picked song can be made into a music video right from its AI box.
-        : cards.length === 1 && song(cards[0]) && media(cards[0]) ? `<p class="dc-ai-row">${button('preset-here', tr('presetMvHere'), { icon: ICON.video, value: 'mv' })}</p>` : '';
+      const way = PRESETS[open.preset], film = way ? `<p class="dc-note">${esc(tr(way.note))}</p><div class="dc-ai-foot">${way.length ? `<select class="dc-select" data-dc-ai-option="seconds" aria-label="${esc(tr('length'))}">${(way.lengths || [[30, 'filmLength30'], [60, 'filmLength60'], [120, 'filmLength120']]).map(([value, label]) => option(value, tr(label), open.options.seconds)).join('')}</select>` : ''}${way.noRatio ? '' : `<select class="dc-select" data-dc-ai-option="ratio" aria-label="${esc(tr('ratio'))}">${[['16:9', 'filmWide'], ['9:16', 'filmTall'], ['1:1', 'filmSquare']].map(([value, label]) => option(value, tr(label), open.options.ratio)).join('')}</select>`}${way.canMontage ? `<label class="dc-check" title="${esc(tr('shortsMontageHint'))}"><input type="checkbox" data-dc-ai-option="montage"${open.options.montage ? ' checked' : ''}><span>${esc(tr('shortsMontage'))}</span></label>` : ''}</div>` : '';
       form.innerHTML = `${film}<textarea class="dc-ai-text" data-dc-ai-text rows="${open.preset ? 4 : 2}" maxlength="4000" placeholder="${esc(open.group ? tr('reviseAsk', { name: open.groupName || '' }) : tr(way ? way.ask : cards.length ? 'aiAskCard' : 'aiAskNew'))}"></textarea>`
         + (!ai.providers ? `<p class="dc-note">${esc(tr('aiLooking'))}</p>` : !provider ? `<p class="dc-note is-bad">${esc(tr('aiNone'))}</p>`
           : `<div class="dc-ai-foot"><select class="dc-select" data-dc-ai-choice="provider" aria-label="${esc(tr('aiWhich'))}" title="${esc(tr('aiWhich'))}">${ai.providers.map(row => option(row.id, aiName(row.id) + (row.id === AI_RECOMMENDED.provider ? ' · ' + tr('aiRecommended') : ''), provider.id)).join('')}</select>`
@@ -1021,11 +964,9 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     box.hidden = false; }
   // The cards an AI is working at show it, wherever the box is.
   function paintAsking() { const busy = new Set(s.asks.running.flatMap(item => item.cardIds)); for (const [id, el] of els) el.classList.toggle('is-asking', busy.has(id)); }
-  async function sendAsk(words, use, symptoms, extra) { const open = s.ai, area = host.querySelector('[data-dc-ai-text]'), text = (words ?? area?.value ?? '').trim(), provider = aiProvider(), model = aiModel(provider), depth = aiDepth(provider, model); if (!open || !text && !(open.preset === 'drama' && open.options?.scene) || !provider) return;
+  async function sendAsk(words, use, symptoms, extra) { const open = s.ai, area = host.querySelector('[data-dc-ai-text]'), text = (words ?? area?.value ?? '').trim(), provider = aiProvider(), model = aiModel(provider), depth = aiDepth(provider, model); if (!open || !text || !provider) return;
     await flush(); // the AI reads the canvas as it is saved
     const data = await request(base() + '/ask', { text, cardIds: open.cardIds.filter(byId), ...(open.at && !open.cardIds.length ? { at: { x: Math.round(open.at[0]), y: Math.round(open.at[1]) } } : {}), ...(use ? { use } : {}), ...(symptoms?.length ? { symptoms } : {}), ...(extra?.chosen ? { chosen: true } : {}), ...(open.preset && !words ? { preset: open.preset, options: open.options } : {}), ...(open.group ? { group: open.group, ...(open.groupIds ? { nodeIds: open.groupIds, groupName: open.groupName } : {}) } : {}), provider: provider.id, model: model?.id, reasoning: depth?.id });
-    // (The drama preset is run by the app, step by step on the bar: nothing to follow in the AI box.)
-    if (data?.drama) { if (area?.isConnected) area.value = ''; closeAi(); await reloadBoard(); paintSteps(); return; }
     if (open.preset && !words) { open.preset = ''; ai.formKey = ''; ai.laying = data.ask.id; } // the preset goes with the first request; the box then goes on as an ordinary one
     if (!words && area?.isConnected) { area.value = ''; open.text = ''; } s.asks.running.push(data.ask); ai.key = ''; paintAi(); paintAsking(); placeAi(); schedule(true); }
   // The box stands where it does not hide what it brings: under the cards it is about (in place of the making box; new
@@ -1066,7 +1007,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
       if (b.top - 8 - roof < p.height) return false; pulse.style.bottom = (stage.bottom - b.top + 8) + 'px'; return true; };
     if (!over() || fit() || pulseShownFor === [...s.picked][0]) return; pulse.classList.add('is-tucked'); const fold = pulse.querySelector('.dc-pulse-fold'); if (fold) { fold.textContent = '+'; fold.title = fold.ariaLabel = tr('pulseOpen'); } if (over()) fit(); }
   function clearPulse() { const pulse = host?.querySelector('[data-dc-pulse]'); if (pulse) { pulse.style.bottom = ''; pulse.style.right = ''; pulse.classList.remove('is-tucked'); } }
-  function paintBlank() { const blank = host?.querySelector('[data-dc-blank]'); if (!blank) return; const show = Boolean(s.board) && !s.board.nodes.length && !s.menu && !s.board.drama; /* (a drama preset at work shows its bar, not the empty-canvas start) */ blank.hidden = !show;
+  function paintBlank() { const blank = host?.querySelector('[data-dc-blank]'); if (!blank) return; const show = Boolean(s.board) && !s.board.nodes.length && !s.menu; blank.hidden = !show;
     if (show && !blank.innerHTML) blank.innerHTML = `<h2>${esc(tr('blankTitle'))}</h2><p>${esc(tr('blankText'))}</p><div class="dc-blank-row">${['text', 'image', 'video', 'audio'].map(kind => button('first', tr(kind), { icon: ICON[kind], value: kind })).join('')}${button('first-upload', tr('upload'), { icon: ICON.upload })}${button('ai-open', tr('aiHere'), { icon: ICON.ai })}</div><p class="dc-blank-or">${esc(tr('presetStart'))}</p><div class="dc-blank-row">${Object.entries(PRESETS).map(([id, row]) => button('preset', tr(row.name), { icon: ICON[row.icon], value: id, cls: 'is-primary' })).join('')}</div>`; }
   // What is going on, in one place at the bottom right: the AI at work (which, how long, what step, what it last said) and the
   // card being made with how many wait. Work the AI does without making a card (writing, reading its plan, looking at what was
@@ -1121,7 +1062,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     const key = JSON.stringify([ask?.id, full?.status, said, who, active?.nodeId, waiting, recent && pulseDone, full?.wants?.length || 0]); pulseKey = ask ? 'ask:' + ask.id : active ? 'card' : pulseKey; box.hidden = false;
     if (key === box.dataset.key) return; const was = box.querySelector('[data-dc-pulse-said]'), wasText = was?.textContent || '', wasTop = was?.scrollTop || 0; box.dataset.key = key;
     box.className = 'dc-pulse' + (ask ? ' is-ai' : '') + (ask && pulseFolded ? ' is-folded' : '') + (recent && !ask && !active ? pulseDone.failed ? ' is-bad' : ' is-done' : '');
-    box.innerHTML = ask ? `<p class="dc-pulse-head"><span class="dc-pulse-dot"></span><b>${esc(who)}</b><span class="dc-pulse-clock" data-dc-ai-clock="${esc(full.at)}"></span><button type="button" class="dc-pulse-fold" data-dc-action="pulse-fold" title="${esc(tr(pulseFolded ? 'pulseOpen' : 'pulseFold'))}" aria-label="${esc(tr(pulseFolded ? 'pulseOpen' : 'pulseFold'))}">${pulseFolded ? '+' : '–'}</button></p><p class="dc-pulse-step">${esc(step)}</p>${layEta(full)}${said ? `<p class="dc-pulse-said" data-dc-pulse-said>${esc(said)}</p>` : ''}${full.status === 'waiting' && (full.wants || []).length ? `<div class="dc-ai-ask dc-pulse-ask"><p>${esc(tr('aiWants'))}</p><ul>${[...full.wants.map(row => row.op === 'blender' ? row.title || '' : tr(row.op === 'remove' ? 'aiWantRemove' : row.op === 'unwire' ? 'aiWantUnwire' : 'aiWantSet', { title: row.title || '', from: row.from || '', to: row.to || '' })).reduce((seen, line) => seen.set(line, (seen.get(line) || 0) + 1), new Map())].map(([line, count]) => `<li>${esc(line)}${count > 1 ? ` × ${count}` : ''}</li>`).join('')}</ul><p class="dc-ai-row">${button('ai-go', tr('aiGo'), { value: full.id, cls: 'is-primary' })}${button('ai-stop', tr('aiNo'), { value: full.id })}</p></div>` : ''}${card ? `<button type="button" class="dc-pulse-card" data-dc-action="pulse-card" data-value="${esc(active.nodeId)}"><span class="dc-pulse-bar"></span><span>${esc(card)}</span></button>` : ''}`
+    box.innerHTML = ask ? `<p class="dc-pulse-head"><span class="dc-pulse-dot"></span><b>${esc(who)}</b><span class="dc-pulse-clock" data-dc-ai-clock="${esc(full.at)}"></span><button type="button" class="dc-pulse-fold" data-dc-action="pulse-fold" title="${esc(tr(pulseFolded ? 'pulseOpen' : 'pulseFold'))}" aria-label="${esc(tr(pulseFolded ? 'pulseOpen' : 'pulseFold'))}">${pulseFolded ? '+' : '–'}</button></p><p class="dc-pulse-step">${esc(step)}</p>${layEta(full)}${said ? `<p class="dc-pulse-said" data-dc-pulse-said>${esc(said)}</p>` : ''}${full.status === 'waiting' && (full.wants || []).length ? `<div class="dc-ai-ask dc-pulse-ask"><p>${esc(tr('aiWants'))}</p><ul>${[...full.wants.map(row => tr(row.op === 'remove' ? 'aiWantRemove' : row.op === 'unwire' ? 'aiWantUnwire' : 'aiWantSet', { title: row.title || '', from: row.from || '', to: row.to || '' })).reduce((seen, line) => seen.set(line, (seen.get(line) || 0) + 1), new Map())].map(([line, count]) => `<li>${esc(line)}${count > 1 ? ` × ${count}` : ''}</li>`).join('')}</ul><p class="dc-ai-row">${button('ai-go', tr('aiGo'), { value: full.id, cls: 'is-primary' })}${button('ai-stop', tr('aiNo'), { value: full.id })}</p></div>` : ''}${card ? `<button type="button" class="dc-pulse-card" data-dc-action="pulse-card" data-value="${esc(active.nodeId)}"><span class="dc-pulse-bar"></span><span>${esc(card)}</span></button>` : ''}`
       : active ? `<button type="button" class="dc-pulse-card" data-dc-action="pulse-card" data-value="${esc(active.nodeId)}"><span class="dc-pulse-bar"></span><span>${esc(card)}</span><span class="dc-pulse-clock" data-dc-ai-clock="${esc(active.startedAt)}"></span></button>`
       : `<p class="dc-pulse-step">${esc(pulseDone.failed ? tr('pulseFailed', { reason: pulseDone.error || tr('error') }) : tr('pulseDone'))}</p>`;
     { const now = box.querySelector('[data-dc-pulse-said]'); if (now) now.scrollTop = now.textContent === wasText ? wasTop : 0; }
@@ -1319,14 +1260,6 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     if (name === 'takes-fold') { takesOpen = !takesShown(); try { storage?.setItem('awiw.director.canvas.takes.' + s.board.id, takesOpen ? 'shown' : 'folded'); } catch {}
       if (takesOpen && (['shorts', 'drama'].includes(s.board.preset?.id) || !s.board.preset?.id)) { void flush().then(() => request(base() + '/apply', { ops: [{ op: 'arrange' }] })).then(() => reloadBoard()).then(() => paint(true)).catch(report); return; }
       return paint(true); }
-    if (name.startsWith('drama-') && s.board?.drama) {
-      if (name === 'drama-bible') { globalThis.location.hash = '#director/stories?story=' + encodeURIComponent(s.board.drama.storyId); return; }
-      if (name === 'drama-replan') { dramaProd = await request('/api/canvas/productions/' + encodeURIComponent(s.board.drama.productionId) + '/replan', {}).catch(error => { report(error); return dramaProd; }); paintSteps(); return; }
-      if (name === 'drama-stop' || name === 'drama-go') { dramaProd = await request('/api/canvas/productions/' + encodeURIComponent(s.board.drama.productionId) + '/' + (name === 'drama-stop' ? 'stop' : 'go'), {}).catch(error => { report(error); return dramaProd; }); paintSteps(); return; }
-      const body = name === 'drama-pick' ? { do: 'pick', no: Number(value) } : name === 'drama-place' ? { do: 'place', setId: value } : name === 'drama-more' ? { do: 'more' } : name === 'drama-again' ? { do: 'again' } : null;
-      const note = host.querySelector('[data-dc-drama-note]')?.value.trim() || '';
-      if (name === 'drama-note' && !note) { host.querySelector('[data-dc-drama-note]')?.focus(); return; }
-      globalThis.document.activeElement?.blur?.(); await request(base() + '/drama', body || { do: 'note', text: note }).catch(report); await reloadBoard(); paintSteps(); return; }
     if (name === 'step-go' && value === 'sound') { const join = s.board.nodes.find(node => node.kind === 'video' && node.mode === 'join' && !result(node)?.earlier && !/^C\d/.test(node.title || '')); if (join) soundPanel.open(); }
     if (name === 'step-go') { const group = stepGroup(value), ids = group ? group.nodeIds : steps().find(row => row.key === value)?.ids || []; const boxes = ids.map(id => geom.get(id)).filter(Boolean); if (!boxes.length) return;
       const rect = viewport().getBoundingClientRect(), width = rect.width / ui(), height = rect.height / ui(), left = Math.min(...boxes.map(box => box.x)), top = Math.min(...boxes.map(box => box.y)), right = Math.max(...boxes.map(box => box.x + box.w)), bottom = Math.max(...boxes.map(box => box.y + box.h));
@@ -1374,7 +1307,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     if (name === 'ai-open') return s.ai && !s.ai.cardIds.length ? closeAi() : openAi([], s.board.nodes.length ? centre() : [0, 0]);
     if (name === 'ask-here') { const words = host.querySelector('[data-dc-menu-q]')?.value.trim() || ''; openAi([], s.menu?.at || centre()); if (words && s.ai) { s.ai.text = words; const box = host.querySelector('[data-dc-ai-text]'); if (box) { box.value = words; box.focus(); } } return; }
     // (A music video starts from its song: a picked song card goes with the request.)
-    if (name === 'preset') return openAi(value === 'mv' ? [...s.picked].filter(id => song(byId(id)) && media(byId(id))).slice(0, 1) : [], s.menu?.at || (s.board.nodes.length ? centre() : [0, 0]), value);
+    if (name === 'preset') return openAi([], s.menu?.at || (s.board.nodes.length ? centre() : [0, 0]), value);
     if (name === 'song-play') { const node = byId(value), audio = node && playerOf(node); if (!audio) return; if (audio.paused || audio.ended) return playSong(node); songActive = value; audio.pause(); return paintPlaying(); }
     if (name === 'song-start') { const node = byId(value), audio = node && playerOf(node); if (!audio) return; const on = !audio.paused && !audio.ended; audio.currentTime = 0; songActive = value; return on ? playSong(node, 0) : paintPlaying(); }
     // A block of the timeline picks its cut, and the song goes to where that cut begins.
@@ -1410,7 +1343,6 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     if (name === 'unused-fold') { s.unusedHidden = !s.unusedHidden; try { storage?.setItem('awiw.director.canvas.unused.' + s.board.id, s.unusedHidden ? 'hidden' : 'shown'); } catch {} topKey = ''; paintTop(); return paintNodes(true); }
     if (name === 'take') { if (s.look?.takes) { s.look = null; paintLook(); } void flush().then(() => request(base() + '/apply', { ops: [{ op: 'take', id: value, by: 'person' }] })).then(() => reloadBoard()).catch(report); return; }
     if (name === 'song-cut') { const cut = byId(value), from = target.closest('[data-dc-song]') || target.closest('[data-dc-songrow]'), node = from && byId(from.dataset.dcSong || from.dataset.dcSongrow), audio = node && playerOf(node); if (!cut) return; if (audio) audio.currentTime = Math.max(0, cut.at); s.picked = new Set([value]); s.wire = ''; paint(); return; }
-    if (name === 'preset-here' && s.ai) { s.ai.preset = value; ai.key = ai.formKey = ''; paintAi(); placeAi(); host.querySelector('[data-dc-ai-text]')?.focus(); return; }
     if (name === 'pulse-fold') { const box0 = host.querySelector('[data-dc-pulse]'); if (box0?.classList.contains('is-tucked')) { pulseShownFor = [...s.picked][0] || ''; pulseFolded = false; } else pulseFolded = !pulseFolded; const box = host.querySelector('[data-dc-pulse]'); if (box) box.dataset.key = ''; paintPulse(); return place(); }
     if (name === 'ai-close') return closeAi();
     if (name === 'ai-send') return sendAsk();
@@ -1524,17 +1456,13 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     const first = s.boards.find(row => row.id === wanted) || s.boards[0];
     if (first) await openBoard(first.id); else await createBoard(); topKey = ''; paintTop(); }
   // While something is being made the canvas asks often; otherwise rarely.
-  function schedule(soon = false) { clearTimeout(timer); if (!host || !s.board) return; const busy = soon || s.board.state?.active || s.board.state?.queued?.length || s.asks.running.length || Object.values(s.board.results || {}).some(value => value?.status === 'running' && (value.realize || value.step));
+  function schedule(soon = false) { clearTimeout(timer); if (!host || !s.board) return; const busy = soon || s.board.state?.active || s.board.state?.queued?.length || s.asks.running.length;
     timer = setTimeout(async () => { try { const id = s.board.id, before = JSON.stringify([s.board.results, s.board.state]), data = await request(base() + '/state');
         if (s.board?.id === id) { absorb(data); const sig = JSON.stringify(data.asks || null); if (sig !== ai.sig || s.asks.running.length && ++ai.beat % 4 === 0) { ai.sig = sig; void loadAsks().then(() => { paintPulse(); paintSteps(); }).catch(() => {}); } paintPulse(); if (JSON.stringify([s.board.results, s.board.state]) !== before) paint(); tick();
           // Changed somewhere else while this screen had nothing unsaved: show it as it is now.
           if (Number.isInteger(data.layoutRevision) && data.layoutRevision !== s.board.layoutRevision && !s.dirty && !saving && !s.drag) await reloadBoard(); } } catch (error) { if (error?.name === 'AbortError') return; }
       schedule(); }, soon ? 400 : busy ? pollMs : pollMs * 4); }
   function tick() { if (!host) return; for (const el of host.querySelectorAll('[data-dc-ai-clock]')) el.textContent = clock(Math.max(0, (Date.now() - Date.parse(el.dataset.dcAiClock)) / 1000));
-    // A card the app fills by itself (a Set studio realization) runs outside the queue: its own start time and progress.
-    // (So does a cut the scene production makes: the step it is at and how long it has been at it.)
-    for (const node of s.board?.nodes || []) { const value = result(node); if (value?.status !== 'running' || !(value.realize || value.step) || !(value.stepAt || value.startedAt)) continue; const label = els.get(node.id)?.querySelector('[data-dc-clock]');
-      if (label) label.textContent = `${value.step || tr('running')} · ${clock(Math.max(0, (Date.now() - Date.parse(value.stepAt || value.startedAt)) / 1000))}${Number.isFinite(value.percent) && value.percent > 0 ? ` · ${Math.round(value.percent)}%` : ''}`; }
     const active = s.board?.state?.active; if (!active) return; const label = els.get(active.nodeId)?.querySelector('[data-dc-clock]');
     if (label) label.textContent = `${tr('running')} · ${clock(Math.max(0, (Date.now() - Date.parse(active.startedAt)) / 1000))}`; }
 

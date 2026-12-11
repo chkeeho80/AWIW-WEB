@@ -37,7 +37,7 @@ export const RULE_HANDOFF = 'A thing passed from hand to hand is passed in steps
 
 // Which of the preset rules each preset takes. (A music video has no spoken lines: its voice is the song.)
 const LOOKS = [RULE_WEATHER, RULE_PROPS, RULE_STATES, RULE_HANDOFF];
-const BY_PRESET = { film: [RULE_TRIES, RULE_AGAIN, RULE_VOICES, RULE_WALK_ON, ...LOOKS, RULE_SAID], shorts: [RULE_TRIES, RULE_AGAIN, RULE_VOICES, RULE_WALK_ON, ...LOOKS, RULE_SAID], drama: [RULE_TRIES, RULE_AGAIN, RULE_VOICES, RULE_WALK_ON, ...LOOKS, RULE_SAID], mv: [RULE_TRIES, RULE_AGAIN, RULE_WALK_ON, ...LOOKS] };
+const BY_PRESET = { shorts: [RULE_TRIES, RULE_AGAIN, RULE_VOICES, RULE_WALK_ON, ...LOOKS, RULE_SAID], drama: [RULE_TRIES, RULE_AGAIN, RULE_VOICES, RULE_WALK_ON, ...LOOKS, RULE_SAID] };
 export const commonRules = presetId => ['The common rules (for every kind of video made here):', ...(BY_PRESET[presetId] || [RULE_TRIES, RULE_AGAIN])].join('\n');
 
 // A drama in the wide frame (16:9, a film or a TV drama rather than a phone): the frame has room beside the people, and the

@@ -170,13 +170,6 @@ export async function createActivityService({dataDir,clock=()=>Date.now(),pollMs
     } else if(event.kind==='video-ai'){
       const state=status(j.status),controls=[];if(['queued','running'].includes(state))controls.push(control('cancel','Cancel','취소','/api/video/ideas/runs/'+j.id+'/cancel'));
       item={id:activityId('video-ai:'+j.id),domain:'prompts',action:'video-ai',titleEn:'Video concept suggestions',titleKo:'영상 구상 후보',target:'',status:state,createdAt:j.createdAt,updatedAt:j.updatedAt,finishedAt:j.finishedAt,progress:progress(j.completedStages,j.totalStages,'candidates'),route:route('composer','video'),controls,detail:{facts:[fact('Phase','단계',j.phase)],errors:errors(j.error)}};
-    } else if(event.kind==='scene-production'){
-      // A drama scene made cut by cut on a canvas (scene-production.mjs): the cut and step it is at, the cuts' progress.
-      const state=status(j.status),controls=[];
-      if(state==='running')controls.push(control('cancel','Stop after this cut','이 컷 뒤에 멈추기','/api/canvas/productions/'+encodeURIComponent(j.id)+'/stop'));
-      item={id:activityId('scene-production:'+j.id),domain:'comfy',action:'scene-production',titleEn:'Drama scene production',titleKo:'드라마 장면 제작',target:text(j.step||j.title||'',400),status:state,createdAt:j.createdAt,updatedAt:j.updatedAt,finishedAt:ACTIVE.has(state)?null:j.updatedAt,
-        progress:j.cuts?{completed:Math.max(0,Math.min(100,Number(j.percent)||0)),total:100,unit:'percent',label:text((j.made||0)+'/'+j.cuts+' cuts',80)}:null,
-        route:j.boardId?'#director/canvas?board='+encodeURIComponent(j.boardId):route('director','canvas'),controls,detail:{facts:[fact('Step','단계',j.step||''),fact('Cuts','컷',(j.made||0)+'/'+(j.cuts||0))],errors:errors(j.error)}};
     } else if(event.kind==='influencer-assembly'){
       const current=status(j.status==='succeeded'?'complete':j.status==='stopping'?'running':j.status),controls=[];
       if(['queued','running'].includes(current))controls.push(control('cancel','Stop assembly','컷 연결 중지','/api/ai-influencer/works/'+encodeURIComponent(j.workId)+'/assembly/stop',{requestId:j.requestId}));

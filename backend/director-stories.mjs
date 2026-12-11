@@ -1,6 +1,6 @@
 // Stories: the bible a long piece is made against. One story holds what the piece is (logline, intent, tone), the devices it
-// is built on (as many as it needs, of kinds it can add to), its people (the app's own characters, linked, not copied) and its stages (Set studio
-// places it keeps coming back to), the rules its scenes follow, and its episodes and scenes — each scene with its detail (what it
+// is built on (as many as it needs, of kinds it can add to), its people (the app's own characters, linked, not copied) and the places it needs,
+// the rules its scenes follow, and its episodes and scenes — each scene with its detail (what it
 // takes on, its situation, its flow of cuts, its lines, what it leaves for the next one, the devices it uses) and the canvas
 // it is made on. Every change is written down and can be put back. A story that is removed goes to the trash first.
 import { mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
@@ -27,11 +27,11 @@ const TAG_KEY = /^[A-Za-z0-9_-]{1,40}$/;
 export const ROMCOM_TAGS = [{ key: 'laugh', name: '웃음', colour: 'yellow' }, { key: 'flutter', name: '설렘', colour: 'pink' }, { key: 'tease', name: '아슬', colour: 'red' }];
 export const SCENE_STATES = ['plan', 'making', 'done'];
 // (Making rules — what the engine can make — hold for every story: they are the stories' common rules, kept once, not here.)
-const FIELDS = ['title', 'working', 'genres', 'ratio', 'minutes', 'logline', 'intent', 'tags', 'kinds', 'devices', 'cast', 'stages', 'needs', 'rules', 'episodes'];
+const FIELDS = ['title', 'working', 'genres', 'ratio', 'minutes', 'logline', 'intent', 'tags', 'kinds', 'devices', 'cast', 'needs', 'rules', 'episodes'];
 // (A change sets these first: what comes after is held against them.)
 const FIRST = ['tags', 'kinds', 'devices'];
 const firstOrder = (a, b) => (FIRST.includes(a) ? FIRST.indexOf(a) : 9) - (FIRST.includes(b) ? FIRST.indexOf(b) : 9);
-const LIMIT = { stories: 200, history: 400, episodes: 60, scenes: 40, cast: 12, stages: 20, kinds: 12, devices: 80, flow: 30, pairs: 12, lines: 20 };
+const LIMIT = { stories: 200, history: 400, episodes: 60, scenes: 40, cast: 12, kinds: 12, devices: 80, flow: 30, pairs: 12, lines: 20 };
 // A short list of "label: value" pairs (what a scene takes on, is set in, and leaves).
 const pairs = value => (Array.isArray(value) ? value : []).filter(plain).map(row => ({ k: words(row.k, 30).trim(), v: words(row.v, 200).trim() })).filter(row => row.k || row.v).slice(0, LIMIT.pairs);
 const keyed = (value, max) => { const seen = new Set(); return (Array.isArray(value) ? value : []).filter(plain).map(row => ({ ...row, key: TAG_KEY.test(row.key || '') && !seen.has(row.key) ? row.key : 't' + randomUUID().slice(0, 8) }))
@@ -54,10 +54,6 @@ export function cleanField(name, value, story = null) {
         .filter(row => row.title && !seen.has(row.id) && seen.add(row.id)).slice(0, LIMIT.devices); }
     case 'cast': return (Array.isArray(value) ? value : []).filter(row => plain(row) && CHAR.test(row.characterId || '')).slice(0, LIMIT.cast)
       .map(row => ({ characterId: row.characterId, role: words(row.role, 80), want: words(row.want, 400), hide: words(row.hide, 400), speech: words(row.speech, 400), bond: words(row.bond, 600) }));
-    // The stages of the story: the places it keeps coming back to, each a Set studio place with its stage cameras (a chosen
-    // picture of the room made into a camera of the set). A place is no one's own: any person can be in any stage.
-    case 'stages': { const seen = new Set(); return (Array.isArray(value) ? value : []).filter(row => plain(row) && ID.test(row.setId || '')).map(row => ({ id: ID.test(row.id || '') && !seen.has(row.id) ? row.id : randomUUID(),
-      name: words(row.name, 60).trim(), setId: row.setId, note: words(row.note, 300).trim() })).filter(row => row.name && !seen.has(row.id) && seen.add(row.id)).slice(0, LIMIT.stages); }
     case 'needs': return (Array.isArray(value) ? value : []).filter(plain).map(row => ({ name: words(row.name, 80).trim(), by: words(row.by, 80).trim() })).filter(row => row.name).slice(0, 20);
     case 'rules': return lines(value, 40, 300);
     case 'tags': { const seen = new Set(); return (Array.isArray(value) ? value : []).filter(plain).map(row => ({ key: TAG_KEY.test(row.key || '') && !seen.has(row.key) ? row.key : 't' + randomUUID().slice(0, 8), name: words(row.name, 20).trim(), colour: TAG_COLOURS.includes(row.colour) ? row.colour : 'gray' }))
@@ -79,23 +75,15 @@ export function cleanField(name, value, story = null) {
           ...(words(cut.beat, 200).trim() ? { beat: words(cut.beat, 200).trim() } : {}),
           text: words(cut.text, 300).trim(), ...(words(cut.intent, 200).trim() ? { intent: words(cut.intent, 200).trim() } : {}), ...(words(cut.shot, 300).trim() ? { shot: words(cut.shot, 300).trim() } : {}),
           ...(words(cut.changed, 300).trim() ? { changed: words(cut.changed, 300).trim() } : {}),
-          // Where its camera stands and what it looks at, in the room's metres, and the stage camera that already gives it (or none:
-          // a camera to make, from a spin of the place).
-          ...(plain(cut.camera) ? { camera: { ...(Array.isArray(cut.camera.at) && cut.camera.at.length === 2 && cut.camera.at.every(Number.isFinite) ? { at: cut.camera.at.map(v => Math.round(v * 100) / 100) } : {}),
-            ...(Array.isArray(cut.camera.look) && cut.camera.look.length === 2 && cut.camera.look.every(Number.isFinite) ? { look: cut.camera.look.map(v => Math.round(v * 100) / 100) } : {}),
-            ...(words(cut.camera.where, 240).trim() ? { where: words(cut.camera.where, 240).trim() } : {}), stage: words(cut.camera.stage, 120).trim(),
+          // Where its camera stands and what it looks at, in words, and how it moves.
+          ...(plain(cut.camera) ? { camera: { ...(words(cut.camera.where, 240).trim() ? { where: words(cut.camera.where, 240).trim() } : {}),
             ...(['fixed', 'follow', 'follow-two', 'push', 'pull'].includes(cut.camera.move) ? { move: cut.camera.move } : {}) } } : {}),
           secs: Math.max(0, Math.min(600, Math.round(Number(cut.secs) || 0))) })).filter(cut => cut.text).slice(0, LIMIT.flow),
         lines: (Array.isArray(scene.lines) ? scene.lines : []).filter(plain).map(row => ({ who: CHAR.test(row.who || '') ? row.who : '', text: words(row.text, 300).trim(), tone: words(row.tone, 80).trim() })).filter(row => row.text).slice(0, LIMIT.lines),
         devices: (Array.isArray(scene.devices) ? scene.devices : []).filter(plain).filter((row, i, all) => (!story?.devices || story.devices.some(device => device.id === row.id)) && ID.test(row.id || '') && all.findIndex(other => other.id === row.id) === i)
           .map(row => ({ id: row.id, use: SCENE_USES.includes(row.use) ? row.use : 'use' })).slice(0, 20),
-        // Where it is shot: one of the story's stages (a Set studio place) and the stage cameras of it the scene uses (their
-        // pictures are its place), or a place seen only once, in words.
-        ...(() => { if (!plain(scene.place)) return {}; const stage = (story?.stages || []).find(row => row.id === scene.place.stageId);
-          const cameras = [...new Set((Array.isArray(scene.place.cameras) ? scene.place.cameras : []).filter(name => typeof name === 'string').map(name => name.trim().slice(0, 120)).filter(Boolean))].slice(0, 12);
-          if (stage) return { place: { stageId: stage.id, setId: stage.setId, cameras } };
-          if (ID.test(scene.place.setId || '')) return { place: { setId: scene.place.setId, cameras } };
-          const once = words(scene.place.once, 300).trim(); return once ? { place: { once } } : {}; })(),
+        // Where it happens: a place, in words.
+        ...(() => { const once = plain(scene.place) ? words(scene.place.once, 300).trim() : ''; return once ? { place: { once } } : {}; })(),
         state: SCENE_STATES.includes(scene.state) ? scene.state : 'plan', ...(ID.test(scene.canvasId || '') ? { canvasId: scene.canvasId } : {}) })) }));
     default: throw fail(400, `A story has no field "${name}".`);
   }
@@ -108,12 +96,12 @@ export function newStory(title = '') {
 export const storySummary = story => {
   const scenes = story.episodes.flatMap(episode => episode.scenes), at = story.episodes.findIndex(episode => episode.scenes.some(scene => scene.state !== 'done'));
   const episode = story.episodes[at < 0 ? story.episodes.length - 1 : at];
-  return { id: story.id, title: story.title, working: story.working, genres: story.genres, logline: story.logline, cast: story.cast.map(row => row.characterId), stages: story.stages.slice(0, 1),
+  return { id: story.id, title: story.title, working: story.working, genres: story.genres, logline: story.logline, cast: story.cast.map(row => row.characterId),
     episodes: story.episodes.length, scenes: scenes.length, done: scenes.filter(scene => scene.state === 'done').length,
     now: episode ? { no: episode.no, done: episode.scenes.filter(scene => scene.state === 'done').length, scenes: episode.scenes.length } : null, updatedAt: story.updatedAt };
 };
 
-export async function createDirectorStories({ directory, think = null, placeLayout = null }) {
+export async function createDirectorStories({ directory, think = null }) {
   const root = join(directory, 'stories'), trashRoot = join(directory, 'stories-trash');
   await mkdir(root, { recursive: true }); await mkdir(trashRoot, { recursive: true });
   const stories = new Map(), trash = new Map();
@@ -132,8 +120,10 @@ export async function createDirectorStories({ directory, think = null, placeLayo
     if (!Array.isArray(story.kinds)) story.kinds = structuredClone(BASE_KINDS);
     if (!Array.isArray(story.devices)) story.devices = cleanField('devices', (story.layers || []).filter(row => row?.title).map(row => ({ kind: row.key, title: row.title, points: row.items, planned: row.when })), story);
     delete story.layers;
-    // Places were once kept on characters (2026-11-29: places are Set studio's alone): a story keeps its stages instead.
-    if (!Array.isArray(story.stages)) story.stages = []; delete story.places;
+    // Places were once kept on characters, then as stages on the story, each a Set studio place (gone 2026-12-12): a scene shot
+    // in a stage keeps that stage's name as its place, in words.
+    if (Array.isArray(story.stages)) for (const scene of (Array.isArray(story.episodes) ? story.episodes : []).flatMap(episode => Array.isArray(episode?.scenes) ? episode.scenes : [])) { const stage = plain(scene?.place) && story.stages.find(row => plain(row) && row.id === scene.place.stageId); if (stage?.name) scene.place = { once: [stage.name, stage.note].filter(Boolean).join(' — ') }; }
+    delete story.stages; delete story.places;
     story.episodes = cleanField('episodes', story.episodes || [], story);
     // What the AI was asked and proposed; an ask still thinking when the app stopped did not finish.
     if (!Array.isArray(story.proposals)) story.proposals = []; if (!Array.isArray(story.asks)) story.asks = [];
@@ -178,8 +168,6 @@ export async function createDirectorStories({ directory, think = null, placeLayo
   const choice = value => plain(value) ? { provider: ['claude', 'codex', 'gemini', 'grok'].includes(value.provider) ? value.provider : 'claude', model: words(value.model, 160), reasoning: words(value.reasoning, 40) } : { provider: 'claude', model: '', reasoning: '' };
   const brief = value => (Array.isArray(value) ? value : []).filter(plain).slice(0, 60).map(row => ({ id: words(row.id, 120), name: words(row.name, 60), age: words(String(row.age ?? ''), 20), height: words(String(row.height ?? ''), 20), voice: row.voice === true,
  }));
-  // The stages the page knows (Set studio places with their stage cameras), for the AI to write within them.
-  const stageBrief = value => (Array.isArray(value) ? value : []).filter(plain).slice(0, 40).map(row => ({ setId: words(row.setId, 120), name: words(row.name, 80), cameras: (Array.isArray(row.cameras) ? row.cameras : []).filter(name => typeof name === 'string').slice(0, 20).map(name => name.slice(0, 120)) }));
   function ask(id, body = {}) { return serial(async () => {
     const story = owned(id); if (typeof think !== 'function') throw fail(503, 'No AI is connected.');
     if (story.asks.some(row => row.status === 'thinking')) throw fail(409, 'The AI is still working on the last ask.');
@@ -187,18 +175,16 @@ export async function createDirectorStories({ directory, think = null, placeLayo
     if (scope !== 'story' && !story.episodes.some(episode => episode.scenes.some(scene => scene.id === sceneId))) throw fail(404, 'That scene was not found.');
     const row = { id: randomUUID(), at: stamp(), text: words(body.text, 2000).trim(), scope, ...(sceneId ? { sceneId } : {}), status: 'thinking', ...choice(body.ai) };
     story.asks = [...story.asks, row].slice(-30); await write(root, story);
-    void answer(id, row, brief(body.people), stageBrief(body.places)); return story; }); }
-  async function answer(id, row, people, places = []) {
+    void answer(id, row, brief(body.people)); return story; }); }
+  async function answer(id, row, people) {
     const controller = new AbortController(); running.set(row.id, controller); const began = Date.now(); let result;
-    try { const story = owned(id), sceneNow = story.episodes.flatMap(episode => episode.scenes).find(scene => scene.id === row.sceneId);
-      // A direction is written in the room as it is: its layout from the Set studio (where it fails, the direction goes on without it).
-      const room = row.scope === 'direction' && sceneNow?.place?.setId && typeof placeLayout === 'function' ? await placeLayout(sceneNow.place.setId).catch(() => null) : null;
-      const prompt = storyAiPrompt({ story, common: common.rules, people, places, scope: row.scope, sceneId: row.sceneId, text: row.text, room });
+    try { const story = owned(id);
+      const prompt = storyAiPrompt({ story, common: common.rules, people, places, scope: row.scope, sceneId: row.sceneId, text: row.text });
       result = { ok: readStoryAiAnswer(await think({ provider: row.provider, model: row.model, reasoning: row.reasoning, prompt, attachments: [], signal: controller.signal })) };
       // A scene's story or direction is reviewed before the person sees it: another reading points out what does not hold.
       if ((row.scope === 'scene' || row.scope === 'direction') && result.ok.scene && Object.keys(result.ok.scene).length) {
         await serial(async () => { const kept = stories.get(id)?.asks.find(item => item.id === row.id); if (kept) { kept.phase = 'review'; await write(root, stories.get(id)); } });
-        const review = readReview(await think({ provider: row.provider, model: row.model, reasoning: row.reasoning, prompt: reviewPrompt({ story: owned(id), scope: row.scope, sceneId: row.sceneId, draft: result.ok.scene, places, room }), attachments: [], signal: controller.signal }));
+        const review = readReview(await think({ provider: row.provider, model: row.model, reasoning: row.reasoning, prompt: reviewPrompt({ story: owned(id), scope: row.scope, sceneId: row.sceneId, draft: result.ok.scene }), attachments: [], signal: controller.signal }));
         result.ok.review = review ? { notes: review.notes } : { notes: [], failed: true };   // notes only: the writing is never changed by it
       }
     } catch (error) { result = { error: controller.signal.aborted ? 'cancelled' : error?.message || 'The AI could not answer.' }; }
