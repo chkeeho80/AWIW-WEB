@@ -630,3 +630,5 @@
 @keyframes upx-breathe{0%,100%{opacity:.38}50%{opacity:.9}}
 :root[data-ui=studio][data-ui][data-studio-page=comfy-updates] #main .cm-manager .upx .upx-wait .cm-error{margin:14px 0 16px;max-width:460px;font-size:14px;line-height:1.6;color:var(--warn)}
 @media (max-width:1400px){:root[data-ui=studio][data-ui][data-studio-page=comfy-updates] #main .cm-manager .upx .upx-reading{font-size:22px}}
+/* with no buttons left in the top bar, what the check found sits at its right end */
+:root[data-ui=studio][data-ui][data-studio-page=comfy-updates] #main .cm-manager .upx .upx-top>.upx-found{margin-left:auto;text-align:right}
