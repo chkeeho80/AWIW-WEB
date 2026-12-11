@@ -28,7 +28,7 @@ export function filterComfyPackages(nodes, query = '', filter = 'all') {
 export function createComfyManager({ api, esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])), icon = () => '', toast = () => {}, navigate = () => {}, chooseFolder, folderPicker, getHeaderHost=()=>null, onCapabilities=null, savePatch=saveSourcePatch }) {
   let environments=[], selectEnvironment=null, environmentName='', envOpen=false;
   let host, viewHost, packHost, sourceHost, sourceReturnFocus, headerControls, nodePack, packState=null, controller, timer, epoch = 0, readRevision = 0, sourceReadSerial=0, polling = false, environmentId = '', leaf = 'custom-nodes', jobViewReady = false;
-  const state = { data: null, operation:null, jobs: [], followedJobs: new Set(), dismissedJobs:new Set(), inventoryPending:false, progressReadError:false, error: '', busy: false, busyAction:'waiting', search: '', filter: 'all', updateFilter:'all', selectedJob:'',historyClosed:false, selected: '', selection: new Set(), mode: 'installed', source: 'registry', results: [], registryState:'idle', package: null, version: null, plan: null, sourceReview:null, query: '', script: false };
+  const state = { data: null, operation:null, jobs: [], followedJobs: new Set(), dismissedJobs:new Set(), inventoryPending:false, progressReadError:false, error: '', busy: false, busyAction:'waiting', search: '', filter: 'all', updateFilter:'all', selectedJob:'',historyClosed:false, selected: '', opened: '', selection: new Set(), mode: 'installed', source: 'registry', results: [], registryState:'idle', package: null, version: null, plan: null, sourceReview:null, query: '', script: false };
   const freshInstallDrafts = () => ({ git:{source:'',name:'',advanced:false},local:{source:'',name:'',advanced:false} });
   state.installDrafts = freshInstallDrafts(); state.picking = false;
   const picker = folderPicker || createFolderPicker({ esc, icon });
@@ -92,7 +92,7 @@ export function createComfyManager({ api, esc = value => String(value ?? '').rep
       : op.runtime?.owned === false ? tr('externalRuntimeBeforeUpdate')
       : blocker?.code && blocker.code !== 'runtime_running' ? blocker.message || tr('runtimePrerequisite') : tr('runtimePrerequisite');
     const message=blocker?.code==='generation_busy'?tr('generationBeforeUpdate'):kind==='runtime'?runtimeReason:kind==='console'?tr('consolePrerequisite'):kind==='management'?tr('managementPrerequisite'):blocker?.message||tr('applyUnavailable');
-    return `<div class="cm-operation-notice" role="status"><span>${esc(message)}</span>${kind==='runtime'&&!stopHere?button(tr('goLauncher'),'go-launcher'):kind==='console'?button(tr('goConsole'),'go-console'):''}</div>`;
+    return `<div class="cm-operation-notice" role="status" title="${esc(message)}"><span>${esc(message)}</span>${kind==='runtime'&&!stopHere?button(tr('goLauncher'),'go-launcher'):kind==='console'?button(tr('goConsole'),'go-console'):''}</div>`;
   }
   function paintOperation() {
     const notice=host?.querySelector('[data-cm-operation]'),readiness=host?.querySelector('[data-cm-readiness]');
@@ -165,8 +165,10 @@ export function createComfyManager({ api, esc = value => String(value ?? '').rep
     if(leaf==='updates')return '<header class="cm-history-heading"><h3>'+tr('lastOperation')+'</h3>'+activityLink()+'</header>'+jobs(leaf,{latest:true,compact:true})+(!owned.length?'<p class="cm-empty">'+tr('noJobs')+'</p>':'');
     return '<header class="cm-history-heading"><h3>'+tr('lastOperation')+'</h3>'+activityLink()+'</header>'+jobs(leaf,{latest:true,compact:true})+(previous.length?'<section class="cm-previous-operations"><h4>'+tr('previousOperations')+'</h4>'+previous.slice(0,8).map(job=>'<button type="button" data-cm="history-job" data-value="'+esc(job.id)+'" aria-pressed="'+(state.selectedJob===job.id)+'"><span title="'+esc(job.name)+'">'+esc(job.name)+'</span><span class="cm-operation-stamp">'+status(job.status)+(job.startedAt?'<time datetime="'+esc(job.startedAt)+'">'+esc(new Date(job.startedAt).toLocaleDateString())+'</time>':'')+'</span></button>').join('')+'</section>':!owned.length?'<p class="cm-empty">'+tr('noJobs')+'</p>':'');
   }
-  const layout=createComfyManagerLayout({state,tr,esc,icon,button,status,current,versionLabel,updateVersions,nodeFlags,fileState:comfyNodeFileState,filterPackages:filterComfyPackages,rowReviewable,availableRows,availability,updateReason,localChanges,operationNotice,canReview,activityLink,history:historyPanel,pack:packCard,past:pastOperations,environment:environmentPicker});
-  const installed=()=>layout.installed({detail:state.mode==='install'?install():null});
+  // One field finds what is installed and brings in what is not: an address is a Git repository, a path is a folder, anything else is a name.
+  const findKind=value=>{const text=String(value||'').trim();if(!text)return '';if(/^(https?:|ssh:|git@|github\.com\/)/i.test(text))return 'git';if(/^[a-z]:[\\/]|^[\\/~]/i.test(text))return 'local';return 'name';};
+  const layout=createComfyManagerLayout({findKind,checkFeatures:()=>typeof onCapabilities==='function'?button(tr('checkFeatures'),'check-features'):'',state,tr,esc,icon,button,status,current,versionLabel,updateVersions,nodeFlags,fileState:comfyNodeFileState,filterPackages:filterComfyPackages,rowReviewable,availableRows,availability,updateReason,localChanges,operationNotice,canReview,activityLink,history:historyPanel,pack:packCard,past:pastOperations,environment:environmentPicker});
+  const installed=()=>layout.installed({detail:bring()});
   function registryPublisher(node) {
     const publisher = node.publisher;
     if (typeof publisher === 'string') return publisher;
@@ -189,11 +191,24 @@ export function createComfyManager({ api, esc = value => String(value ?? '').rep
       <div class="cm-registry-detail-body" data-cm-scroll="${esc('registry-detail-' + node.id)}">
         <p class="cm-registry-intro">${esc(node.description || '')}</p>
         <dl class="cm-facts cm-registry-facts"><dt>${tr('registryPublisher')}</dt><dd>${esc(registryPublisher(node) || '—')}</dd><dt>${tr('registryId')}</dt><dd>${esc(node.id)}</dd><dt>${tr('repository')}</dt><dd>${link(node.repository)}</dd></dl>
-        <form data-cm-form="version" class="cm-version-form"><label class="field"><span>${tr('exactVersion')}</span><select name="version">${data.versions.map(item => `<option value="${esc(item.version)}" ${version?.version === item.version ? 'selected' : ''}>${esc(item.version)}${item.status !== 'NodeVersionStatusActive' || item.deprecated ? ' · ' + tr('unavailable') : ''}</option>`).join('')}</select></label><button class="button" ${state.busy ? 'disabled' : ''}>${tr('selectVersion')}</button></form>
+        <form data-cm-form="version" class="cm-version-form"><input type="hidden" name="version" value="${esc(version?.version || data.versions[0]?.version || '')}"><span class="cm-version-label">${tr('exactVersion')}</span><div class="cm-version-list" data-cm-scroll="${esc('registry-versions-' + node.id)}">${data.versions.map(item => `<button type="button" class="cm-version-pick" data-cm="pick-version" data-value="${esc(item.version)}" aria-pressed="${version?.version === item.version}" ${state.busy ? 'disabled' : ''}>${esc(item.version)}${item.status !== 'NodeVersionStatusActive' || item.deprecated ? `<small> · ${tr('unavailable')}</small>` : ''}</button>`).join('')}</div></form>
         ${version ? `<div class="cm-registry-version-info">${version.changelog ? `<p>${esc(version.changelog)}</p>` : ''}<p class="small">${tr('dependencies')}: ${(version.dependencies || []).map(esc).join(', ') || '—'}</p>${!acceptable ? `<p class="cm-notice">${tr('inactive')}</p>` : ''}<details><summary>${tr('included')} (${detail.includedNodes?.length || 0})</summary>${detail.includedNodesUnavailable ? `<p>${tr('detailsUnavailable')}</p>` : `<ul>${(detail.includedNodes || []).map(item => `<li>${esc(item.display_name || item.name || item.comfy_node_name || item.id)}</li>`).join('')}</ul>`}</details><label class="cm-check"><input type="checkbox" data-cm-script ${state.script ? 'checked' : ''}>${tr('script')}</label><p class="muted small">${tr('scriptHelp')}</p></div>` : ''}
       </div>
       ${version ? `<div class="cm-registry-detail-actions"><span>${tr('exactVersion')}: <strong>${esc(version.version)}</strong></span>${button(tr('reviewInstall'), 'registry-install', '', !acceptable, true)}</div>` : ''}
     </section>`;
+  }
+  function registryList() {
+    if (state.package) return versionDetails();
+    if (state.registryState === 'idle') return '';
+    const label = state.registryState === 'searching' ? 'registrySearching' : state.registryState === 'failed' ? 'registrySearchFailed' : state.results.length ? 'registryResultCount' : 'registryNoResults';
+    return `<div class="cm-registry-browser"><p class="cm-registry-search-state" role="status">${esc(tr(label, {query:state.query, count:state.results.length}))}</p><div class="cm-package-list" data-cm-scroll="registry-list" aria-label="${tr('registryResults')}">${state.results.map(item => `<button type="button" class="cm-package${state.package?.node.id === item.id ? ' selected' : ''}" data-cm="registry-detail" data-value="${esc(item.id)}" ${state.busy ? 'disabled' : ''}><span><strong>${esc(item.name || item.id)}</strong><small class="cm-registry-identity">${esc([registryPublisher(item), item.id].filter(Boolean).join(' · '))}</small>${item.repository ? `<small class="cm-registry-repository">${esc(registryRepository(item))}</small>` : ''}<small class="cm-registry-description">${esc(item.description || '')}</small></span></button>`).join('')}</div></div>`;
+  }
+  function bring() {
+    // A source chosen without typing (the folder picker) still shows its form.
+    const value = state.search.trim(), typed = findKind(value), kind = typed || (state.source === 'registry' ? '' : state.source);
+    const find = `<form data-cm-form="search" class="nx-find"><input type="search" name="query" data-cm-search placeholder="${tr('nxPlaceholder')}" aria-label="${tr('nxFind')}" value="${esc(state.search)}" autocomplete="off" spellcheck="false">${typed === 'name' ? `<button class="button nx-go" ${state.busy ? 'disabled' : ''}>${esc(tr('nxFindRegistry', {query:value}))}</button>` : ''}</form>`;
+    if (kind === 'git' || kind === 'local') return find + `<p class="nx-kind">${tr(kind === 'git' ? 'nxKindGit' : 'nxKindLocal')}</p>` + sourceInstallForm();
+    return find + (typed ? '' : `<p class="nx-hint">${tr('nxHint')}</p><div class="nx-browse">${button(tr('browseSource'), 'browse-source', '', state.picking)}</div>`) + registryList();
   }
   function install() {
     const sources = `<div class="segmented cm-source" role="group" aria-label="${tr('installSource')}">${['registry', 'git', 'local'].map(value => button(tr(value), 'source', value, false, state.source === value, state.source === value)).join('')}</div>`;
@@ -226,11 +241,12 @@ export function createComfyManager({ api, esc = value => String(value ?? '').rep
     const submit = host?.querySelector('[data-cm-install-submit]'); if (submit) submit.disabled = state.busy || state.picking || !preview.valid || preview.collision;
   }
   async function browseSource() {
-    if (state.busy || state.picking || state.source !== 'local') return;
+    if (state.busy || state.picking) return;
+    state.source = 'local';
     const generation = epoch; state.picking = true; paint();
     try {
       const path = await pickFolder({ initialPath:state.installDrafts.local.source || state.data?.root || '', title:tr('chooseNodeSource'), signal:controller?.signal });
-      if (generation === epoch && state.source === 'local' && path) state.installDrafts.local.source = path;
+      if (generation === epoch && state.source === 'local' && path) { state.installDrafts.local.source = path; state.search = path; }
     } catch (error) { if (generation === epoch && error.name !== 'AbortError') state.error = error.message || tr('error'); }
     finally { if (generation === epoch) { state.picking = false; paint(); } }
   }
@@ -348,7 +364,7 @@ export function createComfyManager({ api, esc = value => String(value ?? '').rep
     // Inventory can fail before updates() can render its normal controls.
     // Keep a retry on this screen instead of stranding it at "waiting".
     if (leaf === 'updates' && state.data === null) return `<div class="cm-manager" data-cm-leaf="updates">${layout.waiting({error:state.error||'',retry:state.error?button(tr('refreshInstalled'),'refresh'):'',side:state.jobs.length?historyPanel():''})}</div>`;
-    return `<div class="cm-manager" data-cm-leaf="${leaf}">${state.error&&!state.plan ? `<div class="cm-error" role="alert">${esc(state.error)}</div>` : ''}${leaf==='custom-nodes'?`<div class="cm-header"><div class="segmented"></div><div class="toolbar">${activityLink()}${state.busy ? `<span role="status" class="muted small">${tr(state.busyAction)}</span>` : ''}${typeof onCapabilities==='function'?button(icon('check')+tr('checkFeatures'),'check-features'):''}${button(tr('refresh'), 'refresh')}${button(icon('plus')+tr('install'),'mode','install',false,true)}</div></div>`:''}${state.data === null ? `<div class="cm-content-empty"><p class="cm-empty" role="status">${tr('waiting')}</p></div>` : !state.data.root ? `<div class="cm-content-empty"><p class="cm-empty">${tr('noRoot')}</p></div>` : leaf === 'updates' ? updates() : installed()}${state.data?.truncated ? `<p class="cm-notice">${tr('truncated')}</p>` : ''}${review()}${sourceHost?'':sourceReview()}</div>`;
+    return `<div class="cm-manager" data-cm-leaf="${leaf}">${state.error&&!state.plan ? `<div class="cm-error" role="alert">${esc(state.error)}</div>` : ''}${state.data === null ? layout.nodesWaiting({error:''}) : !state.data.root ? `<div class="cm-content-empty"><p class="cm-empty">${tr('noRoot')}</p></div>` : leaf === 'updates' ? updates() : installed()}${state.data?.truncated ? `<p class="cm-notice">${tr('truncated')}</p>` : ''}${review()}${sourceHost?'':sourceReview()}</div>`;
   }
   function rememberJobView(container) {
     return { open: new Map([...(container?.querySelectorAll?.('[data-cm-detail]') || [])].map(node => [node.dataset.cmDetail, node.open])), scroll: new Map([...(container?.querySelectorAll?.('[data-cm-log]') || [])].map(node => [node.dataset.cmLog, node.scrollTop])) };
@@ -392,6 +408,15 @@ export function createComfyManager({ api, esc = value => String(value ?? '').rep
       if (position) { node.scrollTop = position[0]; node.scrollLeft = position[1]; }
     }
   }
+  // With many nodes the names are one strip that swells where the pointer is.
+  let lensY = null;
+  function nodesLens() {
+    const view = host?.querySelector?.('.nx[data-many="true"]'), strip = view?.querySelector?.('.nx-strip'), list = view?.querySelector?.('.nx-rows');
+    if (!strip || !list?.getBoundingClientRect) return;
+    const box = list.getBoundingClientRect(), top = strip.getBoundingClientRect().top, focus = lensY === null ? box.top + box.height * .4 : lensY, A = .95, S = 84;
+    let index = 0;
+    for (const row of strip.querySelectorAll('.nx-row')) { const d = top + index++ * 40 + 20 - focus, g = Math.exp(-(d * d) / (2 * S * S)); row.style.transform = 'translateY(' + (A * S * 1.2533 * Math.tanh(1.2 * d / (S * 1.4142))).toFixed(1) + 'px) scale(' + (1 + A * g).toFixed(3) + ')'; row.style.opacity = (.38 + .62 * Math.exp(-(d * d) / (2 * 260 * 260))).toFixed(2); row.style.zIndex = String(Math.round(g * 10)); }
+  }
   function paint() {
     if (!host?.isConnected) return;
     const view = jobViewReady ? rememberJobView(host) : null, browserView = rememberBrowserView();
@@ -400,6 +425,7 @@ export function createComfyManager({ api, esc = value => String(value ?? '').rep
     if (view) restoreJobView(host, view); restoreBrowserView(browserView);
     jobViewReady = state.data !== null;
     const jobHost = host.querySelector('.cm-jobs-host'); if (jobHost) jobHost.cmJobsMarkup = historyPanel();
+    nodesLens();
     const reviewJobs = host.querySelector('[data-cm-review-jobs]'); if (reviewJobs) reviewJobs.cmJobsMarkup = jobs(classifyComfyJobWorkspace(state.plan) || leaf);
     for (const [selector, markup] of [['[data-cm-operation]', operationNotice()], ['[data-cm-readiness]', operationNotice(true)]]) { const node = host.querySelector(selector); if (node) node.cmOperationMarkup = markup; }
     if(sourceHost)paintSourceReview();else bindSourceDialog(host.querySelector('.cm-source-review'));
@@ -455,10 +481,17 @@ export function createComfyManager({ api, esc = value => String(value ?? '').rep
     state.installDrafts = freshInstallDrafts();
     const listener = { signal: controller.signal };
     const headerSlot=options.getHeaderHost?.()||getHeaderHost?.();if(headerSlot?.ownerDocument){headerControls=headerSlot.ownerDocument.createElement('div');headerControls.className='cm-header-portal';headerSlot.append(headerControls);}
-    host.addEventListener('input', event => { if (event.target.matches('[data-cm-search]')) { state.search = event.target.value; const position = event.target.selectionStart; const list = host.querySelector('[data-cm-scroll="installed-list"]'); if (list) list.scrollTop = 0; paint(); const input = host.querySelector('[data-cm-search]'); input.focus(); input.setSelectionRange(position, position); } }, listener);
+    host.addEventListener('input', event => { if (event.target.matches('[data-cm-search]')) { state.search = event.target.value; { const text = state.search.trim(), kind = findKind(text); if (kind === 'git' || kind === 'local') { state.source = kind; state.installDrafts[kind].source = kind === 'git' && /^github\.com\//i.test(text) ? 'https://' + text : text; } else state.source = 'registry'; } const position = event.target.selectionStart; const list = host.querySelector('[data-cm-scroll="installed-list"]'); if (list) list.scrollTop = 0; paint(); const input = host.querySelector('[data-cm-search]'); input.focus(); input.setSelectionRange(position, position); } }, listener);
     host.addEventListener('input', event => { const key = event.target.dataset?.cmInstallField; if (!['source','name'].includes(key) || !state.installDrafts[state.source]) return; state.installDrafts[state.source][key] = event.target.value; paintInstallDestination(); }, listener);
     host.addEventListener('toggle', event => { if (event.target.matches?.('[data-cm-install-advanced]') && state.installDrafts[state.source]) state.installDrafts[state.source].advanced = event.target.open; }, { ...listener, capture:true });
     host.addEventListener('change', event => { const target = event.target; if (target.matches('[data-cm-filter]')) { state.filter = target.value; const list = host.querySelector('[data-cm-scroll="installed-list"]'); if (list) list.scrollTop = 0; paint(); } if (target.matches('[data-cm-target]')) { if(!availableRows().some(row=>row.id===target.dataset.cmTarget)||!canReview())return;target.checked ? state.selection.add(target.dataset.cmTarget) : state.selection.delete(target.dataset.cmTarget); paintSelection(); } if (target.matches('[data-cm-script]')) state.script = target.checked; }, listener);
+    if (leaf === 'custom-nodes') {
+      host.addEventListener('pointermove', event => { if (!event.target.closest?.('.nx-rows')) return; lensY = event.clientY; nodesLens(); }, listener);
+      host.addEventListener('pointerleave', () => { lensY = null; nodesLens(); }, listener);
+      host.addEventListener('scroll', event => { if (event.target.classList?.contains('nx-rows')) nodesLens(); }, { ...listener, capture:true, passive:true });
+      // Escape works wherever the focus is, as long as this screen is the one showing.
+      (host.ownerDocument?.addEventListener ? host.ownerDocument : host).addEventListener('keydown', event => { if (event.key === 'Escape' && state.opened && host.isConnected !== false && !host.querySelector('dialog[open]')) { state.opened = ''; paint(); } }, listener);
+    }
     host.addEventListener('submit', event => {
       const form = event.target.closest('[data-cm-form]'); if (!form) return; event.preventDefault(); if (state.busy || state.picking) return;
       const body = Object.fromEntries(new FormData(form));
@@ -470,6 +503,7 @@ export function createComfyManager({ api, esc = value => String(value ?? '').rep
         body[kind === 'git' ? 'repository' : 'source'] = source;
         if (String(body.name || '').trim()) body.name = String(body.name).trim(); else delete body.name;
       }
+      if (form.dataset.cmForm === 'search' && findKind(body.query) !== 'name') return;
       if (form.dataset.cmForm === 'search') {
         // A package selected in an earlier search must never look like the
         // result of this query, including while loading or after a failure.
@@ -500,9 +534,9 @@ export function createComfyManager({ api, esc = value => String(value ?? '').rep
       if(action==='close-result'){state.dismissedJobs.add(value);state.selectedJob='';state.historyClosed=true;state.followedJobs = new Set(state.jobs.filter(active).map(job => job.id));paint();return;}
       if(action==='refresh-readiness'){if(polling)return;const generation=epoch;polling=true;target.disabled=true;void refreshReadiness().catch(error=>{if(generation===epoch&&error.name!=='AbortError')toast(error.message);}).finally(()=>{if(generation===epoch){polling=false;target.disabled=false;}});return;}
       if(action==='apply'&&!canApplyReviewed()){paintOperation();return;}
-      if (action === 'select') { state.selected = value; state.mode='installed';paint(); return; } if (action === 'mode') { state.mode = value; paint(); return; } if (action === 'source') { state.source = value; paint(); return; } if (action === 'close-package') { state.package = null; state.version = null; paint(); return; } if (action === 'close-review') { state.plan = null; paint(); return; }
+      if (action === 'select') { state.selected = value; state.opened = value; state.mode='installed';paint(); return; } if (action === 'close-node') { state.opened = ''; paint(); return; } if (action === 'mode') { state.mode = value; paint(); return; } if (action === 'source') { state.source = value; paint(); return; } if (action === 'close-package') { state.package = null; state.version = null; paint(); return; } if (action === 'close-review') { state.plan = null; paint(); return; }
       if (action === 'select-updates') {if(!canReview())return;state.selection = new Set(availableRows().map(row=>row.id)); paintSelection(); return; } if (action === 'clear-updates') { state.selection.clear(); paintSelection(); return; }
-      work(async () => { if (action === 'refresh') await load(); else if (action === 'check') { state.data.check = await request('update-check', {}); state.selection.clear(); } else if (action === 'registry-detail') await packageDetail(value); else if (action === 'registry-install') await plan({ kind: 'node-registry-install', nodeId: state.package.node.id, version: state.version.version.version }); else if (action === 'core-update') await plan({ kind: 'core-update' }); else if (action === 'batch-update') {const valid=new Set(availableRows().map(row=>row.id)),names=[...state.selection].filter(id=>valid.has(id));if(names.length)await plan({ kind: 'nodes-update', names });} else if (action === 'apply') await applyReviewed(value); else if (action === 'cancel-job') { await request('cancel-job', { jobId: value }); await refreshReadiness(); } else if (action === 'restore') await plan({ kind: 'node-restore', jobId: value }); else { const kinds = { enable: 'node-enable', disable: 'node-disable', remove: 'node-remove', dependencies: 'node-dependencies', update: 'git-update' }; if (kinds[action]) await plan({ kind: kinds[action], name: value }); } },action==='check'?'checking':action==='apply'?'applying':['batch-update','core-update','update','registry-install','restore','dependencies','enable','disable','remove'].includes(action)?'preparingReview':'waiting');
+      work(async () => { if (action === 'refresh') await load(); else if (action === 'check') { state.data.check = await request('update-check', {}); state.selection.clear(); } else if (action === 'registry-detail') await packageDetail(value); else if (action === 'pick-version') state.version = await request(`registry/${encodeURIComponent(state.package.node.id)}/versions/${encodeURIComponent(value)}`); else if (action === 'registry-install') await plan({ kind: 'node-registry-install', nodeId: state.package.node.id, version: state.version.version.version }); else if (action === 'core-update') await plan({ kind: 'core-update' }); else if (action === 'batch-update') {const valid=new Set(availableRows().map(row=>row.id)),names=[...state.selection].filter(id=>valid.has(id));if(names.length)await plan({ kind: 'nodes-update', names });} else if (action === 'apply') await applyReviewed(value); else if (action === 'cancel-job') { await request('cancel-job', { jobId: value }); await refreshReadiness(); } else if (action === 'restore') await plan({ kind: 'node-restore', jobId: value }); else { const kinds = { enable: 'node-enable', disable: 'node-disable', remove: 'node-remove', dependencies: 'node-dependencies', update: 'git-update' }; if (kinds[action]) await plan({ kind: kinds[action], name: value }); } },action==='check'?'checking':action==='apply'?'applying':['batch-update','core-update','update','registry-install','restore','dependencies','enable','disable','remove'].includes(action)?'preparingReview':'waiting');
     };
     host.addEventListener('click',handleManagerClick,listener);
     // Updates picture: a line of light and its row of words light each other up.
