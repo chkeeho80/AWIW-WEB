@@ -575,6 +575,15 @@ export async function createSynaviqueService({ dataDir, directory, appRoot = pro
     return { room, purged: true, leftovers };
   }
 
+  // Synavique talks never get write access to local files: the page has no such
+  // switch, so a request that asks for it is refused instead of saved unseen.
+  const refuseFileWork = settings => {
+    const p = settings?.permissions;
+    if (p && typeof p === 'object' && (p.mode === 'work' || ['allowedDirectories', 'commands', 'mcpTools'].some(key => Array.isArray(p[key]) && p[key].length))) {
+      throw synaviqueError('시나비크 대화에서는 내 컴퓨터의 파일 수정을 켤 수 없습니다.', 400, 'FILE_WORK_UNAVAILABLE');
+    }
+  };
+
   const login = createSynaviqueLogin({ appRoot, isBusy: () => runs.size > 0 });
   // A login refused on a real request (or working again) shows at once, not after the status caches run out.
   const stopRefusals = onLoginRefused(() => { healthEpoch++; healthCache.clear(); catalogCache.clear(); });
@@ -666,6 +675,7 @@ export async function createSynaviqueService({ dataDir, directory, appRoot = pro
         if (method === 'GET') return { status: 200, data: { rooms: store.listRooms().map(room => ({ ...room, running: runs.has(room.id) })) } };
         if (method === 'POST') {
           if (body.settings) {
+            refuseFileWork(body.settings);
             const previous = store.getDefaults();
             const next = normalizeSettings(body.settings, previous);
             await validateSelection(previous, next);
@@ -757,6 +767,7 @@ export async function createSynaviqueService({ dataDir, directory, appRoot = pro
       }
       if (!action && ['PUT', 'PATCH'].includes(method)) {
         if (runs.has(id)) throw synaviqueError('응답 중에는 설정을 변경할 수 없습니다. 응답 완료 후 저장해 주세요.', 409, 'ROOM_BUSY');
+        refuseFileWork(body.settings);
         return updateConfiguration(id, async () => {
           const previous = store.getRoom(id).settings;
           const next = normalizeSettings(body.settings || {}, previous);
