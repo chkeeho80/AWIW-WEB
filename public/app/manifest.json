@@ -445,7 +445,7 @@
     },
     {
       "path": "src/comfy-workflow-templates.js",
-      "sha256": "28b62837a93966122dc66fd3e4dd29436fc6d9ae9e1a729765222d432d0839b4"
+      "sha256": "0961a3deb58fe6615534ebe6741ec535e7e8aee5c948c3dfc20d24bd0f0097d8"
     },
     {
       "path": "src/comfy-workspace.js",
@@ -1169,7 +1169,7 @@
     },
     {
       "path": "src/locales/comfy-workflow-templates.js",
-      "sha256": "e9a99f85c07f4dcc789e574733c676c27fb1b6eeecf030c61d46a60eab6f9b36"
+      "sha256": "f3deccd3e3d0e47a4ccfa6757dae1cb64551488705eded8baac15abd72943648"
     },
     {
       "path": "src/locales/comfy-workspace.js",
@@ -1880,7 +1880,7 @@
     {
       "path": "public/app/app.js",
       "size": 368959,
-      "sha256": "243f7660ebf1092bc4828d0998553a6989998b3178f4ac4a70cf32ad45b08eed"
+      "sha256": "3f222c26cf0b6132a90b6ddd08ee2ef03761186810ac2bd3e4e463ce0b1a61bc"
     },
     {
       "path": "public/app/chunks/activity-GX2QFK7Z.js",
@@ -2258,14 +2258,14 @@
       "sha256": "940dd2eacd6688ed975f88d8075c5774e41554dfd233ca5ed904905ecb13997d"
     },
     {
+      "path": "public/app/chunks/comfy-52CVA24T.js",
+      "size": 538600,
+      "sha256": "706dc23c97284c9ae988f918545242f403f75b5f79179738658ba2c4c94e4925"
+    },
+    {
       "path": "public/app/chunks/comfy-node-guide-QBQ72G6X.js",
       "size": 71442,
       "sha256": "53388d7127aa7e4e71c4fcb2ce9440ec6bf836d26e390084755e7a2fe04eea98"
-    },
-    {
-      "path": "public/app/chunks/comfy-X3XH6B3H.js",
-      "size": 536543,
-      "sha256": "4463f948924f44bf159abcb45dd8d73b82a42a391477e524e538a50ecfce980a"
     },
     {
       "path": "public/app/chunks/composer-ai-setup-O622BVUG.js",
@@ -2700,7 +2700,7 @@
     "/src/character-studio.js": "/public/app/chunks/character-studio-JACZ6E4W.js",
     "/src/civitai-studio.js": "/public/app/chunks/civitai-studio-5BSCWCON.js",
     "/src/comfy-node-guide.js": "/public/app/chunks/comfy-node-guide-QBQ72G6X.js",
-    "/src/comfy.js": "/public/app/chunks/comfy-X3XH6B3H.js",
+    "/src/comfy.js": "/public/app/chunks/comfy-52CVA24T.js",
     "/src/composer-ai-setup.js": "/public/app/chunks/composer-ai-setup-O622BVUG.js",
     "/src/composer-film.js": "/public/app/chunks/composer-film-6BOJA422.js",
     "/src/composer-image.js": "/public/app/chunks/composer-image-BLOQ3PVC.js",
