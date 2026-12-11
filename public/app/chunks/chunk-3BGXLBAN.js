@@ -1,1 +1,0 @@
-function r(t,a){let e=typeof t=="string"?t.trim():"";return e&&!/^(?:(?:image|video|take|job|request|result)[_:-])?[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(e)?e:String(a||"")}export{r as a};

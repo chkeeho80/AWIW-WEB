@@ -5,7 +5,7 @@ import './locales/shell.js';
 export const categories = [
   {id:'assets',name:'navAssets',label:'assetsLabel',leaves:[['models','navModels','models'],['components','navComponents','components'],['images','navImages','imageAssets'],['videos','navVideos','videoAssets'],['music','navAudioAssets','musicAssets'],['characters','navCharacterAssets','characterAssets'],['canvas','navCanvasAssets','canvasAssets']]},
   {id:'composer',name:'navComposer',label:'promptsLabel',leaves:[['image','navImage','imageComposer'],['video','navVideo','videoComposer'],['motion','navMotion','motionComposer'],['music','navMusic','musicComposer'],['voice','navVoice','voiceComposer'],['character-studio','navCharacterStudio','characterStudio']]},
-  {id:'director',name:'navDirector',label:'directorLabel',leaves:[['canvas','navCanvas','directorCanvas'],['works','navWorks','directorWorks'],['stories','navStories','directorStories'],['set-studio','navSetStudio','setStudio'],['blender','navBlender','blenderHouses',{hidden:true}],['film','navFilm','directorFilm',{hidden:true}],['ai-influencer','navAiInfluencer','aiInfluencer',{hidden:true}],['music-video','navMusicVideo','musicVideoComposer',{hidden:true}],['radio','navRadio','radioComposer']]},
+  {id:'director',name:'navDirector',label:'directorLabel',leaves:[['canvas','navCanvas','directorCanvas'],['stories','navStories','directorStories']]},
   {id:'edit',name:'navEdit',label:'editLabel',leaves:[['image','navImage','imageEditor'],['video','navVideo','videoEditor']]},
   {id:'comfy',name:'navComfy',label:'comfyLabel',leaves:[['launcher','navLauncher','launcher'],['workspace','navWorkspace','workspace'],['model-hub','navModelHub','modelHub'],['updates','navUpdates','comfyUpdates'],['custom-nodes','navCustomNodes','nodes'],['console','navConsole','console']]},
   {id:'civitai',name:'navCivitai',label:'civitaiLabel',leaves:[['curate','navCurate','curate'],['search','navSearch','search'],['studio','navStudio','studio'],['updates','navUpdates','civitaiUpdates']]},
@@ -18,7 +18,9 @@ export const categories = [
 
 // Moving a workspace keeps saved links and their query context usable.
 export function canonicalWorkspaceRoute(value = '') {
-  return String(value).replace(/^#/, '').replace(/^composer\/(music-video|radio)(?=\?|$)/, 'director/$1')
+  return String(value).replace(/^#/, '')
+    // Works, Set studio, Radio drama and the earlier Film, AI influencer and Music video pages are gone: Director is its canvas.
+    .replace(/^(?:composer|director)\/(?:music-video|radio|works|set-studio|blender|film|ai-influencer)(?=\?|$).*/, 'director/canvas')
     .replace(/^director\/character-studio(?=\?|$)/, 'composer/character-studio')
     // Stock video keys moved from Settings into Create › Motion, where they are used.
     .replace(/^settings\/stock(?=\?|$)/, 'composer/motion')

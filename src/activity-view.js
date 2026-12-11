@@ -4,16 +4,16 @@ const ATTENTION = new Set(['paused', 'failed', 'partial', 'interrupted']);
 export const TERMINAL = new Set(['complete', 'canceled', 'failed', 'partial', 'interrupted']);
 export const workspaceRoute = item => {
   if (item?.domain === 'prompts') {
-    if (item.action === 'radio-ai') return '#director/radio';
+    if (item.action === 'radio-ai') return '#director/canvas';
     if (item.action === 'music-ai') return '#composer/music';
-    if (item.action === 'director-ai') return '#director/film';
+    if (item.action === 'director-ai') return '#director/canvas';
     if (item.action === 'image-remix') return '#composer/image';
     // Saved prompts have no screen of their own any more; their records stay in Activity.
     if (['prompt-saved', 'prompt-updated', 'prompt-removed'].includes(item.action)) return '#activity/all';
     // Prompt writing by the local AI now happens where pictures are made.
     return '#composer/image';
   }
-  return item?.route?.replace(/^#assets\/gallery(?=\?|$)/, '#assets/images').replace(/^#composer\/radio(?=\?|$)/, '#director/radio');
+  return item?.route?.replace(/^#assets\/gallery(?=\?|$)/, '#assets/images').replace(/^#(?:composer|director)\/(?:radio|music-video|film|ai-influencer|works|set-studio|blender)(?=\?|$).*/, '#director/canvas');
 };
 const domains = { assets: ['Assets', '자산'], comfy: ['Comfy', 'Comfy'], civitai: ['Civitai', 'Civitai'], prompts: ['Composer', '컴포저'], mcp: ['External AI', '외부 AI'] };
 const scopes = {

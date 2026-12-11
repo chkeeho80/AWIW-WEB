@@ -787,7 +787,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
       for (const c of d.candidates) acts.push(button('drama-pick', tr('dramaPick', { n: c.no }), { value: String(c.no), title: c.title, cls: 'is-primary' }));
       acts.push(button('drama-more', tr('dramaMore')));
       acts.push(`<span class="dc-drama-note"><input type="text" maxlength="1500" data-dc-drama-note placeholder="${esc(tr('dramaNoteHint'))}">${button('drama-note', tr('dramaNote'))}</span>`); }
-    if (d.needPlace && !d.busy) { for (const set of d.sets || []) acts.push(button('drama-place', tr('dramaPlace', { name: set.name }), { value: set.setId, cls: 'is-primary' })); acts.push(button('drama-studio', tr('dramaStudio'))); }
+    if (d.needPlace && !d.busy) { for (const set of d.sets || []) acts.push(button('drama-place', tr('dramaPlace', { name: set.name }), { value: set.setId, cls: 'is-primary' })); }
     if (d.error && !d.busy) acts.push(button('drama-again', tr('dramaAgain'), { cls: 'is-primary' }));
     if (prod?.state === 'making') acts.push(button('drama-stop', tr('dramaStop')));
     if (prod && ['stopped', 'failed'].includes(prod.state)) acts.push(button('drama-go', tr('dramaGo'), { cls: 'is-primary' }));
@@ -1321,7 +1321,6 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
       return paint(true); }
     if (name.startsWith('drama-') && s.board?.drama) {
       if (name === 'drama-bible') { globalThis.location.hash = '#director/stories?story=' + encodeURIComponent(s.board.drama.storyId); return; }
-      if (name === 'drama-studio') { globalThis.location.hash = '#director/blender'; return; }
       if (name === 'drama-replan') { dramaProd = await request('/api/canvas/productions/' + encodeURIComponent(s.board.drama.productionId) + '/replan', {}).catch(error => { report(error); return dramaProd; }); paintSteps(); return; }
       if (name === 'drama-stop' || name === 'drama-go') { dramaProd = await request('/api/canvas/productions/' + encodeURIComponent(s.board.drama.productionId) + '/' + (name === 'drama-stop' ? 'stop' : 'go'), {}).catch(error => { report(error); return dramaProd; }); paintSteps(); return; }
       const body = name === 'drama-pick' ? { do: 'pick', no: Number(value) } : name === 'drama-place' ? { do: 'place', setId: value } : name === 'drama-more' ? { do: 'more' } : name === 'drama-again' ? { do: 'again' } : null;
