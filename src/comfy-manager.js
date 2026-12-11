@@ -26,6 +26,7 @@ export function filterComfyPackages(nodes, query = '', filter = 'all') {
   return nodes.filter(node => (filter === 'all' || filter === 'enabled' && !node.disabled || filter === 'disabled' && node.disabled || filter === 'reviewStatus' && (comfyNodeFileState(node).modified || comfyNodeFileState(node).unclassified || node.linked || node.conflict)) && [node.name, node.remote, node.id, node.path].some(value => String(value || '').toLowerCase().includes(needle)));
 }
 export function createComfyManager({ api, esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])), icon = () => '', toast = () => {}, navigate = () => {}, chooseFolder, folderPicker, getHeaderHost=()=>null, onCapabilities=null, savePatch=saveSourcePatch }) {
+  let environments=[], selectEnvironment=null, environmentName='', envOpen=false;
   let host, viewHost, packHost, sourceHost, sourceReturnFocus, headerControls, nodePack, packState=null, controller, timer, epoch = 0, readRevision = 0, sourceReadSerial=0, polling = false, environmentId = '', leaf = 'custom-nodes', jobViewReady = false;
   const state = { data: null, operation:null, jobs: [], followedJobs: new Set(), dismissedJobs:new Set(), inventoryPending:false, progressReadError:false, error: '', busy: false, busyAction:'waiting', search: '', filter: 'all', updateFilter:'all', selectedJob:'',historyClosed:false, selected: '', selection: new Set(), mode: 'installed', source: 'registry', results: [], registryState:'idle', package: null, version: null, plan: null, sourceReview:null, query: '', script: false };
   const freshInstallDrafts = () => ({ git:{source:'',name:'',advanced:false},local:{source:'',name:'',advanced:false} });
@@ -159,9 +160,11 @@ export function createComfyManager({ api, esc = value => String(value ?? '').rep
   function historyPanel(){
     const {owned,visible}=visibleJobs(leaf,{latest:true});
     const ids=new Set(visible.map(job=>job.id)),previous=owned.filter(job=>!ids.has(job.id));
+    // On Updates the earlier operations are the plates under the core.
+    if(leaf==='updates')return '<header class="cm-history-heading"><h3>'+tr('lastOperation')+'</h3></header>'+jobs(leaf,{latest:true,compact:true})+(!owned.length?'<p class="cm-empty">'+tr('noJobs')+'</p>':'');
     return '<header class="cm-history-heading"><h3>'+tr('lastOperation')+'</h3>'+activityLink()+'</header>'+jobs(leaf,{latest:true,compact:true})+(previous.length?'<section class="cm-previous-operations"><h4>'+tr('previousOperations')+'</h4>'+previous.slice(0,8).map(job=>'<button type="button" data-cm="history-job" data-value="'+esc(job.id)+'" aria-pressed="'+(state.selectedJob===job.id)+'"><span title="'+esc(job.name)+'">'+esc(job.name)+'</span><span class="cm-operation-stamp">'+status(job.status)+(job.startedAt?'<time datetime="'+esc(job.startedAt)+'">'+esc(new Date(job.startedAt).toLocaleDateString())+'</time>':'')+'</span></button>').join('')+'</section>':!owned.length?'<p class="cm-empty">'+tr('noJobs')+'</p>':'');
   }
-  const layout=createComfyManagerLayout({state,tr,esc,icon,button,status,current,versionLabel,updateVersions,nodeFlags,fileState:comfyNodeFileState,filterPackages:filterComfyPackages,rowReviewable,availableRows,availability,updateReason,localChanges,operationNotice,canReview,activityLink,history:historyPanel,pack:packCard});
+  const layout=createComfyManagerLayout({state,tr,esc,icon,button,status,current,versionLabel,updateVersions,nodeFlags,fileState:comfyNodeFileState,filterPackages:filterComfyPackages,rowReviewable,availableRows,availability,updateReason,localChanges,operationNotice,canReview,activityLink,history:historyPanel,pack:packCard,past:pastOperations,environment:environmentPicker});
   const installed=()=>layout.installed({detail:state.mode==='install'?install():null});
   function registryPublisher(node) {
     const publisher = node.publisher;
@@ -230,6 +233,8 @@ export function createComfyManager({ api, esc = value => String(value ?? '').rep
     } catch (error) { if (generation === epoch && error.name !== 'AbortError') state.error = error.message || tr('error'); }
     finally { if (generation === epoch) { state.picking = false; paint(); } }
   }
+  function pastOperations(){const {owned,visible}=visibleJobs('updates',{latest:true}),shown=new Set(visible.map(job=>job.id));return owned.filter(job=>!active(job)).slice(0,9).map(job=>({job,shown:shown.has(job.id)}));}
+  function environmentPicker(){const many=environments.length>1;return '<span class="upx-env"><button type="button" class="upx-text" data-cm="environments" aria-expanded="'+envOpen+'"'+(many?'':' disabled')+'>'+esc(environmentName||'ComfyUI')+(many?' ▾':'')+'</button>'+(many&&envOpen?'<span class="upx-envs">'+environments.map(item=>'<button type="button" data-cm="pick-environment" data-value="'+esc(item.id)+'" aria-pressed="'+(item.id===environmentId)+'">'+esc(item.name||item.id)+'</button>').join('')+'</span>':'')+'</span>';}
   const updates=()=>layout.updates();
   function jobStage(job) {
     // Finished recovery is a result, not an operation that is still restoring.
@@ -390,7 +395,7 @@ export function createComfyManager({ api, esc = value => String(value ?? '').rep
     if (!host?.isConnected) return;
     const view = jobViewReady ? rememberJobView(host) : null, browserView = rememberBrowserView();
     host.querySelector('.cm-review')?.close(); (viewHost||host).innerHTML = render();
-    if(headerControls){const toolbar=host.querySelector('.cm-header,.cm-update-toolbar,.cm-check-toolbar');if(toolbar){toolbar.classList.add('cm-manager-header');headerControls.replaceChildren(toolbar);}}
+    if(headerControls&&leaf!=='updates'){const toolbar=host.querySelector('.cm-header,.cm-update-toolbar,.cm-check-toolbar');if(toolbar){toolbar.classList.add('cm-manager-header');headerControls.replaceChildren(toolbar);}}
     if (view) restoreJobView(host, view); restoreBrowserView(browserView);
     jobViewReady = state.data !== null;
     const jobHost = host.querySelector('.cm-jobs-host'); if (jobHost) jobHost.cmJobsMarkup = historyPanel();
@@ -443,7 +448,7 @@ export function createComfyManager({ api, esc = value => String(value ?? '').rep
   }
   function unmount() { epoch++;sourceReadSerial++;state.sourceReview=null;host?.querySelector('.cm-source-review')?.close(); controller?.abort(); nodePack?.unmount();nodePack=null;headerControls?.remove();headerControls=null;packHost=null;viewHost=null;sourceHost=null;sourceReturnFocus=null;packState=null;picker.cancel?.(); clearInterval(timer); host?.querySelector('.cm-review')?.close(); host = null; polling = false; state.busy = false; state.picking = false; jobViewReady = false; }
   function mount(element, options = {}) {
-    unmount(); host = element; viewHost=host; if(host.ownerDocument?.createElement){viewHost=host.ownerDocument.createElement('div');viewHost.className='cm-manager-content';packHost=host.ownerDocument.createElement('div');packHost.className='cm-node-pack-host';sourceHost=host.ownerDocument.createElement('div');sourceHost.className='cm-source-review-host';host.replaceChildren(viewHost,packHost,sourceHost);} environmentId = options.environmentId || ''; leaf = options.leaf || 'custom-nodes'; controller = new AbortController();
+    unmount(); host = element; viewHost=host; if(host.ownerDocument?.createElement){viewHost=host.ownerDocument.createElement('div');viewHost.className='cm-manager-content';packHost=host.ownerDocument.createElement('div');packHost.className='cm-node-pack-host';sourceHost=host.ownerDocument.createElement('div');sourceHost.className='cm-source-review-host';host.replaceChildren(viewHost,packHost,sourceHost);} environmentId = options.environmentId || ''; leaf = options.leaf || 'custom-nodes'; environments=Array.isArray(options.environments)?options.environments:[]; selectEnvironment=options.onSelectEnvironment||null; environmentName=options.environment?.name||''; envOpen=false; controller = new AbortController();
     if (!document.querySelector('link[data-comfy-manager-style]')) { const style = document.createElement('link'); style.rel = 'stylesheet'; style.href = '/src/comfy-manager.css'; style.dataset.comfyManagerStyle = 'true'; document.head.append(style); }
     Object.assign(state, { data: null, operation:null, jobs: [], followedJobs: new Set(), dismissedJobs:new Set(), inventoryPending:false, progressReadError:false, error: '', selection: new Set(), plan: null, sourceReview:null, package: null, version: null, selected: '', mode: 'installed',selectedJob:'',historyClosed:false,updateFilter:'all',script:false, results:[], query:'', registryState:'idle' });
     state.installDrafts = freshInstallDrafts();
@@ -484,11 +489,12 @@ export function createComfyManager({ api, esc = value => String(value ?? '').rep
       });
     }, listener);
     const handleManagerClick=event => { const target = event.target.closest('[data-cm]'); if (!target || target.disabled) return; const action = target.dataset.cm, value = target.dataset.value;
+      if(action==='environments'){envOpen=!envOpen;paint();return;}if(action==='pick-environment'){envOpen=false;if(value!==environmentId)selectEnvironment?.(value);else paint();return;}
       if(action==='review-source'){void openSourceReview(value);return;}if(action==='close-source'){closeSourceReview();return;}if(action==='save-source-patch'){void downloadSourcePatch(value);return;}
       if(action==='source-recovery'||action==='source-update'){const data=state.sourceReview?.data;if(!data||data.nodeId!==value||data.readOnly!==true||!sourceNode()||state.busy||!canReview()||(action==='source-recovery'?!sourceRecoveryAllowed():!data.canUpdate))return;const kind=action==='source-recovery'?'node-remove':'git-update';closeSourceReview({repaint:false});void work(()=>plan({kind,name:value}),'preparingReview');return;}
       if(action==='go-launcher'){closeSourceReview({repaint:false});navigate('comfy','launcher');return;}if(action==='go-console'){closeSourceReview({repaint:false});navigate('comfy','console');return;}if(action==='go-updates'){navigate('comfy','updates');return;}
       if(action==='check-features'){if(!state.busy&&typeof onCapabilities==='function')void Promise.resolve().then(()=>onCapabilities()).catch(error=>toast(error.message));return;}
-      if(action==='node-pack'){nodePack?.open();return;}if(action==='history-job'){state.selectedJob=value;state.historyClosed=false;state.dismissedJobs.delete(value);paintJobs();return;}if(action==='show-recovery'){if(state.mode==='install'){state.mode='installed';paint();}const section=host.querySelector('.cm-recoverable');for(let parent=section;parent&&parent!==host;parent=parent.parentElement)if(parent.tagName==='DETAILS')parent.open=true;section?.scrollIntoView?.({block:'nearest'});return;}if(action==='filter'||action==='update-filter'){state[action==='filter'?'filter':'updateFilter']=value;paint();return;}
+      if(action==='node-pack'){nodePack?.open();return;}if(action==='history-job'){state.selectedJob=value;state.historyClosed=false;state.dismissedJobs.delete(value);paintJobs();for(const plate of host.querySelectorAll('.upx-old[data-cm="history-job"]'))plate.setAttribute('aria-pressed',String(plate.dataset.value===value));return;}if(action==='show-recovery'){if(state.mode==='install'){state.mode='installed';paint();}const section=host.querySelector('.cm-recoverable');for(let parent=section;parent&&parent!==host;parent=parent.parentElement)if(parent.tagName==='DETAILS')parent.open=true;section?.scrollIntoView?.({block:'nearest'});return;}if(action==='filter'||action==='update-filter'){state[action==='filter'?'filter':'updateFilter']=value;paint();return;}
       if(action==='browse-source'){void browseSource();return;}
       if(action==='close-result'){state.dismissedJobs.add(value);state.selectedJob='';state.historyClosed=true;state.followedJobs = new Set(state.jobs.filter(active).map(job => job.id));paint();return;}
       if(action==='refresh-readiness'){if(polling)return;const generation=epoch;polling=true;target.disabled=true;void refreshReadiness().catch(error=>{if(generation===epoch&&error.name!=='AbortError')toast(error.message);}).finally(()=>{if(generation===epoch){polling=false;target.disabled=false;}});return;}

@@ -149,3 +149,7 @@ registerMessages('comfyManager', {
     reasonNotGit:'이 설치에는 업데이트할 Git 저장소가 없어요.',reasonLinked:'외부 폴더로 연결된 패키지예요. AWIW는 연결된 외부 소스를 업데이트하지 않아요.',reasonDetached:'현재 체크아웃이 브랜치에 속하지 않아요. 사용할 브랜치를 지정한 뒤 업데이트하세요.',reasonUpstream:'현재 브랜치가 origin의 브랜치를 추적하지 않아 업데이트 대상을 확인할 수 없어요.',reasonUnofficial:'공식 ComfyUI 저장소에 연결된 체크아웃이 아니어서 공식 안정 버전을 적용할 수 없어요.',reasonDiverged:'로컬과 원격의 변경 이력이 갈라져 있어요. Git 이력을 정리한 뒤 업데이트하세요.',reasonUnknown:'설치된 버전과 원격 버전을 비교하지 못했어요.',reasonCheckFailed:'업데이트 확인을 완료하지 못했어요.',diverged:'변경 이력 충돌',
   },
 });
+registerMessages('comfyManager',{
+ en:{upTitle:'Updates',upOnBase:'{count} resting on the core',upCoreKind:'the base every node rests on',upCalmChecked:'{count} up to date',upCalmUnchecked:'{count} more · not checked yet',upShowNames:'Names',upPast:'Earlier work · older further down',upSummary:'What the check found',upSumNodes:'{available} to update · {current} current · {excluded} left out'},
+ ko:{upTitle:'업데이트',upOnBase:'본체 위에 얹힌 것 {count}개',upCoreKind:'모든 노드가 올라앉은 바닥',upCalmChecked:'최신 {count}개',upCalmUnchecked:'그 밖의 {count}개 · 아직 확인 전',upShowNames:'이름 보기',upPast:'지난 작업 · 아래로 갈수록 오래된 것',upSummary:'확인한 것',upSumNodes:'올릴 것 {available}개 · 최신 {current}개 · 빠진 것 {excluded}개'}
+});
