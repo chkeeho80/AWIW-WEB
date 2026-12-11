@@ -577,3 +577,6 @@
 @media (max-width:1700px){:root[data-ui=studio][data-ui][data-studio-page=comfy-updates] #main .cm-manager .upx .upx-stack{column-gap:48px;padding-right:48px}}
 @media (max-width:1400px){:root[data-ui=studio][data-ui][data-studio-page=comfy-updates] #main .cm-manager .upx .upx-stack{grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:32px;margin-left:36px;padding-right:36px}}
 :root[data-ui=studio][data-ui][data-studio-page=comfy-updates] #main .cm-manager .upx .upx-node .cm-update-row-main small{display:none}
+/* the node column lists every node by name; the groups are headings that can still fold */
+:root[data-ui=studio][data-ui][data-studio-page=comfy-updates] #main .cm-manager .upx :is(.upx-calm,.upx-omitted){margin-top:14px}
+:root[data-ui=studio][data-ui][data-studio-page=comfy-updates] #main .cm-manager .upx .upx-calm>summary span{display:none}
