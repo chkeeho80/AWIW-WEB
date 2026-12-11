@@ -7,7 +7,7 @@ const escape = value => String(value ?? '').replace(/[&<>"']/g, character => ({ 
 
 export function createComfyTerminal({ api, esc = escape, icon = () => '', toast = () => {},getEnvironment=()=>null,getHeaderHost=()=>null }) {
   let host, environmentId = '', controller, timer, epoch = 0, revision = 0, refreshTask = null, refreshRequested = false, busy = false, snapshot = null, sessionId = '', cursor = null, output = '', follow = true, historyIndex = null, pendingInput = '';
-  const views = new Map();
+  const views = new Map(), opened = new Map();
 
   let readError = '', lastReadAt = 0,headerSlot=null;
   const view = () => { if (!views.has(environmentId)) views.set(environmentId, { sessionId:'', drafts:new Map() }); return views.get(environmentId); };
@@ -20,7 +20,21 @@ export function createComfyTerminal({ api, esc = escape, icon = () => '', toast 
   };
   function paint(){
     if(!host)return;if(!environmentId){host.innerHTML=`<p class="muted">${esc(tr('noEnvironment'))}</p>`;return;}
-    host.innerHTML=`<section class="comfy-terminal ct-studio-frame" aria-label="${esc(tr('title'))}"><aside class="comfy-terminal-sessions"><header><h3>${esc(tr('sessions'))}</h3>${button(tr('newSession'),'create')}</header><select data-terminal-session class="ct-native-session" aria-label="${esc(tr('sessions'))}"></select><div class="comfy-terminal-session-list" data-terminal-session-list></div><footer><details class="comfy-terminal-removed" data-terminal-removed hidden><summary data-terminal-removed-summary></summary><div data-terminal-removed-list></div></details><small>${esc(tr('description'))}</small></footer></aside><section class="comfy-terminal-center"><header class="comfy-terminal-toolbar"><strong data-terminal-current-title></strong><strong data-terminal-single-session hidden></strong><code data-terminal-cwd></code><span class="status-pill" data-terminal-status></span><div class="comfy-terminal-session-actions"><label class="ct-follow"><input type="checkbox" data-terminal-follow checked>${esc(tr('follow'))}</label>${button(tr('copy'),'copy')}${button(tr('interrupt'),'interrupt')}${button(tr('end'),'end')}${button(tr('removeSession'),'delete-session')}</div></header><p class="comfy-terminal-notice muted small" data-terminal-notice hidden></p><div class="comfy-terminal-stage"><div class="comfy-terminal-session-divider" data-terminal-divider></div><div class="comfy-terminal-records" data-terminal-records hidden></div><details class="comfy-terminal-transcript" data-terminal-transcript open><summary>${esc(tr('fullTranscript'))}</summary><article class="comfy-terminal-transcript-block" data-terminal-block><header><span data-terminal-output-heading>${esc(tr('sessionOutput'))}</span><code data-terminal-current-command></code></header><pre class="comfy-terminal-output" data-terminal-output tabindex="0" role="log" aria-live="off" aria-label="${esc(tr('output'))}"></pre></article></details></div><footer class="comfy-terminal-composer"><p class="comfy-error" data-terminal-error role="status" hidden></p><div class="comfy-terminal-reply" data-terminal-reply-badge hidden><span>${esc(tr('replyMode'))}</span><small>${esc(tr('inputHelp'))}</small></div><form data-terminal-form><label class="field"><span data-terminal-input-label>${esc(tr('command'))}</span><input data-terminal-command autocomplete="off" spellcheck="false" aria-label="${esc(tr('command'))}"></label><button class="button primary" type="submit" data-terminal-submit>${esc(tr('run'))}</button></form><p class="muted small" data-terminal-input-help>${esc(tr('commandHelp'))}</p></footer></section><aside class="comfy-terminal-reuse-region"><div class="comfy-terminal-reuse-content" data-terminal-reuse><header><h3>${esc(tr('saved'))}</h3>${button(tr('save'),'save')}</header><div data-terminal-saved></div><section class="comfy-terminal-templates"><h3>${esc(tr('templates'))}</h3><div class="comfy-terminal-template-chips">${['python','pythonPath','pip','packages'].map(key=>`<button type="button" data-terminal-template-id="${key}">${esc(tr(key))}</button>`).join('')}</div><select class="ct-native-template" data-terminal-template aria-label="${esc(tr('templates'))}"><option value="">${esc(tr('chooseTemplate'))}</option>${['python','pythonPath','pip','packages'].map(key=>`<option value="${key}">${esc(tr(key))}</option>`).join('')}</select><p>${esc(tr('templateHelp'))}</p></section><section class="comfy-terminal-info"><h3>${esc(tr('sessionInfo'))}</h3><dl data-terminal-info></dl></section><details class="comfy-terminal-help"><summary>${esc(tr('about'))}</summary><p>${esc(tr('description'))}</p><p>${esc(tr('limitation'))}</p></details><p class="comfy-terminal-permissions">${esc(tr('userPermissions'))}</p></div></aside></section>`;
+    const chips=['python','pythonPath','pip','packages'];
+    host.innerHTML=`<section class="comfy-terminal ct-studio-frame ct-line" data-ct-stage="empty" data-ct-mode="closed" aria-label="${esc(tr('title'))}">
+<nav class="ct-tabs" aria-label="${esc(tr('sessions'))}"><div class="ct-tab-list" data-terminal-session-list></div>${button(tr('newSession'),'create')}<details class="comfy-terminal-removed" data-terminal-removed hidden><summary data-terminal-removed-summary></summary><div data-terminal-removed-list></div></details><span class="ct-where" data-terminal-where></span></nav>
+<select data-terminal-session class="ct-native-session" aria-label="${esc(tr('sessions'))}"></select>
+<div class="ct-col">
+<div class="ct-flow" data-terminal-flow><div class="ct-flow-pad"></div><p class="comfy-terminal-notice" data-terminal-notice hidden></p><div class="comfy-terminal-session-divider" data-terminal-divider></div><div class="comfy-terminal-records" data-terminal-records hidden></div><details class="comfy-terminal-transcript" data-terminal-transcript open><summary>${esc(tr('fullTranscript'))}</summary><article class="comfy-terminal-transcript-block" data-terminal-block><pre class="comfy-terminal-output" data-terminal-output tabindex="0" role="log" aria-live="off" aria-label="${esc(tr('output'))}"></pre></article></details></div>
+<div class="ct-bottom comfy-terminal-composer">
+<h2 class="ct-hello">${esc(tr('hello'))}</h2><p class="ct-hello-sub">${esc(tr('helloSub'))}</p>
+<label class="ct-follow"><input type="checkbox" data-terminal-follow checked><span>${esc(tr('backToNew'))}</span></label>
+<p class="comfy-error" data-terminal-error role="status" hidden></p><div class="ct-reply" data-terminal-reply-badge hidden><span>${esc(tr('replyMode'))}</span><small>${esc(tr('inputHelp'))}</small></div>
+<button type="button" class="ct-hint" data-terminal-action="use-env-python" hidden><span>${esc(tr('otherPython'))}</span><b>${esc(tr('useEnvPython'))}</b></button><form data-terminal-form class="ct-field"><span class="ct-mark" aria-hidden="true"></span><input data-terminal-command autocomplete="off" spellcheck="false" aria-label="${esc(tr('command'))}"><button type="button" class="button ct-stop" data-terminal-action="interrupt">${esc(tr('stopShort'))}</button><button type="button" class="button primary ct-open" data-terminal-action="create">${esc(tr('openSession'))}</button><button class="button primary ct-go" type="submit" data-terminal-submit>${esc(tr('run'))}</button></form>
+<div class="ct-say" data-terminal-reuse><span class="ct-say-label">${esc(tr('often'))}</span>${chips.map(key=>`<button type="button" data-terminal-template-id="${key}">${esc(tr(key))}</button>`).join('')}<span class="ct-saved" data-terminal-saved></span><button type="button" class="ct-save" data-terminal-action="save">${esc(tr('saveThis'))}</button></div>
+<div class="ct-foot"><span>${esc(tr('userPermissions'))}</span><button type="button" data-terminal-action="copy">${esc(tr('copy'))}</button><button type="button" data-terminal-action="end">${esc(tr('end'))}</button><button type="button" data-terminal-action="delete-session">${esc(tr('removeSession'))}</button><button type="button" data-terminal-action="about">${esc(tr('about'))}</button></div>
+<details class="comfy-terminal-help"><summary>${esc(tr('about'))}</summary><p>${esc(tr('description'))}</p><p>${esc(tr('limitation'))}</p><p>${esc(tr('commandHelp'))}</p><p>${esc(tr('templateHelp'))}</p></details>
+</div></div></section>`;
     update();
   }
   function error(message = '') { const target = element('[data-terminal-error]'); if (target) { target.textContent = message; target.hidden = !message; } }
@@ -31,8 +45,9 @@ export function createComfyTerminal({ api, esc = escape, icon = () => '', toast 
     const single = element('[data-terminal-single-session]'); if (single) { single.hidden = sessions.length > 1; single.textContent = session?.title || tr('idle'); }
     const status = element('[data-terminal-status]'); if (status) { status.textContent = session ? tr(session.status) : tr(sessionId || !snapshot ? 'loading' : 'idle'); status.dataset.state = session?.status || 'idle'; }
     const title=element('[data-terminal-current-title]');if(title)title.textContent=session?.title||tr('idle');
-    const list=element('[data-terminal-session-list]');if(list){const markup=sessions.map(item=>`<button type="button" class="comfy-terminal-session-row" data-terminal-select="${esc(item.id)}" data-state="${esc(item.status)}" aria-pressed="${item.id===sessionId}" ${busy?'disabled':''}><strong>${esc(item.title)}</strong><small>${esc(tr(item.status))}${item.currentCommand?' · '+esc(item.currentCommand):''}</small></button>`).join('')||`<p class="muted small">${esc(tr('noSession'))}</p>`;if(list.terminalMarkup!==markup){list.innerHTML=markup;list.terminalMarkup=markup;}}
+    const list=element('[data-terminal-session-list]');if(list){const markup=sessions.map(item=>`<button type="button" class="comfy-terminal-session-row" data-terminal-select="${esc(item.id)}" data-state="${esc(item.status)}" aria-pressed="${item.id===sessionId}" title="${esc(tr(item.status))}${item.currentCommand?' · '+esc(item.currentCommand):''}" ${busy?'disabled':''}><i aria-hidden="true"></i><strong>${esc(item.title)}</strong><small>${esc(tr(item.status))}</small></button>`).join('');if(list.terminalMarkup!==markup){list.innerHTML=markup;list.terminalMarkup=markup;}}
     const environment=getEnvironment()||{},facts=[[tr('environment'),environment.name||environmentId],[tr('shell'),snapshot?.capabilities?.shell],[tr('workingFolder'),session?.cwd],[tr('pythonExecutable'),environment.python],[tr('started'),session?.createdAt?new Date(session.createdAt).toLocaleString():''],[tr('retainedCommands'),session?.history?String(session.history.length):'']],info=element('[data-terminal-info]');if(info)info.innerHTML=facts.filter(([,value])=>value!==null&&value!==undefined&&value!=='').map(([label,value])=>`<dt>${esc(label)}</dt><dd title="${esc(value)}">${esc(value)}</dd>`).join('');
+    const where=element('[data-terminal-where]');if(where){const folder=String(session?.cwd||'').split(/[\\/]/).filter(Boolean).slice(-3).join('\\');where.textContent=[environment.name,snapshot?.capabilities?.shell,folder].filter(Boolean).join(' · ');where.title=[session?.cwd,environment.python].filter(Boolean).join('\n');}
     const divider=element('[data-terminal-divider]');if(divider)divider.textContent=[session?.createdAt?new Date(session.createdAt).toLocaleString():'',snapshot?.capabilities?.shell,session?.cwd].filter(Boolean).join(' · ');
     const command=element('[data-terminal-current-command]');if(command){command.textContent=session?.currentCommand||'';command.hidden=!session?.currentCommand;}
     const block=element('[data-terminal-block]');if(block)block.dataset.state=session?.status||'idle';
@@ -43,8 +58,13 @@ export function createComfyTerminal({ api, esc = escape, icon = () => '', toast 
     const records=element('[data-terminal-records]'),position=records?.scrollTop||0,structured=updateTerminalCommandRecords(records,session,{tr,esc}),transcript=element('[data-terminal-transcript]');
     if(transcript){if(transcript.dataset.structured!==String(structured)){transcript.open=!structured;transcript.dataset.structured=String(structured);}const summary=transcript.querySelector?.('summary');if(summary)summary.hidden=!structured;}
     if(records)records.scrollTop=follow?records.scrollHeight:position;
+    // Finished commands fold to one line; the newest and any running one stay open unless the user chose otherwise.
+    const cards=[...(records?.querySelectorAll?.('.ct-command-record')||[])];cards.forEach((card,index)=>{const id=card.dataset.commandRecord,chosen=opened.get(sessionId+'/'+id),open=chosen??(index===cards.length-1||card.dataset.state==='running');card.dataset.shut=String(!open);});
+    const frame=element('.ct-studio-frame'),live=Boolean(session&&session.status!=='ended'),isReplying=Boolean(session?.canInput);
+    if(frame){frame.dataset.ctStage=!session||(live&&!structured&&!(session.history?.length)&&!session.currentCommand)?'empty':'started';frame.dataset.ctMode=isReplying?'reply':session?.canCommand?'command':live?'wait':'closed';frame.dataset.ctRunning=String(['running','interrupting'].includes(session?.status));}
+    const flow=element('[data-terminal-flow]');if(flow&&follow)flow.scrollTop=flow.scrollHeight;
     for (const [action, allowed] of [['create', Boolean(snapshot) && !sessions.some(item => item.canEnd)], ['interrupt', session?.canInterrupt], ['end', session?.canEnd], ['delete-session', session?.status === 'ended'], ['save', session?.canCommand], ['copy', Boolean(output)]]) {
-      const control = element(`[data-terminal-action="${action}"]`); if (control) control.disabled = busy || !allowed;
+      for(const control of host.querySelectorAll?.(`[data-terminal-action="${action}"]`)||[element(`[data-terminal-action="${action}"]`)]) if (control) control.disabled = busy || !allowed;
     }
     const removal=element('[data-terminal-action="delete-session"]');if(removal)removal.title=tr(session?.status==='ended'?'removeSession':'endBeforeRemove');
     const removed = snapshot?.removedSessions || [], recovery = element('[data-terminal-removed]');
@@ -53,13 +73,14 @@ export function createComfyTerminal({ api, esc = escape, icon = () => '', toast 
     const recoveryList = element('[data-terminal-removed-list]');
     if (recoveryList) { const markup = removed.map(item => `<div class="comfy-terminal-removed-row"><span>${esc(item.title)}</span><button type="button" class="button" data-terminal-restore="${esc(item.id)}" aria-label="${esc(tr('restoreSessionNamed', { name:item.title }))}" ${busy ? 'disabled' : ''}>${esc(tr('restoreSession'))}</button></div>`).join(''); if (recoveryList.terminalMarkup !== markup) { recoveryList.innerHTML = markup; recoveryList.terminalMarkup = markup; } }
     const input = element('[data-terminal-command]'), isReply = Boolean(session?.canInput), inputLabel = element('[data-terminal-input-label]'), help = element('[data-terminal-input-help]'), submit = element('[data-terminal-submit]');
-    if (input) { input.disabled = busy || !(session?.canCommand || isReply); input.setAttribute('aria-label', tr(isReply ? 'input' : 'command')); }
+    if (input) { input.disabled = busy || !(session?.canCommand || isReply); input.setAttribute('aria-label', tr(isReply ? 'input' : 'command')); input.placeholder=tr(isReply?'placeholderReply':session?.canCommand?'placeholder':live?'placeholderWait':'placeholderClosed'); }
     const badge=element('[data-terminal-reply-badge]');if(badge)badge.hidden=!isReply;const composer=element('.comfy-terminal-composer');if(composer)composer.dataset.mode=isReply?'reply':'command';
     for(const control of host.querySelectorAll?.('[data-terminal-template-id]')||[])control.disabled=busy||!session?.canCommand;
     if (inputLabel) inputLabel.textContent = tr(isReply ? 'input' : 'command');
     if (help) help.textContent = tr(isReply ? 'inputHelp' : 'commandHelp');
     if (submit) { submit.textContent = tr(isReply ? 'sendInput' : 'run'); submit.disabled = busy || !(session?.canCommand || isReply); }
-    const saved = element('[data-terminal-saved]'); if (saved) { const markup = (snapshot?.savedCommands || []).map(item => `<div class="comfy-terminal-saved-row"><button type="button" class="button subtle" data-terminal-use="${esc(item.id)}" title="${esc(item.command)}" ${busy || !session?.canCommand ? 'disabled' : ''}>${esc(item.name)}</button><button type="button" class="button subtle" data-terminal-delete="${esc(item.id)}" aria-label="${esc(tr('remove'))}" ${busy ? 'disabled' : ''}>${icon('x') || '×'}</button></div>`).join('') || `<p class="muted small">${esc(tr('noSaved'))}</p>`; if(saved.terminalMarkup !== markup) { saved.innerHTML = markup; saved.terminalMarkup = markup; } }
+    hint();
+    const saved = element('[data-terminal-saved]'); if (saved) { const markup = (snapshot?.savedCommands || []).map(item => `<div class="comfy-terminal-saved-row"><button type="button" class="button subtle" data-terminal-use="${esc(item.id)}" title="${esc(item.command)}" ${busy || !session?.canCommand ? 'disabled' : ''}>${esc(item.name)}</button><button type="button" class="button subtle" data-terminal-delete="${esc(item.id)}" aria-label="${esc(tr('remove'))}" ${busy ? 'disabled' : ''}>${icon('x') || '×'}</button></div>`).join('') || ''; if(saved.terminalMarkup !== markup) { saved.innerHTML = markup; saved.terminalMarkup = markup; } }
     const templates = element('[data-terminal-template]'); if (templates) templates.disabled = busy || !session?.canCommand;
   }
   function rememberDraft() {
@@ -121,11 +142,18 @@ export function createComfyTerminal({ api, esc = escape, icon = () => '', toast 
     const python = windows ? '"%AWIW_PYTHON%"' : '"$AWIW_PYTHON"';
     return { python: `${python} --version`, pythonPath: `${python} -c "import sys; print(sys.executable)"`, pip: `${python} -m pip --version`, packages: `${python} -m pip list` }[name];
   }
+  function envPython(command){
+    const match=String(command||'').match(/^\s*(pip3?|python3?|py)(?:\.exe)?(?=\s|$)(.*)$/i);if(!match||!selected()?.canCommand)return '';
+    const python=snapshot?.capabilities?.shell==='cmd.exe'?'"%AWIW_PYTHON%"':'"$AWIW_PYTHON"';
+    return python+(/^pip/i.test(match[1])?' -m pip':'')+match[2];
+  }
+  function hint(){const input=element('[data-terminal-command]'),note=element('[data-terminal-action="use-env-python"]');if(note)note.hidden=!envPython(input?.value);}
   function selectSession(id){
     if(busy||!snapshot?.sessions?.some(item=>item.id===id))return;
     rememberDraft();revision++;sessionId=id;view().sessionId=sessionId;output='';cursor=null;historyIndex=null;pendingInput='';readError='';error();restoreDraft();update();void refresh();
   }
   async function click(event) {
+    const recordHead=event.target.closest('.ct-command-record>header');if(recordHead){const card=recordHead.parentElement,key=sessionId+'/'+card.dataset.commandRecord;if(card.dataset.state!=='running'){opened.set(key,card.dataset.shut==='true');update();}return;}
     const sessionChoice=event.target.closest('[data-terminal-select]');if(sessionChoice&&!sessionChoice.disabled){selectSession(sessionChoice.dataset.terminalSelect);return;}
     const diagnostic=event.target.closest('[data-terminal-template-id]');if(diagnostic&&!diagnostic.disabled){insert(template(diagnostic.dataset.terminalTemplateId));return;}
     const control = event.target.closest('[data-terminal-action], [data-terminal-use], [data-terminal-delete], [data-terminal-restore]'); if (!control || control.disabled) return;
@@ -134,6 +162,7 @@ export function createComfyTerminal({ api, esc = escape, icon = () => '', toast 
     if (control.dataset.terminalDelete) { await action('delete-command', { id: control.dataset.terminalDelete }); return; }
     if (control.dataset.terminalRestore) { if (snapshot?.removedSessions?.some(item => item.id === control.dataset.terminalRestore)) await action('restore-session', { sessionId:control.dataset.terminalRestore }); return; }
     const name = control.dataset.terminalAction;
+    if(name==='use-env-python'){const next=envPython(input?.value);if(next){input.value=next;historyIndex=null;input.focus();}hint();return;}
     if(name==='about'){const help=element('.comfy-terminal-help');if(help){help.open=!help.open;help.scrollIntoView?.({block:'nearest'});}return;}
     if (name === 'copy') { try { await navigator.clipboard.writeText(output); toast(tr('copied'), {kind:'success'}); } catch (caught) { const message=caught.message||tr('error'); error(message); toast(message, {kind:'error'}); } return; }
     if (name === 'save') { if (input?.value.trim()) await action('save-command', { command: input.value }); return; }
@@ -160,7 +189,7 @@ export function createComfyTerminal({ api, esc = escape, icon = () => '', toast 
     event.target.value = historyIndex === history.length ? pendingInput : history[historyIndex];
   }
   function change(event) {
-    if (event.target.matches('[data-terminal-follow]')) { follow = event.target.checked; if (follow) { for(const node of [element('[data-terminal-output]'),element('[data-terminal-records]')])if(node)node.scrollTop=node.scrollHeight; } }
+    if (event.target.matches('[data-terminal-follow]')) { follow = event.target.checked; if (follow) { for(const node of [element('[data-terminal-output]'),element('[data-terminal-records]'),element('[data-terminal-flow]')])if(node)node.scrollTop=node.scrollHeight; } }
     if (event.target.matches('[data-terminal-session]')) {
       selectSession(event.target.value);
     }
@@ -170,9 +199,9 @@ export function createComfyTerminal({ api, esc = escape, icon = () => '', toast 
     if (host === nextHost && environmentId === (options.environmentId || '')) { update(); return; }
     unmount(); host = nextHost; environmentId = options.environmentId || ''; controller = new AbortController(); snapshot = null; sessionId = environmentId ? view().sessionId : ''; cursor = null; output = ''; follow = true; historyIndex = null; pendingInput = ''; readError = ''; lastReadAt = 0;
     if (environmentId && typeof document !== 'undefined') document.body?.classList.add('comfy-console-page');
-    paint(); if (environmentId) restoreDraft(); for (const [name, handler] of [['click', click], ['submit', submit], ['keydown', keydown], ['change', change]]) host.addEventListener(name, handler, { signal: controller.signal });
+    paint(); if (environmentId) restoreDraft(); for (const [name, handler] of [['click', click], ['submit', submit], ['keydown', keydown], ['change', change], ['input', hint]]) host.addEventListener(name, handler, { signal: controller.signal });
     headerSlot=getHeaderHost();if(headerSlot){headerSlot.innerHTML=`<button type="button" class="button" data-terminal-action="about">${esc(tr('about'))}</button>`;headerSlot.addEventListener('click',click,{signal:controller.signal});}
-    host.addEventListener('scroll', event => { const pre = event.target; if (!pre.matches?.('[data-terminal-output],[data-terminal-records]')) return; if (pre.scrollHeight - pre.clientHeight - pre.scrollTop > 32) { follow = false; const checkbox = element('[data-terminal-follow]'); if (checkbox) checkbox.checked = false; } }, { capture: true, signal: controller.signal });
+    host.addEventListener('scroll', event => { const pre = event.target; if (!pre.matches?.('[data-terminal-output],[data-terminal-records],[data-terminal-flow]')) return; if (pre.scrollHeight - pre.clientHeight - pre.scrollTop > 32) { follow = false; const checkbox = element('[data-terminal-follow]'); if (checkbox) checkbox.checked = false; } }, { capture: true, signal: controller.signal });
     document.addEventListener?.('visibilitychange', () => { if (!document.hidden) void refresh(); }, { signal:controller.signal });
     void refresh(); timer = setInterval(() => void refresh({ background:true }), 650);
   }

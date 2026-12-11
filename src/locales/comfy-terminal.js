@@ -1,6 +1,8 @@
 import { registerMessages } from '../i18n.js';
 registerMessages('comfyTerminal', {
   en: {
+    hello:'Talk to ComfyUI’s Python',helloSub:'Install or remove packages and check versions here. ComfyUI does not have to be on.',often:'Often used',saveThis:'+ Save what I typed',backToNew:'↓ Back to the newest output',stopShort:'Stop',openSession:'Open a session',placeholder:'Type a command or pick one below',placeholderReply:'Running · if it asks something, answer here',otherPython:'As typed, this goes to this PC’s own Python, not ComfyUI’s.',useEnvPython:'Use ComfyUI’s Python',placeholderWait:'Waiting for the shell…',placeholderClosed:'Open a session to type commands',
+    
     fullTranscript:'Full session transcript',legacyOutput:'Earlier session output',legacyHelp:'This output predates structured command records. Its command boundaries and exit codes are not inferred.',recordsDropped:'Earlier command records omitted ({count})',record_running:'Running',record_completed:'Completed',record_failed:'Failed',record_interrupted:'Interrupted',record_unknown:'Completion unconfirmed',unknownExit:'The shell did not report a verified command exit code.',commandExit:'Exit code {code}',commandDuration:'{seconds}s',recordTruncated:'Earlier output trimmed',
     sessionInfo:'This session',environment:'Environment',shell:'Shell',pythonExecutable:'Python',started:'Started',retainedCommands:'Commands retained',liveCommand:'Current command',replyMode:'Reply to running command',userPermissions:'Commands run with your local user permissions.',sessionOutput:'Session transcript',insert:'Insert',
 
@@ -16,6 +18,8 @@ registerMessages('comfyTerminal', {
     templateHelp: 'Templates and saved commands fill the input; they run only when you press Run.', loading: 'Loading console…', error: 'Console request failed.', endedHelp: 'This transcript is retained. Open a new session to run commands.', truncated: 'Earlier output was trimmed to keep this transcript bounded.', reset: 'The shell restarted during an interrupt; its working folder was retained, but shell variables were reset.',
   },
   ko: {
+    hello:'ComfyUI의 Python에게 말하기',helloSub:'패키지를 깔거나 지우고, 버전을 확인하는 곳이에요. ComfyUI가 꺼져 있어도 돼요.',often:'자주 쓰는 것',saveThis:'+ 지금 쓴 명령 저장',backToNew:'↓ 새 출력으로',stopShort:'멈추기',openSession:'세션 열기',placeholder:'명령을 쓰거나 아래에서 고르세요',placeholderReply:'실행 중이에요 · 무언가 물어보면 여기에 대답하세요',otherPython:'이대로 쓰면 ComfyUI가 아니라 이 PC의 다른 Python으로 가요.',useEnvPython:'ComfyUI의 Python으로 바꾸기',placeholderWait:'셸을 기다리는 중…',placeholderClosed:'세션을 열면 명령을 쓸 수 있어요',
+    
     fullTranscript:'세션 전체 출력',legacyOutput:'이전 세션 출력',legacyHelp:'명령별 기록 기능 이전의 출력입니다. 명령 경계나 종료 코드를 추정하지 않습니다.',recordsDropped:'이전 명령 기록 {count}개 생략',record_running:'실행 중',record_completed:'완료',record_failed:'실패',record_interrupted:'중단됨',record_unknown:'완료 확인 안 됨',unknownExit:'셸이 확인된 명령 종료 코드를 보고하지 않았습니다.',commandExit:'종료 코드 {code}',commandDuration:'{seconds}초',recordTruncated:'이전 출력 일부 생략',
     sessionInfo:'이 세션',environment:'환경',shell:'셸',pythonExecutable:'Python',started:'시작',retainedCommands:'보관된 명령',liveCommand:'현재 명령',replyMode:'실행 중인 명령에 응답',userPermissions:'명령은 이 PC의 현재 사용자 권한으로 실행됩니다.',sessionOutput:'세션 출력',insert:'넣기',
 
