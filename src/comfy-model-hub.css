@@ -291,3 +291,63 @@
 #main .mhx-tick>strong em{font-style:normal;color:#b7b6af;margin-left:6px}
 #main .mhx-keep{display:flex;flex-wrap:wrap;gap:0 14px;align-items:baseline;font-size:12.5px;color:var(--faint)}
 #main .mhx .mh-destination-help{font-size:12.5px}
+/* long words are folded: two lines of what the model is, one line of where it comes from */
+#main .mhx-clip:not([data-open]) .mh-summary{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+#main .mhx-clip:not([data-open]) .mhx-links{flex-wrap:nowrap;overflow:hidden;max-height:1.8em}
+#main .mhx-clip:not([data-open]) .mhx-links>*{flex:none;white-space:nowrap}
+#main .mhx-clip:not([data-open]) .mhx-links>.mh-dependencies{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
+#main .mhx .mhx-readmore{font-size:12.5px;color:var(--tint);margin-top:2px}
+#main .mhx .mhx-readmore[hidden]{display:none}
+#main .mhx .mhx-small{grid-column:auto;align-self:start;padding-left:16px}
+#main .mhx .mhx-small>summary{font-size:14.5px;font-weight:600;color:var(--ink)}
+#main .mhx .mhx-small[open]{grid-column:1/-1;padding-left:0}
+#main .mhx .mhx-small[open]>summary{padding-left:16px;margin-bottom:12px}
+#main .mhx .mhx-places>summary{font-size:13px;color:var(--dim)}
+#main .mhx .mhx-places>summary code{color:#d6d5ce}
+#main .mhx .mhx-places[open]>summary{margin-bottom:4px}
+/* seven files or more stand closer, so they stay in two rows */
+#main .mhx-hero .mh-components.mhx-parts:has(>:nth-child(7)){grid-template-columns:repeat(auto-fit,minmax(205px,1fr));gap:16px 28px}
+/* download review: the size, a small line of light, then what comes and what is already here */
+#main dialog:is(.mh-review,.mh-info-dialog)>header{padding:30px 38px 0}
+#main dialog:is(.mh-review,.mh-info-dialog)>header button.mhx-rv-close{width:40px;height:40px;min-width:0;padding:0;border-radius:20px;background:none;color:#96958e;font-size:15px;transition:background .2s,color .2s,transform .35s cubic-bezier(.2,.85,.2,1)}
+#main dialog:is(.mh-review,.mh-info-dialog)>header button.mhx-rv-close:hover{background:#ffffff14;color:#fff;transform:rotate(90deg)}
+#main dialog :is(.mh-review-body,.mh-locations-body){padding:10px 38px 26px;gap:0}
+#main dialog .mh-review-total{display:flex;align-items:baseline;gap:14px;margin:8px 0 0}
+#main dialog .mh-review-total span{font-size:58px;font-weight:750;letter-spacing:-.04em;line-height:1.05;color:#fff}
+#main dialog .mh-review-total strong{font-size:14px;font-weight:500;color:#96958e}
+#main dialog .mhx-rv-beam{display:flex;gap:4px;height:8px;margin:16px 0 14px}
+#main dialog .mhx-rv-beam>i{flex:1 1 0;min-width:14px;border-radius:4px;background:linear-gradient(90deg,#ffffff14,#ffffff30,#ffffff14);background-size:200% 100%;animation:mhx-wait 2.6s linear infinite}
+#main dialog .mhx-rv-beam>i[data-have=true]{background:#d7f25c;box-shadow:0 0 14px #d7f25c66;animation:none}
+#main dialog .mhx-rv-note{font-size:12.5px;color:#75746f;line-height:1.6}
+#main dialog .mh-review-body :is(.mh-warning,.mh-verified-notice){margin-top:8px}
+#main dialog .mh-review-body h3{margin:22px 0 2px;font-size:12px;font-weight:500;letter-spacing:.06em;color:#96958e}
+#main dialog .mh-review-body h3 small{font-size:12px;color:#5c5b57;margin-left:4px}
+#main dialog .mh-review-body article{display:grid;gap:1px;padding:11px 0}
+#main dialog .mh-review-body article+article{box-shadow:0 -1px 0 #ffffff0d}
+#main dialog .mhx-rv-line{display:flex;align-items:baseline;gap:12px;min-width:0}
+#main dialog .mhx-rv-line strong{font:13.5px ui-monospace,"Cascadia Mono",Consolas,monospace;color:#fff;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;word-break:normal}
+#main dialog .mhx-rv-size{margin-left:auto;font-size:14px;font-weight:600;color:#fff;font-variant-numeric:tabular-nums;white-space:nowrap}
+#main dialog article[data-review-file=existing] :is(.mhx-rv-line strong,.mhx-rv-size){color:#b7b6af;font-weight:500}
+#main dialog .mhx-rv-to{display:flex;gap:8px;align-items:baseline;color:#5c5b57;min-width:0}
+#main dialog .mhx-rv-to code{display:block;color:#96958e;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;word-break:normal;min-width:0}
+#main dialog .mh-review-body details{margin-top:2px}
+#main dialog .mh-review-body details[open]{display:grid;gap:3px;padding-bottom:4px}
+#main dialog .mh-review-body details[open]>:not(summary){animation:mhx-unfold .4s cubic-bezier(.2,.85,.2,1) both}
+#main dialog .mh-review-body summary::after{content:" +"}#main dialog .mh-review-body details[open]>summary::after{content:" −"}
+#main dialog .mh-review-body article+.mhx-rv-note{margin-top:14px}
+#main dialog.mh-review>footer{padding:16px 38px 30px;align-items:center;box-shadow:0 -1px 0 #ffffff0d}
+#main dialog .mh-locations-body{gap:10px;padding-top:14px}
+/* folder windows: one heading per source, its folders in two columns */
+#main dialog .mh-locations-body dl{gap:18px;margin:10px 0 4px}
+#main dialog .mh-locations-body dl>div{grid-template-columns:minmax(0,1fr);gap:6px}
+#main dialog .mh-locations-body dt{font-size:12px;letter-spacing:.04em;color:#96958e;white-space:normal;word-break:break-all}
+#main dialog .mh-locations-body dt small{color:#5c5b57;margin-left:4px;font-size:12px}
+#main dialog .mh-locations-body dd{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 26px}
+#main dialog .mh-locations-body dd code{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;word-break:normal}
+#main dialog .mh-locations-body section{gap:1px;padding:8px 0}
+#main dialog .mh-locations-body section h4{margin:0 0 2px;font-size:14px}
+#main dialog .mh-locations-body section>code{color:#fff;font-size:12.5px}
+#main dialog .mh-locations-body section:not(:last-of-type) .mh-routing a{display:none}
+#main dialog .mh-locations-body section .mh-routing code{display:inline;color:#75746f}
+#main dialog .mh-locations-body dd code{white-space:normal;overflow:visible;word-break:break-all}
+#main dialog .mh-locations-body section .mh-routing{display:flex;flex-wrap:wrap;gap:0 8px;align-items:baseline}
