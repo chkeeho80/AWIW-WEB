@@ -597,3 +597,5 @@
 :root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-workspace] .comfy-canvas-surface .comfy-canvas-offline[data-state=starting] .cw-off-go .primary{display:none}
 :root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-workspace] .comfy-canvas-surface .comfy-canvas-offline[data-state=starting] .cw-off-words>.cw-off-note{color:#d7f25c;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:min(600px,100%)}
 :root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-workspace] .comfy-canvas-surface .comfy-canvas-offline .cw-off-words>.cw-off-note{transition:color .3s}
+:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-workspace] .comfy-canvas-surface .comfy-canvas-offline .cw-off-words>.cw-off-with{margin-top:18px;min-height:20px;font-size:13.5px;line-height:1.5;color:#8b8a84;word-break:keep-all}
+@container (min-height:1300px){:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-workspace] .comfy-canvas-surface .comfy-canvas-offline .cw-off-words>.cw-off-with{font-size:16px}}
