@@ -225,6 +225,26 @@
 .syt-pt small{color:var(--faint);font-size:12px}
 .syt-pt .syt-word{font-size:12.5px;opacity:0;transition:opacity .2s}
 .syt-pt:hover .syt-word,.syt-pt .syt-word:focus-visible{opacity:1}
+.syt-bin{margin-top:34px}
+.syt .syt-bin-head{font-size:13px;color:var(--faint);letter-spacing:.02em;transition:color .2s}
+.syt .syt-bin-head:hover,.syt .syt-bin-head[data-open]{color:var(--ink)}
+.syt-bin-head i{font-style:normal;opacity:.6;margin-left:4px}
+.syt-bin .syt-note{font-size:12.5px;line-height:1.55;margin:10px 0 8px;animation:syt-bin-in .45s var(--ease) both}
+.syt-gone{gap:14px;animation:syt-bin-in .45s var(--ease) both}
+.syt-gone>span{flex:1;min-width:0;opacity:.55;transition:opacity .2s}
+.syt-gone:hover>span,.syt-gone[data-sure]>span{opacity:.9}
+.syt-gone[data-sure]{flex-wrap:wrap;row-gap:4px}
+.syt-gone[data-sure]>span{flex:1 1 100%}
+.syt-gone[data-sure]>em{margin-right:auto}
+.syt-gone[data-sure] .syt-word{opacity:1}
+.syt-gone:not(:hover):not([data-sure]):not(:focus-within) .syt-word{display:none}
+.syt-gone:hover .syt-word{opacity:1}
+:root[data-ui=studio] #main .syt :is(.syt-past,.syt-talk,.syt-line,.syt-links){scrollbar-width:none}
+.syt-gone em{font-style:normal;font-size:12.5px;color:var(--faint)}
+.syt .syt-danger{color:#ff8f7a;opacity:1}
+.syt-bin-all,.syt-bin-sure{margin-top:16px;font-size:12.5px;color:var(--faint);line-height:1.6}
+.syt-bin-all .syt-word,.syt-bin-sure .syt-word{font-size:12.5px;margin-right:12px}
+@keyframes syt-bin-in{from{opacity:0;transform:translateY(6px)}}
 
 @media (max-width:1700px),(max-height:900px){
 .syt{--pad:48px;--col:clamp(300px,27vw,420px)}

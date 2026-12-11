@@ -15,7 +15,7 @@ const short = (text, n) => { const value = String(text || '').replace(/\s+/g, ' 
 
 export function createSynaviqueWorkspace({ toast = () => {}, icon = () => '', escapeHtml = esc } = {}) {
   let root = null, alive = 0, events = null, poll = null, usageTimer = null, tick = null, loginTimer = null, picker = null, pickerHost = null;
-  let rooms = [], roomId = '', room = null, messages = [], running = false, health = [], usage = [], config = null, recent = [];
+  let rooms = [], trashed = [], trashOpen = false, sure = '', roomId = '', room = null, messages = [], running = false, health = [], usage = [], config = null, recent = [];
   let answering = 'claude', picks = {}, at = -1, choosing = null, sheet = '', seed = null, staged = [], draftSettings = {}, openModels = '', sending = false, lastActivity = '', runStarted = 0, login = null, big = false;
   const live = new Map();
 
@@ -193,7 +193,18 @@ export function createSynaviqueWorkspace({ toast = () => {}, icon = () => '', es
   }
   function paintPast() {
     refs.past.innerHTML = `<h2>${tr('Earlier talks', '이전 이야기')}</h2><button type="button" class="syt-new" data-act="new">+ ${tr('New talk', '새 이야기')}</button>` +
-      (rooms.length ? rooms.map(item => `<div class="syt-pt"${item.id === roomId ? ' data-now' : ''}><button type="button" data-act="open-room" data-id="${item.id}"><b>${esc(item.title)}</b><small>${day(new Date(item.updatedAt))}${item.running ? ' · ' + tr('answering', '답하는 중') : ''}</small></button><button type="button" class="syt-word" data-act="trash-room" data-id="${item.id}">${tr('Remove', '지우기')}</button></div>`).join('') : `<p class="syt-note">${tr('No earlier talks yet.', '아직 이전 이야기가 없어요.')}</p>`);
+      (rooms.length ? rooms.map(item => `<div class="syt-pt"${item.id === roomId ? ' data-now' : ''}><button type="button" data-act="open-room" data-id="${item.id}"><b>${esc(item.title)}</b><small>${day(new Date(item.updatedAt))}${item.running ? ' · ' + tr('answering', '답하는 중') : ''}</small></button><button type="button" class="syt-word" data-act="trash-room" data-id="${item.id}">${tr('Remove', '지우기')}</button></div>`).join('') : `<p class="syt-note">${tr('No earlier talks yet.', '아직 이전 이야기가 없어요.')}</p>`) + paintTrash();
+  }
+  function paintTrash() {
+    if (!trashed.length) return '';
+    const head = `<button type="button" class="syt-bin-head" data-act="bin"${trashOpen ? ' data-open' : ''}>${tr('Trash', '휴지통')} <i>${trashed.length}</i></button>`;
+    if (!trashOpen) return `<div class="syt-bin">${head}</div>`;
+    const all = sure === 'all'
+      ? `<p class="syt-bin-sure">${tr(`Delete all ${trashed.length} for good? They cannot be brought back.`, `${trashed.length}개를 모두 완전히 지울까요? 되살릴 수 없어요.`)} <button type="button" class="syt-word syt-danger" data-act="empty-bin">${tr('Delete all', '모두 지우기')}</button><button type="button" class="syt-word" data-act="unsure">${tr('Cancel', '취소')}</button></p>`
+      : `<p class="syt-bin-all"><button type="button" class="syt-word" data-act="sure" data-id="all">${tr('Empty the trash', '휴지통 비우기')}</button></p>`;
+    return `<div class="syt-bin" data-open>${head}<p class="syt-note">${tr('Talks stay here until you delete them for good. Pictures and videos saved in the Library are not deleted.', '완전히 지우기 전까지 여기에 남아 있어요. 라이브러리에 저장된 그림·영상은 지워지지 않아요.')}</p>${trashed.map(item => `<div class="syt-pt syt-gone"${sure === item.id ? ' data-sure' : ''}><span><b>${esc(item.title)}</b><small>${tr('removed', '지운 날')} ${day(new Date(item.deletedAt || item.updatedAt))}</small></span>${sure === item.id
+      ? `<em>${tr('Cannot be brought back.', '되살릴 수 없어요.')}</em><button type="button" class="syt-word syt-danger" data-act="purge-room" data-id="${item.id}">${tr('Delete', '지우기')}</button><button type="button" class="syt-word" data-act="unsure">${tr('Cancel', '취소')}</button>`
+      : `<button type="button" class="syt-word" data-act="restore-room" data-id="${item.id}">${tr('Bring back', '되살리기')}</button><button type="button" class="syt-word" data-act="sure" data-id="${item.id}">${tr('Delete for good', '완전히 지우기')}</button>`}</div>`).join('')}${all}</div>`;
   }
   function paintLinks() {
     const s = settings(), p = s.permissions || {};
@@ -215,7 +226,12 @@ export function createSynaviqueWorkspace({ toast = () => {}, icon = () => '', es
   }
 
   /* ---- data ---- */
-  async function loadRooms() { try { rooms = (await request('/rooms')).rooms || []; } catch (error) { fail(error); } }
+  async function loadRooms() {
+    try { rooms = (await request('/rooms')).rooms || []; } catch (error) { fail(error); }
+    try { trashed = (await request('/trash')).rooms || []; } catch { trashed = []; }
+    if (!trashed.length) trashOpen = false;
+    if (sure && sure !== 'all' && !trashed.some(item => item.id === sure)) sure = '';
+  }
   async function loadSide(own) {
     const [h, u, c, g] = await Promise.all([request('/health').catch(() => null), request('/usage').catch(() => null), request('/config').catch(() => null), fetch('/api/gallery/images?limit=3&mediaType=image&sort=recent', { credentials: 'same-origin' }).then(r => r.json()).catch(() => null)]);
     if (own !== alive) return;
@@ -319,6 +335,12 @@ export function createSynaviqueWorkspace({ toast = () => {}, icon = () => '', es
     else if (act === 'new') { leave(); sheet = ''; paint(); refs.input.focus(); }
     else if (act === 'open-room') openRoom(node.dataset.id);
     else if (act === 'trash-room') trash(node.dataset.id);
+    else if (act === 'bin') { trashOpen = !trashOpen; sure = ''; paintPast(); }
+    else if (act === 'sure') { sure = node.dataset.id; paintPast(); }
+    else if (act === 'unsure') { sure = ''; paintPast(); }
+    else if (act === 'restore-room') restore(node.dataset.id);
+    else if (act === 'purge-room') purge(node.dataset.id);
+    else if (act === 'empty-bin') purge('all');
     else if (act === 'pick-up') pickUp(node.dataset.id);
     else if (act === 'stop') stop();
     else if (act === 'assets') picker?.openAssets();
@@ -344,6 +366,20 @@ export function createSynaviqueWorkspace({ toast = () => {}, icon = () => '', es
   async function trash(id) {
     const item = rooms.find(entry => entry.id === id); if (!item) return;
     try { await request(`/rooms/${id}`, { method: 'DELETE', body: {} }); if (id === roomId) leave(); await loadRooms(); paint(); toast(tr(`"${short(item.title, 30)}" moved to the trash.`, `"${short(item.title, 30)}"을(를) 휴지통으로 옮겼어요.`)); } catch (error) { fail(error); }
+  }
+  async function restore(id) {
+    const item = trashed.find(entry => entry.id === id); if (!item) return;
+    try { await request(`/rooms/${id}/restore`, { method: 'POST', body: {} }); await loadRooms(); paint(); toast(tr(`"${short(item.title, 30)}" is back.`, `"${short(item.title, 30)}"을(를) 되살렸어요.`)); } catch (error) { fail(error); }
+  }
+  async function purge(id) {
+    if (sure !== id) return;
+    const count = id === 'all' ? trashed.length : 1, item = trashed.find(entry => entry.id === id);
+    try {
+      const result = id === 'all' ? await request('/trash/empty', { method: 'POST', body: {} }) : await request(`/rooms/${id}/purge`, { method: 'POST', body: {} });
+      sure = ''; await loadRooms(); paint();
+      toast(result.leftovers?.length ? tr('Deleted, but some of its files could not be removed.', '지웠지만 파일 일부는 지우지 못했어요.')
+        : id === 'all' ? tr(`${count} talks deleted for good.`, `${count}개를 완전히 지웠어요.`) : tr(`"${short(item?.title || '', 30)}" deleted for good.`, `"${short(item?.title || '', 30)}"을(를) 완전히 지웠어요.`));
+    } catch (error) { sure = ''; await loadRooms(); paint(); fail(error); }
   }
   function files(list) {
     for (const file of list) { const checked = inspectAttachmentFile(file); if (checked?.error) { toast(file.name + ' · ' + ({ size: tr('too large to attach.', '너무 커서 붙일 수 없어요.'), type: tr('this kind of file cannot be attached.', '붙일 수 없는 종류의 파일이에요.') }[checked.error] || tr('this file name cannot be used.', '쓸 수 없는 파일 이름이에요.')), 'error'); continue; } stage({ file, name: file.name, thumb: file.type.startsWith('image/') ? URL.createObjectURL(file) : '', progress: 0 }); }

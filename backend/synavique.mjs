@@ -3,7 +3,7 @@ import { createSynaviqueLogin } from './synavique-login.mjs';
 import { EventEmitter } from 'node:events';
 import { randomUUID, createHash } from 'node:crypto';
 import { realpathSync } from 'node:fs';
-import { stat } from 'node:fs/promises';
+import { stat, rm } from 'node:fs/promises';
 import { resolve, relative, isAbsolute, sep } from 'node:path';
 import { createSynaviqueStore, normalizeSettings, settingsFingerprint, synaviqueError, usesMainSession } from './synavique-store.mjs';
 import { inspectProvider, runProvider, onLoginRefused, forgetRefusedLogin } from './synavique-providers.mjs';
@@ -557,6 +557,24 @@ export async function createSynaviqueService({ dataDir, directory, appRoot = pro
     }
   }
 
+  // Removes a trashed conversation for good: its saved messages, then the
+  // files kept only for it. Library assets it pointed to are not touched.
+  async function purgeRoom(id) {
+    if (runs.has(id) || pendingUpdates.has(id)) throw synaviqueError('응답이 끝난 뒤 다시 시도해 주세요.', 409, 'ROOM_BUSY');
+    const room = store.purgeRoom(id), leftovers = [];
+    const key = String(id).toLowerCase();
+    if (/^[0-9a-f-]{8,64}$/.test(key)) {
+      const folders = [resolve(storageDirectory, 'materials', key), resolve(storageDirectory, 'asset-materials', key),
+        resolve(storageDirectory, 'generated-images', createHash('sha256').update(id).digest('hex'))];
+      for (const folder of folders) {
+        const local = relative(storageDirectory, folder);
+        if (!local || isAbsolute(local) || local.startsWith('..') || local.split(sep).length !== 2) continue;
+        try { await rm(folder, { recursive: true, force: true }); } catch { leftovers.push(local); }
+      }
+    }
+    return { room, purged: true, leftovers };
+  }
+
   const login = createSynaviqueLogin({ appRoot, isBusy: () => runs.size > 0 });
   // A login refused on a real request (or working again) shows at once, not after the status caches run out.
   const stopRefusals = onLoginRefused(() => { healthEpoch++; healthCache.clear(); catalogCache.clear(); });
@@ -638,6 +656,11 @@ export async function createSynaviqueService({ dataDir, directory, appRoot = pro
         if (roomId) store.getRoom(roomId);
         return { status: 200, data };
       }
+      if (method === 'POST' && path === '/api/synavique/trash/empty') {
+        const purged = [], leftovers = [];
+        for (const item of store.listTrash()) { const result = await purgeRoom(item.id); purged.push(result.room.id); leftovers.push(...result.leftovers); }
+        return { status: 200, data: { purged, leftovers } };
+      }
       if (method === 'GET' && path === '/api/synavique/trash') return { status: 200, data: { rooms: store.listTrash().map(room => ({ ...room, running: false })) } };
       if (path === '/api/synavique/rooms') {
         if (method === 'GET') return { status: 200, data: { rooms: store.listRooms().map(room => ({ ...room, running: runs.has(room.id) })) } };
@@ -701,7 +724,7 @@ export async function createSynaviqueService({ dataDir, directory, appRoot = pro
         run.interactionBroker.answer(requestId, body);
         return { status: 200, data: { accepted: true } };
       }
-      const match = path.match(/^\/api\/synavique\/rooms\/([a-zA-Z0-9-]+)(?:\/(messages|stop|restore))?$/);
+      const match = path.match(/^\/api\/synavique\/rooms\/([a-zA-Z0-9-]+)(?:\/(messages|stop|restore|purge))?$/);
       if (!match) return { status: 404, data: { error: '시나비크 경로를 찾을 수 없습니다.' } };
       const [, id, action] = match;
       if (!action && method === 'GET') {
@@ -724,6 +747,7 @@ export async function createSynaviqueService({ dataDir, directory, appRoot = pro
         emitter.removeAllListeners(id);
         return { status: 200, data: { room, deleted: true } };
       }
+      if (action === 'purge' && method === 'POST') return { status: 200, data: await purgeRoom(id) };
       if (action === 'restore' && method === 'POST') {
         if (runs.has(id)) throw synaviqueError('응답이 끝난 뒤 다시 시도해 주세요.', 409, 'ROOM_BUSY');
         if (pendingUpdates.has(id)) throw synaviqueError('설정 저장이 끝난 뒤 다시 시도해 주세요.', 409, 'SETTINGS_BUSY');

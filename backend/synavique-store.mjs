@@ -410,6 +410,21 @@ export async function createSynaviqueStore({ directory, appRoot = process.cwd() 
       if (room.deletedAt) db.prepare('UPDATE rooms SET deleted_at=NULL,updated_at=? WHERE id=?').run(new Date().toISOString(), id);
       return getRoom(id);
     },
+    // Permanent removal: only a general conversation already in the trash.
+    purgeRoom(id) {
+      const row = db.prepare("SELECT id, title, deleted_at FROM rooms WHERE id=? AND purpose='general'").get(id);
+      if (!row) throw synaviqueError('대화방을 찾을 수 없습니다.', 404, 'ROOM_NOT_FOUND');
+      if (!row.deleted_at) throw synaviqueError('휴지통으로 옮긴 대화만 완전히 지울 수 있습니다.', 409, 'ROOM_NOT_IN_TRASH');
+      db.exec('BEGIN IMMEDIATE');
+      try {
+        db.prepare('DELETE FROM message_activities WHERE message_id IN (SELECT id FROM messages WHERE room_id=?)').run(id);
+        db.prepare('DELETE FROM messages WHERE room_id=?').run(id);
+        db.prepare('DELETE FROM sessions WHERE room_id=?').run(id);
+        db.prepare('DELETE FROM rooms WHERE id=?').run(id);
+        db.exec('COMMIT');
+      } catch (error) { db.exec('ROLLBACK'); throw error; }
+      return { id: row.id, title: row.title };
+    },
     listMessages, listTimeline, getMessage,
     listPromptMessages(roomId) { return listMessages(roomId, { includeActivities: false }); },
     hasUserAttachment(roomId, attachmentId) {
