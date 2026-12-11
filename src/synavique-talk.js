@@ -55,6 +55,12 @@ export function createSynaviqueWorkspace({ toast = () => {}, icon = () => '', es
     const effort = s.reasoning?.[id] || model?.defaultReasoningEffort || '';
     return [model?.name || chosen || tr('CLI default model', 'CLI 기본 모델'), model?.reasoningEfforts?.find(item => item.id === effort)?.name || effort].filter(Boolean).join(' · ');
   }
+  function wants(item) {
+    const who = NAMES[item.provider] || 'AI', tool = String(item.toolName || item.detail || item.title || '');
+    const words = /awiw_app_discover/.test(tool) ? tr('wants to look up what AWIW can do', '가 AWIW에서 할 수 있는 일을 찾아보려고 해요') : /awiw_app_describe/.test(tool) ? tr('wants to read how an AWIW feature is used', '가 AWIW 기능의 사용법을 읽으려고 해요') : /awiw_app_read/.test(tool) ? tr('wants to read things in AWIW, such as the library', '가 라이브러리 같은 AWIW 자료를 읽으려고 해요')
+      : /awiw_show_media|awiw_media_chunk/.test(tool) ? tr('wants to show a result here', '가 결과를 여기에 보여 주려고 해요') : /awiw_app_owner_request/.test(tool) ? tr('asks for something only you can allow in AWIW', '가 AWIW에서 직접 허락이 필요한 일을 요청해요') : /awiw_app_action/.test(tool) ? tr('wants to do work in AWIW, such as making something', '가 만들기 같은 AWIW 작업을 하려고 해요') : '';
+    return words ? who + (getLocale() === 'ko' ? '' : ' ') + words : who + ' · ' + (item.title || tr('wants to do this', '이걸 하려고 해요'));
+  }
   const busyAi = () => running ? (running.currentProvider || running.activeProviders?.[0] || running.providers?.[0] || '') : '';
 
   /* ---- pictures made in this talk, in order ---- */
@@ -137,7 +143,7 @@ export function createSynaviqueWorkspace({ toast = () => {}, icon = () => '', es
     }).join('');
     const asks = (running?.interactions || []).map(item => {
       if (item.kind === 'question') return `<div class="syt-ask" data-ask="${esc(item.id)}"><b>${esc(item.title || tr('The AI is asking', 'AI가 물어봐요'))}</b>${(item.questions || []).map(q => `<label><span>${esc(q.question || q.header)}</span>${(q.options || []).length ? `<span class="syt-opts">${q.options.map(o => `<button type="button" data-act="option" data-q="${esc(q.id)}" data-value="${esc(o.label)}" title="${esc(o.description || '')}">${esc(o.label)}</button>`).join('')}</span>` : ''}<input type="text" data-q="${esc(q.id)}" placeholder="${tr('Type an answer', '답을 적어 주세요')}"></label>`).join('')}<span class="syt-ask-acts"><button type="button" class="syt-go" data-act="answer">${tr('Send answer', '답 보내기')}</button><button type="button" class="syt-word" data-act="deny">${tr('Skip', '건너뛰기')}</button></span></div>`;
-      return `<div class="syt-ask" data-ask="${esc(item.id)}"><b>${esc(NAMES[item.provider] || 'AI')} · ${esc(item.title || tr('wants to do this', '이걸 하려고 해요'))}</b>${item.detail ? `<p>${esc(short(item.detail, 300))}</p>` : ''}<span class="syt-ask-acts"><button type="button" class="syt-go" data-act="allow">${tr('Allow once', '이번만 허용')}</button><button type="button" class="syt-word" data-act="deny">${tr('Refuse', '거절')}</button></span></div>`;
+      return `<div class="syt-ask" data-ask="${esc(item.id)}"><b>${esc(wants(item))}</b>${item.detail && !/^mcp__/.test(item.detail) ? `<p>${esc(short(item.detail, 300))}</p>` : ''}<span class="syt-ask-acts"><button type="button" class="syt-go" data-act="allow">${tr('Allow once', '이번만 허용')}</button><button type="button" class="syt-word" data-act="deny">${tr('Refuse', '거절')}</button></span></div>`;
     }).join('');
     const key = html + asks; if (refs.talk.dataset.key === key) return; refs.talk.dataset.key = key;
     const typed = [...refs.talk.querySelectorAll('.syt-ask input')].map(input => [input.closest('[data-ask]').dataset.ask + '/' + input.dataset.q, input.value]);
@@ -350,7 +356,7 @@ export function createSynaviqueWorkspace({ toast = () => {}, icon = () => '', es
     refs.file.addEventListener('change', () => files([...refs.file.files]));
     root.addEventListener('keydown', event => { if (event.key === 'Escape' && (sheet || big)) { sheet = ''; big = false; paint(); } });
     pickerHost = host.ownerDocument.createElement('div'); pickerHost.hidden = true; root.after(pickerHost);
-    picker = createImageEditSourcePicker({ icon, escapeHtml, assetsOnly: true, dialogContainer: () => root,
+    picker = createImageEditSourcePicker({ icon, escapeHtml, assetsOnly: true, dialogContainer: () => globalThis.document?.body,
       getMessage: key => ({ useThis: tr('Bring into the talk', '이야기에 가져오기'), assetsDescription: tr('The picture is attached to your next words.', '고른 그림이 다음 말에 함께 붙습니다.') })[key],
       onChoose: value => { if (value?.assetId) stage({ assetId: value.assetId, name: value.name || value.file || tr('Picture', '그림'), thumb: thumbOf(value.assetId) }); } });
     picker.mount(pickerHost);
