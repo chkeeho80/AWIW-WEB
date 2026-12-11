@@ -554,3 +554,11 @@
 @media (max-width:1400px){:root[data-ui=studio][data-ui][data-studio-page=comfy-updates] #main .cm-manager .upx .upx-figure{left:36px}}
 /* earlier operations are plain lines of words: no rule across the page */
 :root[data-ui=studio][data-ui][data-studio-page=comfy-updates] #main .cm-manager .upx .upx-old{border:0}:root[data-ui=studio][data-ui][data-studio-page=comfy-updates] #main .cm-manager .upx .upx-old::before{content:none}
+/* unfolded node lines stay inside their own column: the reason drops under the name when it does not fit */
+:root[data-ui=studio][data-ui][data-studio-page=comfy-updates] #main .cm-manager .upx .upx-lines{min-width:0;overflow:hidden}
+:root[data-ui=studio][data-ui][data-studio-page=comfy-updates] #main .cm-manager .upx .upx-line>.upx-lab{flex-wrap:wrap;gap:0 12px;min-width:0;max-width:100%;padding:3px 0}
+:root[data-ui=studio][data-ui][data-studio-page=comfy-updates] #main .cm-manager .upx .upx-line .upx-pick,:root[data-ui=studio][data-ui][data-studio-page=comfy-updates] #main .cm-manager .upx .upx-line .cm-update-row-main{min-width:0;max-width:100%}
+:root[data-ui=studio][data-ui][data-studio-page=comfy-updates] #main .cm-manager .upx .upx-line .cm-update-row-main strong{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+:root[data-ui=studio][data-ui][data-studio-page=comfy-updates] #main .cm-manager .upx .upx-line .cm-update-note{min-width:0;max-width:100%}
+:root[data-ui=studio][data-ui][data-studio-page=comfy-updates] #main .cm-manager .upx .upx-line .cm-update-evidence>summary{max-width:100%}:root[data-ui=studio][data-ui][data-studio-page=comfy-updates] #main .cm-manager .upx .upx-line .cm-update-evidence>summary span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+:root[data-ui=studio][data-ui][data-studio-page=comfy-updates] #main .cm-manager .upx .upx-line .cm-change-count{display:none}
