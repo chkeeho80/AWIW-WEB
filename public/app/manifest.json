@@ -357,11 +357,11 @@
     },
     {
       "path": "src/comfy-manager-layout.js",
-      "sha256": "12d27058f12f687634519a3affe39ad21ccbfb002f12a0fde10f8ebac511e9e7"
+      "sha256": "74261931e4742e9dc51771daa686240c80a51aa29cf14b6b6e7bb11f62e44191"
     },
     {
       "path": "src/comfy-manager.js",
-      "sha256": "e630be80b52d402ccfc9927d728d25204f70ee20db9444aee7244ddc96e0b89f"
+      "sha256": "ee781197f1cfe8221d0b8c157bbc2d61905cbae2e5425fc4226e0a5e80ae6655"
     },
     {
       "path": "src/comfy-metadata-workflow.js",
@@ -453,7 +453,7 @@
     },
     {
       "path": "src/comfy.js",
-      "sha256": "76b03feb91a3262bfd9f06b9123628bf2f9235e336ca790c6c987c3eb7e0760f"
+      "sha256": "7b99fa4d77e9eb7686eb51c3828830e2a60a5e124ec948e7d0d6b43d359e1b59"
     },
     {
       "path": "src/component-preferences.js",
@@ -1880,7 +1880,7 @@
     {
       "path": "public/app/app.js",
       "size": 368959,
-      "sha256": "09a73179e4fa8c88a8ea2325858ae4984410a61f8a29e88e844cdaffb238046b"
+      "sha256": "105a3fa3f8bd4b9da81a0d85ef6296f28bf9a30857ccb11614a6551fc2efaa2b"
     },
     {
       "path": "public/app/chunks/activity-GX2QFK7Z.js",
@@ -2258,14 +2258,14 @@
       "sha256": "940dd2eacd6688ed975f88d8075c5774e41554dfd233ca5ed904905ecb13997d"
     },
     {
-      "path": "public/app/chunks/comfy-A6NTTXP5.js",
-      "size": 573770,
-      "sha256": "005bcec9c535533842fb50d551deb6d01763b7abfe735a0b093728059273ac9b"
-    },
-    {
       "path": "public/app/chunks/comfy-node-guide-QBQ72G6X.js",
       "size": 71442,
       "sha256": "53388d7127aa7e4e71c4fcb2ce9440ec6bf836d26e390084755e7a2fe04eea98"
+    },
+    {
+      "path": "public/app/chunks/comfy-YRAK23YB.js",
+      "size": 571367,
+      "sha256": "4499a9dd034d2ee3befb0dc09391a7af432d67c4d35aa211c41cae3867ce71b1"
     },
     {
       "path": "public/app/chunks/composer-ai-setup-O622BVUG.js",
@@ -2700,7 +2700,7 @@
     "/src/character-studio.js": "/public/app/chunks/character-studio-JACZ6E4W.js",
     "/src/civitai-studio.js": "/public/app/chunks/civitai-studio-5BSCWCON.js",
     "/src/comfy-node-guide.js": "/public/app/chunks/comfy-node-guide-QBQ72G6X.js",
-    "/src/comfy.js": "/public/app/chunks/comfy-A6NTTXP5.js",
+    "/src/comfy.js": "/public/app/chunks/comfy-YRAK23YB.js",
     "/src/composer-ai-setup.js": "/public/app/chunks/composer-ai-setup-O622BVUG.js",
     "/src/composer-film.js": "/public/app/chunks/composer-film-6BOJA422.js",
     "/src/composer-image.js": "/public/app/chunks/composer-image-PK5QH5KA.js",

@@ -24,7 +24,7 @@ export function createComfy({icon=()=>'',escapeHtml,toast=()=>{},navigate=()=>{}
     if(!response.ok)throw Object.assign(new Error(data.error?.message||tr('error')),{code:data.error?.code||data.code,sourceUrl:data.error?.sourceUrl||data.sourceUrl,statusCode:response.status});
     return data;
   };
-  const common={api,esc,icon,toast,navigate,getHeaderHost:()=>headerPortal?.querySelector('[data-comfy-header-extra]'),onCapabilities:()=>openCapabilities(),onPrepareModels:request=>navigate('comfy',modelHubTarget({environmentId:state.environmentId,bundleId:request?.bundleId,returnTo:'comfy/workspace'})),onConnection:checked=>{
+  const common={api,esc,icon,toast,navigate,getHeaderHost:()=>headerPortal?.querySelector('[data-comfy-header-extra]'),onPrepareModels:request=>navigate('comfy',modelHubTarget({environmentId:state.environmentId,bundleId:request?.bundleId,returnTo:'comfy/workspace'})),onConnection:checked=>{
     state.environments=state.environments.map(item=>item.id===checked.id?checked:item);
     launcher.refreshEnvironment?.();choicePickers?.sync();
     paintMetadataResume();paintGlobalHeader();
@@ -84,11 +84,6 @@ export function createComfy({icon=()=>'',escapeHtml,toast=()=>{},navigate=()=>{}
     if(context.dataset.selection!==selection){context.innerHTML=selection;context.dataset.selection=selection;headerChoices?.sync();}
     const actions=headerPortal.querySelector('[data-comfy-header-root-actions]'),markup='';if(actions.dataset.markup!==markup){actions.innerHTML=markup;actions.dataset.markup=markup;}
   }
-  function openCapabilities(){
-    if(!host||!current())return;
-    if(!capabilityDialog){capabilityDialog=host.ownerDocument.createElement('dialog');capabilityDialog.className='comfy-capabilities-dialog';capabilityDialog.innerHTML=`<header><h2>${tr('checkFeatures')}</h2><button type="button" class="button" data-comfy="close-capabilities" aria-label="${tr('backToEnvironment')}">${icon('x')}</button></header><div data-comfy-capability-content></div>`;host.append(capabilityDialog);capabilityDialog.addEventListener('close',()=>{capabilityDialog?.remove();capabilityDialog=null;},{signal:events.signal});}
-    capabilityDialog.querySelector('[data-comfy-capability-content]').innerHTML=capabilityView();capabilityDialog.showModal?.();
-  }
   function closeRemoteConnection({force=false}={}){
     const editor=remoteDialog;if(!editor||editor.busy&&!force)return;
     remoteDialog=null;editor.element.querySelector('[data-comfy-remote-token]').value='';editor.element.close?.();editor.element.remove();
@@ -144,11 +139,6 @@ export function createComfy({icon=()=>'',escapeHtml,toast=()=>{},navigate=()=>{}
   function environmentView() {
     if(!current())return '';
     return `<section class="comfy-launcher-environment" aria-label="${tr('environments')}"><nav class="comfy-environment-cards" aria-label="${tr('selectEnvironment')}">${state.environments.map(item=>`<button type="button" class="comfy-environment-card${item.id===state.environmentId?' sel':''}" data-comfy="select-env" data-value="${esc(item.id)}" data-state="${esc(item.connection)}" aria-pressed="${item.id===state.environmentId}"><span><strong>${esc(item.name)}</strong><small title="${esc(item.root||item.url)}">${tr(item.ownership==='internal'?'builtIn':item.root?'localEnvironment':'remoteEnvironment')}${item.defaultForNewWork?' · '+tr('defaultEnvironment'):''} · ${esc(tr(item.connection||'unchecked'))} · ${esc(item.root||item.url)}</small></span></button>`).join('')}</nav><hr><button type="button" class="act" data-comfy="new-installation" title="${esc(tr('newInstallationHelp'))}">${tr('newInstallation')}</button><button type="button" class="act" data-comfy="new-env">${tr('add')}</button><button type="button" class="act" data-comfy="show-migration">${tr('importTitle')}</button><button type="button" class="act" data-comfy="environment-details">${esc(tr('environmentDetails'))}</button><p>${tr('defaultEnvironmentHelp')}</p></section>`;
-  }
-  function capabilityView(){
-    const rows=Object.entries(state.capabilities?.capabilities||{});
-    const sharedReason=rows.length&&rows[0][1].reason&&rows.every(([,row])=>row.reason===rows[0][1].reason)?rows[0][1].reason:'';
-    return `<div class="comfy-capability-panel"><button type="button" class="comfy-capability-toggle" data-comfy="check-features" aria-expanded="${state.capabilitiesOpen}" aria-controls="comfy-node-support" ${state.capabilitiesBusy?'disabled':''}><span aria-hidden="true">${state.capabilitiesOpen?'▾':'▸'}</span>${tr('checkFeatures')}</button>${state.capabilitiesOpen?`<div id="comfy-node-support" data-comfy-capabilities aria-busy="${state.capabilitiesBusy}"><dl class="comfy-capability-list">${rows.map(([name,row])=>`<div><dt>${esc(['image','video_wan','video_ltx','awiw_nodes'].includes(name)?tr('capabilityName_'+name):name)}</dt><dd><span class="status-pill ${row.state==='supported'?'success':''}">${esc(tr('capability_'+row.state))}</span>${row.reason&&!sharedReason?`<small class="muted">${esc(row.reason)}</small>`:''}</dd></div>`).join('')}</dl>${sharedReason?`<p class="muted">${esc(sharedReason)}</p>`:''}<div class="comfy-registration-actions">${button(tr('refreshFeatures'),'refresh-features','',state.capabilitiesBusy)}</div></div>`:''}</div>`;
   }
   function registration() {
     const item=current();
@@ -257,7 +247,6 @@ export function createComfy({icon=()=>'',escapeHtml,toast=()=>{},navigate=()=>{}
       if(action==='migration-source'){state.migrationSource=value;state.migration=null;state.migrationResult=null;state.migrationSelected=[];openEnvironmentDetails({migration:true});launcher.refreshEnvironment?.();return;}
       if(action==='migration-mode'){event.preventDefault();const next=target.value==='link'?'copy':'link';target.value=next;target.textContent=tr(next==='link'?'linkModels':'copyModels');return;}
       if(action==='remove-env'||action==='remove-env-no'){state.removeArmed=action==='remove-env'?value:'';if(environmentDialog)openEnvironmentDetails();else paint();return;}
-      if(action==='close-capabilities'){capabilityDialog?.close();return;}
       if(action==='builtin-setup'){closeEnvironmentDetails();state.editing=true;setup.showManaged?.({environmentId:current()?.id});paint();return;}
       if(action==='edit-env'){closeEnvironmentDetails();if(current()?.url&&!current()?.root){openRemoteConnection();return;}state.editing=true;setup.setEditing(current());paint();return;}
       if(action==='cancel-setup'){state.editing=false;setup.reset();paint();return;}
@@ -267,14 +256,10 @@ export function createComfy({icon=()=>'',escapeHtml,toast=()=>{},navigate=()=>{}
       if(action==='cancel-metadata'){workspace.clearMetadataWorkflowResume?.();paintMetadataResume();return;}
       if(['review-import','apply-import'].includes(action)&&state.migrationBusy)return;
       if(action==='apply-import'&&!state.migrationSelected.length)return;
-      if(['check-features','refresh-features'].includes(action)&&state.capabilitiesBusy)return;
-      if(action==='check-features'&&state.capabilities){state.capabilitiesOpen=!state.capabilitiesOpen;openCapabilities();return;}
       const own=epoch;target.disabled=true;
       if(['review-import','apply-import'].includes(action)){state.migrationBusy=true;updateMigrationControls();}
-      if(['check-features','refresh-features'].includes(action))state.capabilitiesBusy=true;
       try {
         if(action==='default-env'){await useDefault(value);openEnvironmentDetails();}
-        else if(['check-features','refresh-features'].includes(action)){state.capabilities=await executionApi(`/environments/comfy:${encodeURIComponent(state.environmentId)}/capabilities`,{});state.capabilitiesOpen=true;}
         else if(action==='review-import'){const source=host.querySelector('[data-migration-source][aria-pressed="true"]')?.value;state.migrationSource=source;state.migration=await api('/migration/review',{sourceEnvironmentId:source,targetEnvironmentId:state.environmentId});state.migrationResult=null;state.migrationSelected=[];openEnvironmentDetails({migration:true});launcher.refreshEnvironment?.();host.querySelector('[data-comfy-disclosure="migration"]')?.setAttribute('open','');}
         else if(action==='apply-import'){const items=[...host.querySelectorAll('[data-migration-item]:checked')].map(input=>({id:input.dataset.migrationItem,mode:host.querySelector(`[data-migration-mode="${input.dataset.migrationItem}"]`)?.value}));state.migrationResult=await api('/migration/apply',{reviewId:state.migration.id,items});openEnvironmentDetails({migration:true});launcher.refreshEnvironment?.();host.querySelector('.comfy-registration:last-child')?.setAttribute('open','');}
         else if(action==='check'){
@@ -283,7 +268,7 @@ export function createComfy({icon=()=>'',escapeHtml,toast=()=>{},navigate=()=>{}
           if(checked.error)toast(checked.error);
         } else if(action==='remove-env-yes'){state.removeArmed='';await api('/environments/'+encodeURIComponent(value),{},'DELETE');workspace.forget?.(value);select('');await load();}
       } catch(error){if(own===epoch&&error.name!=='AbortError')toast(error.message);}
-      finally {if(own===epoch){target.disabled=false;if(['check-features','refresh-features'].includes(action)){state.capabilitiesBusy=false;openCapabilities();}if(['review-import','apply-import'].includes(action)){state.migrationBusy=false;updateMigrationControls();}}}
+      finally {if(own===epoch){target.disabled=false;if(['review-import','apply-import'].includes(action)){state.migrationBusy=false;updateMigrationControls();}}}
     };host.addEventListener('click',event=>onComfyClick?.(event),{signal:events.signal});
     entryLoading=true;paint();
     const own=epoch;load().catch(error=>{if(own===epoch&&error.name!=='AbortError'){state.loaded=true;state.error=error.message;}}).finally(()=>{if(own===epoch&&host){entryLoading=false;paint();}});
