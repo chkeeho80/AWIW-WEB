@@ -614,3 +614,5 @@
 :root[data-ui=studio][data-ui][data-studio-page=comfy-updates] #main .cm-manager .upx .upx-script input:checked+i{background:#d7f25c55}:root[data-ui=studio][data-ui][data-studio-page=comfy-updates] #main .cm-manager .upx .upx-script input:checked+i::after{transform:translateX(14px);background:var(--lime)}
 :root[data-ui=studio][data-ui][data-studio-page=comfy-updates] #main .cm-manager .upx .upx-script input:focus-visible+i{box-shadow:0 0 0 2px #ffffff60}
 :root[data-ui=studio][data-ui][data-studio-page=comfy-updates] #main .cm-manager .upx .upx-act:has([data-cm=batch-update]:disabled) .upx-script{display:none}
+/* on tall windows the words start level with the top of the picture instead of the top of the page */
+:root[data-ui=studio][data-ui][data-studio-page=comfy-updates] #main .cm-manager .upx{--pt:max(clamp(96px,13vh,150px),calc(50vh - 330px))}
