@@ -84,38 +84,6 @@ export function createComfy({icon=()=>'',escapeHtml,toast=()=>{},navigate=()=>{}
     if(context.dataset.selection!==selection){context.innerHTML=selection;context.dataset.selection=selection;headerChoices?.sync();}
     const actions=headerPortal.querySelector('[data-comfy-header-root-actions]'),markup='';if(actions.dataset.markup!==markup){actions.innerHTML=markup;actions.dataset.markup=markup;}
   }
-  function closeRemoteConnection({force=false}={}){
-    const editor=remoteDialog;if(!editor||editor.busy&&!force)return;
-    remoteDialog=null;editor.element.querySelector('[data-comfy-remote-token]').value='';editor.element.close?.();editor.element.remove();
-  }
-  function openRemoteConnection(){
-    const environment=current();if(!host||!environment?.id||environment.root||remoteDialog?.busy)return;
-    closeRemoteConnection();const element=host.ownerDocument.createElement('dialog'),editor={element,id:environment.id,own:epoch,busy:false,source:{name:environment.name||'',url:environment.url||'',hasToken:environment.hasToken===true}};remoteDialog=editor;
-    element.className='comfy-capabilities-dialog comfy-remote-dialog';element.setAttribute('aria-labelledby','comfy-remote-heading');
-    element.innerHTML=`<header><h2 id="comfy-remote-heading">${tr('remoteEditTitle')}</h2><button type="button" class="button" data-comfy-remote-close aria-label="${tr('cancelAction')}">${icon('x')||'×'}</button></header><form data-comfy-remote-form><label class="field"><span>${tr('name')}</span><input data-comfy-remote-name value="${esc(editor.source.name)}" maxlength="120" required autocomplete="off"></label><label class="field"><span>${tr('address')}</span><input data-comfy-remote-url value="${esc(editor.source.url)}" type="url" required autocomplete="off" spellcheck="false"></label><label class="field"><span>${tr('token')}</span><select data-comfy-remote-token-mode><option value="keep">${tr(editor.source.hasToken?'remoteKeepToken':'remoteNoToken')}</option><option value="replace">${tr('remoteReplaceToken')}</option>${editor.source.hasToken?`<option value="clear">${tr('clearToken')}</option>`:''}</select></label><label class="field" data-comfy-remote-token-field hidden><span>${tr('remoteNewToken')}</span><input data-comfy-remote-token type="password" autocomplete="new-password" spellcheck="false" maxlength="4000" disabled></label><p class="muted small">${tr('tokenHelp')}</p><p class="comfy-error" data-comfy-remote-error role="alert" hidden></p><footer><button type="button" class="button" data-comfy-remote-close>${tr('cancelAction')}</button><button type="submit" class="button primary" data-comfy-remote-save disabled>${tr('save')}</button></footer></form>`;
-    const field=key=>element.querySelector(`[data-comfy-remote-${key}]`),form=field('form');
-    function refreshControls(){
-      const mode=field('token-mode').value,replace=mode==='replace';field('token-field').hidden=!replace;field('token').disabled=editor.busy||!replace;
-      let valid=Boolean(field('name').value.trim()&&field('url').value.trim()&&(!replace||field('token').value.trim()));
-      try{const url=new URL(field('url').value.trim()),hostname=url.hostname.replace(/^\[|\]$/g,'');valid&&=['http:','https:'].includes(url.protocol)&&!url.username&&!url.password&&!url.search&&!url.hash&&(!(replace||mode==='keep'&&editor.source.hasToken)||url.protocol==='https:'||hostname==='localhost'||hostname==='::1'||/^127\./.test(hostname));}catch{valid=false;}
-      const dirty=field('name').value.trim()!==editor.source.name||field('url').value.trim()!==editor.source.url||mode!=='keep';field('save').disabled=editor.busy||!valid||!dirty;
-      for(const control of element.querySelectorAll('[data-comfy-remote-name],[data-comfy-remote-url],[data-comfy-remote-token-mode],[data-comfy-remote-close]'))control.disabled=editor.busy;
-    }
-    element.addEventListener('click',event=>{if(event.target.closest('[data-comfy-remote-close]'))closeRemoteConnection();},{signal:events.signal});
-    element.addEventListener('cancel',event=>{if(editor.busy)event.preventDefault();else closeRemoteConnection();},{signal:events.signal});
-    element.addEventListener('close',()=>{if(remoteDialog===editor)closeRemoteConnection({force:true});},{signal:events.signal});
-    for(const name of ['input','change'])element.addEventListener(name,refreshControls,{signal:events.signal});
-    form.addEventListener('submit',async event=>{
-      event.preventDefault();refreshControls();if(editor!==remoteDialog||editor.own!==epoch||current()?.id!==editor.id||field('save').disabled)return;
-      const body={id:editor.id},name=field('name').value.trim(),url=field('url').value.trim(),mode=field('token-mode').value;
-      if(name!==editor.source.name)body.name=name;if(url!==editor.source.url)body.url=url;if(mode==='replace')body.token=field('token').value.trim();else if(mode==='clear')body.token='';
-      editor.busy=true;field('error').hidden=true;refreshControls();
-      try{const saved=await api('/environments',body);if(editor!==remoteDialog||editor.own!==epoch||current()?.id!==editor.id)return;state.environments=state.environments.map(row=>row.id===editor.id?saved:row);onEnvironmentsChanged(state.environments);closeRemoteConnection({force:true});paint();toast(tr('connectionSaved'));}
-      catch(error){if(editor===remoteDialog&&editor.own===epoch&&error.name!=='AbortError'){field('error').textContent=error.message||tr('error');field('error').hidden=false;}}
-      finally{editor.busy=false;if(editor===remoteDialog)refreshControls();}
-    },{signal:events.signal});
-    host.append(element);refreshControls();element.showModal?.();field('name').focus();
-  }
   function metadataResume() {
     const pending=workspace.getMetadataWorkflowResume?.();
     if(!pending||(pending.environmentId&&pending.environmentId!==state.environmentId))return '';
@@ -187,7 +155,7 @@ export function createComfy({icon=()=>'',escapeHtml,toast=()=>{},navigate=()=>{}
     if(leaf==='workspace'&&nodeToolsRequested){nodeToolsRequested=false;void Promise.resolve(workspace.openNodePack?.()).catch(error=>toast(error.message));}
   }
   function select(id) {
-    closeEnvironmentDetails();closeRemoteConnection({force:true});
+    closeEnvironmentDetails();
     const pending=workspace.getMetadataWorkflowResume?.();
     if(pending?.environmentId&&pending.environmentId!==id)workspace.clearMetadataWorkflowResume?.();
     active?.unmount();active=null;epoch++;requests?.abort();requests=new AbortController();state.environmentId=id;state.editing=false;state.error='';state.capabilities=null;state.capabilitiesOpen=false;state.capabilitiesBusy=false;state.migration=null;state.migrationSource='';state.migrationResult=null;state.migrationSelected=[];state.migrationBusy=false;onEnvironmentSelected(id,current()?.name||'');
@@ -228,7 +196,7 @@ export function createComfy({icon=()=>'',escapeHtml,toast=()=>{},navigate=()=>{}
       pollBuiltin();
     },3000);
   }
-  function unmount() {closeEnvironmentDetails();closeRemoteConnection({force:true});clearTimeout(builtinTimer);epoch++;events?.abort();choicePickers=null;headerChoices=null;requests?.abort();active?.unmount();active=null;headerPortal?.remove();headerPortal=null;capabilityDialog?.remove();capabilityDialog=null;onComfyClick=null;entryLoading=false;host?.removeAttribute('aria-busy');host=null;if(typeof document!=='undefined')document.body?.classList.remove('comfy-category-page');}
+  function unmount() {closeEnvironmentDetails();clearTimeout(builtinTimer);epoch++;events?.abort();choicePickers=null;headerChoices=null;requests?.abort();active?.unmount();active=null;headerPortal?.remove();headerPortal=null;capabilityDialog?.remove();capabilityDialog=null;onComfyClick=null;entryLoading=false;host?.removeAttribute('aria-busy');host=null;if(typeof document!=='undefined')document.body?.classList.remove('comfy-category-page');}
   function mount(element,nextLeaf='launcher') {
     unmount();host=element;leaf=nextLeaf;const hash=globalThis.location?.hash||globalThis.window?.location?.hash||'';nodeToolsRequested=leaf==='workspace'&&new URLSearchParams(hash.split('?')[1]||'').get('setup')==='nodes';hubTarget=leaf==='model-hub'||nodeToolsRequested?readModelHubTarget(hash):leaf==='launcher'?{returnTo:readModelHubTarget(hash).returnTo}:{};events=new AbortController();requests=new AbortController();setup.bind(host,events.signal);if(typeof document!=='undefined')document.body?.classList.add('comfy-category-page');
     choicePickers=enhanceChoicePickers(host,{selector:'[data-comfy-env]',signal:events.signal});
@@ -248,7 +216,7 @@ export function createComfy({icon=()=>'',escapeHtml,toast=()=>{},navigate=()=>{}
       if(action==='migration-mode'){event.preventDefault();const next=target.value==='link'?'copy':'link';target.value=next;target.textContent=tr(next==='link'?'linkModels':'copyModels');return;}
       if(action==='remove-env'||action==='remove-env-no'){state.removeArmed=action==='remove-env'?value:'';if(environmentDialog)openEnvironmentDetails();else paint();return;}
       if(action==='builtin-setup'){closeEnvironmentDetails();state.editing=true;setup.showManaged?.({environmentId:current()?.id});paint();return;}
-      if(action==='edit-env'){closeEnvironmentDetails();if(current()?.url&&!current()?.root){openRemoteConnection();return;}state.editing=true;setup.setEditing(current());paint();return;}
+      if(action==='edit-env'){closeEnvironmentDetails();state.editing=true;setup.setEditing(current());paint();return;}
       if(action==='cancel-setup'){state.editing=false;setup.reset();paint();return;}
       if(action==='select-env'){select(value);paint();return;}
       if(action==='workspace'){navigate('comfy','workspace');return;}
