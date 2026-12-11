@@ -261,7 +261,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
   };
   const synavique=defer('synavique','synavique','/api/synavique',featureFactory('synavique','./backend/synavique.mjs','createSynaviqueService',()=>({dataDir:resolve(dataDir),appRoot:resolve(appRoot),
     gallery,mediaOwner:synaviqueMediaOwner,prepareImageSource:(environmentId,input)=>comfy.imageEdits.source(environmentId,input),
-    prepareImageMask:(environmentId,input)=>comfy.imageEdits.regionPreview(environmentId,input),runtime:promptAi.runtime,appProfileFactory,...synaviqueOptions})));
+    prepareImageMask:(environmentId,input)=>comfy.imageEdits.regionPreview(environmentId,input),appProfileFactory,...synaviqueOptions})));
   lifecycle.register('activityObserver',async()=>{activity.stop();await activity.drainOperations();});
   let importingActivity=true,mcpEvents;
   const onActivity=event=>{

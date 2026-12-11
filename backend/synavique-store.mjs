@@ -108,7 +108,6 @@ export function settingsFingerprint(settings, provider) {
 }
 
 const decode = (value, fallback = null) => { try { return JSON.parse(value); } catch { return fallback; } };
-const escapeLike = value => value.replace(/[\\%_]/g, '\\$&');
 
 export function usesMainSession(execution, kind = 'chat') {
   // Isolated reviewers and automatic editor turns never replace or resume the
@@ -480,17 +479,6 @@ export async function createSynaviqueStore({ directory, appRoot = process.cwd() 
     clearSession(roomId, provider) {
       getRoom(roomId);
       db.prepare('DELETE FROM sessions WHERE room_id=? AND provider=?').run(roomId, provider);
-    },
-    search(query) {
-      const q = shortString(query, '검색어', 120);
-      if (!q) return [];
-      const pattern = `%${escapeLike(q)}%`;
-      return db.prepare(`SELECT m.*, r.title room_title FROM messages m JOIN rooms r ON r.id=m.room_id
-        WHERE r.purpose='general' AND r.deleted_at IS NULL AND (m.content LIKE ? ESCAPE '\\' OR r.title LIKE ? ESCAPE '\\')
-        ORDER BY m.seq DESC LIMIT 80`).all(pattern, pattern).map(row => ({
-          roomId: row.room_id, roomTitle: row.room_title, messageId: row.id,
-          provider: row.provider, role: row.role, content: row.content.slice(0, 3000), createdAt: row.created_at,
-        }));
     },
     recoverInterrupted() {
       const interrupted = db.prepare("SELECT m.* FROM messages m JOIN rooms r ON r.id=m.room_id WHERE m.status='streaming' AND r.deleted_at IS NULL").all();

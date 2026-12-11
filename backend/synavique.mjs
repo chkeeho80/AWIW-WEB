@@ -9,14 +9,12 @@ import { createSynaviqueStore, normalizeSettings, settingsFingerprint, synavique
 import { inspectProvider, runProvider, onLoginRefused, forgetRefusedLogin } from './synavique-providers.mjs';
 import { inspectModelCatalog } from './synavique-models.mjs';
 import { inspectProviderUsage } from './synavique-usage.mjs';
-import { discoverProjectCommands } from './synavique-commands.mjs';
 import { normalizeActivity, sanitizeActivityText } from './synavique-activity.mjs';
 import { resolveTaskPolicy, canEditTask } from '../src/synavique-task-policy.js';
-import { createSynaviqueMaterials, buildRoomMarkdown, validateSynaviqueAttachmentBatch } from './synavique-materials.mjs';
+import { createSynaviqueMaterials, validateSynaviqueAttachmentBatch } from './synavique-materials.mjs';
 import { createSynaviqueInteractions } from './synavique-interactions.mjs';
 import { createSynaviqueAssetMaterials } from './synavique-asset-materials.mjs';
 import { createSynaviqueMaterialReferences } from './synavique-material-references.mjs';
-import { createSynaviqueTopics } from './synavique-topics.mjs';
 import { normalizeSynaviqueMediaPreview, synaviqueMediaPreviewId, synaviqueMediaPreviewView } from './synavique-media-previews.mjs';
 
 const PROVIDERS = SYNAVIQUE_PROVIDERS;
@@ -108,7 +106,6 @@ export function buildSynaviquePrompt({ room, messages, provider, session, review
     provider === 'claude' && !isolatedReviewer ? '사용자 요청에 GitHub 등 외부 연결 도구가 필요하면 답변하기 전에 ToolSearch로 필요한 도구를 찾고 실제 읽기 호출을 수행하세요. 검색 대상 도구를 발견하기 전에는 연결이 없다고 단정하지 마세요. 연결 준비 중이면 ToolSearch 또는 WaitForMcpServers의 대기 기능을 사용하세요. 실제 호출 결과를 기준으로 연결 실패·인증 필요·실행 승인 거부를 구분하고, 실패하거나 호출하지 않은 작업을 성공했다고 쓰지 마세요. 도구를 찾는 것은 실행 권한을 추가하는 것이 아닙니다.' : '',
     '로컬 파일 수정 허용은 GitHub 같은 외부 서비스의 쓰기 권한을 추가하지 않습니다. 외부 쓰기는 원본 사용자 요청 범위, 네이티브 연결 정책과 해당 정확한 MCP 도구 허용이 모두 필요합니다. 권한이 거부되면 거부된 도구 이름과 확인할 설정을 알리고, 우회하거나 자동으로 허용 범위를 넓히지 마세요. 기술적으로 도구가 허용되어 있어도 요청하지 않은 commit·push·PR·다른 원격 변경을 실행하지 마세요.',
     `프로젝트: ${executionDirectory || room.settings.projectPath}`,
-    room.note ? `사용자가 이 대화방에 저장한 기억할 내용:\n${room.note}` : '',
     framing,
     snapshot.history ? `이번 실행에 추가하는 방 이력: ${snapshot.history.messageCount}개 메시지, 본문 ${snapshot.history.bodyChars}자. 길이 선택으로 생략 ${snapshot.history.omittedCount}개, 재개 커서 이전 제외 ${snapshot.history.cursorExcludedCount}개, 오류·중단 답변 ${snapshot.history.nonCompleteExcludedCount}개는 이 발췌본에 포함하지 않았습니다. 약 ${snapshot.history.limit}자는 추가 이력 선택 범위이며 네이티브 세션 자체의 맥락이나 직접 읽는 파일의 총량 한도가 아닙니다. 현재 요청·방 메모·검토 대상은 별도로 전달합니다. 발췌본에 없는 과거 결정을 미결정이라고 단정하지 말고 필요하면 방 원문을 확인하세요. 원문을 실제로 읽지 않았다면 읽거나 기억한다고 주장하지 마세요.` : '',
     transcript?.path ? `해당 방만의 읽기 전용 원문 사본: ${JSON.stringify(transcript.path)}\n${transcript.reason} 이 파일은 요약·현재 합의 판정·네이티브 세션 복원이 아닙니다. 기존 읽기 도구와 권한 안에서 필요할 때만 읽고 수정하지 마세요. 접근이 거부되면 우회하거나 권한을 넓히지 말고 사용자에게 알려 주세요.` : transcript ? `방 원문 접근: ${transcript.reason}` : '',
@@ -136,12 +133,12 @@ export function prepareSynaviquePrompt(options) {
     ...(options.continuation ? { continuation: options.continuation, nativePersistence: options.nativePersistence } : {}),
     delivered: { messageCount: unique.length, bodyChars: unique.reduce((sum, message) => sum + message.content.length, 0),
       historyBodyChars: context.history.bodyChars, currentRequestChars: context.latestUser?.content.length || 0,
-      peerBodyChars: (options.discussion || options.review || '').length, noteChars: options.room.note?.length || 0 },
+      peerBodyChars: (options.discussion || options.review || '').length },
     transcript: options.transcript || { available: false, reason: '방 원문 경로가 준비되지 않았습니다.' },
   } };
 }
 
-export async function createSynaviqueService({ dataDir, directory, appRoot = process.cwd(), providers = {}, appProfileFactory, mediaOwner, gallery, prepareImageSource, prepareImageMask, runtime } = {}) {
+export async function createSynaviqueService({ dataDir, directory, appRoot = process.cwd(), providers = {}, appProfileFactory, mediaOwner, gallery, prepareImageSource, prepareImageMask } = {}) {
   if (appProfileFactory !== undefined && typeof appProfileFactory !== 'function') throw new TypeError('Use an application-owned per-run connection factory.');
   if (mediaOwner !== undefined && typeof mediaOwner !== 'function') throw new TypeError('Use an application-owned media reader.');
   const storageDirectory = directory || resolve(dataDir || resolve(appRoot, '.awiw-data'), 'synavique');
@@ -174,9 +171,6 @@ export async function createSynaviqueService({ dataDir, directory, appRoot = pro
   let closed = false;
   const healthCache=new Map(),healthPending=new Map();let healthEpoch=0;
   const emit = (roomId, type, data = {}) => emitter.emit(roomId, { type, data });
-  const topics = await createSynaviqueTopics({ directory: storageDirectory, runtime,
-    getRoom: id => { if (!store.isGeneralRoom(id)) throw synaviqueError('대화방을 찾을 수 없습니다.', 404, 'ROOM_NOT_FOUND'); return store.getRoom(id); },
-    listMessages: id => store.listPromptMessages(id), isRunning: id => runs.has(id), onChange: id => emit(id, 'topics-changed') });
   const publicRun = run => run ? { id: run.id, runId: run.id, providers: [...run.providers], activeProviders: [...run.activeProviders], reviewRounds: run.reviewRounds, currentRound: run.currentRound,
     followupMode: run.followupMode, automaticUsed: run.automaticUsed, automaticLimit: run.automaticLimit, task: run.task, editAgent: run.task?.editAgent || null,
     currentProvider: run.currentProvider || null, waitingProviders: run.waitingProviders || [], requestedProviders: run.requestedProviders || [], interactions: run.interactionBroker?.list() || [] } : false;
@@ -521,7 +515,6 @@ export async function createSynaviqueService({ dataDir, directory, appRoot = pro
 
   async function sendMessage(roomId, body = {}) {
     if (!store.isGeneralRoom(roomId)) throw synaviqueError('대화방을 찾을 수 없습니다.', 404, 'ROOM_NOT_FOUND');
-    if (topics.isRunning(roomId)) throw synaviqueError('논점 분석을 마치거나 중지한 뒤 메시지를 보내 주세요.', 409, 'TOPICS_BUSY');
     if (pendingUpdates.has(roomId)) throw synaviqueError('설정 저장이 끝난 뒤 메시지를 보내 주세요.', 409, 'SETTINGS_BUSY');
     if (closed) throw synaviqueError('시나비크가 종료 중입니다.', 503);
     if (runs.has(roomId)) throw synaviqueError('이 대화방에서 응답 중입니다. 완료를 기다리거나 중단해 주세요.', 409, 'ROOM_BUSY');
@@ -703,7 +696,7 @@ export async function createSynaviqueService({ dataDir, directory, appRoot = pro
     // Internal consumers share the same store; this method has no HTTP route.
     directorConversationStore() { return store; },
     health, sendMessage,
-    activeCount() { return runs.size + topics.activeCount(); },
+    activeCount() { return runs.size; },
     getRoom(id, options = null) {
       if (!store.isGeneralRoom(id)) throw synaviqueError('대화방을 찾을 수 없습니다.', 404, 'ROOM_NOT_FOUND');
       const room = store.getRoom(id), running = publicRun(runs.get(id));
@@ -791,13 +784,6 @@ export async function createSynaviqueService({ dataDir, directory, appRoot = pro
           return { status: 201, data: { room: store.createRoom(body) } };
         }
       }
-      if (method === 'GET' && path === '/api/synavique/search') return { status: 200, data: { results: store.search(query.get('q') || '') } };
-      const topicRoute = path.match(/^\/api\/synavique\/rooms\/([a-zA-Z0-9-]+)\/topics(?:\/(cancel))?$/);
-      if (topicRoute) {
-        if (method === 'GET' && !topicRoute[2]) return { status: 200, data: await topics.read(topicRoute[1]) };
-        if (method === 'POST') return { status: 200, data: topicRoute[2] ? topics.cancel(topicRoute[1]) : await topics.analyze(topicRoute[1], body) };
-        return { status: 405, data: { error: '지원하지 않는 요청입니다.' } };
-      }
       if (method === 'POST' && ['/api/synavique/materials/get', '/api/synavique/materials/prepare'].includes(path)) {
         if (!references) throw synaviqueError('Image reference preparation is unavailable.', 503, 'MATERIAL_REFERENCES_UNAVAILABLE');
         const operation = path.endsWith('/prepare') ? 'prepare' : 'get';
@@ -835,11 +821,6 @@ export async function createSynaviqueService({ dataDir, directory, appRoot = pro
         if (operation === 'chunks') return { status: 200, data: { upload: await materials.append(roomId, attachmentId, body) } };
         return { status: 200, data: { attachment: await materials.finish(roomId, attachmentId) } };
       }
-      const exportRoute = path.match(/^\/api\/synavique\/rooms\/([a-zA-Z0-9-]+)\/export$/);
-      if (exportRoute && method === 'GET') {
-        const room = store.getRoom(exportRoute[1]);
-        return { status: 200, data: { filename: `synavique-${room.id}.md`, markdown: buildRoomMarkdown({ room, messages: store.listMessages(room.id) }) } };
-      }
       const detailRoute = path.match(/^\/api\/synavique\/rooms\/([a-zA-Z0-9-]+)\/messages\/([a-zA-Z0-9_-]+)$/);
       if (detailRoute) return method === 'GET' ? { status: 200, data: { message: liveMessageView(detailRoute[1], store.getMessage(detailRoute[1], detailRoute[2])) } }
         : { status: 405, data: { error: '지원하지 않는 요청입니다.' } };
@@ -852,7 +833,7 @@ export async function createSynaviqueService({ dataDir, directory, appRoot = pro
         run.interactionBroker.answer(requestId, body);
         return { status: 200, data: { accepted: true } };
       }
-      const match = path.match(/^\/api\/synavique\/rooms\/([a-zA-Z0-9-]+)(?:\/(messages|stop|restore|command-candidates))?$/);
+      const match = path.match(/^\/api\/synavique\/rooms\/([a-zA-Z0-9-]+)(?:\/(messages|stop|restore))?$/);
       if (!match) return { status: 404, data: { error: '시나비크 경로를 찾을 수 없습니다.' } };
       const [, id, action] = match;
       if (!action && method === 'GET') {
@@ -866,15 +847,8 @@ export async function createSynaviqueService({ dataDir, directory, appRoot = pro
         return { status: 200, data: service.getRoom(id, { view: 'timeline', limit: number('limit') ?? 40,
           beforeSeq: number('beforeSeq'), fromSeq: number('fromSeq'), toSeq: number('toSeq'), aroundId: query.has('aroundId') ? query.get('aroundId') : null }) };
       }
-      if (action === 'command-candidates' && method === 'GET') {
-        const project = store.getRoom(id).settings.projectPath;
-        const data = await discoverProjectCommands(project || appRoot);
-        if (closed) throw synaviqueError('시나비크가 종료 중입니다.', 503, 'CLOSED');
-        if (store.getRoom(id).settings.projectPath !== project) throw synaviqueError('프로젝트 폴더가 변경되었습니다. 명령 후보를 다시 불러오세요.', 409, 'PROJECT_CHANGED');
-        return { status: 200, data };
-      }
       if (!action && method === 'DELETE') {
-        if (runs.has(id) || topics.isRunning(id)) throw synaviqueError('응답이나 논점 분석 중에는 대화를 삭제할 수 없습니다. 완료 후 다시 시도해 주세요.', 409, 'ROOM_BUSY');
+        if (runs.has(id)) throw synaviqueError('응답 중에는 대화를 삭제할 수 없습니다. 완료 후 다시 시도해 주세요.', 409, 'ROOM_BUSY');
         if (pendingUpdates.has(id)) throw synaviqueError('설정 저장이 끝난 뒤 대화를 삭제해 주세요.', 409, 'SETTINGS_BUSY');
         const room = store.trashRoom(id);
         emit(id, 'deleted', { roomId: id, deletedAt: room.deletedAt });
@@ -908,7 +882,6 @@ export async function createSynaviqueService({ dataDir, directory, appRoot = pro
         store.getRoom(id);
         const run = runs.get(id);
         run?.controller.abort();
-        topics.cancel(id);
         return { status: 200, data: { stopped: Boolean(run) } };
       }
       return { status: 405, data: { error: '지원하지 않는 요청입니다.' } };
@@ -919,7 +892,6 @@ export async function createSynaviqueService({ dataDir, directory, appRoot = pro
       catalogController.abort();
       usageController.abort();
       for (const run of runs.values()) run.controller.abort();
-      await topics.close();
       for (const close of clients) close();
       await Promise.allSettled([...runs.values()].map(run => run.promise).concat([...catalogPending.values(), ...usagePending.values(), ...pendingUpdates.values()]));
     },
