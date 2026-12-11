@@ -528,3 +528,19 @@
  & .comfy-template-lora-row>.field.cwt-lora-title:nth-child(1){display:grid;grid-template-columns:42px minmax(0,1fr);gap:0 12px}
  & .cwt-lora-title :is(img,i){width:42px!important;height:54px!important;max-width:none;min-width:42px}
 }
+
+/* One weight per LoRA; the CLIP field stays in the page unseen and follows it. */
+:root[data-ui=studio][data-ui][data-ui][data-ui][data-ui] dialog.comfy-template-dialog{
+ & .comfy-template-lora-row>.field:nth-child(3){display:none!important}
+ & .comfy-template-lora-row>.field:nth-child(2){grid-column:1/4!important}
+ /* Sliders: a ruler of fine ticks that lights up to the value, with a slim needle. */
+ & input[data-template-slide]{height:26px;cursor:ew-resize}
+ & input[data-template-slide]::-webkit-slider-runnable-track{height:26px;border-radius:0;background:
+   repeating-linear-gradient(90deg,transparent 0 2px,#1e1e23 2px 7px) center/100% 26px no-repeat,
+   linear-gradient(90deg,var(--c) var(--p),#ffffff26 var(--p)) center/100% 10px no-repeat;transition:background-size .25s var(--e)}
+ & input[data-template-slide]:is(:hover,:active)::-webkit-slider-runnable-track{background-size:100% 26px,100% 16px}
+ & input[data-template-slide]::-webkit-slider-thumb{-webkit-appearance:none;width:4px;height:22px;margin-top:2px;border-radius:2px;background:#fff;box-shadow:0 0 0 3px #1e1e23,0 0 14px 2px color-mix(in srgb,var(--c) 70%,transparent);transition:scale .2s var(--e)}
+ & input[data-template-slide]:active::-webkit-slider-thumb{scale:1 1.15}
+ & input[data-template-slide]:disabled{opacity:.4;cursor:default}
+ & .field:has(>[data-template-slide])>input:not([type=range]){font-variant-numeric:tabular-nums;letter-spacing:-.01em}
+}

@@ -445,7 +445,7 @@
     },
     {
       "path": "src/comfy-workflow-templates.js",
-      "sha256": "df7e74f13f5cb43de8be5b47a1af8ad4550090f16e03336dce1b418496bab554"
+      "sha256": "b83ac5709ebb5f1f7f444aa93e61427b3e50346c2ffe0f975a3496e5be9d15bc"
     },
     {
       "path": "src/comfy-workspace.js",
@@ -1169,7 +1169,7 @@
     },
     {
       "path": "src/locales/comfy-workflow-templates.js",
-      "sha256": "f3deccd3e3d0e47a4ccfa6757dae1cb64551488705eded8baac15abd72943648"
+      "sha256": "c832117201b02cd4a09c1942865139dabf795988f2e5b91d3ed07ca6c2081080"
     },
     {
       "path": "src/locales/comfy-workspace.js",
@@ -1880,7 +1880,7 @@
     {
       "path": "public/app/app.js",
       "size": 368959,
-      "sha256": "65f9acd45298016a60727edd73a7e34c93a9279f1d9068dafa057149379470ae"
+      "sha256": "e6ac682bd6722092b47ea24f0a1563fe5f8f1829db61834ab1fc59ba4d68e1a8"
     },
     {
       "path": "public/app/chunks/activity-GX2QFK7Z.js",
@@ -2258,9 +2258,9 @@
       "sha256": "940dd2eacd6688ed975f88d8075c5774e41554dfd233ca5ed904905ecb13997d"
     },
     {
-      "path": "public/app/chunks/comfy-BTXXB4WJ.js",
-      "size": 539942,
-      "sha256": "6f9440700fae6b9828c48656c892d6e5f3661f849016d2544d1e34beb89f522e"
+      "path": "public/app/chunks/comfy-EY7S6RAI.js",
+      "size": 540244,
+      "sha256": "9cfe6d8d0767d58ace1b215198bacca76a19f339ecb720400fb410d8e986ae57"
     },
     {
       "path": "public/app/chunks/comfy-node-guide-QBQ72G6X.js",
@@ -2700,7 +2700,7 @@
     "/src/character-studio.js": "/public/app/chunks/character-studio-JACZ6E4W.js",
     "/src/civitai-studio.js": "/public/app/chunks/civitai-studio-5BSCWCON.js",
     "/src/comfy-node-guide.js": "/public/app/chunks/comfy-node-guide-QBQ72G6X.js",
-    "/src/comfy.js": "/public/app/chunks/comfy-BTXXB4WJ.js",
+    "/src/comfy.js": "/public/app/chunks/comfy-EY7S6RAI.js",
     "/src/composer-ai-setup.js": "/public/app/chunks/composer-ai-setup-O622BVUG.js",
     "/src/composer-film.js": "/public/app/chunks/composer-film-6BOJA422.js",
     "/src/composer-image.js": "/public/app/chunks/composer-image-BLOQ3PVC.js",
