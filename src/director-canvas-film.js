@@ -96,7 +96,7 @@ export function createFilmView(ctx) {
   // a picture a cut needs, the joining, or the AI looking at what it made — with its own clock.
   const cutName = title => (title || '').replace(/^C\d{1,3}[a-z]?\s*[·:.\-]?\s*/i, '') || title || '';
   // (A canvas nobody named shows its story's title.)
-  const shownName = () => { const board = ctx.board(), name = board.name || ''; return (!name || /^(?:Canvas|캔버스)\s*\d*$/i.test(name)) && parts().title?.title || name || tr('canvas'); };
+  const shownName = () => { const board = ctx.board(), name = board.name || ''; return (!name || /^(?:Canvas|캔버스|Film|영화)\s*\d*$/i.test(name)) && parts().title?.title || name || tr('canvas'); };
   function doing() { const board = ctx.board(), active = ctx.active(), busy = ctx.busy(), ask = ctx.asks().running[0];
     if (active) { const node = ctx.byId(active.nodeId), cut = node && rows().some(row => row.node.id === node.id); return { text: cut ? '' : tr(node?.kind === 'video' && node.mode === 'join' ? 'filmDoJoin' : 'filmDoPicture', { t: node?.title || '' }), since: active.startedAt, cut: cut ? node.id : '' }; }
     if (busy.asking) return { text: tr(ask?.status === 'looking' ? 'filmDoLooking' : ask?.status === 'checking' ? 'filmChecking' : 'filmDoThinking'), since: '' };
