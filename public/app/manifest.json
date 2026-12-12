@@ -1417,7 +1417,7 @@
     },
     {
       "path": "src/sidebar-island.css",
-      "sha256": "b9573eb2b89c5c72813a2c5d7be1a29622f4553053e1b890d441a79598bae3c4"
+      "sha256": "ce106408e4b0d2d97c9d4a45510253aec54b4026ec38c8c8a54132581c223d52"
     },
     {
       "path": "src/sidebar.js",
@@ -2081,8 +2081,8 @@
     },
     {
       "path": "public/app/styles-13.css",
-      "size": 152765,
-      "sha256": "303574f175a0ad697f59fc3e6e7d0d4129b5988fc4c06094afe85c1a0e763b74"
+      "size": 152777,
+      "sha256": "8181cfc6e73f22f89f2b9c1a72bed325d87a7fb5391fd73c58a2080879e0d349"
     },
     {
       "path": "public/app/styles-14.css",

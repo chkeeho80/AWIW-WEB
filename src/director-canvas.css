@@ -1023,7 +1023,7 @@ audio.dc-audio { width:100%; height:36px; cursor:auto; }
 .dcf-three span { position:absolute; left:16px; top:14px; font-size:20px; font-weight:650; text-shadow:0 2px 12px #000; }
 .dcf-three:hover button:not(:hover):not(:disabled) { opacity:.55; } .dcf-three button:not(:disabled):hover { transform:translateY(-8px) scale(1.02); box-shadow:0 30px 80px rgb(0 0 0 / .6); }
 .dcf-three button:disabled { cursor:default; } .dcf-three .is-wait { background:linear-gradient(110deg, #131315 40%, #1d1d20 50%, #131315 60%) 0 0 / 220% 100%; animation:dcf-shine 2.2s linear infinite; }
-.dcf-corner { position:absolute; left:clamp(28px, 4vw, 70px); right:clamp(28px, 4vw, 70px); bottom:30px; display:flex; justify-content:space-between; font-size:15px; color:var(--dcf-dim); pointer-events:none; }
+.dcf-corner { position:absolute; left:clamp(28px, 4vw, 70px); right:clamp(28px, 4vw, 70px); top:14px; z-index:4; display:flex; justify-content:space-between; font-size:15px; color:var(--dcf-dim); pointer-events:none; }
 .dcf-corner button { pointer-events:auto; padding:8px 0 !important; transition:color .2s; } .dcf-corner button:hover { color:#F1EEE8; }
 @media (max-height:800px) { .dcf-q { padding-top:30px; padding-bottom:70px; } .dcf-w h2 { font-size:clamp(28px, 3vw, 40px); } .dcf-story { font-size:19px; margin-top:16px; } .dcf-ln { padding:12px 0; } .dcf-three button { max-height:50vh; } .dcf-mid, .dcf-wide, .dcf-three { margin-top:22px; } }
 @media (prefers-reduced-motion:reduce) { .dcf-w > *, .dcf-shine, .dcf-three .is-wait { animation:none; } }

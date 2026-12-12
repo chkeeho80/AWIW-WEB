@@ -204,7 +204,7 @@
     & :is(.cm-stage,.cv-main-stage) { padding-left:84px !important; }
     & :is(.cmw-takes,.ipp-canvas-toolbar,.evs-quiet) { left:84px !important; }
     /* Director */
-    & :is(.dcf-left,.dcf-under) { left:84px !important; }
+    & :is(.dcf-left,.dcf-under,.dcf-corner) { left:84px !important; }
     & .dc-top { padding-left:72px !important; }
     & :is(.ds-top,.ds-list) { padding-left:84px !important; }
     /* Civitai */
