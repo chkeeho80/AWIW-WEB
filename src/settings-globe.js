@@ -18,6 +18,8 @@ const isLand = (lon, lat) => lat < -68 - 4 * Math.sin(lon * .05) || LAND.some(po
 // A small steady generator: the same category keeps the same path every time the page is opened.
 const steady = text => { let seed = 2166136261; for (const ch of text) seed = Math.imul(seed ^ ch.charCodeAt(0), 16777619); return () => { seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; };
 
+const FAR = [[40.7,-74],[34,-118.2],[43.7,-79.4],[19.4,-99.1],[61.2,-149.9],[21.3,-157.9],[-23.5,-46.6],[-34.6,-58.4],[4.7,-74.1],[-12,-77],[51.5,-.1],[48.9,2.3],[52.5,13.4],[40.4,-3.7],[41.9,12.5],[59.3,18.1],[55.8,37.6],[41,29],[30,31.2],[6.5,3.4],[-1.3,36.8],[-26.2,28],[25.2,55.3],[28.6,77.2],[19.1,72.9],[13.8,100.5],[1.3,103.8],[-6.2,106.8],[14.6,121],[39.9,116.4],[31.2,121.5],[22.3,114.2],[35.7,139.7],[37.5,127],[-33.9,151.2],[-36.8,174.8],[64.1,-21.9],[43.1,131.9]];
+
 function place() { let zone = ''; try { zone = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch { /* falls back to the clock offset */ }
   if (ZONES[zone]) return { lat: ZONES[zone][0], lon: ZONES[zone][1], city: zone.split('/').pop().replace(/_/g, ' ') };
   return { lat: 30, lon: -new Date().getTimezoneOffset() / 4, city: '' }; }
@@ -26,10 +28,12 @@ export function createSettingsGlobe({ toast = () => {}, pages, ...rest } = {}) {
   const panels = createGlobePanels({ toast, ...rest });
   const ko = () => getLocale() === 'ko', tr = (en, kr) => ko() ? kr : en;
   const home = place(), HOME = xyz(home.lat, home.lon), G = [], MOON = [];
+  // where light can go from this place: every far city with the angle to it, without those too near or straight through the earth
+  const REACH = FAR.map(([lat, lon]) => { const d = xyz(lat, lon), ang = Math.acos(Math.max(-1, Math.min(1, d[0] * HOME[0] + d[1] * HOME[1] + d[2] * HOME[2]))); return { d, ang }; }).filter(to => to.ang > .16 && to.ang < 2.9);
   for (let n = 0; n < 26000; n++) { const y = 1 - 2 * (n + .5) / 26000, lat = Math.asin(y) / D, lon = ((n * 2.399963 / D) % 360 + 540) % 360 - 180, land = isLand(lon, lat); if (!land && n % 12) continue;
     const p = xyz(lat, lon), far = Math.acos(Math.min(1, p[0] * HOME[0] + p[1] * HOME[1] + p[2] * HOME[2])) / D; G.push({ x: p[0], y: p[1], z: p[2], land, hot: land && far < 5.5 }); }
   for (let n = 0; n < 460; n++) { const y = 1 - 2 * (n + .5) / 460, r = Math.sqrt(1 - y * y), a = n * 2.399963; MOON.push([r * Math.cos(a), y, r * Math.sin(a)]); }
-  const s = { data: {}, items: [], T: 0, speed: 1, f: 0, hover: false, hov: '', hl: null, mx: 0, my: 0, last: 0, homeS: null };
+  const s = { data: {}, items: [], T: 0, speed: 1, f: 0, hover: false, hov: '', hl: null, mx: 0, my: 0, last: 0, homeS: null, arcT: 0, arcNext: .4, arcs: [] };
   const LOCAL = ['json', 'toml', 'gemini', 'generic'];
   let sync = 0, root = null, canvas = null, ctx = null, moonCanvas = null, moonCtx = null, raf = 0, timer = null, closePage = null, shown = '', openId = '', arrive = 0, mode = 'map', epoch = 0, size = { w: 0, h: 0, dpr: 1 }, moons = [];
   const api = async url => { try { const response = await fetch(url); return response.ok ? await response.json() : null; } catch { return null; } };
@@ -99,6 +103,25 @@ export function createSettingsGlobe({ toast = () => {}, pages, ...rest } = {}) {
     { const t = turn(HOME), q = proj(t[0] * rr, t[1] * rr, t[2] * rr, cx, cy); s.homeS = { x: q[0], y: q[1], front: t[2] > .05 };
       if (s.homeS.front) { for (let n = 0; n < 2; n++) { const ph = ((now / 1900) + n * .5) % 1; c.strokeStyle = 'rgba(255,236,200,' + ((1 - ph) * .7).toFixed(2) + ')'; c.lineWidth = 1.4; c.beginPath(); c.arc(q[0], q[1], 6 + ph * 34, 0, 7); c.stroke(); }
         c.fillStyle = 'rgba(255,255,255,.95)'; c.beginPath(); c.arc(q[0], q[1], 4, 0, 7); c.fill(); c.fillStyle = 'rgba(240,179,90,.35)'; c.beginPath(); c.arc(q[0], q[1], 12, 0, 7); c.fill(); } }
+
+    // light leaves this place for the far cities along high bows: a head runs out drawing its line, the city answers with a ring,
+    // the line stays a while as the tie between the two, then lets go from this end. Several are on their way at once.
+    s.arcT += dt * (calm < 1 ? .4 : 1);
+    if (REACH.length && s.arcs.length < (calm < 1 ? 3 : 7) && s.arcT > s.arcNext) { let to = REACH[Math.floor(Math.random() * REACH.length)]; for (let n = 0; n < 4 && s.arcs.some(a => a.to === to); n++) to = REACH[Math.floor(Math.random() * REACH.length)];
+      if (!s.arcs.some(a => a.to === to)) s.arcs.push({ to, t0: s.arcT, dur: 1.5 + to.ang * .75, lift: .1 + .2 * to.ang / Math.PI, so: Math.sin(to.ang) }); s.arcNext = s.arcT + .3 + Math.random() * .7; }
+    s.arcs = s.arcs.filter(a => s.arcT - a.t0 < a.dur + 3.1);
+    for (const a of s.arcs) { const u = s.arcT - a.t0, ease = v => v * v * (3 - 2 * v), head = ease(Math.min(1, u / a.dur)), tail = u > a.dur + 1.9 ? ease(Math.min(1, (u - a.dur - 1.9) / 1.2)) : 0, held = u > a.dur ? Math.max(0, 1 - (u - a.dur) / 3.1) : 1;
+      const at = v => { const k1 = Math.sin((1 - v) * a.to.ang) / a.so, k2 = Math.sin(v * a.to.ang) / a.so, up = 1 + a.lift * Math.sin(Math.PI * v), t = turn([(HOME[0] * k1 + a.to.d[0] * k2) * up, (HOME[1] * k1 + a.to.d[1] * k2) * up, (HOME[2] * k1 + a.to.d[2] * k2) * up]);
+        const q = proj(t[0] * rr, t[1] * rr, t[2] * rr, cx, cy); return { x: q[0], y: q[1], see: t[2] > 0 ? 1 : t[0] * t[0] + t[1] * t[1] < 1 ? 0 : .3 }; };
+      const N = 44; let last = null; c.lineCap = 'round';
+      for (let n = 0; n <= N; n++) { const v = tail + (head - tail) * n / N, p = at(v);
+        if (last && (p.see || last.see)) { const near = 1 - (head - v) / Math.max(.001, head - tail), alpha = Math.min(p.see, last.see || p.see) * (u < a.dur ? .16 + .7 * near * near * near : .16 + .34 * held);
+          c.strokeStyle = 'rgba(255,224,170,' + alpha.toFixed(3) + ')'; c.lineWidth = u < a.dur ? .9 + 1.1 * near * near : 1.1; c.beginPath(); c.moveTo(last.x, last.y); c.lineTo(p.x, p.y); c.stroke(); }
+        last = p; }
+      if (u < a.dur && last && last.see) { const g = c.createRadialGradient(last.x, last.y, 0, last.x, last.y, 9); g.addColorStop(0, 'rgba(255,255,255,' + (.95 * last.see).toFixed(2) + ')'); g.addColorStop(.3, 'rgba(255,226,170,' + (.5 * last.see).toFixed(2) + ')'); g.addColorStop(1, 'rgba(255,226,170,0)'); c.fillStyle = g; c.beginPath(); c.arc(last.x, last.y, 9, 0, 7); c.fill(); }
+      if (u >= a.dur) { const t = turn(a.to.d); if (t[2] > 0) { const q = proj(t[0] * rr, t[1] * rr, t[2] * rr, cx, cy), ring = Math.min(1, (u - a.dur) / 1.3);
+          if (ring < 1) { c.strokeStyle = 'rgba(255,236,200,' + ((1 - ring) * .8).toFixed(2) + ')'; c.lineWidth = 1.2; c.beginPath(); c.arc(q[0], q[1], 2 + ring * 16, 0, 7); c.stroke(); }
+          c.fillStyle = 'rgba(255,244,220,' + (.9 * held).toFixed(2) + ')'; c.beginPath(); c.arc(q[0], q[1], 2.1, 0, 7); c.fill(); } } }
 
     // every category a head of light with a tail of grains, each on its own path round the globe; their names show only on the whole view
     const dim = 1 - f, named = [];
