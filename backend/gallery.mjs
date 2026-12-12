@@ -576,7 +576,7 @@ export async function createGalleryService({dataDir,memoryHistory,appRoot=fileUR
     else{const id='image_'+randomUUID(),format=path.extname(relative).slice(1).toLowerCase();db.prepare('INSERT INTO images(id,source_id,relative_path,relative_key,file,folder,format,size,modified,signature,seen_token) VALUES(?,?,?,?,?,?,?,?,?,?,?)').run(id,s.id,relative,relativeKey,path.basename(relative),path.dirname(relative)==='.'?'':path.dirname(relative),format,Number(info.size),new Date(Number(info.mtimeMs)).toISOString(),revision,'');record={id,source_id:s.id,format,signature:revision};}
     if(provenance||previewPath)db.prepare('INSERT INTO gallery_image_postprocessing(image_id,signature,preview_path,preview_signature,provenance) VALUES(?,?,?,?,?) ON CONFLICT(image_id) DO UPDATE SET signature=excluded.signature,preview_path=excluded.preview_path,preview_signature=excluded.preview_signature,provenance=excluded.provenance').run(record.id,revision,previewPath,previewRevision,provenance||'{}');
     enqueuePreparation(record);queries.invalidateFolders();schedulePreparation();scheduleSearch();
-    memoryHistory?.saved(record.id, Boolean(provenance));
+    memoryHistory?.saved(record.id, Boolean(provenance),postprocessing);
     return{assetId:record.id,sourceId:s.id,path:full};
   }
   async function indexSavedOutput(filename,{film,musicVideo,voiceVideo,audioTrack,videoGeneration,musicGeneration,expectedSignature,outputRoot}={},mediaType='video'){
@@ -617,7 +617,7 @@ export async function createGalleryService({dataDir,memoryHistory,appRoot=fileUR
     if(generationText)db.prepare(`INSERT INTO ${generationTable} VALUES(?,?,?) ON CONFLICT(image_id) DO UPDATE SET signature=excluded.signature,generation=excluded.generation`).run(record.id,signature(info),generationText);
     if(musicVideoText)db.prepare('INSERT INTO gallery_music_videos VALUES(?,?,?) ON CONFLICT(image_id) DO UPDATE SET signature=excluded.signature,provenance=excluded.provenance').run(record.id,signature(info),musicVideoText);
     enqueuePreparation(record);queries.invalidateFolders();schedulePreparation();scheduleSearch();
-    memoryHistory?.saved(record.id);
+    memoryHistory?.saved(record.id,true,film||musicVideo||generation);
     return{assetId:record.id,sourceId:s.id,path:full};
   }
   const indexSavedFilm=(filename,options)=>indexSavedOutput(filename,options,'video');

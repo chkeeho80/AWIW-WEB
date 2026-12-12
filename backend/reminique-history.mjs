@@ -1,7 +1,8 @@
 import { DatabaseSync } from 'node:sqlite';
 import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
-import { creationGraph, keyOf } from './reminique-creation.mjs';
+import { creationGraph, keyOf, receiptKey } from './reminique-creation.mjs';
+import { createFlashback } from './reminique-flashback.mjs';
 import { filmImageReferences } from './reminique-references.mjs';
 
 const valid = id => typeof id==='string' && /^[\w-]{1,200}$/.test(id);
@@ -13,6 +14,7 @@ const failure = message => Object.assign(new Error(message),{statusCode:400});
 // All comparisons of draft contents are transient. Only change codes leave here.
 function project(kind, state, resolve) {
   const graph=creationGraph();
+  const outputs=new Map();
   let items;
   if (kind==='character') {
     items=state;
@@ -27,7 +29,9 @@ function project(kind, state, resolve) {
     items=state?[state]:[];
     if (state) {
       graph.film(state);
-      graph.films(filmImageReferences(items,resolve));
+      const pending=[];
+      graph.films(filmImageReferences(items,resolve,pending));
+      for (const {link} of pending) if (link.output) outputs.set(link.output,link.producedAt);
     }
   } else {
     items=state?.items||[];
@@ -37,7 +41,7 @@ function project(kind, state, resolve) {
   for (const item of items) {
     const key=keyOf(kind,item.id);
     const record=graph.catalog.get(key);
-    if (record) result.set(key,{...record,source:item});
+    if (record) result.set(key,{...record,source:item,outputs});
     else if (item.deletedAt || item.purgedAt) result.set(key,{deleted:true});
   }
   return result;
@@ -56,7 +60,7 @@ function changedContent(kind,a,b) {
   return (fields[kind]||[]).some(key=>!isDeepStrictEqual(first?.[key],second?.[key]));
 }
 
-function changes(kind, previous, current) {
+function changes(kind, previous, current, started) {
   const events=[];
   for (const [key,next] of current) {
     if (next.deleted) continue;
@@ -79,6 +83,12 @@ function changes(kind, previous, current) {
     for (const [id,set] of next.members) {
       const before=roles(old?.members?.get(id)), after=roles(set);
       if (before!==after) add(before?'role':'added',id,before,after);
+    }
+    // A Library ID may only become available after the board is committed.
+    // Journal just the digest, then require the same visible output on read.
+    for (const [anchor,at] of next.outputs) {
+      if (at>=started && !old?.outputs?.has(anchor))
+        events.push({owner:'w:'+key,action:'film',anchor});
     }
     if (events.length===start && old && !old.deleted) {
       // Ignore timestamps, tab order, active selections, preview and render progress.
@@ -106,6 +116,7 @@ export function createMemoryHistory({dataDir}) {
           anchor TEXT NOT NULL);
         CREATE INDEX IF NOT EXISTS memory_by_owner ON memory_events(owner,seq);
         CREATE INDEX IF NOT EXISTS memory_by_asset ON memory_events(asset,seq);
+        CREATE UNIQUE INDEX IF NOT EXISTS memory_film_source ON memory_events(anchor) WHERE action='film';
         CREATE UNIQUE INDEX IF NOT EXISTS memory_source ON memory_events(owner,action,asset,anchor)
           WHERE action IN ('saved','indexed','attached','preview');
         CREATE TABLE IF NOT EXISTS memory_omitted(asset TEXT PRIMARY KEY);
@@ -123,8 +134,9 @@ export function createMemoryHistory({dataDir}) {
   function record(build) {
     let began=false;
     try {
-      if (!status().recording) return;
-      const entries=build();
+      const settings=status();
+      if (!settings.recording) return;
+      const entries=build(settings.started);
       if (!entries.length) return;
       const at=new Date().toISOString();
       db.exec('BEGIN IMMEDIATE');
@@ -143,7 +155,7 @@ export function createMemoryHistory({dataDir}) {
     }
   }
   function commit(kind,before,after,resolve) {
-    record(()=>changes(kind,project(kind,before,resolve),project(kind,after,resolve)));
+    record(since=>changes(kind,project(kind,before,resolve),project(kind,after,resolve),since));
   }
   function message(item) {
     if (item.status!=='complete') return;
@@ -153,8 +165,9 @@ export function createMemoryHistory({dataDir}) {
     record(()=>rows.filter(p=>(user?p.origin:p.source)==='asset' && valid(p.assetId))
       .map(p=>({owner:'t:'+item.roomId,asset:p.assetId,action:user?'attached':'preview',anchor:item.id})));
   }
-  function saved(asset,output=true) {
-    if (valid(asset)) record(()=>[{owner:'a:'+asset,action:output?'saved':'indexed',asset}]);
+  function saved(asset,output=true,receipt) {
+    if (valid(asset)) record(()=>[{owner:'a:'+asset,action:output?'saved':'indexed',asset,
+      anchor:receipt ? receiptKey(receipt) : ''}]);
   }
   function setRecording(value) {
     if (typeof value!=='boolean') throw failure('Choose a recording state.');
@@ -167,20 +180,30 @@ export function createMemoryHistory({dataDir}) {
     connection.prepare('INSERT OR IGNORE INTO memory_omitted VALUES(?)').run(asset);
   }
 
-  function read({graph,sources,talks,excluded,resolve,query}) {
+  function read({graph,sources,talks,excluded,resolve,query,flashback=false}) {
+    const omitted=new Set(open().prepare('SELECT asset FROM memory_omitted').all().map(row=>row.asset));
+    const replay=flashback?createFlashback(graph,omitted):null;
     const settings=status(), scope=query.get('point')||'';
     if (scope && !/^(?:[at]:[\w-]{1,200}|w:[a-f0-9]{64})$/.test(scope)) throw failure('Invalid memory point.');
     const cursor=query.get('before')||'';
+    if (flashback && (cursor||scope)) throw failure('Flashback uses the complete visible history.');
     if (cursor && !/^[ep]\d{1,15}$/.test(cursor)) throw failure('Invalid history cursor.');
     const items=[], rooms=new Map();
-    const conversations=new Map();
+    const conversations=new Map(), films=new Map();
     for (const s of sources) {
       if ((s.kind==='attachment'||s.kind==='preview') && graph.assets.has(s.asset))
         conversations.set([s.owner,s.anchor,s.asset].join('/'),s);
+      if (s.output && s.producedAt && graph.assets.has(s.asset) && !omitted.has(s.asset))
+        films.set(s.output,{owner:'w:'+keyOf('canvas',s.owner),asset:s.asset,at:s.producedAt,action:'film'});
     }
     const assetScope=scope.startsWith('a:')?scope.slice(2):null;
     const matches=row=>!scope || scope===row.owner || (assetScope && assetScope===row.asset);
     function present(row,assets,prior=false) {
+      if (row.action==='film' && !prior) {
+        const source=films.get(row.anchor);
+        if (!source || source.owner!==row.owner || !matches(source)) return;
+        row={...row,asset:source.asset};
+      }
       if (row.asset && (excluded.has(row.asset)||!assets.has(row.asset))) return;
       const key=row.owner.slice(2);
       let point;
@@ -203,13 +226,14 @@ export function createMemoryHistory({dataDir}) {
         const a=assets.get(row.asset);
         item.asset={id:'a:'+row.asset,name:a.name,kind:a.media};
       }
-      items.push(item);
+      if (replay) replay.add(item,row);
+      else items.push(item);
     }
     // Keyset paging keeps consecutive pages stable during new saves. Resolve
     // unlinked assets against the live Library, never a historical name cache.
     if (!cursor.startsWith('p')) {
       let before=cursor?Number(cursor.slice(1)):Number.MAX_SAFE_INTEGER;
-      const where=assetScope?' AND asset=?':scope?' AND owner=?':'';
+      const where=assetScope?" AND (asset=? OR action='film')":scope?' AND owner=?':'';
       const args=scope?[assetScope||scope]:[];
       const select=db.prepare('SELECT * FROM memory_events WHERE seq<?'+where+' ORDER BY seq DESC LIMIT 128');
       while (true) {
@@ -226,7 +250,7 @@ export function createMemoryHistory({dataDir}) {
     }
     // Older evidence stays with its original owner. No inferred dates from
     // file mtimes, and no replay of actions from a paused recording interval.
-    const prior=[], omitted=new Set(db.prepare('SELECT asset FROM memory_omitted').all().map(row=>row.asset));
+    const prior=[];
     const earlier=row=>{
       if (row.at && row.at<settings.started && !omitted.has(row.asset) && matches(row)) prior.push(row);
     };
@@ -236,6 +260,7 @@ export function createMemoryHistory({dataDir}) {
       seen.add(work.cover.id);
       earlier({owner:'a:'+work.cover.id,asset:work.cover.id,at:work.at,action:'saved'});
     }
+    for (const row of films.values()) earlier(row);
     for (const row of conversations.values()) earlier({owner:'t:'+row.owner,anchor:row.anchor,asset:row.asset,
       at:row.at,action:row.kind==='attachment'?'attached':'preview'});
     prior.sort((a,b)=>b.at.localeCompare(a.at)||a.owner.localeCompare(b.owner)||a.asset.localeCompare(b.asset));
@@ -243,7 +268,7 @@ export function createMemoryHistory({dataDir}) {
       present(prior[i],graph.assets,true);
       if (items.length>40) return {...settings,items:items.slice(0,40),next:'p'+i};
     }
-    return {...settings,items,next:null};
+    return replay?replay.finish(settings):{...settings,items,next:null};
   }
   return { commit, message, saved, status, read, setRecording, exclude,
     close(){ closed=true; db?.close(); } };

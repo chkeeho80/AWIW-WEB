@@ -32,6 +32,7 @@ export function createField({ canvas, light, hint, choose, signal, paused }) {
     c.fill();
   }
   let graph, focus, hover, kind='', match, suspended=false, frame=0, dirty=true;
+  const sparks=new Map();
   let w=0,h=0, time=0, last=0, fit=1, flight, growth, labels=[];
   const camera = { x:0,y:0,z:0,yaw:0,pitch:0,zoom:1,shift:0 };
   const active = p => (!kind || kind===group(p)) && (!match || match.has(p));
@@ -58,9 +59,10 @@ export function createField({ canvas, light, hint, choose, signal, paused }) {
     const ca=Math.cos(yaw), sa=Math.sin(yaw), cb=Math.cos(pitch), sb=Math.sin(pitch);
     const mobile = w<=720, portrait = w<h;
     const cx=(w+ (mobile ? 0 : 45))/2 - (mobile ? 0 : Math.min(190,w*.21))*shift;
-    const cy=h*.51 - (mobile ? h*.18*shift : 0);
-    const width=Math.min((w-(mobile?24:98))*.497,h*.92);
-    const height=Math.min(h*.432,w*.76);
+    const reserve=graph.replay ? Math.min(mobile?160:106,h*.29) : 0;
+    const cy=(h-reserve)*.51 - (mobile ? h*.18*shift : 0);
+    const width=Math.min((w-(mobile?24:98))*.497,(h-reserve)*.92);
+    const height=Math.min((h-reserve)*.432,w*.76);
     fit=Math.max(1,Math.min(width,height));
     for (const p of graph.points) {
       const dx=p.x-camera.x, dy=p.y-camera.y, dz=(p.z-camera.z)*fit;
@@ -106,12 +108,13 @@ export function createField({ canvas, light, hint, choose, signal, paused }) {
   }
   function drawLabels() {
     const center=hover||focus;
-    const choices=focus ? [...focus.adjacent].sort((a,b)=>b.hub-a.hub||b.adjacent.size-a.adjacent.size) : graph.ordered;
+    const choices=graph.replay ? graph.roots : focus ? [...focus.adjacent].sort((a,b)=>b.hub-a.hub||b.adjacent.size-a.adjacent.size) : graph.ordered;
     labels=[];
     base.font='500 14px system-ui, sans-serif';
     base.textBaseline='middle';
     for (const p of choices) {
       if (!p.inView || !bright(p) || !p.name || p===hover || (center && !center.adjacent.has(p))) continue;
+      if (graph.replay && !p.hub && p.adjacent.size<4) continue;
       if (!focus && !kind && !match && !p.hub && graph.roots.some(n=>n.hub)) continue;
       const len=w<620?98:154;
       let name=p.name;
@@ -122,7 +125,7 @@ export function createField({ canvas, light, hint, choose, signal, paused }) {
       }
       const size=base.measureText(name).width;
       const x=p.sx-(p.sx+size>w-35?size+19: -19), y=p.sy-23;
-      if (x<(w<=720?8:72)||y<104||y>h-90||x+size>w-8) continue;
+      if (x<(w<=720?8:72)||y<104||y>h-(graph.replay?(w<=720?215:176):90)||x+size>w-8) continue;
       if (focus && (w<=720 ? y>h*.57 : x+size>w-360)) continue;
       if (labels.some(l=>x<l.x+l.size+32 && x+size+32>l.x && Math.abs(y-l.y)<52)) continue;
       if (graph.roots.some(n=>n!==p && n.sx>x-7 && n.sx<x+size+7 && Math.abs(y-n.sy)<12)) continue;
@@ -162,7 +165,7 @@ export function createField({ canvas, light, hint, choose, signal, paused }) {
       const p=graph.ordered[i];
       if (!p.inView) continue;
       const {sx:x,sy:y,tone}=p;
-      const main = p===focus||p===hover, lit=bright(p);
+      const main = p===focus||p===hover||p===graph.marker, lit=bright(p);
       const r = main ? Math.max(p.radius,4.5) : p.radius;
       if (!lit) {
         base.globalAlpha=.22;
@@ -208,11 +211,29 @@ export function createField({ canvas, light, hint, choose, signal, paused }) {
     glow.clearRect(0,0,w,h);
     if (paused) return;
     glow.globalCompositeOperation='lighter';
+    for (const [p,born] of sparks) {
+      const age=(time-born)/1100;
+      if (age>=1) {sparks.delete(p);continue;}
+      if (!p.inView) continue;
+      const radius=6+23*(1-(1-age)**3);
+      shine(glow,p.sx,p.sy,radius*1.6,p.tone,(1-age)**2*.95);
+      glow.globalAlpha=(1-age)**2*.68;
+      glow.lineWidth=1.1;
+      glow.strokeStyle=p.tone;
+      glow.beginPath();
+      glow.arc(p.sx,p.sy,radius,0,tau);
+      glow.stroke();
+      glow.globalAlpha=1;
+    }
     const span=Math.max(1,graph.edges.length/160);
     const elapsed=growth ? (time-growth.at)/1600 : 2;
     for (const e of graph.edges) {
       if (!e.lit) continue;
-      if (elapsed<1.5 && (growth.added.has(e))) {
+      if (graph.replay && (sparks.has(e.from)||sparks.has(e.to))) {
+        const from=sparks.get(e.from)??-Infinity, to=sparks.get(e.to)??-Infinity;
+        const t=(time-Math.max(from,to))/1100;
+        signalAt(e,from>to?t:1-t,Math.sin(Math.PI*t));
+      } else if (elapsed<1.5 && growth.added.has(e)) {
         const t=elapsed-e.seed*.5;
         if (t>=0 && t<1) signalAt(e,t,.84);
       } else if (e.seed*span < 1 || focus || hover) {
@@ -349,7 +370,25 @@ export function createField({ canvas, light, hint, choose, signal, paused }) {
   signal.addEventListener('abort',()=>{ observer.disconnect(); cancelAnimationFrame(frame); },{once:true});
   return {
     zoom, rotate, select,
+    replay(next,arrivals,continuous) {
+      if (!graph?.replay) {
+        focus=null; kind=''; match=null; flight=null;
+        Object.assign(camera,{x:0,y:0,z:0,yaw:0,pitch:0,zoom:1,shift:0});
+      }
+      graph=next;
+      growth=null;
+      if (!continuous) sparks.clear();
+      if (!paused) for (const p of arrivals) sparks.set(p,time);
+      labels=[];
+      showHint(null);
+      invalidate();
+    },
     update(next,selected) {
+      sparks.clear();
+      if (graph?.replay) {
+        flight=null;
+        Object.assign(camera,{x:0,y:0,z:0,yaw:0,pitch:0,zoom:1,shift:0});
+      }
       const edgeId=e=>[e.from.id,e.to.id].sort().join('/');
       const old=new Set(graph?.edges.map(edgeId));
       graph=next;
@@ -361,7 +400,7 @@ export function createField({ canvas, light, hint, choose, signal, paused }) {
       invalidate();
     },
     filter(type,results) { kind=type; match=results; showHint(null); invalidate(); },
-    pause(value) { paused=value; growth=null; invalidate(); },
+    pause(value) { paused=value; growth=null; sparks.clear(); invalidate(); },
     suspend(value) { suspended=value; if (!value) invalidate(); },
   };
 }

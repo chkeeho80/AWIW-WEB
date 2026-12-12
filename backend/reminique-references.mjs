@@ -1,3 +1,17 @@
+import { createHash } from 'node:crypto';
+
+// A copied card can still point to the same render. Identify the output,
+// independently of the card's current title, position and modification time.
+function production(board,node,item) {
+  const result=board.results?.[node.id];
+  if (result?.status!=='done' || result.fileId || !board.environmentId ||
+      result.promptId!==item.promptId || result.index!==item.index || item.index<0 ||
+      typeof result.at!=='string' || !(Date.parse(result.at)>=Date.parse(board.createdAt))) return;
+  const producedAt=new Date(result.at).toISOString();
+  const source=[board.id,board.environmentId,item.promptId,item.index,producedAt];
+  return {producedAt,output:createHash('sha256').update(JSON.stringify(source)).digest('hex')};
+}
+
 // A wire is evidence of a reference in the current plan, not proof that the
 // picture appeared in a finished film. Never match on names or proximity.
 export function filmImageReferences(boards, resolveMedia, pending) {
@@ -23,7 +37,7 @@ export function filmImageReferences(boards, resolveMedia, pending) {
         connections:destinations.get(node.id) || [], at:board.updatedAt || board.createdAt || '' };
       if (pending && !kept && item?.promptId && Number.isSafeInteger(item.index)) {
         pending.push({ env:board.environmentId, prompt:item.promptId, index:item.index,
-          link:{ ...meta, kind:board.results?.[node.id]?.earlier ? 'earlier' : 'made' } });
+          link:{ ...meta, ...production(board,node,item), kind:board.results?.[node.id]?.earlier ? 'earlier' : 'made' } });
       }
       const kind = portrait ? 'portrait' : kept ? 'kept' : item?.kind === 'audio' ? 'sound' : item?.kind === 'video' ? 'video' : 'picture';
       for (const asset of new Set(ids.filter(Boolean))) links.push({ ...meta, asset, kind });

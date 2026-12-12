@@ -18,7 +18,10 @@ export function mediaKind(name) {
 
 // A work is a set of co-references, not a claim that its current inputs made
 // its results. A separate receipt names the inputs recorded at export time.
-export function creationGraph() {
+export const receiptKey = info => createHash('sha256').update(JSON.stringify(info)).digest('hex');
+
+export function creationGraph({identifyReceipts=false}={}) {
+  const receiptKeys=new Map();
   const origins = new Map(), jobs = new Map(), voiceJobs = new Map();
   const catalog = new Map();
   const works = new Map(), outputs = new Map(), pending = [], voice = new Set();
@@ -188,6 +191,7 @@ export function creationGraph() {
     const at = info.createdAt || modified;
     const recorded = kind => {
       const add = work(kind, asset, '', at, asset);
+      if (identifyReceipts) receiptKeys.set(keyOf(kind,asset),receiptKey(info));
       add(asset, 'result');
       return add;
     };
@@ -261,7 +265,7 @@ export function creationGraph() {
         links.push({asset, kind:'work', owner:key, anchor:[...roles].sort().join(','), at});
       }
     }
-    return { assets, links, summaries, catalog };
+    return { assets, links, summaries, catalog, receiptKeys };
   }
   return { composers, characters, edits, videos, director, receipt, resolveOrigins, resolveJobs, finish, catalog, films, film };
 }

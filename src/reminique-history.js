@@ -10,7 +10,7 @@ const colors={
 const swatches={black:'#0a0c11',darkBrown:'#4e332b',brown:'#a26947',blonde:'#edd29a',red:'#bd4953',gray:'#92949b',silver:'#d8e0ec'};
 const color=value=>`<span class="rms-hair" style="--shade:${swatches[value]}">${L(...colors[value])}</span>`;
 const roles=value=>value.split(',').map(term).join(' · ');
-function description({action,was,now}) {
+export function description({action,was,now}) {
   switch(action) {
     case 'created':return L('작업을 만들었어요','Work created');
     case 'restored':return L('작업을 복구했어요','Work restored');
@@ -22,6 +22,7 @@ function description({action,was,now}) {
     case 'role':return roles(was)+' → '+roles(now);
     case 'indexed':return L('라이브러리에 등록했어요','Added to Library');
     case 'saved':return L('결과를 저장했어요','Output saved');
+    case 'film':return L('필름 카드에 결과가 생겼어요','Film card rendered');
     case 'attached':return L('대화에 자료를 첨부했어요','Attached to a chat');
     case 'preview':return L('AI가 자료를 보여줬어요','Shown by AI');
     default:return L('작업을 수정했어요','Work edited');

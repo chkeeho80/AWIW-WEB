@@ -1,3 +1,4 @@
+import { createFlashbackPlayer } from './reminique-flashback.js';
 import { getLocale } from './i18n.js';
 import { isMotionReduced } from './motion.js';
 import { openReminique, artwork, term, memoryIcon } from './reminique.js';
@@ -12,6 +13,9 @@ const title = p => p.name || L('제목 없음','Untitled');
 const number = n => n.toLocaleString(getLocale());
 const paths = {
   logo:memoryIcon,
+  flashback:'<path d="M4 5v14M19 5 8 12l11 7z"/>',
+  calendar:'<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v5m10-5v5M3 11h18"/>',
+  prev:'<path d="m15 6-6 6 6 6"/>',
   history:'<path d="M3 5v5h5M3.5 10A9 9 0 1 1 4 16M12 7v5l3 2"/>',
   find:'<circle cx="10.5" cy="10.5" r="6.8"/><path d="m16 16 5 5"/>',
   browse:'<path d="M8 6h13M8 12h13M8 18h13M3 6h.5M3 12h.5M3 18h.5"/>',
@@ -48,6 +52,7 @@ export function createMemorySpace({escapeHtml:esc}) {
         <div class="rms-notice" role="status"></div>
       </header>
       <div class="rms-tools">
+        <button type="button" data-do="flashback" title="${L('플래시백','Flashback')}" aria-label="${L('플래시백','Flashback')}" disabled>${symbol('flashback')}<span>${L('플래시백','Flashback')}</span></button>
         <label>${symbol('find')}<input type="search" maxlength="120" placeholder="${searchText}" aria-label="${searchText}"><kbd>/</kbd></label>
         ${button('history',L('경험 기록','History'))}${button('browse',L('목록 보기','Browse list'))}${button('refresh',L('새로고침','Refresh'))}
       </div>
@@ -68,7 +73,14 @@ export function createMemorySpace({escapeHtml:esc}) {
     let target=args.has('work')?'w:'+args.get('work'):args.has('asset')?'a:'+args.get('asset'):'';
     let paused=isMotionReduced(), graph, selected, listing=false, type='', results=[], limit=40, modal;
     let trail=[], fetched=0;
-    const field=createField({canvas, light:$('.rms-light'), hint:$('.rms-hint'), choose, signal, paused});
+    const field=createField({canvas, light:$('.rms-light'), hint:$('.rms-hint'),
+      choose:p=>player.active?player.choose(p):choose(p),signal,paused});
+    const flashback=$('[data-do="flashback"]');
+    const player=createFlashbackPlayer({root,field,trigger:flashback,signal,button,symbol,esc,title,reduced:()=>paused,
+      restore(){
+        if (graph) {field.update(graph,selected);filter();show();}
+        void load();
+      }});
     let byId=new Map();
     const journal=createHistoryPanel({panel,trigger:$('[data-do="history"]'),signal,esc,button,symbol,category,title,
       back:()=>{show();},follow(point,asset,check) {
@@ -154,7 +166,8 @@ export function createMemorySpace({escapeHtml:esc}) {
     }
 
     async function load() {
-      if (refresh.disabled || signal.aborted || modal) return;
+      if (refresh.disabled || signal.aborted || modal || player.active) return;
+      flashback.disabled=true;
       refresh.disabled=true;
       const detailsButton=$('[data-do="details"]');
       if (detailsButton) detailsButton.disabled=true;
@@ -189,6 +202,7 @@ export function createMemorySpace({escapeHtml:esc}) {
         (graph?notice:status).innerHTML=`<p>${message}</p><button type="button" data-do="retry">${L('다시 시도','Retry')}</button>`;
       } finally {
         refresh.disabled=false;
+        flashback.disabled=false;
         if (detailsButton) detailsButton.disabled=false;
         root.setAttribute('aria-busy','false');
       }
@@ -214,7 +228,13 @@ export function createMemorySpace({escapeHtml:esc}) {
     root.addEventListener('click',event=>{
       const el=event.target.closest('button');
       if (!el) return;
+      if (player.active) return;
       const action=el.dataset.do;
+      if (action==='flashback') {
+        if (journal.active) journal.hide();
+        void player.open();
+        return;
+      }
       if (el.hasAttribute('data-point')) {
         choose(graph.points[Number(el.dataset.point)]);
         $('aside [data-do="details"],aside a')?.focus({preventScroll:true});
@@ -247,7 +267,8 @@ export function createMemorySpace({escapeHtml:esc}) {
     search.addEventListener('input',browse,{signal});
     document.addEventListener('keydown',event=>{
       if (modal || event.defaultPrevented || event.isComposing || event.altKey || event.ctrlKey || event.metaKey ||
-          event.target.closest('dialog,[contenteditable],textarea,input') && event.target!==search) return;
+          event.target.closest('dialog,[contenteditable],textarea,input') && event.target!==search && !event.target.closest('.rmf')) return;
+      if (player.active) {player.keydown(event);return;}
       if (event.key==='Escape' && journal.active) {
         event.preventDefault(); show(); canvas.focus({preventScroll:true});
       } else if (event.key==='Escape' && (selected||listing)) {

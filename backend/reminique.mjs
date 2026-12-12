@@ -132,8 +132,9 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
     close: () => db.close(),
     async handle({ method, path, query, body, signal }) {
       const space = path === '/api/reminique/space';
-      const history = path === '/api/reminique/history' && !!memoryHistory;
-      if (history && method==='PUT') return {data:memoryHistory.setRecording(body?.recording)};
+      const flashback = path === '/api/reminique/flashback';
+      const history = (flashback || path === '/api/reminique/history') && !!memoryHistory;
+      if (history && !flashback && method==='PUT') return {data:memoryHistory.setRecording(body?.recording)};
       const match = imageRoute.exec(path);
       if (!match && !space && !history) return null;
       const imagesOnly = match?.[1] === 'images', id = match?.[2], offset = Number(query.get('offset') || '0');
@@ -144,7 +145,7 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
         exclude(id, body?.excluded);
         return { data: { excluded: excluded.has(id) } };
       }
-      const collector = !imagesOnly && creations ? creationGraph() : null;
+      const collector = !imagesOnly && creations ? creationGraph({identifyReceipts:flashback}) : null;
       const [talks, canvas, providers] = await Promise.all([conversations(), films(), collector && creations(collector)]);
       signal?.throwIfAborted();
       const picture = id && image(id, imagesOnly);
@@ -165,7 +166,7 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
       const graph = collector.finish({ resolve:gallery.reminiqueAssets, excluded, other:sources,
         includeSingleFilms:space || history || (!id && Boolean(query.get('work'))) });
       sync([...sources.filter(item => graph.assets.has(item.asset)), ...graph.links]);
-      const data = history ? memoryHistory.read({graph,sources,talks,excluded,resolve:gallery.reminiqueAssets,query})
+      const data = history ? memoryHistory.read({graph,sources,talks,excluded,resolve:gallery.reminiqueAssets,query,flashback})
         : space ? memorySpace(graph, sources, talks)
         : id ? page(id, picture, offset, talks, filmLinks, graph) : browse(graph, query, offset);
       if (incomplete || providers?.some(item => item?.status === 'rejected')) data.partial = true;
