@@ -29,7 +29,7 @@
     },
     {
       "path": "src/app-updates.js",
-      "sha256": "6aabc7713b0befb598fe5a9e99b5196bf2e39c92da908bfe441f65062f737301"
+      "sha256": "ec11b84f29bd86fb0e9dc80ba07b3d2545f63e38860a605cc09dcb90d2641dd1"
     },
     {
       "path": "src/app.js",
@@ -217,7 +217,7 @@
     },
     {
       "path": "src/civitai-settings-view.js",
-      "sha256": "18ba0c8c04de2b2183916504bfce1b7548d8793ddcd4c204dfa622d873be356a"
+      "sha256": "3003c77ddb7e51aa9bd30f56bf0cff84e2ffb65b95e2d0e0c0e3b123a04f8a3a"
     },
     {
       "path": "src/civitai-studio-layout.js",
@@ -725,7 +725,7 @@
     },
     {
       "path": "src/download-settings.js",
-      "sha256": "c8f6a4a3bf20b127bbedbf130f249f6302173338f37ffa4cd036994f9e0c69ff"
+      "sha256": "294375f5dafde2fb6293156605f9483f3cbbb25299f66a2b7620ceaee542ff7a"
     },
     {
       "path": "src/edit-ai-touch.js",
@@ -1393,7 +1393,7 @@
     },
     {
       "path": "src/settings-globe.js",
-      "sha256": "fe3637239ecaacdd7a1e92f7e72c843de6e449fa2937b7cf51156b981e370117"
+      "sha256": "b7f7eeda200e4e1a7c238a3f90439b5daca397eca68cb732813a7e574cdd3d6b"
     },
     {
       "path": "src/settings-layout-v2.js",
@@ -1645,7 +1645,7 @@
     },
     {
       "path": "src/youtube-connection-settings.js",
-      "sha256": "964821e6ba6f0ee877ad7902cc2660eec815d8d520a1ca5c5bf3479e2ace7110"
+      "sha256": "d92608c9f7897efea8857604d23a7bfcda0ea13ef6295b71cc6f01752e9672a3"
     },
     {
       "path": "src/youtube-management-ui.js",
@@ -1655,8 +1655,8 @@
   "outputs": [
     {
       "path": "public/app/app.js",
-      "size": 365651,
-      "sha256": "932c6b7ad6f25058fba89fc52183d71631b1ab523e8cca766e9cf5c4fdc9fac2"
+      "size": 364819,
+      "sha256": "b7b5b74d5a3d43c4f216d80deb05c07cc0e8d3bfe0733d42c60bef618298ef36"
     },
     {
       "path": "public/app/chunks/ai-connection-settings-MQREHMIV.js",
@@ -1939,9 +1939,9 @@
       "sha256": "e6181a805b6bd453888d666b20dfc27e588f6fbac91f5beaf761f7fb0728af33"
     },
     {
-      "path": "public/app/chunks/connection-settings-CSFHLDXD.js",
-      "size": 18399,
-      "sha256": "71b3308f96791a262b41ca78c3d27da6d480afbec4d1d8a684f74a0ca81bb4a1"
+      "path": "public/app/chunks/connection-settings-556FLJL2.js",
+      "size": 15664,
+      "sha256": "a5298c6c047f82bf9a82ece014bf7de8ff230bc45113ce21049f8552a434175c"
     },
     {
       "path": "public/app/chunks/director-canvas-D4YFNTTR.js",
@@ -1954,9 +1954,9 @@
       "sha256": "512991f2c13c37363c94712f8912f19a0d5ab978efdee7a9403b48de62e4e5d9"
     },
     {
-      "path": "public/app/chunks/download-settings-5CE3FJZV.js",
-      "size": 29097,
-      "sha256": "e90593cde03242cc56ac9d0f9a9f3932b3f5876f1cbe020bbcffd56cc24820c9"
+      "path": "public/app/chunks/download-settings-SWZN2H4I.js",
+      "size": 28038,
+      "sha256": "33149774b29ce81dcf179e79eec1a49ee17f9f3e48a03012318bb2bb71b5675d"
     },
     {
       "path": "public/app/chunks/edit-video-T3B6RZQO.js",
@@ -2014,9 +2014,9 @@
       "sha256": "543947477395848c68a18f5aa2ed0d446e0011381ded6c3c0370a00cc037e0c7"
     },
     {
-      "path": "public/app/chunks/settings-globe-MZIGWJ2P.js",
-      "size": 24177,
-      "sha256": "3a45306a1d967ccfccace8537699328a0d12ad5be559e427d24917d7fe83a6b0"
+      "path": "public/app/chunks/settings-globe-OQGYTCUY.js",
+      "size": 25909,
+      "sha256": "0ef784e63cd812c99382c2ef1e3c3f1623bfbf779987aae7727f25c87834ca88"
     },
     {
       "path": "public/app/chunks/synavique-talk-RCSESAFG.js",
@@ -2029,9 +2029,9 @@
       "sha256": "dddd1aaf1e4349d04d33b5220032347c5f867e48ef9bf6e9807ee62e5931c4e1"
     },
     {
-      "path": "public/app/chunks/youtube-connection-settings-OY7FCGVY.js",
-      "size": 66071,
-      "sha256": "7dc3c2456d43094b73d604ca1ca8c03e77b0c6df868fc39e477e49e362583787"
+      "path": "public/app/chunks/youtube-connection-settings-E7HTB2H7.js",
+      "size": 65449,
+      "sha256": "619c09057fdb69327adafb23976ea4ee4031a46d5d1e67ef8a8703d5370e06cf"
     },
     {
       "path": "public/app/NOTICE",
@@ -2041,7 +2041,7 @@
     {
       "path": "public/app/route-preload.js",
       "size": 997,
-      "sha256": "e52bcfda4321b82e08602cc07746cb7d02c61d100b666656fcfe332ee747a20a"
+      "sha256": "e044241feedcc1ca9f05f9551b8da8c41144b4d33bc2e9eab7f52fa3578afaa1"
     },
     {
       "path": "public/app/styles-01.css",
@@ -2290,10 +2290,10 @@
     "/src/composer-music.js": "/public/app/chunks/composer-music-4QJQK6RU.js",
     "/src/composer-video.js": "/public/app/chunks/composer-video-NVEZTQPT.js",
     "/src/composer-voice.js": "/public/app/chunks/composer-voice-5QURKE7S.js",
-    "/src/connection-settings.js": "/public/app/chunks/connection-settings-CSFHLDXD.js",
+    "/src/connection-settings.js": "/public/app/chunks/connection-settings-556FLJL2.js",
     "/src/director-canvas.js": "/public/app/chunks/director-canvas-D4YFNTTR.js",
     "/src/director-stories.js": "/public/app/chunks/director-stories-XEIHSJWH.js",
-    "/src/download-settings.js": "/public/app/chunks/download-settings-5CE3FJZV.js",
+    "/src/download-settings.js": "/public/app/chunks/download-settings-SWZN2H4I.js",
     "/src/edit-video.js": "/public/app/chunks/edit-video-T3B6RZQO.js",
     "/src/image-edit-source-picker.js": "/public/app/chunks/image-edit-source-picker-O4WTGHMN.js",
     "/src/lazy-workspace.js": "/public/app/chunks/lazy-workspace-ZGB6PYM5.js",
@@ -2305,9 +2305,9 @@
     "/src/library-table.js": "/public/app/chunks/library-table-L32NVYMI.js",
     "/src/records-day.js": "/public/app/chunks/records-day-NQDGMMG2.js",
     "/src/route-preload.js": "/public/app/route-preload.js",
-    "/src/settings-globe.js": "/public/app/chunks/settings-globe-MZIGWJ2P.js",
+    "/src/settings-globe.js": "/public/app/chunks/settings-globe-OQGYTCUY.js",
     "/src/synavique-talk.js": "/public/app/chunks/synavique-talk-RCSESAFG.js",
     "/src/utilities.js": "/public/app/chunks/utilities-B6K27AEQ.js",
-    "/src/youtube-connection-settings.js": "/public/app/chunks/youtube-connection-settings-OY7FCGVY.js"
+    "/src/youtube-connection-settings.js": "/public/app/chunks/youtube-connection-settings-E7HTB2H7.js"
   }
 }

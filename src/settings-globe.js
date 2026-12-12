@@ -8,6 +8,7 @@ import { getLocale } from './i18n.js';
 import { LAND, ZONES } from './settings-globe-map.js';
 import { createGlobePanels } from './settings-globe-panels.js';
 
+const WORDS = new Set(['civitai', 'updates', 'downloads', 'youtube', 'ai-connections']);
 const D = Math.PI / 180, F = 1500, R = 195;
 const COL = ['240,179,90', '120,190,255', '200,242,90'], RED = '255,122,102';
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -28,7 +29,7 @@ export function createSettingsGlobe({ toast = () => {}, pages, ...rest } = {}) {
   for (let n = 0; n < 15000; n++) { const y = 1 - 2 * (n + .5) / 15000, lat = Math.asin(y) / D, lon = ((n * 2.399963 / D) % 360 + 540) % 360 - 180, land = isLand(lon, lat); if (!land && n % 7) continue;
     const p = xyz(lat, lon), far = Math.acos(Math.min(1, p[0] * HOME[0] + p[1] * HOME[1] + p[2] * HOME[2])) / D; G.push({ x: p[0], y: p[1], z: p[2], land, hot: land && far < 5.5 }); }
   const s = { data: {}, items: [], T: 0, speed: 1, f: 0, hover: false, hov: '', hl: null, mx: 0, my: 0, last: 0, homeS: null };
-  let root = null, canvas = null, ctx = null, raf = 0, timer = null, closePage = null, shown = '', mode = 'map', epoch = 0, size = { w: 0, h: 0, dpr: 1 };
+  let root = null, canvas = null, ctx = null, raf = 0, timer = null, closePage = null, shown = '', aiShown = '', arrive = 0, mode = 'map', epoch = 0, size = { w: 0, h: 0, dpr: 1 };
   const api = async url => { try { const response = await fetch(url); return response.ok ? await response.json() : null; } catch { return null; } };
 
   // One list. A new category is one more entry here; where it goes round is worked out from the entry itself.
@@ -56,7 +57,7 @@ export function createSettingsGlobe({ toast = () => {}, pages, ...rest } = {}) {
     names.innerHTML = s.items.map(it => `<a class="sg-name${it.st === 'bad' ? ' is-bad' : ''}" href="${esc(it.href)}" data-sg="${esc(it.id)}"><b>${esc(it.n)}</b><small>${esc(it.s)}</small></a>`).join('');
     for (const it of s.items) { it.el = names.querySelector(`[data-sg="${it.id}"]`); it.w = it.el.offsetWidth; }
     const groups = [tr('AWIW itself', 'AWIW 자체'), tr('AIs that call AWIW', 'AWIW를 부르는 AI'), tr('Where AWIW goes', 'AWIW가 다녀오는 곳'), tr('Cut off', '끊긴 곳')];
-    legend.innerHTML = groups.map((name, i) => { const count = s.items.filter(it => i === 3 ? it.st === 'bad' : it.g === i && it.st !== 'bad').length, colour = i === 3 ? RED : COL[i]; return count || i < 3 ? `<button data-sg-group="${i}"><i style="background:rgb(${colour});box-shadow:0 0 12px rgb(${colour})"></i>${esc(name)} ${count}</button>` : ''; }).join(''); }
+    head(); legend.innerHTML = groups.map((name, i) => { const count = s.items.filter(it => i === 3 ? it.st === 'bad' : it.g === i && it.st !== 'bad').length, colour = i === 3 ? RED : COL[i]; return count || i < 3 ? `<button data-sg-group="${i}"><i style="background:rgb(${colour});box-shadow:0 0 12px rgb(${colour})"></i>${esc(name)} ${count}</button>` : ''; }).join(''); }
 
   async function load() { const mine = epoch, [ai, remote, civitai, youtube, downloads, updates] = await Promise.all([api('/api/ai-connections'), api('/api/ai-connections/remote'), api('/api/settings/civitai'), api('/api/youtube/status'), api('/api/settings/downloads'), api('/api/app/updates')]);
     if (mine !== epoch || !root) return; s.data = { openai: ai?.openai, local: ai?.local, remote, civitai, youtube, downloads, updates }; paint(); }
@@ -86,7 +87,7 @@ export function createSettingsGlobe({ toast = () => {}, pages, ...rest } = {}) {
       if (s.homeS.front) { for (let n = 0; n < 2; n++) { const ph = ((now / 1900) + n * .5) % 1; c.strokeStyle = 'rgba(255,236,200,' + ((1 - ph) * .7).toFixed(2) + ')'; c.lineWidth = 1.4; c.beginPath(); c.arc(q[0], q[1], 6 + ph * 34, 0, 7); c.stroke(); }
         c.fillStyle = 'rgba(255,255,255,.95)'; c.beginPath(); c.arc(q[0], q[1], 4, 0, 7); c.fill(); c.fillStyle = 'rgba(240,179,90,.35)'; c.beginPath(); c.arc(q[0], q[1], 12, 0, 7); c.fill(); } }
     // an open setting of AWIW's own is joined to this PC's place by a thread of light with a spark going along it
-    { const mark = f > .05 && root.querySelector('.sg.is-tell [data-sg-anchor]'); if (mark && s.homeS.front) { const box = mark.getBoundingClientRect(), base = root.getBoundingClientRect(), tx = (box.left - base.left - 22 - sx0) / k, ty = (box.top - base.top + box.height / 2 - sy0) / k, hx = s.homeS.x, hy = s.homeS.y, mx2 = (hx + tx) / 2, my2 = Math.min(hy, ty) - 60;
+    { const mark = f > .05 && root.querySelector('.sg.is-tell [data-sg-anchor]'); const box = mark && mark.getBoundingClientRect(), base = root.getBoundingClientRect(); if (mark && s.homeS.front && box.top > base.top + 20 && box.bottom < base.bottom) { const tx = (box.left - base.left - 22 - sx0) / k, ty = (box.top - base.top + box.height / 2 - sy0) / k, hx = s.homeS.x, hy = s.homeS.y, mx2 = (hx + tx) / 2, my2 = Math.min(hy, ty) - 60;
         const way = c.createLinearGradient(hx, hy, tx, ty); way.addColorStop(0, 'rgba(255,255,255,' + (.7 * f).toFixed(2) + ')'); way.addColorStop(1, 'rgba(240,179,90,' + (.55 * f).toFixed(2) + ')'); c.strokeStyle = way; c.lineWidth = 1.4; c.beginPath(); c.moveTo(hx, hy); c.quadraticCurveTo(mx2, my2, tx, ty); c.stroke();
         const t = (now / 2600) % 1, u1 = 1 - t, px = u1 * u1 * hx + 2 * u1 * t * mx2 + t * t * tx, py = u1 * u1 * hy + 2 * u1 * t * my2 + t * t * ty; c.fillStyle = 'rgba(255,244,222,' + (f * Math.sin(t * Math.PI)).toFixed(2) + ')'; c.beginPath(); c.arc(px, py, 3, 0, 7); c.fill();
         c.fillStyle = 'rgba(240,179,90,' + (.9 * f).toFixed(2) + ')'; c.beginPath(); c.arc(tx, ty, 3.5, 0, 7); c.fill(); } }
@@ -108,6 +109,10 @@ export function createSettingsGlobe({ toast = () => {}, pages, ...rest } = {}) {
     for (const it of shown) { it.dy += (it.want - it.dy) * Math.min(1, dt * 8); it.el.style.transform = `translate(${it.x.toFixed(1)}px,${(it.y + it.dy - 22).toFixed(1)}px) scale(${it.scale.toFixed(3)})`; it.el.style.opacity = it.alpha.toFixed(3); it.el.style.zIndex = String(Math.round(it.depth * 100)); it.el.style.pointerEvents = it.alpha < .2 || focus ? 'none' : ''; }
   }
 
+  function setWord(event) { const word = event.target.closest?.('[data-sgp-set]'); if (!word || word.disabled) return; const control = root.querySelector(word.dataset.sgpSet); if (!control) return;
+    if (control.type === 'checkbox') { const on = word.dataset.value === 'true'; if (control.checked === on) return; control.checked = on; } else { if (control.value === word.dataset.value) return; control.value = word.dataset.value; }
+    control.dispatchEvent(new Event('change', { bubbles: true }));
+    for (const other of root.querySelectorAll('[data-sgp-set]')) if (other.dataset.sgpSet === word.dataset.sgpSet && other.isConnected) other.setAttribute('aria-pressed', String(other.dataset.value === word.dataset.value)); }
   function over(event) { const name = event.target.closest?.('.sg-name'), group = event.target.closest?.('[data-sg-group]'); s.hover = Boolean(name); s.hov = name?.dataset.sg || ''; s.hl = group ? Number(group.dataset.sgGroup) : null; }
   function out(event) { if (!root?.contains(event.relatedTarget)) { s.hover = false; s.hov = ''; s.hl = null; } }
   function move(event) { const box = root.getBoundingClientRect(); s.mx = (event.clientX - box.left) / box.width - .5; s.my = (event.clientY - box.top) / box.height - .5; }
@@ -116,9 +121,14 @@ export function createSettingsGlobe({ toast = () => {}, pages, ...rest } = {}) {
   const keyOf = (leaf, params) => leaf + '|' + (params?.get?.('open') || '') + '|' + (params?.get?.('show') || '');
   function show(leaf, params) { if (!root) return; try { closePage?.(); } catch { /* the page had already gone */ } closePage = null; shown = keyOf(leaf, params);
     const box = root.querySelector('.sg'), host = root.querySelector('.sg-page-in'), own = leaf === 'general'; mode = own && !params?.get?.('open') ? 'map' : 'page'; host.innerHTML = '';
-    box.classList.toggle('is-page', mode === 'page'); box.classList.toggle('is-tell', mode === 'page' && own); if (mode !== 'page') { void load(); return; }
-    try { closePage = own ? panels.open(params.get('open') === 'screen' ? 'screen' : 'home', host) : pages.open(leaf, host, params); } catch (error) { toast(error.message || String(error), 'error'); }
+    box.classList.toggle('is-page', mode === 'page'); box.classList.remove('is-ai'); box.classList.toggle('is-tell', mode === 'page' && (own || WORDS.has(leaf))); host.classList.add('is-arriving'); clearTimeout(arrive); arrive = setTimeout(() => host.classList.remove('is-arriving'), 1400); if (mode !== 'page') { void load(); return; }
+    const ai = leaf === 'ai-connections'; box.classList.toggle('is-ai', ai); aiShown = ai ? params?.get?.('show') || 'openai' : '';
+    if (ai) { host.innerHTML = '<div class="sgp sgp-head"></div><div class="sg-old"></div>'; head(); }
+    try { closePage = own ? panels.open(params.get('open') === 'screen' ? 'screen' : 'home', host) : pages.open(leaf, ai ? host.querySelector('.sg-old') : host, params); } catch (error) { toast(error.message || String(error), 'error'); }
     const pick = params?.get?.('show'), mine = epoch; if (leaf === 'ai-connections' && pick) { let tries = 0; const press = () => { if (mine !== epoch || !root) return; const button = root.querySelector(`[data-ai-target="${globalThis.CSS?.escape ? CSS.escape(pick) : pick}"]`); if (button) { if (button.getAttribute('aria-pressed') !== 'true' && button.getAttribute('aria-selected') !== 'true') button.click(); } else if (tries++ < 30) setTimeout(press, 100); }; press(); } }
+  // An AI connection keeps the controls it had; above them stand its name and how it is, in the globe's own words.
+  function head() { const spot = root?.querySelector('.sgp-head'), it = s.items.find(row => row.id === aiShown); if (!spot || !it) return; const tone = it.st === 'bad' ? 'sgp-bad' : it.st === 'ok' ? 'sgp-good' : '';
+    spot.innerHTML = `<p class="sgp-group sgp-g1">${esc(tr('AIs that call AWIW', 'AWIW를 부르는 AI'))}</p><h2 class="sgp-title" data-sg-anchor>${esc(it.n)}</h2><p class="sgp-say">${esc(it.near ? tr('An app on this PC. It reaches AWIW without going out to the network.', '이 PC 안의 앱입니다. 인터넷으로 나가지 않고 AWIW에 닿습니다.') : tr('It reaches AWIW from across the network, through a way opened on this PC.', '인터넷 건너에서 이 PC가 열어 둔 길로 AWIW에 닿습니다.'))} <b class="${tone}">${esc(it.s)}</b></p>`; }
   function moved() { const mine = epoch; setTimeout(() => { if (mine !== epoch || !root) return; const match = /^#settings\/([a-z-]+)(?:\?(.*))?$/.exec(globalThis.location.hash); if (!match) return; const params = new URLSearchParams(match[2] || ''); if (keyOf(match[1], params) !== shown) show(match[1], params); }, 80); }
 
   return {
@@ -126,9 +136,9 @@ export function createSettingsGlobe({ toast = () => {}, pages, ...rest } = {}) {
     mount(target, leaf, params) { root = target; epoch++; s.hover = false; s.hov = ''; s.hl = null; s.last = 0;
       root.innerHTML = `<div class="sg"><canvas></canvas><h1>${esc(tr('SETTINGS', 'SETTINGS · 설정'))}</h1><div class="sg-names"></div><div class="sg-foot"><div class="sg-legend"></div><p>${esc(tr('A name under the pointer stops; press it to open.', '이름에 마우스를 올리면 멈추고, 누르면 열립니다'))}</p></div><a class="sg-back" href="#settings/general">${esc(tr('← The whole globe', '← 전체 보기'))}</a><div class="sg-page"><div class="sg-page-in"></div></div></div>`;
       canvas = root.querySelector('canvas'); ctx = canvas.getContext('2d'); size = { w: 0, h: 0, dpr: 1 }; paint(); show(leaf, params);
-      root.addEventListener('mouseover', over); root.addEventListener('mouseout', out); root.addEventListener('pointermove', move); globalThis.addEventListener('hashchange', moved);
+      root.addEventListener('mouseover', over); root.addEventListener('mouseout', out); root.addEventListener('pointermove', move); root.addEventListener('click', setWord); globalThis.addEventListener('hashchange', moved);
       void load(); timer = setInterval(() => { if (root && root.ownerDocument.visibilityState !== 'hidden' && mode === 'map') void load(); }, 15000); cancelAnimationFrame(raf); raf = requestAnimationFrame(frame); },
     unmount() { epoch++; cancelAnimationFrame(raf); clearInterval(timer); try { closePage?.(); } catch { /* the page had already gone */ } closePage = null;
-      if (root) { root.removeEventListener('mouseover', over); root.removeEventListener('mouseout', out); root.removeEventListener('pointermove', move); } globalThis.removeEventListener('hashchange', moved); for (const it of s.items) it.el = null; root = canvas = ctx = null; },
+      if (root) { root.removeEventListener('mouseover', over); root.removeEventListener('mouseout', out); root.removeEventListener('pointermove', move); root.removeEventListener('click', setWord); } globalThis.removeEventListener('hashchange', moved); for (const it of s.items) it.el = null; root = canvas = ctx = null; },
   };
 }
