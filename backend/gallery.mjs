@@ -44,7 +44,7 @@ const now=()=>new Date().toISOString();
 const finite=(n,d,min,max)=>Number.isInteger(Number(n))&&Number(n)>=min&&Number(n)<=max?Number(n):d;
 const metadataRevisionSql=galleryMetadataRevisionSql;
 
-export async function createGalleryService({dataDir,appRoot=fileURLToPath(new URL('..',import.meta.url)),library,resolveResources,getRelationCatalog,createRelationResolver,subscribeRelations,getCachedVersion,requestFilenameLookup,answerFilenameMatch,localFilenameAnswer,localFilenameAnswers,localFilenameAnswersFor,watchDebounceMs=800,preparationDelayMs=0,videoProcessorOptions={},waveformOptions={},onActivity=()=>{}}={}){
+export async function createGalleryService({dataDir,memoryHistory,appRoot=fileURLToPath(new URL('..',import.meta.url)),library,resolveResources,getRelationCatalog,createRelationResolver,subscribeRelations,getCachedVersion,requestFilenameLookup,answerFilenameMatch,localFilenameAnswer,localFilenameAnswers,localFilenameAnswersFor,watchDebounceMs=800,preparationDelayMs=0,videoProcessorOptions={},waveformOptions={},onActivity=()=>{}}={}){
   const activityObserver=onActivity;onActivity=event=>{try{activityObserver(event);}catch{ /* Logging cannot block the operation. */ }};
   await fs.mkdir(dataDir,{recursive:true});
   const db=openGalleryDatabase(dataDir);
@@ -576,6 +576,7 @@ export async function createGalleryService({dataDir,appRoot=fileURLToPath(new UR
     else{const id='image_'+randomUUID(),format=path.extname(relative).slice(1).toLowerCase();db.prepare('INSERT INTO images(id,source_id,relative_path,relative_key,file,folder,format,size,modified,signature,seen_token) VALUES(?,?,?,?,?,?,?,?,?,?,?)').run(id,s.id,relative,relativeKey,path.basename(relative),path.dirname(relative)==='.'?'':path.dirname(relative),format,Number(info.size),new Date(Number(info.mtimeMs)).toISOString(),revision,'');record={id,source_id:s.id,format,signature:revision};}
     if(provenance||previewPath)db.prepare('INSERT INTO gallery_image_postprocessing(image_id,signature,preview_path,preview_signature,provenance) VALUES(?,?,?,?,?) ON CONFLICT(image_id) DO UPDATE SET signature=excluded.signature,preview_path=excluded.preview_path,preview_signature=excluded.preview_signature,provenance=excluded.provenance').run(record.id,revision,previewPath,previewRevision,provenance||'{}');
     enqueuePreparation(record);queries.invalidateFolders();schedulePreparation();scheduleSearch();
+    memoryHistory?.saved(record.id, Boolean(provenance));
     return{assetId:record.id,sourceId:s.id,path:full};
   }
   async function indexSavedOutput(filename,{film,musicVideo,voiceVideo,audioTrack,videoGeneration,musicGeneration,expectedSignature,outputRoot}={},mediaType='video'){
@@ -616,6 +617,7 @@ export async function createGalleryService({dataDir,appRoot=fileURLToPath(new UR
     if(generationText)db.prepare(`INSERT INTO ${generationTable} VALUES(?,?,?) ON CONFLICT(image_id) DO UPDATE SET signature=excluded.signature,generation=excluded.generation`).run(record.id,signature(info),generationText);
     if(musicVideoText)db.prepare('INSERT INTO gallery_music_videos VALUES(?,?,?) ON CONFLICT(image_id) DO UPDATE SET signature=excluded.signature,provenance=excluded.provenance').run(record.id,signature(info),musicVideoText);
     enqueuePreparation(record);queries.invalidateFolders();schedulePreparation();scheduleSearch();
+    memoryHistory?.saved(record.id);
     return{assetId:record.id,sourceId:s.id,path:full};
   }
   const indexSavedFilm=(filename,options)=>indexSavedOutput(filename,options,'video');

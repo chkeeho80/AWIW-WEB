@@ -950,7 +950,7 @@ export function describeCanvas(board, making = { active: null, queued: [] }) {
 
 // How long the canvas waits with nothing to make before it gives the graphics card back.
 export const IDLE_RELEASE_MS = 3 * 60 * 1000;
-export async function createDirectorCanvas({ lipsync = null, dynamicVram = null, directory, imageGenerate, imageJob, imageEdit, videoCatalog, videoGenerate, videoJob, videoCancel, videoSource, readOutput, releaseMemory, memoryOf = null, restartComfy = null, gpuNow = null, songLines, songWords, voice, readSpeech, readVoicePreset, musicGenerate, musicJob, editAssist, motion = null, ai = null, readAsset = null, characters = null, characterAssets = null, keepVideo = null, assetOf = null, forgetAssets = null, assetsOf = null, assetsAt = null, usedAssets = null, recycleAssets = null, songLength = null, faceScore = null, faceScoreImages = null, backJudge = null, ffmpegPath, pollMs = 1500, random = Math.random }) {
+export async function createDirectorCanvas({ memoryHistory, lipsync = null, dynamicVram = null, directory, imageGenerate, imageJob, imageEdit, videoCatalog, videoGenerate, videoJob, videoCancel, videoSource, readOutput, releaseMemory, memoryOf = null, restartComfy = null, gpuNow = null, songLines, songWords, voice, readSpeech, readVoicePreset, musicGenerate, musicJob, editAssist, motion = null, ai = null, readAsset = null, characters = null, characterAssets = null, keepVideo = null, assetOf = null, forgetAssets = null, assetsOf = null, assetsAt = null, usedAssets = null, recycleAssets = null, songLength = null, faceScore = null, faceScoreImages = null, backJudge = null, ffmpegPath, pollMs = 1500, random = Math.random }) {
   const boardRoot = join(directory, 'boards'), fileRoot = join(directory, 'files'), trashRoot = join(directory, 'trash');
   await mkdir(boardRoot, { recursive: true }); await mkdir(fileRoot, { recursive: true });
   // The stories a canvas is made against (their bibles), kept beside the canvases.
@@ -976,7 +976,9 @@ export async function createDirectorCanvas({ lipsync = null, dynamicVram = null,
   // change to the canvas: it keeps its "last changed", so opening one does not move it to the top of the list.)
   const canonical = value => JSON.stringify(value, (key, item) => item && typeof item === 'object' && !Array.isArray(item) ? Object.fromEntries(Object.entries(item).filter(([, part]) => part !== undefined).sort(([x], [y]) => x.localeCompare(y))) : item);
   const sameBut = (one, two) => canonical({ ...one, revision: 0, updatedAt: '', layoutRevision: 0, nodes: one.nodes.map(({ mh, ...node }) => node) }) === canonical({ ...two, revision: 0, updatedAt: '', layoutRevision: 0, nodes: two.nodes.map(({ mh, ...node }) => node) });
-  const update = (id, change) => { const run = (locks.get(id) || Promise.resolve()).catch(() => {}).then(async () => { const before = owned(id), next = clone(before); await change(next); canvasFaceSmall(next); nameEarlierTakes(next); for (const group of [...(next.groups || []), ...Object.values(plain(next.stages) ? next.stages : {}).map(approved => ({ nodeIds: approved.nodeIds || [], approved }))]) if (group.approved) { if (group.approved.key !== canvasGroupKey(next, group) && canvasOnlyDerived(before, next, group)) group.approved.key = canvasGroupKey(next, group); if (group.approved.key === canvasGroupKey(next, group)) delete group.approved.changed; else group.approved.changed = true; } next.revision += 1; next.updatedAt = change.quiet === true || sameBut(before, next) ? before.updatedAt : stamp(); await persist(next); boards.set(id, next); if (next.story) sceneJoined(next); return next; });
+  const update = (id, change) => { const run = (locks.get(id) || Promise.resolve()).catch(() => {}).then(async () => { const before = owned(id), next = clone(before); await change(next); canvasFaceSmall(next); nameEarlierTakes(next); for (const group of [...(next.groups || []), ...Object.values(plain(next.stages) ? next.stages : {}).map(approved => ({ nodeIds: approved.nodeIds || [], approved }))]) if (group.approved) { if (group.approved.key !== canvasGroupKey(next, group) && canvasOnlyDerived(before, next, group)) group.approved.key = canvasGroupKey(next, group); if (group.approved.key === canvasGroupKey(next, group)) delete group.approved.changed; else group.approved.changed = true; } next.revision += 1; next.updatedAt = change.quiet === true || sameBut(before, next) ? before.updatedAt : stamp(); await persist(next); boards.set(id, next);
+      memoryHistory?.commit('canvas',before,next,canvasMedia);
+      if (next.story) sceneJoined(next); return next; });
     locks.set(id, run); return run; };
   const state = board => ({ active: active?.boardId === board.id ? { nodeId: active.nodeId, startedAt: active.startedAt } : null, queued: queue.filter(job => job.boardId === board.id).map(job => job.nodeId) });
   // What a canvas can hold is told with it, so a screen can say how full it is long before it is.
@@ -994,7 +996,9 @@ export async function createDirectorCanvas({ lipsync = null, dynamicVram = null,
     const now = stamp(), board = { schemaVersion: 1, id: randomUUID(), name: words(body.name, LIMITS.name).trim() || 'Canvas', environmentId: body.environmentId, ...(body.executionBinding ? { executionBinding: body.executionBinding } : {}),
       ...(plain(body.story) && ID.test(body.story.storyId || '') && ID.test(body.story.sceneId || '') ? { story: { storyId: body.story.storyId, sceneId: body.story.sceneId } } : {}),
       revision: 1, layoutRevision: 1, createdAt: now, updatedAt: now, nodes: [], wires: [], groups: [], files: {}, results: {} };
-    await persist(board); boards.set(board.id, board); return view(board);
+    await persist(board); boards.set(board.id, board);
+    memoryHistory?.commit('canvas',null,board,canvasMedia);
+    return view(board);
   }
   // The layout is saved whole, so it is only taken from a screen that has seen the latest one: a window left open
   // with an older layout cannot wipe cards (and what they made) that were added somewhere else.
@@ -3189,7 +3193,10 @@ export async function createDirectorCanvas({ lipsync = null, dynamicVram = null,
     if (id && action === 'remove' && method === 'POST') return { data: await remove(id) };
     throw fail(405, 'This canvas action does not support that method.');
   }
-  return { handle, reminiqueReferences: pending => filmImageReferences(boards.values(), canvasMedia, pending),
+  return { handle, reminiqueReferences(pending,observe) {
+      if (observe) for (const board of boards.values()) observe(board);
+      return filmImageReferences(boards.values(), canvasMedia, pending);
+    },
     busy: () => Boolean(active) || queue.length > 0 || asks.busy() || Boolean(coverBusy), activeCount: () => (active ? 1 : 0) + queue.length + asks.count() + (coverBusy ? 1 : 0), activityJobs: () => [],
     async close() { closed = true; clearInterval(idleTimer); queue.length = 0; active?.controller.abort(); await asks.close(); return Promise.allSettled([pump, ...locks.values()].filter(Boolean)); } };
 }

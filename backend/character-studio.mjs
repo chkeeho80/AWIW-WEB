@@ -60,7 +60,7 @@ function workspace(items, openIds, activeId) {
 const sameCharacter = (left, right) => isDeepStrictEqual({ ...left, id: '', updatedAt: '' }, { ...right, id: '', updatedAt: '' });
 
 /** Browser-independent character metadata. Image bytes remain with their existing asset owners. */
-export async function createCharacterStudioService({ dataDir, referenceMutation = task => task(), beforeCommit = async () => {}, reviewedPurgeToken, atomicStoreFactory = createAtomicStateStore } = {}) {
+export async function createCharacterStudioService({ dataDir, memoryHistory, referenceMutation = task => task(), beforeCommit = async () => {}, reviewedPurgeToken, atomicStoreFactory = createAtomicStateStore } = {}) {
   if (typeof referenceMutation !== 'function') throw new TypeError('Use the shared reference mutation guard.');
   if (typeof beforeCommit !== 'function') throw new TypeError('Use a Character commit observer.');
   await mkdir(dataDir, { recursive: true });
@@ -92,6 +92,7 @@ export async function createCharacterStudioService({ dataDir, referenceMutation 
     await beforeCommit({ previous: snapshot(), next: clone(next) });
     try { await store.save({ schemaVersion: 1, ...next }); await store.flush(); }
     catch { throw fail(503, 'CHARACTER_SAVE_FAILED', 'Characters were not saved to the application. Your previous saved collection is preserved.'); }
+    memoryHistory?.commit('character',current.state.items,next.state.items);
     current = next;
     return snapshot();
   }

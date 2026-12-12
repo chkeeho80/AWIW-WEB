@@ -2,6 +2,7 @@ import { getLocale } from './i18n.js';
 import { isMotionReduced } from './motion.js';
 import { openReminique, artwork, term, memoryIcon } from './reminique.js';
 import { arrangeMemories, group, tones } from './reminique-layout.js';
+import { createHistoryPanel } from './reminique-history.js';
 import { createField } from './reminique-field.js';
 
 const L = (ko,en) => getLocale()==='ko' ? ko : en;
@@ -11,6 +12,7 @@ const title = p => p.name || L('제목 없음','Untitled');
 const number = n => n.toLocaleString(getLocale());
 const paths = {
   logo:memoryIcon,
+  history:'<path d="M3 5v5h5M3.5 10A9 9 0 1 1 4 16M12 7v5l3 2"/>',
   find:'<circle cx="10.5" cy="10.5" r="6.8"/><path d="m16 16 5 5"/>',
   browse:'<path d="M8 6h13M8 12h13M8 18h13M3 6h.5M3 12h.5M3 18h.5"/>',
   refresh:'<path d="M20 10a8 8 0 1 0-.8 6M20 4v6h-6"/>',
@@ -47,7 +49,7 @@ export function createMemorySpace({escapeHtml:esc}) {
       </header>
       <div class="rms-tools">
         <label>${symbol('find')}<input type="search" maxlength="120" placeholder="${searchText}" aria-label="${searchText}"><kbd>/</kbd></label>
-        ${button('browse',L('목록 보기','Browse list'))}${button('refresh',L('새로고침','Refresh'))}
+        ${button('history',L('경험 기록','History'))}${button('browse',L('목록 보기','Browse list'))}${button('refresh',L('새로고침','Refresh'))}
       </div>
       <aside hidden></aside>
       <div class="rms-status" role="status"></div>
@@ -67,6 +69,15 @@ export function createMemorySpace({escapeHtml:esc}) {
     let paused=isMotionReduced(), graph, selected, listing=false, type='', results=[], limit=40, modal;
     let trail=[], fetched=0;
     const field=createField({canvas, light:$('.rms-light'), hint:$('.rms-hint'), choose, signal, paused});
+    let byId=new Map();
+    const journal=createHistoryPanel({panel,trigger:$('[data-do="history"]'),signal,esc,button,symbol,category,title,
+      back:()=>{show();},follow(point,asset,check) {
+        const related=byId.get(asset?.id);
+        const target=(selected?.id===point.id && related)||byId.get(point.id)||related;
+        if (check) return Boolean(target) || point.id.startsWith('a:');
+        if (target) choose(target);
+        else if (point.id.startsWith('a:')) openDetails(point);
+      }});
     function motion() {
       $('.rms-motion').innerHTML=button('motion',paused?L('빛의 흐름 재생','Play motion'):L('빛의 흐름 정지','Pause motion'),paused?'resume':'pause');
     }
@@ -96,10 +107,12 @@ export function createMemorySpace({escapeHtml:esc}) {
       const link=p.kind==='talk'
         ? `<a href="#synavique/chat?${esc(new URLSearchParams({room:id,message:p.message}).toString())}">${L('대화 열기','Open chat')} ${symbol('open')}</a>`
         : `<button type="button" data-do="details">${L('연결 자세히 보기','View details')} ${symbol('open')}</button>`;
-      return `<div class="rms-piece">${art}<div><h3>${esc(title(p))}</h3>${link}</div></div>
+      return `<div class="rms-piece">${art}<div><h3>${esc(title(p))}</h3>${link}
+        <button type="button" data-do="pointHistory">${symbol('history')}${L('변경 이력','History for this point')}</button></div></div>
         <p>${L('직접 연결','Direct links')} <b>${number(p.adjacent.size)}</b></p>`;
     }
     function show() {
+      if (journal.active) journal.hide();
       panel.hidden=!listing && !selected;
       $('[data-do="browse"]').setAttribute('aria-expanded',String(listing));
       if (panel.hidden) { panel.replaceChildren(); return; }
@@ -114,7 +127,7 @@ export function createMemorySpace({escapeHtml:esc}) {
     function choose(p,remember=true) {
       if (!graph) return;
       if (p && remember && (listing || (selected && selected!==p))) {
-        trail.push(listing ? {type,q:search.value,limit,scroll:$('.rms-rows').scrollTop} : {id:selected.id});
+        trail.push(listing ? {type,q:search.value,limit,scroll:$('.rms-rows')?.scrollTop||0} : {id:selected.id});
         if (trail.length>48) trail.shift();
       }
       if (!p) trail=[];
@@ -154,6 +167,7 @@ export function createMemorySpace({escapeHtml:esc}) {
         if (signal.aborted) return;
         fetched=Date.now();
         graph=arrangeMemories(data);
+        byId=new Map(graph.points.map(p=>[p.id,p]));
         const id=target || selected?.id;
         selected=id && graph.points.find(p=>p.id===id);
         if (!selected) trail=[];
@@ -165,7 +179,9 @@ export function createMemorySpace({escapeHtml:esc}) {
         status.innerHTML=graph.points.length?'':`<p>${L('아직 지도에 표시할 기억이 없어요.','No memories to show yet.')}</p>
           <a href="#assets/images">${L('라이브러리 열기','Open Library')} ↗</a>`;
         if (!graph.points.length) listing=false;
-        filter(); show();
+        filter();
+        if (journal.active) journal.refresh();
+        else show();
       } catch {
         if (signal.aborted) return;
         const message=graph ? L('새로고침에 실패해 이전 지도를 표시해요.','Refresh failed. Showing the previous map.') :
@@ -177,18 +193,18 @@ export function createMemorySpace({escapeHtml:esc}) {
         root.setAttribute('aria-busy','false');
       }
     }
-    function openDetails() {
-      if (!selected || modal || refresh.disabled) return;
+    function openDetails(point=selected) {
+      if (!point || modal || refresh.disabled) return;
       let changed=false;
-      const key=selected.kind==='work'?'work':'id';
+      const key=point.kind==='work'?'work':'id';
       field.suspend(true);
-      modal=openReminique({[key]:selected.id.slice(2),esc,signal,onChange:()=>{changed=true;}});
+      modal=openReminique({[key]:point.id.slice(2),esc,signal,onChange:()=>{changed=true;}});
       modal.addEventListener('close',()=>{
         modal=null;
         field.suspend(false);
         if (changed) {
           // An exclusion must stay hidden even when the next request fails.
-          graph=null; selected=null; trail=[]; listing=false;
+          graph=null; byId.clear(); selected=null; trail=[]; listing=false;
           field.update(arrangeMemories({nodes:[],links:[]}),null);
           show(); $('.rms-types').replaceChildren(); $('.rms-count').replaceChildren();
           void load();
@@ -205,7 +221,11 @@ export function createMemorySpace({escapeHtml:esc}) {
       } else if (el.hasAttribute('data-type')) {
         if (type===el.dataset.type && listing) choose(null);
         else { type=el.dataset.type; browse(); }
-      } else if (action==='browse') {
+      } else if (action==='history') {
+        if (journal.active) show();
+        else journal.open(null);
+      } else if (action==='pointHistory') journal.open(selected);
+      else if (action==='browse') {
         if (listing) choose(null);
         else { browse(); search.focus(); }
       } else if (action==='more') {
@@ -228,7 +248,9 @@ export function createMemorySpace({escapeHtml:esc}) {
     document.addEventListener('keydown',event=>{
       if (modal || event.defaultPrevented || event.isComposing || event.altKey || event.ctrlKey || event.metaKey ||
           event.target.closest('dialog,[contenteditable],textarea,input') && event.target!==search) return;
-      if (event.key==='Escape' && (selected||listing)) {
+      if (event.key==='Escape' && journal.active) {
+        event.preventDefault(); show(); canvas.focus({preventScroll:true});
+      } else if (event.key==='Escape' && (selected||listing)) {
         event.preventDefault();
         back(); canvas.focus({preventScroll:true});
       } else if (event.target===search) {

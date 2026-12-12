@@ -84,7 +84,7 @@ function preserveWorkLifecycle(incoming,previous){
   return compactWorks(normalizeComposerWorks({items,openIds,activeId,...(markers.size?{tombstones:[...markers.values()]}:{})}));
 }
 
-export async function createComposerWorksService({dataDir,referenceMutation=task=>task()}) {
+export async function createComposerWorksService({dataDir,memoryHistory,referenceMutation=task=>task()}) {
   if(typeof referenceMutation!=='function')throw new TypeError('Use the shared reference mutation guard.');
   await mkdir(dataDir,{recursive:true});
   const file=path.join(dataDir,'composer-works.json');
@@ -120,6 +120,7 @@ export async function createComposerWorksService({dataDir,referenceMutation=task
       }
       const next={...collections,[kind]:{revision:revision+1,state:safeState}};
       await store.save({schemaVersion:2,collections:next});pendingArchives.clear();
+      memoryHistory?.commit(kind,collections[kind]?.state,safeState);
       collections=next;
       return get(kind);
     });

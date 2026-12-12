@@ -47,7 +47,7 @@ export {anchor as createVideoEditStorageAnchor};
 
 // This owner uses registered-original snapshots and private uploads. It never
 // accepts an input path, URL, FFmpeg option or arbitrary filter from a caller.
-export async function createVideoEditService({ directory, outputDirectory, resolveAssetFile, readImageAsset, indexVideoAsset, onActivity = () => {}, fontsDirectory,
+export async function createVideoEditService({ directory, memoryHistory, outputDirectory, resolveAssetFile, readImageAsset, indexVideoAsset, onActivity = () => {}, fontsDirectory,
   colorMatch, upscale, waveformOptions={}, media: providedMedia, clock = () => Date.now(), stateBytesLimit = VIDEO_EDIT_STATE_MAX_BYTES, ...mediaOptions } = {}) {
   // The trusted factory may lower the ceiling for bounded installations/tests;
   // neither HTTP nor MCP can raise it beyond the durable reader's hard limit.
@@ -80,6 +80,12 @@ export async function createVideoEditService({ directory, outputDirectory, resol
   };
   const replaced = (collection, record) => ({ ...state, [collection]: state[collection].map(item => item.id === record.id ? record : item) });
   const persist = async () => { assertCapacity(state, false); await storage.guard(); await store.save(state); };
+  function rememberEdit(previous,work,savedJob) {
+    if (!memoryHistory) return;
+    const jobs=state.jobs.filter(row=>row.workId===work.id);
+    const view=(item,records)=>({works:item?[item]:[],sources:state.sources,jobs:records});
+    memoryHistory.commit('edit',view(previous,jobs.filter(row=>row!==savedJob)),view(work,jobs));
+  }
   const mutate = work => { const result = serial.catch(() => {}).then(() => { open(); return work(); }); serial = result; return result; };
   const track = work => { open(); const promise = Promise.resolve().then(work); pending.add(promise); promise.then(() => pending.delete(promise), () => pending.delete(promise)); return promise; };
   const observe = job => { try { onActivity({ kind: 'video-edit', data: publicJob(job) }); } catch { /* Editing is independent of history observers. */ } };
@@ -233,7 +239,9 @@ export async function createVideoEditService({ directory, outputDirectory, resol
       if (body.sourceId) videoEditRange(settings, getSourceRecord(body.sourceId));
       if (settings.watermark.enabled && settings.watermark.type === 'image' && getSourceRecord(settings.watermark.imageSourceId).mediaType !== 'image') throw fail(400, 'Choose an imported watermark image.');
       const work = { id: 'evw_' + randomUUID(), name: cleanName(body.name), revision: 1, sourceId: body.sourceId || null, settings, createdAt: stamp(), updatedAt: stamp() };
-      assertCapacity({ ...state, works: [...state.works, work] }); state.works.push(work); try { await persist(); } catch (error) { state.works = state.works.filter(value => value.id !== work.id); throw error; } return { work: publicWork(work) };
+      assertCapacity({ ...state, works: [...state.works, work] }); state.works.push(work); try { await persist(); } catch (error) { state.works = state.works.filter(value => value.id !== work.id); throw error; }
+      rememberEdit(null,work);
+      return { work: publicWork(work) };
     });
   }
   const expected = (work, body) => { if (!Number.isSafeInteger(body.expectedRevision) || body.expectedRevision !== work.revision) throw fail(409, 'This editing work changed in another window. Reload it before saving.', 'edit_work_revision_conflict'); };
@@ -247,7 +255,9 @@ export async function createVideoEditService({ directory, outputDirectory, resol
       if (body.settings !== undefined) next.settings = normalizeVideoEditSettings(body.settings);
       if (next.sourceId) videoEditRange(next.settings, getSourceRecord(next.sourceId));
       if (next.settings.watermark.enabled && next.settings.watermark.type === 'image') { const image = getSourceRecord(next.settings.watermark.imageSourceId); if (image.mediaType !== 'image') throw fail(400, 'Choose an imported watermark image.'); }
-      next.revision++; next.updatedAt = stamp(); assertCapacity(replaced('works', next)); const previous = { ...work }; Object.assign(work, next); try { await persist(); } catch (error) { Object.assign(work, previous); throw error; } return { work: publicWork(work) };
+      next.revision++; next.updatedAt = stamp(); assertCapacity(replaced('works', next)); const previous = { ...work }; Object.assign(work, next); try { await persist(); } catch (error) { Object.assign(work, previous); throw error; }
+      rememberEdit(previous,work);
+      return { work: publicWork(work) };
     });
   }
   async function changeWork(workId, body, operation) {
@@ -256,10 +266,13 @@ export async function createVideoEditService({ directory, outputDirectory, resol
       const work = getWorkRecord(workId); expected(work, body);
       if (state.jobs.some(job => job.workId === workId && active(job))) throw fail(409, 'Stop or finish this work’s render before removing it.');
       if (operation === 'purge') { if (!work.deletedAt) throw fail(409, 'Move the editing work to Trash before removing its record permanently.'); const works = state.works.filter(item => item.id !== workId); assertCapacity({ ...state, works }); state.works = works; await persist(); return { deleted: true, workId, preservedMedia: true }; }
+      const previous = {...work};
       const next = { ...work, revision: work.revision + 1, updatedAt: stamp() };
       if (operation === 'trash') next.deletedAt = stamp(); else delete next.deletedAt;
       assertCapacity(replaced('works', next)); Object.assign(work, next); if (operation === 'restore') delete work.deletedAt;
-      await persist(); return { work: publicWork(work) };
+      await persist();
+      rememberEdit(previous,work);
+      return { work: publicWork(work) };
     });
   }
   async function runJob(job) {
@@ -361,7 +374,10 @@ export async function createVideoEditService({ directory, outputDirectory, resol
         source: { sourceId: source.id, revision: source.revision, ...(source.assetId ? { assetId: source.assetId, originalRevision: source.originalRevision } : {}) }, settings: structuredClone(job.settings), originalPreserved: true };
       const asset = await indexVideoAsset(filename, { videoGeneration: provenance, outputRoot: target.root, expectedSignature: signature(await fs.stat(filename, { bigint: true })) });
       if (typeof asset?.assetId !== 'string' || asset.assetId.length > 160 || typeof asset.sourceId !== 'string' || asset.sourceId.length > 160) throw fail(500, 'The Gallery returned an invalid edited-video receipt.');
-      job.saved = { assetId: asset.assetId, sourceId: asset.sourceId, path: filename, savedAt: stamp(), name }; await persist(); return { job: publicJob(job), asset: structuredClone(job.saved) };
+      job.saved = { assetId: asset.assetId, sourceId: asset.sourceId, path: filename, savedAt: stamp(), name }; await persist();
+      const linked=state.works.find(row=>row.id===job.workId);
+      if (linked) rememberEdit(linked,linked,job);
+      return { job: publicJob(job), asset: structuredClone(job.saved) };
     }));
   }
   async function openFile(filename, mime, revision) { const before = await checkedFile(filename), handle = await fs.open(filename, constants.O_RDONLY | (constants.O_NOFOLLOW || 0)); try { if (signature(await handle.stat({ bigint: true })) !== signature(before)) throw fail(409, 'The editing file changed before opening.'); return { handle, mime, size: Number(before.size), cacheKey: revision || signature(before) }; } catch (error) { await handle.close(); throw error; } }

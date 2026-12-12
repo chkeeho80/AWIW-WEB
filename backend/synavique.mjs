@@ -85,11 +85,11 @@ export function prepareSynaviquePrompt(options) {
   } };
 }
 
-export async function createSynaviqueService({ dataDir, directory, appRoot = process.cwd(), providers = {}, appProfileFactory, mediaOwner, gallery, prepareImageSource, prepareImageMask } = {}) {
+export async function createSynaviqueService({ dataDir, memoryHistory, directory, appRoot = process.cwd(), providers = {}, appProfileFactory, mediaOwner, gallery, prepareImageSource, prepareImageMask } = {}) {
   if (appProfileFactory !== undefined && typeof appProfileFactory !== 'function') throw new TypeError('Use an application-owned per-run connection factory.');
   if (mediaOwner !== undefined && typeof mediaOwner !== 'function') throw new TypeError('Use an application-owned media reader.');
   const storageDirectory = directory || resolve(dataDir || resolve(appRoot, '.awiw-data'), 'synavique');
-  const store = await createSynaviqueStore({ directory: storageDirectory, appRoot });
+  const store = await createSynaviqueStore({ directory: storageDirectory, appRoot, memoryHistory });
   const materials = await createSynaviqueMaterials({ directory: storageDirectory });
   const assetMaterials = gallery ? await createSynaviqueAssetMaterials({ directory: storageDirectory, gallery }) : null;
   const materialOwner = async (method, roomId, id) => {

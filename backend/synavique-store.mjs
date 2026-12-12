@@ -116,7 +116,7 @@ export function usesMainSession(execution, kind = 'chat') {
   return !automatic.includes(kind) && !automatic.includes(execution?.origin);
 }
 
-export async function createSynaviqueStore({ directory, appRoot = process.cwd() }) {
+export async function createSynaviqueStore({ directory, memoryHistory, appRoot = process.cwd() }) {
   await mkdir(directory, { recursive: true });
   const db = new DatabaseSync(resolve(directory, 'synavique.sqlite'));
   db.exec(`
@@ -246,7 +246,7 @@ export async function createSynaviqueStore({ directory, appRoot = process.cwd() 
   }
   const isGeneralRoom = id => Boolean(db.prepare("SELECT 1 FROM rooms WHERE id=? AND purpose='general'").get(id));
   function addMessage(roomId, value) {
-    getRoom(roomId);
+    const room=getRoom(roomId);
     const id = randomUUID(), now = new Date().toISOString();
     db.prepare(`INSERT INTO messages(id,room_id,role,provider,kind,content,status,parent_id,usage,execution,created_at,updated_at,attachments)
       VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(id, roomId, value.role, value.provider || null, value.kind || 'chat',
@@ -254,7 +254,9 @@ export async function createSynaviqueStore({ directory, appRoot = process.cwd() 
       value.usage ? JSON.stringify(value.usage) : null, value.execution ? JSON.stringify(value.execution) : null, now, now,
       value.attachments?.length ? JSON.stringify(value.attachments) : null);
     touch(roomId);
-    return messageFrom(db.prepare('SELECT * FROM messages WHERE id=?').get(id));
+    const message=messageFrom(db.prepare('SELECT * FROM messages WHERE id=?').get(id));
+    if (!room.purpose || room.purpose==='general') memoryHistory?.message(message);
+    return message;
   }
   function recordActivity(roomId, messageId, value) {
     getRoom(roomId);
@@ -421,7 +423,7 @@ export async function createSynaviqueStore({ directory, appRoot = process.cwd() 
     updateMessage(id, patch) {
       const previous = db.prepare('SELECT * FROM messages WHERE id=?').get(id);
       if (!previous) throw synaviqueError('메시지를 찾을 수 없습니다.', 404);
-      getRoom(previous.room_id);
+      const room=getRoom(previous.room_id);
       const execution = 'execution' in patch ? (patch.execution ? { ...(decode(previous.execution) || {}), ...patch.execution } : null) : decode(previous.execution);
       db.prepare('UPDATE messages SET content=?,status=?,usage=?,execution=?,updated_at=? WHERE id=?').run(
         patch.content ?? previous.content, patch.status ?? previous.status,
@@ -430,7 +432,9 @@ export async function createSynaviqueStore({ directory, appRoot = process.cwd() 
         new Date().toISOString(), id,
       );
       touch(previous.room_id);
-      return messageFrom(db.prepare('SELECT * FROM messages WHERE id=?').get(id));
+      const message=messageFrom(db.prepare('SELECT * FROM messages WHERE id=?').get(id));
+      if (previous.status!=='complete' && (!room.purpose || room.purpose==='general')) memoryHistory?.message(message);
+      return message;
     },
     addMediaPreviews(roomId, messageId, previews) {
       getRoom(roomId);

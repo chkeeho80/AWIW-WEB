@@ -12,7 +12,7 @@ const identity = link => JSON.stringify([link.asset, link.kind, link.owner, link
 
 // Rebuildable reverse index. Text, prompts, paths and media stay with their
 // owners. Only the selected image's live sources can supply display text.
-export function createReminique({ dataDir, gallery, conversations, films, creations, libraryOrigin, jobAssets }) {
+export function createReminique({ dataDir, gallery, conversations, films, creations, libraryOrigin, jobAssets, memoryHistory }) {
   const db = new DatabaseSync(join(dataDir, 'reminique.sqlite'));
   db.exec(`
     CREATE TABLE IF NOT EXISTS excluded(asset TEXT PRIMARY KEY);
@@ -52,11 +52,13 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
     return { name: asset.name, media, revision: hash(asset.signature) };
   }
   function exclude(id, value) {
+    memoryHistory?.status();
     if (typeof value !== 'boolean') throw fail(400, 'Choose whether to exclude this picture.');
     transaction(() => {
       if (value) {
         db.prepare('INSERT OR IGNORE INTO excluded VALUES(?)').run(id);
         db.prepare('DELETE FROM links WHERE asset=?').run(id);
+        memoryHistory?.exclude(db,id);
       } else db.prepare('DELETE FROM excluded WHERE asset=?').run(id);
     });
     if (value) excluded.add(id); else excluded.delete(id);
@@ -130,8 +132,10 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
     close: () => db.close(),
     async handle({ method, path, query, body, signal }) {
       const space = path === '/api/reminique/space';
+      const history = path === '/api/reminique/history' && !!memoryHistory;
+      if (history && method==='PUT') return {data:memoryHistory.setRecording(body?.recording)};
       const match = imageRoute.exec(path);
-      if (!match && !space) return null;
+      if (!match && !space && !history) return null;
       const imagesOnly = match?.[1] === 'images', id = match?.[2], offset = Number(query.get('offset') || '0');
       if (!Number.isSafeInteger(offset) || offset < 0) throw fail(400, 'Invalid offset.');
       if (method !== 'GET' && !(method === 'PUT' && id)) throw fail(405, 'Unsupported method.');
@@ -146,9 +150,9 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
       const picture = id && image(id, imagesOnly);
       if (id && excluded.has(id)) return { data: { id, name: picture.name, media:picture.media, excluded:true, items:[], next:null } };
       const pending = [];
-      const filmLinks = canvas.reminiqueReferences(pending);
+      const filmLinks = canvas.reminiqueReferences(pending,history ? collector?.film : undefined);
       if (!collector) {
-        if (space) throw fail(503, 'Memory map is unavailable.');
+        if (space || history) throw fail(503, 'Memory map is unavailable.');
         sync([...talks.reminiqueReferences(), ...filmLinks]);
         return { data: id ? page(id, picture, offset, talks, filmLinks) : album(offset) };
       }
@@ -159,9 +163,10 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
       if (id && excluded.has(id)) return { data:{id,name:picture.name,media:picture.media,excluded:true,items:[],next:null} };
       const sources = [...talks.reminiqueReferences(), ...filmLinks];
       const graph = collector.finish({ resolve:gallery.reminiqueAssets, excluded, other:sources,
-        includeSingleFilms:space || (!id && Boolean(query.get('work'))) });
+        includeSingleFilms:space || history || (!id && Boolean(query.get('work'))) });
       sync([...sources.filter(item => graph.assets.has(item.asset)), ...graph.links]);
-      const data = space ? memorySpace(graph, sources, talks)
+      const data = history ? memoryHistory.read({graph,sources,talks,excluded,resolve:gallery.reminiqueAssets,query})
+        : space ? memorySpace(graph, sources, talks)
         : id ? page(id, picture, offset, talks, filmLinks, graph) : browse(graph, query, offset);
       if (incomplete || providers?.some(item => item?.status === 'rejected')) data.partial = true;
       return { data };

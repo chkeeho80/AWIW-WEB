@@ -5,7 +5,7 @@ import { isAudio, isVideo } from './gallery-media-types.mjs';
 import { extname } from 'node:path';
 
 const valid = id => typeof id === 'string' && /^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/.test(id);
-const keyOf = (domain, id) => createHash('sha256').update(JSON.stringify([domain, id])).digest('hex');
+export const keyOf = (domain, id) => createHash('sha256').update(JSON.stringify([domain, id])).digest('hex');
 const date = at => typeof at === 'string' && Number.isFinite(Date.parse(at)) ? new Date(at).toISOString() : '';
 const rows = value => Array.isArray(value) ? value : [];
 const outputKey = (environment, prompt, index) => valid(environment) && valid(prompt) && Number.isSafeInteger(index) && index >= 0
@@ -20,13 +20,17 @@ export function mediaKind(name) {
 // its results. A separate receipt names the inputs recorded at export time.
 export function creationGraph() {
   const origins = new Map(), jobs = new Map(), voiceJobs = new Map();
+  const catalog = new Map();
   const works = new Map(), outputs = new Map(), pending = [], voice = new Set();
   function work(kind, id, title, at, result) {
     const key = keyOf(kind, id);
     const entry = { key, kind, title: typeof title === 'string' ? title.trim().slice(0, 180) : '', at: date(at), result, members: new Map() };
+    // Work identity exists before a draft has its first Library reference.
+    if (!result && valid(id) && !catalog.has(key)) catalog.set(key,entry);
     return (asset, role) => {
       if (!valid(asset) || !valid(id)) return;
       if (!works.has(key)) works.set(key, entry);
+      if (!result) catalog.set(key,works.get(key));
       const members = works.get(key).members;
       if (!members.has(asset)) members.set(asset, new Set());
       members.get(asset).add(role);
@@ -226,13 +230,17 @@ export function creationGraph() {
     }
   }
 
-  function finish({ resolve, excluded, other, includeSingleFilms = false }) {
+  function film(board) { work('canvas',board.id,board.name,board.updatedAt); }
+  function films(other) {
     for (const row of other) {
       if (!['attachment','preview'].includes(row.kind)) {
         const role = row.kind === 'kept' ? 'saved' : row.kind === 'made' ? 'job' : row.kind === 'earlier' ? 'earlier' : 'reference';
         work('canvas', row.owner, row.title, row.at)(row.asset, role);
       }
     }
+  }
+  function finish({ resolve, excluded, other, includeSingleFilms = false }) {
+    films(other);
     for (const { key, role, add } of pending) add(outputs.get(key), role);
     const ids = new Set(other.map(row => row.asset));
     for (const { members } of works.values()) for (const id of members.keys()) ids.add(id);
@@ -253,7 +261,7 @@ export function creationGraph() {
         links.push({asset, kind:'work', owner:key, anchor:[...roles].sort().join(','), at});
       }
     }
-    return { assets, links, summaries };
+    return { assets, links, summaries, catalog };
   }
-  return { composers, characters, edits, videos, director, receipt, resolveOrigins, resolveJobs, finish };
+  return { composers, characters, edits, videos, director, receipt, resolveOrigins, resolveJobs, finish, catalog, films, film };
 }
