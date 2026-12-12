@@ -705,7 +705,7 @@
     },
     {
       "path": "src/director-canvas-film.js",
-      "sha256": "e7e1dc08801e5875cada0eb97b4b461dd09e00e758a4a436163a4774f7d29b48"
+      "sha256": "15015fb847f5680029cfc17af79075a3052e080e7552a1484587b774f54ca07b"
     },
     {
       "path": "src/director-canvas-sound.js",
@@ -713,7 +713,7 @@
     },
     {
       "path": "src/director-canvas.js",
-      "sha256": "d3286322e66ff8692f39333814e6d32c754e21dd10d58dad48619817f280ed9f"
+      "sha256": "3edb44cfac3b67f0e825b899671b801e99863a73da36017565ea0eada9391f03"
     },
     {
       "path": "src/director-stories.js",
@@ -1137,7 +1137,7 @@
     },
     {
       "path": "src/locales/director-canvas.js",
-      "sha256": "d47ccbab94dfbda47e1283c0d02715ada65f3df30d4fa0af87dbd251f02d1457"
+      "sha256": "9129bcc06757746f76d37e02e03bbee3906e8b5b3244e345a23abaa143f323f7"
     },
     {
       "path": "src/locales/director-stories.js",
@@ -1652,7 +1652,7 @@
     {
       "path": "public/app/app.js",
       "size": 364975,
-      "sha256": "4b9f0be4212dd0d0da486626f86dbcadba4f49f62e735c2f574ff0e00857a046"
+      "sha256": "655592dcd77a3c5bb6e7876e84ae7e8c1902d57b4d1249fc232ae1645f64a4be"
     },
     {
       "path": "public/app/chunks/activity-ZLY5B5VD.js",
@@ -1945,9 +1945,9 @@
       "sha256": "71b3308f96791a262b41ca78c3d27da6d480afbec4d1d8a684f74a0ca81bb4a1"
     },
     {
-      "path": "public/app/chunks/director-canvas-7MGMNKIC.js",
-      "size": 333477,
-      "sha256": "e7e455577957cd2054c1eab79d1d0de33efd3aabd9c28c93c79606da3d321f42"
+      "path": "public/app/chunks/director-canvas-5S3E5PFN.js",
+      "size": 336582,
+      "sha256": "fa8dbe217c24e99867e588c978ce262bc28fbf8a6b1e619de77c53a612408c37"
     },
     {
       "path": "public/app/chunks/director-stories-TM2MN4PP.js",
@@ -2284,7 +2284,7 @@
     "/src/composer-video.js": "/public/app/chunks/composer-video-NVEZTQPT.js",
     "/src/composer-voice.js": "/public/app/chunks/composer-voice-5QURKE7S.js",
     "/src/connection-settings.js": "/public/app/chunks/connection-settings-CSFHLDXD.js",
-    "/src/director-canvas.js": "/public/app/chunks/director-canvas-7MGMNKIC.js",
+    "/src/director-canvas.js": "/public/app/chunks/director-canvas-5S3E5PFN.js",
     "/src/director-stories.js": "/public/app/chunks/director-stories-TM2MN4PP.js",
     "/src/download-settings.js": "/public/app/chunks/download-settings-5CE3FJZV.js",
     "/src/edit-video.js": "/public/app/chunks/edit-video-T3B6RZQO.js",

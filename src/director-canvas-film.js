@@ -45,13 +45,15 @@ export function createFilmView(ctx) {
     if (index !== f.cur || act.dataset.url !== url) { f.cur = index; load(oth, row, into, () => { oth.classList.add('is-on'); act.classList.remove('is-on'); act.pause(); [act, oth] = [oth, act]; if (f.playing) act.play().catch(() => {}); ahead(); }); }
     else { try { act.currentTime = row.before + into; } catch { /* not ready */ } }
     if (!quiet) draw(); }
-  function ahead() { const list = rows(), next = nextMade(list, f.cur + 1); if (next >= 0 && next !== f.cur) load(oth, list[next], 0); }
-  function play(on) { f.playing = on && rows().some(row => row.made); if (f.playing) { closeNote(); act.play().catch(() => {}); loop(); } else act?.pause(); draw(); }
+  function ahead() { const list = rows(), next = list[f.cur + 1]?.made ? f.cur + 1 : -1; if (next >= 0) load(oth, list[next], 0); }
+  function play(on) { if (on && f.ended) { f.ended = false; const list = rows(), first = nextMade(list, 0), here = list[f.cur]; if (!list[f.cur + 1]?.made && here && f.g >= here.at + here.seconds - .3 && first >= 0) seek(list[first].at, true); } f.playing = on && rows().some(row => row.made); if (f.playing) { closeNote(); act.play().catch(() => {}); loop(); } else act?.pause(); draw(); }
   function loop() { cancelAnimationFrame(f.raf); const step = () => { if (!f.on || !f.playing || !root?.isConnected) return; const list = rows(), row = list[f.cur];
-    if (row) { const into = act.currentTime - row.before; f.g = row.at + Math.max(0, into);
-      if (into >= row.seconds - .06 || act.ended) { const next = nextMade(list, f.cur + 1); seek(next >= 0 ? list[next].at : list[nextMade(list, 0)].at, true); } }
+    // (While the next cut's file is still loading, the video on screen is the previous one: its clock says nothing about this cut.)
+    if (row && row.media && (f.peek || act.dataset.url === row.media.url) && act.readyState > 0) { const into = act.currentTime - row.before; f.g = row.at + Math.max(0, into);
+      if (into >= row.seconds - .06 || act.ended) { const next = list[f.cur + 1]?.made ? f.cur + 1 : -1; if (next >= 0) seek(list[next].at, true); else { f.g = row.at + row.seconds - .05; f.ended = true; return play(false); } } }
     draw(); f.raf = requestAnimationFrame(step); }; f.raf = requestAnimationFrame(step); }
   function draw() { if (!root) return; const list = rows(), all = total(list) || 1, line = $('.dcf-line'); if (!line) return;
+    if (f.hereShown !== f.cur) { f.hereShown = f.cur; root.querySelectorAll('.dcf-cut').forEach((el, index) => el.classList.toggle('is-here', index === f.cur && el.classList.contains('is-made'))); }
     $('.dcf-head').style.left = f.g / all * 100 + '%'; $('.dcf-time').textContent = `${clock(f.g)} / ${clock(total(list))}`; $('.dcf-pp').textContent = f.playing ? 'Ⅱ' : '▶'; }
 
   function closeNote() { f.open = null; const note = $('.dcf-note'); if (note) note.hidden = true; const ring = $('.dcf-ring'); if (ring) ring.hidden = true; }
@@ -89,11 +91,25 @@ export function createFilmView(ctx) {
     if (tip.dataset.key !== key) { const info = boardOf(row); tip.dataset.key = key; tip.innerHTML = `${info.picture ? `<img src="${esc(info.picture.thumb || info.picture.url)}" alt="">` : ''}<div><b>${esc(info.title)}</b>${info.state ? `<em>${esc(info.state)}</em>` : ''}${info.text ? `<p>${esc(info.text)}</p>` : ''}</div>`; }
     const all = total(list) || 1, mid = (row.at + row.seconds / 2) / all * box.width, host = root.getBoundingClientRect(); tip.hidden = false; tip.style.left = Math.max(230, Math.min(host.width - 230, box.left - host.left + mid)) + 'px'; tip.style.top = box.top - host.top - 6 + 'px'; }
 
-  function paintLeft() { const board = ctx.board(), list = rows(), made = list.filter(row => row.made).length, todo = marks(list), busy = ctx.busy(), has = made > 0;
-    const doing = list.find(row => ctx.working(row.node)), state = busy.making ? tr('filmMaking', { made, all: list.length }) + (doing ? ' · ' + (doing.node.title || '') : '') : busy.asking ? tr('filmAsking') : tr('filmMeta', { seconds: Math.round(total(list.filter(row => row.made))), made, all: list.length });
-    $('.dcf-left').innerHTML = `<button class="dcf-title" data-dcf="boards" title="${esc(tr('filmBoards'))}">${esc(board.name || tr('canvas'))}</button><p class="${busy.making || busy.asking ? 'is-busy' : ''}">${esc(state)}</p>`
-      + `<div class="dcf-todo">${todo.length ? `${esc(tr('filmTodo', { count: todo.length }))}<button data-dcf="next">${esc(tr('filmNext'))}</button>` : has ? `<span>${esc(tr('filmNone'))}</span>` : ''}</div>`
-      + `<div class="dcf-links"><button data-dcf="board">${esc(tr('filmBoard'))}</button></div><div class="dcf-how">${esc(tr(has ? 'filmHint' : 'filmNoCuts'))}</div>`; }
+  // The left side is the film told in lines: every cut by its name, the ones made bright (press one to go there), the one being
+  // made alive with its sentence and how long it has taken, the ones to come dim. Above it, what is being done right now — a cut,
+  // a picture a cut needs, the joining, or the AI looking at what it made — with its own clock.
+  const cutName = title => (title || '').replace(/^C\d{1,3}[a-z]?\s*[·:.\-]?\s*/i, '') || title || '';
+  // (A canvas nobody named shows its story's title.)
+  const shownName = () => { const board = ctx.board(), name = board.name || ''; return (!name || /^(?:Canvas|캔버스)\s*\d*$/i.test(name)) && parts().title?.title || name || tr('canvas'); };
+  function doing() { const board = ctx.board(), active = ctx.active(), busy = ctx.busy(), ask = ctx.asks().running[0];
+    if (active) { const node = ctx.byId(active.nodeId), cut = node && rows().some(row => row.node.id === node.id); return { text: cut ? '' : tr(node?.kind === 'video' && node.mode === 'join' ? 'filmDoJoin' : 'filmDoPicture', { t: node?.title || '' }), since: active.startedAt, cut: cut ? node.id : '' }; }
+    if (busy.asking) return { text: tr(ask?.status === 'looking' ? 'filmDoLooking' : ask?.status === 'checking' ? 'filmChecking' : 'filmDoThinking'), since: '' };
+    return null; }
+  function paintLeft() { const board = ctx.board(), list = rows(), made = list.filter(row => row.made).length, todo = marks(list), busy = ctx.busy(), now = doing(), lines = parts().cutLines;
+    const state = busy.making || busy.asking ? tr('filmMaking', { made, all: list.length }) : tr('filmMeta', { seconds: Math.round(total(list.filter(row => row.made))), made, all: list.length });
+    const clockOf = since => since ? `<time data-dcf-clock="${esc(since)}"></time>` : '';
+    const story = list.map((row, index) => { const n = cutNumber(row.node.title), mark = todo.find(item => item.node.id === row.node.id), live = now?.cut === row.node.id || (!now?.cut && ctx.working(row.node)), line = lines.find(item => parseInt(item.n, 10) === n);
+      return `<button class="dcf-cut${row.made ? ' is-made' : ''}${live ? ' is-live' : ''}${mark ? ' is-marked' : ''}${index === f.cur && row.made ? ' is-here' : ''}" data-dcf-cut="${index}"${row.made || live ? '' : ' disabled'}><i>${index + 1}</i><span><b>${esc(cutName(row.node.title))}</b>${live ? clockOf(now?.cut ? now.since : '') : ''}${live && line?.text ? `<em>${esc(line.text)}</em>` : ''}${mark && !live ? `<em class="dcf-cut-mark">${esc(tr(mark.tone === 'soft' ? 'filmCutBehind' : 'filmCutOff'))}</em>` : ''}</span></button>`; }).join('');
+    $('.dcf-left').innerHTML = `<button class="dcf-title" data-dcf="boards" title="${esc(tr('filmBoards'))}">${esc(shownName())}</button><p class="${busy.making || busy.asking ? 'is-busy' : ''}">${esc(state)}</p>`
+      + (now?.text ? `<p class="dcf-doing">${esc(now.text)}${clockOf(now.since)}</p>` : '') + `<div class="dcf-story-list">${story}</div>`
+      + (!busy.making && !busy.asking && made ? `<div class="dcf-how">${esc(tr('filmHint'))}</div>` : ''); tickClocks(); }
+  function tickClocks() { if (!root) return; const two = value => String(value).padStart(2, '0'); for (const el of root.querySelectorAll('[data-dcf-clock]')) { const seconds = Math.max(0, Math.round((Date.now() - Date.parse(el.dataset.dcfClock)) / 1000)); el.textContent = Number.isFinite(seconds) ? `${Math.floor(seconds / 60)}:${two(seconds % 60)}` : ''; } }
   function size(list) { const first = list.find(row => row.node.size?.[0] > 0)?.node.size, ratio = first ? first[0] / first[1] : 9 / 16, wide = root.clientWidth, high = root.clientHeight;
     let h = Math.max(240, Math.min(Math.max(900, (first?.[1] || 0) * 1.4), high - 176)), w = h * ratio; const room = Math.max(320, wide - 860); if (w > room) { w = room; h = w / ratio; }
     root.style.setProperty('--dcf-w', Math.round(w) + 'px'); root.style.setProperty('--dcf-h', Math.round(h) + 'px'); }
@@ -131,8 +147,11 @@ export function createFilmView(ctx) {
   function phase() { const board = ctx.board(), asks = ctx.asks(), running = asks.running.length > 0, list = rows();
     if (list.some(row => row.made)) return 'film'; if (!asks.known) return 'wait'; if (!board.nodes.length && !running) return 'ask';
     if (board.preset?.id !== 'shorts' && board.nodes.length && !running) return 'film';
-    const dir = (board.groups || []).find(group => DIRECTION.test(group.name || '')); if (running) return dir?.approved ? 'drawing' : 'writing';
-    if (dir && !dir.approved) return f.pre === 'materials' ? 'materials' : 'story'; if (ctx.looks().length) return 'looks'; return 'idle'; }
+    const dir = (board.groups || []).find(group => DIRECTION.test(group.name || '')); if (running && !dir?.approved) return 'writing';
+    if (dir && !dir.approved) return f.pre === 'materials' ? 'materials' : 'story';
+    // (Once the direction stands: the looks while one is still to be chosen; after that the film, even before its first cut is made.)
+    if (!running && ctx.looks().length) return 'looks'; if (running && lookCards().length > 1) return 'drawing'; if (list.length) return 'film'; return running ? 'drawing' : 'idle'; }
+  const lookCards = () => ctx.board().nodes.filter(node => node.kind === 'image' && live(node) && /·\s*(?:안|look)\s*[A-Z]\s*$/i.test(node.title || '') && !/^\s*\(/.test(node.title || ''));
   const pill = (name, label, cls = '') => `<button class="dcf-pill${cls ? ' ' + cls : ''}" data-dcf="${name}">${esc(label)}</button>`;
   const sayBox = (hint, name = 'say') => `<div class="dcf-inp dcf-wide"><input data-dcf-words="${name}" maxlength="1200" placeholder="${esc(hint)}"><button data-dcf="${name}" aria-label="${esc(tr('filmSend'))}">↑</button></div>`;
   function paintPre(now) { const q = $('.dcf-q'), board = ctx.board(), asks = ctx.asks(); let html = '';
@@ -151,9 +170,7 @@ export function createFilmView(ctx) {
         + (change.length ? `<div class="dcf-changes">${change.map((row, index) => `<span>${esc(row.name)}: ${esc(row.text)}<button data-dcf-drop="${index}" aria-label="x">×</button></span>`).join('')}</div>` : '')
         + `<div class="dcf-btns dcf-foot">${change.length ? pill('send-changes', tr('filmSendChanges', { n: change.length }), 'is-go') : pill('approve', tr('filmMaterialsOk'), 'is-go')}${pill('to-story', tr('filmBackStory'))}<small>${esc(tr('filmMaterialsHint'))}</small></div></div>`; }
     else if (now === 'drawing' || now === 'looks') { const drawn = board.nodes.filter(node => node.kind === 'image' && live(node) && /·\s*(?:안|look)\s*[A-Z]\s*$/i.test(node.title || '') && !/^\s*\(/.test(node.title || '')), placeOf = node => (node.title || '').replace(/\s*·\s*(?:안|look)\s*[A-Z]\s*$/i, '').replace(/^(?:장소|Place)\s*·\s*/i, ''), all = now === 'looks' ? ctx.looks() : drawn.filter(node => ctx.media(node)), places = [...new Set(all.map(placeOf))].filter(name => now !== 'looks' || all.filter(node => placeOf(node) === name).length > 1), looks = all.filter(node => placeOf(node) === (now === 'looks' ? places[0] : places.at(-1)));
-      const chosen = now === 'drawing' && board.nodes.some(node => node.kind === 'video' && cutNumber(node.title) > 0);
-      html = chosen || (now === 'drawing' && !drawn.length && board.nodes.some(node => node.kind === 'image' && ctx.media(node))) ? `<div class="dcf-w"><h2 class="dcf-shine">${esc(tr('filmStarted'))}</h2><p class="dcf-sub">${esc(tr('filmStartedSub'))}</p></div>`
-        : `<div class="dcf-w"><p class="dcf-kicker">${esc(tr('filmStepMaterials'))}</p><h2 class="${now === 'drawing' ? 'dcf-shine' : ''}">${esc(now === 'looks' ? (places[0] ? tr('filmLooksTitleOf', { t: places[0] }) : tr('filmLooksTitle')) : tr('filmDrawing'))}</h2><div class="dcf-three">${looks.map(node => `<button ${now === 'looks' ? `data-dcf-look="${esc(node.id)}"` : 'disabled'}><img src="${esc(ctx.media(node).url)}" alt=""><span>${esc(/([A-Z])\s*$/i.exec(node.title || '')?.[1] || '')}</span></button>`).join('')}${now === 'drawing' ? Array.from({ length: Math.max(0, 3 - looks.length) }, () => '<button disabled class="is-wait"></button>').join('') : ''}</div>${now === 'looks' ? `<p class="dcf-sub">${esc(tr('filmLooksSub'))}</p>${sayBox(tr('filmLooksHint'), 'say')}` : `<p class="dcf-sub">${esc(tr('filmDrawingSub'))}</p>`}</div>`; }
+      html = `<div class="dcf-w"><p class="dcf-kicker">${esc(tr('filmStepMaterials'))}</p><h2 class="${now === 'drawing' ? 'dcf-shine' : ''}">${esc(now === 'looks' ? (places[0] ? tr('filmLooksTitleOf', { t: places[0] }) : tr('filmLooksTitle')) : tr('filmDrawing'))}</h2><div class="dcf-three">${looks.map(node => `<button ${now === 'looks' ? `data-dcf-look="${esc(node.id)}"` : 'disabled'}><img src="${esc(ctx.media(node).url)}" alt=""><span>${esc(/([A-Z])\s*$/i.exec(node.title || '')?.[1] || '')}</span></button>`).join('')}${now === 'drawing' ? Array.from({ length: Math.max(0, 3 - looks.length) }, () => '<button disabled class="is-wait"></button>').join('') : ''}</div>${now === 'looks' ? `<p class="dcf-sub">${esc(tr('filmLooksSub'))}</p>${sayBox(tr('filmLooksHint'), 'say')}` : `<p class="dcf-sub">${esc(tr('filmDrawingSub'))}</p>${(now => now ? `<p class="dcf-sub dcf-doing">${esc(now.text || '')}${now.since ? `<time data-dcf-clock="${esc(now.since)}"></time>` : ''}</p>` : '')(doing())}`}</div>`; }
     else if (now === 'idle') { const last = [...(asks.items || [])].sort((a, b) => String(a.at).localeCompare(String(b.at))).at(-1); html = `<div class="dcf-w"><p class="dcf-kicker">AI</p><p class="dcf-story">${esc(last?.say || last?.error || tr('filmIdle'))}</p>${sayBox(tr('filmReply'), 'say')}</div>`; }
     html += `<div class="dcf-corner"><button data-dcf="boards">${esc(board.name || tr('canvas'))}</button><button data-dcf="board">${esc(tr('filmBoard'))}</button></div>`;
     const typing = q.contains(root.ownerDocument.activeElement) && root.ownerDocument.activeElement.matches('input');
@@ -179,7 +196,7 @@ export function createFilmView(ctx) {
     el.innerHTML = `<div class="dcf-list-in"><div class="dcf-list-top"><span>${esc(tr('filmBoards'))}</span><button data-dcf="list-close" aria-label="${esc(tr('filmListClose'))}">×</button></div><button class="dcf-list-new" data-dcf="list-new">＋ ${esc(tr('filmListNew'))}</button><div class="dcf-list-rows">${list.map((row, index) => `<button data-dcf-open="${esc(row.id)}" class="${row.id === now ? 'is-now' : ''}" style="--i:${Math.min(index, 14)}"><b>${esc(row.name || tr('canvas'))}</b><i>${esc(day(row.updatedAt))}</i></button>`).join('')}</div></div>`; }
 
   function bind(element, signal) { root = element; f.key = ''; f.boardId = '';
-    root.innerHTML = `<div class="dcf-amb"></div><div class="dcf-left"></div><div class="dcf-film"><video playsinline preload="auto"></video><video playsinline preload="auto"></video><div class="dcf-ring" hidden></div></div><div class="dcf-note" hidden></div><div class="dcf-tip" hidden></div><div class="dcf-q" hidden></div><div class="dcf-list" hidden></div>`
+    root.innerHTML = `<div class="dcf-amb"></div><div class="dcf-left"></div><div class="dcf-film"><video playsinline preload="auto"></video><video playsinline preload="auto"></video><div class="dcf-ring" hidden></div></div><div class="dcf-note" hidden></div><div class="dcf-under"><button data-dcf="board">${esc(tr('filmBoard'))}</button></div><div class="dcf-tip" hidden></div><div class="dcf-q" hidden></div><div class="dcf-list" hidden></div>`
       + `<div class="dcf-tl"><button class="dcf-pp" data-dcf="pp">▶</button><div class="dcf-line"><div class="dcf-segs"></div><div class="dcf-pins"></div><div class="dcf-head"></div></div><span class="dcf-time"></span></div>`;
     [act, oth] = root.querySelectorAll('video'); const options = { signal };
     for (const video of [act, oth]) video.addEventListener('loadedmetadata', () => { const row = rows().find(item => item.media?.url === video.dataset.url); if (row && Number.isFinite(video.duration) && Math.abs((f.lens[row.media.key] || 0) - video.duration) > .05) { f.lens[row.media.key] = video.duration; f.key = ''; render(root); } }, options);
@@ -191,6 +208,7 @@ export function createFilmView(ctx) {
       const back = target.closest('[data-dcf-back]'); if (back) { f.peek = null; closeNote(); return void ctx.take(back.dataset.dcfBack); }
       const name = target.closest('[data-dcf]')?.dataset.dcf, pin = f.open;
       if (name === 'more') { target.closest('.dcf-said')?.classList.toggle('is-open'); return; } if (name === 'pp') return play(!f.playing); if (name === 'board') { f.on = false; remember('board'); play(false); return ctx.paint(); } if (name === 'boards') { play(false); f.list = true; paintList(); void ctx.loadBoards().then(paintList, () => {}); return; }
+      const cutEl = target.closest('[data-dcf-cut]'); if (cutEl) { const row = list[Number(cutEl.dataset.dcfCut)]; if (!row?.made) return; closeNote(); f.ended = false; const mark = marks(list).find(item => item.node.id === row.node.id); return mark && cutEl.classList.contains('is-here') ? openPin(mark) : seek(row.at + .01); }
       if (name === 'next') { const todo = marks(list); return openPin(todo.find(item => item.g > f.g + .3) || todo[0]); }
       if (name === 'send') return void send($('[data-dcf-say]')?.value);
       if (name === 'again' && pin) { void ctx.again(pin.node.id); return; } if (name === 'ok' && pin) { closeNote(); void ctx.pass(pin.node.id); return; }
@@ -203,6 +221,7 @@ export function createFilmView(ctx) {
     root.addEventListener('toggle', event => { if (event.target.matches?.('.dcf-cuts')) f.cutsOpen = event.target.open; }, { ...options, capture: true });
     root.addEventListener('pointerdown', event => { const hold = event.target.closest('[data-dcf-peek]'); if (hold) peek(hold.dataset.dcfPeek); }, options);
     for (const type of ['pointerup', 'pointercancel', 'pointerleave']) root.addEventListener(type, () => { if (f.peek) peek(''); }, options);
+    { const timer = setInterval(tickClocks, 1000); signal?.addEventListener('abort', () => clearInterval(timer)); }
     root.addEventListener('pointermove', hover, options); root.addEventListener('pointerleave', () => hover(null), options);
     root.addEventListener('wheel', event => { if (!event.target.closest('.dcf-film')) return; event.preventDefault(); play(false); closeNote(); seek(f.g + Math.sign(event.deltaY) * FRAME); }, { ...options, passive: false });
     // (The film is sized to the room it has: sized again whenever that room changes.)
@@ -219,8 +238,8 @@ export function createFilmView(ctx) {
     if (key === f.key) return; f.key = key;
     // A cut made again is a new file: what was said about the old one has been answered.
     f.pins = f.pins.filter(pin => { const now = ctx.byId(pin.node.id); return now && (!pin.sent || ctx.media(now)?.key === (pin.madeKey ||= ctx.media(now)?.key)); }); if (f.open && !f.open.ai && !f.pins.includes(f.open)) closeNote(); else if (!f.open) { const ring = $('.dcf-ring'); if (ring) ring.hidden = true; }
-    size(list); paintLeft(); paintLine(); const place = board.nodes.find(node => node.kind === 'image' && live(node) && /^(장소|Place)/i.test(node.title || '') && ctx.media(node)); $('.dcf-amb').style.backgroundImage = place ? `url("${ctx.media(place).thumb || ctx.media(place).url}")` : '';
-    root.classList.toggle('is-empty', !list.some(row => row.made));
+    size(list); paintLeft(); paintLine(); const place = board.nodes.find(node => node.kind === 'image' && live(node) && /^(장소|Place)/i.test(node.title || '') && ctx.media(node)) || lookCards().find(node => ctx.media(node)) || list.flatMap(row => board.wires.filter(wire => wire.to === row.node.id).map(wire => ctx.byId(wire.from))).find(node => node?.kind === 'image' && live(node) && !node.prop && !node.worn && ctx.media(node)); $('.dcf-amb').style.backgroundImage = place ? `url("${ctx.media(place).thumb || ctx.media(place).url}")` : '';
+    root.classList.toggle('is-empty', !list.some(row => row.made)); $('.dcf-film').style.backgroundImage = !list.some(row => row.made) && place ? `url("${ctx.media(place).url}")` : '';
     if (list.some(row => row.made)) { const row = list[f.cur]; if (f.cur < 0 || !row?.made || act.dataset.url !== (f.peek ? f.peek.media.url : row.media.url)) { f.cur = -1; seek(f.g, true); } }
     if (f.open) paintNote(); draw(); }
   return { bind, render, key, on: () => f.on, open: () => { f.on = true; f.key = ''; remember('film'); } };
