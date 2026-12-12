@@ -138,6 +138,9 @@
 .lr-do.is-main b,.lr-do:hover b,.lr-do:hover i{color:#d8f36a}
 .lr-prompt{margin:0;max-height:176px;overflow-y:auto;font-size:13.5px;line-height:1.65;color:#cfcdc5;white-space:pre-wrap;scrollbar-width:none;-webkit-mask-image:linear-gradient(#000 calc(100% - 28px),transparent);mask-image:linear-gradient(#000 calc(100% - 28px),transparent);padding-bottom:20px}
 .lr-none{margin:0;font-size:13px;color:#77756e}
+.library-reel .lr-cap-gone{align-self:center;padding:0 6px;font-size:12.5px;color:#f0a38c}
+.lr-gone{margin:0;padding:2px 0 0;font-size:13px;line-height:1.6;color:#a8a69e}
+.lr-gone b{display:block;margin-bottom:4px;font-size:14px;font-weight:600;color:#f0a38c}
 .library-reel .lr-link{font-size:12.5px;letter-spacing:0;color:#d8f36a}
 .library-reel .lr-link:hover{color:#fff}
 .lr-models{display:flex;flex-direction:column;align-items:flex-start;gap:5px}
@@ -170,6 +173,7 @@
 .library-reel .lr-big-side footer button{font-size:12.5px;color:#8c8a82;transition:color .2s}
 .library-reel .lr-big-side footer button:hover{color:#fff}
 .library-reel .lr-big-side footer button.is-loved{color:#d8f36a}
+.library-reel .lr-big-side footer button.is-risky:hover{color:#f0a38c}
 .library-reel .lr-big-close{position:absolute;right:20px;top:16px;width:40px;height:40px;border-radius:50%;font-size:15px;color:#a8a69e;transition:background .2s,color .2s}
 .library-reel .lr-big-close:hover{background:rgba(255,255,255,.1);color:#fff}
 @media (max-height:760px){.lr-big{gap:44px;padding:36px}.lr-big-side{gap:18px}.lr-prompt{max-height:110px}}
