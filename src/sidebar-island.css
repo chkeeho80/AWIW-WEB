@@ -194,12 +194,15 @@
     & .lr-top { padding-left:84px !important; }
     & :is(.lr-hint,.ld-foot,.lu-top,.lc-top,.lc-roll,.lc-line,.lc-cut,.lc-foot) { left:84px !important; }
     & .library-disc .ld-top { left:84px !important; }
+    & .library-dial .ld-crumb { left:84px !important; }
+    /* the sheets these pages open (what to show, folders, far view, selection) */
+    & :is(.lr-pick,.lr-folders,.lr-far-in,.lr-sel) { padding-left:84px !important; }
     /* Create and Edit */
     & .composer-workbar { left:69px !important; }
     & :is(.ci-run-list,.cvoice-history-card) { left:62px !important; }
     & :is(.cm-stage,.cv-main-stage) { padding-left:84px !important; }
-    & :is(.cmw-takes,.evs-top,.ipp-canvas-toolbar) { left:84px !important; }
-    & .evs-name b { font-size:13.5px !important; }
+    & :is(.cmw-takes,.ipp-canvas-toolbar) { left:84px !important; }
+    & .evs-top { left:69px !important; }
     /* Director */
     & :is(.dcf-left,.dcf-under) { left:84px !important; }
     & .dc-top { padding-left:72px !important; }
@@ -219,7 +222,7 @@
 /* ---------- Library title line ----------
    Every Library page names itself the same way, in the same place:
    "Library · Name" as one small lime line. */
-#main :is(.lt-word small,.lr-where,.library-disc .ld-where,.lu-title small,.lc-crumb) {
+#main :is(.lt-word small,.lr-where,.library-disc .ld-where,.library-dial .ld-crumb,.lu-title small,.lc-crumb) {
   font-size:12px !important; font-weight:600 !important; letter-spacing:.04em !important;
   color:#d8f36a !important; text-transform:none !important;
 }

@@ -35,8 +35,8 @@ export function renderVideoEditStage(state) {
   if (!state.work) return `<section class="evs is-waiting" data-evs><div class="evs-note" role="status" data-ev-error>${h(state.error || tr('loading'))}</div></section>`;
   const tools = TOOLS.map(id => `<button type="button" data-ev-action="select-tool" data-ev-panel="${id}" aria-pressed="${state.panel === id}">${h(tr('tool_' + id))}</button>`).join('');
   return `<section class="evs" data-evs><div class="evs-glow" data-evs-glow></div><div class="evs-veil"></div>
-    <header class="evs-top"><button class="evs-name" type="button" data-ev-action="rename"><b data-evs-name></b></button><span class="evs-fact" data-evs-fact></span><span class="evs-grow"></span>
-      <button class="evs-word" type="button" data-ev-action="new">${h(tr('newWork'))}</button><button class="evs-word" type="button" data-ev-action="open">${h(tr('savedWorks'))}</button><button class="evs-word" type="button" data-ev-action="source-assets" data-evs-swap>${h(tr('swap'))}</button></header>
+    <header class="evs-top"><span class="evs-piece"><button class="evs-name" type="button" data-ev-action="rename"><b data-evs-name></b></button></span><span class="evs-fact" data-evs-fact></span><span class="evs-grow"></span>
+      <span class="evs-piece"><button class="evs-word" type="button" data-ev-action="new">${h(tr('newWork'))}</button><button class="evs-word" type="button" data-ev-action="open">${h(tr('savedWorks'))}</button><button class="evs-word" type="button" data-ev-action="source-assets" data-evs-swap>${h(tr('swap'))}</button></span></header>
     <div class="evs-notes"><div class="evs-note is-bad" role="alert" data-ev-error hidden></div><div class="evs-note" role="status" data-ev-recovery hidden></div><div class="evs-note" role="status" data-evs-notice hidden></div></div>
     <div class="evs-stage ev-video-stage" data-ev-stage></div><div class="ev-player-error" role="status" data-ev-player-error hidden></div>
     <div class="evs-lead" data-evs-lead></div><div class="evs-hand" data-evs-hand></div>
