@@ -59,7 +59,7 @@ export function createLibraryCanvas({ icon = () => '', escapeHtml = value => Str
     $('facts').innerHTML = [h(day(one.createdAt)), ...bits.slice(0, 3)].filter(Boolean).join('<i>·</i>');
     $('prev').textContent = n > 1 ? '↑ ' + (list[(s.at - 1 + n) % n].name || tr('untitled')) : ''; $('next').textContent = n > 1 ? '↓ ' + (list[(s.at + 1) % n].name || tr('untitled')) : '';
     $('far').innerHTML = `${h(tr('far'))} <b>${n}</b>`; $('all').innerHTML = `${h(tr('everything'))} <b>${one.used}</b>`; $('takes').textContent = one.discarded ? tr('takes', { n: one.discarded }) : '';
-    $('open').setAttribute('href', `#director/canvas?board=${encodeURIComponent(one.id)}`);
+    $('open').setAttribute('href', `#director/film?board=${encodeURIComponent(one.id)}`);
     if (swap) { const roll = $('roll'); roll.classList.remove('is-swap'); void roll.offsetWidth; roll.classList.add('is-swap'); } }
 
   // The film as the library plays it: the cuts the last join takes, in its order — or, with nothing joined, the cuts by their numbers.
@@ -118,7 +118,7 @@ export function createLibraryCanvas({ icon = () => '', escapeHtml = value => Str
   function sound() { s.muted = !s.muted; const video = $('video'); if (video) video.muted = s.muted; const button = $('sound'); button.innerHTML = s.muted ? SOUND_OFF : SOUND_ON; button.setAttribute('aria-pressed', String(!s.muted)); }
 
   async function show(index, swap = true) { const list = s.canvases || []; if (!list.length) return; s.at = (index + list.length) % list.length; const one = cur(), mine = ++epoch; s.one = s.cache.get(one.id) || null; s.error = ''; s.state = 'used'; s.items = null;
-    paintRoll(swap); paintStage(); const view = root.ownerDocument.defaultView; try { view.history.replaceState(view.history.state, '', '#assets/canvas?canvas=' + encodeURIComponent(one.id)); } catch { /* the address just does not follow */ }
+    paintRoll(swap); paintStage(); const view = root.ownerDocument.defaultView; try { view.history.replaceState(view.history.state, '', '#assets/film?canvas=' + encodeURIComponent(one.id)); } catch { /* the address just does not follow */ }
     if (s.one) return;
     try { const found = await api(`/api/canvas/library/${encodeURIComponent(one.id)}?state=used`); s.cache.set(one.id, found); if (mine !== epoch || !root) return; s.one = found; }
     catch (error) { if (mine !== epoch || !root) return; s.error = error?.message || tr('failed'); }
@@ -180,7 +180,7 @@ export function createLibraryCanvas({ icon = () => '', escapeHtml = value => Str
   function mount(target) { unmount(); root = target; const view = target.ownerDocument.defaultView; events = new view.AbortController(); const signal = events.signal; s = fresh();
     target.innerHTML = `<section class="library-canvas is-waiting">
       <div class="lc-glow" data-lc="glow"></div><div class="lc-veil"></div>
-      <header class="lc-top"><span class="lc-crumb">${h(tr('crumb'))}</span><span class="lc-grow"></span><button type="button" class="lc-word" data-lc="far" data-lc-layer="far"></button><button type="button" class="lc-word" data-lc="all" data-lc-layer="all"></button><a class="lc-go" data-lc="open" href="#director/canvas">${ARROW}${h(tr('open'))}</a></header>
+      <header class="lc-top"><span class="lc-crumb">${h(tr('crumb'))}</span><span class="lc-grow"></span><button type="button" class="lc-word" data-lc="far" data-lc-layer="far"></button><button type="button" class="lc-word" data-lc="all" data-lc-layer="all"></button><a class="lc-go" data-lc="open" href="#director/film">${ARROW}${h(tr('open'))}</a></header>
       <div class="lc-roll" data-lc="roll"><button type="button" class="lc-near" data-lc="prev" data-lc-turn="-1"></button><h1 data-lc="title"></h1><p class="lc-facts" data-lc="facts"></p><button type="button" class="lc-near" data-lc="next" data-lc-turn="1"></button></div>
       <div class="lc-cut" data-lc="cut" hidden><div class="lc-cut-num" data-lc="cutNum"></div><div class="lc-cut-name" data-lc="cutName"></div><div class="lc-cut-of" data-lc="cutOf"></div></div>
       <svg class="lc-wires" data-lc="wires" aria-hidden="true"></svg>
