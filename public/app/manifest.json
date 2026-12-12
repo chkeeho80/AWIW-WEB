@@ -1,7 +1,7 @@
 {
   "version": 1,
   "esbuildVersion": "0.28.2",
-  "sourceIndexSha256": "a60fd69baa65b07fda4c39954cca5046cd12576b66b3974983468c3d0bb2956e",
+  "sourceIndexSha256": "a7d272e3c334a67a085674d121e9fb09b7c2dd47fae7dc715935a151bdcdbd1e",
   "sources": [
     {
       "path": "package-lock.json",
@@ -12,16 +12,8 @@
       "sha256": "62f792145edf410808f1ada13720bcceb7c6730c8474d6f1734cf8de7334177d"
     },
     {
-      "path": "src/activity-view.js",
-      "sha256": "15b4418a872cbe049a60eb2ee2f8539cba07630e2ded0168e2df8123ab5e097a"
-    },
-    {
       "path": "src/activity.css",
       "sha256": "e2df967486b994ac53075a07ce79383bbb390aeb3228512a4e810b357c7ac2a7"
-    },
-    {
-      "path": "src/activity.js",
-      "sha256": "eb44f901651ad468d9044b8c33be1952c2a43d3b081de5360110d29257a40a65"
     },
     {
       "path": "src/ai-capability-options.js",
@@ -41,7 +33,7 @@
     },
     {
       "path": "src/app.js",
-      "sha256": "9bce90fb36c360f40b46e7b29a5a4f7bf68c0e06fbf86d88328f32d0a3c48b1e"
+      "sha256": "66a388bea2470bc37867aab2ce3048dfa108f4922c777486fc76757d925eb944"
     },
     {
       "path": "src/asset-activity.js",
@@ -1340,8 +1332,8 @@
       "sha256": "98fd783568ae168a8492559698f437b499a78fb2b242e60a8bb27116a6739bd6"
     },
     {
-      "path": "src/records-layout.js",
-      "sha256": "544952a8b61c481597ad3d3e5a6eedefacc16f1bd2da462afe7f22b6c0289bbe"
+      "path": "src/records-day.js",
+      "sha256": "2579b9bada254ce9b43a512e93ebf07789d070987eef0f2b5197e2edaf090a45"
     },
     {
       "path": "src/records-presentation.js",
@@ -1573,7 +1565,7 @@
     },
     {
       "path": "src/utility-workspaces.js",
-      "sha256": "5946a9d900349ef0dc2cadf4178c6a9e62f82cb9259208bd316404ca54dbc1b1"
+      "sha256": "e906ea72185d605e1314aacfc11f9b60e2779b7fc12efb891b956fcad0c1e0b7"
     },
     {
       "path": "src/vendor/NOTICE",
@@ -1651,13 +1643,8 @@
   "outputs": [
     {
       "path": "public/app/app.js",
-      "size": 365032,
-      "sha256": "00bb72eb5f1fbd5a9a3a4be432bb52ae4089a9f3827791a48e4c01cd17793404"
-    },
-    {
-      "path": "public/app/chunks/activity-Q45YHKYD.js",
-      "size": 47747,
-      "sha256": "510815ba7d74690b92c6630b71e7cd7e031c9f876e1217879d2e96287ed0d361"
+      "size": 365350,
+      "sha256": "0a0f0f3feb105223ddad1689e718376ee8d0af01aa93521ba2156231e8ddddb5"
     },
     {
       "path": "public/app/chunks/ai-connection-settings-MQREHMIV.js",
@@ -1703,11 +1690,6 @@
       "path": "public/app/chunks/chunk-5OAC6SLP.js",
       "size": 98824,
       "sha256": "5824630185a56440df14f315ab939bfab84b9280be2698315e81bc7729610cf5"
-    },
-    {
-      "path": "public/app/chunks/chunk-5W5HNESK.js",
-      "size": 1882,
-      "sha256": "65c3023257fa79a7a2908d215b129d0032986953f948207b86f48c41ed6379d1"
     },
     {
       "path": "public/app/chunks/chunk-A332PTJM.js",
@@ -2010,6 +1992,11 @@
       "sha256": "b218d46cde7621cc57a78afe415a1e3f16d4936966afdb03ab484824d08ac551"
     },
     {
+      "path": "public/app/chunks/records-day-NQDGMMG2.js",
+      "size": 13346,
+      "sha256": "543947477395848c68a18f5aa2ed0d446e0011381ded6c3c0370a00cc037e0c7"
+    },
+    {
       "path": "public/app/chunks/synavique-talk-RCSESAFG.js",
       "size": 45335,
       "sha256": "894ea17aa4a5f7c23de29368aa132e8dce067d8940686fb44f9d7eefd803bb0f"
@@ -2252,7 +2239,6 @@
   "initialJs": [
     "/public/app/app.js",
     "/public/app/chunks/chunk-45VR3G4V.js",
-    "/public/app/chunks/chunk-5W5HNESK.js",
     "/public/app/chunks/chunk-CKGU2KVZ.js",
     "/public/app/chunks/chunk-D6D6YH62.js",
     "/public/app/chunks/chunk-E346BYDP.js",
@@ -2269,7 +2255,6 @@
     "/public/app/chunks/chunk-ZM3XKSQY.js"
   ],
   "entries": {
-    "/src/activity.js": "/public/app/chunks/activity-Q45YHKYD.js",
     "/src/ai-connection-settings.js": "/public/app/chunks/ai-connection-settings-MQREHMIV.js",
     "/src/app.js": "/public/app/app.js",
     "/src/character-edit-session.js": "/public/app/chunks/character-edit-session-TU4G3OFX.js",
@@ -2296,6 +2281,7 @@
     "/src/library-lineup.js": "/public/app/chunks/library-lineup-WUHX7DDC.js",
     "/src/library-reel.js": "/public/app/chunks/library-reel-TJ72AND3.js",
     "/src/library-table.js": "/public/app/chunks/library-table-L32NVYMI.js",
+    "/src/records-day.js": "/public/app/chunks/records-day-NQDGMMG2.js",
     "/src/route-preload.js": "/public/app/route-preload.js",
     "/src/synavique-talk.js": "/public/app/chunks/synavique-talk-RCSESAFG.js",
     "/src/utilities.js": "/public/app/chunks/utilities-VK5UEDFD.js",

@@ -41,7 +41,7 @@ export function createUtilityWorkspaces({escapeHtml,toast,navigate,openModel,ope
   const connections=workspace(()=>import('./connection-settings.js'),module=>module.createConnectionSettings(ownerOptions),settingsStyles,{settings:true});
   const youtube=workspace(()=>import('./youtube-connection-settings.js'),module=>module.createYouTubeConnectionSettings(ownerOptions),[...settingsStyles,'/src/youtube-connection-settings.css'],{settings:true});
   const ai=workspace(()=>import('./ai-connection-settings.js'),module=>module.createAiConnectionSettings(ownerOptions),[...settingsStyles,'/src/settings-ai-v3.css'],{settings:true});
-  const records=workspace(()=>import('./activity.js'),module=>module.createActivity(ownerOptions),['/src/studio-activity.css']);
+  const records=workspace(()=>import('./records-day.js'),module=>module.createRecordsDay(ownerOptions),['/src/records-day.css']);
   return {
     mount(target,category,leaf,params){
       active?.unmount();

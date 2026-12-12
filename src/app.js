@@ -224,7 +224,7 @@ function syncNav() {
   const { workspaces, utilities: utilityCategories } = navigationGroups();
   $('#navigation').innerHTML = workspaces.map(c=>navGroupCaption(c)+navLink(c)).join('');
   const recordsActive=['tasks','activity'].includes(state.category);
-  $('#utility-navigation').innerHTML='<div class="nav-group"><a class="nav-item" href="#activity/all" data-category="records" aria-label="'+escapeHtml(t('shell.navRecords'))+'"'+(recordsActive?' aria-current="page"':'')+'>'+navTile('records')+'<span class="nav-name">'+escapeHtml(t('shell.navRecords'))+'</span></a>'+(recordsActive?'<div class="nav-subnavigation" data-records-navigation>'+recordTabs(state.category==='tasks'?'tasks':'history',{scope:new URLSearchParams(location.hash.split('?')[1]||'').get('scope')},getLocale()).map(tab=>'<a href="'+tab.href+'"'+(tab.active?' aria-current="page"':'')+'>'+escapeHtml(tab.label)+'</a>').join('')+'</div>':'')+'</div>'+utilityCategories.filter(c=>c.id==='settings').map(navLink).join('');
+  $('#utility-navigation').innerHTML='<div class="nav-group"><a class="nav-item" href="#activity/all" data-category="records" aria-label="'+escapeHtml(t('shell.navRecords'))+'"'+(recordsActive?' aria-current="page"':'')+'>'+navTile('records')+'<span class="nav-name">'+escapeHtml(t('shell.navRecords'))+'</span></a>'+'</div>'+utilityCategories.filter(c=>c.id==='settings').map(navLink).join('');
   document.querySelectorAll('[data-category]').forEach(a => {if(a.dataset.category === state.category)a.setAttribute('aria-current','page');});
   const modal = state.navOpen && sidebarMobileViewport();
   $('#sidebar').classList.toggle('is-open',modal); $('#shell-main').inert = modal;
@@ -260,7 +260,7 @@ function renderRoute({restoreCurrent=false}={}) {
   let {pageTitle,headerTitle,documentTitle}=navigationTitles(category,leaf);
   if(['activity','tasks'].includes(category.id)){
     const recordTitle=recordTabs(category.id==='tasks'?'tasks':'history',{scope:utilityParams.get('scope')},getLocale()).find(tab=>tab.active)?.label;
-    if(recordTitle){pageTitle=recordTitle;headerTitle=recordTitle;documentTitle=recordTitle+' · AWIW';}
+    if(recordTitle){const records=t('shell.navRecords');pageTitle=records;headerTitle=records;documentTitle=records+' · AWIW';}
   }
   if(category.id==='settings')headerTitle=leafName(leaf);
   document.body.classList.toggle('activity-page',activityPage);
@@ -314,7 +314,7 @@ function renderRoute({restoreCurrent=false}={}) {
   else if(category.id==='civitai'&&leaf[0]==='updates') {document.body.dataset.barless='true';host.innerHTML='<div id="updates-content"></div>';updates.mount($('#updates-content'));}
   else if(category.id==='civitai'&&leaf[0]==='curate') {document.body.dataset.barless='true';host.innerHTML='<div id="curate-content"></div>';curateWorkspace.mount($('#curate-content'));}
   else if(category.id==='civitai') {document.body.dataset.barless='true';host.innerHTML='<div id="civitai-content"></div>';civitai.mount($('#civitai-content'),leaf[0]);}
-  else {host.innerHTML='<div id="utilities-content"></div>';utilities.mount($('#utilities-content'),category.id,leaf[0],utilityParams);}
+  else {if(activityPage)document.body.dataset.barless='true';host.innerHTML='<div id="utilities-content"'+(activityPage?' class="records-day-host"':'')+'></div>';utilities.mount($('#utilities-content'),category.id,leaf[0],utilityParams);}
   document.title=documentTitle;
   if(changed) window.scrollTo(0,0);
   if(category.id==='home'||(category.id==='assets'&&['models','components','images','videos','music'].includes(leaf[0]))||(category.id==='civitai'&&!['studio','curate'].includes(leaf[0])))startupDiagnostics.workspaceReady();
