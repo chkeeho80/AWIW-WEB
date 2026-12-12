@@ -1,14 +1,13 @@
 import { getLocale } from './i18n.js';
 import { renderCivitaiSettings, CIVITAI_SETTINGS_RATINGS } from './civitai-settings-view.js';
 import { CONTENT_RATING_OPTIONS } from './civitai-content-ratings.js';
-import { renderIcon } from './icons.js';
 
 export function createConnectionSettings({ escapeHtml, toast = () => {} } = {}) {
   const e = value => escapeHtml ? escapeHtml(String(value ?? '')) : String(value ?? '').replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[character]));
   const tr = (en, ko) => getLocale() === 'ko' ? ko : en;
   let root = null, epoch = 0, sequence = 0, loaded = false, loading = false, busy = false;
   let settings = {}, error = '', keyDraft = '', returnTo = '', keySaved = false;
-  let ratings=null, ratingsError='', profile={}, profileLoaded=false, profileError='', usernameDraft=null, ratingsDialog=null, extrasLoading=false;
+  let ratings=null, ratingsError='', profile={}, profileLoaded=false, profileError='', usernameDraft=null, extrasLoading=false;
   const requests = new Set();
   const current = token => root && token === epoch;
   async function api(url, body) {
@@ -75,16 +74,6 @@ export function createConnectionSettings({ escapeHtml, toast = () => {} } = {}) 
     catch(reason){if(current(token)&&reason.name!=='AbortError'){ratingsError=reason.message;if(reason.committed)try{const stored=await api('/api/civitai/content-ratings');if(current(token))ratings=stored;}catch{}if(current(token))toast(ratingsError,{kind:'error'});}return false;}
     finally{if(current(token)){busy=false;refresh();}}
   }
-  function openRatings(){
-    if(!ratings||busy||extrasLoading)return;ratingsDialog?.remove();
-    const doc=root.ownerDocument,dialog=doc.createElement('dialog');ratingsDialog=dialog;dialog.className='civitai-ratings-dialog';dialog.setAttribute('aria-labelledby','settings-ratings-dialog-title');
-    dialog.innerHTML=`<form class="civitai-ratings-form"><header><h2 id="settings-ratings-dialog-title">${tr('Choose content ratings','콘텐츠 등급 선택')}</h2><button type="button" class="button" data-u-ratings-close aria-label="${tr('Close','닫기')}">${renderIcon('x',{size:16})}</button></header><fieldset><legend>${tr('Show these ratings','표시할 등급')}</legend><div class="civitai-rating-options">${CONTENT_RATING_OPTIONS.map(option=>`<label class="civitai-rating-option"><input name="rating" type="checkbox" value="${option.id}" ${ratings.levels?.includes(option.id)?'checked':''}><strong>${option.label}</strong><span>${e(option.description[getLocale()==='ko'?1:0])}</span></label>`).join('')}</div></fieldset><p data-u-ratings-error role="alert"></p><footer><button type="button" class="button" data-u-ratings-close>${tr('Cancel','취소')}</button><button type="submit" class="button primary">${tr('Save preference','설정 저장')}</button></footer></form>`;
-    const submit=dialog.querySelector('[type=submit]');const update=()=>{submit.disabled=!dialog.querySelector('input:checked');};update();dialog.onchange=update;
-    dialog.onclick=event=>{if(event.target===dialog||event.target.closest('[data-u-ratings-close]')){if(!busy)dialog.close();}};
-    dialog.oncancel=event=>{if(busy)event.preventDefault();};
-    dialog.onsubmit=async event=>{event.preventDefault();const levels=[...dialog.querySelectorAll('input:checked')].map(input=>input.value);submit.disabled=true;dialog.querySelector('fieldset').disabled=true;const saved=await saveRatings(levels);if(!dialog.isConnected)return;if(saved)dialog.close();else{dialog.querySelector('[data-u-ratings-error]').textContent=ratingsError;dialog.querySelector('fieldset').disabled=false;update();}};
-    dialog.addEventListener('close',()=>{dialog.remove();if(ratingsDialog===dialog)ratingsDialog=null;root?.querySelector('[data-u-action=custom-ratings]')?.focus();},{once:true});doc.body.append(dialog);dialog.showModal();
-  }
   async function saveUsername(){
     if(busy||extrasLoading||!loaded||!profileLoaded)return;const token=epoch;usernameDraft=root.querySelector('#u-civitai-username')?.value??usernameDraft;keyDraft=root.querySelector('#u-api-key')?.value??keyDraft;busy=true;profileError='';refresh();
     try{const value=await api('/api/civitai/studio/resource-profile',{username:usernameDraft||''});if(current(token)){profile=value;usernameDraft=null;toast(tr('Username saved.','사용자 이름을 저장했습니다.'),{kind:'success'});}}
@@ -128,7 +117,6 @@ export function createConnectionSettings({ escapeHtml, toast = () => {} } = {}) 
       const action = control.dataset.uAction;
       if(action==='rating'){const option=CIVITAI_SETTINGS_RATINGS.find(item=>item.id===control.dataset.rating);if(option)return saveRatings(option.levels);}
       if(action==='rating-one'){const id=control.dataset.rating,now=ratings?.configured?ratings.levels||[]:[],next=CONTENT_RATING_OPTIONS.map(item=>item.id).filter(level=>level===id?!now.includes(id):now.includes(level));if(next.length)return saveRatings(next);return;}
-      if(action==='custom-ratings')return openRatings();
       if(action==='save-username')return saveUsername();
       if(action==='retry-extras'&&!busy&&!extrasLoading&&loaded){keyDraft=root.querySelector('#u-api-key')?.value??keyDraft;const username=root.querySelector('#u-civitai-username');if(username&&!username.disabled)usernameDraft=username.value;return loadExtras(epoch,sequence);}
       if (action === 'reload' && !loading) return load();
@@ -148,7 +136,7 @@ export function createConnectionSettings({ escapeHtml, toast = () => {} } = {}) 
   function unmount() {
     epoch++; sequence++;
     for (const request of requests) request.abort(); requests.clear();
-    ratingsDialog?.remove();ratingsDialog=null;
+    
     if (root) { root.onclick = null; root.oninput = null; root.onchange = null; }
     root = null; keyDraft = ''; keySaved = false; returnTo = '';
   }

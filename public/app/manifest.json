@@ -673,7 +673,7 @@
     },
     {
       "path": "src/connection-settings.js",
-      "sha256": "5d070464969a73447edbef4e329a26968b385cb2a2ed3178eae6ed002a8542c5"
+      "sha256": "a28965c8d63181dc73a6f8843e342143148a0cd6ef74a3c34577e8eab0985162"
     },
     {
       "path": "src/create-library-check.js",
@@ -1656,7 +1656,7 @@
     {
       "path": "public/app/app.js",
       "size": 364819,
-      "sha256": "e2bf279f263ff9b98a3f6588ca5cad39e964bb025b5226f908b1b99bf51a8e89"
+      "sha256": "fd5abb9407102ca66020300b539592c0e0f93a58fd820d4a57526e1d8862b116"
     },
     {
       "path": "public/app/chunks/ai-connection-settings-MQREHMIV.js",
@@ -1939,9 +1939,9 @@
       "sha256": "e6181a805b6bd453888d666b20dfc27e588f6fbac91f5beaf761f7fb0728af33"
     },
     {
-      "path": "public/app/chunks/connection-settings-PNAH34AL.js",
-      "size": 16158,
-      "sha256": "4c4729471589abe6528859b4651f6e47febc3a29ecf94630ddb37d92b42db5cb"
+      "path": "public/app/chunks/connection-settings-HXEUWFI2.js",
+      "size": 14251,
+      "sha256": "0eac58576d59b1f147ba24d1b46cc8d66c17cabd79b62edff6259a7ed06861a9"
     },
     {
       "path": "public/app/chunks/director-canvas-D4YFNTTR.js",
@@ -2041,7 +2041,7 @@
     {
       "path": "public/app/route-preload.js",
       "size": 997,
-      "sha256": "36f590d4e19c0162732d394a71f4739f2fe4e4f5e36f58814181bf004effd729"
+      "sha256": "978cb888e7b5feb3fe92db62faea30713d9960dffe38774515d28d09e02d7d4c"
     },
     {
       "path": "public/app/styles-01.css",
@@ -2290,7 +2290,7 @@
     "/src/composer-music.js": "/public/app/chunks/composer-music-4QJQK6RU.js",
     "/src/composer-video.js": "/public/app/chunks/composer-video-NVEZTQPT.js",
     "/src/composer-voice.js": "/public/app/chunks/composer-voice-5QURKE7S.js",
-    "/src/connection-settings.js": "/public/app/chunks/connection-settings-PNAH34AL.js",
+    "/src/connection-settings.js": "/public/app/chunks/connection-settings-HXEUWFI2.js",
     "/src/director-canvas.js": "/public/app/chunks/director-canvas-D4YFNTTR.js",
     "/src/director-stories.js": "/public/app/chunks/director-stories-XEIHSJWH.js",
     "/src/download-settings.js": "/public/app/chunks/download-settings-SWZN2H4I.js",
