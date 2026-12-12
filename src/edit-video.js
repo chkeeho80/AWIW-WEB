@@ -1,5 +1,6 @@
 import { renameInPlace } from './rename-in-place.js';
-import {workEscape as esc} from './composer-workbar.js';
+import {workEscape as esc,workText,renderComposerWorkbar,paintComposerWorkbar} from './composer-workbar.js';
+import {renderComposerIconButton} from './composer-controls.js';
 import {createImageEditSourcePicker} from './image-edit-source-picker.js';
 import {createFolderPicker} from './folder-picker.js';
 import {modelHubTarget} from './composer-hints.js';
@@ -114,8 +115,19 @@ export function createVideoEditor({icon=()=>'',toast=()=>{},navigate=()=>{},fetc
       live:()=>{state.dirty=videoEditFingerprint(state.draft)!==videoEditFingerprint(state.work.settings);livePreview?.update();stageView?.patch();}}});
     patch();
   }
+  // The top row is the work bar every Create and Edit page has: the name opens the open edits, New and Saved edits;
+  // beside it stands whether this edit is saved.
+  function patchBar(){
+    const box=host?.querySelector('[data-evs-bar]');if(!box)return;
+    const tool=(action,iconName,label)=>renderComposerIconButton({icon:iconName,label,attributes:'data-ev-action="'+action+'"',className:'composer-control-bare',disabled:state.loading||state.importing});
+    const phase=state.saving?'saving':state.dirty?'pending':'saved',text=state.work&&!state.work.transient||state.dirty||state.saving?workText(phase==='saving'?'savingShort':phase==='pending'?'pendingShort':'savedShort'):'';
+    paintComposerWorkbar(box,renderComposerWorkbar({kind:'edit-video',tabs:state.tabs,activeId:state.work?.id||'',newAttributes:'data-ev-action="new"',openAttributes:'data-ev-action="open"',
+      tabAttributes:key=>'data-ev-action="open-work" data-ev-id="'+esc(key)+'"',closeAttributes:key=>'data-ev-action="close-work" data-ev-id="'+esc(key)+'"',
+      statusHtml:'<span class="composer-work-saved" data-work-saved-text data-phase="'+phase+'"'+(text?'':' hidden')+'>'+esc(text)+'</span>',
+      toolsHtml:state.work?tool('rename','pencil',tr('rename'))+(hasSource()?tool('source-assets','video',tr('replaceSource')):''):'',disabled:state.loading||state.importing}));
+  }
   function patch(){
-    if(!host)return;
+    if(!host)return;patchBar();
     for(const control of host.querySelectorAll('[data-ev-action=source-assets],[data-ev-action=source-file]'))control.disabled=state.loading||state.importing;
     const error=host.querySelector('[data-ev-error]');
     if(error){error.hidden=!state.error&&!state.conflict;error.innerHTML=esc(state.conflict?tr('conflict'):state.error)+(state.conflict?' '+button('reload',tr('reload')):'');}
@@ -385,7 +397,7 @@ export function createVideoEditor({icon=()=>'',toast=()=>{},navigate=()=>{},fetc
     }
     else if(name==='undo'||name==='redo'){const position=sourceTime(),value=history[name](state.draft);if(value){state.draft=value;if(!videoEditCaptionCues(value.subtitles.srt)[state.selectedCue])state.selectedCue=-1;state.dirty=videoEditFingerprint(value)!==videoEditFingerprint(state.work.settings);store();clearTimeout(saveTimer);saveTimer=setTimeout(()=>void flush(),700);paint();restorePlayhead(position);}}
     else if(name==='save')await flush();
-    else if(name==='rename'){if(!renameInPlace(host.querySelector('.evs-name'),{value:state.work?.name||'',label:tr('name'),onKeep:next=>{const form=host.querySelector('[data-ev-rename-form]');form.querySelector('[data-ev-name]').value=next;form.requestSubmit();}}))openDialog('[data-ev-rename]');}
+    else if(name==='rename'){if(!renameInPlace(host.querySelector('[data-cwb-pill]'),{value:state.work?.name||'',label:tr('name'),onKeep:next=>{const form=host.querySelector('[data-ev-rename-form]');form.querySelector('[data-ev-name]').value=next;form.requestSubmit();}}))openDialog('[data-ev-rename]');}
     else if(name==='reload'){delete cache[state.work.id];await readWork(state.work.id,{discard:true});}
     else if(name==='restore-draft'&&state.recovery){state.draft=copy(state.recovery.settings);state.recovery=null;changed('restore');paint();}
     else if(name==='select-tool'){livePreview?.finish();state.compare='edit';selectPanel(control.dataset.evPanel);}

@@ -35,8 +35,7 @@ export function renderVideoEditStage(state) {
   if (!state.work) return `<section class="evs is-waiting" data-evs><div class="evs-note" role="status" data-ev-error>${h(state.error || tr('loading'))}</div></section>`;
   const tools = TOOLS.map(id => `<button type="button" data-ev-action="select-tool" data-ev-panel="${id}" aria-pressed="${state.panel === id}">${h(tr('tool_' + id))}</button>`).join('');
   return `<section class="evs" data-evs><div class="evs-glow" data-evs-glow></div><div class="evs-veil"></div>
-    <header class="evs-top"><span class="evs-piece"><button class="evs-name" type="button" data-ev-action="rename"><b data-evs-name></b></button></span><span class="evs-fact" data-evs-fact></span><span class="evs-grow"></span>
-      <span class="evs-piece"><button class="evs-word" type="button" data-ev-action="new">${h(tr('newWork'))}</button><button class="evs-word" type="button" data-ev-action="open">${h(tr('savedWorks'))}</button><button class="evs-word" type="button" data-ev-action="source-assets" data-evs-swap>${h(tr('swap'))}</button></span></header>
+    <div class="evs-bar" data-evs-bar></div>
     <div class="evs-notes"><div class="evs-note is-bad" role="alert" data-ev-error hidden></div><div class="evs-note" role="status" data-ev-recovery hidden></div><div class="evs-note" role="status" data-evs-notice hidden></div></div>
     <div class="evs-stage ev-video-stage" data-ev-stage></div><div class="ev-player-error" role="status" data-ev-player-error hidden></div>
     <div class="evs-lead" data-evs-lead></div><div class="evs-hand" data-evs-hand></div>
@@ -206,13 +205,12 @@ export function createVideoEditStage({ host, bridge }) {
     const section = root(); if (!section || !state.work || !state.draft) return;
     const source = state.work.source, sourced = hasSource(), busy = running(state.job) || state.importing || state.admitting, result = videoEditResultState(state), after = state.compare !== 'edit';
     section.classList.toggle('is-empty', !sourced); section.classList.toggle('is-after', sourced && after); section.classList.toggle('is-busy', Boolean(busy)); section.dataset.tool = state.panel; section.dataset.mode = state.tool;
-    $('name').textContent = state.work.name || ''; $('swap').hidden = !sourced;
+    
     const glow = videoEditMediaUrl(source.posterUrl); $('glow').style.backgroundImage = glow ? `url("${glow}")` : '';
     const d0 = state.draft, old = [d0.title?.enabled && d0.title.text?.trim() && 'old_title', d0.letterbox?.enabled && 'old_bars', (d0.colorTransform || d0.color?.gamma !== 1) && 'old_color', d0.output?.fps && 'old_fps', d0.output?.format !== 'mp4' && 'old_webm'].filter(Boolean), notice = $('notice');
     notice.hidden = !old.length; set(notice, old.length ? `${h(tr('hiddenOn', { list: old.map(key => tr(key)).join(' · ') }))} <button type="button" data-evs-do="retire">${h(tr('hiddenOff'))}</button>` : '');
     if (!sourced) { recent(); layout(); return; }
     const [ow, oh] = outSize(), up = videoEditUpscaleStatus(state), end = state.draft.trim.end ?? source.duration, size = state.draft.upscale?.enabled ? up.shape.width + ' × ' + up.shape.height : ow + ' × ' + oh;
-    $('fact').textContent = `${f1(end - state.draft.trim.start)}${tr('sec')} · ${size}`;
     for (const button of $('tools').children) button.classList.toggle('is-done', Boolean(changedTool(button.dataset.evPanel)));
     const handHost = $('hand'), active = doc.activeElement, typing = handHost.contains(active) && active.matches('input,textarea,select');
     if (!typing) set(handHost, after ? '' : hand()); set($('lead'), after ? '' : lead());

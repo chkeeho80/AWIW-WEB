@@ -202,8 +202,7 @@
     & .composer-workbar { left:69px !important; }
     & :is(.ci-run-list,.cvoice-history-card) { left:62px !important; }
     & :is(.cm-stage,.cv-main-stage) { padding-left:84px !important; }
-    & :is(.cmw-takes,.ipp-canvas-toolbar) { left:84px !important; }
-    & .evs-top { left:69px !important; }
+    & :is(.cmw-takes,.ipp-canvas-toolbar,.evs-quiet) { left:84px !important; }
     /* Director */
     & :is(.dcf-left,.dcf-under) { left:84px !important; }
     & .dc-top { padding-left:72px !important; }
