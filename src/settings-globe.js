@@ -65,7 +65,7 @@ export function createSettingsGlobe({ toast = () => {}, pages, ...rest } = {}) {
   async function load() { const mine = epoch, [ai, remote, civitai, youtube, downloads, updates] = await Promise.all([api('/api/ai-connections'), api('/api/ai-connections/remote'), api('/api/settings/civitai'), api('/api/youtube/status'), api('/api/settings/downloads'), api('/api/app/updates')]);
     if (mine !== epoch || !root) return; s.data = { openai: ai?.openai, local: ai?.local, remote, civitai, youtube, downloads, updates }; paint(); }
 
-  function resize() { if (!root || !canvas) return; const w = root.clientWidth, h = root.clientHeight, dpr = Math.min(2, globalThis.devicePixelRatio || 1); if (w === size.w && h === size.h && dpr === size.dpr) return; size = { w, h, dpr };
+  function resize() { if (!root || !canvas) return; const w = root.clientWidth, h = root.clientHeight, dpr = Math.min(2, globalThis.devicePixelRatio || 1); const edge = root.getBoundingClientRect(), cx = Math.round((edge.left + edge.width / 2) / (globalThis.innerWidth || 1) * 1000) / 1000; if (cx !== size.cx) root.ownerDocument.documentElement.style.setProperty('--sg-cxf', String(cx)); if (w === size.w && h === size.h && dpr === size.dpr) { size.cx = cx; return; } size = { w, h, dpr, cx };
     for (const sheet of [canvas, moonCanvas]) { sheet.width = Math.round(w * dpr); sheet.height = Math.round(h * dpr); } }
   const proj = (x, y, z, cx, cy) => { const k = F / (F - z); return [cx + x * k, cy - y * k, k]; };
   function orbit(it, a) { const g = it.o, x = g.r * Math.cos(a), z = g.r * Math.sin(a), y1 = -z * Math.sin(g.tx), z1 = z * Math.cos(g.tx), x2 = x * Math.cos(g.tz) - y1 * Math.sin(g.tz), y2 = x * Math.sin(g.tz) + y1 * Math.cos(g.tz);
@@ -181,6 +181,6 @@ export function createSettingsGlobe({ toast = () => {}, pages, ...rest } = {}) {
       void load(); timer = setInterval(() => { if (root && root.ownerDocument.visibilityState !== 'hidden') void load(); }, 15000); cancelAnimationFrame(raf); raf = requestAnimationFrame(frame); },
     unmount() { epoch++; cancelAnimationFrame(raf); clearInterval(timer); clearInterval(sync); clearTimeout(arrive); try { closePage?.(); } catch { /* the page had already gone */ } closePage = null;
       if (root) { root.removeEventListener('mouseover', over); root.removeEventListener('mouseout', out); root.removeEventListener('pointermove', move); root.removeEventListener('click', setWord); } globalThis.removeEventListener('hashchange', moved);
-      for (const it of s.items) it.el = null; moons = []; root = canvas = ctx = moonCanvas = moonCtx = null; },
+      root?.ownerDocument.documentElement.style.removeProperty('--sg-cxf'); for (const it of s.items) it.el = null; moons = []; root = canvas = ctx = moonCanvas = moonCtx = null; },
   };
 }
