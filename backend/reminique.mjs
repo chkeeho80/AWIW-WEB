@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { memorySpace } from './reminique-space.mjs';
 import { createPatternReader, patternControls } from './reminique-patterns.mjs';
+import { creativeBrief } from './reminique-context.mjs';
 import { creationGraph, mediaKind } from './reminique-creation.mjs';
 
 const hash = value => createHash('sha256').update(value).digest('hex');
@@ -135,9 +136,10 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
     async handle({ method, path, query, body, signal }) {
       const space = path === '/api/reminique/space';
       const flashback = path === '/api/reminique/flashback';
-      const trends = path === '/api/reminique/patterns';
+      const brief = path === '/api/reminique/brief';
+      const trends = brief || path === '/api/reminique/patterns';
       const history = (trends || flashback || path === '/api/reminique/history') && !!memoryHistory;
-      if (history && !flashback && method==='PUT') return {data:trends?controls.update(body||{}):memoryHistory.setRecording(body?.recording)};
+      if (history && !flashback && !brief && method==='PUT') return {data:trends?controls.update(body||{}):memoryHistory.setRecording(body?.recording)};
       const match = imageRoute.exec(path);
       if (!match && !space && !history) return null;
       const imagesOnly = match?.[1] === 'images', id = match?.[2], offset = Number(query.get('offset') || '0');
@@ -179,6 +181,7 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
         : id ? page(id, picture, offset, talks, filmLinks, graph) : browse(graph, query, offset);
       if (incomplete || providers?.some(item => item?.status === 'rejected')) data.partial = true;
       if (patterns && (data.incomplete || data.partial)) data.items=[];
+      if (brief) return {data:creativeBrief(data)};
       return { data };
     },
   };

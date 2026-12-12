@@ -276,3 +276,53 @@
 .syt-boards button{flex:none;height:30px;padding:0 14px;border-radius:15px;background:var(--field);color:var(--soft);font-size:13px;transition:color .2s,background .2s}
 .syt .syt-boards button:hover,.syt .syt-boards button:focus-visible{color:#fff;background:rgba(255,255,255,.14)}
 .syt-boards i{font-style:normal;color:var(--dim)}
+
+.syt .syt-memory,.syt .syt-remembered{display:inline-flex;align-items:center;gap:6px;color:#b9b9ca;white-space:normal}
+.syt .syt-memory{font-size:13px;white-space:nowrap}
+.syt .syt-memory:hover,.syt .syt-memory[data-on]{color:#a7f3e8}
+.syt .syt-memory[data-on] svg{filter:drop-shadow(0 0 5px #59f8de80)}
+.syt .syt-memory:disabled{cursor:default}
+.syt .syt-remembered{font-size:12px;line-height:1.5;margin-top:9px;color:#91bdb9}
+.syt :is(.syt-memory,.syt-remembered,.sym-head) svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.6;overflow:visible;flex:none}
+.syt .syt-under{gap:5px 14px}
+.syt[data-view=talk]:has(.syt-stage:not([data-bare])) .syt-talk{bottom:178px}
+.syt .sy-memory{color-scheme:dark;color:var(--ink);width:min(502px,calc(100vw - 30px));max-width:none;max-height:min(760px,calc(100dvh - 34px));border-radius:23px;border:1px solid #ffffff26;background:radial-gradient(ellipse at 6% 0,#1e2830,transparent 57%),#131419;box-shadow:0 22px 94px #000a;padding:0;margin:auto;position:fixed;inset:0;font:inherit;line-height:1.5;letter-spacing:normal}
+.syt .sy-memory[open]{display:flex;flex-direction:column;animation:syt-rise .3s var(--ease) both}
+.sy-memory::backdrop{background:#050609ac;backdrop-filter:blur(6px)}
+.sym-head,.sym-actions,.sym-select,.sym-items label{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.sym-head,.sym-actions{padding:18px 24px;flex:none}
+.syt .sym-head h2{display:flex;align-items:center;gap:10px;font-weight:600;font-size:19px}
+.sym-head h2 span{color:#909aaa;font-weight:400}
+.syt .sym-head svg{width:23px;height:23px;color:#9aeade;filter:drop-shadow(0 0 6px #76feee75)}
+.syt .sym-head button{color:var(--soft);font-size:24px;line-height:1;width:34px;height:34px;text-align:center;border-radius:50%}
+.sym-body{overflow:auto;min-height:0;padding:0 24px;scrollbar-width:thin;scrollbar-color:#b3d5ff4a transparent;overscroll-behavior:contain}
+.sym-modes{display:flex;border:1px solid #ffffff1a;border-radius:14px;padding:4px;gap:4px;background:#05091280}
+.sym-modes button{flex:1;color:#b0b4be;font-size:14px;text-align:center;padding:8px 3px;border-radius:10px;transition:background-color .18s}
+.sym-modes button[aria-pressed=true]{background:#334448;color:#c5fff5;font-weight:600}
+.syt .sy-memory :is(button,input):focus-visible{outline:2px solid #a7f3e8;outline-offset:1px}
+.syt .sy-memory button:hover{background-color:#ffffff15}
+.syt .sy-memory p{color:#b5b9c4;font-size:13px;margin:10px 2px;line-height:1.55}
+.sym-select{padding:12px 2px 8px;border-bottom:1px solid #ffffff20;font-size:14px;flex-wrap:wrap}
+.sym-select small,.sym-items small{color:#b8c5f7;font-size:12px}
+.sym-items{font-size:13px;margin-bottom:20px}
+.sym-items label{min-height:44px;cursor:pointer;border-bottom:1px solid #ffffff13;padding:7px 2px}
+.sym-items label span:first-of-type{flex:1;font-size:14px}
+.sym-items label span:last-child{color:#abeee2;text-align:right;font-variant-numeric:tabular-nums}
+.sym-items label:not(:has(:checked)) span:last-child{color:#c5c9d5}
+.sym-items input{width:17px;height:17px;margin:0;accent-color:#96eada;appearance:auto;flex:none;cursor:pointer}
+.syt .sy-memory .sym-notice{border-top:1px solid #ffffff1a;padding:12px 0 0;margin:4px 24px 2px;color:#bec3cd;font-size:12px;flex:none}
+.sym-actions{font-size:14px;gap:12px}
+.sym-actions [data-off]{color:#c4c8d3;padding:8px;border-radius:10px}
+.syt .sym-actions [data-apply]{border-radius:24px;padding:10px 26px;background:var(--lime);font-weight:650;color:#121410}
+.sym-actions [data-apply]:disabled{opacity:.45;cursor:default}
+@media(max-width:580px),(max-height:640px){
+  .sym-head,.sym-actions{padding:10px 16px}
+  .sym-body{padding-inline:16px}
+  .sym-items label{gap:7px;min-height:39px}
+  .sym-items label span:last-child{max-width:55%}
+  .sym-items small{display:block}
+  .sym-items{margin-bottom:13px}
+  .sym-select{padding-top:4px;gap:3px}
+  .syt .sy-memory p{font-size:12px}
+  .syt .sy-memory .sym-notice{margin:0 16px;padding-top:8px}
+}

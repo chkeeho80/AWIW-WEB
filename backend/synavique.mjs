@@ -1,5 +1,6 @@
 import { SYNAVIQUE_PROVIDERS, synaviqueProviderName } from '../src/synavique-provider-ids.js';
 import { createSynaviqueLogin } from './synavique-login.mjs';
+import { prepareCreativeContext, validChoice } from './reminique-context.mjs';
 import { EventEmitter } from 'node:events';
 import { randomUUID, createHash } from 'node:crypto';
 import { realpathSync } from 'node:fs';
@@ -40,7 +41,7 @@ export function selectSynaviquePromptContext({ messages, provider, session }) {
   } };
 }
 
-export function buildSynaviquePrompt({ room, messages, provider, session, context = null, runId = null, task = null, transcript = null, executionDirectory = null, continuation = null, appConnection = false }) {
+export function buildSynaviquePrompt({ room, messages, provider, session, context = null, runId = null, task = null, transcript = null, executionDirectory = null, continuation = null, appConnection = false, creativeContext = '' }) {
   const snapshot = context || selectSynaviquePromptContext({ messages, provider, session });
   const { selected, latestUser } = snapshot;
   const turns = selected.map(message => `<entry author="${message.provider || message.role}" kind="${message.kind}"${runId && message.execution?.runId === runId && message.role === 'assistant' && message.provider !== provider ? ' current_run_peer="true"' : ''}>\n${message.content}${message.attachments?.length ? '\n첨부 참조(실제 입력 제공 여부는 별도 첨부 전달 기록): ' + JSON.stringify(message.attachments.map(({ id, name, mime }) => ({ id, name, mime }))) : ''}${message.mediaPreviews?.length ? '\n표시한 미디어 참조(이 목록은 픽셀·오디오 입력이 아니며 generatedImageId는 Gallery assetId가 아닙니다): ' + JSON.stringify(message.mediaPreviews.slice(-6).map(({ mediaType, title, assetId, civitaiImageId, generatedImageId }) => ({ mediaType, title, assetId, civitaiImageId, generatedImageId }))) : ''}\n</entry>`).join('\n\n');
@@ -62,6 +63,7 @@ export function buildSynaviquePrompt({ room, messages, provider, session, contex
     '로컬 파일 수정 허용은 GitHub 같은 외부 서비스의 쓰기 권한을 추가하지 않습니다. 외부 쓰기는 원본 사용자 요청 범위, 네이티브 연결 정책과 해당 정확한 MCP 도구 허용이 모두 필요합니다. 권한이 거부되면 거부된 도구 이름과 확인할 설정을 알리고, 우회하거나 자동으로 허용 범위를 넓히지 마세요. 기술적으로 도구가 허용되어 있어도 요청하지 않은 commit·push·PR·다른 원격 변경을 실행하지 마세요.',
     `프로젝트: ${executionDirectory || room.settings.projectPath}`,
     framing,
+    creativeContext,
     snapshot.history ? `이번 실행에 추가하는 방 이력: ${snapshot.history.messageCount}개 메시지, 본문 ${snapshot.history.bodyChars}자. 길이 선택으로 생략 ${snapshot.history.omittedCount}개, 재개 커서 이전 제외 ${snapshot.history.cursorExcludedCount}개, 오류·중단 답변 ${snapshot.history.nonCompleteExcludedCount}개는 이 발췌본에 포함하지 않았습니다. 약 ${snapshot.history.limit}자는 추가 이력 선택 범위이며 네이티브 세션 자체의 맥락이나 직접 읽는 파일의 총량 한도가 아닙니다. 현재 요청·방 메모·검토 대상은 별도로 전달합니다. 발췌본에 없는 과거 결정을 미결정이라고 단정하지 말고 필요하면 방 원문을 확인하세요. 원문을 실제로 읽지 않았다면 읽거나 기억한다고 주장하지 마세요.` : '',
     transcript?.path ? `해당 방만의 읽기 전용 원문 사본: ${JSON.stringify(transcript.path)}\n${transcript.reason} 이 파일은 요약·현재 합의 판정·네이티브 세션 복원이 아닙니다. 기존 읽기 도구와 권한 안에서 필요할 때만 읽고 수정하지 마세요. 접근이 거부되면 우회하거나 권한을 넓히지 말고 사용자에게 알려 주세요.` : transcript ? `방 원문 접근: ${transcript.reason}` : '',
     '<shared_conversation>\n' + turns + '\n</shared_conversation>',
@@ -85,7 +87,7 @@ export function prepareSynaviquePrompt(options) {
   } };
 }
 
-export async function createSynaviqueService({ dataDir, memoryHistory, directory, appRoot = process.cwd(), providers = {}, appProfileFactory, mediaOwner, gallery, prepareImageSource, prepareImageMask } = {}) {
+export async function createSynaviqueService({ dataDir, memoryHistory, readCreativeBrief, directory, appRoot = process.cwd(), providers = {}, appProfileFactory, mediaOwner, gallery, prepareImageSource, prepareImageMask } = {}) {
   if (appProfileFactory !== undefined && typeof appProfileFactory !== 'function') throw new TypeError('Use an application-owned per-run connection factory.');
   if (mediaOwner !== undefined && typeof mediaOwner !== 'function') throw new TypeError('Use an application-owned media reader.');
   const storageDirectory = directory || resolve(dataDir || resolve(appRoot, '.awiw-data'), 'synavique');
@@ -371,10 +373,16 @@ export async function createSynaviqueService({ dataDir, memoryHistory, directory
           const messages = inputSnapshot?.messages || store.listPromptMessages(room.id);
           const transcript = inputSnapshot?.transcript || await transcriptFor(room, messages);
           const attachmentDelivery = inputSnapshot?.attachmentDelivery || await deliveredAttachments(room.id, messages);
+          // Resolve on each attempt, including a lost native session retry.
+          // Never copy the brief into room notes, task scopes or transcripts.
+          const observation = run.reminique?.provider===provider && run.reminique.roomId===room.id
+            ? await prepareCreativeContext(run.reminique,run.task.scope,readCreativeBrief,run.controller.signal) : null;
           const prepared = prepareSynaviquePrompt({ room, messages, provider, session, runId: run.id, parentId,
+            creativeContext: observation?.prompt,
             task: run.task, freshSession, transcript, executionDirectory: settings.projectPath || appRoot, appConnection: Boolean(appConnection),
             ...(roomHistoryContinuation ? { continuation: 'room-history', nativePersistence: 'ephemeral' } : {}) });
           prepared.context.attachments = attachmentDelivery.receipt;
+          if (observation) prepared.context.reminique=observation.receipt;
           if (inputSnapshot) prepared.context.snapshot = inputSnapshot.receipt;
           Object.assign(execution, { context: prepared.context });
           store.updateMessage(message.id, { execution: { context: prepared.context } });
@@ -463,11 +471,13 @@ export async function createSynaviqueService({ dataDir, memoryHistory, directory
     const target = body.target, content = body.content.trim();
     if (!PROVIDERS.includes(target) || !content && !attachmentIds.length) throw synaviqueError('응답할 AI와 메시지를 확인해 주세요.');
     const requested = [target];
+    if (body.reminique!==undefined && !validChoice(body.reminique,roomId,target))
+      throw synaviqueError('레미니크의 대화방, AI와 참고 항목을 다시 확인해 주세요.',400,'INVALID_REMINIQUE_CHOICE');
     const task = { scope: content };
     let finishPreparation;
     const preparation = new Promise(resolvePreparation => { finishPreparation = resolvePreparation; });
     const run = { id: randomUUID(), controller: new AbortController(), providers: new Set(requested), activeProviders: new Set(), requestedProviders: requested, currentProvider: null, waitingProviders: [], promise: preparation,
-      task, completionCounter: 0, completionOrder: new Map() };
+      task, reminique:body.reminique && structuredClone(body.reminique), completionCounter: 0, completionOrder: new Map() };
     // Reserve before the first await: settings, stop and shutdown must also
     // cover a request still checking the workspace or native login status.
     run.interactionBroker = createSynaviqueInteractions({runId: run.id, signal: run.controller.signal,
