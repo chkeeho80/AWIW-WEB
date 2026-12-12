@@ -94,7 +94,7 @@
 .library-table.is-landing .lt-canvas{opacity:0;transform:scale(.9);pointer-events:none}
 .library-table.is-landing .lt-top .lt-lens,.library-table.is-landing .lt-hint,.library-table.is-landing .lt-id{opacity:0;pointer-events:none}
 .lt-top .lt-lens,.lt-hint{transition:opacity .5s}
-.lt-id{position:absolute;left:26px;top:22px;display:flex;align-items:baseline;gap:10px;pointer-events:none;transition:opacity .4s}
+.lt-id{position:absolute;left:26px;top:44px;padding:0;border:0;background:none;min-height:0;white-space:nowrap;transition:opacity .4s}
 .lt-id b{font-size:17px;font-weight:650;letter-spacing:-.01em;color:#f1efe8}
 .lt-id span{color:#8c8a82;font-size:12.5px}
 .lt-id em{font-style:normal}

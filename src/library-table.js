@@ -376,7 +376,7 @@ export function createLibraryTable({ escapeHtml, toast, openImage, openVideo, op
     const make = `<button type="button" class="lt-make" data-lt-create>${L('그림 만들러 가기', 'Make a picture')}</button>`;
     wallShape = null; root.classList.toggle('is-empty', !total);
     $('[data-lt-wall]').innerHTML = `<div class="lt-word">
-        <small>${L('라이브러리 · 이미지', 'Library · Images')}</small>
+        <small><button type="button" data-lt-descend title="${L('전체를 표로 보기', 'See them all on the table')}">${L('라이브러리 · 이미지', 'Library · Images')}</button></small>
         <b>${number(total)}</b>
         <span>${note}</span>
         ${total ? `<input data-lt-land-q type="text" placeholder="${L('찾는 것을 써 보세요', 'Type what you are looking for')}" title="${L('파일 이름·모델·폴더, 프롬프트에 든 말로 찾아요. #을 붙이면 그 태그가 붙은 그림만, @을 붙이면 그 컬렉션에 든 그림만, .png처럼 쓰면 그 형식의 그림만 찾아요', 'Finds by file name, model, folder and words in the prompt. Start with # for a tag only, @ for a collection only, or write .png for that format only')}" autocomplete="off" spellcheck="false"><em data-lt-land-say></em>` : ''}
@@ -886,7 +886,7 @@ export function createLibraryTable({ escapeHtml, toast, openImage, openVideo, op
         <div class="lt-wall" data-lt-wall></div>
         <button type="button" class="lt-descend" data-lt-descend>${L('휠을 굴리면 책상으로 내려가요', 'Roll the wheel to step down to the table')}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
       </div>
-      <div class="lt-id"><b>${L('라이브러리', 'Library')}</b><span>${L('이미지', 'Images')} · <em data-lt-total></em></span></div>
+      <button type="button" class="lt-id" data-lt-home title="${L('맞이하는 화면으로', 'Back to the landing')}">${L('라이브러리 · 이미지', 'Library · Images')}<span><em data-lt-total></em></span></button>
       <p class="lt-loading" data-lt-loading>${L('책상에 그림을 펼치는 중…', 'Laying the pictures out…')}</p>
       <header class="lt-top">
         <div class="lt-lens" role="toolbar" aria-label="${L('책상 정리', 'Arrange the table')}">

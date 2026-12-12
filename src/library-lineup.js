@@ -300,7 +300,7 @@ export function createLibraryLineup({ escapeHtml: esc, toast = () => {}, fetcher
   function mount(node) {
     unmount(); root = document.createElement('section'); root.className = 'library-lineup'; root.dataset.mode = 'line'; root.dataset.state = 'loading';
     root.innerHTML = `<div class="lu-lamp"></div><div class="lu-wall" data-lu="wall"></div><div class="lu-floor"></div><div class="lu-stage" data-lu="stage"></div>
-      <header class="lu-top"><div class="lu-title"><small>${L('Library · Characters', '라이브러리 · 캐릭터')}</small><span data-lu="count"></span></div>
+      <header class="lu-top"><button type="button" class="lu-title" data-lu="where" title="${L('See everyone at once', '모두 한눈에 보기')}"><small>${L('Library · Characters', '라이브러리 · 캐릭터')}</small><span data-lu="count"></span></button>
         <div class="lu-tools"><input class="lu-find" data-lu="find" type="search" placeholder="${L('Find by name', '이름으로 찾기')}" autocomplete="off" aria-label="${L('Find by name', '이름으로 찾기')}">
           <button type="button" class="lu-word" data-lu="far" aria-pressed="false">${L('From far away', '멀리서 보기')}</button><button type="button" class="lu-word" data-lu="trash" aria-pressed="false">${L('Trash', '휴지통')}</button>
           <a class="lu-new" href="#composer/character-studio">${L('New character', '새 캐릭터')}</a></div></header>
@@ -338,7 +338,7 @@ export function createLibraryLineup({ escapeHtml: esc, toast = () => {}, fetcher
       else if (el.dataset.luAct) { const act = el.dataset.luAct; if (act === 'rename') rename(); else if (act === 'walk') void askWalk(); else if (act === 'walk-yes') void makeWalk(); else if (act === 'setup-yes') void installSetup(); else if (act === 'trash') { asking = 'trash'; paintNear(); } else if (act === 'ask-no') { asking = ''; paintNear(); } else if (act === 'trash-yes') void lifecycle('trash'); else if (act === 'restore') void lifecycle('restore'); else if (act === 'purge') void purge(); }
       else if (el.dataset.lu === 'say' || el.dataset.lu === 'nsay') speak(el);
       else if (el.dataset.lu === 'back') closeNear();
-      else if (el.dataset.lu === 'far') setMode(mode === 'far' ? 'line' : 'far');
+      else if (el.dataset.lu === 'far' || el.closest('.lu-title')) setMode(mode === 'far' ? 'line' : 'far');
       else if (el.dataset.lu === 'trash') { trash = !trash; hideShot(); setMode('line'); paintTop(); writeRoute(); void load(); }
     }, { signal });
     $('find').addEventListener('input', event => { const q = event.target.value.trim().toLowerCase(); if (!q || mode !== 'line') return; const i = cast.findIndex(p => p.name.toLowerCase().includes(q)); if (i >= 0) go(i); }, { signal });

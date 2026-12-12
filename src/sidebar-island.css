@@ -192,11 +192,12 @@
     /* Library */
     & .lt-word { padding-left:79px !important; padding-top:39px !important; }
     & .lr-top { padding-left:84px !important; }
-    & :is(.lr-hint,.ld-foot,.lu-top,.lc-top,.lc-roll,.lc-line,.lc-cut,.lc-foot) { left:84px !important; }
+    & :is(.lr-hint,.ld-foot,.lu-top,.lc-top,.lc-roll,.lc-line,.lc-cut,.lc-foot,.lt-id,.lt-hint) { left:84px !important; }
+    & .lc-layer { padding-left:84px !important; }
     & .library-disc .ld-top { left:84px !important; }
     & .library-dial .ld-crumb { left:84px !important; }
     /* the sheets these pages open (what to show, folders, far view, selection) */
-    & :is(.lr-pick,.lr-folders,.lr-far-in,.lr-sel) { padding-left:84px !important; }
+    & :is(.lr-pick,.lr-folders,.lr-far-in,.lr-sel,.ld-show) { padding-left:84px !important; }
     /* Create and Edit */
     & .composer-workbar { left:69px !important; }
     & :is(.ci-run-list,.cvoice-history-card) { left:62px !important; }
@@ -222,14 +223,21 @@
 /* ---------- Library title line ----------
    Every Library page names itself the same way, in the same place:
    "Library · Name" as one small lime line. */
-#main :is(.lt-word small,.lr-where,.library-disc .ld-where,.library-dial .ld-crumb,.lu-title small,.lc-crumb) {
+#main :is(.lt-word small,.lr-where,.library-disc .ld-where,.library-dial .ld-crumb,.lu-title small,.lc-crumb,.lt-id) {
   font-size:12px !important; font-weight:600 !important; letter-spacing:.04em !important;
   color:#d8f36a !important; text-transform:none !important;
 }
 /* Same height on every page and at every window size: the pages size themselves by --k, the title line does not. */
-#main .lr-where { position:relative; top:32px; }
+#main .lr-where { position:relative; top:11px; }
+#main .lr-where b { display:inline; margin:0; min-height:0; font-size:inherit; letter-spacing:inherit; }
+#main .lr-where b i { display:none; }
+/* the count beside the name, the same grey everywhere */
+#main :is(.lr-where b,.library-disc .ld-where .ld-count,.library-dial .ld-crumb span,.lu-title span,.lc-crumb i,.lt-id span) { margin-left:10px; font-style:normal; font-size:12px; font-weight:400; letter-spacing:.02em; color:rgba(236,231,220,.5); font-variant-numeric:tabular-nums; }
+#main :is(.lr-where,.library-disc .ld-where,.library-dial .ld-crumb,.lu-title,.lc-crumb,.lt-id) { cursor:pointer; }
+#main :is(.lr-where,.library-disc .ld-where,.library-dial .ld-crumb,.lu-title,.lc-crumb,.lt-id):hover :is(b,span,i,.ld-count) { color:#f3f2ee; }
 #main .library-disc .ld-where { position:absolute; left:0; top:calc(44px - 40px * var(--k)); }
 #main .lu-title { position:absolute; left:0; top:calc(44px - 34px * var(--k)); }
 #main .lu-tools { margin-left:auto; }
+#main .lu-title { gap:0; align-items:baseline; padding:0; border:0; background:none; letter-spacing:0; }
+#main .lt-word small button { padding:0; border:0; background:none; font:inherit; letter-spacing:inherit; color:inherit; min-height:0; cursor:pointer; }
 #main .lc-crumb { position:absolute; left:0; top:calc(44px - 30px * var(--k)); }
-#main .library-disc .ld-where .ld-count { margin-left:10px; color:rgba(236,231,220,.5); font-weight:400; }

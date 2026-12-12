@@ -373,6 +373,26 @@ export function createLibraryDial({ escapeHtml: esc, toast = () => {}, door = {}
     if (on) tray.innerHTML = `<b>${n ? L(`${n}개 골랐어요`, `${n} picked`) : L('고를 로라를 누르세요', 'Click the LoRAs to pick')}</b><button type="button" data-ld-act="pick-all">${all ? L('이 계열 풀기', 'Unpick this family') : L(`이 계열 ${here.length}개 전부`, `All ${here.length} of this family`)}</button><i></i><button type="button" data-ld-act="pick-move"${n ? '' : ' disabled'}>${L('옮기기', 'Move')}</button><button type="button" data-ld-act="pick-delete" class="is-risky"${n ? '' : ' disabled'}>${L('지우기', 'Delete')}</button><i></i><button type="button" data-ld-act="pick-end">${L('그만두기', 'Done')}</button>`;
     $('[data-ld-act=pick]').classList.toggle('is-on', on); kick();
   }
+  // What to show: opens from the title at the top left, like the other Library pages. One line per family of models,
+  // then the things kept off the dial (auxiliary models, folders) and choosing several at once.
+  const showOn = () => !!root?.querySelector('.ld-show.is-on');
+  function closeShow() { const el = $('.ld-show'); if (!el?.classList.contains('is-on')) return false; el.classList.remove('is-on'); return true; }
+  function openShow() {
+    const el = $('.ld-show'), fams = [...state.fams.values()].sort((a, b) => (a.key === 'OTHER') - (b.key === 'OTHER') || (b.loras.length + b.bases.length) - (a.loras.length + a.bases.length));
+    const line = (attrs, now, text, n) => `<button type="button" class="ld-show-line${now ? ' is-now' : ''}" ${attrs}><span>${text}</span>${n === undefined ? '' : `<em>${Number(n).toLocaleString()}</em>`}</button>`;
+    const aux = state.items.filter(isAux).length;
+    el.innerHTML = `<div class="ld-show-in"><header><small>${L('라이브러리 · 모델', 'Library · Models')}</small><h2>${L('무엇을 볼까요', 'What to show')}</h2></header><div class="ld-show-cols">
+      <section><h4>${L('모델 계열', 'Model family')}</h4><div class="ld-show-scroll">${fams.map(f => line(`data-ld-show-do="fam" data-f="${esc(f.key)}"`, state.fam === f, esc(f.name), f.loras.length + f.bases.length)).join('') || `<p>${L('아직 모델이 없어요', 'No models yet')}</p>`}</div></section>
+      <section><h4>${L('다이얼 밖', 'Off the dial')}</h4>${line('data-ld-show-do="aux"', false, L('보조 모델', 'Auxiliary models'), aux)}${line('data-ld-show-do="folders"', false, L('폴더 관리', 'Folders'))}
+        <h4 class="is-next">${L('한꺼번에', 'Several at once')}</h4>${line('data-ld-show-do="pick"', false, L('로라 여러 개 고르기', 'Pick several LoRAs'))}</section></div></div>
+      <button type="button" class="ld-show-close" data-ld-show-do="close" aria-label="${L('닫기', 'Close')}">✕</button>`;
+    el.classList.add('is-on');
+  }
+  function showDo(b) {
+    const what = b.dataset.ldShowDo; closeShow();
+    if (what === 'fam') { const fam = state.fams.get(b.dataset.f); if (fam) browse(fam.key, fam.bases.includes(state.base) ? state.base : fam.bases[0]); }
+    else if (what === 'aux') openSheet(); else if (what === 'folders') openShed(); else if (what === 'pick') picking(true);
+  }
   function picking(on) { if (on && state.detail) leave(); if (!on) picked.clear(); root.classList.toggle('is-picking', on); drawTray(); }
   function togglePick(m) {
     if (!pickable(m)) return toast(L('파일이 없거나 앱이 관리하는 모델은 고를 수 없어요', 'A model with no file, or one the app manages, cannot be picked'));
@@ -427,7 +447,7 @@ export function createLibraryDial({ escapeHtml: esc, toast = () => {}, door = {}
   function bind() {
     off = new AbortController(); const o = { signal: off.signal };
     root.addEventListener('wheel', e => {
-      if (e.target.closest('.ld-sheet,textarea')) return;
+      if (e.target.closest('.ld-sheet,.ld-show,textarea')) return;
       if (e.target.closest('.ld-strip')) { strip.scrollLeft += e.deltaY || e.deltaX; e.preventDefault(); return; }
       e.preventDefault(); turn(ring.target + clamp((Math.abs(e.deltaY) > Math.abs(e.deltaX) ? e.deltaY : e.deltaX) / 100, -3, 3));
       clearTimeout(settle); settle = setTimeout(() => turn(Math.round(ring.target)), 140);
@@ -444,6 +464,8 @@ export function createLibraryDial({ escapeHtml: esc, toast = () => {}, door = {}
     }, o);
     root.addEventListener('click', e => {
       const t = e.target;
+      const showBtn = t.closest('[data-ld-show-do]'); if (showBtn) return showDo(showBtn);
+      if (t.closest('.ld-show')) { if (t.classList.contains('ld-show')) closeShow(); return; }
       if (t.closest('.ld-hero-card')) { if (!state.detail && state.base) detail(state.base); return; }
       if (t.closest('.ld-back')) return leave();
       const sb = t.closest('.ld-sb'); if (sb) return browse(sb.dataset.f, state.byId.get(sb.dataset.id), local(sb.getBoundingClientRect()));
@@ -459,6 +481,7 @@ export function createLibraryDial({ escapeHtml: esc, toast = () => {}, door = {}
       if (m && act === 'class') return void openClass(m);
       if (m && act === 'class-save') return void saveClass(m);
       if (m && act === 'class-close') { cls = null; return redraw(m); }
+      if (act === 'show') return openShow();
       if (act === 'folders') return openShed();
       if (act === 'folder-add') return void addFolder();
       if (act === 'folder-find') return void findFolders();
@@ -491,6 +514,7 @@ export function createLibraryDial({ escapeHtml: esc, toast = () => {}, door = {}
     root.addEventListener('focusout', e => { if (e.target.matches('[data-ld-memo],[data-ld-strength]')) flushNote(); }, o);
     window.addEventListener('keydown', e => {
       if (!root || e.defaultPrevented) return;
+      if (e.key === 'Escape' && closeShow()) { e.preventDefault(); return; }
       if (e.key === 'Escape' && sheet.classList.contains('is-on')) { closeSheet(); e.preventDefault(); return; }
       if (e.key === 'Escape' && remote) { closeRemote(); e.preventDefault(); return; }
       if (e.key === 'Escape' && root.classList.contains('is-picking')) { picking(false); e.preventDefault(); return; }
@@ -517,7 +541,7 @@ export function createLibraryDial({ escapeHtml: esc, toast = () => {}, door = {}
     }
     const fams = [...state.fams.values()].sort((a, b) => (a.key === 'OTHER') - (b.key === 'OTHER') || (b.loras.length + b.bases.length) - (a.loras.length + a.bases.length));
     for (const f of fams) { f.bases.sort((a, b) => b.sizeBytes - a.sizeBytes); f.loras.sort((a, b) => title(a).localeCompare(title(b))); }
-    $('.ld-loading')?.remove(); $('[data-ld-aux-n]').textContent = String(items.filter(isAux).length);
+    $('.ld-loading')?.remove(); $('[data-ld-aux-n]').textContent = String(items.filter(isAux).length); $('[data-ld-total]').textContent = (items.length - items.filter(isAux).length).toLocaleString();
     if (!fams.length) { heroWords(L('모델', 'Models'), L('아직 모델이 없어요', 'No models yet'), L('오른쪽 위 폴더 관리에서 모델이 든 폴더를 추가하면 여기에 놓여요', 'Add a folder of models in Folders, top right, and they will stand here')); return; }
     strip.innerHTML = fams.map(f => `<div class="ld-sg" data-f="${esc(f.key)}"><small>${esc(f.name)} · ${f.loras.length}</small><div>${(f.bases.length ? f.bases : [null]).map(b => `<button type="button" class="ld-sb" data-f="${esc(f.key)}" data-id="${esc(b?.id || '')}" style="--c:${b ? tone(b) : '40 5% 16%'}" title="${esc(b ? title(b) : f.name)}"><i>${esc(b ? title(b) : L('베이스 없음', 'No base'))}</i>${b ? '<img alt="">' : ''}</button>`).join('')}</div></div>`).join('');
     $$('.ld-sb img').forEach(img => { img.style.cssText = 'position:relative'; picture(img, small(state.byId.get(img.parentElement.dataset.id))); });
@@ -538,10 +562,11 @@ export function createLibraryDial({ escapeHtml: esc, toast = () => {}, door = {}
       <p class="ld-loading">${L('모델을 불러오는 중…', 'Bringing your models…')}</p>
       <div class="ld-ring"></div><div class="ld-hero"></div><div class="ld-hero-text"></div>
       <button type="button" class="ld-back"></button><aside class="ld-panel"></aside>
-      <header class="ld-top"><span class="ld-crumb">${L('라이브러리 · 모델', 'Library · Models')}</span><label class="ld-find"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input type="search" placeholder="${L('있는지 찾아보기 — 이름, 트리거 단어', 'Is it here? — name, trigger word')}" autocomplete="off" spellcheck="false" aria-label="${L('모델 찾기', 'Find a model')}"><span class="ld-find-n" data-ld-found></span></label></header>
+      <header class="ld-top"><label class="ld-find"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input type="search" placeholder="${L('있는지 찾아보기 — 이름, 트리거 단어', 'Is it here? — name, trigger word')}" autocomplete="off" spellcheck="false" aria-label="${L('모델 찾기', 'Find a model')}"><span class="ld-find-n" data-ld-found></span></label></header>
       <div class="ld-side"><button type="button" data-ld-act="pick">${L('고르기', 'Pick')}</button><button type="button" data-ld-act="sheet">${L('보조 모델', 'Auxiliary models')} <i data-ld-aux-n></i></button><button type="button" data-ld-act="folders">${L('폴더 관리', 'Folders')}</button></div><div class="ld-tray"></div>
       <div class="ld-scrub"><span data-ld-what></span><div class="ld-scrub-bar"><i data-ld-dot></i></div><span class="ld-scrub-n" data-ld-count></span></div>
-      <nav class="ld-strip" aria-label="${L('베이스 모델', 'Base models')}"></nav><div class="ld-vacant"></div><aside class="ld-sheet" aria-label="${L('보조 모델', 'Auxiliary models')}"></aside></div>`;
+      <nav class="ld-strip" aria-label="${L('베이스 모델', 'Base models')}"></nav><div class="ld-vacant"></div><aside class="ld-sheet" aria-label="${L('보조 모델', 'Auxiliary models')}"></aside></div>
+      <button type="button" class="ld-crumb" data-ld-act="show" title="${L('무엇을 볼지 고르기', 'Choose what to show')}">${L('라이브러리 · 모델', 'Library · Models')}<span data-ld-total></span></button><div class="ld-show"></div>`;
     stage = $('.ld-stage'); ringEl = $('.ld-ring'); heroEl = $('.ld-hero'); heroText = $('.ld-hero-text'); panel = $('.ld-panel'); back = $('.ld-back'); strip = $('.ld-strip'); find = $('.ld-find input'); vacant = $('.ld-vacant'); tint = $('.ld-tint'); sheet = $('.ld-sheet'); tray = $('.ld-tray');
     bind(); fit();
     door.open = id => { if (state.items.length) openById(id); else door.want = id; };

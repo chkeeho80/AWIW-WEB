@@ -58,7 +58,7 @@ export function createLibraryCanvas({ icon = () => '', escapeHtml = value => Str
     if (kinds.film) bits.push(tr('fact_film')); for (const kind of ['cut', 'place', 'prop', 'picture', 'sound']) if (kinds[kind]) bits.push(tr('fact_' + kind, { n: `<b>${kinds[kind]}</b>` }));
     $('facts').innerHTML = [h(day(one.createdAt)), ...bits.slice(0, 3)].filter(Boolean).join('<i>·</i>');
     $('prev').textContent = n > 1 ? '↑ ' + (list[(s.at - 1 + n) % n].name || tr('untitled')) : ''; $('next').textContent = n > 1 ? '↓ ' + (list[(s.at + 1) % n].name || tr('untitled')) : '';
-    $('far').innerHTML = `${h(tr('far'))} <b>${n}</b>`; $('all').innerHTML = `${h(tr('everything'))} <b>${one.used}</b>`; $('takes').textContent = one.discarded ? tr('takes', { n: one.discarded }) : '';
+    $('far').innerHTML = `${h(tr('far'))} <b>${n}</b>`; $('crumbN').textContent = String(n); $('all').innerHTML = `${h(tr('everything'))} <b>${one.used}</b>`; $('takes').textContent = one.discarded ? tr('takes', { n: one.discarded }) : '';
     $('open').setAttribute('href', `#director/film?board=${encodeURIComponent(one.id)}`);
     if (swap) { const roll = $('roll'); roll.classList.remove('is-swap'); void roll.offsetWidth; roll.classList.add('is-swap'); } }
 
@@ -180,7 +180,7 @@ export function createLibraryCanvas({ icon = () => '', escapeHtml = value => Str
   function mount(target) { unmount(); root = target; const view = target.ownerDocument.defaultView; events = new view.AbortController(); const signal = events.signal; s = fresh();
     target.innerHTML = `<section class="library-canvas is-waiting">
       <div class="lc-glow" data-lc="glow"></div><div class="lc-veil"></div>
-      <header class="lc-top"><span class="lc-crumb">${h(tr('crumb'))}</span><span class="lc-grow"></span><button type="button" class="lc-word" data-lc="far" data-lc-layer="far"></button><button type="button" class="lc-word" data-lc="all" data-lc-layer="all"></button><a class="lc-go" data-lc="open" href="#director/film">${ARROW}${h(tr('open'))}</a></header>
+      <header class="lc-top"><button type="button" class="lc-crumb" data-lc-layer="far">${h(tr('crumb'))}<i data-lc="crumbN"></i></button><span class="lc-grow"></span><button type="button" class="lc-word" data-lc="far" data-lc-layer="far"></button><button type="button" class="lc-word" data-lc="all" data-lc-layer="all"></button><a class="lc-go" data-lc="open" href="#director/film">${ARROW}${h(tr('open'))}</a></header>
       <div class="lc-roll" data-lc="roll"><button type="button" class="lc-near" data-lc="prev" data-lc-turn="-1"></button><h1 data-lc="title"></h1><p class="lc-facts" data-lc="facts"></p><button type="button" class="lc-near" data-lc="next" data-lc-turn="1"></button></div>
       <div class="lc-cut" data-lc="cut" hidden><div class="lc-cut-num" data-lc="cutNum"></div><div class="lc-cut-name" data-lc="cutName"></div><div class="lc-cut-of" data-lc="cutOf"></div></div>
       <svg class="lc-wires" data-lc="wires" aria-hidden="true"></svg>
