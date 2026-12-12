@@ -33,3 +33,48 @@
 .sg-page .download-path-field { background:rgb(241 238 232 / .05) !important; border-color:transparent !important; }
 /* One dark look is all there is: the theme card and its preview say nothing. */
 .sg-page .settings-appearance-region, .sg-page .settings-preview-card, .sg-page .settings-general-inspector > :first-child:not(.settings-about) { display:none !important; }
+
+/* Settings AWIW keeps itself: plain words beside the globe, the chosen word lit. */
+.sg.is-tell .sg-page { width:clamp(520px, 54%, 1040px); }
+.sg.is-tell .sg-page-in { display:flex; align-items:center; }
+.sgp { width:100%; max-width:760px; padding:40px clamp(28px, 4vw, 72px) 40px 8px; user-select:text; }
+.sgp-group { margin:0 0 10px; font-size:14px; letter-spacing:.14em; color:#F0B35A; }
+.sgp-title { margin:0 0 22px; font-size:clamp(40px, 3.4vw, 60px); font-weight:600; letter-spacing:-.02em; line-height:1.1; }
+.sgp-say { margin:0 0 30px; font-size:20px; line-height:1.7; color:rgb(241 238 232 / .66); }
+.sgp-say b { font-weight:600; color:#F1EEE8; overflow-wrap:anywhere; }
+.sgp-row { display:flex; align-items:baseline; gap:28px; padding:13px 0; }
+.sgp-k { flex:0 0 190px; font-size:17px; color:rgb(241 238 232 / .46); }
+.sgp-v { flex:1; min-width:0; }
+.sgp-v small { display:block; margin-top:6px; font-size:14px; color:rgb(241 238 232 / .34); }
+.sgp-v small:empty { display:none; }
+.sgp-words { display:flex; flex-wrap:wrap; gap:4px 26px; }
+.sgp-words button { position:relative; font:inherit; font-size:21px; font-weight:500; min-height:0; padding:4px 0 4px 16px; color:rgb(241 238 232 / .38); background:none !important; border:0 !important; box-shadow:none !important; cursor:pointer; transition:color .25s; }
+.sgp-words button::before { content:""; position:absolute; left:0; top:50%; width:7px; height:7px; margin-top:-3px; border-radius:50%; background:#F0B35A; box-shadow:0 0 12px #F0B35A; opacity:0; transform:scale(.3); transition:opacity .3s, transform .4s cubic-bezier(.2,.7,.2,1); }
+.sgp-words button:hover { color:#F1EEE8; }
+.sgp-words button[aria-pressed="true"] { color:#F0B35A; }
+.sgp-words button[aria-pressed="true"]::before { opacity:1; transform:none; }
+.sgp-act { font:inherit; font-size:16px; min-height:0; padding:9px 18px; border-radius:999px; color:#F1EEE8; background:rgb(241 238 232 / .08) !important; border:0 !important; box-shadow:none !important; cursor:pointer; transition:background .2s; }
+.sgp-act:hover { background:rgb(241 238 232 / .16) !important; }
+.sgp > * { animation:sgp-in .7s cubic-bezier(.2,.7,.2,1) both; }
+.sgp > :nth-child(2) { animation-delay:.06s; } .sgp > :nth-child(3) { animation-delay:.12s; } .sgp > :nth-child(4) { animation-delay:.18s; } .sgp > :nth-child(5) { animation-delay:.24s; } .sgp > :nth-child(6) { animation-delay:.3s; } .sgp > :nth-child(n+7) { animation-delay:.36s; }
+@keyframes sgp-in { from { opacity:0; transform:translateY(14px); } }
+
+/* The server's own controls keep their checks and warnings; here they sit in the same row of words. */
+.sgp-server .server-controls, .sgp-server .settings-region-header, .sgp-server .settings-region-body, .sgp-server .settings-section { background:transparent !important; border:0 !important; box-shadow:none !important; padding:0 !important; margin:0 !important; min-height:0 !important; }
+.sgp-server .settings-region-header { display:flex !important; align-items:baseline; gap:28px; padding:13px 0 !important; }
+.sgp-server .settings-server-heading { flex:0 0 190px; display:block; }
+.sgp-server .settings-server-heading h2 { margin:0; font-size:17px; font-weight:400; color:rgb(241 238 232 / .46); }
+.sgp-server .settings-state { display:block; margin-top:6px; padding:0 !important; font-size:14px; background:none !important; border:0 !important; color:#C8F25A; }
+.sgp-server .server-controls:not([data-server-state="running"]) .settings-state { color:#F0B35A; }
+.sgp-server .server-control-actions { display:flex; flex-wrap:wrap; gap:10px; }
+.sgp-server .server-control-actions .button { font-size:16px; min-height:0; padding:9px 18px; border-radius:999px; color:#F1EEE8; background:rgb(241 238 232 / .08) !important; border:0 !important; box-shadow:none !important; }
+.sgp-server .server-control-actions .button:hover { background:rgb(241 238 232 / .16) !important; }
+.sgp-server .server-control-actions .server-stop-button { color:#FF7A66; }
+.sgp-server .server-draft-note, .sgp-server .settings-field-note { margin:0 0 8px 218px !important; font-size:14px; color:rgb(241 238 232 / .34) !important; }
+.sgp-server .settings-section:empty { display:none; }
+.sgp-server .settings-section:not(:empty) { margin:6px 0 10px 218px !important; font-size:15px; }
+.sgp-server .settings-region-body { padding-left:218px !important; }
+.sgp-server .server-draft-note, .sgp-server .settings-field-note, .sgp-server .settings-section:not(:empty) { margin-left:0 !important; }
+.sgp-server .settings-region-body .button { font-size:15px; min-height:0; padding:8px 16px; border-radius:999px; background:rgb(241 238 232 / .08) !important; border:0 !important; box-shadow:none !important; }
+@media (max-width:1500px) { .sgp-k, .sgp-server .settings-server-heading { flex-basis:150px; } .sgp-server .settings-region-body { padding-left:178px !important; } .sgp-say { font-size:18px; } .sgp-words button { font-size:19px; } }
+@media (max-width:1500px) { .sgp-words { gap:4px 16px; } .sgp-row { gap:20px; } .sgp-title { margin-bottom:16px; } .sgp-say { margin-bottom:20px; } }
