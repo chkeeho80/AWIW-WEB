@@ -217,7 +217,7 @@
     },
     {
       "path": "src/civitai-settings-view.js",
-      "sha256": "3003c77ddb7e51aa9bd30f56bf0cff84e2ffb65b95e2d0e0c0e3b123a04f8a3a"
+      "sha256": "120199d65559735884a228233857cbdef17c54c86b40bce911719b3c4ad883e4"
     },
     {
       "path": "src/civitai-studio-layout.js",
@@ -673,7 +673,7 @@
     },
     {
       "path": "src/connection-settings.js",
-      "sha256": "5738287eebe30cc33125aa00df79d8a44eb2790931f52dc09f1f02f022afa6da"
+      "sha256": "5d070464969a73447edbef4e329a26968b385cb2a2ed3178eae6ed002a8542c5"
     },
     {
       "path": "src/create-library-check.js",
@@ -1656,7 +1656,7 @@
     {
       "path": "public/app/app.js",
       "size": 364819,
-      "sha256": "c667a96803cd6ba34c276c0077540894b736916b3cd2c06de867187fd9ef8359"
+      "sha256": "e2bf279f263ff9b98a3f6588ca5cad39e964bb025b5226f908b1b99bf51a8e89"
     },
     {
       "path": "public/app/chunks/ai-connection-settings-MQREHMIV.js",
@@ -1939,9 +1939,9 @@
       "sha256": "e6181a805b6bd453888d666b20dfc27e588f6fbac91f5beaf761f7fb0728af33"
     },
     {
-      "path": "public/app/chunks/connection-settings-556FLJL2.js",
-      "size": 15664,
-      "sha256": "a5298c6c047f82bf9a82ece014bf7de8ff230bc45113ce21049f8552a434175c"
+      "path": "public/app/chunks/connection-settings-PNAH34AL.js",
+      "size": 16158,
+      "sha256": "4c4729471589abe6528859b4651f6e47febc3a29ecf94630ddb37d92b42db5cb"
     },
     {
       "path": "public/app/chunks/director-canvas-D4YFNTTR.js",
@@ -2041,7 +2041,7 @@
     {
       "path": "public/app/route-preload.js",
       "size": 997,
-      "sha256": "e044241feedcc1ca9f05f9551b8da8c41144b4d33bc2e9eab7f52fa3578afaa1"
+      "sha256": "36f590d4e19c0162732d394a71f4739f2fe4e4f5e36f58814181bf004effd729"
     },
     {
       "path": "public/app/styles-01.css",
@@ -2290,7 +2290,7 @@
     "/src/composer-music.js": "/public/app/chunks/composer-music-4QJQK6RU.js",
     "/src/composer-video.js": "/public/app/chunks/composer-video-NVEZTQPT.js",
     "/src/composer-voice.js": "/public/app/chunks/composer-voice-5QURKE7S.js",
-    "/src/connection-settings.js": "/public/app/chunks/connection-settings-556FLJL2.js",
+    "/src/connection-settings.js": "/public/app/chunks/connection-settings-PNAH34AL.js",
     "/src/director-canvas.js": "/public/app/chunks/director-canvas-D4YFNTTR.js",
     "/src/director-stories.js": "/public/app/chunks/director-stories-XEIHSJWH.js",
     "/src/download-settings.js": "/public/app/chunks/download-settings-SWZN2H4I.js",

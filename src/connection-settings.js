@@ -127,6 +127,7 @@ export function createConnectionSettings({ escapeHtml, toast = () => {} } = {}) 
       const control = event.target.closest('[data-u-action]'); if (!control || control.disabled) return;
       const action = control.dataset.uAction;
       if(action==='rating'){const option=CIVITAI_SETTINGS_RATINGS.find(item=>item.id===control.dataset.rating);if(option)return saveRatings(option.levels);}
+      if(action==='rating-one'){const id=control.dataset.rating,now=ratings?.configured?ratings.levels||[]:[],next=CONTENT_RATING_OPTIONS.map(item=>item.id).filter(level=>level===id?!now.includes(id):now.includes(level));if(next.length)return saveRatings(next);return;}
       if(action==='custom-ratings')return openRatings();
       if(action==='save-username')return saveUsername();
       if(action==='retry-extras'&&!busy&&!extrasLoading&&loaded){keyDraft=root.querySelector('#u-api-key')?.value??keyDraft;const username=root.querySelector('#u-civitai-username');if(username&&!username.disabled)usernameDraft=username.value;return loadExtras(epoch,sequence);}
