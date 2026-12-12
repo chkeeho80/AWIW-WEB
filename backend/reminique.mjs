@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { memorySpace } from './reminique-space.mjs';
 import { createPatternReader, patternControls } from './reminique-patterns.mjs';
-import { creativeBrief, referenceControls } from './reminique-context.mjs';
+import { creativeBrief, referenceControls, externalReferences, knownDomain, externalContext } from './reminique-context.mjs';
 import { creationGraph, mediaKind, keyOf, receiptKey } from './reminique-creation.mjs';
 
 const hash = value => createHash('sha256').update(value).digest('hex');
@@ -27,6 +27,7 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
   `);
   const controls = patternControls(db);
   const reference = referenceControls(db);
+  const sharing = memoryHistory && externalReferences(db,reference,memoryHistory);
   const excluded = new Set(db.prepare('SELECT asset FROM excluded').all().map(row => row.asset));
   const insert = db.prepare('INSERT OR IGNORE INTO links VALUES(?,?,?,?,?,?)');
   let fingerprint;
@@ -156,9 +157,25 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
         const {recording}=memoryHistory.status();
         return {data:{recording,reference:method==='PUT'?reference.save(body):reference.read()}};
       }
+      if (path==='/api/reminique/sharing' && sharing) {
+        if (!['GET','PUT'].includes(method)) throw fail(405,'Unsupported method.');
+        return {data:method==='PUT'?sharing.save(body):sharing.read()};
+      }
+      const external = path==='/api/reminique/external' && !!sharing;
+      let domain,revision,autoRevision;
+      if (external) {
+        if (method!=='GET') throw fail(405,'Unsupported method.');
+        domain=query.get('domain');
+        if (query.size!==1 || !knownDomain(domain)) throw fail(400,'Choose one creative domain.');
+        const settings=sharing.read();
+        if (!settings.enabled || !settings.automatic || !settings.recording) return {data:{status:'unavailable'}};
+        revision=settings.revision;
+        autoRevision=reference.read().revision;
+        query=new URLSearchParams(); // The owner's local day, independent of the requesting client.
+      }
       const space = path === '/api/reminique/space';
       const flashback = path === '/api/reminique/flashback';
-      const brief = path === '/api/reminique/brief';
+      const brief = external || path === '/api/reminique/brief';
       const trends = brief || path === '/api/reminique/patterns';
       const history = (trends || flashback || path === '/api/reminique/history') && !!memoryHistory;
       if (history && !flashback && !brief && method==='PUT') return {data:trends?controls.update(body||{}):memoryHistory.setRecording(body?.recording)};
@@ -204,6 +221,12 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
         : id ? page(id, picture, offset, talks, filmLinks, graph) : browse(graph, query, offset);
       if (incomplete || providers?.some(item => item?.status === 'rejected')) data.partial = true;
       if (patterns && (data.incomplete || data.partial)) data.items=[];
+      if (external) {
+        const settings=sharing.read(),prefs=reference.read();
+        if (settings.revision!==revision || prefs.revision!==autoRevision || !settings.enabled || !settings.recording)
+          return {data:{status:'unavailable'}};
+        return {data:externalContext(data,domain,prefs)};
+      }
       if (brief) return {data:{...creativeBrief(data),reference:reference.read()}};
       return { data };
     },

@@ -38,6 +38,43 @@ const exact=(o,keys)=>o && typeof o==='object' && !Array.isArray(o) &&
 const revisionOk=value=>Number.isSafeInteger(value) && value>=0;
 const styles=['quiet','suggest'];
 
+// A separate local switch can further narrow automatic sharing. A temporary
+// selection in a Synavique room never gives an external client access.
+export function externalReferences(db,reference,history) {
+  db.exec(`CREATE TABLE IF NOT EXISTS reminique_external(
+    id INTEGER PRIMARY KEY CHECK(id=1), revision INTEGER NOT NULL, enabled INTEGER NOT NULL);
+    INSERT OR IGNORE INTO reminique_external VALUES(1,0,1);`);
+  const get=db.prepare('SELECT revision,enabled FROM reminique_external WHERE id=1');
+  const put=db.prepare('UPDATE reminique_external SET revision=revision+1,enabled=? WHERE id=1 AND revision=?');
+  function read() {
+    const {revision,enabled}=get.get();
+    return {revision,enabled:enabled===1,automatic:reference.read().enabled,recording:history.status().recording};
+  }
+  function save(input) {
+    if (!exact(input,['revision','enabled']) || !revisionOk(input.revision) || typeof input.enabled!=='boolean')
+      throw Object.assign(new Error('Invalid external sharing settings.'),{statusCode:400});
+    if (!put.run(Number(input.enabled),input.revision).changes)
+      throw Object.assign(new Error('External sharing settings changed.'),{statusCode:409});
+    return read();
+  }
+  return {read,save};
+}
+
+// Accept a domain instead of the external conversation. Use the same closed
+// vocabulary and evidence thresholds as the local prompt, without item keys.
+const domains={
+  image:['imageShape','pickedImage'],video:['direction','duration','sound','pickedVideo'],
+  music:['tempo'],character:['hair'],medium:['medium'],
+};
+export const knownDomain=domain=>typeof domain==='string' && Object.hasOwn(domains,domain);
+export function externalContext(data,domain,reference) {
+  const brief=creativeBrief(data);
+  if (brief.unavailable || !brief.recording || !reference.enabled) return {status:'unavailable'};
+  const patterns=brief.items.filter(item=>domains[domain].includes(item.topic) && !reference.excluded.includes(item.topic))
+    .map(({topic,current,previous})=>({topic,current,...(previous?{previous}:{})}));
+  return patterns.length?{status:'ready',style:reference.style,patterns}:{status:'empty'};
+}
+
 // Save exceptions, not a snapshot of the topics with enough evidence today.
 // An exception survives a hidden or temporarily absent topic.
 export function referenceControls(db) {

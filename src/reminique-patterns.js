@@ -15,15 +15,55 @@ export function createPatternsPanel({panel,trigger,signal,esc,button,symbol,titl
   const zone=Intl.DateTimeFormat().resolvedOptions().timeZone;
   const url='/api/reminique/patterns?'+new URLSearchParams({timeZone:zone});
   const $=selector=>panel.querySelector(selector);
-  let request,active=false,topic='',date='',data;
+  let request,active=false,topic='',date='',data,sharingRequest,sharing;
   const label=L('창작 흐름','Creative patterns');
   function hide() {
     if (!active) return;
     active=false;
     request?.abort();data=null;
+    sharingRequest?.abort();sharing=null;
     panel.classList.remove('rms-patterns');
     trigger.setAttribute('aria-expanded','false');
     highlight(null);
+  }
+  async function syncSharing(change=false) {
+    if (change && !sharing) return;
+    const next=change?{revision:sharing.revision,enabled:!sharing.enabled}:null;
+    sharingRequest?.abort();sharingRequest=new AbortController();
+    const req=sharingRequest.signal,box=$('.rmp-sharing');
+    sharing=null;
+    const old=box.querySelector('button');
+    const restoreFocus=change || old?.hasAttribute('data-reload-sharing');
+    if (old) old.disabled=true;
+    try {
+      const response=await fetch('/api/reminique/sharing',{signal:req,cache:'no-store',
+        ...(next?{method:'PUT',headers:{'Content-Type':'application/json','X-AWIW-Request':'1'},body:JSON.stringify(next)}:{})});
+      if (!response.ok) throw new Error();
+      const state=await response.json();
+      if (req.aborted) return;
+      if (!Number.isSafeInteger(state.revision) || ![state.enabled,state.automatic,state.recording].every(v=>typeof v==='boolean')) throw new Error();
+      sharing=state;
+      const title=L('외부 AI와 공유 · MCP','Share with external AI via MCP');
+      const detail=!state.enabled?L('외부 AI가 새 요약을 받을 수 없어요. 이미 보낸 내용은 대화에 남을 수 있어요.',
+          'New summaries are off. Earlier ones may remain in chats.'):
+        !state.recording?L('기록을 다시 시작할 때까지 공유도 멈춰요.','Sharing is paused until recording resumes.'):
+        !state.automatic?L('시나비크에서 자동 참고를 켜면 공유가 시작돼요.','Sharing waits for automatic references in Synavique.'):
+        L('전체 앱 권한이 있는 AI가 요청한 분야의 요약만 읽어요. 숨기거나 자동 참고에서 뺀 항목은 제외해요.',
+          'AI with full app access can request summaries by topic. Hidden topics and automatic reference exclusions stay private.');
+      if (!old?.hasAttribute('data-sharing'))
+        box.innerHTML=`<button type="button" role="switch" data-sharing aria-label="${title}" aria-describedby="rmp-scope">
+          ${title}<span aria-hidden="true"></span></button><small id="rmp-scope"></small>`;
+      const toggle=box.querySelector('button');
+      toggle.setAttribute('aria-checked',String(state.enabled));
+      toggle.querySelector('span').textContent=state.enabled?L('켜짐','On'):L('꺼짐','Off');
+      box.querySelector('small').textContent=detail;
+      toggle.disabled=false;
+    } catch {
+      if (req.aborted) return;
+      box.innerHTML=`<button type="button" data-reload-sharing>${L('외부 AI 공유 설정을 확인하지 못했어요. 다시 읽기','Could not confirm sharing settings. Reload')}</button>`;
+    }
+    if (restoreFocus && (!document.activeElement || document.activeElement===document.body))
+      box.querySelector('button').focus({preventScroll:true});
   }
   function line(part,recent) {
     if (!part.days.length) return '';
@@ -64,7 +104,7 @@ export function createPatternsPanel({panel,trigger,signal,esc,button,symbol,titl
       </div>`;
   }
   function paint(focus) {
-    const body=$('.rmp-body');
+    const body=$('.rmp-list');
     const current=data.items.find(item=>item.topic===topic)||data.items[0];
     const hidden=data.hidden.map(key=>`<button type="button" data-restore="${key}">${topicName(key)}<span>${L('다시 보기','Restore')}</span></button>`).join('');
     const paused=!data.recording?L('자동 기록이 멈춰 있어요. 기존 기록만 살펴봐요.','Recording paused. Using existing records.'):'';
@@ -103,7 +143,7 @@ export function createPatternsPanel({panel,trigger,signal,esc,button,symbol,titl
     const req=request.signal;
     const state=$('.rmp-state'), body=$('.rmp-body');
     state.textContent=update?L('변경 중…','Updating…'):L('기록을 살펴보는 중…','Reading records…');
-    body.replaceChildren();
+    $('.rmp-list').replaceChildren();
     highlight([]);
     try {
       if (update) {
@@ -127,7 +167,7 @@ export function createPatternsPanel({panel,trigger,signal,esc,button,symbol,titl
       if (req.aborted) return;
       data=null;
       state.textContent=L('기록을 모두 확인하지 못했어요.','Some records could not be verified.');
-      body.innerHTML=`<button class="rmp-retry" type="button" data-try>${L('다시 확인','Retry')}</button>`;
+      $('.rmp-list').innerHTML=`<button class="rmp-retry" type="button" data-try>${L('다시 확인','Retry')}</button>`;
     }
   }
   function open(restore) {
@@ -138,7 +178,8 @@ export function createPatternsPanel({panel,trigger,signal,esc,button,symbol,titl
     panel.innerHTML=`<div class="rms-head"><h2>${symbol('patterns')}${label}</h2>
         ${button('patternsBack',L('닫기','Close'),'close')}</div>
       <small class="rmp-hint">${L('점을 누르면 그날의 결과가 빛나요.','Pick an active day to light up its results.')}</small>
-      <div class="rmp-state" role="status"></div><div class="rmp-body"></div>`;
+      <div class="rmp-state" role="status"></div><div class="rmp-body"><div class="rmp-sharing" aria-live="polite"></div><div class="rmp-list"></div></div>`;
+    void syncSharing();
     void load(null,restore);
   }
   panel.addEventListener('click',event=>{
@@ -146,6 +187,7 @@ export function createPatternsPanel({panel,trigger,signal,esc,button,symbol,titl
     const el=event.target.closest('button');
     if (!el) return;
     const d=el.dataset;
+    if (d.sharing!==undefined || d.reloadSharing!==undefined) { void syncSharing(d.sharing!==undefined);return; }
     if (d.do==='patternsBack') back();
     if (el.hasAttribute('data-try')) void load();
     if (!data) return;
@@ -165,5 +207,9 @@ export function createPatternsPanel({panel,trigger,signal,esc,button,symbol,titl
     }
   },{signal});
   signal.addEventListener('abort',hide,{once:true});
-  return {open,hide,snapshot,get active(){return active;},refresh(){if (active) void load(null,snapshot());}};
+  return {open,hide,snapshot,get active(){return active;},refresh(){
+    if (!active) return;
+    if (sharing) void syncSharing();
+    void load(null,snapshot());
+  }};
 }

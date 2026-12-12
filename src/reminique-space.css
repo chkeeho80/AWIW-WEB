@@ -273,6 +273,15 @@ body[data-workspace=reminique] #main .workspace-primary{padding:0}
 .rms-patterns .rmp-hint{display:block;margin:3px 4px 12px;font-size:13px}
 .rmp-state:not(:empty){padding:8px 5px;font-size:13px;color:var(--ice)}
 .rmp-body{overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#c1cee82b transparent;min-height:0}
+.rmp-sharing{margin:0 5px 12px}
+.rms .rmp-sharing button{width:100%;min-height:36px;justify-content:space-between;font-size:13px;text-align:left;font-weight:550}
+.rmp-sharing button:focus-visible{outline:2px solid var(--ice);outline-offset:1px}
+.rmp-sharing small{display:block;font-size:12px;line-height:1.5;color:var(--muted);word-break:keep-all;overflow-wrap:anywhere}
+.rmp-sharing span{display:flex;align-items:center;gap:7px;font-size:12px;font-weight:500;white-space:nowrap;color:var(--muted)}
+.rmp-sharing span::after{content:"";width:32px;height:18px;border:1px solid currentColor;border-radius:12px;background:radial-gradient(circle,currentColor 5px,transparent 6px) 0 50%/16px 16px no-repeat}
+.rmp-sharing [aria-checked=true] span{color:var(--ice)}
+.rmp-sharing [aria-checked=true] span::after{background-position:100% 50%;background-color:#a7f3e817}
+@media(prefers-reduced-motion:no-preference){.rmp-sharing span::after{transition:background-position .18s ease-out}}
 .rmp-focus{border-top:1px solid var(--rim);padding:14px 5px 0}
 .rmp-topic,.rmp-line>div:first-child,.rmp-evidence>div:first-child{display:flex;justify-content:space-between;align-items:center;gap:6px}
 .rmp-topic{color:var(--ice);font-weight:550}

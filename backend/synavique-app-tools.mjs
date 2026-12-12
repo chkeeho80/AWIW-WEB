@@ -21,6 +21,8 @@ export function synaviqueAppProfilePreamble(profile) {
 export function createSynaviqueAppTools({ baseUrl, appRoot, roomId, runId, provider }) {
   if (!['codex', 'claude', 'grok', 'gemini'].includes(provider) || ![roomId, runId].every(value => typeof value === 'string' && /^[A-Za-z0-9_-]{1,200}$/.test(value))) throw new TypeError('Bind the app connection to one current room, run and provider.');
   const config = localAppMcpConfiguration({ appRoot, baseUrl, presentation: 'gateway', executionConfirmation: 'client' });
+  // Synavique already binds references to a particular turn, room and AI.
+  config.env.AWIW_MCP_SYNAVIQUE_TURN='1';
   const toolNames = [...Object.values(APP_GATEWAY_NAMES), ...MEDIA_TOOL_NAMES];
   const writes = new Set([APP_GATEWAY_NAMES.action, APP_GATEWAY_NAMES.ownerRequest]);
   const profile = Object.freeze({ kind: 'synavique-app-v1', serverName: 'awiw_synavique_app', roomId, runId, provider,

@@ -13,6 +13,14 @@ YouTube changes are limited to uploads, video metadata/visibility updates, playl
 
 Use the current in-app connection state and the connected server's discovery and describe responses for available tools and input formats. A historical test is not a guarantee for another client, mode or version.
 
+## Use Reminique from an external AI
+
+With **Full app use** you can ask an AI to plan a film in your usual style. When the AI calls `awiw_reminique_context`, it receives recent patterns across active days and any supported changes from the previous period. The host decides whether to call the tool. You can ask it to check your AWIW Reminique video patterns first.
+
+**Reminique → Memory map → Creative patterns → Share with external AI via MCP** starts on. Turn it off to keep automatic references within Synavique. Pausing recording or turning off automatic references in Synavique also stops external reads. Hidden and excluded topics are omitted. Earlier summaries may remain in the external chat.
+
+This tool reads one domain at a time. It exchanges no chat text, project titles, files or paths. Other tools retain their existing asset permissions. On gateway connections, discover the tool with `awiw_app_discover` and call it via `awiw_app_read`. Choose one `domain` from `video`, `image`, `music`, `character` or `medium` (types of work).
+
 ## Approve YouTube changes through a ChatGPT card
 
 The **AI use / altered or synthetic content** argument is named **`syntheticMedia`**: a top-level argument for `awiw_youtube_private_upload_prepare`, or `input.syntheticMedia` for `upload` and `video_update` in `awiw_youtube_action_prepare`. `true` means Yes and `false` means No, mapping to YouTube's `status.containsSyntheticMedia`. It is separate from the `madeForKids` audience declaration. Omission sends no declaration on upload and preserves the current value on edits. Review the choice and the before/after values in the approval card. Read an existing declaration through `awiw_youtube_video_get` at `item.status.containsSyntheticMedia`; an absent property means not reported, not No.

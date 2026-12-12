@@ -17,6 +17,8 @@ try {
     const toolPresentation = process.env.AWIW_MCP_TOOL_PRESENTATION ?? 'direct';
     const executionConfirmation = process.env.AWIW_MCP_EXECUTION_CONFIRMATION ?? 'local';
     const managedChatGpt = process.env.AWIW_MCP_MANAGED_CHATGPT === '1';
+    const synaviqueTurn = process.env.AWIW_MCP_SYNAVIQUE_TURN === '1';
+    delete process.env.AWIW_MCP_SYNAVIQUE_TURN;
     const eventsBridgeKey = process.env.AWIW_MCP_EVENTS_BRIDGE;
     const approvalCardKey = process.env.AWIW_MCP_APPROVAL_CARD_BRIDGE;
     delete process.env.AWIW_MCP_DISCOVERY_FILE;
@@ -36,7 +38,7 @@ try {
       ...(eventsBridgeKey !== undefined ? { eventsKey: eventsBridgeKey } : {}) });
     const reporter = await createMcpDiscoveryReporter(discoveryPath).catch(() => null);
     const transport = observeMcpDiscovery(new StdioServerTransport(process.stdin, process.stdout, { maxBufferSize: 4_000_000 }), reporter);
-    const handle = serveStdio(() => createAwiwMcpServer({ http, profile, capabilities, toolPresentation, executionConfirmation,
+    const handle = serveStdio(() => createAwiwMcpServer({ http, profile, capabilities, toolPresentation, executionConfirmation, synaviqueTurn,
       ...(approvalCardKey !== undefined ? { youtubeActionCardBridge: { request: (op, input, { signal } = {}) => {
         if (!['prepare', 'status', 'decide'].includes(op)) throw new TypeError('Invalid YouTube action card operation.');
         return http.request({ method: 'POST', path: '/api/youtube/action-card/' + op, body: input },
