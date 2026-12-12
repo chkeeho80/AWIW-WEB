@@ -364,7 +364,7 @@ export async function createSynaviqueStore({ directory, appRoot = process.cwd() 
             WHEN m.role='assistant' AND json_valid(m.media_previews) THEN m.media_previews END) a
         WHERE r.deleted_at IS NULL AND r.purpose='general' AND m.status='complete'
           AND a.type='object' AND json_type(a.value,'$.assetId')='text'
-          AND COALESCE(a.value ->> '$.kind',a.value ->> '$.mediaType','image')='image'
+          AND COALESCE(a.value ->> '$.kind',a.value ->> '$.mediaType','image') IN ('image','video','audio')
           AND ((m.role='user' AND a.value ->> '$.origin'='asset')
             OR (m.role='assistant' AND a.value ->> '$.source'='asset'))`).all();
       referenceCache = { generation, rows };

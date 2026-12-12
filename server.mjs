@@ -674,6 +674,15 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
   mcpAudit=await start('mcpAudit',createMcpAuditService,{getTools:getOperationTools,recordEvent:event=>activity.capture(event)});
   const reminique=defer('reminique','reminique','/api/reminique',featureFactory('reminique','./backend/reminique.mjs','createReminique',()=>({
     dataDir:resolve(dataDir),gallery,conversations:()=>synavique.directorConversationStore(),films:()=>directorCanvas.ready(),
+    libraryOrigin:(env,id)=>comfy.videoSources.libraryOrigin(env,id),
+    jobAssets:(env,ids)=>canvasAssets.recordedAssets(env,ids),
+    creations:graph=>Promise.allSettled([
+      composerWorks.ready().then(service=>service.reminiqueWorks(graph.composers)),
+      characterStudio.ready().then(service=>service.reminiqueWorks(graph.characters)),
+      editVideo.ready().then(service=>service.reminiqueWorks(graph.edits)),
+      comfy.videos.projects.reminiqueWorks(graph.videos),
+      productionMaterials.reminiqueWorks(graph.director),
+    ]),
   })),{workspace:false});
   const services=[reminique,editVideo,appUpdates,synavique,runtimeControl,mcpAudit,mcpOperations,mcpEventsHttp,executionEnvironments,environmentMigration,activity,settings,youtube,remoteAiConnections,aiConnections,assetMediaAnalysis,mcpAssets,mcpComposers,characterMcp,characterAssets,components,characterPermanentDelete,assetDeletions,assetMoves,assetProvenance,modelHub,studio,updates,curateImagePreview,curate,modelActions,imagePostprocessingHdr,imagePostprocessing,productionMaterials,gallery,civitai,imageEditPromptAssist,imageEditGuidance,comfy,voice,musicAi,videoIdeas,voiceCharacter,directorCanvas,imageRemix,promptAi,prompts,characterPacks,characterCutout,characterFaceSimilarity,characterStudio,composerWorks];
   services.splice(services.indexOf(youtube),0,youtubeActionCards,youtubeUploadCards,youtubeApprovalProbe,youtubeAnalytics);

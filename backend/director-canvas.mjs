@@ -3189,7 +3189,7 @@ export async function createDirectorCanvas({ lipsync = null, dynamicVram = null,
     if (id && action === 'remove' && method === 'POST') return { data: await remove(id) };
     throw fail(405, 'This canvas action does not support that method.');
   }
-  return { handle, reminiqueReferences: () => filmImageReferences(boards.values()),
+  return { handle, reminiqueReferences: pending => filmImageReferences(boards.values(), canvasMedia, pending),
     busy: () => Boolean(active) || queue.length > 0 || asks.busy() || Boolean(coverBusy), activeCount: () => (active ? 1 : 0) + queue.length + asks.count() + (coverBusy ? 1 : 0), activityJobs: () => [],
     async close() { closed = true; clearInterval(idleTimer); queue.length = 0; active?.controller.abort(); await asks.close(); return Promise.allSettled([pump, ...locks.values()].filter(Boolean)); } };
 }

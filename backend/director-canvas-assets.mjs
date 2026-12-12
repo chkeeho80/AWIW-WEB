@@ -31,11 +31,12 @@ export function createCanvasAssets({ directory, outputDirectory, outputFilesOf, 
   const saveBook = () => { const text = JSON.stringify(book); saving = saving.then(async () => { const temp = bookPath + '.' + process.pid + '.tmp'; await writeFile(temp, text); await rename(temp, bookPath); }).catch(() => {}); return saving; };
   const safe = file => { const name = String(file.subfolder || '').replaceAll('\\', '/').split('/').filter(Boolean).concat(file.filename).join('/'), full = resolve(outputDirectory, name), inside = relative(outputDirectory, full);
     return inside && !inside.startsWith('..') && !isAbsolute(inside) ? name : null; };
-  async function filesOf(environmentId, promptIds) {
-    const known = await openBook(), missing = promptIds.filter(id => !known[environmentId + '/' + id]);
+  async function filesOf(environmentId, promptIds, remember = true) {
+    const book = await openBook();
+    const known = remember ? book : { ...book }, missing = promptIds.filter(id => !known[environmentId + '/' + id]);
     if (missing.length) { const found = await outputFilesOf(environmentId, missing); let changed = false;
       missing.forEach((id, at) => { const files = (found?.[at] || []).flatMap(file => { const name = safe(file); return name ? [[file.index, name]] : []; }); if (files.length) { known[environmentId + '/' + id] = files; changed = true; } });
-      if (changed) await saveBook(); }
+      if (remember && changed) await saveBook(); }
     return promptIds.map(id => known[environmentId + '/' + id] || []);
   }
   // (A canvas in the trash still owns what it made: until it is deleted for good, its pictures stay out of the general list
@@ -96,5 +97,19 @@ export function createCanvasAssets({ directory, outputDirectory, outputFilesOf, 
     const found = paths.length ? await assetsAtFiles(paths) : []; let at = 0; const byId = new Map(ids.map((id, index) => [id, lists[index].map(() => found[at++]).filter(Boolean)]));
     return promptIds.map(id => byId.get(id) || []);
   }
-  return { links, works, find, findMany, assetsOf, forget() { memo = null; } };
+  // Browse existing links without expanding the canvas job ledger. Keep the
+  // exact output index even when a job produced just one file.
+  async function recordedAssets(environmentId, ids) {
+    const valid = ids.filter(id => PROMPT.test(id || ''));
+    const outputs = await filesOf(environmentId, valid, false);
+    const paths = outputs.flatMap(files => files.map(([,name]) => resolve(outputDirectory, name)));
+    const found = paths.length ? await assetsAtFiles(paths) : [];
+    let at = 0;
+    const items = new Map(valid.map((id,i) => [id, outputs[i].flatMap(([index]) => {
+      const asset = found[at++];
+      return asset ? [{ index, assetId:asset.assetId }] : [];
+    })]));
+    return ids.map(id => items.get(id) || []);
+  }
+  return { links, works, find, findMany, assetsOf, recordedAssets, forget() { memo = null; } };
 }

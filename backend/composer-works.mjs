@@ -177,6 +177,7 @@ export async function createComposerWorksService({dataDir,referenceMutation=task
       return {assetIds,promptIds};
   }
   return {
+    reminiqueWorks: async collect => { await mutations; collect(collections); },
     referenceUsage,
     referencedAssetIds:async()=>(await referenceUsage()).assetIds,
     saveVoiceTranscriptWork,

@@ -188,7 +188,12 @@ export async function createCharacterStudioService({ dataDir, referenceMutation 
   const defaultsPath = join(dataDir, 'character-reference-defaults.json');
   async function referenceDefaults() { try { return normalizeCharacterReferenceDefaults(JSON.parse(await readFile(defaultsPath, 'utf8'))); } catch { return {}; } }
   async function saveReferenceDefaults(body) { const value = normalizeCharacterReferenceDefaults(body?.defaults ?? body); await writeFile(defaultsPath + '.tmp', JSON.stringify(value, null, 2)); await rename(defaultsPath + '.tmp', defaultsPath); return value; }
-  return { get, save, importCollection, lifecycle: body => lifecycle(body), referenceUsage, referenceDefaults,
+  async function reminiqueWorks(collect) {
+    open(); await mutations;
+    const items = current.state.items;
+    collect(items.filter(item => !characterIsDeleted(item) && !characterIsPurged(item)).map(item => characterVersionView(item, items)));
+  }
+  return { get, save, reminiqueWorks, importCollection, lifecycle: body => lifecycle(body), referenceUsage, referenceDefaults,
     purgeReviewed(body, token) {
       if (!reviewedPurgeToken || token !== reviewedPurgeToken || body?.action !== 'purge') throw fail(403, 'CHARACTER_PURGE_REVIEW_REQUIRED', 'Use the reviewed Character deletion owner.');
       return lifecycle(body, token);

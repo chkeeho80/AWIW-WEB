@@ -119,7 +119,8 @@ export async function createVideoReferenceSources({ directory, resolveGalleryVid
     }
   }
   function run(operation) { if (closed) return Promise.reject(fail(503, 'Reference storage is shutting down.')); const promise = Promise.resolve().then(operation); pending.add(promise); promise.finally(() => pending.delete(promise)).catch(() => {}); return promise; }
-  return { get: (env, id) => run(async () => dto(await record(env, id))), read: (env, id) => run(() => read(env, id)), put: (env, body) => run(() => put(env, body)),
+  return { libraryOrigin: (env, id) => run(async () => (await record(env, id)).sourceInfo?.assetId),
+    get: (env, id) => run(async () => dto(await record(env, id))), read: (env, id) => run(() => read(env, id)), put: (env, body) => run(() => put(env, body)),
     open: (env, id) => run(async () => { const value = await read(env, id); const handle = await fs.open(value.path, 'r'); return { handle, mime: value.mimeType, cacheKey: value.revision }; }),
     clone: (env, id, target) => run(async () => {
       const value = await read(env, id); if (env === target) return dto(value); if (!identity(target)) throw fail(400, 'Choose a target environment.');

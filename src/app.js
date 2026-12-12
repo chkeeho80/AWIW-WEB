@@ -113,7 +113,7 @@ const libraryTable = createLazyWorkspace({...lazyWorkspaceOptions,
 // Library › Videos is one film (library-reel.js); the three-column screen is no longer used for videos.
 const reelDoor={want:'',open:null,close:null};
 const libraryReel = createLazyWorkspace({...lazyWorkspaceOptions,
-  load:()=>import('./library-reel.js'),create:module=>module.createLibraryReel({escapeHtml,toast,door:reelDoor,openEdit:data=>videoEditor.openAsset(data),openMotion:data=>motionComposer.openAsset(data),sendVideo:data=>videoComposer.receiveVideo(data),openSettings:data=>videoComposer.openSettings(data),openWorkflow:data=>comfy.openWorkflow(data),openModel:id=>showModel(id,{fromDetail:true}),openPrompt:promptToImage,onDetailChange:assetNavigation.changed}),styles:['/src/library-reel.css']});
+  load:()=>import('./library-reel.js'),create:module=>module.createLibraryReel({escapeHtml,toast,door:reelDoor,openEdit:data=>videoEditor.openAsset(data),openMotion:data=>motionComposer.openAsset(data),sendVideo:data=>videoComposer.receiveVideo(data),openSettings:data=>videoComposer.openSettings(data),openWorkflow:data=>comfy.openWorkflow(data),openModel:id=>showModel(id,{fromDetail:true}),openPrompt:promptToImage,onDetailChange:assetNavigation.changed}),styles:['/src/library-reel.css','/src/reminique.css']});
 // Library › Models as a dial (library-dial.js).
 const dialDoor={want:'',aux:false,open:null,close:null};
 const libraryDial = createLazyWorkspace({...lazyWorkspaceOptions,
@@ -124,7 +124,7 @@ const libraryCanvas = createLazyWorkspace({...lazyWorkspaceOptions,
 // Library › Music & voice as one wave (library-disc.js); the three-column screen is no longer used for sounds.
 const discDoor={want:'',open:null,close:null};
 const libraryDisc = createLazyWorkspace({...lazyWorkspaceOptions,
-  load:()=>import('./library-disc.js'),create:module=>module.createLibraryDisc({escapeHtml,toast,door:discDoor,openMusic:data=>musicComposer.openAsset(data),openVoice:data=>voiceComposer.openAsset(data),openWorkflow:data=>comfy.openWorkflow(data),onDetailChange:assetNavigation.changed}),styles:['/src/library-reel.css','/src/library-disc.css']});
+  load:()=>import('./library-disc.js'),create:module=>module.createLibraryDisc({escapeHtml,toast,door:discDoor,openMusic:data=>musicComposer.openAsset(data),openVoice:data=>voiceComposer.openAsset(data),openWorkflow:data=>comfy.openWorkflow(data),onDetailChange:assetNavigation.changed}),styles:['/src/library-reel.css','/src/library-disc.css','/src/reminique.css']});
 const characterAssets = createLazyWorkspace({...lazyWorkspaceOptions,
   load:()=>import('./library-lineup.js'),create:module=>module.createLibraryLineup({escapeHtml,toast}),styles:['/src/library-lineup.css']});
 const imageComposer = createLazyWorkspace({...lazyWorkspaceOptions,prepare:()=>prepareWorkspace('composer-works'),

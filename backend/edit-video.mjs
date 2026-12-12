@@ -413,7 +413,8 @@ export async function createVideoEditService({ directory, outputDirectory, resol
   }
   const busy = () => pending.size > 0 || state.jobs.some(active);
   async function close() { if (closing) return closing; closed = true; for (const controller of [...controllers.values(), ...matchingControllers]) controller.abort(); for (const job of jobQueue.splice(0)) { job.status = 'canceled'; job.updatedAt = stamp(); } media.close(); closing = (async () => { await Promise.allSettled([waveforms.close(),...pending, serial, running].filter(Boolean)); await persist(); await store.flush(); })(); return closing; }
-  return { catalog, listWorks, createWork, getWork, updateWork, putSource, putImage, createUpload, uploadChunk, completeUpload, cancelUpload, render, getJob, cancelJob, saveJob,
+  return { reminiqueWorks(collect) { open(); collect(state); },
+    catalog, listWorks, createWork, getWork, updateWork, putSource, putImage, createUpload, uploadChunk, completeUpload, cancelUpload, render, getJob, cancelJob, saveJob,
     trashWork: (workId, body) => changeWork(workId, body, 'trash'), restoreWork: (workId, body) => changeWork(workId, body, 'restore'), purgeWork: (workId, body) => changeWork(workId, body, 'purge'),
     resolveSource, referenceUsage, handle, busy, activeCount: () => pending.size + state.jobs.filter(active).length, activityJobs: () => state.jobs.filter(active).map(publicJob), close };
 }

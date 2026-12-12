@@ -533,5 +533,6 @@ export function createProductionMaterials({ dataDir, gallery, getJobs = () => []
       return result;
     });
   }
-  return { links, list, get, handle, workspaceRecords, validateCreationContext, deletionPlan, referenceUsage, close() { closed = true; } };
+  const reminiqueWorks = collect => read(async db => collect(await projection(db)));
+  return { reminiqueWorks, links, list, get, handle, workspaceRecords, validateCreationContext, deletionPlan, referenceUsage, close() { closed = true; } };
 }

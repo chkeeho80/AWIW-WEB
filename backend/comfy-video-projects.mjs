@@ -1685,6 +1685,7 @@ export async function createComfyVideoProjects({
     activityEvents: () => [...projects.values()].filter(project => !project.externalDirector).flatMap(project => [...(project.runs || []).filter(run => run.id !== project.run?.id), ...(project.run ? [project.run] : [])].map(run => activityEvent('video-project-run', project, run)).concat(project.exports.map(record => activityEvent('video-project-export', project, record)))),
     referencedPromptIds: env => new Set([...projects.values()].flatMap(promptReferences)
       .concat([...deferredProjects.values()].flatMap(item => item.promptReferences)).filter(([environment]) => !env || environment === env).map(([, promptId]) => promptId)),
+    reminiqueWorks: collect => runOperation(() => collect(projects.values(), videoFile)),
     referencedAssetIds: () => new Set([...projects.values()].flatMap(assetReferences).concat([...deferredProjects.values()].flatMap(item => item.assetIds))),
     close() {
       if (closing) return closing; closed = true;

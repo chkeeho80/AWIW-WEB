@@ -69,7 +69,7 @@ export async function createComfyVideoSources({ directory, getEnvironment, reque
       if (!readJobFile || typeof body.promptId !== 'string' || !Number.isSafeInteger(body.fileIndex) || body.fileIndex < 0) throw fail(400, 'Choose a recorded generated image.');
       ({ buffer, name } = await readJobFile(environmentId, body.promptId, body.fileIndex));
     }
-    const saved = await assets.source(environmentId, buffer, { name, ...(internal ? { artifactKey: internal.artifactKey } : {}) });
+    const saved = await assets.source(environmentId, buffer, { name, galleryAssetId:body.assetId, ...(internal ? { artifactKey: internal.artifactKey } : {}) });
     return dto(environmentId, saved);
   }
   async function upload(environmentId, sourceId, { beforeMutation } = {}) {
@@ -113,7 +113,7 @@ export async function createComfyVideoSources({ directory, getEnvironment, reque
     // Uploading into the selected engine remains a separate guarded operation.
     const key = JSON.stringify([environmentId, sourceId, targetEnvironmentId]);
     if (!transfers.has(key)) {
-      const transfer = assets.source(targetEnvironmentId, original.buffer, { name: original.name });
+      const transfer = assets.source(targetEnvironmentId, original.buffer, { name: original.name, galleryAssetId:original.metadata?.galleryAssetId });
       transfers.set(key, transfer);
       transfer.catch(() => { if (transfers.get(key) === transfer) transfers.delete(key); });
       // This is an in-memory optimization, not the source of truth.
@@ -130,6 +130,17 @@ export async function createComfyVideoSources({ directory, getEnvironment, reque
     if (['GET', 'HEAD'].includes(method) && id && file) return run(async () => ({ file: isVideoMediaReference(id) ? await media.open(environmentId, id) : await assets.open(environmentId, id, 'source') }));
     throw fail(405, 'This starting-image action does not support that method.');
   }
-  return { get, read, clone: (id, sourceId, target) => run(() => cloneSource(id, sourceId, target)), source: (id, body, internal) => run(() => source(id, body, internal)), upload: (id, sourceId, options) => run(() => upload(id, sourceId, options)), handle,
+  // Read just the record owned by this environment. Never download or
+  // decode the underlying reference as part of a memory lookup.
+  async function libraryOrigin(environmentId, id) {
+    try {
+      return isVideoMediaReference(id) ? await media.libraryOrigin(environmentId, id)
+        : assets.get(environmentId, id, 'source').metadata?.galleryAssetId;
+    } catch (error) {
+      if (error.statusCode === 404) return undefined;
+      throw error;
+    }
+  }
+  return { get, read, libraryOrigin, clone: (id, sourceId, target) => run(() => cloneSource(id, sourceId, target)), source: (id, body, internal) => run(() => source(id, body, internal)), upload: (id, sourceId, options) => run(() => upload(id, sourceId, options)), handle,
     close() { if (closing) return closing; closed = true; closing = Promise.allSettled([...pending]).then(() => Promise.allSettled([assets.close(), media.close()])); return closing; } };
 }

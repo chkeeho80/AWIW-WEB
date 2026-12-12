@@ -1,17 +1,17 @@
 import { createHash } from 'node:crypto';
-import { join, extname } from 'node:path';
+import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { isAudio, isVideo } from './gallery-media-types.mjs';
+import { creationGraph, mediaKind } from './reminique-creation.mjs';
 
 const hash = value => createHash('sha256').update(value).digest('hex');
 const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
-const imageRoute = /^\/api\/reminique\/images(?:\/([A-Za-z0-9][A-Za-z0-9_-]{0,199}))?$/;
+const imageRoute = /^\/api\/reminique\/(images|assets)(?:\/([A-Za-z0-9][A-Za-z0-9_-]{0,199}))?$/;
 const pageSize = 40;
 const identity = link => JSON.stringify([link.asset, link.kind, link.owner, link.anchor]);
 
 // Rebuildable reverse index. Text, prompts, paths and media stay with their
 // owners. Only the selected image's live sources can supply display text.
-export function createReminique({ dataDir, gallery, conversations, films }) {
+export function createReminique({ dataDir, gallery, conversations, films, creations, libraryOrigin, jobAssets }) {
   const db = new DatabaseSync(join(dataDir, 'reminique.sqlite'));
   db.exec(`
     CREATE TABLE IF NOT EXISTS excluded(asset TEXT PRIMARY KEY);
@@ -33,7 +33,8 @@ export function createReminique({ dataDir, gallery, conversations, films }) {
   function sync(records) {
     const rows = records.filter(row => !excluded.has(row.asset)).map(row =>
       [row.asset, row.kind, row.owner, row.anchor, row.revision || '', row.at]);
-    const next = hash(JSON.stringify(rows));
+    // Async work providers can finish in a different order on every read.
+    const next = hash(JSON.stringify(rows.map(row => JSON.stringify(row)).sort()));
     if (next === fingerprint) return;
     // Swap the whole snapshot atomically, so removed references cannot survive
     // trash, deletion, rewiring, or an interrupted refresh.
@@ -43,11 +44,11 @@ export function createReminique({ dataDir, gallery, conversations, films }) {
     });
     fingerprint = next;
   }
-  function image(id) {
+  function image(id, imagesOnly = true) {
     const asset = gallery.getDeletionAsset(id);
-    const format = extname(asset.name).slice(1);
-    if (isAudio(format) || isVideo(format) || asset.availability !== 'available') throw fail(404, 'Picture unavailable.');
-    return { name: asset.name, revision: hash(asset.signature) };
+    const media = mediaKind(asset.name);
+    if ((imagesOnly && media !== 'image') || asset.availability !== 'available') throw fail(404, 'Asset unavailable.');
+    return { name: asset.name, media, revision: hash(asset.signature) };
   }
   function exclude(id, value) {
     if (typeof value !== 'boolean') throw fail(400, 'Choose whether to exclude this picture.');
@@ -60,19 +61,58 @@ export function createReminique({ dataDir, gallery, conversations, films }) {
     if (value) excluded.add(id); else excluded.delete(id);
     fingerprint = null;
   }
-  function page(id, picture, offset, talks, filmLinks) {
+  function page(id, picture, offset, talks, filmLinks, graph) {
     const cards = new Map(filmLinks.filter(row => row.asset === id).map(row => [identity(row), row]));
     const rows = db.prepare(`SELECT kind, owner, anchor, revision, at FROM links WHERE asset=? ORDER BY at DESC,kind,owner,anchor LIMIT ? OFFSET ?`)
       .all(id, pageSize + 1, offset);
     const items = rows.slice(0, pageSize).map(row => {
       const { revision, ...link } = row;
+      if (row.kind === 'work') {
+        const work = graph?.summaries.get(row.owner);
+        return work && { kind:'work', work, roles:row.anchor.split(','), at:row.at };
+      }
       const card = cards.get(identity({ ...row, asset: id }));
       if (card) return { ...link, title: card.title, label: card.label, connections: card.connections };
       if (link.kind !== 'attachment' && link.kind !== 'preview') return null;
       const excerpt = talks.reminiqueExcerpt(row.owner, row.anchor);
       return excerpt && { ...link, ...excerpt, previousVersion: Boolean(revision && revision !== picture.revision) };
     }).filter(Boolean);
-    return { id, name: picture.name, excluded: false, items, next: rows.length > pageSize ? offset + pageSize : null };
+    return { id, name: picture.name, media: graph?.assets.get(id)?.media || picture.media, excluded: false, items, next: rows.length > pageSize ? offset + pageSize : null };
+  }
+  function browse(graph, query, offset) {
+    const work = query.get('work'), filter = query.get('media') || 'all';
+    const q = (query.get('q') || '').trim().toLowerCase().slice(0,120);
+    const matches = name => !q || name.toLowerCase().includes(q);
+    const slice = (list, extra = {}) => ({ ...extra, items:list.slice(offset,offset + pageSize),
+      next:list.length > offset + pageSize ? offset + pageSize : null });
+    if (work) {
+      const summary = graph.summaries.get(work);
+      if (!summary) throw fail(404, 'The saved work is no longer linked.');
+      const items = db.prepare("SELECT asset,anchor FROM links WHERE kind='work' AND owner=? ORDER BY asset").all(work)
+        .map(row => ({ ...graph.assets.get(row.asset), roles:row.anchor.split(',') }));
+      const rank = x => x.roles.includes('result') ? 0 : x.roles.includes('canonical') ? 1 : 2;
+      items.sort((a,b) => rank(a)-rank(b) || a.name.localeCompare(b.name));
+      return slice(items, { work:summary });
+    }
+    if (filter === 'works') {
+      const items = [...graph.summaries.values()].filter(item => !item.receipt && matches(item.title));
+      items.sort((a,b) => b.at.localeCompare(a.at) || a.key.localeCompare(b.key));
+      return slice(items);
+    }
+    if (!['all','image','video','audio','voice'].includes(filter)) throw fail(400, 'Unknown media type.');
+    const items = [];
+    // Lead with work and input relationships. A lone receipt is still
+    // searchable, but shouldn't bury the work behind pages of render history.
+    const connected = new Set(graph.links.filter(row => row.anchor !== 'result' || graph.summaries.get(row.owner).total > 1).map(row => row.asset));
+    const singles = [];
+    for (const {asset, direct} of db.prepare("SELECT asset, max(kind!='work') direct FROM links GROUP BY asset ORDER BY max(at) DESC,asset").iterate()) {
+      const row = graph.assets.get(asset);
+      if (row && (filter === 'all' || row.media === filter || (filter === 'audio' && row.media === 'voice')) && matches(row.name)) {
+        if (direct || connected.has(asset)) items.push(row);
+        else singles.push(row);
+      }
+    }
+    return slice(items.concat(singles));
   }
   function album(offset) {
     const items = [];
@@ -90,21 +130,36 @@ export function createReminique({ dataDir, gallery, conversations, films }) {
     async handle({ method, path, query, body, signal }) {
       const match = imageRoute.exec(path);
       if (!match) return null;
-      const id = match[1], offset = Number(query.get('offset') || '0');
+      const imagesOnly = match[1] === 'images', id = match[2], offset = Number(query.get('offset') || '0');
       if (!Number.isSafeInteger(offset) || offset < 0) throw fail(400, 'Invalid offset.');
       if (method !== 'GET' && !(method === 'PUT' && id)) throw fail(405, 'Unsupported method.');
       if (id && method === 'PUT') {
-        image(id);
+        image(id, imagesOnly);
         exclude(id, body?.excluded);
         return { data: { excluded: excluded.has(id) } };
       }
-      const [talks, canvas] = await Promise.all([conversations(), films()]);
+      const collector = !imagesOnly && creations ? creationGraph() : null;
+      const [talks, canvas, providers] = await Promise.all([conversations(), films(), collector && creations(collector)]);
       signal?.throwIfAborted();
-      const picture = id && image(id);
-      if (id && excluded.has(id)) return { data: { id, name: picture.name, excluded: true, items: [], next: null } };
-      const filmLinks = canvas.reminiqueReferences();
-      sync([...talks.reminiqueReferences(), ...filmLinks]);
-      return { data: id ? page(id, picture, offset, talks, filmLinks) : album(offset) };
+      const picture = id && image(id, imagesOnly);
+      if (id && excluded.has(id)) return { data: { id, name: picture.name, media:picture.media, excluded:true, items:[], next:null } };
+      const pending = [];
+      const filmLinks = canvas.reminiqueReferences(pending);
+      if (!collector) {
+        sync([...talks.reminiqueReferences(), ...filmLinks]);
+        return { data: id ? page(id, picture, offset, talks, filmLinks) : album(offset) };
+      }
+      gallery.reminiqueReceipts(collector.receipt);
+      const reads = await Promise.allSettled([collector.resolveOrigins(libraryOrigin,signal),collector.resolveJobs(jobAssets,signal,pending,filmLinks)]);
+      const incomplete = reads.some(row => row.status === 'rejected');
+      signal?.throwIfAborted();
+      if (id && excluded.has(id)) return { data:{id,name:picture.name,media:picture.media,excluded:true,items:[],next:null} };
+      const sources = [...talks.reminiqueReferences(), ...filmLinks];
+      const graph = collector.finish({ resolve:gallery.reminiqueAssets, excluded, other:sources });
+      sync([...sources.filter(item => graph.assets.has(item.asset)), ...graph.links]);
+      const data = id ? page(id, picture, offset, talks, filmLinks, graph) : browse(graph, query, offset);
+      if (incomplete || providers?.some(item => item?.status === 'rejected')) data.partial = true;
+      return { data };
     },
   };
 }

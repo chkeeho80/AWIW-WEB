@@ -1,6 +1,6 @@
 // A wire is evidence of a reference in the current plan, not proof that the
 // picture appeared in a finished film. Never match on names or proximity.
-export function filmImageReferences(boards) {
+export function filmImageReferences(boards, resolveMedia, pending) {
   const links = [];
   for (const board of boards) {
     const cards = new Map(board.nodes.map(node => [node.id, node]));
@@ -15,15 +15,18 @@ export function filmImageReferences(boards) {
     for (const node of board.nodes) {
       const portrait = node.kind === 'character';
       // File-backed and generated results override a held Library picture.
-      const ids = portrait ? (node.pictures || []).map(item => item.assetId)
+      const item = !portrait && resolveMedia?.(board, node);
+      const kept = item && !item.assetId && board.kept?.[item.key];
+      const ids = resolveMedia && !portrait ? [item?.assetId || kept] : portrait ? (node.pictures || []).map(item => item.assetId)
         : node.kind === 'image' && !node.fileId && board.results?.[node.id]?.status !== 'done' ? [node.assetId] : [];
-      for (const asset of new Set(ids.filter(Boolean))) {
-        links.push({
-          asset, kind: portrait ? 'portrait' : 'picture', owner: board.id, anchor: node.id,
-          title: board.name, label: node.title, connections: destinations.get(node.id) || [],
-          at: board.updatedAt || board.createdAt || '',
-        });
+      const meta = { owner:board.id, anchor:node.id, title:board.name, label:node.title,
+        connections:destinations.get(node.id) || [], at:board.updatedAt || board.createdAt || '' };
+      if (pending && !kept && item?.promptId && Number.isSafeInteger(item.index)) {
+        pending.push({ env:board.environmentId, prompt:item.promptId, index:item.index,
+          link:{ ...meta, kind:board.results?.[node.id]?.earlier ? 'earlier' : 'made' } });
       }
+      const kind = portrait ? 'portrait' : kept ? 'kept' : item?.kind === 'audio' ? 'sound' : item?.kind === 'video' ? 'video' : 'picture';
+      for (const asset of new Set(ids.filter(Boolean))) links.push({ ...meta, asset, kind });
     }
   }
   return links;
