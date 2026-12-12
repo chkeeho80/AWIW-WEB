@@ -2,7 +2,7 @@ import { receiptKey } from './reminique-creation.mjs';
 
 // Only these switches persist. All observations are derived afresh from the
 // visible journal, so forgetting an output also withdraws its evidence.
-const topics=['direction','duration','sound','medium','tempo','imageShape','hair'];
+const topics=['direction','duration','sound','medium','tempo','imageShape','hair','pickedImage','pickedVideo'];
 const badRequest=()=>Object.assign(new Error('Invalid pattern option.'),{statusCode:400});
 export function patternControls(db) {
   db.exec('CREATE TABLE IF NOT EXISTS memory_hidden_patterns(topic TEXT PRIMARY KEY)');
@@ -65,7 +65,7 @@ export function createPatternReader(timeZone) {
   try {
     calendar=new Intl.DateTimeFormat('sv-SE',{timeZone:timeZone||undefined,year:'numeric',month:'2-digit',day:'2-digit'});
   } catch { throw badRequest(); }
-  const receipts=new Map(), outputs=new Map(), changes=new Map();
+  const receipts=new Map(), outputs=new Map(), changes=new Map(), picks=new Map();
   function receipt(type,id,info) {
     if (!info || typeof info!=='object') return;
     const fingerprint=receiptKey(info);
@@ -77,6 +77,14 @@ export function createPatternReader(timeZone) {
   function add({point,asset,action,at,now,prior},row) {
     const stamp=Date.parse(at);
     if (!Number.isFinite(stamp)) return;
+    if (action==='picked') {
+      if (!['image','video'].includes(asset?.kind) || !['landscape','portrait','square'].includes(now)) return;
+      const date=calendar.format(stamp), topic=asset.kind==='image'?'pickedImage':'pickedVideo';
+      // Reopening a room or choosing the same file again on one day cannot
+      // turn a single alternative into a majority.
+      picks.set(date+'/'+asset.id,{date,id:asset.id,values:{[topic]:now}});
+      return;
+    }
     if (action==='hair') {
       const date=calendar.format(stamp), key=date+'/'+point.id;
       // History is read newest first. Keep the last change per character/day.
@@ -108,6 +116,7 @@ export function createPatternReader(timeZone) {
       note({...event,date:calendar.format(event.stamp)});
     }
     for (const event of changes.values()) note(event);
+    for (const event of picks.values()) note(event);
     const items=[];
     let availableDays=0;
     for (const [topic,bucket] of buckets) {

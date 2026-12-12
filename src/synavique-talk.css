@@ -137,7 +137,8 @@
 .syt[data-view=pick] .syt-shot[data-pos=left]{transform:translateX(-36%) scale(.46);filter:brightness(.42)}
 .syt[data-view=pick] .syt-shot[data-pos=right]{transform:translateX(36%) scale(.46);filter:brightness(.42)}
 .syt[data-view=pick] .syt-shot:is([data-pos=left],[data-pos=right]):hover{filter:brightness(.8)}
-.syt[data-view=pick] .syt-shot[data-pos=centre]{transform:scale(.74);z-index:2;cursor:default}
+.syt[data-view=pick] .syt-shot[data-pos=centre]{transform:scale(.74);z-index:2;cursor:default;pointer-events:none}
+.syt[data-view=pick] .syt-shot[data-pos=centre] .syt-pic{pointer-events:auto}
 .syt-stage[data-making] .syt-pic{filter:brightness(.38) saturate(.6);transition:filter .8s}
 .syt-sweep{position:absolute;inset:0;border-radius:18px;overflow:hidden;opacity:0;transition:opacity .6s;pointer-events:none;z-index:3}
 .syt-stage[data-making] .syt-sweep{opacity:1}

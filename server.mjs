@@ -682,6 +682,9 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
   mcpAudit=await start('mcpAudit',createMcpAuditService,{getTools:getOperationTools,recordEvent:event=>activity.capture(event)});
   const reminique=defer('reminique','reminique','/api/reminique',featureFactory('reminique','./backend/reminique.mjs','createReminique',()=>({
     memoryHistory,dataDir:resolve(dataDir),gallery,conversations:()=>synavique.directorConversationStore(),films:()=>directorCanvas.ready(),
+    videoWorks:(id,collect)=>comfy.videos.projects.reminiqueWorks((projects,videoFile)=>{
+      for (const project of projects) if (project.id===id) return collect([project],videoFile);
+    }),
     libraryOrigin:(env,id)=>comfy.videoSources.libraryOrigin(env,id),
     jobAssets:(env,ids)=>canvasAssets.recordedAssets(env,ids),
     creations:graph=>Promise.allSettled([

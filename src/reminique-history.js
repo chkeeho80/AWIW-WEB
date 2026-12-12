@@ -1,6 +1,7 @@
 import { getLocale } from './i18n.js';
 import { term } from './reminique.js';
 import { tones } from './reminique-layout.js';
+import { valueName } from './reminique-labels.js';
 
 const L=(ko,en)=>getLocale()==='ko'?ko:en;
 const colors={
@@ -11,6 +12,7 @@ const swatches={black:'#0a0c11',darkBrown:'#4e332b',brown:'#a26947',blonde:'#edd
 const color=value=>`<span class="rms-hair" style="--shade:${swatches[value]}">${L(...colors[value])}</span>`;
 const roles=value=>value.split(',').map(term).join(' · ');
 export function description({action,was,now}) {
+  const idea=()=>({action:L('동작','Action'),camera:L('카메라','Camera'),atmosphere:L('분위기','Atmosphere')})[now];
   switch(action) {
     case 'created':return L('작업을 만들었어요','Work created');
     case 'restored':return L('작업을 복구했어요','Work restored');
@@ -25,13 +27,20 @@ export function description({action,was,now}) {
     case 'film':return L('필름 카드에 결과가 생겼어요','Film card rendered');
     case 'attached':return L('대화에 자료를 첨부했어요','Attached to a chat');
     case 'preview':return L('AI가 자료를 보여줬어요','Shown by AI');
+    case 'picked':return L('후보 중 ‘이걸로’를 눌렀어요','Chose this from the alternatives')+(now?' · '+valueName(now):'');
+    case 'refined':return L('이 원본으로 편집본을 저장했어요','Saved an edit of this source');
+    case 'cast':return L('필름에 캐릭터를 넣었어요','Added a character to a film');
+    case 'idea':return L('영상 AI의 제안을 적용했어요','Applied an AI video idea')+(idea()?' · '+idea():'');
+    case 'revision':return L('영상 AI의 수정안을 적용했어요','Applied a revised AI video idea')+(idea()?' · '+idea():'');
+    case 'rewrite':return L('AI가 다듬은 영상 프롬프트를 적용했어요','Applied an AI prompt rewrite');
+    case 'undoIdea':return L('영상 AI 제안 적용을 되돌렸어요','Undid an AI video suggestion');
     default:return L('작업을 수정했어요','Work edited');
   }
 }
 
 export function createHistoryPanel({panel,trigger,signal,esc,button,symbol,category,title,follow,back}) {
   const url='/api/reminique/history';
-  let request,subject,active=false,items=[],next,recording=true;
+  let request,subject,active=false,items=[],next,recording=true,choices=false;
   const label=L('경험 기록','History');
   const $=selector=>panel.querySelector(selector);
   function hide() {
@@ -49,10 +58,15 @@ export function createHistoryPanel({panel,trigger,signal,esc,button,symbol,categ
     const jump=point.kind==='talk'?`#synavique/chat?${esc(new URLSearchParams({room:point.id.slice(2),message:point.message}).toString())}`:'';
     const tag=jump?'a':link?'button':'div';
     const attrs=jump?`href="${jump}"`:link?`type="button" data-event-index="${index}"`:'';
+    const count=item.total>1?(item.action==='cast'?L('필름 '+item.total+'개에서 사용',item.total+' films'):
+      L('편집본 '+item.total+'개 저장',item.total+' edits saved')):'';
+    const preview=['picked','refined','cast'].includes(item.action) && ['image','video'].includes(asset?.kind)
+      ?`<img loading="lazy" alt="" src="/api/gallery/images/${encodeURIComponent(asset.id.slice(2))}/thumbnail">`:'';
     return `<${tag} class="rms-event" ${attrs} style="--light:${tones[point.kind]}">
       <i></i><span><small>${time} · ${origin}${badge}</small>
       <strong>${esc(title(point))}</strong>${item.action==='hair'?description(item):esc(description(item))}
-      ${asset?`<small>${esc(title(asset))}</small>`:''}</span>${jump?symbol('open'):link?symbol('next'):''}
+      ${asset?`<small>${esc(item.character||title(asset))}</small>`:''}
+      ${count?`<small class="rms-repeat">${count}</small>`:''}</span>${preview}${jump?symbol('open'):link?symbol('next'):''}
     </${tag}>`;
   }
   function paint() {
@@ -64,13 +78,18 @@ export function createHistoryPanel({panel,trigger,signal,esc,button,symbol,categ
     });
     const more=next?`<button type="button" data-log="more">${L('이전 기록 보기','Earlier entries')}</button>`:'';
     const scroll=$('.rms-log').scrollTop;
-    $('.rms-log').innerHTML=html?html+more:`<p>${L('아직 표시할 기록이 없어요.','No history to show yet.')}</p>`;
+    const empty=choices?L('시나비크에서 후보를 직접 고르거나 편집본을 저장하면 여기에 남아요.',
+      'Pick an alternative in Synavique or save an edit to see it here.'):L('아직 표시할 기록이 없어요.','No history to show yet.');
+    $('.rms-log').innerHTML=html?html+more:`<p>${empty}</p>`;
     $('.rms-log').scrollTop=scroll;
     const toggle=$('[data-log="toggle"]');
     toggle.disabled=false;
     toggle.setAttribute('aria-checked',String(recording));
     toggle.textContent=recording?L('기록 중','Recording'):L('기록 정지됨','Paused');
-    $('.rms-log-help').textContent=recording
+    $('.rms-log-help').textContent=recording && choices
+      ?L('직접 고른 후보, 편집본 저장, 필름의 캐릭터 사용, 영상 AI 제안 적용과 되돌리기를 보여줘요.',
+        'Shows explicit picks, saved edits, film casting, and AI video suggestions applied or undone.')
+      :recording
       ?L('이름은 현재 기준이에요. 기존 기록은 저장 시각이나 대화에서 가져왔어요.','Current names are shown. Earlier entries come from exports and chats.')
       :L('새 경험을 기록하지 않아요. 기존 기록은 유지돼요.','New events are paused. Existing entries are kept.');
   }
@@ -79,6 +98,7 @@ export function createHistoryPanel({panel,trigger,signal,esc,button,symbol,categ
     request=new AbortController();
     const req=request.signal;
     const params=new URLSearchParams();
+    if (choices) params.set('view','choices');
     if (subject) params.set('point',subject.id);
     if (more && next) params.set('before',next);
     const notice=$('.rms-log-state');
@@ -104,7 +124,7 @@ export function createHistoryPanel({panel,trigger,signal,esc,button,symbol,categ
     }
   }
   function open(point) {
-    subject=point;
+    subject=point;choices=false;
     active=true;
     items=[];next=null;
     panel.hidden=false;
@@ -114,6 +134,8 @@ export function createHistoryPanel({panel,trigger,signal,esc,button,symbol,categ
     panel.innerHTML=`<div class="rms-head">${subject?button('historyBack',L('돌아가기','Back'),'back'):''}
       <h2>${symbol('history')}${label}</h2>${button('historyBack',L('닫기','Close'),'close')}</div>
       ${subject?`<div class="rms-log-name">${esc(title(subject))}</div>`:''}
+      <div class="rms-log-filter"><button type="button" data-log="all" aria-pressed="true">${L('전체 기록','All history')}</button>
+        <button type="button" data-log="choices" aria-pressed="false">${L('선택과 재사용','Choices and reuse')}</button></div>
       <div class="rms-log-state" role="status"></div>
       <div class="rms-log"></div>
       <div class="rms-record"><span>${L('전체 자동 기록','Auto-record all')}</span>
@@ -126,6 +148,12 @@ export function createHistoryPanel({panel,trigger,signal,esc,button,symbol,categ
     const el=event.target.closest('button');
     if (!el) return;
     if (el.dataset.do==='historyBack') back();
+    if (['choices','all'].includes(el.dataset.log) && el.getAttribute('aria-pressed')!=='true') {
+      choices=el.dataset.log==='choices';
+      for (const tab of panel.querySelectorAll('.rms-log-filter button')) tab.setAttribute('aria-pressed',String(tab===el));
+      items=[];next=null;$('.rms-log').replaceChildren();$('.rms-log-help').textContent='';
+      void load();
+    }
     if (el.dataset.log==='toggle') void load(false,true);
     if (el.dataset.log==='retry') void load();
     if (el.dataset.log==='more') void load(true);

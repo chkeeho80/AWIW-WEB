@@ -124,6 +124,12 @@ body[data-workspace=reminique] #main .workspace-primary{padding:0}
 .rms-history .rms-head svg,.rms .rms-piece [data-do=pointHistory] svg{width:17px;height:17px}
 .rms .rms-piece [data-do=pointHistory]{display:flex;color:#c8d2ea;font-size:13px}
 .rms-log{min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#c1cee82b transparent;flex:1}
+.rms-log-filter{display:flex;margin:6px 4px 3px;gap:20px;border-bottom:1px solid var(--rim)}
+.rms .rms-log-filter button{padding:7px 0 9px;font-size:13px;color:var(--muted);border-bottom:2px solid transparent}
+.rms .rms-log-filter button[aria-pressed=true]{color:var(--ice);border-bottom-color:var(--ice)}
+.rms .rms-log-filter button:focus-visible{outline:2px solid var(--ice);outline-offset:2px}
+.rms .rms-event .rms-repeat{color:var(--ice);margin-top:2px}
+.rms .rms-event img{align-self:center;width:52px;height:58px;object-fit:contain;border-radius:7px;background:#080c18}
 .rms-log-name{margin:4px 6px 8px;font-size:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .rms-log-state:not(:empty){color:var(--ice);margin:8px 6px;font-size:13px}
 .rms-log h3{font-size:13px;letter-spacing:.01em;color:var(--muted);font-weight:500;margin:14px 6px 6px}

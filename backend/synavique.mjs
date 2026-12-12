@@ -1,6 +1,7 @@
 import { SYNAVIQUE_PROVIDERS, synaviqueProviderName } from '../src/synavique-provider-ids.js';
 import { createSynaviqueLogin } from './synavique-login.mjs';
 import { prepareCreativeContext, validChoice } from './reminique-context.mjs';
+import { recordPick } from './reminique-choices.mjs';
 import { EventEmitter } from 'node:events';
 import { randomUUID, createHash } from 'node:crypto';
 import { realpathSync } from 'node:fs';
@@ -695,6 +696,12 @@ export async function createSynaviqueService({ dataDir, memoryHistory, readCreat
         if (operation === 'file') return { file: await materialOwner('file', roomId, id) };
         const preview = await materialOwner('preview', roomId, id);
         return { buffer: preview.bytes, mime: preview.mime, cacheKey: '' };
+      }
+      const pickRoute=path.match(/^\/api\/synavique\/rooms\/([A-Za-z0-9_-]+)\/messages\/([A-Za-z0-9_-]+)\/media\/(preview_[a-f0-9]{24})\/choose$/);
+      if (pickRoute && method==='POST') {
+        const [,roomId,messageId,previewId]=pickRoute;
+        await recordPick({roomId,messageId,previewId,store,gallery,mediaOwner,memoryHistory,signal});
+        return {status:200,data:{ok:true}};
       }
       const mediaRoute = path.match(/^\/api\/synavique\/rooms\/([A-Za-z0-9_-]+)\/messages\/([A-Za-z0-9_-]+)\/media\/(preview_[a-f0-9]{24})\/(preview|file)$/);
       if (mediaRoute && ['GET', 'HEAD'].includes(method)) {

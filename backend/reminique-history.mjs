@@ -4,6 +4,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { creationGraph, keyOf, receiptKey } from './reminique-creation.mjs';
 import { createFlashback } from './reminique-flashback.mjs';
 import { filmImageReferences } from './reminique-references.mjs';
+import { choiceList, savedChoices } from './reminique-choices.mjs';
 
 const valid = id => typeof id==='string' && /^[\w-]{1,200}$/.test(id);
 const hair = new Set(['black','darkBrown','brown','blonde','red','gray','silver']);
@@ -66,6 +67,7 @@ function changes(kind, previous, current, started) {
     if (next.deleted) continue;
     const old=previous.get(key);
     const start=events.length;
+    events.push(...savedChoices(kind,old,next));
     const add=(action,asset='',was='',now='')=>events.push({owner:'w:'+key,action,asset,was,now});
     if (!old || old.deleted) add(old?'restored':'created');
     else {
@@ -117,6 +119,9 @@ export function createMemoryHistory({dataDir}) {
         CREATE INDEX IF NOT EXISTS memory_by_owner ON memory_events(owner,seq);
         CREATE INDEX IF NOT EXISTS memory_by_asset ON memory_events(asset,seq);
         CREATE UNIQUE INDEX IF NOT EXISTS memory_film_source ON memory_events(anchor) WHERE action='film';
+        CREATE UNIQUE INDEX IF NOT EXISTS memory_picks ON memory_events(owner,anchor) WHERE action='picked';
+        CREATE UNIQUE INDEX IF NOT EXISTS memory_cast ON memory_events(owner,anchor) WHERE action='cast';
+        CREATE UNIQUE INDEX IF NOT EXISTS memory_edits ON memory_events(asset,anchor) WHERE action='refined';
         CREATE UNIQUE INDEX IF NOT EXISTS memory_source ON memory_events(owner,action,asset,anchor)
           WHERE action IN ('saved','indexed','attached','preview');
         CREATE TABLE IF NOT EXISTS memory_omitted(asset TEXT PRIMARY KEY);
@@ -142,9 +147,9 @@ export function createMemoryHistory({dataDir}) {
       db.exec('BEGIN IMMEDIATE');
       began=true;
       const insert=db.prepare(`INSERT OR IGNORE INTO memory_events(at,owner,action,asset,was,now,anchor)
-        SELECT ?,?,?,?,?,?,? WHERE NOT EXISTS (SELECT 1 FROM excluded WHERE asset=?)`);
+        SELECT ?,?,?,?,?,?,? WHERE NOT EXISTS (SELECT 1 FROM excluded WHERE asset IN (?,?))`);
       for (const {owner,action,asset='',was='',now='',anchor=''} of entries) {
-        insert.run(at,owner,action,asset,was,now,anchor,asset);
+        insert.run(at,owner,action,asset,was,now,anchor,asset,action==='refined'?anchor:'');
       }
       db.exec('COMMIT');
     } catch {
@@ -156,6 +161,9 @@ export function createMemoryHistory({dataDir}) {
   }
   function commit(kind,before,after,resolve) {
     record(since=>changes(kind,project(kind,before,resolve),project(kind,after,resolve),since));
+  }
+  function choice(event) {
+    record(()=>[event]);
   }
   function message(item) {
     if (item.status!=='complete') return;
@@ -176,11 +184,11 @@ export function createMemoryHistory({dataDir}) {
   }
   // Called in the very same transaction as the exclusion in the live index.
   function exclude(connection,asset) {
-    connection.prepare('DELETE FROM memory_events WHERE asset=? OR owner=?').run(asset,'a:'+asset);
+    connection.prepare("DELETE FROM memory_events WHERE asset=? OR owner=? OR (action='refined' AND anchor=?)").run(asset,'a:'+asset,asset);
     connection.prepare('INSERT OR IGNORE INTO memory_omitted VALUES(?)').run(asset);
   }
 
-  function read({graph,sources,talks,excluded,resolve,query,flashback=false,patterns,hidden}) {
+  function read({graph,sources,talks,excluded,resolve,query,flashback=false,patterns,hidden,signatures}) {
     const omitted=new Set(open().prepare('SELECT asset FROM memory_omitted').all().map(row=>row.asset));
     const replay=patterns || (flashback?createFlashback(graph,omitted):null);
     const settings=status(), scope=query.get('point')||'';
@@ -188,6 +196,8 @@ export function createMemoryHistory({dataDir}) {
     const cursor=query.get('before')||'';
     if (replay && (cursor||scope)) throw failure('This view uses the complete visible history.');
     if (cursor && !/^[ep]\d{1,15}$/.test(cursor)) throw failure('Invalid history cursor.');
+    const choices=!replay && query.get('view')==='choices'?choiceList(cursor?Number(cursor.slice(1)):Infinity):null;
+    if (choices && cursor.startsWith('p')) throw failure('Invalid choice cursor.');
     const items=[], rooms=new Map();
     const conversations=new Map(), films=new Map();
     for (const s of sources) {
@@ -198,13 +208,15 @@ export function createMemoryHistory({dataDir}) {
     }
     const assetScope=scope.startsWith('a:')?scope.slice(2):null;
     const matches=row=>!scope || scope===row.owner || (assetScope && assetScope===row.asset);
-    function present(row,assets,prior=false) {
+    function present(row,assets,prior=false,versions) {
       if (row.action==='film' && !prior) {
         const source=films.get(row.anchor);
         if (!source || source.owner!==row.owner || !matches(source)) return;
         row={...row,asset:source.asset};
       }
       if (row.asset && (excluded.has(row.asset)||!assets.has(row.asset))) return;
+      if (row.action==='refined' && (excluded.has(row.anchor)||!assets.has(row.anchor))) return;
+      if (row.action==='picked' && versions?.get(row.asset)!==row.was) return;
       const key=row.owner.slice(2);
       let point;
       if (row.owner.startsWith('w:')) {
@@ -221,33 +233,44 @@ export function createMemoryHistory({dataDir}) {
         if (!output) return;
         point={id:row.owner,name:output.name,kind:output.media};
       }
-      const item={at:row.at,point,action:row.action,was:row.was||'',now:row.now||'',prior};
+      const item={at:row.at,point,action:row.action,was:row.action==='picked'?'':row.was||'',now:row.now||'',prior};
+      if (row.action==='cast') {
+        const character=graph.summaries.get(row.anchor);
+        if (character?.kind!=='character') return;
+        if (!replay) item.character=character.title;
+      }
       if (row.asset && row.owner!=='a:'+row.asset) {
         const a=assets.get(row.asset);
         item.asset={id:'a:'+row.asset,name:a.name,kind:a.media};
       }
-      if (replay) replay.add(item,row);
+      if (choices) choices.add(item,row);
+      else if (replay) replay.add(item,row);
       else items.push(item);
     }
     // Keyset paging keeps consecutive pages stable during new saves. Resolve
     // unlinked assets against the live Library, never a historical name cache.
     if (!cursor.startsWith('p')) {
-      let before=cursor?Number(cursor.slice(1)):Number.MAX_SAFE_INTEGER;
-      const where=assetScope?" AND (asset=? OR action='film')":scope?' AND owner=?':'';
+      let before=cursor && !choices?Number(cursor.slice(1)):Number.MAX_SAFE_INTEGER;
+      let where=assetScope?" AND (asset=? OR action='film')":scope?' AND owner=?':'';
+      if (choices) where+=" AND action IN ('picked','refined','cast','idea','revision','rewrite','undoIdea')";
       const args=scope?[assetScope||scope]:[];
       const select=db.prepare('SELECT * FROM memory_events WHERE seq<?'+where+' ORDER BY seq DESC LIMIT 128');
       while (true) {
         const rows=select.all(before,...args);
-        const extra=resolve([...new Set(rows.map(r=>r.asset).filter(id=>id && !excluded.has(id) && !graph.assets.has(id)))]);
+        const ids=rows.flatMap(r=>r.action==='refined'?[r.asset,r.anchor]:[r.asset]);
+        const extra=resolve([...new Set(ids.filter(id=>id && !excluded.has(id) && !graph.assets.has(id)))]);
+        const picked=rows.filter(r=>r.action==='picked' && !excluded.has(r.asset)).map(r=>r.asset);
+        const versions=picked.length?signatures?.([...new Set(picked)]):null;
         const assets=extra.size?new Map([...graph.assets,...extra]):graph.assets;
         for (const row of rows) {
-          present(row,assets);
+          present(row,assets,false,versions);
           if (items.length>40) return {...settings,items:items.slice(0,40),next:'e'+(row.seq+1)};
           before=row.seq;
         }
         if (rows.length<128) break;
       }
     }
+    if (choices) return choices.finish(settings);
     // Older evidence stays with its original owner. No inferred dates from
     // file mtimes, and no replay of actions from a paused recording interval.
     const prior=[];
@@ -270,6 +293,6 @@ export function createMemoryHistory({dataDir}) {
     }
     return replay?replay.finish(settings,hidden):{...settings,items,next:null};
   }
-  return { commit, message, saved, status, read, setRecording, exclude,
+  return { commit, message, saved, choice, status, read, setRecording, exclude,
     close(){ closed=true; db?.close(); } };
 }

@@ -79,7 +79,7 @@ export function createSynaviqueWorkspace({ toast = () => {}, icon = () => '', es
       const items = (message.mediaPreviews || []).map(item => { const view = synaviquePreviewItem(item, { roomId, messageId: message.id }); return view && !view.unavailable ? { ...view, assetId: item.source === 'asset' ? item.assetId : '', src: view.mediaType === 'image' ? view.previewUrl : view.fileUrl, thumb: view.mediaType === 'image' ? view.previewUrl : '' } : null; }).filter(Boolean);
       if (!items.length) continue;
       const alike = items.every(item => item.mediaType === items[0].mediaType);
-      const chosen = items.find(item => item.id === picks[message.id]) || (items.length === 1 || !alike ? items[0] : null);
+      const chosen = items.find(item => item.id === picks[message.id]) || (items.length === 1 || !alike || message.status!=='complete' ? items[0] : null);
       list.push({ key: message.id, messageId: message.id, items, chosen, words: short(words, 40) || tr('Made', '만든 것') });
     }
     return list;
@@ -168,7 +168,10 @@ export function createSynaviqueWorkspace({ toast = () => {}, icon = () => '', es
     const busy = busyAi(), current = choosing ? null : list[at]?.chosen || list.findLast?.(v => v.chosen)?.chosen || null;
     if (!choosing && at < 0 && current) at = list.findLastIndex(v => v.chosen);
     let frame = '';
-    if (choosing) { const order = choosing.order || (choosing.order = choosing.items.map((_, i) => i)); pickOrder.set(choosing.key, order);
+    if (choosing) {
+      const previous=pickOrder.get(choosing.key);
+      const order=previous?.length===choosing.items.length?previous:choosing.items.map((_,i)=>i);
+      pickOrder.set(choosing.key, order);
       frame = choosing.items.map((item, i) => { const k = (pickOrder.get(choosing.key) || order).indexOf(i), pos = k === 0 ? 'centre' : k === 1 ? 'right' : k === choosing.items.length - 1 ? 'left' : 'out';
         return `<button type="button" class="syt-shot" data-act="turn" data-i="${i}" data-pos="${pos}">${media(item, 'syt-pic')}</button>`; }).join(''); }
     else if (current) frame = `<div class="syt-shot" data-pos="centre"${current.mediaType === 'image' ? ' data-act="big"' : ''}>${media(current, 'syt-pic syt-main')}</div>`;
@@ -394,7 +397,15 @@ export function createSynaviqueWorkspace({ toast = () => {}, icon = () => '', es
     else if (act === 'unstage') { const [gone] = staged.splice(Number(node.dataset.i), 1); if (gone?.assetId && seed?.assetId === gone.assetId && !roomId) seed = null; paint(); }
     else if (act === 'goto') { at = Number(node.dataset.index); big = false; paint(); const lit = refs.talk.querySelector('.syt-lit'); if (lit) refs.talk.scrollTo({ top: lit.offsetTop - (refs.talk.clientHeight - lit.offsetHeight) / 2, behavior: 'smooth' }); }
     else if (act === 'turn') { const order = pickOrder.get(choosing?.key), i = Number(node.dataset.i), k = order?.indexOf(i); if (k > 0) { pickOrder.set(choosing.key, [...order.slice(k), ...order.slice(0, k)]); paint(); } }
-    else if (act === 'choose' && choosing) { picks[choosing.messageId] = choosing.items[pickOrder.get(choosing.key)[0]].id; save(); at = -1; paint(); refs.input.focus(); }
+    else if (act === 'choose' && choosing) {
+      const {messageId,items,key}=choosing, selected=items[pickOrder.get(key)[0]];
+      // Sending another message can advance past a carousel too. Only the
+      // explicit "This one" action is evidence of a choice.
+      if (selected.assetId) void request(`/rooms/${roomId}/messages/${messageId}/media/${selected.id}/choose`,
+        {method:'POST',body:{}}).catch(()=>{});
+      picks[messageId]=selected.id;
+      save(); at = -1; paint(); refs.input.focus();
+    }
     else if (act === 'none') { refs.input.placeholder = tr('Say what is wrong with them', '어떤 점이 아닌지 말해 주세요'); refs.input.focus(); }
     else if (act === 'big') { big = !big; paint(); }
     else if (act === 'to-video') { const current = versions()[at]?.chosen; if (current?.assetId && !staged.some(item => item.assetId === current.assetId)) stage({ assetId: current.assetId, name: current.title, thumb: current.thumb }); if (!refs.input.value.trim()) refs.input.value = tr('Make this picture into a video.', '이 그림을 영상으로 만들어 줘.'); grow(); refs.input.focus(); }

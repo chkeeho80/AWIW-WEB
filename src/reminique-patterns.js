@@ -54,6 +54,8 @@ export function createPatternsPanel({panel,trigger,signal,esc,button,symbol,titl
     return `<div class="rmp-focus">
       <div class="rmp-topic">${topicName(topic)}<button type="button" data-mute="${topic}">${L('이 항목 숨기기','Hide topic')}</button></div>
       <h3>${esc(summary(item))}</h3>
+      ${topic==='pickedImage'||topic==='pickedVideo'?`<p>${L('시나비크에서 ‘이걸로’를 누른 결과만 집계해요. 같은 날 같은 파일은 한 번만 세요.',
+        'Only explicit picks in Synavique count, once per file per day.')}</p>`:''}
       ${line(earlier,false)}${line(recent,true)}
       <div class="rmp-evidence" aria-live="polite"><div><time datetime="${date}">${when(date)}</time>
         ${shown?`<button type="button" data-examples aria-expanded="false">${note} ${symbol('next')}</button>`:`<small>${note}</small>`}</div>

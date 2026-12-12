@@ -4,7 +4,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { memorySpace } from './reminique-space.mjs';
 import { createPatternReader, patternControls } from './reminique-patterns.mjs';
 import { creativeBrief, referenceControls } from './reminique-context.mjs';
-import { creationGraph, mediaKind } from './reminique-creation.mjs';
+import { creationGraph, mediaKind, keyOf, receiptKey } from './reminique-creation.mjs';
 
 const hash = value => createHash('sha256').update(value).digest('hex');
 const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
@@ -14,7 +14,7 @@ const identity = link => JSON.stringify([link.asset, link.kind, link.owner, link
 
 // Rebuildable reverse index. Text, prompts, paths and media stay with their
 // owners. Only the selected image's live sources can supply display text.
-export function createReminique({ dataDir, gallery, conversations, films, creations, libraryOrigin, jobAssets, memoryHistory }) {
+export function createReminique({ dataDir, gallery, conversations, films, creations, libraryOrigin, jobAssets, memoryHistory, videoWorks }) {
   const db = new DatabaseSync(join(dataDir, 'reminique.sqlite'));
   db.exec(`
     CREATE TABLE IF NOT EXISTS excluded(asset TEXT PRIMARY KEY);
@@ -135,6 +135,22 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
   return {
     close: () => db.close(),
     async handle({ method, path, query, body, signal }) {
+      if (path==='/api/reminique/video-choice' && memoryHistory && videoWorks) {
+        if (method!=='POST') throw fail(405,'Unsupported method.');
+        const {projectId,action,approach}=body||{};
+        if (typeof projectId!=='string' || !/^[\w-]{1,200}$/.test(projectId) ||
+            !['idea','revision','rewrite','undoIdea'].includes(action) || Object.keys(body).length!==3 ||
+            !['','action','camera','atmosphere'].includes(approach))
+          throw fail(400,'Choose a known video action.');
+        if (memoryHistory.status().recording) {
+          const works=creationGraph();
+          await videoWorks(projectId,works.videos);
+          const key=keyOf('video',projectId);
+          if (!works.catalog.has(key)) throw fail(404,'Video work unavailable.');
+          memoryHistory.choice({owner:'w:'+key,action,now:approach});
+        }
+        return {data:{ok:true}};
+      }
       if (path==='/api/reminique/reference' && memoryHistory) {
         if (method!=='GET' && method!=='PUT') throw fail(405, 'Unsupported method.');
         const {recording}=memoryHistory.status();
@@ -182,7 +198,8 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
         includeSingleFilms:space || history || (!id && Boolean(query.get('work'))) });
       sync([...sources.filter(item => graph.assets.has(item.asset)), ...graph.links]);
       const data = history ? memoryHistory.read({graph,sources,talks,excluded,resolve:gallery.reminiqueAssets,query,flashback,
-        patterns,hidden:patterns && controls.hidden()})
+        patterns,hidden:patterns && controls.hidden(),signatures:ids=>new Map(gallery.productionCatalog({assetIds:ids}).items
+          .filter(a=>a.availability==='available' && a.signature).map(a=>[a.id,receiptKey(a.signature)]))})
         : space ? memorySpace(graph, sources, talks)
         : id ? page(id, picture, offset, talks, filmLinks, graph) : browse(graph, query, offset);
       if (incomplete || providers?.some(item => item?.status === 'rejected')) data.partial = true;

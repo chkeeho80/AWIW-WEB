@@ -243,6 +243,13 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
     onBusyChange: () => paintToolbar(),
   });
   const aiSetup=createComposerAiSetup({fetcher,toast,onClose:()=>videoAI.refresh()});
+  // A draft has only a temporary ID until its first successful save. Keep
+  // just the action codes in memory, never the proposed or previous prompt.
+  let choiceWrite=Promise.resolve();
+  function recordIdea(projectId,decision){
+    choiceWrite=choiceWrite.then(()=>fetcher('/api/reminique/video-choice',{method:'POST',headers:{'X-AWIW-Request':'1','Content-Type':'application/json'},
+      body:JSON.stringify({projectId,action:decision.action,approach:decision.approach})})).catch(()=>{});
+  }
   const videoAI = createVideoAIAssistant({fetcher,storage,escapeHtml:esc,pollMs,
     getContext:()=>({environmentId:state.environmentId,executionEnvironmentId:state.generationEnvironmentId,executionBinding:composerExecutionBinding(state.executionBinding),executionRuntimeState:environment()?.runtimeState,projectId:state.project?.id||'',sceneId:state.sceneId,recipeId:state.draft.recipeId,
       mode:state.draft.mode,sourceId:state.draft.mode==='image'?state.draft.sourceId:'',sourceName:state.source?.name||'',sourceReady:Boolean(state.source&&state.source.id===state.draft.sourceId),
@@ -251,9 +258,14 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
       prompt:state.draft.prompt,durationSeconds:state.draft.frames/state.draft.fps,includeAudio:Boolean(state.draft.generateAudio),
       language:getLocale()==='ko'?'Korean':'English',continuation:Boolean(scene()?.continuation),
       disabled:state.draft.recipeId==='minimax-h3-ref2va'||readOnlyProject()||noticeBlocked()||!state.project||state.loading||Boolean(pendingImage)||busyProject()||state.conflict||state.submitting||state.uploading}),
-    applyPrompt:text=>{
+    applyPrompt:(text,_key,decision)=>{
       if(readOnlyProject()||noticeBlocked()||!state.project||state.loading||pendingImage||busyProject()||state.conflict||state.submitting||state.uploading||videoAI.busy())return false;
       state.draft.prompt=text;const field=host?.querySelector('[data-cv-field=prompt]');if(field)field.value=text;
+      if(decision){
+        const pending=transientRecord();
+        if(pending) (pending.decisions??=[]).push(decision);
+        else recordIdea(state.project.id,decision);
+      }
       persist({userEdit:true});paintClipTools();paintToolbar();return true;
     },onBusyChange:()=>paintToolbar(),openSetup:()=>aiSetup.open(),openModels:()=>navigate('comfy',modelHubTarget({environmentId:state.environmentId,bundleId:'ltx23',componentIds:['textEncoder'],returnTo:'composer/video'}))});
   const takeIsLinked = (sceneId,promptId) => state.project?.scenes.some(item=>(!sceneId||item.continuation?.sceneId===sceneId)&&item.continuation?.candidateId===promptId)||state.project?.timeline?.some(item=>item.source.kind==='job'&&item.source.promptId===promptId);
@@ -532,6 +544,7 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
         };
         const preserveApproval=state.project===local&&noticeKey()===approvalKey;
         merge();transientProjects.delete(id);
+        for(const decision of record.decisions||[])recordIdea(remote.id,decision);
         if(!host||state.project!==local){
           if(payloadFingerprint(latest)!==payloadFingerprint(projectPayload(remote))){
             const saved=await api(route('/video/projects/'+encodeURIComponent(remote.id)+'/save',owner),{revision:remote.revision,...latest,saveKind},null,{detached:true});

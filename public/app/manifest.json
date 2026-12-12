@@ -629,7 +629,7 @@
     },
     {
       "path": "src/composer-video.js",
-      "sha256": "c7547e6ff868f10281077e4f207220d44cf84da1ecaeb9e8654a46e6add4c70d"
+      "sha256": "c009642a42378783e75c51c7f827df16f7b3d4701ea8656d7227c5f1518ec15a"
     },
     {
       "path": "src/composer-voice-settings-deck.js",
@@ -1345,11 +1345,11 @@
     },
     {
       "path": "src/reminique-history.js",
-      "sha256": "cb637ed9e18e1bfa6da4799ec53cae1f24f3c650046c871511746521c70f3cf1"
+      "sha256": "83911fd14e09395c0b04279d5adf7396735126aa857c48a7f8f6735ec851c18c"
     },
     {
       "path": "src/reminique-labels.js",
-      "sha256": "e478d212ae9520727d44172302819256d0bcc3f2a96f7b80a5ac50c291b1e0ed"
+      "sha256": "0a7524e710f72af479380ddb2cb632e50a5d3400c03b2a2c32188a98dddfbab4"
     },
     {
       "path": "src/reminique-layout.js",
@@ -1357,7 +1357,7 @@
     },
     {
       "path": "src/reminique-patterns.js",
-      "sha256": "9e26ec72bb5af392156483f1528b98945d63d182651b45ebb8baa00222c9cb0a"
+      "sha256": "201f6152169f401dab06e14eb57ac466ce56c162b2f3c559b6e41409a9602f2c"
     },
     {
       "path": "src/reminique-playback.js",
@@ -1565,7 +1565,7 @@
     },
     {
       "path": "src/synavique-talk.js",
-      "sha256": "c7bf16a19c1a12cd3b0abbe37138dd2e2f302cde04ff35d050d1817c8b831c54"
+      "sha256": "cbd7cef49f36f8eebee024311a0c307c62ade199b7a7c3405d7e4339cca00151"
     },
     {
       "path": "src/system-tools-v2.css",
@@ -1617,7 +1617,7 @@
     },
     {
       "path": "src/video-ideas.js",
-      "sha256": "0a77a970006207722f1d92acfd3ceec8a3055c41e81a9e2d4d48c7ffe4b1fed3"
+      "sha256": "a3f5123e5746183b30a3f78fd95ad2b1fa65a394ed07e4ce0e8800be470a3efa"
     },
     {
       "path": "src/video-upscale-size.js",
@@ -1676,7 +1676,7 @@
     {
       "path": "public/app/app.js",
       "size": 353673,
-      "sha256": "44b9b3aaee746d3c093bb52b32ec70bc945f59fa17f195def3c0a4a18c2469cc"
+      "sha256": "b5abc94ad3cf1bab50aa64e5ca679afbffa0dd2ccfca43845c83f20bd6285392"
     },
     {
       "path": "public/app/chunks/ai-connection-settings-QDYHE6CR.js",
@@ -1799,11 +1799,6 @@
       "sha256": "77652eb2cd05522e852d8a40fed0c0f4bc22faffae32a5a171b5cbdc62f0a71a"
     },
     {
-      "path": "public/app/chunks/chunk-JEFXJT6W.js",
-      "size": 1148,
-      "sha256": "16e5b778fbae8a8f6ef8078b411168fe20528714608f1a813e35c84466e0bee5"
-    },
-    {
       "path": "public/app/chunks/chunk-JGAW2P3P.js",
       "size": 2924,
       "sha256": "0add0e117ba5d77d396a886d708be15b6e2404e540ca30c39655657c4be15d56"
@@ -1899,6 +1894,11 @@
       "sha256": "ae95ed777927cefe9859ba279ad160091808c8dc4927b5ec8c1baea297bfd15b"
     },
     {
+      "path": "public/app/chunks/chunk-UKRO3A7Z.js",
+      "size": 1295,
+      "sha256": "cbf1bb6e3ad2265d72113514ccd8df6a5c594696608423ac0bb32674077834cd"
+    },
+    {
       "path": "public/app/chunks/chunk-UNTCK7OL.js",
       "size": 7045,
       "sha256": "9ecfb8ab69f6d01cfc3a58d4085cb6640fc88491809cfa8f97e1294555bbc3ab"
@@ -1959,9 +1959,9 @@
       "sha256": "15f3d2124c9037b7616508f5a31f7af6fff37e23c7fe980cc82db44168d76fa7"
     },
     {
-      "path": "public/app/chunks/composer-video-NS5X7TSW.js",
-      "size": 435867,
-      "sha256": "aff8ed953f8e6800cab532c35783c0e70c7de5868f138d417b42f40cb1adbeeb"
+      "path": "public/app/chunks/composer-video-SQQO4KMG.js",
+      "size": 436359,
+      "sha256": "32b4aa445112f051fc245903cff70fd0c3f41b4ca527ac9f8cbd9fc0df2b97e4"
     },
     {
       "path": "public/app/chunks/composer-voice-FO3XRWEL.js",
@@ -2044,9 +2044,9 @@
       "sha256": "543947477395848c68a18f5aa2ed0d446e0011381ded6c3c0370a00cc037e0c7"
     },
     {
-      "path": "public/app/chunks/reminique-space-5PWRKJ47.js",
-      "size": 45084,
-      "sha256": "d157a9c14d89c2db893f104c288c2096e626030bf6962c6e7fbb2424c7305602"
+      "path": "public/app/chunks/reminique-space-DFWLF5S7.js",
+      "size": 47640,
+      "sha256": "62c151fff20f49d350863c07de6d1a5fa253a2fad5674e2efe561d87f16c81c4"
     },
     {
       "path": "public/app/chunks/settings-globe-HZNZEVAA.js",
@@ -2054,9 +2054,9 @@
       "sha256": "ebcd5e70315e498c13ae50d93ab9e0306164821dd3931420cebea2fc59acb47f"
     },
     {
-      "path": "public/app/chunks/synavique-talk-VBILLTU5.js",
-      "size": 56387,
-      "sha256": "30a10e8cbdadf7c7e968e0b480e08cb219bb78f33783aeca679509c385613841"
+      "path": "public/app/chunks/synavique-talk-JXVRWEG5.js",
+      "size": 56560,
+      "sha256": "8f62c645db3520edd3339a5cc294f855ced2be77f5f4d3f19afbcc4fc9b57f86"
     },
     {
       "path": "public/app/chunks/utilities-IKOTUZH6.js",
@@ -2318,7 +2318,7 @@
     "/src/composer-image.js": "/public/app/chunks/composer-image-N24EXVOL.js",
     "/src/composer-motion.js": "/public/app/chunks/composer-motion-47JZL6GS.js",
     "/src/composer-music.js": "/public/app/chunks/composer-music-KQ6YYXJZ.js",
-    "/src/composer-video.js": "/public/app/chunks/composer-video-NS5X7TSW.js",
+    "/src/composer-video.js": "/public/app/chunks/composer-video-SQQO4KMG.js",
     "/src/composer-voice.js": "/public/app/chunks/composer-voice-FO3XRWEL.js",
     "/src/connection-settings.js": "/public/app/chunks/connection-settings-HXEUWFI2.js",
     "/src/director-canvas.js": "/public/app/chunks/director-canvas-DY4XT75Z.js",
@@ -2334,10 +2334,10 @@
     "/src/library-reel.js": "/public/app/chunks/library-reel-CHVKVFGJ.js",
     "/src/library-table.js": "/public/app/chunks/library-table-LHV32LIT.js",
     "/src/records-day.js": "/public/app/chunks/records-day-NQDGMMG2.js",
-    "/src/reminique-space.js": "/public/app/chunks/reminique-space-5PWRKJ47.js",
+    "/src/reminique-space.js": "/public/app/chunks/reminique-space-DFWLF5S7.js",
     "/src/route-preload.js": "/public/app/route-preload.js",
     "/src/settings-globe.js": "/public/app/chunks/settings-globe-HZNZEVAA.js",
-    "/src/synavique-talk.js": "/public/app/chunks/synavique-talk-VBILLTU5.js",
+    "/src/synavique-talk.js": "/public/app/chunks/synavique-talk-JXVRWEG5.js",
     "/src/utilities.js": "/public/app/chunks/utilities-IKOTUZH6.js",
     "/src/youtube-connection-settings.js": "/public/app/chunks/youtube-connection-settings-D3RT7YYZ.js"
   }

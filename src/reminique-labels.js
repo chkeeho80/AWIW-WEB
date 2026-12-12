@@ -6,6 +6,8 @@ export const topicName=key=>({
   sound:L('영상 소리 생성','Video audio generation'),medium:L('결과물 종류','Output type'),
   tempo:L('음악 빠르기','Music tempo'),imageShape:L('이미지 방향','Image orientation'),
   hair:L('캐릭터 머리색 변경','Character hair changes'),
+  pickedImage:L('직접 고른 이미지 방향','Chosen image orientation'),
+  pickedVideo:L('직접 고른 영상 방향','Chosen video orientation'),
 })[key];
 export const valueName=value=>({
   landscape:L('가로','Landscape'),portrait:L('세로','Portrait'),square:L('정사각형','Square'),
