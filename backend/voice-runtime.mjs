@@ -204,13 +204,10 @@ export function createVoiceRuntime({appRoot,dataDir,getModelRoots=()=>[],getComf
     }
     return found;
   }
-  async function runtimeCandidates(kind,registered) {
-    const candidates=[pythonAt(path.join(runtimeRoot,runtimeKind(kind)))];
-    if (['tts','tts06'].includes(kind)) for (const root of registered) {
-      const comfy=path.basename(root).toLowerCase()==='models'?path.dirname(root):path.basename(path.dirname(root)).toLowerCase()==='models'?path.dirname(path.dirname(root)):null;
-      if(comfy)candidates.push(pythonAt(path.join(comfy,'.awiw-radio/venv')));
-    }
-    return [...new Set(candidates)];
+  // Every Voice kind runs only in its app-managed environment under runtimes/voice.
+  // The retired Radio runtime inside another ComfyUI folder is no longer borrowed.
+  async function runtimeCandidates(kind) {
+    return [pythonAt(path.join(runtimeRoot,runtimeKind(kind)))];
   }
   const cosySource=path.join(runtimeRoot,'cosyvoice3-source');
   async function gitHead(directory) {
@@ -235,7 +232,7 @@ export function createVoiceRuntime({appRoot,dataDir,getModelRoots=()=>[],getComf
   async function inspect() {
     const registered=await roots(), prerequisite=await preparationPrerequisite(await comfyPython(registered)),result={};
     for (const kind of Object.keys(modelIds)) {
-      const candidates=await runtimeCandidates(kind,registered);
+      const candidates=await runtimeCandidates(kind);
       let pythonPath=''; for (const candidate of candidates) if(await runtimeReady(candidate,kind)&&(kind!=='cosy'||await cosySourceReady())){pythonPath=candidate;break;}
       const locations=await findModels(kind,registered),selected=locations[0],modelPath=selected?.modelPath||'',ready=!!pythonPath&&!!modelPath;
       const languages=kind==='cosy'?VOICE_COSY_LANGUAGES:kind==='aligner'?VOICE_ALIGNER_LANGUAGES:speechKind(kind)?VOICE_TTS_LANGUAGES:VOICE_ASR_LANGUAGES;
