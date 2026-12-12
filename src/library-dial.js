@@ -102,8 +102,9 @@ export function createLibraryDial({ escapeHtml: esc, toast = () => {}, door = {}
   function setHero(m, fromRect, label) {
     const old = heroEl.querySelector('.ld-hero-card'), el = document.createElement('div');
     el.className = 'ld-hero-card'; el.style.setProperty('--c', m ? tone(m) : '40 6% 18%');
-    el.innerHTML = `<b>${esc(label || title(m))}</b>`;
-    if (m && (poster(m) || small(m))) { const probe = new Image(); probe.onload = () => { el.style.backgroundImage = `url("${probe.src}")`; el.textContent = ''; }; probe.src = poster(m) || small(m); }
+    // A model with no picture of its own (nothing on Civitai) wears the shared picture; only "no base model" stays words.
+    if (m) el.classList.add('is-blank'); else el.innerHTML = `<b>${esc(label || '')}</b>`;
+    if (m && (poster(m) || small(m))) { const probe = new Image(); probe.onload = () => { el.style.backgroundImage = `url("${probe.src}")`; el.classList.remove('is-blank'); }; probe.src = poster(m) || small(m); }
     heroEl.append(el);
     if (fromRect) { const x = width / 2 - HERO.w / 2; el.animate([{ transform: `translate(${fromRect.x - x}px,${fromRect.y - HERO.y}px) scale(${fromRect.w / HERO.w},${fromRect.h / HERO.h})`, transformOrigin: '0 0', opacity: .4 }, { transform: 'none', transformOrigin: '0 0', opacity: 1 }], { duration: 760, easing: EASE }); }
     else el.animate([{ opacity: 0, transform: 'scale(.9) translateY(30px)' }, { opacity: 1, transform: 'none' }], { duration: 600, easing: EASE });
@@ -142,7 +143,7 @@ export function createLibraryDial({ escapeHtml: esc, toast = () => {}, door = {}
     if (!base) setHero(m, fromRect);
     heroWords(`${fam.name} · ${base ? L('베이스 모델', 'Base model') : L('로라', 'LoRA')}`, title(m), esc(version(m) || m.file));
     flushNote(); if (cls?.id !== m.id) cls = null; renderPanel(m); readNote(m);
-    back.innerHTML = `${home ? `<span style="background-image:url('${small(home)}')"></span>` : ''}<div><small>${base ? L('이 계열', 'This family') : L('베이스', 'Base')}</small><b>${esc(home ? title(home) : fam.name)}</b><em>${L(`← 로라 ${fam.loras.length}개로 돌아가기`, `← Back to ${fam.loras.length} LoRAs`)}</em></div>`;
+    back.innerHTML = `${home ? `<span style="background-image:${small(home) ? `url('${small(home)}'),` : ''}url('/public/models/model-no-preview.svg')"></span>` : ''}<div><small>${base ? L('이 계열', 'This family') : L('베이스', 'Base')}</small><b>${esc(home ? title(home) : fam.name)}</b><em>${L(`← 로라 ${fam.loras.length}개로 돌아가기`, `← Back to ${fam.loras.length} LoRAs`)}</em></div>`;
     setRing([], 'pic'); $('[data-ld-what]').textContent = L('이 모델로 만든 그림', 'Pictures made with this model'); $('[data-ld-count]').textContent = L('찾는 중…', 'Looking…');
     if (!quiet) onDetailChange({ type: 'model', id: m.id });
     try {
@@ -543,7 +544,7 @@ export function createLibraryDial({ escapeHtml: esc, toast = () => {}, door = {}
     for (const f of fams) { f.bases.sort((a, b) => b.sizeBytes - a.sizeBytes); f.loras.sort((a, b) => title(a).localeCompare(title(b))); }
     $('.ld-loading')?.remove(); $('[data-ld-aux-n]').textContent = String(items.filter(isAux).length); $('[data-ld-total]').textContent = (items.length - items.filter(isAux).length).toLocaleString();
     if (!fams.length) { heroWords(L('모델', 'Models'), L('아직 모델이 없어요', 'No models yet'), L('오른쪽 위 폴더 관리에서 모델이 든 폴더를 추가하면 여기에 놓여요', 'Add a folder of models in Folders, top right, and they will stand here')); return; }
-    strip.innerHTML = fams.map(f => `<div class="ld-sg" data-f="${esc(f.key)}"><small>${esc(f.name)} · ${f.loras.length}</small><div>${(f.bases.length ? f.bases : [null]).map(b => `<button type="button" class="ld-sb" data-f="${esc(f.key)}" data-id="${esc(b?.id || '')}" style="--c:${b ? tone(b) : '40 5% 16%'}" title="${esc(b ? title(b) : f.name)}"><i>${esc(b ? title(b) : L('베이스 없음', 'No base'))}</i>${b ? '<img alt="">' : ''}</button>`).join('')}</div></div>`).join('');
+    strip.innerHTML = fams.map(f => `<div class="ld-sg" data-f="${esc(f.key)}"><small>${esc(f.name)} · ${f.loras.length}</small><div>${(f.bases.length ? f.bases : [null]).map(b => `<button type="button" class="ld-sb${b ? ' is-model' : ''}" data-f="${esc(f.key)}" data-id="${esc(b?.id || '')}" style="--c:${b ? tone(b) : '40 5% 16%'}" title="${esc(b ? title(b) : f.name)}">${b ? '<img alt="">' : `<i>${L('베이스 없음', 'No base')}</i>`}</button>`).join('')}</div></div>`).join('');
     $$('.ld-sb img').forEach(img => { img.style.cssText = 'position:relative'; picture(img, small(state.byId.get(img.parentElement.dataset.id))); });
     const keep = at?.fam && state.fams.get(at.fam), first = keep || fams[0];
     browse(first.key, keep ? state.byId.get(at.base) || first.bases[0] : first.bases[0], null, keep ? at.rot : undefined);

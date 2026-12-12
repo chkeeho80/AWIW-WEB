@@ -276,3 +276,6 @@
 .ld-found-row small{display:block;font-size:11.5px;color:#77756e;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .library-dial .ld-found-row button{flex:none;height:30px;padding:0 14px;border-radius:999px;font-size:12.5px;font-weight:600;color:#141412;background:#d8f36a}
 .library-dial .ld-found-row button:disabled{opacity:.5}
+/* a model with no picture of its own (nothing found on Civitai) wears one shared picture; its name stays under the card */
+.ld-rc:not(.is-pic) .ld-rc-img,.ld-hero-card.is-blank,.library-dial .ld-sb.is-model{background:hsl(var(--c,40 6% 20%)) url("/public/models/model-no-preview.svg") center/cover}
+.ld-rc:not(.is-pic) .ld-rc-img b{display:none}
