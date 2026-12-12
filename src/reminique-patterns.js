@@ -1,5 +1,5 @@
 import { getLocale } from './i18n.js';
-import { topicName, valueName } from './reminique-labels.js';
+import { topicName, valueName, reasonLabel } from './reminique-labels.js';
 
 const L=(ko,en)=>getLocale()==='ko'?ko:en;
 const when=date=>new Date(date+'T12:00:00').toLocaleDateString(getLocale(),{year:'numeric',month:'short',day:'numeric'});
@@ -74,6 +74,33 @@ export function createPatternsPanel({panel,trigger,signal,esc,button,symbol,titl
     if (restore && (!document.activeElement || document.activeElement===document.body))
       (box.querySelector('[data-'+restore+']')||box.querySelector('button')).focus({preventScroll:true});
   }
+  function reasonList() {
+    if (!data.reasons) return '';
+    const {items,enabled}=data.reasons;
+    const held=data.items.filter(item=>item.deferred).length;
+    const state=!enabled?L('꺼짐','Off'):held?L(held+'개 조건부 참고',held+' limited'):L('최근 30일','Last 30 days');
+    const entries=items.map(item=>{
+      const {what,why}=reasonLabel(item);
+      const time=new Date(item.at).toLocaleDateString(getLocale(),{month:'short',day:'numeric'});
+      const effect=!item.topic?L('취향에 영향 없음','No effect on preferences'):
+        item.cause==='personal'?L('작업 통계에 따라 참고','Use the usual evidence threshold'):
+        !enabled?L('반영 안 함','Inactive'):item.cause==='shorts'?L('쇼츠·릴스 요청에만 참고','Only for Shorts or Reels'):
+        L('이 값은 자동 참고 보류','Auto paused for this value');
+      return `<li><div><strong>${esc(what)}</strong><button type="button" data-forget="${esc(item.token)}"
+        aria-label="${esc(what+' · '+why+' · '+L('이유 잊기','Forget reason'))}">${L('잊기','Forget')}</button></div>
+        <span>${esc(why)} · ${esc(time)}</span><small>${effect}</small></li>`;
+    }).join('');
+    const help=L('자동 참고와 기록을 켜면 시나비크 대화에서 직접 설명한 이유를 30일간 기억해요. 이유를 잊어도 원래 대화는 남아요.',
+      'With recording and auto on, reasons you explain in Synavique stay here for 30 days. Forgetting a reason keeps the chat intact.');
+    const guide=!enabled?L('다시 켜기 전까지 이유를 기록하거나 적용하지 않아요. 기존 통계는 계속 참고할 수 있어요.',
+      'Reasons are off. AI can still use the original trends.'):L('예를 들어 “세로 영상은 쇼츠용으로 만든 거야”라고 하면 세로를 평소 취향으로 보지 않아요.',
+      'For example, “I made vertical videos for Shorts” keeps portrait framing from becoming a default.');
+    return `<details class="rmp-reasons"><summary>${L('선택 이유','Reasons')}${items.length?' · '+items.length:''}<span>${state}</span></summary>
+      <div class="rmp-sharing"><button type="button" data-reasons role="switch" aria-checked="${enabled}" aria-describedby="rmp-about-reasons">
+      ${L('이유 기억하고 반영하기','Remember and apply reasons')}<span aria-hidden="true">${enabled?L('켜짐','On'):L('꺼짐','Off')}</span></button>
+      <small id="rmp-about-reasons">${help}</small></div>
+      ${entries?`<ol>${entries}</ol>`:''}<p>${guide}</p></details>`;
+  }
   function line(part,recent) {
     if (!part.days.length) return '';
     const n=part.days.length;
@@ -103,6 +130,8 @@ export function createPatternsPanel({panel,trigger,signal,esc,button,symbol,titl
     return `<div class="rmp-focus">
       <div class="rmp-topic">${topicName(topic)}<button type="button" data-mute="${topic}">${L('이 항목 숨기기','Hide topic')}</button></div>
       <h3>${esc(summary(item))}</h3>
+      ${item.deferred?`<p class="rmp-deferred">${item.deferred==='shorts'?L('최근 값은 쇼츠·릴스를 만들 때만 자동으로 참고해요.','Auto uses the latest value only for Shorts or Reels.'):
+        L('특정 작업을 위한 선택이라 최근 값은 자동으로 참고하지 않아요.','This choice was for a specific task. Auto skips the latest value.')}</p>`:''}
       ${topic==='pickedImage'||topic==='pickedVideo'?`<p>${L('시나비크에서 ‘이걸로’를 누른 결과만 집계해요. 같은 날 같은 파일은 한 번만 세요.',
         'Only explicit picks in Synavique count, once per file per day.')}</p>`:''}
       ${line(earlier,false)}${line(recent,true)}
@@ -114,6 +143,7 @@ export function createPatternsPanel({panel,trigger,signal,esc,button,symbol,titl
   }
   function paint(focus) {
     const body=$('.rmp-list');
+    const expanded=$('.rmp-reasons')?.open;
     const current=data.items.find(item=>item.topic===topic)||data.items[0];
     const hidden=data.hidden.map(key=>`<button type="button" data-restore="${key}">${topicName(key)}<span>${L('다시 보기','Restore')}</span></button>`).join('');
     const paused=!data.recording?L('자동 기록이 멈춰 있어요. 기존 기록만 살펴봐요.','Recording paused. Using existing records.'):'';
@@ -134,8 +164,9 @@ export function createPatternsPanel({panel,trigger,signal,esc,button,symbol,titl
       'Only active days count. A day without a majority is mixed. A pattern needs a majority on at least three days and on more than half the days shown for that period.');
     const note=L('한 번에 나온 결과는 한 건으로 묶고, 영상 길이는 초 단위로 반올림해요. 머리색은 캐릭터마다 그날 마지막으로 바꾼 색을 봐요. 숨겨도 원래 기록은 남아요.',
       'Outputs from one run count once. Clip lengths are rounded to seconds. Hair changes count once per character per day, using the last color. Hiding a topic keeps its records.');
-    body.innerHTML=detail+(hidden?`<div class="rmp-hidden"><small>${L('숨긴 항목','Hidden topics')}</small>${hidden}</div>`:'')+
-      `<details><summary>${L('어떻게 읽나요?','How to read this')}</summary><p>${help} ${note}</p></details>`;
+    body.innerHTML=reasonList()+detail+(hidden?`<div class="rmp-hidden"><small>${L('숨긴 항목','Hidden topics')}</small>${hidden}</div>`:'')+
+      `<details class="rmp-help"><summary>${L('어떻게 읽나요?','How to read this')}</summary><p>${help} ${note}</p></details>`;
+    if (expanded && $('.rmp-reasons')) $('.rmp-reasons').open=true;
     if (focus) $(focus)?.focus({preventScroll:true});
   }
   function examples(open) {
@@ -145,18 +176,20 @@ export function createPatternsPanel({panel,trigger,signal,esc,button,symbol,titl
     $('.rmp-examples').hidden=!open;
   }
   function snapshot() {
-    return {topic,date,expanded:$('[data-examples]')?.getAttribute('aria-expanded')==='true',scroll:$('.rmp-body').scrollTop};
+    return {topic,date,expanded:$('[data-examples]')?.getAttribute('aria-expanded')==='true',scroll:$('.rmp-body').scrollTop,
+      reasons:$('.rmp-reasons')?.open};
   }
   async function load(update,restore) {
     request?.abort();request=new AbortController();
     const req=request.signal;
     const state=$('.rmp-state'), body=$('.rmp-body');
+    const reasons=update && ('forget' in update || 'enabled' in update);
     state.textContent=update?L('변경 중…','Updating…'):L('기록을 살펴보는 중…','Reading records…');
     $('.rmp-list').replaceChildren();
     highlight([]);
     try {
       if (update) {
-        const result=await fetch(url,{method:'PUT',headers:{'Content-Type':'application/json','X-AWIW-Request':'1'},
+        const result=await fetch(reasons?'/api/reminique/reasons':url,{method:'PUT',headers:{'Content-Type':'application/json','X-AWIW-Request':'1'},
           body:JSON.stringify(update),signal:req});
         if (!result.ok) throw new Error();
       }
@@ -168,6 +201,8 @@ export function createPatternsPanel({panel,trigger,signal,esc,button,symbol,titl
       if (next.partial || next.incomplete) throw new Error();
       data=next;
       paint();
+      if (restore?.reasons && $('.rmp-reasons')) $('.rmp-reasons').open=true;
+      if (reasons) $('[data-reasons]')?.focus({preventScroll:true});
       if (restore && date===restore.date && topic===restore.topic) {
         examples(restore.expanded);
         body.scrollTop=restore.scroll;
@@ -175,7 +210,8 @@ export function createPatternsPanel({panel,trigger,signal,esc,button,symbol,titl
     } catch {
       if (req.aborted) return;
       data=null;
-      state.textContent=L('기록을 모두 확인하지 못했어요.','Some records could not be verified.');
+      state.textContent=reasons?L('선택 이유가 바뀌었거나 저장을 확인하지 못했어요.','Reasons changed or the update could not be confirmed.'):
+        L('기록을 모두 확인하지 못했어요.','Some records could not be verified.');
       $('.rmp-list').innerHTML=`<button class="rmp-retry" type="button" data-try>${L('다시 확인','Retry')}</button>`;
     }
   }
@@ -201,15 +237,20 @@ export function createPatternsPanel({panel,trigger,signal,esc,button,symbol,titl
     if (d.do==='patternsBack') back();
     if (el.hasAttribute('data-try')) void load();
     if (!data) return;
+    if (data.reasons && (d.reasons!==undefined || d.forget)) {
+      const {revision,enabled}=data.reasons;
+      void load(d.forget?{revision,forget:d.forget}:{revision,enabled:!enabled},snapshot());
+      return;
+    }
     if (el.hasAttribute('data-examples')) examples(el.getAttribute('aria-expanded')!=='true');
     if (d.topic || d.day) {
       const body=$('.rmp-body');
       const scroll=d.topic?0:body.scrollTop;
-      const details=$('details').open;
+      const details=$('.rmp-help').open;
       if (d.topic) topic=d.topic;
       date=d.day||'';
       paint('[data-day][aria-pressed=true]');
-      $('details').open=details;
+      $('.rmp-help').open=details;
       body.scrollTop=scroll;
     } else if (d.mute || d.restore) {
       topic=d.restore||'';date='';

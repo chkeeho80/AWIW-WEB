@@ -5,6 +5,8 @@ import { memorySpace } from './reminique-space.mjs';
 import { createPatternReader, patternControls } from './reminique-patterns.mjs';
 import { creativeBrief, referenceControls, externalReferences, knownDomain, externalContext } from './reminique-context.mjs';
 import { creationGraph, mediaKind, keyOf, receiptKey } from './reminique-creation.mjs';
+import { applyReasons } from './reminique-reasons.mjs';
+import { isWorkspaceRequest } from './reminique-assist.mjs';
 
 const hash = value => createHash('sha256').update(value).digest('hex');
 const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
@@ -136,6 +138,13 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
   return {
     close: () => db.close(),
     async handle({ method, path, query, body, signal }) {
+      if (path==='/api/reminique/reasons' && memoryHistory) {
+        if (method!=='PUT') throw fail(405,'Unsupported method.');
+        if (!isWorkspaceRequest()) throw fail(403,'Use the local memory map.');
+        const talks=await conversations();
+        signal?.throwIfAborted();
+        return {data:talks.reasons.update(body)};
+      }
       if (path==='/api/reminique/video-choice' && memoryHistory && videoWorks) {
         if (method!=='POST') throw fail(405,'Unsupported method.');
         const {projectId,action,approach}=body||{};
@@ -221,6 +230,11 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
         : id ? page(id, picture, offset, talks, filmLinks, graph) : browse(graph, query, offset);
       if (incomplete || providers?.some(item => item?.status === 'rejected')) data.partial = true;
       if (patterns && (data.incomplete || data.partial)) data.items=[];
+      if (patterns && talks.reasons) {
+        const reasons=talks.reasons.read(data.hidden);
+        applyReasons(data,reasons);
+        if (!brief) data.reasons=reasons;
+      }
       if (external) {
         const settings=sharing.read(),prefs=reference.read();
         if (settings.revision!==revision || prefs.revision!==autoRevision || !settings.enabled || !settings.recording)

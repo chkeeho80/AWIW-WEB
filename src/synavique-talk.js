@@ -336,10 +336,10 @@ export function createSynaviqueWorkspace({ toast = () => {}, icon = () => '', es
       // choice to an earlier send or silently discard the user's message.
       const reference=option===remembrance.current()?option:null;
       originMessage = '';
-      await request(`/rooms/${roomId}/messages`, { method: 'POST', body: { content, target, ...(ids.length ? { attachmentIds: ids } : {}),
+      const sent=await request(`/rooms/${roomId}/messages`, { method: 'POST', body: { content, target, ...(ids.length ? { attachmentIds: ids } : {}),
         ...(reference ? {reminique:{...reference,roomId}} : {}) } });
       if (own!==alive || epoch!==conversation) return;
-      remembrance.accepted(reference);
+      remembrance.accepted(reference,sent.explanation);
       refs.input.value = ''; grow(); staged = []; for (const v of versions()) if (!v.chosen && v.messageId) picks[v.messageId] = v.items[(pickOrder.get(v.key) || [0])[0]].id; save(); at = -1; runStarted = Date.now();
       await refreshRoom(own);
     } catch (error) { fail(error); }

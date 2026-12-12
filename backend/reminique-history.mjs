@@ -5,6 +5,8 @@ import { creationGraph, keyOf, receiptKey } from './reminique-creation.mjs';
 import { createFlashback } from './reminique-flashback.mjs';
 import { filmImageReferences } from './reminique-references.mjs';
 import { choiceList, savedChoices } from './reminique-choices.mjs';
+import { referenceControls } from './reminique-context.mjs';
+import { patternControls } from './reminique-patterns.mjs';
 
 const valid = id => typeof id==='string' && /^[\w-]{1,200}$/.test(id);
 const hair = new Set(['black','darkBrown','brown','blonde','red','gray','silver']);
@@ -293,6 +295,14 @@ export function createMemoryHistory({dataDir}) {
     }
     return replay?replay.finish(settings,hidden):{...settings,items,next:null};
   }
-  return { commit, message, saved, choice, status, read, setRecording, exclude,
+  let consent,patterns;
+  function allowsReason(revision,topic) {
+    if (!status().recording || incomplete) return false;
+    consent??=referenceControls(db);
+    patterns??=patternControls(db);
+    const prefs=consent.read();
+    return prefs.enabled && prefs.revision===revision && !prefs.excluded.includes(topic) && !patterns.hidden().includes(topic);
+  }
+  return { commit, message, saved, choice, status, read, setRecording, exclude, allowsReason,
     close(){ closed=true; db?.close(); } };
 }

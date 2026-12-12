@@ -1,4 +1,4 @@
-import { topicName, valueName } from './reminique-labels.js';
+import { topicName, valueName, reasonLabel } from './reminique-labels.js';
 import { synaviqueProviderName } from './synavique-provider-ids.js';
 import { getLocale } from './i18n.js';
 
@@ -26,17 +26,19 @@ export function creativeReceipt(context,esc) {
 // Automatic preferences live with the local memory database. The browser
 // keeps only a dismissed hint and a pending, recipient-bound one-shot choice.
 export function createCreativeChoice({root,trigger,request,esc,provider,fail}) {
-  const base='/api/reminique',hintKey='awiw.reminique.reference.hint.v1';
+  const base='/api/reminique',hintKey='awiw.reminique.reference.hint.v2';
   const timeZone=Intl.DateTimeFormat().resolvedOptions().timeZone;
-  let prefs=null,recording=false,choice=null,dialog=null,busy=false,saving=false,reading=false,seen=false;
+  let prefs=null,recording=false,choice=null,dialog=null,busy=false,saving=false,reading=false,seen=false,reason=null;
   try { seen=localStorage.getItem(hintKey)==='seen'; } catch { /* private mode */ }
   const hint=document.createElement('div');
   hint.className='syt-reminder';
   hint.hidden=true;
-  hint.innerHTML=`<span role="status"></span><button type="button" data-disable>${L('자동 끄기','Turn off')}</button>
+  hint.innerHTML=`<span role="status"></span><button type="button" data-forget hidden>${L('이유 잊기','Forget reason')}</button>
+    <button type="button" data-disable>${L('자동 끄기','Turn off')}</button>
     <button type="button" data-dismiss aria-label="${L('안내 닫기','Dismiss notice')}">×</button>`;
   trigger.parentElement.after(hint);
   function dismiss() {
+    reason=null;
     seen=true;
     hint.hidden=true;
     try { localStorage.setItem(hintKey,'seen'); } catch { /* session only */ }
@@ -56,12 +58,19 @@ export function createCreativeChoice({root,trigger,request,esc,provider,fail}) {
     trigger.title=option?.mode==='once'?option.topics.map(r=>topicName(r.topic)).join(', '):L('창작 흐름 참고 설정','Creative reference settings');
     trigger.toggleAttribute('data-on',!!option);
     trigger.disabled=busy || saving || reading;
-    hint.hidden=seen || option?.mode!=='auto';
+    hint.hidden=!reason && (seen || option?.mode!=='auto');
     if (!hint.hidden) {
       const ai=synaviqueProviderName(provider());
-      hint.querySelector('span').textContent=L(
-        `영상 방향 같은 창작 통계를 요청에 맞춰 ${ai}에 보내요. 작품명과 파일은 제외해요.`,
-        `Only relevant creative trends go to ${ai}. No titles or files.`);
+      hint.querySelector('[data-disable]').hidden=!!reason;
+      hint.querySelector('[data-forget]').hidden=!reason?.token;
+      const status=hint.querySelector('span');
+      if (reason?.unavailable) status.textContent=L('선택 이유를 기록하지 못했어요.','Could not save the reason.');
+      else if (reason) {
+        const {what,why}=reasonLabel(reason);
+        status.textContent=L('레미니크에 기억함','Remembered locally')+' · '+what+' · '+why;
+      } else status.textContent=L(
+        `${ai}에 보낸 대화에서 직접 설명한 선택 이유를 30일간 기억해요. 관련 창작 통계만 추가로 보내요.`,
+        `Reasons you explain to ${ai} are remembered for 30 days. Only related trends are added to requests.`);
       hint.querySelector('[data-disable]').disabled=busy || reading;
     }
   }
@@ -81,6 +90,7 @@ export function createCreativeChoice({root,trigger,request,esc,provider,fail}) {
     finally { reading=false; paint(); }
   }
   function reset() {
+    reason=null;
     choice=null;
     dialog?.close();
     dialog?.remove();
@@ -106,6 +116,17 @@ export function createCreativeChoice({root,trigger,request,esc,provider,fail}) {
   }
   const turnOff=()=>commit({...prefs,enabled:false});
   hint.querySelector('[data-disable]').addEventListener('click',turnOff);
+  hint.querySelector('[data-forget]').addEventListener('click',async event=>{
+    const item=reason,button=event.currentTarget;
+    if (!item?.token) return;
+    button.disabled=true;
+    try {
+      await request('/reasons',{base,method:'PUT',body:{forget:item.token,revision:item.revision}});
+      if (reason===item) { dismiss(); trigger.focus(); }
+    } catch {
+      if (reason===item) fail(new Error(L('기억 지도의 선택 이유에서 다시 확인해 주세요.','Check the reason on the memory map.')));
+    } finally {button.disabled=false;}
+  });
   hint.querySelector('[data-dismiss]').addEventListener('click',dismiss);
   globalThis.addEventListener('focus',refresh);
   void refresh();
@@ -172,12 +193,14 @@ export function createCreativeChoice({root,trigger,request,esc,provider,fail}) {
         items=data.items;
         loaded=true;
         const status=recording?'':`<p>${L('기록이 멈춰 있어요. 자동 참고는 기록을 재개하면 시작해요.','Auto sharing waits until recording resumes.')}</p>`;
-        const lines=items.map(({topic,current:period,previous},i)=>{
+        const lines=items.map(({topic,current:period,previous,deferred},i)=>{
           const checked=single && mode==='once'?single.topics.some(t=>t.topic===topic):!prefs.excluded.includes(topic);
-          return `<label><input type="checkbox" value="${i}" data-topic="${esc(topic)}" ${checked?'checked':''}><span>${esc(topicName(topic))}</span>
+          const wait=deferred?`<br><small>${deferred==='shorts'?L('쇼츠·릴스에만 자동 참고','Auto only for Shorts or Reels'):L('선택 이유로 자동 참고 보류','Auto paused for this choice')}</small>`:'';
+          return `<label><input type="checkbox" value="${i}" data-topic="${esc(topic)}" ${checked?'checked':''}><span>${esc(topicName(topic))}${wait}</span>
             <span>${previous?`<small>${format(previous)} → </small>`:''}${format(period)}</span></label>`;
         }).join('');
         $('.sym-items').innerHTML=status+(lines||`<p>${L('같은 경향이 최소 3일 쌓이면 여기에서 확인할 수 있어요.','Patterns appear here after at least three days of consistent work.')}</p>`);
+        if (items.some(item=>item.deferred)) $('.sym-items').insertAdjacentHTML('beforeend',`<p>${L('‘이번만’에서는 선택 이유와 관계없이 직접 고를 수 있어요.','Use Once to select a topic regardless of its conditions.')}</p>`);
         update();
       } catch {
         if (box===dialog) $('.sym-items').innerHTML=`<button type="button" data-retry>${L('기록을 읽지 못했어요. 다시 시도','Could not load. Try again')}</button>`;
@@ -218,9 +241,11 @@ export function createCreativeChoice({root,trigger,request,esc,provider,fail}) {
   }
   return {paint,open,reset,current,
     dispose(){globalThis.removeEventListener('focus',refresh);reset();},
-    accepted(option){
+    accepted(option,explanation){
       if (option && choice===option && option.mode==='once') choice=null;
       if (option?.mode==='auto') dismiss();
+      reason=explanation||null;
+      paint();
     },
   };
 }

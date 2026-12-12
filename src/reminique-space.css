@@ -313,6 +313,20 @@ body[data-workspace=reminique] #main .workspace-primary{padding:0}
 .rmp-body details{border-top:1px solid var(--rim);font-size:13px;color:var(--muted)}
 .rmp-body summary{cursor:pointer;padding:12px 5px 8px}
 .rmp-body details p{line-height:1.65}
+.rmp-reasons summary{color:#e3ebfd;font-weight:550;min-height:40px}
+.rmp-reasons summary span{float:right;color:var(--ice);font-size:12px;font-weight:450}
+.rmp-reasons summary:focus-visible,.rmp-reasons button:focus-visible{outline:2px solid var(--ice);outline-offset:-2px}
+.rmp-reasons ol{margin:14px 6px 4px 10px;padding:0;list-style:none}
+.rmp-reasons li{padding:0 0 12px 17px;position:relative;line-height:1.55}
+.rmp-reasons li:not(:last-child)::after{content:"";position:absolute;left:0;top:13px;bottom:-13px;width:1px;background:linear-gradient(#a7f3e879,#8ba6f646)}
+.rmp-reasons li::before{content:"";position:absolute;left:-3px;top:12px;width:7px;height:7px;border-radius:50%;background:var(--ice);box-shadow:0 0 10px #a7f3e899}
+.rmp-reasons li div{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.rmp-reasons strong{font-weight:550;color:#e3ebfd}
+.rms .rmp-reasons li button{padding:7px 5px;font-size:12px;flex:none;color:var(--ice)}
+.rmp-reasons li small{display:block;font-size:12px;color:var(--muted)}
+.rmp-reasons li span{color:#c7d7f4}
+.rmp-reasons p,.rmp-focus .rmp-deferred{font-size:12px;line-height:1.55;margin:0 5px 12px;word-break:keep-all;overflow-wrap:anywhere}
+.rmp-focus .rmp-deferred{color:var(--ice);margin-left:0}
 .rmp-hidden small{display:block;margin:13px 4px 7px}
 .rmp-hidden span,.rms .rmp-retry{color:var(--ice);padding:3px}
 @media(max-width:1060px){

@@ -1,6 +1,16 @@
 import { getLocale } from './i18n.js';
 
 const L=(ko,en)=>getLocale()==='ko'?ko:en;
+export function reasonLabel({topic,value,action,cause}) {
+  const what=topic?topicName(topic)+' · '+valueName(value):action==='delete'?L('삭제','Deletion'):L('다시 만들기','Retry');
+  const why=({
+    space:L('공간 확보','Free up space'),duplicate:L('중복 정리','Remove duplicates'),
+    finished:L('작업 종료','Project finished'),defect:L('재생 품질 문제','Playback issue'),
+    shorts:L('쇼츠·릴스용','Shorts or Reels'),brief:L('의뢰 조건','Client request'),
+    trial:L('실험용','Experiment'),personal:L('평소에도 선호','Personal preference'),
+  })[cause];
+  return {what,why};
+}
 export const topicName=key=>({
   direction:L('영상 방향','Video orientation'),duration:L('영상 길이','Clip length'),
   sound:L('영상 소리 생성','Video audio generation'),medium:L('결과물 종류','Output type'),

@@ -1,0 +1,125 @@
+import { randomUUID } from 'node:crypto';
+import { skipsMemory } from './reminique-context.mjs';
+
+// Short, direct explanations only. Never assign a deletion to a nearby file,
+// interpret a question, or let an AI, pasted transcript or example teach us.
+const choices=[
+  ['direction','portrait',/^(?:세로(?:형|로)?\s*(?:영상|비디오)|vertical videos?|portrait videos?)/i],
+  ['direction','landscape',/^(?:가로(?:형|로)?\s*(?:영상|비디오)|horizontal videos?|landscape videos?)/i],
+  ['imageShape','portrait',/^(?:세로(?:형|로)?\s*(?:이미지|그림|사진)|(?:vertical|portrait) (?:images?|pictures?))/i],
+  ['imageShape','landscape',/^(?:가로(?:형|로)?\s*(?:이미지|그림|사진)|(?:horizontal|landscape) (?:images?|pictures?))/i],
+  ['tempo','fast',/^(?:빠른\s*(?:음악|곡|노래)|fast music)/i],
+  ['tempo','slow',/^(?:느린\s*(?:음악|곡|노래)|slow music)/i],
+  ['sound','silent',/^(?:(?:무음|소리 없는)\s*영상|silent videos?)/i],
+  ['duration','short',/^(?:짧은\s*영상|short videos?)/i],
+];
+const cleanup=[
+  ['space',/^(?:(?:저장|디스크|하드)?\s*(?:공간|용량)(?:이|을|가)?\s*(?:모자라서|없어서|부족해서|부족으로|때문에|확보하려고|확보를? 위해|비우려고|아끼려고)|to (?:free up|save) (?:disk )?space|because i (?:ran out of|needed) (?:disk )?space)$/i],
+  ['duplicate',/^(?:중복(?:이라서?|이어서|이니까)|같은 게 있어서|because (?:it was a duplicate|they were duplicates))$/i],
+  ['finished',/^(?:(?:프로젝트|작업)(?:이|가)? 끝나서|because the project (?:was over|ended))$/i],
+  ['defect',/^(?:(?:소리|음질|오디오|화질|화면|영상)(?:이|가)?\s*(?:깨져서|깨졌어서|끊겨서)|because the (?:sound|audio|video) was (?:broken|distorted))$/i],
+];
+const causes=[
+  ['shorts',/^(?:(?:유튜브\s*)?(?:쇼츠|숏츠|릴스)(?:용|용으로|용이라서?|에 올리려고| 때문에)|for (?:youtube )?(?:shorts|reels))$/i],
+  ['brief',/^(?:(?:의뢰인|고객|클라이언트)(?:이|가)?\s*(?:요청해서|원해서|요청으로|요청이라서?|요구사항이라서?)|납품용(?:으로|이라서?)?|for (?:a |the |my )?client|because (?:a |the |my )?client (?:asked for|required) (?:it|them))$/i],
+  ['trial',/^(?:(?:테스트|실험)(?:용|로|용으로|용이라서?|하려고|해 보려고|해보려고| 삼아)?|시험 삼아|(?:as|for) (?:a |an )?(?:test|experiment))$/i],
+];
+const deletion=/^(?:지웠어|지웠어요|지운 거야|지운 거예요|삭제했어|삭제했어요|삭제한 거야|삭제했습니다|지웠습니다)$/;
+const retry=/^(?:다시 (?:만들었어|만들었어요|만든 거야|뽑았어|생성했어)|재생성했어)$/;
+const object=/^(?:(?:그|이|저|아까 그|어제 만든|아까 만든)\s*)?(?:(?:세로|가로)\s*)?(?:영상|작품|파일|사진|그림|이미지|음악|노래|결과물|거|걸)(?:은|는|을|를|이|가)?\s*/;
+function neutral(action,words) {
+  const cause=cleanup.find(([,pattern])=>pattern.test(words))?.[0];
+  if (cause) return {action,cause,topic:'',value:''};
+}
+export function explainedChoice(text) {
+  if (typeof text!=='string' || !text || text.length>180 || /[\n\r?？]/.test(text) || skipsMemory(text)) return;
+  const line=text.trim().replace(/[.!~ㅋㅎ ]+$/u,'').normalize('NFKC').replace(/\s+/g,' ')
+    .replace(/^(?:응|아니|맞아|사실|그냥)[, ]+/, '');
+  const first=line.replace(/^(?:내가|난|나는|제가|저는)\s*/,'')
+    .replace(/^(?:아까|어제|이번에는|이번엔|이번에|그때|요즘|이제는|이제)\s*/,'');
+  const words=first.replace(/^그건\s*/,'').replace(object,'').replace(/^(?:맘에 안 들어서|마음에 안 들어서|싫어서|별로라서)\s*(?:지운|삭제한)\s*(?:게|건) 아니라\s*/,'');
+  const english=/^i (deleted|removed|redid|remade) (?:it|them|the (?:file|video|image)) (.+)$/i.exec(line);
+  if (english) return neutral(/deleted|removed/i.test(english[1])?'delete':'retry',english[2]);
+  const past=/^(.+?)\s*(지웠.+|지운 .+|삭제.+|다시 .+|재생성.+)$/.exec(words);
+  if (past && (deletion.test(past[2]) || retry.test(past[2])))
+    return neutral(deletion.test(past[2])?'delete':'retry',past[1].trim());
+  const explicit=/^(?:지운|삭제한)\s*(?:건|이유는) (.+?)(?:이야|야|이었어|였어|이었어요|였어요)$/.exec(words);
+  if (explicit) return neutral('delete',explicit[1].replace(/때문$/,'때문에'));
+  const en=/^i (?:only )?(made|chose|used|prefer|like) (.+)$/i.exec(line);
+  const subject=(en?.[2]||first).replace(/^(?:그|이번|이)\s+/,'');
+  for (const [topic,value,pattern] of choices) {
+    const match=pattern.exec(subject);
+    if (!match) continue;
+    const tail=subject.slice(match[0].length).replace(/^(?:은|는|을|를|이|가)?\s*/,'');
+    // A correction releases a restriction. It cannot create a new preference.
+    if (en ? /^(?:prefer|like)$/i.test(en[1]) && !tail :
+      /^(?:(?:원래|평소에도|평소에|이제|이제는|개인적으로|더) )?(?:좋아|좋아요|좋아해|좋아해요|선호해|선호해요|내 취향이야)$/.test(tail))
+      return {action:'choose',topic,value,cause:'personal'};
+    const why=en?tail:tail.replace(/^(?:(?:만든|고른|선택한|쓴) (?:건|이유는) |그냥 )/,'')
+      .replace(/\s*(?:만들었어|만들었어요|고른 거야|만든 거야|만든 거예요|골랐어|선택했어|썼어|쓴 거야|한 거야|이었어|였어|이야|야)$/,'')
+      .replace(/때문$/,'때문에');
+    if (why===tail && !en) return;
+    const cause=causes.find(([,p])=>p.test(why))?.[0];
+    if (cause && (cause!=='shorts' || ['direction','duration','sound'].includes(topic)))
+      return {action:'choose',topic,value,cause};
+    return;
+  }
+}
+
+const retention=30*86400000;
+const fail=(statusCode,message)=>Object.assign(new Error(message),{statusCode});
+export function createReasonJournal(db) {
+  db.exec("CREATE TABLE IF NOT EXISTS choice_reasons (slot TEXT PRIMARY KEY, message TEXT NOT NULL UNIQUE REFERENCES messages(id) ON DELETE CASCADE, token TEXT NOT NULL UNIQUE, action TEXT NOT NULL, cause TEXT NOT NULL, topic TEXT NOT NULL, value TEXT NOT NULL, at TEXT NOT NULL);"+
+    "CREATE TABLE IF NOT EXISTS choice_reason_settings (id INTEGER PRIMARY KEY CHECK(id=1),enabled INTEGER NOT NULL,revision INTEGER NOT NULL);"+
+    "INSERT OR IGNORE INTO choice_reason_settings VALUES(1,1,0)");
+  const settings=()=>db.prepare('SELECT enabled,revision FROM choice_reason_settings WHERE id=1').get();
+  const prune=db.prepare('DELETE FROM choice_reasons WHERE at<=?');
+  const cutoff=()=>new Date(Date.now()-retention).toISOString();
+  prune.run(cutoff());
+  const select=db.prepare("SELECT c.token,c.action,c.cause,c.topic,c.value,c.at FROM choice_reasons c JOIN messages m ON m.id=c.message JOIN rooms r ON r.id=m.room_id "+
+    "WHERE c.at>? AND r.deleted_at IS NULL AND r.purpose='general' AND m.role='user' AND m.status='complete' AND m.created_at=c.at ORDER BY m.seq DESC");
+  function read(hidden=[]) {
+    const {enabled,revision}=settings();
+    return {enabled:!!enabled,revision,items:select.all(cutoff()).filter(row=>!hidden.includes(row.topic))};
+  }
+  function save(message,option,history) {
+    if (option?.mode!=='auto' || !Number.isSafeInteger(option.revision) || option.topics ||
+        message.role!=='user' || message.status!=='complete' || message.attachments.length || !settings().enabled) return;
+    const row=explainedChoice(message.content);
+    if (!row || !history?.allowsReason?.(option.revision,row.topic)) return;
+    prune.run(cutoff());
+    const {topic,value,cause,action}=row;
+    const slot=topic?topic+'/'+value:action+'/'+cause;
+    if (cause==='personal' && !read().items.some(item=>item.topic===topic && item.value===value && item.cause!=='personal')) return;
+    const token=randomUUID();
+    db.prepare("INSERT INTO choice_reasons VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(slot) DO UPDATE SET message=excluded.message,token=excluded.token,cause=excluded.cause,at=excluded.at")
+      .run(slot,message.id,token,action,cause,topic,value,message.createdAt);
+    return {action,cause,topic,value,token,revision:settings().revision};
+  }
+  function update(body) {
+    if (!body || Object.keys(body).length!==2 || !Number.isSafeInteger(body.revision) || body.revision<0)
+      throw fail(400,'Invalid reason settings.');
+    let changes;
+    if (typeof body.enabled==='boolean') {
+      ({changes}=db.prepare('UPDATE choice_reason_settings SET enabled=?,revision=revision+1 WHERE id=1 AND revision=?').run(+body.enabled,body.revision));
+    } else if (typeof body.forget==='string' && /^[0-9a-f-]{36}$/.test(body.forget)) {
+      ({changes}=db.prepare('DELETE FROM choice_reasons WHERE token=? AND (SELECT revision FROM choice_reason_settings WHERE id=1)=?').run(body.forget,body.revision));
+    } else throw fail(400,'Invalid reason option.');
+    if (!changes) throw fail(409,'Reason changed.');
+    return {ok:true};
+  }
+  return {read,save,update};
+}
+
+// The provider only sees the unaffected observations. No raw reason, message,
+// timestamp or inferred dislike belongs in a creative prompt or an MCP result.
+export function applyReasons(data,settings) {
+  if (!settings?.enabled) return;
+  for (const item of data.items) {
+    const topic=({pickedVideo:'direction',pickedImage:'imageShape'})[item.topic]||item.topic;
+    const limited=value=>settings.items.find(row=>row.topic===topic && row.value===value && row.cause!=='personal');
+    const current=limited(item.recent.top);
+    if (current) item.deferred=current.cause==='shorts'?'shorts':'auto';
+    if (limited(item.earlier.top)) item.deferPrevious=true;
+  }
+}

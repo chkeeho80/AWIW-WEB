@@ -6,6 +6,7 @@ import { randomUUID, createHash } from 'node:crypto';
 import { normalizeActivity } from './synavique-activity.mjs';
 import { SYNAVIQUE_APP_APPROVAL_MODES } from './synavique-app-permissions.mjs';
 import { normalizeSynaviqueMediaPreview } from './synavique-media-previews.mjs';
+import { createReasonJournal } from './reminique-reasons.mjs';
 
 export function synaviqueError(message, statusCode = 400, code = 'INVALID_REQUEST') {
   return Object.assign(new Error(message), { statusCode, code });
@@ -349,6 +350,7 @@ export async function createSynaviqueStore({ directory, memoryHistory, appRoot =
   }
   let referenceCache;
   return {
+    reasons:createReasonJournal(db),
     getRoom, createRoom, isGeneralRoom, addMessage, getDefaults, updateDefaults, recordActivity, finishActivities,
     // Only explicit Library references in completed, visible conversations.
     // An uploaded file, a generatedImageId and a Civitai id are different namespaces.

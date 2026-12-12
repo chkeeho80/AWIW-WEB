@@ -19,6 +19,14 @@ Use the current in-app connection state and the connected server's discovery and
 
 Automatic references start on. Synavique shares the switch and topic exclusions. To skip a request, add “Ignore Reminique for this request.” Work continues without summaries when evidence is missing or unavailable. Subscription AI used in the app can receive summaries. Turning off **Share with external AI via MCP** alone keeps automatic references available in the app.
 
+### Choices made for a specific project
+
+Tell Synavique “I made vertical videos for Shorts.” Even if most recent videos were vertical, the app will only use that orientation automatically for Shorts or Reels requests. Choices made for a client or an experiment also stop being automatic defaults. The counts stay intact. “I deleted it to save space” is recorded as cleanup. Deleting or retrying something on its own never implies a dislike.
+
+Open **Memory map → Creative patterns → Reasons** to review or disable this feature. It starts on. When recording and automatic references are both on, Reminique recognizes some short, direct explanations in Korean and English in new general Synavique messages. It skips messages with attachments and never scans old chats. It applies the latest explanation for each choice for 30 days. “I like vertical videos” lets regular trends apply again. In Synavique you can select a topic manually with **Once**.
+
+When a reason appears under the composer, use **Forget reason** to remove it. You can also forget individual entries on the map. Your selected AI receives your original chat as usual. Forgetting a reason leaves that chat intact. Moving the conversation to Trash suspends the reason and permanently deleting it removes the reason. Reminique links a category to the source message. External MCP summaries omit reasons and the values they limit.
+
 ## Use Reminique from an external AI
 
 With **Full app use** you can ask an AI to plan a film in your usual style. When the AI calls `awiw_reminique_context`, it receives recent patterns across active days and any supported changes from the previous period. The host decides whether to call the tool. You can ask it to check your AWIW Reminique video patterns first.

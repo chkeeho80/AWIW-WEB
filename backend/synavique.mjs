@@ -2,6 +2,7 @@ import { SYNAVIQUE_PROVIDERS, synaviqueProviderName } from '../src/synavique-pro
 import { createSynaviqueLogin } from './synavique-login.mjs';
 import { prepareCreativeContext, validChoice } from './reminique-context.mjs';
 import { recordPick } from './reminique-choices.mjs';
+import { isWorkspaceRequest } from './reminique-assist.mjs';
 import { EventEmitter } from 'node:events';
 import { randomUUID, createHash } from 'node:crypto';
 import { realpathSync } from 'node:fs';
@@ -504,6 +505,12 @@ export async function createSynaviqueService({ dataDir, memoryHistory, readCreat
     if (missing.length) throw synaviqueError(`${missing.join(', ')} CLI의 구독 로그인을 확인해 주세요. 시나비크는 API 키로 자동 전환하지 않습니다.`, 409, 'CLI_NOT_READY');
     const user = store.addMessage(roomId, { role: 'user', content, attachments,
       execution: { runId: run.id, followupVersion: 3, target, requestedProviders: requested, taskScope: task.scope } });
+    let explanation;
+    if (isWorkspaceRequest() && run.reminique?.mode==='auto') {
+      // An optional memory write must never block or retry an accepted chat.
+      try { explanation=store.reasons.save(user,run.reminique,memoryHistory); }
+      catch { explanation={unavailable:true}; }
+    }
     if (room.title === '새로운 대화' && store.listPromptMessages(roomId).filter(message => message.role === 'user').length === 1) store.updateRoom(roomId, { title: (content || attachments[0]?.name || '새로운 대화').replace(/\s+/g, ' ').slice(0, 42) });
     emit(roomId, 'changed');
     emitRunning(roomId, run);
@@ -540,7 +547,7 @@ export async function createSynaviqueService({ dataDir, memoryHistory, readCreat
       emit(roomId, 'changed');
     });
     finishPreparation();
-    return { runId: run.id, task };
+    return { runId: run.id, task, ...(explanation?{explanation}:{}) };
     } catch (error) {
       if (runs.get(roomId) === run) runs.delete(roomId);
       finishPreparation();

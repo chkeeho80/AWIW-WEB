@@ -21,12 +21,13 @@ function period(topic,{top,count,days}) {
 export function creativeBrief(data) {
   if (data.partial || data.incomplete) return {items:[],unavailable:true};
   const items=[];
-  for (const {topic,recent,earlier} of data.items) {
+  for (const {topic,recent,earlier,deferred,deferPrevious} of data.items) {
     if (!Object.hasOwn(fields,topic) || data.hidden.includes(topic)) continue;
     const current=period(topic,recent);
     if (!current) continue;
-    const previous=period(topic,earlier);
+    const previous=deferPrevious?null:period(topic,earlier);
     const item={topic,current};
+    if (deferred) item.deferred=deferred==='shorts'?'shorts':'auto';
     if (previous && previous.value!==current.value) item.previous=previous;
     items.push({...item,key:createHash('sha256').update(JSON.stringify(item)).digest('hex')});
   }
@@ -70,7 +71,7 @@ export const knownDomain=domain=>typeof domain==='string' && Object.hasOwn(domai
 export function externalContext(data,domain,reference) {
   const brief=creativeBrief(data);
   if (brief.unavailable || !brief.recording || !reference.enabled) return {status:'unavailable'};
-  const patterns=brief.items.filter(item=>domains[domain].includes(item.topic) && !reference.excluded.includes(item.topic))
+  const patterns=brief.items.filter(item=>!item.deferred && domains[domain].includes(item.topic) && !reference.excluded.includes(item.topic))
     .map(({topic,current,previous})=>({topic,current,...(previous?{previous}:{})}));
   return patterns.length?{status:'ready',style:reference.style,patterns}:{status:'empty'};
 }
@@ -144,6 +145,22 @@ export function mentionedTopics(text) {
   return topics;
 }
 
+export const shape=/(?:가로(?!등|수)|세로)|정사각|와이드|\b(?:landscape|portrait|square|horizontal|vertical|widescreen)\b|\d+\s*[:x×]\s*\d+/i;
+export const duration=/\d+(?:\.\d+)?\s*(?:초|분|seconds?\b|minutes?\b|secs?\b|s\b)|(?:짧|긴 |길게|짧게)|\b(?:short|long|brief)\b/i;
+export const audio=/무음|소리|오디오|음성|대사|더빙|효과음|유성|나레이션|내레이션|\b(?:audio|silent|sound|mute|dialogue|voiceover|speech)\b/i;
+
+// A named destination is useful again only when the current request positively
+// identifies it. External callers have no request text and get no such exception.
+function applies(item,text) {
+  if (!item.deferred) return true;
+  if (item.deferred!=='shorts' || !/(?:쇼츠|릴스|\b(?:shorts|reels)\b)/i.test(text) ||
+      /말고|아니|아닌|아냐|제외|대신|빼고|다르게|관계없|무관|\b(?:no|not|without|except|instead|avoid|unlike)\b/i.test(text)) return false;
+  if (['direction','pickedVideo'].includes(item.topic)) return !shape.test(text);
+  if (item.topic==='duration') return !duration.test(text);
+  if (item.topic==='sound') return !audio.test(text);
+  return false;
+}
+
 function describe({topic,current,previous}) {
   const [name,labels]=fields[topic];
   const line=p=>`${labels[p.value]} (${p.days}일 중 ${p.count}일)`;
@@ -152,12 +169,13 @@ function describe({topic,current,previous}) {
 
 // Workspace writers have strict output schemas. Keep their optional context
 // small and use only closed labels and day counts, never the actual request.
-export function workspaceHint(brief,topics,task) {
+export function workspaceHint(brief,topics,task,text='') {
   const prefs=brief?.reference;
   if (brief?.unavailable || !brief?.recording || !prefs?.enabled || !styles.includes(prefs.style)) return '';
   const lines=[];
-  for (const {topic,current} of brief.items) {
-    if (!topics.has(topic) || prefs.excluded.includes(topic) || !Object.hasOwn(fields,topic)) continue;
+  for (const item of brief.items) {
+    const {topic,current}=item;
+    if (!applies(item,text) || !topics.has(topic) || prefs.excluded.includes(topic) || !Object.hasOwn(fields,topic)) continue;
     const {value,count,days}=current;
     if (!Number.isInteger(days)||days<3||days>7||!Number.isInteger(count)||count<3||count>days||count<=days/2||
         typeof value!=='string'||!Object.hasOwn(fields[topic][1],value)) continue;
@@ -198,7 +216,7 @@ export async function prepareCreativeContext(choice,text,read,signal) {
     if ((prefs?.revision??0)!==(choice.revision??0) || (allowed && prefs?.enabled===false)) return skip('changed');
     if (allowed && !brief.recording) return skip('paused');
     const items=allowed
-      ? brief.items.filter(item=>allowed.has(item.topic) && !prefs?.excluded.includes(item.topic) &&
+      ? brief.items.filter(item=>applies(item,text) && allowed.has(item.topic) && !prefs?.excluded.includes(item.topic) &&
           (!selected || selected.some(r=>r.topic===item.topic)))
       : selected.map(r=>brief.items.find(item=>item.topic===r.topic && r.key===item.key)).filter(Boolean);
     if (!selected && !items.length) return skip('unrelated');

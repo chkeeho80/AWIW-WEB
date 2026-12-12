@@ -1,9 +1,10 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { mentionedTopics, skipsMemory, workspaceHint } from './reminique-context.mjs';
+import { mentionedTopics, skipsMemory, workspaceHint, shape, duration, audio } from './reminique-context.mjs';
 
 // Only interactive requests from the app receive this capability. MCP calls,
 // background jobs and ordinary programmatic callers do not inherit it.
 const scope=new AsyncLocalStorage();
+export const isWorkspaceRequest=()=>typeof scope.getStore()==='function';
 export function withWorkspaceReferences(headers,read,work) {
   const local=headers.origin && headers.origin==='http://'+headers.host && headers['x-awiw-request']==='1' && !headers['x-awiw-mcp-actor'];
   return scope.run(local?read:null,work);
@@ -25,9 +26,6 @@ export function queuedReferences() {
 }
 
 const image=['imageShape','pickedImage'],framing=['direction','pickedVideo'],video=[...framing,'duration','sound'];
-const shape=/(?:가로(?!등|수)|세로)|정사각|와이드|\b(?:landscape|portrait|square|horizontal|vertical|widescreen)\b|\d+\s*[:x×]\s*\d+/i;
-const duration=/\d+(?:\.\d+)?\s*(?:초|분|seconds?\b|minutes?\b|secs?\b|s\b)|(?:짧|긴 |길게|짧게)|\b(?:short|long|brief)\b/i;
-const audio=/무음|소리|오디오|음성|대사|더빙|효과음|유성|나레이션|내레이션|\b(?:audio|silent|sound|mute|dialogue|voiceover|speech)\b/i;
 const tempo=/\bbpm\b|\d+\s*bpm|템포|박자|빠르|빠른|느리|느린|속도|\b(?:tempo|slow|fast|upbeat|uptempo|downtempo|allegro|adagio)\b/i;
 const hair=/머리색|머리\s*색|헤어\s*컬러|염색|[금흑백갈적은]발|(?:검|검정|검은|갈색|금색|붉은|빨간|은색|색)\s*(?:머리|헤어)|\b(?:hair|blonde?|brunette|redhead|bald|haired)\b/i;
 const nonCreative=/디버그|오류|번역|검수|분석|검사|평가|확인만|설명만|\b(?:debug|error|translate|review|evaluate|analy[sz]e|inspect|diagnose)\b/i;
@@ -98,7 +96,7 @@ export async function referenceFor(input,context,signal) {
     });
     const brief=await Promise.race([read(bound),interrupted]);
     if (bound.aborted || !brief) return input;
-    const hint=workspaceHint(brief,topics,context.task);
+    const hint=workspaceHint(brief,topics,context.task,context.text);
     if (!hint) return input;
     if (typeof input==='string') return hint+'\n\n'+input;
     if (input[0]?.role!=='system' || typeof input[0].content!=='string') return input;
