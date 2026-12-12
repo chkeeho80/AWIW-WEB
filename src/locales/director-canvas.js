@@ -2,6 +2,12 @@ import { registerMessages } from '../i18n.js';
 
 registerMessages('directorCanvas', {
   en: {
+    filmOpen: 'Film view', filmBoard: 'Unfold the board', filmBoards: 'Other canvases', filmTodo: 'To look at: {count}', filmNext: 'Next mark →', filmNone: 'Nothing is marked.', filmHint: 'Where something looks wrong, press that spot of the picture. You do not need to know which cut it is. The wheel steps frame by frame.', filmNoCuts: 'No cut is made yet. The film appears here as its cuts are made.',
+    filmMeta: '{seconds}s · {made}/{all} cuts', filmMaking: 'Making · {made}/{all} cuts', filmAsking: 'The AI is working', filmOff: 'The AI found this cut off.', filmBehind: 'Something this cut is made from was changed after it was made.', filmAiMark: 'marked by the AI', filmWorking: 'Making it again…',
+    filmAgain: 'Make this part again', filmOk: 'It is fine', filmStory: 'Fit the story to this', filmTakes: 'Made before: {count}', filmTakeHold: 'Hold: earlier {n}', filmTakeBack: 'use this', filmSay: 'What is wrong here?', filmSend: 'Send', filmSayHint: 'Say it and the AI finds the cut and fixes only that part.', filmSent: 'Sent to the AI.',
+    filmChipFace: 'The face is different', filmChipHand: 'The hand looks wrong', filmChipGone: 'Something disappears', filmChipOther: 'I want it done differently',
+    filmPointText: 'Watching the film, the person stopped at {at}s into the cut "{title}" and pointed at the spot {x}% from the left and {y}% from the top of the picture, saying: "{words}". Look at that moment of that cut, fix only this cut (change its direction so it can be made, then make it again), and leave the cuts before and after as they are.',
+    filmStoryText: 'The person accepts the cut "{title}" as it was really made. Change its direction text to say what is really seen in it, then check that the cuts after it still follow from it, and say which of them would need to change. Do not make anything again unless it no longer follows.',
     canvas: 'Canvas', text: 'Text', image: 'Picture', video: 'Video', audio: 'Sound', character: 'Character', voice: 'Voice', music: 'Music', group: 'Group', error: 'Something went wrong. Try again.', loading: 'Opening the canvas…',
     textPlaceholder: 'Write here. Wire this card into a picture or video card to use these words.',
     emptyImage: 'Write below what this picture should show, then make it.', emptyVideo: 'Write below what happens, then make it. Wire a picture in to start from it.',
@@ -47,6 +53,12 @@ registerMessages('directorCanvas', {
     lipsyncPreparing: 'Preparing lip sync ({phase})… You can keep working; press Lip sync again when it is ready.', lipsyncReady: 'Lip sync is ready.', lipsyncCannot: 'Lip sync cannot be prepared here: {reason}', lipsyncFailed: 'Lip sync could not be prepared: {reason}',
   },
   ko: {
+    filmOpen: '영화로 보기', filmBoard: '판으로 펼쳐 보기', filmBoards: '다른 캔버스', filmTodo: '봐 주실 곳 {count}', filmNext: '다음 표시로 →', filmNone: '표시된 곳이 없어요.', filmHint: '이상한 곳이 보이면 영상의 그 자리를 누르세요. 어느 컷인지 몰라도 됩니다. 휠을 굴리면 한 장씩 넘어갑니다.', filmNoCuts: '아직 만든 컷이 없어요. 컷이 만들어지는 대로 여기에 영화가 나타납니다.',
+    filmMeta: '{seconds}초 · {made}/{all}컷', filmMaking: '만드는 중 · {made}/{all}컷', filmAsking: 'AI가 일하는 중', filmOff: 'AI가 보기에 이 컷이 어긋났어요.', filmBehind: '이 컷을 만든 뒤에 준비물이 바뀌었어요.', filmAiMark: 'AI가 표시한 곳', filmWorking: '다시 만드는 중…',
+    filmAgain: '이 부분 다시 만들기', filmOk: '괜찮아요', filmStory: '이야기를 여기에 맞추기', filmTakes: '먼저 만든 것 {count}', filmTakeHold: '누르고 있기: 이전 {n}', filmTakeBack: '이것으로', filmSay: '여기가 어떻게 이상한가요?', filmSend: '보내기', filmSayHint: '말하면 AI가 어느 컷인지 찾아서 그 부분만 고칩니다.', filmSent: 'AI에게 보냈어요.',
+    filmChipFace: '얼굴이 달라요', filmChipHand: '손이 이상해요', filmChipGone: '물건이 사라져요', filmChipOther: '다르게 하고 싶어요',
+    filmPointText: '영화를 보던 사용자가 "{title}" 컷의 {at}초 지점에서 멈추고, 화면 왼쪽에서 {x}%, 위에서 {y}% 자리를 짚어 이렇게 말했습니다: "{words}". 그 컷의 그 순간을 보고, 이 컷만 고치세요(만들어질 수 있게 연출을 고친 뒤 다시 만듭니다). 앞뒤 컷은 그대로 둡니다.',
+    filmStoryText: '사용자가 "{title}" 컷을 실제로 만들어진 모습 그대로 받아들입니다. 이 컷의 연출 글을 실제로 보이는 모습에 맞게 고치고, 뒤 컷들이 여전히 이어지는지 확인해 어느 컷을 바꿔야 하는지 알려 주세요. 이어지지 않게 된 것이 아니면 다시 만들지 않습니다.',
     canvas: '캔버스', text: '글', image: '그림', video: '영상', audio: '소리', character: '캐릭터', voice: '목소리', music: '음악', group: '묶음', error: '문제가 생겼습니다. 다시 해 보세요.', loading: '캔버스를 여는 중…',
     textPlaceholder: '여기에 적으세요. 이 카드를 그림이나 영상 카드에 이으면 이 글이 쓰입니다.',
     emptyImage: '아래에 어떤 그림인지 적고 만들기를 누르세요.', emptyVideo: '아래에 무슨 일이 일어나는지 적고 만들기를 누르세요. 그림을 이으면 그 그림에서 시작합니다.',
