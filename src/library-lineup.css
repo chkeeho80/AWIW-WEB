@@ -97,9 +97,9 @@
 .lu-go:hover { filter:brightness(1.08); }
 
 /* A made picture, looked at where the person stood: its edges melt into the room instead of sitting in a frame. */
-.lu-shot { position:absolute; left:34%; top:52%; height:86%; transform:translate(-50%,-50%) scale(.97); opacity:0; pointer-events:none; z-index:12; border-radius:calc(18px * var(--k));
-  -webkit-mask-image:radial-gradient(ellipse 66% 64% at 50% 48%, #000 50%, transparent 100%); mask-image:radial-gradient(ellipse 66% 64% at 50% 48%, #000 50%, transparent 100%);
+.lu-shot { position:absolute; left:34%; top:52%; height:86%; transform:translate(-50%,-50%) scale(.97); opacity:0; pointer-events:none; z-index:12;
   transition:opacity .25s, transform .5s var(--ease); }
+.lu-shot.is-whole { border-radius:calc(18px * var(--k)); -webkit-mask-image:radial-gradient(ellipse 66% 64% at 50% 48%, #000 50%, transparent 100%); mask-image:radial-gradient(ellipse 66% 64% at 50% 48%, #000 50%, transparent 100%); }
 .lu-shot.is-on { opacity:1; transform:translate(-50%,-50%); }
 
 @media (prefers-reduced-motion:reduce) { .library-lineup * { transition-duration:.01s !important; } }

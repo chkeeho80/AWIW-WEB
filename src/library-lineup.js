@@ -62,7 +62,7 @@ export function createLibraryLineup({ escapeHtml: esc, toast = () => {}, fetcher
         const first = VIEWS.find(role => roles[role]) || '', spare = !first && (row.preview?.available ? row.preview.assetId : row.canonical?.available ? row.canonical.assetId : '');
         if (spare) roles.portrait = spare;
         return { id: row.id, face: thumbs.portrait || thumbs.front || thumbs.fullbody || row.preview?.thumbnailUrl || '', walk: walks.get(row.id) || null, name: row.name || L('No name', '이름 없음'), revision: d?.revision ?? revision, cm: Number(a.height) || 175, age: a.age || '', heritage: word('heritage', a.heritage), body: word('body', a.bodyType), voice: c.voice?.text || '', voiceAt: c.voice?.savedAt || '',
-          roles, approved: (d?.approved || []).length, ready: row.approvedCount >= 5, made: d?.history?.items || [], madeTotal: d?.history?.total || 0, composerUrl: c.composerUrl || '#composer/character-studio?characterId=' + encodeURIComponent(row.id), canDelete: Boolean(c.canPermanentlyDelete), canRestore: Boolean(c.canRestore) };
+          roles, approved: (d?.approved || []).length, ready: row.approvedCount >= 5, made: (d?.history?.items || []).filter(m => m.available !== false), madeTotal: Math.max(0, (d?.history?.total || 0) - (d?.history?.items || []).filter(m => m.available === false).length), composerUrl: c.composerUrl || '#composer/character-studio?characterId=' + encodeURIComponent(row.id), canDelete: Boolean(c.canPermanentlyDelete), canRestore: Boolean(c.canRestore) };
       });
     } catch (error) { if (mine !== token || !root) return; cast = []; toast(error.message, 'error'); }
     const index = keep ? cast.findIndex(p => p.id === keep) : -1; target = index >= 0 ? index : clamp(target, 0, Math.max(0, cast.length - 1)); pos = target;
@@ -79,7 +79,7 @@ export function createLibraryLineup({ escapeHtml: esc, toast = () => {}, fetcher
       el.querySelector('.lu-tag').textContent = p.name; el.querySelector('.lu-body').alt = p.name; stage.append(el);
       const fig = { p, i, el, body: el.querySelector('.lu-body'), refl: el.querySelector('.lu-refl'), walk: el.querySelector('.lu-walk'), tag: el.querySelector('.lu-tag'), box: { aspect: .4, cx: .5, wide: 1, top: 0, bottom: 1, cut: false, ghost: true }, role: '', over: false };
       el.addEventListener('pointerenter', () => { fig.over = true; }); el.addEventListener('pointerleave', () => { fig.over = false; });
-      void setRole(fig, stageRole(p)); return fig;
+      void setRole(fig, stageRole(p)).catch(() => {}).then(() => { fig.set = true; }); return fig;
     });
     $('count').textContent = String(cast.length); names();
   }
@@ -220,7 +220,8 @@ export function createLibraryLineup({ escapeHtml: esc, toast = () => {}, fetcher
   function showShot(index) {
     const p = cast[at()], m = p?.made[index], shot = $('shot'); if (!m) return;
     for (const b of $('made').children) b.classList.toggle('is-on', Number(b.dataset.luMade) === index);
-    shot.classList.remove('is-on'); shot.onload = () => shot.classList.add('is-on'); shot.src = m.mediaUrl;
+    // The person alone, cut out of the picture's background like the one on the stage; the whole picture only when cutting out fails.
+    shot.classList.remove('is-on', 'is-whole'); shot.onload = () => shot.classList.add('is-on'); shot.onerror = () => { if (shot.classList.contains('is-whole')) return; shot.classList.add('is-whole'); shot.src = m.mediaUrl; }; shot.src = cutout(m.assetId);
     const link = $('shotLink'); link.hidden = !m.detailUrl; link.href = m.detailUrl || '#'; writeRoute(m.assetId);
   }
 
@@ -262,7 +263,7 @@ export function createLibraryLineup({ escapeHtml: esc, toast = () => {}, fetcher
     const n = figs.length, here = at(), unit = H * .66 / 180, shot = $('shot').classList.contains('is-on'), query = $('find').value.trim().toLowerCase();
     const rows = n <= 8 ? 1 : n <= 20 ? 2 : n <= 33 ? 3 : n <= 48 ? 4 : Math.ceil(n / 14), cols = Math.max(1, Math.ceil(n / rows)), farSize = Math.min(.54, .84 / rows - .035);
     // Who is on: while the strip moves the stage empties; once it rests the chosen one comes on.
-    if (mode === 'line') { if (on !== here) { lit += (0 - lit) * ease(16); if ((lit < .03 || on < 0) && n && now - restAt > 420 && Math.abs(target - pos) < .04) enter(here); } else lit += (1 - lit) * ease(figs[on]?.el.classList.contains('is-walking') ? 14 : 1.9); }
+    if (mode === 'line') { if (on !== here) { lit += (0 - lit) * ease(16); if ((lit < .03 || on < 0) && n && figs[here]?.set && now - restAt > 420 && Math.abs(target - pos) < .04) enter(here); } else lit += (1 - lit) * ease(figs[on]?.el.classList.contains('is-walking') ? 14 : 1.9); }
     else { if (mode === 'near' && on !== here) on = here; lit += (1 - lit) * ease(8); }
     root.dataset.on = mode === 'line' && on === here && lit > .12 ? '1' : '0';
     for (const fig of figs) {
