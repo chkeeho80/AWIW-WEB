@@ -294,7 +294,7 @@ export function createLibraryLineup({ escapeHtml: esc, toast = () => {}, fetcher
   }
 
   const go = i => { const next = clamp(i, 0, Math.max(0, cast.length - 1)); if (Math.round(next) !== at()) restAt = performance.now(); target = next; };
-  function size() { if (!root) return; const rect = root.getBoundingClientRect(); W = rect.width; H = rect.height; k = H / 1080; root.style.setProperty('--k', String(k)); }
+  function size() { if (!root) return; W = root.clientWidth; H = root.clientHeight; /* layout size: a measured box would come back multiplied by the screen scale on large screens */ k = H / 1080; root.style.setProperty('--k', String(k)); }
   function readRoute() { const [route, search = ''] = location.hash.split('?'), query = new URLSearchParams(search); return route === '#assets/characters' ? { id: query.get('character') || '', asset: query.get('asset') || '', trash: query.get('view') === 'trash' } : null; }
 
   function mount(node) {
