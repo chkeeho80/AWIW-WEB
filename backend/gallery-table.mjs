@@ -100,7 +100,10 @@ export function createGalleryTable({db,dataDir,catalogRevision,openCachedThumbna
   async function read(mediaType='image'){
     await open();const current=index(mediaType),{done,waiting}=progress(current);
     if(waiting&&!building)build(mediaType);
-    return{key:current.key,...current.data,tiles:{ready:done,waiting,building:Boolean(building),version:tilesVersion}};
+    // The same list in the same state is the same answer object, so the server can send the body it already packed.
+    const mark=[done,waiting,Boolean(building),tilesVersion].join(':');
+    if(current.answer?.mark!==mark)current.answer={mark,value:{key:current.key,...current.data,tiles:{ready:done,waiting,building:Boolean(building),version:tilesVersion}}};
+    return current.answer.value;
   }
   // One sheet of far tiles, in the same order as the list. JPEG 4:4:4: its 8x8 blocks line up with the 16px cells, so tiles do not bleed into each other.
   async function sheet(mediaType='image',page=0){

@@ -1,3 +1,4 @@
+import { gzip } from 'node:zlib';
 import { createActivityService } from './backend/activity.mjs';
 import { createTaskController } from './backend/task-control.mjs';
 import { createSettingsService } from './backend/settings.mjs';
@@ -116,11 +117,27 @@ function isPublicFile(path) {
   if(segments.some(s=>s.startsWith('.')))return false;
   return local==='index.html'||segments[0]==='src'||segments[0]==='public';
 }
+// A large list (the library table is a few megabytes) goes compressed when the browser accepts it: a quick gzip level
+// turns 4 MB into well under 1 MB, which matters most when the app is opened from another device.
+const COMPRESS_FROM=256*1024,packedAnswers=new WeakMap();
 function send(request,response,status,data,headers={}) {
   if(response.destroyed||response.writableEnded)return;
   const json=typeof data!=='string',body=json?JSON.stringify(data):data+'\n';
-  response.writeHead(status,{...securityHeaders,'Content-Type':json?'application/json; charset=utf-8':'text/plain; charset=utf-8','Content-Length':Buffer.byteLength(body),
-    ...(json?{'X-AWIW-Civitai-Visit-Domain':normalizeCivitaiVisitDomain(request.civitaiVisitDomain?.())}:{}),...headers});
+  const head={...securityHeaders,'Content-Type':json?'application/json; charset=utf-8':'text/plain; charset=utf-8',
+    ...(json?{'X-AWIW-Civitai-Visit-Domain':normalizeCivitaiVisitDomain(request.civitaiVisitDomain?.())}:{}),...headers};
+  if(json&&body.length>=COMPRESS_FROM&&request.method!=='HEAD'&&/\bgzip\b/.test(String(request.headers['accept-encoding']||''))){
+    // An answer object sent again unchanged (the library table) reuses the body packed the first time.
+    const packedBefore=packedAnswers.get(data);
+    const finish=(error,packed)=>{
+      if(!error)packedAnswers.set(data,{body,packed});
+      if(response.destroyed||response.writableEnded)return;
+      if(error){response.writeHead(status,{...head,'Content-Length':Buffer.byteLength(body)});response.end(body);return;}
+      response.writeHead(status,{...head,'Content-Encoding':'gzip',Vary:'Accept-Encoding','Content-Length':packed.length});response.end(packed);
+    };
+    if(packedBefore?.body===body)finish(null,packedBefore.packed);else gzip(body,{level:1},finish);
+    return;
+  }
+  response.writeHead(status,{...head,'Content-Length':Buffer.byteLength(body)});
   response.end(request.method==='HEAD'?undefined:body);
 }
 function failure(statusCode,message){return Object.assign(new Error(message),{statusCode});}
@@ -173,7 +190,7 @@ async function serveHandle(request,response,file){
     // Revalidation can return a new thumbnail as soon as preparation finishes.
     // Never mark a stale fallback immutable under the new file's URL.
     if(typeof file.cacheKey==='string'&&/^[a-zA-Z0-9._:-]{1,200}$/.test(file.cacheKey)){
-      headers.ETag='"awiw-'+file.cacheKey+(seekable?`-${info.size}-${info.mtimeMs}`:'')+'"';headers['Cache-Control']='private, no-cache';
+      headers.ETag='"awiw-'+file.cacheKey+(seekable?`-${info.size}-${info.mtimeMs}`:'')+'"';headers['Cache-Control']=file.immutable===true?'private, max-age=31536000, immutable':'private, no-cache';
       if((request.headers['if-none-match']||'').split(',').some(v=>v.trim()===headers.ETag)){
         response.writeHead(304,headers);response.end();return;
       }

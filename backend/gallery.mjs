@@ -31,6 +31,7 @@ import { createGalleryWaveforms, waveformBins } from './gallery-waveform.mjs';
 import { measureRuntimeSync, runtimeLatencySnapshot, runtimeLatencySince } from './runtime-latency-probe.mjs';
 import { createCatalogReadWorker } from './catalog-read-worker.mjs';
 import { createGalleryFacetRevision } from './gallery-facet-revision.mjs';
+import { createGalleryTableRevision } from './gallery-table-revision.mjs';
 
 const IMAGE_MIME={'.png':'image/png','.jpg':'image/jpeg','.jpeg':'image/jpeg','.webp':'image/webp','.avif':'image/avif'};
 const MIME={...AUDIO_MIME,...IMAGE_MIME,'.mp4':'video/mp4','.webm':'video/webm','.mov':'video/quicktime','.m4v':'video/mp4','.mkv':'video/x-matroska','.avi':'video/x-msvideo'};
@@ -194,7 +195,7 @@ export async function createGalleryService({dataDir,appRoot=fileURLToPath(new UR
   function row(id){const r=db.prepare('SELECT i.*,p.metadata_state,p.thumbnail_state,s.path AS source_path,s.identity AS source_identity,s.name AS source_name,s.status AS source_status FROM images i JOIN sources s ON s.id=i.source_id LEFT JOIN preparation p INDEXED BY preparation_image_status ON p.image_id=i.id AND p.signature=i.signature WHERE i.id=?').get(id);if(!r)throw failure(404,'The image could not be found.');return r;}
   const thumbName=(r,sig=r.signature)=>createHash('sha256').update('awiw-thumb-v1:384:webp:'+r.id+':'+sig).digest('hex')+'.webp';
   // Library table: every picture on one surface (gallery-table.mjs). Reads cached thumbnails only.
-  const table=createGalleryTable({db,dataDir,catalogRevision,openCachedThumbnail:name=>cacheFile(name),thumbnailName:thumbName,resolveBases:()=>queries.resolvedBases().bases,isClosed:()=>closed});
+  const table=createGalleryTable({db,dataDir,catalogRevision:createGalleryTableRevision(db),openCachedThumbnail:name=>cacheFile(name),thumbnailName:thumbName,resolveBases:()=>queries.resolvedBases().bases,isClosed:()=>closed});
   function writeProgress(id,p){p.updatedAt=now();measureRuntimeSync('gallery.progressWrite',()=>db.prepare('UPDATE sources SET progress=? WHERE id=?').run(JSON.stringify(p),id));const s=source(id);if(s)measureRuntimeSync('gallery.progressActivity',()=>onActivity({kind:'scan',sourceKind:'gallery',data:{id,name:s.name,path:s.path,progress:p},issues:['error','complete'].includes(p.status)?preparationIssues.list({sourceId:id,limit:50}).items:[]}));}
   function clearProgressTimer(id){clearTimeout(progressTimers.get(id));progressTimers.delete(id);}
   function preparationProgress(id,force=false){
@@ -1081,7 +1082,10 @@ export async function createGalleryService({dataDir,appRoot=fileURLToPath(new UR
     if(match){
       if(!['GET','HEAD'].includes(method))throw failure(405,'The library table is read-only.');
       galleryTableMedia(q.mediaType);
-      return{file:await table.sheet(q.mediaType||'image',Number(match[1]))};
+      // A sheet asked for by the version it was drawn at never changes under that address: the browser keeps it.
+      const file=await table.sheet(q.mediaType||'image',Number(match[1])),drawn=file.cacheKey.split(':').slice(0,2).join('-');
+      if(typeof q.v==='string'&&q.v===drawn)file.immutable=true;
+      return{file};
     }
     if(route==='/api/gallery/images'&&method==='GET')return{data:{...listImages(q),...productionStatus(productionState)}};
     if(route==='/api/gallery/batch'&&method==='POST'){

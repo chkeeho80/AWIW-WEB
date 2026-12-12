@@ -531,8 +531,13 @@ export function createLibraryDial({ escapeHtml: esc, toast = () => {}, door = {}
   }
 
   async function fetchAll() {
-    const items = [];
-    for (let offset = 0; ; offset += 120) { const page = await ask(`/api/model-assets?limit=120&offset=${offset}`); items.push(...page.items); if (page.items.length < 120) break; }
+    // The first page says how many there are; the rest are asked for together instead of one after another.
+    const first = await ask('/api/model-assets?limit=120&offset=0'), items = [...first.items], total = Number(first.total) || 0;
+    if (first.items.length < 120) return items;
+    const offsets = []; for (let offset = 120; offset < total; offset += 120) offsets.push(offset);
+    for (const page of await Promise.all(offsets.map(offset => ask(`/api/model-assets?limit=120&offset=${offset}`)))) items.push(...page.items);
+    // A list that grew while it was read is finished one page at a time, as before.
+    for (let offset = Math.max(120, offsets.at(-1) + 120 || 120); items.length >= offset; offset += 120) { const page = await ask(`/api/model-assets?limit=120&offset=${offset}`); items.push(...page.items); if (page.items.length < 120) break; }
     return items;
   }
   function build(items, at) {
