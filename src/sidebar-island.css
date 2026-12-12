@@ -166,6 +166,13 @@
   :root:not([data-ui-viewport=mobile]) body:not([data-workspace=home]) #sidebar .sidebar-bottom:not(.is-task-folded):has(.global-task-status:not([hidden])) .comfy-status-copy { opacity:1; }
   :root:not([data-ui-viewport=mobile]) body:not([data-workspace=home]) #sidebar .sidebar-bottom:has(.global-task-status:not([hidden])) .resource-monitor-summary { display:none; }
   :root:not([data-ui-viewport=mobile]) body[data-workspace=home] #sidebar .global-task-fold { display:none; }
+  /* with the task bar open, hovering the bar or its arrow keeps the bar as it is; only the icon column opens the island */
+  :root:not([data-ui-viewport=mobile]) body:not([data-workspace=home]) #sidebar .sidebar-bottom:not(.is-task-folded):not(.is-peek):has(.global-task-status:not([hidden])) { height:86px; }
+  :root:not([data-ui-viewport=mobile]) body:not([data-workspace=home]) #sidebar .sidebar-bottom:not(.is-task-folded):not(.is-peek):has(.global-task-status:not([hidden])) .resource-monitor-details { opacity:0; }
+  /* folded: the arrow click leaves the pointer over the island, so it stays small until the icon column is touched */
+  :root:not([data-ui-viewport=mobile]) body:not([data-workspace=home]) #sidebar .sidebar-bottom.is-task-folded:not(.is-peek):has(.global-task-status:not([hidden])) { width:52px; height:86px; }
+  :root:not([data-ui-viewport=mobile]) body:not([data-workspace=home]) #sidebar .sidebar-bottom.is-task-folded:not(.is-peek):has(.global-task-status:not([hidden])) :is(.resource-monitor-summary,.resource-monitor-details,.comfy-status-copy,.global-task-fold) { opacity:0; pointer-events:none; }
+  :root:not([data-ui-viewport=mobile]) body:not([data-workspace=home]) #sidebar .sidebar-bottom.is-task-folded:not(.is-peek):has(.global-task-status:not([hidden]))::after { opacity:1; animation:task-fold-beat 1.6s ease-in-out infinite; }
 }
 
 /* ---------- what comes out beside an icon ---------- */

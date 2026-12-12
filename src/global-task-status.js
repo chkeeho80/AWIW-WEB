@@ -35,6 +35,14 @@ export function createGlobalTaskStatus({element,navigate,fetchImpl=globalThis.fe
   function paintFold(){island?.classList.toggle('is-task-folded',folded);const label=folded?tr('Keep the task bar open','작업 바 펴 두기'):tr('Fold the task bar','작업 바 접기');setAttr(fold,'title',label);setAttr(fold,'aria-label',label);setAttr(fold,'aria-pressed',folded?'true':'false');}
   const toggleFold=event=>{event.stopPropagation();folded=!folded;try{win.localStorage.setItem(FOLD_KEY,folded?'1':'0');}catch{}paintFold();if(event.detail)fold.blur();};
   fold.addEventListener('click',toggleFold);
+  // While the task bar is open the island grows only from its icon column (ring, ComfyUI), never from the bar
+  // or the fold arrow; leaving the island lets it settle back to the bar.
+  const ICON_COLUMN=56;
+  const peek=event=>{if(!island)return;const r=island.getBoundingClientRect(),zoom=r.width/(island.offsetWidth||r.width)||1;if(event.clientX-r.left<ICON_COLUMN*zoom)island.classList.add('is-peek');};
+  const unpeek=()=>island?.classList.remove('is-peek');
+  const focusPeek=event=>{if(event.target!==fold&&event.target!==element)island.classList.add('is-peek');};
+  const focusLeave=event=>{if(!island.contains(event.relatedTarget))unpeek();};
+  island?.addEventListener('pointermove',peek);island?.addEventListener('pointerleave',unpeek);island?.addEventListener('focusin',focusPeek);island?.addEventListener('focusout',focusLeave);
   const live=doc.createElement('span');live.className='global-task-announcement';live.setAttribute('role','status');live.setAttribute('aria-live','polite');element.after(live);
   const tr=(en,ko)=>locale()==='ko'?ko:en;
   const setText=(node,text)=>{if(node.textContent!==text)node.textContent=text;};
@@ -95,5 +103,5 @@ export function createGlobalTaskStatus({element,navigate,fetchImpl=globalThis.fe
   const open=()=>{if(primaryId)navigate('tasks','all?id='+encodeURIComponent(primaryId));};
   element.addEventListener('click',open);doc.addEventListener('visibilitychange',wake);win.addEventListener('focus',wake);
   element.hidden=true;paintFold();void load();
-  return{refresh:render,dispose(){disposed=true;win.clearTimeout(timer);win.clearTimeout(timeout);controller?.abort();element.removeEventListener('click',open);fold.removeEventListener('click',toggleFold);fold.remove();island?.classList.remove('is-task-folded');doc.removeEventListener('visibilitychange',wake);win.removeEventListener('focus',wake);live.remove();}};
+  return{refresh:render,dispose(){disposed=true;win.clearTimeout(timer);win.clearTimeout(timeout);controller?.abort();element.removeEventListener('click',open);fold.removeEventListener('click',toggleFold);island?.removeEventListener('pointermove',peek);island?.removeEventListener('pointerleave',unpeek);island?.removeEventListener('focusin',focusPeek);island?.removeEventListener('focusout',focusLeave);island?.classList.remove('is-peek');fold.remove();island?.classList.remove('is-task-folded');doc.removeEventListener('visibilitychange',wake);win.removeEventListener('focus',wake);live.remove();}};
 }
