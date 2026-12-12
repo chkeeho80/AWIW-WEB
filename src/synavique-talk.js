@@ -103,7 +103,7 @@ export function createSynaviqueWorkspace({ toast = () => {}, icon = () => '', es
 <aside class="syt-past" data-ref="past"></aside>
 <section class="syt-sheet" data-ref="links" role="dialog" aria-label="${tr('Connected AIs', '연결된 AI')}"></section>`;
     root.querySelectorAll('[data-ref]').forEach(node => { refs[node.dataset.ref] = node; });
-    remembrance = createCreativeChoice({root,request,esc,trigger:refs.memory,provider:()=>answering});
+    remembrance = createCreativeChoice({root,request,esc,fail,trigger:refs.memory,provider:()=>answering});
   }
   const refs = {};
   const view = () => choosing ? 'pick' : (roomId || seed || sending) ? 'talk' : 'empty';
@@ -328,12 +328,15 @@ export function createSynaviqueWorkspace({ toast = () => {}, icon = () => '', es
         if (own!==alive || epoch!==conversation) return;
         ids.push(await uploadFile(item,destination));
       }
-      if (own!==alive || epoch!==conversation || target!==answering || option!==remembrance.current()) return;
+      if (own!==alive || epoch!==conversation || target!==answering) return;
+      // A settings refresh can finish during an upload. Never attach a new
+      // choice to an earlier send or silently discard the user's message.
+      const reference=option===remembrance.current()?option:null;
       originMessage = '';
       await request(`/rooms/${roomId}/messages`, { method: 'POST', body: { content, target, ...(ids.length ? { attachmentIds: ids } : {}),
-        ...(option ? {reminique:{...option,roomId}} : {}) } });
+        ...(reference ? {reminique:{...reference,roomId}} : {}) } });
       if (own!==alive || epoch!==conversation) return;
-      remembrance.accepted(option);
+      remembrance.accepted(reference);
       refs.input.value = ''; grow(); staged = []; for (const v of versions()) if (!v.chosen && v.messageId) picks[v.messageId] = v.items[(pickOrder.get(v.key) || [0])[0]].id; save(); at = -1; runStarted = Date.now();
       await refreshRoom(own);
     } catch (error) { fail(error); }
@@ -476,7 +479,7 @@ export function createSynaviqueWorkspace({ toast = () => {}, icon = () => '', es
   }
   let onLanguage = null;
   function unmount() {
-    conversation++; remembrance?.reset(); remembrance=null;
+    conversation++; remembrance?.dispose(); remembrance=null;
     originMessage = '';
     alive++; events?.close(); events = null; clearInterval(poll); clearInterval(usageTimer); clearInterval(tick); clearInterval(loginTimer); poll = usageTimer = tick = loginTimer = null;
     if (onLanguage) globalThis.removeEventListener?.('awiw:languagechange', onLanguage); onLanguage = null;

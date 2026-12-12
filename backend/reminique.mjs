@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { memorySpace } from './reminique-space.mjs';
 import { createPatternReader, patternControls } from './reminique-patterns.mjs';
-import { creativeBrief } from './reminique-context.mjs';
+import { creativeBrief, referenceControls } from './reminique-context.mjs';
 import { creationGraph, mediaKind } from './reminique-creation.mjs';
 
 const hash = value => createHash('sha256').update(value).digest('hex');
@@ -26,6 +26,7 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
     CREATE INDEX IF NOT EXISTS links_by_image ON links(asset,at DESC);
   `);
   const controls = patternControls(db);
+  const reference = referenceControls(db);
   const excluded = new Set(db.prepare('SELECT asset FROM excluded').all().map(row => row.asset));
   const insert = db.prepare('INSERT OR IGNORE INTO links VALUES(?,?,?,?,?,?)');
   let fingerprint;
@@ -134,6 +135,11 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
   return {
     close: () => db.close(),
     async handle({ method, path, query, body, signal }) {
+      if (path==='/api/reminique/reference' && memoryHistory) {
+        if (method!=='GET' && method!=='PUT') throw fail(405, 'Unsupported method.');
+        const {recording}=memoryHistory.status();
+        return {data:{recording,reference:method==='PUT'?reference.save(body):reference.read()}};
+      }
       const space = path === '/api/reminique/space';
       const flashback = path === '/api/reminique/flashback';
       const brief = path === '/api/reminique/brief';
@@ -181,7 +187,7 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
         : id ? page(id, picture, offset, talks, filmLinks, graph) : browse(graph, query, offset);
       if (incomplete || providers?.some(item => item?.status === 'rejected')) data.partial = true;
       if (patterns && (data.incomplete || data.partial)) data.items=[];
-      if (brief) return {data:creativeBrief(data)};
+      if (brief) return {data:{...creativeBrief(data),reference:reference.read()}};
       return { data };
     },
   };
