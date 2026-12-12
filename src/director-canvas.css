@@ -1070,3 +1070,12 @@ audio.dc-audio { width:100%; height:36px; cursor:auto; }
 .dcf-under button { padding:6px 0 !important; transition:color .2s; } .dcf-under button:hover { color:#F1EEE8; }
 .dc-film.is-pre .dcf-under { display:none; }
 @media (max-height:800px) { .dcf-cut { padding:6px 14px !important; } .dcf-cut b { font-size:17px; } .dcf-left .dcf-how { display:none; } .dcf-story-list { margin-top:16px; } }
+
+.dcf-talk { margin-top:26px; max-width:440px; }
+.dcf-talk .dcf-said { margin:0 0 14px; font-size:15px; line-height:1.7; color:rgb(241 238 232 / .72); cursor:default; }
+.dcf-talk .dcf-said.is-long { display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; cursor:pointer; }
+.dcf-talk .dcf-said.is-long.is-open { display:block; }
+.dcf-talk .dcf-told { display:inline-block; margin:0 0 12px; padding:9px 16px; border-radius:18px; background:#F1EEE8; color:#111; font-size:15px; }
+.dcf-talk .dcf-inp { height:48px; box-shadow:none; background:rgb(255 255 255 / .06); }
+.dcf-talk .dcf-inp input { font-size:15px; }
+.dcf-cut-mark.is-soft { color:rgb(241 238 232 / .6) !important; }

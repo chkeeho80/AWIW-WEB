@@ -2,6 +2,7 @@ import { registerMessages } from '../i18n.js';
 
 registerMessages('directorCanvas', {
   en: {
+    filmTell: 'Say anything about the film', filmCutAgain: 'making it again · take {n}',
     filmListNew: 'New canvas', filmListClose: 'Close', filmChecking: 'Reading the draft once more…',
     filmCutMaking: 'being made', filmCutWaiting: 'not made yet',
     filmDoPicture: 'Drawing · {t}', filmDoJoin: 'Joining the cuts', filmDoLooking: 'The AI is watching what it just made', filmDoThinking: 'The AI is deciding what comes next', filmCutOff: 'the AI found it off', filmCutBehind: 'made before a change',
@@ -58,6 +59,7 @@ registerMessages('directorCanvas', {
     lipsyncPreparing: 'Preparing lip sync ({phase})… You can keep working; press Lip sync again when it is ready.', lipsyncReady: 'Lip sync is ready.', lipsyncCannot: 'Lip sync cannot be prepared here: {reason}', lipsyncFailed: 'Lip sync could not be prepared: {reason}',
   },
   ko: {
+    filmTell: '영화에 대해 무엇이든 말하기', filmCutAgain: '다시 만드는 중 · {n}번째',
     filmListNew: '새로 만들기', filmListClose: '닫기', filmChecking: '쓴 것을 한 번 더 읽어 보는 중…',
     filmCutMaking: '만드는 중', filmCutWaiting: '아직 안 만들었어요',
     filmDoPicture: '그리는 중 · {t}', filmDoJoin: '컷들을 이어 붙이는 중', filmDoLooking: 'AI가 방금 만든 것을 보는 중', filmDoThinking: 'AI가 다음 할 일을 정하는 중', filmCutOff: 'AI가 보기에 어긋남', filmCutBehind: '준비물이 바뀌기 전에 만든 컷',
