@@ -1,0 +1,35 @@
+/* Settings as a globe of light. */
+.settings-globe-host { position:relative; height:100vh; overflow:hidden; }
+.sg { position:absolute; inset:0; overflow:hidden; background:#08080A; color:#F1EEE8; user-select:none; }
+.sg canvas { position:absolute; inset:0; width:100%; height:100%; }
+.sg h1 { position:absolute; left:clamp(40px, 5vw, 84px); top:clamp(36px, 5.7vh, 62px); margin:0; font-size:15px; font-weight:500; letter-spacing:.14em; color:#F0B35A; }
+.sg-name { position:absolute; left:0; top:0; white-space:nowrap; padding:10px 14px 10px 20px; color:inherit; text-decoration:none; transform-origin:0 50%; will-change:transform, opacity; text-shadow:0 0 14px #08080A, 0 0 6px #08080A; }
+.sg-name b { font-size:24px; font-weight:600; letter-spacing:-.01em; transition:color .25s; }
+.sg-name small { margin-left:12px; font-size:15px; color:rgb(241 238 232 / .52); }
+.sg-name:hover b { color:#F0B35A; } .sg-name.is-bad small { color:#FF7A66; }
+.sg-foot { position:absolute; left:0; right:0; bottom:clamp(24px, 5vh, 54px); text-align:center; transition:opacity .5s; }
+.sg-foot p { margin:14px 0 0; font-size:15px; color:rgb(241 238 232 / .26); }
+.sg-legend { display:flex; justify-content:center; flex-wrap:wrap; gap:6px 38px; font-size:17px; color:rgb(241 238 232 / .52); }
+.sg-legend button { font:inherit; color:inherit; background:none !important; border:0 !important; box-shadow:none !important; min-height:0; padding:8px 4px; cursor:pointer; transition:color .25s; }
+.sg-legend button:hover { color:#F1EEE8; }
+.sg-legend i { display:inline-block; width:9px; height:9px; margin-right:10px; border-radius:50%; transform:translateY(-1px); }
+.sg-back { position:absolute; left:clamp(40px, 5vw, 84px); top:calc(clamp(36px, 5.7vh, 62px) + 40px); font-size:16px; color:rgb(241 238 232 / .52); text-decoration:none; opacity:0; pointer-events:none; transition:opacity .4s, color .2s; }
+.sg-back:hover { color:#F1EEE8; }
+.sg-page { position:absolute; top:0; right:0; bottom:0; width:clamp(560px, 67%, 1260px); max-width:calc(100% - 300px); overflow:hidden; opacity:0; transform:translateX(40px); pointer-events:none; transition:opacity .5s, transform .8s cubic-bezier(.2,.7,.2,1); }
+.sg-page-in { position:absolute; inset:0; overflow:auto; scrollbar-width:none; }
+.sg-page-in::-webkit-scrollbar { display:none; }
+.sg.is-page .sg-page { opacity:1; transform:none; pointer-events:auto; transition-delay:.2s; }
+.sg.is-page .sg-back { opacity:1; pointer-events:auto; }
+.sg.is-page .sg-foot { opacity:0; pointer-events:none; }
+
+/* The settings page beside the globe: the same controls as before, without the boxes they sat in. */
+.sg-page .live-utilities, .sg-page .settings-v2-panel, .sg-page .settings-v2-panel > div, .sg-page .settings-workspace,
+.sg-page .settings-card, .sg-page .settings-region, .sg-page .settings-section, .sg-page .download-settings-card, .sg-page .download-preview-card,
+.sg-page .settings-preview-card, .sg-page aside, .sg-page .settings-preference-row, .sg-page .ai-v3-targets, .sg-page .ai-v3-target-note,
+.sg-page .ai-v3-flow, .sg-page .settings-form-actions, .sg-page .ai-v3-connection-guide, .sg-page .civitai-key-state, .sg-page .settings-region-header,
+.sg-page .ytm-section, .sg-page .app-update-safety, .sg-page .app-update-history, .sg-page .download-safety-note, .sg-page .settings-key-note {
+  background:transparent !important; border-color:transparent !important; box-shadow:none !important; }
+.sg-page .settings-workspace { padding-top:clamp(36px, 5.7vh, 62px); padding-right:clamp(28px, 3vw, 56px); }
+.sg-page .download-path-field { background:rgb(241 238 232 / .05) !important; border-color:transparent !important; }
+/* One dark look is all there is: the theme card and its preview say nothing. */
+.sg-page .settings-appearance-region, .sg-page .settings-preview-card, .sg-page .settings-general-inspector > :first-child:not(.settings-about) { display:none !important; }

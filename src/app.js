@@ -184,8 +184,8 @@ function applyAssetRouteNow(route,options={}){
 }
 function navLink(c) {
   const name=escapeHtml(categoryName(c));
-  const leaves=visibleLeaves(c),last=(c.id==='settings'&&appUpdates.snapshot?.available?leaves.find(leaf=>leaf[0]==='updates'):null)||(c.id==='director'?null:leaves.find(leaf=>leaf[0]===state.lastLeaves[c.id]))||leaves[0];
-  const active=c.id===state.category,children=active&&c.leaves.length>1?'<div class="nav-subnavigation"'+(c.id==='settings'?' data-settings-navigation':'')+'>'+sectionNavigation(c)+'</div>':'';
+  const leaves=visibleLeaves(c),last=(c.id==='settings'&&appUpdates.snapshot?.available?leaves.find(leaf=>leaf[0]==='updates'):null)||(c.id==='director'||c.id==='settings'?null:leaves.find(leaf=>leaf[0]===state.lastLeaves[c.id]))||leaves[0];
+  const active=c.id===state.category,children=active&&c.id!=='settings'&&c.leaves.length>1?'<div class="nav-subnavigation"'+(c.id==='settings'?' data-settings-navigation':'')+'>'+sectionNavigation(c)+'</div>':'';
   // The collapsed rail shows only icons; its flyout lists a section's pages.
   const flyout=c.id!=='settings'&&leaves.length>1?'<template class="nav-flyout-source">'+visibleLeaves(c).filter(leaf=>c.id!=='assets'||leaf[0]!=='components').map(leaf=>'<a href="#'+c.id+'/'+leaf[0]+'"'+(active&&leaf[0]===(c.id==='assets'&&state.leaf==='components'?'models':state.leaf)?' aria-current="page"':'')+'>'+escapeHtml(leafName(leaf))+'</a>').join('')+'</template>':'';
   return '<div class="nav-group" data-nav-group="'+c.id+'"><a class="nav-item" href="#'+c.id+'/'+last[0]+'" data-category="'+c.id+'" aria-label="'+name+'">'+(navTileIds.includes(c.id)?navTile(c.id):c.id==='home'?icon('grid-2x2'):renderNavigationIcon(c.id))+'<span class="nav-name">'+name+'</span></a>'+children+flyout+'</div>';
@@ -314,7 +314,7 @@ function renderRoute({restoreCurrent=false}={}) {
   else if(category.id==='civitai'&&leaf[0]==='updates') {document.body.dataset.barless='true';host.innerHTML='<div id="updates-content"></div>';updates.mount($('#updates-content'));}
   else if(category.id==='civitai'&&leaf[0]==='curate') {document.body.dataset.barless='true';host.innerHTML='<div id="curate-content"></div>';curateWorkspace.mount($('#curate-content'));}
   else if(category.id==='civitai') {document.body.dataset.barless='true';host.innerHTML='<div id="civitai-content"></div>';civitai.mount($('#civitai-content'),leaf[0]);}
-  else {if(activityPage)document.body.dataset.barless='true';host.innerHTML='<div id="utilities-content"'+(activityPage?' class="records-day-host"':'')+'></div>';utilities.mount($('#utilities-content'),category.id,leaf[0],utilityParams);}
+  else {document.body.dataset.barless='true';host.innerHTML='<div id="utilities-content" class="'+(activityPage?'records-day-host':'settings-globe-host')+'"></div>';utilities.mount($('#utilities-content'),category.id,leaf[0],utilityParams);}
   document.title=documentTitle;
   if(changed) window.scrollTo(0,0);
   if(category.id==='home'||(category.id==='assets'&&['models','components','images','videos','music'].includes(leaf[0]))||(category.id==='civitai'&&!['studio','curate'].includes(leaf[0])))startupDiagnostics.workspaceReady();

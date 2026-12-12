@@ -42,14 +42,17 @@ export function createUtilityWorkspaces({escapeHtml,toast,navigate,openModel,ope
   const youtube=workspace(()=>import('./youtube-connection-settings.js'),module=>module.createYouTubeConnectionSettings(ownerOptions),[...settingsStyles,'/src/youtube-connection-settings.css'],{settings:true});
   const ai=workspace(()=>import('./ai-connection-settings.js'),module=>module.createAiConnectionSettings(ownerOptions),[...settingsStyles,'/src/settings-ai-v3.css'],{settings:true});
   const records=workspace(()=>import('./records-day.js'),module=>module.createRecordsDay(ownerOptions),['/src/records-day.css']);
+  // Settings is the globe; the page a category opens is one of the settings pages above, mounted beside it.
+  const settingPages={general,updates,downloads,'ai-connections':ai,civitai:connections,youtube};
+  const globe=workspace(()=>import('./settings-globe.js'),module=>module.createSettingsGlobe({...ownerOptions,pages:{open(leaf,host,params){const page=settingPages[leaf]||general;void Promise.resolve(page.mount(host,params)).catch(()=>{});return()=>page.unmount();}}}),['/src/settings-globe.css']);
   return {
     mount(target,category,leaf,params){
       active?.unmount();
       if(category==='tasks'||category==='activity'){
         active=records;return records.mount(target,category==='tasks'?'tasks':'history',params);
       }
-      active=({general,updates,downloads,'ai-connections':ai,civitai:connections,youtube})[leaf]||connections;
-      return active.mount(target,params);
+      active=globe;
+      return globe.mount(target,settingPages[leaf]?leaf:'civitai',params);
     },
     unmount(){active?.unmount();active=null;},
   };
