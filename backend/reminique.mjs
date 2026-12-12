@@ -138,12 +138,12 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
   return {
     close: () => db.close(),
     async handle({ method, path, query, body, signal }) {
-      if (path==='/api/reminique/reasons' && memoryHistory) {
+      if ((path==='/api/reminique/reasons' || path==='/api/reminique/relationship') && memoryHistory) {
         if (method!=='PUT') throw fail(405,'Unsupported method.');
         if (!isWorkspaceRequest()) throw fail(403,'Use the local memory map.');
         const talks=await conversations();
         signal?.throwIfAborted();
-        return {data:talks.reasons.update(body)};
+        return {data:path==='/api/reminique/relationship'?talks.reasons.updateRelationship(body):talks.reasons.update(body)};
       }
       if (path==='/api/reminique/video-choice' && memoryHistory && videoWorks) {
         if (method!=='POST') throw fail(405,'Unsupported method.');
@@ -231,7 +231,7 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
       if (incomplete || providers?.some(item => item?.status === 'rejected')) data.partial = true;
       if (patterns && (data.incomplete || data.partial)) data.items=[];
       if (patterns && talks.reasons) {
-        const reasons=talks.reasons.read(data.hidden);
+        const reasons=talks.reasons.read(data.hidden,!brief);
         applyReasons(data,reasons);
         if (!brief) data.reasons=reasons;
       }

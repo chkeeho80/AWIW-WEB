@@ -3,10 +3,16 @@ import { topicName, valueName, reasonLabel } from './reminique-labels.js';
 
 const L=(ko,en)=>getLocale()==='ko'?ko:en;
 function questionText(q) {
+  const warm=q.voice==='answered';
+  if (warm && q.action==='delete') return L('이번엔 어떤 이유로 지웠는지 들려줄래요?','Would you like to share what led you to delete it this time?');
+  if (warm && q.action==='retry') return L('다시 만들어 보게 된 이야기도 들려줄래요?','Would you like to share what led you to make it again?');
   if (q.action==='delete') return L('아까 지웠다고 했는데, 어떤 이유였어요?','You mentioned deleting something. What was the reason?');
   if (q.action==='retry') return L('다시 만들게 된 이유가 있었어요?','What led you to make it again?');
   const topic=topicName(q.source),from=valueName(q.previous),to=valueName(q.value);
-  return topic+' · '+from+' → '+to+'\n'+L('요즘 이렇게 바꾼 이유가 있었어요?','What led to this recent change?');
+  const text=warm?L('요즘 이렇게 바꾸게 된 이야기도 들려줄래요?','Would you like to tell me what inspired this change?'):
+    ['told','skipped'].includes(q.voice)?L('이 변화에 이유가 있었나요?','Any reason for the change?'):
+    L('요즘 이렇게 바꾼 이유가 있었어요?','What led to this recent change?');
+  return topic+' · '+from+' → '+to+'\n'+text;
 }
 
 // This small prompt lives after a completed answer, outside message history,

@@ -1,5 +1,6 @@
 import { getLocale } from './i18n.js';
 import { topicName, valueName, reasonLabel } from './reminique-labels.js';
+import { relationshipPanel, relationshipAction } from './reminique-relationship.js';
 
 const L=(ko,en)=>getLocale()==='ko'?ko:en;
 const when=date=>new Date(date+'T12:00:00').toLocaleDateString(getLocale(),{year:'numeric',month:'short',day:'numeric'});
@@ -82,8 +83,8 @@ export function createPatternsPanel({panel,trigger,signal,esc,button,symbol,titl
     const aboutQuestions=!questions?.enabled?L('다시 켜기 전까지 먼저 묻지 않아요.','Reminique will stay quiet until you turn this back on.'):
       !enabled || !data.recording?L('기록과 이유 기억을 켜야 질문할 수 있어요.','Questions require recording and reasons to be on.'):
       waiting?L(timing+'까지는 묻지 않아요.', 'No questions before '+timing+'.'):
-      L('시나비크의 자동 참고에서 ‘한 가지 제안’을 고른 경우에만 가끔 물어요. 건너뛰면 14일간 쉬어요.',
-        'Only with Auto and Suggest one idea in Synavique. Skip pauses questions for 14 days.');
+      L('시나비크의 자동 참고에서 ‘한 가지 제안’을 고른 경우에만 가끔 물어요. 건너뛰면 최소 14일간 쉬어요.',
+        'Only with Auto and Suggest one idea in Synavique. Skip pauses questions for at least 14 days.');
     const held=data.items.filter(item=>item.deferred).length;
     const state=!enabled?L('꺼짐','Off'):held?L(held+'개 조건부 참고',held+' limited'):L('최근 30일','Last 30 days');
     const entries=items.map(item=>{
@@ -154,6 +155,7 @@ export function createPatternsPanel({panel,trigger,signal,esc,button,symbol,titl
   function paint(focus) {
     const body=$('.rmp-list');
     const expanded=$('.rmp-reasons')?.open;
+    const relationship=$('.rmr')?.open;
     const current=data.items.find(item=>item.topic===topic)||data.items[0];
     const hidden=data.hidden.map(key=>`<button type="button" data-restore="${key}">${topicName(key)}<span>${L('다시 보기','Restore')}</span></button>`).join('');
     const paused=!data.recording?L('자동 기록이 멈춰 있어요. 기존 기록만 살펴봐요.','Recording paused. Using existing records.'):'';
@@ -174,9 +176,10 @@ export function createPatternsPanel({panel,trigger,signal,esc,button,symbol,titl
       'Only active days count. A day without a majority is mixed. A pattern needs a majority on at least three days and on more than half the days shown for that period.');
     const note=L('한 번에 나온 결과는 한 건으로 묶고, 영상 길이는 초 단위로 반올림해요. 머리색은 캐릭터마다 그날 마지막으로 바꾼 색을 봐요. 숨겨도 원래 기록은 남아요.',
       'Outputs from one run count once. Clip lengths are rounded to seconds. Hair changes count once per character per day, using the last color. Hiding a topic keeps its records.');
-    body.innerHTML=reasonList()+detail+(hidden?`<div class="rmp-hidden"><small>${L('숨긴 항목','Hidden topics')}</small>${hidden}</div>`:'')+
+    body.innerHTML=relationshipPanel(data,esc)+reasonList()+detail+(hidden?`<div class="rmp-hidden"><small>${L('숨긴 항목','Hidden topics')}</small>${hidden}</div>`:'')+
       `<details class="rmp-help"><summary>${L('어떻게 읽나요?','How to read this')}</summary><p>${help} ${note}</p></details>`;
     if (expanded && $('.rmp-reasons')) $('.rmp-reasons').open=true;
+    if (relationship && $('.rmr')) $('.rmr').open=true;
     if (focus) $(focus)?.focus({preventScroll:true});
   }
   function examples(open) {
@@ -187,19 +190,21 @@ export function createPatternsPanel({panel,trigger,signal,esc,button,symbol,titl
   }
   function snapshot() {
     return {topic,date,expanded:$('[data-examples]')?.getAttribute('aria-expanded')==='true',scroll:$('.rmp-body').scrollTop,
-      reasons:$('.rmp-reasons')?.open};
+      reasons:$('.rmp-reasons')?.open,relationship:$('.rmr')?.open};
   }
   async function load(update,restore) {
     request?.abort();request=new AbortController();
     const req=request.signal;
     const state=$('.rmp-state'), body=$('.rmp-body');
     const reasons=update && ('forget' in update || 'enabled' in update || 'asking' in update);
+    const relation=update && ['adaptive','quietToday','resetReactions'].find(key=>Object.hasOwn(update,key));
     state.textContent=update?L('변경 중…','Updating…'):L('기록을 살펴보는 중…','Reading records…');
     $('.rmp-list').replaceChildren();
     highlight([]);
     try {
       if (update) {
-        const result=await fetch(reasons?'/api/reminique/reasons':url,{method:'PUT',headers:{'Content-Type':'application/json','X-AWIW-Request':'1'},
+        const target=relation?'/api/reminique/relationship':reasons?'/api/reminique/reasons':url;
+        const result=await fetch(target,{method:'PUT',headers:{'Content-Type':'application/json','X-AWIW-Request':'1'},
           body:JSON.stringify(update),signal:req});
         if (!result.ok) throw new Error();
       }
@@ -212,6 +217,8 @@ export function createPatternsPanel({panel,trigger,signal,esc,button,symbol,titl
       data=next;
       paint();
       if (restore?.reasons && $('.rmp-reasons')) $('.rmp-reasons').open=true;
+      if (restore?.relationship && $('.rmr')) $('.rmr').open=true;
+      if (relation) $(relation==='resetReactions'?'[data-reset-reactions]':'[data-relation="'+relation+'"]')?.focus({preventScroll:true});
       if (reasons) $('asking' in update?'[data-asking]':'[data-reasons]')?.focus({preventScroll:true});
       if (restore && date===restore.date && topic===restore.topic) {
         examples(restore.expanded);
@@ -220,7 +227,8 @@ export function createPatternsPanel({panel,trigger,signal,esc,button,symbol,titl
     } catch {
       if (req.aborted) return;
       data=null;
-      state.textContent=reasons?L('선택 이유가 바뀌었거나 저장을 확인하지 못했어요.','Reasons changed or the update could not be confirmed.'):
+      state.textContent=relation?L('반응 기록이 바뀌었거나 저장을 확인하지 못했어요.','Reactions changed or the update could not be confirmed.'):
+        reasons?L('선택 이유가 바뀌었거나 저장을 확인하지 못했어요.','Reasons changed or the update could not be confirmed.'):
         L('기록을 모두 확인하지 못했어요.','Some records could not be verified.');
       $('.rmp-list').innerHTML=`<button class="rmp-retry" type="button" data-try>${L('다시 확인','Retry')}</button>`;
     }
@@ -247,6 +255,7 @@ export function createPatternsPanel({panel,trigger,signal,esc,button,symbol,titl
     if (d.do==='patternsBack') back();
     if (el.hasAttribute('data-try')) void load();
     if (!data) return;
+    if (relationshipAction(panel,el,data.reasons?.relationship,update=>void load(update,snapshot()))) return;
     if (d.asking!==undefined && data.reasons?.questions) {
       const {revision,enabled}=data.reasons.questions;
       void load({revision,asking:!enabled},snapshot());

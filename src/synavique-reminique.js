@@ -3,6 +3,22 @@ import { synaviqueProviderName } from './synavique-provider-ids.js';
 import { getLocale } from './i18n.js';
 
 const L=(ko,en)=>getLocale()==='ko'?ko:en;
+function receipt(reason) {
+  if (typeof reason.quietToday==='boolean') return reason.quietToday?
+    L('오늘은 레미니크가 먼저 묻지 않을게요.','Reminique won’t ask questions for the rest of today.'):
+    L('오늘 쉬기를 해제했어요. 기존 질문 설정을 따를게요.','Today’s pause is over. Your usual question settings apply.');
+  const {what,why}=reasonLabel(reason);
+  const choice=what+' · '+why;
+  if (reason.mode==='answered') {
+    const use=!reason.topic?L('취향을 판단하는 데 쓰지 않을게요.','I won’t draw conclusions about your taste.'):
+      reason.cause==='shorts'?L('쇼츠나 릴스를 만들 때만 참고할게요.','I’ll only use this for Shorts or Reels.'):
+      reason.cause==='personal'?L('평소 작업에도 참고할게요.','I’ll keep this in mind for everyday projects.'):
+      L('평소 작업에 자동으로 적용하지 않을게요.','I’ll leave this out of automatic references for everyday projects.');
+    return choice+' · '+use;
+  }
+  if (reason.mode==='told' || reason.mode==='skipped') return choice+' · '+L('기억했어요','Remembered');
+  return L('레미니크에 기억함','Remembered locally')+' · '+choice;
+}
 const name=()=>L('레미니크','Reminique');
 const mark='<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="2.6"/><circle cx="18" cy="5" r="2.1"/><circle cx="18" cy="18" r="2.6"/><path d="M8 11C12 11 11 5 15.5 5M8 13c4 0 4 5 7 5"/></svg>';
 const once=()=>L('이번만','Once');
@@ -65,10 +81,8 @@ export function createCreativeChoice({root,trigger,request,esc,provider,fail}) {
       hint.querySelector('[data-forget]').hidden=!reason?.token;
       const status=hint.querySelector('span');
       if (reason?.unavailable) status.textContent=L('선택 이유를 기록하지 못했어요.','Could not save the reason.');
-      else if (reason) {
-        const {what,why}=reasonLabel(reason);
-        status.textContent=L('레미니크에 기억함','Remembered locally')+' · '+what+' · '+why;
-      } else status.textContent=L(
+      else if (reason) status.textContent=receipt(reason);
+      else status.textContent=L(
         `${ai}에 보낸 대화에서 직접 설명한 선택 이유를 30일간 기억해요. 관련 창작 통계만 추가로 보내요.`,
         `Reasons you explain to ${ai} are remembered for 30 days. Only related trends are added to requests.`);
       hint.querySelector('[data-disable]').disabled=busy || reading;

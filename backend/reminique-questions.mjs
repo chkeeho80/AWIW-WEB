@@ -56,8 +56,11 @@ export function createQuestions({store,history,runs,readCreativeBrief}) {
         veto.test(user.content) || skipsMemory(user.content)) return;
     const state=store.reasons.read();
     if (!state.enabled || !state.questions.enabled || state.questions.nextAt>Date.now()) return;
-    if (!questionFor(user.content,[],state.items) && !(creativeRequest.test(user.content) && relevant(user.content).size)) return;
+    const direct=questionFor(user.content,[],state.items);
+    if (direct && ['told','skipped'].includes(state.relationship.mode)) return;
+    if (!direct && !(creativeRequest.test(user.content) && relevant(user.content).size)) return;
     return {ticket:randomUUID(),revision:choice.revision,timeZone:choice.timeZone,
+      behavior:state.relationship.mode,relationshipRevision:state.relationship.revision,
       reasonRevision:state.revision,serial:state.questions.revision,user:{id:user.id,createdAt:user.createdAt}};
   }
   function finish(run,user,reply) {
@@ -65,7 +68,7 @@ export function createQuestions({store,history,runs,readCreativeBrief}) {
     if (!q || !reply || reply.status!=='complete' || reply.mediaPreviews?.length || /[?？]|까요[.!~ ]*$/.test(reply.content) ||
         reply.execution?.context?.deliveryState!=='returned' || run.controller.signal.aborted) return;
     const row=questionFor(user.content,q.evidence,store.reasons.read().items);
-    if (!row) return;
+    if (!row || (row.action!=='choose' && ['told','skipped'].includes(q.behavior))) return;
     for (const [key,value] of pending) if (value.expiry<=Date.now()) pending.delete(key);
     if (pending.size>=32) pending.delete(pending.keys().next().value);
     pending.set(user.roomId,{...q,evidence:undefined,reply:reply.id,row,expiry:Date.now()+60000});
@@ -75,6 +78,8 @@ export function createQuestions({store,history,runs,readCreativeBrief}) {
         (q.row.source && !allowed(q,q.row.source)) || !store.reasons.latest(room,q.user.id,q.reply)) return false;
     const state=store.reasons.read();
     return state.enabled && state.revision===q.reasonRevision && state.questions.enabled &&
+      state.relationship.revision===q.relationshipRevision && state.relationship.mode===q.behavior &&
+      (q.shown || state.questions.nextAt<=Date.now()) &&
       state.questions.revision===q.serial && !known(state.items,q.row);
   }
   async function handle(room,body,signal) {
@@ -97,7 +102,7 @@ export function createQuestions({store,history,runs,readCreativeBrief}) {
     if (showing) {
       if (!store.reasons.claim(q.serial)) throw invalid();
       q.serial++;q.shown=true;q.expiry=Date.now()+10*60000;
-      return {question:view};
+      return {question:{...view,voice:q.behavior}};
     }
     const reply=store.reasons.respond(q.serial,q.user,action,{...view,cause});
     pending.delete(room);

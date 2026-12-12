@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { skipsMemory } from './reminique-context.mjs';
+import { createRelationship, dayRequest } from './reminique-relationship.mjs';
 
 // Short, direct explanations only. Never assign a deletion to a nearby file,
 // interpret a question, or let an AI, pasted transcript or example teach us.
@@ -75,6 +76,7 @@ export function createReasonJournal(db) {
     "CREATE TABLE IF NOT EXISTS choice_question_settings (id INTEGER PRIMARY KEY CHECK(id=1),enabled INTEGER NOT NULL,revision INTEGER NOT NULL,next_at INTEGER NOT NULL);"+
     "INSERT OR IGNORE INTO choice_question_settings VALUES(1,1,0,0)");
   const settings=()=>db.prepare('SELECT enabled,revision FROM choice_reason_settings WHERE id=1').get();
+  const relationship=createRelationship(db);
   function questions() {
     const {enabled,revision,nextAt}=db.prepare('SELECT enabled,revision,next_at nextAt FROM choice_question_settings WHERE id=1').get();
     return {enabled:!!enabled,revision,nextAt};
@@ -84,16 +86,33 @@ export function createReasonJournal(db) {
   prune.run(cutoff());
   const select=db.prepare("SELECT c.token,c.action,c.cause,c.topic,c.value,c.at FROM choice_reasons c JOIN messages m ON m.id=c.message JOIN rooms r ON r.id=m.room_id "+
     "WHERE c.at>? AND r.deleted_at IS NULL AND r.purpose='general' AND m.role='user' AND m.status='complete' AND m.created_at=c.at ORDER BY m.seq DESC");
-  function read(hidden=[]) {
+  function read(hidden=[],includeRelationship=true) {
     const {enabled,revision}=settings();
-    return {enabled:!!enabled,revision,questions:questions(),items:select.all(cutoff()).filter(row=>!hidden.includes(row.topic))};
+    const state={enabled:!!enabled,revision,questions:questions(),items:select.all(cutoff()).filter(row=>!hidden.includes(row.topic))};
+    if (includeRelationship) {
+      state.relationship=relationship.read();
+      state.questions.nextAt=Math.max(state.questions.nextAt,state.relationship.until,state.relationship.quietUntil);
+    }
+    return state;
   }
   function save(message,option,history) {
     if (option?.mode!=='auto' || !Number.isSafeInteger(option.revision) || option.topics ||
         message.role!=='user' || message.status!=='complete' || message.attachments.length || !settings().enabled) return;
+    const quietToday=dayRequest(message.content);
+    if (quietToday!==undefined && history?.allowsReason?.(option.revision,'')) {
+      const {revision,quietUntil}=relationship.read();
+      if (!quietToday && !quietUntil) return;
+      relationship.update({revision,quietToday});
+      return {quietToday};
+    }
     const row=explainedChoice(message.content);
     if (!row || !history?.allowsReason?.(option.revision,row.topic)) return;
-    return write(message,row,false);
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      const result=write(message,row,false);
+      db.exec('COMMIT');
+      return result;
+    } catch (error) {db.exec('ROLLBACK');throw error;}
   }
   function write(message,row,fromQuestion) {
     prune.run(cutoff());
@@ -103,7 +122,8 @@ export function createReasonJournal(db) {
     const token=randomUUID();
     db.prepare("INSERT INTO choice_reasons VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(slot) DO UPDATE SET message=excluded.message,token=excluded.token,cause=excluded.cause,at=excluded.at")
       .run(slot,message.id,token,action,cause,topic,value,message.createdAt);
-    return {action,cause,topic,value,token,revision:settings().revision};
+    const mode=relationship.record(message.id,fromQuestion?'answered':'told');
+    return {action,cause,topic,value,token,revision:settings().revision,mode};
   }
   function update(body) {
     if (!body || Object.keys(body).length!==2 || !Number.isSafeInteger(body.revision) || body.revision<0)
@@ -114,7 +134,13 @@ export function createReasonJournal(db) {
     } else if (typeof body.enabled==='boolean') {
       ({changes}=db.prepare('UPDATE choice_reason_settings SET enabled=?,revision=revision+1 WHERE id=1 AND revision=?').run(+body.enabled,body.revision));
     } else if (typeof body.forget==='string' && /^[0-9a-f-]{36}$/.test(body.forget)) {
-      ({changes}=db.prepare('DELETE FROM choice_reasons WHERE token=? AND (SELECT revision FROM choice_reason_settings WHERE id=1)=?').run(body.forget,body.revision));
+      db.exec('BEGIN IMMEDIATE');
+      try {
+        const row=db.prepare('DELETE FROM choice_reasons WHERE token=? AND (SELECT revision FROM choice_reason_settings WHERE id=1)=? RETURNING message').get(body.forget,body.revision);
+        if (row) relationship.forget(row.message);
+        changes=!!row;
+        db.exec('COMMIT');
+      } catch (error) {db.exec('ROLLBACK');throw error;}
     } else throw fail(400,'Invalid reason option.');
     if (!changes) throw fail(409,'Reason changed.');
     return {ok:true};
@@ -139,11 +165,12 @@ export function createReasonJournal(db) {
         .run(action==='mute'?0:until,action==='mute'?0:1,revision);
       if (!changes) throw fail(409,'Question changed.');
       const explanation=action==='answer'?write(message,row,true):null;
+      if (action==='skip') relationship.record(message.id,'skipped');
       db.exec('COMMIT');
       return explanation?{ok:true,explanation}:{ok:true};
     } catch (error) {db.exec('ROLLBACK');throw error;}
   }
-  return {read,save,update,latest,claim,respond};
+  return {read,save,update,latest,claim,respond,updateRelationship:relationship.update};
 }
 
 // The provider only sees the unaffected observations. No raw reason, message,

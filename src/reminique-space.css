@@ -313,6 +313,34 @@ body[data-workspace=reminique] #main .workspace-primary{padding:0}
 .rmp-body details{border-top:1px solid var(--rim);font-size:13px;color:var(--muted)}
 .rmp-body summary{cursor:pointer;padding:12px 5px 8px}
 .rmp-body details p{line-height:1.65}
+.rmr summary{color:#e3ebfd;font-weight:550;min-height:40px}
+.rmr summary span{float:right;font-weight:450;font-size:12px;color:var(--ice)}
+.rmr summary:focus-visible,.rmr button:focus-visible{outline:2px solid var(--ice);outline-offset:-2px}
+.rmr-note,.rmr-confirm{padding:4px 5px 9px;line-height:1.6;word-break:keep-all;overflow-wrap:anywhere}
+.rmr-note{color:#d8e4fa}
+.rmr-trace{position:relative;height:84px;margin:3px 3px 0;background:radial-gradient(ellipse at 50% 42%,#588ff31c,transparent 70%)}
+.rms .rmr-trace svg{position:absolute;inset:0;width:100%;height:60px;stroke:#98c7f594;stroke-width:1.25;fill:none}
+.rms .rmr-trace button{--spark:#a7f3e8;position:absolute;inset-block:0;width:20%;transform:translateX(-50%);justify-content:center;color:var(--muted)}
+.rmr-trace button[data-kind="answered"]{--spark:#aac7ff}
+.rmr-trace button[data-kind="skipped"]{--spark:#d4bcff}
+.rmr-trace button[data-kind="mixed"]{--spark:#f6ceab}
+.rmr-trace button span{position:absolute;top:var(--height);width:10px;height:10px;margin-top:-5px;border-radius:50%;border:1px solid var(--spark);background:var(--spark);box-shadow:0 0 12px var(--spark)}
+.rmr-trace [data-kind="answered"] span{transform:rotate(45deg);border-radius:2px}
+.rmr-trace [data-kind="skipped"] span{background:#151832}
+.rmr-trace [data-kind="mixed"] span{background:linear-gradient(90deg,var(--spark) 50%,#151832 50%)}
+.rmr-trace button[aria-pressed=true] span::after{content:"";position:absolute;inset:-7px;border:1px solid var(--spark);border-radius:50%}
+.rmr-trace time{position:absolute;bottom:4px;font-size:12px;font-variant-numeric:tabular-nums}
+.rmr-trace button[aria-pressed=true] time{color:var(--spark)}
+.rmr-key{font-size:12px;text-align:center;color:#d5e3fe;padding-bottom:8px;border-bottom:1px solid var(--rim)}
+.rms .rmr .rmr-reset,.rms .rmr-confirm button{min-height:34px;font-size:12px;color:var(--ice);padding:0 6px}
+.rmr-confirm small{display:block;line-height:1.55}
+.rmr [hidden]{display:none!important}
+@media(prefers-reduced-motion:no-preference){
+  .rmr[open] .rmr-trace path{stroke-dasharray:430;animation:rmr-draw .9s ease-out}
+  .rmr-trace button[aria-pressed=true] span::after{animation:rmr-light 2.8s ease-in-out infinite}
+}
+@keyframes rmr-draw{from{stroke-dashoffset:430}to{stroke-dashoffset:0}}
+@keyframes rmr-light{0%,100%{opacity:.45;transform:scale(.9)}50%{opacity:1;transform:scale(1.1)}}
 .rmp-reasons summary{color:#e3ebfd;font-weight:550;min-height:40px}
 .rmp-reasons summary span{float:right;color:var(--ice);font-size:12px;font-weight:450}
 .rmp-reasons summary:focus-visible,.rmp-reasons button:focus-visible{outline:2px solid var(--ice);outline-offset:-2px}

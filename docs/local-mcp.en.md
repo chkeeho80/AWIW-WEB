@@ -33,7 +33,18 @@ Choose **Reminique → Auto across app → Suggest one idea** in Synavique to al
 
 For example, Reminique may ask about a change from landscape to portrait when that pattern was used in a creative request. Both periods must have a majority on at least three active days. It can also ask when you say “I deleted that video” or “I remade that picture” without giving a reason. Deleting a file alone never triggers a question. Reminique holds off when you are typing, indicate urgency, already gave a reason or received a question from the AI.
 
-Answering is optional. Selecting a reason links it to this chat for 30 days. Neither the question nor the button selection is sent as a new AI message. Across all rooms, Reminique waits one day after an answer, seven days after an unanswered question and 14 days after **Skip**. **Stop asking** turns questions off until you enable them again. Skipping a question never changes your preferences.
+Answering is optional. Selecting a reason links it to this chat for 30 days. Neither the question nor the button selection is sent as a new AI message. Across all rooms, Reminique waits one day after an answer, seven days after an unanswered question and at least 14 days after **Skip**. **Stop asking** turns questions off until you enable them again. Skipping a question never changes your preferences.
+
+### Our conversations
+
+Choose **Memory map → Creative patterns → Our conversations** and select a light to see how you responded that day. **Adapt to my responses** starts on. Reminique considers the last five days with a response within 90 days. A pattern needs three days with the same response. Repeating it in a day counts once. Days with mixed responses count toward neither pattern. Reminique does not infer mood or count silence as a response.
+
+- If you often give reasons first, Reminique waits two days after the last explanation. If you often skip, it waits 28 days after the last skip. While either pattern holds, it only asks about changes in your creative work.
+- If you often answer, questions sound warmer and Reminique explains how it will use your answer. Your question settings and minimum waiting times always apply.
+
+**No questions today** pauses questions in every room until midnight on the computer running the app. With recording, automatic references and reasons enabled, you can also send “No questions today” or “You can ask again now” as a standalone message in a general Synavique chat. The selected AI receives that message as usual.
+
+Each reaction stores only a link to the message, the response type and the time. This history stays out of AI requests and external MCP results. Turn adaptation off to stop recording new reactions and use the standard intervals. **Reset reaction history** clears reactions even in Trash. Chats, reasons, today’s pause and the standard waiting times stay intact.
 
 ## Use Reminique from an external AI
 
