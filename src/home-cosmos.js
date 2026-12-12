@@ -96,7 +96,9 @@ export function createHomeCosmos({fetcher=(...args)=>fetch(...args),openMedia}={
  }
  // Stars fill a disc so the slowly turning sky never shows an empty corner.
  function makeStars(){const r=rnd(7);stars=Array.from({length:4400},()=>{const a=r()*Math.PI*2,d=3200*Math.sqrt(r());return {x:Math.cos(a)*d,y:Math.sin(a)*d*.9,z:r()*DEPTH,s:r()*1.3+.3,...starColour(r()),tw:r()*6.3,f:.6+r()*2};});glints=[];}
- function size(){if(!stage)return;const r=stage.getBoundingClientRect();W=Math.max(1,r.width);H=Math.max(1,r.height);F=H*.667;DPR=Math.min(2,globalThis.devicePixelRatio||1);
+ // The app zooms the page on large screens (html zoom 1.5 at 4K): a bounding box comes back multiplied by
+ // that zoom while drawing and CSS positions use the page's own pixels, so the sky is sized from clientWidth.
+ function size(){if(!stage)return;const r=stage.getBoundingClientRect();W=Math.max(1,stage.clientWidth||r.width);H=Math.max(1,stage.clientHeight||r.height);F=H*.667;DPR=Math.min(2,(globalThis.devicePixelRatio||1)*(r.width/W||1));
   for(const [c,x] of [[bg,bx],[fxc,cx]]){c.width=W*DPR;c.height=H*DPR;x.setTransform(DPR,0,0,DPR,0,0);}
   root.style.setProperty('--hc-unit',(H/1080).toFixed(4));
   items.forEach((it,i)=>{it.z=START()+i*GAP();});fitItems();}
@@ -283,7 +285,8 @@ export function createHomeCosmos({fetcher=(...args)=>fetch(...args),openMedia}={
   const input=$('[data-hc-input]'),idea=input.value.trim();if(!idea)return;
   busy=true;camTarget=0;
   const r=input.getBoundingClientRect(),sr=stage.getBoundingClientRect(),style=getComputedStyle(input);
-  const from=textPoints(idea,r.left-sr.left+r.width/2,r.top-sr.top+r.height/2,`${style.fontSize} ${style.fontFamily}`);
+  const zoom=sr.width/(stage.clientWidth||sr.width)||1;
+  const from=textPoints(idea,(r.left-sr.left+r.width/2)/zoom,(r.top-sr.top+r.height/2)/zoom,`${style.fontSize} ${style.fontFamily}`);
   lift(idea);const spin=startGalaxy(from,selected);status(tr('thinking'));
   try{
    const plan=await api('/api/home/suggest',{idea,kind:selected,language:getLocale()==='en'?'en':'ko'});

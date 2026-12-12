@@ -813,11 +813,11 @@
     },
     {
       "path": "src/home-cosmos.js",
-      "sha256": "62fbf4ddfe99240f4153c4058036e70d8d02d770363b3d24a0dbb676f8de11df"
+      "sha256": "65e4ad8325c0b706377f141b3d22421d4526f60001f9d1e3302537ba336d071b"
     },
     {
       "path": "src/home-first-run.js",
-      "sha256": "c5bebaee7343dcd79cde4487fed01324d3bb651d1508f646779eecb3197c0f1e"
+      "sha256": "814fe7a35a464ae48cdebb0fb2f8150524c3c48a12aa5911a35e9b69c930217e"
     },
     {
       "path": "src/home-workspace.css",
@@ -1631,8 +1631,8 @@
   "outputs": [
     {
       "path": "public/app/app.js",
-      "size": 352804,
-      "sha256": "61aa461ab28e76829d6500910c9f35f137467dd8cc26b6c48b298f398bc45b48"
+      "size": 352964,
+      "sha256": "05dd8266b25d93ada713e16460b132d29066bb03557d6801779c84e1b18fa1a6"
     },
     {
       "path": "public/app/chunks/ai-connection-settings-MQREHMIV.js",

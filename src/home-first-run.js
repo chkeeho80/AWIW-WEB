@@ -465,9 +465,10 @@ export function createHomeFirstRun({fetcher=(...args)=>fetch(...args),onDone=()=
 
  function fly(wrap,target,label){
   const chip=document.createElement('span');chip.className='hfr-fly';chip.textContent=label;
-  const side=Math.random()<.5,box=wrap.getBoundingClientRect();
-  chip.style.left=(side?0:Math.max(0,box.width-120))+'px';chip.style.top=Math.round(Math.random()*Math.max(0,box.height-24))+'px';wrap.appendChild(chip);
-  requestAnimationFrame(()=>{const cell=target.getBoundingClientRect();chip.style.transform=`translate(${cell.left-box.left+30-parseFloat(chip.style.left)}px,${cell.top-box.top+20-parseFloat(chip.style.top)}px) scale(.6)`;chip.style.opacity='0';});
+  // Bounding boxes come back multiplied by the page zoom on large screens; positions are in the page's own pixels.
+  const side=Math.random()<.5,box=wrap.getBoundingClientRect(),zoom=box.width/(wrap.clientWidth||box.width)||1,bw=box.width/zoom,bh=box.height/zoom;
+  chip.style.left=(side?0:Math.max(0,bw-120))+'px';chip.style.top=Math.round(Math.random()*Math.max(0,bh-24))+'px';wrap.appendChild(chip);
+  requestAnimationFrame(()=>{const cell=target.getBoundingClientRect();chip.style.transform=`translate(${(cell.left-box.left)/zoom+30-parseFloat(chip.style.left)}px,${(cell.top-box.top)/zoom+20-parseFloat(chip.style.top)}px) scale(.6)`;chip.style.opacity='0';});
   setTimeout(()=>chip.remove(),1000);
  }
  async function finish(token,outcome){
