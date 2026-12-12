@@ -300,7 +300,7 @@ export function createLibraryLineup({ escapeHtml: esc, toast = () => {}, fetcher
   function mount(node) {
     unmount(); root = document.createElement('section'); root.className = 'library-lineup'; root.dataset.mode = 'line'; root.dataset.state = 'loading';
     root.innerHTML = `<div class="lu-lamp"></div><div class="lu-wall" data-lu="wall"></div><div class="lu-floor"></div><div class="lu-stage" data-lu="stage"></div>
-      <header class="lu-top"><div class="lu-title"><small>${L('Library', '라이브러리')}</small><b>${L('Characters', '캐릭터')}</b><span data-lu="count"></span></div>
+      <header class="lu-top"><div class="lu-title"><small>${L('Library · Characters', '라이브러리 · 캐릭터')}</small><span data-lu="count"></span></div>
         <div class="lu-tools"><input class="lu-find" data-lu="find" type="search" placeholder="${L('Find by name', '이름으로 찾기')}" autocomplete="off" aria-label="${L('Find by name', '이름으로 찾기')}">
           <button type="button" class="lu-word" data-lu="far" aria-pressed="false">${L('From far away', '멀리서 보기')}</button><button type="button" class="lu-word" data-lu="trash" aria-pressed="false">${L('Trash', '휴지통')}</button>
           <a class="lu-new" href="#composer/character-studio">${L('New character', '새 캐릭터')}</a></div></header>

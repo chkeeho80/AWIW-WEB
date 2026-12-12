@@ -408,7 +408,7 @@ export function createLibraryDisc({ escapeHtml: esc, toast = () => {}, door = {}
   function mount(element) {
     root = element; root.className = 'library-disc is-loading'; token++; S = []; list = []; total = 0; f = ft = 0; O = 0; opened = false; choosing = false; chosen.clear(); more = null; naming = false; loading = true; hover = sounding = shown = null; query = ''; found = null; hintKey = ''; calm = isMotionReduced(); unlocked = !!navigator.userActivation?.hasBeenActive;
     root.innerHTML = `<canvas class="ld-wave"></canvas>
-      <header class="ld-top"><button type="button" class="ld-where" data-ld="pick" title="${L('무엇을 볼지 고르기', 'Choose what to show')}">LIBRARY /<b>SOUND</b><span class="ld-count"></span><em class="ld-picked"></em></button><span class="ld-grow"></span>
+      <header class="ld-top"><button type="button" class="ld-where" data-ld="pick" title="${L('무엇을 볼지 고르기', 'Choose what to show')}">${L('라이브러리 · 사운드', 'Library · Sound')}<span class="ld-count"></span><em class="ld-picked"></em></button><span class="ld-grow"></span>
         <nav class="ld-words ld-kinds"></nav><nav class="ld-words"><button type="button" data-ld-order="recent" class="${order === 'recent' ? 'is-on' : ''}">${L('최근순', 'Newest')}</button><button type="button" data-ld-order="length" class="${order === 'length' ? 'is-on' : ''}">${L('길이순', 'By length')}</button></nav>
         <nav class="ld-words"><button type="button" data-ld="choose">${L('고르기', 'Choose')}</button><button type="button" data-ld="folders">${L('폴더', 'Folders')}</button></nav>
         <input class="ld-find" type="search" autocomplete="off" spellcheck="false" placeholder="${L('이름, 분위기, 가사로 찾기', 'Find by name, mood or lyrics')}"></header>

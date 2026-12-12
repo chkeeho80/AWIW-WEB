@@ -15,6 +15,7 @@
 .lt-top{position:absolute;left:0;right:0;top:0;height:76px;display:flex;align-items:center;justify-content:center;padding:0 24px;background:linear-gradient(rgba(12,12,13,.9) 25%,rgba(12,12,13,0));pointer-events:none;transition:opacity .4s}
 .lt-top>*{pointer-events:auto}
 .library-table.is-focused .lt-top{opacity:0}
+.library-table.is-landing .lt-top{background:none}
 .library-table.is-focused .lt-top>*{pointer-events:none}
 .lt-lens{display:flex;align-items:center;gap:10px;height:44px;padding:0 8px;border-radius:999px;background:rgba(30,30,32,.82);backdrop-filter:blur(18px);box-shadow:0 0 0 1px rgba(255,255,255,.07),0 14px 40px rgba(0,0,0,.45)}
 .lt-lens-label{color:#8c8a82;font-size:12.5px;white-space:nowrap}
