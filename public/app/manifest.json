@@ -797,7 +797,7 @@
     },
     {
       "path": "src/global-task-status.js",
-      "sha256": "4a19234aa33316e5572a2c54cfe9cc60a965f78f58afc449f997791cb08858f6"
+      "sha256": "e3f252ab79fed002615a2f50c265dbfdd1d53f2a9de920c93165bc9948a234c1"
     },
     {
       "path": "src/hold-delete.js",
@@ -821,7 +821,7 @@
     },
     {
       "path": "src/home-workspace.css",
-      "sha256": "6e3070b3d63da93a32fc2c8049ad9333858999d7c65646b2d98438f66daf4096"
+      "sha256": "0e7c13160afb5cf752404f9a5abd9e55411f8084fa3d3e149b2784d1c17f93aa"
     },
     {
       "path": "src/home-workspace.js",
@@ -1417,7 +1417,7 @@
     },
     {
       "path": "src/sidebar-island.css",
-      "sha256": "ce106408e4b0d2d97c9d4a45510253aec54b4026ec38c8c8a54132581c223d52"
+      "sha256": "a0755b00092af7181e3bf628eebd3bdf29d4215b25e36f839b7767d03bf028a6"
     },
     {
       "path": "src/sidebar.js",
@@ -1631,8 +1631,8 @@
   "outputs": [
     {
       "path": "public/app/app.js",
-      "size": 352964,
-      "sha256": "05dd8266b25d93ada713e16460b132d29066bb03557d6801779c84e1b18fa1a6"
+      "size": 353939,
+      "sha256": "c6ee106cbcfbdc73c5db7a8347ce00866ed618f90e2984085ae92d4825fc3e9c"
     },
     {
       "path": "public/app/chunks/ai-connection-settings-MQREHMIV.js",
@@ -2081,8 +2081,8 @@
     },
     {
       "path": "public/app/styles-13.css",
-      "size": 152777,
-      "sha256": "8181cfc6e73f22f89f2b9c1a72bed325d87a7fb5391fd73c58a2080879e0d349"
+      "size": 154423,
+      "sha256": "aa04a1d4b20610cc6891152f689c28204d5db5f87bdab0a94dac554574bfc7b2"
     },
     {
       "path": "public/app/styles-14.css",

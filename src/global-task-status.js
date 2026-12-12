@@ -25,6 +25,16 @@ export function createGlobalTaskStatus({element,navigate,fetchImpl=globalThis.fe
   let snapshot={items:[],total:0},stale=false,announcement='';
   element.innerHTML='<span class="global-task-copy"><span class="global-task-heading"><span data-work-title></span><span data-work-count></span></span><span class="global-task-detail"><span data-work-phase></span><span data-work-value></span></span><span class="global-task-track" role="progressbar"><span data-work-fill></span></span></span>';
   const title=element.querySelector('[data-work-title]'),count=element.querySelector('[data-work-count]'),phase=element.querySelector('[data-work-phase]'),value=element.querySelector('[data-work-value]'),track=element.querySelector('[role="progressbar"]'),fill=element.querySelector('[data-work-fill]');
+  // Fold: a running task opens the machine island by itself; the person can fold it back to the small island
+  // (and open it again) so what lies beneath can be reached. The choice is kept (also across a reload) until they open it or every task is done.
+  const FOLD_KEY='awiw.taskIslandFolded',island=element.parentElement;
+  const fold=doc.createElement('button');fold.type='button';fold.className='global-task-fold';fold.hidden=true;
+  fold.innerHTML='<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M10 3.5 5.5 8l4.5 4.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  element.after(fold);
+  let folded=false;try{folded=win.localStorage.getItem(FOLD_KEY)==='1';}catch{}
+  function paintFold(){island?.classList.toggle('is-task-folded',folded);const label=folded?tr('Keep the task bar open','작업 바 펴 두기'):tr('Fold the task bar','작업 바 접기');setAttr(fold,'title',label);setAttr(fold,'aria-label',label);setAttr(fold,'aria-pressed',folded?'true':'false');}
+  const toggleFold=event=>{event.stopPropagation();folded=!folded;try{win.localStorage.setItem(FOLD_KEY,folded?'1':'0');}catch{}paintFold();if(event.detail)fold.blur();};
+  fold.addEventListener('click',toggleFold);
   const live=doc.createElement('span');live.className='global-task-announcement';live.setAttribute('role','status');live.setAttribute('aria-live','polite');element.after(live);
   const tr=(en,ko)=>locale()==='ko'?ko:en;
   const setText=(node,text)=>{if(node.textContent!==text)node.textContent=text;};
@@ -34,8 +44,9 @@ export function createGlobalTaskStatus({element,navigate,fetchImpl=globalThis.fe
   function render(){
     const items=snapshot.items;
     const previous=items.find(item=>item.id===primaryId),item=previous?.status==='running'?previous:items.find(item=>item.status==='running')||previous||items[0];
-    if(!item){element.hidden=true;primaryId=null;if(announcement)announce(tr('All tasks finished','진행 중인 작업이 끝났어요'));return;}
-    primaryId=item.id;element.hidden=false;
+    // When every task is done the fold is let go, so the next task opens the island as before.
+    if(!item){element.hidden=true;fold.hidden=true;primaryId=null;if(folded){folded=false;try{win.localStorage.setItem(FOLD_KEY,'0');}catch{}paintFold();}if(announcement)announce(tr('All tasks finished','진행 중인 작업이 끝났어요'));return;}
+    primaryId=item.id;element.hidden=false;fold.hidden=false;
     const delayed=stale||item.observationStatus==='disconnected';
     element.dataset.state=delayed?'stale':item.status;
     const label=item[locale()==='ko'?'titleKo':'titleEn']||item.titleEn||item.titleKo||tr('Background task','백그라운드 작업');
@@ -83,6 +94,6 @@ export function createGlobalTaskStatus({element,navigate,fetchImpl=globalThis.fe
   const wake=()=>{win.clearTimeout(timer);timer=null;if(visible())void load();};
   const open=()=>{if(primaryId)navigate('tasks','all?id='+encodeURIComponent(primaryId));};
   element.addEventListener('click',open);doc.addEventListener('visibilitychange',wake);win.addEventListener('focus',wake);
-  element.hidden=true;void load();
-  return{refresh:render,dispose(){disposed=true;win.clearTimeout(timer);win.clearTimeout(timeout);controller?.abort();element.removeEventListener('click',open);doc.removeEventListener('visibilitychange',wake);win.removeEventListener('focus',wake);live.remove();}};
+  element.hidden=true;paintFold();void load();
+  return{refresh:render,dispose(){disposed=true;win.clearTimeout(timer);win.clearTimeout(timeout);controller?.abort();element.removeEventListener('click',open);fold.removeEventListener('click',toggleFold);fold.remove();island?.classList.remove('is-task-folded');doc.removeEventListener('visibilitychange',wake);win.removeEventListener('focus',wake);live.remove();}};
 }

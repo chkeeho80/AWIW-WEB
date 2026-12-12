@@ -2,6 +2,7 @@ body[data-workspace=home] :is(.shell-main,#main,.workspace-primary,#workspace-co
 body[data-workspace=home] #main .workspace-primary{padding:0;max-width:none;animation:none}
 body[data-workspace=home] .app-shell{height:var(--awiw-viewport-height,100dvh)}
 body[data-workspace=home] .global-task-status{display:none}
+body[data-workspace=home] #sidebar .sidebar-bottom::after{display:none}
 #home-content{container:home / inline-size}
 
 /* First-run conversation: one question at a time over a slow light field. */
