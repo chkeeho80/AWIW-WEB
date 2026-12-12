@@ -68,3 +68,21 @@
 :root[data-ui] dialog.asset-delete-dialog .asset-move-folders .button:hover:not(:disabled){background:rgba(255,255,255,.08)}
 :root[data-ui] dialog.asset-delete-dialog .asset-move-location .button{height:32px;padding:0 13px}
 :root[data-ui] dialog.asset-delete-dialog .muted{color:#8c8a82}
+/* choosing which missing-file records go: rows grouped under their folder, all chosen at first */
+.rr-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 8px}.rr-head .asset-operation-count{margin:0}
+.rr-all{padding:5px 12px;border:0;border-radius:999px;background:rgba(255,255,255,.07);color:var(--ink,#ecebe4);font:inherit;font-size:12px;cursor:pointer;transition:background .16s}.rr-all:hover{background:rgba(255,255,255,.13)}
+.rr-list{box-sizing:border-box;grid-template-columns:minmax(0,1fr);max-height:min(380px,calc(100dvh - 340px));overflow:auto;padding:2px 4px 2px 0;display:grid;gap:10px}
+.rr-group{display:grid;grid-template-columns:minmax(0,1fr);gap:2px}
+.rr-row,.rr-folder{box-sizing:border-box;min-width:0;display:flex;align-items:center;gap:10px;width:100%;min-height:32px;padding:5px 10px;border:0;border-radius:9px;background:none;color:var(--ink,#ecebe4);font:inherit;font-size:13px;text-align:left;cursor:pointer;transition:background .16s,opacity .2s}
+.rr-row span,.rr-folder span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rr-row{padding-left:34px;opacity:.42}.rr-row.is-on{opacity:1}
+.rr-row:hover,.rr-folder:hover{background:rgba(255,255,255,.06)}
+.rr-folder{font-size:12px;color:var(--muted,#a8a69e);background:rgba(255,255,255,.035)}.rr-folder em{margin-left:auto;flex:none;font-style:normal;font-variant-numeric:tabular-nums;color:var(--subtle,#7b7c83)}
+.rr-tick{flex:none;display:grid;place-items:center;width:16px;height:16px;border-radius:50%;box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.28);transition:background .16s,box-shadow .16s}
+.rr-tick svg{width:12px;height:12px;fill:none;stroke:#141412;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;opacity:0;transition:opacity .16s}
+:is(.rr-row,.rr-folder).is-on .rr-tick{background:#e9e7df;box-shadow:none}:is(.rr-row,.rr-folder).is-on .rr-tick svg{opacity:1}
+.rr-folder.is-some .rr-tick{box-shadow:inset 0 0 0 1.5px #e9e7df;background:radial-gradient(circle,#e9e7df 0 3px,transparent 3.5px)}
+:is(.rr-row,.rr-folder,.rr-all):focus-visible{outline:2px solid var(--accent,#d8f36a);outline-offset:-2px}
+.asset-delete-danger:disabled{opacity:.4;cursor:default}
+:root[data-motion="reduced"] :is(.rr-row,.rr-folder,.rr-tick,.rr-tick svg,.rr-all){transition:none}
+
