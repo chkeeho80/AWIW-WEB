@@ -1,5 +1,5 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { mentionedTopics, skipsMemory, workspaceHint, shape, duration, audio } from './reminique-context.mjs';
+import { mentionedTopics, relevant, skipsMemory, workspaceHint, shape, duration, audio } from './reminique-context.mjs';
 
 // Only interactive requests from the app receive this capability. MCP calls,
 // background jobs and ordinary programmatic callers do not inherit it.
@@ -38,6 +38,7 @@ export function workspaceTopics({task,text='',preset=false,cards=[]}) {
   const named=mentionedTopics(words);
   let allowed=[];
   switch (task) {
+    case 'companion': allowed=nonCreative.test(words)?[]:[...relevant(words)];break;
     case 'home': {
       if (/효과음|나레이션|내레이션|음성|낭독|\b(?:sfx|voice|narration|sound effect)\b/i.test(words) && !named.has('direction')) break;
       if (named.has('direction')) allowed=[...framing,'duration'];

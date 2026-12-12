@@ -49,13 +49,16 @@ export function createAiBrain({ providerHealth, runPaid, localRuntime }) {
   }
   // One question with a JSON answer, from whichever AI choose() picks. A feature that lets the person pick among
   // the signed-in paid AIs names one with provider; a name that is not signed in falls back to the first.
-  async function ask({ system, prompt, schema, maxTokens = 1600, signal, provider = '', creativeTask } = {}) {
+  async function ask({ system, prompt, schema, maxTokens = 1600, signal, provider = '', creativeTask, expectedBrain } = {}) {
     if (typeof system !== 'string' || typeof prompt !== 'string' || !prompt.trim()) throw fail(400, 'Ask the AI with a system text and a prompt.', 'invalid-ai-request');
     if (!schema || typeof schema !== 'object') throw fail(400, 'Give the answer schema.', 'invalid-ai-request');
     const brain = await choose();
+    const chosen = brain.connected.includes(provider) ? provider : brain.provider;
+    if (expectedBrain!==undefined && expectedBrain!==(brain.kind==='paid'?chosen:brain.kind==='local'?'local/'+brain.modelId:null))
+      throw fail(409,'The available AI changed. Check it before sending again.','brain-changed');
     if (brain.kind!=='none' && creativeTask) system=await referenceFor(system,creativeTask,signal);
+    signal?.throwIfAborted();
     if (brain.kind === 'paid') {
-      const chosen = brain.connected.includes(provider) ? provider : brain.provider;
       const text = await runPaid({ provider: chosen, signal,
         prompt: `${system}\n\nAnswer with one JSON object only, matching this JSON schema:\n${JSON.stringify(schema)}\n\n${prompt}` });
       return { brain: publicBrain({ ...brain, provider: chosen, name: NAMES[chosen] }), data: readJsonAnswer(text, schema) };

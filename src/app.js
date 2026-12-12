@@ -23,6 +23,7 @@ import { renderModelLibraryTabs, libraryNavigationLeaves } from './library-navig
 import { createResourceMonitor } from './resource-monitor.js';
 import { createComfyStatus } from './comfy-status.js';
 import { initializeMotionPreference, setMotionReduced, isMotionReduced } from './motion.js';
+import { mountCompanion } from './reminique-companion.js';
 import { bindCreateWashCarry } from './stage-motion.js';
 import { createRouteTransition, routeMotionKind } from './route-transition.js';
 import { createBrowserPreferences } from './browser-preferences.js';
@@ -377,3 +378,4 @@ assetNavigation.sync({force:true});
 startupDiagnostics.shellReady();
 void componentPreferences.refresh();
 appUpdates.start();
+mountCompanion({getLocale,isMotionReduced});

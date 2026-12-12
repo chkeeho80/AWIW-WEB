@@ -682,7 +682,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
   const mcpOperations=await start('mcpOperations',createMcpOperations,{directory:resolve(dataDir,'mcp-operations'),getTools:getOperationTools});
   mcpAudit=await start('mcpAudit',createMcpAuditService,{getTools:getOperationTools,recordEvent:event=>activity.capture(event)});
   const reminique=defer('reminique','reminique','/api/reminique',featureFactory('reminique','./backend/reminique.mjs','createReminique',()=>({
-    memoryHistory,dataDir:resolve(dataDir),gallery,conversations:()=>synavique.directorConversationStore(),films:()=>directorCanvas.ready(),
+    memoryHistory,aiBrain,dataDir:resolve(dataDir),gallery,conversations:()=>synavique.directorConversationStore(),films:()=>directorCanvas.ready(),
     videoWorks:(id,collect)=>comfy.videos.projects.reminiqueWorks((projects,videoFile)=>{
       for (const project of projects) if (project.id===id) return collect([project],videoFile);
     }),

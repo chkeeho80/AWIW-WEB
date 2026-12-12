@@ -13,6 +13,16 @@ YouTube changes are limited to uploads, video metadata/visibility updates, playl
 
 Use the current in-app connection state and the connected server's discovery and describe responses for available tools and input formats. A historical test is not a guarantee for another client, mode or version.
 
+## Call Reminique while you work
+
+Select the small star on the right or press **Alt+Shift+R**. Drag it to either edge or hide it in Chat options. To bring it back, use the shortcut or **Memory map → Creative patterns → Call Reminique**.
+
+Press **Enter** to send or **Shift+Enter** for a new line. Use **Esc** or Minimize to return to your work. Drafts and replies stay in the tab as you change workspaces. A dot marks a reply that arrived while the chat was minimized. Stopping a reply restores your draft. Reloading or closing the tab clears this chat. You can also clear it in Chat options.
+
+The AI shown in the window receives your message, up to four recent exchanges with that AI, the workspace category and the interface language. Automatic references may add relevant patterns to creative requests. If the AI changes before sending, check the new connection first. Content already sent may remain with your subscription provider.
+
+Use this conversation to discuss ideas. It creates no Synavique room and takes no actions on your work. It does not read the screen, files or drafts in other windows. **See my creative patterns** shows locally available automatic references even without a connected AI. This view stays out of the chat history sent to the AI.
+
 ## Reference creative patterns in the app
 
 **Reminique → Memory map → Creative patterns → Automatic AI references** lets Synavique, Home, Director Film and Stories, and image, video and music writers use relevant summaries. For example, if you leave framing open, Home can consider the orientations you generated and those you explicitly picked. This feature never changes saved work or settings directly. Image analysis, translation and review stay independent of preferences.

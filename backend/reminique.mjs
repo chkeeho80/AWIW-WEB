@@ -7,6 +7,7 @@ import { creativeBrief, referenceControls, externalReferences, knownDomain, exte
 import { creationGraph, mediaKind, keyOf, receiptKey } from './reminique-creation.mjs';
 import { applyReasons } from './reminique-reasons.mjs';
 import { isWorkspaceRequest } from './reminique-assist.mjs';
+import { createCompanion } from './reminique-companion.mjs';
 
 const hash = value => createHash('sha256').update(value).digest('hex');
 const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
@@ -16,7 +17,8 @@ const identity = link => JSON.stringify([link.asset, link.kind, link.owner, link
 
 // Rebuildable reverse index. Text, prompts, paths and media stay with their
 // owners. Only the selected image's live sources can supply display text.
-export function createReminique({ dataDir, gallery, conversations, films, creations, libraryOrigin, jobAssets, memoryHistory, videoWorks }) {
+export function createReminique({ dataDir, gallery, conversations, films, creations, libraryOrigin, jobAssets, memoryHistory, videoWorks, aiBrain }) {
+  const companion=createCompanion(aiBrain);
   const db = new DatabaseSync(join(dataDir, 'reminique.sqlite'));
   db.exec(`
     CREATE TABLE IF NOT EXISTS excluded(asset TEXT PRIMARY KEY);
@@ -138,6 +140,7 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
   return {
     close: () => db.close(),
     async handle({ method, path, query, body, signal }) {
+      if (path==='/api/reminique/companion') return companion({method,body,signal});
       if ((path==='/api/reminique/reasons' || path==='/api/reminique/relationship') && memoryHistory) {
         if (method!=='PUT') throw fail(405,'Unsupported method.');
         if (!isWorkspaceRequest()) throw fail(403,'Use the local memory map.');

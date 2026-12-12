@@ -241,7 +241,8 @@ export function createPatternsPanel({panel,trigger,signal,esc,button,symbol,titl
     panel.innerHTML=`<div class="rms-head"><h2>${symbol('patterns')}${label}</h2>
         ${button('patternsBack',L('닫기','Close'),'close')}</div>
       <small class="rmp-hint">${L('점을 누르면 그날의 결과가 빛나요.','Pick an active day to light up its results.')}</small>
-      <div class="rmp-state" role="status"></div><div class="rmp-body"><div class="rmp-sharing" aria-live="polite"></div><div class="rmp-list"></div></div>`;
+      <div class="rmp-state" role="status"></div><div class="rmp-body"><div class="rmp-sharing" aria-live="polite"></div>
+      <button type="button" class="rmc-call" data-call-companion>✦　${L('레미니크 부르기','Call Reminique')}</button><div class="rmp-list"></div></div>`;
     void syncSharing();
     void load(null,restore);
   }
@@ -250,6 +251,7 @@ export function createPatternsPanel({panel,trigger,signal,esc,button,symbol,titl
     const el=event.target.closest('button');
     if (!el) return;
     const d=el.dataset;
+    if (d.callCompanion!==undefined) { window.dispatchEvent(new Event('awiw:call-companion'));return; }
     if (d.automatic!==undefined) { void syncSharing('automatic');return; }
     if (d.sharing!==undefined || d.reloadSharing!==undefined) { void syncSharing(d.sharing!==undefined?'sharing':'');return; }
     if (d.do==='patternsBack') back();
