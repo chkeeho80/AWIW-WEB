@@ -76,7 +76,14 @@ export function createPatternsPanel({panel,trigger,signal,esc,button,symbol,titl
   }
   function reasonList() {
     if (!data.reasons) return '';
-    const {items,enabled}=data.reasons;
+    const {items,enabled,questions}=data.reasons;
+    const waiting=questions?.enabled && questions.nextAt>Date.now();
+    const timing=waiting?new Date(questions.nextAt).toLocaleString(getLocale(),{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}):'';
+    const aboutQuestions=!questions?.enabled?L('다시 켜기 전까지 먼저 묻지 않아요.','Reminique will stay quiet until you turn this back on.'):
+      !enabled || !data.recording?L('기록과 이유 기억을 켜야 질문할 수 있어요.','Questions require recording and reasons to be on.'):
+      waiting?L(timing+'까지는 묻지 않아요.', 'No questions before '+timing+'.'):
+      L('시나비크의 자동 참고에서 ‘한 가지 제안’을 고른 경우에만 가끔 물어요. 건너뛰면 14일간 쉬어요.',
+        'Only with Auto and Suggest one idea in Synavique. Skip pauses questions for 14 days.');
     const held=data.items.filter(item=>item.deferred).length;
     const state=!enabled?L('꺼짐','Off'):held?L(held+'개 조건부 참고',held+' limited'):L('최근 30일','Last 30 days');
     const entries=items.map(item=>{
@@ -98,7 +105,10 @@ export function createPatternsPanel({panel,trigger,signal,esc,button,symbol,titl
     return `<details class="rmp-reasons"><summary>${L('선택 이유','Reasons')}${items.length?' · '+items.length:''}<span>${state}</span></summary>
       <div class="rmp-sharing"><button type="button" data-reasons role="switch" aria-checked="${enabled}" aria-describedby="rmp-about-reasons">
       ${L('이유 기억하고 반영하기','Remember and apply reasons')}<span aria-hidden="true">${enabled?L('켜짐','On'):L('꺼짐','Off')}</span></button>
-      <small id="rmp-about-reasons">${help}</small></div>
+      <small id="rmp-about-reasons">${help}</small>
+      ${questions?`<button type="button" data-asking role="switch" aria-checked="${questions.enabled}" aria-describedby="rmp-about-asking">
+        ${L('가끔 이유 묻기','Occasional questions')}<span aria-hidden="true">${questions.enabled?L('켜짐','On'):L('꺼짐','Off')}</span></button>
+        <small id="rmp-about-asking">${esc(aboutQuestions)}</small>`:''}</div>
       ${entries?`<ol>${entries}</ol>`:''}<p>${guide}</p></details>`;
   }
   function line(part,recent) {
@@ -183,7 +193,7 @@ export function createPatternsPanel({panel,trigger,signal,esc,button,symbol,titl
     request?.abort();request=new AbortController();
     const req=request.signal;
     const state=$('.rmp-state'), body=$('.rmp-body');
-    const reasons=update && ('forget' in update || 'enabled' in update);
+    const reasons=update && ('forget' in update || 'enabled' in update || 'asking' in update);
     state.textContent=update?L('변경 중…','Updating…'):L('기록을 살펴보는 중…','Reading records…');
     $('.rmp-list').replaceChildren();
     highlight([]);
@@ -202,7 +212,7 @@ export function createPatternsPanel({panel,trigger,signal,esc,button,symbol,titl
       data=next;
       paint();
       if (restore?.reasons && $('.rmp-reasons')) $('.rmp-reasons').open=true;
-      if (reasons) $('[data-reasons]')?.focus({preventScroll:true});
+      if (reasons) $('asking' in update?'[data-asking]':'[data-reasons]')?.focus({preventScroll:true});
       if (restore && date===restore.date && topic===restore.topic) {
         examples(restore.expanded);
         body.scrollTop=restore.scroll;
@@ -237,6 +247,11 @@ export function createPatternsPanel({panel,trigger,signal,esc,button,symbol,titl
     if (d.do==='patternsBack') back();
     if (el.hasAttribute('data-try')) void load();
     if (!data) return;
+    if (d.asking!==undefined && data.reasons?.questions) {
+      const {revision,enabled}=data.reasons.questions;
+      void load({revision,asking:!enabled},snapshot());
+      return;
+    }
     if (data.reasons && (d.reasons!==undefined || d.forget)) {
       const {revision,enabled}=data.reasons;
       void load(d.forget?{revision,forget:d.forget}:{revision,enabled:!enabled},snapshot());

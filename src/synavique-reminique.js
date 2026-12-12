@@ -168,8 +168,10 @@ export function createCreativeChoice({root,trigger,request,esc,provider,fail}) {
         $('.sym-help').textContent=L('지금 보이는 흐름은 모두 제외해요. 앞으로 생길 흐름도 제외하려면 자동 참고를 꺼 주세요.',
           'All listed patterns are excluded. Turn off auto to exclude future patterns too.');
       $('.sym-style').textContent=style==='quiet'
-        ? L('요청에서 정하지 않은 부분만 참고해요.','Use patterns only for details left open.')
-        : L('요청에 맞을 때만 아이디어 하나를 덧붙이도록 해요.','Ask for one optional idea when it fits your request.');
+        ? L('요청에서 정하지 않은 부분만 참고해요. 레미니크는 먼저 묻지 않아요.','Use patterns for open choices. Reminique stays quiet.')
+        : mode==='once'?L('요청에 맞을 때만 아이디어 하나를 덧붙이도록 해요.','Ask for one optional idea when it fits your request.')
+        : L('아이디어를 하나 제안할 수 있어요. 기억 지도에서 허용하면 답변 뒤에 가끔 선택 이유도 물어요.',
+          'Allow one suggestion. If enabled on the memory map, Reminique may occasionally ask why after a reply.');
       $('[data-off]').hidden=!prefs.enabled && !single;
       $('[data-off]').textContent=single?L('이번만 취소','Cancel once'):L('자동 끄기','Turn off auto');
       $('[data-apply]').disabled=!loaded || (mode==='once' && !$('input:checked'));

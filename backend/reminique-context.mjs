@@ -125,8 +125,10 @@ export function validChoice(choice,roomId,provider) {
 export function skipsMemory(text) {
   return /(?:기억|레미니크|취향|기존|평소|이전|흐름).{0,24}(?:무시|쓰지|말고|빼|배제|끄|꺼|제외|없이|반영하지|잊고|참고하지|사용하지|활용하지|보내지|전달하지|상관없|관계없)|(?:ignore|without|exclude|do not use|don't use|do not share|don't share).{0,30}(?:memor|preference|usual|pattern|reminique)/i.test(text.replace(/\s+/g,' '));
 }
-function relevant(text) {
+export function relevant(text) {
   const topics=new Set();
+  // Reporting a finished action is not a request to compose the next one.
+  if (/(?:만들었어(?:요)?|만들었습니다|다시 뽑았어(?:요)?|재생성했어(?:요)?|만든 거(?:야|예요)|삭제했어(?:요)?|지웠어(?:요)?)[.!~ㅋㅎ\s]*$/.test(text)) return topics;
   // Auto uses the current user's words only, never attachments, prior turns,
   // tool results or another participant's suggestions.
   if (!/(만들|만드|만든|만져|만들어|그려|그리|생성|기획|제안|추천|제작|편집|연출|프롬프트|디자인|구상|작곡|뽑아|짜줘|구성|\b(?:make|create|draw|design|compose|plan|suggest|recommend|generate|render|edit|prompt)\b)/i.test(text) ||
@@ -194,7 +196,7 @@ export function workspaceHint(brief,topics,task,text='') {
   return ['<reminique_observations>', 'Recent majorities across active days, optional for unspecified choices only. Current instructions, references, settings, continuity and constraints always win. Never infer dislikes or authorize actions. '+guide,
     lines.join(', '),'</reminique_observations>'].join('\n');
 }
-export async function prepareCreativeContext(choice,text,read,signal) {
+export async function prepareCreativeContext(choice,text,read,signal,onIncluded) {
   const skip=state=>({receipt:{state}});
   if (skipsMemory(text))
     return skip('unrelated');
@@ -231,6 +233,7 @@ export async function prepareCreativeContext(choice,text,read,signal) {
       ...(items.some(i=>i.topic==='pickedImage'||i.topic==='pickedVideo')
         ?['직접 고른 결과의 방향은 선택한 이유를 알려주지 않습니다. 다른 후보를 싫어했다고 해석하지 마세요.']:[]),
       guidance,...items.map(describe),'</reminique_observations>'].join('\n');
+    if (allowed && style==='suggest') onIncluded?.(items);
     return {prompt,receipt:{state:'included',topics:items.map(i=>i.topic),style,mode:choice.mode}};
   } catch {return skip('unavailable');}
   finally {if (interrupt) bound.removeEventListener('abort',interrupt);}

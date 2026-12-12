@@ -27,6 +27,14 @@ Open **Memory map → Creative patterns → Reasons** to review or disable this 
 
 When a reason appears under the composer, use **Forget reason** to remove it. You can also forget individual entries on the map. Your selected AI receives your original chat as usual. Forgetting a reason leaves that chat intact. Moving the conversation to Trash suspends the reason and permanently deleting it removes the reason. Reminique links a category to the source message. External MCP summaries omit reasons and the values they limit.
 
+### Occasional questions from Reminique
+
+Choose **Reminique → Auto across app → Suggest one idea** in Synavique to allow an occasional question after a reply. Reminique stays quiet with **Quiet reference** (the default) or **Once**. To keep suggestions without questions, turn off **Memory map → Creative patterns → Reasons → Occasional questions**. Turning off recording, automatic references or reasons also stops questions.
+
+For example, Reminique may ask about a change from landscape to portrait when that pattern was used in a creative request. Both periods must have a majority on at least three active days. It can also ask when you say “I deleted that video” or “I remade that picture” without giving a reason. Deleting a file alone never triggers a question. Reminique holds off when you are typing, indicate urgency, already gave a reason or received a question from the AI.
+
+Answering is optional. Selecting a reason links it to this chat for 30 days. Neither the question nor the button selection is sent as a new AI message. Across all rooms, Reminique waits one day after an answer, seven days after an unanswered question and 14 days after **Skip**. **Stop asking** turns questions off until you enable them again. Skipping a question never changes your preferences.
+
 ## Use Reminique from an external AI
 
 With **Full app use** you can ask an AI to plan a film in your usual style. When the AI calls `awiw_reminique_context`, it receives recent patterns across active days and any supported changes from the previous period. The host decides whether to call the tool. You can ask it to check your AWIW Reminique video patterns first.

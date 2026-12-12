@@ -296,12 +296,13 @@ export function createMemoryHistory({dataDir}) {
     return replay?replay.finish(settings,hidden):{...settings,items,next:null};
   }
   let consent,patterns;
-  function allowsReason(revision,topic) {
+  function allowsReason(revision,topic,question=false) {
     if (!status().recording || incomplete) return false;
     consent??=referenceControls(db);
     patterns??=patternControls(db);
     const prefs=consent.read();
-    return prefs.enabled && prefs.revision===revision && !prefs.excluded.includes(topic) && !patterns.hidden().includes(topic);
+    return prefs.enabled && prefs.revision===revision && (!question || prefs.style==='suggest') &&
+      !prefs.excluded.includes(topic) && !patterns.hidden().includes(topic);
   }
   return { commit, message, saved, choice, status, read, setRecording, exclude, allowsReason,
     close(){ closed=true; db?.close(); } };

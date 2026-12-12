@@ -53,6 +53,18 @@
 .syt .syt-ref:hover,.syt-lit .syt-ref{color:var(--ink)}
 .syt-note{font-size:12.5px;color:var(--faint);margin:0 0 18px}
 .syt-bad{font-size:13.5px;color:var(--bad);margin-top:6px}
+.syt-why{position:relative;margin:4px 0 12px 5px;padding:0 0 0 17px;border-left:1px solid #a7f3e844;overflow-wrap:anywhere}
+.syt-why::before{content:"";position:absolute;left:-4px;top:7px;width:7px;height:7px;border-radius:50%;background:#a7f3e8;box-shadow:0 0 10px #91f7e796}
+@media(prefers-reduced-motion:no-preference){.syt-why{animation:syt-rise .42s var(--ease) both}}
+.syt-why small{display:block;color:#b3b3bf;font-size:12px;line-height:1.5}
+.syt-why small:first-child{color:#a7f3e8}
+.syt-why p{margin:7px 0;white-space:pre-line;line-height:1.6;font-size:15px;color:#f3f3f5}
+.syt-why div,.syt-why footer{display:flex;gap:0 15px;flex-wrap:wrap}
+.syt-why div{margin-bottom:5px}
+.syt .syt-why button{font-size:13px;color:#adf2e9;min-height:34px;text-align:left}
+.syt .syt-why footer button{font-size:12px;color:#c1c1ca}
+.syt .syt-why button:hover{color:white;text-decoration:underline;text-underline-offset:4px}
+.syt .syt-why button:focus-visible{outline:2px solid #a7f3e8;outline-offset:2px}
 .syt-atts{display:flex;flex-wrap:wrap;gap:10px;margin-top:10px}
 .syt-att{display:inline-flex;align-items:center;gap:8px;font-size:12.5px;font-weight:400;color:var(--dim)}
 .syt-att img{width:44px;height:44px;border-radius:8px;object-fit:cover}

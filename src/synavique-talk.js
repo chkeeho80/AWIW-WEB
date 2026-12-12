@@ -1,6 +1,7 @@
 // Synavique: keep talking and keep making. One AI answers at a time, what it made is the main thing on the page,
 // and the connected AIs (login, usage) stay in sight as names that are filled by what is left.
 import { createCreativeChoice, creativeReceipt } from './synavique-reminique.js';
+import { createReasonQuestion } from './synavique-questions.js';
 import { getLocale } from './i18n.js';
 import { renderSynaviqueMarkdown } from './synavique-markdown.js';
 import { synaviquePreviewItem } from './synavique-media-previews.js';
@@ -18,7 +19,7 @@ import { newComposerEnvironment } from './composer-execution-environment.js';
 
 export function createSynaviqueWorkspace({ toast = () => {}, icon = () => '', escapeHtml = esc } = {}) {
   let root = null, alive = 0, events = null, poll = null, usageTimer = null, tick = null, loginTimer = null, picker = null, pickerHost = null;
-  let remembrance = null, conversation = 0;
+  let remembrance = null, question=null, conversation = 0;
   let boards = null, boardPick = '', placed = null;
   let rooms = [], trashed = [], trashOpen = false, sure = '', roomId = '', room = null, messages = [], running = false, health = [], usage = [], config = null, recent = [];
   let answering = 'claude', picks = {}, at = -1, choosing = null, sheet = '', seed = null, staged = [], draftSettings = {}, openModels = '', sending = false, lastActivity = '', runStarted = 0, login = null, big = false;
@@ -104,6 +105,14 @@ export function createSynaviqueWorkspace({ toast = () => {}, icon = () => '', es
 <section class="syt-sheet" data-ref="links" role="dialog" aria-label="${tr('Connected AIs', '연결된 AI')}"></section>`;
     root.querySelectorAll('[data-ref]').forEach(node => { refs[node.dataset.ref] = node; });
     remembrance = createCreativeChoice({root,request,esc,fail,trigger:refs.memory,provider:()=>answering});
+    question=createReasonQuestion({talk:refs.talk,input:refs.input,request,fail,
+      answered:explanation=>remembrance.accepted(null,explanation),
+      eligible:item=>{
+        const last=messages.at(-1);
+        return !sheet && !big && !boardPick && !choosing && !originMessage && !staged.length && refs.rename.hidden &&
+          item.room===roomId && item.provider===answering && remembrance.current()?.mode==='auto' &&
+          last?.role==='assistant' && last.status==='complete' && last.execution?.runId===item.runId;
+      }});
   }
   const refs = {};
   const view = () => choosing ? 'pick' : (roomId || seed || sending) ? 'talk' : 'empty';
@@ -201,6 +210,7 @@ export function createSynaviqueWorkspace({ toast = () => {}, icon = () => '', es
     refs.input.placeholder = choosing ? tr('Choose one, or say what to change', '고르거나, 어떻게 바꿀지 말해 주세요') : view() === 'empty' ? tr('Say what you want to make', '만들고 싶은 것을 말해 보세요') : tr('e.g. darker, light only in the middle', '예: 더 어둡게, 조명은 가운데만');
     refs.says.innerHTML = ready(answering) ? tr(`<b>${NAMES[answering]}</b> answers ▾`, `<b>${NAMES[answering]}</b>가 답해요 ▾`) : tr(`<b>${NAMES[answering]}</b> needs login ▾`, `<b>${NAMES[answering]}</b> 로그인이 필요해요 ▾`);
     remembrance.paint(busy);
+    question.update(busy);
     refs.mode.innerHTML = tr('Permission: ', '허용: ') + '<b>' + approvalShort() + '</b> ▾';
     refs.chips.innerHTML = staged.map((item, i) => `<span class="syt-chip">${item.thumb ? `<img src="${esc(item.thumb)}" alt="">` : ''}${esc(short(item.name, 22))}${item.progress != null && item.progress < 1 ? ` · ${Math.round(item.progress * 100)}%` : ''}<button type="button" data-act="unstage" data-i="${i}" aria-label="${tr('Remove', '빼기')}">×</button></span>`).join('');
   }
@@ -319,6 +329,7 @@ export function createSynaviqueWorkspace({ toast = () => {}, icon = () => '', es
     const content = String(text ?? refs.input.value).trim(); if (sending || running) return;
     if (!content && !staged.length) return;
     if (!ready(answering)) { sheet = 'links'; paint(); toast(tr(`${NAMES[answering]} is not logged in. Choose another AI or log in.`, `${NAMES[answering]}가 로그인되어 있지 않아요. 다른 AI를 고르거나 로그인해 주세요.`), 'error'); return; }
+    question.clear();
     const option=remembrance.current(), epoch=conversation, target=answering;
     sending = true; const own = alive, items = staged.slice(); paintComposer();
     try {
@@ -340,6 +351,7 @@ export function createSynaviqueWorkspace({ toast = () => {}, icon = () => '', es
         ...(reference ? {reminique:{...reference,roomId}} : {}) } });
       if (own!==alive || epoch!==conversation) return;
       remembrance.accepted(reference,sent.explanation);
+      question.start(roomId,target,sent);
       refs.input.value = ''; grow(); staged = []; for (const v of versions()) if (!v.chosen && v.messageId) picks[v.messageId] = v.items[(pickOrder.get(v.key) || [0])[0]].id; save(); at = -1; runStarted = Date.now();
       await refreshRoom(own);
     } catch (error) { fail(error); }
@@ -373,6 +385,7 @@ export function createSynaviqueWorkspace({ toast = () => {}, icon = () => '', es
 
   function click(event) {
     const node = event.target.closest('[data-act]'); if (!node || !root.contains(node)) return; const act = node.dataset.act;
+    question.clear();
     if (act === 'close') { sheet = ''; openModels = ''; refs.links.removeAttribute('data-filled'); paint(); }
     else if (act === 'links' || act === 'past') { sheet = act; if (act === 'past') loadRooms().then(() => sheet === 'past' && paintPast()); else { refs.links.removeAttribute('data-filled'); refreshUsage(alive); } paint(); }
     else if (act === 'rename') startRename();
@@ -490,6 +503,7 @@ export function createSynaviqueWorkspace({ toast = () => {}, icon = () => '', es
   }
   let onLanguage = null;
   function unmount() {
+    question?.dispose();question=null;
     conversation++; remembrance?.dispose(); remembrance=null;
     originMessage = '';
     alive++; events?.close(); events = null; clearInterval(poll); clearInterval(usageTimer); clearInterval(tick); clearInterval(loginTimer); poll = usageTimer = tick = loginTimer = null;

@@ -71,8 +71,14 @@ const fail=(statusCode,message)=>Object.assign(new Error(message),{statusCode});
 export function createReasonJournal(db) {
   db.exec("CREATE TABLE IF NOT EXISTS choice_reasons (slot TEXT PRIMARY KEY, message TEXT NOT NULL UNIQUE REFERENCES messages(id) ON DELETE CASCADE, token TEXT NOT NULL UNIQUE, action TEXT NOT NULL, cause TEXT NOT NULL, topic TEXT NOT NULL, value TEXT NOT NULL, at TEXT NOT NULL);"+
     "CREATE TABLE IF NOT EXISTS choice_reason_settings (id INTEGER PRIMARY KEY CHECK(id=1),enabled INTEGER NOT NULL,revision INTEGER NOT NULL);"+
-    "INSERT OR IGNORE INTO choice_reason_settings VALUES(1,1,0)");
+    "INSERT OR IGNORE INTO choice_reason_settings VALUES(1,1,0);"+
+    "CREATE TABLE IF NOT EXISTS choice_question_settings (id INTEGER PRIMARY KEY CHECK(id=1),enabled INTEGER NOT NULL,revision INTEGER NOT NULL,next_at INTEGER NOT NULL);"+
+    "INSERT OR IGNORE INTO choice_question_settings VALUES(1,1,0,0)");
   const settings=()=>db.prepare('SELECT enabled,revision FROM choice_reason_settings WHERE id=1').get();
+  function questions() {
+    const {enabled,revision,nextAt}=db.prepare('SELECT enabled,revision,next_at nextAt FROM choice_question_settings WHERE id=1').get();
+    return {enabled:!!enabled,revision,nextAt};
+  }
   const prune=db.prepare('DELETE FROM choice_reasons WHERE at<=?');
   const cutoff=()=>new Date(Date.now()-retention).toISOString();
   prune.run(cutoff());
@@ -80,17 +86,20 @@ export function createReasonJournal(db) {
     "WHERE c.at>? AND r.deleted_at IS NULL AND r.purpose='general' AND m.role='user' AND m.status='complete' AND m.created_at=c.at ORDER BY m.seq DESC");
   function read(hidden=[]) {
     const {enabled,revision}=settings();
-    return {enabled:!!enabled,revision,items:select.all(cutoff()).filter(row=>!hidden.includes(row.topic))};
+    return {enabled:!!enabled,revision,questions:questions(),items:select.all(cutoff()).filter(row=>!hidden.includes(row.topic))};
   }
   function save(message,option,history) {
     if (option?.mode!=='auto' || !Number.isSafeInteger(option.revision) || option.topics ||
         message.role!=='user' || message.status!=='complete' || message.attachments.length || !settings().enabled) return;
     const row=explainedChoice(message.content);
     if (!row || !history?.allowsReason?.(option.revision,row.topic)) return;
+    return write(message,row,false);
+  }
+  function write(message,row,fromQuestion) {
     prune.run(cutoff());
     const {topic,value,cause,action}=row;
     const slot=topic?topic+'/'+value:action+'/'+cause;
-    if (cause==='personal' && !read().items.some(item=>item.topic===topic && item.value===value && item.cause!=='personal')) return;
+    if (!fromQuestion && cause==='personal' && !read().items.some(item=>item.topic===topic && item.value===value && item.cause!=='personal')) return;
     const token=randomUUID();
     db.prepare("INSERT INTO choice_reasons VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(slot) DO UPDATE SET message=excluded.message,token=excluded.token,cause=excluded.cause,at=excluded.at")
       .run(slot,message.id,token,action,cause,topic,value,message.createdAt);
@@ -100,7 +109,9 @@ export function createReasonJournal(db) {
     if (!body || Object.keys(body).length!==2 || !Number.isSafeInteger(body.revision) || body.revision<0)
       throw fail(400,'Invalid reason settings.');
     let changes;
-    if (typeof body.enabled==='boolean') {
+    if (typeof body.asking==='boolean') {
+      ({changes}=db.prepare('UPDATE choice_question_settings SET enabled=?,revision=revision+1 WHERE id=1 AND revision=?').run(+body.asking,body.revision));
+    } else if (typeof body.enabled==='boolean') {
       ({changes}=db.prepare('UPDATE choice_reason_settings SET enabled=?,revision=revision+1 WHERE id=1 AND revision=?').run(+body.enabled,body.revision));
     } else if (typeof body.forget==='string' && /^[0-9a-f-]{36}$/.test(body.forget)) {
       ({changes}=db.prepare('DELETE FROM choice_reasons WHERE token=? AND (SELECT revision FROM choice_reason_settings WHERE id=1)=?').run(body.forget,body.revision));
@@ -108,7 +119,31 @@ export function createReasonJournal(db) {
     if (!changes) throw fail(409,'Reason changed.');
     return {ok:true};
   }
-  return {read,save,update};
+  // One device-wide interval. No question text, silence history, or guesses
+  // about the user's mood are stored. A second tab cannot claim the same turn.
+  function latest(room,user,reply) {
+    return !!db.prepare("SELECT 1 FROM messages m JOIN rooms r ON r.id=m.room_id JOIN messages u ON u.id=m.parent_id "+
+      "WHERE r.id=? AND r.deleted_at IS NULL AND r.purpose='general' AND u.id=? AND u.room_id=r.id AND u.role='user' AND u.status='complete' "+
+      "AND m.id=? AND m.role='assistant' AND m.status='complete' AND m.seq=(SELECT max(seq) FROM messages WHERE room_id=r.id)").get(room,user,reply);
+  }
+  function claim(revision) {
+    const now=Date.now();
+    return !!db.prepare('UPDATE choice_question_settings SET next_at=?,revision=revision+1 WHERE enabled=1 AND revision=? AND next_at<=?')
+      .run(now+7*86400000,revision,now).changes;
+  }
+  function respond(revision,message,action,row) {
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      const until=Date.now()+(action==='answer'?1:14)*86400000;
+      const {changes}=db.prepare('UPDATE choice_question_settings SET next_at=?,enabled=?,revision=revision+1 WHERE enabled=1 AND revision=?')
+        .run(action==='mute'?0:until,action==='mute'?0:1,revision);
+      if (!changes) throw fail(409,'Question changed.');
+      const explanation=action==='answer'?write(message,row,true):null;
+      db.exec('COMMIT');
+      return explanation?{ok:true,explanation}:{ok:true};
+    } catch (error) {db.exec('ROLLBACK');throw error;}
+  }
+  return {read,save,update,latest,claim,respond};
 }
 
 // The provider only sees the unaffected observations. No raw reason, message,

@@ -3,6 +3,7 @@ import { createSynaviqueLogin } from './synavique-login.mjs';
 import { prepareCreativeContext, validChoice } from './reminique-context.mjs';
 import { recordPick } from './reminique-choices.mjs';
 import { isWorkspaceRequest } from './reminique-assist.mjs';
+import { createQuestions } from './reminique-questions.mjs';
 import { EventEmitter } from 'node:events';
 import { randomUUID, createHash } from 'node:crypto';
 import { realpathSync } from 'node:fs';
@@ -114,6 +115,7 @@ export async function createSynaviqueService({ dataDir, memoryHistory, readCreat
   const emitter = new EventEmitter();
   emitter.setMaxListeners(100);
   const runs = new Map(), clients = new Set(), roomClients = new Map();
+  const questions=createQuestions({store,history:memoryHistory,runs,readCreativeBrief});
   const catalogCache = new Map(), catalogPending = new Map(), pendingUpdates = new Map();
   const usageCache = new Map(), usagePending = new Map();
   let usageEpoch = 0;
@@ -377,8 +379,10 @@ export async function createSynaviqueService({ dataDir, memoryHistory, readCreat
           const attachmentDelivery = inputSnapshot?.attachmentDelivery || await deliveredAttachments(room.id, messages);
           // Resolve on each attempt, including a lost native session retry.
           // Never copy the brief into room notes, task scopes or transcripts.
+          if (run.question) run.question.evidence=undefined;
           const observation = run.reminique?.provider===provider && run.reminique.roomId===room.id
-            ? await prepareCreativeContext(run.reminique,run.task.scope,readCreativeBrief,run.controller.signal) : null;
+            ? await prepareCreativeContext(run.reminique,run.task.scope,readCreativeBrief,run.controller.signal,
+              items=>{if (run.question) run.question.evidence=items;}) : null;
           const prepared = prepareSynaviquePrompt({ room, messages, provider, session, runId: run.id, parentId,
             creativeContext: observation?.prompt,
             task: run.task, freshSession, transcript, executionDirectory: settings.projectPath || appRoot, appConnection: Boolean(appConnection),
@@ -506,10 +510,14 @@ export async function createSynaviqueService({ dataDir, memoryHistory, readCreat
     const user = store.addMessage(roomId, { role: 'user', content, attachments,
       execution: { runId: run.id, followupVersion: 3, target, requestedProviders: requested, taskScope: task.scope } });
     let explanation;
+    questions.drop(roomId);
     if (isWorkspaceRequest() && run.reminique?.mode==='auto') {
       // An optional memory write must never block or retry an accepted chat.
       try { explanation=store.reasons.save(user,run.reminique,memoryHistory); }
       catch { explanation={unavailable:true}; }
+      if (!explanation) {
+        try { run.question=questions.begin(run,user); } catch { /* Keep the chat independent of memory. */ }
+      }
     }
     if (room.title === '새로운 대화' && store.listPromptMessages(roomId).filter(message => message.role === 'user').length === 1) store.updateRoom(roomId, { title: (content || attachments[0]?.name || '새로운 대화').replace(/\s+/g, ' ').slice(0, 42) });
     emit(roomId, 'changed');
@@ -538,7 +546,10 @@ export async function createSynaviqueService({ dataDir, memoryHistory, readCreat
           return run.controller.signal.aborted || answers.some(answer => !answer) ? null : answers;
         } finally { run.currentProvider = null; run.waitingProviders = []; emitRunning(roomId, run); }
       };
-      await stage(requested.map(provider => ({ provider, parentId: user.id, inputSnapshot: initialSnapshot })));
+      const answers=await stage(requested.map(provider => ({ provider, parentId: user.id, inputSnapshot: initialSnapshot })));
+      if (answers && run.question) {
+        try { questions.finish(run,user,answers[0]); } catch { /* Optional questions fail quietly. */ }
+      }
     })().catch(error => { if (!closed) notice(roomId, `응답 처리 중 문제가 발생했습니다: ${String(error.message).slice(0, 300)}`); }).finally(() => {
       runs.delete(roomId);
       usageEpoch++;
@@ -547,7 +558,7 @@ export async function createSynaviqueService({ dataDir, memoryHistory, readCreat
       emit(roomId, 'changed');
     });
     finishPreparation();
-    return { runId: run.id, task, ...(explanation?{explanation}:{}) };
+    return { runId: run.id, task, ...(explanation?{explanation}:{}), ...(run.question?{questionTicket:run.question.ticket}:{}) };
     } catch (error) {
       if (runs.get(roomId) === run) runs.delete(roomId);
       finishPreparation();
@@ -632,6 +643,8 @@ export async function createSynaviqueService({ dataDir, memoryHistory, readCreat
       if (closed) throw synaviqueError('웹앱이 종료 중입니다.', 503, 'CLOSED');
       const selectedRoom = /^\/api\/synavique\/rooms\/([a-zA-Z0-9-]+)(?:\/|$)/.exec(path)?.[1] || query.get('roomId');
       if (selectedRoom && !store.isGeneralRoom(selectedRoom)) throw synaviqueError('대화방을 찾을 수 없습니다.', 404, 'ROOM_NOT_FOUND');
+      if (selectedRoom && path==='/api/synavique/rooms/'+selectedRoom+'/reminique-question' && method==='POST')
+        return {status:200,data:await questions.handle(selectedRoom,body,signal)};
       const loginRoute = /^\/api\/synavique\/providers\/(codex|claude|grok|gemini)\/login$/.exec(path);
       if (loginRoute) {
         const settings = selectedRoom ? store.getRoom(selectedRoom).settings : store.getDefaults();
@@ -755,6 +768,7 @@ export async function createSynaviqueService({ dataDir, memoryHistory, readCreat
         if (runs.has(id)) throw synaviqueError('응답 중에는 대화를 삭제할 수 없습니다. 완료 후 다시 시도해 주세요.', 409, 'ROOM_BUSY');
         if (pendingUpdates.has(id)) throw synaviqueError('설정 저장이 끝난 뒤 대화를 삭제해 주세요.', 409, 'SETTINGS_BUSY');
         const room = store.trashRoom(id);
+        questions.drop(id);
         emit(id, 'deleted', { roomId: id, deletedAt: room.deletedAt });
         for (const close of roomClients.get(id) || []) close();
         emitter.removeAllListeners(id);
@@ -796,6 +810,7 @@ export async function createSynaviqueService({ dataDir, memoryHistory, readCreat
     },
     async stop() {
       closed = true;
+      questions.close();
       login.close(); stopRefusals();
       catalogController.abort();
       usageController.abort();
