@@ -1081,7 +1081,8 @@ audio.dc-audio { width:100%; height:36px; cursor:auto; }
 .dcf-cut.is-marked i::after { content:''; display:inline-block; width:6px; height:6px; margin-left:3px; border-radius:50%; background:var(--dcf-amber); vertical-align:top; }
 .dcf-cut .dcf-cut-mark { color:var(--dcf-amber); font-size:14px; }
 .dcf-left .dcf-how { position:static; margin-top:28px; }
-.dcf-under { position:absolute; left:clamp(28px, 4vw, 70px); bottom:26px; z-index:3; font-size:14px; color:var(--dcf-dim); }
+/* at the top: the machine island opens over the bottom left corner while something is being made */
+.dcf-under { position:absolute; left:clamp(28px, 4vw, 70px); top:10px; z-index:3; font-size:14px; color:var(--dcf-dim); }
 .dcf-under button { padding:6px 0 !important; transition:color .2s; } .dcf-under button:hover { color:#F1EEE8; }
 .dc-film.is-pre .dcf-under { display:none; }
 @media (max-height:800px) { .dcf-cut { padding:6px 14px !important; } .dcf-cut b { font-size:17px; } .dcf-left .dcf-how { display:none; } .dcf-story-list { margin-top:16px; } }
