@@ -31,7 +31,7 @@ export function createSettingsGlobe({ toast = () => {}, pages, ...rest } = {}) {
   for (let n = 0; n < 460; n++) { const y = 1 - 2 * (n + .5) / 460, r = Math.sqrt(1 - y * y), a = n * 2.399963; MOON.push([r * Math.cos(a), y, r * Math.sin(a)]); }
   const s = { data: {}, items: [], T: 0, speed: 1, f: 0, hover: false, hov: '', hl: null, mx: 0, my: 0, last: 0, homeS: null, near: false, u: 0, pf: 0, sw: 0, px: -1, py: -1 };
   let root = null, canvas = null, ctx = null, raf = 0, timer = null, closePage = null, shown = '', openId = '', arrive = 0, mode = 'map', epoch = 0, size = { w: 0, h: 0, dpr: 1 };
-  let sats = [], opened = '', watch = null, stations = [], shut = 0;
+  let sats = [], opened = '', watch = null, stations = [], shut = 0, stepRows = [], stepMark = '';
   const api = async url => { try { const response = await fetch(url); return response.ok ? await response.json() : null; } catch { return null; } };
   // A grain of a tail keeps its place on the path once the head has passed, and twinkles there.
   const grain = (seed, n) => { const v = Math.sin(seed * 12.9898 + n * 78.233) * 43758.5453; return v - Math.floor(v); };
@@ -100,16 +100,22 @@ export function createSettingsGlobe({ toast = () => {}, pages, ...rest } = {}) {
     const own = [...host.querySelectorAll('.sgp > .sgp-row, .sgp > .sgp-more, .sgp > .sgp-server')];
     const old = [...host.querySelectorAll('.sg-old .settings-section, .sg-old .settings-form-actions, .sg-old details.ai-v3-connection-guide')].filter(el => el.offsetParent !== null && !el.parentElement.closest('.settings-section, details') && el.textContent.trim());
     return [...own, ...old].filter(row => nameOf(row)); }
-  function gather() { if (!root || mode !== 'page') return; const found = rows(), mark = found.map(row => nameOf(row) + '=' + valueOf(row)).join('|'), spot = root.querySelector('.sg-sats');
+// A part that has to be done in order carries its place in that order (data-sg-step) and whether it is done (data-sg-done).
+  // Those do not go round the moon: they stand on the way from this PC to the moon, first to last, and the first one not done is marked as next.
+  function gather() { if (!root || mode !== 'page') return; const all = rows(), found = all.filter(row => !row.dataset.sgStep), spot = root.querySelector('.sg-sats'), mark = found.map(row => nameOf(row) + '=' + valueOf(row)).join('|');
+    stepRows = all.filter(row => row.dataset.sgStep).sort((a, b) => Number(a.dataset.sgStep) - Number(b.dataset.sgStep)); const stepsNow = openId + ':' + stepRows.map(row => nameOf(row) + '=' + row.dataset.sgDone).join('|'); if (stepsNow !== stepMark) { stepMark = stepsNow; station(); }
     if (mark !== spot.dataset.mark) { spot.dataset.mark = mark; const before = new Map(sats.map(sat => [sat.name, sat]));
       spot.innerHTML = found.map((row, i) => `<button type="button" class="sg-sat" data-sat="${i}"><b>${esc(nameOf(row))}</b><small>${esc(valueOf(row))}</small></button>`).join('');
       sats = found.map((row, i) => { const name = nameOf(row), old = before.get(name), sr = steady(openId + i); return { name, el: spot.children[i], r: 215 + (i * 97 % 3) * 66, tx: .5 + sr() * .4, tz: (i % 2 ? 1 : -1) * (.22 + sr() * .5), sp: (i % 2 ? -1 : 1) * (.15 + sr() * .09), a0: old?.a0 ?? i * 2.1 + sr(), vis: old?.vis ?? 1, fade: old?.fade ?? 1, w: 0, x: 0, y: 0, depth: 1, scale: 1, alpha: 0 }; });
       for (const sat of sats) sat.w = sat.el.offsetWidth; }
-    found.forEach((row, i) => { sats[i].row = row; const on = sats[i].name === opened; if (row.classList.contains('is-open') !== on) row.classList.toggle('is-open', on); if (on && row.tagName === 'DETAILS' && !row.open) row.open = true; });
-    if (opened && !sats.some(sat => sat.name === opened)) opened = ''; root.querySelector('.sg').classList.toggle('is-opened', Boolean(opened)); }
-  function openSat(name) { clearTimeout(shut); opened = name; for (const sat of sats) { const on = sat.name === opened; sat.row?.classList.toggle('is-open', on); if (on && sat.row?.tagName === 'DETAILS') sat.row.open = true; } root?.querySelector('.sg')?.classList.toggle('is-opened', Boolean(opened)); }
-  function station() { const spot = root?.querySelector('.sg-sts'); if (!spot) return; stations = mode === 'page' ? pathOf(openId) : []; const cut = stations.findIndex(one => !one.ok), bad = s.items.find(it => it.id === openId)?.st === 'bad';
-    spot.innerHTML = stations.map((one, i) => `<span class="sg-st${cut >= 0 && i === cut ? (bad ? ' is-cut' : ' is-next') : cut >= 0 && i > cut ? ' is-dead' : ''}">${esc(one.n)}</span>`).join(''); }
+    if (opened && !all.some(row => nameOf(row) === opened)) opened = '';
+    for (const row of all) { const on = nameOf(row) === opened; if (row.classList.contains('is-open') !== on) row.classList.toggle('is-open', on); if (on && row.tagName === 'DETAILS' && !row.open) row.open = true; }
+    root.querySelector('.sg').classList.toggle('is-opened', Boolean(opened)); }
+  function openSat(name) { clearTimeout(shut); opened = name; gather(); }
+  function station() { const spot = root?.querySelector('.sg-sts'); if (!spot) return; const own = mode === 'page' && stepRows.length > 0, bad = s.items.find(it => it.id === openId)?.st === 'bad';
+    stations = mode !== 'page' ? [] : own ? stepRows.map(row => ({ n: nameOf(row), ok: row.dataset.sgDone === 'true', press: true })) : pathOf(openId); const cut = stations.findIndex(part => !part.ok);
+    spot.innerHTML = stations.map((part, i) => { const tone = cut >= 0 && i === cut ? (part.press || !bad ? ' is-next' : ' is-cut') : cut >= 0 && i > cut ? ' is-dead' : '';
+      return part.press ? `<button type="button" class="sg-st is-step${tone}" data-step="${esc(part.n)}"><i>${i + 1}</i>${esc(part.n)}${tone === ' is-next' ? `<em>${esc(tr('next', '다음'))}</em>` : ''}</button>` : `<span class="sg-st${tone}">${esc(part.n)}</span>`; }).join(''); }
 
   function frame(now) { raf = requestAnimationFrame(frame); if (!root || !ctx) return; resize(); const { w, h, dpr } = size; if (!w || !h) return;
     const dt = Math.min(.05, (now - (s.last || now)) / 1000); s.last = now; const calm = root.ownerDocument.documentElement.dataset.motion && root.ownerDocument.documentElement.dataset.motion !== 'full' ? .2 : 1, focus = mode === 'page', c = ctx;
@@ -153,8 +159,8 @@ export function createSettingsGlobe({ toast = () => {}, pages, ...rest } = {}) {
       if (s.homeS.front) { for (let i = 0; i < 120; i++) { const t0 = i / 120, t1 = (i + 1) / 120; if (t1 > end) break; const a = at(t0), b = at(t1), dead = t0 > cut; if (dead && i % 4 > 1) continue; c.strokeStyle = dead ? 'rgba(' + (bad ? RED : '255,255,255') + ',' + (.24 * f).toFixed(2) + ')' : 'rgba(255,240,215,' + ((.25 + .45 * t0) * f).toFixed(2) + ')'; c.lineWidth = dead ? 1 : 1.6; c.beginPath(); c.moveTo(a[0], a[1]); c.lineTo(b[0], b[1]); c.stroke(); }
         for (let n = 0; n < 3; n++) { const t = ((now / 2600) + n / 3) % 1, limit = Math.min(cut, 1); if (t > limit || t > end) continue; const p = at(t); c.fillStyle = 'rgba(255,244,222,' + (f * Math.sin(t / limit * Math.PI)).toFixed(2) + ')'; c.beginPath(); c.arc(p[0], p[1], 3, 0, 7); c.fill(); } }
       const marks = root.querySelector('.sg-sts').children; for (let i = 0; i < marks.length; i++) { const t = where(i), p = at(t), el = marks[i], isCut = i === cutAt, dead = cutAt >= 0 && i > cutAt, on = t <= end && s.homeS.front;
-        el.style.opacity = (on ? (dead ? .35 : 1) * f : 0).toFixed(2); el.style.transform = `translate(${toX(p[0]).toFixed(1)}px,${(toY(p[1]) + (i % 2 ? 12 : -40) * label).toFixed(1)}px) translateX(-50%) scale(${label.toFixed(3)})`;
-        if (on) { c.fillStyle = isCut && bad ? 'rgba(' + RED + ',' + ((.6 + .4 * Math.sin(now / 240)) * f).toFixed(2) + ')' : dead || isCut ? 'rgba(255,255,255,' + (.25 * f).toFixed(2) + ')' : 'rgba(255,244,222,' + (.95 * f).toFixed(2) + ')'; c.beginPath(); c.arc(p[0], p[1], isCut && bad ? 6 : 4, 0, 7); c.fill(); if (isCut && bad) { c.strokeStyle = 'rgba(' + RED + ',' + (.5 * f).toFixed(2) + ')'; c.lineWidth = 1; c.beginPath(); c.arc(p[0], p[1], 10 + 5 * Math.sin(now / 240), 0, 7); c.stroke(); } } }
+        el.style.opacity = (on ? (dead ? (stations[i].press ? .6 : .35) : 1) * f : 0).toFixed(2); el.style.pointerEvents = on && stations[i].press ? 'auto' : 'none'; el.style.transform = stations[i].press ? `translate(${(toX(p[0]) + 10 * label).toFixed(1)}px,${toY(p[1]).toFixed(1)}px) translateY(-50%) scale(${label.toFixed(3)})` : `translate(${toX(p[0]).toFixed(1)}px,${(toY(p[1]) + (i % 2 ? 12 : -40) * label).toFixed(1)}px) translateX(-50%) scale(${label.toFixed(3)})`;
+        if (on) { const hot = isCut && (bad || stations[i].press), tint = stations[i].press ? '240,179,90' : RED; c.fillStyle = hot ? 'rgba(' + tint + ',' + ((.6 + .4 * Math.sin(now / 240)) * f).toFixed(2) + ')' : dead || isCut ? 'rgba(255,255,255,' + (.25 * f).toFixed(2) + ')' : 'rgba(255,244,222,' + (.95 * f).toFixed(2) + ')'; c.beginPath(); c.arc(p[0], p[1], hot ? 6 : 4, 0, 7); c.fill(); if (hot) { c.strokeStyle = 'rgba(' + tint + ',' + (.5 * f).toFixed(2) + ')'; c.lineWidth = 1; c.beginPath(); c.arc(p[0], p[1], 10 + 5 * Math.sin(now / 240), 0, 7); c.stroke(); } } }
       const halo = c.createRadialGradient(MX, MY, 0, MX, MY, 280); halo.addColorStop(0, 'rgba(' + colour + ',' + (.2 * f).toFixed(2) + ')'); halo.addColorStop(1, 'rgba(' + colour + ',0)'); c.fillStyle = halo; c.fillRect(MX - 280, MY - 280, 560, 560);
       const spin = now / 4200 * calm; for (const p of MOON) { const x = p[0] * Math.cos(spin) + p[2] * Math.sin(spin), z = -p[0] * Math.sin(spin) + p[2] * Math.cos(spin), q = proj(x * mr, p[1] * mr, z * mr, MX, MY); c.fillStyle = 'rgba(' + colour + ',' + ((z > 0 ? .8 : .15) * f).toFixed(2) + ')'; c.fillRect(q[0] - 1, q[1] - 1, 2, 2); }
       // its settings go round it; when the pointer comes near they stop and stand in one line on one path, always in the same order
@@ -175,10 +181,10 @@ export function createSettingsGlobe({ toast = () => {}, pages, ...rest } = {}) {
     control.dispatchEvent(new Event('change', { bubbles: true }));
     for (const other of root.querySelectorAll('[data-sgp-set]')) if (other.dataset.sgpSet === word.dataset.sgpSet && other.isConnected) other.setAttribute('aria-pressed', String(other.dataset.value === word.dataset.value)); }
   // A setting that is only a choice of words goes back to its place once a word is chosen; one with more in it stays open.
-  function press(event) { const target = event.target, sat = target.closest?.('.sg-sat'); if (sat) { openSat(sats[Number(sat.dataset.sat)]?.name || ''); return; }
+  function press(event) { const target = event.target, sat = target.closest?.('.sg-sat'), stepAt = target.closest?.('.sg-st.is-step'); if (sat) { openSat(sats[Number(sat.dataset.sat)]?.name || ''); return; } if (stepAt) { openSat(stepAt.dataset.step); return; }
     const row = target.closest?.('.is-open'), word = target.closest?.('.sgp-words button'); setWord(event); if (!opened) return;
     if (row && word && row.querySelectorAll('.sgp-words').length === 1 && ![...row.querySelectorAll('input, textarea, select, .sgp-act')].some(el => el.offsetParent)) { clearTimeout(shut); shut = setTimeout(() => openSat(''), 620); return; }
-    if (target.isConnected && !target.closest('.is-open, .sgp-save, dialog, a')) openSat(''); }
+    if (target.isConnected && !target.closest('.is-open, .sgp-save, .sg-st, dialog, a')) openSat(''); }
   function onKey(event) { if (event.key === 'Escape' && opened && !root.ownerDocument.querySelector('dialog[open]')) openSat(''); }
   function over(event) { const name = event.target.closest?.('.sg-name'), group = event.target.closest?.('[data-sg-group]'); s.hover = Boolean(name); s.hov = name?.dataset.sg || ''; s.hl = group ? Number(group.dataset.sgGroup) : null; }
   function out(event) { if (!root?.contains(event.relatedTarget)) { s.hover = false; s.hov = ''; s.hl = null; s.px = s.py = -1; } }
@@ -186,7 +192,7 @@ export function createSettingsGlobe({ toast = () => {}, pages, ...rest } = {}) {
 
   // What is open beside the globe. Going from one setting to another keeps the globe where it is.
   const keyOf = (leaf, params) => leaf + '|' + (params?.get?.('open') || '') + '|' + (params?.get?.('show') || '');
-  function show(leaf, params) { if (!root) return; try { closePage?.(); } catch { /* the page had already gone */ } closePage = null; shown = keyOf(leaf, params); opened = ''; sats = []; s.sw = 0; s.u = 0; clearTimeout(shut);
+  function show(leaf, params) { if (!root) return; try { closePage?.(); } catch { /* the page had already gone */ } closePage = null; shown = keyOf(leaf, params); opened = ''; sats = []; stepRows = []; stepMark = ''; s.sw = 0; s.u = 0; clearTimeout(shut);
     const box = root.querySelector('.sg'), host = root.querySelector('.sg-page-in'), spot = root.querySelector('.sg-sats'), own = leaf === 'general', ai = leaf === 'ai-connections'; mode = own && !params?.get?.('open') ? 'map' : 'page'; host.innerHTML = ''; spot.innerHTML = ''; spot.dataset.mark = '';
     box.classList.toggle('is-page', mode === 'page'); box.classList.toggle('is-ai', mode === 'page' && ai); box.classList.remove('is-opened');
     openId = mode !== 'page' ? '' : own ? (params.get('open') === 'screen' ? 'screen' : 'home') : ai ? params?.get?.('show') || 'openai' : leaf; station(); if (mode !== 'page') { void load(); return; }

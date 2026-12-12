@@ -230,3 +230,12 @@
 .sg.is-page .sg-old .settings-form-actions.is-open .settings-action-buttons { display:flex; flex-wrap:wrap; justify-content:center; gap:12px; margin:0 auto !important; }
 .sg.is-page .sg-old .settings-form-actions.is-open .button { min-height:44px; padding:0 22px; border-radius:999px; font-size:17px; }
 @media (min-width:2600px) { .sg.is-page .sg-page .is-open, .sg.is-page.is-opened .sg-page .is-open { transform:translateX(-50%) scale(1.6) !important; transform-origin:50% 0; width:680px; max-height:calc((100% - var(--sg-my) - 84px) / 1.6); } .sg.is-page .is-open > .sgp-v > .sgp-words button { font-size:30px; } .sg.is-page .is-open > .sgp-k, .sg.is-page .is-open > summary { font-size:16px; } .sg.is-page .is-open > .sgp-v small { font-size:15px; max-width:520px; } }
+
+/* Parts that have an order stand on the way of light as numbered steps; the first one not done is the next thing to do. */
+.sg-st.is-step { display:inline-flex; align-items:center; gap:9px; padding:8px 10px; border:0; background:none; color:inherit; font:inherit; font-size:18px; font-weight:600; cursor:pointer; transition:color .2s; }
+.sg-st.is-step i { display:inline-grid; place-items:center; width:24px; height:24px; border-radius:50%; font-style:normal; font-size:13px; font-weight:600; color:#08080A; background:rgb(241 238 232 / .85); }
+.sg-st.is-step em { font-style:normal; font-size:13px; font-weight:500; letter-spacing:.06em; color:#F0B35A; }
+.sg-st.is-step.is-next { color:#F0B35A; } .sg-st.is-step.is-next i { background:#F0B35A; box-shadow:0 0 16px rgb(240 179 90 / .7); }
+.sg-st.is-step.is-dead i { background:rgb(241 238 232 / .4); }
+.sg-st.is-step:hover, .sg-st.is-step:focus-visible { color:#F1EEE8; outline:none; }
+.sg-st.is-step { transform-origin:0 50%; }
