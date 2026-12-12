@@ -9,6 +9,14 @@ import {logicalRect,logicalViewport} from './ui-geometry.js';
 export { renderComposerWorkbar, renderWorkMode, workText, workEscape } from './composer-workbar.js';
 
 const copy=value=>JSON.parse(JSON.stringify(value));
+// What counts as a change to a work. The machine's environment profile is refreshed on its own and an empty list or
+// object is the same as a missing one, so neither alone rewrites a work that was only opened.
+const isEmpty=value=>value===undefined||value===null||Array.isArray(value)&&!value.length||value&&typeof value==='object'&&!Array.isArray(value)&&!Object.keys(value).length;
+const changeKey=value=>JSON.stringify(value,(key,item)=>{
+  if(key==='executionBinding')return undefined;
+  if(item&&typeof item==='object'&&!Array.isArray(item)){const kept={};for(const name of Object.keys(item).sort()){const next=item[name];if(!(name==='executionBinding'||isEmpty(next)))kept[name]=next;}return kept;}
+  return item;
+});
 const id=()=>globalThis.crypto.randomUUID();
 const now=()=>new Date().toISOString();
 const validState=value=>value && Array.isArray(value.items) && value.items.filter(item=>!composerWorkIsDeleted(item)).length<=128 && Array.isArray(value.openIds) && value.openIds.length<=16
@@ -43,6 +51,8 @@ export function createComposerWorkSession({kind,storage,store,getSnapshot,applyS
   let recoveredIds=(cached?.recoveredIds||[]).filter(key=>state.items.some(item=>item.id===key));
   let root,controller,timer,savePromise,restorePromise,loaded=false,loading=false,applying=false,recovering=false,refreshNeeded=false,serverError='',lifecycle=0,stateVersion=0;
   let applyBarrier=Promise.resolve(),pickerRefreshPromise,writeError='';
+  // The work as the page shows it right after opening: defaults the page fills in are not the person's edits.
+  let openedAs=null;
   // Landing is presentation state. Retain the saved workspace and pending
   // snapshots so visiting a category cannot close tabs or rewrite its draft.
   let home=true,explicitOpenPending=false,appliedWorkId=!hadCache&&hasLegacyWork?initial.id:'';
@@ -81,12 +91,13 @@ export function createComposerWorkSession({kind,storage,store,getSnapshot,applyS
       else return;
     }
     if(JSON.stringify(snapshot)===JSON.stringify(current().snapshot))return;
+    const key=changeKey(snapshot);if(key===changeKey(current().snapshot)||openedAs?.id===current().id&&openedAs.key===key)return;
     current().snapshot=snapshot;current().updatedAt=now();current().saveKind='auto';delete current().savedAt;stateVersion++;dirty=true;writeCache();schedule();paint();
   }
   function changed(){stateVersion++;dirty=true;writeCache();schedule();notify();}
   function beginApply(){
     applying=true;let finish;applyBarrier=new Promise(resolve=>{finish=resolve;});
-    return ()=>{applying=false;try{capture();schedule();}finally{finish();}};
+    return ()=>{applying=false;try{const work=!home&&current();openedAs=work&&appliedWorkId===work.id?{id:work.id,key:changeKey(getSnapshot())}:null;capture();schedule();}finally{finish();}};
   }
   function installSnapshot(work){
     // Adapters install authoring synchronously, then await catalog/media
