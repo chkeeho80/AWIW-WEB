@@ -40,19 +40,8 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .skip-link:focus { top: 10px; }
 .icon { width: 19px; height: 19px; flex: 0 0 auto; opacity: .7; }
 .app-shell { display: grid; grid-template-columns: var(--sidebar-width) minmax(0, 1fr); min-height: 100vh; }
-.sidebar { background: var(--surface, #fcfdfb); border-right: 1px solid var(--line); position: sticky; top: 0; height: 100dvh; padding: 28px 15px 22px; display: flex; flex-direction: column; z-index: 30; }
-.sidebar-label { font-size: 11px; font-weight: 650; color: var(--muted, #697563); letter-spacing: .14em; margin: 51px 15px 14px; }
-#navigation { display: grid; gap: 7px; }
-.nav-item { display: flex; align-items: center; gap: 13px; padding: 13px 15px; border-radius: 7px; font-size: 14px; color: var(--muted, #697563); font-weight: 520; transition: background 150ms, color 150ms; }
-.nav-item > .icon { width: 19px; height: 19px; opacity: .5; }
-.nav-item:hover { background: var(--surface-hover, #f0f3ed); color: var(--ink); }
-.nav-item[aria-current="page"] { background: var(--accent-soft); color: var(--accent-ink, #254e3c); }
-.nav-item[aria-current="page"] > .icon { opacity: .85; }
 
-.sidebar-bottom { margin-top: auto; padding: 24px 13px 0; }
 
-.sidebar-bottom p { font-size: 12px; color: var(--muted, #697563); margin: 11px 0 17px; }
-.sidebar-version { font-size: 11px; color: var(--muted, #697563); }
 .shell-main { min-width: 0; }
 /* Composer keeps navigation and actions outside its scrolling authoring surfaces. */
 body.composer-page, body.composer-page .app-shell { height: 100dvh; min-height: 0; overflow: hidden; }
@@ -247,8 +236,6 @@ dialog::backdrop { background: var(--overlay-scrim, #172118ba); backdrop-filter:
 @media (max-width: 720px) {
   :root { --sidebar-width: 0px; --header-height: 58px; }
   .app-shell { grid-template-columns: minmax(0, 1fr); }
-  .sidebar { position: fixed; inset: 0 auto 0 0; width: 218px; transform: translateX(-100%); visibility: hidden; transition: transform 180ms, visibility 180ms; z-index: 50; }
-  .sidebar.is-open { transform: translateX(0); visibility: visible; }
   .mobile-menu { display: inline-flex; }
   .app-header { padding-inline: 16px; }
   .header-leading { gap: 10px; }
@@ -295,14 +282,6 @@ dialog::backdrop { background: var(--overlay-scrim, #172118ba); backdrop-filter:
 /* Prototype 02: function-oriented workspaces on the original small shell. */
 body { line-height: 1.5; }
 :root { --sidebar-width: 214px; }
-.nav-item > span { display: grid; gap: 3px; }
-.nav-item strong { font-size: 14px; font-weight: 600; }
-.nav-item small { font-size: 11px; font-weight: 400; color: var(--muted); }
-.sidebar-label { margin-top: 37px; }
-.sidebar-bottom { padding-inline: 0; }
-.sidebar-bottom p { margin-left: 14px; }
-#utility-navigation { display: grid; gap: 3px; margin-bottom: 28px; }
-#utility-navigation .nav-item { padding-block: 10px; }
 .section-navigation { display: flex; gap: 25px; overflow-x: auto; border-bottom: 1px solid var(--line); padding: 0 36px; background: var(--surface, #fcfdfb); }
 .section-navigation a { position: relative; white-space: nowrap; font-size: 13px; color: var(--muted); padding: 16px 2px 14px; }
 .section-navigation a[aria-current="page"] { color: var(--accent); font-weight: 650; box-shadow: inset 0 -2px var(--accent); }

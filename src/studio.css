@@ -81,10 +81,6 @@
   :root[data-ui=studio], :root[data-ui=studio] :is(body,#main,#main *) { scrollbar-color:auto; }
   :root[data-ui=studio] ::-webkit-scrollbar-thumb { background:var(--muted); }
 }
-:root[data-ui=studio] .sidebar { background:var(--studio-chrome); border-right:1px solid var(--line); }
-:root[data-ui=studio] .sidebar .nav-item { border:0; border-radius:4px; min-height:47px; color:var(--muted); }
-:root[data-ui=studio] .sidebar .nav-item[aria-current=page] { background:var(--studio-selection-fill); color:var(--studio-selection-ink); box-shadow:none; }
-:root[data-ui=studio] .sidebar .nav-item>.icon { width:21px; height:21px; }
 :root[data-ui=studio] .app-header { background:var(--studio-chrome); border-bottom:1px solid var(--line); color:var(--ink); }
 :root[data-ui=studio] .section-navigation { background:transparent; border:0; gap:8px; padding-inline:22px; }
 :root[data-ui=studio] .section-navigation a { font-size:13px; padding-inline:13px; color:var(--muted); }

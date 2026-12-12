@@ -26,7 +26,6 @@ export function createUtilities({escapeHtml,toast=()=>{},navigate=()=>{},compone
     if(!snapshot.persisted)toast(tr('This browser could not save the UI size.','이 브라우저에 화면 크기를 저장하지 못했습니다.'),{kind:'error'});
     paintGeneralPreview();
   }
-  function rememberSidebar(){try{return localStorage.getItem('awiw.sidebar-remember')!=='false';}catch{return true;}}
   function paintGeneralPreview(){
     if(!root)return;
     const theme=document.documentElement.dataset.theme||'light',scale=window.awiwUiScale?.snapshot()?.scale||1;
@@ -41,7 +40,6 @@ export function createUtilities({escapeHtml,toast=()=>{},navigate=()=>{},compone
       ${scaleControls()}
       <section class="settings-card settings-browser-options">
         <div class="settings-preference-row"><span><strong>${tr('Display language','화면 언어')}</strong><small>${tr('Menus and guidance; your works and prompts stay unchanged.','메뉴와 안내 문구 · 작품과 프롬프트 내용은 바뀌지 않아요.')}</small></span><div class="settings-segment" role="group" aria-label="${tr('Display language','화면 언어')}"><button type="button" data-general-language="ko" aria-pressed="${getLocale()==='ko'}">한국어</button><button type="button" data-general-language="en" aria-pressed="${getLocale()==='en'}">English</button></div><select id="language-select" hidden aria-hidden="true" tabindex="-1"><option value="en" ${getLocale()==='en'?'selected':''}>English</option><option value="ko" ${getLocale()==='ko'?'selected':''}>한국어</option></select></div>
-        <label class="settings-preference-row"><span><strong>${tr('Remember sidebar state','사이드바 접힘 기억')}</strong><small>${tr('Restore the menu as you left it.','접은 상태를 다음에도 유지')}</small></span><input class="settings-switch" id="remember-sidebar" type="checkbox" ${rememberSidebar()?'checked':''}></label>
         <div class="settings-preference-row settings-panel-sizes"><span><strong>${tr('Panel sizes','패널 크기')}</strong><small>${tr('Restore workspace panels to their default widths.','작업 화면에서 조절한 패널 너비를 기본값으로 되돌려요.')}</small><small data-u-panel-sizes-status role="status"></small></span><button type="button" class="button" data-u-action="reset-panel-sizes">${tr('Reset to defaults','기본 크기로 되돌리기')}</button></div>
         <div class="settings-preference-row"><span><strong>${tr('Reduce motion','움직임 줄이기')}</strong><small>${tr('Reduce transitions and progress animations.','화면 전환과 진행 표시 애니메이션을 줄여요.')}</small></span><div class="settings-segment" role="group" aria-label="${tr('Reduce motion','움직임 줄이기')}"><button type="button" data-general-motion="false" aria-pressed="${!document.body.classList.contains('reduce-motion')}">${tr('Standard','기본')}</button><button type="button" data-general-motion="true" aria-pressed="${document.body.classList.contains('reduce-motion')}">${tr('Reduced','항상 줄이기')}</button></div><input id="reduce-motion" type="checkbox" hidden aria-hidden="true" tabindex="-1" ${document.body.classList.contains('reduce-motion')?'checked':''}></div>
       </section>
@@ -72,7 +70,6 @@ export function createUtilities({escapeHtml,toast=()=>{},navigate=()=>{},compone
           ?tr('Panel sizes reset to their defaults.','패널 너비를 기본값으로 되돌렸습니다.')
           :tr('Panel sizes reset for this session. This browser could not save the reset.','이번 실행의 패널 너비를 기본값으로 되돌렸습니다. 브라우저에 초기화 상태를 저장하지 못했습니다.');
       };
-      root.onchange=event=>{if(event.target.id==='remember-sidebar'){try{localStorage.setItem('awiw.sidebar-remember',String(event.target.checked));window.dispatchEvent(new CustomEvent('awiw:sidebarrememberchange',{detail:{remember:event.target.checked}}));}catch{event.target.checked=!event.target.checked;toast(tr('This browser could not save the sidebar preference.','사이드바 설정을 저장하지 못했습니다.'),{kind:'error'});}}};
       const paint=()=>paintGeneralPreview();window.addEventListener('awiw:themechange',paint);stopGeneralPreview=()=>window.removeEventListener('awiw:themechange',paint);paint();
       const target=root,signal=settingsController.signal;
       const paintAbout=(selector,value)=>{if(root!==target||signal.aborted)return;const field=root.querySelector(selector);if(field)field.textContent=value||tr('Unavailable','확인 불가');};

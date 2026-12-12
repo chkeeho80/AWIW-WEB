@@ -46,7 +46,7 @@
     <link rel="stylesheet" href="/public/app/styles-04.css" data-app-styles="/src/civitai-updates.css|/src/civitai-curate.css|/src/civitai-creator-actions.css|/src/model-actions.css|/src/asset-delete.css|/src/asset-detail.css|/src/asset-progress.css|/src/folder-manager.css|/src/asset-library-controls.css|/src/related-assets.css" />
     <meta data-workspace-style="/src/download-settings.css" />
     <meta data-workspace-style="/src/server-controls.css" />
-    <link rel="stylesheet" href="/public/app/styles-05.css" data-app-styles="/src/sidebar.css|/src/resource-monitor.css|/src/comfy-status.css|/src/activity.css|/src/theme.css|/src/shell-layout.css|/src/workspace-layout.css|/src/composer-execution.css|/src/composer-controls.css|/src/composer-workbench.css|/src/composer-workbar.css|/src/assets-workbench.css|/src/assets-list-regions.css" />
+    <link rel="stylesheet" href="/public/app/styles-05.css" data-app-styles="/src/activity.css|/src/theme.css|/src/shell-layout.css|/src/workspace-layout.css|/src/composer-execution.css|/src/composer-controls.css|/src/composer-workbench.css|/src/composer-workbar.css|/src/assets-workbench.css|/src/assets-list-regions.css" />
     <meta data-workspace-style="/src/comfy-workbench.css" />
     <link rel="stylesheet" href="/public/app/styles-06.css" data-app-styles="/src/civitai-workbench.css" />
     <meta data-workspace-style="/src/settings-workbench.css" />
@@ -63,7 +63,7 @@
     <meta data-workspace-style="/src/studio-comfy-console.css" />
     <link rel="stylesheet" href="/public/app/styles-09.css" data-app-styles="/src/studio-civitai.css|/src/studio-civitai-curate.css|/src/studio-civitai-search.css" />
     <meta data-workspace-style="/src/studio-civitai-publishing.css" />
-    <link rel="stylesheet" href="/public/app/styles-10.css" data-app-styles="/src/studio-civitai-updates.css|/src/studio-sidebar.css" />
+    <link rel="stylesheet" href="/public/app/styles-10.css" data-app-styles="/src/studio-civitai-updates.css" />
     <meta data-workspace-style="/src/studio-activity.css" />
     <meta data-workspace-style="/src/records-day.css" />
     <meta data-workspace-style="/src/settings-globe.css" />
@@ -77,10 +77,10 @@
     <meta data-workspace-style="/src/library-lineup.css" />
     <meta data-workspace-style="/src/library-disc.css" />
     <meta data-workspace-style="/src/synavique-talk.css" />
-    <link rel="stylesheet" href="/public/app/styles-12.css" data-app-styles="/src/panel-layout.css|/src/panel-controls.css|/src/shell-scroll-insets.css|/src/global-task-status.css|/src/app-updates.css" />
+    <link rel="stylesheet" href="/public/app/styles-12.css" data-app-styles="/src/panel-layout.css|/src/panel-controls.css|/src/shell-scroll-insets.css|/src/app-updates.css" />
     <meta data-workspace-style="/src/edit-workbench.css" />
     <link rel="preload" href="/public/fonts/PretendardVariable.woff2" as="font" type="font/woff2" crossorigin />
-    <link rel="stylesheet" href="/public/app/styles-13.css" data-app-styles="/src/design-v2.css|/src/ui-scale.css|/src/home-workspace.css|/src/shell-navigation-v2.css|/src/sidebar-living.css|/src/create-topbar.css|/src/create-settings-deck.css|/src/settings-controls.css" />
+    <link rel="stylesheet" href="/public/app/styles-13.css" data-app-styles="/src/design-v2.css|/src/ui-scale.css|/src/home-workspace.css|/src/shell-navigation-v2.css|/src/sidebar-island.css|/src/create-topbar.css|/src/create-settings-deck.css|/src/settings-controls.css" />
     <meta data-workspace-style="/src/video-studio-v2.css" />
     <meta data-workspace-style="/src/create-studio-v2.css" />
     <meta data-workspace-style="/src/create-stage-frame.css" />
@@ -110,13 +110,15 @@
           <img class="brand-compact brand-light" src="/public/brand/awiw-compact.png" width="131" height="107" alt="" draggable="false" />
           <img class="brand-compact brand-dark" src="/public/brand/awiw-compact-light.png" width="131" height="107" alt="" draggable="false" />
         </a>
-        <button type="button" class="sidebar-toggle" aria-controls="navigation utility-navigation" aria-expanded="true"></button>
-        <nav id="navigation" aria-label="Workspaces" data-i18n-aria-label="shell.workspaces"></nav>
+        <i class="sidebar-glow" aria-hidden="true" hidden></i>
+        <div class="sidebar-dock">
+          <nav id="navigation" aria-label="Workspaces" data-i18n-aria-label="shell.workspaces"></nav>
+          <nav id="utility-navigation" aria-label="Utilities" data-i18n-aria-label="shell.utilities"></nav>
+        </div>
         <div class="sidebar-bottom">
           <button class="global-task-status" id="global-task-status" hidden type="button"></button>
           <div id="comfy-status"></div>
           <section id="resource-monitor"></section>
-          <nav id="utility-navigation" aria-label="Utilities" data-i18n-aria-label="shell.utilities"></nav>
         </div>
       </aside>
       <div class="shell-main" id="shell-main">

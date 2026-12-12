@@ -1,5 +1,4 @@
 /* Shared v2 system screens: Records, Settings, environments and Model Hub. */
 :root[data-ui=studio] body:is(.activity-page,.settings-page,.comfy-category-page) #main .studio-heading { display:none; }
 :root[data-ui=studio] body:is(.activity-page,.settings-page,.comfy-category-page) .workspace-primary { padding:0; }
-:root[data-ui=studio] #utility-navigation .nav-subnavigation:not([data-records-navigation]):not([data-settings-navigation]) { display:none; }
 /* Records layouts live in studio-activity.css. */

@@ -16,16 +16,16 @@ export function shellSearchDestinations(query='') {
 export function createShellSearch({doc=document,navigate,openMedia,fetcher=(...args)=>fetch(...args)}={}) {
   const win=doc.defaultView,sidebar=doc.querySelector('#sidebar'),nav=doc.querySelector('#navigation');
   const trigger=doc.createElement('button');trigger.type='button';trigger.className='sidebar-search';trigger.dataset.shellSearchOpen='';
-  sidebar.insertBefore(trigger,nav);
+  nav.before(trigger);
   const dialog=doc.createElement('dialog');dialog.className='shell-command-dialog';dialog.setAttribute('aria-labelledby','shell-search-title');
-  dialog.innerHTML=`<form method="dialog"><header><h2 id="shell-search-title"></h2><button class="button" value="close" aria-label="${esc(t('shell.closePanel'))}">${renderIcon('x',{size:18})}</button></header><label class="shell-command-query">${renderIcon('search')}<input type="search" autocomplete="off" data-shell-search-query></label><div class="shell-command-results" data-shell-search-results aria-live="polite"></div></form>`;
+  dialog.innerHTML=`<form method="dialog"><h2 id="shell-search-title" class="sr-only"></h2><div class="shell-command-query"><label>${renderIcon('search')}<input type="search" autocomplete="off" data-shell-search-query></label><button class="shell-command-close" value="close" aria-label="${esc(t('shell.closePanel'))}">Esc</button></div><div class="shell-command-results" data-shell-search-results aria-live="polite"></div></form>`;
   doc.body.append(dialog);const input=dialog.querySelector('input'),results=dialog.querySelector('[data-shell-search-results]');
   let timer,request,serial=0,assets=[],disposed=false;
   function refresh(){trigger.innerHTML=renderIcon('search',{size:17})+`<span>${esc(t('shell.searchShort'))}</span><kbd>Ctrl K</kbd>`;trigger.setAttribute('aria-label',t('shell.searchNavigate'));dialog.querySelector('h2').textContent=t('shell.searchNavigate');input.placeholder=t('shell.searchHint');input.setAttribute('aria-label',t('shell.searchHint'));}
   function paint(){
     const rows=shellSearchDestinations(input.value);
-    const destinations=rows.length?`<h3>${esc(t('shell.searchWorkspaces'))}</h3>${rows.map(row=>`<a class="shell-command-result" href="#${esc(row.route)}" data-shell-search-route="${esc(row.route)}">${renderIcon('move-right',{size:17})}<span>${esc(row.title)}<small>${esc(row.category)}</small></span></a>`).join('')}`:'';
-    const media=assets.length?`<h3>${esc(t('shell.searchAssets'))}</h3>${assets.map(row=>`<button type="button" class="shell-command-result" data-shell-search-asset="${esc(row.id)}" data-media-type="${esc(row.mediaType)}">${row.mediaType==='audio'?renderIcon('music',{size:26}):`<img src="/api/gallery/images/${encodeURIComponent(row.id)}/thumbnail" alt="" loading="lazy">`}<span>${esc(row.name||row.file)}<small>${esc([row.format,row.width&&row.height?row.width+' × '+row.height:''].filter(Boolean).join(' · '))}</small></span></button>`).join('')}`:'';
+    const destinations=rows.length?`<h3>${esc(t('shell.searchWorkspaces'))}</h3>${rows.map(row=>`<a class="shell-command-result" href="#${esc(row.route)}" data-shell-search-route="${esc(row.route)}"><span>${esc(row.title)}</span><small>${esc(row.category)}</small></a>`).join('')}`:'';
+    const media=assets.length?`<h3>${esc(t('shell.searchAssets'))}</h3>${assets.map(row=>`<button type="button" class="shell-command-result" data-shell-search-asset="${esc(row.id)}" data-media-type="${esc(row.mediaType)}">${row.mediaType==='audio'?renderIcon('music',{size:26}):`<img src="/api/gallery/images/${encodeURIComponent(row.id)}/thumbnail" alt="" loading="lazy">`}<span>${esc(row.name||row.file)}</span><small>${esc([row.format,row.width&&row.height?row.width+' × '+row.height:''].filter(Boolean).join(' · '))}</small></button>`).join('')}`:'';
     results.innerHTML=destinations+media||`<p class="shell-command-empty">${esc(t('shell.searchNoResults'))}</p>`;
   }
   async function search(){

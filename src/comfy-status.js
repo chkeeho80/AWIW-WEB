@@ -1,6 +1,6 @@
 import {sharedLiveFetch} from './shared-live-fetch.js';
 import { registerMessages, t } from './i18n.js';
-import { iconPath, renderIcon } from './icons.js';
+import { iconPath } from './icons.js';
 import { newComposerEnvironment } from './composer-execution-environment.js';
 import { builtinPreparationHint, readBuiltinPreparation } from './comfy-preparation.js';
 
@@ -21,7 +21,7 @@ export function createComfyStatus({ element, environmentId = '', fetchImpl = glo
   let followRuntime = autoDiscover && !selected;
   let discovering = followRuntime, disposed = false, revision = 0, failures = 0, timer = null, request = null, published = '';
   element.classList.add('comfy-status');
-  element.innerHTML = `<a class="nav-item comfy-status-link" href="#comfy/launcher"><span class="comfy-status-icon" style="--comfy-status-icon:url('${iconPath('plug-zap')}')">${renderIcon('plug-zap')}<i class="comfy-status-signal" aria-hidden="true"></i></span><span class="nav-name"><strong data-comfy-status-title></strong><small data-comfy-status-text role="status" aria-live="polite"></small></span></a>`;
+  element.innerHTML = `<a class="comfy-status-link" href="#comfy/launcher"><span class="comfy-status-icon" style="--comfy-status-icon:url('${iconPath('plug-zap')}')" aria-hidden="true"></span><span class="comfy-status-copy"><strong data-comfy-status-title></strong><small data-comfy-status-text role="status" aria-live="polite"></small></span></a>`;
   const link = element.querySelector('a'), title = element.querySelector('[data-comfy-status-title]'), text = element.querySelector('[data-comfy-status-text]');
   const snapshot = () => ({ environmentId: selected, environmentName, status, checkedAt, ...(preparation ? { preparation: { ...preparation } } : {}) });
   function paint(notify = true) {

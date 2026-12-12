@@ -23,7 +23,7 @@ export function createGlobalTaskStatus({element,navigate,fetchImpl=globalThis.fe
   const doc=element.ownerDocument,win=doc.defaultView;
   let timer=null,timeout=null,controller=null,inFlight=false,disposed=false,failures=0,primaryId=null;
   let snapshot={items:[],total:0},stale=false,announcement='';
-  element.innerHTML='<span class="global-task-dot" aria-hidden="true"></span><span class="global-task-copy"><span class="global-task-heading"><span data-work-title></span><span data-work-count></span></span><span class="global-task-detail"><span data-work-phase></span><span data-work-value></span></span><span class="global-task-track" role="progressbar"><span data-work-fill></span></span></span>';
+  element.innerHTML='<span class="global-task-copy"><span class="global-task-heading"><span data-work-title></span><span data-work-count></span></span><span class="global-task-detail"><span data-work-phase></span><span data-work-value></span></span><span class="global-task-track" role="progressbar"><span data-work-fill></span></span></span>';
   const title=element.querySelector('[data-work-title]'),count=element.querySelector('[data-work-count]'),phase=element.querySelector('[data-work-phase]'),value=element.querySelector('[data-work-value]'),track=element.querySelector('[role="progressbar"]'),fill=element.querySelector('[data-work-fill]');
   const live=doc.createElement('span');live.className='global-task-announcement';live.setAttribute('role','status');live.setAttribute('aria-live','polite');element.after(live);
   const tr=(en,ko)=>locale()==='ko'?ko:en;

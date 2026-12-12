@@ -4,7 +4,6 @@ body.settings-page .app-shell { height:100dvh; min-height:0; }
 body.settings-page :is(.shell-main,#main,.workspace-primary,#workspace-content,#utilities-content,.live-utilities) { display:flex; flex-direction:column; min-height:0; min-width:0; }
 body.settings-page :is(#main,.workspace-primary,#workspace-content,#utilities-content,.live-utilities) { flex:1; }
 body.settings-page #main .workspace-primary { padding:0; max-width:none; }
-body.settings-page .sidebar { min-height:0; overflow-y:auto; }
 body.settings-page .settings-workspace { display:flex; flex-direction:column; flex:1; min-height:0; min-width:0; margin:0; padding:0; border:0; border-radius:0; background:var(--surface); overflow:hidden; }
 body.settings-page .settings-regions { display:grid; flex:1; min-height:0; min-width:0; grid-template-columns:repeat(2,minmax(0,1fr)); grid-template-rows:minmax(0,1fr); align-items:stretch; gap:0; }
 body.settings-page .settings-region { display:flex; flex-direction:column; min-height:0; min-width:0; padding:0; margin:0; border:0; border-radius:0; background:var(--surface); overflow:hidden; }

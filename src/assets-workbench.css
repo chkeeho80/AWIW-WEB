@@ -7,7 +7,6 @@ body.asset-library-page .workspace-primary { padding:0; max-width:none; }
 body.asset-library-page:not(:has([data-asset-detail])) .workspace-primary { padding:0; }
 body.asset-library-page :is(.app-header,.section-navigation,#page-heading) { flex:0 0 auto; }
 body.asset-library-page #page-heading { display:none; }
-body.asset-library-page .sidebar { min-height:0; overflow:hidden; }
 body.asset-library-page .asset-browser { flex:1; min-height:0; align-items:stretch; }
 body.asset-library-page :is(.model-source-status,.gallery-progress) { flex:0 0 auto; max-height:22dvh; overflow:auto; }
 

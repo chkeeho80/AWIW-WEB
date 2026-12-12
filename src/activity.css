@@ -15,7 +15,6 @@ body.activity-page :is(.shell-main,#main,.workspace-primary,#workspace-content,#
 body.activity-page :is(#main,.workspace-primary,#workspace-content,#utilities-content,.live-utilities) { flex:1; }
 body.activity-page :is(.app-header,#section-navigation,#page-heading) { flex-shrink:0; }
 body.activity-page #main .workspace-primary { padding:0; max-width:none; }
-body.activity-page .sidebar { min-height:0; overflow-y:auto; }
 body.activity-page .activity-studio { display:flex; flex-direction:column; flex:1; min-height:0; min-width:0; }
 body.activity-page .activity-studio-heading { display:none; }
 body.activity-page .activity-workspace { display:grid; flex:1; min-height:0; min-width:0; grid-template-columns:var(--asset-navigation-size,220px) minmax(0,1fr); grid-template-rows:minmax(0,1fr); gap:0; overflow:hidden; background:var(--surface); }
