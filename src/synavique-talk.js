@@ -110,7 +110,7 @@ export function createSynaviqueWorkspace({ toast = () => {}, icon = () => '', es
     const list = versions(); if (at >= list.length) at = list.length - 1;
     for (const v of list.slice(0, -1)) if (!v.chosen) v.chosen = v.items[0];
     const open = list.at(-1) && !list.at(-1).chosen ? list.at(-1) : null;
-    choosing = open && !big ? open : null;
+    choosing = open && !big && !originMessage ? open : null;
     root.dataset.view = view(); root.dataset.sheet = sheet; root.toggleAttribute('data-big', big);
     paintHub(); paintTalk(); paintStage(list); paintComposer(); if (sheet === 'links') paintLinks(); if (sheet === 'past') paintPast(); paintRecent();
   }
@@ -246,12 +246,28 @@ export function createSynaviqueWorkspace({ toast = () => {}, icon = () => '', es
     paint();
   }
   async function refreshUsage(own) { try { const data = await request('/usage' + (roomId ? '?roomId=' + roomId : '')); if (own === alive) { usage = data.providers || []; paintHub(); if (sheet === 'links') paintLinks(); } } catch { /* shown as unknown */ } }
-  async function refreshRoom(own = alive) {
+  let originMessage = '';
+  async function refreshRoom(own = alive, anchor = originMessage) {
     if (!roomId) return;
-    try { const data = await request(`/rooms/${roomId}?view=timeline&limit=100`); if (own !== alive || data.room?.id !== roomId) return;
+    try { const data = await request(`/rooms/${roomId}?view=timeline&limit=100` + (anchor ? '&aroundId=' + encodeURIComponent(anchor) : '')); if (own !== alive || data.room?.id !== roomId || anchor !== originMessage) return;
       room = data.room; messages = data.messages || []; setRunning(data.running);
       for (const id of [...live.keys()]) if (messages.find(item => item.id === id)?.status !== 'streaming') live.delete(id);
       paint();
+      if (anchor) {
+        const source = [...refs.talk.querySelectorAll('.syt-say')].find(el => el.dataset.id === anchor);
+        if (source && !source.classList.contains('syt-origin')) {
+          source.scrollIntoView({ block: 'center' });
+          source.classList.add('syt-origin');
+        }
+        if (data.page?.hasMoreAfter && !refs.talk.querySelector('[data-latest]')) {
+          const latest = document.createElement('button');
+          latest.dataset.latest = '';
+          latest.type = 'button'; latest.className = 'syt-word';
+          latest.textContent = tr('Go to latest messages', '최근 대화로 이동');
+          latest.onclick = () => { latest.remove(); originMessage = ''; void refreshRoom(own).then(() => { if (own === alive && refs.talk) refs.talk.scrollTop = refs.talk.scrollHeight; }); };
+          refs.talk.prepend(latest);
+        }
+      }
     } catch (error) { if (own === alive) fail(error); }
   }
   function setRunning(value) { const was = Boolean(running); running = value || false; if (running && !was) { runStarted = Date.now(); lastActivity = ''; } if (!running) lastActivity = ''; clearInterval(tick); if (running) tick = setInterval(() => paintStage(versions()), 1000); }
@@ -275,8 +291,8 @@ export function createSynaviqueWorkspace({ toast = () => {}, icon = () => '', es
     source.onerror = () => { if (own !== alive || id !== roomId) return; if (!poll) poll = setInterval(() => refreshRoom(own), 4000); };
     source.onopen = () => { clearInterval(poll); poll = null; };
   }
-  function leave() { events?.close(); events = null; clearInterval(poll); poll = null; roomId = ''; room = null; messages = []; setRunning(false); live.clear(); seed = null; staged = []; at = -1; big = false; draftSettings = {}; save(); }
-  async function openRoom(id) { leave(); roomId = id; save(); sheet = ''; paint(); await refreshRoom(); listen(); refs.input?.focus(); }
+  function leave() { originMessage = ''; events?.close(); events = null; clearInterval(poll); poll = null; roomId = ''; room = null; messages = []; setRunning(false); live.clear(); seed = null; staged = []; at = -1; big = false; draftSettings = {}; save(); }
+  async function openRoom(id, anchor = '') { leave(); roomId = id; originMessage = anchor; save(); sheet = ''; paint(); await refreshRoom(); if (!root || roomId !== id) return; listen(); if (!anchor) refs.input?.focus(); }
 
   /* ---- doing ---- */
   async function ensureRoom(title) {
@@ -302,6 +318,7 @@ export function createSynaviqueWorkspace({ toast = () => {}, icon = () => '', es
       if (assetIds.length) ids.push(...((await request(`/rooms/${roomId}/attachments/assets`, { method: 'POST', body: { assetIds } })).attachments || []).map(item => item.id));
       for (const item of items.filter(item => item.file)) ids.push(await uploadFile(item));
       if (own !== alive) return;
+      originMessage = '';
       await request(`/rooms/${roomId}/messages`, { method: 'POST', body: { content, target: answering, ...(ids.length ? { attachmentIds: ids } : {}) } });
       refs.input.value = ''; grow(); staged = []; for (const v of versions()) if (!v.chosen && v.messageId) picks[v.messageId] = v.items[(pickOrder.get(v.key) || [0])[0]].id; save(); at = -1; runStarted = Date.now();
       await refreshRoom(own);
@@ -431,11 +448,20 @@ export function createSynaviqueWorkspace({ toast = () => {}, icon = () => '', es
     picker.mount(pickerHost);
     onLanguage = () => { const text = refs.input?.value || ''; const keep = { roomId }; mount(host); if (refs.input) { refs.input.value = text; } if (keep.roomId && !roomId) openRoom(keep.roomId); };
     globalThis.addEventListener?.('awiw:languagechange', onLanguage, { once: true });
-    paint(); loadSide(own); loadRooms().then(() => { if (own !== alive) return; const last = rooms.find(item => item.id === memory.roomId && item.running); if (last) openRoom(last.id); else paintHub(); });
+    const link = new URLSearchParams(globalThis.location?.hash.split('?')[1]);
+    paint(); loadSide(own); loadRooms().then(() => {
+      if (own !== alive || roomId) return;
+      const target = rooms.find(item => item.id === link.get('room'));
+      const last = rooms.find(item => item.id === memory.roomId && item.running);
+      if (target) openRoom(target.id, link.get('message') || '');
+      else if (link.has('room')) toast(tr('This conversation is no longer available.', '이 대화를 열 수 없어요.'), { kind: 'error' });
+      else if (last) openRoom(last.id); else paintHub();
+    });
     usageTimer = setInterval(() => refreshUsage(own), 60000);
   }
   let onLanguage = null;
   function unmount() {
+    originMessage = '';
     alive++; events?.close(); events = null; clearInterval(poll); clearInterval(usageTimer); clearInterval(tick); clearInterval(loginTimer); poll = usageTimer = tick = loginTimer = null;
     if (onLanguage) globalThis.removeEventListener?.('awiw:languagechange', onLanguage); onLanguage = null;
     picker?.unmount(); picker = null; pickerHost?.remove(); pickerHost = null;

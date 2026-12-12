@@ -214,7 +214,9 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
   // (An AI box whose cards are all gone closes.)
   async function reloadBoard() { const id = s.board.id, data = await request('/api/canvas/boards/' + encodeURIComponent(id)); if (!host || s.board?.id !== id) return;
     s.board = data; if (s.unusedFor !== data.id) { s.unusedFor = data.id; s.takeStrips = new Set(); try { s.unusedHidden = storage?.getItem('awiw.director.canvas.unused.' + data.id) === 'hidden'; } catch { s.unusedHidden = false; } } s.asks.items = data.asks || []; if (s.ai?.cardIds.length) { s.ai.cardIds = s.ai.cardIds.filter(key => data.nodes.some(node => node.id === key)); if (!s.ai.cardIds.length) s.ai = null; } ai.key = ''; s.dirty = false; copies = {}; s.history = []; s.picked = new Set([...s.picked].filter(key => byId(key))); s.wire = ''; barKey = toolKey = topKey = ''; paint(true); if (ai.laying) fit(); }
-  function touch() { s.dirty = true; clearTimeout(saveTimer); saveTimer = setTimeout(() => void flush().catch(report), 700); }
+  // Following a reference must not mark the film edited by measuring its cards.
+  let viewingSource = false;
+  function touch() { viewingSource = false; s.dirty = true; clearTimeout(saveTimer); saveTimer = setTimeout(() => void flush().catch(report), 700); }
   async function flush() {
     clearTimeout(saveTimer); if (saving) await saving.catch(() => {});
     if (!s.board || !s.dirty) return; s.dirty = false; const id = s.board.id;
@@ -264,7 +266,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     for (const item of bar.querySelectorAll('[data-dc-rownav-row]')) item.classList.toggle('is-now', now !== null && Number(item.dataset.dcRownavRow) === now); }
   function zoomAt(factor, point) { if (s.dotOpen) closeDots(); const rect = viewport().getBoundingClientRect(), at = point || [rect.width / ui() / 2, rect.height / ui() / 2], k = Math.min(3, Math.max(.1, s.view.k * factor));
     s.view = { k, x: at[0] - (at[0] - s.view.x) * (k / s.view.k), y: at[1] - (at[1] - s.view.y) * (k / s.view.k) }; applyView(); }
-  function fit() { const boxes = [...geom.values()], rect = viewport().getBoundingClientRect(), width = rect.width / ui(), height = rect.height / ui();
+  function fit(ids) { const boxes = Array.isArray(ids) ? ids.map(id => geom.get(id)).filter(Boolean) : [...geom.values()], rect = viewport().getBoundingClientRect(), width = rect.width / ui(), height = rect.height / ui();
     if (!boxes.length) { s.view = { x: 80, y: 80, k: 1 }; return applyView(); }
     const left = Math.min(...boxes.map(box => box.x)), top = Math.min(...boxes.map(box => box.y)), right = Math.max(...boxes.map(box => box.x + box.w)), bottom = Math.max(...boxes.map(box => box.y + box.h));
     // An AI box open at a spot stands left of what it laid out: the cards are fitted into the room beside it.
@@ -609,7 +611,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
   let takesFor = '', takesOpen = false;
   const takesShown = () => { if (takesFor !== s.board.id) { takesFor = s.board.id; try { takesOpen = storage?.getItem('awiw.director.canvas.takes.' + takesFor) === 'shown'; } catch { takesOpen = false; } } return takesOpen; };
   const earlierTakes = () => s.board.nodes.filter(node => result(node)?.earlier && result(node).status === 'done');
-  const tucked = node => Boolean(result(node)?.earlier && result(node).status === 'done' && !takesShown() || s.board.groups.some(group => group.folded && group.nodeIds.includes(node.id)));
+  const tucked = node => !(viewingSource && s.picked.has(node.id)) && Boolean(result(node)?.earlier && result(node).status === 'done' && !takesShown() || s.board.groups.some(group => group.folded && group.nodeIds.includes(node.id)));
   // (Worked out once per painting, not once per card.)
   let unusedMemo = null; const unusedSet = () => { if (!unusedMemo || unusedMemo.board !== s.board || unusedMemo.rev !== s.board.revision || unusedMemo.wires !== s.board.wires.length) unusedMemo = { board: s.board, rev: s.board.revision, wires: s.board.wires.length, ids: new Set(unusedCards().map(node => node.id)) }; return unusedMemo.ids; };
   function paintNodes(force = false) {
@@ -645,7 +647,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     try { const list = await (await fetch('/public/app/manifest.json', { cache: 'no-store' })).text(); if (list.includes('/app/chunks/')) buildOld = !list.includes(mine); } catch { return false; }
     if (buildOld) { const bar = host?.querySelector('[data-dc-stale]'); if (bar) { bar.hidden = false; bar.innerHTML = `<span>${esc(tr('staleBuild'))}</span><button type="button" class="dc-btn is-primary" data-dc-action="stale-reload">${esc(tr('staleReload'))}</button>`; } }
     return buildOld; }
-  function keepHeights() { if (!s.board?.preset?.id || s.drag || buildOld) return; const page = globalThis.document; if (page && (page.visibilityState !== 'visible' || (typeof page.hasFocus === 'function' && !page.hasFocus()))) return; let changed = false;
+  function keepHeights() { if (viewingSource || !s.board?.preset?.id || s.drag || buildOld) return; const page = globalThis.document; if (page && (page.visibilityState !== 'visible' || (typeof page.hasFocus === 'function' && !page.hasFocus()))) return; let changed = false;
     for (const node of s.board.nodes) { const box = geom.get(node.id); if (!box || !(box.h >= 40)) continue; if (Math.abs((node.mh || 0) - box.h) > 12) changed = true; }
     if (!changed) return; clearTimeout(heightsTimer);
     // (The heights are written only once the window knows it is not an old one: written first, they went out with the next save.)
@@ -1453,14 +1455,14 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     touch(); paint(); }
 
   // --- boards -------------------------------------------------------------------
-  function show(board) { s.board = board; s.ai = null; s.asks = { items: board.asks || [], running: [] }; void loadAsks().catch(() => {}); ai.sig = ai.key = ''; s.picked = new Set(); s.wire = ''; s.menu = null; s.history = []; s.dirty = false; copies = {}; for (const el of els.values()) el.remove(); els.clear(); geom.clear(); barKey = toolKey = topKey = '';
+  function show(board, fromLink = false) { viewingSource = fromLink; s.board = board; s.ai = null; s.asks = { items: board.asks || [], running: [] }; void loadAsks().catch(() => {}); ai.sig = ai.key = ''; s.picked = new Set(); s.wire = ''; s.menu = null; s.history = []; s.dirty = false; copies = {}; for (const el of els.values()) el.remove(); els.clear(); geom.clear(); barKey = toolKey = topKey = '';
     try { storage?.setItem('awiw.director.canvas.v1', board.id); } catch {}
     paint(true); fit(); schedule(); void loadRecipes();
     // A song with cuts that was laid out before songs lay along the canvas is laid out now, once.
     // (Only a song never measured counts as late: a measured song's card may stand small — its time is in the timeline.)
     const late = board.nodes.some(node => song(node) && media(node) && cutsOf(node).length && !board.songs?.[node.id]?.wave);
-    if (late && !arranged.has(board.id)) { arranged.add(board.id); void request(base() + '/apply', { ops: [{ op: 'arrange' }], quiet: true }).then(() => reloadBoard()).then(() => fit()).catch(() => {}); } }
-  async function openBoard(id) { try { await flush(); show(await request('/api/canvas/boards/' + encodeURIComponent(id))); } catch (error) { report(error); } }
+    if (!viewingSource && late && !arranged.has(board.id)) { arranged.add(board.id); void request(base() + '/apply', { ops: [{ op: 'arrange' }], quiet: true }).then(() => reloadBoard()).then(() => fit()).catch(() => {}); } }
+  async function openBoard(id, fromLink = false) { try { await flush(); show(await request('/api/canvas/boards/' + encodeURIComponent(id)), fromLink); } catch (error) { report(error); } }
   async function createBoard() { try { await flush(); if (!s.environments.length) throw new Error(tr('noEnvironment'));
       const binding = newComposerEnvironment(s.environments), board = await request('/api/canvas/boards', { name: tr('boardName', { number: s.boards.length + 1 }), environmentId: binding.environmentId, ...(binding.executionBinding ? { executionBinding: binding.executionBinding } : {}) });
       s.boards.unshift({ id: board.id, name: board.name }); show(board); } catch (error) { report(error); } }
@@ -1472,7 +1474,21 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     void request('/api/voice/catalog').then(data => { s.voices = (data.voicePresets || []).filter(row => row.ready && opaque(row.id)).map(row => ({ id: row.id, label: row.label || row.name || row.title || row.id })); barKey = ''; paintBar(); }, () => {});
     if (boards.status !== 'fulfilled') { s.error = boards.reason?.message || tr('error'); return paintTop(); }
     s.boards = boards.value.items || []; let wanted = ''; try { wanted = storage?.getItem('awiw.director.canvas.v1') || ''; } catch {}
-    const first = s.boards.find(row => row.id === wanted) || s.boards[0];
+    const link = new URLSearchParams(globalThis.location?.hash.split('?')[1]);
+    const linked = s.boards.find(row => row.id === link.get('board'));
+    if (link.get('card') && !linked) { s.error = tr('referenceGone'); return paintTop(); }
+    if (linked && link.get('card')) {
+      await openBoard(linked.id, true);
+      if (own !== epoch || !host || s.board?.id !== linked.id) return;
+      const card = link.get('card'), to = link.get('to');
+      if (byId(card)) {
+        const ids = [card];
+        if (to && s.board.wires.some(wire => wire.from === card && wire.to === to)) ids.push(to);
+        filmView.showCards(); s.picked = new Set(ids); paint(); fit(ids);
+      } else toast(tr('referenceGone'));
+      return;
+    }
+    const first = linked || s.boards.find(row => row.id === wanted) || s.boards[0];
     if (first) await openBoard(first.id); else await createBoard(); topKey = ''; paintTop(); }
   // While something is being made the canvas asks often; otherwise rarely.
   function schedule(soon = false) { clearTimeout(timer); if (!host || !s.board) return; const busy = soon || s.board.state?.active || s.board.state?.queued?.length || s.asks.running.length;
@@ -1594,7 +1610,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     // The real size of a picture or video is known once it has loaded; the card then takes its shape.
     // (A face or a new picture of a person that has just loaded makes its card taller: what floats beside the card moves with it.)
     const sized = event => { const target = event.target; if (target.matches?.('.dc-cast-face img, .dc-cast-view img')) { measure(); paintWires(); return place(); } if (!target.matches?.('.dc-media')) return; const node = byId(target.closest('.dc-node')?.dataset.id), size = [target.naturalWidth || target.videoWidth, target.naturalHeight || target.videoHeight];
-      if (node && size[0] && size[1] && (node.size?.[0] !== size[0] || node.size?.[1] !== size[1])) { node.size = size; touch(); paint(); } };
+      if (node && size[0] && size[1] && (node.size?.[0] !== size[0] || node.size?.[1] !== size[1])) { node.size = size; if (!viewingSource) touch(); paint(); } };
     host.addEventListener('load', sized, { ...options, capture: true }); host.addEventListener('loadedmetadata', sized, { ...options, capture: true });
     port.addEventListener('dragover', event => { if ([...event.dataTransfer?.types || []].includes('Files')) event.preventDefault(); }, options);
     port.addEventListener('drop', event => { const files = event.dataTransfer?.files; if (!files?.length || !s.board) return; event.preventDefault(); void addFiles(files, toCanvas(event.clientX, event.clientY)); }, options);

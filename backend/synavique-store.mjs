@@ -345,8 +345,36 @@ export async function createSynaviqueStore({ directory, appRoot = process.cwd() 
       parents,
     };
   }
+  let referenceCache;
   return {
     getRoom, createRoom, isGeneralRoom, addMessage, getDefaults, updateDefaults, recordActivity, finishActivities,
+    // Only explicit Library references in completed, visible conversations.
+    // An uploaded file, a generatedImageId and a Civitai id are different namespaces.
+    reminiqueReferences() {
+      // Local writes and commits made by another connection invalidate the index.
+      const { generation } = db.prepare("SELECT total_changes() || '/' || data_version AS generation FROM pragma_data_version").get();
+      if (referenceCache?.generation === generation) return referenceCache.rows;
+      const rows = db.prepare(`SELECT DISTINCT
+        a.value ->> '$.assetId' AS asset, m.room_id AS owner, m.id AS anchor,
+        CASE WHEN m.role='user' THEN 'attachment' ELSE 'preview' END AS kind,
+        CASE WHEN m.role='user' THEN a.value ->> '$.revision' END AS revision,
+        m.created_at AS at
+        FROM messages m JOIN rooms r ON r.id=m.room_id,
+          json_each(CASE WHEN m.role='user' AND json_valid(m.attachments) THEN m.attachments
+            WHEN m.role='assistant' AND json_valid(m.media_previews) THEN m.media_previews END) a
+        WHERE r.deleted_at IS NULL AND r.purpose='general' AND m.status='complete'
+          AND a.type='object' AND json_type(a.value,'$.assetId')='text'
+          AND COALESCE(a.value ->> '$.kind',a.value ->> '$.mediaType','image')='image'
+          AND ((m.role='user' AND a.value ->> '$.origin'='asset')
+            OR (m.role='assistant' AND a.value ->> '$.source'='asset'))`).all();
+      referenceCache = { generation, rows };
+      return rows;
+    },
+    reminiqueExcerpt(owner, anchor) {
+      return db.prepare(`SELECT r.title,substr(m.content,1,240) AS label FROM rooms r
+        JOIN messages m ON m.room_id=r.id WHERE r.id=? AND m.id=? AND m.status='complete'
+        AND r.deleted_at IS NULL AND r.purpose='general'`).get(owner, anchor);
+    },
     listRooms() {
       return db.prepare(`SELECT r.*, ${roomSummaryColumns}, (SELECT content FROM messages m WHERE m.room_id=r.id AND m.role!='system' ORDER BY seq DESC LIMIT 1) last_message
         FROM rooms r WHERE r.purpose='general' AND r.deleted_at IS NULL ORDER BY updated_at DESC, id`).all().map(roomFrom);

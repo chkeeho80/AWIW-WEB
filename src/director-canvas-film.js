@@ -275,5 +275,6 @@ export function createFilmView(ctx) {
     if (f.fly?.go) { f.fly.go = false; const box = $('.dcf-film'), to = box.getBoundingClientRect(); if (to.width && box.animate) box.animate([{ transformOrigin: '0 0', transform: `translate(${f.fly.x - to.left}px, ${f.fly.y - to.top}px) scale(${f.fly.w / to.width}, ${f.fly.h / to.height})` }, { transformOrigin: '0 0', transform: 'none' }], { duration: 760, easing: 'cubic-bezier(.2,.7,.2,1)' }); }
     if (list.some(row => row.made)) { const row = list[f.cur]; if (f.cur < 0 || !row?.made || act.dataset.url !== (f.peek ? f.peek.media.url : row.media.url)) { f.cur = -1; seek(f.g, true); } }
     if (f.open) paintNote(); draw(); }
-  return { bind, render, key, on: () => f.on, open: () => { f.on = true; f.key = ''; remember('film'); } };
+  return { bind, render, key, on: () => f.on, open: () => { f.on = true; f.key = ''; remember('film'); },
+    showCards: () => { f.on = false; play(false); } };
 }

@@ -1,5 +1,7 @@
 /* Synavique: keep talking and keep making. Words on the left, what was made large on the right, the path it took beneath.
    The connected AIs are names that are lit by how much is left. No top bar; windows open inside the page. */
+.syt .syt-say.syt-origin{box-shadow:inset 3px 0 #88e6dc;padding-inline-start:14px;background:linear-gradient(90deg,#88e6dc12,transparent)}
+.syt .syt-talk [data-latest]{position:sticky;top:0;z-index:2;display:block;margin:0 auto 14px;padding:8px 15px;border-radius:24px;background:#191d25;color:#88e6dc}
 :root[data-ui=studio][data-studio-page=synavique-chat] #main :is(.workspace-heading,.page-heading,.studio-topbar){display:none}
 .syt{--ink:#f4f3ee;--soft:#c9c8c2;--dim:#8b8a84;--faint:#5d5c58;--lime:#d7f25c;--ok:#7fd9a0;--bad:#f0907e;--bg:#09090b;--field:#17171b;--ease:cubic-bezier(.22,.8,.2,1);--pad:72px;--col:clamp(340px,29vw,500px);
  position:fixed;inset:0 0 0 var(--sidebar-width,232px);z-index:30;overflow:hidden;background:var(--bg);color:var(--ink);font-size:15px;line-height:1.6;word-break:keep-all;-webkit-font-smoothing:antialiased}
