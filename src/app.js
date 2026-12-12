@@ -302,7 +302,7 @@ function renderRoute({restoreCurrent=false}={}) {
   else if(category.id==='edit'&&leaf[0]==='video') {host.innerHTML='<div id="video-editor-content"></div>';videoEditor.mount($('#video-editor-content'),{restoreCurrent});}
   else if(category.id==='composer'&&leaf[0]==='video') {host.innerHTML='<div id="video-composer-content"></div>';videoComposer.mount($('#video-composer-content'),{restoreCurrent});}
   else if(category.id==='director'&&leaf[0]==='stories') {host.innerHTML='<div id="director-stories-content"></div>';directorStories.mount($('#director-stories-content'));}
-  else if(category.id==='director'&&leaf[0]==='canvas') {host.innerHTML='<div id="director-canvas-content"></div>';directorCanvas.mount($('#director-canvas-content'));}
+  else if(category.id==='director'&&leaf[0]==='canvas') {document.body.dataset.barless='true';host.innerHTML='<div id="director-canvas-content"></div>';directorCanvas.mount($('#director-canvas-content'));}
   else if(category.id==='composer'&&leaf[0]==='music') {host.innerHTML='<div id="music-composer-content"></div>';musicComposer.mount($('#music-composer-content'),{restoreCurrent});}
   else if(category.id==='composer'&&leaf[0]==='motion') {host.innerHTML='<div id="motion-composer-content" class="motion-composer-host"></div>';motionComposer.mount($('#motion-composer-content'),{restoreCurrent});}
   else if(category.id==='composer'&&leaf[0]==='voice') {host.innerHTML='<div id="voice-composer-content"></div>';voiceComposer.mount($('#voice-composer-content'),{restoreCurrent});}

@@ -192,6 +192,10 @@ const shorts = {
 };
 // A canvas whose cuts are drawn from a place picture and the people's own pictures, with the places and the clothes approved
 // as stages of their own before any cut: a drama, and a short laid out by the new shorts preset.
+// A short is approved ONCE: its direction, at the start. After that nothing waits for a stage — the places and the clothes have no
+// approval, a later change by the person needs no new one, and a cut that stays off does not stop the work (it is marked, and
+// the film is finished). The person is asked only for the direction and for the choice of the place's look.
+export const canvasOnce = board => board?.preset?.id === 'shorts';
 export const canvasSceneLike = board => board?.preset?.id === 'drama' || board?.preset?.id === 'shorts' && board.preset.options?.way === 'reference';
 
 // "C3 shower" → { id: '3', n: 3, part: '' }; "C2a pours" → { id: '2a', n: 2, part: 'a' }; anything else (a montage shot "C3-1" too) → null.

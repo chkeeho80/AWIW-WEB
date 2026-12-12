@@ -10,7 +10,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { CANVAS_GUIDE } from '../mcp/app-canvas-tools.mjs';
 import { cleanCastBrief, CAST_BRIEF_FORMAT } from './director-canvas-cast.mjs';
-import { CANVAS_PRESETS, canvasSceneLike } from './director-canvas-presets.mjs';
+import { CANVAS_PRESETS, canvasSceneLike, canvasOnce } from './director-canvas-presets.mjs';
 import { COMMON_ALWAYS } from './director-canvas-rulebook.mjs';
 import { CANVAS_SYMPTOMS, CANVAS_LESSONS_SEED, FIX_BUDGET, symptomBrief } from './director-canvas-symptoms.mjs';
 import { START_OFF, FLICKER } from './director-canvas-frames.mjs';
@@ -43,6 +43,8 @@ export function stageWaiting(board, card) {
   // use, or one a preset has laid out since, which waits for its direction from the start.)
   const using = board.preset?.gated === true || (board.groups || []).some(group => group.approved), inside = group => group?.nodeIds?.includes(card.id), open = group => using && group && !(group.approved && !group.approved.changed);
   if (!['image', 'video'].includes(card.kind) || inside(direction)) return null;
+  // (A short: the direction, once. Changed since, it does not wait again; no later stage waits.)
+  if (canvasOnce(board)) return using && direction && !direction.approved ? direction : null;
   if (open(direction)) return direction;
   // The places come before the pictures with people in them, when there is a place made here to look at (a nearer view cut out
   // of a stage picture): only stage pictures brought in as they are need no approving. (A canvas whose base pictures were approved
@@ -547,12 +549,16 @@ export function createCanvasAsks({ ai, owned, update, apply, run, keepOwn = null
       if (!round && entry.preset && entry.optionsAsked && owned(id).preset?.id === entry.preset) await quiet(() => update(id, next => { next.preset = { ...next.preset, options: entry.options }; }));
       if (!round && entry.preset && done.added.length) { await quiet(() => update(id, next => { next.preset = { id: entry.preset, options: entry.options, gated: true }; }));
         // A short stands in its columns as soon as it is laid out.
+        // A short's direction is ONE group from the moment it is laid out, whether or not the answer made it: what the person reads and
+        // approves once (the title, the cut list, the thing table, the look). Without it nothing waited for them, and nothing could be approved.
+        if (entry.preset === 'shorts') await quiet(() => update(id, next => { if ((next.groups || []).some(group => STAGE_NAMES.direction.test(group.name || ''))) return; const grouped = new Set((next.groups || []).flatMap(group => group.nodeIds || [])), cards = next.nodes.filter(node => node.kind === 'text' && !grouped.has(node.id)); if (!cards.length) return;
+          next.groups = [...(next.groups || []), { id: randomUUID(), name: cards.some(node => /[가-힣]/.test(node.title || '')) ? '연출' : 'Direction', nodeIds: cards.map(node => node.id) }]; }));
         if (['shorts', 'drama'].includes(entry.preset)) await quiet(() => apply(id, { ops: [{ op: 'arrange' }] })); }
       for (const row of plan.checks) { const node = owned(id).nodes.find(item => item.id === row.id); entry.checks = [...entry.checks.filter(item => item.id !== row.id), { id: row.id, title: node?.title || '', ok: row.ok, note: row.note }].slice(-80); }
       // A card still off after its retries (counted before this answer's own remakes) stops the request: nothing more is made, and the person decides — use it, make it again,
       // or tell the moment another way. (A wrong judgement must not carry the work on, nor a wrong take be built upon.)
       { const now = owned(id), unmade = now.nodes.some(node => node.kind === 'video' && node.mode !== 'join' && /^C\d/.test(node.title || '') && !now.results?.[node.id]);
-        const halt = plan.checks.filter(row => row.ok === false && (entry.redone[row.id] || 0) >= REDO && !(unmade && aloneCut(now, row.id)));
+        const halt = canvasOnce(now) ? [] : plan.checks.filter(row => row.ok === false && (entry.redone[row.id] || 0) >= REDO && !(unmade && aloneCut(now, row.id)));
         if (halt.length) { entry.stuck = halt.map(row => owned(id).nodes.find(node => node.id === row.id)?.title || row.id); entry.rounds = round + 1;
           // What the person reads is why it stopped, not what the answer meant to do next (it said it was making the next card).
           const korean = /[가-힣]/.test(`${owned(id).name || ''} ${entry.text || ''}`), told = halt.map((row, at) => `'${entry.stuck[at]}': ${String(row.note || '').slice(0, 220).replace(/[.。\s]+$/, '')}`).join(korean ? ' / ' : ' / ');

@@ -68,7 +68,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
       ai.defaults = data.defaults || {}; } catch (error) { if (error?.name === 'AbortError') return; ai.providers = []; }
     ai.formKey = ''; paintAi(); placeAi(); }
   const related = (box, item) => { const mine = new Set(box.cardIds); return box.cardIds.length ? [...item.cardIds, ...(item.added || []), ...(item.made || [])].some(id => mine.has(id)) : !item.cardIds.length; };
-  async function loadAsks() { const id = s.board.id, data = await request(base() + '/asks'); if (!host || s.board?.id !== id) return; s.asks = { items: data.items || [], running: data.running || [] }; ai.key = ''; paintAi(); paintAsking(); placeAi();
+  async function loadAsks() { const id = s.board.id, data = await request(base() + '/asks'); if (!host || s.board?.id !== id) return; s.asks = { items: data.items || [], running: data.running || [], known: true }; ai.key = ''; paintFilm(); paintAi(); paintAsking(); placeAi();
     // What a preset laid out is brought into view once it is all there.
     // What a preset laid out is brought into view as soon as it is on the canvas — the request itself may go on watching what it has made.
     if (ai.laying && !s.asks.running.some(item => item.id === ai.laying && ['thinking', 'checking'].includes(item.status))) { ai.laying = ''; if (!s.dirty && !saving) await reloadBoard().catch(() => {}); fit(); } }
@@ -150,7 +150,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
   // An earlier take is named "<card> · 이전 N": its number is shown first, apart, so a long name cut short still says which take it is.
   // Made from a picture or video that was made again after it: it still shows the one that is gone (marked ↻ on the card).
   const outdated = node => { const own = result(node); if (own?.status !== 'done' || own.earlier || !['image', 'video'].includes(node.kind) || node.mode === 'join') return [];
-    if (own.check?.by === 'person' || s.board.groups.some(group => group.nodeIds?.includes(node.id) && group.approved && !group.approved.changed)) return [];
+    if (own.check?.by === 'person' || (s.board.preset?.id !== 'shorts' && s.board.groups.some(group => group.nodeIds?.includes(node.id) && group.approved && !group.approved.changed))) return [];
     const when = row => Math.max(Date.parse(row?.at || '') || 0, Date.parse(row?.placedAt || '') || 0), mine = when(own);
     return s.board.wires.filter(wire => wire.to === node.id).map(wire => byId(wire.from)).filter(from => from && ['image', 'video'].includes(from.kind) && result(from)?.status === 'done' && !result(from).earlier && when(result(from)) > mine); };
   const takeName = node => { const found = /^(.*) · (이전|earlier) (\d+)$/.exec(node.title || ''); return found && result(node)?.earlier ? { base: found[1], no: `${found[2]} ${found[3]}` } : null; };
@@ -187,7 +187,11 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
   const filmView = createFilmView({ board: () => s.board, byId, result, media, tr, esc, report, working, outdated: node => outdated(node), takesOf: node => takesOf(node), paint: () => paint(),
     busy: () => ({ making: Boolean(s.board?.state?.active), asking: (s.asks?.running || []).length > 0 }), ask: (text, ids) => askFromTimeline(text, ids), again: id => run(id).catch(report),
     pass: id => flush().then(() => request(base() + '/apply', { ops: [{ op: 'pass', id }] })).then(() => reloadBoard()).catch(report), take: id => flush().then(() => request(base() + '/apply', { ops: [{ op: 'take', id, by: 'person' }] })).then(() => reloadBoard()).catch(report),
-    boards: () => { paint(); void Promise.resolve(action('boards', '')).catch(report); } });
+    boards: () => { paint(); void Promise.resolve(action('boards', '')).catch(report); }, boardList: () => s.boards || [], loadBoards: async () => { s.boards = (await request('/api/canvas/boards')).items || []; }, openBoard: id => openBoard(id), newBoard: () => createBoard(),
+    asks: () => ({ running: s.asks?.running || [], items: s.asks?.items || [], known: s.asks?.known === true || !s.board?.nodes.length }), looks: () => looksNow(), chooseLook: id => chooseLook(byId(id)),
+    approve: async () => { const group = stepGroup('direction'); if (group) await action('group-approve', group.id); },
+    start: async (text, seconds) => { await flush(); const provider = aiProvider(), model = provider && aiModel(provider), depth = provider && aiDepth(provider, model);
+      const data = await request(base() + '/ask', { text, cardIds: [], preset: 'shorts', options: { seconds, ratio: '9:16' }, ...(provider ? { provider: provider.id, model: model?.id, reasoning: depth?.id } : { provider: 'claude' }) }); s.asks.running.push(data.ask); paint(); paintAsking(); schedule(true); } });
   const paintFilm = () => { const el = host?.querySelector('[data-dc-film]'); if (!el) return; try { filmView.render(el); } catch (error) { el.hidden = true; console.error(error); } };
   const paintSound = () => { const el = host?.querySelector('[data-dc-sound]'); if (!el) return; if (el.contains(doc().activeElement) && doc().activeElement.matches('input,select')) return; try { soundPanel.render(el); } catch (error) { el.hidden = true; console.error(error); }
     // (What floats at the bottom of the canvas — the AI's progress — stands above the timeline.)
@@ -710,7 +714,9 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
   // are done when what they make is made, and choosing them brings their cards into view.
   const PRESET_STEPS = { drama: ['direction', 'voices', 'places', 'props', 'pictures', 'videos', 'join'], shorts: ['direction', 'voices', 'pictures', 'videos', 'join'], mv: ['song', 'direction', 'places', 'pictures', 'videos', 'join'], film: ['direction', 'faces', 'voices', 'places', 'pictures', 'videos', 'sound', 'join'] };
   function steps() { const keys = s.board?.preset?.id === 'shorts' && sceneLike() ? ['direction', 'voices', 'places', 'props', 'videos', 'join'] : PRESET_STEPS[s.board?.preset?.id]; if (!keys) return [];
-    const approved = key => { const group = stepGroup(key); return Boolean(group?.approved && !group.approved.changed); }, live = node => !result(node)?.earlier, made = node => result(node)?.status === 'done';
+    // (A short is approved once — its direction; what changed since needs no new approval, and its places and clothes have none: they are done when made.)
+    const once = s.board?.preset?.id === 'shorts', approved = key => { const group = stepGroup(key); return Boolean(group?.approved && (once || !group.approved.changed)); }, live = node => !result(node)?.earlier, made = node => result(node)?.status === 'done';
+    const madeAll = group => { const cards = group.nodeIds.map(byId).filter(node => node && ['image', 'video'].includes(node.kind) && live(node)); return { done: cards.length > 0 && cards.every(made), ids: cards.map(node => node.id), unready: true }; };
     const join = s.board.nodes.find(node => node.kind === 'video' && node.mode === 'join' && live(node) && !/^C\d/.test(node.title || ''));
     // The shots are what the joining card joins; before there is one, the videos titled as shots (C3, S1-2) or set on the song.
     const joined = join ? s.board.wires.filter(wire => wire.to === join.id).map(wire => byId(wire.from)).filter(node => node?.kind === 'video' && live(node)) : [];
@@ -725,9 +731,9 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
       direction: () => ({ done: stepGroup('direction') ? approved('direction') : pictures.some(made) || cuts.some(made) }),
       voices: () => voiceless.length || candidates.length ? { done: !voiceless.length, ids: candidates.map(node => node.id) } : null,
       // (A drama's places wait for the person only while one was made here to look at; spots brought in as they are need nothing.)
-      places: () => { const group = stepGroup('places'); if (!group) return null; if (!sceneLike()) return { done: approved('places') }; return group.nodeIds.some(id => made(byId(id) || {})) ? { done: approved('places') || approved('pictures') } : null; },
+      places: () => { const group = stepGroup('places'); if (!group) return null; if (once) return group.nodeIds.some(id => made(byId(id) || {})) ? madeAll(group) : null; if (!sceneLike()) return { done: approved('places') }; return group.nodeIds.some(id => made(byId(id) || {})) ? { done: approved('places') || approved('pictures') } : null; },
       // (The things of the scene — what people wear, what they hold — wait for the person once one is made.)
-      props: () => { const group = stepGroup('props'); return group && group.nodeIds.some(id => made(byId(id) || {})) ? { done: approved('props') } : null; },
+      props: () => { const group = stepGroup('props'); return group && group.nodeIds.some(id => made(byId(id) || {})) ? (once ? madeAll(group) : { done: approved('props') }) : null; },
       // (Cut pictures are approved together once every one is made: while some are still to be made there is nothing to approve yet.)
       pictures: () => stepGroup('pictures')?.virtual && !(pictures.length && pictures.every(made)) ? { done: false, ids: pictures.map(node => node.id), unready: true } : stepGroup('pictures') ? { done: approved('pictures') } : { done: pictures.length > 0 && pictures.every(node => made(node) && result(node)?.check?.ok !== false), ids: pictures.map(node => node.id) },
       videos: () => ({ done: cuts.length > 0 && cuts.every(made), ids: cuts.map(node => node.id) }),
@@ -1124,9 +1130,9 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     let reader = null; if (node.kind === 'character') { await loadAis(); const provider = aiProvider(), model = aiModel(provider); reader = provider ? { provider: provider.id, model: model?.id || '', reasoning: 'low' } : null; }
     // Made again from the screen, a card keeps its place and takes the new one on every canvas; what it held stands under it.
     // Made by hand while an earlier stage waits for approval: the person decides, so it is made — and told which stage still waits.
-    { const using = (s.board.groups || []).some(group => group.approved), open = group => using && group && !(group.approved && !group.approved.changed), inside = group => group?.nodeIds?.includes(node.id);
+    { const once = s.board.preset?.id === 'shorts', using = (s.board.groups || []).some(group => group.approved), open = group => using && group && !(group.approved && (once || !group.approved.changed)), inside = group => group?.nodeIds?.includes(node.id);
       const dir = stepGroup('direction'), base = stepGroup('pictures'), places = sceneLike() ? stepGroup('places') : null, placesWait = places && !inside(places) && open(places) && !(base?.approved && !base.approved.changed) && places.nodeIds.some(id => result(byId(id))?.status === 'done') ? places : null;
-      const wait = ['shorts', 'drama', 'film'].includes(s.board.preset?.id) && ['image', 'video'].includes(node.kind) && !inside(dir) ? (open(dir) ? dir : places && inside(places) ? null : placesWait || (!inside(base) && open(base) ? base : null)) : null;
+      const wait = ['shorts', 'drama', 'film'].includes(s.board.preset?.id) && ['image', 'video'].includes(node.kind) && !inside(dir) ? (open(dir) ? dir : once || (places && inside(places)) ? null : placesWait || (!inside(base) && open(base) ? base : null)) : null;
       if (wait) toast(tr('stageWaitWarn', { name: wait.name })); }
     s.dirty = true; await flush(); const data = await request(base() + '/run', { nodeId: node.id, ...(result(node)?.status === 'done' && node.kind !== 'character' ? { again: true } : {}), ...(reader ? { ai: reader } : {}), ...extra }); if (!host || s.board?.id !== data.id) return;
     for (const key of ['nodes', 'wires', 'groups', 'layoutRevision']) s.board[key] = data[key]; absorb(data); s.history = [];
@@ -1442,7 +1448,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     touch(); paint(); }
 
   // --- boards -------------------------------------------------------------------
-  function show(board) { s.board = board; s.ai = null; s.asks = { items: board.asks || [], running: [] }; ai.sig = ai.key = ''; s.picked = new Set(); s.wire = ''; s.menu = null; s.history = []; s.dirty = false; copies = {}; for (const el of els.values()) el.remove(); els.clear(); geom.clear(); barKey = toolKey = topKey = '';
+  function show(board) { s.board = board; s.ai = null; s.asks = { items: board.asks || [], running: [] }; void loadAsks().catch(() => {}); ai.sig = ai.key = ''; s.picked = new Set(); s.wire = ''; s.menu = null; s.history = []; s.dirty = false; copies = {}; for (const el of els.values()) el.remove(); els.clear(); geom.clear(); barKey = toolKey = topKey = '';
     try { storage?.setItem('awiw.director.canvas.v1', board.id); } catch {}
     paint(true); fit(); schedule(); void loadRecipes();
     // A song with cuts that was laid out before songs lay along the canvas is laid out now, once.

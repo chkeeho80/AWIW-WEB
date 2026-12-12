@@ -11,7 +11,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { deflateSync } from 'node:zlib';
 import { filmShotFrames } from './film-plan.mjs';
 import { createCanvasAsks, canvasBehind } from './director-canvas-ai.mjs';
-import { shortsCut, shortsShot, shortsAside, canvasSceneLike } from './director-canvas-presets.mjs';
+import { shortsCut, shortsShot, shortsAside, canvasSceneLike, canvasOnce } from './director-canvas-presets.mjs';
 import { joinClips, blendedStart, probeClip, speechSpan, dialogueCaptions, clipLevel, levelGains, frameTone, samePicture, toneMatch, toned, cutMatch, loudness, SOUND_LOUDNESS } from './director-canvas-join.mjs';
 import { CANVAS_SYMPTOMS, CANVAS_LESSONS_SEED } from './director-canvas-symptoms.mjs';
 import { createCanvasCasting, cleanCastBrief, CAST_VIEW } from './director-canvas-cast.mjs';
@@ -912,7 +912,7 @@ export function canvasRewired(board, node) { const result = board.results?.[node
   const now = canvasInputs(board, node.id); return now.join() === result.inputs.join() ? [] : now.filter(id => !result.inputs.includes(id)).map(id => board.nodes.find(row => row.id === id)).filter(Boolean); }
 export function canvasOutdated(board, node) { const result = board.results?.[node.id]; if (result?.status !== 'done' || result.earlier || !['image', 'video'].includes(node.kind) || node.mode === 'join') return []; // (the joining card is joined again at the end)
   // What the person kept as it is — passed by them, or in a stage they approved as it now stands — is theirs to keep: not told to be made again.
-  if (result.check?.by === 'person' || (board.groups || []).some(group => group.nodeIds?.includes(node.id) && group.approved && !group.approved.changed)) return [];
+  if (result.check?.by === 'person' || (!canvasOnce(board) && (board.groups || []).some(group => group.nodeIds?.includes(node.id) && group.approved && !group.approved.changed))) return [];
   const when = row => Math.max(Date.parse(row?.at || '') || 0, Date.parse(row?.placedAt || '') || 0), mine = when(result);
   return (board.wires || []).filter(wire => wire.to === node.id).map(wire => board.nodes.find(row => row.id === wire.from)).filter(from => from && ['image', 'video'].includes(from.kind) && board.results?.[from.id]?.status === 'done' && !board.results[from.id].earlier && when(board.results[from.id]) > mine); }
 export function describeCanvas(board, making = { active: null, queued: [] }) {
@@ -940,9 +940,9 @@ export function describeCanvas(board, making = { active: null, queued: [] }) {
           ...(result?.startOff > START_OFF ? { beginsElsewhere: 'its first moment is not the picture it was given to begin on' } : {}), ...(result?.flicker > FLICKER ? { flickers: 'measured: the brightness of a large part of the picture goes up and down from frame to frame' } : {}),
           ...(result?.face ? { faceLikeness: Number.isFinite(result.face.score) ? `${result.face.score} (0–1 against the character's ${faceAgainst(result.face)}; ${faceBarSaid(result.face)}${result.face.swapped ? '; the two faces came out on each other\'s places (each face sits where the card puts the other person): make it again' : ''}${result.face.unsure ? '; which face is whose was not sure (the card does not say who stands on which side): say the sides in the words ("Leo at screen left")' : ''})` : result.face.error ? `not checked: ${result.face.error}` : 'no face found' } : {}),
           ...(typeof result?.sound?.ok === 'boolean' ? { heard: result.sound.heard, ...(result.sound.ok ? {} : { soundOff: result.sound.issue === 'unexpected-speech' ? 'someone speaks although nobody should' : result.sound.issue === 'silent' ? 'the line is not spoken' : 'what is said is not the line' }) } : {}), ...(result?.againLost ? { againLost: 'made once more to put this right, but the engine stopped before that take finished: this is the first take' } : {}) }) }; }),
-    groups: board.groups.map(group => ({ id: group.id, name: group.name, cardIds: group.nodeIds, ...(group.approved ? { approvedByThePerson: group.approved.key === canvasGroupKey(board, group) ? 'yes — go on from it; change it only when the person asks' : 'it was, but it has changed since: ask the person to approve it again' } : {}) })),
+    groups: board.groups.map(group => ({ id: group.id, name: group.name, cardIds: group.nodeIds, ...(group.approved ? { approvedByThePerson: group.approved.key === canvasGroupKey(board, group) ? 'yes — go on from it; change it only when the person asks' : canvasOnce(board) ? 'yes, once at the start — it has changed since at the person\'s own asking, which needs no new approval: go on' : 'it was, but it has changed since: ask the person to approve it again' } : {}) })),
     // The first stage the stage bar waits on (its order: the direction, then the pictures): the AI names this one when it stops.
-    ...(() => { const plan = board.preset?.id && board.groups.find(group => /^(?:연출|Direction|기획|Plan)$/.test(group.name || '')); if (!plan) return {}; const fresh = plan.approved && plan.approved.key === canvasGroupKey(board, plan);
+    ...(() => { const plan = board.preset?.id && board.groups.find(group => /^(?:연출|Direction|기획|Plan)$/.test(group.name || '')); if (!plan) return {}; const fresh = plan.approved && (canvasOnce(board) || plan.approved.key === canvasGroupKey(board, plan));
       return fresh ? {} : { stageBarWaitsFor: `the group "${plan.name}" (${plan.nodeIds.length} cards): the person approves it with the approve button on the stage bar at the top; nothing after it is approved before it is` }; })(),
     ...(plain(board.stages) && Object.keys(board.stages).length ? { stagesApprovedByThePerson: Object.fromEntries(Object.entries(board.stages).map(([name, approved]) => [name, approved.key === canvasGroupKey(board, { nodeIds: approved.nodeIds || [] }) ? 'yes — go on from it' : 'it was, but it has changed since: ask the person to approve it again'])) } : {}) };
 }
