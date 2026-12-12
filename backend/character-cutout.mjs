@@ -3,6 +3,7 @@ import path from 'node:path';
 import sharp from 'sharp';
 import { createCharacterWalks } from './character-walk.mjs';
 import { createCharacterWalkSetup } from './character-walk-setup.mjs';
+import { createCharacterPictureRemoval } from './character-picture-removal.mjs';
 
 const fail=(statusCode,message)=>Object.assign(new Error(message),{statusCode});
 const ROUTE=/^\/api\/character-studio\/cutout\/([A-Za-z0-9_-]{1,120})$/;
@@ -10,6 +11,8 @@ const MAX_SIDE=2000;
 // A character's walk (character-walk.mjs) shares this address: the list, one character's video, and making one.
 // What a walk is cut out with (character-walk-setup.mjs): whether it is there, and installing it.
 const SETUP='/api/character-studio/cutout/walk-setup';
+// Taking pictures off a character (character-picture-removal.mjs) is asked for at this address too.
+const REMOVE='/api/character-studio/cutout/remove-pictures';
 const WALKS=/^\/api\/character-studio\/cutout\/walk(?:\/([A-Za-z0-9][A-Za-z0-9_-]{0,199}))?$/;
 
 // A character's picture lifted off its backdrop, so the person can stand in the Character room. Made once per picture
@@ -17,7 +20,8 @@ const WALKS=/^\/api\/character-studio\/cutout\/walk(?:\/([A-Za-z0-9][A-Za-z0-9_-
 // There are two cut-outs of a picture: `<id>.ben3.webp`, cut by BEN3 (a cleaner edge, nothing light around hair; its
 // edge comes out stepped, so it is smoothed by about a pixel), made when ComfyUI has BEN3, and `<id>.webp`, cut by
 // the usual model, made when it has not. The BEN3 one is shown when it is there; the other is never removed.
-export function createCharacterCutoutService({dataDir,readImage,cutout,environmentId,app,ffmpeg}={}){
+export function createCharacterCutoutService({dataDir,readImage,cutout,environmentId,app,ffmpeg,characters,usedAssets,recycle}={}){
+  const removal=createCharacterPictureRemoval({characters,usedAssets,recycle});
   const directory=path.resolve(dataDir,'character-cutout'),making=new Map();
   const fileOf=id=>path.join(directory,id+'.webp'),fineOf=id=>path.join(directory,id+'.ben3.webp');
   // (Whether ComfyUI has BEN3 is asked at most once a minute, and only for a picture that has no BEN3 cut-out yet.)
@@ -47,7 +51,8 @@ export function createCharacterCutoutService({dataDir,readImage,cutout,environme
     try{await writeFile(pending,webp);await rename(pending,target);}catch(error){await rm(pending,{force:true}).catch(()=>{});throw error;}
   }
   return {
-    async handle({method,path:route}={}){
+    async handle({method,path:route,body}={}){
+      if(route===REMOVE){if(method!=='POST')throw fail(405,'Method not allowed.');return {data:await removal.remove(body||{})};}
       if(route===SETUP){if(method==='POST'&&walks.busy())throw fail(409,'Wait for the walk that is being made.');return setup.handle({method});}
       const walk=WALKS.exec(String(route||''));
       if(walk)return walks.handle({method,id:walk[1]||''});

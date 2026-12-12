@@ -33,6 +33,8 @@ export const characterMcpSchemas=Object.freeze({
   outfitGet:z.strictObject({characterId:id,outfitId:id}),
   outfitSet:z.strictObject({characterId:id,outfitId:id,name:text(60).optional(),wear:text(300).optional(),approved:z.boolean().optional(),use:id.optional(),remove:z.literal(true).optional()}),
   walks:z.strictObject({}),walkSetup:z.strictObject({}),walk:z.strictObject({characterId:id}),
+  // Taking pictures that are no longer needed off a character.
+  picturesRemove:z.strictObject({characterId:id,assetIds:z.array(id).min(1).max(200)}),
   lifecycle:z.strictObject({revision:z.number().int().min(0).max(Number.MAX_SAFE_INTEGER),characterId:id,action:z.enum(['trash','restore','purge'])}),
 });
 export const parseCharacterMcp=(name,value)=>{try{return characterMcpSchemas[name].parse(value);}catch{throw Object.assign(new Error('Read the exact Character tool schema and use bounded character, asset and request IDs.'),{statusCode:400,code:'CHARACTER_MCP_INPUT_INVALID'});}};
