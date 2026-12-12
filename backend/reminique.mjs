@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { memorySpace } from './reminique-space.mjs';
+import { createPatternReader, patternControls } from './reminique-patterns.mjs';
 import { creationGraph, mediaKind } from './reminique-creation.mjs';
 
 const hash = value => createHash('sha256').update(value).digest('hex');
@@ -23,6 +24,7 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
     ) WITHOUT ROWID;
     CREATE INDEX IF NOT EXISTS links_by_image ON links(asset,at DESC);
   `);
+  const controls = patternControls(db);
   const excluded = new Set(db.prepare('SELECT asset FROM excluded').all().map(row => row.asset));
   const insert = db.prepare('INSERT OR IGNORE INTO links VALUES(?,?,?,?,?,?)');
   let fingerprint;
@@ -133,8 +135,9 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
     async handle({ method, path, query, body, signal }) {
       const space = path === '/api/reminique/space';
       const flashback = path === '/api/reminique/flashback';
-      const history = (flashback || path === '/api/reminique/history') && !!memoryHistory;
-      if (history && !flashback && method==='PUT') return {data:memoryHistory.setRecording(body?.recording)};
+      const trends = path === '/api/reminique/patterns';
+      const history = (trends || flashback || path === '/api/reminique/history') && !!memoryHistory;
+      if (history && !flashback && method==='PUT') return {data:trends?controls.update(body||{}):memoryHistory.setRecording(body?.recording)};
       const match = imageRoute.exec(path);
       if (!match && !space && !history) return null;
       const imagesOnly = match?.[1] === 'images', id = match?.[2], offset = Number(query.get('offset') || '0');
@@ -145,6 +148,7 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
         exclude(id, body?.excluded);
         return { data: { excluded: excluded.has(id) } };
       }
+      const patterns = trends ? createPatternReader(query.get('timeZone')) : null;
       const collector = !imagesOnly && creations ? creationGraph({identifyReceipts:flashback}) : null;
       const [talks, canvas, providers] = await Promise.all([conversations(), films(), collector && creations(collector)]);
       signal?.throwIfAborted();
@@ -157,7 +161,10 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
         sync([...talks.reminiqueReferences(), ...filmLinks]);
         return { data: id ? page(id, picture, offset, talks, filmLinks) : album(offset) };
       }
-      gallery.reminiqueReceipts(collector.receipt);
+      gallery.reminiqueReceipts(patterns ? (kind,id,info,modified)=>{
+        collector.receipt(kind,id,info,modified);
+        patterns.receipt(kind,id,info);
+      } : collector.receipt);
       const reads = await Promise.allSettled([collector.resolveOrigins(libraryOrigin,signal),collector.resolveJobs(jobAssets,signal,pending,filmLinks)]);
       const incomplete = reads.some(row => row.status === 'rejected');
       signal?.throwIfAborted();
@@ -166,10 +173,12 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
       const graph = collector.finish({ resolve:gallery.reminiqueAssets, excluded, other:sources,
         includeSingleFilms:space || history || (!id && Boolean(query.get('work'))) });
       sync([...sources.filter(item => graph.assets.has(item.asset)), ...graph.links]);
-      const data = history ? memoryHistory.read({graph,sources,talks,excluded,resolve:gallery.reminiqueAssets,query,flashback})
+      const data = history ? memoryHistory.read({graph,sources,talks,excluded,resolve:gallery.reminiqueAssets,query,flashback,
+        patterns,hidden:patterns && controls.hidden()})
         : space ? memorySpace(graph, sources, talks)
         : id ? page(id, picture, offset, talks, filmLinks, graph) : browse(graph, query, offset);
       if (incomplete || providers?.some(item => item?.status === 'rejected')) data.partial = true;
+      if (patterns && (data.incomplete || data.partial)) data.items=[];
       return { data };
     },
   };

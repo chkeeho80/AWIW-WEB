@@ -31,12 +31,13 @@ export function createField({ canvas, light, hint, choose, signal, paused }) {
     c.arc(x,y,r,0,tau);
     c.fill();
   }
-  let graph, focus, hover, kind='', match, suspended=false, frame=0, dirty=true;
+  let graph, focus, hover, kind='', match, observing=false, suspended=false, frame=0, dirty=true;
   const sparks=new Map();
   let w=0,h=0, time=0, last=0, fit=1, flight, growth, labels=[];
   const camera = { x:0,y:0,z:0,yaw:0,pitch:0,zoom:1,shift:0 };
   const active = p => (!kind || kind===group(p)) && (!match || match.has(p));
   const bright = p => {
+    if (observing) return active(p);
     const center = hover || focus;
     return center ? p===center || center.adjacent.has(p) : active(p);
   };
@@ -58,9 +59,12 @@ export function createField({ canvas, light, hint, choose, signal, paused }) {
     const {yaw,pitch,zoom,shift}=camera;
     const ca=Math.cos(yaw), sa=Math.sin(yaw), cb=Math.cos(pitch), sb=Math.sin(pitch);
     const mobile = w<=720, portrait = w<h;
-    const cx=(w+ (mobile ? 0 : 45))/2 - (mobile ? 0 : Math.min(190,w*.21))*shift;
+    const stacked=mobile && h>540;
+    const cx=observing ? (stacked?w/2:Math.max(96,(w-Math.min(407,w*.45))/2))
+      : (w+ (mobile ? 0 : 45))/2 - (mobile ? 0 : Math.min(190,w*.21))*shift;
     const reserve=graph.replay ? Math.min(mobile?160:106,h*.29) : 0;
-    const cy=(h-reserve)*.51 - (mobile ? h*.18*shift : 0);
+    const cy=observing ? (stacked ? Math.max(112,(h-Math.min(h*.62,540)-24)/2) : h*.51)
+      : (h-reserve)*.51 - (mobile ? h*.18*shift : 0);
     const width=Math.min((w-(mobile?24:98))*.497,(h-reserve)*.92);
     const height=Math.min((h-reserve)*.432,w*.76);
     fit=Math.max(1,Math.min(width,height));
@@ -126,6 +130,7 @@ export function createField({ canvas, light, hint, choose, signal, paused }) {
       const size=base.measureText(name).width;
       const x=p.sx-(p.sx+size>w-35?size+19: -19), y=p.sy-23;
       if (x<(w<=720?8:72)||y<104||y>h-(graph.replay?(w<=720?215:176):90)||x+size>w-8) continue;
+      if (observing && (w<=720 ? y>h*.32 : x+size>w-450)) continue;
       if (focus && (w<=720 ? y>h*.57 : x+size>w-360)) continue;
       if (labels.some(l=>x<l.x+l.size+32 && x+size+32>l.x && Math.abs(y-l.y)<52)) continue;
       if (graph.roots.some(n=>n!==p && n.sx>x-7 && n.sx<x+size+7 && Math.abs(y-n.sy)<12)) continue;
@@ -166,7 +171,7 @@ export function createField({ canvas, light, hint, choose, signal, paused }) {
       if (!p.inView) continue;
       const {sx:x,sy:y,tone}=p;
       const main = p===focus||p===hover||p===graph.marker, lit=bright(p);
-      const r = main ? Math.max(p.radius,4.5) : p.radius;
+      const r = main ? Math.max(p.radius,4.5) : observing && lit ? Math.max(p.radius,match.size<16?4:2) : p.radius;
       if (!lit) {
         base.globalAlpha=.22;
         dot(base,x,y,r*.7,tone);
@@ -399,7 +404,20 @@ export function createField({ canvas, light, hint, choose, signal, paused }) {
       else showHint(null);
       invalidate();
     },
-    filter(type,results) { kind=type; match=results; showHint(null); invalidate(); },
+    spotlight(points) {
+      focus=null;kind='';observing=points.length>0;
+      match=observing?new Set(points):null;
+      if (!observing) {showHint(null);invalidate();return;}
+      // Aim the camera at the day's results, above a bottom sheet or left
+      // of the details pane. Point positions in the shared graph stay fixed.
+      const middle=key=>{
+        const values=points.map(p=>p[key]);
+        return (Math.min(...values)+Math.max(...values))/2;
+      };
+      const zoom=points.length===1?1.1:w<=720 && h>540?.28:Math.max(.4,Math.min(.75,1-410/w));
+      move({x:middle('x'),y:middle('y'),z:middle('z'),shift:1,yaw:0,pitch:0,zoom});
+    },
+    filter(type,results) { observing=false; kind=type; match=results; showHint(null); invalidate(); },
     pause(value) { paused=value; growth=null; sparks.clear(); invalidate(); },
     suspend(value) { suspended=value; if (!value) invalidate(); },
   };

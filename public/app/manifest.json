@@ -1337,7 +1337,7 @@
     },
     {
       "path": "src/reminique-field.js",
-      "sha256": "a98b350e93c9a949ec0a01b0d30da160a34aa77cddbfae968cd9822fea702fc3"
+      "sha256": "aa18c333f99e64165531036ba961b04c2fdec0190fd1528a34d0aa2d111e55eb"
     },
     {
       "path": "src/reminique-flashback.js",
@@ -1352,12 +1352,16 @@
       "sha256": "b3686fb9c45bcb046caa23ab796bb8bff56efba9e1e7a5d60c1479c9d1f69bc3"
     },
     {
+      "path": "src/reminique-patterns.js",
+      "sha256": "865336c9667b3d87fd6dd2da9ddb47ef96fe3f9b818905c0c67ffab8391f04ce"
+    },
+    {
       "path": "src/reminique-playback.js",
       "sha256": "26e09ec02dc4d7cda16207c0a34267c9d906b97f9a76c474bf086b1d0385087f"
     },
     {
       "path": "src/reminique-space.js",
-      "sha256": "633140295daa6dc8b009df4fe9e24b0f9ccbc9821d3ead4cc7c719b4ed5e8ba9"
+      "sha256": "b7a65bc8d74e6ee5678d485a62973f1df4ee276bd86ec76889f6a4a7f0c2c25c"
     },
     {
       "path": "src/reminique.js",
@@ -1660,7 +1664,7 @@
     {
       "path": "public/app/app.js",
       "size": 353673,
-      "sha256": "4a6cb2deff610806be6419203b77dd417c4339209c02134a09259e959e08759f"
+      "sha256": "50a31a0ac6b62c6a5ee24e252916a8f5bad71758dd0eda16c629d124dec3be36"
     },
     {
       "path": "public/app/chunks/ai-connection-settings-QDYHE6CR.js",
@@ -2023,9 +2027,9 @@
       "sha256": "543947477395848c68a18f5aa2ed0d446e0011381ded6c3c0370a00cc037e0c7"
     },
     {
-      "path": "public/app/chunks/reminique-space-EGD3KYOE.js",
-      "size": 36558,
-      "sha256": "e2a3ec34c90a50fc977a70c4c629833f2b539882fa4803ffe831a629c21a972a"
+      "path": "public/app/chunks/reminique-space-XN3W7QLD.js",
+      "size": 45988,
+      "sha256": "ddb7bfd86fcd1e09cc888cab6832bb52aedb5047ad4cdfa2177ec30dd5f02675"
     },
     {
       "path": "public/app/chunks/settings-globe-HZNZEVAA.js",
@@ -2313,7 +2317,7 @@
     "/src/library-reel.js": "/public/app/chunks/library-reel-CHVKVFGJ.js",
     "/src/library-table.js": "/public/app/chunks/library-table-LHV32LIT.js",
     "/src/records-day.js": "/public/app/chunks/records-day-NQDGMMG2.js",
-    "/src/reminique-space.js": "/public/app/chunks/reminique-space-EGD3KYOE.js",
+    "/src/reminique-space.js": "/public/app/chunks/reminique-space-XN3W7QLD.js",
     "/src/route-preload.js": "/public/app/route-preload.js",
     "/src/settings-globe.js": "/public/app/chunks/settings-globe-HZNZEVAA.js",
     "/src/synavique-talk.js": "/public/app/chunks/synavique-talk-VFRNWW44.js",

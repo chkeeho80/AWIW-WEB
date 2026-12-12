@@ -4,6 +4,7 @@ import { isMotionReduced } from './motion.js';
 import { openReminique, artwork, term, memoryIcon } from './reminique.js';
 import { arrangeMemories, group, tones } from './reminique-layout.js';
 import { createHistoryPanel } from './reminique-history.js';
+import { createPatternsPanel } from './reminique-patterns.js';
 import { createField } from './reminique-field.js';
 
 const L = (ko,en) => getLocale()==='ko' ? ko : en;
@@ -13,6 +14,7 @@ const title = p => p.name || L('제목 없음','Untitled');
 const number = n => n.toLocaleString(getLocale());
 const paths = {
   logo:memoryIcon,
+  patterns:'<path d="m3 15 6-7 6 7 6-9"/><circle cx="3" cy="15" r="1.7"/><circle cx="9" cy="8" r="1.7"/><circle cx="15" cy="15" r="1.7"/><circle cx="21" cy="6" r="1.7"/>',
   flashback:'<path d="M4 5v14M19 5 8 12l11 7z"/>',
   calendar:'<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v5m10-5v5M3 11h18"/>',
   prev:'<path d="m15 6-6 6 6 6"/>',
@@ -52,6 +54,7 @@ export function createMemorySpace({escapeHtml:esc}) {
         <div class="rms-notice" role="status"></div>
       </header>
       <div class="rms-tools">
+        <button type="button" data-do="patterns" aria-expanded="false" title="${L('창작 흐름','Creative patterns')}" aria-label="${L('창작 흐름','Creative patterns')}" disabled>${symbol('patterns')}<span>${L('창작 흐름','Patterns')}</span></button>
         <button type="button" data-do="flashback" title="${L('플래시백','Flashback')}" aria-label="${L('플래시백','Flashback')}" disabled>${symbol('flashback')}<span>${L('플래시백','Flashback')}</span></button>
         <label>${symbol('find')}<input type="search" maxlength="120" placeholder="${searchText}" aria-label="${searchText}"><kbd>/</kbd></label>
         ${button('history',L('경험 기록','History'))}${button('browse',L('목록 보기','Browse list'))}${button('refresh',L('새로고침','Refresh'))}
@@ -82,6 +85,16 @@ export function createMemorySpace({escapeHtml:esc}) {
         void load();
       }});
     let byId=new Map();
+    const patternButton=$('[data-do="patterns"]');
+    const patterns=createPatternsPanel({panel,trigger:patternButton,signal,esc,button,symbol,title,
+      back(){show();patternButton.focus({preventScroll:true});},
+      highlight(records){
+        if (!graph || signal.aborted) return [];
+        if (!records) {filter();field.select(selected);return [];}
+        const found=records.map(r=>({point:byId.get(r.id),value:r.value})).filter(r=>r.point);
+        field.spotlight(found.map(r=>r.point));
+        return found;
+      }});
     const journal=createHistoryPanel({panel,trigger:$('[data-do="history"]'),signal,esc,button,symbol,category,title,
       back:()=>{show();},follow(point,asset,check) {
         const related=byId.get(asset?.id);
@@ -124,6 +137,7 @@ export function createMemorySpace({escapeHtml:esc}) {
         <p>${L('직접 연결','Direct links')} <b>${number(p.adjacent.size)}</b></p>`;
     }
     function show() {
+      patterns.hide();
       if (journal.active) journal.hide();
       panel.hidden=!listing && !selected;
       $('[data-do="browse"]').setAttribute('aria-expanded',String(listing));
@@ -138,7 +152,10 @@ export function createMemorySpace({escapeHtml:esc}) {
     }
     function choose(p,remember=true) {
       if (!graph) return;
-      if (p && remember && (listing || (selected && selected!==p))) {
+      if (p && remember && patterns.active) {
+        trail.push({patterns:patterns.snapshot(),id:selected?.id});
+        if (trail.length>48) trail.shift();
+      } else if (p && remember && (listing || (selected && selected!==p))) {
         trail.push(listing ? {type,q:search.value,limit,scroll:$('.rms-rows')?.scrollTop||0} : {id:selected.id});
         if (trail.length>48) trail.shift();
       }
@@ -157,7 +174,9 @@ export function createMemorySpace({escapeHtml:esc}) {
     function back() {
       const last=trail.pop();
       if (!last) choose(null);
-      else if (last.id) choose(graph.points.find(p=>p.id===last.id),false);
+      else if (last.patterns) {
+        selected=byId.get(last.id);listing=false;patterns.open(last.patterns);
+      } else if (last.id) choose(graph.points.find(p=>p.id===last.id),false);
       else {
         search.value=last.q; type=last.type;
         browse(); limit=last.limit; show();
@@ -193,7 +212,8 @@ export function createMemorySpace({escapeHtml:esc}) {
           <a href="#assets/images">${L('라이브러리 열기','Open Library')} ↗</a>`;
         if (!graph.points.length) listing=false;
         filter();
-        if (journal.active) journal.refresh();
+        if (patterns.active) patterns.refresh();
+        else if (journal.active) journal.refresh();
         else show();
       } catch {
         if (signal.aborted) return;
@@ -203,6 +223,7 @@ export function createMemorySpace({escapeHtml:esc}) {
       } finally {
         refresh.disabled=false;
         flashback.disabled=false;
+        patternButton.disabled=!graph;
         if (detailsButton) detailsButton.disabled=false;
         root.setAttribute('aria-busy','false');
       }
@@ -230,7 +251,13 @@ export function createMemorySpace({escapeHtml:esc}) {
       if (!el) return;
       if (player.active) return;
       const action=el.dataset.do;
+      if (action==='patterns') {
+        if (patterns.active) show();
+        else {journal.hide();patterns.open();}
+        return;
+      }
       if (action==='flashback') {
+        if (patterns.active) show();
         if (journal.active) journal.hide();
         void player.open();
         return;
@@ -242,6 +269,7 @@ export function createMemorySpace({escapeHtml:esc}) {
         if (type===el.dataset.type && listing) choose(null);
         else { type=el.dataset.type; browse(); }
       } else if (action==='history') {
+        patterns.hide();
         if (journal.active) show();
         else journal.open(null);
       } else if (action==='pointHistory') journal.open(selected);
@@ -269,7 +297,9 @@ export function createMemorySpace({escapeHtml:esc}) {
       if (modal || event.defaultPrevented || event.isComposing || event.altKey || event.ctrlKey || event.metaKey ||
           event.target.closest('dialog,[contenteditable],textarea,input') && event.target!==search && !event.target.closest('.rmf')) return;
       if (player.active) {player.keydown(event);return;}
-      if (event.key==='Escape' && journal.active) {
+      if (event.key==='Escape' && patterns.active) {
+        event.preventDefault();show();patternButton.focus({preventScroll:true});
+      } else if (event.key==='Escape' && journal.active) {
         event.preventDefault(); show(); canvas.focus({preventScroll:true});
       } else if (event.key==='Escape' && (selected||listing)) {
         event.preventDefault();

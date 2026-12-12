@@ -180,13 +180,13 @@ export function createMemoryHistory({dataDir}) {
     connection.prepare('INSERT OR IGNORE INTO memory_omitted VALUES(?)').run(asset);
   }
 
-  function read({graph,sources,talks,excluded,resolve,query,flashback=false}) {
+  function read({graph,sources,talks,excluded,resolve,query,flashback=false,patterns,hidden}) {
     const omitted=new Set(open().prepare('SELECT asset FROM memory_omitted').all().map(row=>row.asset));
-    const replay=flashback?createFlashback(graph,omitted):null;
+    const replay=patterns || (flashback?createFlashback(graph,omitted):null);
     const settings=status(), scope=query.get('point')||'';
     if (scope && !/^(?:[at]:[\w-]{1,200}|w:[a-f0-9]{64})$/.test(scope)) throw failure('Invalid memory point.');
     const cursor=query.get('before')||'';
-    if (flashback && (cursor||scope)) throw failure('Flashback uses the complete visible history.');
+    if (replay && (cursor||scope)) throw failure('This view uses the complete visible history.');
     if (cursor && !/^[ep]\d{1,15}$/.test(cursor)) throw failure('Invalid history cursor.');
     const items=[], rooms=new Map();
     const conversations=new Map(), films=new Map();
@@ -268,7 +268,7 @@ export function createMemoryHistory({dataDir}) {
       present(prior[i],graph.assets,true);
       if (items.length>40) return {...settings,items:items.slice(0,40),next:'p'+i};
     }
-    return replay?replay.finish(settings):{...settings,items,next:null};
+    return replay?replay.finish(settings,hidden):{...settings,items,next:null};
   }
   return { commit, message, saved, status, read, setRecording, exclude,
     close(){ closed=true; db?.close(); } };
