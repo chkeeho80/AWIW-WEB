@@ -1385,7 +1385,7 @@
     },
     {
       "path": "src/settings-globe-map.js",
-      "sha256": "1936f10da7227ce537892a2d1f4f91153a2d836d14e888ec0ff575d4f2db25a4"
+      "sha256": "95a694d85dc045f13fa5d72425130ccb7afbd17216591af4ac8f38d8b216f576"
     },
     {
       "path": "src/settings-globe-panels.js",
@@ -1393,7 +1393,7 @@
     },
     {
       "path": "src/settings-globe.js",
-      "sha256": "1eb56a63e050edb59c9b44c07013772110623e447052aba8403bfc7fa830c28b"
+      "sha256": "b4c857ef17533025837b502f1a50b09d102b0cb27dfea1f780822b035b0f2b22"
     },
     {
       "path": "src/settings-layout-v2.js",
@@ -1656,7 +1656,7 @@
     {
       "path": "public/app/app.js",
       "size": 364819,
-      "sha256": "fd5abb9407102ca66020300b539592c0e0f93a58fd820d4a57526e1d8862b116"
+      "sha256": "e000e474b540370c1322d3c7beef4f5dce1b8d31ce1f09658038f923bd0f4047"
     },
     {
       "path": "public/app/chunks/ai-connection-settings-MQREHMIV.js",
@@ -2014,9 +2014,9 @@
       "sha256": "543947477395848c68a18f5aa2ed0d446e0011381ded6c3c0370a00cc037e0c7"
     },
     {
-      "path": "public/app/chunks/settings-globe-VDMQY7MJ.js",
-      "size": 31356,
-      "sha256": "d212a8b6353d2c0a8e65b6cc8b115ba534e48a35293cf6196029d0810a61a8f2"
+      "path": "public/app/chunks/settings-globe-KYZZQWYB.js",
+      "size": 82808,
+      "sha256": "b3e3f9180035013d88b1f19961bac53e6865ebca17b9ce60df85181ede6b7691"
     },
     {
       "path": "public/app/chunks/synavique-talk-RCSESAFG.js",
@@ -2305,7 +2305,7 @@
     "/src/library-table.js": "/public/app/chunks/library-table-L32NVYMI.js",
     "/src/records-day.js": "/public/app/chunks/records-day-NQDGMMG2.js",
     "/src/route-preload.js": "/public/app/route-preload.js",
-    "/src/settings-globe.js": "/public/app/chunks/settings-globe-VDMQY7MJ.js",
+    "/src/settings-globe.js": "/public/app/chunks/settings-globe-KYZZQWYB.js",
     "/src/synavique-talk.js": "/public/app/chunks/synavique-talk-RCSESAFG.js",
     "/src/utilities.js": "/public/app/chunks/utilities-B6K27AEQ.js",
     "/src/youtube-connection-settings.js": "/public/app/chunks/youtube-connection-settings-JTPVMCNO.js"

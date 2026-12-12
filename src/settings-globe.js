@@ -26,7 +26,7 @@ export function createSettingsGlobe({ toast = () => {}, pages, ...rest } = {}) {
   const panels = createGlobePanels({ toast, ...rest });
   const ko = () => getLocale() === 'ko', tr = (en, kr) => ko() ? kr : en;
   const home = place(), HOME = xyz(home.lat, home.lon), G = [], MOON = [];
-  for (let n = 0; n < 15000; n++) { const y = 1 - 2 * (n + .5) / 15000, lat = Math.asin(y) / D, lon = ((n * 2.399963 / D) % 360 + 540) % 360 - 180, land = isLand(lon, lat); if (!land && n % 7) continue;
+  for (let n = 0; n < 26000; n++) { const y = 1 - 2 * (n + .5) / 26000, lat = Math.asin(y) / D, lon = ((n * 2.399963 / D) % 360 + 540) % 360 - 180, land = isLand(lon, lat); if (!land && n % 12) continue;
     const p = xyz(lat, lon), far = Math.acos(Math.min(1, p[0] * HOME[0] + p[1] * HOME[1] + p[2] * HOME[2])) / D; G.push({ x: p[0], y: p[1], z: p[2], land, hot: land && far < 5.5 }); }
   for (let n = 0; n < 460; n++) { const y = 1 - 2 * (n + .5) / 460, r = Math.sqrt(1 - y * y), a = n * 2.399963; MOON.push([r * Math.cos(a), y, r * Math.sin(a)]); }
   const s = { data: {}, items: [], T: 0, speed: 1, f: 0, hover: false, hov: '', hl: null, mx: 0, my: 0, last: 0, homeS: null };
@@ -95,7 +95,7 @@ export function createSettingsGlobe({ toast = () => {}, pages, ...rest } = {}) {
     const rim = c.createRadialGradient(cx, cy, rr * .72, cx, cy, rr * 1.18); rim.addColorStop(0, 'rgba(240,179,90,0)'); rim.addColorStop(.8, 'rgba(240,179,90,.10)'); rim.addColorStop(1, 'rgba(240,179,90,0)'); c.fillStyle = rim; c.beginPath(); c.arc(cx, cy, rr * 1.2, 0, 7); c.fill();
     for (const p of G) { const t = turn([p.x, p.y, p.z]), q = proj(t[0] * rr, t[1] * rr, t[2] * rr, cx, cy), front = t[2] > 0, day = Math.max(0, Math.min(1, .5 + (p.x * sunX + p.z * sunZ) * 2.2));
       if (p.hot) { c.fillStyle = 'rgba(255,255,255,' + (front ? .75 + .25 * Math.sin(now / 420) : .15).toFixed(2) + ')'; c.fillRect(q[0] - 1.5, q[1] - 1.5, 3, 3); continue; }
-      const a = p.land ? (front ? .22 + .6 * day : .07) : (front ? .07 : .02), dot = p.land ? 1.7 : 1.2; c.fillStyle = p.land ? 'rgba(255,214,150,' + a.toFixed(2) + ')' : 'rgba(150,190,255,' + a.toFixed(2) + ')'; c.fillRect(q[0] - dot / 2, q[1] - dot / 2, dot, dot); }
+      const a = p.land ? (front ? .22 + .6 * day : .07) : (front ? .07 : .02), dot = p.land ? 1.5 : 1.2; c.fillStyle = p.land ? 'rgba(255,214,150,' + a.toFixed(2) + ')' : 'rgba(150,190,255,' + a.toFixed(2) + ')'; c.fillRect(q[0] - dot / 2, q[1] - dot / 2, dot, dot); }
     { const t = turn(HOME), q = proj(t[0] * rr, t[1] * rr, t[2] * rr, cx, cy); s.homeS = { x: q[0], y: q[1], front: t[2] > .05 };
       if (s.homeS.front) { for (let n = 0; n < 2; n++) { const ph = ((now / 1900) + n * .5) % 1; c.strokeStyle = 'rgba(255,236,200,' + ((1 - ph) * .7).toFixed(2) + ')'; c.lineWidth = 1.4; c.beginPath(); c.arc(q[0], q[1], 6 + ph * 34, 0, 7); c.stroke(); }
         c.fillStyle = 'rgba(255,255,255,.95)'; c.beginPath(); c.arc(q[0], q[1], 4, 0, 7); c.fill(); c.fillStyle = 'rgba(240,179,90,.35)'; c.beginPath(); c.arc(q[0], q[1], 12, 0, 7); c.fill(); } }
