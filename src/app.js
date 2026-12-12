@@ -290,7 +290,7 @@ function renderRoute({restoreCurrent=false}={}) {
   else if(liveModels) {document.body.dataset.barless='true';host.innerHTML='<div id="library-dial-content"></div>';libraryDial.mount($('#library-dial-content'));}
   // The component files screen is folded into the dial's auxiliary list; its old address opens that list.
   else if(category.id==='assets'&&leaf[0]==='components') {dialDoor.aux=true;location.replace('#assets/models');return;}
-  else if(category.id==='assets'&&leaf[0]==='film') {host.innerHTML='<div id="library-canvas-content"></div>';libraryCanvas.mount($('#library-canvas-content'));}
+  else if(category.id==='assets'&&leaf[0]==='film') {document.body.dataset.barless='true';host.innerHTML='<div id="library-canvas-content"></div>';libraryCanvas.mount($('#library-canvas-content'));}
   else if(category.id==='assets'&&leaf[0]==='characters') {document.body.dataset.barless='true';host.innerHTML='<div id="library-lineup-content"></div>';characterAssets.mount($('#library-lineup-content'));}
   else if(category.id==='assets'&&leaf[0]==='images') {imagesSurface='table';document.body.dataset.barless='true';host.innerHTML='<div id="library-table-content"></div>';libraryTable.mount($('#library-table-content'));}
   else if(category.id==='assets'&&leaf[0]==='videos') {document.body.dataset.barless='true';host.innerHTML='<div id="library-reel-content"></div>';libraryReel.mount($('#library-reel-content'));}

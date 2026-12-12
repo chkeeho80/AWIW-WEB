@@ -71,7 +71,7 @@
 .library-lineup[data-mode="near"] .lu-near { opacity:1; pointer-events:auto; transform:translate(0, -50%); transition:opacity .5s .16s, transform .8s .12s var(--ease); }
 .library-lineup[data-mode="near"] .lu-names, .library-lineup[data-mode="near"] .lu-hint, .library-lineup[data-mode="near"] .lu-tools, .library-lineup[data-mode="far"] .lu-hint { opacity:0; pointer-events:none; }
 .library-lineup[data-mode="far"] .lu-names { opacity:0; pointer-events:none; }
-.library-lineup[data-mode="near"] .lu-title { opacity:.5; }
+.library-lineup[data-mode="near"] .lu-title { opacity:0; pointer-events:none; }
 .library-lineup[data-mode="far"] .lu-floor { opacity:.3; }
 .library-lineup[data-mode="far"] .lu-lamp { opacity:.55; }
 .library-lineup[data-mode="near"] .lu-lamp { left:34%; }

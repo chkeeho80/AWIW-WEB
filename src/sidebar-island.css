@@ -100,9 +100,6 @@
     position:sticky; inset:0 auto auto 0; z-index:30; width:auto; display:block; padding:0; overflow:visible;
     background:none; border:0; transform:none; visibility:visible; transition:none;
 
-    /* the page has no hard edge where the islands float: it comes out of the dark */
-    :root:is([data-studio-page=director-canvas],:has(body[data-workspace=home])) &::after { display:none; }
-    &::after { content:""; position:absolute; left:100%; top:0; bottom:0; width:22px; background:linear-gradient(to right,var(--bg,#0e0e10),transparent); pointer-events:none; }
     /* the mark sits small at the head of the menu island, above search */
     & .brand { position:relative; flex:none; width:52px; height:34px; margin:0 0 2px; border-radius:0; }
     & .brand-wordmark { display:none; }
@@ -179,12 +176,31 @@
 }
 
 /* ---------- whole page ----------
-   On these pages the page runs under the islands to the left edge of the window:
-   the column the islands stand in takes no room. (Home and Director first.) */
-@media(min-width:721px) {
-  :root:not([data-ui-viewport=mobile]):is([data-studio-page=director-canvas],:has(body[data-workspace=home])) { --sidebar-width:0px; }
-  /* the islands stay above a page that now lies under them */
-  :root:not([data-ui-viewport=mobile]):is([data-studio-page=director-canvas],:has(body[data-workspace=home])) #sidebar { z-index:60; }
-  /* Film: what stood at the page's left edge stands clear of the islands */
-  :root:not([data-ui-viewport=mobile])[data-studio-page=director-canvas] :is(.dcf-left,.dcf-under) { left:clamp(96px,6vw,128px); }
+   Every page runs under the islands to the left edge of the window: the column
+   the islands stand in takes no room, and the islands stay above the page.
+   A low window keeps the column: there the menu island reaches up to where pages
+   put their titles. */
+@media(min-width:721px) and (min-height:860px) {
+  :root:not([data-ui-viewport=mobile]) { --sidebar-width:0px; }
+  /* ComfyUI's own workspace has a tool column of its own at its left edge, so that page keeps the column. */
+  :root:not([data-ui-viewport=mobile]):has(body.comfy-native-page) { --sidebar-width:72px; }
+  :root:not([data-ui-viewport=mobile]) #sidebar { z-index:60; }
+  /* What stood at a page's left edge stands clear of the islands; the page itself still runs under them. */
+  :root:not([data-ui-viewport=mobile]) #main {
+    /* (these pages set their own left edge with heavier selectors, hence !important) */
+    & :is(.dcf-left,.dcf-under) { left:clamp(96px,6vw,128px) !important; }
+    & .lt-word { padding-left:84px !important; }
+    & .lr-hint { left:112px !important; }
+    & :is(.ld-foot,.lc-top,.lc-roll,.lc-line,.lc-cut,.lc-foot,.cg-hint,.sd-hint,.sd-head) { left:124px !important; }
+    & :is(.cl-top,.nx-top) { left:132px !important; }
+    & .mhx-top { padding-left:124px !important; }
+    & :is(.ci-run-list,.cvoice-history-card) { left:72px !important; }
+    & :is(.cm-stage,.cv-main-stage) { padding-left:94px !important; }
+    & .cmw-takes { left:84px !important; }
+    & .upx-figure { left:96px !important; }
+    & .ds-list { padding-left:100px !important; }
+    & :is(.sd-deskin,.mh-detail.mhx-stage,.mh-bundles.mhx-rail) { padding-left:124px !important; }
+    & .cl-ignite { padding-left:132px !important; }
+    & .cm-node-table-scroll.nx-rows { padding-left:222px !important; }
+  }
 }

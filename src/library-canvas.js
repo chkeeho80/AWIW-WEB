@@ -24,7 +24,7 @@ const cutName = title => String(title || '').replace(/^\s*C\d+[a-z]?(?:-\d+[a-z]
 const plainName = title => String(title || '').replace(/^(?:장소|옷|소품|Place|Clothes|Prop)\s*·\s*/i, '');
 
 export function createLibraryCanvas({ icon = () => '', escapeHtml = value => String(value ?? ''), fetcher = (...args) => fetch(...args) } = {}) {
-  const tr = (key, values) => t('libraryCanvas.' + key, values), h = escapeHtml;
+  const tr = (key, values) => t('libraryFilm.' + key, values), h = escapeHtml;
   let root = null, events = null, epoch = 0, frame = 0, slideTimer = 0, wheelAt = 0;
   const kept = () => { try { const value = globalThis.localStorage?.getItem(ORDER_KEY); return ORDERS[value] ? value : 'created'; } catch { return 'created'; } };
   // canvases: the list in its order. at: the one on the stage. one: what it made (its items, how its film came to be).
