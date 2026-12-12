@@ -2,6 +2,7 @@ import { registerMessages } from '../i18n.js';
 
 registerMessages('directorCanvas', {
   en: {
+    filmListRename: 'Rename', filmListBin: 'Put away', filmListBinOpen: 'Put away earlier', filmListRestore: 'bring back', filmListBinEmpty: 'Nothing is put away.',
     filmTell: 'Say anything about the film', filmCutAgain: 'making it again · take {n}',
     filmListNew: 'New canvas', filmListClose: 'Close', filmChecking: 'Reading the draft once more…',
     filmCutMaking: 'being made', filmCutWaiting: 'not made yet',
@@ -59,6 +60,7 @@ registerMessages('directorCanvas', {
     lipsyncPreparing: 'Preparing lip sync ({phase})… You can keep working; press Lip sync again when it is ready.', lipsyncReady: 'Lip sync is ready.', lipsyncCannot: 'Lip sync cannot be prepared here: {reason}', lipsyncFailed: 'Lip sync could not be prepared: {reason}',
   },
   ko: {
+    filmListRename: '이름 바꾸기', filmListBin: '치우기', filmListBinOpen: '치운 캔버스', filmListRestore: '되살리기', filmListBinEmpty: '치운 캔버스가 없어요.',
     filmTell: '영화에 대해 무엇이든 말하기', filmCutAgain: '다시 만드는 중 · {n}번째',
     filmListNew: '새로 만들기', filmListClose: '닫기', filmChecking: '쓴 것을 한 번 더 읽어 보는 중…',
     filmCutMaking: '만드는 중', filmCutWaiting: '아직 안 만들었어요',

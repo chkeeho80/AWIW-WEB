@@ -1031,19 +1031,34 @@ audio.dc-audio { width:100%; height:36px; cursor:auto; }
 .dcf-inp:focus-within { background:rgb(38 38 42 / .95); }
 
 /* The other canvases, over the film. */
-.dcf-list { position:absolute; inset:0; z-index:9; background:rgb(8 8 9 / .72); backdrop-filter:blur(18px); animation:dcf-fade .25s both; }
+.dcf-list { position:absolute; inset:0; z-index:9; display:flex; flex-direction:column; padding:40px 0 26px; background:rgb(8 8 9 / .86); backdrop-filter:blur(26px); animation:dcf-fade .3s both; }
 .dcf-list[hidden] { display:none; }
 @keyframes dcf-fade { from { opacity:0; } }
-.dcf-list-in { position:absolute; left:0; top:0; bottom:0; width:min(620px, 100%); padding:40px clamp(28px, 4vw, 70px) 30px; display:flex; flex-direction:column; background:linear-gradient(90deg, #0A0A0B 70%, transparent); animation:dcf-slide .45s cubic-bezier(.2,.7,.2,1) both; }
-@keyframes dcf-slide { from { transform:translateX(-40px); opacity:0; } }
-.dcf-list-top { display:flex; align-items:center; justify-content:space-between; font-size:15px; letter-spacing:.14em; text-transform:uppercase; color:var(--dcf-amber); }
-.dcf-list-top button { width:40px; height:40px; border-radius:50%; font-size:24px; color:var(--dcf-dim); transition:background .2s, color .2s; } .dcf-list-top button:hover { background:var(--dcf-field); color:#F1EEE8; }
-.dcf-list-new { align-self:flex-start; margin:22px 0 14px; padding:12px 22px !important; border-radius:999px; font-size:17px; background:#F1EEE8 !important; color:#111 !important; transition:transform .2s; } .dcf-list-new:hover { transform:translateY(-1px); }
-.dcf-list-rows { flex:1; min-height:0; overflow:auto; margin:0 -16px; padding-right:6px; scrollbar-width:thin; scrollbar-color:rgb(255 255 255 / .16) transparent; }
-.dcf-list-rows button { display:flex; align-items:baseline; gap:18px; width:100%; padding:13px 16px !important; border-radius:14px; text-align:left; transition:background .2s; animation:dcf-rise .5s cubic-bezier(.2,.7,.2,1) both; animation-delay:calc(var(--i) * 28ms); }
-.dcf-list-rows button:hover { background:var(--dcf-field) !important; }
-.dcf-list-rows b { flex:1; min-width:0; font-size:21px; font-weight:550; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; } .dcf-list-rows i { font-style:normal; font-size:15px; color:var(--dcf-dim); white-space:nowrap; }
-.dcf-list-rows .is-now b { color:var(--dcf-amber); }
+.dcf-shelf-top { display:flex; align-items:center; justify-content:space-between; padding:0 clamp(28px, 4vw, 70px); font-size:15px; letter-spacing:.14em; text-transform:uppercase; color:var(--dcf-amber); }
+.dcf-shelf-top button { width:40px; height:40px; border-radius:50%; font-size:24px; color:var(--dcf-dim); transition:background .2s, color .2s; } .dcf-shelf-top button:hover { background:var(--dcf-field); color:#F1EEE8; }
+.dcf-shelf { flex:1; min-height:0; display:flex; align-items:center; gap:clamp(22px, 2vw, 40px); padding:0 clamp(28px, 4vw, 70px); overflow-x:auto; overflow-y:hidden; scrollbar-width:none !important; --ph:min(56vh, 1100px); }
+.dcf-shelf::-webkit-scrollbar { display:none; }
+.dcf-card { flex:none; width:calc(var(--ph) * .5625); display:flex; flex-direction:column; animation:dcf-shelf-in .7s cubic-bezier(.2,.7,.2,1) both; animation-delay:calc(var(--i) * 45ms); }
+@keyframes dcf-shelf-in { from { opacity:0; transform:translateX(60px) scale(.94); filter:blur(8px); } }
+.dcf-poster { position:relative; width:100%; height:var(--ph); padding:0 !important; border-radius:18px; overflow:hidden; background:linear-gradient(160deg, #1b1b1e, #101012) !important; transition:transform .45s cubic-bezier(.2,.7,.2,1), box-shadow .45s; }
+.dcf-poster img, .dcf-poster video { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; } 
+.dcf-poster-name { position:absolute; left:22px; right:22px; top:40%; font-size:clamp(22px, 1.6vw, 30px); font-weight:650; letter-spacing:-.02em; line-height:1.25; text-align:left; color:rgb(241 238 232 / .55); overflow-wrap:anywhere; }
+.dcf-card:hover .dcf-poster { transform:translateY(-10px) scale(1.02); box-shadow:0 40px 90px rgb(0 0 0 / .6); }
+.dcf-card > b { margin-top:18px; font-size:19px; font-weight:560; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; } .dcf-card.is-now > b { color:var(--dcf-amber); }
+.dcf-card > i { margin-top:4px; font-style:normal; font-size:14px; color:var(--dcf-dim); }
+.dcf-card-acts { display:flex; gap:16px; margin-top:6px; height:24px; font-size:14px; color:var(--dcf-dim); opacity:0; transition:opacity .25s; } .dcf-card:hover .dcf-card-acts, .dcf-card:focus-within .dcf-card-acts { opacity:1; }
+.dcf-card-acts button { padding:0 !important; transition:color .2s; } .dcf-card-acts button:hover { color:#F1EEE8; }
+.dcf-name { margin-top:12px; height:38px; padding:0 14px; border:0 !important; outline:0 !important; border-radius:19px; background:var(--dcf-field) !important; color:inherit; font:inherit; font-size:18px; user-select:text; box-shadow:none !important; }
+.dcf-card.is-new .dcf-poster { background:radial-gradient(60% 40% at 50% 38%, rgb(240 179 90 / .2), transparent 70%), linear-gradient(160deg, #18181b, #0d0d0f) !important; } .dcf-card.is-new .dcf-poster span { font-size:44px; font-weight:300; color:rgb(241 238 232 / .7); transition:transform .4s; } .dcf-card.is-new:hover .dcf-poster span { display:inline-block; transform:scale(1.25); }
+.dcf-shelf-foot { padding:0 clamp(28px, 4vw, 70px); min-height:30px; font-size:14px; color:var(--dcf-dim); display:flex; align-items:baseline; gap:26px; flex-wrap:wrap; } .dcf-shelf-foot button { padding:4px 0 !important; transition:color .2s; } .dcf-shelf-foot button:hover { color:#F1EEE8; }
+.dcf-bin { display:flex; gap:26px; flex-wrap:wrap; } .dcf-bin p { margin:0; display:flex; gap:10px; align-items:baseline; } .dcf-bin b { font-weight:500; color:rgb(241 238 232 / .8); } .dcf-bin button { color:var(--dcf-amber); }
+@media (max-height:800px) { .dcf-shelf { --ph:min(52vh, 1100px); } .dcf-list { padding-top:24px; } }
+.dcf-ai { position:relative; margin-top:12px; font-size:14px; color:var(--dcf-dim); } .dcf-ai > button { padding:4px 0 !important; transition:color .2s; } .dcf-ai > button::after { content:' ▾'; opacity:.6; } .dcf-ai > button:hover { color:#F1EEE8; }
+.dcf-ais { position:absolute; left:-14px; bottom:calc(100% + 6px); z-index:8; min-width:260px; max-height:320px; overflow:auto; padding:8px; border-radius:16px; background:rgb(24 24 27 / .96); backdrop-filter:blur(16px); box-shadow:0 24px 70px rgb(0 0 0 / .6); animation:dcf-rise .3s cubic-bezier(.2,.7,.2,1) both; scrollbar-width:thin; }
+.dcf-ais button { display:block; width:100%; padding:9px 14px !important; border-radius:10px; text-align:left; font-size:15px; color:rgb(241 238 232 / .75); transition:background .2s; } .dcf-ais button:hover { background:var(--dcf-field) !important; } .dcf-ais .is-on { color:var(--dcf-amber); }
+.dcf-w > .dcf-ai { margin-top:22px; }
+.dcf-w.is-leaving { animation:dcf-leave .23s ease-in both; } .dcf-w.is-leaving > * { animation:none; }
+@keyframes dcf-leave { to { opacity:0; transform:translateY(-16px) scale(.985); filter:blur(6px); } }
 
 /* The storyboard card over the line: a cut's sentence and the picture it starts from. */
 .dcf-tip { position:absolute; z-index:7; display:flex; gap:16px; align-items:flex-end; width:440px; padding:14px 16px 14px 14px; border-radius:16px; background:rgb(24 24 27 / .92); backdrop-filter:blur(16px); box-shadow:0 24px 70px rgb(0 0 0 / .6); transform:translate(-50%, -100%); pointer-events:none; transition:left .18s cubic-bezier(.2,.7,.2,1), opacity .15s; }
@@ -1079,3 +1094,5 @@ audio.dc-audio { width:100%; height:36px; cursor:auto; }
 .dcf-talk .dcf-inp { height:48px; box-shadow:none; background:rgb(255 255 255 / .06); }
 .dcf-talk .dcf-inp input { font-size:15px; }
 .dcf-cut-mark.is-soft { color:rgb(241 238 232 / .6) !important; }
+.dcf-ais p { display:flex; gap:4px; margin:0 0 6px; padding-bottom:6px; } .dcf-ais p button { width:auto; padding:7px 12px !important; border-radius:999px; font-size:14px; color:var(--dcf-dim); } .dcf-ais p .is-on { background:var(--dcf-field) !important; color:#F1EEE8; }
+.dcf-w > .dcf-ai .dcf-ais { bottom:auto; top:calc(100% + 6px); }
