@@ -101,10 +101,13 @@
     background:none; border:0; transform:none; visibility:visible; transition:none;
 
     /* the page has no hard edge where the islands float: it comes out of the dark */
+    :root:is([data-studio-page=director-canvas],:has(body[data-workspace=home])) &::after { display:none; }
     &::after { content:""; position:absolute; left:100%; top:0; bottom:0; width:22px; background:linear-gradient(to right,var(--bg,#0e0e10),transparent); pointer-events:none; }
-    & .brand { position:absolute; left:0; top:14px; width:100%; height:40px; margin:0; border-radius:14px; }
+    /* the mark sits small at the head of the menu island, above search */
+    & .brand { position:relative; flex:none; width:52px; height:34px; margin:0 0 2px; border-radius:0; }
     & .brand-wordmark { display:none; }
-    & .brand-compact { left:50%; width:34px; opacity:1; transform:translate(-50%,-50%); }
+    & .brand-compact { left:50%; width:24px; opacity:.92; transform:translate(-50%,-50%); transition:opacity .14s; }
+    & .brand:hover .brand-compact { opacity:1; }
 
     & :is(.sidebar-dock,.sidebar-bottom) {
       position:absolute; left:10px; width:52px; border-radius:26px; overflow:hidden;
@@ -113,7 +116,7 @@
     }
 
     /* the menu island */
-    & .sidebar-dock { top:calc(50% - 24px); transform:translateY(-50%); max-height:calc(100% - 236px); padding:8px 0; display:flex; flex-direction:column; overflow:hidden; }
+    & .sidebar-dock { top:calc(50% - 50px); transform:translateY(-50%); max-height:calc(100% - 128px); padding:8px 0; display:flex; flex-direction:column; overflow:hidden; }
     & .sidebar-dock::after { content:""; position:absolute; left:0; bottom:-80px; width:2px; height:80px; background:linear-gradient(to top,rgba(212,242,90,0),var(--accent),rgba(212,242,90,0)); opacity:0; pointer-events:none; }
     &:has(.global-task-status:not([hidden])) .sidebar-dock::after { opacity:1; animation:sidebar-run 2s cubic-bezier(.5,0,.4,1) infinite; }
     & #navigation { flex:0 1 auto; min-height:0; gap:0; overflow-y:auto; overflow-x:hidden; scrollbar-width:none; overscroll-behavior-y:contain; }
@@ -173,4 +176,15 @@
 @media(prefers-reduced-motion:reduce) {
   :root:not([data-motion="full"]) :is(.sidebar-glow,.sidebar-bottom,.sidebar-flyout,.sidebar-flyout a,.global-task-track>span,.resource-monitor-ring circle) { transition:none !important; animation:none !important; }
   :root:not([data-motion="full"]) #sidebar .sidebar-dock::after { animation:none !important; opacity:0 !important; }
+}
+
+/* ---------- whole page ----------
+   On these pages the page runs under the islands to the left edge of the window:
+   the column the islands stand in takes no room. (Home and Director first.) */
+@media(min-width:721px) {
+  :root:not([data-ui-viewport=mobile]):is([data-studio-page=director-canvas],:has(body[data-workspace=home])) { --sidebar-width:0px; }
+  /* the islands stay above a page that now lies under them */
+  :root:not([data-ui-viewport=mobile]):is([data-studio-page=director-canvas],:has(body[data-workspace=home])) #sidebar { z-index:60; }
+  /* Film: what stood at the page's left edge stands clear of the islands */
+  :root:not([data-ui-viewport=mobile])[data-studio-page=director-canvas] :is(.dcf-left,.dcf-under) { left:clamp(96px,6vw,128px); }
 }

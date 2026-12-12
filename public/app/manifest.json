@@ -1,7 +1,7 @@
 {
   "version": 1,
   "esbuildVersion": "0.28.2",
-  "sourceIndexSha256": "3964a6d7576c0eb37e17f1187582cf72509828393c304dcd2d5a66a8e2922b04",
+  "sourceIndexSha256": "21fa36b9151dc7ca29de358f8fd0e87aef173f946b827bc473b0b72b4e26c9c5",
   "sources": [
     {
       "path": "package-lock.json",
@@ -1417,7 +1417,7 @@
     },
     {
       "path": "src/sidebar-island.css",
-      "sha256": "d3f04a0e644c2c493943b16e93bc65796708f70fa752f4eb751a1be0f5bb3c72"
+      "sha256": "a3121260ed5b78648f8799507a7a1d933021fc3e449856bf116b041895d10606"
     },
     {
       "path": "src/sidebar.js",
@@ -2081,8 +2081,8 @@
     },
     {
       "path": "public/app/styles-13.css",
-      "size": 150009,
-      "sha256": "3a7a0ad3f261de90d69083ab189fe1e25103d5d91dd6d15e06fb682bda15f1b5"
+      "size": 150573,
+      "sha256": "b16ceb4d1ea7bdff4e7e7a15953c0eeecfe10fb15aae0d2a67c1a70d50dd8168"
     },
     {
       "path": "public/app/styles-14.css",
