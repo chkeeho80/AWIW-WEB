@@ -85,6 +85,7 @@ export function createHomeCreate({ dataDir, picture, media, ask, assetExists = n
     let data, brain;
     try {
       const answer = await ask({ maxTokens: 2400,
+        creativeTask:{task:({auto:'home',image:'picture',video:'home-video',music:'music'})[kind],text},
         system: 'You are the making partner on the home screen of a local creative app. From one sentence, decide ' + (kind === 'auto' ? 'what kind of thing the person wants (image, video, music, sfx or voice; a still picture when unclear) and ' : '') + 'how to make it with one local model. Prefer a model already on this PC when it suits about as well. Keep any people adults. Give the reason in one short sentence in ' + (language === 'en' ? 'English' : 'Korean') + ', naming the model by its display name.\n\nKinds:\n- ' + list,
         prompt: `Idea: ${text}`, schema: { ...HOME_SUGGESTION_SCHEMA, properties: { ...HOME_SUGGESTION_SCHEMA.properties, kind: { type: 'string', enum: kinds } } } });
       ({ data, brain } = answer);

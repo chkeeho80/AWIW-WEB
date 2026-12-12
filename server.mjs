@@ -41,6 +41,7 @@ import { createNativeFolderPicker } from './backend/native-folder-picker.mjs';
 import { registerSourceBatch } from './backend/source-registration.mjs';
 import { createCivitaiService } from './backend/civitai.mjs';
 import { createMemoryHistory } from './backend/reminique-history.mjs';
+import { withWorkspaceReferences } from './backend/reminique-assist.mjs';
 import { createGalleryService } from './backend/gallery.mjs';
 import { createCharacterAssetGenerationVerifier } from './backend/character-asset-provenance.mjs';
 import { createProductionMaterials } from './backend/production-materials.mjs';
@@ -711,7 +712,17 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
   const modelRoleOverrides=await start('modelRoleOverrides',createModelRoleOverrides,{dataDir:resolve(dataDir)});
   const modelNotes=await start('modelNotes',createModelNotes,{dataDir:resolve(dataDir)});
   const modelAssetCatalog=await start('modelAssetCatalog',createModelAssetCatalog,{library,modelQueries,roleOverrides:modelRoleOverrides,getVoicePackages:()=>voiceModelAssets.list(),getLocalAiPackages:()=>promptAi.runtime.assetInventory?.()||{items:[],sources:[]}});
-  const server=createServer((request,response)=>httpLifecycle.track(request,response,async signal=>{
+  async function readWorkspaceBrief(signal){
+    const owner=await reminique.ready();
+    signal.throwIfAborted();
+    const get=async path=>(await owner.handle({method:'GET',path:'/api/reminique/'+path,query:new URLSearchParams(),signal})).data;
+    const before=await get('reference');
+    if(!before.recording||!before.reference.enabled)return null;
+    const brief=await get('brief');
+    return brief.reference.revision===before.reference.revision?brief:null;
+  }
+  const server=createServer((request,response)=>withWorkspaceReferences(request.headers,readWorkspaceBrief,
+    ()=>httpLifecycle.track(request,response,async signal=>{
     // Presentation preference travels beside canonical API payloads so MCP
     // validators and remote submission identities keep their original URLs.
     request.civitaiVisitDomain=civitai.preferredVisitDomain;
@@ -1002,7 +1013,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
     }finally{
       if(activeMutation)activeMutations--;
     }
-  }));
+  })));
   const httpLifecycle=createHttpLifecycle(server,httpShutdownOptions);
   lifecycle.register('httpStop',()=>httpLifecycle.stop());
   lifecycle.register('requestProducersStop',async()=>{

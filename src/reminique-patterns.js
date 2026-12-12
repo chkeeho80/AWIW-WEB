@@ -26,44 +26,53 @@ export function createPatternsPanel({panel,trigger,signal,esc,button,symbol,titl
     trigger.setAttribute('aria-expanded','false');
     highlight(null);
   }
-  async function syncSharing(change=false) {
+  async function syncSharing(change='') {
     if (change && !sharing) return;
-    const next=change?{revision:sharing.revision,enabled:!sharing.enabled}:null;
+    const automatic=change==='automatic';
+    const next=!change?null:automatic?{...sharing.prefs,enabled:!sharing.prefs.enabled}
+      :{revision:sharing.revision,enabled:!sharing.enabled};
     sharingRequest?.abort();sharingRequest=new AbortController();
     const req=sharingRequest.signal,box=$('.rmp-sharing');
+    const restore=change || (box.querySelector('[data-reload-sharing]')?'automatic':'');
     sharing=null;
-    const old=box.querySelector('button');
-    const restoreFocus=change || old?.hasAttribute('data-reload-sharing');
-    if (old) old.disabled=true;
-    try {
-      const response=await fetch('/api/reminique/sharing',{signal:req,cache:'no-store',
-        ...(next?{method:'PUT',headers:{'Content-Type':'application/json','X-AWIW-Request':'1'},body:JSON.stringify(next)}:{})});
+    for(const button of box.querySelectorAll('button')) button.disabled=true;
+    const request=async (path,body)=>{
+      const response=await fetch('/api/reminique/'+path,{signal:req,cache:'no-store',
+        ...(body?{method:'PUT',headers:{'Content-Type':'application/json','X-AWIW-Request':'1'},body:JSON.stringify(body)}:{})});
       if (!response.ok) throw new Error();
-      const state=await response.json();
+      return response.json();
+    };
+    try {
+      const auto=await request('reference',automatic?next:null);
+      const state=await request('sharing',automatic?null:next);
       if (req.aborted) return;
-      if (!Number.isSafeInteger(state.revision) || ![state.enabled,state.automatic,state.recording].every(v=>typeof v==='boolean')) throw new Error();
-      sharing=state;
-      const title=L('외부 AI와 공유 · MCP','Share with external AI via MCP');
-      const detail=!state.enabled?L('외부 AI가 새 요약을 받을 수 없어요. 이미 보낸 내용은 대화에 남을 수 있어요.',
-          'New summaries are off. Earlier ones may remain in chats.'):
-        !state.recording?L('기록을 다시 시작할 때까지 공유도 멈춰요.','Sharing is paused until recording resumes.'):
-        !state.automatic?L('시나비크에서 자동 참고를 켜면 공유가 시작돼요.','Sharing waits for automatic references in Synavique.'):
-        L('전체 앱 권한이 있는 AI가 요청한 분야의 요약만 읽어요. 숨기거나 자동 참고에서 뺀 항목은 제외해요.',
-          'AI with full app access can request summaries by topic. Hidden topics and automatic reference exclusions stay private.');
-      if (!old?.hasAttribute('data-sharing'))
-        box.innerHTML=`<button type="button" role="switch" data-sharing aria-label="${title}" aria-describedby="rmp-scope">
-          ${title}<span aria-hidden="true"></span></button><small id="rmp-scope"></small>`;
-      const toggle=box.querySelector('button');
-      toggle.setAttribute('aria-checked',String(state.enabled));
-      toggle.querySelector('span').textContent=state.enabled?L('켜짐','On'):L('꺼짐','Off');
+      if (!Number.isSafeInteger(state.revision) || !Number.isSafeInteger(auto.reference?.revision) ||
+          state.automatic!==auto.reference.enabled || ![state.enabled,state.automatic,state.recording].every(v=>typeof v==='boolean')) throw new Error();
+      sharing={...state,prefs:auto.reference};
+      const detail=!state.recording?L('기록이 멈춰 있어 앱과 외부 AI 모두 새 요약을 받지 않아요.','Recording is paused. No new summaries go to any AI.'):
+        !state.automatic?L('앱 전체의 자동 참고와 외부 공유가 멈췄어요.','Automatic references and external sharing are paused across the app.'):
+        state.enabled?L('시나비크·홈·필름·만들기와 전체 앱 권한이 있는 외부 AI가 관련 요약만 참고해요. 숨기거나 제외한 항목은 빼요.',
+          'Synavique, Home, Film, Create and external AI with full app access can use relevant summaries. Hidden and excluded topics stay out.'):
+        L('앱에서 선택한 AI만 관련 요약을 받아요. 구독 AI도 포함돼요. 이미 보낸 요약은 대화에 남을 수 있어요.',
+          'Only AI used in the app receives summaries, including subscription AI. Earlier summaries may remain in chats.');
+      const rows=[['automatic',L('앱 AI 자동 참고','Automatic AI references'),state.automatic],
+        ['sharing',L('외부 AI와 공유 · MCP','Share with external AI via MCP'),state.enabled]];
+      if (!box.querySelector('[data-sharing]'))
+        box.innerHTML=rows.map(([key,title])=>`<button type="button" role="switch" data-${key} aria-label="${title}" aria-describedby="rmp-scope">
+          ${title}<span aria-hidden="true"></span></button>`).join('')+'<small id="rmp-scope"></small>';
+      for (const [key,,on] of rows) {
+        const toggle=box.querySelector('[data-'+key+']');
+        toggle.setAttribute('aria-checked',String(on));
+        toggle.querySelector('span').textContent=on?L('켜짐','On'):L('꺼짐','Off');
+        toggle.disabled=false;
+      }
       box.querySelector('small').textContent=detail;
-      toggle.disabled=false;
     } catch {
       if (req.aborted) return;
-      box.innerHTML=`<button type="button" data-reload-sharing>${L('외부 AI 공유 설정을 확인하지 못했어요. 다시 읽기','Could not confirm sharing settings. Reload')}</button>`;
+      box.innerHTML=`<button type="button" data-reload-sharing>${L('AI 참고 설정을 확인하지 못했어요. 다시 읽기','Could not confirm AI settings. Reload')}</button>`;
     }
-    if (restoreFocus && (!document.activeElement || document.activeElement===document.body))
-      box.querySelector('button').focus({preventScroll:true});
+    if (restore && (!document.activeElement || document.activeElement===document.body))
+      (box.querySelector('[data-'+restore+']')||box.querySelector('button')).focus({preventScroll:true});
   }
   function line(part,recent) {
     if (!part.days.length) return '';
@@ -187,7 +196,8 @@ export function createPatternsPanel({panel,trigger,signal,esc,button,symbol,titl
     const el=event.target.closest('button');
     if (!el) return;
     const d=el.dataset;
-    if (d.sharing!==undefined || d.reloadSharing!==undefined) { void syncSharing(d.sharing!==undefined);return; }
+    if (d.automatic!==undefined) { void syncSharing('automatic');return; }
+    if (d.sharing!==undefined || d.reloadSharing!==undefined) { void syncSharing(d.sharing!==undefined?'sharing':'');return; }
     if (d.do==='patternsBack') back();
     if (el.hasAttribute('data-try')) void load();
     if (!data) return;

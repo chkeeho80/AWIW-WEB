@@ -48,6 +48,7 @@ export function createFirstPicture({ ask, listEnvironments, modelHub, comfyReque
     const cards = state.items.map(item => `- ${item.id} (${item.name}): ${model(item.id).strengths} ${item.owned ? 'Already on this PC.' : item.owned === false ? 'Needs a download first.' : ''}`).join('\n');
     try {
       const answer = await ask({ maxTokens: 900,
+        creativeTask:{task:'picture',text},
         system: 'You help someone make their first picture with a local image model. Pick the one model that suits the idea best. Prefer a model already on this PC when it suits the idea about as well. When unsure, pick z-image-turbo. Write the prompt in English as one rich descriptive paragraph (subject, setting, light, framing, style), with no negative prompt and no model names. Choose the shape the picture wants. Keep any people adults. Give the reason in one short sentence, naming the model by its display name, in ' + (language === 'en' ? 'English' : 'Korean') + '.',
         prompt: `Models:\n${cards}\n\nIdea: ${text}`, schema: SUGGESTION_SCHEMA });
       return { ...answer.data, brain: answer.brain, items: state.items, environment: state.environment };

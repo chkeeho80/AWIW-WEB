@@ -1,4 +1,5 @@
 import { DatabaseSync } from 'node:sqlite';
+import { queuedReferences, referenceFor } from './reminique-assist.mjs';
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { authoringDocumentChunk } from './authoring-state-patch.mjs';
@@ -142,6 +143,11 @@ export async function createPromptAiService({ dataDir, runtime: injectedRuntime,
     const sourceLength=Math.max(run.input.positive.length,run.input.composition?.basePrompt?.length||0);
     const started = Date.now(), maxTokens = phase === 'reviewing' ? 1100 : run.input.kind==='refine'?Math.min(4096,Math.max(1600,Math.ceil(sourceLength/3)+400)):1600;
     try {
+      const input=run.input;
+      if ((phase==='drafting' || (phase==='refining' && input.operation==='enhance')) &&
+          !input.composition?.overrides?.some(row=>row.category==='composition')) {
+        messages=await referenceFor(messages,{task:'picture',text:[input.topic,input.feedback,input.positive,...input.requiredPhrases].join(' ')},signal);
+      }
       const output = await runtime.generate({ modelId, messages, schema, maxTokens, signal });
       assertRunning(signal); return output;
     } finally {
@@ -229,13 +235,14 @@ export async function createPromptAiService({ dataDir, runtime: injectedRuntime,
     run.error = run.status === 'failed' ? 'No prompt candidate could be created. See the candidate errors.' : run.status === 'partial' ? 'Some candidates or review steps need attention. Available results were kept.' : '';
     run.finishedAt = now(); event(run, run.status);
   }
+  const references=queuedReferences();
   async function drain() {
     while (!closed) {
       const row = db.prepare("SELECT payload FROM prompt_ai_runs WHERE status='queued' ORDER BY created_at,rowid LIMIT 1").get();
       if (!row) break;
       const run = JSON.parse(row.payload), controller = new AbortController();
       active = { run, controller };
-      try { await execute(run, controller.signal); }
+      try { await references.run(run.id,()=>execute(run, controller.signal)); }
       catch (error) {
         const stopped = controller.signal.aborted || closed;
         run.status = stopped ? closed ? 'interrupted' : 'canceled' : 'failed';
@@ -289,7 +296,7 @@ export async function createPromptAiService({ dataDir, runtime: injectedRuntime,
         validation: { valid: false, issues: [] }, repairAttempted: false, repair: null, error: '',
       })), events: [],
     };
-    save(run); kick(); return clone(run);
+    save(run); references.capture(run.id); kick(); return clone(run);
   }
   async function cancelRun(id) {
     assertOpen(); id = runId(id);
@@ -301,6 +308,7 @@ export async function createPromptAiService({ dataDir, runtime: injectedRuntime,
       // stopped state. Browsers can continue polling without holding this POST.
       return { ...read(id), cancelRequested: true };
     }
+    references.forget(id);
     run.status = 'canceled'; run.phase = 'canceled'; run.finishedAt = now(); save(run); return run;
   }
   async function status() {

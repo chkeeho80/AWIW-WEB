@@ -13,6 +13,12 @@ YouTube changes are limited to uploads, video metadata/visibility updates, playl
 
 Use the current in-app connection state and the connected server's discovery and describe responses for available tools and input formats. A historical test is not a guarantee for another client, mode or version.
 
+## Reference creative patterns in the app
+
+**Reminique → Memory map → Creative patterns → Automatic AI references** lets Synavique, Home, Director Film and Stories, and image, video and music writers use relevant summaries. For example, if you leave framing open, Home can consider the orientations you generated and those you explicitly picked. This feature never changes saved work or settings directly. Image analysis, translation and review stay independent of preferences.
+
+Automatic references start on. Synavique shares the switch and topic exclusions. To skip a request, add “Ignore Reminique for this request.” Work continues without summaries when evidence is missing or unavailable. Subscription AI used in the app can receive summaries. Turning off **Share with external AI via MCP** alone keeps automatic references available in the app.
+
 ## Use Reminique from an external AI
 
 With **Full app use** you can ask an AI to plan a film in your usual style. When the AI calls `awiw_reminique_context`, it receives recent patterns across active days and any supported changes from the previous period. The host decides whether to call the tool. You can ask it to check your AWIW Reminique video patterns first.

@@ -1,4 +1,5 @@
 import { validateLocalAiOutput } from './local-ai-runtime.mjs';
+import { referenceFor } from './reminique-assist.mjs';
 
 // Picks the AI that answers app features. A paid AI signed in on this PC
 // answers first (Claude, then Codex, then the others); without one, the small
@@ -48,10 +49,11 @@ export function createAiBrain({ providerHealth, runPaid, localRuntime }) {
   }
   // One question with a JSON answer, from whichever AI choose() picks. A feature that lets the person pick among
   // the signed-in paid AIs names one with provider; a name that is not signed in falls back to the first.
-  async function ask({ system, prompt, schema, maxTokens = 1600, signal, provider = '' } = {}) {
+  async function ask({ system, prompt, schema, maxTokens = 1600, signal, provider = '', creativeTask } = {}) {
     if (typeof system !== 'string' || typeof prompt !== 'string' || !prompt.trim()) throw fail(400, 'Ask the AI with a system text and a prompt.', 'invalid-ai-request');
     if (!schema || typeof schema !== 'object') throw fail(400, 'Give the answer schema.', 'invalid-ai-request');
     const brain = await choose();
+    if (brain.kind!=='none' && creativeTask) system=await referenceFor(system,creativeTask,signal);
     if (brain.kind === 'paid') {
       const chosen = brain.connected.includes(provider) ? provider : brain.provider;
       const text = await runPaid({ provider: chosen, signal,

@@ -6,7 +6,7 @@ const L=(ko,en)=>getLocale()==='ko'?ko:en;
 const name=()=>L('레미니크','Reminique');
 const mark='<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="2.6"/><circle cx="18" cy="5" r="2.1"/><circle cx="18" cy="18" r="2.6"/><path d="M8 11C12 11 11 5 15.5 5M8 13c4 0 4 5 7 5"/></svg>';
 const once=()=>L('이번만','Once');
-const automatic=()=>L('모든 방에서 자동','Auto in all chats');
+const automatic=()=>L('앱 전체에서 자동','Auto across app');
 
 export function creativeReceipt(context,esc) {
   const detail=context?.reminique;
@@ -140,9 +140,9 @@ export function createCreativeChoice({root,trigger,request,esc,provider,fail}) {
       for (const el of box.querySelectorAll('[data-mode],[data-style]'))
         el.setAttribute('aria-pressed',String(el.dataset.mode===mode || el.dataset.style===style));
       $('.sym-help').textContent=mode==='once'
-        ? L('자동 참고를 끄고 다음 메시지 한 번에만 선택한 요약을 보내요.','Turns off automatic sharing. Only your next message includes these summaries.')
-        : L('방이나 AI를 바꿔도 유지돼요. 새 흐름도 포함하며 요청과 관련된 항목만 보내요.',
-          'Applies across chats and AIs, including new patterns. Only relevant topics are shared.');
+        ? L('앱 전체의 자동 참고와 외부 공유를 끄고 다음 메시지 한 번에만 선택한 요약을 보내요.','Pauses automatic references and external sharing. Only your next message includes these summaries.')
+        : L('시나비크·홈·필름·만들기에서 요청과 관련된 흐름만 참고해요. 외부 AI 공유는 기억 지도의 창작 흐름에서 조절해요.',
+          'Synavique, Home, Film and Create use relevant patterns. Control external sharing in Creative patterns on the memory map.');
       if (mode==='auto' && items.length && !$('input:checked'))
         $('.sym-help').textContent=L('지금 보이는 흐름은 모두 제외해요. 앞으로 생길 흐름도 제외하려면 자동 참고를 꺼 주세요.',
           'All listed patterns are excluded. Turn off auto to exclude future patterns too.');

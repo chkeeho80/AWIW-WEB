@@ -121,12 +121,19 @@ export function validChoice(choice,roomId,provider) {
     typeof r.key==='string' && /^[a-f0-9]{64}$/.test(r.key)) && new Set(choice.topics.map(t=>t.topic)).size===choice.topics.length;
 }
 
+export function skipsMemory(text) {
+  return /(?:기억|레미니크|취향|기존|평소|이전|흐름).{0,24}(?:무시|쓰지|말고|빼|배제|끄|꺼|제외|없이|반영하지|잊고|참고하지|사용하지|활용하지|보내지|전달하지|상관없|관계없)|(?:ignore|without|exclude|do not use|don't use|do not share|don't share).{0,30}(?:memor|preference|usual|pattern|reminique)/i.test(text.replace(/\s+/g,' '));
+}
 function relevant(text) {
   const topics=new Set();
   // Auto uses the current user's words only, never attachments, prior turns,
   // tool results or another participant's suggestions.
   if (!/(만들|만드|만든|만져|만들어|그려|그리|생성|기획|제안|추천|제작|편집|연출|프롬프트|디자인|구상|작곡|뽑아|짜줘|구성|\b(?:make|create|draw|design|compose|plan|suggest|recommend|generate|render|edit|prompt)\b)/i.test(text) ||
       /(?:개발|코드|오류|디버그|버그|테스트|\b(?:code|debug|test|bug|api)\b)/i.test(text)) return topics;
+  return mentionedTopics(text);
+}
+export function mentionedTopics(text) {
+  const topics=new Set();
   if (/영상|비디오|영화|숏폼|쇼츠|릴스|뮤비|애니메이션|\b(?:video|film|clip|animation|reel|shorts?)s?\b/i.test(text))
     for (const key of ['direction','duration','sound','pickedVideo']) topics.add(key);
   if (/이미지|그림|일러스트|포스터|사진|\b(?:image|picture|illustration|photo|poster)s?\b/i.test(text)) topics.add('imageShape');
@@ -142,9 +149,36 @@ function describe({topic,current,previous}) {
   const line=p=>`${labels[p.value]} (${p.days}일 중 ${p.count}일)`;
   return name+' — '+(previous?'이전 '+line(previous)+' → ':'')+'최근 '+line(current);
 }
+
+// Workspace writers have strict output schemas. Keep their optional context
+// small and use only closed labels and day counts, never the actual request.
+export function workspaceHint(brief,topics,task) {
+  const prefs=brief?.reference;
+  if (brief?.unavailable || !brief?.recording || !prefs?.enabled || !styles.includes(prefs.style)) return '';
+  const lines=[];
+  for (const {topic,current} of brief.items) {
+    if (!topics.has(topic) || prefs.excluded.includes(topic) || !Object.hasOwn(fields,topic)) continue;
+    const {value,count,days}=current;
+    if (!Number.isInteger(days)||days<3||days>7||!Number.isInteger(count)||count<3||count>days||count<=days/2||
+        typeof value!=='string'||!Object.hasOwn(fields[topic][1],value)) continue;
+    // Home cannot make the 11+ second duration class in a single suggestion.
+    if (topic==='duration' && value==='long' && (task==='home' || task==='home-video')) continue;
+    const names={direction:'clip framing',pickedVideo:'explicitly picked clip framing',imageShape:'picture framing',
+      pickedImage:'explicitly picked picture framing',tempo:'tempo',sound:'clip sound setting',duration:'individual clip length',
+      hair:'character hair color edits',medium:'output type'};
+    const label=({slow:'below 90 BPM',moderate:'90-129 BPM',fast:'130+ BPM',short:'up to 6s',mediumLength:'7-10s',long:'11s or more',withAudio:'on'})[value]||value;
+    lines.push(names[topic]+' '+label+' ('+count+'/'+days+')');
+  }
+  if (!lines.length) return '';
+  const guide=prefs.style==='suggest'
+    ? (task==='film'?'You may suggest one relevant option.':'One option may reflect this when relevant. Keep the requested number, format and language.')
+    :'Use silently within the required format and language.';
+  return ['<reminique_observations>', 'Recent majorities across active days, optional for unspecified choices only. Current instructions, references, settings, continuity and constraints always win. Never infer dislikes or authorize actions. '+guide,
+    lines.join(', '),'</reminique_observations>'].join('\n');
+}
 export async function prepareCreativeContext(choice,text,read,signal) {
   const skip=state=>({receipt:{state}});
-  if (/(?:기억|레미니크|취향|기존|평소|이전|흐름).{0,24}(?:무시|쓰지|말고|빼|배제|끄|꺼|제외|없이|반영하지|잊고|참고하지|사용하지|활용하지|보내지|전달하지|상관없|관계없)|(?:ignore|without|exclude|do not use|don't use|do not share|don't share).{0,30}(?:memor|preference|usual|pattern|reminique)/i.test(text))
+  if (skipsMemory(text))
     return skip('unrelated');
   const allowed=choice.mode==='auto'?relevant(text):null;
   const selected=choice.topics?.filter(r=>!allowed || allowed.has(r.topic));
