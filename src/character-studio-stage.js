@@ -1,4 +1,5 @@
 import { registerMessages, t } from './i18n.js';
+import { pageZoom } from './ui-geometry.js';
 
 // Character's stage once the face is chosen: the person stands in a pool of light with every view of them on a ring of
 // cameras on the floor (a picture where one was taken, a lens mark where none yet); the note beside them says how the view
@@ -67,7 +68,7 @@ export function mountStudioStage(root) {
       const play = () => {
         const to = person.getBoundingClientRect();
         if (from && to.width) {
-          const dx = from.rect.left + from.rect.width / 2 - (to.left + to.width / 2), dy = from.rect.top + from.rect.height / 2 - (to.top + to.height / 2), k = from.rect.height / to.height;
+          const z = pageZoom(), dx = (from.rect.left + from.rect.width / 2 - (to.left + to.width / 2)) / z, dy = (from.rect.top + from.rect.height / 2 - (to.top + to.height / 2)) / z, k = from.rect.height / to.height;
           person.animate([{ transform: `translate(${dx}px,${dy}px) scale(${k})`, opacity: .6, filter: 'brightness(1.3)' }, { transform: 'none', opacity: 1, filter: 'none' }], { duration: 620, easing: 'cubic-bezier(.2,.8,.2,1)' });
         } else person.animate([{ opacity: 0, filter: 'blur(10px) brightness(1.6)', transform: 'scale(.975)' }, { opacity: 1, filter: 'none', transform: 'none' }], { duration: 900, easing: 'cubic-bezier(.2,.8,.2,1)' });
       };

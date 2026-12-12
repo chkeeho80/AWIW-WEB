@@ -3,6 +3,7 @@
 // under the film, the tool in hand shows its few words beside the picture, and the picture itself is where things are
 // moved. The saving, rendering and upload engine is edit-video.js; this file draws and listens only.
 import { t } from './i18n.js';
+import { logicalRect, pageZoom } from './ui-geometry.js';
 import { renderIcon } from './icons.js';
 import { videoEditCaptionCues, videoEditMediaUrl, changeVideoEditCaption, videoEditFingerprint } from './edit-video-state.js';
 import { videoEditUpscaleStatus, videoEditUpscaleWithDefaults } from './edit-video-upscale.js';
@@ -233,21 +234,22 @@ export function createVideoEditStage({ host, bridge }) {
     set(target, ui.recent?.length ? `<h3>${h(tr('recent'))}</h3><div class="evs-recent-film">${ui.recent.map(item => `<button type="button" data-evs-pick="${h(item.id)}" title="${h(item.name || '')}"><img src="/api/gallery/images/${encodeURIComponent(item.id)}/thumbnail" alt="" loading="lazy" draggable="false"><em>${Number.isFinite(item.duration) ? f1(item.duration) + tr('sec') : ''}</em></button>`).join('')}</div>` : '');
   }
   // Where the picture really is, so the words can stand right beside it.
+  // All of the stage is measured in the page's own pixels (large screens zoom the whole page): see ui-geometry.js.
   function pictureRect() {
-    const live = host.querySelector('.ev-live-frame'); if (live) return live.getBoundingClientRect();
-    const video = media(), box = host.querySelector('[data-ev-stage]').getBoundingClientRect(); if (!video || !video.videoWidth) return box;
-    const outer = video.getBoundingClientRect(), scale = Math.min(outer.width / video.videoWidth, outer.height / video.videoHeight), w = video.videoWidth * scale, hgt = video.videoHeight * scale;
+    const live = host.querySelector('.ev-live-frame'); if (live) return logicalRect(live);
+    const video = media(), box = logicalRect(host.querySelector('[data-ev-stage]')); if (!video || !video.videoWidth) return box;
+    const outer = logicalRect(video), scale = Math.min(outer.width / video.videoWidth, outer.height / video.videoHeight), w = video.videoWidth * scale, hgt = video.videoHeight * scale;
     return { left: outer.left + (outer.width - w) / 2, top: outer.top + (outer.height - hgt) / 2, width: w, height: hgt, right: outer.left + (outer.width + w) / 2, bottom: outer.top + (outer.height + hgt) / 2 };
   }
   function layout() {
-    const section = root(); if (!section) return; const outer = section.getBoundingClientRect(), k = Math.max(.7, Math.min(outer.width / 1660, outer.height / 1000));
+    const section = root(); if (!section) return; const outer = logicalRect(section), k = Math.max(.7, Math.min(outer.width / 1660, outer.height / 1000));
     section.style.setProperty('--k', k);
     const rect = pictureRect(), stamp = [Math.round(rect.left), Math.round(rect.top), Math.round(rect.width), Math.round(rect.height), Math.round(outer.width), state.panel, state.compare].join(); if (stamp === last) return; last = stamp;
     const handHost = $('hand'), leadHost = $('lead'), gap = 44 * k; if (!handHost) return;
     section.scrollLeft = 0; section.scrollTop = 0;
     handHost.style.left = Math.min(rect.left - outer.left + rect.width + gap, outer.width - handHost.offsetWidth - 20 * k) + 'px'; handHost.style.top = (rect.top - outer.top) + 'px'; handHost.style.maxHeight = Math.max(120, rect.height) + 'px';
     leadHost.style.right = Math.min(outer.right - rect.left + gap, outer.width - 20 * k - 120 * k) + 'px'; leadHost.style.bottom = (outer.bottom - rect.top - rect.height) + 'px';
-    const held = $('tools')?.querySelector('[aria-pressed=true]'), beam = $('beam'); if (held && beam) { const at = held.getBoundingClientRect(); beam.style.left = (at.left - outer.left) + 'px'; beam.style.width = at.width + 'px'; }
+    const held = $('tools')?.querySelector('[aria-pressed=true]'), beam = $('beam'); if (held && beam) { const at = logicalRect(held); beam.style.left = (at.left - outer.left) + 'px'; beam.style.width = at.width + 'px'; }
   }
   // The picture watched a few times a second: the frame eases to a new shape, and the words follow it.
   frameTimer = view.setInterval(() => { layout(); loupeDraw(); }, 120);
@@ -296,14 +298,14 @@ export function createVideoEditStage({ host, bridge }) {
   }, { signal });
 
   // ---- hands on the picture: press and hold for the original, drag for colour, a short press plays or stops
-  const big = (value, label) => { const target = $('big'); target.innerHTML = `${h(value)}<small>${h(label)}</small>`; target.classList.add('is-on'); const rect = pictureRect(), outer = root().getBoundingClientRect(); target.style.left = (rect.left - outer.left) + 'px'; target.style.width = rect.width + 'px'; target.style.top = (rect.top - outer.top + rect.height * .42) + 'px'; };
+  const big = (value, label) => { const target = $('big'); target.innerHTML = `${h(value)}<small>${h(label)}</small>`; target.classList.add('is-on'); const rect = pictureRect(), outer = logicalRect(root()); target.style.left = (rect.left - outer.left) + 'px'; target.style.width = rect.width + 'px'; target.style.top = (rect.top - outer.top + rect.height * .42) + 'px'; };
   host.addEventListener('pointerdown', event => {
     if (event.button !== 0 || press || !event.target.closest('[data-ev-stage]') || event.target.closest('[data-ev-drag],button,a,input') || !hasSource()) return;
     press = { id: event.pointerId, x: event.clientX, moved: false, color: state.compare === 'edit' && state.panel === 'color' && state.tool !== 'crop', from: COLORS[ui.color].show(state.draft.color[ui.color]), live: state.compare === 'edit' && state.tool !== 'crop' };
     if (press.live) press.timer = view.setTimeout(() => { if (press && !press.moved) { ui.original = true; root()?.classList.add('is-original'); } }, 280);
   }, { signal });
   view.addEventListener('pointermove', event => {
-    lastPointer = { x: event.clientX, y: event.clientY };
+    lastPointer = { x: event.clientX / pageZoom(), y: event.clientY / pageZoom() };
     if (!press || event.pointerId !== press.id) return; const dx = event.clientX - press.x; if (Math.abs(dx) > 4) press.moved = true;
     if (press.color && press.moved && !ui.original) { const rule = COLORS[ui.color], k = Number(root().style.getPropertyValue('--k')) || 1, shown = clamp(Math.round(press.from + dx / (3 * k)), rule.min, rule.max); state.draft.color[ui.color] = Math.round(rule.keep(shown) * 1000) / 1000; press.changed = true; big(sign(shown), tr(ui.color)); bridge.live(); }
   }, { signal });
@@ -325,7 +327,7 @@ export function createVideoEditStage({ host, bridge }) {
     if (!on) { lens.classList.remove('is-on'); if (mate) { mate.remove(); mate = null; mateFor = ''; } return; }
     if (mateFor !== before) { mate?.remove(); mate = doc.createElement('video'); mate.muted = true; mate.playsInline = true; mate.preload = 'auto'; mate.src = before; mateFor = before; }
     if (Math.abs(mate.currentTime - video.currentTime) > .12) { try { mate.currentTime = video.currentTime; } catch { /* Not ready yet. */ } }
-    const rect = pictureRect(), inside = lastPointer.x >= rect.left && lastPointer.x <= rect.left + rect.width && lastPointer.y >= rect.top && lastPointer.y <= rect.top + rect.height, outer = root().getBoundingClientRect();
+    const rect = pictureRect(), inside = lastPointer.x >= rect.left && lastPointer.x <= rect.left + rect.width && lastPointer.y >= rect.top && lastPointer.y <= rect.top + rect.height, outer = logicalRect(root());
     lens.classList.toggle('is-on', inside && mate.readyState >= 2); if (!inside || mate.readyState < 2) return;
     lens.style.left = (lastPointer.x - outer.left) + 'px'; lens.style.top = (lastPointer.y - outer.top) + 'px';
     const u = (lastPointer.x - rect.left) / rect.width, v = (lastPointer.y - rect.top) / rect.height, g = lens.querySelector('canvas').getContext('2d'), span = .07;

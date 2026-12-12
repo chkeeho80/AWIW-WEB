@@ -11,7 +11,8 @@ export function createGalleryComparison({getRoot,onChange=()=>{},valueText=value
  }
  function fit(){
   if(!stage||!viewport)return;
-  const bounds=viewport.getBoundingClientRect(),ratio=Number(stage.dataset.gCompareRatio)||1;
+  // The stage is sized in the page's own pixels, so it reads the viewport's page size, not its zoomed box.
+  const bounds={width:viewport.clientWidth,height:viewport.clientHeight},ratio=Number(stage.dataset.gCompareRatio)||1;
   if(!(bounds.width>0&&bounds.height>0))return;
   const width=Math.min(bounds.width,bounds.height*ratio);
   stage.style.width=`${width}px`;stage.style.height=`${width/ratio}px`;

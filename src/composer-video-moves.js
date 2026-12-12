@@ -1,5 +1,6 @@
 import { t } from './i18n.js';
 import './locales/composer-video-moves.js';
+import { pageZoom } from './ui-geometry.js';
 
 // Create › Video: one line becomes three timed moves. A picture is the recommended start; words alone are the other way.
 // The English sentence stays in the work's prompt; what the person reads and changes here is the Korean plan kept beside it.
@@ -103,7 +104,7 @@ export function createVideoMoves({ fetcher, storage, escapeHtml, toast = () => {
     if (!root || root.parentElement !== stage) { root?.remove(); root = document.createElement('div'); root.dataset.cvmRoot = ''; stage.append(root); }
     if (!bar || bar.parentElement !== direction) { bar?.remove(); bar = document.createElement('div'); bar.dataset.cvmBar = ''; direction.append(bar); }
     const active = document.activeElement, keepFocus = active && (root.contains(active) || bar.contains(active)) && active.matches('input,select');
-    const wrap = host.querySelector('.cv-prompt-dock-wrap'), room = wrap ? Math.round(stage.getBoundingClientRect().bottom - wrap.getBoundingClientRect().top) + 16 : 0;
+    const wrap = host.querySelector('.cv-prompt-dock-wrap'), room = wrap ? Math.round((stage.getBoundingClientRect().bottom - wrap.getBoundingClientRect().top) / pageZoom()) + 16 : 0;
     if (room > 0) { root.style.setProperty('--cvm-dock', room + 'px'); host.style.setProperty('--cvm-dock', room + 'px'); }
     // The composer shows the chosen picture as a small print where the add button was, and asks for one line.
     if (wrap) { const print = way === 'picture' && value.pictureUrl ? String(value.pictureUrl).replace(/[\s"'()\\]/g, encodeURIComponent) : ''; wrap.dataset.cvmDock = 'true'; wrap.dataset.cvmPrint = String(Boolean(print)); if (print) wrap.style.setProperty('--cvm-print', 'url("' + print + '")'); else wrap.style.removeProperty('--cvm-print');

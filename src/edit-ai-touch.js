@@ -2,6 +2,7 @@
 // The editor redraws its controls often, so everything added here lives in the layout (which stays) and is
 // measured again whenever the controls change.
 import { getLocale } from './i18n.js';
+import { logicalRect, logicalViewport } from './ui-geometry.js';
 
 const say = (en, ko) => (String(getLocale?.() || 'en').toLowerCase().startsWith('ko') ? ko : en);
 
@@ -38,15 +39,16 @@ export function bindEditAiTouch(host, { signal } = {}) {
       delete workspace.dataset.eaTight;
     }
     if (!stageOn() || !stage || stage.hidden || !stage.offsetWidth) { workspace.style.removeProperty('--ea-words-l'); light.style.opacity = '0'; return; }
-    const frame = layout.getBoundingClientRect(), picture = stage.getBoundingClientRect(), panel = host.querySelector('.ie-canvas-panel').getBoundingClientRect();
+    // Every box in the page's own pixels: large screens zoom the whole page and a bounding box comes back multiplied by it.
+    const frame = logicalRect(layout), picture = logicalRect(stage), panel = logicalRect(host.querySelector('.ie-canvas-panel'));
     const left = Math.min(picture.right - frame.left + 44, frame.width - 36 - 254);
     workspace.style.setProperty('--ea-words-l', Math.round(left) + 'px');
-    workspace.style.setProperty('--ea-sheet-l', Math.round(Math.min(frame.left + left, win.innerWidth - 24 - 420)) + 'px');
+    workspace.style.setProperty('--ea-sheet-l', Math.round(Math.min(frame.left + left, logicalViewport(win).width - 24 - 420)) + 'px');
     workspace.style.setProperty('--ea-pic-t', Math.max(0, Math.round(picture.top - panel.top)) + 'px');
     workspace.style.setProperty('--ea-pic-b', Math.max(0, Math.round(panel.bottom - picture.bottom)) + 'px');
     // the words never run onto the prints under them: past that they scroll
     const column = host.querySelector('.ie-selection-toolbar'), prints = host.querySelector('.ie-results');
-    if (column && prints && prints.offsetHeight) workspace.style.setProperty('--ea-col-max', Math.max(120, Math.round(prints.getBoundingClientRect().top - column.getBoundingClientRect().top - 14)) + 'px');
+    if (column && prints && prints.offsetHeight) workspace.style.setProperty('--ea-col-max', Math.max(120, Math.round(logicalRect(prints).top - logicalRect(column).top - 14)) + 'px');
     const cards = host.querySelector('.ie-method-cards');
     const all = [...(cards?.querySelectorAll('.ie-method-card') || [])];
     const operations = all.filter(card => win.getComputedStyle(card).order === '0'), extras = all.filter(card => !operations.includes(card));
@@ -55,7 +57,7 @@ export function bindEditAiTouch(host, { signal } = {}) {
       workspace.style.setProperty('--ea-ops-w', Math.round(last.offsetLeft + last.offsetWidth + 18) + 'px');
       const chosen = operations.find(card => card.getAttribute('aria-pressed') === 'true');
       if (chosen) {
-        const box = chosen.getBoundingClientRect();
+        const box = logicalRect(chosen);
         light.style.opacity = '1'; light.style.left = Math.round(box.left - frame.left) + 'px'; light.style.width = Math.round(box.width) + 'px'; light.style.top = Math.round(box.bottom - frame.top - 3) + 'px';
       } else light.style.opacity = '0';
     }
@@ -64,13 +66,13 @@ export function bindEditAiTouch(host, { signal } = {}) {
     // the work's save marks stand by the work's name at the top, not by the prints
     const marks = host.querySelector('.ie-results [data-ie-work-save]'), pill = doc.querySelector('.cwb-work');
     if (marks) { layout.querySelector(':scope > [data-ie-work-save]')?.remove(); layout.append(marks); }
-    if (pill) { const box = pill.getBoundingClientRect(); workspace.style.setProperty('--ea-save-l', Math.round(box.right - frame.left + 8) + 'px'); workspace.style.setProperty('--ea-save-t', Math.round(box.top - frame.top + (box.height - 28) / 2) + 'px'); }
+    if (pill) { const box = logicalRect(pill); workspace.style.setProperty('--ea-save-l', Math.round(box.right - frame.left + 8) + 'px'); workspace.style.setProperty('--ea-save-t', Math.round(box.top - frame.top + (box.height - 28) / 2) + 'px'); }
     // the quiet line: when its two halves would meet, the right half says less
     const setup = host.querySelector('.ie-dock-setup');
     if (setup && setup.offsetWidth) {
       // the way of editing is as wide as its own name, not as the longest name in its list
       const way = setup.querySelector('select[data-ie-field="editEngine"]'), name = way?.selectedOptions[0]?.textContent.trim();
-      if (way && name && !win.CSS?.supports?.('field-sizing', 'content')) { ruler.style.font = win.getComputedStyle(way).font; ruler.textContent = name; way.style.width = Math.ceil(ruler.getBoundingClientRect().width) + 44 + 'px'; }
+      if (way && name && !win.CSS?.supports?.('field-sizing', 'content')) { ruler.style.font = win.getComputedStyle(way).font; ruler.textContent = name; way.style.width = Math.ceil(logicalRect(ruler).width) + 44 + 'px'; }
       delete workspace.dataset.eaTight;
       const gap = () => setup.getBoundingClientRect().left - edge;
       const edge = Math.max(more.getBoundingClientRect().right, ...[...(cards?.querySelectorAll('.ie-method-card') || [])].filter(card => card.offsetWidth && !operations.includes(card)).map(card => card.getBoundingClientRect().right));
@@ -80,7 +82,7 @@ export function bindEditAiTouch(host, { signal } = {}) {
     const attached = host.querySelector('.ie-reference-attached'), word = all.find(card => card.dataset.value === 'reference-settings');
     if (attached && word) {
       workspace.dataset.eaRef = 'true';
-      const box = word.getBoundingClientRect();
+      const box = logicalRect(word);
       if (box.width) { workspace.style.setProperty('--ea-ref-l', Math.round(box.left - frame.left) + 'px'); workspace.style.setProperty('--ea-ref-t', Math.round(box.top - frame.top + (box.height - 20) / 2) + 'px'); }
     } else delete workspace.dataset.eaRef;
   }

@@ -19,3 +19,8 @@ export function logicalViewport(view) {
   return {left:(viewport?.offsetLeft||0)/scale,top:(viewport?.offsetTop||0)/scale,
     width:Number.isFinite(width)?width/scale:0,height:Number.isFinite(height)?height/scale:0};
 }
+
+// The zoom of the whole page (1, 1.25 or 1.5), for boxes measured anywhere in it.
+export function pageZoom(view=globalThis) {
+  return readUiScale(view);
+}

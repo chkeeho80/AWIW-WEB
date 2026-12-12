@@ -200,7 +200,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
   const paintFilm = () => { const el = host?.querySelector('[data-dc-film]'); if (!el) return; try { filmView.render(el); } catch (error) { el.hidden = true; console.error(error); } };
   const paintSound = () => { const el = host?.querySelector('[data-dc-sound]'); if (!el) return; if (el.contains(doc().activeElement) && doc().activeElement.matches('input,select')) return; try { soundPanel.render(el); } catch (error) { el.hidden = true; console.error(error); }
     // (What floats at the bottom of the canvas — the AI's progress — stands above the timeline.)
-    host.querySelector('.dc-stage')?.style.setProperty('--dc-under', (el.hidden ? 0 : Math.round(el.getBoundingClientRect().height)) + 'px'); };   // (a fault in the panel never stops the canvas from painting)
+    host.querySelector('.dc-stage')?.style.setProperty('--dc-under', (el.hidden ? 0 : Math.round(el.offsetHeight)) + 'px'); };   // (a fault in the panel never stops the canvas from painting)
   // A voice candidate: a video of one character alone (no picture to begin on) — made to hear their voice and choose it.
   const voiceCandidate = node => { if (node?.kind !== 'video' || node.mode === 'join') return null; const ins = inputs(node), cast = ins.filter(row => row.kind === 'character' && row.characterId);
     return cast.length === 1 && !ins.some(row => row.kind === 'image' || row.kind === 'video') ? cast[0] : null; }; // (a video that goes on from another video is a cut, not a voice to choose)
@@ -1022,7 +1022,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     // the top; with no room there it is tucked to its first line (opened again with its button), and moved up if that still meets.
     const over = () => { const b = bar.getBoundingClientRect(), p = pulse.getBoundingClientRect(); return p.width && b.width && p.left < b.right && p.right > b.left && p.top < b.bottom && p.bottom > b.top; };
     const fit = () => { const b = bar.getBoundingClientRect(), p = pulse.getBoundingClientRect(), stage = pulse.offsetParent?.getBoundingClientRect() || viewport().getBoundingClientRect(), steps = host.querySelector('[data-dc-steps]'), roof = steps && !steps.hidden ? steps.getBoundingClientRect().bottom + 8 : stage.top + 12;
-      if (b.top - 8 - roof < p.height) return false; pulse.style.bottom = (stage.bottom - b.top + 8) + 'px'; return true; };
+      if (b.top - 8 - roof < p.height) return false; pulse.style.bottom = ((stage.bottom - b.top) / ui() + 8) + 'px'; return true; };
     if (!over() || fit() || pulseShownFor === [...s.picked][0]) return; pulse.classList.add('is-tucked'); const fold = pulse.querySelector('.dc-pulse-fold'); if (fold) { fold.textContent = '+'; fold.title = fold.ariaLabel = tr('pulseOpen'); } if (over()) fit(); }
   function clearPulse() { const pulse = host?.querySelector('[data-dc-pulse]'); if (pulse) { pulse.style.bottom = ''; pulse.style.right = ''; pulse.classList.remove('is-tucked'); } }
   function paintBlank() { const blank = host?.querySelector('[data-dc-blank]'); if (!blank) return; const show = Boolean(s.board) && !s.board.nodes.length && !s.menu; blank.hidden = !show;

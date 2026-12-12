@@ -11,6 +11,7 @@ import { relatedModelTarget } from './related-assets.js';
 import { createReelFolders } from './library-reel-folders.js';
 import { createGalleryModelSearch, hasLookupIdentity } from './gallery-model-search.js';
 import { createReelPick, pickAll, pickQuery, pickLabel, pickNarrow } from './library-reel-pick.js';
+import { pageZoom } from './ui-geometry.js';
 
 const L = (ko, en) => getLocale() === 'ko' ? ko : en;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -160,7 +161,7 @@ export function createLibraryReel({ escapeHtml: esc, toast = () => {}, door = {}
   const seat = n => { const c = frames[n]; if (!c) return; vel = 0; pos = target = mid(c); render(); };
   const dayStep = n => { const c = frames[nearest(target).n]; if (!c) return; const i = groups.indexOf(c.g), g = groups[clamp(i + n, 0, groups.length - 1)]; center(n < 0 && c.n > c.g.from ? c.g.from : g.from); };
   const allAt = x => { const r = $all.getBoundingClientRect(); return clamp(Math.floor((x - r.left) / r.width * frames.length), 0, frames.length - 1); };
-  function tipAt(x) { const c = frames[allAt(x)], r = $all.getBoundingClientRect(); if (!c) return; $tip.innerHTML = `<b>${esc(c.g.name)}</b>${monthName(c.g.month)} · ${count(c.g.list.length)}`; $tip.style.left = clamp(x - r.left, 60, r.width - 60) + 'px'; $tip.classList.add('is-on'); }
+  function tipAt(x) { const c = frames[allAt(x)], r = $all.getBoundingClientRect(); if (!c) return; $tip.innerHTML = `<b>${esc(c.g.name)}</b>${monthName(c.g.month)} · ${count(c.g.list.length)}`; const z = pageZoom(); $tip.style.left = clamp((x - r.left) / z, 60, r.width / z - 60) + 'px'; $tip.classList.add('is-on'); }
 
   // ── far view ──
   function setFar(on) {
@@ -176,7 +177,8 @@ export function createLibraryReel({ escapeHtml: esc, toast = () => {}, door = {}
     clearTimeout(farTimer); if (!tile || choosing) { $float.classList.remove('is-on'); return; }
     const v = frames[where.get(tile.dataset.lrFar)]?.v; if (!v) return;
     farTimer = setTimeout(() => {
-      const r = tile.getBoundingClientRect(), s = root.getBoundingClientRect(), h = Math.round(420 * k()), w = h * ratio(v), video = $float.querySelector('video');
+      // Boxes are divided by the page zoom: the floating video is placed and sized in the page's own pixels, from the far view it sits in.
+      const z = pageZoom(), r0 = tile.getBoundingClientRect(), s0 = ($float.offsetParent || root).getBoundingClientRect(), r = { left: r0.left / z, top: r0.top / z, width: r0.width / z, bottom: r0.bottom / z }, s = { left: s0.left / z, top: s0.top / z, width: s0.width / z }, h = Math.round(420 * k()), w = h * ratio(v), video = $float.querySelector('video');
       Object.assign($float.style, { width: w + 'px', height: h + 'px', left: clamp(r.left - s.left + r.width / 2 - w / 2, 16, s.width - w - 16) + 'px', top: (r.top - s.top > h + 110 ? r.top - s.top - h - 12 : r.bottom - s.top + 12) + 'px' });
       video.poster = v.thumbnailUrl || ''; video.src = v.videoUrl; video.play().catch(() => {}); $float.classList.add('is-on');
     }, 160);
@@ -268,7 +270,7 @@ export function createLibraryReel({ escapeHtml: esc, toast = () => {}, door = {}
   function fly(back) {
     const video = $big.querySelector('.lr-big-screen video'), a = $frames.querySelector('.lr-cell.is-on .lr-fr')?.getBoundingClientRect(); if (!video || !a?.width) return;
     const b = video.getBoundingClientRect(); if (!b.width) return;
-    const from = `translate(${(a.left + a.width / 2 - b.left - b.width / 2).toFixed(1)}px,${(a.top + a.height / 2 - b.top - b.height / 2).toFixed(1)}px) scale(${(a.width / b.width).toFixed(4)},${(a.height / b.height).toFixed(4)})`;
+    const z = pageZoom(), from = `translate(${((a.left + a.width / 2 - b.left - b.width / 2) / z).toFixed(1)}px,${((a.top + a.height / 2 - b.top - b.height / 2) / z).toFixed(1)}px) scale(${(a.width / b.width).toFixed(4)},${(a.height / b.height).toFixed(4)})`;
     video.animate(back ? [{ transform: 'none' }, { transform: from }] : [{ transform: from }, { transform: 'none' }], { duration: back ? 380 : 620, easing: 'cubic-bezier(.22,.9,.24,1)', fill: back ? 'forwards' : 'none' });
   }
   function stepBig(n) { if (!big) return; const i = where.get(big.v.id), next = frames[i + n]?.v; if (i === undefined || !next) return; center(i + n); big = { v: next, detail: null }; onDetailChange({ type: 'video', id: next.id }); openBig(next, true); }

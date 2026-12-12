@@ -5,6 +5,7 @@ import { iconPath } from './icons.js';
 import { getLocale } from './i18n.js';
 import { describeSavedWork, savedWorkMatches } from './composer-work-summary.js';
 import { composerRecentItems, renderComposerRecentWorks, bindComposerRecentThumbnails } from './composer-recent.js';
+import {logicalRect,logicalViewport} from './ui-geometry.js';
 export { renderComposerWorkbar, renderWorkMode, workText, workEscape } from './composer-workbar.js';
 
 const copy=value=>JSON.parse(JSON.stringify(value));
@@ -189,7 +190,7 @@ export function createComposerWorkSession({kind,storage,store,getSnapshot,applyS
     root.addEventListener('change',authoring,{signal:controller.signal,capture:true});
     root.addEventListener('click',authoring,{signal:controller.signal,capture:true});
     // The bar clips its tabs, so the open menu is placed against the window.
-    root.addEventListener('toggle',event=>{const menu=event.target;if(!menu.matches?.('details.composer-work-more')||!menu.open)return;const box=menu.querySelector('summary').getBoundingClientRect(),list=menu.querySelector('.composer-work-more-menu'),width=root.ownerDocument.documentElement.clientWidth;list.style.top=`${Math.round(box.bottom+6)}px`;list.style.right=`${Math.round(width-box.right)}px`;},{signal:controller.signal,capture:true});
+    root.addEventListener('toggle',event=>{const menu=event.target;if(!menu.matches?.('details.composer-work-more')||!menu.open)return;const box=logicalRect(menu.querySelector('summary')),list=menu.querySelector('.composer-work-more-menu'),width=logicalViewport(root.ownerDocument.defaultView).width;list.style.top=`${Math.round(box.bottom+6)}px`;list.style.right=`${Math.round(width-box.right)}px`;},{signal:controller.signal,capture:true});
     root.insertAdjacentHTML('beforeend',renderWorkDialogs()+renderRecoveryDialog());
     root.querySelector('[data-work-rename] form').addEventListener('submit',event=>{event.preventDefault();void rename().catch(cause=>{if(own!==lifecycle)return;serverError=cause.message;notify();toast(cause.message,{kind:'error'});});},{signal:controller.signal});
     if(loaded){notify();await applyRequestedEntry(own);return;}

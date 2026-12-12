@@ -2,6 +2,7 @@ import { t } from './i18n.js';
 import './locales/composer-work.js';
 import { iconPath, renderIcon } from './icons.js';
 import { renderComposerIconButton } from './composer-controls.js';
+import {logicalRect} from './ui-geometry.js';
 
 export const workText = (key, values) => t('composerWork.' + key, values);
 export const workEscape = value => String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
@@ -41,7 +42,8 @@ export function syncComposerWorkPill(bar,next) {
 // One document listener serves every workbar: the pill opens its menu under
 // itself, and choosing a work or an action closes it.
 function placeWorkMenu(pill,menu) {
-  const box=pill.getBoundingClientRect();
+  // Placed in the page's own pixels: the box is divided by the page zoom of large screens.
+  const box=logicalRect(pill);
   menu.style.left=Math.round(box.left)+'px';menu.style.top=Math.round(box.bottom+8)+'px';
 }
 if(typeof document!=='undefined'&&!globalThis.__awiwWorkPill){

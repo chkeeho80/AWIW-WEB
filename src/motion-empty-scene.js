@@ -1,3 +1,4 @@
+import { logicalRect } from './ui-geometry.js';
 // Motion's empty stage: two pools of light on a floor. Where the movement is still missing, a skeleton of light dances;
 // where the person is still missing, a warm figure follows the same dance a moment later, and light runs from one to
 // the other. A chosen input stands in its own frame instead, and the light still runs between the two places.
@@ -40,9 +41,10 @@ export function mountMotionScene(root) {
   // Each place: the centre line, where its floor is, how tall the figure stands, and whether it is still open (no input).
   function spot(kind) {
     const el = root.querySelector(kind === 'ref' ? '.cmw-ref' : '.cmw-person'); if (!el) return null;
-    const box = root.getBoundingClientRect(), r = el.getBoundingClientRect(), label = el.querySelector('.cmw-spotlabel');
+    // In the page's own pixels, the canvas's units: large screens zoom the whole page (ui-geometry.js).
+    const box = logicalRect(root), r = logicalRect(el), label = el.querySelector('.cmw-spotlabel');
     const open = Boolean(label), x = r.left - box.left + r.width / 2, top = r.top - box.top;
-    const floor = open ? label.getBoundingClientRect().top - box.top - 16 : r.bottom - box.top;
+    const floor = open ? logicalRect(label).top - box.top - 16 : r.bottom - box.top;
     return { open, x, top, floor, mid: top + r.height / 2, edge: kind === 'ref' ? r.right - box.left : r.left - box.left, h: Math.max(90, Math.min(320, (floor - top) / 1.14)) };
   }
   function size() {

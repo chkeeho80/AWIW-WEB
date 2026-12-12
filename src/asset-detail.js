@@ -1,6 +1,7 @@
 import {getLocale} from './i18n.js';
 import {isMotionReduced} from './motion.js';
 import {createAssetDetailRegions} from './asset-detail-regions.js';
+import {pageZoom} from './ui-geometry.js';
 export {createAssetDetailRegions} from './asset-detail-regions.js';
 
 const escape=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -107,7 +108,8 @@ function bounds(element,contain=false){
   const r=element?.getBoundingClientRect?.();if(!r?.width||!r?.height)return null;
   let {left,top,width,height}=r;
   if(contain&&element.naturalWidth&&element.naturalHeight){const scale=Math.min(width/element.naturalWidth,height/element.naturalHeight),w=element.naturalWidth*scale,h=element.naturalHeight*scale;left+=(width-w)/2;top+=(height-h)/2;width=w;height=h;}
-  return {left,top,width,height};
+  // Boxes come back multiplied by the page zoom on large screens; the flying copy is placed in the page's own pixels.
+  const z=pageZoom();return {left:left/z,top:top/z,width:width/z,height:height/z};
 }
 export function captureAssetOrigin(element){
   if(element?.assetMotionSnapshot)return element;
@@ -158,7 +160,7 @@ export function createAssetDetailMotion({getRoot}){
   function sync(){
     const r=root(),detail=section();if(!r)return;
     r.classList?.toggle('asset-detail-active',!!detail);
-    if(detail){const top=Math.max(0,detail.getBoundingClientRect?.().top||0);detail.style?.setProperty('--asset-detail-top',top+'px');}
+    if(detail){const top=Math.max(0,(detail.getBoundingClientRect?.().top||0)/pageZoom());detail.style?.setProperty('--asset-detail-top',top+'px');}
     regions.sync();
     const flight=transition;if(!flight)return;
     if(flight.root!==r||reduceMotion()||(!flight.reverse&&detail?.dataset.assetId!==flight.detailId)||(flight.reverse&&detail)){stop();return;}

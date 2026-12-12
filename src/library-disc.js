@@ -10,6 +10,7 @@ import { bindHoldDelete, createHeldDeletes } from './hold-delete.js';
 import { createAssetMove } from './asset-move.js';
 import { createReelFolders } from './library-reel-folders.js';
 import { createReelPick, pickAll, pickQuery, pickLabel } from './library-reel-pick.js';
+import { pageZoom } from './ui-geometry.js';
 
 const L = (ko, en) => getLocale() === 'ko' ? ko : en;
 const KINDS = ['music', 'voice', 'radio', 'other'];
@@ -366,7 +367,7 @@ export function createLibraryDisc({ escapeHtml: esc, toast = () => {}, door = {}
   const barAt = p => { let hit = null; if (p.y > 110 * K && p.y < H * .63) for (const s of list) if (s.sa > .08 && Math.abs(p.x - s.sx) < sp / 2 && Math.abs(p.y - s.cy) < s.A + 46 * K) hit = s; return hit; };
   function bind() {
     off = new AbortController(); bindHoldDelete(root, { signal: off.signal, selector: '[data-ld="delete"]', target: () => root, onProgress: p => { holdP = p; }, onDone: () => { const s = more?.s || current(); if (s) heldDelete(s); } });
-    const signal = off.signal, at = event => { const box = cv.getBoundingClientRect(); return { x: event.clientX - box.left, y: event.clientY - box.top }; };
+    const signal = off.signal, at = event => { const box = cv.getBoundingClientRect(), z = pageZoom(); return { x: (event.clientX - box.left) / z, y: (event.clientY - box.top) / z }; };
     cv.addEventListener('pointermove', event => { mouse = { ...at(event), in: true }; }, { signal });
     cv.addEventListener('pointerleave', () => { mouse.in = false; }, { signal });
     addEventListener('pointerdown', () => { unlocked = true; }, { capture: true, signal });

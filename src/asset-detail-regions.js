@@ -99,17 +99,18 @@ export function createAssetDetailRegions({getRoot,storage}={}){
       if(!panes.related.open&&regions.filter(name=>!state.collapsed[name]).length===1){panes.related.open=true;return;}
       state.collapsed.related=!panes.related.open;apply();store(state);
     });
-    const measured=name=>panes[name].getBoundingClientRect().width;
+    // Widths in the page's own pixels (a bounding box is multiplied by the page zoom on large screens).
+    const measured=name=>panes[name].offsetWidth;
     const cssSize=(variable,fallback)=>{
       const value=parseFloat(grid.ownerDocument.defaultView?.getComputedStyle(grid).getPropertyValue(variable));
       return value>0?value:fallback;
     };
-    const dividerSpace=()=>[...grid.querySelectorAll('[data-asset-detail-divider]')].reduce((sum,pane)=>sum+(pane.getBoundingClientRect().width||cssSize('--panel-divider-width',12)),0);
+    const dividerSpace=()=>[...grid.querySelectorAll('[data-asset-detail-divider]')].reduce((sum,pane)=>sum+(pane.offsetWidth||cssSize('--panel-divider-width',12)),0);
     const max=name=>{
       const other=name==='visual'?'related':'visual';
       if(state.collapsed.details)return 0;
       const otherWidth=measured(other)||(state.collapsed[other]?cssSize('--panel-collapsed-width',20):200);
-      return grid.getBoundingClientRect().width-dividerSpace()-280-otherWidth;
+      return grid.offsetWidth-dividerSpace()-280-otherWidth;
     };
     binder=bindComposerSplitters(grid,{key,storage:state.storage,onResize:(options,width)=>{
       const name=Object.keys(variables).find(name=>variables[name]===options.variable);

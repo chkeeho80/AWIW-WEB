@@ -6,6 +6,7 @@ import { classifyComfyJobWorkspace } from './comfy-job-scope.js';
 import { createFolderPicker } from './folder-picker.js';
 import { nodeInstallPreview } from './comfy-install-path.js';
 import { createComfyRegionPanel } from './comfy-region-panel.js';
+import { pageZoom } from './ui-geometry.js';
 const tr = (key, values) => t('comfyManager.' + key, values);
 const active = job => ['running', 'queued'].includes(job.status);
 function saveSourcePatch(patch,filename){
@@ -425,9 +426,10 @@ export function createComfyManager({ api, esc = value => String(value ?? '').rep
   function nodesLens() {
     const view = host?.querySelector?.('.nx[data-many="true"]'), strip = view?.querySelector?.('.nx-strip'), list = view?.querySelector?.('.nx-rows');
     if (!strip || !list?.getBoundingClientRect) return;
-    const box = list.getBoundingClientRect(), top = strip.getBoundingClientRect().top, focus = lensY === null ? box.top + box.height * .4 : lensY, A = .95, S = 84;
+    // The boxes and the pointer are in screen pixels, the 40px row pitch is a page length: distances are divided by the page zoom.
+    const box = list.getBoundingClientRect(), top = strip.getBoundingClientRect().top, focus = lensY === null ? box.top + box.height * .4 : lensY, A = .95, S = 84, zoom = pageZoom();
     let index = 0;
-    for (const row of strip.querySelectorAll('.nx-row')) { const d = top + index++ * 40 + 20 - focus, g = Math.exp(-(d * d) / (2 * S * S)); row.style.transform = 'translateY(' + (A * S * 1.2533 * Math.tanh(1.2 * d / (S * 1.4142))).toFixed(1) + 'px) scale(' + (1 + A * g).toFixed(3) + ')'; row.style.opacity = (.38 + .62 * Math.exp(-(d * d) / (2 * 260 * 260))).toFixed(2); row.style.zIndex = String(Math.round(g * 10)); }
+    for (const row of strip.querySelectorAll('.nx-row')) { const d = (top - focus) / zoom + index++ * 40 + 20, g = Math.exp(-(d * d) / (2 * S * S)); row.style.transform = 'translateY(' + (A * S * 1.2533 * Math.tanh(1.2 * d / (S * 1.4142))).toFixed(1) + 'px) scale(' + (1 + A * g).toFixed(3) + ')'; row.style.opacity = (.38 + .62 * Math.exp(-(d * d) / (2 * 260 * 260))).toFixed(2); row.style.zIndex = String(Math.round(g * 10)); }
   }
   function paint() {
     if (!host?.isConnected) return;

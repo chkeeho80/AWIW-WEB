@@ -5,6 +5,7 @@
 import { t, getLocale } from './i18n.js';
 import { MATERIAL_CATEGORIES, MATERIAL_CATALOG, refineStyleText, materialIllustration } from './prompts-materials.js';
 import './locales/composer-image-materials.js';
+import { pageZoom } from './ui-geometry.js';
 
 const tr = (key, values) => t('imageMaterials.' + key, values);
 const TEXT_LIMIT = 6000;
@@ -128,11 +129,11 @@ export function createImageMaterials({ fetcher, esc, getHost, getMaterials, setM
       const width = space.querySelector('.ci-v2-main')?.clientWidth; if (width) space.style.setProperty('--cim-span', width + 'px');
       const column = space.querySelector('[data-ci-column=result]'), stage = space.querySelector('.ci-stage'), shelf = root()?.querySelector('[data-cim-shelf]'), main = space.querySelector('.ci-v2-main');
       if (!open || !wide() || !column || !stage || !shelf || !main) { space.style.removeProperty('--cim-fit'); space.style.removeProperty('--cim-room'); return; }
-      const box = column.getBoundingClientRect(), top = box.top, rect = stage.getBoundingClientRect(), current = stage.offsetHeight ? rect.height / stage.offsetHeight || 1 : 1, bottom = top + (rect.bottom - top) / current, limit = shelf.getBoundingClientRect().top - 22;
+      const box = column.getBoundingClientRect(), top = box.top, rect = stage.getBoundingClientRect(), current = stage.offsetHeight ? rect.height / stage.offsetHeight || 1 : 1, bottom = top + (rect.bottom - top) / current, limit = shelf.getBoundingClientRect().top - 22, zoom = pageZoom();
       // Only the stage steps back; it shrinks toward the top of its column so the list of other works beside it stays put.
       space.style.setProperty('--cim-top', Math.round((rect.top - top) / current) + 'px');
-      space.style.setProperty('--cim-fit', Math.max(.28, Math.min(1, (limit - top) / Math.max(1, bottom - top))).toFixed(3));
-      space.style.setProperty('--cim-room', Math.max(120, Math.round(limit - main.getBoundingClientRect().top - 24)) + 'px');
+      space.style.setProperty('--cim-fit', Math.max(.28, Math.min(1, (limit - top) / zoom / Math.max(1, bottom - top))).toFixed(3));
+      space.style.setProperty('--cim-room', Math.max(120, Math.round((limit - main.getBoundingClientRect().top) / zoom - 24)) + 'px');
     };
     apply(); fitTimer = setTimeout(apply, 60);
   }
@@ -156,7 +157,9 @@ export function createImageMaterials({ fetcher, esc, getHost, getMaterials, setM
   function fly(from, category) {
     const target = root()?.querySelector(`[data-cim-category="${category}"] b`), source = from?.querySelector('.cim-pic');
     if (!target || !source || typeof source.animate !== 'function' || matchMedia('(prefers-reduced-motion:reduce)').matches && document.documentElement.dataset.motion !== 'full') return;
-    const a = source.getBoundingClientRect(), b = target.getBoundingClientRect(), ghost = source.cloneNode(true);
+    const z = pageZoom(), a0 = source.getBoundingClientRect(), b0 = target.getBoundingClientRect(), ghost = source.cloneNode(true);
+    // The ghost is placed in the page's own pixels; boxes come back multiplied by the page zoom on large screens.
+    const a = { left: a0.left / z, top: a0.top / z, width: a0.width / z, height: a0.height / z }, b = { left: b0.left / z, top: b0.top / z, width: b0.width / z, height: b0.height / z };
     ghost.classList.add('cim-fly'); Object.assign(ghost.style, { left: a.left + 'px', top: a.top + 'px', width: a.width + 'px', height: a.height + 'px' }); document.body.append(ghost);
     ghost.animate([{ transform: 'none', opacity: 1 }, { transform: `translate(${b.left + b.width / 2 - a.left - a.width / 2}px,${b.top + b.height / 2 - a.top - a.height / 2}px) scale(.12)`, opacity: .2 }], { duration: 460, easing: 'cubic-bezier(.2,.8,.2,1)' }).finished.finally(() => ghost.remove());
   }

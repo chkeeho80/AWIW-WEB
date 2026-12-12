@@ -5,6 +5,7 @@ import { createAssetMove } from './asset-move.js';
 import { createAssetRecordRemoval } from './asset-record-remove.js';
 import { createFolderPicker } from './folder-picker.js';
 import { createModelDownloadDialog } from './model-download.js';
+import { pageZoom } from './ui-geometry.js';
 
 // Library › Models as a dial: one base model stands in the middle and the LoRAs of its family turn on an
 // arc above it. Turning the arc (wheel, drag, arrow keys) is the only way of looking around; a LoRA at the
@@ -49,7 +50,8 @@ export function createLibraryDial({ escapeHtml: esc, toast = () => {}, door = {}
   const ring = { list: [], kind: 'lora', rot: 0, target: 0, span: 50, born: 0, from: 0, nodes: new Map(), total: 0 };
   const $ = s => root.querySelector(s), $$ = s => [...root.querySelectorAll(s)];
   const famName = key => key === 'OTHER' ? L('그 밖', 'Other') : FAMILY_DESCRIPTIONS[key] || key;
-  const local = r => { const s = stage.getBoundingClientRect(); return { x: (r.left - s.left) / scale, y: (r.top - s.top) / scale, w: r.width / scale, h: r.height / scale }; };
+  // A box on screen is multiplied by the page zoom as well as the dial's own scale.
+  const local = r => { const s = stage.getBoundingClientRect(), k = scale * pageZoom(); return { x: (r.left - s.left) / k, y: (r.top - s.top) / k, w: r.width / k, h: r.height / k }; };
 
   function fit() {
     if (!root) return; const w = root.clientWidth, h = root.clientHeight; if (!w || !h) return;

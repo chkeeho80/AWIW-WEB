@@ -3,6 +3,7 @@ import {createModelDownloadFlow,renderModelFileGroups} from './model-download.js
 import {renderCivitaiCreatorActions,createCreatorFeedPicker} from './civitai-creator-actions.js';
 import {describeCivitaiFile} from './civitai-file-presentation.js';
 import {contentRatingSummary} from './civitai-content-ratings.js';
+import {pageZoom} from './ui-geometry.js';
 
 export function createCivitai({icon=()=>'',escapeHtml,toast=()=>{},navigate=()=>{},openPrompt=()=>{},openModel=()=>{},openContentRatings=()=>{},chooseFolder}={}) {
   const esc=escapeHtml||((s='')=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])));
@@ -146,7 +147,7 @@ ${text?`<h3>${tr('About this version','이 버전 설명')}</h3><p class="sv-abo
   }
   function tileBox(){
     const host=root.querySelector('.sv'),node=root.querySelector('.sv-tile.is-sel .sv-ph');if(!node)return null;
-    const a=node.getBoundingClientRect(),b=host.getBoundingClientRect();return {x:a.left-b.left,y:a.top-b.top,w:a.width,h:a.height};
+    const a=node.getBoundingClientRect(),b=host.getBoundingClientRect(),z=pageZoom();return {x:(a.left-b.left)/z,y:(a.top-b.top)/z,w:a.width/z,h:a.height/z};
   }
   const setBox=(node,box)=>{node.style.width=box.w+'px';node.style.height=box.h+'px';node.style.transform=`translate(${box.x}px,${box.y}px)`;};
   function placeBig(){const big=root?.querySelector('.sv-big');if(big&&!big.hidden&&state.detail&&state.version)setBox(big,bigBox());}

@@ -173,7 +173,7 @@ export function createSoundPanel(ctx) {
     const body = el.querySelector('[data-snd-body]'); if (body && s.scroll) body.scrollLeft = s.scroll; }
   // ▶ on a music video: the song from the picked cut (or the start), the made cut's video at its moment in the window.
   function playSong() { const clockOf = songClock(); if (!clockOf || !ctx.media(clockOf.song)) return; stop(); const { rows } = clockOf, from = rows.find(row => row.id === s.sel)?.at || 0;
-    const view = holder.ownerDocument.createElement('div'); view.className = 'dcs-preview'; view.style.bottom = (holder.getBoundingClientRect().height + 10) + 'px'; holder.parentElement.appendChild(view);
+    const view = holder.ownerDocument.createElement('div'); view.className = 'dcs-preview'; view.style.bottom = (holder.offsetHeight + 10) + 'px'; holder.parentElement.appendChild(view);
     const video = holder.ownerDocument.createElement('video'); video.muted = true; video.playsInline = true; view.appendChild(video); const label = holder.ownerDocument.createElement('span'); view.appendChild(label);
     const audio = new Audio(ctx.media(clockOf.song).url), state = { video, view, audio, timer: 0, shown: null }; s.play = state; audio.currentTime = from; void audio.play().catch(() => { stop(); render(); });
     const tick = () => { if (s.play !== state) return; s.now = audio.currentTime; const row = rows.find(item => s.now >= item.at && s.now < item.at + item.seconds);
@@ -187,7 +187,7 @@ export function createSoundPanel(ctx) {
   // ▶: the made cuts one after another, as the film uses them (from its skipped start for its kept length); a cut not made yet
   // shows its picture, or nothing, for its planned length. Shown in a small window above the panel.
   function play() { const card = join(), rows = spans(card, cuts(card)); if (!rows.length) return; stop();
-    const view = holder.ownerDocument.createElement('div'); view.className = 'dcs-preview'; view.style.bottom = (holder.getBoundingClientRect().height + 10) + 'px'; holder.parentElement.appendChild(view);
+    const view = holder.ownerDocument.createElement('div'); view.className = 'dcs-preview'; view.style.bottom = (holder.offsetHeight + 10) + 'px'; holder.parentElement.appendChild(view);
     const video = holder.ownerDocument.createElement('video'); video.playsInline = true; view.appendChild(video); const label = holder.ownerDocument.createElement('span'); view.appendChild(label);
     const state = { video, view, index: 0, timer: 0 }; s.play = state; let started = 0;
     const tick = () => { if (s.play !== state) return; const row = rows[state.index]; if (!row) { stop(); render(); return; }

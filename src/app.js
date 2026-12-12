@@ -32,6 +32,7 @@ import { mountComposerTooltips } from './composer-controls.js';
 import { mountMcpOperationApprovals } from './mcp-operation-approvals.js';
 import { mountCivitaiVisitLinks } from './civitai-visit-links.js';
 import { renderIcon as icon, renderNavigationIcon } from './icons.js';
+import { pageZoom } from './ui-geometry.js';
 
 initializeMotionPreference();
 bindCreateWashCarry();
@@ -48,10 +49,12 @@ const escapeHtml = (value = '') => String(value).replace(/[&<>"']/g, c => ({'&':
 const notifications = createNotifications({host:$('#toast'),getBottomOffset:()=>{
   // A Create page's composer floats above the window's bottom edge: stand clear of the whole composer.
   const dock = document.querySelector('[data-sf-composer]');
-  if (dock?.offsetHeight) return Math.max(16, window.innerHeight - dock.getBoundingClientRect().top + 12);
+  // Boxes and the window height are in screen pixels; the offset is a page length, so both are divided by the page zoom.
+  const zoom = pageZoom(), high = window.innerHeight / zoom;
+  if (dock?.offsetHeight) return Math.max(16, high - dock.getBoundingClientRect().top / zoom + 12);
   const footer = document.querySelector('.composer-execution, .settings-form-actions, .activity-tools');
   const bounds = footer?.getBoundingClientRect();
-  return bounds?.height && bounds.bottom >= window.innerHeight - 1 ? window.innerHeight - bounds.top + 12 : 16;
+  return bounds?.height && bounds.bottom >= window.innerHeight - 1 ? high - bounds.top / zoom + 12 : 16;
 }});
 const toast = notifications.show;
 const state = {category:'assets',leaf:'models',navOpen:false,lastLeaves:{}};

@@ -9,7 +9,7 @@ import { createSingleVideoControls } from './composer-video-single.js';
 import { isReadOnlyVideoProject, videoArchiveItems, renderVideoArchive } from './composer-video-archive.js';
 import { renderVideoComposerShell } from './composer-video-shell.js';
 import { placeVideoPromptDock } from './composer-video-layout.js';
-import { logicalRect } from './ui-geometry.js';
+import { logicalRect, logicalViewport } from './ui-geometry.js';
 export { restoreVideoDraft, videoFrameCount } from './composer-video-settings.js';
 import { builtinPreparationHint, readBuiltinPreparation } from './comfy-preparation.js';
 import { composerExecutionBinding, composerEnvironmentBinding, newComposerEnvironment, retainComposerEnvironment, composerExecutionRequest } from './composer-execution-environment.js';
@@ -1998,7 +1998,7 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
       if(field.dataset.cvField==='frames')field.value=state.draft.frames;
     }, { signal });
     // The work bar clips its tabs, so the open work menu is placed against the window; any click closes it.
-    host.addEventListener('toggle',event=>{const menu=event.target;if(!menu.matches?.('details.composer-work-more')||!menu.open)return;const box=menu.querySelector('summary').getBoundingClientRect(),list=menu.querySelector('.composer-work-more-menu'),width=host.ownerDocument.documentElement.clientWidth;list.style.top=Math.round(box.bottom+6)+'px';list.style.right=Math.round(width-box.right)+'px';},{signal,capture:true});
+    host.addEventListener('toggle',event=>{const menu=event.target;if(!menu.matches?.('details.composer-work-more')||!menu.open)return;const box=logicalRect(menu.querySelector('summary')),list=menu.querySelector('.composer-work-more-menu'),width=logicalViewport(host.ownerDocument.defaultView).width;list.style.top=Math.round(box.bottom+6)+'px';list.style.right=Math.round(width-box.right)+'px';},{signal,capture:true});
     host.addEventListener('click',event=>{for(const menu of host.querySelectorAll('details.composer-work-more[open]'))if(!menu.contains(event.target)||event.target.closest('[data-cv-action]'))menu.open=false;},{signal,capture:true});
     host.addEventListener('click', event => { const control = event.target.closest('[data-cv-action]'); if (control) void action(control.dataset.cvAction, control.dataset.value).catch(showError); }, { signal });
     bindStageTilt(host,{area:'.cv-film-empty',target:'[data-cv-film-frame]',prefix:'--cv',signal});

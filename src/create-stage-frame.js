@@ -3,6 +3,7 @@
 // the request; every setting lives in one deck that rises out of the composer
 // (create-settings-deck.css).
 // Tabs keep their own forms and listeners: the frame only arranges them.
+import { pageZoom } from './ui-geometry.js';
 
 const OPEN_KEY = 'awiw.create.stageFrame.drawer.v1';
 
@@ -70,7 +71,7 @@ export function createStageFrame({ kind, storage = globalThis.localStorage, sect
     if (!drawer || !target) return;
     if (target.tagName === 'DETAILS') target.open = true;
     const scroller = drawer.querySelector('[data-sf-drawer-scroll]') || drawer;
-    const top = target.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop - 8;
+    const top = (target.getBoundingClientRect().top - scroller.getBoundingClientRect().top) / pageZoom() + scroller.scrollTop - 8;
     scroller.scrollTo({ top, behavior: 'smooth' });
     target.classList.remove('sf-flash'); void target.offsetWidth; target.classList.add('sf-flash');
     setTimeout(() => target.classList.remove('sf-flash'), 1100);

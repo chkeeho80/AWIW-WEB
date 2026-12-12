@@ -23,6 +23,7 @@ import { createFolderPicker } from './folder-picker.js';
 import { sourceProgress } from './asset-progress.js';
 import { createMetadataWorkflowDraft } from './comfy-metadata-workflow.js';
 import { imageGenerationSettings } from './image-generation-settings.js';
+import { pageZoom } from './ui-geometry.js';
 export function createLibraryTable({ escapeHtml, toast, openImage, openVideo, openPromptReference, openCreate, door, openModel, openMotion, openStudio, openWorkflow, openMetadataWorkflow, openImageSettings }) {
   let root = null, canvas = null, ctx = null, events = null, raf = 0, alive = 0, statusTimer = 0, findTimer = 0, settleTimer = 0, resizeObserver = null;
   let data = null, units = [], islands = [], world = { w: 1, h: 1 }, by = 'time', query = '', searching = false;
@@ -910,8 +911,9 @@ export function createLibraryTable({ escapeHtml, toast, openImage, openVideo, op
     </section>`;
   }
   function resize() {
-    if (!root) return; const rect = root.getBoundingClientRect(); if (!rect.width || !rect.height) return;
-    const first = vw === 1; vw = rect.width; vh = rect.height; dpr = Math.min(2, window.devicePixelRatio || 1);
+    // The table works in the page's own pixels (large screens zoom the whole page); the canvas is drawn at the screen's real density.
+    if (!root) return; const rect = { width: root.clientWidth, height: root.clientHeight }; if (!rect.width || !rect.height) return;
+    const first = vw === 1; vw = rect.width; vh = rect.height; dpr = Math.min(2, window.devicePixelRatio || 1) * pageZoom();
     canvas.width = Math.round(vw * dpr); canvas.height = Math.round(vh * dpr);
     if (!data) return;
     if (focus) openFocus(focus.unit, focus.before); else if (first) Object.assign(cam, fitCamera()); schedule();
@@ -962,7 +964,7 @@ export function createLibraryTable({ escapeHtml, toast, openImage, openVideo, op
       if (event.shiftKey) { cam.x -= event.deltaY || event.deltaX; keepInView(); schedule(); settle(); return; }
       if (focus) { if (event.deltaY > 0) closeFocus(false); else return; }
       if (event.deltaY > 0 && cam.k <= fitCamera().k * 1.02) { showLanding(); return; }
-      const rect = canvas.getBoundingClientRect(), px = event.clientX - rect.left, py = event.clientY - rect.top;
+      const rect = canvas.getBoundingClientRect(), z = pageZoom(), px = (event.clientX - rect.left) / z, py = (event.clientY - rect.top) / z;
       const k = clamp(cam.k * Math.exp(-event.deltaY * (event.ctrlKey ? .012 : .0017)), .008, vh * 1.1 / H), ratio = k / cam.k;
       cam.x = px - (px - cam.x) * ratio; cam.y = py - (py - cam.y) * ratio; cam.k = k; keepInView(); schedule(); settle();
     }, { passive: false, signal });
@@ -998,11 +1000,11 @@ export function createLibraryTable({ escapeHtml, toast, openImage, openVideo, op
     root.addEventListener('error', event => { if (event.target.matches?.('.lt-disc img')) event.target.remove(); }, { capture: true, signal });
     canvas.addEventListener('pointerdown', event => { closeShed(); if (event.button || !data) return; drag = { x: event.clientX, y: event.clientY, cx: cam.x, cy: cam.y, moved: false, area: event.shiftKey && !focus && !landing }; try { canvas.setPointerCapture(event.pointerId); } catch { /* a synthetic pointer */ } }, { signal });
     canvas.addEventListener('pointermove', event => {
-      const rect = canvas.getBoundingClientRect();
-      if (!drag) { const next = focus || flying ? null : unitAt(event.clientX - rect.left, event.clientY - rect.top); if (next !== hover) { hover = next; canvas.style.cursor = next ? 'pointer' : ''; schedule(); } return; }
-      const dx = event.clientX - drag.x, dy = event.clientY - drag.y; if (!drag.moved && Math.hypot(dx, dy) < 5) return;
+      const rect = canvas.getBoundingClientRect(), z = pageZoom();
+      if (!drag) { const next = focus || flying ? null : unitAt((event.clientX - rect.left) / z, (event.clientY - rect.top) / z); if (next !== hover) { hover = next; canvas.style.cursor = next ? 'pointer' : ''; schedule(); } return; }
+      const dx = (event.clientX - drag.x) / z, dy = (event.clientY - drag.y) / z; if (!drag.moved && Math.hypot(dx, dy) < 5) return;
       if (focus) return; drag.moved = true;
-      if (drag.area) { marquee = { x0: drag.x - rect.left, y0: drag.y - rect.top, x1: event.clientX - rect.left, y1: event.clientY - rect.top }; schedule(); return; }
+      if (drag.area) { marquee = { x0: (drag.x - rect.left) / z, y0: (drag.y - rect.top) / z, x1: (event.clientX - rect.left) / z, y1: (event.clientY - rect.top) / z }; schedule(); return; }
       flight++; flying = false; root.classList.add('is-dragging'); cam.x = drag.cx + dx; cam.y = drag.cy + dy; keepInView(); schedule();
     }, { signal });
     const release = event => {
@@ -1013,7 +1015,7 @@ export function createLibraryTable({ escapeHtml, toast, openImage, openVideo, op
         marquee = null; choose(add, true); return;
       }
       marquee = null; if (was.moved) { settle(); return; }
-      const rect = canvas.getBoundingClientRect(), unit = unitAt(event.clientX - rect.left, event.clientY - rect.top);
+      const rect = canvas.getBoundingClientRect(), z = pageZoom(), unit = unitAt((event.clientX - rect.left) / z, (event.clientY - rect.top) / z);
       if (!unit) { if (focus) closeFocus(true); return; }
       if (!focus && (picking || event.ctrlKey || event.metaKey || event.shiftKey)) { if (!(searching && !unit.hit)) toggleUnit(unit); return; }
       if (focus?.unit === unit || (searching && !unit.hit)) return;

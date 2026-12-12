@@ -3,6 +3,7 @@ import './locales/comfy-workflow-templates.js';
 import { createNodeBridge } from './comfy-node-bridge.js';
 import { matchCatalogName } from './comfy-metadata-workflow.js';
 import { recommendWorkflowResolution, workflowUpscaleDimensions } from './comfy-workflow-resolution.js';
+import {pageZoom} from './ui-geometry.js';
 
 const tr=(key,values)=>t(`comfyTemplates.${key}`,values);
 const resolutions=[['512x512','square'],['1024x1024','square'],['832x1216','portrait'],['1216x832','landscape'],['768x1344','tall'],['1344x768','wide'],['1536x1536','squareLarge']];
@@ -108,7 +109,7 @@ export function createComfyWorkflowTemplates({esc,toast=()=>{},onNodes=()=>{},on
     for(const node of dialog.querySelectorAll('.cwt-node'))if(node.dataset.templateStep!==step)node.style.width='';
     const node=step&&dialog.querySelector(`[data-template-step="${step}"]`),tray=step&&dialog.querySelector(`.cwt-step[data-step="${step}"]`);if(!node||!tray)return;
     if(tray.offsetWidth)node.style.width=`${tray.offsetWidth}px`;
-    const own=dialog,until=Date.now()+700,tick=()=>{if(dialog!==own||!node.isConnected||!tray.isConnected)return;const frame=own.getBoundingClientRect(),box=node.getBoundingClientRect();tray.style.left=`${box.left-frame.left}px`;tray.style.bottom=`${frame.bottom-box.top}px`;if(Date.now()<until&&typeof requestAnimationFrame==='function')requestAnimationFrame(tick);};tick();
+    const own=dialog,until=Date.now()+700,tick=()=>{if(dialog!==own||!node.isConnected||!tray.isConnected)return;const frame=own.getBoundingClientRect(),box=node.getBoundingClientRect(),z=pageZoom();tray.style.left=`${(box.left-frame.left)/z}px`;tray.style.bottom=`${(frame.bottom-box.top)/z}px`;if(Date.now()<until&&typeof requestAnimationFrame==='function')requestAnimationFrame(tick);};tick();
   }
   function syncChain(){
     if(!dialog?.querySelector)return;

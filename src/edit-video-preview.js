@@ -1,3 +1,4 @@
+import {logicalRect,pageZoom} from './ui-geometry.js';
 import {videoEditMediaUrl,videoEditPreviewGeometry,moveVideoEditCrop,videoEditCaptionCues} from './edit-video-state.js';
 
 const clamp=(value,min,max)=>Math.max(min,Math.min(max,value));
@@ -122,7 +123,8 @@ export function createVideoEditPreview({stage,media,getState,onEdit,onSelect=()=
     let element=kind==='title'?title:kind==='watermark'?mark:kind==='caption'?caption:null;
     if(kind==='caption'&&Number.isInteger(state.selectedCue)&&state.selectedCue>=0)element=[caption,...captionExtras.values()].find(node=>Number(node.dataset.evCueIndex)===state.selectedCue);
     selected.hidden=Boolean(cropMode||state.disabled||!element||element.hidden);if(selected.hidden)return;
-    const outer=frame.getBoundingClientRect(),bounds=element.getBoundingClientRect(),scale=geometry.frame.scale;
+    // Measured in the page's own pixels: large screens zoom the whole page (ui-geometry.js).
+    const outer=logicalRect(frame),bounds=logicalRect(element),scale=geometry.frame.scale;
     const width=bounds.width||element.offsetWidth||Math.max(10,(element.textContent||'').length*(state.settings[kind==='caption'?'subtitles':kind]?.fontSize||20)*scale*.6),height=bounds.height||element.offsetHeight||(state.settings[kind==='caption'?'subtitles':kind]?.fontSize||20)*scale*1.2;
     Object.assign(selected.style,{left:px(bounds.width?bounds.left-outer.left:parseFloat(element.style.left)||0),top:px(bounds.height?bounds.top-outer.top:parseFloat(element.style.top)||0),width:px(width),height:px(height)});
     selected.dataset.kind=kind;
@@ -152,13 +154,13 @@ export function createVideoEditPreview({stage,media,getState,onEdit,onSelect=()=
     event.preventDefault();const kind=target.dataset.evDrag,base=kind.split(':')[0],group=base==='crop'?'crop':base==='caption'?'subtitles':base;
     selectedKind=base;onSelect(base==='crop'?kind:base,target);
     const element=base==='title'?title:base==='watermark'?mark:base==='caption'?[caption,...captionExtras.values()].find(node=>node.dataset.evCueIndex===target.dataset.evCueIndex)||caption:target;
-    const rect=frame.getBoundingClientRect(),elementRect=element.getBoundingClientRect();
+    const rect=logicalRect(frame),elementRect=logicalRect(element),zoom=pageZoom();
     const decoration=base==='title'?16*geometry.frame.scale:0;
-    drag={kind,group,pin:sourcePin(state),target,pointerId:event.pointerId,x:event.clientX,y:event.clientY,original:copy(state.settings),rect:{width:rect.width||geometry.frame.width,height:rect.height||geometry.frame.height},elementSize:{left:parseFloat(element.style.left)||0,top:parseFloat(element.style.top)||0,width:Math.max(1,(elementRect.width||element.offsetWidth)-decoration),height:Math.max(1,(elementRect.height||element.offsetHeight)-decoration)},latest:{[group]:copy(state.settings[group])}};
+    drag={kind,group,pin:sourcePin(state),target,pointerId:event.pointerId,x:event.clientX/zoom,y:event.clientY/zoom,zoom,original:copy(state.settings),rect:{width:rect.width||geometry.frame.width,height:rect.height||geometry.frame.height},elementSize:{left:parseFloat(element.style.left)||0,top:parseFloat(element.style.top)||0,width:Math.max(1,(elementRect.width||element.offsetWidth)-decoration),height:Math.max(1,(elementRect.height||element.offsetHeight)-decoration)},latest:{[group]:copy(state.settings[group])}};
     onEdit(null,{phase:'begin',key:'drag-'+kind});
     try{target.setPointerCapture(event.pointerId);}catch{}frame.classList.add('is-dragging');
   },{signal});
-  view.addEventListener('pointermove',event=>{if(!drag||event.pointerId!==drag.pointerId)return;const state=getState();if(state.disabled||sourcePin(state)!==drag.pin){finish(true,sourcePin(state)===drag.pin);return;}event.preventDefault();drag.latest=fieldsForDrag(drag.kind,drag.original,event.clientX-drag.x,event.clientY-drag.y,drag.rect,drag.elementSize);onEdit(drag.latest,{phase:'move',key:'drag-'+drag.kind});update();},{signal});
+  view.addEventListener('pointermove',event=>{if(!drag||event.pointerId!==drag.pointerId)return;const state=getState();if(state.disabled||sourcePin(state)!==drag.pin){finish(true,sourcePin(state)===drag.pin);return;}event.preventDefault();drag.latest=fieldsForDrag(drag.kind,drag.original,event.clientX/drag.zoom-drag.x,event.clientY/drag.zoom-drag.y,drag.rect,drag.elementSize);onEdit(drag.latest,{phase:'move',key:'drag-'+drag.kind});update();},{signal});
   view.addEventListener('pointerup',event=>{if(drag&&event.pointerId===drag.pointerId){const state=getState(),current=sourcePin(state)===drag.pin;finish(Boolean(state.disabled||!current),current);}},{signal});
   view.addEventListener('pointercancel',event=>{if(drag&&event.pointerId===drag.pointerId)finish(true);},{signal});
   frame.addEventListener('lostpointercapture',event=>{if(drag&&event.pointerId===drag.pointerId)finish(true);},{signal});

@@ -226,7 +226,8 @@ export function createStudioArticleEditor(host, { content = '', images = [], onC
     function moveDrag(event) {
       if (!drag || event.pointerId !== drag.pointerId) return;
       event.preventDefault();
-      const dx = event.clientX - drag.x, dy = (event.clientY - drag.y) * drag.ratio;
+      // The pointer moves in screen pixels; the width is a page length (large screens zoom the whole page).
+      const dx = (event.clientX - drag.x) / drag.zoom, dy = (event.clientY - drag.y) / drag.zoom * drag.ratio;
       if (!drag.moved && Math.abs(dx) < 2 && Math.abs(dy) < 2) return;
       drag.moved = true;
       drag.width = Math.max(STUDIO_IMAGE_MIN_WIDTH, Math.min(STUDIO_IMAGE_MAX_WIDTH, Math.round(drag.startWidth + (Math.abs(dx) >= Math.abs(dy) ? dx : dy))));
@@ -239,8 +240,8 @@ export function createStudioArticleEditor(host, { content = '', images = [], onC
     function startDrag(event) {
       if (locked || disposed || destroyed || editorView.composing || event.button !== 0 || !attachedImages.has(galleryId(node.attrs.src))) return;
       event.preventDefault(); event.stopPropagation(); selectImage(false); showError(false);
-      const rectangle = image.getBoundingClientRect(), startWidth = rectangle.width || studioImageWidth(node.attrs.width) || image.naturalWidth || 480;
-      drag = { pointerId: event.pointerId, x: event.clientX, y: event.clientY, startWidth, width: Math.round(startWidth), moved: false, ratio: image.naturalHeight ? image.naturalWidth / image.naturalHeight : rectangle.height ? rectangle.width / rectangle.height : 1 };
+      const rectangle = image.getBoundingClientRect(), zoom = image.offsetWidth && rectangle.width ? rectangle.width / image.offsetWidth : 1, startWidth = image.offsetWidth || studioImageWidth(node.attrs.width) || image.naturalWidth || 480;
+      drag = { pointerId: event.pointerId, x: event.clientX, y: event.clientY, zoom, startWidth, width: Math.round(startWidth), moved: false, ratio: image.naturalHeight ? image.naturalWidth / image.naturalHeight : rectangle.height ? rectangle.width / rectangle.height : 1 };
       dom.classList.add('studio-image-resizing');
       try { handle.setPointerCapture?.(event.pointerId); } catch {}
       document.addEventListener('pointermove', moveDrag); document.addEventListener('pointerup', finishDrag); document.addEventListener('pointercancel', cancelDrag); document.addEventListener('keydown', cancelOnEscape);

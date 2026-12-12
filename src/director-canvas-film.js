@@ -1,3 +1,4 @@
+import { pageZoom } from './ui-geometry.js';
 // The film in the middle: a canvas shown as the film it is making instead of as its cards. The cuts play one after another
 // (joined or not) on one line of time; what the AI is not sure of is marked on that line. The person watches, and where
 // something is wrong presses that spot of the picture and says it: the cut under that moment is found for them, and only
@@ -89,7 +90,7 @@ export function createFilmView(ctx) {
   function hover(event) { const tip = $('.dcf-tip'), line = event?.target?.closest?.('.dcf-line'); if (!tip) return; const list = rows(); if (!line || !list.length || f.open) { tip.hidden = true; return; }
     const box = line.getBoundingClientRect(), index = rowAt(list, (event.clientX - box.left) / box.width * total(list)), row = list[index], key = row.node.id + '|' + row.made + '|' + ctx.working(row.node);
     if (tip.dataset.key !== key) { const info = boardOf(row); tip.dataset.key = key; tip.innerHTML = `${info.picture ? `<img src="${esc(info.picture.thumb || info.picture.url)}" alt="">` : ''}<div><b>${esc(info.title)}</b>${info.state ? `<em>${esc(info.state)}</em>` : ''}${info.text ? `<p>${esc(info.text)}</p>` : ''}</div>`; }
-    const all = total(list) || 1, mid = (row.at + row.seconds / 2) / all * box.width, host = root.getBoundingClientRect(); tip.hidden = false; tip.style.left = Math.max(230, Math.min(host.width - 230, box.left - host.left + mid)) + 'px'; tip.style.top = box.top - host.top - 6 + 'px'; }
+    const all = total(list) || 1, z = pageZoom(), mid = (row.at + row.seconds / 2) / all * box.width / z, host = root.getBoundingClientRect(); tip.hidden = false; tip.style.left = Math.max(230, Math.min(host.width / z - 230, (box.left - host.left) / z + mid)) + 'px'; tip.style.top = (box.top - host.top) / z - 6 + 'px'; }
 
   // The left side is the film told in lines: every cut by its name, the ones made bright (press one to go there), the one being
   // made alive with its sentence and how long it has taken, the ones to come dim. Above it, what is being done right now — a cut,
@@ -272,7 +273,7 @@ export function createFilmView(ctx) {
     f.pins = f.pins.filter(pin => { const now = ctx.byId(pin.node.id); return now && (!pin.sent || ctx.media(now)?.key === (pin.madeKey ||= ctx.media(now)?.key)); }); if (f.open && !f.open.ai && !f.pins.includes(f.open)) closeNote(); else if (!f.open) { const ring = $('.dcf-ring'); if (ring) ring.hidden = true; }
     size(list); paintLeft(); paintLine(); const place = board.nodes.find(node => node.kind === 'image' && live(node) && /^(장소|Place)/i.test(node.title || '') && ctx.media(node)) || lookCards().find(node => ctx.media(node)) || list.flatMap(row => board.wires.filter(wire => wire.to === row.node.id).map(wire => ctx.byId(wire.from))).find(node => node?.kind === 'image' && live(node) && !node.prop && !node.worn && ctx.media(node)); $('.dcf-amb').style.backgroundImage = place ? `url("${ctx.media(place).thumb || ctx.media(place).url}")` : '';
     root.classList.toggle('is-empty', !list.some(row => row.made)); $('.dcf-film').style.backgroundImage = !list.some(row => row.made) && (f.fly?.url || place) ? `url("${f.fly?.url || ctx.media(place).url}")` : '';
-    if (f.fly?.go) { f.fly.go = false; const box = $('.dcf-film'), to = box.getBoundingClientRect(); if (to.width && box.animate) box.animate([{ transformOrigin: '0 0', transform: `translate(${f.fly.x - to.left}px, ${f.fly.y - to.top}px) scale(${f.fly.w / to.width}, ${f.fly.h / to.height})` }, { transformOrigin: '0 0', transform: 'none' }], { duration: 760, easing: 'cubic-bezier(.2,.7,.2,1)' }); }
+    if (f.fly?.go) { f.fly.go = false; const box = $('.dcf-film'), to = box.getBoundingClientRect(); if (to.width && box.animate) box.animate([{ transformOrigin: '0 0', transform: `translate(${(f.fly.x - to.left) / pageZoom()}px, ${(f.fly.y - to.top) / pageZoom()}px) scale(${f.fly.w / to.width}, ${f.fly.h / to.height})` }, { transformOrigin: '0 0', transform: 'none' }], { duration: 760, easing: 'cubic-bezier(.2,.7,.2,1)' }); }
     if (list.some(row => row.made)) { const row = list[f.cur]; if (f.cur < 0 || !row?.made || act.dataset.url !== (f.peek ? f.peek.media.url : row.media.url)) { f.cur = -1; seek(f.g, true); } }
     if (f.open) paintNote(); draw(); }
   return { bind, render, key, on: () => f.on, open: () => { f.on = true; f.key = ''; remember('film'); } };

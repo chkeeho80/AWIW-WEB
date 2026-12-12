@@ -726,12 +726,12 @@ export function createImageComposer({escapeHtml,icon=()=>'',toast=()=>{},navigat
   }
   function columnResizeMax(){
     const columns=host?.querySelector('.ci-columns');if(!columns)return 0;
-    const available=columns.getBoundingClientRect().width||host.clientWidth||host.parentElement?.clientWidth||window.innerWidth;
+    const available=columns.offsetWidth||host.clientWidth||host.parentElement?.clientWidth||window.innerWidth;
     return Math.max(0,available-320-readPanelGeometry(columns).dividerWidth);
   }
   function columnResizeMin(){
     const columns=host?.querySelector('.ci-columns');if(!columns)return 320;
-    const available=columns.getBoundingClientRect().width||host.clientWidth||host.parentElement?.clientWidth||window.innerWidth;
+    const available=columns.offsetWidth||host.clientWidth||host.parentElement?.clientWidth||window.innerWidth;
     return imageComposerResultMinimum(available,readPanelGeometry(columns).dividerWidth,collapsedColumns);
   }
   function paintLayout(){

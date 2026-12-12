@@ -6,6 +6,7 @@ import {setStudioImageAvailability} from './studio-image-fallback.js';
 import {createStudioArticleTools} from './studio-article-tools.js';
 import { createImageEditSourcePicker } from './image-edit-source-picker.js';
 import { isMotionReduced } from './motion.js';
+import {pageZoom} from './ui-geometry.js';
 
 export function createCivitaiStudio({icon=()=>'',escapeHtml,toast=()=>{},navigate=()=>{},openGallery,articleEditorFactory=createStudioArticleEditor}={}){
  const esc=v=>escapeHtml?escapeHtml(String(v??'')):String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -125,7 +126,7 @@ export function createCivitaiStudio({icon=()=>'',escapeHtml,toast=()=>{},navigat
   }catch{redrawNow();}
  }
  // The postcards (or the folded letter) drop into the open envelope.
- function flyIn(){const envelope=root?.querySelector('.sd-rvenv'),items=[...(root?.querySelectorAll('.sd-rvrow>*')||[])];if(!envelope?.getBoundingClientRect)return items.length;const e=envelope.getBoundingClientRect();items.forEach((item,index)=>{const c=item.getBoundingClientRect();if(!c.height)return;const scale=Math.min(1,e.height*.72/c.height,e.width*.8/c.width);item.style.transitionDelay=index*90+'ms';item.style.transform=`translate(${e.left+e.width/2-(c.left+c.width/2)}px,${e.top+e.height*.52-(c.top+c.height/2)}px) scale(${scale}) rotate(${index%2?2:-2}deg)`;});return items.length;}
+ function flyIn(){const envelope=root?.querySelector('.sd-rvenv'),items=[...(root?.querySelectorAll('.sd-rvrow>*')||[])];if(!envelope?.getBoundingClientRect)return items.length;const e=envelope.getBoundingClientRect();items.forEach((item,index)=>{const c=item.getBoundingClientRect();if(!c.height)return;const scale=Math.min(1,e.height*.72/c.height,e.width*.8/c.width);item.style.transitionDelay=index*90+'ms';const z=pageZoom();item.style.transform=`translate(${(e.left+e.width/2-(c.left+c.width/2))/z}px,${(e.top+e.height*.52-(c.top+c.height/2))/z}px) scale(${scale}) rotate(${index%2?2:-2}deg)`;});return items.length;}
  async function refresh(){state.drafts=(await api('/drafts')).items;}
  function draftPatch(d){return{revision:d.revision,title:d.title,detail:d.detail,content:d.content,tags:d.tags,rating:d.rating,category:d.category,coverId:d.coverId,modelVersionId:d.modelVersionId,images:d.images};}
  function sameSavedContent(server,record){try{const pending=clone(record.draft);for(const image of pending.images){const raw=record.metadata?.[pending.id+':'+image.galleryId];if(raw!==undefined)image.meta=JSON.parse(raw);}const comparable=d=>({...draftPatch(d),revision:0,tags:[...new Set(d.tags.map(tag=>tag.trim().toLowerCase()).filter(Boolean))],images:d.images.map(image=>({galleryId:image.galleryId,positive:image.positive,negative:image.negative,hideMeta:image.hideMeta,meta:image.meta,resources:image.resources.map(r=>({versionId:Number(r.versionId),type:r.type||'',weight:r.weight??null,included:r.included!==false,name:r.name||'',versionName:r.versionName||''}))}))});const stable=value=>Array.isArray(value)?value.map(stable):value&&typeof value==='object'?Object.fromEntries(Object.keys(value).sort().map(key=>[key,stable(value[key])])):value;return JSON.stringify(stable(comparable(server)))===JSON.stringify(stable(comparable(pending)));}catch{return false;}}
