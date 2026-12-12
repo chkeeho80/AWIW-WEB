@@ -1,13 +1,12 @@
-import { renderLight } from './reminique-light.js';
+import { createLight } from './reminique-light.js';
 import { topicName, valueName } from './reminique-labels.js';
 
 const storageKey='awiw.reminique.star';
 const areas=['home','assets','composer','character','director','edit','synavique','reminique','comfy','settings','civitai'];
 const glyph={
-  star:'<path fill="currentColor" stroke="none" d="M12 0C13.3 9.2 14.8 10.7 24 12C14.8 13.3 13.3 14.8 12 24C10.7 14.8 9.2 13.3 0 12C9.2 10.7 10.7 9.2 12 0Z"/>',
-  hide:'<path d="M5 12h14"/>',
+  hide:'<path d="m5 9 7 7 7-7"/>',
   more:'<path d="M4 7h4m4 0h8M4 17h9m4 0h3"/><circle cx="10" cy="7" r="2.2"/><circle cx="15" cy="17" r="2.2"/>',
-  send:'<path d="M12 20V4m-7 7 7-7 7 7"/>',
+  send:'<path d="m4 11 16-7-6 16-3-7-7-2Zm7 2 9-9"/>',
   stop:'<rect x="6" y="6" width="12" height="12" rx="1.5" fill="currentColor"/>',
   flow:'<path d="M3 16 9 8l6 6 6-9"/><circle cx="3" cy="16" r="1.5"/><circle cx="9" cy="8" r="1.5"/><circle cx="15" cy="14" r="1.5"/><circle cx="21" cy="5" r="1.5"/>',
 };
@@ -25,9 +24,11 @@ export function mountCompanion({getLocale,isMotionReduced}) {
   const shell=document.createElement('div');
   shell.className='rmc';
   shell.innerHTML=`<button class="rmc-star" type="button" aria-controls="rmc-window" aria-expanded="false" aria-keyshortcuts="Alt+Shift+R">
-    ${icon('star')}<i></i><b></b></button>
+    </button>
+    <div class="rmc-scene"><div class="rmc-shade" aria-hidden="true"></div>
     <section id="rmc-window" role="dialog" aria-labelledby="rmc-name" hidden>
-      <header><span>${icon('star')}</span><strong id="rmc-name"></strong><small class="rmc-ai"></small>
+      <div class="rmc-presence" aria-hidden="true"></div>
+      <header><strong id="rmc-name"></strong><small class="rmc-ai"></small>
       <button type="button" data-options aria-expanded="false" aria-controls="rmc-options">${icon('more')}</button>
       <button type="button" data-fold>${icon('hide')}</button></header>
       <div id="rmc-options" hidden>
@@ -35,20 +36,19 @@ export function mountCompanion({getLocale,isMotionReduced}) {
         <button type="button" data-clear></button><button type="button" data-cancel hidden></button>
       </div>
       <div class="rmc-scroll" tabindex="0">
-        <div class="rmc-hello"><canvas aria-hidden="true"></canvas><h2></h2>
+        <div class="rmc-hello"><h2></h2>
           <button type="button" data-flow>${icon('flow')}<span></span></button></div>
         <div role="log" aria-live="polite" aria-relevant="additions"></div>
       </div>
       <div class="rmc-status" role="status"><span></span><button type="button" data-recheck hidden></button></div>
       <form><textarea rows="1" maxlength="2000" spellcheck="true"></textarea><button type="submit"></button></form>
       <small class="rmc-foot"></small>
-    </section>`;
+    </section></div>`;
   document.body.append(shell);
   const $=key=>shell.querySelector(key);
   const star=$('.rmc-star'),box=$('#rmc-window'),draft=$('textarea'),send=$('[type=submit]');
   const list=$('.rmc-scroll'),log=$('[role=log]'),options=$('#rmc-options');
-  let animateLight;
-  const light=leaving=>(animateLight??=renderLight($('canvas'),isMotionReduced))(leaving);
+  const light=createLight(shell,isMotionReduced),presence=$('.rmc-presence');
   let active=false,prior,drag,flight,request,lookup,reading,provider='',providerName='',notice='',unread=false;
   const history=[];
   function save() {
@@ -58,7 +58,7 @@ export function mountCompanion({getLocale,isMotionReduced}) {
     shell.classList.toggle('rmc-left',pref.left);
     star.style.setProperty('--point',(pref.y*100)+'%');
     star.hidden=pref.hidden || active;
-    box.style.top=`clamp(8px,calc(${pref.y*100}% - var(--height) / 2),calc(100% - var(--height) - 8px))`;
+    box.parentElement.style.top=`clamp(8px,calc(${pref.y*100}% - var(--height) / 2),calc(100% - var(--height) - 8px))`;
   }
   function label(el,text) {
     el.title=text;
@@ -71,7 +71,9 @@ export function mountCompanion({getLocale,isMotionReduced}) {
   }
   function state() {
     const busy=!!request;
-    shell.classList.toggle('rmc-busy',busy);
+    if (shell.classList.contains('rmc-busy')!==busy) {
+      shell.classList.toggle('rmc-busy',busy);light.wake();
+    }
     star.classList.toggle('rmc-new',unread);
     label(star,(unread?L('새 답변','New reply'):busy?L('답변 준비 중','Preparing a reply'):L('레미니크 부르기','Call Reminique'))+
       L(' · 드래그로 이동',' · Drag to move')+' (Alt+Shift+R)');
@@ -82,7 +84,12 @@ export function mountCompanion({getLocale,isMotionReduced}) {
     $('[data-clear]').disabled=busy || (!history.length && !log.children.length && !draft.value);
     $('[data-patterns]').disabled=busy || !!reading;
     draft.readOnly=busy;
-    box.classList.toggle('rmc-chatting',!!log.children.length);
+    const chatting=!!log.children.length;
+    if (box.classList.contains('rmc-chatting')!==chatting) {
+      const from=light.origin();
+      box.classList.toggle('rmc-chatting',chatting);
+      if(active)light.move(presence,from);
+    }
   }
   function confirmClear(ask) {
     $('[data-cancel]').hidden=!ask;
@@ -91,6 +98,7 @@ export function mountCompanion({getLocale,isMotionReduced}) {
   function menu(show) {
     confirmClear(false);
     options.hidden=!show;
+    box.classList.toggle('rmc-customizing',show);
     $('[data-options]').setAttribute('aria-expanded',String(show));
     if (show) $('[data-side]').focus({preventScroll:true});
   }
@@ -210,38 +218,35 @@ export function mountCompanion({getLocale,isMotionReduced}) {
         draft.focus({preventScroll:true});
     }
   }
-  function animate(opening) {
-    flight?.cancel();
-    if(isMotionReduced()) {box.hidden=!opening;return;}
-    const r=box.getBoundingClientRect();
-    const end={opacity:1,transform:'none'};
-    const start={opacity:0,transform:`translate(${pref.left?'-':''}32px,${pref.y*innerHeight-r.y-r.height/2}px) scale(.24)`,filter:'blur(7px)'};
-    flight=box.animate(opening?[start,end]:[end,start],{duration:opening?375:240,easing:'cubic-bezier(.2,.8,.2,1)'});
-    flight.onfinish=()=>{if(!active)box.hidden=true;};
-  }
   function modal() {return document.fullscreenElement || document.querySelector('dialog:modal');}
   function open() {
     if (modal()) return;
     if (active) {menu(false);draft.focus({preventScroll:true});return;}
     if (document.activeElement!==star) prior=document.activeElement;
+    const from=light.origin();
+    flight?.cancel();
     active=true;unread=false;
     box.hidden=false;box.inert=false;
     star.setAttribute('aria-expanded','true');
     position();state();grow();
-    if (!log.children.length) light();
-    animate(true);
+    light.move(presence,from);
     if (!request && !notice) void checkBrain();
     list.scrollTop=list.scrollHeight;
     draft.focus({preventScroll:true});
   }
   function close() {
     if (!active) return;
+    const from=light.origin();
     active=false;
     menu(false);
     box.inert=true;
     star.setAttribute('aria-expanded','false');
-    position();animate(false);
-    if (!log.children.length) light(true);
+    position();light.move(star,from);
+    if (isMotionReduced()) box.hidden=true;
+    else {
+      flight=box.parentElement.animate([{opacity:1},{opacity:0}],{duration:210,easing:'ease-out'});
+      flight.onfinish=()=>{if(!active)box.hidden=true;};
+    }
     const el=prior?.isConnected && prior!==document.body?prior:star;
     if (!modal()) el.focus({preventScroll:true});
   }
@@ -291,12 +296,12 @@ export function mountCompanion({getLocale,isMotionReduced}) {
   $('[data-clear]').onclick=()=>{
     if ($('[data-cancel]').hidden) {confirmClear(true);$('[data-cancel]').focus();return;}
     reading?.abort();history.length=0;log.replaceChildren();
-    draft.value='';grow();menu(false);state();light();
+    draft.value='';grow();menu(false);state();
     if (provider) feedback();
     draft.focus();
   };
   $('form').onsubmit=submit;
-  draft.oninput=()=>{grow();state();};
+  draft.oninput=()=>{grow();state();light.wake();};
   box.addEventListener('keydown',event=>{
     event.stopPropagation();
     if(event.isComposing || event.keyCode===229) return;
@@ -319,5 +324,5 @@ export function mountCompanion({getLocale,isMotionReduced}) {
   window.addEventListener('pagehide',event=>{
     if (!event.persisted) {request?.abort();lookup?.abort();reading?.abort();}
   });
-  translate();position();
+  translate();position();light.move(star);
 }
