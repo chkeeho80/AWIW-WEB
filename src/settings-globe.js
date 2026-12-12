@@ -30,7 +30,8 @@ export function createSettingsGlobe({ toast = () => {}, pages, ...rest } = {}) {
     const p = xyz(lat, lon), far = Math.acos(Math.min(1, p[0] * HOME[0] + p[1] * HOME[1] + p[2] * HOME[2])) / D; G.push({ x: p[0], y: p[1], z: p[2], land, hot: land && far < 5.5 }); }
   for (let n = 0; n < 460; n++) { const y = 1 - 2 * (n + .5) / 460, r = Math.sqrt(1 - y * y), a = n * 2.399963; MOON.push([r * Math.cos(a), y, r * Math.sin(a)]); }
   const s = { data: {}, items: [], T: 0, speed: 1, f: 0, hover: false, hov: '', hl: null, mx: 0, my: 0, last: 0, homeS: null };
-  let root = null, canvas = null, ctx = null, moonCanvas = null, moonCtx = null, raf = 0, timer = null, closePage = null, shown = '', openId = '', arrive = 0, mode = 'map', epoch = 0, size = { w: 0, h: 0, dpr: 1 }, moons = [];
+  const LOCAL = ['json', 'toml', 'gemini', 'generic'];
+  let sync = 0, root = null, canvas = null, ctx = null, moonCanvas = null, moonCtx = null, raf = 0, timer = null, closePage = null, shown = '', openId = '', arrive = 0, mode = 'map', epoch = 0, size = { w: 0, h: 0, dpr: 1 }, moons = [];
   const api = async url => { try { const response = await fetch(url); return response.ok ? await response.json() : null; } catch { return null; } };
   // A grain of a tail keeps its place on the path once the head has passed, and twinkles there.
   const grain = (seed, n) => { const v = Math.sin(seed * 12.9898 + n * 78.233) * 43758.5453; return v - Math.floor(v); };
@@ -127,7 +128,7 @@ export function createSettingsGlobe({ toast = () => {}, pages, ...rest } = {}) {
       m.fillStyle = 'rgba(' + colour + ',' + (.3 * f * near).toFixed(2) + ')'; m.beginPath(); m.arc(q[0], q[1], moon.size * 2.6 * q[2], 0, 7); m.fill(); m.fillStyle = 'rgba(255,244,222,' + (f * near).toFixed(2) + ')'; m.beginPath(); m.arc(q[0], q[1], moon.size * q[2], 0, 7); m.fill(); }
   }
 
-  function setWord(event) { const word = event.target.closest?.('[data-sgp-set]'); if (!word || word.disabled) return; const control = root.querySelector(word.dataset.sgpSet); if (!control) return;
+  function setWord(event) { if (event.target.closest?.('[data-l-copy]')) { root.querySelector('.sg-old [data-ai-action="copy"]')?.click(); setTimeout(localSync, 60); return; } const word = event.target.closest?.('[data-sgp-set]'); if (!word || word.disabled) return; const control = root.querySelector(word.dataset.sgpSet); if (!control) return;
     if (control.type === 'checkbox') { const on = word.dataset.value === 'true'; if (control.checked === on) return; control.checked = on; } else { if (control.value === word.dataset.value) return; control.value = word.dataset.value; }
     control.dispatchEvent(new Event('change', { bubbles: true }));
     for (const other of root.querySelectorAll('[data-sgp-set]')) if (other.dataset.sgpSet === word.dataset.sgpSet && other.isConnected) other.setAttribute('aria-pressed', String(other.dataset.value === word.dataset.value)); }
@@ -137,19 +138,38 @@ export function createSettingsGlobe({ toast = () => {}, pages, ...rest } = {}) {
 
   // What is open beside the globe: the whole setting, all of it at once, on the right. Going from one setting to another keeps the globe where it is.
   const keyOf = (leaf, params) => leaf + '|' + (params?.get?.('open') || '') + '|' + (params?.get?.('show') || '');
-  function show(leaf, params) { if (!root) return; try { closePage?.(); } catch { /* the page had already gone */ } closePage = null; shown = keyOf(leaf, params);
+  function show(leaf, params) { if (!root) return; clearInterval(sync); try { closePage?.(); } catch { /* the page had already gone */ } closePage = null; shown = keyOf(leaf, params);
     const box = root.querySelector('.sg'), host = root.querySelector('.sg-page-in'), own = leaf === 'general', ai = leaf === 'ai-connections'; mode = own && !params?.get?.('open') ? 'map' : 'page'; host.innerHTML = '';
     box.classList.toggle('is-page', mode === 'page'); box.classList.toggle('is-tell', mode === 'page'); box.classList.toggle('is-ai', mode === 'page' && ai);
     openId = mode !== 'page' ? '' : own ? (params.get('open') === 'screen' ? 'screen' : 'home') : ai ? params?.get?.('show') || 'openai' : leaf; if (mode !== 'page') { void load(); return; }
     // five or six lights go round the moon, nameless; how many and on which paths is worked out from the setting's own name, so it is the same every time
     const sr = steady('moon:' + openId), count = 5 + (sr() < .5 ? 0 : 1); moons = Array.from({ length: count }, (_, i) => ({ r: 132 + i * 21 + sr() * 14, tx: .35 + sr() * .5, tz: (i % 2 ? 1 : -1) * (.2 + sr() * .6), sp: (i % 2 ? -1 : 1) * (.2 + sr() * .16), a0: sr() * Math.PI * 2, size: 2.2 + sr() * 1.6, seed: i * 5.3 + sr() * 9 }));
     host.scrollTop = 0; host.classList.add('is-arriving'); clearTimeout(arrive); arrive = setTimeout(() => host.classList.remove('is-arriving'), 1400);
-    if (ai) { host.innerHTML = '<div class="sgp sgp-head"></div><div class="sg-old"></div>'; head(); }
+    const near = ai && LOCAL.includes(openId); if (ai) { host.innerHTML = '<div class="sgp sgp-head"></div>' + (near ? '<div class="sgp sgp-local"></div>' : '') + '<div class="sg-old' + (near ? ' is-driven' : '') + '"></div>'; head(); }
     try { closePage = own ? panels.open(openId, host) : pages.open(leaf, ai ? host.querySelector('.sg-old') : host, params); } catch (error) { toast(error.message || String(error), 'error'); }
+    if (near) { localPanel(); sync = setInterval(localSync, 400); }
     const mine = epoch, want = openId; if (ai) { let tries = 0; const pick = () => { if (mine !== epoch || !root || openId !== want) return; const button = root.querySelector(`[data-ai-target="${globalThis.CSS?.escape ? CSS.escape(want) : want}"]`); if (button) { if (button.getAttribute('aria-pressed') !== 'true' && button.getAttribute('aria-selected') !== 'true') button.click(); } else if (tries++ < 30) setTimeout(pick, 100); }; pick(); } }
   // An AI connection keeps the controls it had; its name and how it is are said in the globe's own words.
   function head() { const spot = root?.querySelector('.sgp-head'), it = s.items.find(row => row.id === openId); if (!spot || !it) return; const tone = it.st === 'bad' ? 'sgp-bad' : it.st === 'ok' ? 'sgp-good' : '', mark = it.n + it.s + it.st; if (spot.dataset.mark === mark) return; spot.dataset.mark = mark;
     spot.innerHTML = `<p class="sgp-group sgp-g1">${esc(tr('AIs that call AWIW', 'AWIW를 부르는 AI'))}</p><h2 class="sgp-title">${esc(it.n)}</h2><p class="sgp-say">${esc(it.near ? tr('An app on this PC. It reaches AWIW without going out to the network.', '이 PC 안의 앱입니다. 인터넷으로 나가지 않고 AWIW에 닿습니다.') : tr('It reaches AWIW from across the network, through a way opened on this PC.', '인터넷 건너에서 이 PC가 열어 둔 길로 AWIW에 닿습니다.'))} <b class="${tone}">${esc(it.s)}</b></p>`; }
+  // An app on this PC is joined by hand: choose what it may do, copy what AWIW wrote, put it in the app, start the app again.
+  // That is an order, so it is written as four numbered parts. The old page stays underneath, unseen, and still does the work:
+  // the choice sets its switch, the text is its text, Copy presses its button.
+  function localPanel() { const spot = root?.querySelector('.sgp-local'), name = s.items.find(row => row.id === openId)?.n || ''; if (!spot) return;
+    const part = (n, label, body) => `<div class="sgp-row" data-sg-step="${n}"><span class="sgp-k">${esc(label)}</span><div class="sgp-v">${body}</div></div>`;
+    spot.innerHTML = part(1, tr('What this app may do', '이 앱에 허용할 일'), `<div class="sgp-words"><button type="button" data-sgp-set="#ai-local-full-app" data-value="false">${esc(tr('Look only', '조회만'))}</button><button type="button" data-sgp-set="#ai-local-full-app" data-value="true">${esc(tr('All of AWIW', 'AWIW 전체'))}</button><span class="sgp-count" data-l="count"></span></div><small data-l="profile"></small>`)
+      + part(2, tr('Copy what AWIW wrote for it', 'AWIW가 써 둔 설정 복사'), `<pre class="sgp-code" data-l="code" tabindex="0"></pre><div class="sgp-line"><button type="button" class="sgp-act is-main" data-l-copy>${esc(tr('Copy', '복사'))}</button><span class="sgp-copied" data-l="copied" role="status"></span></div><small data-l="made"></small>`)
+      + part(3, tr(`Put it in ${name}`, `${name}에 넣기`), `<p class="sgp-big" data-l="register"></p><p class="sgp-where" data-l="where"></p><small>${esc(tr('Copying does not put it there for you. Leave the app\u2019s other settings as they are; add or renew only awiw-local.', '복사만으로는 등록되지 않습니다. 앱의 다른 설정은 그대로 두고 awiw-local 항목만 추가하거나 새로 바꾸세요.'))}</small>`)
+      + part(4, tr('Start it again and look', '다시 실행해서 확인'), `<p class="sgp-big" data-l="confirm"></p><small><a class="sgp-link" data-l-guide href="#" target="_blank" rel="noopener noreferrer">${esc(tr('Official setup guide', '공식 설정 안내'))} ↗</a> · ${esc(tr('Keep AWIW running while the app uses it.', '앱이 쓰는 동안 AWIW는 켜 두세요.'))}</small>`);
+    localSync(); }
+  function localSync() { const spot = root?.querySelector('.sgp-local'), old = root?.querySelector('.sg-old'); if (!spot || !old) return;
+    const text = pick => old.querySelector(pick)?.textContent.trim() || '', put = (key, value) => { const el = spot.querySelector(`[data-l="${key}"]`); if (el && el.textContent !== value) el.textContent = value; };
+    const box = old.querySelector('#ai-local-full-app'), on = Boolean(box?.checked);
+    for (const word of spot.querySelectorAll('[data-sgp-set]')) { word.disabled = !box || box.disabled; word.setAttribute('aria-pressed', String((word.dataset.value === 'true') === on)); }
+    put('count', text('[data-ai-local-status]')); put('profile', text('#ai-local-profile')); put('code', old.querySelector('#ai-local-config')?.value || ''); put('made', text('#ai-local-generated'));
+    put('register', text('[data-ai-local-register]')); put('where', text('[data-ai-local-location]')); put('confirm', text('[data-ai-local-confirm]')); put('copied', text('[data-ai-copy-status]'));
+    const copy = old.querySelector('[data-ai-action="copy"]'), mine = spot.querySelector('[data-l-copy]'); if (mine) mine.disabled = !copy || copy.disabled;
+    const link = old.querySelector('[data-ai-local-guide]'), to = spot.querySelector('[data-l-guide]'); if (link && to && to.getAttribute('href') !== link.href) to.setAttribute('href', link.href); }
   function moved() { const mine = epoch; setTimeout(() => { if (mine !== epoch || !root) return; const match = /^#settings\/([a-z-]+)(?:\?(.*))?$/.exec(globalThis.location.hash); if (!match) return; const params = new URLSearchParams(match[2] || ''); if (keyOf(match[1], params) !== shown) show(match[1], params); }, 80); }
 
   return {
@@ -159,7 +179,7 @@ export function createSettingsGlobe({ toast = () => {}, pages, ...rest } = {}) {
       canvas = root.querySelector('.sg-globe'); ctx = canvas.getContext('2d'); moonCanvas = root.querySelector('.sg-moon'); moonCtx = moonCanvas.getContext('2d'); size = { w: 0, h: 0, dpr: 1 }; paint(); show(leaf, params);
       root.addEventListener('mouseover', over); root.addEventListener('mouseout', out); root.addEventListener('pointermove', move); root.addEventListener('click', setWord); globalThis.addEventListener('hashchange', moved);
       void load(); timer = setInterval(() => { if (root && root.ownerDocument.visibilityState !== 'hidden') void load(); }, 15000); cancelAnimationFrame(raf); raf = requestAnimationFrame(frame); },
-    unmount() { epoch++; cancelAnimationFrame(raf); clearInterval(timer); clearTimeout(arrive); try { closePage?.(); } catch { /* the page had already gone */ } closePage = null;
+    unmount() { epoch++; cancelAnimationFrame(raf); clearInterval(timer); clearInterval(sync); clearTimeout(arrive); try { closePage?.(); } catch { /* the page had already gone */ } closePage = null;
       if (root) { root.removeEventListener('mouseover', over); root.removeEventListener('mouseout', out); root.removeEventListener('pointermove', move); root.removeEventListener('click', setWord); } globalThis.removeEventListener('hashchange', moved);
       for (const it of s.items) it.el = null; moons = []; root = canvas = ctx = moonCanvas = moonCtx = null; },
   };
