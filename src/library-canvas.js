@@ -100,9 +100,12 @@ export function createLibraryCanvas({ icon = () => '', escapeHtml = value => Str
     root.ownerDocument.defaultView.requestAnimationFrame(wire); }
 
   // Thin lines from each thing to the film, as on the canvas.
+  // On large screens the whole page is zoomed (1.25 / 1.5): bounding boxes come back multiplied by that zoom while
+  // the lines, the playhead and the tip are placed in the page's own pixels, so every distance is divided by it.
+  const zoomOf = el => { const w = el?.offsetWidth; return w ? (el.getBoundingClientRect().width / w) || 1 : 1; };
   function wire() { const svg = $('wires'), film = $('film'); if (!svg || !film) return; const pics = [...root.querySelectorAll('.lc-ing-pic')], base = root.getBoundingClientRect(), f = film.getBoundingClientRect(); if (!pics.length || root.classList.contains('is-narrow')) { svg.innerHTML = ''; return; }
-    const x0 = f.right - base.left + 2, mid = f.top - base.top + f.height / 2, n = pics.length;
-    svg.innerHTML = pics.map((pic, index) => { const r = pic.getBoundingClientRect(), x1 = r.left - base.left - 10, y1 = r.top - base.top + r.height / 2, y0 = mid + (index - (n - 1) / 2) * Math.min(46, f.height / (n + 1)), dx = (x1 - x0) * .5, length = Math.hypot(x1 - x0, y1 - y0) * 1.25;
+    const z = zoomOf(root), x0 = (f.right - base.left) / z + 2, mid = (f.top - base.top + f.height / 2) / z, n = pics.length;
+    svg.innerHTML = pics.map((pic, index) => { const r = pic.getBoundingClientRect(), x1 = (r.left - base.left) / z - 10, y1 = (r.top - base.top + r.height / 2) / z, y0 = mid + (index - (n - 1) / 2) * Math.min(46, f.height / z / (n + 1)), dx = (x1 - x0) * .5, length = Math.hypot(x1 - x0, y1 - y0) * 1.25;
       return `<path style="--len:${length.toFixed(0)}" d="M${x1.toFixed(1)},${y1.toFixed(1)} C${(x1 - dx).toFixed(1)},${y1.toFixed(1)} ${(x0 + dx).toFixed(1)},${y0.toFixed(1)} ${x0.toFixed(1)},${y0.toFixed(1)}"/><circle cx="${x0.toFixed(1)}" cy="${y0.toFixed(1)}" r="3.2"/>`; }).join(''); }
 
   function playhead() { if (!root) return; frame = root.ownerDocument.defaultView.requestAnimationFrame(playhead); const video = $('video'), mark = $('play'); if (!video || !mark) return;
@@ -110,7 +113,7 @@ export function createLibraryCanvas({ icon = () => '', escapeHtml = value => Str
     if (s.mode === 'film') { if (!video.duration) { mark.hidden = true; return; } at = video.currentTime / video.duration * s.total; }
     else { const index = Number(video.dataset.part) || 0; at = (s.starts[index] || 0) + Math.min(video.currentTime || 0, s.parts[index]?.seconds || 0); }
     let index = s.starts.findLastIndex(start => start <= at + .01); if (index < 0) index = 0; tick(index);
-    const seg = $('track').children[index]; if (seg) { const r = seg.getBoundingClientRect(), line = $('line').getBoundingClientRect(), within = Math.min(1, Math.max(0, (at - s.starts[index]) / s.parts[index].seconds)); mark.style.left = (r.left - line.left + r.width * within) + 'px'; mark.hidden = false; }
+    const seg = $('track').children[index]; if (seg) { const r = seg.getBoundingClientRect(), line = $('line').getBoundingClientRect(), within = Math.min(1, Math.max(0, (at - s.starts[index]) / s.parts[index].seconds)); mark.style.left = (r.left - line.left + r.width * within) / zoomOf($('line')) + 'px'; mark.hidden = false; }
     $('clock').textContent = `${clock(at)} / ${clock(s.mode === 'film' && video.duration ? video.duration : s.total)}`; }
 
   function seek(index) { const video = $('video'); if (!s.parts[index] || !video) return; if (s.mode === 'film') { if (!video.duration) return; video.currentTime = s.starts[index] / s.total * video.duration + .02; void video.play().catch(() => {}); } else if (s.mode === 'cuts') playPart(index); $('film').classList.remove('is-paused'); }
@@ -217,7 +220,7 @@ export function createLibraryCanvas({ icon = () => '', escapeHtml = value => Str
     // A picture that cannot be read gives way to the mark of a canvas (a poster) or is left out.
     root.addEventListener('error', event => { const img = event.target; if (img?.tagName !== 'IMG' || img.dataset.lc) return; const poster = img.closest('.lc-poster-pic'); if (img.closest('.lc-mark')) return; if (poster) poster.innerHTML = `<i class="lc-mark">${icon('director-board')}</i>`; else img.remove(); }, { signal, capture: true });
     root.addEventListener('input', event => { if (event.target.matches('[data-lc="search"]')) { s.q = event.target.value.slice(0, 120); paintFar(); } }, { signal });
-    root.addEventListener('pointermove', event => { const seg = event.target.closest?.('[data-lc-seg]'), tip = $('tip'); if (!tip) return; if (!seg) { tip.classList.remove('is-on'); return; } const part = s.parts[Number(seg.dataset.lcSeg)], r = seg.getBoundingClientRect(), line = $('line').getBoundingClientRect(); tip.textContent = part?.item.title || ''; tip.style.left = (r.left - line.left + r.width / 2) + 'px'; tip.classList.add('is-on'); }, { signal });
+    root.addEventListener('pointermove', event => { const seg = event.target.closest?.('[data-lc-seg]'), tip = $('tip'); if (!tip) return; if (!seg) { tip.classList.remove('is-on'); return; } const part = s.parts[Number(seg.dataset.lcSeg)], r = seg.getBoundingClientRect(), line = $('line').getBoundingClientRect(); tip.textContent = part?.item.title || ''; tip.style.left = (r.left - line.left + r.width / 2) / zoomOf($('line')) + 'px'; tip.classList.add('is-on'); }, { signal });
     // The wheel turns to the next canvas (one per turn of the wheel), only on the stage itself.
     root.addEventListener('wheel', event => { if (s.layer || s.view || Math.abs(event.deltaY) < 8) return; event.preventDefault(); const now = view.performance.now(); if (now - wheelAt < 520) return; wheelAt = now; void show(s.at + (event.deltaY > 0 ? 1 : -1)); }, { signal, passive: false });
     target.ownerDocument.addEventListener('keydown', event => { if (!root || event.target.matches?.('input, textarea, select') && event.key !== 'Escape') return;
