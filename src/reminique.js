@@ -87,13 +87,13 @@ const words = {
   clip:['클립','Clip'], sound:['오디오','Audio'], take:['촬영본','Take'], preview:['미리보기','Preview'], final:['최종본','Final'],
   timeline:['타임라인','Timeline'], draft:['다른 초안의 입력','Input in another draft'], saved:['작업에 저장한 결과','Output in this work'],
 };
-const term = key => L(...(words[key] || words.reference));
+export const term = key => L(...(words[key] || words.reference));
 const roles = item => item.roles.map(term).join(' · ');
 const mediaPath = id => '/api/gallery/images/' + encodeURIComponent(id) + '/file';
 const library = row => '#assets/' + (row.media === 'image' ? 'images' : row.media === 'video' ? 'videos' : 'music') + '?asset=' + encodeURIComponent(row.id);
 const count = n => L('자료 ' + n + '개', n === 1 ? '1 asset' : n + ' assets');
 const workLabel = work => term(work.kind) + ' · ' + (work.receipt ? L('저장 당시', 'At export') : L('현재 작업', 'Current work'));
-function artwork(row, large = false) {
+export function artwork(row, large = false) {
   if (row.media === 'image') return `<img class="rm-art" src="${thumbnail(row.id)}" alt="" loading="lazy">`;
   if (row.media === 'video') return large
     ? `<video class="rm-art" controls playsinline preload="none" poster="${thumbnail(row.id)}" src="${mediaPath(row.id)}"></video>`
@@ -125,18 +125,20 @@ function memberButton(row, esc) {
     </button></div>`;
 }
 
-export function openReminique({ id = '', esc, signal }) {
+export function openReminique({ id = '', work = '', esc, signal, onChange }) {
   const dialog = document.createElement('dialog');
   dialog.className = 'reminique';
   dialog.setAttribute('aria-label', name());
   dialog.innerHTML = `<header><h2><svg aria-hidden="true" viewBox="0 0 24 24">${memoryIcon}</svg>${name()}</h2>
+    ${onChange ? '' : `<button type="button" data-map>${L('기억 지도','Memory map')}</button>`}
     <button type="button" data-return hidden>← ${L('뒤로','Back')}</button>
     <button type="button" data-album>${L('연결된 자료', 'Linked assets')}</button>
     <button type="button" data-close aria-label="${L('닫기', 'Close')}">×</button></header>
     <section aria-live="polite"></section>`;
   const body = dialog.querySelector('section'), album = dialog.querySelector('[data-album]'), back = dialog.querySelector('[data-return]');
   const history = [];
-  let controller, disconnect, current = { id }, excluded = false;
+  const mapButton = dialog.querySelector('[data-map]');
+  let controller, disconnect, current = { id, work }, excluded = false;
   function clearView() {
     body.querySelectorAll('video,audio').forEach(media => media.pause());
     disconnect?.(); disconnect = null; controller?.abort();
@@ -149,6 +151,13 @@ export function openReminique({ id = '', esc, signal }) {
   dialog.addEventListener('close', dispose, { once:true });
   function render(data) {
     excluded = data.excluded;
+    if (mapButton) {
+      // A receipt is represented by the exported asset in the map.
+      const asset = data.work?.receipt ? data.work.cover.id : current.id;
+      mapButton.dataset.map = excluded ? '' : asset ? 'asset=' + encodeURIComponent(asset)
+        : current.work ? 'work=' + current.work : '';
+      mapButton.disabled = false;
+    }
     const { id, work, media = 'all', q = '', offset = 0 } = current;
     const next = (offset ? `<button type="button" data-offset="${Math.max(0,offset-40)}">‹ ${L('이전', 'Previous')}</button>` : '')
       + (data.next == null ? '' : `<button type="button" data-offset="${data.next}">${L('다음', 'Next')} ›</button>`);
@@ -190,6 +199,7 @@ export function openReminique({ id = '', esc, signal }) {
     controller = new AbortController();
     const request = controller.signal;
     current = state;
+    if (mapButton) mapButton.disabled = true;
     const { id, work, media, q, offset = 0 } = state;
     album.hidden = !id && !work; back.hidden = !history.length;
     body.innerHTML = `<p class="rm-empty">${L('연결을 찾는 중…', 'Finding links…')}</p>`;
@@ -200,6 +210,7 @@ export function openReminique({ id = '', esc, signal }) {
     if (q) params.set('q',q);
     try {
       if (toggle) {
+        onChange?.();
         const saved = await fetch(url,{ method:'PUT', signal:request, headers:{'Content-Type':'application/json','X-AWIW-Request':'1'}, body:JSON.stringify({excluded:!excluded}) });
         if (!saved.ok) throw new Error();
       }
@@ -224,6 +235,11 @@ export function openReminique({ id = '', esc, signal }) {
     const el = event.target.closest('button,a');
     if (!el) return;
     if (el.matches('a,[data-close]')) dialog.close();
+    else if (el.hasAttribute('data-map')) {
+      dialog.close();
+      const target = el.dataset.map;
+      location.hash = '#reminique/space' + (target ? '?' + target : '');
+    }
     else if (el === album) visit({});
     else if (el === back && history.length) void load(history.pop());
     else if (el.hasAttribute('data-picture')) visit({id:el.dataset.picture});
@@ -235,4 +251,5 @@ export function openReminique({ id = '', esc, signal }) {
   });
   document.body.append(dialog); dialog.showModal();
   void load(current);
+  return dialog;
 }

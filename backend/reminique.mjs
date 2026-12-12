@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import { memorySpace } from './reminique-space.mjs';
 import { creationGraph, mediaKind } from './reminique-creation.mjs';
 
 const hash = value => createHash('sha256').update(value).digest('hex');
@@ -128,9 +129,10 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
   return {
     close: () => db.close(),
     async handle({ method, path, query, body, signal }) {
+      const space = path === '/api/reminique/space';
       const match = imageRoute.exec(path);
-      if (!match) return null;
-      const imagesOnly = match[1] === 'images', id = match[2], offset = Number(query.get('offset') || '0');
+      if (!match && !space) return null;
+      const imagesOnly = match?.[1] === 'images', id = match?.[2], offset = Number(query.get('offset') || '0');
       if (!Number.isSafeInteger(offset) || offset < 0) throw fail(400, 'Invalid offset.');
       if (method !== 'GET' && !(method === 'PUT' && id)) throw fail(405, 'Unsupported method.');
       if (id && method === 'PUT') {
@@ -146,6 +148,7 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
       const pending = [];
       const filmLinks = canvas.reminiqueReferences(pending);
       if (!collector) {
+        if (space) throw fail(503, 'Memory map is unavailable.');
         sync([...talks.reminiqueReferences(), ...filmLinks]);
         return { data: id ? page(id, picture, offset, talks, filmLinks) : album(offset) };
       }
@@ -155,9 +158,11 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
       signal?.throwIfAborted();
       if (id && excluded.has(id)) return { data:{id,name:picture.name,media:picture.media,excluded:true,items:[],next:null} };
       const sources = [...talks.reminiqueReferences(), ...filmLinks];
-      const graph = collector.finish({ resolve:gallery.reminiqueAssets, excluded, other:sources });
+      const graph = collector.finish({ resolve:gallery.reminiqueAssets, excluded, other:sources,
+        includeSingleFilms:space || (!id && Boolean(query.get('work'))) });
       sync([...sources.filter(item => graph.assets.has(item.asset)), ...graph.links]);
-      const data = id ? page(id, picture, offset, talks, filmLinks, graph) : browse(graph, query, offset);
+      const data = space ? memorySpace(graph, sources, talks)
+        : id ? page(id, picture, offset, talks, filmLinks, graph) : browse(graph, query, offset);
       if (incomplete || providers?.some(item => item?.status === 'rejected')) data.partial = true;
       return { data };
     },

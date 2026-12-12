@@ -129,6 +129,9 @@ const characterAssets = createLazyWorkspace({...lazyWorkspaceOptions,
   load:()=>import('./library-lineup.js'),create:module=>module.createLibraryLineup({escapeHtml,toast}),styles:['/src/library-lineup.css']});
 const imageComposer = createLazyWorkspace({...lazyWorkspaceOptions,prepare:()=>prepareWorkspace('composer-works'),
   load:()=>import('./composer-image.js'),create:module=>module.createImageComposer({icon,escapeHtml,toast,navigate,workStore:composerWorkStore,receiveCharacterEdit:data=>characterStudio.receiveEditedAsset(data),openWorkflow:data=>comfy.openWorkflow(data),openVideo:data=>videoComposer.openImage(data)}),styles:imageWorkspaceStyles});
+const memorySpace = createLazyWorkspace({...lazyWorkspaceOptions,
+  load:()=>import('./reminique-space.js'),create:module=>module.createMemorySpace({escapeHtml}),
+  styles:['/src/reminique.css','/src/reminique-space.css']});
 const synaviqueWorkspace = createLazyWorkspace({...lazyWorkspaceOptions,
   prepare:()=>prepareWorkspace('synavique'),
   load:()=>import('./synavique-talk.js'),create:module=>module.createSynaviqueWorkspace({icon,escapeHtml,toast,navigate}),styles:['/src/synavique-talk.css']});
@@ -236,7 +239,7 @@ function renderRoute({restoreCurrent=false}={}) {
   if (location.hash && location.hash !== canonicalHash) history.replaceState(history.state, '', canonicalHash);
   startupDiagnostics.beginRoute(canonicalHash);
   homeWorkspace.unmount();
-  synaviqueWorkspace.unmount();characterStudio.unmount();directorCanvas.unmount();directorStories.unmount();libraryCanvas.unmount();libraryTable.unmount();libraryDial.unmount();characterAssets.unmount();
+  memorySpace.unmount();synaviqueWorkspace.unmount();characterStudio.unmount();directorCanvas.unmount();directorStories.unmount();libraryCanvas.unmount();libraryTable.unmount();libraryDial.unmount();characterAssets.unmount();
   libraryReel.unmount();libraryDisc.unmount();imageComposer.unmount();videoComposer.unmount();videoEditor.unmount();musicComposer.unmount();voiceComposer.unmount();motionComposer.unmount();civitai.unmount();studio.unmount();updates.unmount();curateWorkspace.unmount();comfy.unmount();utilities.unmount();
   translateDocument();
   let [categoryId,leafId] = readAssetRoute(location.hash).base.split('/');
@@ -306,6 +309,7 @@ function renderRoute({restoreCurrent=false}={}) {
   else if(category.id==='composer'&&leaf[0]==='voice') {host.innerHTML='<div id="voice-composer-content"></div>';voiceComposer.mount($('#voice-composer-content'),{restoreCurrent});}
   else if(category.id==='composer'&&leaf[0]==='character-studio') {host.innerHTML='<div id="character-studio-content"></div>';characterStudio.mount($('#character-studio-content'),{restoreCurrent});}
   else if(category.id==='composer') {host.innerHTML='';location.replace('#composer/image');}
+  else if(category.id==='reminique') {document.body.dataset.barless='true';host.innerHTML='<div id="reminique-content"></div>';memorySpace.mount($('#reminique-content'));}
   else if(category.id==='synavique') {host.innerHTML='<div id="synavique-content"></div>';synaviqueWorkspace.mount($('#synavique-content'));}
   else if(category.id==='comfy') {if(leaf[0]==='launcher')document.body.dataset.barless='true';host.innerHTML='<div id="comfy-content"></div>';comfy.mount($('#comfy-content'),leaf[0]);}
   else if(category.id==='civitai'&&leaf[0]==='studio') {document.body.dataset.barless='true';host.innerHTML='<div id="studio-content"></div>';studio.mount($('#studio-content'));}
@@ -366,7 +370,7 @@ window.addEventListener('popstate',()=>assetNavigation.sync());
 const assetActivity=createAssetActivity({element:$('#asset-activity'),navigate,showIndicator:false,
   shouldObserve:()=>canonicalWorkspaceRoute(location.hash).split('?')[0]==='assets/models'});
 const globalTaskStatus=createGlobalTaskStatus({element:$('#global-task-status'),navigate});
-window.addEventListener('pagehide',event=>{if(!event.persisted){shellPresentation.abort();shellSearch.dispose();homeWorkspace.unmount();assetActivity.dispose();globalTaskStatus.dispose();componentPreferences.dispose();resourceMonitor.dispose();comfyStatus.dispose();mcpOperationApprovals.dispose();appUpdates.dispose();appUpdateIndicator.dispose();}});
+window.addEventListener('pagehide',event=>{if(!event.persisted){shellPresentation.abort();shellSearch.dispose();homeWorkspace.unmount();memorySpace.unmount();assetActivity.dispose();globalTaskStatus.dispose();componentPreferences.dispose();resourceMonitor.dispose();comfyStatus.dispose();mcpOperationApprovals.dispose();appUpdates.dispose();appUpdateIndicator.dispose();}});
 window.addEventListener('focus',()=>void componentPreferences.refresh());
 if(!location.hash)history.replaceState(history.state,'','#home/overview');
 assetNavigation.sync({force:true});

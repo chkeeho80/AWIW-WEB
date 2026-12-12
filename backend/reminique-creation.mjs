@@ -226,7 +226,7 @@ export function creationGraph() {
     }
   }
 
-  function finish({ resolve, excluded, other }) {
+  function finish({ resolve, excluded, other, includeSingleFilms = false }) {
     for (const row of other) {
       if (!['attachment','preview'].includes(row.kind)) {
         const role = row.kind === 'kept' ? 'saved' : row.kind === 'made' ? 'job' : row.kind === 'earlier' ? 'earlier' : 'reference';
@@ -245,7 +245,7 @@ export function creationGraph() {
       const { key, kind, at, result, members } = entry;
       if (result && !assets.has(result)) continue;
       const visible = [...members].filter(([asset]) => assets.has(asset));
-      if (!visible.length || (kind === 'canvas' && visible.length === 1)) continue;
+      if (!visible.length || (!includeSingleFilms && kind === 'canvas' && visible.length === 1)) continue;
       const cover = visible.find(([,roles]) => roles.has('canonical') || roles.has('result') || roles.has('saved')) || visible[0];
       const summary = { key, kind, at, cover:assets.get(cover[0]), title: result ? assets.get(result).name : entry.title, total: visible.length, receipt: Boolean(result) };
       summaries.set(key, summary);
