@@ -280,6 +280,18 @@
   margin:0 9px 0 1px;box-shadow:-3px 3px 0 #ffe2af;filter:drop-shadow(0 0 5px #ffb458a1);transform:rotate(-8deg);
 }
 .rmc .rmc-moonrise button:first-of-type{color:#ffe2af}
+.rmc .rmc-whisper.rmc-spark{top:clamp(102px,var(--point),calc(100% - 102px))}
+.rmc .rmc-whisper.rmc-spark span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;overflow:hidden;overflow-wrap:anywhere}
+.rmc .rmc-spark button:first-of-type,.rmc .rmc-senses .rmc-proposal small,.rmc .rmc-link-orbit button.rmc-inspire{color:#ffda9e}
+.rmc .rmc-spark span::before,.rmc .rmc-proposal small::before,.rmc button.rmc-inspire::before{
+  content:'';display:inline-block;vertical-align:-1px;width:14px;height:14px;margin-inline-end:7px;
+  background:linear-gradient(35deg,#8ce4de,#fff2c2 53%,#ffba73);
+  clip-path:polygon(50% 0,61% 36%,100% 50%,62% 62%,50% 100%,38% 62%,0 50%,38% 36%);
+}
+@media(prefers-reduced-motion:no-preference){
+  html:not([data-motion=reduced]) .rmc :is(.rmc-proposal small,.rmc-spark span)::before{animation:rmc-kindling 3.6s ease-in-out infinite}
+}
+@keyframes rmc-kindling{50%{transform:scale(.78) rotate(90deg);opacity:.74}100%{transform:rotate(180deg)}}
 html:not([data-motion=reduced]) .rmc-whisper:not([hidden]){animation:rmc-haze .6s both}
 .rmc #rmc-options{order:1;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;min-height:0;padding:8px 16px 6px}
 .rmc .rmc-customizing .rmc-presence{height:18%;min-height:0}
@@ -479,6 +491,16 @@ html:not([data-motion=reduced]) .rmc [role=log] p{animation:rmc-arrive .32s both
 }
 .rmc .rmc-link-actions:has([open]){flex-wrap:wrap}
 .rmc .rmc-link-actions p{font-size:13px;margin:2px 0}
+.rmc .rmc-link-orbit button.rmc-inspire{font-size:14px;min-height:40px}
+.rmc .rmc-link-orbit:has(.rmc-proposal) .rmc-link-path{margin:2px 0 7px}
+.rmc .rmc-proposal{margin-top:12px;background:radial-gradient(ellipse at 50% 42%,#c98d5e1f,transparent 70%);text-wrap:balance}
+.rmc .rmc-proposal small{font-size:12px;filter:drop-shadow(0 0 6px #ffbc7766)}
+.rmc .rmc-senses .rmc-proposal p{font-size:16px;color:#ffefd5;line-height:1.6;margin:4px 2px 7px}
+.rmc .rmc-senses .rmc-proposal button{min-height:40px}
+@media(max-width:360px),(max-height:565px){
+  .rmc .rmc-senses .rmc-proposal p{font-size:14px}
+  .rmc .rmc-senses .rmc-proposal button{font-size:12px;padding-inline:5px}
+}
 .rmc .rmc-senses input{
   display:block;width:100%;min-height:42px;padding:8px 6px;margin:8px 0;color:var(--moon);
   font:inherit;border:none;border-bottom:1px solid #96bfff73;border-radius:0;background:transparent;

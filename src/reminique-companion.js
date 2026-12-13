@@ -95,11 +95,12 @@ export function mountCompanion({getLocale,isMotionReduced}) {
     openImpressions:()=>{dreams.hide();impressions.open();},
     canIdle:()=>!active&&!request&&!draft.value&&!drag&&!impressions.busy()});
   const association=mountAssociation({shell,L,enabled:()=>!pref.hidden,
-    present:scope=>impressions.connections(scope,back),leave:()=>menu(false),cancelIdle:()=>impressions.cancelIdle()});
-  const impressions=mountImpressions({shell,L,getLocale,back,close,wake:light.wake,association,
+    present:(scope,proposal)=>impressions.connections(scope,back,undefined,false,proposal),leave:()=>menu(false),cancelIdle:()=>impressions.cancelIdle()});
+  const impressions=mountImpressions({shell,L,getLocale,back,close,wake:light.wake,association,insert,
     canIdle:()=>!active&&!request&&!draft.value&&!drag&&!shell.classList.contains('rmc-dreaming'),
     dream:id=>{impressions.hide();dreams.fromImpression(id);}});
   const continuity=mountContinuity({shell,L,getLocale,association,
+    showProposal:proposal=>{open();if(active)association.open(proposal);},
     connections:()=>{continuity.hide();impressions.connections({},memories);},
     dreams,impressions,hear:visit=>{open();if(active)dreams.hear(visit);},
     wonder:id=>{open();if(active)impressions.open(id);},
@@ -272,8 +273,8 @@ export function mountCompanion({getLocale,isMotionReduced}) {
     const message=draft.value.trim();
     const intent=localIntent(message);
     if(intent)draftSources.clear();
-    if(intent?.action==='association'||intent?.scoped){
-      draft.value='';grow();state();association.open();return;
+    if(intent?.action==='association'||intent?.action==='propose'||intent?.scoped){
+      draft.value='';grow();state();association.open(intent.action==='propose'?{request:true}:undefined);return;
     }
     if(intent?.action==='connections'){
       draft.value='';grow();state();

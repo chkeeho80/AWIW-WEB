@@ -18,6 +18,7 @@ const themes={
   close:['가까이 다가간 시선','A closer look','비슷한 구도로 가까이 다가간 뒤에야 장소를 보여 주면 어때?','Try matching close-ups before revealing the two settings.'],
 };
 const title=(theme,L)=>L(themes[theme][0],themes[theme][1]);
+export const propose=(scope,language,signal,id)=>request({...scope,action:'propose',language,auto:!id,...(id?{id}:{})},signal);
 export const discoverMeaning=(scope,language,auto,signal)=>request(auto&&scope?
   {...scope,action:'associateIdle',language}:{...scope,action:'discover',language,auto},signal);
 export async function associationPreview(scope,L,signal){
@@ -42,8 +43,10 @@ export async function previewConnections(button,L){
   }catch{/* The full view offers retry. */}
 }
 
-export function connectionPanel({panel,scope,resume,search,explore,returnTo,close,clear,L,button,add,art,time,current,inspect}){
+export function connectionPanel({panel,scope,resume,search,explore,returnTo,close,clear,L,button,add,art,time,current,inspect,proposal,insert}){
   let hidden=!!resume?.hidden,index=0,serial=0,task,notice;
+  const scoped=!!(scope?.work||scope?.asset);
+  if(proposal?.id)resume={id:proposal.id};
   const read=()=>request({...scope,action:hidden?'hidden':'browse'});
   const active=ticket=>current()&&ticket===serial;
   function head(){
@@ -67,7 +70,7 @@ export function connectionPanel({panel,scope,resume,search,explore,returnTo,clos
       if(!active(ticket))return;
       const source=data.items.find(item=>item.id===pair.id)?.[side];
       if(!source)throw new Error('Changed');
-      if(source.origin==='impression')return await inspect(source,{hidden,id:pair.id});
+      if(source.origin==='impression')return await inspect(source,{hidden,id:pair.id,proposal});
       const {kind,id}=source;
       const route=({canvas:'director/film',edit:'edit/video',character:'composer/character-studio'})[kind]||'composer/'+kind;
       const query=kind==='canvas'?'board':kind==='video'?'project':'work';
@@ -129,6 +132,54 @@ export function connectionPanel({panel,scope,resume,search,explore,returnTo,clos
     }
     if(search){search=false;void start();}
   }
+  async function imagine(pair){
+    if(task)return;
+    const run=task=new AbortController(),ticket=++serial;
+    head();
+    const sky=add(panel,'div','','rmc-meaning-motion');
+    sky.setAttribute('aria-hidden','true');
+    for(let i=0;i<3;i++)add(sky,'i');
+    const line=add(panel,'p',L('두 기억을 엮어 보고 있어…','I’m weaving the two memories together…'),'rmc-link-empty');
+    line.setAttribute('role','status');
+    button(panel,L('멈추기','Stop'),()=>run.abort(),'rmc-blue');
+    let outcome;
+    try{outcome=await explore(run,pair.id);}
+    catch{outcome={result:'failed'};}
+    if(!active(ticket))return;
+    task=null;
+    if(run.signal.aborted)outcome={result:'stopped'};
+    if(outcome.result==='ready'&&outcome.evidence===pair.evidence)proposal=outcome;
+    else{
+      const messages={
+        stopped:L('제안을 멈췄어.','Stopped.'),
+        busy:L('다른 작업이 끝나면 다시 불러 줘.','Try again when the current task finishes.'),
+        unavailable:L('로컬 AI 설정에서 글을 쓸 모델을 준비해 줘.','Set up a text model in Local AI settings.'),
+        changed:L('기억이 달라져서 다시 살펴봤어.','The memories changed. I checked again.'),
+      };
+      notice=messages[outcome.result]||L('두 기억을 함께 담은 제안을 만들지 못했어.','I couldn’t ground an idea in both memories.');
+    }
+    resume={id:pair.id};
+    void load();
+  }
+  function showIdea(body){
+    const idea=proposal;
+    const section=add(body,'div','','rmc-proposal');
+    add(section,'small',idea.exercise?L('두 기억으로 해 보는 창작 연습','A creative exercise'):L('이렇게 해 볼까?','What if…'));
+    add(section,'p',idea.idea).setAttribute('role','status');
+    const use=button(section,L('대화 초안에 담기','Add to chat draft'),async()=>{
+      use.disabled=true;
+      const ticket=++serial;
+      try{
+        const live=await read();
+        if(!active(ticket))return;
+        if(!live.items.some(p=>p.evidence===idea.evidence))throw new Error('Changed');
+        insert(idea.idea);
+      }catch{
+        if(active(ticket))explain(L('기억이 바뀌어 초안에 담지 않았어.','The memories changed, so I left your draft as it was.'),true);
+      }
+    },'rmc-blue');
+    button(section,L('연결로 돌아가기','Back to pair'),()=>{proposal=null;void load();});
+  }
   function draw(data,focus=0){
     task?.abort();task=null;
     const {items,hiddenCount}=data;
@@ -140,7 +191,10 @@ export function connectionPanel({panel,scope,resume,search,explore,returnTo,clos
         hidden=!hidden;index=0;void load();
       },'rmc-blue');
     }
-    if(!hidden)tools(data);
+    if(proposal?.id&&!items.some(p=>p.evidence===proposal.evidence)){
+      proposal=null;notice=L('기억이 바뀌어 이전 제안을 접었어.','The memories changed, so I set that idea aside.');
+    }
+    if(!hidden&&!proposal?.id)tools(data);
     if(!items.length){
       if(task||panel.querySelector('.rmc-meaning-state')?.textContent)return;
       add(panel,'p',hiddenCount?L('지금은 숨겨 둔 연결만 있어.','All current connections are hidden.'):
@@ -150,8 +204,10 @@ export function connectionPanel({panel,scope,resume,search,explore,returnTo,clos
     }
     index=Math.min(index,items.length-1);
     const pair=items[index];
+    if(proposal?.request){proposal=null;void imagine(pair);return;}
+    const inspired=proposal?.evidence===pair.evidence&&!!proposal?.idea;
     const body=add(panel,'div','','rmc-link-orbit');
-    if(pair.meaning)body.classList.add('rmc-meaning-pair');
+    if(pair.meaning||inspired)body.classList.add('rmc-meaning-pair');
     const nav=add(body,'div','','rmc-link-nav');
     const step=(delta,label)=>{
       const b=button(nav,delta<0?'‹':'›',()=>{
@@ -159,14 +215,14 @@ export function connectionPanel({panel,scope,resume,search,explore,returnTo,clos
         draw(data,delta);
       });
       b.setAttribute('aria-label',label);
-      b.disabled=items.length<2;
+      b.disabled=inspired||items.length<2;
       if(focus===delta&&!b.disabled)b.focus({preventScroll:true});
     };
     step(-1,L('이전 연결','Previous connection'));
     const center=add(nav,'div');
     center.setAttribute('aria-live','polite');
     add(center,'h3',pair.meaning?.title||title(pair.theme,L));
-    add(center,'small',(index+1)+' / '+items.length);
+    if(!inspired)add(center,'small',(index+1)+' / '+items.length);
     step(1,L('다음 연결','Next connection'));
     const path=add(body,'div','','rmc-link-path');
     path.innerHTML='<svg viewBox="0 0 200 64" preserveAspectRatio="none" aria-hidden="true"><path d="M0 32 Q54 4 100 32 T200 32 M0 32 Q54 60 100 32 T200 32"/><path d="M0 32 Q54 4 100 32 T200 32"/><path d="M200 32 Q146 4 100 32 T0 32"/></svg>';
@@ -189,14 +245,17 @@ export function connectionPanel({panel,scope,resume,search,explore,returnTo,clos
       add(text,'mark',source.text.slice(source.start,source.end));
       text.append(source.text.slice(source.end));
     }
+    if(inspired){showIdea(body);return;}
     if(pair.meaning){
       const reason=add(body,'p','','rmc-link-idea rmc-interpretation');
       add(reason,'small',L('내가 찾은 의미','My reading'));
       reason.append(pair.meaning.reason);
-    }else add(body,'p',L(themes[pair.theme][2],themes[pair.theme][3]),'rmc-link-idea');
+    }else if(!scoped)add(body,'p',L(themes[pair.theme][2],themes[pair.theme][3]),'rmc-link-idea');
+    if(scoped&&!hidden)button(body,L('이 두 기억으로 아이디어 내 줘','Suggest an idea from this pair'),()=>void imagine(pair),'rmc-inspire');
     const controls=add(body,'div','','rmc-link-actions');
     const help=add(controls,'details');
     add(help,'summary',L('어떻게 찾았어?','How did you find this?'));
+    if(scoped)add(help,'p',L('제안 모드에서 질문과 자동 감상, 한가할 때가 켜져 있으면 잠시 쉴 때 이 기기의 AI가 아이디어를 먼저 건넬 수 있어. 초안에 담아도 보내거나 작품을 바꾸지는 않아.','With suggestions, questions, automatic impressions and When idle on, local AI may offer an idea during a pause. Adding it to a draft leaves your work unchanged and sends nothing.'));
     add(help,'p',L('작품별 메모와 결정, 감상한 장면과 소리에서 닮은 표현을 찾아 표시했어. 위의 두 작품을 눌러 확인할 수 있어. 연결을 숨겨도 원본과 취향은 그대로야.','I highlighted similar expressions in work notes, plans and observed images or sounds. Select a work to open it. Hiding a pair leaves your originals and taste unchanged.'));
     add(help,'p',L('의미로 찾기는 이 기기의 AI가 한 번에 최대 10개 작품의 짧은 기록을 비교해. 표시한 문구는 원문이고, 그 사이의 의미는 내 해석이야. 한가할 때를 켜 두면 자동 감상 후 새 기록이 있을 때 살펴봐.','Local AI compares short excerpts from up to ten works at a time. The highlights are original words. Their connection is my interpretation. When idle checks new records after automatic observation.'));
     button(controls,hidden?L('다시 보이기','Restore'):L('이 연결 숨기기','Hide this pair'),()=>void load(pair.id));

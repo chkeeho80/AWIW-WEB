@@ -1,6 +1,6 @@
 import { tastePanel } from './reminique-taste.js';
 import { curiosityPanel } from './reminique-curiosity.js';
-import { connectionPanel, previewConnections, discoverMeaning } from './reminique-connections.js';
+import { connectionPanel, previewConnections, discoverMeaning, propose } from './reminique-connections.js';
 
 function add(parent,tag,text='',cls=''){
   const node=document.createElement(tag);
@@ -21,7 +21,7 @@ const names={contrast:['대비','Contrast'],rhythm:['리듬','Rhythm'],stillness
   color:['색감','Color'],texture:['질감','Texture'],movement:['움직임','Movement'],light:['빛','Light'],
   repetition:['반복','Repetition'],change:['변화','Change'],layering:['겹침','Layers'],detail:['디테일','Detail']};
 
-export function mountImpressions({shell,L,getLocale,back,close,wake,canIdle,dream,association}){
+export function mountImpressions({shell,L,getLocale,back,close,wake,canIdle,dream,association,insert}){
   const panel=shell.querySelector('.rmc-senses'),box=shell.querySelector('#rmc-window');
   const lang=()=>getLocale()==='ko'?'ko':'en';
   const label=key=>L(...names[key]);
@@ -274,15 +274,17 @@ export function mountImpressions({shell,L,getLocale,back,close,wake,canIdle,drea
       button(confirm,L('취소','Cancel'),()=>{confirm.remove();forget.hidden=false;forget.focus();}).focus();
     });
   }
-  function connections(scope={},returnTo=list,resume,search=false){
+  function connections(scope={},returnTo=list,resume,search=false,proposal){
     const id=++generation;
     active=true;panel.hidden=false;box.classList.add('rmc-customizing','rmc-sense-view');
     shell.querySelector('[data-options]').setAttribute('aria-expanded','true');
-    connectionPanel({panel,scope,search,resume,returnTo,close,clear,L,button,add,art,time,current:()=>current(id),
-      async explore(task){
+    const subject=association.subject();
+    connectionPanel({panel,scope,search,resume,returnTo,close,clear,L,button,add,art,time,proposal,insert,
+      current:()=>current(id)&&(!(scope?.work||proposal)||subject===association.subject()),
+      async explore(task,pair){
         if(job)return {result:'busy'};
         job=task;glow();
-        try{return await discoverMeaning(scope,lang(),false,task.signal);}
+        try{return await (pair?propose(scope,lang(),task.signal,pair):discoverMeaning(scope,lang(),false,task.signal));}
         finally{if(job===task)job=null;glow();}
       },
       async inspect(source,position){
@@ -291,7 +293,7 @@ export function mountImpressions({shell,L,getLocale,back,close,wake,canIdle,drea
         const item=data.items.find(v=>v.id===source.id&&v.stamp===source.stamp);
         if(!data.enabled||!item)throw new Error('Missing impression');
         cache=data;
-        detail(item,()=>connections(scope,returnTo,position));
+        detail(item,()=>connections(scope,returnTo,position,false,position.proposal));
       }});
   }
   function open(taste=false){

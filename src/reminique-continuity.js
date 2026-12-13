@@ -1,4 +1,5 @@
 import { reasonLabel } from './reminique-labels.js';
+import { propose } from './reminique-connections.js';
 import { decisionQuestion } from './reminique-decisions.js';
 import { byRecall, resting, recallLabel, recallIntent, renderRecall } from './reminique-recall.js';
 
@@ -46,6 +47,8 @@ export function localIntent(text) {
     return {action:'connections',search:true};
   if(/^(?:(?:지금\s*)?(?:(?:이\s*작품|이거|이걸)(?:을)?\s*(?:보니|보니까|보면|보고)\s*)?(?:뭐가?|어떤\s*기억이?)\s*(?:떠올라|떠오르니|떠올랐어)|what comes to mind(?: (?:right now|when you see this))?)[?？ㅋㅎ! ]*$/i.test(line))
     return {action:'association'};
+  if(/^(?:(?:지금\s*)?(?:이\s*작품(?:에|으로|에서|을\s*위한)?\s*)?(?:창작\s*)?(?:아이디어|제안)(?:를|을)?\s*(?:하나\s*)?(?:내\s*줘|줘|해\s*줘|있어|들려\s*줘)|(?:suggest|give me) (?:a creative |an |one )?idea for this(?: work)?)[?？ㅋㅎ! ]*$/i.test(line))
+    return {action:'propose'};
   const question=recallIntent(line)||decisionQuestion(line);
   if(question)return question;
   const note=/^(?:기억해\s*줘|기억해\s*주세요|remember(?: this)?)[\s:：,]+(.+)$/i.exec(line) ||
@@ -82,7 +85,7 @@ function groups(rows) {
   return [...out.values()];
 }
 
-export function mountContinuity({shell,L,getLocale,available,accept,back,insert,dreams,hear,impressions,connections,wonder,association}) {
+export function mountContinuity({shell,L,getLocale,available,accept,back,insert,dreams,hear,impressions,connections,wonder,association,showProposal}) {
   const panel=shell.querySelector('.rmc-memories'),whisper=shell.querySelector('.rmc-whisper');
   const stamp=row=>new Date(row.at).toLocaleString(getLocale(),{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
   const status=row=>row.kind==='pending'?L('보류','Open'):L('결정','Decision');
@@ -278,14 +281,20 @@ export function mountContinuity({shell,L,getLocale,available,accept,back,insert,
   const names=()=>({video:L('영상','video'),image:L('그림','image'),motion:L('움직임','motion'),
     character:L('캐릭터','character'),music:L('음악','music'),voice:L('목소리','voice'),canvas:L('필름','film'),edit:L('편집','edit')});
   let timer,expiry,generation=0,last=0,offered,visit='',checked=false;
+  let ideaTimer,writing;
   const identity=work=>work?work.kind+'/'+work.id:'';
   function dismiss() {
     generation++;clearTimeout(timer);clearTimeout(expiry);
-    offered=null;whisper.hidden=true;whisper.replaceChildren();whisper.classList.remove('rmc-moonrise');
+    clearTimeout(ideaTimer);writing?.abort();writing=null;
+    offered=null;whisper.hidden=true;whisper.replaceChildren();whisper.classList.remove('rmc-moonrise','rmc-spark');
   }
   function take() {
     const saved=offered;
     dismiss();
+    if(saved?.proposal){
+      if(saved.subject===association.subject())showProposal(saved.proposal);
+      return;
+    }
     if(!saved || saved.kind!==here() || identity(saved.work)!==identity(currentWork().work))return;
     if(saved.curiosity)wonder(saved.curiosity);
     else if(saved.id)hear(saved);
@@ -297,8 +306,30 @@ export function mountContinuity({shell,L,getLocale,available,accept,back,insert,
       !document.activeElement?.matches('input,textarea,select,[contenteditable]:not([contenteditable=false])') &&
       !Array.from(document.querySelectorAll('video,audio')).some(media=>!media.paused && !media.muted);
   }
+  function planIdea(){
+    if(!association||!available()||document.hidden)return;
+    const subject=association.subject(),id=generation;
+    if(!subject)return;
+    const valid=()=>id===generation&&!offered&&ready()&&subject===association.subject()&&association.canSuggest();
+    ideaTimer=setTimeout(async function offerIdea(){
+      if(!valid())return;
+      const task=writing=new AbortController();
+      try{
+        const proposal=await propose(association.scope(),getLocale()==='ko'?'ko':'en',task.signal);
+        if(task.signal.aborted||!valid()||proposal.result!=='ready')return;
+        offered={subject,proposal};
+        whisper.classList.add('rmc-spark');
+        element(whisper,'span',(proposal.exercise?L('창작 연습 · ','Quick exercise · '):'')+proposal.idea);
+        button(whisper,L('같이 보자','Explore it'),take);
+        button(whisper,L('지금은 괜찮아','Not now'),dismiss);
+        whisper.hidden=false;
+        expiry=setTimeout(()=>{if(!whisper.contains(document.activeElement))dismiss();},20000);
+      }catch{/* A cancelled or unavailable writer stays quiet. */}
+      finally{if(writing===task)writing=null;}
+    },45000);
+  }
   async function offer(kind,id,visitOnly=false) {
-    if (id!==generation || !ready() || here()!==kind) return;
+    if (id!==generation || offered || writing || !ready() || here()!==kind) return;
     try {
       const scope=currentWork();
       let data;
@@ -315,7 +346,7 @@ export function mountContinuity({shell,L,getLocale,available,accept,back,insert,
           data=await impressions.offer(kind);
       }
       if(identity(scope.work)!==identity(currentWork().work))return;
-      if(!data.invite || id!==generation || !ready() || here()!==kind) return;
+      if(!data.invite || offered || writing || id!==generation || !ready() || here()!==kind) return;
       offered={kind,work:scope.work,id:data.id,curiosity:data.curiosity};
       const name=names()[kind];
       if(data.curiosity){
@@ -344,6 +375,7 @@ export function mountContinuity({shell,L,getLocale,available,accept,back,insert,
   function activity(event) {
     if (shell.contains(event.target) || (event.type==='focusout' && shell.contains(event.relatedTarget))) return;
     dismiss();
+    planIdea();
     const kind=here();
     if(typeof kind!=='string' || !available() || document.hidden)return;
     const id=generation;
@@ -353,10 +385,12 @@ export function mountContinuity({shell,L,getLocale,available,accept,back,insert,
   // reading drafts or attaching a mutation observer to a moving film canvas.
   function entered(){
     if(document.hidden)return;
-    const work=currentWork().work,next=identity(work);
+    const work=currentWork().work,next=identity(work)||association?.subject()||'';
     association?.sync(work);
+    if((writing||offered?.proposal)&&(!ready()||!association.canSuggest()))dismiss();
     if(next===visit)return;
     dismiss();visit=next;checked=false;
+    planIdea();
     if(work && available()){
       const id=generation;
       timer=setTimeout(()=>void offer(work.kind,id,true),12000);
@@ -364,9 +398,9 @@ export function mountContinuity({shell,L,getLocale,available,accept,back,insert,
   }
   setInterval(entered,1600);
   window.addEventListener('focus',()=>{if(!checked){visit='';entered();}});
-  for(const type of ['pointerdown','keyup','focusout','wheel'])document.addEventListener(type,activity,{capture:true,passive:true});
+  for(const type of ['pointerdown','keyup','focusout','wheel','input'])document.addEventListener(type,activity,{capture:true,passive:true});
   document.addEventListener('visibilitychange',dismiss);
   for(const type of ['blur','hashchange','pagehide','awiw:languagechange'])window.addEventListener(type,dismiss);
-  document.addEventListener('keydown',event=>{if(!whisper.hidden && event.key==='Escape')dismiss();},true);
+  document.addEventListener('keydown',event=>{if(writing||(!whisper.hidden&&event.key==='Escape'))dismiss();},true);
   return {show,hide,local,recall,failure,dismiss,take,greeting,hasOffer:()=>!!offered};
 }

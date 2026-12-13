@@ -58,17 +58,17 @@ export function mountAssociation({shell,L,enabled,present,leave,cancelIdle}){
   function refresh(){
     update(scope(),true,0);
   }
-  function open(){
+  function open(proposal){
     const subject=scope();
     update(subject,false,0);
     following=true;
-    present(subject||null);
+    present(subject||null,proposal);
   }
   function reset(){
     following=false;
     display();refresh();
   }
-  button.onclick=open;
+  button.onclick=()=>open();
   // The existing tab check also covers programmatic switches. Recheck after
   // edits settle, without polling the server or reading the contents of edits.
   function activity(event){
@@ -85,5 +85,6 @@ export function mountAssociation({shell,L,enabled,present,leave,cancelIdle}){
   window.addEventListener('focus',refresh);
   window.addEventListener('pagehide',()=>{following=false;cancel();display();selected='';});
   document.addEventListener('visibilitychange',()=>{if(document.hidden){cancel();display();}else refresh();});
-  return {open,sync,scope,refresh,reset};
+  return {open,sync,scope,refresh,reset,subject:()=>key(scope()),
+    canSuggest:()=>!!selected&&selected===key(scope())&&star.classList.contains('rmc-linked')};
 }

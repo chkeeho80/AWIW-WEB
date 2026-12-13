@@ -285,10 +285,14 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
     const allowed=()=>{const s=settings();return s.active && s.auto.style==='suggest';};
     if(!allowed())return;
     const {reasons}=await conversations();
-    return ()=>{
+    // Writing an idea can take time. Check eligibility first, and consume
+    // the shared quiet interval only when a valid idea is ready to show.
+    return (claim=true)=>{
       const {enabled,questions,relationship}=reasons.read();
       if(!allowed() || !enabled || !questions.enabled || questions.nextAt>Date.now() ||
-          ['skipped','told'].includes(relationship.mode) || !reasons.claim(questions.revision,day))return false;
+          ['skipped','told'].includes(relationship.mode))return false;
+      if(!claim)return true;
+      if(!reasons.claim(questions.revision,day))return false;
       memoryHistory.signals?.reset();
       return true;
     };

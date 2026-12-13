@@ -4,6 +4,7 @@ import { keyOf } from './reminique-creation.mjs';
 import { validWork } from './reminique-works.mjs';
 import { permitsMemory } from './reminique-dreams.mjs';
 import { createMeaning } from './reminique-meaning.mjs';
+import { createProposal } from './reminique-proposal.mjs';
 
 // Each match must point to words in an observation or current work note.
 // Keep these bilingual cues narrow. Titles, reactions and generated ideas
@@ -98,7 +99,8 @@ export function createConnections({db,works,continuity,impressions,discover}){
   db.exec('CREATE TABLE IF NOT EXISTS hidden_connections(id TEXT PRIMARY KEY)');
   const hidden=db.prepare('SELECT id FROM hidden_connections');
   const meaning=createMeaning({db,discover,impressions,canPair,idOf});
-  async function collect({scope,showHidden,signal,search,work,preview}){
+  const propose=createProposal({continuity,discover,impressions,meaning});
+  async function collect({scope,showHidden,signal,search,work,preview,writing,browse}){
     let state=await continuity.snapshot(false,preview&&!work);
     const disabled={enabled:false,items:[],hiddenCount:0};
     if(!state.active||state.omitted.has('medium'))return disabled;
@@ -145,6 +147,10 @@ export function createConnections({db,works,continuity,impressions,discover}){
     const selected=related.filter(item=>excluded.has(item.id)===showHidden);
     const items=[...selected,...ordinary.items];
     const hiddenCount=showHidden?items.length:ordinary.hiddenCount+related.filter(item=>excluded.has(item.id)).length;
+    if(scope&&(writing||browse)){
+      for(const pair of items)pair.evidence=digest([scope,pair,state.revision,[...state.omitted].sort()]);
+    }
+    if(writing)return {enabled:true,items,omitted:state.omitted};
     return {enabled:true,items,hiddenCount,mayHint:state.mayHint};
   }
   return async function handle({method,body,signal}){
@@ -158,20 +164,25 @@ export function createConnections({db,works,continuity,impressions,discover}){
       if(!meaning.toggle(body.automatic,body.revision))throw failure(409,'Settings changed.');
       return {data:meaning.control()};
     }
-    const preview=action==='association',idle=action==='associateIdle';
-    if(!change&&!preview&&!idle&&!['read','hidden','browse','discover'].includes(action))throw bad();
+    const preview=action==='association',idle=action==='associateIdle',writing=action==='propose';
+    if(!change&&!preview&&!idle&&!writing&&!['read','hidden','browse','discover'].includes(action))throw bad();
     if(change&&(typeof id!=='string'||!/^[a-f0-9]{64}$/.test(id)))throw bad();
     if(work!==undefined&&!validWork(work))throw bad();
     if(asset!==undefined&&(typeof asset!=='string'||!/^[\w-]{1,160}$/.test(asset)))throw bad();
-    if((preview||idle)&&!work&&!asset)throw bad();
+    if((preview||idle||writing)&&!work&&!asset)throw bad();
+    const scope=work?'w:'+keyOf(work.kind,work.id):asset?'a:'+asset:'';
+    if(writing){
+      if(work&&asset||typeof auto!=='boolean'||!['ko','en'].includes(language)||Object.keys(body).length!==(auto?4:5)||
+          (!auto&&(typeof id!=='string'||!/^[a-f0-9]{64}$/.test(id))))throw bad();
+      return {data:await propose({auto,language,id,kind:work?.kind,signal,collect:()=>collect({scope,signal,work,writing,showHidden:false})})};
+    }
     const searching=action==='discover'||idle;
     if(searching&&!['ko','en'].includes(language))throw bad();
     if(action==='discover'&&(typeof auto!=='boolean'||(auto&&(work||asset))))throw bad();
     if((work&&asset)||Object.keys(body).length!==1+Number(change)+Number(!!(work||asset))+(idle?1:searching?2:0))throw bad();
-    const scope=work?'w:'+keyOf(work.kind,work.id):asset?'a:'+asset:'';
     if(searching)return {data:await meaning.search({scope,signal,language,auto:idle||auto,
       collect:()=>collect({scope,signal,search:true,work,showHidden:false})})};
-    const {mayHint,...data}=await collect({scope,signal,work,preview,showHidden:action==='hidden'||action==='restore'});
+    const {mayHint,...data}=await collect({scope,signal,work,preview,browse:action==='browse',showHidden:action==='hidden'||action==='restore'});
     if(preview){
       const first=data.items[0];
       return {data:first?{count:data.items.length,mayHint,theme:first.theme,title:first.meaning?.title}:{count:0}};
