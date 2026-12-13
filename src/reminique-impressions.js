@@ -1,6 +1,6 @@
 import { tastePanel } from './reminique-taste.js';
 import { curiosityPanel } from './reminique-curiosity.js';
-import { connectionPanel, previewConnections } from './reminique-connections.js';
+import { connectionPanel, previewConnections, discoverMeaning } from './reminique-connections.js';
 
 function add(parent,tag,text='',cls=''){
   const node=document.createElement(tag);
@@ -274,11 +274,17 @@ export function mountImpressions({shell,L,getLocale,back,close,wake,canIdle,drea
       button(confirm,L('취소','Cancel'),()=>{confirm.remove();forget.hidden=false;forget.focus();}).focus();
     });
   }
-  function connections(scope={},returnTo=list,resume){
+  function connections(scope={},returnTo=list,resume,search=false){
     const id=++generation;
     active=true;panel.hidden=false;box.classList.add('rmc-customizing','rmc-sense-view');
     shell.querySelector('[data-options]').setAttribute('aria-expanded','true');
-    connectionPanel({panel,scope,resume,returnTo,close,clear,L,button,add,art,time,current:()=>current(id),
+    connectionPanel({panel,scope,search,resume,returnTo,close,clear,L,button,add,art,time,current:()=>current(id),
+      async explore(task){
+        if(job)return {result:'busy'};
+        job=task;glow();
+        try{return await discoverMeaning(scope,lang(),false,task.signal);}
+        finally{if(job===task)job=null;glow();}
+      },
       async inspect(source,position){
         const data=await post({action:'read'});
         if(!current(id))return;
@@ -302,8 +308,11 @@ export function mountImpressions({shell,L,getLocale,back,close,wake,canIdle,drea
       const task=idleJob=new AbortController();glow();
       try{
         const seen=await post({action:'idle',language:lang()},task.signal);
-        if(['empty','created'].includes(seen.result)&&!task.signal.aborted&&canIdle()&&!document.hidden)
-          await post({action:'idleWonder',language:lang()},task.signal);
+        if(['empty','created'].includes(seen.result)&&!task.signal.aborted&&canIdle()&&!document.hidden){
+          const wonder=await post({action:'idleWonder',language:lang()},task.signal);
+          if(seen.result==='empty'&&['empty','cached','paused'].includes(wonder.result)&&!task.signal.aborted&&canIdle()&&!document.hidden)
+            await discoverMeaning({},lang(),true,task.signal);
+        }
       }catch{/* Idle observations stay quiet. */}
       finally{idleJob=null;glow();}
     }

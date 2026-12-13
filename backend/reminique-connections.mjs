@@ -3,6 +3,7 @@ import { isWorkspaceRequest } from './reminique-assist.mjs';
 import { keyOf } from './reminique-creation.mjs';
 import { validWork } from './reminique-works.mjs';
 import { permitsMemory } from './reminique-dreams.mjs';
+import { createMeaning } from './reminique-meaning.mjs';
 
 // Each match must point to words in an observation or current work note.
 // Keep these bilingual cues narrow. Titles, reactions and generated ideas
@@ -30,27 +31,32 @@ const normalized=text=>text.toLowerCase().replace(/[\s\p{P}]+/gu,'');
 const failure=(statusCode,message)=>Object.assign(new Error(message),{statusCode});
 const note=row=>row.workKey&&(row.kind==='note'||row.kind==='plan');
 const digest=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
+const idOf=(left,right)=>digest([left.token,right.token].sort());
+function canPair(left,right,a,b){
+  return left.key!==right.key&&!left.owners?.has(right.key)&&!right.owners?.has(left.key)&&
+    !(left.sample&&left.sample===right.sample)&&normalized(a)!==normalized(b);
+}
 
 function signals(sources){
   const groups=new Map();
   for(const source of sources){
     for(const {text,time} of source.lines){
       if(!text||uncertain.test(text))continue;
-      const words=normalized(text);
+
       for(const [theme,pattern] of cues){
         const match=pattern.exec(text);
         if(!match)continue;
         if(!groups.has(theme))groups.set(theme,new Map());
         const group=groups.get(theme);
         // Newest note or earliest matching frame per work and cue.
-        if(!group.has(source.key))group.set(source.key,{source,words,quote:{...source.info,text,time,start:match.index,end:match.index+match[0].length}});
+        if(!group.has(source.key))group.set(source.key,{source,quote:{...source.info,text,time,start:match.index,end:match.index+match[0].length}});
       }
     }
   }
   return groups;
 }
 
-export function findConnections(sources,scope,hidden,showHidden){
+export function findConnections(sources,scope,hidden,showHidden,known=new Set()){
   const pairs=new Map();
   for(const [theme,group] of signals(sources)){
     const entries=[...group.values()];
@@ -59,9 +65,7 @@ export function findConnections(sources,scope,hidden,showHidden){
       if(scope&&b.source.key===scope)[a,b]=[b,a];
       const left=a.source,right=b.source;
       if(scope&&left.key!==scope)continue;
-      if(left.owners?.has(right.key)||right.owners?.has(left.key))continue;
-      if(left.sample&&left.sample===right.sample)continue;
-      if(a.words===b.words)continue;
+      if(!canPair(left,right,a.quote.text,b.quote.text))continue;
       const key=[left.key,right.key].sort().join('/');
       const score=(a.quote.kind!==b.quote.kind?4:0)+(a.quote.origin!==b.quote.origin?2:0)+1/group.size;
       if(pairs.has(key)&&pairs.get(key).score>=score)continue;
@@ -73,7 +77,8 @@ export function findConnections(sources,scope,hidden,showHidden){
   let hiddenCount=0;
   for(const {theme,a,b} of sorted){
     if(!hidden.size&&themes.has(theme))continue;
-    const id=digest([a.source.token,b.source.token].sort());
+    const id=idOf(a.source,b.source);
+    if(known.has(id))continue;
     const suppressed=hidden.has(id);
     if(suppressed)hiddenCount++;
     if(suppressed!==showHidden||(!showHidden&&themes.has(theme)))continue;
@@ -83,12 +88,13 @@ export function findConnections(sources,scope,hidden,showHidden){
   return {items,hiddenCount};
 }
 
-export function createConnections({db,works,continuity,impressions}){
+export function createConnections({db,works,continuity,impressions,discover}){
   // Rebuild from current permissions and references. A dismissal saves no
   // source content, does not train taste and never modifies either work.
   db.exec('CREATE TABLE IF NOT EXISTS hidden_connections(id TEXT PRIMARY KEY)');
   const hidden=db.prepare('SELECT id FROM hidden_connections');
-  async function collect(scope,showHidden,signal){
+  const meaning=createMeaning({db,discover,impressions,canPair,idOf});
+  async function collect(scope,showHidden,signal,search=false){
     let state=await continuity.snapshot();
     const disabled={enabled:false,items:[],hiddenCount:0};
     if(!state.active||state.omitted.has('medium'))return disabled;
@@ -115,21 +121,44 @@ export function createConnections({db,works,continuity,impressions}){
         owners:new Set(owners.all(id,id).map(r=>r.ref)),sample:sample.get(id,stamp)?.sample_key});
     }
     sources.sort((a,b)=>b.stamp-a.stamp);
-    return {enabled:true,...findConnections(sources,scope,new Set(hidden.all().map(row=>row.id)),showHidden)};
+    const excluded=new Set(hidden.all().map(row=>row.id));
+    const related=meaning.list(sources,scope,state.omitted);
+    const known=new Set(related.map(item=>item.id));
+    const ordinary=findConnections(sources,scope,excluded,showHidden,known);
+
+    if(search){
+      const blocked=new Set([...excluded,...known,...ordinary.items.map(item=>item.id)]);
+      const eligible=sources.map(source=>({...source,lines:source.lines.filter(line=>!uncertain.test(line.text))}));
+      const fingerprint=digest([state.revision,[...state.omitted].sort(),eligible.map(s=>[s.token,s.lines,s.sample,s.owners&&[...s.owners].sort()]),[...excluded].sort()]);
+      return {enabled:true,sources:eligible,omitted:state.omitted,blocked,fingerprint};
+    }
+    const selected=related.filter(item=>excluded.has(item.id)===showHidden);
+    const items=[...selected,...ordinary.items];
+    const hiddenCount=showHidden?items.length:ordinary.hiddenCount+related.filter(item=>excluded.has(item.id)).length;
+    return {enabled:true,items,hiddenCount};
   }
   return async function handle({method,body,signal}){
     if(!isWorkspaceRequest())throw failure(403,'Open Reminique in the app.');
     if(method!=='POST')throw failure(405,'Unsupported method.');
-    const {action,id,work,asset}=body||{};
+    const {action,id,work,asset,auto,language}=body||{};
     const change=action==='hide'||action==='restore';
     const bad=()=>failure(400,'Invalid connection request.');
-    if(!change&&action!=='read'&&action!=='hidden')throw bad();
+    if(action==='automatic'){
+      if(Object.keys(body).length!==3||typeof body.automatic!=='boolean'||!Number.isSafeInteger(body.revision))throw bad();
+      if(!meaning.toggle(body.automatic,body.revision))throw failure(409,'Settings changed.');
+      return {data:meaning.control()};
+    }
+    if(!change&&!['read','hidden','browse','discover'].includes(action))throw bad();
     if(change&&(typeof id!=='string'||!/^[a-f0-9]{64}$/.test(id)))throw bad();
     if(work!==undefined&&!validWork(work))throw bad();
     if(asset!==undefined&&(typeof asset!=='string'||!/^[\w-]{1,160}$/.test(asset)))throw bad();
-    if((work&&asset)||Object.keys(body).length!==1+Number(change)+Number(!!(work||asset)))throw bad();
+    const searching=action==='discover';
+    if(searching&&(typeof auto!=='boolean'||!['ko','en'].includes(language)||(auto&&(work||asset))))throw bad();
+    if((work&&asset)||Object.keys(body).length!==1+Number(change)+Number(!!(work||asset))+(searching?2:0))throw bad();
     const scope=work?'w:'+keyOf(work.kind,work.id):asset?'a:'+asset:'';
+    if(searching)return {data:await meaning.search({scope,signal,language,auto,collect:()=>collect(scope,false,signal,true)})};
     const data=await collect(scope,action==='hidden'||action==='restore',signal);
+    if(action==='browse')data.meaning=meaning.control();
     if(!change)return {data};
     if(!data.items.some(item=>item.id===id))throw failure(409,'Connection changed.');
     db.prepare(action==='hide'?'INSERT OR IGNORE INTO hidden_connections VALUES(?)':'DELETE FROM hidden_connections WHERE id=?').run(id);

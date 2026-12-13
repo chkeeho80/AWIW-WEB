@@ -42,6 +42,8 @@ export function localIntent(text) {
     return {action:'connections'};
   if(/^(?:이\s*작품(?:과|이랑|하고)\s*(?:닮은|비슷한)\s*작품(?:이|을)?\s*(?:있어|있니|찾아\s*줘|보여\s*줘)?|(?:show )?works like this(?: one)?)[?？ㅋㅎ! ]*$/i.test(line))
     return {action:'connections',scoped:true};
+  if(/^(?:(?:말이\s*달라도\s*)?(?:뜻|의미)(?:가|는)?\s*(?:통하는|닮은|비슷한)\s*(?:작품|기억)(?:들)?[을를]?\s*(?:찾아\s*줘|찾아\s*봐|보여\s*줘)|(?:말이\s*달라도\s*닮은\s*작품\s*찾아\s*줘)|의미로\s*(?:찾기|찾아\s*줘)|find (?:works|memories) (?:by|with similar) meaning)[?？ㅋㅎ! ]*$/i.test(line))
+    return {action:'connections',search:true};
   const question=recallIntent(line)||decisionQuestion(line);
   if(question)return question;
   const note=/^(?:기억해\s*줘|기억해\s*주세요|remember(?: this)?)[\s:：,]+(.+)$/i.exec(line) ||

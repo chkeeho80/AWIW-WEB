@@ -39,8 +39,8 @@ export function createDreams({db,works,continuity,gallery,host={},jobAssets}) {
   const drop=db.prepare('DELETE FROM dream_journal WHERE id=?');
   const suppress=db.prepare('INSERT OR IGNORE INTO dream_suppressed SELECT digest FROM dream_journal WHERE id=?');
   const visits=createDreamVisits(db,continuity);
-  let pending,closed=false;
-  const impressions=createImpressions({db,gallery,continuity,host,dreamBusy:()=>!!pending,getTaste:()=>taste,getDreams:()=>journal(),
+  let pending,thinking,closed=false;
+  const impressions=createImpressions({db,gallery,continuity,host,dreamBusy:()=>!!(pending||thinking),getTaste:()=>taste,getDreams:()=>journal(),
     reflectionFor:asset=>guidance(undefined,asset)});
   const reflections=createReflections({db,jobAssets,visits});
   const taste=createTaste(db);
@@ -73,7 +73,7 @@ export function createDreams({db,works,continuity,gallery,host={},jobAssets}) {
     const profile=await taste.profile(rows,()=>journal());
     return tasteCue(profile,rows.filter(row=>picked.some(r=>r.key==='s:'+row.id)));
   }
-  function yieldWork() {pending?.abort();impressions.stop();}
+  function yieldWork() {pending?.abort();thinking?.abort();impressions.stop();}
   host.onYield?.(yieldWork);
   function forget(id) {
     yieldWork();
@@ -198,10 +198,43 @@ export function createDreams({db,works,continuity,gallery,host={},jobAssets}) {
     return chosen;
   }
   const idle=async()=>!closed && !await host.busy?.();
+  const writingModel=info=>{
+    const models=info?.models?.filter(m=>m.installed&&m.selected)||[];
+    return info?.ready && (models.find(m=>m.id==='qwen3-8b')||models.find(m=>!m.vision)||models[0]);
+  };
+  // Share the existing idle slot with dreams and sensory work. An ordinary
+  // memory read never starts a model and there is no remote fallback.
+  async function discover(signal,run){
+    if(closed||thinking||pending||impressions.busy())return {result:'busy'};
+    const controller=thinking=new AbortController();
+    const bound=AbortSignal.any([controller.signal,AbortSignal.timeout(120000),...(signal?[signal]:[])]);
+    const beforeLoad=async()=>{
+      bound.throwIfAborted();
+      if(!continuity.enabled()||!await idle())controller.abort();
+      bound.throwIfAborted();
+    };
+    let timer,checking=false;
+    try{
+      if(!await idle())return {result:'busy'};
+      const runtime=host.runtime,info=await runtime?.status();
+      if(info?.queued||info?.activeModelId||['running','preparing'].includes(info?.status))return {result:'busy'};
+      const model=writingModel(info);
+      if(!model)return {result:'unavailable'};
+      await beforeLoad();
+      timer=setInterval(async()=>{
+        if(checking||bound.aborted)return;
+        checking=true;
+        try{await beforeLoad();}catch{controller.abort();}finally{checking=false;}
+      },2000);
+      timer.unref?.();
+      return await run(runtime,{modelId:model.id,cpuOnly:true,unloadAfter:true,samplingProfile:'grounded',signal:bound,beforeLoad});
+    }catch{return {result:bound.aborted?'stopped':'failed'};}
+    finally{clearInterval(timer);thinking=null;}
+  }
   async function run({language,work,auto,focus},signal,manual) {
     const initial=flags();
     if(!initial.enabled || (auto && !initial.automatic))return 'paused';
-    if(pending || impressions.busy() || !await idle() || pending || impressions.busy()) return 'busy';
+    if(thinking || pending || impressions.busy() || !await idle() || thinking || pending || impressions.busy()) return 'busy';
     const review=manual||(auto&&impressions.automatic()&&reflections.possible()?{action:'reflectIdle'}:null);
     const resting=auto && Date.now()-initial.lastAt<18*hour;
     if(!review&&resting)return 'rest';
@@ -218,8 +251,8 @@ export function createDreams({db,works,continuity,gallery,host={},jobAssets}) {
       let info;
       try {info=await runtime?.status();} catch {return 'busy';}
       if (info?.queued || ['running','preparing'].includes(info?.status) || info?.activeModelId) return 'busy';
-      const models=info?.models?.filter(m=>m.installed&&m.selected)||[];
-      const model=info?.ready && (models.find(m=>m.id==='qwen3-8b')||models.find(m=>!m.vision)||models[0]);
+
+      const model=writingModel(info);
       if(target&&!model&&manual)return 'unavailable';
       if(!model&&resting)return 'rest';
       if(!await idle())return 'busy';
@@ -367,5 +400,5 @@ export function createDreams({db,works,continuity,gallery,host={},jobAssets}) {
     const dreams=await journal(body.work,undefined,true);
     return {data:{...flags(),dreams,...(result?{result}:{})}};
   }
-  return {handle,forget,yieldWork,impressions,experiences,close(){closed=true;yieldWork();impressions.close();}};
+  return {handle,discover,forget,yieldWork,impressions,experiences,close(){closed=true;yieldWork();impressions.close();}};
 }

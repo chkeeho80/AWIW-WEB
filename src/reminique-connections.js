@@ -18,8 +18,9 @@ const themes={
   close:['가까이 다가간 시선','A closer look','비슷한 구도로 가까이 다가간 뒤에야 장소를 보여 주면 어때?','Try matching close-ups before revealing the two settings.'],
 };
 const title=(theme,L)=>L(themes[theme][0],themes[theme][1]);
-async function request(body){
-  const response=await fetch('/api/reminique/connections',{method:'POST',cache:'no-store',
+export const discoverMeaning=(scope,language,auto,signal)=>request({...scope,action:'discover',language,auto},signal);
+async function request(body,signal){
+  const response=await fetch('/api/reminique/connections',{signal,method:'POST',cache:'no-store',
     headers:{'Content-Type':'application/json','X-AWIW-Request':'1'},body:JSON.stringify(body)});
   if(!response.ok)throw new Error(String(response.status));
   return response.json();
@@ -30,20 +31,20 @@ export async function previewConnections(button,L){
     const {items}=await request({action:'read'});
     if(items.length&&button.isConnected){
       const hint=document.createElement('span');
-      hint.textContent=title(items[0].theme,L)+(items.length>1?'  +'+(items.length-1):'');
+      hint.textContent=(items[0].meaning?.title||title(items[0].theme,L))+(items.length>1?'  +'+(items.length-1):'');
       button.append(hint);
     }
   }catch{/* The full view offers retry. */}
 }
 
-export function connectionPanel({panel,scope,resume,returnTo,close,clear,L,button,add,art,time,current,inspect}){
-  let hidden=!!resume?.hidden,index=0,serial=0;
-  const read=()=>request({...scope,action:hidden?'hidden':'read'});
+export function connectionPanel({panel,scope,resume,search,explore,returnTo,close,clear,L,button,add,art,time,current,inspect}){
+  let hidden=!!resume?.hidden,index=0,serial=0,task,notice;
+  const read=()=>request({...scope,action:hidden?'hidden':'browse'});
   const active=ticket=>current()&&ticket===serial;
   function head(){
     clear();
     const row=add(panel,'div','','rmc-dream-head rmc-review-head');
-    button(row,L('‹ 이전','‹ Back'),returnTo);
+    button(row,L('‹ 이전','‹ Back'),()=>{task?.abort();returnTo();});
     const h=add(row,'h2',hidden?L('숨긴 연결','Hidden'):L('기억 사이','Connections'));
     h.tabIndex=-1;h.focus({preventScroll:true});
     return row;
@@ -54,6 +55,7 @@ export function connectionPanel({panel,scope,resume,returnTo,close,clear,L,butto
     if(retry)button(panel,L('다시 보기','Try again'),()=>load(),'rmc-blue');
   }
   async function open(pair,side){
+    task?.abort();
     const ticket=++serial;
     try{
       const data=await read();
@@ -69,7 +71,61 @@ export function connectionPanel({panel,scope,resume,returnTo,close,clear,L,butto
       if(active(ticket))explain(L('지금은 이 연결을 확인할 수 없어.','This connection is no longer available.'),true);
     }
   }
+  function tools(data){
+    const row=add(panel,'div','','rmc-meaning');
+    const action=button(row,L('의미로 찾기','Find by meaning'),()=>void start(),'rmc-meaning-find');
+    const {automatic,revision}=data.meaning;
+    const toggle=button(row,L('한가할 때','When idle'),async()=>{
+      toggle.disabled=true;
+      const ticket=++serial;
+      try{
+        await request({action:'automatic',revision,automatic:!automatic});
+        if(active(ticket))void load();
+      }catch{if(active(ticket))explain(L('설정을 새로 확인해 줘.','Check the settings again.'),true);}
+    },'rmc-auto');
+    toggle.setAttribute('role','switch');toggle.setAttribute('aria-checked',String(automatic));
+    toggle.setAttribute('aria-label',L('한가할 때 로컬 AI로 의미가 닮은 두 작품 찾기','Find similar works with local AI while idle'));
+    const status=add(panel,'p',notice||'','rmc-meaning-state');
+    status.setAttribute('role','status');
+    notice='';
+    async function start(){
+      if(task){task.abort();return;}
+      const ticket=++serial;
+      const run=task=new AbortController();
+      row.classList.add('is-searching');
+      if(!data.items.length){
+        const motion=add(panel,'div','','rmc-meaning-motion');
+        motion.setAttribute('aria-hidden','true');
+        for(let i=0;i<3;i++)add(motion,'i');
+      }
+      toggle.disabled=true;
+      action.textContent=L('멈추기','Stop');
+      status.textContent=L('이 기기의 AI가 작품에 담긴 뜻을 살펴보고 있어…','Local AI is comparing details across works…');
+      let outcome;
+      try{outcome=await explore(run);}
+      catch{outcome={result:run.signal.aborted?'stopped':'failed'};}
+      if(!active(ticket))return;
+      task=null;
+      if(outcome.result==='found'){
+        resume={id:outcome.id};
+      }else{
+        const messages={
+          busy:L('다른 작업이 끝나면 다시 불러 줘.','Try again when the current task is done.'),
+          stopped:L('탐색을 멈췄어.','Search stopped.'),
+          changed:L('기록이 바뀌어서 새로 살펴봐야 해.','The records changed. Try again.'),
+          unavailable:L('로컬 AI 설정에서 글을 읽을 모델을 준비해 줘.','Set up a text model in Local AI settings.'),
+          empty:L('지금 비교할 수 있는 새 작품 쌍이 없어.','No new pair of works is available to compare.'),
+          none:L('이번에 살펴본 기록에는 뚜렷한 공통점이 없었어.','I found no clear parallel in this group.'),
+          unverified:L('두 원문에서 근거를 확인하지 못해 연결하지 않았어.','I couldn’t verify the match against both originals.'),
+        };
+        notice=messages[outcome.result]||L('지금은 비교를 마치지 못했어.','I couldn’t finish comparing these works.');
+      }
+      void load();
+    }
+    if(search){search=false;void start();}
+  }
   function draw(data,focus=0){
+    task?.abort();task=null;
     const {items,hiddenCount}=data;
     const top=head();
     top.classList.add('rmc-link-head');
@@ -79,7 +135,9 @@ export function connectionPanel({panel,scope,resume,returnTo,close,clear,L,butto
         hidden=!hidden;index=0;void load();
       },'rmc-blue');
     }
+    if(!hidden)tools(data);
     if(!items.length){
+      if(task||panel.querySelector('.rmc-meaning-state')?.textContent)return;
       add(panel,'p',hiddenCount?L('지금은 숨겨 둔 연결만 있어.','All current connections are hidden.'):
         scope.work||scope.asset?L('아직 이 작품과 닮은 단서를 다른 작품에서 찾지 못했어.','No other work shares a detail I can point to yet.'):
         L('아직 두 작품에서 함께 짚을 만한 단서가 없어. 작품별 메모와 감상에 같은 빛이나 소리, 리듬이 남으면 여기에 보여 줄게.','I’ll show a connection when two work notes or observations share a detail like light, sound or rhythm.'),'rmc-link-empty');
@@ -88,6 +146,7 @@ export function connectionPanel({panel,scope,resume,returnTo,close,clear,L,butto
     index=Math.min(index,items.length-1);
     const pair=items[index];
     const body=add(panel,'div','','rmc-link-orbit');
+    if(pair.meaning)body.classList.add('rmc-meaning-pair');
     const nav=add(body,'div','','rmc-link-nav');
     const step=(delta,label)=>{
       const b=button(nav,delta<0?'‹':'›',()=>{
@@ -101,7 +160,7 @@ export function connectionPanel({panel,scope,resume,returnTo,close,clear,L,butto
     step(-1,L('이전 연결','Previous connection'));
     const center=add(nav,'div');
     center.setAttribute('aria-live','polite');
-    add(center,'h3',title(pair.theme,L));
+    add(center,'h3',pair.meaning?.title||title(pair.theme,L));
     add(center,'small',(index+1)+' / '+items.length);
     step(1,L('다음 연결','Next connection'));
     const path=add(body,'div','','rmc-link-path');
@@ -124,14 +183,20 @@ export function connectionPanel({panel,scope,resume,returnTo,close,clear,L,butto
       add(text,'mark',source.text.slice(source.start,source.end));
       text.append(source.text.slice(source.end));
     }
-    add(body,'p',L(themes[pair.theme][2],themes[pair.theme][3]),'rmc-link-idea');
+    if(pair.meaning){
+      const reason=add(body,'p','','rmc-link-idea rmc-interpretation');
+      add(reason,'small',L('내가 찾은 의미','My reading'));
+      reason.append(pair.meaning.reason);
+    }else add(body,'p',L(themes[pair.theme][2],themes[pair.theme][3]),'rmc-link-idea');
     const controls=add(body,'div','','rmc-link-actions');
     const help=add(controls,'details');
     add(help,'summary',L('어떻게 찾았어?','How did you find this?'));
     add(help,'p',L('작품별 메모와 결정, 감상한 장면과 소리에서 닮은 표현을 찾아 표시했어. 위의 두 작품을 눌러 확인할 수 있어. 연결을 숨겨도 원본과 취향은 그대로야.','I highlighted similar expressions in work notes, plans and observed images or sounds. Select a work to open it. Hiding a pair leaves your originals and taste unchanged.'));
+    add(help,'p',L('의미로 찾기는 이 기기의 AI가 한 번에 최대 10개 작품의 짧은 기록을 비교해. 표시한 문구는 원문이고, 그 사이의 의미는 내 해석이야. 한가할 때를 켜 두면 자동 감상 후 새 기록이 있을 때 살펴봐.','Local AI compares short excerpts from up to ten works at a time. The highlights are original words. Their connection is my interpretation. When idle checks new records after automatic observation.'));
     button(controls,hidden?L('다시 보이기','Restore'):L('이 연결 숨기기','Hide this pair'),()=>void load(pair.id));
   }
   async function load(id){
+    task?.abort();task=null;
     const ticket=++serial;
     head();
     if(!scope)return explain(L('먼저 비교할 저장 작품을 열어 줘.','Open a saved work first.'));

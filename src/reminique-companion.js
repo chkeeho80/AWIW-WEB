@@ -264,7 +264,7 @@ export function mountCompanion({getLocale,isMotionReduced}) {
     if(intent?.action==='connections'){
       const scope=intent.scoped?currentWork():{};
       draft.value='';grow();state();
-      impressions.connections(intent.scoped&&!scope.work?null:scope,back);return;
+      impressions.connections(intent.scoped&&!scope.work?null:scope,back,undefined,intent.search);return;
     }
     if(intent?.action==='recall'){
       draft.value='';grow();state();continuity.recall(intent,currentArea());return;

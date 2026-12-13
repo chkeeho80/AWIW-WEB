@@ -37,7 +37,7 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
   const works=createWorkReader({films,creations});
   const continuity=memoryHistory && createContinuity({db,reference,controls,memoryHistory,conversations,works});
   const dreams=continuity && createDreams({db,works,continuity,gallery,host:dreamHost,jobAssets});
-  const connections=dreams && createConnections({db,works,continuity,impressions:dreams.impressions});
+  const connections=dreams && createConnections({db,works,continuity,discover:dreams.discover,impressions:dreams.impressions});
   const companion=createCompanion(aiBrain,continuity);
   const sharing = memoryHistory && externalReferences(db,reference,memoryHistory);
   const excluded = new Set(db.prepare('SELECT asset FROM excluded').all().map(row => row.asset));
