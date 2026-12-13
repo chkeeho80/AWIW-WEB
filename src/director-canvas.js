@@ -886,17 +886,15 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     // A video card may use one of the person's own video models (Create → Video → My models) instead of the default files.
     const engineWay = node.kind === 'video' ? (!stills && !pictures || node.start !== false && (stills === 1 || node.ends && stills === 2) && !spoken ? 'minimax-h3' : 'fasth3-omni') : '';
     const ownModel = node.kind === 'video' && node.videoModel ? s.videoModels.find(row => row.id === node.videoModel) : null;
-    // One list of every video model, chosen by the person: FastH3 Omni (made from references), MiniMax H3 (carried on from a start
-    // picture, or from words), and each of the person's own models for each way it was saved for. A card nobody has chosen for
-    // yet shows the one its wiring makes it with (the server's rule for a card without a choice); choosing writes the way down.
+    // One list of every video model: FastH3 Omni (made from references), MiniMax H3 (carried on from a start picture, or from
+    // words), then the person's own models, each once by its name. An own model saved for both ways is made the way the card's
+    // wiring calls for (as a card with no choice is); one saved for a single way is made that way.
     const chosenWay = node.via === 'reference' ? 'fasth3-omni' : node.via === 'image' ? 'minimax-h3' : engineWay;
-    const wayShort = id => tr(id === 'fasth3-omni' ? 'videoModelWayReference' : 'videoModelWayStart');
     // What the server will really use with the way written on the card (its rule: nothing wired → words with MiniMax H3; start picture
     // → MiniMax H3 when a picture is wired and nothing is spoken; references → FastH3 Omni).
     const realWay = node.kind !== 'video' ? '' : !(stills || pictures) ? 'minimax-h3' : node.via === 'reference' ? 'fasth3-omni' : node.via === 'image' ? (stills >= 1 && !spoken ? 'minimax-h3' : 'fasth3-omni') : engineWay;
-    const modelValue = node.videoModel ? node.videoModel + '|' + chosenWay : 'way:' + chosenWay;
-    const modelRows = [['way:fasth3-omni', 'FastH3 Omni'], ['way:minimax-h3', 'MiniMax H3'],
-      ...s.videoModels.flatMap(row => row.recipes.filter(id => ['fasth3-omni', 'minimax-h3'].includes(id)).map(id => [row.id + '|' + id, row.recipes.length > 1 ? row.name + ' · ' + wayShort(id) : row.name]))];
+    const modelValue = node.videoModel ? 'own:' + node.videoModel : 'way:' + chosenWay;
+    const modelRows = [['way:fasth3-omni', 'FastH3 Omni'], ['way:minimax-h3', 'MiniMax H3'], ...s.videoModels.map(row => ['own:' + row.id, row.name])];
     const modelPick = node.kind === 'video' && !['join', 'motion'].includes(node.mode) ? `<select class="dc-select dc-video-model" data-dc-field="videoModel" aria-label="${esc(tr('videoModelLabel'))}" title="${esc(tr('videoModelLabel'))}">${modelRows.some(([value]) => value === modelValue) ? '' : option(modelValue, '—', modelValue)}${modelRows.map(([value, label]) => option(value, label, modelValue)).join('')}</select>` : '';
     const modelNote = node.kind === 'video' ? node.videoModel && !ownModel ? `<p class="dc-note dc-warn">${esc(tr('videoModelGone'))}</p>` : node.via === 'image' && realWay === 'fasth3-omni' ? `<p class="dc-note">${esc(tr('videoModelNeedsStart'))}</p>` : '' : '';
     const model = node.kind === 'video' ? modelPick : pictures ? `<select class="dc-select" data-dc-field="editEngine" aria-label="${esc(tr('model'))}" title="${esc(tr('editEngineHint'))}">${[['auto', tr('editAuto')], ['flux3-reference-edit', tr('editFlux')], ['reference-edit', tr('editQwen')]].map(([id, name]) => option(id, name, node.editEngine || 'auto')).join('')}</select>`
@@ -1449,9 +1447,11 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     if (name === 'castModel') { if (target.value in CAST_MODELS && target.value !== 'z-image-turbo') node.models = [target.value]; else delete node.models; touch(); return paint(); }
     if (name === 'hold') { if (target.checked) node.hold = true; else delete node.hold; touch(); return paint(); }
     // The video model goes onto every picked video card at once.
-    if (name === 'videoModel') { const [first, second] = target.value.split('|'), way = target.value.startsWith('way:') ? target.value.slice(4) : second, id = s.videoModels.some(row => row.id === first && row.recipes.includes(way)) ? first : '';
-      if (!['fasth3-omni', 'minimax-h3'].includes(way)) return paint();
-      for (const card of [...s.picked].map(byId).filter(row => row?.kind === 'video' && !['join', 'motion'].includes(row.mode))) { card.via = way === 'fasth3-omni' ? 'reference' : 'image'; if (id) card.videoModel = id; else delete card.videoModel; }
+    if (name === 'videoModel') { const value = target.value, own = value.startsWith('own:') ? s.videoModels.find(row => row.id === value.slice(4)) : null, way = value.startsWith('way:') ? value.slice(4) : '';
+      if (!own && !['fasth3-omni', 'minimax-h3'].includes(way)) return paint();
+      for (const card of [...s.picked].map(byId).filter(row => row?.kind === 'video' && !['join', 'motion'].includes(row.mode))) {
+        if (own) { card.videoModel = own.id; const ways = own.recipes.filter(id => ['fasth3-omni', 'minimax-h3'].includes(id)); if (ways.length === 1) card.via = ways[0] === 'fasth3-omni' ? 'reference' : 'image'; else delete card.via; }
+        else { delete card.videoModel; card.via = way === 'fasth3-omni' ? 'reference' : 'image'; } }
       touch(); return paint(); }
     if (name === 'via') { if (target.value === 'image' || target.value === 'reference') node.via = target.value; else delete node.via; touch(); return paint(); }
     if (name === 'move') { if (target.value === 'out' || target.value === 'in' || target.value === 'close') node.move = target.value; else delete node.move; touch(); return paint(); }
