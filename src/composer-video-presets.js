@@ -20,7 +20,10 @@ export async function sendVideoPreset(fetcher, method, path, body) {
 
 // The preset the current settings are: same way, same file, same sampler.
 export function matchingVideoPreset(presets, draft) {
-  return (presets || []).find(row => row.recipes.includes(draft.recipeId) && basename(row.primary) === basename(draft.models?.primary) && (row.sampler || '') === (draft.sampler || '')) || null;
+  // A model is "in use" only when its file, sampler, LoRAs (and steps, where this way lets them change) are all set now.
+  const loras = list => (list || []).filter(row => row?.name).map(row => basename(row.name) + '@' + Number(row.strengthModel ?? 1)).sort().join('|');
+  return (presets || []).find(row => row.recipes.includes(draft.recipeId) && basename(row.primary) === basename(draft.models?.primary) && (row.sampler || '') === (draft.sampler || '')
+    && loras(row.loras) === loras(draft.loras) && (draft.recipeId === 'fasth3-omni' || !Number.isInteger(row.steps) || !Number.isInteger(draft.steps) || row.steps === draft.steps)) || null;
 }
 
 // Which way a preset is used in when chosen: the current one when it is made for it, otherwise its first.
@@ -39,36 +42,22 @@ export function videoPresetDraft(draft, preset, recipe) {
   return next;
 }
 
-// What is saved from the current settings.
-export function videoPresetFromDraft(draft, { name, recipes }) {
-  // The steps are kept even where this way fixes them (FastH3: 8): the other way (MiniMax H3) then runs the checkpoint at them too.
-  return { name, recipes, primary: draft.models?.primary || '', sampler: draft.sampler || '', steps: Number.isInteger(draft.steps) ? draft.steps : null,
-    loras: (draft.loras || []).filter(row => row?.name).slice(0, 15).map(row => ({ name: row.name, strengthModel: row.strengthModel ?? 1, ...(row.strengthClip !== undefined ? { strengthClip: row.strengthClip } : {}), ...(row.phase && row.phase !== 'both' ? { phase: row.phase } : {}) })) };
-}
-
 export const videoPresetWays = presets => (presets || []).filter(row => row.recipes.some(id => H3_WAYS.includes(id)));
 
-// The "My models" part at the top of the sheet: the saved models as plain lines, and one line to keep what is set now.
-export function videoPresetPart({ presets = [], draft, recipe, deleting = '', saving = false, tr, esc, button }) {
+// The "My models" part at the top of the sheet: the saved models as plain lines with Use, Edit and Delete, and a
+// "New model" button that opens the window where one is made (src/composer-video-preset-editor.js).
+export function videoPresetPart({ presets = [], draft, recipe, deleting = '', tr, esc, button }) {
   if (recipe?.family !== 'h3') return '';
   const current = matchingVideoPreset(presets, draft);
   const ways = id => id === 'fasth3-omni' ? tr('presetWayReference') : tr('presetWayStart');
   const rows = presets.map(row => `<li class="cv-preset-row" data-current="${current?.id === row.id}">
       <span class="cv-preset-name"><strong>${esc(row.name)}</strong><small>${esc(fileName(row.primary))}${row.sampler ? ' · ' + esc(row.sampler) : ''}${row.steps ? ' · ' + esc(tr('presetSteps', { steps: row.steps })) : ''}${row.loras?.length ? ' · LoRA ' + row.loras.length : ''} · ${esc(row.recipes.map(ways).join(' + '))}</small></span>
-      <span class="cv-preset-actions">${current?.id === row.id ? `<span class="cv-preset-using">${esc(tr('presetInUse'))}</span>` : button('use-video-preset', tr('presetUse'), { value: row.id, text: true })}${button('delete-video-preset', deleting === row.id ? tr('presetDeleteConfirm') : tr('presetDelete'), { value: row.id, text: true, className: deleting === row.id ? 'cv-preset-delete-armed' : 'composer-control-bare' })}</span>
+      <span class="cv-preset-actions">${current?.id === row.id ? `<span class="cv-preset-using">${esc(tr('presetInUse'))}</span>` : button('use-video-preset', tr('presetUse'), { value: row.id, text: true })}${button('edit-video-preset', tr('presetEdit'), { value: row.id, text: true, className: 'composer-control-bare' })}${button('delete-video-preset', deleting === row.id ? tr('presetDeleteConfirm') : tr('presetDelete'), { value: row.id, text: true, className: deleting === row.id ? 'cv-preset-delete-armed' : 'composer-control-bare' })}</span>
     </li>`).join('');
-  const here = recipe.id;
   return `<section class="cv-settings-part cv-presets" data-cv-presets>
-    <header class="cv-settings-part-heading"><h3>${esc(tr('presetTitle'))}</h3></header>
-    <p class="cv-muted cv-small">${esc(tr('presetHelp'))}</p>
+    <header class="cv-settings-part-heading"><h3>${esc(tr('presetTitle'))}</h3><div>${button('new-video-preset', '＋ ' + tr('presetNew'), { text: true, className: 'cv-preset-new', attributes: 'aria-haspopup="dialog"' })}</div></header>
+    <p class="cv-muted cv-small">${esc(tr(rows ? 'presetHelp' : 'presetEmpty'))}</p>
     ${rows ? `<ul class="cv-preset-list">${rows}</ul>` : ''}
-    ${current ? '' : `<div class="cv-preset-save">
-      <label class="field"><span>${esc(tr('presetName'))}</span><input data-cv-preset-name maxlength="60" placeholder="${esc(tr('presetNamePlaceholder'))}"></label>
-      <div class="cv-preset-ways" role="group" aria-label="${esc(tr('presetWays'))}">
-        ${H3_WAYS.map(id => `<label class="cv-check"><input type="checkbox" data-cv-preset-way="${id}"${id === here ? ' checked' : ''}><span>${esc(ways(id))}</span></label>`).join('')}
-      </div>
-      ${button('save-video-preset', saving ? tr('presetSaving') : tr('presetSave'), { text: true, primary: true })}
-    </div>`}
   </section>`;
 }
 

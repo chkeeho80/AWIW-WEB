@@ -58,7 +58,8 @@ import { describeSavedWork, savedWorkMatches } from './composer-work-summary.js'
 import { bindComposerSplitters, readPanelGeometry } from './composer-regions.js';
 import { libraryHasResult } from './create-library-check.js';
 import { bindStageTilt } from './stage-motion.js';
-import { fetchVideoPresets, sendVideoPreset, matchingVideoPreset, videoPresetRecipe, videoPresetDraft, videoPresetFromDraft, videoPresetWays, videoPresetPart, videoSamplerControl } from './composer-video-presets.js';
+import { openVideoPresetEditor } from './composer-video-preset-editor.js';
+import { fetchVideoPresets, sendVideoPreset, matchingVideoPreset, videoPresetRecipe, videoPresetDraft, videoPresetWays, videoPresetPart, videoSamplerControl } from './composer-video-presets.js';
 
 const STORAGE = 'awiw.composer.video.v1';
 const tr = (key, values) => t(`composerVideo.${key}`, values);
@@ -1029,7 +1030,7 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
       modelActions: contextView(), runtimeSettings: `<section class="cv-runtime-settings"><div data-cv-memory>${memoryView()}</div></section>`,
       outputFolder: outputFolderView(), disabled: state.submitting || busyProject(),
       presets: videoPresetWays(presets), presetId: matchingVideoPreset(presets, d)?.id || '',
-      presetPart: videoPresetPart({ presets, draft: d, recipe: r, deleting: presetDeleting, saving: presetSaving, tr, esc, button }), samplerControl: videoSamplerControl({ draft: d, recipe: r, catalog: state.catalog, tr, esc }),
+      presetPart: videoPresetPart({ presets, draft: d, recipe: r, deleting: presetDeleting, tr, esc, button }), samplerControl: videoSamplerControl({ draft: d, recipe: r, catalog: state.catalog, tr, esc }),
       tr, esc, button, number, check, choices });
   }
   function outputFolderView() {
@@ -1217,7 +1218,7 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
     }finally{if(own===epoch&&token===projectRead){noticeTransition=false;state.projectTransition=false;paintForm();paintResults();paintClipTools();}}
   }
   // The person's own video models (Model files · Advanced → My models; also chosen on Director video cards).
-  let presets = [], presetDeleting = '', presetSaving = false;
+  let presets = [], presetDeleting = '';
   async function loadPresets() { try { presets = await fetchVideoPresets(fetcher); } catch { presets = []; } if (host) paintForm(); }
   async function usePreset(id) {
     const preset = presets.find(row => row.id === id); if (!preset || busyProject() || state.conflict) return false;
@@ -1228,15 +1229,11 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
     if (!(r.models?.primary || []).includes(preset.primary)) { toast(tr('presetFileMissing', { file: preset.primary }), { kind: 'error' }); return false; }
     state.draft = videoPresetDraft(state.draft, preset, r); persist({ userEdit: true }); paintForm(); inspectStorage(); return true;
   }
-  async function savePreset() {
-    if (presetSaving) return;
-    const sheet = host.querySelector('[data-cv-presets]'), name = String(sheet?.querySelector('[data-cv-preset-name]')?.value || '').trim();
-    const recipes = [...(sheet?.querySelectorAll('[data-cv-preset-way]:checked') || [])].map(input => input.dataset.cvPresetWay);
-    if (!name) { toast(tr('presetNameNeeded'), { kind: 'error' }); sheet?.querySelector('[data-cv-preset-name]')?.focus(); return; }
-    if (!recipes.length) { toast(tr('presetWayNeeded'), { kind: 'error' }); return; }
-    presetSaving = true; paintForm();
-    try { await sendVideoPreset(fetcher, 'POST', '', videoPresetFromDraft(state.draft, { name, recipes })); await loadPresets(); toast(tr('presetSaved', { name })); }
-    finally { presetSaving = false; paintForm(); }
+  // Make a new model, or change a saved one, in its own window above the sheet.
+  function editPreset(id = '') {
+    const preset = id ? presets.find(row => row.id === id) : null; if (id && !preset) return;
+    openVideoPresetEditor({ preset, draft: state.draft, catalog: state.catalog, tr, esc, toast,
+      save: async (body, presetId) => { await sendVideoPreset(fetcher, presetId ? 'PUT' : 'POST', presetId ? '/' + presetId : '', body); await loadPresets(); toast(tr(presetId ? 'presetUpdated' : 'presetSaved', { name: body.name })); } });
   }
   void loadPresets();
   async function applyRecipe(id) {
@@ -1775,7 +1772,8 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
     if(name==='close-settings'){closeWorkbenchDrawer(host.querySelector('.cv-settings-drawer'));return;}
     if(name==='model-files'){openWorkbenchDrawer(host.querySelector('.cv-settings-drawer'));const details=host.querySelector('[data-cv-detail=models]');if(details){details.open=true;details.scrollIntoView?.({block:'nearest'});}return;}
     if(name==='use-video-preset'){void usePreset(value).catch(showError);return;}
-    if(name==='save-video-preset'){void savePreset().catch(showError);return;}
+    if(name==='new-video-preset'){presetDeleting='';editPreset();return;}
+    if(name==='edit-video-preset'){presetDeleting='';editPreset(value);return;}
     if(name==='delete-video-preset'){if(presetDeleting!==value){presetDeleting=value;paintForm();return;}presetDeleting='';void sendVideoPreset(fetcher,'DELETE','/'+value).then(()=>loadPresets()).then(()=>toast(tr('presetDeleted'))).catch(showError);return;}
     if(name==='use-model-preset'){if(busyProject()||state.conflict)return;const models=selectVideoModelChoice(recipe(),state.draft,'catalog-default');if(models){state.draft.models=models;persist({userEdit:true});paintForm();}return;}
     if(name==='rename-clip'){if(busyProject()||state.conflict)return;const item=candidateEntries().find(item=>item.key===value);if(!item)return;renameTarget={projectId:state.project.id,source:clone(item.source)};const dialog=host.querySelector('.cv-rename-dialog'),input=dialog.querySelector('[data-cv-rename-name]');input.value=item.name;input.setCustomValidity('');dialog.showModal();input.focus();input.select();return;}
