@@ -273,10 +273,11 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
       quietUntil:relationship.quietUntil,relationshipRevision:relationship.revision,nextAt:questions.nextAt,memories,
       ...(scoped && latest.active?{work:selected||null}:{})}};
   }
-  async function snapshot(includePast=false) {
+  async function snapshot(includePast=false,checkHint=false) {
     const {reasons}=await conversations();
-    const state=settings(),journal=reasons.read([],false);
+    const state=settings(),journal=reasons.read([],checkHint&&state.active&&state.auto.style==='suggest');
     return {active:state.active,omitted:state.omitted,revision:[state.revision,journal.revision,state.auto.revision].join('/'),
+      mayHint:!!journal.relationship&&!journal.relationship.quietUntil,
       rows:state.active?items().filter(row=>(includePast||(!row.past&&!isResting(row)))&&allowed(row,state,journal)):[]};
   }
   // The dream and edit greetings compete for the same quiet interval as Synavique.

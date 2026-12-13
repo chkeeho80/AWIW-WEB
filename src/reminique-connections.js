@@ -18,7 +18,12 @@ const themes={
   close:['가까이 다가간 시선','A closer look','비슷한 구도로 가까이 다가간 뒤에야 장소를 보여 주면 어때?','Try matching close-ups before revealing the two settings.'],
 };
 const title=(theme,L)=>L(themes[theme][0],themes[theme][1]);
-export const discoverMeaning=(scope,language,auto,signal)=>request({...scope,action:'discover',language,auto},signal);
+export const discoverMeaning=(scope,language,auto,signal)=>request(auto&&scope?
+  {...scope,action:'associateIdle',language}:{...scope,action:'discover',language,auto},signal);
+export async function associationPreview(scope,L,signal){
+  const data=await request({...scope,action:'association'},signal);
+  if(data.count)return {hint:data.mayHint,title:data.title||title(data.theme,L)};
+}
 async function request(body,signal){
   const response=await fetch('/api/reminique/connections',{signal,method:'POST',cache:'no-store',
     headers:{'Content-Type':'application/json','X-AWIW-Request':'1'},body:JSON.stringify(body)});
@@ -45,7 +50,7 @@ export function connectionPanel({panel,scope,resume,search,explore,returnTo,clos
     clear();
     const row=add(panel,'div','','rmc-dream-head rmc-review-head');
     button(row,L('‹ 이전','‹ Back'),()=>{task?.abort();returnTo();});
-    const h=add(row,'h2',hidden?L('숨긴 연결','Hidden'):L('기억 사이','Connections'));
+    const h=add(row,'h2',hidden?L('숨긴 연결','Hidden'):scope?.work||scope?.asset?L('이 작품에서 떠올랐어','This reminds me of…'):L('기억 사이','Connections'));
     h.tabIndex=-1;h.focus({preventScroll:true});
     return row;
   }
@@ -178,7 +183,8 @@ export function connectionPanel({panel,scope,resume,search,explore,returnTo,clos
       b.setAttribute('aria-label',b.title);
       const quote=add(quotes,'div');
       const label=seen?L('감상','Observed'):source.origin==='plan'?L('결정','Plan'):L('메모','Note');
-      add(quote,'small',label+(Number.isFinite(source.time)?' '+time(source.time):''));
+      const context=(scope.work||scope.asset)?(side==='first'?L('지금','Here'):L('기억','Memory'))+' · ':'';
+      add(quote,'small',context+label+(Number.isFinite(source.time)?' '+time(source.time):''));
       const text=add(quote,'span',source.text.slice(0,source.start));
       add(text,'mark',source.text.slice(source.start,source.end));
       text.append(source.text.slice(source.end));

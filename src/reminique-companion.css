@@ -20,6 +20,28 @@
   z-index:2;width:54px;height:54px;pointer-events:auto;touch-action:none;user-select:none;cursor:grab;
 }
 .rmc .rmc-star:active{cursor:grabbing}
+.rmc:not(.rmc-busy,.rmc-observing,.rmc-dreaming):not(:has(.rmc-whisper:not([hidden]))) .rmc-star.rmc-linked:not(.rmc-new)::before{
+  content:'';position:absolute;width:5px;height:5px;left:24px;top:24px;border-radius:50%;pointer-events:none;
+  box-shadow:22px -18px #ffc994,22px -18px 7px 1px #ffa85caa,13px -24px #8ce4de,13px -24px 6px #5cfff399;
+}
+.rmc .rmc-association{
+  flex:none;align-self:center;gap:10px;min-height:46px;max-width:calc(100% - 32px);border-radius:16px;
+  background:radial-gradient(ellipse,#273e6059,transparent 72%);padding:3px 10px;line-height:1.4;color:#edf8ff;text-align:left;
+}
+.rmc .rmc-association span{min-width:0}
+.rmc .rmc-association small{display:block;color:#adbed6;font-size:11px}
+.rmc .rmc-association strong{display:block;font-size:14px;font-weight:550;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rmc .rmc-association svg{flex:none;color:#abc7e2}
+.rmc .rmc-association svg:first-child{width:42px;height:30px;stroke-width:1;stroke:#9cd4ff85}
+.rmc .rmc-association circle{fill:#8ce4de;filter:drop-shadow(0 0 3px #8ce4de)}
+.rmc .rmc-association circle+circle{fill:#ffc994;filter:drop-shadow(0 0 3px #ffc994)}
+.rmc .rmc-customizing .rmc-association{display:none}
+.rmc #rmc-window:not(.rmc-customizing,.rmc-chatting):has(.rmc-association:not([hidden])) .rmc-presence{height:31%}
+@keyframes rmc-orbit-pair{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:no-preference){
+  html:not([data-motion=reduced]) .rmc-star.rmc-linked::before{animation:rmc-orbit-pair 22s linear infinite}
+  html:not([data-motion=reduced]) .rmc-association:not([hidden]){animation:rmc-emerge .45s ease-out}
+}
 .rmc #rmc-window[inert]{pointer-events:none}
 .rmc canvas{display:block;flex:none;pointer-events:none;aspect-ratio:18/11;max-width:none;max-height:none}
 .rmc-star canvas{width:116px;filter:drop-shadow(0 0 8px #4779ea88)}

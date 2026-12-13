@@ -44,6 +44,8 @@ export function localIntent(text) {
     return {action:'connections',scoped:true};
   if(/^(?:(?:말이\s*달라도\s*)?(?:뜻|의미)(?:가|는)?\s*(?:통하는|닮은|비슷한)\s*(?:작품|기억)(?:들)?[을를]?\s*(?:찾아\s*줘|찾아\s*봐|보여\s*줘)|(?:말이\s*달라도\s*닮은\s*작품\s*찾아\s*줘)|의미로\s*(?:찾기|찾아\s*줘)|find (?:works|memories) (?:by|with similar) meaning)[?？ㅋㅎ! ]*$/i.test(line))
     return {action:'connections',search:true};
+  if(/^(?:(?:지금\s*)?(?:(?:이\s*작품|이거|이걸)(?:을)?\s*(?:보니|보니까|보면|보고)\s*)?(?:뭐가?|어떤\s*기억이?)\s*(?:떠올라|떠오르니|떠올랐어)|what comes to mind(?: (?:right now|when you see this))?)[?？ㅋㅎ! ]*$/i.test(line))
+    return {action:'association'};
   const question=recallIntent(line)||decisionQuestion(line);
   if(question)return question;
   const note=/^(?:기억해\s*줘|기억해\s*주세요|remember(?: this)?)[\s:：,]+(.+)$/i.exec(line) ||
@@ -80,7 +82,7 @@ function groups(rows) {
   return [...out.values()];
 }
 
-export function mountContinuity({shell,L,getLocale,available,accept,back,insert,dreams,hear,impressions,connections,wonder}) {
+export function mountContinuity({shell,L,getLocale,available,accept,back,insert,dreams,hear,impressions,connections,wonder,association}) {
   const panel=shell.querySelector('.rmc-memories'),whisper=shell.querySelector('.rmc-whisper');
   const stamp=row=>new Date(row.at).toLocaleString(getLocale(),{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
   const status=row=>row.kind==='pending'?L('보류','Open'):L('결정','Decision');
@@ -352,6 +354,7 @@ export function mountContinuity({shell,L,getLocale,available,accept,back,insert,
   function entered(){
     if(document.hidden)return;
     const work=currentWork().work,next=identity(work);
+    association?.sync(work);
     if(next===visit)return;
     dismiss();visit=next;checked=false;
     if(work && available()){

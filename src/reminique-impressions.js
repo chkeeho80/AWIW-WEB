@@ -21,7 +21,7 @@ const names={contrast:['대비','Contrast'],rhythm:['리듬','Rhythm'],stillness
   color:['색감','Color'],texture:['질감','Texture'],movement:['움직임','Movement'],light:['빛','Light'],
   repetition:['반복','Repetition'],change:['변화','Change'],layering:['겹침','Layers'],detail:['디테일','Detail']};
 
-export function mountImpressions({shell,L,getLocale,back,close,wake,canIdle,dream}){
+export function mountImpressions({shell,L,getLocale,back,close,wake,canIdle,dream,association}){
   const panel=shell.querySelector('.rmc-senses'),box=shell.querySelector('#rmc-window');
   const lang=()=>getLocale()==='ko'?'ko':'en';
   const label=key=>L(...names[key]);
@@ -129,8 +129,8 @@ export function mountImpressions({shell,L,getLocale,back,close,wake,canIdle,drea
       heading(L('작품 감상','Impressions'));
       if(!data.enabled||notice)add(panel,'p',message(data.enabled?notice:'paused'),'rmc-dream-note');
       if(data.enabled){
-        const currentAsset=[...document.querySelectorAll('[data-asset-detail][data-asset-id]')].find(e=>e.getClientRects().length);
-        if(currentAsset)button(panel,L('지금 열린 작품 같이 보기','Look at this work'),()=>void load({action:'read'},currentAsset.dataset.assetId),'rmc-blue');
+        const asset=association.scope()?.asset;
+        if(asset)button(panel,L('지금 열린 작품 같이 보기','Look at this work'),()=>void load({action:'read'},association.scope()?.asset),'rmc-blue');
         const links=add(panel,'div','','rmc-sense-links');
         button(links,L('레미니크의 취향','Reminique’s taste'),()=>showTaste(),'rmc-taste-link');
         button(links,L('호기심','Curiosity'),()=>showTaste('wonder'),'rmc-wonder-link');
@@ -306,15 +306,19 @@ export function mountImpressions({shell,L,getLocale,back,close,wake,canIdle,drea
     if(!job&&!idleJob&&canIdle()&&!document.fullscreenElement&&!document.querySelector('dialog[open],#global-task-status:not([hidden])')&&
        !Array.from(document.querySelectorAll('video,audio')).some(m=>!m.paused&&!m.muted)){
       const task=idleJob=new AbortController();glow();
+      const scope=association.scope();
       try{
         const seen=await post({action:'idle',language:lang()},task.signal);
         if(['empty','created'].includes(seen.result)&&!task.signal.aborted&&canIdle()&&!document.hidden){
           const wonder=await post({action:'idleWonder',language:lang()},task.signal);
-          if(seen.result==='empty'&&['empty','cached','paused'].includes(wonder.result)&&!task.signal.aborted&&canIdle()&&!document.hidden)
-            await discoverMeaning({},lang(),true,task.signal);
+          if(seen.result==='empty'&&['empty','cached','paused'].includes(wonder.result)&&!task.signal.aborted&&canIdle()&&!document.hidden){
+            const result=await discoverMeaning(scope,lang(),true,task.signal);
+            if(scope&&result.result==='empty'&&!task.signal.aborted&&canIdle()&&!document.hidden)
+              await discoverMeaning(null,lang(),true,task.signal);
+          }
         }
       }catch{/* Idle observations stay quiet. */}
-      finally{idleJob=null;glow();}
+      finally{idleJob=null;glow();if(!task.signal.aborted)association.refresh();}
     }
   }
   function activity(e){
@@ -325,6 +329,6 @@ export function mountImpressions({shell,L,getLocale,back,close,wake,canIdle,drea
   window.addEventListener('pagehide',()=>{clearTimeout(timer);job?.abort();idleJob?.abort();});
   window.addEventListener('pageshow',()=>schedule(180000));
   schedule(180000);
-  return {open,connections,hide,busy:()=>!!(job||idleJob),
+  return {open,connections,hide,cancelIdle:()=>idleJob?.abort(),busy:()=>!!(job||idleJob),
     offer:kind=>post({action:'wonderOffer',kind},AbortSignal.timeout(3000))};
 }

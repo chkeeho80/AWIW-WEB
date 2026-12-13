@@ -522,6 +522,7 @@ export function createLibraryTable({ escapeHtml, toast, openImage, openVideo, op
       }
   }
   function gather() {
+    $('[data-lt-hero]').dataset.reminiqueAsset = data.ids[focus.pic];
     const { unit, box } = focus, pic = focus.pic, left = box.x + box.w + 96, when = new Date(data.t[pic] * 1000), token = focus;
     token.detail = null; nameLookup.stop(); closeMore(); $('[data-lt-act="more"]')?.classList.add('is-wait');
     const hero = $('[data-lt-hero]'); Object.assign(hero.style, { left: box.x + 'px', top: box.y + 'px', width: box.w + 'px', height: box.h + 'px' });

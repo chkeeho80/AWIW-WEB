@@ -60,11 +60,15 @@ export function findConnections(sources,scope,hidden,showHidden,known=new Set())
   const pairs=new Map();
   for(const [theme,group] of signals(sources)){
     const entries=[...group.values()];
-    for(let i=0;i<entries.length;i++)for(let j=i+1;j<entries.length;j++){
-      let a=entries[i],b=entries[j];
-      if(scope&&b.source.key===scope)[a,b]=[b,a];
+    if(scope){
+      const selected=group.get(scope);
+      if(!selected)continue;
+      entries.splice(entries.indexOf(selected),1);
+      entries.unshift(selected);
+    }
+    for(let i=0;i<(scope?1:entries.length);i++)for(let j=i+1;j<entries.length;j++){
+      const a=entries[i],b=entries[j];
       const left=a.source,right=b.source;
-      if(scope&&left.key!==scope)continue;
       if(!canPair(left,right,a.quote.text,b.quote.text))continue;
       const key=[left.key,right.key].sort().join('/');
       const score=(a.quote.kind!==b.quote.kind?4:0)+(a.quote.origin!==b.quote.origin?2:0)+1/group.size;
@@ -94,15 +98,19 @@ export function createConnections({db,works,continuity,impressions,discover}){
   db.exec('CREATE TABLE IF NOT EXISTS hidden_connections(id TEXT PRIMARY KEY)');
   const hidden=db.prepare('SELECT id FROM hidden_connections');
   const meaning=createMeaning({db,discover,impressions,canPair,idOf});
-  async function collect(scope,showHidden,signal,search=false){
-    let state=await continuity.snapshot();
+  async function collect({scope,showHidden,signal,search,work,preview}){
+    let state=await continuity.snapshot(false,preview&&!work);
     const disabled={enabled:false,items:[],hiddenCount:0};
     if(!state.active||state.omitted.has('medium'))return disabled;
     const ids=new Map(),sources=[];
-    if(state.rows.some(note)){
-      const catalog=await works.catalog(undefined,(key,kind,item)=>ids.set(key,item.id));
-      state=await continuity.snapshot();
+    const focus=work&&{key:scope.slice(2),id:work.id,signal,assets:new Set()};
+    const withNotes=state.rows.some(note);
+    if(focus||withNotes){
+      const catalog=await works.catalog(withNotes?undefined:work,(key,kind,item)=>ids.set(key,item.id),focus);
+      state=await continuity.snapshot(false,preview);
       if(!state.active||state.omitted.has('medium'))return disabled;
+      const current=focus&&catalog.get(focus.key);
+      if(focus&&(!current||!permitsMemory(state.omitted,current.kind,current.title,1)))focus.assets.clear();
       for(const row of state.rows.filter(note)){
         const saved=catalog.get(row.workKey);
         if(!saved||!permitsMemory(state.omitted,saved.kind,row.text)||!permitsMemory(state.omitted,saved.kind,saved.title,1))continue;
@@ -117,7 +125,9 @@ export function createConnections({db,works,continuity,impressions,discover}){
       if(!permitsMemory(state.omitted,kind,name))continue;
       const lines=[{text:content.scene},...(content.timeline||[]).map(f=>({text:f.scene,time:f.at})),{text:content.sound}]
         .filter(line=>permitsMemory(state.omitted,kind,line.text));
-      sources.push({key:'a:'+id,token:digest([id,version,stamp]),stamp,info:{origin:'impression',kind,id,name,stamp},lines,
+      // Group current notes and observations for this comparison only. Keep
+      // original evidence IDs so hidden pairs and local readings still apply.
+      sources.push({key:focus?.assets.has(id)?scope:'a:'+id,token:digest([id,version,stamp]),stamp,info:{origin:'impression',kind,id,name,stamp},lines,
         owners:new Set(owners.all(id,id).map(r=>r.ref)),sample:sample.get(id,stamp)?.sample_key});
     }
     sources.sort((a,b)=>b.stamp-a.stamp);
@@ -129,13 +139,13 @@ export function createConnections({db,works,continuity,impressions,discover}){
     if(search){
       const blocked=new Set([...excluded,...known,...ordinary.items.map(item=>item.id)]);
       const eligible=sources.map(source=>({...source,lines:source.lines.filter(line=>!uncertain.test(line.text))}));
-      const fingerprint=digest([state.revision,[...state.omitted].sort(),eligible.map(s=>[s.token,s.lines,s.sample,s.owners&&[...s.owners].sort()]),[...excluded].sort()]);
+      const fingerprint=digest([state.revision,[...state.omitted].sort(),eligible.map(s=>[s.key,s.token,s.lines,s.sample,s.owners&&[...s.owners].sort()]),[...excluded].sort()]);
       return {enabled:true,sources:eligible,omitted:state.omitted,blocked,fingerprint};
     }
     const selected=related.filter(item=>excluded.has(item.id)===showHidden);
     const items=[...selected,...ordinary.items];
     const hiddenCount=showHidden?items.length:ordinary.hiddenCount+related.filter(item=>excluded.has(item.id)).length;
-    return {enabled:true,items,hiddenCount};
+    return {enabled:true,items,hiddenCount,mayHint:state.mayHint};
   }
   return async function handle({method,body,signal}){
     if(!isWorkspaceRequest())throw failure(403,'Open Reminique in the app.');
@@ -148,16 +158,24 @@ export function createConnections({db,works,continuity,impressions,discover}){
       if(!meaning.toggle(body.automatic,body.revision))throw failure(409,'Settings changed.');
       return {data:meaning.control()};
     }
-    if(!change&&!['read','hidden','browse','discover'].includes(action))throw bad();
+    const preview=action==='association',idle=action==='associateIdle';
+    if(!change&&!preview&&!idle&&!['read','hidden','browse','discover'].includes(action))throw bad();
     if(change&&(typeof id!=='string'||!/^[a-f0-9]{64}$/.test(id)))throw bad();
     if(work!==undefined&&!validWork(work))throw bad();
     if(asset!==undefined&&(typeof asset!=='string'||!/^[\w-]{1,160}$/.test(asset)))throw bad();
-    const searching=action==='discover';
-    if(searching&&(typeof auto!=='boolean'||!['ko','en'].includes(language)||(auto&&(work||asset))))throw bad();
-    if((work&&asset)||Object.keys(body).length!==1+Number(change)+Number(!!(work||asset))+(searching?2:0))throw bad();
+    if((preview||idle)&&!work&&!asset)throw bad();
+    const searching=action==='discover'||idle;
+    if(searching&&!['ko','en'].includes(language))throw bad();
+    if(action==='discover'&&(typeof auto!=='boolean'||(auto&&(work||asset))))throw bad();
+    if((work&&asset)||Object.keys(body).length!==1+Number(change)+Number(!!(work||asset))+(idle?1:searching?2:0))throw bad();
     const scope=work?'w:'+keyOf(work.kind,work.id):asset?'a:'+asset:'';
-    if(searching)return {data:await meaning.search({scope,signal,language,auto,collect:()=>collect(scope,false,signal,true)})};
-    const data=await collect(scope,action==='hidden'||action==='restore',signal);
+    if(searching)return {data:await meaning.search({scope,signal,language,auto:idle||auto,
+      collect:()=>collect({scope,signal,search:true,work,showHidden:false})})};
+    const {mayHint,...data}=await collect({scope,signal,work,preview,showHidden:action==='hidden'||action==='restore'});
+    if(preview){
+      const first=data.items[0];
+      return {data:first?{count:data.items.length,mayHint,theme:first.theme,title:first.meaning?.title}:{count:0}};
+    }
     if(action==='browse')data.meaning=meaning.control();
     if(!change)return {data};
     if(!data.items.some(item=>item.id===id))throw failure(409,'Connection changed.');

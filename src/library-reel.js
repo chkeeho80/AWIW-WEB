@@ -236,6 +236,7 @@ export function createLibraryReel({ escapeHtml: esc, toast = () => {}, door = {}
     try { const [detail, cols] = await Promise.all([ask('/api/gallery/images/' + encodeURIComponent(v.id)), ask('/api/gallery/collections?mediaType=video').catch(() => null)]); if (big === mine && root) { mine.detail = detail; if (cols) bigCollections = cols.items || []; drawBig(true); } } catch { /* the list item is enough to watch it */ }
   }
   function drawBig(keepVideo) {
+    $big.dataset.reminiqueAsset = big.v.id;
     const { v, detail: d } = big, prompt = (d?.metadata?.positive || d?.videoGeneration?.settings?.prompt || '').trim();
     const models = (d?.relations || []).map(r => ({ r, t: relatedModelTarget(r) })).map(({ r, t }) => ({ key: r.referenceKey || '', mine: !!r.userLink, link: !!(r.canLink && r.referenceKey && (!t.local || r.userLink)), id: t.local?.id || '', name: t.local?.name || r.reference?.name?.split(/[\\/]/).pop()?.replace(/\.\w+$/, '') || '' })).filter(m => m.name);
     const gone = (d || v).availability === 'missing', reuse = d?.availability === 'available' && d?.videoGeneration?.kind !== 'video-edit' && d?.videoGeneration?.settings && Object.keys(d.videoGeneration.settings).length;

@@ -34,7 +34,7 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
   `);
   const controls = patternControls(db);
   const reference = referenceControls(db);
-  const works=createWorkReader({films,creations});
+  const works=createWorkReader({films,creations,jobAssets});
   const continuity=memoryHistory && createContinuity({db,reference,controls,memoryHistory,conversations,works});
   const dreams=continuity && createDreams({db,works,continuity,gallery,host:dreamHost,jobAssets});
   const connections=dreams && createConnections({db,works,continuity,discover:dreams.discover,impressions:dreams.impressions});

@@ -20,7 +20,7 @@ export function mediaKind(name) {
 // its results. A separate receipt names the inputs recorded at export time.
 export const receiptKey = info => createHash('sha256').update(JSON.stringify(info)).digest('hex');
 
-export function creationGraph({identifyReceipts=false}={}) {
+export function creationGraph({identifyReceipts=false,resolveTimelineJobs=false}={}) {
   const receiptKeys=new Map();
   const origins = new Map(), jobs = new Map(), voiceJobs = new Map();
   const catalog = new Map();
@@ -44,7 +44,13 @@ export function creationGraph({identifyReceipts=false}={}) {
     if (source?.kind === 'asset' || source?.kind === 'video-audio') add(source.assetId, role);
     if (source?.kind === 'job') {
       const key = outputKey(source.environmentId || environment, source.promptId, source.fileIndex);
-      if (key) pending.push({ add, role, key });
+      if (key && resolveTimelineJobs) {
+        // A focused comparison has no receipt scan. Match only the exact
+        // output selected on the saved timeline, never an adjacent render.
+        requestJob(source.environmentId || environment,source.promptId,outputs=>{
+          add(outputs.find(row=>row.index===source.fileIndex)?.assetId,role);
+        });
+      } else if (key) pending.push({ add, role, key });
     }
   }
 

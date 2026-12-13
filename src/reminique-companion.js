@@ -2,6 +2,7 @@ import { createLight } from './reminique-light.js';
 import { currentWork, localIntent, mountContinuity } from './reminique-continuity.js';
 import { mountDreams } from './reminique-dreams.js';
 import { mountImpressions } from './reminique-impressions.js';
+import { mountAssociation } from './reminique-association.js';
 import { mountPersonality } from './reminique-personality.js';
 import { topicName, valueName } from './reminique-labels.js';
 
@@ -40,6 +41,12 @@ export function mountCompanion({getLocale,isMotionReduced}) {
       <header><strong id="rmc-name"></strong><small class="rmc-ai"></small>
       <button type="button" data-options aria-expanded="false" aria-controls="rmc-options">${icon('more')}</button>
       <button type="button" data-fold>${icon('hide')}</button></header>
+      <button type="button" class="rmc-association" hidden>
+        <svg viewBox="0 0 48 32" aria-hidden="true"><path d="M5 21C5 7 33 2 43 12S13 34 5 21ZM5 21Q22 8 43 12"/>
+          <circle cx="5" cy="21" r="3"/><circle cx="43" cy="12" r="3"/></svg>
+        <span><small></small><strong></strong></span>
+        <svg viewBox="0 0 18 18" aria-hidden="true"><path d="M7 4l5 5-5 5"/></svg>
+      </button>
       <div id="rmc-options" hidden>
         <button type="button" data-saved></button><button type="button" data-personality></button><p data-scope></p><button type="button" data-patterns></button><button type="button" data-side></button><button type="button" data-vanish></button>
         <button type="button" data-clear></button><button type="button" data-cancel hidden></button>
@@ -87,10 +94,12 @@ export function mountCompanion({getLocale,isMotionReduced}) {
   const dreams=mountDreams({shell,L,getLocale,insert,back,close,wake:light.wake,
     openImpressions:()=>{dreams.hide();impressions.open();},
     canIdle:()=>!active&&!request&&!draft.value&&!drag&&!impressions.busy()});
-  const impressions=mountImpressions({shell,L,getLocale,back,close,wake:light.wake,
+  const association=mountAssociation({shell,L,enabled:()=>!pref.hidden,
+    present:scope=>impressions.connections(scope,back),leave:()=>menu(false),cancelIdle:()=>impressions.cancelIdle()});
+  const impressions=mountImpressions({shell,L,getLocale,back,close,wake:light.wake,association,
     canIdle:()=>!active&&!request&&!draft.value&&!drag&&!shell.classList.contains('rmc-dreaming'),
     dream:id=>{impressions.hide();dreams.fromImpression(id);}});
-  const continuity=mountContinuity({shell,L,getLocale,
+  const continuity=mountContinuity({shell,L,getLocale,association,
     connections:()=>{continuity.hide();impressions.connections({},memories);},
     dreams,impressions,hear:visit=>{open();if(active)dreams.hear(visit);},
     wonder:id=>{open();if(active)impressions.open(id);},
@@ -145,6 +154,7 @@ export function mountCompanion({getLocale,isMotionReduced}) {
     $('[data-recall]').disabled=$('[data-saved]').disabled=busy;
     $('[data-dreams]').disabled=busy;
     sense.disabled=busy;
+    $('.rmc-association').disabled=busy;
     draft.readOnly=busy;
     const chatting=!!log.children.length;
     if (box.classList.contains('rmc-chatting')!==chatting) {
@@ -158,6 +168,7 @@ export function mountCompanion({getLocale,isMotionReduced}) {
     $('[data-clear]').textContent=ask?L('초안과 대화를 지울까요?','Clear draft and chat?'):L('이 대화 지우기','Clear this chat');
   }
   function menu(show) {
+    association.reset();
     personality.hide();
     impressions.hide();
     dreams.hide();
@@ -261,10 +272,12 @@ export function mountCompanion({getLocale,isMotionReduced}) {
     const message=draft.value.trim();
     const intent=localIntent(message);
     if(intent)draftSources.clear();
+    if(intent?.action==='association'||intent?.scoped){
+      draft.value='';grow();state();association.open();return;
+    }
     if(intent?.action==='connections'){
-      const scope=intent.scoped?currentWork():{};
       draft.value='';grow();state();
-      impressions.connections(intent.scoped&&!scope.work?null:scope,back,undefined,intent.search);return;
+      impressions.connections({},back,undefined,intent.search);return;
     }
     if(intent?.action==='recall'){
       draft.value='';grow();state();continuity.recall(intent,currentArea());return;
@@ -358,6 +371,7 @@ export function mountCompanion({getLocale,isMotionReduced}) {
     const from=light.origin();
     flight?.cancel();
     active=true;unread=false;
+    association.refresh();
     personality.sync();
     if (!log.children.length) void continuity.greeting(currentArea());
     box.hidden=false;box.inert=false;
@@ -472,5 +486,5 @@ export function mountCompanion({getLocale,isMotionReduced}) {
   window.addEventListener('pagehide',event=>{
     if (!event.persisted) {request?.abort();lookup?.abort();reading?.abort();}
   });
-  translate();position();light.move(star);
+  translate();position();light.move(star);association.sync();
 }
