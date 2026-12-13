@@ -115,25 +115,27 @@ export function createLight(shell,reduced) {
   ctx?.setTransform(2,0,0,2,360,220);
   const draw=ctx?nebula(ctx):()=>{};
   const star=shell.querySelector('.rmc-star');
-  let animation,frame=0,last=0,time=.8,energy=0,quietAt=0,tx=0,ty=0,x=0,y=0;
+  let animation,frame=0,last=0,time=.8,energy=0,tx=0,ty=0,x=0,y=0;
   const visible=()=>!document.hidden && canvas.getClientRects().length && !document.fullscreenElement;
   function tick(now) {
     frame=0;
-    if(!visible())return;
-    const moving=!reduced(),busy=shell.classList.contains('rmc-busy');
+    if(!visible() || reduced()) {last=0;return;}
+    const busy=shell.classList.contains('rmc-busy');
+    // Preserve the same phase and speed on hover. The small idle light only
+    // needs about 20 redraws a second; use a faster cadence while interacting.
+    const idle=canvas.parentNode===star && !busy && Math.abs(tx-x)+Math.abs(ty-y)<.01;
     const dt=now-last;
-    if (!moving || dt>32) {
+    if (dt>(idle?48:32)) {
+      if(last)time+=Math.min(85,dt)*(busy?.0026:.001);
       last=now;
-      time+=moving?Math.min(60,dt)*(busy?.0026:.001):0;
       x+=(tx-x)*.15;y+=(ty-y)*.15;
       energy+=(Number(busy)-energy)*.095;
       draw(time,energy,x,y,canvas.parentNode===star);
     }
-    if(moving && (busy || now<quietAt))frame=requestAnimationFrame(tick);
+    frame=requestAnimationFrame(tick);
   }
   function wake() {
-    quietAt=performance.now()+2300;
-    if(!frame)frame=requestAnimationFrame(tick);
+    if(!frame && ctx && !reduced())frame=requestAnimationFrame(tick);
   }
   function move(target,from) {
     animation?.cancel();
@@ -160,7 +162,16 @@ export function createLight(shell,reduced) {
   }
   shell.addEventListener('pointermove',react);
   shell.addEventListener('pointerleave',()=>react());
-  document.addEventListener('visibilitychange',wake);
-  document.addEventListener('fullscreenchange',wake);
+  function syncMotion() {
+    if(visible() && !reduced()) {wake();return;}
+    cancelAnimationFrame(frame);
+    frame=last=0;
+    animation?.cancel();
+  }
+  // The same canvas can disappear behind a modal or move to a hidden launcher.
+  new IntersectionObserver(syncMotion).observe(canvas);
+  new MutationObserver(syncMotion).observe(document.documentElement,{attributes:true,attributeFilter:['data-motion']});
+  document.addEventListener('visibilitychange',syncMotion);
+  document.addEventListener('fullscreenchange',syncMotion);
   return {move,wake,origin:()=>canvas.getBoundingClientRect()};
 }

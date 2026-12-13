@@ -1337,7 +1337,7 @@
     },
     {
       "path": "src/reminique-companion.css",
-      "sha256": "c3dab6187a1b6d10de23a5d641b122e21083501e333a7bf7bab75a4b87052cff"
+      "sha256": "51b80d9743a139e8ede4c2fb7a87c18fa0ffb5fd1c344fbaef4ef2f67a07d31a"
     },
     {
       "path": "src/reminique-companion.js",
@@ -1365,7 +1365,7 @@
     },
     {
       "path": "src/reminique-light.js",
-      "sha256": "220cb946d840ab4365e6374a8d803608793e7075af910cf1639950da395d43d7"
+      "sha256": "3313878dd71244ff8d00615e4017123bf89dd95212b369fed3aaae9621237e36"
     },
     {
       "path": "src/reminique-patterns.js",
@@ -1695,8 +1695,8 @@
   "outputs": [
     {
       "path": "public/app/app.js",
-      "size": 370391,
-      "sha256": "65486aa7e200a660dcc2d3d6fcdb9b24eff9f39ec0be0e1ce80a3d98f4a8560d"
+      "size": 370643,
+      "sha256": "6728238aab7e8b91179d8744a0dff95e1255a2d563b6535503278fb74ad50712"
     },
     {
       "path": "public/app/chunks/ai-connection-settings-QDYHE6CR.js",
@@ -2170,8 +2170,8 @@
     },
     {
       "path": "public/app/styles-15.css",
-      "size": 9910,
-      "sha256": "751acc232848e356b348372851728fd48e7b51070dcba8fe80c70a22481f25c6"
+      "size": 9833,
+      "sha256": "b198b4b4025074e731ed606690e606ab0d2e21006eb7a923d52ef915b0648e03"
     }
   ],
   "styles": [

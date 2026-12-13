@@ -71,7 +71,7 @@
 .rmc header button{position:absolute;color:var(--dim);width:40px;height:40px}
 .rmc [data-options]{left:0}
 .rmc [data-fold]{right:0}
-.rmc header button:hover,.rmc header button[aria-expanded=true],.rmc button:not(:disabled):hover{color:white;filter:drop-shadow(0 0 7px #88b6ff)}
+.rmc header button:hover,.rmc header button[aria-expanded=true],.rmc button:not(.rmc-star):not(:disabled):hover{color:white;filter:drop-shadow(0 0 7px #88b6ff)}
 .rmc .rmc-scroll{flex:1;min-height:0;overflow:auto;padding:0 18px;scrollbar-width:thin;overscroll-behavior:contain;scrollbar-color:#84a6cb44 transparent}
 .rmc-hello{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:100%;padding:4px 0 13px}
 .rmc-hello h2{font-size:23px;font-weight:530;color:#f5f8ff;letter-spacing:-.04em;text-align:center;line-height:1.45;margin:0 0 7px}
@@ -158,6 +158,5 @@ html:not([data-motion=reduced]) .rmc-scene::before,
 html:not([data-motion=reduced]) .rmc-scene::after{animation:rmc-haze .46s both}
 html:not([data-motion=reduced]) #rmc-window:not([hidden])>:is(header,.rmc-scroll,form,.rmc-foot){animation:rmc-arrive .45s .11s both}
 html:not([data-motion=reduced]) .rmc [role=log] p{animation:rmc-arrive .32s both}
-html:not([data-motion=reduced]) .rmc-star:hover canvas{filter:drop-shadow(0 0 13px #7dbdfa)}
 @keyframes rmc-arrive{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
 @keyframes rmc-haze{from{opacity:0}}
