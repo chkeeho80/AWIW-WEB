@@ -4,7 +4,8 @@ import { keyOf } from './reminique-creation.mjs';
 import { validWork } from './reminique-works.mjs';
 import { permitsMemory } from './reminique-dreams.mjs';
 import { createMeaning } from './reminique-meaning.mjs';
-import { createProposal } from './reminique-proposal.mjs';
+import { createProposal,moves } from './reminique-proposal.mjs';
+import { createExperience } from './reminique-experience.mjs';
 
 // Each match must point to words in an observation or current work note.
 // Keep these bilingual cues narrow. Titles, reactions and generated ideas
@@ -99,7 +100,8 @@ export function createConnections({db,works,continuity,impressions,discover}){
   db.exec('CREATE TABLE IF NOT EXISTS hidden_connections(id TEXT PRIMARY KEY)');
   const hidden=db.prepare('SELECT id FROM hidden_connections');
   const meaning=createMeaning({db,discover,impressions,canPair,idOf});
-  const propose=createProposal({continuity,discover,impressions,meaning});
+  const experience=createExperience({db,digest,collect,moves});
+  const propose=createProposal({continuity,discover,impressions,meaning,experience});
   async function collect({scope,showHidden,signal,search,work,preview,writing,browse}){
     let state=await continuity.snapshot(false,preview&&!work);
     const disabled={enabled:false,items:[],hiddenCount:0};
@@ -150,13 +152,14 @@ export function createConnections({db,works,continuity,impressions,discover}){
     if(scope&&(writing||browse)){
       for(const pair of items)pair.evidence=digest([scope,pair,state.revision,[...state.omitted].sort()]);
     }
-    if(writing)return {enabled:true,items,omitted:state.omitted};
+    if(writing)return {enabled:true,items,sources,excluded,omitted:state.omitted};
     return {enabled:true,items,hiddenCount,mayHint:state.mayHint};
   }
-  return async function handle({method,body,signal}){
+  async function handle({method,body,signal}){
     if(!isWorkspaceRequest())throw failure(403,'Open Reminique in the app.');
     if(method!=='POST')throw failure(405,'Unsupported method.');
     const {action,id,work,asset,auto,language}=body||{};
+    if(['experience','experienceRecording','rateProposal','clearExperience'].includes(action))return {data:await experience.handle(body,signal)};
     const change=action==='hide'||action==='restore';
     const bad=()=>failure(400,'Invalid connection request.');
     if(action==='automatic'){
@@ -174,7 +177,7 @@ export function createConnections({db,works,continuity,impressions,discover}){
     if(writing){
       if(work&&asset||typeof auto!=='boolean'||!['ko','en'].includes(language)||Object.keys(body).length!==(auto?4:5)||
           (!auto&&(typeof id!=='string'||!/^[a-f0-9]{64}$/.test(id))))throw bad();
-      return {data:await propose({auto,language,id,kind:work?.kind,signal,collect:()=>collect({scope,signal,work,writing,showHidden:false})})};
+      return {data:await propose({scope,auto,language,id,kind:work?.kind,signal,collect:()=>collect({scope,signal,work,writing,showHidden:false})})};
     }
     const searching=action==='discover'||idle;
     if(searching&&!['ko','en'].includes(language))throw bad();
@@ -191,6 +194,12 @@ export function createConnections({db,works,continuity,impressions,discover}){
     if(!change)return {data};
     if(!data.items.some(item=>item.id===id))throw failure(409,'Connection changed.');
     db.prepare(action==='hide'?'INSERT OR IGNORE INTO hidden_connections VALUES(?)':'DELETE FROM hidden_connections WHERE id=?').run(id);
+    if(action==='hide')experience.hide(id);
     return {data:{updated:true}};
-  };
+  }
+  function discuss({work,asset,message,proposals},signal){
+    const scope=work?'w:'+keyOf(work.kind,work.id):'a:'+asset;
+    return experience.discuss({scope,work,message,signal,receipts:proposals});
+  }
+  return {handle,discuss,reset:experience.reset};
 }

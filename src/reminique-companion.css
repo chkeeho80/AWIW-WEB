@@ -497,6 +497,29 @@ html:not([data-motion=reduced]) .rmc [role=log] p{animation:rmc-arrive .32s both
 .rmc .rmc-proposal small{font-size:12px;filter:drop-shadow(0 0 6px #ffbc7766)}
 .rmc .rmc-senses .rmc-proposal p{font-size:16px;color:#ffefd5;line-height:1.6;margin:4px 2px 7px}
 .rmc .rmc-senses .rmc-proposal button{min-height:40px}
+.rmc .rmc-echo,.rmc .rmc-experience-link,#rmc-options [data-experience]{color:#98e3dc}
+.rmc .rmc-echo{font-size:12px;line-height:1.6}
+.rmc .rmc-experience-link{display:flex;gap:7px;border-radius:8px;margin:-14px 0 12px 9px;padding:6px;font-size:13px;min-height:34px}
+.rmc .rmc-experience-link::before,.rmc .rmc-experience h3::before{content:'✧';color:#ffda9e;text-shadow:0 0 8px #ffcc7eaa}
+.rmc .rmc-experience-link::after{content:'›';font-size:17px}
+.rmc .rmc-experience{order:1;overflow:auto;min-height:0;padding:0 23px 18px;overscroll-behavior:contain;scrollbar-width:thin;word-break:keep-all;overflow-wrap:anywhere}
+.rmc .rmc-experience-head,.rmc .rmc-experience-meta,.rmc .rmc-experience-actions{display:flex;align-items:center;gap:4px 12px;flex-wrap:wrap}
+.rmc .rmc-experience-head h2{font-size:17px;font-weight:550;margin:0}
+.rmc .rmc-experience p{font-size:13px;color:var(--dim);line-height:1.65;margin:8px 0 12px}
+.rmc .rmc-experience article{padding:15px 0 9px;background:radial-gradient(ellipse at 18% 0%,#78c9ed12,transparent 70%);border-block-start:1px solid #a3dafa28}
+.rmc .rmc-experience-meta{font-size:12px;color:var(--dim);justify-content:space-between}
+.rmc .rmc-experience-meta span{color:#98e3dc}
+.rmc .rmc-experience h3{display:flex;gap:8px;font-size:19px;font-weight:520;align-items:center;color:#ffefd5;margin:8px 0 2px}
+.rmc .rmc-experience-pair{font-size:14px;margin:2px 0 6px}
+.rmc .rmc-experience button{color:var(--blue);border-radius:7px;min-height:38px;font-size:13px;padding:3px}
+.rmc .rmc-experience button[aria-pressed=true]{color:#98e3dc}
+.rmc .rmc-experience button[aria-pressed=true]::before{content:'✓';margin-right:5px}
+.rmc .rmc-experience button.rmc-experience-forget{color:#ffc7bc}
+.rmc .rmc-experience .rmc-experience-toggle{margin-left:auto;color:var(--dim);gap:7px}
+.rmc .rmc-experience-toggle::before{content:'';width:6px;height:6px;border:1px solid currentColor;border-radius:50%}
+.rmc .rmc-experience-toggle[aria-checked=true]::before{background:#98e3dc;box-shadow:0 0 9px #72e3dc;color:#98e3dc}
+.rmc .rmc-experience-actions .rmc-experience-forget{margin-left:auto}
+.rmc .rmc-experience button:hover,.rmc .rmc-experience-link:hover{background:#a7d6ff13}
 @media(max-width:360px),(max-height:565px){
   .rmc .rmc-senses .rmc-proposal p{font-size:14px}
   .rmc .rmc-senses .rmc-proposal button{font-size:12px;padding-inline:5px}

@@ -25,7 +25,7 @@ export async function associationPreview(scope,L,signal){
   const data=await request({...scope,action:'association'},signal);
   if(data.count)return {hint:data.mayHint,title:data.title||title(data.theme,L)};
 }
-async function request(body,signal){
+export async function request(body,signal){
   const response=await fetch('/api/reminique/connections',{signal,method:'POST',cache:'no-store',
     headers:{'Content-Type':'application/json','X-AWIW-Request':'1'},body:JSON.stringify(body)});
   if(!response.ok)throw new Error(String(response.status));
@@ -152,6 +152,7 @@ export function connectionPanel({panel,scope,resume,search,explore,returnTo,clos
     else{
       const messages={
         stopped:L('제안을 멈췄어.','Stopped.'),
+        rest:L('지금은 이 작품에 어울리는 기법을 잠시 쉬고 있어. 대화 설정의 제안 경험에서 바꿀 수 있어.','The available techniques are paused. Check Proposal history in Chat options.'),
         busy:L('다른 작업이 끝나면 다시 불러 줘.','Try again when the current task finishes.'),
         unavailable:L('로컬 AI 설정에서 글을 쓸 모델을 준비해 줘.','Set up a text model in Local AI settings.'),
         changed:L('기억이 달라져서 다시 살펴봤어.','The memories changed. I checked again.'),
@@ -166,6 +167,11 @@ export function connectionPanel({panel,scope,resume,search,explore,returnTo,clos
     const section=add(body,'div','','rmc-proposal');
     add(section,'small',idea.exercise?L('두 기억으로 해 보는 창작 연습','A creative exercise'):L('이렇게 해 볼까?','What if…'));
     add(section,'p',idea.idea).setAttribute('role','status');
+    if(idea.echo){
+      const {technique,count}=idea.echo;
+      add(section,'div',L('‘'+technique[0]+'’ 얘기를 다른 연결에서도 나눴어 · '+count+'번',
+        'We discussed '+technique[1]+' across '+count+' pairs.'),'rmc-echo');
+    }
     const use=button(section,L('대화 초안에 담기','Add to chat draft'),async()=>{
       use.disabled=true;
       const ticket=++serial;
@@ -173,7 +179,7 @@ export function connectionPanel({panel,scope,resume,search,explore,returnTo,clos
         const live=await read();
         if(!active(ticket))return;
         if(!live.items.some(p=>p.evidence===idea.evidence))throw new Error('Changed');
-        insert(idea.idea);
+        insert(idea.idea,undefined,idea.receipt&&{receipt:idea.receipt,scope});
       }catch{
         if(active(ticket))explain(L('기억이 바뀌어 초안에 담지 않았어.','The memories changed, so I left your draft as it was.'),true);
       }

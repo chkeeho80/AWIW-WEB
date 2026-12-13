@@ -3,6 +3,7 @@ import { currentWork, localIntent, mountContinuity } from './reminique-continuit
 import { mountDreams } from './reminique-dreams.js';
 import { mountImpressions } from './reminique-impressions.js';
 import { mountAssociation } from './reminique-association.js';
+import { mountExperience } from './reminique-experience.js';
 import { mountPersonality } from './reminique-personality.js';
 import { topicName, valueName } from './reminique-labels.js';
 
@@ -48,7 +49,7 @@ export function mountCompanion({getLocale,isMotionReduced}) {
         <svg viewBox="0 0 18 18" aria-hidden="true"><path d="M7 4l5 5-5 5"/></svg>
       </button>
       <div id="rmc-options" hidden>
-        <button type="button" data-saved></button><button type="button" data-personality></button><p data-scope></p><button type="button" data-patterns></button><button type="button" data-side></button><button type="button" data-vanish></button>
+        <button type="button" data-saved></button><button type="button" data-personality></button><button type="button" data-experience></button><p data-scope></p><button type="button" data-patterns></button><button type="button" data-side></button><button type="button" data-vanish></button>
         <button type="button" data-clear></button><button type="button" data-cancel hidden></button>
       </div>
       <div class="rmc-memories" hidden></div>
@@ -75,17 +76,20 @@ export function mountCompanion({getLocale,isMotionReduced}) {
   const history=[];
   let invitation='';
   const draftSources=new Map();
-  function insert(text,memoryId) {
+  const proposals=new Map();
+  function insert(text,memoryId,proposal) {
     menu(false);
     const next=draft.value+(draft.value?'\n':'')+text;
     if(next.length>draft.maxLength) feedback(L('입력창에 자리가 부족해. 초안을 조금 줄여 줘.','Shorten your draft to make room.'));
     else {
       if(typeof memoryId==='string')draftSources.set(memoryId,text);
+      if(proposal)proposals.set(proposal.receipt,{text,scope:proposal.scope});
       draft.value=next;grow();state();
     }
     draft.focus({preventScroll:true});
   }
   const back=()=>{menu(false);draft.focus({preventScroll:true});};
+  const experience=mountExperience({L,box,log,menu,options});
   const personality=mountPersonality({shell,light,L,getLocale,back});
   function character(){
     menu(false);
@@ -151,7 +155,7 @@ export function mountCompanion({getLocale,isMotionReduced}) {
     label(send,busy?L('답변 중단','Stop reply'):L('보내기','Send'));
     $('[data-clear]').disabled=busy || (!history.length && !log.children.length && !draft.value);
     $('[data-patterns]').disabled=busy || !!reading;
-    $('[data-personality]').disabled=busy;
+    $('[data-personality]').disabled=$('[data-experience]').disabled=busy;
     $('[data-recall]').disabled=$('[data-saved]').disabled=busy;
     $('[data-dreams]').disabled=busy;
     sense.disabled=busy;
@@ -170,6 +174,7 @@ export function mountCompanion({getLocale,isMotionReduced}) {
   }
   function menu(show) {
     association.reset();
+    experience.hide();
     personality.hide();
     impressions.hide();
     dreams.hide();
@@ -195,6 +200,7 @@ export function mountCompanion({getLocale,isMotionReduced}) {
     label($('[data-options]'),L('대화 설정','Chat options'));
     $('[data-saved]').textContent=L('기억 보기와 먼저 말 걸기','Memories and check-ins');
     $('[data-personality]').textContent=L('성격과 빛','Personality & light');
+    $('[data-experience]').textContent=L('제안 경험','Proposal history');
     $('[data-scope]').textContent=L('표시된 AI에는 같은 AI와 나눈 최근 네 번의 문답과 작업 영역 종류를 보내. 자동 참고가 켜져 있으면 관련 흐름, 직접 말한 취향과 말투 지침도 참고해. 화면과 파일은 보내지 않아. 대화를 지워도 성격 기록과 따로 남긴 기억과 이미 AI에 보낸 내용은 남을 수 있어.',
       'The AI shown receives the last four exchanges with that AI and the workspace type. Auto can add patterns, preferences and voice guidance. No screen or files. Clearing chat leaves personality records and saved memories and may not remove content already sent to the AI.');
     $('[data-side]').textContent=L('반대쪽으로 옮기기','Move to the other side');
@@ -272,7 +278,7 @@ export function mountCompanion({getLocale,isMotionReduced}) {
     if (request) { request.abort();return; }
     const message=draft.value.trim();
     const intent=localIntent(message);
-    if(intent)draftSources.clear();
+    if(intent){draftSources.clear();proposals.clear();}
     if(intent?.action==='association'||intent?.action==='propose'||intent?.scoped){
       draft.value='';grow();state();association.open(intent.action==='propose'?{request:true}:undefined);return;
     }
@@ -302,6 +308,13 @@ export function mountCompanion({getLocale,isMotionReduced}) {
     const lines=new Set(message.split('\n'));
     const reused=[...draftSources].filter(([,text])=>lines.has(text)).map(([id])=>id);
     if(reused.length)payload.reused=reused;
+    const asset=association.scope()?.asset;
+    const receipts=[...proposals].filter(([,p])=>lines.has(p.text)&&(p.scope.work?
+      p.scope.work.id===scope.work?.id&&p.scope.work.kind===scope.work?.kind:asset&&p.scope.asset===asset));
+    if(receipts.length){
+      payload.proposals=receipts.slice(-12).map(([id])=>id);
+      if(asset)payload.asset=asset;
+    }
     if(invitation)payload.invitation=invitation;
     request=new AbortController();
     const pending=entry('mine',message);
@@ -328,11 +341,13 @@ export function mountCompanion({getLocale,isMotionReduced}) {
       if (!r.ok || !result.reply) throw new Error(result.error?.code);
       request.signal.throwIfAborted();
       const reply=result.reply;
-      draftSources.clear();
+      draftSources.clear();proposals.clear();
       invitation='';
       history.push({message,reply,brain,scopeId});
       if (history.length>4) history.shift();
       entry('reply',reply);
+      for(const row of result.experiences||[])experience.receipt(row);
+      list.scrollTop=list.scrollHeight;
       if(/ㅋ{2,}|ㅎ{2,}|하하+|\b(?:haha|lol)\b|😂|🤣/iu.test(message))personality.sparkle();
       personality.sync();
       if(result.saved) {
@@ -438,6 +453,7 @@ export function mountCompanion({getLocale,isMotionReduced}) {
   $('[data-options]').onclick=()=>menu(options.hidden);
   $('[data-recall]').onclick=$('[data-saved]').onclick=memories;
   $('[data-personality]').onclick=character;
+  $('[data-experience]').onclick=()=>experience.open();
   $('[data-dreams]').onclick=()=>dreams.open();
   sense.onclick=impressions.open;
   draft.addEventListener('input',dreams.entered);
@@ -451,7 +467,7 @@ export function mountCompanion({getLocale,isMotionReduced}) {
   $('[data-cancel]').onclick=()=>{confirmClear(false);$('[data-clear]').focus();};
   $('[data-clear]').onclick=()=>{
     if ($('[data-cancel]').hidden) {confirmClear(true);$('[data-cancel]').focus();return;}
-    reading?.abort();history.length=0;draftSources.clear();invitation='';log.replaceChildren();
+    reading?.abort();history.length=0;draftSources.clear();proposals.clear();invitation='';log.replaceChildren();
     draft.value='';grow();menu(false);state();
     if (provider) feedback();
     draft.focus();
@@ -459,6 +475,7 @@ export function mountCompanion({getLocale,isMotionReduced}) {
   $('form').onsubmit=submit;
   draft.oninput=()=>{
     for(const [id,text] of draftSources)if(!draft.value.includes(text))draftSources.delete(id);
+    for(const [id,{text}] of proposals)if(!draft.value.includes(text))proposals.delete(id);
     grow();state();light.wake();
   };
   box.addEventListener('keydown',event=>{

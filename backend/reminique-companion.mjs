@@ -17,13 +17,18 @@ const system = [
 
 // One explicit submission, no room, no durable transcript and no authority to use tools.
 // A tab supplies only its recent completed turns for the AI shown before submission.
-export function createCompanion(brain,continuity) {
+export function createCompanion(brain,continuity,connections) {
   let running=false;
   return async function respond({method,body,signal}) {
     if (!isWorkspaceRequest()) throw fail(403,'Open Reminique in the app.');
     if (method!=='POST') throw fail(405,'Send a message with POST.');
     const extra=invitations.has(body?.invitation)?['invitation']:[];
     if(validWork(body?.work,body?.area))extra.push('work');
+    if(connections&&Array.isArray(body?.proposals)&&body.proposals.length>0&&body.proposals.length<=12&&
+        body.proposals.every(key=>typeof key==='string'&&/^[a-f0-9-]{36}$/.test(key))){
+      if(extra.includes('work'))extra.push('proposals');
+      else if(body.area==='assets'&&typeof body.asset==='string'&&/^[\w-]{1,160}$/.test(body.asset))extra.push('asset','proposals');
+    }
     if(Array.isArray(body?.reused)&&body.reused.length>0&&body.reused.length<=100&&
         body.reused.every(id=>typeof id==='string'&&/^[0-9a-f-]{36}$/i.test(id)))extra.push('reused');
     if (!exact(body,['message','history','area','language','brain',...extra]) || !text(body.message,2000) ||
@@ -47,9 +52,13 @@ export function createCompanion(brain,continuity) {
         schema,signal:bound,maxTokens:1000,expectedBrain:body.brain,creativeTask:{task:'companion',text:message,preferences:memory?.preferences}});
       bound.throwIfAborted();
       if (!text(data?.reply,3000)) throw fail(422,'No readable reply.');
-      let saved;
+      let saved,experiences;
+      if(memory&&body.proposals){
+        try {experiences=await connections.discuss(body,bound);} catch { /* A stale proposal must not break the reply. */ }
+        bound.throwIfAborted();
+      }
       try {saved=memory?.finish(data.reply);} catch {saved='failed';}
-      return {data:{reply:data.reply.trim(),...(saved?{saved}:{})}};
+      return {data:{reply:data.reply.trim(),...(experiences?.length?{experiences}:{}),...(saved?{saved}:{})}};
     } catch (error) {
       if (signal?.aborted) throw error;
       if (timeout.aborted) throw fail(504,'Reply timed out.');

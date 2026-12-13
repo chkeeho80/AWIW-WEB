@@ -38,7 +38,7 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
   const continuity=memoryHistory && createContinuity({db,reference,controls,memoryHistory,conversations,works});
   const dreams=continuity && createDreams({db,works,continuity,gallery,host:dreamHost,jobAssets});
   const connections=dreams && createConnections({db,works,continuity,discover:dreams.discover,impressions:dreams.impressions});
-  const companion=createCompanion(aiBrain,continuity);
+  const companion=createCompanion(aiBrain,continuity,connections);
   const sharing = memoryHistory && externalReferences(db,reference,memoryHistory);
   const excluded = new Set(db.prepare('SELECT asset FROM excluded').all().map(row => row.asset));
   const insert = db.prepare('INSERT OR IGNORE INTO links VALUES(?,?,?,?,?,?)');
@@ -149,7 +149,7 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
   return {
     close: () => {dreams?.close();db.close();},
     async handle({ method, path, query, body, signal }) {
-      if (path==='/api/reminique/connections' && connections) return connections({method,body,signal});
+      if (path==='/api/reminique/connections' && connections) return connections.handle({method,body,signal});
       if (path==='/api/reminique/personality' && dreams) {
         const response=await continuity.character({method,body},dreams.experiences);
         if(body.action!=='read')dreams.yieldWork();
@@ -161,7 +161,7 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
       if (path==='/api/reminique/companion') return companion({method,body,signal});
       if (path==='/api/reminique/continuity' && continuity) {
         const response=await continuity.handle({method,body,signal});
-        if(body.action==='clear'||body.action==='forget')dreams.forget(body.id);
+        if(body.action==='clear'||body.action==='forget'){dreams.forget(body.id);connections.reset(body.id);}
         return response;
       }
       if ((path==='/api/reminique/reasons' || path==='/api/reminique/relationship') && memoryHistory) {
