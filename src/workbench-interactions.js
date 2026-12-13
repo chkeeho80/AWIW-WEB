@@ -39,8 +39,22 @@ export function mountWorkbenchInteractions(host, signal) {
   return refresh;
 }
 
+// A click on the dimmed area around an open sheet closes it, as its close button does. Only a press that also began
+// outside counts: a text selection dragged out of the sheet must not close it.
+const outsideClose = new WeakSet();
+function closeFromOutside(dialog) {
+  if (outsideClose.has(dialog)) return;
+  outsideClose.add(dialog);
+  const outside = event => { if (event.target !== dialog) return false; const box = dialog.getBoundingClientRect();
+    return event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom; };
+  let pressedOutside = false;
+  dialog.addEventListener('pointerdown', event => { pressedOutside = outside(event); });
+  dialog.addEventListener('click', event => { if (pressedOutside && outside(event)) dialog.close(); pressedOutside = false; });
+}
+
 export function openWorkbenchDrawer(dialog) {
   if (!dialog || dialog.open) return;
+  closeFromOutside(dialog);
   dialog.showModal();
 }
 

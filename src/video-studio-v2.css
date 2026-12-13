@@ -255,6 +255,15 @@
 :root[data-ui=studio][data-studio-page=video] #main .video-studio[data-video-layout=v2] .cv-execution[data-active=false]:is([data-state=ready],[data-state=complete]) .creation-dock-status { display:none; }
 :root[data-ui=studio][data-studio-page=video] #main .video-studio[data-video-layout=v2] .cv-execution .creation-dock-status { padding-left:44px; }
 :root[data-ui=studio][data-studio-page=video] #main .video-studio[data-video-layout=v2] .cv-execution .composer-execution-actions { margin-left:auto; }
+/* While making, the title ("Environment activity · Preparing generation"), the elapsed time and the bar share one line:
+   the bar gives way first, then the title shortens with an ellipsis (its full text stays in its tooltip). They ran into
+   each other when the title was long. */
+:root[data-ui=studio][data-studio-page=video] #main .video-studio[data-video-layout=v2] .cv-execution .creation-dock-status, :root[data-ui=studio][data-studio-page=video] #main .video-studio[data-video-layout=v2] .cv-execution .composer-execution-copy, :root[data-ui=studio][data-studio-page=video] #main .video-studio[data-video-layout=v2] .cv-execution .composer-execution-heading { min-width:0; overflow:hidden; }
+:root[data-ui=studio][data-studio-page=video] #main .video-studio[data-video-layout=v2] .cv-execution .composer-execution-heading { display:flex; flex:1 1 auto; max-width:100%; align-items:baseline; gap:8px; }
+:root[data-ui=studio][data-studio-page=video] #main .video-studio[data-video-layout=v2] .cv-execution [data-composer-title] { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+:root[data-ui=studio][data-studio-page=video] #main .video-studio[data-video-layout=v2] .cv-execution [data-composer-elapsed] { flex:none; white-space:nowrap; }
+:root[data-ui=studio][data-studio-page=video] #main .video-studio[data-video-layout=v2] .cv-execution .composer-execution-progress { flex:0 1 160px; min-width:80px; }
+:root[data-ui=studio][data-studio-page=video] #main .video-studio[data-video-layout=v2] .cv-execution .composer-execution-progress progress { width:100%; }
 /* Keep one result action row and a short take row below the large stage. */
 :root[data-ui=studio][data-studio-page=video] #main .video-studio[data-video-layout=v2] [data-cv-result-time] { margin-left:auto; color:var(--muted); font-size:12px; }
 :root[data-ui=studio][data-studio-page=video] #main .video-studio[data-video-layout=v2] [data-cv-result-time] .cv-generation-time { font-weight:400; }
@@ -381,3 +390,6 @@
 }
 /* The settings deck steps back while this sheet is up, so only one thing asks for attention. */
 :root[data-ui=studio][data-studio-page=video] #main .video-studio[data-video-layout=v2]:has(.cv-settings-modal[open]) [data-sf-drawer-panel] > :not(.cv-fields):not(dialog), :root[data-ui=studio][data-studio-page=video] #main .video-studio[data-video-layout=v2]:has(.cv-settings-modal[open]) .sd-band, :root[data-ui=studio][data-studio-page=video] #main .video-studio[data-video-layout=v2]:has(.cv-settings-modal[open]) .sd-feet { opacity:0; pointer-events:none; transition:opacity .25s ease; }
+/* The sheet stands in the form it edits, and that form is faded with the rest of the panel while the sheet is open:
+   the sheet takes clicks itself, or its buttons and the outside click did nothing. */
+:root[data-ui=studio][data-studio-page=video] #main .video-studio[data-video-layout=v2] .cv-settings-modal[open] { pointer-events:auto; }
