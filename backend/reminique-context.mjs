@@ -42,11 +42,15 @@ export function creativeBrief(data) {
     const previous=deferPrevious?null:assessment?
       (assessment.previous&&summaryPeriod(topic,assessment.previous)):period(topic,earlier);
     const item={topic,current};
+    if ((topic==='pickedImage'||topic==='pickedVideo') && assessment &&
+        recent?.days?.filter(day=>day.value===current.value && day.basis?.direct).length>=current.count)
+      item.direct=true;
     if(assessment?.state==='steady')item.steady=true;
     if (deferred) item.deferred=deferred==='shorts'?'shorts':'auto';
     if (previous && previous.value!==current.value) item.previous=previous;
     append(item);
   }
+  // Keep both observations available to deliberate one-off selection.
   return {items,recording:data.recording};
 }
 
@@ -87,7 +91,7 @@ export const knownDomain=domain=>typeof domain==='string' && Object.hasOwn(domai
 export function externalContext(data,domain,reference) {
   const brief=creativeBrief(data);
   if (brief.unavailable || !brief.recording || !reference.enabled) return {status:'unavailable'};
-  const patterns=brief.items.filter(item=>!item.stated && !item.deferred && domains[domain].includes(item.topic) && !reference.excluded.includes(item.topic))
+  const patterns=compatible(brief.items.filter(item=>!item.stated && !item.deferred && domains[domain].includes(item.topic) && !reference.excluded.includes(item.topic)))
     .map(({topic,current,previous})=>({topic,current,...(previous?{previous}:{})}));
   return patterns.length?{status:'ready',style:reference.style,patterns}:{status:'empty'};
 }
@@ -186,6 +190,12 @@ function describe({topic,current,previous,stated,steady}) {
 // A warmer correction can be compensation for a cold source. If the actual
 // selected samples lean the other way, leave this choice to the current idea.
 function compatible(items) {
+  // Apply a verified choice before a conflicting render trend, only after
+  // exclusions and this request's scope have been checked.
+  for (const [picked,generated] of [['pickedVideo','direction'],['pickedImage','imageShape']]) {
+    const selected=items.find(item=>item.topic===picked && item.direct===true);
+    if (selected) items=items.filter(item=>item.topic!==generated || item.stated || item.current.value===selected.current.value);
+  }
   const grade=items.find(item=>item.topic==='photoTemperature')?.current.value;
   const palette=items.find(item=>item.topic==='pickedImagePalette')?.current.value;
   if (grade && palette && (grade==='warmer')!==(palette==='warmPalette'))
@@ -193,8 +203,7 @@ function compatible(items) {
   return items;
 }
 
-// A generated frame and a picked frame describe the same choice. Leave
-// conflicting observations open unless the user stated a preference.
+// Leave unresolved observations open unless the user stated a preference.
 function creativeDefaults(items) {
   const choices=new Map();
   for (const {topic,current,stated} of items) {

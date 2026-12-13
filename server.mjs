@@ -695,6 +695,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
     }),
     libraryOrigin:(env,id)=>comfy.videoSources.libraryOrigin(env,id),
     jobAssets:(env,ids)=>canvasAssets.recordedAssets(env,ids),
+    jobEvidence:()=>comfy.reminiqueJobEvidence(),
     creations:graph=>Promise.allSettled([
       composerWorks.ready().then(service=>service.reminiqueWorks(graph.composers)),
       characterStudio.ready().then(service=>service.reminiqueWorks(graph.characters)),

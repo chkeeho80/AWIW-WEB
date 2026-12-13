@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { memorySpace } from './reminique-space.mjs';
 import { createPatternReader, patternControls } from './reminique-patterns.mjs';
+import { evidenceSources, verifiedTests } from './reminique-evidence.mjs';
 import { creativeBrief, referenceControls, externalReferences, knownDomain, externalContext } from './reminique-context.mjs';
 import { creationGraph, mediaKind, keyOf, receiptKey } from './reminique-creation.mjs';
 import { applyReasons } from './reminique-reasons.mjs';
@@ -21,7 +22,7 @@ const identity = link => JSON.stringify([link.asset, link.kind, link.owner, link
 
 // Rebuildable reverse index. Text, prompts, paths and media stay with their
 // owners. Only the selected image's live sources can supply display text.
-export function createReminique({ dataDir, gallery, conversations, films, creations, libraryOrigin, jobAssets, memoryHistory, videoWorks, aiBrain, dreamHost }) {
+export function createReminique({ dataDir, gallery, conversations, films, creations, libraryOrigin, jobAssets, jobEvidence, memoryHistory, videoWorks, aiBrain, dreamHost }) {
   const db = new DatabaseSync(join(dataDir, 'reminique.sqlite'));
   db.exec(`
     CREATE TABLE IF NOT EXISTS excluded(asset TEXT PRIMARY KEY);
@@ -236,7 +237,8 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
         omitted??=new Set([...reference.read().excluded,...controls.hidden()]);
         return dreams?.impressions.frameColors(asset,kind,omitted);
       };
-      const patterns = trends ? createPatternReader(query.get('timeZone'),Date.now(),samples) : null;
+      const evidence = trends ? evidenceSources(await verifiedTests(dataDir),jobEvidence?.()) : null;
+      const patterns = trends ? createPatternReader(query.get('timeZone'),Date.now(),samples,evidence) : null;
       const collector = !imagesOnly && creations ? creationGraph({identifyReceipts:flashback}) : null;
       const [talks, canvas, providers] = await Promise.all([conversations(), films(), collector && creations(collector)]);
       signal?.throwIfAborted();
@@ -252,7 +254,7 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
       gallery.reminiqueReceipts(patterns ? (kind,id,info,modified)=>{
         collector.receipt(kind,id,info,modified);
         patterns.receipt(kind,id,info);
-      } : collector.receipt);
+      } : collector.receipt,evidence);
       const reads = await Promise.allSettled([collector.resolveOrigins(libraryOrigin,signal),collector.resolveJobs(jobAssets,signal,pending,filmLinks)]);
       const incomplete = reads.some(row => row.status === 'rejected');
       signal?.throwIfAborted();
@@ -263,7 +265,10 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
       sync([...sources.filter(item => graph.assets.has(item.asset)), ...graph.links]);
       const data = history ? memoryHistory.read({graph,sources,talks,excluded,resolve:gallery.reminiqueAssets,query,flashback,
         patterns,hidden:patterns && controls.hidden(),signatures:ids=>new Map(gallery.productionCatalog({assetIds:ids}).items
-          .filter(a=>a.availability==='available' && a.signature).map(a=>[a.id,receiptKey(a.signature)]))})
+          .filter(a=>a.availability==='available' && a.signature).map(a=>{
+            if (evidence?.checkRevisions) evidence.catalog(a);
+            return [a.id,receiptKey(a.signature)];
+          }))})
         : space ? memorySpace(graph, sources, talks)
         : id ? page(id, picture, offset, talks, filmLinks, graph) : browse(graph, query, offset);
       if (incomplete || providers?.some(item => item?.status === 'rejected')) data.partial = true;

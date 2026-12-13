@@ -18,13 +18,18 @@ function styleEvidence(topic){
 const when=date=>new Date(date+'T12:00:00').toLocaleDateString(getLocale(),{year:'numeric',month:'short',day:'numeric'});
 const counts=day=>Object.entries(day.counts).sort((a,b)=>b[1]-a[1])
   .map(([value,n])=>valueName(value)+' '+n.toLocaleString(getLocale())+L('건','')).join('  ·  ');
-function summary({recent,earlier,assessment:a,stated}) {
+const setting=topic=>['direction','duration','sound','tempo','imageShape'].includes(topic);
+function basisText(day) {
+  const labels={direct:L('직접 선택','Direct choice'),project:L('작품 조건','Project'),automatic:L('자동 설정','Automatic'),unknown:L('이유 미확인','Reason unknown')};
+  return Object.keys(labels).filter(key=>day.basis?.[key]).map(key=>labels[key]+' '+day.basis[key].toLocaleString(getLocale())+L('건','')).join('  ·  ');
+}
+function summary({recent,earlier,assessment:a,stated,topic}) {
   if(stated)return L('직접 말한 선호','Stated preference')+' · '+valueName(stated);
   if(a){
     if(a.state==='past')return L('과거 기록','Past activity');
     if(a.state==='thin')return L('최근 근거 부족','Few recent days');
     if(a.state==='changing')return L('변화 지켜보는 중','Watching a change');
-    if(a.state==='mixed')return L('선택이 엇갈려요','Mixed choices');
+    if(a.state==='mixed')return setting(topic)?L('취향 판단 보류','Preference on hold'):L('선택이 엇갈려요','Mixed choices');
     if(a.state==='changed')return valueName(a.previous.top)+' → '+valueName(a.top);
     return (a.state==='steady'?L('꾸준히','Consistent'):L('최근','Recent'))+' · '+valueName(a.top);
   }
@@ -33,13 +38,14 @@ function summary({recent,earlier,assessment:a,stated}) {
   return valueName(recent.top)+' · '+recent.count+'/'+recent.days.length+L('일',' days');
 }
 
-function evidence({assessment:a,stated}){
+function evidence({assessment:a,stated,topic}){
   if(!a)return '';
   const message=stated?L('직접 말한 취향을 작업 통계보다 먼저 참고해요.','Your stated preference takes precedence over activity.'):
     a.state==='past'?L('최근 30일에 작업이 없어 자동 참고에서 빼 두었어요.','No activity in the last 30 days. Automatic reference is paused.'):
     a.state==='thin'?L('최근 30일 중 '+a.days+'일만 기록돼 있어 더 기다려요.','Only '+a.days+' active days in the last 30. Waiting for more.'):
     a.state==='changing'?L('마지막 두 작업일의 선택이 달라져서 이전 흐름과 새 흐름 모두 잠시 보류해요.','The last two days suggest a change. Both choices are on hold.'):
-    a.state==='mixed'?L('뚜렷한 과반이 없어 자동으로 참고하지 않아요.','No clear majority. Skipped for automatic reference.'):
+    a.state==='mixed'&&setting(topic)?L('개인 취향으로 볼 근거가 부족해 자동으로 참고하지 않아요.','Too little personal evidence for automatic use.'):
+    a.state==='mixed'?L('참고할 수 있는 선택이 과반에 못 미쳐요.','No clear majority among eligible choices.'):
     L('최근 30일 안의 마지막 '+a.days+'개 작업일 중 '+a.count+'일에 반복됐어요.','Repeated on '+a.count+' of the latest '+a.days+' active days in the past 30.')+
       (a.state==='steady'?L(' 한 달 이상 전에도 같은 흐름이 있었어요.',' The same pattern appeared at least a month earlier.'):'');
   return message+' '+L('마지막 작업 ','Last activity ')+when(a.latest);
@@ -185,10 +191,13 @@ export function createPatternsPanel({panel,trigger,signal,esc,button,symbol,titl
       ${topic==='pickedImage'||topic==='pickedVideo'?`<p>${L('시나비크에서 ‘이걸로’를 누른 결과만 집계해요. 같은 날 같은 파일은 한 번만 세요.',
         'Only explicit picks in Synavique count, once per file per day.')}</p>`:''}
       ${sourceNote?`<p>${esc(sourceNote)} ${L('이 항목은 외부 MCP로 공유하지 않아요.','This topic stays out of external MCP summaries.')}</p>`:''}
+      ${setting(topic)?`<p class="rmp-deferred">${L('아래는 실제 작업 기록이에요. 작품 조건과 자동 설정은 취향으로 세지 않아요. 이유가 확인되지 않은 설정은 최소 3일, 작업일의 3분의 2 이상에서 반복될 때만 참고해요.',
+        'The timeline shows activity. Project and automatic settings cannot vote for a preference. Other settings need at least 3 days and two thirds of active days.')}</p>`:''}
       ${line(earlier,false)}${line(recent,true)}
       <div class="rmp-evidence" aria-live="polite"><div><time datetime="${date}">${when(date)}</time>
         ${shown?`<button type="button" data-examples aria-expanded="false">${note} ${symbol('next')}</button>`:`<small>${note}</small>`}</div>
         <strong>${esc(counts(day))}</strong>
+        ${day.basis?`<div>${esc(basisText(day))}</div>`:''}
         <div class="rmp-examples" hidden>${list}</div></div>
       </div>`;
   }
@@ -214,8 +223,8 @@ export function createPatternsPanel({panel,trigger,signal,esc,button,symbol,titl
     }
     const help=L('점은 날짜와 상관없이 마지막 14개 작업일까지 보여요. 자동 참고는 최근 30일 안의 마지막 7개 작업일 중 같은 선택이 최소 3일, 과반일 때만 해요. 마지막 이틀에 다른 선택이 반복되면 잠시 보류해요. 직접 말한 선호는 30일 동안 통계보다 우선하며 외부 MCP에 보내지 않아요.',
       'Dots show up to 14 active days. Auto uses the last 7 active days within 30 days, requiring a majority on at least 3 days. Two recent days pointing elsewhere pause it. Stated preferences take priority for 30 days and stay out of external MCP responses.');
-    const note=L('한 번에 나온 결과는 한 건으로 묶고, 영상 길이는 초 단위로 반올림해요. 머리색은 캐릭터마다 그날 마지막으로 바꾼 색을 봐요. 숨겨도 원래 기록은 남아요.',
-      'Outputs from one run count once. Clip lengths are rounded to seconds. Hair changes count once per character per day, using the last color. Hiding a topic keeps its records.');
+    const note=L('확인된 시험 결과는 집계에서 빼요. 한 번에 나온 결과는 한 건으로 묶고, 영상 길이는 초 단위로 반올림해요. 머리색은 캐릭터마다 그날 마지막으로 바꾼 색을 봐요. 숨겨도 원래 기록은 남아요.',
+      'Verified tests are excluded. Outputs from one run count once. Clip lengths are rounded to seconds. Hair changes count once per character per day, using the last color. Hiding a topic keeps its records.');
     body.innerHTML=relationshipPanel(data,esc)+reasonList()+detail+(hidden?`<div class="rmp-hidden"><small>${L('숨긴 항목','Hidden topics')}</small>${hidden}</div>`:'')+
       `<details class="rmp-help"><summary>${L('어떻게 읽나요?','How to read this')}</summary><p>${help} ${note}</p></details>`;
     if (expanded && $('.rmp-reasons')) $('.rmp-reasons').open=true;

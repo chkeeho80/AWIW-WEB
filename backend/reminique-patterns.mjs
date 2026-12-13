@@ -1,3 +1,4 @@
+import { dayVote, evidenceSources } from './reminique-evidence.mjs';
 import { receiptKey } from './reminique-creation.mjs';
 import { styleFields } from '../src/reminique-style-fields.js';
 import { pickedStyle, savedGrade } from './reminique-style.mjs';
@@ -54,44 +55,46 @@ function majority(values) {
   for (const [value,count] of counts) if (count>values.length/2) return value;
   return null;
 }
-function period(days) {
+function period(days,cautious=false) {
   const top=majority(days.map(d=>d.value));
   const count=top?days.filter(d=>d.value===top).length:0;
   // A tied day still counts in the denominator. Even a unanimous day cannot
   // speak for other days, and two days alone are never enough.
-  return count>=3?{days,top,count}:{days,top:null,count:0};
+  // Unattributed technical settings require two thirds of the active days.
+  // Verified selections and activity keep the ordinary majority.
+  return count>=3 && (!cautious || 3*count>=2*days.length)?{days,top,count}:{days,top:null,count:0};
 }
 
 // Calendar days in the creator's zone. UTC here is only an ordinal for
 // local date labels, so a daylight-saving boundary never costs a vote.
 const dayNumber=date=>Date.parse(date+'T00:00:00Z')/86400000;
 const recentSpan=30,historySpan=90;
-function assess(dates,bucket,today){
+function assess(dates,bucket,today,topic,cautious){
   const votes=dates.filter(date=>today-dayNumber(date)<historySpan).map(date=>({
-    date,value:majority(bucket.get(date).map(r=>r.value)),age:today-dayNumber(date),
+    date,value:dayVote(topic,bucket.get(date)),age:today-dayNumber(date),
   }));
   const current=votes.filter(day=>day.age<recentSpan).slice(-14);
   const last=current.slice(-7),latest=dates.at(-1);
   const result=state=>({state,latest,days:last.length});
   if(!last.length)return result('past');
   if(last.length<3)return result('thin');
-  const {top,count}=period(last);
+  const {top,count}=period(last,cautious);
   const tail=last.at(-1).value;
   // Two repeated departures may be a transition, not a new preference.
   // One exception alone does not invalidate an established majority.
   if(tail&&tail===last.at(-2).value&&tail!==top&&last.some(d=>d.value&&d.value!==tail))
     return result('changing');
   if(!top)return result('mixed');
-  const previous=period(current.slice(0,-7));
+  const previous=period(current.slice(0,-7),cautious);
   const older=votes.filter(d=>d.age>=recentSpan).slice(-7);
-  const longRun=period(older).top===top&&older.some(d=>d.value===top&&d.age-last.findLast(v=>v.value===top).age>=recentSpan);
+  const longRun=period(older,cautious).top===top&&older.some(d=>d.value===top&&d.age-last.findLast(v=>v.value===top).age>=recentSpan);
   const state=previous.top&&previous.top!==top?'changed':longRun?'steady':'recent';
   const assessment={...result(state),top,count};
   if(state==='changed')assessment.previous={top:previous.top,count:previous.count,days:previous.days.length};
   return assessment;
 }
 
-export function createPatternReader(timeZone,now=Date.now(),sampleFrames) {
+export function createPatternReader(timeZone,now=Date.now(),sampleFrames,evidence=evidenceSources(new Set())) {
   let calendar;
   try {
     calendar=new Intl.DateTimeFormat('sv-SE',{timeZone:timeZone||undefined,year:'numeric',month:'2-digit',day:'2-digit'});
@@ -100,6 +103,7 @@ export function createPatternReader(timeZone,now=Date.now(),sampleFrames) {
   const receipts=new Map(), outputs=new Map(), changes=new Map(), picks=new Map();
   function receipt(type,id,info) {
     if (!info || typeof info!=='object') return;
+    evidence.receipt(id,info);
     const fingerprint=receiptKey(info);
     const job=info.environmentId && info.promptId ? receiptKey([type,info.environmentId,info.promptId]) : '';
     const entry={fingerprint,at:Date.parse(info.createdAt),job,type,info,values:{...describe(type,info),...savedGrade(type,info)}};
@@ -136,32 +140,45 @@ export function createPatternReader(timeZone,now=Date.now(),sampleFrames) {
   }
   function finish({recording,incomplete},hidden) {
     const buckets=new Map(topics.filter(t=>!hidden.includes(t)).map(t=>[t,new Map()]));
-    function note({id,date,values}) {
+    // All files from the same render share its origin, regardless of which
+    // one was saved first or picked later.
+    const siblings=new Map();
+    for (const [id,entries] of receipts) for (const {job} of entries) {
+      if (!job) continue;
+      if (!siblings.has(job)) siblings.set(job,new Set());
+      siblings.get(job).add(id);
+    }
+    for (const ids of siblings.values()) if (ids.size>1) evidence.combine(ids);
+    function note({id,date,values},direct=false) {
       for (const [topic,value] of Object.entries(values)) {
         const days=buckets.get(topic);
         if (!days || !value) continue;
+        const origin=evidence.basis(id.slice(2),topic);
+        if (origin==='test') continue;
         if (!days.has(date)) days.set(date,[]);
-        days.get(date).push({id,value});
+        days.get(date).push({id,value,basis:direct?'direct':origin});
       }
     }
     const jobs=new Set();
     for (const event of [...outputs.values()].sort((a,b)=>b.stamp-a.stamp||a.id.localeCompare(b.id))) {
       if (event.job && jobs.has(event.job)) continue;
       if (event.job) jobs.add(event.job);
+      if (event.action==='film') evidence.tag(event.id.slice(2),'canvas');
       note({...event,date:calendar.format(event.stamp)});
     }
-    for (const event of changes.values()) note(event);
+    for (const event of changes.values()) note(event,true);
     // One candidate cannot create a style merely by being picked again on
     // several days. Keep the most recent vote per asset for these details.
     const chosen=new Set();
     for (const event of [...picks.values()].sort((a,b)=>b.date.localeCompare(a.date))) {
-      note(event);
+      if (evidence.basis(event.id.slice(2))==='test') continue;
+      note(event,true);
       if (chosen.has(event.id) || dayNumber(event.date)>today) continue;
       chosen.add(event.id);
       const id=event.id.slice(2),matches=receipts.get(id);
       const receipt=matches?.length===1?matches[0]:undefined;
       const frames=event.kind==='audio'?undefined:sampleFrames?.(id,event.kind);
-      note({...event,values:pickedStyle(event.kind,receipt,frames)});
+      note({...event,values:pickedStyle(event.kind,receipt,frames)},true);
     }
     const items=[];
     let availableDays=0;
@@ -169,15 +186,21 @@ export function createPatternReader(timeZone,now=Date.now(),sampleFrames) {
       const dates=[...bucket.keys()].filter(date=>dayNumber(date)<=today).sort();
       availableDays=Math.max(availableDays,dates.length);
       if (dates.length<3) continue;
+      const cautious=['direction','duration','sound','tempo','imageShape'].includes(topic);
       const days=dates.slice(-14).map(date=>{
+        // The history panel shows actual totals. The separate assessment
+        // decides which of those observations can inform a new request.
         const records=bucket.get(date), value=majority(records.map(r=>r.value));
-        const counts={};
-        for (const r of records) counts[r.value]=(counts[r.value]||0)+1;
+        const counts={},basis={};
+        for (const r of records) {
+          counts[r.value]=(counts[r.value]||0)+1;
+          basis[r.basis]=(basis[r.basis]||0)+1;
+        }
         // Limit drill-down only. All counts and votes use the complete day.
-        return {date,value,counts,points:records.slice(0,200)};
+        return {date,value,counts,basis,points:records.slice(0,200)};
       });
       const recent=period(days.slice(-7)), earlier=period(days.slice(0,-7));
-      items.push({topic,recent,earlier,assessment:assess(dates,bucket,today)});
+      items.push({topic,recent,earlier,assessment:assess(dates,bucket,today,topic,cautious)});
     }
     const rank=({assessment:a})=>a.state==='changed'?0:a.top?1:a.state==='past'?3:2;
     items.sort((a,b)=>rank(a)-rank(b));

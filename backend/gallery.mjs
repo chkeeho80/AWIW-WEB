@@ -169,7 +169,16 @@ export async function createGalleryService({dataDir,memoryHistory,appRoot=fileUR
   }
   // Only read saved outputs and their exact Library references. Avoid the
   // full gallery, raw file paths and metadata parsing for unrelated files.
-  function reminiqueReceipts(collect) {
+  function reminiqueReceipts(collect, evidence) {
+    if (evidence) {
+      // Classify only owned outputs. A reference or an unrelated version
+      // with the same id must not acquire a project's constraints.
+      for (const row of db.prepare(`SELECT o.image_id AS id,o.feature,NULL AS role FROM gallery_origin o
+          WHERE o.feature IN ('test','film','internal','set-studio')
+          UNION ALL SELECT l.image_id AS id,NULL,l.role FROM gallery_production_links l
+          JOIN images i ON l.image_id=i.id AND l.signature=i.signature
+          WHERE l.generated=1`).iterate()) evidence.catalog(row);
+    }
     for (const [table, field, kind] of [
       ['gallery_video_generations','generation','video'],
       ['gallery_music_generations','generation','sound'],
@@ -178,11 +187,14 @@ export async function createGalleryService({dataDir,memoryHistory,appRoot=fileUR
       ['gallery_director_films','provenance','film'],
     ]) {
       const pin = kind === 'film' ? '' : ' AND r.signature=i.signature';
-      for (const row of db.prepare(`SELECT r.image_id AS id,r.${field} AS receipt
+      for (const row of db.prepare(`SELECT r.image_id AS id,i.signature,r.${field} AS receipt
           FROM ${table} r JOIN images i ON r.image_id=i.id${pin}
           WHERE i.availability='available'`).iterate()) {
         const value = json(row.receipt);
-        if (value) collect(kind, row.id, value);
+        if (value) {
+          if (evidence?.checkRevisions) evidence.catalog(row);
+          collect(kind, row.id, value);
+        }
       }
     }
   }
