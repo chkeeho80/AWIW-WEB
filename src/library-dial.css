@@ -97,7 +97,7 @@
 .ld-back b{display:block;max-width:170px;margin:4px 0 8px;font-size:15px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ld-back em{font-style:normal;font-size:12px;color:#d8f36a}
 
-.ld-panel{position:absolute;left:50%;margin-left:210px;top:596px;width:430px;z-index:4;opacity:0;pointer-events:none}
+.ld-panel{position:absolute;left:50%;margin-left:210px;top:496px;width:430px;z-index:4;opacity:0;pointer-events:none}
 .ld-stage.is-detail .ld-panel{opacity:1;pointer-events:auto}
 .ld-panel>*{opacity:0;transform:translateX(-14px);transition:opacity .5s,transform .6s var(--ease)}
 .ld-stage.is-detail .ld-panel>*{opacity:1;transform:none;transition-delay:calc(.25s + var(--k,0) * 60ms)}
@@ -108,6 +108,11 @@
 .ld-facts div{font-size:11.5px;color:#8c8a82;line-height:1.6;white-space:nowrap;min-width:0;overflow:hidden;text-overflow:ellipsis}
 .ld-facts b{display:block;font-size:14px;font-weight:400;color:#f3f2ee;overflow:hidden;text-overflow:ellipsis}
 .ld-h{margin:14px 0 8px;font-size:11.5px;letter-spacing:.04em;color:#8c8a82}
+.library-dial .ld-file{display:block;width:100%;margin-top:12px;padding:0;text-align:left;background:none;border:0;color:inherit;cursor:copy;min-width:0}
+.library-dial .ld-file small{display:block;font-size:11.5px;letter-spacing:.04em;color:#8c8a82;margin-bottom:3px}
+.library-dial .ld-file b{display:block;font-size:13px;font-weight:400;color:#f3f2ee;overflow-wrap:anywhere;transition:color .18s ease}
+.library-dial .ld-file span{display:block;margin-top:2px;font-size:11.5px;color:#8c8a82;overflow-wrap:anywhere;line-height:1.45}
+.library-dial .ld-file:hover b,.library-dial .ld-file:focus-visible b{color:#d8f36a}
 .library-dial .ld-words{display:flex;flex-wrap:wrap;gap:6px;max-height:92px;overflow:hidden}
 .library-dial .ld-words button{max-width:200px;padding:5px 10px;border-radius:999px;font-size:12px;color:#e3e1d9;background:rgba(255,255,255,.08);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;transition:background .2s,color .2s}
 .library-dial .ld-words button:hover{background:#d8f36a;color:#141412}
