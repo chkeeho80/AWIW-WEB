@@ -179,6 +179,62 @@ html:not([data-motion=reduced]) .rmc-whisper:not([hidden]){animation:rmc-haze .6
 #rmc-options button{padding:9px 7px;border-radius:9px;font-size:14px;line-height:1.5;display:flex;text-align:left}
 #rmc-options button:hover{background:#adcfff10}
 #rmc-options [data-clear]{color:#ffc7bc}
+#rmc-options [data-personality]{color:#ffe0ad}
+#rmc-options [data-personality]::before{content:'✧';margin-right:9px;color:#bcdbff}
+.rmc #rmc-window.rmc-person-view>header{display:none}
+.rmc #rmc-window.rmc-person-view>.rmc-presence{
+  display:grid;position:relative;inset:auto;flex:none;width:100%;height:36%;min-height:0;margin:40px auto 0;
+}
+.rmc #rmc-window.rmc-person-view>.rmc-presence canvas{
+  position:static;width:min(100%,340px);max-width:100%;height:100%;object-fit:contain;max-height:none;
+}
+.rmc .rmc-personality{
+  flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;padding:0 22px 15px;
+  text-align:center;word-break:keep-all;overflow-wrap:anywhere;
+}
+.rmc .rmc-personality button{min-height:37px;padding:4px 8px;color:#a7d6ff;font-size:13px;border-radius:9px}
+.rmc .rmc-person-head{
+  position:absolute;inset:0 12px auto;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;
+}
+.rmc .rmc-person-head h2{margin:0;color:#ffe2ac;font-size:17px;font-weight:550}
+.rmc .rmc-person-head button:first-child{justify-self:start;color:var(--dim)}
+.rmc .rmc-person-head button:last-child{justify-self:end;color:var(--dim)}
+.rmc .rmc-person-seek,.rmc .rmc-person-axis,.rmc .rmc-person-actions{
+  display:flex;align-items:center;justify-content:space-between;gap:9px;
+}
+.rmc .rmc-person-seek button{padding:4px 2px;min-width:36px}
+.rmc .rmc-person-seek input{
+  flex:1;min-width:0;height:34px;appearance:none;cursor:ew-resize;
+  background:linear-gradient(90deg,#5897ce88,#b2c5ff,#b3a3f9,#ffd58a) center/100% 1px no-repeat;border:0;
+}
+.rmc .rmc-person-seek input::-webkit-slider-thumb{
+  appearance:none;height:12px;width:12px;border-radius:50%;background:#fff3dd;box-shadow:0 0 7px #ffdd9c,0 0 14px #9c73f2;
+}
+.rmc .rmc-person-record summary:focus-visible{outline:2px solid #a7d6ff;outline-offset:1px}
+.rmc .rmc-person-seek input:focus-visible{outline:2px solid #a7d6ff;outline-offset:-4px;border-radius:16px}
+@supports selector(input::-webkit-slider-thumb){
+  .rmc .rmc-person-seek input:focus-visible{outline:none}
+  .rmc .rmc-person-seek input:focus-visible::-webkit-slider-thumb{outline:2px solid #a7d6ff;outline-offset:3px}
+}
+.rmc .rmc-person-seek input:disabled{opacity:.45}
+.rmc .rmc-person-date{display:block;color:#bfd2f9;font-size:12px;margin-top:-4px}
+.rmc .rmc-person-axis{margin:6px 6px 0}
+.rmc .rmc-personality h3{color:#ffe5b5;font-size:19px;margin:5px 0;font-weight:550}
+.rmc .rmc-person-axis button{font-size:25px;width:40px;line-height:1}
+.rmc .rmc-personality p{font-size:13px;line-height:1.72;color:var(--dim);margin:6px 0 12px;text-align:left}
+.rmc .rmc-personality p.rmc-person-line{font-size:15px;line-height:1.6;text-align:center;color:var(--moon);text-wrap:pretty;margin:7px 0}
+.rmc .rmc-person-actions{justify-content:center}
+.rmc .rmc-person-actions button[aria-pressed=true]{color:#ffe0ad}
+.rmc .rmc-person-record summary{padding:7px 0;color:#bcc9e4;font-size:12px;cursor:pointer}
+.rmc .rmc-person-record>div>div{display:flex;text-align:left;font-size:13px;color:var(--dim);padding:6px 0;gap:10px}
+.rmc .rmc-person-record time{color:#afdfff;min-width:62px}
+.rmc .rmc-personality .rmc-person-toggle{font-size:15px;gap:9px;min-height:44px;color:#f3f6ff}
+.rmc .rmc-person-toggle::before{content:'';border-radius:50%;width:8px;height:8px;border:1px solid #95a7ca}
+.rmc .rmc-person-toggle[aria-checked=true]::before{background:#ffe7bc;box-shadow:0 0 9px #ffbf68;border-color:#ffe7bc}
+.rmc .rmc-personality .rmc-person-reset{color:#ffc8c4}
+@media(max-height:550px){
+  .rmc #rmc-window.rmc-person-view>.rmc-presence{height:25%}
+}
 @media(max-height:540px){
   .rmc .rmc-presence{height:28%;min-height:12%}
   .rmc .rmc-presence canvas{position:absolute;width:auto;height:28%;max-height:112px}

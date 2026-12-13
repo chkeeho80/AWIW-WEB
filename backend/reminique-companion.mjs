@@ -40,12 +40,13 @@ export function createCompanion(brain,continuity) {
       try {memory=await continuity?.prepare({message,area,work:body.work},bound);} catch { /* Memory outages do not prevent chat. */ }
       bound.throwIfAborted();
       const invited=body.invitation?{checkIn:'The user accepted an invitation to talk through their '+body.invitation+' work. Ask for any missing detail.'}:{};
-      const {data}=await brain.ask({system,prompt:JSON.stringify({language,area,history,...invited,message}),
+      const voice=memory?.voice;
+      const {data}=await brain.ask({system:voice?system+'\n'+voice:system,prompt:JSON.stringify({language,area,history,...invited,message}),
         schema,signal:bound,maxTokens:1000,expectedBrain:body.brain,creativeTask:{task:'companion',text:message,preferences:memory?.preferences}});
       bound.throwIfAborted();
       if (!text(data?.reply,3000)) throw fail(422,'No readable reply.');
       let saved;
-      try {saved=memory?.finish();} catch {saved='failed';}
+      try {saved=memory?.finish(data.reply);} catch {saved='failed';}
       return {data:{reply:data.reply.trim(),...(saved?{saved}:{})}};
     } catch (error) {
       if (signal?.aborted) throw error;

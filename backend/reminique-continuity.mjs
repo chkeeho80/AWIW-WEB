@@ -3,6 +3,7 @@ import { explainedChoice } from './reminique-reasons.mjs';
 import { mentionedTopics, skipsMemory } from './reminique-context.mjs';
 import { isWorkspaceRequest } from './reminique-assist.mjs';
 import { validWork } from './reminique-works.mjs';
+import { createPersonality } from './reminique-personality.mjs';
 
 const day=86400000;
 const fail=(statusCode,message)=>Object.assign(new Error(message),{statusCode});
@@ -46,6 +47,8 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
     const recording=state.recording && !state.incomplete;
     return {enabled:!!enabled,revision,recording,auto,omitted,active:!!enabled && recording && auto.enabled};
   }
+  const personality=createPersonality(db,settings);
+  const journal=async()=>(await conversations()).reasons.read();
   function items() {
     db.prepare("DELETE FROM companion_memories WHERE kind='reason' AND at<=?").run(Date.now()-30*day);
     return list.all().map(({content,...row})=>({...row,...JSON.parse(content)}));
@@ -84,12 +87,15 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
     }
     const talks=await conversations();
     signal.throwIfAborted();
+    const persona=![...mentionedTopics(message)].some(topic=>initial.omitted.has(topic)) &&
+      personality.prepare(talks.reasons.read(),message);
     const current=()=>{
       const state=settings(),reasons=talks.reasons.read([],false);
       if (!state.active || initial.revision!==state.revision || initial.auto.revision!==state.auto.revision) return;
       return {state,reasons};
     };
     return {
+      voice:persona?.voice,
       preferences(topics) {
         const live=current();
         if (!live || !live.reasons.enabled || candidate) return '';
@@ -105,9 +111,10 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
         }
         return values.length?'The user has explicitly preferred '+values.join(', ')+'. Use quietly for unspecified choices only. Follow the current request first.':'';
       },
-      finish() {
-        if (!candidate) return;
+      finish(reply) {
         const live=current();
+        if(live&&persona)persona.finish(reply,talks.reasons.read());
+        if (!candidate) return;
         if (live && allowed(candidate,live.state,live.reasons)) return save(candidate,area);
       },
     };
@@ -165,7 +172,7 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
         if (!db.prepare('DELETE FROM companion_memories WHERE id=?').run(body.id).changes) throw stale();
         bump.run();
       } else if (action==='clear' && exact('revision')) {
-        db.exec('DELETE FROM companion_memories');bump.run();
+        db.exec('DELETE FROM companion_memories');bump.run();personality.clearChat();
       } else if (action==='keep' && exact('revision','text','area') && safeLine(body.text) && areas.has(body.area)) {
         const row={kind:'note',text:body.text,...(selected?{workKey:selected.key}:{})};
         if (!allowed(row,state,reasons.read([],false))) throw fail(409,'Memory unavailable.');
@@ -200,5 +207,7 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
       return true;
     };
   }
-  return {prepare,handle,snapshot,dreamTurn,enabled:()=>settings().active};
+  return {prepare,handle,snapshot,dreamTurn,enabled:()=>settings().active,
+    character:(request,experiences)=>personality.handle(request,journal,experiences),
+    localVoice:async events=>personality.local(await journal(),events)};
 }

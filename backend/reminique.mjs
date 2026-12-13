@@ -147,6 +147,11 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
   return {
     close: () => {dreams?.close();db.close();},
     async handle({ method, path, query, body, signal }) {
+      if (path==='/api/reminique/personality' && dreams) {
+        const response=await continuity.character({method,body},dreams.experiences);
+        if(body.action!=='read')dreams.yieldWork();
+        return response;
+      }
       if (path==='/api/reminique/impressions' && dreams) return dreams.impressions.handle({method,body,signal});
       if (path==='/api/reminique/dreams' && dreams) return dreams.handle({method,body,signal});
       if (method!=='GET' && !['invite','recent','read'].includes(body?.action)) dreams?.yieldWork();

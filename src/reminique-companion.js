@@ -2,6 +2,7 @@ import { createLight } from './reminique-light.js';
 import { currentWork, localIntent, mountContinuity } from './reminique-continuity.js';
 import { mountDreams } from './reminique-dreams.js';
 import { mountImpressions } from './reminique-impressions.js';
+import { mountPersonality } from './reminique-personality.js';
 import { topicName, valueName } from './reminique-labels.js';
 
 const storageKey='awiw.reminique.star';
@@ -40,10 +41,11 @@ export function mountCompanion({getLocale,isMotionReduced}) {
       <button type="button" data-options aria-expanded="false" aria-controls="rmc-options">${icon('more')}</button>
       <button type="button" data-fold>${icon('hide')}</button></header>
       <div id="rmc-options" hidden>
-        <button type="button" data-saved></button><p data-scope></p><button type="button" data-patterns></button><button type="button" data-side></button><button type="button" data-vanish></button>
+        <button type="button" data-saved></button><button type="button" data-personality></button><p data-scope></p><button type="button" data-patterns></button><button type="button" data-side></button><button type="button" data-vanish></button>
         <button type="button" data-clear></button><button type="button" data-cancel hidden></button>
       </div>
       <div class="rmc-memories" hidden></div>
+      <section class="rmc-personality" hidden></section>
       <section class="rmc-dreams" aria-live="polite" hidden></section>
       <section class="rmc-dreams rmc-senses" aria-live="polite" hidden></section>
       <div class="rmc-scroll" tabindex="0">
@@ -73,6 +75,11 @@ export function mountCompanion({getLocale,isMotionReduced}) {
     draft.focus({preventScroll:true});
   }
   const back=()=>{menu(false);draft.focus({preventScroll:true});};
+  const personality=mountPersonality({shell,light,L,getLocale,back});
+  function character(){
+    menu(false);
+    personality.show();
+  }
   const dreams=mountDreams({shell,L,getLocale,insert,back,close,wake:light.wake,
     openImpressions:()=>{dreams.hide();impressions.open();},
     canIdle:()=>!active&&!request&&!draft.value&&!drag&&!impressions.busy()});
@@ -129,6 +136,7 @@ export function mountCompanion({getLocale,isMotionReduced}) {
     label(send,busy?L('답변 중단','Stop reply'):L('보내기','Send'));
     $('[data-clear]').disabled=busy || (!history.length && !log.children.length && !draft.value);
     $('[data-patterns]').disabled=busy || !!reading;
+    $('[data-personality]').disabled=busy;
     $('[data-recall]').disabled=$('[data-saved]').disabled=busy;
     $('[data-dreams]').disabled=busy;
     sense.disabled=busy;
@@ -145,6 +153,7 @@ export function mountCompanion({getLocale,isMotionReduced}) {
     $('[data-clear]').textContent=ask?L('초안과 대화를 지울까요?','Clear draft and chat?'):L('이 대화 지우기','Clear this chat');
   }
   function menu(show) {
+    personality.hide();
     impressions.hide();
     dreams.hide();
     continuity.hide();
@@ -168,14 +177,15 @@ export function mountCompanion({getLocale,isMotionReduced}) {
     label($('[data-fold]'),L('접기','Minimize')+' (Esc)');
     label($('[data-options]'),L('대화 설정','Chat options'));
     $('[data-saved]').textContent=L('기억 보기와 먼저 말 걸기','Memories and check-ins');
-    $('[data-scope]').textContent=L('표시된 AI에는 같은 AI와 나눈 최근 네 번의 문답과 작업 영역 종류를 보내. 자동 참고가 켜져 있으면 관련 흐름과 직접 말한 취향도 참고해. 화면과 파일은 보내지 않아. 대화를 지워도 따로 남긴 기억과 이미 AI에 보낸 내용은 남을 수 있어.',
-      'The AI shown receives the last four exchanges with that AI and the workspace type. Auto can add patterns and stated preferences. No screen or files. Clearing chat leaves saved memories and may not remove content already sent to the AI.');
+    $('[data-personality]').textContent=L('성격과 빛','Personality & light');
+    $('[data-scope]').textContent=L('표시된 AI에는 같은 AI와 나눈 최근 네 번의 문답과 작업 영역 종류를 보내. 자동 참고가 켜져 있으면 관련 흐름, 직접 말한 취향과 말투 지침도 참고해. 화면과 파일은 보내지 않아. 대화를 지워도 성격 기록과 따로 남긴 기억과 이미 AI에 보낸 내용은 남을 수 있어.',
+      'The AI shown receives the last four exchanges with that AI and the workspace type. Auto can add patterns, preferences and voice guidance. No screen or files. Clearing chat leaves personality records and saved memories and may not remove content already sent to the AI.');
     $('[data-side]').textContent=L('반대쪽으로 옮기기','Move to the other side');
     $('[data-vanish]').textContent=L('별 숨기기','Hide star')+' · '+L('다시 부르기','Recall')+' Alt+Shift+R';
     $('[data-cancel]').textContent=L('취소','Cancel');
     $('[data-recheck]').textContent=L('다시 확인','Check again');
     $('[data-patterns]').textContent=$('[data-flow] span').textContent=L('내 창작 흐름 보기','See my creative patterns');
-    $('h2').textContent=L('오늘은 무슨 생각 해?','What’s on your mind?');
+    personality.greet();
     draft.placeholder=L('레미니크에게 말 걸기','Talk to Reminique');
     draft.setAttribute('aria-label',draft.placeholder);
     $('[data-recall]').textContent=L('별에 남긴 기억','Memories');
@@ -245,6 +255,9 @@ export function mountCompanion({getLocale,isMotionReduced}) {
     if (request) { request.abort();return; }
     const message=draft.value.trim();
     const intent=localIntent(message);
+    if(intent?.action==='personality'){
+      draft.value='';grow();state();character();return;
+    }
     if(['observe','taste','wonder'].includes(intent?.action)){
       draft.value='';grow();state();impressions.open(intent.action==='wonder'?'wonder':intent.action==='taste');return;
     }
@@ -269,6 +282,7 @@ export function mountCompanion({getLocale,isMotionReduced}) {
         const answer=await continuity.local(intent,payload.area,request.signal);
         request.signal.throwIfAborted();
         entry('flow',answer);feedback();unread=!active;
+        personality.sync();
         return;
       }
       const r=await fetch('/api/reminique/companion',{method:'POST',signal:request.signal,
@@ -281,6 +295,8 @@ export function mountCompanion({getLocale,isMotionReduced}) {
       history.push({message,reply,brain,scopeId});
       if (history.length>4) history.shift();
       entry('reply',reply);
+      if(/ㅋ{2,}|ㅎ{2,}|하하+|\b(?:haha|lol)\b|😂|🤣/iu.test(message))personality.sparkle();
+      personality.sync();
       if(result.saved) {
         const saved=entry('receipt',result.saved==='full'?L('기억이 100개야. 한 자리를 비워 줘.','Memory is full. Forget one to make room.'):
           result.saved==='failed'?L('기억을 남기지 못했어.','Could not save this memory.'):
@@ -318,6 +334,7 @@ export function mountCompanion({getLocale,isMotionReduced}) {
     const from=light.origin();
     flight?.cancel();
     active=true;unread=false;
+    personality.sync();
     if (!log.children.length) void continuity.greeting(currentArea());
     box.hidden=false;box.inert=false;
     star.setAttribute('aria-expanded','true');
@@ -335,7 +352,7 @@ export function mountCompanion({getLocale,isMotionReduced}) {
     menu(false);
     box.inert=true;
     star.setAttribute('aria-expanded','false');
-    position();light.move(star,from);
+    position();light.move(star,from);personality.sync();
     if (isMotionReduced()) box.hidden=true;
     else {
       flight=box.parentElement.animate([{opacity:1},{opacity:0}],{duration:210,easing:'ease-out'});
@@ -381,6 +398,7 @@ export function mountCompanion({getLocale,isMotionReduced}) {
   $('[data-fold]').onclick=close;
   $('[data-options]').onclick=()=>menu(options.hidden);
   $('[data-recall]').onclick=$('[data-saved]').onclick=memories;
+  $('[data-personality]').onclick=character;
   $('[data-dreams]').onclick=()=>dreams.open();
   sense.onclick=impressions.open;
   draft.addEventListener('input',dreams.entered);

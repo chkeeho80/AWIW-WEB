@@ -1337,15 +1337,15 @@
     },
     {
       "path": "src/reminique-companion.css",
-      "sha256": "e7b3961936896c6a184734de882760728dbf0df0729555ef695fc1f440be46ef"
+      "sha256": "2d5d494bfa45bd7f54b80e370f1bad51f27b4208e0ec6b9e50c78bc3e5dbc795"
     },
     {
       "path": "src/reminique-companion.js",
-      "sha256": "7380c4e9129105101c6c20cc3463db8cf1d58acfda81445ee3d0026be31de901"
+      "sha256": "5f0b3ad3da21d15de11d9ac7edb7097301e799e348758f4936963b31a7e38a62"
     },
     {
       "path": "src/reminique-continuity.js",
-      "sha256": "fb0bc170b1a301f04a379bc9353d711f874c2dbe02a6bc708623f3e60fe02724"
+      "sha256": "44ab562d0c3344f9688ccbbc5e5bfa911c45d86d470f41aa0185ad142242227d"
     },
     {
       "path": "src/reminique-curiosity.js",
@@ -1381,11 +1381,15 @@
     },
     {
       "path": "src/reminique-light.js",
-      "sha256": "4110a88b42f16b483cbee0b36ea652490355375ef9e618466dc1e8ed74cf5dcd"
+      "sha256": "dcfc52f1b6cc19398a137dc491bbd32760bcf86170eacecddb7e5212e361dc05"
     },
     {
       "path": "src/reminique-patterns.js",
       "sha256": "06440710c23c4987daa69c18baef5a9ee801895e99ec708f2a7fcae15407c308"
+    },
+    {
+      "path": "src/reminique-personality.js",
+      "sha256": "42b3b73a0c8cc7d2e40c0d5cd2d8b89907072b1a3a82a258212d8a94ee9ab6b5"
     },
     {
       "path": "src/reminique-playback.js",
@@ -1719,8 +1723,8 @@
   "outputs": [
     {
       "path": "public/app/app.js",
-      "size": 440139,
-      "sha256": "18785635ec87a63fa6d09bd6c3382419586e7e0ec6a43b13bb37c8797130e8aa"
+      "size": 455628,
+      "sha256": "4942ebbda82c7a092825a090925b9c8aece9ba0d7e96ccc31838d6b37b8493c2"
     },
     {
       "path": "public/app/chunks/ai-connection-settings-QDYHE6CR.js",
@@ -2194,8 +2198,8 @@
     },
     {
       "path": "public/app/styles-15.css",
-      "size": 26663,
-      "sha256": "ffeb98e1e44385f600274740d3fc58f7fb88c8c74b440ecfae2479df091936ed"
+      "size": 30174,
+      "sha256": "f3c9fec3172848f2a2ac70068df678675ad3c7ca90f1a95c5386a63a20cd1484"
     }
   ],
   "styles": [

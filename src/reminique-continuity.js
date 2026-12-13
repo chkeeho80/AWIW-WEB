@@ -20,6 +20,8 @@ const api=async(body,signal)=>{
 export function localIntent(text) {
   if(/^(?:(?:레미니크야|레미니크|reminique)[, ]+)?(?:작품\s*감상(?:\s*보여\s*줘)?|(?:이\s*)?작품\s*같이\s*보자|show impressions)[!?.~ㅋㅎ ]*$/i.test(text.trim()))return {action:'observe'};
   const line=text.trim().replace(/^(?:레미니크(?:야)?|reminique)[, ]+/i,'').replace(/[.!~ㅋㅎ ]+$/,'');
+  if(/^(?:(?:요즘\s*)?(?:넌|너는|너|네|너의|니)?\s*(?:요즘\s*)?(?:어떤\s*성격(?:이야|이니)|성격(?:과\s*빛|이\s*어때|은\s*어때|을?\s*보여\s*줘|이\s*뭐야|이\s*어떻게\s*바뀌었어))|(?:요즘\s*)?넌\s*(?:요즘\s*)?어때|(?:show (?:me )?your personality|what are you like))[?？ㅋㅎ! ]*$/i.test(line))
+    return {action:'personality'};
   if(/^(?:(?:(?:지금|요즘)\s*)?(?:너는|넌|너)?\s*(?:(?:지금|요즘)\s*)?(?:뭐가?\s*궁금(?:해|하니|하냐)|(?:뭐\s*)?궁금한\s*(?:게|거)\s*(?:있어|있니|뭐야))|(?:네\s*|너의\s*)?호기심(?:\s*보여\s*줘)?|what are you curious about|show (?:me )?your curiosity)[?？ㅋㅎ! ]*$/i.test(line))
     return {action:'wonder'};
   if(/^(?:(?:요즘\s*)?(?:너는|넌|너|너도)\s*(?:요즘\s*)?(?:뭐|어떤\s*(?:거|작품|표현|스타일))(?:가|를|을)?\s*(?:좋아(?:해|하니|하냐)?|마음에\s*들어)|(?:네|너의|니|레미니크의?)\s*취향(?:이|은|을)?\s*(?:뭐야|어때|알려\s*줘|보여\s*줘)?|show (?:me )?your taste|what do you like)[?？ㅋㅎ! ]*$/i.test(line))
@@ -162,7 +164,7 @@ export function mountContinuity({shell,L,getLocale,available,accept,back,insert,
       }
       if(memories.length) {
         const clear=button(panel,L('기억 모두 지우기','Clear all memories'),()=>{
-          clear.textContent=L('정말 모두 지울까?','Confirm clearing all?');
+          clear.textContent=L('대화에서 쌓인 성격 기록도 함께 지울까?','Clear these memories and personality history from chat?');
           clear.onclick=()=>void show({action:'clear',revision});
           button(panel,L('취소','Cancel'),()=>void show()).focus();
         },'rmc-forget');
