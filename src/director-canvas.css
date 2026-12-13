@@ -792,6 +792,22 @@ audio.dc-audio { width:100%; height:36px; cursor:auto; }
 .dc-opt small { font-size:11px; color:var(--dc-soft); white-space:nowrap; }
 .dc-opt .dc-select { height:30px; border:0; background:transparent; font-weight:600; padding:0 4px; }
 .dc-opt .dc-pill { height:30px; padding:0 8px 0 2px; background:transparent; color:var(--dc-ink); font-weight:600; }
+.dc-opt .dc-ckpt { max-width:220px; text-overflow:ellipsis; }
+/* The LoRAs a card is made with on top of its model: one soft line of name + strength, "+ LoRA" at its end. */
+.dc-loras { gap:6px; padding-top:8px; }
+.dc-loras-cap { font-size:11px; color:var(--dc-soft); margin-right:4px; letter-spacing:.02em; }
+.dc-lora { display:inline-flex; align-items:center; gap:6px; height:32px; padding:0 4px 0 11px; border-radius:999px; background:var(--dc-accent-soft); color:var(--dc-ink); animation:dc-lora-in .22s cubic-bezier(.2,.8,.2,1); }
+.dc-lora b { max-width:180px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:12.5px; font-weight:600; }
+.dc-lora-weight { width:52px; height:24px; border:0; border-radius:999px; background:rgb(0 0 0 / .28); color:var(--dc-ink); font:600 12px/24px inherit; text-align:center; padding:0 2px; -moz-appearance:textfield; }
+.dc-lora-weight::-webkit-inner-spin-button, .dc-lora-weight::-webkit-outer-spin-button { -webkit-appearance:none; margin:0; }
+.dc-lora-weight:focus { outline:1px solid var(--dc-accent); }
+.dc-lora-x { width:24px; height:24px; border:0; border-radius:50%; background:transparent; color:var(--dc-soft); font-size:15px; line-height:1; cursor:pointer; transition:background .15s, color .15s; }
+.dc-lora-x:hover { background:rgb(0 0 0 / .3); color:var(--dc-ink); }
+.dc-bar .dc-lora-add { height:32px; padding:0 13px; border-radius:999px; font-size:12.5px; }
+.dc-bar .dc-lora-add:hover { color:var(--dc-accent); border-color:var(--dc-accent); }
+.dc-loras-none { font-size:12px; color:var(--dc-soft); }
+@keyframes dc-lora-in { from { opacity:0; transform:scale(.85); } to { opacity:1; transform:none; } }
+@media (prefers-reduced-motion: reduce) { .dc-lora { animation:none; } }
 .dc-bar .dc-check { height:34px; padding:0 12px; border-radius:10px; background:var(--dc-card); box-shadow:inset 0 0 0 1px var(--dc-line); color:var(--dc-ink); }
 .dc-bar .dc-check input[type="checkbox"] { appearance:none; -webkit-appearance:none; position:relative; flex:0 0 auto; width:28px; height:16px; margin:0; border-radius:999px; background:#3a3e46; cursor:pointer; transition:background .15s; }
 .dc-bar .dc-check input[type="checkbox"]::after { content:""; position:absolute; left:2px; top:2px; width:12px; height:12px; border-radius:50%; background:#fff; transition:transform .15s; }

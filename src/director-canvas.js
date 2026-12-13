@@ -9,6 +9,7 @@ import { newComposerEnvironment } from './composer-execution-environment.js';
 import { readUiScale } from './ui-geometry.js';
 import { createSoundPanel } from './director-canvas-sound.js';
 import { createFilmView } from './director-canvas-film.js';
+import { createComposerLoraPicker } from './composer-lora-picker.js';
 
 const tr = (key, values) => t('directorCanvas.' + key, values);
 const uid = () => globalThis.crypto.randomUUID();
@@ -815,6 +816,10 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
       + `<div class="dc-top-side"><span class="dc-hint">${esc(tr('hint'))}</span>${s.board && earlierTakes().length ? button('takes-fold', tr(takesShown() ? 'takesHide' : 'takesShow', { count: earlierTakes().length }), { title: tr('takesHint') }) : ''}${s.board && earlierTakes().length && takesShown() ? button('takes-clear', tr(tidyArmed === 'takes' ? 'takesClearSure' : 'takesClear', { count: earlierTakes().length }), { cls: tidyArmed === 'takes' ? 'is-warn' : '' }) : ''}${s.board ? button('files-sweep', tr(tidyArmed === 'files' ? 'sweepSure' : 'sweepFiles'), { cls: tidyArmed === 'files' ? 'is-warn' : '', title: tr('sweepHint') }) : ''}${s.board ? (s.tidy && Date.now() - s.tidy.at < 20000 ? button('tidy-go', tr('tidyGo', { files: s.tidy.files, cards: s.tidy.cards }), { cls: 'is-on' }) : button('tidy', tr('tidy'), { title: tr('tidyHint') })) : ''}${s.board ? button('film-open', tr('filmOpen'), { cls: 'is-on' }) : ''}${button('undo', '', { icon: '↶', title: tr('undo') })}${button('fit', tr('fit'))}${button('zoom-out', '', { icon: '−', title: tr('zoomOut') })}<span class="dc-zoom">${zoom}%</span>${button('zoom-in', '', { icon: '+', title: tr('zoomIn') })}${button('ai-open', tr('assistant'), { icon: ICON.ai, cls: s.ai ? 'is-on' : '' })}</div>`;
     // (Written only when it changes: painted often, a button replaced between press and release loses the click.)
     if (top.dataset.html !== html) { top.innerHTML = html; top.dataset.html = html; } }
+  // A model or LoRA file's own name, without its folder and its ending.
+  const fileStem = value => String(value || '').replaceAll('\\', '/').split('/').pop().replace(/\.(safetensors|gguf|ckpt|pt|pth|bin)$/i, '');
+  // Which family each picture model is, so the LoRA picker first shows the LoRAs made for it (a checkpoint's family is read from its file).
+  const RECIPE_BASES = { 'krea2-turbo': 'Krea 2', 'qwen-image': 'Qwen Image', 'qwen-image-2.1': 'Qwen Image', 'flux1-dev': 'FLUX.1', 'flux3-image-klein': 'FLUX.3', 'anima-base-v1': 'Anima', 'z-image-base': 'Z-Image', 'z-image-turbo': 'Z-Image Turbo' };
   const option = (value, label, current) => `<option value="${esc(value)}"${String(value) === String(current) ? ' selected' : ''}>${esc(label)}</option>`;
   const barHead = node => { const seconds = node.kind === 'video' ? Number(result(node)?.seconds || node.seconds) || 0 : 0;
     return `<div class="dc-bar-hd"><span class="dc-ico">${ICON[node.kind]}</span><b title="${esc(titleOf(node))}">${esc(titleOf(node))}</b><small>${esc([tr(node.kind), seconds ? tr('secShort', { n: Math.round(seconds * 10) / 10 }) : ''].filter(Boolean).join(' · '))}</small><span class="dc-grow"></span>${cardStates.get(node.id) || ''}</div>`; };
@@ -899,6 +904,13 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     const modelNote = node.kind === 'video' ? node.videoModel && !ownModel ? `<p class="dc-note dc-warn">${esc(tr('videoModelGone'))}</p>` : node.via === 'image' && realWay === 'fasth3-omni' ? `<p class="dc-note">${esc(tr('videoModelNeedsStart'))}</p>` : '' : '';
     const model = node.kind === 'video' ? modelPick : pictures ? `<select class="dc-select" data-dc-field="editEngine" aria-label="${esc(tr('model'))}" title="${esc(tr('editEngineHint'))}">${[['auto', tr('editAuto')], ['flux3-reference-edit', tr('editFlux')], ['reference-edit', tr('editQwen')]].map(([id, name]) => option(id, name, node.editEngine || 'auto')).join('')}</select>`
       : `<select class="dc-select" data-dc-field="recipeId" aria-label="${esc(tr('model'))}">${(s.recipes.length ? s.recipes : [{ id: 'krea2-turbo', name: 'Krea2 Turbo' }]).map(row => option(row.id, row.name, node.recipeId || 'krea2-turbo')).join('')}</select>`;
+    // A checkpoint family's own file (SDXL / Pony / Illustrious and SD 1.5 have no file of their own), and the LoRAs a picture made
+    // from words or a video is made with on top of its model, each with its strength; "+ LoRA" opens Create's LoRA picker.
+    const recipeRow = node.kind === 'image' && !pictures ? s.recipes.find(row => row.id === (node.recipeId || 'krea2-turbo')) : null;
+    const ckptPick = recipeRow?.checkpoints ? `<select class="dc-select dc-ckpt" data-dc-field="modelName" aria-label="${esc(tr('checkpoint'))}">${node.modelName ? '' : `<option value="" selected disabled>${esc(tr('checkpointPick'))}</option>`}${(!node.modelName || recipeRow.checkpoints.includes(node.modelName) ? recipeRow.checkpoints : [node.modelName, ...recipeRow.checkpoints]).map(file => option(file, fileStem(file), node.modelName || '')).join('')}</select>` : '';
+    const ckptNote = recipeRow?.checkpoints && !node.modelName ? `<p class="dc-note dc-warn">${esc(tr('checkpointNeeded'))}</p>` : '';
+    const lorasOn = node.kind === 'image' ? !pictures : node.kind === 'video' && !['join', 'motion'].includes(node.mode), cardLoras = node.loras || [];
+    const loraRow = lorasOn ? `<div class="dc-bar-row dc-loras"><small class="dc-loras-cap">LoRA</small>${cardLoras.map((row, i) => `<span class="dc-lora" title="${esc(row.name)}"><b>${esc(fileStem(row.name))}</b><input type="number" class="dc-lora-weight" data-dc-field="loraWeight" data-i="${i}" step="0.05" min="-4" max="4" value="${esc(row.strength)}" aria-label="${esc(tr('loraWeight', { name: fileStem(row.name) }))}"><button type="button" class="dc-lora-x" data-dc-action="lora-remove" data-value="${i}" aria-label="${esc(tr('loraRemove', { name: fileStem(row.name) }))}" title="${esc(tr('loraRemove', { name: fileStem(row.name) }))}">×</button></span>`).join('')}${cardLoras.length < 8 ? button('lora-add', tr('loraAdd'), { cls: 'dc-ghost dc-lora-add', value: node.id }) : ''}${!cardLoras.length ? `<span class="dc-loras-none">${esc(tr(node.kind === 'video' && node.videoModel ? 'lorasOwnModel' : 'lorasNone'))}</span>` : ''}</div>` : '';
     // A made card keeps the shape it was made in until it is made again: say so where another shape was chosen since.
     const madeSize = media(node) ? node.size || media(node).size : null, shapeLater = madeSize && node.ratio && nearestRatio(madeSize) !== node.ratio ? `<span class="dc-later" title="${esc(tr('ratioLaterHint'))}">${esc(tr('ratioLater'))}</span>` : '';
     // A close picture of one person, cut out of the wired picture of several: offered where a picture and exactly one character are wired in.
@@ -925,8 +937,8 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     // the button that makes it — with how long it took last time.
     const opt = (label, html) => html ? `<label class="dc-opt"><small>${esc(label)}</small>${html}</label>` : '';
     const eta = !busy && value?.status === 'done' && Number(value.took) > 0 ? `<small class="dc-eta">${esc(tr('etaMin', { n: Math.max(1, Math.round(value.took / 60)) }))}</small>` : '';
-    return `${barHead(node)}<div class="dc-bar-sec"><span class="dc-cap">${esc(tr('matsLabel'))}</span>${top}</div>${(cardDetails.get(node.id) || '').replace('data-dc-result>', s.resultOpen ? 'data-dc-result open>' : 'data-dc-result>')}${intent}<div class="dc-bar-sec"><span class="dc-cap">${esc(tr('promptLabel'))}</span><textarea class="dc-prompt" data-dc-prompt rows="3" placeholder="${esc(tr(node.kind === 'image' ? (pictures ? 'promptEdit' : 'promptImage') : 'promptVideo'))}">${esc(node.prompt || '')}</textarea></div>${note}${modelNote}`
-      + fixRow + `<div class="dc-bar-row dc-opts">${opt(tr('makeWay'), way)}${opt(tr('model'), model)}${opt(tr('ratio'), ratio)}${opt(tr('length'), length)}${opt(tr('viewLabel'), faceView)}${carryBox}${closeBox}${start}${cut}${ends}</div>`
+    return `${barHead(node)}<div class="dc-bar-sec"><span class="dc-cap">${esc(tr('matsLabel'))}</span>${top}</div>${(cardDetails.get(node.id) || '').replace('data-dc-result>', s.resultOpen ? 'data-dc-result open>' : 'data-dc-result>')}${intent}<div class="dc-bar-sec"><span class="dc-cap">${esc(tr('promptLabel'))}</span><textarea class="dc-prompt" data-dc-prompt rows="3" placeholder="${esc(tr(node.kind === 'image' ? (pictures ? 'promptEdit' : 'promptImage') : 'promptVideo'))}">${esc(node.prompt || '')}</textarea></div>${note}${modelNote}${ckptNote}`
+      + fixRow + `<div class="dc-bar-row dc-opts">${opt(tr('makeWay'), way)}${opt(tr('model'), model)}${opt(tr('checkpoint'), ckptPick)}${opt(tr('ratio'), ratio)}${opt(tr('length'), length)}${opt(tr('viewLabel'), faceView)}${carryBox}${closeBox}${start}${cut}${ends}</div>${loraRow}`
       + (joinOpts ? `<details class="dc-more" data-dc-more${s.joinOpen ? ' open' : ''}><summary>${esc(tr('joinOpts'))}</summary>${joinOpts}</details>` : '')
       + `<div class="dc-bar-foot">${take}${syncs}${voiceKeep}${lib}<span class="dc-grow"></span>${node.kind === 'image' && !busy ? button('run-takes', tr('makeTakes'), { cls: 'dc-ghost', value: node.id, title: tr('makeTakesHint') }) : ''}${run.replace('</button>', eta + '</button>')}</div>`;
   }
@@ -1407,6 +1419,8 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     if (name === 'run') return run(value);
     if (name === 'run-takes') return run(value, { quick: true, more: 3 });
     if (name === 'sound-open') { soundPanel.open(); return paint(); }
+    if (name === 'lora-remove') { const node = byId([...s.picked][0]); if (!node?.loras?.[Number(value)]) return; checkpoint(); node.loras.splice(Number(value), 1); if (!node.loras.length) delete node.loras; barKey = ''; touch(); return paint(); }
+    if (name === 'lora-add') return openLoras(byId(value));
     if (name === 'stop') return stop(value);
     // Several picked videos become one: a joining card to their right, fed in reading order (rows from the top, each from the left), joined at once.
     if (name === 'join') { const clips = [...s.picked].map(byId).filter(node => node?.kind === 'video' && media(node)).sort((a, b) => a.y - b.y), lines = []; if (clips.length < 2) return;
@@ -1469,7 +1483,9 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
       void flush().then(() => request(base() + '/apply', { ops: [{ op: 'arrange' }] })).then(() => reloadBoard()).catch(report); return; }
     if (name === 'view') { if (FACE_VIEWS.includes(target.value)) node.view = target.value; else delete node.view; touch(); return paint(); }
     if (name === 'sing') { if (target.checked) node.sing = true; else delete node.sing; touch(); return paint(); }
-    if (name === 'editEngine') { if (['flux3-reference-edit', 'reference-edit'].includes(target.value)) node.editEngine = target.value; else delete node.editEngine; } else if (name === 'start') node.start = target.checked; else if (name === 'seconds') node.seconds = Number(target.value) || 5; else if (name === 'mode') { if (node.kind === 'video') { if (['join', 'motion'].includes(target.value)) node.mode = target.value; else delete node.mode; } else node.mode = target.value === 'music' ? 'music' : 'voice'; } else if (name === 'voiceId') { if (target.value) node.voiceId = target.value; else delete node.voiceId; } else if (name === 'ratio') { node.ratio = target.value; if (!media(node)) delete node.size; } else if (name === 'recipeId') node.recipeId = target.value; else if (name === 'engine') { if (target.value === 'swap') node.engine = 'swap'; else delete node.engine; } else if (name === 'pace') { if (target.value === 'fast') node.pace = 'fast'; else delete node.pace; }
+    if (name === 'modelName') { if (target.value) node.modelName = target.value; else delete node.modelName; touch(); return paint(); }
+    if (name === 'loraWeight') { const row = node.loras?.[Number(target.dataset.i)], value = Number(target.value); if (row && target.value !== '' && Number.isFinite(value)) row.strength = Math.round(Math.min(4, Math.max(-4, value)) * 100) / 100; touch(); return paint(); }
+    if (name === 'editEngine') { if (['flux3-reference-edit', 'reference-edit'].includes(target.value)) node.editEngine = target.value; else delete node.editEngine; } else if (name === 'start') node.start = target.checked; else if (name === 'seconds') node.seconds = Number(target.value) || 5; else if (name === 'mode') { if (node.kind === 'video') { if (['join', 'motion'].includes(target.value)) node.mode = target.value; else delete node.mode; } else node.mode = target.value === 'music' ? 'music' : 'voice'; } else if (name === 'voiceId') { if (target.value) node.voiceId = target.value; else delete node.voiceId; } else if (name === 'ratio') { node.ratio = target.value; if (!media(node)) delete node.size; } else if (name === 'recipeId') { node.recipeId = target.value; if (!s.recipes.find(row => row.id === target.value)?.checkpoints) delete node.modelName; } else if (name === 'engine') { if (target.value === 'swap') node.engine = 'swap'; else delete node.engine; } else if (name === 'pace') { if (target.value === 'fast') node.pace = 'fast'; else delete node.pace; }
     touch(); paint(); }
 
   // --- boards -------------------------------------------------------------------
@@ -1484,9 +1500,23 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
   async function createBoard() { try { await flush(); if (!s.environments.length) throw new Error(tr('noEnvironment'));
       const binding = newComposerEnvironment(s.environments), board = await request('/api/canvas/boards', { name: tr('boardName', { number: s.boards.length + 1 }), environmentId: binding.environmentId, ...(binding.executionBinding ? { executionBinding: binding.executionBinding } : {}) });
       s.boards.unshift({ id: board.id, name: board.name }); show(board); } catch (error) { report(error); } }
+  // Create's LoRA picker, opened for one card: the LoRAs made for its model's family come first, and each one picked goes onto the card.
+  let loraPicker = null, loraFor = '';
+  async function openLoras(node) { if (!node || !s.board) return; const env = s.board.environmentId;
+    try { let files = s.imageLoras || [], model;
+      if (node.kind === 'video') { s.videoLoras ||= (await request(`/api/comfy/environments/${encodeURIComponent(env)}/video/catalog`)).options?.loras || []; files = s.videoLoras;
+        model = { label: s.videoModels.find(row => row.id === node.videoModel)?.name || 'MiniMax H3', base: 'MiniMax H3' }; }
+      else { const recipe = s.recipes.find(row => row.id === (node.recipeId || 'krea2-turbo'));
+        model = node.modelName ? { label: fileStem(node.modelName), files: [node.modelName] } : { label: recipe?.name || 'Krea2 Turbo', base: RECIPE_BASES[recipe?.id || 'krea2-turbo'] || '' }; }
+      loraPicker ||= createComposerLoraPicker({ escapeHtml: esc, getSelectedNames: () => (byId(loraFor)?.loras || []).map(row => row.name),
+        onAdd: row => { const card = byId(loraFor); if (!card) return; const key = name => String(name).replaceAll('\\', '/').toLowerCase();
+          if ((card.loras || []).some(item => key(item.name) === key(row.name))) return; if ((card.loras || []).length >= 8) throw new Error(tr('loraLimit'));
+          checkpoint(); card.loras = [...(card.loras || []), { name: row.name, strength: 1 }]; barKey = ''; touch(); paint(); } });
+      loraFor = node.id; loraPicker.open({ host, environmentId: env, files, model, focusReturn: () => host?.querySelector('[data-dc-action="lora-add"]')?.focus() });
+    } catch (error) { report(error); } }
   async function loadVideoModels() { try { s.videoModels = (await request('/api/video-model-presets')).items || []; barKey = ''; paintBar(); } catch {} }
   async function loadRecipes() { void loadVideoModels(); try { const catalog = await request(`/api/comfy/environments/${encodeURIComponent(s.board.environmentId)}/image/catalog`);
-      s.recipes = (catalog.recipes || []).filter(row => row.available && row.defaultReady && !row.setupRequired).map(row => ({ id: row.id, name: row.name })); barKey = ''; paintBar(); } catch {} }
+      s.recipes = (catalog.recipes || []).filter(row => row.available && row.defaultReady && !row.setupRequired).map(row => ({ id: row.id, name: row.name, ...(row.modelSelection ? { checkpoints: row.modelChoices || [] } : {}) })); s.imageLoras = catalog.options?.loras || []; barKey = ''; paintBar(); } catch {} }
   async function refresh() { const own = ++epoch; s.loading = true; s.error = ''; paintTop();
     const [boards, environments] = await Promise.allSettled([request('/api/canvas/boards'), request('/api/comfy/environments')]); if (own !== epoch || !host) return;
     s.loading = false; if (environments.status === 'fulfilled') s.environments = environments.value.items || [];
@@ -1623,7 +1653,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     const beat = view.setInterval(tick, 1000); events.signal.addEventListener('abort', () => view.clearInterval(beat));
     applyView(); void checkBuild(); await refresh();
   }
-  function unmount() { ++epoch; clearTimeout(timer); const last = s.dirty && s.board ? flush().catch(() => {}) : Promise.resolve(), ending = controller; void last.finally(() => ending?.abort());
+  function unmount() { loraPicker?.unmount(); loraPicker = null; ++epoch; clearTimeout(timer); const last = s.dirty && s.board ? flush().catch(() => {}) : Promise.resolve(), ending = controller; void last.finally(() => ending?.abort());
     events?.abort(); events = null; controller = null; host = null; els.clear(); geom.clear(); barKey = toolKey = topKey = ''; s.drag = null; s.menu = null; s.picker = null; s.ai = null; s.boardsOpen = false; clearTimeout(searchTimer); }
   return { mount, unmount };
 }
