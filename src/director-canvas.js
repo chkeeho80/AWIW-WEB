@@ -861,7 +861,6 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
         + `<span class="dc-grow"></span>${lib}${music && value?.status === 'done' && s.board.preset?.id === 'mv' && !s.board.nodes.some(row => row.kind === 'video') && !s.asks.running.length ? button('songs-more', tr('songsMore'), { cls: 'dc-ghost', title: tr('songsMoreHint') }) + button('song-go', tr('songGo'), { cls: 'dc-run', value: node.id, title: tr('songGoHint') }) : ''}${run}</div>`; }
     // How a made video is made from what is wired in: left to the wiring (one picture carries on, more make it from references),
     // or chosen — a single start picture made with references, or several pictures where only the first is carried on.
-    const via = node.kind === 'video' && !['join', 'motion'].includes(node.mode) ? `<select class="dc-select" data-dc-field="via" aria-label="${esc(tr('viaLabel'))}" title="${esc(tr('viaHint'))}">${['', 'image', 'reference'].map(v => option(v, tr({ '': 'viaAuto', image: 'viaImage', reference: 'viaReference' }[v]), node.via || '')).join('')}</select>` : '';
     const way = node.kind === 'video' ? `<select class="dc-select" data-dc-field="mode" aria-label="${esc(tr('makeWay'))}" title="${esc(tr('makeWay'))}">${['make', 'join', 'motion'].map(mode => option(mode, tr({ make: 'modeMake', join: 'modeJoin', motion: 'modeMotion' }[mode]), ['join', 'motion'].includes(node.mode) ? node.mode : 'make')).join('')}</select>` : '';
     // A motion card: the one wired picture gives the person, the one wired video the movement (Create › Motion's own engine).
     if (node.mode === 'motion' && node.kind === 'video') { const picture = ins.filter(row => row.kind === 'image'), clip = ins.filter(row => row.kind === 'video');
@@ -887,11 +886,20 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     // A video card may use one of the person's own video models (Create → Video → My models) instead of the default files.
     const engineWay = node.kind === 'video' ? (!stills && !pictures || node.start !== false && (stills === 1 || node.ends && stills === 2) && !spoken ? 'minimax-h3' : 'fasth3-omni') : '';
     const ownModel = node.kind === 'video' && node.videoModel ? s.videoModels.find(row => row.id === node.videoModel) : null;
-    // One list: the engine the card's wiring picks (FastH3 Omni or MiniMax H3), then the person's own models made for that way.
-    const engineName = engineWay === 'minimax-h3' ? 'MiniMax H3' : 'FastH3 Omni', ownForWay = node.kind === 'video' ? s.videoModels.filter(row => row.recipes.includes(engineWay) || row.id === node.videoModel) : [];
-    const modelPick = node.kind === 'video' && (ownForWay.length || node.videoModel) ? `<select class="dc-select dc-video-model" data-dc-field="videoModel" aria-label="${esc(tr('videoModelLabel'))}" title="${esc(tr('videoModelLabel'))}">${option('', engineName, node.videoModel || '')}${node.videoModel && !ownModel ? option(node.videoModel, '—', node.videoModel) : ''}${ownForWay.map(row => option(row.id, row.name, node.videoModel || '')).join('')}</select>` : '';
-    const modelNote = node.kind === 'video' && node.videoModel ? !ownModel ? `<p class="dc-note dc-warn">${esc(tr('videoModelGone'))}</p>` : !ownModel.recipes.includes(engineWay) ? `<p class="dc-note">${esc(tr('videoModelOtherWay', { name: ownModel.name, way: engineWay === 'fasth3-omni' ? 'FastH3 Omni' : 'MiniMax H3' }))}</p>` : '' : '';
-    const model = node.kind === 'video' ? modelPick || `<span class="dc-pill">${engineName}</span>` : pictures ? `<select class="dc-select" data-dc-field="editEngine" aria-label="${esc(tr('model'))}" title="${esc(tr('editEngineHint'))}">${[['auto', tr('editAuto')], ['flux3-reference-edit', tr('editFlux')], ['reference-edit', tr('editQwen')]].map(([id, name]) => option(id, name, node.editEngine || 'auto')).join('')}</select>`
+    // One list of every video model, chosen by the person: FastH3 Omni (made from references), MiniMax H3 (carried on from a start
+    // picture, or from words), and each of the person's own models for each way it was saved for. A card nobody has chosen for
+    // yet shows the one its wiring makes it with (the server's rule for a card without a choice); choosing writes the way down.
+    const chosenWay = node.via === 'reference' ? 'fasth3-omni' : node.via === 'image' ? 'minimax-h3' : engineWay;
+    const wayShort = id => tr(id === 'fasth3-omni' ? 'videoModelWayReference' : 'videoModelWayStart');
+    // What the server will really use with the way written on the card (its rule: nothing wired → words with MiniMax H3; start picture
+    // → MiniMax H3 when a picture is wired and nothing is spoken; references → FastH3 Omni).
+    const realWay = node.kind !== 'video' ? '' : !(stills || pictures) ? 'minimax-h3' : node.via === 'reference' ? 'fasth3-omni' : node.via === 'image' ? (stills >= 1 && !spoken ? 'minimax-h3' : 'fasth3-omni') : engineWay;
+    const modelValue = node.videoModel ? node.videoModel + '|' + chosenWay : 'way:' + chosenWay;
+    const modelRows = [['way:fasth3-omni', 'FastH3 Omni'], ['way:minimax-h3', 'MiniMax H3'],
+      ...s.videoModels.flatMap(row => row.recipes.filter(id => ['fasth3-omni', 'minimax-h3'].includes(id)).map(id => [row.id + '|' + id, row.recipes.length > 1 ? row.name + ' · ' + wayShort(id) : row.name]))];
+    const modelPick = node.kind === 'video' && !['join', 'motion'].includes(node.mode) ? `<select class="dc-select dc-video-model" data-dc-field="videoModel" aria-label="${esc(tr('videoModelLabel'))}" title="${esc(tr('videoModelLabel'))}">${modelRows.some(([value]) => value === modelValue) ? '' : option(modelValue, '—', modelValue)}${modelRows.map(([value, label]) => option(value, label, modelValue)).join('')}</select>` : '';
+    const modelNote = node.kind === 'video' ? node.videoModel && !ownModel ? `<p class="dc-note dc-warn">${esc(tr('videoModelGone'))}</p>` : node.via === 'image' && realWay === 'fasth3-omni' ? `<p class="dc-note">${esc(tr('videoModelNeedsStart'))}</p>` : '' : '';
+    const model = node.kind === 'video' ? modelPick : pictures ? `<select class="dc-select" data-dc-field="editEngine" aria-label="${esc(tr('model'))}" title="${esc(tr('editEngineHint'))}">${[['auto', tr('editAuto')], ['flux3-reference-edit', tr('editFlux')], ['reference-edit', tr('editQwen')]].map(([id, name]) => option(id, name, node.editEngine || 'auto')).join('')}</select>`
       : `<select class="dc-select" data-dc-field="recipeId" aria-label="${esc(tr('model'))}">${(s.recipes.length ? s.recipes : [{ id: 'krea2-turbo', name: 'Krea2 Turbo' }]).map(row => option(row.id, row.name, node.recipeId || 'krea2-turbo')).join('')}</select>`;
     // A made card keeps the shape it was made in until it is made again: say so where another shape was chosen since.
     const madeSize = media(node) ? node.size || media(node).size : null, shapeLater = madeSize && node.ratio && nearestRatio(madeSize) !== node.ratio ? `<span class="dc-later" title="${esc(tr('ratioLaterHint'))}">${esc(tr('ratioLater'))}</span>` : '';
@@ -920,7 +928,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     const opt = (label, html) => html ? `<label class="dc-opt"><small>${esc(label)}</small>${html}</label>` : '';
     const eta = !busy && value?.status === 'done' && Number(value.took) > 0 ? `<small class="dc-eta">${esc(tr('etaMin', { n: Math.max(1, Math.round(value.took / 60)) }))}</small>` : '';
     return `${barHead(node)}<div class="dc-bar-sec"><span class="dc-cap">${esc(tr('matsLabel'))}</span>${top}</div>${(cardDetails.get(node.id) || '').replace('data-dc-result>', s.resultOpen ? 'data-dc-result open>' : 'data-dc-result>')}${intent}<div class="dc-bar-sec"><span class="dc-cap">${esc(tr('promptLabel'))}</span><textarea class="dc-prompt" data-dc-prompt rows="3" placeholder="${esc(tr(node.kind === 'image' ? (pictures ? 'promptEdit' : 'promptImage') : 'promptVideo'))}">${esc(node.prompt || '')}</textarea></div>${note}${modelNote}`
-      + fixRow + `<div class="dc-bar-row dc-opts">${opt(tr('makeWay'), way)}${opt(tr('viaLabel'), via)}${opt(tr('model'), model)}${opt(tr('ratio'), ratio)}${opt(tr('length'), length)}${opt(tr('viewLabel'), faceView)}${carryBox}${closeBox}${start}${cut}${ends}</div>`
+      + fixRow + `<div class="dc-bar-row dc-opts">${opt(tr('makeWay'), way)}${opt(tr('model'), model)}${opt(tr('ratio'), ratio)}${opt(tr('length'), length)}${opt(tr('viewLabel'), faceView)}${carryBox}${closeBox}${start}${cut}${ends}</div>`
       + (joinOpts ? `<details class="dc-more" data-dc-more${s.joinOpen ? ' open' : ''}><summary>${esc(tr('joinOpts'))}</summary>${joinOpts}</details>` : '')
       + `<div class="dc-bar-foot">${take}${syncs}${voiceKeep}${lib}<span class="dc-grow"></span>${node.kind === 'image' && !busy ? button('run-takes', tr('makeTakes'), { cls: 'dc-ghost', value: node.id, title: tr('makeTakesHint') }) : ''}${run.replace('</button>', eta + '</button>')}</div>`;
   }
@@ -1441,7 +1449,10 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     if (name === 'castModel') { if (target.value in CAST_MODELS && target.value !== 'z-image-turbo') node.models = [target.value]; else delete node.models; touch(); return paint(); }
     if (name === 'hold') { if (target.checked) node.hold = true; else delete node.hold; touch(); return paint(); }
     // The video model goes onto every picked video card at once.
-    if (name === 'videoModel') { const id = s.videoModels.some(row => row.id === target.value) ? target.value : ''; for (const card of [...s.picked].map(byId).filter(row => row?.kind === 'video')) { if (id) card.videoModel = id; else delete card.videoModel; } touch(); return paint(); }
+    if (name === 'videoModel') { const [first, second] = target.value.split('|'), way = target.value.startsWith('way:') ? target.value.slice(4) : second, id = s.videoModels.some(row => row.id === first && row.recipes.includes(way)) ? first : '';
+      if (!['fasth3-omni', 'minimax-h3'].includes(way)) return paint();
+      for (const card of [...s.picked].map(byId).filter(row => row?.kind === 'video' && !['join', 'motion'].includes(row.mode))) { card.via = way === 'fasth3-omni' ? 'reference' : 'image'; if (id) card.videoModel = id; else delete card.videoModel; }
+      touch(); return paint(); }
     if (name === 'via') { if (target.value === 'image' || target.value === 'reference') node.via = target.value; else delete node.via; touch(); return paint(); }
     if (name === 'move') { if (target.value === 'out' || target.value === 'in' || target.value === 'close') node.move = target.value; else delete node.move; touch(); return paint(); }
     if (name === 'keep') { const keep = Number(target.value); if (target.value !== '' && Number.isFinite(keep) && keep >= 0.5 && keep <= 30) node.keep = Math.round(keep * 10) / 10; else delete node.keep; touch(); return paint(); }
