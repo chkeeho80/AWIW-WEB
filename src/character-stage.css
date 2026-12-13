@@ -220,6 +220,8 @@
 :root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-model-settings.cs-stage-sheet :is(select,input,textarea):focus { outline:none; border-color:color-mix(in srgb,var(--accent) 60%,transparent); }
 :root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-model-settings.cs-stage-sheet .cs-model-settings-body { flex:0 1 auto; }
 :root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-model-settings.cs-stage-sheet .cs-model-settings-toggle { border:0; background:color-mix(in srgb,var(--ink) 7%,transparent); color:var(--ink); }
+/* On this dark fill the icon is drawn light (the lime button elsewhere keeps it dark). */
+:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-model-settings.cs-stage-sheet .cs-model-settings-toggle>.icon { filter:invert(1); opacity:.82; }
 :root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-model-settings.cs-stage-sheet .cs-model-settings-toggle[aria-pressed=true], :root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-model-settings.cs-stage-sheet .cs-model-settings-toggle[aria-expanded=true] { background:color-mix(in srgb,var(--accent) 22%,transparent); }
 
 /* The studio dock is the composer of the view in front: its words are the line beside the name. They rest as one line

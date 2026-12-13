@@ -60,7 +60,7 @@
 :root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .ci-model .ci-section-heading>h2 { flex:none; }
 :root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .ci-model-settings-toggle { flex:none; margin-left:auto; width:32px; min-width:32px; height:32px; min-height:32px; padding:7px; border:1px solid transparent; border-radius:8px; background:var(--action-fill); color:var(--on-accent); }
 :root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .ci-model-settings-toggle:hover { background:var(--action-hover); }
-:root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .ci-model-settings-toggle>.icon { width:16px; height:16px; filter:none; }
+:root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .ci-model-settings-toggle>.icon { width:16px; height:16px; filter:invert(1); opacity:.82; }
 :root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .ci-model-choice { display:grid; grid-template-columns:minmax(0,1fr); min-width:0; align-items:center; }
 :root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .ci-model-choice>.field { display:block; margin:0; min-width:0; }
 :root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .ci-model-choice select { height:34px; }
