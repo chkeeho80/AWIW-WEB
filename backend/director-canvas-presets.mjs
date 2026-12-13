@@ -208,3 +208,8 @@ export function shortsShot(title) { const match = /^\s*C(\d{1,3})([a-z]?)-(\d{1,
 export const shortsAside = title => /^\s*\((?:보류|set aside)\)/i.test(String(title || ''));
 
 export const CANVAS_PRESETS = Object.freeze({ shorts, drama });
+
+// How many times a video card is made when its checks fail (begins away from its start picture, wrong words, flicker, the wrong
+// person speaking, a lost face). Taking a video again is part of a preset's way of working — the made-for-you flow that runs on
+// its own — and not of a card: on a canvas with no preset, a video is made once and what the checks found is shown on the card.
+export const CANVAS_PRESET_VIDEO_TAKES = Object.freeze({ shorts: 2, drama: 2 });

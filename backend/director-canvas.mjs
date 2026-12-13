@@ -11,7 +11,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { deflateSync } from 'node:zlib';
 import { filmShotFrames } from './film-plan.mjs';
 import { createCanvasAsks, canvasBehind } from './director-canvas-ai.mjs';
-import { shortsCut, shortsShot, shortsAside, canvasSceneLike, canvasOnce } from './director-canvas-presets.mjs';
+import { shortsCut, shortsShot, shortsAside, canvasSceneLike, canvasOnce, CANVAS_PRESET_VIDEO_TAKES } from './director-canvas-presets.mjs';
 import { joinClips, blendedStart, probeClip, speechSpan, dialogueCaptions, clipLevel, levelGains, frameTone, samePicture, toneMatch, toned, cutMatch, loudness, SOUND_LOUDNESS } from './director-canvas-join.mjs';
 import { CANVAS_SYMPTOMS, CANVAS_LESSONS_SEED } from './director-canvas-symptoms.mjs';
 import { createCanvasCasting, cleanCastBrief, CAST_VIEW } from './director-canvas-cast.mjs';
@@ -48,7 +48,6 @@ export const CANVAS_TAKES = { text: [], character: ['image'], audio: ['text'], i
 const mediaKind = mime => mime.startsWith('video/') ? 'video' : mime.startsWith('audio/') ? 'audio' : 'image';
 const ENGINE_STARTING = /ComfyUI is not running or cannot be reached|ComfyUI could not be reached/i;
 // A take whose sound is off is taken once more by itself; beyond that, whoever directs decides (other words, a shorter video).
-const CANVAS_VIDEO_TAKES = 2;
 // How fast each video model samples, so that a run gone slow is seen: milliseconds per step per frame, the recent normal
 // runs of each model (and its sampling profile). A run is slow when its sampler has taken over three times what is
 // usual (and two minutes more): the model did not fit beside what was left in the GPU and runs from system memory.
@@ -2351,7 +2350,10 @@ export async function createDirectorCanvas({ videoModelPreset = null, videoModel
     // (What earlier videos of this kind took is read from what the board keeps, so the usual pace survives a restart.)
     for (const value of Object.values(board.results || {})) { const run = value?.engine; if (run?.perFrameStepMs > 0 && !run.slow) { const key = paceKey(run.model, run.profile), rows = VIDEO_PACE.get(key) || []; if (rows.length < 8 && !rows.includes(run.perFrameStepMs)) VIDEO_PACE.set(key, [...rows, run.perFrameStepMs]); } }
     let slowTried = false, againLost = '', memory = null, gpuSeen = [];
-    for (let take = 0; take < CANVAS_VIDEO_TAKES; take += 1) {
+    // Taken again only on a canvas a preset runs (its way of working says how often); a card made on a canvas with no preset is
+    // made once, whatever its checks find — they are shown on the card, and the person decides.
+    const takesAllowed = Object.hasOwn(CANVAS_PRESET_VIDEO_TAKES, board.preset?.id || '') ? CANVAS_PRESET_VIDEO_TAKES[board.preset.id] : 1;
+    for (let take = 0; take < takesAllowed; take += 1) {
       const model = settings.recipeId || recipeId, profile = settings.samplingProfileId || '', loadedAs = model + (presetName ? '|' + settings.models?.primary : ''), key = paceKey(loadedAs, profile), switched = Boolean(VIDEO_LAST_MODEL.get(env) && VIDEO_LAST_MODEL.get(env) !== loadedAs);
       // Another model ran last: what it left in the GPU is let go twice, a moment apart, before this one is loaded.
       // The same video model as the video before, and nothing else made in between: it is still loaded, and that is why little RAM is free
