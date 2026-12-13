@@ -216,6 +216,7 @@ export function createAppToolGateway({ entries, dispatch, executionConfirmation 
       return result({ registryRevision: current.revision, ...descriptor(tool) });
     });
   for (const mode of ['read', 'action']) add(APP_GATEWAY_NAMES[mode], mode === 'read' ? 'Read through an exact AWIW function' : 'Run an ordinary AWIW action',
+    (mode === 'read' ? referenceGuide : '') +
     `${mode === 'read' ? 'Call one exact read-only' : 'Call one exact ordinary action'} tool from the currently authorized registry using its described JSON arguments. The original registered MCP callback still validates all parameters, scopes, result budgets and recovery behavior. ${mode === 'read' ? 'Mutations and approval requests cannot use this entry.' : 'Actions requiring owner confirmation must use awiw_app_owner_request; no automatic retry is performed.'} Never supply an HTTP route, method or invented tool name.`,
     z.strictObject({ toolName, argumentsJson }), mode === 'read' ? readonly : mutation,
     async (input, context) => { const { tool } = selected(input.toolName, mode); const args = parseArguments(input.argumentsJson, tool.inputSchema); return dispatch(input.toolName, args, context); });

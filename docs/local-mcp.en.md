@@ -60,6 +60,8 @@ Each reaction stores only a link to the message, the response type and the time.
 
 With **Full app use** you can ask an AI to plan a film in your usual style. When the AI calls `awiw_reminique_context`, it receives recent patterns across active days and any supported changes from the previous period. The host decides whether to call the tool. You can ask it to check your AWIW Reminique video patterns first.
 
+Short discovery queries such as `my usual video style`, `creative preferences` and `Reminique` can find the tool. If you ask for a landscape video in your usual style, the AI can exclude framing and check only duration and sound. Search AWIW activity for `Reminique` to check whether the AI called the tool. A completed call can return no patterns if there is nothing to share.
+
 **Reminique → Memory map → Creative patterns → Share with external AI via MCP** starts on. Turn it off to keep automatic references within Synavique. Pausing recording or turning off automatic references in Synavique also stops external reads. Hidden and excluded topics are omitted. Earlier summaries may remain in the external chat.
 
 This tool reads one domain at a time. It exchanges no chat text, project titles, files or paths. Other tools retain their existing asset permissions. On gateway connections, discover the tool with `awiw_app_discover` and call it via `awiw_app_read`. Choose one `domain` from `video`, `image`, `music`, `character` or `medium` (types of work).

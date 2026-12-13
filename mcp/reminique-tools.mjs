@@ -3,7 +3,13 @@ import { readonlyHints } from './tool-support.mjs';
 import { openTopics } from '../backend/reminique-intent.mjs';
 
 export const REMINIQUE_CONTEXT='awiw_reminique_context';
-export const REMINIQUE_GUIDANCE='For AWIW creative work with unspecified choices or a request about usual preferences, discover and read awiw_reminique_context for the relevant domain before planning. List fixed fields in specified, never their values. Skip lookup for unrelated tasks, opt-outs, fresh or experimental requests, or continuing a specific previous work. Never submit conversation text or reuse old observations instead of a current read. ';
+const scope = 'For AWIW creative preferences (취향, 평소 스타일) or open creative choices, first call ';
+const limits = 'Skip opt-outs, experiments, fresh ideas, continuations and unrelated tasks. Put fixed field names in specified. Omit their values and chat text. Use only a fresh ready result. ';
+export function reminiqueGuidance(presentation) {
+  if (presentation !== 'gateway') return scope + REMINIQUE_CONTEXT + '. ' + limits;
+  const example = JSON.stringify({toolName:REMINIQUE_CONTEXT,argumentsJson:JSON.stringify({domain:'video'})});
+  return scope + 'awiw_app_read. Video example ' + example + ' Use video, image, music, character or medium. ' + limits;
+}
 
 // Only a closed set of observations may leave via this tool, even if the
 // running app is a different version. No free-form input or output fields.
@@ -51,8 +57,10 @@ export function createReminiqueTool(http) {
       .describe('Fields already set by the user or work. Framing covers orientation and aspect ratio. Omit actual values.'),
   });
   return {
-    name:REMINIQUE_CONTEXT,title:'Read Reminique creative patterns · 레미니크 창작 흐름',
-    description:REMINIQUE_GUIDANCE+'Read only shared aggregate patterns for one domain. Empty or unavailable means continue without personalization. This never reads chat text, project names, media or paths, saves a preference or changes sharing.',
+    name:REMINIQUE_CONTEXT,title:'Reminique creative preferences · 레미니크 창작 흐름과 사용자 취향',
+    description:'“내 평소 영상 스타일로”, “평소처럼”, “내 취향대로”, “내 취향에 맞춰” 같은 요청에 쓸 창작 기억 요약을 조회합니다. 영상, 이미지, 음악, 캐릭터, 작업 종류에서 드러난 선호만 참고하세요. ' +
+      'Read shared creative memory for user preferences or open choices in one domain (video, image, music, character or medium), as in “my usual style”. ' +
+      limits + 'If empty or unavailable, proceed without personalization. No chats, titles, media, paths or preference changes.',
     appEffect:{domain:'reminique',action:'read',confirmation:'none',summary:'Read shared creative patterns for one domain.'},
     inputSchema,annotations:{...readonlyHints},
     async execute(input,{signal,actor,operationExecution}={}){
