@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { audio, duration, shape, skipsMemory, relevant } from './reminique-context.mjs';
+import { skipsMemory, relevant } from './reminique-context.mjs';
 import { isWorkspaceRequest } from './reminique-assist.mjs';
 
 const invalid=()=>Object.assign(new Error('This question is no longer available.'),{statusCode:409});
@@ -11,7 +11,7 @@ const domains={
   direction:['portrait','landscape','square'],imageShape:['portrait','landscape','square'],
   tempo:['fast','slow'],duration:['short'],sound:['silent'],
 };
-const specified={direction:shape,imageShape:shape,tempo:/템포|박자|빠른|빠르게|느린|느리게|속도|bpm|\b(?:tempo|fast|slow)\b/i,duration,sound:audio};
+
 const priorValues={...domains,tempo:['fast','moderate','slow'],duration:['short','mediumLength','long'],sound:['silent','withAudio']};
 function known(items,row) {
   return items.some(v=>row.topic?v.topic===row.topic && v.value===row.value:v.action===row.action);
@@ -30,12 +30,14 @@ export function questionFor(input,items=[],reasons=[]) {
     return;
   }
   if (!creativeRequest.test(text)) return;
+  const eligible=relevant(text);
   for (const source of ['pickedVideo','pickedImage','direction','imageShape','tempo','duration','sound']) {
+    if(!eligible.has(source)) continue;
     const topic=({pickedVideo:'direction',pickedImage:'imageShape'})[source]||source;
     const item=items.find(x=>x.topic===source);
     if (!item?.previous || item.deferred || !domains[topic].includes(item.current?.value) ||
         !priorValues[topic].includes(item.previous.value) || !/^[a-f0-9]{64}$/.test(item.key) ||
-        item.previous.value===item.current.value || specified[topic].test(text)) continue;
+        item.previous.value===item.current.value) continue;
     if (![item.previous,item.current].every(p=>Number.isInteger(p.days)&&p.days<=7&&Number.isInteger(p.count)&&p.count>=3&&p.count<=p.days&&p.count>p.days/2)) continue;
     const options=['trial','brief','personal'];
     if (['direction','duration','sound'].includes(topic)) options.unshift('shorts');

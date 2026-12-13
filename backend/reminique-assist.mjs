@@ -1,5 +1,6 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { mentionedTopics, relevant, skipsMemory, workspaceHint, shape, duration, audio } from './reminique-context.mjs';
+import { mentionedTopics, relevant, workspaceHint } from './reminique-context.mjs';
+import { automaticTopics, requestWords } from './reminique-intent.mjs';
 
 // Only interactive requests from the app receive this capability. MCP calls,
 // background jobs and ordinary programmatic callers do not inherit it.
@@ -26,19 +27,16 @@ export function queuedReferences() {
 }
 
 const image=['imageShape','pickedImage'],framing=['direction','pickedVideo'],video=[...framing,'duration','sound'];
-const tempo=/\bbpm\b|\d+\s*bpm|템포|박자|빠르|빠른|느리|느린|속도|\b(?:tempo|slow|fast|upbeat|uptempo|downtempo|allegro|adagio)\b/i;
-const hair=/머리색|머리\s*색|헤어\s*컬러|염색|[금흑백갈적은]발|(?:검|검정|검은|갈색|금색|붉은|빨간|은색|색)\s*(?:머리|헤어)|\b(?:hair|blonde?|brunette|redhead|bald|haired)\b/i;
+
 const nonCreative=/디버그|오류|번역|검수|분석|검사|평가|확인만|설명만|\b(?:debug|error|translate|review|evaluate|analy[sz]e|inspect|diagnose)\b/i;
 const creative=/만들|만드|그려|그리|생성|기획|제안|추천|제작|편집|연출|계획|프롬프트|디자인|구상|작곡|뽑아|짜\s*줘|구성|해\s*줘|써\s*줘|바꿔|촬영|찍어|\b(?:make|create|draw|design|compose|plan|suggest|recommend|generate|render|edit|prompt|direct|write|shoot)\b/i;
 
 export function workspaceTopics({task,text='',preset=false,cards=[]}) {
-  const words=text.normalize('NFKC').replace(/\s+/g,' ');
-  if (skipsMemory(words) || /새롭게만|완전히 새롭게|평소(?:와|랑|하고) 다르게|색다르게|기억하지 말|\b(?:start fresh|from scratch|without personalization|no memory|no preferences)\b/i.test(words))
-    return new Set();
+  const words=requestWords(text);
   const named=mentionedTopics(words);
   let allowed=[];
   switch (task) {
-    case 'companion': allowed=nonCreative.test(words)?[]:[...relevant(words)];break;
+    case 'companion': return nonCreative.test(words)?new Set():relevant(words);
     case 'home': {
       if (/효과음|나레이션|내레이션|음성|낭독|\b(?:sfx|voice|narration|sound effect)\b/i.test(words) && !named.has('direction')) break;
       if (named.has('direction')) allowed=[...framing,'duration'];
@@ -72,13 +70,7 @@ export function workspaceTopics({task,text='',preset=false,cards=[]}) {
       break;
     }
   }
-  const topics=new Set(allowed);
-  if (shape.test(words)) for (const key of [...framing,...image]) topics.delete(key);
-  if (duration.test(words)) topics.delete('duration');
-  if (audio.test(words)) topics.delete('sound');
-  if (tempo.test(words)) topics.delete('tempo');
-  if (hair.test(words)) topics.delete('hair');
-  return topics;
+  return automaticTopics(allowed,words);
 }
 
 export async function referenceFor(input,context,signal) {

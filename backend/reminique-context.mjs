@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { automaticTopics, requestWords, skipsMemory, shape, duration, audio } from './reminique-intent.mjs';
 
 // A closed vocabulary is the entire boundary between local observations and
 // the provider prompt. Never interpolate names, IDs, dates or free-form text.
@@ -122,10 +123,9 @@ export function validChoice(choice,roomId,provider) {
     typeof r.key==='string' && /^[a-f0-9]{64}$/.test(r.key)) && new Set(choice.topics.map(t=>t.topic)).size===choice.topics.length;
 }
 
-export function skipsMemory(text) {
-  return /(?:기억|레미니크|취향|기존|평소|이전|흐름).{0,24}(?:무시|쓰지|말고|빼|배제|끄|꺼|제외|없이|반영하지|잊고|참고하지|사용하지|활용하지|보내지|전달하지|상관없|관계없)|(?:ignore|without|exclude|do not use|don't use|do not share|don't share).{0,30}(?:memor|preference|usual|pattern|reminique)/i.test(text.replace(/\s+/g,' '));
-}
+export { skipsMemory, shape, duration, audio };
 export function relevant(text) {
+  text=requestWords(text);
   const topics=new Set();
   // Reporting a finished action is not a request to compose the next one.
   if (/(?:만들었어(?:요)?|만들었습니다|다시 뽑았어(?:요)?|재생성했어(?:요)?|만든 거(?:야|예요)|삭제했어(?:요)?|지웠어(?:요)?)[.!~ㅋㅎ\s]*$/.test(text)) return topics;
@@ -133,7 +133,9 @@ export function relevant(text) {
   // tool results or another participant's suggestions.
   if (!/(만들|만드|만든|만져|만들어|그려|그리|생성|기획|제안|추천|제작|편집|연출|프롬프트|디자인|구상|작곡|뽑아|짜줘|구성|\b(?:make|create|draw|design|compose|plan|suggest|recommend|generate|render|edit|prompt)\b)/i.test(text) ||
       /(?:개발|코드|오류|디버그|버그|테스트|\b(?:code|debug|test|bug|api)\b)/i.test(text)) return topics;
-  return mentionedTopics(text);
+  const named=mentionedTopics(text);
+  if(named.size>1)named.delete('medium');
+  return automaticTopics(named,text);
 }
 export function mentionedTopics(text) {
   const topics=new Set();
@@ -146,10 +148,6 @@ export function mentionedTopics(text) {
   if (topics.has('imageShape')) topics.add('pickedImage');
   return topics;
 }
-
-export const shape=/(?:가로(?!등|수)|세로)|정사각|와이드|\b(?:landscape|portrait|square|horizontal|vertical|widescreen)\b|\d+\s*[:x×]\s*\d+/i;
-export const duration=/\d+(?:\.\d+)?\s*(?:초|분|seconds?\b|minutes?\b|secs?\b|s\b)|(?:짧|긴 |길게|짧게)|\b(?:short|long|brief)\b/i;
-export const audio=/무음|소리|오디오|음성|대사|더빙|효과음|유성|나레이션|내레이션|\b(?:audio|silent|sound|mute|dialogue|voiceover|speech)\b/i;
 
 // A named destination is useful again only when the current request positively
 // identifies it. External callers have no request text and get no such exception.
@@ -197,9 +195,12 @@ export function workspaceHint(brief,topics,task,text='') {
     lines.join(', '),'</reminique_observations>'].join('\n');
 }
 export async function prepareCreativeContext(choice,text,read,signal,onIncluded) {
+  text=requestWords(text);
   const skip=state=>({receipt:{state}});
   if (skipsMemory(text))
     return skip('unrelated');
+  // A deliberate one-time selection keeps its exact scope. Only an
+  // automatic selection is narrowed to the gaps in this turn.
   const allowed=choice.mode==='auto'?relevant(text):null;
   const selected=choice.topics?.filter(r=>!allowed || allowed.has(r.topic));
   if (allowed?.size===0 || selected?.length===0) return skip('unrelated');

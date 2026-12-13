@@ -1,8 +1,9 @@
 import * as z from 'zod/v4';
-import { createHttpTool } from './tool-support.mjs';
+import { readonlyHints } from './tool-support.mjs';
+import { openTopics } from '../backend/reminique-intent.mjs';
 
 export const REMINIQUE_CONTEXT='awiw_reminique_context';
-export const REMINIQUE_GUIDANCE='For AWIW creative work with unspecified choices or a request about usual preferences, discover and read awiw_reminique_context for the relevant domain before planning. Skip it for unrelated tasks, explicit opt-outs or requests for a fresh approach. Never submit conversation text or reuse old observations instead of a current read. ';
+export const REMINIQUE_GUIDANCE='For AWIW creative work with unspecified choices or a request about usual preferences, discover and read awiw_reminique_context for the relevant domain before planning. List fixed fields in specified, never their values. Skip lookup for unrelated tasks, opt-outs, fresh or experimental requests, or continuing a specific previous work. Never submit conversation text or reuse old observations instead of a current read. ';
 
 // Only a closed set of observations may leave via this tool, even if the
 // running app is a different version. No free-form input or output fields.
@@ -42,11 +43,29 @@ function project(data,{domain}) {
 }
 
 export function createReminiqueTool(http) {
-  return createHttpTool(http,{
-    name:'reminique_context',title:'Read Reminique creative patterns · 레미니크 창작 흐름',
+  const inputSchema=z.strictObject({
+    domain:z.enum(Object.keys(domains)).describe('Use video for film, image for pictures, music for tempo, character for hair color. Use medium only for questions about types of work.'),
+    intent:z.enum(['standard','fresh','experiment','continue','ignore']).optional()
+      .describe('Only standard allows usual patterns. Skip lookup for other intents. No conversation text.'),
+    specified:z.array(z.enum(['framing','duration','sound','tempo','hair','medium'])).max(6).optional()
+      .describe('Fields already set by the user or work. Framing covers orientation and aspect ratio. Omit actual values.'),
+  });
+  return {
+    name:REMINIQUE_CONTEXT,title:'Read Reminique creative patterns · 레미니크 창작 흐름',
     description:REMINIQUE_GUIDANCE+'Read only shared aggregate patterns for one domain. Empty or unavailable means continue without personalization. This never reads chat text, project names, media or paths, saves a preference or changes sharing.',
     appEffect:{domain:'reminique',action:'read',confirmation:'none',summary:'Read shared creative patterns for one domain.'},
-    inputSchema:z.strictObject({domain:z.enum(Object.keys(domains)).describe('Use video for film, image for pictures, music for tempo, character for hair color. Use medium only for questions about types of work.')}),
-    request:({domain})=>({path:'/api/reminique/external',query:{domain}}),project,
-  });
+    inputSchema,annotations:{...readonlyHints},
+    async execute(input,{signal,actor,operationExecution}={}){
+      const {domain,intent='standard',specified=[]}=inputSchema.parse(input);
+      const allowed=openTopics(Object.keys(domains[domain]),intent,specified);
+      if(!allowed.size)return {status:'empty'};
+      // The local API still receives only the domain. Never forward request text or field values.
+      const data=await http.request({path:'/api/reminique/external',query:{domain}},
+        {signal,...(actor?{actor}:{}),...(operationExecution?{operationExecution}:{})});
+      const result=project(data,{domain});
+      if(result.status!=='ready')return result;
+      const patterns=result.patterns.filter(row=>allowed.has(row.topic));
+      return patterns.length?{...result,patterns}:{status:'empty'};
+    },
+  };
 }
