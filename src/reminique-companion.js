@@ -244,8 +244,8 @@ export function mountCompanion({getLocale,isMotionReduced}) {
     if (request) { request.abort();return; }
     const message=draft.value.trim();
     const intent=localIntent(message);
-    if(intent?.action==='observe'){
-      draft.value='';grow();state();impressions.open();return;
+    if(intent?.action==='observe'||intent?.action==='taste'){
+      draft.value='';grow();state();impressions.open(intent.action==='taste');return;
     }
     if (intent?.action==='dream') {
       draft.value='';grow();state();dreams.open(intent.day);return;

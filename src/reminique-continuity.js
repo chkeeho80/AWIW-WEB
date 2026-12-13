@@ -20,6 +20,8 @@ const api=async(body,signal)=>{
 export function localIntent(text) {
   if(/^(?:(?:레미니크야|레미니크|reminique)[, ]+)?(?:작품\s*감상(?:\s*보여\s*줘)?|(?:이\s*)?작품\s*같이\s*보자|show impressions)[!?.~ㅋㅎ ]*$/i.test(text.trim()))return {action:'observe'};
   const line=text.trim().replace(/^(?:레미니크(?:야)?|reminique)[, ]+/i,'').replace(/[.!~ㅋㅎ ]+$/,'');
+  if(/^(?:(?:요즘\s*)?(?:너는|넌|너|너도)\s*(?:요즘\s*)?(?:뭐|어떤\s*(?:거|작품|표현|스타일))(?:가|를|을)?\s*(?:좋아(?:해|하니|하냐)?|마음에\s*들어)|(?:네|너의|니|레미니크의?)\s*취향(?:이|은|을)?\s*(?:뭐야|어때|알려\s*줘|보여\s*줘)?|show (?:me )?your taste|what do you like)[?？ㅋㅎ! ]*$/i.test(line))
+    return {action:'taste'};
   if (/^(?:(?:어제|오늘|간밤에|어젯밤에?)?\s*(?:무슨|어떤)\s*꿈(?:을)?\s*(?:꿨어|꿨니|꿨냐|꿨어요|꿨었어)|꿈\s*(?:일지|기록)(?:\s*보여\s*줘)?|what did you dream(?: about)?(?: last night)?|show (?:me )?your dreams)[?？ㅋㅎ! ]*$/i.test(line))
     return {action:'dream',day:/어제|어젯밤|간밤|last night/i.test(line)?'yesterday':line.startsWith('오늘')?'today':''};
   if (/^(?:(?:우리|나|이 작품|이 영화|어제|지난번에|\s)*(?:뭐\s*(?:하|만들)다(?:가)?\s*(?:말았|멈췄|했)|어디까지\s*(?:했|만들었|진행했))(?:지|더라|어|었지|었더라)|where (?:did we leave off|were we))[?？ㅋㅎ! ]*$/i.test(line))

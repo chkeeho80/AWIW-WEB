@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto';
 import { isWorkspaceRequest } from './reminique-assist.mjs';
 import { sampleMedia } from './reminique-media.mjs';
-import { interpretSample,discussImpression } from './reminique-interpret.mjs';
+import { interpretSample,discussImpression,compareImpressions,considerExisting } from './reminique-interpret.mjs';
+import { sampleKey,tasteCue } from './reminique-taste.mjs';
 
 const hash=v=>createHash('sha256').update(JSON.stringify(v)).digest('hex');
 const valid=id=>typeof id==='string'&&/^[\w-]{1,160}$/.test(id);
@@ -14,9 +15,9 @@ function companion(row,collection){
     others.find(x=>x.content.motif===row.content.motif);
 }
 
-// These are interpretations of bounded samples, not preference signals.
+// These are interpretations of bounded samples, never user preference signals.
 // The model never receives a file path, asset ID, title or a user's chat history.
-export function createImpressions({db,gallery,continuity,host,dreamBusy,reflectionFor}){
+export function createImpressions({db,gallery,continuity,host,dreamBusy,reflectionFor,getTaste,getDreams}){
   db.exec('CREATE TABLE IF NOT EXISTS impression_control(id INTEGER PRIMARY KEY CHECK(id=1),automatic INTEGER NOT NULL,revision INTEGER NOT NULL);'+
     'INSERT OR IGNORE INTO impression_control VALUES(1,1,0);'+
     'CREATE TABLE IF NOT EXISTS impressions(asset TEXT PRIMARY KEY,version TEXT NOT NULL,stamp INTEGER NOT NULL,language TEXT NOT NULL,sample TEXT NOT NULL,content TEXT NOT NULL);'+
@@ -76,6 +77,9 @@ export function createImpressions({db,gallery,continuity,host,dreamBusy,reflecti
   }
   async function run(body,signal){
     const {automatic,revision}=prefs.get(),auto=body.action==='idle',ask=body.action==='ask';
+    const compare=body.action==='compare',consider=body.action==='consider',usesExisting=ask||compare||consider;
+    const taste=getTaste(),settings=taste.settings();
+    if(consider&&!settings.enabled)return {result:'paused'};
     const ko=body.language==='ko';
     if(!continuity.enabled()||(auto&&!automatic))return {result:'paused'};
     if(pending||dreamBusy())return {result:'busy'};
@@ -94,12 +98,16 @@ export function createImpressions({db,gallery,continuity,host,dreamBusy,reflecti
       if(!item)return {result:auto?'empty':'missing'};
       const {id,kind,version}=item;
       const prior=record(known.get(id),state.omitted);
-      if(!ask&&prior)return {result:'cached',id};
-      if(ask && (!prior||prior.stamp!==body.stamp))return {result:'missing'};
+      if(!usesExisting&&prior)return {result:'cached',id};
+      if(usesExisting&&(!prior||prior.stamp!==body.stamp))return {result:'missing'};
+      const rows=usesExisting?list(state):[];
+      if(consider&&(await taste.profile(rows,getDreams)).judged.includes(id))return {result:'cached',id};
+      const peer=compare?rows.find(r=>r.id===body.other&&r.stamp===body.otherStamp):ask&&companion(prior,rows);
+      if(compare&&!peer)return {result:'missing'};
       if(await host.busy?.())return {result:'busy'};
       const runtime=host.runtime,info=await runtime?.status();
       if(info?.queued||info?.activeModelId||['running','preparing'].includes(info?.status))return {result:'busy'};
-      const model=ask?info?.models?.find(m=>m.installed&&m.selected&&!m.vision)||info?.models?.find(m=>m.installed&&m.selected):
+      const model=usesExisting?info?.models?.find(m=>m.installed&&m.selected&&!m.vision)||info?.models?.find(m=>m.installed&&m.selected):
         info?.vision?.ready&&info.models?.find(m=>m.id===info.vision.modelId && m.installed);
       if(!info?.ready||!model)return {result:'unavailable'};
       timer=setInterval(async()=>{
@@ -110,28 +118,42 @@ export function createImpressions({db,gallery,continuity,host,dreamBusy,reflecti
       timer.unref?.();
       const options={signal:bound,cpuOnly:true,unloadAfter:true,modelId:model.id,samplingProfile:'grounded',beforeLoad:check};
       await check();
-      const peer=ask&&companion(prior,list(state));
-      let content,media,answer,reflection;
-      if(ask){
+      let content,media,answer,reflection,choice;
+      const subjects=compare?[prior,peer]:[prior];
+      const cue=(ask||compare)&&tasteCue(await taste.profile(rows,getDreams),subjects);
+      if(compare){
+        answer=await compareImpressions(runtime,options,prior,peer,ko,cue);
+      }else if(consider){
+        choice=await considerExisting(runtime,options,prior,ko);
+      }else if(ask){
         reflection=await reflectionFor?.(id);
-        answer=await discussImpression(runtime,options,prior.content,peer?.content,body.question,ko,reflection);
+        answer=await discussImpression(runtime,options,prior.content,peer?.content,body.question,ko,reflection,cue);
       }else{
         media=await sampleMedia(gallery,id,kind,bound);
         await check();
-        content=await interpretSample(runtime,options,kind,media,ko);
+        content=await interpretSample(runtime,options,kind,media,ko,settings.enabled?v=>{choice=v;}:undefined);
         await media.verify();
       }
       await check();
       if(reflection && (await reflectionFor(id))?.when!==reflection.when)return {result:'changed'};
       const latest=await continuity.snapshot();
+      if(cue&&tasteCue(await taste.profile(list(latest),getDreams),subjects)!==cue)return {result:'changed'};
       bound.throwIfAborted();
       if(!latest.active||latest.revision!==state.revision||prefs.get().revision!==revision||
+        settings.revision!==taste.settings().revision||(usesExisting&&known.get(id)?.stamp!==body.stamp)||
         visible(id,latest.omitted)?.version!==version || (peer&&record(known.get(peer.id),latest.omitted)?.stamp!==peer.stamp))return {result:'changed'};
       if(ask)return {result:'answered',answer};
+      if(compare)return {result:'compared',...answer};
+      if(consider){
+        taste.write(prior,choice);
+        return {result:'considered',id};
+      }
       db.exec('BEGIN IMMEDIATE');
       try{
         db.prepare('DELETE FROM impression_skip WHERE asset=?').run(id);
-        db.prepare('INSERT OR REPLACE INTO impressions VALUES(?,?,?,?,?,?)').run(id,version,Date.now(),body.language,JSON.stringify(media.sample),JSON.stringify(content));
+        const stamp=Date.now();
+        db.prepare('INSERT OR REPLACE INTO impressions VALUES(?,?,?,?,?,?)').run(id,version,stamp,body.language,JSON.stringify(media.sample),JSON.stringify(content));
+        if(choice)taste.write({id,stamp,kind,content,sample:media.sample},choice,'',stamp,sampleKey(media));
         const evicted=db.prepare('SELECT asset,version FROM impressions ORDER BY stamp DESC,rowid DESC LIMIT -1 OFFSET 120').all();
         for(const entry of evicted){
           db.prepare('INSERT OR REPLACE INTO impression_skip VALUES(?,?)').run(entry.asset,entry.version);
@@ -159,9 +181,16 @@ export function createImpressions({db,gallery,continuity,host,dreamBusy,reflecti
     const language=['ko','en'].includes(body?.language);
     if((action==='idle'&&language&&exact('language'))||
        (action==='study'&&language&&valid(body.id)&&exact('language','id'))||
+       (action==='consider'&&language&&valid(body.id)&&Number.isSafeInteger(body.stamp)&&exact('language','id','stamp'))||
+       (action==='compare'&&language&&valid(body.id)&&valid(body.other)&&body.id!==body.other&&
+         Number.isSafeInteger(body.stamp)&&Number.isSafeInteger(body.otherStamp)&&exact('language','id','stamp','other','otherStamp'))||
        (action==='ask'&&language&&valid(body.id)&&safe(body.question)&&Number.isSafeInteger(body.stamp)&&exact('language','id','question','stamp')))
       return {data:await run(body,signal)};
-    if(action==='auto'&&exact('automatic','revision')&&typeof body.automatic==='boolean'&&Number.isSafeInteger(body.revision)){
+    if(Number.isSafeInteger(body?.revision)&&((action==='taste'&&exact('enabled','revision')&&typeof body.enabled==='boolean')||
+      (action==='clearTaste'&&exact('revision')))){
+      getTaste().update(action,body.revision,body.enabled);
+      stop();
+    }else if(action==='auto'&&exact('automatic','revision')&&typeof body.automatic==='boolean'&&Number.isSafeInteger(body.revision)){
       if(!db.prepare('UPDATE impression_control SET automatic=?,revision=revision+1 WHERE id=1 AND revision=?').run(+body.automatic,body.revision).changes)throw fail(409,'Settings changed.');
       stop();
     }else if(action==='forget'&&valid(body.id)&&exact('id','stamp')){
@@ -172,7 +201,8 @@ export function createImpressions({db,gallery,continuity,host,dreamBusy,reflecti
     const state=await continuity.snapshot();
     const rows=list(state);
     const {automatic,revision}=prefs.get();
-    return {data:{automatic:!!automatic,revision,running:!!pending,enabled:state.active,
+    const taste=await getTaste().profile(rows,getDreams);
+    return {data:{automatic:!!automatic,revision,running:!!pending,enabled:state.active,taste,
       items:rows.map(({version,...row})=>({...row,peer:companion(row,rows)?.id}))}};
   }
   return {list,remove,handle,stop,busy:()=>!!pending,automatic:()=>!!prefs.get().automatic,close(){closed=true;stop();}};

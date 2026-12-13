@@ -91,9 +91,9 @@ export function createReflections({db,jobAssets,visits}){
     if(link && (dream.outcome?.link!==link||dream.outcome?.asset!==item.id))return;
     return {dream,item,link};
   }
-  function save({dream,item,link},{opinion,next}){
+  function save({dream,item,link},{opinion,next},stamp){
     db.prepare('INSERT OR REPLACE INTO dream_reflections VALUES(?,?,?,?,?,?,?)')
-      .run(dream.id,item.id,item.stamp,link,Date.now(),opinion,next);
+      .run(dream.id,item.id,item.stamp,link,stamp,opinion,next);
     return dream.id;
   }
   function forget(id,when){
