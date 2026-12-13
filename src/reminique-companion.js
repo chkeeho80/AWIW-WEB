@@ -265,9 +265,9 @@ export function mountCompanion({getLocale,isMotionReduced}) {
         entry('flow',L('창작 흐름 참고가 멈춰 있어. 기억 지도의 창작 흐름에서 다시 켤 수 있어.','References are paused. Resume them in Creative patterns on the memory map.'));
         return;
       }
-      const lines=data.items.filter(item=>!item.deferred&&!prefs.excluded.includes(item.topic)).map(({topic,current})=>
-        topicName(topic)+'  ·  '+valueName(current.value)+'  '+current.count+'/'+current.days+L('일',' days'));
-      entry('flow',lines.length?L('최근 작업일에 자주 고른 것들','Frequent choices on active days')+'\n'+lines.join('\n'):
+      const lines=data.items.filter(item=>!item.deferred&&!prefs.excluded.includes(item.topic)).map(({topic,current,stated,steady})=>
+        topicName(topic)+'  ·  '+valueName(current.value)+'  '+(stated?L('직접 말함','Stated'):(steady?L('꾸준히 · ','Consistent · '):'')+current.count+'/'+current.days+L('일',' days')));
+      entry('flow',lines.length?L('지금 참고하는 취향과 창작 흐름','Current preferences and patterns')+'\n'+lines.join('\n'):
         L('아직 여러 날에 걸쳐 반복된 선택이 없어.','No consistent pattern across several days yet.'));
     } catch {
       if(!reading.signal.aborted)entry('flow',L('지금은 기록을 확인할 수 없어. 잠시 후 다시 봐 줘.','Could not check your patterns. Try again shortly.'));

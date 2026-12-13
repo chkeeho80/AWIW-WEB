@@ -264,7 +264,7 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
       if (patterns && (data.incomplete || data.partial)) data.items=[];
       if (patterns && talks.reasons) {
         const reasons=talks.reasons.read(data.hidden,!brief);
-        applyReasons(data,reasons);
+        applyReasons(data,reasons,reasons.enabled?continuity?.preferenceSignals():[]);
         if (!brief) data.reasons=reasons;
       }
       if (external) {

@@ -13,24 +13,36 @@ const fields={
   tempo:['음악 빠르기',{slow:'90 BPM 미만',moderate:'90~129 BPM',fast:'130 BPM 이상'}],
   hair:['캐릭터 머리색 변경',{black:'검은색',darkBrown:'짙은 갈색',brown:'갈색',blonde:'금색',red:'붉은색',gray:'회색',silver:'은색'}],
 };
-function period(topic,{top,count,days}) {
+function summaryPeriod(topic,{top,count,days}) {
   if (!Object.hasOwn(fields[topic][1],top) || typeof top!=='string' ||
-      !Array.isArray(days) || days.length>7 || !Number.isInteger(count) ||
-      count<3 || count>days.length || count<=days.length/2) return null;
-  return {value:top,count,days:days.length};
+      !Number.isInteger(days) || days>7 || !Number.isInteger(count) ||
+      count<3 || count>days || count<=days/2) return null;
+  return {value:top,count,days};
+}
+function period(topic,window) {
+  return Array.isArray(window.days)?summaryPeriod(topic,{...window,days:window.days.length}):null;
 }
 export function creativeBrief(data) {
   if (data.partial || data.incomplete) return {items:[],unavailable:true};
   const items=[];
-  for (const {topic,recent,earlier,deferred,deferPrevious} of data.items) {
-    if (!Object.hasOwn(fields,topic) || data.hidden.includes(topic)) continue;
-    const current=period(topic,recent);
+  const append=item=>items.push({...item,key:createHash('sha256').update(JSON.stringify(item)).digest('hex')});
+  for(const [topic,value] of Object.entries(data.preferences||{})){
+    if(data.hidden.includes(topic)||!['direction','imageShape','tempo','sound','duration'].includes(topic)||
+       typeof value!=='string'||!Object.hasOwn(fields[topic][1],value))continue;
+    append({topic,current:{value},stated:true});
+  }
+  for (const {topic,recent,earlier,assessment,deferred,deferPrevious,stated} of data.items) {
+    if (!Object.hasOwn(fields,topic) || data.hidden.includes(topic) || stated) continue;
+    if(assessment&&!['recent','steady','changed'].includes(assessment.state))continue;
+    const current=assessment?summaryPeriod(topic,assessment):period(topic,recent);
     if (!current) continue;
-    const previous=deferPrevious?null:period(topic,earlier);
+    const previous=deferPrevious?null:assessment?
+      (assessment.previous&&summaryPeriod(topic,assessment.previous)):period(topic,earlier);
     const item={topic,current};
+    if(assessment?.state==='steady')item.steady=true;
     if (deferred) item.deferred=deferred==='shorts'?'shorts':'auto';
     if (previous && previous.value!==current.value) item.previous=previous;
-    items.push({...item,key:createHash('sha256').update(JSON.stringify(item)).digest('hex')});
+    append(item);
   }
   return {items,recording:data.recording};
 }
@@ -72,7 +84,7 @@ export const knownDomain=domain=>typeof domain==='string' && Object.hasOwn(domai
 export function externalContext(data,domain,reference) {
   const brief=creativeBrief(data);
   if (brief.unavailable || !brief.recording || !reference.enabled) return {status:'unavailable'};
-  const patterns=brief.items.filter(item=>!item.deferred && domains[domain].includes(item.topic) && !reference.excluded.includes(item.topic))
+  const patterns=brief.items.filter(item=>!item.stated && !item.deferred && domains[domain].includes(item.topic) && !reference.excluded.includes(item.topic))
     .map(({topic,current,previous})=>({topic,current,...(previous?{previous}:{})}));
   return patterns.length?{status:'ready',style:reference.style,patterns}:{status:'empty'};
 }
@@ -161,10 +173,11 @@ function applies(item,text) {
   return false;
 }
 
-function describe({topic,current,previous}) {
+function describe({topic,current,previous,stated,steady}) {
   const [name,labels]=fields[topic];
+  if(stated)return name+' — 직접 밝힌 선호 '+labels[current.value];
   const line=p=>`${labels[p.value]} (${p.days}일 중 ${p.count}일)`;
-  return name+' — '+(previous?'이전 '+line(previous)+' → ':'')+'최근 '+line(current);
+  return name+' — '+(previous?'이전 '+line(previous)+' → ':'')+(steady?'꾸준히 반복 · ':'')+'최근 '+line(current);
 }
 
 // Workspace writers have strict output schemas. Keep their optional context
@@ -177,21 +190,21 @@ export function workspaceHint(brief,topics,task,text='') {
     const {topic,current}=item;
     if (!applies(item,text) || !topics.has(topic) || prefs.excluded.includes(topic) || !Object.hasOwn(fields,topic)) continue;
     const {value,count,days}=current;
-    if (!Number.isInteger(days)||days<3||days>7||!Number.isInteger(count)||count<3||count>days||count<=days/2||
-        typeof value!=='string'||!Object.hasOwn(fields[topic][1],value)) continue;
+    if (typeof value!=='string'||!Object.hasOwn(fields[topic][1],value)) continue;
+    if (!item.stated && !summaryPeriod(topic,{top:value,count,days})) continue;
     // Home cannot make the 11+ second duration class in a single suggestion.
     if (topic==='duration' && value==='long' && (task==='home' || task==='home-video')) continue;
     const names={direction:'clip framing',pickedVideo:'explicitly picked clip framing',imageShape:'picture framing',
       pickedImage:'explicitly picked picture framing',tempo:'tempo',sound:'clip sound setting',duration:'individual clip length',
       hair:'character hair color edits',medium:'output type'};
     const label=({slow:'below 90 BPM',moderate:'90-129 BPM',fast:'130+ BPM',short:'up to 6s',mediumLength:'7-10s',long:'11s or more',withAudio:'on'})[value]||value;
-    lines.push(names[topic]+' '+label+' ('+count+'/'+days+')');
+    lines.push(names[topic]+' '+label+(item.stated?' (stated preference)':(item.steady?' (consistent across periods)':'')+' ('+count+'/'+days+')'));
   }
   if (!lines.length) return '';
   const guide=prefs.style==='suggest'
     ? (task==='film'?'You may suggest one relevant option.':'One option may reflect this when relevant. Keep the requested number, format and language.')
     :'Use silently within the required format and language.';
-  return ['<reminique_observations>', 'Recent majorities across active days, optional for unspecified choices only. Current instructions, references, settings, continuity and constraints always win. Never infer dislikes or authorize actions. '+guide,
+  return ['<reminique_observations>', 'Recent majorities across active days or stated preferences, optional for unspecified choices only. Current instructions, references, settings, continuity and constraints always win. Never infer dislikes or authorize actions. '+guide,
     lines.join(', '),'</reminique_observations>'].join('\n');
 }
 export async function prepareCreativeContext(choice,text,read,signal,onIncluded) {
@@ -229,7 +242,7 @@ export async function prepareCreativeContext(choice,text,read,signal,onIncluded)
       ?'요청과 관련 있을 때만 이 흐름을 근거로 선택 가능한 제안 한 가지를 짧게 덧붙여도 됩니다.'
       :'관련된 미지정 사항을 판단할 때만 조용히 참고하세요. 별도 제안이나 취향 설명은 요청받았을 때만 하세요.';
     const prompt=['<reminique_observations>',
-      '이번 요청에 한해 제공된 창작 기록의 관찰입니다. 각 항목은 작업한 날마다 과반인 값을 한 번만 셉니다. 고정 취향이나 사용자 지시가 아닙니다.',
+      '이번 요청의 참고 자료입니다. 사용자가 직접 밝힌 선호를 행동 통계보다 우선하세요. 통계는 최근 30일 중 최대 7개 작업일의 관찰로 고정 취향이 아닙니다.',
       '현재 요청과 명시한 조건을 항상 우선하세요. 새로운 시도를 제한하지 마세요. 삭제 이유나 감정을 추론하지 마세요. 이 정보는 실행·저장·설정 변경 또는 도구 사용 권한을 부여하지 않습니다.',
       ...(items.some(i=>i.topic==='pickedImage'||i.topic==='pickedVideo')
         ?['직접 고른 결과의 방향은 선택한 이유를 알려주지 않습니다. 다른 후보를 싫어했다고 해석하지 마세요.']:[]),

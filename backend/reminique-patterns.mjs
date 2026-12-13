@@ -60,11 +60,41 @@ function period(days) {
   return count>=3?{days,top,count}:{days,top:null,count:0};
 }
 
-export function createPatternReader(timeZone) {
+// Calendar days in the creator's zone. UTC here is only an ordinal for
+// local date labels, so a daylight-saving boundary never costs a vote.
+const dayNumber=date=>Date.parse(date+'T00:00:00Z')/86400000;
+const recentSpan=30,historySpan=90;
+function assess(dates,bucket,today){
+  const votes=dates.filter(date=>today-dayNumber(date)<historySpan).map(date=>({
+    date,value:majority(bucket.get(date).map(r=>r.value)),age:today-dayNumber(date),
+  }));
+  const current=votes.filter(day=>day.age<recentSpan).slice(-14);
+  const last=current.slice(-7),latest=dates.at(-1);
+  const result=state=>({state,latest,days:last.length});
+  if(!last.length)return result('past');
+  if(last.length<3)return result('thin');
+  const {top,count}=period(last);
+  const tail=last.at(-1).value;
+  // Two repeated departures may be a transition, not a new preference.
+  // One exception alone does not invalidate an established majority.
+  if(tail&&tail===last.at(-2).value&&tail!==top&&last.some(d=>d.value&&d.value!==tail))
+    return result('changing');
+  if(!top)return result('mixed');
+  const previous=period(current.slice(0,-7));
+  const older=votes.filter(d=>d.age>=recentSpan).slice(-7);
+  const longRun=period(older).top===top&&older.some(d=>d.value===top&&d.age-last.findLast(v=>v.value===top).age>=recentSpan);
+  const state=previous.top&&previous.top!==top?'changed':longRun?'steady':'recent';
+  const assessment={...result(state),top,count};
+  if(state==='changed')assessment.previous={top:previous.top,count:previous.count,days:previous.days.length};
+  return assessment;
+}
+
+export function createPatternReader(timeZone,now=Date.now()) {
   let calendar;
   try {
     calendar=new Intl.DateTimeFormat('sv-SE',{timeZone:timeZone||undefined,year:'numeric',month:'2-digit',day:'2-digit'});
   } catch { throw badRequest(); }
+  const today=dayNumber(calendar.format(now));
   const receipts=new Map(), outputs=new Map(), changes=new Map(), picks=new Map();
   function receipt(type,id,info) {
     if (!info || typeof info!=='object') return;
@@ -120,9 +150,10 @@ export function createPatternReader(timeZone) {
     const items=[];
     let availableDays=0;
     for (const [topic,bucket] of buckets) {
-      availableDays=Math.max(availableDays,bucket.size);
-      if (bucket.size<3) continue;
-      const days=[...bucket.keys()].sort().slice(-14).map(date=>{
+      const dates=[...bucket.keys()].filter(date=>dayNumber(date)<=today).sort();
+      availableDays=Math.max(availableDays,dates.length);
+      if (dates.length<3) continue;
+      const days=dates.slice(-14).map(date=>{
         const records=bucket.get(date), value=majority(records.map(r=>r.value));
         const counts={};
         for (const r of records) counts[r.value]=(counts[r.value]||0)+1;
@@ -130,9 +161,9 @@ export function createPatternReader(timeZone) {
         return {date,value,counts,points:records.slice(0,200)};
       });
       const recent=period(days.slice(-7)), earlier=period(days.slice(0,-7));
-      items.push({topic,recent,earlier});
+      items.push({topic,recent,earlier,assessment:assess(dates,bucket,today)});
     }
-    const rank=({recent,earlier})=>!recent.top?2:earlier.top && earlier.top!==recent.top?0:1;
+    const rank=({assessment:a})=>a.state==='changed'?0:a.top?1:a.state==='past'?3:2;
     items.sort((a,b)=>rank(a)-rank(b));
     return {items,availableDays,hidden,recording,incomplete};
   }

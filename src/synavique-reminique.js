@@ -163,7 +163,7 @@ export function createCreativeChoice({root,trigger,request,esc,provider,fail,onC
       <div class="sym-body">
         ${modes('mode',[['auto',automatic()],['once',once()]])}
         <p class="sym-help"></p>
-        <div class="sym-select"><strong>${L('참고할 창작 흐름','Creative patterns to share')}</strong><small>${L('이전 → 최근 작업일','Prior → recent active days')}</small></div>
+        <div class="sym-select"><strong>${L('참고할 창작 흐름','Creative patterns to share')}</strong><small>${L('최근 30일 · 이전 → 최근 작업일','Last 30 days · prior → recent')}</small></div>
         <div class="sym-items" role="status"></div>
         ${modes('style',[['quiet',L('조용히 참고','Quiet reference')],['suggest',L('한 가지 제안','Suggest one idea')]])}
         <p class="sym-style"></p>
@@ -210,13 +210,13 @@ export function createCreativeChoice({root,trigger,request,esc,provider,fail,onC
         items=data.items;
         loaded=true;
         const status=recording?'':`<p>${L('기록이 멈춰 있어요. 자동 참고는 기록을 재개하면 시작해요.','Auto sharing waits until recording resumes.')}</p>`;
-        const lines=items.map(({topic,current:period,previous,deferred},i)=>{
+        const lines=items.map(({topic,current:period,previous,deferred,stated,steady},i)=>{
           const checked=single && mode==='once'?single.topics.some(t=>t.topic===topic):!prefs.excluded.includes(topic);
           const wait=deferred?`<br><small>${deferred==='shorts'?L('쇼츠·릴스에만 자동 참고','Auto only for Shorts or Reels'):L('선택 이유로 자동 참고 보류','Auto paused for this choice')}</small>`:'';
           return `<label><input type="checkbox" value="${i}" data-topic="${esc(topic)}" ${checked?'checked':''}><span>${esc(topicName(topic))}${wait}</span>
-            <span>${previous?`<small>${format(previous)} → </small>`:''}${format(period)}</span></label>`;
+            <span>${previous?`<small>${format(previous)} → </small>`:''}${stated?`<small>${L('직접 말함','Stated')} · </small>`+esc(valueName(period.value)):(steady?L('꾸준히 · ','Consistent · '):'')+format(period)}</span></label>`;
         }).join('');
-        $('.sym-items').innerHTML=status+(lines||`<p>${L('같은 경향이 최소 3일 쌓이면 여기에서 확인할 수 있어요.','Patterns appear here after at least three days of consistent work.')}</p>`);
+        $('.sym-items').innerHTML=status+(lines||`<p>${L('지금 참고할 취향이 없어요. 과거 기록과 보류 이유는 기억 지도의 창작 흐름에서 확인할 수 있어요.','No current preferences. See Creative patterns on the memory map for earlier records and paused trends.')}</p>`);
         if (items.some(item=>item.deferred)) $('.sym-items').insertAdjacentHTML('beforeend',`<p>${L('‘이번만’에서는 선택 이유와 관계없이 직접 고를 수 있어요.','Use Once to select a topic regardless of its conditions.')}</p>`);
         update();
       } catch {

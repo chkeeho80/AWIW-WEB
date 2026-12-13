@@ -90,7 +90,7 @@ export async function referenceFor(input,context,signal) {
     const brief=await Promise.race([read(bound),interrupted]);
     if (bound.aborted || !brief) return input;
     const personal=context.task==='companion' && brief.recording && brief.reference?.enabled && !brief.unavailable
-      ? context.preferences?.(topics) : '';
+      ? context.preferences?.(topics,brief.items) : '';
     const hint=[personal,workspaceHint(brief,topics,context.task,context.text)].filter(Boolean).join('\n');
     if (!hint) return input;
     if (typeof input==='string') return hint+'\n\n'+input;

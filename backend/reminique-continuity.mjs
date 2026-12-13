@@ -184,12 +184,17 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
     };
     return {
       voice:persona?.voice,
-      preferences(topics) {
+      preferences(topics,briefItems=[]) {
         const live=current();
         if (!live || !live.reasons.enabled || candidate) return '';
         const values=[];
         for (const row of items()) {
           if (row.kind!=='reason' || !topics.has(row.topic) || !allowed(row,live.state,live.reasons)) continue;
+          // A merged declaration already includes the companion. An older
+          // local explanation must not filter it or undo a newer restriction.
+          if (briefItems.some(item=>item.stated&&item.topic===row.topic) ||
+              live.reasons.items.some(other=>other.topic===row.topic&&Date.parse(other.at)>=row.at&&
+                (other.cause==='personal'||other.value===row.value))) continue;
           const label=labels[row.topic]?.[row.value];
           if (!label) continue;
           topics.delete(row.topic);
@@ -323,7 +328,16 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
     const at=lastDecisionAt=Math.max(Date.now(),lastDecisionAt+1);
     return save({...row,workKey},'synavique',at);
   }
-  return {prepare,handle,snapshot,dreamTurn,rememberDecision,enabled:()=>settings().active,
+  function preferenceSignals(){
+    const state=settings();
+    if(!state.active)return [];
+    return db.prepare("SELECT at,content FROM companion_memories WHERE kind='reason' AND at>? ORDER BY at DESC,rowid DESC")
+      .all(Date.now()-30*day).flatMap(({at,content})=>{
+        const {topic,value,cause}=JSON.parse(content);
+        return topic&&!state.omitted.has(topic)?[{topic,value,cause,at}]:[];
+      });
+  }
+  return {prepare,handle,snapshot,dreamTurn,rememberDecision,preferenceSignals,enabled:()=>settings().active,
     character:(request,experiences)=>personality.handle(request,journal,experiences),
     localVoice:async events=>personality.local(await journal(),events)};
 }

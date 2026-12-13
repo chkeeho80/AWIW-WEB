@@ -52,10 +52,10 @@ export function explainedChoice(text) {
     const match=pattern.exec(subject);
     if (!match) continue;
     const tail=subject.slice(match[0].length).replace(/^(?:은|는|을|를|이|가)?\s*/,'');
-    // A correction releases a restriction. It cannot create a new preference.
+    // A choice made just for this occasion is not a general preference.
     if (en ? /^(?:prefer|like)$/i.test(en[1]) && !tail :
       /^(?:(?:원래|평소에도|평소에|이제|이제는|개인적으로|더) )?(?:좋아|좋아요|좋아해|좋아해요|선호해|선호해요|내 취향이야)$/.test(tail))
-      return {action:'choose',topic,value,cause:'personal'};
+      return /(?:이번|그때|어제|아까|오늘)/.test(line)?undefined:{action:'choose',topic,value,cause:'personal'};
     const why=en?tail:tail.replace(/^(?:(?:만든|고른|선택한|쓴) (?:건|이유는) |그냥 )/,'')
       .replace(/\s*(?:만들었어|만들었어요|고른 거야|만든 거야|만든 거예요|골랐어|선택했어|썼어|쓴 거야|한 거야|이었어|였어|이야|야)$/,'')
       .replace(/때문$/,'때문에');
@@ -85,7 +85,7 @@ export function createReasonJournal(db) {
   const cutoff=()=>new Date(Date.now()-retention).toISOString();
   prune.run(cutoff());
   const select=db.prepare("SELECT c.token,c.action,c.cause,c.topic,c.value,c.at FROM choice_reasons c JOIN messages m ON m.id=c.message JOIN rooms r ON r.id=m.room_id "+
-    "WHERE c.at>? AND r.deleted_at IS NULL AND r.purpose='general' AND m.role='user' AND m.status='complete' AND m.created_at=c.at ORDER BY m.seq DESC");
+    "WHERE c.at>? AND c.cause<>'superseded' AND r.deleted_at IS NULL AND r.purpose='general' AND m.role='user' AND m.status='complete' AND m.created_at=c.at ORDER BY m.seq DESC");
   function read(hidden=[],includeRelationship=true) {
     const {enabled,revision}=settings();
     const state={enabled:!!enabled,revision,questions:questions(),items:select.all(cutoff()).filter(row=>!hidden.includes(row.topic))};
@@ -118,7 +118,10 @@ export function createReasonJournal(db) {
     prune.run(cutoff());
     const {topic,value,cause,action}=row;
     const slot=topic?topic+'/'+value:action+'/'+cause;
-    if (!fromQuestion && cause==='personal' && !read().items.some(item=>item.topic===topic && item.value===value && item.cause!=='personal')) return;
+    // Still one slot per topic/value. Forgetting the replacement must not
+    // make an older, contradictory declaration become current again.
+    if(cause==='personal')
+      db.prepare("UPDATE choice_reasons SET cause='superseded' WHERE topic=? AND cause='personal' AND value<>?").run(topic,value);
     const token=randomUUID();
     db.prepare("INSERT INTO choice_reasons VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(slot) DO UPDATE SET message=excluded.message,token=excluded.token,cause=excluded.cause,at=excluded.at")
       .run(slot,message.id,token,action,cause,topic,value,message.createdAt);
@@ -173,15 +176,29 @@ export function createReasonJournal(db) {
   return {read,save,update,latest,claim,respond,updateRelationship:relationship.update};
 }
 
-// The provider only sees the unaffected observations. No raw reason, message,
-// timestamp or inferred dislike belongs in a creative prompt or an MCP result.
-export function applyReasons(data,settings) {
+// Merge only fixed labels. The evidence counts always describe behaviour,
+// never the user's words. No statement or reason is exported through MCP.
+export function applyReasons(data,settings,companion=[]) {
   if (!settings?.enabled) return;
+  const time=row=>typeof row.at==='number'?row.at:Date.parse(row.at)||0;
+  const rows=[...settings.items,...companion].sort((a,b)=>time(b)-time(a));
+  const latest=new Map();
+  for(const row of rows){
+    if(!row.topic||data.hidden.includes(row.topic))continue;
+    const key=row.topic+'/'+row.value;
+    if(!latest.has(key))latest.set(key,row);
+  }
+  const stated=new Map();
+  for(const row of latest.values()){
+    if(row.cause==='personal'&&!stated.has(row.topic))stated.set(row.topic,row.value);
+  }
+  if(stated.size)data.preferences=Object.fromEntries(stated);
   for (const item of data.items) {
     const topic=({pickedVideo:'direction',pickedImage:'imageShape'})[item.topic]||item.topic;
-    const limited=value=>settings.items.find(row=>row.topic===topic && row.value===value && row.cause!=='personal');
-    const current=limited(item.recent.top);
+    const limited=value=>latest.get(topic+'/'+value);
+    const current=limited((item.assessment||item.recent).top);
+    if(stated.has(topic)){item.stated=stated.get(topic);continue;}
     if (current) item.deferred=current.cause==='shorts'?'shorts':'auto';
-    if (limited(item.earlier.top)) item.deferPrevious=true;
+    if (limited(item.assessment?item.assessment.previous?.top:item.earlier.top)) item.deferPrevious=true;
   }
 }

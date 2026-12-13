@@ -6,10 +6,31 @@ const L=(ko,en)=>getLocale()==='ko'?ko:en;
 const when=date=>new Date(date+'T12:00:00').toLocaleDateString(getLocale(),{year:'numeric',month:'short',day:'numeric'});
 const counts=day=>Object.entries(day.counts).sort((a,b)=>b[1]-a[1])
   .map(([value,n])=>valueName(value)+' '+n.toLocaleString(getLocale())+L('건','')).join('  ·  ');
-function summary({recent,earlier}) {
+function summary({recent,earlier,assessment:a,stated}) {
+  if(stated)return L('직접 말한 선호','Stated preference')+' · '+valueName(stated);
+  if(a){
+    if(a.state==='past')return L('과거 기록','Past activity');
+    if(a.state==='thin')return L('최근 근거 부족','Few recent days');
+    if(a.state==='changing')return L('변화 지켜보는 중','Watching a change');
+    if(a.state==='mixed')return L('선택이 엇갈려요','Mixed choices');
+    if(a.state==='changed')return valueName(a.previous.top)+' → '+valueName(a.top);
+    return (a.state==='steady'?L('꾸준히','Consistent'):L('최근','Recent'))+' · '+valueName(a.top);
+  }
   if (!recent.top) return L('아직 뚜렷한 흐름이 없어요','No clear pattern yet');
   if (earlier.top && earlier.top!==recent.top) return valueName(earlier.top)+' → '+valueName(recent.top);
   return valueName(recent.top)+' · '+recent.count+'/'+recent.days.length+L('일',' days');
+}
+
+function evidence({assessment:a,stated}){
+  if(!a)return '';
+  const message=stated?L('직접 말한 취향을 작업 통계보다 먼저 참고해요.','Your stated preference takes precedence over activity.'):
+    a.state==='past'?L('최근 30일에 작업이 없어 자동 참고에서 빼 두었어요.','No activity in the last 30 days. Automatic reference is paused.'):
+    a.state==='thin'?L('최근 30일 중 '+a.days+'일만 기록돼 있어 더 기다려요.','Only '+a.days+' active days in the last 30. Waiting for more.'):
+    a.state==='changing'?L('마지막 두 작업일의 선택이 달라져서 이전 흐름과 새 흐름 모두 잠시 보류해요.','The last two days suggest a change. Both choices are on hold.'):
+    a.state==='mixed'?L('뚜렷한 과반이 없어 자동으로 참고하지 않아요.','No clear majority. Skipped for automatic reference.'):
+    L('최근 30일 안의 마지막 '+a.days+'개 작업일 중 '+a.count+'일에 반복됐어요.','Repeated on '+a.count+' of the latest '+a.days+' active days in the past 30.')+
+      (a.state==='steady'?L(' 한 달 이상 전에도 같은 흐름이 있었어요.',' The same pattern appeared at least a month earlier.'):'');
+  return message+' '+L('마지막 작업 ','Last activity ')+when(a.latest);
 }
 
 export function createPatternsPanel({panel,trigger,signal,esc,button,symbol,title,back,highlight}) {
@@ -91,8 +112,8 @@ export function createPatternsPanel({panel,trigger,signal,esc,button,symbol,titl
       const {what,why}=reasonLabel(item);
       const time=new Date(item.at).toLocaleDateString(getLocale(),{month:'short',day:'numeric'});
       const effect=!item.topic?L('취향에 영향 없음','No effect on preferences'):
-        item.cause==='personal'?L('작업 통계에 따라 참고','Use the usual evidence threshold'):
-        !enabled?L('반영 안 함','Inactive'):item.cause==='shorts'?L('쇼츠·릴스 요청에만 참고','Only for Shorts or Reels'):
+        !enabled?L('반영 안 함','Inactive'):item.cause==='personal'?L('작업 통계보다 우선','Takes priority over activity'):
+        item.cause==='shorts'?L('쇼츠·릴스 요청에만 참고','Only for Shorts or Reels'):
         L('이 값은 자동 참고 보류','Auto paused for this value');
       return `<li><div><strong>${esc(what)}</strong><button type="button" data-forget="${esc(item.token)}"
         aria-label="${esc(what+' · '+why+' · '+L('이유 잊기','Forget reason'))}">${L('잊기','Forget')}</button></div>
@@ -115,7 +136,7 @@ export function createPatternsPanel({panel,trigger,signal,esc,button,symbol,titl
   function line(part,recent) {
     if (!part.days.length) return '';
     const n=part.days.length;
-    const span=recent?L('최근 '+n+'일','Latest '+n):L('이전 '+n+'일','Prior '+n);
+    const span=recent?L('마지막 '+n+'개 작업일','Last '+n+' active days'):L('이전 '+n+'개 작업일','Prior '+n+' active days');
     const top=part.top?esc(valueName(part.top))+' · '+part.count+'/'+n:L('뚜렷한 흐름 없음','No clear pattern');
     const days=part.days.map(day=>{
       const tip=esc(when(day.date)+' · '+counts(day));
@@ -141,6 +162,7 @@ export function createPatternsPanel({panel,trigger,signal,esc,button,symbol,titl
     return `<div class="rmp-focus">
       <div class="rmp-topic">${topicName(topic)}<button type="button" data-mute="${topic}">${L('이 항목 숨기기','Hide topic')}</button></div>
       <h3>${esc(summary(item))}</h3>
+      ${item.assessment?`<p class="rmp-deferred" data-evidence="${esc(item.assessment.state)}">${esc(evidence(item))}</p>`:''}
       ${item.deferred?`<p class="rmp-deferred">${item.deferred==='shorts'?L('최근 값은 쇼츠·릴스를 만들 때만 자동으로 참고해요.','Auto uses the latest value only for Shorts or Reels.'):
         L('특정 작업을 위한 선택이라 최근 값은 자동으로 참고하지 않아요.','This choice was for a specific task. Auto skips the latest value.')}</p>`:''}
       ${topic==='pickedImage'||topic==='pickedVideo'?`<p>${L('시나비크에서 ‘이걸로’를 누른 결과만 집계해요. 같은 날 같은 파일은 한 번만 세요.',
@@ -172,8 +194,8 @@ export function createPatternsPanel({panel,trigger,signal,esc,button,symbol,titl
         L('같은 항목이 서로 다른 3일에 기록되면 여기에 보여요.','Patterns appear after three separate days with the same kind of record.');
       detail=`<p>${text}</p>`;
     }
-    const help=L('기록이 있는 날만 비교해요. 밝은 점은 오른쪽에 적힌 값이 절반을 넘은 날이에요. 과반이 없으면 혼합이에요. 같은 값이 3일 이상, 해당 기간의 절반을 넘는 날에 나타날 때만 흐름으로 보여요.',
-      'Only active days count. A day without a majority is mixed. A pattern needs a majority on at least three days and on more than half the days shown for that period.');
+    const help=L('점은 날짜와 상관없이 마지막 14개 작업일까지 보여요. 자동 참고는 최근 30일 안의 마지막 7개 작업일 중 같은 선택이 최소 3일, 과반일 때만 해요. 마지막 이틀에 다른 선택이 반복되면 잠시 보류해요. 직접 말한 선호는 30일 동안 통계보다 우선하며 외부 MCP에 보내지 않아요.',
+      'Dots show up to 14 active days. Auto uses the last 7 active days within 30 days, requiring a majority on at least 3 days. Two recent days pointing elsewhere pause it. Stated preferences take priority for 30 days and stay out of external MCP responses.');
     const note=L('한 번에 나온 결과는 한 건으로 묶고, 영상 길이는 초 단위로 반올림해요. 머리색은 캐릭터마다 그날 마지막으로 바꾼 색을 봐요. 숨겨도 원래 기록은 남아요.',
       'Outputs from one run count once. Clip lengths are rounded to seconds. Hair changes count once per character per day, using the last color. Hiding a topic keeps its records.');
     body.innerHTML=relationshipPanel(data,esc)+reasonList()+detail+(hidden?`<div class="rmp-hidden"><small>${L('숨긴 항목','Hidden topics')}</small>${hidden}</div>`:'')+
