@@ -39,7 +39,7 @@ function installedModels(catalog) {
 
 // Recipe operations are independent of HTTP and share Comfy's owned execution
 // lifecycle. Callers provide settings and opaque source IDs, never a raw graph.
-export function createComfyVideoService({ getEnvironment, request, check, submit, listJobs, listDurationJobs, getJob, sources, storageInspector, assertModelNoticeAcknowledged, validateExecutionBinding, filterModelInputs }) {
+export function createComfyVideoService({ videoModelName = async () => '', getEnvironment, request, check, submit, listJobs, listDurationJobs, getJob, sources, storageInspector, assertModelNoticeAcknowledged, validateExecutionBinding, filterModelInputs }) {
   const pending = new Set(), preparing = new Map(); let closed = false, closing;
   function run(operation, preparingId = null) {
     if (closed) return Promise.reject(fail(503, 'Video generation is shutting down.'));
@@ -245,8 +245,12 @@ export function createComfyVideoService({ getEnvironment, request, check, submit
   }
   async function generate(environmentId, body = {}, options) {
     const prepared = await prepare(environmentId, body, options); assertActive(options);
+    // One of the person's own video models (Create → Video → My models) names the job by its own name, not the way it runs in
+    // ("AWIW · H3 Eros Max · Reference to video", not "AWIW · FastH3 Omni · …"): the activity bar then says the model really used.
+    const ownName = await Promise.resolve(videoModelName(prepared.settings)).catch(() => ''), parts = String(prepared.name || '').split(' · ');
+    const jobName = ownName && parts.length >= 3 ? [parts[0], ownName, ...parts.slice(2)].join(' · ') : ownName ? `AWIW · ${ownName}` : prepared.name;
     const result = await submit(getEnvironment(environmentId), {
-      prompt: prepared.prompt, graph: prepared.graph, name: prepared.name || 'Composer Video',
+      prompt: prepared.prompt, graph: prepared.graph, name: jobName || 'Composer Video',
       video: { settings: prepared.settings, recipeId: prepared.recipeId, preparationTimings: prepared.preparationTimings, resourceSnapshot:prepared.resourceSnapshot, ...(prepared.guideSource ? { guideSource: prepared.guideSource } : {}) },
       ...(prepared.executionBinding === undefined ? {} : { executionBinding: prepared.executionBinding }),
       // Internal MCP admission is never read from a public request body.
