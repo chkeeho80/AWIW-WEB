@@ -20,6 +20,8 @@ const api=async(body,signal)=>{
 export function localIntent(text) {
   if(/^(?:(?:레미니크야|레미니크|reminique)[, ]+)?(?:작품\s*감상(?:\s*보여\s*줘)?|(?:이\s*)?작품\s*같이\s*보자|show impressions)[!?.~ㅋㅎ ]*$/i.test(text.trim()))return {action:'observe'};
   const line=text.trim().replace(/^(?:레미니크(?:야)?|reminique)[, ]+/i,'').replace(/[.!~ㅋㅎ ]+$/,'');
+  if(/^(?:(?:(?:지금|요즘)\s*)?(?:너는|넌|너)?\s*(?:(?:지금|요즘)\s*)?(?:뭐가?\s*궁금(?:해|하니|하냐)|(?:뭐\s*)?궁금한\s*(?:게|거)\s*(?:있어|있니|뭐야))|(?:네\s*|너의\s*)?호기심(?:\s*보여\s*줘)?|what are you curious about|show (?:me )?your curiosity)[?？ㅋㅎ! ]*$/i.test(line))
+    return {action:'wonder'};
   if(/^(?:(?:요즘\s*)?(?:너는|넌|너|너도)\s*(?:요즘\s*)?(?:뭐|어떤\s*(?:거|작품|표현|스타일))(?:가|를|을)?\s*(?:좋아(?:해|하니|하냐)?|마음에\s*들어)|(?:네|너의|니|레미니크의?)\s*취향(?:이|은|을)?\s*(?:뭐야|어때|알려\s*줘|보여\s*줘)?|show (?:me )?your taste|what do you like)[?？ㅋㅎ! ]*$/i.test(line))
     return {action:'taste'};
   if (/^(?:(?:어제|오늘|간밤에|어젯밤에?)?\s*(?:무슨|어떤)\s*꿈(?:을)?\s*(?:꿨어|꿨니|꿨냐|꿨어요|꿨었어)|꿈\s*(?:일지|기록)(?:\s*보여\s*줘)?|what did you dream(?: about)?(?: last night)?|show (?:me )?your dreams)[?？ㅋㅎ! ]*$/i.test(line))
@@ -54,7 +56,7 @@ function describe(row) {
   return what+' · '+why;
 }
 
-export function mountContinuity({shell,L,getLocale,available,accept,back,insert,dreams,hear}) {
+export function mountContinuity({shell,L,getLocale,available,accept,back,insert,dreams,hear,impressions,wonder}) {
   const panel=shell.querySelector('.rmc-memories'),whisper=shell.querySelector('.rmc-whisper');
   let serial=0;
   const failure=code=>code==='409'?L('기억이나 설정이 바뀌었어. 다시 확인해 줘.','Memory changed or is paused. Check the settings.'):
@@ -187,7 +189,8 @@ export function mountContinuity({shell,L,getLocale,available,accept,back,insert,
     const saved=offered;
     dismiss();
     if(!saved || saved.kind!==here() || identity(saved.work)!==identity(currentWork().work))return;
-    if(saved.id)hear(saved);
+    if(saved.curiosity)wonder(saved.curiosity);
+    else if(saved.id)hear(saved);
     else accept(saved.kind,names()[saved.kind]);
   }
   function ready() {
@@ -210,12 +213,17 @@ export function mountContinuity({shell,L,getLocale,available,accept,back,insert,
         if(visitOnly)return;
         last=Date.now();
         data=await api({action:'invite',kind,...scope},AbortSignal.timeout(3000));
+        if(!data.invite&&impressions&&id===generation&&ready()&&here()===kind&&kind!=='motion')
+          data=await impressions.offer(kind);
       }
       if(identity(scope.work)!==identity(currentWork().work))return;
       if(!data.invite || id!==generation || !ready() || here()!==kind) return;
-      offered={kind,work:scope.work,id:data.id};
+      offered={kind,work:scope.work,id:data.id,curiosity:data.curiosity};
       const name=names()[kind];
-      if(data.id){
+      if(data.curiosity){
+        element(whisper,'span',L('있잖아, 내가 좋아하던 것과 정반대인데도 끌리는 작품이 있어.','Something quite unlike my usual choices caught my eye.'));
+        button(whisper,L('뭐가 궁금해?','What made you curious?'),take);
+      }else if(data.id){
         whisper.classList.add('rmc-moonrise');
         const line=data.finished?L('그때 꿈에서 꺼낸 카드, 연결한 장면에 결과가 나왔어.','There’s a result on a card linked to that dream.'):
           data.warm?L('지난번처럼 이번 꿈도 같이 펼쳐 볼까?','Want to explore another dream together?'):

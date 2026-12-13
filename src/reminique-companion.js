@@ -80,7 +80,8 @@ export function mountCompanion({getLocale,isMotionReduced}) {
     canIdle:()=>!active&&!request&&!draft.value&&!drag&&!shell.classList.contains('rmc-dreaming'),
     dream:id=>{impressions.hide();dreams.fromImpression(id);}});
   const continuity=mountContinuity({shell,L,getLocale,
-    dreams,hear:visit=>{open();if(active)dreams.hear(visit);},
+    dreams,impressions,hear:visit=>{open();if(active)dreams.hear(visit);},
+    wonder:id=>{open();if(active)impressions.open(id);},
     available:()=>!active&&!drag&&!pref.hidden&&!request&&!unread&&!draft.value&&!invitation&&!impressions.busy(),
     accept:(kind,name)=>{
       invitation=kind;
@@ -244,8 +245,8 @@ export function mountCompanion({getLocale,isMotionReduced}) {
     if (request) { request.abort();return; }
     const message=draft.value.trim();
     const intent=localIntent(message);
-    if(intent?.action==='observe'||intent?.action==='taste'){
-      draft.value='';grow();state();impressions.open(intent.action==='taste');return;
+    if(['observe','taste','wonder'].includes(intent?.action)){
+      draft.value='';grow();state();impressions.open(intent.action==='wonder'?'wonder':intent.action==='taste');return;
     }
     if (intent?.action==='dream') {
       draft.value='';grow();state();dreams.open(intent.day);return;

@@ -1337,15 +1337,19 @@
     },
     {
       "path": "src/reminique-companion.css",
-      "sha256": "2c424b1cccd6017f74e392d8bf4d6d34f6340c61337bf23e9e55d39c5a1a507a"
+      "sha256": "e7b3961936896c6a184734de882760728dbf0df0729555ef695fc1f440be46ef"
     },
     {
       "path": "src/reminique-companion.js",
-      "sha256": "ee806ae3554ee469df5c91fbdcfecd94e270c8ec69187b4127a736bf551c0acb"
+      "sha256": "7380c4e9129105101c6c20cc3463db8cf1d58acfda81445ee3d0026be31de901"
     },
     {
       "path": "src/reminique-continuity.js",
-      "sha256": "e420f7c33bb337ed1bee0c02b13140c4b02edb5dd6e1c811ae3dd50e61468086"
+      "sha256": "fb0bc170b1a301f04a379bc9353d711f874c2dbe02a6bc708623f3e60fe02724"
+    },
+    {
+      "path": "src/reminique-curiosity.js",
+      "sha256": "00f84852d6809e7848f164476fef451989d8b7065841e48cf52f51e952b937aa"
     },
     {
       "path": "src/reminique-dreams.js",
@@ -1365,7 +1369,7 @@
     },
     {
       "path": "src/reminique-impressions.js",
-      "sha256": "e9d6f8ca66982017df3dfce6453e48e91533703d5de06d28b1630075c066e1e0"
+      "sha256": "20e9f856a467a919e3743cb538c1fde0f4e78f649ebf6fe0b72caeadd2cdba35"
     },
     {
       "path": "src/reminique-labels.js",
@@ -1401,7 +1405,7 @@
     },
     {
       "path": "src/reminique-taste.js",
-      "sha256": "9b8c0cd198f84d3b3760c6e4fbe9f6264a07a6144ad243b974fc85bb60077855"
+      "sha256": "75dbb4ec373917bf6f055bdaee8af3fe81af0ee30cc738590913c8fa55277f5d"
     },
     {
       "path": "src/reminique.js",
@@ -1715,8 +1719,8 @@
   "outputs": [
     {
       "path": "public/app/app.js",
-      "size": 432854,
-      "sha256": "83e719ca7b26e9c00911e238351f51182d04b611aa19081511a50f4d069d7523"
+      "size": 440139,
+      "sha256": "18785635ec87a63fa6d09bd6c3382419586e7e0ec6a43b13bb37c8797130e8aa"
     },
     {
       "path": "public/app/chunks/ai-connection-settings-QDYHE6CR.js",
@@ -2190,8 +2194,8 @@
     },
     {
       "path": "public/app/styles-15.css",
-      "size": 24528,
-      "sha256": "0cf77da010af2027b386b8cf72108cc330e0b5c15a373f62b82bd9890338bb47"
+      "size": 26663,
+      "sha256": "ffeb98e1e44385f600274740d3fc58f7fb88c8c74b440ecfae2479df091936ed"
     }
   ],
   "styles": [

@@ -1,4 +1,5 @@
 import {createHash} from 'node:crypto';
+import {createCuriosity} from './reminique-curiosity.mjs';
 
 // Only the local critic makes these choices. Views, saves, user preferences
 // and the frequency with which something appears are deliberately absent.
@@ -23,7 +24,7 @@ export function sampleKey(media){
 }
 // One independent choice per work. A change of mind replaces its earlier
 // contribution; the journal still owns the underlying comparison.
-export function traceTaste(choices,now=Date.now()){
+export function traceTaste(choices,now=Date.now(),explore){
   const newest=[...choices].sort((a,b)=>b.when-a.when||b.observed-a.observed);
   const seen=new Set(),unique=[];
   for(const point of newest){
@@ -48,6 +49,7 @@ export function traceTaste(choices,now=Date.now()){
       return counts[best]>=3&&scores[best]>=1.45&&scores[best]>=2*scores[1-best]?options[best]:null;
     };
     const leading=verdict(points);
+    if(explore)explore(points,verdict);
     const past=leading&&points.length>=6
       ?points.slice(1).findIndex((_,i)=>{const old=verdict(points.slice(i+1));return old&&old!==leading;}):-1;
     const quiet=now-points[0].when>90*day;
@@ -103,7 +105,8 @@ export function createTaste(db){
       db.exec('COMMIT');
     }catch(e){db.exec('ROLLBACK');throw e;}
   }
-  async function profile(items,getDreams){
+  const curiosity=createCuriosity(db);
+  async function profile(items,getDreams,includeQuestions=false){
     const {enabled,revision}=prefs.get();
     const base={enabled:!!enabled,revision,tracks:[],judged:[]};
     if(!enabled||!items.length)return base;
@@ -119,9 +122,13 @@ export function createTaste(db){
       const before=choices.get(row.asset);
       if(!before||before.when<row.when||(!before.origin&&row.origin&&before.when===row.when))choices.set(row.asset,row);
     }
-    return {...base,tracks:traceTaste(choices.values()),judged:[...choices.keys()]};
+    const questions=[];
+    const tracks=traceTaste(choices.values(),Date.now(),includeQuestions?(points,verdict)=>{
+      questions.push(...curiosity.trace(points,verdict));
+    }:undefined);
+    return {...base,tracks,judged:[...choices.keys()],...(includeQuestions?{questions:curiosity.order(questions)}:{})};
   }
-  return {write,profile,update,settings:()=>prefs.get()};
+  return {write,profile,update,curiosity,settings:()=>prefs.get()};
 }
 
 // Only an aesthetic direction can travel into a local suggestion. The names,

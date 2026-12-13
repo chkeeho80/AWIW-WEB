@@ -240,6 +240,37 @@ html:not([data-motion=reduced]) .rmc [role=log] p{animation:rmc-arrive .32s both
 .rmc .rmc-senses article>.rmc-trace{margin-top:16px}
 .rmc .rmc-senses .rmc-drift{margin-top:54px}
 .rmc .rmc-senses .rmc-taste-link{color:#ffe2af;gap:8px;padding-left:1px;display:flex;align-items:center}
+.rmc .rmc-sense-links{display:flex;gap:16px;align-items:center;flex-wrap:wrap}
+.rmc .rmc-senses .rmc-wonder-link{color:#d2c5ff;display:flex;align-items:center;gap:9px}
+.rmc .rmc-wonder-link::before{content:'✧';font-size:22px;color:#e3dbff;text-shadow:0 0 9px #b296ff}
+.rmc .rmc-senses .rmc-wonder .rmc-idea{font-size:17px;line-height:1.65;margin:9px 0;text-wrap:pretty}
+.rmc .rmc-wonder small{line-height:1.55;overflow-wrap:anywhere}
+.rmc .rmc-wonder-sources{display:flex;align-items:center;justify-content:center;margin:13px 0 7px}
+.rmc .rmc-wonder-sources button{display:flex;flex-direction:column;align-items:stretch;gap:3px;width:41%;padding:2px;min-width:0}
+.rmc .rmc-wonder-sources :is(img,.rmc-beats){
+  width:100%;height:76px;object-fit:contain;background:#070b19;border-radius:6px;margin:0 0 3px;
+}
+.rmc .rmc-wonder-sources span{white-space:nowrap;text-overflow:ellipsis;overflow:hidden;color:#edf4ff}
+.rmc .rmc-wonder-sources button+i+button small{color:#ffe2af}
+.rmc .rmc-wonder-sources:has(>:nth-child(5)) button{width:27%}
+.rmc .rmc-wonder-sources:has(>:nth-child(5)) :is(img,.rmc-beats){height:56px}
+.rmc .rmc-wonder-sources:has(>:nth-child(5)) small{font-size:11px}
+.rmc .rmc-wonder-sources:has(>:nth-child(5)) .rmc-wonder-arc{width:9%}
+.rmc .rmc-wonder-sources button:hover{text-shadow:none}
+.rmc .rmc-wonder-sources button:hover img{box-shadow:none}
+.rmc .rmc-wonder .rmc-trace{display:block;color:#dfcfff;margin-top:10px;font-size:13px}
+.rmc .rmc-wonder-arc{width:18%;margin-top:-39px;position:relative;height:22px;display:grid;place-items:center}
+.rmc .rmc-wonder-arc::before{
+  content:'';position:absolute;inset:0 -4px;border-top:1px solid #c7b4ffb3;border-radius:50%;
+  transform:translateY(9px);filter:drop-shadow(0 0 4px #9470ec);
+}
+.rmc .rmc-wonder-arc::after{
+  content:'✦';position:relative;color:#fff3db;font-size:17px;line-height:1;text-shadow:0 0 5px #ffd696,0 0 13px #af8bff;
+}
+@media(prefers-reduced-motion:no-preference){
+  html:not([data-motion=reduced]) .rmc .rmc-wonder-arc::after{animation:rmc-arc-light 1.2s ease-out both}
+}
+@keyframes rmc-arc-light{from{opacity:0;transform:translate(-19px,4px) scale(.3)}65%{opacity:1;transform:scale(1.2)}}
 .rmc .rmc-taste-link::before{
   content:'';width:18px;height:18px;background:radial-gradient(circle,#ffefc0 7%,#ffc68960 17%,transparent 65%);
   border:1px solid #abbcfa99;border-radius:82% 18% 82% 18%;transform:rotate(10deg);

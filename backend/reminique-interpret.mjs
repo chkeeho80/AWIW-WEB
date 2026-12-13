@@ -69,6 +69,55 @@ function evidence(item){
   const {scene,timeline,sound}=item.content;
   return {medium:item.kind,scene,timeline,sound,nearSilence:item.sample.silent,amplitudePulseSeconds:item.sample.pulse};
 }
+// Curiosity is downstream of a choice. Nothing from this conversation can
+// participate in the next independent ballot or become a user preference.
+export async function ponder(runtime,options,thread,items,ko,reply){
+  const source=p=>{
+    const item=items.find(row=>row.id===p.id&&row.stamp===p.stamp);
+    return {...evidence(item),myChoice:directions[p.lean],myReason:p.reason};
+  };
+  const initial={first:source(thread.start),...(thread.exception?{other:source(thread.exception)}:{})};
+  const ask=async(task,context,schema,maxTokens)=>{
+    options.signal.throwIfAborted();
+    const messages=[
+      {role:'system',content:[rules,language(ko),
+        'My choices are my own tentative reactions, never the artist’s. Use specific details from the observations. Never invent a new work or a response. No labels or filenames.',
+        task].join(' ')},
+      {role:'user',content:JSON.stringify(context)},
+    ];
+    return runtime.generate({...options,messages,schema,maxTokens});
+  };
+  let question=thread.question;
+  if(!question){
+    const fields={question:156};
+    const raw=await ask([
+      'Write one short question I ask myself as an artist. Name a concrete detail and a possible explanation for what drew me in. Do not ask the user.',
+      thread.exception?'Two opposite treatments appealed to me. Wonder what might connect them.':'Imagine changing one element. Would the same detail still draw me in?',
+      ko?'내가 혼잣말로 묻는 짧은 반말 한 문장. 그림이나 소리 속 구체적인 대상을 넣어. 자연스럽게 “왜 …일까?”처럼 물음표로 끝내.':'End with a question mark.',
+    ].join(' '),initial,texts(fields),240);
+    question=validate(raw,fields,ko).question;
+    if(!/^[^?？]+[?？]$/u.test(question)||/사용자|너는|너라면|네가|니가|당신|\byou(r)?\b/i.test(question))throw new Error('Not a self-question');
+  }
+  const context={...initial,question,...(thread.later?{later:source(thread.later)}:{})};
+  if(reply){
+    const fields={answer:320};
+    const raw=await ask('Respond briefly to this voluntary comment in light of my question. Acknowledge a specific idea. Do not solicit another answer or update my opinion.',
+      {...context,myThought:thread.thought,comment:reply},texts(fields),380);
+    return validate(raw,fields,ko);
+  }
+  if(!thread.later)return {question};
+  await options.beforeLoad();
+  const fields={thought:240},schema=texts(fields);
+  schema.properties.outlook={type:'string',enum:['open','clue']};schema.required.push('outlook');
+  const raw=await ask([
+    'Return to my earlier question using the new, later work. Compare a specific later detail with the original observation in one or two short sentences.',
+    'Use outlook clue only if the new detail suggests a tentative explanation. Otherwise use open and say why it is unresolved. Do not claim certainty or ask the creator anything.',
+    ko?'이전 감상 문장을 따라 쓰지 마. 이번에 새로 보인 것 하나와 내 질문에 대한 생각을 짧은 반말 두 문장으로 적어. 전체 90자 이내.':'Use two brief sentences in your own words.',
+  ].join(' '),context,schema,360);
+  if(!['open','clue'].includes(raw?.outlook))throw new Error('Invalid outlook');
+  return {question,...validate(raw,fields,ko),outlook:raw.outlook};
+}
+
 export async function considerExisting(runtime,options,item,ko){
   let choice;
   const vote=ballot(item.kind,item.sample,ko,value=>{choice=value;});

@@ -1,4 +1,4 @@
-const words={
+export const words={
   spare:['여백이 많은 구도','Open space'],layered:['겹이 많은 구도','Layers'],
   softLight:['부드럽게 번지는 빛','Soft light'],hardLight:['또렷한 명암','Strong contrast'],
   muted:['차분한 색','Muted colors'],saturated:['선명한 색','Vivid colors'],
@@ -6,7 +6,7 @@ const words={
   steady:['규칙적인 박자','Steady rhythm'],syncopated:['엇갈리는 박자','Offbeat accents'],
   intimate:['가까이 들리는 소리','Intimate sound'],spacious:['넓게 퍼지는 소리','Spacious sound'],
 };
-const subjects={spare:['구도','Composition'],softLight:['빛','Light'],muted:['색','Color'],
+export const subjects={spare:['구도','Composition'],softLight:['빛','Light'],muted:['색','Color'],
   lingering:['호흡','Pacing'],steady:['리듬','Rhythm'],intimate:['울림','Sound']};
 
 function orbit(parent,track,{add,button,label,date,L},select){
@@ -150,7 +150,7 @@ export function tastePanel({panel,cache,L,lang,add,button,art,entry,go,choose,ru
   const forget=button(about,L('취향 기록 지우기','Clear my taste'),()=>{
     forget.hidden=true;
     const confirm=add(about,'section');
-    add(confirm,'p',L('내 선택과 이유만 지울까? 작품과 감상, 꿈은 남아.','Clear my choices and reasons? Works, impressions and dreams stay.'));
+    add(confirm,'p',L('내 선택과 이유, 거기서 생긴 질문과 생각을 지울까? 작품과 감상, 꿈은 남아.','Clear my choices, reasons and the questions they inspired? Works, impressions and dreams stay.'));
     button(confirm,L('지우기','Clear'),()=>change({action:'clearTaste',revision}));
     button(confirm,L('취소','Cancel'),()=>{confirm.remove();forget.hidden=false;forget.focus();}).focus();
   });

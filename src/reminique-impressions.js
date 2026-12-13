@@ -1,4 +1,5 @@
 import { tastePanel } from './reminique-taste.js';
+import { curiosityPanel } from './reminique-curiosity.js';
 
 function add(parent,tag,text='',cls=''){
   const node=document.createElement(tag);
@@ -43,7 +44,7 @@ export function mountImpressions({shell,L,getLocale,back,wake,canIdle,dream}){
     add(top,'h2',title);
     if(taste){
       const {enabled,revision}=cache.taste;
-      const toggle=button(top,L('기억','Save'),()=>refreshTaste({action:'taste',enabled:!enabled,revision}),'rmc-auto');
+      const toggle=button(top,L('기억','Save'),()=>refreshTaste({action:'taste',enabled:!enabled,revision},taste),'rmc-auto');
       toggle.setAttribute('role','switch');toggle.setAttribute('aria-checked',String(enabled));
       toggle.setAttribute('aria-label',L('레미니크의 취향을 기억하고 참고하기','Remember and use Reminique’s taste'));
     }else if(cache){
@@ -82,13 +83,14 @@ export function mountImpressions({shell,L,getLocale,back,wake,canIdle,dream}){
     return b;
   }
   const list=()=>void load();
-  function refreshTaste(body={action:'read'}){
+  function refreshTaste(body={action:'read'},view=true){
     job?.abort();
-    void load(body,'','',true);
+    void load(body,'','',view);
   }
-  function showTaste(){
+  function showTaste(view=true){
     const id=++generation;
-    heading(L('내 취향','My taste'),()=>{job?.abort();list();},true);
+    const curious=typeof view==='string';
+    heading(curious?L('내 호기심','My curiosity'):L('내 취향','My taste'),()=>{job?.abort();list();},view);
     async function run(body){
       if(job||!current(id))return {result:'busy'};
       const task=job=new AbortController();glow();
@@ -96,8 +98,14 @@ export function mountImpressions({shell,L,getLocale,back,wake,canIdle,dream}){
       catch{return {result:task.signal.aborted?'stopped':'failed'};}
       finally{job=null;glow();}
     }
-    tastePanel({panel,cache,L,lang,add,button,art,entry,go:asset=>void load({action:'read'},asset),
-      choose:pick,change:refreshTaste,run,cancel:()=>job?.abort(),message});
+    const common={panel,cache,L,lang,add,button,art,entry,go:asset=>void load({action:'read'},asset),
+      choose:pick,change:refreshTaste,run,cancel:()=>job?.abort(),message};
+    if(curious)curiosityPanel({...common,view,taste:()=>{
+      showTaste();
+      const earlier=panel.querySelector('.rmc-taste-actions details:not(.rmc-about-dream)');
+      if(earlier){earlier.open=true;earlier.querySelector('summary').focus();}
+    }});
+    else tastePanel(common);
   }
   async function load(change={action:'read'},focus='',notice='',taste=false){
     const id=++generation;
@@ -105,12 +113,12 @@ export function mountImpressions({shell,L,getLocale,back,wake,canIdle,dream}){
       const data=await post(change);
       if(!current(id))return;
       cache=data;
-      if(taste&&data.enabled&&!data.running)return showTaste();
+      if(taste&&data.enabled&&!data.running)return showTaste(taste);
       if(data.running&&!notice){
         heading(L('작품 감상','Impressions'));
         add(panel,'p',L('한 작품을 가만히 살펴보고 있어.','I’m looking at a piece.'));
         button(panel,L('멈추기','Stop'),()=>{idleJob?.abort();void load({action:'stop'},'','stopped');});
-        watch=setTimeout(taste?()=>refreshTaste():list,3500);return;
+        watch=setTimeout(taste?()=>refreshTaste(undefined,taste):list,3500);return;
       }
       if(focus && data.enabled){
         const item=data.items.find(v=>v.id===focus);
@@ -122,7 +130,9 @@ export function mountImpressions({shell,L,getLocale,back,wake,canIdle,dream}){
       if(data.enabled){
         const currentAsset=[...document.querySelectorAll('[data-asset-detail][data-asset-id]')].find(e=>e.getClientRects().length);
         if(currentAsset)button(panel,L('지금 열린 작품 같이 보기','Look at this work'),()=>void load({action:'read'},currentAsset.dataset.assetId),'rmc-blue');
-        button(panel,L('레미니크의 취향','Reminique’s taste'),showTaste,'rmc-taste-link');
+        const links=add(panel,'div','','rmc-sense-links');
+        button(links,L('레미니크의 취향','Reminique’s taste'),()=>showTaste(),'rmc-taste-link');
+        button(links,L('호기심','Curiosity'),()=>showTaste('wonder'),'rmc-wonder-link');
         if(!data.items.length){
           add(panel,'h3',L('어떤 작품부터 같이 볼까?','What shall we explore?'));
           add(panel,'p',L('그림 한 장, 영상 속 몇 장면, 잠깐의 소리에서 내가 느낀 걸 이야기할게.','I can share what I notice in an image, a few frames or a short excerpt.'));
@@ -226,7 +236,7 @@ export function mountImpressions({shell,L,getLocale,back,wake,canIdle,dream}){
       const why=add(a,'details');
       add(why,'summary',L('내가 이쪽에 끌린 이유','Why I lean this way'));
       add(why,'p',point.reason);
-      button(why,L('레미니크의 취향','Reminique’s taste'),showTaste,'rmc-blue');
+      button(why,L('레미니크의 취향','Reminique’s taste'),()=>showTaste(),'rmc-blue');
     }
     const peer=cache.items.find(v=>v.id===item.peer);
     if(peer)entry(a,peer,()=>void load({action:'read'},peer.id),L('같은 시선으로 본 작품 · ','A related piece · ')+label(content.motif));
@@ -255,7 +265,7 @@ export function mountImpressions({shell,L,getLocale,back,wake,canIdle,dream}){
     const forget=button(a,L('감상 잊기','Forget'),()=>{
       forget.hidden=true;
       const confirm=add(a,'div');
-      add(confirm,'p',L('이 감상과 이걸 바탕으로 꾼 꿈을 지울까? 원본은 남아.','Remove this impression and its dreams? The original stays.'));
+      add(confirm,'p',L('이 감상에서 비롯된 꿈과 취향 기록, 질문과 생각도 함께 지울까? 원본은 남아.','Remove the impression and its dreams, choices and related thoughts? The original stays.'));
       button(confirm,L('지우기','Remove'),()=>void load({action:'forget',id:item.id,stamp:item.stamp}));
       button(confirm,L('취소','Cancel'),()=>{confirm.remove();forget.hidden=false;forget.focus();}).focus();
     });
@@ -263,7 +273,7 @@ export function mountImpressions({shell,L,getLocale,back,wake,canIdle,dream}){
   function open(taste=false){
     active=true;panel.hidden=false;box.classList.add('rmc-customizing','rmc-sense-view');
     shell.querySelector('[data-options]').setAttribute('aria-expanded','true');
-    void load({action:'read'},'','',taste===true);
+    void load({action:'read'},'','',typeof taste==='string'?taste:taste===true);
   }
   const schedule=delay=>{clearTimeout(timer);timer=setTimeout(idle,delay);};
   async function idle(){
@@ -272,7 +282,11 @@ export function mountImpressions({shell,L,getLocale,back,wake,canIdle,dream}){
     if(!job&&!idleJob&&canIdle()&&!document.fullscreenElement&&!document.querySelector('dialog[open],#global-task-status:not([hidden])')&&
        !Array.from(document.querySelectorAll('video,audio')).some(m=>!m.paused&&!m.muted)){
       const task=idleJob=new AbortController();glow();
-      try{await post({action:'idle',language:lang()},task.signal);}catch{/* Idle observations stay quiet. */}
+      try{
+        const seen=await post({action:'idle',language:lang()},task.signal);
+        if(['empty','created'].includes(seen.result)&&!task.signal.aborted&&canIdle()&&!document.hidden)
+          await post({action:'idleWonder',language:lang()},task.signal);
+      }catch{/* Idle observations stay quiet. */}
       finally{idleJob=null;glow();}
     }
   }
@@ -284,5 +298,6 @@ export function mountImpressions({shell,L,getLocale,back,wake,canIdle,dream}){
   window.addEventListener('pagehide',()=>{clearTimeout(timer);job?.abort();idleJob?.abort();});
   window.addEventListener('pageshow',()=>schedule(180000));
   schedule(180000);
-  return {open,hide,busy:()=>!!(job||idleJob)};
+  return {open,hide,busy:()=>!!(job||idleJob),
+    offer:kind=>post({action:'wonderOffer',kind},AbortSignal.timeout(3000))};
 }
