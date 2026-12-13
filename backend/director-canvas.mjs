@@ -2224,6 +2224,14 @@ export async function createDirectorCanvas({ videoModelPreset = null, videoModel
   // while it loads, and at 30GB a ComfyUI that had drawn pictures for an hour crashed loading it. After pictures or sounds were made
   // there, it is restarted whatever the RAM says.
   const CANVAS_VIDEO_RAM_GB = 40;
+  // Going on with the video model that is still loaded skips the clearing above — but not blindly. Between videos ComfyUI holds the
+  // text encoder and the video model in RAM: about 11 GB of 64 stays free after videos up to 10 s, but after 15 s videos (362 frames,
+  // 18 GB of the model pushed to RAM) the next one began with 7.8, 6 and 3.5 GB free (2026-12-13), the day the computer froze once.
+  // With less free than this, the model is let go and the video begins as after another model; short videos still go on as they are.
+  const CANVAS_KEPT_RAM_GB = 8;
+  // A video longer than this is never begun on the model still loaded: a 15 s video begun that way with 9.1 GB free took the
+  // computer down to 0.4 GB while it was made (it pulls 18 GB of the model into RAM); begun fresh, the same video kept 7.7–9.3 GB.
+  const CANVAS_KEPT_MAX_SECONDS = 10;
   // Environments whose ComfyUI has run a picture or sound model since its last video: the video model is loaded only after a restart.
   const OTHER_MODELS = new Set();
   // Environments whose last video finished as it should: its model is still loaded there. (Emptied when the app starts: what ComfyUI
@@ -2361,11 +2369,13 @@ export async function createDirectorCanvas({ videoModelPreset = null, videoModel
       // (8 GB after every video, 47 GB after a restart — every video of 2026-12-04 after the first restarted ComfyUI for it and loaded the
       // model anew, a minute and more each, and so did every take made again). Then nothing is let go and nothing restarted: the video
       // begins on the model that is there.
-      const kept = VIDEO_LAST_MODEL.get(env) === loadedAs && !OTHER_MODELS.has(env) && VIDEO_KEPT.has(env);
+      const sameModel = VIDEO_LAST_MODEL.get(env) === loadedAs && !OTHER_MODELS.has(env) && VIDEO_KEPT.has(env), tooLong = sameModel && (node.seconds || 5) > CANVAS_KEPT_MAX_SECONDS, keepable = sameModel && !tooLong;
+      const ramNow = keepable && typeof memoryOf === 'function' ? await memoryOf(env).then(now => Number.isFinite(now?.ramFree) ? now.ramFree / 2 ** 30 : null, () => null) : null;
+      const kept = keepable && !(ramNow !== null && ramNow < CANVAS_KEPT_RAM_GB), shortOfRam = keepable && !kept;
       if (!kept && typeof releaseMemory === 'function') { await Promise.resolve(releaseMemory(env)).catch(() => {}); if (switched) { await delay(Math.min(3000, pollMs * 2)); await Promise.resolve(releaseMemory(env)).catch(() => {}); } }
       // Freed in-process, the RAM did not always come back: loading the video model then crashed ComfyUI (access violation,
       // 0xC0000005). With less free RAM than a video model needs, ComfyUI is restarted first; what was free is noted on the take.
-      memory = kept ? { kept: true, ...(typeof memoryOf === 'function' ? await memoryOf(env).then(now => Number.isFinite(now?.ramFree) ? { ramFreeGB: Math.round(now.ramFree / 2 ** 30 * 10) / 10 } : {}, () => ({})) : {}) } : await roomForVideo(env); VIDEO_LAST_MODEL.set(env, loadedAs); VIDEO_KEPT.delete(env);
+      memory = kept ? { kept: true, ...(ramNow !== null ? { ramFreeGB: Math.round(ramNow * 10) / 10 } : {}) } : { ...(shortOfRam ? { letGoForRam: true, ramFreeBeforeGB: Math.round(ramNow * 10) / 10 } : {}), ...(tooLong ? { letGoForLength: true } : {}), ...(await roomForVideo(env) || {}) }; if (!Object.keys(memory).length) memory = null; VIDEO_LAST_MODEL.set(env, loadedAs); VIDEO_KEPT.delete(env);
       let started; try { started = await videoGenerate(env, { settings: { ...settings, seed: take ? seed() : settings.seed }, ...binding(board) }); }
       catch (error) { if (takes.length && error?.code !== 'canvas_stopped') { againLost = error.message; break; } throw error; }
       const promptId = started?.prompt_id || started?.job?.promptId;
