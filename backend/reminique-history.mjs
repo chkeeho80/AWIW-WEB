@@ -312,6 +312,21 @@ export function createMemoryHistory({dataDir}) {
     return prefs.enabled && prefs.revision===revision && (!question || prefs.style==='suggest') &&
       !prefs.excluded.includes(topic) && !patterns.hidden().includes(topic);
   }
-  return { commit, message, saved, choice, status, read, setRecording, exclude, allowsReason, signals,
+  // A Synavique correction may address an earlier companion statement.
+  // Only touch the matching fixed labels, never notes or work decisions.
+  function clarifyCompanion({topic,value},at) {
+    const connection=open();
+    if(!connection.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='companion_memories'").get())return;
+    connection.exec('BEGIN IMMEDIATE');
+    try {
+      const {changes}=connection.prepare("UPDATE companion_memories SET content=json_set(content,'$.cause','corrected') "+
+        "WHERE kind='reason' AND at<=? AND json_extract(content,'$.topic')=? AND json_extract(content,'$.value')=? "+
+        "AND json_extract(content,'$.cause') IN ('avoid','mismatch') AND (SELECT enabled FROM companion_control WHERE id=1)=1")
+        .run(at,topic,value);
+      if(changes)connection.prepare('UPDATE companion_control SET revision=revision+1 WHERE id=1').run();
+      connection.exec('COMMIT');
+    }catch(error){connection.exec('ROLLBACK');throw error;}
+  }
+  return { commit, message, saved, choice, status, read, setRecording, exclude, allowsReason, clarifyCompanion, signals,
     close(){ closed=true; db?.close(); } };
 }

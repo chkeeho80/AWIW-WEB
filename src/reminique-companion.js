@@ -353,6 +353,8 @@ export function mountCompanion({getLocale,isMotionReduced}) {
       if(result.saved) {
         const saved=entry('receipt',result.saved==='full'?L('기억이 100개야. 한 자리를 비워 줘.','Memory is full. Forget one to make room.'):
           result.saved==='failed'?L('기억을 남기지 못했어.','Could not save this memory.'):
+          result.saved==='skipped'?L('더 최근에 말해 준 내용을 유지했어.','I kept the newer feedback.'):
+          result.withheld?topicName(result.withheld.topic)+' · '+valueName(result.withheld.value)+L(' · 30일간 자동 참고에서 뺄게.',' · Auto paused for 30 days.'):
           result.saved==='pending'?L('아직 정하지 않은 일로 남겨 뒀어.','Saved as an open question.'):
           result.saved==='plan'?L('결정을 여기에 기억해 뒀어.','Saved your decision locally.'):L('말해 준 내용을 30일간 기억할게.','I’ll remember that for 30 days.'));
         const review=document.createElement('button');

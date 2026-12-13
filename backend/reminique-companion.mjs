@@ -58,7 +58,8 @@ export function createCompanion(brain,continuity,connections) {
         bound.throwIfAborted();
       }
       try {saved=memory?.finish(data.reply);} catch {saved='failed';}
-      return {data:{reply:data.reply.trim(),...(experiences?.length?{experiences}:{}),...(saved?{saved}:{})}};
+      const withheld=saved==='reason'&&memory.withheld;
+      return {data:{reply:data.reply.trim(),...(withheld?{withheld}:{}),...(experiences?.length?{experiences}:{}),...(saved?{saved}:{})}};
     } catch (error) {
       if (signal?.aborted) throw error;
       if (timeout.aborted) throw fail(504,'Reply timed out.');

@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { explainedChoice } from './reminique-reasons.mjs';
+import { explainedChoice, isObjection } from './reminique-reasons.mjs';
 import { mentionedTopics, skipsMemory } from './reminique-context.mjs';
 import { isWorkspaceRequest } from './reminique-assist.mjs';
 import { validWork } from './reminique-works.mjs';
@@ -17,7 +17,7 @@ const skip=text=>skipsMemory(text) || /(?:기억|저장|기록|참고)\s*하지|
 const areas=new Set(['home','assets','composer','character','director','edit','synavique','reminique','comfy','settings','civitai','other']);
 const labels={
   direction:{portrait:'vertical video',landscape:'horizontal video'},imageShape:{portrait:'vertical images',landscape:'horizontal images'},
-  duration:{short:'short clips'},tempo:{fast:'fast music',slow:'slow music'},sound:{silent:'silent video'},
+  duration:{short:'short clips',long:'long clips'},tempo:{fast:'fast music',slow:'slow music'},sound:{silent:'silent video'},
 };
 
 // Only a short first-person creative decision or a concrete plan. Do not
@@ -76,7 +76,7 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
   }
   function allowed(record,state,reasons) {
     if (!state.active) return false;
-    if (record.kind==='reason') return reasons.enabled && !state.omitted.has(record.topic);
+    if (record.kind==='reason') return record.cause!=='corrected' && reasons.enabled && !state.omitted.has(record.topic);
     return ![...mentionedTopics(record.text)].some(topic=>state.omitted.has(topic));
   }
   // Store the bounded reinforcement history with its source so forgetting
@@ -101,9 +101,13 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
   }
   function save(record,area,at=Date.now()) {
     const all=items();
-    const prior=all.find(item=>record.kind==='reason'
+    const exactReason=record.kind==='reason'&&all.find(item=>item.kind==='reason'&&item.topic===record.topic&&
+      item.action===record.action&&item.value===record.value);
+    const prior=exactReason||all.find(item=>record.kind==='reason'
       ? item.kind==='reason' && item.topic===record.topic && item.action===record.action
+        && !isObjection(item)&&!isObjection(record)
       : !item.past && item.kind===record.kind && item.area===area && item.workKey===record.workKey && item.text===record.text);
+    if(prior&&record.kind==='reason'&&prior.at>at)return 'skipped';
     const step=record.workKey&&record.kind==='plan'&&workStep(record.text);
     const next=step?.type==='completed'&&all.find(row=>!row.past&&row.workKey===record.workKey&&row.subject==='next');
     const same=value=>value.replace(/\s/g,'').toLowerCase();
@@ -127,6 +131,11 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
             ((finished&&row.subject==='next')||(full&&row.subject===subject)))retire.run(row.id);
         }
         if(full){bump.run();db.exec('COMMIT');return 'full';}
+      }
+      if(record.kind==='reason'&&record.cause==='personal'){
+        db.prepare("UPDATE companion_memories SET content=json_set(content,'$.cause','corrected') "+
+          "WHERE kind='reason' AND at<=? AND json_extract(content,'$.topic')=? AND json_extract(content,'$.cause')='personal'")
+          .run(at,record.topic);
       }
       db.prepare('INSERT OR REPLACE INTO companion_memories VALUES(?,?,?,?,?)')
         .run(id,at,area,record.kind,JSON.stringify(record));
@@ -157,7 +166,7 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
     if (!initial.active) return;
     const candidate=personalDecision(message);
     // Two tabs may finish in the opposite order to the user's decisions.
-    const at=work&&candidate&&decisionSubject(candidate.text,candidate.kind)?
+    const at=(candidate?.kind==='reason'||(work&&candidate&&decisionSubject(candidate.text,candidate.kind)))?
       (lastDecisionAt=Math.max(Date.now(),lastDecisionAt+1)):undefined;
     // Exact repetitions count. Inside a longer message, require both the
     // user's explicit insertion and a complete, unchanged line.
@@ -184,12 +193,16 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
     };
     return {
       voice:persona?.voice,
+      withheld:candidate&&isObjection(candidate)?{topic:candidate.topic,value:candidate.value}:undefined,
       preferences(topics,briefItems=[]) {
         const live=current();
         if (!live || !live.reasons.enabled || candidate) return '';
         const values=[];
         for (const row of items()) {
           if (row.kind!=='reason' || !topics.has(row.topic) || !allowed(row,live.state,live.reasons)) continue;
+          // The shared brief already filters only the rejected value. Do
+          // not remove the entire topic (or a later clarification) here.
+          if(isObjection(row))continue;
           // A merged declaration already includes the companion. An older
           // local explanation must not filter it or undo a newer restriction.
           if (briefItems.some(item=>item.stated&&item.topic===row.topic) ||
@@ -213,7 +226,15 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
           if(eligible.some(row=>row.text===message))return;
         }
         if (!candidate) return;
-        if (live && allowed(candidate,live.state,live.reasons)) return save(candidate,area,at);
+        if (live && allowed(candidate,live.state,live.reasons)) {
+          const {clarified,...record}=candidate;
+          const result=save(record,area,at);
+          if(result==='reason'&&clarified&&!live.state.omitted.has(clarified.topic)){
+            memoryHistory.clarifyCompanion?.(clarified,at);
+            talks.reasons.clarify(clarified,new Date(at).toISOString());
+          }
+          return result;
+        }
       },
     };
   }
@@ -334,7 +355,7 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
     return db.prepare("SELECT at,content FROM companion_memories WHERE kind='reason' AND at>? ORDER BY at DESC,rowid DESC")
       .all(Date.now()-30*day).flatMap(({at,content})=>{
         const {topic,value,cause}=JSON.parse(content);
-        return topic&&!state.omitted.has(topic)?[{topic,value,cause,at}]:[];
+        return topic&&!state.omitted.has(topic)&&cause!=='corrected'?[{topic,value,cause,at}]:[];
       });
   }
   return {prepare,handle,snapshot,dreamTurn,rememberDecision,preferenceSignals,enabled:()=>settings().active,

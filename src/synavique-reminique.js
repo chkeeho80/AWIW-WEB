@@ -9,6 +9,8 @@ function receipt(reason) {
     L('오늘 쉬기를 해제했어요. 기존 질문 설정을 따를게요.','Today’s pause is over. Your usual question settings apply.');
   const {what,why}=reasonLabel(reason);
   const choice=what+' · '+why;
+  if(reason.cause==='avoid'||reason.cause==='mismatch')
+    return what+' · '+L('자동 참고에서 뺐어요','Skipped by auto');
   if (reason.mode==='answered') {
     const use=!reason.topic?L('취향을 판단하는 데 쓰지 않을게요.','I won’t draw conclusions about your taste.'):
       reason.cause==='shorts'?L('쇼츠나 릴스를 만들 때만 참고할게요.','I’ll only use this for Shorts or Reels.'):

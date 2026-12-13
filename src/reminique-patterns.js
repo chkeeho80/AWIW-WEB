@@ -112,7 +112,9 @@ export function createPatternsPanel({panel,trigger,signal,esc,button,symbol,titl
       const {what,why}=reasonLabel(item);
       const time=new Date(item.at).toLocaleDateString(getLocale(),{month:'short',day:'numeric'});
       const effect=!item.topic?L('취향에 영향 없음','No effect on preferences'):
-        !enabled?L('반영 안 함','Inactive'):item.cause==='personal'?L('작업 통계보다 우선','Takes priority over activity'):
+        !enabled?L('반영 안 함','Inactive'):
+        item.cause==='corrected'?L('나중에 정정한 내용이라 적용하지 않아요','Superseded by a clarification'):
+        item.cause==='personal'?L('작업 통계보다 우선','Takes priority over activity'):
         item.cause==='shorts'?L('쇼츠·릴스 요청에만 참고','Only for Shorts or Reels'):
         L('이 값은 자동 참고 보류','Auto paused for this value');
       return `<li><div><strong>${esc(what)}</strong><button type="button" data-forget="${esc(item.token)}"
@@ -122,8 +124,8 @@ export function createPatternsPanel({panel,trigger,signal,esc,button,symbol,titl
     const help=L('자동 참고와 기록을 켜면 시나비크 대화에서 직접 설명한 이유를 30일간 기억해요. 이유를 잊어도 원래 대화는 남아요.',
       'With recording and auto on, reasons you explain in Synavique stay here for 30 days. Forgetting a reason keeps the chat intact.');
     const guide=!enabled?L('다시 켜기 전까지 이유를 기록하거나 적용하지 않아요. 기존 통계는 계속 참고할 수 있어요.',
-      'Reasons are off. AI can still use the original trends.'):L('예를 들어 “세로 영상은 쇼츠용으로 만든 거야”라고 하면 세로를 평소 취향으로 보지 않아요.',
-      'For example, “I made vertical videos for Shorts” keeps portrait framing from becoming a default.');
+      'Reasons are off. AI can still use the original trends.'):L('“세로 영상은 안 좋아해”라고 하면 세로만 자동 참고에서 빼요. “세로가 싫은 게 아니라 너무 짧아서 싫었어”라고 정정하면 길이만 빼요.',
+      '“I don’t like vertical videos” pauses portrait framing. “The last video was too short” pauses short clips without changing framing.');
     return `<details class="rmp-reasons"><summary>${L('선택 이유','Reasons')}${items.length?' · '+items.length:''}<span>${state}</span></summary>
       <div class="rmp-sharing"><button type="button" data-reasons role="switch" aria-checked="${enabled}" aria-describedby="rmp-about-reasons">
       ${L('이유 기억하고 반영하기','Remember and apply reasons')}<span aria-hidden="true">${enabled?L('켜짐','On'):L('꺼짐','Off')}</span></button>
@@ -164,6 +166,8 @@ export function createPatternsPanel({panel,trigger,signal,esc,button,symbol,titl
       <h3>${esc(summary(item))}</h3>
       ${item.assessment?`<p class="rmp-deferred" data-evidence="${esc(item.assessment.state)}">${esc(evidence(item))}</p>`:''}
       ${item.deferred?`<p class="rmp-deferred">${item.deferred==='shorts'?L('최근 값은 쇼츠·릴스를 만들 때만 자동으로 참고해요.','Auto uses the latest value only for Shorts or Reels.'):
+        item.deferred==='avoid'?L('선호하지 않는다고 말한 값은 자동 참고에서 빼요. 다른 값으로 바꿔서 추측하지 않아요.','Auto skips the value you said you dislike. No alternative is assumed.'):
+        item.deferred==='mismatch'?L('지난 영상에서 아쉬웠던 길이는 자동 참고에서 잠시 빼요. 다른 길이는 직접 정할 수 있어요.','Auto skips the length that did not work last time. You can still choose any length.'):
         L('특정 작업을 위한 선택이라 최근 값은 자동으로 참고하지 않아요.','This choice was for a specific task. Auto skips the latest value.')}</p>`:''}
       ${topic==='pickedImage'||topic==='pickedVideo'?`<p>${L('시나비크에서 ‘이걸로’를 누른 결과만 집계해요. 같은 날 같은 파일은 한 번만 세요.',
         'Only explicit picks in Synavique count, once per file per day.')}</p>`:''}

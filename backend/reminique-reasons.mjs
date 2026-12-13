@@ -13,7 +13,56 @@ const choices=[
   ['tempo','slow',/^(?:느린\s*(?:음악|곡|노래)|slow music)/i],
   ['sound','silent',/^(?:(?:무음|소리 없는)\s*영상|silent videos?)/i],
   ['duration','short',/^(?:짧은\s*영상|short videos?)/i],
+  ['duration','long',/^(?:긴\s*영상|long videos?)/i],
 ];
+// Only complete, explicit statements. A problem with one result pauses
+// that value as a default without assigning the opposite preference.
+export const isObjection=row=>row.cause==='avoid'||row.cause==='mismatch';
+const reaction=/^(?:안\s*좋아(?:해|합니다)|좋아하지\s*않(?:아|습니다)|선호하지\s*않(?:아|습니다)|싫(?:어|다|어요|습니다)|별로(?:야|예요)|(?:맘|마음)에\s*안\s*들어)(?:요)?$/;
+const pastReaction=/^(?:싫었(?:어|던\s*거야)|별로였어|(?:맘|마음)에\s*안\s*들었어)(?:요)?$/;
+const lengthIssue=/^(?:(?:영상|비디오|클립)(?:이|가|은|는)?\s*)?(?:너무\s*)?(짧아서|길어서|(?:짧은|긴)\s*(?:영상|클립|비디오)?\s*(?:게|것이|건|이|가))\s*(.+)$/;
+function lengthFeedback(words) {
+  const m=lengthIssue.exec(words);
+  if(!m || !(pastReaction.test(m[2])||reaction.test(m[2])))return;
+  return {topic:'duration',value:m[1].startsWith('짧')?'short':'long'};
+}
+function target(words){
+  const match=choices.find(([,,pattern])=>words.match(pattern)?.[0].length===words.length);
+  if(match)return {topic:match[0],value:match[1]};
+  if(words==='세로'||words==='가로')return {topic:'direction',value:words==='세로'?'portrait':'landscape'};
+}
+function objection(line){
+  const row=(what,cause)=>({action:'choose',...what,cause});
+  const text=line.replace(/^(?:내가|난|나는|제가|저는|요즘은?|이제는?)\s*/,'');
+  const english=/^i (?:dislike|don['’]t like|do not like|don['’]t prefer|do not prefer) (.+)$/i.exec(text);
+  if(english){
+    const what=target(english[1]);
+    if(what&&/^[a-z ]+$/i.test(english[1]))return row(what,'avoid');
+    return;
+  }
+  const last=/^(?:the |my )?(?:last|previous) (?:clip|video) was too (short|long)$/i.exec(text);
+  if(last)return row({topic:'duration',value:last[1].toLowerCase()},'mismatch');
+  const specific=/^(?:(?:저번|지난번|전에|아까|어제)(?:에)?\s*(?:만든\s*)?|그\s*)(?:영상|비디오|클립)(?:은|이|가|는)?\s*(.+)$/.exec(text);
+  if(specific){
+    const what=lengthFeedback(specific[1]);
+    if(what)return row(what,'mismatch');
+    return;
+  }
+  // A contrast can withdraw an earlier objection. Never convert its first
+  // half into a positive preference or loosen a client's constraint.
+  const contrast=/^(.+?)(?:이|가|은|는)?\s*(?:싫(?:은|었던)|(?:맘|마음)에\s*안\s*(?:드는|들었던))\s*(?:게|건|것이|것은)\s*아니라[, ]*(.+)$/.exec(text);
+  if(contrast){
+    const clarified=target(contrast[1]),what=lengthFeedback(contrast[2]);
+    if(!clarified||!what||clarified.topic!=='direction')return;
+    return {...row(what,'mismatch'),clarified};
+  }
+  for(const [topic,value,pattern] of choices){
+    const head=pattern.exec(text);
+    if(!head)continue;
+    const tail=text.slice(head[0].length).replace(/^(?:은|는|을|를|이|가)?\s*/,'');
+    if(reaction.test(tail))return row({topic,value},'avoid');
+  }
+}
 const cleanup=[
   ['space',/^(?:(?:저장|디스크|하드)?\s*(?:공간|용량)(?:이|을|가)?\s*(?:모자라서|없어서|부족해서|부족으로|때문에|확보하려고|확보를? 위해|비우려고|아끼려고)|to (?:free up|save) (?:disk )?space|because i (?:ran out of|needed) (?:disk )?space)$/i],
   ['duplicate',/^(?:중복(?:이라서?|이어서|이니까)|같은 게 있어서|because (?:it was a duplicate|they were duplicates))$/i],
@@ -36,6 +85,8 @@ export function explainedChoice(text) {
   if (typeof text!=='string' || !text || text.length>180 || /[\n\r?？]/.test(text) || skipsMemory(text)) return;
   const line=text.trim().replace(/[.!~ㅋㅎ ]+$/u,'').normalize('NFKC').replace(/\s+/g,' ')
     .replace(/^(?:응|아니|맞아|사실|그냥)[, ]+/, '');
+  const negative=objection(line);
+  if(negative)return negative;
   const first=line.replace(/^(?:내가|난|나는|제가|저는)\s*/,'')
     .replace(/^(?:아까|어제|이번에는|이번엔|이번에|그때|요즘|이제는|이제)\s*/,'');
   const words=first.replace(/^그건\s*/,'').replace(object,'').replace(/^(?:맘에 안 들어서|마음에 안 들어서|싫어서|별로라서)\s*(?:지운|삭제한)\s*(?:게|건) 아니라\s*/,'');
@@ -88,7 +139,8 @@ export function createReasonJournal(db) {
     "WHERE c.at>? AND c.cause<>'superseded' AND r.deleted_at IS NULL AND r.purpose='general' AND m.role='user' AND m.status='complete' AND m.created_at=c.at ORDER BY m.seq DESC");
   function read(hidden=[],includeRelationship=true) {
     const {enabled,revision}=settings();
-    const state={enabled:!!enabled,revision,questions:questions(),items:select.all(cutoff()).filter(row=>!hidden.includes(row.topic))};
+    const items=select.all(cutoff()).filter(row=>!hidden.includes(row.topic));
+    const state={enabled:!!enabled,revision,questions:questions(),items};
     if (includeRelationship) {
       state.relationship=relationship.read();
       state.questions.nextAt=Math.max(state.questions.nextAt,state.relationship.until,state.relationship.quietUntil);
@@ -107,12 +159,21 @@ export function createReasonJournal(db) {
     }
     const row=explainedChoice(message.content);
     if (!row || !history?.allowsReason?.(option.revision,row.topic)) return;
+    if(row.clarified&&!history.allowsReason(option.revision,row.clarified.topic))delete row.clarified;
     db.exec('BEGIN IMMEDIATE');
     try {
       const result=write(message,row,false);
+      if(row.clarified)history.clarifyCompanion?.(row.clarified,Date.parse(message.createdAt));
       db.exec('COMMIT');
       return result;
     } catch (error) {db.exec('ROLLBACK');throw error;}
+  }
+  // Retire the actual objection instead of masking it with the later
+  // length feedback. Forgetting that feedback must not reactivate it.
+  function clarify({topic,value},at) {
+    db.prepare("UPDATE choice_reasons SET cause='corrected' WHERE slot=? AND at<=? AND cause IN ('avoid','mismatch') "+
+      "AND message IN (SELECT m.id FROM messages m JOIN rooms r ON m.room_id=r.id WHERE r.deleted_at IS NULL AND r.purpose='general')")
+      .run(topic+'/'+value,at);
   }
   function write(message,row,fromQuestion) {
     prune.run(cutoff());
@@ -125,6 +186,7 @@ export function createReasonJournal(db) {
     const token=randomUUID();
     db.prepare("INSERT INTO choice_reasons VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(slot) DO UPDATE SET message=excluded.message,token=excluded.token,cause=excluded.cause,at=excluded.at")
       .run(slot,message.id,token,action,cause,topic,value,message.createdAt);
+    if(row.clarified)clarify(row.clarified,message.createdAt);
     const mode=relationship.record(message.id,fromQuestion?'answered':'told');
     return {action,cause,topic,value,token,revision:settings().revision,mode};
   }
@@ -173,7 +235,7 @@ export function createReasonJournal(db) {
       return explanation?{ok:true,explanation}:{ok:true};
     } catch (error) {db.exec('ROLLBACK');throw error;}
   }
-  return {read,save,update,latest,claim,respond,updateRelationship:relationship.update};
+  return {read,save,clarify,update,latest,claim,respond,updateRelationship:relationship.update};
 }
 
 // Merge only fixed labels. The evidence counts always describe behaviour,
@@ -184,7 +246,7 @@ export function applyReasons(data,settings,companion=[]) {
   const rows=[...settings.items,...companion].sort((a,b)=>time(b)-time(a));
   const latest=new Map();
   for(const row of rows){
-    if(!row.topic||data.hidden.includes(row.topic))continue;
+    if(!row.topic||row.cause==='corrected'||data.hidden.includes(row.topic))continue;
     const key=row.topic+'/'+row.value;
     if(!latest.has(key))latest.set(key,row);
   }
@@ -198,7 +260,7 @@ export function applyReasons(data,settings,companion=[]) {
     const limited=value=>latest.get(topic+'/'+value);
     const current=limited((item.assessment||item.recent).top);
     if(stated.has(topic)){item.stated=stated.get(topic);continue;}
-    if (current) item.deferred=current.cause==='shorts'?'shorts':'auto';
+    if (current) item.deferred=current.cause==='shorts'?'shorts':isObjection(current)?current.cause:'auto';
     if (limited(item.assessment?item.assessment.previous?.top:item.earlier.top)) item.deferPrevious=true;
   }
 }

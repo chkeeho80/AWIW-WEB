@@ -8,6 +8,8 @@ export function reasonLabel({topic,value,action,cause}) {
     finished:L('작업 종료','Project finished'),defect:L('재생 품질 문제','Playback issue'),
     shorts:L('쇼츠·릴스용','Shorts or Reels'),brief:L('의뢰 조건','Client request'),
     trial:L('실험용','Experiment'),personal:L('평소에도 선호','Personal preference'),
+    avoid:L('선호하지 않음','Not preferred'),mismatch:L('지난 영상에서 아쉬웠던 길이','Length did not work for a previous clip'),
+    corrected:L('정정된 이전 판단','Earlier feedback corrected'),
   })[cause];
   return {what,why};
 }
