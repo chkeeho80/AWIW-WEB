@@ -128,6 +128,7 @@ export function mountDreams({shell,L,getLocale,insert,back,close,canIdle,wake,op
           }catch{if(article.isConnected)void load({action:'read'},'gone');}
         },'rmc-blue');
       }
+      if(dream.pastDecision)add(article,'small',L('예전 선택에서 나온 꿈이야.','This dream drew on an earlier choice.'),'rmc-trace');
       add(article,'p',dream.thought,'rmc-thought');
       add(article,'p',dream.idea,'rmc-idea');
       add(article,'p',dream.question,'rmc-question');
@@ -140,6 +141,7 @@ export function mountDreams({shell,L,getLocale,insert,back,close,canIdle,wake,op
         });
       },'rmc-reflect');
       if(dream.reflection)revisit.classList.add('rmc-reflected');
+      if(dream.pastDecision)revisit.hidden=true;
       const cardButton=(parent,slot,label)=>{
         if(work?.kind!=='canvas')return;
         if(dream.visit.slots.includes(slot)){

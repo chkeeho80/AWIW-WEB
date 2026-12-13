@@ -4,6 +4,7 @@ import { mentionedTopics, skipsMemory } from './reminique-context.mjs';
 import { isWorkspaceRequest } from './reminique-assist.mjs';
 import { validWork } from './reminique-works.mjs';
 import { createPersonality } from './reminique-personality.mjs';
+import { decisionSubject } from '../src/reminique-decisions.js';
 
 const day=86400000;
 const fail=(statusCode,message)=>Object.assign(new Error(message),{statusCode});
@@ -26,6 +27,8 @@ export function personalDecision(message) {
   if (reason) return {kind:'reason',...reason};
   if (/[?？"“”<>]|예를|가령|만약|라고|이라면|겠지만|하면 |할까|어때|아마|테스트|실험|의뢰|\b(?:if|maybe|example|test|client|said|might|could)\b/i.test(message)) return;
   const line=message.replace(/[.!~ㅋㅎ ]+$/,'');
+  if(decisionSubject(line,'pending'))return {kind:'pending',text:message};
+  if(decisionSubject(line,'plan'))return {kind:'plan',text:message};
   if (/^(?:.{1,60}(?:아직 (?:안 정했어|안 골랐어|정하지 않았어|못 정했어)|(?:일단 |아직 )?보류(?:야|하자|했어)|나중에 (?:정하자|결정하자|고르자))|(?:we |i )?(?:haven't decided on|haven't chosen|let's decide later on) .{1,70})$/i.test(line) &&
     /장면|영상|배경|음악|캐릭터|조명|컷|그림|엔딩|대사|목소리|음성|편집|\b(?:scene|video|music|lighting|voice|character|ending)\b/i.test(line))
     return {kind:'pending',text:message};
@@ -41,6 +44,7 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
   const prefs=db.prepare('SELECT enabled,revision FROM companion_control WHERE id=1');
   const bump=db.prepare('UPDATE companion_control SET revision=revision+1 WHERE id=1');
   const list=db.prepare('SELECT * FROM companion_memories ORDER BY at DESC,rowid DESC');
+  let lastDecisionAt=db.prepare('SELECT max(at) stamp FROM companion_memories').get().stamp||0;
   function settings() {
     const {enabled,revision}=prefs.get(),auto=reference.read(),state=memoryHistory.status();
     const omitted=new Set([...auto.excluded,...controls.hidden()]);
@@ -51,27 +55,57 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
   const journal=async()=>(await conversations()).reasons.read();
   function items() {
     db.prepare("DELETE FROM companion_memories WHERE kind='reason' AND at<=?").run(Date.now()-30*day);
-    return list.all().map(({content,...row})=>({...row,...JSON.parse(content)}));
+    // Group before filtering. A paused or forgotten decision must never
+    // put a superseded one back in force.
+    const seen=new Set();
+    return list.all().map(({content,...row})=>{
+      const {retired,...record}=JSON.parse(content);
+      const item={...row,...record};
+      const subject=item.workKey&&decisionSubject(item.text,item.kind);
+      if(subject){
+        const key=JSON.stringify([item.workKey,subject]);
+        item.subject=subject;
+        if(retired||seen.has(key))item.past=true;
+        seen.add(key);
+      }
+      return item;
+    });
   }
   function allowed(record,state,reasons) {
     if (!state.active) return false;
     if (record.kind==='reason') return reasons.enabled && !state.omitted.has(record.topic);
     return ![...mentionedTopics(record.text)].some(topic=>state.omitted.has(topic));
   }
-  function save(record,area) {
+  function save(record,area,at=Date.now()) {
     const all=items();
     const prior=all.find(item=>record.kind==='reason'
       ? item.kind==='reason' && item.topic===record.topic && item.action===record.action
-      : item.area===area && item.workKey===record.workKey && item.text===record.text);
+      : !item.past && item.kind===record.kind && item.area===area && item.workKey===record.workKey && item.text===record.text);
+    if(prior && prior.at>at && prior.subject)return record.kind;
     if (!prior && all.length>=100) return 'full';
     const id=prior?.id??randomUUID();
     db.exec('BEGIN IMMEDIATE');
     try {
       db.prepare('INSERT OR REPLACE INTO companion_memories VALUES(?,?,?,?,?)')
-        .run(id,Date.now(),area,record.kind,JSON.stringify(record));
+        .run(id,at,area,record.kind,JSON.stringify(record));
       bump.run();db.exec('COMMIT');
     } catch (error) {db.exec('ROLLBACK');throw error;}
     return record.kind;
+  }
+  function forget(id){
+    const all=items(),row=all.find(r=>r.id===id);
+    if(!row)throw stale();
+    db.exec('BEGIN IMMEDIATE');
+    try{
+      if(row.subject&&!row.past){
+        const retire=db.prepare("UPDATE companion_memories SET content=json_set(content,'$.retired',1) WHERE id=?");
+        for(const older of all){
+          if(older.workKey===row.workKey&&older.subject===row.subject&&older.past)retire.run(older.id);
+        }
+      }
+      db.prepare('DELETE FROM companion_memories WHERE id=?').run(id);
+      bump.run();db.exec('COMMIT');
+    }catch(error){db.exec('ROLLBACK');throw error;}
   }
   // Only fixed creative labels can cross the provider boundary automatically.
   // Personal notes and plans are available for local recall, never included here.
@@ -80,6 +114,9 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
     const initial=settings();
     if (!initial.active) return;
     const candidate=personalDecision(message);
+    // Two tabs may finish in the opposite order to the user's decisions.
+    const at=work&&candidate&&decisionSubject(candidate.text,candidate.kind)?
+      (lastDecisionAt=Math.max(Date.now(),lastDecisionAt+1)):undefined;
     if (work && candidate && candidate.kind!=='reason') {
       const selected=await works.find(work);
       if(!selected) return;
@@ -115,7 +152,7 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
         const live=current();
         if(live&&persona)persona.finish(reply,talks.reasons.read());
         if (!candidate) return;
-        if (live && allowed(candidate,live.state,live.reasons)) return save(candidate,area);
+        if (live && allowed(candidate,live.state,live.reasons)) return save(candidate,area,at);
       },
     };
   }
@@ -150,7 +187,7 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
     const {revision,auto}=state;
     if (action==='recent') {
       if (!exact('area') || !areas.has(body.area)) throw invalid();
-      const last=state.active && (!scoped||selected) && items().find(row=>row.text && row.area===body.area &&
+      const last=state.active && (!scoped||selected) && items().find(row=>!row.past && row.text && row.area===body.area &&
         row.workKey===selected?.key && allowed(row,state));
       return {data:{id:last?.id??null}};
     } else if (action==='read') {
@@ -169,8 +206,7 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
       if (action==='toggle' && exact('revision','enabled') && typeof body.enabled==='boolean') {
         db.prepare('UPDATE companion_control SET enabled=?,revision=revision+1 WHERE id=1').run(+body.enabled);
       } else if (action==='forget' && exact('revision','id') && typeof body.id==='string') {
-        if (!db.prepare('DELETE FROM companion_memories WHERE id=?').run(body.id).changes) throw stale();
-        bump.run();
+        forget(body.id);
       } else if (action==='clear' && exact('revision')) {
         db.exec('DELETE FROM companion_memories');bump.run();personality.clearChat();
       } else if (action==='keep' && exact('revision','text','area') && safeLine(body.text) && areas.has(body.area)) {
@@ -188,11 +224,11 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
       quietUntil:relationship.quietUntil,relationshipRevision:relationship.revision,nextAt:questions.nextAt,memories,
       ...(scoped && latest.active?{work:selected||null}:{})}};
   }
-  async function snapshot() {
+  async function snapshot(includePast=false) {
     const {reasons}=await conversations();
     const state=settings(),journal=reasons.read([],false);
     return {active:state.active,omitted:state.omitted,revision:[state.revision,journal.revision,state.auto.revision].join('/'),
-      rows:state.active?items().filter(row=>allowed(row,state,journal)):[]};
+      rows:state.active?items().filter(row=>(includePast||!row.past)&&allowed(row,state,journal)):[]};
   }
   // The dream and edit greetings compete for the same quiet interval as Synavique.
   async function dreamTurn() {

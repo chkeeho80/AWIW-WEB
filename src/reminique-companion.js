@@ -281,7 +281,13 @@ export function mountCompanion({getLocale,isMotionReduced}) {
       if (intent) {
         const answer=await continuity.local(intent,payload.area,request.signal);
         request.signal.throwIfAborted();
-        entry('flow',answer);feedback();unread=!active;
+        if(typeof answer==='string')entry('flow',answer);
+        else {
+          const turn=entry('flow','');
+          answer.render(turn);
+          turn.scrollIntoView({block:'nearest'});
+        }
+        feedback();unread=!active;
         personality.sync();
         return;
       }

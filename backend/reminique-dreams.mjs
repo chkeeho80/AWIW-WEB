@@ -84,9 +84,9 @@ export function createDreams({db,works,continuity,gallery,host={},jobAssets}) {
   // Resolve work identities and gallery availability again on every read.
   // A snapshot preserves the work title and counts at the time of the dream.
   // Notes and assets are resolved by reference, without copying messages or files.
-  async function evidence(extra=[],inspect) {
+  async function evidence(extra=[],inspect,includePast=false) {
     const catalog=await works.catalog(undefined,inspect);
-    const state=await continuity.snapshot();
+    const state=await continuity.snapshot(includePast);
     const sources=new Map();
     if (!state.active) return {sources,state};
     const allowed=(kind,text='')=>!['medium',...(domains[kind]||[]),...mentionedTopics(text)].some(key=>state.omitted.has(key));
@@ -131,7 +131,7 @@ export function createDreams({db,works,continuity,gallery,host={},jobAssets}) {
   function validRefs(refs,map) {
     return refs.every(ref=>map.get(ref.key)?.version===ref.version);
   }
-  async function journal(work,inspect) {
+  async function journal(work,inspect,includePast=false) {
     const rows=all.all().map(row=>({...row,refs:JSON.parse(row.refs)}));
     if(!rows.length || !continuity.enabled())return [];
     const target=work && keyOf(work.kind,work.id);
@@ -141,7 +141,8 @@ export function createDreams({db,works,continuity,gallery,host={},jobAssets}) {
       available.set('w:'+key,{kind,id:item.id});
       if(kind==='canvas')boards.set(key,item);
       if(kind==='canvas' && key===target)board=item;
-    });
+    },includePast);
+    const past=new Set(state.rows.filter(row=>row.past).map(row=>'m:'+row.id));
     if (closed) return [];
     const live=new Set(all.all().map(row=>row.id));
     const dreams=rows.filter(row=>live.has(row.id) && row.refs.every(ref=>ref.work ? sources.has(ref.key) : validRefs([ref],sources))).map(({id,stamp,engine,language,refs,thought,idea,question})=>{
@@ -150,7 +151,8 @@ export function createDreams({db,works,continuity,gallery,host={},jobAssets}) {
         return {at,kind,label,details,...(available.has(ref.key)?{work:available.get(ref.key)}:{}),
           ...(/^[as]:/.test(ref.key)?{assetId:ref.key.slice(2)}:{})};
       })};
-      if(target && refs.some(ref=>sources.get(ref.key).scope===target)) {
+      if(refs.some(ref=>past.has(ref.key)))dream.pastDecision=true;
+      else if(target && refs.some(ref=>sources.get(ref.key).scope===target)) {
         dream.visit=visits.status(dream,target,board);
         inspect?.(dream,target,board);
       }
@@ -355,7 +357,9 @@ export function createDreams({db,works,continuity,gallery,host={},jobAssets}) {
       db.exec('INSERT OR IGNORE INTO dream_suppressed SELECT digest FROM dream_journal; DELETE FROM dream_journal');
     }
     else if(action!=='read' || !(exact() || (exact('work') && validWork(body.work)))) throw invalid();
-    const dreams=await journal(body.work);
+    // Only the journal itself can show a past decision. New dreams, check-ins
+    // and guidance always use the current sources.
+    const dreams=await journal(body.work,undefined,true);
     return {data:{...flags(),dreams,...(result?{result}:{})}};
   }
   return {handle,forget,yieldWork,impressions,experiences,close(){closed=true;yieldWork();impressions.close();}};

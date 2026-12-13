@@ -1,4 +1,5 @@
 import { reasonLabel } from './reminique-labels.js';
+import { decisionQuestion } from './reminique-decisions.js';
 
 const areas={'composer/video':'video','composer/image':'image','composer/music':'music','composer/voice':'voice',
   'composer/motion':'motion','composer/character-studio':'character','director/film':'canvas','edit/video':'edit'};
@@ -36,6 +37,8 @@ export function localIntent(text) {
     return {action:'pause',quietToday:false};
   if (/^(?:내\s*기억\s*보기|(?:뭘|뭐|어떤 걸)\s*기억(?:하고 있어|해|나)|(?:지난번에?|저번에?|우리|다음에)\s*(?:우리\s*)?뭐\s*하기로\s*했(?:더라|지|어)|what do you remember|show my memories|what did we decide)[?？]*$/i.test(line))
     return {action:'read'};
+  const question=decisionQuestion(line);
+  if(question)return question;
   const note=/^(?:기억해\s*줘|기억해\s*주세요|remember(?: this)?)[\s:：,]+(.+)$/i.exec(line) ||
     /^(.+?)\s+기억해\s*(?:줘|주세요)$/.exec(line);
   if (note) return {action:'keep',text:note[1].trim()};
@@ -58,8 +61,58 @@ function describe(row) {
   return what+' · '+why;
 }
 
+function groups(rows) {
+  const out=new Map();
+  for(const row of rows){
+    const key=row.subject?JSON.stringify([row.workKey,row.subject]):row.id;
+    if(!out.has(key))out.set(key,{current:null,past:[]});
+    const group=out.get(key);
+    if(row.past)group.past.push(row);
+    else group.current=row;
+  }
+  return [...out.values()];
+}
+
 export function mountContinuity({shell,L,getLocale,available,accept,back,insert,dreams,hear,impressions,wonder}) {
   const panel=shell.querySelector('.rmc-memories'),whisper=shell.querySelector('.rmc-whisper');
+  const stamp=row=>new Date(row.at).toLocaleString(getLocale(),{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
+  const status=row=>row.kind==='pending'?L('보류','Open'):L('결정','Decision');
+  function trail(parent,rows,open,forget){
+    if(!rows.length)return;
+    const toggle=button(parent,'',()=>{expand(body.hidden);if(!body.hidden)body.scrollIntoView({block:'nearest'});},'rmc-previous');
+    const body=element(parent,'span','','rmc-decision-trail');
+    function expand(on){
+      toggle.setAttribute('aria-expanded',String(on));
+      toggle.textContent=on?L('지난 기록 접기','Hide history'):L('어떻게 달라졌을까?','How did this change?')+' · '+rows.length;
+      body.hidden=!on;
+    }
+    for(const row of rows){
+      const step=element(body,'span','','rmc-decision-step');
+      element(step,'small',stamp(row)+' · '+status(row)+(row.paused?L(' · 참고 중지',' · Paused'):''));
+      element(step,'span',row.text);
+      if(forget)forget(step,row);
+    }
+    expand(open);
+  }
+  function decisions(info,intent,scope){
+    if(!scope.work||!info.work)return L('저장한 작품을 열고 물어봐 줘. 작품마다 정한 내용이 달라.','Open a saved work so I can check its own decisions.');
+    const rows=info.memories.filter(m=>!m.paused&&['pending','plan'].includes(m.kind)&&(!intent.subject||m.subject===intent.subject));
+    const list=groups(rows).filter(g=>g.current||intent.subject||intent.expanded);
+    if(!list.length)return L('이 작품에서 아직 확인할 수 있는 결정이 없어.','I can’t find a decision for that in this work yet.');
+    return {render(parent){
+      parent.classList.add('rmc-decisions');
+      element(parent,'small',info.work.title||L('현재 작품','Current work'));
+      for(const {current,past} of list){
+        const item=element(parent,'span','','rmc-decision-now');
+        const label=!current?L('지금 정해 둔 건 없어.','No current decision.'):
+          current.kind==='pending'?L('지금은 보류','On hold'):L('현재 결정','Current decision');
+        const heading=element(item,'strong',label);
+        if(current)element(heading,'small','  '+stamp(current));
+        if(current)element(item,'span',current.text);
+        trail(item,past,intent.expanded||!current);
+      }
+    }};
+  }
   let serial=0;
   const failure=code=>code==='409'?L('기억이나 설정이 바뀌었어. 다시 확인해 줘.','Memory changed or is paused. Check the settings.'):
     code==='unsaved'?L('작품을 먼저 저장한 다음 다시 말해 줘.','Save this work first, then ask me again.'):
@@ -80,7 +133,8 @@ export function mountContinuity({shell,L,getLocale,available,accept,back,insert,
       await api({...intent,revision:info.revision,area,...scope},signal);
       return L('기억해 뒀어. 이 문장은 네가 골라 보낼 때만 AI에게 전해져.','Saved here. Only you can send this note to the AI.');
     }
-    const visible=info.memories.filter(m=>!m.paused);
+    if(intent.action==='decisions')return decisions(info,intent,scope);
+    const visible=info.memories.filter(m=>!m.paused&&!m.past);
     if(scope.work) {
       const w=info.work;
       if(!w)return L('이 작품의 저장 기록을 아직 확인할 수 없어.','I can’t find a saved record for this work yet.');
@@ -149,18 +203,28 @@ export function mountContinuity({shell,L,getLocale,available,accept,back,insert,
       }
       line(L('직접 말한 일부 창작 취향과 이유는 30일간 기억해. AI가 바뀌어도 관련 취향만 참고해. 대화 속 짧은 결정과 “기억해 줘”로 남긴 메모는 직접 고를 때만 새 대화에 보내. 최대 100개까지 보관해.',
         'I keep some stated preferences and reasons for 30 days. Relevant preferences can follow you across AIs. You choose when to share saved decisions and “Remember this” notes in a new chat. Up to 100 memories.'));
+      if(memories.some(m=>m.subject&&!m.paused))line(L('작품을 열고 “결국 뭘로 정했지?”라고 물어봐. 지난 선택도 펼쳐 볼 수 있어.','In a saved work, ask “Show my decisions” to see how your choices changed.'));
       if (!memories.length) line(L('“기억해 줘, 마지막 장면은 흑백으로”처럼 말해 봐.','Try “Remember this, the last scene is in black and white.”'));
       let target;
-      for(const row of memories) {
+      const forgetEntry=(block,row)=>{
+        const forget=button(block,L('잊기','Forget'),()=>void show({action:'forget',id:row.id,revision}),'rmc-forget');
+        forget.setAttribute('aria-label',L('이 기억 잊기','Forget this memory')+' · '+stamp(row));
+      };
+      for(const {current:row,past} of groups(memories)) {
         const block=element(panel,'div','','rmc-memory');
+        if(!row){
+          element(block,'small',L('지난 기록만 남아 있어.','Only past choices remain.'));
+          trail(block,past,true,forgetEntry);
+          continue;
+        }
         if (row.id===focusMemory && !row.paused) {target=block;block.tabIndex=-1;}
         const date=new Date(row.at).toLocaleDateString(getLocale(),{year:'numeric',month:'short',day:'numeric'});
         const type=row.kind==='pending'?L('보류','Open'):row.kind==='plan'?L('결정','Decision'):row.kind==='note'?L('직접 남김','Note'):L('직접 말한 이유와 취향','Reason or preference');
-        element(block,'small',date+' · '+type+(row.paused?L(' · 참고 중지',' · Paused'):''));
+        element(block,'small',(past.length?stamp(row):date)+' · '+type+(row.paused?L(' · 참고 중지',' · Paused'):''));
         element(block,'div',describe(row));
         if(!row.paused && row.text) button(block,L('입력창에 넣기','Add to draft'),()=>insert(row.text));
-        const forget=button(block,L('잊기','Forget'),()=>void show({action:'forget',id:row.id,revision}),'rmc-forget');
-        forget.setAttribute('aria-label',L('이 기억 잊기','Forget this memory')+' · '+date);
+        forgetEntry(block,row);
+        trail(block,past,false,forgetEntry);
       }
       if(memories.length) {
         const clear=button(panel,L('기억 모두 지우기','Clear all memories'),()=>{
