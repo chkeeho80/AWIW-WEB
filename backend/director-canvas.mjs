@@ -333,7 +333,8 @@ export function cleanCanvasLayout(body, files = {}) {
         // A joining card with a place in the song is one cut made of pieces (a shot too long or too eventful for one video).
         if (Number.isFinite(row.at) && row.at >= 0 && row.at <= 3600) node.at = Math.round(row.at * 100) / 100;
         // How many frames at its start a joining card leaves out, when someone has said so (a sung video says it by itself).
-        if (Number.isInteger(row.skip) && row.skip >= 0 && row.skip <= 96) node.skip = row.skip;
+        // (Up to 96 until 2026-12-14: the joining card's edit panel lets any start of the video be chosen, to the frame.)
+        if (Number.isInteger(row.skip) && row.skip >= 0 && row.skip <= 7200) node.skip = row.skip;
         // A camera move laid on a clip when the cuts are joined: "out" starts close and widens to the whole picture, "in" the reverse.
         if (row.move === 'out' || row.move === 'in' || row.move === 'close') node.move = row.move;
         // A clip whose own sound is left out when the cuts are joined (music the video model added under a scene, say).
@@ -342,7 +343,8 @@ export function cleanCanvasLayout(body, files = {}) {
         // picture on (one picture, sometimes an end picture too), "reference" makes it from every wired picture and person.
         if (row.via === 'image' || row.via === 'reference') node.via = row.via;
         // How many seconds of a clip are used when the cuts are joined (after the skipped frames): a quick shot of a montage.
-        if (Number.isFinite(row.keep) && row.keep >= 0.5 && row.keep <= 30) node.keep = Math.round(row.keep * 10) / 10;
+        // (Kept to the thousandth: an end chosen on a frame between two tenths stays on that frame; the join counts it in frames.)
+        if (Number.isFinite(row.keep) && row.keep >= 0.4 && row.keep <= 600) node.keep = Math.round(row.keep * 1000) / 1000;
         if (row.mode === 'join') { node.mode = 'join'; if (!Number.isFinite(node.at)) { { const sound = cleanCanvasSound(row.sound); if (sound) node.sound = sound; } if (row.titled === true) node.titled = true; if (row.subtitled === true) node.subtitled = true; if (['top', 'middle', 'bottom'].includes(row.captionAt)) node.captionAt = row.captionAt; } }
         // A motion card: the person in the wired picture does what the person in the wired video does, from "begin" seconds into it.
         else if (row.mode === 'motion') { node.mode = 'motion'; if (Number.isFinite(row.begin) && row.begin >= 0 && row.begin <= 3600) node.begin = Math.round(row.begin * 10) / 10; if (row.engine === 'swap') node.engine = 'swap'; if (row.pace === 'fast') node.pace = 'fast'; }
@@ -1581,6 +1583,17 @@ export async function createDirectorCanvas({ videoModelPreset = null, videoModel
       await writeFile(input, item.assetId ? await readAsset(item.assetId) : await bytesOf(board, item)); const more = await work(ffmpegPath, input, output); return { bytes: await readFile(output), ...(more || {}) }; }
     finally { await rm(folder, { recursive: true, force: true }).catch(() => {}); }
   }
+  // A video's frame rate and frame count, read once for each file.
+  const clipFactsSeen = new Map();
+  async function clipFacts(id, ids) { const board = owned(id), out = {};
+    for (const cardId of (Array.isArray(ids) ? ids : []).filter(value => typeof value === 'string').slice(0, 60)) { const node = board.nodes.find(row => row.id === cardId), item = node && canvasMedia(board, node); if (item?.kind !== 'video') continue;
+      if (!clipFactsSeen.has(item.key)) { const folder = join(fileRoot, 'probe-' + randomUUID()); await mkdir(folder, { recursive: true });
+        try { ffmpegPath ??= (await import('ffmpeg-static')).default; const input = join(folder, 'clip.mp4'); await writeFile(input, item.assetId ? await readAsset(item.assetId) : await bytesOf(board, item)); const info = await probeClip(ffmpegPath, input), fps = info.fps >= 1 && info.fps <= 120 ? info.fps : 24;
+          clipFactsSeen.set(item.key, { fps: Math.round(fps * 1000) / 1000, frames: Math.max(1, Math.round((info.seconds || 0) * fps)), seconds: Math.round((info.seconds || 0) * 1000) / 1000 }); }
+        catch { clipFactsSeen.set(item.key, null); }
+        finally { await rm(folder, { recursive: true, force: true }).catch(() => {}); } }
+      const facts = clipFactsSeen.get(item.key); if (facts) out[cardId] = facts; }
+    return out; }
   const lastOf = (board, item) => kept(`last:${board.environmentId}:${item.key}`, async () => (await fromVideo(board, item, 'last.png', (ffmpeg, input, output) => lastFrame(ffmpeg, input, output))).bytes);
   const stripOf = (board, item, span = [0, 1]) => kept(`strip:${board.environmentId}:${item.key}:${span.join('-')}`, async () => (await fromVideo(board, item, 'strip.jpg', (ffmpeg, input, output) => frameStrip(ffmpeg, input, output, { span }))).bytes);
   const bytesOf = (board, item) => item.frame ? lastOf(board, item.of) : item.fileId ? readFile(filePath(board, item.fileId)) : readOutput(board.environmentId, item.promptId, item.index);
@@ -3182,7 +3195,7 @@ export async function createDirectorCanvas({ videoModelPreset = null, videoModel
     if (thumb && ['GET', 'HEAD'].includes(method)) return { file: await openThumb(thumb[1], thumb[2]) };
     const file = path.match(/^\/api\/canvas\/boards\/([A-Za-z0-9_-]+)\/files\/([A-Za-z0-9_-]+)$/);
     if (file && ['GET', 'HEAD'].includes(method)) return { file: await openFile(file[1], file[2]) };
-    const match = path.match(/^\/api\/canvas\/boards(?:\/([A-Za-z0-9_-]+))?(?:\/(state|run|stop|files|keep|own|angles|asset|clear|line|remove|apply|measure|speakers|approve|outline|asks|ask-stop|ask-go|ask|cast|place-shape|sweep|drama))?$/); if (!match) return null;
+    const match = path.match(/^\/api\/canvas\/boards(?:\/([A-Za-z0-9_-]+))?(?:\/(state|run|stop|files|keep|own|angles|asset|clear|line|remove|apply|clips|measure|speakers|approve|outline|asks|ask-stop|ask-go|ask|cast|place-shape|sweep|drama))?$/); if (!match) return null;
     const [, id, action] = match;
     if (!id && !action && method === 'GET') return { data: { items: [...boards.values()].map(summary).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)) } };
     if (!id && !action && method === 'POST') return { status: 201, data: await create(body) };
@@ -3194,6 +3207,8 @@ export async function createDirectorCanvas({ videoModelPreset = null, videoModel
     if (id && action === 'measure' && method === 'POST') { const nodeId = body?.nodeId, node = owned(id).nodes.find(row => row.id === nodeId); if (!(node?.kind === 'audio' && node.mode === 'music')) throw fail(400, 'Choose a song card.'); if (body.again === true) await update(id, next => { if (next.songs) delete next.songs[nodeId]; });
       await update(id, next => { if (next.songs?.[nodeId]) { next.songs = { ...next.songs }; delete next.songs[nodeId]; } }); const song = await measure(id, nodeId); await apply(id, { ops: [{ op: 'arrange' }] }); return { data: { song } }; }
     // (Laying a song out as a timeline needs the song on the clock first.)
+    // How many frames each wired video has and at what rate, read from the files: the joining card's edit panel cuts to the frame.
+    if (id && action === 'clips' && method === 'POST') return { data: { items: await clipFacts(id, body?.ids) } };
     if (id && action === 'apply' && method === 'POST') { if (Array.isArray(body?.ops) && body.ops.some(op => op?.op === 'arrange')) await measureAll(id).catch(() => {}); return { data: await apply(id, { ...body, keepApproved: false }) }; }
     if (id && action === 'ask' && method === 'POST') return { status: 202, data: await asks.start(id, body) };
     if (id && action === 'asks' && method === 'GET') return { data: asks.list(id) };

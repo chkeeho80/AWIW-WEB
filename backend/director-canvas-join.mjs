@@ -182,6 +182,11 @@ export async function joinClips({ ffmpegPath, clips, beds = [], output, signal, 
   const leads = info.map((item, index) => { const frames = Number.isInteger(skips[index]) && skips[index] > 0 ? skips[index] : 0, rate = item.fps >= 1 && item.fps <= 120 ? item.fps : 24;
     return Math.min(frames / rate, Math.max(0, item.seconds - 0.2)); });
   const plays = seams && info.length > 1 ? await seamLengths(ffmpegPath, clips, info, { signal }) : info.map((item, index) => { const rest = item.seconds - leads[index], keep = Number(keeps[index]); return Number.isFinite(keep) && keep > 0 ? Math.min(rest, keep) : rest; });
+  // Cut to the frame (not seams): a start and an end chosen on frames are counted in frames, at the clip's own rate, and its
+  // seconds made whole frames — cut by time, a start a thousandth past its frame began on the next one.
+  const rateOf = item => item.fps >= 1 && item.fps <= 120 ? item.fps : 24, firsts = info.map((item, index) => Number.isInteger(skips[index]) && skips[index] > 0 ? Math.min(skips[index], Math.max(0, Math.round((item.seconds - 0.2) * rateOf(item)))) : 0);
+  const counts = info.map((item, index) => seams && info.length > 1 ? 0 : Math.max(1, Math.round(plays[index] * rateOf(item))));
+  if (!(seams && info.length > 1)) for (const [index, item] of info.entries()) plays[index] = counts[index] / rateOf(item);
   const even = value => Math.max(2, Math.round(value / 2) * 2), width = even(info[0].width), height = even(info[0].height), fps = info[0].fps >= 1 && info[0].fps <= 120 ? info[0].fps : 24, total = plays.reduce((sum, seconds) => sum + seconds, 0);
   const inputs = [], filters = [], parts = [];
   for (const [index, item] of info.entries()) { inputs.push('-i', clips[index]); const seconds = plays[index], lead = leads[index], cut = lead > 0 || seconds < item.seconds - 0.001, from = lead > 0 ? `start=${lead.toFixed(3)}:` : '';
@@ -193,7 +198,8 @@ export async function joinClips({ ffmpegPath, clips, beds = [], output, signal, 
     // half way; and a correction cut down to a whole number took most of a step off the colour planes.)
     const tone = tones[index], channel = (fix, at) => `clip(val*${fix.gain[at]}+${(fix.offset[at] * 4 + 0.5).toFixed(2)}\\,0\\,1023)`, lut = fix => `lutyuv=y=${channel(fix, 0)}:u=${channel(fix, 1)}:v=${channel(fix, 2)}`,
       colour = !tone ? '' : 'from' in tone ? `format=yuv444p10le,split[e${index}a][e${index}b];[e${index}a]${tone.from ? lut(tone.from) : 'null'}[e${index}c];[e${index}b]${lut(tone)}[e${index}d];[e${index}c][e${index}d]blend=all_expr='A+(B-A)*min(1\\,T/0.5)+0.5',` : `format=yuv444p10le,${lut(tone)},`;
-    filters.push(`[${index}:v]${cut ? `trim=${from}duration=${seconds.toFixed(3)},setpts=PTS-STARTPTS,` : ''}${colour}${cameraMove(moves[index], seconds, width, height, fps)}scale=${width}:${height}:force_original_aspect_ratio=decrease,pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1,fps=${fps},format=yuv420p[v${index}]`,
+    const byFrame = counts[index] > 0, trimmed = byFrame ? `trim=start_frame=${firsts[index]}:end_frame=${firsts[index] + counts[index]},setpts=PTS-STARTPTS,` : `trim=${from}duration=${seconds.toFixed(3)},setpts=PTS-STARTPTS,`;
+    filters.push(`[${index}:v]${cut ? trimmed : ''}${colour}${cameraMove(moves[index], seconds, width, height, fps)}scale=${width}:${height}:force_original_aspect_ratio=decrease,pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1,fps=${fps},format=yuv420p[v${index}]`,
       mix ? '' : item.audio && mutes[index] !== true ? `[${index}:a]${cut ? `atrim=${from}duration=${seconds.toFixed(3)},asetpts=PTS-STARTPTS,` : ''}${Number.isFinite(gains[index]) && Math.abs(gains[index]) >= 0.5 ? `volume=${gains[index]}dB,` : ''}aresample=48000,aformat=channel_layouts=stereo,afade=t=in:d=0.03,afade=t=out:st=${Math.max(0, seconds - 0.03).toFixed(3)}:d=0.03[a${index}]`
         : `anullsrc=r=48000:cl=stereo,atrim=duration=${seconds.toFixed(3)}[a${index}]`);
     parts.push(mix ? `[v${index}]` : `[v${index}][a${index}]`); }
