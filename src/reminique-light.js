@@ -144,7 +144,7 @@ export function createLight(shell,reduced) {
   function tick(now) {
     frame=0;
     if(!visible() || reduced()) {last=0;return;}
-    const busy=shell.classList.contains('rmc-busy');
+    const busy=shell.classList.contains('rmc-busy')||shell.classList.contains('rmc-observing');
     // Preserve the same phase and speed on hover. The small idle light only
     // needs about 20 redraws a second; use a faster cadence while interacting.
     const idle=canvas.parentNode===star && !busy && Math.abs(tx-x)+Math.abs(ty-y)<.01;

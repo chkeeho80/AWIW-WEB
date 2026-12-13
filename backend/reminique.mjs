@@ -71,6 +71,7 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
     if (typeof value !== 'boolean') throw fail(400, 'Choose whether to exclude this picture.');
     transaction(() => {
       if (value) {
+        dreams?.impressions.remove(id);
         db.prepare('INSERT OR IGNORE INTO excluded VALUES(?)').run(id);
         db.prepare('DELETE FROM links WHERE asset=?').run(id);
         memoryHistory?.exclude(db,id);
@@ -146,6 +147,7 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
   return {
     close: () => {dreams?.close();db.close();},
     async handle({ method, path, query, body, signal }) {
+      if (path==='/api/reminique/impressions' && dreams) return dreams.impressions.handle({method,body,signal});
       if (path==='/api/reminique/dreams' && dreams) return dreams.handle({method,body,signal});
       if (method!=='GET' && !['invite','recent','read'].includes(body?.action)) dreams?.yieldWork();
       if (path==='/api/reminique/companion') return companion({method,body,signal});

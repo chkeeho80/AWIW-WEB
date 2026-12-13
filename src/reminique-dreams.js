@@ -184,6 +184,7 @@ export function mountDreams({shell,L,getLocale,insert,back,close,canIdle,wake}) 
         add(row,'small',date(item.at)+' · '+names[item.kind]);
         const [topic,value]=item.label.split(' ');
         add(row,'div',item.kind==='preference'?topicName(topic)+' · '+valueName(value):item.label);
+        if(item.details.sample)add(row,'p',item.details.sample.view);
         if(item.work && !matches(item.work)){
           const {kind,id}=item.work;
           const route=({canvas:'director/film',edit:'edit/video',character:'composer/character-studio'})[kind]||'composer/'+kind;
@@ -304,7 +305,11 @@ export function mountDreams({shell,L,getLocale,insert,back,close,canIdle,wake}) 
   window.addEventListener('pageshow',()=>schedule(5*minute));
   schedule(5*minute);
   const respond=({work,id},reply)=>post({action:'respond',id,work,reply}).catch(()=>{});
-  return {open,hide,stop,offer:work=>post({action:'offer',work},AbortSignal.timeout(5000)),
+  return {open,hide,stop,fromImpression:focus=>{
+    viewing=true;panel.hidden=false;box.classList.add('rmc-customizing','rmc-dream-view');
+    shell.querySelector('[data-options]').setAttribute('aria-expanded','true');
+    void run(false,{focus});
+  },offer:work=>post({action:'offer',work},AbortSignal.timeout(5000)),
     later:visit=>void respond(visit,'later'),
     hear:visit=>{if(matches(visit.work)){open('',visit.id);void respond(visit,'open');}},
     entered(){if(isAuto && running && !viewing)running.abort();}};

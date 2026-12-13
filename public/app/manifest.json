@@ -1337,19 +1337,19 @@
     },
     {
       "path": "src/reminique-companion.css",
-      "sha256": "b88aab0f5297ad53df7fc0c324d9e34ea7b5fe961f65022cfabfcd4ab0f741a6"
+      "sha256": "2120f2cc7414b4d6d0eabd2fb3dd37ac62620f2b2b6d36bac1e9e5bd840f51cc"
     },
     {
       "path": "src/reminique-companion.js",
-      "sha256": "99dca47944ebd07b8f5567459a2af301f8f3b9ec0c9a49ea2308ea6b67a6e54c"
+      "sha256": "d25b2d731220d85402f867d049b25248d1a8bc9eb811ef15ee57cbe6843ca9c4"
     },
     {
       "path": "src/reminique-continuity.js",
-      "sha256": "cb22634351ade0bd49e109c2bf0a0b217c9a22471242b06ab213eaca5029eb9b"
+      "sha256": "7bf60cef0b5eed9b2545e7af519274ef9a32e03595eb1d2707cb1dda20ea0e20"
     },
     {
       "path": "src/reminique-dreams.js",
-      "sha256": "a6f9da718ad14046fb9110a69b5f259772af2352a8cddf9f6e8cbb8f81aa9a4c"
+      "sha256": "cea7ddad43f09cbc896b31a2dd675c574deb08294aaf392943138ff9b638ad8c"
     },
     {
       "path": "src/reminique-field.js",
@@ -1364,6 +1364,10 @@
       "sha256": "83911fd14e09395c0b04279d5adf7396735126aa857c48a7f8f6735ec851c18c"
     },
     {
+      "path": "src/reminique-impressions.js",
+      "sha256": "3a87c3b176d01a96007e43f23cb40aae7137c58633696353e97db8573716b249"
+    },
+    {
       "path": "src/reminique-labels.js",
       "sha256": "cf03f97f40d4f2b9e4e7b1839b3c1409fb158e7651267f5da45875bbffb4c41a"
     },
@@ -1373,7 +1377,7 @@
     },
     {
       "path": "src/reminique-light.js",
-      "sha256": "9feeda8c91aa5e1a3233b42fa8ead3d2b441abccf8293d90fb9ce724fe474eaf"
+      "sha256": "4110a88b42f16b483cbee0b36ea652490355375ef9e618466dc1e8ed74cf5dcd"
     },
     {
       "path": "src/reminique-patterns.js",
@@ -1703,8 +1707,8 @@
   "outputs": [
     {
       "path": "public/app/app.js",
-      "size": 402810,
-      "sha256": "0af6c3cd722839141af8362ceb0c041870e35ad313dd14749cde9c56210b8686"
+      "size": 416226,
+      "sha256": "3df876b1372619097124858e3f789a4d2b3769a0e35dd4cf4cb098c6c1661517"
     },
     {
       "path": "public/app/chunks/ai-connection-settings-QDYHE6CR.js",
@@ -2178,8 +2182,8 @@
     },
     {
       "path": "public/app/styles-15.css",
-      "size": 17067,
-      "sha256": "896f0f34054908f134b3af40199ff0cb7bea640595e18704a056068f4960090e"
+      "size": 19182,
+      "sha256": "20474e3ec000e5b2bfc6aca8de2c7571cabeb056925ea10c097c43b206149b6c"
     }
   ],
   "styles": [
