@@ -15,8 +15,11 @@ const failure=(statusCode,message)=>Object.assign(new Error(message),{statusCode
 const invalid=()=>failure(400,'Invalid dream request.');
 const hour=3600000;
 const sensitive=/[\u0000-\u001f\u007f]|https?:\/\/|[A-Za-z]:[\\/]|[/\\]{2}|\/(?:Users|home|mnt)\/|[^\s]+@[^\s]+\.|api[ _-]?key|password|access[ _-]?token|비밀번|인증번호|시크릿 키|\b(?:sk-|ghp_|github_pat_)\S{6,}/i;
-const allowedText=text=>typeof text==='string' && text.trim().length>1 && !sensitive.test(text);
+const allowedText= (text,minLength=2)=>typeof text==='string' && text.trim().length>=minLength && !sensitive.test(text);
 const domains={video:['direction','sound','duration','pickedVideo'],image:['imageShape','pickedImage'],motion:['direction'],music:['tempo'],character:['hair'],audio:['tempo']};
+export function permitsMemory(omitted,kind,text,minLength=2) {
+  return allowedText(text,minLength)&&!['medium',...(domains[kind]||[]),...mentionedTopics(text)].some(key=>omitted.has(key));
+}
 const schema={type:'object',additionalProperties:false,required:['thought','idea','question'],properties:{
   thought:{type:'string',minLength:2,maxLength:180},idea:{type:'string',minLength:3,maxLength:300},question:{type:'string',minLength:2,maxLength:140},
 }};
@@ -90,9 +93,9 @@ export function createDreams({db,works,continuity,gallery,host={},jobAssets}) {
     const state=await continuity.snapshot(includePast);
     const sources=new Map();
     if (!state.active) return {sources,state};
-    const allowed=(kind,text='')=>!['medium',...(domains[kind]||[]),...mentionedTopics(text)].some(key=>state.omitted.has(key));
+
     function add(key,kind,at,label,details,scope='',recall) {
-      if(!allowedText(label) || !allowed(kind,label))return;
+      if(!permitsMemory(state.omitted,kind,label))return;
       const version=hash([key,kind,label,details,scope,at]);
       sources.set(key,{key,kind,at,label,details,scope,version,recall});
     }

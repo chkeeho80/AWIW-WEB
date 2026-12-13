@@ -9,6 +9,7 @@ import { applyReasons } from './reminique-reasons.mjs';
 import { isWorkspaceRequest } from './reminique-assist.mjs';
 import { createCompanion } from './reminique-companion.mjs';
 import { createDreams } from './reminique-dreams.mjs';
+import { createConnections } from './reminique-connections.mjs';
 import { createWorkReader } from './reminique-works.mjs';
 import { createContinuity } from './reminique-continuity.mjs';
 
@@ -36,6 +37,7 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
   const works=createWorkReader({films,creations});
   const continuity=memoryHistory && createContinuity({db,reference,controls,memoryHistory,conversations,works});
   const dreams=continuity && createDreams({db,works,continuity,gallery,host:dreamHost,jobAssets});
+  const connections=dreams && createConnections({db,works,continuity,impressions:dreams.impressions});
   const companion=createCompanion(aiBrain,continuity);
   const sharing = memoryHistory && externalReferences(db,reference,memoryHistory);
   const excluded = new Set(db.prepare('SELECT asset FROM excluded').all().map(row => row.asset));
@@ -147,6 +149,7 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
   return {
     close: () => {dreams?.close();db.close();},
     async handle({ method, path, query, body, signal }) {
+      if (path==='/api/reminique/connections' && connections) return connections({method,body,signal});
       if (path==='/api/reminique/personality' && dreams) {
         const response=await continuity.character({method,body},dreams.experiences);
         if(body.action!=='read')dreams.yieldWork();

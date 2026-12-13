@@ -38,6 +38,10 @@ export function localIntent(text) {
     return {action:'pause',quietToday:false};
   if (/^(?:내\s*기억\s*보기|(?:뭘|뭐|어떤 걸)\s*기억(?:하고 있어|해|나)|(?:지난번에?|저번에?|우리|다음에)\s*(?:우리\s*)?뭐\s*하기로\s*했(?:더라|지|어)|what do you remember|show my memories|what did we decide)[?？]*$/i.test(line))
     return {action:'read'};
+  if(/^(?:기억\s*사이(?:\s*보여\s*줘)?|(?:내\s*)?작품들?(?:의|에|끼리)?\s*공통점(?:이|은|을)?\s*(?:있어|뭐야|알려\s*줘|보여\s*줘|찾아\s*줘)?|어떤\s*작품들?이\s*(?:서로\s*)?닮았어|what do my works have in common|show (?:me )?connections)[?？ㅋㅎ! ]*$/i.test(line))
+    return {action:'connections'};
+  if(/^(?:이\s*작품(?:과|이랑|하고)\s*(?:닮은|비슷한)\s*작품(?:이|을)?\s*(?:있어|있니|찾아\s*줘|보여\s*줘)?|(?:show )?works like this(?: one)?)[?？ㅋㅎ! ]*$/i.test(line))
+    return {action:'connections',scoped:true};
   const question=recallIntent(line)||decisionQuestion(line);
   if(question)return question;
   const note=/^(?:기억해\s*줘|기억해\s*주세요|remember(?: this)?)[\s:：,]+(.+)$/i.exec(line) ||
@@ -74,7 +78,7 @@ function groups(rows) {
   return [...out.values()];
 }
 
-export function mountContinuity({shell,L,getLocale,available,accept,back,insert,dreams,hear,impressions,wonder}) {
+export function mountContinuity({shell,L,getLocale,available,accept,back,insert,dreams,hear,impressions,connections,wonder}) {
   const panel=shell.querySelector('.rmc-memories'),whisper=shell.querySelector('.rmc-whisper');
   const stamp=row=>new Date(row.at).toLocaleString(getLocale(),{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
   const status=row=>row.kind==='pending'?L('보류','Open'):L('결정','Decision');
@@ -198,6 +202,7 @@ export function mountContinuity({shell,L,getLocale,available,accept,back,insert,
       const head=element(panel,'div','','rmc-row');
       const close=button(head,L('‹ 대화로','‹ Chat'),back);
       element(head,'strong',L('별에 남긴 기억','Memories')+' · '+memories.length);
+      if(enabled&&automatic&&recording)button(panel,L('기억 사이','Connections'),connections,'rmc-connections-link');
       if(memories.some(row=>row.recall&&!row.paused)){
         button(panel,L('떠오르는 기억 보기','What stands out'),()=>void show({action:'read'},'','',{}),'rmc-recall-open');
         if(memories.some(row=>!row.paused&&resting(row)))button(panel,L('쉬는 기억','Resting'),()=>void show({action:'read'},'','',{resting:true}));

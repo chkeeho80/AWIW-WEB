@@ -1,0 +1,158 @@
+// Creative prompts stay separate from the two verbatim pieces of evidence.
+const themes={
+  fade:['서서히 사라지는 끝','A slow fade','빛이 꺼지는 순간에 마지막 음도 함께 사라지면 어떨까?','What if the last note faded with the light?'],
+  echo:['한 번 더 남는 흔적','A lingering echo','같은 장면을 한 박자 늦게, 조금 더 흐리게 겹쳐 볼까?','Try the same image again, a beat later and a little fainter.'],
+  pulse:['깜빡이는 박자','A pulse','빛이 깜빡이는 박자에 맞춰 다음 장면을 열어 볼까?','What if the next cut followed the pulse of the light?'],
+  pause:['잠깐의 고요','A quiet pause','가장 중요한 순간 직전에 한 박자를 비워 볼까?','Leave a beat of silence before the moment that matters.'],
+  rain:['비가 남긴 리듬','The rhythm of rain','빗방울 하나가 떨어질 때마다 다른 장면을 비춰 보면 어때?','Could each falling drop reveal a different scene?'],
+  sea:['밀려오는 물결','Rolling waves','파도가 밀려왔다 돌아가는 만큼 천천히 호흡을 잡아 볼까?','Let the timing follow the rise and retreat of a wave.'],
+  dusk:['해가 지는 시간','At dusk','두 작품을 해가 지기 직전과 직후로 이어 볼까?','Place the two pieces on either side of sunset.'],
+  moon:['달이 뜬 밤','Under the moon','두 장면에서 달의 위치만 그대로 두고 배경을 바꿔 볼까?','Keep the moon in place while the world around it changes.'],
+  window:['창 너머의 풍경','Through a window','같은 창을 안팎에서 한 번씩 바라보면 어떨까?','What if you looked through the same window from both sides?'],
+  piano:['피아노가 있는 자리','A piano returns','한쪽에서 멈춘 피아노 선율을 다른 쪽에서 이어 볼까?','Let one piece finish the piano phrase the other began.'],
+  rim:['빛으로 그린 윤곽','Outlined in light','윤곽만 남는 순간에 두 장면을 바꿔 볼까?','Try a cut when only the outlines remain.'],
+  warm:['따스한 빛','Warm light','같은 불빛이 두 공간을 비추는 것처럼 이어 보면 어때?','What if the same light reached both places?'],
+  blur:['초점 밖의 풍경','Beyond the focus','흐릿한 배경에 초점이 맞을 때 다음 장면이 보이면 어떨까?','Bring the background into focus to reveal the next scene.'],
+  contrast:['어둠 속의 대비','Light against dark','어두운 부분을 포개서 한 장면이 다른 장면으로 번지게 해 볼까?','Let the shadows meet and one scene dissolve into the next.'],
+  soft:['부드러운 빛','Soft light','빛이 가장 부드러운 두 순간을 나란히 놓아 볼까?','Place the two moments of softest light side by side.'],
+  close:['가까이 다가간 시선','A closer look','비슷한 구도로 가까이 다가간 뒤에야 장소를 보여 주면 어때?','Try matching close-ups before revealing the two settings.'],
+};
+const title=(theme,L)=>L(themes[theme][0],themes[theme][1]);
+async function request(body){
+  const response=await fetch('/api/reminique/connections',{method:'POST',cache:'no-store',
+    headers:{'Content-Type':'application/json','X-AWIW-Request':'1'},body:JSON.stringify(body)});
+  if(!response.ok)throw new Error(String(response.status));
+  return response.json();
+}
+
+export async function previewConnections(button,L){
+  try{
+    const {items}=await request({action:'read'});
+    if(items.length&&button.isConnected){
+      const hint=document.createElement('span');
+      hint.textContent=title(items[0].theme,L)+(items.length>1?'  +'+(items.length-1):'');
+      button.append(hint);
+    }
+  }catch{/* The full view offers retry. */}
+}
+
+export function connectionPanel({panel,scope,resume,returnTo,close,clear,L,button,add,art,time,current,inspect}){
+  let hidden=!!resume?.hidden,index=0,serial=0;
+  const read=()=>request({...scope,action:hidden?'hidden':'read'});
+  const active=ticket=>current()&&ticket===serial;
+  function head(){
+    clear();
+    const row=add(panel,'div','','rmc-dream-head rmc-review-head');
+    button(row,L('‹ 이전','‹ Back'),returnTo);
+    const h=add(row,'h2',hidden?L('숨긴 연결','Hidden'):L('기억 사이','Connections'));
+    h.tabIndex=-1;h.focus({preventScroll:true});
+    return row;
+  }
+  function explain(text,retry=false){
+    head();
+    add(panel,'p',text,'rmc-link-empty');
+    if(retry)button(panel,L('다시 보기','Try again'),()=>load(),'rmc-blue');
+  }
+  async function open(pair,side){
+    const ticket=++serial;
+    try{
+      const data=await read();
+      if(!active(ticket))return;
+      const source=data.items.find(item=>item.id===pair.id)?.[side];
+      if(!source)throw new Error('Changed');
+      if(source.origin==='impression')return await inspect(source,{hidden,id:pair.id});
+      const {kind,id}=source;
+      const route=({canvas:'director/film',edit:'edit/video',character:'composer/character-studio'})[kind]||'composer/'+kind;
+      const query=kind==='canvas'?'board':kind==='video'?'project':'work';
+      close();location.hash=route+'?'+query+'='+encodeURIComponent(id);
+    }catch{
+      if(active(ticket))explain(L('지금은 이 연결을 확인할 수 없어.','This connection is no longer available.'),true);
+    }
+  }
+  function draw(data,focus=0){
+    const {items,hiddenCount}=data;
+    const top=head();
+    top.classList.add('rmc-link-head');
+    if(!data.enabled)return explain(L('지금은 기억을 꺼낼 수 없어. 기록과 자동 참고, 대화 기억, 작업 종류 설정을 확인해 줘.','Check recording, automatic references, chat memory and medium settings.'));
+    if(hidden||hiddenCount){
+      button(top,hidden?L('연결로','Visible'):L('숨김 ','Hidden ')+hiddenCount,()=>{
+        hidden=!hidden;index=0;void load();
+      },'rmc-blue');
+    }
+    if(!items.length){
+      add(panel,'p',hiddenCount?L('지금은 숨겨 둔 연결만 있어.','All current connections are hidden.'):
+        scope.work||scope.asset?L('아직 이 작품과 닮은 단서를 다른 작품에서 찾지 못했어.','No other work shares a detail I can point to yet.'):
+        L('아직 두 작품에서 함께 짚을 만한 단서가 없어. 작품별 메모와 감상에 같은 빛이나 소리, 리듬이 남으면 여기에 보여 줄게.','I’ll show a connection when two work notes or observations share a detail like light, sound or rhythm.'),'rmc-link-empty');
+      return;
+    }
+    index=Math.min(index,items.length-1);
+    const pair=items[index];
+    const body=add(panel,'div','','rmc-link-orbit');
+    const nav=add(body,'div','','rmc-link-nav');
+    const step=(delta,label)=>{
+      const b=button(nav,delta<0?'‹':'›',()=>{
+        index=(index+delta+items.length)%items.length;
+        draw(data,delta);
+      });
+      b.setAttribute('aria-label',label);
+      b.disabled=items.length<2;
+      if(focus===delta&&!b.disabled)b.focus({preventScroll:true});
+    };
+    step(-1,L('이전 연결','Previous connection'));
+    const center=add(nav,'div');
+    center.setAttribute('aria-live','polite');
+    add(center,'h3',title(pair.theme,L));
+    add(center,'small',(index+1)+' / '+items.length);
+    step(1,L('다음 연결','Next connection'));
+    const path=add(body,'div','','rmc-link-path');
+    path.innerHTML='<svg viewBox="0 0 200 64" preserveAspectRatio="none" aria-hidden="true"><path d="M0 32 Q54 4 100 32 T200 32 M0 32 Q54 60 100 32 T200 32"/><path d="M0 32 Q54 4 100 32 T200 32"/><path d="M200 32 Q146 4 100 32 T0 32"/></svg>';
+    const quotes=add(body,'div','','rmc-link-quotes');
+    for(const side of ['first','second']){
+      const source=pair[side],seen=source.origin==='impression';
+      const b=button(path,'',()=>void open(pair,side),'rmc-link-work');
+      const orb=add(b,'span','','rmc-link-portrait');
+      if(seen)art(orb,source);
+      else orb.innerHTML='<svg viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-linecap="round" aria-hidden="true"><path d="M9 9Q9 6 12 6H24L31 13V31Q31 34 28 34H12Q9 34 9 31ZM24 6V13H31M14 17H25M14 22H22M14 27H19"/><path d="M29 20Q29 26 23 26Q29 26 29 32Q29 26 35 26Q29 26 29 20" fill="currentColor"/></svg>';
+      const name=source.name;
+      add(b,'span',name);
+      b.title=L('열기 · ','Open · ')+name;
+      b.setAttribute('aria-label',b.title);
+      const quote=add(quotes,'div');
+      const label=seen?L('감상','Observed'):source.origin==='plan'?L('결정','Plan'):L('메모','Note');
+      add(quote,'small',label+(Number.isFinite(source.time)?' '+time(source.time):''));
+      const text=add(quote,'span',source.text.slice(0,source.start));
+      add(text,'mark',source.text.slice(source.start,source.end));
+      text.append(source.text.slice(source.end));
+    }
+    add(body,'p',L(themes[pair.theme][2],themes[pair.theme][3]),'rmc-link-idea');
+    const controls=add(body,'div','','rmc-link-actions');
+    const help=add(controls,'details');
+    add(help,'summary',L('어떻게 찾았어?','How did you find this?'));
+    add(help,'p',L('작품별 메모와 결정, 감상한 장면과 소리에서 닮은 표현을 찾아 표시했어. 위의 두 작품을 눌러 확인할 수 있어. 연결을 숨겨도 원본과 취향은 그대로야.','I highlighted similar expressions in work notes, plans and observed images or sounds. Select a work to open it. Hiding a pair leaves your originals and taste unchanged.'));
+    button(controls,hidden?L('다시 보이기','Restore'):L('이 연결 숨기기','Hide this pair'),()=>void load(pair.id));
+  }
+  async function load(id){
+    const ticket=++serial;
+    head();
+    if(!scope)return explain(L('먼저 비교할 저장 작품을 열어 줘.','Open a saved work first.'));
+    add(panel,'p',L('두 작품을 살펴보고 있어…','Looking for shared details…'));
+    try{
+      if(id)await request({...scope,action:hidden?'restore':'hide',id});
+      if(!active(ticket))return;
+      let data=await read();
+      if(!active(ticket))return;
+      if(hidden&&!data.items.length){
+        hidden=false;index=0;data=await read();
+        if(!active(ticket))return;
+      }
+      if(resume){
+        index=Math.max(0,data.items.findIndex(item=>item.id===resume.id));
+        resume=null;
+      }
+      draw(data);
+    }catch{
+      if(active(ticket))explain(L('연결을 확인할 수 없어. 다시 살펴볼까?','I couldn’t check the connection. Try again?'),true);
+    }
+  }
+  void load();
+}

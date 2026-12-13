@@ -359,6 +359,66 @@ html:not([data-motion=reduced]) .rmc [role=log] p{animation:rmc-arrive .32s both
 .rmc .rmc-dream-view:not(.rmc-chatting) .rmc-presence{height:14%;flex:none}
 .rmc .rmc-sense-view:not(.rmc-chatting) .rmc-presence{height:12%;flex:none}
 .rmc .rmc-senses{scroll-padding-top:44px}
+.rmc .rmc-senses .rmc-connections-link,.rmc .rmc-memories .rmc-connections-link{
+  display:inline-flex;align-items:center;gap:9px;padding-inline:2px;color:#a6e3ff;min-height:38px
+}
+.rmc .rmc-connections-link::before{
+  content:"";width:22px;height:6px;background:radial-gradient(circle at 3px,#92e3fb 2px,transparent 3px),
+    radial-gradient(circle at 19px,#ffc794 2px,transparent 3px),linear-gradient(90deg,#92e3fb,#ffc794) center/16px 1px no-repeat;
+  filter:drop-shadow(0 0 4px #8cdfffaa)
+}
+.rmc .rmc-sense-links+.rmc-connections-link{display:flex;width:100%}
+.rmc .rmc-connections-link span{font-size:12px;color:#ffc794}
+.rmc .rmc-senses .rmc-link-head{padding:4px 2px 7px;background:linear-gradient(transparent,#0b1329e8 30% 67%,transparent)}
+.rmc .rmc-senses .rmc-link-head h2:focus{outline:none}
+.rmc .rmc-senses .rmc-link-head .rmc-blue{justify-self:end}
+.rmc .rmc-senses .rmc-link-head button:focus-visible{outline-offset:-1px}
+.rmc .rmc-link-empty{padding:15% 6%}
+.rmc .rmc-link-orbit{--cold:#92e3fb;--warm:#ffc794;text-align:center}
+.rmc .rmc-link-nav,.rmc .rmc-link-nav>div{display:flex;align-items:center;justify-content:space-between;gap:9px}
+.rmc .rmc-link-nav h3{margin:0;font-size:17px;letter-spacing:-.02em;color:#f0f5ff}
+.rmc .rmc-link-nav small{white-space:nowrap;font-size:11px;font-variant-numeric:tabular-nums}
+.rmc .rmc-senses .rmc-link-nav button{font-size:24px;width:38px;padding:0;line-height:1}
+.rmc .rmc-link-nav button:disabled{visibility:hidden}
+.rmc .rmc-link-path{position:relative;display:flex;justify-content:space-between;margin:12px 0 16px}
+.rmc .rmc-link-path>svg{position:absolute;left:20%;width:60%;top:4px;height:76px;fill:none;stroke:#92c5ff61;pointer-events:none}
+.rmc .rmc-link-path>svg path+path{stroke:var(--cold);stroke-width:3.2;stroke-linecap:round;stroke-dasharray:1 232;stroke-dashoffset:-55;filter:drop-shadow(0 0 4px currentColor)}
+.rmc .rmc-link-path>svg path:last-child{stroke:var(--warm)}
+@media(prefers-reduced-motion:no-preference){
+  html:not([data-motion=reduced]) .rmc .rmc-link-path>svg path+path{animation:rmc-cross-light 4.6s ease-in-out infinite}
+  html:not([data-motion=reduced]) .rmc .rmc-link-path>svg path:last-child{animation-delay:-.45s}
+}
+@keyframes rmc-cross-light{from{stroke-dashoffset:0}to{stroke-dashoffset:-216}}
+.rmc .rmc-link-work,.rmc .rmc-link-quotes>div{--tone:var(--cold)}
+.rmc .rmc-link-work:last-child,.rmc .rmc-link-quotes>div:last-child{--tone:var(--warm)}
+.rmc .rmc-link-path .rmc-link-work{
+  position:relative;display:flex;flex-direction:column;gap:5px;align-items:center;width:40%;padding:4px 0;
+  color:var(--tone);background:transparent;font-size:12px
+}
+.rmc .rmc-link-work>span+span{max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.4}
+.rmc .rmc-link-portrait{
+  width:76px;height:76px;display:grid;place-items:center;border-radius:50%;overflow:hidden;background:#101329;
+  background:radial-gradient(ellipse at 65% 100%,color-mix(in srgb,var(--tone) 26%,#101329),#101329 84%);
+  box-shadow:0 0 0 1px var(--tone),0 0 22px color-mix(in srgb,var(--tone) 24%,transparent)
+}
+.rmc .rmc-link-work:hover .rmc-link-portrait{outline:1px solid var(--tone);outline-offset:3px}
+.rmc .rmc-link-portrait img{width:76px;height:76px;object-fit:cover}
+.rmc .rmc-link-portrait svg{width:34px;height:34px;transform:rotate(8deg);stroke-width:1.5}
+.rmc .rmc-link-portrait .rmc-beats{display:flex;align-items:center;gap:2px;height:32px;width:42px;margin:0}
+.rmc .rmc-link-portrait .rmc-beats i{background:var(--tone);flex:1}
+.rmc .rmc-link-quotes>div{display:grid;grid-template-columns:auto 1fr;gap:10px;text-align:left;margin-block:11px;color:#dae3f5;font-size:14px;line-height:1.65}
+.rmc .rmc-link-quotes small{color:var(--tone);font-size:11px;padding-top:2px;min-width:24px}
+.rmc .rmc-link-quotes mark{background:none;color:var(--tone);font-weight:600}
+.rmc .rmc-link-orbit .rmc-link-idea{font-size:15px;margin:17px 0 8px;line-height:1.6;color:#f0f5ff;text-wrap:balance}
+.rmc .rmc-link-actions{display:flex;align-items:baseline;justify-content:space-between;gap:8px;text-align:left}
+.rmc .rmc-link-actions button,.rmc .rmc-link-actions summary{font-size:12px;padding-inline:1px;white-space:nowrap}
+@media(max-width:360px),(max-height:565px){
+  .rmc .rmc-link-path{margin:4px 0}
+  .rmc .rmc-link-quotes>div{margin-block:6px;font-size:13px}
+  .rmc .rmc-link-orbit .rmc-link-idea{margin:8px 0 4px;font-size:14px}
+}
+.rmc .rmc-link-actions:has([open]){flex-wrap:wrap}
+.rmc .rmc-link-actions p{font-size:13px;margin:2px 0}
 .rmc .rmc-senses input{
   display:block;width:100%;min-height:42px;padding:8px 6px;margin:8px 0;color:var(--moon);
   font:inherit;border:none;border-bottom:1px solid #96bfff73;border-radius:0;background:transparent;
