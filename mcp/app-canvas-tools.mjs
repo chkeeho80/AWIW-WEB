@@ -22,6 +22,7 @@ const step = z.discriminatedUnion('op', [
   z.strictObject({ op: z.literal('add'), kind: z.enum(KINDS), ref: z.string().regex(/^[A-Za-z][A-Za-z0-9_]{0,31}$/).optional(), ...fields, characterId: id.optional(), assetId: id.optional(), from: z.array(name).max(12).optional(), near: name.optional(), x: z.number().finite().optional(), y: z.number().finite().optional() }),
   z.strictObject({ op: z.literal('wire'), from: name, to: name }), z.strictObject({ op: z.literal('unwire'), from: name, to: name }),
   z.strictObject({ op: z.literal('set'), id: name, fields: z.strictObject({ ...fields, x: z.number().finite().optional(), y: z.number().finite().optional() }) }),
+  z.strictObject({ op: z.literal('frame'), id: name, at: z.union([z.number().finite().min(0).max(3600), z.literal('last')]).describe('Seconds into the video, or "last" for the very frame it ends on.'), title: text(120).optional() }).describe('Take one frame of a made video card out as a new picture card beside it, at the video\'s full size: the frame at "at" seconds, or its last frame. The picture card can then start the next video or be changed like any picture.'),
   z.strictObject({ op: z.literal('remove'), id: name }), z.strictObject({ op: z.literal('group'), name: text(120).optional(), ids: z.array(name).min(2).max(200) }),
 ]);
 

@@ -457,6 +457,14 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
   const clipSpanText = id => { const span = s.clipSpan?.id === id ? s.clipSpan : null, at = value => Number.isFinite(value) ? value.toFixed(2) + tr('vwSec') : '—';
     return tr('vwSpan', { from: at(span?.from), to: at(span?.to) }); };
   const viewerVideo = () => host?.querySelector('[data-dc-viewer] video.dc-vw-media');
+  // Which frame the viewer stands on. A made video's frame rate is its frames over its length (24 for H3); any other video is taken as 24.
+  // A frame is shown from its own moment to the next one's, so the frame counted is the one on screen, and the one taken out.
+  const viewerFps = video => { const frames = result(byId(s.viewing))?.engine?.frames, fps = frames && video?.duration ? Math.round(frames / video.duration) : 0; return fps >= 8 && fps <= 120 ? fps : 24; };
+  const viewerFrame = video => { const fps = viewerFps(video), total = Math.max(1, Math.round((video.duration || 0) * fps)); return { fps, total, at: Math.min(total - 1, Math.floor(video.currentTime * fps + 1e-6)) }; };
+  function viewerAt() { const video = viewerVideo(), line = host?.querySelector('[data-dc-vw-at]'); if (!video || !line || !Number.isFinite(video.duration)) return;
+    const { fps, total, at } = viewerFrame(video); line.textContent = tr('vwAt', { t: (at / fps).toFixed(2), n: at + 1, of: total }); }
+  function viewerStepFrame(by) { const video = viewerVideo(); if (!video || !Number.isFinite(video.duration)) return; video.pause(); const { fps, total, at } = viewerFrame(video);
+    video.currentTime = (Math.max(0, Math.min(total - 1, at + by)) + 0.5) / fps; }
   function paintViewer() { const box = host?.querySelector('[data-dc-viewer]'); if (!box) return; const node = s.viewing && byId(s.viewing), shown = node && media(node);
     if (!node || !shown) { s.viewing = ''; box.hidden = true; box.innerHTML = ''; return; }
     const { group, rows } = viewGroup(node), at = rows.findIndex(row => row.id === node.id), value = result(node), check = value?.check, used = cutsStarted(node);
@@ -470,12 +478,16 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
         <h3>${esc(titleOf(node))}</h3>
         ${used.length ? sec(usedLabel(node), used.map(cut => 'C' + cut).join(' · ')) : ''}${sec(tr('intentLabel'), node.intent || '')}${sec(tr('seesLabel'), check?.sees ? (check.sees.length >= 690 && !/[.!?。]$/.test(check.sees.trim()) ? check.sees.trim() + '…' : check.sees) : '')}${check && check.note ? sec(tr(check.ok === false ? 'viewIssue' : 'viewChecked'), check.note) : ''}
         ${shown.kind === 'video' ? `<section class="dc-vw-sec dc-vw-tools"><h4>${esc(tr('vwTools'))}</h4>
+          <p class="dc-vw-at" data-dc-vw-at></p>
+          <div class="dc-vw-tool-row is-pair">${button('vw-step', tr('vwPrevFrame'), { value: '-1', title: tr('vwStepHint') })}${button('vw-step', tr('vwNextFrame'), { value: '1', title: tr('vwStepHint') })}</div>
           <div class="dc-vw-tool-row">${button('vw-frame', tr('vwFrame'), { value: node.id, title: tr('vwFrameHint') })}</div>
+          <div class="dc-vw-tool-row">${button('vw-last', tr('vwLast'), { value: node.id, title: tr('vwLastHint') })}</div>
           <div class="dc-vw-tool-row is-pair">${button('vw-in', tr('vwIn'), { value: node.id })}${button('vw-out', tr('vwOut'), { value: node.id })}</div>
           <p class="dc-vw-span" data-dc-vw-span>${esc(clipSpanText(node.id))}</p>
           <div class="dc-vw-tool-row">${button('vw-clip', tr('vwClip'), { value: node.id, off: !clipReady(node.id), title: tr('vwClipHint') })}</div></section>` : ''}
         <div class="dc-vw-foot">${looksNow().some(row => row.id === node.id) ? `${button('look-choose', tr('lookChooseCard'), { value: node.id, cls: 'is-primary' })}<p class="dc-vw-hint">${esc(tr('lookChooseHint'))}</p>` : waits ? `${button('group-approve', tr('viewApprove', { name: group.name }), { value: group.id, cls: 'is-primary' })}<p class="dc-vw-hint">${esc(tr('viewApproveHint'))}</p>` : group?.approved && !group.approved.changed ? `<p class="dc-vw-hint is-ok">${esc(tr('viewApproved', { name: group.name }))}</p>` : ''}
-          <p class="dc-vw-keys">${esc(tr('viewKeys'))}</p></div></aside></div>`;
+          <p class="dc-vw-keys">${esc(tr(shown.kind === 'video' ? 'viewKeysVideo' : 'viewKeys'))}</p></div></aside></div>`;
+    { const video = viewerVideo(); if (video) for (const type of ['timeupdate', 'seeked', 'loadedmetadata', 'pause']) video.addEventListener(type, viewerAt); }
     box.querySelector('.dc-vw-close')?.focus({ preventScroll: true }); }
   function viewStep(by) { const node = byId(s.viewing); if (!node) return; const { rows } = viewGroup(node), at = rows.findIndex(row => row.id === node.id);
     if (rows.length > 1) { s.viewing = rows[(at + by + rows.length) % rows.length].id; paintViewer(); } }
@@ -1310,8 +1322,9 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
       s.view.k = Math.max(0.2, Math.min(1, Math.min((width - 120) / (right - left), (height - 200) / (bottom - top)))); s.view.x = width / 2 - (left + right) / 2 * s.view.k; s.view.y = 70 + (height - 70) / 2 - (top + bottom) / 2 * s.view.k; applyView(); return paint(); }
     if (name === 'stale-reload') return void globalThis.location?.reload();
     if (name === 'view-open') { s.viewing = value; return paintViewer(); }
-    if (name === 'vw-frame') { const video = viewerVideo(); if (!video) return; video.pause(); const at = Math.round(video.currentTime * 100) / 100;
-      try { await flush(); await request(base() + '/apply', { ops: [{ op: 'frame', id: value, at }] }); await reloadBoard(); toast(tr('vwFrameDone', { at: at.toFixed(2) })); } catch (error) { report(error); } return; }
+    if (name === 'vw-step') return viewerStepFrame(Number(value) || 1);
+    if (name === 'vw-frame' || name === 'vw-last') { const video = viewerVideo(); if (!video) return; video.pause(); const last = name === 'vw-last', { fps, at: frame } = viewerFrame(video), at = frame / fps;
+      try { await flush(); await request(base() + '/apply', { ops: [{ op: 'frame', id: value, at: last ? 'last' : at }] }); await reloadBoard(); toast(last ? tr('vwLastDone') : tr('vwFrameDone', { at: at.toFixed(2) })); } catch (error) { report(error); } return; }
     if (name === 'vw-in' || name === 'vw-out') { const video = viewerVideo(); if (!video) return; video.pause(); if (s.clipSpan?.id !== value) s.clipSpan = { id: value };
       s.clipSpan[name === 'vw-in' ? 'from' : 'to'] = Math.round(video.currentTime * 100) / 100;
       const label = host.querySelector('[data-dc-vw-span]'); if (label) label.textContent = clipSpanText(value);
@@ -1594,7 +1607,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     openMenu(local(event.clientX, event.clientY), toCanvas(event.clientX, event.clientY)); }
   function keys(event) { if (!host || !s.board) return; if (filmView.on()) return filmView.key(event); const typing = event.target.closest?.('textarea,input,select,[contenteditable="true"]'), mod = event.ctrlKey || event.metaKey, key = event.key.toLowerCase();
     // While a picture is seen large: arrows go through its group, Escape puts it away; nothing else on the canvas moves.
-    if (s.viewing) { if (event.key === 'Escape') { event.preventDefault(); s.viewing = ''; return void paintViewer(); } if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') { event.preventDefault(); return void viewStep(event.key === 'ArrowLeft' ? -1 : 1); } if (!typing) return; }
+    if (s.viewing) { if (event.key === 'Escape') { event.preventDefault(); s.viewing = ''; return void paintViewer(); } if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') { event.preventDefault(); return void viewStep(event.key === 'ArrowLeft' ? -1 : 1); } if (!typing && (event.key === ',' || event.key === '.') && viewerVideo()) { event.preventDefault(); return void viewerStepFrame(event.key === ',' ? -1 : 1); } if (!typing) return; }
     // While a face is seen large: arrows go through the faces, Escape puts it away; nothing else on the canvas moves.
     if (s.dotOpen && event.key === 'Escape') { event.preventDefault(); return void closeDots(); }
     if (s.look) { if (event.key === 'Escape') { event.preventDefault(); return void action('cast-look-close', ''); } if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') { event.preventDefault(); return void action('cast-look-move', event.key === 'ArrowLeft' ? '-1' : '1'); } return; }

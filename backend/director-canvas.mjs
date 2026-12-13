@@ -1101,10 +1101,15 @@ export async function createDirectorCanvas({ videoModelPreset = null, videoModel
       grabbed.set(index, { fileId: saved.fileId, size: saved.size }); }
     for (const [index, op] of body.ops.entries()) { if (op.op !== 'frame' && op.op !== 'clip') continue; const board = owned(id), node = board.nodes.find(row => row.id === op.id), item = node && canvasMedia(board, node);
       if (!node || node.kind !== 'video' || item?.kind !== 'video') throw step(index, 'give a video card that holds a video.');
-      if (op.op === 'frame') { const at = Number(op.at); if (!Number.isFinite(at) || at < 0) throw step(index, 'say at which second ("at").');
-        const got = await fromVideo(board, item, 'frame.png', async (ffmpeg, input, output) => { const info = await probeClip(ffmpeg, input), time = Math.max(0, Math.min(Math.max(0, (info.seconds || 0) - 0.04), at));
-          await runFfmpeg(ffmpeg, ['-y', '-ss', time.toFixed(3), '-i', input, '-frames:v', '1', output]); return { at: Math.round(time * 100) / 100 }; });
-        const saved = await keepFile(id, got.bytes, 'image/png', `${node.title || 'Video'} · ${got.at}s.png`); grabbed.set(index, { fileId: saved.fileId, size: saved.size, at: got.at }); }
+      if (op.op === 'frame') { const last = op.at === 'last', at = Number(op.at); if (!last && (!Number.isFinite(at) || at < 0)) throw step(index, 'say at which second ("at"), or "last" for its very last frame.');
+        // The very frame asked for, counted from the start ("at" × the video's frame rate): seeking by time alone landed a frame early or
+        // late. "last" is the frame the video ends on — what the next shot carries on from.
+        const got = await fromVideo(board, item, 'frame.png', async (ffmpeg, input, output) => { const info = await probeClip(ffmpeg, input), fps = info.fps > 0 ? info.fps : 24, count = Math.max(1, Math.round((info.seconds || 0) * fps));
+          if (last) { await lastFrame(ffmpeg, input, output); return { at: Math.round((count - 1) / fps * 100) / 100, frame: count, last: true }; }
+          const frame = Math.max(0, Math.min(count - 1, Math.round(at * fps)));
+          await runFfmpeg(ffmpeg, ['-y', '-i', input, '-vf', `select=eq(n\\,${frame})`, '-fps_mode', 'passthrough', '-frames:v', '1', output]);
+          return { at: Math.round(frame / fps * 100) / 100, frame: frame + 1, ...(frame === count - 1 ? { last: true } : {}) }; });
+        const saved = await keepFile(id, got.bytes, 'image/png', `${node.title || 'Video'} · ${got.last ? 'last frame' : got.at + 's'}.png`); grabbed.set(index, { fileId: saved.fileId, size: saved.size, at: got.at, frame: got.frame, ...(got.last ? { last: true } : {}) }); }
       else { const from = Number(op.from), to = Number(op.to); if (!(Number.isFinite(from) && Number.isFinite(to) && from >= 0 && to - from >= 0.2)) throw step(index, 'say where the piece begins and ends ("from", "to"), at least 0.2 s apart.');
         const got = await fromVideo(board, item, 'piece.mp4', async (ffmpeg, input, output) => { const info = await probeClip(ffmpeg, input), end = Math.min(to, info.seconds || to), start = Math.min(from, Math.max(0, end - 0.2));
           await runFfmpeg(ffmpeg, ['-y', '-ss', start.toFixed(3), '-i', input, '-t', (end - start).toFixed(3), '-c:v', 'libx264', '-crf', '16', '-preset', 'veryfast', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '192k', output]);
@@ -1172,7 +1177,7 @@ export async function createDirectorCanvas({ videoModelPreset = null, videoModel
         // (See "grabbed" above.) The new card stands beside the video it was taken from, in that video's cut.
         else if (op.op === 'frame' || op.op === 'clip' || op.op === 'larger') { const node = find(index, op.id), made = grabbed.get(index); if (!made) throw step(index, op.op === 'larger' ? 'that picture could not be made larger.' : 'that could not be taken out of the video.');
           if (next.nodes.length >= LIMITS.nodes) throw fail(409, FULL, 'canvas_full'); const korean = /[가-힣]/.test(next.name || '') || /[가-힣]/.test(node.title || ''), unit = korean ? '초' : ' s';
-          const kind = op.op === 'clip' ? 'video' : 'image', label = op.op === 'larger' ? (korean ? '선명하게' : 'sharper') : op.op === 'frame' ? `${made.at}${unit}` : `${made.span[0]}–${made.span[1]}${unit}`;
+          const kind = op.op === 'clip' ? 'video' : 'image', label = op.op === 'larger' ? (korean ? '선명하게' : 'sharper') : op.op === 'frame' ? (made.last ? (korean ? '끝 장면' : 'last frame') : `${made.at}${unit}`) : `${made.span[0]}–${made.span[1]}${unit}`;
           const card = { id: randomUUID(), kind, title: words(typeof op.title === 'string' && op.title.trim() ? op.title : `${String(node.title || '').trim()} · ${label}`, 120), x: 0, y: 0, w: WIDTHS[kind] || 360, fileId: made.fileId, ...(node.ratio ? { ratio: node.ratio } : {}) };
           if (kind === 'image' && made.size) card.size = made.size; else if (node.size) card.size = node.size;
           [card.x, card.y] = clearSpot(next.nodes, node.x + node.w + 60, node.y, card.w, cardHeight(card)); next.nodes.push(card);
