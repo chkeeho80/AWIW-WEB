@@ -452,19 +452,43 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     const group = groups.find(row => !cut(row)) || groups[0] || null, ids = group ? group.nodeIds : [node.id];
     const rows = ids.map(byId).filter(row => row && ['image', 'video'].includes(row.kind) && media(row) && result(row)?.status === 'done' && !result(row)?.earlier).sort((a, b) => a.y - b.y || a.x - b.x);
     return { group, rows: rows.some(row => row.id === node.id) ? rows : [node, ...rows] }; }
-  // A stretch of the video in the large view, marked by the person (start, end), to be cut out as a card of its own.
+  const viewerVideo = () => host?.querySelector('[data-dc-viewer] video.dc-vw-media');
+  // --- taking a frame or a piece out of a video card ------------------------------------
+  // Opened from the card's tools: a strip under the card turns its own video frame by frame. A frame taken becomes a picture card beside
+  // it at the video's full size; a marked piece becomes a video card. (It lived in the large view, where nobody found it.)
+  // A made video's frame rate is its frames over its length (24 for H3); any other video is taken as 24. A frame is shown from its own
+  // moment to the next one's, so the frame counted is the one on screen, and the one taken out.
+  const grabVideo = () => s.grab ? els.get(s.grab.id)?.querySelector('video.dc-media') : null;
+  const grabFps = video => { const frames = result(byId(s.grab?.id))?.engine?.frames, fps = frames && video?.duration ? Math.round(frames / video.duration) : 0; return fps >= 8 && fps <= 120 ? fps : 24; };
+  const grabFrame = video => { const fps = grabFps(video), total = Math.max(1, Math.round((video.duration || 0) * fps)); return { fps, total, at: Math.min(total - 1, Math.max(0, Math.floor(video.currentTime * fps + 1e-6))) }; };
   const clipReady = id => s.clipSpan?.id === id && Number.isFinite(s.clipSpan.from) && Number.isFinite(s.clipSpan.to) && s.clipSpan.to - s.clipSpan.from >= 0.2;
   const clipSpanText = id => { const span = s.clipSpan?.id === id ? s.clipSpan : null, at = value => Number.isFinite(value) ? value.toFixed(2) + tr('vwSec') : '—';
     return tr('vwSpan', { from: at(span?.from), to: at(span?.to) }); };
-  const viewerVideo = () => host?.querySelector('[data-dc-viewer] video.dc-vw-media');
-  // Which frame the viewer stands on. A made video's frame rate is its frames over its length (24 for H3); any other video is taken as 24.
-  // A frame is shown from its own moment to the next one's, so the frame counted is the one on screen, and the one taken out.
-  const viewerFps = video => { const frames = result(byId(s.viewing))?.engine?.frames, fps = frames && video?.duration ? Math.round(frames / video.duration) : 0; return fps >= 8 && fps <= 120 ? fps : 24; };
-  const viewerFrame = video => { const fps = viewerFps(video), total = Math.max(1, Math.round((video.duration || 0) * fps)); return { fps, total, at: Math.min(total - 1, Math.floor(video.currentTime * fps + 1e-6)) }; };
-  function viewerAt() { const video = viewerVideo(), line = host?.querySelector('[data-dc-vw-at]'); if (!video || !line || !Number.isFinite(video.duration)) return;
-    const { fps, total, at } = viewerFrame(video); line.textContent = tr('vwAt', { t: (at / fps).toFixed(2), n: at + 1, of: total }); }
-  function viewerStepFrame(by) { const video = viewerVideo(); if (!video || !Number.isFinite(video.duration)) return; video.pause(); const { fps, total, at } = viewerFrame(video);
-    video.currentTime = (Math.max(0, Math.min(total - 1, at + by)) + 0.5) / fps; }
+  function grabShow() { const video = grabVideo(), box = host?.querySelector('[data-dc-grab]'); if (!video || !box || !Number.isFinite(video.duration)) return;
+    const { fps, total, at } = grabFrame(video), range = box.querySelector('[data-dc-grab-range]'), line = box.querySelector('[data-dc-grab-at]');
+    if (line) line.textContent = tr('vwAt', { t: (at / fps).toFixed(2), n: at + 1, of: total });
+    if (range) { range.max = String(total - 1); if (doc().activeElement !== range) range.value = String(at); range.style.setProperty('--p', (total > 1 ? at / (total - 1) * 100 : 100) + '%'); }
+    const span = box.querySelector('[data-dc-grab-span]'); if (span) span.textContent = clipSpanText(s.grab.id);
+    const go = box.querySelector('[data-dc-action="grab-clip"]'); if (go) go.disabled = !clipReady(s.grab.id); }
+  function grabTo(frame) { const video = grabVideo(); if (!video || !Number.isFinite(video.duration)) return; video.pause(); const { fps, total } = grabFrame(video);
+    video.currentTime = (Math.max(0, Math.min(total - 1, frame)) + 0.5) / fps; }
+  // The card's video is held still on the frame and follows the strip; it is drawn anew when the card is, so it is found again each time.
+  function grabHold(frame) { const video = grabVideo(); if (!video) return; video.pause(); video.loop = false;
+    if (!video.dataset.frameHeld) { video.dataset.frameHeld = '1'; for (const type of ['seeked', 'loadedmetadata', 'timeupdate']) video.addEventListener(type, grabShow); }
+    const go = () => { grabTo(frame ?? grabFrame(video).total - 1); grabShow(); }; if (Number.isFinite(video.duration) && video.readyState >= 1) go(); else video.addEventListener('loadedmetadata', go, { once: true }); }
+  // Opening the strip makes room for it: the canvas moves up just enough for the card and the strip under it to be seen whole.
+  function grabRoom() { const strip = host?.querySelector('[data-dc-grab]'), box = s.grab && geom.get(s.grab.id); if (!strip || strip.hidden || !box) return;
+    const rect = viewport().getBoundingClientRect(), height = rect.height / ui(), top = toScreen(box.x, box.y)[1], bottom = toScreen(box.x, box.y + box.h)[1];
+    const short = bottom + 12 + strip.offsetHeight + 12 - height, spare = top - 58 - 52; if (short <= 0) return;
+    s.view.y -= Math.min(short, Math.max(0, spare)); applyView(); topKey = ''; paintTop(); }
+  function paintGrab() { const box = host?.querySelector('[data-dc-grab]'); if (!box) return; const node = s.grab && byId(s.grab.id);
+    if (!node || !s.picked.has(node.id) || s.picked.size !== 1 || media(node)?.kind !== 'video' || s.drag) { if (s.drag) { box.hidden = true; return; } for (const video of host.querySelectorAll('video[data-frame-held]')) { video.loop = true; delete video.dataset.frameHeld; } s.grab = null; s.clipSpan = null; box.hidden = true; box.innerHTML = ''; box.dataset.for = ''; return; }
+    if (box.dataset.for !== node.id) { box.dataset.for = node.id;
+      box.innerHTML = `<div class="dc-grab-head"><span class="dc-grab-title">${esc(tr('grabTitle'))}</span><span class="dc-grab-at" data-dc-grab-at></span><button type="button" class="dc-grab-x" data-dc-action="grab-close" aria-label="${esc(tr('grabClose'))}" title="${esc(tr('grabClose'))}">×</button></div>
+        <div class="dc-grab-track"><button type="button" class="dc-grab-step" data-dc-action="grab-step" data-value="-1" aria-label="${esc(tr('vwPrevFrame'))}" title="${esc(tr('vwStepHint'))}">‹</button><input type="range" class="dc-grab-range" data-dc-grab-range min="0" max="1" step="1" value="1" aria-label="${esc(tr('grabTitle'))}"><button type="button" class="dc-grab-step" data-dc-action="grab-step" data-value="1" aria-label="${esc(tr('vwNextFrame'))}" title="${esc(tr('vwStepHint'))}">›</button></div>
+        <div class="dc-grab-row">${button('grab-frame', tr('grabThis'), { cls: 'is-primary', value: node.id, title: tr('vwFrameHint') })}${button('grab-last', tr('grabLast'), { value: node.id, title: tr('vwLastHint') })}</div>
+        <div class="dc-grab-piece"><span class="dc-grab-cap">${esc(tr('grabPiece'))}</span>${button('grab-in', tr('vwIn'), { value: node.id })}${button('grab-out', tr('vwOut'), { value: node.id })}<span class="dc-grab-span" data-dc-grab-span></span>${button('grab-clip', tr('grabClip'), { value: node.id, off: !clipReady(node.id), title: tr('vwClipHint') })}</div>`; }
+    box.hidden = false; grabHold(s.grab.frame); }
   function paintViewer() { const box = host?.querySelector('[data-dc-viewer]'); if (!box) return; const node = s.viewing && byId(s.viewing), shown = node && media(node);
     if (!node || !shown) { s.viewing = ''; box.hidden = true; box.innerHTML = ''; return; }
     const { group, rows } = viewGroup(node), at = rows.findIndex(row => row.id === node.id), value = result(node), check = value?.check, used = cutsStarted(node);
@@ -477,17 +501,8 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
       <aside class="dc-vw-side"><div class="dc-vw-head"><span class="dc-vw-count">${esc(rows.length > 1 ? tr('viewCount', { n: at + 1, of: rows.length }) : '')}${group ? `${rows.length > 1 ? ' · ' : ''}${esc(group.name)}` : ''}</span><button type="button" class="dc-vw-close" data-dc-action="view-close" title="${esc(tr('viewClose'))}" aria-label="${esc(tr('viewClose'))}"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button></div>
         <h3>${esc(titleOf(node))}</h3>
         ${used.length ? sec(usedLabel(node), used.map(cut => 'C' + cut).join(' · ')) : ''}${sec(tr('intentLabel'), node.intent || '')}${sec(tr('seesLabel'), check?.sees ? (check.sees.length >= 690 && !/[.!?。]$/.test(check.sees.trim()) ? check.sees.trim() + '…' : check.sees) : '')}${check && check.note ? sec(tr(check.ok === false ? 'viewIssue' : 'viewChecked'), check.note) : ''}
-        ${shown.kind === 'video' ? `<section class="dc-vw-sec dc-vw-tools"><h4>${esc(tr('vwTools'))}</h4>
-          <p class="dc-vw-at" data-dc-vw-at></p>
-          <div class="dc-vw-tool-row is-pair">${button('vw-step', tr('vwPrevFrame'), { value: '-1', title: tr('vwStepHint') })}${button('vw-step', tr('vwNextFrame'), { value: '1', title: tr('vwStepHint') })}</div>
-          <div class="dc-vw-tool-row">${button('vw-frame', tr('vwFrame'), { value: node.id, title: tr('vwFrameHint') })}</div>
-          <div class="dc-vw-tool-row">${button('vw-last', tr('vwLast'), { value: node.id, title: tr('vwLastHint') })}</div>
-          <div class="dc-vw-tool-row is-pair">${button('vw-in', tr('vwIn'), { value: node.id })}${button('vw-out', tr('vwOut'), { value: node.id })}</div>
-          <p class="dc-vw-span" data-dc-vw-span>${esc(clipSpanText(node.id))}</p>
-          <div class="dc-vw-tool-row">${button('vw-clip', tr('vwClip'), { value: node.id, off: !clipReady(node.id), title: tr('vwClipHint') })}</div></section>` : ''}
         <div class="dc-vw-foot">${looksNow().some(row => row.id === node.id) ? `${button('look-choose', tr('lookChooseCard'), { value: node.id, cls: 'is-primary' })}<p class="dc-vw-hint">${esc(tr('lookChooseHint'))}</p>` : waits ? `${button('group-approve', tr('viewApprove', { name: group.name }), { value: group.id, cls: 'is-primary' })}<p class="dc-vw-hint">${esc(tr('viewApproveHint'))}</p>` : group?.approved && !group.approved.changed ? `<p class="dc-vw-hint is-ok">${esc(tr('viewApproved', { name: group.name }))}</p>` : ''}
-          <p class="dc-vw-keys">${esc(tr(shown.kind === 'video' ? 'viewKeysVideo' : 'viewKeys'))}</p></div></aside></div>`;
-    { const video = viewerVideo(); if (video) for (const type of ['timeupdate', 'seeked', 'loadedmetadata', 'pause']) video.addEventListener(type, viewerAt); }
+          <p class="dc-vw-keys">${esc(tr('viewKeys'))}</p></div></aside></div>`;
     box.querySelector('.dc-vw-close')?.focus({ preventScroll: true }); }
   function viewStep(by) { const node = byId(s.viewing); if (!node) return; const { rows } = viewGroup(node), at = rows.findIndex(row => row.id === node.id);
     if (rows.length > 1) { s.viewing = rows[(at + by + rows.length) % rows.length].id; paintViewer(); } }
@@ -957,7 +972,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
   const SYMPTOMS = ['face-other', 'face-mush', 'lips', 'frozen', 'stutter', 'appears', 'drift', 'moment', 'restage', 'again'];
   const keptOf = value => { const key = value?.status === 'done' ? value.fileId || (value.promptId ? value.promptId + ':' + value.index : '') : ''; return Boolean(key && s.board?.kept?.[key]); };
   function paintBar() { const bar = host?.querySelector('[data-dc-bar]'); if (!bar) return;
-    const node = s.picked.size === 1 && !s.drag ? byId([...s.picked][0]) : null, show = node && node.kind !== 'text' && (!holds(node) || node.kind === 'character') && !s.ai?.cardIds.includes(node.id);
+    const node = s.picked.size === 1 && !s.drag ? byId([...s.picked][0]) : null, show = node && node.kind !== 'text' && (!holds(node) || node.kind === 'character') && !s.ai?.cardIds.includes(node.id) && s.grab?.id !== node.id;
     if (!show) { bar.hidden = true; barKey = ''; return; }
     const value = result(node), key = JSON.stringify([node.sound || null, value?.sound || null, node.id, inputs(node).map(row => [row.id, row.kind === 'text' ? 0 : media(row)?.key]), value?.status, value?.error, value?.face?.score, JSON.stringify(value?.drawnFrom || null), node.ratio, node.recipeId, node.models, node.spread, node.seconds, node.start, node.mode, node.engine, node.pace, node.voiceId, Boolean(media(node)), s.recipes.length, s.voices.length, node.casting, node.characterId, node.hold, node.ends, node.skip, node.move, node.mute, node.tight, node.close, (s.board.wires || []).filter(wire => wire.from === node.id).map(wire => wire.to).join(), node.inherit, node.view, value?.earlier, node.titled, node.subtitled, s.symptoms?.id === node.id ? [...s.symptoms.ids].join() : '', keptOf(value), s.board.preset?.id, s.asks.running.length, s.board.nodes.some(row => row.kind === 'video'), cardDetails.get(node.id) || '']);
     if (key !== barKey) { barKey = key; bar.innerHTML = barMarkup(node); } bar.hidden = false; for (const area of bar.querySelectorAll('.dc-intent-field')) fitLine(area); requestAnimationFrame(() => { for (const area of bar.querySelectorAll('.dc-intent-field')) fitLine(area); }); }
@@ -966,7 +981,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     const nodes = [...s.picked].map(byId).filter(Boolean); if (!nodes.length || s.drag) { tool.hidden = true; toolKey = ''; return; }
     const one = nodes.length === 1 ? nodes[0] : null, shown = one && one.kind !== 'text' ? media(one) : null, group = s.board.groups.find(row => row.nodeIds.length === nodes.length && row.nodeIds.every(id => s.picked.has(id)));
     const key = JSON.stringify([nodes.map(node => node.id), shown?.key, group?.id]); if (key !== toolKey) { toolKey = key;
-      tool.innerHTML = (shown?.kind === 'image' ? button('next-image', tr(one.kind === 'character' ? 'personPicture' : 'changePicture'), { icon: ICON.image, value: one.id }) + button('next-video', tr('toVideo'), { icon: ICON.video, value: one.id }) + (one.kind === 'image' ? button('larger', tr('larger'), { icon: ICON.image, value: one.id, title: tr('largerHint') }) : '') + '<span class="dc-divider"></span>' : '')
+      tool.innerHTML = (shown?.kind === 'video' && one.kind === 'video' ? button('grab-open', tr('grabOpen'), { icon: ICON.image, value: one.id, title: tr('grabOpenHint') }) + '<span class="dc-divider"></span>' : '') + (shown?.kind === 'image' ? button('next-image', tr(one.kind === 'character' ? 'personPicture' : 'changePicture'), { icon: ICON.image, value: one.id }) + button('next-video', tr('toVideo'), { icon: ICON.video, value: one.id }) + (one.kind === 'image' ? button('larger', tr('larger'), { icon: ICON.image, value: one.id, title: tr('largerHint') }) : '') + '<span class="dc-divider"></span>' : '')
         + (nodes.length > 1 && nodes.every(node => node.kind === 'video' && media(node)) ? button('join', tr('joinTool'), { icon: ICON.video }) + '<span class="dc-divider"></span>' : '') + (one?.kind === 'video' && one.mode === 'join' && !Number.isFinite(one.at) && s.board?.preset?.id !== 'mv' ? button('sound-open', tr('soundOpen'), { icon: ICON.audio, value: one.id }) + '<span class="dc-divider"></span>' : '') + button('ask', tr('askAi'), { icon: ICON.ai }) + button('duplicate', tr('duplicate'), { icon: ICON.copy }) + (group ? button('ungroup', tr('ungroup'), { icon: ICON.group, value: group.id }) : nodes.length > 1 ? button('group', tr('groupUp'), { icon: ICON.group }) : '')
         + (s.board?.preset ? (nodes.every(node => /^\s*\((?:보류|set aside)\)/i.test(node.title || '')) ? button('bring-back', tr('bringBack'), { icon: ICON.group, title: tr('bringBackHint') }) : button('set-aside', tr('setAside'), { icon: ICON.group, title: tr('setAsideHint') })) : '') + (shown ? `<a class="dc-btn" href="${esc(shown.url)}" download="${esc(titleOf(one))}">${ICON.down}<span>${esc(tr('download'))}</span></a>` : '') + button('delete', tr('remove'), { icon: ICON.trash, cls: 'is-danger' }); }
     tool.hidden = false; if (!tool.matches(':hover')) tool.dataset.folded = tool.offsetWidth; }
@@ -1053,6 +1068,9 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     // to its right, so the icon under the pointer stays where it is (centred on its full width, the whole row slid about).
     if (tool) { const [x, y] = toScreen((left + right) / 2, top), half = (Number(tool.dataset.folded) || tool.offsetWidth) / 2; tool.style.left = hold(x, half + 12, Math.max(half + 12, width - half - 12)) - half + 'px'; tool.style.top = Math.max(y - 10, 58 + tool.offsetHeight) + 'px'; }
     if (bar && boxes.length === 1) { const [x, y] = dock(bar, boxes[0], width, height); bar.style.left = x + 'px'; bar.style.top = y + 'px'; }
+    // The frame strip hangs under its card, centred on it, kept on screen.
+    { const strip = host.querySelector('[data-dc-grab]'), box = s.grab && geom.get(s.grab.id); if (strip && !strip.hidden && box) { const [x, y] = toScreen(box.x + box.w / 2, box.y + box.h), across = toScreen(box.x + box.w, 0)[0] - toScreen(box.x, 0)[0]; strip.style.width = Math.round(hold(across, 360, 520)) + 'px';
+      strip.style.left = hold(x - strip.offsetWidth / 2, 12, Math.max(12, width - strip.offsetWidth - 12)) + 'px'; strip.style.top = hold(y + 12, 58, Math.max(58, height - strip.offsetHeight - 12)) + 'px'; } }
     liftPulse(); }
   function liftPulse() { clearPulse(); const bar = host?.querySelector('[data-dc-bar]'), pulse = host?.querySelector('[data-dc-pulse]'); if (!bar || bar.hidden || !pulse || pulse.hidden || s.picked.size !== 1) return;
     // The AI's box at the bottom right never lies over the picked card's box: it moves up above it, between it and the steps at
@@ -1122,7 +1140,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
       : `<p class="dc-pulse-step">${esc(pulseDone.failed ? tr('pulseFailed', { reason: pulseDone.error || tr('error') }) : tr('pulseDone'))}</p>`;
     { const now = box.querySelector('[data-dc-pulse-said]'); if (now) now.scrollTop = now.textContent === wasText ? wasTop : 0; }
     tick(); if (recent && !ask && !active) setTimeout(paintPulse, pulseDone.failed ? 30100 : 6100); }
-  function paint(force = false) { if (!host || !s.board) { paintTop(); return; } paintNodes(force); paintBar(); paintTools(); paintMenu(); paintBlank(); paintAi(); paintAsking(); paintPulse(); if (s.look) paintLook(); place(); paintTop(); paintSteps(); paintRowNav(); paintSound(); paintFilm(); }
+  function paint(force = false) { if (!host || !s.board) { paintTop(); return; } paintNodes(force); paintBar(); paintTools(); paintGrab(); paintMenu(); paintBlank(); paintAi(); paintAsking(); paintPulse(); if (s.look) paintLook(); place(); paintTop(); paintSteps(); paintRowNav(); paintSound(); paintFilm(); }
 
   // --- what can be done on the canvas ------------------------------------------
   // A wire may not point back at what feeds it, and a text card takes nothing in.
@@ -1322,15 +1340,15 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
       s.view.k = Math.max(0.2, Math.min(1, Math.min((width - 120) / (right - left), (height - 200) / (bottom - top)))); s.view.x = width / 2 - (left + right) / 2 * s.view.k; s.view.y = 70 + (height - 70) / 2 - (top + bottom) / 2 * s.view.k; applyView(); return paint(); }
     if (name === 'stale-reload') return void globalThis.location?.reload();
     if (name === 'view-open') { s.viewing = value; return paintViewer(); }
-    if (name === 'vw-step') return viewerStepFrame(Number(value) || 1);
-    if (name === 'vw-frame' || name === 'vw-last') { const video = viewerVideo(); if (!video) return; video.pause(); const last = name === 'vw-last', { fps, at: frame } = viewerFrame(video), at = frame / fps;
-      try { await flush(); await request(base() + '/apply', { ops: [{ op: 'frame', id: value, at: last ? 'last' : at }] }); await reloadBoard(); toast(last ? tr('vwLastDone') : tr('vwFrameDone', { at: at.toFixed(2) })); } catch (error) { report(error); } return; }
-    if (name === 'vw-in' || name === 'vw-out') { const video = viewerVideo(); if (!video) return; video.pause(); if (s.clipSpan?.id !== value) s.clipSpan = { id: value };
-      s.clipSpan[name === 'vw-in' ? 'from' : 'to'] = Math.round(video.currentTime * 100) / 100;
-      const label = host.querySelector('[data-dc-vw-span]'); if (label) label.textContent = clipSpanText(value);
-      const go = host.querySelector('[data-dc-viewer] [data-dc-action="vw-clip"]'); if (go) go.disabled = !clipReady(value); return; }
-    if (name === 'vw-clip') { if (!clipReady(value)) return toast(tr('vwClipNeed'), 'error'); const { from, to } = s.clipSpan;
-      try { await flush(); await request(base() + '/apply', { ops: [{ op: 'clip', id: value, from, to }] }); s.clipSpan = null; await reloadBoard(); toast(tr('vwClipDone', { from: from.toFixed(2), to: to.toFixed(2) })); } catch (error) { report(error); } return; }
+    if (name === 'grab-open') { if (!byId(value)) return; if (s.viewing) { s.viewing = ''; paintViewer(); } s.grab = { id: value }; s.clipSpan = null; paint(); grabRoom(); return place(); }
+    if (name === 'grab-close') { s.grab = null; paint(); return place(); }
+    if (name === 'grab-step') { const video = grabVideo(); if (video && Number.isFinite(video.duration)) grabTo(grabFrame(video).at + (Number(value) || 1)); return; }
+    if (name === 'grab-frame' || name === 'grab-last') { const video = grabVideo(); if (!video || !Number.isFinite(video.duration)) return; video.pause(); const last = name === 'grab-last', { fps, at: frame, total } = grabFrame(video), at = frame / fps;
+      try { await flush(); await request(base() + '/apply', { ops: [{ op: 'frame', id: value, at: last ? 'last' : at }] }); if (s.grab) s.grab.frame = last ? total - 1 : frame; await reloadBoard(); toast(last ? tr('vwLastDone') : tr('vwFrameDone', { at: at.toFixed(2) })); } catch (error) { report(error); } return; }
+    if (name === 'grab-in' || name === 'grab-out') { const video = grabVideo(); if (!video || !Number.isFinite(video.duration)) return; video.pause(); if (s.clipSpan?.id !== value) s.clipSpan = { id: value };
+      const { fps, at } = grabFrame(video); s.clipSpan[name === 'grab-in' ? 'from' : 'to'] = Math.round(at / fps * 100) / 100; return grabShow(); }
+    if (name === 'grab-clip') { if (!clipReady(value)) return toast(tr('vwClipNeed'), 'error'); const { from, to } = s.clipSpan, video = grabVideo();
+      try { await flush(); await request(base() + '/apply', { ops: [{ op: 'clip', id: value, from, to }] }); s.clipSpan = null; if (s.grab && video) s.grab.frame = grabFrame(video).at; await reloadBoard(); toast(tr('vwClipDone', { from: from.toFixed(2), to: to.toFixed(2) })); } catch (error) { report(error); } return; }
     if (name === 'view-close') { s.viewing = ''; return paintViewer(); }
     if (name === 'view-step') return viewStep(Number(value) || 1);
     if (name === 'group-approve') { const group = findGroup(value); if (!group) return; if (s.viewing) { s.viewing = ''; paintViewer(); }
@@ -1607,7 +1625,10 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     openMenu(local(event.clientX, event.clientY), toCanvas(event.clientX, event.clientY)); }
   function keys(event) { if (!host || !s.board) return; if (filmView.on()) return filmView.key(event); const typing = event.target.closest?.('textarea,input,select,[contenteditable="true"]'), mod = event.ctrlKey || event.metaKey, key = event.key.toLowerCase();
     // While a picture is seen large: arrows go through its group, Escape puts it away; nothing else on the canvas moves.
-    if (s.viewing) { if (event.key === 'Escape') { event.preventDefault(); s.viewing = ''; return void paintViewer(); } if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') { event.preventDefault(); return void viewStep(event.key === 'ArrowLeft' ? -1 : 1); } if (!typing && (event.key === ',' || event.key === '.') && viewerVideo()) { event.preventDefault(); return void viewerStepFrame(event.key === ',' ? -1 : 1); } if (!typing) return; }
+    if (s.viewing) { if (event.key === 'Escape') { event.preventDefault(); s.viewing = ''; return void paintViewer(); } if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') { event.preventDefault(); return void viewStep(event.key === 'ArrowLeft' ? -1 : 1); } if (!typing) return; }
+    // While a frame strip is open: , and . move one frame, Escape closes it.
+    if (s.grab && !typing) { if (event.key === 'Escape') { event.preventDefault(); s.grab = null; paint(); return void place(); }
+      if (event.key === ',' || event.key === '.') { event.preventDefault(); const video = grabVideo(); if (video && Number.isFinite(video.duration)) grabTo(grabFrame(video).at + (event.key === ',' ? -1 : 1)); return; } }
     // While a face is seen large: arrows go through the faces, Escape puts it away; nothing else on the canvas moves.
     if (s.dotOpen && event.key === 'Escape') { event.preventDefault(); return void closeDots(); }
     if (s.look) { if (event.key === 'Escape') { event.preventDefault(); return void action('cast-look-close', ''); } if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') { event.preventDefault(); return void action('cast-look-move', event.key === 'ArrowLeft' ? '-1' : '1'); } return; }
@@ -1628,7 +1649,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     host = element; controller = new AbortController(); events = new AbortController(); const options = { signal: events.signal }, view = doc().defaultView;
     host.innerHTML = `<section class="dc" aria-label="${esc(tr('canvas'))}"><div class="dc-stage"><div class="dc-top" data-dc-top data-dc-overlay></div><div class="dc-steps" data-dc-steps data-dc-overlay hidden></div>`
       + `<div class="dc-viewport" data-dc-viewport tabindex="0"><div class="dc-layer" data-dc-layer><div data-dc-songrows></div><div data-dc-groups></div><svg class="dc-wires" data-dc-wires aria-hidden="true"></svg></div>`
-      + `<div class="dc-marquee" data-dc-marquee hidden></div><div class="dc-transport" data-dc-transport data-dc-overlay hidden></div><div class="dc-rownav" data-dc-rownav data-dc-overlay hidden></div><div class="dc-tool" data-dc-tool data-dc-overlay hidden></div><div class="dc-bar" data-dc-bar data-dc-overlay hidden></div><div class="dc-pop dc-menu" data-dc-menu data-dc-overlay hidden></div><div class="dc-blank" data-dc-blank data-dc-overlay hidden></div><div class="dc-ai" data-dc-ai data-dc-overlay hidden></div><div class="dc-pulse" data-dc-pulse data-dc-overlay hidden></div><div class="dc-picker" data-dc-picker data-dc-overlay hidden></div><div class="dc-look" data-dc-look data-dc-overlay hidden></div><div class="dc-sound" data-dc-sound data-dc-overlay hidden></div><div class="dc-viewer" data-dc-viewer data-dc-overlay hidden></div><div class="dc-stale" data-dc-stale data-dc-overlay hidden></div></div><div class="dc-film" data-dc-film data-dc-overlay hidden></div></div>`
+      + `<div class="dc-marquee" data-dc-marquee hidden></div><div class="dc-transport" data-dc-transport data-dc-overlay hidden></div><div class="dc-rownav" data-dc-rownav data-dc-overlay hidden></div><div class="dc-tool" data-dc-tool data-dc-overlay hidden></div><div class="dc-grab" data-dc-grab data-dc-overlay hidden></div><div class="dc-bar" data-dc-bar data-dc-overlay hidden></div><div class="dc-pop dc-menu" data-dc-menu data-dc-overlay hidden></div><div class="dc-blank" data-dc-blank data-dc-overlay hidden></div><div class="dc-ai" data-dc-ai data-dc-overlay hidden></div><div class="dc-pulse" data-dc-pulse data-dc-overlay hidden></div><div class="dc-picker" data-dc-picker data-dc-overlay hidden></div><div class="dc-look" data-dc-look data-dc-overlay hidden></div><div class="dc-sound" data-dc-sound data-dc-overlay hidden></div><div class="dc-viewer" data-dc-viewer data-dc-overlay hidden></div><div class="dc-stale" data-dc-stale data-dc-overlay hidden></div></div><div class="dc-film" data-dc-film data-dc-overlay hidden></div></div>`
       + `<input type="file" data-dc-file hidden multiple accept="image/png,image/jpeg,image/webp,video/mp4,video/webm,audio/wav,audio/mpeg,audio/flac"></section>`;
     const port = viewport(); soundPanel.bind(host.querySelector('[data-dc-sound]'), events.signal); filmView.bind(host.querySelector('[data-dc-film]'), events.signal);
     port.addEventListener('pointerdown', songDown, { ...options, capture: true }); doc().addEventListener('pointermove', songMove, options); doc().addEventListener('pointerup', songUp, options); doc().addEventListener('pointercancel', songUp, options);
@@ -1639,7 +1660,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     port.addEventListener('wheel', event => { if (event.target.closest('[data-dc-overlay],textarea')) return; event.preventDefault(); zoomAt(Math.exp(-event.deltaY * .0015), local(event.clientX, event.clientY)); }, { ...options, passive: false });
     host.addEventListener('mouseover', peekOn); host.addEventListener('mouseout', event => { if (event.target.closest?.('[data-dc-take-peek]') && !event.relatedTarget?.closest?.('[data-dc-take-peek]')) peekOff(); });
     host.addEventListener('click', event => { if (event.target.matches('.dc-vw-stage,[data-dc-viewer]')) { s.viewing = ''; return paintViewer(); } if (event.target.matches('[data-dc-look]')) { s.look = null; return paintLook(); } if (event.target.matches('[data-dc-picker]')) { s.picker = null; return paintPicker(); } const target = event.target.closest('[data-dc-action]'); if (songDragged) { songDragged = false; return; } if (!target && event.target.closest('[data-dc-song-lane]')) return; if (!target || target.disabled) return; void Promise.resolve(action(target.dataset.dcAction, target.dataset.value || '', target)).catch(report); }, options);
-    host.addEventListener('input', event => { const target = event.target, node = target.closest('.dc-node') ? byId(target.closest('.dc-node').dataset.id) : byId([...s.picked][0]); if (target.matches('.dc-intent-field')) fitLine(target); if (target.matches('[data-dc-menu-q]')) return narrowMenu(target);
+    host.addEventListener('input', event => { if (event.target.matches?.('[data-dc-grab-range]')) return void grabTo(Number(event.target.value)); const target = event.target, node = target.closest('.dc-node') ? byId(target.closest('.dc-node').dataset.id) : byId([...s.picked][0]); if (target.matches('.dc-intent-field')) fitLine(target); if (target.matches('[data-dc-menu-q]')) return narrowMenu(target);
       if (target.matches('[data-dc-text]') && node) { node.text = target.value; growText(target); measure(); paintWires(); place(); touch(); }
       else if (target.matches('[data-dc-prompt]') && node) { node.prompt = target.value; touch(); }
       else if (target.matches('[data-dc-lyrics]') && node) { node.lyrics = target.value; touch(); }
