@@ -52,6 +52,16 @@ export function createImpressions({db,gallery,continuity,host,dreamBusy,reflecti
     const assets=gallery.reminiqueAssets(rows.map(row=>row.asset));
     return rows.map(row=>record(row,state.omitted,assets)).filter(Boolean);
   }
+  // Reuse only existing, version-matched frame colors. No new sampling or
+  // model call, and the interpretation text is never a taste signal.
+  function frameColors(id,kind,omitted) {
+    if (!prefs.get().automatic) return;
+    const row=known.get(id);
+    if (!row) return;
+    const item=visible(id,omitted);
+    if (item?.kind!==kind || item.version!==row.version) return;
+    try { return JSON.parse(row.sample).frames; } catch { return; }
+  }
   function remove(id,ignore=true) {
     stop();
     const row=known.get(id);
@@ -247,5 +257,5 @@ export function createImpressions({db,gallery,continuity,host,dreamBusy,reflecti
     return {data:{automatic:!!automatic,revision,running:!!pending,enabled:state.active,taste,
       items:rows.map(({version,...row})=>({...row,peer:companion(row,rows)?.id}))}};
   }
-  return {list,remove,handle,stop,busy:()=>!!pending,automatic:()=>!!prefs.get().automatic,close(){closed=true;stop();}};
+  return {list,frameColors,remove,handle,stop,busy:()=>!!pending,automatic:()=>!!prefs.get().automatic,close(){closed=true;stop();}};
 }

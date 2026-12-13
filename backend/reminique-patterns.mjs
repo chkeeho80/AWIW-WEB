@@ -1,8 +1,10 @@
 import { receiptKey } from './reminique-creation.mjs';
+import { styleFields } from '../src/reminique-style-fields.js';
+import { pickedStyle, savedGrade } from './reminique-style.mjs';
 
 // Only these switches persist. All observations are derived afresh from the
 // visible journal, so forgetting an output also withdraws its evidence.
-const topics=['direction','duration','sound','medium','tempo','imageShape','hair','pickedImage','pickedVideo'];
+const topics=['direction','duration','sound','medium','tempo','imageShape','hair','pickedImage','pickedVideo',...Object.keys(styleFields)];
 const badRequest=()=>Object.assign(new Error('Invalid pattern option.'),{statusCode:400});
 export function patternControls(db) {
   db.exec('CREATE TABLE IF NOT EXISTS memory_hidden_patterns(topic TEXT PRIMARY KEY)');
@@ -89,7 +91,7 @@ function assess(dates,bucket,today){
   return assessment;
 }
 
-export function createPatternReader(timeZone,now=Date.now()) {
+export function createPatternReader(timeZone,now=Date.now(),sampleFrames) {
   let calendar;
   try {
     calendar=new Intl.DateTimeFormat('sv-SE',{timeZone:timeZone||undefined,year:'numeric',month:'2-digit',day:'2-digit'});
@@ -100,7 +102,7 @@ export function createPatternReader(timeZone,now=Date.now()) {
     if (!info || typeof info!=='object') return;
     const fingerprint=receiptKey(info);
     const job=info.environmentId && info.promptId ? receiptKey([type,info.environmentId,info.promptId]) : '';
-    const entry={fingerprint,at:Date.parse(info.createdAt),job,values:describe(type,info)};
+    const entry={fingerprint,at:Date.parse(info.createdAt),job,type,info,values:{...describe(type,info),...savedGrade(type,info)}};
     if (!receipts.has(id)) receipts.set(id,[]);
     receipts.get(id).push(entry);
   }
@@ -108,11 +110,14 @@ export function createPatternReader(timeZone,now=Date.now()) {
     const stamp=Date.parse(at);
     if (!Number.isFinite(stamp)) return;
     if (action==='picked') {
-      if (!['image','video'].includes(asset?.kind) || !['landscape','portrait','square'].includes(now)) return;
-      const date=calendar.format(stamp), topic=asset.kind==='image'?'pickedImage':'pickedVideo';
+      if (!['image','video','audio'].includes(asset?.kind)) return;
+      const date=calendar.format(stamp);
+      const values={};
+      if (asset.kind!=='audio' && ['landscape','portrait','square'].includes(now))
+        values[asset.kind==='image'?'pickedImage':'pickedVideo']=now;
       // Reopening a room or choosing the same file again on one day cannot
       // turn a single alternative into a majority.
-      picks.set(date+'/'+asset.id,{date,id:asset.id,values:{[topic]:now}});
+      if (!picks.has(date+'/'+asset.id)) picks.set(date+'/'+asset.id,{date,id:asset.id,kind:asset.kind,values});
       return;
     }
     if (action==='hair') {
@@ -146,7 +151,18 @@ export function createPatternReader(timeZone,now=Date.now()) {
       note({...event,date:calendar.format(event.stamp)});
     }
     for (const event of changes.values()) note(event);
-    for (const event of picks.values()) note(event);
+    // One candidate cannot create a style merely by being picked again on
+    // several days. Keep the most recent vote per asset for these details.
+    const chosen=new Set();
+    for (const event of [...picks.values()].sort((a,b)=>b.date.localeCompare(a.date))) {
+      note(event);
+      if (chosen.has(event.id) || dayNumber(event.date)>today) continue;
+      chosen.add(event.id);
+      const id=event.id.slice(2),matches=receipts.get(id);
+      const receipt=matches?.length===1?matches[0]:undefined;
+      const frames=event.kind==='audio'?undefined:sampleFrames?.(id,event.kind);
+      note({...event,values:pickedStyle(event.kind,receipt,frames)});
+    }
     const items=[];
     let availableDays=0;
     for (const [topic,bucket] of buckets) {

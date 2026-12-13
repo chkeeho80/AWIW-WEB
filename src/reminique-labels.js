@@ -1,4 +1,5 @@
 import { getLocale } from './i18n.js';
+import { styleFields, styleValues } from './reminique-style-fields.js';
 
 const L=(ko,en)=>getLocale()==='ko'?ko:en;
 export function reasonLabel({topic,value,action,cause}) {
@@ -13,7 +14,7 @@ export function reasonLabel({topic,value,action,cause}) {
   })[cause];
   return {what,why};
 }
-export const topicName=key=>({
+export const topicName=key=>Object.hasOwn(styleFields,key)?L(styleFields[key].ko,styleFields[key].en):({
   direction:L('영상 방향','Video orientation'),duration:L('영상 길이','Clip length'),
   sound:L('영상 소리 생성','Video audio generation'),medium:L('결과물 종류','Output type'),
   tempo:L('음악 빠르기','Music tempo'),imageShape:L('이미지 방향','Image orientation'),
@@ -21,7 +22,7 @@ export const topicName=key=>({
   pickedImage:L('직접 고른 이미지 방향','Chosen image orientation'),
   pickedVideo:L('직접 고른 영상 방향','Chosen video orientation'),
 })[key];
-export const valueName=value=>({
+export const valueName=value=>Object.hasOwn(styleValues,value)?L(...styleValues[value]):({
   landscape:L('가로','Landscape'),portrait:L('세로','Portrait'),square:L('정사각형','Square'),
   withAudio:L('소리 켜짐','Audio on'),silent:L('소리 꺼짐','Audio off'),
   short:L('6초 이하','Up to 6s'),mediumLength:L('7~10초','7–10s'),long:L('11초 이상','11s or more'),

@@ -31,12 +31,12 @@ const image=['imageShape','pickedImage'],framing=['direction','pickedVideo'],vid
 const nonCreative=/디버그|오류|번역|검수|분석|검사|평가|확인만|설명만|\b(?:debug|error|translate|review|evaluate|analy[sz]e|inspect|diagnose)\b/i;
 const creative=/만들|만드|그려|그리|생성|기획|제안|추천|제작|편집|연출|계획|프롬프트|디자인|구상|작곡|뽑아|짜\s*줘|구성|해\s*줘|써\s*줘|바꿔|촬영|찍어|\b(?:make|create|draw|design|compose|plan|suggest|recommend|generate|render|edit|prompt|direct|write|shoot)\b/i;
 
-export function workspaceTopics({task,text='',preset=false,cards=[]}) {
+export function workspaceTopics({task,text='',preset=false,cards=[]},includeStyle=false) {
   const words=requestWords(text);
   const named=mentionedTopics(words);
   let allowed=[];
   switch (task) {
-    case 'companion': return nonCreative.test(words)?new Set():relevant(words);
+    case 'companion': return nonCreative.test(words)?new Set():relevant(words,includeStyle);
     case 'home': {
       if (/효과음|나레이션|내레이션|음성|낭독|\b(?:sfx|voice|narration|sound effect)\b/i.test(words) && !named.has('direction')) break;
       if (named.has('direction')) allowed=[...framing,'duration'];
@@ -70,14 +70,14 @@ export function workspaceTopics({task,text='',preset=false,cards=[]}) {
       break;
     }
   }
-  return automaticTopics(allowed,words);
+  return automaticTopics(allowed,words,includeStyle);
 }
 
 export async function referenceFor(input,context,signal) {
   signal?.throwIfAborted();
   const read=scope.getStore();
   if (!read || !context) return input;
-  const topics=workspaceTopics(context);
+  const topics=workspaceTopics(context,true);
   if (!topics.size) return input;
   const timeout=AbortSignal.timeout(3000);
   const bound=signal?AbortSignal.any([signal,timeout]):timeout;
@@ -90,7 +90,7 @@ export async function referenceFor(input,context,signal) {
     const brief=await Promise.race([read(bound),interrupted]);
     if (bound.aborted || !brief) return input;
     const personal=context.task==='companion' && brief.recording && brief.reference?.enabled && !brief.unavailable
-      ? context.preferences?.(topics,brief.items) : '';
+      ? context.preferences?.(workspaceTopics(context),brief.items) : '';
     const hint=[personal,workspaceHint(brief,topics,context.task,context.text,context.onDefaults)].filter(Boolean).join('\n');
     if (!hint) return input;
     if (typeof input==='string' && context.task==='companion') return input+'\n\n'+hint;

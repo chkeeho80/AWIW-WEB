@@ -1,10 +1,13 @@
 import { createHash } from 'node:crypto';
+import { styleFields, styleValues } from '../src/reminique-style-fields.js';
+import { styleLabels } from './reminique-style.mjs';
 import { automaticTopics, requestWords, skipsMemory, shape, duration, audio } from './reminique-intent.mjs';
 
 // A closed vocabulary is the entire boundary between local observations and
 // the provider prompt. Never interpolate names, IDs, dates or free-form text.
 const shapes={landscape:'가로',portrait:'세로',square:'정사각형'};
 const fields={
+  ...styleLabels,
   direction:['영상 방향',shapes],imageShape:['이미지 방향',shapes],
   pickedImage:['후보 중 직접 고른 이미지 방향',shapes],pickedVideo:['후보 중 직접 고른 영상 방향',shapes],
   duration:['영상 길이(초 반올림)',{short:'6초 이하',mediumLength:'7~10초',long:'11초 이상'}],
@@ -136,7 +139,7 @@ export function validChoice(choice,roomId,provider) {
 }
 
 export { skipsMemory, shape, duration, audio };
-export function relevant(text) {
+export function relevant(text,includeStyle=false) {
   text=requestWords(text);
   const topics=new Set();
   // Reporting a finished action is not a request to compose the next one.
@@ -147,7 +150,7 @@ export function relevant(text) {
       /(?:개발|코드|오류|디버그|버그|테스트|\b(?:code|debug|test|bug|api)\b)/i.test(text)) return topics;
   const named=mentionedTopics(text);
   if(named.size>1)named.delete('medium');
-  return automaticTopics(named,text);
+  return automaticTopics(named,text,includeStyle);
 }
 export function mentionedTopics(text) {
   const topics=new Set();
@@ -180,6 +183,16 @@ function describe({topic,current,previous,stated,steady}) {
   return name+' — '+(previous?'이전 '+line(previous)+' → ':'')+(steady?'꾸준히 반복 · ':'')+'최근 '+line(current);
 }
 
+// A warmer correction can be compensation for a cold source. If the actual
+// selected samples lean the other way, leave this choice to the current idea.
+function compatible(items) {
+  const grade=items.find(item=>item.topic==='photoTemperature')?.current.value;
+  const palette=items.find(item=>item.topic==='pickedImagePalette')?.current.value;
+  if (grade && palette && (grade==='warmer')!==(palette==='warmPalette'))
+    return items.filter(item=>item.topic!=='photoTemperature' && item.topic!=='pickedImagePalette');
+  return items;
+}
+
 // A generated frame and a picked frame describe the same choice. Leave
 // conflicting observations open unless the user stated a preference.
 function creativeDefaults(items) {
@@ -195,11 +208,16 @@ function creativeDefaults(items) {
 
 function proposalGuide(defaults,korean,request='') {
   const steps=[];
+  const accents=new Map();
   const planning=/(?:기획|제안|계획|구상|연출|\b(?:plan|propose|suggest|concept)\b)/i.test(request);
   const clip=[];
   for (const [topic,value] of Object.entries(defaults)) {
     const [name,labels]=fields[topic];
-    if (topic==='sound' && value==='silent') {
+    if (Object.hasOwn(styleFields,topic)) {
+      const domain=styleFields[topic].domain;
+      if (!accents.has(domain)) accents.set(domain,[]);
+      accents.get(domain).push(styleValues[value][korean?0:1]);
+    } else if (topic==='sound' && value==='silent') {
       clip.push(korean?'무음':'silent');
       steps.push(korean?'음향 설명은 ‘무음’ 한 단어로 끝내세요. 나머지 장면은 카메라에 보이는 색과 빛, 움직임만으로 묘사하세요.'
         :'Keep the clip silent. Convey the scene visually without audible cues, dialogue, effects or music.');
@@ -225,6 +243,16 @@ function proposalGuide(defaults,korean,request='') {
     // A choice applies to each individual clip, never to a whole work.
     if (planning && defaults.duration) steps.push(korean?'길이는 클립 한 개 기준입니다.':'The length applies to each individual clip.');
   }
+  for (const [domain,values] of accents) {
+    const traits=values.join(', ');
+    if (domain==='music') {
+      steps.push(korean?'음악은 ‘'+traits+'’ 흐름에 맞춰 처음부터 끝까지 악기나 소리의 강도가 어떻게 변하는지 구체적으로 표현하세요.'
+        :'Shape the music around '+traits+'. Describe how the intensity or instrumentation evolves from start to finish.');
+    } else {
+      steps.push(korean?(domain==='image'?'이미지':'영상')+'에 ‘'+traits+'’ 조건을 적용해 장면을 구체적으로 표현하세요.'
+        :'Describe the '+domain+' with these visual choices in the scene: '+traits+'.');
+    }
+  }
   if (!steps.length) return '';
   return (korean?'이번 창작안에서 비어 있는 조건만 다음과 같이 채우세요. ':'For the first proposal, fill only open choices as follows. ')+steps.join(' ')+
     (korean?' 현재 요청과 작업 조건이 우선입니다. 답하기 전에 제안 전체가 선택한 조건과 일치하는지 확인하세요.'
@@ -237,7 +265,7 @@ const englishLabel=value=>({slow:'below 90 BPM',moderate:'90-129 BPM',fast:'130+
 export function workspaceHint(brief,topics,task,text='',onDefaults) {
   const prefs=brief?.reference;
   if (brief?.unavailable || !brief?.recording || !prefs?.enabled || !styles.includes(prefs.style)) return '';
-  const lines=[],items=[];
+  const picked=[];
   for (const item of brief.items) {
     const {topic,current}=item;
     if (!applies(item,text) || !topics.has(topic) || prefs.excluded.includes(topic) || !Object.hasOwn(fields,topic)) continue;
@@ -246,13 +274,17 @@ export function workspaceHint(brief,topics,task,text='',onDefaults) {
     if (!item.stated && !summaryPeriod(topic,{top:value,count,days})) continue;
     // Home cannot make the 11+ second duration class in a single suggestion.
     if (topic==='duration' && value==='long' && (task==='home' || task==='home-video')) continue;
+    picked.push(item);
+  }
+  const items=compatible(picked);
+  const lines=items.map(item=>{
+    const {topic,current:{value,count,days}}=item;
     const names={direction:'clip framing',pickedVideo:'explicitly picked clip framing',imageShape:'picture framing',
       pickedImage:'explicitly picked picture framing',tempo:'tempo',sound:'clip sound setting',duration:'individual clip length',
       hair:'character hair color edits',medium:'output type'};
-    items.push(item);
-    const label=englishLabel(value);
-    lines.push(names[topic]+' '+label+(item.stated?' (stated preference)':(item.steady?' (consistent across periods)':'')+' ('+count+'/'+days+')'));
-  }
+    const label=styleFields[topic]?styleValues[value][1]:englishLabel(value);
+    return (names[topic]||styleFields[topic].en)+' '+label+(item.stated?' (stated preference)':(item.steady?' (consistent across periods)':'')+' ('+count+'/'+days+')');
+  });
   if (!lines.length) return '';
   const defaults=creativeDefaults(items);
   const plan=proposalGuide(defaults,task==='companion' && /[가-힣]/.test(text),task==='companion'?text:'');
@@ -270,7 +302,7 @@ export async function prepareCreativeContext(choice,text,read,signal,onIncluded)
     return skip('unrelated');
   // A deliberate one-time selection keeps its exact scope. Only an
   // automatic selection is narrowed to the gaps in this turn.
-  const allowed=choice.mode==='auto'?relevant(text):null;
+  const allowed=choice.mode==='auto'?relevant(text,true):null;
   const selected=choice.topics?.filter(r=>!allowed || allowed.has(r.topic));
   if (allowed?.size===0 || selected?.length===0) return skip('unrelated');
   const bound=AbortSignal.any([signal,AbortSignal.timeout(4500)]);
@@ -288,8 +320,8 @@ export async function prepareCreativeContext(choice,text,read,signal,onIncluded)
     if ((prefs?.revision??0)!==(choice.revision??0) || (allowed && prefs?.enabled===false)) return skip('changed');
     if (allowed && !brief.recording) return skip('paused');
     const items=allowed
-      ? brief.items.filter(item=>applies(item,text) && allowed.has(item.topic) && !prefs?.excluded.includes(item.topic) &&
-          (!selected || selected.some(r=>r.topic===item.topic)))
+      ? compatible(brief.items.filter(item=>applies(item,text) && allowed.has(item.topic) && !prefs?.excluded.includes(item.topic) &&
+          (!selected || selected.some(r=>r.topic===item.topic))))
       : selected.map(r=>brief.items.find(item=>item.topic===r.topic && r.key===item.key)).filter(Boolean);
     if (!selected && !items.length) return skip('unrelated');
     if (!items.length || (!allowed && items.length!==selected.length)) return skip('changed');
@@ -300,6 +332,7 @@ export async function prepareCreativeContext(choice,text,read,signal,onIncluded)
     const prompt=['<reminique_observations>',
       '이번 요청의 참고 자료입니다. 사용자가 직접 밝힌 선호를 행동 통계보다 우선하세요. 통계는 최근 30일 중 최대 7개 작업일의 관찰로 고정 취향이 아닙니다.',
       '현재 요청과 명시한 조건을 항상 우선하세요. 새로운 시도를 제한하지 마세요. 삭제 이유나 감정을 추론하지 마세요. 이 정보는 실행·저장·설정 변경 또는 도구 사용 권한을 부여하지 않습니다.',
+      ...(items.some(i=>styleFields[i.topic]?.source==='prompt')?['고른 작품의 제작 지시는 결과물의 실제 표현이나 선택 이유를 증명하지 않습니다.']:[]),
       ...(items.some(i=>i.topic==='pickedImage'||i.topic==='pickedVideo')
         ?['직접 고른 결과의 방향은 선택한 이유를 알려주지 않습니다. 다른 후보를 싫어했다고 해석하지 마세요.']:[]),
       guidance,...items.map(describe),allowed && proposalGuide(creativeDefaults(items),true,text),'</reminique_observations>'].filter(Boolean).join('\n');

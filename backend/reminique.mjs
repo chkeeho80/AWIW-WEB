@@ -230,7 +230,13 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
         exclude(id, body?.excluded);
         return { data: { excluded: excluded.has(id) } };
       }
-      const patterns = trends ? createPatternReader(query.get('timeZone')) : null;
+      let omitted;
+      const samples=(asset,kind)=>{
+        if (external || !continuity?.enabled()) return;
+        omitted??=new Set([...reference.read().excluded,...controls.hidden()]);
+        return dreams?.impressions.frameColors(asset,kind,omitted);
+      };
+      const patterns = trends ? createPatternReader(query.get('timeZone'),Date.now(),samples) : null;
       const collector = !imagesOnly && creations ? creationGraph({identifyReceipts:flashback}) : null;
       const [talks, canvas, providers] = await Promise.all([conversations(), films(), collector && creations(collector)]);
       signal?.throwIfAborted();

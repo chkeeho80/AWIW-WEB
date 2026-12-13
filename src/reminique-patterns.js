@@ -1,8 +1,20 @@
 import { getLocale } from './i18n.js';
+import { styleFields } from './reminique-style-fields.js';
 import { topicName, valueName, reasonLabel } from './reminique-labels.js';
 import { relationshipPanel, relationshipAction } from './reminique-relationship.js';
 
 const L=(ko,en)=>getLocale()==='ko'?ko:en;
+function styleEvidence(topic){
+  switch(styleFields[topic]?.source){
+    case 'edit':return L('저장한 보정본에서 뚜렷하게 바꾼 값만 세요. 미리보기나 기본값은 제외해요.',
+      'Only clear adjustments in saved edits count. Previews and default values are excluded.');
+    case 'sample':return L('시나비크에서 고른 작품의 감상 표본에서 평균 색을 비교해요. 같은 작품은 마지막으로 고른 날에만 세요.',
+      'Uses average colors from available samples of your picks in Synavique. Each file counts only on its latest pick day.');
+    case 'prompt':return L('시나비크에서 고른 작품의 제작 지시에서 확인한 특징이에요. 실제 표현이나 선택한 이유는 다를 수 있어요. 같은 작품은 마지막으로 고른 날에만 세요.',
+      'Uses production cues for items picked in Synavique. The result and your reasons may differ. Each file counts on its latest pick day only.');
+    default:return '';
+  }
+}
 const when=date=>new Date(date+'T12:00:00').toLocaleDateString(getLocale(),{year:'numeric',month:'short',day:'numeric'});
 const counts=day=>Object.entries(day.counts).sort((a,b)=>b[1]-a[1])
   .map(([value,n])=>valueName(value)+' '+n.toLocaleString(getLocale())+L('건','')).join('  ·  ');
@@ -151,6 +163,7 @@ export function createPatternsPanel({panel,trigger,signal,esc,button,symbol,titl
   }
   function selected(item) {
     const {earlier,recent}=item;
+    const sourceNote=styleEvidence(topic);
     const days=[...earlier.days,...recent.days];
     const day=days.find(d=>d.date===date)||days.at(-1);
     date=day.date;
@@ -171,6 +184,7 @@ export function createPatternsPanel({panel,trigger,signal,esc,button,symbol,titl
         L('특정 작업을 위한 선택이라 최근 값은 자동으로 참고하지 않아요.','This choice was for a specific task. Auto skips the latest value.')}</p>`:''}
       ${topic==='pickedImage'||topic==='pickedVideo'?`<p>${L('시나비크에서 ‘이걸로’를 누른 결과만 집계해요. 같은 날 같은 파일은 한 번만 세요.',
         'Only explicit picks in Synavique count, once per file per day.')}</p>`:''}
+      ${sourceNote?`<p>${esc(sourceNote)} ${L('이 항목은 외부 MCP로 공유하지 않아요.','This topic stays out of external MCP summaries.')}</p>`:''}
       ${line(earlier,false)}${line(recent,true)}
       <div class="rmp-evidence" aria-live="polite"><div><time datetime="${date}">${when(date)}</time>
         ${shown?`<button type="button" data-examples aria-expanded="false">${note} ${symbol('next')}</button>`:`<small>${note}</small>`}</div>

@@ -1,3 +1,5 @@
+import { openStyleTopics } from './reminique-style.mjs';
+
 // One turn only. These constraints narrow what an existing reference
 // setting allows. They never create a preference or change a saved setting.
 export const requestWords=text=>text.normalize('NFKC').replace(/[’‘]/g,"'").replace(/\s+/g,' ').trim();
@@ -50,12 +52,18 @@ export function openTopics(topics,intent,specified){
   if(intent!=='standard')return new Set();
   return new Set([...topics].filter(topic=>Object.hasOwn(fields,topic)&&!specified.includes(fields[topic])));
 }
-export function automaticTopics(topics,text){
+export function automaticTopics(topics,text,includeStyle=false){
   const words=requestWords(text),intent=requestIntent(words);
   const specified=[];
-  if(/(?:음악|배경\s*음악?|bgm)\s*(?:을|은|도)?\s*(?:없이|빼|제외)|\b(?:without|no) (?:background )?music\b/i.test(words))specified.push('sound','tempo');
+  const noMusic=/(?:음악|배경\s*음악?|bgm)\s*(?:을|은|도)?\s*(?:없이|빼|제외)|\b(?:without|no) (?:background )?music\b/i.test(words);
+  if(noMusic)specified.push('sound','tempo');
   for(const [key,pattern] of Object.entries({framing:shape,duration,sound:audio,tempo,hair})){
     if(pattern.test(words))specified.push(key);
   }
-  return openTopics(topics,intent,specified);
+  const result=openTopics(topics,intent,specified);
+  if(includeStyle && intent==='standard'){
+    const domains=noMusic?[...topics].filter(key=>key!=='tempo'):[...topics];
+    for(const topic of openStyleTopics(domains,words)) result.add(topic);
+  }
+  return result;
 }
