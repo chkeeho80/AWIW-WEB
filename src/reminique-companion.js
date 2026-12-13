@@ -74,6 +74,7 @@ export function mountCompanion({getLocale,isMotionReduced}) {
   }
   const back=()=>{menu(false);draft.focus({preventScroll:true});};
   const dreams=mountDreams({shell,L,getLocale,insert,back,close,wake:light.wake,
+    openImpressions:()=>{dreams.hide();impressions.open();},
     canIdle:()=>!active&&!request&&!draft.value&&!drag&&!impressions.busy()});
   const impressions=mountImpressions({shell,L,getLocale,back,wake:light.wake,
     canIdle:()=>!active&&!request&&!draft.value&&!drag&&!shell.classList.contains('rmc-dreaming'),

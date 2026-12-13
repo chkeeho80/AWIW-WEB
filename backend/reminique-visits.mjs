@@ -31,6 +31,20 @@ export function createDreamVisits(db,continuity) {
     const source=dream.sources[slot];
     return !!source?.assetId && source.assetId===node?.assetId && source.kind===node.kind;
   };
+  function outputs(dream,board,{node,slot,saved_at}){
+    const source=board.nodes.find(n=>n.id===node);
+    if(!matches(dream,slot,source)||board.results?.[node]?.earlier)return [];
+    if(slot!==-1 && (source.fileId||board.results?.[node]?.status==='done'))return [];
+    const outputs=[];
+    for(const wire of board.wires||[]){
+      if(wire.from!==node||wire.to===node)continue;
+      const r=board.results?.[wire.to];
+      if(r?.status!=='done'||r.earlier||!(r.fileId||r.promptId)||!(Date.parse(r.at)>=saved_at))continue;
+      if(['image','video'].includes(source.kind)&&(!Array.isArray(r.inputs)||!r.inputs.includes(node)))continue;
+      if(board.nodes.some(n=>n.id===wire.to))outputs.push({to:wire.to,result:r});
+    }
+    return outputs;
+  }
   function status(dream,key,board) {
     const visit=read.get(dream.id,key);
     const slots=[];
@@ -42,13 +56,7 @@ export function createDreamVisits(db,continuity) {
       slots.push(slot);
       // Report a current result on a directly connected card, never that
       // someone finished a film just because they saved a board or added a card.
-      const wire=board.wires?.find(w=>{
-        const r=board.results?.[w.to];
-        return w.from===node && r?.status==='done' && !r.earlier && (r.fileId || r.promptId)
-          && Date.parse(r.at)>=saved_at
-          && (!['image','video'].includes(source.kind) || r.inputs?.includes(node))
-          && board.nodes.some(n=>n.id===w.to);
-      });
+      const [wire]=outputs(dream,board,{node,slot,saved_at});
       if(wire){result=true;focus={node,to:wire.to};}
     }
     return {slots,result,used:!!visit?.used,...(focus?{focus}:{})};
@@ -113,5 +121,5 @@ export function createDreamVisits(db,continuity) {
     link.run(id,key,slot,node,now);
     return {ok:true};
   }
-  return {status,handle};
+  return {status,handle,outputs};
 }

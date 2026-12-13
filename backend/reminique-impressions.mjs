@@ -16,7 +16,7 @@ function companion(row,collection){
 
 // These are interpretations of bounded samples, not preference signals.
 // The model never receives a file path, asset ID, title or a user's chat history.
-export function createImpressions({db,gallery,continuity,host,dreamBusy}){
+export function createImpressions({db,gallery,continuity,host,dreamBusy,reflectionFor}){
   db.exec('CREATE TABLE IF NOT EXISTS impression_control(id INTEGER PRIMARY KEY CHECK(id=1),automatic INTEGER NOT NULL,revision INTEGER NOT NULL);'+
     'INSERT OR IGNORE INTO impression_control VALUES(1,1,0);'+
     'CREATE TABLE IF NOT EXISTS impressions(asset TEXT PRIMARY KEY,version TEXT NOT NULL,stamp INTEGER NOT NULL,language TEXT NOT NULL,sample TEXT NOT NULL,content TEXT NOT NULL);'+
@@ -111,9 +111,10 @@ export function createImpressions({db,gallery,continuity,host,dreamBusy}){
       const options={signal:bound,cpuOnly:true,unloadAfter:true,modelId:model.id,samplingProfile:'grounded',beforeLoad:check};
       await check();
       const peer=ask&&companion(prior,list(state));
-      let content,media,answer;
+      let content,media,answer,reflection;
       if(ask){
-        answer=await discussImpression(runtime,options,prior.content,peer?.content,body.question,ko);
+        reflection=await reflectionFor?.(id);
+        answer=await discussImpression(runtime,options,prior.content,peer?.content,body.question,ko,reflection);
       }else{
         media=await sampleMedia(gallery,id,kind,bound);
         await check();
@@ -121,6 +122,7 @@ export function createImpressions({db,gallery,continuity,host,dreamBusy}){
         await media.verify();
       }
       await check();
+      if(reflection && (await reflectionFor(id))?.when!==reflection.when)return {result:'changed'};
       const latest=await continuity.snapshot();
       bound.throwIfAborted();
       if(!latest.active||latest.revision!==state.revision||prefs.get().revision!==revision||
@@ -173,5 +175,5 @@ export function createImpressions({db,gallery,continuity,host,dreamBusy}){
     return {data:{automatic:!!automatic,revision,running:!!pending,enabled:state.active,
       items:rows.map(({version,...row})=>({...row,peer:companion(row,rows)?.id}))}};
   }
-  return {list,remove,handle,stop,busy:()=>!!pending,close(){closed=true;stop();}};
+  return {list,remove,handle,stop,busy:()=>!!pending,automatic:()=>!!prefs.get().automatic,close(){closed=true;stop();}};
 }

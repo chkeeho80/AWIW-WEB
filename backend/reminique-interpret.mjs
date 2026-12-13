@@ -90,10 +90,29 @@ export async function interpretSample(runtime,options,kind,{images,pcm,sample},k
   if(frames.length>1)content.timeline=frames;
   return content;
 }
-export async function discussImpression(runtime,options,record,peer,question,ko) {
+export async function reconsider(runtime,options,dream,item,ko){
+  const fields={opinion:230,next:160};
+  const {scene,timeline,sound}=item.content;
+  const observed={medium:item.kind,scene,timeline,sound,nearSilence:item.sample.silent,amplitudePulseSeconds:item.sample.pulse};
+  const task=[
+    rules,language(ko),
+    'Revisit YOUR earlier creative proposal in light of a later comparison. Only the sampled observations are evidence.',
+    'In opinion compare one specific choice you proposed with a concrete detail in the observations. Say in first person what you would change or keep and why. Admit if the sample cannot settle it.',
+    'In next suggest one practical experiment that follows from that comparison. Each field is 1 or 2 short sentences.',
+    'Never claim your suggestion was used or caused the result. Do not judge the creator, invent missing events, or infer silence from missing audio. No headings.',
+    ...(item.kind==='image'?['Only a still image was sampled. No sound, motion or timing can be verified. If the proposal needs those, make the limitation explicit.']:[]),
+    ko?'내가 제안했던 것 중 뭘 다시 생각하게 됐는지 구체적으로 말해 줘. 반말로 써.':'',
+  ].join(' ');
+  const messages=[{role:'system',content:task},{role:'user',content:JSON.stringify({proposal:dream.idea,observed})}];
+  const result=validate(await runtime.generate({...options,messages,schema:texts(fields),maxTokens:510}),fields,ko);
+  if(result.opinion===result.next||result.opinion===dream.idea)throw new Error('No comparison');
+  return result;
+}
+export async function discussImpression(runtime,options,record,peer,question,ko,reflection) {
   const fields={answer:420};
   const messages=[{role:'system',content:rules+' '+language(ko)+' Discuss a work using only the supplied observations from selected samples. Give an independent opinion. "view" is a creative suggestion, not a fact. If comparing, say which detail connects the works. Explain any uncertainty. Never claim to have perceived an entire work. Never mention internal data keys.'},
-    {role:'user',content:JSON.stringify({observations:record,otherWork:peer,question})}];
+    {role:'user',content:JSON.stringify({observations:record,otherWork:peer,question,
+      ...(reflection?{myPreviousSuggestionForThisPiece:reflection.next}:{})})}];
   const answer=await runtime.generate({...options,messages,schema:texts(fields),maxTokens:480});
   return validate(answer,fields,ko).answer;
 }

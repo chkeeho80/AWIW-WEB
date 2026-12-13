@@ -1,5 +1,6 @@
 import { currentWork } from './reminique-continuity.js';
 import { topicName,valueName } from './reminique-labels.js';
+import { mountReflections } from './reminique-reflections.js';
 
 function add(parent,tag,text='',cls='') {
   const element=document.createElement(tag);
@@ -18,11 +19,15 @@ async function post(body,signal) {
   return r.json();
 }
 const minute=60000;
-export function mountDreams({shell,L,getLocale,insert,back,close,canIdle,wake}) {
+export function mountDreams({shell,L,getLocale,insert,back,close,canIdle,wake,openImpressions}) {
   const box=shell.querySelector('#rmc-window'),panel=shell.querySelector('.rmc-dreams'),link=shell.querySelector('[data-dreams]');
-  let viewing=false,running=null,isAuto=false,version=0,timer,watch,writing=false;
+  let viewing=false,running=null,isAuto=false,version=0,timer,watch,writing=false,reviewed='';
   const matches=work=>{const now=currentWork().work;return work?.id===now?.id && work?.kind===now?.kind;};
+  const reviews=mountReflections({panel,L,post,button,add,lang:()=>getLocale()==='ko'?'ko':'en',
+    clearPanel,openImpressions,wake,readDream:async(id,signal)=>
+      (await post({action:'read'},signal)).dreams.find(d=>d.id===id)});
   function clearPanel(){
+    reviews.stop();
     for(const player of panel.querySelectorAll('audio,video'))player.pause();
     panel.replaceChildren();
   }
@@ -126,6 +131,15 @@ export function mountDreams({shell,L,getLocale,insert,back,close,canIdle,wake}) 
       add(article,'p',dream.thought,'rmc-thought');
       add(article,'p',dream.idea,'rmc-idea');
       add(article,'p',dream.question,'rmc-question');
+      const revisit=button(article,dream.reflection?L('다시 보니 · 내 생각 보기','Read my reflection'):
+        dream.outcome?L('연결된 결과와 돌아보기','Reflect on the linked result'):L('결과와 돌아보기','Reflect on a result'),()=>{
+        ++version;clearTimeout(watch);
+        reviews.show(dream,()=>{
+          reviews.stop();
+          void load({action:'read'},'return',dream.id);
+        });
+      },'rmc-reflect');
+      if(dream.reflection)revisit.classList.add('rmc-reflected');
       const cardButton=(parent,slot,label)=>{
         if(work?.kind!=='canvas')return;
         if(dream.visit.slots.includes(slot)){
@@ -242,6 +256,8 @@ export function mountDreams({shell,L,getLocale,insert,back,close,canIdle,wake}) 
     add(info,'p',L('꿈을 지워도 필름에 놓은 카드는 남아. 필름에서 직접 지우거나 실행 취소할 수 있어.','Deleting a dream leaves cards you saved on the film. Remove or undo them there.'));
     add(info,'p',L('앱이 열린 채 5분 정도 한가하면 하루에 한 번쯤, 작품 이름과 진행 상황, 별에 남긴 기억을 이 컴퓨터에서만 연결해. 작업이 시작되면 쉬어.','With the app open, after about five quiet minutes, I can connect titles, progress and saved memories about once a day. I pause for your work.'));
     add(info,'p',L('준비된 로컬 AI가 없으면 간단한 조합을 제안해. 구독 AI는 호출하지 않아. 꿈은 취향에 반영하지 않고 최근 30개만 간직해.','Without a local model I offer a simple exercise. No subscription AI calls. Dreams never teach preferences. The latest 30 are kept.'));
+    add(info,'p',L('꿈과 작품 감상의 자동을 둘 다 켜면, 필름 카드에 연결된 결과를 감상한 뒤 그때의 제안을 돌아봐. 확인한 부분만 비교하고 같은 작품에서 다음 아이디어를 낼 때 참고해.',
+      'With both Auto switches on, I can reconsider an idea after observing a linked film result. This can inform my next suggestion for the same work.'));
     if (dreams.length) {
       const clear=button(info,L('꿈 모두 지우기','Clear dream journal'),()=>{
         clear.textContent=L('모든 꿈을 지울까?','Delete all dreams?');
@@ -259,8 +275,12 @@ export function mountDreams({shell,L,getLocale,insert,back,close,canIdle,wake}) 
       if(scope.work && change.action!=='read' && change.action!=='stop')data=await post({action:'read',...scope});
       if(!viewing || id!==version)return;
       data.work=scope.work;
-      const index=focus?data.dreams.findIndex(d=>d.id===focus && d.visit):notice?-1:data.dreams.findIndex(d=>d.visit);
-      if(focus && (index<0 || !matches(scope.work)))notice='gone';
+      const returning=notice==='return';
+      if(returning)notice='';
+      const updated=!focus&&!notice&&reviewed?data.dreams.findIndex(d=>d.id===reviewed&&d.reflection):-1;
+      const index=focus?data.dreams.findIndex(d=>d.id===focus && (returning||d.visit)):notice?-1:updated>=0?updated:data.dreams.findIndex(d=>d.visit);
+      if(updated>=0)reviewed='';
+      if(focus && (index<0 || (!returning&&!matches(scope.work))))notice='gone';
       render(data,Math.max(0,index),notice);
       panel.querySelector('button')?.focus({preventScroll:true});
     } catch {if(viewing && id===version)error();}
@@ -280,7 +300,8 @@ export function mountDreams({shell,L,getLocale,insert,back,close,canIdle,wake}) 
     let data,notice='';
     try {
       data=await post({action:'run',language:getLocale()==='ko'?'ko':'en',auto,...scope},task.signal);
-      if(!viewing && data.result==='created') link.classList.add('rmc-unseen');
+      reviewed=data.reviewed||'';
+      if(!viewing && ['created','reflected'].includes(data.result)) link.classList.add('rmc-unseen');
     } catch {notice=task.signal.aborted?'stopped':'failed';}
     finally {
       running=null;isAuto=false;motion(false);
@@ -292,12 +313,15 @@ export function mountDreams({shell,L,getLocale,insert,back,close,canIdle,wake}) 
   }
   const schedule=delay=>{clearTimeout(timer);timer=setTimeout(idle,delay);};
   async function idle() {
+    schedule(30*minute);
     if(canIdle() && !running && !document.fullscreenElement && !document.querySelector('dialog[open],#global-task-status:not([hidden])') &&
       !Array.from(document.querySelectorAll('video,audio')).some(media=>!media.paused && !media.muted)) await run(true);
-    schedule(30*minute);
   }
   function activity(event) {
-    if (running && !shell.contains(event.target)) running.abort();
+    if (!shell.contains(event.target)) {
+      running?.abort();
+      reviews.interrupt();
+    }
     schedule(5*minute);
   }
   for(const name of ['pointerdown','keydown','wheel','input'])document.addEventListener(name,activity,{capture:true,passive:true});

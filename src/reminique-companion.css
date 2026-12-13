@@ -220,7 +220,7 @@ html:not([data-motion=reduced]) .rmc [role=log] p{animation:rmc-arrive .32s both
   font:inherit;border:none;border-bottom:1px solid #96bfff73;border-radius:0;background:transparent;
 }
 .rmc .rmc-senses input:focus{outline:0;border-color:#ffdb9d;box-shadow:0 7px 14px -13px #ffdb9d}
-.rmc .rmc-senses .rmc-look{
+.rmc .rmc-dreams .rmc-look{
   display:flex;align-items:center;justify-content:flex-start;width:100%;text-align:left;gap:13px;
   color:var(--moon);padding:9px 3px;font-size:14px;line-height:1.55;
 }
@@ -268,6 +268,42 @@ html:not([data-motion=reduced]) .rmc [role=log] p{animation:rmc-arrive .32s both
 .rmc .rmc-dream-tools{flex-wrap:wrap;margin:3px -6px 0}
 .rmc .rmc-dreams .rmc-trace,.rmc .rmc-dreams .rmc-placed{display:block;color:#ffe2af;margin-block:7px;font-size:13px}
 .rmc .rmc-dreams .rmc-original{display:block;max-height:180px;width:100%;object-fit:contain;margin:9px 0;color-scheme:dark}
+.rmc .rmc-dreams .rmc-reflect{color:var(--blue);padding-left:0;display:flex;align-items:center;gap:9px}
+.rmc .rmc-reflect::before,.rmc .rmc-revisit section::before{
+  content:'';display:block;width:9px;height:9px;border:1px solid #a5d4fa;border-radius:50%;
+  box-shadow:0 0 10px #7ec5ff82,inset 3px -1px 0 #8fbcf9;
+}
+.rmc .rmc-dreams .rmc-reflected{color:#ffdda8}
+.rmc .rmc-reflected::before,.rmc .rmc-revisit section:last-of-type::before{
+  background:#ffeab9;border-color:#fff1d4;box-shadow:0 0 12px #ffbc5d;
+}
+.rmc .rmc-return-title{display:flex;gap:13px;align-items:center;margin:12px 0 18px}
+.rmc .rmc-dream-head.rmc-review-head{display:grid;grid-template-columns:1fr auto 1fr}
+.rmc .rmc-review-head button{justify-self:start}
+.rmc .rmc-return-title img,.rmc .rmc-revisit-audio{
+  width:76px;height:54px;object-fit:cover;border-radius:7px;flex:none;
+}
+.rmc .rmc-revisit-audio{display:grid;place-items:center;background:radial-gradient(#5183bb66,transparent);color:#b0d8ff;font-size:24px}
+.rmc .rmc-return-title strong,.rmc .rmc-return-title small{display:block}
+.rmc .rmc-revisit section{position:relative;padding:0 0 12px 19px}
+.rmc .rmc-revisit section::before{position:absolute;left:0;top:7px}
+.rmc .rmc-revisit section::after{
+  content:'';position:absolute;top:21px;left:5px;bottom:2px;width:1px;background:linear-gradient(#85baff96,transparent);
+}
+.rmc .rmc-revisit section p{margin:5px 0 0}
+.rmc .rmc-revisit details{margin:-6px 0 10px 19px}
+.rmc .rmc-revisit .rmc-review-help{display:block;margin:9px 0;color:var(--dim)}
+.rmc .rmc-echo{
+  position:relative;height:76px;width:76px;margin:46px auto 24px;border-radius:50%;border:1px solid #9acfff6b;
+  box-shadow:inset 0 0 20px #649af338,0 0 28px #9acfff24;animation:rmc-return 6s linear infinite;
+}
+.rmc .rmc-echo::before,.rmc .rmc-echo::after{
+  content:'';position:absolute;left:calc(50% - 4px);top:-4px;background:#ffe2ae;color:#ffbd60;
+  box-shadow:0 0 14px,0 0 5px;width:8px;height:8px;border-radius:50%;
+}
+.rmc .rmc-echo::after{top:calc(100% - 4px);background:#bfe4ff;color:#6ca9ff}
+@keyframes rmc-return{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.rmc .rmc-echo{animation:none}}
 .rmc .rmc-confirm-card{margin:4px 0 10px}
 .rmc .rmc-confirm-card select{color-scheme:dark;color:var(--blue);border:0;background:#11182e;padding:7px 8px;font:inherit;border-radius:7px;margin-right:8px}
 .rmc .rmc-confirm-card small{display:block;color:var(--moon);line-height:1.7}
