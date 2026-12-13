@@ -162,6 +162,11 @@
 .rmc .rmc-whisper span{display:block;color:var(--moon);font-size:15px;line-height:1.65;word-break:keep-all;text-wrap:balance;margin:0 7px}
 .rmc .rmc-whisper button{font-size:14px;min-height:42px}
 .rmc .rmc-whisper button:last-child{font-size:13px;color:var(--dim)}
+.rmc .rmc-moonrise span::before{
+  content:'';display:inline-block;width:13px;height:13px;border-radius:50%;vertical-align:1px;
+  margin:0 9px 0 1px;box-shadow:-3px 3px 0 #ffe2af;filter:drop-shadow(0 0 5px #ffb458a1);transform:rotate(-8deg);
+}
+.rmc .rmc-moonrise button:first-of-type{color:#ffe2af}
 html:not([data-motion=reduced]) .rmc-whisper:not([hidden]){animation:rmc-haze .6s both}
 .rmc #rmc-options{order:1;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;min-height:0;padding:8px 16px 6px}
 .rmc .rmc-customizing .rmc-presence{height:18%;min-height:0}
@@ -231,6 +236,13 @@ html:not([data-motion=reduced]) .rmc [role=log] p{animation:rmc-arrive .32s both
 .rmc .rmc-dreams small{color:var(--blue)}
 .rmc .rmc-dreams .rmc-about-dream p{font-size:13px;color:var(--dim)}
 .rmc .rmc-dream-tools{flex-wrap:wrap;margin:3px -6px 0}
+.rmc .rmc-dreams .rmc-trace,.rmc .rmc-dreams .rmc-placed{display:block;color:#ffe2af;margin-block:7px;font-size:13px}
+.rmc .rmc-dreams .rmc-original{display:block;max-height:180px;width:100%;object-fit:contain;margin:9px 0;color-scheme:dark}
+.rmc .rmc-confirm-card{margin:4px 0 10px}
+.rmc .rmc-confirm-card select{color-scheme:dark;color:var(--blue);border:0;background:#11182e;padding:7px 8px;font:inherit;border-radius:7px;margin-right:8px}
+.rmc .rmc-confirm-card small{display:block;color:var(--moon);line-height:1.7}
+.rmc .rmc-dreams .rmc-confirm-card button{margin-inline-end:10px;min-height:42px}
+.rmc .rmc-dreams :is(button,summary):focus-visible{outline:1px solid #ffe2af;outline-offset:1px}
 .rmc .rmc-empty-dream,.rmc .rmc-drift{text-align:center;margin:22px auto 12px;max-width:280px;text-wrap:balance}
 .rmc .rmc-empty-dream strong{font-size:18px;font-weight:510}
 .rmc .rmc-drift h2{font-size:22px;margin-bottom:10px}

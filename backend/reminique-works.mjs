@@ -11,12 +11,13 @@ const stamp=value=>Date.parse(value)||0;
 // Only saved work identities count. Never infer a match from a title, a route,
 // or the last work opened in a different tab. No drafts or media leave this reader.
 export function createWorkReader({films,creations}) {
-  async function catalog(only) {
+  async function catalog(only,inspect) {
     const found=new Map();
     function add(kind,work,progress={}) {
       if (!work || work.deletedAt || work.purgedAt || work.trashedAt || work.deleted ||
           !validWork({kind,id:work.id}) || (only && (only.kind!==kind || work.id!==only.id))) return;
       const key=keyOf(kind,work.id);
+      inspect?.(key,kind,work);
       const title=String(work.name||work.title||'').trim().slice(0,100);
       found.set(key,{key,kind,title,at:stamp(work.updatedAt||work.createdAt),...progress});
     }

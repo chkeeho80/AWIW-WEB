@@ -51,7 +51,7 @@ function describe(row) {
   return what+' · '+why;
 }
 
-export function mountContinuity({shell,L,getLocale,available,accept,back,insert}) {
+export function mountContinuity({shell,L,getLocale,available,accept,back,insert,dreams,hear}) {
   const panel=shell.querySelector('.rmc-memories'),whisper=shell.querySelector('.rmc-whisper');
   let serial=0;
   const failure=code=>code==='409'?L('기억이나 설정이 바뀌었어. 다시 확인해 줘.','Memory changed or is paused. Check the settings.'):
@@ -174,15 +174,18 @@ export function mountContinuity({shell,L,getLocale,available,accept,back,insert}
   function hide() {serial++;panel.hidden=true;panel.replaceChildren();}
   const names=()=>({video:L('영상','video'),image:L('그림','image'),motion:L('움직임','motion'),
     character:L('캐릭터','character'),music:L('음악','music'),voice:L('목소리','voice'),canvas:L('필름','film'),edit:L('편집','edit')});
-  let timer,expiry,generation=0,last=0,offered;
+  let timer,expiry,generation=0,last=0,offered,visit='',checked=false;
+  const identity=work=>work?work.kind+'/'+work.id:'';
   function dismiss() {
     generation++;clearTimeout(timer);clearTimeout(expiry);
-    offered=null;whisper.hidden=true;whisper.replaceChildren();
+    offered=null;whisper.hidden=true;whisper.replaceChildren();whisper.classList.remove('rmc-moonrise');
   }
   function take() {
-    const kind=offered;
+    const saved=offered;
     dismiss();
-    if (kind && kind===here()) accept(kind,names()[kind]);
+    if(!saved || saved.kind!==here() || identity(saved.work)!==identity(currentWork().work))return;
+    if(saved.id)hear(saved);
+    else accept(saved.kind,names()[saved.kind]);
   }
   function ready() {
     return available() && document.hasFocus() && !document.hidden && !document.fullscreenElement &&
@@ -190,32 +193,67 @@ export function mountContinuity({shell,L,getLocale,available,accept,back,insert}
       !document.activeElement?.matches('input,textarea,select,[contenteditable]:not([contenteditable=false])') &&
       !Array.from(document.querySelectorAll('video,audio')).some(media=>!media.paused && !media.muted);
   }
-  async function offer(kind,id) {
+  async function offer(kind,id,visitOnly=false) {
     if (id!==generation || !ready() || here()!==kind) return;
-    last=Date.now();
     try {
       const scope=currentWork();
-      const data=await api({action:'invite',kind,...scope},AbortSignal.timeout(3000));
-      if(scope.work?.id!==currentWork().work?.id)return;
+      let data;
+      if(scope.work && !checked) {
+        data=await dreams.offer(scope.work);
+        if(id!==generation || !ready() || identity(scope.work)!==identity(currentWork().work))return;
+        checked=true;
+      }
+      if(!data?.invite){
+        if(visitOnly)return;
+        last=Date.now();
+        data=await api({action:'invite',kind,...scope},AbortSignal.timeout(3000));
+      }
+      if(identity(scope.work)!==identity(currentWork().work))return;
       if(!data.invite || id!==generation || !ready() || here()!==kind) return;
-      offered=kind;
+      offered={kind,work:scope.work,id:data.id};
       const name=names()[kind];
-      element(whisper,'span',L(name+' 작업, 몇 번 손봤네. '+(data.warm?'같이 한 번 더 볼까?':'같이 볼까?'),
-        'A few changes to your '+name+'. Want to think it through together?'));
-      button(whisper,L('같이 보자','Let’s talk'),take);
-      button(whisper,L('지금은 괜찮아','Not now'),dismiss);
+      if(data.id){
+        whisper.classList.add('rmc-moonrise');
+        const line=data.finished?L('그때 꿈에서 꺼낸 카드, 연결한 장면에 결과가 나왔어.','There’s a result on a card linked to that dream.'):
+          data.warm?L('지난번처럼 이번 꿈도 같이 펼쳐 볼까?','Want to explore another dream together?'):
+            L('있잖아, 이 작품으로 꿈꾸다가 떠오른 게 있어.','I had an idea while dreaming about this work.');
+        element(whisper,'span',line);
+        button(whisper,data.finished?L('같이 보자','Let’s see'):L('들어볼래','Tell me'),take);
+      }else{
+        element(whisper,'span',L(name+' 작업, 몇 번 손봤네. '+(data.warm?'같이 한 번 더 볼까?':'같이 볼까?'),
+          'A few changes to your '+name+'. Want to think it through together?'));
+        button(whisper,L('같이 보자','Let’s talk'),take);
+      }
+      button(whisper,L('지금은 괜찮아','Not now'),()=>{
+        if(offered?.id)dreams.later(offered);
+        dismiss();
+      });
       whisper.hidden=false;
       expiry=setTimeout(()=>{if (!whisper.contains(document.activeElement))dismiss();},16000);
     } catch { /* Never interrupt work on a failed check. */ }
   }
   function activity(event) {
-    if (shell.contains(event.target)) return;
+    if (shell.contains(event.target) || (event.type==='focusout' && shell.contains(event.relatedTarget))) return;
     dismiss();
     const kind=here();
     if(typeof kind!=='string' || !available() || document.hidden)return;
     const id=generation;
     timer=setTimeout(()=>void offer(kind,id),Math.max(7500,30000-(Date.now()-last)));
   }
+  // Work tabs can change without routing. Check the active ID only, without
+  // reading drafts or attaching a mutation observer to a moving film canvas.
+  function entered(){
+    if(document.hidden)return;
+    const work=currentWork().work,next=identity(work);
+    if(next===visit)return;
+    dismiss();visit=next;checked=false;
+    if(work && available()){
+      const id=generation;
+      timer=setTimeout(()=>void offer(work.kind,id,true),12000);
+    }
+  }
+  setInterval(entered,1600);
+  window.addEventListener('focus',()=>{if(!checked){visit='';entered();}});
   for(const type of ['pointerdown','keyup','focusout','wheel'])document.addEventListener(type,activity,{capture:true,passive:true});
   document.addEventListener('visibilitychange',dismiss);
   for(const type of ['blur','hashchange','pagehide','awiw:languagechange'])window.addEventListener(type,dismiss);

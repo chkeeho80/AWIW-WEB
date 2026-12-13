@@ -69,9 +69,10 @@ export function mountCompanion({getLocale,isMotionReduced}) {
     draft.focus({preventScroll:true});
   }
   const back=()=>{menu(false);draft.focus({preventScroll:true});};
-  const dreams=mountDreams({shell,L,getLocale,insert,back,wake:light.wake,
+  const dreams=mountDreams({shell,L,getLocale,insert,back,close,wake:light.wake,
     canIdle:()=>!active&&!request&&!draft.value&&!drag});
   const continuity=mountContinuity({shell,L,getLocale,
+    dreams,hear:visit=>{open();if(active)dreams.hear(visit);},
     available:()=>!active&&!drag&&!pref.hidden&&!request&&!unread&&!draft.value&&!invitation,
     accept:(kind,name)=>{
       invitation=kind;

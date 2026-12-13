@@ -3,6 +3,7 @@ import { isWorkspaceRequest } from './reminique-assist.mjs';
 import { validWork } from './reminique-works.mjs';
 import { keyOf } from './reminique-creation.mjs';
 import { mentionedTopics } from './reminique-context.mjs';
+import { createDreamVisits } from './reminique-visits.mjs';
 
 const hash=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const failure=(statusCode,message)=>Object.assign(new Error(message),{statusCode});
@@ -29,6 +30,7 @@ export function createDreams({db,works,continuity,gallery,host={}}) {
   const all=db.prepare('SELECT * FROM dream_journal ORDER BY stamp DESC,rowid DESC');
   const drop=db.prepare('DELETE FROM dream_journal WHERE id=?');
   const suppress=db.prepare('INSERT OR IGNORE INTO dream_suppressed SELECT digest FROM dream_journal WHERE id=?');
+  const visits=createDreamVisits(db,continuity);
   let pending,closed=false;
   function yieldWork() {pending?.abort();}
   host.onYield?.(yieldWork);
@@ -45,8 +47,8 @@ export function createDreams({db,works,continuity,gallery,host={}}) {
   // Resolve work identities and gallery availability again on every read.
   // A snapshot preserves the work title and counts at the time of the dream.
   // Notes and assets are resolved by reference, without copying messages or files.
-  async function evidence(extra=[]) {
-    const catalog=await works.catalog();
+  async function evidence(extra=[],inspect) {
+    const catalog=await works.catalog(undefined,inspect);
     const state=await continuity.snapshot();
     const sources=new Map();
     if (!state.active) return {sources,state};
@@ -87,18 +89,30 @@ export function createDreams({db,works,continuity,gallery,host={}}) {
   function validRefs(refs,map) {
     return refs.every(ref=>map.get(ref.key)?.version===ref.version);
   }
-  async function journal() {
+  async function journal(work,inspect) {
     const rows=all.all().map(row=>({...row,refs:JSON.parse(row.refs)}));
     if(!rows.length || !continuity.enabled())return [];
-    const {sources}=await evidence(rows.flatMap(row=>row.refs));
+    const target=work && keyOf(work.kind,work.id);
+    const available=new Map();
+    let board;
+    const {sources}=await evidence(rows.flatMap(row=>row.refs),(key,kind,item)=>{
+      available.set('w:'+key,{kind,id:item.id});
+      if(kind==='canvas' && key===target)board=item;
+    });
     if (closed) return [];
     const live=new Set(all.all().map(row=>row.id));
-    return rows.filter(row=>live.has(row.id) && row.refs.every(ref=>ref.work ? sources.has(ref.key) : validRefs([ref],sources))).map(({id,stamp,engine,language,refs,thought,idea,question})=>({
-      id,stamp,engine,language,thought,idea,question,sources:refs.map(ref=>{
+    return rows.filter(row=>live.has(row.id) && row.refs.every(ref=>ref.work ? sources.has(ref.key) : validRefs([ref],sources))).map(({id,stamp,engine,language,refs,thought,idea,question})=>{
+      const dream={id,stamp,engine,language,thought,idea,question,sources:refs.map(ref=>{
         const {at,kind,label,details}=ref.work||sources.get(ref.key);
-        return {at,kind,label,details};
-      }),
-    }));
+        return {at,kind,label,details,...(available.has(ref.key)?{work:available.get(ref.key)}:{}),
+          ...(ref.key.startsWith('a:')?{assetId:ref.key.slice(2)}:{})};
+      })};
+      if(target && refs.some(ref=>sources.get(ref.key).scope===target)) {
+        dream.visit=visits.status(dream,target,board);
+        inspect?.(dream,target,board);
+      }
+      return dream;
+    });
   }
   function pick(sources,work) {
     const rows=[...sources.values()].sort((a,b)=>b.at-a.at||a.key.localeCompare(b.key));
@@ -200,6 +214,10 @@ export function createDreams({db,works,continuity,gallery,host={}}) {
     if(method!=='POST')throw failure(405,'Unsupported method.');
     const action=body?.action;
     const exact=(...keys)=>body && Object.keys(body).length===keys.length+1 && keys.every(k=>Object.hasOwn(body,k));
+    if (['offer','respond','card','linked'].includes(action)) {
+      if(!validWork(body.work))throw invalid();
+      return {data:await visits.handle({body,signal,exact,journal})};
+    }
     let result;
     if(action==='run' && (exact('language','auto') || (exact('language','auto','work') && validWork(body.work))) &&
         typeof body.auto==='boolean' && ['ko','en'].includes(body.language)) {
@@ -215,8 +233,8 @@ export function createDreams({db,works,continuity,gallery,host={}}) {
       yieldWork();
       db.exec('INSERT OR IGNORE INTO dream_suppressed SELECT digest FROM dream_journal; DELETE FROM dream_journal');
     }
-    else if(action!=='read' || !exact()) throw invalid();
-    const dreams=await journal();
+    else if(action!=='read' || !(exact() || (exact('work') && validWork(body.work)))) throw invalid();
+    const dreams=await journal(body.work);
     return {data:{...flags(),dreams,...(result?{result}:{})}};
   }
   return {handle,forget,yieldWork,close(){closed=true;yieldWork();}};

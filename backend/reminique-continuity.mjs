@@ -187,5 +187,18 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
     return {active:state.active,omitted:state.omitted,revision:[state.revision,journal.revision,state.auto.revision].join('/'),
       rows:state.active?items().filter(row=>allowed(row,state,journal)):[]};
   }
-  return {prepare,handle,snapshot,enabled:()=>settings().active};
+  // The dream and edit greetings compete for the same quiet interval as Synavique.
+  async function dreamTurn() {
+    const allowed=()=>{const s=settings();return s.active && s.auto.style==='suggest';};
+    if(!allowed())return;
+    const {reasons}=await conversations();
+    return ()=>{
+      const {enabled,questions,relationship}=reasons.read();
+      if(!allowed() || !enabled || !questions.enabled || questions.nextAt>Date.now() ||
+          ['skipped','told'].includes(relationship.mode) || !reasons.claim(questions.revision,day))return false;
+      memoryHistory.signals?.reset();
+      return true;
+    };
+  }
+  return {prepare,handle,snapshot,dreamTurn,enabled:()=>settings().active};
 }

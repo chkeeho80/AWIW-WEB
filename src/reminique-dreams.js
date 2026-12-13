@@ -18,9 +18,14 @@ async function post(body,signal) {
   return r.json();
 }
 const minute=60000;
-export function mountDreams({shell,L,getLocale,insert,back,canIdle,wake}) {
+export function mountDreams({shell,L,getLocale,insert,back,close,canIdle,wake}) {
   const box=shell.querySelector('#rmc-window'),panel=shell.querySelector('.rmc-dreams'),link=shell.querySelector('[data-dreams]');
-  let viewing=false,running=null,isAuto=false,version=0,timer,watch;
+  let viewing=false,running=null,isAuto=false,version=0,timer,watch,writing=false;
+  const matches=work=>{const now=currentWork().work;return work?.id===now?.id && work?.kind===now?.kind;};
+  function clearPanel(){
+    for(const player of panel.querySelectorAll('audio,video'))player.pause();
+    panel.replaceChildren();
+  }
   const date=stamp=>new Date(stamp).toLocaleDateString(getLocale(),{month:'short',day:'numeric'});
   function motion(on) {
     shell.classList.toggle('rmc-dreaming',on);
@@ -28,7 +33,7 @@ export function mountDreams({shell,L,getLocale,insert,back,canIdle,wake}) {
   }
   function hide() {
     version++;viewing=false;clearTimeout(watch);
-    panel.hidden=true;panel.replaceChildren();box.classList.remove('rmc-dream-view');
+    panel.hidden=true;clearPanel();box.classList.remove('rmc-dream-view');
     if(!running)motion(false);
   }
   function stop() {
@@ -36,7 +41,7 @@ export function mountDreams({shell,L,getLocale,insert,back,canIdle,wake}) {
     else void load({action:'stop'},'stopped');
   }
   function waiting() {
-    panel.replaceChildren();
+    clearPanel();
     const area=add(panel,'div','','rmc-drift');
     const header=add(area,'h2',L('꿈꾸는 중','Dreaming'));
     header.setAttribute('role','status');
@@ -44,7 +49,7 @@ export function mountDreams({shell,L,getLocale,insert,back,canIdle,wake}) {
     button(area,L('깨우기','Wake up'),stop,'rmc-blue');
   }
   function error() {
-    panel.replaceChildren();
+    clearPanel();
     add(panel,'p',L('꿈 일지를 열 수 없어. 잠시 뒤 다시 봐 줘.','Could not open the dream journal.'));
     button(panel,L('다시 읽기','Try again'),()=>void load());
     button(panel,L('대화로','Back to chat'),back);
@@ -56,7 +61,7 @@ export function mountDreams({shell,L,getLocale,insert,back,canIdle,wake}) {
       if(!running)watch=setTimeout(()=>void load({action:'read'},notice),5000);
       return;
     }
-    motion(false);panel.replaceChildren();panel.scrollTop=0;
+    motion(false);clearPanel();panel.scrollTop=0;
     const {automatic,revision,enabled,dreams}=data;
     if (notice==='yesterday' || notice==='today') {
       const day=new Date();
@@ -75,6 +80,8 @@ export function mountDreams({shell,L,getLocale,insert,back,canIdle,wake}) {
     const status={
       yesterday:L('어제 남긴 꿈은 없어.','No dreams saved yesterday.'),
       today:L('오늘 남긴 꿈은 아직 없어.','No dreams saved today yet.'),
+      gone:L('그 작품이나 기억이 달라져서 이 꿈은 다시 확인해야 해.','This work or memory changed. Reopen the journal to check it.'),
+      added:L('필름에 카드를 하나 놓았어. 연결은 네가 원할 때 해 줘.','Saved one card on the film canvas. Connect it when you’re ready.'),
       empty:L('서로 이어 볼 수 있는 다른 작품이나 기억을 하나 더 남겨 줘.','I need another work or memory to make a connection.'),
       rest:L('다음 꿈을 기다리고 있어.','Waiting for the next dream.'),
       same:L('이 기억은 이미 돌아봤어. 새로운 순간이 쌓이면 다시 만날게.','I’ve explored that combination already. Let’s wait for a new memory.'),
@@ -85,7 +92,8 @@ export function mountDreams({shell,L,getLocale,insert,back,canIdle,wake}) {
     };
     const msg=enabled?status[notice||data.result]:L('기록, 앱 AI 자동 참고, 대화에서 기억하기를 켜면 꿈을 볼 수 있어.','Resume recording, automatic references and chat memory to see dreams.');
     if(msg)add(panel,'p',msg,'rmc-dream-note').setAttribute('role','status');
-    if (dream) {
+    const scope=currentWork();
+    if (dream && notice!=='gone') {
       const nav=add(panel,'div','','rmc-dream-date');
       const turn=step=>{render(data,index+step);panel.querySelector('article')?.focus({preventScroll:true});};
       const older=button(nav,'‹',()=>turn(1));
@@ -96,37 +104,141 @@ export function mountDreams({shell,L,getLocale,insert,back,canIdle,wake}) {
       const newer=button(nav,'›',()=>turn(-1));
       newer.setAttribute('aria-label',L('다음 꿈','Newer dream'));newer.disabled=index===0;
       const article=add(panel,'article');article.tabIndex=-1;
+      const work=dream.visit && matches(data.work)?data.work:null;
+      if(work){
+        const line=dream.visit.result?L('그때 같이 꺼낸 카드와 연결된 결과가 있어.','A card connected to this dream has a result.'):
+          dream.visit.used?L('이 작품에 썼다고 알려 준 아이디어야.','You told me you used this idea here.'):
+          dream.visit.slots.length?L('이 꿈에서 가져온 카드가 필름에 있어.','This dream has a card on your film canvas.'):
+          L('지금 열어 둔 작품과 이어진 꿈이야.','A dream connected to the work you have open.');
+        add(article,'small',line,'rmc-trace');
+        if(dream.visit.focus)button(article,dream.visit.result?L('연결된 결과 보기','See the result'):L('필름에서 카드 보기','Find card on film'),async()=>{
+          try {
+            const latest=await post({action:'read',work});
+            const focus=latest.dreams.find(d=>d.id===dream.id)?.visit?.focus;
+            if(!article.isConnected)return;
+            if(!matches(work) || !focus || (dream.visit.result && !focus.to))throw new Error();
+            const detail={board:work.id,focus};
+            document.querySelector('[data-reminique-board]')?.dispatchEvent(new CustomEvent('awiw:reminique-focus',{detail}));
+            if(detail.shown)close();else throw new Error();
+          }catch{if(article.isConnected)void load({action:'read'},'gone');}
+        },'rmc-blue');
+      }
       add(article,'p',dream.thought,'rmc-thought');
       add(article,'p',dream.idea,'rmc-idea');
       add(article,'p',dream.question,'rmc-question');
+      const cardButton=(parent,slot,label)=>{
+        if(work?.kind!=='canvas')return;
+        if(dream.visit.slots.includes(slot)){
+          add(parent,'small',L('필름에 놓은 카드','Already on your canvas'),'rmc-placed');
+          return;
+        }
+        const create=button(parent,label,()=>{
+          const confirmation=add(parent,'div','','rmc-confirm-card');
+          create.after(confirmation);
+          create.hidden=true;
+          add(confirmation,'small',L('지금 열린 필름에 새 카드 하나를 저장해. 생성은 시작하지 않아.','Save one new card to this film. No generation will run.'));
+          let mode;
+          if(dream.sources[slot]?.kind==='audio'){
+            mode=add(confirmation,'select');
+            mode.setAttribute('aria-label',L('소리 카드 종류','Audio card type'));
+            add(mode,'option',L('음악','Music')).value='music';
+            add(mode,'option',L('음성','Voice')).value='voice';
+          }
+          const yes=button(confirmation,L('카드 추가','Add card'),async()=>{
+            if(writing)return;
+            const generation=version;
+            const request={work,id:dream.id,slot};
+            let saved=false;
+            writing=true;yes.disabled=true;cancel.disabled=true;
+            try{
+              if(!matches(work))throw new Error();
+              const card=await post({action:'card',...request});
+              if(!viewing || version!==generation || !parent.isConnected || !matches(work))return;
+              const host=document.querySelector('[data-reminique-board]');
+              const detail={board:work.id,card,mode:mode?.value};
+              host?.dispatchEvent(new CustomEvent('awiw:reminique-card',{detail}));
+              const node=await detail.saved;
+              if(!node)throw new Error();
+              saved=true;
+              await post({action:'linked',...request,node});
+              if(viewing && version===generation)await load({action:'read'},'added',dream.id);
+            }catch{
+              if(!confirmation.isConnected)return;
+              confirmation.replaceChildren();
+              add(confirmation,'small',saved?L('카드는 저장했지만 꿈과 연결하지 못했어.','Card saved. Could not link it to this dream.'):
+                L('추가를 확인하지 못했어. 현재 필름과 저장 상태를 확인해 줘.','Check the open film and save status before trying again.'));
+            }finally{writing=false;}
+          },'rmc-blue');
+          const cancel=button(confirmation,L('취소','Cancel'),()=>{confirmation.remove();create.hidden=false;create.focus();});
+          cancel.focus();
+        },'rmc-blue');
+      };
+      cardButton(article,-1,L('아이디어를 필름에 놓기','Put this idea on the canvas'));
       const proof=add(article,'details');
       add(proof,'summary',L('이 꿈에 이어진 기억','Memories behind this dream')+' · '+dream.sources.length);
       const names={canvas:L('필름','Film'),image:L('그림','Image'),video:L('영상','Video'),music:L('음악','Music'),motion:L('동작','Motion'),
         edit:L('편집','Edit'),audio:L('소리','Audio'),voice:L('목소리','Voice'),character:L('캐릭터','Character'),
         preference:L('취향','Preference'),note:L('메모','Note'),pending:L('보류','Open'),plan:L('결정','Decision')};
-      for (const item of dream.sources) {
+      for (const [slot,item] of dream.sources.entries()) {
         const row=add(proof,'div');
         add(row,'small',date(item.at)+' · '+names[item.kind]);
         const [topic,value]=item.label.split(' ');
         add(row,'div',item.kind==='preference'?topicName(topic)+' · '+valueName(value):item.label);
+        if(item.work && !matches(item.work)){
+          const {kind,id}=item.work;
+          const route=({canvas:'director/film',edit:'edit/video',character:'composer/character-studio'})[kind]||'composer/'+kind;
+          const query=kind==='canvas'?'board':kind==='video'?'project':'work';
+          button(row,L('작품 열기','Open work'),()=>{close();location.hash=route+'?'+query+'='+encodeURIComponent(id);},'rmc-blue');
+        }
+        if(item.assetId) {
+          const preview=button(row,item.kind==='audio'?L('들어보기','Listen'):L('미리 보기','Preview'),async()=>{
+            preview.disabled=true;
+            try {
+              const latest=await post({action:'read'});
+              const asset=latest.dreams.find(d=>d.id===dream.id)?.sources[slot];
+              if(!row.isConnected)return;
+              if(asset?.assetId!==item.assetId || asset.kind!==item.kind)throw new Error();
+              preview.remove();
+              const media=add(row,item.kind==='image'?'img':item.kind,'','rmc-original');
+              if(item.kind==='image')media.alt=item.label;
+              else {media.controls=true;media.preload='metadata';media.playsInline=true;}
+              media.onerror=()=>{media.replaceWith(document.createTextNode(L('지금은 원본을 열 수 없어.','Original unavailable.')));};
+              media.src='/api/gallery/images/'+encodeURIComponent(item.assetId)+'/'+(item.kind==='image'?'thumbnail':'file');
+              media.scrollIntoView({block:'nearest'});
+              cardButton(row,slot,L('이 자료를 필름에 놓기','Put this on the canvas'));
+            }catch{preview.textContent=L('원본을 확인할 수 없어.','Original unavailable.');}
+          },'rmc-blue');
+        }
       }
       const controls=add(article,'div','','rmc-dream-tools');
       button(controls,L('아이디어를 입력창에 넣기','Add idea to draft'),()=>insert(dream.idea),'rmc-blue');
+      if(work){
+        const used=dream.visit.used;
+        const mark=button(controls,used?L('사용 표시 취소','Undo use'):L('이 작품에 썼어','I used this here'),async()=>{
+          mark.disabled=true;
+          try{
+            if(!matches(work))throw new Error();
+            await post({action:'respond',work,id:dream.id,reply:used?'undo':'used'});
+            if(mark.isConnected)await load({action:'read'},'',dream.id);
+          }catch{if(mark.isConnected)void load({action:'read'},'gone');}
+        });
+      }
       const forget=button(controls,L('잊기','Forget'),()=>{
         forget.textContent=L('이 꿈을 지울까?','Delete this dream?');
         forget.onclick=()=>void load({action:'forget',id:dream.id});
         button(controls,L('취소','Cancel'),()=>render(data,index)).focus();
       });
-    } else if (enabled) {
+    } else if (enabled && notice!=='gone') {
       const intro=add(panel,'div','','rmc-empty-dream');
       add(intro,'strong',L('어떤 기억이 서로 닿을까?','Which memories might meet?'));
       add(intro,'p',L('남겨 둔 결정이나 작품을 이어서 새로운 장면을 상상해 볼게.','I’ll bring saved decisions and creative work together to imagine a new scene.'));
     }
-    const scope=currentWork();
     start(scope.work?L('이 작품으로 꿈꾸기','Dream about this work'):L('지금 꿈꾸기','Dream now'),scope);
     if(scope.work)start(L('전체 기억에서 찾기','Explore all memories'));
     const info=add(panel,'details','','rmc-about-dream');
     add(info,'summary',L('꿈을 꾸는 방식','How dreams work'));
+    add(info,'p',L('‘별에 남긴 기억’에서 ‘가끔 먼저 말 걸기’를 켜면 같은 작품을 다시 열었을 때 꿈 이야기를 꺼낼 수 있어. ‘지금은 괜찮아’를 누르면 며칠 더 기다릴게.','Turn on occasional check-ins in Memories for a quiet invitation when you return. “Not now” gives you a few more days.'));
+    add(info,'p',L('꿈을 지워도 필름에 놓은 카드는 남아. 필름에서 직접 지우거나 실행 취소할 수 있어.','Deleting a dream leaves cards you saved on the film. Remove or undo them there.'));
     add(info,'p',L('앱이 열린 채 5분 정도 한가하면 하루에 한 번쯤, 작품 이름과 진행 상황, 별에 남긴 기억을 이 컴퓨터에서만 연결해. 작업이 시작되면 쉬어.','With the app open, after about five quiet minutes, I can connect titles, progress and saved memories about once a day. I pause for your work.'));
     add(info,'p',L('준비된 로컬 AI가 없으면 간단한 조합을 제안해. 구독 AI는 호출하지 않아. 꿈은 취향에 반영하지 않고 최근 30개만 간직해.','Without a local model I offer a simple exercise. No subscription AI calls. Dreams never teach preferences. The latest 30 are kept.'));
     if (dreams.length) {
@@ -138,20 +250,25 @@ export function mountDreams({shell,L,getLocale,insert,back,canIdle,wake}) {
     }
     link.classList.remove('rmc-unseen');
   }
-  async function load(change={action:'read'},notice='') {
+  async function load(change={action:'read'},notice='',focus='') {
     const id=++version;
     try {
-      const data=await post(change);
+      const scope=currentWork();
+      let data=await post(change.action==='read'?{...change,...scope}:change);
+      if(scope.work && change.action!=='read' && change.action!=='stop')data=await post({action:'read',...scope});
       if(!viewing || id!==version)return;
-      render(data,0,notice);
+      data.work=scope.work;
+      const index=focus?data.dreams.findIndex(d=>d.id===focus && d.visit):notice?-1:data.dreams.findIndex(d=>d.visit);
+      if(focus && (index<0 || !matches(scope.work)))notice='gone';
+      render(data,Math.max(0,index),notice);
       panel.querySelector('button')?.focus({preventScroll:true});
     } catch {if(viewing && id===version)error();}
   }
-  function open(day='') {
+  function open(day='',focus='') {
     viewing=true;panel.hidden=false;
     box.classList.add('rmc-customizing','rmc-dream-view');
     shell.querySelector('[data-options]').setAttribute('aria-expanded','true');
-    if(running) waiting();else void load({action:'read'},day);
+    if(running) waiting();else void load({action:'read'},day,focus);
   }
   async function run(auto,scope={}) {
     if(running)return;
@@ -167,7 +284,8 @@ export function mountDreams({shell,L,getLocale,insert,back,canIdle,wake}) {
     finally {
       running=null;isAuto=false;motion(false);
       if (viewing) {
-        if(data?.dreams)render(data);else void load({action:'read'},notice);
+        if(data?.dreams && !currentWork().work)render(data);
+        else void load({action:'read'},notice || data?.result);
       }
     }
   }
@@ -185,5 +303,9 @@ export function mountDreams({shell,L,getLocale,insert,back,canIdle,wake}) {
   window.addEventListener('pagehide',()=>{clearTimeout(timer);running?.abort();});
   window.addEventListener('pageshow',()=>schedule(5*minute));
   schedule(5*minute);
-  return {open,hide,stop,entered(){if(isAuto && running && !viewing)running.abort();}};
+  const respond=({work,id},reply)=>post({action:'respond',id,work,reply}).catch(()=>{});
+  return {open,hide,stop,offer:work=>post({action:'offer',work},AbortSignal.timeout(5000)),
+    later:visit=>void respond(visit,'later'),
+    hear:visit=>{if(matches(visit.work)){open('',visit.id);void respond(visit,'open');}},
+    entered(){if(isAuto && running && !viewing)running.abort();}};
 }

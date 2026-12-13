@@ -1578,8 +1578,45 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     else if (mod && key === 'z') { event.preventDefault(); undo(); } else if (mod && key === 'd') { event.preventDefault(); duplicatePicked(); } else if (mod && key === 'g') { event.preventDefault(); groupPicked(); }
     else if (mod && key === 'a') { event.preventDefault(); s.picked = new Set(s.board.nodes.filter(node => !tucked(node)).map(node => node.id)); paint(); } }
 
+  // A confirmed Reminique action uses the same checkpoint and save path as
+  // adding a library card. Never connect, generate or replace existing cards.
+  async function addDreamCard({ board, card, mode }) {
+    const current = () => host && s.board?.id === board && !s.drag && !s.asks.running.length &&
+      !s.board.state?.active && !s.board.state?.queued?.length && !buildOld;
+    if (!current() || !card) return;
+    const { kind, text, assetId, title } = card;
+    let props;
+    if (kind === 'text' && typeof text === 'string' && text.trim() && text.length <= 300) props = { text };
+    else if (['audio', 'image', 'video'].includes(kind) && opaque(assetId) && typeof title === 'string') {
+      props = { assetId, title: title.slice(0, 80) };
+      if (kind === 'audio') props.mode = mode === 'voice' ? 'voice' : 'music';
+    } else return;
+    await flush();
+    if (!current() || s.dirty || s.saveError) return;
+    const existing = s.board.nodes.find(n => n.kind === kind &&
+      (kind === 'text' ? n.text === text : n.assetId === assetId));
+    if (existing) { filmView.showCards(); fit([existing.id]); return; }
+    filmView.showCards();
+    const [x, y] = centre();
+    const node = addNode(kind, freeSpot(x, y, WIDTH[kind], kind === 'text' ? 240 : 380), { props });
+    if (!node) return;
+    await flush();
+    if (!host || s.board?.id !== board || !byId(node.id)) return;
+    fit([node.id]);
+    return node.id;
+  }
   async function mount(element) {
     host = element; controller = new AbortController(); events = new AbortController(); const options = { signal: events.signal }, view = doc().defaultView;
+    host.addEventListener('awiw:reminique-card', event => {
+      if (event.target === host && event.detail?.board === s.board?.id) event.detail.saved = addDreamCard(event.detail);
+    }, options);
+    host.addEventListener('awiw:reminique-focus', event => {
+      if (event.target !== host || !s.board || s.board.id !== event.detail?.board) return;
+      const { node, to } = event.detail.focus || {};
+      if (!byId(node) || (to && (!byId(to) || !s.board.wires.some(w => w.from === node && w.to === to)))) return;
+      const ids = to ? [node, to] : [node];
+      filmView.showCards(); s.picked = new Set(ids); paint(); fit(ids); event.detail.shown = true;
+    }, options);
     host.innerHTML = `<section class="dc" aria-label="${esc(tr('canvas'))}"><div class="dc-stage"><div class="dc-top" data-dc-top data-dc-overlay></div><div class="dc-steps" data-dc-steps data-dc-overlay hidden></div>`
       + `<div class="dc-viewport" data-dc-viewport tabindex="0"><div class="dc-layer" data-dc-layer><div data-dc-songrows></div><div data-dc-groups></div><svg class="dc-wires" data-dc-wires aria-hidden="true"></svg></div>`
       + `<div class="dc-marquee" data-dc-marquee hidden></div><div class="dc-transport" data-dc-transport data-dc-overlay hidden></div><div class="dc-rownav" data-dc-rownav data-dc-overlay hidden></div><div class="dc-tool" data-dc-tool data-dc-overlay hidden></div><div class="dc-bar" data-dc-bar data-dc-overlay hidden></div><div class="dc-pop dc-menu" data-dc-menu data-dc-overlay hidden></div><div class="dc-blank" data-dc-blank data-dc-overlay hidden></div><div class="dc-ai" data-dc-ai data-dc-overlay hidden></div><div class="dc-pulse" data-dc-pulse data-dc-overlay hidden></div><div class="dc-picker" data-dc-picker data-dc-overlay hidden></div><div class="dc-look" data-dc-look data-dc-overlay hidden></div><div class="dc-sound" data-dc-sound data-dc-overlay hidden></div><div class="dc-viewer" data-dc-viewer data-dc-overlay hidden></div><div class="dc-stale" data-dc-stale data-dc-overlay hidden></div></div><div class="dc-film" data-dc-film data-dc-overlay hidden></div></div>`
