@@ -11,7 +11,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { deflateSync } from 'node:zlib';
 import { filmShotFrames } from './film-plan.mjs';
 import { createCanvasAsks, canvasBehind } from './director-canvas-ai.mjs';
-import { shortsCut, shortsShot, shortsAside, canvasSceneLike, canvasOnce, CANVAS_PRESET_VIDEO_TAKES } from './director-canvas-presets.mjs';
+import { shortsCut, shortsShot, shortsAside, canvasSceneLike, canvasOnce, CANVAS_PRESET_VIDEO_TAKES, CANVAS_PRESET_PICTURE_TAKES, CANVAS_PRESET_FACE_TRIES } from './director-canvas-presets.mjs';
 import { joinClips, blendedStart, probeClip, speechSpan, dialogueCaptions, clipLevel, levelGains, frameTone, samePicture, toneMatch, toned, cutMatch, loudness, SOUND_LOUDNESS } from './director-canvas-join.mjs';
 import { CANVAS_SYMPTOMS, CANVAS_LESSONS_SEED } from './director-canvas-symptoms.mjs';
 import { createCanvasCasting, cleanCastBrief, CAST_VIEW } from './director-canvas-cast.mjs';
@@ -393,7 +393,7 @@ export function canvasKeptLength(wear) { const long = [...new Set([...String(wea
 // face; the body is set there), every other one turned or widened from it. (The full nude views are the person's own to make.)
 // A view that shows the face is held against the chosen face (Character face comparison, cosine); a back view's body outline against
 // the front view it was turned from (difference, 0 the same). Up to three tries; kept as soon as it is alike enough.
-export const CANVAS_FACE_TRIES = 3, CANVAS_FACE_ENOUGH = { default: 0.7, profileLeft: 0.35, profileRight: 0.35, fullbody: 0.6 }, CANVAS_BODY_ENOUGH = 0.7;
+export const CANVAS_FACE_ENOUGH = { default: 0.7, profileLeft: 0.35, profileRight: 0.35, fullbody: 0.6 }, CANVAS_BODY_ENOUGH = 0.7;
 // The views a character cast on the canvas is made with (the side profiles are no longer made: a turned face comes from the
 // angle set), and the views a picture may take after: those and the optional ones made in the Character menu (a smile, a
 // talking face, seated, the hands). Profiles a character made earlier still holds are not shown there, so they are not used.
@@ -2720,7 +2720,9 @@ export async function createDirectorCanvas({ videoModelPreset = null, videoModel
     // turned 45 to 60 degrees did not reach the likeness in four pictures of two walking; that rule of the presets is kept here,
     // not left to the AI's count of its tries.
     // (Not for quick takes: the person makes several and chooses.)
-    for (let take = 1; take < 3 && !job.quick && made.kind === 'image' && made.face?.faces === 2 && !(made.face.score >= CANVAS_FACE_TAKE); take += 1) { const turned = take === 2 && (made.face.people || []).some(row => Math.abs(row.angle || 0) >= 40);
+    // (Only on a canvas a preset runs: without one the picture is made once and its likeness shown.)
+    const pictureTakes = Object.hasOwn(CANVAS_PRESET_PICTURE_TAKES, board.preset?.id || '') ? CANVAS_PRESET_PICTURE_TAKES[board.preset.id] : 1;
+    for (let take = 1; take < pictureTakes && !job.quick && made.kind === 'image' && made.face?.faces === 2 && !(made.face.score >= CANVAS_FACE_TAKE); take += 1) { const turned = take === 2 && (made.face.people || []).some(row => Math.abs(row.angle || 0) >= 40);
       const next = await makePicture(board, turned ? { ...request, prompt: request.prompt + CANVAS_OPEN_FACES } : request, job); if (turned && next) next.opened = true; if ((next.face?.score ?? -1) > (made.face.score ?? -1)) made = { ...next, takes: take + 1 }; else made = { ...made, takes: take + 1 }; }
     const passedOver = Array.isArray(made.others) ? made.others : []; if (made.others) { made = { ...made }; delete made.others; }
     await update(job.boardId, next => { noted(next, job); const node = next.nodes.find(row => row.id === job.nodeId); if (!node) return; next.results[job.nodeId] = { status: 'done', ...made, inputs: canvasInputs(next, job.nodeId), ...(again ? { again } : {}), took: Math.round((Date.now() - started) / 1000), at: stamp() };
@@ -2895,7 +2897,9 @@ export async function createDirectorCanvas({ videoModelPreset = null, videoModel
             for (const row of verdict?.items || []) { const item = tries.find(one => one.assetId === row.assetId); if (item && Number.isFinite(row.score)) item.score = row.score / 10; }
             const own = (verdict?.items || []).find(row => row.assetId === assetId); return Number.isFinite(own?.score) ? own.score / 10 : null; }).catch(() => null) : null;
         const good = score => score === null || score >= enough;
-        for (let attempt = 0; attempt < CANVAS_FACE_TRIES; attempt += 1) {
+        // (Tried again only on a canvas a preset runs; without one each view is made once and its likeness shown.)
+        const faceTries = Object.hasOwn(CANVAS_PRESET_FACE_TRIES, owned(id).preset?.id || '') ? CANVAS_PRESET_FACE_TRIES[owned(id).preset.id] : 1;
+        for (let attempt = 0; attempt < faceTries; attempt += 1) {
           const made = await casting.view(owned(id).environmentId, card().characterId, signal, role), score = await judge(made.assetId);
           tries.push({ ...made, score: Number.isFinite(score) ? score : null }); if (good(tries.at(-1).score)) break; }
         const last = tries.at(-1), best = tries.reduce((one, two) => (two.score ?? -Infinity) > (one.score ?? -Infinity) ? two : one, tries[0]);

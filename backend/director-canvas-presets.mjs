@@ -213,3 +213,8 @@ export const CANVAS_PRESETS = Object.freeze({ shorts, drama });
 // person speaking, a lost face). Taking a video again is part of a preset's way of working — the made-for-you flow that runs on
 // its own — and not of a card: on a canvas with no preset, a video is made once and what the checks found is shown on the card.
 export const CANVAS_PRESET_VIDEO_TAKES = Object.freeze({ shorts: 2, drama: 2 });
+// The same for pictures: a picture of two people whose faces are not alike enough is drawn again (up to three in all), and each
+// view of a person's card is made again until its face is alike enough (up to three tries) — only on a canvas a preset runs.
+// Without a preset each is made once, and the likeness found stays on the card.
+export const CANVAS_PRESET_PICTURE_TAKES = Object.freeze({ shorts: 3, drama: 3 });
+export const CANVAS_PRESET_FACE_TRIES = Object.freeze({ shorts: 3, drama: 3 });
