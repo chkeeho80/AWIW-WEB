@@ -4,14 +4,14 @@ import { videoDecodingSelection } from './composer-video-decoding.js';
 import { composerOutputText, renderComposerOutputSettings } from './composer-output-settings.js';
 
 // Presentation only: the composer owns drafts, projects and generation requests.
-export function videoGenerationView({ draft: d, recipe: r, catalog, scene, controls, modelFields, modelChoice, source, lastSource, references = '', referenceSummary = '', guideSource = '', audio, audioModels = '', loras, recommendation, lengthGuidance, storageWarning, samplingInfo, modelActions = '', runtimeSettings, outputFolder, disabled, tr, esc, button, number, check, choices }) {
+export function videoGenerationView({ draft: d, recipe: r, catalog, scene, controls, modelFields, modelChoice, source, lastSource, references = '', referenceSummary = '', guideSource = '', audio, audioModels = '', loras, recommendation, lengthGuidance, storageWarning, samplingInfo, modelActions = '', runtimeSettings, outputFolder, disabled, presets = [], presetId = '', presetPart = '', samplerControl = '', tr, esc, button, number, check, choices }) {
   const limits = { ...r?.limits, frames: videoFrameLimits(r, d), fps: videoFpsLimits(r, d) }, duration = videoDurationOptions(r, d);
   const nativeRange = r?.durationLimits?.scope === 'technical-node-range' || ['ltx23', 'wan22'].includes(r?.family || ({ ltx23: 'ltx23', 'wan22-i2v': 'wan22' })[r?.id]);
   const recipes = videoComposerModelRecipes(videoComposerCatalog(catalog)), modes = videoComposerInputModes(r, catalog);
   const groups = ['available', 'chooseModelFiles', 'setup'].map(group => {
     const list = recipes.filter(item => (!item.available ? 'setup' : item.setupRequired ? 'chooseModelFiles' : 'available') === group);
-    return list.length ? `<optgroup label="${tr(group)}">${list.map(item => `<option value="${esc(item.id)}"${item.id === d.recipeId ? ' selected' : ''}>${esc(item.name || item.id)}</option>`).join('')}</optgroup>` : '';
-  }).join('');
+    return list.length ? `<optgroup label="${tr(group)}">${list.map(item => `<option value="${esc(item.id)}"${item.id === d.recipeId && !presetId ? ' selected' : ''}>${esc(item.name || item.id)}</option>`).join('')}</optgroup>` : '';
+  }).join('') + (presets.length ? `<optgroup label="${tr('presetTitle')}">${presets.map(item => `<option value="preset:${esc(item.id)}"${item.id === presetId ? ' selected' : ''}>${esc(item.name)}</option>`).join('')}</optgroup>` : '');
   const missing = [...(r?.missingNodes || []), ...(r?.requirements || []).filter(item => typeof item === 'string' || item?.available === false || item?.missing).map(item => typeof item === 'string' ? item : item.label || item.name || item.role || item.kind)].filter(Boolean);
   const missingModel = r && (!r.available || modelChoice.current.missingFields.length);
   const externalLink=(url,label)=>{try{const parsed=new URL(url);return parsed.protocol==='https:'?`<a href="${esc(parsed.href)}" target="_blank" rel="noopener noreferrer">${esc(label)}</a>`:'';}catch{return '';}};
@@ -65,8 +65,9 @@ export function videoGenerationView({ draft: d, recipe: r, catalog, scene, contr
     <header class="cv-drawer-heading"><div><h2 id="cv-settings-title">${tr('advancedTitle')}</h2><p>${tr('advancedHelp')}</p></div>${button('close-settings',tr('close'),{className:'composer-control-bare'})}</header>
     <div class="cv-drawer-body workbench-scroll" tabindex="0" aria-label="${tr('advancedTitle')}">
       <fieldset class="cv-settings-fields cv-settings-sheet"${disabled ? ' disabled' : ''}>
+        ${presetPart}
         <section class="cv-settings-part"><header class="cv-settings-part-heading"><h3>${tr('files')}</h3><div>${r?.compatibilityNote ? `<span class="cv-settings-help" role="note" tabindex="0" title="${esc(r.compatibilityNote)}" aria-label="${esc(r.compatibilityNote)}"><img class="icon" src="/public/icons/circle-info.svg" alt=""></span>` : ''}<div data-cv-context>${modelActions}</div>${button('hub',tr('hub'),{text:true})}</div></header><div class="cv-model-files-grid">${modelFields}</div><div data-cv-model-choice>${modelChoice.html}</div>${decodingControls||audioModels?`<div class="cv-settings-pair">${decodingControls}${audioModels||''}</div>`:''}</section>
-        <section class="cv-settings-part"><h3>${tr('advanced')}</h3>${samplingControls}
+        <section class="cv-settings-part"><h3>${tr('advanced')}</h3>${samplingControls}${samplerControl}
           <div class="cv-sampling-values${r?.supportsCfg!==false?' cv-sampling-with-cfg':''}">${number('steps',tr('steps'),d.steps,sampling?.fixedSteps?sampling.steps:limits.steps?.min||2,sampling?.fixedSteps?sampling.steps:limits.steps?.max||60,1,false,sampling?.fixedSteps?'readonly aria-readonly="true"':'')}${r?.supportsCfg!==false?number('cfg',tr('cfg'),d.cfg,limits.cfg?.min??1,limits.cfg?.max||10,.1):''}${number('seed',tr('seed'),d.seed,0,Number.MAX_SAFE_INTEGER)}${number('frames',tr('frames'),d.frames,limits.frames?.min??'',limits.frames?.max??'',limits.frames?.step||8,!limits.frames)}${check('random',tr('random'),d.random)}</div>
           <p class="cv-muted cv-small" data-cv-frame-label>${tr(duration.current.valid?'frameCount':'requestedFrameCount', { frames: d.frames, seconds: Number((d.frames / d.fps).toFixed(2)) })}</p>
           <p class="cv-muted cv-small" data-cv-duration-adjustment role="status" hidden></p>

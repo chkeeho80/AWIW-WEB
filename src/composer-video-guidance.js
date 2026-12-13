@@ -12,7 +12,7 @@ function conditions(settings = {}) {
   return JSON.stringify({
     recipeId: settings.recipeId, mode: settings.mode, width: settings.width, height: settings.height, fps: settings.fps,
     steps: settings.steps, cfg: settings.cfg, memoryMode: settings.memoryMode || 'balanced', generateAudio: audio,
-    samplingProfileId: settings.samplingProfileId || 'base', decodingProfileId: settings.decodingProfileId || 'standard',
+    samplingProfileId: settings.samplingProfileId || 'base', sampler: settings.sampler || '', decodingProfileId: settings.decodingProfileId || 'standard',
     models: Object.fromEntries(['primary', 'secondary', 'textEncoder', 'projection', 'vae', ...(audio ? ['audioVae'] : []), ...(settings.decodingProfileId && settings.decodingProfileId !== 'standard' ? ['videoDecoder'] : [])]
       .map(key => [key, settings.models?.[key] || ''])),
     loras: (settings.loras || []).map(row => ({ name: row.name, strengthModel: row.strengthModel,

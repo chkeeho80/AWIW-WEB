@@ -45,6 +45,8 @@ export function restoreVideoDraft(value, profile = null) {
   }
   if (typeof value.samplingProfileId === 'string') draft.samplingProfileId = value.samplingProfileId.slice(0, 200);
   if (typeof value.decodingProfileId === 'string') draft.decodingProfileId = value.decodingProfileId.slice(0, 200);
+  // A sampler other than the profile's own: chosen by hand or by a video model preset (H3 Eros Max wants lcm).
+  if (typeof value.sampler === 'string' && /^[a-z0-9_]{1,64}$/i.test(value.sampler)) draft.sampler = value.sampler;
   if (typeof value.mode === 'string' && ['text', 'image', 'reference'].includes(value.mode)) draft.mode = value.mode;
   Object.assign(draft, restoreVideoReferences(value));
   if (typeof value.memoryMode === 'string' && ['balanced', 'conservative'].includes(value.memoryMode)) draft.memoryMode = value.memoryMode;

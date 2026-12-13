@@ -58,6 +58,7 @@ import { describeSavedWork, savedWorkMatches } from './composer-work-summary.js'
 import { bindComposerSplitters, readPanelGeometry } from './composer-regions.js';
 import { libraryHasResult } from './create-library-check.js';
 import { bindStageTilt } from './stage-motion.js';
+import { fetchVideoPresets, sendVideoPreset, matchingVideoPreset, videoPresetRecipe, videoPresetDraft, videoPresetFromDraft, videoPresetWays, videoPresetPart, videoSamplerControl } from './composer-video-presets.js';
 
 const STORAGE = 'awiw.composer.video.v1';
 const tr = (key, values) => t(`composerVideo.${key}`, values);
@@ -1026,7 +1027,10 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
       loras: loraView(), recommendation: recommendationView(), storageWarning: storageWarningView(), samplingInfo:samplingInfo(d),
       lengthGuidance:state.catalog?renderVideoDurationGuidance(lengthGuidance(false),{esc,expanded:true}):'',
       modelActions: contextView(), runtimeSettings: `<section class="cv-runtime-settings"><div data-cv-memory>${memoryView()}</div></section>`,
-      outputFolder: outputFolderView(), disabled: state.submitting || busyProject(), tr, esc, button, number, check, choices });
+      outputFolder: outputFolderView(), disabled: state.submitting || busyProject(),
+      presets: videoPresetWays(presets), presetId: matchingVideoPreset(presets, d)?.id || '',
+      presetPart: videoPresetPart({ presets, draft: d, recipe: r, deleting: presetDeleting, saving: presetSaving, tr, esc, button }), samplerControl: videoSamplerControl({ draft: d, recipe: r, catalog: state.catalog, tr, esc }),
+      tr, esc, button, number, check, choices });
   }
   function outputFolderView() {
     const output=state.catalog?.options?.output||{},root=output.root||'',folder=state.draft.output.folder;
@@ -1212,6 +1216,29 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
       acceptProject(created);pendingHomeIdea='';if(isH3({recipeId:id})&&modelNotice.retargetApproved(approvalKey,noticeKey()))noticeActivation=noticeKey();state.projects=[state.project,...state.projects.filter(item=>item.id!==state.project.id)];openedProjectIds[environmentId]=[state.project.id];state.conflict=false;state.saveError='';state.error='';persist();paintProjectHeader();paintForm();paintResults();paintClipTools();return true;
     }finally{if(own===epoch&&token===projectRead){noticeTransition=false;state.projectTransition=false;paintForm();paintResults();paintClipTools();}}
   }
+  // The person's own video models (Model files · Advanced → My models; also chosen on Director video cards).
+  let presets = [], presetDeleting = '', presetSaving = false;
+  async function loadPresets() { try { presets = await fetchVideoPresets(fetcher); } catch { presets = []; } if (host) paintForm(); }
+  async function usePreset(id) {
+    const preset = presets.find(row => row.id === id); if (!preset || busyProject() || state.conflict) return false;
+    const way = videoPresetRecipe(preset, state.draft.recipeId);
+    if (!await applyRecipe(way)) return false;
+    const r = recipe(); if (!r) return false;
+    // The file must be in this way's model list: a checkpoint moved away, or one that list does not take, is said, not sent.
+    if (!(r.models?.primary || []).includes(preset.primary)) { toast(tr('presetFileMissing', { file: preset.primary }), { kind: 'error' }); return false; }
+    state.draft = videoPresetDraft(state.draft, preset, r); persist({ userEdit: true }); paintForm(); inspectStorage(); return true;
+  }
+  async function savePreset() {
+    if (presetSaving) return;
+    const sheet = host.querySelector('[data-cv-presets]'), name = String(sheet?.querySelector('[data-cv-preset-name]')?.value || '').trim();
+    const recipes = [...(sheet?.querySelectorAll('[data-cv-preset-way]:checked') || [])].map(input => input.dataset.cvPresetWay);
+    if (!name) { toast(tr('presetNameNeeded'), { kind: 'error' }); sheet?.querySelector('[data-cv-preset-name]')?.focus(); return; }
+    if (!recipes.length) { toast(tr('presetWayNeeded'), { kind: 'error' }); return; }
+    presetSaving = true; paintForm();
+    try { await sendVideoPreset(fetcher, 'POST', '', videoPresetFromDraft(state.draft, { name, recipes })); await loadPresets(); toast(tr('presetSaved', { name })); }
+    finally { presetSaving = false; paintForm(); }
+  }
+  void loadPresets();
   async function applyRecipe(id) {
     if (id === state.draft.recipeId) return true;
     if(isH3({recipeId:id})){
@@ -1545,6 +1572,7 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
     const key = field.dataset.cvField; if (!key) return;
     const value = field.type === 'checkbox' ? field.checked : field.type === 'number' ? field.valueAsNumber : field.value;
     if(key==='samplingProfileId'){if(!applySamplingProfile(value))field.value=state.draft.samplingProfileId||'base';return;}
+    if(key==='sampler'){if(value)state.draft.sampler=value;else delete state.draft.sampler;persist({userEdit:true});paintForm();return;}
     if(key==='decodingProfileId'){
       const next=selectVideoDecodingProfile(recipe(),state.draft,value);
       if(!next){field.value=state.draft.decodingProfileId||'standard';return;}
@@ -1746,6 +1774,9 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
     if(name==='open-settings'){const drawer=host.querySelector('.cv-settings-drawer');openWorkbenchDrawer(drawer);const body=drawer?.querySelector('.cv-drawer-body');if(body)body.scrollTop=0;refreshWorkbench();return;}
     if(name==='close-settings'){closeWorkbenchDrawer(host.querySelector('.cv-settings-drawer'));return;}
     if(name==='model-files'){openWorkbenchDrawer(host.querySelector('.cv-settings-drawer'));const details=host.querySelector('[data-cv-detail=models]');if(details){details.open=true;details.scrollIntoView?.({block:'nearest'});}return;}
+    if(name==='use-video-preset'){void usePreset(value).catch(showError);return;}
+    if(name==='save-video-preset'){void savePreset().catch(showError);return;}
+    if(name==='delete-video-preset'){if(presetDeleting!==value){presetDeleting=value;paintForm();return;}presetDeleting='';void sendVideoPreset(fetcher,'DELETE','/'+value).then(()=>loadPresets()).then(()=>toast(tr('presetDeleted'))).catch(showError);return;}
     if(name==='use-model-preset'){if(busyProject()||state.conflict)return;const models=selectVideoModelChoice(recipe(),state.draft,'catalog-default');if(models){state.draft.models=models;persist({userEdit:true});paintForm();}return;}
     if(name==='rename-clip'){if(busyProject()||state.conflict)return;const item=candidateEntries().find(item=>item.key===value);if(!item)return;renameTarget={projectId:state.project.id,source:clone(item.source)};const dialog=host.querySelector('.cv-rename-dialog'),input=dialog.querySelector('[data-cv-rename-name]');input.value=item.name;input.setCustomValidity('');dialog.showModal();input.focus();input.select();return;}
     if(name==='cancel-rename'){renameTarget=null;host.querySelector('.cv-rename-dialog').close();return;}
@@ -1992,7 +2023,7 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
           void(async()=>{for(const file of files){if(own!==epoch||projectId!==state.project?.id||sceneId!==state.sceneId||state.draft.mode!=='reference')break;await upload(file,role);}})().catch(showError);
         }else void upload(files[0],role).catch(showError);return;
       }
-      if (field.dataset.cvField === 'recipeId') { void applyRecipe(field.value).catch(showError); return; }
+      if (field.dataset.cvField === 'recipeId') { void (field.value.startsWith('preset:') ? usePreset(field.value.slice(7)) : applyRecipe(field.value).then(done => { if (done && state.draft.sampler && !matchingVideoPreset(presets, state.draft)) { delete state.draft.sampler; persist({ userEdit: true }); paintForm(); } })).catch(showError); return; }
       if (field.dataset.cvField === 'mode') { void applyInputMode(field.value).catch(showError); return; }
       setField(field);
       if(field.dataset.cvField==='frames')field.value=state.draft.frames;

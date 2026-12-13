@@ -348,6 +348,29 @@
 :root[data-ui=studio][data-studio-page=video] #main .video-studio[data-video-layout=v2] .cv-settings-part .cv-sampling-values { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px; align-items:end; }
 :root[data-ui=studio][data-studio-page=video] #main .video-studio[data-video-layout=v2] .cv-settings-part .cv-sampling-values>label:not(.field) { grid-column:1/-1; display:inline-flex; align-items:center; gap:8px; font-size:12.5px; color:var(--ink); }
 :root[data-ui=studio][data-studio-page=video] #main .video-studio[data-video-layout=v2] .cv-settings-part .cv-execution-settings { display:block; }
+/* My models: saved checkpoints as plain lines (name, then file · sampler · steps in grey), the one in use lit in lime;
+   below, one line to keep what is set now under a name. */
+:root[data-ui=studio][data-studio-page=video] #main .video-studio[data-video-layout=v2] .cv-presets>p { margin:-6px 0 0; }
+:root[data-ui=studio][data-studio-page=video] #main .video-studio[data-video-layout=v2] .cv-preset-list { display:grid; gap:2px; margin:0; padding:0; list-style:none; }
+:root[data-ui=studio][data-studio-page=video] #main .video-studio[data-video-layout=v2] .cv-preset-row { display:flex; align-items:center; justify-content:space-between; gap:14px; min-height:52px; padding:6px 4px 6px 14px; border-radius:12px; transition:background .18s ease; }
+:root[data-ui=studio][data-studio-page=video] #main .video-studio[data-video-layout=v2] .cv-preset-row:hover { background:color-mix(in srgb,var(--ink) 5%,transparent); }
+:root[data-ui=studio][data-studio-page=video] #main .video-studio[data-video-layout=v2] .cv-preset-row[data-current=true] { box-shadow:inset 2px 0 0 var(--accent); }
+:root[data-ui=studio][data-studio-page=video] #main .video-studio[data-video-layout=v2] .cv-preset-name { display:grid; gap:2px; min-width:0; }
+:root[data-ui=studio][data-studio-page=video] #main .video-studio[data-video-layout=v2] .cv-preset-name strong { font-size:13.5px; font-weight:600; color:var(--ink); }
+:root[data-ui=studio][data-studio-page=video] #main .video-studio[data-video-layout=v2] .cv-preset-name small { overflow:hidden; font-size:11.5px; color:var(--muted); text-overflow:ellipsis; white-space:nowrap; }
+:root[data-ui=studio][data-studio-page=video] #main .video-studio[data-video-layout=v2] .cv-preset-actions { display:flex; flex:none; align-items:center; gap:4px; }
+:root[data-ui=studio][data-studio-page=video] #main .video-studio[data-video-layout=v2] .cv-preset-using { padding:0 10px; font-size:12px; font-weight:600; color:var(--accent); }
+:root[data-ui=studio][data-studio-page=video] #main .video-studio[data-video-layout=v2] .cv-settings-part .cv-preset-actions .composer-control-bare { background:none; color:var(--muted); }
+:root[data-ui=studio][data-studio-page=video] #main .video-studio[data-video-layout=v2] .cv-settings-part .cv-preset-actions .composer-control-bare:hover { color:var(--ink); }
+:root[data-ui=studio][data-studio-page=video] #main .video-studio[data-video-layout=v2] .cv-settings-part .cv-preset-actions .cv-preset-delete-armed { background:color-mix(in srgb,#ff6b6b 16%,transparent); color:#ff8f8f; }
+:root[data-ui=studio][data-studio-page=video] #main .video-studio[data-video-layout=v2] .cv-preset-save { display:grid; grid-template-columns:minmax(0,1fr) auto auto; gap:14px; align-items:end; }
+:root[data-ui=studio][data-studio-page=video] #main .video-studio[data-video-layout=v2] .cv-preset-ways { display:flex; gap:14px; height:40px; align-items:center; }
+:root[data-ui=studio][data-studio-page=video] #main .video-studio[data-video-layout=v2] .cv-preset-ways .cv-check { display:inline-flex; align-items:center; gap:7px; font-size:12.5px; color:var(--ink); white-space:nowrap; }
+:root[data-ui=studio][data-studio-page=video] #main .video-studio[data-video-layout=v2] .cv-settings-part .cv-preset-save .button { height:40px; min-height:40px; padding:0 16px; border-radius:20px; background:var(--accent); color:#0b0b0d; font-weight:600; }
+:root[data-ui=studio][data-studio-page=video] #main .video-studio[data-video-layout=v2] .cv-settings-part .cv-preset-save .button:hover { background:color-mix(in srgb,var(--accent) 86%,#fff); }
+:root[data-ui=studio][data-studio-page=video] #main .video-studio[data-video-layout=v2] .cv-settings-part .cv-sampler-field { max-width:calc(50% - 6px); }
+@media (max-width: 900px) { :root[data-ui=studio][data-studio-page=video] #main .video-studio[data-video-layout=v2] .cv-preset-save { grid-template-columns:minmax(0,1fr); } }
+
 :root[data-ui=studio][data-studio-page=video] #main .video-studio[data-video-layout=v2] .cv-settings-part .cv-small { margin:0; font-size:12px; }
 :root[data-ui=studio][data-studio-page=video] #main .video-studio[data-video-layout=v2] .cv-settings-part .cv-tag { justify-self:start; padding:0; border:0; background:none; color:var(--muted); font-size:12px; }
 :root[data-ui=studio][data-studio-page=video] #main .video-studio[data-video-layout=v2] .cv-settings-footer { display:flex; flex:none; justify-content:flex-end; padding:18px 34px 26px; border:0; background:none; }

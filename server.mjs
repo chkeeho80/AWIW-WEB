@@ -28,6 +28,7 @@ import { fileURLToPath } from 'node:url';
 import { createLibrary } from './backend/library.mjs';
 import { createModelQueries } from './backend/model-queries.mjs';
 import { createModelAssetCatalog } from './backend/model-asset-catalog.mjs';
+import { createVideoModelPresets } from './backend/video-model-presets.mjs';
 import { createModelRoleOverrides } from './backend/model-role-overrides.mjs';
 import { createModelNotes } from './backend/model-notes.mjs';
 import { browseDirectories } from './backend/directories.mjs';
@@ -271,6 +272,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
   const folderPicker=nativeFolderPicker||createNativeFolderPicker();
   lifecycle.register('folderPicker',()=>folderPicker.close());
   const library=await start('library',createLibrary,{dataDir:resolve(dataDir),onActivity});
+  const videoModelPresets=createVideoModelPresets({dataDir:resolve(dataDir)});
   let gallery,resolveCharacterOutput,comfy;
   const validateCharacterOutput=(context,request)=>{if(typeof resolveCharacterOutput!=='function')throw failure(503,'Character output ownership is unavailable.');return resolveCharacterOutput(context,request);};
   const civitai=await start('civitai',createCivitaiService,{...civitaiOptions,dataDir:resolve(dataDir),library,galleryProvider:()=>gallery,onActivity,
@@ -478,7 +480,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
   const directorCanvas=defer('directorCanvas','canvas','/api/canvas',featureFactory('directorCanvas','./backend/director-canvas.mjs','createDirectorCanvas',()=>({directory:resolve(dataDir,'director-canvas'),
     imageGenerate:(id,body)=>asMadeBy({feature:'canvas'},()=>comfy.images.generate(id,body)),imageJob:(id,promptId)=>comfy.images.getJob(id,promptId),
     imageEdit:{source:(id,body)=>comfy.imageEdits.source(id,body),generate:(id,body)=>asMadeBy({feature:'canvas'},()=>comfy.imageEdits.generate(id,body)),upscale:(id,body)=>asMadeBy({feature:'canvas'},()=>comfy.imageEdits.upscale(id,body)),readSourceImage:comfy.imageEdits.readSourceImage,getJob:(id,promptId)=>comfy.imageEdits.getJob(id,promptId)},
-    videoCatalog:id=>comfy.videos.catalog(id),videoGenerate:(id,body)=>asMadeBy({feature:'canvas'},()=>comfy.videos.generate(id,body)),videoJob:(id,promptId)=>comfy.videos.getJob(id,promptId),videoCancel:(id,promptId)=>comfy.execution.cancel(id,{promptId}),
+    videoModelPreset:id=>videoModelPresets.get(id),videoModelPresets:()=>videoModelPresets.list(),videoCatalog:id=>comfy.videos.catalog(id),videoGenerate:(id,body)=>asMadeBy({feature:'canvas'},()=>comfy.videos.generate(id,body)),videoJob:(id,promptId)=>comfy.videos.getJob(id,promptId),videoCancel:(id,promptId)=>comfy.execution.cancel(id,{promptId}),
     videoSource:(id,body)=>comfy.videoSources.source(id,body),releaseMemory:id=>comfy.releaseMemory(id),memoryOf:id=>comfy.systemStats(id),gpuNow:()=>comfy.gpuNow(),
     // A real reset before a large model when RAM is short: the ComfyUI that AWIW started is restarted (freed in-process, Windows did
     // not hand the memory back and loading the video model crashed it). Only when nothing else is queued there; true when restarted.
@@ -897,6 +899,16 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
             const run=source[2]==='/pause'?library.pauseScan:library.resumeScan;send(request,response,202,await run(source[1]));return;
           }
           if(!source[2]&&method==='DELETE'){modelActions.assertSourceRemovable(source[1]);await library.removeSource(source[1]);modelActions.sourceRemoved(source[1]);send(request,response,200,{removed:true});return;}
+          throw failure(405,'Method not allowed');
+        }
+        // Video model presets (backend/video-model-presets.mjs): a person's own H3 checkpoint with its sampler, steps and LoRAs.
+        if(pathname==='/api/video-model-presets'||pathname.startsWith('/api/video-model-presets/')){
+          const presetId=pathname.slice('/api/video-model-presets'.length).replace(/^\//,'');
+          if(!presetId){if(method==='GET'){send(request,response,200,await videoModelPresets.list());return;}if(method==='POST'){send(request,response,201,await videoModelPresets.create(body));return;}throw failure(405,'Method not allowed');}
+          if(!/^[0-9a-f-]{36}$/.test(presetId))throw failure(404,'That video model preset does not exist.');
+          if(method==='GET'){const row=await videoModelPresets.get(presetId);if(!row)throw failure(404,'That video model preset does not exist.');send(request,response,200,row);return;}
+          if(method==='PUT'){send(request,response,200,await videoModelPresets.update(presetId,body));return;}
+          if(method==='DELETE'){send(request,response,200,await videoModelPresets.remove(presetId));return;}
           throw failure(405,'Method not allowed');
         }
         if(pathname==='/api/model-assets/sources'){

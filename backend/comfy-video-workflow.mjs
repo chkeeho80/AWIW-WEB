@@ -93,7 +93,7 @@ PROFILES.push({ ...h3Base, id: 'fasth3-omni', name: 'FastH3 Omni · Reference to
   limits: { ...h3Base.limits, frames: { ...h3Base.limits.frames, max: 719 }, steps: { min: 8, max: 8 } },
   durationPolicy: 'locally-tested-extension', documentation: 'https://huggingface.co/FastVideo/FastH3-Omni-Comfy',
   requirements: ['FastH3 Omni diffusion model', ...h3Base.requirements.slice(1), 'Native VSA attention at 10% keep and comfy kitchen attention'] });
-const SETTINGS = new Set(['recipeId', 'mode', 'prompt', 'negativePrompt', 'width', 'height', 'frames', 'fps', 'seed', 'steps', 'cfg', 'memoryMode', 'models', 'loras', 'sourceId', 'lastSourceId', 'output', 'generateAudio', 'samplingProfileId', 'decodingProfileId', 'referenceSourceIds', 'referenceVideoSourceIds', 'referenceAudioSourceIds', 'refImageSize', 'guideSourceId', 'guideAudioSourceId', 'contextWindows']);
+const SETTINGS = new Set(['recipeId', 'sampler', 'mode', 'prompt', 'negativePrompt', 'width', 'height', 'frames', 'fps', 'seed', 'steps', 'cfg', 'memoryMode', 'models', 'loras', 'sourceId', 'lastSourceId', 'output', 'generateAudio', 'samplingProfileId', 'decodingProfileId', 'referenceSourceIds', 'referenceVideoSourceIds', 'referenceAudioSourceIds', 'refImageSize', 'guideSourceId', 'guideAudioSourceId', 'contextWindows']);
 const MODEL_KEYS = ['primary', 'secondary', 'textEncoder', 'projection', 'vae', 'audioVae'];
 const OUTPUT_FORMATS = ['mp4', 'webm', 'avi', 'webp'];
 const AUDIO_NODES = {
@@ -256,8 +256,12 @@ function modelOptions(profile, schemas) {
     const h3Folder = name => /(?:^|[\\/])(?:minimax[_-]?h3|h3)[\\/]/i.test(name);
     // Turbo can name a native H3 fine-tune/merge. It is a manual candidate,
     // not evidence to change samplers or select the separate FastH3 profile.
-    const primary = profile.id === 'fasth3-omni' ? diffusion.filter(name => /^fasth3_omniref_8step_pruned_(?:int8_convrot|bf16)\.safetensors$/i.test(basename(name)))
-      : diffusion.filter(name => h3Candidate(name) && !/fast/i.test(name) && !/ref[_-]?2v/i.test(name));
+    // The official file comes first and stays the default. Other H3 checkpoints (fine-tunes and merges such as H3 Eros Max)
+    // are manual candidates for either H3 way: one tested with both graphs unchanged (2026-12-13), so the person may choose it.
+    const official = diffusion.filter(name => /^fasth3_omniref_8step_pruned_(?:int8_convrot|bf16)\.safetensors$/i.test(basename(name)));
+    const others = diffusion.filter(name => h3Candidate(name) && !/fast/i.test(name));
+    const primary = profile.id === 'fasth3-omni' ? [...official, ...others.filter(name => !/^minimax_h3_fl2va/i.test(basename(name)))]
+      : others.filter(name => !/^minimax_h3_ref2va/i.test(basename(name)));
     const textEncoders = text.filter(name => h3Candidate(name) || /qwen3.*(?:minimax[_-]?h3|h3)/i.test(basename(name)));
     // Unknown files in an explicit H3 VAE folder remain manual candidates.
     // Named audio/video files stay in their own role; neither is auto-selected.
@@ -348,7 +352,7 @@ export function inspectVideoCatalog({ schemas = {}, connection = {} } = {}) {
   const positiveNumber = value => Number.isFinite(Number(value)) && Number(value) > 0 ? Number(value) : null;
   const vramBytes = gpu?.type === 'cpu' ? null : positiveNumber(gpu?.vram_total);
   const system = connection?.system?.system ?? connection?.system ?? {};
-  return { recipes, options: { loras: lora.names, outputFormats: OUTPUT_FORMATS, fps: [16, 24, 25, 30], memoryModes: [
+  return { recipes, options: { samplers: choices(definitions(schemas.KSamplerSelect).sampler_name) || [], loras: lora.names, outputFormats: OUTPUT_FORMATS, fps: [16, 24, 25, 30], memoryModes: [
     { id: 'balanced', label: 'Balanced', description: 'Preserves video continuity with standard decoding. ComfyUI manages memory and falls back to tiles when needed.' },
     { id: 'conservative', label: 'Lower memory', description: 'Smaller decoding tiles and CPU text encoding. Slower and may reduce video continuity; model memory is still required.' },
   ] }, recommendation: { memoryMode: vramBytes && vramBytes < 24 * 1024 ** 3 ? 'conservative' : 'balanced', vramBytes,
@@ -381,6 +385,10 @@ export function normalizeVideoSettings(settings, schemas) {
   const sampling = catalog.samplingProfiles?.find(item => item.id === samplingProfileId);
   if (typeof samplingProfileId !== 'string' || profile.samplingProfiles && !sampling || !profile.samplingProfiles && settings.samplingProfileId) throw fail('invalid_video_sampling_profile', 'Choose a sampling profile supported by this video recipe.');
   if (sampling && !sampling.available) throw fail(sampling.missingNodes.length ? 'video_setup_required' : 'video_sampling_lora_missing', sampling.reason);
+  // A checkpoint of its own can ask for another sampler than its profile's (H3 Eros Max: lcm). Only for H3, only one ComfyUI has.
+  const samplerName = settings.sampler ?? '';
+  if (typeof samplerName !== 'string' || samplerName && (profile.family !== 'h3' || !choices(definitions(schemas.KSamplerSelect).sampler_name)?.includes(samplerName)))
+    throw fail('invalid_video_sampler', 'Choose a sampler the connected ComfyUI has, for a MiniMax H3 or FastH3 video.');
   const decodingProfileId = settings.decodingProfileId ?? 'standard';
   const decoding = catalog.decodingProfiles?.find(item => item.id === decodingProfileId);
   if (typeof decodingProfileId !== 'string' || profile.family === 'h3' && !decoding || profile.family !== 'h3' && decodingProfileId !== 'standard') {
@@ -492,7 +500,7 @@ export function normalizeVideoSettings(settings, schemas) {
     width, height, frames: bounded('frames', 'Frames'), fps: bounded('fps', 'Frame rate', true),
     steps: sampling?.fixedSteps ? sampling.steps : bounded('steps', 'Steps', true), cfg: bounded('cfg', 'Guidance'),
     seed: number(settings.seed, 0, 'Seed', 0, Number.MAX_SAFE_INTEGER, 1), memoryMode, models, loras,
-    ...(sampling ? { samplingProfileId: sampling.id } : {}),
+    ...(sampling ? { samplingProfileId: sampling.id } : {}), ...(samplerName ? { sampler: samplerName } : {}),
     ...(profile.family === 'h3' ? { decodingProfileId } : {}),
     ...(contextWindows ? { contextWindows } : {}),
     ...(profile.conditioning === 'reference' ? { referenceSourceIds, ...(profile.id === 'fasth3-omni' ? { referenceVideoSourceIds, referenceAudioSourceIds } : {}), refImageSize } : {}),
@@ -664,7 +672,7 @@ export function compileVideoWorkflow({ settings, schemas = {}, sourceImage, last
       audio: add('LoadAudio', { audio: guideAudio }, 'Fixed soundtrack'), frame_idx: 0 }, 'Fix the soundtrack from frame 0') : guidance;
     const noise = add('RandomNoise', { noise_seed: s.seed }, 'Seed');
     const guider = add('BasicGuider', { model, conditioning: anchored }, 'MiniMax H3 base guidance');
-    const sampler = add('KSamplerSelect', { sampler_name: sampling.sampler }, 'MiniMax H3 sampler');
+    const sampler = add('KSamplerSelect', { sampler_name: s.sampler || sampling.sampler }, 'MiniMax H3 sampler');
     const sigmas = add('BasicScheduler', { model, scheduler: sampling.scheduler, steps: s.steps, denoise: 1 }, 'MiniMax H3 noise schedule');
     sampled = add('SamplerCustomAdvanced', { noise, guider, sampler, sigmas, latent_image: [cond[0], 1] }, 'Generate video and audio');
     // Native decoders select video/audio from the packed NestedTensor directly.
