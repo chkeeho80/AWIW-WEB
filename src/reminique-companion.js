@@ -1,8 +1,13 @@
 import { createLight } from './reminique-light.js';
+import { localIntent, mountContinuity } from './reminique-continuity.js';
 import { topicName, valueName } from './reminique-labels.js';
 
 const storageKey='awiw.reminique.star';
 const areas=['home','assets','composer','character','director','edit','synavique','reminique','comfy','settings','civitai'];
+function currentArea() {
+  const area=location.hash.slice(1).split(/[/?]/)[0];
+  return areas.includes(area)?area:'other';
+}
 const glyph={
   hide:'<path d="m5 9 7 7 7-7"/>',
   more:'<path d="M4 7h4m4 0h8M4 17h9m4 0h3"/><circle cx="10" cy="7" r="2.2"/><circle cx="15" cy="17" r="2.2"/>',
@@ -25,6 +30,7 @@ export function mountCompanion({getLocale,isMotionReduced}) {
   shell.className='rmc';
   shell.innerHTML=`<button class="rmc-star" type="button" aria-controls="rmc-window" aria-expanded="false" aria-keyshortcuts="Alt+Shift+R">
     </button>
+    <div class="rmc-whisper" role="status" hidden></div>
     <div class="rmc-scene"><div class="rmc-shade" aria-hidden="true"></div>
     <section id="rmc-window" role="dialog" aria-labelledby="rmc-name" hidden>
       <div class="rmc-presence" aria-hidden="true"></div>
@@ -32,17 +38,18 @@ export function mountCompanion({getLocale,isMotionReduced}) {
       <button type="button" data-options aria-expanded="false" aria-controls="rmc-options">${icon('more')}</button>
       <button type="button" data-fold>${icon('hide')}</button></header>
       <div id="rmc-options" hidden>
-        <p data-scope></p><button type="button" data-patterns></button><button type="button" data-side></button><button type="button" data-vanish></button>
+        <button type="button" data-saved></button><p data-scope></p><button type="button" data-patterns></button><button type="button" data-side></button><button type="button" data-vanish></button>
         <button type="button" data-clear></button><button type="button" data-cancel hidden></button>
       </div>
+      <div class="rmc-memories" hidden></div>
       <div class="rmc-scroll" tabindex="0">
-        <div class="rmc-hello"><h2></h2>
+        <div class="rmc-hello"><h2></h2><button type="button" data-resume hidden></button>
           <button type="button" data-flow>${icon('flow')}<span></span></button></div>
         <div role="log" aria-live="polite" aria-relevant="additions"></div>
       </div>
       <div class="rmc-status" role="status"><span></span><button type="button" data-recheck hidden></button></div>
       <form><textarea rows="1" maxlength="2000" spellcheck="true"></textarea><button type="submit"></button></form>
-      <small class="rmc-foot"></small>
+      <small class="rmc-foot"><button type="button" data-recall></button><span></span></small>
     </section></div>`;
   document.body.append(shell);
   const $=key=>shell.querySelector(key);
@@ -51,12 +58,36 @@ export function mountCompanion({getLocale,isMotionReduced}) {
   const light=createLight(shell,isMotionReduced),presence=$('.rmc-presence');
   let active=false,prior,drag,flight,request,lookup,reading,provider='',providerName='',notice='',unread=false;
   const history=[];
+  let invitation='';
+  const continuity=mountContinuity({shell,L,getLocale,
+    available:()=>!active&&!drag&&!pref.hidden&&!request&&!unread&&!draft.value&&!invitation,
+    accept:(kind,name)=>{
+      invitation=kind;
+      open();
+      const focus={
+        image:L('구도랑 빛 중에 어디부터 같이 볼까?','Want to start with framing or light?'),
+        video:L('움직임이랑 장면 분위기 중에 뭐부터 이야기해 볼까?','Shall we start with motion or mood?'),
+        canvas:L('어느 장면이야? 앞뒤 장면이랑 같이 생각해 보자.','Which scene? We can think about how it connects to the others.'),
+        music:L('리듬이랑 멜로디 중에 뭐부터 이야기해 볼까?','Want to talk about rhythm or melody first?'),
+      };
+      entry('flow',focus[kind]||L(name+' 작업에서 어디부터 같이 생각해 볼까?','Where shall we start with your '+name+'?'));
+    },
+    back:()=>{menu(false);draft.focus({preventScroll:true});},
+    insert:text=>{
+      menu(false);
+      const next=draft.value+(draft.value?'\n':'')+text;
+      if(next.length>draft.maxLength) feedback(L('입력창에 자리가 부족해. 초안을 조금 줄여 줘.','Shorten your draft to make room.'));
+      else {draft.value=next;grow();state();}
+      draft.focus({preventScroll:true});
+    },
+  });
   function save() {
     try {localStorage.setItem(storageKey,JSON.stringify(pref));} catch {}
   }
   function position() {
     shell.classList.toggle('rmc-left',pref.left);
     star.style.setProperty('--point',(pref.y*100)+'%');
+    $('.rmc-whisper').style.setProperty('--point',(pref.y*100)+'%');
     star.hidden=pref.hidden || active;
     box.parentElement.style.top=`clamp(8px,calc(${pref.y*100}% - var(--height) / 2),calc(100% - var(--height) - 8px))`;
   }
@@ -79,10 +110,11 @@ export function mountCompanion({getLocale,isMotionReduced}) {
       L(' · 드래그로 이동',' · Drag to move')+' (Alt+Shift+R)');
     $('.rmc-ai').textContent=lookup?L('연결 확인 중','Checking AI'):providerName;
     send.innerHTML=icon(busy?'stop':'send');
-    send.disabled=!busy && (!draft.value.trim() || !provider || !!lookup);
+    send.disabled=!busy && (!draft.value.trim() || ((!provider || !!lookup) && !localIntent(draft.value)));
     label(send,busy?L('답변 중단','Stop reply'):L('보내기','Send'));
     $('[data-clear]').disabled=busy || (!history.length && !log.children.length && !draft.value);
     $('[data-patterns]').disabled=busy || !!reading;
+    $('[data-recall]').disabled=$('[data-saved]').disabled=busy;
     draft.readOnly=busy;
     const chatting=!!log.children.length;
     if (box.classList.contains('rmc-chatting')!==chatting) {
@@ -96,18 +128,27 @@ export function mountCompanion({getLocale,isMotionReduced}) {
     $('[data-clear]').textContent=ask?L('초안과 대화를 지울까요?','Clear draft and chat?'):L('이 대화 지우기','Clear this chat');
   }
   function menu(show) {
+    continuity.hide();
     confirmClear(false);
     options.hidden=!show;
     box.classList.toggle('rmc-customizing',show);
     $('[data-options]').setAttribute('aria-expanded',String(show));
-    if (show) $('[data-side]').focus({preventScroll:true});
+    if (show) $('[data-saved]').focus({preventScroll:true});
+    if (!show && active && !log.children.length) void continuity.greeting(currentArea());
+  }
+  function memories() {
+    options.hidden=true;
+    box.classList.add('rmc-customizing');
+    $('[data-options]').setAttribute('aria-expanded','true');
+    void continuity.show();
   }
   function translate() {
     $('#rmc-name').textContent=L('레미니크','Reminique');
     label($('[data-fold]'),L('접기','Minimize')+' (Esc)');
     label($('[data-options]'),L('대화 설정','Chat options'));
-    $('[data-scope]').textContent=L('보낼 때 이 대화의 최근 네 번의 문답과 작업 영역 종류를 표시된 AI에 전달해요. 자동 참고가 켜져 있으면 관련 창작 흐름도 전달할 수 있어요. 화면과 파일은 보내지 않아요. 이 창의 대화를 지워도 AI에 이미 전달된 내용은 남을 수 있어요.',
-      'Each send includes this chat’s last four exchanges and the workspace type. Auto may add relevant patterns. No screen or files are shared. Clearing here may not remove content already sent to the AI.');
+    $('[data-saved]').textContent=L('기억 보기와 먼저 말 걸기','Memories and check-ins');
+    $('[data-scope]').textContent=L('표시된 AI에는 같은 AI와 나눈 최근 네 번의 문답과 작업 영역 종류를 보내. 자동 참고가 켜져 있으면 관련 흐름과 직접 말한 취향도 참고해. 화면과 파일은 보내지 않아. 대화를 지워도 따로 남긴 기억과 이미 AI에 보낸 내용은 남을 수 있어.',
+      'The AI shown receives the last four exchanges with that AI and the workspace type. Auto can add patterns and stated preferences. No screen or files. Clearing chat leaves saved memories and may not remove content already sent to the AI.');
     $('[data-side]').textContent=L('반대쪽으로 옮기기','Move to the other side');
     $('[data-vanish]').textContent=L('별 숨기기','Hide star')+' · '+L('다시 부르기','Recall')+' Alt+Shift+R';
     $('[data-cancel]').textContent=L('취소','Cancel');
@@ -116,7 +157,8 @@ export function mountCompanion({getLocale,isMotionReduced}) {
     $('h2').textContent=L('오늘은 무슨 생각 해?','What’s on your mind?');
     draft.placeholder=L('레미니크에게 말 걸기','Talk to Reminique');
     draft.setAttribute('aria-label',draft.placeholder);
-    $('.rmc-foot').textContent=L('이 탭에서만 이어져요 · 새로고침하면 대화가 사라져요','This tab only · Reloading clears the chat');
+    $('[data-recall]').textContent=L('별에 남긴 기억','Memories');
+    $('.rmc-foot span').textContent=L('새로고침하면 대화만 사라져요','Reload clears chat only');
     label(list,L('대화 내용','Conversation'));
     confirmClear(false);
     state();
@@ -179,34 +221,51 @@ export function mountCompanion({getLocale,isMotionReduced}) {
     event.preventDefault();
     if (request) { request.abort();return; }
     const message=draft.value.trim();
-    if (!message || !provider || lookup) return;
+    const intent=localIntent(message);
+    if (!message || ((!provider || lookup) && !intent)) return;
     const brain=provider;
     const recent=[];
     for(let i=history.length-1;i>=0 && recent.length<4 && history[i].brain===brain;i--)
       recent.unshift({message:history[i].message,reply:history[i].reply});
-    const area=location.hash.slice(1).split(/[/?]/)[0];
-    const payload={brain,message,history:recent,language:getLocale()==='ko'?'ko':'en',area:areas.includes(area)?area:'other'};
+    const payload={brain,message,history:recent,language:getLocale()==='ko'?'ko':'en',area:currentArea()};
+    if(invitation)payload.invitation=invitation;
     request=new AbortController();
     const pending=entry('mine',message);
     draft.value='';grow();
     feedback(L('생각하는 중…','Thinking…'));
     state();
     try {
+      if (intent) {
+        const answer=await continuity.local(intent,payload.area,request.signal);
+        request.signal.throwIfAborted();
+        entry('flow',answer);feedback();unread=!active;
+        return;
+      }
       const r=await fetch('/api/reminique/companion',{method:'POST',signal:request.signal,
         headers:{'Content-Type':'application/json','X-AWIW-Request':'1'},body:JSON.stringify(payload)});
       const result=await r.json();
       if (!r.ok || !result.reply) throw new Error(result.error?.code);
       request.signal.throwIfAborted();
       const reply=result.reply;
+      invitation='';
       history.push({message,reply,brain});
       if (history.length>4) history.shift();
       entry('reply',reply);
+      if(result.saved) {
+        const saved=entry('receipt',result.saved==='full'?L('기억이 100개야. 한 자리를 비워 줘.','Memory is full. Forget one to make room.'):
+          result.saved==='failed'?L('기억을 남기지 못했어.','Could not save this memory.'):
+          result.saved==='plan'?L('결정을 여기에 기억해 뒀어.','Saved your decision locally.'):L('말해 준 내용을 30일간 기억할게.','I’ll remember that for 30 days.'));
+        const review=document.createElement('button');
+        review.type='button';review.textContent=L('확인','Review');review.onclick=memories;
+        saved.append(' ',review);list.scrollTop=list.scrollHeight;
+      }
       feedback();
       unread=!active;
     } catch (error) {
       pending.remove();
       draft.value=message;grow();
       if (request.signal.aborted) feedback(L('답변을 중단했어. 쓰던 문장은 남겨 뒀어.','Stopped. Your draft is still here.'));
+      else if(intent) feedback(continuity.failure(error.message));
       else if (error.message==='brain-changed') {
         provider=providerName='';
         feedback(L('연결 AI가 바뀌어 보내지 않았어. 다시 확인해 줘.','AI changed. Check again before sending.'),true);
@@ -221,11 +280,14 @@ export function mountCompanion({getLocale,isMotionReduced}) {
   function modal() {return document.fullscreenElement || document.querySelector('dialog:modal');}
   function open() {
     if (modal()) return;
+    if (continuity.hasOffer()) {continuity.take();return;}
+    continuity.dismiss();
     if (active) {menu(false);draft.focus({preventScroll:true});return;}
     if (document.activeElement!==star) prior=document.activeElement;
     const from=light.origin();
     flight?.cancel();
     active=true;unread=false;
+    if (!log.children.length) void continuity.greeting(currentArea());
     box.hidden=false;box.inert=false;
     star.setAttribute('aria-expanded','true');
     position();state();grow();
@@ -238,6 +300,7 @@ export function mountCompanion({getLocale,isMotionReduced}) {
     if (!active) return;
     const from=light.origin();
     active=false;
+    void continuity.greeting();
     menu(false);
     box.inert=true;
     star.setAttribute('aria-expanded','false');
@@ -255,7 +318,7 @@ export function mountCompanion({getLocale,isMotionReduced}) {
     if (pref.hidden) {pref.hidden=false;save();}
     open();
   }
-  // Only the position and visibility persist. No transcript, summary or draft in storage.
+  // Only the position and visibility persist in this browser.
   star.onpointerdown=e=>{
     if (!e.isPrimary || e.button!==0) return;
     prior=document.activeElement;
@@ -265,6 +328,7 @@ export function mountCompanion({getLocale,isMotionReduced}) {
   star.onpointermove=e=>{
     if (e.pointerId!==drag?.id || (!drag.moved && Math.hypot(e.clientX-drag.x,e.clientY-drag.y)<7)) return;
     drag.moved=true;
+    continuity.dismiss();
     pref.left=e.clientX<innerWidth/2;
     pref.y=clamp(.04,e.clientY/innerHeight,.96);
     position();
@@ -285,6 +349,7 @@ export function mountCompanion({getLocale,isMotionReduced}) {
   };
   $('[data-fold]').onclick=close;
   $('[data-options]').onclick=()=>menu(options.hidden);
+  $('[data-recall]').onclick=$('[data-saved]').onclick=memories;
   $('[data-side]').onclick=()=>{
     pref.left=!pref.left;save();position();menu(false);draft.focus();
   };
@@ -295,7 +360,7 @@ export function mountCompanion({getLocale,isMotionReduced}) {
   $('[data-cancel]').onclick=()=>{confirmClear(false);$('[data-clear]').focus();};
   $('[data-clear]').onclick=()=>{
     if ($('[data-cancel]').hidden) {confirmClear(true);$('[data-cancel]').focus();return;}
-    reading?.abort();history.length=0;log.replaceChildren();
+    reading?.abort();history.length=0;invitation='';log.replaceChildren();
     draft.value='';grow();menu(false);state();
     if (provider) feedback();
     draft.focus();
@@ -307,7 +372,7 @@ export function mountCompanion({getLocale,isMotionReduced}) {
     if(event.isComposing || event.keyCode===229) return;
     if(event.key==='Escape') {
       event.preventDefault();
-      if (options.hidden) close();
+      if (!box.classList.contains('rmc-customizing')) close();
       else {menu(false);$('[data-options]').focus();}
     } else if (event.target===draft && event.key==='Enter' && !event.shiftKey) {
       event.preventDefault();
@@ -320,6 +385,10 @@ export function mountCompanion({getLocale,isMotionReduced}) {
     if (active) close();else summon();
   },true);
   window.addEventListener('awiw:call-companion',summon);
+  window.addEventListener('hashchange',()=>{
+    invitation='';
+    if (active && !log.children.length) void continuity.greeting(currentArea());
+  });
   window.addEventListener('awiw:languagechange',()=>{menu(false);translate();});
   window.addEventListener('pagehide',event=>{
     if (!event.persisted) {request?.abort();lookup?.abort();reading?.abort();}

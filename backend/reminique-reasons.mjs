@@ -152,10 +152,10 @@ export function createReasonJournal(db) {
       "WHERE r.id=? AND r.deleted_at IS NULL AND r.purpose='general' AND u.id=? AND u.room_id=r.id AND u.role='user' AND u.status='complete' "+
       "AND m.id=? AND m.role='assistant' AND m.status='complete' AND m.seq=(SELECT max(seq) FROM messages WHERE room_id=r.id)").get(room,user,reply);
   }
-  function claim(revision) {
+  function claim(revision,interval=7*86400000) {
     const now=Date.now();
     return !!db.prepare('UPDATE choice_question_settings SET next_at=?,revision=revision+1 WHERE enabled=1 AND revision=? AND next_at<=?')
-      .run(now+7*86400000,revision,now).changes;
+      .run(now+interval,revision,now).changes;
   }
   function respond(revision,message,action,row) {
     db.exec('BEGIN IMMEDIATE');

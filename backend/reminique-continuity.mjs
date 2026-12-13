@@ -1,0 +1,169 @@
+import { randomUUID } from 'node:crypto';
+import { explainedChoice } from './reminique-reasons.mjs';
+import { mentionedTopics, skipsMemory } from './reminique-context.mjs';
+import { isWorkspaceRequest } from './reminique-assist.mjs';
+
+const day=86400000;
+const fail=(statusCode,message)=>Object.assign(new Error(message),{statusCode});
+const invalid=()=>fail(400,'Invalid memory request.');
+const stale=()=>fail(409,'Memory settings have changed.');
+const safeLine=text=>typeof text==='string' && text===text.trim() && text.length>0 && text.length<=180 &&
+  !/[\u0000-\u001f\u007f]|https?:\/\/|[A-Za-z]:[\\/]|(?:api[ _-]?key|access[ _-]?token|password|비밀번호|비번|인증번호|연결 키|시크릿 키)|\b(?:sk-|ghp_|github_pat_)\S{6,}/i.test(text);
+const skip=text=>skipsMemory(text) || /(?:기억|저장|기록|참고)\s*하지|잊어|일회성|한\s*번만|이번만|(?:do not|don't|never) (?:save|store|remember)|forget|just this once/i.test(text);
+const areas=new Set(['home','assets','composer','character','director','edit','synavique','reminique','comfy','settings','civitai','other']);
+const labels={
+  direction:{portrait:'vertical video',landscape:'horizontal video'},imageShape:{portrait:'vertical images',landscape:'horizontal images'},
+  duration:{short:'short clips'},tempo:{fast:'fast music',slow:'slow music'},sound:{silent:'silent video'},
+};
+
+// Only a short first-person creative decision or a concrete plan. Do not
+// promote quoted suggestions, hypothetical examples or temporary moods.
+export function personalDecision(message) {
+  if (!safeLine(message) || skip(message)) return;
+  const reason=explainedChoice(message);
+  if (reason) return {kind:'reason',...reason};
+  if (/[?？"“”<>]|예를|가령|만약|라고|이라면|겠지만|하면 |할까|어때|아마|테스트|실험|의뢰|\b(?:if|maybe|example|test|client|said|might|could)\b/i.test(message)) return;
+  const line=message.replace(/[.!~ㅋㅎ ]+$/,'');
+  if (!/장면|영상|영화|캐릭터|이미지|그림|사진|색감|주인공|배경|카메라|대사|음악|멜로디|보컬|엔딩|인트로|조명|컷|편집|목소리|작품|\b(?:scene|video|film|image|artwork|character|lighting|music|song|voice|camera|shot|ending|intro|dialogue|background)\b/i.test(line)) return;
+  if (/^(?:(?:우리|난|나는|내가|이번|이 |다음|앞으로).{2,}(?:기로 (?:했어|했어요|정했어|결정했어)|로 결정했어|로 정했어|으로 하자|로 가자)|(?:다음엔|다음에는|다음에|앞으로는|앞으론|우리).{2,}(?:하자|보자|가자|두자|넣자|빼자|쓰자|만들자|해 줘|해줘)|(?:i|we) (?:decided to|chose to|settled on) .+|next time[,]? (?:let's|we'll|i'll) .+)$/i.test(line))
+    return {kind:'plan',text:message};
+}
+
+export function createContinuity({db,reference,controls,memoryHistory,conversations}) {
+  db.exec('CREATE TABLE IF NOT EXISTS companion_control(id INTEGER PRIMARY KEY CHECK(id=1),enabled INTEGER NOT NULL,revision INTEGER NOT NULL);'+
+    'INSERT OR IGNORE INTO companion_control VALUES(1,1,0);'+
+    'CREATE TABLE IF NOT EXISTS companion_memories(id TEXT PRIMARY KEY, at INTEGER NOT NULL, area TEXT NOT NULL, kind TEXT NOT NULL, content TEXT NOT NULL)');
+  const prefs=db.prepare('SELECT enabled,revision FROM companion_control WHERE id=1');
+  const bump=db.prepare('UPDATE companion_control SET revision=revision+1 WHERE id=1');
+  const list=db.prepare('SELECT * FROM companion_memories ORDER BY at DESC,rowid DESC');
+  function settings() {
+    const {enabled,revision}=prefs.get(),auto=reference.read(),state=memoryHistory.status();
+    const omitted=new Set([...auto.excluded,...controls.hidden()]);
+    const recording=state.recording && !state.incomplete;
+    return {enabled:!!enabled,revision,recording,auto,omitted,active:!!enabled && recording && auto.enabled};
+  }
+  function items() {
+    db.prepare("DELETE FROM companion_memories WHERE kind='reason' AND at<=?").run(Date.now()-30*day);
+    return list.all().map(({content,...row})=>({...row,...JSON.parse(content)}));
+  }
+  function allowed(record,state,reasons) {
+    if (!state.active) return false;
+    if (record.kind==='reason') return reasons.enabled && !state.omitted.has(record.topic);
+    return ![...mentionedTopics(record.text)].some(topic=>state.omitted.has(topic));
+  }
+  function save(record,area) {
+    const all=items();
+    const prior=all.find(item=>record.kind==='reason'
+      ? item.kind==='reason' && item.topic===record.topic && item.action===record.action
+      : item.area===area && item.text===record.text);
+    if (!prior && all.length>=100) return 'full';
+    const id=prior?.id??randomUUID();
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      db.prepare('INSERT OR REPLACE INTO companion_memories VALUES(?,?,?,?,?)')
+        .run(id,Date.now(),area,record.kind,JSON.stringify(record));
+      bump.run();db.exec('COMMIT');
+    } catch (error) {db.exec('ROLLBACK');throw error;}
+    return record.kind;
+  }
+  // Only fixed creative labels can cross the provider boundary automatically.
+  // Personal notes and plans are available for local recall, never included here.
+  async function prepare({message,area},signal) {
+    if (skip(message)) return;
+    const initial=settings();
+    if (!initial.active) return;
+    const candidate=personalDecision(message);
+    const talks=await conversations();
+    signal.throwIfAborted();
+    const current=()=>{
+      const state=settings(),reasons=talks.reasons.read([],false);
+      if (!state.active || initial.revision!==state.revision || initial.auto.revision!==state.auto.revision) return;
+      return {state,reasons};
+    };
+    return {
+      preferences(topics) {
+        const live=current();
+        if (!live || !live.reasons.enabled || candidate) return '';
+        const values=[];
+        for (const row of items()) {
+          if (row.kind!=='reason' || !topics.has(row.topic) || !allowed(row,live.state,live.reasons)) continue;
+          const label=labels[row.topic]?.[row.value];
+          if (!label) continue;
+          topics.delete(row.topic);
+          if (row.topic==='direction') topics.delete('pickedVideo');
+          if (row.topic==='imageShape') topics.delete('pickedImage');
+          if (row.cause==='personal') values.push(label);
+        }
+        return values.length?'The user has explicitly preferred '+values.join(', ')+'. Use quietly for unspecified choices only. Follow the current request first.':'';
+      },
+      finish() {
+        if (!candidate) return;
+        const live=current();
+        if (live && allowed(candidate,live.state,live.reasons)) return save(candidate,area);
+      },
+    };
+  }
+  async function handle({method,body,signal}) {
+    if (!isWorkspaceRequest()) throw fail(403,'Open Reminique in the app.');
+    if (method!=='POST') throw fail(405,'Unsupported method.');
+    const action=body?.action;
+    const exact=(...keys)=>body && Object.keys(body).length===keys.length+1 && keys.every(k=>Object.hasOwn(body,k));
+    if (action==='invite') {
+      if (!exact('kind') || typeof body.kind!=='string') throw invalid();
+      const possible=()=>{
+        const state=settings();
+        return state.recording && state.auto.enabled && state.auto.style==='suggest' && memoryHistory.signals?.ready(body.kind,state.omitted);
+      };
+      if (!possible()) return {data:{invite:false}};
+      const {reasons}=await conversations();
+      signal?.throwIfAborted();
+      const {enabled,questions,relationship}=reasons.read();
+      if (!enabled || !questions.enabled || questions.nextAt>Date.now() || ['skipped','told'].includes(relationship.mode) ||
+          !possible() || !reasons.claim(questions.revision,day)) return {data:{invite:false}};
+      memoryHistory.signals.reset();
+      return {data:{invite:true,warm:relationship.mode==='answered'}};
+    }
+    if (!['read','recent','toggle','forget','clear','keep','style','pause'].includes(action)) throw invalid();
+    const {reasons}=await conversations();
+    signal?.throwIfAborted();
+    const state=settings();
+    const {revision,auto}=state;
+    if (action==='recent') {
+      if (!exact('area') || !areas.has(body.area)) throw invalid();
+      const last=state.active && items().find(row=>row.text && row.area===body.area && allowed(row,state));
+      return {data:{id:last?.id??null}};
+    } else if (action==='read') {
+      if (!exact()) throw invalid();
+    } else if (action==='pause') {
+      if (!exact('revision','quietToday') || typeof body.quietToday!=='boolean') throw invalid();
+      reasons.updateRelationship({revision:body.revision,quietToday:body.quietToday});
+      memoryHistory.signals?.reset();
+    } else if (action==='style') {
+      if (!exact('revision','style') || !['quiet','suggest'].includes(body.style)) throw invalid();
+      if (auto.revision!==body.revision) throw stale();
+      reference.save({...auto,style:body.style});
+      memoryHistory.signals?.reset();
+    } else {
+      if (body.revision!==revision) throw stale();
+      if (action==='toggle' && exact('revision','enabled') && typeof body.enabled==='boolean') {
+        db.prepare('UPDATE companion_control SET enabled=?,revision=revision+1 WHERE id=1').run(+body.enabled);
+      } else if (action==='forget' && exact('revision','id') && typeof body.id==='string') {
+        if (!db.prepare('DELETE FROM companion_memories WHERE id=?').run(body.id).changes) throw stale();
+        bump.run();
+      } else if (action==='clear' && exact('revision')) {
+        db.exec('DELETE FROM companion_memories');bump.run();
+      } else if (action==='keep' && exact('revision','text','area') && safeLine(body.text) && areas.has(body.area)) {
+        const row={kind:'note',text:body.text};
+        if (!allowed(row,state,reasons.read([],false))) throw fail(409,'Memory unavailable.');
+        if (save(row,body.area)==='full') throw fail(422,'Memory full.');
+      } else throw invalid();
+    }
+    const latest=settings(),journal=reasons.read();
+    const {relationship,questions}=journal;
+    const memories=items().map(row=>({...row,paused:!allowed(row,latest,journal)}));
+    return {data:{revision:latest.revision,enabled:latest.enabled,recording:latest.recording,automatic:latest.auto.enabled,
+      style:latest.auto.style,autoRevision:latest.auto.revision,questions:journal.enabled && questions.enabled,
+      quietUntil:relationship.quietUntil,relationshipRevision:relationship.revision,nextAt:questions.nextAt,memories}};
+  }
+  return {prepare,handle};
+}

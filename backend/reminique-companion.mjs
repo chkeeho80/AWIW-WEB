@@ -3,6 +3,7 @@ import { isWorkspaceRequest } from './reminique-assist.mjs';
 const fail = (statusCode, message, code) => Object.assign(new Error(message), { statusCode, code });
 const schema = {type:'object',additionalProperties:false,required:['reply'],properties:{reply:{type:'string',minLength:1,maxLength:3000}}};
 const areas = new Set(['home','assets','composer','character','director','edit','synavique','reminique','comfy','settings','civitai','other']);
+const invitations=new Set(['image','music','video','motion','character','voice','canvas','edit']);
 const text = (value,max) => typeof value==='string' && value.trim() && value.length<=max;
 const exact = (value,keys) => value && typeof value==='object' && !Array.isArray(value) &&
   Object.keys(value).length===keys.length && keys.every(key=>Object.hasOwn(value,key));
@@ -15,12 +16,13 @@ const system = [
 
 // One explicit submission, no room, no durable transcript and no authority to use tools.
 // A tab supplies only its recent completed turns for the AI shown before submission.
-export function createCompanion(brain) {
+export function createCompanion(brain,continuity) {
   let running=false;
   return async function respond({method,body,signal}) {
     if (!isWorkspaceRequest()) throw fail(403,'Open Reminique in the app.');
     if (method!=='POST') throw fail(405,'Send a message with POST.');
-    if (!exact(body,['message','history','area','language','brain']) || !text(body.message,2000) ||
+    const extra=invitations.has(body?.invitation)?['invitation']:[];
+    if (!exact(body,['message','history','area','language','brain',...extra]) || !text(body.message,2000) ||
         !areas.has(body.area) || !['ko','en'].includes(body.language) || !text(body.brain,100) ||
         !Array.isArray(body.history) || body.history.length>4 ||
         !body.history.every(row=>exact(row,['message','reply']) && text(row.message,2000) && text(row.reply,3000)))
@@ -32,11 +34,17 @@ export function createCompanion(brain) {
     running=true;
     try {
       bound.throwIfAborted();
-      const {data}=await brain.ask({system,prompt:JSON.stringify({language,area,history,message}),
-        schema,signal:bound,maxTokens:1000,expectedBrain:body.brain,creativeTask:{task:'companion',text:message}});
+      let memory;
+      try {memory=await continuity?.prepare({message,area},bound);} catch { /* Memory outages do not prevent chat. */ }
+      bound.throwIfAborted();
+      const invited=extra.length?{checkIn:'The user accepted an invitation to talk through their '+body.invitation+' work. Ask for any missing detail.'}:{};
+      const {data}=await brain.ask({system,prompt:JSON.stringify({language,area,history,...invited,message}),
+        schema,signal:bound,maxTokens:1000,expectedBrain:body.brain,creativeTask:{task:'companion',text:message,preferences:memory?.preferences}});
       bound.throwIfAborted();
       if (!text(data?.reply,3000)) throw fail(422,'No readable reply.');
-      return {data:{reply:data.reply.trim()}};
+      let saved;
+      try {saved=memory?.finish();} catch {saved='failed';}
+      return {data:{reply:data.reply.trim(),...(saved?{saved}:{})}};
     } catch (error) {
       if (signal?.aborted) throw error;
       if (timeout.aborted) throw fail(504,'Reply timed out.');

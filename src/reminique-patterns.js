@@ -83,8 +83,8 @@ export function createPatternsPanel({panel,trigger,signal,esc,button,symbol,titl
     const aboutQuestions=!questions?.enabled?L('다시 켜기 전까지 먼저 묻지 않아요.','Reminique will stay quiet until you turn this back on.'):
       !enabled || !data.recording?L('기록과 이유 기억을 켜야 질문할 수 있어요.','Questions require recording and reasons to be on.'):
       waiting?L(timing+'까지는 묻지 않아요.', 'No questions before '+timing+'.'):
-      L('시나비크의 자동 참고에서 ‘한 가지 제안’을 고른 경우에만 가끔 물어요. 건너뛰면 최소 14일간 쉬어요.',
-        'Only with Auto and Suggest one idea in Synavique. Skip pauses questions for at least 14 days.');
+      L('자동 참고와 ‘한 가지 제안’을 켜면 시나비크와 창작 화면의 별에서 가끔 물어요. 시나비크에서 건너뛰면 최소 14일간 쉬어요.',
+        'Auto and Suggest one idea allow questions in Synavique and creative workspaces. Skip in Synavique pauses both for at least 14 days.');
     const held=data.items.filter(item=>item.deferred).length;
     const state=!enabled?L('꺼짐','Off'):held?L(held+'개 조건부 참고',held+' limited'):L('최근 30일','Last 30 days');
     const entries=items.map(item=>{

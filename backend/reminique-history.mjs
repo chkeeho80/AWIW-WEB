@@ -7,6 +7,7 @@ import { filmImageReferences } from './reminique-references.mjs';
 import { choiceList, savedChoices } from './reminique-choices.mjs';
 import { referenceControls } from './reminique-context.mjs';
 import { patternControls } from './reminique-patterns.mjs';
+import { createWorkSignals } from './reminique-signals.mjs';
 
 const valid = id => typeof id==='string' && /^[\w-]{1,200}$/.test(id);
 const hair = new Set(['black','darkBrown','brown','blonde','red','gray','silver']);
@@ -104,6 +105,7 @@ function changes(kind, previous, current, started) {
 
 export function createMemoryHistory({dataDir}) {
   let db, closed=false, incomplete=false;
+  const signals=createWorkSignals();
   const started=new Date().toISOString();
   function open() {
     if (closed) throw new Error('History closed.');
@@ -138,7 +140,7 @@ export function createMemoryHistory({dataDir}) {
     return {recording:!!row.recording,started:row.started,incomplete};
   }
   // Journal failures must never fail a work save or trigger another generation.
-  function record(build) {
+  function record(build,kind) {
     let began=false;
     try {
       const settings=status();
@@ -150,10 +152,14 @@ export function createMemoryHistory({dataDir}) {
       began=true;
       const insert=db.prepare(`INSERT OR IGNORE INTO memory_events(at,owner,action,asset,was,now,anchor)
         SELECT ?,?,?,?,?,?,? WHERE NOT EXISTS (SELECT 1 FROM excluded WHERE asset IN (?,?))`);
+      const saved=[];
       for (const {owner,action,asset='',was='',now='',anchor=''} of entries) {
-        insert.run(at,owner,action,asset,was,now,anchor,asset,action==='refined'?anchor:'');
+        if (insert.run(at,owner,action,asset,was,now,anchor,asset,action==='refined'?anchor:'').changes)
+          saved.push({owner,action});
       }
       db.exec('COMMIT');
+      began=false;
+      if (kind) signals.observe(kind,saved);
     } catch {
       if (began) {
         try { db.exec('ROLLBACK'); } catch { /* SQLite may have already rolled back. */ }
@@ -162,10 +168,10 @@ export function createMemoryHistory({dataDir}) {
     }
   }
   function commit(kind,before,after,resolve) {
-    record(since=>changes(kind,project(kind,before,resolve),project(kind,after,resolve),since));
+    record(since=>changes(kind,project(kind,before,resolve),project(kind,after,resolve),since),kind);
   }
   function choice(event) {
-    record(()=>[event]);
+    record(()=>[event],['revision','rewrite','idea','undoIdea'].includes(event.action)?'video':null);
   }
   function message(item) {
     if (item.status!=='complete') return;
@@ -182,10 +188,12 @@ export function createMemoryHistory({dataDir}) {
   function setRecording(value) {
     if (typeof value!=='boolean') throw failure('Choose a recording state.');
     open().prepare('UPDATE memory_control SET recording=? WHERE id=1').run(value?1:0);
+    signals.reset();
     return status();
   }
   // Called in the very same transaction as the exclusion in the live index.
   function exclude(connection,asset) {
+    signals.reset();
     connection.prepare("DELETE FROM memory_events WHERE asset=? OR owner=? OR (action='refined' AND anchor=?)").run(asset,'a:'+asset,asset);
     connection.prepare('INSERT OR IGNORE INTO memory_omitted VALUES(?)').run(asset);
   }
@@ -304,6 +312,6 @@ export function createMemoryHistory({dataDir}) {
     return prefs.enabled && prefs.revision===revision && (!question || prefs.style==='suggest') &&
       !prefs.excluded.includes(topic) && !patterns.hidden().includes(topic);
   }
-  return { commit, message, saved, choice, status, read, setRecording, exclude, allowsReason,
+  return { commit, message, saved, choice, status, read, setRecording, exclude, allowsReason, signals,
     close(){ closed=true; db?.close(); } };
 }
