@@ -44,15 +44,15 @@ export function videoPresetDraft(draft, preset, recipe) {
 
 export const videoPresetWays = presets => (presets || []).filter(row => row.recipes.some(id => H3_WAYS.includes(id)));
 
-// The "My models" part at the top of the sheet: the saved models as plain lines with Use, Edit and Delete, and a
-// "New model" button that opens the window where one is made (src/composer-video-preset-editor.js).
+// The "My models" part at the top of the sheet: where the saved models are made, changed and deleted (they are chosen
+// in the Video model menu, beside FastH3 Omni and MiniMax H3), and a "New model" button that opens the window where one is made (src/composer-video-preset-editor.js).
 export function videoPresetPart({ presets = [], draft, recipe, deleting = '', tr, esc, button }) {
   if (recipe?.family !== 'h3') return '';
   const current = matchingVideoPreset(presets, draft);
   const ways = id => id === 'fasth3-omni' ? tr('presetWayReference') : tr('presetWayStart');
   const rows = presets.map(row => `<li class="cv-preset-row" data-current="${current?.id === row.id}">
       <span class="cv-preset-name"><strong>${esc(row.name)}</strong><small>${esc(fileName(row.primary))}${row.sampler ? ' · ' + esc(row.sampler) : ''}${row.steps ? ' · ' + esc(tr('presetSteps', { steps: row.steps })) : ''}${row.loras?.length ? ' · LoRA ' + row.loras.length : ''} · ${esc(row.recipes.map(ways).join(' + '))}</small></span>
-      <span class="cv-preset-actions">${current?.id === row.id ? `<span class="cv-preset-using">${esc(tr('presetInUse'))}</span>` : button('use-video-preset', tr('presetUse'), { value: row.id, text: true })}${button('edit-video-preset', tr('presetEdit'), { value: row.id, text: true, className: 'composer-control-bare' })}${button('delete-video-preset', deleting === row.id ? tr('presetDeleteConfirm') : tr('presetDelete'), { value: row.id, text: true, className: deleting === row.id ? 'cv-preset-delete-armed' : 'composer-control-bare' })}</span>
+      <span class="cv-preset-actions">${current?.id === row.id ? `<span class="cv-preset-using">${esc(tr('presetInUse'))}</span>` : ''}${button('edit-video-preset', tr('presetEdit'), { value: row.id, text: true, className: 'composer-control-bare' })}${button('delete-video-preset', deleting === row.id ? tr('presetDeleteConfirm') : tr('presetDelete'), { value: row.id, text: true, className: deleting === row.id ? 'cv-preset-delete-armed' : 'composer-control-bare' })}</span>
     </li>`).join('');
   return `<section class="cv-settings-part cv-presets" data-cv-presets>
     <header class="cv-settings-part-heading"><h3>${esc(tr('presetTitle'))}</h3><div>${button('new-video-preset', '＋ ' + tr('presetNew'), { text: true, className: 'cv-preset-new', attributes: 'aria-haspopup="dialog"' })}</div></header>

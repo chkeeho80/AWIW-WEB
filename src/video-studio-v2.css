@@ -264,6 +264,8 @@
 :root[data-ui=studio][data-studio-page=video] #main .video-studio[data-video-layout=v2] .cv-execution [data-composer-elapsed] { flex:none; white-space:nowrap; }
 :root[data-ui=studio][data-studio-page=video] #main .video-studio[data-video-layout=v2] .cv-execution .composer-execution-progress { flex:0 1 160px; min-width:80px; }
 :root[data-ui=studio][data-studio-page=video] #main .video-studio[data-video-layout=v2] .cv-execution .composer-execution-progress progress { width:100%; }
+/* While making, the stage in the title says enough: the current node's name only got squeezed to a few letters there. */
+:root[data-ui=studio][data-studio-page=video] #main .video-studio[data-video-layout=v2] .cv-execution[data-active=true] [data-composer-detail] { display:none; }
 /* Keep one result action row and a short take row below the large stage. */
 :root[data-ui=studio][data-studio-page=video] #main .video-studio[data-video-layout=v2] [data-cv-result-time] { margin-left:auto; color:var(--muted); font-size:12px; }
 :root[data-ui=studio][data-studio-page=video] #main .video-studio[data-video-layout=v2] [data-cv-result-time] .cv-generation-time { font-weight:400; }

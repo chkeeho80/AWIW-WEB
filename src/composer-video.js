@@ -1229,6 +1229,19 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
     if (!(r.models?.primary || []).includes(preset.primary)) { toast(tr('presetFileMissing', { file: preset.primary }), { kind: 'error' }); return false; }
     state.draft = videoPresetDraft(state.draft, preset, r); persist({ userEdit: true }); paintForm(); inspectStorage(); return true;
   }
+  // FastH3 Omni or MiniMax H3 chosen in the Video model menu while one of My models was in use: back to that way's own
+  // files, sampler and steps, and without the model's LoRAs (other LoRAs stay).
+  function leavePreset(preset) {
+    if (!preset || busyProject() || state.conflict) return;
+    const r = recipe(), models = selectVideoModelChoice(r, state.draft, 'catalog-default');
+    if (models) state.draft.models = models;
+    delete state.draft.sampler;
+    const own = new Set((preset.loras || []).map(row => row.name));
+    state.draft.loras = (state.draft.loras || []).filter(row => !own.has(row.name));
+    const profile = (r?.samplingProfiles || []).find(row => row.id === (state.draft.samplingProfileId || 'base')) || r?.samplingProfiles?.[0];
+    if (Number.isInteger(profile?.steps)) state.draft.steps = profile.steps;
+    persist({ userEdit: true }); paintForm(); inspectStorage();
+  }
   // Make a new model, or change a saved one, in its own window above the sheet.
   function editPreset(id = '') {
     const preset = id ? presets.find(row => row.id === id) : null; if (id && !preset) return;
@@ -1771,7 +1784,6 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
     if(name==='open-settings'){const drawer=host.querySelector('.cv-settings-drawer');openWorkbenchDrawer(drawer);const body=drawer?.querySelector('.cv-drawer-body');if(body)body.scrollTop=0;refreshWorkbench();return;}
     if(name==='close-settings'){closeWorkbenchDrawer(host.querySelector('.cv-settings-drawer'));return;}
     if(name==='model-files'){openWorkbenchDrawer(host.querySelector('.cv-settings-drawer'));const details=host.querySelector('[data-cv-detail=models]');if(details){details.open=true;details.scrollIntoView?.({block:'nearest'});}return;}
-    if(name==='use-video-preset'){void usePreset(value).catch(showError);return;}
     if(name==='new-video-preset'){presetDeleting='';editPreset();return;}
     if(name==='edit-video-preset'){presetDeleting='';editPreset(value);return;}
     if(name==='delete-video-preset'){if(presetDeleting!==value){presetDeleting=value;paintForm();return;}presetDeleting='';void sendVideoPreset(fetcher,'DELETE','/'+value).then(()=>loadPresets()).then(()=>toast(tr('presetDeleted'))).catch(showError);return;}
@@ -2021,7 +2033,7 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
           void(async()=>{for(const file of files){if(own!==epoch||projectId!==state.project?.id||sceneId!==state.sceneId||state.draft.mode!=='reference')break;await upload(file,role);}})().catch(showError);
         }else void upload(files[0],role).catch(showError);return;
       }
-      if (field.dataset.cvField === 'recipeId') { void (field.value.startsWith('preset:') ? usePreset(field.value.slice(7)) : applyRecipe(field.value).then(done => { if (done && state.draft.sampler && !matchingVideoPreset(presets, state.draft)) { delete state.draft.sampler; persist({ userEdit: true }); paintForm(); } })).catch(showError); return; }
+      if (field.dataset.cvField === 'recipeId') { const leaving = matchingVideoPreset(presets, state.draft); void (field.value.startsWith('preset:') ? usePreset(field.value.slice(7)) : applyRecipe(field.value).then(done => { if (done) leavePreset(leaving); })).catch(showError); return; }
       if (field.dataset.cvField === 'mode') { void applyInputMode(field.value).catch(showError); return; }
       setField(field);
       if(field.dataset.cvField==='frames')field.value=state.draft.frames;

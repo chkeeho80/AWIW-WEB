@@ -35,6 +35,8 @@ export function paintVideoExecutionDock(host, {execution:view,external=false,dra
   const idle=archived ? {state:'ready',title:tr('legacyReadOnlyTitle'),detail:tr('legacyReadOnlyHelp'),elapsedMs:null}
     : blockedSetup ? {state:'blocked',title:tr('execution_blocked'),detail:reason,elapsedMs:null} : {};
   paintComposerExecution(dock,{...view,title,detail,...idle,progressLabel:tr('progress'),elapsedLabel:tr('elapsed')});
+  // While making, the one-line row shows only the stage: what was said beside it stays in the title's tooltip.
+  const heading=dock.querySelector('[data-composer-title]'); if(heading&&view.active&&detail&&detail!==title)heading.title=title+' · '+detail;
   const stop=dock.querySelector('[data-cv-action=stop]');
   stop.hidden=!view.active || !dock.querySelector('[data-cv-action=stop-project]').hidden;
   stop.dataset.value=view.job?.promptId || ''; stop.textContent=tr('stop'); stop.disabled=!view.job?.promptId || canceling || view.state==='canceling';
