@@ -81,9 +81,10 @@ export function createTrimPanel(ctx) {
       + `<div class="dct-nudges"><span class="dct-nudge is-in" data-trim-side="in"><i></i><button type="button" class="dct-step" data-trim="step" data-value="in:-1" aria-label="-1">‹</button><span class="dct-val" data-trim-val="in"></span><button type="button" class="dct-step" data-trim="step" data-value="in:1" aria-label="+1">›</button></span>`
       + `<span class="dct-nudge is-out" data-trim-side="out"><i></i><button type="button" class="dct-step" data-trim="step" data-value="out:-1" aria-label="-1">‹</button><span class="dct-val" data-trim-val="out"></span><button type="button" class="dct-step" data-trim="step" data-value="out:1" aria-label="+1">›</button></span>`
       + `<span class="dct-keys">${esc(tr('trimKeys'))}</span></div></div></div>`;
-    const seq = `<div class="dct-seq"><div class="dct-bar" data-trim-seq>${rows.map(row => { const cut = row.frames - row.count, mine = ctx.media(row.node).url, from = row.first / row.frames * THUMBS, to = row.end / row.frames * THUMBS;
-      return `<span class="dct-blk${row.node.id === s.pick ? ' is-picked' : ''}" data-trim-blk="${esc(row.node.id)}" style="flex:${row.count / row.fps} 1 0">${strip(mine, from, to, 4)}<span class="dct-lbl">${esc(row.node.title || tr('video'))} · ${esc(secText(row.count, row.fps))}${esc(tr('trimSecUnit'))}</span>${cut > 0 ? `<span class="dct-cut">−${esc(secText(cut, row.fps))}${esc(tr('trimSecUnit'))}</span>` : ''}</span>`; }).join('')}</div>`
-      + `<div class="dct-seqinfo"><span>${esc(tr('trimOrder'))}</span></div></div>`;
+    const at = rows.findIndex(row => row.node.id === s.pick), mover = at >= 0 && rows.length > 1 ? `<span class="dct-mover"><b>${esc(tr('trimPlace', { n: at + 1, of: rows.length }))}</b>`
+      + `<button type="button" class="dct-move" data-trim="move" data-value="-1"${at === 0 ? ' disabled' : ''}>‹ ${esc(tr('trimEarlier'))}</button><button type="button" class="dct-move" data-trim="move" data-value="1"${at === rows.length - 1 ? ' disabled' : ''}>${esc(tr('trimLater'))} ›</button></span>` : '';
+    const seq = `<div class="dct-seq"><div class="dct-seqinfo"><span class="dct-seqtitle">${esc(tr('trimOrderTitle'))}</span>${mover}<span class="dct-seqhint">${esc(tr('trimOrder'))}</span></div><div class="dct-bar" data-trim-seq>${rows.map((row, index) => { const cut = row.frames - row.count, mine = ctx.media(row.node).url, from = row.first / row.frames * THUMBS, to = row.end / row.frames * THUMBS;
+      return `<span class="dct-blk${row.node.id === s.pick ? ' is-picked' : ''}" data-trim-blk="${esc(row.node.id)}" style="flex:${row.count / row.fps} 1 0">${strip(mine, from, to, 4)}<span class="dct-no">${index + 1}</span><span class="dct-lbl">${esc(row.node.title || tr('video'))} · ${esc(secText(row.count, row.fps))}${esc(tr('trimSecUnit'))}</span>${cut > 0 ? `<span class="dct-cut">−${esc(secText(cut, row.fps))}${esc(tr('trimSecUnit'))}</span>` : ''}</span>`; }).join('')}</div></div>`;
     el.innerHTML = head + body + seq;
     place(); if (!s.play) showEdge(); paintTicks(); }
 
@@ -155,6 +156,7 @@ export function createTrimPanel(ctx) {
   async function act(name, value) {
     if (name === 'close') return close();
     if (name === 'play') return play();
+    if (name === 'move') { stop(); const ids = clips().map(node => node.id), at = ids.indexOf(s.pick), to = at + Number(value); if (at < 0 || to < 0 || to >= ids.length) return; return reorder(s.pick, to); }
     if (name === 'step') { stop(); const [edge, by] = value.split(':'), node = ctx.byId(s.pick); if (!node) return; const row = span(node); ctx.checkpoint?.(); return setEdge(edge, (edge === 'in' ? row.first : row.end) + Number(by), { light: true }); }
     if (name === 'reset') { stop(); ctx.checkpoint?.(); for (const node of clips()) { delete node.skip; delete node.keep; } edited(); ctx.touch(); ctx.paint(); return render(); }
     if (name === 'join') { stop(); const card = join(); if (!card) return; s.changed = false; await ctx.run(card.id); ctx.paint(); return render(); } }

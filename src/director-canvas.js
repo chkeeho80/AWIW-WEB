@@ -836,6 +836,12 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     const lines = s.board.wires.filter(wire => geom.has(wire.from) && geom.has(wire.to)).map(wire => { const hot = wire.id === s.wire || s.picked.has(wire.from) || s.picked.has(wire.to); if (!hot && inRows(wire)) return '';
       const down = drop(wire), d = down || stack(wire) || curve(outOf(wire.from), into(wire.to));
       return `<path class="dc-wire-hit" data-dc-wire="${esc(wire.id)}" d="${d}"/><path class="dc-wire${hot ? ' is-hot' : ''}${wire.id === s.wire ? ' is-picked' : ''}${!hot && !down && far(wire) ? ' is-far' : !hot && !down && fan.get(wire.from) >= 4 ? ' is-faint' : ''}" d="${d}"/>`; });
+    // A joining card that is picked shows the order it joins its videos in: 1, 2, 3 by each video, where its line leaves it.
+    // (The order is the order the lines were drawn; ✂ Edit changes it.)
+    const joining = [...s.picked].map(byId).filter(node => node?.kind === 'video' && node.mode === 'join' && !Number.isFinite(node.at) && s.board.preset?.id !== 'mv');
+    if (joining.length === 1) { const card = joining[0], size = Math.min(3, 1 / (s.view.k || 1)), r = 11 * size;
+      s.board.wires.filter(wire => wire.to === card.id && geom.has(wire.from)).map(wire => byId(wire.from)).filter(node => node?.kind === 'video' && node.ambience !== true && !result(node)?.earlier && media(node))
+        .forEach((node, index) => { const [x, y] = outOf(node.id); lines.push(`<g class="dc-order" transform="translate(${x + r + 4} ${y - r - 4})"><circle r="${r}"/><text font-size="${12 * size}" dy="${4.2 * size}">${index + 1}</text></g>`); }); }
     if (s.drag?.kind === 'wire' && geom.has(s.drag.from)) lines.push(`<path class="dc-wire is-drawing" d="${s.drag.side === 'out' ? curve(outOf(s.drag.from), s.drag.at) : curve(s.drag.at, into(s.drag.from))}"/>`);
     svg.innerHTML = lines.join(''); }
 
