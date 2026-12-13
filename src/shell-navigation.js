@@ -5,7 +5,7 @@ import './locales/shell.js';
 export const categories = [
   {id:'assets',name:'navAssets',label:'assetsLabel',leaves:[['models','navModels','models'],['components','navComponents','components'],['images','navImages','imageAssets'],['videos','navVideos','videoAssets'],['music','navAudioAssets','musicAssets'],['characters','navCharacterAssets','characterAssets'],['film','navCanvasAssets','canvasAssets']]},
   {id:'composer',name:'navComposer',label:'promptsLabel',leaves:[['image','navImage','imageComposer'],['video','navVideo','videoComposer'],['motion','navMotion','motionComposer'],['music','navMusic','musicComposer'],['voice','navVoice','voiceComposer'],['character-studio','navCharacterStudio','characterStudio']]},
-  {id:'director',name:'navDirector',label:'directorLabel',leaves:[['film','navCanvas','directorCanvas'],['stories','navStories','directorStories']]},
+  {id:'director',name:'navDirector',label:'directorLabel',leaves:[['film','navFilm','directorFilm'],['canvas','navCanvas','directorCanvas'],['stories','navStories','directorStories']]},
   {id:'edit',name:'navEdit',label:'editLabel',leaves:[['image','navImage','imageEditor'],['video','navVideo','videoEditor']]},
   {id:'comfy',name:'navComfy',label:'comfyLabel',leaves:[['launcher','navLauncher','launcher'],['workspace','navWorkspace','workspace'],['model-hub','navModelHub','modelHub'],['updates','navUpdates','comfyUpdates'],['custom-nodes','navCustomNodes','nodes'],['console','navConsole','console']]},
   {id:'civitai',name:'navCivitai',label:'civitaiLabel',leaves:[['curate','navCurate','curate'],['search','navSearch','search'],['studio','navStudio','studio'],['updates','navUpdates','civitaiUpdates']]},
@@ -21,8 +21,8 @@ export function canonicalWorkspaceRoute(value = '') {
   return String(value).replace(/^#/, '')
     // Works, Set studio, Radio drama and the earlier AI influencer and Music video pages are gone: Director is its films.
     .replace(/^(?:composer|director)\/(?:music-video|radio|works|set-studio|blender|ai-influencer)(?=\?|$).*/, 'director/film')
-    // What was called Canvas is called Film: an address kept from before opens the same place, with what it pointed at.
-    .replace(/^director\/canvas(?=\?|$)/, 'director/film').replace(/^assets\/canvas(?=\?|$)/, 'assets/film')
+    // The Library's films were once under "canvas". (Director › Canvas is its own page again since 2026-12-14: the cards behind a film.)
+    .replace(/^assets\/canvas(?=\?|$)/, 'assets/film')
     .replace(/^director\/character-studio(?=\?|$)/, 'composer/character-studio')
     // Stock video keys moved from Settings into Create › Motion, where they are used.
     .replace(/^settings\/stock(?=\?|$)/, 'composer/motion')

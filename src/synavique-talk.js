@@ -342,7 +342,7 @@ export function createSynaviqueWorkspace({ toast = () => {}, icon = () => '', es
     else if (act === 'to-canvas') { const current = versions()[at]?.chosen; if (current?.assetId) { boardPick = current.assetId; paint(); request('/api/canvas/boards', { base: '' }).then(data => { boards = data.items || []; paint(); }, error => { boardPick = ''; paint(); fail(error); }); } }
     else if (act === 'canvas-cancel') { boardPick = ''; paint(); }
     else if (act === 'canvas-put' || act === 'canvas-new') putOnCanvas(act === 'canvas-new' ? '' : node.dataset.id);
-    else if (act === 'canvas-open' && placed) { try { localStorage.setItem('awiw.director.canvas.v1', placed.boardId); } catch { /* the Canvas opens its latest canvas */ } location.hash = '#director/film'; }
+    else if (act === 'canvas-open' && placed) { try { localStorage.setItem('awiw.director.canvas.v1', placed.boardId); } catch { /* the Canvas opens its latest canvas */ } location.hash = '#director/canvas'; }   // (where the card was placed: the cards, not the film)
     else if (act === 'new') { leave(); sheet = ''; paint(); refs.input.focus(); }
     else if (act === 'open-room') openRoom(node.dataset.id);
     else if (act === 'trash-room') trash(node.dataset.id);

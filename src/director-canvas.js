@@ -189,7 +189,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
   // The joining card's edit panel (director-canvas-trim.js): its videos cut to the frame and put in order by hand.
   const trimPanel = createTrimPanel({ board: () => s.board, byId, result, media, tr, esc, request, base, working, report, touch: () => touch(), paint: () => paint(), checkpoint: () => checkpoint(), run: id => run(id) });
   // The film in the middle (director-canvas-film.js): the same board shown as its film; it asks for what the cards ask for.
-  const filmView = createFilmView({ board: () => s.board, byId, result, media, tr, esc, report, working, outdated: node => outdated(node), takesOf: node => takesOf(node), paint: () => paint(),
+  const filmView = createFilmView({ wanted: () => s.route, board: () => s.board, byId, result, media, tr, esc, report, working, outdated: node => outdated(node), takesOf: node => takesOf(node), paint: () => paint(),
     busy: () => ({ making: Boolean(s.board?.state?.active), asking: (s.asks?.running || []).length > 0 }), ask: (text, ids) => askFromTimeline(text, ids), again: id => run(id).catch(report),
     pass: id => flush().then(() => request(base() + '/apply', { ops: [{ op: 'pass', id }] })).then(() => reloadBoard()).catch(report), take: id => flush().then(() => request(base() + '/apply', { ops: [{ op: 'take', id, by: 'person' }] })).then(() => reloadBoard()).catch(report),
     boards: () => { paint(); void Promise.resolve(action('boards', '')).catch(report); }, active: () => s.board?.state?.active || null, boardList: () => s.boards || [], loadBoards: async () => { s.boards = (await request('/api/canvas/boards')).items || []; }, openBoard: id => openBoard(id), newBoard: () => createBoard(),
@@ -1153,7 +1153,13 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
       : `<p class="dc-pulse-step">${esc(pulseDone.failed ? tr('pulseFailed', { reason: pulseDone.error || tr('error') }) : tr('pulseDone'))}</p>`;
     { const now = box.querySelector('[data-dc-pulse-said]'); if (now) now.scrollTop = now.textContent === wasText ? wasTop : 0; }
     tick(); if (recent && !ask && !active) setTimeout(paintPulse, pulseDone.failed ? 30100 : 6100); }
-  function paint(force = false) { if (!host || !s.board) { paintTop(); return; } paintNodes(force); paintBar(); paintTools(); paintGrab(); paintMenu(); paintBlank(); paintAi(); paintAsking(); paintPulse(); if (s.look) paintLook(); place(); paintTop(); paintSteps(); paintRowNav(); paintSound(); paintFilm(); }
+  function paint(force = false) { if (!host || !s.board) { paintTop(); return; } paintNodes(force); paintBar(); paintTools(); paintGrab(); paintMenu(); paintBlank(); paintAi(); paintAsking(); paintPulse(); if (s.look) paintLook(); place(); paintTop(); paintSteps(); paintRowNav(); paintSound(); paintFilm(); followRoute(); }
+  // Director › Film and › Canvas are this canvas's two views: the address says which is shown, and a switch made inside
+  // ("Film view", the film's way back to its cards, a card opened from elsewhere) moves the address and the menu along.
+  function followRoute() { const view = filmView.on() ? 'film' : 'canvas', where = doc().defaultView?.location; if (!where || s.route === view && where.hash.startsWith('#director/' + view)) return;
+    s.route = view; const query = where.hash.split('?')[1]; if (/^#director\/(?:film|canvas)(?:\?|$)/.test(where.hash) || !where.hash) where.hash = '#director/' + view + (query ? '?' + query : ''); }
+  function showRoute(name) { s.route = name === 'canvas' ? 'canvas' : 'film'; if (!host || !s.board) return Boolean(host);
+    if (s.route === 'film' && !filmView.on()) filmView.open(); else if (s.route === 'canvas' && filmView.on()) filmView.showCards?.(); paint(); return true; }
 
   // --- what can be done on the canvas ------------------------------------------
   // A wire may not point back at what feeds it, and a text card takes nothing in.
@@ -1659,7 +1665,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     else if (mod && key === 'a') { event.preventDefault(); s.picked = new Set(s.board.nodes.filter(node => !tucked(node)).map(node => node.id)); paint(); } }
 
   async function mount(element) {
-    host = element; controller = new AbortController(); events = new AbortController(); const options = { signal: events.signal }, view = doc().defaultView;
+    s.route = element.dataset.view === 'canvas' ? 'canvas' : 'film'; host = element; controller = new AbortController(); events = new AbortController(); const options = { signal: events.signal }, view = doc().defaultView;
     host.innerHTML = `<section class="dc" aria-label="${esc(tr('canvas'))}"><div class="dc-stage"><div class="dc-top" data-dc-top data-dc-overlay></div><div class="dc-steps" data-dc-steps data-dc-overlay hidden></div>`
       + `<div class="dc-viewport" data-dc-viewport tabindex="0"><div class="dc-layer" data-dc-layer><div data-dc-songrows></div><div data-dc-groups></div><svg class="dc-wires" data-dc-wires aria-hidden="true"></svg></div>`
       + `<div class="dc-marquee" data-dc-marquee hidden></div><div class="dc-transport" data-dc-transport data-dc-overlay hidden></div><div class="dc-rownav" data-dc-rownav data-dc-overlay hidden></div><div class="dc-tool" data-dc-tool data-dc-overlay hidden></div><div class="dc-grab" data-dc-grab data-dc-overlay hidden></div><div class="dc-bar" data-dc-bar data-dc-overlay hidden></div><div class="dc-pop dc-menu" data-dc-menu data-dc-overlay hidden></div><div class="dc-blank" data-dc-blank data-dc-overlay hidden></div><div class="dc-ai" data-dc-ai data-dc-overlay hidden></div><div class="dc-pulse" data-dc-pulse data-dc-overlay hidden></div><div class="dc-picker" data-dc-picker data-dc-overlay hidden></div><div class="dc-look" data-dc-look data-dc-overlay hidden></div><div class="dc-sound" data-dc-sound data-dc-overlay hidden></div><div class="dc-trim" data-dc-trim data-dc-overlay hidden></div><div class="dc-viewer" data-dc-viewer data-dc-overlay hidden></div><div class="dc-stale" data-dc-stale data-dc-overlay hidden></div></div><div class="dc-film" data-dc-film data-dc-overlay hidden></div></div>`
@@ -1698,9 +1704,9 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     port.addEventListener('drop', event => { const files = event.dataTransfer?.files; if (!files?.length || !s.board) return; event.preventDefault(); void addFiles(files, toCanvas(event.clientX, event.clientY)); }, options);
     view.addEventListener('resize', () => place(), options);
     const beat = view.setInterval(tick, 1000); events.signal.addEventListener('abort', () => view.clearInterval(beat));
-    applyView(); void checkBuild(); await refresh();
+    applyView(); void checkBuild(); await refresh(); showRoute(s.route);
   }
   function unmount() { loraPicker?.unmount(); loraPicker = null; ++epoch; clearTimeout(timer); const last = s.dirty && s.board ? flush().catch(() => {}) : Promise.resolve(), ending = controller; void last.finally(() => ending?.abort());
     events?.abort(); events = null; controller = null; host = null; els.clear(); geom.clear(); barKey = toolKey = topKey = ''; s.drag = null; s.menu = null; s.picker = null; s.ai = null; s.boardsOpen = false; clearTimeout(searchTimer); }
-  return { mount, unmount };
+  return { mount, unmount, view: showRoute };
 }

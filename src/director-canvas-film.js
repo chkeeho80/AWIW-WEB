@@ -263,7 +263,7 @@ export function createFilmView(ctx) {
   function key(event) { if (event.target.closest?.('input,textarea,select')) return; if (event.key === ' ') { event.preventDefault(); play(!f.playing); } else if (event.key === 'Escape') { f.pins = f.pins.filter(item => item.sent); closeNote(); paintLine(); }
     else if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') { event.preventDefault(); play(false); closeNote(); seek(f.g + (event.key === 'ArrowRight' ? FRAME : -FRAME)); } }
   function render(element) { if (!root || element !== root) return; const board = ctx.board(); if (!board) { root.hidden = true; return; }
-    if (board.id !== f.boardId) { f.boardId = board.id; Object.assign(f, { g: 0, cur: -1, playing: false, pins: [], open: null, peek: null, key: '', pre: '', thing: '', words: '', changes: [], cutsOpen: false }); const saved = prefs()[board.id]; f.on = saved ? saved === 'film' : rows().some(row => row.made) || !board.nodes.length || board.preset?.id === 'shorts'; for (const video of [act, oth]) { video.pause(); video.removeAttribute('src'); delete video.dataset.url; video.classList.remove('is-on'); } }
+    if (board.id !== f.boardId) { f.boardId = board.id; Object.assign(f, { g: 0, cur: -1, playing: false, pins: [], open: null, peek: null, key: '', pre: '', thing: '', words: '', changes: [], cutsOpen: false }); const saved = prefs()[board.id], want = ctx.wanted?.(); f.on = want ? want === 'film' : saved ? saved === 'film' : rows().some(row => row.made) || !board.nodes.length || board.preset?.id === 'shorts'; /* (the page asked for — Director › Film or › Canvas — decides) */ for (const video of [act, oth]) { video.pause(); video.removeAttribute('src'); delete video.dataset.url; video.classList.remove('is-on'); } }
     root.hidden = !f.on; if (!f.on) { if (f.playing) play(false); return; }
     const now = phase(), q = $('.dcf-q'); root.classList.toggle('is-pre', now !== 'film'); q.hidden = now === 'film';
     if (now !== 'film') { if (f.playing) play(false); closeNote(); f.key = ''; return paintPre(now); }
@@ -276,5 +276,6 @@ export function createFilmView(ctx) {
     if (f.fly?.go) { f.fly.go = false; const box = $('.dcf-film'), to = box.getBoundingClientRect(); if (to.width && box.animate) box.animate([{ transformOrigin: '0 0', transform: `translate(${(f.fly.x - to.left) / pageZoom()}px, ${(f.fly.y - to.top) / pageZoom()}px) scale(${f.fly.w / to.width}, ${f.fly.h / to.height})` }, { transformOrigin: '0 0', transform: 'none' }], { duration: 760, easing: 'cubic-bezier(.2,.7,.2,1)' }); }
     if (list.some(row => row.made)) { const row = list[f.cur]; if (f.cur < 0 || !row?.made || act.dataset.url !== (f.peek ? f.peek.media.url : row.media.url)) { f.cur = -1; seek(f.g, true); } }
     if (f.open) paintNote(); draw(); }
-  return { bind, render, key, on: () => f.on, open: () => { f.on = true; f.key = ''; remember('film'); } };
+  return { bind, render, key, on: () => f.on, open: () => { f.on = true; f.key = ''; remember('film'); },
+    showCards: () => { f.on = false; play(false); } };
 }
