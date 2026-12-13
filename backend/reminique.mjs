@@ -8,6 +8,8 @@ import { creationGraph, mediaKind, keyOf, receiptKey } from './reminique-creatio
 import { applyReasons } from './reminique-reasons.mjs';
 import { isWorkspaceRequest } from './reminique-assist.mjs';
 import { createCompanion } from './reminique-companion.mjs';
+import { createDreams } from './reminique-dreams.mjs';
+import { createWorkReader } from './reminique-works.mjs';
 import { createContinuity } from './reminique-continuity.mjs';
 
 const hash = value => createHash('sha256').update(value).digest('hex');
@@ -18,7 +20,7 @@ const identity = link => JSON.stringify([link.asset, link.kind, link.owner, link
 
 // Rebuildable reverse index. Text, prompts, paths and media stay with their
 // owners. Only the selected image's live sources can supply display text.
-export function createReminique({ dataDir, gallery, conversations, films, creations, libraryOrigin, jobAssets, memoryHistory, videoWorks, aiBrain }) {
+export function createReminique({ dataDir, gallery, conversations, films, creations, libraryOrigin, jobAssets, memoryHistory, videoWorks, aiBrain, dreamHost }) {
   const db = new DatabaseSync(join(dataDir, 'reminique.sqlite'));
   db.exec(`
     CREATE TABLE IF NOT EXISTS excluded(asset TEXT PRIMARY KEY);
@@ -31,7 +33,9 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
   `);
   const controls = patternControls(db);
   const reference = referenceControls(db);
-  const continuity=memoryHistory && createContinuity({db,reference,controls,memoryHistory,conversations});
+  const works=createWorkReader({films,creations});
+  const continuity=memoryHistory && createContinuity({db,reference,controls,memoryHistory,conversations,works});
+  const dreams=continuity && createDreams({db,works,continuity,gallery,host:dreamHost});
   const companion=createCompanion(aiBrain,continuity);
   const sharing = memoryHistory && externalReferences(db,reference,memoryHistory);
   const excluded = new Set(db.prepare('SELECT asset FROM excluded').all().map(row => row.asset));
@@ -140,10 +144,16 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
     return { items, next: null };
   }
   return {
-    close: () => db.close(),
+    close: () => {dreams?.close();db.close();},
     async handle({ method, path, query, body, signal }) {
+      if (path==='/api/reminique/dreams' && dreams) return dreams.handle({method,body,signal});
+      if (method!=='GET' && !['invite','recent','read'].includes(body?.action)) dreams?.yieldWork();
       if (path==='/api/reminique/companion') return companion({method,body,signal});
-      if (path==='/api/reminique/continuity' && continuity) return continuity.handle({method,body,signal});
+      if (path==='/api/reminique/continuity' && continuity) {
+        const response=await continuity.handle({method,body,signal});
+        if(body.action==='clear'||body.action==='forget')dreams.forget(body.id);
+        return response;
+      }
       if ((path==='/api/reminique/reasons' || path==='/api/reminique/relationship') && memoryHistory) {
         if (method!=='PUT') throw fail(405,'Unsupported method.');
         if (!isWorkspaceRequest()) throw fail(403,'Use the local memory map.');

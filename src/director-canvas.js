@@ -802,7 +802,9 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
 
   // --- what floats over the canvas: the top line, the making box, the tools, the menu ---
   const button = (action, label, { value = '', icon = '', cls = '', title = '', off = false } = {}) => `<button type="button" class="dc-btn ${cls}" data-dc-action="${action}"${value ? ` data-value="${esc(value)}"` : ''}${title ? ` title="${esc(title)}" aria-label="${esc(title)}"` : ''}${off ? ' disabled' : ''}>${icon}${label ? `<span>${esc(label)}</span>` : ''}</button>`;
-  function paintTop() { const top = host?.querySelector('[data-dc-top]'); if (!top || [...top.querySelectorAll('[data-dc-rename],[data-dc-board-find]')].includes(doc().activeElement)) return;
+  function paintTop() {
+    if (host) host.dataset.reminiqueBoard=s.board?.id||'';
+    const top = host?.querySelector('[data-dc-top]'); if (!top || [...top.querySelectorAll('[data-dc-rename],[data-dc-board-find]')].includes(doc().activeElement)) return;
     const state = s.board?.state, waiting = state?.queued?.length || 0, zoom = Math.round(s.view.k * 100);
     // How full the canvas is: always in its menu, and beside its name once it is getting full.
     const cards = s.board?.nodes.length || 0, limit = s.board?.limits?.cards || 0, near = limit > 0 && cards >= limit * .7;
@@ -1618,7 +1620,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     const beat = view.setInterval(tick, 1000); events.signal.addEventListener('abort', () => view.clearInterval(beat));
     applyView(); void checkBuild(); await refresh();
   }
-  function unmount() { ++epoch; clearTimeout(timer); const last = s.dirty && s.board ? flush().catch(() => {}) : Promise.resolve(), ending = controller; void last.finally(() => ending?.abort());
+  function unmount() { if (host) delete host.dataset.reminiqueBoard; ++epoch; clearTimeout(timer); const last = s.dirty && s.board ? flush().catch(() => {}) : Promise.resolve(), ending = controller; void last.finally(() => ending?.abort());
     events?.abort(); events = null; controller = null; host = null; els.clear(); geom.clear(); barKey = toolKey = topKey = ''; s.drag = null; s.menu = null; s.picker = null; s.ai = null; s.boardsOpen = false; clearTimeout(searchTimer); }
   return { mount, unmount };
 }

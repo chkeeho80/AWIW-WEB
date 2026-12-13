@@ -1,4 +1,5 @@
 import { isWorkspaceRequest } from './reminique-assist.mjs';
+import { validWork } from './reminique-works.mjs';
 
 const fail = (statusCode, message, code) => Object.assign(new Error(message), { statusCode, code });
 const schema = {type:'object',additionalProperties:false,required:['reply'],properties:{reply:{type:'string',minLength:1,maxLength:3000}}};
@@ -22,6 +23,7 @@ export function createCompanion(brain,continuity) {
     if (!isWorkspaceRequest()) throw fail(403,'Open Reminique in the app.');
     if (method!=='POST') throw fail(405,'Send a message with POST.');
     const extra=invitations.has(body?.invitation)?['invitation']:[];
+    if(validWork(body?.work,body?.area))extra.push('work');
     if (!exact(body,['message','history','area','language','brain',...extra]) || !text(body.message,2000) ||
         !areas.has(body.area) || !['ko','en'].includes(body.language) || !text(body.brain,100) ||
         !Array.isArray(body.history) || body.history.length>4 ||
@@ -35,9 +37,9 @@ export function createCompanion(brain,continuity) {
     try {
       bound.throwIfAborted();
       let memory;
-      try {memory=await continuity?.prepare({message,area},bound);} catch { /* Memory outages do not prevent chat. */ }
+      try {memory=await continuity?.prepare({message,area,work:body.work},bound);} catch { /* Memory outages do not prevent chat. */ }
       bound.throwIfAborted();
-      const invited=extra.length?{checkIn:'The user accepted an invitation to talk through their '+body.invitation+' work. Ask for any missing detail.'}:{};
+      const invited=body.invitation?{checkIn:'The user accepted an invitation to talk through their '+body.invitation+' work. Ask for any missing detail.'}:{};
       const {data}=await brain.ask({system,prompt:JSON.stringify({language,area,history,...invited,message}),
         schema,signal:bound,maxTokens:1000,expectedBrain:body.brain,creativeTask:{task:'companion',text:message,preferences:memory?.preferences}});
       bound.throwIfAborted();

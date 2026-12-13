@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { explainedChoice } from './reminique-reasons.mjs';
 import { mentionedTopics, skipsMemory } from './reminique-context.mjs';
 import { isWorkspaceRequest } from './reminique-assist.mjs';
+import { validWork } from './reminique-works.mjs';
 
 const day=86400000;
 const fail=(statusCode,message)=>Object.assign(new Error(message),{statusCode});
@@ -24,12 +25,15 @@ export function personalDecision(message) {
   if (reason) return {kind:'reason',...reason};
   if (/[?？"“”<>]|예를|가령|만약|라고|이라면|겠지만|하면 |할까|어때|아마|테스트|실험|의뢰|\b(?:if|maybe|example|test|client|said|might|could)\b/i.test(message)) return;
   const line=message.replace(/[.!~ㅋㅎ ]+$/,'');
+  if (/^(?:.{1,60}(?:아직 (?:안 정했어|안 골랐어|정하지 않았어|못 정했어)|(?:일단 |아직 )?보류(?:야|하자|했어)|나중에 (?:정하자|결정하자|고르자))|(?:we |i )?(?:haven't decided on|haven't chosen|let's decide later on) .{1,70})$/i.test(line) &&
+    /장면|영상|배경|음악|캐릭터|조명|컷|그림|엔딩|대사|목소리|음성|편집|\b(?:scene|video|music|lighting|voice|character|ending)\b/i.test(line))
+    return {kind:'pending',text:message};
   if (!/장면|영상|영화|캐릭터|이미지|그림|사진|색감|주인공|배경|카메라|대사|음악|멜로디|보컬|엔딩|인트로|조명|컷|편집|목소리|작품|\b(?:scene|video|film|image|artwork|character|lighting|music|song|voice|camera|shot|ending|intro|dialogue|background)\b/i.test(line)) return;
   if (/^(?:(?:우리|난|나는|내가|이번|이 |다음|앞으로).{2,}(?:기로 (?:했어|했어요|정했어|결정했어)|로 결정했어|로 정했어|으로 하자|로 가자)|(?:다음엔|다음에는|다음에|앞으로는|앞으론|우리).{2,}(?:하자|보자|가자|두자|넣자|빼자|쓰자|만들자|해 줘|해줘)|(?:i|we) (?:decided to|chose to|settled on) .+|next time[,]? (?:let's|we'll|i'll) .+)$/i.test(line))
     return {kind:'plan',text:message};
 }
 
-export function createContinuity({db,reference,controls,memoryHistory,conversations}) {
+export function createContinuity({db,reference,controls,memoryHistory,conversations,works}) {
   db.exec('CREATE TABLE IF NOT EXISTS companion_control(id INTEGER PRIMARY KEY CHECK(id=1),enabled INTEGER NOT NULL,revision INTEGER NOT NULL);'+
     'INSERT OR IGNORE INTO companion_control VALUES(1,1,0);'+
     'CREATE TABLE IF NOT EXISTS companion_memories(id TEXT PRIMARY KEY, at INTEGER NOT NULL, area TEXT NOT NULL, kind TEXT NOT NULL, content TEXT NOT NULL)');
@@ -55,7 +59,7 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
     const all=items();
     const prior=all.find(item=>record.kind==='reason'
       ? item.kind==='reason' && item.topic===record.topic && item.action===record.action
-      : item.area===area && item.text===record.text);
+      : item.area===area && item.workKey===record.workKey && item.text===record.text);
     if (!prior && all.length>=100) return 'full';
     const id=prior?.id??randomUUID();
     db.exec('BEGIN IMMEDIATE');
@@ -68,11 +72,16 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
   }
   // Only fixed creative labels can cross the provider boundary automatically.
   // Personal notes and plans are available for local recall, never included here.
-  async function prepare({message,area},signal) {
+  async function prepare({message,area,work},signal) {
     if (skip(message)) return;
     const initial=settings();
     if (!initial.active) return;
     const candidate=personalDecision(message);
+    if (work && candidate && candidate.kind!=='reason') {
+      const selected=await works.find(work);
+      if(!selected) return;
+      candidate.workKey=selected.key;
+    }
     const talks=await conversations();
     signal.throwIfAborted();
     const current=()=>{
@@ -107,12 +116,14 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
     if (!isWorkspaceRequest()) throw fail(403,'Open Reminique in the app.');
     if (method!=='POST') throw fail(405,'Unsupported method.');
     const action=body?.action;
-    const exact=(...keys)=>body && Object.keys(body).length===keys.length+1 && keys.every(k=>Object.hasOwn(body,k));
+    const scoped=Object.hasOwn(body||{},'work');
+    if (scoped && (!['read','recent','keep','invite'].includes(action) || !validWork(body.work,body.area))) throw invalid();
+    const exact=(...keys)=>body && Object.keys(body).length===keys.length+1+Number(scoped) && keys.every(k=>Object.hasOwn(body,k));
     if (action==='invite') {
       if (!exact('kind') || typeof body.kind!=='string') throw invalid();
       const possible=()=>{
         const state=settings();
-        return state.recording && state.auto.enabled && state.auto.style==='suggest' && memoryHistory.signals?.ready(body.kind,state.omitted);
+        return state.recording && state.auto.enabled && state.auto.style==='suggest' && memoryHistory.signals?.ready(body.kind,state.omitted,body.work);
       };
       if (!possible()) return {data:{invite:false}};
       const {reasons}=await conversations();
@@ -124,13 +135,16 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
       return {data:{invite:true,warm:relationship.mode==='answered'}};
     }
     if (!['read','recent','toggle','forget','clear','keep','style','pause'].includes(action)) throw invalid();
+    const selected=scoped?await works.find(body.work):null;
+    if (scoped && !selected && action==='keep') throw stale();
     const {reasons}=await conversations();
     signal?.throwIfAborted();
     const state=settings();
     const {revision,auto}=state;
     if (action==='recent') {
       if (!exact('area') || !areas.has(body.area)) throw invalid();
-      const last=state.active && items().find(row=>row.text && row.area===body.area && allowed(row,state));
+      const last=state.active && (!scoped||selected) && items().find(row=>row.text && row.area===body.area &&
+        row.workKey===selected?.key && allowed(row,state));
       return {data:{id:last?.id??null}};
     } else if (action==='read') {
       if (!exact()) throw invalid();
@@ -153,17 +167,25 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
       } else if (action==='clear' && exact('revision')) {
         db.exec('DELETE FROM companion_memories');bump.run();
       } else if (action==='keep' && exact('revision','text','area') && safeLine(body.text) && areas.has(body.area)) {
-        const row={kind:'note',text:body.text};
+        const row={kind:'note',text:body.text,...(selected?{workKey:selected.key}:{})};
         if (!allowed(row,state,reasons.read([],false))) throw fail(409,'Memory unavailable.');
         if (save(row,body.area)==='full') throw fail(422,'Memory full.');
       } else throw invalid();
     }
     const latest=settings(),journal=reasons.read();
     const {relationship,questions}=journal;
-    const memories=items().map(row=>({...row,paused:!allowed(row,latest,journal)}));
+    const memories=items().filter(row=>!scoped || (selected && row.workKey===selected.key))
+      .map(row=>({...row,paused:!allowed(row,latest,journal)}));
     return {data:{revision:latest.revision,enabled:latest.enabled,recording:latest.recording,automatic:latest.auto.enabled,
       style:latest.auto.style,autoRevision:latest.auto.revision,questions:journal.enabled && questions.enabled,
-      quietUntil:relationship.quietUntil,relationshipRevision:relationship.revision,nextAt:questions.nextAt,memories}};
+      quietUntil:relationship.quietUntil,relationshipRevision:relationship.revision,nextAt:questions.nextAt,memories,
+      ...(scoped && latest.active?{work:selected||null}:{})}};
   }
-  return {prepare,handle};
+  async function snapshot() {
+    const {reasons}=await conversations();
+    const state=settings(),journal=reasons.read([],false);
+    return {active:state.active,omitted:state.omitted,revision:[state.revision,journal.revision,state.auto.revision].join('/'),
+      rows:state.active?items().filter(row=>allowed(row,state,journal)):[]};
+  }
+  return {prepare,handle,snapshot,enabled:()=>settings().active};
 }

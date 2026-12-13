@@ -197,3 +197,47 @@ html:not([data-motion=reduced]) #rmc-window:not([hidden])>:is(header,.rmc-scroll
 html:not([data-motion=reduced]) .rmc [role=log] p{animation:rmc-arrive .32s both}
 @keyframes rmc-arrive{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
 @keyframes rmc-haze{from{opacity:0}}
+
+/* A quiet margin in the same sky as the conversation. */
+.rmc .rmc-foot [data-dreams]{gap:4px;color:#ffdb9d;position:relative}
+.rmc [data-dreams] b{font-weight:500}
+.rmc [data-dreams] svg{width:16px;height:16px}
+.rmc [data-dreams].rmc-unseen::after{content:'';position:absolute;right:1px;top:7px;width:4px;height:4px;border-radius:100%;background:#ffe6a7;box-shadow:0 0 8px #ffb24e}
+.rmc .rmc-dreams{overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#8ca6ce66 transparent;padding:0 20px 14px;line-height:1.65;word-break:keep-all;overflow-wrap:anywhere}
+.rmc .rmc-dream-view:not(.rmc-chatting) .rmc-presence{height:14%;flex:none}
+.rmc.rmc-dreaming .rmc-dream-view .rmc-presence{display:grid;position:relative;inset:auto;height:42%;width:100%;margin:auto;flex:none}
+.rmc.rmc-dreaming .rmc-dream-view .rmc-presence canvas{position:static;height:auto;width:min(100%,340px)}
+.rmc.rmc-dreaming .rmc-dream-view header{display:none}
+.rmc.rmc-dreaming .rmc-dream-view .rmc-dreams{flex:1}
+.rmc .rmc-dreams button{color:var(--dim);border-radius:14px;min-height:36px;padding:5px 7px;font-size:13px}
+.rmc .rmc-dreams .rmc-dream-head,.rmc-dream-date,.rmc-dream-tools{display:flex;align-items:center;justify-content:space-between;gap:4px}
+.rmc .rmc-dream-head{position:sticky;top:0;background:linear-gradient(#0b1329 45%,#0b1329ed,transparent);padding-bottom:6px;z-index:1}
+.rmc .rmc-dreams h2{font-size:18px;line-height:1.35;font-weight:530;margin:0;color:#ffe4b5}
+.rmc .rmc-dreams .rmc-auto{gap:7px}
+.rmc .rmc-auto::before{content:'';width:7px;height:7px;border-radius:50%;border:1px solid #91a1bb}
+.rmc .rmc-auto[aria-checked=true]::before{border-color:#ffe6be;background:#ffe6be;box-shadow:0 0 10px #ffb64f}
+.rmc .rmc-dreams .rmc-blue,.rmc .rmc-dreams .rmc-start{color:#a7d6ff}
+.rmc .rmc-dreams .rmc-start{min-height:42px;margin:4px 0 0;font-size:14px}
+.rmc .rmc-dreams .rmc-start+.rmc-start{font-size:12px;color:var(--dim)}
+.rmc .rmc-dream-date{color:#afbfda;font-size:12px;font-variant-numeric:tabular-nums}
+.rmc .rmc-dream-date button{font-size:22px;width:36px;line-height:1}
+.rmc .rmc-dreams article{margin:4px 6px 10px;outline:none}
+.rmc .rmc-dreams p{margin:6px 0 12px;color:#c4d3eb;font-size:14px;line-height:1.78}
+.rmc .rmc-dreams .rmc-idea{font-size:16px;color:#f5f8ff;letter-spacing:-.015em;line-height:1.8}
+.rmc .rmc-dreams .rmc-question,.rmc .rmc-dreams .rmc-dream-note{color:#ffdda8}
+.rmc .rmc-dreams summary{cursor:pointer;font-size:13px;color:#b9c7e1;padding:7px 2px}
+.rmc .rmc-dreams details>div{position:relative;margin:0 7px;border-left:1px solid #6984c180;padding:4px 12px 9px;line-height:1.5;white-space:pre-wrap}
+.rmc .rmc-dreams details>div::before{content:'';position:absolute;left:-3px;top:12px;width:5px;height:5px;border-radius:50%;background:#ffe2af;box-shadow:0 0 10px #ffb96b}
+.rmc .rmc-dreams small{color:var(--blue)}
+.rmc .rmc-dreams .rmc-about-dream p{font-size:13px;color:var(--dim)}
+.rmc .rmc-dream-tools{flex-wrap:wrap;margin:3px -6px 0}
+.rmc .rmc-empty-dream,.rmc .rmc-drift{text-align:center;margin:22px auto 12px;max-width:280px;text-wrap:balance}
+.rmc .rmc-empty-dream strong{font-size:18px;font-weight:510}
+.rmc .rmc-drift h2{font-size:22px;margin-bottom:10px}
+.rmc .rmc-empty-dream+.rmc-start{display:flex;margin:4px auto}
+@media(max-height:540px){
+  .rmc.rmc-dreaming .rmc-dream-view .rmc-presence{height:32%}
+  .rmc.rmc-dreaming .rmc-dream-view .rmc-presence canvas{max-width:170px}
+  .rmc .rmc-drift{margin:0 auto}
+}
+@media(max-width:360px){.rmc .rmc-foot span{display:none}}

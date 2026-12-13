@@ -681,7 +681,13 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
   };
   const mcpOperations=await start('mcpOperations',createMcpOperations,{directory:resolve(dataDir,'mcp-operations'),getTools:getOperationTools});
   mcpAudit=await start('mcpAudit',createMcpAuditService,{getTools:getOperationTools,recordEvent:event=>activity.capture(event)});
+  let yieldDream;
   const reminique=defer('reminique','reminique','/api/reminique',featureFactory('reminique','./backend/reminique.mjs','createReminique',()=>({
+    dreamHost:{ runtime:promptAi.runtime,onYield:fn=>{yieldDream=fn;},
+      busy:async()=>{
+        const {data}=await runtimeControl.handle({method:'GET',path:'/api/app/runtime'});
+        return lifecycle.closing || data.state!=='running' || activeMutations>1 || data.activeTasks.some(task=>task.id!=='http-mutations');
+      } },
     memoryHistory,aiBrain,dataDir:resolve(dataDir),gallery,conversations:()=>synavique.directorConversationStore(),films:()=>directorCanvas.ready(),
     videoWorks:(id,collect)=>comfy.videos.projects.reminiqueWorks((projects,videoFile)=>{
       for (const project of projects) if (project.id===id) return collect([project],videoFile);
@@ -754,6 +760,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
         // Cover uploads and generation preparation before their owner has a job.
         if(mutation&&!pathname.startsWith('/api/app/runtime')&&!pathname.startsWith('/api/app/updates')){activeMutations++;activeMutation=true;}
         const body=mutation?await readJson(request,requestJsonBodyLimit(pathname,requestBodyLimits)):null;
+        if (mutation && !pathname.startsWith('/api/reminique/') && !pathname.startsWith('/api/app/')) yieldDream?.();
         signal.throwIfAborted();
         // Create's side lists ask whether their recent results are still in the Library: one indexed lookup of the
         // built-in ComfyUI output files. A file outside that folder, or not found, answers false and the page searches.

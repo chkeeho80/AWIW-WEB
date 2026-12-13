@@ -1,5 +1,6 @@
 import { createLight } from './reminique-light.js';
-import { localIntent, mountContinuity } from './reminique-continuity.js';
+import { currentWork, localIntent, mountContinuity } from './reminique-continuity.js';
+import { mountDreams } from './reminique-dreams.js';
 import { topicName, valueName } from './reminique-labels.js';
 
 const storageKey='awiw.reminique.star';
@@ -42,6 +43,7 @@ export function mountCompanion({getLocale,isMotionReduced}) {
         <button type="button" data-clear></button><button type="button" data-cancel hidden></button>
       </div>
       <div class="rmc-memories" hidden></div>
+      <section class="rmc-dreams" aria-live="polite" hidden></section>
       <div class="rmc-scroll" tabindex="0">
         <div class="rmc-hello"><h2></h2><button type="button" data-resume hidden></button>
           <button type="button" data-flow>${icon('flow')}<span></span></button></div>
@@ -49,7 +51,7 @@ export function mountCompanion({getLocale,isMotionReduced}) {
       </div>
       <div class="rmc-status" role="status"><span></span><button type="button" data-recheck hidden></button></div>
       <form><textarea rows="1" maxlength="2000" spellcheck="true"></textarea><button type="submit"></button></form>
-      <small class="rmc-foot"><button type="button" data-recall></button><span></span></small>
+      <small class="rmc-foot"><button type="button" data-recall></button><button type="button" data-dreams><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14a8.75 8.75 0 0 1-10-11 9.1 9.1 0 1 0 10 11Z"/><path d="M17 3v6m-3-3h6"/></svg><b></b></button><span></span></small>
     </section></div>`;
   document.body.append(shell);
   const $=key=>shell.querySelector(key);
@@ -59,6 +61,16 @@ export function mountCompanion({getLocale,isMotionReduced}) {
   let active=false,prior,drag,flight,request,lookup,reading,provider='',providerName='',notice='',unread=false;
   const history=[];
   let invitation='';
+  function insert(text) {
+    menu(false);
+    const next=draft.value+(draft.value?'\n':'')+text;
+    if(next.length>draft.maxLength) feedback(L('입력창에 자리가 부족해. 초안을 조금 줄여 줘.','Shorten your draft to make room.'));
+    else {draft.value=next;grow();state();}
+    draft.focus({preventScroll:true});
+  }
+  const back=()=>{menu(false);draft.focus({preventScroll:true});};
+  const dreams=mountDreams({shell,L,getLocale,insert,back,wake:light.wake,
+    canIdle:()=>!active&&!request&&!draft.value&&!drag});
   const continuity=mountContinuity({shell,L,getLocale,
     available:()=>!active&&!drag&&!pref.hidden&&!request&&!unread&&!draft.value&&!invitation,
     accept:(kind,name)=>{
@@ -72,14 +84,7 @@ export function mountCompanion({getLocale,isMotionReduced}) {
       };
       entry('flow',focus[kind]||L(name+' 작업에서 어디부터 같이 생각해 볼까?','Where shall we start with your '+name+'?'));
     },
-    back:()=>{menu(false);draft.focus({preventScroll:true});},
-    insert:text=>{
-      menu(false);
-      const next=draft.value+(draft.value?'\n':'')+text;
-      if(next.length>draft.maxLength) feedback(L('입력창에 자리가 부족해. 초안을 조금 줄여 줘.','Shorten your draft to make room.'));
-      else {draft.value=next;grow();state();}
-      draft.focus({preventScroll:true});
-    },
+    back,insert,
   });
   function save() {
     try {localStorage.setItem(storageKey,JSON.stringify(pref));} catch {}
@@ -115,6 +120,7 @@ export function mountCompanion({getLocale,isMotionReduced}) {
     $('[data-clear]').disabled=busy || (!history.length && !log.children.length && !draft.value);
     $('[data-patterns]').disabled=busy || !!reading;
     $('[data-recall]').disabled=$('[data-saved]').disabled=busy;
+    $('[data-dreams]').disabled=busy;
     draft.readOnly=busy;
     const chatting=!!log.children.length;
     if (box.classList.contains('rmc-chatting')!==chatting) {
@@ -128,6 +134,7 @@ export function mountCompanion({getLocale,isMotionReduced}) {
     $('[data-clear]').textContent=ask?L('초안과 대화를 지울까요?','Clear draft and chat?'):L('이 대화 지우기','Clear this chat');
   }
   function menu(show) {
+    dreams.hide();
     continuity.hide();
     confirmClear(false);
     options.hidden=!show;
@@ -137,6 +144,7 @@ export function mountCompanion({getLocale,isMotionReduced}) {
     if (!show && active && !log.children.length) void continuity.greeting(currentArea());
   }
   function memories() {
+    dreams.hide();
     options.hidden=true;
     box.classList.add('rmc-customizing');
     $('[data-options]').setAttribute('aria-expanded','true');
@@ -158,7 +166,8 @@ export function mountCompanion({getLocale,isMotionReduced}) {
     draft.placeholder=L('레미니크에게 말 걸기','Talk to Reminique');
     draft.setAttribute('aria-label',draft.placeholder);
     $('[data-recall]').textContent=L('별에 남긴 기억','Memories');
-    $('.rmc-foot span').textContent=L('새로고침하면 대화만 사라져요','Reload clears chat only');
+    $('[data-dreams] b').textContent=L('꿈 일지','Dreams');
+    $('.rmc-foot span').textContent=L('대화는 이 탭에서만','Chat in this tab only');
     label(list,L('대화 내용','Conversation'));
     confirmClear(false);
     state();
@@ -222,12 +231,16 @@ export function mountCompanion({getLocale,isMotionReduced}) {
     if (request) { request.abort();return; }
     const message=draft.value.trim();
     const intent=localIntent(message);
+    if (intent?.action==='dream') {
+      draft.value='';grow();state();dreams.open(intent.day);return;
+    }
     if (!message || ((!provider || lookup) && !intent)) return;
     const brain=provider;
     const recent=[];
-    for(let i=history.length-1;i>=0 && recent.length<4 && history[i].brain===brain;i--)
+    const scope=currentWork(),scopeId=scope.work?scope.work.kind+'/'+scope.work.id:'';
+    for(let i=history.length-1;i>=0 && recent.length<4 && history[i].brain===brain && history[i].scopeId===scopeId;i--)
       recent.unshift({message:history[i].message,reply:history[i].reply});
-    const payload={brain,message,history:recent,language:getLocale()==='ko'?'ko':'en',area:currentArea()};
+    const payload={brain,message,history:recent,language:getLocale()==='ko'?'ko':'en',area:currentArea(),...scope};
     if(invitation)payload.invitation=invitation;
     request=new AbortController();
     const pending=entry('mine',message);
@@ -248,12 +261,13 @@ export function mountCompanion({getLocale,isMotionReduced}) {
       request.signal.throwIfAborted();
       const reply=result.reply;
       invitation='';
-      history.push({message,reply,brain});
+      history.push({message,reply,brain,scopeId});
       if (history.length>4) history.shift();
       entry('reply',reply);
       if(result.saved) {
         const saved=entry('receipt',result.saved==='full'?L('기억이 100개야. 한 자리를 비워 줘.','Memory is full. Forget one to make room.'):
           result.saved==='failed'?L('기억을 남기지 못했어.','Could not save this memory.'):
+          result.saved==='pending'?L('아직 정하지 않은 일로 남겨 뒀어.','Saved as an open question.'):
           result.saved==='plan'?L('결정을 여기에 기억해 뒀어.','Saved your decision locally.'):L('말해 준 내용을 30일간 기억할게.','I’ll remember that for 30 days.'));
         const review=document.createElement('button');
         review.type='button';review.textContent=L('확인','Review');review.onclick=memories;
@@ -350,6 +364,8 @@ export function mountCompanion({getLocale,isMotionReduced}) {
   $('[data-fold]').onclick=close;
   $('[data-options]').onclick=()=>menu(options.hidden);
   $('[data-recall]').onclick=$('[data-saved]').onclick=memories;
+  $('[data-dreams]').onclick=()=>dreams.open();
+  draft.addEventListener('input',dreams.entered);
   $('[data-side]').onclick=()=>{
     pref.left=!pref.left;save();position();menu(false);draft.focus();
   };

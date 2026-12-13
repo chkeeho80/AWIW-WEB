@@ -3,6 +3,14 @@ import { reasonLabel } from './reminique-labels.js';
 const areas={'composer/video':'video','composer/image':'image','composer/music':'music','composer/voice':'voice',
   'composer/motion':'motion','composer/character-studio':'character','director/film':'canvas','edit/video':'edit'};
 const here=()=>areas[location.hash.slice(1).split('?')[0]];
+export function currentWork() {
+  const kind=here();
+  if(!kind)return {};
+  const target=kind==='edit'?'edit-video':kind;
+  const id=kind==='canvas'?document.querySelector('[data-reminique-board]')?.dataset.reminiqueBoard:
+    document.querySelector('[data-composer-workbar="'+target+'"] .composer-work-tab.is-active[data-work-tab]')?.dataset.workTab;
+  return id && /^[a-zA-Z0-9][\w-]{0,199}$/.test(id)?{work:{kind,id}}:{};
+}
 const api=async(body,signal)=>{
   const response=await fetch('/api/reminique/continuity',{method:'POST',signal,cache:'no-store',
     headers:{'Content-Type':'application/json','X-AWIW-Request':'1'},body:JSON.stringify(body)});
@@ -11,6 +19,10 @@ const api=async(body,signal)=>{
 };
 export function localIntent(text) {
   const line=text.trim().replace(/^(?:레미니크(?:야)?|reminique)[, ]+/i,'').replace(/[.!~ㅋㅎ ]+$/,'');
+  if (/^(?:(?:어제|오늘|간밤에|어젯밤에?)?\s*(?:무슨|어떤)\s*꿈(?:을)?\s*(?:꿨어|꿨니|꿨냐|꿨어요|꿨었어)|꿈\s*(?:일지|기록)(?:\s*보여\s*줘)?|what did you dream(?: about)?(?: last night)?|show (?:me )?your dreams)[?？ㅋㅎ! ]*$/i.test(line))
+    return {action:'dream',day:/어제|어젯밤|간밤|last night/i.test(line)?'yesterday':line.startsWith('오늘')?'today':''};
+  if (/^(?:(?:우리|나|이 작품|이 영화|어제|지난번에|\s)*(?:뭐\s*(?:하|만들)다(?:가)?\s*(?:말았|멈췄|했)|어디까지\s*(?:했|만들었|진행했))(?:지|더라|어|었지|었더라)|where (?:did we leave off|were we))[?？ㅋㅎ! ]*$/i.test(line))
+    return {action:'read'};
   if (/^(?:오늘(?:은|만)?\s*(?:묻지\s*마|질문(?:은)?\s*쉬자|(?:먼저\s*)?말\s*걸지\s*마|조용히\s*있어\s*줘)|no questions today|don't ask me today)$/i.test(line))
     return {action:'pause',quietToday:true};
   if (/^(?:(?:이제\s*)?다시\s*(?:물어봐도|질문해도)\s*돼|you can ask me again)$/i.test(line))
@@ -43,22 +55,37 @@ export function mountContinuity({shell,L,getLocale,available,accept,back,insert}
   const panel=shell.querySelector('.rmc-memories'),whisper=shell.querySelector('.rmc-whisper');
   let serial=0;
   const failure=code=>code==='409'?L('기억이나 설정이 바뀌었어. 다시 확인해 줘.','Memory changed or is paused. Check the settings.'):
+    code==='unsaved'?L('작품을 먼저 저장한 다음 다시 말해 줘.','Save this work first, then ask me again.'):
     code==='422'?L('기억이 100개야. 한 자리를 비워 줘.','All 100 spaces are in use. Forget one first.'):
     code==='400'?L('주소나 비밀번호 없이 한 줄로 짧게 적어 줘.','Use one short line without links or passwords.'):
     L('기억을 확인할 수 없어. 잠시 뒤 다시 시도해 줘.','Could not reach your memories. Try again shortly.');
   async function local(intent,area,signal) {
     if (intent.action==='help') return L('기억해 줘 뒤에 남길 한 문장을 적어 줘.','Write one sentence after “Remember this”.');
-    const info=await api({action:'read'},signal);
+    const scope=currentWork();
+    const info=await api({action:'read',...scope},signal);
     if (intent.action==='pause') {
       await api({...intent,revision:info.relationshipRevision},signal);
       return intent.quietToday?L('오늘은 먼저 말 걸지 않을게.','I’ll stay quiet today.'):L('오늘 쉬기는 풀었어. 원래 설정대로 할게.','Today’s pause is over. Your usual settings apply.');
     }
     if (!info.enabled || !info.automatic || !info.recording) throw new Error('409');
     if (intent.action==='keep') {
-      await api({...intent,revision:info.revision,area},signal);
+      if(scope.work && !info.work)throw new Error('unsaved');
+      await api({...intent,revision:info.revision,area,...scope},signal);
       return L('기억해 뒀어. 이 문장은 네가 골라 보낼 때만 AI에게 전해져.','Saved here. Only you can send this note to the AI.');
     }
     const visible=info.memories.filter(m=>!m.paused);
+    if(scope.work) {
+      const w=info.work;
+      if(!w)return L('이 작품의 저장 기록을 아직 확인할 수 없어.','I can’t find a saved record for this work yet.');
+      const progress=[w.title||L('현재 작품','Current work')];
+      if(w.cards!=null)progress.push(L('그림과 영상 카드 '+w.cards+'개 중 '+w.done+'개에 완료된 결과가 있어.','Completed results on '+w.done+' of '+w.cards+' image and video cards.'));
+      if(w.timeline!=null)progress.push(L('클립 '+w.clips+'개, 타임라인 항목 '+w.timeline+'개가 있어.',w.clips+' clips and '+w.timeline+' timeline entries.'));
+      if(w.references!=null)progress.push(L('참조 이미지 '+w.references+'장이 연결돼 있어.',w.references+' linked reference images.'));
+      if(w.jobs!=null)progress.push(L('이 작품에 연결된 생성 작업은 '+w.jobs+'건이야.',w.jobs+' generation jobs linked to this work.'));
+      if(w.at)progress.push(L('최근 저장 ','Last saved ')+new Date(w.at).toLocaleString(getLocale()));
+      for (const item of visible.slice(0,5)) progress.push((item.kind==='pending'?L('보류','Open'):item.kind==='plan'?L('결정','Decision'):L('메모','Note'))+' · '+describe(item));
+      return progress.join('\n');
+    }
     return visible.length?L('최근에 기억해 둔 건 이거야.','Here’s what I remember.')+'\n'+
       visible.slice(0,5).map(row=>'· '+describe(row)).join('\n'):L('아직 꺼내 볼 기억이 없어.','There’s nothing to recall yet.');
   }
@@ -71,7 +98,7 @@ export function mountContinuity({shell,L,getLocale,available,accept,back,insert}
     resume.hidden=true;
     if(!area)return;
     try {
-      const latest=await api({action:'recent',area});
+      const latest=await api({action:'recent',area,...currentWork()});
       if (id!==peek || !latest.id) return;
       resume.textContent=L('지난번에 남긴 이야기 보기','Revisit a saved thought');
       resume.hidden=false;
@@ -121,7 +148,7 @@ export function mountContinuity({shell,L,getLocale,available,accept,back,insert}
         const block=element(panel,'div','','rmc-memory');
         if (row.id===focusMemory && !row.paused) {target=block;block.tabIndex=-1;}
         const date=new Date(row.at).toLocaleDateString(getLocale(),{year:'numeric',month:'short',day:'numeric'});
-        const type=row.kind==='plan'?L('결정','Decision'):row.kind==='note'?L('직접 남김','Note'):L('직접 말한 이유와 취향','Reason or preference');
+        const type=row.kind==='pending'?L('보류','Open'):row.kind==='plan'?L('결정','Decision'):row.kind==='note'?L('직접 남김','Note'):L('직접 말한 이유와 취향','Reason or preference');
         element(block,'small',date+' · '+type+(row.paused?L(' · 참고 중지',' · Paused'):''));
         element(block,'div',describe(row));
         if(!row.paused && row.text) button(block,L('입력창에 넣기','Add to draft'),()=>insert(row.text));
@@ -167,7 +194,9 @@ export function mountContinuity({shell,L,getLocale,available,accept,back,insert}
     if (id!==generation || !ready() || here()!==kind) return;
     last=Date.now();
     try {
-      const data=await api({action:'invite',kind},AbortSignal.timeout(3000));
+      const scope=currentWork();
+      const data=await api({action:'invite',kind,...scope},AbortSignal.timeout(3000));
+      if(scope.work?.id!==currentWork().work?.id)return;
       if(!data.invite || id!==generation || !ready() || here()!==kind) return;
       offered=kind;
       const name=names()[kind];

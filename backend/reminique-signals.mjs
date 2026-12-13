@@ -1,3 +1,4 @@
+import { keyOf } from './reminique-creation.mjs';
 // A brief pause after several *saved* edits. No observation of text, pointer
 // locations, uncommitted drafts or files. A burst of autosaves counts once.
 const changes=new Set(['edited','appearance','hair','revision','rewrite','idea','undoIdea','film','cast','refined']);
@@ -21,8 +22,9 @@ export function createWorkSignals(clock=Date.now) {
       recent.set(kind,{owner:row.owner,times:times.slice(-3),last:now});
     }
   }
-  function ready(kind,omitted) {
+  function ready(kind,omitted,work) {
     const item=recent.get(kind);
+    if(work && (kind!==work.kind || item?.owner!=='w:'+keyOf(kind,work.id))) return false;
     if (!item || domains[kind].some(key=>omitted.has(key))) return false;
     const now=clock(),age=now-item.last;
     return item.times.length===3 && now-item.times[0]<=20*60000 && age>=3500 && age<120000;

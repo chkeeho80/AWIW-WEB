@@ -25,7 +25,11 @@ function nebula(ctx) {
     ctx.globalAlpha=alpha;ctx.fillStyle=color;
     ctx.beginPath();ctx.arc(x,y,r,0,tau);ctx.fill();
   }
-  return function draw(time,energy,x,y,small) {
+  const cluster=[[-111,13],[-84,-8],[-63,-43],[-32,-18],[-15,19],[17,36],[40,3],[74,-12],[90,-39],[115,-21],[65,44],[-68,30]];
+  const paths=[[0,1,2,3,4,5,6,7,8,9],[1,11,4],[3,6,10,5],[7,9]];
+  return function draw(time,energy,x,y,small,dream) {
+    const rise=.5+.5*cos(time*1.8);
+    const bloom=dream*rise*rise*(3-2*rise);
     ctx.clearRect(-180,-110,360,220);
     ctx.save();
     ctx.globalCompositeOperation='lighter';
@@ -38,8 +42,9 @@ function nebula(ctx) {
     ctx.globalCompositeOperation='source-over';
     glow(0,0,92,'#030817',.94);
     ctx.globalCompositeOperation='lighter';
-    glow(-21,-9,88,'#276aed',.40);
-    glow(30,9,70,'#7c3ac8',.38);
+    glow(-21,-9,88,'#276aed',.40-.23*dream);
+    glow(30,9,70,'#7c3ac8',.38+.13*dream);
+    if(dream>.01)glow(-28,8,64,'#e68352',.32*dream);
     glow(-20,-24,50,'#1cb8ec',.27);
     // A stream of light passes behind the body and emerges on the near side.
     for(const side of [-1,1]) {
@@ -52,7 +57,7 @@ function nebula(ctx) {
           const h=side*(14+20*(1-u*u))*sin(u*2.45+time*.24+1.24)+ripple*(9+6*k);
           ctx.lineTo(146*u,h+(k-.5)*(14+10*cos(u*8+time)));
         }
-        ctx.strokeStyle=wisp;ctx.globalAlpha=(j===0?.42:.08)*(1-.48*k);
+        ctx.strokeStyle=wisp;ctx.globalAlpha=(j===0?.42:.08)*(1-.48*k)*(1-.56*dream);
         ctx.lineWidth=j===0?.56:.4;ctx.stroke();
       }
     }
@@ -67,7 +72,7 @@ function nebula(ctx) {
       for(let i=0;i<rays.length;i++) {
         const [c,s]=rays[i],u=c*w,v=s*w;
         const wave=sin(3*v+2*h+time*.85)*cos(3.3*u+phase);
-        const r=54+11*wave+4*sin(4*u-3*v+2*h+time*.78);
+        const r=(54+11*wave+4*sin(4*u-3*v+2*h+time*.78))*(1-dream*.32-bloom*.32);
         const z=(v*sz+h*cz)*r;
         const scale=265/(265-z);
         const rx=(u*r+6*sin(phase)*h)*scale;
@@ -80,15 +85,34 @@ function nebula(ctx) {
           ctx.fillRect(px,py,size,size);
         }
       }
-      ctx.globalAlpha=(.13+.10*(1-h*h))*(small?1.85:1);
+      ctx.globalAlpha=(.13+.10*(1-h*h))*(small?1.85:1)*(1-.72*bloom);
       ctx.strokeStyle=silk;ctx.lineWidth=small?.94:.59;ctx.stroke();
     }
+    const points=dream>.005?cluster.map(([x,y],i)=>{
+      const zoom=(small?.72:1)*(.26+.74*rise);
+      return [x*zoom+sin(i+time)*4,y*zoom+cos(i*4+time)*5];
+    }):null;
+    if(points) {
+      ctx.strokeStyle='#ffe6af';ctx.globalAlpha=bloom*.75;ctx.lineWidth=small?1.15:.78;
+      for(const path of paths) {
+        ctx.beginPath();for(const i of path)ctx.lineTo(...points[i]);ctx.stroke();
+      }
+      for(const [px,py] of points) {
+        glow(px,py,10,'#ffb967',bloom*.75);
+        mote(px,py,small?2:1.45,'#ffeac2',bloom);
+      }
+    }
+    let index=0;
     for (const p of dust) {
       const angle=p.angle+time*(.06+.14*p.depth);
-      const r=44+112*p.spread**2;
-      const xx=r*cos(angle),yy=r*sin(angle)*(.64+.33*p.depth)+6*sin(time*.65+p.angle*5);
+      const r=(44+112*p.spread**2)*(1-dream*.62);
+      let xx=r*cos(angle),yy=r*sin(angle)*(.64+.33*p.depth)+6*sin(time*.65+p.angle*5);
+      if(points) {
+        const target=points[index++%points.length];
+        xx+=(target[0]-xx)*bloom*.95;yy+=(target[1]-yy)*bloom*.95;
+      }
       const alpha=(1-.64*p.spread)*(.41+.56*p.depth);
-      const color=p.amber?hues[2]:hues[xx+yy>8?1:0];
+      const color=p.amber || p.depth<bloom*.48?hues[2]:hues[xx+yy>8?1:0];
       mote(xx,yy,.3+.76*p.size,color,alpha);
       if(p.size>.83)glow(xx,yy,4.6,color,alpha*.52);
     }
@@ -115,7 +139,7 @@ export function createLight(shell,reduced) {
   ctx?.setTransform(2,0,0,2,360,220);
   const draw=ctx?nebula(ctx):()=>{};
   const star=shell.querySelector('.rmc-star');
-  let animation,frame=0,last=0,time=.8,energy=0,tx=0,ty=0,x=0,y=0;
+  let animation,frame=0,last=0,time=.8,energy=0,tx=0,ty=0,x=0,y=0,dream=0;
   const visible=()=>!document.hidden && canvas.getClientRects().length && !document.fullscreenElement;
   function tick(now) {
     frame=0;
@@ -126,21 +150,26 @@ export function createLight(shell,reduced) {
     const idle=canvas.parentNode===star && !busy && Math.abs(tx-x)+Math.abs(ty-y)<.01;
     const dt=now-last;
     if (dt>(idle?48:32)) {
-      if(last)time+=Math.min(85,dt)*(busy?.0026:.001);
+      dream+=(Number(shell.classList.contains('rmc-dreaming'))-dream)*.085;
+      if(last)time+=Math.min(85,dt)*(busy?.0026:.001-dream*.0004);
       last=now;
       x+=(tx-x)*.15;y+=(ty-y)*.15;
       energy+=(Number(busy)-energy)*.095;
-      draw(time,energy,x,y,canvas.parentNode===star);
+      draw(time,energy,x,y,canvas.parentNode===star,dream);
     }
     frame=requestAnimationFrame(tick);
   }
   function wake() {
+    if(reduced()) {
+      dream=shell.classList.contains('rmc-dreaming')?1:0;
+      draw(time,energy,x,y,canvas.parentNode===star,dream);return;
+    }
     if(!frame && ctx && !reduced())frame=requestAnimationFrame(tick);
   }
   function move(target,from) {
     animation?.cancel();
     target.append(canvas);
-    draw(time,energy,x,y,target===star);
+    draw(time,energy,x,y,target===star,dream);
     if(!visible())return;
     if(!reduced() && from?.width) {
       const to=canvas.getBoundingClientRect();
