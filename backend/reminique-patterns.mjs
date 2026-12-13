@@ -206,5 +206,7 @@ export function createPatternReader(timeZone,now=Date.now(),sampleFrames,evidenc
     items.sort((a,b)=>rank(a)-rank(b));
     return {items,availableDays,hidden,recording,incomplete};
   }
-  return {receipt,add,finish};
+  // Allow for local dates and DST. assess() still applies the exact day boundaries.
+  const since=new Date(now-(historySpan+2)*86400000).toISOString();
+  return {receipt,add,finish,since};
 }

@@ -87,7 +87,7 @@ function groups(rows) {
 
 export function mountContinuity({shell,L,getLocale,available,accept,back,insert,dreams,hear,impressions,connections,wonder,association,showProposal}) {
   const panel=shell.querySelector('.rmc-memories'),whisper=shell.querySelector('.rmc-whisper');
-  const stamp=row=>new Date(row.at).toLocaleString(getLocale(),{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
+  const stamp=row=>new Date(row.at).toLocaleString(getLocale(),{year:'numeric',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
   const status=row=>row.kind==='pending'?L('보류','Open'):L('결정','Decision');
   function trail(parent,rows,open,forget){
     if(!rows.length)return;
@@ -128,13 +128,12 @@ export function mountContinuity({shell,L,getLocale,available,accept,back,insert,
   let serial=0;
   const failure=code=>code==='409'?L('기억이나 설정이 바뀌었어. 다시 확인해 줘.','Memory changed or is paused. Check the settings.'):
     code==='unsaved'?L('작품을 먼저 저장한 다음 다시 말해 줘.','Save this work first, then ask me again.'):
-    code==='422'?L('기억이 100개야. 한 자리를 비워 줘.','All 100 spaces are in use. Forget one first.'):
     code==='400'?L('주소나 비밀번호 없이 한 줄로 짧게 적어 줘.','Use one short line without links or passwords.'):
     L('기억을 확인할 수 없어. 잠시 뒤 다시 시도해 줘.','Could not reach your memories. Try again shortly.');
   async function local(intent,area,signal) {
     if (intent.action==='help') return L('기억해 줘 뒤에 남길 한 문장을 적어 줘.','Write one sentence after “Remember this”.');
     const scope=currentWork();
-    const info=await api({action:'read',...scope},signal);
+    const info=await api({action:'read',...scope,...(intent.action==='decisions'?{}:{quick:true})},signal);
     if (intent.action==='pause') {
       await api({...intent,revision:info.relationshipRevision},signal);
       return intent.quietToday?L('오늘은 먼저 말 걸지 않을게.','I’ll stay quiet today.'):L('오늘 쉬기는 풀었어. 원래 설정대로 할게.','Today’s pause is over. Your usual settings apply.');
@@ -142,7 +141,7 @@ export function mountContinuity({shell,L,getLocale,available,accept,back,insert,
     if (!info.enabled || !info.automatic || !info.recording) throw new Error('409');
     if (intent.action==='keep') {
       if(scope.work && !info.work)throw new Error('unsaved');
-      await api({...intent,revision:info.revision,area,...scope},signal);
+      await api({...intent,revision:info.revision,area,...scope,quick:true},signal);
       return L('기억해 뒀어. 이 문장은 네가 골라 보낼 때만 AI에게 전해져.','Saved here. Only you can send this note to the AI.');
     }
     if(intent.action==='decisions')return decisions(info,intent,scope);
@@ -159,7 +158,7 @@ export function mountContinuity({shell,L,getLocale,available,accept,back,insert,
       for (const item of visible.slice(0,5)) progress.push((item.kind==='pending'?L('보류','Open'):item.kind==='plan'?L('결정','Decision'):L('메모','Note'))+' · '+describe(item));
       return progress.join('\n');
     }
-    if(!visible.length&&info.memories.some(m=>!m.paused&&resting(m)))return L('쉬는 기억은 별에 남긴 기억에서 볼 수 있어.','Resting memories are still in the journal.');
+    if(!visible.length&&info.resting)return L('쉬는 기억은 별에 남긴 기억에서 볼 수 있어.','Resting memories are still in the journal.');
     return visible.length?L('지금 떠오르는 건 이거야.','Here’s what comes to mind.')+'\n'+
       visible.slice(0,5).map(row=>'· '+describe(row)).join('\n'):L('아직 꺼내 볼 기억이 없어.','There’s nothing to recall yet.');
   }
@@ -183,7 +182,7 @@ export function mountContinuity({shell,L,getLocale,available,accept,back,insert,
     const scope=currentWork();
     void show({action:'read',...scope},'','',{scope,chat:true,area:scope.work?'':area,resting:intent.resting});
   }
-  async function show(change={action:'read'},focusKey='',focusMemory='',view) {
+  async function show(change={action:'read'},focusKey='',focusMemory='',view,browse={}) {
     panel.hidden=false;
     shell.querySelector('#rmc-window').classList.add('rmc-customizing');
     shell.querySelector('[data-options]').setAttribute('aria-expanded','true');
@@ -192,7 +191,9 @@ export function mountContinuity({shell,L,getLocale,available,accept,back,insert,
     const previous=change.action==='read'?0:panel.scrollTop;
     if(change.action==='read')panel.textContent=L('기억을 찾고 있어…','Looking back…');
     try {
-      let info=await api(change);
+      const query=browse.query||'';
+      const journal={index:browse.index||0,query,focus:focusMemory};
+      let info=await api(view?change:{...change,journal});
       if (id!==serial || panel.hidden) return;
       if(view?.scope?.work&&change.action==='priority')info=await api({action:'read',...view.scope});
       if(id!==serial||panel.hidden)return;
@@ -205,17 +206,20 @@ export function mountContinuity({shell,L,getLocale,available,accept,back,insert,
         return;
       }
       const {enabled,revision,automatic,recording,style,questions,autoRevision,quietUntil,nextAt,relationshipRevision,memories}=info;
+      const {index,count,total}=info.journal;
+      const refresh=(patch,key)=>void show(patch,key,'',null,{index,query});
+      const browseTo=(index,query)=>void show({action:'read'},'journal','',null,{index,query});
       const line=(text)=>element(panel,'p',text);
       const head=element(panel,'div','','rmc-row');
       const close=button(head,L('‹ 대화로','‹ Chat'),back);
-      element(head,'strong',L('별에 남긴 기억','Memories')+' · '+memories.length);
+      element(head,'strong',L('별에 남긴 기억','Memories')+' · '+total);
       if(enabled&&automatic&&recording)button(panel,L('기억 사이','Connections'),connections,'rmc-connections-link');
-      if(memories.some(row=>row.recall&&!row.paused)){
+      if(info.journal.recall){
         button(panel,L('떠오르는 기억 보기','What stands out'),()=>void show({action:'read'},'','',{}),'rmc-recall-open');
-        if(memories.some(row=>!row.paused&&resting(row)))button(panel,L('쉬는 기억','Resting'),()=>void show({action:'read'},'','',{resting:true}));
+        if(info.journal.resting)button(panel,L('쉬는 기억','Resting'),()=>void show({action:'read'},'','',{resting:true}));
       }
       function option(label,key,on,patch) {
-        const control=button(panel,'',()=>void show(patch,key),'rmc-switch');
+        const control=button(panel,'',()=>refresh(patch,key),'rmc-switch');
         control.setAttribute('role','switch');
         control.setAttribute('aria-checked',String(on));
         control.dataset.switch=key;
@@ -230,15 +234,39 @@ export function mountContinuity({shell,L,getLocale,available,accept,back,insert,
         const until=nextAt>Date.now()?new Date(nextAt).toLocaleString(getLocale(),{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}):'';
         if(until)line(L(until+'까지는 먼저 묻지 않을게.','I’ll stay quiet until '+until+'.'));
         button(panel,quietUntil?L('오늘 쉬기 해제','Resume today'):L('오늘은 질문 쉬기','Pause questions today'),
-          ()=>void show({action:'pause',revision:relationshipRevision,quietToday:!quietUntil},'pause')).dataset.switch='pause';
+          ()=>refresh({action:'pause',revision:relationshipRevision,quietToday:!quietUntil},'pause')).dataset.switch='pause';
       }
-      line(L('직접 말한 일부 창작 취향과 이유는 30일간 기억해. AI가 바뀌어도 관련 취향만 참고해. 대화 속 짧은 결정과 “기억해 줘”로 남긴 메모는 직접 고를 때만 새 대화에 보내. 최대 100개까지 보관해.',
-        'I keep some stated preferences and reasons for 30 days. Relevant preferences can follow you across AIs. You choose when to share saved decisions and “Remember this” notes in a new chat. Up to 100 memories.'));
+      line(L('직접 말한 일부 창작 취향과 이유는 30일간 기억해. AI가 바뀌어도 관련 취향만 참고해. 대화 속 짧은 결정과 “기억해 줘”로 남긴 메모는 직접 고를 때만 새 대화에 보내. 오래된 기록은 여기서 다시 찾을 수 있어.',
+        'I keep some stated preferences and reasons for 30 days. Relevant preferences can follow you across AIs. You choose when to share saved decisions and “Remember this” notes in a new chat. You can find older entries here.'));
       if(memories.some(m=>m.subject&&!m.paused))line(L('작품을 열고 “결국 뭘로 정했지?”라고 물어봐. 지난 선택도 펼쳐 볼 수 있어.','In a saved work, ask “Show my decisions” to see how your choices changed.'));
-      if (!memories.length) line(L('“기억해 줘, 마지막 장면은 흑백으로”처럼 말해 봐.','Try “Remember this, the last scene is in black and white.”'));
+      if (!total) line(L('“기억해 줘, 마지막 장면은 흑백으로”처럼 말해 봐.','Try “Remember this, the last scene is in black and white.”'));
       let target;
+      if(total||query){
+        const search=element(panel,'div','','rmc-journal-search');
+        const input=element(search,'input');
+        input.type='search';input.maxLength=180;input.autocomplete='off';
+        input.value=query;
+        input.placeholder=L('메모와 지난 결정 찾기','Search notes and decisions');
+        input.setAttribute('aria-label',input.placeholder);
+        const find=()=>browseTo(0,input.value.trim());
+        input.onkeydown=e=>{
+          if(e.key==='Enter'&&!e.isComposing){e.preventDefault();find();}
+        };
+        button(search,L('찾기','Find'),find);
+        if(query)button(search,L('전체','All'),()=>browseTo(0,''));
+        if(focusKey==='journal'){target=search;target.tabIndex=-1;}
+        if(query&&!memories.length)line(L('이 문구가 담긴 메모나 결정이 없어.','No notes or decisions match these words.'));
+      }
+      function pages(){
+        if(count<=1)return;
+        const nav=element(panel,'div','','rmc-journal-pages');
+        button(nav,L('‹ 최근','‹ Newer'),()=>browseTo(index-1,query)).disabled=!index;
+        element(nav,'small',(index+1)+' / '+count);
+        button(nav,L('이전 기록 ›','Older ›'),()=>browseTo(index+1,query)).disabled=index+1>=count;
+      }
+      pages();
       const forgetEntry=(block,row)=>{
-        const forget=button(block,L('잊기','Forget'),()=>void show({action:'forget',id:row.id,revision}),'rmc-forget');
+        const forget=button(block,L('잊기','Forget'),()=>refresh({action:'forget',id:row.id,revision}),'rmc-forget');
         forget.setAttribute('aria-label',L('이 기억 잊기','Forget this memory')+' · '+stamp(row));
       };
       for(const {current:row,past} of groups(memories)) {
@@ -259,9 +287,10 @@ export function mountContinuity({shell,L,getLocale,available,accept,back,insert,
           button(block,recallLabel(row.recall.level,L),()=>void show({action:'read'},'','',{id:row.id}),'rmc-recall-link');
         }
         forgetEntry(block,row);
-        trail(block,past,false,forgetEntry);
+        trail(block,past,!!query,forgetEntry);
       }
-      if(memories.length) {
+      pages();
+      if(total&&!query) {
         const clear=button(panel,L('기억 모두 지우기','Clear all memories'),()=>{
           clear.textContent=L('대화에서 쌓인 성격 기록도 함께 지울까?','Clear these memories and personality history from chat?');
           clear.onclick=()=>void show({action:'clear',revision});

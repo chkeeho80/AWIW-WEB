@@ -56,7 +56,7 @@ export function createWorkHandoff({workMemory,store,runs}){
     const {works,continuity}=await workMemory();
     const catalog=await works.catalog();
     const selected=catalog.get(key??link?.key);
-    const snapshot=await continuity.snapshot();
+    const snapshot=await continuity.snapshot(false,false,key??link?.key);
     signal?.throwIfAborted();
     if(current()?.token!==link?.token)throw denied();
     const result={active:snapshot.active,link:link?{...link,enabled:!!link.enabled,work:selected}:null};
@@ -102,9 +102,9 @@ export function createWorkHandoff({workMemory,store,runs}){
       // Record the accepted user statement exactly once, before a provider
       // retry. The statement itself is already part of this turn.
       link.saved??=continuity.rememberDecision(link.key,text,link.revision)||'skipped';
-      return {state:link.saved==='full'?'full':link.saved==='skipped'?'paused':'saved'};
+      return {state:link.saved==='skipped'?'paused':'saved'};
     }
-    const snapshot=await continuity.snapshot();
+    const snapshot=await continuity.snapshot(false,false,link.key);
     if(!snapshot.active||!live())return {state:'paused'};
     const rows=selectRows(snapshot,link.key).filter(row=>{
       if(question?.subject)return row.subject===question.subject;

@@ -351,7 +351,7 @@ export function mountCompanion({getLocale,isMotionReduced}) {
       if(/ㅋ{2,}|ㅎ{2,}|하하+|\b(?:haha|lol)\b|😂|🤣/iu.test(message))personality.sparkle();
       personality.sync();
       if(result.saved) {
-        const saved=entry('receipt',result.saved==='full'?L('기억이 100개야. 한 자리를 비워 줘.','Memory is full. Forget one to make room.'):
+        const saved=entry('receipt',
           result.saved==='failed'?L('기억을 남기지 못했어.','Could not save this memory.'):
           result.saved==='skipped'?L('더 최근에 말해 준 내용을 유지했어.','I kept the newer feedback.'):
           result.withheld?topicName(result.withheld.topic)+' · '+valueName(result.withheld.value)+L(' · 30일간 자동 참고에서 뺄게.',' · Auto paused for 30 days.'):

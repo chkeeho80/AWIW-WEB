@@ -231,9 +231,10 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
         exclude(id, body?.excluded);
         return { data: { excluded: excluded.has(id) } };
       }
-      let omitted;
+      let omitted,enabled;
       const samples=(asset,kind)=>{
-        if (external || !continuity?.enabled()) return;
+        // Frame sampling is synchronous. Recheck consent on each new request.
+        if (external || !(enabled??=continuity?.enabled())) return;
         omitted??=new Set([...reference.read().excluded,...controls.hidden()]);
         return dreams?.impressions.frameColors(asset,kind,omitted);
       };
@@ -262,8 +263,9 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
       const sources = [...talks.reminiqueReferences(), ...filmLinks];
       const graph = collector.finish({ resolve:gallery.reminiqueAssets, excluded, other:sources,
         includeSingleFilms:space || history || (!id && Boolean(query.get('work'))) });
-      sync([...sources.filter(item => graph.assets.has(item.asset)), ...graph.links]);
-      const data = history ? memoryHistory.read({graph,sources,talks,excluded,resolve:gallery.reminiqueAssets,query,flashback,
+      // Only the library views consume links, and each refreshes them before use.
+      if (!brief) sync([...sources.filter(item => graph.assets.has(item.asset)), ...graph.links]);
+      const data = history ? memoryHistory.read({graph,sources,talks,excluded,resolve:gallery.reminiqueAssets,query,flashback,brief,
         patterns,hidden:patterns && controls.hidden(),signatures:ids=>new Map(gallery.productionCatalog({assetIds:ids}).items
           .filter(a=>a.availability==='available' && a.signature).map(a=>{
             if (evidence?.checkRevisions) evidence.catalog(a);

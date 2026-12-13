@@ -2,6 +2,10 @@
 // suggestion, a model response alone or an assistant-initiated dream.
 const day=86400000;
 const lifetime={pending:30,note:60,plan:90};
+const maxUses=7;
+// A coarse SQL cutoff only. Allow for calendar boundaries and daylight saving.
+// recallOf still makes the final per-kind decision using local days.
+export const earliestRecall=now=>now-(Math.max(...Object.values(lifetime))+(maxUses-1)*30+2)*day;
 const dayNumber=at=>{
   const d=new Date(at);
   return Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())/day;
@@ -9,7 +13,7 @@ const dayNumber=at=>{
 export function reinforced(uses,created,at){
   const stamps=uses?.length?uses:[created];
   if(at<=stamps.at(-1)||dayNumber(at)===dayNumber(stamps.at(-1)))return stamps;
-  return [...stamps,at].slice(-7);
+  return [...stamps,at].slice(-maxUses);
 }
 
 export function recallOf(row,uses,mode='auto',now=Date.now()){

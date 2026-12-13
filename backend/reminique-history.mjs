@@ -198,7 +198,7 @@ export function createMemoryHistory({dataDir}) {
     connection.prepare('INSERT OR IGNORE INTO memory_omitted VALUES(?)').run(asset);
   }
 
-  function read({graph,sources,talks,excluded,resolve,query,flashback=false,patterns,hidden,signatures}) {
+  function read({graph,sources,talks,excluded,resolve,query,flashback=false,brief=false,patterns,hidden,signatures}) {
     const omitted=new Set(open().prepare('SELECT asset FROM memory_omitted').all().map(row=>row.asset));
     const replay=patterns || (flashback?createFlashback(graph,omitted):null);
     const settings=status(), scope=query.get('point')||'';
@@ -206,6 +206,7 @@ export function createMemoryHistory({dataDir}) {
     const cursor=query.get('before')||'';
     if (replay && (cursor||scope)) throw failure('This view uses the complete visible history.');
     if (cursor && !/^[ep]\d{1,15}$/.test(cursor)) throw failure('Invalid history cursor.');
+    const since=brief&&patterns?.since;
     const choices=!replay && query.get('view')==='choices'?choiceList(cursor?Number(cursor.slice(1)):Infinity):null;
     if (choices && cursor.startsWith('p')) throw failure('Invalid choice cursor.');
     const items=[], rooms=new Map();
@@ -216,6 +217,7 @@ export function createMemoryHistory({dataDir}) {
       if (s.output && s.producedAt && graph.assets.has(s.asset) && !omitted.has(s.asset))
         films.set(s.output,{owner:'w:'+keyOf('canvas',s.owner),asset:s.asset,at:s.producedAt,action:'film'});
     }
+    const filmAssets=since&&films.size?new Set([...films.values()].map(row=>row.asset)):null;
     const assetScope=scope.startsWith('a:')?scope.slice(2):null;
     const matches=row=>!scope || scope===row.owner || (assetScope && assetScope===row.asset);
     function present(row,assets,prior=false,versions) {
@@ -264,6 +266,18 @@ export function createMemoryHistory({dataDir}) {
       let where=assetScope?" AND (asset=? OR action='film')":scope?' AND owner=?':'';
       if (choices) where+=" AND action IN ('picked','refined','cast','idea','revision','rewrite','undoIdea')";
       const args=scope?[assetScope||scope]:[];
+      if (since) {
+        // A Library save takes precedence over a Film output of the same file,
+        // even when that save predates the voting window. Keep the full origin
+        // and receipt checks for old files picked again today.
+        where+=" AND action IN ('picked','hair','saved','film') AND (at>=?";
+        args.push(since);
+        if (filmAssets) {
+          where+=" OR action='film' OR (action='saved' AND asset IN (SELECT value FROM json_each(?)))";
+          args.push(JSON.stringify([...filmAssets]));
+        }
+        where+=')';
+      }
       const select=db.prepare('SELECT * FROM memory_events WHERE seq<?'+where+' ORDER BY seq DESC LIMIT 128');
       while (true) {
         const rows=select.all(before,...args);
@@ -283,8 +297,10 @@ export function createMemoryHistory({dataDir}) {
     if (choices) return choices.finish(settings);
     // Older evidence stays with its original owner. No inferred dates from
     // file mtimes, and no replay of actions from a paused recording interval.
+    if (since && settings.started<=since && !filmAssets) return replay.finish(settings,hidden);
     const prior=[];
     const earlier=row=>{
+      if (since && row.at<since && !filmAssets?.has(row.asset)) return;
       if (row.at && row.at<settings.started && !omitted.has(row.asset) && matches(row)) prior.push(row);
     };
     const seen=new Set(db.prepare("SELECT asset FROM memory_events WHERE action IN ('saved','indexed')").all().map(row=>row.asset));
@@ -294,7 +310,7 @@ export function createMemoryHistory({dataDir}) {
       earlier({owner:'a:'+work.cover.id,asset:work.cover.id,at:work.at,action:'saved'});
     }
     for (const row of films.values()) earlier(row);
-    for (const row of conversations.values()) earlier({owner:'t:'+row.owner,anchor:row.anchor,asset:row.asset,
+    if (!since) for (const row of conversations.values()) earlier({owner:'t:'+row.owner,anchor:row.anchor,asset:row.asset,
       at:row.at,action:row.kind==='attachment'?'attached':'preview'});
     prior.sort((a,b)=>b.at.localeCompare(a.at)||a.owner.localeCompare(b.owner)||a.asset.localeCompare(b.asset));
     for (let i=cursor.startsWith('p')?Number(cursor.slice(1)):0;i<prior.length;i++) {
