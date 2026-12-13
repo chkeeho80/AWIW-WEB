@@ -3,6 +3,7 @@
 // what it is made from. Layout and content belong to the person and are saved
 // as sent; what a card made belongs to the server (results), so saving the
 // layout never loses a result and a result never moves a card.
+import { freemem as freeRam } from 'node:os';
 import { randomUUID, createHash } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { mkdir, readdir, readFile, writeFile, rename, open, rm, stat } from 'node:fs/promises';
@@ -2349,7 +2350,7 @@ export async function createDirectorCanvas({ videoModelPreset = null, videoModel
     const laughing = canvasLaughs(own), faceLost = take => laughing ? [] : canvasFaceLost(take.held), spokeRight = take => !(take.speakers || []).some(row => row.ok === false) && !canvasMouthShut(take.said) && !faceLost(take).length, fine = take => (!take.sound || take.sound.ok) && !(take.off > START_OFF) && !(take.flicker > FLICKER) && spokeRight(take), why = take => [take.sound && !take.sound.ok ? 'words' : '', take.off > START_OFF ? 'start' : '', take.flicker > FLICKER ? 'flicker' : '', (take.speakers || []).some(row => row.ok === false) ? 'speaker' : '', canvasMouthShut(take.said) ? 'mouth' : '', faceLost(take).length ? 'face' : ''].filter(Boolean), rank = take => (take.off > START_OFF ? 0 : 10) + (take.flicker > FLICKER ? 0 : 5) + (spokeRight(take) ? 4 : 0) + soundScore(take.sound);
     // (What earlier videos of this kind took is read from what the board keeps, so the usual pace survives a restart.)
     for (const value of Object.values(board.results || {})) { const run = value?.engine; if (run?.perFrameStepMs > 0 && !run.slow) { const key = paceKey(run.model, run.profile), rows = VIDEO_PACE.get(key) || []; if (rows.length < 8 && !rows.includes(run.perFrameStepMs)) VIDEO_PACE.set(key, [...rows, run.perFrameStepMs]); } }
-    let slowTried = false, againLost = '', memory = null, gpuSeen = [];
+    let slowTried = false, againLost = '', memory = null, gpuSeen = [], ramLow = Infinity;
     // Taken again only on a canvas a preset runs (its way of working says how often); a card made on a canvas with no preset is
     // made once, whatever its checks find — they are shown on the card, and the person decides.
     const takesAllowed = Object.hasOwn(CANVAS_PRESET_VIDEO_TAKES, board.preset?.id || '') ? CANVAS_PRESET_VIDEO_TAKES[board.preset.id] : 1;
@@ -2371,7 +2372,9 @@ export async function createDirectorCanvas({ videoModelPreset = null, videoModel
       if (!ID.test(promptId || '')) throw fail(502, 'The video could not be started.');
       mark(job, promptId);
       const usual = usualPace(key); let slow = false;
-      const read = async () => { const now = await videoJob(env, promptId), active = now?.timings?.active, sampler = active && /Sampler/i.test(now.prompt?.[active.id]?.class_type || ''), steps = Number(now?.settings?.steps) || 0, frames = Number(now?.settings?.frames) || 0;
+      // The least RAM left free while the video was made (whole computer, read at every look): with the video model partly held in
+      // RAM, whether the computer came close to running out is kept with the take.
+      const read = async () => { ramLow = Math.min(ramLow, freeRam()); const now = await videoJob(env, promptId), active = now?.timings?.active, sampler = active && /Sampler/i.test(now.prompt?.[active.id]?.class_type || ''), steps = Number(now?.settings?.steps) || 0, frames = Number(now?.settings?.frames) || 0;
         if (sampler && typeof gpuNow === 'function' && gpuSeen.length < 400) { const gpu = (await gpuNow().catch(() => []))?.find(row => /nvidia/i.test(row?.name || '')) || null; if (gpu) gpuSeen.push(gpu); }
         if (usual && sampler && steps && frames && !slowTried) { const expected = usual * steps * frames; if (Date.now() - active.startedAt > Math.max(VIDEO_SLOW * expected, expected + 120000)) { slow = true; throw fail(503, 'The video ran far slower than usual.', 'canvas_video_slow'); } }
         return now; };
@@ -2393,8 +2396,8 @@ export async function createDirectorCanvas({ videoModelPreset = null, videoModel
       // What ran and how fast, kept with the take: which model, how many steps, how long the sampler took a step.
       const sampled = Number(done?.timings?.phaseDurationsMs?.sampling) || 0, steps = Number(done?.settings?.steps) || 0, frames = Number(done?.settings?.frames) || 0;
       const perStep = sampled && steps ? sampled / steps : 0, perFrameStepMs = perStep && frames ? Math.round(perStep / frames * 1000) / 1000 : 0, wasSlow = Boolean(usual && perFrameStepMs > VIDEO_SLOW * usual);
-      const gpu = gpuOf(gpuSeen); gpuSeen = []; VIDEO_KEPT.add(env);
-      const engine = { ...(memory ? { memory } : {}), ...(gpu ? { gpu } : {}), model: done?.recipeId || model, ...(presetName ? { preset: presetName } : {}), profile: done?.settings?.samplingProfileId || profile, steps, frames, samplingSec: Math.round(sampled / 1000), perStepSec: Math.round(perStep / 100) / 10, perFrameStepMs, switched, ...(slowTried ? { slowRetried: true } : {}), ...(wasSlow ? { slow: true } : {}), ...((slowTried || wasSlow) && typeof dynamicVram === 'function' && dynamicVram(env) === true ? { dynamicVram: true } : {}) };
+      const gpu = gpuOf(gpuSeen), ram = Number.isFinite(ramLow) ? { lowestFreeGB: Math.round(ramLow / 2 ** 30 * 10) / 10 } : null; gpuSeen = []; ramLow = Infinity; VIDEO_KEPT.add(env);
+      const engine = { ...(memory ? { memory } : {}), ...(gpu ? { gpu } : {}), ...(ram ? { ram } : {}), model: done?.recipeId || model, ...(presetName ? { preset: presetName } : {}), profile: done?.settings?.samplingProfileId || profile, steps, frames, samplingSec: Math.round(sampled / 1000), perStepSec: Math.round(perStep / 100) / 10, perFrameStepMs, switched, ...(slowTried ? { slowRetried: true } : {}), ...(wasSlow ? { slow: true } : {}), ...((slowTried || wasSlow) && typeof dynamicVram === 'function' && dynamicVram(env) === true ? { dynamicVram: true } : {}) };
       // (A video gone slow with dynamic VRAM on: the 15 GB text encoder and the 21 GB video model were paged over PCIe at every step;
       // the launcher's "classic loading" mode, dynamic VRAM off, made the same 12-second video in under five minutes every time.)
       if (perFrameStepMs > 0 && !wasSlow) VIDEO_PACE.set(key, [...(VIDEO_PACE.get(key) || []), perFrameStepMs].slice(-8));
