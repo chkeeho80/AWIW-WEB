@@ -246,6 +246,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
     return (await synaviqueMedia)(request);
   };
   const synavique=defer('synavique','synavique','/api/synavique',featureFactory('synavique','./backend/synavique.mjs','createSynaviqueService',()=>({memoryHistory,dataDir:resolve(dataDir),appRoot:resolve(appRoot),
+    workMemory:async()=>(await reminique.ready()).workMemory,
     readCreativeBrief:async(timeZone,signal)=>{
       const owner=await reminique.ready();
       signal.throwIfAborted();

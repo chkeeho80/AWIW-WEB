@@ -4,6 +4,7 @@ import { prepareCreativeContext, validChoice } from './reminique-context.mjs';
 import { recordPick } from './reminique-choices.mjs';
 import { isWorkspaceRequest } from './reminique-assist.mjs';
 import { createQuestions } from './reminique-questions.mjs';
+import { createWorkHandoff } from './reminique-handoff.mjs';
 import { EventEmitter } from 'node:events';
 import { randomUUID, createHash } from 'node:crypto';
 import { realpathSync } from 'node:fs';
@@ -90,7 +91,7 @@ export function prepareSynaviquePrompt(options) {
   } };
 }
 
-export async function createSynaviqueService({ dataDir, memoryHistory, readCreativeBrief, directory, appRoot = process.cwd(), providers = {}, appProfileFactory, mediaOwner, gallery, prepareImageSource, prepareImageMask } = {}) {
+export async function createSynaviqueService({ dataDir, memoryHistory, workMemory, readCreativeBrief, directory, appRoot = process.cwd(), providers = {}, appProfileFactory, mediaOwner, gallery, prepareImageSource, prepareImageMask } = {}) {
   if (appProfileFactory !== undefined && typeof appProfileFactory !== 'function') throw new TypeError('Use an application-owned per-run connection factory.');
   if (mediaOwner !== undefined && typeof mediaOwner !== 'function') throw new TypeError('Use an application-owned media reader.');
   const storageDirectory = directory || resolve(dataDir || resolve(appRoot, '.awiw-data'), 'synavique');
@@ -116,6 +117,7 @@ export async function createSynaviqueService({ dataDir, memoryHistory, readCreat
   emitter.setMaxListeners(100);
   const runs = new Map(), clients = new Set(), roomClients = new Map();
   const questions=createQuestions({store,history:memoryHistory,runs,readCreativeBrief});
+  const handoff=createWorkHandoff({workMemory,store,runs});
   const catalogCache = new Map(), catalogPending = new Map(), pendingUpdates = new Map();
   const usageCache = new Map(), usagePending = new Map();
   let usageEpoch = 0;
@@ -380,15 +382,18 @@ export async function createSynaviqueService({ dataDir, memoryHistory, readCreat
           // Resolve on each attempt, including a lost native session retry.
           // Never copy the brief into room notes, task scopes or transcripts.
           if (run.question) run.question.evidence=undefined;
-          const observation = run.reminique?.provider===provider && run.reminique.roomId===room.id
+          const work=run.handoff?.provider===provider
+            ?await handoff.prepare(run.handoff,run.task.scope,run.controller.signal):null;
+          const observation = !work && run.reminique?.provider===provider && run.reminique.roomId===room.id
             ? await prepareCreativeContext(run.reminique,run.task.scope,readCreativeBrief,run.controller.signal,
               items=>{if (run.question) run.question.evidence=items;}) : null;
           const prepared = prepareSynaviquePrompt({ room, messages, provider, session, runId: run.id, parentId,
-            creativeContext: observation?.prompt,
+            creativeContext: work?.prompt??observation?.prompt,
             task: run.task, freshSession, transcript, executionDirectory: settings.projectPath || appRoot, appConnection: Boolean(appConnection),
             ...(roomHistoryContinuation ? { continuation: 'room-history', nativePersistence: 'ephemeral' } : {}) });
           prepared.context.attachments = attachmentDelivery.receipt;
           if (observation) prepared.context.reminique=observation.receipt;
+          if (work) prepared.context.workMemory={state:work.state,count:work.count};
           if (inputSnapshot) prepared.context.snapshot = inputSnapshot.receipt;
           Object.assign(execution, { context: prepared.context });
           store.updateMessage(message.id, { execution: { context: prepared.context } });
@@ -479,11 +484,12 @@ export async function createSynaviqueService({ dataDir, memoryHistory, readCreat
     const requested = [target];
     if (body.reminique!==undefined && !validChoice(body.reminique,roomId,target))
       throw synaviqueError('레미니크의 대화방, AI와 참고 항목을 다시 확인해 주세요.',400,'INVALID_REMINIQUE_CHOICE');
+    const workLink=body.workMemory===undefined?null:handoff.check(body.workMemory,body.reminique,roomId,target);
     const task = { scope: content };
     let finishPreparation;
     const preparation = new Promise(resolvePreparation => { finishPreparation = resolvePreparation; });
     const run = { id: randomUUID(), controller: new AbortController(), providers: new Set(requested), activeProviders: new Set(), requestedProviders: requested, currentProvider: null, waitingProviders: [], promise: preparation,
-      task, reminique:body.reminique && structuredClone(body.reminique), completionCounter: 0, completionOrder: new Map() };
+      task, handoff:workLink, reminique:body.reminique && structuredClone(body.reminique), completionCounter: 0, completionOrder: new Map() };
     // Reserve before the first await: settings, stop and shutdown must also
     // cover a request still checking the workspace or native login status.
     run.interactionBroker = createSynaviqueInteractions({runId: run.id, signal: run.controller.signal,
@@ -643,6 +649,8 @@ export async function createSynaviqueService({ dataDir, memoryHistory, readCreat
       if (closed) throw synaviqueError('웹앱이 종료 중입니다.', 503, 'CLOSED');
       const selectedRoom = /^\/api\/synavique\/rooms\/([a-zA-Z0-9-]+)(?:\/|$)/.exec(path)?.[1] || query.get('roomId');
       if (selectedRoom && !store.isGeneralRoom(selectedRoom)) throw synaviqueError('대화방을 찾을 수 없습니다.', 404, 'ROOM_NOT_FOUND');
+      if (path==='/api/synavique/work-memory' && method==='POST')
+        return {status:200,data:await handoff.handle(body,signal)};
       if (selectedRoom && path==='/api/synavique/rooms/'+selectedRoom+'/reminique-question' && method==='POST')
         return {status:200,data:await questions.handle(selectedRoom,body,signal)};
       const loginRoute = /^\/api\/synavique\/providers\/(codex|claude|grok|gemini)\/login$/.exec(path);

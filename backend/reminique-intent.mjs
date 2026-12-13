@@ -28,7 +28,7 @@ const resume=[
   /(?:이어서|마저)\s*(?:해|하|만들|진행|작업)|(?:이전|지난|같은)\s*(?:작품|프로젝트|작업).{0,16}이어/,
   /\b(?:pick up where|continue (?:from|the previous|my last|our last)|like (?:last time|before|the previous)|same as (?:last time|before))\b/i,
 ];
-function requestIntent(words){
+export function requestIntent(words){
   if(optOut.some(pattern=>pattern.test(words)))return 'ignore';
   if(fresh.some(pattern=>pattern.test(words)))return 'fresh';
   if(experiment.test(words))return 'experiment';
@@ -39,7 +39,7 @@ function requestIntent(words){
 export const shape=/가로(?!등|수)|세로|정사각|와이드|수직형|수평형|\b(?:landscape|portrait|square|horizontal|vertical|widescreen)\b|\d+\s*[:x×]\s*\d+/i;
 export const duration=/\d+(?:\.\d+)?\s*(?:초|분|[- ]?seconds?\b|minutes?\b|secs?\b|s\b)|(?:^|\s)(?:한|두|세|네|다섯|여섯|일곱|여덟|아홉|열)\s*(?:초|분)|짧|긴 |길게|\b(?:short|long|brief)\b/i;
 export const audio=/무음|소리|오디오|음성|대사|더빙|효과음|유성\s*영상|나레이션|내레이션|묵음|사운드(?!트랙)|\b(?:audio|silent|sound|muted?|dialogue|voiceover|speech)\b/i;
-const tempo=/\bbpm\b|\d+\s*bpm|템포|박자|빠르|빠른|느리|느린|속도|\b(?:tempo|slow|fast|upbeat|uptempo|downtempo|allegro|adagio)\b/i;
+export const tempo=/\bbpm\b|\d+\s*bpm|템포|박자|빠르|빠른|느리|느린|속도|\b(?:tempo|slow|fast|upbeat|uptempo|downtempo|allegro|adagio)\b/i;
 const hair=/머리색|머리\s*색|헤어\s*컬러|염색|[금흑백갈적은]발|(?:검|검정|검은|갈색|금색|붉은|빨간|은색|색)\s*(?:머리|헤어)|\b(?:hair|blonde?|brunette|redhead|bald|haired)\b/i;
 
 // A framing constraint applies to both generated and explicitly picked

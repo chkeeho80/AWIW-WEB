@@ -148,6 +148,8 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
   }
   return {
     close: () => {dreams?.close();db.close();},
+    // Internal only. The general MCP observation API remains aggregate-only.
+    workMemory:continuity && {works,continuity,reference},
     async handle({ method, path, query, body, signal }) {
       if (path==='/api/reminique/connections' && connections) return connections.handle({method,body,signal});
       if (path==='/api/reminique/personality' && dreams) {

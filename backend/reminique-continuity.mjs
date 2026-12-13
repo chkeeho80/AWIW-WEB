@@ -4,7 +4,7 @@ import { mentionedTopics, skipsMemory } from './reminique-context.mjs';
 import { isWorkspaceRequest } from './reminique-assist.mjs';
 import { validWork } from './reminique-works.mjs';
 import { createPersonality } from './reminique-personality.mjs';
-import { decisionSubject } from '../src/reminique-decisions.js';
+import { decisionSubject, workStep } from '../src/reminique-decisions.js';
 import { firstRecalled, isResting, recallOf, reinforced } from './reminique-recall.mjs';
 
 const day=86400000;
@@ -104,14 +104,30 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
     const prior=all.find(item=>record.kind==='reason'
       ? item.kind==='reason' && item.topic===record.topic && item.action===record.action
       : !item.past && item.kind===record.kind && item.area===area && item.workKey===record.workKey && item.text===record.text);
-    if(prior?.recall){
+    const step=record.workKey&&record.kind==='plan'&&workStep(record.text);
+    const next=step?.type==='completed'&&all.find(row=>!row.past&&row.workKey===record.workKey&&row.subject==='next');
+    const same=value=>value.replace(/\s/g,'').toLowerCase();
+    const finished=next&&next.at<=at&&same(workStep(next.text).task)===same(step.task);
+    if(prior?.recall&&!finished){
       reuse(prior,at);
       return record.kind;
     }
-    if (!prior && all.length>=100) return 'full';
+    const full=!prior&&all.length>=100;
+    const subject=record.workKey&&decisionSubject(record.text,record.kind);
+    if(full&&!subject)return 'full';
     const id=prior?.id??randomUUID();
     db.exec('BEGIN IMMEDIATE');
     try {
+      // At capacity, keep history without presenting the previous decision
+      // as current. Report that the replacement could not be stored.
+      if(finished||full){
+        const retire=db.prepare("UPDATE companion_memories SET content=json_set(content,'$.retired',1) WHERE id=?");
+        for(const row of all){
+          if(row.workKey===record.workKey&&row.at<=at&&
+            ((finished&&row.subject==='next')||(full&&row.subject===subject)))retire.run(row.id);
+        }
+        if(full){bump.run();db.exec('COMMIT');return 'full';}
+      }
       db.prepare('INSERT OR REPLACE INTO companion_memories VALUES(?,?,?,?,?)')
         .run(id,at,area,record.kind,JSON.stringify(record));
       bump.run();db.exec('COMMIT');
@@ -297,7 +313,17 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
       return true;
     };
   }
-  return {prepare,handle,snapshot,dreamTurn,enabled:()=>settings().active,
+  // Use the same journal, revocation rules and subject order as the companion.
+  // Only accepted user messages can reach this internal, room-bound writer.
+  function rememberDecision(workKey,text,revision){
+    const state=settings();
+    if(!state.active||state.auto.revision!==revision)return;
+    const row=personalDecision(text);
+    if(!row||!decisionSubject(row.text,row.kind)||!allowed(row,state))return;
+    const at=lastDecisionAt=Math.max(Date.now(),lastDecisionAt+1);
+    return save({...row,workKey},'synavique',at);
+  }
+  return {prepare,handle,snapshot,dreamTurn,rememberDecision,enabled:()=>settings().active,
     character:(request,experiences)=>personality.handle(request,journal,experiences),
     localVoice:async events=>personality.local(await journal(),events)};
 }

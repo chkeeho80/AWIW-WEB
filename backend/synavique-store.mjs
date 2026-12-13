@@ -129,6 +129,10 @@ export async function createSynaviqueStore({ directory, memoryHistory, appRoot =
       settings TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, deleted_at TEXT,
       purpose TEXT NOT NULL DEFAULT 'general', owner_id TEXT, owner_provider TEXT
     );
+    CREATE TABLE IF NOT EXISTS room_handoffs (
+      room_id TEXT PRIMARY KEY REFERENCES rooms(id) ON DELETE CASCADE,
+      work_key TEXT NOT NULL, enabled INTEGER NOT NULL, token TEXT NOT NULL
+    );
     CREATE TABLE IF NOT EXISTS messages (
       seq INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT NULL UNIQUE,
       room_id TEXT NOT NULL REFERENCES rooms(id), role TEXT NOT NULL,
@@ -352,6 +356,23 @@ export async function createSynaviqueStore({ directory, memoryHistory, appRoot =
   return {
     reasons:createReasonJournal(db),
     getRoom, createRoom, isGeneralRoom, addMessage, getDefaults, updateDefaults, recordActivity, finishActivities,
+    // Never put the work link in room settings, exported messages or the transcript.
+    handoff(id) {
+      getRoom(id);
+      return db.prepare('SELECT work_key AS key, enabled, token FROM room_handoffs WHERE room_id=?').get(id);
+    },
+    setHandoff(id,key,enabled,expected) {
+      getRoom(id);
+      const token=randomUUID();
+      // A native conversation can remember earlier turns even after disconnect.
+      // Another work always starts in a separate room.
+      const result=expected
+        ? db.prepare('UPDATE room_handoffs SET enabled=?,token=? WHERE room_id=? AND work_key=? AND token=?')
+          .run(+enabled,token,id,key,expected)
+        : db.prepare('INSERT OR IGNORE INTO room_handoffs VALUES(?,?,?,?)').run(id,key,+enabled,token);
+      if(!result.changes)throw synaviqueError('작품 연결이 바뀌었어요. 다시 확인해 주세요.',409);
+      return token;
+    },
     // Only explicit Library references in completed, visible conversations.
     // An uploaded file, a generatedImageId and a Civitai id are different namespaces.
     reminiqueReferences() {

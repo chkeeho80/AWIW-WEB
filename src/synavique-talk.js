@@ -1,6 +1,7 @@
 // Synavique: keep talking and keep making. One AI answers at a time, what it made is the main thing on the page,
 // and the connected AIs (login, usage) stay in sight as names that are filled by what is left.
 import { createCreativeChoice, creativeReceipt } from './synavique-reminique.js';
+import { createWorkChoice, handoffReceipt } from './synavique-handoff.js';
 import { createReasonQuestion } from './synavique-questions.js';
 import { getLocale } from './i18n.js';
 import { renderSynaviqueMarkdown } from './synavique-markdown.js';
@@ -19,7 +20,7 @@ import { newComposerEnvironment } from './composer-execution-environment.js';
 
 export function createSynaviqueWorkspace({ toast = () => {}, icon = () => '', escapeHtml = esc } = {}) {
   let root = null, alive = 0, events = null, poll = null, usageTimer = null, tick = null, loginTimer = null, picker = null, pickerHost = null;
-  let remembrance = null, question=null, conversation = 0;
+  let remembrance = null, handoff=null, question=null, conversation = 0;
   let boards = null, boardPick = '', placed = null;
   let rooms = [], trashed = [], trashOpen = false, sure = '', roomId = '', room = null, messages = [], running = false, health = [], usage = [], config = null, recent = [];
   let answering = 'claude', picks = {}, at = -1, choosing = null, sheet = '', seed = null, staged = [], draftSettings = {}, openModels = '', sending = false, lastActivity = '', runStarted = 0, login = null, big = false;
@@ -99,12 +100,15 @@ export function createSynaviqueWorkspace({ toast = () => {}, icon = () => '', es
 <div class="syt-below"><div class="syt-pickbar" data-ref="pickbar"></div><div class="syt-facts" data-ref="facts"></div><div class="syt-line" data-ref="line"></div></div></section>
 <form class="syt-composer" data-ref="composer"><div class="syt-chips" data-ref="chips"></div>
 <div class="syt-field"><textarea rows="1" data-ref="input" autocomplete="off"></textarea><button type="submit" class="syt-send" data-ref="send"></button></div>
-<div class="syt-under"><button type="button" class="syt-says" data-act="links" data-ref="says"></button><button type="button" class="syt-says" data-act="rules" data-ref="mode"></button><button type="button" class="syt-memory" data-act="reminique" data-ref="memory" aria-haspopup="dialog"></button><button type="button" class="syt-word" data-act="assets">${tr('From assets', '자산에서')}</button><button type="button" class="syt-word" data-act="file">${tr('Attach a file', '파일 붙이기')}</button><input type="file" hidden multiple data-ref="file" accept="${attachmentAccept}"></div></form>
+<div class="syt-under"><button type="button" class="syt-says" data-act="links" data-ref="says"></button><button type="button" class="syt-says" data-act="rules" data-ref="mode"></button><button type="button" class="syt-memory" data-act="reminique" data-ref="memory" aria-haspopup="dialog"></button><button type="button" class="syt-work" data-act="work" data-ref="work" aria-haspopup="dialog"></button><button type="button" class="syt-word" data-act="assets">${tr('From assets', '자산에서')}</button><button type="button" class="syt-word" data-act="file">${tr('Attach a file', '파일 붙이기')}</button><input type="file" hidden multiple data-ref="file" accept="${attachmentAccept}"></div></form>
 <div class="syt-shade" data-act="close"></div>
 <aside class="syt-past" data-ref="past"></aside>
 <section class="syt-sheet" data-ref="links" role="dialog" aria-label="${tr('Connected AIs', '연결된 AI')}"></section>`;
     root.querySelectorAll('[data-ref]').forEach(node => { refs[node.dataset.ref] = node; });
-    remembrance = createCreativeChoice({root,request,esc,fail,trigger:refs.memory,provider:()=>answering});
+    remembrance = createCreativeChoice({root,request,esc,fail,trigger:refs.memory,provider:()=>answering,onChange:busy=>handoff?.paint(busy)});
+    handoff=createWorkChoice({root,trigger:refs.work,request,esc,fail,room:()=>roomId,openRoom,
+      auto:()=>remembrance.current()?.mode==='auto',hasDraft:()=>!!(refs.input.value.trim()||staged.length),
+      ensure:async()=>{const epoch=conversation;await ensureRoom('',epoch);if(epoch===conversation){paint();return roomId;}}});
     question=createReasonQuestion({talk:refs.talk,input:refs.input,request,fail,
       answered:explanation=>remembrance.accepted(null,explanation),
       eligible:item=>{
@@ -156,7 +160,7 @@ export function createSynaviqueWorkspace({ toast = () => {}, icon = () => '', es
       const state = message.status === 'error' ? `<p class="syt-bad">${esc(message.execution?.failure?.message || tr('The answer failed.', '답변에 실패했어요.'))}</p>` : message.status === 'cancelled' ? `<p class="syt-note">${tr('Stopped.', '멈췄어요.')}</p>` : '';
       const text = body(message);
       if (!text.replace(/<[^>]+>/g, '').trim() && !state && index < 0 && message.status !== 'streaming') return '';
-      return `<div class="syt-say syt-them${index === at && index >= 0 ? ' syt-lit' : ''}${message.status === 'streaming' ? ' syt-streaming' : ''}" data-id="${message.id}">${label}<div class="syt-md">${text}</div>${state}${creativeReceipt(message.execution?.context,esc)}${index >= 0 && list.length > 1 ? `<button type="button" class="syt-ref" data-act="goto" data-index="${index}">${tr(`See result ${index + 1}`, `${index + 1}번째 결과 보기`)}</button>` : ''}</div>`;
+      return `<div class="syt-say syt-them${index === at && index >= 0 ? ' syt-lit' : ''}${message.status === 'streaming' ? ' syt-streaming' : ''}" data-id="${message.id}">${label}<div class="syt-md">${text}</div>${state}${handoffReceipt(message.execution?.context,esc)}${creativeReceipt(message.execution?.context,esc)}${index >= 0 && list.length > 1 ? `<button type="button" class="syt-ref" data-act="goto" data-index="${index}">${tr(`See result ${index + 1}`, `${index + 1}번째 결과 보기`)}</button>` : ''}</div>`;
     }).join('');
     const asks = (running?.interactions || []).map(item => {
       if (item.kind === 'question') return `<div class="syt-ask" data-ask="${esc(item.id)}"><b>${esc(item.title || tr('The AI is asking', 'AI가 물어봐요'))}</b>${(item.questions || []).map(q => `<label><span>${esc(q.question || q.header)}</span>${(q.options || []).length ? `<span class="syt-opts">${q.options.map(o => `<button type="button" data-act="option" data-q="${esc(q.id)}" data-value="${esc(o.label)}" title="${esc(o.description || '')}">${esc(o.label)}</button>`).join('')}</span>` : ''}<input type="text" data-q="${esc(q.id)}" placeholder="${tr('Type an answer', '답을 적어 주세요')}"></label>`).join('')}<span class="syt-ask-acts"><button type="button" class="syt-go" data-act="answer">${tr('Send answer', '답 보내기')}</button><button type="button" class="syt-word" data-act="deny">${tr('Skip', '건너뛰기')}</button></span></div>`;
@@ -210,6 +214,7 @@ export function createSynaviqueWorkspace({ toast = () => {}, icon = () => '', es
     refs.input.placeholder = choosing ? tr('Choose one, or say what to change', '고르거나, 어떻게 바꿀지 말해 주세요') : view() === 'empty' ? tr('Say what you want to make', '만들고 싶은 것을 말해 보세요') : tr('e.g. darker, light only in the middle', '예: 더 어둡게, 조명은 가운데만');
     refs.says.innerHTML = ready(answering) ? tr(`<b>${NAMES[answering]}</b> answers ▾`, `<b>${NAMES[answering]}</b>가 답해요 ▾`) : tr(`<b>${NAMES[answering]}</b> needs login ▾`, `<b>${NAMES[answering]}</b> 로그인이 필요해요 ▾`);
     remembrance.paint(busy);
+
     question.update(busy);
     refs.mode.innerHTML = tr('Permission: ', '허용: ') + '<b>' + approvalShort() + '</b> ▾';
     refs.chips.innerHTML = staged.map((item, i) => `<span class="syt-chip">${item.thumb ? `<img src="${esc(item.thumb)}" alt="">` : ''}${esc(short(item.name, 22))}${item.progress != null && item.progress < 1 ? ` · ${Math.round(item.progress * 100)}%` : ''}<button type="button" data-act="unstage" data-i="${i}" aria-label="${tr('Remove', '빼기')}">×</button></span>`).join('');
@@ -308,8 +313,8 @@ export function createSynaviqueWorkspace({ toast = () => {}, icon = () => '', es
     source.onerror = () => { if (own !== alive || id !== roomId) return; if (!poll) poll = setInterval(() => refreshRoom(own), 4000); };
     source.onopen = () => { clearInterval(poll); poll = null; };
   }
-  function leave() { conversation++; remembrance?.reset(); originMessage = ''; events?.close(); events = null; clearInterval(poll); poll = null; roomId = ''; room = null; messages = []; setRunning(false); live.clear(); seed = null; staged = []; at = -1; big = false; draftSettings = {}; save(); }
-  async function openRoom(id, anchor = '') { leave(); roomId = id; originMessage = anchor; save(); sheet = ''; paint(); await refreshRoom(); if (!root || roomId !== id) return; listen(); if (!anchor) refs.input?.focus(); }
+  function leave() { conversation++; remembrance?.reset(); handoff?.reset(); originMessage = ''; events?.close(); events = null; clearInterval(poll); poll = null; roomId = ''; room = null; messages = []; setRunning(false); live.clear(); seed = null; staged = []; at = -1; big = false; draftSettings = {}; save(); }
+  async function openRoom(id, anchor = '') { leave(); roomId = id; originMessage = anchor; save(); sheet = ''; paint(); await Promise.all([refreshRoom(),handoff.load()]); if (!root || roomId !== id) return; listen(); if (!anchor) refs.input?.focus(); }
 
   /* ---- doing ---- */
   async function ensureRoom(title, epoch) {
@@ -330,7 +335,7 @@ export function createSynaviqueWorkspace({ toast = () => {}, icon = () => '', es
     if (!content && !staged.length) return;
     if (!ready(answering)) { sheet = 'links'; paint(); toast(tr(`${NAMES[answering]} is not logged in. Choose another AI or log in.`, `${NAMES[answering]}가 로그인되어 있지 않아요. 다른 AI를 고르거나 로그인해 주세요.`), 'error'); return; }
     question.clear();
-    const option=remembrance.current(), epoch=conversation, target=answering;
+    const option=remembrance.current(), workToken=handoff.token(), epoch=conversation, target=answering;
     sending = true; const own = alive, items = staged.slice(); paintComposer();
     try {
       await ensureRoom(content || items[0]?.name || '', epoch);
@@ -348,6 +353,7 @@ export function createSynaviqueWorkspace({ toast = () => {}, icon = () => '', es
       const reference=option===remembrance.current()?option:null;
       originMessage = '';
       const sent=await request(`/rooms/${roomId}/messages`, { method: 'POST', body: { content, target, ...(ids.length ? { attachmentIds: ids } : {}),
+        ...(reference?.mode==='auto' && workToken && workToken===handoff.token()?{workMemory:{roomId,provider:target,token:workToken}}:{}),
         ...(reference ? {reminique:{...reference,roomId}} : {}) } });
       if (own!==alive || epoch!==conversation) return;
       remembrance.accepted(reference,sent.explanation);
@@ -405,6 +411,7 @@ export function createSynaviqueWorkspace({ toast = () => {}, icon = () => '', es
     else if (act === 'pick-up') pickUp(node.dataset.id);
     else if (act === 'stop') stop();
     else if (act === 'reminique') remembrance.open();
+    else if (act === 'work') void handoff.open();
     else if (act === 'assets') picker?.openAssets();
     else if (act === 'file') refs.file.click();
     else if (act === 'unstage') { const [gone] = staged.splice(Number(node.dataset.i), 1); if (gone?.assetId && seed?.assetId === gone.assetId && !roomId) seed = null; paint(); }
@@ -504,7 +511,7 @@ export function createSynaviqueWorkspace({ toast = () => {}, icon = () => '', es
   let onLanguage = null;
   function unmount() {
     question?.dispose();question=null;
-    conversation++; remembrance?.dispose(); remembrance=null;
+    conversation++; handoff?.reset(); handoff=null; remembrance?.dispose(); remembrance=null;
     originMessage = '';
     alive++; events?.close(); events = null; clearInterval(poll); clearInterval(usageTimer); clearInterval(tick); clearInterval(loginTimer); poll = usageTimer = tick = loginTimer = null;
     if (onLanguage) globalThis.removeEventListener?.('awiw:languagechange', onLanguage); onLanguage = null;

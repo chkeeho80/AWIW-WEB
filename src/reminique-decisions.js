@@ -35,8 +35,28 @@ const actions=[
   /^(?:i|we) (?:decided to use|chose|settled on) .{1,32} for (?:the )?(.+)$/i,
   /^(?:i|we) (?:decided to|chose to) (?:set|change) (?:the )?(.+) to .{1,32}$/i,
 ];
+// Only a concrete task stated by the creator counts as progress. Never
+// interpret an assistant's proposal or a question as an accomplished step.
+const stepTask='(?:(?:첫|마지막|[0-9]{1,3}번째|제? ?[0-9]{1,3}) ?)?(?:[0-9]{1,3}번? ?)?(?:장면|컷|오프닝|인트로|엔딩|배경|주인공|캐릭터|영상|음악|대사|자막|보컬|색감|조명|음성|내레이션|효과음|콘티|스토리보드|편집|이미지|녹음|믹싱)(?: ?(?:[0-9]{1,3}|장면|컷|편집|음악|작업|녹음|믹싱|디자인|색보정|조명|촬영|생성|자막|대사|수정)){0,2}';
+const completedStep=new RegExp('^(?:우리 |내가 |이번에 )?('+stepTask+')(?:까지|은|는|을|를)? *(?:완료(?:했어(?:요)?)?|끝냈어|마쳤어|완성했어|다 했어)$');
+const nextStep=new RegExp('^다음(?:에는|엔|에|은|으로는|으로) +('+stepTask+')(?:을|를|부터|으로|로)? *(?:하자|진행하자|만들자|다듬자|수정하자|작업하자|넘어가자|해 보자|해보자|하기로 했어)$');
+export function workStep(text){
+  if(typeof text!=='string'||text.length>100)return;
+  const line=text.trim().replace(/[.!~ㅋㅎ ]+$/,'').replace(/\s+/g,' ');
+  const done=completedStep.exec(line);
+  if(done)return {type:'completed',task:done[1]};
+  const next=nextStep.exec(line);
+  if(next)return {type:'next',task:next[1]};
+  const en=/^(I finished|we completed|next,? let's (?:edit|make|work on|finish)) (?:the )?((?:opening|ending|scene|shot|clip|music|lighting|voiceover|subtitles|storyboard|dialogue|mix|color grade)(?: [0-9]{1,3}| music| edit)?)$/i.exec(line);
+  if(en)return {type:/^next/i.test(en[1])?'next':'completed',task:en[2]};
+}
+
 export function decisionSubject(text,kind){
   if(!['plan','pending'].includes(kind)||!text||text.length>180)return;
+  if(kind==='plan'){
+    const step=workStep(text);
+    if(step)return step.type;
+  }
   const line=text.trim().replace(/[.!~ㅋㅎ ]+$/,'').replace(/\s+/g,' ')
     .replace(/^(?:아니다|아니|다시 생각해 보니|생각이 바뀌었어)[, ]+/,'');
   if(qualifiers.test(line)||attributes.test(line))return;

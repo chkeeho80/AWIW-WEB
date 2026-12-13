@@ -41,7 +41,7 @@ export function creativeReceipt(context,esc) {
 
 // Automatic preferences live with the local memory database. The browser
 // keeps only a dismissed hint and a pending, recipient-bound one-shot choice.
-export function createCreativeChoice({root,trigger,request,esc,provider,fail}) {
+export function createCreativeChoice({root,trigger,request,esc,provider,fail,onChange}) {
   const base='/api/reminique',hintKey='awiw.reminique.reference.hint.v2';
   const timeZone=Intl.DateTimeFormat().resolvedOptions().timeZone;
   let prefs=null,recording=false,choice=null,dialog=null,busy=false,saving=false,reading=false,seen=false,reason=null;
@@ -74,6 +74,7 @@ export function createCreativeChoice({root,trigger,request,esc,provider,fail}) {
     trigger.title=option?.mode==='once'?option.topics.map(r=>topicName(r.topic)).join(', '):L('창작 흐름 참고 설정','Creative reference settings');
     trigger.toggleAttribute('data-on',!!option);
     trigger.disabled=busy || saving || reading;
+    onChange?.(busy);
     hint.hidden=!reason && (seen || option?.mode!=='auto');
     if (!hint.hidden) {
       const ai=synaviqueProviderName(provider());
@@ -83,8 +84,8 @@ export function createCreativeChoice({root,trigger,request,esc,provider,fail}) {
       if (reason?.unavailable) status.textContent=L('선택 이유를 기록하지 못했어요.','Could not save the reason.');
       else if (reason) status.textContent=receipt(reason);
       else status.textContent=L(
-        `${ai}에 보낸 대화에서 직접 설명한 선택 이유를 30일간 기억해요. 관련 창작 통계만 추가로 보내요.`,
-        `Reasons you explain to ${ai} are remembered for 30 days. Only related trends are added to requests.`);
+        `${ai}에 보낸 대화에서 직접 설명한 선택 이유를 30일간 기억해요. 작품 연결은 별도로 선택해요.`,
+        `Reasons you explain to ${ai} are remembered for 30 days. Linking work is a separate choice.`);
       hint.querySelector('[data-disable]').disabled=busy || reading;
     }
   }
@@ -167,8 +168,8 @@ export function createCreativeChoice({root,trigger,request,esc,provider,fail}) {
         ${modes('style',[['quiet',L('조용히 참고','Quiet reference')],['suggest',L('한 가지 제안','Suggest one idea')]])}
         <p class="sym-style"></p>
       </div>
-      <p class="sym-notice">${L('창작 흐름 요약만 '+ai+'에 보내요. 작품명과 파일은 포함하지 않아요. 이미 보낸 정보는 AI 세션이나 답변에 남을 수 있어요.',
-          'Only creative summaries go to '+ai+'. No file names or files are added. Earlier information may remain in the AI session or replies.')}</p>
+      <p class="sym-notice">${L('창작 흐름 요약을 '+ai+'에 보내요. 작품을 연결한 방에선 최신 결정과 진행 상황도 공유해요. 이미 보낸 정보는 AI 세션이나 답변에 남을 수 있어요.',
+          'Creative summaries go to '+ai+'. Linked chats also share work decisions and progress. Earlier information may remain in the AI session or replies.')}</p>
       <div class="sym-actions"><button type="button" data-off>${L('사용 안 함','Turn off')}</button>
         <button type="button" data-apply disabled>${L('적용','Apply')}</button></div>`;
     function update() {
