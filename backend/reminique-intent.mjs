@@ -36,9 +36,9 @@ export function requestIntent(words){
   return 'standard';
 }
 
-export const shape=/가로(?!등|수)|세로|정사각|와이드|수직형|수평형|\b(?:landscape|portrait|square|horizontal|vertical|widescreen)\b|\d+\s*[:x×]\s*\d+/i;
-export const duration=/\d+(?:\.\d+)?\s*(?:초|분|[- ]?seconds?\b|minutes?\b|secs?\b|s\b)|(?:^|\s)(?:한|두|세|네|다섯|여섯|일곱|여덟|아홉|열)\s*(?:초|분)|짧|긴 |길게|\b(?:short|long|brief)\b/i;
-export const audio=/무음|소리|오디오|음성|대사|더빙|효과음|유성\s*영상|나레이션|내레이션|묵음|사운드(?!트랙)|\b(?:audio|silent|sound|muted?|dialogue|voiceover|speech)\b/i;
+export const shape=/가로(?!등|수)|세로|정사각|와이드|수직형|수평형|스마트폰용|휴대폰용|모바일용|\b(?:landscape|portrait|square|horizontal|vertical|widescreen|phone format|wide format)\b|\d+\s*(?:[:x×]|대|by)\s*\d+/i;
+export const duration=/\d+(?:\.\d+)?\s*(?:초|분|[- ]?seconds?\b|minutes?\b|secs?\b|s\b)|(?:^|\s)(?:한|두|세|네|다섯|여섯|일곱|여덟|아홉|열(?:한|두|세|네|다섯)?|십[일이삼사오육칠팔구]?)\s*(?:초|분)|짧|긴 |길게|\b(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen)[- ](?:sec(?:ond)?s?|minutes?)\b|\b(?:short|long|brief)\b/i;
+export const audio=/무음|소리|오디오|음성|대사|더빙|효과음|유성\s*영상|나레이션|내레이션|묵음|사운드|배경\s*음|음악|음향\s*(?:을|은|도|이)?\s*(?:넣|켠|켜|끈|끄|빼|추가|없이|있는|있게|없게|살려|들리)|\b(?:audio|silent|sound|muted?|dialogue|voiceover|speech|music|soundtrack|bgm|sfx)\b/i;
 export const tempo=/\bbpm\b|\d+\s*bpm|템포|박자|빠르|빠른|느리|느린|속도|\b(?:tempo|slow|fast|upbeat|uptempo|downtempo|allegro|adagio)\b/i;
 const hair=/머리색|머리\s*색|헤어\s*컬러|염색|[금흑백갈적은]발|(?:검|검정|검은|갈색|금색|붉은|빨간|은색|색)\s*(?:머리|헤어)|\b(?:hair|blonde?|brunette|redhead|bald|haired)\b/i;
 
@@ -53,7 +53,7 @@ export function openTopics(topics,intent,specified){
 export function automaticTopics(topics,text){
   const words=requestWords(text),intent=requestIntent(words);
   const specified=[];
-  if(/(?:음악|배경음|bgm)\s*(?:없이|빼|제외)|\b(?:without|no) (?:background )?music\b/i.test(words))specified.push('sound','tempo');
+  if(/(?:음악|배경\s*음악?|bgm)\s*(?:을|은|도)?\s*(?:없이|빼|제외)|\b(?:without|no) (?:background )?music\b/i.test(words))specified.push('sound','tempo');
   for(const [key,pattern] of Object.entries({framing:shape,duration,sound:audio,tempo,hair})){
     if(pattern.test(words))specified.push(key);
   }

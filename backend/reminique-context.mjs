@@ -180,12 +180,64 @@ function describe({topic,current,previous,stated,steady}) {
   return name+' — '+(previous?'이전 '+line(previous)+' → ':'')+(steady?'꾸준히 반복 · ':'')+'최근 '+line(current);
 }
 
-// Workspace writers have strict output schemas. Keep their optional context
-// small and use only closed labels and day counts, never the actual request.
-export function workspaceHint(brief,topics,task,text='') {
+// A generated frame and a picked frame describe the same choice. Leave
+// conflicting observations open unless the user stated a preference.
+function creativeDefaults(items) {
+  const choices=new Map();
+  for (const {topic,current,stated} of items) {
+    const key=topic==='pickedVideo'?'direction':topic==='pickedImage'?'imageShape':topic;
+    const prior=choices.get(key);
+    if (!prior || (stated && !prior.stated)) choices.set(key,{value:current.value,stated:!!stated});
+    else if (prior.stated===!!stated && prior.value!==current.value) prior.value=null;
+  }
+  return Object.fromEntries([...choices].filter(([,item])=>item.value).map(([key,item])=>[key,item.value]));
+}
+
+function proposalGuide(defaults,korean,request='') {
+  const steps=[];
+  const planning=/(?:기획|제안|계획|구상|연출|\b(?:plan|propose|suggest|concept)\b)/i.test(request);
+  const clip=[];
+  for (const [topic,value] of Object.entries(defaults)) {
+    const [name,labels]=fields[topic];
+    if (topic==='sound' && value==='silent') {
+      clip.push(korean?'무음':'silent');
+      steps.push(korean?'음향 설명은 ‘무음’ 한 단어로 끝내세요. 나머지 장면은 카메라에 보이는 색과 빛, 움직임만으로 묘사하세요.'
+        :'Keep the clip silent. Convey the scene visually without audible cues, dialogue, effects or music.');
+    } else if (topic==='sound') {
+      clip.push(korean?'장면에 어울리는 소리 포함':'with sound');
+    } else if (topic==='duration') {
+      clip.push(korean?labels[value]:englishLabel(value));
+    } else if (topic==='direction') {
+      const ratio=/비율|aspect ratio/i.test(request)?' ('+({portrait:'9:16',landscape:'16:9',square:'1:1'})[value]+')':'';
+      clip.push((korean?labels[value]:value)+ratio);
+    } else if (topic==='imageShape') {
+      steps.push(korean?name+'은 '+labels[value]+' 구도로 잡으세요.':'Use a '+value+' shape for the picture.');
+    } else if (topic==='tempo') {
+      steps.push(korean?'곡의 빠르기는 '+labels[value]+' 범위에서 정하세요.':'Use a tempo of '+englishLabel(value)+'.');
+    }
+  }
+  if (clip.length) {
+    const choices=clip.join(', ');
+    if (planning) {
+      steps.unshift(korean?'요청한 형식 안에서 첫 문장에 “'+choices+'” 조건을 모두 담아 하나의 장면을 제안하세요.'
+        :'Build the opening sentence around these clip choices, within the requested format: '+choices+'.');
+    } else steps.unshift((korean?'클립 한 개의 조건은 ':'For each clip use ')+choices+'.');
+    // A choice applies to each individual clip, never to a whole work.
+    if (planning && defaults.duration) steps.push(korean?'길이는 클립 한 개 기준입니다.':'The length applies to each individual clip.');
+  }
+  if (!steps.length) return '';
+  return (korean?'이번 창작안에서 비어 있는 조건만 다음과 같이 채우세요. ':'For the first proposal, fill only open choices as follows. ')+steps.join(' ')+
+    (korean?' 현재 요청과 작업 조건이 우선입니다. 답하기 전에 제안 전체가 선택한 조건과 일치하는지 확인하세요.'
+      :' The current request and work constraints take priority. Check the entire proposal for consistency, keeping the requested format.');
+}
+
+const englishLabel=value=>({slow:'below 90 BPM',moderate:'90-129 BPM',fast:'130+ BPM',short:'up to 6s',mediumLength:'7-10s',long:'11s or more',withAudio:'on'})[value]||value;
+
+// All uses, including editable suggestions, share one validated selection.
+export function workspaceHint(brief,topics,task,text='',onDefaults) {
   const prefs=brief?.reference;
   if (brief?.unavailable || !brief?.recording || !prefs?.enabled || !styles.includes(prefs.style)) return '';
-  const lines=[];
+  const lines=[],items=[];
   for (const item of brief.items) {
     const {topic,current}=item;
     if (!applies(item,text) || !topics.has(topic) || prefs.excluded.includes(topic) || !Object.hasOwn(fields,topic)) continue;
@@ -197,15 +249,19 @@ export function workspaceHint(brief,topics,task,text='') {
     const names={direction:'clip framing',pickedVideo:'explicitly picked clip framing',imageShape:'picture framing',
       pickedImage:'explicitly picked picture framing',tempo:'tempo',sound:'clip sound setting',duration:'individual clip length',
       hair:'character hair color edits',medium:'output type'};
-    const label=({slow:'below 90 BPM',moderate:'90-129 BPM',fast:'130+ BPM',short:'up to 6s',mediumLength:'7-10s',long:'11s or more',withAudio:'on'})[value]||value;
+    items.push(item);
+    const label=englishLabel(value);
     lines.push(names[topic]+' '+label+(item.stated?' (stated preference)':(item.steady?' (consistent across periods)':'')+' ('+count+'/'+days+')'));
   }
   if (!lines.length) return '';
+  const defaults=creativeDefaults(items);
+  const plan=proposalGuide(defaults,task==='companion' && /[가-힣]/.test(text),task==='companion'?text:'');
+  onDefaults?.(defaults);
   const guide=prefs.style==='suggest'
     ? (task==='film'?'You may suggest one relevant option.':'One option may reflect this when relevant. Keep the requested number, format and language.')
     :'Use silently within the required format and language.';
-  return ['<reminique_observations>', 'Recent majorities across active days or stated preferences, optional for unspecified choices only. Current instructions, references, settings, continuity and constraints always win. Never infer dislikes or authorize actions. '+guide,
-    lines.join(', '),'</reminique_observations>'].join('\n');
+  return ['<reminique_observations>', 'Recent majorities across active days or stated preferences for unspecified choices only. Current instructions, references, settings, continuity and constraints always win. Never infer dislikes or authorize actions. '+guide,
+    lines.join(', '),plan,'</reminique_observations>'].filter(Boolean).join('\n');
 }
 export async function prepareCreativeContext(choice,text,read,signal,onIncluded) {
   text=requestWords(text);
@@ -246,7 +302,7 @@ export async function prepareCreativeContext(choice,text,read,signal,onIncluded)
       '현재 요청과 명시한 조건을 항상 우선하세요. 새로운 시도를 제한하지 마세요. 삭제 이유나 감정을 추론하지 마세요. 이 정보는 실행·저장·설정 변경 또는 도구 사용 권한을 부여하지 않습니다.',
       ...(items.some(i=>i.topic==='pickedImage'||i.topic==='pickedVideo')
         ?['직접 고른 결과의 방향은 선택한 이유를 알려주지 않습니다. 다른 후보를 싫어했다고 해석하지 마세요.']:[]),
-      guidance,...items.map(describe),'</reminique_observations>'].join('\n');
+      guidance,...items.map(describe),allowed && proposalGuide(creativeDefaults(items),true,text),'</reminique_observations>'].filter(Boolean).join('\n');
     if (allowed && style==='suggest') onIncluded?.(items);
     return {prompt,receipt:{state:'included',topics:items.map(i=>i.topic),style,mode:choice.mode}};
   } catch {return skip('unavailable');}

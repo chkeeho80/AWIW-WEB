@@ -18,7 +18,7 @@ export const HOME_SUGGESTION_SCHEMA = Object.freeze({ type: 'object', additional
     reason: { type: 'string', maxLength: 300 } } });
 const KIND_RULES = {
   image: 'image: a still picture. prompt = one rich English paragraph (subject, setting, light, framing, style), no negative prompt, no model names. shape = what the picture wants.',
-  video: 'video: a short clip with its own sound. prompt = one English paragraph that describes one continuous shot: who/what, the one visible action, setting, light, camera framing and movement, and the sound heard. seconds 5-8 (one beat; at most 10). shape landscape unless the idea is vertical/phone.',
+  video: 'video: a short clip with its own sound. prompt = one English paragraph that describes one continuous shot: who/what, the one visible action, setting, light, camera framing and movement, and the sound heard. Choose shape and seconds (5-10) to fit the idea and any applicable defaults. When unspecified by both, use landscape and 5-8 seconds.',
   music: 'music: a song or instrumental. prompt = English style tags: genre, mood, instruments, tempo, vocal type (e.g. "lo-fi hip hop, mellow, rhodes piano, vinyl crackle, 80 bpm, instrumental"). lyrics = full lyrics with [Verse]/[Chorus]/[Bridge] section titles in the language of the idea for a song, or empty for an instrumental. yue2 for sung songs, ace-step-1.5 for instrumentals/background music. seconds 60-150. A sung song must be long enough for every lyric line to be sung: YuE2 sings about one line every 9 seconds after a 15-20 second intro, so seconds = 20 + 9 x lines, at most 180; write fewer lines (8-16) rather than a longer song.',
   sfx: 'sfx: one sound effect or ambience (no music, no speech). prompt = a precise English description of the sound source, action, space and texture. seconds 2-10 for effects, up to 30 for ambience.',
   voice: 'voice: one spoken line. prompt = EXACTLY the words to say, in the language they should be spoken (keep quoted words verbatim; otherwise write the natural line the idea asks for). voice = a fitting speaker: sohee (Korean woman), ryan or aiden (English men), ono_anna (Japanese woman), vivian/serena (Chinese women), eric/dylan/uncle_fu (Chinese men); any speaker can speak any language. language = Korean, English, Japanese, Chinese or Auto. instruction = how to say it in English (emotion, pace, tone).',
@@ -83,9 +83,10 @@ export function createHomeCreate({ dataDir, picture, media, ask, assetExists = n
     const kinds = kind === 'auto' ? HOME_KINDS : [kind];
     const list = kinds.map(name => KIND_RULES[name] + '\n  models: ' + models[name].map(item => `${item.id} (${item.name}: ${item.strengths}${item.owned ? ' On this PC.' : item.owned === false ? ' Needs a download first.' : ''})`).join('; ')).join('\n- ');
     let data, brain;
+    let defaults = {};
     try {
       const answer = await ask({ maxTokens: 2400,
-        creativeTask:{task:({auto:'home',image:'picture',video:'home-video',music:'music'})[kind],text},
+        creativeTask:{task:({auto:'home',image:'picture',video:'home-video',music:'music'})[kind],text,onDefaults:values=>{ defaults = values; }},
         system: 'You are the making partner on the home screen of a local creative app. From one sentence, decide ' + (kind === 'auto' ? 'what kind of thing the person wants (image, video, music, sfx or voice; a still picture when unclear) and ' : '') + 'how to make it with one local model. Prefer a model already on this PC when it suits about as well. Keep any people adults. Give the reason in one short sentence in ' + (language === 'en' ? 'English' : 'Korean') + ', naming the model by its display name.\n\nKinds:\n- ' + list,
         prompt: `Idea: ${text}`, schema: { ...HOME_SUGGESTION_SCHEMA, properties: { ...HOME_SUGGESTION_SCHEMA.properties, kind: { type: 'string', enum: kinds } } } });
       ({ data, brain } = answer);
@@ -96,6 +97,14 @@ export function createHomeCreate({ dataDir, picture, media, ask, assetExists = n
       data = { kind: fallback, model: models[fallback][0].id, prompt: text, reason: '' }; brain = { kind: 'none' };
     }
     if (!models[data.kind]?.some(item => item.id === data.model)) data.model = models[data.kind][0].id;
+    // Use the same defaults when the model omits or contradicts a field.
+    // Never reapply them to the final create request.
+    if (brain.kind !== 'none' && data.kind === 'video') {
+      if (defaults.direction) data.shape = defaults.direction;
+      if (defaults.duration === 'short' && !(data.seconds >= 5 && data.seconds <= 6)) data.seconds = 6;
+      if (defaults.duration === 'mediumLength' && !(data.seconds >= 7 && data.seconds <= 10)) data.seconds = 8;
+    }
+    if (brain.kind !== 'none' && data.kind === 'image' && defaults.imageShape) data.shape = defaults.imageShape;
     return { ...data, shape: data.shape || (data.kind === 'image' ? 'square' : 'landscape'), brain, models: models[data.kind], environment: pictures.environment };
   }
 

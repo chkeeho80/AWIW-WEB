@@ -91,8 +91,9 @@ export async function referenceFor(input,context,signal) {
     if (bound.aborted || !brief) return input;
     const personal=context.task==='companion' && brief.recording && brief.reference?.enabled && !brief.unavailable
       ? context.preferences?.(topics,brief.items) : '';
-    const hint=[personal,workspaceHint(brief,topics,context.task,context.text)].filter(Boolean).join('\n');
+    const hint=[personal,workspaceHint(brief,topics,context.task,context.text,context.onDefaults)].filter(Boolean).join('\n');
     if (!hint) return input;
+    if (typeof input==='string' && context.task==='companion') return input+'\n\n'+hint;
     if (typeof input==='string') return hint+'\n\n'+input;
     if (input[0]?.role!=='system' || typeof input[0].content!=='string') return input;
     return [{...input[0],content:input[0].content+'\n\n'+hint},...input.slice(1)];
