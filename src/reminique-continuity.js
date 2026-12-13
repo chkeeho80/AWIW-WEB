@@ -1,5 +1,6 @@
 import { reasonLabel } from './reminique-labels.js';
 import { decisionQuestion } from './reminique-decisions.js';
+import { byRecall, resting, recallLabel, recallIntent, renderRecall } from './reminique-recall.js';
 
 const areas={'composer/video':'video','composer/image':'image','composer/music':'music','composer/voice':'voice',
   'composer/motion':'motion','composer/character-studio':'character','director/film':'canvas','edit/video':'edit'};
@@ -37,7 +38,7 @@ export function localIntent(text) {
     return {action:'pause',quietToday:false};
   if (/^(?:내\s*기억\s*보기|(?:뭘|뭐|어떤 걸)\s*기억(?:하고 있어|해|나)|(?:지난번에?|저번에?|우리|다음에)\s*(?:우리\s*)?뭐\s*하기로\s*했(?:더라|지|어)|what do you remember|show my memories|what did we decide)[?？]*$/i.test(line))
     return {action:'read'};
-  const question=decisionQuestion(line);
+  const question=recallIntent(line)||decisionQuestion(line);
   if(question)return question;
   const note=/^(?:기억해\s*줘|기억해\s*주세요|remember(?: this)?)[\s:：,]+(.+)$/i.exec(line) ||
     /^(.+?)\s+기억해\s*(?:줘|주세요)$/.exec(line);
@@ -134,7 +135,7 @@ export function mountContinuity({shell,L,getLocale,available,accept,back,insert,
       return L('기억해 뒀어. 이 문장은 네가 골라 보낼 때만 AI에게 전해져.','Saved here. Only you can send this note to the AI.');
     }
     if(intent.action==='decisions')return decisions(info,intent,scope);
-    const visible=info.memories.filter(m=>!m.paused&&!m.past);
+    const visible=info.memories.filter(m=>!m.paused&&!m.past&&!resting(m)).sort(byRecall);
     if(scope.work) {
       const w=info.work;
       if(!w)return L('이 작품의 저장 기록을 아직 확인할 수 없어.','I can’t find a saved record for this work yet.');
@@ -147,7 +148,8 @@ export function mountContinuity({shell,L,getLocale,available,accept,back,insert,
       for (const item of visible.slice(0,5)) progress.push((item.kind==='pending'?L('보류','Open'):item.kind==='plan'?L('결정','Decision'):L('메모','Note'))+' · '+describe(item));
       return progress.join('\n');
     }
-    return visible.length?L('최근에 기억해 둔 건 이거야.','Here’s what I remember.')+'\n'+
+    if(!visible.length&&info.memories.some(m=>!m.paused&&resting(m)))return L('쉬는 기억은 별에 남긴 기억에서 볼 수 있어.','Resting memories are still in the journal.');
+    return visible.length?L('지금 떠오르는 건 이거야.','Here’s what comes to mind.')+'\n'+
       visible.slice(0,5).map(row=>'· '+describe(row)).join('\n'):L('아직 꺼내 볼 기억이 없어.','There’s nothing to recall yet.');
   }
   // Only reveal a note after a click. Recheck its visibility and identity,
@@ -166,7 +168,11 @@ export function mountContinuity({shell,L,getLocale,available,accept,back,insert,
       resume.onclick=()=>void show({action:'read'},'',latest.id);
     } catch { /* The ordinary greeting works without a journal. */ }
   }
-  async function show(change={action:'read'},focusKey='',focusMemory='') {
+  function recall(intent,area){
+    const scope=currentWork();
+    void show({action:'read',...scope},'','',{scope,chat:true,area:scope.work?'':area,resting:intent.resting});
+  }
+  async function show(change={action:'read'},focusKey='',focusMemory='',view) {
     panel.hidden=false;
     shell.querySelector('#rmc-window').classList.add('rmc-customizing');
     shell.querySelector('[data-options]').setAttribute('aria-expanded','true');
@@ -175,14 +181,27 @@ export function mountContinuity({shell,L,getLocale,available,accept,back,insert,
     const previous=change.action==='read'?0:panel.scrollTop;
     if(change.action==='read')panel.textContent=L('기억을 찾고 있어…','Looking back…');
     try {
-      const info=await api(change);
+      let info=await api(change);
       if (id!==serial || panel.hidden) return;
+      if(view?.scope?.work&&change.action==='priority')info=await api({action:'read',...view.scope});
+      if(id!==serial||panel.hidden)return;
       panel.replaceChildren();
+      if(view){
+        if(view.chat&&identity(currentWork().work)!==identity(view.scope.work))throw new Error('409');
+        renderRecall({panel,info,view,L,getLocale,element,button,insert,
+          close:view.chat?back:()=>void show({action:'read'},'',view.id),
+          save:patch=>void show(patch,'','',{...view,changed:true,resting:false})});
+        return;
+      }
       const {enabled,revision,automatic,recording,style,questions,autoRevision,quietUntil,nextAt,relationshipRevision,memories}=info;
       const line=(text)=>element(panel,'p',text);
       const head=element(panel,'div','','rmc-row');
       const close=button(head,L('‹ 대화로','‹ Chat'),back);
       element(head,'strong',L('별에 남긴 기억','Memories')+' · '+memories.length);
+      if(memories.some(row=>row.recall&&!row.paused)){
+        button(panel,L('떠오르는 기억 보기','What stands out'),()=>void show({action:'read'},'','',{}),'rmc-recall-open');
+        if(memories.some(row=>!row.paused&&resting(row)))button(panel,L('쉬는 기억','Resting'),()=>void show({action:'read'},'','',{resting:true}));
+      }
       function option(label,key,on,patch) {
         const control=button(panel,'',()=>void show(patch,key),'rmc-switch');
         control.setAttribute('role','switch');
@@ -222,7 +241,11 @@ export function mountContinuity({shell,L,getLocale,available,accept,back,insert,
         const type=row.kind==='pending'?L('보류','Open'):row.kind==='plan'?L('결정','Decision'):row.kind==='note'?L('직접 남김','Note'):L('직접 말한 이유와 취향','Reason or preference');
         element(block,'small',(past.length?stamp(row):date)+' · '+type+(row.paused?L(' · 참고 중지',' · Paused'):''));
         element(block,'div',describe(row));
-        if(!row.paused && row.text) button(block,L('입력창에 넣기','Add to draft'),()=>insert(row.text));
+        if(!row.paused && row.text) button(block,L('입력창에 넣기','Add to draft'),()=>insert(row.text,row.id));
+        if(row.recall&&!row.paused){
+          block.dataset.level=row.recall.level;
+          button(block,recallLabel(row.recall.level,L),()=>void show({action:'read'},'','',{id:row.id}),'rmc-recall-link');
+        }
         forgetEntry(block,row);
         trail(block,past,false,forgetEntry);
       }
@@ -335,5 +358,5 @@ export function mountContinuity({shell,L,getLocale,available,accept,back,insert,
   document.addEventListener('visibilitychange',dismiss);
   for(const type of ['blur','hashchange','pagehide','awiw:languagechange'])window.addEventListener(type,dismiss);
   document.addEventListener('keydown',event=>{if(!whisper.hidden && event.key==='Escape')dismiss();},true);
-  return {show,hide,local,failure,dismiss,take,greeting,hasOffer:()=>!!offered};
+  return {show,hide,local,recall,failure,dismiss,take,greeting,hasOffer:()=>!!offered};
 }

@@ -67,11 +67,15 @@ export function mountCompanion({getLocale,isMotionReduced}) {
   let active=false,prior,drag,flight,request,lookup,reading,provider='',providerName='',notice='',unread=false;
   const history=[];
   let invitation='';
-  function insert(text) {
+  const draftSources=new Map();
+  function insert(text,memoryId) {
     menu(false);
     const next=draft.value+(draft.value?'\n':'')+text;
     if(next.length>draft.maxLength) feedback(L('입력창에 자리가 부족해. 초안을 조금 줄여 줘.','Shorten your draft to make room.'));
-    else {draft.value=next;grow();state();}
+    else {
+      if(typeof memoryId==='string')draftSources.set(memoryId,text);
+      draft.value=next;grow();state();
+    }
     draft.focus({preventScroll:true});
   }
   const back=()=>{menu(false);draft.focus({preventScroll:true});};
@@ -255,6 +259,10 @@ export function mountCompanion({getLocale,isMotionReduced}) {
     if (request) { request.abort();return; }
     const message=draft.value.trim();
     const intent=localIntent(message);
+    if(intent)draftSources.clear();
+    if(intent?.action==='recall'){
+      draft.value='';grow();state();continuity.recall(intent,currentArea());return;
+    }
     if(intent?.action==='personality'){
       draft.value='';grow();state();character();return;
     }
@@ -271,6 +279,9 @@ export function mountCompanion({getLocale,isMotionReduced}) {
     for(let i=history.length-1;i>=0 && recent.length<4 && history[i].brain===brain && history[i].scopeId===scopeId;i--)
       recent.unshift({message:history[i].message,reply:history[i].reply});
     const payload={brain,message,history:recent,language:getLocale()==='ko'?'ko':'en',area:currentArea(),...scope};
+    const lines=new Set(message.split('\n'));
+    const reused=[...draftSources].filter(([,text])=>lines.has(text)).map(([id])=>id);
+    if(reused.length)payload.reused=reused;
     if(invitation)payload.invitation=invitation;
     request=new AbortController();
     const pending=entry('mine',message);
@@ -297,6 +308,7 @@ export function mountCompanion({getLocale,isMotionReduced}) {
       if (!r.ok || !result.reply) throw new Error(result.error?.code);
       request.signal.throwIfAborted();
       const reply=result.reply;
+      draftSources.clear();
       invitation='';
       history.push({message,reply,brain,scopeId});
       if (history.length>4) history.shift();
@@ -418,13 +430,16 @@ export function mountCompanion({getLocale,isMotionReduced}) {
   $('[data-cancel]').onclick=()=>{confirmClear(false);$('[data-clear]').focus();};
   $('[data-clear]').onclick=()=>{
     if ($('[data-cancel]').hidden) {confirmClear(true);$('[data-cancel]').focus();return;}
-    reading?.abort();history.length=0;invitation='';log.replaceChildren();
+    reading?.abort();history.length=0;draftSources.clear();invitation='';log.replaceChildren();
     draft.value='';grow();menu(false);state();
     if (provider) feedback();
     draft.focus();
   };
   $('form').onsubmit=submit;
-  draft.oninput=()=>{grow();state();light.wake();};
+  draft.oninput=()=>{
+    for(const [id,text] of draftSources)if(!draft.value.includes(text))draftSources.delete(id);
+    grow();state();light.wake();
+  };
   box.addEventListener('keydown',event=>{
     event.stopPropagation();
     if(event.isComposing || event.keyCode===229) return;

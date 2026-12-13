@@ -5,6 +5,7 @@ import { isWorkspaceRequest } from './reminique-assist.mjs';
 import { validWork } from './reminique-works.mjs';
 import { createPersonality } from './reminique-personality.mjs';
 import { decisionSubject } from '../src/reminique-decisions.js';
+import { firstRecalled, isResting, recallOf, reinforced } from './reminique-recall.mjs';
 
 const day=86400000;
 const fail=(statusCode,message)=>Object.assign(new Error(message),{statusCode});
@@ -57,9 +58,9 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
     db.prepare("DELETE FROM companion_memories WHERE kind='reason' AND at<=?").run(Date.now()-30*day);
     // Group before filtering. A paused or forgotten decision must never
     // put a superseded one back in force.
-    const seen=new Set();
+    const seen=new Set(),now=Date.now();
     return list.all().map(({content,...row})=>{
-      const {retired,...record}=JSON.parse(content);
+      const {retired,uses,priority,...record}=JSON.parse(content);
       const item={...row,...record};
       const subject=item.workKey&&decisionSubject(item.text,item.kind);
       if(subject){
@@ -68,6 +69,8 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
         if(retired||seen.has(key))item.past=true;
         seen.add(key);
       }
+      const recall=recallOf(item,uses,priority,now);
+      if(recall)item.recall=recall;
       return item;
     });
   }
@@ -76,12 +79,35 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
     if (record.kind==='reason') return reasons.enabled && !state.omitted.has(record.topic);
     return ![...mentionedTopics(record.text)].some(topic=>state.omitted.has(topic));
   }
+  // Store the bounded reinforcement history with its source so forgetting
+  // removes it too. Keep the original date and identity of dream evidence.
+  function updateRecall(row,change) {
+    const record=JSON.parse(db.prepare('SELECT content FROM companion_memories WHERE id=?').get(row.id).content);
+    if(!change(record))return;
+    db.exec('BEGIN IMMEDIATE');
+    try{
+      db.prepare('UPDATE companion_memories SET content=? WHERE id=?').run(JSON.stringify(record),row.id);
+      bump.run();db.exec('COMMIT');
+    }catch(error){db.exec('ROLLBACK');throw error;}
+  }
+  function reuse(row,at){
+    if(row.recall.mode==='rest')return;
+    updateRecall(row,data=>{
+      const days=reinforced(data.uses,row.at,at);
+      if(days.at(-1)===row.recall.lastAt)return false;
+      data.uses=days;
+      return true;
+    });
+  }
   function save(record,area,at=Date.now()) {
     const all=items();
     const prior=all.find(item=>record.kind==='reason'
       ? item.kind==='reason' && item.topic===record.topic && item.action===record.action
       : !item.past && item.kind===record.kind && item.area===area && item.workKey===record.workKey && item.text===record.text);
-    if(prior && prior.at>at && prior.subject)return record.kind;
+    if(prior?.recall){
+      reuse(prior,at);
+      return record.kind;
+    }
     if (!prior && all.length>=100) return 'full';
     const id=prior?.id??randomUUID();
     db.exec('BEGIN IMMEDIATE');
@@ -109,7 +135,7 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
   }
   // Only fixed creative labels can cross the provider boundary automatically.
   // Personal notes and plans are available for local recall, never included here.
-  async function prepare({message,area,work},signal) {
+  async function prepare({message,area,work,reused=[]},signal) {
     if (skip(message)) return;
     const initial=settings();
     if (!initial.active) return;
@@ -117,10 +143,19 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
     // Two tabs may finish in the opposite order to the user's decisions.
     const at=work&&candidate&&decisionSubject(candidate.text,candidate.kind)?
       (lastDecisionAt=Math.max(Date.now(),lastDecisionAt+1)):undefined;
-    if (work && candidate && candidate.kind!=='reason') {
+    // Exact repetitions count. Inside a longer message, require both the
+    // user's explicit insertion and a complete, unchanged line.
+    const inserted=new Set(reused),lines=new Set(message.split(/\r?\n/));
+    const reusedHere=row=>row.recall&&row.area===area&&(
+      (row.kind==='note'&&!candidate&&row.text===message)||
+      (inserted.has(row.id)&&lines.has(row.text)));
+    const matches=inserted.size||(!candidate&&safeLine(message))?items().filter(reusedHere):[];
+    let workKey;
+    if (work && (matches.length || (candidate && candidate.kind!=='reason'))) {
       const selected=await works.find(work);
       if(!selected) return;
-      candidate.workKey=selected.key;
+      workKey=selected.key;
+      if(candidate)candidate.workKey=workKey;
     }
     const talks=await conversations();
     signal.throwIfAborted();
@@ -151,6 +186,11 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
       finish(reply) {
         const live=current();
         if(live&&persona)persona.finish(reply,talks.reasons.read());
+        if(matches.length&&live){
+          const eligible=matches.filter(row=>row.workKey===workKey&&allowed(row,live.state,live.reasons));
+          for(const row of eligible)reuse(row,Date.now());
+          if(eligible.some(row=>row.text===message))return;
+        }
         if (!candidate) return;
         if (live && allowed(candidate,live.state,live.reasons)) return save(candidate,area,at);
       },
@@ -178,7 +218,7 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
       memoryHistory.signals.reset();
       return {data:{invite:true,warm:relationship.mode==='answered'}};
     }
-    if (!['read','recent','toggle','forget','clear','keep','style','pause'].includes(action)) throw invalid();
+    if (!['read','recent','toggle','forget','clear','keep','style','pause','priority'].includes(action)) throw invalid();
     const selected=scoped?await works.find(body.work):null;
     if (scoped && !selected && action==='keep') throw stale();
     const {reasons}=await conversations();
@@ -187,8 +227,8 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
     const {revision,auto}=state;
     if (action==='recent') {
       if (!exact('area') || !areas.has(body.area)) throw invalid();
-      const last=state.active && (!scoped||selected) && items().find(row=>!row.past && row.text && row.area===body.area &&
-        row.workKey===selected?.key && allowed(row,state));
+      const last=state.active && (!scoped||selected) && items().filter(row=>!row.past && row.text && !isResting(row) &&
+        row.area===body.area && row.workKey===selected?.key && allowed(row,state)).sort(firstRecalled)[0];
       return {data:{id:last?.id??null}};
     } else if (action==='read') {
       if (!exact()) throw invalid();
@@ -205,6 +245,15 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
       if (body.revision!==revision) throw stale();
       if (action==='toggle' && exact('revision','enabled') && typeof body.enabled==='boolean') {
         db.prepare('UPDATE companion_control SET enabled=?,revision=revision+1 WHERE id=1').run(+body.enabled);
+      } else if(action==='priority' && exact('revision','id','mode') && typeof body.id==='string' &&
+        ['auto','hold','rest'].includes(body.mode)){
+        const row=items().find(r=>r.id===body.id);
+        if(!row?.recall||!allowed(row,state,reasons.read([],false)))throw stale();
+        updateRecall(row,data=>{
+          if(body.mode==='auto')delete data.priority;
+          else data.priority=body.mode;
+          return true;
+        });
       } else if (action==='forget' && exact('revision','id') && typeof body.id==='string') {
         forget(body.id);
       } else if (action==='clear' && exact('revision')) {
@@ -228,7 +277,7 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
     const {reasons}=await conversations();
     const state=settings(),journal=reasons.read([],false);
     return {active:state.active,omitted:state.omitted,revision:[state.revision,journal.revision,state.auto.revision].join('/'),
-      rows:state.active?items().filter(row=>(includePast||!row.past)&&allowed(row,state,journal)):[]};
+      rows:state.active?items().filter(row=>(includePast||(!row.past&&!isResting(row)))&&allowed(row,state,journal)):[]};
   }
   // The dream and edit greetings compete for the same quiet interval as Synavique.
   async function dreamTurn() {

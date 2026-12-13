@@ -1337,15 +1337,15 @@
     },
     {
       "path": "src/reminique-companion.css",
-      "sha256": "b96dada3817c9affe0fd1f0be1ed8528db31a2c739460e9bc24f2ce70dae5385"
+      "sha256": "b51183178627d5770474f56e566ec4180e30c63aafb3c451d5a27f52c0466782"
     },
     {
       "path": "src/reminique-companion.js",
-      "sha256": "8c974733fb56a9fd172d9e9a1fe67c86f5fef81f95245367e5b9e8634c506d1d"
+      "sha256": "4953e763e3a96816896a7902b26f5ef83a15ba4c7d487dffe7c036fd8f983629"
     },
     {
       "path": "src/reminique-continuity.js",
-      "sha256": "180354d172e0cc5274c67f18072a10c63bc00237bd52c906b4bdc78ca88c0480"
+      "sha256": "cd961dffe2ec7ff36ab1600e408939f2b64d944dae5a6e52238559cd1b4090ef"
     },
     {
       "path": "src/reminique-curiosity.js",
@@ -1357,7 +1357,7 @@
     },
     {
       "path": "src/reminique-dreams.js",
-      "sha256": "25c7efd2c803781674b3b7bfdc033ff3cd6af4265724f736daec23dc3a0abc85"
+      "sha256": "20731106b60c17a3e44795f468fbb97c5798785faa51d415fcf236a2a66dfafa"
     },
     {
       "path": "src/reminique-field.js",
@@ -1398,6 +1398,10 @@
     {
       "path": "src/reminique-playback.js",
       "sha256": "26e09ec02dc4d7cda16207c0a34267c9d906b97f9a76c474bf086b1d0385087f"
+    },
+    {
+      "path": "src/reminique-recall.js",
+      "sha256": "d68044b2f721d4a436564efcc6333229757b6f3d818e8fc9ac70f83794fa80c2"
     },
     {
       "path": "src/reminique-reflections.js",
@@ -1727,8 +1731,8 @@
   "outputs": [
     {
       "path": "public/app/app.js",
-      "size": 460615,
-      "sha256": "ab82e03b5a79baa161c7c7749a8f2e9e5e220e3d2f25637e2a7fd4c063d9dbec"
+      "size": 467888,
+      "sha256": "8453c2dd4e62b045aa27f5faef65e3f2180c0a67afc6b0e2d562cfbcec867e12"
     },
     {
       "path": "public/app/chunks/ai-connection-settings-QDYHE6CR.js",
@@ -2202,8 +2206,8 @@
     },
     {
       "path": "public/app/styles-15.css",
-      "size": 31856,
-      "sha256": "8a6c2d6139942ceb314c4da4c7d899eb262bff2dae9b271c1c54870fc754c96b"
+      "size": 35830,
+      "sha256": "7fcc9941834a748b90828d56d03f373fd5fc4e10cfaeb604f0725edb7bfb8549"
     }
   ],
   "styles": [

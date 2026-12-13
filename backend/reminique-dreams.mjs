@@ -1,6 +1,7 @@
 import { createHash,randomUUID } from 'node:crypto';
 import { isWorkspaceRequest } from './reminique-assist.mjs';
 import { validWork } from './reminique-works.mjs';
+import { isResting, orderForDream } from './reminique-recall.mjs';
 import { keyOf } from './reminique-creation.mjs';
 import { mentionedTopics } from './reminique-context.mjs';
 import { createDreamVisits } from './reminique-visits.mjs';
@@ -90,10 +91,10 @@ export function createDreams({db,works,continuity,gallery,host={},jobAssets}) {
     const sources=new Map();
     if (!state.active) return {sources,state};
     const allowed=(kind,text='')=>!['medium',...(domains[kind]||[]),...mentionedTopics(text)].some(key=>state.omitted.has(key));
-    function add(key,kind,at,label,details,scope='') {
+    function add(key,kind,at,label,details,scope='',recall) {
       if(!allowedText(label) || !allowed(kind,label))return;
       const version=hash([key,kind,label,details,scope,at]);
-      sources.set(key,{key,kind,at,label,details,scope,version});
+      sources.set(key,{key,kind,at,label,details,scope,version,recall});
     }
     for (const {key,kind,at,title,...progress} of catalog.values()) {
       if (!at || !title || /^(?:이름 없는 작업|새 작업|Untitled(?: work)?)(?: \d+)?$/i.test(title))continue;
@@ -104,7 +105,7 @@ export function createDreams({db,works,continuity,gallery,host={},jobAssets}) {
       if(row.kind==='reason') {
         if (row.cause!=='personal' || !row.topic) continue;
         add('m:'+row.id,'preference',row.at,row.topic+' '+row.value,{},'');
-      } else add('m:'+row.id,row.kind,row.at,row.text,{},row.workKey||'');
+      } else add('m:'+row.id,row.kind,row.at,row.text,{},row.workKey||'',row.recall);
     }
     for(const row of impressions.list(state)){
       const label=row.name.replace(/\.[^.]+$/,'').slice(0,86);
@@ -152,6 +153,7 @@ export function createDreams({db,works,continuity,gallery,host={},jobAssets}) {
           ...(/^[as]:/.test(ref.key)?{assetId:ref.key.slice(2)}:{})};
       })};
       if(refs.some(ref=>past.has(ref.key)))dream.pastDecision=true;
+      else if(refs.some(ref=>isResting(sources.get(ref.key))))dream.restingMemory=true;
       else if(target && refs.some(ref=>sources.get(ref.key).scope===target)) {
         dream.visit=visits.status(dream,target,board);
         inspect?.(dream,target,board);
@@ -177,7 +179,7 @@ export function createDreams({db,works,continuity,gallery,host={},jobAssets}) {
     return target&&{...target,revision:state.revision};
   }
   function pick(sources,work,focus) {
-    const rows=[...sources.values()].sort((a,b)=>b.at-a.at||a.key.localeCompare(b.key));
+    const rows=orderForDream([...sources.values()].sort((a,b)=>b.at-a.at||a.key.localeCompare(b.key)));
     const first=focus?sources.get('s:'+focus):work?rows.find(r=>r.scope===keyOf(work.kind,work.id)):rows[0];
     if (!first) return [];
     const chosen=[first],used=new Set([first.label]);
