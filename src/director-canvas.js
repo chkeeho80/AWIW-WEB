@@ -452,7 +452,6 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     const group = groups.find(row => !cut(row)) || groups[0] || null, ids = group ? group.nodeIds : [node.id];
     const rows = ids.map(byId).filter(row => row && ['image', 'video'].includes(row.kind) && media(row) && result(row)?.status === 'done' && !result(row)?.earlier).sort((a, b) => a.y - b.y || a.x - b.x);
     return { group, rows: rows.some(row => row.id === node.id) ? rows : [node, ...rows] }; }
-  const viewerVideo = () => host?.querySelector('[data-dc-viewer] video.dc-vw-media');
   // --- taking a frame or a piece out of a video card ------------------------------------
   // Opened from the card's tools: a strip under the card turns its own video frame by frame. A frame taken becomes a picture card beside
   // it at the video's full size; a marked piece becomes a video card. (It lived in the large view, where nobody found it.)
