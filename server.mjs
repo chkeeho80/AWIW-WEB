@@ -118,14 +118,18 @@ function isPublicFile(path) {
   return local==='index.html'||segments[0]==='src'||segments[0]==='public';
 }
 // A large list (the library table is a few megabytes) goes compressed when the browser accepts it: a quick gzip level
-// turns 4 MB into well under 1 MB, which matters most when the app is opened from another device.
+// turns 4 MB into well under 1 MB, which matters most when the app is opened from another device. On this computer
+// itself the bytes never leave memory, so packing them would only add time.
 const COMPRESS_FROM=256*1024,packedAnswers=new WeakMap();
+// A tunnel (cloudflared, Tailscale Funnel) also arrives from 127.0.0.1 but says whom it forwards for: that still packs.
+const fromThisComputer=request=>/^(::1|127\.\d+\.\d+\.\d+|::ffff:127\.\d+\.\d+\.\d+)$/.test(String(request.socket?.remoteAddress||''))
+  &&!['x-forwarded-for','forwarded','cf-connecting-ip','tailscale-funnel-request','x-real-ip'].some(name=>request.headers[name]!==undefined);
 function send(request,response,status,data,headers={}) {
   if(response.destroyed||response.writableEnded)return;
   const json=typeof data!=='string',body=json?JSON.stringify(data):data+'\n';
   const head={...securityHeaders,'Content-Type':json?'application/json; charset=utf-8':'text/plain; charset=utf-8',
     ...(json?{'X-AWIW-Civitai-Visit-Domain':normalizeCivitaiVisitDomain(request.civitaiVisitDomain?.())}:{}),...headers};
-  if(json&&body.length>=COMPRESS_FROM&&request.method!=='HEAD'&&/\bgzip\b/.test(String(request.headers['accept-encoding']||''))){
+  if(json&&body.length>=COMPRESS_FROM&&request.method!=='HEAD'&&!fromThisComputer(request)&&/\bgzip\b/.test(String(request.headers['accept-encoding']||''))){
     // An answer object sent again unchanged (the library table) reuses the body packed the first time.
     const packedBefore=packedAnswers.get(data);
     const finish=(error,packed)=>{
@@ -704,7 +708,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
   const modelQueries=createModelQueries({library,civitai,hashEnrichment,assetProvenance});
   const modelRoleOverrides=await start('modelRoleOverrides',createModelRoleOverrides,{dataDir:resolve(dataDir)});
   const modelNotes=await start('modelNotes',createModelNotes,{dataDir:resolve(dataDir)});
-  const modelAssetCatalog=await start('modelAssetCatalog',createModelAssetCatalog,{library,modelQueries,roleOverrides:modelRoleOverrides,getVoicePackages:()=>voiceModelAssets.list(),getLocalAiPackages:()=>promptAi.runtime.assetInventory?.()||{items:[],sources:[]}});
+  const modelAssetCatalog=await start('modelAssetCatalog',createModelAssetCatalog,{warmAfterMs:process.env.AWIW_WARM_LIBRARY==='0'?0:3000,library,modelQueries,roleOverrides:modelRoleOverrides,getVoicePackages:()=>voiceModelAssets.list(),getLocalAiPackages:()=>promptAi.runtime.assetInventory?.()||{items:[],sources:[]}});
   const server=createServer((request,response)=>httpLifecycle.track(request,response,async signal=>{
     // Presentation preference travels beside canonical API payloads so MCP
     // validators and remote submission identities keep their original URLs.
@@ -1011,6 +1015,9 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
   server.requestTimeout=30000;
   server.headersTimeout=15000;
   library.reconcileSources?.();
+  // The Library's image list is made once shortly after start (or read back from its saved file), so the first visit to
+  // Images finds it ready. It only reads the catalog; a failure leaves the visit to make it as before.
+  if(process.env.AWIW_WARM_LIBRARY!=='0'){const warm=setTimeout(()=>{gallery?.warmTable?.('image').catch(()=>{});},1500);warm.unref?.();}
   return {server,synavique,activity,settings,aiConnections,remoteAiConnections,youtube,executionEnvironments,environmentMigration,operations:Object.freeze({activity:activity.operations,settings:settings.operations}),library,modelQueries,civitai,gallery,comfy,modelHub,components,prompts,promptAi,imageEditPromptAssist,imageEditGuidance,musicAi,voice,videoIdeas,imageRemix,studio,modelActions,assetDeletions,characterPermanentDelete,assetMoves,assetProvenance,updates,curate,hashEnrichment,characterStudio,characterPacks,characterMcp,characterAssets,close:()=>lifecycle.close()};
   } catch(error) { return lifecycle.rollback(error); }
 }

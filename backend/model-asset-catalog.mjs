@@ -24,12 +24,16 @@ const packageCapabilities = Object.freeze({ fileActions: false, selectable: fals
 // This is a bounded metadata projection over existing owners. Files keep their
 // original IDs and actions; packages do not acquire file or directory mutation
 // privileges merely because they appear in the same asset browser.
-export function createModelAssetCatalog({ library, modelQueries, getVoicePackages = async () => ({ items: [] }), getLocalAiPackages = async () => ({ items: [], sources: [] }), catalog, roleOverrides, cacheMs = 1500, clock = () => Date.now() } = {}) {
+export function createModelAssetCatalog({ library, modelQueries, getVoicePackages = async () => ({ items: [] }), getLocalAiPackages = async () => ({ items: [], sources: [] }), catalog, roleOverrides, cacheMs = 1500, clock = () => Date.now(), warmAfterMs = 0 } = {}) {
   if (!library || !modelQueries) throw new Error('Model assets require the existing model library and queries.');
   const purposes = createModelPurposeCatalog(catalog === undefined ? {} : { catalog });
   const roles = createModelRoleClassifier(catalog === undefined ? {} : { catalog });
   let cached = null, pending = null, revision = 0, librarySnapshot=null;
-  const invalidate = () => { revision++; cached = null; librarySnapshot=null; };
+  // With warmAfterMs the list is made again in the background once model changes have been quiet that long (the start-up
+  // folder scans emit several in a row), so the Models screen finds it ready instead of making it on the visit.
+  let warmTimer=null,closed=false;
+  const warmSoon = () => { if (!warmAfterMs || closed) return; clearTimeout(warmTimer); warmTimer = setTimeout(() => { warmTimer = null; if (!closed) snapshot().catch(() => {}); }, warmAfterMs); warmTimer.unref?.(); };
+  const invalidate = () => { revision++; cached = null; librarySnapshot=null; warmSoon(); };
   const unsubscribe = library.subscribe?.(invalidate);
   // Civitai's semantic notifications exclude preview registration/job writes in
   // its shared cache DB. Those writes must not rebuild every browsing title.
@@ -244,5 +248,6 @@ export function createModelAssetCatalog({ library, modelQueries, getVoicePackage
     await roleOverrides.set(item, input, options);
     return classification(id);
   }
-  return { list, sources, read, classification, setClassification, invalidate, close() { unsubscribe?.(); unsubscribeMetadata?.(); unsubscribeRoles?.(); invalidate(); } };
+  warmSoon();
+  return { list, sources, read, classification, setClassification, invalidate, close() { closed = true; clearTimeout(warmTimer); unsubscribe?.(); unsubscribeMetadata?.(); unsubscribeRoles?.(); invalidate(); } };
 }

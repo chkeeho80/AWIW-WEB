@@ -1,4 +1,4 @@
-import {promises as fs,constants} from 'node:fs';
+import {promises as fs,constants,readFileSync} from 'node:fs';
 import path from 'node:path';
 import {createHash,randomUUID} from 'node:crypto';
 import {DatabaseSync} from 'node:sqlite';
@@ -15,12 +15,44 @@ const failure=(statusCode,message)=>Object.assign(new Error(message),{statusCode
 export function createGalleryTable({db,dataDir,catalogRevision,openCachedThumbnail,thumbnailName,resolveBases=()=>new Map(),isClosed=()=>false,loadSharp=()=>import('sharp').then(module=>module.default)}){
   const directory=path.join(dataDir,'gallery-table');
   let tiles=null,ready=null,sharpPromise=null,building=null,tilesVersion=0,stopped=false;
-  const indexes=new Map(),sheets=new Map();let covered=false;
+  const indexes=new Map(),sheets=new Map(),saved=new Set();let covered=false;
+  const tileChanges=()=>tiles.prepare('SELECT changes FROM meta WHERE id=1').get().changes;
+  const nextVersion=()=>{tilesVersion++;try{tiles?.prepare('UPDATE meta SET version=? WHERE id=1').run(tilesVersion);}catch{/* closing */}sheets.clear();};
+  // The list as last made is kept in a file beside the far tiles, so the first visit after a restart reads it instead of
+  // working through 40,000 pictures again. It is used only while the catalog's table revision is still the same.
+  const listFile=mediaType=>path.join(directory,`list-${mediaType}.json`);
+  function restoreList(mediaType,revision){
+    try{
+      const kept=JSON.parse(readFileSync(listFile(mediaType),'utf8'));
+      if(kept?.format!==1||kept.revision!==revision||kept.mediaType!==mediaType||!Array.isArray(kept.data?.ids)||!Array.isArray(kept.thumbs)||kept.thumbs.length!==kept.data.ids.length)return null;
+      saved.add(mediaType+'|'+revision);
+      return{revision,key:kept.key,mediaType,thumbs:kept.thumbs,list:kept.data.ids.map((id,at)=>({id,thumbnail_signature:kept.thumbs[at]})),data:kept.data};
+    }catch{return null;}
+  }
+  async function saveList(made){
+    const mark=made.mediaType+'|'+made.revision;if(saved.has(mark))return;saved.add(mark);
+    const target=listFile(made.mediaType),temporary=target+'.'+randomUUID()+'.tmp';
+    try{
+      await fs.mkdir(directory,{recursive:true});
+      await fs.writeFile(temporary,JSON.stringify({format:1,revision:made.revision,key:made.key,mediaType:made.mediaType,thumbs:made.thumbs,data:made.data}),{flag:'wx'});
+      await fs.rename(temporary,target);
+    }catch{saved.delete(mark);}finally{await fs.unlink(temporary).catch(()=>{});}
+  }
   async function open(){
     ready??=(async()=>{
       await fs.mkdir(directory,{recursive:true});
       tiles=new DatabaseSync(path.join(directory,'far-tiles.sqlite3'));
       tiles.exec('PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000; CREATE TABLE IF NOT EXISTS tiles(id TEXT PRIMARY KEY,signature TEXT NOT NULL,rgb BLOB NOT NULL)');
+      // A new tiles file starts its version from the clock, so a browser never mistakes its sheets for an older file's.
+      // What survives a restart: the version the screen asks sheets by, a count of every tile written, and which list and
+      // tiles each sheet file on disk was drawn from. A sheet whose record still matches is sent as it is.
+      tiles.exec(`CREATE TABLE IF NOT EXISTS meta(id INTEGER PRIMARY KEY CHECK(id=1),version INTEGER NOT NULL,changes INTEGER NOT NULL);
+        INSERT OR IGNORE INTO meta VALUES(1,${Math.floor(Date.now()/1000)},0);
+        CREATE TRIGGER IF NOT EXISTS tiles_written_insert AFTER INSERT ON tiles BEGIN UPDATE meta SET changes=changes+1 WHERE id=1; END;
+        CREATE TRIGGER IF NOT EXISTS tiles_written_update AFTER UPDATE ON tiles BEGIN UPDATE meta SET changes=changes+1 WHERE id=1; END;
+        CREATE TRIGGER IF NOT EXISTS tiles_written_delete AFTER DELETE ON tiles BEGIN UPDATE meta SET changes=changes+1 WHERE id=1; END;
+        CREATE TABLE IF NOT EXISTS sheet_files(name TEXT PRIMARY KEY,mark TEXT NOT NULL,changes INTEGER NOT NULL)`);
+      tilesVersion=tiles.prepare('SELECT version FROM meta WHERE id=1').get().version;
     })();
     await ready;
   }
@@ -40,6 +72,7 @@ export function createGalleryTable({db,dataDir,catalogRevision,openCachedThumbna
   function index(mediaType='image'){
     const revision=catalogRevision(),cached=indexes.get(mediaType);
     if(cached?.revision===revision)return cached;
+    const restored=restoreList(mediaType,revision);if(restored){indexes.set(mediaType,restored);return restored;}
     const bases=resolveBases(),list=rows(mediaType),folders=[],folderAt=new Map(),models=[],modelAt=new Map();
     const place=(names,at,value)=>{let found=at.get(value);if(found===undefined){found=names.length;names.push(value);at.set(value,found);}return found;};
     const ids=[],files=[],w=[],h=[],t=[],folder=[],model=[],favorite=[],thumbs=[];
@@ -52,9 +85,15 @@ export function createGalleryTable({db,dataDir,catalogRevision,openCachedThumbna
     }
     const made={revision,key:createHash('sha256').update(mediaType+'|'+revision).digest('hex').slice(0,16),mediaType,list,thumbs,
       data:{ids,files,w,h,t,folder,model,favorite,folders,models,cell:CELL,sheetCells:SHEET_CELLS,sheets:Math.ceil(ids.length/PER_SHEET)}};
-    indexes.set(mediaType,made);return made;
+    indexes.set(mediaType,made);saveList(made);return made;
   }
   function progress(current){
+    // Counting ready tiles reads every tile's signature; the count is kept until a tile is written or the list changes.
+    const changes=tileChanges();
+    if(current.progress?.changes===changes)return current.progress.value;
+    const value=countTiles(current);current.progress={changes,value};return value;
+  }
+  function countTiles(current){
     const known=new Map(tiles.prepare('SELECT id,signature FROM tiles').all().map(row=>[row.id,row.signature]));
     let done=0,waiting=0;
     for(let at=0;at<current.list.length;at++){const sig=current.thumbs[at];if(!sig)continue;if(known.get(current.list[at].id)===sig)done++;else waiting++;}
@@ -82,13 +121,13 @@ export function createGalleryTable({db,dataDir,catalogRevision,openCachedThumbna
       const worker=async()=>{
         while(next<queue.length&&!stopped&&!isClosed()){
           const r=queue[next++];
-          try{const rgb=await farTile(sharp,r);if(rgb&&!stopped){write.run(r.id,r.thumbnail_signature,rgb);if(++since>=400){since=0;tilesVersion++;sheets.clear();}}}
+          try{const rgb=await farTile(sharp,r);if(rgb&&!stopped){write.run(r.id,r.thumbnail_signature,rgb);if(++since>=400){since=0;nextVersion();}}}
           catch{/* A thumbnail that cannot be read keeps its grey tile; the next pass tries again. */}
           if(next%64===0)await new Promise(resolve=>setImmediate(resolve));
         }
       };
       await Promise.all([worker(),worker(),worker()]);
-      tilesVersion++;sheets.clear();
+      nextVersion();
     })().catch(()=>{}).finally(()=>{building=null;});
     return building;
   }
@@ -110,6 +149,8 @@ export function createGalleryTable({db,dataDir,catalogRevision,openCachedThumbna
     await open();const current=index(mediaType),pages=Math.ceil(current.list.length/PER_SHEET);
     if(!Number.isInteger(page)||page<0||page>=Math.max(1,pages))throw failure(404,'This part of the library table does not exist.');
     const name=`sheet-${mediaType}-${page}.jpg`,mark=current.key+':'+tilesVersion+':'+page;
+    const changes=tileChanges(),record=tiles.prepare('SELECT mark,changes FROM sheet_files WHERE name=?').get(name);
+    if(sheets.get(name)!==mark&&record?.mark===mark&&record.changes===changes&&await fs.access(path.join(directory,name)).then(()=>true,()=>false))sheets.set(name,mark);
     if(sheets.get(name)!==mark){
       sharpPromise??=loadSharp();const sharp=await sharpPromise;
       const pixels=Buffer.alloc(SHEET_PIXELS*SHEET_PIXELS*3,0x12),read=tiles.prepare('SELECT signature,rgb FROM tiles WHERE id=?');
@@ -123,6 +164,7 @@ export function createGalleryTable({db,dataDir,catalogRevision,openCachedThumbna
       const temporary=path.join(directory,'.'+name+'.'+randomUUID()+'.tmp');
       try{await fs.writeFile(temporary,output,{flag:'wx'});await fs.rename(temporary,path.join(directory,name));}finally{await fs.unlink(temporary).catch(()=>{});}
       sheets.set(name,mark);
+      tiles.prepare('INSERT INTO sheet_files(name,mark,changes) VALUES(?,?,?) ON CONFLICT(name) DO UPDATE SET mark=excluded.mark,changes=excluded.changes').run(name,mark,changes);
     }
     const handle=await fs.open(path.join(directory,name),constants.O_RDONLY),info=await handle.stat();
     return{handle,mime:'image/jpeg',size:info.size,cacheKey:mark};

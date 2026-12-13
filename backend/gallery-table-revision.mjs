@@ -3,6 +3,8 @@
 // picture is filed under. Search and relation queues, presence checks, thumbnail jobs and every other write to the
 // catalog leave it alone, so opening Images after them no longer rebuilds 40,000 rows and the far-tile sheets.
 // Triggers also see writes from other connections (the catalog worker). Nothing the person made is rewritten.
+import {randomUUID} from 'node:crypto';
+
 const WATCHED={
   images:['id','source_id','file','folder','width','height','modified','favorite','availability','thumbnail_signature','summary','format'],
   sources:['name','path'],
@@ -32,6 +34,10 @@ export function createGalleryTableRevision(db){
     }
   }
   watch();
+  // A catalog made anew starts counting from 0 again; its own random mark keeps a list saved for an earlier catalog from being taken for it.
+  db.exec('CREATE TABLE IF NOT EXISTS gallery_table_epoch(id INTEGER PRIMARY KEY CHECK(id=1),token TEXT NOT NULL)');
+  db.prepare('INSERT OR IGNORE INTO gallery_table_epoch VALUES(1,?)').run(randomUUID());
+  const epoch=db.prepare('SELECT token FROM gallery_table_epoch WHERE id=1').get().token;
   const read=db.prepare('SELECT revision FROM gallery_table_revision WHERE id=1');
-  return()=>{if(watched.size<Object.keys(WATCHED).length)watch();return String(read.get()?.revision??0);};
+  return()=>{if(watched.size<Object.keys(WATCHED).length)watch();return epoch+'.'+(read.get()?.revision??0);};
 }
