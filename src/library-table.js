@@ -31,7 +31,7 @@ export function createLibraryTable({ escapeHtml, toast, openImage, openVideo, op
   let vw = 1, vh = 1, dpr = 1, frame = 0, anim = null, flight = 0, flying = false, hover = null, focus = null, drag = null;
   const cam = { x: 0, y: 0, k: 1 }; let remembered = null, landing = false, resume = false, doors = [];
   let sheets = [], sheetVersion = -1, tilesKey = '', snap = null, layoutMark = 0, sheetMark = 0;
-  const thumbs = new Map(), pending = new Map(), failed = new Map(); let thumbPixels = 0, wanted = [], loading = 0;
+  const thumbs = new Map(), pending = new Map(), failed = new Map(); let thumbPixels = 0, wanted = [], loading = 0, listMark = 0, freshTimer = 0;
   const $ = selector => root?.querySelector(selector);
   const esc = value => escapeHtml(String(value ?? ''));
   const number = value => Number(value).toLocaleString(getLocale() === 'ko' ? 'ko-KR' : 'en-US');
@@ -167,17 +167,17 @@ export function createLibraryTable({ escapeHtml, toast, openImage, openVideo, op
     while (loading < 6 && wanted.length) {
       const want = wanted.shift(), index = want.index, have = thumbs.get(index);
       if (pending.has(index) || (have && (have.full || !want.full)) || (failed.get(index) || 0) > performance.now()) continue;
-      const token = alive; loading++; pending.set(index, true);
+      const token = alive, mark = listMark; loading++; pending.set(index, true);
       fetch(url(index) + '/thumbnail').then(response => { if (!response.ok) throw new Error(String(response.status)); return response.blob(); })
         .then(blob => createImageBitmap(blob, want.full ? undefined : { resizeHeight: 168, resizeQuality: 'medium' }))
         .then(bitmap => {
-          if (token !== alive) { bitmap.close(); return; }
+          if (token !== alive || mark !== listMark) { bitmap.close(); return; }
           const old = thumbs.get(index); if (old) { thumbPixels -= old.bitmap.width * old.bitmap.height; old.bitmap.close(); }
           thumbs.set(index, { bitmap, full: Boolean(want.full), used: frame }); thumbPixels += bitmap.width * bitmap.height;
           if (thumbPixels > THUMB_BUDGET) { for (const [key, entry] of [...thumbs].sort((a, b) => a[1].used - b[1].used)) { if (thumbPixels <= THUMB_BUDGET * .8 || entry.used >= frame - 2) break; thumbPixels -= entry.bitmap.width * entry.bitmap.height; entry.bitmap.close(); thumbs.delete(key); } }
           schedule();
-        }).catch(() => { failed.set(index, performance.now() + 6000); })
-        .finally(() => { if (token !== alive) return; pending.delete(index); loading--; pump(); });
+        }).catch(() => { if (mark === listMark) failed.set(index, performance.now() + 6000); })
+        .finally(() => { if (token !== alive || mark !== listMark) return; pending.delete(index); loading--; pump(); });
     }
   }
 
@@ -185,7 +185,7 @@ export function createLibraryTable({ escapeHtml, toast, openImage, openVideo, op
   function drawUnit(unit, x, y, k, want) {
     const sx = x * k + cam.x, sy = y * k + cam.y, sw = unit.w * k, sh = H * k;
     if (sx > vw || sy > vh || sx + sw < 0 || sy + sh < 0) return;
-    const isFocus = focus?.unit === unit, index = unit.top, alpha = heldGone.has(index) ? .05 : focus ? (isFocus ? 1 : .09) : searching && !unit.hit ? .06 : 1;
+    const isFocus = focus?.unit === unit, index = unit.top, alpha = gone(index) ? .05 : focus ? (isFocus ? 1 : .09) : searching && !unit.hit ? .06 : 1;
     ctx.globalAlpha = alpha;
     if (sh > 64 && unit.pics.length > 1 && !isFocus && alpha === 1) {
       // the rest of the shoot, tucked under the top picture
@@ -219,7 +219,7 @@ export function createLibraryTable({ escapeHtml, toast, openImage, openVideo, op
     const sx = x * k + cam.x, sy = y * k + cam.y, sw = unit.w * k, sh = H * k;
     if (sx > vw || sy > vh || sx + sw < 0 || sy + sh < 0) return;
     const index = unit.top, cells = data.sheetCells * data.sheetCells, sheet = sheets[(index / cells) | 0], cell = index % cells, dim = focus ? unit !== focus.unit : searching && !unit.hit;
-    if (dim) ctx.globalAlpha = focus ? .09 : .06; if (heldGone.has(index)) ctx.globalAlpha = .05;
+    if (dim) ctx.globalAlpha = focus ? .09 : .06; if (gone(index)) ctx.globalAlpha = .05;
     if (sheet) ctx.drawImage(sheet, (cell % data.sheetCells) * CELL + .5, ((cell / data.sheetCells) | 0) * CELL + .5, CELL - 1, CELL - 1, sx, sy, sw, sh);
     else { ctx.fillStyle = '#1d1d1f'; ctx.fillRect(sx, sy, sw, sh); }
     if (dim) ctx.globalAlpha = 1;
@@ -232,7 +232,7 @@ export function createLibraryTable({ escapeHtml, toast, openImage, openVideo, op
     const made = snap?.canvas || document.createElement('canvas'); made.width = Math.max(1, Math.ceil(world.w * scale)); made.height = Math.max(1, Math.ceil(world.h * scale));
     const pen = made.getContext('2d'), cells = data.sheetCells * data.sheetCells; pen.imageSmoothingQuality = 'low'; pen.clearRect(0, 0, made.width, made.height);
     for (const unit of units) {
-      const index = unit.top, sheet = sheets[(index / cells) | 0], cell = index % cells; pen.globalAlpha = heldGone.has(index) ? .05 : searching && !unit.hit ? .06 : 1;
+      const index = unit.top, sheet = sheets[(index / cells) | 0], cell = index % cells; pen.globalAlpha = gone(index) ? .05 : searching && !unit.hit ? .06 : 1;
       if (sheet) pen.drawImage(sheet, (cell % data.sheetCells) * CELL + .5, ((cell / data.sheetCells) | 0) * CELL + .5, CELL - 1, CELL - 1, unit.x * scale, unit.y * scale, unit.w * scale, H * scale);
       else { pen.fillStyle = '#1d1d1f'; pen.fillRect(unit.x * scale, unit.y * scale, unit.w * scale, H * scale); }
     }
@@ -793,14 +793,18 @@ export function createLibraryTable({ escapeHtml, toast, openImage, openVideo, op
     if (shed) { shed.busy.delete(id); readShed(); }
   }
   // ---- more: where the picture can be sent, and what can be done with its file ---------------
-  const fileOps = { onApplied: () => reloadKeeping() }, assetDelete = createAssetDelete({ escapeHtml: esc, toast, ...fileOps }), assetMove = createAssetMove({ escapeHtml: esc, toast, ...fileOps });
+  const fileOps = { onApplied: () => { if (root) freshen(alive); } }, assetDelete = createAssetDelete({ escapeHtml: esc, toast, ...fileOps, onDeleted: asset => {
+    // A deleted picture leaves the table at once; the library's new list follows a moment later.
+    const id = asset?.id || asset?.assetId; if (!id || !root || !data) return; heldGone.add(id); snap = null;
+    if (focus && data.ids[focus.pic] === id) closeFocus(); schedule();
+  } }), assetMove = createAssetMove({ escapeHtml: esc, toast, ...fileOps });
   // After a file was moved or deleted the table is dealt again from the library, and you stand where you stood.
   // A picture whose delete was held: it stays as a faint ghost while Undo is offered, then really goes to the Recycle Bin.
-  const heldGone = new Set(), held = createHeldDeletes();
+  const heldGone = new Set(), held = createHeldDeletes(), gone = index => heldGone.size > 0 && heldGone.has(data?.ids[index]);
   function heldDelete() {
     const d = focus?.detail, pic = focus?.pic; if (!d || pic == null) return;
-    const hero = $('[data-lt-hero]'), back = () => { heldGone.delete(pic); snap = null; if (root) schedule(); };
-    heldGone.add(pic); snap = null; closeFocus(); setTimeout(() => hero?.style.removeProperty('--hold'), 700);
+    const hero = $('[data-lt-hero]'), id = d.id, back = () => { heldGone.delete(id); snap = null; if (root) schedule(); };
+    heldGone.add(id); snap = null; closeFocus(); setTimeout(() => hero?.style.removeProperty('--hold'), 700);
     held.add({ name: d.name, undo: back, commit: async () => { try { if (!await assetDelete.quick({ ...d, kind: 'image' })) back(); } catch (error) { back(); throw error; } } });
   }
   function reloadKeeping() {
@@ -935,10 +939,49 @@ export function createLibraryTable({ escapeHtml, toast, openImage, openVideo, op
       if (status.tiles.waiting && status.tiles.building) statusTimer = setTimeout(() => pollStatus(token), 5000);
     } catch { statusTimer = setTimeout(() => pollStatus(token), 8000); }
   }
-  async function load(token) {
+  async function readTable() {
     const response = await fetch('/api/gallery/table?mediaType=image', { headers: { Accept: 'application/json' } });
     if (!response.ok) throw new Error((await response.json().catch(() => ({}))).error?.message || String(response.status));
-    const read = await response.json(); if (token !== alive) return;
+    return response.json();
+  }
+  // The library answers with the list as it was while it makes the new one (a second or more over 40,000 pictures).
+  // That list is shown at once; the new one is swapped in where you stand when it is ready.
+  function freshen(token, tries = 0) {
+    clearTimeout(freshTimer); if (token !== alive || tries > 60) return;
+    freshTimer = setTimeout(async () => {
+      if (token !== alive) return;
+      try {
+        const status = await (await fetch('/api/gallery/table/status?mediaType=image', { headers: { Accept: 'application/json' } })).json(); if (token !== alive) return;
+        if (status.stale) return freshen(token, tries + 1);
+        if (status.key === tilesKey) return;
+        const read = await readTable(); if (token !== alive) return;
+        if (read.stale) return freshen(token, tries + 1);
+        swapWhenFree(read, token);
+      } catch { freshen(token, tries + 1); }
+    }, tries ? 700 : 250);
+  }
+  function swapWhenFree(read, token) {
+    if (token !== alive) return;
+    if (focus || anim || flying || drag) { clearTimeout(freshTimer); freshTimer = setTimeout(() => swapWhenFree(read, token), 500); return; }
+    swapIn(read);
+  }
+  // A new list replaces the old one under the same camera: thumbnails already here move to their pictures' new places.
+  function swapIn(read) {
+    if (!root || !data) return;
+    const before = data.ids, at = new Map(read.ids.map((id, i) => [id, i])), kept = new Map();
+    for (const [index, entry] of thumbs) { const next = at.get(before[index]); if (next === undefined) { thumbPixels -= entry.bitmap.width * entry.bitmap.height; entry.bitmap.close(); } else kept.set(next, entry); }
+    thumbs.clear(); for (const [index, entry] of kept) thumbs.set(index, entry);
+    listMark++; pending.clear(); failed.clear(); wanted = []; loading = 0; snap = null; hover = null;
+    data = read; data.favoriteSet = new Set(read.favorite); data.folderTop = read.folders.map(name => name.split(' / ').slice(0, 2).join(' / ')); tilesKey = read.key;
+    units = shoots(); layout(); for (const unit of units) { unit.px = unit.x; unit.py = unit.y; }
+    farHits = null; farFor = ''; if (query) { light(); seek(() => { light(); schedule(); }); }
+    clearTimeout(statusTimer); loadSheets(read.tiles.version); if (read.tiles.waiting) pollStatus(alive);
+    if (landing) showLanding(true); else { $('[data-lt-total]').textContent = L(`${number(data.ids.length)}장`, `${number(data.ids.length)} pictures`); keepInView(); }
+    tally(); schedule();
+  }
+  async function load(token) {
+    const read = await readTable(); if (token !== alive) return;
+    if (read.stale) freshen(token);
     data = read; data.favoriteSet = new Set(read.favorite);
     // Gathered by folder, a pile is a registered folder and its first level: hundreds of dated subfolders would scatter the table.
     data.folderTop = read.folders.map(name => name.split(' / ').slice(0, 2).join(' / ')); tilesKey = read.key; units = shoots(); sheets = [];
@@ -1089,7 +1132,7 @@ export function createLibraryTable({ escapeHtml, toast, openImage, openVideo, op
     if (root && data && units.length && !landing) remembered = { cam: focus?.before ? { ...focus.before } : { ...cam }, by, count: data.ids.length, pic: focus ? data.ids[focus.pic] : null };
     landing = false; clearInterval(wallTimer); clearTimeout(previewTimer);
     alive++; flight++; events?.abort(); events = null; resizeObserver?.disconnect(); resizeObserver = null;
-    cancelAnimationFrame(raf); raf = 0; clearTimeout(statusTimer); clearTimeout(findTimer); clearTimeout(settleTimer);
+    cancelAnimationFrame(raf); raf = 0; clearTimeout(statusTimer); clearTimeout(freshTimer); clearTimeout(findTimer); clearTimeout(settleTimer);
     for (const entry of thumbs.values()) entry.bitmap.close(); thumbs.clear(); pending.clear(); failed.clear(); thumbPixels = 0; wanted = []; loading = 0;
     sheets = []; snap = null; data = null; units = []; islands = []; focus = null; hover = null; drag = null; anim = null; flying = false; query = ''; searching = false; vw = vh = 1;
     if (root) root.remove(); root = canvas = ctx = null;

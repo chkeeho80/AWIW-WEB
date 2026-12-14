@@ -50,7 +50,8 @@ export function createGalleryPreparationIssues(db){
       OR (thumbnail_reason='thumbnail-pixel-limit' AND image_id IN (SELECT id FROM images WHERE width>0 AND height>0 AND width*1.0*height<=?)))`
   ).run(THUMBNAIL_INPUT_LIMIT,THUMBNAIL_PIXEL_LIMIT,THUMBNAIL_INPUT_LIMIT,THUMBNAIL_PIXEL_LIMIT);
   function list({sourceId,mediaType,offset=0,limit=50}={}){
-    const scopedMedia=['image','video','audio'].includes(mediaType),scope=(sourceId?' AND i.source_id=?':'')+(scopedMedia?` AND ${galleryMediaTypeSql('i.')}=?`:''),args=[...(sourceId?[sourceId]:[]),...(scopedMedia?[mediaType]:[])];
+    // '+i.source_id': start from the few problem rows, not from every picture of the folder (a big folder took a second).
+    const scopedMedia=['image','video','audio'].includes(mediaType),scope=(sourceId?' AND +i.source_id=?':'')+(scopedMedia?` AND ${galleryMediaTypeSql('i.')}=?`:''),args=[...(sourceId?[sourceId]:[]),...(scopedMedia?[mediaType]:[])];
     const projection="i.id AS assetId,i.file,i.relative_path AS relativePath,i.source_id AS sourceId,s.name AS sourceName,i.size";
     const preparationJoin='FROM preparation p JOIN images i ON i.id=p.image_id JOIN sources s ON s.id=i.source_id';
     const sql=`SELECT ${projection},'metadata' AS stage,p.metadata_state AS status,p.metadata_reason AS reasonCode,p.metadata_error AS error,NULL AS limitBytes ${preparationJoin} WHERE p.metadata_state IN ('failed','skipped') AND i.availability='available'${scope}

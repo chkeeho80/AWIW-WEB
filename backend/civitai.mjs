@@ -689,7 +689,7 @@ export async function createCivitaiService({dataDir,library,fetchImpl=fetch,base
   }
   function videoBusy(){return closing||!settings().mediaEnabled||isForegroundBusy()||Boolean(library.isForegroundBusy?.())||
     (library.listSources?.()||[]).some(source=>source.status==='scanning'||source.progress?.status==='running')||
-    (galleryProvider()?.listSources?.()||[]).some(source=>source.status==='scanning'||source.progress?.status==='running')||
+    (galleryProvider()?.listSources?.({},{count:false})||[]).some(source=>source.status==='scanning'||source.progress?.status==='running')||
     running.size>0||sourceSync.list().some(source=>source.civitaiSync.enabled&&source.civitaiSync.status!=='paused'&&(source.civitaiSync.pending>0||['waiting','queued','running'].includes(source.civitaiSync.status)))||
     [...mediaRequests.values()].some(request=>request.network&&[...request.waiters].some(waiter=>!waiter.background));}
   videoPrefetch=createVideoPrefetch({...videoPrefetchOptions,db,listCandidates:videoCandidates,prepare:(id,options)=>ensureMedia(id,{...options,background:true}),isBusy:videoBusy,

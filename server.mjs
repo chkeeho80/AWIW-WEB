@@ -701,7 +701,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
     ...hashEnrichmentOptions,dataDir:resolve(dataDir),library,
     isForegroundBusy:()=>library.isForegroundBusy()||
       library.listSources().some(source=>source.status==='scanning'||source.progress?.status==='running')||
-      gallery.listSources().some(source=>source.status==='scanning'||source.progress?.status==='running')||
+      gallery.listSources({},{count:false}).some(source=>source.status==='scanning'||source.progress?.status==='running')||
       civitai.jobs().some(job=>['queued','running'].includes(job.status))||
       civitai.sourceSync.list().some(source=>source.civitaiSync.enabled&&source.civitaiSync.status!=='paused'&&
         (source.civitaiSync.pending>0||['waiting','queued','running'].includes(source.civitaiSync.status))),

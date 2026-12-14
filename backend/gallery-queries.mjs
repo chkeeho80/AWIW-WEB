@@ -73,6 +73,10 @@ function scopedProgress(shared, mediaType, source, scanning) {
 
 // The service and HTTP adapter share these saved-catalog reads. File access,
 // preparation, watches and mutations remain in the Gallery service.
+// Every image's effective base model, as model filters and the library table file it. The library table reads it on its
+// own read-only connection too (gallery-table-worker.mjs), which registers the same functions first.
+export const galleryBasesSql=familyIndex=>`SELECT i.id AS id,awiw_gallery_base_key(${familyIndex.baseSql('i')}) AS base FROM images i INDEXED BY images_presence_catalog`;
+
 export function createGalleryQueries({ db, searchIndex, presenceIndex, isScanning = () => false, isWatching = () => false, facetRevision }) {
   initializeGalleryCharacterScope(db);
   const familyIndex=createGalleryModelFamilyIndex(db);
@@ -87,7 +91,7 @@ export function createGalleryQueries({ db, searchIndex, presenceIndex, isScannin
     const revision=classificationRevision();
     if(baseCache?.revision===revision)return baseCache;
     const bases=new Map(),families=new Map();
-    for(const row of db.prepare(`SELECT i.id AS id,${effectiveBase('i')} AS base FROM images i INDEXED BY images_presence_catalog`).all()){
+    for(const row of db.prepare(galleryBasesSql(familyIndex)).all()){
       bases.set(row.id,row.base);families.set(row.id,galleryModelFamily(row.base));
     }
     baseCache={revision,bases,families};
@@ -155,11 +159,14 @@ export function createGalleryQueries({ db, searchIndex, presenceIndex, isScannin
   db.function('awiw_gallery_audio_name', { deterministic: true }, (file, summary) =>
     String(String(parse(summary)?.audio?.title || '').trim() || path.parse(file).name || file));
 
-  function listSources(query = {}) {
+  // count:false for callers that only ask whether a folder is being read: counting every picture of every folder
+  // took a quarter of a second, and busy checks ask often.
+  function listSources(query = {}, { count = true } = {}) {
     validateQuery(query);
     const scope = browseScope(query);
-    const rows = db.prepare('SELECT s.*,(SELECT COUNT(*) FROM images i WHERE i.source_id=s.id'
-      + (scope.sql ? ' AND ' + scope.sql : '') + ') AS count FROM sources s ORDER BY name COLLATE NOCASE').all(...scope.args);
+    const rows = count ? db.prepare('SELECT s.*,(SELECT COUNT(*) FROM images i WHERE i.source_id=s.id'
+      + (scope.sql ? ' AND ' + scope.sql : '') + ') AS count FROM sources s ORDER BY name COLLATE NOCASE').all(...scope.args)
+      : db.prepare('SELECT s.*,NULL AS count FROM sources s ORDER BY name COLLATE NOCASE').all();
     return rows.map(row => {
       const shared = parse(row.progress);
       return {

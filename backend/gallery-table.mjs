@@ -1,6 +1,7 @@
 import {promises as fs,constants,readFileSync} from 'node:fs';
 import path from 'node:path';
 import {createHash,randomUUID} from 'node:crypto';
+import {Worker} from 'node:worker_threads';
 import {DatabaseSync} from 'node:sqlite';
 import {browseScope} from './gallery-queries.mjs';
 
@@ -11,6 +12,29 @@ import {browseScope} from './gallery-queries.mjs';
 // Nothing here reads an original file or changes the library catalog.
 const CELL=16,SHEET_CELLS=128,PER_SHEET=SHEET_CELLS*SHEET_CELLS,SHEET_PIXELS=CELL*SHEET_CELLS;
 const failure=(statusCode,message)=>Object.assign(new Error(message),{statusCode});
+// Every column the table needs is read from one index. The image rows carry each picture's whole metadata, and
+// reading past it for 40,000 pictures took seconds every time anything in the library had been written.
+export const COVER_INDEX="CREATE INDEX IF NOT EXISTS images_table_cover ON images(id,source_id,availability,folder,format,favorite,width,height,modified,file,thumbnail_signature,json_extract(summary,'$.baseModel'))";
+export const tableRowsSql=(media,by)=>`SELECT i.id,i.file,i.folder,i.width,i.height,i.modified,i.favorite,json_extract(i.summary,'$.baseModel') AS base,i.thumbnail_signature,s.name AS source
+  FROM images i ${by} JOIN sources s ON s.id=i.source_id WHERE i.availability='available' AND s.status<>'error'${media.sql?' AND '+media.sql:''}
+  ORDER BY i.modified DESC,i.id ASC`;
+// One compact list of everything: columns, not objects, so 40,000 pictures stay a few megabytes.
+export function tableList(rows,bases,mediaType,revision){
+  const folders=[],folderAt=new Map(),models=[],modelAt=new Map();
+  const place=(names,at,value)=>{let found=at.get(value);if(found===undefined){found=names.length;names.push(value);at.set(value,found);}return found;};
+  const ids=[],files=[],w=[],h=[],t=[],folder=[],model=[],favorite=[],thumbs=[];
+  for(const r of rows){
+    ids.push(r.id);files.push(r.file);w.push(r.width||0);h.push(r.height||0);t.push(Math.round(Date.parse(r.modified)/1000)||0);
+    folder.push(place(folders,folderAt,r.folder?r.source+' / '+r.folder.split(/[\\/]/).filter(Boolean).join(' / '):r.source));
+    // The base model the library's own model tree files this picture under; a picture without one keeps an empty name.
+    model.push(place(models,modelAt,bases.get(r.id)||typeof r.base==='string'&&r.base.trim().toLowerCase()||''));
+    if(r.favorite)favorite.push(ids.length-1);thumbs.push(r.thumbnail_signature||'');
+  }
+  return{revision,key:createHash('sha256').update(mediaType+'|'+revision).digest('hex').slice(0,16),mediaType,thumbs,
+    data:{ids,files,w,h,t,folder,model,favorite,folders,models,cell:CELL,sheetCells:SHEET_CELLS,sheets:Math.ceil(ids.length/PER_SHEET)}};
+}
+// The same file the screen's list is kept in between restarts: written away from the server's thread when made there.
+export const keptListBody=made=>JSON.stringify({format:1,revision:made.revision,key:made.key,mediaType:made.mediaType,thumbs:made.thumbs,data:made.data});
 
 export function createGalleryTable({db,dataDir,catalogRevision,openCachedThumbnail,thumbnailName,resolveBases=()=>new Map(),isClosed=()=>false,loadSharp=()=>import('sharp').then(module=>module.default)}){
   const directory=path.join(dataDir,'gallery-table');
@@ -21,10 +45,12 @@ export function createGalleryTable({db,dataDir,catalogRevision,openCachedThumbna
   // The list as last made is kept in a file beside the far tiles, so the first visit after a restart reads it instead of
   // working through 40,000 pictures again. It is used only while the catalog's table revision is still the same.
   const listFile=mediaType=>path.join(directory,`list-${mediaType}.json`);
+  // revision null: the kept list whatever it was made from, to answer with while the new one is made.
   function restoreList(mediaType,revision){
     try{
       const kept=JSON.parse(readFileSync(listFile(mediaType),'utf8'));
-      if(kept?.format!==1||kept.revision!==revision||kept.mediaType!==mediaType||!Array.isArray(kept.data?.ids)||!Array.isArray(kept.thumbs)||kept.thumbs.length!==kept.data.ids.length)return null;
+      if(revision===null)revision=kept?.revision;
+      if(kept?.format!==1||typeof revision!=='string'||kept.revision!==revision||kept.mediaType!==mediaType||!Array.isArray(kept.data?.ids)||!Array.isArray(kept.thumbs)||kept.thumbs.length!==kept.data.ids.length)return null;
       saved.add(mediaType+'|'+revision);
       return{revision,key:kept.key,mediaType,thumbs:kept.thumbs,list:kept.data.ids.map((id,at)=>({id,thumbnail_signature:kept.thumbs[at]})),data:kept.data};
     }catch{return null;}
@@ -34,7 +60,7 @@ export function createGalleryTable({db,dataDir,catalogRevision,openCachedThumbna
     const target=listFile(made.mediaType),temporary=target+'.'+randomUUID()+'.tmp';
     try{
       await fs.mkdir(directory,{recursive:true});
-      await fs.writeFile(temporary,JSON.stringify({format:1,revision:made.revision,key:made.key,mediaType:made.mediaType,thumbs:made.thumbs,data:made.data}),{flag:'wx'});
+      await fs.writeFile(temporary,keptListBody(made),{flag:'wx'});
       await fs.rename(temporary,target);
     }catch{saved.delete(mark);}finally{await fs.unlink(temporary).catch(()=>{});}
   }
@@ -56,36 +82,57 @@ export function createGalleryTable({db,dataDir,catalogRevision,openCachedThumbna
     })();
     await ready;
   }
-  function rows(mediaType){
-    const media=browseScope({mediaType:mediaType||'image'});
-    // Every column the table needs is read from one index. The image rows carry each picture's whole metadata, and
-    // reading past it for 40,000 pictures took seconds every time anything in the library had been written.
-    const select=by=>`SELECT i.id,i.file,i.folder,i.width,i.height,i.modified,i.favorite,json_extract(i.summary,'$.baseModel') AS base,i.thumbnail_signature,s.name AS source
-      FROM images i ${by} JOIN sources s ON s.id=i.source_id WHERE i.availability='available' AND s.status<>'error'${media.sql?' AND '+media.sql:''}
-      ORDER BY i.modified DESC,i.id ASC`;
-    try{
-      if(!covered){db.exec("CREATE INDEX IF NOT EXISTS images_table_cover ON images(id,source_id,availability,folder,format,favorite,width,height,modified,file,thumbnail_signature,json_extract(summary,'$.baseModel'))");covered=true;}
-      return db.prepare(select('INDEXED BY images_table_cover')).all(...media.args);
-    }catch{return db.prepare(select('')).all(...media.args);}
+  // The list is made away from the server's own thread (gallery-table-worker.mjs) on a second, read-only connection to
+  // the catalog: over 40,000 pictures it takes a second or more, and on the server's thread nothing else answered meanwhile.
+  // A catalog held only in memory (tests) has no file to open, so it is made here.
+  const location=(()=>{try{return db.location?.()||null;}catch{return null;}})();
+  let worker=null,jobId=0;const jobs=new Map();
+  function away(){
+    if(worker)return worker;
+    worker=new Worker(new URL('./gallery-table-worker.mjs',import.meta.url));worker.unref();
+    const fail=error=>{for(const job of jobs.values())job.reject(error);jobs.clear();worker=null;};
+    worker.on('message',message=>{const job=jobs.get(message.id);if(!job)return;jobs.delete(message.id);message.error?job.reject(new Error(message.error)):job.resolve(message.made);});
+    worker.on('error',fail);worker.on('exit',()=>fail(new Error('The library table worker stopped.')));
+    return worker;
   }
-  // One compact list of everything: columns, not objects, so 40,000 pictures stay a few megabytes.
-  function index(mediaType='image'){
+  function makeAway(mediaType,revision){
+    if(!covered){try{db.exec(COVER_INDEX);}catch{/* the list is read without it */}covered=true;}
+    let characters='[]';try{characters=db.prepare('SELECT awiw_gallery_character_ids() AS ids').get()?.ids||'[]';}catch{/* no character scope */}
+    return new Promise((resolve,reject)=>{const id=++jobId;jobs.set(id,{resolve,reject});away().postMessage({id,location,mediaType,revision,characters,listFile:listFile(mediaType)});});
+  }
+  function makeHere(mediaType,revision){
+    const media=browseScope({mediaType:mediaType||'image'});let list;
+    try{
+      if(!covered){db.exec(COVER_INDEX);covered=true;}
+      list=db.prepare(tableRowsSql(media,'INDEXED BY images_table_cover')).all(...media.args);
+    }catch{list=db.prepare(tableRowsSql(media,'')).all(...media.args);}
+    const made=tableList(list,resolveBases(),mediaType,revision);
+    return{...made,list:made.data.ids.map((id,at)=>({id,thumbnail_signature:made.thumbs[at]}))};
+  }
+  // The library changed since the list was made (a picture made, deleted, moved, classified). The screen is answered at
+  // once with the list as it was, marked stale, while the new one is made; the screen swaps it in where you stand.
+  const making=new Map();let order=0,shown=0;
+  function make(mediaType,revision){
+    const running=making.get(mediaType);if(running?.revision===revision)return running.promise;
+    const turn=++order;
+    const promise=(async()=>{
+      let made=null,away=false;
+      if(location&&!stopped){try{made=await makeAway(mediaType,revision);away=true;}catch{made=null;}}
+      if(!made)made=makeHere(mediaType,revision);
+      if(away)made={...made,list:made.data.ids.map((id,at)=>({id,thumbnail_signature:made.thumbs[at]}))};
+      if(turn>shown){shown=turn;indexes.set(mediaType,made);}
+      if(away)saved.add(made.mediaType+'|'+made.revision);else saveList(made);
+      return made;
+    })().finally(()=>{if(making.get(mediaType)?.promise===promise)making.delete(mediaType);});
+    making.set(mediaType,{revision,promise});return promise;
+  }
+  async function index(mediaType='image'){
     const revision=catalogRevision(),cached=indexes.get(mediaType);
     if(cached?.revision===revision)return cached;
     const restored=restoreList(mediaType,revision);if(restored){indexes.set(mediaType,restored);return restored;}
-    const bases=resolveBases(),list=rows(mediaType),folders=[],folderAt=new Map(),models=[],modelAt=new Map();
-    const place=(names,at,value)=>{let found=at.get(value);if(found===undefined){found=names.length;names.push(value);at.set(value,found);}return found;};
-    const ids=[],files=[],w=[],h=[],t=[],folder=[],model=[],favorite=[],thumbs=[];
-    for(const r of list){
-      ids.push(r.id);files.push(r.file);w.push(r.width||0);h.push(r.height||0);t.push(Math.round(Date.parse(r.modified)/1000)||0);
-      folder.push(place(folders,folderAt,r.folder?r.source+' / '+r.folder.split(/[\\/]/).filter(Boolean).join(' / '):r.source));
-      // The base model the library's own model tree files this picture under; a picture without one keeps an empty name.
-      model.push(place(models,modelAt,bases.get(r.id)||typeof r.base==='string'&&r.base.trim().toLowerCase()||''));
-      if(r.favorite)favorite.push(ids.length-1);thumbs.push(r.thumbnail_signature||'');
-    }
-    const made={revision,key:createHash('sha256').update(mediaType+'|'+revision).digest('hex').slice(0,16),mediaType,list,thumbs,
-      data:{ids,files,w,h,t,folder,model,favorite,folders,models,cell:CELL,sheetCells:SHEET_CELLS,sheets:Math.ceil(ids.length/PER_SHEET)}};
-    indexes.set(mediaType,made);saveList(made);return made;
+    const old=cached||restoreList(mediaType,null);
+    if(old){indexes.set(mediaType,old);make(mediaType,revision).catch(()=>{});return old;}
+    return make(mediaType,revision);
   }
   function progress(current){
     // Counting ready tiles reads every tile's signature; the count is kept until a tile is written or the list changes.
@@ -112,7 +159,7 @@ export function createGalleryTable({db,dataDir,catalogRevision,openCachedThumbna
   function build(mediaType){
     if(building)return building;
     building=(async()=>{
-      await open();const current=index(mediaType),{known}=progress(current);
+      await open();const current=await index(mediaType),{known}=progress(current);
       const queue=current.list.filter((r,at)=>current.thumbs[at]&&known.get(r.id)!==current.thumbs[at]);
       if(!queue.length)return;
       sharpPromise??=loadSharp();const sharp=await sharpPromise;
@@ -132,21 +179,21 @@ export function createGalleryTable({db,dataDir,catalogRevision,openCachedThumbna
     return building;
   }
   async function status(mediaType='image'){
-    await open();const current=index(mediaType),{done,waiting}=progress(current);
+    await open();const current=await index(mediaType),{done,waiting}=progress(current),stale=current.revision!==catalogRevision();
     if(waiting&&!building)build(mediaType);
-    return{key:current.key,count:current.list.length,tiles:{ready:done,waiting,building:Boolean(building),version:tilesVersion}};
+    return{key:current.key,count:current.list.length,...(stale?{stale:true}:{}),tiles:{ready:done,waiting,building:Boolean(building),version:tilesVersion}};
   }
   async function read(mediaType='image'){
-    await open();const current=index(mediaType),{done,waiting}=progress(current);
+    await open();const current=await index(mediaType),{done,waiting}=progress(current);
     if(waiting&&!building)build(mediaType);
     // The same list in the same state is the same answer object, so the server can send the body it already packed.
-    const mark=[done,waiting,Boolean(building),tilesVersion].join(':');
-    if(current.answer?.mark!==mark)current.answer={mark,value:{key:current.key,...current.data,tiles:{ready:done,waiting,building:Boolean(building),version:tilesVersion}}};
+    const stale=current.revision!==catalogRevision(),mark=[done,waiting,Boolean(building),tilesVersion,stale].join(':');
+    if(current.answer?.mark!==mark)current.answer={mark,value:{key:current.key,...current.data,...(stale?{stale:true}:{}),tiles:{ready:done,waiting,building:Boolean(building),version:tilesVersion}}};
     return current.answer.value;
   }
   // One sheet of far tiles, in the same order as the list. JPEG 4:4:4: its 8x8 blocks line up with the 16px cells, so tiles do not bleed into each other.
   async function sheet(mediaType='image',page=0){
-    await open();const current=index(mediaType),pages=Math.ceil(current.list.length/PER_SHEET);
+    await open();const current=await index(mediaType),pages=Math.ceil(current.list.length/PER_SHEET);
     if(!Number.isInteger(page)||page<0||page>=Math.max(1,pages))throw failure(404,'This part of the library table does not exist.');
     const name=`sheet-${mediaType}-${page}.jpg`,mark=current.key+':'+tilesVersion+':'+page;
     const changes=tileChanges(),record=tiles.prepare('SELECT mark,changes FROM sheet_files WHERE name=?').get(name);
@@ -169,6 +216,6 @@ export function createGalleryTable({db,dataDir,catalogRevision,openCachedThumbna
     const handle=await fs.open(path.join(directory,name),constants.O_RDONLY),info=await handle.stat();
     return{handle,mime:'image/jpeg',size:info.size,cacheKey:mark};
   }
-  function close(){stopped=true;try{tiles?.close();}catch{/* already closed */}tiles=null;}
+  function close(){stopped=true;try{tiles?.close();}catch{/* already closed */}tiles=null;void worker?.terminate();worker=null;}
   return{read,status,sheet,close};
 }
