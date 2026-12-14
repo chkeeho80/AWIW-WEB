@@ -10,7 +10,8 @@ const decimals = step => (String(step).split('.')[1] || '').length;
  * A large value that changes when dragged sideways; a ruler shows under it while it moves.
  * Click it to type a value. Arrow keys step it.
  * options: label, unit, value, min, max, step, stops (fixed values to snap to), format, pxPerStep,
- *          readonly, note (short line shown when read-only), title, onInput(value) while dragging, onCommit(value) when let go.
+ *          readonly, note (short line shown when read-only), title, onInput(value) while dragging, onCommit(value, source) when let go.
+ *          commitOnRelease keeps drag previews local and discards them on pointer cancellation.
  */
 export function createDial(options) {
   let o = { unit: '', step: 1, pxPerStep: 9, format: value => String(value), ...options };
@@ -76,25 +77,28 @@ export function createDial(options) {
     paintRuler();
   }
   // A typed value is passed on as typed (within range): the page decides what the model can take.
-  function move(next, commit, exact = false) {
+  function move(next, commit, exact = false, source) {
     next = exact && !stops() ? clamp(next, o.min, o.max) : snap(next);
-    if (next !== value) { value = next; paint(); o.onInput?.(value); }
-    if (commit) o.onCommit?.(value);
+    const changed = next !== value;
+    if (changed) { value = next; paint(); if (!o.commitOnRelease) o.onInput?.(value); }
+    if (commit) o.onCommit?.(value, changed ? source : undefined);
   }
-  function stepBy(direction, large) {
+  function stepBy(direction, event) {
+    const large = event.shiftKey || event.key === 'PageUp' || event.key === 'PageDown';
     const list = stops();
-    if (list) { const at = list.indexOf(snap(value)); move(list[clamp(at + direction * (large ? 2 : 1), 0, list.length - 1)], true); return; }
+    if (list) { const at = list.indexOf(snap(value)); move(list[clamp(at + direction * (large ? 2 : 1), 0, list.length - 1)], true, false, event); return; }
     const step = Number(o.step) || 1, count = large ? 10 : 1, at = value / step;
-    move((direction > 0 ? Math.floor(at + 1e-6) + count : Math.ceil(at - 1e-6) - count) * step, true);
+    move((direction > 0 ? Math.floor(at + 1e-6) + count : Math.ceil(at - 1e-6) - count) * step, true, false, event);
   }
 
   root.addEventListener('pointerdown', event => {
     if (o.readonly || editing || event.button !== 0) return;
-    drag = { x: event.clientX, start: value, moved: false, pointer: event.pointerId };
+    drag = { x: event.clientX, start: value, moved: false, pointer: event.pointerId, direct: event.isTrusted };
     root.setPointerCapture(event.pointerId);
   });
   root.addEventListener('pointermove', event => {
     if (!drag || event.pointerId !== drag.pointer) return;
+    drag.direct &&= event.isTrusted;
     const dx = event.clientX - drag.x;
     if (!drag.moved && Math.abs(dx) < 4) return;
     if (!drag.moved) { drag.moved = true; root.classList.add('is-dragging'); }
@@ -105,18 +109,18 @@ export function createDial(options) {
   });
   const end = event => {
     if (!drag || event.pointerId !== drag.pointer) return;
-    const moved = drag.moved; drag = null;
+    const { moved, direct, start } = drag; drag = null;
     root.classList.remove('is-dragging');
-    if (moved) o.onCommit?.(value); else if (event.type === 'pointerup') edit();
+    if (moved && o.commitOnRelease && event.type === 'pointercancel') { value = start; paint(); return; }
+    if (moved) o.onCommit?.(value, direct && event.type === 'pointerup' && value !== start ? event : undefined);
+    else if (event.type === 'pointerup') edit();
   };
   root.addEventListener('pointerup', end);
   root.addEventListener('pointercancel', end);
   root.addEventListener('keydown', event => {
-    if (o.readonly || editing) return;
-    if (event.key === 'ArrowRight' || event.key === 'ArrowUp') { event.preventDefault(); stepBy(1, event.shiftKey); }
-    else if (event.key === 'ArrowLeft' || event.key === 'ArrowDown') { event.preventDefault(); stepBy(-1, event.shiftKey); }
-    else if (event.key === 'PageUp') { event.preventDefault(); stepBy(1, true); }
-    else if (event.key === 'PageDown') { event.preventDefault(); stepBy(-1, true); }
+    if (o.readonly || editing || drag) return;
+    if (['ArrowRight', 'ArrowUp', 'PageUp'].includes(event.key)) { event.preventDefault(); stepBy(1, event); }
+    else if (['ArrowLeft', 'ArrowDown', 'PageDown'].includes(event.key)) { event.preventDefault(); stepBy(-1, event); }
     else if (event.key === 'Enter') { event.preventDefault(); edit(); }
   });
   // Typing a value: the number turns into a field in place.
@@ -129,15 +133,20 @@ export function createDial(options) {
     input.step = stops() ? 'any' : String(o.step || 'any');
     input.setAttribute('aria-label', o.label || '');
     editing = input; number.replaceChildren(input); input.focus(); input.select();
-    const finish = save => {
+    // A blur may also be caused by a repaint. Require an actual edit of
+    // this value, not just a focus change or a scripted assignment.
+    let typedValue;
+    input.addEventListener('input', event => { typedValue = event.isTrusted ? input.valueAsNumber : undefined; });
+    const finish = (save, event) => {
       if (editing !== input) return;
       editing = null;
       const typed = input.valueAsNumber;
-      if (save && Number.isFinite(typed)) move(typed, true, true); else paint();
+      const direct = typed === typedValue && !input.validity.rangeUnderflow && !input.validity.rangeOverflow;
+      if (save && Number.isFinite(typed)) move(typed, true, true, direct ? event : undefined); else paint();
       number.textContent = o.format(value); root.focus({ preventScroll: true });
     };
-    input.addEventListener('keydown', event => { event.stopPropagation(); if (event.key === 'Enter') { event.preventDefault(); finish(true); } if (event.key === 'Escape') { event.preventDefault(); finish(false); } });
-    input.addEventListener('blur', () => finish(true));
+    input.addEventListener('keydown', event => { event.stopPropagation(); if (event.key === 'Enter') { event.preventDefault(); finish(true, event); } if (event.key === 'Escape') { event.preventDefault(); finish(false); } });
+    input.addEventListener('blur', event => finish(true, event));
     input.addEventListener('pointerdown', event => event.stopPropagation());
   }
 
@@ -159,7 +168,7 @@ export function createShapeTiles(options) {
   root.addEventListener('click', event => {
     const tile = event.target.closest('[data-sd-shape]');
     if (!tile || tile.disabled || tile.getAttribute('aria-checked') === 'true') return;
-    o.onChange?.(tile.dataset.sdShape);
+    o.onChange?.(tile.dataset.sdShape, event);
   });
   function paint() {
     root.setAttribute('aria-label', o.label || '');
@@ -180,7 +189,7 @@ export function createSwitchDial(options) {
   root.className = 'sd-switch';
   root.setAttribute('role', 'switch');
   root.innerHTML = '<small class="sd-dial-label"></small><b><i class="sd-switch-knob" aria-hidden="true"></i><span></span></b>';
-  root.addEventListener('click', () => { if (!o.disabled) o.onChange?.(!o.on); });
+  root.addEventListener('click', event => { if (!o.disabled) o.onChange?.(!o.on, event); });
   function paint() {
     root.querySelector('small').textContent = o.label || '';
     root.querySelector('b span').textContent = o.on ? o.onText : o.offText;
@@ -197,11 +206,27 @@ export function escapeText(value) {
   return String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
 }
 
+// Keep the origin on the one event forwarded to the native control.
+// Neither the DOM nor a later synthetic change carries this information.
+const directSettings = new WeakSet();
+export function takeSettingGesture(event) {
+  return directSettings.delete(event);
+}
+function dispatchSetting(field, event, source) {
+  if (source?.isTrusted && source.currentTarget && source instanceof field.ownerDocument.defaultView.Event) directSettings.add(event);
+  try { field.dispatchEvent(event); } finally { directSettings.delete(event); }
+}
+export function clickSetting(button, source) {
+  if (!button || button.matches(':disabled')) return;
+  if (!source?.isTrusted) { button.click(); return; }
+  const view = button.ownerDocument.defaultView;
+  dispatchSetting(button, new view.MouseEvent('click', { bubbles: true, cancelable: true, composed: true, view }), source);
+}
 /** Writes a value into a page's own field the way typing would, so the page's listeners apply it. */
-export function writeField(field, value, { commit = true } = {}) {
+export function writeField(field, value, { commit = true, source } = {}) {
   if (!field || field.disabled || field.readOnly) return;
   if (field.type === 'checkbox') field.checked = Boolean(value); else field.value = String(value);
-  field.dispatchEvent(new Event('input', { bubbles: true }));
+  dispatchSetting(field, new Event('input', { bubbles: true }), commit ? source : undefined);
   if (commit) field.dispatchEvent(new Event('change', { bubbles: true }));
 }
 

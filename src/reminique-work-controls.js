@@ -1,4 +1,5 @@
 import { createComposerRecall } from './reminique-composer-recall.js';
+import { takeSettingGesture } from './settings-controls.js';
 
 // Selection evidence lives only in this editor instance. Never put it in
 // a project, recovery cache, undo snapshot or an AI request.
@@ -11,7 +12,8 @@ export function createWorkControls(surface){
     if(inspect)recall.mount(root,signal,current,inspect);
     function capture(event){
       const target=event.target;
-      if(!target?.dataset||(!event.isTrusted&&!inspect))return;
+      const direct=event.isTrusted||takeSettingGesture(event);
+      if(!target?.dataset||(!direct&&!inspect))return;
       if(target.disabled||target.readOnly)return;
       let field,value;
       if(event.type==='click'){
@@ -40,10 +42,10 @@ export function createWorkControls(surface){
         }
       }
       if(!field)return;
-      // The settings deck forwards dials and tiles to native inputs.
-      // Protect these fields too, but never count forwarded events as votes.
+      // Preview writes also protect this field. Only a confirmed gesture
+      // can start the existing per-work, save-verified recording path.
       recall.touch(field);
-      if(!event.isTrusted)return;
+      if(!direct)return;
       const owner=current();
       if(!owner?.work)return;
       const key=JSON.stringify([owner.work,owner.scene,field]);

@@ -65,6 +65,7 @@ export function createComposerRecall(surface){
       const query=key=>root.querySelector('[data-'+({music:'cm',video:'cv',image:'ci',voice:'voice'})[surface]+'-field="'+key+'"]');
       const editable=el=>el&&!el.disabled&&!el.readOnly;
       function canSet(key,value){
+        if((key==='duration'||key==='maxDuration')&&root.querySelector('[data-sd-duration].is-dragging,[data-sd-duration] .sd-dial-input'))return false;
         const input=query(key);
         if(!editable(input))return false;
         if(input.type==='number'){

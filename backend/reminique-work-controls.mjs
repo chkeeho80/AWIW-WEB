@@ -1,4 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
+import { videoFrameGrid } from './comfy-video-workflow.mjs';
+import { requestedVideoFrameCount } from '../src/composer-video-duration.js';
 import { workControlTokens } from './reminique-assist.mjs';
 import { allowed, valid, sceneFor } from './reminique-manual-edits.mjs';
 import { requestIntent, requestWords } from './reminique-intent.mjs';
@@ -14,7 +16,7 @@ function shape({width,height}){
 
 // Read only native saved settings. Never treat a render, source dimensions,
 // trimmed timeline, lyric length estimate or cloned voice as a direct choice.
-function control(surface,field,item,sceneId){
+function control(surface,field,item,sceneId,requested){
   if(!item||item.deletedAt||item.purgedAt)return;
   if(surface==='edit')return shape(item.settings?.canvas||{});
   if(surface==='video'){
@@ -23,7 +25,12 @@ function control(surface,field,item,sceneId){
     if(!d)return;
     if(field==='shape')return shape(d);
     if(field==='generateAudio')return d.generateAudio;
-    if(Number.isInteger(d.frames)&&d.frames>0&&Number.isFinite(d.fps)&&d.fps>0)return Math.round(d.frames/d.fps);
+    if(!Number.isSafeInteger(d.frames)||d.frames<=0||!Number.isSafeInteger(d.fps)||d.fps<=0)return;
+    // Compare on the same frame grid as the editor. A 7.5 s choice can
+    // become 177 frames at 24 fps, and must not become a 7 s preference.
+    const grid=videoFrameGrid(d.recipeId);
+    if(grid)return requestedVideoFrameCount(requested,d.fps,grid)===d.frames?requested:undefined;
+    if(!d.recipeId&&Number.isInteger(requested))return Math.round(d.frames/d.fps);
     return;
   }
   const s=item.snapshot,d=s?.draft;
@@ -76,7 +83,7 @@ export function createWorkControls({open,settings,now}){
       if(!item||!identifier(item.id)||item.deletedAt)continue;
       const prior=previous.find(row=>row.id===item.id);
       if(prior?.deletedAt||item.restoredAt!==prior?.restoredAt)continue;
-      if(control(surface,p.field,item,p.scene)!==p.value||control(surface,p.field,prior,p.scene)===p.value)continue;
+      if(control(surface,p.field,item,p.scene,p.value)!==p.value||control(surface,p.field,prior,p.scene,p.value)===p.value)continue;
       const draft=surface==='video'?item.scenes.find(row=>row.id===p.scene).settings:item.snapshot?.draft;
       const text=String(draft?.prompt||'').slice(0,4000);
       if(requestIntent(requestWords(text))!=='standard')continue;

@@ -4,7 +4,7 @@
 import { t } from './i18n.js';
 import './locales/settings-deck.js';
 import { enhanceChoicePickers } from './choice-picker.js';
-import { attachDeck, createDial, createFootLine, createPick, createSavePanel, createSegment, createShapeTiles, createSwitchDial, escapeText, writeField } from './settings-controls.js';
+import { attachDeck, clickSetting, createDial, createFootLine, createPick, createSavePanel, createSegment, createShapeTiles, createSwitchDial, escapeText, writeField } from './settings-controls.js';
 
 const sd = (key, values) => t('settingsDeck.' + key, values);
 const trimNumber = value => String(Number(Number(value).toFixed(2)));
@@ -26,7 +26,7 @@ export function mountImageSettingsDeck(column) {
       { value: 'portrait', label: sd('portrait'), w: 15, h: 24 },
       { value: 'landscape', label: sd('landscape'), w: 24, h: 15 },
     ],
-    onChange: value => column.querySelector(`[data-ci-action="size"][data-value="${value}"]`)?.click(),
+    onChange: (value, event) => clickSetting(column.querySelector(`[data-ci-action="size"][data-value="${value}"]`), event),
   });
   const size = document.createElement('button');
   size.type = 'button';

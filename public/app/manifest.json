@@ -449,7 +449,7 @@
     },
     {
       "path": "src/composer-image-settings-deck.js",
-      "sha256": "66c9b7c4f27aaf1f33565e16f942003daf8a1b8b66bf9805254f62a568e5f51a"
+      "sha256": "bb0f93350452ebab59167554a5e25f3ff97afbb4c58e5981a2612e805e1ab994"
     },
     {
       "path": "src/composer-image.js",
@@ -477,7 +477,7 @@
     },
     {
       "path": "src/composer-music-settings-deck.js",
-      "sha256": "e02cad43b3174cfe5319ef03f4ea334846b92e2cfa02d1286e4c0ee8d630ea51"
+      "sha256": "f87a311fa19d3d9bfc55fac3f685595f05ad822f496cc300ad649361521fc8de"
     },
     {
       "path": "src/composer-music-view.js",
@@ -601,7 +601,7 @@
     },
     {
       "path": "src/composer-video-settings-deck.js",
-      "sha256": "551b7a70c3838d401660db2f9308e001b4cd7e0fdf76eb783e36214a4ee61317"
+      "sha256": "31a6d2d77b60d04d7108f21876b6f5f9ceaa76fc17c9299b7fca1f7ee642d143"
     },
     {
       "path": "src/composer-video-settings.js",
@@ -1353,7 +1353,7 @@
     },
     {
       "path": "src/reminique-composer-recall.js",
-      "sha256": "3ba156178abaeae1a8c6888c90ef14481abd3814bb4205fd222d37bf656a0849"
+      "sha256": "9361730bce124ae88f8a1eb1489d219553b3fb93eba1ca7736515c22b1f54f08"
     },
     {
       "path": "src/reminique-connections.js",
@@ -1453,7 +1453,7 @@
     },
     {
       "path": "src/reminique-work-controls.js",
-      "sha256": "c06f959e6b6d60bdb5ed361ca21c6465e2d6d98376ae8b9b2d5b7237302af82d"
+      "sha256": "ad0ad0f2544df4a810d50f768799a6be9a7f3408646493574174fe43beb8d305"
     },
     {
       "path": "src/reminique.js",
@@ -1489,7 +1489,7 @@
     },
     {
       "path": "src/settings-controls.js",
-      "sha256": "2e61c607c7ceca99eabc9294c06b1956d856e162bd6215819a7006d459f6cea5"
+      "sha256": "32a4691746b595b4d085c584d764ff3173ad8ad32952f2da32944174b6d2fcf0"
     },
     {
       "path": "src/settings-globe-map.js",
@@ -1772,7 +1772,7 @@
     {
       "path": "public/app/app.js",
       "size": 526415,
-      "sha256": "a5c62b7506bd26c68cf80a97641d7c349bdb7b9c9982b69c5a17273b1e6aa3d2"
+      "sha256": "a2cb29cb808d153ebccdcee3c2b87ad2ed68ae9eff8cab092bb29509627c6d28"
     },
     {
       "path": "public/app/chunks/ai-connection-settings-QDYHE6CR.js",
@@ -1825,6 +1825,11 @@
       "sha256": "ed4faee5aeddbdcb476c0583bf11ecde0ef3d1493f01edeac3f848decc6e647e"
     },
     {
+      "path": "public/app/chunks/chunk-AKWYCEBI.js",
+      "size": 26319,
+      "sha256": "2c50f56524af5807c0e55abeffcd699437d71818de7ee8875593c2c094d59316"
+    },
+    {
       "path": "public/app/chunks/chunk-APNVIY5V.js",
       "size": 31266,
       "sha256": "7b0c3229d28d5b8d029d41a1192f964c22b6d0e911cc31bdf2392af0cb0d9221"
@@ -1870,6 +1875,11 @@
       "sha256": "4bb08d3e0f8faf69d6556ebe54a776d9417373a0bb48ed91d40eb06cb9a7790d"
     },
     {
+      "path": "public/app/chunks/chunk-FZVAQTC2.js",
+      "size": 43124,
+      "sha256": "7c23d7e49481aef546df93d85a7d3e149db94871ad9c6c60b550e80b9ad889b1"
+    },
+    {
       "path": "public/app/chunks/chunk-GCNJRJP5.js",
       "size": 3398,
       "sha256": "cbacb41538609a816c7e5811a8386be46d78cd07d46d543e12287b6f4228c3a6"
@@ -1893,11 +1903,6 @@
       "path": "public/app/chunks/chunk-IMD4E4D5.js",
       "size": 16646,
       "sha256": "77652eb2cd05522e852d8a40fed0c0f4bc22faffae32a5a171b5cbdc62f0a71a"
-    },
-    {
-      "path": "public/app/chunks/chunk-J2AU4PW2.js",
-      "size": 56788,
-      "sha256": "fcd8715ade1a4b8c69fdb54946257973b94200e63d88c2bdff3a1571084b54ef"
     },
     {
       "path": "public/app/chunks/chunk-JGAW2P3P.js",
@@ -2005,11 +2010,6 @@
       "sha256": "9ecfb8ab69f6d01cfc3a58d4085cb6640fc88491809cfa8f97e1294555bbc3ab"
     },
     {
-      "path": "public/app/chunks/chunk-VUCNHQCH.js",
-      "size": 11811,
-      "sha256": "11690a0f038d249222f9d97a593809bd8bb54feb618502ed4a97d0eda2117071"
-    },
-    {
       "path": "public/app/chunks/chunk-VXAJXLOV.js",
       "size": 1565,
       "sha256": "cb1ba4ba1f4a1fd36f8896efc7f4aff6e7a9cfc642176d303a99d748136a3e3a"
@@ -2045,29 +2045,29 @@
       "sha256": "ab2cd5c75e89985b06e65378eb4b23532e20f57d5c391fb3bd0fccde8ac3de1d"
     },
     {
-      "path": "public/app/chunks/composer-image-YOWCA5BY.js",
-      "size": 527112,
-      "sha256": "d99b202d9b0dee5cf9cf3775c2cd3af500829c38e02acd639d9258e0275d116f"
+      "path": "public/app/chunks/composer-image-CWSFVXNN.js",
+      "size": 527126,
+      "sha256": "1dee5435a8581172332722fd4fa8d32e662848ecb3bc3fbf8904041fdf7da525"
     },
     {
-      "path": "public/app/chunks/composer-motion-KED6DWEJ.js",
-      "size": 93265,
-      "sha256": "cacb3a8753d602bcbbb9c03fd429c3ac7899ffbb5d9252cc3239b822e5912fd9"
+      "path": "public/app/chunks/composer-motion-4DVY72L3.js",
+      "size": 93270,
+      "sha256": "76b139482e7712082a8c2d6046ef4aaf0e462f64832b8c6c3dd8f90ffec5c5cd"
     },
     {
-      "path": "public/app/chunks/composer-music-QIQ5V3A5.js",
-      "size": 168830,
-      "sha256": "635a77b7403aa9418e1ae3e171b2d194b3c6bf20288dc2955e7b40dd73a436c4"
+      "path": "public/app/chunks/composer-music-UTWL7E2J.js",
+      "size": 168907,
+      "sha256": "9c190564b9b008b7f0a84e6451af16318a00c135f834109aa8bd10dbcdaa0402"
     },
     {
-      "path": "public/app/chunks/composer-video-SYUQXX3L.js",
-      "size": 433626,
-      "sha256": "53979ce9bf944c9353eaf9a33b579d624ce7f2f8f583f1e662810d17039333f3"
+      "path": "public/app/chunks/composer-video-XXZYZTDL.js",
+      "size": 433683,
+      "sha256": "88009b0748af3615edfee8635e18b5d455135ab0f17053b3a6b197d1b6f941ac"
     },
     {
-      "path": "public/app/chunks/composer-voice-D3673OCD.js",
-      "size": 167091,
-      "sha256": "8adea9300e9b7403d37360bac00fac12ec1b3306677829692905ec50dd61c610"
+      "path": "public/app/chunks/composer-voice-OZ3XW6VH.js",
+      "size": 167096,
+      "sha256": "d252975fc9db3204b9bd865c9460a90a72e2d14a5e531e6c55a8c94036325222"
     },
     {
       "path": "public/app/chunks/connection-settings-HXEUWFI2.js",
@@ -2090,9 +2090,9 @@
       "sha256": "4e97d938073ed7e0c96feaa7eec2bdf0125892977bb41474289677b1a9f5c7ad"
     },
     {
-      "path": "public/app/chunks/edit-video-KC73JGAA.js",
+      "path": "public/app/chunks/edit-video-MWXHQRWD.js",
       "size": 121764,
-      "sha256": "c1f74097eeee1951be68863c1a10dfdfb79b12b430ef8da7eedd6a4366d80722"
+      "sha256": "686d9f477f9874f64b41cea946cd9f5342948437a3679806aebc449a69745418"
     },
     {
       "path": "public/app/chunks/image-edit-source-picker-O4WTGHMN.js",
@@ -2418,16 +2418,16 @@
     "/src/comfy-node-guide.js": "/public/app/chunks/comfy-node-guide-QBQ72G6X.js",
     "/src/comfy.js": "/public/app/chunks/comfy-B75CRYX7.js",
     "/src/composer-ai-setup.js": "/public/app/chunks/composer-ai-setup-O622BVUG.js",
-    "/src/composer-image.js": "/public/app/chunks/composer-image-YOWCA5BY.js",
-    "/src/composer-motion.js": "/public/app/chunks/composer-motion-KED6DWEJ.js",
-    "/src/composer-music.js": "/public/app/chunks/composer-music-QIQ5V3A5.js",
-    "/src/composer-video.js": "/public/app/chunks/composer-video-SYUQXX3L.js",
-    "/src/composer-voice.js": "/public/app/chunks/composer-voice-D3673OCD.js",
+    "/src/composer-image.js": "/public/app/chunks/composer-image-CWSFVXNN.js",
+    "/src/composer-motion.js": "/public/app/chunks/composer-motion-4DVY72L3.js",
+    "/src/composer-music.js": "/public/app/chunks/composer-music-UTWL7E2J.js",
+    "/src/composer-video.js": "/public/app/chunks/composer-video-XXZYZTDL.js",
+    "/src/composer-voice.js": "/public/app/chunks/composer-voice-OZ3XW6VH.js",
     "/src/connection-settings.js": "/public/app/chunks/connection-settings-HXEUWFI2.js",
     "/src/director-canvas.js": "/public/app/chunks/director-canvas-OMKTV3IX.js",
     "/src/director-stories.js": "/public/app/chunks/director-stories-XEIHSJWH.js",
     "/src/download-settings.js": "/public/app/chunks/download-settings-WTI2NVQG.js",
-    "/src/edit-video.js": "/public/app/chunks/edit-video-KC73JGAA.js",
+    "/src/edit-video.js": "/public/app/chunks/edit-video-MWXHQRWD.js",
     "/src/image-edit-source-picker.js": "/public/app/chunks/image-edit-source-picker-O4WTGHMN.js",
     "/src/lazy-workspace.js": "/public/app/chunks/lazy-workspace-ZGB6PYM5.js",
     "/src/library-canvas.js": "/public/app/chunks/library-canvas-ZS4Z4JRX.js",
