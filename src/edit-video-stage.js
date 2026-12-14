@@ -287,7 +287,7 @@ export function createVideoEditStage({ host, bridge }) {
     const rect = pictureRect(), stamp = [Math.round(rect.left), Math.round(rect.top), Math.round(rect.width), Math.round(rect.height), Math.round(outer.width), state.panel, state.compare].join(); if (stamp === last) return; last = stamp;
     const handHost = $('hand'), leadHost = $('lead'), gap = 44 * k; if (!handHost) return;
     section.scrollLeft = 0; section.scrollTop = 0;
-    handHost.style.left = Math.min(rect.left - outer.left + rect.width + gap, outer.width - handHost.offsetWidth - 20 * k) + 'px'; handHost.style.top = (rect.top - outer.top) + 'px'; handHost.style.maxHeight = Math.max(120, rect.height) + 'px';
+    handHost.style.left = Math.min(rect.left - outer.left + rect.width + gap, outer.width - handHost.offsetWidth - 20 * k) + 'px'; handHost.style.top = (rect.top - outer.top) + 'px'; handHost.style.maxHeight = Math.max(120, outer.bottom - 256 * k - rect.top) + 'px'; // down to just above the timeline (its top sits 248 × k up)
     leadHost.style.right = Math.min(outer.right - rect.left + gap, outer.width - 20 * k - 120 * k) + 'px'; leadHost.style.bottom = (outer.bottom - rect.top - rect.height) + 'px';
     const held = $('tools')?.querySelector('[aria-pressed=true]'), beam = $('beam'); if (held && beam) { const at = logicalRect(held); beam.style.left = (at.left - outer.left) + 'px'; beam.style.width = at.width + 'px'; }
   }

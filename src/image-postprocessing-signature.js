@@ -42,7 +42,7 @@ export function createImagePostprocessingSignature({ fetcher = (...args) => fetc
   const batch = { running: false, total: 0, done: 0, failed: 0, saved: [], name: '', lastError: '' };
   let pickerHost = null;
   const picker = createImageEditSourcePicker({ icon: renderIcon, escapeHtml: esc, assetsOnly: true, multiple: true, dialogContainer: () => globalThis.document?.body,
-    getMessage: key => ({ assetsTitle: tr('pickTitle'), assetsDescription: tr('pickHelp') })[key],
+    getMessage: key => ({ assetsTitle: tr('pickTitle'), assetsDescription: tr('pickHelp') + ' ' + tr(state.tone === 'auto' ? 'moreNoteAuto' : 'moreNoteFixed') })[key],
     onChoose: value => { const list = Array.isArray(value?.assets) ? value.assets.filter(item => /^image_[a-f0-9-]{36}$/.test(item?.assetId || '')) : []; if (!list.length) return false; void stampMany(list); return true; } });
   async function stampMany(list) {
     const placed = placement({ resolved: false }), item = selected(); if (!placed || batch.running) return;
@@ -219,15 +219,15 @@ export function createImagePostprocessingSignature({ fetcher = (...args) => fetc
     const on = Boolean(selected());
     return `<p class="isg-k isg-k-first">${esc(tr('mine'))} <span>· ${esc(tr('mineHint'))}</span></p>${list}
       <div class="isg-links"><button type="button" class="isg-link" data-isg-go="make">${esc(tr('make'))}</button>${on ? `<button type="button" class="isg-link isg-link-quiet" data-isg-remove>${esc(tr('remove'))}</button>` : ''}</div>
-      ${on ? `<p class="isg-k">${esc(tr('where'))}</p><div class="isg-where" data-isg-where>${where()}</div>
+      ${on ? `<div class="isg-where" data-isg-where>${where()}</div>
       <p class="isg-k">${esc(tr('colour'))}</p><div class="isg-chips">${[['auto', 'toneAuto'], ['light', 'toneLight'], ['dark', 'toneDark']].map(([value, key]) => `<button type="button" class="isg-chip" data-isg-tone="${value}" aria-pressed="${state.tone === value}">${esc(tr(key))}</button>`).join('')}</div>
-      <div class="isg-read" data-isg-read>${readout()}</div>${forVideo ? `<p class="isg-note">${esc(tr(state.tone === 'auto' ? 'videoReadAuto' : 'videoReadFixed'))}</p>` : ''}
+      <div class="isg-read" data-isg-read>${readout()}</div>${forVideo ? `<p class="isg-note isg-read-note">${esc(tr(state.tone === 'auto' ? 'videoReadAuto' : 'videoReadFixed'))}</p>` : ''}
       <div data-isg-colours>${colourRows()}</div>
-      <p class="isg-k">${esc(tr('look'))}</p>${slider('size', tr('size'), 4, 40, '%')}${slider('opacity', tr('strength'), 10, 100, '%')}
-      <div class="isg-angle">${slider('angle', tr('angle'), -180, 180, '°')}<button type="button" class="isg-zero" data-isg-zero>${esc(tr('zero'))}</button></div>
+      <div class="isg-looks">${slider('size', tr('size'), 4, 40, '%')}${slider('opacity', tr('strength'), 10, 100, '%')}
+      <div class="isg-angle">${slider('angle', tr('angle'), -180, 180, '°')}<button type="button" class="isg-zero" data-isg-zero>${esc(tr('zero'))}</button></div></div>
       <button type="button" class="isg-toggle" data-isg-halo aria-pressed="${state.halo}"><b></b>${esc(tr('halo'))} <small>${esc(tr('haloHint'))}</small></button>
-      <div class="isg-keep"><b>✓</b>${esc(tr(forVideo ? 'videoKeep' : 'keep'))}<br><span>${esc(tr('keepNote'))}</span></div>
-      ${forVideo ? '' : `<button type="button" class="isg-more" data-isg-more ${batch.running ? 'disabled' : ''}>${esc(tr('more'))}</button><p class="isg-note isg-more-note">${esc(tr(state.tone === 'auto' ? 'moreNoteAuto' : 'moreNoteFixed'))}</p>${batchView()}`}` : forVideo ? '' : batchView()}
+      ${forVideo ? '' : `<p class="isg-keep"><b>✓</b>${esc(tr('keep'))}</p>`}
+      ${forVideo ? '' : `<button type="button" class="isg-more" data-isg-more ${batch.running ? 'disabled' : ''}>${esc(tr('more'))}</button>${batchView()}`}` : forVideo ? '' : batchView()}
       ${error ? `<p class="isg-error" role="alert">${esc(error)}</p>` : ''}`;
   }
   function makePanel() {
@@ -276,8 +276,8 @@ export function createImagePostprocessingSignature({ fetcher = (...args) => fetc
   function colourRows() {
     const item = selected(); if (!item || item.kind !== 'shape') return '';
     const using = toneFor(state.lum);
-    const row = (key, list, value) => `<div class="isg-crow${using === key ? ' is-using' : ''}"><p>${esc(tr(key === 'light' ? 'lightFor' : 'darkFor'))}<small>${esc(tr(using === key ? 'usingNow' : key === 'dark' ? 'darkNotNow' : 'lightNotNow'))}</small></p><div class="isg-colours">${list.map(colour => `<button type="button" data-isg-colour="${key}" data-value="${colour}" aria-pressed="${colour === value}" style="background:${colour}" aria-label="${colour}"></button>`).join('')}<label class="isg-custom${list.includes(value) ? '' : ' is-on'}" title="${esc(tr('customColour'))}" style="--c:${esc(value)}"><input type="color" value="${esc(value)}" data-isg-colour-input="${key}" aria-label="${esc(tr('customColour'))}"></label></div></div>`;
-    return `<p class="isg-k">${esc(tr('twoColours'))}</p>${row('light', LIGHTS, item.light)}${row('dark', DARKS, item.dark)}`;
+    const row = (key, list, value) => `<div class="isg-crow${using === key ? ' is-using' : ''}"><p>${esc(tr(key === 'light' ? 'lightFor' : 'darkFor'))}<small>${esc(tr(using === key ? 'usingNow' : 'notNow'))}</small></p><div class="isg-colours">${list.map(colour => `<button type="button" data-isg-colour="${key}" data-value="${colour}" aria-pressed="${colour === value}" style="background:${colour}" aria-label="${colour}"></button>`).join('')}<label class="isg-custom${list.includes(value) ? '' : ' is-on'}" title="${esc(tr('customColour'))}" style="--c:${esc(value)}"><input type="color" value="${esc(value)}" data-isg-colour-input="${key}" aria-label="${esc(tr('customColour'))}"></label></div></div>`;
+    return `${row('light', LIGHTS, item.light)}${row('dark', DARKS, item.dark)}`;
   }
   let colourTimer = null;
   function setColour(key, value, { save = true } = {}) {

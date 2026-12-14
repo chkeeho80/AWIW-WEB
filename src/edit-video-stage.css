@@ -169,6 +169,18 @@
 #video-editor-content .ev-help{color:var(--dim);font-size:13px}
 #video-editor-content .ev-trash-footer{display:flex;justify-content:flex-end;padding-top:10px}
 @media (prefers-reduced-motion:reduce){.evs *,.evs{transition:none!important;animation:none!important}}
-.evs[data-tool=text] .evs-hand{width:max(330px,calc(380px*var(--k)))}
-#main .evs-hand .isg-in-video .isg-link{white-space:nowrap}
-#main .evs-hand .ipp-sig-inspector.isg-in-video{width:100%;overflow:visible;padding-bottom:0}
+/* 서명: the shared panel, drawn at 300px and scaled with the stage like every other word here; it must stay inside
+   the room the stage leaves beside the video (372 − 44 gap − 20 edge = 308, all × --k). */
+.evs[data-tool=text] .evs-hand{width:calc(300px*var(--k))}
+#main .evs-hand .ipp-sig-inspector.isg-in-video{width:300px;zoom:var(--k);overflow:visible;padding-bottom:0}
+#main .evs-hand .isg-in-video .isg-colours{gap:5px}
+#main .evs-hand .isg-in-video :is(.isg-colours button,.isg-custom){width:22px;height:22px}
+#main .evs-hand .isg-in-video .isg-custom::after{inset:6px}
+#main .evs-hand .isg-in-video .isg-duo>span{width:92px;height:34px}
+#main .evs-hand .isg-in-video .isg-k{margin:12px 0 6px}
+#main .evs-hand .isg-in-video .isg-k-first{margin-top:0}
+#main .evs-hand .isg-in-video .isg-sigpick{height:40px}
+#main .evs-hand .isg-in-video .isg-slider{height:30px}
+#main .evs-hand .isg-in-video .isg-toggle{min-height:30px}
+#main .evs-hand .isg-in-video .isg-sigpick small{display:none}
+#main .evs-hand .isg-in-video .isg-chip{height:30px;padding:0 10px;font-size:13px}
