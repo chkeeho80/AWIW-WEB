@@ -11,7 +11,7 @@ import { referenceControls } from './reminique-context.mjs';
 import { patternControls } from './reminique-patterns.mjs';
 import { setupDraftPairs, draftAttribution, extraDraftPairs, storeDraftPairs } from './reminique-draft-attribution.mjs';
 import { cueReminders, planDraftReminder } from './reminique-draft-reminders.mjs';
-import { setupManualEdits, editHistory, preferManualEdits, manualPlan, verifiedEdits, storeManualEdits, storeEditOutcomes } from './reminique-manual-edits.mjs';
+import { setupManualEdits, editHistory, preferManualEdits, composerChoices, manualPlan, verifiedEdits, storeManualEdits, storeEditOutcomes } from './reminique-manual-edits.mjs';
 import { measureDraftCues } from './reminique-draft-meaning.mjs';
 import { createAssessment, setupAssessment } from './reminique-assessment.mjs';
 import { createCorrectionChoices, setupCorrectionChoices } from './reminique-correction-choices.mjs';
@@ -122,6 +122,23 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
     db.prepare('DELETE FROM memory_draft_pairs WHERE at<=?').run(cutoff);
     db.prepare('DELETE FROM memory_manual_edits WHERE at<=?').run(cutoff);
     db.prepare('DELETE FROM memory_edit_outcomes WHERE at<=?').run(cutoff);
+  }
+  async function recall(body,readStated){
+    if(!isWorkspaceRequest())throw failure(403);
+    const {surface,idea}=body;
+    if(!['image','video','music','voice'].includes(surface)||typeof idea!=='string'||idea.length>4000||
+        (surface==='voice'&&idea!=='')||Object.keys(body).some(key=>!['action','surface','idea'].includes(key)))throw failure(400);
+    const empty={choices:[]};
+    if(optedOut(idea)||requestIntent(requestWords(idea))!=='standard')return empty;
+    const initial=settings();
+    if(!initial.active||initial.blocked.has('medium'))return empty;
+    const choices=composerChoices(open(),initial.blocked,now(),surface,idea,{},initial.style);
+    if(!choices.length)return empty;
+    const stated=await readStated();
+    const current=settings();
+    if(!isWorkspaceRequest()||initial.scope!==current.scope||!current.active)return empty;
+    const blocked=new Set([...initial.blocked,...current.blocked]);
+    return {choices:composerChoices(open(),blocked,now(),surface,idea,stated,current.style)};
   }
   function report(body) {
     if (!isWorkspaceRequest()) throw failure(403);
@@ -345,5 +362,5 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
       } catch { /* Experience is optional. Never invalidate the review or retry a render. */ }
     };
   }
-  return {begin,claim,report,commitControls:controls.commit,reuse:corrections.reuse,writer:routing.prepare};
+  return {begin,claim,report,recall,commitControls:controls.commit,reuse:corrections.reuse,writer:routing.prepare};
 }

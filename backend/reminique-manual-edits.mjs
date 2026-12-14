@@ -146,6 +146,22 @@ export function preferManualEdits(db,blocked,now,idea,medium,items,topics){
   return items.filter(item=>item.stated||!reserved.has(controlTopic(item.topic)));
 }
 
+// A fresh composer has no writer draft or output receipt. Return only
+// the matching coded choices, never evidence, prompts or other scenes.
+export function composerChoices(db,blocked,now,kind,idea,stated,style){
+  const text=unquoted(idea);
+  const open=automaticTopics(['imageShape','direction','duration','sound','tempo'],text);
+  const {manualEdits}=editHistory(db,blocked,now,kind,sceneFor(kind,text));
+  const choices=[];
+  for(const {field,topic,value,state} of manualEdits){
+    if(value===undefined||!allowed(kind,field,blocked))continue;
+    if(field!=='voice'&&!open.has(field==='seconds'?'duration':topic))continue;
+    if(!compatible(topic,stated[topic],value))continue;
+    choices.push({field,value,automatic:style==='quiet'&&!state});
+  }
+  return choices;
+}
+
 export function manualPlan(db,blocked,now,idea,proposal,checks,task,style){
   const kind=proposal.kind||'image';
   if(!Object.hasOwn(controls,kind)||blocked.has('medium'))return;

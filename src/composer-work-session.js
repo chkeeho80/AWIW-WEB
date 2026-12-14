@@ -93,6 +93,7 @@ export function createComposerWorkSession({kind,storage,store,getSnapshot,applyS
     // Adapters install authoring synchronously, then await catalog/media
     // readiness. Inputs already belong to this work during that wait, so a
     // reload or navigation must be able to cache them before readiness ends.
+    if(!draftActive)controls.fresh();
     const pending=applySnapshot(copy(work.snapshot));appliedWorkId=work.id;
     return pending;
   }
@@ -173,7 +174,7 @@ export function createComposerWorkSession({kind,storage,store,getSnapshot,applyS
   }
   async function mount(element,{restoreCurrent=false}={}){
     const reveal=explicitOpenPending||restoreCurrent&&!home;unmount();home=!reveal;explicitOpenPending=false;const own=lifecycle,startVersion=stateVersion;root=element;controller=new (root.ownerDocument.defaultView.AbortController)();
-    controls.mount(root,controller.signal,()=>!home&&!applying&&!recovering&&current()?.id===appliedWorkId?{work:appliedWorkId}:null);
+    controls.mount(root,controller.signal,()=>!home&&!applying&&!recovering&&current()?.id===appliedWorkId?{work:appliedWorkId}:null,getSnapshot);
     bindComposerRecentThumbnails(root,{signal:controller.signal});
     root.addEventListener('click',event=>{for(const menu of root.querySelectorAll('details.composer-work-more[open]'))if(!menu.contains(event.target)||event.target.closest('[data-work-action]'))menu.open=false;const button=event.target.closest('[data-work-action]');if(!button||!root.contains(button))return;event.preventDefault();void action(button.dataset.workAction,button.dataset.workId).catch(cause=>{if(own!==lifecycle)return;serverError=cause.message;notify();toast(cause.message,{kind:'error'});});},{signal:controller.signal});
     root.addEventListener('keydown',event=>{
@@ -309,6 +310,7 @@ export function createComposerWorkSession({kind,storage,store,getSnapshot,applyS
     capture();const previousDraft=draftWork,previousActive=draftActive,previousHome=home,previousApplied=appliedWorkId,previousId=state.activeId,previousOpen=[...state.openIds];
     const created={id:id(),title:title.slice(0,160),snapshot:copy(next),updatedAt:now(),saveKind:'auto'};
     draftWork=created;draftActive=true;home=false;appliedWorkId='';
+    controls.fresh(!hasAuthoredContent(next)&&!next.pendingImage&&next.workspace!=='edit-image'?created.id:undefined);
     const finish=beginApply();paint();
     try{await installSnapshot(draftWork);return true;}
     catch(cause){

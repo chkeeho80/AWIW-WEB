@@ -1,13 +1,17 @@
+import { createComposerRecall } from './reminique-composer-recall.js';
+
 // Selection evidence lives only in this editor instance. Never put it in
 // a project, recovery cache, undo snapshot or an AI request.
 export function createWorkControls(surface){
   const pending=new Map();
-  function mount(root,signal,current){
+  const recall=createComposerRecall(surface);
+  function mount(root,signal,current,inspect){
     pending.clear();
     if(!['image','video','edit','music','voice'].includes(surface))return;
+    if(inspect)recall.mount(root,signal,current,inspect);
     function capture(event){
-      if(!event.isTrusted)return;
       const target=event.target;
+      if(!target?.dataset||(!event.isTrusted&&!inspect))return;
       if(target.disabled||target.readOnly)return;
       let field,value;
       if(event.type==='click'){
@@ -31,10 +35,15 @@ export function createWorkControls(surface){
         if(attr&&['width','height'].includes(surface==='image'?ciField:cvField)){
           const size=key=>root.querySelector('['+attr+'="'+key+'"]')?.valueAsNumber;
           const w=size('width'),h=size('height');
-          if(w>0&&h>0){field='shape';value=w===h?'square':w>h?'landscape':'portrait';}
+          field='shape';
+          if(w>0&&h>0)value=w===h?'square':w>h?'landscape':'portrait';
         }
       }
       if(!field)return;
+      // The settings deck forwards dials and tiles to native inputs.
+      // Protect these fields too, but never count forwarded events as votes.
+      recall.touch(field);
+      if(!event.isTrusted)return;
       const owner=current();
       if(!owner?.work)return;
       const key=JSON.stringify([owner.work,owner.scene,field]);
@@ -66,5 +75,5 @@ export function createWorkControls(surface){
     }
     return tokens.length?{'X-AWIW-Work-Controls':tokens.slice(-12).join(',')}:{};
   }
-  return {mount,take};
+  return {mount,take,fresh:recall.fresh};
 }

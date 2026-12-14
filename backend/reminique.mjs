@@ -154,6 +154,17 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
     async handle({ method, path, query, body, signal }) {
       if (path==='/api/reminique/model-experience' && memoryHistory?.modelExperience) {
         if (method!=='POST') throw fail(405,'Use POST.');
+        if(body?.action==='compose'){
+          const data=await memoryHistory.modelExperience.recall(body,async()=>{
+            const talks=await conversations();
+            signal?.throwIfAborted();
+            const info={hidden:controls.hidden(),items:[]};
+            const reasons=talks.reasons?.read(info.hidden,false);
+            applyReasons(info,reasons,reasons?.enabled?continuity.preferenceSignals():[]);
+            return info.preferences||{};
+          });
+          return {data};
+        }
         return {data:memoryHistory.modelExperience.report(body)};
       }
       if (path==='/api/reminique/connections' && connections) return connections.handle({method,body,signal});

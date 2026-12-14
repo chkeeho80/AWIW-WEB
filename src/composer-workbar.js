@@ -77,7 +77,11 @@ function patchWorkbarNode(current,next) {
     else if(old.nodeType!==fresh.nodeType||old.nodeName!==fresh.nodeName)old.replaceWith(fresh.cloneNode(true));
     else patchWorkbarNode(old,fresh);
   }
-  while(current.childNodes.length>next.childNodes.length)current.lastChild.remove();
+  // A work-specific accessory is mounted after the toolbar by its owner.
+  for(let i=current.childNodes.length-1;i>=next.childNodes.length;i--){
+    const child=current.childNodes[i];
+    if(!child.hasAttribute?.('data-work-accessory'))child.remove();
+  }
 }
 
 export function patchComposerWorkTabs(current,next) {

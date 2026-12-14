@@ -158,6 +158,7 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
       clips:[],timeline:[],clipNames:[],hiddenJobIds:[],audioTrack:null,run:null,exports:[]};
     state.sceneId=sceneId;acceptProject(project);state.random=random;state.dirty=false;state.saving=false;state.conflict=false;state.saveError='';state.error='';
     transientProjects.set(id,{project,promise:null,touched:false});
+    controls.fresh(!videoHasContent()&&!pendingHomeIdea&&!pendingImage&&!pendingVideo?sceneId:undefined);
     return project;
   }
   // A new work starts on the reference model (FastH3 Omni) when it can run: a short video starts from a picture.
@@ -512,6 +513,7 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
     const abandoned=transientRecord();if(abandoned&&abandoned.project!==project&&abandoned.project.id!==project.id&&!abandoned.promise)transientProjects.delete(abandoned.project.id);
     // A project's binding records prior execution; catalog refresh supplies the
     // current generation binding without changing its source/history owner.
+    if(state.project?.id!==project.id)controls.fresh();
     const same=state.project?.id===project.id,previousSource=same?state.previewSource:null,previousId=same?state.selectedId:'';
     if(preserveDraft&&same&&isReadOnlyVideoProject(project)){
       // A concurrent writer may have turned the saved work into a legacy work.
@@ -1956,7 +1958,10 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
     entryHandoff=false;entryListPromise=null;entryListLoaded=false;nextHomeEnvironmentCheck=Date.now()+15000;
     state.loading=true; host = element; controller = new AbortController(); host.innerHTML = render(); placeVideoPromptDock(host); installStageFrame(); const signal = controller.signal;
     controls.mount(host,signal,()=>scene()&&!noticeBlocked()&&!readOnlyProject()&&!busyProject()
-      ? {work:transientRecord()?'new':state.project.id,scene:scene().id}:null);
+      ? {work:transientRecord()?'new':state.project.id,scene:scene().id}:null,()=>{
+        if(state.conflict||state.project.scenes.length!==1||state.project.clips?.length||scene().candidates?.length)return;
+        return {draft:state.draft,recipe:recipe()};
+      });
     bindComposerRecentThumbnails(host,{signal});
     modelNotice.mount(host.querySelector('[data-cv-model-notice-dialog]'));
     imageAssetPicker.mount(host.querySelector('[data-cv-dialogs]'));

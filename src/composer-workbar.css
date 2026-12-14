@@ -161,3 +161,37 @@ body.composer-page .composer-workbar .composer-work-more-menu .composer-icon-but
 body.composer-page .composer-workbar .composer-work-more-menu .composer-icon-button::after { content:attr(aria-label); font-size:13px; font-weight:500; color:var(--ink); white-space:nowrap; }
 body.composer-page .composer-workbar .composer-work-more-menu .composer-icon-button[hidden] { display:none; }
 body.composer-page .composer-workbar .ci-change-in-menu { display:none !important; }
+/* One low-profile choice next to the open work tabs. */
+.composer-workbar .rwc-offer {
+  display:flex; align-items:center; min-width:0; flex:0 1 auto; max-width:min(36vw,340px);
+  border-radius:18px; padding:2px; color:var(--ink); background:color-mix(in srgb,var(--accent) 9%,var(--surface));
+  box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--accent) 24%,transparent);
+}
+.composer-workbar .rwc-offer button {
+  display:inline-flex; align-items:center; gap:7px; min-height:28px; min-width:0; border:0; border-radius:16px;
+  cursor:pointer; color:inherit; background:none; font:inherit; font-size:12px; line-height:1.35; padding:0 8px;
+}
+.composer-workbar .rwc-apply::before {
+  content:""; flex:none; width:13px; height:13px; border-radius:50%;
+  background:radial-gradient(circle at 38% 32%,#faf9ff 0 5%,transparent 27%),conic-gradient(#b9a2ff,#7153c6,#6ae0c3,#b9a2ff);
+  box-shadow:0 0 8px #b9a2ff55;
+}
+.composer-workbar .rwc-apply span { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.composer-workbar .rwc-apply strong { white-space:nowrap; color:var(--accent); font-weight:650; }
+.composer-workbar .rwc-offer .rwc-dismiss { font-size:17px; flex:none; width:28px; padding:0; justify-content:center; }
+.composer-workbar .rwc-offer button:hover { background:var(--surface-hover); }
+.composer-workbar .rwc-offer button:focus-visible { outline:2px solid var(--accent); outline-offset:-2px; }
+/* Leave room for the floating voice/transcription switch. */
+@media(min-width:721px) and (max-width:1560px){
+  body[data-barless=true] #main .composer-workbar[data-composer-workbar="voice"]:has(.rwc-offer) > .composer-work-modes {
+    position:static; transform:none; order:1; margin-left:auto;
+  }
+  .composer-workbar[data-composer-workbar="voice"] .rwc-offer { flex-shrink:0; }
+}
+@media(max-width:720px){
+  body[data-barless=true] #main .composer-workbar .rwc-offer { position:absolute; top:46px; left:0; max-width:100%; }
+}
+@media(prefers-reduced-motion:no-preference){
+  .composer-workbar .rwc-apply::before { animation:rwc-turn 7s linear infinite; }
+  @keyframes rwc-turn { to { transform:rotate(1turn); } }
+}
