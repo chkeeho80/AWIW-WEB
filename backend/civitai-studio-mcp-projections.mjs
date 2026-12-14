@@ -39,7 +39,7 @@ export function studioDraftPage(result, {offset = 0, limit = 30, q = '', kind, s
 function imageSummary(image) {
   if (!galleryId(image.galleryId)) throw fail(502, 'The saved Studio image identity is invalid.');
   const resources = array(image.resources), budgets = {type: 64, name: 128, versionName: 128};
-  return {galleryId: image.galleryId, name: text(filename(image.name), 1530), width: count(image.width), height: count(image.height), size: count(image.size), hideMeta: image.hideMeta === true,
+  return {galleryId: image.galleryId, name: text(filename(image.name), 1530), width: count(image.width), height: count(image.height), size: count(image.size), ...(image.mediaType === 'video' ? {mediaType: 'video', duration: typeof image.duration === 'number' && Number.isFinite(image.duration) ? image.duration : null, audio: image.audio === true} : {}), hideMeta: image.hideMeta === true,
     positiveLength: typeof image.positive === 'string' ? image.positive.length : 0, negativeLength: typeof image.negative === 'string' ? image.negative.length : 0,
     resources: resources.slice(0, 20).map(value => ({versionId: positive(value.versionId), ...Object.fromEntries(Object.entries(budgets).map(([key, max]) => [key, text(value[key], max)])),
       weight: typeof value.weight === 'number' && Number.isFinite(value.weight) && Math.abs(value.weight) <= 100 ? value.weight : null, included: value.included !== false})),

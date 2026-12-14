@@ -1,6 +1,6 @@
 import { randomUUID,randomBytes } from 'node:crypto';
 import { renderStudioMarkdown,studioMarkdownImageIds } from '../src/studio-markdown.js';
-import { RATINGS,UUID,fail,hash,id,includedResources,metaForImage,parsedTrpc,stamp } from './civitai-studio-validation.mjs';
+import { RATINGS,UUID,fail,hash,id,includedResources,isStudioVideo,metaForImage,parsedTrpc,stamp } from './civitai-studio-validation.mjs';
 
 const assertActive=signal=>{if(signal?.aborted)throw fail(499,'The Studio operation was cancelled.');};
 
@@ -8,11 +8,11 @@ const assertActive=signal=>{if(signal?.aborted)throw fail(499,'The Studio operat
 // failed upload or interrupted create. Every remote write remains explicit.
 export function createStudioSubmission({library,media,client,tokenProvider}){
  const {db,save,transaction,publicDraft,assetDto}=library;
- const {readGallery,readAttachment,uploadImage,uploadAttachment}=media;
+ const {readGallery,digestGalleryVideo,readAttachment,uploadImage,uploadVideo,uploadAttachment}=media;
  const running=new Map();
  async function trpc(procedure,payload,options={}){assertActive(options.signal);return parsedTrpc(await client.request('/api/trpc/'+procedure,{method:'POST',body:{json:payload},signal:options.signal,expectedCredentialHash:options.expectedCredentialHash}));}
  function imagesNeeded(draft){if(draft.kind==='images')return draft.images;const ids=new Set(studioMarkdownImageIds(draft.content));if(draft.coverId)ids.add(draft.coverId);if([...ids].some(gid=>!draft.images.some(i=>i.galleryId===gid)))throw fail(400,'The article refers to an image that is not attached.');return draft.images.filter(i=>ids.has(i.galleryId));}
- async function fingerprints(draft,options={}){const values=[],sizes=new Map();for(const image of imagesNeeded(draft)){const file=await readGallery(image,options);values.push([image.galleryId,file.digest]);sizes.set(image.galleryId,file.bytes.length);}for(const attachment of db.prepare('SELECT * FROM assets WHERE draft_id=? ORDER BY id').all(draft.id)){await readAttachment(attachment,options);values.push([attachment.id,attachment.digest]);}return{values,sizes,digest:hash(JSON.stringify(values))};}
+ async function fingerprints(draft,options={}){const values=[],sizes=new Map();for(const image of imagesNeeded(draft)){const file=isStudioVideo(image)?await digestGalleryVideo(image,options):await readGallery(image,options);values.push([image.galleryId,file.digest]);sizes.set(image.galleryId,file.size??file.bytes.length);}for(const attachment of db.prepare('SELECT * FROM assets WHERE draft_id=? ORDER BY id').all(draft.id)){await readAttachment(attachment,options);values.push([attachment.id,attachment.digest]);}return{values,sizes,digest:hash(JSON.stringify(values))};}
  function validateReady(draft){if(draft.state==='uncertain')throw fail(409,'The previous create result is uncertain. Record and verify the remote draft ID before retrying.');if(draft.kind==='images'&&!draft.images.length)throw fail(400,'Add at least one Gallery image.');if(draft.kind==='article'&&(!draft.title.trim()||!draft.content.trim()))throw fail(400,'An article needs a title and body.');if(draft.kind==='images'&&draft.state==='submitted')throw fail(409,'This post has already been created.');}
  const positive=value=>Number.isSafeInteger(value)&&value>0;
  const assets=draft=>db.prepare('SELECT * FROM assets WHERE draft_id=? ORDER BY rowid').all(draft.id);
@@ -23,7 +23,7 @@ export function createStudioSubmission({library,media,client,tokenProvider}){
  function checkRevision(draft,value){if(!positive(value))throw fail(400,'Use a positive draft revision.');if(value!==draft.revision)throw fail(409,'This draft changed. Review the current revision.');}
  async function credential(options={}){assertActive(options.signal);const token=await tokenProvider();assertActive(options.signal);if(typeof token!=='string'||!token)throw fail(401,'Configure a Civitai API key before reviewing or submitting.');return hash(token);}
  function payloadDigest(draft,files){return hash(JSON.stringify(stable({kind:draft.kind,title:draft.title,detail:draft.detail,content:draft.content,tags:draft.tags,rating:draft.rating,category:draft.category,coverId:draft.coverId,modelVersionId:draft.modelVersionId,
-   images:imagesNeeded(draft).map(image=>({galleryId:image.galleryId,name:image.name,width:image.width,height:image.height,hideMeta:image.hideMeta,meta:metaForImage(image),resources:includedResources(image)})),attachments:assets(draft).map(assetDto),files})));}
+   images:imagesNeeded(draft).map(image=>({galleryId:image.galleryId,name:image.name,width:image.width,height:image.height,...(isStudioVideo(image)?{mediaType:'video',duration:image.duration,audio:image.audio}:{}),hideMeta:image.hideMeta,meta:metaForImage(image),resources:includedResources(image)})),attachments:assets(draft).map(assetDto),files})));}
  function assertBaseline(draft,fingerprint){const accepted=draft.submissionReview;if(bound(draft)&&hasCheckpoints(draft)&&(accepted.revision!==draft.revision&&(draft.kind==='images'&&draft.remote?.id||draft.state!=='local')||accepted.revision===draft.revision&&(JSON.stringify(accepted.files)!==JSON.stringify(fingerprint.values)||accepted.payloadDigest!==payloadDigest(draft,fingerprint.values))))throw fail(409,'The recorded submission files or content changed. Inspect the existing submission in Studio.');}
  async function self(options){assertActive(options.signal);const account=parsedTrpc(await client.request('/api/trpc/user.getSelfStatus',{signal:options.signal,expectedCredentialHash:options.expectedCredentialHash}));assertActive(options.signal);if(!positive(account?.id))throw fail(502,'Civitai did not confirm the authenticated account.');return account.id;}
  function receipt(row){try{const value=JSON.parse(row.fingerprint);return value?.version===1&&/^[a-f0-9]{64}$/.test(value.payloadDigest)&&/^[a-f0-9]{64}$/.test(value.credentialHash)?value:null;}catch{return null;}}
@@ -55,7 +55,9 @@ export function createStudioSubmission({library,media,client,tokenProvider}){
     resourceVersionIds:includedResources(image).map(resource=>resource.versionId),hasGenerationMetadata:Object.keys(image.meta||{}).length>0})),attachments:assets(draft).map(assetDto)};}
   return{nonce,revision:draft.revision,expiresAt:new Date(expires).toISOString(),kind:draft.kind,title:draft.title,destination:'Civitai unpublished draft',publish:false,images:imagesNeeded(draft).map(i=>({galleryId:i.galleryId,name:i.name,size:i.size,positive:i.positive,negative:i.negative,hideMeta:i.hideMeta,resources:includedResources(i),meta:metaForImage(i)})),attachments:assets(draft).map(assetDto),content:draft.content,tags:draft.tags,existingRemote:draft.remote};
  }
- function postPayload(draft){return{title:draft.title,detail:draft.detail,tags:draft.tags,publish:false,...(draft.modelVersionId?{modelVersionId:draft.modelVersionId}:{}),images:draft.images.map((image,index)=>({url:image.upload.uuid,index,type:'image',...(image.width?{width:image.width}:{}),...(image.height?{height:image.height}:{}),meta:metaForImage(image)}))};}
+ function postPayload(draft){return{title:draft.title,detail:draft.detail,tags:draft.tags,publish:false,...(draft.modelVersionId?{modelVersionId:draft.modelVersionId}:{}),images:draft.images.map((image,index)=>({url:image.upload.uuid,index,type:isStudioVideo(image)?'video':'image',...(image.width?{width:image.width}:{}),...(image.height?{height:image.height}:{}),
+   // (A video carries what Civitai's own editor measures from it; Civitai reads no generation data out of a video file, so meta is always sent.)
+   ...(isStudioVideo(image)?{name:image.name,mimeType:image.mime,metadata:{width:image.width,height:image.height,size:image.size,...(image.duration?{duration:image.duration}:{}),audio:image.audio===true}}:{}),meta:metaForImage(image)}))};}
  function articlePayload(draft,attachments){const cover=draft.images.find(i=>i.galleryId===draft.coverId);return{...(draft.remote?.id?{id:draft.remote.id}:{}),title:draft.title,content:renderStudioMarkdown(draft.content,{imageUrl:imageId=>{const image=draft.images.find(i=>i.galleryId===imageId);return image?.upload?.uuid?`https://image.civitai.com/xG1nkqKTMzGDvpLrqFT7WA/${image.upload.uuid}/original=true/${encodeURIComponent(image.name)}`:null;}}),coverImage:cover?{url:cover.upload.uuid,width:cover.width||1024,height:cover.height||576,hash:null,name:cover.name,meta:null,type:'image'}:null,tags:[...draft.tags.filter(t=>t!==draft.category?.name).map(name=>({name})),...(draft.category?[draft.category]:[])],userNsfwLevel:RATINGS[draft.rating],status:'Draft',attachments};}
  function accountOwner(raw){const values=[raw?.userId,raw?.user?.id].filter(value=>value!==undefined);return values.length&&values.every(value=>positive(value)&&value===values[0])?values[0]:null;}
  function unpublishedArticle(raw,accountId,remoteId){if(!raw||typeof raw!=='object'||raw.id!==remoteId||raw.status!=='Draft'||raw.publishedAt!==null||accountOwner(raw)!==accountId)throw fail(409,'Civitai did not confirm this account owns the exact unpublished article.');}
@@ -68,7 +70,7 @@ export function createStudioSubmission({library,media,client,tokenProvider}){
   const imageIds=new Set();
   return raw.images.map((image,index)=>{
    if(!image||!positive(image.id)||imageIds.has(image.id)||image.id!==draft.remote.imageIds[index]||image.index!==index
-     ||image.type!=='image'||image.url!==draft.images[index].upload?.uuid)throw fail(409,'The remote images do not match the exact recorded upload identities and ordering.');
+     ||image.type!==(isStudioVideo(draft.images[index])?'video':'image')||image.url!==draft.images[index].upload?.uuid)throw fail(409,'The remote images do not match the exact recorded upload identities and ordering.');
    imageIds.add(image.id);
    if(!Array.isArray(image.resourceHelper)||image.resourceHelper.length>100)throw fail(502,'Civitai did not return verifiable image resource links.');
    const resources=new Set();
@@ -106,7 +108,7 @@ export function createStudioSubmission({library,media,client,tokenProvider}){
    options={...options,signal:options.lifecycleSignal||options.signal};
   }else db.prepare('DELETE FROM reviews WHERE draft_id=?').run(draft.id);
   const work=Promise.resolve().then(async()=>{try{draft.error='';draft.state='uploading';save(draft);
-    for(const image of imagesNeeded(draft))await uploadImage(draft,image,new Map(fingerprint.values).get(image.galleryId),options);
+    for(const image of imagesNeeded(draft))await (isStudioVideo(image)?uploadVideo:uploadImage)(draft,image,new Map(fingerprint.values).get(image.galleryId),options);
     const attachments=[];for(const asset of db.prepare('SELECT * FROM assets WHERE draft_id=? ORDER BY rowid').all(draft.id))attachments.push(await uploadAttachment(draft,asset,options));
     if(!draft.remote?.id||draft.kind==='article'){
        if(summary&&draft.kind==='article'&&draft.remote?.id){const existing=await readRemote(draft,draft.remote.id,options);assertActive(options.signal);unpublishedArticle(existing,accountId,draft.remote.id);}

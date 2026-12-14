@@ -144,7 +144,8 @@
 
 /* ── a post: postcards on the table, the envelope beside them ── */
 .sd-post{--ew:clamp(350px,31cqw,540px)}
-.sd-more{position:absolute;left:var(--pad);top:52px;z-index:6}
+.sd-adds{position:absolute;left:var(--pad);top:52px;z-index:6;display:flex;align-items:baseline;gap:22px}
+.sd-adds .sd-more{position:static}
 .sd-posterr{position:absolute;left:var(--pad);top:88px;right:calc(var(--pad) + var(--ew) + 60px);z-index:6}
 .sd-table{position:absolute;left:var(--pad);top:104px;bottom:78px;right:calc(var(--pad) + var(--ew) + 64px);display:flex;overflow:hidden auto;scrollbar-width:none}
 .sd-cards{display:flex;flex-wrap:wrap;align-content:center;align-items:center;justify-content:center;gap:20px;box-sizing:border-box;width:100%;margin:auto 0;padding:5px}
@@ -420,7 +421,7 @@
 @container (max-width:1500px){.sd-params{grid-template-columns:repeat(3,minmax(0,1fr))}.sd-head>div{max-width:30%}}
 @container (max-width:1240px){.sd{--pad:32px}.sd h1{font-size:36px}.sd-deskin{top:170px}.sd-tools{gap:0 18px}.sd-hint{display:none}.sd-margin{display:none}.sd-rule{left:40px}.sd-docin{padding:0 44px 150px 64px}.sd-cover{width:calc(100% + 108px);margin:0 -44px 0 -64px}.sd .studio-block-gutter{left:-26px;flex-direction:column;gap:0}.sd .studio-article-title textarea{font-size:34px}.sd-face b.sd-etitle{font-size:22px}.sd-backcard{grid-template-columns:minmax(0,1.1fr) minmax(0,1fr)}.sd-bl{padding-left:28px}.sd-br{padding-right:28px}.sd-film{right:52%}}
 @container (max-width:1000px){.sd-kinds{left:var(--pad);top:auto;bottom:calc(100% - 196px);transform:none}.sd-desk .sd-sub{display:none}.sd-head>div{max-width:none}.sd-deskin{top:210px!important}}
-@container (max-height:800px){.sd-deskin{top:156px;bottom:66px}.sd-head{top:26px}.sd-sub{font-size:14px}.sd-table{top:92px;bottom:62px}.sd-side{top:30px;bottom:62px}.sd-more{top:46px}.sd-backcard{top:46px;bottom:128px}.sd-film{bottom:50px;height:70px}.sd-film .sd-card{height:58px}.sd-imgacts{bottom:66px}.sd-tools{bottom:16px}.sd-hint{bottom:22px}.sd-right{top:30px;bottom:62px}.sd-page .sd-hint{display:none}.sd-send .sd-small{display:none}.sd-cap{display:none}.sd-env[data-writing] .sd-face{padding:18px 24px 20px}.sd-face h3{margin-top:8px}.sd-rvhead{top:12px}.sd-rvhead h1{font-size:28px}.sd-rvfacts{margin-top:4px;font-size:13.5px;line-height:1.55}}
+@container (max-height:800px){.sd-deskin{top:156px;bottom:66px}.sd-head{top:26px}.sd-sub{font-size:14px}.sd-table{top:92px;bottom:62px}.sd-side{top:30px;bottom:62px}.sd-adds{top:46px}.sd-backcard{top:46px;bottom:128px}.sd-film{bottom:50px;height:70px}.sd-film .sd-card{height:58px}.sd-imgacts{bottom:66px}.sd-tools{bottom:16px}.sd-hint{bottom:22px}.sd-right{top:30px;bottom:62px}.sd-page .sd-hint{display:none}.sd-send .sd-small{display:none}.sd-cap{display:none}.sd-env[data-writing] .sd-face{padding:18px 24px 20px}.sd-face h3{margin-top:8px}.sd-rvhead{top:12px}.sd-rvhead h1{font-size:28px}.sd-rvfacts{margin-top:4px;font-size:13.5px;line-height:1.55}}
 
 /* The shared studio skin styles every button and input; these are plain here. */
 #main .sd :is(.sd-t,.sd-lot,.sd-card,.sd-spot,.sd-front,.sd-cover,.sd-outline button,.sd-tagwords>span button,.studio-block-gutter button){min-width:0!important;border:0!important;box-shadow:none!important;white-space:normal}
@@ -471,3 +472,12 @@
 #main .sd .studio-block-gutter button{width:22px!important;height:28px!important;min-height:0!important;padding:0!important;border-radius:6px!important;background:none!important}
 #main .sd .studio-block-gutter button:hover{background:var(--soft2)!important}
 @container (max-width:1240px){#main .sd .studio-article-title textarea{font-size:34px!important}#main .sd input.sd-field.sd-etitle{font-size:24px!important;height:42px!important}}
+/* A video postcard: ▶ and its length in the top corner; the full-size view plays it. */
+.sd-vid{position:absolute;top:8px;right:8px;display:inline-flex;align-items:center;gap:5px;padding:3px 8px 3px 7px;border-radius:999px;background:rgba(8,8,10,.62);backdrop-filter:blur(6px);color:#fff;font-style:normal;font-size:11.5px;font-variant-numeric:tabular-nums;letter-spacing:.02em;pointer-events:none}
+.sd-vid b{font-size:9px;font-weight:400;opacity:.9}
+.sd-film .sd-vid,.sd-front .sd-vid{top:4px;right:4px;padding:1px 5px;font-size:10px}
+.sd-front:has(.sd-vid){position:relative}
+.sd-preview-video{display:flex;align-items:center;justify-content:center}
+.sd-preview-video video{max-width:94vw;max-height:90dvh;border-radius:6px;background:#000;outline:none}
+#main .sd .sd-preview-close,.sd-preview-close{position:absolute;top:18px;right:22px;width:40px;height:40px;padding:0;border:0;border-radius:50%;background:rgba(255,255,255,.1);color:#fff;font-size:22px;line-height:40px;cursor:pointer;transition:background .2s}
+.sd-preview-close:hover{background:rgba(255,255,255,.2)}

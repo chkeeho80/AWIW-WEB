@@ -3,7 +3,7 @@ import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { renderStudioMarkdown, studioMarkdownImageIds, STUDIO_TEMPLATES } from '../src/studio-markdown.js';
-import { MiB, RATINGS, ATTACHMENT_MIME, fail, json, stamp, hash, text, id, tags, imageLimit, selectedGalleryIds, resourceSnapshot, safeMetadata } from './civitai-studio-validation.mjs';
+import { MiB, RATINGS, ATTACHMENT_MIME, VIDEO_MIME, VIDEO_LIMITS, fail, json, stamp, hash, text, id, tags, imageLimit, selectedGalleryIds, resourceSnapshot, safeMetadata } from './civitai-studio-validation.mjs';
 import { studioImageEditingPatch } from './civitai-studio-image-editing.mjs';
 import { validateStudioPortableDocument, studioPortableExport } from './civitai-studio-portable.mjs';
 import { studioEditingFields } from './civitai-studio-editing-input.mjs';
@@ -61,15 +61,20 @@ try{db.exec(`PRAGMA journal_mode=WAL;PRAGMA foreign_keys=ON;PRAGMA busy_timeout=
   if(isBusy(draft.id)||['uploading','creating','uncertain','partial'].includes(draft.state))throw fail(409,'This draft has a pending remote operation. Resolve or resume it before editing.');
   if(draft.kind==='images'&&draft.remote?.id)throw fail(409,'This image post already exists remotely. Duplicate it to prepare a separate local draft.');
  }
- async function snapshot(galleryId){const gallery=galleryProvider();if(!gallery)throw fail(503,'Gallery is unavailable.');const detail=await gallery.detail(text(galleryId,180,'Gallery ID'));if(detail.mediaType==='video')throw fail(400,'This Studio draft accepts images. Video publishing is not supported yet.');if(detail.mediaType&&detail.mediaType!=='image')throw fail(400,'This Studio draft accepts Gallery images only.');const meta=detail.metadata||{},raw={};for(const[k,v]of Object.entries(detail.originalMetadata?.raw||{})){let parsed;try{parsed=JSON.parse(v);}catch{continue;}if(['metadata','civitai','meta'].includes(k.toLowerCase())&&parsed&&typeof parsed==='object'&&!Array.isArray(parsed))Object.assign(raw,safeMetadata(parsed));}
+ async function snapshot(galleryId,kind='images'){const gallery=galleryProvider();if(!gallery)throw fail(503,'Gallery is unavailable.');const detail=await gallery.detail(text(galleryId,180,'Gallery ID'));const video=detail.mediaType==='video';
+  if(video){if(kind!=='images')throw fail(400,'An article takes pictures only. Videos go into an image post.');const mime=VIDEO_MIME[String(detail.format||'').toLowerCase()];
+   if(!mime)throw fail(400,'Civitai takes mp4 or webm videos.');if(!(detail.width>0&&detail.height>0))throw fail(400,'The video size is not known yet. Let the library finish reading it.');
+   if(detail.width>VIDEO_LIMITS.side||detail.height>VIDEO_LIMITS.side)throw fail(400,`Civitai takes videos up to ${VIDEO_LIMITS.side} pixels on either side.`);
+   if(Number(detail.duration)>VIDEO_LIMITS.seconds)throw fail(400,'Civitai takes videos up to 15 minutes long.');if(!(detail.size>0)||detail.size>VIDEO_LIMITS.bytes)throw fail(400,'Civitai takes videos up to 2047 MiB.');}
+  else if(detail.mediaType&&detail.mediaType!=='image')throw fail(400,'This Studio draft accepts Gallery images and videos only.');const meta=detail.metadata||{},raw={};for(const[k,v]of Object.entries(detail.originalMetadata?.raw||{})){let parsed;try{parsed=JSON.parse(v);}catch{continue;}if(['metadata','civitai','meta'].includes(k.toLowerCase())&&parsed&&typeof parsed==='object'&&!Array.isArray(parsed))Object.assign(raw,safeMetadata(parsed));}
   const fields={'Steps':'steps','Seed':'seed','CFG':'cfgScale','Sampler':'sampler','Scheduler':'scheduler','Denoise':'denoise','Clip skip':'clipSkip','Size':'Size'};
   for(const parameter of meta.parameters||[]){if(typeof parameter.label!=='string'||parameter.label==='__proto__')continue;raw[Object.hasOwn(fields,parameter.label)?fields[parameter.label]:parameter.label]=parameter.value;}
   const references=studioReferenceSnapshot(detail).references,resources=resourceSnapshot(detail);
-  return{galleryId:detail.id,name:detail.file,width:detail.width,height:detail.height,size:detail.size,modified:detail.modified,positive:meta.positive||'',negative:meta.negative||'',hideMeta:false,meta:raw,resources,references:safeMetadata(references),upload:null,hideApplied:false,resourcesApplied:[]};
+  return{galleryId:detail.id,name:detail.file,width:detail.width,height:detail.height,size:detail.size,modified:detail.modified,...(video?{mediaType:'video',mime:VIDEO_MIME[String(detail.format).toLowerCase()],duration:Math.round(Number(detail.duration||0)*1000)/1000,audio:detail.hasAudio===true}:{}),positive:meta.positive||'',negative:meta.negative||'',hideMeta:false,meta:raw,resources,references:safeMetadata(references),upload:null,hideApplied:false,resourcesApplied:[]};
  } async function stage(body={}){if(db.prepare('SELECT COUNT(*) AS n FROM drafts').get().n>=128)throw fail(400,'The local Studio draft limit is 128.');const draft={id:'studio_'+randomUUID(),kind:body.kind==='article'?'article':'images',title:body.title===undefined?'':text(body.title,body.kind==='article'?100:200,'Title'),detail:'',content:'',tags:[],rating:'PG',category:null,coverId:'',modelVersionId:null,images:[],remote:null,uploads:{},state:'local',revision:1,error:'',createdAt:stamp()};
   if(body.content!==undefined)draft.content=text(body.content,MiB,'Article body');
   if(body.template){text(body.template,180,'Template ID');const template=STUDIO_TEMPLATES.find(t=>t.id===body.template)||db.prepare('SELECT * FROM templates WHERE id=?').get(body.template);if(template)draft.content=template.content;}
-  if(body.imageIds!==undefined){for(const imageId of selectedGalleryIds(body.imageIds,draft))draft.images.push(await snapshot(imageId));}return draft;
+  if(body.imageIds!==undefined){for(const imageId of selectedGalleryIds(body.imageIds,draft))draft.images.push(await snapshot(imageId,draft.kind));}return draft;
  } function normalizePatch(draft,body){
   if(body.revision!==draft.revision)throw fail(409,'This draft changed. Reload before saving.');editable(draft);
   if(body.title!==undefined)draft.title=text(body.title,draft.kind==='article'?100:200,'Title');
@@ -94,7 +99,7 @@ try{db.exec(`PRAGMA journal_mode=WAL;PRAGMA foreign_keys=ON;PRAGMA busy_timeout=
   const images=draft.images.filter(image=>!(image.galleryId===previousCover&&draft.coverOnlyImageId===previousCover&&!bodyIds.has(previousCover)));
   const isNew=!!imageId&&!images.some(image=>image.galleryId===imageId);
   if(isNew&&images.length>=imageLimit(draft))throw fail(400,`An article can contain up to ${imageLimit(draft)} distinct Gallery images including its cover.`);
-  if(isNew)images.push(await snapshot(imageId));
+  if(isNew)images.push(await snapshot(imageId,'article'));
   draft.images=images;draft.coverId=imageId;draft.coverOnlyImageId=isNew?imageId:'';draft.state='local';draft.error='';save(draft,{bump:true});return publicDraft(draft);
  }
  async function create(body={}){const draft=await stage(body);save(draft);return publicDraft(draft);}
@@ -122,7 +127,7 @@ try{db.exec(`PRAGMA journal_mode=WAL;PRAGMA foreign_keys=ON;PRAGMA busy_timeout=
   editable(draft);if(body.revision!==draft.revision)throw fail(409,'Reload the draft before adding images.');
   const ids=selectedGalleryIds(body.imageIds,draft),added=ids.filter(gid=>!draft.images.some(image=>image.galleryId===gid));
   if(!ids.length||added.length+draft.images.length>imageLimit(draft))throw fail(400,`This ${draft.kind==='article'?'article':'image post'} can contain up to ${imageLimit(draft)} distinct Gallery images.`);
-  for(const gid of added)draft.images.push(await snapshot(gid));save(draft,{bump:true});return publicDraft(draft);
+  for(const gid of added)draft.images.push(await snapshot(gid,draft.kind));save(draft,{bump:true});return publicDraft(draft);
  }
  const removeFiles=async files=>{await Promise.allSettled(files.filter(filename=>/^attachment_[\da-f-]+$/.test(filename)).map(filename=>fs.unlink(path.join(mediaDir,filename))));};
  async function stageFile(filename,bytes){

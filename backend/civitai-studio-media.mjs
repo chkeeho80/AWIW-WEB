@@ -1,8 +1,9 @@
 import { promises as fs, constants } from 'node:fs';
 import path from 'node:path';
 import {
-  MiB, UUID, BUCKETS, fail, hash, stamp, validateStudioUploadUrl, attachmentLocation,
+  MiB, UUID, BUCKETS, fail, hash, stamp, validateStudioUploadUrl, attachmentLocation, VIDEO_LIMITS,
 } from './civitai-studio-validation.mjs';
+import { createHash } from 'node:crypto';
 
 function assertActive(signal) {
   if (signal?.aborted) throw Object.assign(fail(499, 'The Studio operation was cancelled.'), { cause: signal.reason });
@@ -62,6 +63,96 @@ export function createStudioMedia({ mediaDir, galleryProvider, client, fetchImpl
     } finally {
       await file.handle.close();
     }
+  }
+
+  // A video can be up to 2 GiB: it is never held whole. It is read in pieces from the same Gallery handle,
+  // both to fingerprint it for review and while its parts are sent.
+  async function openGalleryVideo(image, signal) {
+    assertActive(signal);
+    const gallery = galleryProvider();
+    if (!gallery) throw fail(503, 'Gallery is unavailable.');
+    const result = await gallery.handle({ method: 'GET', path: `/api/gallery/images/${encodeURIComponent(image.galleryId)}/file`, signal });
+    const file = result?.file;
+    if (!file?.handle) throw fail(503, 'The Gallery video file is unavailable.');
+    try {
+      assertActive(signal);
+      const info = await file.handle.stat();
+      if (!info.size || info.size > VIDEO_LIMITS.bytes) throw fail(400, 'Studio videos must be between 1 byte and 2047 MiB.');
+      return { handle: file.handle, size: info.size, mtimeMs: info.mtimeMs, ctimeMs: info.ctimeMs };
+    } catch (error) { await file.handle.close(); throw error; }
+  }
+  async function readPiece(file, offset, length, signal) {
+    const bytes = Buffer.alloc(length); let done = 0;
+    while (done < length) {
+      assertActive(signal);
+      const { bytesRead } = await file.handle.read(bytes, done, length - done, offset + done);
+      if (!bytesRead) throw fail(409, 'The Gallery video changed while reading.');
+      done += bytesRead;
+    }
+    return bytes;
+  }
+  async function unchanged(file) {
+    const after = await file.handle.stat();
+    if (after.size !== file.size || after.mtimeMs !== file.mtimeMs || after.ctimeMs !== file.ctimeMs) throw fail(409, 'The Gallery video changed while reading.');
+  }
+  async function digestGalleryVideo(image, options = {}) {
+    const signal = signalFor(options), file = await openGalleryVideo(image, signal);
+    try {
+      const sum = createHash('sha256'), piece = 8 * MiB;
+      for (let offset = 0; offset < file.size; offset += piece) sum.update(await readPiece(file, offset, Math.min(piece, file.size - offset), signal));
+      await unchanged(file);
+      return { digest: sum.digest('hex'), size: file.size, mime: image.mime };
+    } finally { await file.handle.close(); }
+  }
+
+  async function uploadVideo(draft, image, expectedDigest, options = {}) {
+    const signal = signalFor(options), slot = 'video:' + image.galleryId;
+    if (image.upload?.digest === expectedDigest && UUID.test(image.upload.uuid || '')) return;
+    draft.uploads ||= {};
+    let checkpoint = draft.uploads[slot];
+    if (!(checkpoint?.digest === expectedDigest && checkpoint.completing)) {
+      const file = await openGalleryVideo(image, signal);
+      try {
+        // The same start Civitai's post editor uses for every picture and video it uploads (useMediaUpload → useS3Upload).
+        const raw = await request('/api/v1/image-upload/multipart', {
+          method: 'POST', body: { filename: encodeURIComponent(image.name), type: 'image', size: file.size, mimeType: image.mime }, expectedCredentialHash: options.expectedCredentialHash,
+        }, signal);
+        if (!raw || !UUID.test(raw.key || '') || typeof raw.uploadId !== 'string' || !raw.uploadId || typeof raw.bucket !== 'string' || !raw.bucket) {
+          throw fail(502, 'Civitai returned an invalid video upload session.');
+        }
+        const chunk = raw.chunkSize || 25 * MiB, count = Math.ceil(file.size / chunk);
+        if (!Number.isInteger(chunk) || chunk < 5 * MiB || chunk > 512 * MiB || !Array.isArray(raw.urls) || raw.urls.length !== count) throw fail(502, 'Invalid video upload parts.');
+        const sum = createHash('sha256'), parts = [];
+        for (let index = 0; index < count; index++) {
+          assertActive(signal);
+          const entry = raw.urls[index];
+          if (entry?.partNumber !== index + 1) throw fail(502, 'Invalid video part order.');
+          const url = validateStudioUploadUrl(entry.url);
+          if (url.searchParams.get('uploadId') !== raw.uploadId || url.searchParams.get('partNumber') !== String(index + 1)) throw fail(502, 'Video storage identity does not match its session.');
+          const bytes = await readPiece(file, index * chunk, Math.min(chunk, file.size - index * chunk), signal);
+          sum.update(bytes);
+          const headers = await put(url, bytes, 'application/octet-stream', { signal });
+          const etag = headers.get('etag');
+          if (!etag || etag.length > 256 || /[\r\n]/.test(etag)) throw fail(502, 'Storage did not confirm the video part.');
+          parts.push({ ETag: etag, PartNumber: index + 1 });
+        }
+        await unchanged(file);
+        if (sum.digest('hex') !== expectedDigest) throw fail(409, 'The selected video changed after review.');
+        checkpoint = draft.uploads[slot] = {
+          digest: expectedDigest, completing: true, parts,
+          session: { bucket: raw.bucket, key: raw.key, uploadId: raw.uploadId, type: 'image', ...(raw.backend ? { backend: raw.backend } : {}) },
+        };
+        await save(draft);
+      } finally { await file.handle.close(); }
+    }
+    assertActive(signal);
+    await request('/api/upload/complete', {
+      method: 'POST', body: { ...checkpoint.session, parts: checkpoint.parts }, expectedCredentialHash: options.expectedCredentialHash,
+    }, signal);
+    assertActive(signal);
+    image.upload = { uuid: checkpoint.session.key.toLowerCase(), digest: expectedDigest, uploadedAt: stamp() };
+    delete draft.uploads[slot];
+    await save(draft);
   }
 
   async function verifiedAttachment(asset, options = {}) {
@@ -212,5 +303,5 @@ export function createStudioMedia({ mediaDir, galleryProvider, client, fetchImpl
     return finishAttachment(draft, asset, draft.uploads[asset.id], { signal, expectedCredentialHash: options.expectedCredentialHash });
   }
 
-  return { readGallery, readAttachment, openAttachment, put, uploadImage, finishAttachment, uploadAttachment };
+  return { readGallery, digestGalleryVideo, readAttachment, openAttachment, put, uploadImage, uploadVideo, finishAttachment, uploadAttachment };
 }
