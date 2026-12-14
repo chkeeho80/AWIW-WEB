@@ -4,6 +4,7 @@
 // words and from what is wired into it; making again never replaces what was
 // made — the new one appears beside it.
 import { t } from './i18n.js';
+import { createDirectorRecall } from './reminique-director.js';
 import './locales/director-canvas.js';
 import { newComposerEnvironment } from './composer-execution-environment.js';
 import { readUiScale } from './ui-geometry.js';
@@ -104,8 +105,8 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     return `<div class="dc-ai-turn${live ? ' is-live' : ''}"><p class="dc-ai-me">${esc(item.text)}</p>${body}${more}</div>`;
   }
 
-  const request = async (path, body) => {
-    const response = await fetcher(path, { signal: controller?.signal, method: body === undefined ? 'GET' : 'POST', ...(body === undefined ? {} : { headers: { 'Content-Type': 'application/json', 'X-AWIW-Request': '1' }, body: JSON.stringify(body) }) });
+  const request = async (path, body, headers) => {
+    const response = await fetcher(path, { signal: controller?.signal, method: body === undefined ? 'GET' : 'POST', ...(body === undefined ? {} : { headers: { 'Content-Type': 'application/json', 'X-AWIW-Request': '1', ...headers }, body: JSON.stringify(body) }) });
     const data = await response.json().catch(() => ({}));
     if (!response.ok) throw Object.assign(new Error(data.error?.message || (typeof data.error === 'string' ? data.error : '') || tr('error')), { status: response.status, code: data.error?.code });
     return data;
@@ -114,6 +115,11 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
   // Which pictures here are a character's saved place (looked up once per board): picture → whose place, which.
   const report = error => { if (error?.name === 'AbortError') return; toast(error?.message || tr('error'), 'error'); };
   const byId = id => s.board?.nodes.find(node => node.id === id);
+  const preferences = createDirectorRecall({
+    request, checkpoint, touch, paint,
+    board: () => s.board,
+    selected: () => host && !filmView.on() && s.picked.size === 1 && !s.drag ? byId([...s.picked][0]) : null
+  });
   const result = node => s.board?.results?.[node.id] || null;
   const made = node => result(node)?.status === 'done';
   const working = node => ['queued', 'running'].includes(result(node)?.status);
@@ -213,7 +219,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
   // The canvas as the server has it now — after it was changed in another window, or by something other than this screen.
   // (An AI box whose cards are all gone closes.)
   async function reloadBoard() { const id = s.board.id, data = await request('/api/canvas/boards/' + encodeURIComponent(id)); if (!host || s.board?.id !== id) return;
-    s.board = data; if (s.unusedFor !== data.id) { s.unusedFor = data.id; s.takeStrips = new Set(); try { s.unusedHidden = storage?.getItem('awiw.director.canvas.unused.' + data.id) === 'hidden'; } catch { s.unusedHidden = false; } } s.asks.items = data.asks || []; if (s.ai?.cardIds.length) { s.ai.cardIds = s.ai.cardIds.filter(key => data.nodes.some(node => node.id === key)); if (!s.ai.cardIds.length) s.ai = null; } ai.key = ''; s.dirty = false; copies = {}; s.history = []; s.picked = new Set([...s.picked].filter(key => byId(key))); s.wire = ''; barKey = toolKey = topKey = ''; paint(true); if (ai.laying) fit(); }
+    preferences.reset(); s.board = data; if (s.unusedFor !== data.id) { s.unusedFor = data.id; s.takeStrips = new Set(); try { s.unusedHidden = storage?.getItem('awiw.director.canvas.unused.' + data.id) === 'hidden'; } catch { s.unusedHidden = false; } } s.asks.items = data.asks || []; if (s.ai?.cardIds.length) { s.ai.cardIds = s.ai.cardIds.filter(key => data.nodes.some(node => node.id === key)); if (!s.ai.cardIds.length) s.ai = null; } ai.key = ''; s.dirty = false; copies = {}; s.history = []; s.picked = new Set([...s.picked].filter(key => byId(key))); s.wire = ''; barKey = toolKey = topKey = ''; paint(true); if (ai.laying) fit(); }
   // Following a reference must not mark the film edited by measuring its cards.
   let viewingSource = false;
   function touch() { viewingSource = false; s.dirty = true; clearTimeout(saveTimer); saveTimer = setTimeout(() => void flush().catch(report), 700); }
@@ -221,7 +227,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     clearTimeout(saveTimer); if (saving) await saving.catch(() => {});
     if (!s.board || !s.dirty) return; s.dirty = false; const id = s.board.id;
     const sent = copies; copies = {};
-    saving = request('/api/canvas/boards/' + encodeURIComponent(id), { ...wire(), copies: sent }).then(data => { if (s.board?.id === id) { absorb(data); s.board.layoutRevision = data.layoutRevision; } if (s.saveError) { s.saveError = ''; topKey = ''; } },
+    saving = request('/api/canvas/boards/' + encodeURIComponent(id), { ...wire(), copies: sent }, preferences.take()).then(data => { if (s.board?.id === id) { absorb(data); s.board.layoutRevision = data.layoutRevision; } if (s.saveError) { s.saveError = ''; topKey = ''; } },
       async error => { if (error?.code === 'canvas_changed_elsewhere') { toast(tr('changedElsewhere')); return reloadBoard(); } s.dirty = true; copies = { ...sent, ...copies };
         // A canvas that is not being saved says so for as long as it is true, not in a note that disappears.
         if (error?.name !== 'AbortError') { s.saveError = error?.message || tr('error'); topKey = ''; paintTop(); } throw error; }).finally(() => { saving = null; });
@@ -229,7 +235,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
   }
   // One step back for what was just moved, added, wired or removed.
   function checkpoint() { s.history.push(JSON.stringify(layout())); if (s.history.length > 60) s.history.shift(); }
-  function undo() { const last = s.history.pop(); if (!last) return; const value = JSON.parse(last); s.board.nodes = value.nodes; s.board.wires = value.wires; s.board.groups = value.groups; s.picked = new Set([...s.picked].filter(id => byId(id))); s.wire = ''; touch(); paint(true); }
+  function undo() { const last = s.history.pop(); if (!last) return; preferences.reset(); const value = JSON.parse(last); s.board.nodes = value.nodes; s.board.wires = value.wires; s.board.groups = value.groups; s.picked = new Set([...s.picked].filter(id => byId(id))); s.wire = ''; touch(); paint(true); }
 
   // --- where things are -------------------------------------------------------
   const doc = () => host.ownerDocument, ui = () => readUiScale(doc().defaultView);
@@ -925,9 +931,9 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
   const keptOf = value => { const key = value?.status === 'done' ? value.fileId || (value.promptId ? value.promptId + ':' + value.index : '') : ''; return Boolean(key && s.board?.kept?.[key]); };
   function paintBar() { const bar = host?.querySelector('[data-dc-bar]'); if (!bar) return;
     const node = s.picked.size === 1 && !s.drag ? byId([...s.picked][0]) : null, show = node && node.kind !== 'text' && (!holds(node) || node.kind === 'character') && !s.ai?.cardIds.includes(node.id);
-    if (!show) { bar.hidden = true; barKey = ''; return; }
+    if (!show) { preferences.cancel(); bar.hidden = true; barKey = ''; return; }
     const value = result(node), key = JSON.stringify([node.sound || null, value?.sound || null, node.id, inputs(node).map(row => [row.id, row.kind === 'text' ? 0 : media(row)?.key]), value?.status, value?.error, value?.face?.score, JSON.stringify(value?.drawnFrom || null), node.ratio, node.recipeId, node.models, node.spread, node.seconds, node.start, node.mode, node.engine, node.pace, node.voiceId, Boolean(media(node)), s.recipes.length, s.voices.length, node.casting, node.characterId, node.hold, node.ends, node.skip, node.move, node.mute, node.tight, node.close, (s.board.wires || []).filter(wire => wire.from === node.id).map(wire => wire.to).join(), node.inherit, node.view, value?.earlier, node.titled, node.subtitled, s.symptoms?.id === node.id ? [...s.symptoms.ids].join() : '', keptOf(value), s.board.preset?.id, s.asks.running.length, s.board.nodes.some(row => row.kind === 'video'), cardDetails.get(node.id) || '']);
-    if (key !== barKey) { barKey = key; bar.innerHTML = barMarkup(node); } bar.hidden = false; for (const area of bar.querySelectorAll('.dc-intent-field')) fitLine(area); requestAnimationFrame(() => { for (const area of bar.querySelectorAll('.dc-intent-field')) fitLine(area); }); }
+    if (key !== barKey) { barKey = key; bar.innerHTML = barMarkup(node); } bar.hidden = false; preferences.render(bar, node); for (const area of bar.querySelectorAll('.dc-intent-field')) fitLine(area); requestAnimationFrame(() => { for (const area of bar.querySelectorAll('.dc-intent-field')) fitLine(area); }); }
   const fitLine = area => { area.style.height = 'auto'; area.style.height = area.scrollHeight + 2 + 'px'; };
   function paintTools() { const tool = host?.querySelector('[data-dc-tool]'); if (!tool) return;
     const nodes = [...s.picked].map(byId).filter(Boolean); if (!nodes.length || s.drag) { tool.hidden = true; toolKey = ''; return; }
@@ -1107,6 +1113,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
       if (file) { node.fileId = file.fileId; node.title = (file.name || '').replace(/\.[a-z0-9]+$/i, '').slice(0, 80); if (file.size) node.size = file.size; } }
     if (props) Object.assign(node, props);
     s.board.nodes.push(node);
+    if (!from && !file && !props && !keep) preferences.fresh(node);
     if (source) { const wire = from.side === 'out' ? { id: uid(), from: source.id, to: node.id } : { id: uid(), from: node.id, to: source.id }; if (canWire(wire.from, wire.to)) s.board.wires.push(wire); }
     s.picked = new Set([node.id]); s.wire = ''; s.menu = null; touch(); paint();
     const focus = kind === 'text' ? els.get(node.id)?.querySelector('[data-dc-text]') : host.querySelector('[data-dc-prompt]'); if (focus && !file && !props) focus.focus({ preventScroll: true });
@@ -1457,7 +1464,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     touch(); paint(); }
 
   // --- boards -------------------------------------------------------------------
-  function show(board, fromLink = false) { viewingSource = fromLink; s.board = board; s.ai = null; s.asks = { items: board.asks || [], running: [] }; void loadAsks().catch(() => {}); ai.sig = ai.key = ''; s.picked = new Set(); s.wire = ''; s.menu = null; s.history = []; s.dirty = false; copies = {}; for (const el of els.values()) el.remove(); els.clear(); geom.clear(); barKey = toolKey = topKey = '';
+  function show(board, fromLink = false) { preferences.reset(); viewingSource = fromLink; s.board = board; s.ai = null; s.asks = { items: board.asks || [], running: [] }; void loadAsks().catch(() => {}); ai.sig = ai.key = ''; s.picked = new Set(); s.wire = ''; s.menu = null; s.history = []; s.dirty = false; copies = {}; for (const el of els.values()) el.remove(); els.clear(); geom.clear(); barKey = toolKey = topKey = '';
     try { storage?.setItem('awiw.director.canvas.v1', board.id); } catch {}
     paint(true); fit(); schedule(); void loadRecipes();
     // A song with cuts that was laid out before songs lay along the canvas is laid out now, once.
@@ -1632,7 +1639,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     host.addEventListener('click', event => { if (event.target.matches('.dc-vw-stage,[data-dc-viewer]')) { s.viewing = ''; return paintViewer(); } if (event.target.matches('[data-dc-look]')) { s.look = null; return paintLook(); } if (event.target.matches('[data-dc-picker]')) { s.picker = null; return paintPicker(); } const target = event.target.closest('[data-dc-action]'); if (songDragged) { songDragged = false; return; } if (!target && event.target.closest('[data-dc-song-lane]')) return; if (!target || target.disabled) return; void Promise.resolve(action(target.dataset.dcAction, target.dataset.value || '', target)).catch(report); }, options);
     host.addEventListener('input', event => { const target = event.target, node = target.closest('.dc-node') ? byId(target.closest('.dc-node').dataset.id) : byId([...s.picked][0]); if (target.matches('.dc-intent-field')) fitLine(target); if (target.matches('[data-dc-menu-q]')) return narrowMenu(target);
       if (target.matches('[data-dc-text]') && node) { node.text = target.value; growText(target); measure(); paintWires(); place(); touch(); }
-      else if (target.matches('[data-dc-prompt]') && node) { node.prompt = target.value; touch(); }
+      else if (target.matches('[data-dc-prompt]') && node) { node.prompt = target.value; touch(); preferences.input(event, node); }
       else if (target.matches('[data-dc-lyrics]') && node) { node.lyrics = target.value; touch(); }
       else if (target.matches('[data-dc-name]') && node) { node.title = target.value.slice(0, 120); touch(); paintNodes(); paintWires(); place(); }
       else if (target.matches('[data-dc-wear]') && node) { if (target.value.trim()) node.wear = target.value.slice(0, 300); else delete node.wear; touch(); paintNodes(); place(); }
@@ -1642,8 +1649,14 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
       // (Narrowing the list by name hides rows where they stand: the box keeps its focus while typing.)
       else if (target.matches('[data-dc-board-find]')) { s.boardFind = target.value; const find = target.value.trim().toLowerCase(); for (const row of host.querySelectorAll('.dc-board-row')) row.hidden = Boolean(find) && !row.textContent.toLowerCase().includes(find); }
       else if (target.matches('[data-dc-rename]') && s.board) { s.board.name = target.value.slice(0, 120) || s.board.name; const row = s.boards.find(item => item.id === s.board.id); if (row) row.name = s.board.name; touch(); } }, options);
+    host.addEventListener('compositionend', event => {
+      if (event.target.matches('[data-dc-prompt]')) {
+        const node = byId([...s.picked][0]);
+        if (node && node.prompt === event.target.value) preferences.input(event, node);
+      }
+    }, options);
     host.addEventListener('change', event => { const target = event.target;
-      if (target.matches('[data-dc-field]')) field(target); else if (target.matches('[data-dc-ai-choice]')) chooseAi(target);
+      if (target.matches('[data-dc-field]')) { preferences.change(event); field(target); } else if (target.matches('[data-dc-ai-choice]')) chooseAi(target);
       else if (target.matches('[data-dc-ai-option]') && s.ai) { s.ai.options[target.dataset.dcAiOption] = target.dataset.dcAiOption === 'seconds' ? Number(target.value) : target.type === 'checkbox' ? target.checked : target.value; }
       else if (target.matches('[data-dc-file]')) { const wanted = pendingUpload || { at: centre(), from: null }, files = [...target.files]; pendingUpload = null; target.value = ''; void addFiles(files, wanted.at, wanted.from); } }, options);
     // The real size of a picture or video is known once it has loaded; the card then takes its shape.
@@ -1657,7 +1670,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     const beat = view.setInterval(tick, 1000); events.signal.addEventListener('abort', () => view.clearInterval(beat));
     applyView(); void checkBuild(); await refresh();
   }
-  function unmount() { if (host) delete host.dataset.reminiqueBoard; ++epoch; clearTimeout(timer); const last = s.dirty && s.board ? flush().catch(() => {}) : Promise.resolve(), ending = controller; void last.finally(() => ending?.abort());
+  function unmount() { preferences.cancel(); if (host) delete host.dataset.reminiqueBoard; ++epoch; clearTimeout(timer); const last = s.dirty && s.board ? flush().catch(() => {}) : Promise.resolve(), ending = controller; void last.finally(() => ending?.abort());
     events?.abort(); events = null; controller = null; host = null; els.clear(); geom.clear(); barKey = toolKey = topKey = ''; s.drag = null; s.menu = null; s.picker = null; s.ai = null; s.boardsOpen = false; clearTimeout(searchTimer); }
   return { mount, unmount };
 }

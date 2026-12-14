@@ -304,8 +304,8 @@ export function storeEditOutcomes(db,asset,rows,blocked,now){
 
 function outcomeHistory(db,blocked,filter,args){
   const groups=new Map();
-  const query=db.prepare("SELECT kind,scene,field,proposed,outcome,at,asset GLOB 'work:*' AS composer FROM memory_edit_outcomes WHERE at>? AND at<=?"+filter+' ORDER BY at DESC');
-  for(const {kind,scene,field,proposed,outcome,at,composer} of query.iterate(...args)){
+  const query=db.prepare("SELECT kind,scene,field,proposed,outcome,at,CASE WHEN asset GLOB 'work:canvas:*' THEN 'director' WHEN asset GLOB 'work:*' THEN 'composer' END AS origin FROM memory_edit_outcomes WHERE at>? AND at<=?"+filter+' ORDER BY at DESC');
+  for(const {kind,scene,field,proposed,outcome,at,origin} of query.iterate(...args)){
     let value;
     try{value=JSON.parse(proposed)}catch{continue}
     if(!validScene(kind,scene)||!valid(kind,field,value)||!allowed(kind,field,blocked)||
@@ -315,9 +315,9 @@ function outcomeHistory(db,blocked,filter,args){
       automatic:0,kept:0,changed:0,selected:0,revised:0,skipped:0,dates:new Map()});
     const row=groups.get(key);
     row[outcome]++;
-    if(composer){
-      row.composer??={};
-      row.composer[outcome]=(row.composer[outcome]||0)+1;
+    if(origin){
+      row[origin]??={};
+      row[origin][outcome]=(row[origin][outcome]||0)+1;
     }
     if(outcome==='automatic'||outcome==='skipped')continue;
     const date=new Date(at).toDateString();

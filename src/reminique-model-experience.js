@@ -80,11 +80,13 @@ export function renderModelExperience(data,L,esc) {
       const count=(n,ko,en)=>n?L(ko+' '+n+'건',en+' '+n):'';
       const line=(name,counts)=>counts.some(Boolean)?`<div class="rms-sample"><span>${name}</span><span>${counts.filter(Boolean).join(' · ')}</span></div>`:'';
       const paused=row.paused&&data.active&&edits.some(item=>item.kind===row.kind&&item.scene===row.scene&&item.field===row.field&&item.value===row.value);
-      const composer=row.composer||{};
-      const home=key=>row[key]-(composer[key]||0);
+      const composer=row.composer||{},director=row.director||{};
+      const home=key=>row[key]-(composer[key]||0)-(director[key]||0);
       return `<section><div class="rms-edit-target"><span>${label(row)}</span><b>${value(row)}</b></div>
         ${line(L('만들기 · 직접 적용','Create · Applied by you'),[count(composer.selected,'유지','Kept'),count(composer.revised,'직접 변경','Edited')])}
         ${line(L('만들기 · 자동 적용','Create · Automatic'),[count(composer.automatic,'자동 저장','Saved automatically'),count(composer.changed,'직접 변경','Edited'),count(composer.kept,'다시 선택','Restored by you')])}
+        ${line(L('디렉터 · 직접 적용','Director · Applied by you'),[count(director.selected,'유지','Kept'),count(director.revised,'직접 변경','Edited')])}
+        ${line(L('디렉터 · 자동 적용','Director · Automatic'),[count(director.automatic,'자동 저장','Saved automatically'),count(director.changed,'직접 변경','Edited'),count(director.kept,'다시 선택','Restored by you')])}
         ${line(L('바로 제작','Quick creation'),[count(home('automatic'),'자동 적용','Applied automatically')])}
         ${line(L('자동 적용 확인 후','After preview'),[count(home('kept'),'유지','Kept'),count(home('changed'),'변경','Changed')])}
         ${line(L('제안 선택 후','After selection'),[count(home('selected'),'유지','Kept'),count(home('revised'),'변경','Changed')])}
@@ -93,8 +95,8 @@ export function renderModelExperience(data,L,esc) {
     }
     const review=outcomes.length?`<details class="rms-assessment rms-edit-outcomes">
       <summary>${L('레미니크 제안 이후','After Reminique suggestions')}</summary>
-      <p>${L('지난 90일간 저장한 설정을 제안값별로 모았어요. 만들기에서 적용한 값을 직접 고쳐 저장하면 같은 기록을 갱신해요. 자동 저장이나 닫은 제안으로 취향을 판단하지 않아요.',
-        'Settings saved in the last 90 days, grouped by suggested value. Saving an edit in Create updates that same record. Automatic saves and dismissed suggestions do not count as preferences.')}</p>
+      <p>${L('지난 90일간 저장한 설정을 제안값별로 모았어요. 만들기와 디렉터에서 적용한 값을 직접 고쳐 저장하면 같은 기록을 갱신해요. 자동 저장이나 닫은 제안으로 취향을 판단하지 않아요.',
+        'Settings saved in the last 90 days, grouped by suggested value. Saving an edit in Create or Director updates that same record. Automatic saves and dismissed suggestions do not count as preferences.')}</p>
       ${outcomes.map(outcome).join('')}</details>`:'';
     if(!edits.length)return review;
     function status(row){
@@ -290,8 +292,8 @@ export function renderModelExperience(data,L,esc) {
     ${pause?`<p class="rms-paused">${pause}</p>`:''}
     <p>${L('최근 90일 동안 홈과 첫 그림에서 저장한 결과예요. 초안은 자동 보완 전, 그림은 보정 전 원본을 살펴봐요.',
       'Saved from Home and First picture in the last 90 days. Drafts are checked before repair and images before edits.')}</p>
-    <p>${L('만들기에서 직접 바꿔 저장한 구도, 영상 길이와 소리, 연주곡 길이, BPM, 화자도 참고해요. 영상 편집에서는 직접 고른 캔버스 비율만 기억해요.',
-      'We also remember framing, clip length and sound, instrumental length, BPM and speakers you change and save in Create. In Video Edit we remember only canvas shapes you choose.')}</p>
+    <p>${L('만들기에서 직접 바꿔 저장한 구도, 영상 길이와 소리, 연주곡 길이, BPM, 화자도 참고해요. 디렉터의 독립된 이미지·영상 카드에서 고른 화면 방향과 영상 한 컷의 길이도 함께 참고해요. 영상 편집에서는 직접 고른 캔버스 비율만 기억해요.',
+      'We also remember framing, clip length and sound, instrumental length, BPM and speakers you change and save in Create. Standalone Director cards share framing and clip length with Create. In Video Edit we remember only canvas shapes you choose.')}</p>
     ${manualEdits()}
     ${draftPairs()}
     ${assessment()}

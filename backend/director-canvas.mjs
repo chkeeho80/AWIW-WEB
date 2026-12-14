@@ -1256,7 +1256,9 @@ export async function createDirectorCanvas({ memoryHistory, lipsync = null, dyna
   }
   // A canvas is put away, not destroyed: its file moves to the trash folder.
   async function remove(id) { const board = owned(id); if (active?.boardId === id || queue.some(job => job.boardId === id)) throw fail(409, 'This canvas is still making something. Stop it first.');
-    await mkdir(trashRoot, { recursive: true }); await rename(join(boardRoot, id + '.json'), join(trashRoot, `${id}-${Date.now()}.json`)); boards.delete(id); return { removed: board.id }; }
+    await mkdir(trashRoot, { recursive: true }); await rename(join(boardRoot, id + '.json'), join(trashRoot, `${id}-${Date.now()}.json`)); boards.delete(id);
+    memoryHistory?.commit('canvas', board, null, canvasMedia);
+    return { removed: board.id }; }
   // What was put away: listed, brought back, or deleted for good. Deleting for good takes the canvas and its own files
   // (what was uploaded to it and the videos it joined); what it made stays with the engine's output and in Assets.
   const TRASHED = /^([A-Za-z0-9_-]+)-(\d{10,})\.json$/;

@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
+import { cardSetting, cardValue, standaloneCard } from '../src/reminique-director-fields.js';
 import { videoFrameGrid } from './comfy-video-workflow.mjs';
 import { requestedVideoFrameCount } from '../src/composer-video-duration.js';
 import { workControlTokens } from './reminique-assist.mjs';
@@ -9,7 +10,9 @@ import { requestIntent, requestWords } from './reminique-intent.mjs';
 const fields={image:['shape'],video:['shape','seconds','generateAudio'],music:['seconds','bpm'],voice:['voice'],edit:['shape']};
 const identifier=value=>typeof value==='string' && /^[a-zA-Z0-9_-]{1,200}$/.test(value);
 const kindOf=surface=>surface==='edit'?'video':surface;
-const workHash=(surface,id)=>'work:'+createHash('sha256').update(JSON.stringify([surface,id])).digest('hex');
+const workHash=(surface,id)=>(surface==='canvas'?'work:canvas:':'work:')+
+  createHash('sha256').update(JSON.stringify([surface,id])).digest('hex');
+const cardHash=(board,item)=>workHash('canvas',[board.id,item.id]);
 function shape({width,height}){
   if(![width,height].every(n=>Number.isInteger(n)&&n>=64&&n<=16384))return;
   return width===height?'square':width>height?'landscape':'portrait';
@@ -44,13 +47,14 @@ function control(surface,field,item,sceneId,requested){
   if(s.durationAuto===false&&!String(d.lyrics||'').trim())return d.maxDuration;
 }
 
-const rows=(surface,state)=>surface==='video'?(state?[state]:[]):surface==='edit'?state?.works||[]:state?.items||[];
+const rows=(surface,state)=>surface==='canvas'?state?.nodes||[]:surface==='video'?(state?[state]:[]):surface==='edit'?state?.works||[]:state?.items||[];
 
 // Work identities and scene ids are opaque outside this module. A later
 // correction is linked only in the same recording and reference scope.
 const feedbackKey=(work,scene,scope)=>work+':'+createHash('sha256').update(JSON.stringify([scene,scope])).digest('hex');
 const maxAge=90*86400000;
-const matches=(entry,value,item)=>control(entry.surface,entry.field,item,entry.scene,value)===value;
+const matches=(entry,value,item)=>entry.canvas ? !!item&&cardValue(item,entry.field)===value :
+  control(entry.surface,entry.field,item,entry.scene,value)===value;
 
 function recordFeedback(db,entry,blocked,time){
   const {asset,kind,context:scene,field,proposal,edit,item,prior}=entry;
@@ -90,22 +94,25 @@ export function createWorkControls({open,settings,now,optedOut}){
     map.set(token,{...data,until:time+ttl});
     return token;
   }
-  const owner=({surface,work,scene})=>identifier(work)&&(surface==='video'?identifier(scene):scene===undefined);
+  const owner=({surface,work,scene,canvas})=>identifier(work)&&(canvas===undefined?
+    (surface==='video'?identifier(scene):scene===undefined):
+    identifier(canvas)&&scene===undefined&&['video','image'].includes(surface));
   function validRecall(body){
-    if(Object.keys(body).some(key=>!['action','surface','idea','work','scene','confirm'].includes(key)))return false;
-    if(body.work===undefined)return body.scene===undefined&&body.confirm===undefined;
+    if(Object.keys(body).some(key=>!['action','surface','idea','work','scene','canvas','confirm'].includes(key)))return false;
+    if(body.work===undefined)return body.canvas===undefined&&body.scene===undefined&&body.confirm===undefined;
     return owner(body)&&(body.confirm===undefined||identifier(body.confirm));
   }
-  function propose({surface,idea,work,scene,confirm},choices,scope){
+  function propose({surface,idea,work,scene,canvas,confirm},choices,scope){
+    if(canvas)choices=choices.filter(c=>cardSetting(surface,c.field,c.value)!==undefined);
     if(!work||!choices.length)return {choices};
-    const context=preferenceScene(surface,idea),base={surface,work,scene,scope,context};
+    const context=preferenceScene(surface,idea),base={surface,work,scene,canvas,scope,context};
     const query=createHash('sha256').update(idea).digest('hex');
     if(confirm){
       const offer=offers.get(confirm);
       offers.delete(confirm);
       // A transient video gains its permanent id at the first autosave.
       if(!offer||offer.until<=now()||offer.scope!==scope||offer.surface!==surface||offer.query!==query||
-        offer.scene!==scene||(offer.work!==work&&!(surface==='video'&&offer.work==='new')))return {choices:[]};
+        offer.canvas!==canvas||offer.scene!==scene||(offer.work!==work&&!(!canvas&&surface==='video'&&offer.work==='new')))return {choices:[]};
       choices=choices.filter(c=>!c.automatic&&offer.items.some(o=>o.field===c.field&&o.value===c.value));
     }
     const items=choices.filter(c=>!c.automatic);
@@ -118,26 +125,30 @@ export function createWorkControls({open,settings,now,optedOut}){
     return {choices:result};
   }
   function issue(body){
-    const {surface,field,work,scene,value}=body;
+    const {surface,field,work,scene,canvas,value}=body;
     const kind=kindOf(surface);
     if(typeof surface!=='string'||!Object.hasOwn(fields,surface)||!fields[surface].includes(field)||!valid(kind,field,value)||
-        !owner(body)||Object.keys(body).some(k=>!['action','surface','field','work','scene','value'].includes(k)))return {};
+        !owner(body)||(canvas&&cardSetting(surface,field,value)===undefined)||
+        Object.keys(body).some(k=>!['action','surface','field','work','scene','canvas','value'].includes(k)))return {};
     const {scope,blocked}=settings();
     if(!scope||!allowed(kind,field,blocked))return {};
-    return {token:remember(pending,{surface,field,work,scene,value,scope})};
+    return {token:remember(pending,{surface,field,work,scene,canvas,value,scope})};
   }
   function commit(surface,before,after){
-    if(!Object.hasOwn(fields,surface))return;
+    const canvas=surface==='canvas';
+    if(!canvas&&!Object.hasOwn(fields,surface))return;
     const tokens=workControlTokens();
     const entries=rows(surface,after),previous=rows(surface,before);
     const active=new Map(entries.filter(row=>!row.deletedAt).map(row=>[row.id,row]));
-    const removed=previous.filter(row=>!row.deletedAt&&!active.has(row.id));
+    const removed=previous.filter(row=>!row.deletedAt&&(!active.has(row.id)||canvas&&active.get(row.id).kind!==row.kind));
     if(!tokens.length&&!removed.length)return;
-    const db=open(),time=now(),{scope,blocked}=settings(),kind=kindOf(surface),changes=new Map();
+    const db=open(),time=now(),{scope,blocked}=settings(),changes=new Map();
     for(const token of tokens){
       const p=pending.get(token);
-      if(!p||p.surface!==surface)continue;
+      if(!p||(p.canvas?'canvas':p.surface)!==surface)continue;
       pending.delete(token);
+      if(canvas&&(!after||p.canvas!==after.id||before?.id!==after.id))continue;
+      const kind=kindOf(p.surface);
       if(!scope||scope!==p.scope||time>=p.until||!allowed(kind,p.field,blocked))continue;
       const fresh=p.work==='new'&&(surface==='edit'||surface==='video');
       if(fresh&&(previous.length||entries.length!==1))continue;
@@ -145,13 +156,15 @@ export function createWorkControls({open,settings,now,optedOut}){
       if(!item||!identifier(item.id)||item.deletedAt||item.purgedAt)continue;
       const prior=previous.find(row=>row.id===item.id);
       if(prior?.deletedAt||item.restoredAt!==prior?.restoredAt)continue;
-      const draft=surface==='video'?item.scenes?.find(row=>row.id===p.scene)?.settings:item.snapshot?.draft;
+      if(canvas&&(item.kind!==kind||!standaloneCard(after,item)||
+          (prior&&(prior.kind!==kind||!standaloneCard(before,prior)))))continue;
+      const draft=canvas?item:surface==='video'?item.scenes?.find(row=>row.id===p.scene)?.settings:item.snapshot?.draft;
       const text=String(surface==='music'?draft?.style||'':draft?.prompt||'');
       if(text.length>4000||optedOut(text)||requestIntent(requestWords(text))!=='standard')continue;
       const context=preferenceScene(kind,text);
       if(!context||p.mode&&p.context!==context)continue;
-      const work=workHash(surface,item.id),asset=feedbackKey(work,p.scene,scope),key=asset+':'+p.field;
-      const entry=changes.get(key)||{work,asset,kind,surface,context,scene:p.scene,field:p.field,item,prior};
+      const work=canvas?cardHash(after,item):workHash(surface,item.id),asset=feedbackKey(work,p.scene,scope),key=asset+':'+p.field;
+      const entry=changes.get(key)||{work,asset,kind,surface,canvas,context,scene:p.scene,field:p.field,item,prior};
       if(p.mode)entry.proposal=p;
       else if(matches(entry,p.value,item))entry.edit=p;
       else continue;
@@ -162,12 +175,12 @@ export function createWorkControls({open,settings,now,optedOut}){
     try{
       let count=0;
       for(const item of removed){
-        const prefix=workHash(surface,item.id)+':*';
+        const prefix=(canvas?cardHash(before,item):workHash(surface,item.id))+':*';
         count+=db.prepare('DELETE FROM memory_manual_edits WHERE asset GLOB ?').run(prefix).changes;
         count+=db.prepare('DELETE FROM memory_edit_outcomes WHERE asset GLOB ?').run(prefix).changes;
       }
       for(const entry of changes.values()){
-        const {work,context,field,edit,proposal,prior}=entry;
+        const {kind,work,context,field,edit,proposal,prior}=entry;
         count+=recordFeedback(db,entry,blocked,time);
         if(!edit||matches(entry,edit.value,prior)||edit.value===proposal?.value)continue;
         // One direct preference vote per work, field and local day.
