@@ -8,7 +8,7 @@ import {pageZoom,logicalRect} from './ui-geometry.js';
 export function createCivitai({icon=()=>'',escapeHtml,toast=()=>{},navigate=()=>{},openPrompt=()=>{},openModel=()=>{},openContentRatings=()=>{},chooseFolder}={}) {
   const esc=escapeHtml||((s='')=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])));
   const tr=(en,ko)=>getLocale()==='ko'?ko:en;
-  const state={q:'',type:'',creator:'',sort:'Newest',submitted:null,searched:false,detail:false,mediaIndex:0,
+  const state={q:'',type:'',creator:'',sort:'',submitted:null,searched:false,detail:false,mediaIndex:0,
     items:[],versions:[],version:null,cursor:null,busy:false,contextLoading:false,contextReady:false,contextError:'',error:'',sources:[],destination:'',downloadFolderPath:'',settings:null,downloadPlan:null,hideDownloadNotice:false,fileId:0,baseModel:'',hideOwned:false,recent:[],started:false,descOpen:false,baseCatalog:[],baseOpen:false};
   let root=null,generation=0,abort=null,pendingSearch=false,creatorFeedPicker=null,searchQuery=null,queued=false,typeTimer=0,hoverTimer=0,hoverTile=null,bigTimer=0,sizeWatch=null;
   let contentRatings={configured:false,mask:0,revision:0,levels:[]},ratingsReload=false;
@@ -30,7 +30,9 @@ export function createCivitai({icon=()=>'',escapeHtml,toast=()=>{},navigate=()=>
     try{await run();}catch(e){if(current===generation&&e.name!=='AbortError')state.error=e.message;}
     finally{if(current===generation){state.busy=false;refresh();if(queued){queued=false;if(state.started)task(()=>search());}else maybeMore();}}
   }
-  const wanted=()=>({q:state.q,type:state.type,username:state.creator,sort:state.sort,...(state.baseModel?{base:state.baseModel}:{})});
+  // No chosen order means best match for typed words (an exact name comes first) and newest uploads when browsing.
+  const sortNow=()=>state.sort||(state.q.trim()?'':'Newest');
+  const wanted=()=>({q:state.q,type:state.type,username:state.creator,sort:sortNow(),...(state.baseModel?{base:state.baseModel}:{})});
   const same=target=>Boolean(target)&&JSON.stringify(target)===JSON.stringify(wanted());
   const previewNotice=status=>status==='filtered'?tr('Hidden by content ratings','콘텐츠 등급 설정으로 숨김'):status==='unrated'?tr('Content rating unavailable','콘텐츠 등급 정보 없음'):tr('No preview available','미리보기 없음');
   function cover(media){return media?.type==='video'?(media.posterUrl||media.previewUrl):media?.previewUrl;}
@@ -49,13 +51,13 @@ export function createCivitai({icon=()=>'',escapeHtml,toast=()=>{},navigate=()=>
   }
   // ── View: one lit search line; a wall of results rises under it; a model opens where it stands. ──
   const TYPES=()=>[['',tr('All','전체')],['Checkpoint','Checkpoint'],['LORA','LoRA'],['LoCon','LyCORIS'],['TextualInversion','Embedding'],['VAE','VAE'],['Controlnet','ControlNet'],['Upscaler','Upscaler'],['Other',tr('Other','그 밖에')]];
-  const SORTS=()=>[['Newest',tr('Newest','최신순')],['Most Downloaded',tr('Most downloaded','많이 받은 순')],['Highest Rated',tr('Highest rated','평점순')]];
+  const SORTS=()=>[...(state.q.trim()?[['',tr('Best match','관련순')]]:[]),['Newest',tr('Newest','최신순')],['Most Downloaded',tr('Most downloaded','많이 받은 순')],['Highest Rated',tr('Highest rated','평점순')]];
   const tool=(label,action,value='',extra='')=>`<button type="button" class="sv-tool" data-c-action="${action}" data-value="${esc(value)}" ${extra}>${label}</button>`;
   const exactKind=()=>inputKind()!==tr('Name','이름');
   const findVersion=value=>state.items.flatMap(versionsOf).find(v=>v.id===Number(value))||state.versions.find(v=>v.id===Number(value));
   const ratioOf=media=>{const r=Number(media?.width)/Number(media?.height);return Number.isFinite(r)&&r>0?Math.min(1.8,Math.max(.56,r)):.72;};
   function typesView(){return TYPES().map(([value,label])=>`<button type="button" class="sv-word" data-c-action="type-filter" data-value="${value}" aria-pressed="${state.type===value}">${label}</button>`).join('');}
-  function sortsView(){return SORTS().map(([value,label])=>`<button type="button" class="sv-word" data-c-action="sort" data-value="${value}" aria-pressed="${state.sort===value}">${label}</button>`).join('')+`<button type="button" class="sv-word" data-c-action="hide-owned" aria-pressed="${state.hideOwned}">${tr('Hide models I have','가진 모델 숨기기')}</button>`;}
+  function sortsView(){return SORTS().map(([value,label])=>`<button type="button" class="sv-word" data-c-action="sort" data-value="${value}" aria-pressed="${sortNow()===value}">${label}</button>`).join('')+`<button type="button" class="sv-word" data-c-action="hide-owned" aria-pressed="${state.hideOwned}">${tr('Hide models I have','가진 모델 숨기기')}</button>`;}
   function helpView(){
     const first=state.q.trim()&&exactKind()?`<span class="sv-seen">${tr('This looks like a model address, hash or ID.','모델 주소·해시·번호로 보입니다.')}</span> ${tr('Press Enter and that model opens right away.','Enter를 누르면 그 모델이 바로 열립니다.')}`:tr('Search by <b>name</b>, or paste a model <b>address · hash · AIR · ID</b> and that model opens right away.','<b>이름</b>으로 찾거나, 모델 <b>주소 · 해시 · AIR · 번호</b>를 붙여 넣으면 그 모델이 바로 열립니다.');
     const recent=state.recent.length?`<span class="sv-recent">${tr('Searched before','전에 찾은 것')}${state.recent.slice(0,4).map((query,index)=>tool(esc(query),'recent',index,`title="${esc(query)}"`)).join('')}</span>`:'';
