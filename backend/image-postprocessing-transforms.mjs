@@ -60,10 +60,10 @@ export async function renderImageTransforms(buffer,operations){
 }
 
 export function normalizeImageTransformRequest(body){
-  if(!exact(body,['sourceId','operations','lutId','lutStrength','name','requestId'])||typeof body.sourceId!=='string'||!/^post_[a-f0-9-]{36}$/.test(body.sourceId))throw fail('Choose one existing local image editing source.');
+  if(!exact(body,['sourceId','operations','lutId','lutStrength','name','requestId','signature'])||typeof body.sourceId!=='string'||!/^post_[a-f0-9-]{36}$/.test(body.sourceId))throw fail('Choose one existing local image editing source.');
   if(body.name!==undefined&&(typeof body.name!=='string'||body.name.length>200||/[\u0000-\u001f]/.test(body.name)))throw fail('Use a short output image name.');
   if(body.lutId!==undefined&&(typeof body.lutId!=='string'||!/^lut_[a-f0-9]{64}$/.test(body.lutId)))throw fail('Choose a registered local LUT.');
   if(body.lutStrength!==undefined&&(typeof body.lutStrength!=='number'||!Number.isFinite(body.lutStrength)||body.lutStrength<0||body.lutStrength>1))throw fail('LUT strength must be from 0 to 1.');
   if(body.requestId!==undefined&&(typeof body.requestId!=='string'||! /^[a-f\d]{8}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{12}$/i.test(body.requestId)))throw fail('Use one UUID request identity.');
-  return {sourceId:body.sourceId,operations:normalizeImageTransformOperations(body.operations),...Object.fromEntries(['lutId','lutStrength','name','requestId'].filter(key=>body[key]!==undefined).map(key=>[key,body[key]]))};
+  return {sourceId:body.sourceId,operations:normalizeImageTransformOperations(body.operations),...Object.fromEntries(['lutId','lutStrength','name','requestId','signature'].filter(key=>body[key]!==undefined).map(key=>[key,body[key]]))};
 }

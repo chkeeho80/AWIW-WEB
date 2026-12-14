@@ -275,6 +275,27 @@ export function createVideoEditor({icon=()=>'',toast=()=>{},navigate=()=>{},fetc
     finally{if(!finished&&uploadId)await cancelUpload(uploadId);if(uploadIdActive===uploadId)uploadIdActive='';if(current(own)){state.importing=false;uploadController=null;patch();}}
   }
   async function cancelUpload(uploadId){try{await api('/uploads/'+uploadId+'/cancel',{method:'POST',body:{},signal:null});}catch{/* An interrupted private upload may already have been removed. */}}
+  // My signature as the watermark: the server draws it in its light or dark colour; "auto" reads the frame
+  // under the watermark now on screen and the panel says which colour that gave.
+  async function loadSignatures(){
+    try{const response=await fetcher('/api/image-postprocessing/signatures');const data=await response.json();state.sigs=Array.isArray(data?.items)?data.items:[];}
+    catch{state.sigs=[];}
+  }
+  function frameBrightness(){
+    const video=host?.querySelector('[data-ev-stage] video'),mark=state.draft?.watermark;if(!video?.videoWidth||!mark)return null;
+    const W=video.videoWidth,H=video.videoHeight,w=Math.max(8,Math.round(W*mark.width)),h=Math.max(8,Math.round(w*0.4)),x=Math.round((W-w)*mark.x),y=Math.round((H-h)*mark.y);
+    try{const canvas=host.ownerDocument.createElement('canvas');canvas.width=32;canvas.height=16;const context=canvas.getContext('2d',{willReadFrequently:true});context.drawImage(video,x,y,w,h,0,0,32,16);
+      const data=context.getImageData(0,0,32,16).data;let total=0;for(let i=0;i<data.length;i+=4)total+=(0.2126*data[i]+0.7152*data[i+1]+0.0722*data[i+2])/255;return total/(data.length/4);}
+    catch{return null;}
+  }
+  async function useSignature(id){
+    if(!/^sig_[a-f0-9-]{36}$/.test(id||''))return false;
+    const wanted=state.sigTone||'auto',lum=wanted==='auto'?frameBrightness():null,tone=wanted==='auto'?(lum!==null&&lum>0.55?'dark':'light'):wanted;
+    const response=await fetcher('/api/image-postprocessing/signatures/'+encodeURIComponent(id)+'/layer',{method:'POST',headers:{'Content-Type':'application/json','X-AWIW-Request':'1'},body:JSON.stringify({tone})});
+    const result=await response.json().catch(()=>({}));if(!response.ok)throw new Error(result?.error?.message||tr('error'));
+    state.sigId=id;state.sigNote={tone,auto:wanted==='auto',lum};
+    return importLogo({name:(result.name||'signature').slice(0,80)+'.png',dataUrl:result.dataUrl});
+  }
   async function importLogo(body){
     if(!state.work)return false;const own=epoch,workId=state.work.id;
     state.importing=true;state.error='';patch();
@@ -385,7 +406,10 @@ export function createVideoEditor({icon=()=>'',toast=()=>{},navigate=()=>{},fetc
   }
   async function action(name,control){
     if(name==='source-assets')openPicker();else if(name==='source-file')openFile();
-    else if(name==='logo-assets')openPicker('logo','image');else if(name==='logo-file')host.querySelector('[data-ev-logo-file]').click();
+    else if(name==='logo-signatures'){state.sigOpen=!state.sigOpen;if(state.sigOpen&&!state.sigs)await loadSignatures();paint();}
+    else if(name==='logo-sig-tone'){state.sigTone=control.dataset.evValue;paint();if(state.sigId)await useSignature(state.sigId);}
+    else if(name==='logo-signature')await useSignature(control.dataset.evId);
+    else if(name==='logo-assets'){state.sigId=null;state.sigNote=null;openPicker('logo','image');}else if(name==='logo-file'){state.sigId=null;state.sigNote=null;host.querySelector('[data-ev-logo-file]').click();}
     else if(name==='open')await openSaved();else if(name==='open-work'){if(await readWork(control.dataset.evId))closeDialogs();}
     else if(name==='saved-view')await openSaved(control.dataset.evTrash==='true');
     else if(name==='dismiss')closeDialogs();

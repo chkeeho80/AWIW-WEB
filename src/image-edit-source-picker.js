@@ -16,7 +16,7 @@ let serial = 0;
 
 // Choosing a source transfers only its registered identity or local file bytes.
 // The shared editor owns import, capability checks and generation.
-export function createImageEditSourcePicker({ escapeHtml = escape, icon = () => '', fetcher = (...args) => fetch(...args), onChoose = () => {}, onError = () => {}, onAssetsClose = () => {}, dialogContainer, assetsOnly = false, assetMediaType = 'image', workflowFilter = 'all', getMessage } = {}) {
+export function createImageEditSourcePicker({ escapeHtml = escape, icon = () => '', fetcher = (...args) => fetch(...args), onChoose = () => {}, onError = () => {}, onAssetsClose = () => {}, dialogContainer, assetsOnly = false, multiple = false, assetMediaType = 'image', workflowFilter = 'all', getMessage } = {}) {
   if (!Object.hasOwn(assetFormats, assetMediaType) || assetMediaType !== 'image' && !assetsOnly) throw new Error('Choose a supported asset media type.');
   const tr = (key, values) => getMessage?.(key, values) ?? defaultText(key, values);
   const esc = escapeHtml, limit = 24, titleId = 'image-edit-assets-' + ++serial;
@@ -49,6 +49,7 @@ export function createImageEditSourcePicker({ escapeHtml = escape, icon = () => 
   // folders, models), search and sort, pictures by day, and one picture looked at closely before it is used. ---------------
   const sizes = { s: 8, m: 6, l: 4 }, recentKey = 'awiw.assetPicker.recent.' + assetMediaType, sizeKey = 'awiw.assetPicker.size';
   let flow = 'all'; const flows = ['all', 'present', 'absent'], hasFlow = item => !!(item?.hasWorkflow ?? item?.summary?.hasWorkflow ?? item?.metadata?.workflow), flowMatch = item => flow === 'all' || hasFlow(item) === (flow === 'present');
+  let picks = new Map(); // several pictures at once (multiple): kept across folders until used
   let scope = { kind: 'all' }, sort = 'recent', size = 'm', selected = '', more = true, rail = null, railRevision = 0, expanded = new Set(), scrollObserver = null;
   const store = () => { try { return host?.ownerDocument.defaultView?.localStorage || null; } catch { return null; } };
   const readRecent = () => { try { const rows = JSON.parse(store()?.getItem(recentKey) || '[]'); return Array.isArray(rows) ? rows.filter(item => supportedAsset(item, assetMediaType)).slice(0, 40) : []; } catch { return []; } };
@@ -83,7 +84,8 @@ export function createImageEditSourcePicker({ escapeHtml = escape, icon = () => 
   }
   function tileView(item) {
     const image = thumbnail(item.thumbnailUrl), name = item.file || item.name || item.id;
-    return `<div class="ies-tile${item.id === selected ? ' is-selected' : ''}" data-ies-pick="${esc(item.id)}" title="${esc(name)}"><div class="ies-thumb" aria-hidden="true">${image ? `<img src="${esc(image)}" alt="" loading="lazy">` : icon(assetMediaType === 'audio' ? 'music' : assetMediaType === 'video' ? 'video' : 'image')}</div>${item.favorite ? '<span class="ies-mark is-star ies-tile-star"></span>' : ''}<span class="ies-tile-name">${esc(name)}</span><button type="button" class="ies-quick" data-ies-choose="${esc(item.id)}" ${busy() ? 'disabled' : ''}>${esc(choosing ? tr('choosing') : tr('choose'))}</button></div>`;
+    const picked = multiple && picks.has(item.id);
+    return `<div class="ies-tile${item.id === selected ? ' is-selected' : ''}${picked ? ' is-picked' : ''}" data-ies-pick="${esc(item.id)}" title="${esc(name)}"${multiple ? ` aria-pressed="${picked}"` : ''}>${multiple ? `<span class="ies-check" aria-hidden="true">${picked ? [...picks.keys()].indexOf(item.id) + 1 : ''}</span>` : ''}<div class="ies-thumb" aria-hidden="true">${image ? `<img src="${esc(image)}" alt="" loading="lazy">` : icon(assetMediaType === 'audio' ? 'music' : assetMediaType === 'video' ? 'video' : 'image')}</div>${item.favorite ? '<span class="ies-mark is-star ies-tile-star"></span>' : ''}<span class="ies-tile-name">${esc(name)}</span>${multiple ? '' : `<button type="button" class="ies-quick" data-ies-choose="${esc(item.id)}" ${busy() ? 'disabled' : ''}>${esc(choosing ? tr('choosing') : tr('choose'))}</button>`}</div>`;
   }
   function detailView() {
     const item = items.find(row => row.id === selected);
@@ -107,7 +109,9 @@ export function createImageEditSourcePicker({ escapeHtml = escape, icon = () => 
       : loading ? `<p class="ies-empty" role="status">${esc(tr('loading'))}</p>` : `<p class="ies-empty">${esc(tr(assetError ? 'loadFailed' : total ? 'pageEmpty' : query.trim() ? 'noMatches' : 'empty'))}</p>`;
     modal.querySelector('[data-ies-pages]').innerHTML = `<span>${esc(tr('range', { first: items.length ? 1 : 0, last: items.length, total }))}</span>`;
     modal.querySelector('[data-ies-detail]').innerHTML = detailView();
-    const use = modal.querySelector('[data-ies-use]'); use.disabled = busy() || !items.some(row => row.id === selected); use.textContent = choosing ? tr('choosing') : (assetMediaType === 'image' ? tr('useThis') : tr('choose'));
+    const use = modal.querySelector('[data-ies-use]');
+    if (multiple) { use.disabled = busy() || !picks.size; use.textContent = choosing ? tr('choosing') : picks.size ? tr('useMany', { count: picks.size }) : tr('pickMany'); }
+    else { use.disabled = busy() || !items.some(row => row.id === selected); use.textContent = choosing ? tr('choosing') : (assetMediaType === 'image' ? tr('useThis') : tr('choose')); }
     modal.querySelector('[data-ies-search]').disabled = busy();
     for (const node of modal.querySelectorAll('[data-ies-size]')) node.setAttribute('aria-pressed', String(node.dataset.iesSize === size));
     watchMore();
@@ -253,7 +257,7 @@ export function createImageEditSourcePicker({ escapeHtml = escape, icon = () => 
     const styled = loadWorkspaceStyles(host.ownerDocument, ['/src/image-edit-source-picker.css']).catch(() => {});
     closeAssets({ restoreFocus: false });
     error = ''; onError(''); paintLanding(); opener = host.ownerDocument.activeElement;
-    query = ''; offset = 0; total = 0; pageCount = 0; items = []; assetError = ''; scope = { kind: 'all' }; sort = 'recent'; flow = assetMediaType === 'image' && flows.includes(workflowFilter) ? workflowFilter : 'all'; selected = ''; more = true; rail = null; expanded = new Set();
+    query = ''; offset = 0; total = 0; pageCount = 0; items = []; assetError = ''; scope = { kind: 'all' }; sort = 'recent'; flow = assetMediaType === 'image' && flows.includes(workflowFilter) ? workflowFilter : 'all'; selected = ''; more = true; rail = null; expanded = new Set(); picks = new Map();
     try { const kept = store()?.getItem(sizeKey); if (Object.hasOwn(sizes, kept)) size = kept; } catch {}
     modal = host.ownerDocument.createElement('dialog'); const dialog = modal;
     dialog.className = 'ies-dialog ies-browser'; dialog.setAttribute('aria-labelledby', titleId);
@@ -263,7 +267,9 @@ export function createImageEditSourcePicker({ escapeHtml = escape, icon = () => 
       + `<footer><span data-ies-pages></span><p class="ies-keys">${esc(tr('keysHelp'))}</p>${button('close', tr('close'))}<button type="button" class="button primary" data-ies-use disabled>${esc((assetMediaType === 'image' ? tr('useThis') : tr('choose')))}</button></footer>`;
     const container=typeof dialogContainer==='function'?dialogContainer(host):dialogContainer;
     (container?.ownerDocument===host.ownerDocument&&container.isConnected?container:host).append(dialog);
-    const use = async item => { if (!supportedAsset(item, assetMediaType)) return; const done = await choose({ assetId: item.id, name: item.file || item.name || item.id, ...(assetMediaType === 'image' ? {} : { asset:item }) }, true); if (done) keepRecent(item); };
+    const togglePick = item => { if (!supportedAsset(item, assetMediaType)) return; if (picks.has(item.id)) picks.delete(item.id); else picks.set(item.id, item); selected = item.id; paintAssets(); };
+    const useMany = async () => { const chosen = [...picks.values()]; if (!chosen.length) return; const done = await choose({ assets: chosen.map(item => ({ assetId: item.id, name: item.file || item.name || item.id })) }, true); if (done) chosen.forEach(keepRecent); };
+    const use = async item => { if (multiple) { togglePick(item); return; } if (!supportedAsset(item, assetMediaType)) return; const done = await choose({ assetId: item.id, name: item.file || item.name || item.id, ...(assetMediaType === 'image' ? {} : { asset:item }) }, true); if (done) keepRecent(item); };
     dialog.addEventListener('cancel', event => { event.preventDefault(); closeAssets(); });
     dialog.addEventListener('close', () => { if (modal === dialog) closeAssets(); });
     dialog.addEventListener('error', event => { if (event.target.matches?.('.ies-thumb img')) event.target.remove(); }, true);
@@ -274,7 +280,7 @@ export function createImageEditSourcePicker({ escapeHtml = escape, icon = () => 
       timer = setTimeout(() => void loadAssets(), 180);
     });
     dialog.addEventListener('change', event => { if (event.target.matches('[data-ies-sort]') && !busy()) { sort = event.target.value; void loadAssets(); } });
-    dialog.addEventListener('dblclick', event => { const tile = event.target.closest('[data-ies-pick]'); if (tile && !busy() && !loading) void use(items.find(value => value.id === tile.dataset.iesPick)); });
+    dialog.addEventListener('dblclick', event => { if (multiple) return; const tile = event.target.closest('[data-ies-pick]'); if (tile && !busy() && !loading) void use(items.find(value => value.id === tile.dataset.iesPick)); });
     dialog.addEventListener('keydown', event => {
       if (event.target.matches('input,select,textarea') || !items.length || busy()) return;
       const at = items.findIndex(row => row.id === selected), step = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: sizes[size], ArrowUp: -sizes[size] }[event.key];
@@ -284,10 +290,10 @@ export function createImageEditSourcePicker({ escapeHtml = escape, icon = () => 
     dialog.addEventListener('click', event => {
       const source = event.target.closest('[data-ies-choose]');
       if (source && !source.disabled && !loading) { void use(items.find(value => value.id === source.dataset.iesChoose)); return; }
-      if (event.target.closest('[data-ies-use]') && !busy()) { void use(items.find(value => value.id === selected)); return; }
+      if (event.target.closest('[data-ies-use]') && !busy()) { if (multiple) void useMany(); else void use(items.find(value => value.id === selected)); return; }
       const toggle = event.target.closest('[data-ies-expand]'); if (toggle) { const key = toggle.dataset.iesExpand; if (expanded.has(key)) expanded.delete(key); else expanded.add(key); paintAssets(); return; }
       const place = event.target.closest('[data-ies-scope]'); if (place && !busy()) { try { scope = JSON.parse(place.dataset.iesScope); } catch { return; } if (scope.kind === 'folder') expanded.add(JSON.stringify([scope.sourceId, scope.folder || ''])); void loadAssets(); return; }
-      const tile = event.target.closest('[data-ies-pick]'); if (tile) { selected = tile.dataset.iesPick; paintAssets(); return; }
+      const tile = event.target.closest('[data-ies-pick]'); if (tile) { if (multiple && !busy()) { togglePick(items.find(value => value.id === tile.dataset.iesPick)); return; } selected = tile.dataset.iesPick; paintAssets(); return; }
       const flowed = event.target.closest('[data-ies-flow]'); if (flowed) { if (busy() || flow === flowed.dataset.iesFlow) return; flow = flowed.dataset.iesFlow; for (const node of modal.querySelectorAll('[data-ies-flow]')) node.setAttribute('aria-pressed', String(node.dataset.iesFlow === flow)); void loadAssets(); return; }
       const sized = event.target.closest('[data-ies-size]'); if (sized) { size = sized.dataset.iesSize; try { store()?.setItem(sizeKey, size); } catch {} paintAssets(); return; }
       const control = event.target.closest('[data-ies-action]'); if (!control || control.disabled) return;

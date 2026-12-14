@@ -281,7 +281,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
   const imagePostprocessing=await start('imagePostprocessing',createImagePostprocessingService,{directory:resolve(dataDir,'image-postprocessing'),outputDirectory:resolve(managedComfyPaths(resolve(appRoot)).outputDirectory,GENERATION_OUTPUT_FOLDERS.edit),managedOutputRoot:managedComfyPaths(resolve(appRoot)).outputDirectory,validateCharacterContext:validateCharacterOutput,readCharacterSource:(environmentId,sourceId)=>comfy.imageEdits.readCharacterOutputSource(environmentId,sourceId),readGalleryImage:async id=>{
     const [image,detail]=await Promise.all([gallery.readImageForEdit(id),gallery.detail(id)]);
     return {...image,postprocessing:detail.postprocessing};
-  },indexImageAsset:(filename,options)=>gallery.indexImageAsset(filename,options)});
+  },indexImageAsset:(filename,options)=>gallery.indexImageAsset(filename,options),drawSignatures:(environmentId,options)=>comfy.signatureMaker.draw(environmentId,options)});
   let modelHub,components,imageEditPromptAssist,imageEditGuidance,imageRemix,executionEnvironments,environmentMigration;
   const executionAdmissionContext=new AsyncLocalStorage();
   const videoAssets=createComfyVideoAssetResolver({gallery});

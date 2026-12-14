@@ -64,7 +64,7 @@ export function imagePostprocessingOutputDimensions({source,designState,outputDi
   return {width:Math.max(1,Math.round(positive(resize.width)?resize.width:rotated.width)),height:Math.max(1,Math.round(positive(resize.height)?resize.height:rotated.height))};
 }
 
-export function imagePostprocessingSummaryRows({source,designState,photoAdjustments,filterName='',filterStrength,lutId='',lutStrength=1,lutName='',tr=key=>key}={}) {
+export function imagePostprocessingSummaryRows({source,designState,photoAdjustments,filterName='',filterStrength,lutId='',lutStrength=1,lutName='',signature=null,tr=key=>key}={}) {
   const {original,cropped,cropChanged,rotation,flipX,flipY}=geometry(source,designState),none=tr('summaryNone');
   const transform=[];
   if(cropChanged)transform.push(tr('summaryCrop',{width:Math.round(cropped.width),height:Math.round(cropped.height)}));
@@ -90,7 +90,8 @@ export function imagePostprocessingSummaryRows({source,designState,photoAdjustme
     {id:'color',label:tr('toolColor'),value:adjustments===1?tr('summaryAdjustment'):adjustments?tr('summaryAdjustments',{count:adjustments}):none,changed:adjustments>0},
     {id:'filters',label:tr('filters'),value:filterValue,changed:filter.active&&selectedFilterStrength>0},
     {id:'lut',label:tr('toolLut'),value:hasLut?tr('summaryLut',{name:clean(lutName)||clean(lutId),strength:Math.round(strength*100)}):none,changed:hasLut&&strength>0},
-    {id:'resize',label:tr('resize'),value:resized&&output?tr('sourceDimensions',output):tr('summaryOriginalSize'),changed:resized}
+    {id:'resize',label:tr('resize'),value:resized&&output?tr('sourceDimensions',output):tr('summaryOriginalSize'),changed:resized},
+    {id:'signature',label:tr('toolSignature'),value:signature?clean(signature.name)+' · '+clean(signature.where):none,changed:Boolean(signature)}
   ];
 }
 

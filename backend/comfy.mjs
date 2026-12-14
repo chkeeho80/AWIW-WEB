@@ -9,6 +9,7 @@ import { normalizeWorkflow, resultFiles, RESULT_FILES_VERSION } from './comfy-wo
 import { createComfyTransport, validateComfyUrl, isComfyPromptRejection } from './comfy-transport.mjs';
 import { createComfyImageHdr } from './comfy-image-hdr.mjs';
 import { createComfyImageCutout } from './comfy-image-cutout.mjs';
+import { createComfySignatureMaker } from './comfy-signature-maker.mjs';
 import { createComfyMotion } from './comfy-motion.mjs';
 import { createComposerModelPurposeFilter } from './composer-model-purpose-filter.mjs';
 import { filterImageModelInputs } from './comfy-image-workflow.mjs';
@@ -1305,6 +1306,7 @@ export async function createComfyService({ videoModelName = async () => '', data
   // ComfyUI set to start with AWIW starts once everything here is ready (a moment after, so the app answers first).
   { const later = setTimeout(() => { if (!stopping && !lifecycle.closing) void runtime.startWithApp?.().catch(() => {}); }, 1500); later.unref?.(); }
   const imageCutout=createComfyImageCutout({getEnvironment:env,request,submit:submitWorkflow,refreshHistory:history});
+  const signatureMaker=createComfySignatureMaker({getEnvironment:env,request,submit:submitWorkflow,refreshHistory:history,prepare:(id,body)=>imageService.prepare(id,body)});
   const imageHdr=createComfyImageHdr({getEnvironment:env,request,submit:submitWorkflow,refreshHistory:history,isBusy:id=>Boolean(maintenanceBusy(id)||externalEnvironmentBusy(id)||pendingSubmissions.get(id)?.count)});
   return {
     peekCharacterImageAsset: assetId => imageMcp.peekAsset(assetId),
@@ -1338,7 +1340,7 @@ export async function createComfyService({ videoModelName = async () => '', data
       return { ramTotal: value?.system?.ram_total ?? null, ramFree: value?.system?.ram_free ?? null, vramTotal: device?.vram_total ?? null, vramFree: device?.vram_free ?? null }; },
     environments, workflows, execution, inspection, jobs, runtime: runtime.operations, resources,
     management: management.operations, terminal: terminal.operations,
-    images: imageService, imageEdits: imageEditService, imageHdr, imageCutout, videos: videoService, motion: motionService, videoSources, videoPrompts: videoPromptService, videoIdeasRuntime, imageRemixRuntime, music: musicService,
+    images: imageService, imageEdits: imageEditService, imageHdr, imageCutout, signatureMaker, videos: videoService, motion: motionService, videoSources, videoPrompts: videoPromptService, videoIdeasRuntime, imageRemixRuntime, music: musicService,
     mcpComposerAdmission: {
       async reserve({kind,environmentId,requestId,fingerprint}) {
         env(environmentId);

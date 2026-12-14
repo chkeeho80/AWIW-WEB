@@ -27,6 +27,7 @@ export function imagePostprocessingWorkbench({tr,esc,renderSaveButton,outputCont
         <div class="ipp-owned-inspector" data-ipp-crop></div>
         <div class="ipp-owned-inspector" data-ipp-filters></div>
         <div class="ipp-owned-inspector" data-ipp-resize></div>
+        <div class="ipp-owned-inspector ipp-sig-inspector" data-ipp-signature hidden></div>
         <div class="ipp-lut-inspector" data-ipp-lut-inspector hidden><div class="ipp-lut-controls">
           <label class="sr-only"><span>${esc(tr('lut'))}</span><select data-ipp-lut aria-label="${esc(tr('lut'))}"></select></label>
           <div class="ipp-lut-list" data-ipp-lut-list></div>

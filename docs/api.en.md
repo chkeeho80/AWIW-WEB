@@ -68,6 +68,8 @@ The detailed contracts below are in Korean.
 
 For basic image transforms, prepare a registered asset with `awiw_app_postprocess_source_create`, then use `awiw_app_postprocess_transform_preview` or `awiw_app_postprocess_transform_save`. Ordered operations support cropping, resizing, 90-degree rotations, flipping, and basic color adjustment. Crop coordinates refer to pixels in the current intermediate image. Reuse the same `requestId` to recover an uncertain save; originals are not overwritten. Arbitrary browser editor state and FFmpeg expressions are not accepted through MCP.
 
+For my signature, read saved signatures and their light/dark colours with `awiw_app_signature_list`, draw candidates with `awiw_app_signature_draw` (pen, penBold, script, callig, brush, logo) and keep one with `awiw_app_signature_save`; change colours with `awiw_app_signature_update`. `awiw_app_signature_stamp_image` stamps one registered image and saves a NEW PNG copy, keeping the original and its generation metadata (call once per picture for a batch); the copy records the placement and the colour used (`toneUsed`, `brightness`). For a video, `awiw_app_signature_video_mark` imports the signature in its light or dark colour as a watermark picture; put its `imageSourceId` in `settings.watermark` with `awiw_app_video_edit_work_update`.
+
 ### Video editing API
 
 The manual editor, SYNAVIQUE, and external MCP clients use the same `/api/edit-video` owner. Basic editing and output do not require a running ComfyUI or generation model.

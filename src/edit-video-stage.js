@@ -146,6 +146,16 @@ export function createVideoEditStage({ host, bridge }) {
   const num = (path, value, min, max, step = 1) => `<input class="evs-num" type="number" data-evs-num="${path}" data-min="${min}" data-max="${max}" min="${min}" max="${max}" step="${step}" value="${h(value)}">`;
   const outSize = () => { const source = state.work.source, canvas = state.draft.canvas; return [canvas.width || Math.floor(source.width / 2) * 2, canvas.height || Math.floor(source.height / 2) * 2]; };
 
+  // "My signature": the saved signatures, each in its two colours, and which colour the watermark uses.
+  function signatureRows() {
+    if (!state.sigOpen) return '';
+    if (!state.sigs) return `<p>${h(tr('sigLoading'))}</p>`;
+    if (!state.sigs.length) return `<p>${h(tr('sigNone'))}</p>`;
+    const tone = state.sigTone || 'auto', note = state.sigNote;
+    const said = note ? tr(note.auto ? (note.tone === 'dark' ? 'sigAutoDark' : 'sigAutoLight') : (note.tone === 'dark' ? 'sigFixedDark' : 'sigFixedLight'), { value: note.lum === null || note.lum === undefined ? '–' : Math.round(note.lum * 100) }) : tr('sigPickHelp');
+    return `<div class="evs-sigs${tone === 'dark' ? ' is-dark' : ''}">${state.sigs.map(item => `<button type="button" class="evs-sig${item.id === state.sigId ? ' is-on' : ''}" data-ev-action="logo-signature" data-ev-id="${h(item.id)}" title="${h(item.name)}"><span class="evs-sig-mark" style="--c:${h(item.kind === 'shape' ? (tone === 'dark' ? item.dark : item.light) : 'transparent')};--m:url('/api/image-postprocessing/signatures/${h(item.id)}/file')"${item.kind === 'shape' ? '' : ` data-image`}>${item.kind === 'shape' ? '' : `<img src="/api/image-postprocessing/signatures/${h(item.id)}/file" alt="">`}</span><small>${h(item.name)}</small></button>`).join('')}</div>`
+      + `<div class="evs-row">${['auto', 'light', 'dark'].map(value => word(tr('sigTone_' + value), null, `data-ev-action="logo-sig-tone" data-ev-value="${value}"`, tone === value ? 'is-on' : '')).join('')}</div><p class="evs-sig-note">${h(said)}</p>`;
+  }
   function hand() {
     const d = state.draft, source = state.work.source, panel = state.panel, title = `<h2>${h(tr('tool_' + panel))}</h2>`, say = key => `<p>${h(tr(key))}</p>`;
     if (panel === 'source') { const trimmed = d.trim.start > 0 || d.trim.end !== null; return title + say('trimHelp') + word(tr('startHere'), f1(d.trim.start) + tr('sec'), 'data-ev-action="trim-start-here"') + word(tr('endHere'), f1(d.trim.end ?? source.duration) + tr('sec'), 'data-ev-action="trim-end-here"') + (trimmed ? word(tr('useAll'), null, 'data-evs-do="trim-all"', 'is-quiet') : ''); }
@@ -169,7 +179,7 @@ export function createVideoEditStage({ host, bridge }) {
     if (panel === 'text') {
       const m = d.watermark; if (!m.enabled) return title + say('markHelp') + word(tr('markAdd'), null, 'data-evs-do="mark-toggle"');
       return title + say('markDrag') + `<div class="evs-row">${word(tr('markText'), null, 'data-ev-action="setting-choice" data-ev-path="watermark.type" data-ev-value="text"', m.type === 'text' ? 'is-on' : '')}${word(tr('markImage'), null, 'data-ev-action="setting-choice" data-ev-path="watermark.type" data-ev-value="image"', m.type === 'image' ? 'is-on' : '')}</div>`
-        + (m.type === 'text' ? `<input class="evs-text" type="text" data-evs-text="watermark.text" maxlength="400" placeholder="${h(tr('markPlaceholder'))}" value="${h(m.text)}"><div class="evs-row"><label class="evs-field">${h(tr('markSize'))}${num('watermark.fontSize', m.fontSize, 8, 256)}</label><label class="evs-field">${h(tr('capColor'))}<input type="color" data-evs-color="watermark.color" value="${h(m.color)}"></label></div>` : `<div class="evs-row">${word(tr('markPick'), null, 'data-ev-action="logo-assets"')}${word(tr('markFile'), null, 'data-ev-action="logo-file"')}</div>`)
+        + (m.type === 'text' ? `<input class="evs-text" type="text" data-evs-text="watermark.text" maxlength="400" placeholder="${h(tr('markPlaceholder'))}" value="${h(m.text)}"><div class="evs-row"><label class="evs-field">${h(tr('markSize'))}${num('watermark.fontSize', m.fontSize, 8, 256)}</label><label class="evs-field">${h(tr('capColor'))}<input type="color" data-evs-color="watermark.color" value="${h(m.color)}"></label></div>` : `<div class="evs-row">${word(tr('markSig'), null, 'data-ev-action="logo-signatures"', state.sigOpen || state.sigId ? 'is-on' : '')}${word(tr('markPick'), null, 'data-ev-action="logo-assets"')}${word(tr('markFile'), null, 'data-ev-action="logo-file"')}</div>${signatureRows()}`)
         + `<label class="evs-field">${h(tr('markOpacity'))}${num('watermark.opacity%', Math.round(m.opacity * 100), 0, 100, 5)}<small>%</small></label>` + word(tr('markRemove'), null, 'data-evs-do="mark-toggle"', 'is-quiet');
     }
     if (panel === 'upscale') {

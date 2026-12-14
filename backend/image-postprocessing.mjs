@@ -11,6 +11,7 @@ import { readImageMetadata } from './gallery-metadata.mjs';
 import { parseCubeLut, cubeLutNeutralRamp, LUT_MAX_BYTES } from './image-postprocessing-lut.mjs';
 import { managedOutputDirectory, verifiedCharacterOutput } from './generation-output-folders.mjs';
 import { normalizeImageTransformRequest, renderImageTransforms } from './image-postprocessing-transforms.mjs';
+import { createSignatureStore } from './signature-store.mjs';
 
 export const POSTPROCESS_MAX_BYTES = 64 * 1024 * 1024;
 export const POSTPROCESS_UPLOAD_BYTES = 10 * 1024 * 1024;
@@ -108,7 +109,7 @@ async function anchoredDirectory(directory) {
   } };
 }
 
-export async function createImagePostprocessingService({ directory, outputDirectory, managedOutputRoot, validateCharacterContext, readCharacterSource, readGalleryImage, indexImageAsset, ffmpegPath = process.env.AWIW_FFMPEG_PATH || require('ffmpeg-static'), spawnProcess = spawn, processTimeoutMs = 60000 } = {}) {
+export async function createImagePostprocessingService({ directory, outputDirectory, managedOutputRoot, validateCharacterContext, readCharacterSource, readGalleryImage, indexImageAsset, drawSignatures, ffmpegPath = process.env.AWIW_FFMPEG_PATH || require('ffmpeg-static'), spawnProcess = spawn, processTimeoutMs = 60000 } = {}) {
   const storage = await anchoredDirectory(directory), output = await anchoredDirectory(outputDirectory);
   const db = new DatabaseSync(join(storage.path, 'postprocessing.sqlite3'));
   db.exec(`PRAGMA journal_mode=WAL;
@@ -116,6 +117,7 @@ export async function createImagePostprocessingService({ directory, outputDirect
     CREATE TABLE IF NOT EXISTS luts(id TEXT PRIMARY KEY,data TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS results(asset_id TEXT PRIMARY KEY,data TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS transform_requests(id TEXT PRIMARY KEY,digest TEXT NOT NULL,data TEXT NOT NULL);`);
+  const signatures = createSignatureStore({ db, directory: storage.path, check: () => storage.check(), drawCandidates: (...args) => drawSignatures?.(...args) });
   let closed = false, active = 0, closing; const processes = new Set(), saving = new Set(), idleResolvers = [];
   const assertOpen = () => { if (closed) throw fail(503, 'Image editing is closed.'); };
   const sourceDto = item => ({ id: item.id, url: `/api/image-postprocessing/sources/${item.id}/file`, name: item.name, width: item.width, height: item.height, originalAssetId: item.originalAssetId, sourceAssetId: item.sourceAssetId, createdAt: item.createdAt, ...(item.previousPostprocessing ? { previousPostprocessing: item.previousPostprocessing } : {}) });
@@ -220,7 +222,10 @@ export async function createImagePostprocessingService({ directory, outputDirect
         buffer = await sharp(pixels, { raw: { width: image.width, height: image.height, channels: 4 } }).png().toBuffer();
       }
       const selectedLut = lut ? { ...lutDto(lut), strength } : null;
-      const postprocessing = { schemaVersion: 1, operation: transform ? 'image-transform' : 'basic-image-edit', engine: transform ? 'Sharp' : 'Filerobot', colorSpace: 'srgb', sourceId: source.id, sourceAssetId: source.sourceAssetId, originalAssetId: source.originalAssetId, sourceDigest: source.digest, width: image.width, height: image.height, designState, lut: selectedLut, createdAt: new Date().toISOString() };
+      // The signature goes on last, over the finished picture, so crops and colour never touch it.
+      let signature = null;
+      if (body.signature !== undefined && body.signature !== null) { const stamped = await signatures.stamp(buffer, body.signature); buffer = stamped.buffer; signature = stamped.provenance; }
+      const postprocessing = { schemaVersion: 1, operation: transform ? 'image-transform' : 'basic-image-edit', engine: transform ? 'Sharp' : 'Filerobot', colorSpace: 'srgb', sourceId: source.id, sourceAssetId: source.sourceAssetId, originalAssetId: source.originalAssetId, sourceDigest: source.digest, width: image.width, height: image.height, designState, lut: selectedLut, ...(signature ? { signature } : {}), createdAt: new Date().toISOString() };
       return { source, buffer, width: image.width, height: image.height, designState, lut: selectedLut, postprocessing };
     } finally { if (scratch) await cleanupScratch(scratch).catch(() => {}); active--; if (!active) for (const done of idleResolvers.splice(0)) done(); }
   }
@@ -242,6 +247,14 @@ export async function createImagePostprocessingService({ directory, outputDirect
     return { ...indexed, url: `/api/gallery/images/${encodeURIComponent(indexed.assetId)}/file`, width: rendered.width, height: rendered.height, postprocessing: provenance, source: sourceDto(source) };
   }
   function save(body) { const job = saveResult(body); saving.add(job); return job.finally(() => saving.delete(job)); }
+  // One library picture gets the signature as a new saved copy: the original and its metadata stay as they are,
+  // and an automatic colour is decided from that picture's own spot. Used by "stamp on several pictures" and by AI tools.
+  async function stampAsset(body = {}) {
+    assertOpen();
+    if (!object(body) || Object.keys(body).some(key => !['assetId', 'signature'].includes(key)) || !/^image_[a-f0-9-]{36}$/.test(String(body.assetId || '')) || !object(body.signature)) throw fail(400, 'Choose a library picture and a signature placement.');
+    const source = await createSource({ assetId: body.assetId });
+    return save({ sourceId: source.id, signature: body.signature });
+  }
   const transformPending=new Map();
   function transformPreview(body){return preview(normalizeImageTransformRequest(body));}
   async function transformSave(body){
@@ -257,9 +270,11 @@ export async function createImagePostprocessingService({ directory, outputDirect
     transformPending.set(input.requestId,{digest:requestDigest,promise});
     try{return await promise;}finally{transformPending.delete(input.requestId);saving.delete(promise);}
   }
-  async function handle({ pathname, path: routePath, method, body } = {}) {
+  async function handle({ pathname, path: routePath, method, body, signal } = {}) {
     const route = String(pathname || routePath || '').replace(/\/$/, ''); if (!route.startsWith('/api/image-postprocessing')) return null;
     if (route === '/api/image-postprocessing/sources' && method === 'POST') return { status: 201, data: await createSource(body) };
+    if (route === '/api/image-postprocessing/signatures/stamp' && method === 'POST') return { status: 201, data: await stampAsset(body) };
+    if (route.startsWith('/api/image-postprocessing/signatures')) { assertOpen(); const answer = await signatures.handle(route, method, body, signal); if (answer) return answer; }
     const match = route.match(/^\/api\/image-postprocessing\/sources\/(post_[a-f0-9-]{36})(\/file)?$/);
     if (match && ['GET', 'HEAD'].includes(method)) { if (match[2]) { const image = await openSource(match[1]); return { buffer: image.buffer, mime: image.mime }; } return { data: sourceDto(getSource(match[1])) }; }
     if (route === '/api/image-postprocessing/luts' && method === 'POST') return { status: 201, data: await addLut(body) };
@@ -271,5 +286,5 @@ export async function createImagePostprocessingService({ directory, outputDirect
     throw fail(404, 'This image editing action is unavailable.');
   }
   async function close() { if (closing) return closing; closed = true; closing = (async () => { for (const cancel of processes) cancel(fail(503, 'Image editing stopped.')); await Promise.allSettled([...saving, ...(active ? [new Promise(done => idleResolvers.push(done))] : [])]); db.close(); })(); return closing; }
-  return { createSource, getSource: id => sourceDto(getSource(id)), readSource, openSource, addLut, render, preview, save, transformPreview, transformSave, handle, close };
+  return { signatures, stampAsset, createSource, getSource: id => sourceDto(getSource(id)), readSource, openSource, addLut, render, preview, save, transformPreview, transformSave, handle, close };
 }

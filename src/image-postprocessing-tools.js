@@ -7,6 +7,7 @@ export const imagePostprocessingTools=Object.freeze([
   {id:'filters',icon:'image',label:'filters',tab:2,tabId:'Filters',toolId:'Filters'},
   {id:'lut',icon:'layers',label:'toolLut'},
   {id:'resize',icon:'square',label:'resize',tab:3,tabId:'Resize',toolId:'Resize'},
+  {id:'signature',icon:'feather',label:'toolSignature'},
 ]);
 export function imagePostprocessingToolRail(tr){return '<nav class="ipp-tool-rail" aria-label="'+escape(tr('tools'))+'">'+imagePostprocessingTools.map(tool=>'<button type="button" class="ipp-tool" data-ipp-tool="'+tool.id+'" aria-label="'+escape(tr(tool.fullLabel||tool.label))+'" title="'+escape(tr(tool.fullLabel||tool.label))+'" aria-pressed="'+(tool.id==='color')+'">'+renderIcon(tool.icon,{size:18})+'<span>'+escape(tr(tool.label))+'</span></button>').join('')+'</nav>';}
 
@@ -20,7 +21,7 @@ export function createImagePostprocessingTools({getRoot,getEditor=()=>null,tr,is
   function sync(){
     const root=getRoot(),workspace=root?.querySelector('.ipp-workspace');if(!workspace)return;
     const nativeTabs=tabs(),active=nativeTabs.findIndex(tab=>tab.getAttribute('aria-selected')==='true');
-    if(selected!=='lut'&&active>=0)selected=imagePostprocessingTools.find(tool=>tool.tab===active)?.id||selected;
+    if(imagePostprocessingTools.find(tool=>tool.id===selected)?.tab!==undefined&&active>=0)selected=imagePostprocessingTools.find(tool=>tool.tab===active)?.id||selected;
     workspace.dataset.ippTool=selected;
     for(const button of root.querySelectorAll('button[data-ipp-tool]')){button.setAttribute('aria-pressed',String(button.dataset.ippTool===selected));button.disabled=isBusy();}
     const tool=imagePostprocessingTools.find(item=>item.id===selected),title=root.querySelector('[data-ipp-property-title]');if(title)title.textContent=tr(tool?.label||'toolColor');
@@ -34,6 +35,7 @@ export function createImagePostprocessingTools({getRoot,getEditor=()=>null,tr,is
     }
     const flips=root.querySelector('[data-ipp-flips]');if(flips)flips.hidden=selected!=='transform';
     const lut=root.querySelector('[data-ipp-lut-inspector]');if(lut)lut.hidden=selected!=='lut';
+    const signature=root.querySelector('[data-ipp-signature]');if(signature)signature.hidden=selected!=='signature';
     // Some native controls rely on a nearby visual label rather than a bound
     // form label. Keep their accessible names when that repeated copy is hidden.
     // HSV uses its three own labels, never the broad selected property name.

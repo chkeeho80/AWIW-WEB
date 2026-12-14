@@ -15,6 +15,7 @@ import {renderImageLutList,paintImageLutRamp,imageLutName} from './image-postpro
 import {createImagePostprocessingCrop} from './image-postprocessing-crop.js';
 import {bindEditStageTouch} from './edit-stage-touch.js';
 import {createImagePostprocessingResize} from './image-postprocessing-resize.js';
+import {createImagePostprocessingSignature} from './image-postprocessing-signature.js';
 import {createImagePostprocessingFilters,normalizeFilterStrength,filterStrengthFromState,prepareFilterDesignState} from './image-postprocessing-filters.js';
 
 const API = '/api/image-postprocessing';
@@ -59,6 +60,7 @@ export function restoreImagePostprocessingDraft(value) {
     ...(source&&Object.values(photoAdjustments).some(Boolean)?{photoAdjustments}:{}),
     ...(source&&filterStrength!==1?{filterStrength}:{}),
     lutStrength: Number.isFinite(value?.lutStrength) && value.lutStrength >= 0 && value.lutStrength <= 1 ? value.lutStrength : 1,
+    ...(source&&value?.signature&&typeof value.signature==='object'&&!Array.isArray(value.signature)?{signature:{...value.signature}}:{}),
     outputFormat: value?.outputFormat === 'hdr-avif' ? 'hdr-avif' : 'png',
     targetNits: Number.isFinite(value?.targetNits) && value.targetNits >= 100 && value.targetNits <= 2000 ? Math.round(value.targetNits) : 650,
     hdrBackground: typeof value?.hdrBackground === 'string' && /^#[a-fA-F0-9]{6}$/.test(value.hdrBackground) ? value.hdrBackground.toLowerCase() : '#ffffff',
@@ -119,6 +121,7 @@ export function createImagePostprocessing({ fetcher = (...args) => fetch(...args
   const resize=createImagePostprocessingResize({getEditor:()=>editor,isReady:()=>Boolean(ready&&source),isBusy:()=>Boolean(busy||adjustments.pending()||filters.pending()||crop.pending()),tr,onChange:nativeChange,onPending:writePending,onError:writeError});
   const filters=createImagePostprocessingFilters({getEditor:()=>editor,getSource:()=>source,isVisible:()=>host?.querySelector('.ipp-workspace')?.dataset.ippTool==='filters',isReady:()=>Boolean(ready&&source),isBusy:()=>Boolean(busy||adjustments.pending()||crop.pending()||resize.pending()),onChange:nativeChange,onPending:writePending,onError:writeError});
   const pendingWrites=()=>adjustments.pending()||crop.pending()||resize.pending()||filters.pending();
+  const signature=createImagePostprocessingSignature({fetcher,esc,getEnvironmentId:()=>environmentId(),onChange:()=>{if(source)changed();},isBusy:()=>Boolean(busy||!ready||!source)});
   const review=createImagePostprocessingReview({tr,onModeChange:mode=>{reviewMode=mode;for(const button of host?.querySelectorAll('[data-ipp-view]')||[])button.setAttribute('aria-pressed',String(button.dataset.ippView===mode));},onAvailabilityChange:()=>{if(host)syncWorkbench();}});
   const viewport=createImagePostprocessingViewport({getEditor:()=>editor,getHost:()=>host?.querySelector('[data-ipp-editor]'),onViewChange:value=>{viewState=value;decorateViewControls();}});
   const viewPan=createImagePostprocessingPan({getHost:()=>host?.querySelector('[data-ipp-editor]'),panBy:(dx,dy)=>viewport.panBy(dx,dy),zoomBy:(factor,anchor)=>viewport.zoomBy(factor,anchor),canPan:()=>Boolean(ready&&!busy&&viewState.canZoom),onChange:()=>decorateViewControls()});
@@ -167,7 +170,7 @@ export function createImagePostprocessing({ fetcher = (...args) => fetch(...args
   }
   function syncWorkbench(){
     if(!host)return;
-    const selectedTool=host.querySelector('.ipp-workspace')?.dataset.ippTool||'color',context={source,designState:nativeState||designState,photoAdjustments,filterStrength,filterName:filters.getState().label,lutId,lutStrength,lutName:imageLutName(selectedLut())||lutId,tr};
+    const selectedTool=host.querySelector('.ipp-workspace')?.dataset.ippTool||'color',context={source,designState:nativeState||designState,photoAdjustments,filterStrength,filterName:filters.getState().label,lutId,lutStrength,lutName:imageLutName(selectedLut())||lutId,signature:signature.summary(),tr};
     const workspace=host.querySelector('.ipp-workspace');
     workspace.dataset.ippViewMode=previewVisible?'lut-preview':reviewMode;
     workspace.dataset.ippHasImage=String(Boolean(source));
@@ -188,7 +191,8 @@ export function createImagePostprocessing({ fetcher = (...args) => fetch(...args
       button.disabled=Boolean(busy||!ready||!source||action==='show-lut-preview'&&!preview||((action==='undo'||action==='redo')&&pendingWrites())||(native&&(native.disabled||native.getAttribute('aria-disabled')==='true')));
       if(action==='pan')button.setAttribute('aria-pressed',String(viewPan.enabled));
     }
-    const surface=host.querySelector('[data-ipp-editor] .konvajs-content');if(surface&&ready){review.mount(surface);crop.mountCanvas(surface);resize.mountCanvas?.(surface);}
+    const surface=host.querySelector('[data-ipp-editor] .konvajs-content');if(surface&&ready){review.mount(surface);crop.mountCanvas(surface);resize.mountCanvas?.(surface);signature.mountCanvas(surface);}
+    signature.sync({visible:selectedTool==='signature'&&Boolean(source&&ready),onCanvas:!previewVisible&&reviewMode==='edit'});
     review.setMode(previewVisible?'edit':reviewMode);
     const lutList=host.querySelector('[data-ipp-lut-list]'),lutMarkup=renderImageLutList({items:luts,selectedId:lutId,tr,escapeHtml:esc});if(lutList.innerHTML!==lutMarkup)lutList.innerHTML=lutMarkup;
     for(const canvas of lutList.querySelectorAll('[data-ipp-lut-swatch]'))paintImageLutRamp(canvas,luts.find(row=>row.id===canvas.dataset.ippLutSwatch)?.swatch);
@@ -213,7 +217,7 @@ export function createImagePostprocessing({ fetcher = (...args) => fetch(...args
   }
   function exportState() {
     try { const output = captured(); if (output) designState = prepareFilterDesignState(preparePhotoDesignState(output.designState)); } catch { /* Retain the latest successfully captured instructions. */ }
-    return restoreImagePostprocessingDraft({ source, designState: imagePostprocessingDraftGeometry(designState, source), photoAdjustments,filterStrength, savedResult:saved?{...saved,sourceId:source?.id}:null, lutId, lutStrength, outputFormat, targetNits, hdrBackground, dirty });
+    return restoreImagePostprocessingDraft({ source, designState: imagePostprocessingDraftGeometry(designState, source), photoAdjustments,filterStrength, signature: signature.exportState(), savedResult:saved?{...saved,sourceId:source?.id}:null, lutId, lutStrength, outputFormat, targetNits, hdrBackground, dirty });
   }
   async function request(path, body) {
     const response = await fetcher(API + path, { signal: controller?.signal, method: body === undefined ? 'GET' : 'POST', headers: body === undefined ? {} : { 'Content-Type': 'application/json', 'X-AWIW-Request': '1' }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
@@ -371,7 +375,7 @@ export function createImagePostprocessing({ fetcher = (...args) => fetch(...args
         toolbarObserver=new Observer(records=>{
           // Canvas overlays are owned by this workbench. Their labels must not
           // re-enter the native toolbar observer and starve browser input.
-          if(records.some(record=>!record.target?.closest?.('.ipp-review,.ipp-crop-guides,.ipp-resize-output-frame')))decorateViewControls();
+          if(records.some(record=>!record.target?.closest?.('.ipp-review,.ipp-crop-guides,.ipp-resize-output-frame,.isg-layer')))decorateViewControls();
         });
         toolbarObserver.observe(host.querySelector('[data-ipp-editor]'),{childList:true,subtree:true,attributes:true,attributeFilter:['aria-selected']});
       }
@@ -396,7 +400,7 @@ export function createImagePostprocessing({ fetcher = (...args) => fetch(...args
       const result = await request('/sources', { ...(selection.characterSource ? { characterSource: selection.characterSource } : selection.assetId ? { assetId: selection.assetId } : { dataUrl: selection.dataUrl || selection.imageDataUrl, name: selection.name }), ...(characterContext ? { characterContext } : {}) });
       if (!sourceCurrent(own, revision)) return false;
       const next = sourceRecord(result.source || result); if (!next) throw new Error(tr('sourceError'));
-      source = next; designState = null; photoAdjustments=normalizePhotoAdjustments();filterStrength=1; lutId = ''; lutStrength = 1; outputFormat = 'png'; targetNits = 650; hdrBackground = '#ffffff'; preview = null; previewVisible = false; previewStale = false; dirty = false; saved = null;
+      source = next; designState = null; photoAdjustments=normalizePhotoAdjustments();filterStrength=1; lutId = ''; lutStrength = 1; outputFormat = 'png'; targetNits = 650; hdrBackground = '#ffffff'; preview = null; previewVisible = false; previewStale = false; dirty = false; saved = null; signature.restore(null);
       const started = await startEditor(own, revision); return sourceCurrent(own, revision) && Boolean(started);
     } catch (problem) { if (sourceCurrent(own, revision)) { error = problem.message || tr('sourceError'); paint(); } return false; }
     finally { if (sourceCurrent(own, revision)) { busy = ''; paint(); notify(); } }
@@ -410,7 +414,8 @@ export function createImagePostprocessing({ fetcher = (...args) => fetch(...args
     try {
       const output = captured(); if (!output) throw new Error(tr('imageNotReady'));
       designState = prepareFilterDesignState(preparePhotoDesignState(output.designState));
-      const result = await request(hdrSave ? '/hdr' : '/' + action, { sourceId: source.id, ...output, lutId, lutStrength, ...(hdrSave ? { environmentId: environmentId(), executionBinding: (executionEnvironment ?? getExecutionEnvironment())?.executionBinding, targetNits, hdrBackground } : {}) });
+      const stamp = signature.placement();
+      const result = await request(hdrSave ? '/hdr' : '/' + action, { sourceId: source.id, ...output, lutId, lutStrength, ...(stamp ? { signature: stamp } : {}), ...(hdrSave ? { environmentId: environmentId(), executionBinding: (executionEnvironment ?? getExecutionEnvironment())?.executionBinding, targetNits, hdrBackground } : {}) });
       if (!sourceCurrent(own, revision)) return false;
       if (action === 'preview') {
         if (!imageDataUrl(result.dataUrl)) throw new Error(tr('error'));
@@ -453,12 +458,12 @@ export function createImagePostprocessing({ fetcher = (...args) => fetch(...args
     closeOutputSettings();
     if (editor && ready) exportState();
     sourceRevision++; epoch++; hdrRevision++; hdrChecking = false; controller?.abort(); controller = null;
-    clearDeferredEditor();toolbarObserver?.disconnect();toolbarObserver=null;adjustments.dispose();crop.dispose();resize.dispose();filters.dispose();review.dispose();nativeState=null;nativeReadPending=false;viewPan.dispose();viewport.dispose();editor?.terminate?.(); editor = null; ready = false; host = null; busy = '';
+    clearDeferredEditor();toolbarObserver?.disconnect();toolbarObserver=null;adjustments.dispose();crop.dispose();resize.dispose();filters.dispose();signature.dispose();review.dispose();nativeState=null;nativeReadPending=false;viewPan.dispose();viewport.dispose();editor?.terminate?.(); editor = null; ready = false; host = null; busy = '';
   }
   function mount(element) {
     unmount(); host = element; controller = new AbortController(); host.innerHTML = shell();
     adjustments.mount(host.querySelector('[data-ipp-adjustments]'));
-    crop.mount(host.querySelector('[data-ipp-crop]'));resize.mount(host.querySelector('[data-ipp-resize]'),host.querySelector('[data-ipp-resize-diagram]'));filters.mount(host.querySelector('[data-ipp-filters]'));
+    crop.mount(host.querySelector('[data-ipp-crop]'));resize.mount(host.querySelector('[data-ipp-resize]'),host.querySelector('[data-ipp-resize-diagram]'));filters.mount(host.querySelector('[data-ipp-filters]'));signature.mount(host.querySelector('[data-ipp-signature]'));
     const signal = controller.signal;
     bindEditStageTouch(host,{signal});
     host.ownerDocument.addEventListener('click',event=>{const menu=host?.querySelector('.ipp-output-menu');if(menu?.open&&!menu.contains(event.target))closeOutputSettings();},{capture:true,signal});
@@ -513,7 +518,7 @@ export function createImagePostprocessing({ fetcher = (...args) => fetch(...args
     closeOutputSettings();
     const state = restoreImagePostprocessingDraft(value);
     const revision = ++sourceRevision;clearDeferredEditor();toolbarObserver?.disconnect();viewPan.dispose();viewport.dispose();editor?.terminate?.(); editor = null; ready = false; busy = '';
-    ({ source, designState, lutId, lutStrength, outputFormat, targetNits, hdrBackground, dirty } = state);photoAdjustments=normalizePhotoAdjustments(state.photoAdjustments);filterStrength=normalizeFilterStrength(state.filterStrength);photoAttached=false;
+    ({ source, designState, lutId, lutStrength, outputFormat, targetNits, hdrBackground, dirty } = state);photoAdjustments=normalizePhotoAdjustments(state.photoAdjustments);filterStrength=normalizeFilterStrength(state.filterStrength);photoAttached=false;signature.restore(state.signature);
     preview = null; previewVisible = false; previewStale = false; saved = state.savedResult; error = '';nativeState=null;nativeReadPending=false;reviewMode='edit';review.dispose();adjustments.observe(designState||{imgSrc:source?.url||'',finetunesProps:{}});
     if (!host) return Boolean(source);
     const own = epoch;
