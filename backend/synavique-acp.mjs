@@ -113,8 +113,19 @@ export function synaviqueAcpCatalog(session, provider) {
           return /^(low|medium|high|xhigh|max)$/.test(effort) ? [{ value: effort, name: effort }] : [];
         })
         : session.models?.availableModels?.find(model => model.modelId === (item.value || item.modelId))?._meta?.reasoningEfforts || effortOption?.options || [])
-        .filter(option => valid(option.value || option.id)).map(option => ({ id: option.value || option.id, name: String(option.name || option.label || option.value || option.id).slice(0, 80) })),
+        .filter(option => valid(option.value || option.id)).map(option => ({ id: option.value || option.id, name: effortName(option) })).sort(byEffort),
     })) };
+}
+
+// Grok lists reasoning levels from the largest, Gemini in no order and in
+// lower case. Show them like Codex and Claude: smallest first, named alike.
+const EFFORT_ORDER = ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'];
+const EFFORT_NAMES = { none: 'None', minimal: 'Minimal', low: 'Low', medium: 'Medium', high: 'High', xhigh: 'Extra high', max: 'Max' };
+const effortRank = id => { const at = EFFORT_ORDER.indexOf(String(id).toLowerCase()); return at < 0 ? EFFORT_ORDER.length : at; };
+function byEffort(a, b) { return effortRank(a.id) - effortRank(b.id); }
+function effortName(option) {
+  const id = String(option.value || option.id), name = String(option.name || option.label || id);
+  return (name.toLowerCase() === id.toLowerCase() || name.toLowerCase() === 'extra high') && EFFORT_NAMES[id.toLowerCase()] ? EFFORT_NAMES[id.toLowerCase()] : name.slice(0, 80);
 }
 
 export async function runSynaviqueAcp({ client, provider, cwd, material, settings, readOnly = false, mcpServers, onEvent, onPermissionReady }) {
