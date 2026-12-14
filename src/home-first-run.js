@@ -1,6 +1,6 @@
 import { registerMessages, t, getLocale } from './i18n.js';
 import { isMotionReduced } from './motion.js';
-import { reviewLabel, showPictureReview } from './reminique-picture-review.js';
+import { pictureChoice, reviewLabel, showPictureReview } from './reminique-picture-review.js';
 
 // Home's first-run conversation. Each step asks one thing, waits for the
 // person, then folds into a quiet line above. Every number shown is read from
@@ -377,10 +377,11 @@ export function createHomeFirstRun({fetcher=(...args)=>fetch(...args),onDone=()=
    now.appendChild(form);input.focus({preventScroll:true});
   });
  }
- function modelCard(item,picked){
+ function modelCard(item,picked,option){
+  const recommendation=option?.model===item.id?option.tag:item.id===picked?tr('picRec'):'';
   const have=item.owned===true,tag=have?tr('picHave'):item.owned===false?tr('picNeed',{gb:gb(item.missingBytes)}):tr('picUnknown');
   return `<button type="button" class="hfr-card ${item.id===picked?'is-on':''}" data-hfr-model="${esc(item.id)}" aria-pressed="${item.id===picked}"><svg aria-hidden="true"><rect/></svg>
-   <span class="hfr-card-k"><span>${esc(item.id===picked?tr('picRec'):'')}</span><span class="hfr-check">✓</span></span><strong>${esc(item.name)}</strong><span class="hfr-desc">${esc(tr({'z-image-turbo':'descZit',krea2:'descKrea','moss-image':'descMoss'}[item.id]||'descZit'))}</span>
+   <span class="hfr-card-k"><span>${esc(recommendation)}</span><span class="hfr-check">✓</span></span><strong>${esc(item.name)}</strong><span class="hfr-desc">${esc(tr({'z-image-turbo':'descZit',krea2:'descKrea','moss-image':'descMoss'}[item.id]||'descZit'))}</span>
    <span class="hfr-tags"><span class="hfr-tag ${have?'is-ok':''}">${esc(tag)}</span><span class="hfr-tag">${esc(tr(item.license==='krea-community'?'licKrea':'licFree'))}</span></span></button>`;
  }
  async function picture(token){
@@ -404,12 +405,18 @@ export function createHomeFirstRun({fetcher=(...args)=>fetch(...args),onDone=()=
   let picked=suggestion.model,shape=suggestion.shape||'square';
   await say(tr(suggestion.brain?.kind==='none'?'picPickedNone':'picPicked'),'mid',token);
   if(suggestion.reason)sub(suggestion.reason);
+  const option=pictureChoice(suggestion,items);
+  const guidance=option && sub(option.reason);
   const box=document.createElement('div');box.className='hfr-cards';now.appendChild(box);
-  const paint=()=>{box.innerHTML=items.map(item=>modelCard(item,picked)).join('');};paint();
+  const paint=()=>{box.innerHTML=items.map(item=>modelCard(item,picked,guidance?.hidden?null:option)).join('');};paint();
   const editor=document.createElement('div');editor.className='hfr-key hfr-prompt';
   editor.innerHTML=`<label class="hfr-field"><span>${esc(tr('picPrompt'))}</span><textarea rows="4" maxlength="4000"></textarea></label>
    <div class="hfr-shapes" role="group">${['square','portrait','landscape'].map(key=>`<button type="button" class="hfr-chip" data-hfr-shape="${key}" aria-pressed="${key===shape}">${esc(tr('shape_'+key))}</button>`).join('')}</div>`;
   const prompt=editor.querySelector('textarea');prompt.value=suggestion.prompt||idea;now.appendChild(editor);
+  if(guidance)prompt.addEventListener('input',()=>{
+   const edited=prompt.value.trim()!==suggestion.prompt.trim();
+   if(guidance.hidden!==edited){guidance.hidden=edited;paint();}
+  });
   editor.addEventListener('click',event=>{const node=event.target.closest('[data-hfr-shape]');if(!node)return;shape=node.dataset.hfrShape;for(const other of editor.querySelectorAll('[data-hfr-shape]'))other.setAttribute('aria-pressed',String(other===node));});
   let actions=null;
   const drawLabel=()=>{const item=items.find(row=>row.id===picked);return item?.owned===false?tr('picDrawDl',{gb:gb(item.missingBytes)}):tr('picDraw');};

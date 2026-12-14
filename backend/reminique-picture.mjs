@@ -1,4 +1,5 @@
 import { requestWords } from './reminique-intent.mjs';
+import { mentionedTopics } from './reminique-context.mjs';
 
 // Only correct the editable suggestion. Memory has already been scoped to
 // this request by workspaceHint. Never read history or run a second model here.
@@ -59,8 +60,8 @@ const grades = [
   {
     topic: 'photoTemperature',
     cases: {
-      warmer: [/따뜻한\s*(?:색감|색조|톤|색상)|웜톤|난색(?:계열)?|\bwarm(?:er)?[- ](?:colou?r palette|colou?rs?|tones?|palette|hues?|toned)\b/i, 'warm color palette'],
-      cooler: [/(?:차가운|차갑게|시원한)\s*(?:색감|색조|톤|색상)|쿨톤|한색(?:계열)?|\b(?:cool(?:er)?|cold)[- ](?:colou?r palette|colou?rs?|tones?|palette|hues?|toned)\b/i, 'cool color palette'],
+      warmer: [/따뜻한\s*(?:색감|색조|톤|색상)|웜톤|난색(?:계열)?|\bwarm(?:er)?[- ](?:colou?r palette|colou?rs?|tones?|palette|hues?|toned)\b|(?<=\bpalette is )warm\b/i, 'warm color palette'],
+      cooler: [/(?:차가운|차갑게|시원한)\s*(?:색감|색조|톤|색상)|쿨톤|한색(?:계열)?|\b(?:cool(?:er)?|cold)[- ](?:colou?r palette|colou?rs?|tones?|palette|hues?|toned)\b|(?<=\bpalette is )cool\b/i, 'cool color palette'],
     },
   },
   {
@@ -103,6 +104,38 @@ export function pictureTargets(prompt) {
   return Object.fromEntries(gradeTargets(text, {}).map(row => [row.topic, row.target]));
 }
 
+// The same closed choices drive both the short drafting instruction and the
+// independent check afterwards. Never send a track record or another draft.
+export function pictureTask(task, idea, receipt) {
+  const context = {task,text:idea,defaults:{},onDefaults:values=>{ context.defaults = values; }};
+  if (!receipt?.focus) return context;
+  const text = requestWords(idea.replace(quoted, ' '));
+  if (task === 'home') {
+    const mentioned = mentionedTopics(text);
+    if (!mentioned.has('imageShape') || mentioned.has('direction') || mentioned.has('tempo')) return context;
+  }
+  context.prepareDraft = (brain,system,schema) => {
+    const shape = framing(text,context.defaults.imageShape);
+    const colors = gradeTargets(text,context.defaults);
+    if (!shape && !colors.length) return;
+    const focus = receipt.focus(brain);
+    const framingNeeded = shape && focus.has('imageShape');
+    const cues = colors.filter(row=>focus.has(row.topic)).map(row=>row.cases[row.target][1]);
+    if (!framingNeeded && !cues.length) return;
+    const steps = [task === 'home' ? 'Only if kind is image:' : 'For this picture:'];
+    if (framingNeeded) {
+      steps.push('Include the JSON field "shape": "'+shape+'".');
+      // Home normally permits omission. Require the field from a local image
+      // writer, without forcing a value or narrowing any other medium.
+      if (brain.kind === 'local' && task === 'picture' && !schema.required.includes('shape'))
+        schema = {...schema,required:[...schema.required,'shape']};
+    }
+    if (cues.length) steps.push('Start the English prompt field with exactly "'+cues.join(', ')+'." Then describe the scene.');
+    return {system:system+'\n\n'+steps.join(' '),schema};
+  };
+  return context;
+}
+
 export function checkPictureProposal(idea, proposal, defaults = {}, checks) {
   const text = requestWords(idea.replace(quoted, ' '));
   const requestedShape = framing(text, defaults?.imageShape);
@@ -138,7 +171,9 @@ export function checkPictureProposal(idea, proposal, defaults = {}, checks) {
         part = part.replace(new RegExp(pattern, 'gi'), (phrase, offset, source) => {
           if (negative.test(source.slice(0, offset))) return phrase;
           row.seen = true;
-          return key === row.target ? phrase : row.cases[row.target][1];
+          if (key === row.target) return phrase;
+          if (/^(?:warm|cool)$/i.test(phrase)) return row.target === 'warmer' ? 'warm' : 'cool';
+          return row.cases[row.target][1];
         });
       }
     }

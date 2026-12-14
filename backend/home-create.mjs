@@ -2,7 +2,7 @@ import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { HOME_MEDIA_KINDS, HOME_MEDIA_MODELS, HOME_VOICES } from './home-media.mjs';
 import { FIRST_PICTURE_MODELS } from './first-picture.mjs';
-import { checkPictureProposal } from './reminique-picture.mjs';
+import { checkPictureProposal, pictureTask } from './reminique-picture.mjs';
 
 // Home's one-shot making: one sentence becomes one finished result, saved as
 // an asset. Every result made here is remembered so Home's sky shows Home's
@@ -86,10 +86,10 @@ export function createHomeCreate({ dataDir, picture, media, ask, modelExperience
     const kinds = kind === 'auto' ? HOME_KINDS : [kind];
     const list = kinds.map(name => KIND_RULES[name] + '\n  models: ' + models[name].map(item => `${item.id} (${item.name}: ${item.strengths}${item.owned ? ' On this PC.' : item.owned === false ? ' Needs a download first.' : ''})`).join('; ')).join('\n- ');
     let data, brain;
-    let defaults = {};
+    const creativeTask = pictureTask(({auto:'home',image:'picture',video:'home-video',music:'music'})[kind],text,receipt);
     try {
       const answer = await ask({ maxTokens: 2400,
-        creativeTask:{task:({auto:'home',image:'picture',video:'home-video',music:'music'})[kind],text,onDefaults:values=>{ defaults = values; }},
+        creativeTask,
         system: 'You are the making partner on the home screen of a local creative app. From one sentence, decide ' + (kind === 'auto' ? 'what kind of thing the person wants (image, video, music, sfx or voice; a still picture when unclear) and ' : '') + 'how to make it with one local model. Prefer a model already on this PC when it suits about as well. Keep any people adults. Give the reason in one short sentence in ' + (language === 'en' ? 'English' : 'Korean') + ', naming the model by its display name.\n\nKinds:\n- ' + list,
         prompt: `Idea: ${text}`, schema: { ...HOME_SUGGESTION_SCHEMA, properties: { ...HOME_SUGGESTION_SCHEMA.properties, kind: { type: 'string', enum: kinds } } } });
       ({ data, brain } = answer);
@@ -99,6 +99,7 @@ export function createHomeCreate({ dataDir, picture, media, ask, modelExperience
       const fallback = kind === 'auto' ? 'image' : kind;
       data = { kind: fallback, model: models[fallback][0].id, prompt: text, reason: '' }; brain = { kind: 'none' };
     }
+    const {defaults} = creativeTask;
     if (!models[data.kind]?.some(item => item.id === data.model)) data.model = models[data.kind][0].id;
     // Use the same defaults when the model omits or contradicts a field.
     // Never reapply them to the final create request.
@@ -110,6 +111,8 @@ export function createHomeCreate({ dataDir, picture, media, ask, modelExperience
     if (data.kind === 'image') {
       const checks = [];
       data = checkPictureProposal(text, data, brain.kind === 'none' ? null : defaults, receipt && checks);
+      const alternative = await receipt?.alternative?.(data,checks,models.image);
+      if (alternative) data.pictureAlternative = alternative;
       Object.assign(data, receipt?.(data, brain, checks));
     }
     return { ...data, shape: data.shape || (data.kind === 'image' ? 'square' : 'landscape'), brain, models: models[data.kind], environment: pictures.environment };

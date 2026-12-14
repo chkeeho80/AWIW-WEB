@@ -40,7 +40,13 @@ export function renderModelExperience(data,L,esc) {
     <p>${L('홈과 첫 그림에서 최근 90일 동안 저장한 결과예요. 초안은 레미니크가 보완하기 전, 그림은 보정 전 원본을 살펴봐요.',
       'Saved from Home and First picture in the last 90 days. Drafts are checked before assistance and images before edits.')}</p>
     ${stage('draft',L('요청을 문장으로 옮길 때','Writing the prompt'))}
+    ${data.active && data.items.some(row=>row.stage==='draft' && row.trend==='check')?
+      `<p>${L('다음에 같은 AI가 초안을 쓸 때 이번에도 필요한 조건이라면 한 번 더 짚어줘요.',
+        'When this writer is used again, relevant checks get an extra reminder in the same request.')}</p>`:''}
     ${stage('render',L('그림에 색을 표현할 때','Rendering the image'))}
+    ${data.active && data.items.some(row=>row.stage==='render' && row.trend==='check')?
+      `<p>${L('‘한 가지 제안’을 켜면 이런 조건에 꾸준히 맞았던 다른 설치 모델이 있을 때 선택할 수 있어요.',
+        'With “Suggest one idea” on, you may be offered another installed model with a consistent record for those targets.')}</p>`:''}
     ${data.items.length?`<p>${L('판단이 어려운 결과는 빼고, 사흘 이상 기록이 쌓이면 경향을 보여줘요. 항목마다 기록이 있는 최근 7일을 하루씩 비교해요.',
       'Trends use up to seven days with clear evidence, starting at three days. Unclear results are left out.')}</p>
     <p>${L('그림은 화면 전체의 색을 측정해요. 작품의 완성도나 내 만족도를 뜻하지 않아요. 구독 AI는 서비스별로 모아요.',

@@ -125,6 +125,10 @@ body[data-workspace=home] .global-task-status{display:none}
 .hc-words i{font-style:normal;color:#45454d}
 .hc-status{position:absolute;left:50%;bottom:calc(64px*var(--hc-unit));transform:translateX(-50%);z-index:7;display:flex;align-items:center;gap:18px;flex-wrap:wrap;justify-content:center;max-width:80%;font-size:calc(14px*var(--hc-unit));color:#a6a6ad;text-align:center}
 .hc-status[hidden]{display:none}
+.hc-status:has([data-hc-go=alternative]){width:min(580px,86%);max-width:86%;gap:8px 18px;word-break:keep-all;line-height:1.55;text-wrap:balance}
+.hc-status:has([data-hc-go=alternative])>span{flex-basis:100%;color:#dddde2}
+.hc-status:has([data-hc-go=alternative]) button{min-height:34px}
+.hc-status:has([data-hc-go=alternative]) button:focus-visible{outline:2px solid var(--hc-lime);outline-offset:4px;border-radius:3px}
 .hc-status button,.hc-links button{border:0;border-bottom:1px solid #44444b;background:none;padding:2px 0;color:#a6a6ad;font:inherit;cursor:pointer}
 .hc-status button:hover,.hc-links button:hover{color:#f2f2f0}
 .hc-status button.is-pri,.hc-links button.is-pri{color:var(--hc-lime);border-color:var(--hc-lime)}

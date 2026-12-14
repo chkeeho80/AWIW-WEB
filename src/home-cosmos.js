@@ -1,6 +1,6 @@
 import { registerMessages, t, getLocale } from './i18n.js';
 import { createSkyEvents } from './home-cosmos-events.js';
-import { reviewLabel, showPictureReview } from './reminique-picture-review.js';
+import { pictureChoice, reviewLabel, showPictureReview } from './reminique-picture-review.js';
 import { waveformLines, waveformPaths } from './gallery-audio-waveforms.js';
 
 // Home: one question in the middle of a quiet sky. A sentence becomes a small
@@ -293,7 +293,14 @@ export function createHomeCosmos({fetcher=(...args)=>fetch(...args),openMedia}={
    if(plan.brain?.kind==='paid'&&plan.brain.name)status(tr('thinkingWith',{name:plan.brain.name}));
    const choice=plan.models?.find(item=>item.id===plan.model);
    if(!plan.environment&&plan.kind!=='voice'){fail(tr('noEngine'));return;}
-   if(choice&&choice.owned===false){
+   const option=plan.kind==='image' && pictureChoice(plan,plan.models);
+   if(option){
+    status(option.reason,`<button type="button" class="is-pri" data-hc-go="keep">${esc(option.keep)}</button><button type="button" data-hc-go="alternative">${esc(option.use)}</button><button type="button" data-hc-go="cancel">${esc(tr('cancel'))}</button>`);
+    $('[data-hc-go="keep"]').focus({preventScroll:true});
+    const pick=await new Promise(done=>{pending=done;});
+    if(pick==='cancel'){galaxy?.dissolve();settle();return;}
+    if(pick==='alternative')plan.model=option.model;
+   }else if(choice&&choice.owned===false){
     const owned=plan.models.find(item=>item.owned),name=MODEL_NAMES[plan.model]||plan.model;
     const text=choice.missingBytes?tr('needs',{model:name,gb:Math.max(.1,choice.missingBytes/1e9).toFixed(1)}):tr('needsNoSize',{model:name});
     status(text,`<button type="button" class="is-pri" data-hc-go="download">${esc(tr('downloadMake'))}</button>${owned?`<button type="button" data-hc-go="${esc(owned.id)}">${esc(tr('useOwned',{model:MODEL_NAMES[owned.id]||owned.id}))}</button>`:''}<button type="button" data-hc-go="cancel">${esc(tr('cancel'))}</button>`);

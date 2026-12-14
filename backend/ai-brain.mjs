@@ -58,6 +58,12 @@ export function createAiBrain({ providerHealth, runPaid, localRuntime }) {
       throw fail(409,'The available AI changed. Check it before sending again.','brain-changed');
     if (brain.kind!=='none' && creativeTask) system=await referenceFor(system,creativeTask,signal);
     signal?.throwIfAborted();
+    // Only after choosing the actual writer and resolving this request's defaults.
+    // A local brief must never change the provider or trigger a second call.
+    if (brain.kind!=='none' && typeof creativeTask?.prepareDraft==='function') {
+      const adjusted=creativeTask.prepareDraft({kind:brain.kind,provider:chosen,modelId:brain.modelId},system,schema);
+      if (adjusted) ({system,schema}=adjusted);
+    }
     if (brain.kind === 'paid') {
       const text = await runPaid({ provider: chosen, signal,
         prompt: `${system}\n\nAnswer with one JSON object only, matching this JSON schema:\n${JSON.stringify(schema)}\n\n${prompt}` });

@@ -19,6 +19,19 @@ export function reviewLabel(review) {
   return review?.canCorrect ? l('레미니크 · 보정 제안','Reminique · Adjustment') : l('레미니크 · 결과 확인','Reminique · Check image');
 }
 
+export function pictureChoice(plan,items) {
+  const option=plan.pictureAlternative;
+  if(!option || option.model===plan.model)return;
+  const original=items?.find(item=>item.id===plan.model && item.owned===true);
+  const alternative=items?.find(item=>item.id===option.model && item.owned===true);
+  const topics=option.topics.map(label).filter(Boolean).join(' · ');
+  if(!original || !alternative || !topics)return;
+  const reason=l(`최근 작업에서 ${topics} 조건에 꾸준히 맞았던 ${alternative.name}도 있어요.`,
+    `${alternative.name} also matched these targets consistently in recent pictures (${topics}).`);
+  return {reason,model:alternative.id,tag:l('레미니크 제안','Reminique suggests'),keep:l(original.name+' 유지','Keep '+original.name),
+    use:l(alternative.name+' 사용','Use '+alternative.name)};
+}
+
 export function showPictureReview(host,job,fetcher,onClose) {
   const {review} = job, assetId = job.image?.assetId || job.result?.assetId;
   if (!review || !assetId || !host?.isConnected || host.querySelector('.rp-review')) return;

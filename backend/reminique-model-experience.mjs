@@ -3,7 +3,8 @@ import { LOCAL_AI_CATALOG } from './local-ai-catalog.mjs';
 import { BRAIN_ORDER } from './ai-brain.mjs';
 import { FIRST_PICTURE_MODELS } from './first-picture.mjs';
 import { isWorkspaceRequest } from './reminique-assist.mjs';
-import { skipsMemory } from './reminique-intent.mjs';
+import { requestIntent, requestWords, skipsMemory } from './reminique-intent.mjs';
+import { pictureTargets } from './reminique-picture.mjs';
 import { referenceControls } from './reminique-context.mjs';
 import { patternControls } from './reminique-patterns.mjs';
 
@@ -62,7 +63,12 @@ function summarize(rows, blocked) {
   });
 }
 
-export function createModelExperience({open,status,now=Date.now}) {
+function writerId(brain) {
+  return brain.kind === 'local' && !BRAIN_ORDER.includes(brain.modelId) ? brain.modelId :
+    brain.kind === 'paid' && BRAIN_ORDER.includes(brain.provider) ? brain.provider : null;
+}
+
+export function createModelExperience({open,status,now=Date.now,allowPictureSuggestion}) {
   const pending = new Map();
   let reference, patterns;
   function settings() {
@@ -74,7 +80,7 @@ export function createModelExperience({open,status,now=Date.now}) {
     const {enabled,epoch,revision} = db.prepare('SELECT * FROM memory_model_control').get();
     const blocked = new Set([...patterns.hidden(), ...prefs.excluded]);
     const active = !!enabled && recording && !incomplete && prefs.enabled;
-    return {active,enabled:!!enabled,recording,revision,blocked,scope:active ? epoch + '/' + prefs.revision : null};
+    return {active,enabled:!!enabled,recording,revision,blocked,style:prefs.style,scope:active ? epoch + '/' + prefs.revision : null};
   }
   function prune(db) {
     db.prepare('DELETE FROM memory_model_checks WHERE at<=?').run(now()-90*day);
@@ -107,17 +113,57 @@ export function createModelExperience({open,status,now=Date.now}) {
   function begin(idea) {
     if (!isWorkspaceRequest() || optedOut(idea)) return;
     try {
-      const {scope,blocked} = settings();
+      const {scope,blocked,style} = settings();
       if (!scope) return;
-      return (proposal,brain,checks=[]) => {
-        const writer = brain.kind === 'local' && !BRAIN_ORDER.includes(brain.modelId) ? brain.modelId :
-          brain.kind === 'paid' && BRAIN_ORDER.includes(brain.provider) ? brain.provider : null;
+      const finish = (proposal,brain,checks=[]) => {
+        const writer = writerId(brain);
         const pictureReceipt = randomUUID();
         for (const [key,item] of pending) if (item.until <= now()) pending.delete(key);
         if (pending.size >= 64) pending.delete(pending.keys().next().value);
         pending.set(pictureReceipt, {scope,blocked,writer,checks,hash:fingerprint(proposal),until:now()+30*60000});
         return {pictureReceipt};
       };
+      if (requestIntent(requestWords(idea)) !== 'standard') return finish;
+      function trends(stage,actor) {
+        if (!isWorkspaceRequest()) return [];
+        const current = settings();
+        if (current.scope !== scope) return [];
+        const query = 'SELECT stage,actor,topic,outcome,at FROM memory_model_checks WHERE at>? AND stage=?' +
+          (actor ? ' AND actor=?' : '') + ' ORDER BY at DESC';
+        const rows = open().prepare(query).iterate(now()-90*day,stage,...(actor ? [actor] : []));
+        return summarize(rows,new Set([...blocked,...current.blocked]));
+      }
+      finish.focus = brain => {
+        const actor = writerId(brain);
+        try {
+          if (writers.has(actor)) return new Set(trends('draft',actor).filter(row=>row.trend==='check').map(row=>row.topic));
+        } catch { /* An unreadable history must not block the original request. */ }
+        return new Set();
+      };
+      // A comparison is advisory. Never replace a named choice, initiate a
+      // download, or recommend a gain on one target at the cost of another.
+      if (style === 'suggest' && allowPictureSuggestion && !/\b(?:z[- ]?image|zit|krea|moss)[- ]?\d*\b|크레아|모스|지이미지/i.test(idea)) {
+        finish.alternative = async (proposal,checks,models) => {
+          try {
+            const owned = models.filter(item=>item.owned===true && painters.has(item.id)).map(item=>item.id);
+            if (owned.length<2 || !owned.includes(proposal.model)) return;
+            const topics = checks.map(row=>row.topic).filter(topic=>grades.includes(topic));
+            if (!topics.length) return;
+            const targets = pictureTargets(proposal.prompt);
+            if (!topics.every(topic=>targets[topic])) return;
+            function compare() {
+              const rows = trends('render');
+              const has = (id,topic,trend) => rows.some(row=>row.actor===id && row.topic===topic && row.trend===trend);
+              const improve = topics.filter(topic=>has(proposal.model,topic,'check'));
+              if (!improve.length) return;
+              const options = owned.filter(id=>id!==proposal.model && topics.every(topic=>has(id,topic,'consistent')));
+              if (options.length===1) return {model:options[0],topics:improve};
+            }
+            if (compare() && await allowPictureSuggestion()) return compare();
+          } catch { /* No suggestion when consent or evidence is unavailable. */ }
+        };
+      }
+      return finish;
     } catch { return; }
   }
 

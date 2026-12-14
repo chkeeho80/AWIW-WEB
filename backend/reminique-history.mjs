@@ -104,7 +104,7 @@ function changes(kind, previous, current, started) {
   return events;
 }
 
-export function createMemoryHistory({dataDir}) {
+export function createMemoryHistory({dataDir,allowPictureSuggestion}) {
   let db, closed=false, incomplete=false;
   const signals=createWorkSignals();
   const started=new Date().toISOString();
@@ -346,6 +346,6 @@ export function createMemoryHistory({dataDir}) {
     }catch(error){connection.exec('ROLLBACK');throw error;}
   }
   return { commit, message, saved, choice, status, read, setRecording, exclude, allowsReason, clarifyCompanion, signals,
-    modelExperience:createModelExperience({open,status}),
+    modelExperience:createModelExperience({open,status,allowPictureSuggestion}),
     close(){ closed=true; db?.close(); } };
 }
