@@ -1,5 +1,6 @@
 import * as z from 'zod/v4';
 import {createHttpTool,readonlyHints} from './tool-support.mjs';
+import {signaturePlacement} from './app-signature-tools.mjs';
 const id=z.string().regex(/^ev[swju]_[a-f0-9-]{36}$/),workId=z.string().regex(/^evw_[a-f0-9-]{36}$/),jobId=z.string().regex(/^evj_[a-f0-9-]{36}$/);
 const assetId=z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/),revision=z.number().int().nonnegative(),name=z.string().max(200),requestId=z.uuid();
 const finite=(min,max)=>z.number().finite().min(min).max(max),color=z.string().regex(/^#[a-f0-9]{6}$/i);
@@ -12,7 +13,7 @@ export const videoEditSettingsSchema=z.strictObject({
   color:z.strictObject({brightness:finite(-.5,.5).optional(),contrast:finite(.5,2).optional(),saturation:finite(0,2).optional(),gamma:finite(.5,2).optional()}).optional(),
   colorTransform:z.strictObject({schemaVersion:z.literal(1),gain:rgb(.5,2),offset:rgb(-32,32),gamma:rgb(.5,2).optional(),curves:z.tuple([curve,curve,curve]).optional()}).nullable().optional(),
   title:z.strictObject({enabled:z.boolean().optional(),text:z.string().max(1000).optional(),font:z.string().max(80).optional(),fontSize:z.number().int().min(8).max(256).optional(),color:color.optional(),x:finite(0,1).optional(),y:finite(0,1).optional(),backgroundOpacity:finite(0,1).optional()}).optional(),
-  watermark:z.strictObject({enabled:z.boolean().optional(),type:z.enum(['text','image']).optional(),text:z.string().max(400).optional(),imageSourceId:id.nullable().optional(),width:finite(.02,1).optional(),x:finite(0,1).optional(),y:finite(0,1).optional(),opacity:finite(0,1).optional(),font:z.string().max(80).optional(),fontSize:z.number().int().min(8).max(256).optional(),color:color.optional()}).optional(),
+  watermark:z.strictObject({enabled:z.boolean().optional(),type:z.enum(['text','image','signature']).optional(),signature:signaturePlacement.nullable().optional().describe('With type "signature": a saved signature (awiw_app_signature_list) placed like a picture stamp. The export draws it once for the whole video; tone "auto" averages five scenes.'),text:z.string().max(400).optional(),imageSourceId:id.nullable().optional(),width:finite(.02,1).optional(),x:finite(0,1).optional(),y:finite(0,1).optional(),opacity:finite(0,1).optional(),font:z.string().max(80).optional(),fontSize:z.number().int().min(8).max(256).optional(),color:color.optional()}).optional(),
   subtitles:z.strictObject({enabled:z.boolean().optional(),srt:z.string().max(64000).optional(),font:z.string().max(80).optional(),fontSize:z.number().int().min(8).max(256).optional(),color:color.optional(),margin:finite(0,.4).optional(),position:z.strictObject({x:finite(0,1),y:finite(0,1)}).nullable().optional(),outline:z.number().int().min(0).max(8).optional()}).optional(),
   audio:z.strictObject({muted:z.boolean().optional(),gainDb:finite(-60,24).optional(),fadeIn:finite(0,30).optional(),fadeOut:finite(0,30).optional()}).optional(),
   output:z.strictObject({format:z.enum(['mp4','webm']).optional(),quality:z.enum(['balanced','high']).optional(),fps:finite(1,60).nullable().optional()}).optional(),

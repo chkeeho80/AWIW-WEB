@@ -118,7 +118,7 @@ export function createVideoEditMedia({ ffmpegPath = tool('ffmpeg'), ffprobePath 
   async function poster(filename, signal, at = 0) {
     return execute(ffmpegPath, ['-v', 'error', '-nostdin', '-threads', '1', '-protocol_whitelist', 'file,pipe', '-ss', String(at), '-i', filename, '-map', '0:v:0', '-frames:v', '1', '-an', '-sn', '-dn', '-vf', "scale=w='min(640,iw)':h='min(640,ih)':force_original_aspect_ratio=decrease", '-c:v', 'png', '-threads', '1', '-f', 'image2pipe', 'pipe:1'], { signal, limit: 8 * 1024 ** 2 });
   }
-  async function render({ source, settings, outputFile, scratchDirectory, fonts, watermark, mode, start, duration, signal, onProgress = () => {} }) {
+  async function render({ source, settings, outputFile, scratchDirectory, fonts, watermark, signatureLayer, mode, start, duration, signal, onProgress = () => {} }) {
     const selection = videoEditRange(settings, source), preview = mode === 'preview';
     const offset = preview ? Math.max(0, Math.min(start ?? 0, selection.duration - 0.01)) : 0;
     const seconds = preview ? Math.min(duration ?? 5, 30, selection.duration - offset) : selection.duration;
@@ -185,7 +185,25 @@ export function createVideoEditMedia({ ffmpegPath = tool('ffmpeg'), ffprobePath 
       }
     }
     const args = ['-v', 'error', '-nostdin', '-n', '-threads', '2', '-filter_complex_threads', '1', '-protocol_whitelist', 'file,pipe', '-ss', String(selection.start + offset), '-i', source.path];
-    if (watermark && settings.watermark.enabled && settings.watermark.type === 'image') {
+    // My signature: drawn once for the whole video at its output size. An automatic colour reads five evenly spaced
+    // frames of the edited picture (the same for a preview and the export) and uses their average brightness.
+    let signed = null;
+    if (settings.watermark.enabled && settings.watermark.type === 'signature' && settings.watermark.signature) {
+      if (typeof signatureLayer !== 'function') throw fail(503, 'Signatures are unavailable right now.');
+      const frames = [];
+      if (settings.watermark.signature.tone === 'auto') for (let index = 0; index < 5; index++) {
+        const at = selection.start + selection.duration * (index + 0.5) / 5, file = path.join(scratchDirectory, `signature-frame-${index}.png`);
+        await execute(ffmpegPath, ['-v', 'error', '-nostdin', '-n', '-protocol_whitelist', 'file,pipe', '-ss', String(at), '-i', source.path, '-frames:v', '1', '-vf', filters.join(','), file], { signal });
+        frames.push(await fs.readFile(file));
+      }
+      const layer = await signatureLayer(settings.watermark.signature, { width: size.width, height: size.height, frames });
+      const file = path.join(scratchDirectory, 'signature.png'); await fs.writeFile(file, layer.buffer, { flag: 'wx', mode: 0o600 });
+      signed = { path: file, left: layer.left, top: layer.top, tone: layer.tone, brightness: layer.brightness };
+    }
+    if (signed) {
+      args.push('-loop', '1', '-i', signed.path);
+      filterGraph.push(`[0:v:0]${filters.join(',')}[base]`, '[1:v:0]format=rgba[mark]', `[base][mark]overlay=x=${signed.left}:y=${signed.top}:eof_action=repeat:shortest=1,format=yuv420p[outv]`);
+    } else if (watermark && settings.watermark.enabled && settings.watermark.type === 'image') {
       args.push('-loop', '1', '-i', watermark.path);
       filterGraph.push(`[0:v:0]${filters.join(',')}[base]`);
       const mark = settings.watermark, width = Math.max(2, Math.round(size.width * mark.width / 2) * 2);
@@ -214,7 +232,7 @@ export function createVideoEditMedia({ ffmpegPath = tool('ffmpeg'), ffprobePath 
     if (['pc', 'tv'].includes(source.colorRange)) args.push('-color_range', source.colorRange);
     args.push('-map_metadata', '-1', '-progress', 'pipe:1', '-nostats', outputFile);
     await execute(ffmpegPath, args, { signal, progress: time => onProgress(Math.max(0, Math.min(0.99, time / seconds))) });
-    return { ...await probe(outputFile, signal), format: settings.output.format, mode, sourceStart: selection.start + offset };
+    return { ...await probe(outputFile, signal), format: settings.output.format, mode, sourceStart: selection.start + offset, ...(signed ? { signature: { tone: signed.tone, brightness: signed.brightness } } : {}) };
   }
   async function finishUpscale({processed,editedFile,outputFile,settings,signal,onProgress=()=>{}}){
     const args=['-v','error','-nostdin','-n','-threads','2','-protocol_whitelist','file,pipe','-i',processed.path,'-i',editedFile,'-map','0:v:0','-map','1:a:0?','-c:a','copy','-sn','-dn','-map_metadata','-1','-t',String(processed.duration)];

@@ -436,7 +436,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
   })),{workspace:false,idle:{isBusy:()=>false}});
   const editVideo=defer('editVideo','edit-video','/api/edit-video',featureFactory('editVideo','./backend/edit-video.mjs','createVideoEditService',()=>({
     directory:resolve(dataDir,'edit-video'),outputDirectory:resolve(managedComfyPaths(resolve(appRoot)).outputDirectory,'Edit','Video'),
-    resolveAssetFile:videoAssets.resolve,readImageAsset:id=>gallery.readImageForEdit(id),
+    resolveAssetFile:videoAssets.resolve,readImageAsset:id=>gallery.readImageForEdit(id),signatureLayer:(placement,frame)=>imagePostprocessing.signatures.layerOnFrames(placement,frame),
     indexVideoAsset:(filename,options)=>gallery.indexSavedFilm(filename,options),fontsDirectory:resolve(appRoot,'resources','fonts'),colorMatch:matchVideoColor,upscale:comfy.videos.upscale,onActivity,
   })));
   const mcpImageEditSave=await start('mcpImageEditSave',createMcpImageEditSave,{outputDirectory:resolve(managedComfyPaths(resolve(appRoot)).outputDirectory,GENERATION_OUTPUT_FOLDERS.edit),managedOutputRoot:managedComfyPaths(resolve(appRoot)).outputDirectory,imageEdits:comfy.imageEdits,indexImageAsset:(filename,options)=>gallery.indexImageAsset(filename,options)});

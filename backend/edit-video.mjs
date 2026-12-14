@@ -47,7 +47,7 @@ export {anchor as createVideoEditStorageAnchor};
 
 // This owner uses registered-original snapshots and private uploads. It never
 // accepts an input path, URL, FFmpeg option or arbitrary filter from a caller.
-export async function createVideoEditService({ directory, outputDirectory, resolveAssetFile, readImageAsset, indexVideoAsset, onActivity = () => {}, fontsDirectory,
+export async function createVideoEditService({ directory, outputDirectory, resolveAssetFile, readImageAsset, signatureLayer, indexVideoAsset, onActivity = () => {}, fontsDirectory,
   colorMatch, upscale, waveformOptions={}, media: providedMedia, clock = () => Date.now(), stateBytesLimit = VIDEO_EDIT_STATE_MAX_BYTES, ...mediaOptions } = {}) {
   // The trusted factory may lower the ceiling for bounded installations/tests;
   // neither HTTP nor MCP can raise it beyond the durable reader's hard limit.
@@ -270,7 +270,7 @@ export async function createVideoEditService({ directory, outputDirectory, resol
       scratch = await anchor(jobs.owned(job.id)); const filename = scratch.owned('result.' + job.settings.output.format),restoring=job.settings.upscale?.enabled===true;
       const editedFile=restoring?scratch.owned('edited.'+job.settings.output.format):filename;let last=0;
       const progress=value=>{job.progress=Math.max(job.progress||0,Math.min(value,.99));job.updatedAt=stamp();if(clock()-last>1500){last=clock();persist().catch(()=>{});observe(job);}};
-      let result = await media.render({ source, settings: job.settings, outputFile: editedFile, scratchDirectory: scratch.root, fonts: await fonts(), watermark, mode: job.mode, start: job.start, duration: job.duration, signal: controller.signal, onProgress: value => progress(restoring?value*.4:value) });
+      let result = await media.render({ source, settings: job.settings, outputFile: editedFile, scratchDirectory: scratch.root, fonts: await fonts(), watermark, signatureLayer, mode: job.mode, start: job.start, duration: job.duration, signal: controller.signal, onProgress: value => progress(restoring?value*.4:value) });
       if(restoring){
         if(typeof upscale?.process!=='function'||typeof media.finishUpscale!=='function')throw fail(503,'The shared video upscale owner is unavailable.');
         const shape=validateVideoEditUpscaleGeometry(job.settings,source,{mode:job.mode,start:job.start,duration:job.duration});

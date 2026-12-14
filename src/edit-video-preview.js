@@ -94,7 +94,7 @@ export function createVideoEditPreview({stage,media,getState,onEdit,onSelect=()=
     for(const bar of frame.querySelectorAll('.ev-live-bars')){bar.hidden=cropMode||!settings.letterbox.enabled;bar.style.height=px(g.height*settings.letterbox.size);bar.style.background=settings.letterbox.color;}
     colorPreview(settings);
     title.hidden=cropMode||!settings.title.enabled||!settings.title.text.trim();title.textContent=settings.title.text;place(title,settings.title);
-    mark.hidden=cropMode||!settings.watermark.enabled;
+    mark.hidden=cropMode||!settings.watermark.enabled||settings.watermark.type==='signature'; // 서명 is drawn by the signature panel
     if(settings.watermark.type==='image'){
       const source=state.logo?.id===settings.watermark.imageSourceId?state.logo:null,url=videoEditMediaUrl(source?.url)||(settings.watermark.imageSourceId?'/api/edit-video/sources/'+encodeURIComponent(settings.watermark.imageSourceId)+'/file':'');
       let image=mark.querySelector('img');if(!image){mark.replaceChildren();image=doc.createElement('img');image.alt=labels('selectedLogo');image.draggable=false;image.addEventListener('load',()=>update(),{signal});mark.append(image);}

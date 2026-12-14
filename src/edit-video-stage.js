@@ -8,6 +8,7 @@ import { renderIcon } from './icons.js';
 import { videoEditCaptionCues, videoEditMediaUrl, changeVideoEditCaption, videoEditFingerprint } from './edit-video-state.js';
 import { videoEditUpscaleStatus, videoEditUpscaleWithDefaults } from './edit-video-upscale.js';
 import { videoEditResultState } from './edit-video-view.js';
+import { createImagePostprocessingSignature } from './image-postprocessing-signature.js';
 import './locales/edit-video-stage.js';
 
 const tr = (key, values) => t('editVideoStage.' + key, values);
@@ -29,6 +30,7 @@ export function retireHiddenVideoEditSettings(draft) {
   if (!draft) return false; const before = videoEditFingerprint(draft);
   if (draft.title) draft.title.enabled = false; if (draft.letterbox) draft.letterbox.enabled = false; draft.colorTransform = null;
   if (draft.color) draft.color.gamma = 1; if (draft.output) { draft.output.fps = null; draft.output.format = 'mp4'; }
+  if (draft.watermark?.enabled && draft.watermark.type !== 'signature') draft.watermark.enabled = false;
   return videoEditFingerprint(draft) !== before;
 }
 
@@ -146,16 +148,47 @@ export function createVideoEditStage({ host, bridge }) {
   const num = (path, value, min, max, step = 1) => `<input class="evs-num" type="number" data-evs-num="${path}" data-min="${min}" data-max="${max}" min="${min}" max="${max}" step="${step}" value="${h(value)}">`;
   const outSize = () => { const source = state.work.source, canvas = state.draft.canvas; return [canvas.width || Math.floor(source.width / 2) * 2, canvas.height || Math.floor(source.height / 2) * 2]; };
 
-  // "My signature": the saved signatures, each in its two colours, and which colour the watermark uses.
-  function signatureRows() {
-    if (!state.sigOpen) return '';
-    if (!state.sigs) return `<p>${h(tr('sigLoading'))}</p>`;
-    if (!state.sigs.length) return `<p>${h(tr('sigNone'))}</p>`;
-    const tone = state.sigTone || 'auto', note = state.sigNote;
-    const said = note ? tr(note.auto ? (note.tone === 'dark' ? 'sigAutoDark' : 'sigAutoLight') : (note.tone === 'dark' ? 'sigFixedDark' : 'sigFixedLight'), { value: note.lum === null || note.lum === undefined ? '–' : Math.round(note.lum * 100) }) : tr('sigPickHelp');
-    return `<div class="evs-sigs${tone === 'dark' ? ' is-dark' : ''}">${state.sigs.map(item => `<button type="button" class="evs-sig${item.id === state.sigId ? ' is-on' : ''}" data-ev-action="logo-signature" data-ev-id="${h(item.id)}" title="${h(item.name)}"><span class="evs-sig-mark" style="--c:${h(item.kind === 'shape' ? (tone === 'dark' ? item.dark : item.light) : 'transparent')};--m:url('/api/image-postprocessing/signatures/${h(item.id)}/file')"${item.kind === 'shape' ? '' : ` data-image`}>${item.kind === 'shape' ? '' : `<img src="/api/image-postprocessing/signatures/${h(item.id)}/file" alt="">`}</span><small>${h(item.name)}</small></button>`).join('')}</div>`
-      + `<div class="evs-row">${['auto', 'light', 'dark'].map(value => word(tr('sigTone_' + value), null, `data-ev-action="logo-sig-tone" data-ev-value="${value}"`, tone === value ? 'is-on' : '')).join('')}</div><p class="evs-sig-note">${h(said)}</p>`;
+  /* ---- 서명: the shared signature panel; the picture is the video frame on the stage ---- */
+  let sigBox = null, sigKey = null, environmentId = '';
+  const surfaceOf = () => host.querySelector('[data-ev-stage]');
+  const sigAdapter = {
+    rect(surface) { const picture = pictureRect(), box = logicalRect(surface); return { x: picture.left - box.left, y: picture.top - box.top, width: picture.width, height: picture.height }; },
+    // the frame under a box (fractions of the shown picture), read from the playing video
+    brightness(surface, rect, fx, fy, fw, fh) {
+      const video = media(); if (!video?.videoWidth || !probe) return null;
+      const outer = logicalRect(video), scale = Math.min(outer.width / video.videoWidth, outer.height / video.videoHeight), shown = { left: outer.left + (outer.width - video.videoWidth * scale) / 2, top: outer.top + (outer.height - video.videoHeight * scale) / 2 };
+      const box = logicalRect(surface), x = box.left + rect.x + fx * rect.width, y = box.top + rect.y + fy * rect.height;
+      const sx = clamp((x - shown.left) / scale, 0, video.videoWidth - 1), sy = clamp((y - shown.top) / scale, 0, video.videoHeight - 1);
+      const sw = clamp(fw * rect.width / scale, 1, video.videoWidth - sx), sh = clamp(fh * rect.height / scale, 1, video.videoHeight - sy);
+      try {
+        probe.width = 24; probe.height = 24; const context = probe.getContext('2d', { willReadFrequently: true }); context.drawImage(video, sx, sy, sw, sh, 0, 0, 24, 24);
+        const data = context.getImageData(0, 0, 24, 24).data; let total = 0; for (let i = 0; i < data.length; i += 4) total += (0.2126 * data[i] + 0.7152 * data[i + 1] + 0.0722 * data[i + 2]) / 255; return total / (data.length / 4);
+      } catch { return null; }
+    },
+  };
+  const probe = doc.createElement('canvas');
+  const sig = createImagePostprocessingSignature({ fetcher: bridge.fetcher, esc: h, host: 'video', adapter: sigAdapter, getEnvironmentId: () => environmentId,
+    isBusy: () => Boolean(state.loading || state.importing || state.conflict || running(state.job)), onChange: keepSignature });
+  void bridge.fetcher('/api/comfy/environments', { signal }).then(response => response.json()).then(value => { const items = Array.isArray(value?.items) ? value.items : []; environmentId = String((items.find(item => item.defaultForNewWork) || items[0])?.id || ''); }).catch(() => {});
+  const sigValue = mark => mark?.enabled && mark.type === 'signature' && mark.signature ? mark.signature : null;
+  // what the panel shows → the work's watermark (a signature replaces an earlier words/picture watermark)
+  function keepSignature() {
+    const placed = sig.placement({ resolved: false }); sigKey = JSON.stringify(placed || null);
+    bridge.edit(draft => {
+      if (placed) Object.assign(draft.watermark, { enabled: true, type: 'signature', signature: placed });
+      else if (draft.watermark.type === 'signature') Object.assign(draft.watermark, { enabled: false, signature: null });
+    }, 'signature');
   }
+  // the work's watermark → the panel (opening a work, undo, redo)
+  function signHere(after) {
+    const want = sigValue(state.draft.watermark), key = JSON.stringify(want);
+    if (key !== sigKey) { sigKey = key; sig.restore(want ? { id: want.signatureId, size: Math.round(want.width * 100), opacity: Math.round(want.opacity * 100), angle: want.angle, tone: want.tone, halo: want.halo, anchor: want.anchor, x: want.x, y: want.y } : null); }
+    const box = host.querySelector('[data-evs-sig]'); if (box && box !== sigBox) { sigBox = box; sig.mount(box); }
+    const surface = surfaceOf(); if (surface) sig.mountCanvas(surface);
+    sig.sync({ visible: state.panel === 'text' && !after && hasSource(), onCanvas: true });
+  }
+  for (const type of ['seeked', 'timeupdate']) host.addEventListener(type, () => { if (state.panel === 'text') sig.refresh(); }, { capture: true, signal });
+
   function hand() {
     const d = state.draft, source = state.work.source, panel = state.panel, title = `<h2>${h(tr('tool_' + panel))}</h2>`, say = key => `<p>${h(tr(key))}</p>`;
     if (panel === 'source') { const trimmed = d.trim.start > 0 || d.trim.end !== null; return title + say('trimHelp') + word(tr('startHere'), f1(d.trim.start) + tr('sec'), 'data-ev-action="trim-start-here"') + word(tr('endHere'), f1(d.trim.end ?? source.duration) + tr('sec'), 'data-ev-action="trim-end-here"') + (trimmed ? word(tr('useAll'), null, 'data-evs-do="trim-all"', 'is-quiet') : ''); }
@@ -176,12 +209,8 @@ export function createVideoEditStage({ host, bridge }) {
         + `<div class="evs-row"><label class="evs-field">${h(tr('fadeIn'))}${num('audio.fadeIn', d.audio.fadeIn, 0, 30, .1)}<small>${h(tr('sec'))}</small></label><label class="evs-field">${h(tr('fadeOut'))}${num('audio.fadeOut', d.audio.fadeOut, 0, 30, .1)}<small>${h(tr('sec'))}</small></label></div>`;
     }
     if (panel === 'color') { const any = Object.keys(COLORS).some(key => Math.round(COLORS[key].show(d.color[key])) !== 0); return title + say('colorHelp') + Object.keys(COLORS).map(key => { const shown = Math.round(COLORS[key].show(d.color[key])); return word(tr(key), shown ? sign(shown) : null, `data-evs-do="color" data-v="${key}"`, ui.color === key ? 'is-held' : ''); }).join('') + (any ? word(tr('colorReset'), null, 'data-ev-action="reset-color"', 'is-quiet') : ''); }
-    if (panel === 'text') {
-      const m = d.watermark; if (!m.enabled) return title + say('markHelp') + word(tr('markAdd'), null, 'data-evs-do="mark-toggle"');
-      return title + say('markDrag') + `<div class="evs-row">${word(tr('markText'), null, 'data-ev-action="setting-choice" data-ev-path="watermark.type" data-ev-value="text"', m.type === 'text' ? 'is-on' : '')}${word(tr('markImage'), null, 'data-ev-action="setting-choice" data-ev-path="watermark.type" data-ev-value="image"', m.type === 'image' ? 'is-on' : '')}</div>`
-        + (m.type === 'text' ? `<input class="evs-text" type="text" data-evs-text="watermark.text" maxlength="400" placeholder="${h(tr('markPlaceholder'))}" value="${h(m.text)}"><div class="evs-row"><label class="evs-field">${h(tr('markSize'))}${num('watermark.fontSize', m.fontSize, 8, 256)}</label><label class="evs-field">${h(tr('capColor'))}<input type="color" data-evs-color="watermark.color" value="${h(m.color)}"></label></div>` : `<div class="evs-row">${word(tr('markSig'), null, 'data-ev-action="logo-signatures"', state.sigOpen || state.sigId ? 'is-on' : '')}${word(tr('markPick'), null, 'data-ev-action="logo-assets"')}${word(tr('markFile'), null, 'data-ev-action="logo-file"')}</div>${signatureRows()}`)
-        + `<label class="evs-field">${h(tr('markOpacity'))}${num('watermark.opacity%', Math.round(m.opacity * 100), 0, 100, 5)}<small>%</small></label>` + word(tr('markRemove'), null, 'data-evs-do="mark-toggle"', 'is-quiet');
-    }
+    // 서명: the same panel as Edit › Image › 서명 (image-postprocessing-signature.js), mounted after this markup lands.
+    if (panel === 'text') return title + '<div class="ipp-sig-inspector isg-in-video" data-evs-sig></div>';
     if (panel === 'upscale') {
       const status = videoEditUpscaleStatus(state), sel = status.selection, engines = state.upscaleCatalog?.engines || [], rtx = engines.find(item => item.id === 'rtx-vsr'), can4k = (rtx?.limits?.targetModes || rtx?.targetModes || []).includes('4k');
       const busy = state.loading || state.importing || state.saving || state.conflict || state.admitting || running(state.job), seconds = Math.round(Math.min(state.previewDuration || 4, 30, status.range || 4) * 10) / 10;
@@ -205,7 +234,7 @@ export function createVideoEditStage({ host, bridge }) {
     if (panel === 'captions') { const count = videoEditCaptionCues(d.subtitles.srt).length; return show(count, tr(count === 1 ? 'capOne' : 'lead_captions')); }
     if (panel === 'audio') return source.hasAudio ? show(d.audio.muted ? tr('muted') : sign(d.audio.gainDb), d.audio.muted ? tr('lead_audioOff') : 'dB') : show('—', tr('lead_audioOff'));
     if (panel === 'color') return show(sign(COLORS[ui.color].show(d.color[ui.color])), tr(ui.color));
-    if (panel === 'text') return show(d.watermark.enabled ? Math.round(d.watermark.opacity * 100) + '%' : tr('none'), tr('lead_mark'));
+    if (panel === 'text') { const on = d.watermark.enabled && d.watermark.type === 'signature' && d.watermark.signature; return show(on ? Math.round(d.watermark.signature.opacity * 100) + '%' : tr('none'), tr('lead_mark')); }
     if (panel === 'upscale') { const status = videoEditUpscaleStatus(state); return show(status.selection.enabled ? tr(status.selection.target === '4k' ? 'k4' : 'x2') : tr('asIs'), tr('lead_up'), status.selection.enabled ? `${status.shape.inputWidth} × ${status.shape.inputHeight} → ${status.shape.width} × ${status.shape.height}` : `${status.shape.inputWidth} × ${status.shape.inputHeight}`); }
     return '';
   }
@@ -218,13 +247,14 @@ export function createVideoEditStage({ host, bridge }) {
     section.classList.toggle('is-empty', !sourced); section.classList.toggle('is-after', sourced && after); section.classList.toggle('is-busy', Boolean(busy)); section.dataset.tool = state.panel; section.dataset.mode = state.tool;
     
     const glow = videoEditMediaUrl(source.posterUrl); $('glow').style.backgroundImage = glow ? `url("${glow}")` : '';
-    const d0 = state.draft, old = [d0.title?.enabled && d0.title.text?.trim() && 'old_title', d0.letterbox?.enabled && 'old_bars', (d0.colorTransform || d0.color?.gamma !== 1) && 'old_color', d0.output?.fps && 'old_fps', d0.output?.format !== 'mp4' && 'old_webm'].filter(Boolean), notice = $('notice');
+    const d0 = state.draft, old = [d0.title?.enabled && d0.title.text?.trim() && 'old_title', d0.letterbox?.enabled && 'old_bars', (d0.colorTransform || d0.color?.gamma !== 1) && 'old_color', d0.output?.fps && 'old_fps', d0.output?.format !== 'mp4' && 'old_webm', d0.watermark?.enabled && d0.watermark.type !== 'signature' && 'old_mark'].filter(Boolean), notice = $('notice');
     notice.hidden = !old.length; set(notice, old.length ? `${h(tr('hiddenOn', { list: old.map(key => tr(key)).join(' · ') }))} <button type="button" data-evs-do="retire">${h(tr('hiddenOff'))}</button>` : '');
     if (!sourced) { recent(); layout(); return; }
     const [ow, oh] = outSize(), up = videoEditUpscaleStatus(state), end = state.draft.trim.end ?? source.duration, size = state.draft.upscale?.enabled ? up.shape.width + ' × ' + up.shape.height : ow + ' × ' + oh;
-    for (const button of $('tools').children) button.classList.toggle('is-done', Boolean(changedTool(button.dataset.evPanel)));
+    for (const button of $('tools').children) { button.classList.toggle('is-done', Boolean(changedTool(button.dataset.evPanel))); const held = String(button.dataset.evPanel === state.panel); if (button.getAttribute('aria-pressed') !== held) { button.setAttribute('aria-pressed', held); last = ''; } }
     const handHost = $('hand'), active = doc.activeElement, typing = handHost.contains(active) && active.matches('input,textarea,select');
     if (!typing) set(handHost, after ? '' : hand()); set($('lead'), after ? '' : lead());
+    signHere(after);
     const history = state.history, jobDone = state.job?.status === 'succeeded' && result.url, assetId = state.job?.saved?.assetId || state.job?.assetId;
     set($('quiet'), (after ? `<button type="button" data-ev-action="edit">${h(tr('backToEdit'))}</button>${result.stale ? `<span>${h(tr('stale'))}</span>` : ''}${jobDone ? `<a href="${h(result.url)}" download>${h(tr('download'))}</a>` : ''}`
       : `<span>${h(tr('holdOriginal'))}</span><button type="button" data-ev-action="undo"${history.canUndo ? '' : ' disabled'}>${h(tr('undo'))}</button><button type="button" data-ev-action="redo"${history.canRedo ? '' : ' disabled'}>${h(tr('redo'))}</button>${jobDone ? `<button type="button" data-ev-action="after">${h(tr('seeResult'))}</button>` : ''}`)
@@ -294,7 +324,6 @@ export function createVideoEditStage({ host, bridge }) {
     else if (what === 'trim-all') bridge.edit(draft => { draft.trim = { start: 0, end: null }; }, 'trim-all');
     else if (what === 'mute') bridge.edit(draft => { draft.audio.muted = !draft.audio.muted; }, 'audio-mute');
     else if (what === 'color') { ui.color = control.dataset.v; patch(); }
-    else if (what === 'mark-toggle') { bridge.edit(draft => { draft.watermark.enabled = !draft.watermark.enabled; if (draft.watermark.enabled && draft.watermark.type === 'text' && !draft.watermark.text.trim()) draft.watermark.text = 'AWIW'; }, 'watermark-toggle'); }
     else if (what === 'cue-new') {
       const start = Math.round(clamp(bridge.sourceTime(), 0, source.duration - .2) * 10) / 10, end = Math.min(source.duration, start + 2), srt = changeVideoEditCaption(d.subtitles.srt, -1, { start, end, text: tr('capPlaceholder') }); if (srt === null) return;
       bridge.edit(draft => { draft.subtitles.srt = srt; draft.subtitles.enabled = true; }, 'cue-new'); state.selectedCue = videoEditCaptionCues(srt).findIndex(item => Math.abs(item.start - start) < .001); bridge.seek(start + .05); patch();
@@ -345,5 +374,5 @@ export function createVideoEditStage({ host, bridge }) {
     try { g.imageSmoothingEnabled = false; draw(mate, true); draw(video, false); } catch { /* A frame not decoded yet is skipped. */ }
   }
   view.addEventListener('resize', () => { last = ''; layout(); }, { signal });
-  return { patch, layout: () => { last = ''; layout(); }, destroy() { controller.abort(); view.clearInterval(frameTimer); mate?.remove(); } };
+  return { patch, layout: () => { last = ''; layout(); }, destroy() { controller.abort(); sig.dispose(); view.clearInterval(frameTimer); mate?.remove(); } };
 }

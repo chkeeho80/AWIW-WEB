@@ -30,7 +30,11 @@ export function textSignatureShape(text, font, doc = globalThis.document) {
   return { url: canvas.toDataURL('image/png'), ratio: canvas.width / canvas.height };
 }
 
-export function createImagePostprocessingSignature({ fetcher = (...args) => fetch(...args), esc, getEnvironmentId = () => '', onChange = () => {}, onMore = () => {}, isBusy = () => false } = {}) {
+// The same signature panel serves the picture editor and the video editor. host 'image' reads the picture from the
+// editor's canvas and can stamp other pictures; host 'video' is given a surface adapter: rect(surface) gives the shown
+// picture inside the surface, brightness(surface, rect, fx, fy, fw, fh) reads the frame under a box.
+export function createImagePostprocessingSignature({ fetcher = (...args) => fetch(...args), esc, getEnvironmentId = () => '', onChange = () => {}, onMore = () => {}, isBusy = () => false, host = 'image', adapter = null } = {}) {
+  const forVideo = host === 'video';
   let panel = null, surface = null, layer = null, frame = null, rect = null, items = [], loaded = false, visible = false, showOnCanvas = true;
   const state = { id: '', size: 18, opacity: 85, halo: true, tone: 'auto', angle: 0, anchor: 8, x: 0.5, y: 0.5, lum: 0 };
   let mode = 'stamp', confirmDelete = '', error = '', textCache = null, measuredFor = '';
@@ -55,6 +59,18 @@ export function createImagePostprocessingSignature({ fetcher = (...args) => fetc
     if (!batch.total) return '';
     const ok = batch.saved.length;
     return `<div class="isg-batch"><p>${esc(tr('batchDone', { count: ok, name: batch.name }))}${batch.failed ? `<small class="isg-batch-fail">${esc(tr('batchFailed', { count: batch.failed, reason: batch.lastError }))}</small>` : ''}</p><small>${esc(tr('batchWhere'))}</small></div>`;
+  }
+  let logoHost = null;
+  const logoPicker = createImageEditSourcePicker({ icon: renderIcon, escapeHtml: esc, assetsOnly: true, dialogContainer: () => globalThis.document?.body,
+    getMessage: key => ({ assetsTitle: tr('logoPickTitle'), assetsDescription: tr('logoPickHelp') })[key],
+    onChoose: async value => { if (!/^image_[a-f0-9-]{36}$/.test(value?.assetId || '')) return false; try { make.logo = await assetLogo(value); make.bright = null; error = ''; } catch (problem) { error = problem.message; } render(); place(true); return true; } });
+  // A library picture as a logo: read it, and keep it at most 1600 pixels wide so it is light to save.
+  async function assetLogo({ assetId, name }) {
+    const response = await fetcher('/api/gallery/images/' + encodeURIComponent(assetId) + '/file'); if (!response.ok) throw new Error(tr('logoReadFailed'));
+    const bitmap = await createImageBitmap(await response.blob()), scale = Math.min(1, 1600 / Math.max(bitmap.width, bitmap.height));
+    const canvas = globalThis.document.createElement('canvas'); canvas.width = Math.max(1, Math.round(bitmap.width * scale)); canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+    canvas.getContext('2d').drawImage(bitmap, 0, 0, canvas.width, canvas.height); bitmap.close?.();
+    return { url: canvas.toDataURL('image/png'), ratio: canvas.width / canvas.height, name: String(name || '').replace(/\.[^.]+$/, '').slice(0, 60) };
   }
   const make = { tab: 'ai', text: 'AWIW', look: 'pen', model: 'both', candidates: [], pick: '', drawing: false, font: 0, light: LIGHTS[0], dark: DARKS[0], logo: null, bright: null, keepColours: false, saving: false };
   const selected = () => items.find(item => item.id === state.id) || null;
@@ -91,6 +107,7 @@ export function createImagePostprocessingSignature({ fetcher = (...args) => fetc
 
   /* ---- the picture's place on screen, read from the editor's own canvas ---- */
   function pictureRect() {
+    if (adapter) return surface ? adapter.rect(surface) : null;
     const stage = surface?.ownerDocument?.defaultView?.Konva?.stages?.find(item => item.content === surface);
     const design = stage?.findOne?.('#FIE_design-layer'); if (!design) return null;
     const w = design.clipWidth?.(), h = design.clipHeight?.();
@@ -104,6 +121,7 @@ export function createImagePostprocessingSignature({ fetcher = (...args) => fetc
   // brightness of the edited picture under a box (in picture fractions), read from the editor's canvas
   const probe = globalThis.document?.createElement('canvas');
   function brightness(fx, fy, fw, fh) {
+    if (adapter) { const value = surface && rect ? adapter.brightness(surface, rect, fx, fy, fw, fh) : null; return Number.isFinite(value) ? value : state.lum; }
     const scene = surface?.querySelector('canvas'); if (!scene || !rect || !probe) return state.lum;
     const ratio = scene.width / Math.max(1, surface.clientWidth);
     const sx = (rect.x + fx * rect.width) * ratio, sy = (rect.y + fy * rect.height) * ratio, sw = Math.max(1, fw * rect.width * ratio), sh = Math.max(1, fh * rect.height * ratio);
@@ -203,13 +221,13 @@ export function createImagePostprocessingSignature({ fetcher = (...args) => fetc
       <div class="isg-links"><button type="button" class="isg-link" data-isg-go="make">${esc(tr('make'))}</button>${on ? `<button type="button" class="isg-link isg-link-quiet" data-isg-remove>${esc(tr('remove'))}</button>` : ''}</div>
       ${on ? `<p class="isg-k">${esc(tr('where'))}</p><div class="isg-where" data-isg-where>${where()}</div>
       <p class="isg-k">${esc(tr('colour'))}</p><div class="isg-chips">${[['auto', 'toneAuto'], ['light', 'toneLight'], ['dark', 'toneDark']].map(([value, key]) => `<button type="button" class="isg-chip" data-isg-tone="${value}" aria-pressed="${state.tone === value}">${esc(tr(key))}</button>`).join('')}</div>
-      <div class="isg-read" data-isg-read>${readout()}</div>
+      <div class="isg-read" data-isg-read>${readout()}</div>${forVideo ? `<p class="isg-note">${esc(tr(state.tone === 'auto' ? 'videoReadAuto' : 'videoReadFixed'))}</p>` : ''}
       <div data-isg-colours>${colourRows()}</div>
       <p class="isg-k">${esc(tr('look'))}</p>${slider('size', tr('size'), 4, 40, '%')}${slider('opacity', tr('strength'), 10, 100, '%')}
       <div class="isg-angle">${slider('angle', tr('angle'), -180, 180, '°')}<button type="button" class="isg-zero" data-isg-zero>${esc(tr('zero'))}</button></div>
       <button type="button" class="isg-toggle" data-isg-halo aria-pressed="${state.halo}"><b></b>${esc(tr('halo'))} <small>${esc(tr('haloHint'))}</small></button>
-      <div class="isg-keep"><b>✓</b>${esc(tr('keep'))}<br><span>${esc(tr('keepNote'))}</span></div>
-      <button type="button" class="isg-more" data-isg-more ${batch.running ? 'disabled' : ''}>${esc(tr('more'))}</button><p class="isg-note isg-more-note">${esc(tr(state.tone === 'auto' ? 'moreNoteAuto' : 'moreNoteFixed'))}</p>${batchView()}` : batchView()}
+      <div class="isg-keep"><b>✓</b>${esc(tr(forVideo ? 'videoKeep' : 'keep'))}<br><span>${esc(tr('keepNote'))}</span></div>
+      ${forVideo ? '' : `<button type="button" class="isg-more" data-isg-more ${batch.running ? 'disabled' : ''}>${esc(tr('more'))}</button><p class="isg-note isg-more-note">${esc(tr(state.tone === 'auto' ? 'moreNoteAuto' : 'moreNoteFixed'))}</p>${batchView()}`}` : forVideo ? '' : batchView()}
       ${error ? `<p class="isg-error" role="alert">${esc(error)}</p>` : ''}`;
   }
   function makePanel() {
@@ -230,6 +248,7 @@ export function createImagePostprocessingSignature({ fetcher = (...args) => fetc
     } else {
       const slot = (key, title, hint, file) => `<label class="isg-drop${file ? ' has-file' : ''}">${file ? `<img alt="" src="${esc(file.url)}">` : '<b>+</b>'}<span>${esc(title)}</span><small>${esc(hint)}</small><input type="file" accept="image/png,image/webp,image/jpeg" data-isg-file="${key}"></label>`;
       body = `<div class="isg-drops">${slot('logo', tr('logoMain'), tr('logoMainHint'), make.logo)}${slot('bright', tr('logoBright'), tr('logoBrightHint'), make.bright)}</div>
+        <div class="isg-links"><button type="button" class="isg-link" data-isg-logo-asset>${esc(tr('logoFromAssets'))}</button></div>
         <button type="button" class="isg-toggle" data-isg-keep aria-pressed="${make.keepColours}"><b></b>${esc(tr('keepColours'))}</button>
         <p class="isg-note">${esc(tr('logoNote'))}</p>`;
     }
@@ -238,7 +257,7 @@ export function createImagePostprocessingSignature({ fetcher = (...args) => fetc
     return `${preview}${tabs}${body}${colours}
       <div class="isg-row"><button type="button" class="isg-pill" data-isg-save ${!ready || make.saving ? 'disabled' : ''}>${esc(tr(make.saving ? 'saving' : 'save'))}</button><button type="button" class="isg-quiet" data-isg-go="stamp">${esc(tr('cancel'))}</button></div>
       ${error ? `<p class="isg-error" role="alert">${esc(error)}</p>` : ''}
-      <p class="isg-note">${esc(tr('videoNote'))}</p>`;
+      <p class="isg-note">${esc(tr('sharedNote'))}</p>`;
   }
   function render() {
     if (!panel) return;
@@ -311,6 +330,7 @@ export function createImagePostprocessingSignature({ fetcher = (...args) => fetc
   function mount(element) {
     panel = element; if (!panel) return;
     if (!pickerHost?.isConnected) { pickerHost = panel.ownerDocument.createElement('div'); pickerHost.hidden = true; panel.ownerDocument.body.append(pickerHost); picker.mount(pickerHost); }
+    if (!logoHost?.isConnected) { logoHost = panel.ownerDocument.createElement('div'); logoHost.hidden = true; panel.ownerDocument.body.append(logoHost); logoPicker.mount(logoHost); }
     panel.addEventListener('click', event => {
       if (isBusy()) return;
       const target = event.target; let control;
@@ -330,6 +350,7 @@ export function createImagePostprocessingSignature({ fetcher = (...args) => fetc
       if ((control = target.closest('[data-isg-font]'))) { make.font = Number(control.dataset.isgFont); render(); place(true); return; }
       if ((control = target.closest('[data-isg-colour]'))) { setColour(control.dataset.isgColour, control.dataset.value); return; }
       if (target.closest('[data-isg-keep]')) { make.keepColours = !make.keepColours; render(); place(true); return; }
+      if (target.closest('[data-isg-logo-asset]')) { logoPicker.openAssets(); return; }
       if (target.closest('[data-isg-save]')) { void save(); }
     });
     panel.addEventListener('input', event => {
@@ -352,7 +373,7 @@ export function createImagePostprocessingSignature({ fetcher = (...args) => fetc
     });
     if (!loaded) void load(); else render();
   }
-  function dispose() { clearCanvas(); panel = null; picker.closeAssets({ restoreFocus: false }); }
+  function dispose() { clearCanvas(); panel = null; picker.closeAssets({ restoreFocus: false }); logoPicker.closeAssets({ restoreFocus: false }); }
   // visible: the signature tool is open; onCanvas: the editor shows the edit (not the original or a comparison)
   function sync({ visible: open, onCanvas = true } = {}) {
     const before = visible; visible = Boolean(open); showOnCanvas = onCanvas;
@@ -381,5 +402,5 @@ export function createImagePostprocessingSignature({ fetcher = (...args) => fetc
     if (state.anchor === null) { state.x = clamp(Number(value.x) || 0.5, 0, 1); state.y = clamp(Number(value.y) || 0.5, 0, 1); }
     render(); place();
   }
-  return { mount, mountCanvas, sync, dispose, placement, summary, exportState, restore, reload: load, items: () => items };
+  return { mount, mountCanvas, sync, refresh: () => place(), dispose, placement, summary, exportState, restore, reload: load, items: () => items };
 }

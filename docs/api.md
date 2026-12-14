@@ -66,7 +66,7 @@ Analytics는 요약·일별·영상별 비교·시청자 유지율·유입 경�
 
 이미지의 기본 변환은 `awiw_app_postprocess_source_create`로 등록 자산을 준비한 뒤 `awiw_app_postprocess_transform_preview` / `awiw_app_postprocess_transform_save`로 실행합니다. 자르기·크기 변경·90도 회전·뒤집기·기본 색상 조절을 순서대로 적용합니다. 자르기 좌표는 각 변환 시점의 중간 이미지 픽셀 기준입니다. 저장에는 같은 `requestId`를 재사용해 불확실한 응답을 회수하며 원본은 덮어쓰지 않습니다. 브라우저 편집기의 임의 상태나 FFmpeg 필터 문자열을 MCP에 전달하는 방식은 지원하지 않습니다.
 
-내 서명은 `awiw_app_signature_list`로 저장된 서명과 밝은 색·어두운 색을 읽고, `awiw_app_signature_draw`(펜·굵은 펜·펜촉·세필·붓·원 로고)로 후보를 그린 뒤 `awiw_app_signature_save`로 저장합니다. 색은 `awiw_app_signature_update`로 바꿉니다. `awiw_app_signature_stamp_image`는 등록 이미지 한 장에 서명을 찍어 새 PNG 사본으로 저장하며 원본과 생성 메타데이터를 그대로 둡니다(여러 장은 장마다 호출). 사본에는 위치와 실제로 쓴 색(`toneUsed`, `brightness`)이 기록됩니다. 영상에는 `awiw_app_signature_video_mark`로 서명을 밝은 색 또는 어두운 색 워터마크 그림으로 가져온 뒤 `awiw_app_video_edit_work_update`의 `settings.watermark`에 그 `imageSourceId`를 넣습니다.
+내 서명은 `awiw_app_signature_list`로 저장된 서명과 밝은 색·어두운 색을 읽고, `awiw_app_signature_draw`(펜·굵은 펜·펜촉·세필·붓·원 로고)로 후보를 그린 뒤 `awiw_app_signature_save`로 저장합니다. 색은 `awiw_app_signature_update`로 바꿉니다. `awiw_app_signature_stamp_image`는 등록 이미지 한 장에 서명을 찍어 새 PNG 사본으로 저장하며 원본과 생성 메타데이터를 그대로 둡니다(여러 장은 장마다 호출). 사본에는 위치와 실제로 쓴 색(`toneUsed`, `brightness`)이 기록됩니다. 영상에는 같은 배치를 `awiw_app_video_edit_work_update`의 `settings.watermark` `{enabled:true,type:"signature",signature}`로 넣습니다. 내보낼 때 영상 전체에 한 번 그리며, `tone:"auto"`는 영상 곳곳 다섯 장면의 평균 밝기로 색을 정합니다.
 
 ### 영상 편집 API
 

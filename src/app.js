@@ -105,7 +105,7 @@ const prepareWorkspace = createWorkspacePreparation();
 const videoComposer = createLazyWorkspace({...lazyWorkspaceOptions,
   load:()=>import('./composer-video.js'),create:module=>module.createVideoComposer({icon,escapeHtml,toast,navigate,openWorkflow:data=>comfy.openWorkflow(data)}),styles:videoWorkspaceStyles});
 const videoEditor = createLazyWorkspace({...lazyWorkspaceOptions,
-  load:()=>import('./edit-video.js'),create:module=>module.createVideoEditor({icon,escapeHtml,toast,navigate}),styles:['/src/edit-video-stage.css','/src/image-edit-source-picker.css']});
+  load:()=>import('./edit-video.js'),create:module=>module.createVideoEditor({icon,escapeHtml,toast,navigate}),styles:['/src/edit-video-stage.css','/src/image-edit-source-picker.css','/src/image-signature.css']});
 // (What the canvases made, as a space of the library of its own. It took the place of the production flow screen, which is gone.)
 // Library › Images as one table (library-table.js). The three-column screen stays as the tidy screen; which of the two opens is remembered.
 let imagesSurface='';

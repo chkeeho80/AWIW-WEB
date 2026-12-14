@@ -2,7 +2,7 @@ import { promises as fs } from 'node:fs';
 import { join } from 'node:path';
 import { randomUUID, createHash } from 'node:crypto';
 import sharp from 'sharp';
-import { normalizeSignaturePlacement, renderSignatureLayer, stampSignature } from './signature-stamp.mjs';
+import { brightnessUnder, normalizeSignaturePlacement, renderSignatureLayer, stampSignature } from './signature-stamp.mjs';
 
 // "My signatures": the marks a person stamps on finished pictures and videos. Each is kept once, here, beside the
 // picture editor's other files, and every caller (editor save, many pictures at once, video watermark, AI tools)
@@ -138,12 +138,18 @@ export function createSignatureStore({ db, directory, check = async () => {}, dr
     const result = await stampSignature(buffer, source, placement);
     return { ...result, provenance: { ...placement, name: source.record.name, kind: source.record.kind, toneUsed: result.tone, brightness: result.brightness } };
   }
-  // The signature alone, in one of its two colours, as a transparent PNG: a video lays it over every frame.
-  async function layer(id, body = {}) {
-    if (!body || typeof body !== 'object' || Object.keys(body).some(key => !['tone', 'angle', 'halo'].includes(key)) || !['light', 'dark'].includes(body.tone)) throw fail(400, 'Choose the light or the dark colour of the signature.');
-    const source = await files(id), placement = normalizeSignaturePlacement({ signatureId: id, anchor: 4, width: 0.75, angle: body.angle ?? 0, opacity: 1, tone: body.tone, halo: body.halo ?? true });
-    const drawn = await renderSignatureLayer(source, placement, { width: 1600, height: 1600 });
-    return { dataUrl: 'data:image/png;base64,' + drawn.layer.toString('base64'), tone: drawn.tone, name: source.record.name, width: drawn.width, height: drawn.height };
+  // A video: the signature drawn for frames of the finished video (all the same size). An automatic colour
+  // reads the spot under the signature on every given frame and uses their average, so one colour serves the
+  // whole video. Returns the transparent layer and its top-left corner in the frame.
+  async function layerOnFrames(value, { width, height, frames = [] }) {
+    const placement = normalizeSignaturePlacement(value), source = await files(placement.signatureId);
+    let lum = null;
+    if (placement.tone === 'auto' && frames.length) {
+      const probe = await renderSignatureLayer(source, { ...placement, tone: 'light' }, { width, height });
+      let total = 0; for (const frame of frames) total += await brightnessUnder(frame, probe); lum = total / frames.length;
+    }
+    const drawn = await renderSignatureLayer(source, placement, { width, height, lum });
+    return { buffer: drawn.layer, left: drawn.left, top: drawn.top, tone: drawn.tone, brightness: lum === null ? null : Math.round(lum * 1000) / 1000, name: source.record.name };
   }
   async function handle(route, method, body, signal) {
     if (route === '/api/image-postprocessing/signatures' && method === 'GET') return { data: { items: list() } };
@@ -151,8 +157,6 @@ export function createSignatureStore({ db, directory, check = async () => {}, dr
     if (route === '/api/image-postprocessing/signatures/drafts' && method === 'POST') return { data: await draw(body, signal) };
     const draftFile = route.match(/^\/api\/image-postprocessing\/signatures\/drafts\/(sigdraft_[a-f0-9-]{36})\/file$/);
     if (draftFile && ['GET', 'HEAD'].includes(method)) return { buffer: draft(draftFile[1]), mime: 'image/png' };
-    const layerRoute = route.match(/^\/api\/image-postprocessing\/signatures\/(sig_[a-f0-9-]{36})\/layer$/);
-    if (layerRoute && method === 'POST') return { data: await layer(layerRoute[1], body) };
     const match = route.match(/^\/api\/image-postprocessing\/signatures\/(sig_[a-f0-9-]{36})(\/file|\/bright)?$/);
     if (match && match[2] && ['GET', 'HEAD'].includes(method)) return { buffer: await readFile(match[1], match[2].slice(1)), mime: 'image/png' };
     if (match && !match[2] && method === 'PUT') return { data: update(match[1], body) };
@@ -160,5 +164,5 @@ export function createSignatureStore({ db, directory, check = async () => {}, dr
     if (match && !match[2] && method === 'GET') return { data: dto(match[1], get(match[1])) };
     return null;
   }
-  return { list, get: id => dto(id, get(id)), files, create, update, remove, draw, stamp, handle };
+  return { list, get: id => dto(id, get(id)), files, create, update, remove, draw, stamp, layerOnFrames, handle };
 }
