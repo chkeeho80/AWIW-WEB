@@ -44,7 +44,11 @@ export const CHARACTER_RECIPE_IDS = ['z-image-turbo', 'moss-image-sft', 'flux3-i
 const CHARACTER_STORED_RECIPE_IDS = [...CHARACTER_RECIPE_IDS, 'krea2-turbo'];
 // The views every character has. (The two side profiles of an earlier version are no longer made: a turned face comes from the
 // angle set, which shows every turn; old profiles stay readable as history.)
-export const CHARACTER_BASE_REFERENCE_ROLES = Object.freeze(['portrait', 'front', 'back', 'fullbody', 'fullbodyBack']);
+// (The full-body back view is no longer made, 2026-12-15: the face close-up, the upper body front and back and the whole body
+// from the front are enough for a video to take after; a back view seen whole takes the upper-body back. One already made is
+// still kept and used.)
+export const CHARACTER_BASE_REFERENCE_ROLES = Object.freeze(['portrait', 'front', 'back', 'fullbody']);
+export const CHARACTER_KEPT_REFERENCE_ROLES = Object.freeze(['fullbodyBack']);
 // Further references a scene can take after: a smile, a face caught mid-word, the person seated, the hands. Optional, made from
 // the views above and used where a shot asks for them (a smiling cut, a talking close-up, a seat, hands in frame).
 export const CHARACTER_EXPRESSION_REFERENCE_ROLES = Object.freeze(['smile', 'talking', 'seated', 'hands']);
@@ -54,7 +58,7 @@ export const CHARACTER_EXPRESSION_REFERENCE_ROLES = Object.freeze(['smile', 'tal
 // (The shirtless and swimwear views of an earlier version are kept readable as old receipts.)
 export const CHARACTER_FIGURE_REFERENCE_ROLES = Object.freeze(['shirtlessFront', 'shirtlessBack', 'swimFront', 'swimBack']);
 export const CHARACTER_BODY_REFERENCE_ROLES = Object.freeze(['bodyFront', 'bodyBack']);
-export const CHARACTER_PRIMARY_REFERENCE_ROLES = Object.freeze([...CHARACTER_BASE_REFERENCE_ROLES, ...CHARACTER_EXPRESSION_REFERENCE_ROLES, ...CHARACTER_BODY_REFERENCE_ROLES]);
+export const CHARACTER_PRIMARY_REFERENCE_ROLES = Object.freeze([...CHARACTER_BASE_REFERENCE_ROLES, ...CHARACTER_KEPT_REFERENCE_ROLES, ...CHARACTER_EXPRESSION_REFERENCE_ROLES, ...CHARACTER_BODY_REFERENCE_ROLES]);
 export const CHARACTER_LEGACY_REFERENCE_ROLES = Object.freeze(['profileLeft', 'profileRight', 'left', 'right', ...CHARACTER_FIGURE_REFERENCE_ROLES]);
 // Active authoring is seven identity views plus two optional body views. Old
 // three-quarter receipts remain parseable for history and file ownership only.

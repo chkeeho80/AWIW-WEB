@@ -16,7 +16,7 @@ registerMessages('characterStudioStage', {
     making: 'Taking it now…', compare: 'Next to the chosen face', turnHint: 'Drag sideways to turn the head',
     emptyCount: '{count} empty', emptyNone: 'Every camera has its picture', stageHelp: 'Click a picture on the floor to bring it forward · an empty mark has no picture yet',
     lineHelp: 'One person, one body: every view at one size', useHelp: 'Where they go next, and what they bring',
-    compareTitle: '{view} next to the chosen face', lineBase: '{count} views', lineBody: 'With body ({count})', archiveHelp: 'What was decided before the face was chosen: it stays as it was.',
+    compareTitle: '{view} next to the chosen face', archiveHelp: 'What was decided before the face was chosen: it stays as it was.',
   },
   ko: {
     modes: '무대에 보일 것', modeStudio: '시점', modeLineup: '나란히', modeUse: '쓰기',
@@ -27,7 +27,7 @@ registerMessages('characterStudioStage', {
     making: '지금 찍는 중…', compare: '기준 얼굴과 나란히', turnHint: '좌우로 끌어 고개를 돌려 보세요',
     emptyCount: '빈 자리 {count}곳', emptyNone: '모든 카메라에 사진이 있어요', stageHelp: '바닥의 사진을 누르면 앞으로 나와요 · 빈 표시는 아직 사진이 없는 자리예요',
     lineHelp: '같은 사람, 같은 몸인지 같은 크기로 나란히 봐요', useHelp: '이 캐릭터를 어디에 쓰고, 무엇을 함께 가져갈지',
-    compareTitle: '{view} · 기준 얼굴과 나란히', lineBase: '기본 {count}장', lineBody: '몸 포함 {count}장', archiveHelp: '얼굴을 정하기 전에 정한 것들이에요. 그대로 남아 있어요.',
+    compareTitle: '{view} · 기준 얼굴과 나란히', archiveHelp: '얼굴을 정하기 전에 정한 것들이에요. 그대로 남아 있어요.',
   },
 });
 export const ss = (key, values) => t('characterStudioStage.' + key, values);

@@ -23,7 +23,7 @@ import { createCharacterReferenceQueue } from './character-reference-queue.js';
 import { mountCharacterScene } from './character-stage-scene.js';
 import { characterStageView, characterStageSentence, characterStageTray,CHARACTER_STAGE_MORE_WORDS} from './character-stage-view.js';
 import { ss, noteStudioFlight, mountStudioStage } from './character-studio-stage.js';
-import { rr, ROOM_ROLES, characterRoomView, mountCharacterRoom, mountCharacterPick, characterLineView, mountCharacterLine } from './character-room.js';
+import { rr, ROOM_ROLES, characterRoomView, mountCharacterRoom, mountCharacterPick } from './character-room.js';
 import { createCharacterRoomVoice } from './character-room-voice.js';
 import { normalizeCharacterGeneration, characterReferencePrompt, characterCandidatePrompt, characterIsDeleted, characterIsPurged, createCharacterVariant, createPurgedCharacter, characterReferenceUsesSourceAppearance, characterVersionView, characterVersionNeedsRepresentative } from './character-studio-state.js';
 // Appearance values that are numbers: every one in the range can be chosen from the list or typed.
@@ -687,7 +687,7 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},openVideo,openIm
     const waiting=CHARACTER_BASE_REFERENCE_ROLES.filter(role=>!refs[role]?.approved),body=CHARACTER_BODY_REFERENCE_ROLES.filter(role=>refs[role]?.approved).length;
     const check=(good,text,detail='',extra='')=>'<div class="cs-check"><b class="'+(good?'is-good':'is-warn')+'">'+(good?'✓':'!')+'</b><span>'+esc(text)+'</span><small>'+esc(detail)+'</small>'+extra+'</div>';
     const checks=check(ok(frontal,.6),tr('checkFrontal'),range(frontal))
-      +check(Boolean(refs.back?.approved&&refs.fullbodyBack?.approved),tr('checkBacks'))+check(body>0,tr('checkBody',{count:body}),'',body?'':'<small>'+esc(tr('optional'))+'</small>')
+      +check(Boolean(refs.back?.approved),tr('checkBacks'))+check(body>0,tr('checkBody',{count:body}),'',body?'':'<small>'+esc(tr('optional'))+'</small>')
       +waiting.map(role=>check(false,tr('checkWaiting',{view:tr('role_'+role)}),'',button('review-open',tr('lookLarger'),{attributes:'data-role="'+role+'"'}))).join('');
     return '<section class="cs-step-view cs-review-step"><header class="cs-step-heading"><h3>'+esc(tr('stepReview'))+'</h3><span class="cs-muted">'+esc(tr('reviewLineupHelp'))+'</span><span class="cs-grow"></span><div class="cs-face-way-options cs-review-toggle"><button type="button" data-cs-action="review-body" data-value="0" aria-pressed="'+!reviewWithBody+'">'+esc(tr('reviewBase'))+'</button><button type="button" data-cs-action="review-body" data-value="1" aria-pressed="'+reviewWithBody+'">'+esc(tr('reviewWithBody'))+'</button></div></header>'
       +'<div class="cs-review-columns"><div>'+lineup+'<p class="cs-muted">'+esc(tr('reviewOpenHelp'))+'</p><div class="cs-review-tools">'+button('review-overlay',tr('reviewOverlay'),{iconName:'layers'})+button('review-sheet',tr('reviewSheet'),{iconName:'download'})+'</div></div><aside class="cs-review-checks"><h4>'+esc(tr('checksTitle'))+'</h4>'+checks+'<div class="cs-review-done">'+button('step',tr('reviewToUse'),{primary:true,attributes:'data-index="4"',disabled:Boolean(waiting.length),iconName:'check'})+'<p class="cs-muted">'+esc(tr('reviewToUseHelp'))+'</p></div></aside></div></section>';
@@ -808,7 +808,7 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},openVideo,openIm
   // What stands on the stage after a paint: the More menu and old pictures gliding (the studio stage), and the room.
   const roomVoice=createCharacterRoomVoice({fetcher,toast,before:async()=>{clearTimeout(saveTimer);await sync.flush();},after:async()=>{await sync.loadLatest({apply:true});},onChange:()=>{if(visible())paintResults();}});
   const roomVoiceContext=()=>{const draft=current();return {characterId:draft.id,name:String(draft.name||'').trim(),hasVoice:Boolean(draft.voice?.savedAt),line:draft.voice?.text||'',esc,blocked:busy()||readOnly};};
-  function mountStudio(){const stage=mountStudioStage(host),room=mountCharacterRoom(host,{build:current()?.appearance.bodyType});roomVoice.mount(host);mountCharacterLine(host);return()=>{stage();room();};}
+  function mountStudio(){const stage=mountStudioStage(host),room=mountCharacterRoom(host,{build:current()?.appearance.bodyType});roomVoice.mount(host);return()=>{stage();room();};}
   // What the three old windows held, as plain lines over the dimmed stage (opened by More): how the face was first made,
   // where it runs and with which files, what is added for every character, the last words sent, LoRA strengths, a custom size.
   const sf=(key,values)=>t('characterStage.'+key,values);
@@ -830,8 +830,9 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},openVideo,openIm
     return out;
   }
   function studioDock(mode,primary='',role=''){
-    const draft=currentView(),step={studio:2,lineup:3,use:4}[mode];
-    const modes=mode==='studio'?'<button type="button" class="sf-chip" data-cs-action="step" data-index="3">'+icon('layers')+'<span>'+esc(rr('lineup'))+'</span></button>':'<button type="button" class="sf-chip" data-cs-action="step" data-index="2">'+icon('chevron-left')+'<span>'+esc(ss('back'))+'</span></button>';
+    const draft=currentView();
+    // (Side by side, the step that stood every view in one row, was removed 2026-12-15: the room already walks through them.)
+    const modes=mode==='studio'?'':'<button type="button" class="sf-chip" data-cs-action="step" data-index="2">'+icon('chevron-left')+'<span>'+esc(ss('back'))+'</span></button>';
     const more='<details class="cs-more"><summary class="sf-chip">'+icon('menu')+'<span>'+esc(ss('more'))+'</span></summary><div class="cs-more-menu">'
       +[['step',ss('firstLook'),'data-index="0"','sliders-horizontal'],['step',ss('faceCandidates'),'data-index="1"','grid-2x2'],['inspect-candidate',tr('viewSourceFace'),'data-id="'+esc(draft.canonicalId)+'"','scan'],['edit-canonical',ex('editIdentity'),'','pencil']]
         .map(([action,label,attributes,iconName])=>'<button type="button" data-cs-action="'+action+'" '+attributes+(['edit-canonical','variant'].includes(action)&&(busy()||readOnly)||action==='edit-canonical'&&!openImageEdit?' disabled':'')+'>'+icon(iconName)+'<span>'+esc(label)+'</span></button>').join('')+'<div class="cs-facts">'+studioFacts(mode==='studio'?role:'')+'</div></div></details>';
@@ -848,12 +849,6 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},openVideo,openIm
     }else if(mode==='studio'){
       extra=engine;line=name;
       foot='<div class="cs-stage-batch" data-cs-batch-status>'+batchStatusView()+'</div>'+primary;
-    }else if(mode==='lineup'){
-      const refs=draft.references,score=role=>studioScore(role,refs[role]?.assetId),frontal=['portrait','front','fullbody'],waiting=CHARACTER_BASE_REFERENCE_ROLES.filter(role=>!refs[role]?.approved),body=CHARACTER_BODY_REFERENCE_ROLES.filter(role=>refs[role]?.approved).length;
-      const check=(good,text,soft=false)=>'<span class="cs-stage-check '+(good?'is-good':soft?'is-soft':'is-warn')+'">'+(good?icon('check'):'○')+esc(text)+'</span>';
-      extra='<span class="cs-stage-way" role="group"><button type="button" data-cs-action="review-body" data-value="0" aria-pressed="'+!reviewWithBody+'">'+esc(ss('lineBase',{count:CHARACTER_BASE_REFERENCE_ROLES.length}))+'</button><button type="button" data-cs-action="review-body" data-value="1" aria-pressed="'+reviewWithBody+'">'+esc(ss('lineBody',{count:CHARACTER_BASE_REFERENCE_ROLES.length+CHARACTER_BODY_REFERENCE_ROLES.length}))+'</button></span><button type="button" class="sf-chip" data-cs-action="review-overlay">'+icon('layers')+'<span>'+esc(tr('reviewOverlay'))+'</span></button><button type="button" class="sf-chip" data-cs-action="review-sheet">'+icon('download')+'<span>'+esc(tr('reviewSheet'))+'</span></button>';
-      line=name+check(frontal.every(role=>score(role)!==null&&score(role)>=.6),tr('checkFrontal'))+check(Boolean(refs.back?.approved&&refs.fullbodyBack?.approved),tr('checkBacks'))+check(body>0,tr('checkBody',{count:body})+(body?'':' · '+tr('optional')),true)+waiting.map(role=>check(false,tr('checkWaiting',{view:tr('role_'+role)}))).join('');
-      foot='';
     }else{
       line=name+'<span class="cs-stage-hint" data-cs-summary>'+esc(summary())+'</span>';
       foot='<a class="cs-stage-ghost" href="#assets/characters?'+esc(new URLSearchParams({character:draft.id}).toString())+'">'+icon('arrow-up-right')+'<span>'+esc(tr('openCharacterAssets'))+'</span></a><a class="cs-stage-make" href="#director/film" title="'+esc(tr('useCanvasHelp'))+'">'+icon('director-board')+'<span>'+esc(tr('useCanvas'))+'</span></a>';
@@ -866,14 +861,8 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},openVideo,openIm
       +'</figure>';
   }
   function studioView(){
-    const draft=currentView(),step=viewedStep(draft),mode=step===3?'lineup':step===4?'use':step===2?'studio':'archive';
+    const draft=currentView(),step=viewedStep(draft),mode=step===4?'use':step>=2?'studio':'archive';
     if(mode==='archive')return '<div class="cs-character-workspace cs-studio-stage cs-studio-archive" data-mode="archive"><header class="cs-archive-head"><button type="button" class="cs-stage-ghost" data-cs-action="step" data-index="2">'+icon('chevron-left')+'<span>'+esc(ss('back'))+'</span></button><p class="cs-muted">'+esc(ss('archiveHelp'))+'</p></header><div class="cs-archive-body">'+(step===0?appearanceReadView():candidateGridView())+'</div>'+studioDock('studio')+'</div>';
-    if(mode==='lineup'){
-      const roles=[...CHARACTER_BASE_REFERENCE_ROLES,...(reviewWithBody?CHARACTER_BODY_REFERENCE_ROLES:[])],refs=draft.references;
-      for(const role of roles)if(refs[role])loadTryScores(role);
-      const fmt=role=>{if(['back','fullbodyBack','bodyBack'].includes(role))return '';const value=studioScore(role,refs[role]?.assetId);return value===null?'':value.toFixed(2);};
-      return '<div class="cs-character-workspace cs-studio-stage" data-mode="lineup">'+characterLineView({id:draft.id,name:named(draft),roles,refs,label:role=>tr('role_'+role),score:fmt,cutUrl,rawUrl:imageUrl,esc})+studioDock('lineup')+'</div>';
-    }
     if(mode==='use'){
       const shown=displayRow(draft)||canonical();
       return '<div class="cs-character-workspace cs-studio-stage" data-mode="use">'+studioPerson(shown,'cover')+'<section class="cs-use-flow-wrap"><header><p class="cs-stage-kicker">'+esc(tr('stepVideo'))+'</p><h2>'+esc(named(draft))+'</h2><p class="cs-stage-help">'+esc(ss('useHelp'))+'</p></header>'+useStepView({studio:true})+'</section>'+studioDock('use')+'</div>';
@@ -994,7 +983,7 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},openVideo,openIm
   // Every base view not approved yet, made the way the Director canvas makes them: each up to three times and held against the
   // chosen face (Character face comparison); a try alike enough is approved at once. A view none of whose tries is alike enough
   // keeps its most alike try, unapproved, for the person to choose. Back views show no face: their first try is approved.
-  const ROOM_NEEDED=['front','portrait','back','fullbody'],AUTO_ROLES=['front','portrait','back','fullbody','fullbodyBack'],AUTO_ENOUGH={default:.7,profileLeft:.35,profileRight:.35,fullbody:.6},NO_FACE=['back','fullbodyBack'];
+  const ROOM_NEEDED=['front','portrait','back','fullbody'],AUTO_ROLES=['front','portrait','back','fullbody'],AUTO_ENOUGH={default:.7,profileLeft:.35,profileRight:.35,fullbody:.6},NO_FACE=['back','fullbodyBack'];
   async function faceScoreOf(assetId){
     try{const response=await fetcher('/api/character-studio/face-similarity/score',{method:'POST',headers:{'Content-Type':'application/json','X-AWIW-Request':'1'},body:JSON.stringify({characterId:current().id,assetIds:[assetId]})});
       const value=(await response.json())?.items?.[0]?.score;if(Number.isFinite(value)){tryScores.set(assetId,value);return value;}}catch{}

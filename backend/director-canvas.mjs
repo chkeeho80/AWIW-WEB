@@ -2810,7 +2810,8 @@ export async function createDirectorCanvas({ videoModelPreset = null, videoModel
     // Once the face is chosen the Character gets its whole reference set, as the Character menu makes it: the five views of who
     // they are and the two unclothed body views (front and back) that keep the build — abs, arms, collarbones, legs — the same in
     // every scene that shows the body. Each is kept as it is made; one the person does not like is made again in the Character menu.
-    if (job.view) { const roles = [...CANVAS_CAST_ROLES], kept = {};
+    // (The full-body back view is no longer made, 2026-12-15: a back seen whole takes the upper-body back. One a character has is still used.)
+    if (job.view) { const roles = CANVAS_CAST_ROLES.filter(role => role !== 'fullbodyBack'), kept = {};
       await set(next => { next.results[job.nodeId] = { status: 'running', kind: 'character', candidates: [], viewing: true, views: [], startedAt: job.startedAt }; });
       // A view that shows the face is made up to three times and held against the chosen face (Character face comparison): it is
       // kept as soon as it is alike enough. Each new try replaces the one before in the Character (the earlier ones stay in its

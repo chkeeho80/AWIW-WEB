@@ -145,11 +145,6 @@
 .character-studio .cs-more-menu button:hover:not(:disabled) { background:color-mix(in srgb,var(--ink) 8%,transparent); }
 .character-studio .cs-more-menu button:disabled { opacity:.4; }
 .character-studio .cs-more-menu .icon { width:15px; height:15px; color:var(--muted); }
-/* Side by side: every view at one size on one long paper band; an empty one is a lens on the floor. */
-.character-studio .cs-stage-check { display:inline-flex; align-items:center; gap:6px; margin-left:12px; font-size:12.5px; white-space:nowrap; }
-.character-studio .cs-stage-check .icon { width:13px; height:13px; }
-.character-studio .cs-stage-check.is-good { color:#c8ee6a; } .character-studio .cs-stage-check.is-warn { color:#f2a46a; } .character-studio .cs-stage-check.is-soft { color:var(--muted); }
-.character-studio .cs-studio-stage[data-mode="lineup"] .cs-stage-line { overflow-x:auto; scrollbar-width:none; }
 /* Using them: the person stays in the light at the left; what they bring reads down the right, without boxes. */
 .character-studio .cs-studio-stage[data-mode="use"] { --cx:27%; }
 .character-studio .cs-use-flow-wrap { position:absolute; z-index:5; left:calc(var(--cx) + min(19%, 300px)); right:40px; top:0; bottom:calc(var(--cs-dock) + 30px); overflow-y:auto; padding:44px 10px 20px 0; scrollbar-width:thin; }
@@ -186,8 +181,7 @@
 .character-studio .cs-more-menu button span { white-space:nowrap; }
 /* Light appearance: the warm accents and the greens darken so they read on paper-white. */
 :root[data-theme=light] .character-studio .cs-stage-kicker { color:#b0602c; }
-:root[data-theme=light] .character-studio .cs-note-score strong, :root[data-theme=light] .character-studio .cs-stage-check.is-good { color:#5b7a0e; }
-:root[data-theme=light] .character-studio .cs-stage-check.is-warn { color:#b25a16; }
+:root[data-theme=light] .character-studio .cs-note-score strong { color:#5b7a0e; }
 :root[data-theme=light] .character-studio .cs-ring-item img { box-shadow:0 10px 22px rgba(60,40,20,.22); }
 :root[data-theme=light] .character-studio .cs-studio-stage { background:radial-gradient(60% 70% at var(--cx) 42%, #f3eee8 0, var(--background) 70%); }
 :root[data-theme=light] .character-studio .cs-person-pool { background:radial-gradient(closest-side, rgba(232,230,226,1) 0, rgba(226,224,220,.7) 52%, rgba(220,216,210,.2) 78%, transparent 100%); }
