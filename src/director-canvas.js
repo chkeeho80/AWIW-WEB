@@ -1073,8 +1073,12 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
   // The open way's height, so that changing way grows or shrinks the window instead of jumping; hovering a recipe says what it fills in.
   function fitAddWindow(menu) { const body = menu.querySelector('[data-dc-qm-body]'), pane = menu.querySelector(`[data-dc-pane="${menu.dataset.mode}"]`); if (!body || !pane) return;
     // On a low screen the open way scrolls inside the window rather than running off the canvas.
-    const room = (viewport()?.clientHeight || innerHeight) - 70 - (menu.offsetHeight - body.offsetHeight), tall = Math.max(160, Math.min(pane.scrollHeight, room));
-    body.style.height = tall + 'px'; body.classList.toggle('is-scroll', pane.scrollHeight > tall); }
+    // (A measured height is rounded down, and under the app's zoom on a 4K screen that cut the last row off: so the height is
+    // only the path of the change, and once there the window takes the height its contents need, unless it has to scroll.)
+    const room = (viewport()?.clientHeight || innerHeight) - 70 - (menu.offsetHeight - body.offsetHeight), need = pane.scrollHeight + 2, tall = Math.max(160, Math.min(need, room)), fits = need <= room;
+    if (!body.style.height || body.style.height === 'auto') { body.style.height = body.offsetHeight + 'px'; void body.offsetHeight; }
+    body.style.height = tall + 'px'; body.classList.toggle('is-scroll', !fits); clearTimeout(body.dcAuto);
+    if (fits) body.dcAuto = setTimeout(() => { if (menu.dataset.mode === pane.dataset.dcPane) body.style.height = 'auto'; }, 480); }
   // How an empty canvas begins. In the middle, the one line most people start with: what to make, said to the canvas AI, which
   // puts the cards down and goes on; the presets under it. Below, the other way in: making it by hand, after which the canvas
   // stands empty and says where to double-click (the add window opens there). The way chosen is the add window's way too.
