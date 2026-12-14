@@ -219,6 +219,14 @@ Missing or stale lyric timing blocks sidecar downloads and subtitle rendering wh
 
 Video `upscale_catalog` exposes per-engine output modes, readiness and limits. Video `project_export` and Edit `settings.upscale` accept `target`, defaulting to `2x`; only RTX VSR supports `4k`. 4K preserves the original aspect ratio inside a 3840×2160 canvas with centered black padding. Enlargement is bounded to 1–4×, input to 4 megapixels, duration to one hour and FPS to 60. RTX uses frame-bounded memory; SeedVR2 keeps its whole-clip limits. There is no automatic engine fallback, silent downscale, HDR or frame generation.
 
+## What the screen does, the AI can do (2026-12-15)
+
+- Director canvas: `awiw_canvas_apply` takes a piece out of a video (`clip`), makes a picture sharper (`larger`) and puts an earlier take back (`take`); canvases can be renamed, moved to the trash, restored and deleted for good; a card can be kept in the library, a voice kept as a character's own, and lip sync checked, prepared and made (`lipsync` on `awiw_canvas_make`). Passing a result as checked and approving stages stay with the person. Deleting for good counts first and deletes with `confirm: true`.
+- Edit › Image colour: the `photo` step of `awiw_app_postprocess_transform_preview`/`save` applies the Color panel with the screen's own math (exposure, brightness, contrast, highlights, shadows, temperature, tint, saturation, vibrance, sharpness, vignette, -100 to 100). The screen's filter presets run in the browser only; looks come from LUTs.
+- `awiw_comfy_memory_release` unloads the models ComfyUI keeps while it is idle (the Release models buttons of Image edit, Music and Video).
+- Settings › New version: `awiw_app_update_read` and `awiw_app_update_check`; `awiw_app_update_apply` installs only after the person approves.
+- Synavique management: read a talk (`awiw_synavique_talk_read`) and choose the AI models and reasoning levels of a talk or of new talks. Sending messages and project folder, CLI path and permission settings stay on the screen.
+
 ## Client capability limits
 
 ### Action required and failure history

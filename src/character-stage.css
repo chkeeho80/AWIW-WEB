@@ -157,17 +157,9 @@
 .character-studio .cs-use-flow { columns:2 300px; column-gap:44px; }
 :root[data-ui] #main .character-studio .cs-studio-stage .cs-use-flow .cs-use-card, .character-studio .cs-studio-stage .cs-use-flow .cs-use-card { display:block; break-inside:avoid; margin:0 0 30px; padding:0; border:0; border-radius:0; background:none; box-shadow:none; }
 .character-studio .cs-use-flow .cs-use-card > * + * { margin-top:10px; }
-.character-studio .cs-use-flow .cs-angle-videos video { width:150px; }
-.character-studio .cs-use-flow .cs-angle-actions { display:flex; flex-wrap:wrap; gap:8px; }
 .character-studio .cs-use-flow .cs-use-card h4 { margin:0 0 10px; font-size:12px; letter-spacing:.06em; font-weight:600; color:#ffcfa8; text-transform:none; }
-.character-studio .cs-use-flow .cs-use-wide { column-span:all; }
 .character-studio .cs-use-flow textarea { width:100%; border-radius:12px; border:1px solid color-mix(in srgb,var(--ink) 10%,transparent); background:color-mix(in srgb,var(--ink) 4%,transparent); color:var(--ink); padding:10px 12px; font:inherit; font-size:13.5px; resize:vertical; }
 .character-studio .cs-use-flow .cs-muted { font-size:12.5px; line-height:1.55; }
-.character-studio .cs-use-flow .cs-angle-row { display:flex; gap:8px; overflow-x:auto; padding-bottom:6px; }
-.character-studio .cs-use-flow .cs-angle-row figure { margin:0; flex:none; }
-.character-studio .cs-use-flow .cs-angle-row img { width:64px; height:64px; border-radius:50%; object-fit:cover; display:block; }
-.character-studio .cs-use-flow .cs-angle-row figcaption { font-size:11px; color:var(--muted); text-align:center; margin-top:4px; }
-.character-studio .cs-use-flow .cs-cover-grid img { border-radius:12px; }
 /* Before the face was chosen, seen again. */
 .character-studio .cs-studio-archive .cs-archive-head { position:absolute; z-index:5; top:24px; left:40px; right:40px; display:flex; align-items:center; gap:16px; }
 .character-studio .cs-studio-archive .cs-archive-head p { margin:0; }

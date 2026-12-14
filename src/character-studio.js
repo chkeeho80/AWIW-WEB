@@ -58,7 +58,7 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},openVideo,openIm
   let stageWord='',stageMore=false,stageSent=false,stageScene=null,studioStop=()=>{};
   // Scene outfits: what is being drawn (per character|outfit), the new outfit being written, the last refusal.
   let outfitWork={},outfitDraft={name:'',wear:''},outfitError='';
-  let autoRun=null,reviewWithBody=false,lastClickX=0,usedIn={characterId:'',rows:null},angleSet={characterId:'',data:undefined,job:null},coverState={characterId:'',theme:'normal',running:false,made:0,error:''};
+  let autoRun=null,reviewWithBody=false,lastClickX=0,usedIn={characterId:'',rows:null};
   let faceWay={spread:false,models:[...CHARACTER_RECIPE_IDS]},candidateRun=null,candidateLook='';
   let looking={role:'',assetId:''};const tryScores=new Map();const scoresPending=new Set();
   const loraPresentations=new Map(),loraAttempted=new Set(),loraDetails=new Map(),loraLoads=new Map();
@@ -473,7 +473,7 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},openVideo,openIm
     if(confirmed&&!draft.parentId){const shown=displayRow(draft)||row;
       return '<div class="cs-identity-card"><p class="cs-identity-label">'+esc(tr('referencePortrait'))+'</p><button type="button" class="cs-identity-image" data-cs-action="inspect-display" aria-label="'+esc(tr('viewLarger'))+'"><img src="'+esc(imageUrl(shown))+'" alt="'+esc(named(draft))+'"></button>'
         +'<label class="cs-identity-name"><span class="sr-only">'+esc(tr('name'))+'</span><input data-cs-name maxlength="160" value="'+esc(draft.name)+'" placeholder="'+esc(tr('namePlaceholder'))+'"'+(busy()||readOnly?' disabled':'')+'>'+icon('pencil')+'</label><p class="cs-identity-line" data-cs-summary>'+esc(summary())+'</p>'
-        +'<div class="cs-identity-buttons">'+button('step',tr('coverMakeShort'),{attributes:'data-index="4"',iconName:'image'})+button('inspect-candidate',tr('viewSourceFace'),{attributes:'data-id="'+esc(draft.canonicalId)+'"',iconName:'scan'})+button('variant',ex('newVersion'),{disabled:busy()||readOnly,iconName:'copy'})+button('edit-canonical',ex('editIdentity'),{disabled:busy()||readOnly||!openImageEdit,iconName:'pencil'})+'</div></div>';}
+        +'<div class="cs-identity-buttons">'+button('inspect-candidate',tr('viewSourceFace'),{attributes:'data-id="'+esc(draft.canonicalId)+'"',iconName:'scan'})+button('variant',ex('newVersion'),{disabled:busy()||readOnly,iconName:'copy'})+button('edit-canonical',ex('editIdentity'),{disabled:busy()||readOnly||!openImageEdit,iconName:'pencil'})+'</div></div>';}
     const assetLink=(assetId,label)=>`<a class="button composer-icon-button cs-identity-asset-link" href="${esc(assetUrl(assetId))}" aria-label="${esc(label)}" title="${esc(label)}">${icon('arrow-up-right')}</a>`;
     const identityMeta=confirmed?`<div class="cs-identity-meta"><label class="field cs-name"><span class="sr-only">${esc(tr('name'))}</span><input data-cs-name maxlength="160" value="${esc(draft.name)}" placeholder="${esc(tr('namePlaceholder'))}"${busy()?' disabled':''}></label><p data-cs-summary>${esc(summary())}</p>${draft.parentId?`<small>${esc(ex('versionOf',{name:named(collection.items.find(item=>item.id===draft.parentId)||{name:ex('originalCharacter')})}))}</small>`:''}</div>`:'';
     const metadata=[row?.recipeName||row?.name,row?.width?`${row.width} × ${row.height}`:''].filter(Boolean).join(' · ');
@@ -706,57 +706,21 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},openVideo,openIm
     }
   }
   function useStepView({studio=false}={}){
-    const draft=currentView(),covers=[...(draft.covers||[])].reverse(),making=coverState.characterId===draft.id&&coverState.running;
+    const draft=currentView();
     if(usedIn.characterId!==draft.id){usedIn={characterId:draft.id,rows:null};void loadUsedIn(draft.id);}
-    if(angleSet.characterId!==draft.id){angleSet={characterId:draft.id,data:undefined};void loadAngles(draft.id);}
-    if(coverState.characterId!==draft.id)coverState={characterId:draft.id,theme:'normal',running:false,made:0,error:''};
     const wear='<article class="cs-use-card"><h4>'+esc(tr('wearTitle'))+'</h4><textarea rows="3" maxlength="300" data-cs-wear placeholder="'+esc(tr('wearPlaceholder'))+'"'+(readOnly?' disabled':'')+'>'+esc(draft.wear||'')+'</textarea><p class="cs-muted">'+esc(tr('wearHelp'))+'</p></article>';
     const go='<article class="cs-use-card"><h4>'+esc(tr('useNow'))+'</h4><div class="cs-use-actions"><a class="button primary" href="#director/film">'+icon('director-board')+'<span>'+esc(tr('useCanvas'))+'</span></a>'+'<a class="button" href="#assets/characters?'+esc(new URLSearchParams({character:draft.id}).toString())+'">'+icon('arrow-up-right')+'<span>'+esc(tr('openCharacterAssets'))+'</span></a></div><p class="cs-muted">'+esc(tr('useCanvasHelp'))+'</p></article>';
-    const cover='<article class="cs-use-card"><h4>'+esc(tr('coverTitle'))+'</h4><div class="cs-cover-row"><div class="cs-face-way-options">'+['normal','fun','sensual'].map(theme=>'<button type="button" data-cs-action="cover-theme" data-value="'+theme+'" aria-pressed="'+(coverState.theme===theme)+'"'+(making?' disabled':'')+'>'+esc(tr('coverTheme_'+theme))+'</button>').join('')+'</div>'+(making?'<span class="cs-cover-making" role="status"><span class="cs-spin"></span>'+esc(tr('coverMaking',{count:coverState.made}))+'</span>':button('cover-make',tr('coverMake'),{iconName:'sparkles',disabled:readOnly||!draft.references.portrait?.approved}))+'</div>'+(coverState.error?'<p class="cs-error">'+esc(coverState.error)+'</p>':'')
-      +(covers.length?'<div class="cs-cover-grid">'+covers.map(row=>'<figure class="'+(row.assetId===draft.coverId?'is-on':'')+'"><img src="'+esc(thumbUrl(row))+'" alt="" loading="lazy"><figcaption>'+(row.assetId===draft.coverId?'<b>'+esc(tr('coverShown'))+'</b>':button('cover-use',tr('coverUse'),{attributes:'data-id="'+esc(row.assetId)+'"',disabled:readOnly}))+'</figcaption></figure>').join('')+'</div>':'<p class="cs-muted">'+esc(tr('coverEmpty'))+'</p>')
-      +(draft.coverId?button('cover-use',tr('coverDefault'),{attributes:'data-id=""',disabled:readOnly}):'')+'<p class="cs-muted">'+esc(tr('coverHelp'))+'</p></article>';
     const used='<article class="cs-use-card"><h4>'+esc(tr('usedTitle'))+'</h4>'+(usedIn.rows===null?'<p class="cs-muted">'+esc(tr('loading'))+'</p>':usedIn.rows.length?'<div class="cs-used-list">'+usedIn.rows.map(row=>'<div><span>'+esc(row.name)+'</span><small>'+esc(tr('usedCards',{count:row.cards}))+'</small><a class="button" href="#director/film?board='+esc(row.id)+'">'+esc(tr('open'))+'</a></div>').join('')+'</div>':'<p class="cs-muted">'+esc(tr('usedNone'))+'</p>')+'</article>';
     // Their own voice, kept from a canvas: every video of theirs speaks with this voice. (Places are Set studio's, no one's own.)
     const voice='<article class="cs-use-card"><h4>'+esc(tr('voiceTitle'))+'</h4>'+(draft.voice?.savedAt?'<audio controls preload="none" src="/api/canvas/voices/'+esc(encodeURIComponent(draft.id))+'?v='+esc(encodeURIComponent(draft.voice.savedAt))+'"></audio>'+(draft.voice.text?'<p class="cs-voice-text">“'+esc(draft.voice.text)+'”</p>':'')+'<div>'+button('voice-remove',tr('voiceRemove'),{iconName:'trash-2',disabled:readOnly})+'</div>':'<p class="cs-muted">'+esc(tr('voiceEmpty'))+'</p>')+'<p class="cs-muted">'+esc(tr('voiceHelp'))+'</p></article>';
-    // Their angle set and the two head-turn videos it was taken from (made on a canvas): a face turned toward someone is
-    // drawn from, and checked against, the picture at its angle.
-    const angleUrl=file=>'/api/canvas/angles/'+encodeURIComponent(draft.id)+'/'+encodeURIComponent(file)+'?v='+encodeURIComponent(angleSet.data?.madeAt||'');
-    const angleLabel=row=>row.target===0?tr('angleFront'):tr(row.target<0?'angleLeft':'angleRight',{a:Math.abs(row.target)});
-    const job=angleSet.job,busy=['making','reading'].includes(job?.status),hasSet=Boolean(angleSet.data?.pictures?.length);
-    const angleActions='<div class="cs-angle-actions">'+(busy?'<span class="cs-cover-making" role="status"><span class="cs-spin"></span>'+esc(tr(job.status==='reading'?'anglesReading':job.redo?'anglesRedoing':'anglesMaking',{side:(job.sides||[]).map(side=>tr(side==='left'?'angleLeftSide':'angleRightSide')).join(', ')}))+'</span>'
-      :button('angles-make',tr(hasSet?'anglesRemake':'anglesMake'),{iconName:'sparkles',disabled:readOnly})+(hasSet?button('angles-side',tr('anglesLeftOnly'),{attributes:'data-value="left"',disabled:readOnly})+button('angles-side',tr('anglesRightOnly'),{attributes:'data-value="right"',disabled:readOnly}):''))
-      +(job?.status==='failed'?'<p class="cs-muted is-bad">'+esc(job.error||tr('anglesFailed'))+'</p>':'')+(job?.status==='done'?'<p class="cs-muted">'+esc(tr('anglesDone',{count:job.made||0}))+'</p>':'')+'</div>';
-    const angles='<article class="cs-use-card cs-use-wide"><h4>'+esc(tr('anglesTitle'))+(angleSet.data?.pictures?.length?' <small>'+angleSet.data.pictures.length+'</small>':'')+'</h4>'+(angleSet.data===undefined?'<p class="cs-muted">'+esc(tr('loading'))+'</p>':angleSet.data?.pictures?.length?'<div class="cs-angle-row">'+[...angleSet.data.pictures].sort((a,b)=>a.target-b.target).map(row=>'<figure><img src="'+esc(angleUrl(row.file))+'" alt="" loading="lazy"><figcaption>'+esc(angleLabel(row))+'</figcaption></figure>').join('')+'</div>'+(angleSet.data.videos?.length?'<h4>'+esc(tr('turnVideosTitle'))+'</h4><div class="cs-angle-videos">'+angleSet.data.videos.map(row=>'<video src="'+esc(angleUrl(row.file))+'" controls muted preload="metadata"></video>').join('')+'</div>':''):'<p class="cs-muted">'+esc(tr('anglesEmpty'))+'</p>')+'<p class="cs-muted">'+esc(tr('anglesHelp'))+'</p>'+angleActions+'</article>';
-    if(studio)return '<div class="cs-use-flow">'+wear+cover+voice+used+angles+'</div>';
-    return '<section class="cs-step-view"><header class="cs-step-heading"><h3>'+esc(tr('stepVideo'))+'</h3></header><div class="cs-use-grid">'+angles+wear+go+voice+cover+used+'</div></section>';
+    if(studio)return '<div class="cs-use-flow">'+wear+voice+used+'</div>';
+    return '<section class="cs-step-view"><header class="cs-step-heading"><h3>'+esc(tr('stepVideo'))+'</h3></header><div class="cs-use-grid">'+wear+go+voice+used+'</div></section>';
   }
-  async function loadAngles(id){let data=null,job=null;try{const response=await fetcher('/api/canvas/angles/'+encodeURIComponent(id),{headers:{'X-AWIW-Request':'1'}});if(response.ok){const body=await response.json();data=body?.data||body;}}catch{}
-    try{const response=await fetcher('/api/canvas/angles/'+encodeURIComponent(id)+'/job',{headers:{'X-AWIW-Request':'1'}});if(response.ok){const body=await response.json();job=body?.data||body;}}catch{}
-    // Painted again only when something changed: asked every few seconds while the videos are made, a repaint each time made the page flash.
-    if(angleSet.characterId!==id)return;const before=JSON.stringify([angleSet.data?.madeAt||null,angleSet.job?.status||null,angleSet.job?.error||null]),after=JSON.stringify([data?.madeAt||null,job?.status||null,job?.error||null]);
-    angleSet.data=data;angleSet.job=job;if(before!==after&&visible())paintResults();
-    // While the videos are made (about three minutes each), it is asked again every few seconds.
-    if(['making','reading'].includes(job?.status))setTimeout(()=>{if(angleSet.characterId===id)void loadAngles(id);},5000);}
-  async function makeAngles(draft,sides){const assetId=draft.references.portrait?.assetId||draft.references.front?.assetId;if(!assetId){window.alert(tr('anglesNeedFace'));return;}
-    angleSet.job={status:'making',sides};paintResults();
-    try{const response=await fetcher('/api/canvas/angles/'+encodeURIComponent(draft.id)+'/make',{method:'POST',headers:{'X-AWIW-Request':'1','Content-Type':'application/json'},body:JSON.stringify({assetId,environmentId:effectiveEnvironment(draft),name:draft.name||'',sides,language:getLocale()||''})});
-      const body=await response.json().catch(()=>null);if(!response.ok)throw new Error(body?.error?.message||tr('anglesFailed'));angleSet.job=body?.data||body;}
-    catch(error){angleSet.job={status:'failed',error:error.message};}
-    paintResults();void loadAngles(draft.id);}
   async function loadUsedIn(id){
     try{const list=(await (await fetcher('/api/canvas/boards',{headers:{'X-AWIW-Request':'1'}})).json())?.items||[],rows=[];
       for(const board of list){const data=await (await fetcher('/api/canvas/boards/'+encodeURIComponent(board.id),{headers:{'X-AWIW-Request':'1'}})).json().catch(()=>null);const cards=(data?.nodes||[]).filter(node=>node.kind==='character'&&node.characterId===id).length;if(cards)rows.push({id:board.id,name:board.name||'Canvas',cards});}
       if(usedIn.characterId===id){usedIn.rows=rows;if(visible())paintResults();}}
     catch{if(usedIn.characterId===id){usedIn.rows=[];if(visible())paintResults();}}
-  }
-  async function coverCall(body){const response=await fetcher('/api/canvas/covers',{method:'POST',headers:{'Content-Type':'application/json','X-AWIW-Request':'1'},body:JSON.stringify({characterId:current().id,...body})});const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data?.error?.message||tr('generationFailed'));return data;}
-  // What the server says this character's display pictures are, taken in at once (the shared copy catches up on its own).
-  function applyCovers(data){const draft=current();if(!draft||data?.characterId!==draft.id)return;if(Array.isArray(data.covers)&&data.covers.length)draft.covers=data.covers;else delete draft.covers;if(data.coverId)draft.coverId=data.coverId;else delete draft.coverId;}
-  async function watchCovers(id){
-    for(;coverState.characterId===id&&coverState.running;){await new Promise(resolve=>setTimeout(resolve,4000));
-      try{const data=await (await fetcher('/api/canvas/covers?characterId='+encodeURIComponent(id),{headers:{'X-AWIW-Request':'1'}})).json();coverState.made=data.making?.made||0;applyCovers(data);
-        if(data.making?.status!=='running'){coverState.running=false;if(data.making?.status==='failed')coverState.error=data.making.error||'';await sync.loadLatest?.().catch(()=>{});}}catch{coverState.running=false;}
-      if(visible())paintResults();}
   }
   function resultView() {
     if(studioStage(current()))return studioView();
@@ -903,7 +867,6 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},openVideo,openIm
   }
   function studioView(){
     const draft=currentView(),step=viewedStep(draft),mode=step===3?'lineup':step===4?'use':step===2?'studio':'archive';
-    if(angleSet.characterId!==draft.id){angleSet={characterId:draft.id,data:undefined,job:null};void loadAngles(draft.id);}
     if(mode==='archive')return '<div class="cs-character-workspace cs-studio-stage cs-studio-archive" data-mode="archive"><header class="cs-archive-head"><button type="button" class="cs-stage-ghost" data-cs-action="step" data-index="2">'+icon('chevron-left')+'<span>'+esc(ss('back'))+'</span></button><p class="cs-muted">'+esc(ss('archiveHelp'))+'</p></header><div class="cs-archive-body">'+(step===0?appearanceReadView():candidateGridView())+'</div>'+studioDock('studio')+'</div>';
     if(mode==='lineup'){
       const roles=[...CHARACTER_BASE_REFERENCE_ROLES,...(reviewWithBody?CHARACTER_BODY_REFERENCE_ROLES:[])],refs=draft.references;
@@ -1244,10 +1207,6 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},openVideo,openIm
     }
     if(name==='generate'){viewStep=1;return runCandidates();}
     if(name==='auto-references')return autoReferences(node.dataset.value==='room'?ROOM_NEEDED:AUTO_ROLES);
-    if(name==='cover-theme'){coverState.theme=node.dataset.value;paintResults();return;}
-    if(name==='cover-make'){coverState.error='';try{await coverCall({theme:coverState.theme,environmentId:effectiveEnvironment(current())});coverState.running=true;coverState.made=0;paintResults();void watchCovers(current().id);}catch(error){coverState.error=error.message;paintResults();}return;}
-    if(name==='angles-make'){void makeAngles(current(),['left','right']);return;}
-    if(name==='angles-side'){void makeAngles(current(),[node.dataset.value]);return;}
     if(name==='voice-remove'){if(!window.confirm(tr('voiceRemoveAsk')))return;try{clearTimeout(saveTimer);await sync.flush();const response=await fetcher('/api/voice-character/characters/'+encodeURIComponent(current().id)+'/voice',{method:'DELETE',headers:{'X-AWIW-Request':'1'}});if(!response.ok)throw new Error(tr('generationFailed'));await sync.loadLatest({apply:true});}catch(error){toast(error.message,{kind:'error'});}if(visible())paintResults();return;}
     // Scene outfits go through the server (the same route Canvas AI and MCP use): the shared collection is saved first and read
     // back after, so this window and the server never hold two versions of the character.
@@ -1272,7 +1231,6 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},openVideo,openIm
       finally{delete outfitWork[key];paintResults();}
       return;
     }
-    if(name==='cover-use'){try{applyCovers(await coverCall({use:node.dataset.id||''}));await sync.loadLatest?.().catch(()=>{});}catch(error){toast(error.message,{kind:'error'});}if(visible())paintResults();return;}
     // Two views laid over each other (a slider fades between them): does the body line up.
     if(name==='review-overlay'||name==='review-overlay-pick'){
       const draft=currentView(),roles=[...CHARACTER_BASE_REFERENCE_ROLES,...CHARACTER_BODY_REFERENCE_ROLES].filter(role=>draft.references[role]),dialog=host.querySelector('[data-cs-inspect]');if(roles.length<2)return;

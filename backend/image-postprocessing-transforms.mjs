@@ -1,4 +1,5 @@
 import sharp from 'sharp';
+import {applyPhotoAdjustments,photoAdjustmentKeys} from '../src/image-postprocessing-photo.js';
 
 const fail=message=>Object.assign(new Error(message),{statusCode:400});
 const object=value=>value&&typeof value==='object'&&!Array.isArray(value);
@@ -32,6 +33,11 @@ export function normalizeImageTransformOperations(value){
       if(!exact(command,['type',...keys])||!keys.some(key=>command[key]!==undefined)||keys.some(key=>command[key]!==undefined&&!multiplier(command[key])))throw fail('Brightness, contrast and saturation must be multipliers from 0 to 2.');
       return {type:'adjust',...Object.fromEntries(keys.map(key=>[key,command[key]??1]))};
     }
+    // The Color panel of Edit/Image: the same eleven controls and the same pixel math as the screen, each -100..100 with 0 unchanged.
+    if(command.type==='photo'){
+      if(!exact(command,['type',...photoAdjustmentKeys])||!photoAdjustmentKeys.some(key=>command[key]!==undefined)||photoAdjustmentKeys.some(key=>command[key]!==undefined&&!(typeof command[key]==='number'&&Number.isFinite(command[key])&&command[key]>=-100&&command[key]<=100)))throw fail('Color adjustments must be numbers from -100 to 100.');
+      return {type:'photo',...Object.fromEntries(photoAdjustmentKeys.map(key=>[key,command[key]??0]))};
+    }
     throw fail('This image operation is unavailable.');
   });
 }
@@ -49,6 +55,11 @@ export async function renderImageTransforms(buffer,operations){
     }else if(command.type==='resize')pipeline=pipeline.resize(command.width,command.height,{fit:command.fit,background:command.background,kernel:'lanczos3'});
     else if(command.type==='rotate')pipeline=pipeline.rotate(command.degrees);
     else if(command.type==='flip'){if(command.horizontal)pipeline=pipeline.flop();if(command.vertical)pipeline=pipeline.flip();}
+    else if(command.type==='photo'){
+      const {data,info}=await pipeline.ensureAlpha().raw().toBuffer({resolveWithObject:true});
+      applyPhotoAdjustments({data:new Uint8ClampedArray(data.buffer,data.byteOffset,data.length),width:info.width,height:info.height},command);
+      pipeline=sharp(data,{raw:{width:info.width,height:info.height,channels:4}});
+    }
     else if(command.type==='adjust'){
       pipeline=pipeline.modulate({brightness:command.brightness,saturation:command.saturation});
       if(command.contrast!==1)pipeline=pipeline.linear(command.contrast,128*(1-command.contrast));

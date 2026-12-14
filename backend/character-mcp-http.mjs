@@ -3,7 +3,7 @@ import sharp from 'sharp';
 import { characterOutfits, CHARACTER_OUTFIT_TRIES } from '../src/character-studio-state.js';
 import { normalizeCharacterGeneration } from '../src/character-studio-state.js';
 import { randomUUID } from 'node:crypto';
-import { APPEARANCE_GROUPS, CHARACTER_COVER_THEMES, CHARACTER_COVER_LIMIT, CHARACTER_RECIPE_IDS, CHARACTER_REFERENCE_ROLES, CHARACTER_BASE_REFERENCE_ROLES, createCharacterDraft, createCharacterVariant, characterIsDeleted, characterIsPurged, characterReferencePrompt, characterReferenceUsesSourceAppearance, characterVersionView, characterVersionNeedsRepresentative } from '../src/character-studio-state.js';
+import { APPEARANCE_GROUPS, CHARACTER_RECIPE_IDS, CHARACTER_REFERENCE_ROLES, CHARACTER_BASE_REFERENCE_ROLES, createCharacterDraft, createCharacterVariant, characterIsDeleted, characterIsPurged, characterReferencePrompt, characterReferenceUsesSourceAppearance, characterVersionView, characterVersionNeedsRepresentative } from '../src/character-studio-state.js';
 import { createCharacterStudioApi } from '../src/character-studio-api.js';
 import { characterCandidateSettings,characterGenerationOutputContext, characterReferencePlan, characterReferenceSettings, assertCharacterReferenceRoom, replaceCharacterReference, applyCharacterEditedReceipt } from '../src/character-generation-requests.js';
 import { parseCharacterMcp } from './character-mcp-contracts.mjs';
@@ -291,11 +291,6 @@ export function createCharacterMcpService({characterStudio,sharedRequest,readAss
     if(name==='edited')return edited(input);
     if(name==='identity')return response(await mutate(input.characterId,row=>{idle(row);if(row.canonicalId){if(row.canonicalId!==input.assetId)throw fail(409,'CHARACTER_IDENTITY_LOCKED','Create a variant before changing the selected identity.');return;}const candidate=row.candidates.find(value=>value.assetId===input.assetId);if(!candidate)throw fail(409,'CHARACTER_CANDIDATE_REQUIRED','Select one of this character’s saved candidates.');if(candidate.appearance)row.appearance={...candidate.appearance};row.canonicalId=candidate.assetId;row.references.front={...candidate,approved:true};}),input.characterId);
     if(name==='approve')return response(await mutate(input.characterId,(row,state)=>{idle(row);const reference=characterVersionView(row,state.items).references[input.role];if(reference?.assetId!==input.assetId)throw fail(409,'CHARACTER_REFERENCE_CHANGED','Inspect and approve this version’s current exact saved reference. Inherited source images are not this version’s output.');row.references[input.role].approved=input.approved;}),input.characterId);
-    // A display picture: one made to show who the character is ({add:{assetId,theme}}), or the one shown ({use:assetId}, '' for the default).
-    if(name==='cover'){const added=input.add&&typeof input.add==='object'?{...(await image(input.add.assetId)),theme:input.add.theme}:null;
-      return response(await mutate(input.characterId,row=>{const covers=Array.isArray(row.covers)?row.covers:[];
-        if(added){if(!CHARACTER_COVER_THEMES.includes(added.theme))throw fail(400,'CHARACTER_COVER_THEME','Choose normal, fun or sensual.');if(!covers.some(value=>value.assetId===added.assetId))row.covers=[...covers,{assetId:added.assetId,theme:added.theme,width:added.width,height:added.height,createdAt:new Date().toISOString()}].slice(-CHARACTER_COVER_LIMIT);}
-        if(input.use!==undefined){if(input.use==='')delete row.coverId;else if((row.covers||[]).some(value=>value.assetId===input.use))row.coverId=input.use;else throw fail(409,'CHARACTER_COVER_UNKNOWN','Choose one of this character\u2019s display pictures.');}}),input.characterId);}
     if(name==='outfit')return outfitMake(input,context);
     if(name==='outfitGet')return outfitRead(input,context);
     if(name==='outfitSet')return outfitSet(input);
@@ -305,7 +300,7 @@ export function createCharacterMcpService({characterStudio,sharedRequest,readAss
   return {async handle({method='GET',path:route,query=new URLSearchParams(),body={},...context}={}){
     if(!route?.startsWith(prefix+'/'))return null;
     const inputQuery=query instanceof URLSearchParams?Object.fromEntries(query):query;
-    let name,input;const match=new RegExp('^'+prefix+'/characters/([A-Za-z0-9_-]{1,200})(?:/(candidate|reference|identity|asset|approve|edited|baseline|reference-settings|lifecycle|update|cover|jobs/([A-Za-z0-9-]{1,200})(/save)?))?$').exec(route);
+    let name,input;const match=new RegExp('^'+prefix+'/characters/([A-Za-z0-9_-]{1,200})(?:/(candidate|reference|identity|asset|approve|edited|baseline|reference-settings|lifecycle|update|jobs/([A-Za-z0-9-]{1,200})(/save)?))?$').exec(route);
     // Scene outfits: POST .../characters/:id/outfits (make or remake), GET .../outfits/:outfitId (read back), POST .../outfits/:outfitId (keep, rename, choose a take, remove).
     const dressed=new RegExp('^'+prefix+'/characters/([A-Za-z0-9_-]{1,200})/outfits(?:/([A-Za-z0-9_-]{1,200}))?$').exec(route);
     if(dressed){const characterId=dressed[1];if(!dressed[2]&&method==='POST'){name='outfit';input={...body,characterId};}else if(dressed[2]&&method==='GET'){name='outfitGet';input={characterId,outfitId:dressed[2]};}else if(dressed[2]&&method==='POST'){name='outfitSet';input={...body,characterId,outfitId:dressed[2]};}}

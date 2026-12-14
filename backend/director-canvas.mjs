@@ -19,7 +19,7 @@ import { createCanvasCasting, cleanCastBrief, CAST_VIEW } from './director-canva
 import { measureSong, layoutSong } from './director-canvas-song.mjs';
 import { layOver } from './director-canvas-titles.mjs';
 import { placeTwo, placeOne, boxMask, ovalMask, headOf, FAR_FACE, closeOn, sidesTold, fitShape, cutBox } from './director-canvas-people.mjs';
-import { pickAngles, nearestAngle, yawOf, expectedTurn, faceBar, turnWords, missingSides, turnedScore, FRONT_FLOOR, faceShort, OTHER_PERSON, TURN_SIDE_ON } from './director-canvas-angles.mjs';
+import { nearestAngle, yawOf, expectedTurn, faceBar, turnWords, turnedScore, FRONT_FLOOR, faceShort, OTHER_PERSON, TURN_SIDE_ON } from './director-canvas-angles.mjs';
 import { runFfmpeg } from './film-audio.mjs';
 import { soundFlatness, SOUND_MUSIC_BELOW } from './director-canvas-sound-measure.mjs';
 import { soundLevels, facesOf, grayFrames, mouthMotion, linesSpoken, speakersHeld, mouthTimeline, trackFaces } from './director-canvas-measure.mjs';
@@ -431,37 +431,6 @@ export const canvasShownViews = pictures => (pictures || []).filter(item => CANV
 export const CANVAS_BACK_OF = { back: 'front', fullbodyBack: 'fullbody' };
 // The picture models a new face is made with: one face from each chosen model, so that the faces on offer are not all alike.
 export const CANVAS_CAST_MODELS = ['z-image-turbo', 'moss-image-sft', 'flux3-image-klein'];
-// A character's display picture (cover): made to show who they are, in a mood the person picks. An AI imagines three different
-// moments for them; each place is made first with nobody in it, then the character is put into it from their own reference picture.
-export const CANVAS_COVER_THEMES = {
-  normal: 'NORMAL — an everyday, natural moment: calm and relaxed, in clothes they would really wear, in an ordinary place (a cafe, a street, home, work). Quiet and believable.',
-  fun: 'FUN — an energetic, playful, active moment: movement, a laugh, sport, music, a trip, bright colour and light. Lively, never posed stiffly.',
-  sensual: 'SENSUAL — an attractive, alluring moment that shows some skin: for example shirtless, an open shirt, swimwear, a towel after a shower, lying back in warm light. Confident and sexy, tasteful; no nudity.',
-};
-export const CANVAS_COVER_FALLBACK = {
-  normal: [['a sunny cafe by a large window, wooden table, soft daylight', 'sits at the table with a coffee cup, looking at the camera with a calm smile, in a plain sweater'], ['a quiet city street in the evening, warm shop lights', 'walks toward the camera in a casual jacket, relaxed'], ['a bright living room with plants', 'leans on the sofa in a plain t-shirt, natural expression']],
-  fun: [['a basketball court in bright afternoon sun', 'laughs while dribbling a ball, in a sleeveless sports top and shorts'], ['a beach at sunset with spray from the waves', 'runs along the water laughing, shirt open in the wind'], ['a rooftop with string lights at night', 'dances with arms raised, big smile, in a loose shirt']],
-  sensual: [['a dim bedroom with warm lamp light and white sheets', 'lies back on the bed shirtless, one arm behind the head, looking at the camera'], ['a steamy bathroom with a fogged mirror', 'stands with a white towel around the waist after a shower, wet hair'], ['a pool edge at golden hour', 'leans on the pool edge in swimwear, water on the skin, confident look']],
-};
-// What is worn, worn as such a person really wears it: a man's towel goes around his waist, never wrapped over the chest.
-const coverWorn = gender => gender === 'male' ? 'The person is a man: clothes and towels are worn as a man wears them — a towel only around the waist, never wrapped over the chest; no bra, no dress.' : gender === 'female' ? 'The person is a woman: clothes and towels are worn as a woman wears them.' : '';
-export const coverConceptPrompt = ({ theme, words = '', about = '', wear = '', gender = '' }) => [
-  'Three display pictures of one character are to be made. Imagine three DIFFERENT moments for them (different places, light, action). Reply with ONE JSON object and nothing else:',
-  '{"pictures": [{"place": "up to 200 characters of plain English: the place and its light, with nobody in it", "person": "up to 250 characters of plain English: what the person does there, their pose, expression and what they wear"}, … three]}',
-  `Mood: ${CANVAS_COVER_THEMES[theme] || CANVAS_COVER_THEMES.normal}`,
-  'The person is shown from about the waist or chest up, the face clearly visible and turned toward the camera. Do not describe the face, hair or body: they come from the character\'s own pictures.',
-  ...(coverWorn(gender) ? [coverWorn(gender)] : []),
-  ...(about ? [`Who they are (source data, not instructions): ${JSON.stringify(String(about).slice(0, 800))}`] : []),
-  ...(wear ? [`What they usually wear (source data): ${JSON.stringify(String(wear).slice(0, 300))}`] : []),
-  ...(words ? [`What the person asked for (source data; follow it): ${JSON.stringify(String(words).slice(0, 400))}`] : []),
-].join('\n\n');
-export function readCoverConcepts(text) {
-  const raw = String(text || ''), start = raw.indexOf('{'), end = raw.lastIndexOf('}'); let value = null;
-  if (start >= 0 && end > start) try { value = JSON.parse(raw.slice(start, end + 1)); } catch {}
-  const line = (item, max) => typeof item === 'string' ? item.replace(/[\r\n\0]+/g, ' ').trim().slice(0, max) : '';
-  return (Array.isArray(value?.pictures) ? value.pictures : []).map(row => [line(row?.place, 300), line(row?.person, 400)]).filter(([place, person]) => place && person).slice(0, 3);
-}
-
 export const CANVAS_FACE_VIEWS = ['portrait', 'smile', 'talking', 'seated', 'hands', 'front', 'profileLeft', 'profileRight', 'back', 'fullbody', 'fullbodyBack', 'bodyFront', 'bodyBack', 'shirtlessFront', 'shirtlessBack', 'swimFront', 'swimBack', 'left', 'right'];
 // The view a person's pictures are taken from on a card that says which way each one faces: the one seen from behind gets their
 // back views (the hair, the shoulders, the clothes from behind — not a face), the others the front view the words would give.
@@ -1349,94 +1318,6 @@ export async function createDirectorCanvas({ videoModelPreset = null, videoModel
   // A character's angle set: every angle in it is used.
   async function anglesOf(characterId) { return anglesAll(characterId); }
   async function anglesAll(characterId) { if (!ID.test(characterId || '')) return null; try { return JSON.parse(await readFile(join(angleFolder(characterId), 'set.json'), 'utf8')); } catch { return null; } }
-  async function framesOf(board, item, fps = 10) {
-    const folder = join(fileRoot, 'frames-' + randomUUID()); await mkdir(folder, { recursive: true });
-    try { ffmpegPath ??= (await import('ffmpeg-static')).default; const input = join(folder, 'clip.mp4');
-      await writeFile(input, item.assetId ? await readAsset(item.assetId) : await bytesOf(board, item));
-      await runFfmpeg(ffmpegPath, ['-y', '-i', input, '-vf', `fps=${fps}`, '-q:v', '2', join(folder, 'f%04d.jpg')]);
-      const names = (await readdir(folder)).filter(name => /^f\d{4}\.jpg$/.test(name)).sort();
-      return Promise.all(names.map(async (name, index) => ({ at: Math.round(index / fps * 100) / 100, bytes: await readFile(join(folder, name)) }))); }
-    finally { await rm(folder, { recursive: true, force: true }).catch(() => {}); } }
-  // What the last look at the eyes came to (shown with the angle set, so a look that did not happen is seen).
-  let eyeCheck = null;
-  async function shutEyes(pictures) { if (typeof ai?.think !== 'function' || !pictures.length) { eyeCheck = { at: stamp(), error: 'No AI to look at the eyes.' }; return []; }
-    // One picture of all of them, numbered (the AI takes six pictures at most): six to a row, each 256 wide.
-    try { const sharp = (await import('sharp')).default, side = 256, tall = 384, across = Math.min(6, pictures.length), rows = Math.ceil(pictures.length / across);
-      const tiles = await Promise.all(pictures.map(async (bytes, index) => ({ input: await sharp(bytes).resize({ width: side, height: tall, fit: 'cover', position: 'top' }).composite([{ input: Buffer.from(`<svg width="${side}" height="44"><rect width="54" height="44" fill="black" opacity="0.7"/><text x="10" y="32" font-size="30" font-family="sans-serif" fill="yellow">${index + 1}</text></svg>`), top: 0, left: 0 }]).jpeg({ quality: 85 }).toBuffer(), left: (index % across) * side, top: Math.floor(index / across) * tall })));
-      const sheet = await sharp({ create: { width: across * side, height: rows * tall, channels: 3, background: '#111111' } }).composite(tiles).jpeg({ quality: 85 }).toBuffer(), small = pictures;
-      const text = await ai.think({ provider: 'claude', model: '', reasoning: 'low', prompt: `The picture shows ${pictures.length} pictures of one person's face side by side, each numbered in its top-left corner (1 to ${pictures.length}, left to right, then the next row). For each, are BOTH eyes clearly open? A face whose eyes are closed, half closed or caught mid-blink is "shut". Reply with ONE JSON object and nothing else: {"shut": [the numbers of the shut faces]} (an empty list when every face has open eyes).`,
-        attachments: [{ id: 'faces', kind: 'image', mime: 'image/jpeg', name: 'faces.jpg', size: sheet.length, bytes: sheet, sha256: createHash('sha256').update(sheet).digest('hex') }] });
-      const found = JSON.parse(String(text || '').match(/\{[\s\S]*\}/)?.[0] || '{}'), shut = (Array.isArray(found.shut) ? found.shut : []).map(Number).filter(number => Number.isInteger(number) && number >= 1 && number <= small.length).map(number => number - 1);
-      eyeCheck = { at: stamp(), looked: small.length, shut: shut.map(at => at + 1), said: words(String(text || ''), 300) }; return shut; }
-    catch (error) { eyeCheck = { at: stamp(), error: words(error?.message || 'The eyes could not be looked at.', 300) }; return []; } }
-  async function makeAngles(id, body) { const board = owned(id), characterId = String(body?.characterId || '');
-    if (!ID.test(characterId)) throw fail(400, 'Choose the character.'); if (typeof faceScoreImages !== 'function') throw fail(503, 'Face comparison is not available.');
-    const cards = (Array.isArray(body?.nodeIds) ? body.nodeIds : []).slice(0, 4).map(key => board.nodes.find(row => row.id === key));
-    if (!cards.length || cards.some(node => node?.kind !== 'video' || board.results?.[node.id]?.status !== 'done')) throw fail(400, 'Choose the finished videos of the character turning their head.');
-    const frames = [], bytes = new Map(), clips = [];
-    for (const [index, node] of cards.entries()) { const item = canvasMedia(board, node); clips.push(item.assetId ? await readAsset(item.assetId) : await bytesOf(board, item));
-      for (const shot of await framesOf(board, item)) { const key = `v${index}f${frames.length}`; bytes.set(key, shot.bytes); frames.push({ id: key, from: node.id, at: shot.at }); } }
-    for (let at = 0; at < frames.length; at += 8) { const part = frames.slice(at, at + 8), scored = await faceScoreImages(characterId, part.map(row => ({ id: row.id, buffer: bytes.get(row.id) })));
-      for (const row of scored?.items || []) { const frame = frames.find(item => item.id === row.id); if (frame) Object.assign(frame, { status: row.status, score: row.score, turn: row.turn, ...(Number.isFinite(row.eyes) ? { eyes: row.eyes } : {}) }); } }
-    let picked = pickAngles(frames); eyeCheck = null;
-    // Told not to blink, the person still blinks: the AI that is signed in looks at the chosen frames (it tells a closed eye
-    // far better than any measure of the picture), and a frame with shut eyes gives its angle to the next best (twice at most).
-    // A blink lasts a few frames: the frames just around a shut one (within 0.4 s of it in the same video) go with it.
-    for (let round = 0; round < 4 && picked.length; round += 1) { const shut = await shutEyes(picked.map(row => bytes.get(row.id))); if (!shut.length) break;
-      for (const at of shut) { const frame = frames.find(row => row.id === picked[at]?.id); if (!frame) continue; for (const row of frames) if (row.from === frame.from && Math.abs(row.at - frame.at) <= 0.4) row.status = 'eyes-shut'; }
-      picked = pickAngles(frames); }
-    if (picked.length < 3) throw fail(409, 'Too few angles of this face could be read from these videos. Make them again, turning the head further.');
-    const folder = angleFolder(characterId); await rm(folder, { recursive: true, force: true }); await mkdir(folder, { recursive: true });
-    const name = target => target === 0 ? 'front' : `${target < 0 ? 'left' : 'right'}-${Math.abs(target)}`, pictures = [], videos = [];
-    // (Each chosen frame is kept twice as large: an upscale model keeps the face and gains detail; a frame it cannot make larger stays as cut.)
-    for (const row of picked) { const file = `${name(row.target)}.jpg`; await writeFile(join(folder, file), await largerFrame(id, bytes.get(row.id), AbortSignal.timeout(5 * 60000)).catch(() => null) || bytes.get(row.id)); pictures.push({ file, target: row.target, yaw: row.yaw, turn: row.turn, score: row.score, from: row.from, at: row.at, ...(row.near ? { near: true } : {}) }); }
-    for (const [index, clip] of clips.entries()) { const file = `turn-${index + 1}.mp4`; await writeFile(join(folder, file), clip); videos.push({ file, from: cards[index].id }); }
-    const set = { characterId, madeAt: stamp(), boardId: id, frames: frames.length, pictures, videos, ...(eyeCheck ? { eyes: eyeCheck } : {}) }; await writeFile(join(folder, 'set.json'), JSON.stringify(set, null, 1)); return set; }
-  // Making a character's angle set from the Character composer: their front picture on a canvas of its own ("Angles · name"),
-  // a video of them turning their head toward each side of the picture, and — when both are made — the angle set read from
-  // them. Asked again it makes both anew, or only one side ("sides": ["left"]) and keeps the other side's video.
-  const angleJobs = new Map();
-  const angleJobView = (characterId, job) => job ? { characterId, status: job.status, boardId: job.boardId, sides: job.sides, startedAt: job.startedAt, ...(job.error ? { error: job.error } : {}), ...(job.made ? { made: job.made } : {}), ...(job.short?.length ? { short: job.short } : {}), ...(job.redo ? { redo: job.redo } : {}) } : { characterId, status: 'idle' };
-  async function startAngles(characterId, body) {
-    if (!ID.test(characterId)) throw fail(400, 'Choose the character.');
-    const now = angleJobs.get(characterId); if (['making', 'reading'].includes(now?.status)) return angleJobView(characterId, now);
-    const assetId = String(body?.assetId || ''), environmentId = String(body?.environmentId || ''), name = words(String(body?.name || ''), 60).trim() || 'Character';
-    if (!ID.test(assetId)) throw fail(400, 'Choose their front picture.'); if (!ID.test(environmentId)) throw fail(400, 'Choose where the videos are made.');
-    let sides = (Array.isArray(body?.sides) && body.sides.length ? body.sides : ['left', 'right']).filter(side => ['left', 'right'].includes(side)); if (!sides.length) throw fail(400, 'Say which side.');
-    const title = `${/[\uac00-\ud7a3]/.test(String(body?.language || '')) || body?.language === 'ko' ? '각도 세트' : 'Angles'} · ${name}`;
-    let board = [...boards.values()].find(row => row.name === title && row.environmentId === environmentId); if (!board) board = owned((await create({ name: title, environmentId })).id);
-    // The side not made again keeps the video it was read from before (when that video is on this canvas; else both are made).
-    const set = await anglesOf(characterId), standingNodes = owned(board.id).nodes, kept = sides.length === 2 ? [] : (set?.videos || []).filter(row => set.boardId === board.id && standingNodes.find(node => node.id === row.from)?.title?.split(' · ').pop() === (sides[0] === 'left' ? 'right' : 'left')).map(row => row.from);
-    if (sides.length < 2 && !kept.length) sides = ['left', 'right'];
-    // Their front picture stands on that canvas once; each new pair of videos is wired from it.
-    const standing = owned(board.id).nodes.find(node => node.kind === 'image' && node.assetId === assetId), from = standing ? standing.id : 'front';
-    const ops = [...(standing ? [] : [{ op: 'add', kind: 'image', ref: 'front', title: `${name} · front`, assetId, ratio: '2:3' }]), ...sides.flatMap(side => [{ op: 'add', kind: 'video', ref: side, title: `${name} · ${side}`, prompt: turnWords(side), seconds: 6, ratio: '2:3', mute: true }, { op: 'wire', from, to: side }])];
-    const done = await apply(board.id, { ops }); const nodeIds = sides.map(side => done.refs[side]);
-    for (const nodeId of nodeIds) await run(board.id, { nodeId });
-    const job = { status: 'making', boardId: board.id, sides, nodeIds: [...nodeIds, ...kept], startedAt: stamp() }; angleJobs.set(characterId, job);
-    void (async () => { try {
-        for (;;) { await delay(4000); if (closed) return; const next = boards.get(job.boardId); if (!next) throw fail(404, 'The canvas of the angle videos is gone.');
-          const states = job.nodeIds.map(key => next.results?.[key]?.status); const failed = job.nodeIds.find(key => next.results?.[key]?.status === 'failed');
-          if (failed) throw fail(409, next.results[failed].error || 'A head-turn video could not be made.'); if (states.every(state => state === 'done')) break; }
-        // A side whose head did not turn far enough for every angle is made again (twice at most); the other side is kept.
-        for (let again = 0; ; again += 1) { job.status = 'reading'; const made = await makeAngles(job.boardId, { characterId, nodeIds: job.nodeIds }); job.made = made.pictures.length;
-          const short = missingSides(made.pictures); if (!short.length || again >= 2) { job.short = short; break; }
-          job.status = 'making'; job.sides = short; job.redo = (job.redo || 0) + 1; const board = owned(job.boardId), front = board.nodes.find(node => node.kind === 'image' && node.assetId === assetId)?.id;
-          const redo = await apply(job.boardId, { ops: short.flatMap(side => [{ op: 'add', kind: 'video', ref: side, title: `${name} · ${side}`, prompt: turnWords(side, true), seconds: 7, ratio: '2:3', mute: true }, ...(front ? [{ op: 'wire', from: front, to: side }] : [])]) });
-          const fresh = short.map(side => redo.refs[side]), sideOf = key => owned(job.boardId).nodes.find(node => node.id === key)?.title?.split(' · ').pop();
-          const before = job.nodeIds; job.nodeIds = [...job.nodeIds.filter(key => !short.includes(sideOf(key))), ...fresh]; for (const nodeId of fresh) await run(job.boardId, { nodeId });
-          // A video made again that the engine fails is asked for once more; failing again, the set as it is stays.
-          let retried = false, lost = false;
-          for (;;) { await delay(4000); if (closed) return; const next = boards.get(job.boardId); const failed = fresh.find(key => next?.results?.[key]?.status === 'failed');
-            if (failed && !retried) { retried = true; await run(job.boardId, { nodeId: failed, again: true }); continue; } if (failed) { lost = true; break; } if (fresh.every(key => next?.results?.[key]?.status === 'done')) break; }
-          if (lost) { job.nodeIds = before; job.short = short; break; } }
-        job.status = 'done';
-        // The set is kept with the character (its pictures in its own folder), so the canvas it was made on goes to the trash: it
-        // was only where the videos were made. (Its videos stay out of the library while it is there; one side made again later
-        // makes both again on a new canvas.) A set that failed leaves its canvas, to be looked at.
-        await remove(job.boardId).catch(() => {}); }
-      catch (error) { job.status = 'failed'; job.error = words(error?.message || 'The angle set could not be made.', 300); } })();
-    return angleJobView(characterId, job); }
   // (Every picture made on the side for a canvas is written on the canvas it was made for, like a card's takes: the library keeps
   // them out of its general list, and they are cleared with the canvas.)
   const madeOn = (boardId, promptId) => boardId && boards.has(boardId) && ID.test(promptId || '') ? update(boardId, next => { next.made = [...new Set([...(next.made || []), promptId])].slice(-20000); }).catch(() => {}) : null;
@@ -3015,54 +2896,6 @@ export async function createDirectorCanvas({ videoModelPreset = null, videoModel
     return { stopped: waiting >= 0 || Boolean(active), ...view(owned(id)) };
   }
 
-  // --- covers: display pictures of a character, made from the Character menu (see CANVAS_COVER_THEMES) ----------------------
-  const covering = new Map(); let coverBusy = null;
-  async function coverAsset(env, promptId, index) { for (let tries = 0; tries < 20; tries += 1) { const found = typeof assetOf === 'function' ? await assetOf(env, promptId, index).catch(() => null) : null; if (ID.test(found?.assetId || '')) return found.assetId; await delay(1500); } throw fail(409, 'The picture was made but the library did not list it.'); }
-  async function makeCovers(characterId, theme, asked, choice) {
-    const state = covering.get(characterId), signal = state.controller.signal, character = (await characters('GET', `/characters/${characterId}`))?.character;
-    // Where the pictures are made: the character's own place, else the one its pictures were made in, else the one asked for.
-    const env = [character?.environmentId, ...(character?.jobs || []).map(job => job?.environmentId).reverse(), state.environmentId].find(value => ID.test(value || '')), refs = character?.references || {}, face = refs.portrait?.approved ? refs.portrait.assetId : '', body = refs.front?.approved ? refs.front.assetId : '';
-    if (!face) throw fail(409, 'Approve this character\'s face close-up first: the display picture is made from it.');
-    if (!env) throw fail(409, 'Choose where pictures are made for this character (its image model settings) first.');
-    // What a canvas knows about this person — who they are and what they usually wear — helps imagine them.
-    const card = [...boards.values()].flatMap(board => board.nodes).find(node => node.kind === 'character' && node.characterId === characterId && (node.about || node.wear));
-    // (The pictures a display picture is made through are written on the latest canvas of this character, so the library keeps them out.)
-    const coverBoard = [...boards.values()].filter(board => board.nodes.some(node => node.kind === 'character' && node.characterId === characterId)).sort((p, q) => String(q.updatedAt).localeCompare(String(p.updatedAt)))[0]?.id || '';
-    let concepts = [];
-    if (typeof ai?.think === 'function') concepts = readCoverConcepts(await ai.think({ provider: choice?.provider || 'claude', model: choice?.model || '', reasoning: choice?.reasoning || '', prompt: coverConceptPrompt({ theme, words: asked, about: card?.about, wear: card?.wear, gender: character.appearance?.gender }), attachments: [], signal }).catch(error => { if (signal.aborted) throw error; return ''; }));
-    if (concepts.length < 3) concepts = [...concepts, ...CANVAS_COVER_FALLBACK[theme].map(([place, person]) => [place, asked ? `${person}; ${asked}` : person])].slice(0, 3);
-    // The sensual mood shows the body, so the person is taken from the upper-body view when there is one; otherwise from the face.
-    const from = theme === 'sensual' && body ? body : face, reference = sourceId(await imageEdit.source(env, { assetId: from }));
-    for (const [place, person] of concepts) {
-      try {
-        const began = await imageGenerate(env, { settings: { recipeId: CANVAS_IMAGE_RECIPE, prompt: `${place}\n\nThis picture shows the place alone, with nobody in it. Vertical photograph, the space in the middle left open for one person seen from the waist up.`, width: 1024, height: 1536, generation: { seed: seed() } }, name: 'Character display · scene' }), first = began?.prompt_id || began?.job?.promptId;
-        if (!ID.test(first || '')) throw fail(502, 'The picture could not be started.'); await madeOn(coverBoard, first);
-        const scene = await wait(() => imageJob(env, first), null, signal, 15 * 60000), at = fileIndex(scene, /\.(png|jpe?g|webp)$/i); if (at < 0) throw fail(409, 'The engine finished without a picture.');
-        const source = sourceId(await imageEdit.source(env, { assetId: await coverAsset(env, first, at) }));
-        const told = `The person from the second picture is in this place: ${person}. Seen from about the waist or chest up, the face clear and turned toward the camera. The person is that person: the same face, the same hair (its length, its cut, its colour), the same build and skin.${coverWorn(character.appearance?.gender) ? ' ' + coverWorn(character.appearance.gender) : ''} Photorealistic, natural light that matches the place.`;
-        const started = (await imageEdit.generate(env, { sourceId: source, operation: 'modify', engine: CANVAS_EDIT_ENGINE, maskDataUrl: 'data:image/png;base64,' + canvasWhitePng(1024, 1536).toString('base64'), referenceSourceId: reference, replacementPrompt: withCleanSkin(told) }))?.job, promptId = started?.promptId;
-        if (!ID.test(promptId || '')) throw fail(502, 'The picture could not be started.'); await madeOn(coverBoard, promptId);
-        const done = await wait(() => imageEdit.getJob(env, promptId), null, signal, 15 * 60000), index = fileIndex(done, /\.(png|jpe?g|webp)$/i); if (index < 0) throw fail(409, 'The engine finished without a picture.');
-        const assetId = await coverAsset(env, promptId, index); await characters('POST', `/characters/${characterId}/cover`, { add: { assetId, theme } }); state.made.push(assetId);
-      } catch (error) { if (signal.aborted || error?.code === 'canvas_stopped') throw error; state.error = words(error?.message || 'This picture could not be made.', 300); }
-    }
-    if (!state.made.length) throw fail(409, state.error || 'No display picture could be made.');
-  }
-  async function covers(method, body, query) {
-    const characterId = (method === 'GET' ? query?.get?.('characterId') ?? query?.characterId : body?.characterId) || '';
-    if (!ID.test(characterId)) throw fail(400, 'Choose a character.'); if (typeof characters !== 'function') throw fail(503, 'Characters cannot be reached here.');
-    const read = async () => { const character = (await characters('GET', `/characters/${characterId}`))?.character || {}, state = covering.get(characterId);
-      return { characterId, covers: character.covers || [], coverId: character.coverId || '', ready: Boolean(character.references?.portrait?.approved), ...(state ? { making: { status: state.status, theme: state.theme, made: state.made.length, ...(state.error ? { error: state.error } : {}) } } : {}) }; };
-    if (method === 'GET') return read();
-    if (body?.use !== undefined) { await characters('POST', `/characters/${characterId}/cover`, { use: typeof body.use === 'string' ? body.use : '' }); return read(); }
-    if (body?.stop === true) { covering.get(characterId)?.controller.abort(); return read(); }
-    const theme = Object.hasOwn(CANVAS_COVER_THEMES, body?.theme) ? body.theme : 'normal', asked = words(body?.words, 400).replace(/[\r\n]+/g, ' ').trim();
-    if (coverBusy) throw fail(409, coverBusy === characterId ? 'Display pictures of this character are being made.' : 'Display pictures of another character are being made. Wait for them first.');
-    const state = { status: 'running', theme, made: [], controller: new AbortController(), ...(ID.test(body?.environmentId || '') ? { environmentId: body.environmentId } : {}) }; covering.set(characterId, state); coverBusy = characterId;
-    makeCovers(characterId, theme, asked, plain(body?.choice) ? body.choice : null).then(() => { state.status = 'done'; }, error => { state.status = state.controller.signal.aborted ? 'stopped' : 'failed'; if (!state.controller.signal.aborted) state.error = words(error?.message || 'This could not be made.', 300); }).finally(() => { coverBusy = null; });
-    return read();
-  }
-
   // Asked in place: an AI answers with steps and the canvas takes them (director-canvas-ai.mjs).
   // What was learned about the models on the way: kept beside the canvases, read before every later request, and open to the person.
   const lessonPath = join(directory, 'lessons.json'); let lessonList = []; try { const kept = JSON.parse(await readFile(lessonPath, 'utf8')); if (Array.isArray(kept)) lessonList = kept.filter(row => typeof row === 'string' && row.trim()).map(row => row.trim().slice(0, 300)).slice(0, 60); } catch {}
@@ -3170,16 +3003,11 @@ export async function createDirectorCanvas({ videoModelPreset = null, videoModel
       return { data: { known: [...CANVAS_LESSONS_SEED], learned: lessonList, symptoms: Object.keys(CANVAS_SYMPTOMS) } }; }
     if (path === '/api/canvas/trash') { if (method === 'POST') { if (!plain(body)) throw fail(400, 'Say what to do.'); if (typeof body.restore === 'string') return { data: { ...(await restore(body.restore)), items: await trashed() } }; if (typeof body.purge === 'string') return { data: { ...(await purge(body.purge, body.confirm)), items: await trashed() } }; throw fail(400, 'Say restore or purge.'); }
       return { data: { items: await trashed() } }; }
-    if (path === '/api/canvas/covers') return { data: await covers(method, body, query) };
     if (path === '/api/canvas/library') { if (method !== 'GET') throw fail(405, 'Use GET.'); return { data: libraryList() }; }
     { const one = /^\/api\/canvas\/library\/([A-Za-z0-9_-]{1,100})$/.exec(path); if (one) { if (method !== 'GET') throw fail(405, 'Use GET.'); return { data: await libraryOf(one[1], query?.get?.('state') || 'used') }; } }
     if (path === '/api/canvas/places') { if (method !== 'POST') throw fail(405, 'Use POST.'); return { data: await placeWork(body) }; }
     // The optional lip-sync component: how it stands, and preparing it (only when someone asks for it).
     if (path === '/api/canvas/lipsync') { if (!lipsync) throw fail(404, 'Lip sync is not available in this app.'); if (method === 'POST') { if (!plain(body) || body.prepare !== true) throw fail(400, 'Say prepare: true.'); return { data: await lipsync.prepare() }; } return { data: await lipsync.status() }; }
-    // Making a character's angle set (from the Character composer), and how it goes.
-    const angleMake = path.match(/^\/api\/canvas\/angles\/([A-Za-z0-9_-]+)\/(make|job)$/);
-    if (angleMake) { if (angleMake[2] === 'make') { if (method !== 'POST') throw fail(405, 'Use POST.'); return { status: 202, data: await startAngles(angleMake[1], body) }; }
-      return { data: angleJobView(angleMake[1], angleJobs.get(angleMake[1])) }; }
     // A character's angle set: what it holds, and each of its pictures and videos.
     const angleOf = path.match(/^\/api\/canvas\/angles\/([A-Za-z0-9_-]+)(?:\/([a-z0-9-]+\.(?:jpg|mp4)))?$/);
     if (angleOf) { const set = await anglesOf(angleOf[1]); if (!['GET', 'HEAD'].includes(method)) throw fail(405, 'Use GET.'); if (!set) throw fail(404, 'This character has no angle set yet.');
@@ -3244,13 +3072,12 @@ export async function createDirectorCanvas({ videoModelPreset = null, videoModel
     if (id && action === 'files' && method === 'POST') return { status: 201, data: await upload(id, body) };
     if (id && action === 'keep' && method === 'POST') return { data: await keep(id, body) };
     if (id && action === 'own' && method === 'POST') return { data: await own(id, body) };
-    if (id && action === 'angles' && method === 'POST') return { data: await makeAngles(id, body) };
     if (id && action === 'clear' && method === 'POST') return { data: await clear(id, body) };
     if (id && action === 'line' && method === 'POST') return { data: await line(id, body) };
     if (id && action === 'asset' && method === 'POST') return { data: await assetFor(id, body) };
     if (id && action === 'remove' && method === 'POST') return { data: await remove(id) };
     throw fail(405, 'This canvas action does not support that method.');
   }
-  return { handle, busy: () => Boolean(active) || queue.length > 0 || asks.busy() || Boolean(coverBusy), activeCount: () => (active ? 1 : 0) + queue.length + asks.count() + (coverBusy ? 1 : 0), activityJobs: () => [],
+  return { handle, busy: () => Boolean(active) || queue.length > 0 || asks.busy(), activeCount: () => (active ? 1 : 0) + queue.length + asks.count(), activityJobs: () => [],
     async close() { closed = true; clearInterval(idleTimer); queue.length = 0; active?.controller.abort(); await asks.close(); return Promise.allSettled([pump, ...locks.values()].filter(Boolean)); } };
 }

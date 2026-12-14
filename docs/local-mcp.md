@@ -372,6 +372,14 @@ Tailscale 기기·tailnet 이름이나 등록을 바꾸면 주소가 달라질 �
 
 가사 타이밍이 없거나 원곡과 맞지 않으면 다운로드·자막 합성을 거절한다. 기존 영상 재생은 유지한다. 강제 정렬도 모델의 추정이며 늘인 음·반주·발음·겹치는 보컬 때문에 오차가 남을 수 있다. 실제 곡과 비교해야 하며 단어별 노래방 자막은 제공하지 않는다. SRT/VTT는 텍스트와 타이밍만 담고 MP4 글꼴·재질·모션을 유지하지 않는다. YouTube에는 별도 자막 파일로 직접 등록할 수 있으며 자동 업로드 기능은 추가하지 않는다. 글꼴 원본·출처·각 글꼴의 개별 라이선스는 `resources/fonts/mv-subtitles/`에 포함한다. 김정철손글씨는 정림건축의 자체 라이선스와 공식 원문 PDF를 함께 보존한다.
 
+## 화면과 같은 일을 AI도 (2026-12-15 보강)
+
+- 디렉터 캔버스: 카드 메뉴의 영상 일부 잘라내기(`clip`)·선명하게(`larger`)·이전 결과 되돌리기(`take`)를 `awiw_canvas_apply`로, 캔버스 이름 바꾸기·휴지통·복원·영구 삭제, 라이브러리에 보관, 캐릭터 고유 목소리로 저장, 립싱크 상태·준비와 `awiw_canvas_make`의 `lipsync`를 쓸 수 있다. 결과 넘기기(사람이 확인함 표시)와 단계 승인은 사람만 한다. 영구 삭제는 먼저 개수만 세고, `confirm: true`일 때 지운다.
+- 편집 › 이미지 색보정: `awiw_app_postprocess_transform_preview`/`save`의 `photo` 단계가 화면 색보정과 같은 계산으로 노출·밝기·대비·하이라이트·그림자·색온도·틴트·채도·생동감·선명도·비네트(-100~100)를 적용한다. 화면의 필터 프리셋은 브라우저 전용이라 제외하고, 분위기는 LUT로 낸다.
+- `awiw_comfy_memory_release`: ComfyUI가 쉬고 있을 때 올려 둔 모델을 내린다(이미지 편집·음악·영상의 모델 메모리 해제 버튼과 같음).
+- 설정 › 새 버전: `awiw_app_update_read`·`awiw_app_update_check`로 확인하고, `awiw_app_update_apply`는 사용자 승인 뒤에만 설치한다.
+- Synavique 관리: 대화 내용 읽기(`awiw_synavique_talk_read`), 대화별·새 대화 기본 AI 모델과 추론 단계 바꾸기. 메시지 보내기, 프로젝트 폴더·CLI 경로·권한 설정은 화면에서만 한다.
+
 ## 제공 범위와 아직 제공하지 않는 범위
 
 현재 MCP는 Comfy 환경·노드·워크플로·AWIW 소유 작업, Launcher·유지보수·Model Hub, Tasks·Settings, Civitai·Curate·Collections·Studio·Updates와 Music Video 제작의 명명된 작업을 제공한다. 정확한 기능과 입력은 `awiw_app_discover`와 `awiw_app_describe`로 확인한다.

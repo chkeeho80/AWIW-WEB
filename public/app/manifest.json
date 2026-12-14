@@ -173,7 +173,7 @@
     },
     {
       "path": "src/character-studio.js",
-      "sha256": "809d4cc603c283c2a5049a446e3210e6d3a9312ea4869dd98e33ab34355a61e3"
+      "sha256": "b906823d841aaa0905f9ccaddcfa3f4fbd5bbaa6c68f2c4e144fedf2a9f4c82a"
     },
     {
       "path": "src/choice-picker.css",
@@ -1005,7 +1005,7 @@
     },
     {
       "path": "src/locales/character-studio.js",
-      "sha256": "368b15e9b857c17bab837748840f6571d327fb2348f42efbc04215d152fd890d"
+      "sha256": "4cf2c38adf74f591b045eede6e16ecfac969ae23eecbce60a709e1ca77d334de"
     },
     {
       "path": "src/locales/comfy-execution.js",
@@ -1652,7 +1652,7 @@
     {
       "path": "public/app/app.js",
       "size": 356615,
-      "sha256": "332c097bfc089842ea3108dea48fc5b8aa8a417af5c4243ff220843503632d25"
+      "sha256": "ca7401e7b29b157d23282d4942f2568e20b57ab80e1ee2ed3824bd67900db01f"
     },
     {
       "path": "public/app/chunks/ai-connection-settings-MQREHMIV.js",
@@ -1665,9 +1665,9 @@
       "sha256": "a045df8772ccfdd0b20f7a55e24083013a8e2ca0eb6e6a1f8b52e66452d8f274"
     },
     {
-      "path": "public/app/chunks/character-studio-WSGC4XEW.js",
-      "size": 275032,
-      "sha256": "7e422bd63dc37b07a8f62f983e3a27301c5da6db66cbb69decedf6f5fc77bbd7"
+      "path": "public/app/chunks/character-studio-QMFGANVS.js",
+      "size": 265833,
+      "sha256": "9cf30d87b5e82996a03e31713deabd5faee8f2b1614236174b93daf1f7fc13c1"
     },
     {
       "path": "public/app/chunks/chunk-43CMI2TU.js",
@@ -2276,7 +2276,7 @@
     "/src/ai-connection-settings.js": "/public/app/chunks/ai-connection-settings-MQREHMIV.js",
     "/src/app.js": "/public/app/app.js",
     "/src/character-edit-session.js": "/public/app/chunks/character-edit-session-TU4G3OFX.js",
-    "/src/character-studio.js": "/public/app/chunks/character-studio-WSGC4XEW.js",
+    "/src/character-studio.js": "/public/app/chunks/character-studio-QMFGANVS.js",
     "/src/civitai-studio.js": "/public/app/chunks/civitai-studio-AW5PGEMC.js",
     "/src/comfy-node-guide.js": "/public/app/chunks/comfy-node-guide-QBQ72G6X.js",
     "/src/comfy.js": "/public/app/chunks/comfy-I56S43JI.js",

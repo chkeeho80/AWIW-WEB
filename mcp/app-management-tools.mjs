@@ -177,6 +177,24 @@ export function createAppManagementTools(http) {
     };
     tools.push(definition);
   }
+  // The Release models buttons of Image edit, Music and Video: unload what Comfy keeps on the graphics card, only while it is idle.
+  tools.push(tool('comfy_memory_release', 'Release loaded models in Comfy', 'Unload the models and caches the Comfy process of one environment keeps on the graphics card, as the Release models buttons of Image edit, Music and Video do. Use it between different big models (an edit model, then a video model, then a music model) when the next one would not fit. Only asked while Comfy is idle: with anything running or queued it is refused (409) and nothing is released. The next job loads its models again, so its first run is slower. Does not stop or restart Comfy.',
+    z.strictObject(env), input => ({ method: 'POST', path: `${environmentRoute(input)}/memory/release`, body: {} }),
+    value => ({ requested: value?.requested === true, reason: typeof value?.reason === 'string' ? value.reason : null }),
+    effect('comfy', 'memory-release', 'none', 'Unload the models Comfy keeps on the graphics card while it is idle.'), { ...writes, idempotentHint: true }));
+  // Settings › New version: read what is installed and offered, look for a new version, and install it (only after the person approves).
+  const update = value => ({ current: value?.current || null, status: value?.status || 'unknown', available: value?.available === true,
+    release: value?.release ? { id: value.release.id, version: value.release.version, publishedAt: value.release.publishedAt, prerelease: value.release.prerelease === true, notes: typeof value.release.notes === 'string' ? value.release.notes.slice(0, 4000) : '' } : null,
+    checkedAt: value?.checkedAt || null, error: value?.error || null, operation: value?.operation ? { status: value.operation.status, phase: value.operation.phase, version: value.operation.version, progress: value.operation.progress ?? null } : null,
+    canApply: value?.canApply === true, blockers: Array.isArray(value?.blockers) ? value.blockers.map(row => ({ code: row?.code, message: row?.message })) : [], activeTaskCount: value?.runtime?.activeTaskCount ?? null });
+  tools.push(tool('app_update_read', 'AWIW version and update', 'Read the installed AWIW version and what the last check found: whether a new version is available, its version, date and release notes, whether it can be installed now (canApply) and what blocks it (running work, for example). Does not check or install anything.',
+    z.strictObject({}), () => ({ path: '/api/app/updates' }), update, effect('app', 'update-read', 'none', 'Read the AWIW version and update state.')));
+  tools.push(tool('app_update_check', 'Look for a new AWIW version', 'Ask the official release list whether a newer AWIW version exists (the Settings button "Look for a new version"). It answers at once with status checking; read awiw_app_update_read a few seconds later for the result. Installs nothing.',
+    z.strictObject({}), () => ({ method: 'POST', path: '/api/app/updates/check', body: {} }), update, effect('app', 'update-check', 'none', 'Look for a new AWIW version.'), writes));
+  tools.push(tool('app_update_apply', 'Install the new AWIW version', 'Install the release that awiw_app_update_read offers, by its exact releaseId and version, once the person agreed. The person approves it in AWIW first. AWIW prepares the new version, checks that it starts, then restarts itself with it: this connection disconnects, and generations still running are interrupted (it is refused while work is running). After reconnecting, read awiw_app_update_read and awiw_app_runtime_read. Use one requestId and keep it: repeating the same requestId after an uncertain reply reads the same install instead of starting another.',
+    z.strictObject({ releaseId: z.string().min(1).max(200).regex(/^[^\u0000-\u001f]+$/), version: z.string().min(1).max(80).regex(/^[0-9A-Za-z.+-]+$/), requestId: uuid }),
+    input => ({ method: 'POST', path: '/api/app/updates/apply', body: { releaseId: input.releaseId, version: input.version, requestId: input.requestId } }), update,
+    effect('app', 'update-apply', 'required', 'Install a new AWIW version and restart AWIW; this connection disconnects.'), { ...writes, destructiveHint: true }));
   const terminal = input => `${environmentRoute(input)}/terminal`;
   const consoleActions = [
     ['create', 'Open Comfy console session', { ...env, title: label.optional() }, 'create', []],

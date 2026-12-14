@@ -11,10 +11,45 @@ const effect = (action, summary, confirmation = 'none') => ({ domain: 'synavique
 const row = item => ({ talkId: item.id, title: item.title, createdAt: item.createdAt, updatedAt: item.updatedAt,
   ...(item.deletedAt ? { movedToTrashAt: item.deletedAt } : {}), ...(item.running ? { answering: true } : {}) });
 const rows = data => ({ talks: (data?.rooms || []).map(row) });
+// Managing the talks (not talking in them: the caller is an AI already): read what was said, and which AI model and reasoning
+// level a talk, or every new talk, uses. Folders, CLI paths and permissions stay on the screen.
+const PROVIDERS = ['codex', 'claude', 'grok', 'gemini'];
+const pick = z.strictObject(Object.fromEntries(PROVIDERS.map(id => [id, z.string().max(150).regex(/^(?:[A-Za-z0-9][A-Za-z0-9._:/@-]*)?$/).optional()])));
+const choice = { models: pick.optional().describe('The model each AI uses, by AI (codex, claude, grok, gemini); empty uses that AI\'s own default.'),
+  reasoning: pick.optional().describe('The reasoning level each AI uses (for example low, medium, high), by AI; empty uses its default.') };
+const chosen = settings => ({ models: settings?.models || {}, reasoning: settings?.reasoning || {} });
+const said = item => ({ id: item.id, seq: item.seq, role: item.role, ...(item.provider ? { ai: item.provider } : {}), ...(item.kind && item.kind !== 'text' ? { kind: item.kind } : {}),
+  ...(item.status && item.status !== 'done' && item.status !== 'complete' ? { status: item.status } : {}), text: String(item.content ?? '').slice(0, 6000),
+  ...(String(item.content ?? '').length > 6000 ? { cut: true } : {}), ...(item.attachments?.length ? { attachments: item.attachments.length } : {}),
+  ...(item.mediaPreviews?.length ? { media: item.mediaPreviews.length } : {}), at: item.createdAt });
 const one = data => ({ talk: data?.room ? row(data.room) : null, ...(data?.purged ? { deletedForGood: true } : {}) });
 
 export function createSynaviqueTalkTools(http) {
   return [
+    createHttpTool(http, { name: 'synavique_talk_read', title: 'Read a Synavique talk',
+      description: 'Read what was said in one Synavique talk, oldest to newest within a page: who said it (user or which AI), the words (long ones are cut at 6000 characters), how many files and media came with it, and when. Without beforeSeq it reads the latest messages; to go further back give beforeSeq = page.firstSeq. Also returns the talk\'s AI model and reasoning choices. Nothing is sent.',
+      inputSchema: z.strictObject({ ...talk, limit: z.number().int().min(1).max(100).default(30), beforeSeq: z.number().int().positive().optional() }),
+      request: input => ({ method: 'GET', path: route(input), query: { view: 'timeline', limit: String(input.limit), ...(input.beforeSeq ? { beforeSeq: String(input.beforeSeq) } : {}) } }),
+      project: data => ({ talk: data?.room ? row(data.room) : null, choices: chosen(data?.room?.settings), answering: Boolean(data?.running),
+        messages: (data?.messages || []).map(said), page: { firstSeq: data?.page?.firstSeq ?? null, lastSeq: data?.page?.lastSeq ?? null, olderLeft: data?.page?.hasMoreBefore === true, total: data?.page?.totalCount ?? null } }),
+      annotations: readonlyHints, appEffect: effect('read-talk', 'Read the messages of one Synavique talk.') }),
+    createHttpTool(http, { name: 'synavique_talk_models', title: 'Choose the AI models of a Synavique talk',
+      description: 'Change which model and reasoning level each AI uses in one talk, as its settings on the screen do. Only the AIs named change. Refused while that talk is answering. The talk keeps its messages; its next answer starts a fresh AI session from them. Pick models from awiw_synavique_defaults_read.',
+      inputSchema: z.strictObject({ ...talk, ...choice }).refine(value => value.models || value.reasoning, 'Choose models or reasoning.'),
+      request: input => ({ method: 'PUT', path: route(input), body: { settings: { ...(input.models ? { models: input.models } : {}), ...(input.reasoning ? { reasoning: input.reasoning } : {}) } } }),
+      project: data => ({ talk: data?.room ? row(data.room) : null, choices: chosen(data?.room?.settings) }),
+      annotations: write, appEffect: effect('talk-models', 'Change the AI models of one Synavique talk.') }),
+    createHttpTool(http, { name: 'synavique_defaults_read', title: 'Synavique default AI models',
+      description: 'Read the models and reasoning levels every new Synavique talk starts with, and the models each signed-in AI offers.',
+      inputSchema: z.strictObject({}), request: () => ({ method: 'GET', path: `${base}/config` }),
+      project: data => ({ defaults: chosen(data?.defaults), offered: (Array.isArray(data?.providers) ? data.providers : []).map(item => ({ ai: item.id, ...(item.error ? { error: String(item.error).slice(0, 300) } : {}), models: (item.models || []).slice(0, 60).map(model => ({ id: model.id, name: model.name, reasoning: (model.reasoningEfforts || []).map(level => level.id) })) })) }),
+      annotations: readonlyHints, appEffect: effect('read-defaults', 'Read the default AI models of new Synavique talks.') }),
+    createHttpTool(http, { name: 'synavique_defaults_models', title: 'Choose the default AI models of new Synavique talks',
+      description: 'Change the model and reasoning level each AI uses in new Synavique talks. Talks that exist keep their own choices.',
+      inputSchema: z.strictObject(choice).refine(value => value.models || value.reasoning, 'Choose models or reasoning.'),
+      request: input => ({ method: 'PUT', path: `${base}/defaults`, body: { settings: { ...(input.models ? { models: input.models } : {}), ...(input.reasoning ? { reasoning: input.reasoning } : {}) } } }),
+      project: data => ({ defaults: chosen(data?.defaults) }),
+      annotations: write, appEffect: effect('default-models', 'Change the default AI models of new Synavique talks.') }),
     createHttpTool(http, { name: 'synavique_talk_list', title: 'List Synavique talks',
       description: 'List the talks on the Synavique page, newest first, or the talks in its trash. Each has an id, a name and when it was last used. Messages are not returned.',
       inputSchema: z.strictObject({ where: z.enum(['talks', 'trash']).default('talks') }),
