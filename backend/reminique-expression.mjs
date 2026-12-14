@@ -1,4 +1,4 @@
-import { expressionFields,isExpression,withExpression } from '../src/reminique-expression-fields.js';
+import { expressionFields,isExpression,varyExpression,withExpression } from '../src/reminique-expression-fields.js';
 import { requestIntent,requestWords } from './reminique-intent.mjs';
 import { parseLine } from './reminique-voice.mjs';
 import { openStyleTopics,styleCues } from './reminique-style.mjs';
@@ -91,6 +91,21 @@ export function deliveredExpressions(info,review){
   return rows;
 }
 
+// Neighbouring directions, not estimates of what a person will like.
+// The original suggestion always remains available.
+const alternatives={
+  warmPalette:'coolPalette',coolPalette:'warmPalette',
+  serene:'dreamlike',dreamlike:'wistful',wistful:'serene',tense:'wistful',joyful:'dreamlike',
+  diffuse:'backlight',backlight:'diffuse',hardLight:'diffuse',
+  fullBody:'closeUp',closeUp:'wideShot',wideShot:'closeUp',
+  staticCamera:'slowCamera',slowCamera:'staticCamera',fastCamera:'slowCamera',
+  piano:'guitar',guitar:'piano',violin:'cello',cello:'violin',saxophone:'flute',flute:'violin',
+  build:'fade',fade:'build',even:'build',
+  gentle:'whisper',whisper:'gentle',trembling:'solemn',solemn:'gentle',cheerful:'gentle',
+  near:'distant',distant:'near',
+};
+const keep=/평소(?:처럼|대로|와\s*같이)|늘\s*하던|그대로|똑같이|바꾸지|변화\s*없이|유지해|\b(?:as usual|same as (?:usual|always)|unchanged|keep (?:it|the same)|stick to)\b/i;
+
 export function expressionHints(rows,kind,idea,draft,blocked,prior={}){
   if(!rows?.length||requestIntent(requestWords(idea))!=='standard')return [];
   const request=directive(kind,idea);
@@ -98,7 +113,7 @@ export function expressionHints(rows,kind,idea,draft,blocked,prior={}){
   const text=request+' '+removeQuotes(expressionText(draft));
   if(negative.test(text))return [];
   const open=openStyleTopics(['imageShape','direction','tempo'],text);
-  const hints=[];
+  const hints=[],limit=kind==='voice'?500:4000;
   for(const field of styleKeys){
     const row=rows.find(r=>r.field===field&&r.state==='suggest');
     if(!row||!expressionAllowed(kind,field,blocked)||values(field,text).length||occupied[field]?.test(text))continue;
@@ -107,10 +122,14 @@ export function expressionHints(rows,kind,idea,draft,blocked,prior={}){
     if(field==='palette'&&(prior.photoTemperature||prior.videoSaturation))continue;
     if(field==='delivery'&&(prior.voiceTone||expressionText(draft).trim()))continue;
     const item={field,value:row.value,automatic:false};
-    const limit=kind==='voice'?500:4000;
     if(withExpression(kind,expressionText(draft),[...hints,item]).length>limit)continue;
     hints.push(item);
     if(hints.length===3)break;
+  }
+  if(!keep.test(text))for(const hint of hints){
+    const value=alternatives[hint.value];
+    const variant=hints.map(c=>c===hint?{...c,value}:c);
+    if(value&&withExpression(kind,expressionText(draft),variant).length<=limit)hint.alternative=value;
   }
   return hints;
 }
@@ -123,10 +142,14 @@ export function beforeExpressions(final,fields,hints){
   const text=expressionText(final);
   for(let i=(1<<hints.length)-1;i>0;i--){
     const items=hints.filter((_,index)=>i&(1<<index));
-    const suffix=withExpression(final.kind||'image','',items);
-    if(!text.endsWith(suffix))continue;
-    const base=text.slice(0,-suffix.length).replace(/,? $/,'');
-    if(withExpression(final.kind||'image',base,items)===text)return {original:{...final,[key]:base},fields:fields.filter(f=>f!==key),appended:items};
+    for(const change of [null,...items.filter(item=>item.alternative)]){
+      const appended=varyExpression(items,change?.field);
+      const suffix=withExpression(final.kind||'image','',appended);
+      if(!suffix||!text.endsWith(suffix))continue;
+      const base=text.slice(0,-suffix.length).replace(/,? $/,'');
+      if(withExpression(final.kind||'image',base,appended)===text)
+        return {original:{...final,[key]:base},fields:fields.filter(f=>f!==key),appended};
+    }
   }
   return {original:final,fields};
 }

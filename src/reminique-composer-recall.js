@@ -1,4 +1,5 @@
-import { isExpression, expressionLabel, withExpression } from './reminique-expression-fields.js';
+import { variationPicker } from './reminique-variation.js';
+import { isExpression, expressionLabel, varyExpression, withExpression } from './reminique-expression-fields.js';
 import { getLocale } from './i18n.js';
 import { resolveVideoDuration } from './composer-video-duration.js';
 
@@ -154,10 +155,13 @@ export function createComposerRecall(surface,remember=()=>{}){
       const summary=doc.createElement('span');
       const verb=doc.createElement('strong');verb.textContent=korean()?'적용':'Apply';
       apply.append(summary,verb);
+      const variation=variationPicker(doc,items,!korean(),()=>work.updateOffer());
       work.updateOffer=()=>{
         items=items.filter(item=>!work.touched.has(item.field));
         if(!items.length){clear();return;}
-        summary.textContent=items.map(label).join(' · ');
+        const preview=varyExpression(items,variation?.value);
+        summary.textContent=preview.map(label).join(' · ');
+        summary.setAttribute('aria-live','polite');
         apply.title=(korean()?'레미니크가 기억한 설정 적용 · ':'Apply remembered settings · ')+summary.textContent;
         apply.setAttribute('aria-label',apply.title);
       };
@@ -170,9 +174,12 @@ export function createComposerRecall(surface,remember=()=>{}){
         apply.disabled=true;
         // Recheck consent, saved preferences and controls at selection time.
         const serial=version;
-        void refresh(work,serial,items,confirmation).catch(()=>{if(serial===version)clear();});
+        if(variation)variation.disabled=true;
+        void refresh(work,serial,varyExpression(items,variation?.value),confirmation).catch(()=>{if(serial===version)clear();});
       };
-      box.append(apply,dismiss);
+      box.append(apply);
+      if(variation)box.append(variation);
+      box.append(dismiss);
       const attach=()=>{
         if(!matches(work)){clear();return;}
         const bar=root.querySelector('[data-composer-workbar="'+surface+'"]');
@@ -194,7 +201,7 @@ export function createComposerRecall(surface,remember=()=>{}){
       const requested=owner();
       const response=await fetch('/api/reminique/model-experience',{method:'POST',signal,
         headers:{'Content-Type':'application/json','X-AWIW-Request':'1'},
-        body:JSON.stringify({action:'compose',surface,idea:before.idea,...requested,confirm,fixed:Object.keys(work.fixed).length?work.fixed:undefined})});
+        body:JSON.stringify({action:'compose',surface,idea:before.idea,...requested,confirm,variation:confirm?selection?.find(c=>c.varied)?.field:undefined,fixed:Object.keys(work.fixed).length?work.fixed:undefined})});
       const data=response.ok?await response.json():null;
       if(serial!==version)return;
       const context=read(work);
@@ -212,6 +219,7 @@ export function createComposerRecall(surface,remember=()=>{}){
       if(selection){
         const approved=data.choices.filter(row=>(!isExpression(row.field)||row.confirmed)&&selection.some(prev=>prev.field===row.field&&prev.value===row.value));
         const selected=changes(context,approved,work);
+        if(selection.some(c=>c.varied)&&!selected.some(c=>c.varied&&c.confirmed)){clear();return;}
         fresh();
         for(const item of selected)apply(item);
         return;

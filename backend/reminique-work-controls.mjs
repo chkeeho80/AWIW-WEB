@@ -1,4 +1,4 @@
-import { isExpression } from '../src/reminique-expression-fields.js';
+import { isExpression, varyExpression } from '../src/reminique-expression-fields.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { cardSetting, cardValue, standaloneCard } from '../src/reminique-director-fields.js';
 import { videoFrameGrid } from './comfy-video-workflow.mjs';
@@ -97,7 +97,8 @@ export function createWorkControls({open,settings,now,optedOut}){
     (surface==='video'?identifier(scene):scene===undefined):
     identifier(canvas)&&scene===undefined&&['video','image'].includes(surface));
   function validRecall(body){
-    if(Object.keys(body).some(key=>!['action','surface','idea','work','scene','canvas','confirm','fixed'].includes(key)))return false;
+    if(Object.keys(body).some(key=>!['action','surface','idea','work','scene','canvas','confirm','fixed','variation'].includes(key)))return false;
+    if(body.variation!==undefined&&(!body.confirm||typeof body.variation!=='string'||!isExpression(body.variation)))return false;
     if(body.fixed!==undefined){
       const {fixed,surface,work,canvas}=body;
       if(!work||!['video','music'].includes(surface)||!fixed||typeof fixed!=='object'||Array.isArray(fixed)||
@@ -107,7 +108,7 @@ export function createWorkControls({open,settings,now,optedOut}){
     if(body.work===undefined)return body.canvas===undefined&&body.scene===undefined&&body.confirm===undefined;
     return owner(body)&&(body.confirm===undefined||identifier(body.confirm));
   }
-  function propose({surface,idea,work,scene,canvas,confirm,fixed},choices,scope){
+  function propose({surface,idea,work,scene,canvas,confirm,fixed,variation},choices,scope){
     if(canvas)choices=choices.filter(c=>isExpression(c.field)||cardSetting(surface,c.field,c.value)!==undefined);
     if(!work||!choices.length)return {choices};
     const context=preferenceContext(surface,idea),base={surface,work,scene,canvas,scope,context};
@@ -118,7 +119,11 @@ export function createWorkControls({open,settings,now,optedOut}){
       // A transient video gains its permanent id at the first autosave.
       if(!offer||offer.until<=now()||offer.scope!==scope||offer.surface!==surface||offer.query!==query||
         offer.canvas!==canvas||offer.scene!==scene||(offer.work!==work&&!(!canvas&&surface==='video'&&offer.work==='new')))return {choices:[]};
-      choices=choices.filter(c=>!c.automatic&&offer.items.some(o=>o.field===c.field&&o.value===c.value));
+      choices=choices.filter(c=>!c.automatic&&offer.items.some(o=>o.field===c.field&&o.value===c.value&&
+        (c.field!==variation||o.alternative===c.alternative)));
+      // Revalidate the selected trial against both snapshots before issuing
+      // any receipts. A lost alternative must never apply the usual value.
+      if(variation)choices=varyExpression(choices,variation);
     }
     const items=choices.filter(c=>!c.automatic);
     const result=choices.map(c=>{

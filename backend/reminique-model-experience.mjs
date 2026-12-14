@@ -322,8 +322,9 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
     const {original,fields,appended=[]}=beforeExpressions(final,editedFields,plan.hints);
     const {edits,outcomes,observed=[],verified}=verifiedEdits(plan,original,fields,fingerprint,reviewedPicks);
     const direction=unchanged||verified||plan.hash===fingerprint(original)?plan.direction:null;
-    // Adding a suggested palette must not generate its own supporting vote.
-    if(direction&&appended.some(h=>h.field==='palette'))direction.palette=false;
+    // Do not reinforce a trial through a side effect, such as a mood
+    // experiment changing the palette of the resulting image.
+    if(direction&&appended.some(h=>h.varied||h.field==='palette'))direction.palette=false;
     let recorded=false;
     const record=(asset,review) => {
       if(recorded||!asset)return;

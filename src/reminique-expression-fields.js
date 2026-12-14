@@ -67,3 +67,13 @@ export function withExpression(kind,original,items){
   if(!suffix)return original;
   return original?original+(kind==='voice'||/[.!?。]$/.test(original)?' ':', ')+suffix:suffix;
 }
+
+// Only one direction may differ. The server chooses an alternative for
+// each open field. The UI submits the field, never free-form replacement text.
+export function varyExpression(items,field){
+  if(!field)return items;
+  const source=items.find(c=>c.field===field);
+  if(!source||source.automatic||source.value===source.alternative||
+     !expressionLabel({field,value:source.alternative}))return [];
+  return items.map(c=>c===source?{...c,value:c.alternative,varied:true}:c);
+}

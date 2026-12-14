@@ -171,6 +171,13 @@ body.composer-page .composer-workbar .ci-change-in-menu { display:none !importan
   display:inline-flex; align-items:center; gap:7px; min-height:28px; min-width:0; border:0; border-radius:16px;
   cursor:pointer; color:inherit; background:none; font:inherit; font-size:12px; line-height:1.35; padding:0 8px;
 }
+.composer-workbar .rwc-offer:has(.rwc-variation) { max-width:min(45vw,460px); }
+.composer-workbar .rwc-variation {
+  field-sizing:content; flex:0 0 auto; min-width:86px; max-width:45%; height:28px; font:inherit; font-size:12px;
+  color:var(--ink); background:var(--surface); border:1px solid color-mix(in srgb,var(--accent) 28%,transparent);
+  padding:0 6px; border-radius:15px; cursor:pointer; text-overflow:ellipsis;
+}
+.composer-workbar .rwc-variation:focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
 .composer-workbar .rwc-apply::before {
   content:""; flex:none; width:13px; height:13px; border-radius:50%;
   background:radial-gradient(circle at 38% 32%,#faf9ff 0 5%,transparent 27%),conic-gradient(#b9a2ff,#7153c6,#6ae0c3,#b9a2ff);

@@ -1,4 +1,5 @@
-import { expressionLabel, withExpression } from './reminique-expression-fields.js';
+import { variationPicker } from './reminique-variation.js';
+import { expressionLabel, varyExpression, withExpression } from './reminique-expression-fields.js';
 import { getLocale } from './i18n.js';
 
 const L=(ko,en)=>getLocale()==='en'?en:ko;
@@ -82,11 +83,22 @@ export function adjustDraft(container,plan,model,finish){
     }
   }
   const selected=new Set(),hints=plan.expressionSuggestions||[];
+  let variation;
   if(hints.length){
     const row=add(form,'div',null,'hc-adjust-row');
     const title=add(row,'span',L('다시 쓴 작품에서','From reused works'));
     add(title,'small',L('고른 연출만 추가해요','Only add what you select'));
     const inputs=add(row,'div',null,'hc-adjust-inputs');
+    const choices=new Map();
+    let explanation;
+    const preview=()=>{
+      if(explanation)explanation.textContent=variation.value?variation.title:L('이번 초안에만 적용해요','For this draft only');
+      for(const cue of varyExpression(hints,variation?.value)){
+        const {input,chip}=choices.get(cue.field);
+        input.checked=!!cue.varied||selected.has(cue.field);
+        chip.textContent=(input.checked?'✓ ':'+ ')+expressionLabel(cue,getLocale()==='en');
+      }
+    };
     for(const cue of hints){
       const label=add(inputs,'label');
       const input=add(label,'input');
@@ -94,11 +106,23 @@ export function adjustDraft(container,plan,model,finish){
       const name=expressionLabel(cue,getLocale()==='en');
       const chip=add(label,'span','+ '+name);
       input.onchange=()=>{
-        if(input.checked)selected.add(cue);else selected.delete(cue);
-        chip.textContent=(input.checked?'✓ ':'+ ')+name;
+        if(input.checked)selected.add(cue.field);else selected.delete(cue.field);
+        if(variation?.value===cue.field){
+          variation.value='';
+          variation.dispatchEvent(new Event('change'));
+        }else preview();
       };
+      choices.set(cue.field,{input,chip});
       input.onfocus=()=>{chip.style.outline='1px solid currentColor';};
       input.onblur=()=>{chip.style.outline='';};
+    }
+    variation=variationPicker(form.ownerDocument,hints,getLocale()==='en',preview);
+    if(variation){
+      const trial=add(form,'div',null,'hc-adjust-row');
+      const label=add(trial,'label',L('한 가지만 다르게','Change one thing'));
+      label.htmlFor=variation.id='hc-variation';
+      explanation=add(label,'small',L('이번 초안에만 적용해요','For this draft only'));
+      add(trial,'div',null,'hc-adjust-inputs').append(variation);
     }
   }
   const footer=add(form,'footer');
@@ -111,9 +135,9 @@ export function adjustDraft(container,plan,model,finish){
       const value=read();
       if(value!==initial)changes[field]=value;
     }
-    if(selected.size){
+    if(selected.size||variation?.value){
       const field=plan.kind==='voice'?'instruction':'prompt';
-      changes[field]=withExpression(plan.kind,plan[field]||'',hints.filter(cue=>selected.has(cue)));
+      changes[field]=withExpression(plan.kind,plan[field]||'',varyExpression(hints,variation?.value).filter(c=>c.varied||selected.has(c.field)));
     }
     finish({changes,picked:[...picked]});
   };

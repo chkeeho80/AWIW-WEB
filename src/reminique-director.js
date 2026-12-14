@@ -1,4 +1,5 @@
-import { isExpression, expressionLabel, withExpression } from './reminique-expression-fields.js';
+import { variationPicker } from './reminique-variation.js';
+import { isExpression, expressionLabel, varyExpression, withExpression } from './reminique-expression-fields.js';
 import { getLocale } from './i18n.js';
 import { standaloneCard, cardSetting, cardValue } from './reminique-director-fields.js';
 
@@ -88,14 +89,14 @@ export function createDirectorRecall({board,selected,request,checkpoint,touch,pa
     const {node,draft,target}=job;
     let data;
     try{
-      data=await request(endpoint,{action:'compose',...owner(node),idea:job.prompt,confirm,fixed:fixed.get(node)});
+      data=await request(endpoint,{action:'compose',...owner(node),idea:job.prompt,confirm,variation:confirm?job.variation:undefined,fixed:fixed.get(node)});
     }catch{if(active===job)cancel();return;}
     if(!current(job))return;
     if(!Array.isArray(data?.choices))return cancel();
     const cues=data.choices.filter(c=>isExpression(c.field)&&!c.automatic);
     const prompt=withExpression(node.kind,node.prompt,cues);
     const changes=data.choices.filter(c=>{
-      if(confirm&&!job.options.some(o=>o.field===c.field&&o.value===c.value))return false;
+      if(confirm&&!job.preview.some(o=>o.field===c.field&&o.value===c.value))return false;
       if(isExpression(c.field))return !c.automatic&&prompt!==node.prompt&&
         prompt.length<=4000&&(!(target.maxLength>0)||prompt.length<=target.maxLength);
       const key=property(c.field);
@@ -103,6 +104,7 @@ export function createDirectorRecall({board,selected,request,checkpoint,touch,pa
         cardSetting(node.kind,c.field,c.value)!==undefined;
     });
     const apply=changes.filter(c=>isExpression(c.field)?confirm&&c.confirmed:c.receipt&&(confirm||c.automatic));
+    if(confirm&&job.variation&&!apply.some(c=>c.varied&&c.field===job.variation))return cancel();
     const options=changes.filter(c=>!c.automatic);
     if(!confirm&&data.offer&&options.length){
       job.options=options;
@@ -138,9 +140,17 @@ export function createDirectorRecall({board,selected,request,checkpoint,touch,pa
     box.className='dc-bar-row';
     box.setAttribute('data-dc-reminique','');
     label.className='dc-cap';
-    label.textContent=[ko?'레미니크':'Reminique',...job.options.map(c=>
-      isExpression(c.field)?expressionLabel(c,!ko):c.field==='seconds'?c.value+(ko?'초':' s'):cardSetting(job.node.kind,c.field,c.value))].join(' · ');
+    label.setAttribute('aria-live','polite');
+    const preview=field=>{
+      job.variation=field||undefined;
+      job.preview=varyExpression(job.options,field);
+      label.textContent=[ko?'레미니크':'Reminique',...job.preview.map(c=>
+        isExpression(c.field)?expressionLabel(c,!ko):c.field==='seconds'?c.value+(ko?'초':' s'):cardSetting(job.node.kind,c.field,c.value))].join(' · ');
+    };
+    preview();
     box.append(label);
+    const variation=variationPicker(doc,job.options,!ko,preview);
+    if(variation){variation.classList.add('dc-btn');box.append(variation);}
     const button=(name,action)=>{
       const el=doc.createElement('button');
       el.type='button';el.className='dc-btn';el.textContent=name;
@@ -150,7 +160,10 @@ export function createDirectorRecall({board,selected,request,checkpoint,touch,pa
       });
       box.append(el);
     };
-    button(ko?'적용':'Apply',()=>void refresh(job,offer));
+    button(ko?'적용':'Apply',()=>{
+      if(variation)variation.disabled=true;
+      void refresh(job,offer);
+    });
     button(ko?'닫기':'Dismiss',()=>{drafts.delete(job.node);cancel();});
     return box;
   }
