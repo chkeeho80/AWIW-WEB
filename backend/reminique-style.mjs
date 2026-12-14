@@ -43,7 +43,7 @@ function palette(frames) {
   if (cool*2>frames.length) return 'coolPalette';
 }
 
-const cues={
+export const styleCues={
   fullBody:/전신\s*(?:구도|샷|숏|촬영)|\bfull[- ](?:body|length) (?:shot|view|framing|portrait)\b/i,
   closeUp:/클로즈\s*업|얼굴\s*근접\s*촬영|\bclose[- ]?up\b/i,
   wideShot:/와이드\s*(?:샷|숏)|원경\s*(?:촬영|구도)|\bwide shot\b/i,
@@ -73,7 +73,7 @@ export function pickedStyle(kind,receipt,frames) {
   const text=video?receipt.info.settings?.prompt:receipt.info.settings?.style;
   if (typeof text!=='string'||!text||text.length>6000||negative.test(text.replaceAll('’',"'"))) return result;
   for (const topic of video?['pickedMotion','pickedShot','pickedLighting']:['pickedMusicArc']) {
-    const found=styleFields[topic].values.filter(value=>cues[value].test(text));
+    const found=styleFields[topic].values.filter(value=>styleCues[value].test(text));
     if (found.length===1) result[topic]=found[0];
   }
   return result;

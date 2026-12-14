@@ -1,3 +1,4 @@
+import { expressionLabel, withExpression } from './reminique-expression-fields.js';
 import { getLocale } from './i18n.js';
 
 const L=(ko,en)=>getLocale()==='en'?en:ko;
@@ -80,6 +81,26 @@ export function adjustDraft(container,plan,model,finish){
       button.type='button';button.onclick=()=>{picked.add(field);write(suggested);update();};
     }
   }
+  const selected=new Set(),hints=plan.expressionSuggestions||[];
+  if(hints.length){
+    const row=add(form,'div',null,'hc-adjust-row');
+    const title=add(row,'span',L('다시 쓴 작품에서','From reused works'));
+    add(title,'small',L('고른 연출만 추가해요','Only add what you select'));
+    const inputs=add(row,'div',null,'hc-adjust-inputs');
+    for(const cue of hints){
+      const label=add(inputs,'label');
+      const input=add(label,'input');
+      input.type='checkbox';input.name=cue.field;
+      const name=expressionLabel(cue,getLocale()==='en');
+      const chip=add(label,'span','+ '+name);
+      input.onchange=()=>{
+        if(input.checked)selected.add(cue);else selected.delete(cue);
+        chip.textContent=(input.checked?'✓ ':'+ ')+name;
+      };
+      input.onfocus=()=>{chip.style.outline='1px solid currentColor';};
+      input.onblur=()=>{chip.style.outline='';};
+    }
+  }
   const footer=add(form,'footer');
   const cancel=add(footer,'button',L('돌아가기','Back'));cancel.type='button';cancel.onclick=()=>finish(null);
   add(footer,'button',L('이대로 만들기','Make this'),'is-pri').type='submit';
@@ -89,6 +110,10 @@ export function adjustDraft(container,plan,model,finish){
     for(const [field,{initial,read}] of values){
       const value=read();
       if(value!==initial)changes[field]=value;
+    }
+    if(selected.size){
+      const field=plan.kind==='voice'?'instruction':'prompt';
+      changes[field]=withExpression(plan.kind,plan[field]||'',hints.filter(cue=>selected.has(cue)));
     }
     finish({changes,picked:[...picked]});
   };

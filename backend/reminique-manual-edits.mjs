@@ -1,3 +1,5 @@
+import { isExpression } from '../src/reminique-expression-fields.js';
+import { expressionHints } from './reminique-expression.mjs';
 import { useSuggestions } from './reminique-use-patterns.mjs';
 import { setupResultFeedback } from './reminique-result-feedback.mjs';
 import { knownSettings, setupEditUnits, combinationReader, conditionalEdits } from './reminique-combinations.mjs';
@@ -251,11 +253,13 @@ export function editHistory(db,blocked,now,filterKind,filterScene,project,known=
   const combinations=[...pairs.groups.values()].map(assess);
   const editOutcomes=[...outcomes.values()].map(item=>item.row).filter(row=>!filterScene||row.scene===filterScene);
   const choices=filterKind?conditionalEdits(manualEdits,combinations):manualEdits;
-  const patterns=readUses?.(db,blocked,now,filterKind,filterScene)||[];
+  const uses=readUses?.(db,blocked,now,filterKind,filterScene)||[];
+  const patterns=uses.filter(r=>!isExpression(r.field)),expressionPatterns=uses.filter(r=>isExpression(r.field));
   const suggestions=useSuggestions(patterns,choices,groups,outcomes,controls);
-  if(filterKind)return {manualEdits:[...suggestions,...choices.filter(row=>!suggestions.some(s=>s.field===row.field))],editOutcomes};
+  if(filterKind)return {manualEdits:[...suggestions,...choices.filter(row=>!suggestions.some(s=>s.field===row.field))],editOutcomes,expressionPatterns};
   const confirmed=combinations.filter(c=>c.value!==undefined&&!c.state).map(summaryContext);
   return {manualEdits:manualEdits.map(summaryContext),editOutcomes:editOutcomes.map(summaryContext),
+    ...(expressionPatterns.length?{expressionPatterns:expressionPatterns.map(summaryContext)}:{}),
     ...(patterns.length?{usePatterns:patterns.map(summaryContext)}:{}),
     ...(confirmed.length?{combinations:confirmed}:{})};
 }
@@ -296,12 +300,12 @@ export function preferManualEdits(db,blocked,now,idea,medium,items,topics,readUs
 
 // A fresh composer has no writer draft or output receipt. Return only
 // the matching coded choices, never evidence, prompts or other scenes.
-export function composerChoices(db,blocked,now,kind,idea,stated,style,project,fixed={},readUses){
+export function composerChoices(db,blocked,now,kind,idea,stated,style,project,fixed={},readUses,includeExpressions=false){
   const text=unquoted(idea);
   const open=automaticTopics(['imageShape','direction','duration','sound','tempo'],text);
   const scene=preferenceContext(kind,idea);
   if(!scene)return [];
-  const {manualEdits}=editHistory(db,blocked,now,kind,scene,project,knownSettings(kind,idea,fixed),readUses);
+  const {manualEdits,expressionPatterns}=editHistory(db,blocked,now,kind,scene,project,knownSettings(kind,idea,fixed),readUses);
   const choices=[];
   for(const {field,topic,value,state} of manualEdits){
     if(Object.hasOwn(fixed,field)||value===undefined||!allowed(kind,field,blocked))continue;
@@ -309,6 +313,7 @@ export function composerChoices(db,blocked,now,kind,idea,stated,style,project,fi
     if(!compatible(topic,stated[topic],value))continue;
     choices.push({field,value,automatic:style==='quiet'&&!state});
   }
+  if(includeExpressions)choices.push(...expressionHints(expressionPatterns,kind,idea,{kind},blocked,stated));
   return choices;
 }
 
@@ -320,7 +325,7 @@ export function manualPlan(db,blocked,now,idea,proposal,checks,task,style,readUs
   if(!scene)return;
   const values={},patch={},suggestions={};
   const open=automaticTopics(['imageShape','direction','duration','sound','tempo'],text);
-  const {manualEdits:history}=editHistory(db,blocked,now,kind,scene,undefined,knownSettings(kind,idea),readUses);
+  const {manualEdits:history,expressionPatterns}=editHistory(db,blocked,now,kind,scene,undefined,knownSettings(kind,idea),readUses);
   for(const [field,topic] of Object.entries(controls[kind])){
     if(!allowed(kind,field,blocked))continue;
     if(field==='seconds'&&kind==='music'&&proposal.lyrics?.trim())continue;
@@ -337,7 +342,7 @@ export function manualPlan(db,blocked,now,idea,proposal,checks,task,style,readUs
     if(style==='suggest'||row.state)suggestions[field]=row.value;
     else patch[field]=row.value;
   }
-  if(!Object.keys(values).length)return;
+  if(!Object.keys(values).length&&!expressionPatterns?.length)return;
   const applied=Object.keys(patch);
   if(patch.shape){
     const aligned=alignShot(text,proposal.prompt,patch.shape);
@@ -347,7 +352,8 @@ export function manualPlan(db,blocked,now,idea,proposal,checks,task,style,readUs
   for(const key of applied)shown[key]=patch[key];
   // The receipt keeps only coded fields. Don't retain a reference to any
   // mutable response object or the prompt adjusted for image framing.
-  return {kind,scene,shown,applied:[...applied],suggested:{...suggestions},patch:{...patch,...(applied.length?{editDefaults:applied}:{}),
+  const hints=expressionHints(expressionPatterns,kind,idea,{...proposal,...patch},blocked,task.defaults);
+  return {kind,scene,hints,shown,applied:[...applied],suggested:{...suggestions},patch:{...patch,...(applied.length?{editDefaults:applied}:{}),
     ...(Object.keys(suggestions).length?{editSuggestions:suggestions}:{})}};
 }
 
@@ -386,7 +392,7 @@ export function verifiedEdits(plan,final,fields=[],fingerprint,reviewed){
   // measured file. Neither a proposed value nor a save is a positive signal.
   const observed=Object.keys(shown).filter(field=>valid(kind,field,final[field]))
     .map(field=>({kind,scene,field,value:final[field]}));
-  return {edits,outcomes,observed};
+  return {edits,outcomes,observed,verified:true};
 }
 
 export function storeManualEdits(db,asset,edits,blocked,now){

@@ -1,3 +1,5 @@
+import { isExpression } from '../src/reminique-expression-fields.js';
+import { expressionAllowed } from './reminique-expression.mjs';
 import { createHash, randomUUID } from 'node:crypto';
 import { createUsePatterns, setupUsePatterns } from './reminique-use-patterns.mjs';
 import { isWorkspaceRequest } from './reminique-assist.mjs';
@@ -69,7 +71,7 @@ function delivery({kind,field,value},review){
 // Only the creation callback can bind an applied field to a saved result.
 // No links based on dates, titles, latest jobs or the current draft.
 export function createResultFeedback({open,settings,now,allowed,resultAsset}){
-  const permitted=(kind,field,blocked)=>Object.hasOwn(resultTopics,kind)&&Object.hasOwn(resultTopics[kind],field)&&
+  const permitted=(kind,field,blocked)=>isExpression(field)?expressionAllowed(kind,field,blocked):Object.hasOwn(resultTopics,kind)&&Object.hasOwn(resultTopics[kind],field)&&
     allowed(kind,field,blocked)&&!blocked.has(resultTopics[kind][field])&&!blocked.has(kind+'Signal');
   const uses=createUsePatterns({now,settings,revision,permitted});
   function bind(db,row,review,blocked){

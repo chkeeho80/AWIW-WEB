@@ -1,3 +1,4 @@
+import { isExpression, expressionLabel, withExpression } from './reminique-expression-fields.js';
 import { getLocale } from './i18n.js';
 import { resolveVideoDuration } from './composer-video-duration.js';
 
@@ -9,6 +10,7 @@ const writing={
 const shapeOf=(w,h)=>w===h?'square':w>h?'landscape':'portrait';
 const korean=()=>getLocale()==='ko';
 function label({field,value}){
+  if(isExpression(field))return expressionLabel({field,value},!korean());
   if(field==='shape')return korean()?{landscape:'가로',portrait:'세로',square:'정사각형'}[value]:{landscape:'Landscape',portrait:'Portrait',square:'Square'}[value];
   if(field==='seconds')return value+(korean()?'초':' s');
   if(field==='bpm')return value+' BPM';
@@ -126,6 +128,19 @@ export function createComposerRecall(surface,remember=()=>{}){
           add(()=>set('speaker',value));
         }
       }
+      const key=surface==='music'?'style':surface==='voice'?'instruct':'prompt';
+      const original=d[key]||'',input=query(key);
+      const cues=choices.filter(c=>isExpression(c.field)&&!c.automatic&&!work.touched.has(c.field));
+      if(cues.length&&editable(input)&&input.value===original&&(surface!=='voice'||!original.trim())){
+        const next=withExpression(surface,original,cues);
+        if(next!==original&&(!(input.maxLength>0)||next.length<=input.maxLength)){
+          // All listed cues share one apply button. Write once to avoid
+          // losing the next cue during an editor rerender.
+          cues.forEach((cue,i)=>result.push({...cue,apply:()=>{
+            if(!i&&query(key)?.value===original)set(key,next);
+          }}));
+        }
+      }
       return result;
     }
     function offer(work,items,confirmation){
@@ -191,11 +206,11 @@ export function createComposerRecall(surface,remember=()=>{}){
       }
       if(selection&&!confirm&&data.offer)return refresh(work,serial,selection,data.offer);
       const apply=item=>{
-        remember(target,item);
+        if(!isExpression(item.field))remember(target,item);
         item.apply();
       };
       if(selection){
-        const approved=data.choices.filter(row=>selection.some(prev=>prev.field===row.field&&prev.value===row.value));
+        const approved=data.choices.filter(row=>(!isExpression(row.field)||row.confirmed)&&selection.some(prev=>prev.field===row.field&&prev.value===row.value));
         const selected=changes(context,approved,work);
         fresh();
         for(const item of selected)apply(item);

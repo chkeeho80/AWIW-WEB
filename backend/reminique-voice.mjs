@@ -8,7 +8,7 @@ import { readVoiceWave } from './voice-audio-level.mjs';
 const quotes=/"([^"]*)"|“([^”]*)”|‘([^’]*)’|(?<!\w)'((?:[^']|(?<=\w)'(?=\w))*)'(?!\w)|「([^」]*)」|『([^』]*)』/g;
 const label=/(?:^|[,\n ]+)(?:대사|읽을\s*문장|낭독문|원문|script|line|text)\s*[:：]\s*(.+)$/is;
 const translation=/번역|의역|바꿔서|고쳐서|\b(?:translate|rewrite|paraphrase)\b/i;
-function parseLine(idea) {
+export function parseLine(idea) {
   const matches=[...idea.matchAll(quotes)];
   const direction=requestWords(idea.replace(quotes,' '));
   // A labelled script can contain quoted dialogue of its own.

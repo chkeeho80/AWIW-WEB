@@ -1,3 +1,4 @@
+import { isExpression, expressionLabel } from '../src/reminique-expression-fields.js';
 import { projectOf } from './reminique-preference-scope.mjs';
 
 const day=86400000;
@@ -21,6 +22,10 @@ export function setupUsePatterns(db){
     CREATE TRIGGER IF NOT EXISTS memory_exclude_use AFTER INSERT ON excluded BEGIN
       DELETE FROM memory_use_settings WHERE asset=NEW.asset OR parent=NEW.asset;
     END;
+    CREATE TRIGGER IF NOT EXISTS memory_drop_work_expression AFTER DELETE ON memory_result_links
+      WHEN NOT EXISTS(SELECT 1 FROM memory_result_links WHERE asset=OLD.asset) BEGIN
+      DELETE FROM memory_use_settings WHERE asset=OLD.asset;
+    END;
     CREATE TRIGGER IF NOT EXISTS memory_drop_verified_use AFTER DELETE ON memory_result_feedback BEGIN
       DELETE FROM memory_use_settings WHERE asset=OLD.asset AND field=OLD.field;
     END;`);
@@ -40,7 +45,7 @@ export function createUsePatterns({now,settings,revision,permitted}){
     return db.prepare('INSERT OR IGNORE INTO memory_use_actions VALUES(?,?,?,?)')
       .run(asset,field,event.target,event.time).changes;
   }
-  // Only measured, matching settings get a basis. Recording one is not a vote.
+  // Only checked settings and corroborated directions get a basis. Recording one is not a vote.
   function bind(db,{asset,field,stamp,kind,scene,value,at,scope,owner=asset,parent='',parentStamp=''}){
     const origin=projectOf(owner);
     if(!origin||!scope||!stamp)return 0;
@@ -116,13 +121,20 @@ export function createUsePatterns({now,settings,revision,permitted}){
     }
     const result=[];
     for(const {picks,sources,works,dates,firstDays,assets,...g} of groups.values()){
-      if(!assets.size)continue;
+      if(!assets.size||isExpression(g.field)&&!expressionLabel(g))continue;
       const picked=[...picks].some(asset=>assets.has(asset));
       result.push({...g,picked,sources:sources.size,works:works.size,days:dates.size,firstDays:firstDays.size});
     }
+    for(const row of result)if(isExpression(row.field))row.state=useState(result,row);
     return result;
   }
   return {bind,observe,read,forgetTarget,exclude,clear:()=>pending.clear()};
+}
+
+function useState(rows,{kind,scene,field,value,firstDays,works,picked}){
+  if(rows.some(r=>r.kind===kind&&r.scene===scene&&r.field===field&&r.value!==value))return 'mixed';
+  // Count an origin only on its first day, even when reused tomorrow.
+  return Math.min(firstDays,works)<(picked?2:3)?'watch':'suggest';
 }
 
 // An indirect pattern can only fill an open field with a suggestion.
@@ -130,7 +142,7 @@ export function createUsePatterns({now,settings,revision,permitted}){
 export function useSuggestions(rows,direct,groups,outcomes,topics){
   const suggestions=[];
   for(const row of rows){
-    const {kind,scene,field,value,firstDays,works,picked}=row;
+    const {kind,scene,field,value}=row;
     const same=r=>r.kind===kind&&r.scene===scene&&r.field===field;
     const edit=direct.find(same);
     row.topic=topics[kind][field];
@@ -141,18 +153,8 @@ export function useSuggestions(rows,direct,groups,outcomes,topics){
       row.state='direct';
       continue;
     }
-    if(rows.some(r=>same(r)&&r.value!==value)){
-      row.state='mixed';
-      continue;
-    }
-    const threshold=picked?2:3;
-    // A batch imported together and one of those files reused tomorrow
-    // are still only one day of independently chosen material.
-    if(Math.min(firstDays,works)<threshold){
-      row.state='watch';
-      continue;
-    }
-    row.state='suggest';
+    row.state=useState(rows,row);
+    if(row.state!=='suggest')continue;
     suggestions.push({kind,scene,field,value,topic:row.topic,state:'observed'});
   }
   return suggestions;

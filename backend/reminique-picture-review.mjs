@@ -1,3 +1,4 @@
+import { paletteSample, rememberPalette } from './reminique-palette.mjs';
 import { createHash } from 'node:crypto';
 import { pictureTargets } from './reminique-picture.mjs';
 
@@ -40,7 +41,7 @@ export async function measurePicture(buffer, { shape, prompt }) {
     checks.push({topic, target, actual, value:count ? Math.round(value*10)/10 : null,
       state:!actual ? 'uncertain' : actual === target ? 'match' : 'different'});
   }
-  return { width, height, checks };
+  return rememberPalette({ width, height, checks },paletteSample(data,width,height));
 }
 
 // Make one local, composition-preserving attempt. Keep the trial in memory;

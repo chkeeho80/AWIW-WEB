@@ -1,3 +1,4 @@
+import { isExpression } from '../src/reminique-expression-fields.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { cardSetting, cardValue, standaloneCard } from '../src/reminique-director-fields.js';
 import { videoFrameGrid } from './comfy-video-workflow.mjs';
@@ -107,7 +108,7 @@ export function createWorkControls({open,settings,now,optedOut}){
     return owner(body)&&(body.confirm===undefined||identifier(body.confirm));
   }
   function propose({surface,idea,work,scene,canvas,confirm,fixed},choices,scope){
-    if(canvas)choices=choices.filter(c=>cardSetting(surface,c.field,c.value)!==undefined);
+    if(canvas)choices=choices.filter(c=>isExpression(c.field)||cardSetting(surface,c.field,c.value)!==undefined);
     if(!work||!choices.length)return {choices};
     const context=preferenceContext(surface,idea),base={surface,work,scene,canvas,scope,context};
     const query=createHash('sha256').update(JSON.stringify([idea,fixed])).digest('hex');
@@ -122,6 +123,7 @@ export function createWorkControls({open,settings,now,optedOut}){
     const items=choices.filter(c=>!c.automatic);
     const result=choices.map(c=>{
       if(!confirm&&!c.automatic)return c;
+      if(isExpression(c.field))return {...c,confirmed:true};
       const receipt=remember(pending,{...base,field:c.field,value:c.value,mode:confirm?'selected':'automatic'});
       return {...c,receipt};
     });

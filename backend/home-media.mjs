@@ -237,7 +237,7 @@ export function createHomeMedia({ environment, modelHub, comfyRequest, voiceRequ
       ...videoTiming(recipe,current.seconds,generateAudio),seed:seed(),generateAudio,output:{...(recipe.defaults?.output || {}),format:'mp4'} };
     const result=await makeComfy(current,'video',settings);
     if (resolveVideo) {
-      current.review=await reviewVideo(resolveVideo,result.assetId,current,settings,AbortSignal.timeout(5000));
+      current.review=await reviewVideo(resolveVideo,result.assetId,current,settings,AbortSignal.timeout(5000),record?.palette?.());
       if (!current.controller.signal.aborted) record?.(result.assetId,current.review);
     }
     return result;

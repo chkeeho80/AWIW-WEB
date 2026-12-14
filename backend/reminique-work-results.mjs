@@ -1,3 +1,5 @@
+import { expressionAllowed } from './reminique-expression.mjs';
+import { paletteOf } from './reminique-palette.mjs';
 import { randomUUID } from 'node:crypto';
 import { revisionKey } from './reminique-evidence.mjs';
 import { receiptKey } from './reminique-creation.mjs';
@@ -151,7 +153,9 @@ export function createWorkResults({open,settings,now,allowed,optedOut,results,re
       const old=found.get(asset);
       if(old&&(old.key!==key||old.index!==index)||found.has(asset)&&!old){found.set(asset,null);return;}
       const {kind,attached}=fields[0];
-      found.set(asset,{asset,fields,scope,kind,source,at:attached,key,index,parent:'',
+      // A cue appended by the composer is not fresh evidence for that cue.
+      const promptedPalette=/\b(?:warm|cool) color palette\b/i.test(d.prompt||'');
+      found.set(asset,{asset,fields,scope,kind,source,at:attached,key,index,parent:'',promptedPalette,
         plan:{width:d.width,height:d.height,frames:d.frames,fps:d.fps,generateAudio:d.generateAudio,
           model:d.recipeId,voice:d.voice}});
       const ref=key+':'+index;
@@ -273,12 +277,13 @@ export function createWorkResults({open,settings,now,allowed,optedOut,results,re
     if(!current())throw invalid(409);
     const {asset,kind,fields,plan,stamp,scope,parent}=row,api=workMedia();
     const request=Object.fromEntries(fields.map(r=>[r.field,r.value]));
+    const colors=()=>!parent&&!row.promptedPalette&&row.source!=='editor'&&expressionAllowed(kind,'palette',settings().blocked);
     let review;
     if(kind==='image'){
       const {buffer}=await api.image(asset);
       review=await measurePicture(buffer,{shape:request.shape,prompt:''});
     }else if(kind==='video'){
-      review=await reviewVideo(api.video,asset,request,plan,signal);
+      review=await reviewVideo(api.video,asset,request,plan,signal,colors());
       if(parent||row.source==='editor'){
         // A derivative has no generation frame grid. Compare the original
         // proposal directly with the measured, rotation-aware orientation.
@@ -317,6 +322,11 @@ export function createWorkResults({open,settings,now,allowed,optedOut,results,re
         if(row.film&&db.prepare("UPDATE memory_result_feedback SET reused=1 WHERE asset=? AND field=? AND delivery='match' AND reused=0")
           .run(asset,r.field).changes)changed=true;
         matched=true;
+      }
+      const value=paletteOf(review);
+      if(matched&&value&&colors()){
+        const {scene,owner}=fields[0];
+        changed=!!results.uses.bind(db,{asset,field:'palette',kind,scene,value,at:row.at,scope,stamp,owner})||changed;
       }
       if(changed)db.exec('UPDATE memory_model_control SET revision=revision+1');
       db.exec('COMMIT');

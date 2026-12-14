@@ -1,7 +1,8 @@
+import { rememberPalette } from './reminique-palette.mjs';
 import { reconcileDraft } from './reminique-draft-meaning.mjs';
 import { requestWords } from './reminique-intent.mjs';
 import { alignShot, framing } from './reminique-picture.mjs';
-import { probeRegisteredMedia } from './reminique-media.mjs';
+import { probeRegisteredMedia, videoPalette } from './reminique-media.mjs';
 
 const words = idea => requestWords(idea.replace(/"[^"]*"|“[^”]*”|‘[^’]*’|(?<!\w)'[^']*'(?!\w)|「[^」]*」/g,' '));
 export function namesVideo(idea) {
@@ -84,7 +85,7 @@ export function videoTask(idea,receipt) {
 
 // Compare only what reached the final file. The requested duration and the
 // model's permitted frame count are distinct, even for an unedited draft.
-export async function reviewVideo(resolveVideo,assetId,request,settings,signal) {
+export async function reviewVideo(resolveVideo,assetId,request,settings,signal,inspectColors=false) {
   const {width,height,frames,fps,generateAudio}=settings;
   const orientation=(w,h)=>w===h?'square':w>h?'landscape':'portrait';
   const planned=frames/fps;
@@ -104,6 +105,10 @@ export async function reviewVideo(resolveVideo,assetId,request,settings,signal) 
     }
     if(Number.isFinite(+track.duration) && +track.duration>0)seconds=+track.duration;
     sound=streams.some(item=>item.codec_type==='audio');
+    if(inspectColors&&review.width*review.height<=36000000){
+      try{rememberPalette(review,await videoPalette(source,seconds,signal));}
+      catch{ /* A color sample is optional. */ }
+    }
   } catch {review.unavailable=true;}
   function add(topic,target,value,match=target===value){
     review.checks.push({topic,target,actual:value??null,state:value==null?'uncertain':match?'match':'different'});

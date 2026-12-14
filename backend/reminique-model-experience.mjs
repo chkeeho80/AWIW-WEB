@@ -1,3 +1,4 @@
+import { beforeExpressions, deliveredExpressions, expressionAllowed, expressionIntent } from './reminique-expression.mjs';
 import { createHash, randomUUID } from 'node:crypto';
 import { LOCAL_AI_CATALOG } from './local-ai-catalog.mjs';
 import { BRAIN_ORDER } from './ai-brain.mjs';
@@ -139,13 +140,13 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
     const initial=settings();
     if(!initial.active||initial.blocked.has('medium'))return empty;
     const project=controls.project(body);
-    const choices=composerChoices(open(),initial.blocked,now(),surface,idea,{},initial.style,project,body.fixed,readUses);
+    const choices=composerChoices(open(),initial.blocked,now(),surface,idea,{},initial.style,project,body.fixed,readUses,!!body.work);
     if(!choices.length)return empty;
     const stated=await readStated();
     const current=settings();
     if(!isWorkspaceRequest()||initial.scope!==current.scope||!current.active)return empty;
     const blocked=new Set([...initial.blocked,...current.blocked]);
-    const eligible=composerChoices(open(),blocked,now(),surface,idea,stated,current.style,project,body.fixed,readUses);
+    const eligible=composerChoices(open(),blocked,now(),surface,idea,stated,current.style,project,body.fixed,readUses,!!body.work);
     return controls.propose(body,eligible,current.scope);
   }
   function report(body,signal) {
@@ -197,16 +198,20 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
         const writer = writerId(brain);
         const receipt=randomUUID(), stage=medium(proposal.kind);
         const pairs=writers.has(writer)&&compare?compare(proposal):[];
-        let manual,patch;
+        let manual,patch,direction,hints;
         if(creativeTask && writers.has(writer) && brain.writerReason!=='original' && isWorkspaceRequest()){
           try{
             const current=settings();
             if(current.scope===scope){
-              const info=manualPlan(open(),new Set([...blocked,...current.blocked]),now(),idea,proposal,checks,creativeTask,style,readUses);
+              const omitted=new Set([...blocked,...current.blocked]);
+              const info=manualPlan(open(),omitted,now(),idea,proposal,checks,creativeTask,style,readUses);
               if(info){
                 patch=info.patch;
+                hints=info.hints;
+                if(hints.length)patch.expressionSuggestions=hints.map(h=>({...h}));
                 manual={kind:info.kind,scene:info.scene,shown:info.shown,applied:info.applied,suggested:info.suggested};
               }
+              direction=expressionIntent(proposal.kind||'image',idea,{...proposal,...patch},omitted);
             }
           }catch{ /* Optional suggestions cannot prevent creating the original draft. */ }
         }
@@ -219,7 +224,7 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
         // or pick a different model, but cannot declare what was advised.
         pending.set(receipt, {scope,blocked,writer,checks,verified,pairs,offer,stage,
           focus:guidance?.actor===writer ? guidance.topics : null,
-          manual,hash:fingerprint({...proposal,...patch}),until:now()+30*60000});
+          manual,direction,hints,hash:fingerprint({...proposal,...patch}),until:now()+30*60000});
         return {...patch,[stage==='render'?'pictureReceipt':stage+'Receipt']:receipt};
       };
       // This closure exists only during suggestion. Pending receipts contain
@@ -314,9 +319,13 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
     pending.delete(receipt);
     if (plan.until <= now() || optedOut(final.prompt) || !actors[plan.stage].has(final.model)) return;
     const unchanged = plan.hash === fingerprint(final);
-    const {edits,outcomes,observed=[]}=verifiedEdits(plan,final,editedFields,fingerprint,reviewedPicks);
+    const {original,fields,appended=[]}=beforeExpressions(final,editedFields,plan.hints);
+    const {edits,outcomes,observed=[],verified}=verifiedEdits(plan,original,fields,fingerprint,reviewedPicks);
+    const direction=unchanged||verified||plan.hash===fingerprint(original)?plan.direction:null;
+    // Adding a suggested palette must not generate its own supporting vote.
+    if(direction&&appended.some(h=>h.field==='palette'))direction.palette=false;
     let recorded=false;
-    return (asset,review) => {
+    const record=(asset,review) => {
       if(recorded||!asset)return;
       recorded=true;
       try {
@@ -350,10 +359,11 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
           if (plan.stage==='sfx' && review.kind==='sfx' && ['sfxLength','sfxSignal'].includes(check.topic)) add('sfx',final.model,check);
           if (plan.stage==='render' && grades.includes(check.topic)) add('render',final.model,check);
         }
-        if (!records.length && !pairs.length && !edits.length && !outcomes.length && !observed.length) return;
+        const cues=deliveredExpressions(direction,review);
+        if (!records.length && !pairs.length && !edits.length && !outcomes.length && !observed.length && !cues.length) return;
         const db = open();
         const measured = new Set();
-        const revision=(outcomes.length||observed.length)&&results.revision(asset);
+        const revision=(outcomes.length||observed.length||cues.length)&&results.revision(asset);
         let canReview=false;
         db.exec('BEGIN IMMEDIATE');
         try {
@@ -370,6 +380,12 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
             const omitted=new Set([...plan.blocked,...blocked]);
             for(const r of observed)added+=results.bind(db,{...r,asset,stamp:revision,at:now(),scope},review,omitted);
           }
+          if(revision)for(const {field,value} of cues){
+            const {kind,scene}=direction;
+            if(expressionAllowed(kind,field,blocked)){
+              added+=results.uses.bind(db,{asset,stamp:revision,at:now(),scope,kind,scene,field,value});
+            }
+          }
           for (const {values,action} of records) {
             if (!insert.run(...values,asset).changes) continue;
             added++;
@@ -383,6 +399,12 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
         if (review.canCorrect && measured.size) return corrections.bind(asset,final.model,review,scope,measured);
       } catch { /* Experience is optional. Never invalidate the review or retry a render. */ }
     };
+    record.palette=()=>{
+      if(!direction?.palette)return false;
+      const current=settings();
+      return current.scope===plan.scope&&expressionAllowed(direction.kind,'palette',current.blocked);
+    };
+    return record;
   }
   function reuse(...args){
     corrections.reuse(...args);

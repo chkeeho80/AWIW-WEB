@@ -1,3 +1,4 @@
+import { isExpression, expressionLabel, withExpression } from './reminique-expression-fields.js';
 import { getLocale } from './i18n.js';
 import { standaloneCard, cardSetting, cardValue } from './reminique-director-fields.js';
 
@@ -91,13 +92,17 @@ export function createDirectorRecall({board,selected,request,checkpoint,touch,pa
     }catch{if(active===job)cancel();return;}
     if(!current(job))return;
     if(!Array.isArray(data?.choices))return cancel();
+    const cues=data.choices.filter(c=>isExpression(c.field)&&!c.automatic);
+    const prompt=withExpression(node.kind,node.prompt,cues);
     const changes=data.choices.filter(c=>{
+      if(confirm&&!job.options.some(o=>o.field===c.field&&o.value===c.value))return false;
+      if(isExpression(c.field))return !c.automatic&&prompt!==node.prompt&&
+        prompt.length<=4000&&(!(target.maxLength>0)||prompt.length<=target.maxLength);
       const key=property(c.field);
       return Object.hasOwn(draft,key)&&draft[key]===node[key]&&cardValue(node,c.field)!==c.value&&
-        cardSetting(node.kind,c.field,c.value)!==undefined&&
-        (!confirm||job.options.some(o=>o.field===c.field&&o.value===c.value));
+        cardSetting(node.kind,c.field,c.value)!==undefined;
     });
-    const apply=changes.filter(c=>c.receipt&&(confirm||c.automatic));
+    const apply=changes.filter(c=>isExpression(c.field)?confirm&&c.confirmed:c.receipt&&(confirm||c.automatic));
     const options=changes.filter(c=>!c.automatic);
     if(!confirm&&data.offer&&options.length){
       job.options=options;
@@ -107,7 +112,10 @@ export function createDirectorRecall({board,selected,request,checkpoint,touch,pa
       const focused=target.ownerDocument.activeElement===target;
       const start=target.selectionStart,end=target.selectionEnd;
       checkpoint();
+      const directions=apply.filter(c=>isExpression(c.field));
+      if(directions.length)node.prompt=withExpression(node.kind,node.prompt,directions);
       for(const c of apply){
+        if(isExpression(c.field))continue;
         const key=property(c.field);
         delete draft[key];
         node[key]=cardSetting(node.kind,c.field,c.value);
@@ -131,7 +139,7 @@ export function createDirectorRecall({board,selected,request,checkpoint,touch,pa
     box.setAttribute('data-dc-reminique','');
     label.className='dc-cap';
     label.textContent=[ko?'레미니크':'Reminique',...job.options.map(c=>
-      c.field==='seconds'?c.value+(ko?'초':' s'):cardSetting(job.node.kind,c.field,c.value))].join(' · ');
+      isExpression(c.field)?expressionLabel(c,!ko):c.field==='seconds'?c.value+(ko?'초':' s'):cardSetting(job.node.kind,c.field,c.value))].join(' · ');
     box.append(label);
     const button=(name,action)=>{
       const el=doc.createElement('button');

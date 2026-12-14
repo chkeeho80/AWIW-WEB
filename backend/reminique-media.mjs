@@ -1,3 +1,4 @@
+import { paletteSample } from './reminique-palette.mjs';
 import { execFile } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { promisify } from 'node:util';
@@ -138,4 +139,25 @@ export async function sampleMedia(gallery,id,kind,signal){
   const stats=pcm?envelope(pcm):{};
   const sample={frames:frames.map(({at,color})=>({at,color})),segments,...stats,...(duration?{duration:round(duration)}:{})};
   return {sample,images:frames.map(f=>f.url),pcm,verify};
+}
+
+// Only short, registered clips. A cut between different palettes, a timeout
+// or an unavailable frame leaves color unknown without losing metadata.
+export async function videoPalette(source,seconds,signal){
+  if(!(seconds>=.8&&seconds<=30))return;
+  const budget=AbortSignal.any([signal,AbortSignal.timeout(2500)]);
+  let previous;
+  for(const fraction of [.12,.5,.86]){
+    await source.assertCurrent();
+    const bytes=await decode(require('ffmpeg-static'),[...mediaOptions('video'),'-nostdin','-threads','1',
+      '-ss',String(round(seconds*fraction)),'-i',source.path,'-map','0:V:0','-frames:v','1','-an','-sn','-dn',
+      '-vf','scale=32:32:flags=area','-pix_fmt','rgb24','-f','rawvideo','pipe:1'],budget,8192);
+    if(bytes.length!==3072)return;
+    const value=paletteSample(bytes,32,32,3);
+    if(!value||previous&&previous!==value)return;
+    previous=value;
+  }
+  await source.assertCurrent();
+  budget.throwIfAborted();
+  return previous;
 }
