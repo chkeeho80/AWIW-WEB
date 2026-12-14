@@ -1,7 +1,7 @@
 import { automaticTopics, duration } from './reminique-intent.mjs';
 import { alignShot } from './reminique-picture.mjs';
 import { HOME_VOICES } from './home-media.mjs';
-import { sceneFor } from './reminique-scene.mjs';
+import { peopleScenes, preferenceScene, sceneFor } from './reminique-scene.mjs';
 
 export { sceneFor, sceneFor as composerScene };
 
@@ -16,7 +16,8 @@ const controls={
 };
 const dayMs=86400000;
 const days90=90*dayMs;
-const scenes=['general','scenery','people'];
+const visualScenes=['general','scenery',...peopleScenes];
+const validScene=(kind,scene)=>(kind==='image'||kind==='video')?visualScenes.includes(scene):scene==='general';
 const interval=(n,min,max)=>Number.isFinite(n)&&n>=min&&n<=max;
 export function valid(kind,key,value){
   if(!Object.hasOwn(controls,kind)||!Object.hasOwn(controls[kind],key))return false;
@@ -78,16 +79,50 @@ function preference(votes){
   return stats;
 }
 
+// A direct choice belongs to one scene only. A plain people request may
+// still use matching days from a mix of people shots (as before), never
+// a habit seen only in a specific activity or a vote counted twice.
+function matchingGroups(groups,kind,scene){
+  if(!peopleScenes.includes(scene))return [...groups.values()];
+  const selected=[];
+  for(const field of Object.keys(controls[kind])){
+    const get=name=>groups.get(kind+'/'+name+'/'+field);
+    const exact=get(scene),parent=get('people');
+    if(scene!=='people'){
+      // Even one local edit takes this field out of the fallback pool.
+      // Other fields still inherit established people preferences.
+      if(exact)selected.push(exact);
+      else if(parent)selected.push({...parent,scene,inherited:true});
+      continue;
+    }
+    if(!parent)continue;
+    if(parent.dates.size>=3){selected.push(parent);continue;}
+    const candidates=peopleScenes.map(get).filter(Boolean);
+    const dates=new Map(),values=new Set();
+    for(const candidate of candidates)for(const [date,vote] of candidate.dates){
+      for(const value of vote.counts.keys())values.add(value);
+      if(!dates.has(date))dates.set(date,vote);
+    }
+    // Supplement sparse plain history only when every context agrees.
+    if(values.size===1&&dates.size>=3){
+      const newest=vote=>vote.counts.values().next().value.at;
+      selected.push({...parent,dates:new Map([...dates].sort((a,b)=>newest(b[1])-newest(a[1])))});
+    }else selected.push(parent);
+  }
+  return selected;
+}
+
 export function editHistory(db,blocked,now,filterKind,filterScene){
   if(blocked.has('medium'))return {manualEdits:[],editOutcomes:[]};
   const groups=new Map();
-  const filter=filterKind?' AND kind=? AND scene=?':'';
-  const args=[now-days90,now,...(filterKind?[filterKind,filterScene]:[])];
+  const contexts=peopleScenes.includes(filterScene)?peopleScenes:[filterScene];
+  const filter=filterKind?' AND kind=? AND scene IN ('+contexts.map(()=>'?').join(',')+')':'';
+  const args=[now-days90,now,...(filterKind?[filterKind,...contexts]:[])];
   const query=db.prepare('SELECT kind,scene,field,value,at FROM memory_manual_edits WHERE at>? AND at<=?'+filter+' ORDER BY at DESC');
   for(const {kind,scene,field,value,at} of query.iterate(...args)){
     let parsed;
     try{parsed=JSON.parse(value)}catch{continue}
-    if(!scenes.includes(scene)||!valid(kind,field,parsed)||!allowed(kind,field,blocked))continue;
+    if(!validScene(kind,scene)||!valid(kind,field,parsed)||!allowed(kind,field,blocked))continue;
     const key=kind+'/'+scene+'/'+field;
     if(!groups.has(key))groups.set(key,{kind,scene,field,topic:controls[kind][field],dates:new Map()});
     const {dates}=groups.get(key),date=new Date(at).toDateString();
@@ -98,21 +133,24 @@ export function editHistory(db,blocked,now,filterKind,filterScene){
     day.total++;
   }
   const outcomes=outcomeHistory(db,blocked,filter,args);
-  const manualEdits=[...groups].map(([key,{dates,...group}])=>{
+  const manualEdits=matchingGroups(groups,filterKind,filterScene).map(({dates,inherited,...group})=>{
     const votes=[...dates.values()].map(({counts,total})=>
       [...counts.values()].find(day=>day.hits*2>total)||{});
     const row={...group,...preference(votes)};
     if(row.value===undefined)return row;
-    const feedback=outcomes.get(key+'/'+JSON.stringify(row.value));
+    const reaction=context=>outcomes.get([row.kind,context,row.field,JSON.stringify(row.value)].join('/'));
+    const feedback=reaction(row.scene);
+    const parent=inherited&&reaction('people');
     const lastChoice=Math.max(votes[0].at,feedback?.selectedAt??0);
     // A deliberate new edit can release a hold. Automatic saves, preview
     // retention and simply waiting cannot reauthorise a corrected default.
     if(feedback?.row.paused&&lastChoice>feedback.pausedAt)feedback.row.paused=false;
-    if(feedback?.row.paused)row.state='paused';
+    if(feedback?.row.paused||(parent?.row.paused&&lastChoice<=parent.pausedAt))row.state='paused';
     else if(lastChoice<=now-30*dayMs)row.state='dormant';
     return row;
   });
-  return {manualEdits,editOutcomes:[...outcomes.values()].map(item=>item.row)};
+  const editOutcomes=[...outcomes.values()].map(item=>item.row).filter(row=>!filterScene||row.scene===filterScene);
+  return {manualEdits,editOutcomes};
 }
 
 const unquoted=idea=>idea.replace(/"[^"]*"|“[^”]*”|‘[^’]*’|「[^」]*」/g,' ');
@@ -133,13 +171,16 @@ export function preferManualEdits(db,blocked,now,idea,medium,items,topics){
   if(!Object.hasOwn(controls,kind)||blocked.has('medium'))return items;
   const fields=Object.values(controls[kind]);
   if(!items.some(item=>!item.stated&&fields.includes(controlTopic(item.topic))))return items;
-  const scene=sceneFor(kind,idea);
+  const scene=preferenceScene(kind,idea);
   if(!scene)return items;
   const text=unquoted(idea);
   const {manualEdits}=editHistory(db,blocked,now,kind,scene);
   const reserved=new Set();
   for(const row of manualEdits){
-    if(row.value===undefined)continue;
+    if(row.value===undefined){
+      if(scene==='peopleDance'||scene==='peopleDialogue')reserved.add(row.topic);
+      continue;
+    }
     if(row.topic==='duration'&&row.value<5&&/minimax|\bh3\b|미니맥스/i.test(text))continue;
     reserved.add(row.topic);
   }
@@ -151,7 +192,7 @@ export function preferManualEdits(db,blocked,now,idea,medium,items,topics){
 export function composerChoices(db,blocked,now,kind,idea,stated,style){
   const text=unquoted(idea);
   const open=automaticTopics(['imageShape','direction','duration','sound','tempo'],text);
-  const scene=sceneFor(kind,idea);
+  const scene=preferenceScene(kind,idea);
   if(!scene)return [];
   const {manualEdits}=editHistory(db,blocked,now,kind,scene);
   const choices=[];
@@ -168,7 +209,7 @@ export function manualPlan(db,blocked,now,idea,proposal,checks,task,style){
   const kind=proposal.kind||'image';
   if(!Object.hasOwn(controls,kind)||blocked.has('medium'))return;
   const text=unquoted(idea);
-  const scene=sceneFor(kind,idea);
+  const scene=preferenceScene(kind,idea);
   if(!scene)return;
   const values={},patch={},suggestions={};
   const open=automaticTopics(['imageShape','direction','duration','sound','tempo'],text);
@@ -267,7 +308,7 @@ function outcomeHistory(db,blocked,filter,args){
   for(const {kind,scene,field,proposed,outcome,at,composer} of query.iterate(...args)){
     let value;
     try{value=JSON.parse(proposed)}catch{continue}
-    if(!scenes.includes(scene)||!valid(kind,field,value)||!allowed(kind,field,blocked)||
+    if(!validScene(kind,scene)||!valid(kind,field,value)||!allowed(kind,field,blocked)||
       !['automatic','kept','changed','selected','revised','skipped'].includes(outcome))continue;
     const key=[kind,scene,field,JSON.stringify(value)].join('/');
     if(!groups.has(key))groups.set(key,{kind,scene,field,topic:controls[kind][field],value,

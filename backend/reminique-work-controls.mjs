@@ -2,7 +2,8 @@ import { createHash, randomUUID } from 'node:crypto';
 import { videoFrameGrid } from './comfy-video-workflow.mjs';
 import { requestedVideoFrameCount } from '../src/composer-video-duration.js';
 import { workControlTokens } from './reminique-assist.mjs';
-import { allowed, valid, composerScene, storeEditOutcomes } from './reminique-manual-edits.mjs';
+import { allowed, valid, storeEditOutcomes } from './reminique-manual-edits.mjs';
+import { preferenceScene } from './reminique-scene.mjs';
 import { requestIntent, requestWords } from './reminique-intent.mjs';
 
 const fields={image:['shape'],video:['shape','seconds','generateAudio'],music:['seconds','bpm'],voice:['voice'],edit:['shape']};
@@ -97,7 +98,7 @@ export function createWorkControls({open,settings,now,optedOut}){
   }
   function propose({surface,idea,work,scene,confirm},choices,scope){
     if(!work||!choices.length)return {choices};
-    const context=composerScene(surface,idea),base={surface,work,scene,scope,context};
+    const context=preferenceScene(surface,idea),base={surface,work,scene,scope,context};
     const query=createHash('sha256').update(idea).digest('hex');
     if(confirm){
       const offer=offers.get(confirm);
@@ -147,7 +148,7 @@ export function createWorkControls({open,settings,now,optedOut}){
       const draft=surface==='video'?item.scenes?.find(row=>row.id===p.scene)?.settings:item.snapshot?.draft;
       const text=String(surface==='music'?draft?.style||'':draft?.prompt||'');
       if(text.length>4000||optedOut(text)||requestIntent(requestWords(text))!=='standard')continue;
-      const context=composerScene(kind,text);
+      const context=preferenceScene(kind,text);
       if(!context||p.mode&&p.context!==context)continue;
       const work=workHash(surface,item.id),asset=feedbackKey(work,p.scene,scope),key=asset+':'+p.field;
       const entry=changes.get(key)||{work,asset,kind,surface,context,scene:p.scene,field:p.field,item,prior};

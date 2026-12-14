@@ -65,7 +65,8 @@ export function renderModelExperience(data,L,esc) {
     const edits=data.manualEdits||[],outcomes=data.editOutcomes||[];
     if(!edits.length&&!outcomes.length)return '';
     const media={image:L('그림','Picture'),video:L('영상','Video'),music:L('음악','Music'),sfx:L('효과음','Sound effect'),voice:L('음성','Voice')};
-    const scenes={general:L('일반','General'),scenery:L('풍경','Scenery'),people:L('인물','People')};
+    const scenes={general:L('일반','General'),scenery:L('풍경','Scenery'),people:L('인물','People'),
+      peopleDance:L('인물 · 춤','People · Dance'),peopleDialogue:L('인물 · 대화','People · Conversation')};
     function value(row){
       if(row.value===undefined)return L('관찰 중','Observing');
       if(row.field==='seconds')return row.value+L('초',' s');
@@ -104,6 +105,8 @@ export function renderModelExperience(data,L,esc) {
     return `<details class="rms-assessment rms-edits"><summary>${L('내가 조정한 초안','My draft edits')}</summary>
       <p>${L('최근 90일 중 직접 수정한 마지막 7일을 살펴봐요. 같은 값을 고른 날이 사흘 이어지면 새 설정을 참고해요. 예전에 자주 쓴 값은 이틀 만에 다시 반영될 수 있어요.',
         'We look at the last seven days you edited a setting in the past 90 days. Three matching edit days in a row can set a new preference. A previous preference may return after two.')}</p>
+      ${edits.some(row=>row.scene==='peopleDance'||row.scene==='peopleDialogue')?`<p>${L('춤과 대화 장면에서 고른 설정은 따로 기억해요. 그 장면에서 아직 고르지 않은 항목은 기존 인물 설정을 참고할 수 있어요.',
+        'Dance and conversation scenes have separate preferences. For settings you haven’t edited in that scene, existing people preferences can still apply.')}</p>`:''}
       ${edits.map(row=>`<div class="rms-sample"><span>${label(row)}</span><span>${value(row)}
         <small>${L('수정 '+row.days+'일',row.days+' active days')}</small></span></div>
         ${status(row)?`<p>${status(row)}</p>`:''}`).join('')}</details>${review}`;

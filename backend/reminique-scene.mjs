@@ -5,7 +5,7 @@ import { readCreativeIntent } from './reminique-creative-intent.mjs';
 // writer hints. Keep the original request and its setting constraints intact.
 function readScene(idea,kind){
   const text=idea.normalize('NFKC').toLowerCase().trim()
-    .replace(/(?:대신에?|아니라|아닌|빼\s*줘(?:요)?|(?:나오|보이|등장하|넣|그리)지\s*(?:않는|않게|마(?:세요)?))(?=\s|[,.!?]|$)/g,'말고')
+    .replace(/(?:대신에?|아니라|아닌|빼\s*줘(?:요)?|(?:나오|보이|등장하|넣|그리|추|나누|하)지\s*(?:않는|않게|않고|마(?:세요)?))(?=\s|[,.!?]|$)/g,'말고')
     .replace(/\b(?:rather than|instead of|not(?! only)|omit|remove)\b/g,'without');
   let cursor=0,visible='';
   const parts=readCreativeIntent(text,kind);
@@ -24,7 +24,7 @@ function nouns(ko,en){
   return new RegExp('(?<![가-힣])(?:'+ko+')(?='+suffix+'(?![가-힣]))|\\b(?:'+en+')\\b','g');
 }
 const people=nouns(
-  '인물(?:화|사진|샷)?|초상(?:화|사진)?|셀카|댄스|무용수|댄서|사람|행인|남자(?:아이)?|여자(?:아이)?|남성|여성|소녀|소년|아이|어린이|아기|학생|청년|노인|할머니|할아버지|연인|커플|가족|여행자|여행객|승객|직장인|관광객|가수|배우',
+  '인물(?:화|사진|샷)?|초상(?:화|사진)?|셀카|무용수|댄서|사람|행인|남자(?:아이)?|여자(?:아이)?|남성|여성|소녀|소년|아이|어린이|아기|학생|청년|노인|할머니|할아버지|연인|커플|가족|여행자|여행객|승객|직장인|관광객|가수|배우',
   'people|persons?|(?:lone|human) figures?|men|man|women|woman|boys?|girls?|child(?:ren)?|kids?|bab(?:y|ies)|couples?|students?|travel(?:l)?ers?|passengers?|dancers?|musicians?|pedestrians?|selfies?|headshots?|someone|portraits?(?= (?:and|alongside|beside|of (?:him|her|me|us))\\b)');
 const landscape=nouns('풍경(?:화|사진)?|경치|경관|자연경관|전경|야경|파노라마',
   'scenery|landscapes?(?![- ](?:oriented|format|orientation|framing|mode|layout|aspect|frame|video|clip|image|picture|photo|canvas)\\b)|cityscapes?|seascapes?|panoramas?');
@@ -74,22 +74,53 @@ function otherSubject(parts){
   return false;
 }
 
+// Match the visible action, not the performer's occupation, the music
+// or the subject of the conversation. A cut between actions is not a
+// reason to give one of them credit for the whole work.
+const dance=/(?<![가-힣])(?:춤(?:을)?\s*(?:[추춘출춰]|선보|보여|연습)|댄스|군무|안무(?!가)|춤(?=\s|$))|\b(?:danc(?:e|es|ing|ed)|choreography)\b/g;
+const conversation=/(?<![가-힣])(?:대화|담소|수다|이야기(?:를)?\s*(?:하|나누|주고받)|얘기(?:를)?\s*(?:하|나누|주고받)|대사(?:를)?\s*주고받)|\b(?:conversations?|dialogues?|talking|chatting|conversing|(?:talks?|chats?) (?:to|with|together)|(?:having|have|has) a chat)\b/g;
+function action(text,pattern){
+  for(const hit of text.matchAll(pattern)){
+    const before=text.slice(Math.max(0,hit.index-36),hit.index);
+    const after=text.slice(hit.index+hit[0].length,hit.index+hit[0].length+40);
+    if(/(?:\b(?:about|discussing|sound of|listening to|watching|discuss|voiceover with|audio with) |(?:배경음|배경음악|음악|소리)으로 )$/.test(before))continue;
+    if(/^(?:에\s*(?:대해|관해|대한)|(?:의|를|을|가|이|은|는)?\s*(?:음악|곡|소리|목소리|사운드|음성|효과음|자막|내레이션|장르|영상만 보|없이|없[는게]|금지|제외))/.test(after)||
+       /^[- ](?:music|track|song|floor|hall|studio|shoes?|audio|voice|sound|bubbles?|lights?|flames?|waves?|robot)\b/.test(after))continue;
+    if(pattern===dance&&/^(?:화|홀|장르|곡|장(?!면)|음악|\s*배틀에\s*(?:관해|관한|대해|대한))/.test(after))continue;
+    if(/^(?:는|하는)\s*(?:사람|인물|남자|여자)(?:들)?(?:은|는|이|가)?\s*배경에만/.test(after))continue;
+    if(pattern===conversation&&/^(?:창|방|록|체|형|문)/.test(after))continue;
+    if(role(text,hit)==='background')continue;
+    return true;
+  }
+  return false;
+}
+export const peopleScenes=Object.freeze(['people','peopleDance','peopleDialogue']);
+
+export function sceneFor(kind,idea){
+  const scene=preferenceScene(kind,idea);
+  return peopleScenes.includes(scene)?'people':scene;
+}
+
 // General is a real preference pool. For a mixed scene without a clear
 // priority, abstain from both recall and learning instead of voting there.
-export function sceneFor(kind,idea){
+export function preferenceScene(kind,idea){
   if(kind!=='image'&&kind!=='video')return 'general';
   const {text,parts}=readScene(idea,kind);
   const human=evidence(text,people),view=evidence(text,landscape);
+  const nonhuman=/(?:강아지|고양이|동물|로봇|불꽃|빛줄기|파도)|\b(?:dog|cat|robot|flames?|lights?|waves?)\b/.test(text);
+  const visible=!!human||!(nonhuman||parts.some(p=>p.type==='exclude'&&evidence(p.text,people)));
+  const dancing=visible&&action(text,dance);
+  const talking=visible&&action(text,conversation)&&(!!human||!/^talking about\b/.test(text));
+  const subject=dancing&&talking?null:dancing?'peopleDance':talking?'peopleDialogue':'people';
   const outdoor=parts.some(p=>p.type==='weather'||p.type==='time');
   const setting=evidence(text,place)||(outdoor&&/(?:^|\s)플랫폼(?![가-힣])|\b(?:station|platform)\b(?! wagon)/.test(text));
   // The editor can ask while the user pauses mid-sentence, before the
   // subject has been typed. Do not commit a location as a default yet.
   if(setting&&/(?:에서|[가-힣][는던])$/.test(text))return null;
   const personFocus=human==='focus',viewFocus=view==='focus'||setting==='focus';
-  if(human&&(view||setting)&&/(?:전환|교차 편집|번갈아)|\b(?:cut to|transitions? to|alternating)\b/.test(text))return null;
-  if(personFocus||viewFocus)return personFocus===viewFocus?null:personFocus?'people':'scenery';
-  if(human&&view)return null;
-  if(human)return 'people';
+  if((human||dancing||talking)&&(view||setting)&&/(?:전환|교차 편집|번갈아)|\b(?:cut to|transitions? to|alternating)\b/.test(text))return null;
+  if(personFocus||viewFocus)return personFocus===viewFocus?null:personFocus?subject:'scenery';
+  if(human||dancing||talking)return view?null:subject;
   if(view)return 'scenery';
   if(!setting)return 'general';
   // A location used as context for another subject does not turn a
