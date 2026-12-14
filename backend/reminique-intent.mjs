@@ -35,7 +35,7 @@ const fresh=[
   /색다르게|색다른|새롭게만|완전(?:히)?\s*새로|아예\s*새로|처음부터\s*새로|새롭게\s*처음부터|새로운\s*(?:방식|시도|접근|스타일)/,
   /\b(?:start fresh|from scratch|fresh (?:start|approach)|something (?:new|different)|(?:different (?:from|than)|unlike|opposite (?:of|to)) .{0,18}(?:usual|normal|before|last time))\b/i,
 ];
-const experiment=/실험적|실험\s*(?:삼아|해\s*보|해\s*볼|으로|용으로)|(?:모험|도전)적(?:으로|인)|\b(?:experiment(?:al|ally|ing)?|try something unusual)\b/i;
+const experiment=/이번(?:에|\s*한\s*번)?만(?:큼은)?|일회성|테스트용(?:으로)?|\b(?:one[- ]off|just (?:this once|this time|for today)|for testing only)\b|실험적|실험\s*(?:삼아|해\s*보|해\s*볼|으로|용으로)|(?:모험|도전)적(?:으로|인)|\b(?:experiment(?:al|ally|ing)?|try something unusual)\b/i;
 const resume=[
   /(?:지난번|저번|이전|어제|아까|방금|하던|작업\s*중인|앞서|이\s*작품).{0,36}(?:처럼|같이|같은|대로|떠올려|참고해|참고해서|이어받아|이어\s*(?:가|서|줘)|계속|마저)/,
   /(?:이어서|마저)\s*(?:해|하|만들|진행|작업)|(?:이전|지난|같은)\s*(?:작품|프로젝트|작업).{0,16}이어/,

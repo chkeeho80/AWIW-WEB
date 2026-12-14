@@ -4,15 +4,12 @@ import { videoFrameGrid } from './comfy-video-workflow.mjs';
 import { requestedVideoFrameCount } from '../src/composer-video-duration.js';
 import { workControlTokens } from './reminique-assist.mjs';
 import { allowed, valid, storeEditOutcomes } from './reminique-manual-edits.mjs';
-import { preferenceScene } from './reminique-scene.mjs';
+import { projectKey, cardKey, legacyCardKey, preferenceContext } from './reminique-preference-scope.mjs';
 import { requestIntent, requestWords } from './reminique-intent.mjs';
 
 const fields={image:['shape'],video:['shape','seconds','generateAudio'],music:['seconds','bpm'],voice:['voice'],edit:['shape']};
 const identifier=value=>typeof value==='string' && /^[a-zA-Z0-9_-]{1,200}$/.test(value);
 const kindOf=surface=>surface==='edit'?'video':surface;
-const workHash=(surface,id)=>(surface==='canvas'?'work:canvas:':'work:')+
-  createHash('sha256').update(JSON.stringify([surface,id])).digest('hex');
-const cardHash=(board,item)=>workHash('canvas',[board.id,item.id]);
 function shape({width,height}){
   if(![width,height].every(n=>Number.isInteger(n)&&n>=64&&n<=16384))return;
   return width===height?'square':width>height?'landscape':'portrait';
@@ -105,7 +102,7 @@ export function createWorkControls({open,settings,now,optedOut}){
   function propose({surface,idea,work,scene,canvas,confirm},choices,scope){
     if(canvas)choices=choices.filter(c=>cardSetting(surface,c.field,c.value)!==undefined);
     if(!work||!choices.length)return {choices};
-    const context=preferenceScene(surface,idea),base={surface,work,scene,canvas,scope,context};
+    const context=preferenceContext(surface,idea),base={surface,work,scene,canvas,scope,context};
     const query=createHash('sha256').update(idea).digest('hex');
     if(confirm){
       const offer=offers.get(confirm);
@@ -161,9 +158,9 @@ export function createWorkControls({open,settings,now,optedOut}){
       const draft=canvas?item:surface==='video'?item.scenes?.find(row=>row.id===p.scene)?.settings:item.snapshot?.draft;
       const text=String(surface==='music'?draft?.style||'':draft?.prompt||'');
       if(text.length>4000||optedOut(text)||requestIntent(requestWords(text))!=='standard')continue;
-      const context=preferenceScene(kind,text);
+      const context=preferenceContext(kind,text);
       if(!context||p.mode&&p.context!==context)continue;
-      const work=canvas?cardHash(after,item):workHash(surface,item.id),asset=feedbackKey(work,p.scene,scope),key=asset+':'+p.field;
+      const work=canvas?cardKey(after,item):projectKey(surface,item.id),asset=feedbackKey(work,p.scene,scope),key=asset+':'+p.field;
       const entry=changes.get(key)||{work,asset,kind,surface,canvas,context,scene:p.scene,field:p.field,item,prior};
       if(p.mode)entry.proposal=p;
       else if(matches(entry,p.value,item))entry.edit=p;
@@ -175,9 +172,11 @@ export function createWorkControls({open,settings,now,optedOut}){
     try{
       let count=0;
       for(const item of removed){
-        const prefix=(canvas?cardHash(before,item):workHash(surface,item.id))+':*';
-        count+=db.prepare('DELETE FROM memory_manual_edits WHERE asset GLOB ?').run(prefix).changes;
-        count+=db.prepare('DELETE FROM memory_edit_outcomes WHERE asset GLOB ?').run(prefix).changes;
+        const keys=canvas?[cardKey(before,item),legacyCardKey(before,item)]:[projectKey(surface,item.id)];
+        for(const key of keys){
+          count+=db.prepare('DELETE FROM memory_manual_edits WHERE asset GLOB ?').run(key+':*').changes;
+          count+=db.prepare('DELETE FROM memory_edit_outcomes WHERE asset GLOB ?').run(key+':*').changes;
+        }
       }
       for(const entry of changes.values()){
         const {kind,work,context,field,edit,proposal,prior}=entry;
@@ -193,5 +192,9 @@ export function createWorkControls({open,settings,now,optedOut}){
       db.exec('COMMIT');
     }catch(error){db.exec('ROLLBACK');throw error;}
   }
-  return {issue,commit,validRecall,propose,clear(){pending.clear();offers.clear();}};
+  function project({canvas,surface,work}){
+    if(canvas)return projectKey('canvas',canvas);
+    if(work&&work!=='new')return projectKey(surface,work);
+  }
+  return {issue,commit,validRecall,propose,project,clear(){pending.clear();offers.clear();}};
 }

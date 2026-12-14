@@ -1,7 +1,8 @@
 import { automaticTopics, duration } from './reminique-intent.mjs';
 import { alignShot } from './reminique-picture.mjs';
 import { HOME_VOICES } from './home-media.mjs';
-import { peopleScenes, preferenceScene, sceneFor } from './reminique-scene.mjs';
+import { peopleScenes, sceneFor } from './reminique-scene.mjs';
+import { contextOf, knownGenre, preferenceContext, projectOf, splitContext } from './reminique-preference-scope.mjs';
 
 export { sceneFor, sceneFor as composerScene };
 
@@ -17,7 +18,10 @@ const controls={
 const dayMs=86400000;
 const days90=90*dayMs;
 const visualScenes=['general','scenery',...peopleScenes];
-const validScene=(kind,scene)=>(kind==='image'||kind==='video')?visualScenes.includes(scene):scene==='general';
+function validScene(kind,context){
+  const [scene]=splitContext(context);
+  return knownGenre(kind,context)&&(['image','video'].includes(kind)?visualScenes.includes(scene):scene==='general');
+}
 const interval=(n,min,max)=>Number.isFinite(n)&&n>=min&&n<=max;
 export function valid(kind,key,value){
   if(!Object.hasOwn(controls,kind)||!Object.hasOwn(controls[kind],key))return false;
@@ -82,17 +86,19 @@ function preference(votes){
 // A direct choice belongs to one scene only. A plain people request may
 // still use matching days from a mix of people shots (as before), never
 // a habit seen only in a specific activity or a vote counted twice.
-function matchingGroups(groups,kind,scene){
+function matchingGroups(groups,kind,context){
+  if(!context)return [...groups.values()];
+  const [scene,genre]=splitContext(context);
   if(!peopleScenes.includes(scene))return [...groups.values()];
   const selected=[];
   for(const field of Object.keys(controls[kind])){
-    const get=name=>groups.get(kind+'/'+name+'/'+field);
+    const get=name=>groups.get(kind+'/'+contextOf(name,genre)+'/'+field);
     const exact=get(scene),parent=get('people');
     if(scene!=='people'){
       // Even one local edit takes this field out of the fallback pool.
       // Other fields still inherit established people preferences.
       if(exact)selected.push(exact);
-      else if(parent)selected.push({...parent,scene,inherited:true});
+      else if(parent)selected.push({...parent,scene:context,inherited:true});
       continue;
     }
     if(!parent)continue;
@@ -112,36 +118,103 @@ function matchingGroups(groups,kind,scene){
   return selected;
 }
 
-export function editHistory(db,blocked,now,filterKind,filterScene){
+// Cards on one board have one collective vote each day. A tie inside that
+// project contributes no direction, even when many shots were edited.
+function dailyChoices(dates,project){
+  return [...dates.values()].flatMap(({projects})=>{
+    if(project&&!projects.has(project))return [];
+    const counts=new Map();
+    for(const [id,{counts:choices,total}] of projects){
+      if(project&&id!==project)continue;
+      const best=[...choices.values()].find(c=>c.hits*2>total);
+      if(!best)continue;
+      const {value,at}=best;
+      if(!counts.has(value))counts.set(value,{value,at,works:new Set()});
+      counts.get(value).works.add(id);
+    }
+    const size=project?1:projects.size;
+    return [[...counts.values()].find(c=>c.works.size*2>size)||{}];
+  });
+}
+
+function choose(dates,project){
+  const local=project?dailyChoices(dates,project):[];
+  const personal=dailyChoices(dates);
+  if(local.length){
+    const setting=preference(local);
+    if(setting.value!==undefined)return {setting,at:local[0].at};
+  }
+  // A run in one work cannot replace a preference corroborated elsewhere.
+  // Keep mixed days undecided and keep the seven-day rule for shared values.
+  const support=new Map();
+  for(const vote of personal){
+    if(!vote.works)continue;
+    if(!support.has(vote.value))support.set(vote.value,{days:0,works:new Set()});
+    const tally=support.get(vote.value);
+    tally.days++;
+    for(const id of vote.works)tally.works.add(id);
+  }
+  const shared=personal.filter(v=>{
+    const tally=support.get(v.value);
+    // One new conflicting choice still puts a common default on hold.
+    // Repeated choices confined to the same work belong to that work.
+    return !tally||tally.days<3||tally.works.size>=2;
+  });
+  const setting=shared.length?preference(shared):{};
+  if(setting.value!==undefined){
+    const recent=shared.slice(0,7).filter(v=>v.value===setting.value);
+    if(new Set(recent.flatMap(v=>[...v.works])).size>=2 &&
+        (!local.length||local[0].value===setting.value))return {setting,at:shared[0].at};
+  }
+  const stats=preference(personal);
+  if(stats.value!==undefined){
+    stats.workValue=stats.value;
+    delete stats.value;
+    stats.singleWork=true;
+  }
+  return {setting:stats};
+}
+
+function summaryContext(row){
+  const [scene,genre]=splitContext(row.scene);
+  return genre?{...row,scene,genre}:row;
+}
+
+export function editHistory(db,blocked,now,filterKind,filterScene,project){
   if(blocked.has('medium'))return {manualEdits:[],editOutcomes:[]};
   const groups=new Map();
-  const contexts=peopleScenes.includes(filterScene)?peopleScenes:[filterScene];
+  const [subject,genre]=filterScene?splitContext(filterScene):[];
+  const contexts=peopleScenes.includes(subject)?peopleScenes.map(s=>contextOf(s,genre)):[filterScene];
   const filter=filterKind?' AND kind=? AND scene IN ('+contexts.map(()=>'?').join(',')+')':'';
   const args=[now-days90,now,...(filterKind?[filterKind,...contexts]:[])];
-  const query=db.prepare('SELECT kind,scene,field,value,at FROM memory_manual_edits WHERE at>? AND at<=?'+filter+' ORDER BY at DESC');
-  for(const {kind,scene,field,value,at} of query.iterate(...args)){
+  const query=db.prepare('SELECT asset,kind,scene,field,value,at FROM memory_manual_edits WHERE at>? AND at<=?'+filter+' ORDER BY at DESC');
+  for(const {asset,kind,scene,field,value,at} of query.iterate(...args)){
+    const id=projectOf(asset);
+    if(!id)continue;
     let parsed;
     try{parsed=JSON.parse(value)}catch{continue}
     if(!validScene(kind,scene)||!valid(kind,field,parsed)||!allowed(kind,field,blocked))continue;
     const key=kind+'/'+scene+'/'+field;
     if(!groups.has(key))groups.set(key,{kind,scene,field,topic:controls[kind][field],dates:new Map()});
     const {dates}=groups.get(key),date=new Date(at).toDateString();
-    if(!dates.has(date))dates.set(date,{counts:new Map(),total:0});
-    const day=dates.get(date);
+    if(!dates.has(date))dates.set(date,{counts:new Map(),projects:new Map()});
+    const {counts,projects}=dates.get(date);
+    if(!counts.has(parsed))counts.set(parsed,{at});
+    if(!projects.has(id))projects.set(id,{counts:new Map(),total:0});
+    const day=projects.get(id);
     if(!day.counts.has(parsed))day.counts.set(parsed,{value:parsed,at,hits:0});
     day.counts.get(parsed).hits++;
     day.total++;
   }
-  const outcomes=outcomeHistory(db,blocked,filter,args);
+  const outcomes=outcomeHistory(db,blocked,filter,args,project);
   const manualEdits=matchingGroups(groups,filterKind,filterScene).map(({dates,inherited,...group})=>{
-    const votes=[...dates.values()].map(({counts,total})=>
-      [...counts.values()].find(day=>day.hits*2>total)||{});
-    const row={...group,...preference(votes)};
+    const {setting,at}=choose(dates,project);
+    const row={...group,...setting};
     if(row.value===undefined)return row;
     const reaction=context=>outcomes.get([row.kind,context,row.field,JSON.stringify(row.value)].join('/'));
     const feedback=reaction(row.scene);
-    const parent=inherited&&reaction('people');
-    const lastChoice=Math.max(votes[0].at,feedback?.selectedAt??0);
+    const parent=inherited&&reaction(contextOf('people',genre));
+    const lastChoice=Math.max(at,feedback?.selectedAt??0);
     // A deliberate new edit can release a hold. Automatic saves, preview
     // retention and simply waiting cannot reauthorise a corrected default.
     if(feedback?.row.paused&&lastChoice>feedback.pausedAt)feedback.row.paused=false;
@@ -150,7 +223,8 @@ export function editHistory(db,blocked,now,filterKind,filterScene){
     return row;
   });
   const editOutcomes=[...outcomes.values()].map(item=>item.row).filter(row=>!filterScene||row.scene===filterScene);
-  return {manualEdits,editOutcomes};
+  if(filterKind)return {manualEdits,editOutcomes};
+  return {manualEdits:manualEdits.map(summaryContext),editOutcomes:editOutcomes.map(summaryContext)};
 }
 
 const unquoted=idea=>idea.replace(/"[^"]*"|“[^”]*”|‘[^’]*’|「[^」]*」/g,' ');
@@ -171,14 +245,14 @@ export function preferManualEdits(db,blocked,now,idea,medium,items,topics){
   if(!Object.hasOwn(controls,kind)||blocked.has('medium'))return items;
   const fields=Object.values(controls[kind]);
   if(!items.some(item=>!item.stated&&fields.includes(controlTopic(item.topic))))return items;
-  const scene=preferenceScene(kind,idea);
+  const scene=preferenceContext(kind,idea);
   if(!scene)return items;
   const text=unquoted(idea);
   const {manualEdits}=editHistory(db,blocked,now,kind,scene);
   const reserved=new Set();
   for(const row of manualEdits){
     if(row.value===undefined){
-      if(scene==='peopleDance'||scene==='peopleDialogue')reserved.add(row.topic);
+      if(row.singleWork||['peopleDance','peopleDialogue'].includes(splitContext(scene)[0]))reserved.add(row.topic);
       continue;
     }
     if(row.topic==='duration'&&row.value<5&&/minimax|\bh3\b|미니맥스/i.test(text))continue;
@@ -189,12 +263,12 @@ export function preferManualEdits(db,blocked,now,idea,medium,items,topics){
 
 // A fresh composer has no writer draft or output receipt. Return only
 // the matching coded choices, never evidence, prompts or other scenes.
-export function composerChoices(db,blocked,now,kind,idea,stated,style){
+export function composerChoices(db,blocked,now,kind,idea,stated,style,project){
   const text=unquoted(idea);
   const open=automaticTopics(['imageShape','direction','duration','sound','tempo'],text);
-  const scene=preferenceScene(kind,idea);
+  const scene=preferenceContext(kind,idea);
   if(!scene)return [];
-  const {manualEdits}=editHistory(db,blocked,now,kind,scene);
+  const {manualEdits}=editHistory(db,blocked,now,kind,scene,project);
   const choices=[];
   for(const {field,topic,value,state} of manualEdits){
     if(value===undefined||!allowed(kind,field,blocked))continue;
@@ -209,7 +283,7 @@ export function manualPlan(db,blocked,now,idea,proposal,checks,task,style){
   const kind=proposal.kind||'image';
   if(!Object.hasOwn(controls,kind)||blocked.has('medium'))return;
   const text=unquoted(idea);
-  const scene=preferenceScene(kind,idea);
+  const scene=preferenceContext(kind,idea);
   if(!scene)return;
   const values={},patch={},suggestions={};
   const open=automaticTopics(['imageShape','direction','duration','sound','tempo'],text);
@@ -302,10 +376,10 @@ export function storeEditOutcomes(db,asset,rows,blocked,now){
   return added;
 }
 
-function outcomeHistory(db,blocked,filter,args){
+function outcomeHistory(db,blocked,filter,args,project){
   const groups=new Map();
-  const query=db.prepare("SELECT kind,scene,field,proposed,outcome,at,CASE WHEN asset GLOB 'work:canvas:*' THEN 'director' WHEN asset GLOB 'work:*' THEN 'composer' END AS origin FROM memory_edit_outcomes WHERE at>? AND at<=?"+filter+' ORDER BY at DESC');
-  for(const {kind,scene,field,proposed,outcome,at,origin} of query.iterate(...args)){
+  const query=db.prepare("SELECT asset,kind,scene,field,proposed,outcome,at,CASE WHEN asset GLOB 'work:canvas:*' THEN 'director' WHEN asset GLOB 'work:*' THEN 'composer' END AS origin FROM memory_edit_outcomes WHERE at>? AND at<=?"+filter+' ORDER BY at DESC');
+  for(const {asset,kind,scene,field,proposed,outcome,at,origin} of query.iterate(...args)){
     let value;
     try{value=JSON.parse(proposed)}catch{continue}
     if(!validScene(kind,scene)||!valid(kind,field,value)||!allowed(kind,field,blocked)||
@@ -319,9 +393,10 @@ function outcomeHistory(db,blocked,filter,args){
       row[origin]??={};
       row[origin][outcome]=(row[origin][outcome]||0)+1;
     }
-    if(outcome==='automatic'||outcome==='skipped')continue;
+    const id=projectOf(asset);
+    if(!id||outcome==='automatic'||outcome==='skipped')continue;
     const date=new Date(at).toDateString();
-    if(!row.dates.has(date))row.dates.set(date,{changes:0,selections:0,kept:0});
+    if(!row.dates.has(date))row.dates.set(date,{changes:0,selections:0,kept:0,correctedBy:new Set()});
     const day=row.dates.get(date);
     // Rows are newest first. A later preview must not move the time of
     // an earlier explicit selection or correction on the same day.
@@ -331,6 +406,7 @@ function outcomeHistory(db,blocked,filter,args){
     }else if(outcome==='kept')day.kept++;
     else{
       day.changes++;
+      day.correctedBy.add(id);
       day.changedAt??=at;
     }
   }
@@ -341,12 +417,15 @@ function outcomeHistory(db,blocked,filter,args){
     let previous,pausedAt=0,selectedAt=0;
     for(const day of [...dates.values()].reverse()){
       const corrected=day.changes>day.kept+day.selections;
-      if(corrected&&previous!==undefined&&day.changedAt-previous<14*dayMs)pausedAt=day.changedAt;
+      if(corrected&&previous&&day.changedAt-previous.changedAt<14*dayMs){
+        const works=new Set([...previous.correctedBy,...day.correctedBy]);
+        if(works.size>=2||works.has(project))pausedAt=day.changedAt;
+      }
       if(day.selections>day.changes){
         selectedAt=day.selectedAt;
         pausedAt=0;
       }
-      previous=corrected?day.changedAt:undefined;
+      previous=corrected?day:undefined;
     }
     row.paused=!!pausedAt;
     results.set(key,{row,pausedAt,selectedAt});

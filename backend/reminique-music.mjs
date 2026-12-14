@@ -1,3 +1,4 @@
+import { genres, musicGenres } from './reminique-preference-scope.mjs';
 import { reconcileDraft } from './reminique-draft-meaning.mjs';
 import { exactLength, requestWords } from './reminique-intent.mjs';
 import { musicBpmPattern as bpmPattern, plainLyricLines, SUNG_SECONDS, sungSeconds } from './home-media.mjs';
@@ -13,13 +14,6 @@ export function namesMusic(idea) {
 const tempos={slow:80,moderate:110,fast:140};
 const tempoBand=bpm=>bpm<90?'slow':bpm<130?'moderate':'fast';
 const validBpm=value=>Number.isInteger(value) && value>=10 && value<=300;
-const genres=[
-  ['jazz',/재즈|재즈풍|재즈곡|\bjazz\b/i],['lo-fi',/로우?파이|\blo[- ]?fi\b/i],
-  ['hip hop',/힙합|\bhip[- ]?hop\b/i],['ballad',/발라드|\bballad\b/i],
-  ['rock',/록\s*(?:음악|밴드|스타일|곡)|락\s*(?:음악|밴드|스타일|곡)|\brock\b/i],
-  ['classical',/클래식|\bclassical\b/i],['ambient',/앰비언트|\bambient\b/i],
-  ['electronic',/전자\s*음악|\belectronic\b/i],['pop',/(?<![가-힣])팝(?:송|음악)?|\bpop\b/i],
-];
 const instrumental=/연주곡|기악곡|인스트루멘털|(?:가사|보컬|노랫소리|목소리|노래)\s*(?:는|은|를|을|이|가)?\s*(?:없이|없는|빼|없게|제외|금지|넣지\s*마)|\b(?:instrumental|(?:no|without)(?: any)? (?:vocals?|lyrics?|singing))\b/i;
 const sung=/(?:남성|여성|여자|남자|혼성)\s*보컬|(?:가사|보컬)\s*(?:는|은|를|을|이|가)?\s*(?:포함|넣|있|있는|부르|추가|써|함께)|불러\s*줘|\b(?:sung|singing|(?:female|male|with|include|add)\s+(?:vocals?|lyrics?))\b/i;
 function explicitVocals(text) {
@@ -40,11 +34,7 @@ function tempoOf(text) {
   if(slow!==fast)return slow?'slow':'fast';
 }
 function targetsFor(text) {
-  const genre=genres.filter(([,pattern])=>{
-    const hit=text.match(pattern);
-    return hit && !/\b(?:not|avoid|without|no|instead of)\s+$/i.test(text.slice(0,hit.index)) &&
-      !/^\s*(?:은|는|를|을)?\s*(?:말고|제외|대신|아닌|없이|빼고)/.test(text.slice(hit.index+hit[0].length));
-  });
+  const genre=musicGenres(text);
   const targets={musicLength:exactLength(text),musicVocals:explicitVocals(text),tempo:tempoOf(text)};
   if(genre.length===1)targets.musicGenre=genre[0][0];
   return Object.fromEntries(Object.entries(targets).filter(([,v])=>v!==undefined));
