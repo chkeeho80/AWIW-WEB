@@ -44,7 +44,7 @@ try{db.exec(`PRAGMA journal_mode=WAL;PRAGMA foreign_keys=ON;PRAGMA busy_timeout=
   if(!row)throw fail(404,'The Studio draft was not found.');
   return {...json(row.payload),id:row.id,kind:row.kind,title:row.title,revision:row.revision,updatedAt:row.updated,state:row.state,error:row.error};
  }
- function activityDraft(draft){const {id,kind,title,state,error,createdAt,updatedAt,submissionId,submissionStartedAt,remote}=draft;return {id,kind,title,state,error,createdAt,updatedAt,submissionId,submissionStartedAt,remote};}
+ function activityDraft(draft){const {id,kind,title,state,error,createdAt,updatedAt,submissionId,submissionStartedAt,remote}=draft;const videos=(draft.images||[]).filter(image=>image.mediaType==='video').length;return {id,kind,title,state,error,createdAt,updatedAt,submissionId,submissionStartedAt,remote,videos,pictures:(draft.images||[]).length-videos};}
  function save(draft,{bump=false}={}){
   return transaction(()=>{
    if(bump&&(!Number.isSafeInteger(draft.revision)||draft.revision>=Number.MAX_SAFE_INTEGER))throw fail(409,'This draft revision cannot be incremented. Duplicate it before editing.');

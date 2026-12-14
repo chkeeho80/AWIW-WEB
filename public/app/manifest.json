@@ -225,11 +225,11 @@
     },
     {
       "path": "src/civitai-studio-view.js",
-      "sha256": "2ae6eb404891fb2dd919ede6583b965f304437e44749f2d65ce389c43de4c3f2"
+      "sha256": "7ae950c9e0afa87703bdd6c2172f7c7b9ef52f0ff3836c3ca493759f3be51a39"
     },
     {
       "path": "src/civitai-studio.js",
-      "sha256": "eb395be5461b897b808ef9422295597155857c0ec6a985ae5793f4fed61ac3a6"
+      "sha256": "48da595897cf762beac5aed984a9766cb9d33d0bbfee8f811e91a694d00bcedd"
     },
     {
       "path": "src/civitai-update-labels.js",
@@ -1644,7 +1644,7 @@
     {
       "path": "public/app/app.js",
       "size": 355502,
-      "sha256": "93a8bb136ac78213876e0b5cdb15b75ba31a561dacd60a14e031a6c7e33205bf"
+      "sha256": "2a02458b8deb46ddbc62ca203321e3698dedf6ab30894eb1676a2f2beeb442dd"
     },
     {
       "path": "public/app/chunks/ai-connection-settings-MQREHMIV.js",
@@ -1882,9 +1882,9 @@
       "sha256": "139c679f5b800456d878f1dfa3a06754a606d321d34468e6a28566ffac61a62f"
     },
     {
-      "path": "public/app/chunks/civitai-studio-M4P37J75.js",
-      "size": 566311,
-      "sha256": "71e94249eea7c6888382a62562cec036373335678132854c6183c8e3a7725753"
+      "path": "public/app/chunks/civitai-studio-H6XRQ4XJ.js",
+      "size": 567485,
+      "sha256": "bea3aeb4969ecede3facfc9678b455312d830d5013f50455ff2d5402355b2406"
     },
     {
       "path": "public/app/chunks/comfy-36SM2TV5.js",
@@ -2264,7 +2264,7 @@
     "/src/app.js": "/public/app/app.js",
     "/src/character-edit-session.js": "/public/app/chunks/character-edit-session-TU4G3OFX.js",
     "/src/character-studio.js": "/public/app/chunks/character-studio-YKWQDLCL.js",
-    "/src/civitai-studio.js": "/public/app/chunks/civitai-studio-M4P37J75.js",
+    "/src/civitai-studio.js": "/public/app/chunks/civitai-studio-H6XRQ4XJ.js",
     "/src/comfy-node-guide.js": "/public/app/chunks/comfy-node-guide-QBQ72G6X.js",
     "/src/comfy.js": "/public/app/chunks/comfy-36SM2TV5.js",
     "/src/composer-ai-setup.js": "/public/app/chunks/composer-ai-setup-O622BVUG.js",
