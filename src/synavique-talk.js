@@ -7,7 +7,8 @@ import { attachmentAccept, attachmentLimits, inspectAttachmentFile, readAttachme
 import { createImageEditSourcePicker } from './image-edit-source-picker.js';
 
 const API = '/api/synavique', STORE = 'awiw.synavique.talk.v1';
-const AIS = ['codex', 'claude', 'grok', 'gemini'], NAMES = { codex: 'Codex', claude: 'Claude', grok: 'Grok', gemini: 'Gemini' };
+// Grok last: it is the one AI whose usage can only be read in its own CLI.
+const AIS = ['codex', 'claude', 'gemini', 'grok'], NAMES = { codex: 'Codex', claude: 'Claude', grok: 'Grok', gemini: 'Gemini' };
 const tr = (en, ko) => getLocale() === 'ko' ? ko : en;
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const thumbOf = id => '/api/gallery/images/' + encodeURIComponent(id) + '/thumbnail', fileOf = id => '/api/gallery/images/' + encodeURIComponent(id) + '/file';
