@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { reviewVideo } from './reminique-video.mjs';
+import { reviewMusic } from './reminique-music-review.mjs';
 
 // Home's one-shot making for everything that is not a still picture: a video,
 // a song, a sound effect or a spoken line. Each kind uses the app's existing
@@ -60,6 +61,14 @@ function videoTiming(recipe, seconds, audio) {
 // lyrics needed more time). Lyric alignment works up to 180 seconds.
 export const SUNG_SECONDS = Object.freeze({ intro: 20, perLine: 9, max: 180 });
 export const sungSeconds = lines => SUNG_SECONDS.intro + SUNG_SECONDS.perLine * lines;
+export const musicBpmPattern=/(?<![\d.])(\d+(?:\.\d+)?)\s*bpm\b|\bbpm\s*[:=]?\s*(\d+(?:\.\d+)?)(?![\d.])/gi;
+function musicStyle(prompt,bpm) {
+  if (!bpm) return prompt;
+  const hits=[...prompt.matchAll(musicBpmPattern)];
+  if (!hits.length) return bpm+' BPM, '+prompt;
+  // An edited numeric control also updates YuE2's text-only tempo cue.
+  return prompt.replace(musicBpmPattern,(raw,left,right)=>Number(left||right)===bpm?raw:bpm+' BPM');
+}
 // The lyrics without their last sections, for a song that ended before them.
 function lyricsWithoutLastSections(text, drop) {
   const blocks = []; let current = null;
@@ -82,7 +91,7 @@ export function plainLyricLines(text = '') {
   return lines;
 }
 
-export function createHomeMedia({ environment, modelHub, comfyRequest, voiceRequest, resolveVideo, lyrics = null, audioDuration = null, sleep = ms => new Promise(done => setTimeout(done, ms)) }) {
+export function createHomeMedia({ environment, modelHub, comfyRequest, voiceRequest, resolveVideo, resolveAudio, lyrics = null, audioDuration = null, sleep = ms => new Promise(done => setTimeout(done, ms)) }) {
   let job = null;
   const model = (kind, id) => (HOME_MEDIA_MODELS[kind] || []).find(item => item.id === id) || null;
   const seed = () => Math.floor(Math.random() * 2 ** 31);
@@ -225,8 +234,12 @@ export function createHomeMedia({ environment, modelHub, comfyRequest, voiceRequ
     }
     return result;
   }
-  const makeMusic = current => makeComfy(current, 'music', { recipeId: current.model, style: current.prompt, lyrics: current.lyrics || '',
-    maxDuration: current.seconds, seed: seed() });
+  async function makeMusic(current) {
+    const {model,bpm,prompt,seconds}=current;
+    const style=musicStyle(prompt,bpm);
+    return makeComfy(current,'music',{recipeId:model,style,lyrics:current.lyrics,
+      ...(model==='ace-step-1.5' && bpm?{bpm}:{}),maxDuration:seconds,seed:seed()});
+  }
   // Each sung line gets its time, and each word in it the time it is sung.
   // When the song ended before its last sections were sung, the aligner
   // cannot place those lines; it is tried again without the last section,
@@ -261,9 +274,16 @@ export function createHomeMedia({ environment, modelHub, comfyRequest, voiceRequ
   }
   const makeSfx = current => makeComfy(current, 'music', { recipeId: 'stable-audio-3-sfx', style: current.prompt, maxDuration: current.seconds, seed: seed() });
 
-  async function create({ kind, model: id, prompt, lyrics = '', shape = 'landscape', seconds, generateAudio=true, voice, language, instruction, name = 'Home' } = {}, claimVideo) {
+  async function create({ kind, model: id, prompt, lyrics = '', shape = 'landscape', seconds, bpm, generateAudio=true, voice, language, instruction, name = 'Home' } = {}, claimMedia) {
     if (!HOME_MEDIA_KINDS.includes(kind)) throw fail(400, 'Choose video, music, sfx or voice.', 'invalid-kind');
     const chosen = model(kind, id) || HOME_MEDIA_MODELS[kind][0];
+    if (kind==='music') {
+      if (bpm!==undefined && (!Number.isInteger(bpm) || bpm<10 || bpm>300))
+        throw fail(400,'Choose a tempo from 10 to 300 BPM.','music-tempo');
+      if (seconds!=null && !(Number(seconds)>=10 && Number(seconds)<=240))
+        throw fail(400,'Choose 10 to 240 seconds for music.','music-duration');
+      if (typeof lyrics!=='string' || lyrics.length>8000) throw fail(400,'Check the song lyrics.','music-lyrics');
+    }
     if (kind==='video') {
       if (typeof generateAudio!=='boolean') throw fail(400,'Choose whether to include audio.','video-audio');
       if (seconds!=null && !(Number(seconds)>=(chosen.id==='minimax-h3'?5:3) && Number(seconds)<=15))
@@ -274,22 +294,28 @@ export function createHomeMedia({ environment, modelHub, comfyRequest, voiceRequ
     const env = environment();
     if (kind !== 'voice' && !env) throw fail(409, 'The engine is not ready yet.', 'no-engine');
     const range = { video: [3, 15, 6], music: [10, 240, kind === 'music' && chosen.id === 'yue2' ? 150 : 90], sfx: [1, 30, 6], voice: [1, 60, 0] }[kind];
-    // A sung song gets time for every lyric line, within what the lyric aligner reads.
+    // Budget the default for the lyrics, preserving a length already confirmed in Home.
     const sungLines = kind === 'music' && chosen.id === 'yue2' ? plainLyricLines(lyrics).length : 0;
-    if (sungLines) seconds = Math.min(SUNG_SECONDS.max, Math.max(Number(seconds) || range[2], sungSeconds(sungLines)));
+    if (sungLines && seconds==null) seconds = Math.min(SUNG_SECONDS.max, Math.max(range[2], sungSeconds(sungLines)));
     const current = job = { id: randomUUID(), kind, model: chosen.id, environmentId: env?.id || null, prompt: prompt.trim(), lyrics: String(lyrics || '').slice(0, 8000),
       ...(kind==='video'?{generateAudio}:{}),
+      ...(kind==='music'?{bpm}:{}),
       shape: ['landscape', 'portrait', 'square'].includes(shape) ? shape : 'landscape', seconds: clamp(Number(seconds) || range[2], range[0], range[1]),
       voice: HOME_VOICES.some(item => item.id === voice) ? voice : 'sohee', language: typeof language === 'string' ? language.slice(0, 40) : 'Auto',
       instruction: typeof instruction === 'string' ? instruction.trim().slice(0, 500) : '', name: String(name).slice(0, 80) || 'Home',
       status: 'downloading', startedAt: new Date().toISOString(), controller: new AbortController() };
-    const record=kind==='video' && claimVideo?.(current);
+    const record=['video','music'].includes(kind) && claimMedia?.(current);
     (async () => {
       try {
         if (kind === 'voice') await readyVoice(current); else await downloadBundle(current, current.environmentId, chosen.bundleId);
         stopped(current);
         current.result = { kind, ...(await ({ video: makeVideo, music: makeMusic, sfx: makeSfx, voice: makeVoice })[kind](current,record)) };
         if (kind === 'music' && current.lyrics.trim()) current.result.lyrics = await timeLyrics(current, current.result.assetId);
+        if (kind==='music' && resolveAudio) {
+          current.status='saving';
+          current.review=await reviewMusic(resolveAudio,current.result.assetId,current,AbortSignal.timeout(8000));
+          if (!current.controller.signal.aborted) record?.(current.result.assetId,current.review);
+        }
         current.status = 'complete';
       } catch (error) { current.status = error.code === 'stopped' ? 'stopped' : 'failed'; current.error = error.message; }
       finally { current.finishedAt = new Date().toISOString(); }

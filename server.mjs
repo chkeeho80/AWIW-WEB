@@ -574,6 +574,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
     comfyRequest:async(method,path,body={})=>{const result=await comfy.handle({method,path,query:new URLSearchParams(),body});if(!result||result.status>=400)throw failure(result?.status||502,result?.data?.error?.message||'The image request failed.');return result.data;}});
   const homeMedia=createHomeMedia({environment:()=>(comfy.listEnvironments()||[]).find(item=>item.setup?.managed&&item.setup.origin==='awiw')||null,modelHub:modelHub.operations,
     resolveVideo:videoAssets.resolve,
+    resolveAudio:audioAssets.resolve,
     comfyRequest:async(method,path,body={})=>{const result=await comfy.handle({method,path,query:new URLSearchParams(),body});if(!result||result.status>=400)throw failure(result?.status||502,result?.data?.error?.message||'The engine request failed.');return result.data;},
     voiceRequest:async(method,path,body={})=>{const result=await voice.handle({method,path,query:{},body});if(!result||result.status>=400)throw failure(result?.status||502,result?.data?.error?.message||'The voice request failed.');return result.data;},
     // A song's lyrics are placed on the recording with the music video lyric aligner.

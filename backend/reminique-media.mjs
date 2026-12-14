@@ -61,6 +61,14 @@ export async function probeRegisteredMedia(source,kind,signal) {
   await source.assertCurrent();
   return info;
 }
+export async function musicExcerpt(source,at,span,signal){
+  await source.assertCurrent();
+  const pcm=await decode(require('ffmpeg-static'),[...mediaOptions('audio'),'-nostdin','-threads','2',
+    '-ss',String(round(at)),'-i',source.path,'-t',String(span),'-map','0:a:0','-vn','-sn','-dn',
+    '-ac','1','-ar','8000','-c:a','pcm_s16le','-f','s16le','pipe:1'],signal,260000);
+  await source.assertCurrent();
+  return pcm;
+}
 export async function sampleMedia(gallery,id,kind,signal){
   const frames=[],segments=[];
   let pcm,duration,hasAudio=false,verify=async()=>{};

@@ -1,4 +1,5 @@
 import { getLocale } from './i18n.js';
+import { waveformPaths } from './gallery-audio-waveforms.js';
 
 const l = (ko,en) => getLocale()==='en' ? en : ko;
 const labels = {
@@ -20,7 +21,8 @@ export function pictureWriter(offer){
   const text=notice+(remote?l(' 구독 AI를 고르면 요청과 허용한 참고 내용이 해당 서비스로 한 번 전송돼요.',
     ' Choosing a subscription sends your request and allowed references to that service once.'):'');
   const options=offer.options.map(({id,kind,name})=>{
-    const title=kind==='original'?(video?l('원문으로 영상 만들기','Make video from original text'):l('원문으로 그림 만들기','Draw from original text')):
+    const title=kind==='original'?(offer.medium==='music'?l('원문으로 음악 만들기','Make music from original text'):
+      video?l('원문으로 영상 만들기','Make video from original text'):l('원문으로 그림 만들기','Draw from original text')):
       kind==='local'?l('로컬 AI','Local AI')+' · '+name:name;
     const best=offer.recommended===id;
     return {id,title:best?title+l(' · 추천',' · Suggested'):title,best};
@@ -41,6 +43,7 @@ const difference = {
   mutedColor:['요청보다 채도가 낮아요.','Colors are more muted than requested.'],richerColor:['요청보다 채도가 높아요.','Colors are more saturated than requested.'],
 };
 export function reviewLabel(review) {
+  if(review?.kind==='music')return l('레미니크 · 음악 확인','Reminique · Check music');
   if(review?.kind==='video')return l('레미니크 · 영상 확인','Reminique · Check video');
   return review?.canCorrect ? l('레미니크 · 보정 제안','Reminique · Adjustment') : l('레미니크 · 결과 확인','Reminique · Check image');
 }
@@ -76,20 +79,61 @@ export function showPictureReview(host,job,fetcher,onClose) {
   const controller=new AbortController();
   const file=id=>'/api/gallery/images/'+encodeURIComponent(id)+'/file';
   const grid=add(dialog,'div','rp-content');
-  const video=review.kind==='video';
-  const photo=add(grid,'div','rp-photo'), image=add(photo,video?'video':'img');
+  const video=review.kind==='video',music=review.kind==='music';
+  const photo=add(grid,'div',music?'rp-song':'rp-photo'), image=add(photo,music?'audio':video?'video':'img');
   const panel=add(grid,'div','rp-panel');
   const head=add(panel,'div','rp-head');
   add(head,'span','rp-name',l('✧  레미니크','✧  Reminique'));
   const close=button(head,'rp-close','×',()=>dialog.close());
   close.setAttribute('aria-label',l('닫기','Close'));
-  const title=add(panel,'h2','',video?l('저장한 영상 확인','Check the saved video'):l('그림이 어떻게 나왔을까?','How did it turn out?'));
+  const title=add(panel,'h2','',music?l('저장한 음악 확인','Check the saved track'):
+    video?l('저장한 영상 확인','Check the saved video'):l('그림이 어떻게 나왔을까?','How did it turn out?'));
   dialog.setAttribute('aria-label',title.textContent);
   const subtitle=add(panel,'p','rp-note',l('최종 생성 문장과 화면 설정을 그림 전체의 측정값과 비교했어요.','Checked the final prompt and framing against whole-image measurements.'));
   const rows=add(panel,'div','rp-rows');
   const note=add(panel,'p','rp-note');
-  dialog.onclose=()=>{controller.abort();if(video)image.pause();dialog.remove();onClose?.();};
+  dialog.onclose=()=>{controller.abort();if(video||music)image.pause();dialog.remove();onClose?.();};
   dialog.onclick=event=>{if(event.target===dialog)dialog.close();};
+  if(music){
+    image.controls=true;image.preload='metadata';image.src=file(assetId);
+    image.setAttribute('aria-label',l('저장한 음악','Saved track'));
+    const lyrics=job.result?.lyrics;
+    const model=job.model==='yue2'?'YuE2':'ACE-Step 1.5';
+    const bpm=review.checks.find(row=>row.topic==='tempo');
+    const seconds=value=>Number(value.toFixed(2))+l('초','s');
+    const format=(topic,value)=>value==null?'—':topic==='tempo'?value+' BPM':seconds(value);
+    subtitle.textContent=review.unavailable?l('저장된 오디오를 확인할 수 없어요.','The saved audio could not be checked.'):
+      l('생성 설정과 저장된 곡을 비교했어요.','Generation settings compared with the saved track.');
+    for(const {topic,target,actual,state} of review.checks){
+      const limit=topic==='musicLimit';
+      const row=add(rows,'div','rp-line');
+      add(row,'b','',topic==='tempo'?l('박동 추정','Pulse'):limit?l('길이 상한','Time limit'):l('곡 길이','Length'));
+      add(row,'span','rp-target',format(topic,target)+' → '+format(topic,actual));
+      add(row,'span','rp-'+state,limit && state==='match'?l('상한 이내','Within limit'):label(state));
+    }
+    note.textContent=model+' · '+(job.lyrics?.trim()?l('가사 전달','Lyrics sent'):l('가사 없이 요청','No lyrics sent'));
+    if(lyrics?.unsung?.length)add(panel,'p','rp-different',l('끝부분 가사와 재생 시간을 모두 맞추지 못했어요.','Some closing lyrics could not be timed.'));
+    add(panel,'p','rp-note',job.model==='yue2'?l('YuE2의 길이는 최대 시간이에요. 실제 곡은 더 짧을 수 있어요.','YuE2 uses a time limit. The song can end earlier.'):
+      l('길이는 0.5초까지 차이를 허용해요.','Length allows half a second of variation.'));
+    if(bpm)add(panel,'p','rp-note',l('여러 구간에서 규칙적인 박동을 찾아요. 박자가 모호하거나 두 배 또는 절반으로 들리면 판단을 보류해요.',
+      'We look for regular pulses across the track. Ambiguous, double or half tempos are left unrated.'));
+    add(panel,'p','rp-note',l('장르와 가창, 음질은 직접 들어 보세요.','Listen to judge the genre, singing and sound quality.'));
+    const wave=add(photo,'div','rp-song-wave');
+    wave.setAttribute('aria-hidden','true');
+    void fetcher('/api/gallery/images/'+encodeURIComponent(assetId)+'/waveform?bins=192',{signal:controller.signal})
+      .then(r=>r.ok?r.json():null).then(data=>{
+        if(!dialog.open || !Array.isArray(data?.peaks) || !data.peaks.length)return;
+        const ns='http://www.w3.org/2000/svg',svg=doc.createElementNS(ns,'svg');
+        svg.setAttribute('viewBox','0 0 1000 260');
+        for(const line of waveformPaths(data.peaks,1000,260,.85,18)){
+          const path=doc.createElementNS(ns,'path');
+          path.setAttribute('d',line.d);path.setAttribute('opacity',String(line.alpha));svg.append(path);
+        }
+        wave.append(svg);
+        image.ontimeupdate=()=>wave.style.setProperty('--played',(100*image.currentTime/(image.duration||1))+'%');
+      }).catch(()=>{});
+    dialog.showModal();close.focus();return dialog;
+  }
   if(video){
     image.controls=true;image.playsInline=true;image.preload='metadata';image.src=file(assetId);
     image.setAttribute('aria-label',l('저장한 영상','Saved video'));

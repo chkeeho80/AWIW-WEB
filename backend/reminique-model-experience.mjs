@@ -20,8 +20,12 @@ const writers = new Map([
 ]);
 const painters = new Map(FIRST_PICTURE_MODELS.map(({id,name}) => [id,name]));
 const videoModels=new Map(HOME_MEDIA_MODELS.video.map(({id,name})=>[id,name]));
-const fingerprint = ({kind,prompt,shape,seconds,generateAudio}) => createHash('sha256').update(JSON.stringify(
-  kind==='video'?[prompt.trim(),shape,seconds,generateAudio]:[prompt.trim(),shape])).digest('hex');
+const musicModels=new Map(HOME_MEDIA_MODELS.music.map(({id,name})=>[id,name]));
+const actors={draft:writers,render:painters,video:videoModels,music:musicModels};
+const medium=kind=>kind==='music'||kind==='video'?kind:'render';
+const fingerprint = ({kind,prompt,shape,seconds,generateAudio,bpm,lyrics,model}) => createHash('sha256').update(JSON.stringify(
+  kind==='music'?[prompt.trim(),lyrics||'',seconds,bpm,model]:
+    kind==='video'?[prompt.trim(),shape,seconds,generateAudio]:[prompt.trim(),shape])).digest('hex');
 const day = 86400000;
 const optedOut = text => skipsMemory(text) || /\b(?:(?:do not|don't|never) (?:record|remember|log|track|save)|no (?:recording|tracking))\b/i.test(text);
 const failure = statusCode => Object.assign(new Error('Invalid model history request.'),{statusCode});
@@ -57,9 +61,9 @@ function summarize(rows, blocked, now) {
   const assessment = createAssessment(now,writers,painters);
   for (const check of rows) {
     const {stage,actor,topic,outcome,at} = check;
-    const name = (stage === 'draft' ? writers : stage==='video' ? videoModels : painters).get(actor);
+    const name = actors[stage]?.get(actor);
     if (!name || blocked.has(topic)) continue;
-    if (stage!=='video') assessment.observe(check);
+    if (stage==='render'||stage==='draft') assessment.observe(check);
     const key = stage + '/' + actor + '/' + topic;
     if (!groups.has(key)) groups.set(key, {stage,actor,name,topic,match:0,different:0,missing:0,uncertain:0,days:new Map()});
     const row = groups.get(key);
@@ -142,15 +146,15 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
       let guidance,offer;
       const finish = (proposal,brain,checks=[],verified=[]) => {
         const writer = writerId(brain);
-        const receipt=randomUUID(), video=proposal.kind==='video';
+        const receipt=randomUUID(), stage=medium(proposal.kind);
         for (const [key,item] of pending) if (item.until <= now()) pending.delete(key);
         if (pending.size >= 64) pending.delete(pending.keys().next().value);
         // Bind interventions on the server. The client can edit the proposal
         // or pick a different model, but cannot declare what was advised.
-        pending.set(receipt, {scope,blocked,writer,checks,verified,offer,video,
+        pending.set(receipt, {scope,blocked,writer,checks,verified,offer,stage,
           focus:guidance?.actor===writer ? guidance.topics : null,
           hash:fingerprint(proposal),until:now()+30*60000});
-        return video?{videoReceipt:receipt}:{pictureReceipt:receipt};
+        return {[stage==='render'?'pictureReceipt':stage+'Receipt']:receipt};
       };
       if (requestIntent(requestWords(idea)) !== 'standard') return finish;
       function trends(stage,actor) {
@@ -213,9 +217,9 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
   function claim(receipt, final) {
     if (!isWorkspaceRequest()) return;
     const plan = pending.get(receipt);
-    if (!plan || plan.video!==(final.kind==='video')) return;
+    if (!plan || plan.stage!==medium(final.kind)) return;
     pending.delete(receipt);
-    if (plan.until <= now() || optedOut(final.prompt) || !(plan.video?videoModels:painters).has(final.model)) return;
+    if (plan.until <= now() || optedOut(final.prompt) || !actors[plan.stage].has(final.model)) return;
     const unchanged = plan.hash === fingerprint(final);
     return (asset,review) => {
       try {
@@ -238,11 +242,12 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
         if (unchanged && writers.has(plan.writer)) {
           for (const check of plan.checks) add('draft',plan.writer,check);
         }
-        // Keep clip delivery checks separate from image color measurements
+        // Keep clip and song delivery checks separate from image color measurements
         // and from the writer. Neither is evidence of a user's satisfaction.
         for (const check of review.checks) {
-          if (plan.video && review.kind==='video' && ['direction','duration','sound'].includes(check.topic)) add('video',final.model,check);
-          if (!plan.video && grades.includes(check.topic)) add('render',final.model,check);
+          if (plan.stage==='video' && review.kind==='video' && ['direction','duration','sound'].includes(check.topic)) add('video',final.model,check);
+          if (plan.stage==='music' && review.kind==='music' && ['tempo','musicLength','musicLimit'].includes(check.topic)) add('music',final.model,check);
+          if (plan.stage==='render' && grades.includes(check.topic)) add('render',final.model,check);
         }
         if (!records.length) return;
         const db = open();
