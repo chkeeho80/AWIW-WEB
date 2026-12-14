@@ -261,7 +261,7 @@
     },
     {
       "path": "src/civitai.js",
-      "sha256": "b77793f115a824fbfd66cc9a3ee1a8e793a920015c13681c4827406d614fc121"
+      "sha256": "a8d90df793d84f93b55800527a0414266b86460bcf50ad832985bdfc2dfb4c57"
     },
     {
       "path": "src/comfy-canvas-reload.js",
@@ -1469,7 +1469,7 @@
     },
     {
       "path": "src/studio-civitai-search.css",
-      "sha256": "7b7c7f014f2012f2200173cefa89b1acb6d01d6c58cce84ad9d62b5efc10e854"
+      "sha256": "2bc3dd5f6980db75959ac7aa54e6afefeb5d999525eea3b9604b1555dd2f7b8b"
     },
     {
       "path": "src/studio-civitai-updates.css",
@@ -1651,8 +1651,8 @@
   "outputs": [
     {
       "path": "public/app/app.js",
-      "size": 355556,
-      "sha256": "373e12dc38f87782f8467148a78b3c03d27678009fce163dd8381a7eac47f8e1"
+      "size": 356437,
+      "sha256": "bad14ba2b13215282c2b0dd614f6a23dac54a917c9270d5c4c69d56908971a84"
     },
     {
       "path": "public/app/chunks/ai-connection-settings-MQREHMIV.js",
@@ -2086,8 +2086,8 @@
     },
     {
       "path": "public/app/styles-09.css",
-      "size": 90199,
-      "sha256": "712bf172b34ccd2f7e1389c56ffabb8e2f9cee102cbdca2929e1bc19dd6a416d"
+      "size": 90272,
+      "sha256": "ebe12752440a55593419d45b858434d5f34c555d45d5e0b50e6c2046aedcefe3"
     },
     {
       "path": "public/app/styles-10.css",

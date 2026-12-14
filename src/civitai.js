@@ -3,7 +3,7 @@ import {createModelDownloadFlow,renderModelFileGroups} from './model-download.js
 import {renderCivitaiCreatorActions,createCreatorFeedPicker} from './civitai-creator-actions.js';
 import {describeCivitaiFile} from './civitai-file-presentation.js';
 import {contentRatingSummary} from './civitai-content-ratings.js';
-import {pageZoom} from './ui-geometry.js';
+import {pageZoom,logicalRect} from './ui-geometry.js';
 
 export function createCivitai({icon=()=>'',escapeHtml,toast=()=>{},navigate=()=>{},openPrompt=()=>{},openModel=()=>{},openContentRatings=()=>{},chooseFolder}={}) {
   const esc=escapeHtml||((s='')=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])));
@@ -13,6 +13,7 @@ export function createCivitai({icon=()=>'',escapeHtml,toast=()=>{},navigate=()=>
   let root=null,generation=0,abort=null,pendingSearch=false,creatorFeedPicker=null,searchQuery=null,queued=false,typeTimer=0,hoverTimer=0,hoverTile=null,bigTimer=0,sizeWatch=null;
   let contentRatings={configured:false,mask:0,revision:0,levels:[]},ratingsReload=false;
   const scroll={results:0,info:0,files:0,detail:0};
+  const tileHtml=new WeakMap();
   const disabled=()=>state.busy||state.contextLoading?'disabled':'';
   async function api(url,method='GET',body){
     const current=generation;
@@ -124,26 +125,30 @@ ${text?`<h3>${tr('About this version','이 버전 설명')}</h3><p class="sv-abo
   }
 
   const PAD=()=>(root?.clientWidth||1920)<=1100?28:56;
+  // The left edge clears the floating side menu (its right edge + 10px), as the other screens do.
+  const LEFT=()=>{const node=root?.ownerDocument.querySelector('#sidebar .sidebar-dock'),dock=node&&logicalRect(node),own=root&&logicalRect(root);return Math.max(PAD(),dock?.width&&own?Math.ceil(dock.right-own.left+10):0);};
   function layout(){
     const wall=root?.querySelector('.sv-wall'),inner=root?.querySelector('.sv-inner');if(!wall||!inner)return;
-    const tiles=[...inner.querySelectorAll('.sv-tile')],pad=PAD(),W=wall.clientWidth-pad*2,gap=18,cap=54,rowH=Math.max(210,Math.min(520,wall.clientHeight*.34));
+    const tiles=[...inner.querySelectorAll('.sv-tile')],pad=PAD(),left=LEFT(),W=wall.clientWidth-left-pad,gap=18,cap=54,rowH=Math.max(210,Math.min(520,wall.clientHeight*.34));
     if(W<=0)return;
     const rows=[];let row=[],sum=0;
     for(const node of tiles){const r=Number(node.dataset.r)||.72;row.push([node,r]);sum+=r*rowH+gap;if(sum>W){rows.push(row);row=[];sum=0;}}
     if(row.length)rows.push(row);
-    let y=0;
+    // A tile appears where it belongs; only tiles already on the wall glide when the rows change.
+    let y=0;const fresh=[];
     rows.forEach((items,index)=>{
-      const total=items.reduce((t,item)=>t+item[1],0);let h=(W-gap*(items.length-1))/total;if(index===rows.length-1&&h>rowH*1.15)h=rowH;let x=pad;
-      for(const [node,r] of items){const w=r*h;node.style.width=w+'px';node.style.height=h+cap+'px';node.style.transform=`translate(${x}px,${y}px)`;x+=w+gap;}
+      const total=items.reduce((t,item)=>t+item[1],0);let h=(W-gap*(items.length-1))/total;if(index===rows.length-1&&h>rowH*1.15)h=rowH;let x=left;
+      for(const [node,r] of items){const w=r*h;if(!node.dataset.placed){node.dataset.placed='1';node.style.transition='none';fresh.push(node);}node.style.width=w+'px';node.style.height=h+cap+'px';node.style.transform=`translate(${x}px,${y}px)`;x+=w+gap;}
       y+=h+cap+26;
     });
-    inner.style.height=tiles.length?y+140+'px':'';root.querySelector('.sv').style.setProperty('--sv-top',wall.offsetTop+'px');
+    if(fresh.length){void inner.offsetWidth;for(const node of fresh)node.style.transition='';}
+    inner.style.height=tiles.length?y+140+'px':'';root.querySelector('.sv').style.setProperty('--sv-left',LEFT()+'px');root.querySelector('.sv').style.setProperty('--sv-top',wall.offsetTop+'px');
     placeBig();
   }
   function bigBox(){
     const host=root.querySelector('.sv'),wall=root.querySelector('.sv-wall'),images=state.version?.images||[],r=ratioOf(images[state.mediaIndex]||images[0]),pad=PAD();
-    const top=wall.offsetTop+6,areaH=host.clientHeight-top-70,areaW=host.clientWidth*.5-pad-30;let h=areaH,w=h*r;if(w>areaW){w=areaW;h=w/r;}
-    return {x:pad+(areaW-w)/2,y:top+(areaH-h)/2,w,h};
+    const top=wall.offsetTop+6,areaH=host.clientHeight-top-70,areaW=host.clientWidth*.5-LEFT()-30;let h=areaH,w=h*r;if(w>areaW){w=areaW;h=w/r;}
+    return {x:LEFT()+(areaW-w)/2,y:top+(areaH-h)/2,w,h};
   }
   function tileBox(){
     const host=root.querySelector('.sv'),node=root.querySelector('.sv-tile.is-sel .sv-ph');if(!node)return null;
@@ -165,6 +170,20 @@ ${text?`<h3>${tr('About this version','이 버전 설명')}</h3><p class="sv-abo
     setBox(big,bigBox());
   }
   function part(name,html){const node=root.querySelector(`[data-sv="${name}"]`);if(node&&node.dataset.html!==html){node.dataset.html=html;node.innerHTML=html;return true;}return false;}
+  // More results join the end of the wall: tiles already shown stay (no reload, no replayed rise); a new search replaces them.
+  function patchWall(){
+    const node=root.querySelector('[data-sv="wall"]'),html=wallView();if(!node||node.dataset.html===html)return false;
+    const template=root.ownerDocument.createElement('template');template.innerHTML=html;
+    const next=[...template.content.children],shown=[...node.children];
+    const sameStart=shown.length&&next.length>=shown.length&&shown.every((tile,index)=>tile.classList.contains('sv-tile')&&tile.dataset.modelId===next[index].dataset?.modelId);
+    for(const tile of next)tileHtml.set(tile,tile.outerHTML);
+    if(!sameStart){node.replaceChildren(...next);}
+    else{
+      shown.forEach((tile,index)=>{const fresh=next[index];if(tileHtml.get(tile)!==tileHtml.get(fresh)){const style=tile.getAttribute('style');fresh.dataset.placed='1';if(style)fresh.setAttribute('style',style);fresh.style.animation='none';tile.replaceWith(fresh);}});
+      node.append(...next.slice(shown.length));
+    }
+    node.dataset.html=html;return true;
+  }
   function captureScroll(){for(const key of Object.keys(scroll)){const node=root?.querySelector(`[data-c-scroll="${key}"]`);if(node)scroll[key]=node.scrollTop;}}
   function refresh({capture=true}={}){
     if(!root?.isConnected)return;if(capture)captureScroll();root.querySelector('#c-download-dialog')?.close();
@@ -178,7 +197,7 @@ ${text?`<h3>${tr('About this version','이 버전 설명')}</h3><p class="sv-abo
     paintBases();
     part('types',typesView());part('sorts',sortsView());part('help',helpView());part('state',stateView());
     const ratings=root.querySelector('.sv-ratings'),summary=`${tr('Showing','보는 등급')} · ${contentRatingSummary(contentRatings)}`;if(ratings&&ratings.textContent!==summary)ratings.textContent=summary;
-    const walled=part('wall',wallView());
+    const walled=patchWall();
     const chosen=open?String(state.version.modelId||state.version.id):'';
     for(const node of root.querySelectorAll('.sv-tile'))node.classList.toggle('is-sel',node.dataset.modelId===chosen);
     if(walled){stopHover();layout();}

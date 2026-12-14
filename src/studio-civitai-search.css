@@ -20,9 +20,9 @@
 .sv:not([data-idle=true]) .sv-beam,body:has(dialog[open]) .sv-beam{animation-play-state:paused}
 
 /* The search line and the words under it. */
-.sv-head{position:relative;z-index:5;flex:none;margin:0;padding:36px var(--sv-pad) 0;transition:transform .75s var(--sv-ease);pointer-events:none}
+.sv-head{position:relative;z-index:5;flex:none;margin:0;padding:36px var(--sv-pad) 0 var(--sv-left,var(--sv-pad));transition:transform .75s var(--sv-ease);pointer-events:none}
 .sv-head>*{pointer-events:auto}
-.sv[data-idle=true] .sv-head{transform:translate(max(0px,calc(50cqw - var(--sv-pad) - min(620px,44cqw))),calc(38cqh - 36px - 20px - var(--sv-q)))}
+.sv[data-idle=true] .sv-head{transform:translate(max(0px,calc(50cqw - var(--sv-left,var(--sv-pad)) - min(620px,44cqw))),calc(38cqh - 36px - 20px - var(--sv-q)))}
 .sv-eyebrow{display:block;margin-bottom:6px;font-size:13px;color:var(--muted);letter-spacing:.02em}
 .sv-q{display:block;box-sizing:border-box;width:min(62%,1100px);height:calc(var(--sv-q) * 1.22);margin:0;padding:0;border:0;border-radius:0;background:none;outline:0;box-shadow:none;color:var(--ink);font:inherit;font-size:var(--sv-q);font-weight:700;letter-spacing:-.025em;line-height:1.2;caret-color:var(--accent);transition:font-size .75s var(--sv-ease),height .75s var(--sv-ease),width .75s var(--sv-ease)}
 .sv-q::placeholder{color:color-mix(in srgb,var(--ink) 34%,transparent);opacity:1}
@@ -82,7 +82,7 @@
 .sv-tile>strong{position:absolute;left:0;right:0;bottom:22px;font-size:15px;font-weight:600;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .sv-tile>small{position:absolute;left:0;right:0;bottom:2px;font-size:12.5px;line-height:1.3;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .sv-tile>small b{color:var(--accent)}
-.sv-none{margin:8cqh var(--sv-pad) 0;font-size:16px;line-height:1.7;color:var(--muted)}
+.sv-none{margin:8cqh var(--sv-pad) 0 var(--sv-left,var(--sv-pad));font-size:16px;line-height:1.7;color:var(--muted)}
 .sv-none strong{display:block;font-size:30px;font-weight:700;letter-spacing:-.015em;color:var(--ink)}
 
 /* A model opens where it stands: its picture grows, the wall falls back into the dark, its details stand beside it. */
