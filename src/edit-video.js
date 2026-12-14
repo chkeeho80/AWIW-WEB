@@ -1,6 +1,7 @@
 import { renameInPlace } from './rename-in-place.js';
 import {workEscape as esc,workText,renderComposerWorkbar,paintComposerWorkbar} from './composer-workbar.js';
 import {renderComposerIconButton} from './composer-controls.js';
+import { logicalRect, logicalViewport } from './ui-geometry.js';
 import {createImageEditSourcePicker} from './image-edit-source-picker.js';
 import {createFolderPicker} from './folder-picker.js';
 import {modelHubTarget} from './composer-hints.js';
@@ -78,7 +79,7 @@ export function createVideoEditor({icon=()=>'',toast=()=>{},navigate=()=>{},fetc
     history.reset(state.draft);opened.push(state.work.id);syncTabs();
   }
   const store=()=>{
-    if(state.work&&state.dirty)cache[state.work.id]={revision:state.work.revision,name:state.work.name,settings:copy(state.draft),...(state.work.transient?{transient:true}:{})};
+    if(state.work&&state.dirty)cache[state.work.id]={revision:state.work.revision,name:state.work.name,settings:copy(state.draft),...(state.work.transient?{transient:true,sourceId:state.work.sourceId||null,...(state.work.sourceId?{source:state.work.source}:{})}:{})};
     else if(state.work)delete cache[state.work.id];
     const entries=Object.entries(cache).slice(-32);
     try{storage?.setItem(STORAGE,JSON.stringify({opened:opened.filter(key=>key!==state.work?.id||!state.work?.transient||state.dirty),folder:state.folder,drafts:Object.fromEntries(entries),jobs}));}catch{/* Server saves remain available when browser storage is full. */}
@@ -116,14 +117,19 @@ export function createVideoEditor({icon=()=>'',toast=()=>{},navigate=()=>{},fetc
   }
   // The top row is the work bar every Create and Edit page has: the name opens the open edits, New and Saved edits;
   // beside it stands whether this edit is saved.
+  function moreMenu(){
+    const item=(action,label)=>renderComposerIconButton({icon:action==='rename'?'action-rename':'video',label,attributes:'data-ev-action="'+action+'" role="menuitem"',className:'composer-control-bare composer-work-more-item',disabled:state.loading||state.importing});
+    const more=workText('more');
+    return '<details class="composer-work-more"><summary class="composer-work-more-button" aria-label="'+esc(more)+'" title="'+esc(more)+'"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg></summary><div class="composer-work-more-menu" role="menu">'+item('rename',tr('rename'))+item('source-assets',tr('replaceSource'))+'</div></details>';
+  }
   function patchBar(){
     const box=host?.querySelector('[data-evs-bar]');if(!box)return;
     const tool=(action,iconName,label)=>renderComposerIconButton({icon:iconName,label,attributes:'data-ev-action="'+action+'"',className:'composer-control-bare',disabled:state.loading||state.importing});
     const phase=state.saving?'saving':state.dirty?'pending':'saved',text=state.work&&!state.work.transient||state.dirty||state.saving?workText(phase==='saving'?'savingShort':phase==='pending'?'pendingShort':'savedShort'):'';
-    paintComposerWorkbar(box,renderComposerWorkbar({kind:'edit-video',tabs:state.tabs,activeId:state.work?.id||'',newAttributes:'data-ev-action="new"',openAttributes:'data-ev-action="open"',
+    paintComposerWorkbar(box,renderComposerWorkbar({kind:'edit-video',tabs:state.tabs,activeId:state.work?.id||'',activeTitle:state.work?.transient&&hasSource()?state.work.name:'',newAttributes:'data-ev-action="new"',openAttributes:'data-ev-action="open"',
       tabAttributes:key=>'data-ev-action="open-work" data-ev-id="'+esc(key)+'"',closeAttributes:key=>'data-ev-action="close-work" data-ev-id="'+esc(key)+'"',
       statusHtml:'<span class="composer-work-saved" data-work-saved-text data-phase="'+phase+'"'+(text?'':' hidden')+'>'+esc(text)+'</span>',
-      toolsHtml:state.work?tool('rename','pencil',tr('rename'))+(hasSource()?tool('source-assets','video',tr('replaceSource')):''):'',disabled:state.loading||state.importing}));
+      toolsHtml:hasSource()?moreMenu():'',disabled:state.loading||state.importing}));
   }
   function patch(){
     if(!host)return;patchBar();
@@ -188,9 +194,9 @@ export function createVideoEditor({icon=()=>'',toast=()=>{},navigate=()=>{},fetc
     if(media.readyState===0)media.dataset.evSourceSeek=String(target);try{media.currentTime=target;}catch{}livePreview?.update();timeline?.update();
   }
   function syncTabs(){
-    const byId=new Map([...state.works,...state.tabs.map(item=>({id:item.id,name:item.title}))].map(row=>[row.id,row]));
+    const byId=new Map(state.works.map(row=>[row.id,row]));
     for(const [key,value]of Object.entries(cache))if(value?.transient&&value.settings)byId.set(key,{id:key,name:value.name});
-    if(state.work)byId.set(state.work.id,state.work);
+    if(state.work&&(!state.work.transient||state.dirty))byId.set(state.work.id,state.work);else if(state.work)byId.delete(state.work.id);
     state.tabs=opened.filter(key=>byId.has(key)).map(key=>({id:key,title:byId.get(key).name||tr('newWork')}));
     store();
   }
@@ -207,7 +213,7 @@ export function createVideoEditor({icon=()=>'',toast=()=>{},navigate=()=>{},fetc
     
     state.loading=true;state.error='';state.conflict=false;patch();
     try{
-      const local=cache[workId],result=local?.transient?{work:{id:workId,name:local.name,revision:0,sourceId:null,settings:local.settings,transient:true}}:await api('/works/'+encodeURIComponent(workId));if(!current(own)||serial!==loadSerial)return false;
+      const local=cache[workId],result=local?.transient?{work:{id:workId,name:local.name,revision:0,sourceId:local.sourceId||null,...(local.sourceId?{source:local.source}:{}),settings:local.settings,transient:true}}:await api('/works/'+encodeURIComponent(workId));if(!current(own)||serial!==loadSerial)return false;
       const work=result.work;if(!work||work.id!==workId||!work.settings||work.sourceId&&!work.source)throw new Error(tr('sourceMissing'));
       if(state.work?.transient&&!state.dirty&&state.work.id!==work.id){opened=opened.filter(key=>key!==state.work.id);delete cache[state.work.id];}
       state.work=presentWork(work);state.draft=draftSettings(work.settings);state.dirty=work.transient===true;state.recovery=null;state.job=null;state.jobSettings='';state.compare='edit';state.tool='arrange';state.selectedCue=-1;state.creatingCaption=false;updateWaveform();
@@ -229,9 +235,21 @@ export function createVideoEditor({icon=()=>'',toast=()=>{},navigate=()=>{},fetc
   }
   async function newSource(source){
     const own=epoch,serial=loadSerial;if(!await flush()||!current(own)||serial!==loadSerial)return false;
-    const prior=state.work,attach=prior&&!prior.transient&&!hasSource(),settings=prior?.transient?copy(state.draft):undefined;
-    const result=await api(attach?'/works/'+prior.id:'/works',{method:attach?'PUT':'POST',body:attach?{expectedRevision:prior.revision,sourceId:source.id}:{name:source.name?.replace(/\.[^.]+$/,'')||tr('newWork'),sourceId:source.id,...(settings?{settings}:{})}});
-    if(!current(own)||serial!==loadSerial)return false;if(prior?.transient){opened=opened.filter(key=>key!==prior.id);delete cache[prior.id];}await loadWorks();return current(own)&&serial===loadSerial?readWork(result.work.id):false;
+    const prior=state.work,attach=prior&&!prior.transient&&!hasSource();
+    // Choosing a video is not yet a work: it opens as an unsaved draft, and only a real change (or a preview or
+    // export, which need a saved work on the server) keeps it in the list of works.
+    if(!attach){
+      const carried=prior?.transient&&state.dirty,settings=prior?.transient?copy(state.draft):copy(state.capabilities.defaults);
+      if(prior?.transient){opened=opened.filter(key=>key!==prior.id);delete cache[prior.id];}
+      clearTimeout(pollTimer);loadSerial++;
+      state.work={id:'evd_'+id(),name:source.name?.replace(/\.[^.]+$/,'')||tr('newWork'),revision:0,sourceId:source.id,source,settings:copy(state.capabilities.defaults),transient:true};
+      Object.assign(state,{draft:draftSettings(settings),loading:false,error:'',conflict:false,recovery:null,job:null,jobSettings:'',compare:'edit',tool:'arrange',panel:'source',selectedCue:-1,caption:{start:0,end:2,text:''}});
+      state.dirty=Boolean(carried)&&videoEditFingerprint(state.draft)!==videoEditFingerprint(state.work.settings);
+      updateWaveform();history.reset(state.draft);opened.push(state.work.id);syncTabs();paint();if(state.dirty)saveTimer=setTimeout(()=>void flush(),700);
+      return true;
+    }
+    const result=await api('/works/'+prior.id,{method:'PUT',body:{expectedRevision:prior.revision,sourceId:source.id}});
+    if(!current(own)||serial!==loadSerial)return false;await loadWorks();return current(own)&&serial===loadSerial?readWork(result.work.id):false;
   }
   async function importAsset(assetId,purpose='source'){
     if(!videoEditIdentifier(assetId))return false;
@@ -288,7 +306,7 @@ export function createVideoEditor({icon=()=>'',toast=()=>{},navigate=()=>{},fetc
     if(savePromise){const success=await savePromise;if(!success)return false;return state.dirty&&!state.conflict?flush():!state.conflict;}
     const own=epoch,workId=state.work.id,payload=copy(state.draft),revision=state.work.revision,transient=state.work.transient===true,name=state.work.name;state.saving=true;patch();let savedId=workId;
     const pending=(async()=>{
-      try{const result=await api(transient?'/works':'/works/'+workId,{method:transient?'POST':'PUT',body:transient?{name,settings:payload}:{expectedRevision:revision,settings:payload},...(transient?{signal:null}:{})});
+      try{const result=await api(transient?'/works':'/works/'+workId,{method:transient?'POST':'PUT',body:transient?{name,...(state.work.sourceId?{sourceId:state.work.sourceId}:{}),settings:payload}:{expectedRevision:revision,settings:payload},...(transient?{signal:null}:{})});
         if(transient){
           if(!videoEditIdentifier(result.work?.id))throw Error(tr('savingFailed'));savedId=result.work.id;
           const retainedDraft=cache[workId];delete cache[workId];opened=opened.map(key=>key===workId?savedId:key);
@@ -310,6 +328,7 @@ export function createVideoEditor({icon=()=>'',toast=()=>{},navigate=()=>{},fetc
   async function render(mode){
     if(!hasSource()||running(state.job)||state.importing||admission)return;
     previewRange();
+    if(state.work.transient){const own=epoch;state.dirty=true;const kept=await flush();if(!current(own))return;if(!kept||state.work.transient){state.error=state.error||tr('saveBeforeRender');patch();return;}}
     const own=epoch,serial=loadSerial,workId=state.work.id,ticket={epoch:own,workId};admission=ticket;patch();
     try{
       const saved=await flush();if(!workCurrent(own,workId)||serial!==loadSerial)return;
@@ -459,6 +478,8 @@ export function createVideoEditor({icon=()=>'',toast=()=>{},navigate=()=>{},fetc
   function mount(target,{restoreCurrent=false}={}){
     const restore=restoreCurrent&&entryInitialized;unmount();if(!restore){if(state.work?.transient&&!state.dirty){opened=opened.filter(key=>key!==state.work.id);delete cache[state.work.id];}state.work=null;state.draft=null;state.job=null;state.dirty=false;state.error='';state.conflict=false;}
     host=target;epoch++;upscaleMounted=true;const Controller=host.ownerDocument.defaultView.AbortController;events=new Controller();requests=new Controller();const signal=events.signal;
+    host.addEventListener('toggle',event=>{const menu=event.target;if(!menu.matches?.('details.composer-work-more')||!menu.open)return;const box=logicalRect(menu.querySelector('summary')),list=menu.querySelector('.composer-work-more-menu'),width=logicalViewport(host.ownerDocument.defaultView).width;list.style.top=Math.round(box.bottom+6)+'px';list.style.right=Math.round(width-box.right)+'px';},{signal,capture:true});
+    host.addEventListener('click',event=>{for(const menu of host.querySelectorAll('details.composer-work-more[open]'))if(!menu.contains(event.target)||event.target.closest('[data-ev-action]'))menu.open=false;},{signal,capture:true});
     host.addEventListener('click',event=>{const control=event.target.closest('[data-ev-action]');if(control&&!control.disabled)void action(control.dataset.evAction,control).catch(problem=>{if(host){state.error=problem.message;patch();}});},{signal});
     host.addEventListener('change',event=>{if(event.target.matches('input[type=file]'))void filesChanged(event);},{signal});
     host.addEventListener('input',event=>{if(event.target.matches('[data-ev-search]')){const dialog=event.target.closest('dialog');dialog.querySelector('[data-ev-work-list]').innerHTML=renderVideoEditSavedRows(state,{query:event.target.value,trash:dialog.dataset.trash==='true'});}},{signal});

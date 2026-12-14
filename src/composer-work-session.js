@@ -74,9 +74,12 @@ export function createComposerWorkSession({kind,storage,store,getSnapshot,applyS
   }
   function notify(){paint();onChange();}
   function schedule(){clearTimeout(timer);if(store&&loaded&&!savePromise&&!applying)timer=setTimeout(()=>void flush().catch(()=>{}),450);}
+  // Open tabs are only views of saved works: at 16 the oldest one other than the current closes (as in Edit › Video)
+  // so a new or reopened work is never refused or left unsaved.
+  function makeRoom(){while(state.openIds.length>=16){const oldest=state.openIds.find(key=>key!==state.activeId);if(!oldest)break;state.openIds=state.openIds.filter(key=>key!==oldest);stateVersion++;dirty=true;}}
   function promoteDraft(){
     if(!draftActive||!draftWork)return true;
-    if(state.openIds.length>=16||state.items.filter(item=>!composerWorkIsDeleted(item)).length>=128){draftNeedsRecovery=true;serverError=workText(state.openIds.length>=16?'limit':'mergeLimit');writeCache();return false;}
+    makeRoom();if(state.openIds.length>=16||state.items.filter(item=>!composerWorkIsDeleted(item)).length>=128){draftNeedsRecovery=true;serverError=workText(state.openIds.length>=16?'limit':'mergeLimit');writeCache();return false;}
     state.items.push(draftWork);state.openIds.push(draftWork.id);state.activeId=draftWork.id;
     draftWork=null;draftActive=false;draftNeedsRecovery=false;serverError='';stateVersion++;dirty=true;writeCache();schedule();return true;
   }
@@ -251,8 +254,10 @@ export function createComposerWorkSession({kind,storage,store,getSnapshot,applyS
   function renderSavedText(){const status=getSaveStatus(),text=!home&&current()?savedText(status):'';return `<span class="composer-work-saved" data-work-saved-text data-phase="${status.phase}"${text?'':' hidden'}>${workEscape(text)}</span>`;}
   function render({modesHtml='',toolsHtml='',modesLeading}={}){
     const tools=toolsHtml+renderCurrentTools();
-    const tabs=state.openIds.map(key=>state.items.find(item=>item.id===key)).filter(accepts);if(draftWork&&accepts(draftWork))tabs.push(draftWork);
-    const markup=renderComposerWorkbar({kind,tabs,activeId:home?'':current()?.id||'',modesHtml,modesLeading,toolsHtml:tools,statusHtml:renderSavedText(),disabled:blocked()});
+    // An untouched new work is not listed until something is made in it; only its name stands on the pill.
+    // A changed draft that could not be kept yet stays listed so it is not lost.
+    const tabs=state.openIds.map(key=>state.items.find(item=>item.id===key)).filter(accepts);if(draftWork&&accepts(draftWork)&&draftNeedsRecovery)tabs.push(draftWork);
+    const markup=renderComposerWorkbar({kind,tabs,activeId:home?'':current()?.id||'',activeTitle:!home&&draftActive&&draftWork?draftWork.title:'',modesHtml,modesLeading,toolsHtml:tools,statusHtml:renderSavedText(),disabled:blocked()});
     return home?markup.replace('<nav class="composer-work-modes"','<nav class="composer-work-modes" hidden'):markup;
   }
   function getSaveStatus(){
@@ -295,7 +300,7 @@ export function createComposerWorkSession({kind,storage,store,getSnapshot,applyS
     capture();
     const target=draftWork?.id===workId?draftWork:state.items.find(item=>item.id===workId&&!composerWorkIsDeleted(item)&&accepts(item));if(!target)return false;
     if(target===draftWork){capture();draftActive=true;home=false;const finish=beginApply();try{await installSnapshot(target);return true;}finally{finish();notify();}}
-    if(!state.openIds.includes(workId)&&state.openIds.length>=16){toast(workText('limit'));return false;}
+    if(!state.openIds.includes(workId))makeRoom();if(!state.openIds.includes(workId)&&state.openIds.length>=16){toast(workText('limit'));return false;}
     capture();const previous=state.activeId,previousOpen=[...state.openIds],previousHome=home,previousApplied=appliedWorkId,previousDraftActive=draftActive;draftActive=false;state.activeId=workId;home=false;appliedWorkId='';if(!state.openIds.includes(workId))state.openIds.push(workId);const finish=beginApply();dirty=true;stateVersion++;writeCache();paint();
     try{await installSnapshot(target);if(!root)explicitOpenPending=true;changed();return true;}
     catch(cause){state.activeId=previous;state.openIds=previousOpen;home=previousHome;draftActive=previousDraftActive;appliedWorkId=previousApplied;const prior=current();if(prior&&!home)await installSnapshot(prior);writeCache();throw cause;}
@@ -303,7 +308,7 @@ export function createComposerWorkSession({kind,storage,store,getSnapshot,applyS
   }
   async function add(snapshot,title){
     if(blocked()){toast(workText('busy'));return false;}
-    if(state.openIds.length>=16||state.items.filter(item=>!composerWorkIsDeleted(item)).length>=128){toast(workText('limit'));return false;}
+    makeRoom();if(state.openIds.length>=16||state.items.filter(item=>!composerWorkIsDeleted(item)).length>=128){toast(workText('limit'));return false;}
     capture();const item={id:id(),title:title.slice(0,160),snapshot:copy(snapshot),updatedAt:now(),saveKind:'auto'};
     state.items.push(item);try{if(!await select(item.id)){state.items=state.items.filter(row=>row.id!==item.id);return false;}changed();return true;}
     catch(cause){state.items=state.items.filter(row=>row.id!==item.id);writeCache();notify();throw cause;}
@@ -314,7 +319,7 @@ export function createComposerWorkSession({kind,storage,store,getSnapshot,applyS
     const own=lifecycle,next=snapshot===undefined?await createSnapshot():snapshot;
     if(own!==lifecycle||blocked())return false;
     if(!transient)return add(next,title);
-    if(hasAuthoredContent(next)&&(state.openIds.length>=16||state.items.filter(item=>!composerWorkIsDeleted(item)).length>=128)){toast(workText('limit'));return false;}
+    if(hasAuthoredContent(next))makeRoom();if(hasAuthoredContent(next)&&(state.openIds.length>=16||state.items.filter(item=>!composerWorkIsDeleted(item)).length>=128)){toast(workText('limit'));return false;}
     capture();const previousDraft=draftWork,previousActive=draftActive,previousHome=home,previousApplied=appliedWorkId,previousId=state.activeId,previousOpen=[...state.openIds];
     const created={id:id(),title:title.slice(0,160),snapshot:copy(next),updatedAt:now(),saveKind:'auto'};
     draftWork=created;draftActive=true;home=false;appliedWorkId='';

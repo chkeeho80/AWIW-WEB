@@ -1,4 +1,5 @@
 import { placeImagePromptDock } from './composer-image-layout.js';
+import { imagePostprocessingSummaryRows } from './image-postprocessing-summary.js';
 import { imageRecentWorkItem, imageRecentWorkRequests } from './composer-recent-image.js';
 export { imageRecentWorkItem, imageRecentWorkRequests } from './composer-recent-image.js';
 import { builtinPreparationHint, readBuiltinPreparation } from './comfy-preparation.js';
@@ -225,9 +226,11 @@ export function createImageComposer({escapeHtml,icon=()=>'',toast=()=>{},navigat
   // Picking a picture to edit is not yet a work: only a real change (a colour or crop step, a selection, words, a result) makes one.
   const text=value=>typeof value==='string'&&Boolean(value.trim());
   const basicEdited=basic=>{
-    if(!basic?.source)return false;if(basic.dirty||basic.savedResult||basic.lutId)return true;
-    const design=basic.designState||{},crop=design.adjustments?.crop||{};
-    return Boolean(design.finetunes?.length||design.filter||crop.width||crop.height||crop.x||crop.y||design.adjustments?.isFlippedX||design.adjustments?.isFlippedY||design.adjustments?.rotation||Object.keys(design.annotations||{}).length||Object.keys(design.resize||{}).length);
+    // Opening a tool fills in neutral values (a full-size crop, a 0 brightness step) and marks the editor busy;
+    // only what the edit summary counts as changed (crop, colour, filter, LUT, size, signature) or a saved result is an edit.
+    if(!basic?.source)return false;if(basic.savedResult)return true;
+    const design=basic.designState||{};
+    return Object.keys(design.annotations||{}).length>0||imagePostprocessingSummaryRows({source:basic.source,designState:design,lutId:basic.lutId||'',lutStrength:basic.lutStrength,signature:basic.signature?.id?{}:null}).some(row=>row.changed);
   };
   const aiEdited=ai=>Boolean(ai?.source&&(['generationPrompt','replacementPrompt','scenePrompt','manualReplacementPrompt','manualScenePrompt'].some(key=>text(ai[key]))||ai.hasMask||ai.maskId||ai.points?.length||ai.accepted?.length||ai.candidate||ai.job||ai.jobPoints?.length||ai.comparisonResults?.length||ai.reference||ai.guide||ai.prepared));
   const editorEdited=editor=>Boolean(editor&&(editor.workspaceVersion?basicEdited(editor.basic)||aiEdited(editor.ai):aiEdited(editor)||basicEdited(editor.basic)));

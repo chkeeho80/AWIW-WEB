@@ -15,9 +15,9 @@ const action = (name, icon, label, attributes, disabled) => renderComposerIconBu
 // Create pages show the work as one floating title pill; its menu holds the
 // open works and the New/Open actions. Other workspaces lay the same menu out
 // inline (display:contents), so their row keeps the tab strip.
-export function renderComposerWorkbar({kind='',tabs=[],activeId='',modesHtml='',toolsHtml='',statusHtml='',newAttributes='',openAttributes='',tabAttributes,closeAttributes,disabled=false,titleLabel,showNew=true,modesLeading=kind==='voice'}={}) {
+export function renderComposerWorkbar({kind='',tabs=[],activeId='',modesHtml='',toolsHtml='',statusHtml='',newAttributes='',openAttributes='',tabAttributes,closeAttributes,disabled=false,titleLabel,activeTitle='',showNew=true,modesLeading=kind==='voice'}={}) {
   const modes=modesHtml?`<nav class="composer-work-modes" aria-label="${workEscape(workText('mode'))}">${modesHtml}</nav>`:'';
-  const active=tabs.find(tab=>tab.id===activeId),pillTitle=active?tabTitle(active.title):(titleLabel||workText('works'));
+  const active=tabs.find(tab=>tab.id===activeId),pillTitle=active?tabTitle(active.title):activeTitle?tabTitle(activeTitle):(titleLabel||workText('works'));
   return `<header class="composer-workbench-toolbar composer-workbar" data-composer-workbar="${workEscape(kind)}">
     ${modesLeading?modes:''}
     <div class="cwb-work"><button type="button" class="cwb-pill" data-cwb-pill aria-haspopup="menu" aria-expanded="false" title="${workEscape(pillTitle)}"><span class="cwb-pill-title" data-cwb-title>${workEscape(pillTitle)}</span><svg class="cwb-caret" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5 6 7.5 9 4.5"/></svg></button>${statusHtml?`<span class="cwb-status">${statusHtml}</span>`:''}
