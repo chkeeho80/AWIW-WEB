@@ -1,4 +1,5 @@
 import { registerMessages, t, getLocale } from './i18n.js';
+import { adjustDraft } from './home-draft-controls.js';
 import { createSkyEvents } from './home-cosmos-events.js';
 import { pictureChoice, pictureWriter, writerLabel, reviewLabel, reviewCues, showPictureReview } from './reminique-picture-review.js';
 import { waveformLines, waveformPaths } from './gallery-audio-waveforms.js';
@@ -10,7 +11,7 @@ import { waveformLines, waveformPaths } from './gallery-audio-waveforms.js';
 // Nothing on screen says so; it is found by scrolling.
 registerMessages('homeCosmos', {
  en: {
-  ask:'What shall we make?', field:'One sentence of what comes to mind', auto:'AI decides', image:'Picture', video:'Video', music:'Music', sfx:'Sound effect', voice:'Voice', soon:'Coming soon',
+  adjust:'Adjust draft',ask:'What shall we make?', field:'One sentence of what comes to mind', auto:'AI decides', image:'Picture', video:'Video', music:'Music', sfx:'Sound effect', voice:'Voice', soon:'Coming soon',
   thinking:'Thinking it through', thinkingWith:'{name} is thinking it through', picked:'{model} · {shape}', shape_square:'square', shape_portrait:'portrait', shape_landscape:'landscape',
   needs:'{model} is not on this PC yet. It needs about {gb} GB first.', downloadMake:'Download and make', useOwned:'Make with {model} instead', cancel:'Cancel',
   downloading:'Downloading the model', loading:'Loading the model. The first time takes a minute or two.', generating:'Making it', saving:'Saving', aligning:'Placing the lyrics on the song',
@@ -19,7 +20,7 @@ registerMessages('homeCosmos', {
   needsNoSize:'{model} is not on this PC yet. Its files need to be downloaded first.', preparing:'Preparing the voice engine', seconds:'{n} s', play:'Play', pause:'Pause', audio:'Sound'
  },
  ko: {
-  ask:'무엇을 만들어 볼까요?', field:'떠오르는 걸 한 문장으로', auto:'AI가 정하기', image:'그림', video:'영상', music:'음악', sfx:'효과음', voice:'목소리', soon:'곧 열려요',
+  adjust:'초안 조정',ask:'무엇을 만들어 볼까요?', field:'떠오르는 걸 한 문장으로', auto:'AI가 정하기', image:'그림', video:'영상', music:'음악', sfx:'효과음', voice:'목소리', soon:'곧 열려요',
   thinking:'생각하는 중', thinkingWith:'{name}가 생각하는 중', picked:'{model} · {shape}', shape_square:'정사각', shape_portrait:'세로', shape_landscape:'가로',
   needs:'{model}은 아직 이 PC에 없어요. 먼저 약 {gb} GB를 내려받아야 해요.', downloadMake:'내려받고 만들기', useOwned:'{model}로 만들기', cancel:'그만두기',
   downloading:'모델 내려받는 중', loading:'모델을 불러오는 중이에요. 처음에는 1~2분쯤 걸려요.', generating:'만드는 중', saving:'저장하는 중', aligning:'가사를 노래에 맞추는 중',
@@ -77,6 +78,7 @@ export function createHomeCosmos({fetcher=(...args)=>fetch(...args),openMedia}={
     <input class="hc-input" data-hc-input maxlength="600" placeholder="${esc(tr('field'))}" aria-label="${esc(tr('ask'))}">
     <div class="hc-said" data-hc-said hidden></div>
     <div class="hc-words" data-hc-words>${KINDS.map(([key,open],i)=>`${i?'<i>·</i>':''}<button type="button" data-hc-kind="${key}" class="${key==='auto'?'is-on':''}" ${open?'':`disabled title="${esc(tr('soon'))}"`}>${esc(tr(key))}</button>`).join('')}</div>
+    <button type="button" class="hc-adjust-start" data-hc-adjust><svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M2 6h4m4 0h8M2 14h8m4 0h4"/><circle cx="8" cy="6" r="2"/><circle cx="12" cy="14" r="2"/></svg>${esc(tr('adjust'))}</button>
    </form>
    <div class="hc-status" data-hc-status hidden></div>
    <div class="hc-result" data-hc-result></div>
@@ -216,6 +218,7 @@ export function createHomeCosmos({fetcher=(...args)=>fetch(...args),openMedia}={
    bx.stroke();}
  }
  function wheel(event){
+  if(event.target.closest?.('.hc-adjust'))return;
   if(!root||$('[data-hc-view]').classList.contains('is-in')||busy)return;
   event.preventDefault();camTarget=Math.max(0,Math.min(MAX(),camTarget+event.deltaY*1.5*(H/1080)));
   if(camTarget>MAX()-GAP()*8)void loadOlder();
@@ -279,9 +282,9 @@ export function createHomeCosmos({fetcher=(...args)=>fetch(...args),openMedia}={
  function status(text,actions=''){const node=$('[data-hc-status]');if(!node)return;node.hidden=!text&&!actions;node.innerHTML=`${text?`<span>${esc(text)}</span>`:''}${actions}`;}
  function lift(said){const front=$('[data-hc-front]');front.classList.add('is-up');$('[data-hc-input]').hidden=true;const node=$('[data-hc-said]');node.hidden=false;node.textContent=said;}
  function settle(){const front=$('[data-hc-front]');if(!front)return;front.classList.remove('is-up');const input=$('[data-hc-input]');input.hidden=false;input.value='';$('[data-hc-said]').hidden=true;status('');busy=false;}
- async function submit(event){
+ async function submit(event,adjust=false){
   event.preventDefault();if(busy)return;
-  const input=$('[data-hc-input]'),idea=input.value.trim();if(!idea)return;
+  const input=$('[data-hc-input]'),idea=input.value.trim();if(!idea){input.focus();return;}
   busy=true;camTarget=0;
   const r=input.getBoundingClientRect(),sr=stage.getBoundingClientRect(),style=getComputedStyle(input);
   const from=textPoints(idea,r.left-sr.left+r.width/2,r.top-sr.top+r.height/2,`${style.fontSize} ${style.fontFamily}`);
@@ -305,6 +308,15 @@ export function createHomeCosmos({fetcher=(...args)=>fetch(...args),openMedia}={
    if(plan.brain?.kind==='paid'&&plan.brain.name)status(tr('thinkingWith',{name:plan.brain.name}));
    const choice=plan.models?.find(item=>item.id===plan.model);
    if(!plan.environment&&plan.kind!=='voice'){fail(tr('noEngine'));return;}
+   if(adjust){
+    const owner=root;
+    const changes=await new Promise(done=>adjustDraft($('[data-hc-status]'),plan,MODEL_NAMES[plan.model]||plan.model,done));
+    if(!root||root!==owner||!stage?.contains(input))return;
+    if(!changes){galaxy?.dissolve();settle();input.value=idea;input.focus();return;}
+    Object.assign(plan,changes);
+    if(Object.keys(changes).length)plan.editedFields=Object.keys(changes);
+    status(tr('thinking'));
+   }
    const option=plan.kind==='image' && pictureChoice(plan,plan.models);
    if(option){
     status(option.reason,`<button type="button" class="is-pri" data-hc-go="keep">${esc(option.keep)}</button><button type="button" data-hc-go="alternative">${esc(option.use)}</button><button type="button" data-hc-go="cancel">${esc(tr('cancel'))}</button>`);
@@ -313,16 +325,16 @@ export function createHomeCosmos({fetcher=(...args)=>fetch(...args),openMedia}={
     if(pick==='cancel'){galaxy?.dissolve();settle();return;}
     if(pick==='alternative')plan.model=option.model;
    }else if(choice&&choice.owned===false){
-    const owned=plan.models.find(item=>item.owned),name=MODEL_NAMES[plan.model]||plan.model;
+    const owned=plan.models.find(item=>item.owned&&!(item.id==='minimax-h3'&&plan.seconds<5)),name=MODEL_NAMES[plan.model]||plan.model;
     const text=choice.missingBytes?tr('needs',{model:name,gb:Math.max(.1,choice.missingBytes/1e9).toFixed(1)}):tr('needsNoSize',{model:name});
     status(text,`<button type="button" class="is-pri" data-hc-go="download">${esc(tr('downloadMake'))}</button>${owned?`<button type="button" data-hc-go="${esc(owned.id)}">${esc(tr('useOwned',{model:MODEL_NAMES[owned.id]||owned.id}))}</button>`:''}<button type="button" data-hc-go="cancel">${esc(tr('cancel'))}</button>`);
     const pick=await new Promise(done=>{pending=done;});
     if(pick==='cancel'){galaxy?.dissolve();settle();return;}
     if(pick!=='download')plan.model=pick;
    }
-   const intentJob=await api('/api/home/create',{kind:plan.kind,idea,model:plan.model,prompt:plan.prompt,shape:plan.shape,
+   const intentJob=await api('/api/home/create',{kind:plan.kind,idea,model:plan.model,prompt:plan.prompt,shape:plan.shape,editedFields:plan.editedFields,
     ...(plan.kind==='image'?{pictureReceipt:plan.pictureReceipt}:{sfxReceipt:plan.sfxReceipt,voiceReceipt:plan.voiceReceipt,musicReceipt:plan.musicReceipt,bpm:plan.bpm,videoReceipt:plan.videoReceipt,generateAudio:plan.generateAudio,lyrics:plan.lyrics,seconds:plan.seconds,voice:plan.voice,language:plan.language,instruction:plan.instruction})});
-   watch(['image','video','music','voice','sfx'].includes(plan.kind)?writerLabel(plan.brain):'',intentJob?.id,reviewCues(plan));
+   watch(['image','video','music','voice','sfx'].includes(plan.kind)?writerLabel(plan.brain):'',intentJob?.id,reviewCues(plan,!!plan.editedFields));
   }catch(error){fail(error.code==='no-engine'?tr('noEngine'):tr('failed',{message:error.message}));}
  }
  let pending=null;
@@ -564,6 +576,7 @@ export function createHomeCosmos({fetcher=(...args)=>fetch(...args),openMedia}={
   if(isSound(it.kind)){const audio=wirePlayer(body,it.assetId);wireLyrics(body,audio,it.lyrics);audio?.play().catch(()=>{});}
  }
  function click(event){
+  if(event.target.closest('[data-hc-adjust]')){void submit(event,true);return;}
   if(event.target.closest('[data-hc-review]')){
    const landed=!!event.target.closest('[data-hc-result]'),job=lastJob;
    const dialog=showPictureReview(root,job,fetcher,()=>{if(landed&&root&&lastJob===job)joinAfter(null);});

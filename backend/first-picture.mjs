@@ -144,7 +144,7 @@ export function createFirstPicture({ ask, listEnvironments, modelHub, comfyReque
     }
   }
 
-  async function create({ model: id, prompt, shape = 'square', name = 'First picture', pictureReceipt } = {}) {
+  async function create({ model: id, prompt, shape = 'square', name = 'First picture', pictureReceipt, editedFields } = {}) {
     if (!model(id)) throw fail(400, 'Choose one of the offered models.', 'invalid-model');
     if (typeof prompt !== 'string' || !prompt.trim() || prompt.length > 4000) throw fail(400, 'Describe the picture to draw.', 'invalid-prompt');
     if (!Object.hasOwn(SHAPES, shape)) throw fail(400, 'Choose square, portrait or landscape.', 'invalid-shape');
@@ -153,7 +153,7 @@ export function createFirstPicture({ ask, listEnvironments, modelHub, comfyReque
     if (!env) throw fail(409, 'The drawing engine is not ready yet.', 'no-engine');
     const current = job = { id: randomUUID(), requestId: randomUUID(), environmentId: env.id, model: id, prompt: prompt.trim(), shape,
       status: 'downloading', startedAt: new Date().toISOString(), name: String(name).slice(0, 80) || 'First picture', controller: new AbortController() };
-    const record = modelExperience?.claim(pictureReceipt,current);
+    const record = modelExperience?.claim(pictureReceipt,current,editedFields);
     (async () => {
       try { await downloadMissing(current); await generate(current, record); current.status = 'complete'; }
       catch (error) { current.status = error.code === 'stopped' ? 'stopped' : 'failed'; current.error = error.message; }

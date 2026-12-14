@@ -10,6 +10,7 @@ import { referenceControls } from './reminique-context.mjs';
 import { patternControls } from './reminique-patterns.mjs';
 import { setupDraftPairs, draftAttribution, extraDraftPairs, storeDraftPairs } from './reminique-draft-attribution.mjs';
 import { cueReminders, planDraftReminder } from './reminique-draft-reminders.mjs';
+import { setupManualEdits, manualHistory, manualPlan, verifiedEdits, storeManualEdits } from './reminique-manual-edits.mjs';
 import { measureDraftCues } from './reminique-draft-meaning.mjs';
 import { createAssessment, setupAssessment } from './reminique-assessment.mjs';
 import { createCorrectionChoices, setupCorrectionChoices } from './reminique-correction-choices.mjs';
@@ -55,6 +56,7 @@ export function setupModelExperience(db) {
     END;`);
   setupAssessment(db);
   setupDraftPairs(db);
+  setupManualEdits(db);
   setupCorrectionChoices(db);
   setupWriter(db);
 }
@@ -116,6 +118,7 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
     const cutoff=now()-90*day;
     db.prepare('DELETE FROM memory_model_checks WHERE at<=?').run(cutoff);
     db.prepare('DELETE FROM memory_draft_pairs WHERE at<=?').run(cutoff);
+    db.prepare('DELETE FROM memory_manual_edits WHERE at<=?').run(cutoff);
   }
   function report(body) {
     if (!isWorkspaceRequest()) throw failure(403);
@@ -131,7 +134,7 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
           .run(clear || writer ? null : Number(body.enabled), body.revision);
         if (!result.changes) throw failure(409);
         if (writer) db.prepare('UPDATE memory_writer_setting SET mode=? WHERE id=1').run(body.mode);
-        if (clear) db.exec('DELETE FROM memory_model_checks; DELETE FROM memory_draft_pairs');
+        if (clear) db.exec('DELETE FROM memory_model_checks; DELETE FROM memory_draft_pairs; DELETE FROM memory_manual_edits');
         db.exec('COMMIT');
         pending.clear();
         routing.clear();
@@ -142,9 +145,9 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
     const rows = db.prepare(selection+' ORDER BY c.at DESC').iterate();
     const summary = summarize(rows,blocked,now());
     const draftPairs=draftAttribution(db,blocked,writers);
-    const hasRecords = !!summary.items.length || !!db.prepare('SELECT 1 FROM memory_model_checks UNION ALL SELECT 1 FROM memory_draft_pairs LIMIT 1').get();
+    const hasRecords = !!summary.items.length || !!db.prepare('SELECT 1 FROM memory_model_checks UNION ALL SELECT 1 FROM memory_draft_pairs UNION ALL SELECT 1 FROM memory_manual_edits LIMIT 1').get();
     const writerMode=db.prepare('SELECT mode FROM memory_writer_setting WHERE id=1').get().mode;
-    return {active,enabled,recording,revision,hasRecords,writerMode,...summary,draftPairs,
+    return {active,enabled,recording,revision,hasRecords,writerMode,...summary,draftPairs,manualEdits:manualHistory(db,blocked,now()),
       cueReminders:cueReminders(db,blocked,writers,now()),corrections:corrections.report(blocked)};
   }
 
@@ -155,11 +158,24 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
     try {
       const {scope,blocked,style} = settings();
       if (!scope) return;
-      let guidance,offer,compare,reminder;
+      let guidance,offer,compare,reminder,creativeTask;
       const finish = (proposal,brain,checks=[],verified=[]) => {
         const writer = writerId(brain);
         const receipt=randomUUID(), stage=medium(proposal.kind);
         const pairs=writers.has(writer)&&compare?compare(proposal):[];
+        let manual,patch;
+        if(creativeTask && writers.has(writer) && brain.writerReason!=='original' && isWorkspaceRequest()){
+          try{
+            const current=settings();
+            if(current.scope===scope){
+              const info=manualPlan(open(),new Set([...blocked,...current.blocked]),now(),idea,proposal,checks,creativeTask,style);
+              if(info){
+                patch=info.patch;
+                manual={kind:info.kind,scene:info.scene,shown:info.shown};
+              }
+            }
+          }catch{ /* Optional suggestions cannot prevent creating the original draft. */ }
+        }
         if(reminder?.actor===writer && reminder.kind===(proposal.kind||'image')){
           for(const pair of pairs)pair.reminded=reminder.exposure.get(pair.topic);
         }
@@ -169,8 +185,8 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
         // or pick a different model, but cannot declare what was advised.
         pending.set(receipt, {scope,blocked,writer,checks,verified,pairs,offer,stage,
           focus:guidance?.actor===writer ? guidance.topics : null,
-          hash:fingerprint(proposal),until:now()+30*60000});
-        return {[stage==='render'?'pictureReceipt':stage+'Receipt']:receipt};
+          manual,hash:fingerprint({...proposal,...patch}),until:now()+30*60000});
+        return {...patch,[stage==='render'?'pictureReceipt':stage+'Receipt']:receipt};
       };
       // This closure exists only during suggestion. Pending receipts contain
       // coded comparisons and a fingerprint, never source or draft text.
@@ -179,6 +195,7 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
       };
       if (requestIntent(requestWords(idea)) !== 'standard') return finish;
       finish.guide=(task,medium)=>{
+        creativeTask=task;
         const prepare=task.prepareDraft;
         task.prepareDraft=(brain,system,schema)=>{
           reminder=undefined;
@@ -250,13 +267,14 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
     } catch { return; }
   }
 
-  function claim(receipt, final) {
+  function claim(receipt, final, editedFields) {
     if (!isWorkspaceRequest()) return;
     const plan = pending.get(receipt);
     if (!plan || plan.stage!==medium(final.kind)) return;
     pending.delete(receipt);
     if (plan.until <= now() || optedOut(final.prompt) || !actors[plan.stage].has(final.model)) return;
     const unchanged = plan.hash === fingerprint(final);
+    const edits=unchanged?[]:verifiedEdits(plan,final,editedFields,fingerprint);
     let recorded=false;
     return (asset,review) => {
       if(recorded||!asset)return;
@@ -292,7 +310,7 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
           if (plan.stage==='sfx' && review.kind==='sfx' && ['sfxLength','sfxSignal'].includes(check.topic)) add('sfx',final.model,check);
           if (plan.stage==='render' && grades.includes(check.topic)) add('render',final.model,check);
         }
-        if (!records.length && !pairs.length) return;
+        if (!records.length && !pairs.length && !edits.length) return;
         const db = open();
         const measured = new Set();
         db.exec('BEGIN IMMEDIATE');
@@ -302,6 +320,7 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
             SELECT ?,?,?,?,?,? WHERE NOT EXISTS (SELECT 1 FROM excluded WHERE asset=?)`);
           const mark = db.prepare('INSERT INTO memory_model_actions VALUES(?,?,?,?,?,?)');
           let added = storeDraftPairs(db,asset,plan.writer,pairs,now());
+          added+=storeManualEdits(db,asset,edits,blocked,now());
           for (const {values,action} of records) {
             if (!insert.run(...values,asset).changes) continue;
             added++;

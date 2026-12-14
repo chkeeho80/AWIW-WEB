@@ -61,6 +61,24 @@ export function renderModelExperience(data,L,esc) {
     const rate = compare ? `<small>${L('일평균','Daily average')} ${values.rate}%</small>` : '';
     return `<div class="rms-sample"><span>${esc(title)}</span><span>${[count,unclear].filter(Boolean).join(' · ')||L('기록 없음','No records')}${rate}</span></div>`;
   }
+  function manualEdits(){
+    if(!data.manualEdits?.length)return '';
+    const media={image:L('그림','Picture'),video:L('영상','Video'),music:L('음악','Music'),sfx:L('효과음','Sound effect'),voice:L('음성','Voice')};
+    const scenes={general:L('일반','General'),scenery:L('풍경','Scenery'),people:L('인물','People')};
+    function value(row){
+      if(row.value===undefined)return L('관찰 중','Observing');
+      if(row.field==='seconds')return row.value+L('초',' s');
+      if(row.field==='bpm')return row.value+' BPM';
+      if(row.field==='generateAudio')return row.value?L('소리 포함','Sound on'):L('무음','Silent');
+      if(row.field==='shape')return {landscape:L('가로','Landscape'),portrait:L('세로','Portrait'),square:L('정사각','Square')}[row.value];
+      return esc(row.value.split('_').map(part=>part[0].toUpperCase()+part.slice(1)).join(' '));
+    }
+    return `<details class="rms-assessment rms-edits"><summary>${L('내가 조정한 초안','My draft edits')}</summary>
+      <p>${L('저장한 작업에서 직접 바꾼 설정만 살펴봐요. 최근 7일의 수정 기록 중 사흘 이상 같은 선택이 반복되면, 비슷한 요청에서 비워 둔 조건에 참고해요.',
+        'Only your edits on saved work count. Repeated choices over at least three of the last seven active days can fill open settings in similar requests.')}</p>
+      ${data.manualEdits.map(row=>`<div class="rms-sample"><span>${media[row.kind]}${['video','image'].includes(row.kind)?' · '+scenes[row.scene]:''} · ${topics[row.topic]}</span><span>${value(row)}
+        <small>${L('수정 '+row.days+'일',row.days+' active days')}</small></span></div>`).join('')}</details>`;
+  }
   function draftPairs(){
     const pairs=data.draftPairs||[];
     if(!pairs.length)return '';
@@ -240,6 +258,7 @@ export function renderModelExperience(data,L,esc) {
     ${pause?`<p class="rms-paused">${pause}</p>`:''}
     <p>${L('최근 90일 동안 홈과 첫 그림에서 저장한 결과예요. 초안은 자동 보완 전, 그림은 보정 전 원본을 살펴봐요.',
       'Saved from Home and First picture in the last 90 days. Drafts are checked before repair and images before edits.')}</p>
+    ${manualEdits()}
     ${draftPairs()}
     ${assessment()}
     ${comparisons()}
@@ -267,7 +286,7 @@ export function renderModelExperience(data,L,esc) {
       'Trends use up to seven days with clear evidence, starting at three days. Unclear results are left out.')}</p>
     <p>${L('그림은 화면 전체의 색을 측정해요. 작품의 완성도나 내 만족도를 뜻하지 않아요. 구독 AI는 서비스별로 모아요.',
       'Whole-image color measurements do not rate quality or satisfaction. Subscription results are grouped by provider.')}</p>`:
-    data.draftPairs?.length?'':`<p>${data.hasRecords?L('현재 표시할 수 있는 항목이 없어요.','No visible checks right now.'):
+    data.draftPairs?.length||data.manualEdits?.length?'':`<p>${data.hasRecords?L('현재 표시할 수 있는 항목이 없어요.','No visible checks right now.'):
       L('아직 기록이 없어요. 홈에서 “따뜻한 색감의 세로 포스터”처럼 요청해 보세요.','No checks yet. Try “a vertical poster with warm colors” in Home.')}</p>`}
     ${data.hasRecords?`<button type="button" data-log="forget">${L('AI별 기록 지우기','Clear AI history')}</button>`:''}
   </div>`;

@@ -446,3 +446,5 @@ body:has(.rms-patterns:not([hidden])) .rmc:not(.rmc-left):not(:has(.rmc-whisper:
   .rms aside.rms-patterns{width:min(408px,76%);max-height:calc(100% - 132px);bottom:64px;padding:7px 12px}
   .rms-patterns .rmp-hint{display:none}
 }
+.rms-edits .rms-sample{padding:8px 0;border-top:1px solid var(--rim)}
+.rms-edits .rms-sample small{display:block}
