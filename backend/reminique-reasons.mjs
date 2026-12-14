@@ -235,7 +235,7 @@ export function createReasonJournal(db) {
       return explanation?{ok:true,explanation}:{ok:true};
     } catch (error) {db.exec('ROLLBACK');throw error;}
   }
-  return {read,save,clarify,update,latest,claim,respond,updateRelationship:relationship.update};
+  return {read,save,clarify,update,latest,claim,respond,updateRelationship:relationship.update,recordStar:relationship.recordStar};
 }
 
 // Merge only fixed labels. The evidence counts always describe behaviour,

@@ -273,7 +273,7 @@
 }
 .rmc .rmc-whisper{
   pointer-events:auto;isolation:isolate;position:absolute;right:78px;width:min(265px,calc(100% - 99px));
-  top:clamp(74px,var(--point),calc(100% - 74px));transform:translateY(-50%);text-align:right;
+  top:clamp(105px,var(--point),calc(100% - 105px));transform:translateY(-50%);text-align:right;
   text-shadow:0 1px 10px #020612,0 1px 3px #01020a;
 }
 .rmc.rmc-left .rmc-whisper{left:78px;right:auto;text-align:left}
@@ -286,13 +286,42 @@
 }
 .rmc .rmc-whisper span{display:block;color:var(--moon);font-size:15px;line-height:1.65;word-break:keep-all;text-wrap:balance;margin:0 7px}
 .rmc .rmc-whisper button{font-size:14px;min-height:42px}
-.rmc .rmc-whisper button:last-child{font-size:13px;color:var(--dim)}
+.rmc .rmc-whisper .rmc-later,.rmc .rmc-whisper .rmc-adjust,.rmc .rmc-whisper .rmc-pace-back{font-size:13px;color:var(--dim)}
+.rmc .rmc-whisper .rmc-adjust{display:flex;margin:-4px 0 0 auto;gap:7px;min-height:36px}
+.rmc.rmc-left .rmc-whisper .rmc-adjust{margin-inline:0 auto}
+.rmc .rmc-adjust::before{
+  content:'';width:13px;height:12px;
+  background:radial-gradient(circle at 4px 3px,currentColor 1.7px,transparent 2px),
+    radial-gradient(circle at 9px 9px,currentColor 1.7px,transparent 2px),
+    linear-gradient(transparent 2.5px,currentColor 2.5px 3.5px,transparent 3.5px 8.5px,currentColor 8.5px 9.5px,transparent 9.5px);
+}
+.rmc .rmc-whisper.rmc-adjusting{width:min(308px,calc(100% - 99px));top:clamp(133px,var(--point),calc(100% - 133px))}
+.rmc .rmc-whisper.rmc-adjusting::before{inset:-65px -56px;background:#050b1bf7;
+  mask-image:radial-gradient(ellipse closest-side,black 57%,#000e 69%,transparent 100%)}
+.rmc .rmc-pace-heading{display:flex;align-items:center;justify-content:space-between;padding-left:8px;font-size:14px}
+.rmc .rmc-pace-title{display:block;font-size:14px;margin:12px 8px 4px}
+.rmc .rmc-pace{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:3px}
+.rmc .rmc-pace button{min-height:42px;position:relative;font-size:13px;line-height:1.45;word-break:keep-all;text-wrap:balance;color:var(--dim)}
+.rmc .rmc-pace button[aria-pressed=true]{color:var(--moon);background:radial-gradient(ellipse at center,#709eff38,transparent 74%)}
+.rmc .rmc-pace button[aria-pressed=true]::before{
+  content:'';flex:none;width:6px;height:6px;margin-right:6px;border-radius:50%;background:#ffe2af;box-shadow:0 0 9px #ffcb71;
+}
+.rmc .rmc-pace-note{font-size:12.5px;color:var(--dim);margin:7px 8px;line-height:1.55;word-break:keep-all;text-wrap:pretty}
+.rmc .rmc-confirm{color:var(--moon);padding:8px;word-break:keep-all}
+.rmc .rmc-pace-menu{padding:4px;max-height:calc(100dvh - 24px);overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}
+.rmc :is(.rmc-whisper,.rmc-pace) button:not(:disabled):hover{color:var(--moon);filter:none;background-color:#adcfff12}
+@media(max-height:300px){
+  .rmc .rmc-whisper.rmc-adjusting{top:50%}
+}
+@media(max-width:360px){
+  .rmc .rmc-pace button{padding-inline:4px}
+}
 .rmc .rmc-moonrise span::before{
   content:'';display:inline-block;width:13px;height:13px;border-radius:50%;vertical-align:1px;
   margin:0 9px 0 1px;box-shadow:-3px 3px 0 #ffe2af;filter:drop-shadow(0 0 5px #ffb458a1);transform:rotate(-8deg);
 }
 .rmc .rmc-moonrise button:first-of-type{color:#ffe2af}
-.rmc .rmc-whisper.rmc-spark{top:clamp(102px,var(--point),calc(100% - 102px))}
+.rmc .rmc-whisper.rmc-spark:not(.rmc-adjusting){top:clamp(116px,var(--point),calc(100% - 116px))}
 .rmc .rmc-whisper.rmc-spark span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;overflow:hidden;overflow-wrap:anywhere}
 .rmc .rmc-spark button:first-of-type,.rmc .rmc-senses .rmc-proposal small,.rmc .rmc-link-orbit button.rmc-inspire{color:#ffda9e}
 .rmc .rmc-spark span::before,.rmc .rmc-proposal small::before,.rmc button.rmc-inspire::before{
@@ -304,7 +333,10 @@
   html:not([data-motion=reduced]) .rmc :is(.rmc-proposal small,.rmc-spark span)::before{animation:rmc-kindling 3.6s ease-in-out infinite}
 }
 @keyframes rmc-kindling{50%{transform:scale(.78) rotate(90deg);opacity:.74}100%{transform:rotate(180deg)}}
-html:not([data-motion=reduced]) .rmc-whisper:not([hidden]){animation:rmc-haze .6s both}
+@media(prefers-reduced-motion:no-preference){
+  html:not([data-motion=reduced]) .rmc-whisper:not([hidden]){animation:rmc-haze .6s both}
+  html:not([data-motion=reduced]) .rmc-pace-menu{animation:rmc-haze .22s both}
+}
 .rmc #rmc-options{order:1;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;min-height:0;padding:8px 16px 6px}
 .rmc .rmc-customizing .rmc-presence{height:18%;min-height:0}
 .rmc .rmc-customizing:not(.rmc-chatting) canvas{height:100%;width:auto}

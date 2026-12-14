@@ -81,9 +81,10 @@ export function createCuriosity(db){
     const media={image:'image',character:'image',video:'video',canvas:'video',edit:'video',music:'audio',voice:'audio'}[kind];
     const t=list.find(t=>t.strong&&t.question&&!get.get(t.id)?.offered&&t.exception.when>Date.now()-7*day&&
       items.some(item=>item.id===t.exception.id&&item.kind===media));
-    if(!t||!claim?.())return {invite:false};
+    const turn=t&&claim?.();
+    if(!turn)return {invite:false};
     offer.run(t.id);
-    return {invite:true,curiosity:t.id};
+    return {invite:true,...turn,curiosity:t.id};
   }
   return {trace,order,save,forget,next,invite,waiting:()=>!!pending.get(),
     defer:t=>deferred.set(t.version,Date.now()+day)};

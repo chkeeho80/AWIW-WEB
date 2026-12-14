@@ -75,11 +75,12 @@ export function createDreamVisits(db,continuity) {
     const related=dreams.filter(d=>d.visit && live.get(d.id));
     const finished=related.find(d=>d.visit.result && !read.get(d.id,key)?.celebrated);
     const pick=finished||related.find(d=>!d.visit.used && !d.visit.slots.length && !read.get(d.id,key));
-    if(!pick || signal?.aborted || !claim())return none;
+    const turn=pick&&!signal?.aborted&&claim();
+    if(!turn)return none;
     create.run(pick.id,key);
     if(finished)db.prepare('UPDATE dream_visits SET celebrated=? WHERE dream=? AND work=?').run(now,pick.id,key);
     else db.prepare('UPDATE dream_visits SET offered=? WHERE dream=? AND work=?').run(now,pick.id,key);
-    return {invite:true,id:pick.id,finished:!!finished,warm:history.some(row=>row.used>row.later)};
+    return {invite:true,...turn,id:pick.id,finished:!!finished,warm:history.some(row=>row.used>row.later)};
   }
   async function handle({body,signal,exact,journal}) {
     const {action,work,id,reply,slot,node}=body;

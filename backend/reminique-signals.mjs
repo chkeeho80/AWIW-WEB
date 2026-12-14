@@ -17,17 +17,23 @@ export function createWorkSignals(clock=Date.now) {
       if (row.action==='restored') {recent.delete(kind);continue;}
       if (!changes.has(row.action)) continue;
       const prev=recent.get(kind);
-      const times=prev?.owner===row.owner ? prev.times.filter(at=>now-at<=20*60000 && at<=now):[];
-      if (!times.length || now-times.at(-1)>=20000) times.push(now);
+      const times=prev?.owner===row.owner ? prev.times.filter(({at})=>now-at<=20*60000 && at<=now):[];
+      if (!times.length || now-times.at(-1).at>=20000) times.push({at:now,hair:row.action==='hair'});
+      else if(row.action==='hair')times.at(-1).hair=true;
       recent.set(kind,{owner:row.owner,times:times.slice(-3),last:now});
     }
   }
-  function ready(kind,omitted,work) {
+  function ready(kind,omitted,work,early=false) {
     const item=recent.get(kind);
     if(work && (kind!==work.kind || item?.owner!=='w:'+keyOf(kind,work.id))) return false;
     if (!item || domains[kind].some(key=>omitted.has(key))) return false;
     const now=clock(),age=now-item.last;
-    return item.times.length===3 && now-item.times[0]<=20*60000 && age>=3500 && age<120000;
+    const first=item.times.at(early?-2:-3);
+    return !!first && now-first.at<=20*60000 && age>=3500 && age<120000;
   }
-  return {observe,ready,reset:()=>recent.clear()};
+  function repeatedHair() {
+    const times=recent.get('character')?.times;
+    return !!times?.at(-1)?.hair&&times.filter(row=>row.hair&&clock()-row.at<=20*60000).length>=2;
+  }
+  return {observe,ready,repeatedHair,reset:()=>recent.clear()};
 }

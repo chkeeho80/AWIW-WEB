@@ -59,6 +59,8 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
     'INSERT OR IGNORE INTO companion_control VALUES(1,1,0);'+
     'CREATE TABLE IF NOT EXISTS companion_memories(id TEXT PRIMARY KEY, at INTEGER NOT NULL, area TEXT NOT NULL, kind TEXT NOT NULL, content TEXT NOT NULL)');
   const prefs=db.prepare('SELECT enabled,revision FROM companion_control WHERE id=1');
+  const readPace=()=>reference.readPace?.()??{pace:'manual',paceRevision:0};
+  let pendingReaction;
   const bump=db.prepare('UPDATE companion_control SET revision=revision+1 WHERE id=1');
   const workField="json_extract(content,'$.workKey')";
   const extended="json_extract(content,'$.priority')='hold' OR json_extract(content,'$.uses[#-1]') IS NOT NULL";
@@ -198,7 +200,7 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
   }
   // Only fixed creative labels can cross the provider boundary automatically.
   // Personal notes and plans are available for local recall, never included here.
-  async function prepare({message,area,work,reused=[]},signal) {
+  async function prepare({message,area,work,reused=[],started=false},signal) {
     if (skip(message)) return;
     const initial=settings();
     if (!initial.active) return;
@@ -227,8 +229,9 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
     }
     const talks=await conversations();
     signal.throwIfAborted();
-    const persona=![...mentionedTopics(message)].some(topic=>initial.omitted.has(topic)) &&
-      personality.prepare(talks.reasons.read(),message);
+    const journal=talks.reasons.read();
+    const included=![...mentionedTopics(message)].some(topic=>initial.omitted.has(topic));
+    const persona=included && personality.prepare(journal,message);
     const current=()=>{
       const state=settings(),reasons=talks.reasons.read([],false);
       if (!state.active || initial.revision!==state.revision || initial.auto.revision!==state.auto.revision) return;
@@ -263,6 +266,9 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
       finish(reply) {
         const live=current();
         if(live&&persona)persona.finish(reply,talks.reasons.read());
+        if(started&&included&&live?.reasons.enabled&&journal.enabled&&journal.relationship?.enabled&&
+           live.reasons.revision===journal.revision)
+          talks.reasons.recordStar?.('started',journal.relationship.revision);
         if(matches.length&&live){
           const eligible=matches.filter(row=>row.workKey===workKey&&allowed(row,live.state,live.reasons));
           for(const row of eligible)reuse(row,Date.now());
@@ -281,6 +287,12 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
       },
     };
   }
+  function paceInfo(state,{relationship,questions}) {
+    const {checkIns}=relationship;
+    return {...readPace(),autoRevision:state.auto.revision,relationshipRevision:relationship.revision,
+      quietUntil:relationship.quietUntil,nextAt:Math.max(questions.nextAt,checkIns?.until||0),
+      pattern:checkIns?.pattern||'usual',adaptive:relationship.enabled};
+  }
   async function handle({method,body,signal}) {
     if (!isWorkspaceRequest()) throw fail(403,'Open Reminique in the app.');
     if (method!=='POST') throw fail(405,'Unsupported method.');
@@ -289,7 +301,7 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
     const paged=Object.hasOwn(body||{},'journal');
     if(paged){
       const page=body.journal;
-      if(scoped||!['read','toggle','style','pause','clear','forget'].includes(action)||
+      if(scoped||!['read','toggle','style','pace','pause','clear','forget'].includes(action)||
         !page||Object.keys(page).length!==3||!Number.isSafeInteger(page.index)||page.index<0||
         typeof page.focus!=='string'||page.focus.length>64||typeof page.query!=='string'||page.query.length>180)throw invalid();
     }
@@ -297,20 +309,30 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
     const exact=(...keys)=>body && Object.keys(body).length===keys.length+1+Number(scoped)+Number(paged) && keys.every(k=>Object.hasOwn(body,k));
     if (action==='invite') {
       if (!exact('kind') || typeof body.kind!=='string') throw invalid();
-      const possible=()=>{
-        const state=settings();
-        return state.recording && state.auto.enabled && state.auto.style==='suggest' && memoryHistory.signals?.ready(body.kind,state.omitted,body.work);
-      };
-      if (!possible()) return {data:{invite:false}};
+      const ready=early=>memoryHistory.signals?.ready(body.kind,settings().omitted,body.work,early);
+      if (!ready(true)) return {data:{invite:false}};
+      const turn=await dreamTurn();
+      signal?.throwIfAborted();
+      const hair=body.kind==='character'&&memoryHistory.signals.repeatedHair?.();
+      const invitation=turn?.(true,ready);
+      if(!invitation)return {data:{invite:false}};
+      return {data:{invite:true,...invitation,...(hair?{hair:true}:{})}};
+    }
+    if (action==='react') {
+      if(!exact('checkIn','reaction')||typeof body.checkIn!=='string'||!['opened','later'].includes(body.reaction))throw invalid();
       const {reasons}=await conversations();
       signal?.throwIfAborted();
-      const {enabled,questions,relationship}=reasons.read();
-      if (!enabled || !questions.enabled || questions.nextAt>Date.now() || ['skipped','told'].includes(relationship.mode) ||
-          !possible() || !reasons.claim(questions.revision,day)) return {data:{invite:false}};
-      memoryHistory.signals.reset();
-      return {data:{invite:true,warm:relationship.mode==='answered'}};
+      const pending=pendingReaction;
+      if(!pending||pending.id!==body.checkIn)throw stale();
+      pendingReaction=null;
+      const state=settings(),journal=reasons.read();
+      if(pending.expires<Date.now()||!state.active||!journal.enabled||!journal.questions.enabled||
+        pending.paceRevision!==readPace().paceRevision||pending.autoRevision!==state.auto.revision||
+        pending.memory!==state.revision||pending.reasons!==journal.revision||
+        pending.question!==journal.questions.revision||!reasons.recordStar(body.reaction,pending.relationshipRevision))throw stale();
+      return {data:{saved:true}};
     }
-    if (!['read','recent','toggle','forget','clear','keep','style','pause','priority'].includes(action)) throw invalid();
+    if (!['read','recent','toggle','forget','clear','keep','style','pace','pause','priority'].includes(action)) throw invalid();
     const selected=scoped?await works.find(body.work):null;
     if (scoped && !selected && action==='keep') throw stale();
     const {reasons}=await conversations();
@@ -324,6 +346,15 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
       return {data:{id:last?.id??null}};
     } else if (action==='read') {
       if (!exact() && !(exact('quick') && body.quick===true && !paged)) throw invalid();
+    } else if (action==='pace') {
+      if(!paged&&exact())return {data:paceInfo(state,reasons.read())};
+      if(!exact('revision','mode','relationshipRevision')||!['active','occasional','manual','today'].includes(body.mode))throw invalid();
+      if(readPace().paceRevision!==body.revision||reasons.read().relationship.revision!==body.relationshipRevision)throw stale();
+      if(body.mode==='today'){
+        reasons.updateRelationship({revision:body.relationshipRevision,quietToday:true});
+      }else if(!reference.setPace(body.mode,body.revision))throw stale();
+      memoryHistory.signals?.reset();
+      if(!paged)return {data:paceInfo(settings(),reasons.read())};
     } else if (action==='pause') {
       if (!exact('revision','quietToday') || typeof body.quietToday!=='boolean') throw invalid();
       reasons.updateRelationship({revision:body.revision,quietToday:body.quietToday});
@@ -331,7 +362,13 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
     } else if (action==='style') {
       if (!exact('revision','style') || !['quiet','suggest'].includes(body.style)) throw invalid();
       if (auto.revision!==body.revision) throw stale();
-      reference.save({...auto,style:body.style});
+      // Older clients exposed a single switch for both settings.
+      db.exec('BEGIN IMMEDIATE');
+      try{
+        reference.save({...auto,style:body.style});
+        reference.setPace(body.style==='quiet'?'manual':'occasional',readPace().paceRevision);
+        db.exec('COMMIT');
+      }catch(error){db.exec('ROLLBACK');throw error;}
       memoryHistory.signals?.reset();
     } else {
       if (body.revision!==revision) throw stale();
@@ -359,7 +396,7 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
       } else throw invalid();
     }
     const latest=settings(),journal=reasons.read();
-    const {relationship,questions}=journal;
+    const {questions}=journal;
     const quick=action==='read'&&body.quick;
     let memories=scoped?(selected?items(byWork,selected.key):[]):quick?activeItems():items();
     const visible=row=>allowed(row,latest,journal);
@@ -372,8 +409,7 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
     const resting=quick&&!scoped&&latest.active&&!memories.length&&items().some(row=>isResting(row)&&visible(row));
     memories=(page?.rows??memories).map(row=>({...row,paused:!visible(row)}));
     return {data:{revision:latest.revision,enabled:latest.enabled,recording:latest.recording,automatic:latest.auto.enabled,
-      style:latest.auto.style,autoRevision:latest.auto.revision,questions:journal.enabled && questions.enabled,
-      quietUntil:relationship.quietUntil,relationshipRevision:relationship.revision,nextAt:questions.nextAt,memories,
+      style:latest.auto.style,questions:journal.enabled && questions.enabled,...paceInfo(latest,journal),memories,
       ...(page?{journal:page.info}:{}),...(resting?{resting:true}:{}),
       ...(scoped && latest.active?{work:selected||null}:{})}};
   }
@@ -381,24 +417,31 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
     const {reasons}=await conversations();
     const state=settings(),journal=reasons.read([],checkHint&&state.active&&state.auto.style==='suggest');
     return {active:state.active,omitted:state.omitted,revision:[state.revision,journal.revision,state.auto.revision].join('/'),
-      mayHint:!!journal.relationship&&!journal.relationship.quietUntil,
+      mayHint:!!journal.relationship&&!journal.relationship.quietUntil&&readPace().pace!=='manual',
       rows:state.active?(workKey?items(byWork,workKey):includePast?items():activeItems()).filter(row=>(includePast||(!row.past&&!isResting(row)))&&allowed(row,state,journal)):[]};
   }
   // The dream and edit greetings compete for the same quiet interval as Synavique.
-  async function dreamTurn() {
-    const allowed=()=>{const s=settings();return s.active && s.auto.style==='suggest';};
-    if(!allowed())return;
+  async function dreamTurn(writing=false) {
+    const allowed=state=>state.active && (!writing||state.auto.style==='suggest') && readPace().pace!=='manual';
+    if(!allowed(settings()))return;
     const {reasons}=await conversations();
     // Writing an idea can take time. Check eligibility first, and consume
     // the shared quiet interval only when a valid idea is ready to show.
-    return (claim=true)=>{
-      const {enabled,questions,relationship}=reasons.read();
-      if(!allowed() || !enabled || !questions.enabled || questions.nextAt>Date.now() ||
+    return (claim=true,ready)=>{
+      const state=settings(),journal=reasons.read(),info=paceInfo(state,journal);
+      const {enabled,questions,relationship}=journal;
+      if(!allowed(state) || !enabled || !questions.enabled || info.nextAt>Date.now() ||
           ['skipped','told'].includes(relationship.mode))return false;
+      const warm=relationship.mode==='answered'||info.pattern==='opened';
+      if(ready&&!ready(info.pace==='active'||warm))return false;
       if(!claim)return true;
-      if(!reasons.claim(questions.revision,day))return false;
+      if(!reasons.claim(questions.revision,info.pace==='active'?day/2:day))return false;
       memoryHistory.signals?.reset();
-      return true;
+      // Only the current invitation can be answered, once. No text, work
+      // identifier or unanswered invitation is saved in the reaction log.
+      pendingReaction=info.adaptive&&{...info,id:randomUUID(),expires:Date.now()+300000,
+        question:questions.revision+1,memory:state.revision,reasons:journal.revision};
+      return pendingReaction?{warm,checkIn:pendingReaction.id}:{warm};
     };
   }
   // Use the same journal, revocation rules and subject order as the companion.

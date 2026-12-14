@@ -70,7 +70,7 @@ export function createProposal({continuity,discover,impressions,meaning,experien
   let nextAttempt=0;
   return async function propose({auto,language,id,kind,scope,signal,collect}){
     const initial=meaning.control();
-    const turn=auto?await continuity.dreamTurn():null;
+    const turn=auto?await continuity.dreamTurn(true):null;
     const allowed=()=>!auto||(initial.automatic&&impressions.automatic()&&
       meaning.control().revision===initial.revision&&turn?.(false));
     if(!allowed())return {result:'paused'};
@@ -136,10 +136,12 @@ export function createProposal({continuity,discover,impressions,meaning,experien
         idea=accept(sentence,words,data.omitted,target,ko);
       }
       if(!idea)return {result:'unverified'};
-      if(auto&&!turn())return {result:'paused'};
+      const invitation=auto&&turn();
+      if(auto&&!invitation)return {result:'paused'};
       const receipt=experience.issue(scope,pair,target,move[1],idea);
       const echo=move===preferred?{technique:move.slice(0,2),count:guide.count}:undefined;
-      return {result:'ready',idea,exercise,id:pair.id,evidence:pair.evidence,receipt,...(echo?{echo}:{})};
+      return {result:'ready',idea,exercise,id:pair.id,evidence:pair.evidence,receipt,
+        ...(invitation?.checkIn?{checkIn:invitation.checkIn}:{}),...(echo?{echo}:{})};
     });
   };
 }

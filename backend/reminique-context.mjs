@@ -99,9 +99,15 @@ export function externalContext(data,domain,reference) {
 // Save exceptions, not a snapshot of the topics with enough evidence today.
 // An exception survives a hidden or temporarily absent topic.
 export function referenceControls(db) {
+  // Seed the star before inserting AI defaults. Even an untouched old quiet
+  // setting is indistinguishable from a deliberate choice, so preserve it.
   db.exec(`CREATE TABLE IF NOT EXISTS synavique_reference(
     id INTEGER PRIMARY KEY CHECK(id=1), revision INTEGER NOT NULL,
     enabled INTEGER NOT NULL, style TEXT NOT NULL, omitted TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS companion_pace(id INTEGER PRIMARY KEY CHECK(id=1),revision INTEGER NOT NULL,
+      mode TEXT NOT NULL CHECK(mode IN ('manual','occasional','active')));
+    INSERT OR IGNORE INTO companion_pace VALUES(1,0,
+      CASE WHEN EXISTS(SELECT 1 FROM synavique_reference WHERE style='quiet') THEN 'manual' ELSE 'occasional' END);
     INSERT OR IGNORE INTO synavique_reference VALUES(1,0,1,'quiet','[]');`);
   const get=db.prepare('SELECT revision, enabled, style, omitted FROM synavique_reference WHERE id=1');
   const put=db.prepare('UPDATE synavique_reference SET revision=revision+1,enabled=?,style=?,omitted=? WHERE id=1 AND revision=?');
@@ -121,7 +127,9 @@ export function referenceControls(db) {
       throw Object.assign(new Error('Reference settings changed.'),{statusCode:409});
     return read();
   }
-  return {read,save};
+  const getPace=db.prepare('SELECT revision AS paceRevision,mode AS pace FROM companion_pace WHERE id=1');
+  const putPace=db.prepare('UPDATE companion_pace SET revision=revision+1,mode=? WHERE id=1 AND revision=?');
+  return {read,save,readPace:()=>getPace.get(),setPace:(mode,revision)=>putPace.run(mode,revision).changes};
 }
 
 export function validChoice(choice,roomId,provider) {

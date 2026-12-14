@@ -44,7 +44,8 @@ export function createCompanion(brain,continuity,connections) {
     try {
       bound.throwIfAborted();
       let memory;
-      try {memory=await continuity?.prepare({message,area,work:body.work,reused:body.reused},bound);} catch { /* Memory outages do not prevent chat. */ }
+      const started=!history.length&&!body.invitation&&!body.proposals&&!body.reused;
+      try {memory=await continuity?.prepare({message,area,work:body.work,reused:body.reused,started},bound);} catch { /* Memory outages do not prevent chat. */ }
       bound.throwIfAborted();
       const invited=body.invitation?{checkIn:'The user accepted an invitation to talk through their '+body.invitation+' work. Ask for any missing detail.'}:{};
       const voice=memory?.voice;

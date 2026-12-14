@@ -1345,7 +1345,7 @@
     },
     {
       "path": "src/reminique-companion.css",
-      "sha256": "615db61ea9450daac4b241b6b59e94d7cd91df20ab1479eb3087b8019dda0ff4"
+      "sha256": "edd38b36754cc5f9d0763f2e9695d1e38c563ed7e65a98bc9a16ea743aa5465d"
     },
     {
       "path": "src/reminique-companion.js",
@@ -1361,7 +1361,7 @@
     },
     {
       "path": "src/reminique-continuity.js",
-      "sha256": "7b77600016f53a55d8d445d72cb3d2f5a61560264efe05dfa50b16266001f6ff"
+      "sha256": "bef844b6797b1f1a5119ccbcf4d847cdbc2b4e1508f9ab0643adfe1cb98497dd"
     },
     {
       "path": "src/reminique-curiosity.js",
@@ -1381,7 +1381,7 @@
     },
     {
       "path": "src/reminique-dreams.js",
-      "sha256": "20731106b60c17a3e44795f468fbb97c5798785faa51d415fcf236a2a66dfafa"
+      "sha256": "d7a235740f71bf520bbc9bc3ed6e956bd059a4eb0fb74d8c174a5eca43d29c37"
     },
     {
       "path": "src/reminique-experience.js",
@@ -1425,7 +1425,7 @@
     },
     {
       "path": "src/reminique-patterns.js",
-      "sha256": "8e48cea6d187c08575d1068286bfa646be2770c4d5f14ea81ded17955b1ee517"
+      "sha256": "c7ffc39de33154b88ee2a3033c280e89f7485a7456ef052e5028832505b1894d"
     },
     {
       "path": "src/reminique-personality.js",
@@ -1449,7 +1449,7 @@
     },
     {
       "path": "src/reminique-relationship.js",
-      "sha256": "c4d684afa7248056b8196f5960ea69dbaf349cfb0e11fca3c923a4de84f6953f"
+      "sha256": "482534737c0de66b40b5906bc0953a939d7b8b1d6f1ba42a25928cedfa1630a1"
     },
     {
       "path": "src/reminique-space.js",
@@ -1673,7 +1673,7 @@
     },
     {
       "path": "src/synavique-reminique.js",
-      "sha256": "004aad886a324552580c0456a24f495fbe5d82aa03815e10831b39f13e51ed8b"
+      "sha256": "6da5746085a3ebe27c1e1bed2681d5853525da10b201db6cd089f163b0b275cb"
     },
     {
       "path": "src/synavique-talk.js",
@@ -1787,8 +1787,8 @@
   "outputs": [
     {
       "path": "public/app/app.js",
-      "size": 507226,
-      "sha256": "3df391162d4dede7393fae35efd3dea39917a4b2d75b7d8b1b7224f116d1abd1"
+      "size": 511385,
+      "sha256": "779e214ab60884463112d61b799f980fad61f2d8537024107c94d7df761792bb"
     },
     {
       "path": "public/app/chunks/ai-connection-settings-QDYHE6CR.js",
@@ -2176,9 +2176,9 @@
       "sha256": "543947477395848c68a18f5aa2ed0d446e0011381ded6c3c0370a00cc037e0c7"
     },
     {
-      "path": "public/app/chunks/reminique-space-W7WEU5K4.js",
-      "size": 102524,
-      "sha256": "cd10b551feb20e993446f5281e1849d348551200dbf7f5191294a5969ca6a99c"
+      "path": "public/app/chunks/reminique-space-GAHIIXCQ.js",
+      "size": 102715,
+      "sha256": "abf0ba42390257a882355e146678112d35ba36bf87d6d13b6c765ebbc7879460"
     },
     {
       "path": "public/app/chunks/settings-globe-HZNZEVAA.js",
@@ -2186,9 +2186,9 @@
       "sha256": "ebcd5e70315e498c13ae50d93ab9e0306164821dd3931420cebea2fc59acb47f"
     },
     {
-      "path": "public/app/chunks/synavique-talk-2Z3W2KVR.js",
-      "size": 72314,
-      "sha256": "df97c048c12c9a08f74c5b82a21e25507f0e13d84894852f9d421303c7c1dbb0"
+      "path": "public/app/chunks/synavique-talk-LEH6FULA.js",
+      "size": 72407,
+      "sha256": "271246adb2396d52a843ba9823693752902a2b1bedea8068a6463be53d73f5bc"
     },
     {
       "path": "public/app/chunks/utilities-IKOTUZH6.js",
@@ -2282,8 +2282,8 @@
     },
     {
       "path": "public/app/styles-15.css",
-      "size": 49424,
-      "sha256": "89b45e2a6801befcda83098bdca97a142d2243a39b776c747f3cbf83e750df05"
+      "size": 51669,
+      "sha256": "e4b545f3a87e291637f1fd37e8a1941834688079360b84221ab656ba40d19dc8"
     }
   ],
   "styles": [
@@ -2471,10 +2471,10 @@
     "/src/library-reel.js": "/public/app/chunks/library-reel-JG4Q3YTJ.js",
     "/src/library-table.js": "/public/app/chunks/library-table-EQG54VXQ.js",
     "/src/records-day.js": "/public/app/chunks/records-day-NQDGMMG2.js",
-    "/src/reminique-space.js": "/public/app/chunks/reminique-space-W7WEU5K4.js",
+    "/src/reminique-space.js": "/public/app/chunks/reminique-space-GAHIIXCQ.js",
     "/src/route-preload.js": "/public/app/route-preload.js",
     "/src/settings-globe.js": "/public/app/chunks/settings-globe-HZNZEVAA.js",
-    "/src/synavique-talk.js": "/public/app/chunks/synavique-talk-2Z3W2KVR.js",
+    "/src/synavique-talk.js": "/public/app/chunks/synavique-talk-LEH6FULA.js",
     "/src/utilities.js": "/public/app/chunks/utilities-IKOTUZH6.js",
     "/src/youtube-connection-settings.js": "/public/app/chunks/youtube-connection-settings-D3RT7YYZ.js"
   }
