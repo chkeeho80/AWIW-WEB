@@ -379,6 +379,12 @@ Tailscale 기기·tailnet 이름이나 등록을 바꾸면 주소가 달라질 �
 - `awiw_comfy_memory_release`: ComfyUI가 쉬고 있을 때 올려 둔 모델을 내린다(이미지 편집·음악·영상의 모델 메모리 해제 버튼과 같음).
 - 설정 › 새 버전: `awiw_app_update_read`·`awiw_app_update_check`로 확인하고, `awiw_app_update_apply`는 사용자 승인 뒤에만 설치한다.
 - Synavique 관리: 대화 내용 읽기(`awiw_synavique_talk_read`), 대화별·새 대화 기본 AI 모델과 추론 단계 바꾸기. 메시지 보내기, 프로젝트 폴더·CLI 경로·권한 설정은 화면에서만 한다.
+- 라이브러리 › 모델 분류: `awiw_app_model_classification_get`/`set`(자동·창작용과 용도·보조용·미분류, 읽은 revision으로 저장).
+- 내 서명: 라이브러리 그림으로 서명 만들기(`awiw_app_signature_from_picture`, 로고 또는 모양), 서명 삭제(`awiw_app_signature_delete`, 사용자 승인). 글자로 쓰는 서명은 브라우저 글꼴이 필요해 화면에서만 만든다.
+- ComfyUI: 앱과 함께 시작 켜기/끄기, 커스텀 노드 변경 내용 읽기, RTX 업스케일 준비 상태·준비, Model Hub 실패 다운로드 다시 받기. 노드 하나 업데이트는 기존 `comfy_management_review`의 nodes-update에 노드 하나를 넣는다.
+- Civitai › Curate: 등록 컬렉션 순서 바꾸기(`awiw_civitai_collections_reorder`).
+- 캐릭터: 얼굴 닮음 점수 읽기·준비·채점, 몸 윤곽 비교, 뒷모습 확인(Synavique AI), 영구 삭제 검토·확정(휴지통에 먼저 넣어야 하고 확정은 사용자 승인). 자동 레퍼런스 고르기는 채점 도구와 `character_reference_approve`로 같은 일을 한다. 캐릭터 팩 내보내기·가져오기는 파일 주고받기라 화면에서만 한다.
+- 디렉터 캔버스: `apply`의 arrange(자동 정리), 안 쓰는 카드·파일 정리(`clear`, 먼저 개수), 남은 파일 청소(`sweep`), 가사 줄 위치(`line`), 캐스팅 얼굴 고르기·답하기(`cast`). 캔버스 안에서 다른 AI에게 묻기(/ask)는 부르는 AI 자신이 계획하므로 제외.
 
 ## 제공 범위와 아직 제공하지 않는 범위
 

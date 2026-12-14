@@ -52,7 +52,7 @@ async function colourImage(buffer) {
   catch (error) { if (error.statusCode) throw error; throw fail(400, 'This picture cannot be read.'); }
 }
 
-export function createSignatureStore({ db, directory, check = async () => {}, drawCandidates }) {
+export function createSignatureStore({ db, directory, check = async () => {}, drawCandidates, readAsset }) {
   db.exec('CREATE TABLE IF NOT EXISTS signatures(id TEXT PRIMARY KEY,data TEXT NOT NULL);');
   const folder = join(directory, 'signatures');
   const drafts = new Map();
@@ -81,7 +81,7 @@ export function createSignatureStore({ db, directory, check = async () => {}, dr
   // body: { name, kind:'shape'|'image', dataUrl, brightDataUrl?, light?, dark?, origin? } or { name, draftId, light?, dark? }
   async function create(body = {}) {
     if (!object(body)) throw fail(400, 'Describe the signature.');
-    const allowed = ['name', 'kind', 'dataUrl', 'brightDataUrl', 'light', 'dark', 'origin', 'draftId'];
+    const allowed = ['name', 'kind', 'dataUrl', 'brightDataUrl', 'light', 'dark', 'origin', 'draftId', 'assetId', 'brightAssetId'];
     if (Object.keys(body).some(key => !allowed.includes(key))) throw fail(400, 'Unknown signature field.');
     const name = cleanName(body.name), { light, dark } = colours(body);
     let kind, origin, main, alt = null, prompt;
@@ -91,8 +91,15 @@ export function createSignatureStore({ db, directory, check = async () => {}, dr
     } else {
       kind = body.kind; if (!['shape', 'image'].includes(kind)) throw fail(400, 'A signature is a shape or a logo picture.');
       origin = ['text', 'file'].includes(body.origin) ? body.origin : 'file';
-      main = kind === 'shape' ? await signatureShape(decode(body.dataUrl)) : await colourImage(decode(body.dataUrl));
-      if (body.brightDataUrl !== undefined) { if (kind !== 'image') throw fail(400, 'Only a logo picture can have a second file for bright places.'); alt = await colourImage(decode(body.brightDataUrl)); }
+      // A library picture can stand in for an uploaded file (the screen's "choose from assets"; the AI tools use this).
+      const picture = async (dataUrl, assetId) => {
+        if (assetId === undefined) return decode(dataUrl);
+        if (dataUrl !== undefined || !/^image_[a-f0-9-]{36}$/.test(String(assetId)) || typeof readAsset !== 'function') throw fail(400, 'Choose one library picture or one file.');
+        const { buffer } = await readAsset(assetId); if (!buffer?.length || buffer.length > MAX_UPLOAD) throw fail(413, 'Use a picture up to 10 MiB.'); return buffer;
+      };
+      if ((body.brightDataUrl !== undefined || body.brightAssetId !== undefined) && kind !== 'image') throw fail(400, 'Only a logo picture can have a second file for bright places.');
+      main = kind === 'shape' ? await signatureShape(await picture(body.dataUrl, body.assetId)) : await colourImage(await picture(body.dataUrl, body.assetId));
+      if (body.brightDataUrl !== undefined || body.brightAssetId !== undefined) alt = await colourImage(await picture(body.brightDataUrl, body.brightAssetId));
     }
     const meta = await sharp(main).metadata(), id = 'sig_' + randomUUID();
     await fs.mkdir(folder, { recursive: true }); await check();

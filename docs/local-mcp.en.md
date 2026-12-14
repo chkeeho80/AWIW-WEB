@@ -226,6 +226,12 @@ Video `upscale_catalog` exposes per-engine output modes, readiness and limits. V
 - `awiw_comfy_memory_release` unloads the models ComfyUI keeps while it is idle (the Release models buttons of Image edit, Music and Video).
 - Settings › New version: `awiw_app_update_read` and `awiw_app_update_check`; `awiw_app_update_apply` installs only after the person approves.
 - Synavique management: read a talk (`awiw_synavique_talk_read`) and choose the AI models and reasoning levels of a talk or of new talks. Sending messages and project folder, CLI path and permission settings stay on the screen.
+- Library › Model classification: `awiw_app_model_classification_get`/`set` (auto, creative with purposes, auxiliary, unknown; saved against the revision read).
+- My signatures: make one from a library picture (`awiw_app_signature_from_picture`, logo or shape) and delete one (`awiw_app_signature_delete`, owner approval). Typed-text signatures need the browser's fonts and stay on the screen.
+- ComfyUI: Start with AWIW on/off, a custom node's changes, RTX upscale readiness and Prepare, retry a failed Model Hub download. Updating one node is `comfy_management_review` nodes-update with that node.
+- Civitai › Curate: reorder the registered collections (`awiw_civitai_collections_reorder`).
+- Character: face similarity read, prepare and score, body outline compare, back view check (Synavique AI), and permanent delete review and confirm (trash first; confirming needs owner approval). Automatic reference picking is the scoring tools plus `character_reference_approve`. Character packs move files and stay on the screen.
+- Director canvas: arrange in `apply`, clear unused cards and files (`clear`, counts first), sweep leftover files (`sweep`), place a lyric line (`line`), choose and answer faces on a cast card (`cast`). Asking another AI inside the canvas (/ask) is left out: the calling AI plans itself.
 
 ## Client capability limits
 

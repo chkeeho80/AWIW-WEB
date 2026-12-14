@@ -26,6 +26,7 @@ const step = z.discriminatedUnion('op', [
   z.strictObject({ op: z.literal('remove'), id: name }), z.strictObject({ op: z.literal('group'), name: text(120).optional(), ids: z.array(name).min(2).max(200) }),
   z.strictObject({ op: z.literal('clip'), id: name, from: z.number().finite().min(0).max(3600), to: z.number().finite().min(0.2).max(3600), title: text(120).optional() }).describe('Cut the piece from..to seconds (at least 0.2 s) out of a made video card as a new video card beside it; the card itself is unchanged.'),
   z.strictObject({ op: z.literal('larger'), id: name, title: text(120).optional() }).describe('Make a made picture card sharper and twice as large with the upscale model, as a new picture card beside it (the screen\'s "Sharper"). Use it before carrying a frame into the next shot, when detail has gone blotchy.'),
+  z.strictObject({ op: z.literal('arrange') }).describe('Tidy the layout of the whole canvas, as the screen\'s Arrange button does: cards are measured and laid out in reading order with their groups.'),
   z.strictObject({ op: z.literal('take'), id: name, into: name.optional() }).describe('Put an earlier take back: id is the earlier-take card (board_get marks it earlier); it goes back into the card it was a take of (into names that card when two could match) and what that card held becomes an earlier take. This is your choice, not the person\'s: the person\'s own pick and "use it anyway" stay on the screen.'),
 ]);
 
@@ -107,6 +108,22 @@ export function createAppCanvasTools(http) {
   add('trash_purge', 'Delete a canvas in the trash for good', 'Delete a canvas in the canvas trash for good, by its key. Without confirm it only counts what would go (found: files, own files); with confirm: true it deletes: the pictures, videos and sounds only that canvas made go to the Recycle Bin and its own folder is removed. What is in Assets, what a character uses and what other canvases use stay. Count first and tell the person what will go; delete only when they asked for it.',
     { key: z.string().regex(/^[A-Za-z0-9_-]{1,160}$/), confirm: z.literal(true).optional() }, false,
     (input, options) => request({ method: 'POST', path: '/api/canvas/trash', body: { purge: input.key, ...(input.confirm ? { confirm: true } : {}) } }, options)); tools.at(-1).annotations.destructiveHint = true;
+  // The canvas menu's cleanup: cards and files no longer used, and leftovers of earlier makes.
+  add('clear', 'Clear unused cards and files', 'Find the cards and the files they made that nothing on the canvas uses any more, as the canvas menu\'s Tidy does. Without confirm it only lists what it found (found.cards, found.files); with confirm: true it removes those cards and sends their files to the Recycle Bin.',
+    { boardId: id, confirm: z.literal(true).optional() }, false,
+    (input, options) => request({ method: 'POST', path: route(input.boardId) + '/clear', body: input.confirm ? { confirm: true } : {} }, options)); tools.at(-1).annotations.destructiveHint = true;
+  add('sweep', 'Clean leftover files', 'Remove the canvas\'s own leftover files no card points to any more (unfinished tries, replaced takes), as Clean files does. Returns how many files and bytes went. Refused while the canvas is making something.',
+    { boardId: id }, false, (input, options) => request({ method: 'POST', path: route(input.boardId) + '/sweep', body: {} }, options)); tools.at(-1).annotations.destructiveHint = true;
+  // A song card's lyric lines are put where they are sung; the lines around give way, as when dragged on the song.
+  add('line', 'Place a lyric line', 'Put one lyric line of a song card where it is sung, in seconds from the song\'s start, as dragging the line along the song does. The lines before and after give way so none overlaps. Read the song\'s lines with awiw_canvas_board_get.',
+    { boardId: id, cardId: id, index: z.number().int().min(0).max(999), from: z.number().finite().min(0).max(3600), to: z.number().finite().min(0).max(3600) }, false,
+    (input, options) => request({ method: 'POST', path: route(input.boardId) + '/line', body: { nodeId: input.cardId, index: input.index, from: input.from, to: input.to } }, options));
+  // A cast card (a person being found for the story): choose one of its faces, then say whether a further picture is really them.
+  add('cast', 'Choose a face on a cast card', 'On a character card that is casting: choose one of its candidate faces (assetId; more: false skips making a further picture of them), or answer the further picture with approve (its assetId) or discard: true. The chosen face becomes the character\'s face, as choosing it on the card does.',
+    { boardId: id, cardId: id, assetId: id.optional(), more: z.boolean().optional(), approve: id.optional(), discard: z.literal(true).optional() }, false,
+    (input, options) => { const picks = [input.assetId, input.approve, input.discard].filter(value => value !== undefined).length;
+      if (picks !== 1) throw Object.assign(new Error('Give exactly one of assetId, approve or discard.'), { statusCode: 400 });
+      return request({ method: 'POST', path: route(input.boardId) + '/cast', body: { nodeId: input.cardId, ...(input.assetId ? { assetId: input.assetId, ...(input.more === false ? { more: false } : {}) } : input.approve ? { approve: input.approve } : { discard: true }) } }, options); });
   // A card's own steps that leave the canvas: keep in the library, keep a voice as a character's own, lip sync.
   add('keep', 'Keep a card in the library', 'Keep what a card made in the general library (Assets), as the card menu\'s "Keep" does, or take it out again with keep: false. Works for a card holding something made here, or a joined or added video.', { boardId: id, cardId: id, keep: z.boolean().optional() }, false,
     (input, options) => request({ method: 'POST', path: route(input.boardId) + '/keep', body: { nodeId: input.cardId, ...(input.keep === false ? { keep: false } : {}) } }, options));

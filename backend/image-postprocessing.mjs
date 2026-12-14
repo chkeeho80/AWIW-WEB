@@ -117,7 +117,7 @@ export async function createImagePostprocessingService({ directory, outputDirect
     CREATE TABLE IF NOT EXISTS luts(id TEXT PRIMARY KEY,data TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS results(asset_id TEXT PRIMARY KEY,data TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS transform_requests(id TEXT PRIMARY KEY,digest TEXT NOT NULL,data TEXT NOT NULL);`);
-  const signatures = createSignatureStore({ db, directory: storage.path, check: () => storage.check(), drawCandidates: (...args) => drawSignatures?.(...args) });
+  const signatures = createSignatureStore({ db, directory: storage.path, check: () => storage.check(), drawCandidates: (...args) => drawSignatures?.(...args), readAsset: readGalleryImage ? id => readGalleryImage(id) : undefined });
   let closed = false, active = 0, closing; const processes = new Set(), saving = new Set(), idleResolvers = [];
   const assertOpen = () => { if (closed) throw fail(503, 'Image editing is closed.'); };
   const sourceDto = item => ({ id: item.id, url: `/api/image-postprocessing/sources/${item.id}/file`, name: item.name, width: item.width, height: item.height, originalAssetId: item.originalAssetId, sourceAssetId: item.sourceAssetId, createdAt: item.createdAt, ...(item.previousPostprocessing ? { previousPostprocessing: item.previousPostprocessing } : {}) });

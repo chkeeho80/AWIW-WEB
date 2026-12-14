@@ -182,6 +182,34 @@ export function createAppManagementTools(http) {
     z.strictObject(env), input => ({ method: 'POST', path: `${environmentRoute(input)}/memory/release`, body: {} }),
     value => ({ requested: value?.requested === true, reason: typeof value?.reason === 'string' ? value.reason : null }),
     effect('comfy', 'memory-release', 'none', 'Unload the models Comfy keeps on the graphics card while it is idle.'), { ...writes, idempotentHint: true }));
+  // ComfyUI › Launcher › Start with AWIW: start this environment's ComfyUI whenever the app starts.
+  tools.push(tool('comfy_start_with_app', 'Start ComfyUI with the app', 'Turn on or off "Start with AWIW" for one environment, as the Launcher switch does: when on, this ComfyUI starts by itself whenever the app starts. Nothing starts or stops now.',
+    z.strictObject({ ...env, value: z.boolean() }), input => ({ method: 'POST', path: `${environmentRoute(input)}/launch-options/presets`, body: { action: 'startWithApp', value: input.value } }),
+    value => ({ startWithApp: value?.startWithApp ?? value?.prefs?.startWithApp ?? null }),
+    effect('comfy', 'start-with-app', 'none', 'Turn Start with AWIW on or off for this ComfyUI.'), { ...writes, idempotentHint: true }));
+  // ComfyUI › Nodes › one node's changes: the Git commits waiting upstream and local edits, read only.
+  tools.push(tool('comfy_node_changes', 'Read a custom node\'s changes', 'Read what an installed custom node would get from its update (the commits upstream) and whether it has local edits, as the Changes view of ComfyUI › Nodes shows. Read only. Update it with comfy_management_review kind nodes-update and this one node ID.',
+    z.strictObject({ ...env, nodeId: z.string().min(1).max(180).regex(/^[A-Za-z0-9][A-Za-z0-9_.-]{0,179}$/) }), input => ({ path: `${environmentRoute(input)}/nodes/${encodeURIComponent(input.nodeId)}/changes` }),
+    value => value, effect('comfy', 'node-changes', 'none', 'Read the changes of one custom node.'), readonlyHints));
+  // Video › Upscale › RTX: the NVIDIA video upscaler's own runtime, read and prepared like the screen's Prepare button.
+  tools.push(tool('comfy_rtx_upscale_setup', 'Read RTX upscale readiness', 'Read whether the NVIDIA RTX video upscaler is ready in one environment and what preparing it would install.',
+    z.strictObject(env), input => ({ path: `${environmentRoute(input)}/video/upscale/rtx-setup` }), value => value,
+    effect('comfy', 'rtx-setup-read', 'none', 'Read RTX upscaler readiness.'), readonlyHints));
+  tools.push(tool('comfy_rtx_upscale_prepare', 'Prepare RTX upscale', 'Install the NVIDIA RTX video upscaler runtime in one environment, as the Prepare button of Video › Upscale does. Downloads from NVIDIA\'s public package source; read comfy_rtx_upscale_setup for progress.',
+    z.strictObject(env), input => ({ method: 'POST', path: `${environmentRoute(input)}/video/upscale/rtx-setup/prepare`, body: {} }), value => value,
+    effect('comfy', 'rtx-setup-prepare', 'none', 'Prepare the RTX upscaler runtime.'), { ...writes, openWorldHint: true }));
+  // Model Hub › Retry: start one failed or cancelled download again (Model Hub and Activity show the same button).
+  tools.push(tool('model_hub_download_retry', 'Retry a failed Model Hub download', 'Start exactly one failed or cancelled Model Hub download job again, as the Retry button of Model Hub and Activity does. Keeps the reviewed file, folder and SHA256 check. Read model_hub_job_get for progress.',
+    z.strictObject({ jobId: z.string().regex(/^job_[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/) }),
+    input => ({ method: 'POST', path: `/api/comfy/model-hub/jobs/${input.jobId}/retry`, body: {} }),
+    value => { const job = value?.job || {}; return { jobId: job.id ?? null, status: job.status ?? null, file: job.filename ?? job.file ?? null, error: job.error ?? null }; },
+    effect('comfy', 'model-hub-retry', 'none', 'Retry one Model Hub download.'), { ...writes, openWorldHint: true }));
+  // Civitai › Curate: put the registered collections in a new order, as dragging them does.
+  tools.push(tool('civitai_collections_reorder', 'Reorder registered Curate collections', 'Put the registered Curate collections in a new order, as dragging them does. Send every registered collection ID once in the new order, and expectedOrder as collections_list returned it; a changed list is refused with 409 (read it again). Only the local order changes.',
+    z.strictObject({ collectionIds: z.array(z.number().int().min(1).max(2147483647)).min(1).max(500), expectedOrder: z.array(z.number().int().min(1).max(2147483647)).min(1).max(500) }),
+    input => ({ method: 'POST', path: '/api/civitai/curate/collections/order', body: { collectionIds: input.collectionIds, expectedOrder: input.expectedOrder } }),
+    value => ({ moved: value?.moved === true, order: Array.isArray(value?.items) ? value.items.map(item => ({ collectionId: item?.id, name: item?.name ?? null })) : [] }),
+    effect('civitai', 'collections-reorder', 'none', 'Reorder the registered Curate collections.'), { ...writes, idempotentHint: true }));
   // Settings › New version: read what is installed and offered, look for a new version, and install it (only after the person approves).
   const update = value => ({ current: value?.current || null, status: value?.status || 'unknown', available: value?.available === true,
     release: value?.release ? { id: value.release.id, version: value.release.version, publishedAt: value.release.publishedAt, prerelease: value.release.prerelease === true, notes: typeof value.release.notes === 'string' ? value.release.notes.slice(0, 4000) : '' } : null,
