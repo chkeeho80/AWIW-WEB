@@ -168,6 +168,18 @@ body[data-workspace=reminique] #main .workspace-primary{padding:0}
 .rms-assessment small{display:block;color:var(--muted);font-size:12px}
 .rms-assessment summary small{margin:3px 0 0 15px}
 .rms-assessment strong{display:block;margin:2px 0 8px;overflow-wrap:anywhere}
+.rms-pairs .rms-pair-line{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:12px;font-variant-numeric:tabular-nums}
+.rms-pair-line b{font-size:14px;font-weight:550;color:#e5efff}
+.rms-pair-line span:last-child{text-align:right}
+.rms-pair-track{display:flex;background:#ffffff12;height:5px;border-radius:6px;overflow:hidden;margin:4px 0 9px}
+.rms-pair-track span:first-child{background:linear-gradient(90deg,#789bdc,#9ad7ff)}
+.rms-pair-track span:nth-child(2){background:#78eed1}
+.rms-pair-fix{font-size:12px;color:#89efd8;margin-top:10px}
+.rms-pairs details summary{font-size:12px;padding:9px 0 0}
+.rms-pair-topic{border-top:1px dashed var(--rim);padding-top:6px;margin-top:6px}
+.rms-pair-topic small:empty{display:none}
+@media(prefers-reduced-motion:no-preference){.rms-pairs[open] .rms-pair-track{animation:rms-pair-fill .36s ease-out;transform-origin:left}}
+@keyframes rms-pair-fill{from{opacity:.5;transform:scaleX(.25)}}
 .rms-audit{padding:6px 0}
 .rms-audit>span{color:var(--muted)}
 .rms-audit+.rms-audit{border-top:1px dashed var(--rim);margin-top:3px}

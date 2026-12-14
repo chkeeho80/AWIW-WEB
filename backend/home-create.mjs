@@ -140,6 +140,7 @@ export function createHomeCreate({ dataDir, picture, media, ask, modelExperience
     }
     const {intentHints,...draft} = data;
     const intent = readCreativeIntent(text,draft.kind,intentHints);
+    receipt?.compare?.(intent,draft);
     data = draft;
     const {defaults} = creativeTask;
     if (clip && data.kind!=='video') throw fail(422,'A video draft was expected.','invalid-ai-output');

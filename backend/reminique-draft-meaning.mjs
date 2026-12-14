@@ -269,3 +269,28 @@ export function reconcileDraft(kind,idea,intent,draft,result,brain){
   });
   if(states.some(Boolean))result.intentReview=states;
 }
+
+// Evaluate after all repairs, including any that ran later in the same
+// sentence. Do not infer the writer's original result from a UI badge.
+export function measureDraftCues(kind,idea,intent,draft,proposal){
+  const source=idea.trim(),field=kind==='voice'?'instruction':'prompt';
+  const rows=[];
+  for(const cue of intent){
+    if(cue.by!=='source'||source.slice(cue.start,cue.end)!==cue.text)continue;
+    // Speech text, framing, lengths and exclusions have dedicated checks.
+    // Unknown phrases are held out of the scored comparison.
+    const rule=describe(kind,cue,source);
+    if(!rule){
+      if(['place','object','subject','weather','time','detail'].includes(cue.type)){
+        // A literal hit is useful to show in the current draft, but this
+        // fallback cannot prove equivalence across languages or a repair.
+        rows.push({topic:cue.type,initial:'uncertain',final:'uncertain'});
+      }
+      continue;
+    }
+    const topic=kind==='music'?'instrument':cue.type;
+    const initial=rule.inspect(draft[field]||''),final=rule.inspect(proposal[field]||'');
+    rows.push({topic,initial,final});
+  }
+  return rows;
+}

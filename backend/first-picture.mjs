@@ -70,6 +70,7 @@ export function createFirstPicture({ ask, listEnvironments, modelHub, comfyReque
       const checks = [], verified = [];
       const {intentHints,...draft} = answer.data;
       const intent = readCreativeIntent(text,'image',intentHints);
+      receipt?.compare?.(intent,draft);
       const proposal = checkPictureProposal(text, draft, creativeTask.defaults, receipt && checks, receipt && verified);
       reconcileDraft('image',text,intent,draft,proposal,answer.brain);
       const alternative = await receipt?.alternative?.(proposal,checks,state.items);

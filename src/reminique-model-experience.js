@@ -2,6 +2,9 @@
 // prompts, paths or private experience counts go into provider requests.
 export function renderModelExperience(data,L,esc) {
   const topics = {
+    place:L('장소','Place'),object:L('사물·재질','Objects and materials'),time:L('시간대','Time of day'),
+    weather:L('날씨','Weather'),style:L('표현 방식','Visual style'),subject:L('인물·행동','Subject and action'),
+    detail:L('세부 표현','Details'),instrument:L('악기','Instruments'),delivery:L('낭독 표현','Vocal delivery'),
     sfxSource:L('효과음 종류','Sound source'),sfxLength:L('효과음 길이','Effect duration'),sfxSignal:L('효과음 신호','Effect signal'),
     sfxDistance:L('거리 표현','Distance description'),sfxIntensity:L('소리 세기 표현','Intensity description'),
     sfxIsolation:L('음악·대사 제외 지시','No music or speech'),
@@ -51,6 +54,51 @@ export function renderModelExperience(data,L,esc) {
     </details>`;
   }
   const resting = (actor,topic)=>reviews.some(row=>row.stage==='draft' && row.actor===actor && row.topic===topic && row.resting);
+  function draftPairs(){
+    const pairs=data.draftPairs||[];
+    if(!pairs.length)return '';
+    const kinds={image:L('이미지','Image'),video:L('영상','Video'),music:L('음악','Music'),voice:L('음성','Voice'),sfx:L('효과음','Sound effect')};
+    function stats(rows){
+      const sum=key=>rows.reduce((n,row)=>n+row[key],0);
+      const fixed=sum('fixed'),lost=sum('regressed'),missed=sum('unresolved'),kept=sum('kept');
+      return {fixed,lost,missed,held:sum('uncertain'),before:kept+lost,after:kept+fixed,total:kept+fixed+missed+lost};
+    }
+    function score(title,hit,total,added=0){
+      return `<div class="rms-pair-line"><span>${title}</span><b>${hit} / ${total}</b></div>
+        <div class="rms-pair-track" aria-hidden="true"><span style="flex:${hit-added}"></span><span style="flex:${added}"></span><span style="flex:${total-hit}"></span></div>`;
+    }
+    const remarks=({lost,missed,held})=>[
+      missed&&L('미해결 '+missed+'건',missed+' unresolved'),
+      lost&&L('보완 뒤 불일치 '+lost+'건',lost+' lost after repair'),
+      held&&L('판단 보류 '+held+'건',held+' unclear'),
+    ].filter(Boolean).join(' · ');
+    function breakdown(row){
+      const counts=stats([row]),{total,before,after,fixed}=counts;
+      const change=total?L('일치 ','Matched ')+before+' → '+after+' / '+total:'';
+      return `<div class="rms-pair-topic"><div class="rms-pair-line"><span>${topics[row.topic]}</span><span>${change}</span></div>
+        <small>${[fixed&&L('보완 '+fixed+'건',fixed+' restored'),remarks(counts)].filter(Boolean).join(' · ')}</small></div>`;
+    }
+    function section(group){
+      const counts=stats(group.topics),{total,before,after,fixed,missed}=counts;
+      const gap=fixed+missed;
+      return `<section><small>${kinds[group.kind]}</small><strong>${esc(group.name)}</strong>
+        ${total?score(L('AI 초안 일치','In the draft'),before,total)+
+          score(L('보완 뒤 일치','After repair'),after,total,fixed):''}
+        ${gap?`<div class="rms-pair-fix">${L('처음에 놓친 '+gap+'건 중 레미니크가 '+fixed+'건 보완',
+          'Reminique restored '+fixed+' of '+gap+' initial misses')}</div>`:''}
+        ${remarks(counts)?`<small>${remarks(counts)}</small>`:''}
+        <details><summary>${L('조건별로 보기','By condition')}</summary>${group.topics.map(breakdown).join('')}</details></section>`;
+    }
+    const counts=stats(pairs.flatMap(group=>group.topics));
+    return `<details class="rms-assessment rms-pairs"><summary>${L('AI 초안과 레미니크의 보완','AI drafts and Reminique repairs')}
+      <small>${counts.total?L('비교한 조건 '+counts.total+'건 · 자동 보완 '+counts.fixed+'건',
+        counts.total+' conditions compared · '+counts.fixed+' restored'):remarks(counts)}</small></summary>
+      <p>${L('저장한 작업에서 같은 조건을 자동 보완 전후로 확인했어요. AI는 초안을 쓸 때 레미니크의 도움을 받았을 수 있어요. 직접 고친 초안과 판단을 보류한 조건은 비교에서 제외해요.',
+        'We check each condition before and after repair on saved work. Drafts may include references or reminders. Edited drafts and unclear checks are excluded.')}</p>
+      ${pairs.map(section).join('')}
+      <p>${L('숫자는 조건 수예요. 완성한 작품의 품질이나 만족도는 평가하지 않아요.',
+        'Counts refer to conditions. They do not measure quality or satisfaction.')}</p></details>`;
+  }
   function assessment() {
     if (!reviews.length) return data.active ?
       `<p>${L('레미니크가 조건을 짚어 주거나 모델을 제안한 뒤 작품을 저장하면 그 결과를 여기서 볼 수 있어요.',
@@ -174,6 +222,7 @@ export function renderModelExperience(data,L,esc) {
     ${pause?`<p class="rms-paused">${pause}</p>`:''}
     <p>${L('최근 90일 동안 홈과 첫 그림에서 저장한 결과예요. 초안은 자동 보완 전, 그림은 보정 전 원본을 살펴봐요.',
       'Saved from Home and First picture in the last 90 days. Drafts are checked before repair and images before edits.')}</p>
+    ${draftPairs()}
     ${assessment()}
     ${comparisons()}
     ${stage('draft',L('요청을 문장으로 옮길 때','Writing the prompt'))}
@@ -200,7 +249,7 @@ export function renderModelExperience(data,L,esc) {
       'Trends use up to seven days with clear evidence, starting at three days. Unclear results are left out.')}</p>
     <p>${L('그림은 화면 전체의 색을 측정해요. 작품의 완성도나 내 만족도를 뜻하지 않아요. 구독 AI는 서비스별로 모아요.',
       'Whole-image color measurements do not rate quality or satisfaction. Subscription results are grouped by provider.')}</p>`:
-    `<p>${data.hasRecords?L('현재 표시할 수 있는 항목이 없어요.','No visible checks right now.'):
+    data.draftPairs?.length?'':`<p>${data.hasRecords?L('현재 표시할 수 있는 항목이 없어요.','No visible checks right now.'):
       L('아직 기록이 없어요. 홈에서 “따뜻한 색감의 세로 포스터”처럼 요청해 보세요.','No checks yet. Try “a vertical poster with warm colors” in Home.')}</p>`}
     ${data.hasRecords?`<button type="button" data-log="forget">${L('AI별 기록 지우기','Clear AI history')}</button>`:''}
   </div>`;
