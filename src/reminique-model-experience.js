@@ -62,7 +62,8 @@ export function renderModelExperience(data,L,esc) {
     return `<div class="rms-sample"><span>${esc(title)}</span><span>${[count,unclear].filter(Boolean).join(' · ')||L('기록 없음','No records')}${rate}</span></div>`;
   }
   function manualEdits(){
-    if(!data.manualEdits?.length)return '';
+    const edits=data.manualEdits||[],outcomes=data.editOutcomes||[];
+    if(!edits.length&&!outcomes.length)return '';
     const media={image:L('그림','Picture'),video:L('영상','Video'),music:L('음악','Music'),sfx:L('효과음','Sound effect'),voice:L('음성','Voice')};
     const scenes={general:L('일반','General'),scenery:L('풍경','Scenery'),people:L('인물','People')};
     function value(row){
@@ -73,11 +74,29 @@ export function renderModelExperience(data,L,esc) {
       if(row.field==='shape')return {landscape:L('가로','Landscape'),portrait:L('세로','Portrait'),square:L('정사각','Square')}[row.value];
       return esc(row.value.split('_').map(part=>part[0].toUpperCase()+part.slice(1)).join(' '));
     }
+    const label=row=>media[row.kind]+(['video','image'].includes(row.kind)?' · '+scenes[row.scene]:'')+' · '+topics[row.topic];
+    function outcome(row){
+      const count=(n,ko,en)=>n?L(ko+' '+n+'건',en+' '+n):'';
+      const line=(name,counts)=>counts.some(Boolean)?`<div class="rms-sample"><span>${name}</span><span>${counts.filter(Boolean).join(' · ')}</span></div>`:'';
+      const paused=row.paused&&data.active&&edits.some(item=>item.kind===row.kind&&item.scene===row.scene&&item.field===row.field&&item.value===row.value);
+      return `<section><div class="rms-edit-target"><span>${label(row)}</span><b>${value(row)}</b></div>
+        ${line(L('바로 제작','Quick creation'),[count(row.automatic,'자동 적용','Applied automatically')])}
+        ${line(L('자동 적용 확인 후','After preview'),[count(row.kept,'유지','Kept'),count(row.changed,'변경','Changed')])}
+        ${line(L('제안 선택 후','After selection'),[count(row.selected,'유지','Kept'),count(row.revised,'변경','Changed')])}
+        ${line(L('제안 미선택','Option skipped'),[row.skipped&&L(row.skipped+'건',String(row.skipped))])}
+        ${paused?`<small>${L('여러 날에 걸쳐 바꾼 값이라 당분간 선택지로만 보여요.','Changed on multiple days. Offered as an option for now.')}</small>`:''}</section>`;
+    }
+    const review=outcomes.length?`<details class="rms-assessment rms-edit-outcomes">
+      <summary>${L('레미니크 제안 이후','After Reminique suggestions')}</summary>
+      <p>${L('지난 90일간 저장한 설정을 제안값별로 모았어요. 조정 화면을 건너뛴 자동 적용이나 선택하지 않은 제안으로 취향을 판단하지 않아요.',
+        'Saved settings by proposed value over 90 days. Automatic saves without review and skipped options do not count as preferences.')}</p>
+      ${outcomes.map(outcome).join('')}</details>`:'';
+    if(!edits.length)return review;
     return `<details class="rms-assessment rms-edits"><summary>${L('내가 조정한 초안','My draft edits')}</summary>
       <p>${L('저장한 작업에서 직접 바꾼 설정만 살펴봐요. 최근 7일의 수정 기록 중 사흘 이상 같은 선택이 반복되면, 비슷한 요청에서 비워 둔 조건에 참고해요.',
         'Only your edits on saved work count. Repeated choices over at least three of the last seven active days can fill open settings in similar requests.')}</p>
-      ${data.manualEdits.map(row=>`<div class="rms-sample"><span>${media[row.kind]}${['video','image'].includes(row.kind)?' · '+scenes[row.scene]:''} · ${topics[row.topic]}</span><span>${value(row)}
-        <small>${L('수정 '+row.days+'일',row.days+' active days')}</small></span></div>`).join('')}</details>`;
+      ${edits.map(row=>`<div class="rms-sample"><span>${label(row)}</span><span>${value(row)}
+        <small>${L('수정 '+row.days+'일',row.days+' active days')}</small></span></div>`).join('')}</details>${review}`;
   }
   function draftPairs(){
     const pairs=data.draftPairs||[];
@@ -142,7 +161,7 @@ export function renderModelExperience(data,L,esc) {
         'Counts refer to conditions. They do not measure quality or satisfaction.')}</p></details>`;
   }
   function assessment() {
-    if (!reviews.length) return data.active && !data.cueReminders?.some(row=>row.needed||row.resting||
+    if (!reviews.length) return data.active && !data.editOutcomes?.length && !data.cueReminders?.some(row=>row.needed||row.resting||
       row.assisted.match+row.assisted.miss+row.assisted.uncertain) ?
       `<p>${L('레미니크가 조건을 짚어 주거나 모델을 제안한 뒤 작품을 저장하면 그 결과를 여기서 볼 수 있어요.',
         'After a reminder or model suggestion, save your work to see the checks here.')}</p>` : '';
@@ -286,7 +305,7 @@ export function renderModelExperience(data,L,esc) {
       'Trends use up to seven days with clear evidence, starting at three days. Unclear results are left out.')}</p>
     <p>${L('그림은 화면 전체의 색을 측정해요. 작품의 완성도나 내 만족도를 뜻하지 않아요. 구독 AI는 서비스별로 모아요.',
       'Whole-image color measurements do not rate quality or satisfaction. Subscription results are grouped by provider.')}</p>`:
-    data.draftPairs?.length||data.manualEdits?.length?'':`<p>${data.hasRecords?L('현재 표시할 수 있는 항목이 없어요.','No visible checks right now.'):
+    data.draftPairs?.length||data.manualEdits?.length||data.editOutcomes?.length?'':`<p>${data.hasRecords?L('현재 표시할 수 있는 항목이 없어요.','No visible checks right now.'):
       L('아직 기록이 없어요. 홈에서 “따뜻한 색감의 세로 포스터”처럼 요청해 보세요.','No checks yet. Try “a vertical poster with warm colors” in Home.')}</p>`}
     ${data.hasRecords?`<button type="button" data-log="forget">${L('AI별 기록 지우기','Clear AI history')}</button>`:''}
   </div>`;

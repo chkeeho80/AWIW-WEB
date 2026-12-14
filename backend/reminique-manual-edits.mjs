@@ -52,6 +52,14 @@ export function setupManualEdits(db){
     "CREATE INDEX IF NOT EXISTS memory_manual_age ON memory_manual_edits(at);"+
     "CREATE TRIGGER IF NOT EXISTS memory_forget_manual AFTER INSERT ON excluded BEGIN "+
       "DELETE FROM memory_manual_edits WHERE asset=NEW.asset; END;");
+  db.exec(`CREATE TABLE IF NOT EXISTS memory_edit_outcomes(
+    asset TEXT NOT NULL, kind TEXT NOT NULL, scene TEXT NOT NULL, field TEXT NOT NULL,
+    proposed TEXT NOT NULL, outcome TEXT NOT NULL, at INTEGER NOT NULL,
+    PRIMARY KEY(asset,field)) WITHOUT ROWID;
+    CREATE INDEX IF NOT EXISTS memory_edit_outcome_age ON memory_edit_outcomes(at);
+    CREATE TRIGGER IF NOT EXISTS memory_forget_edit_outcome AFTER INSERT ON excluded BEGIN
+      DELETE FROM memory_edit_outcomes WHERE asset=NEW.asset;
+    END;`);
 }
 
 export function manualHistory(db,blocked,now){
@@ -90,6 +98,8 @@ export function manualPlan(db,blocked,now,idea,proposal,checks,task,style){
   const scene=sceneFor(kind,text),values={},patch={},suggestions={};
   const open=automaticTopics(['imageShape','direction','duration','sound','tempo'],text);
   const history=manualHistory(db,blocked,now);
+  const pauses=history.some(r=>r.kind===kind&&r.scene===scene&&r.value!==undefined)?
+    editOutcomes(db,blocked,now,kind,scene).filter(r=>r.paused):[];
   for(const [field,topic] of Object.entries(controls[kind])){
     if(!allowed(kind,field,blocked))continue;
     if(field==='seconds'&&kind==='music'&&proposal.lyrics?.trim())continue;
@@ -103,7 +113,7 @@ export function manualPlan(db,blocked,now,idea,proposal,checks,task,style){
     const row=history.find(r=>r.kind===kind&&r.scene===scene&&r.field===field);
     if(row?.value===undefined||row.value===proposal[field]||!compatible(topic,prior,row.value))continue;
     if(kind==='video'&&proposal.model==='minimax-h3'&&field==='seconds'&&row.value<5)continue;
-    if(style==='suggest')suggestions[field]=row.value;
+    if(style==='suggest'||pauses.some(r=>r.field===field&&r.value===row.value))suggestions[field]=row.value;
     else patch[field]=row.value;
   }
   if(!Object.keys(values).length)return;
@@ -114,22 +124,44 @@ export function manualPlan(db,blocked,now,idea,proposal,checks,task,style){
   }
   const shown={...values};
   for(const key of applied)shown[key]=patch[key];
-  return {kind,scene,shown,patch:{...patch,...(applied.length?{editDefaults:applied}:{}),
+  // The receipt keeps only coded fields. Don't retain a reference to any
+  // mutable response object or the prompt adjusted for image framing.
+  return {kind,scene,shown,applied:[...applied],suggested:{...suggestions},patch:{...patch,...(applied.length?{editDefaults:applied}:{}),
     ...(Object.keys(suggestions).length?{editSuggestions:suggestions}:{})}};
 }
 
 // The UI names the controls it touched, never the old or learned values.
 // Reconstruct the exact shown draft and require the server fingerprint.
-export function verifiedEdits(plan,final,fields,fingerprint){
+export function verifiedEdits(plan,final,fields=[],fingerprint,reviewed){
   const info=plan.manual;
-  if(!info||!Array.isArray(fields)||!fields.length||fields.length>3)return [];
-  const {kind,scene,shown}=info,original={...final},edits=[];
+  const none={edits:[],outcomes:[]};
+  if(!info||!Array.isArray(fields)||fields.length>3)return none;
+  const {kind,scene,shown,applied,suggested}=info,original={...final},edits=[],outcomes=[];
+  // Absent means no preview. An empty list means the controls were shown
+  // but no suggestion button was used. Never trust client-supplied scores.
+  if(reviewed!==undefined&&(!Array.isArray(reviewed)||reviewed.length>3||
+    reviewed.some(key=>typeof key!=='string'||!Object.hasOwn(suggested,key))))return none;
   for(const field of new Set(fields)){
     if(typeof field!=='string'||!Object.hasOwn(shown,field)||!valid(kind,field,final[field]))continue;
     original[field]=shown[field];
-    if(final[field]!==shown[field])edits.push({kind,scene,field,value:final[field]});
+    if(final[field]!==shown[field]&&!(reviewed?.includes(field)&&final[field]===suggested[field]))
+      edits.push({kind,scene,field,value:final[field]});
   }
-  return fingerprint(original)===plan.hash?edits:[];
+  if(fingerprint(original)!==plan.hash)return none;
+  for(const field of applied){
+    const value=shown[field];
+    const outcome=final[field]!==value?'changed':reviewed?'kept':'automatic';
+    outcomes.push({kind,scene,field,value,outcome});
+  }
+  if(reviewed)for(const [field,value] of Object.entries(suggested)){
+    const picked=reviewed.includes(field);
+    // When a person types the same value manually, record the edit without
+    // claiming a button click. A bypassed option is not a negative vote.
+    if(!picked&&final[field]===value)continue;
+    const outcome=!picked?'skipped':final[field]===value?'selected':'revised';
+    outcomes.push({kind,scene,field,value,outcome});
+  }
+  return {edits,outcomes};
 }
 
 export function storeManualEdits(db,asset,edits,blocked,now){
@@ -141,4 +173,49 @@ export function storeManualEdits(db,asset,edits,blocked,now){
     if(allowed(kind,field,blocked))added+=insert.run(asset,kind,scene,field,JSON.stringify(value),now,asset).changes;
   }
   return added;
+}
+
+// Outcomes are observations of an intervention, never extra preference votes.
+export function storeEditOutcomes(db,asset,rows,blocked,now){
+  if(!rows.length)return 0;
+  const insert=db.prepare(`INSERT OR IGNORE INTO memory_edit_outcomes(asset,kind,scene,field,proposed,outcome,at)
+    SELECT ?,?,?,?,?,?,? WHERE NOT EXISTS (SELECT 1 FROM excluded WHERE asset=?)`);
+  let added=0;
+  for(const {kind,scene,field,value,outcome} of rows){
+    if(allowed(kind,field,blocked))
+      added+=insert.run(asset,kind,scene,field,JSON.stringify(value),outcome,now,asset).changes;
+  }
+  return added;
+}
+
+const dayMs=86400000;
+export function editOutcomes(db,blocked,now,filterKind,filterScene){
+  if(blocked.has('medium'))return [];
+  const groups=new Map();
+  const filter=filterKind?' AND kind=? AND scene=?':'';
+  const query=db.prepare('SELECT kind,scene,field,proposed,outcome,at FROM memory_edit_outcomes WHERE at>? AND at<=?'+filter+' ORDER BY at DESC');
+  for(const {kind,scene,field,proposed,outcome,at} of query.iterate(now-days90,now,...(filterKind?[filterKind,filterScene]:[]))){
+    let value;
+    try{value=JSON.parse(proposed)}catch{continue}
+    if(!scenes.includes(scene)||!valid(kind,field,value)||!allowed(kind,field,blocked)||
+      !['automatic','kept','changed','selected','revised','skipped'].includes(outcome))continue;
+    const key=[kind,scene,field,proposed].join('/');
+    if(!groups.has(key))groups.set(key,{kind,scene,field,topic:controls[kind][field],value,
+      automatic:0,kept:0,changed:0,selected:0,revised:0,skipped:0,dates:new Map()});
+    const row=groups.get(key);
+    row[outcome]++;
+    if(outcome==='automatic'||outcome==='skipped')continue;
+    const date=new Date(at).toDateString();
+    if(!row.dates.has(date)&&row.dates.size<2)row.dates.set(date,{at,balance:0});
+    const vote=row.dates.get(date);
+    if(vote)vote.balance+=outcome==='changed'||outcome==='revised'?1:-1;
+  }
+  return [...groups.values()].map(({dates,...row})=>{
+    // Two separate correction-majority days temporarily demote this exact
+    // automatic value to an option. Never resurrect a suspended preference.
+    const [latest,previous]=dates.values();
+    const paused=!!previous&&latest.balance>0&&previous.balance>0&&
+      previous.at>latest.at-14*dayMs&&latest.at>now-7*dayMs;
+    return {...row,paused};
+  });
 }

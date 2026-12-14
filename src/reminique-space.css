@@ -448,3 +448,8 @@ body:has(.rms-patterns:not([hidden])) .rmc:not(.rmc-left):not(:has(.rmc-whisper:
 }
 .rms-edits .rms-sample{padding:8px 0;border-top:1px solid var(--rim)}
 .rms-edits .rms-sample small{display:block}
+.rms-edit-target{display:flex;justify-content:space-between;gap:8px;color:#e4eefc;font-size:13px;margin-bottom:7px}
+.rms-edit-target b,.rms-edit-outcomes section small{color:var(--ice);font-weight:500}
+.rms-edit-outcomes .rms-sample{color:#bfcee2}
+.rms-edit-outcomes .rms-sample span:first-child{flex-shrink:0}
+.rms-edit-outcomes section small{display:block;font-size:12px;margin-top:8px}

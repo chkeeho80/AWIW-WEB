@@ -10,7 +10,7 @@ import { referenceControls } from './reminique-context.mjs';
 import { patternControls } from './reminique-patterns.mjs';
 import { setupDraftPairs, draftAttribution, extraDraftPairs, storeDraftPairs } from './reminique-draft-attribution.mjs';
 import { cueReminders, planDraftReminder } from './reminique-draft-reminders.mjs';
-import { setupManualEdits, manualHistory, manualPlan, verifiedEdits, storeManualEdits } from './reminique-manual-edits.mjs';
+import { setupManualEdits, manualHistory, manualPlan, verifiedEdits, storeManualEdits, editOutcomes, storeEditOutcomes } from './reminique-manual-edits.mjs';
 import { measureDraftCues } from './reminique-draft-meaning.mjs';
 import { createAssessment, setupAssessment } from './reminique-assessment.mjs';
 import { createCorrectionChoices, setupCorrectionChoices } from './reminique-correction-choices.mjs';
@@ -119,6 +119,7 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
     db.prepare('DELETE FROM memory_model_checks WHERE at<=?').run(cutoff);
     db.prepare('DELETE FROM memory_draft_pairs WHERE at<=?').run(cutoff);
     db.prepare('DELETE FROM memory_manual_edits WHERE at<=?').run(cutoff);
+    db.prepare('DELETE FROM memory_edit_outcomes WHERE at<=?').run(cutoff);
   }
   function report(body) {
     if (!isWorkspaceRequest()) throw failure(403);
@@ -134,7 +135,7 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
           .run(clear || writer ? null : Number(body.enabled), body.revision);
         if (!result.changes) throw failure(409);
         if (writer) db.prepare('UPDATE memory_writer_setting SET mode=? WHERE id=1').run(body.mode);
-        if (clear) db.exec('DELETE FROM memory_model_checks; DELETE FROM memory_draft_pairs; DELETE FROM memory_manual_edits');
+        if (clear) db.exec('DELETE FROM memory_model_checks; DELETE FROM memory_draft_pairs; DELETE FROM memory_manual_edits; DELETE FROM memory_edit_outcomes');
         db.exec('COMMIT');
         pending.clear();
         routing.clear();
@@ -145,9 +146,10 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
     const rows = db.prepare(selection+' ORDER BY c.at DESC').iterate();
     const summary = summarize(rows,blocked,now());
     const draftPairs=draftAttribution(db,blocked,writers);
-    const hasRecords = !!summary.items.length || !!db.prepare('SELECT 1 FROM memory_model_checks UNION ALL SELECT 1 FROM memory_draft_pairs UNION ALL SELECT 1 FROM memory_manual_edits LIMIT 1').get();
+    const hasRecords = !!summary.items.length || !!db.prepare('SELECT 1 FROM memory_model_checks UNION ALL SELECT 1 FROM memory_draft_pairs UNION ALL SELECT 1 FROM memory_manual_edits UNION ALL SELECT 1 FROM memory_edit_outcomes LIMIT 1').get();
     const writerMode=db.prepare('SELECT mode FROM memory_writer_setting WHERE id=1').get().mode;
     return {active,enabled,recording,revision,hasRecords,writerMode,...summary,draftPairs,manualEdits:manualHistory(db,blocked,now()),
+      editOutcomes:editOutcomes(db,blocked,now()),
       cueReminders:cueReminders(db,blocked,writers,now()),corrections:corrections.report(blocked)};
   }
 
@@ -171,7 +173,7 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
               const info=manualPlan(open(),new Set([...blocked,...current.blocked]),now(),idea,proposal,checks,creativeTask,style);
               if(info){
                 patch=info.patch;
-                manual={kind:info.kind,scene:info.scene,shown:info.shown};
+                manual={kind:info.kind,scene:info.scene,shown:info.shown,applied:info.applied,suggested:info.suggested};
               }
             }
           }catch{ /* Optional suggestions cannot prevent creating the original draft. */ }
@@ -267,14 +269,14 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
     } catch { return; }
   }
 
-  function claim(receipt, final, editedFields) {
+  function claim(receipt, final, editedFields, reviewedPicks) {
     if (!isWorkspaceRequest()) return;
     const plan = pending.get(receipt);
     if (!plan || plan.stage!==medium(final.kind)) return;
     pending.delete(receipt);
     if (plan.until <= now() || optedOut(final.prompt) || !actors[plan.stage].has(final.model)) return;
     const unchanged = plan.hash === fingerprint(final);
-    const edits=unchanged?[]:verifiedEdits(plan,final,editedFields,fingerprint);
+    const {edits,outcomes}=verifiedEdits(plan,final,editedFields,fingerprint,reviewedPicks);
     let recorded=false;
     return (asset,review) => {
       if(recorded||!asset)return;
@@ -310,7 +312,7 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
           if (plan.stage==='sfx' && review.kind==='sfx' && ['sfxLength','sfxSignal'].includes(check.topic)) add('sfx',final.model,check);
           if (plan.stage==='render' && grades.includes(check.topic)) add('render',final.model,check);
         }
-        if (!records.length && !pairs.length && !edits.length) return;
+        if (!records.length && !pairs.length && !edits.length && !outcomes.length) return;
         const db = open();
         const measured = new Set();
         db.exec('BEGIN IMMEDIATE');
@@ -321,6 +323,7 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
           const mark = db.prepare('INSERT INTO memory_model_actions VALUES(?,?,?,?,?,?)');
           let added = storeDraftPairs(db,asset,plan.writer,pairs,now());
           added+=storeManualEdits(db,asset,edits,blocked,now());
+          added+=storeEditOutcomes(db,asset,outcomes,blocked,now());
           for (const {values,action} of records) {
             if (!insert.run(...values,asset).changes) continue;
             added++;

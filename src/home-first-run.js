@@ -431,6 +431,7 @@ export function createHomeFirstRun({fetcher=(...args)=>fetch(...args),onDone=()=
   editor.innerHTML=`<label class="hfr-field"><span>${esc(tr('picPrompt'))}</span><textarea rows="4" maxlength="4000"></textarea></label>
    <div class="hfr-shapes" role="group">${['square','portrait','landscape'].map(key=>`<button type="button" class="hfr-chip" data-hfr-shape="${key}" aria-pressed="${key===shape}">${esc(tr('shape_'+key))}</button>`).join('')}</div>`;
   const prompt=editor.querySelector('textarea');prompt.value=suggestion.prompt||idea;now.appendChild(editor);
+  let usedSuggestion=false;
   const suggestedShape=suggestion.editSuggestions?.shape;
   if(suggestedShape||suggestion.editDefaults?.includes('shape')){
    const en=getLocale()==='en',hint=document.createElement(suggestedShape?'button':'small');
@@ -438,7 +439,13 @@ export function createHomeFirstRun({fetcher=(...args)=>fetch(...args),onDone=()=
     (en?'Framing from my edits':'내가 조정한 화면 비율 반영');
    if(suggestedShape){
     hint.type='button';hint.className='hfr-chip';
-    hint.onclick=()=>editor.querySelector('[data-hfr-shape="'+suggestedShape+'"]')?.click();
+    hint.onclick=()=>{usedSuggestion=true;editor.querySelector('[data-hfr-shape="'+suggestedShape+'"]')?.click();};
+    editor.addEventListener('click',event=>{
+     const target=event.target.closest('[data-hfr-shape]');
+     if(!usedSuggestion||!target)return;
+     const selected=target.dataset.hfrShape===suggestedShape;
+     hint.textContent=(selected?(en?'Selected':'제안 선택됨'):(en?'Apply again':'다시 적용'))+' · '+tr('shape_'+suggestedShape);
+    });
    }
    editor.appendChild(hint);
   }
@@ -457,7 +464,7 @@ export function createHomeFirstRun({fetcher=(...args)=>fetch(...args),onDone=()=
    if(choice.key==='later'){await settle(tr('q_pic'),tr('a_later'),token);return;}
    const text=prompt.value.trim();if(!text){prompt.focus();continue;}
    try{
-    const job=await api('/api/first-picture/create',{method:'POST',body:{model:picked,prompt:text,shape,pictureReceipt:suggestion.pictureReceipt,...(shape!==suggestion.shape?{editedFields:['shape']}:{})}});guard(token);
+    const job=await api('/api/first-picture/create',{method:'POST',body:{model:picked,prompt:text,shape,pictureReceipt:suggestion.pictureReceipt,reviewedPicks:usedSuggestion?['shape']:[],...(shape!==suggestion.shape?{editedFields:['shape']}:{})}});guard(token);
     await settle(tr('q_model'),items.find(row=>row.id===picked)?.name||picked,token);
     return watchPicture(token,job,items,reviewCues(suggestion,text!==suggestion.prompt.trim()));
    }catch(error){if(error instanceof Stop)throw error;sub(tr('error',{message:error.message}));}

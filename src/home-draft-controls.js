@@ -31,7 +31,7 @@ export function adjustDraft(container,plan,model,finish){
   const heading=add(form,'header');
   add(heading,'strong',L('초안 조정','Adjust draft'));
   add(heading,'span',model);
-  const values=new Map();
+  const values=new Map(),picked=new Set();
   for(const field of fields[plan.kind]){
     const row=add(form,'div',null,'hc-adjust-row');
     const title=add(row,'span',L(...titles[field]));
@@ -71,7 +71,13 @@ export function adjustDraft(container,plan,model,finish){
     const suggested=plan.editSuggestions?.[field];
     if(suggested!==undefined){
       const button=add(row,'button',L('내 수정값 사용 · ','Use my edit · ')+editLabel(field,suggested),'hc-edit-pick');
-      button.type='button';button.onclick=()=>write(suggested);
+      const update=()=>{
+        if(!picked.has(field))return;
+        const label=read()===suggested?L('제안 선택됨','Selected'):L('다시 적용','Apply again');
+        button.textContent=label+' · '+editLabel(field,suggested);
+      };
+      inputs.addEventListener('input',update);
+      button.type='button';button.onclick=()=>{picked.add(field);write(suggested);update();};
     }
   }
   const footer=add(form,'footer');
@@ -84,7 +90,7 @@ export function adjustDraft(container,plan,model,finish){
       const value=read();
       if(value!==initial)changes[field]=value;
     }
-    finish(changes);
+    finish({changes,picked:[...picked]});
   };
   form.onkeydown=event=>{
     if(event.key==='Escape'){event.preventDefault();event.stopPropagation();finish(null);}

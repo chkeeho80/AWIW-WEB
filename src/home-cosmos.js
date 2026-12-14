@@ -308,11 +308,14 @@ export function createHomeCosmos({fetcher=(...args)=>fetch(...args),openMedia}={
    if(plan.brain?.kind==='paid'&&plan.brain.name)status(tr('thinkingWith',{name:plan.brain.name}));
    const choice=plan.models?.find(item=>item.id===plan.model);
    if(!plan.environment&&plan.kind!=='voice'){fail(tr('noEngine'));return;}
+   let reviewedPicks;
    if(adjust){
     const owner=root;
-    const changes=await new Promise(done=>adjustDraft($('[data-hc-status]'),plan,MODEL_NAMES[plan.model]||plan.model,done));
+    const review=await new Promise(done=>adjustDraft($('[data-hc-status]'),plan,MODEL_NAMES[plan.model]||plan.model,done));
     if(!root||root!==owner||!stage?.contains(input))return;
-    if(!changes){galaxy?.dissolve();settle();input.value=idea;input.focus();return;}
+    if(!review){galaxy?.dissolve();settle();input.value=idea;input.focus();return;}
+    const {changes,picked}=review;
+    reviewedPicks=picked;
     Object.assign(plan,changes);
     if(Object.keys(changes).length)plan.editedFields=Object.keys(changes);
     status(tr('thinking'));
@@ -332,7 +335,7 @@ export function createHomeCosmos({fetcher=(...args)=>fetch(...args),openMedia}={
     if(pick==='cancel'){galaxy?.dissolve();settle();return;}
     if(pick!=='download')plan.model=pick;
    }
-   const intentJob=await api('/api/home/create',{kind:plan.kind,idea,model:plan.model,prompt:plan.prompt,shape:plan.shape,editedFields:plan.editedFields,
+   const intentJob=await api('/api/home/create',{kind:plan.kind,idea,model:plan.model,prompt:plan.prompt,shape:plan.shape,editedFields:plan.editedFields,reviewedPicks,
     ...(plan.kind==='image'?{pictureReceipt:plan.pictureReceipt}:{sfxReceipt:plan.sfxReceipt,voiceReceipt:plan.voiceReceipt,musicReceipt:plan.musicReceipt,bpm:plan.bpm,videoReceipt:plan.videoReceipt,generateAudio:plan.generateAudio,lyrics:plan.lyrics,seconds:plan.seconds,voice:plan.voice,language:plan.language,instruction:plan.instruction})});
    watch(['image','video','music','voice','sfx'].includes(plan.kind)?writerLabel(plan.brain):'',intentJob?.id,reviewCues(plan,!!plan.editedFields));
   }catch(error){fail(error.code==='no-engine'?tr('noEngine'):tr('failed',{message:error.message}));}

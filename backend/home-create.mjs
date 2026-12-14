@@ -187,15 +187,15 @@ export function createHomeCreate({ dataDir, picture, media, ask, modelExperience
     return { ...data, intent, shape: data.shape || (data.kind === 'image' ? 'square' : 'landscape'), brain, models: models[data.kind], environment: pictures.environment };
   }
 
-  async function create({ kind = 'image', idea = '', model, prompt, shape, editedFields, pictureReceipt, videoReceipt, musicReceipt, voiceReceipt, sfxReceipt, generateAudio=true, lyrics, seconds, bpm, voice, language, instruction } = {}) {
+  async function create({ kind = 'image', idea = '', model, prompt, shape, editedFields, reviewedPicks, pictureReceipt, videoReceipt, musicReceipt, voiceReceipt, sfxReceipt, generateAudio=true, lyrics, seconds, bpm, voice, language, instruction } = {}) {
     if (!HOME_KINDS.includes(kind)) throw fail(400, 'Choose one of the kinds Home can make.', 'invalid-kind');
     const running = await job();
     if (running && ACTIVE.includes(running.status)) throw fail(409, 'Home is already making something.', 'busy');
     const text = typeof idea === 'string' ? idea.trim().slice(0, 600) : '';
     const name = 'Home ' + (text.slice(0, 40) || kind);
-    const started = kind === 'image' ? await picture.create({ model, prompt, shape, name, pictureReceipt, editedFields })
+    const started = kind === 'image' ? await picture.create({ model, prompt, shape, name, pictureReceipt, editedFields, reviewedPicks })
       : await media.create({ kind, model, prompt, shape, lyrics, seconds, bpm, generateAudio, voice, language, instruction, name },
-        final=>modelExperience?.claim(({video:videoReceipt,music:musicReceipt,voice:voiceReceipt,sfx:sfxReceipt})[kind],final,editedFields));
+        final=>modelExperience?.claim(({video:videoReceipt,music:musicReceipt,voice:voiceReceipt,sfx:sfxReceipt})[kind],final,editedFields,reviewedPicks));
     current = { id: started.id, innerId: started.id, kind, idea: text, model: started.model || model, prompt: started.prompt, shape: started.shape,
       ...(kind === 'image' ? {} : { seconds: started.seconds, lyrics: started.lyrics || '', voice: kind === 'voice' ? started.voice : undefined }),
       startedAt: started.startedAt, status: started.status };
