@@ -108,6 +108,10 @@
       "sha256": "e83f5172d0974c54040518da960d9339c6146b4ca6d1ca13d33f6ba74ca53e58"
     },
     {
+      "path": "src/canvas-recipes.js",
+      "sha256": "a8db0717d4ad8d836e32f77d808b4f953f099335d92c7eb746350b379fcf1fe8"
+    },
+    {
       "path": "src/character-delete-dialog.js",
       "sha256": "00053cc631ce1e2f0139403af7bda6ff35484cb8f92e7f906e5d6ecfad6362e4"
     },
@@ -713,7 +717,7 @@
     },
     {
       "path": "src/director-canvas.js",
-      "sha256": "9ac0dd929dfd14024af7fc8b9f5ee60c559d2cef8d611e034a4fbcab70e016e1"
+      "sha256": "21f843a9b49a5bf835136fb10da33904c9b78136a0950d7f2edf20fcfc706162"
     },
     {
       "path": "src/director-stories.js",
@@ -1133,7 +1137,7 @@
     },
     {
       "path": "src/locales/director-canvas.js",
-      "sha256": "bc44f64a0ca84fe17b67dd75380194f4b6beb22668f53e4e21d72db4cc0faa36"
+      "sha256": "39480f9072e52b5bd57c2c2d4ea2f1d4f945df1f750c81d8c52e9fb4d3678fd1"
     },
     {
       "path": "src/locales/director-stories.js",
@@ -1648,7 +1652,7 @@
     {
       "path": "public/app/app.js",
       "size": 356615,
-      "sha256": "df06ad3204babf382b534129948508c211c89db443fc929dfc61b068856cf2f8"
+      "sha256": "465568268751eb619504f3c4741fc1db623f785be1bcea234efc70684d8c3bfe"
     },
     {
       "path": "public/app/chunks/ai-connection-settings-MQREHMIV.js",
@@ -1946,9 +1950,9 @@
       "sha256": "0eac58576d59b1f147ba24d1b46cc8d66c17cabd79b62edff6259a7ed06861a9"
     },
     {
-      "path": "public/app/chunks/director-canvas-AKPOY2CF.js",
-      "size": 374343,
-      "sha256": "ed2884cfa76ba0a71525ff0704c095a2a648f1b98c0a07c9ed7e8a4694277be3"
+      "path": "public/app/chunks/director-canvas-AZMEEG6I.js",
+      "size": 388549,
+      "sha256": "0b14a56133ea41aee56cac4a0216ea99ddb330f77f4fc335c4bf42518383de7d"
     },
     {
       "path": "public/app/chunks/director-stories-XEIHSJWH.js",
@@ -2288,7 +2292,7 @@
     "/src/composer-video.js": "/public/app/chunks/composer-video-G7634YBG.js",
     "/src/composer-voice.js": "/public/app/chunks/composer-voice-TIVCBSGU.js",
     "/src/connection-settings.js": "/public/app/chunks/connection-settings-HXEUWFI2.js",
-    "/src/director-canvas.js": "/public/app/chunks/director-canvas-AKPOY2CF.js",
+    "/src/director-canvas.js": "/public/app/chunks/director-canvas-AZMEEG6I.js",
     "/src/director-stories.js": "/public/app/chunks/director-stories-XEIHSJWH.js",
     "/src/download-settings.js": "/public/app/chunks/download-settings-SWZN2H4I.js",
     "/src/edit-video.js": "/public/app/chunks/edit-video-7LWFT42F.js",

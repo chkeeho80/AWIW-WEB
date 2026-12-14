@@ -5,6 +5,8 @@
 // made — the new one appears beside it.
 import { t } from './i18n.js';
 import './locales/director-canvas.js';
+import { CANVAS_RECIPES, CANVAS_RECIPE_SETS, canvasRecipe, firstBlank } from './canvas-recipes.js';
+import { getLocale } from './i18n.js';
 import { newComposerEnvironment } from './composer-execution-environment.js';
 import { readUiScale } from './ui-geometry.js';
 import { createSoundPanel } from './director-canvas-sound.js';
@@ -18,6 +20,20 @@ const opaque = value => typeof value === 'string' && /^[\w-]{1,160}$/.test(value
 const fallbackEscape = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
 const RATIOS = { '16:9': [16, 9], '9:16': [9, 16], '1:1': [1, 1], '4:3': [4, 3], '3:4': [3, 4], '2:3': [2, 3], '3:2': [3, 2] };
 const WIDTH = { text: 300, image: 360, video: 360, audio: 300, character: 240 }, HEAD = 26, GAP = 28;
+
+// The add window's two ways in: tell the canvas AI, or make a card yourself from a recipe (src/canvas-recipes.js). Each
+// recipe's mark is drawn as the picture will be cut: the dashed line is the frame.
+const RECIPE_GLYPH = {
+  face: '<ellipse cx="22" cy="20" rx="8.5" ry="10.5"/><path d="M13.5 18c1-6 4.5-9 8.5-9s7.5 3 8.5 9"/><path d="M15 34c2-3 4.5-4 7-4s5 1 7 4"/><rect class="dc-crop" x="9" y="5" width="26" height="31" rx="3"/>',
+  upper: '<circle cx="22" cy="11" r="5.5"/><path d="M11 40V27c0-6 5-9 11-9s11 3 11 9v13"/><path d="M16 26v14M28 26v14"/><rect class="dc-crop" x="7" y="3" width="30" height="38" rx="3"/>',
+  outfit: '<path d="M22 7a3 3 0 1 1 3 3l-3 2"/><path d="M22 12L8 20h28z"/><path d="M13 20l-3 6 5 2v12h14V28l5-2-3-6"/><rect class="dc-crop" x="5" y="4" width="34" height="38" rx="3"/>',
+  place: '<path d="M4 34h36M12 34L17 14h10l5 20"/><path d="M17 14L12 8M27 14l5-6"/><rect x="19" y="20" width="6" height="8" rx="1"/><rect class="dc-crop" x="3" y="8" width="38" height="28" rx="3"/>',
+  prop: '<path d="M22 9l12 6v14l-12 6-12-6V15z"/><path d="M10 15l12 6 12-6M22 21v14"/><rect class="dc-crop" x="6" y="6" width="32" height="32" rx="3"/>',
+  free: '<rect x="8" y="10" width="28" height="24" rx="4" stroke-dasharray="3 3"/><path d="M22 17v10M17 22h10"/><rect class="dc-crop" x="5" y="7" width="34" height="30" rx="3"/>',
+};
+const recipeGlyph = id => `<svg class="dc-qm-glyph" viewBox="0 0 44 44" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">${RECIPE_GLYPH[id] || RECIPE_GLYPH.free}</svg>`;
+const SET_GLYPH = '<svg class="dc-qm-setmap" viewBox="0 0 420 70" preserveAspectRatio="xMidYMid meet" aria-hidden="true"><path d="M70 35 C160 35 250 35 352 35"/><path d="M193 17.5 C260 17.5 290 35 348 35"/><path d="M193 52.5 C260 52.5 290 35 348 35"/><path d="M73 35 C115 35 120 17.5 159 17.5"/><path d="M73 35 C115 35 120 52.5 159 52.5"/><circle cx="56" cy="35" r="17"/><circle cx="176" cy="17.5" r="17"/><circle cx="176" cy="52.5" r="17"/><circle class="is-video" cx="368" cy="35" r="20"/>{labels}</svg>';
+const ADD_MODE_KEY = 'awiw.canvas.addMode';
 // What may be wired into what: a text or character takes nothing in; a sound takes words; a picture takes words, pictures and people; a video takes everything.
 const TAKES = { text: [], character: ['image'], audio: ['text'], image: ['text', 'image', 'video', 'character'], video: ['text', 'image', 'video', 'audio', 'character'] };
 // The picture models a new character's faces can come from (backend CANVAS_CAST_MODELS), by the names people know them by.
@@ -1021,14 +1037,69 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     const bringRow = brings.map(([name, label, icon]) => item(name, tr('bring_' + name), ICON[icon], '', 'dc-qm-bring', name + ' ' + tr(label))).join('');
     const presets = source ? '' : Object.entries(PRESETS).map(([id, row]) => item('preset', tr('presetTitle_' + id), `<i>${ICON[row.icon]}</i>`, id, 'dc-qm-preset', id + ' ' + tr(row.menu), `<small>${esc(tr('presetShort_' + id))}</small>`)).join('');
     const ask = source ? '' : `<label class="dc-qm-ask">${ICON.ai}<input data-dc-menu-q autocomplete="off" placeholder="${esc(tr('menuAsk'))}"><kbd>Enter</kbd></label><p class="dc-qm-none" data-dc-menu-none hidden>${esc(tr('menuNone'))}</p>`;
-    menu.className = 'dc-pop dc-menu dc-qm';
-    menu.innerHTML = ask + `<div class="dc-qm-group"><p class="dc-qm-cap">${esc(tr(source ? (feeding ? 'menuNext' : 'menuInput') : 'menuAdd'))}</p><div class="dc-qm-tiles">${tiles}</div></div>`
+    menu.className = 'dc-pop dc-menu dc-qm' + (source ? '' : ' dc-qm-two');
+    if (!source) { menu.innerHTML = addWindow({ item, tiles, bringRow, presets }); menu.dataset.mode = addMode(); bindAddWindow(menu); }
+    else menu.innerHTML = ask + `<div class="dc-qm-group"><p class="dc-qm-cap">${esc(tr(source ? (feeding ? 'menuNext' : 'menuInput') : 'menuAdd'))}</p><div class="dc-qm-tiles">${tiles}</div></div>`
       + (bringRow ? `<div class="dc-qm-group"><p class="dc-qm-cap">${esc(tr('menuResource'))}</p><div class="dc-qm-brings">${bringRow}</div></div>` : '')
       + (presets ? `<div class="dc-qm-group dc-qm-presets"><p class="dc-qm-cap">${esc(tr('menuPresets'))}<span>${esc(tr('menuPresetsHint'))}</span></p><div class="dc-qm-plist">${presets}</div></div>` : '');
-    menu.style.left = s.menu.screen[0] + 'px'; menu.style.top = s.menu.screen[1] + 'px'; menu.hidden = false;
+    menu.style.left = s.menu.screen[0] + 'px'; menu.style.top = s.menu.screen[1] + 'px'; menu.hidden = false; if (!source) fitAddWindow(menu);
     // Kept inside the canvas where it was opened near an edge.
     { const port = viewport(), w = port?.clientWidth || 0, h = port?.clientHeight || 0; if (w && s.menu.screen[0] + menu.offsetWidth > w - 12) menu.style.left = Math.max(12, w - menu.offsetWidth - 12) + 'px'; if (h && s.menu.screen[1] + menu.offsetHeight > h - 12) menu.style.top = Math.max(58, h - menu.offsetHeight - 12) + 'px'; }
-    menu.querySelector('[data-dc-menu-q]')?.focus({ preventScroll: true }); }
+    (menu.querySelector(`[data-dc-pane="${menu.dataset.mode || 'ai'}"] [data-dc-menu-q]`) || menu.querySelector('[data-dc-menu-q]'))?.focus({ preventScroll: true }); }
+  // Which way the add window opens on this canvas: the one used last here (the AI first, as it always was).
+  const addMode = () => { try { return JSON.parse(localStorage.getItem(ADD_MODE_KEY) || '{}')[s.board?.id] === 'direct' ? 'direct' : 'ai'; } catch { return 'ai'; } };
+  const setAddMode = mode => { try { const all = JSON.parse(localStorage.getItem(ADD_MODE_KEY) || '{}'); delete all[s.board.id]; all[s.board.id] = mode; const keys = Object.keys(all); while (keys.length > 200) delete all[keys.shift()]; localStorage.setItem(ADD_MODE_KEY, JSON.stringify(all)); } catch { /* not kept */ } };
+  const said = value => value?.[getLocale() === 'ko' ? 'ko' : 'en'] || value?.en || '';
+  // What to say to the AI on this canvas: about the person already on it, or a first face when it is empty.
+  function sayings() { const nodes = s.board?.nodes || [], person = nodes.find(node => node.kind === 'character' && (node.title || '').trim()), pictures = nodes.filter(node => node.kind === 'image' && made(node)).length;
+    return [person ? tr('say_upper', { name: person.title.trim().slice(0, 24) }) : tr('say_face'), tr('say_outfit'), pictures ? tr('say_video') : tr('say_place')]; }
+  function addWindow({ item, tiles, bringRow, presets }) {
+    const recipeModel = id => s.recipes.find(row => row.id === id)?.name || 'Krea2 Turbo';
+    const recipes = CANVAS_RECIPES.map(row => item('recipe', said(row.label), recipeGlyph(row.id), row.id, 'dc-qm-rc', `${row.id} ${said(row.short)} ${said(row.label)}`,
+      `<small>${esc(said(row.short))}</small><template data-dc-readout><b>${esc(said(row.label))}</b> · ${esc(said(row.tip))}<span class="dc-qm-chips"><span>${esc(row.from ? tr('recipeEditAuto') : recipeModel(row.recipeId))}</span>${row.ratio ? `<span>${esc(row.ratio)}</span>` : ''}<span>${esc(tr('makeTakes'))}</span></span></template>`)).join('');
+    const sets = CANVAS_RECIPE_SETS.map(set => `<button type="button" class="dc-qm-set" data-dc-action="recipe-set" data-value="${esc(set.id)}" data-dc-k="${esc((set.id + ' ' + said(set.label) + ' ' + said(set.short)).toLowerCase())}"><span><b>${esc(said(set.label))}</b><small>${esc(said(set.short))}</small></span>${SET_GLYPH.replace('{labels}', [[56, 39, 'face'], [176, 21, 'upper'], [176, 56, 'outfit']].map(([x, y, id]) => `<text x="${x}" y="${y}">${esc(said(canvasRecipe(id).label).split(' ')[0])}</text>`).join('') + `<text x="368" y="39">${esc(tr('video'))}</text>`)}</button>`).join('');
+    const mark = { ai: ICON.ai, direct: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10.8 2.6l2.6 2.6-7.6 7.6-3.2.6.6-3.2z"/><path d="M9.4 4l2.6 2.6"/></svg>' };
+    const find = '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.4"/><path d="M10.3 10.3L14 14"/></svg>';
+    return `<div class="dc-qm-mode" role="tablist" aria-label="${esc(tr('menuModes'))}"><span class="dc-qm-thumb" aria-hidden="true"></span>${['ai', 'direct'].map(mode => `<button type="button" role="tab" data-dc-action="add-mode" data-value="${mode}">${mark[mode]}<span>${esc(tr(mode === 'ai' ? 'modeAi' : 'modeDirect'))}</span></button>`).join('')}</div>
+      <div class="dc-qm-body" data-dc-qm-body>
+      <section class="dc-qm-pane" data-dc-pane="ai"><label class="dc-qm-ask">${ICON.ai}<input data-dc-menu-q data-dc-ask autocomplete="off" placeholder="${esc(tr('menuAskAi'))}"><kbd>Enter</kbd></label>
+        <div class="dc-qm-group"><p class="dc-qm-cap">${esc(tr('menuSay'))}<span>${esc(tr('menuSayHint'))}</span></p><div class="dc-qm-says">${sayings().map(words => `<button type="button" class="dc-qm-say" data-dc-action="say" data-value="${esc(words)}">${esc(words)}</button>`).join('')}</div></div>
+        ${presets ? `<div class="dc-qm-group dc-qm-presets"><p class="dc-qm-cap">${esc(tr('menuPresets'))}<span>${esc(tr('menuPresetsHint'))}</span></p><div class="dc-qm-plist">${presets}</div></div>` : ''}
+        <p class="dc-qm-drop">${ICON.upload}<span>${esc(tr('menuDrop'))}</span></p></section>
+      <section class="dc-qm-pane" data-dc-pane="direct"><label class="dc-qm-ask dc-qm-find">${find}<input data-dc-menu-q autocomplete="off" placeholder="${esc(tr('menuFind'))}"></label><p class="dc-qm-none" data-dc-menu-none hidden>${esc(tr('menuNone'))}</p>
+        <div class="dc-qm-group"><p class="dc-qm-cap">${esc(tr('menuRecipes'))}<span>${esc(tr('menuRecipesHint'))}</span></p><div class="dc-qm-recipes">${recipes}</div><div class="dc-qm-readout" data-dc-qm-readout>${esc(tr('recipeIdle'))}</div></div>
+        <div class="dc-qm-group"><p class="dc-qm-cap">${esc(tr('menuSets'))}<span>${esc(tr('menuSetsHint'))}</span></p>${sets}</div>
+        <div class="dc-qm-group"><p class="dc-qm-cap">${esc(tr('menuBlank'))}<span>${esc(tr('menuBlankHint'))}</span></p><div class="dc-qm-brings dc-qm-blank">${tiles}</div></div>
+        ${bringRow ? `<div class="dc-qm-group"><p class="dc-qm-cap">${esc(tr('menuResource'))}</p><div class="dc-qm-brings">${bringRow}</div></div>` : ''}</section></div>`;
+  }
+  // The open way's height, so that changing way grows or shrinks the window instead of jumping; hovering a recipe says what it fills in.
+  function fitAddWindow(menu) { const body = menu.querySelector('[data-dc-qm-body]'), pane = menu.querySelector(`[data-dc-pane="${menu.dataset.mode}"]`); if (!body || !pane) return;
+    // On a low screen the open way scrolls inside the window rather than running off the canvas.
+    const room = (viewport()?.clientHeight || innerHeight) - 70 - (menu.offsetHeight - body.offsetHeight), tall = Math.max(160, Math.min(pane.scrollHeight, room));
+    body.style.height = tall + 'px'; body.classList.toggle('is-scroll', pane.scrollHeight > tall); }
+  // Grown by a change of way near the bottom: moved up so it stays inside the canvas.
+  function keepMenuIn(menu) { const port = viewport(), h = port?.clientHeight || 0, body = menu.querySelector('[data-dc-qm-body]'), pane = menu.querySelector(`[data-dc-pane="${menu.dataset.mode}"]`); if (!h || !body || !pane) return; const tall = menu.offsetHeight - body.offsetHeight + Math.min(pane.scrollHeight, parseFloat(body.style.height) || pane.scrollHeight), top = parseFloat(menu.style.top) || 0; if (top + tall > h - 12) menu.style.top = Math.max(58, h - tall - 12) + 'px'; }
+  // Said in the AI way: the AI box opens where the window was and the words go at once (once the signed-in AIs are known).
+  async function askNow(words) { openAi([], s.menu?.at || centre()); await loadAis(); if (s.ai) return sendAsk(words); }
+  function bindAddWindow(menu) {
+    for (const pane of menu.querySelectorAll('[data-dc-pane]')) pane.inert = pane.dataset.dcPane !== menu.dataset.mode;
+    fitAddWindow(menu); const readout = menu.querySelector('[data-dc-qm-readout]'), idle = readout?.innerHTML || '';
+    for (const tile of menu.querySelectorAll('.dc-qm-rc')) { const say = () => { if (readout) readout.innerHTML = tile.querySelector('template[data-dc-readout]')?.innerHTML || idle; };
+      tile.addEventListener('pointerenter', say); tile.addEventListener('focus', say); tile.addEventListener('pointerleave', () => { if (readout) readout.innerHTML = idle; }); }
+  }
+  // A card from a recipe: its model, shape and words filled in, the first [blank] selected to type over.
+  function pickBlank() { requestAnimationFrame(() => { const area = host?.querySelector('[data-dc-prompt]'); if (!area) return; area.focus({ preventScroll: true }); const blank = firstBlank(area.value); if (blank) area.setSelectionRange(blank[0], blank[1]); }); }
+  const recipeProps = row => ({ title: said(row.label), prompt: row.prompt, ...(row.ratio ? { ratio: row.ratio } : {}), ...(row.recipeId ? { recipeId: row.recipeId } : {}) });
+  function addRecipe(id) { const row = canvasRecipe(id), at = s.menu?.at || centre(); if (!row) return;
+    if (!row.prompt) return addNode('image', at);
+    if (addNode(row.kind, at, { props: recipeProps(row) })) pickBlank(); }
+  function addRecipeSet(id) { const set = CANVAS_RECIPE_SETS.find(row => row.id === id), at = s.menu?.at || centre(); if (!set || full(set.cards.length + 1)) return;
+    checkpoint(); const w = WIDTH.image, tall = Math.round(w * 4 / 3) + HEAD + 60, step = w + 120, cards = {};
+    const where = { face: [at[0], at[1]], upper: [at[0] + step, at[1]], outfit: [at[0] + step, at[1] + tall + 80], video: [at[0] + step * 2, at[1] + Math.round(tall / 2)] };
+    for (const rid of set.cards) { const row = canvasRecipe(rid); cards[rid] = addNode(row.kind, freeSpot(...where[rid], w, tall), { keep: true, props: recipeProps(row) }); }
+    cards.video = addNode('video', freeSpot(...where.video, WIDTH.video, tall), { keep: true, props: { title: said(set.label), prompt: set.video.prompt, seconds: set.video.seconds } });
+    for (const [one, two] of set.wires) { const wire = { id: uid(), from: cards[one]?.id, to: cards[two]?.id }; if (wire.from && wire.to && canWire(wire.from, wire.to)) s.board.wires.push(wire); }
+    if (cards.face) s.picked = new Set([cards.face.id]); touch(); paint(); pickBlank(); }
   // Typing in the menu narrows it; a group with nothing left goes, and with nothing at all Enter asks the AI.
   function narrowMenu(input) { const menu = input.closest('[data-dc-menu]'), words = input.value.trim().toLowerCase(); let any = false;
     for (const el of menu.querySelectorAll('[data-dc-k]')) { const hit = !words || el.dataset.dcK.includes(words); el.hidden = !hit; any ||= hit; }
@@ -1456,6 +1527,10 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
       if (name === 'ai-again') { const area = host.querySelector('[data-dc-ai-text]'); if (area) { area.value = item.text; if (s.ai) s.ai.text = item.text; area.focus(); } return; }
       if (name === 'ai-restore') { checkpoint(); for (const row of item.changed || []) { const node = byId(row.id); if (!node) continue; for (const [key, was] of Object.entries(row.was || {})) { if (was === null) delete node[key]; else node[key] = was; } } touch(); return paint(true); }
       const ids = [...new Set([...(item.added || []), ...(item.made || [])])].filter(byId); s.picked = new Set(ids); paint(); return reveal(ids); }
+    if (name === 'add-mode') { const menu = host.querySelector('[data-dc-menu]'), mode = value === 'direct' ? 'direct' : 'ai'; setAddMode(mode); if (!menu) return; menu.dataset.mode = mode; for (const pane of menu.querySelectorAll('[data-dc-pane]')) pane.inert = pane.dataset.dcPane !== mode; fitAddWindow(menu); keepMenuIn(menu); menu.querySelector(`[data-dc-pane="${mode}"] [data-dc-menu-q]`)?.focus({ preventScroll: true }); return; }
+    if (name === 'recipe') return addRecipe(value);
+    if (name === 'recipe-set') return addRecipeSet(value);
+    if (name === 'say') return askNow(value);
     if (name === 'add') { const from = s.menu?.from, source = from && byId(from.id), at = source && !s.menu.at ? beside(source, from.side, value) : s.menu.at; return addNode(value, at, { from }); }
     if (name === 'upload') return chooseFiles(s.menu?.at || (s.menu?.from ? beside(byId(s.menu.from.id), s.menu.from.side, 'image') : centre()), s.menu?.from || null);
     if (name === 'library' || name === 'pick-character') return openPicker(name === 'library' ? 'library' : 'character');
@@ -1660,7 +1735,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     // The space bar plays and pauses the song, wherever the canvas is looking.
     if (key === ' ' && !typing && !mod && !event.target.closest?.('button')) { const node = activeSong(); if (node) { event.preventDefault(); return void action('song-play', node.id); } }
     if (typing?.matches('[data-dc-ai-text]')) { if (event.key === 'Escape') { event.preventDefault(); closeAi(); } else if (event.key === 'Enter' && !event.shiftKey && !event.isComposing && event.keyCode !== 229) { event.preventDefault(); void sendAsk().catch(report); } return; }
-    if (typing?.matches('[data-dc-menu-q]')) { if (event.key === 'Escape') { event.preventDefault(); s.menu = null; return paint(); } if (event.key === 'Enter' && !event.isComposing && event.keyCode !== 229) { event.preventDefault(); const only = [...host.querySelectorAll('[data-dc-menu] [data-dc-k]:not([hidden])')]; if (typing.value.trim() && only.length === 1) return only[0].click(); return void action('ask-here', ''); } return; }
+    if (typing?.matches('[data-dc-menu-q]')) { if (event.key === 'Escape') { event.preventDefault(); s.menu = null; return paint(); } if (event.key === 'Enter' && !event.isComposing && event.keyCode !== 229) { event.preventDefault(); if (typing.matches('[data-dc-ask]')) { const words = typing.value.trim(); if (!words) return; return void askNow(words); } const pane = typing.closest('[data-dc-pane]'), only = [...(pane || host).querySelectorAll('[data-dc-k]:not([hidden])')]; if (typing.value.trim() && only.length === 1) return only[0].click(); if (pane) return; return void action('ask-here', ''); } return; }
     // What a card must show is one line of words: Enter keeps it, as in a one-line box.
     if (typing?.matches('.dc-intent-field') && event.key === 'Enter' && !event.isComposing && event.keyCode !== 229) { event.preventDefault(); typing.blur(); return; }
     if (typing) { if (event.key === 'Escape') { typing.blur(); if (s.picker) { s.picker = null; paintPicker(); } } if (event.key === 'Enter' && mod && typing.matches('[data-dc-prompt]')) { event.preventDefault(); void run([...s.picked][0]).catch(report); } return; }

@@ -1,5 +1,6 @@
 import * as z from 'zod/v4';
 import { readonlyHints } from './tool-support.mjs';
+import { CANVAS_RECIPES, CANVAS_RECIPE_SETS } from '../src/canvas-recipes.js';
 
 // The Director canvas and these tools share one owner (/api/canvas). A tool
 // takes the same steps a person takes on the screen — put a card down, wire
@@ -70,6 +71,9 @@ export function createAppCanvasTools(http) {
     async (_input, options) => ({ models: [{ name: 'FastH3 Omni', via: 'reference' }, { name: 'MiniMax H3', via: 'image' },
       ...((await request({ path: '/api/video-model-presets' }, options))?.items || []).map(row => { const ways = row.recipes.filter(id => ['fasth3-omni', 'minimax-h3'].includes(id));
         return { name: row.name, videoModel: row.id, ...(ways.length === 1 ? { via: ways[0] === 'fasth3-omni' ? 'reference' : 'image' } : {}), file: row.primary, sampler: row.sampler || '', loras: (row.loras || []).length }; })] }));
+  add('recipes', 'Card recipes for making by hand', 'The recipes the add window offers under "Make it yourself": each is a picture card with its model (recipeId), shape (ratio) and words already written, a part in [square brackets] being the blank to fill in. Put one down with awiw_canvas_apply add (kind, title, prompt with the blanks filled, ratio, recipeId); a recipe with from is made from that card wired into it. The set "person-video" is the combination that came out best for a video: a face close-up, the upper body made from the face, and the clothes alone (no one wearing them), each wired into one video card (wires lists them).',
+    {}, true, async () => ({ recipes: CANVAS_RECIPES.map(row => ({ id: row.id, title: row.label, short: row.short, kind: row.kind, ...(row.ratio ? { ratio: row.ratio } : {}), recipeId: row.recipeId, prompt: row.prompt, ...(row.from ? { from: row.from } : {}) })),
+      sets: CANVAS_RECIPE_SETS.map(set => ({ id: set.id, title: set.label, short: set.short, cards: set.cards, video: set.video, wires: set.wires })) }));
   add('model_files', 'Checkpoint and LoRA files for cards', 'The files a picture or video card can be given, as its Model and LoRA rows on the screen offer them, from the canvas engine: for kind "image", the picture models (recipeId) and, for the checkpoint families, the checkpoint files (modelName); for kind "video", nothing to choose but LoRAs. LoRA names (for loras) are filtered by q; pick ones made for the card\'s model family (an SDXL LoRA does not fit an H3 video).',
     { boardId: id, kind: z.enum(['image', 'video']), q: text(80).optional() }, true, async (input, options) => {
       const board = await request({ path: route(input.boardId) }, options), env = encodeURIComponent((board.board || board).environmentId || '');
