@@ -63,7 +63,8 @@ export function renderModelExperience(data,L,esc) {
   }
   function manualEdits(){
     const edits=data.manualEdits||[],outcomes=data.editOutcomes||[];
-    if(!edits.length&&!outcomes.length)return '';
+    const patterns=data.usePatterns||[];
+    if(!edits.length&&!outcomes.length&&!patterns.length)return '';
     const media={image:L('그림','Picture'),video:L('영상','Video'),music:L('음악','Music'),sfx:L('효과음','Sound effect'),voice:L('음성','Voice')};
     const scenes={general:L('일반','General'),scenery:L('풍경','Scenery'),people:L('인물','People'),
       peopleDance:L('인물 · 춤','People · Dance'),peopleDialogue:L('인물 · 대화','People · Conversation')};
@@ -128,7 +129,22 @@ export function renderModelExperience(data,L,esc) {
       ${outcomes.some(row=>row.results)?`<p>${L('홈과 작품에서 적용한 설정을 저장본과 대조해요. 음성은 낭독기에 전달된 설정과 신호를 확인해요. 후보 선택과 작품에 다시 쓴 횟수는 설정별로 한 결과당 한 번만 세고, 만족 여부는 직접 남긴 의견으로만 확인해요.',
         'Checks compare settings with saved results from Home and your works. Voice checks cover the reader request and audio signal. Picks and reuse count once per result for each setting. Only your feedback tells us how well it worked.')}</p>`:''}
       ${outcomes.map(outcome).join('')}</details>`:'';
-    if(!edits.length)return review;
+    const usage=patterns.length?`<details class="rms-assessment rms-use-patterns">
+      <summary>${L('선택과 재사용에서 찾은 설정','Settings from repeated use')}</summary>
+      <p>${L('최근 30일 동안 확인한 결과물을 다른 작품에 쓴 기록이에요. 같은 작품에서 다시 저장해도 한 번만 세요. 여기서 찾은 값은 제안만 하고 직접 고른 설정을 우선해요.',
+        'Uses in other works over the last 30 days. Saving the same work again counts once. These are suggestions only. Your choices take priority.')}</p>
+      <p>${L('후보로 직접 고른 결과가 있으면 이틀에 걸쳐 서로 다른 원본을 두 작품 이상에 썼을 때 제안해요. 후보 선택이 없으면 사흘과 세 작품을 기준으로 해요.',
+        'With a pick, we look for different sources first used on two days across at least two works. Otherwise we look for three days and three works.')}</p>
+      ${patterns.map(r=>{
+        const reason=r.state==='direct'?L('직접 고른 설정 우선','Your settings take priority'):
+          r.state==='mixed'?L('여러 값이 섞여 있어요','Mixed settings'):
+          r.state==='suggest'?L('비슷한 작업에 제안','Suggest for similar work'):L('관찰 중','Observing');
+        return `<section><div class="rms-edit-target"><span>${label(r)}</span><b>${value(r)}</b></div>
+          <div class="rms-sample"><span>${L('원본 '+r.sources+'개',r.sources+' sources')}</span>
+          <span>${L('작품 '+r.works+'개 · '+r.days+'일',r.works+' works · '+r.days+' days')}</span></div>
+          <small>${r.picked?L('후보 선택도 확인 · ','Also picked · '):''}${reason}</small></section>`;
+      }).join('')}</details>`:'';
+    if(!edits.length)return usage+review;
     function status(row){
       if(row.state==='ask')return L('결과를 보고 다음엔 제안만 받기로 했어요','Suggest only, as requested after review');
       if(row.state==='paused')return L('여러 번 바꿔서 자동 적용 보류','On hold after changes');
@@ -144,7 +160,7 @@ export function renderModelExperience(data,L,esc) {
         'Dance and conversation scenes have separate preferences. For settings you haven’t edited in that scene, existing people preferences can still apply.')}</p>`:''}
       ${edits.map(row=>`<div class="rms-sample"><span>${label(row)}</span><span>${value(row)}
         <small>${L('수정 '+row.days+'일',row.days+' active days')}</small></span></div>
-        ${status(row)?`<p>${status(row)}</p>`:''}`).join('')}</details>${together}${review}`;
+        ${status(row)?`<p>${status(row)}</p>`:''}`).join('')}</details>${together}${usage}${review}`;
   }
   function draftPairs(){
     const pairs=data.draftPairs||[];
@@ -355,7 +371,7 @@ export function renderModelExperience(data,L,esc) {
       'Trends use up to seven days with clear evidence, starting at three days. Unclear results are left out.')}</p>
     <p>${L('그림은 화면 전체의 색을 측정해요. 작품의 완성도나 내 만족도를 뜻하지 않아요. 구독 AI는 서비스별로 모아요.',
       'Whole-image color measurements do not rate quality or satisfaction. Subscription results are grouped by provider.')}</p>`:
-    data.draftPairs?.length||data.manualEdits?.length||data.editOutcomes?.length?'':`<p>${data.hasRecords?L('현재 표시할 수 있는 항목이 없어요.','No visible checks right now.'):
+    data.draftPairs?.length||data.manualEdits?.length||data.editOutcomes?.length||data.usePatterns?.length?'':`<p>${data.hasRecords?L('현재 표시할 수 있는 항목이 없어요.','No visible checks right now.'):
       L('아직 기록이 없어요. 홈에서 “따뜻한 색감의 세로 포스터”처럼 요청해 보세요.','No checks yet. Try “a vertical poster with warm colors” in Home.')}</p>`}
     ${data.hasRecords?`<button type="button" data-log="forget">${L('AI별 기록 지우기','Clear AI history')}</button>`:''}
   </div>`;

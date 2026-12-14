@@ -1,3 +1,4 @@
+import { useSuggestions } from './reminique-use-patterns.mjs';
 import { setupResultFeedback } from './reminique-result-feedback.mjs';
 import { knownSettings, setupEditUnits, combinationReader, conditionalEdits } from './reminique-combinations.mjs';
 import { automaticTopics, duration } from './reminique-intent.mjs';
@@ -196,7 +197,7 @@ function recordVote(dates,id,at,parsed){
   day.total++;
 }
 
-export function editHistory(db,blocked,now,filterKind,filterScene,project,known={}){
+export function editHistory(db,blocked,now,filterKind,filterScene,project,known={},readUses){
   if(blocked.has('medium'))return {manualEdits:[],editOutcomes:[]};
   const groups=new Map();
   const [subject,genre]=filterScene?splitContext(filterScene):[];
@@ -249,9 +250,13 @@ export function editHistory(db,blocked,now,filterKind,filterScene,project,known=
   const manualEdits=matchingGroups(groups,filterKind,filterScene).map(assess);
   const combinations=[...pairs.groups.values()].map(assess);
   const editOutcomes=[...outcomes.values()].map(item=>item.row).filter(row=>!filterScene||row.scene===filterScene);
-  if(filterKind)return {manualEdits:conditionalEdits(manualEdits,combinations),editOutcomes};
+  const choices=filterKind?conditionalEdits(manualEdits,combinations):manualEdits;
+  const patterns=readUses?.(db,blocked,now,filterKind,filterScene)||[];
+  const suggestions=useSuggestions(patterns,choices,groups,outcomes,controls);
+  if(filterKind)return {manualEdits:[...suggestions,...choices.filter(row=>!suggestions.some(s=>s.field===row.field))],editOutcomes};
   const confirmed=combinations.filter(c=>c.value!==undefined&&!c.state).map(summaryContext);
   return {manualEdits:manualEdits.map(summaryContext),editOutcomes:editOutcomes.map(summaryContext),
+    ...(patterns.length?{usePatterns:patterns.map(summaryContext)}:{}),
     ...(confirmed.length?{combinations:confirmed}:{})};
 }
 
@@ -262,7 +267,7 @@ const controlTopic=topic=>topic==='pickedVideo'?'direction':topic==='pickedImage
 // and mandatory draft checks. An exact edit stays local even for a paid writer.
 // Reserve the field in suggestion mode and during a hold too, so a broad
 // trend cannot silently reapply the very setting we are only offering.
-export function preferManualEdits(db,blocked,now,idea,medium,items,topics){
+export function preferManualEdits(db,blocked,now,idea,medium,items,topics,readUses){
   let kind=medium;
   if(kind==='auto'){
     if(topics.has('imageShape'))kind='image';
@@ -276,7 +281,7 @@ export function preferManualEdits(db,blocked,now,idea,medium,items,topics){
   const scene=preferenceContext(kind,idea);
   if(!scene)return items;
   const text=unquoted(idea);
-  const {manualEdits}=editHistory(db,blocked,now,kind,scene,undefined,knownSettings(kind,idea));
+  const {manualEdits}=editHistory(db,blocked,now,kind,scene,undefined,knownSettings(kind,idea),readUses);
   const reserved=new Set();
   for(const row of manualEdits){
     if(row.value===undefined){
@@ -291,12 +296,12 @@ export function preferManualEdits(db,blocked,now,idea,medium,items,topics){
 
 // A fresh composer has no writer draft or output receipt. Return only
 // the matching coded choices, never evidence, prompts or other scenes.
-export function composerChoices(db,blocked,now,kind,idea,stated,style,project,fixed={}){
+export function composerChoices(db,blocked,now,kind,idea,stated,style,project,fixed={},readUses){
   const text=unquoted(idea);
   const open=automaticTopics(['imageShape','direction','duration','sound','tempo'],text);
   const scene=preferenceContext(kind,idea);
   if(!scene)return [];
-  const {manualEdits}=editHistory(db,blocked,now,kind,scene,project,knownSettings(kind,idea,fixed));
+  const {manualEdits}=editHistory(db,blocked,now,kind,scene,project,knownSettings(kind,idea,fixed),readUses);
   const choices=[];
   for(const {field,topic,value,state} of manualEdits){
     if(Object.hasOwn(fixed,field)||value===undefined||!allowed(kind,field,blocked))continue;
@@ -307,7 +312,7 @@ export function composerChoices(db,blocked,now,kind,idea,stated,style,project,fi
   return choices;
 }
 
-export function manualPlan(db,blocked,now,idea,proposal,checks,task,style){
+export function manualPlan(db,blocked,now,idea,proposal,checks,task,style,readUses){
   const kind=proposal.kind||'image';
   if(!Object.hasOwn(controls,kind)||blocked.has('medium'))return;
   const text=unquoted(idea);
@@ -315,7 +320,7 @@ export function manualPlan(db,blocked,now,idea,proposal,checks,task,style){
   if(!scene)return;
   const values={},patch={},suggestions={};
   const open=automaticTopics(['imageShape','direction','duration','sound','tempo'],text);
-  const {manualEdits:history}=editHistory(db,blocked,now,kind,scene,undefined,knownSettings(kind,idea));
+  const {manualEdits:history}=editHistory(db,blocked,now,kind,scene,undefined,knownSettings(kind,idea),readUses);
   for(const [field,topic] of Object.entries(controls[kind])){
     if(!allowed(kind,field,blocked))continue;
     if(field==='seconds'&&kind==='music'&&proposal.lyrics?.trim())continue;
@@ -377,7 +382,11 @@ export function verifiedEdits(plan,final,fields=[],fingerprint,reviewed){
     const outcome=!picked?'skipped':final[field]===value?'selected':'revised';
     outcomes.push({kind,scene,field,value,outcome});
   }
-  return {edits,outcomes};
+  // Include unedited controls only for later comparison with an independently
+  // measured file. Neither a proposed value nor a save is a positive signal.
+  const observed=Object.keys(shown).filter(field=>valid(kind,field,final[field]))
+    .map(field=>({kind,scene,field,value:final[field]}));
+  return {edits,outcomes,observed};
 }
 
 export function storeManualEdits(db,asset,edits,blocked,now){

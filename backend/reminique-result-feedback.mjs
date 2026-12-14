@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
+import { createUsePatterns, setupUsePatterns } from './reminique-use-patterns.mjs';
 import { isWorkspaceRequest } from './reminique-assist.mjs';
 
 const lifetime=90*86400000;
@@ -8,7 +9,7 @@ export const resultTopics={
 };
 const inputs={
   image:['original','reference'],motion:['input','reference'],music:['input'],voice:['input','reference'],
-  edit:['input'],video:['clip','timeline','sound','input'],
+  canvas:['reference'],edit:['input'],video:['clip','timeline','sound','input'],
   character:['canonical','portrait','front','back','fullbody','fullbodyBack','bodyFront','bodyBack','reference'],
 };
 const invalid=statusCode=>Object.assign(new Error('Invalid or expired result review.'),{statusCode});
@@ -43,6 +44,7 @@ export function setupResultFeedback(db){
       DELETE FROM memory_result_runs WHERE run IN (SELECT run FROM memory_result_links WHERE asset=NEW.asset);
       DELETE FROM memory_result_links WHERE asset=NEW.asset OR parent=NEW.asset;
     END;`);
+  setupUsePatterns(db);
 }
 
 // Use the server's own inspection. A time limit isn't an exact duration,
@@ -67,6 +69,13 @@ function delivery({kind,field,value},review){
 // Only the creation callback can bind an applied field to a saved result.
 // No links based on dates, titles, latest jobs or the current draft.
 export function createResultFeedback({open,settings,now,allowed,resultAsset}){
+  const permitted=(kind,field,blocked)=>Object.hasOwn(resultTopics,kind)&&Object.hasOwn(resultTopics[kind],field)&&
+    allowed(kind,field,blocked)&&!blocked.has(resultTopics[kind][field])&&!blocked.has(kind+'Signal');
+  const uses=createUsePatterns({now,settings,revision,permitted});
+  function bind(db,row,review,blocked){
+    if(!row.stamp||!permitted(row.kind,row.field,blocked)||delivery(row,review)!=='match')return 0;
+    return uses.bind(db,row);
+  }
   function revision(asset){
     try{
       const current=resultAsset?.(asset);
@@ -94,7 +103,7 @@ export function createResultFeedback({open,settings,now,allowed,resultAsset}){
   function visible(db,asset,blocked,time){
     const stamp=revision(asset);
     if(!stamp)return [];
-    return db.prepare(`SELECT f.field,kind,proposed,choice,version FROM memory_result_feedback f
+    return db.prepare(`SELECT f.field,kind,proposed,choice,version,scene,at,stamp,l.owner,l.parent,o.outcome FROM memory_result_feedback f
       LEFT JOIN memory_result_links l USING(asset,field)
       JOIN memory_edit_outcomes o ON o.asset=coalesce(l.owner,f.asset) AND o.field=f.field
       WHERE f.asset=? AND stamp=? AND delivery='match'
@@ -134,7 +143,7 @@ export function createResultFeedback({open,settings,now,allowed,resultAsset}){
   }
 
   // Count each signal once per delivered output. Neither one is a rating.
-  function observe(kind,action,asset,was,added){
+  function observe(kind,action,asset,was,added,owner){
     if(!asset||!isWorkspaceRequest())return;
     const picked=action==='picked';
     if(!picked){
@@ -142,17 +151,23 @@ export function createResultFeedback({open,settings,now,allowed,resultAsset}){
       const input=text=>text.split(',').some(role=>inputs[kind].includes(role));
       if(input(was)||!input(added))return;
     }
-    const db=open();
-    if(!db.prepare('SELECT 1 FROM memory_result_feedback WHERE asset=?').get(asset))return;
-    const {active,blocked}=settings();
-    if(!active)return;
+    const db=open(),current=settings();
+    if(!current.active||current.blocked.has('medium'))return;
     const key=picked?'picked':'reused';
-    let changed=0;
-    for(const {field} of visible(db,asset,blocked,now())){
+    const checked=db.prepare('SELECT 1 FROM memory_result_feedback WHERE asset=?').get(asset);
+    const matches=checked?visible(db,asset,current.blocked,now()):[];
+    // Existing results can predate use tracking. Start with their next real
+    // use. Derivatives still need the original's stamp from reinspection.
+    for(const r of matches){
+      if(r.parent||!['automatic','selected','kept'].includes(r.outcome)||!permitted(r.kind,r.field,current.blocked))continue;
+      uses.bind(db,{...r,asset,owner:r.owner||asset,scope:current.scope,value:JSON.parse(r.proposed)});
+    }
+    let changed=uses.observe(db,asset,picked,owner,current);
+    for(const {field} of matches){
       changed+=db.prepare('UPDATE memory_result_feedback SET '+key+'=1 WHERE asset=? AND field=? AND '+key+'=0')
         .run(asset,field).changes;
     }
     if(changed)db.exec('UPDATE memory_model_control SET revision=revision+1');
   }
-  return {revision,store,issue,respond,observe,clear:()=>tickets.clear()};
+  return {revision,store,issue,respond,observe,bind,uses,clear(){tickets.clear();uses.clear();}};
 }

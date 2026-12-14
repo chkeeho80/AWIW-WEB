@@ -104,6 +104,7 @@ function writerId(brain) {
 export function createModelExperience({open,status,now=Date.now,allowPictureSuggestion,resultAsset,workMedia}) {
   const pending = new Map();
   const results=createResultFeedback({open,settings,now,allowed,resultAsset});
+  const readUses=results.uses.read;
   const works=createWorkResults({open,settings,now,allowed,optedOut,results,resultAsset,workMedia});
   const controls=createWorkControls({open,settings,now,optedOut});
   const corrections = createCorrectionChoices({open,settings,now,painters,allowPictureSuggestion});
@@ -126,6 +127,7 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
     db.prepare('DELETE FROM memory_draft_pairs WHERE at<=?').run(cutoff);
     db.prepare('DELETE FROM memory_manual_edits WHERE at<=?').run(cutoff);
     db.prepare('DELETE FROM memory_edit_outcomes WHERE at<=?').run(cutoff);
+    db.prepare('DELETE FROM memory_use_settings WHERE at<=?').run(cutoff);
   }
   async function recall(body,readStated){
     if(!isWorkspaceRequest())throw failure(403);
@@ -137,13 +139,13 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
     const initial=settings();
     if(!initial.active||initial.blocked.has('medium'))return empty;
     const project=controls.project(body);
-    const choices=composerChoices(open(),initial.blocked,now(),surface,idea,{},initial.style,project,body.fixed);
+    const choices=composerChoices(open(),initial.blocked,now(),surface,idea,{},initial.style,project,body.fixed,readUses);
     if(!choices.length)return empty;
     const stated=await readStated();
     const current=settings();
     if(!isWorkspaceRequest()||initial.scope!==current.scope||!current.active)return empty;
     const blocked=new Set([...initial.blocked,...current.blocked]);
-    const eligible=composerChoices(open(),blocked,now(),surface,idea,stated,current.style,project,body.fixed);
+    const eligible=composerChoices(open(),blocked,now(),surface,idea,stated,current.style,project,body.fixed,readUses);
     return controls.propose(body,eligible,current.scope);
   }
   function report(body,signal) {
@@ -163,7 +165,7 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
           .run(clear || writer ? null : Number(body.enabled), body.revision);
         if (!result.changes) throw failure(409);
         if (writer) db.prepare('UPDATE memory_writer_setting SET mode=? WHERE id=1').run(body.mode);
-        if (clear) db.exec('DELETE FROM memory_model_checks; DELETE FROM memory_draft_pairs; DELETE FROM memory_manual_edits; DELETE FROM memory_edit_outcomes');
+        if (clear) db.exec('DELETE FROM memory_model_checks; DELETE FROM memory_draft_pairs; DELETE FROM memory_manual_edits; DELETE FROM memory_edit_outcomes; DELETE FROM memory_use_settings');
         db.exec('COMMIT');
         pending.clear();
         controls.clear();
@@ -177,9 +179,9 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
     const rows = db.prepare(selection+' ORDER BY c.at DESC').iterate();
     const summary = summarize(rows,blocked,now());
     const draftPairs=draftAttribution(db,blocked,writers);
-    const hasRecords = !!summary.items.length || !!db.prepare('SELECT 1 FROM memory_model_checks UNION ALL SELECT 1 FROM memory_draft_pairs UNION ALL SELECT 1 FROM memory_manual_edits UNION ALL SELECT 1 FROM memory_edit_outcomes LIMIT 1').get();
+    const hasRecords = !!summary.items.length || !!db.prepare('SELECT 1 FROM memory_model_checks UNION ALL SELECT 1 FROM memory_draft_pairs UNION ALL SELECT 1 FROM memory_manual_edits UNION ALL SELECT 1 FROM memory_edit_outcomes UNION ALL SELECT 1 FROM memory_use_settings LIMIT 1').get();
     const writerMode=db.prepare('SELECT mode FROM memory_writer_setting WHERE id=1').get().mode;
-    return {active,enabled,recording,revision,hasRecords,writerMode,...summary,draftPairs,...editHistory(db,blocked,now()),
+    return {active,enabled,recording,revision,hasRecords,writerMode,...summary,draftPairs,...editHistory(db,blocked,now(),undefined,undefined,undefined,{},readUses),
       cueReminders:cueReminders(db,blocked,writers,now()),corrections:corrections.report(blocked)};
   }
 
@@ -200,7 +202,7 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
           try{
             const current=settings();
             if(current.scope===scope){
-              const info=manualPlan(open(),new Set([...blocked,...current.blocked]),now(),idea,proposal,checks,creativeTask,style);
+              const info=manualPlan(open(),new Set([...blocked,...current.blocked]),now(),idea,proposal,checks,creativeTask,style,readUses);
               if(info){
                 patch=info.patch;
                 manual={kind:info.kind,scene:info.scene,shown:info.shown,applied:info.applied,suggested:info.suggested};
@@ -232,7 +234,7 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
           if(!isWorkspaceRequest())return [];
           const current=settings();
           if(current.scope!==scope)return [];
-          return preferManualEdits(open(),new Set([...blocked,...current.blocked]),now(),idea,medium,items,topics);
+          return preferManualEdits(open(),new Set([...blocked,...current.blocked]),now(),idea,medium,items,topics,readUses);
         };
         const prepare=task.prepareDraft;
         task.prepareDraft=(brain,system,schema)=>{
@@ -312,7 +314,7 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
     pending.delete(receipt);
     if (plan.until <= now() || optedOut(final.prompt) || !actors[plan.stage].has(final.model)) return;
     const unchanged = plan.hash === fingerprint(final);
-    const {edits,outcomes}=verifiedEdits(plan,final,editedFields,fingerprint,reviewedPicks);
+    const {edits,outcomes,observed=[]}=verifiedEdits(plan,final,editedFields,fingerprint,reviewedPicks);
     let recorded=false;
     return (asset,review) => {
       if(recorded||!asset)return;
@@ -348,10 +350,10 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
           if (plan.stage==='sfx' && review.kind==='sfx' && ['sfxLength','sfxSignal'].includes(check.topic)) add('sfx',final.model,check);
           if (plan.stage==='render' && grades.includes(check.topic)) add('render',final.model,check);
         }
-        if (!records.length && !pairs.length && !edits.length && !outcomes.length) return;
+        if (!records.length && !pairs.length && !edits.length && !outcomes.length && !observed.length) return;
         const db = open();
         const measured = new Set();
-        const revision=outcomes.length&&results.revision(asset);
+        const revision=(outcomes.length||observed.length)&&results.revision(asset);
         let canReview=false;
         db.exec('BEGIN IMMEDIATE');
         try {
@@ -364,6 +366,10 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
           added+=storeEditOutcomes(db,asset,outcomes,blocked,now(),row=>{
             if(revision&&results.store(db,asset,row,review,revision))canReview=true;
           });
+          if(revision&&observed.length){
+            const omitted=new Set([...plan.blocked,...blocked]);
+            for(const r of observed)added+=results.bind(db,{...r,asset,stamp:revision,at:now(),scope},review,omitted);
+          }
           for (const {values,action} of records) {
             if (!insert.run(...values,asset).changes) continue;
             added++;
@@ -386,5 +392,9 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
     controls.commit(...args);
     works.capture(...args);
   }
-  return {begin,claim,report,recall,commitControls,reuse,writer:routing.prepare};
+  function forgetTarget(target){
+    const db=open();
+    if(results.uses.forgetTarget(db,target))db.exec('UPDATE memory_model_control SET revision=revision+1');
+  }
+  return {begin,claim,report,recall,commitControls,reuse,forgetTarget,exclude:results.uses.exclude,writer:routing.prepare};
 }

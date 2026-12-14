@@ -161,7 +161,7 @@ export function createMemoryHistory({dataDir,allowPictureSuggestion,resultAsset,
         if (insert.run(at,owner,action,asset,was,now,anchor,asset,action==='refined'?anchor:'').changes) {
           saved.push({owner,action});
           if ((kind||action==='picked') && asset && !restored.has(owner)) {
-            try { modelExperience.reuse(kind,action,asset,was,now); }
+            try { modelExperience.reuse(kind,action,asset,was,now,owner); }
             catch { /* Optional comparison history must not interrupt the journal. */ }
           }
         }
@@ -177,7 +177,15 @@ export function createMemoryHistory({dataDir,allowPictureSuggestion,resultAsset,
     }
   }
   function commit(kind,before,after,resolve) {
-    record(since=>changes(kind,project(kind,before,resolve),project(kind,after,resolve),since),kind);
+    record(since=>{
+      const previous=project(kind,before,resolve),current=project(kind,after,resolve);
+      for(const [key,prior] of previous){
+        if(!prior.deleted&&(!current.has(key)||current.get(key).deleted)){
+          try{modelExperience.forgetTarget('w:'+key);}catch{ /* Optional use evidence. */ }
+        }
+      }
+      return changes(kind,previous,current,since);
+    },kind);
     try { modelExperience.commitControls(kind,before,after,resolve); }
     catch { /* A saved work remains valid even when optional preference storage fails. */ }
   }
@@ -205,6 +213,7 @@ export function createMemoryHistory({dataDir,allowPictureSuggestion,resultAsset,
   // Called in the very same transaction as the exclusion in the live index.
   function exclude(connection,asset) {
     signals.reset();
+    modelExperience.exclude(asset);
     connection.prepare("DELETE FROM memory_events WHERE asset=? OR owner=? OR (action='refined' AND anchor=?)").run(asset,'a:'+asset,asset);
     connection.prepare('INSERT OR IGNORE INTO memory_omitted VALUES(?)').run(asset);
   }
