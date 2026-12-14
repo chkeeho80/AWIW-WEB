@@ -2,6 +2,9 @@
 // prompts, paths or private experience counts go into provider requests.
 export function renderModelExperience(data,L,esc) {
   const topics = {
+    sfxSource:L('효과음 종류','Sound source'),sfxLength:L('효과음 길이','Effect duration'),sfxSignal:L('효과음 신호','Effect signal'),
+    sfxDistance:L('거리 표현','Distance description'),sfxIntensity:L('소리 세기 표현','Intensity description'),
+    sfxIsolation:L('음악·대사 제외 지시','No music or speech'),
     voiceText:L('낭독 원문','Spoken text'),voiceSpeaker:L('목소리 선택','Speaker'),voiceLanguage:L('낭독 언어','Speech language'),
     voicePace:L('말하기 속도 지시','Pace direction'),voiceTone:L('말투 지시','Tone direction'),
     voiceRequest:L('낭독 설정 전달','Speech settings'),voiceLength:L('녹음 길이','Recording length'),voiceSignal:L('오디오 신호','Audio signal'),
@@ -39,12 +42,12 @@ export function renderModelExperience(data,L,esc) {
     const active=modes.find(([id])=>id===data.writerMode);
     if(!active)return '';
     return `<details class="rms-writer"><summary>${L('초안 맡기기','Draft writer')}<b>${active[1]}</b></summary>
-      <p>${L('홈의 자동·그림·영상·음악·음성과 첫 그림에 적용돼요. 기록을 꺼도 선택한 방식은 유지돼요.',
-        'Applies to Auto, Image, Video, Music and Voice on Home, and First picture. The setting stays in effect when tracking is off.')}</p>
+      <p>${L('홈의 모든 창작 종류와 첫 그림에 적용돼요. 기록을 꺼도 선택한 방식은 유지돼요.',
+        'Applies to all Home creations and First picture. The setting stays in effect when tracking is off.')}</p>
       ${modes.map(([id,name,note])=>`<button type="button" data-writer="${id}" aria-pressed="${id===active[0]}">
         <strong>${name}</strong><small>${note}</small></button>`).join('')}
-      <p>${L('구독 AI는 요청과 허용된 참고 내용을 해당 서비스에 보내요. 자동으로 고를 때는 그림·영상·음악·음성을 구분하고, 같은 조건을 사흘 이상 확인한 기록만 써요.',
-        'Subscription services receive your request and allowed references. Automatic comparisons require three days of checks per target. Images, video, music and speech are assessed separately.')}</p>
+      <p>${L('구독 AI는 요청과 허용된 참고 내용을 해당 서비스에 보내요. 자동으로 고를 때는 그림·영상·음악·음성·효과음을 구분하고, 같은 조건을 사흘 이상 확인한 기록만 써요.',
+        'Subscription services receive your request and allowed references. Automatic comparisons require three days of checks per target. Images, video, music, speech and sound effects are assessed separately.')}</p>
     </details>`;
   }
   const resting = (actor,topic)=>reviews.some(row=>row.stage==='draft' && row.actor===actor && row.topic===topic && row.resting);
@@ -177,6 +180,9 @@ export function renderModelExperience(data,L,esc) {
     ${data.active && data.items.some(row=>row.stage==='draft' && row.trend==='check' && !resting(row.actor,row.topic))?
       `<p>${L('다음에 같은 AI가 초안을 쓸 때 이번에도 필요한 조건이라면 한 번 더 짚어줘요.',
         'When this writer is used again, relevant checks get an extra reminder in the same request.')}</p>`:''}
+    ${stage('sfx',L('저장한 효과음 확인','Saved sound effects'))}
+    ${data.items.some(row=>row.stage==='sfx')?`<p>${L('길이와 오디오 신호를 확인해요. 소리의 종류·거리·세기는 초안의 표현만 비교해요.',
+      'We check file duration and signal. Sound sources, distance and intensity are compared only in the draft.')}</p>`:''}
     ${stage('voice',L('낭독 요청과 저장한 음성 확인','Speech requests and saved audio'))}
     ${data.items.some(row=>row.stage==='voice')?`<p>${L('낭독기에 전달한 설정과 저장된 파일의 길이·오디오 신호를 확인해요. 실제 발음이나 말투는 듣고 판단해 주세요.',
       'Checks the submitted settings, file duration and audio signal. Listen to judge the pronunciation and delivery.')}</p>`:''}

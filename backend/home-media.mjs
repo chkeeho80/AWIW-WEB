@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { reviewVideo } from './reminique-video.mjs';
 import { reviewMusic } from './reminique-music-review.mjs';
 import { reviewVoice } from './reminique-voice.mjs';
+import { reviewSfx } from './reminique-sfx.mjs';
 import { VOICE_TTS_LANGUAGES } from './voice-runtime.mjs';
 import { normalizeVoiceRequest } from './voice-request.mjs';
 
@@ -279,11 +280,17 @@ export function createHomeMedia({ environment, modelHub, comfyRequest, voiceRequ
     } catch (error) { note = String(error?.message || '').slice(0, 300); }
     return { text, lines: plain, timed: false, note };
   }
-  const makeSfx = current => makeComfy(current, 'music', { recipeId: 'stable-audio-3-sfx', style: current.prompt, maxDuration: current.seconds, seed: seed() });
+  const makeSfx = current => makeComfy(current, 'music', { recipeId: current.model, style: current.prompt, maxDuration: current.seconds, seed: seed() });
 
   async function create({ kind, model: id, prompt, lyrics = '', shape = 'landscape', seconds, bpm, generateAudio=true, voice, language, instruction, name = 'Home' } = {}, claimMedia) {
     if (!HOME_MEDIA_KINDS.includes(kind)) throw fail(400, 'Choose video, music, sfx or voice.', 'invalid-kind');
     const chosen = model(kind, id) || HOME_MEDIA_MODELS[kind][0];
+    if(kind==='sfx'){
+      if (id!==undefined && id!==chosen.id) throw fail(400,'Choose an available sound effect model.','sfx-model');
+      if (seconds!=null && !(Number.isFinite(seconds) && seconds>=1 && seconds<=30))
+        throw fail(400,'Choose 1–30 seconds for sound effects.','sfx-duration');
+      if (typeof prompt==='string' && prompt.includes('\0')) throw fail(400,'Check the sound description.','invalid-prompt');
+    }
     if(kind==='voice'){
       if (voice!==undefined && !HOME_VOICES.some(item=>item.id===voice)) throw fail(400,'Choose a Home speaker.','invalid-voice');
       if (language!==undefined && !VOICE_TTS_LANGUAGES.includes(language)) throw fail(400,'Choose a supported speech language.','invalid-language');
@@ -317,16 +324,17 @@ export function createHomeMedia({ environment, modelHub, comfyRequest, voiceRequ
       voice: HOME_VOICES.some(item => item.id === voice) ? voice : 'sohee', language: typeof language === 'string' ? language.slice(0, 40) : 'Auto',
       instruction: typeof instruction === 'string' ? instruction.trim().slice(0, 500) : '', name: String(name).slice(0, 80) || 'Home',
       status: 'downloading', startedAt: new Date().toISOString(), controller: new AbortController() };
-    const record=['video','music','voice'].includes(kind) && claimMedia?.(current);
+    const record=claimMedia?.(current);
     (async () => {
       try {
         if (kind === 'voice') await readyVoice(current); else await downloadBundle(current, current.environmentId, chosen.bundleId);
         stopped(current);
         current.result = { kind, ...(await ({ video: makeVideo, music: makeMusic, sfx: makeSfx, voice: makeVoice })[kind](current,record)) };
         if (kind === 'music' && current.lyrics.trim()) current.result.lyrics = await timeLyrics(current, current.result.assetId);
-        if (kind==='music' && resolveAudio) {
+        if ((kind==='music'||kind==='sfx') && resolveAudio) {
           current.status='saving';
-          current.review=await reviewMusic(resolveAudio,current.result.assetId,current,AbortSignal.timeout(8000));
+          const review=kind==='sfx'?reviewSfx:reviewMusic;
+          current.review=await review(resolveAudio,current.result.assetId,current,AbortSignal.timeout(8000));
           if (!current.controller.signal.aborted) record?.(current.result.assetId,current.review);
         }
         current.status = 'complete';

@@ -1,5 +1,16 @@
 import { openStyleTopics } from './reminique-style.mjs';
 
+// A single full clip length, not a timestamp, time range or repeated interval.
+export function exactLength(text) {
+  const hits=[...text.matchAll(/(?<![\d.:])(?:(\d+(?:\.\d+)?)\s*(?:분(?!위기)|-?min(?:ute)?s?\b)(?:\s*(\d+(?:\.\d+)?)\s*(?:초|-?sec(?:ond)?s?\b|s\b))?|(\d+(?:\.\d+)?)\s*(?:초(?!록|점|원|상|보)|-?sec(?:ond)?s?\b|s\b))/gi)];
+  if(hits.length!==1)return;
+  const [raw,min,sec,only]=hits[0];
+  const index=hits[0].index;
+  if(/(?:처음|마지막|최대|최소|인트로|전주|후렴|간주|도입부|뒤|첫|\d\s*[-~〜–]|\b(?:at|after|first|last|under|over|intro|outro|every))\s*$/i.test(text.slice(0,index)) ||
+    /^\s*(?:후|뒤|간격|부터|마다|이내|이상|이하|말고|대신|에|인트로|전주|후렴|간주|도입부|[~–-]|\b(?:intro|outro|later|before|after|into)\b)/i.test(text.slice(index+raw.length)))return;
+  return only?Number(only):Number(min)*60+Number(sec||0);
+}
+
 // One turn only. These constraints narrow what an existing reference
 // setting allows. They never create a preference or change a saved setting.
 export const requestWords=text=>text.normalize('NFKC').replace(/[’‘]/g,"'").replace(/\s+/g,' ').trim();

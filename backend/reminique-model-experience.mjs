@@ -22,9 +22,11 @@ const painters = new Map(FIRST_PICTURE_MODELS.map(({id,name}) => [id,name]));
 const videoModels=new Map(HOME_MEDIA_MODELS.video.map(({id,name})=>[id,name]));
 const musicModels=new Map(HOME_MEDIA_MODELS.music.map(({id,name})=>[id,name]));
 const voiceModels=new Map(HOME_MEDIA_MODELS.voice.map(({id,name})=>[id,name]));
-const actors={draft:writers,render:painters,video:videoModels,music:musicModels,voice:voiceModels};
-const medium=kind=>['music','video','voice'].includes(kind)?kind:'render';
+const sfxModels=new Map(HOME_MEDIA_MODELS.sfx.map(({id,name})=>[id,name]));
+const actors={draft:writers,render:painters,video:videoModels,music:musicModels,voice:voiceModels,sfx:sfxModels};
+const medium=kind=>['music','video','voice','sfx'].includes(kind)?kind:'render';
 const fingerprint = ({kind,prompt,shape,seconds,generateAudio,bpm,lyrics,model,voice,language,instruction}) => createHash('sha256').update(JSON.stringify(
+  kind==='sfx'?[prompt.trim(),seconds,model]:
   kind==='voice'?[prompt.trim(),voice,language,instruction||'',model]:
   kind==='music'?[prompt.trim(),lyrics||'',seconds,bpm,model]:
     kind==='video'?[prompt.trim(),shape,seconds,generateAudio]:[prompt.trim(),shape])).digest('hex');
@@ -244,12 +246,13 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
         if (unchanged && writers.has(plan.writer)) {
           for (const check of plan.checks) add('draft',plan.writer,check);
         }
-        // Keep clip and song delivery checks separate from image color measurements
+        // Keep clip and audio delivery checks separate from image color measurements
         // and from the writer. Neither is evidence of a user's satisfaction.
         for (const check of review.checks) {
           if (plan.stage==='video' && review.kind==='video' && ['direction','duration','sound'].includes(check.topic)) add('video',final.model,check);
           if (plan.stage==='music' && review.kind==='music' && ['tempo','musicLength','musicLimit'].includes(check.topic)) add('music',final.model,check);
           if (plan.stage==='voice' && review.kind==='voice' && ['voiceRequest','voiceLength','voiceSignal'].includes(check.topic)) add('voice',final.model,check);
+          if (plan.stage==='sfx' && review.kind==='sfx' && ['sfxLength','sfxSignal'].includes(check.topic)) add('sfx',final.model,check);
           if (plan.stage==='render' && grades.includes(check.topic)) add('render',final.model,check);
         }
         if (!records.length) return;

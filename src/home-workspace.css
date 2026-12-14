@@ -212,6 +212,12 @@ body[data-workspace=home] .global-task-status{display:none}
 .rp-voice .rp-song-wave svg{filter:drop-shadow(0 0 9px #ff8774a3)}
 .rp-voice .rp-script{max-height:16dvh;overflow:auto;margin:0;max-width:100%;font:500 clamp(16px,2vw,22px)/1.6 system-ui,sans-serif;text-align:center;white-space:pre-wrap;overflow-wrap:anywhere;color:#ffe5dc}
 .rp-direction{overflow-wrap:anywhere}
+.rp-sfx{background:radial-gradient(ellipse at 48% 44%,#12494d9e,transparent 72%),#06121a}
+.rp-sfx .rp-song-wave{color:#74f4da}
+.rp-sfx .rp-song-wave svg{filter:drop-shadow(0 0 9px #48dbd67d)}
+.rp-sfx .rp-script{max-height:16dvh;overflow:auto;margin:0;max-width:100%;font:500 clamp(16px,1.6vw,21px)/1.6 system-ui,sans-serif;text-align:center;white-space:pre-wrap;overflow-wrap:anywhere;color:#dbfff8}
+.rp-sfx+.rp-panel summary{color:#97eddb;cursor:pointer}
+.rp-sfx+.rp-panel details p{max-height:14dvh;overflow:auto;white-space:pre-wrap}
 .rp-panel{padding:clamp(20px,3vw,36px);background:radial-gradient(ellipse at 100% 0,#23324a,transparent 70%)}
 .rp-head,.rp-actions,.rp-line{display:flex;align-items:center;justify-content:space-between;gap:10px}
 .rp-name{color:#a2e5ee;font-weight:600}

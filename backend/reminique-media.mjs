@@ -69,6 +69,23 @@ export async function musicExcerpt(source,at,span,signal){
   await source.assertCurrent();
   return pcm;
 }
+// A mono mix can cancel stereo effects. Check the entire short clip so a
+// single transient between excerpts isn't mistaken for silence.
+export async function effectSignal(source,signal){
+  await source.assertCurrent();
+  const pcm=await decode(require('ffmpeg-static'),[...mediaOptions('audio'),'-nostdin','-threads','2','-xerror',
+    '-i',source.path,'-t','31.2','-map','0:a:0','-vn','-sn','-dn','-ac','2','-ar','48000',
+    '-c:a','pcm_f32le','-f','f32le','pipe:1'],signal,12500000);
+  await source.assertCurrent();
+  if(!pcm.length || pcm.length%8)throw new Error('Incomplete sound effect');
+  let peak=0;
+  for(let offset=0;offset<pcm.length;offset+=4)peak=Math.max(peak,Math.abs(pcm.readFloatLE(offset)));
+  if(!Number.isFinite(peak))throw new Error('Invalid sound effect');
+  return {duration:pcm.length/(48000*8),signal:{
+    actual:peak===0?'silent':peak<.0001?'faint':'present',
+    state:peak===0?'different':peak<.0001?'uncertain':'match',
+  }};
+}
 export async function sampleMedia(gallery,id,kind,signal){
   const frames=[],segments=[];
   let pcm,duration,hasAudio=false,verify=async()=>{};

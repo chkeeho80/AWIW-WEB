@@ -321,8 +321,8 @@ export function createHomeCosmos({fetcher=(...args)=>fetch(...args),openMedia}={
     if(pick!=='download')plan.model=pick;
    }
    await api('/api/home/create',{kind:plan.kind,idea,model:plan.model,prompt:plan.prompt,shape:plan.shape,
-    ...(plan.kind==='image'?{pictureReceipt:plan.pictureReceipt}:{voiceReceipt:plan.voiceReceipt,musicReceipt:plan.musicReceipt,bpm:plan.bpm,videoReceipt:plan.videoReceipt,generateAudio:plan.generateAudio,lyrics:plan.lyrics,seconds:plan.seconds,voice:plan.voice,language:plan.language,instruction:plan.instruction})});
-   watch(['image','video','music','voice'].includes(plan.kind)?writerLabel(plan.brain):'');
+    ...(plan.kind==='image'?{pictureReceipt:plan.pictureReceipt}:{sfxReceipt:plan.sfxReceipt,voiceReceipt:plan.voiceReceipt,musicReceipt:plan.musicReceipt,bpm:plan.bpm,videoReceipt:plan.videoReceipt,generateAudio:plan.generateAudio,lyrics:plan.lyrics,seconds:plan.seconds,voice:plan.voice,language:plan.language,instruction:plan.instruction})});
+   watch(['image','video','music','voice','sfx'].includes(plan.kind)?writerLabel(plan.brain):'');
   }catch(error){fail(error.code==='no-engine'?tr('noEngine'):tr('failed',{message:error.message}));}
  }
  let pending=null;
@@ -429,9 +429,9 @@ export function createHomeCosmos({fetcher=(...args)=>fetch(...args),openMedia}={
  /* ---------- results ---------- */
  const resultLinks=job=>`<div class="hc-links"><button type="button" class="is-pri" data-hc-again="${esc(job.idea||'')}">${esc(tr('again'))}</button><button type="button" data-hc-open="${esc(job.result.assetId)}" data-hc-media="${esc(isSound(job.kind)?'audio':job.kind)}">${esc(tr('openAsset'))}</button></div>`;
  function resultMeta(job){const parts=[`<b>${esc(tr(job.kind||'image'))}</b>`,esc(MODEL_NAMES[job.model]||job.model||'')];
-  const measured=job.review?.checks?.find(row=>['musicLength','musicLimit','duration'].includes(row.topic))?.actual;
+  const measured=job.review?.checks?.find(row=>['musicLength','musicLimit','duration','sfxLength'].includes(row.topic))?.actual;
   if(job.kind==='image')parts.push(esc(tr('shape_'+(job.shape||'square'))));
-  else if(job.seconds&&job.kind!=='voice')parts.push(esc(tr('seconds',{n:measured?Number(measured.toFixed(2)):Math.round(job.seconds)})));
+  else if(job.seconds&&job.kind!=='voice')parts.push(esc(tr('seconds',{n:job.kind==='sfx'?Number((measured??job.seconds).toFixed(3)):measured?Number(measured.toFixed(2)):Math.round(job.seconds)})));
   return `<div class="hc-result-meta">${parts.filter(Boolean).join(' · ')}${reviewButton(job)}</div>`;}
  function reviewButton(job){return job?.review?`<button type="button" class="rp-launch" data-hc-review>✧ ${esc(reviewLabel(job.review))}</button>`:'';}
  // A result that plays stays until it has played; then it joins the sky.
@@ -565,7 +565,7 @@ export function createHomeCosmos({fetcher=(...args)=>fetch(...args),openMedia}={
    const landed=!!event.target.closest('[data-hc-result]'),job=lastJob;
    const dialog=showPictureReview(root,job,fetcher,()=>{if(landed&&root&&lastJob===job)joinAfter(null);});
    if(dialog&&job.kind==='video')root.querySelectorAll('.hc-video').forEach(player=>player.pause());
-   if(dialog&&['music','voice'].includes(job.kind))root.querySelectorAll('[data-hc-player] audio').forEach(player=>player.pause());
+   if(dialog&&['music','voice','sfx'].includes(job.kind))root.querySelectorAll('[data-hc-player] audio').forEach(player=>player.pause());
    if(dialog&&landed){closing.forEach(clearTimeout);closing=[];}
    return;
   }

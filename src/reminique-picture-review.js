@@ -22,6 +22,7 @@ export function pictureWriter(offer){
     ' Choosing a subscription sends your request and allowed references to that service once.'):'');
   const options=offer.options.map(({id,kind,name})=>{
     const title=kind==='original'?(offer.medium==='voice'?l('원문으로 낭독하기','Read original text'):
+      offer.medium==='sfx'?l('원문으로 효과음 만들기','Make a sound effect from original text'):
       offer.medium==='music'?l('원문으로 음악 만들기','Make music from original text'):
       video?l('원문으로 영상 만들기','Make video from original text'):l('원문으로 그림 만들기','Draw from original text')):
       kind==='local'?l('로컬 AI','Local AI')+' · '+name:name;
@@ -44,6 +45,7 @@ const difference = {
   mutedColor:['요청보다 채도가 낮아요.','Colors are more muted than requested.'],richerColor:['요청보다 채도가 높아요.','Colors are more saturated than requested.'],
 };
 export function reviewLabel(review) {
+  if(review?.kind==='sfx')return l('레미니크 · 효과음 확인','Reminique · Check sound effect');
   if(review?.kind==='voice')return l('레미니크 · 음성 확인','Reminique · Check voice');
   if(review?.kind==='music')return l('레미니크 · 음악 확인','Reminique · Check music');
   if(review?.kind==='video')return l('레미니크 · 영상 확인','Reminique · Check video');
@@ -82,14 +84,15 @@ export function showPictureReview(host,job,fetcher,onClose) {
   const file=id=>'/api/gallery/images/'+encodeURIComponent(id)+'/file';
   const grid=add(dialog,'div','rp-content');
   const video=review.kind==='video',music=review.kind==='music',voice=review.kind==='voice';
-  const audio=music||voice;
+  const sfx=review.kind==='sfx',audio=music||voice||sfx;
   const photo=add(grid,'div',audio?'rp-song':'rp-photo'), image=add(photo,audio?'audio':video?'video':'img');
   const panel=add(grid,'div','rp-panel');
   const head=add(panel,'div','rp-head');
   add(head,'span','rp-name',l('✧  레미니크','✧  Reminique'));
   const close=button(head,'rp-close','×',()=>dialog.close());
   close.setAttribute('aria-label',l('닫기','Close'));
-  const title=add(panel,'h2','',voice?l('저장한 음성 확인','Check the saved voice'):music?l('저장한 음악 확인','Check the saved track'):
+  const title=add(panel,'h2','',sfx?l('저장한 효과음 확인','Check the saved sound effect'):
+    voice?l('저장한 음성 확인','Check the saved voice'):music?l('저장한 음악 확인','Check the saved track'):
     video?l('저장한 영상 확인','Check the saved video'):l('그림이 어떻게 나왔을까?','How did it turn out?'));
   dialog.setAttribute('aria-label',title.textContent);
   const subtitle=add(panel,'p','rp-note',l('최종 생성 문장과 화면 설정을 그림 전체의 측정값과 비교했어요.','Checked the final prompt and framing against whole-image measurements.'));
@@ -99,8 +102,29 @@ export function showPictureReview(host,job,fetcher,onClose) {
   dialog.onclick=event=>{if(event.target===dialog)dialog.close();};
   if(audio){
     image.controls=true;image.preload='metadata';image.src=file(assetId);
-    image.setAttribute('aria-label',voice?l('저장한 음성','Saved voice'):l('저장한 음악','Saved track'));
-    if(voice){
+    image.setAttribute('aria-label',sfx?l('저장한 효과음','Saved sound effect'):voice?l('저장한 음성','Saved voice'):l('저장한 음악','Saved track'));
+    if(sfx){
+      photo.classList.add('rp-sfx');
+      add(photo,'blockquote','rp-script',job.idea||job.prompt);
+      subtitle.textContent='Stable Audio 3 · '+l('효과음','Sound effect');
+      const seconds=value=>value==null?'—':Number(value.toFixed(3))+l('초','s');
+      for(const {topic,target,actual,state} of review.checks){
+        const row=add(rows,'div','rp-line'),length=topic==='sfxLength';
+        add(row,'b','',length?l('길이','Length'):l('오디오','Audio'));
+        add(row,'span','rp-target',length?seconds(target)+' → '+seconds(actual):actual==='present'?l('신호 있음','Signal present'):
+          actual==='silent'?l('무음','Silent'):actual==='faint'?l('매우 작음','Very quiet'):'—');
+        add(row,'span','rp-'+state,!length && state==='match'?l('확인','Detected'):label(state));
+      }
+      note.textContent=review.unavailable?l('저장된 파일을 확인할 수 없어요.','Could not inspect the saved file.'):
+        l('요청한 길이와 저장된 길이를 비교해요. 0.1초 이내의 차이는 허용해요.','Requested and saved durations may differ by up to 0.1 s.');
+      if(job.prompt && job.prompt!==job.idea){
+        const details=add(panel,'details','rp-direction rp-note');
+        add(details,'summary','',l('생성기에 보낸 설명','Description sent to the model'));
+        add(details,'p','',job.prompt);
+      }
+      add(panel,'p','rp-note',l('원한 소리가 났는지, 거리감과 크기가 맞는지는 직접 들어 보세요.',
+        'Listen to check the sound itself, its distance and loudness.'));
+    }else if(voice){
       photo.classList.add('rp-voice');
       add(photo,'blockquote','rp-script',job.prompt);
       const names={sohee:'Sohee',ryan:'Ryan',aiden:'Aiden',vivian:'Vivian',serena:'Serena',eric:'Eric',dylan:'Dylan',uncle_fu:'Uncle Fu',ono_anna:'Ono Anna'};

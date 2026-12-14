@@ -1,4 +1,4 @@
-import { requestWords } from './reminique-intent.mjs';
+import { exactLength, requestWords } from './reminique-intent.mjs';
 import { musicBpmPattern as bpmPattern, plainLyricLines, SUNG_SECONDS, sungSeconds } from './home-media.mjs';
 
 // Read production instructions, never words inside a quoted title or lyric.
@@ -25,15 +25,6 @@ function explicitVocals(text) {
   if(/(?:연주곡|보컬|가사|무보컬)\s*(?:이|은|는)?\s*(?:말고|대신|아니|아닌)|\b(?:not|avoid) (?:an )?instrumental\b/i.test(text))return;
   const off=instrumental.test(text),on=sung.test(text.replace(instrumental,' '));
   if (on!==off) return on?'sung':'instrumental';
-}
-function exactLength(text) {
-  const hits=[...text.matchAll(/(?<![\d.:])(?:(\d+(?:\.\d+)?)\s*(?:분(?!위기)|-?min(?:ute)?s?\b)(?:\s*(\d+(?:\.\d+)?)\s*(?:초|-?sec(?:ond)?s?\b|s\b))?|(\d+(?:\.\d+)?)\s*(?:초(?!록|점|원|상|보)|-?sec(?:ond)?s?\b|s\b))/gi)];
-  if(hits.length!==1)return;
-  const [raw,min,sec,only]=hits[0];
-  const index=hits[0].index;
-  if(/(?:처음|마지막|최대|최소|인트로|전주|후렴|간주|도입부|뒤|첫|\d\s*[-~〜–]|\b(?:at|after|first|last|under|over|intro|outro|every))\s*$/i.test(text.slice(0,index)) ||
-    /^\s*(?:후|뒤|간격|부터|마다|이내|이상|이하|말고|대신|에|인트로|전주|후렴|간주|도입부|[~–-]|\b(?:intro|outro|later|before|after|into)\b)/i.test(text.slice(index+raw.length)))return;
-  return only?Number(only):Number(min)*60+Number(sec||0);
 }
 function tempoOf(text) {
   const hits=[...text.matchAll(bpmPattern)];
