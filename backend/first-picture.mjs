@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { checkPictureProposal } from './reminique-picture.mjs';
 
 // The first picture of a new install: the AI turns the user's idea into a
 // prompt and picks one of three image models, the app downloads what is
@@ -52,11 +53,11 @@ export function createFirstPicture({ ask, listEnvironments, modelHub, comfyReque
         creativeTask:{task:'picture',text,onDefaults:values=>{ defaults = values; }},
         system: 'You help someone make their first picture with a local image model. Pick the one model that suits the idea best. Prefer a model already on this PC when it suits the idea about as well. When unsure, pick z-image-turbo. Write the prompt in English as one rich descriptive paragraph (subject, setting, light, framing, style), with no negative prompt and no model names. Choose the shape the picture wants. Keep any people adults. Give the reason in one short sentence, naming the model by its display name, in ' + (language === 'en' ? 'English' : 'Korean') + '.',
         prompt: `Models:\n${cards}\n\nIdea: ${text}`, schema: SUGGESTION_SCHEMA });
-      return { ...answer.data, shape: defaults.imageShape || answer.data.shape, brain: answer.brain, items: state.items, environment: state.environment };
+      return { ...checkPictureProposal(text, answer.data, defaults), brain: answer.brain, items: state.items, environment: state.environment };
     } catch (error) {
       if (error.code !== 'no-ai') throw error;
       // Without an AI the idea itself is the prompt and the default model draws it.
-      return { model: 'z-image-turbo', prompt: text, shape: 'square', reason: '', brain: { kind: 'none' }, items: state.items, environment: state.environment };
+      return { ...checkPictureProposal(text, { model: 'z-image-turbo', prompt: text }, null), reason: '', brain: { kind: 'none' }, items: state.items, environment: state.environment };
     }
   }
 

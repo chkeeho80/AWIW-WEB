@@ -2,6 +2,7 @@ import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { HOME_MEDIA_KINDS, HOME_MEDIA_MODELS, HOME_VOICES } from './home-media.mjs';
 import { FIRST_PICTURE_MODELS } from './first-picture.mjs';
+import { checkPictureProposal } from './reminique-picture.mjs';
 
 // Home's one-shot making: one sentence becomes one finished result, saved as
 // an asset. Every result made here is remembered so Home's sky shows Home's
@@ -104,7 +105,9 @@ export function createHomeCreate({ dataDir, picture, media, ask, assetExists = n
       if (defaults.duration === 'short' && !(data.seconds >= 5 && data.seconds <= 6)) data.seconds = 6;
       if (defaults.duration === 'mediumLength' && !(data.seconds >= 7 && data.seconds <= 10)) data.seconds = 8;
     }
-    if (brain.kind !== 'none' && data.kind === 'image' && defaults.imageShape) data.shape = defaults.imageShape;
+    if (data.kind === 'image') {
+      data = checkPictureProposal(text, data, brain.kind === 'none' ? null : defaults);
+    }
     return { ...data, shape: data.shape || (data.kind === 'image' ? 'square' : 'landscape'), brain, models: models[data.kind], environment: pictures.environment };
   }
 
