@@ -1,6 +1,9 @@
 import { automaticTopics, duration } from './reminique-intent.mjs';
 import { alignShot } from './reminique-picture.mjs';
 import { HOME_VOICES } from './home-media.mjs';
+import { sceneFor } from './reminique-scene.mjs';
+
+export { sceneFor, sceneFor as composerScene };
 
 // Only a change made to a displayed control counts. A generated prompt,
 // provider, model download or measured file length is never an edit.
@@ -24,11 +27,6 @@ export function valid(kind,key,value){
     case 'shape':return ['portrait','landscape','square'].includes(value);
     case 'voice':return HOME_VOICES.some(v=>v.id===value);
   }
-}
-export function sceneFor(kind,text){
-  if(kind!=='image'&&kind!=='video')return 'general';
-  if(/인물|초상|셀카|여자|남자|여성|남성|사람이|댄스|\b(?:person|people|woman|man|dancer|selfie|headshot)\b/i.test(text))return 'people';
-  return /풍경|경치|자연경관|전경|야경|\b(?:scenery|landscape|cityscape|seascape|panorama)\b/i.test(text)?'scenery':'general';
 }
 export function allowed(kind,key,blocked){
   const topic=controls[kind][key];
@@ -118,7 +116,6 @@ export function editHistory(db,blocked,now,filterKind,filterScene){
 }
 
 const unquoted=idea=>idea.replace(/"[^"]*"|“[^”]*”|‘[^’]*’|「[^」]*」/g,' ');
-export const composerScene=(kind,idea)=>sceneFor(kind,unquoted(idea));
 const controlTopic=topic=>topic==='pickedVideo'?'direction':topic==='pickedImage'?'imageShape':topic;
 
 // Resolve competing observations before they become both writer instructions
@@ -136,8 +133,10 @@ export function preferManualEdits(db,blocked,now,idea,medium,items,topics){
   if(!Object.hasOwn(controls,kind)||blocked.has('medium'))return items;
   const fields=Object.values(controls[kind]);
   if(!items.some(item=>!item.stated&&fields.includes(controlTopic(item.topic))))return items;
+  const scene=sceneFor(kind,idea);
+  if(!scene)return items;
   const text=unquoted(idea);
-  const {manualEdits}=editHistory(db,blocked,now,kind,sceneFor(kind,text));
+  const {manualEdits}=editHistory(db,blocked,now,kind,scene);
   const reserved=new Set();
   for(const row of manualEdits){
     if(row.value===undefined)continue;
@@ -152,7 +151,9 @@ export function preferManualEdits(db,blocked,now,idea,medium,items,topics){
 export function composerChoices(db,blocked,now,kind,idea,stated,style){
   const text=unquoted(idea);
   const open=automaticTopics(['imageShape','direction','duration','sound','tempo'],text);
-  const {manualEdits}=editHistory(db,blocked,now,kind,sceneFor(kind,text));
+  const scene=sceneFor(kind,idea);
+  if(!scene)return [];
+  const {manualEdits}=editHistory(db,blocked,now,kind,scene);
   const choices=[];
   for(const {field,topic,value,state} of manualEdits){
     if(value===undefined||!allowed(kind,field,blocked))continue;
@@ -167,7 +168,9 @@ export function manualPlan(db,blocked,now,idea,proposal,checks,task,style){
   const kind=proposal.kind||'image';
   if(!Object.hasOwn(controls,kind)||blocked.has('medium'))return;
   const text=unquoted(idea);
-  const scene=sceneFor(kind,text),values={},patch={},suggestions={};
+  const scene=sceneFor(kind,idea);
+  if(!scene)return;
+  const values={},patch={},suggestions={};
   const open=automaticTopics(['imageShape','direction','duration','sound','tempo'],text);
   const {manualEdits:history}=editHistory(db,blocked,now,kind,scene);
   for(const [field,topic] of Object.entries(controls[kind])){

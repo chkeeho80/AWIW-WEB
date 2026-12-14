@@ -148,7 +148,7 @@ export function createWorkControls({open,settings,now,optedOut}){
       const text=String(surface==='music'?draft?.style||'':draft?.prompt||'');
       if(text.length>4000||optedOut(text)||requestIntent(requestWords(text))!=='standard')continue;
       const context=composerScene(kind,text);
-      if(p.mode&&p.context!==context)continue;
+      if(!context||p.mode&&p.context!==context)continue;
       const work=workHash(surface,item.id),asset=feedbackKey(work,p.scene,scope),key=asset+':'+p.field;
       const entry=changes.get(key)||{work,asset,kind,surface,context,scene:p.scene,field:p.field,item,prior};
       if(p.mode)entry.proposal=p;
