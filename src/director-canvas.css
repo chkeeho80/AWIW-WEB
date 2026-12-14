@@ -138,11 +138,6 @@ body.composer-page #director-canvas-content { display:flex; flex-direction:colum
 .dc-run.is-stop { background:transparent; border-color:var(--dc-line); color:var(--dc-ink); }
 .dc-menu { width:max-content; min-width:210px; max-width:min(340px, 92vw); }
 .dc-menu .dc-item { width:100%; white-space:nowrap; }
-.dc-blank { position:absolute; z-index:3; left:50%; top:46%; display:flex; flex-direction:column; align-items:center; gap:10px; max-width:520px; padding:24px; transform:translate(-50%, -50%); text-align:center; }
-.dc-blank h2 { margin:0; font-size:18px; font-weight:650; }
-.dc-blank p { margin:0; color:var(--dc-soft); font-size:13.5px; line-height:1.6; }
-.dc-blank-row { display:flex; gap:8px; flex-wrap:wrap; justify-content:center; margin-top:6px; }
-.dc-blank-row .dc-btn { height:36px; padding:0 14px; }
 
 /* Sound cards, and the picker for the library and the characters. */
 .dc-sound .dc-empty { position:static; padding:8px; }
@@ -305,7 +300,6 @@ audio.dc-audio { width:100%; height:36px; cursor:auto; }
 .dc-about b { color:var(--dc-ink); font-weight:600; }
 .dc-wear > span { min-width:52px; }
 /* presets */
-.dc-blank-or { margin:14px 0 0; color:var(--dc-soft); font-size:12.5px; }
 .dc-ai-form .dc-ai-foot .dc-select[data-dc-ai-option] { max-width:150px; }
 
 /* A face candidate seen whole and large, chosen only from here. */
@@ -1274,3 +1268,11 @@ audio.dc-audio { width:100%; height:36px; cursor:auto; }
 :root[data-motion="reduced"] .dc-qm-two * { transition-duration:0s !important; animation:none !important; }
 .dc-qm-body.is-scroll { overflow-y:auto; scrollbar-width:thin; }
 .dc-qm-body.is-scroll .dc-qm-pane[inert] { display:none; }
+
+/* The empty canvas: the add window in the middle, under the name of the empty film. */
+.dc-menu.dc-qm-first { width:520px; padding-top:22px; box-shadow:0 30px 80px rgba(0,0,0,.45); animation:dc-qm-rise .5s cubic-bezier(.2,.8,.2,1) both; }
+.dc-qm-head { margin:0 4px 16px; text-align:center; }
+.dc-qm-head h2 { margin:0 0 6px; font-size:20px; font-weight:650; letter-spacing:-.01em; }
+.dc-qm-head p { margin:0; color:var(--dc-soft); font-size:13px; line-height:1.55; }
+@keyframes dc-qm-rise { from { opacity:0; transform:translateY(14px); } to { opacity:1; transform:none; } }
+:root[data-motion="reduced"] .dc-menu.dc-qm-first { animation:none; }

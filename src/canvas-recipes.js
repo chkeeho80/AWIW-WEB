@@ -1,20 +1,22 @@
 // Starting points for a card made by hand on the canvas (the add window's "Make it yourself"), and the one set that lays
 // out the combination that came out best: a face close-up, the upper body and the clothes alone (not worn), all wired
 // into a video card. The words are what the picture model gets; a part in [square brackets] is the blank to fill in.
+// The face and the upper body are made with no clothes on: clothes in a person's picture came out in the video unasked
+// (2026-12-15), so what is worn comes only from a clothes card wired in, or from the words of the video.
 // The same list is read by the AI tools (awiw_canvas_recipes), so a card the AI puts down from a recipe is the same card.
 
 export const CANVAS_RECIPES = Object.freeze([
   {
     id: 'face', kind: 'image', ratio: '3:4', recipeId: 'krea2-turbo',
-    prompt: '[who: age, look, hair] — a front-facing close-up of the face, from the top of the head to just below the chin, the whole hair and both ears in view, a calm neutral expression, plain light grey background, soft even daylight, photo.',
+    prompt: '[who: age, look, hair] — a front-facing close-up of the face, from the top of the head to just below the chin, the whole hair and both ears in view, a calm neutral expression, bare shoulders with no clothing and no jewelry, plain light grey background, soft even daylight, photo.',
     label: { en: 'Face close-up', ko: '얼굴 클로즈업' }, short: { en: 'A face for this video', ko: '이번 영상용 얼굴' },
-    tip: { en: 'A clear front face to wire into later cards. It is not added to Characters.', ko: '얼굴 참조로 쓰기 좋은 정면이에요. 캐릭터 자산에는 넣지 않아요.' },
+    tip: { en: 'A clear front face, with no clothes, to wire into later cards. It is not added to Characters.', ko: '옷 없이 만드는 정면 얼굴이에요. 캐릭터 자산에는 넣지 않아요.' },
   },
   {
     id: 'upper', kind: 'image', ratio: '3:4', recipeId: 'krea2-turbo', from: 'face',
-    prompt: 'The same person as the wired face, seen from the front from the top of the head to the waist, shoulders square to the camera, arms relaxed at the sides, wearing [what they wear], plain light grey background, soft even daylight, photo.',
+    prompt: 'The same person as the wired face, seen from the front from the top of the head to the waist, shoulders square to the camera, arms relaxed at the sides, a [build: slim, athletic, broad] build, shirtless with bare shoulders and chest, no clothing on the upper body and no jewelry, plain light grey background, soft even daylight, photo.',
     label: { en: 'Upper body', ko: '상반신' }, short: { en: 'Wire a face: same person', ko: '얼굴을 넣으면 같은 사람' },
-    tip: { en: 'Wire a face card into it and it is made as the same person, with the picture editor.', ko: '얼굴 카드를 재료로 연결하면 편집 모델로 같은 사람을 만들어요.' },
+    tip: { en: 'Made with no clothes on. Wire a face card into it and it is the same person.', ko: '옷 없이 만들어요. 얼굴 카드를 재료로 연결하면 같은 사람이 돼요.' },
   },
   {
     id: 'outfit', kind: 'image', ratio: '3:4', recipeId: 'krea2-turbo',
@@ -44,7 +46,7 @@ export const CANVAS_RECIPES = Object.freeze([
 export const CANVAS_RECIPE_SETS = Object.freeze([
   {
     id: 'person-video', cards: ['face', 'upper', 'outfit'],
-    video: { prompt: '[what happens in this shot: one action]', seconds: 5 },
+    video: { prompt: '[what happens in this shot: one action] They wear the clothes in the clothes picture.', seconds: 5 },
     // Wires: the face into the upper body (same person) and every picture into the video.
     wires: [['face', 'upper'], ['face', 'video'], ['upper', 'video'], ['outfit', 'video']],
     label: { en: 'One person + a video', ko: '인물 한 명 + 영상' },

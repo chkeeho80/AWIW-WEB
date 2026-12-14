@@ -95,7 +95,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
   const PRESETS = { shorts: { name: 'presetShorts', menu: 'presetShortsMenu', note: 'presetShortsNote', ask: 'aiAskShorts', length: true, lengths: [[30, 'shortsLength30'], [45, 'shortsLength45'], [60, 'shortsLength60']], seconds: 45, ratio: '9:16', icon: 'video' }, drama: { name: 'presetDrama', menu: 'presetDramaMenu', note: 'presetDramaNote', ask: 'aiAskDrama', length: true, lengths: [[30, 'shortsLength30'], [60, 'shortsLength60'], [90, 'dramaLength90']], seconds: 60, ratio: '9:16', icon: 'video' } };
   const song = node => node?.kind === 'audio' && node.mode === 'music';
   function openAi(cardIds, at = null, preset = '') { s.ai = { cardIds: cardIds.filter(byId), at, text: '', preset, options: { seconds: PRESETS[preset]?.seconds || 60, ratio: PRESETS[preset]?.ratio || '16:9' } }; s.menu = null; s.boardsOpen = false; ai.key = ai.formKey = ''; topKey = ''; paint(); void loadAis(); host.querySelector('[data-dc-ai-text]')?.focus(); }
-  function closeAi() { s.ai = null; topKey = ''; paintAi(); paintTop(); }
+  function closeAi() { s.ai = null; topKey = ''; paintAi(); paintTop(); paintMenu(); }
   function chooseAi(target) { const provider = aiProvider(), what = target.dataset.dcAiChoice; if (what === 'provider') ai.choice.provider = target.value; else if (provider) (ai.choice[what === 'model' ? 'models' : 'reasoning'] ||= {})[provider.id] = target.value;
     try { storage?.setItem('awiw.director.canvas.ai.v2', JSON.stringify(ai.choice)); } catch {} paintAi(); placeAi(); }
   function aiTurn(item) {
@@ -999,7 +999,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     // the button that makes it — with how long it took last time.
     const opt = (label, html) => html ? `<label class="dc-opt"><small>${esc(label)}</small>${html}</label>` : '';
     const eta = !busy && value?.status === 'done' && Number(value.took) > 0 ? `<small class="dc-eta">${esc(tr('etaMin', { n: Math.max(1, Math.round(value.took / 60)) }))}</small>` : '';
-    return `${barHead(node)}<div class="dc-bar-sec"><span class="dc-cap">${esc(tr('matsLabel'))}</span>${top}</div>${(cardDetails.get(node.id) || '').replace('data-dc-result>', s.resultOpen ? 'data-dc-result open>' : 'data-dc-result>')}${intent}<div class="dc-bar-sec"><span class="dc-cap">${esc(tr('promptLabel'))}</span><textarea class="dc-prompt" data-dc-prompt rows="3" placeholder="${esc(tr(node.kind === 'image' ? (pictures ? 'promptEdit' : 'promptImage') : 'promptVideo'))}">${esc(node.prompt || '')}</textarea></div>${note}${modelNote}${ckptNote}`
+    return `${barHead(node)}<div class="dc-bar-sec"><span class="dc-cap">${esc(tr('matsLabel'))}</span>${top}</div>${(cardDetails.get(node.id) || '').replace('data-dc-result>', s.resultOpen ? 'data-dc-result open>' : 'data-dc-result>')}${node.hand ? '' : intent}<div class="dc-bar-sec"><span class="dc-cap">${esc(tr('promptLabel'))}</span><textarea class="dc-prompt" data-dc-prompt rows="3" placeholder="${esc(tr(node.kind === 'image' ? (pictures ? 'promptEdit' : 'promptImage') : 'promptVideo'))}">${esc(node.prompt || '')}</textarea></div>${note}${modelNote}${ckptNote}`
       + fixRow + `<div class="dc-bar-row dc-opts">${opt(tr('makeWay'), way)}${opt(tr('model'), model)}${opt(tr('checkpoint'), ckptPick)}${opt(tr('ratio'), ratio)}${opt(tr('length'), length)}${opt(tr('viewLabel'), faceView)}${carryBox}${closeBox}${start}${cut}${ends}</div>${loraRow}`
       + (joinOpts ? `<details class="dc-more" data-dc-more${s.joinOpen ? ' open' : ''}><summary>${esc(tr('joinOpts'))}</summary>${joinOpts}</details>` : '')
       + `<div class="dc-bar-foot">${take}${syncs}${voiceKeep}${lib}<span class="dc-grow"></span>${node.kind === 'image' && !busy ? button('run-takes', tr('makeTakes'), { cls: 'dc-ghost', value: node.id, title: tr('makeTakesHint') }) : ''}${run.replace('</button>', eta + '</button>')}</div>`;
@@ -1020,8 +1020,13 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
         + (nodes.length > 1 && nodes.every(node => node.kind === 'video' && media(node)) ? button('join', tr('joinTool'), { icon: ICON.video }) + '<span class="dc-divider"></span>' : '') + (one?.kind === 'video' && one.mode === 'join' && !Number.isFinite(one.at) && s.board?.preset?.id !== 'mv' ? button('sound-open', tr('soundOpen'), { icon: ICON.audio, value: one.id }) + '<span class="dc-divider"></span>' : '') + button('ask', tr('askAi'), { icon: ICON.ai }) + button('duplicate', tr('duplicate'), { icon: ICON.copy }) + (group ? button('ungroup', tr('ungroup'), { icon: ICON.group, value: group.id }) : nodes.length > 1 ? button('group', tr('groupUp'), { icon: ICON.group }) : '')
         + (s.board?.preset ? (nodes.every(node => /^\s*\((?:보류|set aside)\)/i.test(node.title || '')) ? button('bring-back', tr('bringBack'), { icon: ICON.group, title: tr('bringBackHint') }) : button('set-aside', tr('setAside'), { icon: ICON.group, title: tr('setAsideHint') })) : '') + (shown ? `<a class="dc-btn" href="${esc(shown.url)}" download="${esc(titleOf(one))}">${ICON.down}<span>${esc(tr('download'))}</span></a>` : '') + button('delete', tr('remove'), { icon: ICON.trash, cls: 'is-danger' }); }
     tool.hidden = false; if (!tool.matches(':hover')) tool.dataset.folded = tool.offsetWidth; }
-  function paintMenu() { const menu = host?.querySelector('[data-dc-menu]'); if (!menu) return; if (!s.menu) { menu.hidden = true; return; }
-    const source = s.menu.from && byId(s.menu.from.id), feeding = s.menu.from?.side === 'out';
+  function paintMenu() { const menu = host?.querySelector('[data-dc-menu]'); if (!menu) return;
+    // An empty canvas opens on the add window itself, in the middle, under the canvas's name ("An empty film"); it stays
+    // until the first card is down, and is drawn once so that what is typed in it survives the canvas being drawn again.
+    const first = !s.menu && Boolean(s.board) && !s.board.nodes.length && !s.ai && !s.picker;
+    if (!s.menu && !first) { menu.hidden = true; delete menu.dataset.first; return; }
+    if (first && menu.dataset.first === s.board.id && !menu.hidden) return; if (first) menu.dataset.first = s.board.id; else delete menu.dataset.first;
+    const source = s.menu?.from && byId(s.menu.from.id), feeding = s.menu?.from?.side === 'out';
     // From a card: only what can take it. Into a card: only what it takes. On empty ground: anything.
     const kinds = !source ? ['text', 'image', 'video', 'audio'] : feeding ? ['image', 'video', 'audio'].filter(kind => TAKES[kind].includes(source.kind)) : ['text', 'image', 'video', 'audio'].filter(kind => TAKES[source.kind].includes(kind));
     // A new character is a new card, so it is offered with the other cards; an existing one is brought in.
@@ -1037,14 +1042,15 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     const bringRow = brings.map(([name, label, icon]) => item(name, tr('bring_' + name), ICON[icon], '', 'dc-qm-bring', name + ' ' + tr(label))).join('');
     const presets = source ? '' : Object.entries(PRESETS).map(([id, row]) => item('preset', tr('presetTitle_' + id), `<i>${ICON[row.icon]}</i>`, id, 'dc-qm-preset', id + ' ' + tr(row.menu), `<small>${esc(tr('presetShort_' + id))}</small>`)).join('');
     const ask = source ? '' : `<label class="dc-qm-ask">${ICON.ai}<input data-dc-menu-q autocomplete="off" placeholder="${esc(tr('menuAsk'))}"><kbd>Enter</kbd></label><p class="dc-qm-none" data-dc-menu-none hidden>${esc(tr('menuNone'))}</p>`;
-    menu.className = 'dc-pop dc-menu dc-qm' + (source ? '' : ' dc-qm-two');
-    if (!source) { menu.innerHTML = addWindow({ item, tiles, bringRow, presets }); menu.dataset.mode = addMode(); bindAddWindow(menu); }
+    menu.className = 'dc-pop dc-menu dc-qm' + (source ? '' : ' dc-qm-two') + (first ? ' dc-qm-first' : '');
+    if (!source) { menu.innerHTML = (first ? `<header class="dc-qm-head"><h2>${esc(tr('blankTitle'))}</h2><p>${esc(tr('blankText'))}</p></header>` : '') + addWindow({ item, tiles, bringRow, presets }); menu.dataset.mode = addMode(); bindAddWindow(menu); }
     else menu.innerHTML = ask + `<div class="dc-qm-group"><p class="dc-qm-cap">${esc(tr(source ? (feeding ? 'menuNext' : 'menuInput') : 'menuAdd'))}</p><div class="dc-qm-tiles">${tiles}</div></div>`
       + (bringRow ? `<div class="dc-qm-group"><p class="dc-qm-cap">${esc(tr('menuResource'))}</p><div class="dc-qm-brings">${bringRow}</div></div>` : '')
       + (presets ? `<div class="dc-qm-group dc-qm-presets"><p class="dc-qm-cap">${esc(tr('menuPresets'))}<span>${esc(tr('menuPresetsHint'))}</span></p><div class="dc-qm-plist">${presets}</div></div>` : '');
-    menu.style.left = s.menu.screen[0] + 'px'; menu.style.top = s.menu.screen[1] + 'px'; menu.hidden = false; if (!source) fitAddWindow(menu);
+    if (first) { menu.hidden = false; fitAddWindow(menu); centreFirst(menu); }
+    else { menu.style.left = s.menu.screen[0] + 'px'; menu.style.top = s.menu.screen[1] + 'px'; menu.hidden = false; if (!source) fitAddWindow(menu); }
     // Kept inside the canvas where it was opened near an edge.
-    { const port = viewport(), w = port?.clientWidth || 0, h = port?.clientHeight || 0; if (w && s.menu.screen[0] + menu.offsetWidth > w - 12) menu.style.left = Math.max(12, w - menu.offsetWidth - 12) + 'px'; if (h && s.menu.screen[1] + menu.offsetHeight > h - 12) menu.style.top = Math.max(58, h - menu.offsetHeight - 12) + 'px'; }
+    if (!first) { const port = viewport(), w = port?.clientWidth || 0, h = port?.clientHeight || 0; if (w && s.menu.screen[0] + menu.offsetWidth > w - 12) menu.style.left = Math.max(12, w - menu.offsetWidth - 12) + 'px'; if (h && s.menu.screen[1] + menu.offsetHeight > h - 12) menu.style.top = Math.max(58, h - menu.offsetHeight - 12) + 'px'; }
     (menu.querySelector(`[data-dc-pane="${menu.dataset.mode || 'ai'}"] [data-dc-menu-q]`) || menu.querySelector('[data-dc-menu-q]'))?.focus({ preventScroll: true }); }
   // Which way the add window opens on this canvas: the one used last here (the AI first, as it always was).
   const addMode = () => { try { return JSON.parse(localStorage.getItem(ADD_MODE_KEY) || '{}')[s.board?.id] === 'direct' ? 'direct' : 'ai'; } catch { return 'ai'; } };
@@ -1077,6 +1083,10 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     // On a low screen the open way scrolls inside the window rather than running off the canvas.
     const room = (viewport()?.clientHeight || innerHeight) - 70 - (menu.offsetHeight - body.offsetHeight), tall = Math.max(160, Math.min(pane.scrollHeight, room));
     body.style.height = tall + 'px'; body.classList.toggle('is-scroll', pane.scrollHeight > tall); }
+  // The empty canvas's window in the middle, placed for the taller of its two ways so that changing way only grows it downward.
+  function centreFirst(menu) { const port = viewport(), w = port?.clientWidth || innerWidth, h = port?.clientHeight || innerHeight, body = menu.querySelector('[data-dc-qm-body]'); if (!body) return;
+    const most = Math.max(...[...menu.querySelectorAll('[data-dc-pane]')].map(pane => pane.scrollHeight)), tall = menu.offsetHeight - body.offsetHeight + Math.min(most, h - 70 - (menu.offsetHeight - body.offsetHeight));
+    menu.style.left = Math.max(12, Math.round((w - menu.offsetWidth) / 2)) + 'px'; menu.style.top = Math.max(58, Math.round((h - tall) / 2)) + 'px'; }
   // Grown by a change of way near the bottom: moved up so it stays inside the canvas.
   function keepMenuIn(menu) { const port = viewport(), h = port?.clientHeight || 0, body = menu.querySelector('[data-dc-qm-body]'), pane = menu.querySelector(`[data-dc-pane="${menu.dataset.mode}"]`); if (!h || !body || !pane) return; const tall = menu.offsetHeight - body.offsetHeight + Math.min(pane.scrollHeight, parseFloat(body.style.height) || pane.scrollHeight), top = parseFloat(menu.style.top) || 0; if (top + tall > h - 12) menu.style.top = Math.max(58, h - tall - 12) + 'px'; }
   // Said in the AI way: the AI box opens where the window was and the words go at once (once the signed-in AIs are known).
@@ -1170,8 +1180,6 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
       if (b.top - 8 - roof < p.height) return false; pulse.style.bottom = ((stage.bottom - b.top) / ui() + 8) + 'px'; return true; };
     if (!over() || fit() || pulseShownFor === [...s.picked][0]) return; pulse.classList.add('is-tucked'); const fold = pulse.querySelector('.dc-pulse-fold'); if (fold) { fold.textContent = '+'; fold.title = fold.ariaLabel = tr('pulseOpen'); } if (over()) fit(); }
   function clearPulse() { const pulse = host?.querySelector('[data-dc-pulse]'); if (pulse) { pulse.style.bottom = ''; pulse.style.right = ''; pulse.classList.remove('is-tucked'); } }
-  function paintBlank() { const blank = host?.querySelector('[data-dc-blank]'); if (!blank) return; const show = Boolean(s.board) && !s.board.nodes.length && !s.menu; blank.hidden = !show;
-    if (show && !blank.innerHTML) blank.innerHTML = `<h2>${esc(tr('blankTitle'))}</h2><p>${esc(tr('blankText'))}</p><div class="dc-blank-row">${['text', 'image', 'video', 'audio'].map(kind => button('first', tr(kind), { icon: ICON[kind], value: kind })).join('')}${button('first-upload', tr('upload'), { icon: ICON.upload })}${button('ai-open', tr('aiHere'), { icon: ICON.ai })}</div><p class="dc-blank-or">${esc(tr('presetStart'))}</p><div class="dc-blank-row">${Object.entries(PRESETS).map(([id, row]) => button('preset', tr(row.name), { icon: ICON[row.icon], value: id, cls: 'is-primary' })).join('')}</div>`; }
   // What is going on, in one place at the bottom right: the AI at work (which, how long, what step, what it last said) and the
   // card being made with how many wait. Work the AI does without making a card (writing, reading its plan, looking at what was
   // made) otherwise shows nowhere, and its cards only appear at the end. When it is over it says so for a moment, then goes.
@@ -1230,7 +1238,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
       : `<p class="dc-pulse-step">${esc(pulseDone.failed ? tr('pulseFailed', { reason: pulseDone.error || tr('error') }) : tr('pulseDone'))}</p>`;
     { const now = box.querySelector('[data-dc-pulse-said]'); if (now) now.scrollTop = now.textContent === wasText ? wasTop : 0; }
     tick(); if (recent && !ask && !active) setTimeout(paintPulse, pulseDone.failed ? 30100 : 6100); }
-  function paint(force = false) { if (!host || !s.board) { paintTop(); return; } paintNodes(force); paintBar(); paintTools(); paintGrab(); paintMenu(); paintBlank(); paintAi(); paintAsking(); paintPulse(); if (s.look) paintLook(); place(); paintTop(); paintSteps(); paintRowNav(); paintSound(); paintFilm(); followRoute(); }
+  function paint(force = false) { if (!host || !s.board) { paintTop(); return; } paintNodes(force); paintBar(); paintTools(); paintGrab(); paintMenu(); paintAi(); paintAsking(); paintPulse(); if (s.look) paintLook(); place(); paintTop(); paintSteps(); paintRowNav(); paintSound(); paintFilm(); followRoute(); }
   // Director › Film and › Canvas are this canvas's two views: the address says which is shown, and a switch made inside
   // ("Film view", the film's way back to its cards, a card opened from elsewhere) moves the address and the menu along.
   function followRoute() { const view = filmView.on() ? 'film' : 'canvas', where = doc().defaultView?.location; if (!where || s.route === view && where.hash.startsWith('#director/' + view)) return;
@@ -1252,6 +1260,8 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     else if (kind === 'audio') { node.prompt = ''; node.lyrics = ''; node.mode = 'voice'; node.seconds = 60; if (file) { node.fileId = file.fileId; node.title = (file.name || '').replace(/\.[a-z0-9]+$/i, '').slice(0, 80); } }
     else { node.prompt = ''; { const shape = source && source.kind !== 'text' ? source.size || media(source)?.size : null; node.ratio = shape ? nearestRatio(shape) : source?.ratio && source.kind !== 'text' ? source.ratio : s.board.preset?.options?.ratio || nearestRatio(null); } if (kind === 'video') { node.seconds = 5; node.start = true; }
       if (file) { node.fileId = file.fileId; node.title = (file.name || '').replace(/\.[a-z0-9]+$/i, '').slice(0, 80); if (file.size) node.size = file.size; } }
+    // (Put down by hand: made as it is asked, with none of the checks and retakes a preset's cards carry, and no "Must show".)
+    if (kind === 'image' || kind === 'video') node.hand = true;
     if (props) Object.assign(node, props);
     s.board.nodes.push(node);
     if (source) { const wire = from.side === 'out' ? { id: uid(), from: source.id, to: node.id } : { id: uid(), from: node.id, to: source.id }; if (canWire(wire.from, wire.to)) s.board.wires.push(wire); }
@@ -1367,7 +1377,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     box.hidden = false; box.innerHTML = `<div class="dc-look-box" role="dialog" aria-modal="true" aria-label="${esc(tr('castLookTitle'))}"><div class="dc-look-head"><span>${esc(tr('castLookTitle'))}${model ? ` · <b>${esc(model)}</b>` : ''} · ${at + 1} / ${faces.length}</span>${button('cast-look-close', '×', { cls: 'dc-ghost', title: tr('aiClose') })}</div>
       <div class="dc-look-stage">${faces.length > 1 ? button('cast-look-move', '‹', { value: '-1', cls: 'dc-look-arrow', title: tr('castLookPrev') }) : ''}<img src="${esc(asset(face.assetId))}" alt="" draggable="false">${faces.length > 1 ? button('cast-look-move', '›', { value: '1', cls: 'dc-look-arrow', title: tr('castLookNext') }) : ''}</div>
       <div class="dc-look-foot"><p class="dc-note">${esc(tr('castLookNote'))}</p><button type="button" class="dc-btn dc-run" data-dc-action="cast-choose" data-node="${esc(look.nodeId)}" data-value="${esc(face.assetId)}">${esc(tr('castChoose'))}</button></div></div>`; }
-  function paintPicker() { const box = host?.querySelector('[data-dc-picker]'); if (!box) return; const picker = s.picker; if (!picker) { box.hidden = true; box.innerHTML = ''; return; }
+  function paintPicker() { const box = host?.querySelector('[data-dc-picker]'); if (!box) return; const picker = s.picker; if (!picker) { box.hidden = true; box.innerHTML = ''; paintMenu(); return; }
     const typing = doc().activeElement?.matches?.('[data-dc-search]'), people = picker.kind === 'character';
     const tabs = people ? '' : `<div class="dc-tabs">${['image', 'video', 'audio'].map(tab => button('picker-tab', tr(tab), { value: tab, cls: tab === picker.tab ? 'is-on' : '' })).join('')}<input class="dc-search" type="search" data-dc-search placeholder="${esc(tr('search'))}" value="${esc(picker.q)}"></div>`;
     const found = picker.sections, sections = people || picker.tab === 'audio' || !found ? [] : [['library', 'pickerLibrary'], ...(found.canvas?.works?.some(work => work.used > 0) ? [['canvas', 'pickerCanvas']] : []), ...[['set-studio', 'pickerSetStudio'], ['legacy', 'pickerLegacy']].filter(([key]) => Number(found.sections?.[key]) > 0)];
@@ -1531,7 +1541,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     if (name === 'recipe') return addRecipe(value);
     if (name === 'recipe-set') return addRecipeSet(value);
     if (name === 'say') return askNow(value);
-    if (name === 'add') { const from = s.menu?.from, source = from && byId(from.id), at = source && !s.menu.at ? beside(source, from.side, value) : s.menu.at; return addNode(value, at, { from }); }
+    if (name === 'add') { const from = s.menu?.from, source = from && byId(from.id), at = source && !s.menu.at ? beside(source, from.side, value) : s.menu?.at || centre(); return addNode(value, at, { from }); }
     if (name === 'upload') return chooseFiles(s.menu?.at || (s.menu?.from ? beside(byId(s.menu.from.id), s.menu.from.side, 'image') : centre()), s.menu?.from || null);
     if (name === 'library' || name === 'pick-character') return openPicker(name === 'library' ? 'library' : 'character');
     if (name === 'picker-close') { s.picker = null; return paintPicker(); }
@@ -1539,8 +1549,6 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     if (name === 'picker-origin') { Object.assign(s.picker, { origin: value, work: '', offset: 0 }); return loadPicker(); }
     if (name === 'picker-prev' || name === 'picker-next') { s.picker.offset = Math.max(0, s.picker.offset + (name === 'picker-next' ? 24 : -24)); return loadPicker(); }
     if (name === 'choose') return choose(value);
-    if (name === 'first') return addNode(value, centre());
-    if (name === 'first-upload') return chooseFiles(centre());
     if (name === 'drop-input') { const [from, to] = value.split('|'); checkpoint(); s.board.wires = s.board.wires.filter(wire => !(wire.from === from && wire.to === to)); touch(); return paint(); }
     // Which picture models make the faces of a new character: all by default; at least one stays on.
     if (name === 'cast-model') { const [id, model] = value.split('|'), node = byId(id); if (!node) return; const all = Object.keys(CAST_MODELS), now = node.models?.length ? node.models : all;
@@ -1749,7 +1757,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     s.route = element.dataset.view === 'canvas' ? 'canvas' : 'film'; host = element; controller = new AbortController(); events = new AbortController(); const options = { signal: events.signal }, view = doc().defaultView;
     host.innerHTML = `<section class="dc" aria-label="${esc(tr('canvas'))}"><div class="dc-stage"><div class="dc-top" data-dc-top data-dc-overlay></div><div class="dc-steps" data-dc-steps data-dc-overlay hidden></div>`
       + `<div class="dc-viewport" data-dc-viewport tabindex="0"><div class="dc-layer" data-dc-layer><div data-dc-songrows></div><div data-dc-groups></div><svg class="dc-wires" data-dc-wires aria-hidden="true"></svg></div>`
-      + `<div class="dc-marquee" data-dc-marquee hidden></div><div class="dc-transport" data-dc-transport data-dc-overlay hidden></div><div class="dc-rownav" data-dc-rownav data-dc-overlay hidden></div><div class="dc-tool" data-dc-tool data-dc-overlay hidden></div><div class="dc-grab" data-dc-grab data-dc-overlay hidden></div><div class="dc-bar" data-dc-bar data-dc-overlay hidden></div><div class="dc-pop dc-menu" data-dc-menu data-dc-overlay hidden></div><div class="dc-blank" data-dc-blank data-dc-overlay hidden></div><div class="dc-ai" data-dc-ai data-dc-overlay hidden></div><div class="dc-pulse" data-dc-pulse data-dc-overlay hidden></div><div class="dc-picker" data-dc-picker data-dc-overlay hidden></div><div class="dc-look" data-dc-look data-dc-overlay hidden></div><div class="dc-sound" data-dc-sound data-dc-overlay hidden></div><div class="dc-trim" data-dc-trim data-dc-overlay hidden></div><div class="dc-viewer" data-dc-viewer data-dc-overlay hidden></div><div class="dc-stale" data-dc-stale data-dc-overlay hidden></div></div><div class="dc-film" data-dc-film data-dc-overlay hidden></div></div>`
+      + `<div class="dc-marquee" data-dc-marquee hidden></div><div class="dc-transport" data-dc-transport data-dc-overlay hidden></div><div class="dc-rownav" data-dc-rownav data-dc-overlay hidden></div><div class="dc-tool" data-dc-tool data-dc-overlay hidden></div><div class="dc-grab" data-dc-grab data-dc-overlay hidden></div><div class="dc-bar" data-dc-bar data-dc-overlay hidden></div><div class="dc-pop dc-menu" data-dc-menu data-dc-overlay hidden></div><div class="dc-ai" data-dc-ai data-dc-overlay hidden></div><div class="dc-pulse" data-dc-pulse data-dc-overlay hidden></div><div class="dc-picker" data-dc-picker data-dc-overlay hidden></div><div class="dc-look" data-dc-look data-dc-overlay hidden></div><div class="dc-sound" data-dc-sound data-dc-overlay hidden></div><div class="dc-trim" data-dc-trim data-dc-overlay hidden></div><div class="dc-viewer" data-dc-viewer data-dc-overlay hidden></div><div class="dc-stale" data-dc-stale data-dc-overlay hidden></div></div><div class="dc-film" data-dc-film data-dc-overlay hidden></div></div>`
       + `<input type="file" data-dc-file hidden multiple accept="image/png,image/jpeg,image/webp,video/mp4,video/webm,audio/wav,audio/mpeg,audio/flac"></section>`;
     const port = viewport(); soundPanel.bind(host.querySelector('[data-dc-sound]'), events.signal); trimPanel.bind(host.querySelector('[data-dc-trim]'), events.signal); filmView.bind(host.querySelector('[data-dc-film]'), events.signal);
     port.addEventListener('pointerdown', songDown, { ...options, capture: true }); doc().addEventListener('pointermove', songMove, options); doc().addEventListener('pointerup', songUp, options); doc().addEventListener('pointercancel', songUp, options);
