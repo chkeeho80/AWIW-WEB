@@ -57,11 +57,11 @@ export function createFirstPicture({ ask, listEnvironments, modelHub, comfyReque
         creativeTask,
         system: 'You help someone make their first picture with a local image model. Pick the one model that suits the idea best. Prefer a model already on this PC when it suits the idea about as well. When unsure, pick z-image-turbo. Write the prompt in English as one rich descriptive paragraph (subject, setting, light, framing, style), with no negative prompt and no model names. Choose the shape the picture wants. Keep any people adults. Give the reason in one short sentence, naming the model by its display name, in ' + (language === 'en' ? 'English' : 'Korean') + '.',
         prompt: `Models:\n${cards}\n\nIdea: ${text}`, schema: SUGGESTION_SCHEMA });
-      const checks = [];
-      const proposal = checkPictureProposal(text, answer.data, creativeTask.defaults, receipt && checks);
+      const checks = [], verified = [];
+      const proposal = checkPictureProposal(text, answer.data, creativeTask.defaults, receipt && checks, receipt && verified);
       const alternative = await receipt?.alternative?.(proposal,checks,state.items);
       if (alternative) proposal.pictureAlternative = alternative;
-      return { ...proposal, ...receipt?.(proposal, answer.brain, checks), brain: answer.brain, items: state.items, environment: state.environment };
+      return { ...proposal, ...receipt?.(proposal, answer.brain, checks, verified), brain: answer.brain, items: state.items, environment: state.environment };
     } catch (error) {
       if (error.code !== 'no-ai') throw error;
       // Without an AI the idea itself is the prompt and the default model draws it.

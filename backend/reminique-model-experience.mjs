@@ -7,6 +7,7 @@ import { requestIntent, requestWords, skipsMemory } from './reminique-intent.mjs
 import { pictureTargets } from './reminique-picture.mjs';
 import { referenceControls } from './reminique-context.mjs';
 import { patternControls } from './reminique-patterns.mjs';
+import { createAssessment, setupAssessment } from './reminique-assessment.mjs';
 
 const grades = ['photoTemperature', 'photoContrast', 'photoSaturation'];
 const names = { claude:'Claude', codex:'Codex', grok:'Grok', gemini:'Gemini' };
@@ -36,15 +37,22 @@ export function setupModelExperience(db) {
     CREATE TRIGGER IF NOT EXISTS memory_model_exclude AFTER INSERT ON excluded BEGIN
       DELETE FROM memory_model_checks WHERE asset=NEW.asset;
     END;`);
+  setupAssessment(db);
 }
+
+const selection = `SELECT c.stage,c.actor,c.topic,c.outcome,c.at,a.action,a.verified,a.other
+  FROM memory_model_checks c LEFT JOIN memory_model_actions a USING(asset,stage,topic)`;
 
 // One busy afternoon must not establish a lasting pattern. Count all checks,
 // but only compare like tasks over the last seven days with usable evidence.
-function summarize(rows, blocked) {
+function summarize(rows, blocked, now) {
   const groups = new Map();
-  for (const {stage,actor,topic,outcome,at} of rows) {
+  const assessment = createAssessment(now,writers,painters);
+  for (const check of rows) {
+    const {stage,actor,topic,outcome,at} = check;
     const name = (stage === 'draft' ? writers : painters).get(actor);
     if (!name || blocked.has(topic)) continue;
+    assessment.observe(check);
     const key = stage + '/' + actor + '/' + topic;
     if (!groups.has(key)) groups.set(key, {stage,actor,name,topic,match:0,different:0,missing:0,uncertain:0,days:new Map()});
     const row = groups.get(key);
@@ -53,7 +61,7 @@ function summarize(rows, blocked) {
     const date = new Date(at).toDateString();
     row.days.set(date, (row.days.get(date) || 0) + (outcome === 'match' ? 1 : -1));
   }
-  return [...groups.values()].map(({days,...row}) => {
+  const items = [...groups.values()].map(({days,...row}) => {
     const recent = [...days.values()].slice(0,7);
     const agrees = recent.filter(n => n > 0).length;
     const misses = recent.filter(n => n < 0).length;
@@ -61,6 +69,7 @@ function summarize(rows, blocked) {
       : misses >= recent.length * .75 ? 'check' : 'mixed';
     return {...row,days:recent.length,trend};
   });
+  return {items,assessment:assessment.results()};
 }
 
 function writerId(brain) {
@@ -104,8 +113,10 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
     }
     prune(db);
     const {active,enabled,recording,revision,blocked} = settings();
-    const rows = db.prepare('SELECT stage,actor,topic,outcome,at FROM memory_model_checks ORDER BY at DESC').all();
-    return {active,enabled,recording,revision,hasRecords:!!rows.length,items:summarize(rows,blocked)};
+    const rows = db.prepare(selection+' ORDER BY c.at DESC').iterate();
+    const summary = summarize(rows,blocked,now());
+    const hasRecords = !!summary.items.length || !!db.prepare('SELECT 1 FROM memory_model_checks LIMIT 1').get();
+    return {active,enabled,recording,revision,hasRecords,...summary};
   }
 
   // Only a server-issued, one-use receipt can join these two requests.
@@ -115,28 +126,39 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
     try {
       const {scope,blocked,style} = settings();
       if (!scope) return;
-      const finish = (proposal,brain,checks=[]) => {
+      let guidance,offer;
+      const finish = (proposal,brain,checks=[],verified=[]) => {
         const writer = writerId(brain);
         const pictureReceipt = randomUUID();
         for (const [key,item] of pending) if (item.until <= now()) pending.delete(key);
         if (pending.size >= 64) pending.delete(pending.keys().next().value);
-        pending.set(pictureReceipt, {scope,blocked,writer,checks,hash:fingerprint(proposal),until:now()+30*60000});
+        // Bind interventions on the server. The client can edit the proposal
+        // or pick a different model, but cannot declare what was advised.
+        pending.set(pictureReceipt, {scope,blocked,writer,checks,verified,offer,
+          focus:guidance?.actor===writer ? guidance.topics : null,
+          hash:fingerprint(proposal),until:now()+30*60000});
         return {pictureReceipt};
       };
       if (requestIntent(requestWords(idea)) !== 'standard') return finish;
       function trends(stage,actor) {
-        if (!isWorkspaceRequest()) return [];
+        if (!isWorkspaceRequest()) return {items:[],assessment:[]};
         const current = settings();
-        if (current.scope !== scope) return [];
-        const query = 'SELECT stage,actor,topic,outcome,at FROM memory_model_checks WHERE at>? AND stage=?' +
-          (actor ? ' AND actor=?' : '') + ' ORDER BY at DESC';
+        if (current.scope !== scope) return {items:[],assessment:[]};
+        const query = selection + ' WHERE c.at>? AND c.stage=?' +
+          (actor ? ' AND c.actor=?' : '') + ' ORDER BY c.at DESC';
         const rows = open().prepare(query).iterate(now()-90*day,stage,...(actor ? [actor] : []));
-        return summarize(rows,new Set([...blocked,...current.blocked]));
+        return summarize(rows,new Set([...blocked,...current.blocked]),now());
       }
       finish.focus = brain => {
         const actor = writerId(brain);
         try {
-          if (writers.has(actor)) return new Set(trends('draft',actor).filter(row=>row.trend==='check').map(row=>row.topic));
+          if (writers.has(actor)) {
+            const {items,assessment} = trends('draft',actor);
+            const skip = new Set(assessment.filter(row=>row.resting).map(row=>row.topic));
+            const topics = new Set(items.filter(row=>row.trend==='check' && !skip.has(row.topic)).map(row=>row.topic));
+            guidance = {actor,topics};
+            return topics;
+          }
         } catch { /* An unreadable history must not block the original request. */ }
         return new Set();
       };
@@ -152,14 +174,22 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
             const targets = pictureTargets(proposal.prompt);
             if (!topics.every(topic=>targets[topic])) return;
             function compare() {
-              const rows = trends('render');
+              const {items:rows,assessment} = trends('render');
               const has = (id,topic,trend) => rows.some(row=>row.actor===id && row.topic===topic && row.trend===trend);
               const improve = topics.filter(topic=>has(proposal.model,topic,'check'));
               if (!improve.length) return;
               const options = owned.filter(id=>id!==proposal.model && topics.every(topic=>has(id,topic,'consistent')));
-              if (options.length===1) return {model:options[0],topics:improve};
+              if (options.length!==1 || assessment.some(row=>row.resting && row.actor===proposal.model &&
+                  row.option===options[0] && topics.includes(row.topic))) return;
+              return {model:options[0],topics:improve};
             }
-            if (compare() && await allowPictureSuggestion()) return compare();
+            if (compare() && await allowPictureSuggestion()) {
+              const option = compare();
+              // Check all requested color goals, including ones the initial
+              // choice already handled. A switch can lose an existing match.
+              if (option) offer = {original:proposal.model,model:option.model,topics:new Set(topics)};
+              return option;
+            }
           } catch { /* No suggestion when consent or evidence is unavailable. */ }
         };
       }
@@ -181,7 +211,16 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
         const records = [];
         function add(stage,actor,{topic,state}) {
           if (blocked.has(topic) || plan.blocked.has(topic)) return;
-          records.push([asset,stage,actor,topic,state,now()]);
+          let action;
+          if (stage==='draft' && plan.focus) {
+            const after = plan.verified.find(check=>check.topic===topic);
+            if (after) action = [plan.focus.has(topic)?'remind':'plain',after.state,''];
+          }
+          if (stage==='render' && unchanged && plan.offer?.topics.has(topic)) {
+            if (actor===plan.offer.model) action = ['switch','',plan.offer.original];
+            if (actor===plan.offer.original) action = ['keep','',plan.offer.model];
+          }
+          records.push({values:[asset,stage,actor,topic,state,now()],action});
         }
         if (unchanged && writers.has(plan.writer)) {
           for (const check of plan.checks) add('draft',plan.writer,check);
@@ -196,8 +235,13 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
           prune(db);
           const insert = db.prepare(`INSERT OR IGNORE INTO memory_model_checks
             SELECT ?,?,?,?,?,? WHERE NOT EXISTS (SELECT 1 FROM excluded WHERE asset=?)`);
+          const mark = db.prepare('INSERT INTO memory_model_actions VALUES(?,?,?,?,?,?)');
           let added = 0;
-          for (const values of records) added += insert.run(...values,asset).changes;
+          for (const {values,action} of records) {
+            if (!insert.run(...values,asset).changes) continue;
+            added++;
+            if (action) mark.run(asset,values[1],values[3],...action);
+          }
           if (added) db.exec('UPDATE memory_model_control SET revision=revision+1');
           db.exec('COMMIT');
         } catch (error) { db.exec('ROLLBACK'); throw error; }

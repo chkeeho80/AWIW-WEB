@@ -13,6 +13,68 @@ export function renderModelExperience(data,L,esc) {
     match:L('일치','Matched'),different:L('다름','Different'),
     missing:L('빠짐','Omitted'),uncertain:L('판단 보류','Unclear'),
   };
+  const reviews = data.assessment || [];
+  const resting = (actor,topic)=>reviews.some(row=>row.stage==='draft' && row.actor===actor && row.topic===topic && row.resting);
+  function assessment() {
+    if (!reviews.length) return data.active ?
+      `<p>${L('레미니크가 조건을 짚어 주거나 모델을 제안한 뒤 그림을 저장하면 그 결과를 여기서 볼 수 있어요.',
+        'After a reminder or model suggestion, save your picture to see the checks here.')}</p>` : '';
+    const fixed = reviews.reduce((total,row)=>total+row.fixed,0);
+    const pauses = reviews.filter(row=>row.resting).length;
+    const headline = [
+      fixed && L(`초안 조건 ${fixed}건 보완`,`${fixed} draft fixes`),
+      pauses && L(`${pauses}개 잠시 쉬는 중`,`${pauses} on hold`),
+    ].filter(Boolean).join(' · ');
+    function sample(title,values,compare) {
+      const known = values.match+values.miss;
+      const count = known ? L(`${known}건 중 ${values.match}건 일치`,`${values.match} of ${known} matched`) : '';
+      const unclear = values.uncertain ? L(`${values.uncertain}건 보류`,`${values.uncertain} unclear`) : '';
+      const rate = compare ? `<small>${L('일평균','Daily average')} ${values.rate}%</small>` : '';
+      return `<div class="rms-sample"><span>${esc(title)}</span><span>${[count,unclear].filter(Boolean).join(' · ')||L('기록 없음','No records')}${rate}</span></div>`;
+    }
+    function entry(row) {
+      const draft = row.stage==='draft';
+      const {ordinary,assisted} = row;
+      const fixes = [
+        row.fixed && L(`보완 후 일치 ${row.fixed}건`,`${row.fixed} fixed`),
+        row.unresolved && L(`보완 후에도 미확인 ${row.unresolved}건`,`${row.unresolved} still unresolved`),
+        row.regressed && L(`보완 후 불일치 ${row.regressed}건`,`${row.regressed} lost matches`),
+      ].filter(Boolean).join(' · ');
+      const a = draft ? L('따로 강조 안 함','No reminder') : row.name;
+      const b = draft ? L('요청에서 강조','With reminder') : row.optionName;
+      const compare = ordinary.rate!==null && assisted.rate!==null;
+      return `<div class="rms-audit"><span>${topics[row.topic]}</span>
+        ${sample(a,ordinary,compare)}${sample(b,assisted,compare)}
+        ${fixes?`<div class="rms-fixed">${fixes}</div>`:''}
+        ${row.resting?`<div class="rms-resting">${draft?
+          L('이 조건의 추가 강조를 잠시 쉬어요. 최종 확인은 계속해요.','Pausing this reminder. Final checks continue.'):
+          L('이 모델 조합의 제안을 잠시 쉬어요.','Pausing this model suggestion.')}</div>`:''}</div>`;
+    }
+    const groups = new Map();
+    for (const row of reviews) {
+      const key = [row.stage,row.actor,row.option].join('/');
+      if (!groups.has(key)) groups.set(key,[]);
+      groups.get(key).push(row);
+    }
+    function group(rows) {
+      const first=rows[0], draft=first.stage==='draft';
+      const title=draft?first.name:first.name+' → '+first.optionName;
+      const order=Object.keys(topics);
+      rows.sort((a,b)=>order.indexOf(a.topic)-order.indexOf(b.topic));
+      return `<section><small>${draft?L('초안','Draft'):L('원래 모델 → 제안 모델','Original → Suggested')}</small>
+        <strong>${esc(title)}</strong>${rows.map(entry).join('')}</section>`;
+    }
+    return `<details class="rms-assessment"><summary>${L('레미니크의 판단 돌아보기','Review Reminique’s help')}
+      ${headline?`<small>${headline}</small>`:''}</summary>
+      <p>${L('초안은 자동 보완 전의 결과를 비교해요. 모델은 실제로 선택해 그린 원본만 세요. 요청이 서로 달라서 도움의 효과를 단정할 수는 없어요.',
+        'Drafts are measured before repair. Model checks use only the image actually made. Different requests cannot prove a benefit.')}</p>
+      ${[...groups.values()].sort((a,b)=>a[0].stage.localeCompare(b[0].stage)).map(group).join('')}
+      <p>${L('양쪽에 사흘씩 쌓이면 일치율을 비교해요. 판단 보류는 빼고, 기록이 있는 최근 7일까지 하루씩 같은 비중으로 계산해요.',
+        'Rates appear after three measured days on each side. The latest seven measured days get equal weight. Unclear results are excluded.')}</p>
+      ${pauses?`<p>${L('최근 2주 안에 도움을 준 마지막 사흘 모두 일치한 결과가 없으면 마지막 시도부터 7일간 쉬어요.',
+        'A reminder or suggestion rests for seven days after three measured days without a match in two weeks.')}</p>`:''}
+    </details>`;
+  }
   function measure(item) {
     const keys = Object.keys(labels).filter(key=>item[key]>0);
     const bar = keys.map(key=>`<span class="${key}" style="flex:${item[key]}"></span>`).join('');
@@ -37,10 +99,11 @@ export function renderModelExperience(data,L,esc) {
       L('지금은 기록하지 않아요. 앱 AI 자동 참고 설정을 확인해 주세요.','Tracking is inactive. Check automatic references.');
   return `<div class="rms-models">
     ${pause?`<p class="rms-paused">${pause}</p>`:''}
-    <p>${L('홈과 첫 그림에서 최근 90일 동안 저장한 결과예요. 초안은 레미니크가 보완하기 전, 그림은 보정 전 원본을 살펴봐요.',
-      'Saved from Home and First picture in the last 90 days. Drafts are checked before assistance and images before edits.')}</p>
+    <p>${L('최근 90일 동안 홈과 첫 그림에서 저장한 결과예요. 초안은 자동 보완 전, 그림은 보정 전 원본을 살펴봐요.',
+      'Saved from Home and First picture in the last 90 days. Drafts are checked before repair and images before edits.')}</p>
+    ${assessment()}
     ${stage('draft',L('요청을 문장으로 옮길 때','Writing the prompt'))}
-    ${data.active && data.items.some(row=>row.stage==='draft' && row.trend==='check')?
+    ${data.active && data.items.some(row=>row.stage==='draft' && row.trend==='check' && !resting(row.actor,row.topic))?
       `<p>${L('다음에 같은 AI가 초안을 쓸 때 이번에도 필요한 조건이라면 한 번 더 짚어줘요.',
         'When this writer is used again, relevant checks get an extra reminder in the same request.')}</p>`:''}
     ${stage('render',L('그림에 색을 표현할 때','Rendering the image'))}

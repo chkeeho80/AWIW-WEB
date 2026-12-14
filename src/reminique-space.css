@@ -152,6 +152,20 @@ body[data-workspace=reminique] #main .workspace-primary{padding:0}
 .rms .rms-models h3{color:var(--ice);margin:18px 0 6px}
 .rms-models section{padding:8px 0 13px;border-bottom:1px solid var(--rim)}
 .rms-models strong{font-size:15px;font-weight:550}
+.rms-assessment{margin:14px 0;border-block:1px solid var(--rim)}
+.rms-assessment summary{padding:11px 2px;color:var(--ice);cursor:pointer}
+.rms-assessment summary:focus-visible{outline:2px solid var(--ice);outline-offset:2px}
+.rms-assessment small{display:block;color:var(--muted);font-size:12px}
+.rms-assessment summary small{margin:3px 0 0 15px}
+.rms-assessment strong{display:block;margin:2px 0 8px;overflow-wrap:anywhere}
+.rms-audit{padding:6px 0}
+.rms-audit>span{color:var(--muted)}
+.rms-audit+.rms-audit{border-top:1px dashed var(--rim);margin-top:3px}
+.rms-sample small{color:var(--ice)}
+.rms-sample{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-block:4px;font-size:12px;font-variant-numeric:tabular-nums}
+.rms-sample span:last-child{text-align:right}
+.rms-fixed,.rms-resting{color:var(--ice);font-size:12px;margin-top:8px}
+.rms-resting{color:#ffd8ab}
 .rms-measure{margin-top:10px}
 .rms-measure>div{display:flex;justify-content:space-between;gap:2px}
 .rms-measure .consistent,.rms .rms-models .rms-paused{color:var(--ice)}

@@ -59,11 +59,19 @@ export function createHomeCreate({ dataDir, picture, media, ask, modelExperience
   async function job() {
     if (!current) return null;
     const inner = current.kind === 'image' ? picture.job() : media.job();
-    if (!inner || inner.id !== current.innerId) return { ...current };
+    // First picture can take over this engine between two Home polls. Do
+    // not keep polling the initial status or expose controls for its new job.
+    if (!inner || inner.id !== current.innerId)
+      return { ...current, status: ACTIVE.includes(current.status) ? 'stopped' : current.status };
     const view = { ...current, status: inner.status, download: inner.download || null, progress: inner.progress || null, error: inner.error || null, result: null };
     const made = current.kind === 'image'
       ? inner.status === 'complete' && inner.image?.assetId && { kind: 'image', assetId: inner.image.assetId, url: inner.image.url, assetUrl: inner.image.assetUrl }
       : inner.status === 'complete' && inner.result?.assetId && { ...inner.result, assetUrl: inner.result.url };
+    if (!ACTIVE.includes(inner.status)) {
+      current.status = view.status;
+      current.error = view.error;
+      current.result = made || null;
+    }
     if (made) {
       view.result = made;
       if (current.kind === 'image' && inner.review) view.review = inner.review;
@@ -109,11 +117,11 @@ export function createHomeCreate({ dataDir, picture, media, ask, modelExperience
       if (defaults.duration === 'mediumLength' && !(data.seconds >= 7 && data.seconds <= 10)) data.seconds = 8;
     }
     if (data.kind === 'image') {
-      const checks = [];
-      data = checkPictureProposal(text, data, brain.kind === 'none' ? null : defaults, receipt && checks);
+      const checks = [], verified = [];
+      data = checkPictureProposal(text, data, brain.kind === 'none' ? null : defaults, receipt && checks, receipt && verified);
       const alternative = await receipt?.alternative?.(data,checks,models.image);
       if (alternative) data.pictureAlternative = alternative;
-      Object.assign(data, receipt?.(data, brain, checks));
+      Object.assign(data, receipt?.(data, brain, checks, verified));
     }
     return { ...data, shape: data.shape || (data.kind === 'image' ? 'square' : 'landscape'), brain, models: models[data.kind], environment: pictures.environment };
   }

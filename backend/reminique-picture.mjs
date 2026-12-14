@@ -136,7 +136,7 @@ export function pictureTask(task, idea, receipt) {
   return context;
 }
 
-export function checkPictureProposal(idea, proposal, defaults = {}, checks) {
+export function checkPictureProposal(idea, proposal, defaults = {}, checks, verified) {
   const text = requestWords(idea.replace(quoted, ' '));
   const requestedShape = framing(text, defaults?.imageShape);
   const shape = requestedShape || proposal.shape || 'square';
@@ -145,21 +145,22 @@ export function checkPictureProposal(idea, proposal, defaults = {}, checks) {
   const missing = [];
   const checkWeather = choice(text, { afterRain }) && !activeRain.test(text);
   const targets = gradeTargets(text, defaults);
-  if (checks) {
-    // Capture the writer's draft before any replacements. A missing field is
-    // distinct from an opposite cue. Do not infer framing from the square fallback.
-    const raw = proposal.prompt.replace(quoted, ' ');
+  // Re-read both texts against the same targets. Applying a replacement is
+  // not evidence that it worked, especially with conflicting or long drafts.
+  function assess(draft, results) {
+    const raw = draft.prompt.replace(quoted, ' ');
     const frame = framing(raw);
-    if (requestedShape) checks.push({topic:'imageShape',state:
-      (frame && frame !== requestedShape) || (proposal.shape && proposal.shape !== requestedShape)
-        ? 'different' : proposal.shape ? 'match' : 'missing'});
+    if (requestedShape) results.push({topic:'imageShape',state:
+      (frame && frame !== requestedShape) || (draft.shape && draft.shape !== requestedShape)
+        ? 'different' : draft.shape ? 'match' : 'missing'});
     const seen = pictureTargets(raw);
     for (const {topic,target,cases} of targets) {
       const mentioned = Object.values(cases).some(([pattern]) => pattern.test(raw));
-      checks.push({topic,state:seen[topic] ? (seen[topic] === target ? 'match' : 'different') :
+      results.push({topic,state:seen[topic] ? (seen[topic] === target ? 'match' : 'different') :
         mentioned ? 'uncertain' : 'missing'});
     }
   }
+  if (checks) assess(proposal,checks);
 
   // Leave lettering alone, including words which happen to be style cues.
   let prompt = proposal.prompt.split(new RegExp('(' + quoted.source + ')', 'g')).map((part, i) => {
@@ -186,5 +187,7 @@ export function checkPictureProposal(idea, proposal, defaults = {}, checks) {
     prompt = cues[0].toUpperCase() + cues.slice(1) + '. ' + prompt;
   }
   // Never truncate the user's scene to fit the renderer's 4,000-character limit.
-  return { ...proposal, shape, prompt: prompt.length <= 4000 ? prompt : proposal.prompt };
+  const result = { ...proposal, shape, prompt: prompt.length <= 4000 ? prompt : proposal.prompt };
+  if (verified) assess(result,verified);
+  return result;
 }
