@@ -3,6 +3,7 @@ import { registerMessages } from '../i18n.js';
 registerMessages('characterDelete', {
   en: {
     done:'Character permanently deleted. Protected files were kept.',
+    keptLeft:'{count} kept file(s) are still in the library, so this character stays in the trash until they go. Open it there to see why and to open the work using them or delete them too.',
     label:'PERMANENT CHARACTER DELETION', title:'Permanently delete this character?',
     warning:'The character record will be permanently removed from Trash. Review the exact files below before confirming.',
     option:'Also delete images generated exclusively for this character',
@@ -29,6 +30,7 @@ registerMessages('characterDelete', {
   },
   ko: {
     done:'캐릭터를 영구 삭제했어요. 보호된 파일은 보존했어요.',
+    keptLeft:'남겨 둔 사진 {count}장이 라이브러리에 있어서, 이 사진이 남아 있는 동안 캐릭터가 휴지통에 보여요. 휴지통에서 캐릭터를 열면 남긴 이유를 보고, 쓰는 작업을 열거나 사진도 지울 수 있어요.',
     label:'캐릭터 영구 삭제', title:'이 캐릭터를 영구 삭제할까요?',
     warning:'캐릭터 기록을 휴지통에서 영구 제거합니다. 아래 실제 파일 범위를 확인한 뒤 확정해 주세요.',
     option:'이 캐릭터에서만 생성·사용한 이미지도 함께 삭제',

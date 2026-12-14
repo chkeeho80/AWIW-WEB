@@ -44,7 +44,7 @@ export function createCharacterDeletionDialog({ getRoot, fetcher = (...args) => 
     return value;
   };
   return createReviewedWorkDeletionDialog({ getRoot, request, isCurrent, escapeHtml, namespace:'characterDelete',
-    className:'character-delete-dialog', deletedField:'characterDeleted',
+    className:'character-delete-dialog', deletedField:'characterDeleted', leftNote:'keptLeft',
     extraReasons: { 'files-not-selected':'keepChoice', 'source-used-by-other-character':'keepOtherCharacter',
       'generated-or-owned-by-another-character':'keepOtherCharacter', 'asset-record-absent':'keepUnavailable' },
     reviewDeletion: async ({ request, id: characterId, revision, deleteMaterials }) => validateReview(

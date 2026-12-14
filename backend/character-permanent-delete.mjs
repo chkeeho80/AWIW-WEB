@@ -22,7 +22,7 @@ const publicAsset = value => ({ assetId: value.assetId, name: value.name, role: 
 
 /** Character decisions select exact files; the existing Gallery deletion owner removes them. */
 export async function createCharacterPermanentDelete({ dataDir, characterStudio, characterAssets, gallery, assetDeletions,
-  beginReferenceDeletion, purgeToken, getAssetUsage, assertExternalIdle = () => {}, clock = () => Date.now() } = {}) {
+  beginReferenceDeletion, purgeToken, getAssetUsage, describeAssetUsers = async () => [], assertExternalIdle = () => {}, clock = () => Date.now() } = {}) {
   if (!characterStudio?.get || !characterStudio?.purgeReviewed || !characterAssets?.ownedLinks || !gallery?.productionCatalog
     || !gallery?.productionAliases || !gallery?.getDeletionAsset || !assetDeletions?.review || !assetDeletions?.apply
     || typeof beginReferenceDeletion !== 'function' || typeof getAssetUsage !== 'function' || !purgeToken)
@@ -158,9 +158,29 @@ export async function createCharacterPermanentDelete({ dataDir, characterStudio,
     const task = perform(clone(value)); active.set(value.id, task); try { return await task; } finally { active.delete(value.id); }
   }
   const track = async task => { pending.add(task); try { return await task; } finally { pending.delete(task); } };
+  // After a completed deletion: the files it kept that are still in the library, each with its reason and the saved
+  // works that use it now. The trash shows this so a Character that stays there says why.
+  async function kept(characterId) {
+    open(); if (!ID.test(characterId || '')) throw fail(400, 'CHARACTER_DELETE_INPUT_INVALID', 'Use a saved Character ID.');
+    const row = db.prepare("SELECT payload FROM character_deletions WHERE character_id=? AND status='completed' ORDER BY json_extract(payload,'$.updatedAt') DESC LIMIT 1").get(characterId);
+    if (!row) return { characterId, items: [] };
+    const value = JSON.parse(row.payload), reasons = new Map();
+    for (const entry of value.preserved || []) if (ID.test(entry.assetId || '')) reasons.set(entry.assetId, entry);
+    // A later review may list a file only as 'asset-record-absent'; the earliest real reason wins.
+    for (const other of db.prepare("SELECT payload FROM character_deletions WHERE character_id=? AND status='completed'").all(characterId).map(r => JSON.parse(r.payload)))
+      for (const entry of other.preserved || []) if (reasons.get(entry.assetId)?.reason === 'asset-record-absent' && entry.reason !== 'asset-record-absent') reasons.set(entry.assetId, entry);
+    const ids = [...reasons.keys()], catalog = ids.length ? await gallery.productionCatalog({ assetIds: ids }) : { items: [] };
+    const live = new Map((catalog.items || []).filter(item => item.availability === 'available').map(item => [item.id, item]));
+    const users = live.size ? await Promise.resolve(describeAssetUsers([...live.keys()], characterId)).catch(() => []) : [];
+    return { characterId, items: [...live.values()].map(item => ({ assetId: item.id, name: text(item.file, 250), reason: reasons.get(item.id).reason || '', role: reasons.get(item.id).role || '',
+      thumbnailUrl: item.thumbnailUrl || '/api/gallery/images/' + encodeURIComponent(item.id) + '/thumbnail',
+      users: (Array.isArray(users) ? users : []).filter(user => user.assetId === item.id).map(({ assetId, ...user }) => user) })) };
+  }
   return { busy: () => active.size > 0,
-    review: (id, body) => track(review(id, body)), confirm: (id, body) => track(confirm(id, body)), get: (id, reviewId) => { open(); return result(load(id, reviewId)); },
+    review: (id, body) => track(review(id, body)), confirm: (id, body) => track(confirm(id, body)), get: (id, reviewId) => { open(); return result(load(id, reviewId)); }, kept,
     async handle({ method, path, body = {} }) {
+      const keptMatch = /^\/api\/character-studio\/characters\/([A-Za-z0-9_-]{1,200})\/permanent-delete\/kept$/.exec(path || '');
+      if (keptMatch) { if (!['GET', 'HEAD'].includes(method)) throw fail(405, 'CHARACTER_DELETE_METHOD_INVALID', 'Choose a supported Character deletion operation.'); return { data: await kept(keptMatch[1]) }; }
       const match = /^\/api\/character-studio\/characters\/([A-Za-z0-9_-]{1,200})\/permanent-delete\/(review|confirm|reviews\/([A-Za-z0-9_-]{1,200}))$/.exec(path || '');
       if (!match) return null;
       if (match[2] === 'review' && method === 'POST') return { data: await track(review(match[1], body)) };

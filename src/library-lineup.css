@@ -95,6 +95,10 @@
 .lu-acts { display:flex; align-items:center; gap:calc(30px * var(--k)); margin-top:calc(46px * var(--k)); font-size:max(12px, calc(16px * var(--k))); }
 .lu-go { display:inline-flex; align-items:center; height:calc(46px * var(--k)); padding:0 calc(24px * var(--k)); border-radius:calc(23px * var(--k)); background:var(--lime); color:#161a06; font-weight:650; font-size:max(12px, calc(16px * var(--k))); transition:filter .15s; }
 .lu-go:hover { filter:brightness(1.08); }
+/* a deleted character that still stands in the trash: what stayed and why */
+.lu-acts:has(.lu-kept) { flex-wrap:wrap; row-gap:calc(18px * var(--k)); }
+.lu-kept { flex:1 0 100%; display:grid; gap:calc(6px * var(--k)); max-width:calc(560px * var(--k)); color:var(--muted); line-height:1.55; }
+.lu-kept b { color:#ecebe4; font-weight:600; }
 
 /* A made picture, looked at where the person stood: its edges melt into the room instead of sitting in a frame. */
 .lu-shot { position:absolute; left:34%; top:52%; height:86%; transform:translate(-50%,-50%) scale(.97); opacity:0; pointer-events:none; z-index:12;

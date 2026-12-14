@@ -152,6 +152,22 @@ export async function createComposerWorksService({dataDir,referenceMutation=task
       return {workId:item.id,type:'voice-work',route:'#composer/voice'};
     });
   }
+  // Which saved Create works hold these pictures (live and trashed drafts), by name, to say why a file was kept.
+  async function referencingWorks(assetIds){
+      const wanted=new Set([...assetIds].filter(id=>typeof id==='string'&&id)),found=[];if(!wanted.size)return found;
+      const holds=value=>{let hit=new Set();const visit=v=>{if(Array.isArray(v)){for(const x of v)visit(x);}else if(v&&typeof v==='object')for(const [key,item] of Object.entries(v)){
+        if(['assetId','galleryId','sourceAssetId','sourceId','resultAssetId','thumbnailAssetId','originalAssetId'].includes(key)&&typeof item==='string'&&wanted.has(item))hit.add(item);else if(item&&typeof item==='object')visit(item);}};visit(value);return hit;};
+      const add=(kind,item,deleted)=>{for(const assetId of holds(item))found.push({assetId,kind,id:String(item.id||''),title:String(item.title||'').slice(0,200),deleted,workspace:String(item.snapshot?.workspace||'')});};
+      for(const kind of kinds)for(const item of collections[kind]?.state?.items||[])add(kind,item,Boolean(item.deletedAt));
+      for(const {kind,item} of pendingArchives.values())add(kind,item,true);
+      for(const kind of kinds){
+        const directory=path.join(dataDir,'composer-work-archive',kind);
+        const entries=await readdir(directory,{withFileTypes:true}).catch(()=>[]);
+        for(const entry of entries){if(!/^[a-f0-9]{64}\.json$/.test(entry.name)||!entry.isFile())continue;
+          try{const item=JSON.parse(await readFile(path.join(directory,entry.name),'utf8'));add(kind,item?.item||item,true);}catch{/* unreadable archive: not named */}}
+      }
+      return found;
+  }
   async function referenceUsage(){
       const assetIds=new Set(),promptIds=new Set();
       const visit=value=>{if(Array.isArray(value)){for(const item of value)visit(item);}else if(value&&typeof value==='object')for(const [key,item] of Object.entries(value)){
@@ -178,6 +194,7 @@ export async function createComposerWorksService({dataDir,referenceMutation=task
   }
   return {
     referenceUsage,
+    referencingWorks,
     referencedAssetIds:async()=>(await referenceUsage()).assetIds,
     saveVoiceTranscriptWork,
     async handle({method,path:route,body,query}) {

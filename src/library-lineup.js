@@ -4,6 +4,7 @@
 import { getLocale } from './i18n.js';
 import { createCharacterStudioApi } from './character-studio-api.js';
 import { createCharacterDeletionDialog } from './character-delete-dialog.js';
+import { createAssetDelete } from './asset-delete.js';
 
 const BASE = 1000; // every picture is laid out 1000px tall and scaled, so one transform moves a person
 const VIEWS = ['fullbody', 'front', 'portrait', 'fullbodyBack'];
@@ -21,6 +22,8 @@ export function createLibraryLineup({ escapeHtml: esc, toast = () => {}, fetcher
   let W = 0, H = 0, k = 1, pos = 0, target = 0, far = 0, farTo = 0, near = 0, nearTo = 0, last = 0, drag = null, wheelAt = 0, chips = [], on = -1, lit = 0, restAt = 0, walkMaking = new Map(), walkTimer = 0, walkSetup = null, setupTimer = 0, setupFor = '';
   const WALK_RATE = 1.5;
   const boxes = new Map(), $ = name => root?.querySelector(`[data-lu="${name}"]`);
+  // Pictures a finished deletion kept (another saved work uses them): deleting them empties the trash spot.
+  const keptDelete = createAssetDelete({ escapeHtml: esc, toast, onApplied: () => { if (root) void load(); } });
   const deletion = createCharacterDeletionDialog({ getRoot: () => root, fetcher, escapeHtml: esc, isCurrent: snapshot => Boolean(root && trash && cast[at()]?.id === snapshot.id) });
   // On the stage a character with a walk stands full length; one without shows the upper body, where the face can be seen. Far away everyone stands full length.
   const stageRole = p => p.walk && p.roles.fullbody ? 'fullbody' : ['front', 'portrait', 'fullbody', 'fullbodyBack'].find(role => p.roles[role]) || '';
@@ -53,6 +56,8 @@ export function createLibraryLineup({ escapeHtml: esc, toast = () => {}, fetcher
       while (rows.length < total && rows.length < 600) { const page = await read('/api/character-assets?' + new URLSearchParams({ offset: String(rows.length), limit: '60', view })); if (mine !== token || !root) return; total = page.total ?? 0; revision = page.revision; if (!page.items?.length) break; rows.push(...page.items); }
       const details = new Array(rows.length); let next = 0;
       await Promise.all(Array.from({ length: Math.min(6, rows.length) }, async () => { while (next < rows.length) { const i = next++; try { details[i] = await read('/api/character-assets/' + encodeURIComponent(rows[i].id) + '?' + new URLSearchParams({ offset: '0', limit: '24', view })); } catch { details[i] = null; } } }));
+      const kept = new Array(rows.length);
+      if (trash) await Promise.all(rows.map(async (row, i) => { const c = details[i]?.character; if (!c?.purgedAt) return; try { kept[i] = (await read('/api/character-studio/characters/' + encodeURIComponent(row.id) + '/permanent-delete/kept')).items || []; } catch { kept[i] = []; } }));
       try { const made = await read('/api/character-studio/cutout/walk'); for (const item of made.items || []) walks.set(item.characterId, item); walkMaking = new Map((made.making || []).map(item => [item.characterId, item.stage])); if (walkMaking.size) watchWalks(); } catch { walks = new Map(); }
       if (mine !== token || !root) return;
       cast = rows.map((row, i) => {
@@ -62,7 +67,7 @@ export function createLibraryLineup({ escapeHtml: esc, toast = () => {}, fetcher
         const first = VIEWS.find(role => roles[role]) || '', spare = !first && (row.preview?.available ? row.preview.assetId : row.canonical?.available ? row.canonical.assetId : '');
         if (spare) roles.portrait = spare;
         return { id: row.id, face: thumbs.portrait || thumbs.front || thumbs.fullbody || row.preview?.thumbnailUrl || '', walk: walks.get(row.id) || null, name: row.name || L('No name', '이름 없음'), revision: d?.revision ?? revision, cm: Number(a.height) || 175, age: a.age || '', heritage: word('heritage', a.heritage), body: word('body', a.bodyType), voice: c.voice?.text || '', voiceAt: c.voice?.savedAt || '',
-          roles, approved: (d?.approved || []).length, ready: row.approvedCount >= 5, made: (d?.history?.items || []).filter(m => m.available !== false), madeTotal: Math.max(0, (d?.history?.total || 0) - (d?.history?.items || []).filter(m => m.available === false).length), composerUrl: c.composerUrl || '#composer/character-studio?characterId=' + encodeURIComponent(row.id), canDelete: Boolean(c.canPermanentlyDelete), canRestore: Boolean(c.canRestore) };
+          roles, approved: (d?.approved || []).length, ready: row.approvedCount >= 5, made: (d?.history?.items || []).filter(m => m.available !== false), madeTotal: Math.max(0, (d?.history?.total || 0) - (d?.history?.items || []).filter(m => m.available === false).length), composerUrl: c.composerUrl || '#composer/character-studio?characterId=' + encodeURIComponent(row.id), canDelete: Boolean(c.canPermanentlyDelete) && !c.purgedAt, canRestore: Boolean(c.canRestore), kept: kept[i] || null };
       });
     } catch (error) { if (mine !== token || !root) return; cast = []; toast(error.message, 'error'); }
     const index = keep ? cast.findIndex(p => p.id === keep) : -1; target = index >= 0 ? index : clamp(target, 0, Math.max(0, cast.length - 1)); pos = target;
@@ -202,12 +207,31 @@ export function createLibraryLineup({ escapeHtml: esc, toast = () => {}, fetcher
     $('madeRow').hidden = !p.made.length; $('madeLabel').textContent = L('Pictures made', '만든 그림') + ' ' + p.madeTotal;
     $('made').innerHTML = p.made.slice(0, 16).map((m, j) => `<button type="button" data-lu-made="${j}" aria-label="${esc(m.file || '')}"><img src="${esc(m.thumbnailUrl)}" alt="" loading="lazy"></button>`).join('');
     $('acts').innerHTML = asking === 'trash' ? `<span>${L('Move this character to the trash?', '이 캐릭터를 휴지통으로 옮길까요?')}</span><button type="button" class="lu-word is-warm" data-lu-act="trash-yes">${L('Move', '옮기기')}</button><button type="button" class="lu-word" data-lu-act="ask-no">${L('Keep', '그만두기')}</button>`
+      : trash && p.kept ? keptHtml(p)
       : trash ? `${p.canRestore ? `<button type="button" class="lu-go" data-lu-act="restore">${L('Bring back', '되살리기')}</button>` : ''}${p.canDelete ? `<button type="button" class="lu-word" data-lu-act="purge">${L('Delete for good', '완전히 삭제')}</button>` : ''}`
       : asking === 'setup' && walkSetup ? (walkSetup.installing ? `<span class="lu-busy">BEN3 · ${setupWord(walkSetup)}</span>`
         : walkSetup.canInstall && walkSetup.why !== 'restart' ? `<span>${L('A walk is cut out with the BEN3 model, which is not installed yet. Install it now? ' + (walkSetup.bytes ? 'About ' + Math.round(walkSetup.bytes / 1e6) + ' MB is downloaded once' : 'Its small loader is downloaded once') + ', then ComfyUI restarts.', '워킹은 BEN3 모델로 오려내는데, 아직 설치되어 있지 않습니다. 지금 설치할까요? ' + (walkSetup.bytes ? '약 ' + Math.round(walkSetup.bytes / 1e6) + 'MB를' : '작은 연결 파일을') + ' 한 번 내려받고 ComfyUI를 다시 시작합니다.')}</span><button type="button" class="lu-word" data-lu-act="setup-yes">${L('Install', '설치')}</button><button type="button" class="lu-word" data-lu-act="ask-no">${L('Not now', '그만두기')}</button>`
         : `<span>${esc(setupWhy(walkSetup) || walkSetup.message || '')}</span><button type="button" class="lu-word" data-lu-act="ask-no">${L('Close', '닫기')}</button>`)
       : asking === 'walk' ? `<span>${L('Make the walk again? The new one replaces this one.', '워킹을 다시 만들까요? 새 워킹이 지금 것을 대신합니다.')}</span><button type="button" class="lu-word" data-lu-act="walk-yes">${L('Make again', '다시 만들기')}</button><button type="button" class="lu-word" data-lu-act="ask-no">${L('Keep', '그만두기')}</button>`
       : `<a class="lu-go" href="${esc(p.composerUrl)}">${L('Open in Create', '만들기에서 열기')} →</a>${walkMaking.has(p.id) ? `<span class="lu-busy">${L('Walk', '워킹')} · ${walkWord(walkMaking.get(p.id))}</span>` : p.roles.fullbody ? `<button type="button" class="lu-word" data-lu-act="walk">${p.walk ? L('Make the walk again', '워킹 다시 만들기') : L('Make a walk', '워킹 만들기')}</button>` : ''}<button type="button" class="lu-word" data-lu-act="rename">${L('Rename', '이름 바꾸기')}</button><button type="button" class="lu-word" data-lu-act="trash">${L('Move to trash', '휴지통으로')}</button>`;
+  }
+  // Why a Character that is already deleted still stands in the trash: the pictures its deletion kept, and who uses them.
+  function keptWhy(item) {
+    const live = item.users.filter(user => !user.deleted), name = user => user.kind === 'character' ? L(`the character ‘${user.title || 'No name'}’`, `캐릭터 ‘${user.title || '이름 없음'}’`)
+      : L(`the saved Create work ‘${user.title || 'Untitled'}’`, `만들기의 ‘${user.title || '이름 없는 작업'}’ 작업`);
+    if (live.length) return L(`${live.map(name).join(', ')} uses it, so it was kept.`, `${live.map(name).join(', ')}에서 쓰고 있어서 남겨 뒀어요.`);
+    if (item.users.length) return L('Only a work in the trash uses it now.', '지금은 휴지통에 있는 작업만 이 사진을 써요.');
+    return { 'used-by-another-saved-work': L('The work that used it is gone now; only the picture is left.', '쓰던 작업은 이제 없어요. 사진만 남았어요.'),
+      'existing-or-borrowed-asset': L('It was not made for this character (a picture brought in), so it was kept.', '이 캐릭터용으로 만든 사진이 아니라(가져온 사진) 남겨 뒀어요.'),
+      'generated-or-owned-by-another-character': L('Another character uses it too, so it was kept.', '다른 캐릭터도 쓰는 사진이라 남겨 뒀어요.'),
+      'files-not-selected': L('You chose to keep the pictures when deleting.', '지울 때 사진은 남기기로 골랐어요.') }[item.reason]
+      || L('It could not be confirmed as this character’s own picture, so it was kept to be safe.', '이 캐릭터가 만든 사진인지 확인되지 않아 안전하게 남겨 뒀어요.');
+  }
+  function keptHtml(p) {
+    const items = p.kept, why = [...new Set(items.map(keptWhy))], user = items.flatMap(item => item.users).find(u => !u.deleted && u.route);
+    return `<span class="lu-kept"><b>${L('Already deleted', '이미 지운 캐릭터')} · ${L(items.length + (items.length === 1 ? ' picture' : ' pictures') + ' left', '남은 사진 ' + items.length + '장')}</b>${esc(why.join(' '))}</span>`
+      + (user ? `<a class="lu-go" href="${esc(user.route)}">${user.kind === 'character' ? L('Open the character', '캐릭터 열기') : L('Open the work', '작업 열기')} →</a>` : '')
+      + (items.length ? `<button type="button" class="lu-word is-warm" data-lu-act="kept-delete">${L('Delete the pictures too', '사진도 지우기')}</button>` : '');
   }
   function closeNear() {
     if (mode !== 'near') return; const fig = figs[at()]; hideShot(); setMode('line'); writeRoute(); if (fig?.fresh) { fig.fresh = false; on = -1; restAt = 0; }
@@ -335,7 +359,7 @@ export function createLibraryLineup({ escapeHtml: esc, toast = () => {}, fetcher
       if (el.dataset.luGo) go(Number(el.dataset.luGo));
       else if (el.dataset.luView) changeView(el.dataset.luView);
       else if (el.dataset.luMade) { if (el.classList.contains('is-on')) { hideShot(); writeRoute(); } else showShot(Number(el.dataset.luMade)); }
-      else if (el.dataset.luAct) { const act = el.dataset.luAct; if (act === 'rename') rename(); else if (act === 'walk') void askWalk(); else if (act === 'walk-yes') void makeWalk(); else if (act === 'setup-yes') void installSetup(); else if (act === 'trash') { asking = 'trash'; paintNear(); } else if (act === 'ask-no') { asking = ''; paintNear(); } else if (act === 'trash-yes') void lifecycle('trash'); else if (act === 'restore') void lifecycle('restore'); else if (act === 'purge') void purge(); }
+      else if (el.dataset.luAct) { const act = el.dataset.luAct; if (act === 'rename') rename(); else if (act === 'walk') void askWalk(); else if (act === 'walk-yes') void makeWalk(); else if (act === 'setup-yes') void installSetup(); else if (act === 'trash') { asking = 'trash'; paintNear(); } else if (act === 'ask-no') { asking = ''; paintNear(); } else if (act === 'trash-yes') void lifecycle('trash'); else if (act === 'restore') void lifecycle('restore'); else if (act === 'purge') void purge(); else if (act === 'kept-delete') { const p = cast[at()]; if (p?.kept?.length) keptDelete.open(p.kept.map(item => ({ kind: 'image', assetId: item.assetId, name: item.name, thumbnailUrl: item.thumbnailUrl }))); } }
       else if (el.dataset.lu === 'say' || el.dataset.lu === 'nsay') speak(el);
       else if (el.dataset.lu === 'back') closeNear();
       else if (el.dataset.lu === 'far' || el.closest('.lu-title')) setMode(mode === 'far' ? 'line' : 'far');

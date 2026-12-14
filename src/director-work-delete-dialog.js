@@ -11,7 +11,9 @@ const reasonKeys = { 'final-result': 'keepFinal', 'final-result-preserved': 'kee
 // review, read and confirm steps; this never classifies or deletes files itself.
 export function createReviewedWorkDeletionDialog({ getRoot, request, isCurrent = () => true, escapeHtml = escape,
   namespace = 'directorWorkDelete', reviewDeletion, readDeletion,
-  confirmDeletion, deletedField = 'workDeleted', className = 'director-work-delete-dialog', extraReasons = {} } = {}) {
+  confirmDeletion, deletedField = 'workDeleted', className = 'director-work-delete-dialog', extraReasons = {}, leftNote = '' } = {}) {
+  // A file whose record is already gone is not 'kept': it is not listed or counted as kept.
+  const kept = items => items.filter(item => item.reason !== 'asset-record-absent');
   const text = (key, values) => t(`${namespace}.${key}`, values), h = escapeHtml;
   let current = null;
   function finish(run, result) {
@@ -45,8 +47,8 @@ export function createReviewedWorkDeletionDialog({ getRoot, request, isCurrent =
       ${!done ? `<label class="asset-delete-check"><input type="checkbox" data-work-delete-materials ${run.deleteMaterials ? 'checked' : ''} ${applying ? 'disabled' : ''}><span><strong>${h(text('option'))}</strong><small>${h(text('optionHelp'))}</small></span></label>` : ''}
       ${run.phase === 'reviewing' ? `<p class="asset-delete-pending" role="status">${h(text('reviewLoading'))}</p>` : applying ? `<p class="asset-delete-pending" role="status">${h(text('confirming'))}</p>` : ''}
       ${error}
-      ${review ? `<p class="asset-operation-count">${h(text('deleting', { count: review.deleting.length }))}</p>${files(review.deleting, text('emptyDelete'))}<p class="asset-operation-count">${h(text('preserved', { count: review.preserved.length }))}</p>${files(review.preserved, text('emptyKeep'))}` : ''}
-      ${run.operation ? `<p class="asset-delete-note">${h(text('deletedCount', { count: run.operation.deletedAssets.length }))} · ${h(text('keptCount', { count: run.operation.preservedAssets.length }))}</p>${fileResults(run)}` : ''}
+      ${review ? `<p class="asset-operation-count">${h(text('deleting', { count: review.deleting.length }))}</p>${files(review.deleting, text('emptyDelete'))}<p class="asset-operation-count">${h(text('preserved', { count: kept(review.preserved).length }))}</p>${files(kept(review.preserved), text('emptyKeep'))}` : ''}
+      ${run.operation ? `<p class="asset-delete-note">${h(text('deletedCount', { count: run.operation.deletedAssets.length }))} · ${h(text('keptCount', { count: kept(run.operation.preservedAssets).length }))}</p>${fileResults(run)}${done && leftNote && kept(run.operation.preservedAssets).length ? `<p class="asset-delete-pending" data-work-delete-left>${h(text(leftNote, { count: kept(run.operation.preservedAssets).length }))}</p>` : ''}` : ''}
       ${!done && !applying ? `<p class="asset-delete-pending">${h(text('nothingDeleted'))}</p>` : ''}
       ${review && !done ? `<p class="asset-delete-note">${h(text('expires', { time: new Date(review.expiresAt).toLocaleTimeString(getLocale() === 'ko' ? 'ko-KR' : 'en-US') }))}</p>` : ''}
     </div><footer>${done ? `<button type="button" class="button" data-work-delete-action="close">${h(text('close'))}</button>` : `<button type="button" class="button" data-work-delete-action="review" ${applying || run.phase === 'reviewing' ? 'disabled' : ''}>${h(text('reviewAgain'))}</button><button type="button" class="button asset-delete-danger asset-delete-permanent" data-work-delete-action="confirm" ${valid ? '' : 'disabled'}>${h(text(applying ? 'confirming' : 'confirm'))}</button>`}</footer>`;
