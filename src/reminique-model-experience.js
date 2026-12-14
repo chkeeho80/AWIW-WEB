@@ -79,17 +79,21 @@ export function renderModelExperience(data,L,esc) {
       const count=(n,ko,en)=>n?L(ko+' '+n+'건',en+' '+n):'';
       const line=(name,counts)=>counts.some(Boolean)?`<div class="rms-sample"><span>${name}</span><span>${counts.filter(Boolean).join(' · ')}</span></div>`:'';
       const paused=row.paused&&data.active&&edits.some(item=>item.kind===row.kind&&item.scene===row.scene&&item.field===row.field&&item.value===row.value);
+      const composer=row.composer||{};
+      const home=key=>row[key]-(composer[key]||0);
       return `<section><div class="rms-edit-target"><span>${label(row)}</span><b>${value(row)}</b></div>
-        ${line(L('바로 제작','Quick creation'),[count(row.automatic,'자동 적용','Applied automatically')])}
-        ${line(L('자동 적용 확인 후','After preview'),[count(row.kept,'유지','Kept'),count(row.changed,'변경','Changed')])}
-        ${line(L('제안 선택 후','After selection'),[count(row.selected,'유지','Kept'),count(row.revised,'변경','Changed')])}
+        ${line(L('만들기 · 직접 적용','Create · Applied by you'),[count(composer.selected,'유지','Kept'),count(composer.revised,'직접 변경','Edited')])}
+        ${line(L('만들기 · 자동 적용','Create · Automatic'),[count(composer.automatic,'자동 저장','Saved automatically'),count(composer.changed,'직접 변경','Edited'),count(composer.kept,'다시 선택','Restored by you')])}
+        ${line(L('바로 제작','Quick creation'),[count(home('automatic'),'자동 적용','Applied automatically')])}
+        ${line(L('자동 적용 확인 후','After preview'),[count(home('kept'),'유지','Kept'),count(home('changed'),'변경','Changed')])}
+        ${line(L('제안 선택 후','After selection'),[count(home('selected'),'유지','Kept'),count(home('revised'),'변경','Changed')])}
         ${line(L('제안 미선택','Option skipped'),[row.skipped&&L(row.skipped+'건',String(row.skipped))])}
         ${paused?`<small>${L('여러 날에 걸쳐 바꾼 값이라 다시 고르기 전까지는 선택지로만 보여요.','Changed on multiple days. Offered as an option until you choose it again.')}</small>`:''}</section>`;
     }
     const review=outcomes.length?`<details class="rms-assessment rms-edit-outcomes">
       <summary>${L('레미니크 제안 이후','After Reminique suggestions')}</summary>
-      <p>${L('지난 90일간 저장한 설정을 제안값별로 모았어요. 조정 화면을 건너뛴 자동 적용이나 선택하지 않은 제안으로 취향을 판단하지 않아요.',
-        'Saved settings by proposed value over 90 days. Automatic saves without review and skipped options do not count as preferences.')}</p>
+      <p>${L('지난 90일간 저장한 설정을 제안값별로 모았어요. 만들기에서 적용한 값을 직접 고쳐 저장하면 같은 기록을 갱신해요. 자동 저장이나 닫은 제안으로 취향을 판단하지 않아요.',
+        'Settings saved in the last 90 days, grouped by suggested value. Saving an edit in Create updates that same record. Automatic saves and dismissed suggestions do not count as preferences.')}</p>
       ${outcomes.map(outcome).join('')}</details>`:'';
     if(!edits.length)return review;
     function status(row){

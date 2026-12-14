@@ -4,8 +4,12 @@ import { takeSettingGesture } from './settings-controls.js';
 // Selection evidence lives only in this editor instance. Never put it in
 // a project, recovery cache, undo snapshot or an AI request.
 export function createWorkControls(surface){
-  const pending=new Map();
-  const recall=createComposerRecall(surface);
+  const pending=new Map(),duringSave=new Set();
+  const recall=createComposerRecall(surface,(owner,item)=>{
+    if(!item.receipt)return;
+    const key=JSON.stringify([owner.work,owner.scene,item.field,'proposal']);
+    pending.set(key,{work:owner.work,token:item.receipt});
+  });
   function mount(root,signal,current,inspect){
     pending.clear();
     if(!['image','video','edit','music','voice'].includes(surface))return;
@@ -48,6 +52,19 @@ export function createWorkControls(surface){
       if(!direct)return;
       const owner=current();
       if(!owner?.work)return;
+      const saving=surface==='video'&&owner.work==='new'&&inspect?.()?.initialSave;
+      if(saving){
+        const ready=saving.then(()=>{
+          const saved=current();
+          if(!signal.aborted&&saved?.scene===owner.scene&&saved.work!=='new')return record(saved,field,value,target);
+        }).catch(()=>{});
+        duringSave.add(ready);
+        void ready.finally(()=>duringSave.delete(ready));
+        return;
+      }
+      record(owner,field,value,target);
+    }
+    function record(owner,field,value,target){
       const key=JSON.stringify([owner.work,owner.scene,field]);
       if(value==null||typeof value==='number'&&!Number.isFinite(value)||target.validity?.valid===false||
           field==='shape'&&!['portrait','landscape','square'].includes(value)){
@@ -59,7 +76,7 @@ export function createWorkControls(surface){
       pending.set(key,entry);
       // Optional, local, and off the save path. A late or failed response
       // simply leaves this gesture out of the next successful save.
-      void fetch('/api/reminique/model-experience',{method:'POST',signal,
+      return fetch('/api/reminique/model-experience',{method:'POST',signal,
         headers:{'Content-Type':'application/json','X-AWIW-Request':'1'},
         body:JSON.stringify({action:'control',surface,...owner,field,value})})
         .then(response=>response.ok?response.json():null)
@@ -77,5 +94,11 @@ export function createWorkControls(surface){
     }
     return tokens.length?{'X-AWIW-Work-Controls':tokens.slice(-12).join(',')}:{};
   }
-  return {mount,take,fresh:recall.fresh};
+  // Only the immediate follow-up save can outrun a gesture that had
+  // to wait for the permanent video id. Never block on a slow service.
+  async function settleInitial(){
+    if(!duringSave.size)return;
+    await Promise.race([Promise.all(duringSave),new Promise(resolve=>setTimeout(resolve,100))]);
+  }
+  return {mount,take,fresh:recall.fresh,settleInitial};
 }

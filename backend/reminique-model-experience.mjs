@@ -101,7 +101,7 @@ function writerId(brain) {
 
 export function createModelExperience({open,status,now=Date.now,allowPictureSuggestion}) {
   const pending = new Map();
-  const controls=createWorkControls({open,settings,now});
+  const controls=createWorkControls({open,settings,now,optedOut});
   const corrections = createCorrectionChoices({open,settings,now,painters,allowPictureSuggestion});
   const routing = createWriterRouting({open,settings,now,allowPictureSuggestion,writers,selection});
   let reference, patterns;
@@ -127,7 +127,7 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
     if(!isWorkspaceRequest())throw failure(403);
     const {surface,idea}=body;
     if(!['image','video','music','voice'].includes(surface)||typeof idea!=='string'||idea.length>4000||
-        (surface==='voice'&&idea!=='')||Object.keys(body).some(key=>!['action','surface','idea'].includes(key)))throw failure(400);
+        (surface==='voice'&&idea!=='')||!controls.validRecall(body))throw failure(400);
     const empty={choices:[]};
     if(optedOut(idea)||requestIntent(requestWords(idea))!=='standard')return empty;
     const initial=settings();
@@ -138,7 +138,8 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
     const current=settings();
     if(!isWorkspaceRequest()||initial.scope!==current.scope||!current.active)return empty;
     const blocked=new Set([...initial.blocked,...current.blocked]);
-    return {choices:composerChoices(open(),blocked,now(),surface,idea,stated,current.style)};
+    const eligible=composerChoices(open(),blocked,now(),surface,idea,stated,current.style);
+    return controls.propose(body,eligible,current.scope);
   }
   function report(body) {
     if (!isWorkspaceRequest()) throw failure(403);
@@ -158,6 +159,7 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
         if (clear) db.exec('DELETE FROM memory_model_checks; DELETE FROM memory_draft_pairs; DELETE FROM memory_manual_edits; DELETE FROM memory_edit_outcomes');
         db.exec('COMMIT');
         pending.clear();
+        controls.clear();
         routing.clear();
       } catch (error) { db.exec('ROLLBACK'); throw error; }
     }

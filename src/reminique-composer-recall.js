@@ -18,7 +18,7 @@ function label({field,value}){
 
 // A proposal belongs to one new document, not to the tab's URL or the
 // previously selected work. The first video scene survives its initial save.
-export function createComposerRecall(surface){
+export function createComposerRecall(surface,remember=()=>{}){
   let active,clear=()=>{};
   function fresh(id){
     clear();
@@ -119,7 +119,7 @@ export function createComposerRecall(surface){
       }
       return result;
     }
-    function offer(work,items){
+    function offer(work,items,confirmation){
       const box=strip=doc.createElement('div');
       box.setAttribute('data-work-accessory','');
       box.className='rwc-offer';box.setAttribute('role','group');
@@ -141,11 +141,12 @@ export function createComposerRecall(surface){
       dismiss.textContent='×';dismiss.title=korean()?'이번 작업에서 제안 닫기':'Dismiss for this work';
       dismiss.setAttribute('aria-label',dismiss.title);
       dismiss.onclick=()=>fresh();
-      apply.onclick=()=>{
+      apply.onclick=event=>{
+        if(!event.isTrusted||apply.disabled)return;
         apply.disabled=true;
         // Recheck consent, saved preferences and controls at selection time.
         const serial=version;
-        void refresh(work,serial,items).catch(()=>{if(serial===version)clear();});
+        void refresh(work,serial,items,confirmation).catch(()=>{if(serial===version)clear();});
       };
       box.append(apply,dismiss);
       const attach=()=>{
@@ -156,29 +157,47 @@ export function createComposerRecall(surface){
       observer=new doc.defaultView.MutationObserver(attach);
       observer.observe(root,{childList:true,subtree:true});attach();
     }
-    async function refresh(work,serial,selection){
+    async function refresh(work,serial,selection,confirm){
       const before=read(work);
       if(!before){if(selection)clear();return;}
+      // A video's first autosave changes its work id but preserves the
+      // scene. Wait off the saving path and issue receipts for the final id.
+      if(before.snap.initialSave){
+        await before.snap.initialSave;
+        if(serial===version)return refresh(work,serial,selection,confirm);
+        return;
+      }
+      const requested=owner();
       const response=await fetch('/api/reminique/model-experience',{method:'POST',signal,
         headers:{'Content-Type':'application/json','X-AWIW-Request':'1'},
-        body:JSON.stringify({action:'compose',surface,idea:before.idea})});
+        body:JSON.stringify({action:'compose',surface,idea:before.idea,...requested,confirm})});
       const data=response.ok?await response.json():null;
       if(serial!==version)return;
       const context=read(work);
       if(!data?.choices?.length||context?.key!==before.key){clear();return;}
+      const target=owner();
+      if(surface==='video'&&requested.work==='new'&&(target.work!=='new'||context.snap.initialSave)){
+        // The old one-use confirmation may already have been consumed.
+        return refresh(work,serial,selection);
+      }
+      if(selection&&!confirm&&data.offer)return refresh(work,serial,selection,data.offer);
+      const apply=item=>{
+        remember(target,item);
+        item.apply();
+      };
       if(selection){
         const approved=data.choices.filter(row=>selection.some(prev=>prev.field===row.field&&prev.value===row.value));
         const selected=changes(context,approved,work);
         fresh();
-        for(const item of selected)item.apply();
+        for(const item of selected)apply(item);
         return;
       }
       const options=changes(context,data.choices,work);
       for(const item of options.filter(row=>row.automatic)){
-        touch(item.field);item.apply();
+        touch(item.field);apply(item);
       }
       const remaining=options.filter(row=>!row.automatic);
-      if(remaining.length)offer(work,remaining);
+      if(remaining.length)offer(work,remaining,data.offer);
     }
     function input(event){
       if(!matches(active))return;

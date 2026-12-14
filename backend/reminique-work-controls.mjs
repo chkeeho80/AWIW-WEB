@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { videoFrameGrid } from './comfy-video-workflow.mjs';
 import { requestedVideoFrameCount } from '../src/composer-video-duration.js';
 import { workControlTokens } from './reminique-assist.mjs';
-import { allowed, valid, sceneFor } from './reminique-manual-edits.mjs';
+import { allowed, valid, composerScene, storeEditOutcomes } from './reminique-manual-edits.mjs';
 import { requestIntent, requestWords } from './reminique-intent.mjs';
 
 const fields={image:['shape'],video:['shape','seconds','generateAudio'],music:['seconds','bpm'],voice:['voice'],edit:['shape']};
@@ -45,24 +45,85 @@ function control(surface,field,item,sceneId,requested){
 
 const rows=(surface,state)=>surface==='video'?(state?[state]:[]):surface==='edit'?state?.works||[]:state?.items||[];
 
-// A gesture is only a candidate. The matching save has to commit in the
-// same workspace, during the same recording epoch, with that actual value.
-export function createWorkControls({open,settings,now}){
-  const pending=new Map();
+// Work identities and scene ids are opaque outside this module. A later
+// correction is linked only in the same recording and reference scope.
+const feedbackKey=(work,scene,scope)=>work+':'+createHash('sha256').update(JSON.stringify([scene,scope])).digest('hex');
+const maxAge=90*86400000;
+const matches=(entry,value,item)=>control(entry.surface,entry.field,item,entry.scene,value)===value;
+
+function recordFeedback(db,entry,blocked,time){
+  const {asset,kind,context:scene,field,proposal,edit,item,prior}=entry;
+  if(proposal){
+    const value=proposal.value,selected=proposal.mode==='selected';
+    const applied=matches(entry,value,item);
+    // A person's correction and the original application may be flushed
+    // together. Never infer a correction from an unrelated automatic save.
+    if(matches(entry,value,prior)||(!applied&&!edit))return 0;
+    const outcome=applied?proposal.mode:selected?'revised':'changed';
+    return storeEditOutcomes(db,asset,[{kind,scene,field,value,outcome}],blocked,time);
+  }
+  if(!edit||!prior)return 0;
+  const row=db.prepare('SELECT proposed,outcome FROM memory_edit_outcomes WHERE asset=? AND field=? AND kind=? AND scene=? AND at>? AND at<=?')
+    .get(asset,field,kind,scene,time-maxAge,time);
+  if(!row)return 0;
+  const value=JSON.parse(row.proposed);
+  if(!valid(kind,field,value))return 0;
+  const was=matches(entry,value,prior),is=matches(entry,value,item);
+  if(was===is)return 0;
+  const picked=row.outcome==='selected'||row.outcome==='revised';
+  const next=picked?(is?'selected':'revised'):(is?'kept':'changed');
+  if(next===row.outcome)return 0;
+  return db.prepare('UPDATE memory_edit_outcomes SET outcome=?,at=? WHERE asset=? AND field=?')
+    .run(next,time,asset,field).changes;
+}
+
+// Evidence is issued only for the current workspace. A visible suggestion
+// cannot be submitted as a selection until it is checked again on Apply.
+export function createWorkControls({open,settings,now,optedOut}){
+  const pending=new Map(),offers=new Map();
+  function remember(map,data,ttl=120000){
+    const time=now();
+    for(const [key,p] of map)if(p.until<=time)map.delete(key);
+    if(map.size>=256)map.delete(map.keys().next().value);
+    const token=randomUUID();
+    map.set(token,{...data,until:time+ttl});
+    return token;
+  }
+  const owner=({surface,work,scene})=>identifier(work)&&(surface==='video'?identifier(scene):scene===undefined);
+  function validRecall(body){
+    if(Object.keys(body).some(key=>!['action','surface','idea','work','scene','confirm'].includes(key)))return false;
+    if(body.work===undefined)return body.scene===undefined&&body.confirm===undefined;
+    return owner(body)&&(body.confirm===undefined||identifier(body.confirm));
+  }
+  function propose({surface,idea,work,scene,confirm},choices,scope){
+    if(!work||!choices.length)return {choices};
+    const context=composerScene(surface,idea),base={surface,work,scene,scope,context};
+    const query=createHash('sha256').update(idea).digest('hex');
+    if(confirm){
+      const offer=offers.get(confirm);
+      offers.delete(confirm);
+      // A transient video gains its permanent id at the first autosave.
+      if(!offer||offer.until<=now()||offer.scope!==scope||offer.surface!==surface||offer.query!==query||
+        offer.scene!==scene||(offer.work!==work&&!(surface==='video'&&offer.work==='new')))return {choices:[]};
+      choices=choices.filter(c=>!c.automatic&&offer.items.some(o=>o.field===c.field&&o.value===c.value));
+    }
+    const items=choices.filter(c=>!c.automatic);
+    const result=choices.map(c=>{
+      if(!confirm&&!c.automatic)return c;
+      const receipt=remember(pending,{...base,field:c.field,value:c.value,mode:confirm?'selected':'automatic'});
+      return {...c,receipt};
+    });
+    if(!confirm&&items.length)return {choices:result,offer:remember(offers,{...base,query,items},30*60000)};
+    return {choices:result};
+  }
   function issue(body){
     const {surface,field,work,scene,value}=body;
     const kind=kindOf(surface);
     if(typeof surface!=='string'||!Object.hasOwn(fields,surface)||!fields[surface].includes(field)||!valid(kind,field,value)||
-        !identifier(work)||(surface==='video'?!identifier(scene):scene!==undefined)||
-        Object.keys(body).some(k=>!['action','surface','field','work','scene','value'].includes(k)))return {};
+        !owner(body)||Object.keys(body).some(k=>!['action','surface','field','work','scene','value'].includes(k)))return {};
     const {scope,blocked}=settings();
     if(!scope||!allowed(kind,field,blocked))return {};
-    const time=now();
-    for(const [key,p] of pending)if(p.until<=time)pending.delete(key);
-    if(pending.size>=256)pending.delete(pending.keys().next().value);
-    const token=randomUUID();
-    pending.set(token,{surface,field,work,scene,value,scope,until:time+120000});
-    return {token};
+    return {token:remember(pending,{surface,field,work,scene,value,scope})};
   }
   function commit(surface,before,after){
     if(!Object.hasOwn(fields,surface))return;
@@ -71,7 +132,7 @@ export function createWorkControls({open,settings,now}){
     const active=new Map(entries.filter(row=>!row.deletedAt).map(row=>[row.id,row]));
     const removed=previous.filter(row=>!row.deletedAt&&!active.has(row.id));
     if(!tokens.length&&!removed.length)return;
-    const db=open(),time=now(),{scope,blocked}=settings(),kind=kindOf(surface),changes=[];
+    const db=open(),time=now(),{scope,blocked}=settings(),kind=kindOf(surface),changes=new Map();
     for(const token of tokens){
       const p=pending.get(token);
       if(!p||p.surface!==surface)continue;
@@ -80,28 +141,43 @@ export function createWorkControls({open,settings,now}){
       const fresh=p.work==='new'&&(surface==='edit'||surface==='video');
       if(fresh&&(previous.length||entries.length!==1))continue;
       const item=fresh?entries[0]:active.get(p.work);
-      if(!item||!identifier(item.id)||item.deletedAt)continue;
+      if(!item||!identifier(item.id)||item.deletedAt||item.purgedAt)continue;
       const prior=previous.find(row=>row.id===item.id);
       if(prior?.deletedAt||item.restoredAt!==prior?.restoredAt)continue;
-      if(control(surface,p.field,item,p.scene,p.value)!==p.value||control(surface,p.field,prior,p.scene,p.value)===p.value)continue;
-      const draft=surface==='video'?item.scenes.find(row=>row.id===p.scene).settings:item.snapshot?.draft;
-      const text=String(draft?.prompt||'').slice(0,4000);
-      if(requestIntent(requestWords(text))!=='standard')continue;
-      // Never persist prompt text or a work name. Count a work once per
-      // field per local day, even across retries, scenes and autosaves.
-      const asset=workHash(surface,item.id)+':'+new Date(time).toDateString();
-      changes.push([asset,kind,sceneFor(kind,text),p.field,JSON.stringify(p.value),time]);
+      const draft=surface==='video'?item.scenes?.find(row=>row.id===p.scene)?.settings:item.snapshot?.draft;
+      const text=String(surface==='music'?draft?.style||'':draft?.prompt||'');
+      if(text.length>4000||optedOut(text)||requestIntent(requestWords(text))!=='standard')continue;
+      const context=composerScene(kind,text);
+      if(p.mode&&p.context!==context)continue;
+      const work=workHash(surface,item.id),asset=feedbackKey(work,p.scene,scope),key=asset+':'+p.field;
+      const entry=changes.get(key)||{work,asset,kind,surface,context,scene:p.scene,field:p.field,item,prior};
+      if(p.mode)entry.proposal=p;
+      else if(matches(entry,p.value,item))entry.edit=p;
+      else continue;
+      changes.set(key,entry);
     }
-    if(!changes.length&&!removed.length)return;
+    if(!changes.size&&!removed.length)return;
     db.exec('BEGIN IMMEDIATE');
     try{
       let count=0;
-      for(const item of removed)count+=db.prepare('DELETE FROM memory_manual_edits WHERE asset GLOB ?').run(workHash(surface,item.id)+':*').changes;
-      for(const args of changes)count+=db.prepare('INSERT INTO memory_manual_edits(asset,kind,scene,field,value,at) VALUES(?,?,?,?,?,?) '+
-        'ON CONFLICT(asset,field) DO UPDATE SET scene=excluded.scene,value=excluded.value,at=excluded.at').run(...args).changes;
+      for(const item of removed){
+        const prefix=workHash(surface,item.id)+':*';
+        count+=db.prepare('DELETE FROM memory_manual_edits WHERE asset GLOB ?').run(prefix).changes;
+        count+=db.prepare('DELETE FROM memory_edit_outcomes WHERE asset GLOB ?').run(prefix).changes;
+      }
+      for(const entry of changes.values()){
+        const {work,context,field,edit,proposal,prior}=entry;
+        count+=recordFeedback(db,entry,blocked,time);
+        if(!edit||matches(entry,edit.value,prior)||edit.value===proposal?.value)continue;
+        // One direct preference vote per work, field and local day.
+        const asset=work+':'+new Date(time).toDateString();
+        count+=db.prepare('INSERT INTO memory_manual_edits(asset,kind,scene,field,value,at) VALUES(?,?,?,?,?,?) '+
+          'ON CONFLICT(asset,field) DO UPDATE SET scene=excluded.scene,value=excluded.value,at=excluded.at')
+          .run(asset,kind,context,field,JSON.stringify(edit.value),time).changes;
+      }
       if(count)db.exec('UPDATE memory_model_control SET revision=revision+1');
       db.exec('COMMIT');
     }catch(error){db.exec('ROLLBACK');throw error;}
   }
-  return {issue,commit};
+  return {issue,commit,validRecall,propose,clear(){pending.clear();offers.clear();}};
 }

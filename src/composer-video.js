@@ -574,7 +574,9 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
   async function flushSave({saveKind='auto'}={}){
     if(readOnlyProject()||noticeBlocked()){clearTimeout(saveTimer);writeStorage();return;}
     const target=state.project,local=transientRecord();
-    if(local){clearTimeout(saveTimer);if(!state.dirty&&saveKind!=='manual')return;await materializeTransient(local,{saveKind});}
+    if(local){clearTimeout(saveTimer);if(!state.dirty&&saveKind!=='manual')return;await materializeTransient(local,{saveKind});
+      if(state.project===target&&state.dirty)await controls.settleInitial();
+    }
     if(state.project!==target)return;
     clearTimeout(saveTimer);if(savePromise){await savePromise;if(state.dirty||saveKind==='manual')return flushSave({saveKind});return;}
     if(!state.project||!state.dirty&&saveKind!=='manual')return;
@@ -1960,7 +1962,7 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
     controls.mount(host,signal,()=>scene()&&!noticeBlocked()&&!readOnlyProject()&&!busyProject()
       ? {work:transientRecord()?'new':state.project.id,scene:scene().id}:null,()=>{
         if(state.conflict||state.project.scenes.length!==1||state.project.clips?.length||scene().candidates?.length)return;
-        return {draft:state.draft,recipe:recipe()};
+        return {draft:state.draft,recipe:recipe(),initialSave:transientRecord()?.promise};
       });
     bindComposerRecentThumbnails(host,{signal});
     modelNotice.mount(host.querySelector('[data-cv-model-notice-dialog]'));
