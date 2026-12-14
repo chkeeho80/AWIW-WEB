@@ -78,7 +78,8 @@ export async function referenceFor(input,context,signal) {
   const read=scope.getStore();
   if (!read || !context) return input;
   const topics=workspaceTopics(context,true);
-  if (!topics.size) return input;
+  const localSound=context.onVideoSound && automaticTopics(['sound'],context.text).has('sound');
+  if (!topics.size && !localSound) return input;
   const timeout=AbortSignal.timeout(3000);
   const bound=signal?AbortSignal.any([signal,timeout]):timeout;
   let stop;
@@ -89,6 +90,8 @@ export async function referenceFor(input,context,signal) {
     });
     const brief=await Promise.race([read(bound),interrupted]);
     if (bound.aborted || !brief) return input;
+    // This output switch is applied locally. Do not include it in the writer's brief.
+    if (localSound) workspaceHint(brief,new Set(['sound']),context.task,context.text,values=>context.onVideoSound(values.sound));
     const personal=context.task==='companion' && brief.recording && brief.reference?.enabled && !brief.unavailable
       ? context.preferences?.(workspaceTopics(context),brief.items) : '';
     const hint=[personal,workspaceHint(brief,topics,context.task,context.text,context.onDefaults)].filter(Boolean).join('\n');

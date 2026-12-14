@@ -32,7 +32,7 @@ function choice(text, options, fallback) {
 
 // Home offers three sizes. A ratio can determine orientation, not exact pixels.
 // Avoid converting times, dates or counts into a canvas direction.
-function framing(text, fallback) {
+export function framing(text, fallback) {
   const aspect = /(?<!\d)(\d{1,4})\s*(:|x|×|대|by)\s*(\d{1,4})(?!\d)/gi;
   const words = text.replace(aspect, (raw, w, separator, h, index) => {
     if (!+w || !+h) return raw;
@@ -87,6 +87,23 @@ function restoreWeather(prompt) {
   return prompt.replace(/\brainy\b/gi, positive('post-rain'))
     .replace(/\b(?:in|under) (?:the |a )?(?:light |heavy |pouring )?rain\b/gi, positive('after the rain'))
     .replace(/\b(?:it is (?:still )?raining|rain (?:is )?(?:falling|falls|pouring|pours)(?: gently| softly| heavily| down)?|falling rain)\b/gi, positive('the rain has stopped'));
+}
+
+// The same quoted lettering and weather safeguards apply to a single shot.
+export function alignShot(text,prompt,shape) {
+  const clear=choice(text,{afterRain}) && !activeRain.test(text) &&
+    !/다시\s*비|비가\s*다시|\brain(?:s|ing)? again\b/i.test(text);
+  let result=prompt.split(new RegExp('('+quoted.source+')','g')).map((part,i)=>{
+    if (i%2) return part;
+    if (shape) part=alignFraming(part,shape).replace(/\b(vertical|horizontal|portrait|landscape|square)(?=[- ](?:video|clip|shot)\b)/gi,
+      (word,index)=>negative.test(part.slice(0,index))?word:{portrait:'vertical',landscape:'horizontal',square:'square'}[shape]);
+    if (clear) part=restoreWeather(part)
+      .replace(/\bduring (?:the |a )?(?:light |heavy |gentle )?rain\b/gi,'after the rain')
+      .replace(/\braindrops falling (?:softly|gently|steadily)\b/gi,'raindrops glistening on wet surfaces');
+    return part;
+  }).join('');
+  if (clear && !afterRain.test(result.replace(quoted,' '))) result='The rain has stopped. '+result;
+  return result.length<=4000?result:prompt;
 }
 
 function gradeTargets(text, defaults) {

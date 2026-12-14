@@ -10,16 +10,17 @@ const labels = {
 };
 const label = key => labels[key] ? l(...labels[key]) : '';
 export function pictureWriter(offer){
+  const video=offer.medium==='video';
   const remote=offer.options.some(item=>item.kind==='paid');
   const notice=offer.reason==='unavailable'?
-    l('쓸 수 있는 초안 AI가 없어요. 입력한 문장으로 그림을 만들까요?', 'No draft writer is ready. Make a picture using your exact text?'):
-    offer.reason==='alternative'?l('이번 그림 조건을 더 꾸준히 맞춘 구독 AI가 있어요.', 'Another subscription matched these picture targets more consistently.'):
-    offer.reason==='local-proven'?l('이 기기에서 이번 그림 조건을 꾸준히 맞췄어요.', 'Local drafts consistently met these picture targets.'):
+    l('쓸 수 있는 초안 AI가 없어요. 입력한 문장을 그대로 쓸까요?', 'No draft writer is ready. Use your exact text?'):
+    offer.reason==='alternative'?l('이번 조건을 더 꾸준히 맞춘 구독 AI가 있어요.', 'Another subscription matched these targets more consistently.'):
+    offer.reason==='local-proven'?l('이 기기에서 이번 조건을 꾸준히 맞췄어요.', 'Local drafts consistently met these targets.'):
     l('이번 초안을 누구에게 맡길까요?', 'Who should write this draft?');
   const text=notice+(remote?l(' 구독 AI를 고르면 요청과 허용한 참고 내용이 해당 서비스로 한 번 전송돼요.',
     ' Choosing a subscription sends your request and allowed references to that service once.'):'');
   const options=offer.options.map(({id,kind,name})=>{
-    const title=kind==='original'?l('원문으로 그림 만들기','Draw from original text'):
+    const title=kind==='original'?(video?l('원문으로 영상 만들기','Make video from original text'):l('원문으로 그림 만들기','Draw from original text')):
       kind==='local'?l('로컬 AI','Local AI')+' · '+name:name;
     const best=offer.recommended===id;
     return {id,title:best?title+l(' · 추천',' · Suggested'):title,best};
@@ -40,6 +41,7 @@ const difference = {
   mutedColor:['요청보다 채도가 낮아요.','Colors are more muted than requested.'],richerColor:['요청보다 채도가 높아요.','Colors are more saturated than requested.'],
 };
 export function reviewLabel(review) {
+  if(review?.kind==='video')return l('레미니크 · 영상 확인','Reminique · Check video');
   return review?.canCorrect ? l('레미니크 · 보정 제안','Reminique · Adjustment') : l('레미니크 · 결과 확인','Reminique · Check image');
 }
 
@@ -74,18 +76,46 @@ export function showPictureReview(host,job,fetcher,onClose) {
   const controller=new AbortController();
   const file=id=>'/api/gallery/images/'+encodeURIComponent(id)+'/file';
   const grid=add(dialog,'div','rp-content');
-  const photo=add(grid,'div','rp-photo'), image=add(photo,'img');
-  image.alt=l('완성된 그림','Finished image');
+  const video=review.kind==='video';
+  const photo=add(grid,'div','rp-photo'), image=add(photo,video?'video':'img');
   const panel=add(grid,'div','rp-panel');
   const head=add(panel,'div','rp-head');
   add(head,'span','rp-name',l('✧  레미니크','✧  Reminique'));
   const close=button(head,'rp-close','×',()=>dialog.close());
   close.setAttribute('aria-label',l('닫기','Close'));
-  const title=add(panel,'h2','',l('그림이 어떻게 나왔을까?','How did it turn out?'));
+  const title=add(panel,'h2','',video?l('저장한 영상 확인','Check the saved video'):l('그림이 어떻게 나왔을까?','How did it turn out?'));
   dialog.setAttribute('aria-label',title.textContent);
   const subtitle=add(panel,'p','rp-note',l('최종 생성 문장과 화면 설정을 그림 전체의 측정값과 비교했어요.','Checked the final prompt and framing against whole-image measurements.'));
   const rows=add(panel,'div','rp-rows');
   const note=add(panel,'p','rp-note');
+  dialog.onclose=()=>{controller.abort();if(video)image.pause();dialog.remove();onClose?.();};
+  dialog.onclick=event=>{if(event.target===dialog)dialog.close();};
+  if(video){
+    image.controls=true;image.playsInline=true;image.preload='metadata';image.src=file(assetId);
+    image.setAttribute('aria-label',l('저장한 영상','Saved video'));
+    const names={direction:l('화면','Frame'),duration:l('길이','Duration'),sound:l('오디오','Audio')};
+    const seconds=value=>Number(value.toFixed(2))+l('초','s');
+    const format=(topic,value)=>value==null?'—':topic==='direction'?label(value):
+      topic==='duration'?seconds(value):value?l('있음','Track'):l('없음','None');
+    subtitle.textContent=review.unavailable?l('파일을 읽지 못해 확인을 보류했어요.','Could not inspect this file.'):
+      l('생성 설정과 저장된 파일을 비교했어요.','Generation settings compared with the saved file.');
+    for(const {topic,target,actual,state} of review.checks){
+      const row=add(rows,'div','rp-line');
+      add(row,'b','',names[topic]);
+      add(row,'span','rp-target',format(topic,target)+' → '+format(topic,actual));
+      add(row,'span','rp-'+state,label(state));
+    }
+    const size=review.width?l('저장본 ','Saved ')+review.width+' × '+review.height+' · ':'';
+    add(panel,'p','rp-note',l('길이는 한 프레임까지 차이를 허용해요. 오디오는 트랙 유무만 확인해요. 소리와 장면은 직접 재생해 보세요.',
+      'Duration allows one frame of variation. Only audio track presence is checked. Play the clip to judge the sound and scene.'));
+    note.textContent=size+l('생성 설정 ','Sent ')+review.frames+l('프레임',' frames')+' · '+review.fps+' fps';
+    const duration=review.checks.find(row=>row.topic==='duration');
+    if(duration && Math.abs(duration.target-review.requested)>.001)
+      subtitle.textContent+=' '+l('요청한 '+seconds(review.requested)+'를 모델에 맞춰 '+seconds(duration.target)+'로 보냈어요.',
+        'Your '+seconds(review.requested)+' request was rounded to '+seconds(duration.target)+' for this model.');
+    dialog.showModal();close.focus();return dialog;
+  }
+  image.alt=l('완성된 그림','Finished image');
   const actions=add(panel,'div','rp-actions');
   const pick=add(panel,'div','rp-pick');
   const scene=add(panel,'div','rp-scene');
@@ -200,8 +230,6 @@ export function showPictureReview(host,job,fetcher,onClose) {
       add(scene,'p','rp-note',l('이 기기에서만 그림과 생성 문장을 비교해요.','Compares the image and prompt on this device only.'));
     }
   }
-  dialog.onclose=()=>{controller.abort();dialog.remove();onClose?.();};
-  dialog.onclick=event=>{if(event.target===dialog)dialog.close();};
   paint();dialog.showModal();close.focus();
   return dialog;
 }

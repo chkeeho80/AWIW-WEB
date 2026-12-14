@@ -52,6 +52,15 @@ function envelope(pcm) {
 }
 // Read only registered originals. Temporary media lives in memory, never in
 // the journal, a transcript service or the gallery. Seeks are approximate.
+const mediaOptions=kind=>['-v','error','-max_alloc','268435456','-protocol_whitelist','file,pipe','-format_whitelist',
+  kind==='audio'?'wav,mp3,flac,ogg,mov,aac':'mov,matroska,webm,avi'];
+export async function probeRegisteredMedia(source,kind,signal) {
+  const entries='stream=codec_type,width,height,duration:stream_disposition=attached_pic:stream_side_data=rotation:format=duration';
+  const info=JSON.parse(await decode(require('@ffprobe-installer/ffprobe').path,
+    [...mediaOptions(kind),'-show_entries',entries,'-of','json',source.path],signal,131072));
+  await source.assertCurrent();
+  return info;
+}
 export async function sampleMedia(gallery,id,kind,signal){
   const frames=[],segments=[];
   let pcm,duration,hasAudio=false,verify=async()=>{};
@@ -63,9 +72,8 @@ export async function sampleMedia(gallery,id,kind,signal){
     const resolver=kind==='audio'?createRegisteredGalleryMediaResolver({gallery,mediaTypes:(await import('./gallery-audio.mjs')).AUDIO_MIME,mediaLabel:'audio',maxBytes:128*1024*1024}):createComfyVideoAssetResolver({gallery});
     const source=await resolver.resolve(id);
     verify=source.assertCurrent;
-    const options=['-v','error','-max_alloc','268435456','-protocol_whitelist','file,pipe','-format_whitelist',
-      kind==='audio'?'wav,mp3,flac,ogg,mov,aac':'mov,matroska,webm,avi'];
-    const info=JSON.parse(await decode(require('@ffprobe-installer/ffprobe').path,[...options,'-show_entries','stream=codec_type,width,height,duration:format=duration','-of','json',source.path],signal,131072));
+    const options=mediaOptions(kind);
+    const info=await probeRegisteredMedia(source,kind,signal);
     const streams=info.streams||[];
     const stream=streams.find(s=>s.codec_type===kind);
     duration=Number(stream?.duration||info.format?.duration);

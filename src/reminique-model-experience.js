@@ -2,6 +2,7 @@
 // prompts, paths or private experience counts go into provider requests.
 export function renderModelExperience(data,L,esc) {
   const topics = {
+    direction:L('영상 방향','Video orientation'),duration:L('영상 길이','Video duration'),sound:L('영상 소리','Video audio'),
     imageShape:L('화면 비율','Framing'),photoTemperature:L('색온도','Temperature'),
     photoContrast:L('명암 대비','Contrast'),photoSaturation:L('채도','Saturation'),
   };
@@ -21,11 +22,11 @@ export function renderModelExperience(data,L,esc) {
         L('구독 AI를 먼저 써요. 로컬에서 더 꾸준히 맞춘 조건이면 로컬에 맡겨요. 다른 구독 AI는 먼저 물어봐요.',
           'Uses the app order unless local drafts have stronger evidence for these targets. Asks before switching subscriptions.')],
       ['device',L('이 기기에서만','On this device'),
-        L('로컬 AI가 없으면 원문으로 그릴지 물어봐요.',
-          'Local AI only. If unavailable, choose whether to draw from the original text.')],
+        L('로컬 AI가 없으면 원문을 쓸지 물어봐요.',
+          'Local AI only. If unavailable, choose whether to use the original text.')],
       ['ask',L('매번 선택','Choose each time'),
         L('로컬 AI, 구독 AI, 원문 사용 중에서 골라요.',
-          'Before sending, choose an available writer or draw from your original text.')],
+          'Before sending, choose an available writer or use your original text.')],
       ['app',L('앱 기본 순서','App order'),
         L('기록과 관계없이 구독 AI, 로컬 AI 순으로 써요.',
           'Uses the first connected subscription, then local AI, regardless of history.')],
@@ -33,19 +34,19 @@ export function renderModelExperience(data,L,esc) {
     const active=modes.find(([id])=>id===data.writerMode);
     if(!active)return '';
     return `<details class="rms-writer"><summary>${L('초안 맡기기','Draft writer')}<b>${active[1]}</b></summary>
-      <p>${L('홈의 자동·그림과 첫 그림에 적용돼요. 기록을 꺼도 선택한 방식은 유지돼요.',
-        'Applies to Auto and Image on Home, and First picture. The setting stays in effect when tracking is off.')}</p>
+      <p>${L('홈의 자동·그림·영상과 첫 그림에 적용돼요. 기록을 꺼도 선택한 방식은 유지돼요.',
+        'Applies to Auto, Image and Video on Home, and First picture. The setting stays in effect when tracking is off.')}</p>
       ${modes.map(([id,name,note])=>`<button type="button" data-writer="${id}" aria-pressed="${id===active[0]}">
         <strong>${name}</strong><small>${note}</small></button>`).join('')}
-      <p>${L('구독 AI는 요청과 허용된 참고 내용을 해당 서비스에 보내요. 자동 판단에는 그림 초안의 구도와 색 조건을 사흘 이상 확인한 기록만 써요.',
-        'Subscription services receive your request and allowed references. Automatic comparisons use at least three days of framing and color checks.')}</p>
+      <p>${L('구독 AI는 요청과 허용된 참고 내용을 해당 서비스에 보내요. 자동으로 고를 때는 그림의 구도·색과 영상의 방향·길이·소리를 구분하고, 같은 조건을 사흘 이상 확인한 기록만 써요.',
+        'Subscription services receive your request and allowed references. Automatic comparisons require three days of checks per target. Video orientation, duration and audio are separate from image framing and color.')}</p>
     </details>`;
   }
   const resting = (actor,topic)=>reviews.some(row=>row.stage==='draft' && row.actor===actor && row.topic===topic && row.resting);
   function assessment() {
     if (!reviews.length) return data.active ?
-      `<p>${L('레미니크가 조건을 짚어 주거나 모델을 제안한 뒤 그림을 저장하면 그 결과를 여기서 볼 수 있어요.',
-        'After a reminder or model suggestion, save your picture to see the checks here.')}</p>` : '';
+      `<p>${L('레미니크가 조건을 짚어 주거나 모델을 제안한 뒤 작품을 저장하면 그 결과를 여기서 볼 수 있어요.',
+        'After a reminder or model suggestion, save your work to see the checks here.')}</p>` : '';
     const fixed = reviews.reduce((total,row)=>total+row.fixed,0);
     const pauses = reviews.filter(row=>row.resting).length;
     const headline = [
@@ -171,6 +172,9 @@ export function renderModelExperience(data,L,esc) {
     ${data.active && data.items.some(row=>row.stage==='draft' && row.trend==='check' && !resting(row.actor,row.topic))?
       `<p>${L('다음에 같은 AI가 초안을 쓸 때 이번에도 필요한 조건이라면 한 번 더 짚어줘요.',
         'When this writer is used again, relevant checks get an extra reminder in the same request.')}</p>`:''}
+    ${stage('video',L('저장한 영상과 생성 설정 비교','Saved video and generation settings'))}
+    ${data.items.some(row=>row.stage==='video')?`<p>${L('확정한 화면 방향과 프레임 수에 맞는 길이, 오디오 트랙 유무를 비교해요. 장면이나 음질은 평가하지 않아요.',
+      'Checks orientation, duration at the submitted frame rate and audio track presence. It does not judge the scene or sound quality.')}</p>`:''}
     ${stage('render',L('그림에 색을 표현할 때','Rendering the image'))}
     ${data.active && data.items.some(row=>row.stage==='render' && row.trend==='check')?
       `<p>${L('‘한 가지 제안’을 켜면 이런 조건에 꾸준히 맞았던 다른 설치 모델이 있을 때 선택할 수 있어요.',
