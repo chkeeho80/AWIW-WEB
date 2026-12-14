@@ -84,7 +84,7 @@ export function createHomeCreate({ dataDir, picture, media, ask, modelExperience
     return view;
   }
 
-  async function suggest({ idea, kind = 'auto', language = 'ko' } = {}) {
+  async function suggest({ idea, kind = 'auto', language = 'ko', writerChoice } = {}) {
     if (kind !== 'auto' && !HOME_KINDS.includes(kind)) throw fail(400, 'Choose one of the kinds Home can make.', 'invalid-kind');
     const text = typeof idea === 'string' ? idea.trim() : '';
     if (!text || text.length > 600) throw fail(400, 'Describe it in a sentence or two.', 'invalid-idea');
@@ -95,12 +95,18 @@ export function createHomeCreate({ dataDir, picture, media, ask, modelExperience
     const list = kinds.map(name => KIND_RULES[name] + '\n  models: ' + models[name].map(item => `${item.id} (${item.name}: ${item.strengths}${item.owned ? ' On this PC.' : item.owned === false ? ' Needs a download first.' : ''})`).join('; ')).join('\n- ');
     let data, brain;
     const creativeTask = pictureTask(({auto:'home',image:'picture',video:'home-video',music:'music'})[kind],text,receipt);
+    const writer = (kind==='image'||kind==='auto') && modelExperience?.writer?.({
+      source:'home',kind,text,language,choice:writerChoice,task:creativeTask,
+    });
+    if (writerChoice!==undefined && !writer) throw fail(400,'Invalid writer choice.','invalid-writer-choice');
     try {
       const answer = await ask({ maxTokens: 2400,
-        creativeTask,
+        creativeTask,writer,
         system: 'You are the making partner on the home screen of a local creative app. From one sentence, decide ' + (kind === 'auto' ? 'what kind of thing the person wants (image, video, music, sfx or voice; a still picture when unclear) and ' : '') + 'how to make it with one local model. Prefer a model already on this PC when it suits about as well. Keep any people adults. Give the reason in one short sentence in ' + (language === 'en' ? 'English' : 'Korean') + ', naming the model by its display name.\n\nKinds:\n- ' + list,
         prompt: `Idea: ${text}`, schema: { ...HOME_SUGGESTION_SCHEMA, properties: { ...HOME_SUGGESTION_SCHEMA.properties, kind: { type: 'string', enum: kinds } } } });
+      if (answer.writerOffer) return answer;
       ({ data, brain } = answer);
+      if (brain.writerReason==='original') data={kind:'image',model:models.image.find(item=>item.owned)?.id || models.image[0].id,prompt:text,reason:''};
     } catch (error) {
       if (error.code !== 'no-ai') throw error;
       // Without an AI the sentence itself is the prompt for the chosen kind.

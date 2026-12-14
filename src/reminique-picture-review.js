@@ -9,6 +9,30 @@ const labels = {
   match:['일치','Matches'], different:['차이 있음','Differs'], uncertain:['판단 보류','Unclear'],
 };
 const label = key => labels[key] ? l(...labels[key]) : '';
+export function pictureWriter(offer){
+  const remote=offer.options.some(item=>item.kind==='paid');
+  const notice=offer.reason==='unavailable'?
+    l('쓸 수 있는 초안 AI가 없어요. 입력한 문장으로 그림을 만들까요?', 'No draft writer is ready. Make a picture using your exact text?'):
+    offer.reason==='alternative'?l('이번 그림 조건을 더 꾸준히 맞춘 구독 AI가 있어요.', 'Another subscription matched these picture targets more consistently.'):
+    offer.reason==='local-proven'?l('이 기기에서 이번 그림 조건을 꾸준히 맞췄어요.', 'Local drafts consistently met these picture targets.'):
+    l('이번 초안을 누구에게 맡길까요?', 'Who should write this draft?');
+  const text=notice+(remote?l(' 구독 AI를 고르면 요청과 허용한 참고 내용이 해당 서비스로 한 번 전송돼요.',
+    ' Choosing a subscription sends your request and allowed references to that service once.'):'');
+  const options=offer.options.map(({id,kind,name})=>{
+    const title=kind==='original'?l('원문으로 그림 만들기','Draw from original text'):
+      kind==='local'?l('로컬 AI','Local AI')+' · '+name:name;
+    const best=offer.recommended===id;
+    return {id,title:best?title+l(' · 추천',' · Suggested'):title,best};
+  });
+  return {text,options};
+}
+
+export function writerLabel(brain){
+  if(brain?.writerReason==='original')return l('원문 사용','Original text');
+  if(brain?.writerReason==='local-proven')return l('레미니크가 기록을 보고 로컬 AI에 맡겼어요','Local AI chosen from previous checks');
+  if(brain?.kind==='local')return l('로컬 AI 초안','Local draft');
+  return brain?.kind==='paid' && brain.name?brain.name+l(' 초안',' draft'):'';
+}
 const difference = {
   portrait:['결과물은 세로예요.','The image is vertical.'],landscape:['결과물은 가로예요.','The image is horizontal.'],square:['결과물은 정사각형이에요.','The image is square.'],
   warmer:['요청보다 따뜻한 색이 많아요.','Colors lean warmer than requested.'],cooler:['요청보다 차가운 색이 많아요.','Colors lean cooler than requested.'],

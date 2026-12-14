@@ -9,6 +9,7 @@ import { referenceControls } from './reminique-context.mjs';
 import { patternControls } from './reminique-patterns.mjs';
 import { createAssessment, setupAssessment } from './reminique-assessment.mjs';
 import { createCorrectionChoices, setupCorrectionChoices } from './reminique-correction-choices.mjs';
+import { createWriterRouting, setupWriter, writerModes } from './reminique-writer.mjs';
 
 const grades = ['photoTemperature', 'photoContrast', 'photoSaturation'];
 const names = { claude:'Claude', codex:'Codex', grok:'Grok', gemini:'Gemini' };
@@ -40,6 +41,7 @@ export function setupModelExperience(db) {
     END;`);
   setupAssessment(db);
   setupCorrectionChoices(db);
+  setupWriter(db);
 }
 
 const selection = `SELECT c.stage,c.actor,c.topic,c.outcome,c.at,a.action,a.verified,a.other
@@ -82,6 +84,7 @@ function writerId(brain) {
 export function createModelExperience({open,status,now=Date.now,allowPictureSuggestion}) {
   const pending = new Map();
   const corrections = createCorrectionChoices({open,settings,now,painters,allowPictureSuggestion});
+  const routing = createWriterRouting({open,settings,now,allowPictureSuggestion,writers,selection});
   let reference, patterns;
   function settings() {
     const db = open();
@@ -102,16 +105,19 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
     const db = open();
     if (body?.action !== 'read') {
       const clear = body?.action === 'clear';
-      if ((!clear && !(body?.action === 'record' && typeof body.enabled === 'boolean')) ||
+      const writer = body?.action==='writer' && writerModes.includes(body.mode) && Object.keys(body).length===3;
+      if ((!clear && !writer && !(body?.action === 'record' && typeof body.enabled === 'boolean')) ||
           !Number.isSafeInteger(body?.revision)) throw failure(400);
       db.exec('BEGIN IMMEDIATE');
       try {
         const result = db.prepare('UPDATE memory_model_control SET enabled=coalesce(?,enabled),epoch=epoch+1,revision=revision+1 WHERE revision=?')
-          .run(clear ? null : Number(body.enabled), body.revision);
+          .run(clear || writer ? null : Number(body.enabled), body.revision);
         if (!result.changes) throw failure(409);
+        if (writer) db.prepare('UPDATE memory_writer_setting SET mode=? WHERE id=1').run(body.mode);
         if (clear) db.exec('DELETE FROM memory_model_checks');
         db.exec('COMMIT');
         pending.clear();
+        routing.clear();
       } catch (error) { db.exec('ROLLBACK'); throw error; }
     }
     prune(db);
@@ -119,7 +125,8 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
     const rows = db.prepare(selection+' ORDER BY c.at DESC').iterate();
     const summary = summarize(rows,blocked,now());
     const hasRecords = !!summary.items.length || !!db.prepare('SELECT 1 FROM memory_model_checks LIMIT 1').get();
-    return {active,enabled,recording,revision,hasRecords,...summary,corrections:corrections.report(blocked)};
+    const writerMode=db.prepare('SELECT mode FROM memory_writer_setting WHERE id=1').get().mode;
+    return {active,enabled,recording,revision,hasRecords,writerMode,...summary,corrections:corrections.report(blocked)};
   }
 
   // Only a server-issued, one-use receipt can join these two requests.
@@ -254,5 +261,5 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
       } catch { /* Experience is optional. Never invalidate the review or retry a render. */ }
     };
   }
-  return {begin,claim,report,reuse:corrections.reuse};
+  return {begin,claim,report,reuse:corrections.reuse,writer:routing.prepare};
 }

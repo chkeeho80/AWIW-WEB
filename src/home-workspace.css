@@ -125,6 +125,10 @@ body[data-workspace=home] .global-task-status{display:none}
 .hc-words i{font-style:normal;color:#45454d}
 .hc-status{position:absolute;left:50%;bottom:calc(64px*var(--hc-unit));transform:translateX(-50%);z-index:7;display:flex;align-items:center;gap:18px;flex-wrap:wrap;justify-content:center;max-width:80%;font-size:calc(14px*var(--hc-unit));color:#a6a6ad;text-align:center}
 .hc-status[hidden]{display:none}
+.hc-status:has([data-hc-writer]){width:min(680px,88%);max-width:88%;gap:8px 16px;line-height:1.5;text-wrap:balance;word-break:keep-all}
+.hc-status:has([data-hc-writer])>span{flex-basis:100%;color:#dddde2}
+.hc-status:has([data-hc-writer]) button{min-height:36px}
+.hc-status:has([data-hc-writer]) button:focus-visible{outline:2px solid var(--hc-lime);outline-offset:3px}
 .hc-status:has([data-hc-go=alternative]){width:min(580px,86%);max-width:86%;gap:8px 18px;word-break:keep-all;line-height:1.55;text-wrap:balance}
 .hc-status:has([data-hc-go=alternative])>span{flex-basis:100%;color:#dddde2}
 .hc-status:has([data-hc-go=alternative]) button{min-height:34px}

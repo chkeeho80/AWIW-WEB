@@ -95,7 +95,7 @@ export function createHistoryPanel({panel,trigger,signal,esc,button,symbol,categ
       ?L('이름은 현재 기준이에요. 기존 기록은 저장 시각이나 대화에서 가져왔어요.','Current names are shown. Earlier entries come from exports and chats.')
       :L('새 경험을 기록하지 않아요. 기존 기록은 유지돼요.','New events are paused. Existing entries are kept.');
   }
-  async function load(more=false,toggle=false,clear=false) {
+  async function load(more=false,toggle=false,clear=false,writerMode='') {
     request?.abort();
     request=new AbortController();
     const req=request.signal;
@@ -113,7 +113,8 @@ export function createHistoryPanel({panel,trigger,signal,esc,button,symbol,categ
     control.setAttribute('aria-label',control.title);
     try {
       if (models) {
-        const body=clear?{action:'clear',revision:experience.revision}:
+        const body=writerMode?{action:'writer',mode:writerMode,revision:experience.revision}:
+          clear?{action:'clear',revision:experience.revision}:
           toggle?{action:'record',revision:experience.revision,enabled:!experience.enabled}:{action:'read'};
         $('.rms-log').replaceChildren();
         const res=await fetch('/api/reminique/model-experience',{signal:req,method:'POST',cache:'no-store',
@@ -123,11 +124,16 @@ export function createHistoryPanel({panel,trigger,signal,esc,button,symbol,categ
         if (req.aborted) return;
         experience=data;
         $('.rms-log').innerHTML=renderModelExperience(data,L,esc);
-        $('.rms-log-help').textContent=L('이 기기에만 기록해요. 사용하는 AI는 바뀌지 않아요.','Local only. Your selected AI stays the same.');
+        $('.rms-log-help').textContent=L('AI별 기록은 이 기기에만 남아요.','AI history stays on this device.');
+        if(writerMode){
+          $('.rms-writer').open=true;
+          $('.rms-writer [aria-pressed=true]').focus();
+        }
         control.disabled=false;
         control.setAttribute('aria-checked',String(data.enabled));
         control.textContent=data.enabled?L('켜짐','On'):L('꺼짐','Off');
-        notice.textContent=clear?L('AI별 기록을 지웠어요.','AI history cleared.'):'';
+        notice.textContent=writerMode?L('다음 요청부터 적용해요.','Applies to the next request.'):
+          clear?L('AI별 기록을 지웠어요.','AI history cleared.'):'';
         return;
       }
       const res=await fetch(url+'?'+params,{signal:req,cache:'no-store',...(toggle?{
@@ -182,6 +188,8 @@ export function createHistoryPanel({panel,trigger,signal,esc,button,symbol,categ
       void load();
     }
     if (el.dataset.log==='toggle') void load(false,true);
+    if (models && el.dataset.writer && el.dataset.writer!==experience?.writerMode)
+      void load(false,false,false,el.dataset.writer);
     if (models && el.dataset.log==='forget' && window.confirm(L(
       '숨긴 항목을 포함해 모든 AI별 기록을 지울까요? 작품과 다른 기억은 그대로 남아요.',
       'Clear all AI checks, including hidden ones? Your works and other memories will stay.'))) void load(false,false,true);

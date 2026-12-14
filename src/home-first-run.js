@@ -1,6 +1,6 @@
 import { registerMessages, t, getLocale } from './i18n.js';
 import { isMotionReduced } from './motion.js';
-import { pictureChoice, reviewLabel, showPictureReview } from './reminique-picture-review.js';
+import { pictureChoice, pictureWriter, writerLabel, reviewLabel, showPictureReview } from './reminique-picture-review.js';
 
 // Home's first-run conversation. Each step asks one thing, waits for the
 // person, then folds into a quiet line above. Every number shown is read from
@@ -390,20 +390,38 @@ export function createHomeFirstRun({fetcher=(...args)=>fetch(...args),onDone=()=
   if(!state?.environment){state=await waitEngine(token);if(!state)return;}
   const brain=await api('/api/ai/brain').catch(()=>({kind:'none'}));guard(token);
   await say(tr('picQ'),'mid',token);
-  sub(brain.kind==='none'?tr('picSubNone'):tr('picSub',{name:brain.kind==='paid'?brain.name:tr('aiSmall')}));
+  sub(getLocale()==='ko'?'떠오르는 장면을 적어 주세요. 그리기 전에 문장과 모델을 확인할 수 있어요.':
+    'Describe a scene. You can review the prompt and model before drawing.');
   let suggestion=null,idea='';
   for(;;){
    const answer=await ideaForm(token,brain);
    if(answer.key==='later'){answer.form.remove();await settle(tr('q_pic'),tr('a_later'),token);return;}
    const {form,note,value}=answer;form.classList.add('is-busy');for(const node of form.querySelectorAll('button,textarea'))node.disabled=true;
-   note.textContent=brain.kind==='none'?'':tr('picThinking',{name:brain.kind==='paid'?brain.name:tr('aiSmall')});
-   try{suggestion=await api('/api/first-picture/suggest',{method:'POST',body:{idea:value,language:getLocale()==='ko'?'ko':'en'}});guard(token);idea=value;form.remove();break;}
+   note.textContent=getLocale()==='ko'?'초안을 준비하고 있어요…':'Preparing your draft…';
+   try{
+    const body={idea:value,language:getLocale()==='ko'?'ko':'en'};
+    suggestion=await api('/api/first-picture/suggest',{method:'POST',body});guard(token);
+    if(suggestion.writerOffer){
+     const offer=suggestion.writerOffer,{text,options}=pictureWriter(offer);
+     form.querySelector('.hfr-chips')?.remove();
+     form.querySelector('.hfr-acts')?.remove();
+     note.textContent=text;
+     const choices=options.map(({id,title,best})=>[id,title,best?'pri':'']);
+     const pick=await choose([['later',tr('later'),'ghost'],...choices],token);guard(token);
+     if(pick.key==='later'){form.remove();await settle(tr('q_pic'),tr('a_later'),token);return;}
+     note.textContent=getLocale()==='ko'?'초안을 준비하고 있어요…':'Preparing your draft…';
+     suggestion=await api('/api/first-picture/suggest',{method:'POST',body:{...body,writerChoice:{token:offer.token,id:pick.key}}});guard(token);
+    }
+    idea=value;form.remove();break;
+   }
    catch(error){if(error instanceof Stop)throw error;form.remove();sub(tr('error',{message:error.message}));}
   }
   await settle(tr('q_pic'),idea,token);
   const items=suggestion.items||state.items||[];
   let picked=suggestion.model,shape=suggestion.shape||'square';
   await say(tr(suggestion.brain?.kind==='none'?'picPickedNone':'picPicked'),'mid',token);
+  const writer=writerLabel(suggestion.brain);
+  if(writer)sub(writer);
   if(suggestion.reason)sub(suggestion.reason);
   const option=pictureChoice(suggestion,items);
   const guidance=option && sub(option.reason);

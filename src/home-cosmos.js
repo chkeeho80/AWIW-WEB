@@ -1,6 +1,6 @@
 import { registerMessages, t, getLocale } from './i18n.js';
 import { createSkyEvents } from './home-cosmos-events.js';
-import { pictureChoice, reviewLabel, showPictureReview } from './reminique-picture-review.js';
+import { pictureChoice, pictureWriter, writerLabel, reviewLabel, showPictureReview } from './reminique-picture-review.js';
 import { waveformLines, waveformPaths } from './gallery-audio-waveforms.js';
 
 // Home: one question in the middle of a quiet sky. A sentence becomes a small
@@ -287,8 +287,20 @@ export function createHomeCosmos({fetcher=(...args)=>fetch(...args),openMedia}={
   const from=textPoints(idea,r.left-sr.left+r.width/2,r.top-sr.top+r.height/2,`${style.fontSize} ${style.fontFamily}`);
   lift(idea);const spin=startGalaxy(from,selected);status(tr('thinking'));
   try{
-   const plan=await api('/api/home/suggest',{idea,kind:selected,language:getLocale()==='en'?'en':'ko'});
+   const request={idea,kind:selected,language:getLocale()==='en'?'en':'ko'};
+   let plan=await api('/api/home/suggest',request);
    if(!root)return;
+   if(plan.writerOffer){
+    const {token}=plan.writerOffer,{text,options}=pictureWriter(plan.writerOffer);
+    status(text,options.map(({id,title,best})=>`<button type="button" data-hc-writer class="${best?'is-pri':''}" data-hc-go="${esc(id)}">${esc(title)}</button>`).join('')+
+     `<button type="button" data-hc-go="cancel">${esc(tr('cancel'))}</button>`);
+    $('[data-hc-go="cancel"]').focus({preventScroll:true});
+    const pick=await new Promise(done=>{pending=done;});
+    if(!root)return;
+    if(!options.some(item=>item.id===pick)){galaxy?.dissolve();settle();input.value=idea;input.focus();return;}
+    plan=await api('/api/home/suggest',{...request,writerChoice:{token,id:pick}});
+    if(!root)return;
+   }
    spin.recolour(plan.kind);
    if(plan.brain?.kind==='paid'&&plan.brain.name)status(tr('thinkingWith',{name:plan.brain.name}));
    const choice=plan.models?.find(item=>item.id===plan.model);
@@ -310,13 +322,13 @@ export function createHomeCosmos({fetcher=(...args)=>fetch(...args),openMedia}={
    }
    await api('/api/home/create',{kind:plan.kind,idea,model:plan.model,prompt:plan.prompt,shape:plan.shape,
     ...(plan.kind==='image'?{pictureReceipt:plan.pictureReceipt}:{lyrics:plan.lyrics,seconds:plan.seconds,voice:plan.voice,language:plan.language,instruction:plan.instruction})});
-   watch();
+   watch(plan.kind==='image'?writerLabel(plan.brain):'');
   }catch(error){fail(error.code==='no-engine'?tr('noEngine'):tr('failed',{message:error.message}));}
  }
  let pending=null;
  function fail(message){galaxy?.dissolve();busy=false;const front=$('[data-hc-front]');if(!front)return;
   status(message,`<button type="button" data-hc-go="close">${esc(tr('close'))}</button>`);}
- function watch(){
+ function watch(writer=''){
   clearTimeout(poll);
   const tick=async()=>{
    if(!root)return;
@@ -327,7 +339,7 @@ export function createHomeCosmos({fetcher=(...args)=>fetch(...args),openMedia}={
     const done=job.download?.totalBytes?Math.floor(job.download.completedBytes/job.download.totalBytes*100):null;
     const pct=job.progress?.percent!=null?Math.floor(job.progress.percent):null;
     const text=job.status==='downloading'&&job.download?tr('downloading')+(done!=null?` · ${done}%`:''):job.status==='preparing'?tr('preparing'):job.status==='saving'?tr('saving'):job.status==='aligning'?tr('aligning'):pct?`${tr('generating')} · ${pct}%`:tr('loading');
-    status(text,`<button type="button" data-hc-go="stop">${esc(tr('stop'))}</button>`);
+    status(writer?writer+' · '+text:text,`<button type="button" data-hc-go="stop">${esc(tr('stop'))}</button>`);
     poll=setTimeout(tick,1200);return;
    }
    if(job.status==='complete'&&job.result){land(job);return;}

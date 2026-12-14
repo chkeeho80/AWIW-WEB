@@ -14,6 +14,33 @@ export function renderModelExperience(data,L,esc) {
     missing:L('빠짐','Omitted'),uncertain:L('판단 보류','Unclear'),
   };
   const reviews = data.assessment || [];
+  function writerSettings(){
+    if(!data.writerMode)return '';
+    const modes=[
+      ['auto',L('레미니크 자동','Reminique automatic'),
+        L('구독 AI를 먼저 써요. 로컬에서 더 꾸준히 맞춘 조건이면 로컬에 맡겨요. 다른 구독 AI는 먼저 물어봐요.',
+          'Uses the app order unless local drafts have stronger evidence for these targets. Asks before switching subscriptions.')],
+      ['device',L('이 기기에서만','On this device'),
+        L('로컬 AI가 없으면 원문으로 그릴지 물어봐요.',
+          'Local AI only. If unavailable, choose whether to draw from the original text.')],
+      ['ask',L('매번 선택','Choose each time'),
+        L('로컬 AI, 구독 AI, 원문 사용 중에서 골라요.',
+          'Before sending, choose an available writer or draw from your original text.')],
+      ['app',L('앱 기본 순서','App order'),
+        L('기록과 관계없이 구독 AI, 로컬 AI 순으로 써요.',
+          'Uses the first connected subscription, then local AI, regardless of history.')],
+    ];
+    const active=modes.find(([id])=>id===data.writerMode);
+    if(!active)return '';
+    return `<details class="rms-writer"><summary>${L('초안 맡기기','Draft writer')}<b>${active[1]}</b></summary>
+      <p>${L('홈의 자동·그림과 첫 그림에 적용돼요. 기록을 꺼도 선택한 방식은 유지돼요.',
+        'Applies to Auto and Image on Home, and First picture. The setting stays in effect when tracking is off.')}</p>
+      ${modes.map(([id,name,note])=>`<button type="button" data-writer="${id}" aria-pressed="${id===active[0]}">
+        <strong>${name}</strong><small>${note}</small></button>`).join('')}
+      <p>${L('구독 AI는 요청과 허용된 참고 내용을 해당 서비스에 보내요. 자동 판단에는 그림 초안의 구도와 색 조건을 사흘 이상 확인한 기록만 써요.',
+        'Subscription services receive your request and allowed references. Automatic comparisons use at least three days of framing and color checks.')}</p>
+    </details>`;
+  }
   const resting = (actor,topic)=>reviews.some(row=>row.stage==='draft' && row.actor===actor && row.topic===topic && row.resting);
   function assessment() {
     if (!reviews.length) return data.active ?
@@ -134,6 +161,7 @@ export function renderModelExperience(data,L,esc) {
     !data.recording ? L('전체 자동 기록이 꺼져 있어요.','Auto-recording is off.') :
       L('지금은 기록하지 않아요. 앱 AI 자동 참고 설정을 확인해 주세요.','Tracking is inactive. Check automatic references.');
   return `<div class="rms-models">
+    ${writerSettings()}
     ${pause?`<p class="rms-paused">${pause}</p>`:''}
     <p>${L('최근 90일 동안 홈과 첫 그림에서 저장한 결과예요. 초안은 자동 보완 전, 그림은 보정 전 원본을 살펴봐요.',
       'Saved from Home and First picture in the last 90 days. Drafts are checked before repair and images before edits.')}</p>

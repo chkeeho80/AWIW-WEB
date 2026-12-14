@@ -60,8 +60,8 @@ const grades = [
   {
     topic: 'photoTemperature',
     cases: {
-      warmer: [/따뜻한\s*(?:색감|색조|톤|색상)|웜톤|난색(?:계열)?|\bwarm(?:er)?[- ](?:colou?r palette|colou?rs?|tones?|palette|hues?|toned)\b|(?<=\bpalette is )warm\b/i, 'warm color palette'],
-      cooler: [/(?:차가운|차갑게|시원한)\s*(?:색감|색조|톤|색상)|쿨톤|한색(?:계열)?|\b(?:cool(?:er)?|cold)[- ](?:colou?r palette|colou?rs?|tones?|palette|hues?|toned)\b|(?<=\bpalette is )cool\b/i, 'cool color palette'],
+      warmer: [/따뜻한\s*(?:색감|색조|톤|색상)|웜톤|난색(?:계열)?|\bwarm(?:er)?[- ](?:colou?r palette|colou?rs?|tones?|palette|hues?|toned)\b|(?<=\bpalette is )warm\b|(?<=(?:^|[.!?]\s+)(?:the )?(?:overall )?colou?rs are )warm(?=[,.!?]|$)/i, 'warm color palette'],
+      cooler: [/(?:차가운|차갑게|시원한)\s*(?:색감|색조|톤|색상)|쿨톤|한색(?:계열)?|\b(?:cool(?:er)?|cold)[- ](?:colou?r palette|colou?rs?|tones?|palette|hues?|toned)\b|(?<=\bpalette is )cool\b|(?<=(?:^|[.!?]\s+)(?:the )?(?:overall )?colou?rs are )cool(?=[,.!?]|$)/i, 'cool color palette'],
     },
   },
   {
@@ -114,6 +114,10 @@ export function pictureTask(task, idea, receipt) {
     const mentioned = mentionedTopics(text);
     if (!mentioned.has('imageShape') || mentioned.has('direction') || mentioned.has('tempo')) return context;
   }
+  context.writerTopics = () => [
+    ...(framing(text,context.defaults.imageShape)?['imageShape']:[]),
+    ...gradeTargets(text,context.defaults).map(row=>row.topic),
+  ];
   context.prepareDraft = (brain,system,schema) => {
     const shape = framing(text,context.defaults.imageShape);
     const colors = gradeTargets(text,context.defaults);

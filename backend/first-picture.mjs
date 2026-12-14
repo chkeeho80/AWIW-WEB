@@ -45,7 +45,7 @@ export function createFirstPicture({ ask, listEnvironments, modelHub, comfyReque
     return { environment: env ? { id: env.id, name: env.name } : null, items, job: view() };
   }
 
-  async function suggest({ idea, language = 'ko' } = {}) {
+  async function suggest({ idea, language = 'ko', writerChoice } = {}) {
     const text = typeof idea === 'string' ? idea.trim() : '';
     if (!text || text.length > 600) throw fail(400, 'Describe the picture in a sentence or two.', 'invalid-idea');
     const receipt = modelExperience?.begin(text);
@@ -53,10 +53,18 @@ export function createFirstPicture({ ask, listEnvironments, modelHub, comfyReque
     const cards = state.items.map(item => `- ${item.id} (${item.name}): ${model(item.id).strengths} ${item.owned ? 'Already on this PC.' : item.owned === false ? 'Needs a download first.' : ''}`).join('\n');
     try {
       const creativeTask = pictureTask('picture',text,receipt);
+      const writer = modelExperience?.writer?.({source:'first',kind:'image',text,language,choice:writerChoice,task:creativeTask});
+      if (writerChoice!==undefined && !writer) throw fail(400,'Invalid writer choice.','invalid-writer-choice');
       const answer = await ask({ maxTokens: 900,
-        creativeTask,
+        creativeTask,writer,
         system: 'You help someone make their first picture with a local image model. Pick the one model that suits the idea best. Prefer a model already on this PC when it suits the idea about as well. When unsure, pick z-image-turbo. Write the prompt in English as one rich descriptive paragraph (subject, setting, light, framing, style), with no negative prompt and no model names. Choose the shape the picture wants. Keep any people adults. Give the reason in one short sentence, naming the model by its display name, in ' + (language === 'en' ? 'English' : 'Korean') + '.',
         prompt: `Models:\n${cards}\n\nIdea: ${text}`, schema: SUGGESTION_SCHEMA });
+      if (answer.writerOffer) return answer;
+      if (answer.brain.writerReason==='original') {
+        const id=state.items.find(item=>item.owned)?.id || 'z-image-turbo';
+        const proposal=checkPictureProposal(text,{model:id,prompt:text},null);
+        return {...proposal,...receipt?.(proposal,answer.brain),reason:'',brain:answer.brain,items:state.items,environment:state.environment};
+      }
       const checks = [], verified = [];
       const proposal = checkPictureProposal(text, answer.data, creativeTask.defaults, receipt && checks, receipt && verified);
       const alternative = await receipt?.alternative?.(proposal,checks,state.items);
