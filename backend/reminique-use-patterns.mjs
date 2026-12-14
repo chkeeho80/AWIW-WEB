@@ -16,6 +16,7 @@ export function setupUsePatterns(db){
       asset TEXT NOT NULL,field TEXT NOT NULL,target TEXT NOT NULL,at INTEGER NOT NULL,
       PRIMARY KEY(asset,field,target)) WITHOUT ROWID;
     CREATE INDEX IF NOT EXISTS memory_use_target ON memory_use_actions(target);
+    CREATE INDEX IF NOT EXISTS memory_use_action_time ON memory_use_actions(at);
     CREATE TRIGGER IF NOT EXISTS memory_drop_use AFTER DELETE ON memory_use_settings BEGIN
       DELETE FROM memory_use_actions WHERE asset=OLD.asset AND field=OLD.field;
     END;
@@ -33,7 +34,7 @@ export function setupUsePatterns(db){
 
 // Only the first use of one output in one destination counts. A pick can
 // reinforce that output, but it is never a second output or a second work.
-export function createUsePatterns({now,settings,revision,permitted}){
+export function createUsePatterns({now,settings,revision,revisions,permitted}){
   const pending=new Map();
   function prunePending(time){
     for(const [key,event] of pending)if(event.time<=time-day)pending.delete(key);
@@ -95,23 +96,21 @@ export function createUsePatterns({now,settings,revision,permitted}){
     if(!scope)return [];
     const params=[scope,time-90*day,time-30*day,time];
     if(kind)params.push(kind,scene);
-    const rows=db.prepare(`SELECT s.*,a.target,a.at AS used FROM memory_use_actions a
+    const rows=db.prepare(`SELECT s.asset,s.field,s.kind,s.scene,s.value,s.origin,s.stamp,s.parent,s.parentStamp,
+      a.target,a.at AS used FROM memory_use_actions a
       JOIN memory_use_settings s USING(asset,field)
       WHERE s.scope=? AND s.at>? AND a.at>? AND a.at<=? AND a.at>=s.at`+
       (kind?' AND s.kind=? AND s.scene=?':'')+' ORDER BY a.at').iterate(...params);
-    const stamps=new Map(),groups=new Map();
-    const current=id=>{
-      if(!stamps.has(id))stamps.set(id,revision(id));
-      return stamps.get(id);
-    };
-    for(const r of rows){
-      if(!permitted(r.kind,r.field,blocked)||current(r.asset)!==r.stamp||
-          r.parent&&current(r.parent)!==r.parentStamp)continue;
+    // Keep a single snapshot only for this read. Confirmation after the
+    // user's click gets fresh versions even when the scope has not changed.
+    const stamps=new Map(),groups=new Map(),ids=new Set(),pendingRows=[],permissions=new Map();
+    function include(r){
+      if(stamps.get(r.asset)!==r.stamp||r.parent&&stamps.get(r.parent)!==r.parentStamp)return;
       const key=JSON.stringify([r.kind,r.scene,r.field,r.value]);
       if(!groups.has(key))groups.set(key,{kind:r.kind,scene:r.scene,field:r.field,value:JSON.parse(r.value),
         picks:new Set(),sources:new Set(),works:new Set(),dates:new Set(),firstDays:new Set(),assets:new Set()});
       const g=groups.get(key);
-      if(r.target===pick){g.picks.add(r.asset);continue;}
+      if(r.target===pick){g.picks.add(r.asset);return;}
       const date=new Date(r.used).toDateString();
       if(!g.sources.has(r.origin))g.firstDays.add(date);
       g.sources.add(r.origin);
@@ -119,6 +118,28 @@ export function createUsePatterns({now,settings,revision,permitted}){
       g.works.add(r.target);
       g.dates.add(date);
     }
+    function flush(){
+      if(ids.size){
+        const current=revisions([...ids]);
+        for(const id of ids)stamps.set(id,current.get(id));
+        ids.clear();
+      }
+      for(const row of pendingRows)include(row);
+      pendingRows.length=0;
+    }
+    try{
+      for(const r of rows){
+        const topic=r.kind+'/'+r.field;
+        if(!permissions.has(topic))permissions.set(topic,permitted(r.kind,r.field,blocked));
+        if(!permissions.get(topic))continue;
+        if(!stamps.has(r.asset))ids.add(r.asset);
+        if(r.parent&&!stamps.has(r.parent))ids.add(r.parent);
+        pendingRows.push(r);
+        // Leave room for a derivative and its source in the same page.
+        if(ids.size>=499||pendingRows.length>=4096)flush();
+      }
+      flush();
+    }catch{ return []; } // An incomplete snapshot could hide a competing value.
     const result=[];
     for(const {picks,sources,works,dates,firstDays,assets,...g} of groups.values()){
       if(!assets.size||isExpression(g.field)&&!expressionLabel(g))continue;

@@ -102,9 +102,9 @@ function writerId(brain) {
     brain.kind === 'paid' && BRAIN_ORDER.includes(brain.provider) ? brain.provider : null;
 }
 
-export function createModelExperience({open,status,now=Date.now,allowPictureSuggestion,resultAsset,workMedia}) {
+export function createModelExperience({open,status,now=Date.now,allowPictureSuggestion,resultAsset,resultAssets,workMedia}) {
   const pending = new Map();
-  const results=createResultFeedback({open,settings,now,allowed,resultAsset});
+  const results=createResultFeedback({open,settings,now,allowed,resultAsset,resultAssets});
   const readUses=results.uses.read;
   const works=createWorkResults({open,settings,now,allowed,optedOut,results,resultAsset,workMedia});
   const controls=createWorkControls({open,settings,now,optedOut});

@@ -70,20 +70,32 @@ function delivery({kind,field,value},review){
 
 // Only the creation callback can bind an applied field to a saved result.
 // No links based on dates, titles, latest jobs or the current draft.
-export function createResultFeedback({open,settings,now,allowed,resultAsset}){
+export function createResultFeedback({open,settings,now,allowed,resultAsset,resultAssets}){
   const permitted=(kind,field,blocked)=>isExpression(field)?expressionAllowed(kind,field,blocked):Object.hasOwn(resultTopics,kind)&&Object.hasOwn(resultTopics[kind],field)&&
     allowed(kind,field,blocked)&&!blocked.has(resultTopics[kind][field])&&!blocked.has(kind+'Signal');
-  const uses=createUsePatterns({now,settings,revision,permitted});
+  const uses=createUsePatterns({now,settings,revision,revisions,permitted});
   function bind(db,row,review,blocked){
     if(!row.stamp||!permitted(row.kind,row.field,blocked)||delivery(row,review)!=='match')return 0;
     return uses.bind(db,row);
   }
+  function stamp(asset,current){
+    if(current?.id===asset&&current.availability==='available'&&current.signature)
+      return createHash('sha256').update(current.signature).digest('hex');
+  }
   function revision(asset){
     try{
-      const current=resultAsset?.(asset);
-      if(current?.id===asset&&current.availability==='available'&&current.signature)
-        return createHash('sha256').update(current.signature).digest('hex');
+      return stamp(asset,resultAsset?.(asset));
     }catch{ /* No new association when the Library cannot verify this version. */ }
+  }
+  // The catalog can return entries in a different order or omit removed
+  // files. Missing versions must never be matched by position.
+  function revisions(ids){
+    if(!resultAssets)return new Map(ids.map(id=>[id,revision(id)]));
+    const found=new Map();
+    for(const item of resultAssets(ids)){
+      found.set(item.id,found.has(item.id)?undefined:stamp(item.id,item));
+    }
+    return found;
   }
   const tickets=new Map();
   function store(db,asset,outcome,review,stamp){

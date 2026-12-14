@@ -104,10 +104,10 @@ function changes(kind, previous, current, started) {
   return events;
 }
 
-export function createMemoryHistory({dataDir,allowPictureSuggestion,resultAsset,workMedia}) {
+export function createMemoryHistory({dataDir,allowPictureSuggestion,resultAsset,resultAssets,workMedia}) {
   let db, closed=false, incomplete=false;
   const signals=createWorkSignals();
-  const modelExperience=createModelExperience({open,status,allowPictureSuggestion,resultAsset,workMedia});
+  const modelExperience=createModelExperience({open,status,allowPictureSuggestion,resultAsset,resultAssets,workMedia});
   const started=new Date().toISOString();
   function open() {
     if (closed) throw new Error('History closed.');
