@@ -117,7 +117,7 @@ function sceneNoun(value,kind,type){
   if(!mod&&(type==='detail'||(!place&&type!=='object')))return;
   if(kind==='sfx'&&(!mod||!materials.includes(mod)))return;
   const name=(mod?mod.label+' ':'')+head.label;
-  return {inspect:text=>inspectNoun(text,pair),repair:text=>{
+  return {hint:heads.includes(head)?name:undefined,inspect:text=>inspectNoun(text,pair),repair:text=>{
     if(mod&&evidence(text,head.re)==='match'){
       return replaceHead(text,head,mod,word=>places.includes(mod)?
         word+' outside the '+mod.label:mod.label+' '+word);
@@ -171,7 +171,7 @@ const delivery=[
 function attribute(value,group){
   const target=exact(value,group);
   if(!target)return;
-  return {inspect:text=>{
+  return {hint:target.label,inspect:text=>{
     const state=evidence(text,target.re);
     if(state!=='missing')return state;
     return group.some(t=>t!==target&&evidence(text,t.re)!=='missing')?'uncertain':'missing';
@@ -183,7 +183,7 @@ function soundDirection(value,kind){
   if(!requested.length||negative.test(value)||/\b(?:only|solo|exclude|except|or)\b|제외|아니|대신|만으로|솔로|또는|혹은/.test(value))return;
   // Keep the spoken words and sung lyrics entirely outside this comparison.
   const missing=text=>requested.filter(t=>evidence(text,t.re)==='missing');
-  return {inspect:text=>{
+  return {hint:requested.map(t=>t.label).join(', '),inspect:text=>{
     if(requested.some(t=>evidence(text,t.re)==='uncertain'))return 'uncertain';
     if(!missing(text).length)return 'match';
     return /\b(?:solo|only|unaccompanied|a cappella|without instruments)\b/i.test(text)?'uncertain':'missing';
@@ -233,13 +233,42 @@ function describe(kind,cue,source){
   }
 }
 
+// Bound the context at already parsed exclusions and dialogue. In "without
+// music, footsteps on wood" the negation must not reach the surface.
+function positiveContext(source,intent){
+  let prose=source;
+  for(const {type,start,end} of intent){
+    if(type==='quote'||type==='exclude')prose=prose.slice(0,start)+'\n'.repeat(end-start)+prose.slice(end);
+  }
+  return cue=>{
+    const clause=prose.slice(0,cue.start).split(/[,.!?;\n]/).pop()+cue.text+
+      prose.slice(cue.end).split(/[,.!?;\n]/)[0];
+    return !negative.test(clause)&&!/\b(?:either|or)\b|또는|혹은|아니면|거나|말아|빼줘/i.test(clause);
+  };
+}
+
+// Only trusted, affirmative spans of the current idea can supply reminders.
+// Labels are constants from the lexicon, never free-form words or names.
+export function draftCueTargets(kind,idea,intent){
+  const source=idea.trim(),targets=new Map(),positive=positiveContext(source,intent);
+  for(const cue of intent){
+    if(cue.by!=='source'||source.slice(cue.start,cue.end)!==cue.text)continue;
+    const rule=describe(kind,cue,source);
+    if(!rule||!positive(cue))continue;
+    const topic=kind==='music'?'instrument':cue.type;
+    if(!targets.has(topic))targets.set(topic,new Set());
+    if(rule.hint)targets.get(topic).add(rule.hint);
+  }
+  return targets;
+}
+
 // Called after the medium's own normalization, but before it signs a receipt.
 // The original draft remains untouched for writer evaluation. The UI receives
 // only per-cue states in request order, never private scores or model reasoning.
 export function reconcileDraft(kind,idea,intent,draft,result,brain){
   if(!intent?.length||!brain||brain.kind==='none'||brain.writerReason==='original')return;
   const field=kind==='voice'?'instruction':'prompt',limit=kind==='voice'?500:4000;
-  const source=idea.trim(), before=draft[field]||'';
+  const source=idea.trim(), before=draft[field]||'',positive=positiveContext(source,intent);
   const states=intent.map(cue=>{
     if(source.slice(cue.start,cue.end)!==cue.text||!cue.text.trim())return null;
     if(cue.type==='quote'&&kind==='voice'){
@@ -254,14 +283,12 @@ export function reconcileDraft(kind,idea,intent,draft,result,brain){
       if(evidence(current,re)==='match')return 'match';
       return ['place','object','subject','weather','time','detail'].includes(cue.type)?'uncertain':null;
     }
+    if(!positive(cue))return 'uncertain';
     const state=rule.inspect(current);
     if(state==='match')return rule.inspect(before)==='match'?'match':'restored';
     // A label proposed by the writer can aid comparison but never authorize an
     // edit. Explicit source negations and ambiguous alternatives win as well.
-    const context=source.slice(0,cue.start).split(/[,.!?;\n]/).pop();
-    const tail=source.slice(cue.end);
-    if(state!=='missing'||cue.by!=='source'||/\b(?:not|never|rather than|instead of|or|except|avoid)\s+(?:an? |the )?$/i.test(context)||
-      /^\s*(?:말고|대신|아닌|없이|제외|또는|혹은|\bor\b)/i.test(tail))return 'uncertain';
+    if(state!=='missing'||cue.by!=='source')return 'uncertain';
     const changed=rule.repair(current);
     if(!changed||changed===current||changed.length>limit||rule.inspect(changed)!=='match')return 'uncertain';
     result[field]=changed;
@@ -274,7 +301,7 @@ export function reconcileDraft(kind,idea,intent,draft,result,brain){
 // sentence. Do not infer the writer's original result from a UI badge.
 export function measureDraftCues(kind,idea,intent,draft,proposal){
   const source=idea.trim(),field=kind==='voice'?'instruction':'prompt';
-  const rows=[];
+  const rows=[],positive=positiveContext(source,intent);
   for(const cue of intent){
     if(cue.by!=='source'||source.slice(cue.start,cue.end)!==cue.text)continue;
     // Speech text, framing, lengths and exclusions have dedicated checks.
@@ -289,6 +316,10 @@ export function measureDraftCues(kind,idea,intent,draft,proposal){
       continue;
     }
     const topic=kind==='music'?'instrument':cue.type;
+    if(!positive(cue)){
+      rows.push({topic,initial:'uncertain',final:'uncertain'});
+      continue;
+    }
     const initial=rule.inspect(draft[field]||''),final=rule.inspect(proposal[field]||'');
     rows.push({topic,initial,final});
   }

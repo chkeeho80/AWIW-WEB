@@ -54,6 +54,13 @@ export function renderModelExperience(data,L,esc) {
     </details>`;
   }
   const resting = (actor,topic)=>reviews.some(row=>row.stage==='draft' && row.actor===actor && row.topic===topic && row.resting);
+  function sample(title,values,compare) {
+    const known = values.match+values.miss;
+    const count = known ? L(`${known}건 중 ${values.match}건 일치`,`${values.match} of ${known} matched`) : '';
+    const unclear = values.uncertain ? L(`${values.uncertain}건 보류`,`${values.uncertain} unclear`) : '';
+    const rate = compare ? `<small>${L('일평균','Daily average')} ${values.rate}%</small>` : '';
+    return `<div class="rms-sample"><span>${esc(title)}</span><span>${[count,unclear].filter(Boolean).join(' · ')||L('기록 없음','No records')}${rate}</span></div>`;
+  }
   function draftPairs(){
     const pairs=data.draftPairs||[];
     if(!pairs.length)return '';
@@ -72,11 +79,24 @@ export function renderModelExperience(data,L,esc) {
       lost&&L('보완 뒤 불일치 '+lost+'건',lost+' lost after repair'),
       held&&L('판단 보류 '+held+'건',held+' unclear'),
     ].filter(Boolean).join(' · ');
-    function breakdown(row){
+    const reminders=(data.cueReminders||[]).filter(({needed,resting,assisted})=>
+      (data.active&&(needed||resting))||assisted.match+assisted.miss+assisted.uncertain);
+    function comparison(row){
+      if(!row)return '';
+      const {ordinary,assisted}=row;
+      const status=!data.active?'':row.resting?L('추가 강조를 잠시 쉬고 있어요','Extra reminder on hold'):
+        row.needed?L('다음 요청에 이 조건이 있으면 한 번 더 짚어 줘요','Will highlight this detail when requested'):'';
+      const rates=ordinary.rate!==null&&assisted.rate!==null;
+      const tried=assisted.match+assisted.miss+assisted.uncertain;
+      return `<div class="rms-cue-history">${status?`<div>${status}</div>`:''}
+        ${tried?sample(L('강조 없이','No reminder'),ordinary,rates)+sample(L('강조했을 때','With reminder'),assisted,rates):''}</div>`;
+    }
+    function breakdown(row,group){
+      const reminder=reminders.find(item=>item.actor===group.actor&&item.kind===group.kind&&item.topic===row.topic);
       const counts=stats([row]),{total,before,after,fixed}=counts;
       const change=total?L('일치 ','Matched ')+before+' → '+after+' / '+total:'';
       return `<div class="rms-pair-topic"><div class="rms-pair-line"><span>${topics[row.topic]}</span><span>${change}</span></div>
-        <small>${[fixed&&L('보완 '+fixed+'건',fixed+' restored'),remarks(counts)].filter(Boolean).join(' · ')}</small></div>`;
+        <small>${[fixed&&L('보완 '+fixed+'건',fixed+' restored'),remarks(counts)].filter(Boolean).join(' · ')}</small>${comparison(reminder)}</div>`;
     }
     function section(group){
       const counts=stats(group.topics),{total,before,after,fixed,missed}=counts;
@@ -87,7 +107,9 @@ export function renderModelExperience(data,L,esc) {
         ${gap?`<div class="rms-pair-fix">${L('처음에 놓친 '+gap+'건 중 레미니크가 '+fixed+'건 보완',
           'Reminique restored '+fixed+' of '+gap+' initial misses')}</div>`:''}
         ${remarks(counts)?`<small>${remarks(counts)}</small>`:''}
-        <details><summary>${L('조건별로 보기','By condition')}</summary>${group.topics.map(breakdown).join('')}</details></section>`;
+        <details><summary>${reminders.some(row=>row.actor===group.actor&&row.kind===group.kind)?
+          L('조건별로 보기 · 강조 기록','By condition · Reminders'):L('조건별로 보기','By condition')}</summary>
+          ${group.topics.map(row=>breakdown(row,group)).join('')}</details></section>`;
     }
     const counts=stats(pairs.flatMap(group=>group.topics));
     return `<details class="rms-assessment rms-pairs"><summary>${L('AI 초안과 레미니크의 보완','AI drafts and Reminique repairs')}
@@ -95,12 +117,15 @@ export function renderModelExperience(data,L,esc) {
         counts.total+' conditions compared · '+counts.fixed+' restored'):remarks(counts)}</small></summary>
       <p>${L('저장한 작업에서 같은 조건을 자동 보완 전후로 확인했어요. AI는 초안을 쓸 때 레미니크의 도움을 받았을 수 있어요. 직접 고친 초안과 판단을 보류한 조건은 비교에서 제외해요.',
         'We check each condition before and after repair on saved work. Drafts may include references or reminders. Edited drafts and unclear checks are excluded.')}</p>
+      ${reminders.length?`<p>${L('강조 여부를 기록한 초안끼리 보완 전 일치를 비교해요. 요청마다 내용이 달라서 차이가 모두 강조 덕분이라고 볼 수는 없어요.',
+        'Reminder counts use initial drafts with known reminder status. Requests vary, so differences may have other causes.')}</p>`:''}
       ${pairs.map(section).join('')}
       <p>${L('숫자는 조건 수예요. 완성한 작품의 품질이나 만족도는 평가하지 않아요.',
         'Counts refer to conditions. They do not measure quality or satisfaction.')}</p></details>`;
   }
   function assessment() {
-    if (!reviews.length) return data.active ?
+    if (!reviews.length) return data.active && !data.cueReminders?.some(row=>row.needed||row.resting||
+      row.assisted.match+row.assisted.miss+row.assisted.uncertain) ?
       `<p>${L('레미니크가 조건을 짚어 주거나 모델을 제안한 뒤 작품을 저장하면 그 결과를 여기서 볼 수 있어요.',
         'After a reminder or model suggestion, save your work to see the checks here.')}</p>` : '';
     const fixed = reviews.reduce((total,row)=>total+row.fixed,0);
@@ -109,13 +134,6 @@ export function renderModelExperience(data,L,esc) {
       fixed && L(`초안 조건 ${fixed}건 보완`,`${fixed} draft fixes`),
       pauses && L(`${pauses}개 잠시 쉬는 중`,`${pauses} on hold`),
     ].filter(Boolean).join(' · ');
-    function sample(title,values,compare) {
-      const known = values.match+values.miss;
-      const count = known ? L(`${known}건 중 ${values.match}건 일치`,`${values.match} of ${known} matched`) : '';
-      const unclear = values.uncertain ? L(`${values.uncertain}건 보류`,`${values.uncertain} unclear`) : '';
-      const rate = compare ? `<small>${L('일평균','Daily average')} ${values.rate}%</small>` : '';
-      return `<div class="rms-sample"><span>${esc(title)}</span><span>${[count,unclear].filter(Boolean).join(' · ')||L('기록 없음','No records')}${rate}</span></div>`;
-    }
     function entry(row) {
       const draft = row.stage==='draft';
       const {ordinary,assisted} = row;

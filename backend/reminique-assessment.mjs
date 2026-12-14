@@ -83,3 +83,22 @@ export function createAssessment(now, writers, painters) {
   }
   return {observe,results};
 }
+
+// The omission trend also uses pre-reminder drafts. Only explicit exposures
+// enter the comparison, and neither side uses the post-repair result.
+export function createCueAssessment() {
+  const all=sample(),ordinary=sample(),assisted=sample();
+  function observe({initial,reminded,at}) {
+    count(all,initial,at);
+    if (reminded===0) count(ordinary,initial,at);
+    if (reminded===1) count(assisted,initial,at);
+  }
+  function results(now) {
+    const days=[...all.dates.values()];
+    const misses=days.filter(d=>d.hits*2<d.total).length;
+    const paused=resting(assisted,now);
+    return {needed:!paused && days.length>=3 && misses>=days.length*.75,resting:paused,
+      ordinary:metrics(ordinary),assisted:metrics(assisted)};
+  }
+  return {observe,results};
+}

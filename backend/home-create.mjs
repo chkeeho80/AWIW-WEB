@@ -101,6 +101,7 @@ export function createHomeCreate({ dataDir, picture, media, ask, modelExperience
     const receipt = modelExperience?.begin(text);
     const creativeTask = effect ? sfxTask(text,receipt,language) : speech ? voiceTask(text,receipt) : song ? musicTask(text,receipt,language) : clip ? videoTask(text,receipt) :
       pictureTask(({auto:'home',image:'picture'})[kind],text,receipt);
+    receipt?.guide?.(creativeTask,medium);
     if (clip && (creativeTask.seconds<3 || creativeTask.seconds>15))
       throw fail(400,language==='en'?'Home makes clips of 3 to 15 seconds.':'홈에서는 3~15초 길이의 영상을 만들 수 있어요.','video-duration');
     const [pictures, others] = await Promise.all([picture.models(), media.models()]);

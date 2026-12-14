@@ -55,6 +55,7 @@ export function createFirstPicture({ ask, listEnvironments, modelHub, comfyReque
     const cards = state.items.map(item => `- ${item.id} (${item.name}): ${model(item.id).strengths} ${item.owned ? 'Already on this PC.' : item.owned === false ? 'Needs a download first.' : ''}`).join('\n');
     try {
       const creativeTask = pictureTask('picture',text,receipt);
+      receipt?.guide?.(creativeTask,'image');
       const writer = modelExperience?.writer?.({source:'first',kind:'image',text,language,choice:writerChoice,task:creativeTask});
       if (writerChoice!==undefined && !writer) throw fail(400,'Invalid writer choice.','invalid-writer-choice');
       const answer = await ask({ maxTokens: 900,

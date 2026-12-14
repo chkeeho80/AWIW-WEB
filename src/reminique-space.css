@@ -178,6 +178,8 @@ body[data-workspace=reminique] #main .workspace-primary{padding:0}
 .rms-pairs details summary{font-size:12px;padding:9px 0 0}
 .rms-pair-topic{border-top:1px dashed var(--rim);padding-top:6px;margin-top:6px}
 .rms-pair-topic small:empty{display:none}
+.rms-cue-history{margin:6px 0 3px;padding:4px 0 4px 10px;border-left:2px solid #89bef975;color:#c6dfff;font-size:12px;line-height:1.5}
+.rms-cue-history .rms-sample{margin:2px 0;color:#dae6f8;font-variant-numeric:tabular-nums}
 @media(prefers-reduced-motion:no-preference){.rms-pairs[open] .rms-pair-track{animation:rms-pair-fill .36s ease-out;transform-origin:left}}
 @keyframes rms-pair-fill{from{opacity:.5;transform:scaleX(.25)}}
 .rms-audit{padding:6px 0}

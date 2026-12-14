@@ -13,22 +13,27 @@ const phrases={image:scenes,video:scenes,music:['instrument'],voice:['delivery']
 const media=new Map(Object.entries(fields).flatMap(([kind,topics])=>topics.map(topic=>[topic,kind])));
 const valid=new Set(['match','different','missing','uncertain']);
 
+export const isCueTopic=(kind,topic)=>Object.hasOwn(phrases,kind)&&phrases[kind].includes(topic);
+
 export function setupDraftPairs(db){
-  // Extra pairs have no reminder or routing meaning. Keep them out of the
-  // writer training data, with the same exclusion and expiry as AI history.
+  // Keep semantic checks out of writer routing and structured-field
+  // checks. Historical pairs have no known exposure to a reminder.
   db.exec(`CREATE TABLE IF NOT EXISTS memory_draft_pairs(
     asset TEXT NOT NULL, slot INTEGER NOT NULL, kind TEXT NOT NULL, actor TEXT NOT NULL,
     topic TEXT NOT NULL, initial TEXT NOT NULL, final TEXT NOT NULL, at INTEGER NOT NULL,
     PRIMARY KEY(asset,slot)) WITHOUT ROWID;
     CREATE INDEX IF NOT EXISTS memory_draft_age ON memory_draft_pairs(at);
+    CREATE INDEX IF NOT EXISTS memory_draft_writer ON memory_draft_pairs(actor,kind,at);
     CREATE TRIGGER IF NOT EXISTS memory_forget_draft_pairs AFTER INSERT ON excluded BEGIN
       DELETE FROM memory_draft_pairs WHERE asset=NEW.asset;
     END;`);
+  if(!db.prepare('PRAGMA table_info(memory_draft_pairs)').all().some(col=>col.name==='reminded'))
+    db.exec('ALTER TABLE memory_draft_pairs ADD COLUMN reminded INTEGER CHECK(reminded IN (0,1))');
 }
 
 const allowed=(kind,{topic,initial,final},blocked)=>
   !blocked.has('medium')&&!blocked.has(topic)&&valid.has(initial)&&valid.has(final)&&
-  (media.get(topic)===kind||phrases[kind]?.includes(topic));
+  (media.get(topic)===kind||isCueTopic(kind,topic));
 
 // The ordinary intervention table already holds some structured before/after
 // checks. Never record a second copy or guess a reminder from the final text.
@@ -42,16 +47,16 @@ export function extraDraftPairs(plan,blocked){
     }
   }
   return rows.filter(row=>allowed(kind,row,blocked)&&allowed(kind,row,plan.blocked))
-    .map(({topic,initial,final})=>({kind,topic,initial,final}));
+    .map(({topic,initial,final,reminded})=>({kind,topic,initial,final,reminded}));
 }
 
 export function storeDraftPairs(db,asset,actor,pairs,at){
   if(!pairs.length)return 0;
   const insert=db.prepare(`INSERT OR IGNORE INTO memory_draft_pairs
-    SELECT ?,?,?,?,?,?,?,? WHERE NOT EXISTS (SELECT 1 FROM excluded WHERE asset=?)`);
+    (asset,slot,kind,actor,topic,initial,final,at,reminded) SELECT ?,?,?,?,?,?,?,?,? WHERE NOT EXISTS (SELECT 1 FROM excluded WHERE asset=?)`);
   let added=0;
-  for(const [slot,{kind,topic,initial,final}] of pairs.entries()){
-    added+=insert.run(asset,slot,kind,actor,topic,initial,final,at,asset).changes;
+  for(const [slot,{kind,topic,initial,final,reminded}] of pairs.entries()){
+    added+=insert.run(asset,slot,kind,actor,topic,initial,final,at,reminded??null,asset).changes;
   }
   return added;
 }

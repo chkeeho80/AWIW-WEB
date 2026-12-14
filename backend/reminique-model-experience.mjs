@@ -9,6 +9,7 @@ import { pictureTargets } from './reminique-picture.mjs';
 import { referenceControls } from './reminique-context.mjs';
 import { patternControls } from './reminique-patterns.mjs';
 import { setupDraftPairs, draftAttribution, extraDraftPairs, storeDraftPairs } from './reminique-draft-attribution.mjs';
+import { cueReminders, planDraftReminder } from './reminique-draft-reminders.mjs';
 import { measureDraftCues } from './reminique-draft-meaning.mjs';
 import { createAssessment, setupAssessment } from './reminique-assessment.mjs';
 import { createCorrectionChoices, setupCorrectionChoices } from './reminique-correction-choices.mjs';
@@ -143,7 +144,8 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
     const draftPairs=draftAttribution(db,blocked,writers);
     const hasRecords = !!summary.items.length || !!db.prepare('SELECT 1 FROM memory_model_checks UNION ALL SELECT 1 FROM memory_draft_pairs LIMIT 1').get();
     const writerMode=db.prepare('SELECT mode FROM memory_writer_setting WHERE id=1').get().mode;
-    return {active,enabled,recording,revision,hasRecords,writerMode,...summary,draftPairs,corrections:corrections.report(blocked)};
+    return {active,enabled,recording,revision,hasRecords,writerMode,...summary,draftPairs,
+      cueReminders:cueReminders(db,blocked,writers,now()),corrections:corrections.report(blocked)};
   }
 
   // Only a server-issued, one-use receipt can join these two requests.
@@ -153,11 +155,14 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
     try {
       const {scope,blocked,style} = settings();
       if (!scope) return;
-      let guidance,offer,compare;
+      let guidance,offer,compare,reminder;
       const finish = (proposal,brain,checks=[],verified=[]) => {
         const writer = writerId(brain);
         const receipt=randomUUID(), stage=medium(proposal.kind);
         const pairs=writers.has(writer)&&compare?compare(proposal):[];
+        if(reminder?.actor===writer && reminder.kind===(proposal.kind||'image')){
+          for(const pair of pairs)pair.reminded=reminder.exposure.get(pair.topic);
+        }
         for (const [key,item] of pending) if (item.until <= now()) pending.delete(key);
         if (pending.size >= 64) pending.delete(pending.keys().next().value);
         // Bind interventions on the server. The client can edit the proposal
@@ -173,6 +178,21 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
         compare=proposal=>measureDraftCues(proposal.kind||'image',idea,intent,{prompt,instruction},proposal);
       };
       if (requestIntent(requestWords(idea)) !== 'standard') return finish;
+      finish.guide=(task,medium)=>{
+        const prepare=task.prepareDraft;
+        task.prepareDraft=(brain,system,schema)=>{
+          reminder=undefined;
+          const base=prepare?.(brain,system,schema);
+          try {
+            if(!isWorkspaceRequest())return base;
+            const current=settings();
+            if(current.scope!==scope)return base;
+            reminder=planDraftReminder(open(),new Set([...blocked,...current.blocked]),writers,now(),writerId(brain),medium,idea);
+            if(reminder?.note)return {system:(base?.system??system)+'\n\n'+reminder.note,schema:base?.schema??schema};
+          } catch { /* Optional guidance cannot block drafting. */ }
+          return base;
+        };
+      };
       function trends(stage,actor) {
         if (!isWorkspaceRequest()) return {items:[],assessment:[]};
         const current = settings();
