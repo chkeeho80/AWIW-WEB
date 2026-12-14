@@ -107,6 +107,7 @@ function changes(kind, previous, current, started) {
 export function createMemoryHistory({dataDir,allowPictureSuggestion}) {
   let db, closed=false, incomplete=false;
   const signals=createWorkSignals();
+  const modelExperience=createModelExperience({open,status,allowPictureSuggestion});
   const started=new Date().toISOString();
   function open() {
     if (closed) throw new Error('History closed.');
@@ -156,8 +157,13 @@ export function createMemoryHistory({dataDir,allowPictureSuggestion}) {
         SELECT ?,?,?,?,?,?,? WHERE NOT EXISTS (SELECT 1 FROM excluded WHERE asset IN (?,?))`);
       const saved=[];
       for (const {owner,action,asset='',was='',now='',anchor=''} of entries) {
-        if (insert.run(at,owner,action,asset,was,now,anchor,asset,action==='refined'?anchor:'').changes)
+        if (insert.run(at,owner,action,asset,was,now,anchor,asset,action==='refined'?anchor:'').changes) {
           saved.push({owner,action});
+          if (kind && asset) {
+            try { modelExperience.reuse(kind,action,asset,was,now); }
+            catch { /* Optional comparison history must not interrupt the journal. */ }
+          }
+        }
       }
       db.exec('COMMIT');
       began=false;
@@ -346,6 +352,6 @@ export function createMemoryHistory({dataDir,allowPictureSuggestion}) {
     }catch(error){connection.exec('ROLLBACK');throw error;}
   }
   return { commit, message, saved, choice, status, read, setRecording, exclude, allowsReason, clarifyCompanion, signals,
-    modelExperience:createModelExperience({open,status,allowPictureSuggestion}),
+    modelExperience,
     close(){ closed=true; db?.close(); } };
 }

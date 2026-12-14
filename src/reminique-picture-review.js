@@ -63,6 +63,7 @@ export function showPictureReview(host,job,fetcher,onClose) {
   const rows=add(panel,'div','rp-rows');
   const note=add(panel,'p','rp-note');
   const actions=add(panel,'div','rp-actions');
+  const pick=add(panel,'div','rp-pick');
   const scene=add(panel,'div','rp-scene');
   const message=add(panel,'div','rp-message');
   message.setAttribute('role','status');
@@ -79,14 +80,21 @@ export function showPictureReview(host,job,fetcher,onClose) {
       add(row,'span','rp-'+item.state,label(item.state));
     }
   }
-  async function request(action,done) {
+  async function request(action,done,extra) {
     if (working) return;
     working=true;
     for(const b of controls)b.disabled=true;
     message.textContent=action==='scene'?l('이 기기에서 장면을 살펴보고 있어요…','Checking the scene on this device…'):l('처리 중…','Working…');
     try {
       const response=await fetcher('/api/first-picture/'+action,{method:'POST',headers:{'Content-Type':'application/json','X-AWIW-Request':'1'},
-        body:JSON.stringify({id:job.id,assetId}),signal:controller.signal});
+        body:JSON.stringify({id:job.id,assetId,...extra}),signal:controller.signal});
+      if(action==='correction-choice' && response.status===409){
+        delete draft.comparison;
+        paint();
+        message.textContent=l('선택을 남기지 못했어요. 기록 설정을 확인하고 비교를 다시 열어 주세요.',
+          'Choice not saved. Check your history settings and reopen the comparison.');
+        return;
+      }
       if (!response.ok) throw new Error();
       const data=await response.json();
       if (!dialog.open) return;
@@ -102,6 +110,30 @@ export function showPictureReview(host,job,fetcher,onClose) {
       for(const b of controls)b.disabled=false;
     }
   }
+  function renderPick() {
+    pick.replaceChildren();
+    const current=draft?.comparison;
+    if(!current)return;
+    const title=l('이번 그림에서 더 좋은 쪽 남기기  ·  선택 사항','Record a preference for this picture (optional)');
+    add(pick,'div','rp-pick-title',title);
+    const pair=add(pick,'div','rp-pick-options');
+    pair.setAttribute('role','group');pair.setAttribute('aria-label',title);
+    for(const [side,text] of [['original',l('원본이 좋아요','Prefer original')],['adjusted',l('보정본이 좋아요','Prefer adjusted')]]){
+      const active=current.choice===side;
+      const item=button(pair,'rp-action',text,()=>request('correction-choice',data=>{
+        Object.assign(current,data);
+        if(data.choice)showing=data.choice==='adjusted';
+        paint();
+        pick.querySelector('[data-side="'+side+'"]').focus();
+      },{choice:active?'':side,revision:current.revision}));
+      item.dataset.side=side;
+      item.setAttribute('aria-pressed',String(active));
+      controls.push(item);
+    }
+    add(pick,'p','rp-note', current.choice?
+      l('AI별 기록에 남겼어요. 한 번 더 누르면 취소돼요.','In AI history. Tap the same version again to undo.') :
+      l('AI별 기록에만 남고 파일은 바뀌지 않아요.','Only updates AI history. Your files stay as they are.'));
+  }
   function paint() {
     const result=showing?draft.review:review;
     image.src=showing?draft.dataUrl:file(assetId);
@@ -114,21 +146,28 @@ export function showPictureReview(host,job,fetcher,onClose) {
     renderChecks(rows,result.checks);
     note.textContent=result.checks.length>1?l('그림 전체의 빨강과 파랑 차이, 밝기의 표준편차, 평균 채도 중 요청에 있는 항목만 비교해요.','We compare requested traits using whole-image red minus blue, brightness deviation and average saturation.'):l('방향 외에 측정할 수 있는 색 조건이 없어요.','No measurable color targets were specified.');
     actions.replaceChildren();controls.length=0;
+    const hint=draft?.comparison?.choice?'':draft?.comparison?.hint;
+    if(draft && result.checks.length>1)note.textContent=l('색감과 대비, 채도는 화면 전체를 기준으로 봐요.','Color, contrast and saturation reflect the whole picture.');
     if(review.canCorrect){
-      const compare=button(actions,'rp-action',showing?l('원본 보기','View original'):l('보정본 보기','Preview adjustment'),()=>{
+      const compare=button(actions,showing && hint==='original'?'rp-action is-main':'rp-action',showing?l('원본 보기','View original'):l('보정본 보기','Preview adjustment'),()=>{
         if(draft){showing=!showing;paint();}
         else void request('correction',data=>{draft=data;showing=true;paint();});
       });
       controls.push(compare);
       if(review.copyId){
         const link=add(actions,'a','rp-action',l('저장한 사본 열기','View saved copy'));link.href=file(review.copyId);link.target='_blank';link.rel='noopener';
-      }else if(showing)controls.push(button(actions,'rp-action is-main',l('사본으로 저장','Save a copy'),()=>request('save-correction',data=>{
+      }else if(showing)controls.push(button(actions,hint==='original'?'rp-action':'rp-action is-main',l('사본으로 저장','Save a copy'),()=>request('save-correction',data=>{
         review.copyId=data.assetId;paint();message.textContent=l('원본을 그대로 두고 보관함에 저장했어요.','Saved to Assets. The original is unchanged.');
       })));
     }
+    renderPick();
     scene.replaceChildren();
     if(showing){
-      add(scene,'p','rp-note',l('다시 그리지 않고 원본의 색과 밝기만 조절했어요. 보정 뒤 측정값도 확인해 보세요.','Only the original pixels were adjusted. Check the new measurements before saving.'));
+      add(scene,'p','rp-note',hint==='original'?
+        l('최근 비슷한 보정에서 사흘 모두 원본을 골라서, 원본 보기를 강조했어요.','You chose the original on the last three days with similar adjustments. View original is highlighted.') :
+        hint==='adjusted'?l('최근 비슷한 보정에서 사흘 모두 보정본을 골랐어요. 이번 그림도 비교해 보세요.',
+          'You chose the adjustment on the last three days with similar choices. Compare this picture too.') :
+        l('원본의 색과 밝기만 조절했어요.','Only color and brightness were adjusted.'));
     }else if(review.scene){
       add(scene,'p','rp-note',l('로컬 AI의 장면 판단은 틀릴 수 있어요.','Scene estimates from local AI can be wrong.'));
       renderChecks(add(scene,'div',''),review.scene.checks);

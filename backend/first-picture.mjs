@@ -73,7 +73,7 @@ export function createFirstPicture({ ask, listEnvironments, modelHub, comfyReque
 
   function view() {
     if (!job) return null;
-    const { controller, digest, draft, ...visible } = job;
+    const { controller, digest, draft, comparison, ...visible } = job;
     return structuredClone(visible);
   }
   async function downloadMissing(current) {
@@ -121,7 +121,7 @@ export function createFirstPicture({ ask, listEnvironments, modelHub, comfyReque
         current.digest = imageDigest(buffer);
         review.canCorrect = Boolean(correctionFor(review));
         current.review = review;
-        record?.(current.image.assetId,review);
+        current.comparison = record?.(current.image.assetId,review);
       } catch {
         // A review failure never invalidates an already saved picture.
         current.review = { unavailable:true };
@@ -173,7 +173,11 @@ export function createFirstPicture({ ask, listEnvironments, modelHub, comfyReque
           current.draft = draft;
         }
         const {dataUrl,review} = current.draft;
-        return {status:'ready',dataUrl,review};
+        let comparison;
+        try { comparison = await current.comparison?.preview(); }
+        catch { /* A preview also works without AI history. */ }
+        if (current!==job) throw fail(409,'The picture changed.','stale-picture');
+        return {status:'ready',dataUrl,review,...(comparison && {comparison})};
       }
       if (current.review.copyId) return {assetId:current.review.copyId};
       if (!current.draft || !pictureEditor) throw fail(409,'Preview the correction first.','no-preview');
@@ -182,7 +186,24 @@ export function createFirstPicture({ ask, listEnvironments, modelHub, comfyReque
       const {assetId} = await pictureEditor.save({sourceId:source.id, dataUrl:current.draft.dataUrl,
         designState:{reminiqueCorrection:current.draft.adjustments},name:'Reminique'});
       current.review.copyId = assetId;
+      try { current.comparison?.saved(current.draft.review); }
+      catch { /* Saving the copy succeeded independently. */ }
       return {assetId};
+    } finally { checking = false; }
+  }
+  async function choose(body) {
+    if (!isWorkspaceRequest()) throw fail(403,'Open the picture in the app.','workspace-required');
+    const {choice,revision,...identity} = body || {};
+    if (!['original','adjusted',''].includes(choice) || !Number.isSafeInteger(revision) || revision<0)
+      throw fail(400,'Invalid comparison.','invalid-choice');
+    if (checking) throw fail(409,'A check is already running.','busy');
+    checking = true;
+    try {
+      const {current} = await original(identity);
+      if (!current.draft) throw fail(409,'Preview the correction first.','no-preview');
+      const result = current.comparison?.choose(current.draft.review,choice,revision);
+      if (!result) throw fail(409,'Reopen the comparison.','stale-comparison');
+      return result;
     } finally { checking = false; }
   }
   async function scene(body, signal) {
@@ -206,6 +227,10 @@ export function createFirstPicture({ ask, listEnvironments, modelHub, comfyReque
   }
 
   async function handle(method, pathname, body = {}, signal) {
+    if (pathname === '/api/first-picture/correction-choice') {
+      if (method !== 'POST') throw fail(405,'Use POST.','method');
+      return choose(body);
+    }
     if (pathname === '/api/first-picture/scene') { if (method !== 'POST') throw fail(405, 'Use POST.', 'method'); return scene(body,signal); }
     if (pathname === '/api/first-picture/correction' || pathname === '/api/first-picture/save-correction') {
       if (method !== 'POST') throw fail(405, 'Use POST.', 'method');

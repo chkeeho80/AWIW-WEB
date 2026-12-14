@@ -75,6 +75,42 @@ export function renderModelExperience(data,L,esc) {
         'A reminder or suggestion rests for seven days after three measured days without a match in two weeks.')}</p>`:''}
     </details>`;
   }
+  function comparisons() {
+    if (!data.corrections?.length) return '';
+    const names = {
+      warmer:L('따뜻하게','Warmer'),cooler:L('차갑게','Cooler'),
+      strongerContrast:L('대비 높이기','More contrast'),softerContrast:L('대비 낮추기','Less contrast'),
+      mutedColor:L('채도 낮추기','Less saturation'),richerColor:L('채도 높이기','More saturation'),
+    };
+    const count = n => L(n+'장',String(n));
+    const line = (text,value)=>`<div class="rms-sample"><span>${text}</span><span>${value}</span></div>`;
+    const split = (a,b)=>L('원본 '+count(a)+' · 보정본 '+count(b),'Original '+a+' · Adjusted '+b);
+    function group(row) {
+      const title = row.targets.map(target=>names[target]).join(' · ');
+      const chosen = row.original+row.adjusted;
+      const matched = row.matchedOriginal+row.matchedAdjusted;
+      const used = row.usedOriginal+row.usedCopy+row.usedBoth;
+      return `<section><small>${esc(row.name)}</small><strong>${esc(title)}</strong>
+        ${line(L('사본 저장','Copies saved'),count(row.saved))}
+        ${line(L('직접 선택','Your choices'),chosen?split(row.original,row.adjusted):L('선택 없음','None'))}
+        ${matched?line(L('그중 보정한 조건이 모두 맞을 때','Of these, all adjusted targets matched'),
+          split(row.matchedOriginal,row.matchedAdjusted)):''}
+        ${used?line(L('작업에 다시 사용','Reused in projects'),[
+          row.usedOriginal && L('원본만 '+count(row.usedOriginal),'Original only '+row.usedOriginal),
+          row.usedCopy && L('보정본만 '+count(row.usedCopy),'Adjusted only '+row.usedCopy),
+          row.usedBoth && L('둘 다 '+row.usedBoth+'쌍','Both '+row.usedBoth),
+        ].filter(Boolean).join(' · ')):''}
+      </section>`;
+    }
+    return `<details class="rms-assessment rms-comparisons">
+      <summary>${L('보정 후 내 선택','My choices after adjustments')}</summary>
+      <p>${L('그림마다 마지막으로 고른 쪽을 한 번만 세요. 여러 조건을 함께 보정했다면 한 묶음으로 봐요.',
+        'Only the last choice for each picture counts. Combined adjustments stay together.')}</p>
+      ${data.corrections.map(group).join('')}
+      <p>${L('사본을 저장한 뒤 만들기 작업에 원본이나 보정본을 입력 또는 참조로 추가하면 한 번씩 세요. 저장이나 재사용만으로 취향을 판단하지 않아요.',
+        'Reuse counts each pair once when either version is added as an input or reference after saving a copy. Saving and reuse alone do not imply a preference.')}</p>
+    </details>`;
+  }
   function measure(item) {
     const keys = Object.keys(labels).filter(key=>item[key]>0);
     const bar = keys.map(key=>`<span class="${key}" style="flex:${item[key]}"></span>`).join('');
@@ -102,6 +138,7 @@ export function renderModelExperience(data,L,esc) {
     <p>${L('최근 90일 동안 홈과 첫 그림에서 저장한 결과예요. 초안은 자동 보완 전, 그림은 보정 전 원본을 살펴봐요.',
       'Saved from Home and First picture in the last 90 days. Drafts are checked before repair and images before edits.')}</p>
     ${assessment()}
+    ${comparisons()}
     ${stage('draft',L('요청을 문장으로 옮길 때','Writing the prompt'))}
     ${data.active && data.items.some(row=>row.stage==='draft' && row.trend==='check' && !resting(row.actor,row.topic))?
       `<p>${L('다음에 같은 AI가 초안을 쓸 때 이번에도 필요한 조건이라면 한 번 더 짚어줘요.',

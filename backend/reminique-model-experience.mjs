@@ -8,6 +8,7 @@ import { pictureTargets } from './reminique-picture.mjs';
 import { referenceControls } from './reminique-context.mjs';
 import { patternControls } from './reminique-patterns.mjs';
 import { createAssessment, setupAssessment } from './reminique-assessment.mjs';
+import { createCorrectionChoices, setupCorrectionChoices } from './reminique-correction-choices.mjs';
 
 const grades = ['photoTemperature', 'photoContrast', 'photoSaturation'];
 const names = { claude:'Claude', codex:'Codex', grok:'Grok', gemini:'Gemini' };
@@ -38,6 +39,7 @@ export function setupModelExperience(db) {
       DELETE FROM memory_model_checks WHERE asset=NEW.asset;
     END;`);
   setupAssessment(db);
+  setupCorrectionChoices(db);
 }
 
 const selection = `SELECT c.stage,c.actor,c.topic,c.outcome,c.at,a.action,a.verified,a.other
@@ -79,6 +81,7 @@ function writerId(brain) {
 
 export function createModelExperience({open,status,now=Date.now,allowPictureSuggestion}) {
   const pending = new Map();
+  const corrections = createCorrectionChoices({open,settings,now,painters,allowPictureSuggestion});
   let reference, patterns;
   function settings() {
     const db = open();
@@ -116,7 +119,7 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
     const rows = db.prepare(selection+' ORDER BY c.at DESC').iterate();
     const summary = summarize(rows,blocked,now());
     const hasRecords = !!summary.items.length || !!db.prepare('SELECT 1 FROM memory_model_checks LIMIT 1').get();
-    return {active,enabled,recording,revision,hasRecords,...summary};
+    return {active,enabled,recording,revision,hasRecords,...summary,corrections:corrections.report(blocked)};
   }
 
   // Only a server-issued, one-use receipt can join these two requests.
@@ -230,6 +233,7 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
         for (const check of review.checks) if (grades.includes(check.topic)) add('render',final.model,check);
         if (!records.length) return;
         const db = open();
+        const measured = new Set();
         db.exec('BEGIN IMMEDIATE');
         try {
           prune(db);
@@ -240,13 +244,15 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
           for (const {values,action} of records) {
             if (!insert.run(...values,asset).changes) continue;
             added++;
+            if (values[1]==='render') measured.add(values[3]);
             if (action) mark.run(asset,values[1],values[3],...action);
           }
           if (added) db.exec('UPDATE memory_model_control SET revision=revision+1');
           db.exec('COMMIT');
         } catch (error) { db.exec('ROLLBACK'); throw error; }
+        if (review.canCorrect && measured.size) return corrections.bind(asset,final.model,review,scope,measured);
       } catch { /* Experience is optional. Never invalidate the review or retry a render. */ }
     };
   }
-  return {begin,claim,report};
+  return {begin,claim,report,reuse:corrections.reuse};
 }
