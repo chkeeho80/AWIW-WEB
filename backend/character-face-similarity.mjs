@@ -1,4 +1,5 @@
 import fs from 'node:fs/promises';
+import sharp from 'sharp';
 import path from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
 import { characterIsDeleted, characterIsPurged, characterVersionView, characterVersionNeedsRepresentative, CHARACTER_PRIMARY_REFERENCE_ROLES } from '../src/character-studio-state.js';
@@ -257,8 +258,12 @@ export function createCharacterFaceSimilarityService({ dataDir, characterStudio,
     let faces = new Map(); try { faces = new Map(((await score({ characterId, assetIds: ids }))?.items || []).map(row => [row.assetId, row.faceCount || 0])); } catch { /* face check unavailable: the AI still looks */ }
     const turned = ids.filter(id => !(faces.get(id) > 0)), items = ids.filter(id => faces.get(id) > 0).map(id => ({ assetId: id, score: 0, ok: false, note: 'A face is visible: this is not a view from behind.' }));
     if (!turned.length) return { role, best: null, ok: false, items };
+    // The AI only has to look: send each picture as a JPEG at most 1536 px on its long side. Larger reference views
+    // (2048×3072 PNG, 6–7 MB) are over the AI runner's 4 MB per-picture limit and were refused before any AI saw them.
     const read = async id => { const image = await gallery.readImageForEdit(id, { original:true }); if (!Buffer.isBuffer(image?.buffer) || !image.buffer.length || image.buffer.length > MAX_IMAGE_BYTES) throw fail(409, 'A picture could not be read.');
-      const png = image.buffer.subarray(0, 4).toString('hex') === '89504e47'; return { bytes: image.buffer, mime: png ? 'image/png' : 'image/jpeg' }; };
+      let bytes; try { bytes = await sharp(image.buffer, { limitInputPixels: 64_000_000 }).rotate().resize({ width: 1536, height: 1536, fit: 'inside', withoutEnlargement: true }).flatten({ background: '#808080' }).jpeg({ quality: 90 }).toBuffer(); }
+      catch { throw fail(409, 'A picture could not be read.'); }
+      return { bytes, mime: 'image/jpeg' }; };
     const pictures = [await read(value.baseAssetId), ...await Promise.all(turned.map(read))];
     const attachments = pictures.map((item, index) => ({ id: 'picture-' + (index + 1), kind: 'image', mime: item.mime, name: `image-${index + 1}.${item.mime === 'image/png' ? 'png' : 'jpg'}`, size: item.bytes.length, bytes: item.bytes, sha256: createHash('sha256').update(item.bytes).digest('hex') }));
     const prompt = [`You check reference pictures of one character for an app. Image 1 is the ${role === 'back' ? 'upper-body front view' : 'full-body front view'} of the character.`,
@@ -266,7 +271,15 @@ export function createCharacterFaceSimilarityService({ dataDir, characterStudio,
       'For each try, judge it the way a person picking references would — "this feels like the very same person from behind": hair (colour, length, shape, how it sits at the nape), build and musculature (shoulder width, back, arms, waist, legs), skin tone, proportions and height in the frame, the same swimwear; and that it really is from straight behind (no face, no turned head or body), with nothing cut off that the front view shows. Small changes of light are fine.',
       'Give each try a score from 0 to 10 (10: unmistakably the same person from behind; 7: good enough to use; below 7: something a person would notice) and one short note in English of what differs (or "matches").',
       'Answer with JSON only, no other text: {"items":[{"image":2,"score":8,"note":"…"}, …]}'].join('\n');
-    const text = await think({ prompt, attachments, provider: value.provider });
+    // Without a chosen AI: Claude first, and Codex when Claude's CLI login has run out (it signs itself out after a while).
+    const order = value.provider ? [value.provider] : ['claude', 'codex'], loginGone = err => ['AUTH_REQUIRED', 'API_AUTH_DISABLED'].includes(err?.code);
+    let text, lastError;
+    for (const provider of order) {
+      try { text = await think({ prompt, attachments, provider }); lastError = null; break; }
+      catch (err) { lastError = err; if (!loginGone(err)) break; }
+    }
+    if (lastError) throw loginGone(lastError) ? fail(503, 'No signed-in AI could look at the back views. Sign in to Claude or Codex in Synavique (Claude signs itself out after a while).')
+      : lastError.statusCode ? lastError : fail(502, 'The AI could not look at the back views: ' + String(lastError.message || 'unknown error').slice(0, 200));
     const json = (() => { const match = String(text || '').match(/\{[\s\S]*\}/); try { return JSON.parse(match ? match[0] : ''); } catch { return null; } })();
     if (!Array.isArray(json?.items)) throw fail(502, 'The AI did not answer with a judgement. Try again.');
     for (const [index, id] of turned.entries()) { const row = json.items.find(item => Number(item?.image) === index + 2), points = Number(row?.score);
