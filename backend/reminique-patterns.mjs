@@ -94,7 +94,33 @@ function assess(dates,bucket,today,topic,cautious){
   return assessment;
 }
 
-export function createPatternReader(timeZone,now=Date.now(),sampleFrames,evidence=evidenceSources(new Set())) {
+// Descriptive only. Never feed these summaries back into the writer or
+// assign a tempo to a clip because a song was made on the same date.
+function styleHistory(today,blocked){
+  const groups=new Map();
+  function observe(kind,source,date,origin,values){
+    const age=today-dayNumber(date);
+    if(age<0||age>=recentSpan||blocked.has('medium'))return;
+    const settings=Object.fromEntries(Object.entries(values).filter(([topic,value])=>
+      value&&!blocked.has(topic)&&!blocked.has(({direction:'pickedVideo',pickedVideo:'direction',
+        imageShape:'pickedImage',pickedImage:'imageShape'})[topic])));
+    if(Object.keys(settings).length<2||source==='soundtrack'&&!settings.tempo)return;
+    const key=JSON.stringify([kind,source,settings]);
+    if(!groups.has(key))groups.set(key,{kind,source,settings,dates:new Set(),origins:new Set()});
+    const group=groups.get(key);
+    if(group.origins.has(origin))return;
+    group.origins.add(origin);
+    group.dates.add(date);
+  }
+  function summary(){
+    return [...groups.values()].filter(g=>g.dates.size>=3)
+      .map(({kind,source,settings,dates})=>({kind,source,settings,days:dates.size}))
+      .sort((a,b)=>b.days-a.days).slice(0,8);
+  }
+  return {observe,summary};
+}
+
+export function createPatternReader(timeZone,now=Date.now(),sampleFrames,evidence=evidenceSources(new Set()),excluded=[]) {
   let calendar;
   try {
     calendar=new Intl.DateTimeFormat('sv-SE',{timeZone:timeZone||undefined,year:'numeric',month:'2-digit',day:'2-digit'});
@@ -136,7 +162,7 @@ export function createPatternReader(timeZone,now=Date.now(),sampleFrames,evidenc
     if (old && (old.action==='saved' || action==='film')) return;
     const exact=action==='saved' && receipts.get(id.slice(2))?.find(r=>
       prior?r.at===stamp:r.fingerprint===row.anchor);
-    outputs.set(id,{id,action,stamp,job:exact?.job,values:{medium:kind,...exact?.values}});
+    outputs.set(id,{id,action,stamp,job:exact?.job,verified:!!exact,values:{medium:kind,...exact?.values}});
   }
   function finish({recording,incomplete},hidden) {
     const buckets=new Map(topics.filter(t=>!hidden.includes(t)).map(t=>[t,new Map()]));
@@ -159,12 +185,19 @@ export function createPatternReader(timeZone,now=Date.now(),sampleFrames,evidenc
         days.get(date).push({id,value,basis:direct?'direct':origin});
       }
     }
+    const styles=recording&&!incomplete&&excluded?styleHistory(today,new Set([...hidden,...excluded])):null;
     const jobs=new Set();
     for (const event of [...outputs.values()].sort((a,b)=>b.stamp-a.stamp||a.id.localeCompare(b.id))) {
       if (event.job && jobs.has(event.job)) continue;
       if (event.job) jobs.add(event.job);
       if (event.action==='film') evidence.tag(event.id.slice(2),'canvas');
-      note({...event,date:calendar.format(event.stamp)});
+      const date=calendar.format(event.stamp);
+      note({...event,date});
+      if(styles&&event.action==='saved'&&evidence.basis(event.id.slice(2))!=='test'){
+        const {medium,direction,imageShape,...values}=event.values;
+        const grade=Object.entries(values).filter(([key])=>styleFields[key]?.source==='edit');
+        if(grade.length)styles.observe(medium,'grade',date,event.job||event.id,{direction,imageShape,...Object.fromEntries(grade)});
+      }
     }
     for (const event of changes.values()) note(event,true);
     // One candidate cannot create a style merely by being picked again on
@@ -178,7 +211,21 @@ export function createPatternReader(timeZone,now=Date.now(),sampleFrames,evidenc
       const id=event.id.slice(2),matches=receipts.get(id);
       const receipt=matches?.length===1?matches[0]:undefined;
       const frames=event.kind==='audio'?undefined:sampleFrames?.(id,event.kind);
-      note({...event,values:pickedStyle(event.kind,receipt,frames)},true);
+      const style=pickedStyle(event.kind,receipt,frames);
+      note({...event,values:style},true);
+      if(!styles)continue;
+      const saved=outputs.get(event.id);
+      const verified=receipt&&saved?.verified&&saved?.action==='saved'&&saved.stamp<=now&&calendar.format(saved.stamp)<=event.date;
+      const settings={...event.values,...style};
+      if(verified&&event.kind==='video')settings.duration=saved.values.duration;
+      if(verified&&event.kind==='audio'&&receipt.type==='sound'&&!receipt.info.kind)settings.tempo=saved.values.tempo;
+      styles.observe(event.kind,'pick',event.date,receipt?.job||event.id,settings);
+      if(!verified||event.kind!=='video'||receipt.type!=='musicVideo')continue;
+      const song=receipt.info.source?.assetId,tracks=receipts.get(song);
+      const track=outputs.get('a:'+song);
+      if(tracks?.length!==1||tracks[0].type!=='sound'||tracks[0].info.kind||!track?.values.tempo||
+          track.stamp>saved.stamp||evidence.basis(song,'tempo')==='test')continue;
+      styles.observe('video','soundtrack',event.date,track.job||song,{...settings,tempo:track.values.tempo});
     }
     const items=[];
     let availableDays=0;
@@ -204,7 +251,8 @@ export function createPatternReader(timeZone,now=Date.now(),sampleFrames,evidenc
     }
     const rank=({assessment:a})=>a.state==='changed'?0:a.top?1:a.state==='past'?3:2;
     items.sort((a,b)=>rank(a)-rank(b));
-    return {items,availableDays,hidden,recording,incomplete};
+    const styleCombinations=styles?.summary();
+    return {items,availableDays,hidden,recording,incomplete,...(styleCombinations?.length?{styleCombinations}:{})};
   }
   // Allow for local dates and DST. assess() still applies the exact day boundaries.
   const since=new Date(now-(historySpan+2)*86400000).toISOString();

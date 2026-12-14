@@ -48,7 +48,7 @@ export function createWorkControls(surface){
       if(!field)return;
       // Preview writes also protect this field. Only a confirmed gesture
       // can start the existing per-work, save-verified recording path.
-      recall.touch(field);
+      recall.touch(field,direct&&target.validity?.valid!==false?value:undefined);
       if(!direct)return;
       const owner=current();
       if(!owner?.work)return;

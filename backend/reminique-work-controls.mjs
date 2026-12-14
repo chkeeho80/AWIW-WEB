@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { cardSetting, cardValue, standaloneCard } from '../src/reminique-director-fields.js';
 import { videoFrameGrid } from './comfy-video-workflow.mjs';
 import { requestedVideoFrameCount } from '../src/composer-video-duration.js';
+import { bindEdit } from './reminique-combinations.mjs';
 import { workControlTokens } from './reminique-assist.mjs';
 import { allowed, valid, storeEditOutcomes } from './reminique-manual-edits.mjs';
 import { projectKey, cardKey, legacyCardKey, preferenceContext } from './reminique-preference-scope.mjs';
@@ -95,15 +96,21 @@ export function createWorkControls({open,settings,now,optedOut}){
     (surface==='video'?identifier(scene):scene===undefined):
     identifier(canvas)&&scene===undefined&&['video','image'].includes(surface));
   function validRecall(body){
-    if(Object.keys(body).some(key=>!['action','surface','idea','work','scene','canvas','confirm'].includes(key)))return false;
+    if(Object.keys(body).some(key=>!['action','surface','idea','work','scene','canvas','confirm','fixed'].includes(key)))return false;
+    if(body.fixed!==undefined){
+      const {fixed,surface,work,canvas}=body;
+      if(!work||!['video','music'].includes(surface)||!fixed||typeof fixed!=='object'||Array.isArray(fixed)||
+          Object.entries(fixed).some(([field,value])=>!valid(surface,field,value)||
+            (canvas&&cardSetting(surface,field,value)===undefined)))return false;
+    }
     if(body.work===undefined)return body.canvas===undefined&&body.scene===undefined&&body.confirm===undefined;
     return owner(body)&&(body.confirm===undefined||identifier(body.confirm));
   }
-  function propose({surface,idea,work,scene,canvas,confirm},choices,scope){
+  function propose({surface,idea,work,scene,canvas,confirm,fixed},choices,scope){
     if(canvas)choices=choices.filter(c=>cardSetting(surface,c.field,c.value)!==undefined);
     if(!work||!choices.length)return {choices};
     const context=preferenceContext(surface,idea),base={surface,work,scene,canvas,scope,context};
-    const query=createHash('sha256').update(idea).digest('hex');
+    const query=createHash('sha256').update(JSON.stringify([idea,fixed])).digest('hex');
     if(confirm){
       const offer=offers.get(confirm);
       offers.delete(confirm);
@@ -187,6 +194,7 @@ export function createWorkControls({open,settings,now,optedOut}){
         count+=db.prepare('INSERT INTO memory_manual_edits(asset,kind,scene,field,value,at) VALUES(?,?,?,?,?,?) '+
           'ON CONFLICT(asset,field) DO UPDATE SET scene=excluded.scene,value=excluded.value,at=excluded.at')
           .run(asset,kind,context,field,JSON.stringify(edit.value),time).changes;
+        bindEdit(db,asset,entry,matches);
       }
       if(count)db.exec('UPDATE memory_model_control SET revision=revision+1');
       db.exec('COMMIT');

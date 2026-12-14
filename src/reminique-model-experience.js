@@ -84,6 +84,20 @@ export function renderModelExperience(data,L,esc) {
       return esc(row.value.split('_').map(part=>part[0].toUpperCase()+part.slice(1)).join(' '));
     }
     const label=row=>[media[row.kind],genres[row.genre],['video','image'].includes(row.kind)&&scenes[row.scene],topics[row.topic]].filter(Boolean).join(' · ');
+    const order=['shape','bpm','seconds','generateAudio'];
+    const seen=new Set();
+    const pairs=(data.combinations||[]).filter(row=>{
+      const parts=[row.given,row].map(({field,value})=>[field,value]).sort(([a],[b])=>order.indexOf(a)-order.indexOf(b));
+      const key=JSON.stringify([row.kind,row.scene,row.genre,parts]);
+      if(seen.has(key))return false;
+      seen.add(key);
+      return true;
+    });
+    const together=pairs.length?`<details class="rms-assessment rms-pairs"><summary>${L('함께 고른 설정','Settings chosen together')}</summary>
+      <p>${L('같은 장면이나 곡에서 직접 고른 조합이에요. 하나를 지정하면 나머지를 제안할 때 참고해요.',
+        'These settings were chosen together in a scene or song. Pick one to guide suggestions for the other.')}</p>
+      ${pairs.map(row=>`<div class="rms-sample"><span>${label({...row,topic:undefined})}</span>
+        <span>${[row.given,row].sort((a,b)=>order.indexOf(a.field)-order.indexOf(b.field)).map(value).join(' · ')}<small>${L('함께 고른 날 '+row.hits+'일','Together on '+row.hits+' days')}</small></span></div>`).join('')}</details>`:'';
     function outcome(row){
       const count=(n,ko,en)=>n?L(ko+' '+n+'건',en+' '+n):'';
       const line=(name,counts)=>counts.some(Boolean)?`<div class="rms-sample"><span>${name}</span><span>${counts.filter(Boolean).join(' · ')}</span></div>`:'';
@@ -121,7 +135,7 @@ export function renderModelExperience(data,L,esc) {
         'Dance and conversation scenes have separate preferences. For settings you haven’t edited in that scene, existing people preferences can still apply.')}</p>`:''}
       ${edits.map(row=>`<div class="rms-sample"><span>${label(row)}</span><span>${value(row)}
         <small>${L('수정 '+row.days+'일',row.days+' active days')}</small></span></div>
-        ${status(row)?`<p>${status(row)}</p>`:''}`).join('')}</details>${review}`;
+        ${status(row)?`<p>${status(row)}</p>`:''}`).join('')}</details>${together}${review}`;
   }
   function draftPairs(){
     const pairs=data.draftPairs||[];

@@ -254,7 +254,7 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
         return dreams?.impressions.frameColors(asset,kind,omitted);
       };
       const evidence = trends ? evidenceSources(await verifiedTests(dataDir),jobEvidence?.()) : null;
-      const patterns = trends ? createPatternReader(query.get('timeZone'),Date.now(),samples,evidence) : null;
+      const patterns = trends ? createPatternReader(query.get('timeZone'),Date.now(),samples,evidence,brief?null:reference.read().excluded) : null;
       const collector = !imagesOnly && creations ? creationGraph({identifyReceipts:flashback}) : null;
       const [talks, canvas, providers] = await Promise.all([conversations(), films(), collector && creations(collector)]);
       signal?.throwIfAborted();
@@ -289,7 +289,10 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
         : space ? memorySpace(graph, sources, talks)
         : id ? page(id, picture, offset, talks, filmLinks, graph) : browse(graph, query, offset);
       if (incomplete || providers?.some(item => item?.status === 'rejected')) data.partial = true;
-      if (patterns && (data.incomplete || data.partial)) data.items=[];
+      if (patterns && (data.incomplete || data.partial)) {
+        data.items=[];
+        delete data.styleCombinations;
+      }
       if (patterns && talks.reasons) {
         const reasons=talks.reasons.read(data.hidden,!brief);
         applyReasons(data,reasons,reasons.enabled?continuity?.preferenceSignals():[]);

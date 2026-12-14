@@ -8,10 +8,13 @@ const property=field=>field==='shape'?'ratio':'seconds';
 // Only cards started by hand in this session can receive defaults.
 export function createDirectorRecall({board,selected,request,checkpoint,touch,paint}){
   let drafts=new WeakMap(),active;
+  const fixed=new WeakMap();
   const pending=new Map();
   const owner=node=>({surface:node.kind,canvas:board().id,work:node.id});
   function fresh(node){
-    if(standaloneCard(board(),node))drafts.set(node,{ratio:node.ratio,seconds:node.seconds});
+    if(!standaloneCard(board(),node))return;
+    drafts.set(node,{ratio:node.ratio,seconds:node.seconds});
+    fixed.delete(node);
   }
   function cancel(){
     if(!active)return;
@@ -46,10 +49,19 @@ export function createDirectorRecall({board,selected,request,checkpoint,touch,pa
     if(key!=='seconds'&&key!=='ratio')return;
     const draft=drafts.get(node);
     if(draft)delete draft[key];
-    if(!event.isTrusted||target.disabled||!standaloneCard(board(),node))return;
     const field=key==='ratio'?'shape':'seconds';
+    if(draft&&fixed.has(node))delete fixed.get(node)[field];
+    if(!event.isTrusted||target.disabled||!standaloneCard(board(),node))return;
     const value=cardValue({kind:node.kind,ratio:target.value,seconds:Number(target.value)},field);
     if(value===undefined||value===cardValue(node,field))return;
+    if(draft&&node.kind==='video'){
+      fixed.set(node,{...fixed.get(node),[field]:value});
+      const bar=target.closest?.('[data-dc-bar]');
+      queueMicrotask(()=>{
+        const prompt=bar?.querySelector('[data-dc-prompt]');
+        if(prompt&&selected()===node&&cardValue(node,field)===value)schedule(prompt,node);
+      });
+    }
     const entry=remember(node,field);
     void request(endpoint,{action:'control',...owner(node),field,value})
       .then(data=>{entry.token=data.token;}).catch(()=>{});
@@ -60,10 +72,14 @@ export function createDirectorRecall({board,selected,request,checkpoint,touch,pa
   }
   function input(event,node){
     cancel();
+    if(event.isTrusted&&!event.isComposing)schedule(event.target,node);
+  }
+  function schedule(target,node){
+    cancel();
     const draft=drafts.get(node);
-    if(!draft||!event.isTrusted||event.isComposing||!node.prompt.trim()||node.prompt.length>4000||
+    if(!draft||!node.prompt.trim()||node.prompt.length>4000||
         !standaloneCard(board(),node)||!Object.keys(draft).length)return;
-    const job=active={node,board:board(),prompt:node.prompt,draft,target:event.target,bar:event.target.closest('[data-dc-bar]')};
+    const job=active={node,board:board(),prompt:node.prompt,draft,target,bar:target.closest('[data-dc-bar]')};
     job.timer=setTimeout(()=>refresh(job),650);
   }
   async function refresh(job,confirm){
@@ -71,7 +87,7 @@ export function createDirectorRecall({board,selected,request,checkpoint,touch,pa
     const {node,draft,target}=job;
     let data;
     try{
-      data=await request(endpoint,{action:'compose',...owner(node),idea:job.prompt,confirm});
+      data=await request(endpoint,{action:'compose',...owner(node),idea:job.prompt,confirm,fixed:fixed.get(node)});
     }catch{if(active===job)cancel();return;}
     if(!current(job))return;
     if(!Array.isArray(data?.choices))return cancel();

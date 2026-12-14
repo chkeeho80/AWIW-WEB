@@ -114,6 +114,16 @@ export function createPatternsPanel({panel,trigger,signal,esc,button,symbol,titl
     if (restore && (!document.activeElement || document.activeElement===document.body))
       (box.querySelector('[data-'+restore+']')||box.querySelector('button')).focus({preventScroll:true});
   }
+  function styleList(){
+    if(!data.styleCombinations?.length)return '';
+    const media={image:L('이미지','Image'),video:L('영상','Video'),audio:L('음악','Music')};
+    const sources={grade:L('저장한 보정','Saved edits'),pick:L('고른 작품','Picked work'),soundtrack:L('연결된 곡의 설정','Linked song settings')};
+    return `<details class="rmp-help" data-styles><summary>${L('한 작품에서 함께 보인 특징','Patterns in one work')}</summary>
+      <p>${L('최근 30일 중 사흘 이상 함께 나타난 특징이에요. 색감은 화면 표본에서, 음악 빠르기와 연출 지시는 제작 설정에서 확인해요. 이 기록만으로 설정을 바꾸지는 않아요.',
+        'Seen together on at least three days in the last 30. Colors come from frame samples, tempo and direction cues from production settings. These observations alone never change your settings.')}</p>
+      ${data.styleCombinations.map(({kind,source,settings,days})=>`<p>${media[kind]} · ${sources[source]} · ${days}${L('일',' days')}<br>
+        <strong>${Object.values(settings).map(v=>esc(valueName(v))).join(' · ')}</strong></p>`).join('')}</details>`;
+  }
   function reasonList() {
     if (!data.reasons) return '';
     const {items,enabled,questions}=data.reasons;
@@ -204,6 +214,7 @@ export function createPatternsPanel({panel,trigger,signal,esc,button,symbol,titl
   function paint(focus) {
     const body=$('.rmp-list');
     const expanded=$('.rmp-reasons')?.open;
+    const styles=$('[data-styles]')?.open;
     const relationship=$('.rmr')?.open;
     const current=data.items.find(item=>item.topic===topic)||data.items[0];
     const hidden=data.hidden.map(key=>`<button type="button" data-restore="${key}">${topicName(key)}<span>${L('다시 보기','Restore')}</span></button>`).join('');
@@ -225,8 +236,9 @@ export function createPatternsPanel({panel,trigger,signal,esc,button,symbol,titl
       'Dots show up to 14 active days. Auto uses the last 7 active days within 30 days, requiring a majority on at least 3 days. Two recent days pointing elsewhere pause it. Stated preferences take priority for 30 days and stay out of external MCP responses.');
     const note=L('확인된 시험 결과는 집계에서 빼요. 한 번에 나온 결과는 한 건으로 묶고, 영상 길이는 초 단위로 반올림해요. 머리색은 캐릭터마다 그날 마지막으로 바꾼 색을 봐요. 숨겨도 원래 기록은 남아요.',
       'Verified tests are excluded. Outputs from one run count once. Clip lengths are rounded to seconds. Hair changes count once per character per day, using the last color. Hiding a topic keeps its records.');
-    body.innerHTML=relationshipPanel(data,esc)+reasonList()+detail+(hidden?`<div class="rmp-hidden"><small>${L('숨긴 항목','Hidden topics')}</small>${hidden}</div>`:'')+
-      `<details class="rmp-help"><summary>${L('어떻게 읽나요?','How to read this')}</summary><p>${help} ${note}</p></details>`;
+    body.innerHTML=relationshipPanel(data,esc)+reasonList()+detail+styleList()+(hidden?`<div class="rmp-hidden"><small>${L('숨긴 항목','Hidden topics')}</small>${hidden}</div>`:'')+
+      `<details class="rmp-help" data-help><summary>${L('어떻게 읽나요?','How to read this')}</summary><p>${help} ${note}</p></details>`;
+    if (styles && $('[data-styles]')) $('[data-styles]').open=true;
     if (expanded && $('.rmp-reasons')) $('.rmp-reasons').open=true;
     if (relationship && $('.rmr')) $('.rmr').open=true;
     if (focus) $(focus)?.focus({preventScroll:true});
@@ -239,7 +251,7 @@ export function createPatternsPanel({panel,trigger,signal,esc,button,symbol,titl
   }
   function snapshot() {
     return {topic,date,expanded:$('[data-examples]')?.getAttribute('aria-expanded')==='true',scroll:$('.rmp-body').scrollTop,
-      reasons:$('.rmp-reasons')?.open,relationship:$('.rmr')?.open};
+      styles:$('[data-styles]')?.open,reasons:$('.rmp-reasons')?.open,relationship:$('.rmr')?.open};
   }
   async function load(update,restore) {
     request?.abort();request=new AbortController();
@@ -265,6 +277,7 @@ export function createPatternsPanel({panel,trigger,signal,esc,button,symbol,titl
       if (next.partial || next.incomplete) throw new Error();
       data=next;
       paint();
+      if (restore?.styles && $('[data-styles]')) $('[data-styles]').open=true;
       if (restore?.reasons && $('.rmp-reasons')) $('.rmp-reasons').open=true;
       if (restore?.relationship && $('.rmr')) $('.rmr').open=true;
       if (relation) $(relation==='resetReactions'?'[data-reset-reactions]':'[data-relation="'+relation+'"]')?.focus({preventScroll:true});
@@ -321,11 +334,11 @@ export function createPatternsPanel({panel,trigger,signal,esc,button,symbol,titl
     if (d.topic || d.day) {
       const body=$('.rmp-body');
       const scroll=d.topic?0:body.scrollTop;
-      const details=$('.rmp-help').open;
+      const details=$('[data-help]').open;
       if (d.topic) topic=d.topic;
       date=d.day||'';
       paint('[data-day][aria-pressed=true]');
-      $('.rmp-help').open=details;
+      $('[data-help]').open=details;
       body.scrollTop=scroll;
     } else if (d.mute || d.restore) {
       topic=d.restore||'';date='';

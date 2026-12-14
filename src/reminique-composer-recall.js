@@ -19,15 +19,24 @@ function label({field,value}){
 // A proposal belongs to one new document, not to the tab's URL or the
 // previously selected work. The first video scene survives its initial save.
 export function createComposerRecall(surface,remember=()=>{}){
-  let active,clear=()=>{};
+  let active,clear=()=>{},revisit=()=>{};
   function fresh(id){
     clear();
-    active=id&&writing[surface]?{id,touched:new Set()}:null;
+    active=id&&writing[surface]?{id,touched:new Set(),fixed:{}}:null;
   }
-  function touch(field){
-    if(!active||active.touched.has(field))return;
+  function touch(field,value){
+    if(!active)return;
     active.touched.add(field);
     active.updateOffer?.();
+    if(surface!=='video'&&surface!=='music')return;
+    const valid=field==='shape'?['portrait','landscape','square'].includes(value):
+      field==='generateAudio'?typeof value==='boolean':
+      field==='bpm'?Number.isInteger(value)&&value>=10&&value<=300:
+      Number.isFinite(value)&&(surface==='video'?value>=3&&value<=15:value>=10&&value<=240);
+    if(!valid&&!Object.hasOwn(active.fixed,field))return;
+    if(valid)active.fixed[field]=value;
+    else delete active.fixed[field];
+    revisit(active);
   }
   function mount(root,signal,owner,inspect){
     if(!writing[surface])return;
@@ -170,7 +179,7 @@ export function createComposerRecall(surface,remember=()=>{}){
       const requested=owner();
       const response=await fetch('/api/reminique/model-experience',{method:'POST',signal,
         headers:{'Content-Type':'application/json','X-AWIW-Request':'1'},
-        body:JSON.stringify({action:'compose',surface,idea:before.idea,...requested,confirm})});
+        body:JSON.stringify({action:'compose',surface,idea:before.idea,...requested,confirm,fixed:Object.keys(work.fixed).length?work.fixed:undefined})});
       const data=response.ok?await response.json():null;
       if(serial!==version)return;
       const context=read(work);
@@ -199,6 +208,16 @@ export function createComposerRecall(surface,remember=()=>{}){
       const remaining=options.filter(row=>!row.automatic);
       if(remaining.length)offer(work,remaining,data.offer);
     }
+    revisit=work=>{
+      if(!matches(work))return;
+      clear();
+      const serial=version;
+      timer=setTimeout(()=>{
+        const context=read(work);
+        if(!context||(!context.idea.trim()&&!context.d.lyrics?.trim()))return;
+        void refresh(work,serial).catch(()=>{if(version===serial)clear();});
+      },650);
+    };
     function input(event){
       if(!matches(active))return;
       const target=event.target;

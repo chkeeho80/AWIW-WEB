@@ -133,13 +133,13 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
     const initial=settings();
     if(!initial.active||initial.blocked.has('medium'))return empty;
     const project=controls.project(body);
-    const choices=composerChoices(open(),initial.blocked,now(),surface,idea,{},initial.style,project);
+    const choices=composerChoices(open(),initial.blocked,now(),surface,idea,{},initial.style,project,body.fixed);
     if(!choices.length)return empty;
     const stated=await readStated();
     const current=settings();
     if(!isWorkspaceRequest()||initial.scope!==current.scope||!current.active)return empty;
     const blocked=new Set([...initial.blocked,...current.blocked]);
-    const eligible=composerChoices(open(),blocked,now(),surface,idea,stated,current.style,project);
+    const eligible=composerChoices(open(),blocked,now(),surface,idea,stated,current.style,project,body.fixed);
     return controls.propose(body,eligible,current.scope);
   }
   function report(body) {
