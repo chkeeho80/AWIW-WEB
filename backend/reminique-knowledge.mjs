@@ -2,6 +2,7 @@ import { classifyModelFamily, FAMILY_DESCRIPTIONS } from '../src/model-families.
 import { comfySelection, galleryMetadataRevisionSql, parseGenerationJson } from './gallery-metadata.mjs';
 import { galleryMediaTypeSql } from './gallery-media-types.mjs';
 import { GALLERY_RELATIONS_REVISION } from './gallery-relations-index.mjs';
+import { recommendCombinations } from './reminique-lora-pairs.mjs';
 
 const confirmed = item => ['exact','resource'].includes(item?.confidence);
 const current = item => item?.availability === 'available' && item.refreshState === 'current' && item.domain === 'visual';
@@ -126,8 +127,8 @@ function sharedPictures(db,asset,excluded,base,loras) {
   return counts;
 }
 
-export function pictureKnowledge({picture,library,db,excluded=new Set()}) {
-  const meta=picture.originalMetadata, weights=recordedWeights(meta,picture.file);
+export function pictureKnowledge({picture,library,db,excluded=new Set(),experience}) {
+  const meta=picture.originalMetadata, weights=experience ? new Map() : recordedWeights(meta,picture.file);
   const repeated=new Set(), seen=new Set();
   for (const {reference} of picture.relations) {
     if (groupOf(reference.kind)!=='loras') continue;
@@ -170,6 +171,32 @@ export function pictureKnowledge({picture,library,db,excluded=new Set()}) {
   const base=bases.length===1 ? bases[0] : null;
   const known=rows.filter(row=>row.model);
   const families=new Set(rows.map(row=>row.family).filter(Boolean));
+  if (experience) {
+    if (families.size>1) return {status:'conflict'};
+    if (!base?.model || !base.family || meta.status==='invalid') return {status:'base'};
+    const page=library.listModels({group:'loras',family:base.family,domain:'visual',status:'available',view:'summary',limit:500});
+    const pool=page.items.filter(m=>current(m)&&m.group==='loras'&&m.family===base.family&&nameOf(m.file));
+    const catalog=library.listResourceModels();
+    // A second local copy of a known LoRA is not a new creative direction.
+    // Keep confirmed pair counts per file, but don't present ambiguous
+    // filenames or duplicate content as an unused model.
+    const duplicates=new Set(), identities=new Set();
+    const keys=m=>[stem(m.file),m.hashStatus==='ready'&&m.hash ? m.hash.toLowerCase() : ''].filter(Boolean);
+    for (const m of catalog) if (groupOf(m.kind)==='loras' && m.availability==='available') {
+      for (const key of keys(m)) {
+        if (identities.has(key)) duplicates.add(key);
+        identities.add(key);
+      }
+    }
+    const present=new Set(known.map(row=>row.model.id));
+    const avoidNames=new Set(rows.map(row=>stem(row.name)).filter(Boolean));
+    const candidates=pool.filter(m=>present.has(m.id)||(!used.has(m.id)&&!avoidNames.has(stem(m.file))))
+      .map(m=>({id:m.id,file:nameOf(m.file),role:roleFor('loras',m,m.file),present:present.has(m.id),
+        duplicate:keys(m).some(key=>duplicates.has(key))}));
+    const baseIds=catalog.filter(m=>['checkpoints','diffusion'].includes(groupOf(m.kind))).map(m=>m.id);
+    return recommendCombinations({db,asset:picture.id,baseIds,base:{id:base.model.id,file:nameOf(base.model.file),family:base.family},
+      candidates,excluded,experience,limited:page.total>page.items.length});
+  }
   const other=sharedPictures(db,picture.id,excluded,base?.model?.id,known.filter(row=>row.group==='loras').map(row=>row.model.id));
 
   function alternatives(row) {

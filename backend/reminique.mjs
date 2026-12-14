@@ -13,6 +13,7 @@ import { createDreams } from './reminique-dreams.mjs';
 import { createConnections } from './reminique-connections.mjs';
 import { createWorkReader } from './reminique-works.mjs';
 import { createContinuity } from './reminique-continuity.mjs';
+import { pictureSignals } from './reminique-lora-pairs.mjs';
 
 const hash = value => createHash('sha256').update(value).digest('hex');
 const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
@@ -152,7 +153,8 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
     // Internal only. The general MCP observation API remains aggregate-only.
     workMemory:continuity && {works,continuity,reference},
     async handle({ method, path, query, body, signal }) {
-      if (path==='/api/reminique/picture-knowledge') {
+      const combinations=path==='/api/reminique/picture-combinations';
+      if (combinations || path==='/api/reminique/picture-knowledge') {
         if (method!=='POST') throw fail(405,'Use POST.');
         if (!isWorkspaceRequest()) throw fail(403,'Use the local memory map.');
         const id=body?.asset;
@@ -161,9 +163,18 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
         if (excluded.has(id)) throw fail(404,'Picture unavailable.');
         const {revision}=image(id);
         signal?.throwIfAborted();
-        const data=await gallery.reminiquePicture(id,excluded,signal);
+        const scope=()=>memoryHistory?.modelExperience?.combinationScope?.();
+        const initial=combinations && scope();
+        const paused={data:{status:'paused'}};
+        if (combinations && !initial) return paused;
+        const experience=combinations ? await pictureSignals({db,conversations,creations,signal}) : undefined;
+        signal?.throwIfAborted();
+        if (combinations && initial!==scope()) return paused;
+        if (excluded.has(id)) throw fail(409,'Picture changed.');
+        const data=await gallery.reminiquePicture(id,excluded,signal,experience);
         signal?.throwIfAborted();
         if (excluded.has(id) || revision!==image(id).revision) throw fail(409,'Picture changed.');
+        if (combinations && initial!==scope()) return paused;
         return {data};
       }
       if (path==='/api/reminique/model-experience' && memoryHistory?.modelExperience) {

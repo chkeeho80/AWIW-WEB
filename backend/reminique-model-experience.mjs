@@ -419,5 +419,9 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
     const db=open();
     if(results.uses.forgetTarget(db,target))db.exec('UPDATE memory_model_control SET revision=revision+1');
   }
-  return {begin,claim,report,recall,commitControls,reuse,forgetTarget,exclude:results.uses.exclude,writer:routing.prepare};
+  function combinationScope(){
+    const {active,scope,blocked}=settings();
+    return active && !['medium','pickedImage','imageShape'].some(topic=>blocked.has(topic)) ? scope : null;
+  }
+  return {begin,claim,report,recall,combinationScope,commitControls,reuse,forgetTarget,exclude:results.uses.exclude,writer:routing.prepare};
 }

@@ -802,7 +802,7 @@ export async function createGalleryService({dataDir,memoryHistory,appRoot=fileUR
     }
     return{items,total:model.availability==='available'?result.total:0,coverage,limit,offset,relationIndex:result.index,...productionStatus(productionState)};
   }
-  async function reminiquePicture(id,excluded,signal){
+  async function reminiquePicture(id,excluded,signal,experience){
     const picture=await detail(id,{remote:false});
     signal?.throwIfAborted();
     const r=row(id);
@@ -815,7 +815,7 @@ export async function createGalleryService({dataDir,memoryHistory,appRoot=fileUR
     if(current.signature!==r.signature||current.metadata!==r.metadata||current.source_status!=='ready'||excluded.has(id)
       ||modelLinks.revision(current,picture.generationReferences)!==picture.modelLinksRevision)
       throw failure(409,'The picture changed.');
-    return pictureKnowledge({picture,library,db,excluded});
+    return pictureKnowledge({picture,library,db,excluded,experience});
   }
 
   async function detail(id,{remote=false,_attempt=0}={}){

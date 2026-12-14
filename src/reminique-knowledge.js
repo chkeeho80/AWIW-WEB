@@ -74,46 +74,103 @@ function render(panel,data,esc,L) {
   });
 }
 
+function renderCombinations(panel,data,esc,L) {
+  const messages={
+    paused:L('기억 기록이나 관련 참고 설정이 꺼져 있어 조합 추천을 쉬고 있어요.','Recommendations are paused by your memory or reference settings.'),
+    base:L('기본 모델 하나와 그 계열을 확인해야 조합을 찾을 수 있어요. 제작 정보에서 연결 상태를 확인해 주세요.','To find combinations, I need one verified base model with a known family. Check how it was made.'),
+    conflict:L('여러 계열이 섞여 있어 함께 쓸 LoRA를 고르기 어려워요.','This picture mixes model families, so I can’t suggest a pairing.'),
+    empty:L('같은 계열의 보유 LoRA 중 추천할 파일을 찾지 못했어요.','I couldn’t find a suitable local LoRA from this family.'),
+  };
+  if (messages[data.status]) {
+    panel.innerHTML=`<h3>${L('조합 추천','LoRA pairings')}</h3><p>${messages[data.status]}</p>`;
+    return;
+  }
+  const {familiar,discovery}=data;
+  const role=item=>roles[item.role] ? L(...roles[item.role]) : '';
+  const file=(item,slot)=>`<div class="rm-pair-file"><strong>${esc(item.file)}</strong>
+    <button type="button" data-copy-lora="${slot}">${L('파일명 복사','Copy name')}</button></div>`;
+  const details=[];
+  if (familiar) {
+    details.push(L(`같은 기본 모델과 함께 확인된 다른 그림 ${familiar.pictures}장`,`Paired with this base in ${familiar.pictures} other images`));
+    if (familiar.selected) details.push(L(`그중 즐겨찾기하거나 직접 고른 그림 ${familiar.selected}장`,`${familiar.selected} of them were favorites or recent picks`));
+    if (familiar.references) details.push(L(`저장한 작업에 참조한 그림 ${familiar.references}장`,`${familiar.references} used as inputs in saved work`));
+  }
+  const first=familiar?.selected ? L('직접 고른 그림의 조합','From your selections') :
+    familiar?.references ? L('작업에 참조한 조합','From your references') : L('자주 함께 등장한 조합','Frequently paired');
+  const why=discovery && (discovery.similar ?
+    L(`${role(discovery)} 역할을 비슷하게 해 줄 수 있어요. 같은 역할의 LoRA 대신 하나만 바꿔 보세요.`,
+      `Try swapping one LoRA with a similar role. This one may affect ${role(discovery).toLowerCase()}.`) :
+    L(`${role(discovery)}에 변화를 줄 수 있어요. 기본 모델에 이 LoRA 하나만 더해 비교해 보세요.`,
+      `It may change ${role(discovery).toLowerCase()}. Compare it with the base model alone.`));
+  panel.innerHTML=`<div class="rm-pairs">
+    <p>${L('기본 모델','Base model')} · ${esc(FAMILY_DESCRIPTIONS[data.family])}</p>
+    <h3>${esc(data.base)}</h3>
+    <h4>${first}${familiar?.present?`<span>${L('이 그림에도 사용','Also in this image')}</span>`:''}</h4>
+    ${familiar ? file(familiar,'familiar')+`<p>${details.join(' · ')}</p>` :
+      `<p>${L('다른 그림에서 반복되거나 직접 선택한 조합이 아직 없어요.','No repeated or selected pairing in other images yet.')}</p>`}
+    <h4 class="rm-discovery">${L('새로운 시도','Try something new')}</h4>
+    ${discovery ? file(discovery,'discovery')+`<p>${why}</p>
+      <p>${L('보유 중이고, 확인한 이미지에서는 사용 기록을 찾지 못했어요.','It’s in your library. No use was found in the images checked.')}</p>` :
+      `<p>${data.updating ? L('이미지 색인을 갱신하고 있어요. 잠시 후 다시 확인해 주세요.','The library is updating. Check again shortly.') :
+        L('같은 계열에서 새로 권할 만한 LoRA를 찾지 못했어요.','No new LoRA to suggest from this family.')}</p>`}
+    ${data.partial||data.limited||data.updating?`<p>${L('확인할 수 있는 일부 기록과 보유 자산만 비교했어요.','The comparison covers only part of your library and history.')}</p>`:''}
+    <p class="rm-pair-note">${L('역할은 이름과 메타데이터로 추정했어요. 적용 전 호환성을 확인해 주세요.','Roles are inferred from names and metadata. Check compatibility before use.')}</p>
+    </div>`;
+  for (const button of panel.querySelectorAll('[data-copy-lora]')) {
+    button.addEventListener('click',async()=>{
+      try {
+        await navigator.clipboard.writeText(data[button.dataset.copyLora].file);
+        button.textContent=L('복사했어요','Copied');
+      } catch { button.textContent=L('다시 복사','Retry'); }
+    });
+  }
+}
+
 export function mountPictureKnowledge({stage,id,signal,esc,L,linked}) {
   const links=stage.querySelector('.rm-links');
   const side=document.createElement('div');
   side.className='rm-picture-info';
   side.innerHTML=`<nav aria-label="${L('이미지 정보','Picture information')}">
     <button type="button" data-connections>${L('작업 연결','Connections')}</button>
-    <button type="button" data-knowledge>${L('제작 정보','How it was made')}</button></nav>
+    <button type="button" data-knowledge>${L('제작 정보','How it was made')}</button>
+    <button type="button" data-combinations>${L('조합 추천','Pairings')}</button></nav>
     <div class="rm-knowledge" tabindex="0"></div>`;
   stage.append(side);
   side.append(links);
   const panel=side.querySelector('.rm-knowledge');
   const info=side.querySelector('[data-knowledge]'), back=side.querySelector('[data-connections]');
-  let pending=false;
-  async function read() {
-    if (pending || signal.aborted) return;
-    pending=true;
-    panel.textContent=L('보유한 모델과 대조하고 있어요…','Checking your model library…');
+  const pairs=side.querySelector('[data-combinations]');
+  let pending;
+  async function read(combinations) {
+    const request=new AbortController();
+    pending=request;
+    const active=AbortSignal.any([signal,request.signal]);
+    panel.scrollTop=0;
+    panel.textContent=combinations ? L('다른 그림의 LoRA 조합을 확인하고 있어요…','Comparing LoRAs in other images…') :
+      L('보유한 모델과 대조하고 있어요…','Checking your model library…');
     try {
-      const response=await fetch('/api/reminique/picture-knowledge',{method:'POST',signal,cache:'no-store',
+      const path=combinations ? '/api/reminique/picture-combinations' : '/api/reminique/picture-knowledge';
+      const response=await fetch(path,{method:'POST',signal:active,cache:'no-store',
         headers:{'Content-Type':'application/json','X-AWIW-Request':'1'},body:JSON.stringify({asset:id})});
       if (!response.ok) throw new Error();
       const data=await response.json();
-      if (!signal.aborted) render(panel,data,esc,L);
+      if (!active.aborted) (combinations?renderCombinations:render)(panel,data,esc,L);
     } catch {
-      if (!signal.aborted) {
-        panel.innerHTML=`<p>${L('지금은 제작 정보를 확인할 수 없어요.','Could not check this picture right now.')}</p>
+      if (!active.aborted) {
+        panel.innerHTML=`<p>${L('지금은 이 그림을 확인할 수 없어요.','Could not check this picture right now.')}</p>
           <button type="button">${L('다시 확인','Try again')}</button>`;
-        panel.querySelector('button').addEventListener('click',read);
+        panel.querySelector('button').addEventListener('click',()=>read(combinations));
       }
-    } finally { pending=false; }
+    }
   }
-  function show(knowledge) {
-    links.hidden=knowledge;
-    panel.hidden=!knowledge;
-    stage.classList.toggle('rm-reading',knowledge);
-    info.setAttribute('aria-pressed',String(knowledge));
-    back.setAttribute('aria-pressed',String(!knowledge));
-    if (knowledge) void read();
+  function show(button) {
+    pending?.abort();
+    links.hidden=button!==back;
+    panel.hidden=button===back;
+    stage.classList.toggle('rm-reading',button!==back);
+    for (const item of [info,back,pairs]) item.setAttribute('aria-pressed',String(item===button));
+    if (button!==back) void read(button===pairs);
   }
-  info.addEventListener('click',()=>show(true));
-  back.addEventListener('click',()=>show(false));
-  show(!linked);
+  for (const button of [info,back,pairs]) button.addEventListener('click',()=>show(button));
+  show(linked?back:info);
 }

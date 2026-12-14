@@ -104,6 +104,14 @@ dialog.reminique::backdrop{background:#05060bc9;backdrop-filter:blur(14px)}
 .rm-knowledge strong,.rm-knowledge p span,.rm-knowledge dd{color:var(--rm-ink)}
 .rm-knowledge dl{margin:10px 0;display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px 16px;font-size:13px}
 .rm-knowledge dd{margin:0;font-size:14px}
+.rm-pairs h3{margin-top:3px}
+.rm-pairs h4{margin:20px 0 6px;color:var(--rm-teal);flex-wrap:wrap;gap:2px 10px}
+.rm-pairs h4 span{margin-left:auto;font-size:12px;color:var(--rm-muted);font-weight:400}
+.rm-pairs .rm-discovery{color:var(--rm-peach)}
+.rm-pair-file{display:flex;align-items:baseline;gap:6px 12px}
+.rm-pair-file button{font-size:13px;flex:none;padding:7px 2px;margin-left:auto}
+.rm-pairs .rm-pair-note{border-top:1px solid #ffffff1f;margin-top:19px;padding-top:10px}
+@media(max-width:440px){.rm-picture-info>nav{gap:10px}.rm-picture-info>nav button{font-size:13px;padding-inline:1px}}
 @media(min-width:741px){
   .rm-stage:has(.rm-picture-info){grid-template-columns:34% 56%}
   .rm-reading::before{content:'';position:absolute;left:34%;width:8%;height:1px;top:50%;background:linear-gradient(90deg,transparent,#88e6dc88)}
