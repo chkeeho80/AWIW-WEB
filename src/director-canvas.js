@@ -95,7 +95,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
   const PRESETS = { shorts: { name: 'presetShorts', menu: 'presetShortsMenu', note: 'presetShortsNote', ask: 'aiAskShorts', length: true, lengths: [[30, 'shortsLength30'], [45, 'shortsLength45'], [60, 'shortsLength60']], seconds: 45, ratio: '9:16', icon: 'video' }, drama: { name: 'presetDrama', menu: 'presetDramaMenu', note: 'presetDramaNote', ask: 'aiAskDrama', length: true, lengths: [[30, 'shortsLength30'], [60, 'shortsLength60'], [90, 'dramaLength90']], seconds: 60, ratio: '9:16', icon: 'video' } };
   const song = node => node?.kind === 'audio' && node.mode === 'music';
   function openAi(cardIds, at = null, preset = '') { s.ai = { cardIds: cardIds.filter(byId), at, text: '', preset, options: { seconds: PRESETS[preset]?.seconds || 60, ratio: PRESETS[preset]?.ratio || '16:9' } }; s.menu = null; s.boardsOpen = false; ai.key = ai.formKey = ''; topKey = ''; paint(); void loadAis(); host.querySelector('[data-dc-ai-text]')?.focus(); }
-  function closeAi() { s.ai = null; topKey = ''; paintAi(); paintTop(); paintMenu(); }
+  function closeAi() { s.ai = null; topKey = ''; paintAi(); paintTop(); paintStart(); }
   function chooseAi(target) { const provider = aiProvider(), what = target.dataset.dcAiChoice; if (what === 'provider') ai.choice.provider = target.value; else if (provider) (ai.choice[what === 'model' ? 'models' : 'reasoning'] ||= {})[provider.id] = target.value;
     try { storage?.setItem('awiw.director.canvas.ai.v2', JSON.stringify(ai.choice)); } catch {} paintAi(); placeAi(); }
   function aiTurn(item) {
@@ -1020,12 +1020,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
         + (nodes.length > 1 && nodes.every(node => node.kind === 'video' && media(node)) ? button('join', tr('joinTool'), { icon: ICON.video }) + '<span class="dc-divider"></span>' : '') + (one?.kind === 'video' && one.mode === 'join' && !Number.isFinite(one.at) && s.board?.preset?.id !== 'mv' ? button('sound-open', tr('soundOpen'), { icon: ICON.audio, value: one.id }) + '<span class="dc-divider"></span>' : '') + button('ask', tr('askAi'), { icon: ICON.ai }) + button('duplicate', tr('duplicate'), { icon: ICON.copy }) + (group ? button('ungroup', tr('ungroup'), { icon: ICON.group, value: group.id }) : nodes.length > 1 ? button('group', tr('groupUp'), { icon: ICON.group }) : '')
         + (s.board?.preset ? (nodes.every(node => /^\s*\((?:보류|set aside)\)/i.test(node.title || '')) ? button('bring-back', tr('bringBack'), { icon: ICON.group, title: tr('bringBackHint') }) : button('set-aside', tr('setAside'), { icon: ICON.group, title: tr('setAsideHint') })) : '') + (shown ? `<a class="dc-btn" href="${esc(shown.url)}" download="${esc(titleOf(one))}">${ICON.down}<span>${esc(tr('download'))}</span></a>` : '') + button('delete', tr('remove'), { icon: ICON.trash, cls: 'is-danger' }); }
     tool.hidden = false; if (!tool.matches(':hover')) tool.dataset.folded = tool.offsetWidth; }
-  function paintMenu() { const menu = host?.querySelector('[data-dc-menu]'); if (!menu) return;
-    // An empty canvas opens on the add window itself, in the middle, under the canvas's name ("An empty film"); it stays
-    // until the first card is down, and is drawn once so that what is typed in it survives the canvas being drawn again.
-    const first = !s.menu && Boolean(s.board) && !s.board.nodes.length && !s.ai && !s.picker;
-    if (!s.menu && !first) { menu.hidden = true; delete menu.dataset.first; return; }
-    if (first && menu.dataset.first === s.board.id && !menu.hidden) return; if (first) menu.dataset.first = s.board.id; else delete menu.dataset.first;
+  function paintMenu() { const menu = host?.querySelector('[data-dc-menu]'); if (!menu) return; if (!s.menu) { menu.hidden = true; return; }
     const source = s.menu?.from && byId(s.menu.from.id), feeding = s.menu?.from?.side === 'out';
     // From a card: only what can take it. Into a card: only what it takes. On empty ground: anything.
     const kinds = !source ? ['text', 'image', 'video', 'audio'] : feeding ? ['image', 'video', 'audio'].filter(kind => TAKES[kind].includes(source.kind)) : ['text', 'image', 'video', 'audio'].filter(kind => TAKES[source.kind].includes(kind));
@@ -1042,15 +1037,14 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     const bringRow = brings.map(([name, label, icon]) => item(name, tr('bring_' + name), ICON[icon], '', 'dc-qm-bring', name + ' ' + tr(label))).join('');
     const presets = source ? '' : Object.entries(PRESETS).map(([id, row]) => item('preset', tr('presetTitle_' + id), `<i>${ICON[row.icon]}</i>`, id, 'dc-qm-preset', id + ' ' + tr(row.menu), `<small>${esc(tr('presetShort_' + id))}</small>`)).join('');
     const ask = source ? '' : `<label class="dc-qm-ask">${ICON.ai}<input data-dc-menu-q autocomplete="off" placeholder="${esc(tr('menuAsk'))}"><kbd>Enter</kbd></label><p class="dc-qm-none" data-dc-menu-none hidden>${esc(tr('menuNone'))}</p>`;
-    menu.className = 'dc-pop dc-menu dc-qm' + (source ? '' : ' dc-qm-two') + (first ? ' dc-qm-first' : '');
-    if (!source) { menu.innerHTML = (first ? `<header class="dc-qm-head"><h2>${esc(tr('blankTitle'))}</h2><p>${esc(tr('blankText'))}</p></header>` : '') + addWindow({ item, tiles, bringRow, presets }); menu.dataset.mode = addMode(); bindAddWindow(menu); }
+    menu.className = 'dc-pop dc-menu dc-qm' + (source ? '' : ' dc-qm-two');
+    if (!source) { menu.innerHTML = addWindow({ item, tiles, bringRow, presets }); menu.dataset.mode = addMode(); bindAddWindow(menu); }
     else menu.innerHTML = ask + `<div class="dc-qm-group"><p class="dc-qm-cap">${esc(tr(source ? (feeding ? 'menuNext' : 'menuInput') : 'menuAdd'))}</p><div class="dc-qm-tiles">${tiles}</div></div>`
       + (bringRow ? `<div class="dc-qm-group"><p class="dc-qm-cap">${esc(tr('menuResource'))}</p><div class="dc-qm-brings">${bringRow}</div></div>` : '')
       + (presets ? `<div class="dc-qm-group dc-qm-presets"><p class="dc-qm-cap">${esc(tr('menuPresets'))}<span>${esc(tr('menuPresetsHint'))}</span></p><div class="dc-qm-plist">${presets}</div></div>` : '');
-    if (first) { menu.hidden = false; fitAddWindow(menu); centreFirst(menu); }
-    else { menu.style.left = s.menu.screen[0] + 'px'; menu.style.top = s.menu.screen[1] + 'px'; menu.hidden = false; if (!source) fitAddWindow(menu); }
+    menu.style.left = s.menu.screen[0] + 'px'; menu.style.top = s.menu.screen[1] + 'px'; menu.hidden = false; if (!source) fitAddWindow(menu);
     // Kept inside the canvas where it was opened near an edge.
-    if (!first) { const port = viewport(), w = port?.clientWidth || 0, h = port?.clientHeight || 0; if (w && s.menu.screen[0] + menu.offsetWidth > w - 12) menu.style.left = Math.max(12, w - menu.offsetWidth - 12) + 'px'; if (h && s.menu.screen[1] + menu.offsetHeight > h - 12) menu.style.top = Math.max(58, h - menu.offsetHeight - 12) + 'px'; }
+    { const port = viewport(), w = port?.clientWidth || 0, h = port?.clientHeight || 0; if (w && s.menu.screen[0] + menu.offsetWidth > w - 12) menu.style.left = Math.max(12, w - menu.offsetWidth - 12) + 'px'; if (h && s.menu.screen[1] + menu.offsetHeight > h - 12) menu.style.top = Math.max(58, h - menu.offsetHeight - 12) + 'px'; }
     (menu.querySelector(`[data-dc-pane="${menu.dataset.mode || 'ai'}"] [data-dc-menu-q]`) || menu.querySelector('[data-dc-menu-q]'))?.focus({ preventScroll: true }); }
   // Which way the add window opens on this canvas: the one used last here (the AI first, as it always was).
   const addMode = () => { try { return JSON.parse(localStorage.getItem(ADD_MODE_KEY) || '{}')[s.board?.id] === 'direct' ? 'direct' : 'ai'; } catch { return 'ai'; } };
@@ -1083,10 +1077,25 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     // On a low screen the open way scrolls inside the window rather than running off the canvas.
     const room = (viewport()?.clientHeight || innerHeight) - 70 - (menu.offsetHeight - body.offsetHeight), tall = Math.max(160, Math.min(pane.scrollHeight, room));
     body.style.height = tall + 'px'; body.classList.toggle('is-scroll', pane.scrollHeight > tall); }
-  // The empty canvas's window in the middle, placed for the taller of its two ways so that changing way only grows it downward.
-  function centreFirst(menu) { const port = viewport(), w = port?.clientWidth || innerWidth, h = port?.clientHeight || innerHeight, body = menu.querySelector('[data-dc-qm-body]'); if (!body) return;
-    const most = Math.max(...[...menu.querySelectorAll('[data-dc-pane]')].map(pane => pane.scrollHeight)), tall = menu.offsetHeight - body.offsetHeight + Math.min(most, h - 70 - (menu.offsetHeight - body.offsetHeight));
-    menu.style.left = Math.max(12, Math.round((w - menu.offsetWidth) / 2)) + 'px'; menu.style.top = Math.max(58, Math.round((h - tall) / 2)) + 'px'; }
+  // How an empty canvas begins. In the middle, the one line most people start with: what to make, said to the canvas AI, which
+  // puts the cards down and goes on; the presets under it. Below, the other way in: making it by hand, after which the canvas
+  // stands empty and says where to double-click (the add window opens there). The way chosen is the add window's way too.
+  function paintStart() { const box = host?.querySelector('[data-dc-start]'); if (!box) return;
+    const way = Boolean(s.board) && !s.board.nodes.length && !s.menu && !s.ai && !s.picker ? addMode() : '';
+    if (!way) { box.hidden = true; box.innerHTML = ''; delete box.dataset.way; return; }
+    // (Drawn once per way, so what is being typed survives the canvas being drawn again.)
+    if (box.dataset.way === way + ':' + s.board.id && !box.hidden) return; box.dataset.way = way + ':' + s.board.id; box.hidden = false; box.className = 'dc-start is-' + way;
+    const arrow = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 13V3M3.5 7.5L8 3l4.5 4.5"/></svg>', hand = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10.8 2.6l2.6 2.6-7.6 7.6-3.2.6.6-3.2z"/><path d="M9.4 4l2.6 2.6"/></svg>';
+    box.innerHTML = way === 'ai'
+      ? `<div class="dc-start-ai"><span class="dc-start-glow" aria-hidden="true"></span><h2>${esc(tr('startTitle'))}</h2><p>${esc(tr('startText'))}</p>
+        <div class="dc-start-ask">${ICON.ai}<textarea data-dc-start-q rows="2" maxlength="4000" placeholder="${esc(tr('startPlaceholder'))}"></textarea><button type="button" class="dc-start-go" data-dc-action="start-send" aria-label="${esc(tr('startSend'))}">${arrow}</button></div>
+        <div class="dc-start-presets"><span>${esc(tr('startPresets'))}</span>${Object.entries(PRESETS).map(([id, row]) => `<button type="button" data-dc-action="preset" data-value="${esc(id)}" title="${esc(tr('presetShort_' + id))}">${ICON[row.icon]}<b>${esc(tr('presetTitle_' + id))}</b></button>`).join('')}</div>
+        <button type="button" class="dc-start-other" data-dc-action="start-way" data-value="direct"><span>${esc(tr('startOr'))}</span>${hand}<b>${esc(tr('startDirect'))}</b></button></div>`
+      : `<div class="dc-start-hand"><span class="dc-start-ring" aria-hidden="true"><i></i><i></i></span><p>${esc(tr('startHand'))}</p><small>${esc(tr('startHandMore'))}</small>
+        <button type="button" class="dc-start-other" data-dc-action="start-way" data-value="ai">${ICON.ai}<b>${esc(tr('startBackAi'))}</b></button></div>`;
+    const area = box.querySelector('[data-dc-start-q]'); if (!area) return;
+    area.addEventListener('keydown', event => { if (event.key === 'Enter' && !event.shiftKey && !event.isComposing && event.keyCode !== 229) { event.preventDefault(); void action('start-send', ''); } });
+    requestAnimationFrame(() => area.focus({ preventScroll: true })); }
   // Grown by a change of way near the bottom: moved up so it stays inside the canvas.
   function keepMenuIn(menu) { const port = viewport(), h = port?.clientHeight || 0, body = menu.querySelector('[data-dc-qm-body]'), pane = menu.querySelector(`[data-dc-pane="${menu.dataset.mode}"]`); if (!h || !body || !pane) return; const tall = menu.offsetHeight - body.offsetHeight + Math.min(pane.scrollHeight, parseFloat(body.style.height) || pane.scrollHeight), top = parseFloat(menu.style.top) || 0; if (top + tall > h - 12) menu.style.top = Math.max(58, h - tall - 12) + 'px'; }
   // Said in the AI way: the AI box opens where the window was and the words go at once (once the signed-in AIs are known).
@@ -1238,7 +1247,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
       : `<p class="dc-pulse-step">${esc(pulseDone.failed ? tr('pulseFailed', { reason: pulseDone.error || tr('error') }) : tr('pulseDone'))}</p>`;
     { const now = box.querySelector('[data-dc-pulse-said]'); if (now) now.scrollTop = now.textContent === wasText ? wasTop : 0; }
     tick(); if (recent && !ask && !active) setTimeout(paintPulse, pulseDone.failed ? 30100 : 6100); }
-  function paint(force = false) { if (!host || !s.board) { paintTop(); return; } paintNodes(force); paintBar(); paintTools(); paintGrab(); paintMenu(); paintAi(); paintAsking(); paintPulse(); if (s.look) paintLook(); place(); paintTop(); paintSteps(); paintRowNav(); paintSound(); paintFilm(); followRoute(); }
+  function paint(force = false) { if (!host || !s.board) { paintTop(); return; } paintNodes(force); paintBar(); paintTools(); paintGrab(); paintMenu(); paintStart(); paintAi(); paintAsking(); paintPulse(); if (s.look) paintLook(); place(); paintTop(); paintSteps(); paintRowNav(); paintSound(); paintFilm(); followRoute(); }
   // Director › Film and › Canvas are this canvas's two views: the address says which is shown, and a switch made inside
   // ("Film view", the film's way back to its cards, a card opened from elsewhere) moves the address and the menu along.
   function followRoute() { const view = filmView.on() ? 'film' : 'canvas', where = doc().defaultView?.location; if (!where || s.route === view && where.hash.startsWith('#director/' + view)) return;
@@ -1377,7 +1386,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     box.hidden = false; box.innerHTML = `<div class="dc-look-box" role="dialog" aria-modal="true" aria-label="${esc(tr('castLookTitle'))}"><div class="dc-look-head"><span>${esc(tr('castLookTitle'))}${model ? ` · <b>${esc(model)}</b>` : ''} · ${at + 1} / ${faces.length}</span>${button('cast-look-close', '×', { cls: 'dc-ghost', title: tr('aiClose') })}</div>
       <div class="dc-look-stage">${faces.length > 1 ? button('cast-look-move', '‹', { value: '-1', cls: 'dc-look-arrow', title: tr('castLookPrev') }) : ''}<img src="${esc(asset(face.assetId))}" alt="" draggable="false">${faces.length > 1 ? button('cast-look-move', '›', { value: '1', cls: 'dc-look-arrow', title: tr('castLookNext') }) : ''}</div>
       <div class="dc-look-foot"><p class="dc-note">${esc(tr('castLookNote'))}</p><button type="button" class="dc-btn dc-run" data-dc-action="cast-choose" data-node="${esc(look.nodeId)}" data-value="${esc(face.assetId)}">${esc(tr('castChoose'))}</button></div></div>`; }
-  function paintPicker() { const box = host?.querySelector('[data-dc-picker]'); if (!box) return; const picker = s.picker; if (!picker) { box.hidden = true; box.innerHTML = ''; paintMenu(); return; }
+  function paintPicker() { const box = host?.querySelector('[data-dc-picker]'); if (!box) return; const picker = s.picker; if (!picker) { box.hidden = true; box.innerHTML = ''; paintStart(); return; }
     const typing = doc().activeElement?.matches?.('[data-dc-search]'), people = picker.kind === 'character';
     const tabs = people ? '' : `<div class="dc-tabs">${['image', 'video', 'audio'].map(tab => button('picker-tab', tr(tab), { value: tab, cls: tab === picker.tab ? 'is-on' : '' })).join('')}<input class="dc-search" type="search" data-dc-search placeholder="${esc(tr('search'))}" value="${esc(picker.q)}"></div>`;
     const found = picker.sections, sections = people || picker.tab === 'audio' || !found ? [] : [['library', 'pickerLibrary'], ...(found.canvas?.works?.some(work => work.used > 0) ? [['canvas', 'pickerCanvas']] : []), ...[['set-studio', 'pickerSetStudio'], ['legacy', 'pickerLegacy']].filter(([key]) => Number(found.sections?.[key]) > 0)];
@@ -1538,6 +1547,9 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
       if (name === 'ai-restore') { checkpoint(); for (const row of item.changed || []) { const node = byId(row.id); if (!node) continue; for (const [key, was] of Object.entries(row.was || {})) { if (was === null) delete node[key]; else node[key] = was; } } touch(); return paint(true); }
       const ids = [...new Set([...(item.added || []), ...(item.made || [])])].filter(byId); s.picked = new Set(ids); paint(); return reveal(ids); }
     if (name === 'add-mode') { const menu = host.querySelector('[data-dc-menu]'), mode = value === 'direct' ? 'direct' : 'ai'; setAddMode(mode); if (!menu) return; menu.dataset.mode = mode; for (const pane of menu.querySelectorAll('[data-dc-pane]')) pane.inert = pane.dataset.dcPane !== mode; fitAddWindow(menu); keepMenuIn(menu); menu.querySelector(`[data-dc-pane="${mode}"] [data-dc-menu-q]`)?.focus({ preventScroll: true }); return; }
+    if (name === 'start-way') { setAddMode(value === 'direct' ? 'direct' : 'ai'); return paintStart(); }
+    // Said on the empty canvas: the AI box opens in the middle and the words go at once; it puts the first cards down.
+    if (name === 'start-send') { const area = host.querySelector('[data-dc-start-q]'), words = area?.value.trim() || ''; if (!words) return area?.focus(); return askNow(words); }
     if (name === 'recipe') return addRecipe(value);
     if (name === 'recipe-set') return addRecipeSet(value);
     if (name === 'say') return askNow(value);
@@ -1757,7 +1769,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     s.route = element.dataset.view === 'canvas' ? 'canvas' : 'film'; host = element; controller = new AbortController(); events = new AbortController(); const options = { signal: events.signal }, view = doc().defaultView;
     host.innerHTML = `<section class="dc" aria-label="${esc(tr('canvas'))}"><div class="dc-stage"><div class="dc-top" data-dc-top data-dc-overlay></div><div class="dc-steps" data-dc-steps data-dc-overlay hidden></div>`
       + `<div class="dc-viewport" data-dc-viewport tabindex="0"><div class="dc-layer" data-dc-layer><div data-dc-songrows></div><div data-dc-groups></div><svg class="dc-wires" data-dc-wires aria-hidden="true"></svg></div>`
-      + `<div class="dc-marquee" data-dc-marquee hidden></div><div class="dc-transport" data-dc-transport data-dc-overlay hidden></div><div class="dc-rownav" data-dc-rownav data-dc-overlay hidden></div><div class="dc-tool" data-dc-tool data-dc-overlay hidden></div><div class="dc-grab" data-dc-grab data-dc-overlay hidden></div><div class="dc-bar" data-dc-bar data-dc-overlay hidden></div><div class="dc-pop dc-menu" data-dc-menu data-dc-overlay hidden></div><div class="dc-ai" data-dc-ai data-dc-overlay hidden></div><div class="dc-pulse" data-dc-pulse data-dc-overlay hidden></div><div class="dc-picker" data-dc-picker data-dc-overlay hidden></div><div class="dc-look" data-dc-look data-dc-overlay hidden></div><div class="dc-sound" data-dc-sound data-dc-overlay hidden></div><div class="dc-trim" data-dc-trim data-dc-overlay hidden></div><div class="dc-viewer" data-dc-viewer data-dc-overlay hidden></div><div class="dc-stale" data-dc-stale data-dc-overlay hidden></div></div><div class="dc-film" data-dc-film data-dc-overlay hidden></div></div>`
+      + `<div class="dc-start" data-dc-start hidden></div><div class="dc-marquee" data-dc-marquee hidden></div><div class="dc-transport" data-dc-transport data-dc-overlay hidden></div><div class="dc-rownav" data-dc-rownav data-dc-overlay hidden></div><div class="dc-tool" data-dc-tool data-dc-overlay hidden></div><div class="dc-grab" data-dc-grab data-dc-overlay hidden></div><div class="dc-bar" data-dc-bar data-dc-overlay hidden></div><div class="dc-pop dc-menu" data-dc-menu data-dc-overlay hidden></div><div class="dc-ai" data-dc-ai data-dc-overlay hidden></div><div class="dc-pulse" data-dc-pulse data-dc-overlay hidden></div><div class="dc-picker" data-dc-picker data-dc-overlay hidden></div><div class="dc-look" data-dc-look data-dc-overlay hidden></div><div class="dc-sound" data-dc-sound data-dc-overlay hidden></div><div class="dc-trim" data-dc-trim data-dc-overlay hidden></div><div class="dc-viewer" data-dc-viewer data-dc-overlay hidden></div><div class="dc-stale" data-dc-stale data-dc-overlay hidden></div></div><div class="dc-film" data-dc-film data-dc-overlay hidden></div></div>`
       + `<input type="file" data-dc-file hidden multiple accept="image/png,image/jpeg,image/webp,video/mp4,video/webm,audio/wav,audio/mpeg,audio/flac"></section>`;
     const port = viewport(); soundPanel.bind(host.querySelector('[data-dc-sound]'), events.signal); trimPanel.bind(host.querySelector('[data-dc-trim]'), events.signal); filmView.bind(host.querySelector('[data-dc-film]'), events.signal);
     port.addEventListener('pointerdown', songDown, { ...options, capture: true }); doc().addEventListener('pointermove', songMove, options); doc().addEventListener('pointerup', songUp, options); doc().addEventListener('pointercancel', songUp, options);

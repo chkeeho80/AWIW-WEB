@@ -1269,10 +1269,40 @@ audio.dc-audio { width:100%; height:36px; cursor:auto; }
 .dc-qm-body.is-scroll { overflow-y:auto; scrollbar-width:thin; }
 .dc-qm-body.is-scroll .dc-qm-pane[inert] { display:none; }
 
-/* The empty canvas: the add window in the middle, under the name of the empty film. */
-.dc-menu.dc-qm-first { width:520px; padding-top:22px; box-shadow:0 30px 80px rgba(0,0,0,.45); animation:dc-qm-rise .5s cubic-bezier(.2,.8,.2,1) both; }
-.dc-qm-head { margin:0 4px 16px; text-align:center; }
-.dc-qm-head h2 { margin:0 0 6px; font-size:20px; font-weight:650; letter-spacing:-.01em; }
-.dc-qm-head p { margin:0; color:var(--dc-soft); font-size:13px; line-height:1.55; }
-@keyframes dc-qm-rise { from { opacity:0; transform:translateY(14px); } to { opacity:1; transform:none; } }
-:root[data-motion="reduced"] .dc-menu.dc-qm-first { animation:none; }
+/* How an empty canvas begins: tell the AI in the middle, or make it by hand and double-click. */
+.dc-start { position:absolute; inset:0; z-index:3; display:grid; place-items:center; pointer-events:none; }
+.dc-start > div { pointer-events:auto; display:flex; flex-direction:column; align-items:center; text-align:center; animation:dc-start-in .6s cubic-bezier(.2,.8,.2,1) both; }
+.dc-start-ai { position:relative; width:min(680px, calc(100% - 64px)); margin-top:-4vh; }
+.dc-start-glow { position:absolute; left:50%; top:46%; width:150%; height:260px; transform:translate(-50%, -50%); background:radial-gradient(closest-side, color-mix(in srgb, var(--dc-accent) 13%, transparent), transparent); pointer-events:none; z-index:-1; animation:dc-start-breathe 7s ease-in-out infinite; }
+.dc-start h2 { margin:0 0 10px; font-size:clamp(26px, 1.8vw, 36px); font-weight:650; letter-spacing:-.02em; color:var(--dc-ink); }
+.dc-start-ai > p { margin:0 0 26px; color:var(--dc-soft); font-size:clamp(13.5px, .78vw, 16px); }
+.dc-start-ask { box-sizing:border-box; width:100%; display:flex; align-items:flex-end; gap:12px; padding:18px 12px 12px 20px; border-radius:20px; background:color-mix(in srgb, var(--dc-panel) 88%, transparent); box-shadow:inset 0 0 0 1px var(--dc-line), 0 24px 60px rgb(0 0 0 / .35); transition:box-shadow .25s ease, transform .25s ease; }
+.dc-start-ask:focus-within { box-shadow:inset 0 0 0 1px color-mix(in srgb, var(--dc-accent) 55%, transparent), 0 0 0 6px color-mix(in srgb, var(--dc-accent) 9%, transparent), 0 28px 70px rgb(0 0 0 / .4); transform:translateY(-2px); }
+.dc-start-ask > svg { flex:0 0 auto; align-self:flex-start; width:20px; height:20px; margin-top:3px; color:var(--dc-accent); }
+.dc-start .dc-start-ask textarea { flex:1 1 0; min-width:0; min-height:56px; max-height:180px; height:auto; padding:0; margin:0 0 4px; border:0; border-radius:0; resize:none; background:transparent !important; color:var(--dc-ink); font-family:inherit; font-size:clamp(15px, .86vw, 17px) !important; line-height:1.55; field-sizing:content; outline:none !important; box-shadow:none !important; }
+.dc-start-ask textarea::placeholder { color:var(--dc-soft); opacity:.7; }
+.dc-start-go { flex:0 0 auto; display:grid; place-items:center; width:42px; height:42px; padding:0; border:0; border-radius:14px; background:var(--dc-accent); color:#0C0D0F; cursor:pointer; transition:transform .18s ease, filter .18s ease; }
+.dc-start-go:hover { transform:translateY(-1px); filter:brightness(1.08); }
+.dc-start-go svg { width:18px; height:18px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
+.dc-start-presets { display:flex; flex-wrap:wrap; justify-content:center; align-items:center; gap:8px; margin-top:18px; }
+.dc-start-presets > span { color:var(--dc-soft); font-size:12.5px; margin-right:4px; }
+.dc-start-presets button { display:inline-flex; align-items:center; gap:7px; height:34px; padding:0 14px; border:0; border-radius:999px; background:color-mix(in srgb, var(--dc-ink) 6%, transparent); color:var(--dc-ink); font:inherit; font-size:13px; cursor:pointer; transition:background .18s ease, transform .18s ease; }
+.dc-start-presets button:hover { background:color-mix(in srgb, var(--dc-accent) 18%, transparent); transform:translateY(-1px); }
+.dc-start-presets svg { width:15px; height:15px; color:var(--dc-accent); }
+.dc-start-presets b { font-weight:600; }
+.dc-start-other { display:inline-flex; align-items:center; gap:8px; margin-top:44px; padding:10px 16px; border:0; border-radius:12px; background:transparent; color:var(--dc-soft); font:inherit; font-size:13.5px; cursor:pointer; transition:color .2s ease, background .2s ease; }
+.dc-start-other b { font-weight:600; color:var(--dc-ink); }
+.dc-start-other svg { width:15px; height:15px; }
+.dc-start-other:hover { background:color-mix(in srgb, var(--dc-ink) 6%, transparent); color:var(--dc-ink); }
+.dc-start.is-direct > div { pointer-events:none; }
+.dc-start-hand .dc-start-other { pointer-events:auto; margin-top:30px; }
+.dc-start-ring { position:relative; width:64px; height:64px; margin-bottom:22px; }
+.dc-start-ring::before { content:""; position:absolute; inset:24px; border-radius:50%; background:var(--dc-accent); box-shadow:0 0 22px color-mix(in srgb, var(--dc-accent) 60%, transparent); }
+.dc-start-ring i { position:absolute; inset:0; border-radius:50%; border:1.5px solid var(--dc-accent); opacity:0; animation:dc-start-tap 2.4s cubic-bezier(.2,.7,.3,1) infinite; }
+.dc-start-ring i + i { animation-delay:.28s; }
+.dc-start-hand p { margin:0 0 8px; font-size:clamp(18px, 1.15vw, 22px); font-weight:600; color:var(--dc-ink); }
+.dc-start-hand small { color:var(--dc-soft); font-size:13px; }
+@keyframes dc-start-in { from { opacity:0; transform:translateY(16px) scale(.985); } to { opacity:1; transform:none; } }
+@keyframes dc-start-breathe { 0%, 100% { opacity:.75; transform:translate(-50%, -50%) scale(1); } 50% { opacity:1; transform:translate(-50%, -50%) scale(1.06); } }
+@keyframes dc-start-tap { 0% { opacity:0; transform:scale(.35); } 15% { opacity:.9; } 70%, 100% { opacity:0; transform:scale(1); } }
+:root[data-motion="reduced"] .dc-start * , :root[data-motion="reduced"] .dc-start > div { animation:none !important; }
