@@ -1,4 +1,5 @@
 import { getLocale } from './i18n.js';
+import { mountPictureKnowledge } from './reminique-knowledge.js';
 
 const L = (ko, en) => getLocale() === 'ko' ? ko : en;
 const name = () => L('레미니크', 'Reminique');
@@ -192,7 +193,10 @@ export function openReminique({ id = '', work = '', esc, signal, onChange }) {
     body.innerHTML = `${partial}<div class="rm-stage"><figure>${center}</figure><svg aria-hidden="true"></svg>
       <div class="rm-links">${links || `<p>${empty}</p>`}</div></div><footer>${pager}
       ${id ? `<button type="button" data-exclude>${excluded ? L('다시 연결하기','Restore links') : L('레미니크에서 제외','Exclude from Reminique')}</button>` : ''}</footer>`;
-    if (links) disconnect = connect(body.querySelector('.rm-stage'));
+    const stage = body.querySelector('.rm-stage');
+    if (id && !work && !excluded && data.media === 'image')
+      mountPictureKnowledge({ stage, id, signal:controller.signal, esc, L, linked:!!links });
+    if (links) disconnect = connect(stage);
   }
   async function load(state, toggle = false) {
     clearView();

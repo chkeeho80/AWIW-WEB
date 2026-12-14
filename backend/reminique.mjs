@@ -152,6 +152,20 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
     // Internal only. The general MCP observation API remains aggregate-only.
     workMemory:continuity && {works,continuity,reference},
     async handle({ method, path, query, body, signal }) {
+      if (path==='/api/reminique/picture-knowledge') {
+        if (method!=='POST') throw fail(405,'Use POST.');
+        if (!isWorkspaceRequest()) throw fail(403,'Use the local memory map.');
+        const id=body?.asset;
+        if (query.size || typeof id!=='string' || !/^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/.test(id) || Object.keys(body).length!==1)
+          throw fail(400,'Choose one picture.');
+        if (excluded.has(id)) throw fail(404,'Picture unavailable.');
+        const {revision}=image(id);
+        signal?.throwIfAborted();
+        const data=await gallery.reminiquePicture(id,excluded,signal);
+        signal?.throwIfAborted();
+        if (excluded.has(id) || revision!==image(id).revision) throw fail(409,'Picture changed.');
+        return {data};
+      }
       if (path==='/api/reminique/model-experience' && memoryHistory?.modelExperience) {
         if (method!=='POST') throw fail(405,'Use POST.');
         if(body?.action==='compose'){
