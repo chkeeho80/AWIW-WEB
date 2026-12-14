@@ -5,9 +5,15 @@ import { automaticTopics, requestWords } from './reminique-intent.mjs';
 // Only interactive requests from the app receive this capability. MCP calls,
 // background jobs and ordinary programmatic callers do not inherit it.
 const scope=new AsyncLocalStorage();
+const workControls=new AsyncLocalStorage();
+export const workControlTokens=()=>isWorkspaceRequest()?workControls.getStore()||[]:[];
 export const isWorkspaceRequest=()=>typeof scope.getStore()==='function';
 export function withWorkspaceReferences(headers,read,work) {
   const local=headers.origin && headers.origin==='http://'+headers.host && headers['x-awiw-request']==='1' && !headers['x-awiw-mcp-actor'];
+  const tokens=local&&headers['x-awiw-work-controls'];
+  if(typeof tokens==='string'&&tokens.length<=512&&/^[a-f0-9-]{36}(?:,[a-f0-9-]{36}){0,11}$/.test(tokens)){
+    return workControls.run(tokens.split(','),()=>scope.run(read,work));
+  }
   return scope.run(local?read:null,work);
 }
 

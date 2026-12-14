@@ -1,3 +1,4 @@
+import { createWorkControls } from './reminique-work-controls.js';
 import { renameInPlace } from './rename-in-place.js';
 import { videoRecentWorkItem } from './composer-recent-video.js';
 export { videoRecentWorkItem } from './composer-recent-video.js';
@@ -283,13 +284,14 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
   const environment = () => state.environments.find(item => item.id === state.generationEnvironmentId);
   const route = (suffix,environmentId=state.environmentId) => `/environments/${encodeURIComponent(environmentId)}${suffix}`;
   const executionRoute = suffix => route(suffix,state.generationEnvironmentId);
-  const api = async (path, body, signal=controller?.signal,{detached=false}={}) => {
+  const controls=createWorkControls('video');
+  const api = async (path, body, signal=controller?.signal,{detached=false,controlHeaders}={}) => {
     if(body!==undefined&&/(?:\/(?:prepare|generate)|\/video\/projects)$/.test(path)){
       const owner=path.match(/^\/environments\/([^/]+)\/video\/projects$/)?.[1];
       body=composerExecutionRequest(owner?{executionBinding:composerEnvironmentBinding(state.environments,decodeURIComponent(owner))}:state,body);
     }
     const own = epoch;
-    const response = await fetcher('/api/comfy' + path, { signal, method: body === undefined ? 'GET' : 'POST', headers: body === undefined ? {} : { 'Content-Type': 'application/json', 'X-AWIW-Request': '1' }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+    const response = await fetcher('/api/comfy' + path, { signal, method: body === undefined ? 'GET' : 'POST', headers: body === undefined ? {} : { 'Content-Type': 'application/json', 'X-AWIW-Request': '1', ...controlHeaders }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
     const data = await response.json();
     if (own !== epoch&&!detached) throw new DOMException('Video workspace changed.', 'AbortError');
     if (!response.ok) throw Object.assign(new Error(composerHint(data.error, 'message') || tr('connectionError')), { statusCode: response.status, code: data.error?.code });
@@ -533,7 +535,7 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
       try{
         // A meaningful edit owns this save even if its category unmounts.
         // Scene IDs stay stable so generation/reference requests can await it.
-        const value=await api(route('/video/projects',owner),{...request,draft:request.scenes[0].settings,random:request.scenes[0].random,saveKind},null,{detached:true});
+        const value=await api(route('/video/projects',owner),{...request,draft:request.scenes[0].settings,random:request.scenes[0].random,saveKind},null,{detached:true,controlHeaders:controls.take('new')});
         let remote=value.project||value;
         const latest=clone(projectPayload(local));
         // Capture keystrokes made while creation was pending. Reading the
@@ -578,7 +580,7 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
     if(runtimeBusy())throw new Error(tr('projectBusy'));
     const own=epoch,id=state.project.id,payload=clone(projectPayload(state.project)),sent=payloadFingerprint({...payload,clips:payload.clips.map(({refreshSource,...item})=>item)});state.saving=true;state.saveError='';paintToolbar();
     savePromise=(async()=>{
-      try{const remote=await api(projectRoute('/save'),{revision:state.project.revision,...payload,saveKind});if(own!==epoch||state.project?.id!==id)return;if(payload.hiddenJobIds.some(promptId=>!(remote.project||remote).hiddenJobIds?.includes(promptId)))throw new Error(tr('removeNeedsUpdate'));baseline=sent;baselineAuthoring=authoringFingerprint(payload);for(const item of state.project.clips)if(payload.clips.some(row=>row.id===item.id&&row.refreshSource))delete item.refreshSource;acceptProject(remote,{preserveDraft:true});state.dirty=fingerprint(state.project)!==baseline;state.saveError='';persist();}
+      try{const remote=await api(projectRoute('/save'),{revision:state.project.revision,...payload,saveKind},controller?.signal,{controlHeaders:controls.take(id)});if(own!==epoch||state.project?.id!==id)return;if(payload.hiddenJobIds.some(promptId=>!(remote.project||remote).hiddenJobIds?.includes(promptId)))throw new Error(tr('removeNeedsUpdate'));baseline=sent;baselineAuthoring=authoringFingerprint(payload);for(const item of state.project.clips)if(payload.clips.some(row=>row.id===item.id&&row.refreshSource))delete item.refreshSource;acceptProject(remote,{preserveDraft:true});state.dirty=fingerprint(state.project)!==baseline;state.saveError='';persist();}
       catch(error){if(own===epoch&&error.name!=='AbortError'){state.saveError=error.message;state.conflict=error.statusCode===409;persist();clearTimeout(saveTimer);}throw error;}
       finally{if(own===epoch){state.saving=false;savePromise=null;paintToolbar();}}
     })();await savePromise;if(state.dirty)return flushSave();
@@ -1953,6 +1955,8 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
     entryHome=false;
     entryHandoff=false;entryListPromise=null;entryListLoaded=false;nextHomeEnvironmentCheck=Date.now()+15000;
     state.loading=true; host = element; controller = new AbortController(); host.innerHTML = render(); placeVideoPromptDock(host); installStageFrame(); const signal = controller.signal;
+    controls.mount(host,signal,()=>scene()&&!noticeBlocked()&&!readOnlyProject()&&!busyProject()
+      ? {work:transientRecord()?'new':state.project.id,scene:scene().id}:null);
     bindComposerRecentThumbnails(host,{signal});
     modelNotice.mount(host.querySelector('[data-cv-model-notice-dialog]'));
     imageAssetPicker.mount(host.querySelector('[data-cv-dialogs]'));

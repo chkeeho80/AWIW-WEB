@@ -15,7 +15,7 @@ const dayMs=86400000;
 const days90=90*dayMs;
 const scenes=['general','scenery','people'];
 const interval=(n,min,max)=>Number.isFinite(n)&&n>=min&&n<=max;
-function valid(kind,key,value){
+export function valid(kind,key,value){
   if(!Object.hasOwn(controls,kind)||!Object.hasOwn(controls[kind],key))return false;
   switch(key){
     case 'seconds':return kind==='video'?interval(value,3,15):kind==='music'?interval(value,10,240):interval(value,1,30);
@@ -25,12 +25,12 @@ function valid(kind,key,value){
     case 'voice':return HOME_VOICES.some(v=>v.id===value);
   }
 }
-function sceneFor(kind,text){
+export function sceneFor(kind,text){
   if(kind!=='image'&&kind!=='video')return 'general';
   if(/인물|초상|셀카|여자|남자|여성|남성|사람이|댄스|\b(?:person|people|woman|man|dancer|selfie|headshot)\b/i.test(text))return 'people';
   return /풍경|경치|자연경관|전경|야경|\b(?:scenery|landscape|cityscape|seascape|panorama)\b/i.test(text)?'scenery':'general';
 }
-function allowed(kind,key,blocked){
+export function allowed(kind,key,blocked){
   const topic=controls[kind][key];
   if(blocked.has('medium')||blocked.has(topic))return false;
   if(key==='shape'&&blocked.has(kind==='image'?'pickedImage':'pickedVideo'))return false;

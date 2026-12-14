@@ -177,6 +177,8 @@ export function createMemoryHistory({dataDir,allowPictureSuggestion}) {
   }
   function commit(kind,before,after,resolve) {
     record(since=>changes(kind,project(kind,before,resolve),project(kind,after,resolve),since),kind);
+    try { modelExperience.commitControls(kind,before,after); }
+    catch { /* A saved work remains valid even when optional preference storage fails. */ }
   }
   function choice(event) {
     record(()=>[event],['revision','rewrite','idea','undoIdea'].includes(event.action)?'video':null);

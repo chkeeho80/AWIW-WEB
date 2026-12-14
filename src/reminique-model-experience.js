@@ -283,6 +283,8 @@ export function renderModelExperience(data,L,esc) {
     ${pause?`<p class="rms-paused">${pause}</p>`:''}
     <p>${L('최근 90일 동안 홈과 첫 그림에서 저장한 결과예요. 초안은 자동 보완 전, 그림은 보정 전 원본을 살펴봐요.',
       'Saved from Home and First picture in the last 90 days. Drafts are checked before repair and images before edits.')}</p>
+    <p>${L('만들기에서 직접 바꿔 저장한 구도, 영상 길이와 소리, 연주곡 길이, BPM, 화자도 참고해요. 영상 편집에서는 직접 고른 캔버스 비율만 기억해요.',
+      'We also remember framing, clip length and sound, instrumental length, BPM and speakers you change and save in Create. In Video Edit we remember only canvas shapes you choose.')}</p>
     ${manualEdits()}
     ${draftPairs()}
     ${assessment()}

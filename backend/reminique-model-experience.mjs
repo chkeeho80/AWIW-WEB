@@ -4,6 +4,7 @@ import { BRAIN_ORDER } from './ai-brain.mjs';
 import { FIRST_PICTURE_MODELS } from './first-picture.mjs';
 import { HOME_MEDIA_MODELS } from './home-media.mjs';
 import { isWorkspaceRequest } from './reminique-assist.mjs';
+import { createWorkControls } from './reminique-work-controls.mjs';
 import { requestIntent, requestWords, skipsMemory } from './reminique-intent.mjs';
 import { pictureTargets } from './reminique-picture.mjs';
 import { referenceControls } from './reminique-context.mjs';
@@ -100,6 +101,7 @@ function writerId(brain) {
 
 export function createModelExperience({open,status,now=Date.now,allowPictureSuggestion}) {
   const pending = new Map();
+  const controls=createWorkControls({open,settings,now});
   const corrections = createCorrectionChoices({open,settings,now,painters,allowPictureSuggestion});
   const routing = createWriterRouting({open,settings,now,allowPictureSuggestion,writers,selection});
   let reference, patterns;
@@ -123,6 +125,7 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
   }
   function report(body) {
     if (!isWorkspaceRequest()) throw failure(403);
+    if(body?.action==='control')return controls.issue(body);
     const db = open();
     if (body?.action !== 'read') {
       const clear = body?.action === 'clear';
@@ -342,5 +345,5 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
       } catch { /* Experience is optional. Never invalidate the review or retry a render. */ }
     };
   }
-  return {begin,claim,report,reuse:corrections.reuse,writer:routing.prepare};
+  return {begin,claim,report,commitControls:controls.commit,reuse:corrections.reuse,writer:routing.prepare};
 }

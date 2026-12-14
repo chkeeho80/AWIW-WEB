@@ -1,3 +1,4 @@
+import { createWorkControls } from './reminique-work-controls.js';
 import { renderComposerWorkbar, patchComposerWorkTabs, syncComposerWorkPill, renderWorkDialogs, renderSavedWorkRow, renderSavedWorkControls, workText, workEscape } from './composer-workbar.js';
 import { renderComposerIconButton } from './composer-controls.js';
 import { mergeComposerWorks, sameComposerWorkState, composerWorkIsDeleted } from './composer-work-merge.js';
@@ -30,6 +31,7 @@ export function composerWorkEntry(hash='',kind='') {
 // asset/job stores; closing a tab never removes either a work or an output.
 export function createComposerWorkSession({kind,storage,store,getSnapshot,applySnapshot,createSnapshot,hasLegacyWork=true,legacyWorkId,legacyTitle,duplicateSnapshot=copy,isBusy=()=>false,toast=()=>{},onChange=()=>{},onLastClose,acceptsWork=()=>true,deferEmptyWork=false,hasAuthoredContent=()=>false,isAuthoringAction=()=>false,saveSettingsOnlyDraft=true}) {
   const key='awiw.composer.works.'+kind+'.v1';
+  const controls=createWorkControls(kind);
   if(storage===undefined)try{storage=globalThis.localStorage;}catch{storage=null;}
   let cached,cacheError='';
   try{cached=JSON.parse(storage?.getItem(key)||'null');}catch(error){cacheError=error.message;}
@@ -146,7 +148,7 @@ export function createComposerWorkSession({kind,storage,store,getSnapshot,applyS
           if(refreshNeeded){await reload();refreshNeeded=false;}
           const payload=savePayload();if(!dirty&&!payload.requests.length)continue;
           const snapshot=payload.state;dirty=false;
-          try{const result=await store.save(kind,{revision,state:snapshot});finishManual(payload.requests);await reconcile({revision:result.revision,state:result.state||snapshot},{baseline:snapshot});serverError='';writeError='';}
+          try{const result=await store.save(kind,{revision,state:snapshot},controls.take());finishManual(payload.requests);await reconcile({revision:result.revision,state:result.state||snapshot},{baseline:snapshot});serverError='';writeError='';}
           catch(cause){
             dirty=true;serverError=cause.message;writeCache();
             if(cause.status!==409||attempts++>=3)throw cause;
@@ -171,6 +173,7 @@ export function createComposerWorkSession({kind,storage,store,getSnapshot,applyS
   }
   async function mount(element,{restoreCurrent=false}={}){
     const reveal=explicitOpenPending||restoreCurrent&&!home;unmount();home=!reveal;explicitOpenPending=false;const own=lifecycle,startVersion=stateVersion;root=element;controller=new (root.ownerDocument.defaultView.AbortController)();
+    controls.mount(root,controller.signal,()=>!home&&!applying&&!recovering&&current()?.id===appliedWorkId?{work:appliedWorkId}:null);
     bindComposerRecentThumbnails(root,{signal:controller.signal});
     root.addEventListener('click',event=>{for(const menu of root.querySelectorAll('details.composer-work-more[open]'))if(!menu.contains(event.target)||event.target.closest('[data-work-action]'))menu.open=false;const button=event.target.closest('[data-work-action]');if(!button||!root.contains(button))return;event.preventDefault();void action(button.dataset.workAction,button.dataset.workId).catch(cause=>{if(own!==lifecycle)return;serverError=cause.message;notify();toast(cause.message,{kind:'error'});});},{signal:controller.signal});
     root.addEventListener('keydown',event=>{
