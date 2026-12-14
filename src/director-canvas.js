@@ -1027,33 +1027,32 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     // A new character is a new card, so it is offered with the other cards; an existing one is brought in.
     const newPerson = !feeding && (!source || TAKES[source.kind].includes('character'));
     const brings = feeding ? [] : [['upload', 'upload', 'upload'], ['library', 'library', 'library'], ['pick-character', 'characterPick', 'character']].filter(([name]) => !source || name.endsWith('-character') ? !source || TAKES[source.kind].includes('character') : TAKES[source.kind].some(kind => ['image', 'video', 'audio'].includes(kind)));
-    // One line to find a card or tell the AI; the cards to add as tiles; what to bring in on one row; the presets last, each with
-    // what it does. (It was a list of fifteen rows, the cards to add in the middle of it.) Typing narrows all three.
+    // One line to find a card or tell the AI; the cards to add as tiles; what to bring in on one row. Typing narrows them.
+    // (No presets here: a preset makes a whole canvas from the start, so it is offered only on the empty canvas. Pressed on a
+    // canvas already holding cards, it turned the canvas into the preset's and laid its cards out again.)
     // (Every tile's name is one short line, so the icons stand in one row: "New character" on two lines lifted its icon above the
     // others. The new one is told by its icon — a person with a plus — and the one brought in is "My characters".)
     const PERSON_ADD = '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="6.6" cy="5.4" r="2.6"/><path d="M1.6 13.5c.6-2.7 2.6-4.2 5-4.2 1.3 0 2.5.4 3.4 1.2"/><path d="M12.6 9.6v4M10.6 11.6h4"/></svg>';
     const item = (action, label, icon, value, cls, words = '', more = '') => `<button type="button" class="${cls}" data-dc-action="${action}"${value ? ` data-value="${esc(value)}"` : ''} data-dc-k="${esc((label + ' ' + words).toLowerCase())}">${icon}<span>${esc(label)}</span>${more}</button>`;
     const tiles = kinds.map(kind => item('add', tr(kind), ICON[kind], kind, 'dc-qm-tile', kind)).join('') + (newPerson ? item('new-character', tr('characterNewShort'), PERSON_ADD, '', 'dc-qm-tile', 'new character person ' + tr('characterNew')) : '');
     const bringRow = brings.map(([name, label, icon]) => item(name, tr('bring_' + name), ICON[icon], '', 'dc-qm-bring', name + ' ' + tr(label))).join('');
-    const presets = source ? '' : Object.entries(PRESETS).map(([id, row]) => item('preset', tr('presetTitle_' + id), `<i>${ICON[row.icon]}</i>`, id, 'dc-qm-preset', id + ' ' + tr(row.menu), `<small>${esc(tr('presetShort_' + id))}</small>`)).join('');
     const ask = source ? '' : `<label class="dc-qm-ask">${ICON.ai}<input data-dc-menu-q autocomplete="off" placeholder="${esc(tr('menuAsk'))}"><kbd>Enter</kbd></label><p class="dc-qm-none" data-dc-menu-none hidden>${esc(tr('menuNone'))}</p>`;
     menu.className = 'dc-pop dc-menu dc-qm' + (source ? '' : ' dc-qm-two');
-    if (!source) { menu.innerHTML = addWindow({ item, tiles, bringRow, presets }); menu.dataset.mode = addMode(); bindAddWindow(menu); }
+    if (!source) { menu.innerHTML = addWindow({ item, tiles, bringRow }); menu.dataset.mode = 'ai'; bindAddWindow(menu); }
     else menu.innerHTML = ask + `<div class="dc-qm-group"><p class="dc-qm-cap">${esc(tr(source ? (feeding ? 'menuNext' : 'menuInput') : 'menuAdd'))}</p><div class="dc-qm-tiles">${tiles}</div></div>`
-      + (bringRow ? `<div class="dc-qm-group"><p class="dc-qm-cap">${esc(tr('menuResource'))}</p><div class="dc-qm-brings">${bringRow}</div></div>` : '')
-      + (presets ? `<div class="dc-qm-group dc-qm-presets"><p class="dc-qm-cap">${esc(tr('menuPresets'))}<span>${esc(tr('menuPresetsHint'))}</span></p><div class="dc-qm-plist">${presets}</div></div>` : '');
+      + (bringRow ? `<div class="dc-qm-group"><p class="dc-qm-cap">${esc(tr('menuResource'))}</p><div class="dc-qm-brings">${bringRow}</div></div>` : '');
     menu.style.left = s.menu.screen[0] + 'px'; menu.style.top = s.menu.screen[1] + 'px'; menu.hidden = false; if (!source) fitAddWindow(menu);
     // Kept inside the canvas where it was opened near an edge.
     { const port = viewport(), w = port?.clientWidth || 0, h = port?.clientHeight || 0; if (w && s.menu.screen[0] + menu.offsetWidth > w - 12) menu.style.left = Math.max(12, w - menu.offsetWidth - 12) + 'px'; if (h && s.menu.screen[1] + menu.offsetHeight > h - 12) menu.style.top = Math.max(58, h - menu.offsetHeight - 12) + 'px'; }
     (menu.querySelector(`[data-dc-pane="${menu.dataset.mode || 'ai'}"] [data-dc-menu-q]`) || menu.querySelector('[data-dc-menu-q]'))?.focus({ preventScroll: true }); }
-  // Which way the add window opens on this canvas: the one used last here (the AI first, as it always was).
+  // How the empty canvas begins here: the way chosen last on its start (the AI first). The add window always opens on the AI.
   const addMode = () => { try { return JSON.parse(localStorage.getItem(ADD_MODE_KEY) || '{}')[s.board?.id] === 'direct' ? 'direct' : 'ai'; } catch { return 'ai'; } };
   const setAddMode = mode => { try { const all = JSON.parse(localStorage.getItem(ADD_MODE_KEY) || '{}'); delete all[s.board.id]; all[s.board.id] = mode; const keys = Object.keys(all); while (keys.length > 200) delete all[keys.shift()]; localStorage.setItem(ADD_MODE_KEY, JSON.stringify(all)); } catch { /* not kept */ } };
   const said = value => value?.[getLocale() === 'ko' ? 'ko' : 'en'] || value?.en || '';
   // What to say to the AI on this canvas: about the person already on it, or a first face when it is empty.
   function sayings() { const nodes = s.board?.nodes || [], person = nodes.find(node => node.kind === 'character' && (node.title || '').trim()), pictures = nodes.filter(node => node.kind === 'image' && made(node)).length;
     return [person ? tr('say_upper', { name: person.title.trim().slice(0, 24) }) : tr('say_face'), tr('say_outfit'), pictures ? tr('say_video') : tr('say_place')]; }
-  function addWindow({ item, tiles, bringRow, presets }) {
+  function addWindow({ item, tiles, bringRow }) {
     const recipeModel = id => s.recipes.find(row => row.id === id)?.name || 'Krea2 Turbo';
     const recipes = CANVAS_RECIPES.map(row => item('recipe', said(row.label), recipeGlyph(row.id), row.id, 'dc-qm-rc', `${row.id} ${said(row.short)} ${said(row.label)}`,
       `<small>${esc(said(row.short))}</small><template data-dc-readout><b>${esc(said(row.label))}</b> · ${esc(said(row.tip))}<span class="dc-qm-chips"><span>${esc(row.from ? tr('recipeEditAuto') : recipeModel(row.recipeId))}</span>${row.ratio ? `<span>${esc(row.ratio)}</span>` : ''}<span>${esc(tr('makeTakes'))}</span></span></template>`)).join('');
@@ -1064,7 +1063,6 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
       <div class="dc-qm-body" data-dc-qm-body>
       <section class="dc-qm-pane" data-dc-pane="ai"><label class="dc-qm-ask">${ICON.ai}<input data-dc-menu-q data-dc-ask autocomplete="off" placeholder="${esc(tr('menuAskAi'))}"><kbd>Enter</kbd></label>
         <div class="dc-qm-group"><p class="dc-qm-cap">${esc(tr('menuSay'))}<span>${esc(tr('menuSayHint'))}</span></p><div class="dc-qm-says">${sayings().map(words => `<button type="button" class="dc-qm-say" data-dc-action="say" data-value="${esc(words)}">${esc(words)}</button>`).join('')}</div></div>
-        ${presets ? `<div class="dc-qm-group dc-qm-presets"><p class="dc-qm-cap">${esc(tr('menuPresets'))}<span>${esc(tr('menuPresetsHint'))}</span></p><div class="dc-qm-plist">${presets}</div></div>` : ''}
         <p class="dc-qm-drop">${ICON.upload}<span>${esc(tr('menuDrop'))}</span></p></section>
       <section class="dc-qm-pane" data-dc-pane="direct"><label class="dc-qm-ask dc-qm-find">${find}<input data-dc-menu-q autocomplete="off" placeholder="${esc(tr('menuFind'))}"></label><p class="dc-qm-none" data-dc-menu-none hidden>${esc(tr('menuNone'))}</p>
         <div class="dc-qm-group"><p class="dc-qm-cap">${esc(tr('menuRecipes'))}<span>${esc(tr('menuRecipesHint'))}</span></p><div class="dc-qm-recipes">${recipes}</div><div class="dc-qm-readout" data-dc-qm-readout>${esc(tr('recipeIdle'))}</div></div>
@@ -1546,7 +1544,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
       if (name === 'ai-again') { const area = host.querySelector('[data-dc-ai-text]'); if (area) { area.value = item.text; if (s.ai) s.ai.text = item.text; area.focus(); } return; }
       if (name === 'ai-restore') { checkpoint(); for (const row of item.changed || []) { const node = byId(row.id); if (!node) continue; for (const [key, was] of Object.entries(row.was || {})) { if (was === null) delete node[key]; else node[key] = was; } } touch(); return paint(true); }
       const ids = [...new Set([...(item.added || []), ...(item.made || [])])].filter(byId); s.picked = new Set(ids); paint(); return reveal(ids); }
-    if (name === 'add-mode') { const menu = host.querySelector('[data-dc-menu]'), mode = value === 'direct' ? 'direct' : 'ai'; setAddMode(mode); if (!menu) return; menu.dataset.mode = mode; for (const pane of menu.querySelectorAll('[data-dc-pane]')) pane.inert = pane.dataset.dcPane !== mode; fitAddWindow(menu); keepMenuIn(menu); menu.querySelector(`[data-dc-pane="${mode}"] [data-dc-menu-q]`)?.focus({ preventScroll: true }); return; }
+    if (name === 'add-mode') { const menu = host.querySelector('[data-dc-menu]'), mode = value === 'direct' ? 'direct' : 'ai'; if (!menu) return; menu.dataset.mode = mode; for (const pane of menu.querySelectorAll('[data-dc-pane]')) pane.inert = pane.dataset.dcPane !== mode; fitAddWindow(menu); keepMenuIn(menu); menu.querySelector(`[data-dc-pane="${mode}"] [data-dc-menu-q]`)?.focus({ preventScroll: true }); return; }
     if (name === 'start-way') { setAddMode(value === 'direct' ? 'direct' : 'ai'); return paintStart(); }
     // Said on the empty canvas: the AI box opens in the middle and the words go at once; it puts the first cards down.
     if (name === 'start-send') { const area = host.querySelector('[data-dc-start-q]'), words = area?.value.trim() || ''; if (!words) return area?.focus(); return askNow(words); }
