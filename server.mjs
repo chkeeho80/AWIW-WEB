@@ -569,6 +569,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
     localRuntime:promptAi.runtime||null,
   });
   const firstPicture=createFirstPicture({ask:input=>aiBrain.ask(input),listEnvironments:()=>comfy.listEnvironments(),modelHub:modelHub.operations,
+    readPicture:id=>gallery.readImageForEdit(id,{original:true}),pictureEditor:imagePostprocessing,visionRuntime:promptAi.runtime,
     comfyRequest:async(method,path,body={})=>{const result=await comfy.handle({method,path,query:new URLSearchParams(),body});if(!result||result.status>=400)throw failure(result?.status||502,result?.data?.error?.message||'The image request failed.');return result.data;}});
   const homeMedia=createHomeMedia({environment:()=>(comfy.listEnvironments()||[]).find(item=>item.setup?.managed&&item.setup.origin==='awiw')||null,modelHub:modelHub.operations,
     comfyRequest:async(method,path,body={})=>{const result=await comfy.handle({method,path,query:new URLSearchParams(),body});if(!result||result.status>=400)throw failure(result?.status||502,result?.data?.error?.message||'The engine request failed.');return result.data;},
@@ -854,7 +855,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
         }
         if(pathname==='/api/ai/brain'){send(request,response,200,await aiBrain.handle(method,pathname,url.searchParams));return;}
         if(pathname==='/api/first-picture'||pathname.startsWith('/api/first-picture/')){
-          const result=await firstPicture.handle(method,pathname,body);
+          const result=await firstPicture.handle(method,pathname,body,signal);
           if(result===undefined)throw failure(404,'Not found');
           send(request,response,200,result);return;
         }

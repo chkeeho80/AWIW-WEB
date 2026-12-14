@@ -88,20 +88,30 @@ function restoreWeather(prompt) {
     .replace(/\b(?:it is (?:still )?raining|rain (?:is )?(?:falling|falls|pouring|pours)(?: gently| softly| heavily| down)?|falling rain)\b/gi, positive('the rain has stopped'));
 }
 
+function gradeTargets(text, defaults) {
+  const palette = { warmPalette: 'warmer', coolPalette: 'cooler' }[defaults.pickedImagePalette];
+  return grades.map(({ topic, cases }) => {
+    const patterns = Object.fromEntries(Object.entries(cases).map(([key, [pattern]]) => [key, pattern]));
+    const target = choice(text, patterns, defaults[topic] || (topic === 'photoTemperature' && palette));
+    return { topic, cases, target, seen: false };
+  }).filter(row => row.target);
+}
+
+// Judge only the settings actually submitted, including any last-minute edits.
+export function pictureTargets(prompt) {
+  const text = requestWords(prompt.replace(quoted, ' '));
+  return Object.fromEntries(gradeTargets(text, {}).map(row => [row.topic, row.target]));
+}
+
 export function checkPictureProposal(idea, proposal, defaults = {}) {
   const text = requestWords(idea.replace(quoted, ' '));
   const requestedShape = framing(text, defaults?.imageShape);
   const shape = requestedShape || proposal.shape || 'square';
   // With no writer the prompt is the original idea, not a draft to rewrite.
   if (!defaults) return { ...proposal, shape };
-  const palette = { warmPalette: 'warmer', coolPalette: 'cooler' }[defaults.pickedImagePalette];
   const missing = [];
   const checkWeather = choice(text, { afterRain }) && !activeRain.test(text);
-  const targets = grades.map(({ topic, cases }) => {
-    const patterns = Object.fromEntries(Object.entries(cases).map(([key, [pattern]]) => [key, pattern]));
-    const target = choice(text, patterns, defaults[topic] || (topic === 'photoTemperature' && palette));
-    return { cases, target, seen: false };
-  }).filter(row => row.target);
+  const targets = gradeTargets(text, defaults);
 
   // Leave lettering alone, including words which happen to be style cues.
   let prompt = proposal.prompt.split(new RegExp('(' + quoted.source + ')', 'g')).map((part, i) => {

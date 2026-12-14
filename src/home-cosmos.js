@@ -1,5 +1,6 @@
 import { registerMessages, t, getLocale } from './i18n.js';
 import { createSkyEvents } from './home-cosmos-events.js';
+import { reviewLabel, showPictureReview } from './reminique-picture-review.js';
 import { waveformLines, waveformPaths } from './gallery-audio-waveforms.js';
 
 // Home: one question in the middle of a quiet sky. A sentence becomes a small
@@ -410,7 +411,8 @@ export function createHomeCosmos({fetcher=(...args)=>fetch(...args),openMedia}={
  const resultLinks=job=>`<div class="hc-links"><button type="button" class="is-pri" data-hc-again="${esc(job.idea||'')}">${esc(tr('again'))}</button><button type="button" data-hc-open="${esc(job.result.assetId)}" data-hc-media="${esc(isSound(job.kind)?'audio':job.kind)}">${esc(tr('openAsset'))}</button></div>`;
  function resultMeta(job){const parts=[`<b>${esc(tr(job.kind||'image'))}</b>`,esc(MODEL_NAMES[job.model]||job.model||'')];
   if(job.kind==='image')parts.push(esc(tr('shape_'+(job.shape||'square'))));else if(job.seconds&&job.kind!=='voice')parts.push(esc(tr('seconds',{n:Math.round(job.seconds)})));
-  return `<div class="hc-result-meta">${parts.filter(Boolean).join(' · ')}</div>`;}
+  return `<div class="hc-result-meta">${parts.filter(Boolean).join(' · ')}${reviewButton(job)}</div>`;}
+ function reviewButton(job){return job?.review?`<button type="button" class="rp-launch" data-hc-review>✧ ${esc(reviewLabel(job.review))}</button>`:'';}
  // A result that plays stays until it has played; then it joins the sky.
  function joinAfter(media){
   const later=()=>closing.push(setTimeout(()=>join(lastJob),4000));
@@ -533,10 +535,17 @@ export function createHomeCosmos({fetcher=(...args)=>fetch(...args),openMedia}={
    :it.kind==='video'?`<video class="hc-video" src="${esc(fileOf(it.assetId))}" poster="${esc(thumb(it.assetId))}" controls autoplay playsinline></video>`:`<img src="${esc(thumb(it.assetId))}" alt="">`;
   $('[data-hc-view-meta]').innerHTML=`<b>${esc(tr(it.kind||'image'))}</b> · ${esc(it.day)}${it.model?' · '+esc(MODEL_NAMES[it.model]||it.model):''}${it.idea?`<p>${esc(it.idea)}</p>`:''}`;
   $('[data-hc-view-links]').innerHTML=`${it.idea?`<button type="button" class="is-pri" data-hc-again="${esc(it.idea)}">${esc(tr('again'))}</button>`:''}<button type="button" data-hc-open="${esc(it.assetId)}" data-hc-media="${esc(isSound(it.kind)?'audio':it.kind)}">${esc(tr('openAsset'))}</button>`;
+  if(lastJob?.result?.assetId===it.assetId)$('[data-hc-view-meta]').insertAdjacentHTML('beforeend',reviewButton(lastJob));
   $('[data-hc-view]').classList.add('is-in');
   if(isSound(it.kind)){const audio=wirePlayer(body,it.assetId);wireLyrics(body,audio,it.lyrics);audio?.play().catch(()=>{});}
  }
  function click(event){
+  if(event.target.closest('[data-hc-review]')){
+   const landed=!!event.target.closest('[data-hc-result]'),job=lastJob;
+   const dialog=showPictureReview(root,job,fetcher,()=>{if(landed&&root&&lastJob===job)joinAfter(null);});
+   if(dialog&&landed){closing.forEach(clearTimeout);closing=[];}
+   return;
+  }
   const play=event.target.closest('[data-hc-play]');if(play){const audio=play.closest('[data-hc-player]')?.querySelector('audio');if(audio){if(audio.paused)audio.play().catch(()=>{});else audio.pause();}return;}
   const wave=event.target.closest('[data-hc-wave]');if(wave){const audio=wave.closest('[data-hc-player]')?.querySelector('audio');if(audio&&audio.duration){const r=wave.getBoundingClientRect();audio.currentTime=Math.max(0,Math.min(1,(event.clientX-r.left)/r.width))*audio.duration;audio.play().catch(()=>{});}return;}
   const go=event.target.closest('[data-hc-go]');
@@ -553,7 +562,7 @@ export function createHomeCosmos({fetcher=(...args)=>fetch(...args),openMedia}={
  }
  let lastJob=null;
  function closeView(){const view=$('[data-hc-view]');if(!view)return;view.classList.remove('is-in');view.querySelectorAll('audio,video').forEach(media=>media.pause());}
- function key(event){if(event.key==='Escape')closeView();}
+ function key(event){if(event.key==='Escape'&&!root?.querySelector('.rp-review[open]'))closeView();}
 
  function mount(element){
   unmount();root=element;root.innerHTML=render();alive=true;
@@ -565,9 +574,10 @@ export function createHomeCosmos({fetcher=(...args)=>fetch(...args),openMedia}={
   stage.hcSky=events;last=0;raf=requestAnimationFrame(frame);
   void loadSky();
   // A result still being made when Home opens picks up where it is.
-  void api('/api/home/job').then(value=>{const job=value.job;if(!root||!job)return;if(ACTIVE.includes(job.status))watch();}).catch(()=>{});
+  void api('/api/home/job').then(value=>{const job=value.job;if(!root||!job)return;if(ACTIVE.includes(job.status))watch();else if(!busy&&job.review)lastJob=job;}).catch(()=>{});
  }
  function unmount(){
+  root?.querySelector('.rp-review')?.close();lastJob=null;
   alive=false;cancelAnimationFrame(raf);clearTimeout(poll);closing.forEach(clearTimeout);closing=[];stopGalaxy();resizeObserver?.disconnect();resizeObserver=null;
   if(root){stage?.removeEventListener('wheel',wheel);root.removeEventListener('click',click);root.removeEventListener('submit',submit);root.ownerDocument.removeEventListener('keydown',key);}
   memory?.el.remove();memory=null;pending=null;busy=false;cam=camTarget=shift=shiftTarget=0;items=[];marks=[];olderFrom=0;olderDone=false;olderLoading=false;root=null;stage=null;

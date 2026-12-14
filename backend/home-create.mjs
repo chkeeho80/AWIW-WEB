@@ -66,6 +66,7 @@ export function createHomeCreate({ dataDir, picture, media, ask, assetExists = n
       : inner.status === 'complete' && inner.result?.assetId && { ...inner.result, assetUrl: inner.result.url };
     if (made) {
       view.result = made;
+      if (current.kind === 'image' && inner.review) view.review = inner.review;
       if (!current.remembered) {
         current.remembered = true;
         await remember({ assetId: made.assetId, kind: current.kind, idea: current.idea, model: current.model, createdAt: now().toISOString(),

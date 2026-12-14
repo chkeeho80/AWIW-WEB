@@ -1,5 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { checkPictureProposal } from './reminique-picture.mjs';
+import { isWorkspaceRequest } from './reminique-assist.mjs';
+import { measurePicture, correctionFor, correctPicture, imageDigest, checkPictureScene } from './reminique-picture-review.mjs';
 
 // The first picture of a new install: the AI turns the user's idea into a
 // prompt and picks one of three image models, the app downloads what is
@@ -21,8 +23,9 @@ export const SUGGESTION_SCHEMA = Object.freeze({ type: 'object', additionalPrope
   properties: { model: { type: 'string', enum: FIRST_PICTURE_MODELS.map(item => item.id) }, prompt: { type: 'string', minLength: 1, maxLength: 1500 },
     shape: { type: 'string', enum: Object.keys(SHAPES) }, reason: { type: 'string', maxLength: 300 } } });
 
-export function createFirstPicture({ ask, listEnvironments, modelHub, comfyRequest, sleep = ms => new Promise(done => setTimeout(done, ms)) }) {
+export function createFirstPicture({ ask, listEnvironments, modelHub, comfyRequest, readPicture, pictureEditor, visionRuntime, sleep = ms => new Promise(done => setTimeout(done, ms)) }) {
   let job = null;
+  let checking = false;
   const environment = () => (listEnvironments() || []).find(item => item.setup?.managed && item.setup.origin === 'awiw') || null;
   const model = id => FIRST_PICTURE_MODELS.find(item => item.id === id) || null;
 
@@ -63,7 +66,7 @@ export function createFirstPicture({ ask, listEnvironments, modelHub, comfyReque
 
   function view() {
     if (!job) return null;
-    const { controller, ...visible } = job;
+    const { controller, digest, draft, ...visible } = job;
     return structuredClone(visible);
   }
   async function downloadMissing(current) {
@@ -104,12 +107,24 @@ export function createFirstPicture({ ask, listEnvironments, modelHub, comfyReque
       catch (error) { if (error.statusCode !== 409 || attempt > 20) throw error; await sleep(800); }
     }
     current.image = { url: result.outputs[0].url, assetId: saved.asset?.assetId || null, assetUrl: saved.asset?.url || null };
+    if (readPicture && current.image.assetId) {
+      try {
+        const { buffer } = await readPicture(current.image.assetId);
+        const review = await measurePicture(buffer, current);
+        current.digest = imageDigest(buffer);
+        review.canCorrect = Boolean(correctionFor(review));
+        current.review = review;
+      } catch {
+        // A review failure never invalidates an already saved picture.
+        current.review = { unavailable:true };
+      }
+    }
   }
 
   async function create({ model: id, prompt, shape = 'square', name = 'First picture' } = {}) {
     if (!model(id)) throw fail(400, 'Choose one of the offered models.', 'invalid-model');
     if (typeof prompt !== 'string' || !prompt.trim() || prompt.length > 4000) throw fail(400, 'Describe the picture to draw.', 'invalid-prompt');
-    if (!SHAPES[shape]) throw fail(400, 'Choose square, portrait or landscape.', 'invalid-shape');
+    if (!Object.hasOwn(SHAPES, shape)) throw fail(400, 'Choose square, portrait or landscape.', 'invalid-shape');
     if (job && ACTIVE.includes(job.status)) throw fail(409, 'The first picture is already being made.', 'busy');
     const env = environment();
     if (!env) throw fail(409, 'The drawing engine is not ready yet.', 'no-engine');
@@ -122,13 +137,71 @@ export function createFirstPicture({ ask, listEnvironments, modelHub, comfyReque
     })();
     return view();
   }
+
+  // No client-supplied paths, model settings or prompts. Only the most
+  // recent saved version may be inspected or used for one explicit retry.
+  async function original(body) {
+    if (!isWorkspaceRequest()) throw fail(403, 'Open the picture in the app.', 'workspace-required');
+    const current = job;
+    const stale = () => fail(409, 'The picture changed.', 'stale-picture');
+    if (!current?.digest || current.status !== 'complete' || current.id !== body?.id ||
+        current.image.assetId !== body.assetId || Object.keys(body).length !== 2) throw stale();
+    const { buffer } = await readPicture(current.image.assetId);
+    if (job !== current || imageDigest(buffer) !== current.digest) throw stale();
+    return { current, buffer };
+  }
+  async function correction(body, save) {
+    if (checking) throw fail(409, 'A check is already running.', 'busy');
+    checking = true;
+    try {
+      const {current,buffer} = await original(body);
+      if (!current.review.canCorrect) return {status:'unchanged'};
+      if (!save) {
+        if (!current.draft) {
+          const draft = await correctPicture(buffer,current);
+          await original(body);
+          if (!draft) return {status:'unchanged'};
+          current.draft = draft;
+        }
+        const {dataUrl,review} = current.draft;
+        return {status:'ready',dataUrl,review};
+      }
+      if (current.review.copyId) return {assetId:current.review.copyId};
+      if (!current.draft || !pictureEditor) throw fail(409,'Preview the correction first.','no-preview');
+      const source = await pictureEditor.createSource({assetId:current.image.assetId});
+      await original(body);
+      const {assetId} = await pictureEditor.save({sourceId:source.id, dataUrl:current.draft.dataUrl,
+        designState:{reminiqueCorrection:current.draft.adjustments},name:'Reminique'});
+      current.review.copyId = assetId;
+      return {assetId};
+    } finally { checking = false; }
+  }
+  async function scene(body, signal) {
+    if (checking) return {status:'busy'};
+    checking = true;
+    try {
+      const {current, buffer} = await original(body);
+      if (current.review.scene) return current.review.scene;
+      const timeout = AbortSignal.timeout(120000);
+      const bound = signal ? AbortSignal.any([signal,timeout]) : timeout;
+      const result = await checkPictureScene(visionRuntime,buffer,current.prompt,bound);
+      await original(body);
+      if (result.status === 'ready') current.review.scene = result;
+      return result;
+    } finally { checking = false; }
+  }
   function stop() {
     if (!job || !ACTIVE.includes(job.status)) return view();
     job.controller.abort();
     return view();
   }
 
-  async function handle(method, pathname, body = {}) {
+  async function handle(method, pathname, body = {}, signal) {
+    if (pathname === '/api/first-picture/scene') { if (method !== 'POST') throw fail(405, 'Use POST.', 'method'); return scene(body,signal); }
+    if (pathname === '/api/first-picture/correction' || pathname === '/api/first-picture/save-correction') {
+      if (method !== 'POST') throw fail(405, 'Use POST.', 'method');
+      return correction(body, pathname.endsWith('/save-correction'));
+    }
     if (pathname === '/api/first-picture') { if (method !== 'GET') throw fail(405, 'Read with GET.', 'method'); return models(); }
     if (pathname === '/api/first-picture/suggest') { if (method !== 'POST') throw fail(405, 'Ask with POST.', 'method'); return suggest(body); }
     if (pathname === '/api/first-picture/create') { if (method !== 'POST') throw fail(405, 'Start with POST.', 'method'); return create(body); }

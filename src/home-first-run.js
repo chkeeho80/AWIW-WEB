@@ -1,5 +1,6 @@
 import { registerMessages, t, getLocale } from './i18n.js';
 import { isMotionReduced } from './motion.js';
+import { reviewLabel, showPictureReview } from './reminique-picture-review.js';
 
 // Home's first-run conversation. Each step asks one thing, waits for the
 // person, then folds into a quiet line above. Every number shown is read from
@@ -451,6 +452,12 @@ export function createHomeFirstRun({fetcher=(...args)=>fetch(...args),onDone=()=
     const figure=document.createElement('figure');figure.className='hfr-pic';
     figure.innerHTML=`<img alt="" src="${esc(current.image?.url||'')}">${current.image?.assetUrl?`<figcaption><a href="${esc(current.image.assetUrl)}">${esc(tr('picOpen'))}</a></figcaption>`:''}`;
     now.appendChild(figure);
+    if(current.review){
+     const review=document.createElement('button');review.type='button';review.className='rp-launch';
+     review.textContent='✧ '+reviewLabel(current.review);
+     review.onclick=()=>showPictureReview(root,current,fetcher);
+     figure.appendChild(review);
+    }
     await say(tr('picDone'),'mid',token);return 'shown';
    }
    if(['failed','stopped'].includes(current.status)){
@@ -520,7 +527,7 @@ export function createHomeFirstRun({fetcher=(...args)=>fetch(...args),onDone=()=
   root.querySelector('[data-hfr-skip]').addEventListener('click',()=>void skip());
   void main();
  }
- function close(){run++;clearInterval(poll);poll=null;if(root)root.innerHTML='';root=now=past=pills=stage=null;live.sources.clear();}
+ function close(){root?.querySelector('.rp-review')?.close();run++;clearInterval(poll);poll=null;if(root)root.innerHTML='';root=now=past=pills=stage=null;live.sources.clear();}
  return {mount,close};
 }
 

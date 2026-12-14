@@ -1,0 +1,131 @@
+import { getLocale } from './i18n.js';
+
+const l = (ko,en) => getLocale()==='en' ? en : ko;
+const labels = {
+  imageShape:['화면 방향','Orientation'], photoTemperature:['색감','Color'], photoContrast:['명암 대비','Contrast'], photoSaturation:['채도','Saturation'],
+  portrait:['세로','Portrait'], landscape:['가로','Landscape'], square:['정사각','Square'],
+  warmer:['따뜻하게','Warm'], cooler:['차갑게','Cool'], strongerContrast:['강하게','Strong'], softerContrast:['부드럽게','Soft'],
+  mutedColor:['낮게','Low'], richerColor:['높게','High'], subject:['피사체','Subject'], setting:['장소','Setting'], weather:['날씨','Weather'],
+  match:['일치','Matches'], different:['차이 있음','Differs'], uncertain:['판단 보류','Unclear'],
+};
+const label = key => labels[key] ? l(...labels[key]) : '';
+const difference = {
+  portrait:['결과물은 세로예요.','The image is vertical.'],landscape:['결과물은 가로예요.','The image is horizontal.'],square:['결과물은 정사각형이에요.','The image is square.'],
+  warmer:['요청보다 따뜻한 색이 많아요.','Colors lean warmer than requested.'],cooler:['요청보다 차가운 색이 많아요.','Colors lean cooler than requested.'],
+  strongerContrast:['요청보다 명암 대비가 강해요.','Contrast is stronger than requested.'],softerContrast:['요청보다 명암 대비가 약해요.','Contrast is softer than requested.'],
+  mutedColor:['요청보다 채도가 낮아요.','Colors are more muted than requested.'],richerColor:['요청보다 채도가 높아요.','Colors are more saturated than requested.'],
+};
+export function reviewLabel(review) {
+  return review?.canCorrect ? l('레미니크 · 보정 제안','Reminique · Adjustment') : l('레미니크 · 결과 확인','Reminique · Check image');
+}
+
+export function showPictureReview(host,job,fetcher,onClose) {
+  const {review} = job, assetId = job.image?.assetId || job.result?.assetId;
+  if (!review || !assetId || !host?.isConnected || host.querySelector('.rp-review')) return;
+  const doc = host.ownerDocument;
+  function add(parent,tag,cls,text) {
+    const node=doc.createElement(tag);
+    if(cls)node.className=cls;
+    if(text)node.textContent=text;
+    parent.append(node);
+    return node;
+  }
+  function button(parent,cls,text,click) {
+    const b=add(parent,'button',cls,text);b.type='button';b.onclick=click;return b;
+  }
+  const dialog=add(host,'dialog','rp-review');
+  const controller=new AbortController();
+  const file=id=>'/api/gallery/images/'+encodeURIComponent(id)+'/file';
+  const grid=add(dialog,'div','rp-content');
+  const photo=add(grid,'div','rp-photo'), image=add(photo,'img');
+  image.alt=l('완성된 그림','Finished image');
+  const panel=add(grid,'div','rp-panel');
+  const head=add(panel,'div','rp-head');
+  add(head,'span','rp-name',l('✧  레미니크','✧  Reminique'));
+  const close=button(head,'rp-close','×',()=>dialog.close());
+  close.setAttribute('aria-label',l('닫기','Close'));
+  const title=add(panel,'h2','',l('그림이 어떻게 나왔을까?','How did it turn out?'));
+  dialog.setAttribute('aria-label',title.textContent);
+  const subtitle=add(panel,'p','rp-note',l('최종 생성 문장과 화면 설정을 그림 전체의 측정값과 비교했어요.','Checked the final prompt and framing against whole-image measurements.'));
+  const rows=add(panel,'div','rp-rows');
+  const note=add(panel,'p','rp-note');
+  const actions=add(panel,'div','rp-actions');
+  const scene=add(panel,'div','rp-scene');
+  const message=add(panel,'div','rp-message');
+  message.setAttribute('role','status');
+  let draft=null, showing=false, working=false;
+  const controls=[];
+  function renderChecks(parent,checks) {
+    parent.replaceChildren();
+    for (const item of checks) {
+      const row=add(parent,'div','rp-line');
+      add(row,'span','',label(item.topic));
+      const target=label(item.target);
+      const value=Number.isFinite(item.value)?String(item.value)+(item.topic==='photoSaturation'?'%':''):'';
+      add(row,'span','rp-target',target+(value?'  ·  '+value:''));
+      add(row,'span','rp-'+item.state,label(item.state));
+    }
+  }
+  async function request(action,done) {
+    if (working) return;
+    working=true;
+    for(const b of controls)b.disabled=true;
+    message.textContent=action==='scene'?l('이 기기에서 장면을 살펴보고 있어요…','Checking the scene on this device…'):l('처리 중…','Working…');
+    try {
+      const response=await fetcher('/api/first-picture/'+action,{method:'POST',headers:{'Content-Type':'application/json','X-AWIW-Request':'1'},
+        body:JSON.stringify({id:job.id,assetId}),signal:controller.signal});
+      if (!response.ok) throw new Error();
+      const data=await response.json();
+      if (!dialog.open) return;
+      message.textContent='';
+      if(data.status==='busy')message.textContent=l('로컬 AI가 다른 작업 중이에요. 잠시 후 다시 시도해 주세요.','Local AI is busy. Try again shortly.');
+      else if(data.status==='unavailable')message.textContent=l('이 기기에서 장면을 판단할 수 없어요. 설정에서 로컬 비전 모델을 확인해 주세요.','Could not check the scene. Check the local vision model in Settings.');
+      else if(data.status==='unchanged')message.textContent=l('더 나은 보정 결과를 찾지 못해 원본을 유지했어요.','No clear improvement. The original is unchanged.');
+      else done(data);
+    }catch{
+      if(dialog.open)message.textContent=l('처리하지 못했어요. 최신 그림과 보관함을 확인해 주세요.','Check the most recent picture and your Assets, then try again.');
+    }finally{
+      working=false;
+      for(const b of controls)b.disabled=false;
+    }
+  }
+  function paint() {
+    const result=showing?draft.review:review;
+    image.src=showing?draft.dataUrl:file(assetId);
+    image.alt=showing?l('보정본','Adjustment'):l('원본','Original');
+    title.textContent=showing?l('보정본','Adjusted image'):l('원본','Original');
+    if(review.unavailable){subtitle.textContent=l('저장한 그림을 읽을 수 없어 확인을 건너뛰었어요.','The saved picture could not be measured.');return;}
+    title.textContent+='  ·  '+result.width+' × '+result.height;
+    const miss=result.checks.find(item=>item.state==='different');
+    subtitle.textContent=miss?l(...difference[miss.actual]):l('최종 생성 문장과 화면 설정에 맞는지 확인했어요.','Checked against the final prompt and framing.');
+    renderChecks(rows,result.checks);
+    note.textContent=result.checks.length>1?l('그림 전체의 빨강과 파랑 차이, 밝기의 표준편차, 평균 채도 중 요청에 있는 항목만 비교해요.','We compare requested traits using whole-image red minus blue, brightness deviation and average saturation.'):l('방향 외에 측정할 수 있는 색 조건이 없어요.','No measurable color targets were specified.');
+    actions.replaceChildren();controls.length=0;
+    if(review.canCorrect){
+      const compare=button(actions,'rp-action',showing?l('원본 보기','View original'):l('보정본 보기','Preview adjustment'),()=>{
+        if(draft){showing=!showing;paint();}
+        else void request('correction',data=>{draft=data;showing=true;paint();});
+      });
+      controls.push(compare);
+      if(review.copyId){
+        const link=add(actions,'a','rp-action',l('저장한 사본 열기','View saved copy'));link.href=file(review.copyId);link.target='_blank';link.rel='noopener';
+      }else if(showing)controls.push(button(actions,'rp-action is-main',l('사본으로 저장','Save a copy'),()=>request('save-correction',data=>{
+        review.copyId=data.assetId;paint();message.textContent=l('원본을 그대로 두고 보관함에 저장했어요.','Saved to Assets. The original is unchanged.');
+      })));
+    }
+    scene.replaceChildren();
+    if(showing){
+      add(scene,'p','rp-note',l('다시 그리지 않고 원본의 색과 밝기만 조절했어요. 보정 뒤 측정값도 확인해 보세요.','Only the original pixels were adjusted. Check the new measurements before saving.'));
+    }else if(review.scene){
+      add(scene,'p','rp-note',l('로컬 AI의 장면 판단은 틀릴 수 있어요.','Scene estimates from local AI can be wrong.'));
+      renderChecks(add(scene,'div',''),review.scene.checks);
+    }else{
+      controls.push(button(scene,'rp-action',l('로컬 AI로 장면 확인','Check scene with local AI'),()=>request('scene',data=>{review.scene=data;paint();})));
+      add(scene,'p','rp-note',l('이 기기에서만 그림과 생성 문장을 비교해요.','Compares the image and prompt on this device only.'));
+    }
+  }
+  dialog.onclose=()=>{controller.abort();dialog.remove();onClose?.();};
+  dialog.onclick=event=>{if(event.target===dialog)dialog.close();};
+  paint();dialog.showModal();close.focus();
+  return dialog;
+}
