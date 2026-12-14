@@ -163,7 +163,7 @@ export function comfyManagementJobSummary(value, environmentId) {
       && source.stage.length <= 80 && !controls.test(source.stage) ? source.stage : null;
   return { id: opaqueId(source.id), environmentId: opaqueId(environmentId), kind: source.kind,
     status: source.status, startedAt: date(source.startedAt), finishedAt: date(source.finishedAt),
-    canCancel: source.canCancel === true, cancelRequested: source.cancelRequested === true,
+    canCancel: source.canCancel === true && ['running', 'queued'].includes(source.status), cancelRequested: source.cancelRequested === true,
     hasError: Boolean(source.error), recovery, stage };
 }
 

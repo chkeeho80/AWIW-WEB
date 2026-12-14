@@ -43,7 +43,7 @@ export function createImageTools(http) {
     }),
     createHttpTool(http, {
       name: 'image_job_get', title: 'Read one MCP Image Composer generation',
-      description: 'Read only the Image Composer job admitted under this exact requestId in this registered environment. Reconciles generation status and lists bounded image output references and any saved asset receipt. References are local AWIW URLs, not public media URLs; no graph, private disk path, arbitrary job or provider error text is returned.',
+      description: 'Read only the Image Composer job admitted under this exact requestId in this registered environment. If the requestId was lost, awiw_jobs_list shows recent jobs newest first with their requestId. Reconciles generation status and lists bounded image output references and any saved asset receipt. References are local AWIW URLs, not public media URLs; no graph, private disk path, arbitrary job or provider error text is returned.',
       inputSchema: z.strictObject(jobFields),
       request: input => ({ path: `${route(input)}/jobs/${encodeURIComponent(input.requestId)}` }),
       project: imageJob, annotations: live,

@@ -10,11 +10,12 @@ export const MODEL_PURPOSES = Object.freeze([
   { id: 'video', label: 'Video', translations: { ko: '영상' } },
   { id: 'music', label: 'Music', translations: { ko: '음악' } },
   { id: 'voice', label: 'Voice', translations: { ko: '음성' } },
+  { id: 'sound', label: 'Sound effects', translations: { ko: '효과음' } },
   { id: 'local-ai', label: 'Local AI', translations: { ko: '로컬 AI' } },
   { id: 'unknown', label: 'Unclassified', translations: { ko: '미분류' } },
 ].map(Object.freeze));
 
-const rolePurposes = Object.freeze({ generation: ['image'], videoGeneration: ['video'], musicGeneration: ['music'], speechGeneration: ['voice'], speechRecognition: ['voice'] });
+const rolePurposes = Object.freeze({ generation: ['image'], videoGeneration: ['video'], musicGeneration: ['music'], soundGeneration: ['sound'], speechGeneration: ['voice'], speechRecognition: ['voice'] });
 // These bundles describe supporting operations rather than a generation
 // domain. Their purpose is explicitly curated; filenames are not evidence.
 const supportingPurposes = Object.freeze({

@@ -177,7 +177,10 @@ export function createComfySystemInspector({ systemOs = os, execFileImpl = execF
       const timedOut = detections.some(entry => entry.status === 'rejected' && (entry.reason?.killed || entry.reason?.code === 'ETIMEDOUT'));
       issues.push({ code: timedOut ? 'gpu-scan-timeout' : 'gpu-scan-incomplete', message: timedOut ? 'A GPU lookup timed out. Available results are shown.' : 'Some GPU information could not be read. Available results are shown.' });
     }
-    if (result.gpus.some(gpu => gpu.vramBytes === null && gpu.vendor !== 'apple')) issues.push({ code: 'gpu-memory-unavailable', message: 'Dedicated memory could not be confirmed for every GPU. System RAM is reported separately.' });
+    // Integrated graphics (an AMD or Intel chip beside a discrete card) never reports dedicated memory;
+    // warn only when that could be the card Comfy runs on: no GPU has known memory, or an NVIDIA card lacks it.
+    const unknownMemory = result.gpus.filter(gpu => gpu.vramBytes === null && gpu.vendor !== 'apple');
+    if (unknownMemory.length && (!result.gpus.some(gpu => Number.isFinite(gpu.vramBytes) && gpu.vramBytes > 0) || unknownMemory.some(gpu => gpu.vendor === 'nvidia'))) issues.push({ code: 'gpu-memory-unavailable', message: 'Dedicated memory could not be confirmed for every GPU. System RAM is reported separately.' });
     if (result.gpus.some(gpu => gpu.vendor === 'apple')) issues.push({ code: 'gpu-unified-memory', message: 'Apple graphics uses unified memory. System RAM is not reported as dedicated GPU memory.' });
     result.recommendation = buildComfyRecommendation(result);
     return result;
