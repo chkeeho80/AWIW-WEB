@@ -39,5 +39,5 @@ export function createAppCharacterTools(http){
   return definitions.map(([name,schema,title,description,readOnly,request])=>createHttpTool(http,{name:'character_'+name,title,description,inputSchema:characterMcpSchemas[schema],request,
     annotations:readOnly?readonlyHints:['lifecycle','pictures_remove'].includes(name)?{...write,destructiveHint:true}:write,
     ...(name==='lifecycle'?{prepareApproval:async input=>{const parsed=characterMcpSchemas.lifecycle.parse(input),saved=await http.request({path:route(parsed)});if(saved.revision!==parsed.revision)throw Object.assign(new Error('Read the current Character revision before requesting its lifecycle action.'),{statusCode:409});return{intent:parsed,review:{characterId:parsed.characterId,name:saved.character?.name||'',action:parsed.action,preserved:'All original Gallery images and videos remain unchanged.'}};}}:{}),
-    appEffect:{domain:'character',action:readOnly?'read':name,confirmation:name==='lifecycle'?'required':'none',summary:title}}));
+    appEffect:{domain:'character',action:readOnly?'read':name,confirmation:['lifecycle','pictures_remove','walk_setup_install'].includes(name)?'required':'none',summary:title}}));
 }

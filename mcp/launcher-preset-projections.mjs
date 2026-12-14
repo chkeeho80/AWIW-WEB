@@ -1,3 +1,4 @@
+import { launchPresetModes } from '../backend/comfy-launcher-preset-projections.mjs';
 // Launcher detail is an explicit bounded view. Raw commands, private folders,
 // script contents and future owner fields never pass through this adapter.
 const invalid = () => { throw Object.assign(new Error('The Launcher preset summary is unsupported.'), { statusCode: 502 }); };
@@ -11,12 +12,8 @@ const identifier = value => exact(value, 200, /^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$
 const revision = value => exact(value, 64, /^[a-f0-9]{64}$/);
 const label = value => typeof value === 'string' && value.length > 0 && value.length <= 100 && value.isWellFormed()
   && !controls.test(value) && value.trim() === value && Buffer.byteLength(JSON.stringify(value)) - 2 <= 800 ? value : invalid();
-const choices = {
-  memory: ['automatic', 'normal_vram', 'high_vram', 'conserve_vram', 'no_vram', 'cpu', 'gpu_only'],
-  manager: ['disabled', 'enabled', 'background', 'legacy'],
-  attention: ['automatic', 'sage', 'flash', 'pytorch', 'split', 'quad', 'ck'],
-  previewMethod: ['default', 'auto', 'taesd', 'latent2rgb', 'none'],
-};
+// The same option lists the Launcher owner offers, so a new mode never breaks AI reads of every preset.
+const choices = launchPresetModes;
 const warnings = new Set([
   'The option catalog is unavailable. Only the default launch configuration can be used.',
   'The installed command-line option is supported; availability of optional Python packages is checked by ComfyUI at startup.',

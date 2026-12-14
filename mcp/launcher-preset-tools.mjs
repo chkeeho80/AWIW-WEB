@@ -1,3 +1,4 @@
+import { launchPresetModes } from '../backend/comfy-launcher-preset-projections.mjs';
 import * as z from 'zod/v4';
 import { createHttpTool, environmentRoute, identifier, selectedFields, readonlyHints } from './tool-support.mjs';
 import { launcherPreset, launcherPresetPreview, launcherPresetDeletion } from './launcher-preset-projections.mjs';
@@ -12,10 +13,10 @@ const name = z.string().min(1).max(100).refine(value => value.isWellFormed() && 
 const environmentFields = { environmentId: exactId };
 const targetFields = { ...environmentFields, presetId: exactId, expectedRevision: revision };
 const settings = z.strictObject({
-  memory: z.enum(['automatic', 'normal_vram', 'high_vram', 'conserve_vram', 'no_vram', 'cpu', 'gpu_only']).optional(),
-  manager: z.enum(['disabled', 'enabled', 'background', 'legacy']).optional(),
-  attention: z.enum(['automatic', 'sage', 'flash', 'pytorch', 'split', 'quad', 'ck']).optional(),
-  previewMethod: z.enum(['default', 'auto', 'taesd', 'latent2rgb', 'none']).optional(),
+  memory: z.enum(launchPresetModes.memory).optional(),
+  manager: z.enum(launchPresetModes.manager).optional(),
+  attention: z.enum(launchPresetModes.attention).optional(),
+  previewMethod: z.enum(launchPresetModes.previewMethod).optional(),
   disableSmartMemory: z.boolean().optional(),
 });
 const saveSchema = z.discriminatedUnion('mode', [

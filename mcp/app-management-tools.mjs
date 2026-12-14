@@ -1,3 +1,4 @@
+import { launchPresetModes } from '../backend/comfy-launcher-preset-projections.mjs';
 import * as z from 'zod/v4';
 import { createHash } from 'node:crypto';
 import { posix, win32 } from 'node:path';
@@ -337,7 +338,7 @@ export function createAppManagementExtraTools(http) {
   });
   const effect = (domain, action, confirmation, summary) => ({ domain, action, confirmation, summary });
   const launchPath = input => `${environmentRoute(input)}/launch-options/mcp/presets`;
-  const namedSettings = { memory: z.enum(['automatic', 'normal_vram', 'high_vram', 'conserve_vram', 'no_vram', 'cpu', 'gpu_only']).optional(), manager: z.enum(['disabled', 'enabled', 'background', 'legacy']).optional(), attention: z.enum(['automatic', 'sage', 'flash', 'pytorch', 'split', 'quad', 'ck']).optional(), previewMethod: z.enum(['default', 'auto', 'taesd', 'latent2rgb', 'none']).optional(), disableSmartMemory: z.boolean().optional() };
+  const namedSettings = { memory: z.enum(launchPresetModes.memory).optional(), manager: z.enum(launchPresetModes.manager).optional(), attention: z.enum(launchPresetModes.attention).optional(), previewMethod: z.enum(launchPresetModes.previewMethod).optional(), disableSmartMemory: z.boolean().optional() };
   const optionalFolder = z.union([z.literal(''), localPath]);
   const fullSettings = z.strictObject({ ...namedSettings, outputDirectory: optionalFolder.optional(), modelsDirectory: optionalFolder.optional(), extraModelPathsConfigs: z.array(localPath).max(24).optional(), advancedArguments: z.string().max(8192).refine(value => value.isWellFormed() && !/[\0\r\n]/.test(value)).optional() });
   const presetRevision = z.string().regex(/^[a-f0-9]{64}$/), presetTarget = { ...env, presetId: exactId };
