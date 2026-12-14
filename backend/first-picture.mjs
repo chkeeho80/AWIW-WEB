@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { hintInstruction, hintSchema, readCreativeIntent } from './reminique-creative-intent.mjs';
 import { checkPictureProposal, pictureTask } from './reminique-picture.mjs';
 import { isWorkspaceRequest } from './reminique-assist.mjs';
 import { measurePicture, correctionFor, correctPicture, imageDigest, checkPictureScene } from './reminique-picture-review.mjs';
@@ -21,7 +22,7 @@ const owned = status => status === 'verified' || status === 'present';
 
 export const SUGGESTION_SCHEMA = Object.freeze({ type: 'object', additionalProperties: false, required: ['model', 'prompt', 'shape', 'reason'],
   properties: { model: { type: 'string', enum: FIRST_PICTURE_MODELS.map(item => item.id) }, prompt: { type: 'string', minLength: 1, maxLength: 1500 },
-    shape: { type: 'string', enum: Object.keys(SHAPES) }, reason: { type: 'string', maxLength: 300 } } });
+    shape: { type: 'string', enum: Object.keys(SHAPES) }, reason: { type: 'string', maxLength: 300 }, intentHints: hintSchema } });
 
 export function createFirstPicture({ ask, listEnvironments, modelHub, comfyRequest, readPicture, pictureEditor, visionRuntime, modelExperience, sleep = ms => new Promise(done => setTimeout(done, ms)) }) {
   let job = null;
@@ -57,25 +58,27 @@ export function createFirstPicture({ ask, listEnvironments, modelHub, comfyReque
       if (writerChoice!==undefined && !writer) throw fail(400,'Invalid writer choice.','invalid-writer-choice');
       const answer = await ask({ maxTokens: 900,
         creativeTask,writer,
-        system: 'You help someone make their first picture with a local image model. Pick the one model that suits the idea best. Prefer a model already on this PC when it suits the idea about as well. When unsure, pick z-image-turbo. Write the prompt in English as one rich descriptive paragraph (subject, setting, light, framing, style), with no negative prompt and no model names. Choose the shape the picture wants. Keep any people adults. Give the reason in one short sentence, naming the model by its display name, in ' + (language === 'en' ? 'English' : 'Korean') + '.',
+        system: 'You help someone make their first picture with a local image model. Pick the one model that suits the idea best. Prefer a model already on this PC when it suits the idea about as well. When unsure, pick z-image-turbo. Write the prompt in English as one rich descriptive paragraph (subject, setting, light, framing, style), with no negative prompt and no model names. Choose the shape the picture wants. Keep any people adults. Give the reason in one short sentence, naming the model by its display name, in ' + (language === 'en' ? 'English' : 'Korean') + '.' + hintInstruction,
         prompt: `Models:\n${cards}\n\nIdea: ${text}`, schema: SUGGESTION_SCHEMA });
       if (answer.writerOffer) return answer;
       if (answer.brain.writerReason==='original') {
         const id=state.items.find(item=>item.owned)?.id || 'z-image-turbo';
         const proposal=checkPictureProposal(text,{model:id,prompt:text},null);
-        return {...proposal,...receipt?.(proposal,answer.brain),reason:'',brain:answer.brain,items:state.items,environment:state.environment};
+        return {...proposal,...receipt?.(proposal,answer.brain),intent:readCreativeIntent(text,'image'),reason:'',brain:answer.brain,items:state.items,environment:state.environment};
       }
       const checks = [], verified = [];
-      const proposal = checkPictureProposal(text, answer.data, creativeTask.defaults, receipt && checks, receipt && verified);
+      const {intentHints,...draft} = answer.data;
+      const intent = readCreativeIntent(text,'image',intentHints);
+      const proposal = checkPictureProposal(text, draft, creativeTask.defaults, receipt && checks, receipt && verified);
       const alternative = await receipt?.alternative?.(proposal,checks,state.items);
       if (alternative) proposal.pictureAlternative = alternative;
-      return { ...proposal, ...receipt?.(proposal, answer.brain, checks, verified), brain: answer.brain, items: state.items, environment: state.environment };
+      return { ...proposal, ...receipt?.(proposal, answer.brain, checks, verified), intent, brain: answer.brain, items: state.items, environment: state.environment };
     } catch (error) {
       if (error.code !== 'no-ai') throw error;
       // Without an AI the idea itself is the prompt and the default model draws it.
       const proposal = checkPictureProposal(text, { model: 'z-image-turbo', prompt: text }, null);
       const brain = { kind:'none' };
-      return { ...proposal, ...receipt?.(proposal, brain), reason: '', brain, items: state.items, environment: state.environment };
+      return { ...proposal, ...receipt?.(proposal, brain), intent:readCreativeIntent(text,'image'), reason: '', brain, items: state.items, environment: state.environment };
     }
   }
 

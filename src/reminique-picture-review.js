@@ -65,6 +65,13 @@ export function pictureChoice(plan,items) {
     use:l(alternative.name+' 사용','Use '+alternative.name)};
 }
 
+const intentNames={
+  time:['시간','Time'],weather:['날씨','Weather'],place:['장소','Setting'],object:['사물·재질','Object'],
+  subject:['주체·행동','Subject'],style:['표현 방식','Style'],sound:['소리·음악','Sound'],
+  setting:['제작 조건','Format'],delivery:['낭독 방식','Delivery'],quote:['인용문','Quoted text'],
+  exclude:['제외 요청','Exclude'],detail:['세부 내용','Detail'],
+};
+
 export function showPictureReview(host,job,fetcher,onClose) {
   const {review} = job, assetId = job.image?.assetId || job.result?.assetId;
   if (!review || !assetId || !host?.isConnected || host.querySelector('.rp-review')) return;
@@ -98,6 +105,19 @@ export function showPictureReview(host,job,fetcher,onClose) {
   const subtitle=add(panel,'p','rp-note',l('최종 생성 문장과 화면 설정을 그림 전체의 측정값과 비교했어요.','Checked the final prompt and framing against whole-image measurements.'));
   const rows=add(panel,'div','rp-rows');
   const note=add(panel,'p','rp-note');
+  if(job.intent?.length){
+    const cues=add(panel,'details','rp-intent');
+    const summary=add(cues,'summary','',l('처음 요청에서 읽은 단서','Details from your request'));
+    add(summary,'span','',String(job.intent.length));
+    const list=add(cues,'dl');
+    for(const {type,text} of job.intent){
+      const pair=add(list,'div',type==='exclude'?'is-excluded':'');
+      add(pair,'dt','',l(...(intentNames[type]||intentNames.detail)));
+      add(pair,'dd','',text);
+    }
+    add(cues,'small','',l('처음 쓴 문장에서 짚어 본 표현이에요. 결과에 담겼는지는 직접 확인해 주세요.',
+      'These phrases come from your original request. Check the result to see what came through.'));
+  }
   dialog.onclose=()=>{controller.abort();if(video||audio)image.pause();dialog.remove();onClose?.();};
   dialog.onclick=event=>{if(event.target===dialog)dialog.close();};
   if(audio){

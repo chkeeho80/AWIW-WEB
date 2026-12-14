@@ -320,15 +320,15 @@ export function createHomeCosmos({fetcher=(...args)=>fetch(...args),openMedia}={
     if(pick==='cancel'){galaxy?.dissolve();settle();return;}
     if(pick!=='download')plan.model=pick;
    }
-   await api('/api/home/create',{kind:plan.kind,idea,model:plan.model,prompt:plan.prompt,shape:plan.shape,
+   const intentJob=await api('/api/home/create',{kind:plan.kind,idea,model:plan.model,prompt:plan.prompt,shape:plan.shape,
     ...(plan.kind==='image'?{pictureReceipt:plan.pictureReceipt}:{sfxReceipt:plan.sfxReceipt,voiceReceipt:plan.voiceReceipt,musicReceipt:plan.musicReceipt,bpm:plan.bpm,videoReceipt:plan.videoReceipt,generateAudio:plan.generateAudio,lyrics:plan.lyrics,seconds:plan.seconds,voice:plan.voice,language:plan.language,instruction:plan.instruction})});
-   watch(['image','video','music','voice','sfx'].includes(plan.kind)?writerLabel(plan.brain):'');
+   watch(['image','video','music','voice','sfx'].includes(plan.kind)?writerLabel(plan.brain):'',intentJob?.id,plan.intent);
   }catch(error){fail(error.code==='no-engine'?tr('noEngine'):tr('failed',{message:error.message}));}
  }
  let pending=null;
  function fail(message){galaxy?.dissolve();busy=false;const front=$('[data-hc-front]');if(!front)return;
   status(message,`<button type="button" data-hc-go="close">${esc(tr('close'))}</button>`);}
- function watch(writer=''){
+ function watch(writer='',intentId,intent){
   clearTimeout(poll);
   const tick=async()=>{
    if(!root)return;
@@ -342,7 +342,10 @@ export function createHomeCosmos({fetcher=(...args)=>fetch(...args),openMedia}={
     status(writer?writer+' · '+text:text,`<button type="button" data-hc-go="stop">${esc(tr('stop'))}</button>`);
     poll=setTimeout(tick,1200);return;
    }
-   if(job.status==='complete'&&job.result){land(job);return;}
+   if(job.status==='complete'&&job.result){
+    if(intentId&&job.id===intentId)job.intent=intent;
+    land(job);return;
+   }
    if(job.status==='stopped'){galaxy?.dissolve();settle();return;}
    if(job.status==='failed')fail(tr('failed',{message:job.error||''}));
   };

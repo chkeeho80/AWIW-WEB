@@ -6,6 +6,7 @@ import { checkPictureProposal, pictureTask } from './reminique-picture.mjs';
 import { namesVideo, videoTask } from './reminique-video.mjs';
 import { musicTask, namesMusic } from './reminique-music.mjs';
 import { namesVoice, voiceTask } from './reminique-voice.mjs';
+import { hintInstruction, hintSchema, readCreativeIntent } from './reminique-creative-intent.mjs';
 import { namesSfx, sfxTask } from './reminique-sfx.mjs';
 
 // Home's one-shot making: one sentence becomes one finished result, saved as
@@ -21,7 +22,7 @@ export const HOME_SUGGESTION_SCHEMA = Object.freeze({ type: 'object', additional
     lyrics: { type: 'string', maxLength: 6000 }, shape: { type: 'string', enum: ['square', 'portrait', 'landscape'] }, seconds: { type: 'number', minimum: 1, maximum: 240 },
     generateAudio: { type: 'boolean' },
     voice: { type: 'string', enum: HOME_VOICES.map(item => item.id) }, language: { type: 'string', maxLength: 40 }, instruction: { type: 'string', maxLength: 400 },
-    reason: { type: 'string', maxLength: 300 } } });
+    reason: { type: 'string', maxLength: 300 }, intentHints: hintSchema } });
 const KIND_RULES = {
   image: 'image: a still picture. prompt = one rich English paragraph (subject, setting, light, framing, style), no negative prompt, no model names. shape = what the picture wants.',
   video: 'video: one continuous shot. prompt = one English paragraph describing subject, action, setting, light, camera framing and movement. Set shape, seconds (3-15) and generateAudio. Respect requested framing, duration and audio. Without audio, describe only visible details. No music alone does not exclude other sounds. Default to landscape, 5-8 seconds and audio on. Use ltx23 under 5 seconds.',
@@ -122,7 +123,7 @@ export function createHomeCreate({ dataDir, picture, media, ask, modelExperience
     try {
       const answer = await ask({ maxTokens: 2400,
         creativeTask,writer,
-        system: 'You are the making partner on the home screen of a local creative app. From one sentence, decide ' + (kinds.length>1 ? 'what kind of thing the person wants (image, video, music, sfx or voice; a still picture when unclear) and ' : '') + 'how to make it with one local model. Prefer a model already on this PC when it suits about as well. Keep any people adults. Give the reason in one short sentence in ' + (language === 'en' ? 'English' : 'Korean') + ', naming the model by its display name.\n\nKinds:\n- ' + list,
+        system: 'You are the making partner on the home screen of a local creative app. From one sentence, decide ' + (kinds.length>1 ? 'what kind of thing the person wants (image, video, music, sfx or voice; a still picture when unclear) and ' : '') + 'how to make it with one local model. Prefer a model already on this PC when it suits about as well. Keep any people adults. Give the reason in one short sentence in ' + (language === 'en' ? 'English' : 'Korean') + ', naming the model by its display name.\n\nKinds:\n- ' + list + hintInstruction,
         prompt: `Idea: ${text}`+(creativeTask.needsLyrics?'\nInclude the actual words to sing in the required lyrics field. Follow any requested language and line count.':''), schema });
       if (answer.writerOffer) return HOME_MEDIA_KINDS.includes(medium) ? {writerOffer:{...answer.writerOffer,medium}} : answer;
       ({ data, brain } = answer);
@@ -136,6 +137,9 @@ export function createHomeCreate({ dataDir, picture, media, ask, modelExperience
       const fallback = medium === 'auto' ? 'image' : medium;
       data = { kind: fallback, model: models[fallback][0].id, prompt: text, reason: '' }; brain = { kind: 'none' };
     }
+    const {intentHints,...draft} = data;
+    const intent = readCreativeIntent(text,draft.kind,intentHints);
+    data = draft;
     const {defaults} = creativeTask;
     if (clip && data.kind!=='video') throw fail(422,'A video draft was expected.','invalid-ai-output');
     if (speech && data.kind!=='voice') throw fail(422,'A voice draft was expected.','invalid-ai-output');
@@ -176,7 +180,7 @@ export function createHomeCreate({ dataDir, picture, media, ask, modelExperience
       if (alternative) data.pictureAlternative = alternative;
       Object.assign(data, receipt?.(data, brain, checks, verified));
     }
-    return { ...data, shape: data.shape || (data.kind === 'image' ? 'square' : 'landscape'), brain, models: models[data.kind], environment: pictures.environment };
+    return { ...data, intent, shape: data.shape || (data.kind === 'image' ? 'square' : 'landscape'), brain, models: models[data.kind], environment: pictures.environment };
   }
 
   async function create({ kind = 'image', idea = '', model, prompt, shape, pictureReceipt, videoReceipt, musicReceipt, voiceReceipt, sfxReceipt, generateAudio=true, lyrics, seconds, bpm, voice, language, instruction } = {}) {

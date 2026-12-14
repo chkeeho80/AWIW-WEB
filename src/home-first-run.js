@@ -448,12 +448,12 @@ export function createHomeFirstRun({fetcher=(...args)=>fetch(...args),onDone=()=
    try{
     const job=await api('/api/first-picture/create',{method:'POST',body:{model:picked,prompt:text,shape,pictureReceipt:suggestion.pictureReceipt}});guard(token);
     await settle(tr('q_model'),items.find(row=>row.id===picked)?.name||picked,token);
-    return watchPicture(token,job,items);
+    return watchPicture(token,job,items,suggestion.intent);
    }catch(error){if(error instanceof Stop)throw error;sub(tr('error',{message:error.message}));}
   }
  }
  // Shows download, drawing and saving as they happen; leaving keeps the job going.
- async function watchPicture(token,job,items){
+ async function watchPicture(token,job,items,intent){
   const name=items.find(row=>row.id===job.model)?.name||job.model;
   const bar=document.createElement('div');bar.className='hfr-prog';bar.innerHTML='<span class="hfr-prog-t"></span><i><b></b></i>';now.appendChild(bar);
   const label=bar.querySelector('.hfr-prog-t'),fill=bar.querySelector('b');
@@ -480,7 +480,7 @@ export function createHomeFirstRun({fetcher=(...args)=>fetch(...args),onDone=()=
     if(current.review){
      const review=document.createElement('button');review.type='button';review.className='rp-launch';
      review.textContent='✧ '+reviewLabel(current.review);
-     review.onclick=()=>showPictureReview(root,current,fetcher);
+     review.onclick=()=>showPictureReview(root,{...current,intent:job.id&&job.id===current.id?intent:undefined},fetcher);
      figure.appendChild(review);
     }
     await say(tr('picDone'),'mid',token);return 'shown';

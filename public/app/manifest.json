@@ -813,15 +813,15 @@
     },
     {
       "path": "src/home-cosmos.js",
-      "sha256": "1cb75efb1a01b60048e93cc5de9b373ae00af9763c4a0bae703f493826af1a17"
+      "sha256": "59921ad5b59ac27a3a9ea4d712d6a7f0663848e95119b3c6670a262a72b81408"
     },
     {
       "path": "src/home-first-run.js",
-      "sha256": "799f5cd74209a34d822c17021be789fad4a2bf0df48d5ddc67394cf9a2a16206"
+      "sha256": "84df1f95b59ebabfa440492d23cc2040496d80977069a785e9ad201c31c8698c"
     },
     {
       "path": "src/home-workspace.css",
-      "sha256": "bc03510653e700385894a941920f505379fd4b57ad7de898a1e43803a7bcd915"
+      "sha256": "56ba0ea78667858bcbb93de571297d112f8c0e9f79cc85483ed9a2766f31c823"
     },
     {
       "path": "src/home-workspace.js",
@@ -1413,7 +1413,7 @@
     },
     {
       "path": "src/reminique-picture-review.js",
-      "sha256": "d7f2c6d754bdf5972b18744a9bd468d078539ce37f745e2278088b399b44bacb"
+      "sha256": "5adff166d2917f7c8e30b005c80c3a8f6d1ba49e0514e6c6757f72a56b2fd76a"
     },
     {
       "path": "src/reminique-playback.js",
@@ -1759,8 +1759,8 @@
   "outputs": [
     {
       "path": "public/app/app.js",
-      "size": 519843,
-      "sha256": "42de5287b97d1539cd3abd68ed7b61d6c792a0bf15e5c9285428e75491f2c77e"
+      "size": 520907,
+      "sha256": "2ac530a2d8022659cc6f78254281ff934117c93470000f333980d81db56f7d15"
     },
     {
       "path": "public/app/chunks/ai-connection-settings-QDYHE6CR.js",
@@ -2224,8 +2224,8 @@
     },
     {
       "path": "public/app/styles-13.css",
-      "size": 158531,
-      "sha256": "3786c53337cac1f50eb49cee652eb5f24386d24b8ea7fc8a22674870a0ce5dcb"
+      "size": 159668,
+      "sha256": "536bc23410f69c73be16c6ab1c1fa988c8623ae3926f265b169b833b1f467ef9"
     },
     {
       "path": "public/app/styles-14.css",
