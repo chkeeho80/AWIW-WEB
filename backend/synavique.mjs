@@ -14,6 +14,7 @@ import { createSynaviqueMaterials, validateSynaviqueAttachmentBatch } from './sy
 import { createSynaviqueInteractions } from './synavique-interactions.mjs';
 import { createSynaviqueAssetMaterials } from './synavique-asset-materials.mjs';
 import { createSynaviqueMaterialReferences } from './synavique-material-references.mjs';
+import { createCliUpdates } from './synavique-cli-updates.mjs';
 import { normalizeSynaviqueMediaPreview, synaviqueMediaPreviewId, synaviqueMediaPreviewView } from './synavique-media-previews.mjs';
 
 const PROVIDERS = SYNAVIQUE_PROVIDERS;
@@ -567,6 +568,12 @@ export async function createSynaviqueService({ dataDir, directory, appRoot = pro
   };
 
   const login = createSynaviqueLogin({ appRoot, isBusy: () => runs.size > 0 });
+  // Newer versions of the installed AI CLIs, checked against where each was
+  // installed from; updated only when the owner presses Update.
+  const cliUpdates = createCliUpdates({ isBusy: () => runs.size > 0, inspect: async force => {
+    const settings = store.getDefaults();
+    return (await health(force, settings.commands, settings.projectPath || appRoot)).providers;
+  } });
   // A login refused on a real request (or working again) shows at once, not after the status caches run out.
   const stopRefusals = onLoginRefused(() => { healthEpoch++; healthCache.clear(); catalogCache.clear(); });
   const service = {
@@ -640,6 +647,14 @@ export async function createSynaviqueService({ dataDir, directory, appRoot = pro
         if (closed) throw synaviqueError('웹앱이 종료 중입니다.', 503, 'CLOSED');
         return { status: 200, data: { defaults: store.updateDefaults(body.settings) } };
       });
+      if (method === 'GET' && path === '/api/synavique/cli-updates')
+        return { status: 200, data: await cliUpdates.check({ force: query.get('refresh') === '1' }) };
+      const cliUpdateRoute = /^\/api\/synavique\/providers\/(codex|claude|grok|gemini)\/update$/.exec(path);
+      if (cliUpdateRoute && method === 'POST') {
+        const data = await cliUpdates.update(cliUpdateRoute[1]);
+        healthEpoch++; healthCache.clear(); catalogCache.clear();
+        return { status: 200, data };
+      }
       if (method === 'GET' && path === '/api/synavique/health') {
         const roomId = query.get('roomId'), room = roomId ? store.getRoom(roomId) : null;
         const settings = room?.settings || store.getDefaults();

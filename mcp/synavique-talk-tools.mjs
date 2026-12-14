@@ -77,5 +77,18 @@ export function createSynaviqueTalkTools(http) {
       inputSchema: z.strictObject({}), request: () => ({ method: 'POST', path: `${base}/trash/empty`, body: {} }),
       project: data => ({ deletedForGood: (data?.purged || []).length, leftovers: data?.leftovers || [] }),
       annotations: final, appEffect: effect('empty-trash', 'Delete every talk in the Synavique trash for good.', 'required') }),
+    createHttpTool(http, { name: 'synavique_cli_updates', title: 'Check the AI CLIs for new versions',
+      description: 'Check whether a newer version of each AI CLI that Synavique uses (codex, claude, grok, gemini) exists, as the Connected AIs panel shows. Each CLI is compared with the place it was installed from (npm, winget or its own updater). An old CLI can offer an old model list. refresh: true checks again now instead of using the check from the last 12 hours.',
+      inputSchema: z.strictObject({ refresh: z.boolean().default(false) }),
+      request: input => ({ method: 'GET', path: `${base}/cli-updates`, query: input.refresh ? { refresh: '1' } : {}, timeoutMs: 120000 }),
+      project: data => ({ clis: (data?.providers || []).map(item => ({ ai: item.provider, current: item.current, latest: item.latest, updateAvailable: item.updateAvailable,
+        installedWith: item.method, ...(item.unknownLatest ? { latestUnknown: true } : {}), ...(item.error ? { checkFailed: true } : {}), checkedAt: item.checkedAt })) }),
+      annotations: readonlyHints, appEffect: effect('cli-updates', 'Check the AI CLIs for new versions.') }),
+    createHttpTool(http, { name: 'synavique_cli_update', title: 'Update one AI CLI',
+      description: 'Update one AI CLI (codex, claude, grok or gemini) to its newest version the way it was installed, as the Update button in the Connected AIs panel does. Refused while an AI is answering in Synavique or another update runs. It can take a few minutes. If this call times out the update keeps running: check again later with awiw_synavique_cli_updates. Returns the version before and after; updated false with status already_latest when nothing newer was available from that source.',
+      inputSchema: z.strictObject({ ai: z.enum(PROVIDERS) }),
+      request: input => ({ method: 'POST', path: `${base}/providers/${input.ai}/update`, body: {}, timeoutMs: 300000 }),
+      project: data => ({ ai: data?.provider, installedWith: data?.method, before: data?.before, after: data?.after, updated: Boolean(data?.updated), status: data?.status, ...(data?.detail ? { detail: data.detail } : {}) }),
+      annotations: write, appEffect: effect('cli-update', 'Install a newer version of one AI CLI on this computer.', 'required') }),
   ];
 }

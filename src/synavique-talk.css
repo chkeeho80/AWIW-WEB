@@ -193,6 +193,8 @@
 .syt-who p em{font-style:normal;color:var(--ok)}
 .syt-who p button{color:var(--soft);font-size:13.5px;transition:color .2s}.syt .syt-who p button:hover{color:#fff}
 .syt .syt-who p .syt-login{color:var(--lime);font-weight:600}
+.syt .syt-who p.syt-cli[data-busy]{color:var(--soft);animation:syt-cli-wait 1.6s ease-in-out infinite}
+@keyframes syt-cli-wait{50%{opacity:.45}}
 .syt-models{grid-column:1/-1;display:grid;gap:6px;padding:8px 0 4px;animation:syt-rise .4s var(--ease) both}
 .syt-models span{display:flex;flex-wrap:wrap;gap:4px 18px}
 .syt-models button{font-size:14px;color:var(--dim);transition:color .2s}

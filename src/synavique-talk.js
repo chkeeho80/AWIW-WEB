@@ -19,6 +19,8 @@ export function createSynaviqueWorkspace({ toast = () => {}, icon = () => '', es
   let root = null, alive = 0, events = null, poll = null, usageTimer = null, tick = null, loginTimer = null, picker = null, pickerHost = null;
   let boards = null, boardPick = '', placed = null;
   let rooms = [], trashed = [], trashOpen = false, sure = '', roomId = '', room = null, messages = [], running = false, health = [], usage = [], config = null, recent = [];
+  // Newer AI CLI versions (by AI), the one being updated, and the last result.
+  let cliUpdates = {}, cliUpdating = '', cliDone = {};
   let answering = 'claude', picks = {}, at = -1, choosing = null, sheet = '', seed = null, staged = [], draftSettings = {}, openModels = '', sending = false, lastActivity = '', runStarted = 0, login = null, big = false;
   const live = new Map();
 
@@ -212,6 +214,14 @@ export function createSynaviqueWorkspace({ toast = () => {}, icon = () => '', es
       ? `<em>${tr('Cannot be brought back.', '되살릴 수 없어요.')}</em><button type="button" class="syt-word syt-danger" data-act="purge-room" data-id="${item.id}">${tr('Delete', '지우기')}</button><button type="button" class="syt-word" data-act="unsure">${tr('Cancel', '취소')}</button>`
       : `<button type="button" class="syt-word" data-act="restore-room" data-id="${item.id}">${tr('Bring back', '되살리기')}</button><button type="button" class="syt-word" data-act="sure" data-id="${item.id}">${tr('Delete for good', '완전히 지우기')}</button>`}</div>`).join('')}${all}</div>`;
   }
+  // An installed CLI can fall behind its app (and offer an old model list): say so, and update on request.
+  function cliLine(id) {
+    const info = cliUpdates[id];
+    if (cliUpdating === id) return `<p class="syt-cli" data-busy>${tr('Updating the CLI… this can take a few minutes.', 'CLI를 업데이트하는 중… 몇 분 걸릴 수 있어요.')}</p>`;
+    if (cliDone[id]) return `<p class="syt-cli">${esc(cliDone[id])}</p>`;
+    if (!info?.updateAvailable) return '';
+    return `<p class="syt-cli">${tr(`New CLI version ${esc(info.latest)} (installed ${esc(info.current)})`, `새 CLI 버전 ${esc(info.latest)} (지금 ${esc(info.current)})`)} · <button type="button" class="syt-login" data-act="cli-update" data-ai="${id}"${cliUpdating ? ' disabled' : ''}>${tr('Update', '업데이트')}</button></p>`;
+  }
   function paintLinks() {
     const s = settings(), p = s.permissions || {};
     refs.links.innerHTML = `<header><h2>${tr('Connected AIs', '연결된 AI')}</h2><button type="button" class="syt-word" data-act="close">${tr('Close', '닫기')}</button></header>
@@ -221,7 +231,7 @@ export function createSynaviqueWorkspace({ toast = () => {}, icon = () => '', es
       const chosen = s.models?.[id] || '', model = catalog?.models?.find(item => item.id === chosen) || catalog?.models?.find(item => item.isDefault), effort = s.reasoning?.[id] || '';
       const models = openModels === id && catalog?.models?.length ? `<div class="syt-models"><span>${catalog.models.map(item => `<button type="button" data-act="model" data-ai="${id}" data-model="${esc(item.id)}"${item.id === (model?.id || '') ? ' data-on' : ''}>${esc(item.name)}</button>`).join('')}</span>${model?.reasoningEfforts?.length ? `<span>${model.reasoningEfforts.map(item => `<button type="button" data-act="effort" data-ai="${id}" data-effort="${esc(item.id)}"${item.id === (effort || model.defaultReasoningEffort) ? ' data-on' : ''}>${esc(item.name)}</button>`).join('')}</span>` : ''}</div>` : '';
       return `<div class="syt-who"${id === answering ? ' data-on' : ''}${!ok ? ' data-off' : value ? '' : ' data-unknown'} style="--v:${value ? value.percent / 100 : 1}"><button type="button" class="syt-who-name" data-act="answer-with" data-ai="${id}"${ok ? '' : ' disabled'}><h3>${NAMES[id]}</h3></button><span>${esc(usageWords(id, true))}</span>
-<p>${id === answering && ok ? `<em>${tr('Answering now', '지금 답하는 AI')}</em> · ` : ''}${esc(facts)}${ok ? ` · <button type="button" data-act="models" data-ai="${id}">${esc(modelWords(id))} ▾</button>` : info?.installed ? ` · <button type="button" class="syt-login" data-act="login" data-ai="${id}">${login?.provider === id && login.status === 'waiting' ? tr('Waiting for login in the opened window…', '열린 창에서 로그인을 기다리는 중…') : tr('Log in', '로그인하기')}</button>` : ''}</p>${models}</div>`; }).join('')}</div>
+<p>${id === answering && ok ? `<em>${tr('Answering now', '지금 답하는 AI')}</em> · ` : ''}${esc(facts)}${ok ? ` · <button type="button" data-act="models" data-ai="${id}">${esc(modelWords(id))} ▾</button>` : info?.installed ? ` · <button type="button" class="syt-login" data-act="login" data-ai="${id}">${login?.provider === id && login.status === 'waiting' ? tr('Waiting for login in the opened window…', '열린 창에서 로그인을 기다리는 중…') : tr('Log in', '로그인하기')}</button>` : ''}</p>${cliLine(id)}${models}</div>`; }).join('')}</div>
 <p class="syt-hint">${tr('Press a name and that AI answers. The lit part of a name is how much is left.', '이름을 누르면 그 AI가 답합니다. 글자가 밝게 찬 만큼이 남은 사용량입니다.')}</p>
 <div class="syt-perm" data-ref-perm><h3>${tr('What the AI may do without asking', 'AI가 묻지 않고 해도 되는 일')}</h3>
 <p>${tr('When it uses AWIW features such as Create or the Library', '만들기·라이브러리 같은 AWIW 기능을 쓸 때')}</p>
@@ -318,6 +328,23 @@ export function createSynaviqueWorkspace({ toast = () => {}, icon = () => '', es
     } catch (error) { fail(error); }
     paint();
   }
+  async function loadCliUpdates(own) {
+    try { const data = await request('/cli-updates'); if (own !== alive) return; cliUpdates = Object.fromEntries((data.providers || []).map(item => [item.provider, item])); if (sheet === 'links') paintLinks(); } catch { /* the panel works without it */ }
+  }
+  async function updateCli(id) {
+    if (cliUpdating) return;
+    cliUpdating = id; delete cliDone[id]; paintLinks(); const own = alive;
+    try {
+      const result = await request(`/providers/${id}/update`, { method: 'POST', body: {} });
+      cliDone[id] = result.updated ? tr(`Updated the CLI ${result.before} → ${result.after}.`, `CLI를 ${result.before} → ${result.after}로 업데이트했어요.`)
+        : result.status === 'already_latest' ? tr('Where it was installed from has no newer version yet.', '설치한 곳에는 아직 더 새 버전이 없어요.')
+          : tr('The CLI could not be updated.', 'CLI를 업데이트하지 못했어요.') + (result.detail ? ' ' + result.detail : '');
+    } catch (error) { cliDone[id] = error?.message || tr('The CLI could not be updated.', 'CLI를 업데이트하지 못했어요.'); }
+    cliUpdating = '';
+    if (own !== alive) return;
+    try { const [h, c] = await Promise.all([request('/health?refresh=1'), request('/config?refresh=1')]); if (own !== alive) return; health = h.providers || []; config = c; } catch { /* shown on next refresh */ }
+    await loadCliUpdates(own); paint();
+  }
   async function startLogin(id) {
     try { login = await request(`/providers/${id}/login`, { method: 'POST', body: {} }); paintLinks(); clearInterval(loginTimer); const own = alive;
       loginTimer = setInterval(async () => { try { const data = await request(`/providers/${id}/login`); if (own !== alive) return clearInterval(loginTimer); login = data.status === 'idle' ? null : data;
@@ -337,7 +364,7 @@ export function createSynaviqueWorkspace({ toast = () => {}, icon = () => '', es
   function click(event) {
     const node = event.target.closest('[data-act]'); if (!node || !root.contains(node)) return; const act = node.dataset.act;
     if (act === 'close') { sheet = ''; openModels = ''; refs.links.removeAttribute('data-filled'); paint(); }
-    else if (act === 'links' || act === 'past') { sheet = act; if (act === 'past') loadRooms().then(() => sheet === 'past' && paintPast()); else { refs.links.removeAttribute('data-filled'); refreshUsage(alive); } paint(); }
+    else if (act === 'links' || act === 'past') { sheet = act; if (act === 'past') loadRooms().then(() => sheet === 'past' && paintPast()); else { refs.links.removeAttribute('data-filled'); refreshUsage(alive); loadCliUpdates(alive); } paint(); }
     else if (act === 'rename') startRename();
     else if (act === 'to-canvas') { const current = versions()[at]?.chosen; if (current?.assetId) { boardPick = current.assetId; paint(); request('/api/canvas/boards', { base: '' }).then(data => { boards = data.items || []; paint(); }, error => { boardPick = ''; paint(); fail(error); }); } }
     else if (act === 'canvas-cancel') { boardPick = ''; paint(); }
@@ -371,6 +398,7 @@ export function createSynaviqueWorkspace({ toast = () => {}, icon = () => '', es
     else if (act === 'approval') { const next = node.dataset.mode; saveSettings({ permissions: { appApproval: next } }, { permissions: { appApproval: next } }); }
     else if (act === 'web') saveSettings({ permissions: { web: settings().permissions?.web === false } });
     else if (act === 'login') startLogin(node.dataset.ai);
+    else if (act === 'cli-update') updateCli(node.dataset.ai);
     else if (act === 'allow' || act === 'deny' || act === 'answer') interact(node, act);
     else if (act === 'option') { const input = node.closest('label')?.querySelector('input'); if (input) input.value = node.dataset.value; }
   }
