@@ -76,12 +76,15 @@ export function createComposerWorkSession({kind,storage,store,getSnapshot,applyS
   function schedule(){clearTimeout(timer);if(store&&loaded&&!savePromise&&!applying)timer=setTimeout(()=>void flush().catch(()=>{}),450);}
   // Open tabs are only views of saved works: at 16 the oldest one other than the current closes (as in Edit › Video)
   // so a new or reopened work is never refused or left unsaved.
+  // The status beside the title speaks only for the work itself: saving which tabs are open or which one is in
+  // front happens quietly, so opening a work never reads as if it had been changed.
+  let workDirty=false,workSaving=false;
   function makeRoom(){while(state.openIds.length>=16){const oldest=state.openIds.find(key=>key!==state.activeId);if(!oldest)break;state.openIds=state.openIds.filter(key=>key!==oldest);stateVersion++;dirty=true;}}
   function promoteDraft(){
     if(!draftActive||!draftWork)return true;
     makeRoom();if(state.openIds.length>=16||state.items.filter(item=>!composerWorkIsDeleted(item)).length>=128){draftNeedsRecovery=true;serverError=workText(state.openIds.length>=16?'limit':'mergeLimit');writeCache();return false;}
     state.items.push(draftWork);state.openIds.push(draftWork.id);state.activeId=draftWork.id;
-    draftWork=null;draftActive=false;draftNeedsRecovery=false;serverError='';stateVersion++;dirty=true;writeCache();schedule();return true;
+    draftWork=null;draftActive=false;draftNeedsRecovery=false;serverError='';stateVersion++;dirty=true;workDirty=true;writeCache();schedule();return true;
   }
   function capture({userEdit=false}={}){
     if(home||!current()||appliedWorkId!==current().id)return;
@@ -95,9 +98,9 @@ export function createComposerWorkSession({kind,storage,store,getSnapshot,applyS
     }
     if(JSON.stringify(snapshot)===JSON.stringify(current().snapshot))return;
     const key=changeKey(snapshot);if(key===changeKey(current().snapshot)||openedAs?.id===current().id&&openedAs.key===key)return;
-    current().snapshot=snapshot;current().updatedAt=now();current().saveKind='auto';delete current().savedAt;stateVersion++;dirty=true;writeCache();schedule();paint();
+    current().snapshot=snapshot;current().updatedAt=now();current().saveKind='auto';delete current().savedAt;stateVersion++;dirty=true;workDirty=true;writeCache();schedule();paint();
   }
-  function changed(){stateVersion++;dirty=true;writeCache();schedule();notify();}
+  function changed({work=false}={}){stateVersion++;dirty=true;if(work)workDirty=true;writeCache();schedule();notify();}
   function beginApply(){
     applying=true;let finish;applyBarrier=new Promise(resolve=>{finish=resolve;});
     return ()=>{applying=false;try{const work=!home&&current();openedAs=work&&appliedWorkId===work.id?{id:work.id,key:changeKey(getSnapshot())}:null;capture();schedule();}finally{finish();}};
@@ -160,10 +163,10 @@ export function createComposerWorkSession({kind,storage,store,getSnapshot,applyS
         while(dirty||refreshNeeded||manualRequests.size){
           if(refreshNeeded){await reload();refreshNeeded=false;}
           const payload=savePayload();if(!dirty&&!payload.requests.length)continue;
-          const snapshot=payload.state;dirty=false;
+          const snapshot=payload.state;dirty=false;workSaving=workSaving||workDirty||payload.requests.length>0;workDirty=false;
           try{const result=await store.save(kind,{revision,state:snapshot});finishManual(payload.requests);await reconcile({revision:result.revision,state:result.state||snapshot},{baseline:snapshot});serverError='';writeError='';}
           catch(cause){
-            dirty=true;serverError=cause.message;writeCache();
+            dirty=true;workDirty=workDirty||workSaving;serverError=cause.message;writeCache();
             if(cause.status!==409||attempts++>=3)throw cause;
             const own=lifecycle;recovering=true;paint();
             try{const remote=await store.load(kind);if(remote.revision<revision)throw cause;await reconcile(remote,{protectActive:own!==lifecycle});}
@@ -173,8 +176,8 @@ export function createComposerWorkSession({kind,storage,store,getSnapshot,applyS
           writeCache();
         }
         return true;
-      }catch(cause){dirty=true;serverError=cause.code==='WORK_MERGE_LIMIT'?workText('mergeLimit'):cause.message;writeError=serverError;writeCache();throw new Error(serverError,{cause});}
-      finally{savePromise=null;notify();}
+      }catch(cause){dirty=true;workDirty=workDirty||workSaving;serverError=cause.code==='WORK_MERGE_LIMIT'?workText('mergeLimit'):cause.message;writeError=serverError;writeCache();throw new Error(serverError,{cause});}
+      finally{savePromise=null;workSaving=false;notify();}
     })();
     paint();return savePromise;
   }
@@ -262,7 +265,7 @@ export function createComposerWorkSession({kind,storage,store,getSnapshot,applyS
   }
   function getSaveStatus(){
     const message=error()|| (recoveredIds.length?workText('recovered',{count:recoveredIds.length}):'');
-    return {phase:error()?'error':savePromise?'saving':loading?'loading':dirty?'pending':draftActive?'unmodified':recoveredIds.length?'recovered':'saved',message,recoveredCount:recoveredIds.length,canRetry:!loading&&!applying&&!savePromise&&(!!error()||dirty)};
+    return {phase:error()?'error':savePromise&&workSaving?'saving':loading?'loading':workDirty?'pending':draftActive?'unmodified':recoveredIds.length?'recovered':'saved',message,recoveredCount:recoveredIds.length,canRetry:!loading&&!applying&&!savePromise&&(!!error()||dirty)};
   }
   function saveLabel(status=getSaveStatus()){return workText('save')+' · '+workText(status.phase==='unmodified'?'unmodified':status.phase==='saving'?'saving':status.phase==='loading'?'loading':status.phase==='pending'?'pending':status.phase==='error'?'error':'saved');}
   function renderRecoveryDialog(){return `<dialog class="composer-work-dialog composer-work-recovery-dialog" data-work-recovery><form method="dialog"><header><h2>${workEscape(workText('recoveryDetails'))}</h2></header><p data-work-save-message></p><footer><button type="button" class="button" data-work-action="dismiss">${workEscape(workText('cancel'))}</button><button type="button" class="button primary" data-work-action="retry">${workEscape(workText('retry'))}</button></footer></form></dialog>`;}
@@ -407,7 +410,7 @@ export function createComposerWorkSession({kind,storage,store,getSnapshot,applyS
       if(done)return;done=true;const value=input.value.trim().slice(0,160);input.remove();pill.style.removeProperty('display');
       if(!keep||!value||own!==lifecycle||current()!==work||value===work.title||blocked())return;
       if(!promoteDraft()){toast(serverError,{kind:'error'});return;}
-      work.title=value;work.updatedAt=now();changed();void flush().catch(cause=>{if(own!==lifecycle)return;serverError=cause.message;notify();toast(cause.message,{kind:'error'});});
+      work.title=value;work.updatedAt=now();changed({work:true});void flush().catch(cause=>{if(own!==lifecycle)return;serverError=cause.message;notify();toast(cause.message,{kind:'error'});});
     };
     input.addEventListener('keydown',event=>{if(event.isComposing)return;if(event.key==='Enter'){event.preventDefault();end(true);}else if(event.key==='Escape'){event.preventDefault();event.stopPropagation();end(false);}});
     input.addEventListener('blur',()=>end(true));
@@ -415,7 +418,7 @@ export function createComposerWorkSession({kind,storage,store,getSnapshot,applyS
   async function rename(){
     const dialog=root?.querySelector('[data-work-rename]'),input=dialog?.querySelector('input');
     if(blocked()||!input||!current())return;input.setCustomValidity(input.value.trim()? '':workText('invalidName'));if(!input.reportValidity())return;
-    if(!promoteDraft())throw new Error(serverError);current().title=input.value.trim().slice(0,160);current().updatedAt=now();changed();dialog.close();await flush();
+    if(!promoteDraft())throw new Error(serverError);current().title=input.value.trim().slice(0,160);current().updatedAt=now();changed({work:true});dialog.close();await flush();
   }
   async function action(name,workId){
     if(name==='dismiss'){if(root.querySelector('[data-work-recovery]')?.open&&!error()){recoveredIds=[];writeCache();}for(const dialog of root.querySelectorAll('.composer-work-dialog[open]'))dialog.close();paint();return;}
