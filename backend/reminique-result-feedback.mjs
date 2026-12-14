@@ -1,0 +1,136 @@
+import { createHash, randomUUID } from 'node:crypto';
+import { isWorkspaceRequest } from './reminique-assist.mjs';
+
+const lifetime=90*86400000;
+const fields={
+  image:{shape:'imageShape'},video:{shape:'direction',seconds:'duration',generateAudio:'sound'},
+  music:{bpm:'tempo',seconds:'musicLength'},voice:{voice:'voiceRequest'},sfx:{seconds:'sfxLength'},
+};
+const inputs={
+  image:['original','reference'],motion:['input','reference'],music:['input'],voice:['input','reference'],
+  edit:['input'],video:['clip','timeline','sound','input'],
+  character:['canonical','portrait','front','back','fullbody','fullbodyBack','bodyFront','bodyBack','reference'],
+};
+const invalid=statusCode=>Object.assign(new Error('Invalid or expired result review.'),{statusCode});
+
+export function setupResultFeedback(db){
+  db.exec(`CREATE TABLE IF NOT EXISTS memory_result_feedback(
+    asset TEXT NOT NULL,field TEXT NOT NULL,delivery TEXT NOT NULL,stamp TEXT NOT NULL,
+    reused INTEGER NOT NULL DEFAULT 0,picked INTEGER NOT NULL DEFAULT 0,
+    choice TEXT NOT NULL DEFAULT '' CHECK(choice IN ('','again','ask')),
+    responded INTEGER NOT NULL DEFAULT 0,version INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY(asset,field)) WITHOUT ROWID;
+    CREATE TRIGGER IF NOT EXISTS memory_drop_result_feedback AFTER DELETE ON memory_edit_outcomes BEGIN
+      DELETE FROM memory_result_feedback WHERE asset=OLD.asset AND field=OLD.field;
+    END;`);
+}
+
+// Use the server's own inspection. A time limit isn't an exact duration,
+// and passing a voice setting to the reader doesn't establish voice identity.
+function delivery({kind,field,value},review){
+  if(!review||review.unavailable||(review.kind||'image')!==kind)return;
+  const check=topic=>review.checks?.find(c=>c.topic===topic);
+  const item=check(fields[kind]?.[field]);
+  if(!item)return;
+  if(kind==='voice'||kind==='sfx'){
+    const signal=check(kind+'Signal');
+    if(signal?.state!=='match')return 'uncertain';
+    if(kind==='voice')return item.state;
+  }
+  if(kind==='video'&&field==='seconds'){
+    if(review.requested!==value||!(review.fps>0)||item.target!==review.frames/review.fps)return 'uncertain';
+  }else if(item.target!==value)return 'uncertain';
+  if(item.actual==null)return 'uncertain';
+  return item.state;
+}
+
+// Only the creation callback can bind an applied field to a saved result.
+// No links based on dates, titles, latest jobs or the current draft.
+export function createResultFeedback({open,settings,now,allowed,resultAsset}){
+  function revision(asset){
+    try{
+      const current=resultAsset?.(asset);
+      if(current?.id===asset&&current.availability==='available'&&current.signature)
+        return createHash('sha256').update(current.signature).digest('hex');
+    }catch{ /* No new association when the Library cannot verify this version. */ }
+  }
+  const tickets=new Map();
+  function store(db,asset,outcome,review,stamp){
+    if(!['automatic','kept','selected'].includes(outcome.outcome))return false;
+    const state=delivery(outcome,review);
+    if(!['match','different','uncertain'].includes(state))return false;
+    db.prepare('INSERT INTO memory_result_feedback(asset,field,delivery,stamp) VALUES(?,?,?,?)')
+      .run(asset,outcome.field,state,stamp);
+    return state==='match';
+  }
+  function issue(asset,scope){
+    const time=now();
+    for(const [key,row] of tickets)if(row.until<=time)tickets.delete(key);
+    if(tickets.size>=32)tickets.delete(tickets.keys().next().value);
+    const ticket=randomUUID();
+    tickets.set(ticket,{asset,scope,until:time+86400000});
+    return ticket;
+  }
+  function visible(db,asset,blocked,time){
+    const stamp=revision(asset);
+    if(!stamp)return [];
+    return db.prepare(`SELECT field,kind,proposed,choice,version FROM memory_result_feedback
+      JOIN memory_edit_outcomes USING(asset,field) WHERE asset=? AND stamp=? AND delivery='match'
+      AND at>? AND at<=? AND NOT EXISTS(SELECT 1 FROM excluded WHERE asset=?) ORDER BY field`)
+      .all(asset,stamp,time-lifetime,time,asset).filter(row=>allowed(row.kind,row.field,blocked)&&
+        !blocked.has(fields[row.kind]?.[row.field]));
+  }
+
+  function respond(body){
+    if(!isWorkspaceRequest())throw invalid(403);
+    const {ticket,asset,field,choice,version}=body;
+    const change=Object.hasOwn(body,'field');
+    if(typeof ticket!=='string'||typeof asset!=='string'||Object.keys(body).length!==(change?6:3)||
+        change&&(typeof field!=='string'||!['again','ask',''].includes(choice)||!Number.isSafeInteger(version)))throw invalid(400);
+    const entry=tickets.get(ticket),time=now();
+    if(!entry||entry.asset!==asset||entry.until<=time)throw invalid(409);
+    const {scope,blocked}=settings();
+    if(!scope||scope!==entry.scope)throw invalid(409);
+    const db=open();
+    const rows=visible(db,asset,blocked,time);
+    if(!rows.length)throw invalid(409);
+    if(change){
+      const row=rows.find(r=>r.field===field);
+      if(!row||row.version!==version)throw invalid(409);
+      if(row.choice!==choice){
+        db.exec('BEGIN IMMEDIATE');
+        try{
+          if(!db.prepare(`UPDATE memory_result_feedback SET choice=?,responded=?,version=version+1
+            WHERE asset=? AND field=? AND version=?`).run(choice,choice?time:0,asset,field,version).changes)throw invalid(409);
+          db.exec('UPDATE memory_model_control SET revision=revision+1');
+          db.exec('COMMIT');
+          row.choice=choice;row.version++;
+        }catch(error){db.exec('ROLLBACK');throw error;}
+      }
+    }
+    return {fields:rows.map(({field,proposed,choice,version})=>({field,value:JSON.parse(proposed),choice,version}))};
+  }
+
+  // Count each signal once per delivered output. Neither one is a rating.
+  function observe(kind,action,asset,was,added){
+    if(!asset||!isWorkspaceRequest())return;
+    const picked=action==='picked';
+    if(!picked){
+      if(!Object.hasOwn(inputs,kind)||!['added','role'].includes(action))return;
+      const input=text=>text.split(',').some(role=>inputs[kind].includes(role));
+      if(input(was)||!input(added))return;
+    }
+    const db=open();
+    if(!db.prepare('SELECT 1 FROM memory_result_feedback WHERE asset=?').get(asset))return;
+    const {active,blocked}=settings();
+    if(!active)return;
+    const key=picked?'picked':'reused';
+    let changed=0;
+    for(const {field} of visible(db,asset,blocked,now())){
+      changed+=db.prepare('UPDATE memory_result_feedback SET '+key+'=1 WHERE asset=? AND field=? AND '+key+'=0')
+        .run(asset,field).changes;
+    }
+    if(changed)db.exec('UPDATE memory_model_control SET revision=revision+1');
+  }
+  return {revision,store,issue,respond,observe,clear:()=>tickets.clear()};
+}

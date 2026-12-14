@@ -104,10 +104,10 @@ function changes(kind, previous, current, started) {
   return events;
 }
 
-export function createMemoryHistory({dataDir,allowPictureSuggestion}) {
+export function createMemoryHistory({dataDir,allowPictureSuggestion,resultAsset}) {
   let db, closed=false, incomplete=false;
   const signals=createWorkSignals();
-  const modelExperience=createModelExperience({open,status,allowPictureSuggestion});
+  const modelExperience=createModelExperience({open,status,allowPictureSuggestion,resultAsset});
   const started=new Date().toISOString();
   function open() {
     if (closed) throw new Error('History closed.');
@@ -156,10 +156,11 @@ export function createMemoryHistory({dataDir,allowPictureSuggestion}) {
       const insert=db.prepare(`INSERT OR IGNORE INTO memory_events(at,owner,action,asset,was,now,anchor)
         SELECT ?,?,?,?,?,?,? WHERE NOT EXISTS (SELECT 1 FROM excluded WHERE asset IN (?,?))`);
       const saved=[];
+      const restored=new Set(entries.filter(e=>e.action==='restored').map(e=>e.owner));
       for (const {owner,action,asset='',was='',now='',anchor=''} of entries) {
         if (insert.run(at,owner,action,asset,was,now,anchor,asset,action==='refined'?anchor:'').changes) {
           saved.push({owner,action});
-          if (kind && asset) {
+          if ((kind||action==='picked') && asset && !restored.has(owner)) {
             try { modelExperience.reuse(kind,action,asset,was,now); }
             catch { /* Optional comparison history must not interrupt the journal. */ }
           }

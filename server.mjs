@@ -208,6 +208,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
   const start=(name,factory,options)=>lifecycle.start(name,()=> (serviceFactories[name]||factory)(options));
   try {
   const memoryHistory=createMemoryHistory({dataDir:resolve(dataDir),
+    resultAsset:id=>gallery.productionCatalog({assetIds:[id]}).items[0],
     allowPictureSuggestion:async()=>!(await synavique.directorConversationStore()).reasons.read().relationship.quietUntil});
   lifecycle.register('memoryHistory',()=>memoryHistory.close());
   const activity=await start('activity',createActivityService,{dataDir:resolve(dataDir)});

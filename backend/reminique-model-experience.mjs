@@ -11,7 +11,8 @@ import { referenceControls } from './reminique-context.mjs';
 import { patternControls } from './reminique-patterns.mjs';
 import { setupDraftPairs, draftAttribution, extraDraftPairs, storeDraftPairs } from './reminique-draft-attribution.mjs';
 import { cueReminders, planDraftReminder } from './reminique-draft-reminders.mjs';
-import { setupManualEdits, editHistory, preferManualEdits, composerChoices, manualPlan, verifiedEdits, storeManualEdits, storeEditOutcomes } from './reminique-manual-edits.mjs';
+import { createResultFeedback } from './reminique-result-feedback.mjs';
+import { allowed, setupManualEdits, editHistory, preferManualEdits, composerChoices, manualPlan, verifiedEdits, storeManualEdits, storeEditOutcomes } from './reminique-manual-edits.mjs';
 import { measureDraftCues } from './reminique-draft-meaning.mjs';
 import { createAssessment, setupAssessment } from './reminique-assessment.mjs';
 import { createCorrectionChoices, setupCorrectionChoices } from './reminique-correction-choices.mjs';
@@ -99,8 +100,9 @@ function writerId(brain) {
     brain.kind === 'paid' && BRAIN_ORDER.includes(brain.provider) ? brain.provider : null;
 }
 
-export function createModelExperience({open,status,now=Date.now,allowPictureSuggestion}) {
+export function createModelExperience({open,status,now=Date.now,allowPictureSuggestion,resultAsset}) {
   const pending = new Map();
+  const results=createResultFeedback({open,settings,now,allowed,resultAsset});
   const controls=createWorkControls({open,settings,now,optedOut});
   const corrections = createCorrectionChoices({open,settings,now,painters,allowPictureSuggestion});
   const routing = createWriterRouting({open,settings,now,allowPictureSuggestion,writers,selection});
@@ -144,6 +146,7 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
   }
   function report(body) {
     if (!isWorkspaceRequest()) throw failure(403);
+    if(body?.action==='result')return results.respond(body);
     if(body?.action==='control')return controls.issue(body);
     const db = open();
     if (body?.action !== 'read') {
@@ -161,6 +164,7 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
         db.exec('COMMIT');
         pending.clear();
         controls.clear();
+        results.clear();
         routing.clear();
       } catch (error) { db.exec('ROLLBACK'); throw error; }
     }
@@ -343,6 +347,8 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
         if (!records.length && !pairs.length && !edits.length && !outcomes.length) return;
         const db = open();
         const measured = new Set();
+        const revision=outcomes.length&&results.revision(asset);
+        let canReview=false;
         db.exec('BEGIN IMMEDIATE');
         try {
           prune(db);
@@ -351,7 +357,9 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
           const mark = db.prepare('INSERT INTO memory_model_actions VALUES(?,?,?,?,?,?)');
           let added = storeDraftPairs(db,asset,plan.writer,pairs,now());
           added+=storeManualEdits(db,asset,edits,blocked,now());
-          added+=storeEditOutcomes(db,asset,outcomes,blocked,now());
+          added+=storeEditOutcomes(db,asset,outcomes,blocked,now(),row=>{
+            if(revision&&results.store(db,asset,row,review,revision))canReview=true;
+          });
           for (const {values,action} of records) {
             if (!insert.run(...values,asset).changes) continue;
             added++;
@@ -361,9 +369,14 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
           if (added) db.exec('UPDATE memory_model_control SET revision=revision+1');
           db.exec('COMMIT');
         } catch (error) { db.exec('ROLLBACK'); throw error; }
+        if(canReview)review.resultTicket=results.issue(asset,scope);
         if (review.canCorrect && measured.size) return corrections.bind(asset,final.model,review,scope,measured);
       } catch { /* Experience is optional. Never invalidate the review or retry a render. */ }
     };
   }
-  return {begin,claim,report,recall,commitControls:controls.commit,reuse:corrections.reuse,writer:routing.prepare};
+  function reuse(...args){
+    corrections.reuse(...args);
+    results.observe(...args);
+  }
+  return {begin,claim,report,recall,commitControls:controls.commit,reuse,writer:routing.prepare};
 }

@@ -102,7 +102,12 @@ export function renderModelExperience(data,L,esc) {
       const count=(n,ko,en)=>n?L(ko+' '+n+'건',en+' '+n):'';
       const line=(name,counts)=>counts.some(Boolean)?`<div class="rms-sample"><span>${name}</span><span>${counts.filter(Boolean).join(' · ')}</span></div>`:'';
       const paused=row.paused&&data.active&&edits.some(item=>item.kind===row.kind&&item.scene===row.scene&&item.genre===row.genre&&item.field===row.field&&item.value===row.value);
-      const composer=row.composer||{},director=row.director||{};
+      const composer=row.composer||{},director=row.director||{},r=row.results;
+      const after=r?`<small>${L('결과 확인 후','After creation')}</small>
+        ${line(L('설정 확인','Setting check'),[count(r.match,'일치','Matched'),count(r.different,'차이','Different'),count(r.uncertain,'보류','Unclear')])}
+        ${line(L('결과 사용','Result use'),[count(r.picked,'후보에서 선택','Picked'),count(r.reused,'작품에 사용','Used in work')])}
+        ${line(L('직접 남긴 의견','Your feedback'),[count(r.again,'잘 맞았어요','Worked well'),count(r.ask,'제안만','Suggest only')])}`:'';
+
       const home=key=>row[key]-(composer[key]||0)-(director[key]||0);
       return `<section><div class="rms-edit-target"><span>${label(row)}</span><b>${value(row)}</b></div>
         ${line(L('만들기 · 직접 적용','Create · Applied by you'),[count(composer.selected,'유지','Kept'),count(composer.revised,'직접 변경','Edited')])}
@@ -113,15 +118,19 @@ export function renderModelExperience(data,L,esc) {
         ${line(L('자동 적용 확인 후','After preview'),[count(home('kept'),'유지','Kept'),count(home('changed'),'변경','Changed')])}
         ${line(L('제안 선택 후','After selection'),[count(home('selected'),'유지','Kept'),count(home('revised'),'변경','Changed')])}
         ${line(L('제안 미선택','Option skipped'),[row.skipped&&L(row.skipped+'건',String(row.skipped))])}
+        ${after}
         ${paused?`<small>${L('여러 날에 걸쳐 바꾼 값이라 다시 고르기 전까지는 선택지로만 보여요.','Changed on multiple days. Offered as an option until you choose it again.')}</small>`:''}</section>`;
     }
     const review=outcomes.length?`<details class="rms-assessment rms-edit-outcomes">
       <summary>${L('레미니크 제안 이후','After Reminique suggestions')}</summary>
       <p>${L('지난 90일간 저장한 설정을 제안값별로 모았어요. 만들기와 디렉터에서 적용한 값을 직접 고쳐 저장하면 같은 기록을 갱신해요. 자동 저장이나 닫은 제안으로 취향을 판단하지 않아요.',
         'Settings saved in the last 90 days, grouped by suggested value. Saving an edit in Create or Director updates that same record. Automatic saves and dismissed suggestions do not count as preferences.')}</p>
+      ${outcomes.some(row=>row.results)?`<p>${L('홈에서 적용한 설정을 저장본과 대조해요. 음성은 낭독기에 전달된 설정과 신호를 확인해요. 후보 선택과 작품에 다시 쓴 횟수는 설정별로 한 결과당 한 번만 세고, 만족 여부는 직접 남긴 의견으로만 확인해요.',
+        'Home checks applied settings against saved results. Voice checks cover the reader request and audio signal. Picks and reuse count once per result for each setting. Only your feedback tells us how well it worked.')}</p>`:''}
       ${outcomes.map(outcome).join('')}</details>`:'';
     if(!edits.length)return review;
     function status(row){
+      if(row.state==='ask')return L('결과를 보고 다음엔 제안만 받기로 했어요','Suggest only, as requested after review');
       if(row.state==='paused')return L('여러 번 바꿔서 자동 적용 보류','On hold after changes');
       if(row.state==='dormant')return L('30일간 직접 선택하지 않아 자동 적용 보류','On hold after 30 days without a choice');
       return '';

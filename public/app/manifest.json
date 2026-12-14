@@ -1417,7 +1417,7 @@
     },
     {
       "path": "src/reminique-model-experience.js",
-      "sha256": "ff23089b74e511563da39298e80261f960e746c9d1c08f918f67f9a99796c39c"
+      "sha256": "af6aa26c9c299bd07eebb6ad21d08cf5595957d68b5f382c8b9dda310e1ed061"
     },
     {
       "path": "src/reminique-patterns.js",
@@ -1429,7 +1429,7 @@
     },
     {
       "path": "src/reminique-picture-review.js",
-      "sha256": "ba17f620b6d499dd3a2535a6d5e1c6501c0569f4c10ce642261d8d260cd9ea59"
+      "sha256": "ff940fefb79b66066a15e50c671fefc1fd8bcf193cc4f0ea61a5c8f3fee2ffd5"
     },
     {
       "path": "src/reminique-playback.js",
@@ -1779,8 +1779,8 @@
   "outputs": [
     {
       "path": "public/app/app.js",
-      "size": 526415,
-      "sha256": "baf09633295290ac7879c87f41a0da9bef4dd3fa90a1438b771ced82253fe33a"
+      "size": 528818,
+      "sha256": "97675bd4735600f283008577d150b36da238f07b889979bb5ae7de1cb3423478"
     },
     {
       "path": "public/app/chunks/ai-connection-settings-QDYHE6CR.js",
@@ -2153,9 +2153,9 @@
       "sha256": "543947477395848c68a18f5aa2ed0d446e0011381ded6c3c0370a00cc037e0c7"
     },
     {
-      "path": "public/app/chunks/reminique-space-6MKDJ3UD.js",
-      "size": 95784,
-      "sha256": "479f709f8f5b261726f5df31c3d3457feabd2dff5da2bc10b9be509783d1fa95"
+      "path": "public/app/chunks/reminique-space-FRPP6FIV.js",
+      "size": 96964,
+      "sha256": "865f0d75bffe9b7e7c17e6694eec1805d1d98e91b0ede6fb5c6db906db021aa0"
     },
     {
       "path": "public/app/chunks/settings-globe-HZNZEVAA.js",
@@ -2445,7 +2445,7 @@
     "/src/library-reel.js": "/public/app/chunks/library-reel-JG4Q3YTJ.js",
     "/src/library-table.js": "/public/app/chunks/library-table-EQG54VXQ.js",
     "/src/records-day.js": "/public/app/chunks/records-day-NQDGMMG2.js",
-    "/src/reminique-space.js": "/public/app/chunks/reminique-space-6MKDJ3UD.js",
+    "/src/reminique-space.js": "/public/app/chunks/reminique-space-FRPP6FIV.js",
     "/src/route-preload.js": "/public/app/route-preload.js",
     "/src/settings-globe.js": "/public/app/chunks/settings-globe-HZNZEVAA.js",
     "/src/synavique-talk.js": "/public/app/chunks/synavique-talk-2Z3W2KVR.js",

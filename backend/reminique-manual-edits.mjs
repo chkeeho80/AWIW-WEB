@@ -1,3 +1,4 @@
+import { setupResultFeedback } from './reminique-result-feedback.mjs';
 import { knownSettings, setupEditUnits, combinationReader, conditionalEdits } from './reminique-combinations.mjs';
 import { automaticTopics, duration } from './reminique-intent.mjs';
 import { alignShot } from './reminique-picture.mjs';
@@ -66,6 +67,7 @@ export function setupManualEdits(db){
       DELETE FROM memory_edit_outcomes WHERE asset=NEW.asset;
     END;`);
   setupEditUnits(db);
+  setupResultFeedback(db);
 }
 
 // Each edited day has one vote. Older days may corroborate a return to a
@@ -215,7 +217,7 @@ export function editHistory(db,blocked,now,filterKind,filterScene,project,known=
     recordVote(groups.get(key).dates,id,at,parsed);
     if(!filterKind||scene===filterScene)pairs.note({asset,unit,id,kind,scene,field,value:parsed,at});
   }
-  const outcomes=outcomeHistory(db,blocked,filter,args,project);
+  const outcomes=outcomeHistory(db,blocked,filter,args,project,now);
   function assess({dates,inherited,...group}){
     const {setting,at,local}=choose(dates,project);
     const row={...group,...setting,topic:controls[group.kind][group.field]};
@@ -237,7 +239,10 @@ export function editHistory(db,blocked,now,filterKind,filterScene,project,known=
     // retention and simply waiting cannot reauthorise a corrected default.
     const paused=feedback?.row.paused&&lastChoice<=feedback.pausedAt;
     if(!group.given&&feedback?.row.paused&&!paused)feedback.row.paused=false;
-    if(paused||(parent?.row.paused&&lastChoice<=parent.pausedAt))row.state='paused';
+    // A result-specific request to ask first survives an ordinary preview
+    // selection. A fresh manual edit or a new result response can release it.
+    if((feedback?.askAt&&feedback.askAt>=at)||(parent?.askAt&&parent.askAt>=at))row.state='ask';
+    else if(paused||(parent?.row.paused&&lastChoice<=parent.pausedAt))row.state='paused';
     else if(lastChoice<=now-30*dayMs)row.state='dormant';
     return row;
   }
@@ -324,7 +329,7 @@ export function manualPlan(db,blocked,now,idea,proposal,checks,task,style){
     const row=history.find(r=>r.kind===kind&&r.scene===scene&&r.field===field);
     if(row?.value===undefined||row.value===proposal[field]||!compatible(topic,prior,row.value))continue;
     if(kind==='video'&&proposal.model==='minimax-h3'&&field==='seconds'&&row.value<5)continue;
-    if(style==='suggest'||row.state==='paused'||row.state==='dormant')suggestions[field]=row.value;
+    if(style==='suggest'||row.state)suggestions[field]=row.value;
     else patch[field]=row.value;
   }
   if(!Object.keys(values).length)return;
@@ -387,22 +392,28 @@ export function storeManualEdits(db,asset,edits,blocked,now){
 }
 
 // Outcomes are observations of an intervention, never extra preference votes.
-export function storeEditOutcomes(db,asset,rows,blocked,now){
+export function storeEditOutcomes(db,asset,rows,blocked,now,onInsert){
   if(!rows.length)return 0;
   const insert=db.prepare(`INSERT OR IGNORE INTO memory_edit_outcomes(asset,kind,scene,field,proposed,outcome,at)
     SELECT ?,?,?,?,?,?,? WHERE NOT EXISTS (SELECT 1 FROM excluded WHERE asset=?)`);
   let added=0;
-  for(const {kind,scene,field,value,outcome} of rows){
-    if(allowed(kind,field,blocked))
-      added+=insert.run(asset,kind,scene,field,JSON.stringify(value),outcome,now,asset).changes;
+  for(const row of rows){
+    const {kind,scene,field,value,outcome}=row;
+    if(allowed(kind,field,blocked)&&insert.run(asset,kind,scene,field,JSON.stringify(value),outcome,now,asset).changes){
+      added++;
+      onInsert?.(row);
+    }
   }
   return added;
 }
 
-function outcomeHistory(db,blocked,filter,args,project){
+function outcomeHistory(db,blocked,filter,args,project,now){
   const groups=new Map();
-  const query=db.prepare("SELECT asset,kind,scene,field,proposed,outcome,at,CASE WHEN asset GLOB 'work:canvas:*' THEN 'director' WHEN asset GLOB 'work:*' THEN 'composer' END AS origin FROM memory_edit_outcomes WHERE at>? AND at<=?"+filter+' ORDER BY at DESC');
-  for(const {asset,kind,scene,field,proposed,outcome,at,origin} of query.iterate(...args)){
+  const query=db.prepare(`SELECT asset,kind,scene,field,proposed,outcome,at,delivery,reused,picked,choice,responded,
+    CASE WHEN asset GLOB 'work:canvas:*' THEN 'director' WHEN asset GLOB 'work:*' THEN 'composer' END AS origin
+    FROM memory_edit_outcomes LEFT JOIN memory_result_feedback USING(asset,field)
+    WHERE at>? AND at<=?`+filter+' ORDER BY at DESC');
+  for(const {asset,kind,scene,field,proposed,outcome,at,origin,delivery,reused,picked,choice,responded} of query.iterate(...args)){
     let value;
     try{value=JSON.parse(proposed)}catch{continue}
     if(!validScene(kind,scene)||!valid(kind,field,value)||!allowed(kind,field,blocked)||
@@ -412,6 +423,17 @@ function outcomeHistory(db,blocked,filter,args,project){
       automatic:0,kept:0,changed:0,selected:0,revised:0,skipped:0,dates:new Map()});
     const row=groups.get(key);
     row[outcome]++;
+    if(delivery&&!origin&&!(kind==='voice'&&blocked.has('voiceRequest'))){
+      const result=row.results??={match:0,different:0,uncertain:0,reused:0,picked:0,again:0,ask:0};
+      result[delivery]++;
+      result.reused+=reused;
+      result.picked+=picked;
+      if(choice&&responded>=at&&responded<=now){
+        result[choice]++;
+        if(!row.latest||responded>row.latest.at||responded===row.latest.at&&choice==='ask')
+          row.latest={at:responded,choice};
+      }
+    }
     if(origin){
       row[origin]??={};
       row[origin][outcome]=(row[origin][outcome]||0)+1;
@@ -434,7 +456,7 @@ function outcomeHistory(db,blocked,filter,args,project){
     }
   }
   const results=new Map();
-  for(const [key,{dates,...row}] of groups){
+  for(const [key,{dates,latest,...row}] of groups){
     // Replay the observed days in order. Once two recent days favour
     // corrections, require fresh affirmative evidence for this exact value.
     let previous,pausedAt=0,selectedAt=0;
@@ -450,8 +472,10 @@ function outcomeHistory(db,blocked,filter,args,project){
       }
       previous=corrected?day:undefined;
     }
+    const askAt=latest?.choice==='ask'?latest.at:0;
+    if(latest?.choice==='again')selectedAt=Math.max(selectedAt,latest.at);
     row.paused=!!pausedAt;
-    results.set(key,{row,pausedAt,selectedAt});
+    results.set(key,{row,pausedAt,selectedAt,askAt});
   }
   return results;
 }

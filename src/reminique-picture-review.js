@@ -135,6 +135,71 @@ export function showPictureReview(host,job,fetcher,onClose) {
   }
   dialog.onclose=()=>{controller.abort();if(video||audio)image.pause();dialog.remove();onClose?.();};
   dialog.onclick=event=>{if(event.target===dialog)dialog.close();};
+
+  // Load only while inspecting the original result. A stale job or a
+  // withdrawn permission can't leave an actionable rating on the screen.
+  const feedback=review.resultTicket?add(panel,'details','rp-intent rp-pick'):null;
+  if(feedback){
+    feedback.hidden=true;
+    feedback.dataset.original='true';
+    const heading=add(feedback,'summary','',l('이 설정은 어땠나요?','How did these settings work?'));
+    const list=add(feedback,'div','');
+    add(feedback,'p','rp-note',l('비슷한 작업에 이 값을 다시 쓸지 알려 주세요. 선택을 다시 누르면 취소돼요.',
+      'Choose how to use each value in similar work. Select again to undo.'));
+    const status=add(feedback,'p','rp-note');
+    status.setAttribute('role','status');
+    const name=({field,value})=>{
+      if(field==='shape')return label(value);
+      if(field==='seconds')return l('길이 '+value+'초','Duration '+value+' s');
+      if(field==='generateAudio')return value?l('소리 포함','Sound on'):l('무음','Silent');
+      if(field==='bpm')return value+' BPM';
+      return l('목소리 설정 ','Voice setting ')+String(value).replaceAll('_',' ');
+    };
+    let busy=false;
+    async function submit(change,focus){
+      if(busy)return;
+      busy=true;
+      const controls=()=>list.querySelectorAll('button');
+      for(const b of controls())b.disabled=true;
+      try{
+        const response=await fetcher('/api/reminique/model-experience',{method:'POST',
+          headers:{'Content-Type':'application/json','X-AWIW-Request':'1'},signal:controller.signal,
+          body:JSON.stringify({action:'result',ticket:review.resultTicket,asset:assetId,...change})});
+        if(!response.ok)throw new Error();
+        const {fields}=await response.json();
+        if(!dialog.open||!fields?.length)return;
+        feedback.dataset.ready='true';
+        feedback.hidden=feedback.dataset.original!=='true';
+        list.replaceChildren();
+        for(const row of fields){
+          const {field,version,choice}=row;
+          const group=add(list,'div','rp-pick');
+          add(group,'div','rp-pick-title',name(row));
+          const options=add(group,'div','rp-pick-options');
+          options.setAttribute('role','group');options.setAttribute('aria-label',name(row));
+          for(const [key,text] of [['again',l('잘 맞았어요','Worked well')],['ask',l('다음엔 제안만','Suggest only')]]){
+            const b=button(options,'rp-action',text,event=>{
+              if(event.isTrusted)void submit({field,version,choice:choice===key?'':key},key);
+            });
+            b.dataset.setting=field;
+            b.dataset.response=key;
+            b.setAttribute('aria-pressed',String(choice===key));
+          }
+        }
+        if(change){
+          status.textContent=change.choice==='ask'?l('이 값은 자동으로 적용하지 않고 제안만 할게요.','I’ll only suggest this value.'):
+            change.choice?l('다음에 이 설정을 참고할게요.','I’ll remember this setting worked well.'):l('이번 선택을 취소했어요.','Response removed.');
+          const next=[...controls()].find(b=>b.dataset.setting===change.field&&b.dataset.response===focus);
+          (next||heading).focus({preventScroll:true});
+        }
+      }catch{
+        if(!dialog.open||!change)return;
+        list.replaceChildren();
+        status.textContent=l('저장 여부를 확인하지 못했어요. 결과를 다시 열어 주세요.','Could not verify the change. Reopen this result.');
+      }finally{busy=false;}
+    }
+    void submit();
+  }
   if(audio){
     image.controls=true;image.preload='metadata';image.src=file(assetId);
     image.setAttribute('aria-label',sfx?l('저장한 효과음','Saved sound effect'):voice?l('저장한 음성','Saved voice'):l('저장한 음악','Saved track'));
@@ -321,6 +386,10 @@ export function showPictureReview(host,job,fetcher,onClose) {
   }
   function paint() {
     const result=showing?draft.review:review;
+    if(feedback){
+      feedback.dataset.original=String(!showing);
+      feedback.hidden=showing||!feedback.dataset.ready;
+    }
     image.src=showing?draft.dataUrl:file(assetId);
     image.alt=showing?l('보정본','Adjustment'):l('원본','Original');
     title.textContent=showing?l('보정본','Adjusted image'):l('원본','Original');
