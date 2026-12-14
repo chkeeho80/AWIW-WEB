@@ -49,9 +49,9 @@ const rows=(surface,state)=>surface==='canvas'?state?.nodes||[]:surface==='video
 
 // Work identities and scene ids are opaque outside this module. A later
 // correction is linked only in the same recording and reference scope.
-const feedbackKey=(work,scene,scope)=>work+':'+createHash('sha256').update(JSON.stringify([scene,scope])).digest('hex');
+export const feedbackKey=(work,scene,scope)=>work+':'+createHash('sha256').update(JSON.stringify([scene,scope])).digest('hex');
 const maxAge=90*86400000;
-const matches=(entry,value,item)=>entry.canvas ? !!item&&cardValue(item,entry.field)===value :
+export const matches=(entry,value,item)=>entry.canvas ? !!item&&cardValue(item,entry.field)===value :
   control(entry.surface,entry.field,item,entry.scene,value)===value;
 
 function recordFeedback(db,entry,blocked,time){

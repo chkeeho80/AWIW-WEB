@@ -209,6 +209,12 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
   try {
   const memoryHistory=createMemoryHistory({dataDir:resolve(dataDir),
     resultAsset:id=>gallery.productionCatalog({assetIds:[id]}).items[0],
+    workMedia:()=>({
+      tests:async()=>(await import('./backend/reminique-evidence.mjs')).verifiedTests(resolve(dataDir)),
+      jobs:()=>comfy.activityJobs(),assets:(env,ids)=>canvasAssets.recordedAssets(env,ids),
+      receipts:(collect,evidence)=>gallery.reminiqueReceipts(collect,evidence),
+      image:id=>gallery.readImageForEdit(id,{original:true}),video:videoAssets.resolve,audio:audioAssets.resolve,
+    }),
     allowPictureSuggestion:async()=>!(await synavique.directorConversationStore()).reasons.read().relationship.quietUntil});
   lifecycle.register('memoryHistory',()=>memoryHistory.close());
   const activity=await start('activity',createActivityService,{dataDir:resolve(dataDir)});

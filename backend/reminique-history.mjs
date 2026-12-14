@@ -104,10 +104,10 @@ function changes(kind, previous, current, started) {
   return events;
 }
 
-export function createMemoryHistory({dataDir,allowPictureSuggestion,resultAsset}) {
+export function createMemoryHistory({dataDir,allowPictureSuggestion,resultAsset,workMedia}) {
   let db, closed=false, incomplete=false;
   const signals=createWorkSignals();
-  const modelExperience=createModelExperience({open,status,allowPictureSuggestion,resultAsset});
+  const modelExperience=createModelExperience({open,status,allowPictureSuggestion,resultAsset,workMedia});
   const started=new Date().toISOString();
   function open() {
     if (closed) throw new Error('History closed.');
@@ -178,7 +178,7 @@ export function createMemoryHistory({dataDir,allowPictureSuggestion,resultAsset}
   }
   function commit(kind,before,after,resolve) {
     record(since=>changes(kind,project(kind,before,resolve),project(kind,after,resolve),since),kind);
-    try { modelExperience.commitControls(kind,before,after); }
+    try { modelExperience.commitControls(kind,before,after,resolve); }
     catch { /* A saved work remains valid even when optional preference storage fails. */ }
   }
   function choice(event) {

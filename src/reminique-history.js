@@ -2,6 +2,7 @@ import { getLocale } from './i18n.js';
 import { term } from './reminique.js';
 import { tones } from './reminique-layout.js';
 import { valueName } from './reminique-labels.js';
+import { showPictureReview } from './reminique-picture-review.js';
 import { renderModelExperience } from './reminique-model-experience.js';
 
 const L=(ko,en)=>getLocale()==='ko'?ko:en;
@@ -47,6 +48,7 @@ export function createHistoryPanel({panel,trigger,signal,esc,button,symbol,categ
   const $=selector=>panel.querySelector(selector);
   function hide() {
     active=false;
+    $('.rp-review')?.close();
     request?.abort();
     panel.classList.remove('rms-history');
     trigger.setAttribute('aria-expanded','false');
@@ -124,6 +126,7 @@ export function createHistoryPanel({panel,trigger,signal,esc,button,symbol,categ
         if (req.aborted) return;
         experience=data;
         $('.rms-log').innerHTML=renderModelExperience(data,L,esc);
+        if(data.active)workResults(req);
         $('.rms-log-help').textContent=L('AI별 기록은 이 기기에만 남아요.','AI history stays on this device.');
         if(writerMode){
           $('.rms-writer').open=true;
@@ -153,6 +156,61 @@ export function createHistoryPanel({panel,trigger,signal,esc,button,symbol,categ
     } catch {
       if (!req.aborted) notice.innerHTML=`<button type="button" data-log="retry">${L('상태 확인 실패 · 다시 시도','Could not verify · Retry')}</button>`;
     }
+  }
+  function workResults(req){
+    const section=document.createElement('details');
+    section.className='rms-writer rms-work-results';
+    section.innerHTML=`<summary>${L('작품 결과 확인','Review work results')}</summary>
+      <p>${L('레미니크가 제안한 설정을 저장본과 비교해요. 확인할 작품을 골라 주세요.',
+        'Choose a saved work to compare with the suggested settings.')}</p>
+      <div role="status"></div><div></div>`;
+    $('.rms-log').prepend(section);
+    const status=section.querySelector('[role=status]'),list=section.lastElementChild;
+    let busy=false;
+    async function read(ticket){
+      if(busy||req.aborted)return;
+      busy=true;
+      status.textContent=L('확인 중…','Checking…');
+      section.setAttribute('aria-busy','true');
+      try{
+        const res=await fetch('/api/reminique/model-experience',{signal:req,method:'POST',cache:'no-store',
+          headers:{'Content-Type':'application/json','X-AWIW-Request':'1'},
+          body:JSON.stringify(ticket?{action:'inspect',ticket}:{action:'works'})});
+        if(!res.ok)throw new Error();
+        const data=await res.json();
+        if(req.aborted)return;
+        status.textContent='';
+        if(ticket){
+          showPictureReview(panel,data,fetch,async()=>{
+            if(req.aborted||!active||!models)return;
+            await load();
+            const next=$('.rms-work-results');
+            if(next){next.open=true;next.querySelector('summary').focus();}
+          });
+          return;
+        }
+        const sources={composer:L('만들기','Create'),canvas:L('디렉터','Director'),film:L('필름','Film'),editor:L('편집','Edit')};
+        const kinds={image:L('이미지','Image'),video:L('영상','Video'),music:L('음악','Music'),voice:L('음성','Voice')};
+        list.replaceChildren();
+        if(!data.items.length)status.textContent=L('아직 제안과 연결된 저장본이 없어요.','No saved works linked to suggestions yet.');
+        for(const item of data.items){
+          const b=document.createElement('button');
+          b.type='button';
+          const name=document.createElement('strong');
+          name.textContent=item.title||kinds[item.kind];
+          name.style.overflowWrap='anywhere';
+          const date=new Date(item.at).toLocaleDateString(getLocale());
+          b.append(name,document.createElement('br'),[sources[item.source],kinds[item.kind],date,
+            item.film&&L('필름에 사용','Used in Film')].filter(Boolean).join(' · '));
+          b.addEventListener('click',()=>void read(item.ticket));
+          list.append(b);
+        }
+      }catch{
+        if(!req.aborted)status.textContent=L('저장본을 확인할 수 없어요. 목록을 다시 열어 주세요.',
+          'Could not check this result. Reopen the list to refresh.');
+      }finally{busy=false;section.removeAttribute('aria-busy');}
+    }
+    section.addEventListener('toggle',()=>{if(section.open)void read();});
   }
   function open(point) {
     subject=point;choices=false;models=false;

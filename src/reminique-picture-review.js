@@ -226,7 +226,7 @@ export function showPictureReview(host,job,fetcher,onClose) {
         'Listen to check the sound itself, its distance and loudness.'));
     }else if(voice){
       photo.classList.add('rp-voice');
-      add(photo,'blockquote','rp-script',job.prompt);
+      if(job.prompt)add(photo,'blockquote','rp-script',job.prompt);
       const names={sohee:'Sohee',ryan:'Ryan',aiden:'Aiden',vivian:'Vivian',serena:'Serena',eric:'Eric',dylan:'Dylan',uncle_fu:'Uncle Fu',ono_anna:'Ono Anna'};
       const languages={Korean:'한국어',English:'영어',Japanese:'일본어',Chinese:'중국어',French:'프랑스어',German:'독일어',
         Russian:'러시아어',Spanish:'스페인어',Italian:'이탈리아어',Portuguese:'포르투갈어',Auto:'자동'};
@@ -245,7 +245,9 @@ export function showPictureReview(host,job,fetcher,onClose) {
       note.textContent=review.unavailable?l('저장된 WAV 파일을 확인할 수 없어요.','Could not inspect the saved WAV file.'):
         'WAV · '+review.sampleRate/1000+' kHz · '+(review.channels===1?l('모노','Mono'):l('스테레오','Stereo'));
       if(job.instruction)add(panel,'p','rp-note rp-direction',l('말투 지시 · ','Delivery · ')+job.instruction);
-      add(panel,'p','rp-note',l('길이는 낭독기가 보고한 값과 파일을 비교해요. 대사와 발음, 말투는 직접 들어 보세요.',
+      if(job.workResult)add(panel,'p','rp-note',l('목소리 설정과 음성 신호를 확인했어요. 발음과 말투는 직접 들어 보세요.',
+        'Checked the voice preset and audio signal. Listen to verify pronunciation and delivery.'));
+      else add(panel,'p','rp-note',l('길이는 낭독기가 보고한 값과 파일을 비교해요. 대사와 발음, 말투는 직접 들어 보세요.',
         'Length compares the reported and saved durations. Listen to verify words, pronunciation and delivery.'));
     }else{
       const lyrics=job.result?.lyrics;
@@ -262,7 +264,7 @@ export function showPictureReview(host,job,fetcher,onClose) {
         add(row,'span','rp-target',format(topic,target)+' → '+format(topic,actual));
         add(row,'span','rp-'+state,limit && state==='match'?l('상한 이내','Within limit'):label(state));
       }
-      note.textContent=model+' · '+(job.lyrics?.trim()?l('가사 전달','Lyrics sent'):l('가사 없이 요청','No lyrics sent'));
+      note.textContent=job.workResult?model:model+' · '+(job.lyrics?.trim()?l('가사 전달','Lyrics sent'):l('가사 없이 요청','No lyrics sent'));
       if(lyrics?.unsung?.length)add(panel,'p','rp-different',l('끝부분 가사와 재생 시간을 모두 맞추지 못했어요.','Some closing lyrics could not be timed.'));
       add(panel,'p','rp-note',job.model==='yue2'?l('YuE2의 길이는 최대 시간이에요. 실제 곡은 더 짧을 수 있어요.','YuE2 uses a time limit. The song can end earlier.'):
         l('길이는 0.5초까지 차이를 허용해요.','Length allows half a second of variation.'));
@@ -302,9 +304,10 @@ export function showPictureReview(host,job,fetcher,onClose) {
       add(row,'span','rp-'+state,label(state));
     }
     const size=review.width?l('저장본 ','Saved ')+review.width+' × '+review.height+' · ':'';
-    add(panel,'p','rp-note',l('길이는 한 프레임까지 차이를 허용해요. 오디오는 트랙 유무만 확인해요. 소리와 장면은 직접 재생해 보세요.',
+    if(job.workResult&&!review.frames)subtitle.textContent=l('제안한 화면 방향을 저장된 영상과 비교했어요.','Compared the suggested framing with the saved video.');
+    else add(panel,'p','rp-note',l('길이는 한 프레임까지 차이를 허용해요. 오디오는 트랙 유무만 확인해요. 소리와 장면은 직접 재생해 보세요.',
       'Duration allows one frame of variation. Only audio track presence is checked. Play the clip to judge the sound and scene.'));
-    note.textContent=size+l('생성 설정 ','Sent ')+review.frames+l('프레임',' frames')+' · '+review.fps+' fps';
+    note.textContent=job.workResult&&!review.frames?size.split(' · ')[0]:size+l('생성 설정 ','Sent ')+review.frames+l('프레임',' frames')+' · '+review.fps+' fps';
     const duration=review.checks.find(row=>row.topic==='duration');
     if(duration && Math.abs(duration.target-review.requested)>.001)
       subtitle.textContent+=' '+l('요청한 '+seconds(review.requested)+'를 모델에 맞춰 '+seconds(duration.target)+'로 보냈어요.',
@@ -398,6 +401,11 @@ export function showPictureReview(host,job,fetcher,onClose) {
     const miss=result.checks.find(item=>item.state==='different');
     subtitle.textContent=miss?l(...difference[miss.actual]):l('최종 생성 문장과 화면 설정에 맞는지 확인했어요.','Checked against the final prompt and framing.');
     renderChecks(rows,result.checks);
+    if(job.workResult){
+      title.textContent=l('저장한 그림','Saved image')+'  ·  '+result.width+' × '+result.height;
+      subtitle.textContent=l('제안한 화면 방향을 저장된 그림과 비교했어요.','Compared the suggested framing with the saved image.');
+      return;
+    }
     note.textContent=result.checks.length>1?l('그림 전체의 빨강과 파랑 차이, 밝기의 표준편차, 평균 채도 중 요청에 있는 항목만 비교해요.','We compare requested traits using whole-image red minus blue, brightness deviation and average saturation.'):l('방향 외에 측정할 수 있는 색 조건이 없어요.','No measurable color targets were specified.');
     actions.replaceChildren();controls.length=0;
     const hint=draft?.comparison?.choice?'':draft?.comparison?.hint;

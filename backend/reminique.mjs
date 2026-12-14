@@ -165,7 +165,7 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
           });
           return {data};
         }
-        return {data:memoryHistory.modelExperience.report(body)};
+        return {data:await memoryHistory.modelExperience.report(body,signal)};
       }
       if (path==='/api/reminique/connections' && connections) return connections.handle({method,body,signal});
       if (path==='/api/reminique/personality' && dreams) {

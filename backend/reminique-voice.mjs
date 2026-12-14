@@ -130,10 +130,20 @@ export async function reviewVoice(resolveAudio,assetId,request,run) {
   const same=accepted && accepted.modelId===request.model && accepted.text===request.prompt &&
     accepted.voice===request.voice && accepted.language===request.language &&
     (accepted.instruction||'')===request.instruction;
-  const wanted=run?.result?.duration;
+  return measureVoice(resolveAudio,assetId,!accepted?'uncertain':same?'match':'different',run?.result?.duration);
+}
+
+// A saved reader receipt proves the preset, not the wording of the script.
+export async function reviewReaderPreset(resolveAudio,assetId,requested,accepted){
+  const review=await measureVoice(resolveAudio,assetId,requested===accepted?'match':'different');
+  review.checks=review.checks.filter(c=>c.topic!=='voiceLength');
+  return review;
+}
+
+async function measureVoice(resolveAudio,assetId,state,wanted){
   const length={topic:'voiceLength',target:Number.isFinite(wanted)&&wanted>0?wanted:null,actual:null,state:'uncertain'};
   const signal={topic:'voiceSignal',actual:null,state:'uncertain'};
-  const review={kind:'voice',checks:[{topic:'voiceRequest',state:!accepted?'uncertain':same?'match':'different'},length,signal]};
+  const review={kind:'voice',checks:[{topic:'voiceRequest',state},length,signal]};
   try {
     const source=await resolveAudio(assetId);
     const wave=await readVoiceWave(source.path);

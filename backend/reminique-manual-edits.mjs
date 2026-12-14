@@ -409,11 +409,15 @@ export function storeEditOutcomes(db,asset,rows,blocked,now,onInsert){
 
 function outcomeHistory(db,blocked,filter,args,project,now){
   const groups=new Map();
+  // Count the proposal once even when it reached several distinct outputs.
+  const linked=db.prepare(`SELECT delivery,reused,picked,choice,responded FROM memory_result_links
+    JOIN memory_result_feedback USING(asset,field) WHERE owner=? AND field=?`);
   const query=db.prepare(`SELECT asset,kind,scene,field,proposed,outcome,at,delivery,reused,picked,choice,responded,
     CASE WHEN asset GLOB 'work:canvas:*' THEN 'director' WHEN asset GLOB 'work:*' THEN 'composer' END AS origin
     FROM memory_edit_outcomes LEFT JOIN memory_result_feedback USING(asset,field)
     WHERE at>? AND at<=?`+filter+' ORDER BY at DESC');
-  for(const {asset,kind,scene,field,proposed,outcome,at,origin,delivery,reused,picked,choice,responded} of query.iterate(...args)){
+  for(const observation of query.iterate(...args)){
+    const {asset,kind,scene,field,proposed,outcome,at,origin}=observation;
     let value;
     try{value=JSON.parse(proposed)}catch{continue}
     if(!validScene(kind,scene)||!valid(kind,field,value)||!allowed(kind,field,blocked)||
@@ -423,7 +427,10 @@ function outcomeHistory(db,blocked,filter,args,project,now){
       automatic:0,kept:0,changed:0,selected:0,revised:0,skipped:0,dates:new Map()});
     const row=groups.get(key);
     row[outcome]++;
-    if(delivery&&!origin&&!(kind==='voice'&&blocked.has('voiceRequest'))){
+    const outputs=linked.all(asset,field);
+    if(!origin)outputs.push(observation);
+    for(const {delivery,reused,picked,choice,responded} of outputs){
+      if(!delivery||kind==='voice'&&blocked.has('voiceRequest'))continue;
       const result=row.results??={match:0,different:0,uncertain:0,reused:0,picked:0,again:0,ask:0};
       result[delivery]++;
       result.reused+=reused;

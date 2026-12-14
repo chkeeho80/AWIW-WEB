@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { isWorkspaceRequest } from './reminique-assist.mjs';
 
 const lifetime=90*86400000;
-const fields={
+export const resultTopics={
   image:{shape:'imageShape'},video:{shape:'direction',seconds:'duration',generateAudio:'sound'},
   music:{bpm:'tempo',seconds:'musicLength'},voice:{voice:'voiceRequest'},sfx:{seconds:'sfxLength'},
 };
@@ -22,6 +22,26 @@ export function setupResultFeedback(db){
     PRIMARY KEY(asset,field)) WITHOUT ROWID;
     CREATE TRIGGER IF NOT EXISTS memory_drop_result_feedback AFTER DELETE ON memory_edit_outcomes BEGIN
       DELETE FROM memory_result_feedback WHERE asset=OLD.asset AND field=OLD.field;
+    END;
+    CREATE TABLE IF NOT EXISTS memory_result_runs(
+      run TEXT NOT NULL,slot INTEGER NOT NULL,owner TEXT NOT NULL,field TEXT NOT NULL,
+      scope TEXT NOT NULL,source TEXT NOT NULL,at INTEGER NOT NULL,
+      PRIMARY KEY(run,slot,owner,field)) WITHOUT ROWID;
+    CREATE INDEX IF NOT EXISTS memory_runs_owner ON memory_result_runs(owner,field);
+    CREATE TABLE IF NOT EXISTS memory_result_links(
+      asset TEXT NOT NULL,field TEXT NOT NULL,owner TEXT NOT NULL,run TEXT NOT NULL,
+      parent TEXT NOT NULL,PRIMARY KEY(asset,field)) WITHOUT ROWID;
+    CREATE INDEX IF NOT EXISTS memory_links_owner ON memory_result_links(owner,field);
+    CREATE TRIGGER IF NOT EXISTS memory_drop_runs AFTER DELETE ON memory_edit_outcomes BEGIN
+      DELETE FROM memory_result_runs WHERE owner=OLD.asset AND field=OLD.field;
+      DELETE FROM memory_result_links WHERE owner=OLD.asset AND field=OLD.field;
+    END;
+    CREATE TRIGGER IF NOT EXISTS memory_drop_link AFTER DELETE ON memory_result_links BEGIN
+      DELETE FROM memory_result_feedback WHERE asset=OLD.asset AND field=OLD.field;
+    END;
+    CREATE TRIGGER IF NOT EXISTS memory_exclude_link AFTER INSERT ON excluded BEGIN
+      DELETE FROM memory_result_runs WHERE run IN (SELECT run FROM memory_result_links WHERE asset=NEW.asset);
+      DELETE FROM memory_result_links WHERE asset=NEW.asset OR parent=NEW.asset;
     END;`);
 }
 
@@ -30,7 +50,7 @@ export function setupResultFeedback(db){
 function delivery({kind,field,value},review){
   if(!review||review.unavailable||(review.kind||'image')!==kind)return;
   const check=topic=>review.checks?.find(c=>c.topic===topic);
-  const item=check(fields[kind]?.[field]);
+  const item=check(resultTopics[kind]?.[field]);
   if(!item)return;
   if(kind==='voice'||kind==='sfx'){
     const signal=check(kind+'Signal');
@@ -63,22 +83,24 @@ export function createResultFeedback({open,settings,now,allowed,resultAsset}){
       .run(asset,outcome.field,state,stamp);
     return state==='match';
   }
-  function issue(asset,scope){
+  function issue(asset,scope,parent,parentStamp){
     const time=now();
     for(const [key,row] of tickets)if(row.until<=time)tickets.delete(key);
     if(tickets.size>=32)tickets.delete(tickets.keys().next().value);
     const ticket=randomUUID();
-    tickets.set(ticket,{asset,scope,until:time+86400000});
+    tickets.set(ticket,{asset,scope,parent,parentStamp,until:time+86400000});
     return ticket;
   }
   function visible(db,asset,blocked,time){
     const stamp=revision(asset);
     if(!stamp)return [];
-    return db.prepare(`SELECT field,kind,proposed,choice,version FROM memory_result_feedback
-      JOIN memory_edit_outcomes USING(asset,field) WHERE asset=? AND stamp=? AND delivery='match'
-      AND at>? AND at<=? AND NOT EXISTS(SELECT 1 FROM excluded WHERE asset=?) ORDER BY field`)
+    return db.prepare(`SELECT f.field,kind,proposed,choice,version FROM memory_result_feedback f
+      LEFT JOIN memory_result_links l USING(asset,field)
+      JOIN memory_edit_outcomes o ON o.asset=coalesce(l.owner,f.asset) AND o.field=f.field
+      WHERE f.asset=? AND stamp=? AND delivery='match'
+      AND at>? AND at<=? AND NOT EXISTS(SELECT 1 FROM excluded WHERE asset=?) ORDER BY f.field`)
       .all(asset,stamp,time-lifetime,time,asset).filter(row=>allowed(row.kind,row.field,blocked)&&
-        !blocked.has(fields[row.kind]?.[row.field]));
+        !blocked.has(resultTopics[row.kind]?.[row.field]));
   }
 
   function respond(body){
@@ -90,7 +112,7 @@ export function createResultFeedback({open,settings,now,allowed,resultAsset}){
     const entry=tickets.get(ticket),time=now();
     if(!entry||entry.asset!==asset||entry.until<=time)throw invalid(409);
     const {scope,blocked}=settings();
-    if(!scope||scope!==entry.scope)throw invalid(409);
+    if(!scope||scope!==entry.scope||entry.parent&&revision(entry.parent)!==entry.parentStamp)throw invalid(409);
     const db=open();
     const rows=visible(db,asset,blocked,time);
     if(!rows.length)throw invalid(409);

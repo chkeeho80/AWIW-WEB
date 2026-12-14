@@ -125,8 +125,8 @@ export function renderModelExperience(data,L,esc) {
       <summary>${L('레미니크 제안 이후','After Reminique suggestions')}</summary>
       <p>${L('지난 90일간 저장한 설정을 제안값별로 모았어요. 만들기와 디렉터에서 적용한 값을 직접 고쳐 저장하면 같은 기록을 갱신해요. 자동 저장이나 닫은 제안으로 취향을 판단하지 않아요.',
         'Settings saved in the last 90 days, grouped by suggested value. Saving an edit in Create or Director updates that same record. Automatic saves and dismissed suggestions do not count as preferences.')}</p>
-      ${outcomes.some(row=>row.results)?`<p>${L('홈에서 적용한 설정을 저장본과 대조해요. 음성은 낭독기에 전달된 설정과 신호를 확인해요. 후보 선택과 작품에 다시 쓴 횟수는 설정별로 한 결과당 한 번만 세고, 만족 여부는 직접 남긴 의견으로만 확인해요.',
-        'Home checks applied settings against saved results. Voice checks cover the reader request and audio signal. Picks and reuse count once per result for each setting. Only your feedback tells us how well it worked.')}</p>`:''}
+      ${outcomes.some(row=>row.results)?`<p>${L('홈과 작품에서 적용한 설정을 저장본과 대조해요. 음성은 낭독기에 전달된 설정과 신호를 확인해요. 후보 선택과 작품에 다시 쓴 횟수는 설정별로 한 결과당 한 번만 세고, 만족 여부는 직접 남긴 의견으로만 확인해요.',
+        'Checks compare settings with saved results from Home and your works. Voice checks cover the reader request and audio signal. Picks and reuse count once per result for each setting. Only your feedback tells us how well it worked.')}</p>`:''}
       ${outcomes.map(outcome).join('')}</details>`:'';
     if(!edits.length)return review;
     function status(row){

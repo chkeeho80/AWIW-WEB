@@ -4,6 +4,7 @@ import { BRAIN_ORDER } from './ai-brain.mjs';
 import { FIRST_PICTURE_MODELS } from './first-picture.mjs';
 import { HOME_MEDIA_MODELS } from './home-media.mjs';
 import { isWorkspaceRequest } from './reminique-assist.mjs';
+import { createWorkResults } from './reminique-work-results.mjs';
 import { createWorkControls } from './reminique-work-controls.mjs';
 import { requestIntent, requestWords, skipsMemory } from './reminique-intent.mjs';
 import { pictureTargets } from './reminique-picture.mjs';
@@ -100,9 +101,10 @@ function writerId(brain) {
     brain.kind === 'paid' && BRAIN_ORDER.includes(brain.provider) ? brain.provider : null;
 }
 
-export function createModelExperience({open,status,now=Date.now,allowPictureSuggestion,resultAsset}) {
+export function createModelExperience({open,status,now=Date.now,allowPictureSuggestion,resultAsset,workMedia}) {
   const pending = new Map();
   const results=createResultFeedback({open,settings,now,allowed,resultAsset});
+  const works=createWorkResults({open,settings,now,allowed,optedOut,results,resultAsset,workMedia});
   const controls=createWorkControls({open,settings,now,optedOut});
   const corrections = createCorrectionChoices({open,settings,now,painters,allowPictureSuggestion});
   const routing = createWriterRouting({open,settings,now,allowPictureSuggestion,writers,selection});
@@ -144,8 +146,9 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
     const eligible=composerChoices(open(),blocked,now(),surface,idea,stated,current.style,project,body.fixed);
     return controls.propose(body,eligible,current.scope);
   }
-  function report(body) {
+  function report(body,signal) {
     if (!isWorkspaceRequest()) throw failure(403);
+    if(body?.action==='works'||body?.action==='inspect')return works.request(body,signal);
     if(body?.action==='result')return results.respond(body);
     if(body?.action==='control')return controls.issue(body);
     const db = open();
@@ -165,6 +168,7 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
         pending.clear();
         controls.clear();
         results.clear();
+        works.clear();
         routing.clear();
       } catch (error) { db.exec('ROLLBACK'); throw error; }
     }
@@ -378,5 +382,9 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
     corrections.reuse(...args);
     results.observe(...args);
   }
-  return {begin,claim,report,recall,commitControls:controls.commit,reuse,writer:routing.prepare};
+  function commitControls(...args){
+    controls.commit(...args);
+    works.capture(...args);
+  }
+  return {begin,claim,report,recall,commitControls,reuse,writer:routing.prepare};
 }
