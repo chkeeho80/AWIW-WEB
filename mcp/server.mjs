@@ -24,13 +24,17 @@ import { YOUTUBE_MUTATION_ACTIONS } from './app-youtube-tools.mjs';
 import { youtubeMcpToolError } from './youtube-public-errors.mjs';
 
 const outputSchema = z.strictObject({ data: z.record(z.string(), z.unknown()) });
+// Which arguments failed this app's own schema check: field path and Zod's message only,
+// never a provider or server text, so the AI can correct its call instead of guessing.
+const argumentIssues = error => Array.isArray(error?.issues) ? error.issues.slice(0, 8).map(issue => ({
+  field: (issue.path || []).map(String).join('.').slice(0, 120) || '(arguments)', problem: String(issue.message || issue.code || 'invalid').slice(0, 200) })) : undefined;
 const messages = {
   400: 'Check the tool arguments.', 404: 'The requested AWIW record or feature was not found.',
   401: 'The configured provider credential was not accepted. Check the corresponding AWIW settings.',
   403: 'This operation is not available for the requested record.',
   409: 'The request conflicts with the current record or running operation. Read its state before continuing.', 413: 'The request or response exceeds the size limit.',
   499: 'The request was cancelled.', 502: 'AWIW is unavailable or returned an unsupported response. Check the running server and URL.',
-  503: 'The AWIW connection is closing.', 504: 'AWIW did not respond within the configured timeout.',
+  503: 'AWIW or an outside service it needed is temporarily unavailable (for example a provider did not answer in time, or AWIW is shutting down). Wait, then repeat the same read once.', 504: 'AWIW did not respond within the configured timeout.',
   501: 'The requested task owner is not available.',
   428: 'Choose the Civitai browsing levels in AWIW settings before using the catalog.',
   429: 'The request path is temporarily rate limited. Pause requests, keep the original request and operation IDs, then read their current state before any further action. Do not repeatedly retry or submit a replacement write. A retry delay is included only when a valid Retry-After header was provided.',
@@ -159,7 +163,8 @@ export function createAwiwMcpServer({ http, profile, capabilities, actor: suppli
             graphLocation: 'structuredContent.data' } }) : serialized;
         return { content: [{ type: 'text', text }, ...(image ? [image] : [])], structuredContent };
       } catch (error) {
-      const status = Number.isInteger(error?.statusCode) ? error.statusCode : name.startsWith('awiw_youtube_') && error instanceof z.ZodError ? 400 : 500;
+      const status = Number.isInteger(error?.statusCode) ? error.statusCode : error instanceof z.ZodError ? 400 : 500;
+        const issues = status === 400 ? argumentIssues(error?.argumentIssues ? { issues: error.argumentIssues } : error) : undefined;
         const uncertain = [499, 500, 502, 503, 504].includes(status);
         const composerOperation = /^awiw_(image_edit|video|music|voice)_(generate|save)$/.exec(name);
         const recovery = ['awiw_image_generate', 'awiw_image_save'].includes(name) && (uncertain || status === 409)
@@ -233,7 +238,7 @@ export function createAwiwMcpServer({ http, profile, capabilities, actor: suppli
         const retryAfterMs = status === 429 && Number.isSafeInteger(error?.retryAfterMs)
           && error.retryAfterMs >= 0 && error.retryAfterMs <= 86400000 ? error.retryAfterMs : undefined;
         const result = { error: { ...(youtubeError ? { ...youtubeError, status } : { code: `AWIW_${status}`, status, message: (messages[status] ?? 'The AWIW request could not be completed.') + recovery,
-          ...(validation ? { validation } : {}) }), ...(status === 429 ? { nextAction: 'wait-then-read-original-state', automaticRetry: false,
+          ...(validation ? { validation } : {}), ...(issues ? { issues } : {}) }), ...(status === 429 ? { nextAction: 'wait-then-read-original-state', automaticRetry: false,
             ...(retryAfterMs === undefined ? {} : { retryAfterMs }) } : {}) } };
         // Never forward provider errors, raw HTML or command lines to the client.
         return { isError: true, content: [{ type: 'text', text: JSON.stringify(result) }], structuredContent: result };
@@ -273,7 +278,7 @@ export function createAwiwMcpServer({ http, profile, capabilities, actor: suppli
       entries: registrations.map(({ name, definition, appEffect }) => ({ ...definition, name, appEffect })),
       dispatch: async (name, args, context) => {
         const target = dispatchers.get(name), parsed = target?.schema.safeParse(args);
-        if (!parsed?.success) throw Object.assign(new Error(), { statusCode: 400 });
+        if (!parsed?.success) throw Object.assign(new Error(), { statusCode: 400, argumentIssues: parsed?.error?.issues });
         return target.callback(parsed.data, context);
       },
     });
@@ -289,10 +294,11 @@ export function createAwiwMcpServer({ http, profile, capabilities, actor: suppli
           const mode = status === 403 && ['read', 'action', 'owner_request'].includes(error?.gatewayMode) ? error.gatewayMode : null;
           const gatewayName = mode ? ({ read: APP_GATEWAY_NAMES.read, action: APP_GATEWAY_NAMES.action, owner_request: APP_GATEWAY_NAMES.ownerRequest })[mode] : undefined;
           const argumentShape = status === 400 ? gatewayArgumentValidationHint(error) : undefined;
+          const issues = status === 400 && !argumentShape ? argumentIssues(error?.argumentIssues ? { issues: error.argumentIssues } : error) : undefined;
           const youtubeError = youtubeMcpToolError(error?.youtube, { toolName:input?.toolName, status });
           const result = { error: youtubeError ? { ...youtubeError, status } : argumentShape ? { ...argumentShape, status } : { code: `AWIW_${status}`, status,
             message: gatewayName ? `This tool must use ${gatewayName}. Read awiw_app_describe for its exact invocation and schema; the original permission and owner-confirmation policy is unchanged. No underlying tool was executed by this rejected invocation.` : messages[status] ?? 'The AWIW request could not be completed.',
-            ...(gatewayName ? { gatewayName } : {}) } };
+            ...(gatewayName ? { gatewayName } : {}), ...(issues ? { issues } : {}) } };
           return { isError: true, content: [{ type: 'text', text: JSON.stringify(result) }], structuredContent: result };
         }
       });

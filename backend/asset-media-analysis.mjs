@@ -232,7 +232,7 @@ export async function createAssetMediaAnalysis({ directory, resolveAssetFile, re
       audio: { present: Boolean(audio), ...(audio ? { sampleRate: audio.sampleRate, channels: audio.channels, duration: audio.duration, startTime: audio.startTime ?? null } : {}) } },
       ...(includeAsr ? { asr: await models() } : {}), limits: { maxRangeSeconds: 30, maxFrameCount: 12, maxPartBytes: MAX_PART_BYTES },
       methodVersion: METHOD, originalPreserved: true, analysisIsPerception: false,
-      next: { prepare: { method: 'POST', path: '/api/mcp/media-analysis/prepare', required: ['requestId', 'assetId', 'sourceRevision', 'range'],
+      next: { prepare: { tool: 'awiw_media_analysis_prepare', required: ['requestId', 'assetId', 'sourceRevision', 'range'],
         assetId: id, sourceRevision: info.revision } }, limitations: [...limitations] };
   }
   async function inspect(id, options) { try { return await inspectInner(id, options); } catch (error) { throw safeError(error); } }

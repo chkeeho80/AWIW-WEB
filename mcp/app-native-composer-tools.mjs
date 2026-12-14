@@ -18,7 +18,7 @@ const keys = (input, except = ['environmentId']) => Object.fromEntries(Object.en
 const editRoute = input => environmentRoute(input) + '/image/edit';
 const advancedRoute = input => environmentRoute(input) + '/mcp-image-advanced';
 const effect = (domain, action, confirmation = 'none') => ({ domain, action, confirmation, summary: `${domain}: ${action}` });
-const recovery = 'Keep the original lowercase UUID requestId. After a lost reply read the corresponding native_request_get; repeat only that same intent. Missing retained history never proves no generation occurred. A cancelled wait does not undo accepted work.';
+const recovery = 'Keep the original lowercase UUID requestId. After a lost reply read the matching request tool (image_advanced_request_get, image_edit_native_request_get or voice_native_request_get); repeat only that same intent. Missing retained history never proves no generation occurred. A cancelled wait does not undo accepted work.';
 
 // App-only definitions use existing Composer owners, never a caller-selected
 // HTTP path/graph/runtime. Legacy Creative tools and their schemas stay intact.

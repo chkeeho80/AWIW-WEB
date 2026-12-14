@@ -170,10 +170,10 @@ export function createCivitaiClient({fetchImpl=fetch,tokenProvider=()=>'',baseUr
         ...(typeof item.detected==='boolean'?{detected:item.detected}:{})};
     });
   }
-  async function request(path,{signal,method='GET',body,limit=8*1024*1024,expectedCredentialHash}={}) {
+  async function request(path,{signal,method='GET',body,limit=8*1024*1024,expectedCredentialHash,timeoutMs=25000}={}) {
     const token=await tokenProvider();
     if(expectedCredentialHash!==undefined&&(!/^[a-f0-9]{64}$/.test(expectedCredentialHash)||createHash('sha256').update(token||'').digest('hex')!==expectedCredentialHash))throw fail(409,'The Civitai credential changed. Review the current account before continuing.');
-    const requestSignal=signal?AbortSignal.any([signal,AbortSignal.timeout(25000)]):AbortSignal.timeout(25000);
+    const wait=Number.isSafeInteger(timeoutMs)&&timeoutMs>0&&timeoutMs<=120000?timeoutMs:25000,requestSignal=signal?AbortSignal.any([signal,AbortSignal.timeout(wait)]):AbortSignal.timeout(wait);
     let response;
     try{response=await fetchImpl(baseUrl+path,{method,headers:{Accept:'application/json','User-Agent':'AWIW-WEB/0.3',...(token?{Authorization:'Bearer '+token}:{}),...(body?{'Content-Type':'application/json'}:{})},body:body?JSON.stringify(body):undefined,redirect:'error',signal:requestSignal});}catch(error){if(signal?.aborted)throw fail(499,'The operation was cancelled.');throw networkFailure(error);}
     if(!response.ok){const retry=response.headers.get('retry-after'),retryAfterMs=retry?(Number.isFinite(Number(retry))?Math.max(0,Number(retry)*1000):Math.max(0,Date.parse(retry)-Date.now())):0;await discardResponse(response);throw Object.assign(fail([401,403,404,429,503,504].includes(response.status)?response.status:502,response.status===404?'No public Civitai result was found.':response.status===429?'Civitai is rate limiting requests. Retry later.':response.status===401||response.status===403?'Civitai refused this request. Check the API key and resource access.':'Civitai returned an error ('+response.status+').'),{retryAfterMs:Number.isFinite(retryAfterMs)?Math.min(retryAfterMs,24*60*60*1000):0});}

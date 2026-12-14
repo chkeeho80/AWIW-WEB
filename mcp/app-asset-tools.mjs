@@ -68,6 +68,26 @@ function project(value) {
 const changed = (destructive = false, idempotent = false, external = false) => ({ readOnlyHint: false, destructiveHint: destructive, idempotentHint: idempotent, openWorldHint: external });
 const effect = (domain, action, confirmation, summary) => ({ domain, action, confirmation, summary });
 
+// Civitai sample images carry their whole ComfyUI graph in meta (about 45 KB each); the AI gets
+// the generation facts and a bounded prompt instead, so one model read stays small.
+const sampleMeta = meta => meta && typeof meta === 'object' ? Object.fromEntries(Object.entries(meta)
+  .filter(([key, value]) => key !== 'comfy' && (typeof value !== 'object' || value === null || JSON.stringify(value).length <= 2000))
+  .map(([key, value]) => [key, typeof value === 'string' && value.length > 1200 ? value.slice(0, 1200) + '…' : value])) : meta;
+function modelDetail(value) {
+  const images = value?.civitai?.version?.images;
+  if (!Array.isArray(images)) return value;
+  return { ...value, civitai: { ...value.civitai, version: { ...value.civitai.version, images: images.map(image => image && typeof image === 'object' ? { ...image, meta: sampleMeta(image.meta) } : image) } } };
+}
+function promptCatalog(value, input = {}) {
+  const data = value?.data && typeof value.data === 'object' && !Array.isArray(value.data) ? value.data : value;
+  if (!Array.isArray(data?.styles)) return value;
+  const wanted = new Set(input.styleIds || []);
+  const offset = input.styleOffset || 0, page = 150, more = !wanted.size && offset + page < data.styles.length;
+  const styles = wanted.size ? data.styles.filter(style => wanted.has(style?.id)) : data.styles.slice(offset, offset + page).map(style => ({ id: style?.id, name: style?.name, group: style?.group }));
+  const result = { ...data, styles, styleCount: data.styles.length, stylesDetail: wanted.size ? 'full' : 'names', ...(more ? { nextStyleOffset: offset + page } : {}) };
+  return data === value ? result : { ...value, data: result };
+}
+
 export function createAppAssetTools(http) {
   const tools = [];
   const add = (name, description, shape, request, appEffect, annotations = readonlyHints, projection = project) => {
@@ -85,7 +105,7 @@ export function createAppAssetTools(http) {
     input => ({ path: '/api/model-assets', query: { ...selectedFields(input, ['group', 'sourceId', 'folder', 'status', 'base', 'family', 'metadata', 'sort', 'scope', 'purpose', 'componentKind', 'offset', 'limit']), q: input.query || '', view: 'summary' } }),
     read('assets', 'models-search', 'Search registered local model files and packages.'));
   add('model_get', 'Read one exact local model asset. Package rows do not acquire physical file actions merely because they are listed. Local paths and metadata can be private source data.',
-    { assetId: id }, input => ({ path: `/api/model-assets/${enc(input.assetId)}` }), read('assets', 'model-get', 'Inspect one selected model asset.'));
+    { assetId: id }, input => ({ path: `/api/model-assets/${enc(input.assetId)}` }), read('assets', 'model-get', 'Inspect one selected model asset.'), readonlyHints, value => project(modelDetail(value)));
   add('model_sources_list', 'List unified model source folders and model-purpose facets without scanning them.',
     { scope: z.enum(['all', 'models', 'components']).optional(), purpose: text(100).optional() }, input => ({ path: '/api/model-assets/sources', query: input }), read('assets', 'model-sources-list', 'Read registered model source folders.'));
   add('model_related_images', 'Read a page of local images related to one exact registered model.',
@@ -110,13 +130,13 @@ export function createAppAssetTools(http) {
     { action: z.enum(['start', 'pause', 'resume']), sourceIds: uniqueIds.optional(), jobId: id.optional() }, input => ({ method: 'POST', path: '/api/components/hashes', body: input }), write('assets', 'components-hashes', 'Control the selected component hashing operation.'), changed());
 
   add('ai_brain_read', 'Read which AI answers AWIW features now: kind paid (a signed-in paid AI, chosen in the order Claude, Codex, Grok, Gemini), local (the small AI on this PC) or none. Lists the connected paid AIs and the local AI state (ready, missing download bytes). refresh re-checks sign-ins.',
-    { refresh: z.boolean().optional() }, input => ({ path: '/api/ai/brain' + (input.refresh ? '?refresh=1' : '') }), read('assets', 'ai-brain', 'Read which AI answers app features.'));
+    { refresh: z.boolean().optional() }, input => ({ path: '/api/ai/brain', ...(input.refresh ? { query: { refresh: '1' } } : {}) }), read('assets', 'ai-brain', 'Read which AI answers app features.'));
   add('onboarding_state', 'Read whether Home shows the first-run welcome flow: firstRun is true while no user model or image folder is registered, or once the flow has begun (step is set) until it is finished or skipped. step names the last finished step.',
     {}, () => ({ path: '/api/onboarding' }), read('assets', 'onboarding-state', 'Read the Home first-run state.'));
   add('onboarding_progress', 'Record the last finished step of the Home first-run welcome flow, so Home resumes after it. Steps in order: assets (model and image folders brought in or declined), engine (drawing engine ready, preparing or deferred), civitai (Civitai key checked, saved or skipped), ai (AI partner chosen), picture (first picture made or declined).',
-    { step: z.enum(['assets', 'engine', 'civitai', 'ai', 'picture']) }, input => ({ method: 'POST', path: '/api/onboarding/progress', body: input }), write('assets', 'onboarding-progress', 'Record a Home first-run step.'));
+    { step: z.enum(['assets', 'engine', 'civitai', 'ai', 'picture']) }, input => ({ method: 'POST', path: '/api/onboarding/progress', body: input }), write('assets', 'onboarding-progress', 'Record a Home first-run step.'), changed(false, true));
   add('onboarding_finish', 'Mark the Home first-run welcome flow finished or skipped, so Home shows the regular dashboard. Use only when the user finished or declined the welcome flow.',
-    { outcome: z.enum(['finished', 'skipped']) }, input => ({ method: 'POST', path: '/api/onboarding/complete', body: input }), write('assets', 'onboarding-finish', 'Close the Home first-run welcome flow.'));
+    { outcome: z.enum(['finished', 'skipped']) }, input => ({ method: 'POST', path: '/api/onboarding/complete', body: input }), write('assets', 'onboarding-finish', 'Close the Home first-run welcome flow.'), changed(false, true));
   add('first_picture_models', 'Read the three first-picture image models (z-image-turbo, krea2, moss-image) with whether this PC already has each one and the bytes a download would need, plus the drawing engine and the current first-picture job.',
     {}, () => ({ path: '/api/first-picture' }), read('assets', 'first-picture-models', 'Read the first-picture models and job.'));
   add('first_picture_suggest', 'Turn the idea of the user into an English image prompt and pick the best of the three first-picture models, preferring one already on this PC (z-image-turbo when unsure). Uses the app AI picker; without any AI the idea itself becomes the prompt with z-image-turbo. Returns model, prompt, shape and a short reason.',
@@ -127,7 +147,7 @@ export function createAppAssetTools(http) {
   add('first_picture_job', 'Read the first-picture job: status downloading, generating, saving, complete, failed or stopped, download bytes, generation progress and the saved asset.',
     {}, () => ({ path: '/api/first-picture/job' }), read('assets', 'first-picture-job', 'Read the first-picture progress.'));
   add('first_picture_stop', 'Stop the running first-picture job. A model download already started keeps its own Model Hub job.',
-    {}, () => ({ method: 'POST', path: '/api/first-picture/stop', body: {} }), write('assets', 'first-picture-stop', 'Stop making the first picture.'));
+    {}, () => ({ method: 'POST', path: '/api/first-picture/stop', body: {} }), write('assets', 'first-picture-stop', 'Stop making the first picture.'), changed(false, true));
   add('home_sky', 'Read the results made on Home, newest first: asset id, kind, the idea of the user, model and time. Home shows them as its sky of stars.',
     {}, () => ({ path: '/api/home/sky' }), read('assets', 'home-sky', 'Read the results made on Home.'));
   add('home_suggest', 'Turn one sentence of the user into a Home one-shot result plan: which kind (image, video, music, sfx sound effect or voice; auto lets the AI decide), which model, the prompt (English description; for music the style tags plus lyrics; for voice the exact words to say plus voice, language and delivery instruction), shape, seconds and a short reason. Uses the app AI picker; without any AI the sentence becomes the prompt of the first model of the kind (image when auto).',
@@ -142,7 +162,7 @@ export function createAppAssetTools(http) {
   add('home_job', 'Read the running Home job: status downloading, preparing, generating, saving, complete, failed or stopped, progress and the saved result.',
     {}, () => ({ path: '/api/home/job' }), read('assets', 'home-job', 'Read the Home making progress.'));
   add('home_stop', 'Stop the running Home job.',
-    {}, () => ({ method: 'POST', path: '/api/home/stop', body: {} }), write('assets', 'home-stop', 'Stop making on Home.'));
+    {}, () => ({ method: 'POST', path: '/api/home/stop', body: {} }), write('assets', 'home-stop', 'Stop making on Home.'), changed(false, true));
   add('asset_folder_inspect', 'Count models, LoRAs and images in one absolute local folder the user named, using the app layout when it is ComfyUI, Stability Matrix, WebUI/Forge, Fooocus or InvokeAI. Read-only: nothing is registered.',
     { path: localFolder }, input => ({ path: '/api/asset-folders/inspect', query: { path: input.path } }), read('assets', 'folder-inspect', 'Count the models and images in one chosen folder.'));
   add('asset_folders_discover', 'Look through drive roots and the user folders (two levels down) for folders other image apps use for models and outputs (ComfyUI, Stability Matrix, WebUI/Forge, Fooocus, InvokeAI, hand-made models/output folders) and count their models, LoRAs and images. Read-only: nothing is registered. Use asset_sources_register only for folders the user chose.',
@@ -290,7 +310,8 @@ export function createAppAssetTools(http) {
     async (input, options) => { const current = await readWorks(input.kind, options), state = structuredClone(current.state); if (state.tombstones?.some(row => row.id === input.workId)) return { revision: current.revision, removed: true, unchanged: true }; const item = state.items.find(row => row.id === input.workId); if (!item) throw error(404, 'The selected saved work was not found.'); if (current.revision !== input.expectedRevision) throw error(409, 'Saved works changed. Read the latest revision before deletion.'); item.deletedAt = new Date().toISOString(); state.openIds = state.openIds.filter(value => value !== item.id); if (state.activeId === item.id) state.activeId = state.openIds[0] || ''; const saved = await commitWorks(input.kind, current, state, options); return { revision: saved.revision, removed: saved.state.tombstones?.some(row => row.id === input.workId) === true }; });
 
   const readPrompts = async options => { const value = await http.request({ path: '/api/prompts/state' }, options); if (!Number.isSafeInteger(value?.revision) || !value?.state || !Array.isArray(value.state.saved)) throw error(502, 'The current prompt owner did not return a valid state.'); return value; };
-  add('prompt_catalog', 'Read the existing prompt style/color/material catalog without changing draft state.', {}, () => ({ path: '/api/prompts/catalog' }), read('prompts', 'catalog', 'Read prompt authoring materials.'));
+  add('prompt_catalog', 'Read the existing prompt style/color/material catalog without changing draft state. Without styleIds the styles come as a name list (id, name, group), 150 per page from styleOffset (nextStyleOffset when more remain), and every other section in full; pass up to 20 styleIds to read those styles in full.',
+    { styleIds: z.array(text(200)).max(20).optional(), styleOffset: z.number().int().min(0).max(100000).optional() }, () => ({ path: '/api/prompts/catalog' }), read('prompts', 'catalog', 'Read prompt authoring materials.'), readonlyHints, (value, input) => project(promptCatalog(value, input)));
   custom('prompts_search', 'Search saved prompts or reusable prompt-library entries. Text is returned only when includeText is explicitly selected; other drafts and browser selection remain unchanged.',
     { collection: z.enum(['saved', 'library']).default('saved'), query: text(500).optional(), includeText: z.boolean().default(false), ...page }, read('prompts', 'search', 'Search shared prompt assets.'), readonlyHints,
     async (input, options) => { const current = await readPrompts(options), rows = current.state[input.collection].filter(item => !input.query || [item.title, ...(item.tags || [])].join(' ').toLowerCase().includes(input.query.toLowerCase())); return { revision: current.revision, total: rows.length, items: rows.slice(input.offset, input.offset + input.limit).map(item => ({ ...selectedFields(item, ['id', 'title', 'authoring_format', 'tags', 'favorite', 'updated_at']), ...(input.includeText ? input.collection === 'saved' ? { ...composeDraftOutput(item) } : { text: item.text } : {}) })) }; });

@@ -106,7 +106,7 @@ export function createAwiwHttpClient({ url = 'http://127.0.0.1:4173', fetchImpl 
   const run = async (request, options) => {
     if (closed) throw fail(503, 'The AWIW client is closed.');
     const requestFields = fields(request), optionFields = fields(options);
-    if (Object.keys(requestFields).some(key => !['method', 'path', 'query', 'body'].includes(key))
+    if (Object.keys(requestFields).some(key => !['method', 'path', 'query', 'body', 'timeoutMs'].includes(key))
       || Object.keys(optionFields).some(key => !['signal', 'actor', 'operationExecution'].includes(key))) throw fail(400, 'Use supported API request fields.');
     const signal = optionFields.signal?.value;
     const suppliedActor = optionFields.actor?.value, actor = sanitizeMcpActor(suppliedActor);
@@ -136,7 +136,10 @@ export function createAwiwHttpClient({ url = 'http://127.0.0.1:4173', fetchImpl 
     const abort = (status, message) => { if (!controller.signal.aborted) controller.abort(fail(status, message)); };
     const callerAbort = () => abort(499, 'The AWIW request was cancelled.');
     signal?.addEventListener('abort', callerAbort, { once: true });
-    const timer = setTimeout(() => abort(504, 'The AWIW request timed out.'), timeoutMs);
+    // A tool may wait longer for one known slow provider call, never beyond two minutes.
+    const waitMs = requestFields.timeoutMs?.value;
+    if (waitMs !== undefined && (!Number.isSafeInteger(waitMs) || waitMs < 1 || waitMs > 120_000)) throw fail(400, 'Use supported API request fields.');
+    const timer = setTimeout(() => abort(504, 'The AWIW request timed out.'), waitMs ?? timeoutMs);
     let rejectAbort;
     const cancelled = new Promise((_, reject) => { rejectAbort = () => reject(controller.signal.reason); controller.signal.addEventListener('abort', rejectAbort, { once: true }); });
     const race = promise => Promise.race([promise, cancelled]);

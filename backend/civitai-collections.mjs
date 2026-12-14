@@ -170,12 +170,12 @@ export async function createCivitaiCollections({ dataDir, client, mediaURL = () 
     if (item.registeredAt) visible.revision = itemRevision(item);
     return visible;
   }
-  async function remote(path, { signal }) {
+  async function remote(path, { signal, timeoutMs }) {
     check(signal);
     let onAbort;
     const aborted = new Promise((_, reject) => { onAbort = () => reject(cancelled(signal)); signal.addEventListener('abort', onAbort, { once: true }); });
     try {
-      const result = await Promise.race([Promise.resolve().then(() => { check(signal); return client.request(path, { signal, limit: 6 * 1024 * 1024 }); }), aborted]);
+      const result = await Promise.race([Promise.resolve().then(() => { check(signal); return client.request(path, { signal, limit: 6 * 1024 * 1024, ...(timeoutMs ? { timeoutMs } : {}) }); }), aborted]);
       check(signal);
       return result;
     } catch (error) { if (signal.aborted) throw cancelled(signal); throw providerError(error); }
@@ -211,7 +211,7 @@ export async function createCivitaiCollections({ dataDir, client, mediaURL = () 
       const params = new URLSearchParams({ limit: '50', sort, nsfw: String(mature) });
       if (query) params.set('query', query);
       if (held) params.set('cursor', String(held.upstream));
-      const raw = await remote('/api/v1/collections?' + params, { signal });
+      const raw = await remote('/api/v1/collections?' + params, { signal, ...(sort === 'Most Followers' ? { timeoutMs: 80000 } : {}) });
       assertRatings(prefs, started);
       if (!Array.isArray(raw.items) || raw.items.length > 100) throw fail(502, 'Civitai returned an invalid collection search page.');
       const items = raw.items.filter(item => item?.type === 'Image' && ['Public', 'Unlisted'].includes(item.read)).map(item => {
