@@ -813,11 +813,11 @@
     },
     {
       "path": "src/home-cosmos.js",
-      "sha256": "ff9238dac4740da33acde29f0ad87b2ae9abb53d07dc8f24ec848505025049b1"
+      "sha256": "29aca7d8d146145e0eed7dab4368120120895e77828d5470defd404f9b8c0840"
     },
     {
       "path": "src/home-first-run.js",
-      "sha256": "7187202cff9e2e1c22a467d3861d04a57595a254d089b30c311a24dbc58443c8"
+      "sha256": "b66971909bc8b8ce7b4bb8725f31ac81cc48a361c5f5f0026f96c5ee202511e1"
     },
     {
       "path": "src/home-workspace.css",
@@ -1381,7 +1381,7 @@
     },
     {
       "path": "src/reminique-history.js",
-      "sha256": "83911fd14e09395c0b04279d5adf7396735126aa857c48a7f8f6735ec851c18c"
+      "sha256": "990f6b5c330d9ec2c62161a7053af5068df5cc983aa0363836dc7fb3728c3485"
     },
     {
       "path": "src/reminique-impressions.js",
@@ -1398,6 +1398,10 @@
     {
       "path": "src/reminique-light.js",
       "sha256": "dcfc52f1b6cc19398a137dc491bbd32760bcf86170eacecddb7e5212e361dc05"
+    },
+    {
+      "path": "src/reminique-model-experience.js",
+      "sha256": "e1da65fb39e2dcc6b32c144b8442dbe046c5ae1f84185b4a181d709ee40c30cf"
     },
     {
       "path": "src/reminique-patterns.js",
@@ -1755,8 +1759,8 @@
   "outputs": [
     {
       "path": "public/app/app.js",
-      "size": 504890,
-      "sha256": "51a330ab4068e45fde277df5ff235403bc2dce7a753e395bd781c2bd768351d2"
+      "size": 504954,
+      "sha256": "ad2d8124070565d010f934993eff94b41952cc3b630677bb27a4b05cc9dd6a76"
     },
     {
       "path": "public/app/chunks/ai-connection-settings-QDYHE6CR.js",
@@ -2124,9 +2128,9 @@
       "sha256": "543947477395848c68a18f5aa2ed0d446e0011381ded6c3c0370a00cc037e0c7"
     },
     {
-      "path": "public/app/chunks/reminique-space-ZZSD3OOU.js",
-      "size": 66484,
-      "sha256": "1e53b7f8a8f6cd9f9a64c5c3d38f45aa0ec6f1ba292264cfdef19b4b61bd54ac"
+      "path": "public/app/chunks/reminique-space-MVTHZYMQ.js",
+      "size": 71040,
+      "sha256": "a25f008586e265851453a65b151c126f3a33fa8c7117458f9248fff6f273f8a7"
     },
     {
       "path": "public/app/chunks/settings-globe-HZNZEVAA.js",
@@ -2416,7 +2420,7 @@
     "/src/library-reel.js": "/public/app/chunks/library-reel-JG4Q3YTJ.js",
     "/src/library-table.js": "/public/app/chunks/library-table-EQG54VXQ.js",
     "/src/records-day.js": "/public/app/chunks/records-day-NQDGMMG2.js",
-    "/src/reminique-space.js": "/public/app/chunks/reminique-space-ZZSD3OOU.js",
+    "/src/reminique-space.js": "/public/app/chunks/reminique-space-MVTHZYMQ.js",
     "/src/route-preload.js": "/public/app/route-preload.js",
     "/src/settings-globe.js": "/public/app/chunks/settings-globe-HZNZEVAA.js",
     "/src/synavique-talk.js": "/public/app/chunks/synavique-talk-2Z3W2KVR.js",

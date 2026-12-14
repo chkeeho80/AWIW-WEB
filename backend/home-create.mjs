@@ -27,7 +27,7 @@ const KIND_RULES = {
 const LIMIT = 200;
 const fail = (statusCode, message, code) => Object.assign(new Error(message), { statusCode, code });
 
-export function createHomeCreate({ dataDir, picture, media, ask, assetExists = null, now = () => new Date(), sleep = ms => new Promise(done => setTimeout(done, ms)) }) {
+export function createHomeCreate({ dataDir, picture, media, ask, modelExperience, assetExists = null, now = () => new Date(), sleep = ms => new Promise(done => setTimeout(done, ms)) }) {
   const file = resolve(dataDir, 'home', 'creations.json');
   let creations = null, current = null, writing = Promise.resolve();
 
@@ -80,6 +80,7 @@ export function createHomeCreate({ dataDir, picture, media, ask, assetExists = n
     if (kind !== 'auto' && !HOME_KINDS.includes(kind)) throw fail(400, 'Choose one of the kinds Home can make.', 'invalid-kind');
     const text = typeof idea === 'string' ? idea.trim() : '';
     if (!text || text.length > 600) throw fail(400, 'Describe it in a sentence or two.', 'invalid-idea');
+    const receipt = (kind === 'image' || kind === 'auto') ? modelExperience?.begin(text) : undefined;
     const [pictures, others] = await Promise.all([picture.models(), media.models()]);
     const models = { image: pictures.items.map(item => ({ ...item, strengths: FIRST_PICTURE_MODELS.find(row => row.id === item.id)?.strengths })), ...others };
     const kinds = kind === 'auto' ? HOME_KINDS : [kind];
@@ -107,18 +108,20 @@ export function createHomeCreate({ dataDir, picture, media, ask, assetExists = n
       if (defaults.duration === 'mediumLength' && !(data.seconds >= 7 && data.seconds <= 10)) data.seconds = 8;
     }
     if (data.kind === 'image') {
-      data = checkPictureProposal(text, data, brain.kind === 'none' ? null : defaults);
+      const checks = [];
+      data = checkPictureProposal(text, data, brain.kind === 'none' ? null : defaults, receipt && checks);
+      Object.assign(data, receipt?.(data, brain, checks));
     }
     return { ...data, shape: data.shape || (data.kind === 'image' ? 'square' : 'landscape'), brain, models: models[data.kind], environment: pictures.environment };
   }
 
-  async function create({ kind = 'image', idea = '', model, prompt, shape, lyrics, seconds, voice, language, instruction } = {}) {
+  async function create({ kind = 'image', idea = '', model, prompt, shape, pictureReceipt, lyrics, seconds, voice, language, instruction } = {}) {
     if (!HOME_KINDS.includes(kind)) throw fail(400, 'Choose one of the kinds Home can make.', 'invalid-kind');
     const running = await job();
     if (running && ACTIVE.includes(running.status)) throw fail(409, 'Home is already making something.', 'busy');
     const text = typeof idea === 'string' ? idea.trim().slice(0, 600) : '';
     const name = 'Home ' + (text.slice(0, 40) || kind);
-    const started = kind === 'image' ? await picture.create({ model, prompt, shape, name })
+    const started = kind === 'image' ? await picture.create({ model, prompt, shape, name, pictureReceipt })
       : await media.create({ kind, model, prompt, shape, lyrics, seconds, voice, language, instruction, name });
     current = { id: started.id, innerId: started.id, kind, idea: text, model: started.model || model, prompt: started.prompt, shape: started.shape,
       ...(kind === 'image' ? {} : { seconds: started.seconds, lyrics: started.lyrics || '', voice: kind === 'voice' ? started.voice : undefined }),

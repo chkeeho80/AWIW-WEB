@@ -8,6 +8,7 @@ import { choiceList, savedChoices } from './reminique-choices.mjs';
 import { referenceControls } from './reminique-context.mjs';
 import { patternControls } from './reminique-patterns.mjs';
 import { createWorkSignals } from './reminique-signals.mjs';
+import { createModelExperience, setupModelExperience } from './reminique-model-experience.mjs';
 
 const valid = id => typeof id==='string' && /^[\w-]{1,200}$/.test(id);
 const hair = new Set(['black','darkBrown','brown','blonde','red','gray','silver']);
@@ -131,6 +132,7 @@ export function createMemoryHistory({dataDir}) {
         CREATE TABLE IF NOT EXISTS memory_omitted(asset TEXT PRIMARY KEY);
       `);
       connection.prepare('INSERT OR IGNORE INTO memory_control VALUES(1,?,1)').run(started);
+      setupModelExperience(connection);
       db=connection;
       return db;
     } catch (error) { connection.close(); throw error; }
@@ -344,5 +346,6 @@ export function createMemoryHistory({dataDir}) {
     }catch(error){connection.exec('ROLLBACK');throw error;}
   }
   return { commit, message, saved, choice, status, read, setRecording, exclude, allowsReason, clarifyCompanion, signals,
+    modelExperience:createModelExperience({open,status}),
     close(){ closed=true; db?.close(); } };
 }

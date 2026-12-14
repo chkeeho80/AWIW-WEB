@@ -23,7 +23,7 @@ export const SUGGESTION_SCHEMA = Object.freeze({ type: 'object', additionalPrope
   properties: { model: { type: 'string', enum: FIRST_PICTURE_MODELS.map(item => item.id) }, prompt: { type: 'string', minLength: 1, maxLength: 1500 },
     shape: { type: 'string', enum: Object.keys(SHAPES) }, reason: { type: 'string', maxLength: 300 } } });
 
-export function createFirstPicture({ ask, listEnvironments, modelHub, comfyRequest, readPicture, pictureEditor, visionRuntime, sleep = ms => new Promise(done => setTimeout(done, ms)) }) {
+export function createFirstPicture({ ask, listEnvironments, modelHub, comfyRequest, readPicture, pictureEditor, visionRuntime, modelExperience, sleep = ms => new Promise(done => setTimeout(done, ms)) }) {
   let job = null;
   let checking = false;
   const environment = () => (listEnvironments() || []).find(item => item.setup?.managed && item.setup.origin === 'awiw') || null;
@@ -48,6 +48,7 @@ export function createFirstPicture({ ask, listEnvironments, modelHub, comfyReque
   async function suggest({ idea, language = 'ko' } = {}) {
     const text = typeof idea === 'string' ? idea.trim() : '';
     if (!text || text.length > 600) throw fail(400, 'Describe the picture in a sentence or two.', 'invalid-idea');
+    const receipt = modelExperience?.begin(text);
     const state = await models();
     const cards = state.items.map(item => `- ${item.id} (${item.name}): ${model(item.id).strengths} ${item.owned ? 'Already on this PC.' : item.owned === false ? 'Needs a download first.' : ''}`).join('\n');
     try {
@@ -56,11 +57,15 @@ export function createFirstPicture({ ask, listEnvironments, modelHub, comfyReque
         creativeTask:{task:'picture',text,onDefaults:values=>{ defaults = values; }},
         system: 'You help someone make their first picture with a local image model. Pick the one model that suits the idea best. Prefer a model already on this PC when it suits the idea about as well. When unsure, pick z-image-turbo. Write the prompt in English as one rich descriptive paragraph (subject, setting, light, framing, style), with no negative prompt and no model names. Choose the shape the picture wants. Keep any people adults. Give the reason in one short sentence, naming the model by its display name, in ' + (language === 'en' ? 'English' : 'Korean') + '.',
         prompt: `Models:\n${cards}\n\nIdea: ${text}`, schema: SUGGESTION_SCHEMA });
-      return { ...checkPictureProposal(text, answer.data, defaults), brain: answer.brain, items: state.items, environment: state.environment };
+      const checks = [];
+      const proposal = checkPictureProposal(text, answer.data, defaults, receipt && checks);
+      return { ...proposal, ...receipt?.(proposal, answer.brain, checks), brain: answer.brain, items: state.items, environment: state.environment };
     } catch (error) {
       if (error.code !== 'no-ai') throw error;
       // Without an AI the idea itself is the prompt and the default model draws it.
-      return { ...checkPictureProposal(text, { model: 'z-image-turbo', prompt: text }, null), reason: '', brain: { kind: 'none' }, items: state.items, environment: state.environment };
+      const proposal = checkPictureProposal(text, { model: 'z-image-turbo', prompt: text }, null);
+      const brain = { kind:'none' };
+      return { ...proposal, ...receipt?.(proposal, brain), reason: '', brain, items: state.items, environment: state.environment };
     }
   }
 
@@ -87,7 +92,7 @@ export function createFirstPicture({ ask, listEnvironments, modelHub, comfyReque
       await sleep(1500);
     }
   }
-  async function generate(current) {
+  async function generate(current, record) {
     current.status = 'generating';
     const base = `/api/comfy/environments/${encodeURIComponent(current.environmentId)}/mcp-image`;
     const [width, height] = SHAPES[current.shape];
@@ -114,6 +119,7 @@ export function createFirstPicture({ ask, listEnvironments, modelHub, comfyReque
         current.digest = imageDigest(buffer);
         review.canCorrect = Boolean(correctionFor(review));
         current.review = review;
+        record?.(current.image.assetId,review);
       } catch {
         // A review failure never invalidates an already saved picture.
         current.review = { unavailable:true };
@@ -121,7 +127,7 @@ export function createFirstPicture({ ask, listEnvironments, modelHub, comfyReque
     }
   }
 
-  async function create({ model: id, prompt, shape = 'square', name = 'First picture' } = {}) {
+  async function create({ model: id, prompt, shape = 'square', name = 'First picture', pictureReceipt } = {}) {
     if (!model(id)) throw fail(400, 'Choose one of the offered models.', 'invalid-model');
     if (typeof prompt !== 'string' || !prompt.trim() || prompt.length > 4000) throw fail(400, 'Describe the picture to draw.', 'invalid-prompt');
     if (!Object.hasOwn(SHAPES, shape)) throw fail(400, 'Choose square, portrait or landscape.', 'invalid-shape');
@@ -130,8 +136,9 @@ export function createFirstPicture({ ask, listEnvironments, modelHub, comfyReque
     if (!env) throw fail(409, 'The drawing engine is not ready yet.', 'no-engine');
     const current = job = { id: randomUUID(), requestId: randomUUID(), environmentId: env.id, model: id, prompt: prompt.trim(), shape,
       status: 'downloading', startedAt: new Date().toISOString(), name: String(name).slice(0, 80) || 'First picture', controller: new AbortController() };
+    const record = modelExperience?.claim(pictureReceipt,current);
     (async () => {
-      try { await downloadMissing(current); await generate(current); current.status = 'complete'; }
+      try { await downloadMissing(current); await generate(current, record); current.status = 'complete'; }
       catch (error) { current.status = error.code === 'stopped' ? 'stopped' : 'failed'; current.error = error.message; }
       finally { current.finishedAt = new Date().toISOString(); }
     })();

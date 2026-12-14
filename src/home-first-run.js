@@ -421,7 +421,7 @@ export function createHomeFirstRun({fetcher=(...args)=>fetch(...args),onDone=()=
    if(choice.key==='later'){await settle(tr('q_pic'),tr('a_later'),token);return;}
    const text=prompt.value.trim();if(!text){prompt.focus();continue;}
    try{
-    const job=await api('/api/first-picture/create',{method:'POST',body:{model:picked,prompt:text,shape}});guard(token);
+    const job=await api('/api/first-picture/create',{method:'POST',body:{model:picked,prompt:text,shape,pictureReceipt:suggestion.pictureReceipt}});guard(token);
     await settle(tr('q_model'),items.find(row=>row.id===picked)?.name||picked,token);
     return watchPicture(token,job,items);
    }catch(error){if(error instanceof Stop)throw error;sub(tr('error',{message:error.message}));}

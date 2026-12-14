@@ -2,6 +2,7 @@ import { getLocale } from './i18n.js';
 import { term } from './reminique.js';
 import { tones } from './reminique-layout.js';
 import { valueName } from './reminique-labels.js';
+import { renderModelExperience } from './reminique-model-experience.js';
 
 const L=(ko,en)=>getLocale()==='ko'?ko:en;
 const colors={
@@ -41,6 +42,7 @@ export function description({action,was,now}) {
 export function createHistoryPanel({panel,trigger,signal,esc,button,symbol,category,title,follow,back}) {
   const url='/api/reminique/history';
   let request,subject,active=false,items=[],next,recording=true,choices=false;
+  let models=false,experience;
   const label=L('경험 기록','History');
   const $=selector=>panel.querySelector(selector);
   function hide() {
@@ -93,7 +95,7 @@ export function createHistoryPanel({panel,trigger,signal,esc,button,symbol,categ
       ?L('이름은 현재 기준이에요. 기존 기록은 저장 시각이나 대화에서 가져왔어요.','Current names are shown. Earlier entries come from exports and chats.')
       :L('새 경험을 기록하지 않아요. 기존 기록은 유지돼요.','New events are paused. Existing entries are kept.');
   }
-  async function load(more=false,toggle=false) {
+  async function load(more=false,toggle=false,clear=false) {
     request?.abort();
     request=new AbortController();
     const req=request.signal;
@@ -103,8 +105,31 @@ export function createHistoryPanel({panel,trigger,signal,esc,button,symbol,categ
     if (more && next) params.set('before',next);
     const notice=$('.rms-log-state');
     notice.textContent=L('확인 중…','Loading…');
-    $('[data-log="toggle"]').disabled=true;
+    const control=$('[data-log="toggle"]');
+    control.disabled=true;
+    const caption=models?L('AI별 기록','AI history'):L('전체 자동 기록','Auto-record all');
+    $('.rms-record span').textContent=caption;
+    control.title=models?caption:L('모든 작업의 새 경험 기록','Record new experiences across all works');
+    control.setAttribute('aria-label',control.title);
     try {
+      if (models) {
+        const body=clear?{action:'clear',revision:experience.revision}:
+          toggle?{action:'record',revision:experience.revision,enabled:!experience.enabled}:{action:'read'};
+        $('.rms-log').replaceChildren();
+        const res=await fetch('/api/reminique/model-experience',{signal:req,method:'POST',cache:'no-store',
+          headers:{'Content-Type':'application/json','X-AWIW-Request':'1'},body:JSON.stringify(body)});
+        if (!res.ok) throw new Error();
+        const data=await res.json();
+        if (req.aborted) return;
+        experience=data;
+        $('.rms-log').innerHTML=renderModelExperience(data,L,esc);
+        $('.rms-log-help').textContent=L('이 기기에만 기록해요. 사용하는 AI는 바뀌지 않아요.','Local only. Your selected AI stays the same.');
+        control.disabled=false;
+        control.setAttribute('aria-checked',String(data.enabled));
+        control.textContent=data.enabled?L('켜짐','On'):L('꺼짐','Off');
+        notice.textContent=clear?L('AI별 기록을 지웠어요.','AI history cleared.'):'';
+        return;
+      }
       const res=await fetch(url+'?'+params,{signal:req,cache:'no-store',...(toggle?{
         method:'PUT',headers:{'Content-Type':'application/json','X-AWIW-Request':'1'},
         body:JSON.stringify({recording:!recording}),
@@ -124,7 +149,7 @@ export function createHistoryPanel({panel,trigger,signal,esc,button,symbol,categ
     }
   }
   function open(point) {
-    subject=point;choices=false;
+    subject=point;choices=false;models=false;
     active=true;
     items=[];next=null;
     panel.hidden=false;
@@ -135,7 +160,8 @@ export function createHistoryPanel({panel,trigger,signal,esc,button,symbol,categ
       <h2>${symbol('history')}${label}</h2>${button('historyBack',L('닫기','Close'),'close')}</div>
       ${subject?`<div class="rms-log-name">${esc(title(subject))}</div>`:''}
       <div class="rms-log-filter"><button type="button" data-log="all" aria-pressed="true">${L('전체 기록','All history')}</button>
-        <button type="button" data-log="choices" aria-pressed="false">${L('선택과 재사용','Choices and reuse')}</button></div>
+        <button type="button" data-log="choices" aria-pressed="false">${L('선택과 재사용','Choices and reuse')}</button>
+        ${subject?'':`<button type="button" data-log="models" aria-pressed="false">${L('AI별 기록','AI history')}</button>`}</div>
       <div class="rms-log-state" role="status"></div>
       <div class="rms-log"></div>
       <div class="rms-record"><span>${L('전체 자동 기록','Auto-record all')}</span>
@@ -148,13 +174,17 @@ export function createHistoryPanel({panel,trigger,signal,esc,button,symbol,categ
     const el=event.target.closest('button');
     if (!el) return;
     if (el.dataset.do==='historyBack') back();
-    if (['choices','all'].includes(el.dataset.log) && el.getAttribute('aria-pressed')!=='true') {
+    if (['choices','all','models'].includes(el.dataset.log) && el.getAttribute('aria-pressed')!=='true') {
       choices=el.dataset.log==='choices';
+      models=el.dataset.log==='models';
       for (const tab of panel.querySelectorAll('.rms-log-filter button')) tab.setAttribute('aria-pressed',String(tab===el));
       items=[];next=null;$('.rms-log').replaceChildren();$('.rms-log-help').textContent='';
       void load();
     }
     if (el.dataset.log==='toggle') void load(false,true);
+    if (models && el.dataset.log==='forget' && window.confirm(L(
+      '숨긴 항목을 포함해 모든 AI별 기록을 지울까요? 작품과 다른 기억은 그대로 남아요.',
+      'Clear all AI checks, including hidden ones? Your works and other memories will stay.'))) void load(false,false,true);
     if (el.dataset.log==='retry') void load();
     if (el.dataset.log==='more') void load(true);
     if (el.hasAttribute('data-event-index')) {

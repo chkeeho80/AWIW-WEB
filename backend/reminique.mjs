@@ -152,6 +152,10 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
     // Internal only. The general MCP observation API remains aggregate-only.
     workMemory:continuity && {works,continuity,reference},
     async handle({ method, path, query, body, signal }) {
+      if (path==='/api/reminique/model-experience' && memoryHistory?.modelExperience) {
+        if (method!=='POST') throw fail(405,'Use POST.');
+        return {data:memoryHistory.modelExperience.report(body)};
+      }
       if (path==='/api/reminique/connections' && connections) return connections.handle({method,body,signal});
       if (path==='/api/reminique/personality' && dreams) {
         const response=await continuity.character({method,body},dreams.experiences);
