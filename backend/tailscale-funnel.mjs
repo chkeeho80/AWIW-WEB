@@ -21,11 +21,23 @@ export function tailscaleSetupUrl(text) {
   return value || null;
 }
 
+// Launcher-owned relay (backend/remote-relay.mjs). Installed only by the
+// managed app worker; direct server runs and tests spawn Tailscale themselves.
+let installedRelay = null;
+export function setRemoteRelay(value) { installedRelay = value || null; }
+
+// The one Funnel command line, shared with the launcher-owned relay.
+export function tailscaleLaunchCommand(port, { programFiles = process.env.ProgramFiles || 'C:\\Program Files' } = {}) {
+  if (!Number.isSafeInteger(port) || port < 1024 || port > 65535 || port === 4173) throw fail('remote_tailscale_target_invalid', 'The dedicated MCP listener is unavailable.');
+  return { executable: win32.join(programFiles, 'Tailscale', 'tailscale.exe'), args: ['funnel', '--https=443', 'http://127.0.0.1:' + port],
+    options: { windowsHide: true, shell: false, env: safeEnvironment(process.env), stdio: ['ignore', 'pipe', 'pipe'] } };
+}
+
 // No PATH lookup or user-supplied executable/target is accepted by the API.
 // Tailscale's machine status is projected immediately; AuthURL, addresses,
 // peers, user identity and all other fields never leave this helper.
 export function createTailscaleFunnel({ platform = process.platform, programFiles = process.env.ProgramFiles || 'C:\\Program Files',
-  executeImpl = execute, spawnImpl = spawn, lstatImpl = lstat, cacheMs = 2000, nowImpl = Date.now } = {}) {
+  executeImpl = execute, spawnImpl = spawn, lstatImpl = lstat, cacheMs = 2000, nowImpl = Date.now, relay = installedRelay } = {}) {
   const executable = win32.join(programFiles, 'Tailscale', 'tailscale.exe');
   let cached = null, checking = null;
   async function run(args) {
@@ -61,6 +73,9 @@ export function createTailscaleFunnel({ platform = process.platform, programFile
     const current = await status({ fresh: true });
     if (!current.ready) throw fail(current.lastError.code, current.lastError.message);
     if (current.hostname !== hostname || !tailscaleHostname(hostname)) throw fail('remote_tailscale_identity_changed', 'The Tailscale device address changed. Refresh and start the connection again.');
+    // After an app restart the launcher still holds this device's Funnel
+    // session; take it over instead of refusing our own 443 listener.
+    if (relay) { const adopted = await relay.adopt({ hostname, targetPort: port }); if (adopted) return adopted; }
     let configuration;
     try { configuration = JSON.parse((await run(['funnel', 'status', '--json'])).stdout); }
     catch { throw fail('remote_tailscale_configuration_unavailable', 'Could not check existing Tailscale sharing. No sharing settings were changed.'); }
@@ -72,8 +87,9 @@ export function createTailscaleFunnel({ platform = process.platform, programFile
       || Object.keys(item.AllowFunnel || {}).some(key => key.endsWith(':443'))
       || Object.values(item.Foreground || {}).some(child => occupied(child)));
     if (occupied(configuration)) throw fail('remote_tailscale_port_in_use', 'Tailscale HTTPS port 443 is already used by another sharing configuration. Stop that sharing before starting AWIW.');
-    const args = ['funnel', '--https=443', 'http://127.0.0.1:' + port];
-    return spawnImpl(executable, args, { windowsHide: true, shell: false, env: safeEnvironment(process.env), stdio: ['ignore', 'pipe', 'pipe'] });
+    if (relay) return relay.spawn({ hostname, targetPort: port });
+    const command = tailscaleLaunchCommand(port, { programFiles });
+    return spawnImpl(command.executable, command.args, command.options);
   }
   return { status, launch };
 }

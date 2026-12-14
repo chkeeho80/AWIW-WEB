@@ -1,4 +1,6 @@
 import { createApp } from '../server.mjs';
+import { createRemoteRelayClient } from '../backend/remote-relay.mjs';
+import { setRemoteRelay } from '../backend/tailscale-funnel.mjs';
 import { captureOwnedRuntimeRestarts, compactRuntimeRestarts, createManagedActionRequest, restoreOwnedRuntimeRestarts, validUpdateOperation } from '../backend/app-supervisor.mjs';
 
 const instanceId = process.env.AWIW_APP_INSTANCE_ID;
@@ -13,6 +15,11 @@ const send = message => new Promise(resolve => {
   if (!process.connected) { resolve(false); return; }
   try { process.send({ ...message, instanceId }, error => resolve(!error)); } catch { resolve(false); }
 });
+// The launcher owns the Tailscale Funnel process so a restart keeps the
+// public address and holds requests until this worker's replacement is up.
+// A launcher started before this feature does not answer relay requests.
+const remoteRelay = process.env.AWIW_REMOTE_RELAY === '1' ? createRemoteRelayClient() : null;
+setRemoteRelay(remoteRelay);
 let app, action, closing, startup, resolveBootstrap, actionOperationId;
 let updateMaintenance = updateOperationId !== null, resolveUpdateCommit;
 const updateCommit = new Promise(resolve => { resolveUpdateCommit = resolve; });
@@ -35,6 +42,7 @@ async function shutdown(nextAction = 'stop', operationId) {
         try { restore = await captureOwnedRuntimeRestarts(app.comfy); }
         catch (error) { captureError = error; }
       }
+      if (action === 'restart') remoteRelay?.retainForRestart();
       await app?.close();
       // A failed snapshot cannot be acknowledged as a successful restart:
       // still close stores safely, then let the supervisor cancel replacement.

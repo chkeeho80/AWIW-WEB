@@ -3,6 +3,7 @@ import { lstat, open, readFile, realpath, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createRemoteRelayHost } from '../backend/remote-relay.mjs';
 import { acquireAppLock, compactRuntimeRestarts, createAppSupervisor, validUpdateOperation } from '../backend/app-supervisor.mjs';
 
 const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -12,7 +13,7 @@ export function shouldOpenBrowser(args) {
   return args.includes('--open') && !args.includes('--no-open') && !args.includes('--no-browser');
 }
 const openBrowser = shouldOpenBrowser(process.argv.slice(2));
-let lock, log, supervisor;
+let lock, log, supervisor, remoteRelay;
 
 const samePath = (left, right) => process.platform === 'win32' ? resolve(left).toLowerCase() === resolve(right).toLowerCase() : resolve(left) === resolve(right);
 async function updatePaths(appRoot, operationId) {
@@ -146,10 +147,11 @@ async function main() {
   await checkPortAvailable();
   log = await open(join(lock.runtimeDir, 'app-server.log'), 'a');
   const diagnostic = detail => { void log.appendFile(JSON.stringify({ at: new Date().toISOString(), ...detail }) + '\n').catch(() => {}); };
+  remoteRelay = createRemoteRelayHost();
   supervisor = createAppSupervisor({
     spawnWorker({ instanceId, restore }) {
       const env = { ...process.env, AWIW_DATA_DIR: dataDir, PORT: String(port),
-        AWIW_APP_INSTANCE_ID: instanceId, AWIW_APP_SUPERVISOR_ID: lock.owner.supervisorId };
+        AWIW_APP_INSTANCE_ID: instanceId, AWIW_APP_SUPERVISOR_ID: lock.owner.supervisorId, AWIW_REMOTE_RELAY: '1' };
       delete env.AWIW_UPDATE_OPERATION;
       if (updateLaunch && !updateCommitted) env.AWIW_UPDATE_OPERATION = updateLaunch.operationId;
       const worker = fork(join(projectRoot, 'scripts', 'app-server-worker.mjs'), [], {
@@ -157,6 +159,8 @@ async function main() {
         env,
         stdio: ['ignore', log.fd, log.fd, 'ipc'],
       });
+      worker.on('message', message => { void remoteRelay.handle(worker, message); });
+      worker.once('exit', () => remoteRelay.workerGone(worker));
       worker.send({ type: 'awiw:bootstrap', instanceId, restore });
       return worker;
     },
@@ -208,6 +212,7 @@ if (directEntry) {
     process.exitCode = 1;
     if (supervisor) await supervisor.stop();
   } finally {
+    await remoteRelay?.close().catch(() => {});
     await log?.close();
     if (lock?.owned) await lock.release();
   }
