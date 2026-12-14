@@ -13,7 +13,6 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
 
 import { relatedModelTarget, relatedPreviewUrl } from './related-assets.js';
 import { createAssetDelete } from './asset-delete.js';
-import { bindHoldDelete, createHeldDeletes } from './hold-delete.js';
 import { createGalleryModelSearch, hasLookupIdentity } from './gallery-model-search.js';
 import { createGalleryFilenameLookup } from './gallery-filename-lookup.js';
 import { createAssetMove } from './asset-move.js';
@@ -799,14 +798,8 @@ export function createLibraryTable({ escapeHtml, toast, openImage, openVideo, op
     if (focus && data.ids[focus.pic] === id) closeFocus(); schedule();
   } }), assetMove = createAssetMove({ escapeHtml: esc, toast, ...fileOps });
   // After a file was moved or deleted the table is dealt again from the library, and you stand where you stood.
-  // A picture whose delete was held: it stays as a faint ghost while Undo is offered, then really goes to the Recycle Bin.
-  const heldGone = new Set(), held = createHeldDeletes(), gone = index => heldGone.size > 0 && heldGone.has(data?.ids[index]);
-  function heldDelete() {
-    const d = focus?.detail, pic = focus?.pic; if (!d || pic == null) return;
-    const hero = $('[data-lt-hero]'), id = d.id, back = () => { heldGone.delete(id); snap = null; if (root) schedule(); };
-    heldGone.add(id); snap = null; closeFocus(); setTimeout(() => hero?.style.removeProperty('--hold'), 700);
-    held.add({ name: d.name, undo: back, commit: async () => { try { if (!await assetDelete.quick({ ...d, kind: 'image' })) back(); } catch (error) { back(); throw error; } } });
-  }
+  // A deleted picture leaves the table at once; the fresh list follows in place.
+  const heldGone = new Set(), gone = index => heldGone.size > 0 && heldGone.has(data?.ids[index]);
   function reloadKeeping() {
     if (!root) return; const target = root.parentElement; unmount(); if (remembered) remembered.loose = true; resume = true; mount(target);
   }
@@ -829,14 +822,14 @@ export function createLibraryTable({ escapeHtml, toast, openImage, openVideo, op
         here && ['clean', L('정보 뺀 사본', 'Clean copy'), L('프롬프트와 설정이 들어 있지 않은 사본을 따로 저장합니다. 원본은 그대로예요', 'Save a separate copy without the prompt and settings inside. The original is unchanged')],
         ['pick', chosen.has(d.id) ? L('고른 것에서 빼기', 'Unpick this picture') : L('고르기에 담기', 'Pick this picture'), L('이 그림 한 장을 여러 장 고르기에 담습니다. 한 촬영에서 몇 장만 고를 때 써요', 'Puts this one picture among the picked ones, for picking a few out of a shoot')],
         here && ['move', L('다른 폴더로 옮기기…', 'Move to a folder…'), L('옮길 곳을 고르고 확인한 뒤에 옮깁니다', 'Choose where, review, then move')],
-        here && ['delete', L('꾹 눌러 지우기', 'Hold to delete'), L('누르고 있는 동안 그림이 꺼지고, 다 꺼지면 휴지통으로 보냅니다. 손을 떼면 돌아와요. 기록은 남습니다', 'While held the picture goes out; when it is out it goes to the Recycle Bin. Let go to keep it. The record stays'), true],
+        here && ['delete', L('지우기…', 'Delete…'), L('지울지 확인하고, 기록도 지울지 고른 뒤 휴지통으로 보냅니다', 'Confirm, choose whether the record goes too, then send it to the Recycle Bin'), true],
       ].filter(Boolean),
     };
   }
   function closeMore() { const more = root && $('[data-lt-more]'); if (!more || !more.classList.contains('is-open')) return false; more.classList.remove('is-open'); $('[data-lt-act="more"]')?.classList.remove('is-on'); return true; }
   function toggleMore() {
     if (closeMore()) return; const items = moreItems(), more = $('[data-lt-more]'), button = $('[data-lt-act="more"]'); if (!items) return;
-    const column = (title, list, from) => `<div><h3>${title}</h3>${list.map(([name, label, help, risky], i) => `<button type="button" data-lt-do="${name}"${name === 'delete' ? ' data-hold-delete' : ''} title="${esc(help)}"${risky ? ' class="is-risky"' : ''} style="--i:${from + i}">${esc(label)}</button>`).join('') || `<p>${L('보낼 수 있는 곳이 없어요', 'Nowhere to send it')}</p>`}</div>`;
+    const column = (title, list, from) => `<div><h3>${title}</h3>${list.map(([name, label, help, risky], i) => `<button type="button" data-lt-do="${name}" title="${esc(help)}"${risky ? ' class="is-risky"' : ''} style="--i:${from + i}">${esc(label)}</button>`).join('') || `<p>${L('보낼 수 있는 곳이 없어요', 'Nowhere to send it')}</p>`}</div>`;
     more.innerHTML = column(L('보내기', 'Send to'), items.send, 0) + column(L('파일', 'File'), items.file, items.send.length);
     more.style.left = Math.max(0, Math.min(button.offsetLeft + button.offsetWidth - 400, focus.box.w + 60 - 400)) + 'px'; void more.offsetWidth; more.classList.add('is-open'); button.classList.add('is-on');
   }
@@ -999,7 +992,6 @@ export function createLibraryTable({ escapeHtml, toast, openImage, openVideo, op
   function mount(target) {
     unmount(); const token = ++alive; target.innerHTML = html(); root = target.querySelector('[data-lt-root]'); canvas = $('[data-lt-canvas]'); ctx = canvas.getContext('2d', { alpha: true });
     events = new AbortController(); const signal = events.signal;
-    bindHoldDelete(root, { signal, selector: '[data-lt-do="delete"]', target: () => $('[data-lt-hero]'), onDone: heldDelete });
     if (shedMark === 'open') { shedMark = ''; if (shed) { root.classList.toggle('is-shed', !!shed.shown); if (shed.shown) drawShed(); readShed(); } }
     resizeObserver = new ResizeObserver(resize); resizeObserver.observe(root); resize(); moveSeg(); document.fonts?.ready.then(() => { if (token === alive) moveSeg(); });
     canvas.addEventListener('wheel', event => {
@@ -1127,7 +1119,7 @@ export function createLibraryTable({ escapeHtml, toast, openImage, openVideo, op
     load(token).catch(error => { if (token !== alive) return; const note = $('[data-lt-loading]'); if (note) { note.classList.remove('is-gone'); note.textContent = L('그림을 읽지 못했어요: ', 'The pictures could not be read: ') + error.message; } });
   }
   function unmount() {
-    heldGone.clear(); void held.flush();
+    heldGone.clear();
     closeCompare(); clearTimeout(shedTimer); folderPicker.cancel(); if (shedMark !== 'open') shed = null;
     if (root && data && units.length && !landing) remembered = { cam: focus?.before ? { ...focus.before } : { ...cam }, by, count: data.ids.length, pic: focus ? data.ids[focus.pic] : null };
     landing = false; clearInterval(wallTimer); clearTimeout(previewTimer);

@@ -86,3 +86,41 @@
 .asset-delete-danger:disabled{opacity:.4;cursor:default}
 :root[data-motion="reduced"] :is(.rr-row,.rr-folder,.rr-tick,.rr-tick svg,.rr-all){transition:none}
 
+/* ---- the one-step delete sheet: what goes (its pictures), whether its record goes too, and where it goes ---- */
+:root[data-ui] dialog.ad-sheet,:root[data-ui] dialog.ad-sheet[open]{width:min(480px,calc(100vw - var(--sidebar-width,0px) - 48px));padding:24px 24px 20px;gap:16px}
+:root[data-ui] dialog.ad-sheet h2{font-size:19px;overflow-wrap:anywhere}
+:root[data-ui] dialog.ad-sheet .asset-delete-step{color:#ff9f8a}
+.ad-sheet .asset-operation-body{display:grid;gap:14px;padding:0;overflow:visible}
+.ad-stack{position:relative;height:200px;display:grid;place-items:center;margin:2px 0 0}
+.ad-stack figure{--r:calc((var(--i) - (var(--n,1) - 1) / 2) * 7deg);grid-area:1/1;position:relative;margin:0;width:200px;height:200px;border-radius:16px;overflow:hidden;background:rgba(255,255,255,.05);box-shadow:0 18px 40px rgba(0,0,0,.45),inset 0 0 0 1px rgba(255,255,255,.06);display:grid;place-items:center;transform:translateX(calc((var(--i) - (var(--n,1) - 1) / 2) * 34px)) rotate(var(--r));animation:ad-deal .42s cubic-bezier(.2,.9,.2,1) both;animation-delay:calc(var(--i) * 45ms);transition:transform .26s cubic-bezier(.4,0,.6,1),opacity .26s,filter .26s}
+.ad-stack[data-n="1"] figure{--n:1}.ad-stack[data-n="2"] figure{--n:2}.ad-stack[data-n="3"] figure{--n:3}.ad-stack[data-n="4"] figure{--n:4}
+.ad-stack[data-n="1"] figure:has(img){width:auto;max-width:100%;background:none}
+.ad-stack figure:not(:has(img)){width:150px;height:150px}
+.ad-stack img{position:relative;z-index:1;display:block;width:100%;height:100%;object-fit:cover}
+.ad-stack[data-n="1"] img{width:auto;max-width:100%;height:200px;object-fit:contain}
+.ad-stack span{position:absolute;font-size:12px;font-weight:600;letter-spacing:.08em;color:#8c8a82}
+@keyframes ad-deal{from{opacity:0;transform:translateY(10px) scale(.94) rotate(0deg)}}
+.ad-sheet.is-leaving .ad-stack figure{transform:translateY(26px) scale(.82) rotate(var(--r));opacity:0;filter:blur(2px)}
+.ad-sheet.is-leaving{transition:opacity .26s;opacity:.0}
+.ad-sheet .ad-path{margin:-6px 0 0!important;text-align:center;font-size:12px!important;color:#6f6d66!important;overflow-wrap:anywhere}
+:root[data-ui] dialog.ad-sheet .asset-operation-targets{max-height:132px;margin:0}
+.ad-switch{all:unset;box-sizing:border-box;display:flex;align-items:flex-start;gap:14px;width:100%;padding:14px 16px;border-radius:16px;background:rgba(255,255,255,.05);cursor:pointer;transition:background .18s}
+.ad-switch:hover:not(:disabled){background:rgba(255,255,255,.08)}
+.ad-switch:focus-visible{outline:2px solid #d8f36a;outline-offset:2px}
+.ad-switch:disabled{opacity:.5;cursor:default}
+.ad-switch i{flex:none;position:relative;width:38px;height:22px;margin-top:1px;border-radius:999px;background:rgba(255,255,255,.16);transition:background .2s}
+.ad-switch i::after{content:"";position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:#ecebe7;transition:transform .24s cubic-bezier(.3,1.4,.5,1)}
+.ad-switch.is-on i{background:#e2573f}.ad-switch.is-on i::after{transform:translateX(16px);background:#fff}
+.ad-switch span{display:grid;gap:3px;min-width:0}
+.ad-switch b{font-size:14px;font-weight:600;color:#ecebe7}
+.ad-switch small{font-size:12px;line-height:1.5;color:#8c8a82}
+.ad-warn{padding:0 0 0 12px;border-left:2px solid #e6c27a}
+:root[data-ui] dialog.ad-sheet .ad-warn p{margin:0 0 4px;font-size:12.5px;color:#e6c27a}
+:root[data-ui] dialog.ad-sheet footer{display:flex;align-items:center;flex-wrap:nowrap}
+.ad-sheet .ad-gap{flex:1}
+:root[data-ui] dialog.ad-sheet footer .button.ad-recycle{background:#e2573f;color:#fff;font-weight:600}
+:root[data-ui] dialog.ad-sheet footer .button.ad-recycle:hover:not(:disabled){background:#f0694f;color:#fff}
+:root[data-ui] dialog.ad-sheet footer .button.ad-permanent{padding:0 12px;background:none;color:#a8706a;font-weight:500}
+:root[data-ui] dialog.ad-sheet footer .button.ad-permanent:hover:not(:disabled){background:rgba(240,120,95,.12);color:#ffb5a3}
+:root[data-ui] dialog.ad-sheet footer .button.ad-permanent.is-sure{background:rgba(240,120,95,.2);color:#ffd2c7;font-weight:600}
+@media (prefers-reduced-motion:reduce){.ad-stack figure{animation:none}.ad-sheet.is-leaving .ad-stack figure{transition:none}}

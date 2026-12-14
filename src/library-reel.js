@@ -4,7 +4,6 @@
 // and the details are all here; the earlier three-column screen is no longer used for videos.
 import { getLocale } from './i18n.js';
 import { createAssetDelete } from './asset-delete.js';
-import { bindHoldDelete, createHeldDeletes } from './hold-delete.js';
 import { createAssetMove } from './asset-move.js';
 import { createAssetRecordRemoval } from './asset-record-remove.js';
 import { relatedModelTarget } from './related-assets.js';
@@ -95,7 +94,7 @@ export function createLibraryReel({ escapeHtml: esc, toast = () => {}, door = {}
     if (key !== drawn) {
       drawn = key; cur = -1;
       $frames.innerHTML = vis.map(c => c.lead ? `<div class="lr-cell is-lead" data-lr-day="${c.lead.from}" style="width:${c.w + GAP}px"><div class="lr-lead"><b>${esc(c.lead.name)}</b><span>${count(c.lead.list.length)}</span></div></div>`
-        : `<div class="lr-cell" data-lr-n="${c.n}" style="width:${c.w + GAP}px"><div class="lr-fr${c.v.availability && c.v.availability !== 'available' ? ' is-gone' : ''}${c.v.heldGone ? ' is-held' : ''}" style="width:${c.w}px"><img draggable="false" decoding="async" src="${esc(c.v.thumbnailUrl || '')}" alt=""><span class="lr-len">${len(c.v.duration)}</span>${c.v.favorite ? '<span class="lr-heart">♥</span>' : ''}</div></div>`).join('');
+        : `<div class="lr-cell" data-lr-n="${c.n}" style="width:${c.w + GAP}px"><div class="lr-fr${c.v.availability && c.v.availability !== 'available' ? ' is-gone' : ''}" style="width:${c.w}px"><img draggable="false" decoding="async" src="${esc(c.v.thumbnailUrl || '')}" alt=""><span class="lr-len">${len(c.v.duration)}</span>${c.v.favorite ? '<span class="lr-heart">♥</span>' : ''}</div></div>`).join('');
       els = [...$frames.children];
     }
     // Every frame stays a flat rectangle and turns with the film, so perspective does the shrinking.
@@ -254,7 +253,7 @@ export function createLibraryReel({ escapeHtml: esc, toast = () => {}, door = {}
       ${prompt ? `<section><h4>${L('프롬프트', 'Prompt')}<button type="button" class="lr-link" data-lr-act="copy">${L('복사', 'Copy')}</button></h4><p class="lr-prompt">${esc(prompt)}</p>${openPrompt ? `<button type="button" class="lr-link" data-lr-act="prompt">${L('이 프롬프트로 이미지 만들기', 'Make an image with this prompt')}</button>` : ''}</section>` : d ? `<section><h4>${L('프롬프트', 'Prompt')}</h4><p class="lr-none">${L('이 영상에는 만든 정보가 남아 있지 않아요.', 'No generation details are saved in this video.')}</p></section>` : ''}
       ${models.length ? `<section><h4>${L('쓴 모델', 'Models used')}${(d?.generationReferences || d?.metadata?.references || []).some(hasLookupIdentity) ? `<button type="button" class="lr-link" data-lr-act="resolve"${bigBusy ? ' disabled' : ''}>${L('다시 확인', 'Check again')}</button>` : ''}</h4><div class="lr-models">${models.map(m => `<div class="lr-model">${m.id && openModel ? `<button type="button" data-lr-model="${esc(m.id)}">${esc(m.name)}</button>` : `<span title="${L('내 모델과 이어지지 않았어요', 'Not linked to one of your models')}">${esc(m.name)}</span>`}${m.link ? `<button type="button" class="lr-model-do" data-lr-act="find-model" data-id="${esc(m.key)}"${bigBusy ? ' disabled' : ''}>${m.mine ? L('연결 바꾸기', 'Change link') : L('찾아 잇기', 'Find and link')}</button>` : ''}${m.mine ? `<button type="button" class="lr-model-do" data-lr-act="unlink-model" data-id="${esc(m.key)}"${bigBusy ? ' disabled' : ''}>${L('연결 풀기', 'Unlink')}</button>` : ''}</div>`).join('')}</div></section>` : ''}
       ${more}
-      <footer><button type="button" class="${v.favorite ? 'is-loved' : ''}" data-lr-act="love">${v.favorite ? '♥ ' + L('즐겨찾기 해제', 'Unfavourite') : '♡ ' + L('즐겨찾기', 'Favourite')}</button>${gone ? `<button type="button" data-lr-act="record" class="is-risky" title="${L('파일은 이미 없어요. 라이브러리에 남은 기록만 지웁니다', 'The file is already gone. Only its library record is removed')}">${L('남은 기록 지우기', 'Remove record')}</button>` : `<button type="button" data-lr-act="move">${L('옮기기', 'Move')}</button><button type="button" data-lr-act="delete" data-hold-delete title="${L('누르고 있는 동안 필름에서 잘려 나가고, 다 잘리면 휴지통으로 보냅니다. 손을 떼면 돌아와요. 기록은 남습니다', 'While held it is cut out of the film; when cut it goes to the Recycle Bin. Let go to keep it. The record stays')}">${L('꾹 눌러 지우기', 'Hold to delete')}</button>`}</footer>`;
+      <footer><button type="button" class="${v.favorite ? 'is-loved' : ''}" data-lr-act="love">${v.favorite ? '♥ ' + L('즐겨찾기 해제', 'Unfavourite') : '♡ ' + L('즐겨찾기', 'Favourite')}</button>${gone ? `<button type="button" data-lr-act="record" class="is-risky" title="${L('파일은 이미 없어요. 라이브러리에 남은 기록만 지웁니다', 'The file is already gone. Only its library record is removed')}">${L('남은 기록 지우기', 'Remove record')}</button>` : `<button type="button" data-lr-act="move">${L('옮기기', 'Move')}</button><button type="button" data-lr-act="delete" class="is-risky">${L('지우기…', 'Delete…')}</button>`}</footer>`;
     if (keepVideo && $big.querySelector('video')) { const box = $big.querySelector('.lr-big-side'), top = box.scrollTop; box.innerHTML = side; box.scrollTop = top; if (bigEdit) box.querySelector('.lr-note-form input')?.focus(); return; }
     $big.innerHTML = `<div class="lr-big-screen"><video controls loop playsinline poster="${esc(v.thumbnailUrl || '')}" src="${esc(v.videoUrl || '')}"></video></div><aside class="lr-big-side">${side}</aside>
       <button type="button" class="lr-big-close" data-lr-act="big-close" aria-label="${L('닫기', 'Close')}">✕</button>`;
@@ -315,7 +314,7 @@ export function createLibraryReel({ escapeHtml: esc, toast = () => {}, door = {}
       bigBusy = false; if (big === mine) drawBig(true); return;
     }
     if (name === 'move') return assetMove.open({ ...(big?.detail || v), kind: 'image' });
-    if (name === 'delete') return heldDelete(v);
+    if (name === 'delete') return assetDelete.open({ ...(big?.detail || v), kind: 'image' });
     if (name === 'record') return recordRemoval.open([goneRecord(big?.detail || v)]);
   }
 
@@ -353,18 +352,10 @@ export function createLibraryReel({ escapeHtml: esc, toast = () => {}, door = {}
     loadingMore = false; root.classList.remove('is-more');
     if (!q) { build(all, big?.v.id || current()?.id || keepId); if (farOn) setFar(true); }
   }
-  // A video whose delete was held: its frame stays as a faint ghost in the film while Undo is offered, then it really goes to the Recycle Bin.
-  const held = createHeldDeletes();
-  function heldDelete(v) {
-    const asset = { ...(big?.detail || v), kind: 'image' }, back = () => { v.heldGone = false; drawn = ''; if (root && frames.length) render(); };
-    v.heldGone = true; drawn = ''; closeBig();
-    held.add({ name: v.name || v.file || '', undo: back, commit: async () => { try { if (!await assetDelete.quick(asset)) back(); } catch (error) { back(); throw error; } } });
-  }
   function reload() { const mine = ++token, id = current()?.id; load(mine, id).catch(error => toast(error.message, { kind: 'error' })); }
 
   function bind() {
     off = new AbortController(); const o = { signal: off.signal };
-    bindHoldDelete(root, { signal: off.signal, selector: '[data-lr-act="delete"]', target: () => $big?.querySelector('.lr-big-screen video'), onDone: () => { if (big?.v) heldDelete(big.v); } });
     root.addEventListener('wheel', e => {
       if (farOn || big || layerOpen() || !frames.length || e.target.closest('.lr-top')) return; e.preventDefault();
       const d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY; if (!d) return; vel = 0;
@@ -430,7 +421,6 @@ export function createLibraryReel({ escapeHtml: esc, toast = () => {}, door = {}
     load(mine, remembered).catch(error => { if (mine === token && root) { root.classList.remove('is-loading'); $empty.innerHTML = `<h3>${L('영상을 불러오지 못했어요', 'The videos could not be read')}</h3><p>${esc(error.message)}</p>`; root.classList.add('is-empty'); } });
   }
   function unmount() {
-    void held.flush();
     if (!root) return; remembered = current()?.id || remembered; ++token; off?.abort(); watch?.disconnect(); cancelAnimationFrame(raf); raf = 0; clearTimeout(idle); idle = 0; clearTimeout(restTimer); clearTimeout(noteTimer); clearTimeout(playTimer); clearTimeout(farTimer); clearTimeout(findTimer);
     assetDelete.close(); assetMove.close(); recordRemoval.close(); modelSearch.close(); folders.unmount(); picker.unmount(); root.querySelectorAll('video').forEach(v => { v.pause(); v.removeAttribute('src'); v.load(); });
     door.open = null; door.close = null; root.innerHTML = ''; root = null; groups = []; cells = []; frames = []; els = []; all = []; shown = []; big = null; farOn = false; drag = null;

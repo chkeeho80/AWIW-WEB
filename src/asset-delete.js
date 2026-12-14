@@ -1,74 +1,80 @@
 import {getLocale} from './i18n.js';
 import {assetOperationRequest,normalizeOperationItems,assetOperationResults} from './asset-operations.js';
 
+// The one delete window for pictures, videos, sounds and models. One step: you see what goes, choose whether its
+// library record goes too, and send it to the Recycle Bin (or, pressed twice, delete it for good). The server's
+// review runs right before the delete; when it has warnings they are shown and a second press goes ahead.
+const RECORDS_KEY='awiw.assetDelete.records';
+const remembered=()=>{try{return localStorage.getItem(RECORDS_KEY)!=='0';}catch{return true;}};
+const remember=on=>{try{localStorage.setItem(RECORDS_KEY,on?'1':'0');}catch{/* private mode */}};
+
 export function createAssetDelete({escapeHtml,toast=()=>{},onDeleted=()=>{},onApplied=()=>{}}={}) {
   const esc=escapeHtml||((v)=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])));
-  const tr=(en,ko)=>getLocale()==='ko'?ko:en;
-  let dialog=null,items=[],review=null,busy=false,error='',deleteMetadata=false,result=null,generation=0,opener=null;
-  const button=(label,action,cls='')=>`<button type="button" class="button ${cls}" data-delete-action="${action}" ${busy?'disabled':''}>${label}</button>`;
+  const tr=(en,ko)=>String(getLocale()||'').startsWith('ko')?ko:en;
+  let dialog=null,items=[],review=null,busy='',error='',deleteMetadata=true,result=null,generation=0,opener=null,sure=false,sureTimer=0,warned=false;
+  const label=item=>item.name||item.file||item.id||item.assetId;
+  const ext=item=>(String(item.file||item.name||'').match(/\.([a-z0-9]{1,5})$/i)?.[1]||(item.kind==='model'?'model':'')).toUpperCase();
+  const thumb=item=>item.kind!=='image'?'':item.thumbnailUrl||item.thumbUrl||'/api/gallery/images/'+encodeURIComponent(item.assetId)+'/thumbnail';
+  function stack(){
+    const shown=items.slice(0,4);
+    return `<div class="ad-stack" data-n="${shown.length}" aria-hidden="true">${shown.map((item,i)=>{const src=thumb(item);return `<figure style="--i:${i}">${src?`<img src="${esc(src)}" alt="" loading="lazy" decoding="async">`:''}<span>${esc(ext(item))}</span></figure>`;}).join('')}</div>`;
+  }
   function render(){
     if(!dialog)return;
-    const final=!!review,targets=review?.items||items;
-    dialog.innerHTML=`<header><div><span class="asset-delete-step">${tr('DELETE ASSETS','자산 삭제')}</span><h2 id="asset-delete-title">${result?tr('Deletion results','삭제 결과'):final?tr('How should these files be deleted?','어떤 방법으로 삭제할까요?'):tr('Delete the selected files?','선택한 파일을 삭제할까요?')}</h2></div>${button(result?tr('Close','닫기'):tr('Cancel','취소'),'close')}</header>
-      <div class="asset-operation-body"><p class="asset-operation-count">${targets.length} ${tr('selected files','개 파일 선택됨')}</p>
-      <ul class="asset-operation-targets">${targets.map(item=>`<li><strong>${esc(item.name||item.file||item.id||item.assetId)}</strong><small>${esc(item.path||item.files?.[0]?.path||'')}</small></li>`).join('')}</ul>
-      ${error?`<p class="asset-delete-error" role="alert">${esc(error)}</p>`:''}
-      ${!result?`<p class="asset-delete-pending"><strong>${tr('Nothing has been deleted yet.','아직 파일과 기록은 삭제되지 않았습니다.')}</strong>${final?tr('Choose a method below to confirm deletion. Cancel keeps files and records unchanged.','아래에서 삭제 방법을 선택해야 파일과 선택한 기록을 함께 처리합니다. 취소하면 모두 그대로 유지합니다.'):tr('You will confirm once more and choose Recycle Bin or permanent deletion.','한 번 더 확인한 뒤 휴지통으로 보내기 또는 영구 삭제를 선택합니다.')}</p>`:''}
-      ${result?`<p>${tr('Results are saved in Activity. Unprocessed files remain selected so you can review or retry them.','결과는 활동 기록에 저장됩니다. 처리하지 못한 파일은 선택을 유지하므로 확인 후 다시 시도할 수 있습니다.')}</p>${renderResults()}`:final?`
-        <dl><div><dt>${tr('Asset records','자산 기록')}</dt><dd>${deleteMetadata?tr('Delete saved metadata, favorites and library links with the files.','파일 처리와 함께 저장된 메타데이터·즐겨찾기·자산 연결도 삭제'):tr('Keep saved metadata; mark files as missing.','저장된 메타데이터 유지 · 파일 없음으로 표시')}</dd></div></dl>
-        ${deleteMetadata?`<p class="asset-delete-note">${tr('Asset records are not recoverable from the Recycle Bin.','자산 기록은 휴지통에서 복원할 수 없습니다.')}</p>`:''}
-        <p class="asset-delete-note">${tr('Permanent deletion cannot be undone. Recycle Bin is the recoverable option.','영구 삭제는 되돌릴 수 없습니다. 복원하려면 휴지통으로 보내기를 선택하세요.')}</p>
-        ${(review.warnings||[]).map(w=>`<p class="asset-delete-note">${esc(w)}</p>`).join('')}`:`
-        <label class="asset-delete-check"><input type="checkbox" data-delete-metadata ${deleteMetadata?'checked':''} ${busy?'disabled':''}><span><strong>${tr('Also delete asset metadata records','자산관리의 메타데이터 기록도 함께 삭제')}</strong><small>${tr('Saved metadata, favorites and collection links are deleted only after your final confirmation. Leave unchecked to keep these records.','메타데이터·즐겨찾기·컬렉션 연결은 마지막 확인 후에만 삭제합니다. 체크하지 않으면 기록을 유지합니다.')}</small></span></label>
-        <p class="asset-delete-note">${tr('Only selected original files are deleted. Other files and sidecars are kept.','선택한 원본 파일만 삭제합니다. 다른 파일과 별도 미리보기·메타데이터 파일은 유지합니다.')}</p>`}</div>
-      <footer>${result?button(tr('Close','닫기'),'close'):final?button(tr('Back','이전'),'back')+button(busy?tr('Processing…','처리 중…'):tr('Move to Recycle Bin','휴지통으로 보내기'),'recycle','asset-delete-danger')+button(tr('Delete permanently','영구 삭제'),'permanent','asset-delete-danger asset-delete-permanent'):button(busy?tr('Checking files…','파일 확인 중…'):tr('Yes, continue','예, 계속'),'review','asset-delete-danger')}</footer>`;
-  }
-  function renderResults(){
-    const entries=result?.items||result?.results||[];
-    return entries.length?`<ul class="asset-operation-results">${entries.map(entry=>`<li><strong>${esc(entry.name||items.find(item=>item.assetId===(entry.assetId||entry.id))?.file||entry.assetId||entry.id)}</strong><span>${esc(entry.error||entry.status||'')}</span></li>`).join('')}</ul>`:'';
+    const one=items.length===1,disabled=busy?' disabled':'';
+    const title=result?tr('Some files were not deleted','일부 파일을 지우지 못했어요'):one?tr(`Delete ‘${label(items[0])}’?`,`‘${label(items[0])}’ 지울까요?`):tr(`Delete ${items.length} files?`,`${items.length}개를 지울까요?`);
+    const what=one?`<p class="ad-path">${esc(items[0].path||items[0].relativePath||items[0].files?.[0]?.path||'')}</p>`
+      :`<ul class="asset-operation-targets">${items.map(item=>`<li><strong>${esc(label(item))}</strong><small>${esc(item.path||item.relativePath||'')}</small></li>`).join('')}</ul>`;
+    const records=`<button type="button" class="ad-switch${deleteMetadata?' is-on':''}" role="switch" aria-checked="${deleteMetadata}" data-delete-action="records"${disabled}><i aria-hidden="true"></i><span><b>${tr('Delete the library record too','기록도 함께 지우기')}</b><small>${deleteMetadata
+      ?tr('Metadata, favourite and collection links go too. Records cannot be restored from the Recycle Bin.','메타데이터·즐겨찾기·컬렉션 연결까지 지워요. 기록은 휴지통에서 되살릴 수 없어요.')
+      :tr('A ‘file missing’ record stays in the library; it can be removed later.','라이브러리에 ‘파일 없음’ 기록이 남아요. 나중에 따로 지울 수 있어요.')}</small></span></button>`;
+    const warnings=(review?.warnings||[]).length&&!result?`<div class="ad-warn" role="alert">${review.warnings.map(w=>`<p>${esc(w)}</p>`).join('')}</div>`:'';
+    const results=result?`<ul class="asset-operation-results">${(result.items||result.results||[]).map(entry=>`<li><strong>${esc(entry.name||items.find(item=>item.assetId===(entry.assetId||entry.id))?.file||entry.assetId||entry.id)}</strong><span>${esc(entry.error||entry.status||'')}</span></li>`).join('')}</ul><p class="asset-delete-note">${tr('Files that were not deleted stay where they were.','지우지 못한 파일은 그대로 있어요.')}</p>`:'';
+    const recycleLabel=busy==='recycle'?tr('Sending…','보내는 중…'):warned?tr('Send anyway','그래도 휴지통으로'):tr('Move to Recycle Bin','휴지통으로 보내기');
+    const permanentLabel=busy==='permanent'?tr('Deleting…','지우는 중…'):sure?tr('Press again to delete for good','한 번 더 누르면 영구 삭제'):tr('Delete permanently','영구 삭제');
+    dialog.innerHTML=`<header><div><span class="asset-delete-step">${tr('Delete','삭제')}</span><h2 id="asset-delete-title">${esc(title)}</h2></div></header>
+      <div class="asset-operation-body">${result?results:`${stack()}${what}${records}${warnings}`}${error?`<p class="asset-delete-error" role="alert">${esc(error)}</p>`:''}</div>
+      <footer>${result?`<button type="button" class="button" data-delete-action="close">${tr('Close','닫기')}</button>`
+        :`<button type="button" class="button ad-permanent${sure?' is-sure':''}" data-delete-action="permanent"${disabled}>${permanentLabel}</button><span class="ad-gap"></span><button type="button" class="button" data-delete-action="close"${disabled}>${tr('Cancel','취소')}</button><button type="button" class="button ad-recycle" data-delete-action="recycle"${disabled}>${recycleLabel}</button>`}</footer>`;
   }
   async function act(action){
-    if(busy)return;if(action==='close'){close();return;}if(action==='back'){review=null;error='';render();return;}
-    const applying=['recycle','permanent'].includes(action);
-    if(action!=='review'&&!applying||applying&&!review)return;
-    const token=generation;busy=true;error='';render();
+    if(busy)return;
+    if(action==='close'){close();return;}
+    if(action==='records'){deleteMetadata=!deleteMetadata;remember(deleteMetadata);review=null;warned=false;error='';render();dialog?.querySelector('[data-delete-action="records"]')?.focus();return;}
+    if(action==='permanent'&&!sure){sure=true;clearTimeout(sureTimer);sureTimer=setTimeout(()=>{sure=false;render();},4000);render();dialog?.querySelector('[data-delete-action="permanent"]')?.focus();return;}
+    if(!['recycle','permanent'].includes(action))return;
+    clearTimeout(sureTimer);const token=generation;busy=action;error='';render();
     try{
-      if(action==='review'){
+      if(!review){
         const data=await assetOperationRequest('deletions','review',{items:items.map(({kind,assetId})=>({kind,assetId})),deleteMetadata});
         if(token!==generation)return;review=data.review;
-      }else{
-        const data=await assetOperationRequest('deletions','apply',{reviewId:review.id,nonce:review.nonce,mode:action});
-        if(token!==generation)return;result=data.operation;
-        const assets=assetOperationResults(data);
-        for(const asset of assets)await onDeleted(asset);
-        await onApplied(assets,result);
-        if(token!==generation)return;
-        if(result.status==='completed'){toast(tr('Files deleted.','파일을 삭제했습니다.'));close();}
-        else error=result.error||tr('Some files could not be deleted.','일부 파일을 삭제하지 못했습니다.');
+        if((review.warnings||[]).length&&!warned){warned=true;return;}
       }
-    }catch(e){if(token===generation)error=e.message;}
-    finally{if(token===generation){busy=false;render();if(action==='review')dialog?.querySelector('[data-delete-action="close"]')?.focus();}}
+      const data=await assetOperationRequest('deletions','apply',{reviewId:review.id,nonce:review.nonce,mode:action});
+      if(token!==generation)return;
+      const operation=data.operation,assets=assetOperationResults(data);
+      for(const asset of assets)await onDeleted(asset);
+      await onApplied(assets,operation);
+      if(token!==generation)return;
+      if(operation?.status==='completed'){
+        dialog?.classList.add('is-leaving');const still=globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
+        if(still&&!still.matches){await new Promise(r=>setTimeout(r,260));if(token!==generation)return;}
+        toast(action==='permanent'?tr('Deleted for good.','영구 삭제했어요.'):deleteMetadata?tr('Sent to the Recycle Bin with its record.','기록과 함께 휴지통으로 보냈어요.'):tr('Sent to the Recycle Bin.','휴지통으로 보냈어요.'));close();return;
+      }
+      result=operation;error=operation?.error||'';
+    }catch(e){if(token===generation){error=e.message;review=null;warned=false;}}
+    finally{if(token===generation){busy='';sure=false;render();}}
   }
   function open(assets){
     close();opener=document.activeElement;items=normalizeOperationItems(assets);if(!items.length)return;
-    deleteMetadata=false;busy=false;error='';review=null;result=null;
-    dialog=document.createElement('dialog');dialog.className='asset-delete-dialog';dialog.setAttribute('aria-labelledby','asset-delete-title');document.body.append(dialog);
+    deleteMetadata=remembered();busy='';error='';review=null;result=null;sure=false;warned=false;
+    dialog=document.createElement('dialog');dialog.className='asset-delete-dialog ad-sheet';dialog.setAttribute('aria-labelledby','asset-delete-title');document.body.append(dialog);
     dialog.addEventListener('cancel',e=>{e.preventDefault();if(!busy)close();});
-    dialog.addEventListener('change',e=>{if(e.target.matches('[data-delete-metadata]'))deleteMetadata=e.target.checked;});
-    dialog.addEventListener('click',e=>{const b=e.target.closest('[data-delete-action]');if(b)void act(b.dataset.deleteAction);});
-    render();dialog.showModal();dialog.querySelector('[data-delete-action="close"]')?.focus();
+    dialog.addEventListener('click',e=>{const b=e.target.closest('[data-delete-action]');if(b){void act(b.dataset.deleteAction);return;}if(e.target===dialog&&!busy)close();});
+    // A file without a thumbnail shows its kind on a plain tile instead.
+    dialog.addEventListener('error',e=>{if(e.target.tagName==='IMG')e.target.remove();},true);
+    render();dialog.showModal();dialog.querySelector('[data-delete-action="recycle"]')?.focus();
   }
-  function close(){generation++;if(dialog){dialog.close();dialog.remove();dialog=null;}opener?.isConnected&&opener.focus?.({preventScroll:true});opener=null;}
-  // One asset, no window: review, then Recycle Bin, keeping the record (the window's own default path).
-  // A review that carries warnings is shown in the window instead, and false is returned.
-  async function quick(asset){
-    const [item]=normalizeOperationItems(asset);if(!item)return false;
-    const data=await assetOperationRequest('deletions','review',{items:[{kind:item.kind,assetId:item.assetId}],deleteMetadata:false});
-    if((data.review?.warnings||[]).length){open(asset);return false;}
-    const applied=await assetOperationRequest('deletions','apply',{reviewId:data.review.id,nonce:data.review.nonce,mode:'recycle'});
-    const assets=assetOperationResults(applied);for(const done of assets)await onDeleted(done);await onApplied(assets,applied.operation);
-    if(applied.operation?.status!=='completed')throw new Error(applied.operation?.error||tr('The file could not be deleted.','파일을 삭제하지 못했습니다.'));
-    return true;
-  }
-  return {open,close,quick};
+  function close(){generation++;clearTimeout(sureTimer);if(dialog){dialog.close();dialog.remove();dialog=null;}opener?.isConnected&&opener.focus?.({preventScroll:true});opener=null;}
+  return {open,close};
 }

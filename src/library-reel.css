@@ -286,5 +286,3 @@
 @media (prefers-reduced-motion:reduce){.lr-cap,.lr-far{transition:none}}
 
 /* Delete held down: the opened video lifts out of the film, tilts and fades; letting go drops it back. Its frame then stays as a ghost while Undo is offered. */
-.lr-big-screen video[style*="--hold"]{translate:0 calc(var(--hold,0)*-28px);rotate:calc(var(--hold,0)*3deg);scale:calc(1 - var(--hold,0)*.1);opacity:calc(1 - var(--hold,0)*.88)}
-.lr-fr.is-held{opacity:.06;transition:opacity .4s}
