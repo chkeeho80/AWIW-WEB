@@ -88,8 +88,12 @@ export async function referenceFor(input,context,signal) {
       stop=()=>resolve(null);
       bound.addEventListener('abort',stop,{once:true});
     });
-    const brief=await Promise.race([read(bound),interrupted]);
-    if (bound.aborted || !brief) return input;
+    const source=await Promise.race([read(bound),interrupted]);
+    if (bound.aborted || !source) return input;
+    // Filter only this request's copy. The shared summary is still valid
+    // for other scenes, other media and conversations.
+    const brief=context.selectObservations && source.items?.length
+      ? {...source,items:context.selectObservations(source.items,topics)} : source;
     // This output switch is applied locally. Do not include it in the writer's brief.
     if (localSound) workspaceHint(brief,new Set(['sound']),context.task,context.text,values=>context.onVideoSound(values.sound));
     const personal=context.task==='companion' && brief.recording && brief.reference?.enabled && !brief.unavailable

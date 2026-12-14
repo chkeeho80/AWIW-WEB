@@ -10,7 +10,7 @@ import { referenceControls } from './reminique-context.mjs';
 import { patternControls } from './reminique-patterns.mjs';
 import { setupDraftPairs, draftAttribution, extraDraftPairs, storeDraftPairs } from './reminique-draft-attribution.mjs';
 import { cueReminders, planDraftReminder } from './reminique-draft-reminders.mjs';
-import { setupManualEdits, editHistory, manualPlan, verifiedEdits, storeManualEdits, storeEditOutcomes } from './reminique-manual-edits.mjs';
+import { setupManualEdits, editHistory, preferManualEdits, manualPlan, verifiedEdits, storeManualEdits, storeEditOutcomes } from './reminique-manual-edits.mjs';
 import { measureDraftCues } from './reminique-draft-meaning.mjs';
 import { createAssessment, setupAssessment } from './reminique-assessment.mjs';
 import { createCorrectionChoices, setupCorrectionChoices } from './reminique-correction-choices.mjs';
@@ -197,6 +197,12 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
       if (requestIntent(requestWords(idea)) !== 'standard') return finish;
       finish.guide=(task,medium)=>{
         creativeTask=task;
+        task.selectObservations=(items,topics)=>{
+          if(!isWorkspaceRequest())return [];
+          const current=settings();
+          if(current.scope!==scope)return [];
+          return preferManualEdits(open(),new Set([...blocked,...current.blocked]),now(),idea,medium,items,topics);
+        };
         const prepare=task.prepareDraft;
         task.prepareDraft=(brain,system,schema)=>{
           reminder=undefined;

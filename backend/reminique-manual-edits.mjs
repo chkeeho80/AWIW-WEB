@@ -37,7 +37,7 @@ function allowed(kind,key,blocked){
   return key!=='seconds'||!blocked.has('duration');
 }
 
-// A remembered duration or tempo band can still leave an exact value open.
+// A stated duration or tempo band can still leave an exact value open.
 // Never contradict a constraint already applied by the workspace.
 function compatible(topic,prior,value){
   if(prior==null)return true;
@@ -117,10 +117,39 @@ export function editHistory(db,blocked,now,filterKind,filterScene){
   return {manualEdits,editOutcomes:[...outcomes.values()].map(item=>item.row)};
 }
 
+const unquoted=idea=>idea.replace(/"[^"]*"|“[^”]*”|‘[^’]*’|「[^」]*」/g,' ');
+const controlTopic=topic=>topic==='pickedVideo'?'direction':topic==='pickedImage'?'imageShape':topic;
+
+// Resolve competing observations before they become both writer instructions
+// and mandatory draft checks. An exact edit stays local even for a paid writer.
+// Reserve the field in suggestion mode and during a hold too, so a broad
+// trend cannot silently reapply the very setting we are only offering.
+export function preferManualEdits(db,blocked,now,idea,medium,items,topics){
+  let kind=medium;
+  if(kind==='auto'){
+    if(topics.has('imageShape'))kind='image';
+    else if(topics.has('direction')||topics.has('duration'))kind='video';
+    else if(topics.has('tempo'))kind='music';
+    else return items;
+  }
+  if(!Object.hasOwn(controls,kind)||blocked.has('medium'))return items;
+  const fields=Object.values(controls[kind]);
+  if(!items.some(item=>!item.stated&&fields.includes(controlTopic(item.topic))))return items;
+  const text=unquoted(idea);
+  const {manualEdits}=editHistory(db,blocked,now,kind,sceneFor(kind,text));
+  const reserved=new Set();
+  for(const row of manualEdits){
+    if(row.value===undefined)continue;
+    if(row.topic==='duration'&&row.value<5&&/minimax|\bh3\b|미니맥스/i.test(text))continue;
+    reserved.add(row.topic);
+  }
+  return items.filter(item=>item.stated||!reserved.has(controlTopic(item.topic)));
+}
+
 export function manualPlan(db,blocked,now,idea,proposal,checks,task,style){
   const kind=proposal.kind||'image';
   if(!Object.hasOwn(controls,kind)||blocked.has('medium'))return;
-  const text=idea.replace(/"[^"]*"|“[^”]*”|‘[^’]*’|「[^」]*」/g,' ');
+  const text=unquoted(idea);
   const scene=sceneFor(kind,text),values={},patch={},suggestions={};
   const open=automaticTopics(['imageShape','direction','duration','sound','tempo'],text);
   const {manualEdits:history}=editHistory(db,blocked,now,kind,scene);

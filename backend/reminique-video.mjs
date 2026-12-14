@@ -28,9 +28,17 @@ function requestedSound(text) {
   return on;
 }
 const fields={direction:'shape',duration:'seconds',sound:'generateAudio'};
-const fits=(topic,target,value)=>topic==='duration' && typeof target==='string' ?
-  target==='short'?value>=3 && value<=6:value>=7 && value<=10 : target===value;
-const durationValue=target=>target==='short'?6:target==='mediumLength'?8:target;
+const lengths={
+  short:{min:3,max:6,fallback:6},
+  mediumLength:{min:7,max:10,fallback:8},
+  long:{min:11,max:15,fallback:11},
+};
+const fits=(topic,target,value)=>{
+  if(topic!=='duration'||!Object.hasOwn(lengths,target))return target===value;
+  const {min,max}=lengths[target];
+  return value>=min&&value<=max;
+};
+const durationValue=target=>Object.hasOwn(lengths,target)?lengths[target].fallback:target;
 
 export function videoTask(idea,receipt) {
   const text=words(idea);
@@ -40,7 +48,7 @@ export function videoTask(idea,receipt) {
   const context={task:'home-video',text:idea,defaults:{},onDefaults:values=>{context.defaults=values;},
     onVideoSound:value=>{context.localSound=value;},seconds};
   function targets(defaults) {
-    const duration=seconds??(['short','mediumLength'].includes(defaults.duration)?defaults.duration:undefined);
+    const duration=seconds??(Object.hasOwn(lengths,defaults.duration)?defaults.duration:undefined);
     const values={direction:framing(frameText,defaults.direction),duration,sound:audio};
     return Object.entries(values).filter(([,value])=>value!==undefined);
   }

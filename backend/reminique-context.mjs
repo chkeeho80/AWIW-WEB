@@ -281,8 +281,8 @@ export function workspaceHint(brief,topics,task,text='',onDefaults) {
     const {value,count,days}=current;
     if (typeof value!=='string'||!Object.hasOwn(fields[topic][1],value)) continue;
     if (!item.stated && !summaryPeriod(topic,{top:value,count,days})) continue;
-    // Home cannot make the 11+ second duration class in a single suggestion.
-    if (topic==='duration' && value==='long' && (task==='home' || task==='home-video')) continue;
+    // Only an explicit preference can request a long Home clip by default.
+    if (topic==='duration' && value==='long' && (task==='home' || (task==='home-video' && !item.stated))) continue;
     picked.push(item);
   }
   const items=compatible(picked);
