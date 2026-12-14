@@ -191,11 +191,20 @@ export async function inspectProviderUsage(provider, { command, cwd, signal } = 
   if (signal?.aborted) return { ...base, status: 'error', message: 'Usage lookup was cancelled.' };
   if (!auth.installed) return { ...base, message: 'The native AI CLI is not installed.' };
   if (!auth.authenticated || auth.authMode !== 'subscription') return { ...base, status: 'auth_required', message: 'A native CLI subscription login is required to read usage. API authentication is not used.' };
-  // ACP's current account/catalog metadata omits quota windows; /usage is
-  // an interactive TUI panel and is not an advertised ACP slash command.
-  // Do not send it as a model prompt, read credentials or invent percentages.
-  if (provider === 'gemini') return { ...base, source: 'antigravity-acp', reason: 'interactive_only',
-    message: 'Antigravity exposes model quotas through its interactive /usage panel, not the current ACP account interface. No remaining percentage was returned.' };
+  // Antigravity 1.1.11+ answers read-only slash commands in print mode
+  // without an agent turn. Older builds would send "/usage" to the model as a
+  // prompt and spend quota, so they keep the "check in the CLI" note.
+  if (provider === 'gemini') {
+    if (!versionAtLeast(auth.version, [1, 1, 11])) return { ...base, source: 'antigravity-print-usage', reason: 'interactive_only',
+      message: 'This Antigravity CLI is too old to report usage outside its /usage panel. Update the CLI; no remaining percentage was returned.' };
+    try {
+      const result = normalizeGeminiUsage(await readGeminiUsage(resolveProviderCommand(provider, command), { cwd, signal }));
+      if (!result.windows.length) return { ...base, source: 'antigravity-print-usage', buckets: result.buckets, checkedAt: new Date().toISOString(), message: 'The native CLI usage lookup succeeded, but the service did not return percentage-based quota windows at this time.' };
+      return { ...base, ...result, source: 'antigravity-print-usage', checkedAt: new Date().toISOString(), status: 'ready', message: 'Current account-wide subscription usage reported by the native CLI; it includes usage from other provider surfaces.' };
+    } catch (err) {
+      return { ...base, source: 'antigravity-print-usage', status: 'error', message: err instanceof ProviderError ? err.message : 'The native CLI usage lookup failed.' };
+    }
+  }
   if (provider === 'grok') {
     try {
       const interactive = await grokUsageIsInteractive(resolveProviderCommand(provider, command), { cwd, signal });
@@ -213,6 +222,74 @@ export async function inspectProviderUsage(provider, { command, cwd, signal } = 
   } catch (err) {
     return { ...base, status: err?.code === 'USAGE_AUTH_REQUIRED' ? 'auth_required' : 'error', message: err instanceof ProviderError ? err.message : 'The native CLI usage lookup failed.' };
   }
+}
+
+export function versionAtLeast(version, minimum) {
+  const parts = String(version || '').match(/^(\d+)\.(\d+)\.(\d+)/)?.slice(1).map(Number);
+  if (!parts) return false;
+  for (let i = 0; i < 3; i++) if (parts[i] !== minimum[i]) return parts[i] > minimum[i];
+  return true;
+}
+
+const GEMINI_WINDOWS = { weekly: { label: '주간', minutes: 10080 }, '5h': { label: '5시간', minutes: 300 } };
+function geminiGroupLabel(name) {
+  const label = safeLabel(name);
+  if (/^gemini models?$/i.test(label)) return 'Gemini';
+  if (/^claude and gpt models?$/i.test(label)) return 'Claude·GPT';
+  return label.replace(/\s+models?$/i, '') || 'Gemini';
+}
+
+/** `agy -p /usage --output-format json`: groups of models sharing a weekly and a 5-hour limit. */
+export function normalizeGeminiUsage(payload) {
+  const nowSeconds = Date.now() / 1000;
+  const groups = payload?.command?.name === 'usage' && Array.isArray(payload.command.data?.groups) ? payload.command.data.groups : [];
+  const windows = [], buckets = [], seen = new Set();
+  for (const group of groups.slice(0, 20)) {
+    if (!group || typeof group !== 'object' || !Array.isArray(group.buckets)) continue;
+    const label = geminiGroupLabel(group.name);
+    const groupId = safeId(label.toLowerCase().replace(/[^a-z0-9]+/g, '-')) || 'gemini';
+    const windowIds = [];
+    for (const bucket of group.buckets.slice(0, 20)) {
+      const fraction = bucket?.remaining_fraction;
+      if (typeof fraction !== 'number' || !Number.isFinite(fraction) || fraction < 0) continue;
+      const id = safeId(bucket.id) || `${groupId}:${safeId(bucket.window) || windowIds.length}`;
+      if (seen.has(id)) continue;
+      const info = GEMINI_WINDOWS[bucket.window] || { label: safeLabel(bucket.name) || '기본 창', minutes: null };
+      const timestamp = typeof bucket.reset_time === 'string' ? Date.parse(bucket.reset_time) : NaN;
+      if (Number.isFinite(timestamp) && timestamp / 1000 <= nowSeconds) continue;
+      seen.add(id);
+      const remaining = Math.max(0, Math.min(100, fraction * 100));
+      windows.push({ id, label: `${label} · ${info.label}`, usedPercent: 100 - remaining, remainingPercent: remaining,
+        windowMinutes: info.minutes, resetsAt: Number.isFinite(timestamp) ? timestamp / 1000 : null });
+      windowIds.push(id);
+    }
+    if (windowIds.length) buckets.push({ id: groupId, label, windowIds });
+  }
+  return { windows, buckets };
+}
+
+function readGeminiUsage(spec, { cwd, signal }) {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) { reject(new ProviderError('CANCELLED', 'Usage lookup was cancelled.')); return; }
+    let child;
+    try {
+      child = spawn(spec.executable, [...spec.prefix, '-p', '/usage', '--output-format', 'json'], { cwd, env: subscriptionEnvironment(), windowsHide: true, shell: false, stdio: ['ignore', 'pipe', 'pipe'] });
+    } catch { reject(new ProviderError('USAGE_START_FAILED', 'Could not start the native CLI usage lookup.')); return; }
+    let output = '', bytes = 0, finished = false;
+    const finish = (error, value) => { if (finished) return; finished = true; clearTimeout(timer); signal?.removeEventListener('abort', abort); terminateProviderProcess(child); if (error) reject(error); else resolve(value); };
+    const abort = () => finish(new ProviderError('CANCELLED', 'Usage lookup was cancelled.'));
+    const timer = setTimeout(() => finish(new ProviderError('USAGE_TIMEOUT', 'The native CLI usage lookup did not respond in time.')), LOOKUP_TIMEOUT); timer.unref?.();
+    child.stdout.on('data', data => { bytes += data.length; if (bytes > MAX_BYTES) finish(new ProviderError('USAGE_OUTPUT_LIMIT', 'The native CLI usage response exceeded the allowed size.')); else output += data.toString('utf8'); });
+    child.stderr.on('data', data => { bytes += data.length; if (bytes > MAX_BYTES) finish(new ProviderError('USAGE_OUTPUT_LIMIT', 'The native CLI usage response exceeded the allowed size.')); });
+    child.once('error', () => finish(new ProviderError('USAGE_START_FAILED', 'Could not start the native CLI usage lookup.')));
+    child.once('close', () => {
+      let payload; try { payload = JSON.parse(output.trim()); } catch { finish(new ProviderError('USAGE_UNAVAILABLE', 'The native CLI returned no subscription usage data.')); return; }
+      // A slash command answered by the CLI itself: no agent turn was spent.
+      if (payload?.status !== 'SUCCESS' || payload.command?.name !== 'usage' || payload.num_turns) finish(new ProviderError('USAGE_UNAVAILABLE', 'The native CLI did not answer /usage as a usage report.'));
+      else finish(null, payload);
+    });
+    signal?.addEventListener('abort', abort, { once: true }); if (signal?.aborted) abort();
+  });
 }
 
 function grokUsageIsInteractive(spec, { cwd, signal }) {
