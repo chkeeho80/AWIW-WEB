@@ -14,6 +14,7 @@ import { createConnections } from './reminique-connections.mjs';
 import { createWorkReader } from './reminique-works.mjs';
 import { createContinuity } from './reminique-continuity.mjs';
 import { pictureSignals } from './reminique-lora-pairs.mjs';
+import { readVisual } from './reminique-visual.mjs';
 
 const hash = value => createHash('sha256').update(value).digest('hex');
 const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
@@ -45,6 +46,7 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
   const excluded = new Set(db.prepare('SELECT asset FROM excluded').all().map(row => row.asset));
   const insert = db.prepare('INSERT OR IGNORE INTO links VALUES(?,?,?,?,?,?)');
   let fingerprint;
+  let readingVision=false;
   function transaction(work) {
     db.exec('BEGIN IMMEDIATE');
     try { work(); db.exec('COMMIT'); }
@@ -154,15 +156,31 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
     workMemory:continuity && {works,continuity,reference},
     async handle({ method, path, query, body, signal }) {
       const combinations=path==='/api/reminique/picture-combinations';
-      if (combinations || path==='/api/reminique/picture-knowledge') {
+      const visual=path==='/api/reminique/picture-visual';
+      if (visual || combinations || path==='/api/reminique/picture-knowledge') {
         if (method!=='POST') throw fail(405,'Use POST.');
         if (!isWorkspaceRequest()) throw fail(403,'Use the local memory map.');
         const id=body?.asset;
-        if (query.size || typeof id!=='string' || !/^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/.test(id) || Object.keys(body).length!==1)
+        const withVision=visual && body?.action==='interpret' && typeof body.revision==='string' && /^[a-f0-9]{64}$/.test(body.revision);
+        if (query.size || typeof id!=='string' || !/^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/.test(id) || Object.keys(body).length!==(withVision?3:1))
           throw fail(400,'Choose one picture.');
         if (excluded.has(id)) throw fail(404,'Picture unavailable.');
         const {revision}=image(id);
         signal?.throwIfAborted();
+        if (visual) {
+          const validate=()=>{
+            if (excluded.has(id) || revision!==image(id).revision) throw fail(409,'Picture changed.');
+          };
+          if (withVision && body.revision!==revision) throw fail(409,'Picture changed.');
+          if (withVision && readingVision) return {data:{status:'busy'}};
+          if (withVision) readingVision=true;
+          try {
+            const data=await readVisual({gallery,id,runtime:dreamHost?.runtime,signal:signal||new AbortController().signal,withVision,validate});
+            signal?.throwIfAborted();
+            validate();
+            return {data:withVision ? data : {...data,revision}};
+          } finally { if (withVision) readingVision=false; }
+        }
         const scope=()=>memoryHistory?.modelExperience?.combinationScope?.();
         const initial=combinations && scope();
         const paused={data:{status:'paused'}};

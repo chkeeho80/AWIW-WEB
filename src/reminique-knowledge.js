@@ -1,4 +1,5 @@
 import { FAMILY_DESCRIPTIONS } from './model-families.js';
+import { renderVisual } from './reminique-visual.js';
 
 const verdict = {
   matched:['기록된 모델을 모두 보유하고 있어요','All recorded models are in your library'],
@@ -133,33 +134,40 @@ export function mountPictureKnowledge({stage,id,signal,esc,L,linked}) {
   side.innerHTML=`<nav aria-label="${L('이미지 정보','Picture information')}">
     <button type="button" data-connections>${L('작업 연결','Connections')}</button>
     <button type="button" data-knowledge>${L('제작 정보','How it was made')}</button>
-    <button type="button" data-combinations>${L('조합 추천','Pairings')}</button></nav>
+    <button type="button" data-combinations>${L('조합 추천','Pairings')}</button>
+    <button type="button" data-visual>${L('시각 분석','Visual analysis')}</button></nav>
     <div class="rm-knowledge" tabindex="0"></div>`;
   stage.append(side);
   side.append(links);
   const panel=side.querySelector('.rm-knowledge');
   const info=side.querySelector('[data-knowledge]'), back=side.querySelector('[data-connections]');
   const pairs=side.querySelector('[data-combinations]');
+  const visual=side.querySelector('[data-visual]');
+  const buttons=[info,back,pairs,visual];
   let pending;
-  async function read(combinations) {
+  async function read(button) {
     const request=new AbortController();
     pending=request;
     const active=AbortSignal.any([signal,request.signal]);
     panel.scrollTop=0;
-    panel.textContent=combinations ? L('다른 그림의 LoRA 조합을 확인하고 있어요…','Comparing LoRAs in other images…') :
+    panel.textContent=button===visual ? L('그림의 색과 빛을 읽고 있어요…','Reading color and light…') :
+      button===pairs ? L('다른 그림의 LoRA 조합을 확인하고 있어요…','Comparing LoRAs in other images…') :
       L('보유한 모델과 대조하고 있어요…','Checking your model library…');
     try {
-      const path=combinations ? '/api/reminique/picture-combinations' : '/api/reminique/picture-knowledge';
+      const path=button===visual ? '/api/reminique/picture-visual' :
+        button===pairs ? '/api/reminique/picture-combinations' : '/api/reminique/picture-knowledge';
       const response=await fetch(path,{method:'POST',signal:active,cache:'no-store',
         headers:{'Content-Type':'application/json','X-AWIW-Request':'1'},body:JSON.stringify({asset:id})});
       if (!response.ok) throw new Error();
       const data=await response.json();
-      if (!active.aborted) (combinations?renderCombinations:render)(panel,data,esc,L);
+      if (active.aborted) return;
+      if (button===visual) renderVisual(panel,data,{id,signal:active,esc,L});
+      else (button===pairs?renderCombinations:render)(panel,data,esc,L);
     } catch {
       if (!active.aborted) {
         panel.innerHTML=`<p>${L('지금은 이 그림을 확인할 수 없어요.','Could not check this picture right now.')}</p>
           <button type="button">${L('다시 확인','Try again')}</button>`;
-        panel.querySelector('button').addEventListener('click',()=>read(combinations));
+        panel.querySelector('button').addEventListener('click',()=>read(button));
       }
     }
   }
@@ -168,9 +176,9 @@ export function mountPictureKnowledge({stage,id,signal,esc,L,linked}) {
     links.hidden=button!==back;
     panel.hidden=button===back;
     stage.classList.toggle('rm-reading',button!==back);
-    for (const item of [info,back,pairs]) item.setAttribute('aria-pressed',String(item===button));
-    if (button!==back) void read(button===pairs);
+    for (const item of buttons) item.setAttribute('aria-pressed',String(item===button));
+    if (button!==back) void read(button);
   }
-  for (const button of [info,back,pairs]) button.addEventListener('click',()=>show(button));
+  for (const button of buttons) button.addEventListener('click',()=>show(button));
   show(linked?back:info);
 }
