@@ -1,6 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { reviewVideo } from './reminique-video.mjs';
 import { reviewMusic } from './reminique-music-review.mjs';
+import { reviewVoice } from './reminique-voice.mjs';
+import { VOICE_TTS_LANGUAGES } from './voice-runtime.mjs';
+import { normalizeVoiceRequest } from './voice-request.mjs';
 
 // Home's one-shot making for everything that is not a still picture: a video,
 // a song, a sound effect or a spoken line. Each kind uses the app's existing
@@ -196,7 +199,7 @@ export function createHomeMedia({ environment, modelHub, comfyRequest, voiceRequ
     return { assetId: saved.assetId, url: fileUrl(saved.assetId), previewUrl: file.url || null };
   }
 
-  async function makeVoice(current) {
+  async function makeVoice(current,record) {
     current.status = 'generating';
     const settings = { modelId: current.model, text: current.prompt, language: current.language || 'Auto', voice: current.voice || 'sohee', seed: seed(),
       ...(current.instruction ? { instruction: current.instruction } : {}) };
@@ -214,6 +217,10 @@ export function createHomeMedia({ environment, modelHub, comfyRequest, voiceRequ
     const saved = await voiceRequest('POST', `/api/voice/runs/${run.id}/save`, { name: current.name });
     const assetId = saved?.asset?.assetId;
     if (!assetId) throw fail(502, 'The voice was made but not saved to Assets.', 'save-failed');
+    if (resolveAudio) {
+      current.review=await reviewVoice(resolveAudio,assetId,current,run);
+      if (!current.controller.signal.aborted) record?.(assetId,current.review);
+    }
     return { assetId, url: fileUrl(assetId) };
   }
 
@@ -277,6 +284,12 @@ export function createHomeMedia({ environment, modelHub, comfyRequest, voiceRequ
   async function create({ kind, model: id, prompt, lyrics = '', shape = 'landscape', seconds, bpm, generateAudio=true, voice, language, instruction, name = 'Home' } = {}, claimMedia) {
     if (!HOME_MEDIA_KINDS.includes(kind)) throw fail(400, 'Choose video, music, sfx or voice.', 'invalid-kind');
     const chosen = model(kind, id) || HOME_MEDIA_MODELS[kind][0];
+    if(kind==='voice'){
+      if (voice!==undefined && !HOME_VOICES.some(item=>item.id===voice)) throw fail(400,'Choose a Home speaker.','invalid-voice');
+      if (language!==undefined && !VOICE_TTS_LANGUAGES.includes(language)) throw fail(400,'Choose a supported speech language.','invalid-language');
+      // Validate final user edits before any setup or download can start.
+      normalizeVoiceRequest({kind:'tts',settings:{modelId:chosen.id,text:prompt,voice,language,instruction}});
+    }
     if (kind==='music') {
       if (bpm!==undefined && (!Number.isInteger(bpm) || bpm<10 || bpm>300))
         throw fail(400,'Choose a tempo from 10 to 300 BPM.','music-tempo');
@@ -304,7 +317,7 @@ export function createHomeMedia({ environment, modelHub, comfyRequest, voiceRequ
       voice: HOME_VOICES.some(item => item.id === voice) ? voice : 'sohee', language: typeof language === 'string' ? language.slice(0, 40) : 'Auto',
       instruction: typeof instruction === 'string' ? instruction.trim().slice(0, 500) : '', name: String(name).slice(0, 80) || 'Home',
       status: 'downloading', startedAt: new Date().toISOString(), controller: new AbortController() };
-    const record=['video','music'].includes(kind) && claimMedia?.(current);
+    const record=['video','music','voice'].includes(kind) && claimMedia?.(current);
     (async () => {
       try {
         if (kind === 'voice') await readyVoice(current); else await downloadBundle(current, current.environmentId, chosen.bundleId);

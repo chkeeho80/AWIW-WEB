@@ -321,8 +321,8 @@ export function createHomeCosmos({fetcher=(...args)=>fetch(...args),openMedia}={
     if(pick!=='download')plan.model=pick;
    }
    await api('/api/home/create',{kind:plan.kind,idea,model:plan.model,prompt:plan.prompt,shape:plan.shape,
-    ...(plan.kind==='image'?{pictureReceipt:plan.pictureReceipt}:{musicReceipt:plan.musicReceipt,bpm:plan.bpm,videoReceipt:plan.videoReceipt,generateAudio:plan.generateAudio,lyrics:plan.lyrics,seconds:plan.seconds,voice:plan.voice,language:plan.language,instruction:plan.instruction})});
-   watch(['image','video','music'].includes(plan.kind)?writerLabel(plan.brain):'');
+    ...(plan.kind==='image'?{pictureReceipt:plan.pictureReceipt}:{voiceReceipt:plan.voiceReceipt,musicReceipt:plan.musicReceipt,bpm:plan.bpm,videoReceipt:plan.videoReceipt,generateAudio:plan.generateAudio,lyrics:plan.lyrics,seconds:plan.seconds,voice:plan.voice,language:plan.language,instruction:plan.instruction})});
+   watch(['image','video','music','voice'].includes(plan.kind)?writerLabel(plan.brain):'');
   }catch(error){fail(error.code==='no-engine'?tr('noEngine'):tr('failed',{message:error.message}));}
  }
  let pending=null;
@@ -565,7 +565,7 @@ export function createHomeCosmos({fetcher=(...args)=>fetch(...args),openMedia}={
    const landed=!!event.target.closest('[data-hc-result]'),job=lastJob;
    const dialog=showPictureReview(root,job,fetcher,()=>{if(landed&&root&&lastJob===job)joinAfter(null);});
    if(dialog&&job.kind==='video')root.querySelectorAll('.hc-video').forEach(player=>player.pause());
-   if(dialog&&job.kind==='music')root.querySelectorAll('[data-hc-player] audio').forEach(player=>player.pause());
+   if(dialog&&['music','voice'].includes(job.kind))root.querySelectorAll('[data-hc-player] audio').forEach(player=>player.pause());
    if(dialog&&landed){closing.forEach(clearTimeout);closing=[];}
    return;
   }

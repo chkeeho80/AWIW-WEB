@@ -21,7 +21,8 @@ export function pictureWriter(offer){
   const text=notice+(remote?l(' 구독 AI를 고르면 요청과 허용한 참고 내용이 해당 서비스로 한 번 전송돼요.',
     ' Choosing a subscription sends your request and allowed references to that service once.'):'');
   const options=offer.options.map(({id,kind,name})=>{
-    const title=kind==='original'?(offer.medium==='music'?l('원문으로 음악 만들기','Make music from original text'):
+    const title=kind==='original'?(offer.medium==='voice'?l('원문으로 낭독하기','Read original text'):
+      offer.medium==='music'?l('원문으로 음악 만들기','Make music from original text'):
       video?l('원문으로 영상 만들기','Make video from original text'):l('원문으로 그림 만들기','Draw from original text')):
       kind==='local'?l('로컬 AI','Local AI')+' · '+name:name;
     const best=offer.recommended===id;
@@ -43,6 +44,7 @@ const difference = {
   mutedColor:['요청보다 채도가 낮아요.','Colors are more muted than requested.'],richerColor:['요청보다 채도가 높아요.','Colors are more saturated than requested.'],
 };
 export function reviewLabel(review) {
+  if(review?.kind==='voice')return l('레미니크 · 음성 확인','Reminique · Check voice');
   if(review?.kind==='music')return l('레미니크 · 음악 확인','Reminique · Check music');
   if(review?.kind==='video')return l('레미니크 · 영상 확인','Reminique · Check video');
   return review?.canCorrect ? l('레미니크 · 보정 제안','Reminique · Adjustment') : l('레미니크 · 결과 확인','Reminique · Check image');
@@ -79,45 +81,71 @@ export function showPictureReview(host,job,fetcher,onClose) {
   const controller=new AbortController();
   const file=id=>'/api/gallery/images/'+encodeURIComponent(id)+'/file';
   const grid=add(dialog,'div','rp-content');
-  const video=review.kind==='video',music=review.kind==='music';
-  const photo=add(grid,'div',music?'rp-song':'rp-photo'), image=add(photo,music?'audio':video?'video':'img');
+  const video=review.kind==='video',music=review.kind==='music',voice=review.kind==='voice';
+  const audio=music||voice;
+  const photo=add(grid,'div',audio?'rp-song':'rp-photo'), image=add(photo,audio?'audio':video?'video':'img');
   const panel=add(grid,'div','rp-panel');
   const head=add(panel,'div','rp-head');
   add(head,'span','rp-name',l('✧  레미니크','✧  Reminique'));
   const close=button(head,'rp-close','×',()=>dialog.close());
   close.setAttribute('aria-label',l('닫기','Close'));
-  const title=add(panel,'h2','',music?l('저장한 음악 확인','Check the saved track'):
+  const title=add(panel,'h2','',voice?l('저장한 음성 확인','Check the saved voice'):music?l('저장한 음악 확인','Check the saved track'):
     video?l('저장한 영상 확인','Check the saved video'):l('그림이 어떻게 나왔을까?','How did it turn out?'));
   dialog.setAttribute('aria-label',title.textContent);
   const subtitle=add(panel,'p','rp-note',l('최종 생성 문장과 화면 설정을 그림 전체의 측정값과 비교했어요.','Checked the final prompt and framing against whole-image measurements.'));
   const rows=add(panel,'div','rp-rows');
   const note=add(panel,'p','rp-note');
-  dialog.onclose=()=>{controller.abort();if(video||music)image.pause();dialog.remove();onClose?.();};
+  dialog.onclose=()=>{controller.abort();if(video||audio)image.pause();dialog.remove();onClose?.();};
   dialog.onclick=event=>{if(event.target===dialog)dialog.close();};
-  if(music){
+  if(audio){
     image.controls=true;image.preload='metadata';image.src=file(assetId);
-    image.setAttribute('aria-label',l('저장한 음악','Saved track'));
-    const lyrics=job.result?.lyrics;
-    const model=job.model==='yue2'?'YuE2':'ACE-Step 1.5';
-    const bpm=review.checks.find(row=>row.topic==='tempo');
-    const seconds=value=>Number(value.toFixed(2))+l('초','s');
-    const format=(topic,value)=>value==null?'—':topic==='tempo'?value+' BPM':seconds(value);
-    subtitle.textContent=review.unavailable?l('저장된 오디오를 확인할 수 없어요.','The saved audio could not be checked.'):
-      l('생성 설정과 저장된 곡을 비교했어요.','Generation settings compared with the saved track.');
-    for(const {topic,target,actual,state} of review.checks){
-      const limit=topic==='musicLimit';
-      const row=add(rows,'div','rp-line');
-      add(row,'b','',topic==='tempo'?l('박동 추정','Pulse'):limit?l('길이 상한','Time limit'):l('곡 길이','Length'));
-      add(row,'span','rp-target',format(topic,target)+' → '+format(topic,actual));
-      add(row,'span','rp-'+state,limit && state==='match'?l('상한 이내','Within limit'):label(state));
+    image.setAttribute('aria-label',voice?l('저장한 음성','Saved voice'):l('저장한 음악','Saved track'));
+    if(voice){
+      photo.classList.add('rp-voice');
+      add(photo,'blockquote','rp-script',job.prompt);
+      const names={sohee:'Sohee',ryan:'Ryan',aiden:'Aiden',vivian:'Vivian',serena:'Serena',eric:'Eric',dylan:'Dylan',uncle_fu:'Uncle Fu',ono_anna:'Ono Anna'};
+      const languages={Korean:'한국어',English:'영어',Japanese:'일본어',Chinese:'중국어',French:'프랑스어',German:'독일어',
+        Russian:'러시아어',Spanish:'스페인어',Italian:'이탈리아어',Portuguese:'포르투갈어',Auto:'자동'};
+      subtitle.textContent=[names[job.voice]||job.voice,l(languages[job.language]||job.language,job.language)].filter(Boolean).join(' · ');
+      const titles={voiceRequest:l('낭독 설정','Settings'),voiceLength:l('길이','Length'),voiceSignal:l('오디오','Audio')};
+      const seconds=value=>value==null?'—':Number(value.toFixed(3))+l('초','s');
+      for(const {topic,target,actual,state} of review.checks){
+        const row=add(rows,'div','rp-line');
+        add(row,'b','',titles[topic]);
+        const value=topic==='voiceLength'?seconds(target)+' → '+seconds(actual):topic==='voiceRequest'?
+          l('요청 → 낭독기','Request → TTS'):actual==='present'?l('신호 있음','Signal detected'):
+          actual==='silent'?l('무음','Silent'):actual==='faint'?l('매우 작음','Very quiet'):'—';
+        add(row,'span','rp-target',value);
+        add(row,'span','rp-'+state,topic==='voiceSignal'&&state==='match'?l('확인','Detected'):label(state));
+      }
+      note.textContent=review.unavailable?l('저장된 WAV 파일을 확인할 수 없어요.','Could not inspect the saved WAV file.'):
+        'WAV · '+review.sampleRate/1000+' kHz · '+(review.channels===1?l('모노','Mono'):l('스테레오','Stereo'));
+      if(job.instruction)add(panel,'p','rp-note rp-direction',l('말투 지시 · ','Delivery · ')+job.instruction);
+      add(panel,'p','rp-note',l('길이는 낭독기가 보고한 값과 파일을 비교해요. 대사와 발음, 말투는 직접 들어 보세요.',
+        'Length compares the reported and saved durations. Listen to verify words, pronunciation and delivery.'));
+    }else{
+      const lyrics=job.result?.lyrics;
+      const model=job.model==='yue2'?'YuE2':'ACE-Step 1.5';
+      const bpm=review.checks.find(row=>row.topic==='tempo');
+      const seconds=value=>Number(value.toFixed(2))+l('초','s');
+      const format=(topic,value)=>value==null?'—':topic==='tempo'?value+' BPM':seconds(value);
+      subtitle.textContent=review.unavailable?l('저장된 오디오를 확인할 수 없어요.','The saved audio could not be checked.'):
+        l('생성 설정과 저장된 곡을 비교했어요.','Generation settings compared with the saved track.');
+      for(const {topic,target,actual,state} of review.checks){
+        const limit=topic==='musicLimit';
+        const row=add(rows,'div','rp-line');
+        add(row,'b','',topic==='tempo'?l('박동 추정','Pulse'):limit?l('길이 상한','Time limit'):l('곡 길이','Length'));
+        add(row,'span','rp-target',format(topic,target)+' → '+format(topic,actual));
+        add(row,'span','rp-'+state,limit && state==='match'?l('상한 이내','Within limit'):label(state));
+      }
+      note.textContent=model+' · '+(job.lyrics?.trim()?l('가사 전달','Lyrics sent'):l('가사 없이 요청','No lyrics sent'));
+      if(lyrics?.unsung?.length)add(panel,'p','rp-different',l('끝부분 가사와 재생 시간을 모두 맞추지 못했어요.','Some closing lyrics could not be timed.'));
+      add(panel,'p','rp-note',job.model==='yue2'?l('YuE2의 길이는 최대 시간이에요. 실제 곡은 더 짧을 수 있어요.','YuE2 uses a time limit. The song can end earlier.'):
+        l('길이는 0.5초까지 차이를 허용해요.','Length allows half a second of variation.'));
+      if(bpm)add(panel,'p','rp-note',l('여러 구간에서 규칙적인 박동을 찾아요. 박자가 모호하거나 두 배 또는 절반으로 들리면 판단을 보류해요.',
+        'We look for regular pulses across the track. Ambiguous, double or half tempos are left unrated.'));
+      add(panel,'p','rp-note',l('장르와 가창, 음질은 직접 들어 보세요.','Listen to judge the genre, singing and sound quality.'));
     }
-    note.textContent=model+' · '+(job.lyrics?.trim()?l('가사 전달','Lyrics sent'):l('가사 없이 요청','No lyrics sent'));
-    if(lyrics?.unsung?.length)add(panel,'p','rp-different',l('끝부분 가사와 재생 시간을 모두 맞추지 못했어요.','Some closing lyrics could not be timed.'));
-    add(panel,'p','rp-note',job.model==='yue2'?l('YuE2의 길이는 최대 시간이에요. 실제 곡은 더 짧을 수 있어요.','YuE2 uses a time limit. The song can end earlier.'):
-      l('길이는 0.5초까지 차이를 허용해요.','Length allows half a second of variation.'));
-    if(bpm)add(panel,'p','rp-note',l('여러 구간에서 규칙적인 박동을 찾아요. 박자가 모호하거나 두 배 또는 절반으로 들리면 판단을 보류해요.',
-      'We look for regular pulses across the track. Ambiguous, double or half tempos are left unrated.'));
-    add(panel,'p','rp-note',l('장르와 가창, 음질은 직접 들어 보세요.','Listen to judge the genre, singing and sound quality.'));
     const wave=add(photo,'div','rp-song-wave');
     wave.setAttribute('aria-hidden','true');
     void fetcher('/api/gallery/images/'+encodeURIComponent(assetId)+'/waveform?bins=192',{signal:controller.signal})

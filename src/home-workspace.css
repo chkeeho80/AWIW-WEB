@@ -207,6 +207,11 @@ body[data-workspace=home] .global-task-status{display:none}
 .rp-song-wave:empty{display:none}
 .rp-song-wave svg{display:block;width:100%;fill:none;stroke:currentColor;stroke-width:3;filter:drop-shadow(0 0 9px #d189ffab)}
 .rp-song-wave:after{content:"";position:absolute;inset:10% auto 10% var(--played,0%);width:1px;background:linear-gradient(transparent,#fff,transparent)}
+.rp-voice{background:radial-gradient(ellipse at 44% 40%,#582d3d80,transparent 72%),#100b16}
+.rp-voice .rp-song-wave{color:#ffc4b0}
+.rp-voice .rp-song-wave svg{filter:drop-shadow(0 0 9px #ff8774a3)}
+.rp-voice .rp-script{max-height:16dvh;overflow:auto;margin:0;max-width:100%;font:500 clamp(16px,2vw,22px)/1.6 system-ui,sans-serif;text-align:center;white-space:pre-wrap;overflow-wrap:anywhere;color:#ffe5dc}
+.rp-direction{overflow-wrap:anywhere}
 .rp-panel{padding:clamp(20px,3vw,36px);background:radial-gradient(ellipse at 100% 0,#23324a,transparent 70%)}
 .rp-head,.rp-actions,.rp-line{display:flex;align-items:center;justify-content:space-between;gap:10px}
 .rp-name{color:#a2e5ee;font-weight:600}
