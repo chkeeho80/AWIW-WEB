@@ -84,7 +84,7 @@ export function renderModelExperience(data,L,esc) {
         ${line(L('자동 적용 확인 후','After preview'),[count(row.kept,'유지','Kept'),count(row.changed,'변경','Changed')])}
         ${line(L('제안 선택 후','After selection'),[count(row.selected,'유지','Kept'),count(row.revised,'변경','Changed')])}
         ${line(L('제안 미선택','Option skipped'),[row.skipped&&L(row.skipped+'건',String(row.skipped))])}
-        ${paused?`<small>${L('여러 날에 걸쳐 바꾼 값이라 당분간 선택지로만 보여요.','Changed on multiple days. Offered as an option for now.')}</small>`:''}</section>`;
+        ${paused?`<small>${L('여러 날에 걸쳐 바꾼 값이라 다시 고르기 전까지는 선택지로만 보여요.','Changed on multiple days. Offered as an option until you choose it again.')}</small>`:''}</section>`;
     }
     const review=outcomes.length?`<details class="rms-assessment rms-edit-outcomes">
       <summary>${L('레미니크 제안 이후','After Reminique suggestions')}</summary>
@@ -92,11 +92,17 @@ export function renderModelExperience(data,L,esc) {
         'Saved settings by proposed value over 90 days. Automatic saves without review and skipped options do not count as preferences.')}</p>
       ${outcomes.map(outcome).join('')}</details>`:'';
     if(!edits.length)return review;
+    function status(row){
+      if(row.state==='paused')return L('여러 번 바꿔서 자동 적용 보류','On hold after changes');
+      if(row.state==='dormant')return L('30일간 직접 선택하지 않아 자동 적용 보류','On hold after 30 days without a choice');
+      return '';
+    }
     return `<details class="rms-assessment rms-edits"><summary>${L('내가 조정한 초안','My draft edits')}</summary>
-      <p>${L('저장한 작업에서 직접 바꾼 설정만 살펴봐요. 최근 7일의 수정 기록 중 사흘 이상 같은 선택이 반복되면, 비슷한 요청에서 비워 둔 조건에 참고해요.',
-        'Only your edits on saved work count. Repeated choices over at least three of the last seven active days can fill open settings in similar requests.')}</p>
+      <p>${L('최근 90일 중 직접 수정한 마지막 7일을 살펴봐요. 같은 값을 고른 날이 사흘 이어지면 새 설정을 참고해요. 예전에 자주 쓴 값은 이틀 만에 다시 반영될 수 있어요.',
+        'We look at the last seven days you edited a setting in the past 90 days. Three matching edit days in a row can set a new preference. A previous preference may return after two.')}</p>
       ${edits.map(row=>`<div class="rms-sample"><span>${label(row)}</span><span>${value(row)}
-        <small>${L('수정 '+row.days+'일',row.days+' active days')}</small></span></div>`).join('')}</details>${review}`;
+        <small>${L('수정 '+row.days+'일',row.days+' active days')}</small></span></div>
+        ${status(row)?`<p>${status(row)}</p>`:''}`).join('')}</details>${review}`;
   }
   function draftPairs(){
     const pairs=data.draftPairs||[];

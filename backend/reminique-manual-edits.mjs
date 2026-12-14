@@ -11,7 +11,8 @@ const controls={
   voice:{voice:'voiceSpeaker'},
   sfx:{seconds:'sfxLength'},
 };
-const days90=90*86400000;
+const dayMs=86400000;
+const days90=90*dayMs;
 const scenes=['general','scenery','people'];
 const interval=(n,min,max)=>Number.isFinite(n)&&n>=min&&n<=max;
 function valid(kind,key,value){
@@ -62,33 +63,58 @@ export function setupManualEdits(db){
     END;`);
 }
 
-export function manualHistory(db,blocked,now){
-  if(blocked.has('medium'))return [];
+// Each edited day has one vote. Older days may corroborate a return to a
+// known value, but cannot outvote a clear recent change on their own.
+function preference(votes){
+  const recent=votes.slice(0,7),days=recent.length,top=recent[0].value;
+  const hits=top===undefined?0:recent.filter(day=>day.value===top).length;
+  const stats={days,hits};
+  if(days<3||top===undefined)return stats;
+  const run=(start,value)=>votes[start]?.value===value&&votes[start+1]?.value===value&&votes[start+2]?.value===value;
+  if(run(0,top)||hits>=days*.75)return {...stats,value:top};
+  // A -> B -> A needs two new days only when both previous runs
+  // were established. Alternating values and tied days cannot qualify.
+  const other=votes[2].value;
+  if(votes[1].value===top&&other!==undefined&&other!==top&&run(2,other)&&
+    votes.some((day,i)=>i>=5&&run(i,top)))return {...stats,value:top};
+  return stats;
+}
+
+export function editHistory(db,blocked,now,filterKind,filterScene){
+  if(blocked.has('medium'))return {manualEdits:[],editOutcomes:[]};
   const groups=new Map();
-  const query=db.prepare('SELECT kind,scene,field,value,at FROM memory_manual_edits WHERE at>? AND at<=? ORDER BY at DESC');
-  for(const {kind,scene,field,value,at} of query.iterate(now-days90,now)){
+  const filter=filterKind?' AND kind=? AND scene=?':'';
+  const args=[now-days90,now,...(filterKind?[filterKind,filterScene]:[])];
+  const query=db.prepare('SELECT kind,scene,field,value,at FROM memory_manual_edits WHERE at>? AND at<=?'+filter+' ORDER BY at DESC');
+  for(const {kind,scene,field,value,at} of query.iterate(...args)){
     let parsed;
     try{parsed=JSON.parse(value)}catch{continue}
     if(!scenes.includes(scene)||!valid(kind,field,parsed)||!allowed(kind,field,blocked))continue;
     const key=kind+'/'+scene+'/'+field;
     if(!groups.has(key))groups.set(key,{kind,scene,field,topic:controls[kind][field],dates:new Map()});
     const {dates}=groups.get(key),date=new Date(at).toDateString();
-    if(!dates.has(date)&&dates.size>=7)continue;
-    if(!dates.has(date))dates.set(date,[]);
-    dates.get(date).push(parsed);
+    if(!dates.has(date))dates.set(date,{counts:new Map(),total:0});
+    const day=dates.get(date);
+    if(!day.counts.has(parsed))day.counts.set(parsed,{value:parsed,at,hits:0});
+    day.counts.get(parsed).hits++;
+    day.total++;
   }
-  return [...groups.values()].map(({dates,...group})=>{
-    // A tied day cannot elect a preference. A new contradictory day
-    // suspends the old choice immediately, without picking its opposite.
-    const votes=[...dates.values()].map(day=>{
-      const counts=new Map();
-      for(const value of day)counts.set(value,(counts.get(value)||0)+1);
-      return [...counts].find(([,hits])=>hits*2>day.length)?.[0];
-    });
-    const top=votes[0],days=votes.length;
-    const hits=top===undefined?0:votes.filter(v=>v===top).length;
-    return {...group,days,hits,...(days>=3&&hits>=days*.75?{value:top}:{})};
+  const outcomes=outcomeHistory(db,blocked,filter,args);
+  const manualEdits=[...groups].map(([key,{dates,...group}])=>{
+    const votes=[...dates.values()].map(({counts,total})=>
+      [...counts.values()].find(day=>day.hits*2>total)||{});
+    const row={...group,...preference(votes)};
+    if(row.value===undefined)return row;
+    const feedback=outcomes.get(key+'/'+JSON.stringify(row.value));
+    const lastChoice=Math.max(votes[0].at,feedback?.selectedAt??0);
+    // A deliberate new edit can release a hold. Automatic saves, preview
+    // retention and simply waiting cannot reauthorise a corrected default.
+    if(feedback?.row.paused&&lastChoice>feedback.pausedAt)feedback.row.paused=false;
+    if(feedback?.row.paused)row.state='paused';
+    else if(lastChoice<=now-30*dayMs)row.state='dormant';
+    return row;
   });
+  return {manualEdits,editOutcomes:[...outcomes.values()].map(item=>item.row)};
 }
 
 export function manualPlan(db,blocked,now,idea,proposal,checks,task,style){
@@ -97,9 +123,7 @@ export function manualPlan(db,blocked,now,idea,proposal,checks,task,style){
   const text=idea.replace(/"[^"]*"|“[^”]*”|‘[^’]*’|「[^」]*」/g,' ');
   const scene=sceneFor(kind,text),values={},patch={},suggestions={};
   const open=automaticTopics(['imageShape','direction','duration','sound','tempo'],text);
-  const history=manualHistory(db,blocked,now);
-  const pauses=history.some(r=>r.kind===kind&&r.scene===scene&&r.value!==undefined)?
-    editOutcomes(db,blocked,now,kind,scene).filter(r=>r.paused):[];
+  const {manualEdits:history}=editHistory(db,blocked,now,kind,scene);
   for(const [field,topic] of Object.entries(controls[kind])){
     if(!allowed(kind,field,blocked))continue;
     if(field==='seconds'&&kind==='music'&&proposal.lyrics?.trim())continue;
@@ -113,7 +137,7 @@ export function manualPlan(db,blocked,now,idea,proposal,checks,task,style){
     const row=history.find(r=>r.kind===kind&&r.scene===scene&&r.field===field);
     if(row?.value===undefined||row.value===proposal[field]||!compatible(topic,prior,row.value))continue;
     if(kind==='video'&&proposal.model==='minimax-h3'&&field==='seconds'&&row.value<5)continue;
-    if(style==='suggest'||pauses.some(r=>r.field===field&&r.value===row.value))suggestions[field]=row.value;
+    if(style==='suggest'||row.state==='paused'||row.state==='dormant')suggestions[field]=row.value;
     else patch[field]=row.value;
   }
   if(!Object.keys(values).length)return;
@@ -188,34 +212,50 @@ export function storeEditOutcomes(db,asset,rows,blocked,now){
   return added;
 }
 
-const dayMs=86400000;
-export function editOutcomes(db,blocked,now,filterKind,filterScene){
-  if(blocked.has('medium'))return [];
+function outcomeHistory(db,blocked,filter,args){
   const groups=new Map();
-  const filter=filterKind?' AND kind=? AND scene=?':'';
   const query=db.prepare('SELECT kind,scene,field,proposed,outcome,at FROM memory_edit_outcomes WHERE at>? AND at<=?'+filter+' ORDER BY at DESC');
-  for(const {kind,scene,field,proposed,outcome,at} of query.iterate(now-days90,now,...(filterKind?[filterKind,filterScene]:[]))){
+  for(const {kind,scene,field,proposed,outcome,at} of query.iterate(...args)){
     let value;
     try{value=JSON.parse(proposed)}catch{continue}
     if(!scenes.includes(scene)||!valid(kind,field,value)||!allowed(kind,field,blocked)||
       !['automatic','kept','changed','selected','revised','skipped'].includes(outcome))continue;
-    const key=[kind,scene,field,proposed].join('/');
+    const key=[kind,scene,field,JSON.stringify(value)].join('/');
     if(!groups.has(key))groups.set(key,{kind,scene,field,topic:controls[kind][field],value,
       automatic:0,kept:0,changed:0,selected:0,revised:0,skipped:0,dates:new Map()});
     const row=groups.get(key);
     row[outcome]++;
     if(outcome==='automatic'||outcome==='skipped')continue;
     const date=new Date(at).toDateString();
-    if(!row.dates.has(date)&&row.dates.size<2)row.dates.set(date,{at,balance:0});
-    const vote=row.dates.get(date);
-    if(vote)vote.balance+=outcome==='changed'||outcome==='revised'?1:-1;
+    if(!row.dates.has(date))row.dates.set(date,{changes:0,selections:0,kept:0});
+    const day=row.dates.get(date);
+    // Rows are newest first. A later preview must not move the time of
+    // an earlier explicit selection or correction on the same day.
+    if(outcome==='selected'){
+      day.selections++;
+      day.selectedAt??=at;
+    }else if(outcome==='kept')day.kept++;
+    else{
+      day.changes++;
+      day.changedAt??=at;
+    }
   }
-  return [...groups.values()].map(({dates,...row})=>{
-    // Two separate correction-majority days temporarily demote this exact
-    // automatic value to an option. Never resurrect a suspended preference.
-    const [latest,previous]=dates.values();
-    const paused=!!previous&&latest.balance>0&&previous.balance>0&&
-      previous.at>latest.at-14*dayMs&&latest.at>now-7*dayMs;
-    return {...row,paused};
-  });
+  const results=new Map();
+  for(const [key,{dates,...row}] of groups){
+    // Replay the observed days in order. Once two recent days favour
+    // corrections, require fresh affirmative evidence for this exact value.
+    let previous,pausedAt=0,selectedAt=0;
+    for(const day of [...dates.values()].reverse()){
+      const corrected=day.changes>day.kept+day.selections;
+      if(corrected&&previous!==undefined&&day.changedAt-previous<14*dayMs)pausedAt=day.changedAt;
+      if(day.selections>day.changes){
+        selectedAt=day.selectedAt;
+        pausedAt=0;
+      }
+      previous=corrected?day.changedAt:undefined;
+    }
+    row.paused=!!pausedAt;
+    results.set(key,{row,pausedAt,selectedAt});
+  }
+  return results;
 }

@@ -10,7 +10,7 @@ import { referenceControls } from './reminique-context.mjs';
 import { patternControls } from './reminique-patterns.mjs';
 import { setupDraftPairs, draftAttribution, extraDraftPairs, storeDraftPairs } from './reminique-draft-attribution.mjs';
 import { cueReminders, planDraftReminder } from './reminique-draft-reminders.mjs';
-import { setupManualEdits, manualHistory, manualPlan, verifiedEdits, storeManualEdits, editOutcomes, storeEditOutcomes } from './reminique-manual-edits.mjs';
+import { setupManualEdits, editHistory, manualPlan, verifiedEdits, storeManualEdits, storeEditOutcomes } from './reminique-manual-edits.mjs';
 import { measureDraftCues } from './reminique-draft-meaning.mjs';
 import { createAssessment, setupAssessment } from './reminique-assessment.mjs';
 import { createCorrectionChoices, setupCorrectionChoices } from './reminique-correction-choices.mjs';
@@ -148,8 +148,7 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
     const draftPairs=draftAttribution(db,blocked,writers);
     const hasRecords = !!summary.items.length || !!db.prepare('SELECT 1 FROM memory_model_checks UNION ALL SELECT 1 FROM memory_draft_pairs UNION ALL SELECT 1 FROM memory_manual_edits UNION ALL SELECT 1 FROM memory_edit_outcomes LIMIT 1').get();
     const writerMode=db.prepare('SELECT mode FROM memory_writer_setting WHERE id=1').get().mode;
-    return {active,enabled,recording,revision,hasRecords,writerMode,...summary,draftPairs,manualEdits:manualHistory(db,blocked,now()),
-      editOutcomes:editOutcomes(db,blocked,now()),
+    return {active,enabled,recording,revision,hasRecords,writerMode,...summary,draftPairs,...editHistory(db,blocked,now()),
       cueReminders:cueReminders(db,blocked,writers,now()),corrections:corrections.report(blocked)};
   }
 
