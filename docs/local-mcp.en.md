@@ -161,7 +161,7 @@ Grok uses the same remote connection as Claude and needs its own approval. Selec
 
 ### If a generation or save reply is lost
 
-Keep the original lowercase UUID `requestId`. For single-image creation, read `awiw_image_job_get` with the original environment and request ID before retrying the same request. Do not issue a new ID while the result is uncertain: generation or saving may already have happened. Deduplication only covers retained job records; an old missing record does not prove that nothing ran. Cancelling an MCP wait does not undo accepted generation.
+After a single image finishes, `awiw_image_output_preview` (or `awiw_image_advanced_output_preview` for advanced requests) shows the AI the exact output before saving, as a preview of at most 768 pixels per edge; it registers nothing. Keep the original lowercase UUID `requestId`. For single-image creation, read `awiw_image_job_get` with the original environment and request ID before retrying the same request. Do not issue a new ID while the result is uncertain: generation or saving may already have happened. Deduplication only covers retained job records; an old missing record does not prove that nothing ran. Cancelling an MCP wait does not undo accepted generation.
 
 ## Troubleshooting
 

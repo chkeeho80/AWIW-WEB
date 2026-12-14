@@ -165,11 +165,11 @@ AWIW의 터널 시작·중지·상태 관리는 로컬 공식 클라이언트의
 
 #### 선택형 이미지 생성·저장 권한
 
-**ChatGPT 도구 권한 → 이미지 생성·저장 허용**은 기본으로 꺼져 있다. 켜면 기존 조회 도구에 `awiw_image_catalog`, `awiw_image_generate`, `awiw_image_job_get`, `awiw_image_save`를 추가한 **`image-create`** 프로파일을 제공한다. 화면의 로컬 MCP 복사 설정과 Claude의 조회 전용 연결·OAuth 승인은 바뀌지 않는다.
+**ChatGPT 도구 권한 → 이미지 생성·저장 허용**은 기본으로 꺼져 있다. 켜면 기존 조회 도구에 `awiw_image_catalog`, `awiw_image_generate`, `awiw_image_job_get`, `awiw_image_output_preview`, `awiw_image_save`를 추가한 **`image-create`** 프로파일을 제공한다. 화면의 로컬 MCP 복사 설정과 Claude의 조회 전용 연결·OAuth 승인은 바뀌지 않는다.
 
 1. AWIW에서 ChatGPT 터널을 **Stop**한 뒤 이미지 생성·저장 옵션을 선택하고 **연결 설정 저장**을 누른다. 저장한 터널 ID·실행 키·자동 연결 설정은 유지하며 키를 다시 입력할 필요가 없다.
 2. **Start tunnel**로 새 도구 목록을 실행한다. [ChatGPT Plugins](https://chatgpt.com/plugins)의 기존 연결을 열어 **Refresh**하고 선택한 프로파일의 현재 도구 목록이 표시되는지 확인한다. 새 대화를 열고 입력창에서 `@`로 해당 플러그인을 선택한다. 도구 변경 후 Refresh와 새 대화가 필요하다는 [OpenAI 공식 연결 안내](https://developers.openai.com/plugins/deploy/connect-chatgpt)를 따른다.
-3. 환경과 `awiw_image_catalog`에서 모델 준비 상태·지원 recipe·기본 설정을 읽고 프롬프트를 작성한다. `awiw_image_generate`로 한 장을 생성하고 `awiw_image_job_get`으로 결과를 확인한 뒤, 사용자가 요청한 `awiw_image_save`로 해당 출력 한 장을 기존 이미지 자산에 저장한다. 생성 완료와 자산 저장은 별도 단계다.
+3. 환경과 `awiw_image_catalog`에서 모델 준비 상태·지원 recipe·기본 설정을 읽고 프롬프트를 작성한다. `awiw_image_generate`로 한 장을 생성하고 `awiw_image_job_get`으로 결과를 확인하고 `awiw_image_output_preview`로 저장 전 그림을 직접 본 뒤, 사용자가 요청한 `awiw_image_save`로 해당 출력 한 장을 기존 이미지 자산에 저장한다. 생성 완료와 자산 저장은 별도 단계다.
 
 이 권한은 기존 이미지 컴포저의 단일 이미지 생성과 그 결과 저장에만 사용한다. 모델 다운로드·설치, 런타임 실행, 임의 workflow·파일 경로·외부 URL 전달, LoRA·refiner·upscale, 기존 자산 삭제·덮어쓰기와 디렉터 실행은 포함하지 않는다. 필요한 모델이 없으면 준비 상태를 알리며 이 프로파일로 자동 설치하지 않는다. 옵션을 끄려면 같은 중지·저장·시작 절차를 거친 뒤 ChatGPT의 도구 목록도 갱신한다.
 

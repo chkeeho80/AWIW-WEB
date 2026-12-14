@@ -13,7 +13,7 @@ export const BASE_PLANNING_TOOLS = Object.freeze([
   'awiw_nodes_search', 'awiw_node_describe', 'awiw_workflow_validate',
 ]);
 export const IMAGE_CREATION_TOOLS = Object.freeze([
-  'awiw_image_catalog', 'awiw_image_generate', 'awiw_image_job_get', 'awiw_image_save',
+  'awiw_image_catalog', 'awiw_image_generate', 'awiw_image_job_get', 'awiw_image_output_preview', 'awiw_image_save',
 ]);
 export const IMAGE_CREATION_MUTATIONS = Object.freeze(['awiw_image_generate', 'awiw_image_save']);
 

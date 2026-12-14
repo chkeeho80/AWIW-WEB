@@ -27,7 +27,7 @@ export const IMAGE_CREATE_INSTRUCTIONS = 'AWIW local image creation tools use th
   + 'awiw_image_generate accepts only bounded recipe settings, never a workflow graph, file path or output destination. '
   + 'One stable lowercase UUID requestId identifies the generation: after an uncertain reply read awiw_image_job_get with that original ID; do not blindly use a new ID. '
   + 'Deduplication is limited to retained job history. A 404 after history eviction does not prove no generation ran and must not trigger automatic regeneration. '
-  + 'Accepted generation can continue after cancellation of an MCP wait. Native output is not yet an Assets image: after completion explicitly use awiw_image_save for an exact image output index. '
+  + 'Accepted generation can continue after cancellation of an MCP wait. Native output is not yet an Assets image: after completion look at it with awiw_image_output_preview, then explicitly use awiw_image_save for an exact image output index worth keeping. '
   + 'Save reuses the existing Image Composer asset store. Read that same job after an uncertain save; do not create another generation to recover it. '
   + 'Only these image generation/save operations and the seven planning read/check tools are exposed. '
   + 'No installation, downloads, runtime control, generic execution, asset deletion, Activity/log reads or settings changes are exposed. '

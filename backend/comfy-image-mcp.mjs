@@ -81,9 +81,9 @@ export function recordedImagePath(root, file) {
 // reply or app restart never creates another native generation for this ID.
 // This port does not authorize itself; MCP transport capability policy owns
 // whether an external client may invoke its tools.
-export function createComfyImageMcp({ images, getEnvironment, getState, saveState, getOutputLocation, indexImage,
+export function createComfyImageMcp({ images, getEnvironment, getState, saveState, getOutputLocation, indexImage, loadSharp = () => import('sharp').then(module => module.default),
   isClosing = () => false, validateProductionContext, validateCharacterContext } = {}) {
-  const pending = new Map(), saves = new Map(); let closed = false, indexing = Promise.resolve();
+  const pending = new Map(), saves = new Map(); let closed = false, indexing = Promise.resolve(), sharpPromise;
   const ready = environmentId => {
     if (closed || isClosing()) throw fail(503, 'Image generation is shutting down.');
     identifier(environmentId, identity, 'environment ID'); getEnvironment(environmentId);
@@ -199,6 +199,55 @@ export function createComfyImageMcp({ images, getEnvironment, getState, saveStat
     if (job.promptId) await images.getJob(environmentId, job.promptId);
     return view(job);
   }
+  // The recorded output file inside the verified ComfyUI output folder. inspect() re-checks
+  // the folder and file each time and returns a revision signature of the regular file.
+  async function locate(environmentId, file) {
+    const location = await getOutputLocation(environmentId);
+    if (!location?.browseable || typeof location.root !== 'string' || !path.isAbsolute(location.root)) throw fail(409, 'The ComfyUI image output folder cannot be verified on this PC.');
+    const root = path.resolve(location.root), rootInfo = await fs.lstat(root, { bigint: true }), filename = recordedImagePath(root, file);
+    const inspect = async () => {
+      const currentRoot = await fs.lstat(root, { bigint: true });
+      if (!currentRoot.isDirectory() || currentRoot.isSymbolicLink() || currentRoot.dev !== rootInfo.dev || currentRoot.ino !== rootInfo.ino || key(await fs.realpath(root)) !== key(root)) throw fail(403, 'The image output folder is redirected or changed.');
+      let parent = path.dirname(filename);
+      while (key(parent) !== key(root)) {
+        const info = await fs.lstat(parent);
+        if (!info.isDirectory() || info.isSymbolicLink() || key(await fs.realpath(parent)) !== key(parent)) throw fail(403, 'Linked image output folders are not accepted.');
+        parent = path.dirname(parent);
+      }
+      const info = await fs.lstat(filename, { bigint: true });
+      if (!info.isFile() || info.isSymbolicLink() || key(await fs.realpath(filename)) !== key(filename)) throw fail(403, 'Only the original regular image can be registered.');
+      if (info.size < 1n || info.size > 64n * 1024n * 1024n) throw fail(409, 'Use a generated image smaller than 64 MiB.');
+      return signature(info);
+    };
+    return { root, filename, inspect };
+  }
+  // Lets the AI look at a finished output before (or without) saving it to Assets: a bounded
+  // WebP of the exact recorded file, nothing registered, no path or URL returned.
+  async function preview(environmentId, requestId, fileIndex, advanced = false) {
+    const job = owned(environmentId, requestId, advanced);
+    if (!number(fileIndex, 0, advanced ? 999999 : 99)) throw fail(400, 'Choose a recorded image output index.');
+    if (job.promptId) await images.getJob(environmentId, job.promptId);
+    if (job.status !== 'complete' || job.outputsFinalized !== true) throw fail(409, 'Wait for the image output to finish before viewing it.');
+    const file = job.files?.[fileIndex];
+    if (!file || file.kind !== 'images' || file.type !== 'output' || !imageExtensions.has(path.extname(file.filename || '').toLowerCase())) throw fail(404, 'Choose the generated still-image output.');
+    try {
+      const { filename, inspect } = await locate(environmentId, file), revision = await inspect();
+      const buffer = await fs.readFile(filename);
+      if (await inspect() !== revision) throw fail(409, 'The image changed while it was being read.');
+      sharpPromise ??= loadSharp(); const sharp = await sharpPromise;
+      const options = { limitInputPixels: 100000000, animated: false, failOn: 'error', sequentialRead: true };
+      const metadata = await sharp(buffer, options).metadata();
+      if (!['png', 'jpeg', 'webp', 'avif', 'heif'].includes(metadata.format)) throw fail(400, 'The output is not a supported raster image.');
+      const { data, info } = await sharp(buffer, options).rotate().resize({ width: 768, height: 768, fit: 'inside', withoutEnlargement: true }).webp({ quality: 75, effort: 2 }).toBuffer({ resolveWithObject: true });
+      if (data.length > 256 * 1024) throw fail(413, 'This image exceeds the bounded preview output limit.');
+      const saved = job.mcpImageAsset?.fileIndex === fileIndex ? job.mcpImageAsset.assetId : null;
+      return { environmentId, requestId, fileIndex, status: job.status, original: { width: metadata.width, height: metadata.height }, savedAssetId: saved,
+        preview: { mimeType: 'image/webp', data: data.toString('base64'), width: info.width, height: info.height, bytes: data.length } };
+    } catch (error) {
+      if (['ENOENT', 'ENOTDIR', 'EACCES', 'EPERM'].includes(error.code)) throw fail(409, 'The generated image or its local output folder is unavailable.');
+      throw error;
+    }
+  }
   async function save(environmentId, body = {}, advanced = false) {
     ready(environmentId); fields(body, ['requestId', 'fileIndex']);
     const job = owned(environmentId, body.requestId,advanced);
@@ -211,23 +260,7 @@ export function createComfyImageMcp({ images, getEnvironment, getState, saveStat
       const file = job.files?.[body.fileIndex];
       if (!file || file.kind !== 'images' || file.type !== 'output' || !imageExtensions.has(path.extname(file.filename || '').toLowerCase())) throw fail(404, 'Choose the generated still-image output.');
       if (job.mcpImageAsset && job.mcpImageAsset.fileIndex !== body.fileIndex) throw fail(409, 'This single-image request already saved another output.');
-      const location = await getOutputLocation(environmentId);
-      if (!location?.browseable || typeof location.root !== 'string' || !path.isAbsolute(location.root)) throw fail(409, 'The ComfyUI image output folder cannot be verified on this PC.');
-      const root = path.resolve(location.root), rootInfo = await fs.lstat(root, { bigint: true }), filename = recordedImagePath(root, file);
-      const inspect = async () => {
-        const currentRoot = await fs.lstat(root, { bigint: true });
-        if (!currentRoot.isDirectory() || currentRoot.isSymbolicLink() || currentRoot.dev !== rootInfo.dev || currentRoot.ino !== rootInfo.ino || key(await fs.realpath(root)) !== key(root)) throw fail(403, 'The image output folder is redirected or changed.');
-        let parent = path.dirname(filename);
-        while (key(parent) !== key(root)) {
-          const info = await fs.lstat(parent);
-          if (!info.isDirectory() || info.isSymbolicLink() || key(await fs.realpath(parent)) !== key(parent)) throw fail(403, 'Linked image output folders are not accepted.');
-          parent = path.dirname(parent);
-        }
-        const info = await fs.lstat(filename, { bigint: true });
-        if (!info.isFile() || info.isSymbolicLink() || key(await fs.realpath(filename)) !== key(filename)) throw fail(403, 'Only the original regular image can be registered.');
-        if (info.size < 1n || info.size > 64n * 1024n * 1024n) throw fail(409, 'Use a generated image smaller than 64 MiB.');
-        return signature(info);
-      };
+      const { root, filename, inspect } = await locate(environmentId, file);
       const revision = await inspect();
       if (job.mcpImageAsset && job.mcpImageAsset.signature !== revision) throw fail(409, 'The saved image was replaced after registration.');
       const indexed = indexing.then(async () => {
@@ -251,8 +284,8 @@ export function createComfyImageMcp({ images, getEnvironment, getState, saveStat
     const job = getState().jobs.find(row => row.mcpImageRequest === true && row.status === 'complete' && row.outputsFinalized === true && row.mcpImageAsset?.assetId === assetId);
     return job ? { assetId, signature: job.mcpImageAsset.signature, requestId: job.requestId, environmentId: job.environmentId, promptId: job.promptId } : null;
   };
-  return { catalog, generate, get, save, peekAsset, prepareAdvanced, generateAdvanced:(env,body)=>generate(env,body,true),getAdvanced:(env,requestId)=>get(env,requestId,true),saveAdvanced:(env,body)=>save(env,body,true), async handle({ method, path: route, body = {}, query }) {
-    const match = /^\/api\/comfy\/environments\/([^/]+)\/mcp-image(-advanced)?\/(catalog|prepare|generate|save|jobs\/([^/]+))$/.exec(route);
+  return { catalog, generate, get, save, preview, peekAsset, prepareAdvanced, generateAdvanced:(env,body)=>generate(env,body,true),getAdvanced:(env,requestId)=>get(env,requestId,true),saveAdvanced:(env,body)=>save(env,body,true), async handle({ method, path: route, body = {}, query }) {
+    const match = /^\/api\/comfy\/environments\/([^/]+)\/mcp-image(-advanced)?\/(catalog|prepare|generate|save|jobs\/([^/]+?)(?:\/outputs\/([0-9]{1,6})\/preview)?)$/.exec(route);
     if (!match) return null;
     if(query instanceof URLSearchParams)query=Object.fromEntries(query);
     if (query && Object.keys(query).length && !(match[2] && match[3]==='catalog')) throw fail(400, 'Image MCP actions do not accept query fields.');
@@ -268,6 +301,7 @@ export function createComfyImageMcp({ images, getEnvironment, getState, saveStat
     if (advanced && action === 'prepare' && method === 'POST') return { data: await prepareAdvanced(environmentId,body) };
     if (action === 'generate' && method === 'POST') return { status: 202, data: await generate(environmentId, body,advanced) };
     if (action === 'save' && method === 'POST') return { data: await save(environmentId, body,advanced) };
+    if (requestId && match[5] !== undefined && method === 'GET') return { data: await preview(environmentId, requestId, Number(match[5]), advanced) };
     if (requestId && method === 'GET') return { data: await get(environmentId, requestId,advanced) };
     throw fail(405, 'Use a supported image MCP method.');
   }, async close() { closed = true; await Promise.allSettled([...pending.values(), ...saves.values()]); } };
