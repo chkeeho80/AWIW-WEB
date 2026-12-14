@@ -1,3 +1,4 @@
+import { reconcileDraft } from './reminique-draft-meaning.mjs';
 import { exactLength, requestWords } from './reminique-intent.mjs';
 import { musicBpmPattern as bpmPattern, plainLyricLines, SUNG_SECONDS, sungSeconds } from './home-media.mjs';
 
@@ -124,7 +125,7 @@ export function musicTask(idea,receipt,language='ko') {
       if(hints.length)return {schema,system:system+'\n\nFor this music draft double-check: '+hints.join(', ')+'.'};
     };
   }
-  context.check=(draft,brain)=>{
+  context.check=(draft,brain,intent)=>{
     const raw=brain.kind==='none',goals=raw?specified:targets();
     const result={...draft,lyrics:draft.lyrics||''};
     const bpm=goals.tempo;
@@ -141,6 +142,7 @@ export function musicTask(idea,receipt,language='ko') {
     const vocal=result.model==='yue2' && count;
     const seconds=draft.seconds>=10 && draft.seconds<=240?draft.seconds:vocal?150:90;
     result.seconds=goals.musicLength??(vocal?Math.min(SUNG_SECONDS.max,Math.max(seconds,sungSeconds(count))):seconds);
+    reconcileDraft('music',idea,intent,draft,result,brain);
     return {...result,...receipt?.(result,brain,assess(draft,goals),assess(result,goals))};
   };
   return context;

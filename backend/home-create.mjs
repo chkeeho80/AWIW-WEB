@@ -6,6 +6,7 @@ import { checkPictureProposal, pictureTask } from './reminique-picture.mjs';
 import { namesVideo, videoTask } from './reminique-video.mjs';
 import { musicTask, namesMusic } from './reminique-music.mjs';
 import { namesVoice, voiceTask } from './reminique-voice.mjs';
+import { reconcileDraft } from './reminique-draft-meaning.mjs';
 import { hintInstruction, hintSchema, readCreativeIntent } from './reminique-creative-intent.mjs';
 import { namesSfx, sfxTask } from './reminique-sfx.mjs';
 
@@ -150,22 +151,22 @@ export function createHomeCreate({ dataDir, picture, media, ask, modelExperience
     // Never reapply them to the final create request.
     if (data.kind==='sfx') {
       const task=effect?creativeTask:sfxTask(text,undefined,language);
-      data=task.check(data,brain);
+      data=task.check(data,brain,intent);
       if (!effect) Object.assign(data,receipt?.(data,brain));
     }
     if (data.kind==='voice') {
       const task=speech?creativeTask:voiceTask(text);
-      data=task.check(data,brain);
+      data=task.check(data,brain,intent);
       if (!speech) Object.assign(data,receipt?.(data,brain));
     }
     if (data.kind==='music') {
       const task=song?creativeTask:musicTask(text,undefined,language);
-      data=task.check(data,brain);
+      data=task.check(data,brain,intent);
       if (!song) Object.assign(data,receipt?.(data,brain));
     }
     if (data.kind === 'video') {
       const task=clip?creativeTask:videoTask(text);
-      data=task.check(data,brain);
+      data=task.check(data,brain,intent);
       if (!clip) Object.assign(data,receipt?.(data,brain));
       if (data.seconds<5 && data.model==='minimax-h3') {
         if (/minimax|\bh3\b|미니맥스/i.test(text))
@@ -176,6 +177,7 @@ export function createHomeCreate({ dataDir, picture, media, ask, modelExperience
     if (data.kind === 'image') {
       const checks = [], verified = [];
       data = checkPictureProposal(text, data, brain.kind === 'none' ? null : defaults, receipt && checks, receipt && verified);
+      reconcileDraft('image',text,intent,draft,data,brain);
       const alternative = await receipt?.alternative?.(data,checks,models.image);
       if (alternative) data.pictureAlternative = alternative;
       Object.assign(data, receipt?.(data, brain, checks, verified));

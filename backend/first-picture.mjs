@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { reconcileDraft } from './reminique-draft-meaning.mjs';
 import { hintInstruction, hintSchema, readCreativeIntent } from './reminique-creative-intent.mjs';
 import { checkPictureProposal, pictureTask } from './reminique-picture.mjs';
 import { isWorkspaceRequest } from './reminique-assist.mjs';
@@ -70,6 +71,7 @@ export function createFirstPicture({ ask, listEnvironments, modelHub, comfyReque
       const {intentHints,...draft} = answer.data;
       const intent = readCreativeIntent(text,'image',intentHints);
       const proposal = checkPictureProposal(text, draft, creativeTask.defaults, receipt && checks, receipt && verified);
+      reconcileDraft('image',text,intent,draft,proposal,answer.brain);
       const alternative = await receipt?.alternative?.(proposal,checks,state.items);
       if (alternative) proposal.pictureAlternative = alternative;
       return { ...proposal, ...receipt?.(proposal, answer.brain, checks, verified), intent, brain: answer.brain, items: state.items, environment: state.environment };

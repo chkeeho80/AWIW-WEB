@@ -65,6 +65,17 @@ export function pictureChoice(plan,items) {
     use:l(alternative.name+' 사용','Use '+alternative.name)};
 }
 
+// Keep the writer's comparison with this one job. Once the user edits the
+// text, only the original phrases are still applicable.
+export function reviewCues(plan,edited=false){
+  if(edited||!plan.intentReview?.length)return plan.intent;
+  return plan.intent?.map((cue,i)=>({...cue,comparison:plan.intentReview[i]}));
+}
+
+const comparisonNames={
+  match:['초안에 있음','In draft'],restored:['자동 보완','Restored'],uncertain:['판단 보류','Unsure'],
+};
+
 const intentNames={
   time:['시간','Time'],weather:['날씨','Weather'],place:['장소','Setting'],object:['사물·재질','Object'],
   subject:['주체·행동','Subject'],style:['표현 방식','Style'],sound:['소리·음악','Sound'],
@@ -110,12 +121,16 @@ export function showPictureReview(host,job,fetcher,onClose) {
     const summary=add(cues,'summary','',l('처음 요청에서 읽은 단서','Details from your request'));
     add(summary,'span','',String(job.intent.length));
     const list=add(cues,'dl');
-    for(const {type,text} of job.intent){
+    for(const {type,text,comparison} of job.intent){
       const pair=add(list,'div',type==='exclude'?'is-excluded':'');
       add(pair,'dt','',l(...(intentNames[type]||intentNames.detail)));
       add(pair,'dd','',text);
+      if(comparisonNames[comparison])add(pair,'span','rp-cue-'+comparison,l(...comparisonNames[comparison]));
     }
-    add(cues,'small','',l('처음 쓴 문장에서 짚어 본 표현이에요. 결과에 담겼는지는 직접 확인해 주세요.',
+    if(job.intent.some(c=>c.comparison)){
+      add(cues,'small','',l('표시는 제작 전 초안에서 대조한 표현에만 붙어요. 판단이 어려운 표현은 그대로 뒀어요. 실제 결과는 직접 확인해 주세요.',
+        'Labels refer to details checked in the draft. Uncertain details were left alone. Check the finished result separately.'));
+    }else add(cues,'small','',l('처음 쓴 문장에서 짚어 본 표현이에요. 결과에 담겼는지는 직접 확인해 주세요.',
       'These phrases come from your original request. Check the result to see what came through.'));
   }
   dialog.onclose=()=>{controller.abort();if(video||audio)image.pause();dialog.remove();onClose?.();};

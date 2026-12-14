@@ -1,6 +1,6 @@
 import { registerMessages, t, getLocale } from './i18n.js';
 import { isMotionReduced } from './motion.js';
-import { pictureChoice, pictureWriter, writerLabel, reviewLabel, showPictureReview } from './reminique-picture-review.js';
+import { pictureChoice, pictureWriter, writerLabel, reviewLabel, reviewCues, showPictureReview } from './reminique-picture-review.js';
 
 // Home's first-run conversation. Each step asks one thing, waits for the
 // person, then folds into a quiet line above. Every number shown is read from
@@ -448,7 +448,7 @@ export function createHomeFirstRun({fetcher=(...args)=>fetch(...args),onDone=()=
    try{
     const job=await api('/api/first-picture/create',{method:'POST',body:{model:picked,prompt:text,shape,pictureReceipt:suggestion.pictureReceipt}});guard(token);
     await settle(tr('q_model'),items.find(row=>row.id===picked)?.name||picked,token);
-    return watchPicture(token,job,items,suggestion.intent);
+    return watchPicture(token,job,items,reviewCues(suggestion,text!==suggestion.prompt.trim()));
    }catch(error){if(error instanceof Stop)throw error;sub(tr('error',{message:error.message}));}
   }
  }

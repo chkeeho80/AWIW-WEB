@@ -1,3 +1,4 @@
+import { reconcileDraft } from './reminique-draft-meaning.mjs';
 import { requestWords } from './reminique-intent.mjs';
 import { VOICE_SPEAKER_METADATA, VOICE_TTS_LANGUAGES } from './voice-runtime.mjs';
 import { readVoiceWave } from './voice-audio-level.mjs';
@@ -107,7 +108,7 @@ export function voiceTask(idea,receipt) {
       if(notes.length)return {schema,system:system+'\n\nDouble-check this voice draft: '+notes.join(', ')+'.'};
     };
   }
-  context.check=(draft,brain)=>{
+  context.check=(draft,brain,intent)=>{
     const language=targets.voiceLanguage || languageName(draft.language) || 'Auto';
     const desired=targets.voiceSpeaker;
     const original=speaker(draft.voice);
@@ -116,6 +117,7 @@ export function voiceTask(idea,receipt) {
       options.find(item=>item.id==='sohee') || options.find(item=>item.id==='ryan') || options[0];
     const result={...draft,prompt:targets.voiceText||draft.prompt.trim(),voice:chosen.id,language,
       instruction:directionFor(draft.instruction?.trim()||'',targets)};
+    reconcileDraft('voice',idea,intent,draft,result,brain);
     return {...result,...receipt?.(result,brain,assess(draft,targets),assess(result,targets))};
   };
   return context;

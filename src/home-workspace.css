@@ -217,11 +217,15 @@ body[data-workspace=home] .global-task-status{display:none}
 .rp-intent summary::marker{color:#81d5ce;font-size:11px}
 .rp-intent summary span{margin-left:9px;color:#91c6d1;font:12px ui-monospace,monospace}
 .rp-intent dl{margin:8px 0 6px 4px;border-left:1px solid #85e8da40}
-.rp-intent dl div{display:grid;grid-template-columns:6.2em minmax(0,1fr);align-items:baseline;position:relative;padding:4px 0 4px 16px}
+.rp-intent dl div{display:grid;grid-template-columns:5.7em minmax(0,1fr) auto;align-items:baseline;position:relative;padding:4px 0 4px 16px}
 .rp-intent dl div:before{content:"";position:absolute;top:13px;left:-3px;width:5px;height:5px;border-radius:50%;background:#94dfd9;box-shadow:0 0 8px #5be4d480}
 .rp-intent dt{color:#98c5ce;font-size:13px}
 .rp-intent .is-excluded:before{background:#f7c699;box-shadow:0 0 8px #eda86f80}
 .rp-intent .is-excluded dt{color:#f7c699}
+.rp-intent dl span{margin-left:10px;white-space:nowrap;font-size:12px;letter-spacing:.01em}
+.rp-intent .rp-cue-match{color:#a8c5e0}
+.rp-intent .rp-cue-restored{color:#85f4d1;font-weight:600}
+.rp-intent .rp-cue-uncertain{color:#ebc595}
 .rp-intent dd{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;color:#edf4ff}
 .rp-intent small{display:block;font-size:12px;line-height:1.6;color:#adbcd3}
 @media(prefers-reduced-motion:no-preference){.rp-intent[open] dl{animation:rp-intent-reveal .28s ease-out}}

@@ -1,3 +1,4 @@
+import { reconcileDraft } from './reminique-draft-meaning.mjs';
 import { exactLength, requestWords } from './reminique-intent.mjs';
 import { probeRegisteredMedia, effectSignal } from './reminique-media.mjs';
 
@@ -113,13 +114,14 @@ export function sfxTask(idea,receipt,language='ko'){
       if(notes.length)return {schema,system:system+'\n\nDouble-check this sound effect: '+notes.join(', ')+'.'};
     };
   }
-  task.check=(draft,brain)=>{
+  task.check=(draft,brain,intent)=>{
     const proposed=draft.seconds??exactLength(words(draft.prompt));
     const seconds=goals.sfxLength??(Number.isFinite(proposed) && proposed>=1 && proposed<=30?proposed:6);
     const original=brain.kind==='none'||brain.writerReason==='original';
     const prompt=original?draft.prompt:description(draft,goals);
     if(!prompt)throw Object.assign(new Error(language==='en'?'Describe the sound effect without music or dialogue.':'음악이나 대사 없이 효과음으로 만들 소리를 알려 주세요.'),{statusCode:422,code:'sfx-prompt'});
     const result={...draft,prompt,seconds};
+    reconcileDraft('sfx',idea,intent,draft,result,brain);
     return {...result,...receipt?.(result,brain,assess(draft,goals),assess(result,goals))};
   };
   return task;

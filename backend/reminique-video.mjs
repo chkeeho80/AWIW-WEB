@@ -1,3 +1,4 @@
+import { reconcileDraft } from './reminique-draft-meaning.mjs';
 import { requestWords } from './reminique-intent.mjs';
 import { alignShot, framing } from './reminique-picture.mjs';
 import { probeRegisteredMedia } from './reminique-media.mjs';
@@ -54,7 +55,7 @@ export function videoTask(idea,receipt) {
       return {system:system+'\n\nFor this video double-check the JSON fields: '+hints.join(', ')+'.',schema:{...schema,required}};
     };
   }
-  context.check=(draft,brain)=>{
+  context.check=(draft,brain,intent)=>{
     const original=brain.kind==='none';
     const entries=targets(original?{}:context.defaults);
     const assess=data=>entries.map(([topic,target])=>{
@@ -67,6 +68,7 @@ export function videoTask(idea,receipt) {
       if(!fits(topic,target,draft[fields[topic]]))result[fields[topic]]=durationValue(target);
     }
     if(!original)result.prompt=alignShot(text,result.prompt,entries.find(([topic])=>topic==='direction')?.[1]);
+    reconcileDraft('video',idea,intent,draft,result,brain);
     return {...result,...receipt?.(result,brain,assess(draft),assess(result))};
   };
   return context;
