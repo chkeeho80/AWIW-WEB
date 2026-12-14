@@ -112,6 +112,8 @@
 .sv-vers button:hover:not(:disabled){color:var(--ink)}
 .sv-vers button[aria-pressed=true]{color:var(--ink);font-weight:600}
 .sv-vers small{margin-left:6px;font-size:11.5px;font-weight:400}
+.sv-vers em{margin-left:7px;font-style:normal;font-size:12.5px;font-weight:400;color:color-mix(in srgb,var(--ink) 46%,transparent)}
+.sv-vers button[aria-pressed=true] em{color:var(--accent)}
 .sv-samples{display:flex;flex-wrap:wrap;gap:8px;max-height:184px;overflow:hidden auto;scrollbar-width:thin}
 .sv-samples button{position:relative;width:64px;height:84px;padding:0;border:0;border-radius:5px;overflow:hidden;background:#16161a;opacity:.45;cursor:pointer;transition:opacity .2s}
 .sv-samples button:hover,.sv-samples button[aria-pressed=true]{opacity:1}
