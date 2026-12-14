@@ -1,4 +1,5 @@
 import { execFile } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import path from 'node:path';
 
 // Synavique uses the AI CLIs installed on this computer. They do not update
@@ -32,7 +33,13 @@ export function newerVersion(latest, current) {
   }
   return false;
 }
-const tidy = (text, home = process.env.USERPROFILE || '') => String(text || '').split(home).join('~').replace(/\s+/g, ' ').trim().slice(-300);
+// One readable line of an updater's output: the first line naming an error,
+// not the end of a stack trace. Home folders are shortened to ~.
+export function tidy(text, home = process.env.USERPROFILE || '') {
+  const lines = String(text || '').split(home || '\0').join('~').split(/\r?\n/).map(line => line.trim()).filter(line => line && !/^at\s/.test(line));
+  const line = lines.find(item => /error|err!|failed|cannot|not found|denied|EBUSY|EPERM|오류|실패/i.test(item)) || lines.at(-1) || '';
+  return line.replace(/\s+/g, ' ').slice(0, 240);
+}
 
 function run(file, args, { timeout, cwd } = {}) {
   return new Promise(resolve => execFile(file, args, { windowsHide: true, shell: false, timeout, cwd, maxBuffer: 8_000_000 },
@@ -40,10 +47,14 @@ function run(file, args, { timeout, cwd } = {}) {
 }
 
 export function createCliUpdates({ inspect, isBusy = () => false, fetchImpl = fetch, runImpl = run, nowImpl = Date.now,
-  nodePath = process.execPath, systemRoot = process.env.SystemRoot || 'C:\\Windows', localAppData = process.env.LOCALAPPDATA || '' } = {}) {
+  nodePath = process.execPath, localAppData = process.env.LOCALAPPDATA || '', appData = process.env.APPDATA || '',
+  programFiles = process.env.ProgramFiles || 'C:\\Program Files', exists = existsSync } = {}) {
   const cache = new Map();
   let updating = null;
-  const npmCli = path.join(path.dirname(nodePath), 'node_modules', 'npm', 'bin', 'npm-cli.js');
+  // AWIW runs on its own copy of Node (.awiw-data/runtime/AWIW.exe), which has
+  // no npm beside it: use the npm of the regular Node installation.
+  const npmCli = () => [path.dirname(nodePath), path.join(programFiles, 'nodejs'), appData && path.join(appData, 'npm')]
+    .filter(Boolean).map(dir => path.join(dir, 'node_modules', 'npm', 'bin', 'npm-cli.js')).find(file => exists(file)) || null;
   const winget = localAppData ? path.join(localAppData, 'Microsoft', 'WindowsApps', 'winget.exe') : 'winget.exe';
 
   async function npmLatest(name) {
@@ -99,7 +110,11 @@ export function createCliUpdates({ inspect, isBusy = () => false, fetchImpl = fe
       if (!info?.installed || !info.commandPath) { const error = new Error('This CLI is not installed.'); error.statusCode = 409; error.code = 'CLI_NOT_INSTALLED'; throw error; }
       const before = info.version || null, method = installMethod(provider, info.commandPath);
       let result;
-      if (method === 'npm') result = await runImpl(nodePath, [npmCli, 'install', '--global', NPM_PACKAGE[provider] + '@latest', '--no-fund', '--no-audit'], { timeout: UPDATE_TIMEOUT });
+      if (method === 'npm') {
+        const cli = npmCli();
+        result = cli ? await runImpl(nodePath, [cli, 'install', '--global', NPM_PACKAGE[provider] + '@latest', '--no-fund', '--no-audit'], { timeout: UPDATE_TIMEOUT })
+          : { code: 1, stdout: '', stderr: 'npm was not found. Install Node.js (with npm) or update the CLI from a terminal.' };
+      }
       else if (method === 'winget') {
         const id = wingetId(info.commandPath);
         result = id ? await runImpl(winget, ['upgrade', '--id', id, '--exact', '--source', 'winget', '--silent', '--disable-interactivity', '--accept-package-agreements', '--accept-source-agreements'], { timeout: UPDATE_TIMEOUT })
