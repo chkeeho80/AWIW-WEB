@@ -19,6 +19,15 @@ export function creationSource(who) {
 export const revisionKey = (id,signature) =>
   createHash('sha256').update(JSON.stringify([id,signature])).digest('hex');
 
+// Both saved-work feedback and a new picture review must refer to the
+// finished output of this exact job, never a preview or download.
+export function completedOutput(job,kind,index,asset) {
+  const file=job?.files?.[index],registered=job?.assetRegistrations?.[index];
+  return job?.status==='complete' && !job.madeBy?.test && ['composer','canvas'].includes(job.madeBy?.feature) &&
+    job.origin==='composer-'+kind && !!job.settings && !!file && file.role!=='download' &&
+    (!registered || registered.assetId===asset);
+}
+
 export async function verifiedTests(dataDir) {
   let raw;
   try { raw = await readFile(join(dataDir,'reminique-test-outputs.json'),'utf8'); }

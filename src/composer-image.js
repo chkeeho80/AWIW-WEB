@@ -1,6 +1,7 @@
 import { placeImagePromptDock } from './composer-image-layout.js';
 import { mountPromptPair } from './reminique-prompt-pair.js';
 import { takeOnePicture } from './reminique-one-picture.js';
+import { rememberPictureReview, showPictureReview } from './reminique-picture-evaluation.js';
 import { imageRecentWorkItem, imageRecentWorkRequests } from './composer-recent-image.js';
 export { imageRecentWorkItem, imageRecentWorkRequests } from './composer-recent-image.js';
 import { builtinPreparationHint, readBuiltinPreparation } from './comfy-preparation.js';
@@ -919,6 +920,11 @@ export function createImageComposer({escapeHtml,icon=()=>'',toast=()=>{},navigat
     // Replacing the whole pane between pointerdown and pointerup loses the click.
     patchAssetWorkspace(slot,template,{gridSelector:'.ci-run-list',cardAttribute:'data-value',preserveSelectors:keepPreview||sameStage?['.ci-stage']:[]});
     if(slot.querySelector('.ci-run-list'))slot.querySelector('.ci-run-list').scrollTop=left;
+    if(!state.peek && state.selected?.status==='complete'){
+      const files=imageFiles(state.selected);
+      showPictureReview({slot,job:state.selected,file:files[state.file]||files[0],
+        environmentId:composerJobEnvironment(state,state.selectedId),storage,fetcher,ko:getLocale()==='ko',signal:controller.signal});
+    }
     paintSheet();paintLayout();
   }
   function applyRecipe(id){
@@ -990,7 +996,7 @@ export function createImageComposer({escapeHtml,icon=()=>'',toast=()=>{},navigat
       environment.environmentId===state.environmentId &&
       JSON.stringify(environment.executionBinding)===JSON.stringify(state.executionBinding) &&
       JSON.stringify(state.draft)===draft;
-    const ticket={grant,ready,dispatched:false};
+    const ticket={grant,environmentId:environment.environmentId,ready,dispatched:false};
     onePicture=ticket;
     try {
       paintExecution();
@@ -1029,7 +1035,9 @@ export function createImageComposer({escapeHtml,icon=()=>'',toast=()=>{},navigat
     const own=epoch,settings=clone(state.draft),sent={prompt:state.draft.prompt,materials:clone(imageMaterials)};settings.prompt=composeImagePrompt(settings.prompt,imageMaterials);if(recipe().supportsNegativePrompt===false)settings.negativePrompt='';
     if(state.random){const buffer=new Uint32Array(1);globalThis.crypto.getRandomValues(buffer);settings.generation.seed=buffer[0];}
     state.submitting=true;state.error='';persist();paintForm();paintConnection();
-    try{const proof=remix.getGenerationProof(),data=await api(path('/image/generate'),{settings,...(proof?{remix:proof}:{})});const job=data.job;state.selectedId=job?.promptId||data.prompt_id;rememberComposerJobEnvironment(state,state.selectedId);if(workJobIds!==null&&!workJobIds.includes(state.selectedId))workJobIds.push(state.selectedId);if(sent.materials.length)materialRuns[state.selectedId]=sent;state.file=0;state.selected={...job,promptId:state.selectedId,settings:data.settings||job?.settings||settings,graph:data.graph||job?.graph};state.jobs=[state.selected,...state.jobs.filter(item=>item.promptId!==state.selectedId)];paintResults();await poll();}
+    try{const proof=remix.getGenerationProof(),data=await api(path('/image/generate'),{settings,...(proof?{remix:proof}:{})});const job=data.job;state.selectedId=job?.promptId||data.prompt_id;
+      if(ticket)rememberPictureReview(storage,ticket.environmentId,state.selectedId,ticket.grant.reviewTicket);
+      rememberComposerJobEnvironment(state,state.selectedId);if(workJobIds!==null&&!workJobIds.includes(state.selectedId))workJobIds.push(state.selectedId);if(sent.materials.length)materialRuns[state.selectedId]=sent;state.file=0;state.selected={...job,promptId:state.selectedId,settings:data.settings||job?.settings||settings,graph:data.graph||job?.graph};state.jobs=[state.selected,...state.jobs.filter(item=>item.promptId!==state.selectedId)];paintResults();await poll();}
     catch(error){if(error.name!=='AbortError'){state.error=error.message;if(!error.statusCode||error.statusCode>=500){state.uncertain=true;state.error=tr('networkHelp');}paintResults();}}
     finally{if(own===epoch){state.submitting=false;persist();paintForm();paintConnection();}}
   }

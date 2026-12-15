@@ -23,6 +23,12 @@ function unit(values) {
   return Float32Array.from(values,n=>n/norm);
 }
 
+function cosine(query,vector) {
+  let score=0;
+  for (let i=0;i<dimension;i++) score+=vector[i]*query[i];
+  return score;
+}
+
 function validate(body) {
   const {action,asset,text,enabled} = body || {};
   const count = Object.keys(body || {}).length;
@@ -168,8 +174,7 @@ export function createAssetKnowledge({dataDir,gallery,excluded,encoder=wemm}) {
         cursor = row.asset;
         if (cursor===asset) continue;
         const vector = new Float32Array(row.vector.buffer,row.vector.byteOffset,dimension);
-        let score = 0;
-        for (let i=0;i<dimension;i++) score+=vector[i]*query[i];
+        const score=cosine(query,vector);
         if (top.length===limit && score<=top.at(-1).score) continue;
         top.push({id:cursor,revision:row.revision,score});
         top.sort((a,b)=>b.score-a.score);
@@ -234,7 +239,7 @@ export function createAssetKnowledge({dataDir,gallery,excluded,encoder=wemm}) {
     };
   }
 
-  async function request(body,signal,forScene=false) {
+  async function request(body,signal,forScene=false,original) {
     validate(body);
     try {
       // Closing the worker and removing its temporary inputs may finish just
@@ -258,6 +263,15 @@ export function createAssetKnowledge({dataDir,gallery,excluded,encoder=wemm}) {
         job.throwIfAborted();
         if (body.action==='status') return await status(job);
         if (body.action==='index') return await index(body.asset,job);
+        // Compare an approved output directly. Never index it or search the
+        // rest of the library. Share the same worker lock and opt-out signal.
+        if (original) {
+          const pictures=[await encoder.prepare(original)];
+          job.throwIfAborted();
+          const [query,picture]=await encoder.embed({dataDir,pictures,text:body.text,signal:job});
+          job.throwIfAborted();
+          return Math.round(1000*cosine(unit(query),unit(picture)))/1000;
+        }
         if (forScene) return await scene(body.text.trim(),job);
         return await search(body,job);
       } finally { active=null; finish(); }
@@ -279,6 +293,7 @@ export function createAssetKnowledge({dataDir,gallery,excluded,encoder=wemm}) {
       return enabled() ? epoch : null;
     },
     request:(body,signal)=>request(body,signal),
+    compare:(buffer,text,signal)=>request({action:'search',text},signal,false,buffer),
     scene:(text,signal)=>request({action:'search',text},signal,true),
     close() { closed=true; active?.controller.abort(); reader?.close(); writer?.close(); },
   };

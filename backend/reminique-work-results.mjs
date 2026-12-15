@@ -1,7 +1,7 @@
 import { expressionAllowed } from './reminique-expression.mjs';
 import { paletteOf } from './reminique-palette.mjs';
 import { randomUUID } from 'node:crypto';
-import { revisionKey } from './reminique-evidence.mjs';
+import { completedOutput, revisionKey } from './reminique-evidence.mjs';
 import { receiptKey } from './reminique-creation.mjs';
 import { projectKey, cardKey, preferenceContext } from './reminique-preference-scope.mjs';
 import { requestIntent, requestWords } from './reminique-intent.mjs';
@@ -163,15 +163,12 @@ export function createWorkResults({open,settings,now,allowed,optedOut,results,re
     }
     function jobOutput(asset,key,index,receipt){
       const j=jobs.get(key);
-      if(!j||j.status!=='complete'||j.madeBy?.test||!['composer','canvas'].includes(j.madeBy?.feature)||
-        j.origin!=='composer-'+runs.get(key)[0].kind||j.files?.[index]?.role==='download')return;
+      if(!j||!completedOutput(j,runs.get(key)[0].kind,index,asset))return;
       const created=Date.parse(j.submittedAt);
       if(receipt&&receipt.createdAt&&Date.parse(receipt.createdAt)!==created)return;
       const sent=j.settings;
-      if(!sent||!j.files?.[index]||receipt&&!receipt.settings)return;
+      if(receipt&&!receipt.settings)return;
       if(receipt&&runs.get(key).some(r=>submitted(r,sent)!==submitted(r,receipt.settings)))return;
-      const registered=j.assetRegistrations?.[index];
-      if(registered&&registered.assetId!==asset)return;
       attach(asset,key,index,created,sent,j.madeBy.feature);
     }
     for(const [key,j] of jobs){

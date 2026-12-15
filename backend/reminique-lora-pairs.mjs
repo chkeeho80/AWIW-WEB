@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { creationGraph, receiptKey } from './reminique-creation.mjs';
+import { revisionKey, verifiedTests } from './reminique-evidence.mjs';
 import { GALLERY_RELATIONS_REVISION } from './gallery-relations-index.mjs';
 import { galleryMetadataRevisionSql } from './gallery-metadata.mjs';
 import { galleryMediaTypeSql } from './gallery-media-types.mjs';
@@ -11,7 +12,7 @@ const key=(room,message,asset)=>JSON.stringify([room,message,asset]);
 
 // A saved reference and picking one of several alternatives are different
 // observations. Keep only live memberships, without opening conversation text.
-export async function pictureSignals({db,creations,conversations,signal,now=Date.now()}) {
+export async function pictureSignals({db,creations,conversations,dataDir,signal,now=Date.now()}) {
   const graph=creationGraph(), referenced=new Set(), picks=new Map();
   const recent=db.prepare(`SELECT owner,anchor,asset,was FROM memory_events
     WHERE action='picked' AND at>=? AND at<=? ORDER BY seq DESC LIMIT 2001`)
@@ -35,8 +36,11 @@ export async function pictureSignals({db,creations,conversations,signal,now=Date
       picks.get(row.asset).add(row.was);
     }
   }
-  return {referenced,picks,partial:!!partial};
+  const tests=dataDir?await verifiedTests(dataDir):new Set();
+  return {referenced,picks,partial:!!partial,tests};
 }
+
+const testOutput=(row,experience)=>experience.tests?.size&&experience.tests.has(revisionKey(row.id,row.signature));
 
 // The same library scope applies to both history and visual matches.
 const visible=`i.availability='available' AND s.status='ready' AND ${galleryMediaTypeSql('i.')}='image'
@@ -65,7 +69,7 @@ export function intentHistory({db,excluded,experience,matches}) {
     GROUP BY i.id
     ORDER BY i.id IN (SELECT value FROM json_each(?)) DESC,COUNT(DISTINCT l.model_id)>1 DESC,i.modified DESC,i.id LIMIT ?`)
     .all(JSON.stringify([...excluded]),JSON.stringify([...relevant.keys()]),historyLimit+1);
-  const rows=records.slice(0,historyLimit).map(row=>{
+  const rows=records.slice(0,historyLimit).filter(row=>!testOutput(row,experience)).map(row=>{
     const match=relevant.get(row.id);
     return {id:row.id,revision:row.signature,models:JSON.parse(row.models),selected:chosen(row,experience),
       reference:experience.referenced.has(row.id),match:match?.revision===row.signature ? match : undefined};
@@ -88,7 +92,7 @@ export function visualPairing({db,asset,excluded,experience,lookup,baseId,family
       AND ${visible}`).iterate(JSON.stringify([...nearby.keys()]),JSON.stringify([...excluded]));
   for (const row of records) {
     const match=nearby.get(row.id);
-    if (row.signature!==match?.revision) continue;
+    if (row.signature!==match?.revision||testOutput(row,experience)) continue;
     if (!sources.has(row.id)) sources.set(row.id,{models:[],id:row.id,score:match.score,
       selected:chosen(row,experience),referenced:experience.referenced.has(row.id)});
     sources.get(row.id).models.push(row.model_id);
@@ -128,8 +132,11 @@ export function visualPairing({db,asset,excluded,experience,lookup,baseId,family
 // Filename matches can rule out novelty but never prove use.
 function history({db,asset,base,excluded,experience,candidates,baseIds}) {
   const omit=JSON.stringify([...excluded]), pool=JSON.stringify(candidates.map(row=>row.id));
-  const seen=new Set(db.prepare(`SELECT DISTINCT l.model_id ${from}
-    WHERE l.model_id IN (SELECT value FROM json_each(?)) AND ${visible}`).all(pool,omit).map(row=>row.model_id));
+  const seen=new Set();
+  for(const row of db.prepare(`SELECT l.model_id,i.id,i.signature ${from}
+    WHERE l.model_id IN (SELECT value FROM json_each(?)) AND ${visible}`).iterate(pool,omit)){
+    if(!seen.has(row.model_id)&&!testOutput(row,experience))seen.add(row.model_id);
+  }
   const query=db.prepare(`SELECT i.id,i.signature,i.favorite,l.model_id ${from}
     JOIN gallery_model_relations b ON b.image_id=i.id AND b.model_id=?
     WHERE i.id<>? AND b.confidence IN ('exact','resource') AND l.confidence IN ('exact','resource')
@@ -141,6 +148,7 @@ function history({db,asset,base,excluded,experience,candidates,baseIds}) {
   // gallery_model_relations has a primary key on (image_id,model_id).
   // Count an image once even when it is both a favorite and a verified pick.
   for (const row of query.iterate(base.id,asset,pool,omit,JSON.stringify(baseIds))) {
+    if(testOutput(row,experience))continue;
     const count=counts.get(row.model_id) || {pictures:0,selected:0,references:0};
     count.pictures++;
     if (chosen(row,experience)) count.selected++;

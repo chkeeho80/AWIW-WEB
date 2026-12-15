@@ -17,6 +17,7 @@ function prepareEnglish(dialog,{prompt,environment,L,signal,valid}) {
   const permit=dialog.querySelector('[data-rm-permit]');
   const note=dialog.querySelector('[data-rm-language]');
   const usable=value=>/[a-z]/i.test(value) && !imageEditNeedsPreparation({replacementPrompt:value});
+  let translated='';
   const read=()=>!field.readOnly && usable(field.value) ? field.value.trim() : '';
   function sync() {
     permit.disabled=!read();
@@ -40,7 +41,7 @@ function prepareEnglish(dialog,{prompt,environment,L,signal,valid}) {
       const english=result.prepared?.replacementPrompt;
       if (result.method!=='local-ai' || result.original?.replacementPrompt!==prompt ||
           typeof english!=='string' || !usable(english) || english.length>field.maxLength) throw new Error();
-      if (!signal.aborted && valid()) field.value=english.trim();
+      if (!signal.aborted && valid()) translated=field.value=english.trim();
     } catch { /* Keep the original and offer manual input. */ }
     finally {
       if (!signal.aborted) {
@@ -53,7 +54,7 @@ function prepareEnglish(dialog,{prompt,environment,L,signal,valid}) {
   field.addEventListener('input',sync);
   retry.addEventListener('click',event=>{if (event.isTrusted) void prepare();});
   void prepare();
-  return read;
+  return ()=>({value:read(),edited:read()!==translated});
 }
 
 function confirmPicture({doc,prompt,item,settings,environment,signal,L,esc,valid}) {
@@ -81,12 +82,13 @@ function confirmPicture({doc,prompt,item,settings,environment,signal,L,esc,valid
       <dt>${L('출력','Output')}</dt><dd>${settings.width} × ${settings.height} · PNG · ${esc(settings.recipeId)}</dd>
     </dl>
     <p class="rm-one-explain">${L('이미지 만들기의 새 작업에서 한 장을 생성하고 저장해요. 이번 허용은 다음 작업에 적용되지 않아요.','Creates and saves one image in a new Image Composer work. Permission ends with this request.')}</p>
+    <label class="rm-one-review"><input type="checkbox" data-rm-review checked>${L('저장 후 이 기기에서 요청과 그림 비교하기','Compare this picture to my request locally after saving')}</label>
     <footer><button type="button" data-rm-cancel autofocus>${L('취소','Cancel')}</button>
     <button type="button" data-rm-permit${korean?' disabled':''}>${L('이번 한 장만 허용','Allow one image')}</button></footer>
   </div>`;
   doc.body.append(dialog);
   const translation=new AbortController();
-  let readPrompt=()=>prompt;
+  let readPrompt=()=>({value:prompt,edited:false});
   return new Promise(resolve=>{
     let done=false;
     const finish=accepted=>{
@@ -108,8 +110,8 @@ function confirmPicture({doc,prompt,item,settings,environment,signal,L,esc,valid
     dialog.querySelector('[data-rm-cancel]').addEventListener('click',cancel);
     dialog.querySelector('[data-rm-permit]').addEventListener('click',event=>{
       if (event.isTrusted && !event.currentTarget?.disabled && dialog.open && !doc.hidden && !signal.aborted) {
-        const value=readPrompt();
-        if (value) finish(value);
+        const {value,edited}=readPrompt();
+        if (value) finish({value,edited,review:!!dialog.querySelector('[data-rm-review]')?.checked});
       }
     });
     try {
@@ -131,10 +133,11 @@ export async function chooseOnePicture({doc,items,text,prompt,signal,L,esc,valid
       return {status:result?.status==='paused'?'paused':'changed'};
     }
     const {settings,environment}=result;
-    const approvedPrompt=await confirmPicture({doc,prompt,item,settings,environment,signal,L,esc,valid});
-    if (!approvedPrompt || signal.aborted || !valid()) return canceled;
+    const decision=await confirmPicture({doc,prompt,item,settings,environment,signal,L,esc,valid});
+    if (!decision || signal.aborted || !valid()) return canceled;
+    const {value:approvedPrompt,edited,review}=decision;
     const approval={};
-    permissions.set(approval,structuredClone({settings,environment,text,prompt:approvedPrompt,manual,token:item.token,until:Date.now()+45000}));
+    permissions.set(approval,structuredClone({settings,environment,text,prompt:approvedPrompt,edited,review,manual,token:item.token,until:Date.now()+45000}));
     return {status:'ready',settings:{...settings,prompt:approvedPrompt},environment,approval,
       title:L('레미니크 · ','Reminique · ')+item.file.replace(/\.[^.]+$/,'').slice(0,120)};
   }
@@ -146,9 +149,10 @@ export function takeOnePicture({approval,settings,environment}) {
   permissions.delete(approval);
   if (!grant || !alive(grant) || !identical(environment,grant.environment) ||
       !identical(settings,{...grant.settings,prompt:grant.prompt})) return null;
-  let checked=false;
+  let checked=false,reviewTicket;
   return {
     current:()=>alive(grant),
+    get reviewTicket(){return reviewTicket;},
     async recheck(fetcher,signal,storage) {
       if (checked || signal.aborted || !alive(grant)) return false;
       checked=true;
@@ -163,11 +167,14 @@ export function takeOnePicture({approval,settings,environment}) {
       const endpoint=grant.manual?'intent-pairs':'prompt-pairs';
       const response=await fetcher('/api/reminique/'+endpoint,{method:'POST',signal,cache:'no-store',
         headers:{'Content-Type':'application/json','X-AWIW-Request':'1'},
-        body:JSON.stringify({text:grant.text,token:grant.token})});
+        body:JSON.stringify({text:grant.text,token:grant.token,
+          ...(grant.review?{review:{prompt:grant.prompt,edited:grant.edited}}:{})})});
       if (!response.ok) return false;
       const result=await response.json();
-      return !signal.aborted && alive(grant) && allowed() && verified(result) &&
+      const valid=!signal.aborted && alive(grant) && allowed() && verified(result) &&
         identical(grant.settings,result.settings) && identical(grant.environment,result.environment);
+      if(valid&&grant.review)reviewTicket=result.reviewTicket;
+      return valid;
     },
   };
 }

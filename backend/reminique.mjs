@@ -18,6 +18,7 @@ import { readVisual } from './reminique-visual.mjs';
 import { createAssetKnowledge } from './reminique-assets.mjs';
 import { pairChoice, preparePairDraft } from './reminique-pair-draft.mjs';
 import { intentPairs } from './reminique-scene-pairs.mjs';
+import { createPictureEvaluations } from './reminique-picture-evaluation.mjs';
 
 const hash = value => createHash('sha256').update(value).digest('hex');
 const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
@@ -48,6 +49,11 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
   const sharing = memoryHistory && externalReferences(db,reference,memoryHistory);
   const excluded = new Set(db.prepare('SELECT asset FROM excluded').all().map(row => row.asset));
   const assets = createAssetKnowledge({dataDir,gallery,excluded});
+  const combinationScope=()=>memoryHistory?.modelExperience?.combinationScope?.();
+  const signals={db,conversations,creations,dataDir};
+  const evaluations=createPictureEvaluations({db,dataDir,scope:combinationScope,gallery,jobAssets,
+    comfy:pairHost?.comfy,assets,host:dreamHost,excluded});
+  dreamHost?.onYield?.(()=>{dreams?.yieldWork();evaluations.yieldWork();});
   const insert = db.prepare('INSERT OR IGNORE INTO links VALUES(?,?,?,?,?,?)');
   let fingerprint;
   let readingVision=false;
@@ -82,6 +88,7 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
     transaction(() => {
       if (value) {
         dreams?.impressions.remove(id);
+        evaluations.forget(id);
         db.prepare('INSERT OR IGNORE INTO excluded VALUES(?)').run(id);
         db.prepare('DELETE FROM links WHERE asset=?').run(id);
         memoryHistory?.exclude(db,id);
@@ -155,7 +162,6 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
     }
     return { items, next: null };
   }
-  const combinationScope=()=>memoryHistory?.modelExperience?.combinationScope?.();
   async function promptPairs(body,signal,{recipesOnly=false,revision}={}) {
     const paused={status:'paused'};
     if (!pairHost || !combinationScope() || !continuity?.enabled() || reference.readPace().pace==='manual') return paused;
@@ -175,10 +181,10 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
     if (!scope()) return paused;
     if (body && typeof body==='object' && !Array.isArray(body) && !Object.keys(body).length)
       return {status:'allowed',pace:reference.readPace().pace};
-    return intentPairs({body,signal,assets,gallery,excluded,pairHost,signals:{db,conversations,creations},scope,automatic:true,recipesOnly});
+    return intentPairs({body,signal,assets,gallery,excluded,pairHost,signals,scope,automatic:true,recipesOnly});
   }
   return {
-    close: () => {assets.close();dreams?.close();db.close();},
+    close: () => {evaluations.close();assets.close();dreams?.close();db.close();},
     async pairRecipes(text,revision,signal) {
       if (!isWorkspaceRequest()) return [];
       const result=await promptPairs({text},signal,{revision,recipesOnly:true});
@@ -193,13 +199,23 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
         if (query.size) throw fail(400,'Unexpected search parameters.');
         return {data:await assets.request(body,signal)};
       }
+      if (path==='/api/reminique/picture-evaluation') {
+        if (method!=='POST') throw fail(405,'Use POST.');
+        if (!isWorkspaceRequest()) throw fail(403,'Use the local picture review.');
+        if (query.size) throw fail(400,'Unexpected review parameters.');
+        return {data:await evaluations.request(body,signal)};
+      }
       const automatic=path==='/api/reminique/prompt-pairs';
       if (automatic || path==='/api/reminique/intent-pairs') {
         if (method!=='POST') throw fail(405,'Use POST.');
         if (!isWorkspaceRequest()) throw fail(403,'Use the local asset search.');
         if (query.size) throw fail(400,'Unexpected search parameters.');
-        if (automatic) return {data:await promptPairs(body,signal)};
-        return {data:await intentPairs({body,signal,assets,gallery,excluded,pairHost,signals:{db,conversations,creations},scope:combinationScope})};
+        const review=body?.token&&body.review;
+        if(review){body={...body};delete body.review;}
+        const data=automatic?await promptPairs(body,signal):
+          await intentPairs({body,signal,assets,gallery,excluded,pairHost,signals,scope:combinationScope});
+        if(review&&data.status==='ready')data.reviewTicket=evaluations.issue(data,body.text,review);
+        return {data};
       }
       const draft=path==='/api/reminique/picture-draft';
       const combinations=draft || path==='/api/reminique/picture-combinations';
@@ -237,7 +253,7 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
         const choices=new Map();
         const read=async()=>{
           choices.clear();
-          const experience=combinations ? await pictureSignals({db,conversations,creations,signal}) : undefined;
+          const experience=combinations ? await pictureSignals({...signals,signal}) : undefined;
           if (experience && initial===scope() && !excluded.has(id)) {
             experience.nearby=await assets.nearby(id,signal);
             if (pairHost) experience.capture=(slot,base,lora)=>{
