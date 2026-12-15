@@ -10,7 +10,6 @@
 .cv-connection { color:var(--accent); font-size:11px; }
 .cv-context .button { font-size:11px; padding:7px 10px; }
 .cv-submit { display:grid; gap:5px; text-align:right; }
-.cv-submit .primary { min-width:190px; min-height:44px; font-weight:650; justify-content:center; }
 .cv-submit small { color:var(--muted); font-size:10px; }
 .cv-toolbar [data-cv-memory] { min-width:0;max-width:100%; }
 .cv-memory-control { display:flex;flex-wrap:wrap;align-items:flex-end;gap:8px 12px; }
@@ -164,7 +163,7 @@
 .cv-result-settings dt { color:var(--muted); }
 .cv-result-settings pre { white-space:pre-wrap; overflow-wrap:anywhere; font-family:inherit; color:var(--muted); line-height:1.7; }
 @media(max-width:1150px) { .cv-columns { grid-template-columns:minmax(310px,.9fr) minmax(330px,1fr); gap:18px; } }
-@media(max-width:850px) { .cv-columns { grid-template-columns:minmax(0,1fr); } .cv-results { position:static; } .cv-toolbar { gap:10px; } .cv-submit { margin-left:auto; } .cv-submit .primary { min-width:150px; } .cv-stage { max-height:none; } }
+@media(max-width:850px) { .cv-columns { grid-template-columns:minmax(0,1fr); } .cv-results { position:static; } .cv-toolbar { gap:10px; } .cv-stage { max-height:none; } }
 @media(prefers-reduced-motion:reduce) { :root:not([data-motion="full"]) .cv-progress progress::-webkit-progress-value{ transition:none; } }
 [data-reduce-motion=true] .cv-progress progress::-webkit-progress-value { transition:none; }
 
@@ -211,7 +210,7 @@
  body.composer-page:has(#video-composer-content) #page-heading { margin-bottom:8px; }
  body.composer-page:has(#video-composer-content) #page-heading h1 { font-size:20px;margin:0; }
  body.composer-page:has(#video-composer-content) #page-heading p { display:none; }
- .cv-timeline-workspace .cv-toolbar { padding-bottom:6px; }.cv-timeline-workspace .cv-submit .primary { min-height:34px; }
+ .cv-timeline-workspace .cv-toolbar { padding-bottom:6px; }
  .cv-timeline-workspace .cv-project-bar { gap:6px; }.cv-timeline-workspace { gap:7px; }
 }
 .cv-trim { padding:10px; border:1px solid var(--line); border-radius:8px; display:grid; gap:8px; }.cv-trim > strong { font-size:12px; }

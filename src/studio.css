@@ -34,7 +34,7 @@
   --studio-ready-fill:#e3f0e6; --studio-folder-fill:#f0e5d7; --studio-folder-hover:#e6d7c4;
   --composer-region-surface:var(--surface);
   --composer-toolbar-height:54px; --composer-panel-header-height:54px;
-  --composer-execution-height:80px; --composer-workbench-gap:0;
+  --composer-workbench-gap:0;
   font-family:"Segoe UI Variable Text","Segoe UI",sans-serif;
   font-size:14px; letter-spacing:-.01em;
 }
@@ -113,23 +113,11 @@
 :root[data-ui=studio] .studio-card-head .icon { width:14px; height:14px; }
 :root[data-ui=studio] .studio-card-head small { font-size:9px; color:var(--subtle); }
 
-/* The shared execution shelf retains each composer's real status and actions. */
-:root[data-ui=studio] body.composer-page .composer-execution { min-height:80px; height:80px; padding:13px 26px; border:0; border-top:1px solid var(--line); background:var(--surface); box-shadow:0 -12px 35px #0000000f; gap:20px; }
-:root[data-ui=studio] .composer-execution [data-composer-title] { font-size:13px; font-weight:600; color:var(--ink); }
-:root[data-ui=studio] .composer-execution [data-composer-detail] { font-size:11px; color:var(--muted); }
-:root[data-ui=studio] .composer-execution-marker { width:37px; height:37px; border-radius:11px; color:var(--muted); background:var(--studio-card-alt); box-shadow:none; }
-:root[data-ui=studio] .composer-execution-marker[data-icon=x] { color:var(--studio-red); }
-:root[data-ui=studio] .composer-execution-marker[data-icon=check] { color:var(--studio-green); }
-:root[data-ui=studio] .composer-execution .button.primary { height:46px; min-height:46px; min-width:181px; padding:0 20px; border-radius:11px; border:1px solid var(--studio-primary-border); color:var(--studio-primary-ink); background:var(--studio-primary-fill); font-size:13px; font-weight:700; box-shadow:0 4px 20px #00000024; }
-:root[data-ui=studio] .composer-execution .button.primary:hover:not(:disabled) { color:var(--studio-primary-ink); background:var(--studio-primary-hover); }
-:root[data-ui=studio] .composer-execution .button.primary:disabled { opacity:.48; box-shadow:none; }
-:root[data-ui=studio] .composer-execution .composer-execution-actions > .button.composer-icon-button { width:37px; min-width:37px; height:37px; min-height:37px; border-radius:9px; color:var(--muted); }
 :root[data-ui=studio] .composer-lora-picker { border-color:var(--line); background:var(--surface); border-radius:16px; box-shadow:0 24px 90px var(--shadow); }
 :root[data-ui=studio] .composer-lora-picker .clp-tabs > button[aria-selected=true],
 :root[data-ui=studio] .ie-workspace button[aria-pressed=true] { color:var(--studio-selection-ink); background:var(--studio-selection-fill); border-color:transparent; border-radius:4px; box-shadow:none; }
 @media(max-width:850px) {
   :root[data-ui=studio] .studio-heading { padding:14px 18px; height:auto; min-height:48px; flex-wrap:wrap; }
   :root[data-ui=studio] .studio-heading p { display:none; }
-  :root[data-ui=studio] body.composer-page .composer-execution { padding:10px 16px; height:auto; min-height:80px; flex-wrap:wrap; }
   :root[data-ui=studio] .section-navigation { padding-inline:8px; gap:4px; }
 }

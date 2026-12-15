@@ -279,12 +279,6 @@
 :root[data-ui=studio][data-studio-page=video] .video-studio :is(.cv-recommendation,.cv-audio-source) { background:var(--studio-card-alt); border-color:var(--line); }
 :root[data-ui=studio][data-studio-page=video] .video-studio dialog::backdrop { background:#000b; }
 :root[data-ui=studio][data-studio-page=video] .video-studio .cv-error { color:var(--studio-red); }
-:root[data-ui=studio][data-studio-page=video] .video-studio .cv-submit .button.primary {
-  color:var(--studio-primary-ink); border-color:var(--studio-primary-border); background:var(--studio-primary-fill);
-  min-width:181px; box-shadow:0 4px 20px #00000024,inset 0 1px #ffe8ca66;
-}
-:root[data-ui=studio][data-studio-page=video] .video-studio .cv-submit .button.primary:disabled { color:var(--muted); border-color:var(--line); background:var(--studio-button); box-shadow:none; }
-:root[data-ui=studio][data-studio-page=video] .video-studio .cv-submit .button.primary:hover:not(:disabled) { background:var(--studio-primary-hover); }
 
 @media(min-width:2400px) {
   :root[data-ui=studio][data-studio-page=video] .video-studio .cv-editing-grid { max-width:1800px; }

@@ -433,7 +433,7 @@
     },
     {
       "path": "src/composer-execution.css",
-      "sha256": "97176a21ed5db22eded4b1c5bb245c536266ae6111d01cf75f49bbb20ab396fc"
+      "sha256": "3b5f642493e0d22cc738705d047073b7c5ed8e7c4f513499631659f43abf6882"
     },
     {
       "path": "src/composer-execution.js",
@@ -685,7 +685,7 @@
     },
     {
       "path": "src/composer-workbench.css",
-      "sha256": "bc97e344bd07ea0aeb4bf52a7627ec414358872fbb22c893ac99050cccfac4c6"
+      "sha256": "b89d9d457e19805c9ff3a3bae47bc39a4c3b13cceb2bcfa98fbe5f6abf6109ac"
     },
     {
       "path": "src/connection-settings.js",
@@ -709,7 +709,7 @@
     },
     {
       "path": "src/design-v2.css",
-      "sha256": "5fa94823e83f450682abff5be9ffd4d29480665649da879550f34e8190ed4be8"
+      "sha256": "09fb6d6dca0dc34dccff928ad1bc5f7387b9253cb54c7e7b5f0cee0e355036f0"
     },
     {
       "path": "src/director-canvas-film.js",
@@ -1529,7 +1529,7 @@
     },
     {
       "path": "src/studio.css",
-      "sha256": "cc128efb0e181053927c4ba8567aff214e2ef4e268fa182f1ed9584f56bb9b4e"
+      "sha256": "76ac197a72c945714f89dfcf37ffdcf05a86a107cc5dc68bc3da15cc15ee1109"
     },
     {
       "path": "src/styles.css",
@@ -2084,8 +2084,8 @@
     },
     {
       "path": "public/app/styles-05.css",
-      "size": 96800,
-      "sha256": "b2ccc5d8e532868f549dc831bc99653f542ee4b01e1b027919d97a4fc8a92e17"
+      "size": 114090,
+      "sha256": "a9a7c1426350d5094477943b85f3a4f40e46df8dcf7750437b6fdc10388473ab"
     },
     {
       "path": "public/app/styles-06.css",
@@ -2094,8 +2094,8 @@
     },
     {
       "path": "public/app/styles-07.css",
-      "size": 13893,
-      "sha256": "7b2f00b644ff02c38259a0efdbd14b29c69177ae6dd332194940efadf8e4c730"
+      "size": 12221,
+      "sha256": "c5edcf8ce35b628138b6690f11b115315c779fe5dd67d16e75b8b98af2ad9762"
     },
     {
       "path": "public/app/styles-08.css",
@@ -2124,8 +2124,8 @@
     },
     {
       "path": "public/app/styles-13.css",
-      "size": 155507,
-      "sha256": "0939894f150cf3a5027370892007dcff64695447cd68a84a9eff93398b681885"
+      "size": 154941,
+      "sha256": "67f5ed5bb21e0c373a6bbcc7b8cac0520c33f18d29d92795fa36fe229c2e1b41"
     },
     {
       "path": "public/app/styles-14.css",

@@ -14,7 +14,7 @@
   --radius-control:8px; --radius-card:12px; --radius-panel:14px;
   --sidebar-width:72px; --header-height:60px; --workspace-padding:20px;
   --workspace-control-height:36px; --composer-toolbar-height:60px;
-  --composer-panel-header-height:48px; --composer-execution-height:64px;
+  --composer-panel-header-height:48px;
   --background:#f7f7f8; --surface:#ffffff; --surface-2:#f0f0f3;
   --surface-3:#e7e7ed; --surface-hover:#e9e9ee; --sidebar-surface:#f1f1f4;
   --ink:#242428; --muted:#5c5c65; --subtle:#6d6d77; --line:#dedee5;
@@ -103,15 +103,7 @@
   border-radius:8px; box-shadow:none; font-weight:600;
 }
 :root[data-ui=studio] .button.primary:hover:not(:disabled) { background:var(--action-hover); color:var(--on-accent); }
-:root[data-ui=studio] .composer-execution .button.primary { min-height:42px; height:42px; padding:0 22px; font-size:14px; }
 :root[data-ui=studio] :is(input:not([type=checkbox]):not([type=radio]):not([type=range]),textarea,select) { font-family:var(--font-ui); font-size:13px; border-radius:8px; }
-:root[data-ui=studio] .composer-execution {
-  min-height:64px; border:0; border-top:1px solid var(--line-weak); border-radius:0;
-  background:var(--surface); padding:10px 24px; gap:12px;
-}
-:root[data-ui=studio] .composer-execution-marker { width:26px; height:26px; background:transparent; }
-:root[data-ui=studio] [data-composer-title] { font-size:13px; }
-:root[data-ui=studio] :is([data-composer-detail],[data-composer-elapsed]) { font-size:12px; }
 :root[data-ui=studio] .composer-start { background:var(--background); padding:36px; }
 :root[data-ui=studio] .composer-start h2 { font-size:28px; font-weight:600; letter-spacing:-.03em; }
 :root[data-ui=studio] .composer-start-description { font-size:14px; }

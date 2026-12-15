@@ -136,7 +136,6 @@
 .cv-reference-preview img { display:block; width:100%; height:100%; min-height:0; object-fit:contain; }
 .cv-reference-caption { margin:0; font-size:11px; color:var(--muted); }
 .creation-workbench .cv-error { color:var(--danger,#b54848); }
-.creation-dock .cv-submit { display:flex; align-items:center; gap:10px; }
 .creation-dock [data-cv-generation-reason] { display:none; }
 .creation-dock:has([data-cv-action=stop-project]:not([hidden])) [data-cv-action=stop] { display:none; }
 .cv-settings-drawer {

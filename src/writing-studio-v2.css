@@ -6,8 +6,6 @@
 :root[data-ui=studio] #main [data-writing-layout=v2] :is(input:not([type=checkbox],[type=range],[type=file]),select,textarea) {font-family:inherit;font-size:13px;background:var(--studio-input,var(--surface));border:1px solid var(--line);border-radius:8px;color:var(--ink);box-shadow:none;}
 :root[data-ui=studio] #main [data-writing-layout=v2] :is(input:not([type=checkbox],[type=range],[type=file]),select) {min-height:38px;}
 :root[data-ui=studio] #main [data-writing-layout=v2] .button {min-height:32px;border-radius:7px;font-size:12px;}
-:root[data-ui=studio] #main [data-writing-layout=v2] .composer-execution {min-height:64px;flex-basis:64px;padding:10px 24px;background:var(--surface);border-top:1px solid var(--line);}
-:root[data-ui=studio] #main [data-writing-layout=v2] .composer-execution .button.primary {min-height:42px;padding-inline:24px;}
 
 /* Music: idea / lyrics / execution and actual audio results. */
 :root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] {position:relative;}
@@ -66,10 +64,6 @@
 :root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-preview {padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--background);}
 :root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-vocal-help>summary {font-size:12px;color:var(--muted);}
 :root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-record-name {font-size:12px;color:var(--muted);font-weight:400;}
-:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-side>.composer-execution {position:static;flex:none;width:100%;min-height:88px;height:auto;padding:12px 20px;flex-direction:column;align-items:stretch;gap:8px;border:0;border-top:1px solid var(--line);}
-:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-side>.composer-execution .composer-execution-marker {display:none;}
-:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-side>.composer-execution .composer-execution-actions {width:100%;margin:0;}
-:root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-side>.composer-execution .button.primary {flex:1;}
 :root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-history {max-height:240px;}
 :root[data-ui=studio] #main .cm-workspace[data-writing-layout=v2] .cm-history-row {padding:10px 12px;min-height:58px;}
 
@@ -191,10 +185,6 @@
 :root[data-ui=studio] #main .cvoice-workspace[data-writing-layout=v2] .cvoice-result-name input {height:32px;min-height:32px;padding:5px 9px;font-size:13px;line-height:20px;}
 :root[data-ui=studio] #main .cvoice-workspace[data-writing-layout=v2] .cvoice-empty {padding:12px 16px;text-align:left;border:1px dashed var(--line);border-radius:10px;font-size:12px;}
 :root[data-ui=studio] #main .cvoice-workspace[data-writing-layout=v2] .cvoice-history-item :is(strong,small) {font-size:12px;}
-:root[data-ui=studio] #main .cvoice-workspace[data-writing-layout=v2] .cvoice-setup>.composer-execution {position:static;flex:none;min-height:88px;height:auto;width:100%;padding:12px 22px;flex-direction:column;align-items:stretch;gap:8px;border:0;border-top:1px solid var(--line);}
-:root[data-ui=studio] #main .cvoice-workspace[data-writing-layout=v2] .cvoice-setup>.composer-execution .composer-execution-marker {display:none;}
-:root[data-ui=studio] #main .cvoice-workspace[data-writing-layout=v2] .cvoice-setup>.composer-execution .composer-execution-actions {width:100%;margin:0;}
-:root[data-ui=studio] #main .cvoice-workspace[data-writing-layout=v2] .cvoice-setup>.composer-execution .button.primary {flex:1;}
 :root[data-ui=studio] #main .cvoice-workspace[data-writing-layout=v2] .cvoice-result details:not([open]) {margin-top:0;}
 :root[data-ui=studio] #main .cvoice-workspace[data-writing-layout=v2] .cvoice-result details>summary {color:var(--muted);font-size:12px;cursor:pointer;}
 
@@ -223,7 +213,6 @@
 :root[data-ui=studio][data-ui-viewport=mobile] #main .cvoice-workspace[data-writing-layout=v2] .cvoice-center {padding:0;border:0;overflow:visible;}
 :root[data-ui=studio][data-ui-viewport=mobile] #main .cvoice-workspace[data-writing-layout=v2] .cvoice-setup {padding:0;overflow:hidden;}
 :root[data-ui=studio][data-ui-viewport=mobile] #main .cvoice-workspace[data-writing-layout=v2] .cvoice-setup-scroll {padding:16px;overflow:visible;}
-:root[data-ui=studio][data-ui-viewport=mobile] #main .cvoice-workspace[data-writing-layout=v2] .cvoice-setup>.composer-execution {padding:12px 16px;}
 :root[data-ui=studio][data-ui-viewport=mobile] #main .cvoice-workspace[data-writing-layout=v2] .cvoice-writing textarea {height:260px;min-height:220px;}
 @media(max-width:600px) { :root[data-ui=studio] #main .cvoice-workspace[data-writing-layout=v2] .cvoice-runtime-details dl {grid-template-columns:minmax(0,1fr);gap:4px;} }
 

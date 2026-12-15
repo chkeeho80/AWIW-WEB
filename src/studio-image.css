@@ -223,17 +223,6 @@
 :root[data-ui="studio"] .ci-workspace:not([data-image-layout=v2][data-image-workspace=create]) .studio-empty-symbol { color:var(--muted); background:var(--studio-card); border-color:var(--border-strong); }
 :root[data-ui="studio"] .ci-workspace:not([data-image-layout=v2][data-image-workspace=create]) .studio-empty-symbol::before { width:28px; height:28px; }
 
-/* Connection and job feedback belong beside the status, never under Generate. */
-:root[data-ui="studio"] .ci-workspace:not([data-image-layout=v2][data-image-workspace=create]) [data-ci-execution] .composer-execution-copy,
-:root[data-ui="studio"] .ci-workspace:not([data-image-layout=v2][data-image-workspace=create]) [data-ci-landing-execution] .composer-execution-copy { min-width:0; }
-:root[data-ui="studio"] .ci-workspace:not([data-image-layout=v2][data-image-workspace=create]) :is([data-ci-execution],[data-ci-landing-execution])[data-state=disconnected] [data-composer-detail] { white-space:normal; overflow:visible; text-overflow:clip; }
-:root[data-ui="studio"] .ci-workspace:not([data-image-layout=v2][data-image-workspace=create]) [data-ci-execution] .ci-error { margin:0; font-size:11px; line-height:1.45; }
-:root[data-ui="studio"] .ci-workspace:not([data-image-layout=v2][data-image-workspace=create]) [data-ci-execution] .ci-dock-notices .button { min-height:28px; margin-left:6px; }
-:root[data-ui="studio"] .ci-workspace:not([data-image-layout=v2][data-image-workspace=create]) [data-ci-execution] .composer-execution-actions { flex:none; }
-:root[data-ui="studio"] .ci-workspace:not([data-image-layout=v2][data-image-workspace=create]) [data-ci-execution] .ci-submit { flex-wrap:nowrap; }
-@media(max-width:850px) {
-  :root[data-ui="studio"] .ci-workspace:not([data-image-layout=v2][data-image-workspace=create]) [data-ci-execution] .ci-submit { flex-wrap:wrap; }
-}
 /* Retain the shared tool layout, with a deep gradient for light selections. */
 :root[data-ui="studio"]:not([data-theme="dark"])[data-studio-page="image"] :is(.ci-workspace:not([data-image-layout=v2][data-image-workspace=create]),.ie-workspace) :is(.ci-presets,.ci-files,.im-choice,.ie-tools,.ie-operation,.ie-generation-mode) > button:hover:not(:disabled) {
   color:var(--ink); background:var(--studio-hover);

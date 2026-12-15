@@ -204,14 +204,6 @@
 :root[data-ui=studio][data-studio-page=video] #main .video-studio[data-video-layout=v2] .cv-reference-row { grid-template-columns:42px minmax(0,1fr) auto; padding:8px; border-radius:8px; }
 :root[data-ui=studio][data-studio-page=video] #main .video-studio[data-video-layout=v2] .cv-reference-thumb { width:42px; height:52px; }
 :root[data-ui=studio][data-studio-page=video] #main .video-studio[data-video-layout=v2] .cv-reference-identity :is(strong,span,small) { font-size:12px; }
-:root[data-ui=studio][data-studio-page=video] #main .video-studio[data-video-layout=v2] .cv-execution { border:0; border-radius:0; padding:4px 0 0; min-height:48px; height:auto; background:transparent; gap:8px; }
-:root[data-ui=studio][data-studio-page=video] #main .video-studio[data-video-layout=v2] .cv-execution .composer-execution-status { min-width:0; flex:1; }
-:root[data-ui=studio][data-studio-page=video] #main .video-studio[data-video-layout=v2] .cv-execution :is(.composer-execution-marker,.composer-execution-timing) { display:none; }
-:root[data-ui=studio][data-studio-page=video] #main .video-studio[data-video-layout=v2] .cv-execution :is(.composer-execution-title,.composer-execution-detail) { font-size:12px; }
-:root[data-ui=studio][data-studio-page=video] #main .video-studio[data-video-layout=v2] .cv-execution .primary { min-height:42px; border-radius:8px; font-size:14px; min-width:138px; }
-:root[data-ui=studio][data-studio-page=video] #main .video-studio[data-video-layout=v2] .cv-submit .button.primary { background:var(--action-fill); color:var(--on-accent); border-color:transparent; box-shadow:none; }
-:root[data-ui=studio][data-studio-page=video] #main .video-studio[data-video-layout=v2] .cv-submit .button.primary:hover:not(:disabled) { background:var(--action-hover); }
-:root[data-ui=studio][data-studio-page=video] #main .video-studio[data-video-layout=v2] .cv-submit .button.primary:disabled { background:var(--action-fill); color:var(--on-accent); opacity:.48; cursor:not-allowed; }
 :root[data-ui=studio][data-studio-page=video] #main .video-studio[data-video-layout=v2] .cv-reference-entry { display:flex; flex-wrap:nowrap; align-items:center; gap:8px; height:34px; min-height:34px; margin:0 0 6px; font-size:12px; color:var(--muted); }
 :root[data-ui=studio][data-studio-page=video] #main .video-studio[data-video-layout=v2] .cv-materials-trigger { border-style:solid; background:var(--surface-2); font-weight:600; }
 :root[data-ui=studio][data-studio-page=video] #main .video-studio[data-video-layout=v2][data-video-readonly=true] .cv-editing-grid { grid-template-columns:minmax(0,1fr); padding-right:20px; }
@@ -252,20 +244,6 @@
 :root[data-ui=studio][data-studio-page=video] #main .video-studio[data-video-layout=v2] [data-cvi-settings-model] { min-width:0; max-width:65%; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
 :root[data-ui=studio][data-studio-page=video] #main .video-studio[data-video-layout=v2] .cv-ai-body .cv-ai-write-actions { display:flex; gap:6px; }
 :root[data-ui=studio][data-studio-page=video] #main .video-studio[data-video-layout=v2] .cv-ai-body .cv-ai-write-actions>.button { flex:1; }
-:root[data-ui=studio][data-studio-page=video] #main .video-studio[data-video-layout=v2] .cv-execution[data-active=false]:is([data-state=ready],[data-state=complete]) .creation-dock-status { display:none; }
-:root[data-ui=studio][data-studio-page=video] #main .video-studio[data-video-layout=v2] .cv-execution .creation-dock-status { padding-left:44px; }
-:root[data-ui=studio][data-studio-page=video] #main .video-studio[data-video-layout=v2] .cv-execution .composer-execution-actions { margin-left:auto; }
-/* While making, the title ("Environment activity · Preparing generation"), the elapsed time and the bar share one line:
-   the bar gives way first, then the title shortens with an ellipsis (its full text stays in its tooltip). They ran into
-   each other when the title was long. */
-:root[data-ui=studio][data-studio-page=video] #main .video-studio[data-video-layout=v2] .cv-execution .creation-dock-status, :root[data-ui=studio][data-studio-page=video] #main .video-studio[data-video-layout=v2] .cv-execution .composer-execution-copy, :root[data-ui=studio][data-studio-page=video] #main .video-studio[data-video-layout=v2] .cv-execution .composer-execution-heading { min-width:0; overflow:hidden; }
-:root[data-ui=studio][data-studio-page=video] #main .video-studio[data-video-layout=v2] .cv-execution .composer-execution-heading { display:flex; flex:1 1 auto; max-width:100%; align-items:baseline; gap:8px; }
-:root[data-ui=studio][data-studio-page=video] #main .video-studio[data-video-layout=v2] .cv-execution [data-composer-title] { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-:root[data-ui=studio][data-studio-page=video] #main .video-studio[data-video-layout=v2] .cv-execution [data-composer-elapsed] { flex:none; white-space:nowrap; }
-:root[data-ui=studio][data-studio-page=video] #main .video-studio[data-video-layout=v2] .cv-execution .composer-execution-progress { flex:0 1 160px; min-width:80px; }
-:root[data-ui=studio][data-studio-page=video] #main .video-studio[data-video-layout=v2] .cv-execution .composer-execution-progress progress { width:100%; }
-/* While making, the stage in the title says enough: the current node's name only got squeezed to a few letters there. */
-:root[data-ui=studio][data-studio-page=video] #main .video-studio[data-video-layout=v2] .cv-execution[data-active=true] [data-composer-detail] { display:none; }
 /* Keep one result action row and a short take row below the large stage. */
 :root[data-ui=studio][data-studio-page=video] #main .video-studio[data-video-layout=v2] [data-cv-result-time] { margin-left:auto; color:var(--muted); font-size:12px; }
 :root[data-ui=studio][data-studio-page=video] #main .video-studio[data-video-layout=v2] [data-cv-result-time] .cv-generation-time { font-weight:400; }

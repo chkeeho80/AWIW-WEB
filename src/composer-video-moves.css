@@ -120,16 +120,8 @@ button.cvm-beat:hover span, button.cvm-beat:focus-visible span { background-size
 /* The pull to the left lines the words up under the materials tile; a way with no tile (text to video) has nothing to pull past. */
 :root[data-ui=studio] #main .cv-prompt-dock-wrap[data-cvm-dock]:not(#a):not(#b):not(:has(.cv-dock-materials)) .cvm-words { margin-left:0; }
 :root[data-ui=studio] #main .cv-prompt-dock-wrap[data-cvm-dock]:not(#a):not(#b) .cvm-menu { bottom:36px; }
-:root[data-ui=studio] #main .cv-prompt-dock-wrap[data-cvm-dock]:not(#a):not(#b) > footer.creation-dock { position:relative; height:40px; margin:-40px 0 0; padding:0 8px 0 0; justify-content:flex-end; pointer-events:none; }
-:root[data-ui=studio] #main .cv-prompt-dock-wrap[data-cvm-dock]:not(#a):not(#b) > footer.creation-dock > * { pointer-events:auto; }
-:root[data-ui=studio] #main .cv-prompt-dock-wrap[data-cvm-dock]:not(#a):not(#b) > footer.creation-dock .composer-execution-actions { margin-left:14px; }
-:root[data-ui=studio] #main .cv-prompt-dock-wrap[data-cvm-dock]:not(#a):not(#b) > footer.creation-dock .creation-dock-status { flex:0 1 auto; max-width:340px; margin-left:auto; padding:0; justify-content:flex-end; pointer-events:none; }
-:root[data-ui=studio] #main .cv-prompt-dock-wrap[data-cvm-dock]:not(#a):not(#b) > footer.creation-dock[data-active=false] :is(.composer-execution-marker,.composer-execution-heading) { display:none; }
-:root[data-ui=studio] #main .cv-prompt-dock-wrap[data-cvm-dock]:not(#a):not(#b) > footer.creation-dock[data-active=false] [data-composer-detail] { color:#6c6c75; }
-:root[data-ui=studio] #main .cv-prompt-dock-wrap[data-cvm-dock]:not(#a):not(#b) > footer.creation-dock[data-active=false] .composer-execution-copy { margin-left:auto; justify-content:flex-end; text-align:right; }
 /* while a video is being made the line belongs to its progress */
 :root[data-ui=studio] #main .cv-prompt-dock-wrap[data-cvm-dock]:not(#a):not(#b):has(> footer.creation-dock[data-active=true]) .cvm-words { visibility:hidden; }
-:root[data-ui=studio] #main .cv-prompt-dock-wrap[data-cvm-dock]:not(#a):not(#b) > footer.creation-dock[data-active=true] .creation-dock-status { flex:1; max-width:none; margin:0; padding-left:16px; justify-content:flex-start; }
 /* while a plan stands, the sentence for the model stays in the work but out of sight */
 [data-cvm-planned=true] .cv-generation-prompt > label.field { display:none; }
 @media (prefers-reduced-motion:reduce) { .cvm-scene, .cvm-beat, .cvm-shot, .cvm-pile, .cvm-strip, .cvm-finder, .cvm-facts, .cvm-foot, [data-cvm-frame-picture] { animation:none; } }

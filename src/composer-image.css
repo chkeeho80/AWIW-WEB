@@ -154,7 +154,6 @@
 .ci-lora .button.ci-remove { grid-column: 4; grid-row: 1; width: 28px; min-width: 28px; height: 28px; min-height: 28px; padding: 4px; color: var(--danger-ink, #b54848); }
 .ci-remove:hover { background: var(--surface-hover); }
 .ci-submit { display:flex; flex-wrap:wrap; align-items:center; justify-content:flex-end; gap:6px 12px; min-width:0; }
-.ci-submit .primary { min-width: 160px; min-height: 40px; justify-content: center; font-weight: 650; }
 .ci-submit small { font-size: 11px; color: var(--muted); }
 .ci-submit .ci-error { flex-basis:100%; margin:0; }
 .ci-run-controls { display:flex; align-items:center; flex-wrap:wrap; gap:8px; }
@@ -238,7 +237,7 @@
   .ci-column[data-collapsed=true] { min-height: 40px; }
   .ci-results { max-width: 620px; }
 }
-@media(max-width:500px) { .ci-context .field { flex-wrap: wrap; } .ci-submit { gap: 8px; } .ci-submit .primary { min-width: 150px; padding-inline: 12px; } }
+@media(max-width:500px) { .ci-context .field { flex-wrap: wrap; } }
 @media(prefers-reduced-motion:reduce) { :root:not([data-motion="full"]) .ci-progress progress::-webkit-progress-value{ transition: none; } }
 html[data-reduce-motion=true] .ci-progress progress::-webkit-progress-value { transition: none; }
 

@@ -6,7 +6,6 @@
   --composer-control-height:32px;
   --composer-icon-size:32px;
   --composer-workbench-gap:0px;
-  --composer-execution-height:68px;
   --composer-divider-width:var(--panel-divider-width,12px);
   --composer-collapsed-width:var(--panel-collapsed-width,20px);
   --composer-region-surface:var(--surface);
@@ -88,27 +87,7 @@ body.composer-page :is(.cm-workspace,.cr-workspace) :is(.cm-actions,.cr-actions)
 body.composer-page :is(.cm-workspace,.cr-workspace) .composer-icon-button:not(.composer-region-collapse,.composer-region-rail) {
   width:32px; min-width:32px; height:32px; min-height:32px; padding:0;
 }
-body.composer-page .composer-execution {
-  width:100%; margin:0; min-height:var(--composer-execution-height);
-  padding:10px 14px; border:0; border-top:1px solid var(--line); border-radius:0; gap:18px;
-}
-.composer-execution-actions .button.primary {
-  min-width:154px; min-height:38px; height:38px;
-  padding:0 16px; font-size:12px; line-height:1.4;
-  display:inline-flex; align-items:center; justify-content:center;
-}
-body.composer-page .composer-execution .button.composer-icon-button {
-  flex:0 0 32px; width:32px; min-width:32px; height:32px; min-height:32px;
-  padding:0; border-color:transparent; background:transparent; box-shadow:none;
-}
-body.composer-page .composer-execution .button.composer-icon-button:is(:hover,:focus-visible):not(:disabled) {
-  background:var(--surface-hover);
-}
-.composer-execution-actions :is(.p-editor-actions,.cv-submit,.ie-dock-actions) {
-  display:flex; align-items:center; gap:8px; padding:0; margin:0;
-}
 
-.composer-execution-actions > :empty { display:none; }
 
 /* Region boundaries are attached to the workspace rather than floating cards. */
 .composer-region-divider {
@@ -182,13 +161,6 @@ body.composer-page :is(.p-compose-grid,.p-materials-slot,.materials-panel,.p-com
 body.composer-page :is(.cr-character,.cr-line) { border:0; border-radius:0; background:transparent; padding:8px 0; }
 body.composer-page :is(.cr-lines,.cr-cast) { gap:12px; }
 body.composer-page :is(.cm-duration,.cm-writing-ai,.cr-ai,.cr-result) { border:0; }
-@media(min-width:1000px) {
-  body.composer-page .composer-execution {
-    flex:0 0 auto; height:var(--composer-execution-height); flex-wrap:nowrap;
-  }
-  .composer-execution-actions { flex-wrap:nowrap; }
-  body.composer-page .composer-execution:has(:is(.ie-error,.ci-error,.ci-dock-notices):not(:empty)) { height:auto; }
-}
 @media(max-width:999px) {
   .composer-region-divider { display:none; }
   .composer-region-divider.panel-resize-gap { display:none!important; }
