@@ -256,6 +256,26 @@ dialog.reminique::backdrop{background:#05060bc9;backdrop-filter:blur(14px)}
   .rma-grid>div:not(:hover,:focus-within) [data-like]{opacity:0}
 }
 .rma-foot{margin:0;font-size:12px}
+.rma-mode{display:flex;align-items:center;gap:2px;border-radius:11px;background:#05061066;padding:4px}
+.rm-assets .rma-mode button{border-radius:8px;padding:9px 12px;color:var(--rm-muted)}
+.rm-assets .rma-mode button[aria-pressed=true]{color:#bef8e9;background:#75ded21e;box-shadow:inset 0 0 0 1px #75ded228}
+.rm-assets .rma-mode button:hover{color:var(--rm-teal)}
+.rm-assets .rma-message:has(+ .rma-grid .rma-suggestions) span{white-space:normal}
+.rma-suggestions{grid-column:1/-1;min-width:0;align-self:start;display:grid;gap:12px}
+.rma-suggestions article{min-width:0;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px 22px;align-items:center;background:linear-gradient(110deg,#68edce0b,transparent 70%);border:1px solid #82a2d22b;border-radius:14px;padding:17px 20px}
+.rma-suggestions .rma-reason{display:flex;flex-wrap:wrap;align-items:baseline;gap:5px 15px;grid-column:1/-1}
+.rma-reason b{font-size:13px;color:var(--rm-teal);font-weight:580}
+.rma-suggestions .rma-reason span{margin:0;white-space:normal;overflow-wrap:anywhere;color:#cabbff;font-size:13px}
+.rma-suggestions dl{margin:0;display:grid;grid-template-columns:max-content minmax(0,1fr);gap:6px 14px;line-height:1.45}
+.rma-suggestions dt{font-size:13px;color:var(--rm-muted);align-self:baseline}
+.rma-suggestions dd{margin:0;font-size:15px;color:var(--rm-ink);overflow-wrap:anywhere}
+.rma-proof{display:flex;align-items:center;gap:5px;grid-column:1/-1}
+.rma-proof p{margin:0}
+.rma-proof button{padding:0}
+.rma-proof img{width:49px;aspect-ratio:1.3;border-radius:6px}
+.rma-proof button:last-of-type{margin-right:7px}
+.rma-suggestions [data-scene-draft]{grid-row:2;grid-column:2;justify-self:start;padding:10px 13px;border-radius:10px;border:1px solid #78e3d64a;background:#68dfd115;white-space:normal;text-align:left}
+.rma-suggestions [data-scene-draft]:is(:hover,:focus-visible){background:#68dfd127;border-color:var(--rm-teal)}
 .rma-grid:empty{position:relative;align-content:center;justify-items:center;grid-template-columns:1fr;background:radial-gradient(ellipse 42% 70% at center,#23445e50,transparent)}
 .rma-grid:empty:before,.rma-grid:empty:after{content:"";grid-area:1/1;width:min(60%,248px);aspect-ratio:3.4;border:1px solid #88e6dc4a;border-radius:50%;transform:rotate(-18deg);background:radial-gradient(circle at 16% 13%,#affef9 1px,transparent 3px),radial-gradient(circle,#c1fff9 1px,#5af7ed88 3px,transparent 13px)}
 .rma-grid:empty:after{transform:rotate(18deg);border-color:#a7afff52;background:radial-gradient(circle at 95% 28%,#eaf1fe 1px,transparent 3px)}
@@ -269,6 +289,13 @@ dialog.reminique::backdrop{background:#05060bc9;backdrop-filter:blur(14px)}
   @keyframes rma-pulse{to{color:#88e6dc}}
 }
 @media(max-width:740px){
+  .rma-suggestions article{grid-template-columns:minmax(0,1fr);padding:14px;gap:10px}
+  .rma-suggestions [data-scene-draft]{grid-area:auto}
+  .rma-mode{margin-bottom:5px}
+  .rm-assets .rma-message span{white-space:normal}
+  .rm-assets:has(.rma-suggestions) .rma-title p,.rm-assets:has(.rma-suggestions) [data-add-one]{display:none}
+  .rm-assets:has(.rma-suggestions) .rma-grid{min-height:min(235px,45vh)}
+  .rm-assets:has(.rma-suggestions) .rma-message{flex-shrink:0}
   .reminique header,.rm-assets .rma-tools,.rm-assets .rma-index{flex-wrap:wrap;gap:5px}
   .reminique header button{font-size:12px;padding:5px}
   .rm-assets{gap:10px}

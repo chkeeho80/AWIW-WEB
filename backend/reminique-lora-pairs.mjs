@@ -45,11 +45,33 @@ const visible=`i.availability='available' AND s.status='ready' AND ${galleryMedi
     AND NOT EXISTS(SELECT 1 FROM gallery_relation_queue q WHERE q.image_id=i.id)
     AND ${galleryProductionScope().sql} AND ${galleryCharacterScope().sql}
     AND i.id NOT IN (SELECT value FROM json_each(?))`;
-const from=`FROM gallery_model_relations l
-    JOIN images i ON i.id=l.image_id JOIN sources s ON s.id=i.source_id
+const relationSource=join=>`FROM gallery_model_relations l
+    ${join} images i ON i.id=l.image_id JOIN sources s ON s.id=i.source_id
     JOIN gallery_relation_documents d ON d.image_id=i.id`;
+const from=relationSource('JOIN');
+// SQLite otherwise scans full image records in availability order for a
+// library-wide grouping. Start with the much smaller confirmed relation set.
+const sceneSource=relationSource('CROSS JOIN');
+const historyLimit=16000;
 
 const chosen=(row,experience)=>!!row.favorite || !!experience.picks.get(row.id)?.has(receiptKey(row.signature));
+
+// Read only relationships that the Gallery has confirmed on the same picture.
+// Group before limiting so an ambiguous second base is never cut off.
+export function intentHistory({db,excluded,experience,matches}) {
+  const relevant=new Map(matches.map((row,index)=>[row.id,{...row,index}]));
+  const records=db.prepare(`SELECT i.id,i.signature,i.favorite,json_group_array(DISTINCT l.model_id) AS models ${sceneSource}
+    WHERE l.confidence IN ('exact','resource') AND ${visible}
+    GROUP BY i.id
+    ORDER BY i.id IN (SELECT value FROM json_each(?)) DESC,COUNT(DISTINCT l.model_id)>1 DESC,i.modified DESC,i.id LIMIT ?`)
+    .all(JSON.stringify([...excluded]),JSON.stringify([...relevant.keys()]),historyLimit+1);
+  const rows=records.slice(0,historyLimit).map(row=>{
+    const match=relevant.get(row.id);
+    return {id:row.id,revision:row.signature,models:JSON.parse(row.models),selected:chosen(row,experience),
+      reference:experience.referenced.has(row.id),match:match?.revision===row.signature ? match : undefined};
+  });
+  return {rows,partial:records.length>historyLimit || !!experience.partial};
+}
 
 // A visual match supplies an example, never the unknown recipe of the target.
 // Keep the two model IDs paired on the same live, unambiguous source image.

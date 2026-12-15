@@ -211,41 +211,68 @@ export function createAssetKnowledge({dataDir,gallery,excluded,encoder=wemm}) {
     }
   }
 
+  // Only an explicit scene request can run the text encoder. With no index
+  // or no optional runtime, the local file and relationship evidence still works.
+  async function scene(text,signal) {
+    const start=epoch;
+    let matches=[],vision='empty';
+    if (reader.prepare('SELECT 1'+linked+' LIMIT 1').get(encoder.key)) {
+      try {
+        const query=unit((await encoder.embed({dataDir,text,signal}))[0]);
+        matches=await nearest(query,null,signal);
+        vision='searched';
+      } catch {
+        signal.throwIfAborted();
+        vision='unavailable';
+      }
+    }
+    signal.throwIfAborted();
+    // Recheck access and image revisions before and after Composer checks.
+    return ()=>{
+      if (closed || start!==epoch || !enabled()) return;
+      return {vision,matches:matches.filter(row=>current(row.id)?.signature===row.revision)};
+    };
+  }
+
+  async function request(body,signal,forScene=false) {
+    validate(body);
+    try {
+      // Closing the worker and removing its temporary inputs may finish just
+      // after a browser abort. A follow-up status read must see the final count.
+      if (active && body.action==='status') await active.done;
+      signal?.throwIfAborted();
+      open();
+      if (body.action==='configure') {
+        writer.prepare('INSERT OR REPLACE INTO settings VALUES(1,?)').run(Number(body.enabled));
+        epoch++;
+        if (!body.enabled) active?.controller.abort();
+        return {enabled:body.enabled};
+      }
+      if (active) throw fail(409,'Asset search busy.');
+      if (body.action!=='status' && !enabled()) throw fail(409,'Asset search disabled.');
+      const controller = new AbortController();
+      let finish;
+      active = {controller,done:new Promise(resolve=>{finish=resolve;})};
+      const job = signal ? AbortSignal.any([signal,controller.signal]) : controller.signal;
+      try {
+        job.throwIfAborted();
+        if (body.action==='status') return await status(job);
+        if (body.action==='index') return await index(body.asset,job);
+        if (forScene) return await scene(body.text.trim(),job);
+        return await search(body,job);
+      } finally { active=null; finish(); }
+    } catch (error) {
+      if (signal?.aborted) signal.throwIfAborted();
+      if (error.statusCode===409 || error.statusCode===404) throw fail(error.statusCode,'Asset search unavailable.');
+      throw fail(503,'Could not run local asset search.');
+    }
+  }
+
   return {
     forget,
     nearby,
+    request:(body,signal)=>request(body,signal),
+    scene:(text,signal)=>request({action:'search',text},signal,true),
     close() { closed=true; active?.controller.abort(); reader?.close(); writer?.close(); },
-    async request(body,signal) {
-      validate(body);
-      try {
-        // Closing the worker and removing its temporary inputs may finish just
-        // after a browser abort. A follow-up status read must see the final count.
-        if (active && body.action==='status') await active.done;
-        signal?.throwIfAborted();
-        open();
-        if (body.action==='configure') {
-          writer.prepare('INSERT OR REPLACE INTO settings VALUES(1,?)').run(Number(body.enabled));
-          epoch++;
-          if (!body.enabled) active?.controller.abort();
-          return {enabled:body.enabled};
-        }
-        if (active) throw fail(409,'Asset search busy.');
-        if (body.action!=='status' && !enabled()) throw fail(409,'Asset search disabled.');
-        const controller = new AbortController();
-        let finish;
-        active = {controller,done:new Promise(resolve=>{finish=resolve;})};
-        const job = signal ? AbortSignal.any([signal,controller.signal]) : controller.signal;
-        try {
-          job.throwIfAborted();
-          if (body.action==='status') return await status(job);
-          if (body.action==='index') return await index(body.asset,job);
-          return await search(body,job);
-        } finally { active=null; finish(); }
-      } catch (error) {
-        if (signal?.aborted) signal.throwIfAborted();
-        if (error.statusCode===409 || error.statusCode===404) throw fail(error.statusCode,'Asset search unavailable.');
-        throw fail(503,'Could not run local asset search.');
-      }
-    },
   };
 }

@@ -17,6 +17,7 @@ import { pictureSignals } from './reminique-lora-pairs.mjs';
 import { readVisual } from './reminique-visual.mjs';
 import { createAssetKnowledge } from './reminique-assets.mjs';
 import { pairChoice, preparePairDraft } from './reminique-pair-draft.mjs';
+import { intentPairs } from './reminique-scene-pairs.mjs';
 
 const hash = value => createHash('sha256').update(value).digest('hex');
 const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
@@ -164,6 +165,13 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
         if (!isWorkspaceRequest()) throw fail(403,'Use the local asset search.');
         if (query.size) throw fail(400,'Unexpected search parameters.');
         return {data:await assets.request(body,signal)};
+      }
+      if (path==='/api/reminique/intent-pairs') {
+        if (method!=='POST') throw fail(405,'Use POST.');
+        if (!isWorkspaceRequest()) throw fail(403,'Use the local asset search.');
+        if (query.size) throw fail(400,'Unexpected search parameters.');
+        return {data:await intentPairs({body,signal,assets,gallery,excluded,pairHost,signals:{db,conversations,creations},
+          scope:()=>memoryHistory?.modelExperience?.combinationScope?.()})};
       }
       const draft=path==='/api/reminique/picture-draft';
       const combinations=draft || path==='/api/reminique/picture-combinations';

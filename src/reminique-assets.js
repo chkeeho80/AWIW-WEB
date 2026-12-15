@@ -1,13 +1,19 @@
+import { scenePairings } from './reminique-scene-pairs.js';
+
 // Search state lives with this open dialog. Only vectors and the engine's
 // independent on/off setting survive closing it.
 export function mountAssetKnowledge({body,state,signal,thumbnail,esc,L}) {
   const number = n=>n.toLocaleString();
   body.innerHTML = `<div class="rm-assets">
     <div class="rma-title"><div><h3>${L('자산 지식','Asset knowledge')}</h3>
-      <p>${L('개인 기억과 별도로 이 기기에서 그림을 찾아요.','Find pictures on this device, independently of personal memory.')}</p></div>
+      <p>${L('그림을 찾거나, 만들고 싶은 장면에 맞는 모델과 LoRA를 추천받아요.','Find pictures or get model and LoRA pairings for your scene.')}</p></div>
       <button type="button" role="switch" aria-checked="false" data-power hidden>${L('그림 검색','Image search')}<i></i></button>
     </div>
     <div class="rma-tools" hidden>
+      <div class="rma-mode" role="group" aria-label="${L('검색 방식','Search mode')}">
+        <button type="button" data-find-mode>${L('그림 찾기','Find pictures')}</button>
+        <button type="button" data-scene-mode>${L('조합 추천','Pairings')}</button>
+      </div>
       <form><input type="search" maxlength="240" autocomplete="off" aria-label="${L('그림 설명','Describe a picture')}"
         placeholder="${L('비가 그친 뒤 노을이 비치는 기차역','A train station at sunset after rain')}">
         <button>${L('찾기','Find')}</button></form>
@@ -30,6 +36,9 @@ export function mountAssetKnowledge({body,state,signal,thumbnail,esc,L}) {
   const power=$('[data-power]'), grid=$('.rma-grid'), input=$('input'), stop=$('[data-stop]');
   const reference=$('[data-reference]'), size=$('select'), index=$('[data-index]');
   const message=text=>{ $('[role=status]').textContent=text; };
+  const scene=scenePairings({root,signal,thumbnail,esc,L,run,message});
+  const hint=L('장면에 어울리는 보유 모델과 LoRA를 찾아요. 예를 들어 ‘노을이 비치는 수채화 풍경’처럼 적어 보세요.',
+    'Describe the scene, lighting or style, for example “a watercolor landscape at sunset”.');
   let info, busy=false, task;
   async function request(action,args={},abort=signal) {
     const response=await fetch('/api/reminique/asset-knowledge',{method:'POST',signal:abort,cache:'no-store',
@@ -41,16 +50,25 @@ export function mountAssetKnowledge({body,state,signal,thumbnail,esc,L}) {
     const on=!!info?.enabled, ready=on && info.ready;
     power.hidden=!info;
     power.setAttribute('aria-checked',String(on));
-    $('.rma-tools').hidden=!ready;
+    $('.rma-tools').hidden=!on;
     $('.rma-index').hidden=!on;
     index.hidden=size.hidden=!ready || !info.remaining || !!task;
     stop.hidden=!task;
-    reference.hidden=!state.reference || !info?.indexed;
-    $('[data-add-one]').hidden=!state.reference;
+    reference.hidden=!!state.sceneMode || !state.reference || !info?.indexed;
+    $('[data-add-one]').hidden=!ready || !state.reference;
     if (state.reference) reference.innerHTML=`<img src="${thumbnail(state.reference.id)}" alt="">${L('비슷한 그림','Similar')}`;
     for (const el of root.querySelectorAll('button,input,select')) el.disabled=busy && el!==stop;
-    input.disabled=$('form button').disabled=busy || !info?.indexed;
-    $('[data-latest]').hidden=!on || !(state.text || state.similar);
+    const selecting=!!state.sceneMode;
+    $('[data-find-mode]').setAttribute('aria-pressed',String(!selecting));
+    $('[data-scene-mode]').setAttribute('aria-pressed',String(selecting));
+    input.disabled=$('form button').disabled=busy || !on || (!selecting && (!info.indexed || !ready));
+    $('form button').textContent=selecting ? L('추천받기','Suggest') : L('찾기','Find');
+    input.setAttribute('aria-label',selecting ? L('만들고 싶은 장면','Describe your scene') : L('그림 설명','Describe a picture'));
+    input.placeholder=selecting ? L('비 오는 밤, 네온사인이 빛나는 거리','A neon street on a rainy night') : L('비가 그친 뒤 노을이 비치는 기차역','A train station at sunset after rain');
+    $('.rma-foot').textContent=selecting ? L('조합 추천은 허용한 기억만 참조해요. 새 작업을 열면 설명이 프롬프트로 들어가고 직접 생성을 눌러야 해요.',
+      'Uses allowed memories only. Opening a draft copies your description to the prompt. You control generation.') :
+      L('WeMM 3B · CPU로 분석해요. 검색어는 저장하지 않아요.','WeMM 3B · Runs on CPU. Searches are not saved.');
+    $('[data-latest]').hidden=!on || !(state.text || state.similar || state.scene);
     root.classList.toggle('rma-busy',busy);
     if (!on) return;
     $('.rma-index span').textContent=L('검색할 수 있는 그림 '+number(info.indexed)+'장',number(info.indexed)+' pictures searchable');
@@ -81,6 +99,8 @@ export function mountAssetKnowledge({body,state,signal,thumbnail,esc,L}) {
     }
   }
   function show(items) {
+    state.sceneMode=false;
+    state.scene='';
     grid.innerHTML=items.map(({id,name})=>`<div>
       <button type="button" data-picture="${esc(id)}" title="${esc(name)}"><img loading="lazy" src="${thumbnail(id)}" alt="">
         <span>${esc(name)}</span></button>
@@ -103,13 +123,29 @@ export function mountAssetKnowledge({body,state,signal,thumbnail,esc,L}) {
     grid.replaceChildren();
     message(L('검색 준비 상태를 확인하고 있어요…','Checking local search…'));
     info=await request('status');
+    if (note && info.enabled && state.sceneMode) {
+      state.scene='';
+      message(note);
+      return;
+    }
+    if (keep && info.enabled && state.sceneMode) {
+      input.value=state.scene||'';
+      if (state.scene) await scene(state.scene);
+      else message(hint);
+      return;
+    }
     if (keep && info.enabled && info.indexed && (state.similar || (state.text && info.ready))) {
       await find(state.text,state.similar);
       return;
     }
-    input.value=state.text=state.similar='';
+    input.value=state.text=state.similar=state.scene='';
     if (!info.enabled) {
       message(L('그림 검색이 꺼져 있어요. 분석 기록은 그대로 보관돼요.','Search is off. Your index is preserved.'));
+      return;
+    }
+    if (keep && state.sceneMode===undefined && (!info.indexed || !info.ready)) {
+      state.sceneMode=true;
+      message(hint);
       return;
     }
     show(info.items);
@@ -149,12 +185,38 @@ export function mountAssetKnowledge({body,state,signal,thumbnail,esc,L}) {
   $('form').addEventListener('submit',event=>{
     event.preventDefault();
     const text=input.value.trim();
-    if (text) void run(()=>find(text,''));
+    if (!text) { input.focus(); return; }
+    if (state.sceneMode) {
+      state.scene=text;
+      void run(()=>scene(text));
+    } else void run(()=>find(text,''));
+  });
+  input.addEventListener('input',()=>{
+    if (!state.sceneMode || !state.scene || input.value.trim()===state.scene) return;
+    state.scene='';
+    grid.replaceChildren();
+    message(hint);
+    controls();
   });
   root.addEventListener('click',event=>{
     const el=event.target.closest('button');
     if (!el) return;
-    if (el===power) void run(async()=>{
+    if (el.matches('[data-scene-mode],[data-find-mode]')) {
+      const selecting=el.hasAttribute('data-scene-mode');
+      if (selecting===!!state.sceneMode) return;
+      state.sceneMode=selecting;
+      state.text=state.similar=state.scene='';
+      grid.replaceChildren();
+      if (selecting) message(hint);
+      else {
+        show(info.items);
+        message(!info.ready ? L('이 기기의 WeMM 실행 환경을 확인해 주세요.','Check your local WeMM runtime.') :
+          info.indexed ? L('최근에 분석한 그림이에요.','Recently indexed pictures.') : L('먼저 최근 그림을 분석해 주세요.','Analyze recent pictures first.'));
+      }
+      controls();
+      input.focus();
+    }
+    else if (el===power) void run(async()=>{
       await request('configure',{enabled:!info.enabled});
       await refresh();
     });
