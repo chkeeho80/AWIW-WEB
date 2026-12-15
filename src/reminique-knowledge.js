@@ -1,5 +1,6 @@
 import { FAMILY_DESCRIPTIONS } from './model-families.js';
 import { renderVisual } from './reminique-visual.js';
+import { openRecommendedPair } from './reminique-pair-draft.js';
 
 const verdict = {
   matched:['기록된 모델을 모두 보유하고 있어요','All recorded models are in your library'],
@@ -164,6 +165,59 @@ function renderCombinations(panel,data,esc,L) {
   }
 }
 
+function mountDraftButtons(panel,data,{id,signal,L}) {
+  const changed=L('추천이나 실행 환경이 바뀌었어요. 조합 추천을 다시 열어 주세요.','Recommendations or your environment changed. Reopen Pairings.');
+  const messages={
+    changed,
+    paused:L('조합 추천이 일시 중지됐어요.','Pairings are paused.'),
+    environment:L('이미지 만들기에 사용할 Comfy 환경을 먼저 실행해 주세요.','Start the Comfy environment for Image Composer first.'),
+    paths:L('이 기기에서 모델 폴더를 확인할 수 없어요.','Could not verify the local model folders.'),
+    catalog:L('이 환경에서 해당 모델의 생성 설정을 사용할 수 없어요.','This image recipe is unavailable in this environment.'),
+    components:L('필요한 보조 모델을 확인하지 못했어요.','Could not verify the required supporting models.'),
+    base:L('이 환경에서 같은 기본 모델 파일을 확인하지 못했어요.','Could not match the exact base model in this environment.'),
+    lora:L('이 환경에서 같은 LoRA 파일을 확인하지 못했어요.','Could not match the exact LoRA in this environment.'),
+    busy:L('이미지 만들기의 진행 중인 작업을 확인한 뒤 다시 시도해 주세요.','Check the current image task and try again.'),
+  };
+  const buttons=[];
+  for (const slot of ['nearby','familiar','discovery']) {
+    const token=data.drafts?.[slot];
+    if (!token || !data[slot]?.file) continue;
+    const row=slot==='nearby' ? panel.querySelector('.rm-nearby dl') :
+      panel.querySelector(`[data-copy-lora="${slot}"]`)?.closest('.rm-pair-file');
+    if (!row) continue;
+    const box=document.createElement('div');
+    box.className='rm-pair-draft';
+    box.innerHTML=`<button type="button" data-pair-draft="${slot}">${L('이미지 만들기로','Open in Image Composer')} ↗</button>
+      <span role="status">${L('새 작업에서 편집 · 자동 생성 안 함','Editable new draft · No automatic generation')}</span>`;
+    row.after(box);
+    const button=box.querySelector('button'),status=box.querySelector('span');
+    buttons.push(button);
+    button.addEventListener('click',async()=>{
+      if (signal.aborted || button.disabled) return;
+      for (const item of buttons) item.disabled=true;
+      status.textContent=L('실행 환경과 파일을 확인하고 있어요…','Checking the environment and files…');
+      try {
+        const response=await fetch('/api/reminique/picture-draft',{method:'POST',signal,cache:'no-store',
+          headers:{'Content-Type':'application/json','X-AWIW-Request':'1'},body:JSON.stringify({asset:id,slot,token})});
+        const result=await response.json();
+        if (signal.aborted) return;
+        if (!response.ok || result.status!=='ready') {
+          status.textContent=messages[result.status]||changed;
+          return;
+        }
+        const title=L('레미니크 · ','Reminique · ')+data[slot].file.replace(/\.[^.]+$/,'').slice(0,120);
+        const opened=await openRecommendedPair({settings:result.settings,environment:result.environment,title,changedMessage:changed,signal});
+        if (opened) panel.closest('dialog')?.close();
+        else status.textContent=messages.busy;
+      } catch {
+        if (!signal.aborted) status.textContent=L('새 작업을 열 수 없어요. 다시 시도해 주세요.','Could not open a new draft. Try again.');
+      } finally {
+        for (const item of buttons) item.disabled=false;
+      }
+    });
+  }
+}
+
 export function mountPictureKnowledge({stage,id,signal,esc,L,linked,tab,onTab}) {
   const links=stage.querySelector('.rm-links');
   const side=document.createElement('div');
@@ -212,6 +266,7 @@ export function mountPictureKnowledge({stage,id,signal,esc,L,linked,tab,onTab}) 
       else if (button===pairs) {
         renderCombinations(panel,data,esc,L);
         renderNearby(panel,data.nearby,esc,L);
+        mountDraftButtons(panel,data,{id,signal:active,L});
         panel.querySelector('[data-index-pair]')?.addEventListener('click',()=>read(button,true));
       } else render(panel,data,esc,L);
     } catch {

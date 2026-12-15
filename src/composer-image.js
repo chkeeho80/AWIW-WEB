@@ -287,6 +287,25 @@ export function createImageComposer({escapeHtml,icon=()=>'',toast=()=>{},navigat
         if(!opened){pendingEntry??=entry;return;}
       }
       if(own!==epoch||!host)return;
+      if(entry.kind==='pair'){
+        const {settings,environment,title,changedMessage}=entry.value;
+        const previous=readWorkContext();
+        try {
+          const {items}=await api('/environments');
+          if(own!==epoch||!host)return;
+          if(!sameWorkContext(previous)||!workSession.canCreateWork()||
+              JSON.stringify(newComposerEnvironment(items))!==JSON.stringify(environment)||
+              !items.some(row=>row.id===environment.environmentId&&row.runtimeState==='ready')){
+            toast(changedMessage);return;
+          }
+          state.environments=items;
+          const next=newWorkSnapshot(false);
+          next.draft=restoreImageDraft(settings);
+          next.preserveModelSelection=true;
+          if(!await workSession.createWork({snapshot:next,title})&&own===epoch)toast(tr('reuseBusy'));
+        } catch {if(own===epoch)toast(changedMessage);}
+        return;
+      }
       if(entry.kind==='settings'||entry.value?.characterEdit||!workSession.hasCurrent()){
         const started=await startWork(entry.kind==='image',entry);if(!started&&own===epoch)pendingEntry??=entry;
         if(!started||entry.kind!=='photo'||own!==epoch||!host)return;
@@ -1103,14 +1122,28 @@ export function createImageComposer({escapeHtml,icon=()=>'',toast=()=>{},navigat
     host.addEventListener('pointerout',event=>{const start=event.target.closest?.('[data-ci-sheet-start]');if(!start||start.contains(event.relatedTarget))return;const sheet=start.querySelector('[data-ci-sheet]');if(sheet)sheet.dataset.mood='';},{signal});
     host.addEventListener('click',event=>{const tab=event.target.closest('[data-ci-mode]');if(tab){setEditorMode(tab.dataset.ciMode==='edit');return;}const control=event.target.closest('[data-ci-action]');if(!control||control.disabled)return;void action(control.dataset.ciAction,control.dataset.value).catch(error=>{if(error.name!=='AbortError'){state.error=error.message;paintConnection();paintForm();toast(error.message);}});},{signal});
     const own=epoch;mountingWork=true;
-    void workSession.mount(host,options).then(async()=>{if(own!==epoch)return;mountingWork=false;state.loading=false;const resumeId=options.restoreCurrent&&!explicitEntry?lastWorkspaceWork.get(workspace):'';if(resumeId&&!pendingEntry&&workSession.getActiveId()!==resumeId)await workSession.openWork(resumeId);if(own!==epoch)return;if(!pendingEntry&&!workSession.hasCurrent())await startWork(editing());if(own!==epoch)return;paintEditorMode();loadPendingEntry();if(pendingImage)void loadPendingImage();if(!checking)void refresh();}).catch(issue=>{if(own!==epoch||issue.name==='AbortError')return;mountingWork=false;state.loading=false;state.error=issue.message;paintConnection();toast(issue.message);});
+    void workSession.mount(host,options).then(async()=>{if(own!==epoch)return;mountingWork=false;state.loading=false;const resumeId=options.restoreCurrent&&!explicitEntry?lastWorkspaceWork.get(workspace):'';if(resumeId&&!pendingEntry&&workSession.getActiveId()!==resumeId)await workSession.openWork(resumeId);if(own!==epoch)return;if(!pendingEntry&&!workSession.hasCurrent())await startWork(editing());if(own!==epoch)return;paintEditorMode();
+      // The initial refresh marks an existing work busy. Finish checking the
+      // incoming pair first so returning to Composer can create a separate work.
+      const incomingPair=pendingEntry?.kind==='pair';
+      loadPendingEntry();
+      if(incomingPair){await entryPromise;if(own!==epoch)return;}
+      if(pendingImage)void loadPendingImage();if(!checking)void refresh();}).catch(issue=>{if(own!==epoch||issue.name==='AbortError')return;mountingWork=false;state.loading=false;state.error=issue.message;paintConnection();toast(issue.message);});
     nextPollAt=Date.now()+pollMs;
     nextHomeCheck=Date.now()+15000;
     timer=setInterval(async()=>{if(document.hidden||mountingWork)return;if(!workSession.hasCurrent()&&!state.starting){if(!checking&&Date.now()>=nextHomeCheck){nextHomeCheck=Date.now()+15000;void checkLiveEnvironment();}return;}const live=state.jobs.some(active)||imageJobBasePreview(state.selected,composerJobEnvironment(state,state.selectedId));const inspect=Date.now()>=nextPollAt;if(!live&&!inspect)return;if(inspect){nextPollAt=Date.now()+pollMs;await checkLiveEnvironment();}const own=epoch;if(state.starting){try{const result=await api(path('/runtime'));const runtime=result.runtime||result;if(['failed','stopped','running'].includes(runtime.state)){if(runtime.state!=='running')state.starting=false;await refresh();}}catch{if(own===epoch){state.starting=false;paintConnection();}}}else if(workSession.hasCurrent())void poll();},Math.min(pollMs,livePollMs));timer.unref?.();
   }
-  return {render,mount,unmount,openSettings(value){
+  function busyForSettings(){
+    return pendingEntry||entryPromise||state.submitting||state.uncertain||state.starting||state.canceling||remix.busy()||sourceOpening||resolveSourceConfirmation||!editorSession().canChangeSource||workSession.hasCurrent()&&executionJob();
+  }
+  return {render,mount,unmount,openRecommendedPair(value){
+    if(value?.signal?.aborted||!value?.settings?.modelName||!value.settings.loras?.length||!value.environment?.environmentId||busyForSettings())return false;
+    const {settings,environment,title,changedMessage}=value;
+    persist();pendingEntry={kind:'pair',value:{settings,environment,title,changedMessage}};
+    navigate('composer','image');queueMicrotask(loadPendingEntry);return true;
+  },openSettings(value){
     const settings=imageGenerationSettings(value?.generation);if(!settings)return false;
-    if(pendingEntry||entryPromise||state.submitting||state.uncertain||state.starting||state.canceling||remix.busy()||sourceOpening||resolveSourceConfirmation||!editorSession().canChangeSource||workSession.hasCurrent()&&executionJob()){toast(tr('reuseBusy'));return false;}
+    if(busyForSettings()){toast(tr('reuseBusy'));return false;}
     persist();pendingEntry={kind:'settings',value:{settings,name:typeof value.name==='string'?value.name:''}};navigate('composer','image');queueMicrotask(loadPendingEntry);return true;
   },openImage(value){
     if(!value||!(typeof value.assetId==='string'||typeof value.sourceId==='string'||typeof value.promptId==='string'&&Number.isInteger(value.fileIndex)&&value.fileIndex>=0))return false;

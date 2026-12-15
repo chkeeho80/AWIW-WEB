@@ -118,6 +118,11 @@ dialog.reminique::backdrop{background:#05060bc9;backdrop-filter:blur(14px)}
 .rm-nearby [data-pair-example]{padding:0;width:min(84px,18%);overflow:hidden;border-radius:7px;aspect-ratio:1.08;background:#060911}
 .rm-nearby [data-pair-example]:hover{outline:1px solid var(--rm-teal)}
 .rm-nearby img{width:100%;height:100%;object-fit:cover;display:block}
+.rm-pair-draft{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;margin:7px 0 10px}
+.rm-knowledge .rm-pair-draft button{font-size:13px;font-weight:570;color:#b0f6ed;background:#68dfd115;border:1px solid #78e3d64a;border-radius:9px;padding:8px 12px}
+.rm-knowledge .rm-pair-draft button:is(:hover,:focus-visible){background:#68dfd127;border-color:var(--rm-teal)}
+.rm-knowledge .rm-pair-draft button:disabled{opacity:.55;cursor:wait}
+.rm-pair-draft span{font-size:12px;line-height:1.55;color:#bac6df;overflow-wrap:anywhere}
 .rm-knowledge .rm-nearby dl{grid-template-columns:auto 1fr;gap:3px 14px;margin:10px 0;align-items:baseline}
 .rm-pairs .rm-pair-note{border-top:1px solid #ffffff1f;margin-top:19px;padding-top:10px}
 .rm-picture-info>nav{flex-wrap:wrap;row-gap:0}

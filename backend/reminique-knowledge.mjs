@@ -181,8 +181,10 @@ export function pictureKnowledge({picture,library,db,excluded=new Set(),experien
       if (!current(model) || !nameOf(model.file)) return null;
       return {id,file:nameOf(model.file),group:model.group,family:familyOf(model.family)};
     };
-    const {loraId,...nearby}=visualPairing({db,asset:picture.id,excluded,experience,lookup,
+    const capture=(slot,model,lora)=>experience.capture?.(slot,read(model),read(lora));
+    const {loraId,baseId,...nearby}=visualPairing({db,asset:picture.id,excluded,experience,lookup,
       baseId:base?.model.id,family:[...families][0]}) || {};
+    if (nearby.status==='found') capture('nearby',baseId,loraId);
     const extra=nearby.status ? {nearby} : {};
     if (!base) return {status:'base',...extra};
     const page=library.listModels({group:'loras',family:base.family,domain:'visual',status:'available',view:'summary',limit:500});
@@ -206,7 +208,7 @@ export function pictureKnowledge({picture,library,db,excluded=new Set(),experien
         duplicate:keys(m).some(key=>duplicates.has(key))}));
     const baseIds=catalog.filter(m=>['checkpoints','diffusion'].includes(groupOf(m.kind))).map(m=>m.id);
     return {...recommendCombinations({db,asset:picture.id,baseIds,base:{id:base.model.id,file:nameOf(base.model.file),family:base.family},
-      candidates,excluded,experience,nearbyId:loraId,limited:page.total>page.items.length}),...extra};
+      candidates,excluded,experience,capture,nearbyId:loraId,limited:page.total>page.items.length}),...extra};
   }
   const other=sharedPictures(db,picture.id,excluded,base?.model?.id,known.filter(row=>row.group==='loras').map(row=>row.model.id));
 

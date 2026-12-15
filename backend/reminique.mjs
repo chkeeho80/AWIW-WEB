@@ -16,6 +16,7 @@ import { createContinuity } from './reminique-continuity.mjs';
 import { pictureSignals } from './reminique-lora-pairs.mjs';
 import { readVisual } from './reminique-visual.mjs';
 import { createAssetKnowledge } from './reminique-assets.mjs';
+import { pairChoice, preparePairDraft } from './reminique-pair-draft.mjs';
 
 const hash = value => createHash('sha256').update(value).digest('hex');
 const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
@@ -25,7 +26,7 @@ const identity = link => JSON.stringify([link.asset, link.kind, link.owner, link
 
 // Rebuildable reverse index. Text, prompts, paths and media stay with their
 // owners. Only the selected image's live sources can supply display text.
-export function createReminique({ dataDir, gallery, conversations, films, creations, libraryOrigin, jobAssets, jobEvidence, memoryHistory, videoWorks, aiBrain, dreamHost }) {
+export function createReminique({ dataDir, gallery, conversations, films, creations, libraryOrigin, jobAssets, jobEvidence, memoryHistory, videoWorks, aiBrain, dreamHost, pairHost }) {
   const db = new DatabaseSync(join(dataDir, 'reminique.sqlite'));
   db.exec(`
     CREATE TABLE IF NOT EXISTS excluded(asset TEXT PRIMARY KEY);
@@ -164,14 +165,17 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
         if (query.size) throw fail(400,'Unexpected search parameters.');
         return {data:await assets.request(body,signal)};
       }
-      const combinations=path==='/api/reminique/picture-combinations';
+      const draft=path==='/api/reminique/picture-draft';
+      const combinations=draft || path==='/api/reminique/picture-combinations';
       const visual=path==='/api/reminique/picture-visual';
       if (visual || combinations || path==='/api/reminique/picture-knowledge') {
         if (method!=='POST') throw fail(405,'Use POST.');
         if (!isWorkspaceRequest()) throw fail(403,'Use the local memory map.');
         const id=body?.asset;
         const withVision=visual && body?.action==='interpret' && typeof body.revision==='string' && /^[a-f0-9]{64}$/.test(body.revision);
-        if (query.size || typeof id!=='string' || !/^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/.test(id) || Object.keys(body).length!==(withVision?3:1))
+        if (draft && (!['nearby','familiar','discovery'].includes(body?.slot) || typeof body.token!=='string' || !/^[0-9a-f]{64}$/.test(body.token)))
+          throw fail(400,'Choose one recommended pair.');
+        if (query.size || typeof id!=='string' || !/^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/.test(id) || Object.keys(body).length!==((draft||withVision)?3:1))
           throw fail(400,'Choose one picture.');
         if (excluded.has(id)) throw fail(404,'Picture unavailable.');
         const {revision}=image(id);
@@ -194,16 +198,39 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
         const initial=combinations && scope();
         const paused={data:{status:'paused'}};
         if (combinations && !initial) return paused;
-        const experience=combinations ? await pictureSignals({db,conversations,creations,signal}) : undefined;
-        if (experience && initial===scope() && !excluded.has(id)) experience.nearby=await assets.nearby(id,signal);
-        signal?.throwIfAborted();
-        if (combinations && initial!==scope()) return paused;
-        if (excluded.has(id)) throw fail(409,'Picture changed.');
-        const data=await gallery.reminiquePicture(id,excluded,signal,experience);
-        signal?.throwIfAborted();
-        if (excluded.has(id) || revision!==image(id).revision) throw fail(409,'Picture changed.');
-        if (combinations && initial!==scope()) return paused;
-        return {data};
+        const choices=new Map();
+        const read=async()=>{
+          choices.clear();
+          const experience=combinations ? await pictureSignals({db,conversations,creations,signal}) : undefined;
+          if (experience && initial===scope() && !excluded.has(id)) {
+            experience.nearby=await assets.nearby(id,signal);
+            if (pairHost) experience.capture=(slot,base,lora)=>{
+              const choice=pairChoice([id,revision,initial],slot,base,lora);
+              if (choice) choices.set(slot,choice);
+            };
+          }
+          signal?.throwIfAborted();
+          if (combinations && initial!==scope()) return;
+          if (excluded.has(id)) throw fail(409,'Picture changed.');
+          const data=await gallery.reminiquePicture(id,excluded,signal,experience);
+          signal?.throwIfAborted();
+          if (excluded.has(id) || revision!==image(id).revision) throw fail(409,'Picture changed.');
+          if (combinations && initial!==scope()) return;
+          return data;
+        };
+        const data=await read();
+        if (!data) return paused;
+        if (!draft) {
+          if (choices.size) data.drafts=Object.fromEntries([...choices].map(([slot,pair])=>[slot,pair.token]));
+          return {data};
+        }
+        const choice=choices.get(body.slot);
+        const changed={data:{status:'changed'}};
+        if (!choice || choice.token!==body.token) return changed;
+        const result=await preparePairDraft(pairHost,choice,signal);
+        if (result.status!=='ready') return {data:result};
+        if (!await read()) return paused;
+        return choices.get(body.slot)?.token===body.token ? {data:result} : changed;
       }
       if (path==='/api/reminique/model-experience' && memoryHistory?.modelExperience) {
         if (method!=='POST') throw fail(405,'Use POST.');

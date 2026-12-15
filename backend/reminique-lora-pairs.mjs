@@ -88,7 +88,7 @@ export function visualPairing({db,asset,excluded,experience,lookup,baseId,family
     for (const lora of models) {
       if (lora.group!=='loras' || lora.family!==base.family) continue;
       const key=JSON.stringify([base.id,lora.id]);
-      if (!pairs.has(key)) pairs.set(key,{base:base.file,file:lora.file,family:base.family,loraId:lora.id,
+      if (!pairs.has(key)) pairs.set(key,{base:base.file,file:lora.file,family:base.family,loraId:lora.id,baseId:base.id,
         examples:[],selected:0,references:0,score:source.score,key});
       const pair=pairs.get(key);
       pair.examples.push(source.id);
@@ -100,7 +100,7 @@ export function visualPairing({db,asset,excluded,experience,lookup,baseId,family
     b.examples.length-a.examples.length || b.score-a.score || a.key.localeCompare(b.key));
   if (!best) return {status:'none'};
   const {base,file,family:group,examples,selected,references}=best;
-  return {status:'found',base,file,family:group,examples,selected,references,loraId:best.loraId};
+  return {status:'found',base,file,family:group,examples,selected,references,loraId:best.loraId,baseId:best.baseId};
 }
 
 // Filename matches can rule out novelty but never prove use.
@@ -154,6 +154,8 @@ export function recommendCombinations(input) {
   const fresh=!updating && candidates.filter(row=>!row.present && !row.duplicate && !seen.has(row.id) && creativeRoles.has(row.role))
     .map(row=>({row,similar:roles.has(row.role),order:order(asset,row.id)}))
     .sort((a,b)=>Number(b.similar)-Number(a.similar)||a.order.localeCompare(b.order))[0];
+  if (familiar && familiar.id!==input.nearbyId) input.capture?.('familiar',base.id,familiar.id);
+  if (fresh) input.capture?.('discovery',base.id,fresh.row.id);
   return {...head,status:'ready',updating,
     ...(familiar && familiar.id===input.nearbyId ? {samePair:true} : {}),
     familiar:familiar ? {...info(familiar),...counts.get(familiar.id)} : null,

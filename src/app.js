@@ -1,6 +1,7 @@
 import { recordTabs } from './records-presentation.js';
 import { createComponentPreferences, assetLeavesWithComponents } from './component-preferences.js';
 import { createComposerWorkStore } from './composer-work-store.js';
+import { bindReminiqueComposer } from './reminique-pair-draft.js';
 import { createLazyWorkspace, createWorkspacePreparation } from './lazy-workspace.js';
 import { createStartupDiagnostics } from './startup-diagnostics.js';
 import { createUtilityWorkspaces } from './utility-workspaces.js';
@@ -130,6 +131,7 @@ const characterAssets = createLazyWorkspace({...lazyWorkspaceOptions,
   load:()=>import('./library-lineup.js'),create:module=>module.createLibraryLineup({escapeHtml,toast}),styles:['/src/library-lineup.css']});
 const imageComposer = createLazyWorkspace({...lazyWorkspaceOptions,prepare:()=>prepareWorkspace('composer-works'),
   load:()=>import('./composer-image.js'),create:module=>module.createImageComposer({icon,escapeHtml,toast,navigate,workStore:composerWorkStore,receiveCharacterEdit:data=>characterStudio.receiveEditedAsset(data),openWorkflow:data=>comfy.openWorkflow(data),openVideo:data=>videoComposer.openImage(data)}),styles:imageWorkspaceStyles});
+bindReminiqueComposer(value=>imageComposer.invoke('openRecommendedPair',value));
 const memorySpace = createLazyWorkspace({...lazyWorkspaceOptions,
   load:()=>import('./reminique-space.js'),create:module=>module.createMemorySpace({escapeHtml}),
   styles:['/src/reminique.css','/src/reminique-space.css']});
