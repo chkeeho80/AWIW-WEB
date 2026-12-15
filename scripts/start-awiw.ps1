@@ -203,10 +203,13 @@ function Invoke-AwiwNodeProbe($context, [string]$workspace, [string]$probeOut, [
         $expectedArchitecture = ConvertTo-Json $(if ($context.IsRelease) { $context.Manifest.architecture } else { $context.Architecture }) -Compress
         $probeCode += 'if(process.versions.node!==' + $expectedVersion + ')process.exit(25);if(process.platform!=="win32"||process.arch!==' + $expectedArchitecture + ')process.exit(26);'
     }
+    # sharp quietly falls back to its slow single-thread WebAssembly build when
+    # its native Windows files are incomplete (an interrupted reinstall left one
+    # missing on 2026-12-07); exit 28 sends that case to the reinstall below.
     # Imports can otherwise succeed through an ancestor checkout's node_modules,
     # hiding missing dependencies in a fresh copy nested under that checkout.
     $probeCode += 'const fs=await import(''node:fs'');const path=await import(''node:path'');const pkg=JSON.parse(fs.readFileSync(''package.json'',''utf8''));if(!Object.keys(pkg.dependencies||{}).every(name=>fs.existsSync(path.join(''node_modules'',...name.split(''/''),''package.json''))))process.exit(27);'
-    $probeCode += 'await import(''hash-wasm'');const sharp=(await import(''sharp'')).default;if(!sharp.versions.vips)process.exit(1);await import(''./server.mjs'');'
+    $probeCode += 'await import(''hash-wasm'');const sharp=(await import(''sharp'')).default;if(!sharp.versions.vips)process.exit(1);if(sharp.versions.emscripten)process.exit(28);await import(''./server.mjs'');'
     $probe = Invoke-AwiwNodeEnvironment $context {
         $child = Start-Process -FilePath $context.Node -ArgumentList ('--input-type=module -e ' + (Quote-Argument $probeCode)) -WorkingDirectory $workspace -WindowStyle Hidden -RedirectStandardOutput $probeOut -RedirectStandardError $probeErr -PassThru
         # Keep the handle before waiting so Windows PowerShell can retain the
@@ -274,6 +277,7 @@ function Confirm-AwiwLaunchNode($context, [string]$workspace, [string]$probeOut,
                 24 { 'The included Node.js version is older than 24.' }
                 25 { 'The included Node.js version differs from the release manifest.' }
                 26 { 'This package runtime does not match this Windows platform or architecture.' }
+                28 { 'The image library''s Windows files are incomplete, so it would run in its slow fallback mode.' }
                 default { 'The included application files or dependencies could not load.' }
             }
             throw (Get-AwiwReleaseRepairMessage $reason (Split-Path -Parent $probeErr))
@@ -290,6 +294,7 @@ function Confirm-AwiwLaunchNode($context, [string]$workspace, [string]$probeOut,
         $install = Install-AwiwSourceDependencies $context $workspace $probeOut $probeErr
         if ($install.ExitCode -ne 0) { throw ("AWIW dependency preparation failed. Check your connection, then run start.cmd again. See: " + $probeErr) }
         $probe = Invoke-AwiwNodeProbe $context $workspace $probeOut $probeErr
+        if ($probe.ExitCode -eq 28) { throw ("The image library's Windows files are still incomplete after npm ci. Close other programs using this folder, then run start.cmd again. See: " + $probeErr) }
         if ($probe.ExitCode -ne 0) { throw ("AWIW runtime dependencies are still unavailable after npm ci. See: " + $probeErr) }
     }
     return $context.Node
