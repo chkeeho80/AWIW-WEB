@@ -815,7 +815,7 @@ export async function createComfyService({ videoModelName = async () => '', data
     } }));
   const videoSources = await lifecycle.start('video-sources', () => factories.videoSources({ directory: join(dir, 'video-sources'), getEnvironment: env,
     request, readGalleryImage, readJobFile: readImageJobFile, resolveGalleryVideo, resolveGalleryAudio }));
-  const motionService = await lifecycle.start('motion', () => factories.motion({ directory: join(dir, 'motion'), getEnvironment: env, request, releaseMemory: id => videoMemory.release(id), check, submit: submitWorkflow, sources: videoSources, getOutputLocation: async id => imageOutputLocation(env(id), await check(env(id))), indexVideoAsset }));
+  const motionService = await lifecycle.start('motion', () => factories.motion({ directory: join(dir, 'motion'), getEnvironment: env, request, releaseMemory: id => videoMemory.release(id), check, runtimeState: async id => (await runtime.operations.readRuntime({ environmentId: id, view: 'summary' }))?.runtime?.state || '', submit: submitWorkflow, sources: videoSources, getOutputLocation: async id => imageOutputLocation(env(id), await check(env(id))), indexVideoAsset }));
   const videoStorage = await lifecycle.start('video-storage', () => factories.videoStorage({ getContext: id => ({ environment: publicEnv(env(id)),
     launchConfig: runtime.modelHubConfig(id), launchContext: runtime.modelHubContext(id) }) }));
   const videoService = await lifecycle.start('video', () => factories.video({ getEnvironment: env, request, check, validateExecutionBinding, submit: submitWorkflow, videoModelName,

@@ -9,6 +9,8 @@
 .composer-execution .creation-dock-status > div { display:grid; gap:4px; min-width:0; }
 /* Nothing to say (ComfyUI off is said once, under the composer): the status takes no room. */
 .composer-execution[data-quiet] > .creation-dock-status { display:none !important; }
+/* The status used to push the buttons to the far end; without it they keep their place. */
+.composer-execution[data-quiet] > .composer-execution-actions { margin-left:auto; }
 .composer-execution-heading { display:flex; align-items:baseline; gap:12px; min-width:0; }
 .composer-execution-heading [data-composer-title] { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .composer-execution-heading [data-composer-elapsed] { flex:none; }

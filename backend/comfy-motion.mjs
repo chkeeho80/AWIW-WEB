@@ -308,7 +308,7 @@ function execute(binary, args, { input, cwd, limit = 64 * 1024 * 1024, timeoutMs
 }
 const rate = value => { const [a, b = 1] = String(value || 0).split('/').map(Number); return b ? a / b : 0; };
 
-export async function createComfyMotion({ directory, getEnvironment, request, check, submit, sources, ffmpegPath = tool('ffmpeg'), ffprobePath = tool('ffprobe'), pollMs = 1500, random = Math.random, now = () => new Date(), stockFetch, getOutputLocation, indexVideoAsset, releaseMemory }) {
+export async function createComfyMotion({ directory, getEnvironment, request, check, runtimeState = async () => '', submit, sources, ffmpegPath = tool('ffmpeg'), ffprobePath = tool('ffprobe'), pollMs = 1500, random = Math.random, now = () => new Date(), stockFetch, getOutputLocation, indexVideoAsset, releaseMemory }) {
   const jobsFile = path.join(directory, 'jobs.json'), work = path.join(directory, 'work');
   const stock = await createMotionStock({ directory: path.join(directory, 'stock'), ...(stockFetch ? { fetch: stockFetch } : {}) });
   let jobs = [], saving = Promise.resolve(), closed = false, releaseTimer = null; const running = new Map();
@@ -322,8 +322,10 @@ export async function createComfyMotion({ directory, getEnvironment, request, ch
   const view = job => structuredClone({ ...job, work: undefined });
 
   // A job waits a little for ComfyUI: right after the app starts, the first check can come before the connection.
+  // A ComfyUI this app has stopped (or that failed to start) is not about to connect: say so at once.
   async function catalog(environmentId, { wait = 0 } = {}) {
     const environment = getEnvironment(environmentId); let connection = await check(environment);
+    if (connection.connection !== 'connected' && wait && ['stopped', 'failed'].includes(await runtimeState(environmentId).catch(() => ''))) wait = 0;
     for (let tries = 0; connection.connection !== 'connected' && tries < wait; tries++) { await delay(2000); connection = await check(environment); }
     if (connection.connection !== 'connected') return { ready: false, offline: true, reason: 'ComfyUI is not running. Start it in Launcher.', models: {}, missingNodes: [], missingModels: [], optional: [], swap: { ready: false, offline: true, models: {}, missingNodes: [], missingModels: [] } };
     // One reading of ComfyUI answers for both ways of making: the picture moving (SCAIL-2) and the person swapped (H3).

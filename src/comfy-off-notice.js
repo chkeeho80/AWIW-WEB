@@ -48,6 +48,8 @@ export function createComfyOffNotice({ doc = document, fetchImpl = globalThis.fe
   const announce = id => {
     if (!id || !events() || (announced.id === id && Date.now() - announced.at < 10000)) return;
     announced = { id, at: Date.now() };
+    // Screens not open just now still hold their last 'off'; it no longer stands.
+    for (const report of reports.values()) if (report.environmentId === id) report.offline = false;
     globalThis.dispatchEvent(new CustomEvent(ONLINE, { detail: { environmentId: id } }));
   };
   const api = async (path, body, target = environmentId()) => {
