@@ -1,5 +1,6 @@
 import { getLocale } from './i18n.js';
 import { mountPictureKnowledge } from './reminique-knowledge.js';
+import { mountAssetKnowledge } from './reminique-assets.js';
 
 const L = (ko, en) => getLocale() === 'ko' ? ko : en;
 const name = () => L('레미니크', 'Reminique');
@@ -126,20 +127,22 @@ function memberButton(row, esc) {
     </button></div>`;
 }
 
-export function openReminique({ id = '', work = '', esc, signal, onChange }) {
+export function openReminique({ id = '', work = '', assets = false, esc, signal, onChange }) {
   const dialog = document.createElement('dialog');
   dialog.className = 'reminique';
   dialog.setAttribute('aria-label', name());
   dialog.innerHTML = `<header><h2><svg aria-hidden="true" viewBox="0 0 24 24">${memoryIcon}</svg>${name()}</h2>
     ${onChange ? '' : `<button type="button" data-map>${L('기억 지도','Memory map')}</button>`}
     <button type="button" data-return hidden>← ${L('뒤로','Back')}</button>
+    <button type="button" data-rm-assets>${L('자산 지식','Asset knowledge')}</button>
     <button type="button" data-album>${L('연결된 자료', 'Linked assets')}</button>
     <button type="button" data-close aria-label="${L('닫기', 'Close')}">×</button></header>
     <section aria-live="polite"></section>`;
   const body = dialog.querySelector('section'), album = dialog.querySelector('[data-album]'), back = dialog.querySelector('[data-return]');
   const history = [];
   const mapButton = dialog.querySelector('[data-map]');
-  let controller, disconnect, current = { id, work }, excluded = false;
+  const assetButton = dialog.querySelector('[data-rm-assets]');
+  let controller, disconnect, current = { id, work, assets }, excluded = false, reference;
   function clearView() {
     body.querySelectorAll('video,audio').forEach(media => media.pause());
     disconnect?.(); disconnect = null; controller?.abort();
@@ -152,6 +155,7 @@ export function openReminique({ id = '', work = '', esc, signal, onChange }) {
   dialog.addEventListener('close', dispose, { once:true });
   function render(data) {
     excluded = data.excluded;
+    if (current.id && !excluded && !current.work && data.media==='image') reference={id:current.id,name:data.name};
     if (mapButton) {
       // A receipt is represented by the exported asset in the map.
       const asset = data.work?.receipt ? data.work.cover.id : current.id;
@@ -203,9 +207,16 @@ export function openReminique({ id = '', work = '', esc, signal, onChange }) {
     controller = new AbortController();
     const request = controller.signal;
     current = state;
+    reference = null;
+    assetButton.hidden = !!state.assets;
     if (mapButton) mapButton.disabled = true;
     const { id, work, media, q, offset = 0 } = state;
-    album.hidden = !id && !work; back.hidden = !history.length;
+    album.hidden = !id && !work && !state.assets; back.hidden = !history.length;
+    if (state.assets) {
+      if (mapButton) { mapButton.disabled=false; mapButton.dataset.map=''; }
+      mountAssetKnowledge({body,state,signal:request,thumbnail,esc,L});
+      return;
+    }
     body.innerHTML = `<p class="rm-empty">${L('연결을 찾는 중…', 'Finding links…')}</p>`;
     const url = '/api/reminique/assets' + (id ? '/' + encodeURIComponent(id) : '');
     const params = new URLSearchParams({offset});
@@ -217,6 +228,10 @@ export function openReminique({ id = '', work = '', esc, signal, onChange }) {
         onChange?.();
         const saved = await fetch(url,{ method:'PUT', signal:request, headers:{'Content-Type':'application/json','X-AWIW-Request':'1'}, body:JSON.stringify({excluded:!excluded}) });
         if (!saved.ok) throw new Error();
+        if (!excluded) for (const item of history) {
+          if (item.reference?.id===id) item.reference=null;
+          if (item.similar===id) item.similar='';
+        }
       }
       const res = await fetch(url + '?' + params,{signal:request,cache:'no-store'});
       if (!res.ok) throw new Error();
@@ -233,6 +248,7 @@ export function openReminique({ id = '', work = '', esc, signal, onChange }) {
   }
   dialog.addEventListener('submit',event => {
     event.preventDefault();
+    if (current.assets) return;
     void load({ media:current.media, q:event.target.elements.q.value.trim() });
   });
   dialog.addEventListener('click',event => {
@@ -245,6 +261,7 @@ export function openReminique({ id = '', work = '', esc, signal, onChange }) {
       location.hash = '#reminique/space' + (target ? '?' + target : '');
     }
     else if (el === album) visit({});
+    else if (el === assetButton) visit({assets:true,reference});
     else if (el === back && history.length) void load(history.pop());
     else if (el.hasAttribute('data-picture')) visit({id:el.dataset.picture});
     else if (el.hasAttribute('data-work')) visit({work:el.dataset.work});

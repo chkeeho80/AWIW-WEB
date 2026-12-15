@@ -15,6 +15,7 @@ import { createWorkReader } from './reminique-works.mjs';
 import { createContinuity } from './reminique-continuity.mjs';
 import { pictureSignals } from './reminique-lora-pairs.mjs';
 import { readVisual } from './reminique-visual.mjs';
+import { createAssetKnowledge } from './reminique-assets.mjs';
 
 const hash = value => createHash('sha256').update(value).digest('hex');
 const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
@@ -44,6 +45,7 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
   const companion=createCompanion(aiBrain,continuity,connections);
   const sharing = memoryHistory && externalReferences(db,reference,memoryHistory);
   const excluded = new Set(db.prepare('SELECT asset FROM excluded').all().map(row => row.asset));
+  const assets = createAssetKnowledge({dataDir,gallery,excluded});
   const insert = db.prepare('INSERT OR IGNORE INTO links VALUES(?,?,?,?,?,?)');
   let fingerprint;
   let readingVision=false;
@@ -84,6 +86,7 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
       } else db.prepare('DELETE FROM excluded WHERE asset=?').run(id);
     });
     if (value) excluded.add(id); else excluded.delete(id);
+    if (value) assets.forget(id);
     fingerprint = null;
   }
   function page(id, picture, offset, talks, filmLinks, graph) {
@@ -151,10 +154,16 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
     return { items, next: null };
   }
   return {
-    close: () => {dreams?.close();db.close();},
+    close: () => {assets.close();dreams?.close();db.close();},
     // Internal only. The general MCP observation API remains aggregate-only.
     workMemory:continuity && {works,continuity,reference},
     async handle({ method, path, query, body, signal }) {
+      if (path==='/api/reminique/asset-knowledge') {
+        if (method!=='POST') throw fail(405,'Use POST.');
+        if (!isWorkspaceRequest()) throw fail(403,'Use the local asset search.');
+        if (query.size) throw fail(400,'Unexpected search parameters.');
+        return {data:await assets.request(body,signal)};
+      }
       const combinations=path==='/api/reminique/picture-combinations';
       const visual=path==='/api/reminique/picture-visual';
       if (visual || combinations || path==='/api/reminique/picture-knowledge') {

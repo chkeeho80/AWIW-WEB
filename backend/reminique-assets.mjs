@@ -1,0 +1,213 @@
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { setImmediate as yieldTurn } from 'node:timers/promises';
+import { wemm } from './reminique-wemm.mjs';
+
+const fail = (statusCode,message) => Object.assign(new Error(message),{statusCode});
+const validId = id => typeof id==='string' && /^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/.test(id);
+const dimension = 512;
+const batchSize = 4;
+const limit = 12;
+const eligible = ` FROM catalog.images i JOIN catalog.sources s ON i.source_id=s.id
+  WHERE i.availability='available' AND s.status='ready' AND i.size BETWEEN 1 AND 67108864
+    AND i.format IN ('png','jpeg','jpg','webp','avif') AND allowed(i.id)`;
+const linked = ` FROM embedding e JOIN catalog.images i ON i.id=e.asset AND i.signature=e.revision
+  JOIN catalog.sources s ON s.id=i.source_id WHERE e.model=? AND e.vector IS NOT NULL
+  AND i.availability='available' AND s.status='ready' AND allowed(i.id)`;
+
+function unit(values) {
+  if (!Array.isArray(values) || values.length!==dimension || !values.every(Number.isFinite)) throw Error('Invalid embedding');
+  const norm = Math.hypot(...values);
+  if (!Number.isFinite(norm) || norm<1e-9) throw Error('Empty embedding');
+  return Float32Array.from(values,n=>n/norm);
+}
+
+function validate(body) {
+  const {action,asset,text,enabled} = body || {};
+  const count = Object.keys(body || {}).length;
+  if (action==='status' && count===1) return;
+  if (action==='configure' && count===2 && typeof enabled==='boolean') return;
+  if (action==='index' && (count===1 || (count===2 && validId(asset)))) return;
+  if (action==='search' && count===2 && (validId(asset) || (typeof text==='string' && text.trim() && text.length<=240 &&
+      !/<[|_]|<embedding>|\p{Cc}/u.test(text)))) return;
+  throw fail(400,'Choose a local picture or a short search.');
+}
+
+// The writer owns only the rebuildable index and its own preference. The
+// reader joins the live Gallery read-only. No memory log or model prompts.
+export function createAssetKnowledge({dataDir,gallery,excluded,encoder=wemm}) {
+  const file = join(dataDir,'reminique-assets.sqlite');
+  let writer, reader, active, closed = false;
+  const allowed = id => validId(id) && !excluded.has(id);
+  function open() {
+    if (closed) throw fail(503,'Asset search closed.');
+    if (reader) return;
+    try {
+      writer = new DatabaseSync(file);
+      writer.exec(`PRAGMA journal_mode=WAL;
+        CREATE TABLE IF NOT EXISTS settings(id INTEGER PRIMARY KEY CHECK(id=1),enabled INTEGER NOT NULL);
+        CREATE TABLE IF NOT EXISTS embedding(asset TEXT PRIMARY KEY,revision TEXT NOT NULL,model TEXT NOT NULL,
+          vector BLOB CHECK(length(vector)=2048),retry INTEGER NOT NULL);`);
+      reader = new DatabaseSync(file,{readOnly:true});
+      reader.prepare('ATTACH DATABASE ? AS catalog').run(join(dataDir,'gallery.sqlite3'));
+      reader.function('allowed',id=>Number(allowed(id)));
+      // Recover a missed invalidation (e.g. an exclusion while the index was offline).
+      for (const id of excluded) writer.prepare('DELETE FROM embedding WHERE asset=?').run(id);
+    } catch {
+      reader?.close(); writer?.close(); reader=writer=null;
+      throw fail(503,'Asset index unavailable.');
+    }
+  }
+  function enabled() {
+    return writer.prepare('SELECT enabled FROM settings WHERE id=1').get()?.enabled!==0;
+  }
+  function forget(id) {
+    if (!writer && !existsSync(file)) return;
+    try {
+      open();
+      writer.prepare('DELETE FROM embedding WHERE asset=?').run(id);
+    } catch {
+      // Exclusion still takes effect via allowed(), even with a damaged index.
+    }
+  }
+  function current(id) {
+    return reader.prepare('SELECT i.id,i.signature,i.file AS name'+eligible+' AND i.id=?').get(id);
+  }
+  function cached(id) {
+    const row = reader.prepare('SELECT e.vector'+linked+' AND i.id=?').get(encoder.key,id);
+    return row && new Float32Array(row.vector.buffer,row.vector.byteOffset,dimension);
+  }
+  const pending = eligible+` AND NOT EXISTS (SELECT 1 FROM embedding e
+    WHERE e.asset=i.id AND e.revision=i.signature AND e.model=? AND (e.vector IS NOT NULL OR e.retry>?))`;
+
+  async function status(signal) {
+    const on = enabled();
+    if (!on) return {enabled:false};
+    const ready = await encoder.check(signal);
+    signal.throwIfAborted();
+    if (!enabled()) return {enabled:false};
+    const items = reader.prepare('SELECT i.id,i.file AS name'+linked+' ORDER BY i.modified DESC,i.id LIMIT ?').all(encoder.key,limit);
+    const indexed = reader.prepare('SELECT count(*) AS n'+linked).get(encoder.key).n;
+    const remaining = reader.prepare('SELECT count(*) AS n'+pending).get(encoder.key,Date.now()).n;
+    return {enabled:true,ready,indexed,remaining,items};
+  }
+
+  async function index(asset,signal) {
+    const rows = asset ? [current(asset)] : reader.prepare('SELECT i.id,i.signature'+pending+
+      ' ORDER BY i.modified DESC,i.id LIMIT ?').all(encoder.key,Date.now(),batchSize);
+    if (!rows[0] && asset) throw fail(404,'Picture unavailable.');
+    if (!rows.length || (asset && cached(asset))) return {added:0,skipped:0};
+    const pictures = [];
+    for (const row of rows) {
+      signal.throwIfAborted();
+      try {
+        const {buffer} = await gallery.readImageForEdit(row.id,{original:true});
+        const prepared = await encoder.prepare(buffer);
+        if (current(row.id)?.signature===row.signature) {
+          row.slot = pictures.length;
+          pictures.push(prepared);
+        }
+      } catch {
+        // One inaccessible or unsupported picture must not block the next batch.
+      }
+    }
+    signal.throwIfAborted();
+    const vectors = pictures.length ? (await encoder.embed({dataDir,pictures,signal})).map(unit) : [];
+    signal.throwIfAborted();
+    if (vectors.length!==pictures.length) throw Error('Incomplete batch');
+    let added = 0;
+    const save = writer.prepare('INSERT OR REPLACE INTO embedding(asset,revision,model,vector,retry) VALUES(?,?,?,?,?)');
+    writer.exec('BEGIN');
+    try {
+      for (const row of rows) {
+        if (current(row.id)?.signature!==row.signature) continue;
+        const vector = vectors[row.slot];
+        save.run(row.id,row.signature,encoder.key,vector ? Buffer.from(vector.buffer) : null,vector ? 0 : Date.now()+3600000);
+        if (vector) added++;
+      }
+      writer.exec('COMMIT');
+    } catch (error) { writer.exec('ROLLBACK'); throw error; }
+    return {added,skipped:rows.length-added};
+  }
+
+  async function search({asset,text},signal) {
+    const reference = asset && current(asset);
+    if (asset && !reference) throw fail(404,'Picture unavailable.');
+    let query = asset && cached(asset);
+    if (!query) {
+      let pictures;
+      if (asset) {
+        const {buffer} = await gallery.readImageForEdit(asset,{original:true});
+        pictures = [await encoder.prepare(buffer)];
+        if (current(asset)?.signature!==reference.signature) throw fail(409,'Picture changed.');
+      }
+      signal.throwIfAborted();
+      query = unit((await encoder.embed({dataDir,pictures,text:text?.trim(),signal}))[0]);
+    }
+    const top = [];
+    let cursor = '';
+    const next = reader.prepare('SELECT e.asset,e.revision,e.vector'+linked+' AND e.asset>? ORDER BY e.asset LIMIT 256');
+    // Release the Gallery snapshot between pages so editing and browsing continue.
+    for (;;) {
+      signal.throwIfAborted();
+      const rows = next.all(encoder.key,cursor);
+      for (const row of rows) {
+        cursor = row.asset;
+        if (cursor===asset) continue;
+        const vector = new Float32Array(row.vector.buffer,row.vector.byteOffset,dimension);
+        let score = 0;
+        for (let i=0;i<dimension;i++) score+=vector[i]*query[i];
+        if (top.length===limit && score<=top.at(-1).score) continue;
+        top.push({id:cursor,revision:row.revision,score});
+        top.sort((a,b)=>b.score-a.score);
+        if (top.length>limit) top.pop();
+      }
+      if (rows.length<256) break;
+      await yieldTurn();
+    }
+    if (asset && current(asset)?.signature!==reference.signature) throw fail(409,'Picture changed.');
+    const items = [];
+    for (const {id,revision} of top) {
+      const picture = current(id);
+      if (picture?.signature===revision) items.push({id,name:picture.name});
+    }
+    return {items,reference:reference ? {id:asset,name:reference.name} : null};
+  }
+
+  return {
+    forget,
+    close() { closed=true; active?.controller.abort(); reader?.close(); writer?.close(); },
+    async request(body,signal) {
+      validate(body);
+      try {
+        // Closing the worker and removing its temporary inputs may finish just
+        // after a browser abort. A follow-up status read must see the final count.
+        if (active && body.action==='status') await active.done;
+        signal?.throwIfAborted();
+        open();
+        if (body.action==='configure') {
+          writer.prepare('INSERT OR REPLACE INTO settings VALUES(1,?)').run(Number(body.enabled));
+          if (!body.enabled) active?.controller.abort();
+          return {enabled:body.enabled};
+        }
+        if (active) throw fail(409,'Asset search busy.');
+        if (body.action!=='status' && !enabled()) throw fail(409,'Asset search disabled.');
+        const controller = new AbortController();
+        let finish;
+        active = {controller,done:new Promise(resolve=>{finish=resolve;})};
+        const job = signal ? AbortSignal.any([signal,controller.signal]) : controller.signal;
+        try {
+          job.throwIfAborted();
+          if (body.action==='status') return await status(job);
+          if (body.action==='index') return await index(body.asset,job);
+          return await search(body,job);
+        } finally { active=null; finish(); }
+      } catch (error) {
+        if (signal?.aborted) signal.throwIfAborted();
+        if (error.statusCode===409 || error.statusCode===404) throw fail(error.statusCode,'Asset search unavailable.');
+        throw fail(503,'Could not run local asset search.');
+      }
+    },
+  };
+}

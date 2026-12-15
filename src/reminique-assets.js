@@ -1,0 +1,168 @@
+// Search state lives with this open dialog. Only vectors and the engine's
+// independent on/off setting survive closing it.
+export function mountAssetKnowledge({body,state,signal,thumbnail,esc,L}) {
+  const number = n=>n.toLocaleString();
+  body.innerHTML = `<div class="rm-assets">
+    <div class="rma-title"><div><h3>${L('자산 지식','Asset knowledge')}</h3>
+      <p>${L('개인 기억과 별도로 이 기기에서 그림을 찾아요.','Find pictures on this device, independently of personal memory.')}</p></div>
+      <button type="button" role="switch" aria-checked="false" data-power hidden>${L('그림 검색','Image search')}<i></i></button>
+    </div>
+    <div class="rma-tools" hidden>
+      <form><input type="search" maxlength="240" autocomplete="off" aria-label="${L('그림 설명','Describe a picture')}"
+        placeholder="${L('비가 그친 뒤 노을이 비치는 기차역','A train station at sunset after rain')}">
+        <button>${L('찾기','Find')}</button></form>
+      <button type="button" data-reference hidden></button>
+      <button type="button" data-add-one hidden>${L('이 그림 분석','Index this')}</button>
+    </div>
+    <div class="rma-index" hidden>
+      <span></span>
+      <select aria-label="${L('분석할 최근 그림 수','Recent pictures to analyze')}"></select>
+      <button type="button" data-index>${L('분석 시작','Analyze')}</button>
+      <button type="button" data-stop hidden>${L('중지','Stop')}</button>
+    </div>
+    <div class="rma-message"><span role="status"></span><button type="button" data-latest hidden>${L('최근 그림','Latest')}</button>
+      <button type="button" data-refresh hidden>${L('다시 확인','Check again')}</button></div>
+    <div class="rma-grid"></div>
+    <div class="rma-foot">${L('WeMM 3B · CPU로 분석해요. 검색어는 저장하지 않아요.','WeMM 3B · Runs on CPU. Searches are not saved.')}</div>
+  </div>`;
+  const root=body.firstElementChild;
+  const $=selector=>root.querySelector(selector);
+  const power=$('[data-power]'), grid=$('.rma-grid'), input=$('input'), stop=$('[data-stop]');
+  const reference=$('[data-reference]'), size=$('select'), index=$('[data-index]');
+  const message=text=>{ $('[role=status]').textContent=text; };
+  let info, busy=false, task;
+  async function request(action,args={},abort=signal) {
+    const response=await fetch('/api/reminique/asset-knowledge',{method:'POST',signal:abort,cache:'no-store',
+      headers:{'Content-Type':'application/json','X-AWIW-Request':'1'},body:JSON.stringify({action,...args})});
+    if (!response.ok) throw Error(String(response.status));
+    return response.json();
+  }
+  function controls() {
+    const on=!!info?.enabled, ready=on && info.ready;
+    power.hidden=!info;
+    power.setAttribute('aria-checked',String(on));
+    $('.rma-tools').hidden=!ready;
+    $('.rma-index').hidden=!on;
+    index.hidden=size.hidden=!ready || !info.remaining || !!task;
+    stop.hidden=!task;
+    reference.hidden=!state.reference || !info?.indexed;
+    $('[data-add-one]').hidden=!state.reference;
+    if (state.reference) reference.innerHTML=`<img src="${thumbnail(state.reference.id)}" alt="">${L('비슷한 그림','Similar')}`;
+    for (const el of root.querySelectorAll('button,input,select')) el.disabled=busy && el!==stop;
+    input.disabled=$('form button').disabled=busy || !info?.indexed;
+    $('[data-latest]').hidden=!on || !(state.text || state.similar);
+    root.classList.toggle('rma-busy',busy);
+    if (!on) return;
+    $('.rma-index span').textContent=L('검색할 수 있는 그림 '+number(info.indexed)+'장',number(info.indexed)+' pictures searchable');
+    const selected=size.value;
+    size.innerHTML=[4,12,24,100].filter((n,i,a)=>!i || a[i-1]<info.remaining).map(n=>{
+      const count=number(Math.min(n,info.remaining));
+      return `<option value="${n}">${L('최근 '+count+'장',count+' latest')}</option>`;
+    }).join('');
+    if ([...size.options].some(o=>o.value===selected)) size.value=selected;
+  }
+  async function run(work) {
+    if (busy) return;
+    busy=true;
+    $('[data-refresh]').hidden=true;
+    controls();
+    try { await work(); }
+    catch (error) {
+      if (!signal.aborted) {
+        grid.replaceChildren();
+        message(error.message==='409' ? L('진행 중인 분석이 끝나면 다시 확인해 주세요.','Check again when analysis finishes.')
+          : L('검색을 완료하지 못했어요. 그림과 실행 환경을 확인해 주세요.','Check the pictures and local search runtime.'));
+        $('[data-refresh]').hidden=false;
+      }
+    } finally {
+      busy=false;
+      task=null;
+      if (!signal.aborted) controls();
+    }
+  }
+  function show(items) {
+    grid.innerHTML=items.map(({id,name})=>`<div>
+      <button type="button" data-picture="${esc(id)}" title="${esc(name)}"><img loading="lazy" src="${thumbnail(id)}" alt="">
+        <span>${esc(name)}</span></button>
+      <button type="button" data-like="${esc(id)}" aria-label="${esc(name)} · ${L('비슷한 그림','Similar pictures')}">${L('비슷한 그림','Similar')}</button>
+    </div>`).join('');
+  }
+  async function find(text,similar) {
+    input.value=text || '';
+    message(L('닮은 그림을 찾고 있어요…','Looking for matches…'));
+    grid.replaceChildren();
+    const {items,reference:source}=await request('search',similar ? {asset:similar} : {text});
+    state.text=text;
+    state.similar=similar;
+    message(!items.length ? L('비교할 다른 그림을 먼저 분석해 주세요.','Analyze more pictures to compare.')
+      : source ? L(source.name+'와 비슷한 그림','Similar to '+source.name) : L('설명과 가까운 순서로 보여드려요.','Closest matches first.'));
+    show(items);
+  }
+  async function refresh(keep=false,note='') {
+    grid.replaceChildren();
+    message(L('검색 준비 상태를 확인하고 있어요…','Checking local search…'));
+    info=await request('status');
+    if (keep && info.enabled && info.indexed && (state.similar || (state.text && info.ready))) {
+      await find(state.text,state.similar);
+      return;
+    }
+    input.value=state.text=state.similar='';
+    if (!info.enabled) {
+      message(L('그림 검색이 꺼져 있어요. 분석 기록은 그대로 보관돼요.','Search is off. Your index is preserved.'));
+      return;
+    }
+    show(info.items);
+    if (!info.ready) {
+      message(L('이 기기에서 WeMM 실행 파일과 모델을 확인할 수 없어요.','Local WeMM components are missing or could not be verified.'));
+      $('[data-refresh]').hidden=false;
+    } else if (!info.indexed && !note) {
+      message(info.remaining ? L('먼저 최근 그림을 분석해 보세요. 이 창을 닫으면 분석이 멈춰요.','Analyze recent pictures to begin. Closing this window stops analysis.')
+        : L('분석할 그림이 없어요. 갤러리에 그림을 추가해 주세요.','Add pictures to the Gallery to begin.'));
+    } else message(note || L('최근에 수정한 그림부터 보여드려요.','Recently modified pictures first.'));
+  }
+  async function analyze(asset) {
+    let added=0,skipped=0;
+    const count=asset ? 1 : Math.min(Number(size.value),info.remaining);
+    task=new AbortController();
+    const abort=AbortSignal.any([task.signal,signal]);
+    controls();
+    try {
+      while (added+skipped<count && !abort.aborted) {
+        message(L('그림 분석 중','Analyzing pictures')+' · '+(added+skipped)+' / '+count);
+        const result=await request('index',asset ? {asset} : {},abort);
+        added+=result.added;
+        skipped+=result.skipped;
+        if (!result.added && !result.skipped) break;
+      }
+    } catch (error) {
+      if (!abort.aborted) throw error;
+    }
+    if (signal.aborted) return;
+    const stopped=abort.aborted;
+    task=null;
+    const note=(stopped ? L('중지했어요. ','Stopped. ') : '')+(asset && !added && !skipped && !stopped
+      ? L('이미 분석한 그림이에요.','Already analyzed.') : L(added+'장 추가',added+' added'))
+      +(skipped ? L(' · '+skipped+'장 건너뜀',' · '+skipped+' skipped') : '');
+    await refresh(false,note);
+  }
+  $('form').addEventListener('submit',event=>{
+    event.preventDefault();
+    const text=input.value.trim();
+    if (text) void run(()=>find(text,''));
+  });
+  root.addEventListener('click',event=>{
+    const el=event.target.closest('button');
+    if (!el) return;
+    if (el===power) void run(async()=>{
+      await request('configure',{enabled:!info.enabled});
+      await refresh();
+    });
+    else if (el===stop) task?.abort();
+    else if (el===index) void run(()=>analyze());
+    else if (el===reference) void run(()=>find('',state.reference.id));
+    else if (el.hasAttribute('data-add-one')) void run(()=>analyze(state.reference.id));
+    else if (el.dataset.like) void run(()=>find('',el.dataset.like));
+    else if (el.matches('[data-latest],[data-refresh]')) void run(()=>refresh());
+  });
+  void run(()=>refresh(true));
+}

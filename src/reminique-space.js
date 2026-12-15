@@ -14,6 +14,7 @@ const title = p => p.name || L('제목 없음','Untitled');
 const number = n => n.toLocaleString(getLocale());
 const paths = {
   logo:memoryIcon,
+  assets:'<rect x="3" y="4" width="15" height="14" rx="3"/><circle cx="8" cy="9" r="1.4"/><path d="m4 16 5-4 3 2 3-4 3 3m-4 6 5 3m2-8a5 5 0 1 1-10 0 5 5 0 0 1 10 0Z"/>',
   patterns:'<path d="m3 15 6-7 6 7 6-9"/><circle cx="3" cy="15" r="1.7"/><circle cx="9" cy="8" r="1.7"/><circle cx="15" cy="15" r="1.7"/><circle cx="21" cy="6" r="1.7"/>',
   flashback:'<path d="M4 5v14M19 5 8 12l11 7z"/>',
   calendar:'<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v5m10-5v5M3 11h18"/>',
@@ -54,6 +55,7 @@ export function createMemorySpace({escapeHtml:esc}) {
         <div class="rms-notice" role="status"></div>
       </header>
       <div class="rms-tools">
+        <button type="button" data-do="assets" title="${L('자산 지식 · 그림 찾기','Asset knowledge · Find pictures')}" aria-label="${L('자산 지식','Asset knowledge')}">${symbol('assets')}<span>${L('자산 지식','Asset knowledge')}</span></button>
         <button type="button" data-do="patterns" aria-expanded="false" title="${L('창작 흐름','Creative patterns')}" aria-label="${L('창작 흐름','Creative patterns')}" disabled>${symbol('patterns')}<span>${L('창작 흐름','Patterns')}</span></button>
         <button type="button" data-do="flashback" title="${L('플래시백','Flashback')}" aria-label="${L('플래시백','Flashback')}" disabled>${symbol('flashback')}<span>${L('플래시백','Flashback')}</span></button>
         <label>${symbol('find')}<input type="search" maxlength="120" placeholder="${searchText}" aria-label="${searchText}"><kbd>/</kbd></label>
@@ -228,12 +230,12 @@ export function createMemorySpace({escapeHtml:esc}) {
         root.setAttribute('aria-busy','false');
       }
     }
-    function openDetails(point=selected) {
-      if (!point || modal || refresh.disabled) return;
+    function openDetails(point=selected,assets=false) {
+      if (modal || (!assets && (!point || refresh.disabled))) return;
       let changed=false;
-      const key=point.kind==='work'?'work':'id';
+      const key=point?.kind==='work'?'work':'id';
       field.suspend(true);
-      modal=openReminique({[key]:point.id.slice(2),esc,signal,onChange:()=>{changed=true;}});
+      modal=openReminique({[key]:point?.id.slice(2),assets,esc,signal,onChange:()=>{changed=true;}});
       modal.addEventListener('close',()=>{
         modal=null;
         field.suspend(false);
@@ -251,6 +253,7 @@ export function createMemorySpace({escapeHtml:esc}) {
       if (!el) return;
       if (player.active) return;
       const action=el.dataset.do;
+      if (action==='assets') { openDetails(null,true); return; }
       if (action==='patterns') {
         if (patterns.active) show();
         else {journal.hide();patterns.open();}
