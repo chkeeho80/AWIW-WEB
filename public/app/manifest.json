@@ -33,7 +33,7 @@
     },
     {
       "path": "src/app.js",
-      "sha256": "29f905644fceb7760f103dbee25ea9ce73bc23e3117381bb964b9b920fa99fb9"
+      "sha256": "2c4ee73013abe5fc22cbd596ae74047d18da8beac9acee89bf9f4ba2e3c0448c"
     },
     {
       "path": "src/asset-activity.js",
@@ -344,6 +344,10 @@
       "sha256": "69fa988d0d1af1141a0abb6dbacebcb96f23e51eace8c9b0b84e37e428dfcb12"
     },
     {
+      "path": "src/comfy-off-notice.js",
+      "sha256": "5a0e80b6b71473a713e3d828e2afe89aed7c4d4b2075726d35930cc9e5920987"
+    },
+    {
       "path": "src/comfy-preparation.js",
       "sha256": "9c16152c470561d17c01b242de8b151a40e2f5160076ad4d45e2bf3fa41e8332"
     },
@@ -477,7 +481,7 @@
     },
     {
       "path": "src/composer-motion.js",
-      "sha256": "e7934783fa64771358b553c62f63cf00c856dbec5713866ae874de014c372671"
+      "sha256": "84e7254f4b3af3faaecde6c7d48693bfe2c8bde6f48398fb9d06004787ff7053"
     },
     {
       "path": "src/composer-music-settings-deck.js",
@@ -1651,8 +1655,8 @@
   "outputs": [
     {
       "path": "public/app/app.js",
-      "size": 356615,
-      "sha256": "232e993b367dfa3d7bc3e9cedb5638793faac6450b2d60cfc5c5771dc7bbb63f"
+      "size": 361075,
+      "sha256": "c601fbb35dc4b43851e34281daf1221b3023390eb64ee8b9b1a459c78f57c328"
     },
     {
       "path": "public/app/chunks/ai-connection-settings-MQREHMIV.js",
@@ -1925,9 +1929,9 @@
       "sha256": "c1f008a6fdc63f18b1f0f97b6e1167f70a58854416a2ced3592c77c852360bc4"
     },
     {
-      "path": "public/app/chunks/composer-motion-R4CUEEFL.js",
-      "size": 93172,
-      "sha256": "f6d7bb9c7519cc5a6fa38f023e93467a8971abd72e18ef3338200d71b66a846a"
+      "path": "public/app/chunks/composer-motion-PX2VJ4HG.js",
+      "size": 93189,
+      "sha256": "0b80ec393e1049aacb962920150532154f848da6ca6e91531962378c4c658453"
     },
     {
       "path": "public/app/chunks/composer-music-CYPDPPGL.js",
@@ -2287,7 +2291,7 @@
     "/src/comfy.js": "/public/app/chunks/comfy-I56S43JI.js",
     "/src/composer-ai-setup.js": "/public/app/chunks/composer-ai-setup-O622BVUG.js",
     "/src/composer-image.js": "/public/app/chunks/composer-image-JGAVLTKD.js",
-    "/src/composer-motion.js": "/public/app/chunks/composer-motion-R4CUEEFL.js",
+    "/src/composer-motion.js": "/public/app/chunks/composer-motion-PX2VJ4HG.js",
     "/src/composer-music.js": "/public/app/chunks/composer-music-CYPDPPGL.js",
     "/src/composer-video.js": "/public/app/chunks/composer-video-G7634YBG.js",
     "/src/composer-voice.js": "/public/app/chunks/composer-voice-TIVCBSGU.js",

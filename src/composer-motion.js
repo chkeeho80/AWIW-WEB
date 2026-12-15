@@ -271,7 +271,7 @@ export function createMotionComposer({ escapeHtml, icon = () => '', toast = () =
   // What is missing before anything can be made, and the one place to fix it.
   function notice() {
     const cat = wayCat(); if (!cat || cat.ready) return '';
-    if (cat.offline) return `<div class="cmo-noticebox"><div><b>${esc(tr('nOffline'))}</b><p>${esc(tr('nOfflineHelp'))}</p></div><div class="cmo-acts"><button type="button" class="cmo-btn primary" data-act="launcher">${esc(tr('nLauncher'))}</button></div></div>`;
+    if (cat.offline) return `<div class="cmo-noticebox" data-cmo-offline><div><b>${esc(tr('nOffline'))}</b><p>${esc(tr('nOfflineHelp'))}</p></div><div class="cmo-acts"><button type="button" class="cmo-btn primary" data-act="launcher">${esc(tr('nLauncher'))}</button></div></div>`;
     if (cat.missingModels?.length) {
       const total = cat.missingModels.reduce((sum, row) => sum + (row.bytes || 0), 0);
       return `<div class="cmo-noticebox"><div><b>${esc(tr('nModels'))}</b><p>${esc(tr('nModelsHelp'))}</p><ul>${cat.missingModels.map(row => `<li>${esc(row.label)}<span>${esc(gb(row.bytes || 0))}</span></li>`).join('')}</ul></div>

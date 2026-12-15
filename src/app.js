@@ -22,6 +22,7 @@ import { createShellSearch } from './shell-search.js';
 import { renderModelLibraryTabs, libraryNavigationLeaves } from './library-navigation.js';
 import { createResourceMonitor } from './resource-monitor.js';
 import { createComfyStatus } from './comfy-status.js';
+import { createComfyOffNotice } from './comfy-off-notice.js';
 import { initializeMotionPreference, setMotionReduced, isMotionReduced } from './motion.js';
 import { bindCreateWashCarry } from './stage-motion.js';
 import { createRouteTransition, routeMotionKind } from './route-transition.js';
@@ -221,7 +222,8 @@ if(typeof ResizeObserver==='function'){
 }
 const sidebar = createSidebar();
 const resourceMonitor = createResourceMonitor({element:$('#resource-monitor')});
-const comfyStatus = createComfyStatus({element:$('#comfy-status')});
+const comfyOffNotice = createComfyOffNotice({navigate,refreshStatus:()=>comfyStatus.refresh()});
+const comfyStatus = createComfyStatus({element:$('#comfy-status'),onChange:value=>comfyOffNotice.update(value)});
 // Workspaces read as three small groups: what is kept, what is made, and
 // what the app connects to.
 const navGroupStarts={assets:'navGroupKeep',composer:'navGroupMake',civitai:'navGroupConnect'};
@@ -382,7 +384,7 @@ window.addEventListener('popstate',()=>assetNavigation.sync());
 const assetActivity=createAssetActivity({element:$('#asset-activity'),navigate,showIndicator:false,
   shouldObserve:()=>canonicalWorkspaceRoute(location.hash).split('?')[0]==='assets/models'});
 const globalTaskStatus=createGlobalTaskStatus({element:$('#global-task-status'),navigate});
-window.addEventListener('pagehide',event=>{if(!event.persisted){shellPresentation.abort();shellSearch.dispose();homeWorkspace.unmount();assetActivity.dispose();globalTaskStatus.dispose();componentPreferences.dispose();resourceMonitor.dispose();comfyStatus.dispose();mcpOperationApprovals.dispose();appUpdates.dispose();appUpdateIndicator.dispose();}});
+window.addEventListener('pagehide',event=>{if(!event.persisted){shellPresentation.abort();shellSearch.dispose();homeWorkspace.unmount();assetActivity.dispose();globalTaskStatus.dispose();componentPreferences.dispose();resourceMonitor.dispose();comfyStatus.dispose();comfyOffNotice.dispose();mcpOperationApprovals.dispose();appUpdates.dispose();appUpdateIndicator.dispose();}});
 window.addEventListener('focus',()=>void componentPreferences.refresh());
 if(!location.hash)history.replaceState(history.state,'','#home/overview');
 assetNavigation.sync({force:true});

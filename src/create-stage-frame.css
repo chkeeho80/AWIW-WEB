@@ -1418,15 +1418,15 @@
 :root[data-ui=studio][data-ui-viewport=wide] #main .ci-workspace[data-image-workspace=create] .ci-v2-dock[data-sf-composer]:not(#a):not(#b) > footer.creation-dock[data-active=false] [data-composer-detail] { color:#6c6c75; }
 :root[data-ui=studio][data-ui-viewport=wide] #main .ci-workspace[data-image-workspace=create] .ci-v2-dock[data-sf-composer]:not(#a):not(#b):has(> footer.creation-dock[data-active=true]) .cim-line { visibility:hidden; }
 :root[data-ui=studio][data-ui-viewport=wide] #main .ci-workspace[data-image-workspace=create] .ci-v2-dock[data-sf-composer]:not(#a):not(#b) > footer.creation-dock[data-active=true] .creation-dock-status { flex:1; max-width:none; margin:0; padding-left:16px; justify-content:flex-start; }
-/* At rest the words line and the buttons share one row as two cells, so neither runs under the other whatever the buttons are (launcher, save note, wider English labels); a note such as ComfyUI being off gets its own line below. */
+/* At rest the words line and the buttons share one row as two cells (placed by order, not by row number, so a line added above them cannot shift them), so neither runs under the other whatever the buttons are (launcher, save note, wider English labels); a note such as ComfyUI being off gets its own line below. */
 :root[data-ui=studio][data-ui-viewport=wide] #main .ci-workspace[data-image-workspace=create] .ci-v2-dock[data-sf-composer]:not(#a):not(#b):has(> footer.creation-dock[data-active=false]) { display:grid; grid-template-columns:minmax(0,1fr) auto; column-gap:14px; }
 :root[data-ui=studio][data-ui-viewport=wide] #main .ci-workspace[data-image-workspace=create] .ci-v2-dock[data-sf-composer]:not(#a):not(#b):has(> footer.creation-dock[data-active=false]) > * { grid-column:1 / -1; }
-:root[data-ui=studio][data-ui-viewport=wide] #main .ci-workspace[data-image-workspace=create] .ci-v2-dock[data-sf-composer]:not(#a):not(#b):has(> footer.creation-dock[data-active=false]) > .ci-materials { grid-column:1; grid-row:3; min-width:0; }
+:root[data-ui=studio][data-ui-viewport=wide] #main .ci-workspace[data-image-workspace=create] .ci-v2-dock[data-sf-composer]:not(#a):not(#b):has(> footer.creation-dock[data-active=false]) > .ci-materials { grid-column:1; min-width:0; }
 :root[data-ui=studio][data-ui-viewport=wide] #main .ci-workspace[data-image-workspace=create] .ci-v2-dock[data-sf-composer]:not(#a):not(#b):has(> footer.creation-dock[data-active=false]) .cim-line { padding-right:0; overflow-x:auto; overflow-y:hidden; scrollbar-width:none; }
 :root[data-ui=studio][data-ui-viewport=wide] #main .ci-workspace[data-image-workspace=create] .ci-v2-dock[data-sf-composer]:not(#a):not(#b) > footer.creation-dock[data-active=false] { display:contents; }
-:root[data-ui=studio][data-ui-viewport=wide] #main .ci-workspace[data-image-workspace=create] .ci-v2-dock[data-sf-composer]:not(#a):not(#b) > footer.creation-dock[data-active=false] .composer-execution-actions { grid-column:2; grid-row:3; align-self:center; margin:0; padding-right:8px; }
-:root[data-ui=studio][data-ui-viewport=wide] #main .ci-workspace[data-image-workspace=create] .ci-v2-dock[data-sf-composer]:not(#a):not(#b) > footer.creation-dock[data-active=false] .creation-dock-status { grid-column:1 / -1; grid-row:4; justify-self:end; max-width:100%; margin:0; padding:0 10px 2px 18px; }
-:root[data-ui=studio][data-ui-viewport=wide] #main .ci-workspace[data-image-workspace=create] .ci-v2-dock[data-sf-composer]:not(#a):not(#b) > footer.creation-dock[data-active=false] .composer-execution-progress { grid-column:1 / -1; grid-row:5; }
+:root[data-ui=studio][data-ui-viewport=wide] #main .ci-workspace[data-image-workspace=create] .ci-v2-dock[data-sf-composer]:not(#a):not(#b) > footer.creation-dock[data-active=false] .composer-execution-actions { grid-column:2; align-self:center; margin:0; padding-right:8px; }
+:root[data-ui=studio][data-ui-viewport=wide] #main .ci-workspace[data-image-workspace=create] .ci-v2-dock[data-sf-composer]:not(#a):not(#b) > footer.creation-dock[data-active=false] .creation-dock-status { grid-column:1 / -1; order:1; justify-self:end; max-width:100%; margin:0; padding:0 10px 2px 18px; }
+:root[data-ui=studio][data-ui-viewport=wide] #main .ci-workspace[data-image-workspace=create] .ci-v2-dock[data-sf-composer]:not(#a):not(#b) > footer.creation-dock[data-active=false] .composer-execution-progress { grid-column:1 / -1; order:2; }
 /* While the materials shelf is open only the stage steps back; the list of other works keeps its place and size, and ends above the shelf. */
 :root[data-ui=studio][data-ui-viewport=wide] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create][data-cim-open] .ci-run-list { bottom:auto; height:calc(var(--cim-room,400px) + 24px); padding-bottom:28px; }
 /* The shelf head: lines stay straight. The find field is a plain line with no rounded ends (the app's input rounding bent it into a bowl). */
@@ -1494,3 +1494,27 @@
 :root[data-ui-viewport=wide] #main .cvoice-workspace .cvoice-result-card .cvoice-result { width:min(720px,100%); height:auto; margin:96px auto 0; align-content:start; align-self:flex-start; }
 /* A saved multi-clip work (view only): its "play the sequence" line starts below the page's own tools. */
 :root[data-ui=studio][data-ui-viewport=wide][data-studio-page=video] #main .video-studio[data-video-readonly=true] .cv-result-heading { margin-top:44px; }
+/* ComfyUI off: one line centred under the composer on every make screen, outside the composer so nothing in it can run into the line. The composer steps up to make room; the composers' own off notes and Launcher buttons step aside while it shows. */
+:root[data-comfy-off-notice] #main :is(.ci-v2-dock,.cv-prompt-dock-wrap,.cm-dock,.cmo-dock,.cs-stage-dock) { translate:0 -42px; }
+#main .comfy-off-notice { position:absolute; left:50%; bottom:20px; z-index:5; display:flex; align-items:center; gap:12px; height:32px; white-space:nowrap; transform:translateX(-50%); font-size:13px; font-weight:500; color:var(--muted); animation:comfy-off-in .5s cubic-bezier(.2,.8,.2,1); }
+@keyframes comfy-off-in { from { opacity:0; transform:translate(-50%,8px); } }
+#main .comfy-off-notice > i { flex:none; width:7px; height:7px; border-radius:50%; background:#f0b357; animation:comfy-off-breathe 2.4s ease-in-out infinite; }
+@keyframes comfy-off-breathe { 0%,100% { box-shadow:0 0 0 0 rgba(240,179,87,.45); } 50% { box-shadow:0 0 0 6px rgba(240,179,87,0); } }
+#main .comfy-off-notice > [role=status] { color:var(--ink); }
+#main .comfy-off-notice > em { font-style:normal; font-variant-numeric:tabular-nums; color:var(--subtle); }
+#main .comfy-off-notice .comfy-off-sep { width:1px; height:14px; background:var(--line); }
+#main .comfy-off-notice button { display:inline-flex; align-items:center; gap:7px; height:28px; padding:0 14px; border:0; border-radius:14px; background:color-mix(in srgb,var(--accent) 10%,transparent); color:var(--accent); font:inherit; font-weight:600; cursor:pointer; transition:background .2s; }
+#main .comfy-off-notice button:hover { background:color-mix(in srgb,var(--accent) 17%,transparent); }
+#main .comfy-off-notice button:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+#main .comfy-off-notice button svg { width:14px; height:14px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; }
+#main .comfy-off-notice[data-phase=starting] > i { width:9px; height:9px; background:none; border:1.6px solid color-mix(in srgb,var(--accent) 25%,transparent); border-top-color:var(--accent); animation:comfy-off-spin .9s linear infinite; }
+@keyframes comfy-off-spin { to { transform:rotate(360deg); } }
+#main .comfy-off-notice:is([data-phase=failed],[data-phase=slow]) > i { background:var(--danger); animation:none; }
+#main .comfy-off-notice:is([data-phase=failed],[data-phase=slow]) button { background:color-mix(in srgb,var(--ink) 7%,transparent); color:var(--ink); }
+#main .comfy-off-notice:is([data-phase=failed],[data-phase=slow]) button:hover { background:color-mix(in srgb,var(--ink) 12%,transparent); }
+:root[data-comfy-off-notice] #main footer.creation-dock:is([data-state=disconnected],[data-state=blocked]) .creation-dock-status,
+:root[data-comfy-off-notice] #main :is([data-ci-action=launcher],[data-cm-action=launcher],[data-cv-action=launcher]),
+:root[data-comfy-off-notice] #main .cs-stage-dock .cs-error,
+:root[data-comfy-off-notice] #main [data-cm-history-error],
+:root[data-comfy-off-notice] #main [data-cmo-region=notice]:has([data-cmo-offline]) { display:none !important; }
+@media (prefers-reduced-motion:reduce) { :root:not([data-motion=full]) #main .comfy-off-notice, :root:not([data-motion=full]) #main .comfy-off-notice > i { animation:none; } }
