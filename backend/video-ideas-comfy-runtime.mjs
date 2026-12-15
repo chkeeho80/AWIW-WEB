@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { setTimeout as pause } from 'node:timers/promises';
+import { waitForJob } from './job-wait.mjs';
 import { isDeepStrictEqual } from 'node:util';
 import { graphFor } from './comfy-composer-graph.mjs';
 import { captureComfyExecutionBinding } from './comfy-execution-binding.mjs';
@@ -337,20 +337,24 @@ export function createVideoIdeasComfyRuntime({ getEnvironment, request, check, s
       const ids = [result?.prompt_id, result?.promptId, result?.job?.promptId].filter(id => id !== undefined);
       if (!ids.length || ids.some(id => !identifier(id) || id !== ids[0])) throw fail('invalid-comfy-receipt', 'ComfyUI did not confirm an owned prompt ID.', 502);
       record.promptId = ids[0]; assertActive(signal);
-      while (true) {
-        await assertBinding(input.environmentId, record); assertActive(signal);
-        const job = await getJob(input.environmentId, record.promptId); assertActive(signal);
-        await assertBinding(input.environmentId, record); assertActive(signal);
-        if (!job || job.promptId && job.promptId !== record.promptId || job.environmentId && job.environmentId !== input.environmentId) throw fail('invalid-comfy-job', `The ${label} job did not match this request.`, 502);
-        if (['complete', 'failed', 'canceled', 'cancelled', 'interrupted'].includes(job.status)) record.terminal = true;
-        if (job.status === 'complete') return parseOutput(job.text, input.schema);
-        if (['canceled', 'cancelled', 'interrupted'].includes(job.status)) throw fail('generation-cancelled', `${title} was cancelled.`, 499);
-        if (job.status === 'failed') {
-          throw fail('comfy-ai-generation-failed', `"${selected.filename}" could not complete ${label}. This model may not support text generation or the provided image input. Check the Comfy execution log.`, 502);
-        }
-        if (!['queued', 'running'].includes(job.status)) throw fail('invalid-comfy-job', `ComfyUI returned an unknown ${label} state.`, 502);
-        await pause(pollMs, undefined, { signal }); assertActive(signal);
+      // (Cancelling this prompt on stop or time-out is done by run() around this.)
+      const job = await waitForJob({ signal, intervalMs: pollMs, stopped: () => { try { assertActive(signal); } catch (error) { return error; } return signal.reason; },
+        done: job => !['queued', 'running'].includes(job.status),
+        read: async () => {
+          await assertBinding(input.environmentId, record); assertActive(signal);
+          const job = await getJob(input.environmentId, record.promptId); assertActive(signal);
+          await assertBinding(input.environmentId, record); assertActive(signal);
+          if (!job || job.promptId && job.promptId !== record.promptId || job.environmentId && job.environmentId !== input.environmentId) throw fail('invalid-comfy-job', `The ${label} job did not match this request.`, 502);
+          return job;
+        } });
+      assertActive(signal);
+      if (['complete', 'failed', 'canceled', 'cancelled', 'interrupted'].includes(job.status)) record.terminal = true;
+      if (job.status === 'complete') return parseOutput(job.text, input.schema);
+      if (['canceled', 'cancelled', 'interrupted'].includes(job.status)) throw fail('generation-cancelled', `${title} was cancelled.`, 499);
+      if (job.status === 'failed') {
+        throw fail('comfy-ai-generation-failed', `"${selected.filename}" could not complete ${label}. This model may not support text generation or the provided image input. Check the Comfy execution log.`, 502);
       }
+      throw fail('invalid-comfy-job', `ComfyUI returned an unknown ${label} state.`, 502);
     }, input.executionBinding);
   }
   return Object.freeze({ status, generate, captureExecutionBinding, isPreparing: id => [...active].some(record => record.generating && (id == null || record.id === id)),

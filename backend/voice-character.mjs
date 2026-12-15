@@ -5,6 +5,7 @@ import { filmShotFrames } from './film-plan.mjs';
 import { runFfmpeg } from './film-audio.mjs';
 import { nativeLines, speechRule } from './director-canvas-frames.mjs';
 import { environmentForNewWork } from '../src/composer-execution-environment.js';
+import { waitForJob, jobOver, jobListingFiles } from './job-wait.mjs';
 
 // A character's own voice, found on the Voice page: the video model (FastH3) makes the character say one line in three different
 // voices; the person listens and keeps one. Kept, it is the same voice file the Director canvas keeps (director-canvas/voices/<id>),
@@ -21,7 +22,6 @@ const AUDIO_EXTS = ['wav', 'mp3', 'flac', 'ogg'];
 const fail = (status, message, code) => Object.assign(new Error(message), { status, statusCode: status, ...(code ? { code } : {}) });
 const clone = value => JSON.parse(JSON.stringify(value));
 const now = () => new Date().toISOString();
-const delay = ms => new Promise(done => setTimeout(done, ms));
 const text = (value, max) => typeof value === 'string' ? value.replace(/[\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max) : '';
 
 // When no local AI writer is ready, three voices that differ clearly in age, weight and pace.
@@ -180,12 +180,8 @@ export async function createVoiceCharacterService({ dataDir, voiceRoot, environm
           const started = await videoGenerate(env, { settings }), promptId = started?.prompt_id || started?.job?.promptId;
           if (!ID.test(promptId || '')) throw fail(502, 'The video could not be started.');
           Object.assign(row, { environmentId: env, promptId }); await save(run);
-          let job = null; const began = Date.now();
-          for (let settled = 0; !['complete', 'failed', 'canceled', 'interrupted'].includes(job?.status) || job.status === 'complete' && job.outputsFinalized === false && settled++ < 30;) {
-            if (signal.aborted) { await Promise.resolve(videoCancel?.(env, promptId)).catch(() => {}); throw fail(499, 'Stopped.'); }
-            if (Date.now() - began > 30 * 60000) { await Promise.resolve(videoCancel?.(env, promptId)).catch(() => {}); throw fail(504, 'This took too long and was stopped.'); }
-            await delay(pollMs); job = await videoJob(env, promptId);
-          }
+          const job = await waitForJob({ read: () => videoJob(env, promptId), signal, intervalMs: pollMs, timeoutMs: 30 * 60000, sleepFirst: true,
+            done: jobOver, settling: jobListingFiles, settleReads: 30, cancel: () => videoCancel?.(env, promptId), stopped: () => fail(499, 'Stopped.') });
           if (job.status !== 'complete') throw fail(502, typeof job.error === 'string' ? job.error : job.error?.message || 'The video model did not finish.');
           const files = job.files || [], index = Math.max(files.findIndex(file => file.type === 'output' && /\.(mp4|webm|mov)$/i.test(file.filename || '')), files.findIndex(file => /\.(mp4|webm|mov)$/i.test(file.filename || '')));
           if (index < 0) throw fail(502, 'The video model made no video.');

@@ -821,7 +821,7 @@ export async function createComfyService({ videoModelName = async () => '', data
     } }));
   const videoSources = await lifecycle.start('video-sources', () => factories.videoSources({ directory: join(dir, 'video-sources'), getEnvironment: env,
     request, readGalleryImage, readJobFile: readImageJobFile, resolveGalleryVideo, resolveGalleryAudio }));
-  const motionService = await lifecycle.start('motion', () => factories.motion({ directory: join(dir, 'motion'), getEnvironment: env, request, releaseMemory: id => videoMemory.release(id), check, submit: submitWorkflow, sources: videoSources, getOutputLocation: async id => imageOutputLocation(env(id), await check(env(id))), indexVideoAsset }));
+  const motionService = await lifecycle.start('motion', () => factories.motion({ directory: join(dir, 'motion'), getEnvironment: env, request, releaseMemory: id => videoMemory.release(id), check, submit: submitWorkflow, cancel: cancelOwnedJob, sources: videoSources, getOutputLocation: async id => imageOutputLocation(env(id), await check(env(id))), indexVideoAsset }));
   const videoStorage = await lifecycle.start('video-storage', () => factories.videoStorage({ getContext: id => ({ environment: publicEnv(env(id)),
     launchConfig: runtime.modelHubConfig(id), launchContext: runtime.modelHubContext(id) }) }));
   const videoService = await lifecycle.start('video', () => factories.video({ getEnvironment: env, request, check, validateExecutionBinding, submit: submitWorkflow, videoModelName,
@@ -1311,9 +1311,9 @@ export async function createComfyService({ videoModelName = async () => '', data
   observer.unref?.();
   // ComfyUI set to start with AWIW starts once everything here is ready (a moment after, so the app answers first).
   { const later = setTimeout(() => { if (!stopping && !lifecycle.closing) void runtime.startWithApp?.().catch(() => {}); }, 1500); later.unref?.(); }
-  const imageCutout=createComfyImageCutout({getEnvironment:env,request,submit:submitWorkflow,refreshHistory:history});
-  const signatureMaker=createComfySignatureMaker({getEnvironment:env,request,submit:submitWorkflow,refreshHistory:history,prepare:(id,body)=>imageService.prepare(id,body)});
-  const imageHdr=createComfyImageHdr({getEnvironment:env,request,submit:submitWorkflow,refreshHistory:history,isBusy:id=>Boolean(maintenanceBusy(id)||externalEnvironmentBusy(id)||pendingSubmissions.get(id)?.count)});
+  const imageCutout=createComfyImageCutout({getEnvironment:env,request,submit:submitWorkflow,cancel:cancelOwnedJob,refreshHistory:history});
+  const signatureMaker=createComfySignatureMaker({getEnvironment:env,request,submit:submitWorkflow,cancel:cancelOwnedJob,refreshHistory:history,prepare:(id,body)=>imageService.prepare(id,body)});
+  const imageHdr=createComfyImageHdr({getEnvironment:env,request,submit:submitWorkflow,cancel:cancelOwnedJob,refreshHistory:history,isBusy:id=>Boolean(maintenanceBusy(id)||externalEnvironmentBusy(id)||pendingSubmissions.get(id)?.count)});
   return {
     peekCharacterImageAsset: assetId => imageMcp.peekAsset(assetId),
     setCharacterOutputContextValidator:validator=>{if(typeof validator!=='function')throw new TypeError('Use the Character output owner.');characterOutputContextValidator=validator;},

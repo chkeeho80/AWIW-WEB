@@ -11,6 +11,7 @@ import { createRequire } from 'node:module';
 import { createMotionStock } from './comfy-motion-stock.mjs';
 import { swapCatalog, swapWorkflow, swapOutput, swapPieces, swapCloserCrop, SWAP_FPS, SWAP_MIN_SECONDS, SWAP_MAX_SECONDS } from './comfy-motion-swap.mjs';
 import { requireEngine } from './comfy-engine-state.mjs';
+import { waitForComfyPrompt, comfyHistoryError, LOST_CONTACT_MS } from './job-wait.mjs';
 
 const require = createRequire(import.meta.url);
 const fail = (statusCode, message, code) => Object.assign(new Error(message), { statusCode, ...(code ? { code } : {}) });
@@ -309,7 +310,7 @@ function execute(binary, args, { input, cwd, limit = 64 * 1024 * 1024, timeoutMs
 }
 const rate = value => { const [a, b = 1] = String(value || 0).split('/').map(Number); return b ? a / b : 0; };
 
-export async function createComfyMotion({ directory, getEnvironment, request, check, submit, sources, ffmpegPath = tool('ffmpeg'), ffprobePath = tool('ffprobe'), pollMs = 1500, random = Math.random, now = () => new Date(), stockFetch, getOutputLocation, indexVideoAsset, releaseMemory }) {
+export async function createComfyMotion({ directory, getEnvironment, request, check, submit, cancel, sources, ffmpegPath = tool('ffmpeg'), ffprobePath = tool('ffprobe'), pollMs = 1500, random = Math.random, now = () => new Date(), stockFetch, getOutputLocation, indexVideoAsset, releaseMemory }) {
   const jobsFile = path.join(directory, 'jobs.json'), work = path.join(directory, 'work');
   const stock = await createMotionStock({ directory: path.join(directory, 'stock'), ...(stockFetch ? { fetch: stockFetch } : {}) });
   let jobs = [], saving = Promise.resolve(), closed = false, releaseTimer = null; const running = new Map();
@@ -356,15 +357,13 @@ export async function createComfyMotion({ directory, getEnvironment, request, ch
     const submitted = await submit(environment, { prompt, name, ...(expectedSeconds ? { expectedSeconds } : {}) });
     const promptId = submitted?.prompt_id || submitted?.job?.promptId; if (typeof promptId !== 'string') throw fail(502, 'ComfyUI did not start the work.');
     job.promptIds = [...(job.promptIds || []), promptId]; save();
-    for (;;) {
-      if (signal.aborted) { await request(environment, 'interrupt', { method: 'POST', body: {} }).catch(() => {}); throw fail(499, 'Stopped.', 'motion_stopped'); }
-      await delay(pollMs);
-      const history = (await request(environment, `history/${encodeURIComponent(promptId)}`).catch(() => ({})))?.[promptId];
-      if (!history) continue;
-      const messages = history.status?.messages || [];
-      if (history.status?.status_str === 'error') throw fail(409, messages.find(row => row[0] === 'execution_error')?.[1]?.exception_message || 'The engine could not make this.');
-      if (history.status?.completed) return { promptId, outputs: history.outputs || {} };
-    }
+    // Stopping cancels this prompt only (it used to interrupt whatever ComfyUI was running). Motion has no time limit,
+    // but lost contact is not waited on forever.
+    const history = await waitForComfyPrompt({ request, item: environment, promptId, signal, cancel, intervalMs: pollMs, sleepFirst: true,
+      readErrorsMs: LOST_CONTACT_MS, stopped: () => fail(499, 'Stopped.', 'motion_stopped') });
+    const error = comfyHistoryError(history);
+    if (error !== null) throw fail(409, error || 'The engine could not make this.');
+    return { promptId, outputs: history.outputs || {} };
   }
   async function readOutput(environment, file) {
     const query = new URLSearchParams({ filename: file.filename, subfolder: file.subfolder || '', type: file.type || 'output' });

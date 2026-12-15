@@ -2,6 +2,7 @@ import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { HOME_MEDIA_KINDS, HOME_MEDIA_MODELS, HOME_VOICES } from './home-media.mjs';
 import { FIRST_PICTURE_MODELS } from './first-picture.mjs';
+import { waitForJob } from './job-wait.mjs';
 
 // Home's one-shot making: one sentence becomes one finished result, saved as
 // an asset. Every result made here is remembered so Home's sky shows Home's
@@ -111,7 +112,8 @@ export function createHomeCreate({ dataDir, picture, media, ask, assetExists = n
       startedAt: started.startedAt, status: started.status };
     // Remember the result even when nobody is watching Home when it lands.
     const mine = current;
-    (async () => { try { for (let view = await job(); current === mine && view && ACTIVE.includes(view.status); view = await job()) await sleep(1500); } catch {} })();
+    // (Reading it is what records it; the picture or media service does the waiting on the engine itself.)
+    void waitForJob({ read: job, intervalMs: 1500, sleep: ms => sleep(ms), done: view => current !== mine || !view || !ACTIVE.includes(view.status) }).catch(() => {});
     return job();
   }
   async function stop() {

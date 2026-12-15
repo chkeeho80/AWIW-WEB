@@ -4,6 +4,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { spawn } from 'node:child_process';
 import { voiceTranscriptionTiming } from './voice-transcription-timing.mjs';
+import { waitForJob } from './job-wait.mjs';
 
 const require = createRequire(import.meta.url);
 const ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,159}$/;
@@ -297,13 +298,9 @@ export async function createAssetMediaAnalysis({ directory, resolveAssetFile, re
     catch (error) { if (error.statusCode === 404) return; throw error; }
     if (!ACTIVE.has(run.status)) return;
     await voice.cancel(record.requestId);
-    const began = Date.now();
-    while (ACTIVE.has(run.status)) {
-      run = assertVoiceRun(record, await voice.get(record.requestId));
-      if (!ACTIVE.has(run.status)) break;
-      if (Date.now() - began > 30000) throw fail(503, 'media_analysis_cancellation_pending', 'The exact transcription child is still stopping. Its original request was preserved.');
-      await new Promise(resolve => setTimeout(resolve, Math.max(10, Math.min(500, pollIntervalMs))));
-    }
+    await waitForJob({ read: async () => assertVoiceRun(record, await voice.get(record.requestId)), done: row => !ACTIVE.has(row.status),
+      intervalMs: Math.max(10, Math.min(500, pollIntervalMs)), timeoutMs: 30000, sleep: ms => new Promise(resolve => setTimeout(resolve, ms)),
+      timedOut: () => fail(503, 'media_analysis_cancellation_pending', 'The exact transcription child is still stopping. Its original request was preserved.') });
   }
   function pause(signal) { return new Promise((resolve, reject) => {
     checkSignal(signal); const abort = () => { clearTimeout(timer); reject(cancelled()); }, timer = setTimeout(() => { signal.removeEventListener('abort', abort); resolve(); }, Math.max(10, Math.min(5000, pollIntervalMs)));
@@ -323,9 +320,13 @@ export async function createAssetMediaAnalysis({ directory, resolveAssetFile, re
     try { run = await voice.submit({ kind: 'stt', sourceId: imported.id, settings: copy(record.input.transcription) },
       { requestId: record.requestId, fingerprint: voiceFingerprint(record), assertExecutionAdmission: () => assertSource(record, signal) }); }
     catch (error) { try { run = await voice.get(record.requestId); } catch { throw error; } }
-    const began = clock();
-    for (;;) {
-      assertVoiceRun(record, run); checkSignal(signal);
+    // (A failed or stopped analysis cancels this exact run afterwards, in execute(), once it is verified as its own.)
+    assertVoiceRun(record, run); checkSignal(signal);
+    run = await waitForJob({ signal, intervalMs: Math.max(10, Math.min(5000, pollIntervalMs)), timeoutMs: processTimeoutMs, now: clock,
+      sleep: (_ms, s) => pause(s), stopped: () => cancelled(), done: row => !ACTIVE.has(row.status),
+      timedOut: () => fail(504, 'media_analysis_timeout', 'The retained transcription exceeded its elapsed time limit.'),
+      read: async () => { const row = assertVoiceRun(record, run.status && !ACTIVE.has(run.status) ? run : await voice.get(record.requestId)); checkSignal(signal); return row; } });
+    {
       if (run.status === 'complete') {
         if (typeof run.result?.text !== 'string' || run.result.text.length > 64000 || run.result.modelId !== record.input.transcription.modelId) throw unavailable();
         await assertSource(record, signal);
@@ -333,9 +334,7 @@ export async function createAssetMediaAnalysis({ directory, resolveAssetFile, re
           ...(Number.isFinite(run.result.duration) ? { reportedInputDuration: run.result.duration } : {}), voiceRunId: record.requestId, sourceSha256: sha(bytes) };
         return;
       }
-      if (!ACTIVE.has(run.status)) throw fail(422, 'media_analysis_asr_failed', 'The retained transcription did not complete. Recover this same request; it was not automatically retried.');
-      if (clock() - began > processTimeoutMs) throw fail(504, 'media_analysis_timeout', 'The retained transcription exceeded its elapsed time limit.');
-      await pause(signal); run = await voice.get(record.requestId);
+      throw fail(422, 'media_analysis_asr_failed', 'The retained transcription did not complete. Recover this same request; it was not automatically retried.');
     }
   }
   async function execute(record, controller) {

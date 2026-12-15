@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { waitForJob } from './job-wait.mjs';
 
 // Home's one-shot making for everything that is not a still picture: a video,
 // a song, a sound effect or a spoken line. Each kind uses the app's existing
@@ -156,18 +157,16 @@ export function createHomeMedia({ environment, modelHub, comfyRequest, voiceRequ
     const promptId = started?.prompt_id || started?.job?.promptId;
     if (!promptId) throw fail(502, 'The engine did not accept the request.', 'generate-failed');
     current.promptId = promptId;
-    let state = started.job || {};
-    for (;;) {
-      if (current.controller.signal.aborted) {
-        await comfyRequest('POST', `/api/comfy/environments/${encodeURIComponent(env)}/cancel`, { promptId }).catch(() => {});
-        throw fail(409, 'Home stopped making it.', 'stopped');
-      }
-      state = await comfyRequest('GET', `${base}/jobs/${encodeURIComponent(promptId)}`);
-      if (state.progress) current.progress = { percent: state.progress.percent ?? null, stage: state.stage?.id || null };
-      if (state.status === 'complete' && state.outputsFinalized !== false) break;
-      if (DONE.includes(state.status) && state.status !== 'complete') throw fail(502, state.error?.message || 'The engine did not finish.', 'generate-failed');
-      await sleep(1500);
-    }
+    const state = await waitForJob({ signal: current.controller.signal, intervalMs: 1500, sleep: ms => sleep(ms),
+      done: job => job.status === 'complete' ? job.outputsFinalized !== false : DONE.includes(job.status),
+      stopped: () => fail(409, 'Home stopped making it.', 'stopped'),
+      cancel: () => comfyRequest('POST', `/api/comfy/environments/${encodeURIComponent(env)}/cancel`, { promptId }),
+      read: async () => {
+        const job = await comfyRequest('GET', `${base}/jobs/${encodeURIComponent(promptId)}`);
+        if (job.progress) current.progress = { percent: job.progress.percent ?? null, stage: job.stage?.id || null };
+        return job;
+      } });
+    if (state.status !== 'complete') throw fail(502, state.error?.message || 'The engine did not finish.', 'generate-failed');
     const file = (state.files || []).find(item => item?.type === 'output') || state.files?.[0];
     if (!file) throw fail(502, 'The engine finished without a file.', 'generate-failed');
     current.status = 'saving';
@@ -184,14 +183,15 @@ export function createHomeMedia({ environment, modelHub, comfyRequest, voiceRequ
       ...(current.instruction ? { instruction: current.instruction } : {}) };
     let run = (await voiceRequest('POST', '/api/voice/runs', { kind: 'tts', settings })).run;
     current.runId = run.id;
-    for (;;) {
-      if (current.controller.signal.aborted) { await voiceRequest('POST', `/api/voice/runs/${run.id}/cancel`).catch(() => {}); throw fail(409, 'Home stopped making it.', 'stopped'); }
-      run = (await voiceRequest('GET', `/api/voice/runs/${run.id}`)).run;
-      if (typeof run.progress === 'number') current.progress = { percent: Math.round(run.progress * 100), stage: run.phase || null };
-      if (run.status === 'complete') break;
-      if (DONE.includes(run.status)) throw fail(502, run.error?.message || run.error || 'The voice did not finish.', 'generate-failed');
-      await sleep(1000);
-    }
+    const runId = run.id;
+    run = await waitForJob({ signal: current.controller.signal, intervalMs: 1000, sleep: ms => sleep(ms), done: job => DONE.includes(job.status),
+      stopped: () => fail(409, 'Home stopped making it.', 'stopped'), cancel: () => voiceRequest('POST', `/api/voice/runs/${runId}/cancel`),
+      read: async () => {
+        const job = (await voiceRequest('GET', `/api/voice/runs/${runId}`)).run;
+        if (typeof job.progress === 'number') current.progress = { percent: Math.round(job.progress * 100), stage: job.phase || null };
+        return job;
+      } });
+    if (run.status !== 'complete') throw fail(502, run.error?.message || run.error || 'The voice did not finish.', 'generate-failed');
     current.status = 'saving';
     const saved = await voiceRequest('POST', `/api/voice/runs/${run.id}/save`, { name: current.name });
     const assetId = saved?.asset?.assetId;

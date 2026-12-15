@@ -4,6 +4,7 @@ import { mkdir, mkdtemp, open, readdir, readFile, rename, rm, stat, writeFile } 
 import os from 'node:os';
 import path from 'node:path';
 import sharp from 'sharp';
+import { waitForJob } from './job-wait.mjs';
 
 const fail=(statusCode,message)=>Object.assign(new Error(message),{statusCode});
 const ID=/^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/;
@@ -103,13 +104,13 @@ export function createCharacterWalks({dataDir,app,cutout,environmentId,ffmpeg,st
     const requestId=randomUUID();
     await app({method:'POST',path:'/api/mcp-composers/video/generate',body:{environmentId:environment,requestId,name:('Character walk · '+String(character.character?.name||id)).slice(0,120),
       settings:{recipeId:'fasth3-omni',mode:'reference',prompt:characterWalkPrompt({face:Boolean(faceSource)}),width:WIDTH,height:HEIGHT,frames:FRAMES,fps:FPS,seed:Math.floor(Math.random()*2**31),generateAudio:false,referenceSourceIds:[source.id,...(faceSource?[faceSource.id]:[])]}}});
-    let made;const started=Date.now();
-    for(;;){
-      await wait(pollMs);made=(await app({path:'/api/mcp-composers/video/jobs/'+requestId,query:{environmentId:environment}})).data;
-      if(made?.status==='complete')break;
-      if(['failed','error','cancelled','canceled','rejected'].includes(made?.status))throw fail(502,'The walk video could not be made'+(made.error?.message?': '+String(made.error.message).slice(0,300):'.'));
-      if(Date.now()-started>timeoutMs)throw fail(504,'The walk video took too long.');
-    }
+    // Too long, or a read that fails: the walk's own ComfyUI prompt is cancelled.
+    let promptId=null;
+    const made=await waitForJob({intervalMs:pollMs,timeoutMs,sleepFirst:true,sleep:ms=>wait(ms),timedOut:()=>fail(504,'The walk video took too long.'),
+      done:row=>['complete','failed','error','cancelled','canceled','rejected'].includes(row?.status),
+      cancel:()=>promptId&&app({method:'POST',path:'/api/comfy/environments/'+encodeURIComponent(environment)+'/cancel',body:{promptId}}),
+      read:async()=>{const row=(await app({path:'/api/mcp-composers/video/jobs/'+requestId,query:{environmentId:environment}})).data;if(row?.nativeId)promptId=row.nativeId;return row;}});
+    if(made.status!=='complete')throw fail(502,'The walk video could not be made'+(made.error?.message?': '+String(made.error.message).slice(0,300):'.'));
     const output=await app({path:'/api/comfy/environments/'+encodeURIComponent(environment)+'/output',query:{promptId:made.nativeId,index:String(made.outputs?.find(item=>item.kind==='video')?.index??0)}});
     let bytes;try{bytes=await output.file.handle.readFile();}finally{await output.file?.handle?.close().catch(()=>{});}
     job.stage='cutting';

@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
+import { waitForComfyPrompt, comfyHistoryError } from './job-wait.mjs';
 
 const fail=(statusCode,message)=>Object.assign(new Error(message),{statusCode});
 const nodes=['LoadBackgroundRemovalModel','RemoveBackground','InvertMask','JoinImageWithAlpha'];
@@ -49,7 +50,7 @@ export function videoCutoutWorkflow({video,model='birefnet.safetensors',fine='',
 // Lift the subject of a picture off its background with ComfyUI's own background-removal nodes, through the same
 // registered environment, transport and tracked job admission as generation. One picture at a time; the result is a
 // preview in ComfyUI's temp folder, read back at once (nothing is added to the output folder).
-export function createComfyImageCutout({getEnvironment,request,submit,refreshHistory,wait=delay,timeoutMs=150000}={}){
+export function createComfyImageCutout({getEnvironment,request,submit,refreshHistory,cancel,wait=delay,timeoutMs=150000}={}){
   let line=Promise.resolve();
   async function capabilities(environmentId){
     if(!environmentId)return {available:false,reason:'Choose a ComfyUI execution environment to cut a picture out.'};
@@ -71,6 +72,9 @@ export function createComfyImageCutout({getEnvironment,request,submit,refreshHis
       return {available:true,model,fine};
     }catch{return {available:false,reason:'Start the selected ComfyUI environment to cut a picture out.'};}
   }
+  // Waits for ComfyUI's record of the prompt; stopped or too long, that prompt (and only it) is cancelled.
+  const waitFor=(item,promptId,signal,intervalMs,timeoutMs)=>waitForComfyPrompt({request,item,promptId,signal,intervalMs,timeoutMs,cancel,
+    timedOut:()=>fail(504,'The cut-out is still in the ComfyUI queue.'),sleep:(ms,s)=>wait(ms,undefined,s?{signal:s}:undefined)});
   // With `fine` the picture is cut by BEN3 when this ComfyUI has it, and by the usual model when it has not.
   async function run(environmentId,{buffer,key='',signal,fine=false}={}){
     if(!Buffer.isBuffer(buffer)||!buffer.length||buffer.length>64*1024*1024)throw fail(413,'The picture to cut out must be a PNG image smaller than 64 MiB.');
@@ -85,14 +89,8 @@ export function createComfyImageCutout({getEnvironment,request,submit,refreshHis
       const graph=imageCutoutWorkflow({image:(uploaded.subfolder?uploaded.subfolder+'/':'')+uploaded.name,model:capability.model,fine:better});
       const submitted=await submit(item,{name:'Picture cut-out',workflow:graph});promptId=submitted.prompt_id||submitted.promptId;
       if(typeof promptId!=='string'||!promptId)throw fail(502,'ComfyUI did not confirm the cut-out. Check its queue before trying again.');
-      const started=Date.now();let record;
-      while(Date.now()-started<timeoutMs){
-        signal?.throwIfAborted();const history=await request(item,'history/'+encodeURIComponent(promptId),{signal});record=history?.[promptId];
-        if(record?.status?.status_str==='error')throw fail(422,'ComfyUI could not cut the picture out. '+String(record.status.messages?.find(row=>row[0]==='execution_error')?.[1]?.exception_message||'Check the ComfyUI output log.').slice(0,500));
-        if(record?.status?.completed)break;
-        await wait(500,undefined,{signal});
-      }
-      if(!record?.status?.completed)throw fail(504,'The cut-out is still in the ComfyUI queue.');
+      const record=await waitFor(item,promptId,signal,500,timeoutMs);
+      if(comfyHistoryError(record)!==null)throw fail(422,'ComfyUI could not cut the picture out. '+(comfyHistoryError(record)||'Check the ComfyUI output log.').slice(0,500));
       const file=record.outputs?.['6']?.images?.[0];
       if(!file||typeof file.filename!=='string'||/[\\/\x00-\x1f]/.test(file.filename)||file.type!=='temp'||String(file.subfolder||'').split(/[\\/]/).some(part=>part==='..'))throw fail(502,'ComfyUI did not return the cut-out picture.');
       const output=await request(item,'view?'+new URLSearchParams({filename:file.filename,subfolder:file.subfolder||'',type:'temp'}),{binary:true,maxBytes:64*1024*1024,signal});
@@ -113,14 +111,8 @@ export function createComfyImageCutout({getEnvironment,request,submit,refreshHis
       const graph=videoCutoutWorkflow({video:(uploaded.subfolder?uploaded.subfolder+'/':'')+uploaded.name,model:capability.model,fine:fine?capability.fine:'',frames:count});
       const submitted=await submit(item,{name:'Video cut-out',workflow:graph});promptId=submitted.prompt_id||submitted.promptId;
       if(typeof promptId!=='string'||!promptId)throw fail(502,'ComfyUI did not confirm the cut-out. Check its queue before trying again.');
-      const started=Date.now();let record;
-      while(Date.now()-started<Math.max(timeoutMs,600000)){
-        signal?.throwIfAborted();const history=await request(item,'history/'+encodeURIComponent(promptId),{signal});record=history?.[promptId];
-        if(record?.status?.status_str==='error')throw fail(422,'ComfyUI could not cut the video out. '+String(record.status.messages?.find(row=>row[0]==='execution_error')?.[1]?.exception_message||'Check the ComfyUI output log.').slice(0,500));
-        if(record?.status?.completed)break;
-        await wait(1000,undefined,{signal});
-      }
-      if(!record?.status?.completed)throw fail(504,'The cut-out is still in the ComfyUI queue.');
+      const record=await waitFor(item,promptId,signal,1000,Math.max(timeoutMs,600000));
+      if(comfyHistoryError(record)!==null)throw fail(422,'ComfyUI could not cut the video out. '+(comfyHistoryError(record)||'Check the ComfyUI output log.').slice(0,500));
       const files=Object.keys(graph).filter(id=>graph[id].class_type==='PreviewImage').sort((a,b)=>Number(a)-Number(b)).flatMap(id=>record.outputs?.[id]?.images||[null]);
       if(!files.length||files.length>2000)throw fail(502,'ComfyUI did not return the cut frames.');
       const frames=[];

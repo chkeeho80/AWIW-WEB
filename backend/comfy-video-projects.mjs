@@ -17,6 +17,7 @@ import { assertCurrentVideoSettings, assertCurrentVideoRenderer } from './comfy-
 import { videoTakeDuration } from './comfy-video-take-duration.mjs';
 import { normalizeH3ContextWindowsShape } from './comfy-video-context-windows.mjs';
 import { normalizeMusicVideoSubtitlePlan } from '../src/music-video-subtitles.js';
+import { waitForJob, LOST_CONTACT_MS } from './job-wait.mjs';
 import { createExternalDirectorVideoBridge, validateExternalDirectorVideoMetadata,
   assertExternalDirectorVideoOwner, assertExternalDirectorVideoReservation, assertOrdinaryVideoMutation, externalDirectorVideoSceneDigest } from './comfy-video-director-external.mjs';
 
@@ -1153,18 +1154,21 @@ export async function createComfyVideoProjects({
           project.run.currentPromptId = promptId; project.run.phase = 'generating';
         });
         if (owned(environmentId, projectId).run.status === 'stopping') await cancelCurrent(environmentId, projectId, promptId);
-        let awaitingFiles = 0;
-        while (true) {
-          if (signal.aborted || closed) throw new Error('AWIW is shutting down.');
-          await refresh(environmentId, projectId);
-          candidate = owned(environmentId, projectId).scenes.find(item => item.id === sceneId).candidates.find(item => item.promptId === promptId);
-          if (candidate.connectionError) { await delay(signal); continue; }
-          if (TERMINAL.has(candidate.status)) {
-            if (candidate.status !== 'complete' || candidate.files?.length) break;
-            if (++awaitingFiles >= 20) throw fail(409, 'The scene completed, but its output files are not available yet. Refresh its results before generating again.');
-          }
-          await delay(signal);
-        }
+        // Lost contact shows as "reconnecting" for a while, but no longer waits forever: after two minutes the scene fails.
+        // (Stopping or shutting down does not cancel the prompt here: a run is recovered after a restart.)
+        const lostContact = Symbol('lost contact');
+        candidate = await waitForJob({ signal, intervalMs: pollMs, sleep: (_ms, s) => delay(s), readErrorsMs: LOST_CONTACT_MS,
+          lostContact: error => error?.[lostContact] === true, stopped: () => new Error('AWIW is shutting down.'),
+          lost: () => fail(503, 'AWIW lost contact with ComfyUI while this scene was being made. Check ComfyUI, then generate the scene again.'),
+          done: job => TERMINAL.has(job.status), settling: job => job.status === 'complete' && !job.files?.length, settleReads: 19,
+          read: async () => {
+            if (closed) throw new Error('AWIW is shutting down.');
+            await refresh(environmentId, projectId);
+            const current = owned(environmentId, projectId).scenes.find(item => item.id === sceneId).candidates.find(item => item.promptId === promptId);
+            if (current.connectionError) throw Object.assign(new Error(current.connectionError), { [lostContact]: true });
+            return current;
+          } });
+        if (candidate.status === 'complete' && !candidate.files?.length) throw fail(409, 'The scene completed, but its output files are not available yet. Refresh its results before generating again.');
         if (candidate.status !== 'complete') throw fail(409, candidate.error || `The scene ended with status ${candidate.status}.`);
         videoFile(candidate);
         }

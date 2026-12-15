@@ -1,0 +1,66 @@
+// One rule for waiting until a job that AWIW started is over (a ComfyUI prompt, a composer job, a voice run…).
+// Every service that waits for its own work uses this, so they all behave the same way:
+// - it reads the job, and between reads it pauses (stopping at once when the caller stops);
+// - a finished job that still lists no files can be read again a few more times (settleReads);
+// - on every way out that is not "finished" (stopped, too long, lost contact, a read that fails)
+//   it cancels that one job (cancel), never anything else on the engine;
+// - a failing read either ends the wait at once (readErrorsMs: 0) or, when it is lost contact (lostContact), is
+//   tolerated for a while, but never forever.
+import { setTimeout as pause } from 'node:timers/promises';
+
+const problem = (statusCode, message, code) => Object.assign(new Error(message), { statusCode, ...(code ? { code } : {}) });
+export const jobStopped = (code) => problem(499, 'Stopped.', code);
+export const jobTooLong = () => problem(504, 'This took too long and was stopped.');
+export const jobLost = () => problem(503, 'AWIW lost contact with the engine while waiting for this job, so it was stopped.', 'job_wait_lost');
+// How long contact may be lost before a tolerant wait gives up.
+export const LOST_CONTACT_MS = 120000;
+
+export async function waitForJob({
+  read, done, settling = () => false, settleReads = 0,
+  signal, intervalMs, timeoutMs = Infinity, sleepFirst = false, readErrorsMs = 0, lostContact = () => true,
+  sleep = (ms, signal) => pause(ms, undefined, signal ? { signal } : undefined), now = Date.now,
+  cancel, stopped = () => jobStopped(), timedOut = jobTooLong, lost = jobLost,
+}) {
+  if (typeof read !== 'function' || typeof done !== 'function' || !(intervalMs > 0)) throw new TypeError('waitForJob needs read, done and intervalMs.');
+  const started = now();
+  let failingSince = 0, settled = 0;
+  const giveUp = async error => { try { await cancel?.(); } catch {} throw error; };
+  const rest = async () => {
+    try { await sleep(intervalMs, signal); }
+    catch (error) { if (signal?.aborted) await giveUp(stopped()); throw error; }
+  };
+  if (sleepFirst) await rest();
+  for (;;) {
+    if (signal?.aborted) await giveUp(stopped());
+    let job, fresh = false;
+    try { job = await read(); fresh = true; failingSince = 0; }
+    catch (error) {
+      if (signal?.aborted) await giveUp(stopped());
+      if (!readErrorsMs || !lostContact(error)) await giveUp(error);
+      failingSince ||= now();
+      if (now() - failingSince > readErrorsMs) await giveUp(lost(error));
+    }
+    if (fresh && done(job) && !(settling(job) && settled++ < settleReads)) return job;
+    if (now() - started > timeoutMs) await giveUp(timedOut());
+    await rest();
+  }
+}
+
+// ComfyUI's own record of one prompt: finished when it says completed or error.
+export const comfyHistoryDone = record => Boolean(record?.status?.completed || record?.status?.status_str === 'error');
+export const comfyHistoryError = record => record?.status?.status_str === 'error'
+  ? String(record.status.messages?.find(row => row[0] === 'execution_error')?.[1]?.exception_message || '')
+  : null;
+// AWIW's job records: over once they reach one of these; a complete job may still be listing its files.
+export const JOB_OVER = Object.freeze(['complete', 'failed', 'canceled', 'interrupted']);
+export const jobOver = job => JOB_OVER.includes(job?.status);
+export const jobListingFiles = job => job?.status === 'complete' && job.outputsFinalized === false;
+// Waiting on ComfyUI's own record of one prompt (for services that read it directly rather than through a job record).
+// Stopped (the caller's own abort reason is passed on) or too long, that prompt and only it is cancelled.
+export function waitForComfyPrompt({ request, item, promptId, signal, cancel, ...options }) {
+  return waitForJob({
+    stopped: () => signal.reason, ...options, signal,
+    read: async () => (await request(item, 'history/' + encodeURIComponent(promptId), { signal }))?.[promptId],
+    done: comfyHistoryDone, cancel: cancel && (() => cancel(item, promptId)),
+  });
+}

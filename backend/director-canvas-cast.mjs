@@ -6,6 +6,7 @@
 // and can be used anywhere in the app.
 import { randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
+import { waitForJob } from './job-wait.mjs';
 import { APPEARANCE_GROUPS, createCharacterDraft, characterCandidatePrompt } from '../src/character-studio-state.js';
 
 const plain = value => Boolean(value && typeof value === 'object' && !Array.isArray(value));
@@ -52,15 +53,16 @@ export function createCanvasCasting({ characters, think, pollMs = 1500, limitMs 
     if (error?.code === 'CHARACTER_OWNER_REFUSED') throw fail(503, 'The picture engine did not take this request. If the app has just started, wait a moment and try again.', 'canvas_engine_not_ready'); throw error; } };
   const ready = () => { if (typeof characters !== 'function') throw fail(503, 'Characters cannot be made here.', 'canvas_cast_unavailable'); };
   async function finish(characterId, requestId, signal) {
-    for (const started = Date.now(); ;) {
-      const data = await characters('GET', `/characters/${characterId}/jobs/${requestId}`), status = data?.job?.status;
+    // (Stopping does not cancel the face: the engine goes on making it and adopt() takes it in later.)
+    const data = await waitForJob({ signal, intervalMs: pollMs, timeoutMs: limitMs, stopped: () => fail(499, 'Stopped.', 'canvas_stopped'),
+      read: () => characters('GET', `/characters/${characterId}/jobs/${requestId}`), done: data => ['complete', 'failed', 'canceled', 'uncertain'].includes(data?.job?.status) });
+    {
+      const status = data.job.status;
       if (status === 'complete') { const assetId = data.savedAssetId || data.job.assetId; if (!assetId) throw fail(409, 'The picture was made but could not be saved.');
         // Its size, when the owner tells it: a card then knows its shape before any screen has shown the picture.
         const kept = [...(Array.isArray(data.character?.candidates) ? data.character.candidates : []), ...Object.values(plain(data.character?.references) ? data.character.references : {})].find(item => item?.assetId === assetId);
         return { assetId, ...(Number.isInteger(kept?.width) && kept.width > 0 && Number.isInteger(kept?.height) && kept.height > 0 ? { size: [kept.width, kept.height] } : {}) }; }
-      if (['failed', 'canceled', 'uncertain'].includes(status)) throw fail(409, data.job.error || 'The engine could not make this picture.');
-      if (Date.now() - started > limitMs) throw fail(504, 'This took too long and was stopped.');
-      try { await delay(pollMs, undefined, { signal }); } catch { throw fail(499, 'Stopped.', 'canvas_stopped'); }
+      throw fail(409, data.job.error || 'The engine could not make this picture.');
     }
   }
   // Faces of this character that were asked for and not yet taken in — after a stop, or when the app was closed mid-way.

@@ -6,6 +6,7 @@ import { captureComfyExecutionBinding } from './comfy-execution-binding.mjs';
 import { createComfyVideoUpscaleStage } from './comfy-video-upscale-stage.mjs';
 import { isComfyPromptRejection } from './comfy-transport.mjs';
 import { requireEngine } from './comfy-engine-state.mjs';
+import { waitForJob, jobOver, jobListingFiles } from './job-wait.mjs';
 
 const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const fingerprint = stat => [stat.dev, stat.ino, stat.size, stat.mtimeMs, stat.ctimeMs].join(':');
@@ -98,23 +99,25 @@ export function createComfyVideoUpscaleService({ getEnvironment, request, check,
       ...(session.executionBinding ? { executionBinding: session.executionBinding } : {}),
       videoUpscale: { recipeId: prepared.recipeId + '-video-upscale', settings: prepared.settings, outputNodeId: prepared.outputNodeId } });
     session.promptId = accepted.prompt_id;
-    const started = Date.now(); let job;
+    let job;
     try {
-      for (;;) {
-        guard(signal);
-        if (Date.now() - started > timeoutMs) throw fail(408, 'This video upscale clip exceeded its time limit. Select a shorter range before retrying.');
-        await assertSessionBinding(id, session); guard(signal);
-        job = await getJob(id, session.promptId);
-        if (['complete', 'failed', 'canceled', 'interrupted'].includes(job.status)) nativePending = false;
-        const node = job.progress?.node;
-        if (prepared.prompt[node?.id]?.class_type === VIDEO_UPSCALE_RTX_VIDEO_NODE && Number.isFinite(node.value) && Number.isFinite(node.max) && node.max > 0)
-          await value.onProgress?.({ completedFrames: Math.min(value.frameCount, Math.round(value.frameCount * node.value / node.max)) });
-        else if (Number.isFinite(job.progress?.completed) && Number.isFinite(job.progress?.total) && job.progress.total > 0)
-          await value.onProgress?.({ completedFrames: Math.min(value.frameCount, Math.round(value.frameCount * job.progress.completed / job.progress.total)) });
-        if (job.status === 'complete' && job.outputsFinalized !== false) break;
-        if (['failed', 'canceled', 'interrupted'].includes(job.status)) throw fail(422, typeof job.error === 'string' ? job.error : job.error?.message || 'The native video upscale clip failed.');
-        await delay(signal);
-      }
+      // (Cancelling and draining this prompt on the way out is done below, so the wait itself does not cancel.)
+      job = await waitForJob({ signal, intervalMs: pollMs, timeoutMs, sleep: (_ms, s) => delay(s),
+        stopped: () => fail(closed ? 503 : 499, closed ? 'Video upscaling is shutting down.' : 'Video upscaling was canceled.'),
+        timedOut: () => fail(408, 'This video upscale clip exceeded its time limit. Select a shorter range before retrying.'),
+        done: jobOver, settling: jobListingFiles, settleReads: Infinity,
+        read: async () => {
+          guard(signal); await assertSessionBinding(id, session); guard(signal);
+          const current = await getJob(id, session.promptId);
+          if (jobOver(current)) nativePending = false;
+          const node = current.progress?.node;
+          if (prepared.prompt[node?.id]?.class_type === VIDEO_UPSCALE_RTX_VIDEO_NODE && Number.isFinite(node.value) && Number.isFinite(node.max) && node.max > 0)
+            await value.onProgress?.({ completedFrames: Math.min(value.frameCount, Math.round(value.frameCount * node.value / node.max)) });
+          else if (Number.isFinite(current.progress?.completed) && Number.isFinite(current.progress?.total) && current.progress.total > 0)
+            await value.onProgress?.({ completedFrames: Math.min(value.frameCount, Math.round(value.frameCount * current.progress.completed / current.progress.total)) });
+          return current;
+        } });
+      if (job.status !== 'complete') throw fail(422, typeof job.error === 'string' ? job.error : job.error?.message || 'The native video upscale clip failed.');
       const index = (job.files || []).findIndex(file => String(file.nodeId) === String(prepared.outputNodeId) && file.type === 'temp' && /^ComfyUI_temp_video_[A-Za-z0-9_]+\.mp4$/i.test(file.filename || ''));
       if (index < 0) throw fail(502, 'ComfyUI did not return the processed video clip.');
       await assertSessionBinding(id, session); guard(signal);

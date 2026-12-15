@@ -1,4 +1,5 @@
 import { setTimeout as delay } from 'node:timers/promises';
+import { waitForComfyPrompt, comfyHistoryError } from './job-wait.mjs';
 
 const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 
@@ -26,7 +27,7 @@ export function signaturePrompt(text, look) {
 // Draws signature candidates with the image models of a registered ComfyUI. The app's recipe compiles the
 // workflow; its archive node is taken out so nothing reaches the output folder or the library, and its preview
 // node is swapped for ComfyUI's PreviewImage so the picture comes back from the temp folder.
-export function createComfySignatureMaker({ getEnvironment, request, submit, refreshHistory, prepare, wait = delay, timeoutMs = 240000 } = {}) {
+export function createComfySignatureMaker({ getEnvironment, request, submit, refreshHistory, prepare, cancel, wait = delay, timeoutMs = 240000 } = {}) {
   let line = Promise.resolve();
   async function drawOne(environmentId, { prompt, recipeId, seed, signal }) {
     const prepared = await prepare(environmentId, { settings: { recipeId, prompt, width: 1024, height: 512, generation: { seed } } });
@@ -42,14 +43,9 @@ export function createComfySignatureMaker({ getEnvironment, request, submit, ref
     try {
       const submitted = await submit(item, { name: 'Signature draft', workflow: graph }); promptId = submitted.prompt_id || submitted.promptId;
       if (typeof promptId !== 'string' || !promptId) throw fail(502, 'ComfyUI did not confirm the signature drawing. Check its queue before trying again.');
-      const started = Date.now(); let record;
-      while (Date.now() - started < timeoutMs) {
-        signal?.throwIfAborted(); record = (await request(item, 'history/' + encodeURIComponent(promptId), { signal }))?.[promptId];
-        if (record?.status?.status_str === 'error') throw fail(422, 'ComfyUI could not draw the signature. ' + String(record.status.messages?.find(row => row[0] === 'execution_error')?.[1]?.exception_message || 'Check the ComfyUI output log.').slice(0, 500));
-        if (record?.status?.completed) break;
-        await wait(700, undefined, { signal });
-      }
-      if (!record?.status?.completed) throw fail(504, 'The signature drawing is still in the ComfyUI queue.');
+      const record = await waitForComfyPrompt({ request, item, promptId, signal, intervalMs: 700, timeoutMs, cancel,
+        timedOut: () => fail(504, 'The signature drawing is still in the ComfyUI queue.'), sleep: (ms, s) => wait(ms, undefined, s ? { signal: s } : undefined) });
+      if (comfyHistoryError(record) !== null) throw fail(422, 'ComfyUI could not draw the signature. ' + (comfyHistoryError(record) || 'Check the ComfyUI output log.').slice(0, 500));
       const file = Object.values(record.outputs || {}).flatMap(output => output.images || [])[0];
       if (!file || typeof file.filename !== 'string' || /[\\/\x00-\x1f]/.test(file.filename) || file.type !== 'temp' || String(file.subfolder || '').split(/[\\/]/).some(part => part === '..')) throw fail(502, 'ComfyUI did not return the signature drawing.');
       const output = await request(item, 'view?' + new URLSearchParams({ filename: file.filename, subfolder: file.subfolder || '', type: 'temp' }), { binary: true, maxBytes: 32 * 1024 * 1024, signal });

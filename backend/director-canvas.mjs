@@ -9,6 +9,7 @@ import { spawn } from 'node:child_process';
 import { mkdir, readdir, readFile, writeFile, rename, open, rm, stat } from 'node:fs/promises';
 import { join, dirname } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
+import { waitForJob, jobOver, jobListingFiles } from './job-wait.mjs';
 import { deflateSync } from 'node:zlib';
 import { filmShotFrames } from './film-plan.mjs';
 import { createCanvasAsks, canvasBehind } from './director-canvas-ai.mjs';
@@ -1544,15 +1545,15 @@ export async function createDirectorCanvas({ videoModelPreset = null, videoModel
   const mark = (job, id) => { job.promptId = id; (job.made ||= []).push(id); };
   const noted = (next, job) => { if (job.made?.length) next.made = [...new Set([...(next.made || []), ...job.made])].slice(-20000); };
   const binding = board => board.executionBinding ? { executionBinding: board.executionBinding } : {};
+  // Cancels one ComfyUI prompt AWIW started (videoCancel cancels any of them by its ID, never other work on the engine).
+  const stopPrompt = (env, promptId) => promptId ? Promise.resolve(videoCancel?.(env, promptId)).catch(() => {}) : undefined;
+  // Every card waits through the one shared wait (job-wait.mjs). `stop` cancels this card's own job: stopped, too long,
+  // or a read that fails, the engine does not keep working on it.
+  // (A finished job lists its files a moment after it says it is complete: it is read again until they are there, for a short while.)
+  // (A job the engine lost when it stopped — "interrupted" — is over too: waiting on it ran the card to its 45-minute limit.)
   async function wait(read, job, signal, limitMs, stop) {
-    const started = Date.now();
-    // (A finished job lists its files a moment after it says it is complete: it is read again until they are there, for a short while.)
-    // (A job the engine lost when it stopped — "interrupted" — is over too: waiting on it ran the card to its 45-minute limit.)
-    for (let settled = 0; !['complete', 'failed', 'canceled', 'interrupted'].includes(job?.status) || job.status === 'complete' && job.outputsFinalized === false && settled++ < 30;) {
-      if (Date.now() - started > limitMs) { await stop?.(); throw fail(504, 'This took too long and was stopped.'); }
-      try { await delay(pollMs, undefined, { signal }); } catch (error) { await stop?.(); throw fail(499, 'Stopped.', 'canvas_stopped'); }
-      job = await read();
-    }
+    if (!jobOver(job) || jobListingFiles(job)) job = await waitForJob({ read, signal, intervalMs: pollMs, timeoutMs: limitMs, sleepFirst: true,
+      done: jobOver, settling: jobListingFiles, settleReads: 30, cancel: stop, stopped: () => fail(499, 'Stopped.', 'canvas_stopped') });
     const reason = typeof job.error === 'string' ? job.error : typeof job.error?.message === 'string' ? job.error.message : '';
     if (job.status !== 'complete') throw fail(409, reason || (job.status === 'canceled' ? 'Stopped.' : 'The engine could not make this.'), job.status === 'canceled' ? 'canvas_stopped' : undefined);
     return job;
@@ -1672,7 +1673,7 @@ export async function createDirectorCanvas({ videoModelPreset = null, videoModel
         const k = tw / cw, oval = await sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${tw}" height="${th}"><rect width="100%" height="100%" fill="black"/><ellipse cx="${Math.round((oldFace.x + oldFace.w / 2) * k)}" cy="${Math.round((oldFace.y + oldFace.h * 0.45) * k)}" rx="${Math.round(oldFace.w * 0.62 * k)}" ry="${Math.round(oldFace.h * 0.72 * k)}" fill="white"/></svg>`)).png().toBuffer();
         let began; try { began = (await imageEdit.generate(env, { sourceId: sourceId(await imageEdit.source(env, { imageDataUrl: 'data:image/png;base64,' + large.toString('base64'), name: 'Canvas face detail.png' })), operation: 'modify', engine: editEngine, maskDataUrl: 'data:image/png;base64,' + oval.toString('base64'), referenceSourceId: await faceSource(live(), person, portrait), replacementPrompt: told }))?.job?.promptId; } catch { continue; }
         if (!ID.test(began || '')) continue; mark(job, began);
-        const done = await wait(() => imageEdit.getJob(env, began), null, job.controller.signal, 15 * 60000).catch(() => null), index = done ? fileIndex(done, /\.(png|jpe?g|webp)$/i) : -1; if (index < 0) continue;
+        const done = await wait(() => imageEdit.getJob(env, began), null, job.controller.signal, 15 * 60000, () => stopPrompt(env, began)).catch(() => null), index = done ? fileIndex(done, /\.(png|jpe?g|webp)$/i) : -1; if (index < 0) continue;
         // Set back face on face: drawn again, the head came back larger (and with the place behind it lighter), and set back as it
         // was it sat on the body like a mask. So the face is found in both, the new one is scaled and moved onto the old one, and
         // only an oval of face and hair is taken; around it the picture stays as it was, its colours matched at the oval's edge.
@@ -1731,7 +1732,7 @@ export async function createDirectorCanvas({ videoModelPreset = null, videoModel
     if (!pictures.length && faces.length) { const [width, height] = CANVAS_RATIOS[node.ratio] || CANVAS_RATIOS['16:9'];
       const began = await imageGenerate(env, { settings: { recipeId: node.recipeId || CANVAS_IMAGE_RECIPE, ...canvasOwnImage(node), prompt: `${prompt}\n\nThis first picture shows the place alone, as it is before anyone is there: no person in it.`, width, height, generation: { seed: seed() } }, name: 'Canvas · ' + (node.title || 'Picture') + ' · scene', ...binding(board) }), first = began?.prompt_id || began?.job?.promptId;
       if (!ID.test(first || '')) throw fail(502, 'The picture could not be started.'); mark(job, first);
-      const scene = await wait(() => imageJob(env, first), null, job.controller.signal, 15 * 60000), at = fileIndex(scene, /\.(png|jpe?g|webp)$/i); if (at < 0) throw fail(409, 'The engine finished without a picture.');
+      const scene = await wait(() => imageJob(env, first), null, job.controller.signal, 15 * 60000, () => stopPrompt(env, first)), at = fileIndex(scene, /\.(png|jpe?g|webp)$/i); if (at < 0) throw fail(409, 'The engine finished without a picture.');
       shown = [{ kind: 'image', promptId: first, index: at, key: `${first}:${at}`, size: [width, height] }, ...faces]; step('place', shown[0]); words = `${prompt}\n\nThe person is put into this picture from the second picture and is that person: the same face, the same hair (its length, its cut, its colour), the same build.`; }
     // With several people, the one reference picture is said to be one of them: left unsaid, its face may land on anyone.
     { const first = people.filter(person => person.pictures.length), lead = first[0]; if (first.length > 1 && shown[1] === lead.pictures[0]) { const named = /^[A-Za-z][A-Za-z0-9 .'-]{0,60}$/.test(lead.name) ? lead.name : 'the first person';
@@ -1794,7 +1795,7 @@ export async function createDirectorCanvas({ videoModelPreset = null, videoModel
       const told = withCleanSkin(`The same picture, the same framing and everything in it: the same place behind, the same light, the pose, the clothes${prompt ? '' : ' and the expression'}. Change nothing of these. Render it sharp and in full detail, as a photograph taken from this close. ${named(people[0])} is exactly the person in the second picture: the same face, the same hair (its length, its cut, its colour). Nobody else, and no part of anyone else, is in the frame: where a hand, an arm or a shoulder of someone else reaches in at an edge, there is only the place.${prompt ? `\n\nAnd: ${prompt}` : ''}`);
       const began = (await imageEdit.generate(env, { sourceId: source, operation: 'modify', engine: editEngine, maskDataUrl: 'data:image/png;base64,' + canvasWhitePng(target[0], target[1]).toString('base64'), referenceSourceId: closeFace.id, replacementPrompt: told + turnedSaid(people[0], closeFace.row) }))?.job?.promptId;
       if (!ID.test(began || '')) throw fail(502, 'The picture could not be started.'); mark(job, began);
-      const made = await wait(() => imageEdit.getJob(env, began), null, job.controller.signal, 15 * 60000), at = fileIndex(made, /\.(png|jpe?g|webp)$/i); if (at < 0) throw fail(409, 'The engine finished without a picture.');
+      const made = await wait(() => imageEdit.getJob(env, began), null, job.controller.signal, 15 * 60000, () => stopPrompt(env, began)), at = fileIndex(made, /\.(png|jpe?g|webp)$/i); if (at < 0) throw fail(409, 'The engine finished without a picture.');
       return { kind: 'image', promptId: began, index: at, ...(drawn.length ? { drawnFrom: drawn } : {}) };
     }
     // A part put right on a picture already made ("touch": its take made again in place, or a card made from it): nobody is drawn
@@ -1814,7 +1815,7 @@ export async function createDirectorCanvas({ videoModelPreset = null, videoModel
         const told = withCleanSkin(`In the marked part of the picture is ${named(person)}. Replace the face and the hair there with those of the person in the second picture: ${named(person)} is exactly that person — the same face (its shape, eyes, brows, nose, mouth and jaw), the same hair. Keep the head's turn and tilt, where the eyes look, the expression and the light exactly as they are in the marked part, and the head exactly as large as it is there (not larger).`) + KEPT_CLEAN;
         const next = (await imageEdit.generate(env, { sourceId: await forEdit(live(), now), operation: 'modify', engine: editEngine, maskDataUrl: 'data:image/png;base64,' + (await ovalMask(seen.size, seen.box)).toString('base64'), referenceSourceId: await faceSource(board, person), replacementPrompt: told }))?.job?.promptId;
         if (!ID.test(next || '')) break; mark(job, next);
-        const part = await wait(() => imageEdit.getJob(env, next), null, job.controller.signal, 15 * 60000), at2 = fileIndex(part, /\.(png|jpe?g|webp)$/i); if (at2 < 0) break;
+        const part = await wait(() => imageEdit.getJob(env, next), null, job.controller.signal, 15 * 60000, () => stopPrompt(env, next)), at2 = fileIndex(part, /\.(png|jpe?g|webp)$/i); if (at2 < 0) break;
         const drawn = await sizeBack(ref, { promptId: next, index: at2 }, seen.box, person).catch(() => ({ promptId: next, index: at2 })); if (!drawn) continue;
         const merged = await settle(ref, drawn, [{ x: seen.box.x, y: seen.box.y, w: seen.box.width, h: seen.box.height }], 'change').catch(() => drawn);
         const after = await faceOf(merged, person, side); if (after && after.score > seen.score) { ref = merged; seen = after; } }
@@ -1846,7 +1847,7 @@ export async function createDirectorCanvas({ videoModelPreset = null, videoModel
         const mask = boxes.length ? await sharp(Buffer.from(rects('white'))).png().toBuffer() : canvasWhitePng(size[0], size[1]);
         const began = (await imageEdit.generate(env, { sourceId: sourceId(await imageEdit.source(env, { imageDataUrl: 'data:image/png;base64,' + (await sharp(bytes).png().toBuffer()).toString('base64'), name: 'Canvas picture.png' })), operation: 'modify', engine: editEngine, maskDataUrl: 'data:image/png;base64,' + mask.toString('base64'), ...(from ? { referenceSourceId: await forEdit(board, from) } : {}), replacementPrompt: told, ...(helped?.preparedId ? { preparedId: helped.preparedId } : {}) }))?.job?.promptId;
         if (!ID.test(began || '')) throw fail(502, 'The picture could not be started.'); mark(job, began);
-        const done = await wait(() => imageEdit.getJob(env, began), null, job.controller.signal, 15 * 60000), at = fileIndex(done, /\.(png|jpe?g|webp)$/i); if (at < 0) throw fail(409, 'The engine finished without a picture.');
+        const done = await wait(() => imageEdit.getJob(env, began), null, job.controller.signal, 15 * 60000, () => stopPrompt(env, began)), at = fileIndex(done, /\.(png|jpe?g|webp)$/i); if (at < 0) throw fail(409, 'The engine finished without a picture.');
         const after = { promptId: began, index: at };
         if (boxes.length) { const back = await sharp(await readOutput(env, began, at)).resize(size[0], size[1], { fit: 'fill' }).removeAlpha().png().toBuffer();
           const alpha = await sharp(Buffer.from(rects('white'))).blur(6).extractChannel(0).toBuffer(), part = await sharp(back).joinChannel(alpha).png().toBuffer();
@@ -1900,7 +1901,7 @@ export async function createDirectorCanvas({ videoModelPreset = null, videoModel
       // stranger. So each further person gets a pass of their own: the picture as it now is, changed only in who that person is.
       const rest = people.filter(person => person.pictures.length && !shown.slice(0, 2).includes(person.pictures[0]));
       if (rest.length) { if (!ID.test(promptId || '')) throw fail(502, 'The picture could not be started.'); mark(job, promptId);
-        const first = await wait(read, null, job.controller.signal, 15 * 60000), at = fileIndex(first, /\.(png|jpe?g|webp)$/i); if (at < 0) throw fail(409, 'The engine finished without a picture.'); current = { promptId, index: at }; step(lead ? 'person:' + lead.name : 'made', current); }
+        const first = await wait(read, null, job.controller.signal, 15 * 60000, () => stopPrompt(env, promptId)), at = fileIndex(first, /\.(png|jpe?g|webp)$/i); if (at < 0) throw fail(409, 'The engine finished without a picture.'); current = { promptId, index: at }; step(lead ? 'person:' + lead.name : 'made', current); }
       for (const person of rest) {
         const now = { ...item(current), size }, named = /^[A-Za-z][A-Za-z0-9 .'-]{0,60}$/.test(person.name) ? person.name : 'the other person', heads = onePlace ? await headsIn(current) : null;
         let pass = withCleanSkin(`This picture was just made with these words: ${prompt}\n\nNow keep the picture exactly as it is: the place, the light, the framing, every pose, all clothes and everyone else in it. Change only the face and hair of ${named}${person.wear ? ` (the one who wears ${person.wear.replace(/[.\s]+$/, '')})` : ''}: ${named} is the person in the second picture - the same face, the same hair (its length, its cut, its colour), the same build.`);
@@ -1911,7 +1912,7 @@ export async function createDirectorCanvas({ videoModelPreset = null, videoModel
         const began = (await imageEdit.generate(env, { sourceId: await forEdit(live(), now), operation: 'modify', engine: editEngine, maskDataUrl: 'data:image/png;base64,' + canvasWhitePng(size[0], size[1]).toString('base64'),
           ...await (async () => { const face = await faceFrom(person); return { referenceSourceId: face.id, ...(face.more?.length ? { moreReferenceSourceIds: face.more } : {}), replacementPrompt: pass + turnedSaid(person, face.row) + picturesSaid(person, face) + backSaid(person) + KEPT_CLEAN }; })(), ...(helped?.preparedId ? { preparedId: helped.preparedId } : {}) }))?.job?.promptId;
         if (!ID.test(began || '')) throw fail(502, 'The picture could not be started.'); mark(job, began);
-        const part = await wait(() => imageEdit.getJob(env, began), null, job.controller.signal, 15 * 60000), at = fileIndex(part, /\.(png|jpe?g|webp)$/i); if (at < 0) throw fail(409, 'The engine finished without a picture.');
+        const part = await wait(() => imageEdit.getJob(env, began), null, job.controller.signal, 15 * 60000, () => stopPrompt(env, began)), at = fileIndex(part, /\.(png|jpe?g|webp)$/i); if (at < 0) throw fail(409, 'The engine finished without a picture.');
         const after = { promptId: began, index: at }; current = heads?.length ? await settle(current, after, heads, 'keep').catch(() => after) : after; step('person:' + person.name, current); }
     } else {
       const [width, height] = CANVAS_RATIOS[node.ratio] || CANVAS_RATIOS['16:9'];
@@ -1921,7 +1922,7 @@ export async function createDirectorCanvas({ videoModelPreset = null, videoModel
     let index, fileId = null;
     if (current) { if (current.fileId) fileId = current.fileId; else { promptId = current.promptId; index = current.index; } }
     else { if (!ID.test(promptId || '')) throw fail(502, 'The picture could not be started.'); mark(job, promptId);
-      const done = await wait(read, null, job.controller.signal, 15 * 60000); index = fileIndex(done, /\.(png|jpe?g|webp)$/i); if (index < 0) throw fail(409, 'The engine finished without a picture.');
+      const done = await wait(read, null, job.controller.signal, 15 * 60000, () => stopPrompt(env, promptId)); index = fileIndex(done, /\.(png|jpe?g|webp)$/i); if (index < 0) throw fail(409, 'The engine finished without a picture.');
       { const lead = shown[1] ? people.find(person => person.pictures[0] === shown[1]) : null; step(lead && people.length === 1 ? 'person:' + lead.name : lead ? 'person:' + lead.name : 'made', { promptId, index });
         // Put into a picture that already holds someone else (Leo into the shot of Minjun on the sofa), the whole picture is drawn
         // again and that other person's face came back changed. So the heads already there that are not the person put in are
@@ -1954,7 +1955,7 @@ export async function createDirectorCanvas({ videoModelPreset = null, videoModel
         const turned = angleFor(at, spot); tookFace(person, turned); const told = withCleanSkin(`In the marked part of the picture is ${named(person)}, on the ${spot.side}. Replace the face and the hair there with those of the person in the second picture${turned ? ', who is seen there with the head turned the same way' : ''}: ${named(person)} is exactly that person - the same face (its shape, eyes, brows, nose, mouth, jaw), the same hair (its length, its cut, its colour), the same age. Keep the size of the head (not larger), the turn of the head, where the eyes look, the expression, the body, the clothes and the light as they are, and everything outside the marked part exactly as it is.`);
         const next = (await imageEdit.generate(env, { sourceId: await forEdit(live(), now), operation: 'modify', engine: editEngine, maskDataUrl: 'data:image/png;base64,' + (await ovalMask(seen.found.size, spot.head || spot.box)).toString('base64'), referenceSourceId: turned ? await angleSource(board, person.characterId, sets[at], turned) : await faceSource(board, person), replacementPrompt: told }))?.job?.promptId;
         if (!ID.test(next || '')) break; mark(job, next);
-        const part = await wait(() => imageEdit.getJob(env, next), null, job.controller.signal, 15 * 60000), at2 = fileIndex(part, /\.(png|jpe?g|webp)$/i); if (at2 < 0) break;
+        const part = await wait(() => imageEdit.getJob(env, next), null, job.controller.signal, 15 * 60000, () => stopPrompt(env, next)), at2 = fileIndex(part, /\.(png|jpe?g|webp)$/i); if (at2 < 0) break;
         const before = seen.found.people.map(row => row.score), held = { promptId, index, fileId };
         // Only the marked part is taken from the pass: the other face and everything else stay as they were, pixel for pixel.
         const drawn = await sizeBack(at_(), { promptId: next, index: at2 }, spot.head || spot.box, person).catch(() => ({ promptId: next, index: at2 }));
@@ -1989,7 +1990,7 @@ export async function createDirectorCanvas({ videoModelPreset = null, videoModel
         const told = withCleanSkin(`In the marked part of the picture is ${named(person)}. Replace the face and the hair there with those of the person in the second picture: ${named(person)} is exactly that person — the same face (its shape, eyes, brows, nose, mouth and jaw), the same hair. Keep the head's turn and tilt, where the eyes look, the expression and the light exactly as they are in the marked part, and the head exactly as large as it is there (not larger).`) + KEPT_CLEAN;
         const next = (await imageEdit.generate(env, { sourceId: await forEdit(live(), now), operation: 'modify', engine: editEngine, maskDataUrl: 'data:image/png;base64,' + (await ovalMask(seen.size, seen.box)).toString('base64'), referenceSourceId: await faceSource(board, person), replacementPrompt: told }))?.job?.promptId;
         if (!ID.test(next || '')) break; mark(job, next);
-        const part = await wait(() => imageEdit.getJob(env, next), null, job.controller.signal, 15 * 60000), at2 = fileIndex(part, /\.(png|jpe?g|webp)$/i); if (at2 < 0) break;
+        const part = await wait(() => imageEdit.getJob(env, next), null, job.controller.signal, 15 * 60000, () => stopPrompt(env, next)), at2 = fileIndex(part, /\.(png|jpe?g|webp)$/i); if (at2 < 0) break;
         const drawn = await sizeBack(at_(), { promptId: next, index: at2 }, seen.box, person).catch(() => ({ promptId: next, index: at2 })); if (!drawn) continue;
         const merged = await settle(at_(), drawn, [{ x: seen.box.x, y: seen.box.y, w: seen.box.width, h: seen.box.height }], 'change').catch(() => drawn);
         if (merged.fileId) { fileId = merged.fileId; } else { fileId = null; promptId = next; index = at2; } const after = await measure();
@@ -2008,7 +2009,7 @@ export async function createDirectorCanvas({ videoModelPreset = null, videoModel
         const told = withCleanSkin(`This picture was made with these words: ${prompt}\n\nKeep the picture exactly as it is: the place, the light, the framing, every person — their faces, hair, poses, hands and clothes. Change only the ${called === 'thing' ? 'object from the second picture' : called}: make it exactly the one in the second picture — the same size against the people, the same colour, shape and material — held where and as the words say. Nothing else changes.`);
         const began = (await imageEdit.generate(env, { sourceId: await forEdit(live(), { ...item(was), size }), operation: 'modify', engine: editEngine, maskDataUrl: 'data:image/png;base64,' + canvasWhitePng(size[0], size[1]).toString('base64'), referenceSourceId: await forEdit(board, thing), replacementPrompt: told }))?.job?.promptId;
         if (!ID.test(began || '')) break; mark(job, began);
-        const part = await wait(() => imageEdit.getJob(env, began), null, job.controller.signal, 15 * 60000), at = fileIndex(part, /\.(png|jpe?g|webp)$/i); if (at < 0) break;
+        const part = await wait(() => imageEdit.getJob(env, began), null, job.controller.signal, 15 * 60000, () => stopPrompt(env, began)), at = fileIndex(part, /\.(png|jpe?g|webp)$/i); if (at < 0) break;
         const after = { promptId: began, index: at }, merged = heads?.length ? await settle(was, after, heads, 'keep').catch(() => after) : after;
         if (merged.fileId) fileId = merged.fileId; else { fileId = null; promptId = merged.promptId; index = merged.index; } thingsDone.push(called); step('thing:' + (String(wired?.title || '').trim().slice(0, 40) || called), at_()); }
       catch (error) { if (job.controller.signal.aborted) throw error; break; } }
@@ -2381,11 +2382,19 @@ export async function createDirectorCanvas({ videoModelPreset = null, videoModel
       return owned(id).songs?.[nodeId] || null; }
     finally { await rm(folder, { recursive: true, force: true }).catch(() => {}); }
   }
+  // A transcription run, waited on until it is over; null when it took more than five minutes (it is then cancelled).
+  async function transcribed(run, signal) {
+    if (!['queued', 'running'].includes(run?.status)) return run;
+    const tooLong = Symbol('too long');
+    try {
+      return await waitForJob({ read: () => voice.get(run.id), signal, intervalMs: Math.max(250, pollMs), timeoutMs: 5 * 60000, sleepFirst: true,
+        done: row => !['queued', 'running'].includes(row?.status), cancel: () => voice.cancel?.(run.id), timedOut: () => Object.assign(new Error('Too long.'), { [tooLong]: true }) });
+    } catch (error) { if (error?.[tooLong]) return null; throw error; }
+  }
   // What is sung in a stretch of a song, written down by the app's transcriber — null when it cannot be listened to.
   async function songHear({ inputPath, text, signal }) {
     try { const source = await voice.putSource({ name: 'canvas-song-check.wav', dataUrl: 'data:audio/wav;base64,' + (await readFile(inputPath)).toString('base64') });
-      let run = await voice.submit({ kind: 'stt', settings: { language: lineLanguage(text) }, sourceId: source?.id || source?.source?.id }); const began = Date.now();
-      while (['queued', 'running'].includes(run?.status)) { if (Date.now() - began > 5 * 60000) return null; await delay(Math.max(250, pollMs), undefined, { signal }); run = await voice.get(run.id); }
+      const run = await transcribed(await voice.submit({ kind: 'stt', settings: { language: lineLanguage(text) }, sourceId: source?.id || source?.source?.id }), signal);
       return run?.status === 'complete' && typeof run.result?.text === 'string' ? run.result.text : null; }
     catch (error) { if (signal?.aborted) throw error; return null; }
   }
@@ -2495,9 +2504,7 @@ export async function createDirectorCanvas({ videoModelPreset = null, videoModel
     try {
       const { bytes } = await fromVideo(board, item, 'sound.wav', (ffmpeg, input, output) => soundtrack(ffmpeg, input, output, { signal }));
       const source = await voice.putSource({ name: 'canvas-video-check.wav', dataUrl: 'data:audio/wav;base64,' + bytes.toString('base64') });
-      let run = await voice.submit({ kind: 'stt', settings: { language: lines.length ? lineLanguage(lines.join(' ')) : 'Auto' }, sourceId: source?.id || source?.source?.id });
-      const began = Date.now();
-      while (['queued', 'running'].includes(run?.status)) { if (Date.now() - began > 5 * 60000) return null; await delay(Math.max(250, pollMs), undefined, { signal }); run = await voice.get(run.id); }
+      const run = await transcribed(await voice.submit({ kind: 'stt', settings: { language: lines.length ? lineLanguage(lines.join(' ')) : 'Auto' }, sourceId: source?.id || source?.source?.id }), signal);
       return run?.status === 'complete' && typeof run.result?.text === 'string' ? judgeSound({ lines, heard: run.result.text }) : null;
     } catch (error) { if (signal?.aborted) throw fail(499, 'Stopped.', 'canvas_stopped'); return null; }
   }
@@ -2527,7 +2534,7 @@ export async function createDirectorCanvas({ videoModelPreset = null, videoModel
     if (node.mode === 'sound') {
       const started = await musicGenerate(env, { settings: { recipeId: 'stable-audio-3-sfx', style: prompt, maxDuration: Math.min(120, node.seconds || 60), seed: seed() }, ...binding(board) }), promptId = started?.prompt_id || started?.job?.promptId;
       if (!ID.test(promptId || '')) throw fail(502, 'The sound could not be started.'); mark(job, promptId);
-      const done = await wait(() => musicJob(env, promptId), null, job.controller.signal, 20 * 60000), index = fileIndex(done, /\.(flac|mp3|wav|ogg)$/i); if (index < 0) throw fail(409, 'The engine finished without a sound.');
+      const done = await wait(() => musicJob(env, promptId), null, job.controller.signal, 20 * 60000, () => stopPrompt(env, promptId)), index = fileIndex(done, /\.(flac|mp3|wav|ogg)$/i); if (index < 0) throw fail(409, 'The engine finished without a sound.');
       let flatness = null; try { ffmpegPath ??= (await import('ffmpeg-static')).default; const work = join(fileRoot, 'sound-' + randomUUID()); await mkdir(work, { recursive: true });
         try { const path = join(work, 'sound.flac'); await writeFile(path, await bytesOf(board, { kind: 'audio', promptId, index, key: `${promptId}:${index}` })); flatness = await soundFlatness(ffmpegPath, path, job.controller.signal); } finally { await rm(work, { recursive: true, force: true }).catch(() => {}); } }
       catch (error) { if (error?.statusCode === 499 || job.controller.signal.aborted) throw error; }
@@ -2545,7 +2552,7 @@ export async function createDirectorCanvas({ videoModelPreset = null, videoModel
         const started = await musicGenerate(env, { settings: { style: prompt, lyrics: node.lyrics || '', maxDuration: room, seed: own }, ...binding(board) }), promptId = started?.prompt_id || started?.job?.promptId;
         if (!ID.test(promptId || '')) throw fail(502, 'The music could not be started.');
         mark(job, promptId);
-        const done = await wait(() => musicJob(env, promptId), null, job.controller.signal, 45 * 60000), index = fileIndex(done, /\.(flac|mp3|wav|ogg)$/i);
+        const done = await wait(() => musicJob(env, promptId), null, job.controller.signal, 45 * 60000, () => stopPrompt(env, promptId)), index = fileIndex(done, /\.(flac|mp3|wav|ogg)$/i);
         if (index < 0) throw fail(409, 'The engine finished without music.');
         made = { promptId, index }; const length = await lengthOfSong(board, { kind: 'audio', promptId, index, key: `${promptId}:${index}` }, job.controller.signal);
         cut = Number.isFinite(length) && length >= room - .5;
@@ -2767,7 +2774,7 @@ export async function createDirectorCanvas({ videoModelPreset = null, videoModel
   async function upscaled(boardId, source, signal) { const env = owned(boardId).environmentId;
     const began = await imageEdit.upscale(env, { sourceId: sourceId(await imageEdit.source(env, source)) }), started = began?.promptId || began?.job?.promptId;
     if (!ID.test(started || '')) throw fail(502, 'The larger picture could not be started.'); await madeOn(boardId, started);
-    const done = await wait(() => imageEdit.getJob(env, started), null, signal, 5 * 60000), index = fileIndex(done, /\.(png|jpe?g|webp)$/i); if (index < 0) throw fail(409, 'The engine finished without a picture.');
+    const done = await wait(() => imageEdit.getJob(env, started), null, signal, 5 * 60000, () => stopPrompt(env, started)), index = fileIndex(done, /\.(png|jpe?g|webp)$/i); if (index < 0) throw fail(409, 'The engine finished without a picture.');
     return { started, index }; }
   // A frame of an angle set made twice as large (they are cut from turning videos, 768 pixels wide): its JPEG, or null when
   // it is already large or cannot be made larger here.

@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { waitForJob } from './job-wait.mjs';
 
 // The first picture of a new install: the AI turns the user's idea into a
 // prompt and picks one of three image models, the app downloads what is
@@ -87,11 +88,14 @@ export function createFirstPicture({ ask, listEnvironments, modelHub, comfyReque
     const [width, height] = SHAPES[current.shape];
     const settings = { recipeId: model(current.model).recipeId, prompt: current.prompt, width, height, generation: { seed: Math.floor(Math.random() * 2 ** 32) } };
     let result = await comfyRequest('POST', `${base}/generate`, { requestId: current.requestId, settings, name: current.name });
-    while (!['complete', 'failed', 'canceled', 'error', 'unknown'].includes(result.status)) {
-      if (current.controller.signal.aborted) throw fail(409, 'The first picture was stopped.', 'stopped');
+    const over = job => ['complete', 'failed', 'canceled', 'error', 'unknown'].includes(job.status);
+    if (!over(result)) {
       if (result.progress) current.progress = result.progress;
-      await sleep(1200);
-      result = await comfyRequest('GET', `${base}/jobs/${current.requestId}`);
+      // Stopped, the picture's own ComfyUI prompt is cancelled too.
+      result = await waitForJob({ signal: current.controller.signal, intervalMs: 1200, sleepFirst: true, sleep: ms => sleep(ms), done: over,
+        stopped: () => fail(409, 'The first picture was stopped.', 'stopped'),
+        cancel: () => result.promptId && comfyRequest('POST', `/api/comfy/environments/${encodeURIComponent(current.environmentId)}/cancel`, { promptId: result.promptId }),
+        read: async () => { const job = await comfyRequest('GET', `${base}/jobs/${current.requestId}`); if (job.promptId) result = job; if (job.progress) current.progress = job.progress; return job; } });
     }
     if (result.status !== 'complete' || !result.outputs?.length) throw fail(502, 'The image model did not finish the picture.', 'generate-failed');
     current.status = 'saving';

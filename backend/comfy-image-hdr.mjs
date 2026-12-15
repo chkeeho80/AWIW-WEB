@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
+import { waitForComfyPrompt, comfyHistoryError } from './job-wait.mjs';
 
 const fail=(statusCode,message)=>Object.assign(new Error(message),{statusCode});
 const nodes=['ImageSDRToHDR','ImageColorSpace','SaveImageAdvanced'];
@@ -16,7 +17,7 @@ export function imageHdrWorkflow({image,prefix,targetNits=650}) {
 
 // Use Comfy's shipped conversion and color management, with the same registered
 // environment, authenticated transport and tracked job admission as generation.
-export function createComfyImageHdr({getEnvironment,request,submit,refreshHistory,isBusy=()=>false,wait=delay,timeoutMs=180000}={}){
+export function createComfyImageHdr({getEnvironment,request,submit,refreshHistory,cancel,isBusy=()=>false,wait=delay,timeoutMs=180000}={}){
   const active=new Set();
   async function capabilities(environmentId){
     if(!environmentId)return {available:false,reason:'Choose a ComfyUI execution environment for HDR export.'};
@@ -44,14 +45,9 @@ export function createComfyImageHdr({getEnvironment,request,submit,refreshHistor
       const prefix='.awiw-image-previews/hdr-process-'+nonce;graph['3'].inputs.filename_prefix=prefix+'/HDR';graph['5'].inputs.filename_prefix=prefix+'/SDR-preview';
       const submitted=await submit(item,{name:'HDR image export',workflow:graph,...(executionBinding?{executionBinding}:{})});promptId=submitted.prompt_id||submitted.promptId;
       if(typeof promptId!=='string'||!promptId)throw fail(502,'ComfyUI did not confirm HDR export. Check its queue before trying again.');
-      const started=Date.now();let record;
-      while(Date.now()-started<timeoutMs){
-        signal?.throwIfAborted();const history=await request(item,'history/'+encodeURIComponent(promptId),{signal});record=history?.[promptId];
-        if(record?.status?.status_str==='error')throw fail(422,'ComfyUI could not export HDR. '+String(record.status.messages?.find(row=>row[0]==='execution_error')?.[1]?.exception_message||'Check the ComfyUI output log.').slice(0,500));
-        if(record?.status?.completed)break;
-        await wait(500,undefined,{signal});
-      }
-      if(!record?.status?.completed)throw fail(504,'HDR export is still in the ComfyUI queue. Check its status before starting another export.');
+      const record=await waitForComfyPrompt({request,item,promptId,signal,intervalMs:500,timeoutMs,cancel,
+        timedOut:()=>fail(504,'HDR export is still in the ComfyUI queue. Check its status before starting another export.'),sleep:(ms,s)=>wait(ms,undefined,s?{signal:s}:undefined)});
+      if(comfyHistoryError(record)!==null)throw fail(422,'ComfyUI could not export HDR. '+(comfyHistoryError(record)||'Check the ComfyUI output log.').slice(0,500));
       async function output(node,extension){
         const file=record.outputs?.[node]?.images?.[0];
         if(!file||typeof file.filename!=='string'||!file.filename.endsWith(extension)||/[\\/\x00-\x1f]/.test(file.filename)||file.type!=='output'||String(file.subfolder).replaceAll('\\','/')!==prefix)throw fail(502,'ComfyUI did not return the expected HDR image and SDR preview.');
