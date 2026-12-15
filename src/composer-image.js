@@ -923,7 +923,7 @@ export function createImageComposer({escapeHtml,icon=()=>'',toast=()=>{},navigat
   }
   async function checkLiveEnvironment(){
     if(!host||checking||liveChecking)return;liveChecking=true;const own=epoch,work=readWorkContext();
-    try{const data=await api('/environments');if(own!==epoch||!sameWorkContext(work))return;builtinPreparation=readBuiltinPreparation(data.builtin);const rows=data.items||[],target={...state,environments:rows};retainComposerEnvironment(target,{busy:executionBusy()});if(own===epoch&&(target.environmentId!==state.environmentId||environmentFingerprint(rows)!==environmentStamp||!state.catalog))await refresh({silent:true,environments:rows});else{if(state.connectionError){state.connectionError='';paintConnection();}if(!executionBusy())await syncEditorEnvironment();}}
+    try{const data=await api('/environments');if(own!==epoch||!sameWorkContext(work))return;builtinPreparation=readBuiltinPreparation(data.builtin);const rows=data.items||[],target={...state,environments:rows};retainComposerEnvironment(target,{busy:executionBusy()});if(own===epoch&&(target.environmentId!==state.environmentId||environmentFingerprint(rows)!==environmentStamp||!state.catalog&&!state.offline))await refresh({silent:true,environments:rows});else{if(state.connectionError){state.connectionError='';paintConnection();}if(!executionBusy())await syncEditorEnvironment();}}
     catch(error){if(own===epoch&&sameWorkContext(work)&&error.name!=='AbortError'){state.connectionError=error.message;paintConnection();}}
     finally{if(own===epoch)liveChecking=false;}
   }

@@ -271,6 +271,11 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
   };
   const recipe = () => state.catalog?.recipes?.find(item => item.id === state.draft.recipeId);
   const restoreDraft=value=>restoreVideoDraft(value,state.catalog?.recipes?.find(item=>item.id===value?.recipeId));
+  // The last model list each ComfyUI gave. While it is off the screen keeps showing what it knew,
+  // so a work looks the same whether ComfyUI went off before or after it was opened; nothing runs.
+  // It is also kept on this computer, so a work opened while ComfyUI was off from the start looks the same.
+  const knownCatalogs=new Map(),catalogKey='awiw.composer.video.catalog.v1';
+  const knownCatalog=id=>{if(knownCatalogs.has(id))return knownCatalogs.get(id);try{const kept=JSON.parse(storage?.getItem?.(catalogKey)||'null');return kept?.environmentId===id&&kept.catalog?videoComposerCatalog(kept.catalog):null;}catch{return null;}};
   const environment = () => state.environments.find(item => item.id === state.generationEnvironmentId);
   const route = (suffix,environmentId=state.environmentId) => `/environments/${encodeURIComponent(environmentId)}${suffix}`;
   const executionRoute = suffix => route(suffix,state.generationEnvironmentId);
@@ -839,7 +844,7 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
   function readyToSubmit() {
     return generationRuntimeReady()&&!durationInputReason()&&!setupReason(state.draft,scene())&&Boolean(state.draft.prompt.trim());
   }
-  function generationRuntimeReady(){return Boolean(!readOnlyProject()&&!noticeBlocked()&&state.project&&!busyProject()&&!videoAI.busy()&&!state.conflict&&state.catalog&&!checking&&!state.loading&&!state.submitting&&!state.uncertain&&!state.uploading);}
+  function generationRuntimeReady(){return Boolean(!state.offline&&!readOnlyProject()&&!noticeBlocked()&&state.project&&!busyProject()&&!videoAI.busy()&&!state.conflict&&state.catalog&&!checking&&!state.loading&&!state.submitting&&!state.uncertain&&!state.uploading);}
   function samplingInfo(settings) {
     return videoSamplingInfo(settings, state.catalog?.recipes?.find(item => item.id === settings.recipeId), tr, composerHint);
   }
@@ -885,6 +890,7 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
   function generationReason(){
     if(readOnlyProject())return tr('legacyReadOnlyHelp');
     if(noticeBlocked())return noticeText('blocked');
+    if(state.offline)return '';
     const preparation=preparationHint();if(preparation&&!state.loading)return preparation.title+' · '+preparation.detail;
     if(!state.project)return tr('noProjectGeneration');
     if(state.loading)return tr('checking');
@@ -1108,7 +1114,7 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
     const environmentJob = !execution.active && (state.jobs.find(item=>item.status==='running') || state.jobs.find(active));
     if (environmentJob) execution = resolveVideoExecution({...options,project:{environmentId:state.environmentId,scenes:[{candidates:[environmentJob]}]},selected:null,submitting:false});
     paintStageRecipeChips();
-    paintVideoExecutionDock(host,{execution,external:Boolean(environmentJob),draft:state.draft,tr,icon,canceling:state.canceling,reason:generationReason(),readOnly:readOnlyProject(),comfyOff:state.offline&&!state.catalog});
+    paintVideoExecutionDock(host,{execution,external:Boolean(environmentJob),draft:state.draft,tr,icon,canceling:state.canceling,reason:generationReason(),readOnly:readOnlyProject(),comfyOff:state.offline});
   }
   function resultAudioView(file) {
     const clip = timelineClip(), withTrack = Boolean(file && state.project?.audioTrack && (!readOnlyProject()||state.project?.timeline?.length) && Boolean(timelineClip()) && clip && state.previewSource && sourceKey(clip.source) === sourceKey(state.previewSource));
@@ -1354,7 +1360,7 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
   }
   async function checkLiveEnvironment(){
     if(!host||checking||liveChecking)return;liveChecking=true;const own=epoch;
-    try{const data=await api('/environments');if(own!==epoch)return;builtinPreparation=readBuiltinPreparation(data.builtin);const rows=data.items||[],target={environments:rows,environmentId:state.generationEnvironmentId||state.environmentId,executionBinding:state.executionBinding};retainComposerEnvironment(target,{busy:executionBusy()});if(own===epoch&&(target.environmentId!==state.generationEnvironmentId||environmentFingerprint(rows)!==environmentStamp||!state.catalog))await refresh({silent:true,environments:rows});}
+    try{const data=await api('/environments');if(own!==epoch)return;builtinPreparation=readBuiltinPreparation(data.builtin);const rows=data.items||[],target={environments:rows,environmentId:state.generationEnvironmentId||state.environmentId,executionBinding:state.executionBinding};retainComposerEnvironment(target,{busy:executionBusy()});if(own===epoch&&(target.environmentId!==state.generationEnvironmentId||environmentFingerprint(rows)!==environmentStamp||!state.catalog&&!state.offline))await refresh({silent:true,environments:rows});}
     catch(error){if(own===epoch&&error.name!=='AbortError')state.error=error.message;}
     finally{if(own===epoch)liveChecking=false;}
   }
@@ -1371,7 +1377,7 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
       // The engine inventory and saved work are independent reads. A cold model
       // scan must not hold the user's project, preview and timeline off screen.
       const restored=await Promise.allSettled([
-        (()=>{const executionEnvironment=state.generationEnvironmentId;return api(executionRoute('/video/catalog')).then(catalog=>{if(own!==epoch||executionEnvironment!==state.generationEnvironmentId)return;state.catalog=videoComposerCatalog(catalog);state.offline=false;reportComfyEnvironment('video',executionEnvironment,false);state.draft=restoreDraft(state.draft);initializeTransientRecipe();state.starting=false;paintForm();paintResults();paintClipTools();});})(),
+        (()=>{const executionEnvironment=state.generationEnvironmentId;return api(executionRoute('/video/catalog')).then(catalog=>{if(own!==epoch||executionEnvironment!==state.generationEnvironmentId)return;state.catalog=videoComposerCatalog(catalog);knownCatalogs.set(executionEnvironment,state.catalog);try{storage?.setItem?.(catalogKey,JSON.stringify({environmentId:executionEnvironment,catalog}));}catch{/* the screen still knows it until reload */}state.offline=false;reportComfyEnvironment('video',executionEnvironment,false);state.draft=restoreDraft(state.draft);initializeTransientRecipe();state.starting=false;paintForm();paintResults();paintClipTools();});})(),
         ensureProject(),
       ]);
       for(const result of restored)if(result.status==='rejected')throw result.reason;
@@ -1382,7 +1388,7 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
       if(pendingVideo){const asset=pendingVideo;pendingVideo=null;await importVideo(asset);}
       if (pendingImage) await openPendingImage();
     } catch (error) {
-      if (own===epoch && error.name !== 'AbortError') { builtinPreparation=null;state.catalog = null; state.offline = error.messageCode === 'environmentOffline'; state.error = state.offline ? '' : error.message; reportComfyEnvironment('video', state.generationEnvironmentId, state.offline); if (state.environmentId){try{await ensureProject();await poll();if(pendingVideo){const asset=pendingVideo;pendingVideo=null;await importVideo(asset);}if(pendingImage)await openPendingImage();}catch(projectError){state.saveError=projectError.message;}} }
+      if (own===epoch && error.name !== 'AbortError') { builtinPreparation=null;state.offline = error.messageCode === 'environmentOffline'; state.catalog = state.offline ? knownCatalog(state.generationEnvironmentId) : null; if (state.catalog) { state.draft = restoreDraft(state.draft); initializeTransientRecipe(); } state.error = state.offline ? '' : error.message; reportComfyEnvironment('video', state.generationEnvironmentId, state.offline); if (state.environmentId){try{await ensureProject();await poll();if(pendingVideo){const asset=pendingVideo;pendingVideo=null;await importVideo(asset);}if(pendingImage)await openPendingImage();}catch(projectError){state.saveError=projectError.message;}} }
     } finally { if (own === epoch) { checking = false; state.loading = false; paintToolbar(); paintForm(); paintResults();paintClipTools();paintProjectHeader(); if(pendingSettings)void openPendingSettings(); } }
   }
   async function loadJob(id) {

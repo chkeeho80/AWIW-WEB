@@ -722,7 +722,7 @@ export function createMusicComposer({escapeHtml, icon = () => '', toast = () => 
   async function checkLiveEnvironment() {
     if(!host||!hasWork()||checking||liveChecking)return;
     liveChecking=true;const own=epoch;
-    try{const value=await api('/environments');if(own!==epoch)return;builtinPreparation=readBuiltinPreparation(value.builtin);const rows=value.items||[],target={...state,environments:rows};retainComposerEnvironment(target,{busy:state.submitting||state.uncertain||state.jobs.some(active)});if(own===epoch&&(target.environmentId!==state.environmentId||environmentFingerprint(rows)!==environmentStamp||!state.catalog))await refresh({silent:true,environments:rows});}
+    try{const value=await api('/environments');if(own!==epoch)return;builtinPreparation=readBuiltinPreparation(value.builtin);const rows=value.items||[],target={...state,environments:rows};retainComposerEnvironment(target,{busy:state.submitting||state.uncertain||state.jobs.some(active)});if(own===epoch&&(target.environmentId!==state.environmentId||environmentFingerprint(rows)!==environmentStamp||!state.catalog&&!state.offline))await refresh({silent:true,environments:rows});}
     catch(error){if(own===epoch&&error.name!=='AbortError')state.error=error.message;}
     finally{if(own===epoch)liveChecking=false;}
   }
