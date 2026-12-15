@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { filmShotFrames } from './film-plan.mjs';
 import { runFfmpeg } from './film-audio.mjs';
 import { nativeLines, speechRule } from './director-canvas-frames.mjs';
+import { environmentForNewWork } from '../src/composer-execution-environment.js';
 
 // A character's own voice, found on the Voice page: the video model (FastH3) makes the character say one line in three different
 // voices; the person listens and keeps one. Kept, it is the same voice file the Director canvas keeps (director-canvas/voices/<id>),
@@ -119,7 +120,7 @@ export async function createVoiceCharacterService({ dataDir, voiceRoot, environm
   }
   function environmentId() {
     const items = environments() || [];
-    const id = (items.find(item => item.defaultForNewWork) || items.find(item => item.connection === 'connected') || items[0])?.id;
+    const id = environmentForNewWork(items)?.id;
     if (!id) throw fail(409, 'Connect ComfyUI before making a character voice.');
     return id;
   }

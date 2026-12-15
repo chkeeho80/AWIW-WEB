@@ -12,7 +12,7 @@ import { placeVideoPromptDock } from './composer-video-layout.js';
 import { logicalRect, logicalViewport } from './ui-geometry.js';
 export { restoreVideoDraft, videoFrameCount } from './composer-video-settings.js';
 import { builtinPreparationHint, readBuiltinPreparation } from './comfy-preparation.js';
-import { composerExecutionBinding, composerEnvironmentBinding, newComposerEnvironment, retainComposerEnvironment, composerExecutionRequest } from './composer-execution-environment.js';
+import { composerExecutionBinding, composerEnvironmentBinding, newComposerEnvironment, retainComposerEnvironment, composerExecutionRequest, environmentFingerprint } from './composer-execution-environment.js';
 import { t, getLocale } from './i18n.js';
 import { composerHint, modelHubTarget } from './composer-hints.js';
 import { engineDown, onEngineReady, reportEngine, reportEngineError, useEngine, watchEnvironments } from './comfy-engine.js';
@@ -1353,7 +1353,6 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
       catch(error){if(error.name==='AbortError')throw error;if(current())referenceErrors.set(key,error.message);}
     }));
   }
-  const environmentFingerprint=rows=>JSON.stringify(rows.map(row=>[row.id,row.defaultForNewWork,row.currentForNewWork,row.runtimeState,row.executionBinding?.identity,row.executionBinding?.registryId,row.executionBinding?.profileRevision,row.connection]));
   const executionBusy=()=>state.submitting||state.uncertain||runtimeBusy();
   function selectCurrentExecution(){
     const activeRun=['running','stopping'].includes(state.project?.run?.status)?state.project.run:null;

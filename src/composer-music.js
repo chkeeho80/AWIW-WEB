@@ -1,6 +1,6 @@
 import { mountMusicSettingsDeck } from './composer-music-settings-deck.js';
 import { builtinPreparationHint, readBuiltinPreparation } from './comfy-preparation.js';
-import { composerExecutionBinding, composerEnvironmentBinding, newComposerEnvironment, retainComposerEnvironment, composerExecutionRequest } from './composer-execution-environment.js';
+import { composerExecutionBinding, composerEnvironmentBinding, newComposerEnvironment, retainComposerEnvironment, composerExecutionRequest, environmentFingerprint } from './composer-execution-environment.js';
 import { restoreComposerJobEnvironments, rememberComposerJobEnvironment, composerJobEnvironment, composerJobEnvironmentGroups } from './composer-job-environments.js';
 import { t, getLocale } from './i18n.js';
 import { composerHint, modelHubTarget } from './composer-hints.js';
@@ -720,7 +720,6 @@ export function createMusicComposer({escapeHtml, icon = () => '', toast = () => 
     } catch (error) { if (own === epoch && error.name !== 'AbortError') { state.historyError = `${tr('historyError')} ${error.message}`; paintResults(); } return false; }
     finally { if (own === epoch) polling = false; }
   }
-  const environmentFingerprint = rows => JSON.stringify(rows.map(row=>[row.id,row.defaultForNewWork,row.currentForNewWork,row.runtimeState,row.executionBinding?.identity,row.executionBinding?.registryId,row.executionBinding?.profileRevision,row.connection]));
   async function checkLiveEnvironment(value) {
     if(!host||!hasWork()||checking||liveChecking||host.ownerDocument.hidden)return;
     liveChecking=true;const own=epoch;

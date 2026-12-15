@@ -14,6 +14,7 @@ import { engineDown, onEngineReady, reportEngine, reportEngineError, useEngine }
 import { renderIcon } from './icons.js';
 import { motionStageLayout } from './motion-stage-layout.js';
 import { mountMotionScene } from './motion-empty-scene.js';
+import { environmentForNewWork } from './composer-execution-environment.js';
 
 const FPS = 24, CHUNK = 81, STEP = 76;
 const SIZES = { portrait: [640, 1120], landscape: [1120, 640] };
@@ -218,8 +219,7 @@ export function createMotionComposer({ escapeHtml, icon = () => '', toast = () =
   }
   async function findEnvironment() {
     const data = await api('/api/comfy/environments'), list = Array.isArray(data.items) ? data.items : [];
-    const preferred = list.find(row => row.currentForNewWork) || list.find(row => row.defaultForNewWork) || list.find(row => row.connection === 'connected') || list[0];
-    state.env = preferred?.id || '';
+    state.env = environmentForNewWork(list)?.id || '';
     if (state.env) await refreshCatalog();
   }
 

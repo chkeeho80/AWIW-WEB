@@ -9,21 +9,27 @@ export function composerExecutionBinding(value) {
 export function composerEnvironmentBinding(environments, environmentId) {
   return composerExecutionBinding(environments.find(row => row.id === environmentId)?.executionBinding);
 }
-export function newComposerEnvironment(environments, fallbackId = '') {
-  const selected = environments.find(item => item.defaultForNewWork);
+// The one rule for which ComfyUI new work uses, for every screen, the server and the AI tools.
+// The server marks the one to use now (currentForNewWork: the default if it answers, else
+// the first that answers); without that mark, the default that answers, any that answers,
+// the default even when stopped (so the screen says it is off), then the fallback or the first.
+// When every registration says whether it is the default and none is, there is no choice: null.
+export function environmentForNewWork(environments, fallbackId = '') {
+  const rows = Array.isArray(environments) ? environments : [];
+  const selected = rows.find(item => item.defaultForNewWork);
   const ready = item => item.runtimeState === 'ready' || item.runtimeState === undefined && item.connection === 'connected';
-  // The backend observes registered endpoints and marks the engine available
-  // for the next execution. A saved default may be a stopped installation.
-  const current = environments.find(item => item.currentForNewWork)
-    || (selected && ready(selected) ? selected : null) || environments.find(ready);
-  // The common manager marks every registration explicitly. An absent selected
-  // default must not degrade to whichever surviving row happens to be first.
-  if (!current && !selected && environments.length && environments.every(item => Object.hasOwn(item,'defaultForNewWork')))
-    throw failure('execution_default_unavailable','Choose a registered execution environment before generating.');
-  const row = current || selected
-    || environments.find(item => item.id === fallbackId) || environments[0];
+  const current = rows.find(item => item.currentForNewWork) || (selected && ready(selected) ? selected : null) || rows.find(ready);
+  if (current || selected) return current || selected;
+  if (rows.length && rows.every(item => Object.hasOwn(item, 'defaultForNewWork'))) return null;
+  return rows.find(item => item.id === fallbackId) || rows[0] || null;
+}
+export function newComposerEnvironment(environments, fallbackId = '') {
+  const row = environmentForNewWork(environments, fallbackId);
+  if (!row && environments.length) throw failure('execution_default_unavailable', 'Choose a registered execution environment before generating.');
   return { environmentId: row?.id || fallbackId, executionBinding: composerExecutionBinding(row?.executionBinding) };
 }
+// What about the list decides a screen's ComfyUI and how it runs; a screen reads again when this changes.
+export const environmentFingerprint = rows => JSON.stringify(rows.map(row => [row.id, row.defaultForNewWork, row.currentForNewWork, row.runtimeState, row.executionBinding?.identity, row.executionBinding?.registryId, row.executionBinding?.profileRevision, row.connection]));
 export function retainComposerEnvironment(state, { busy = false } = {}) {
   // Keep in-flight/recovery requests with their admitted owner. Changing the
   // default never redirects a submitted job or a cancellation to another engine.

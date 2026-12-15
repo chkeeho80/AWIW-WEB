@@ -10,6 +10,7 @@ import {renderVideoEditStage,renderVideoEditEmpty,createVideoEditFilm,createVide
 import {createEditVideoUpscale,videoEditUpscaleStatus,videoEditUpscaleWithDefaults} from './edit-video-upscale.js';
 import {createVideoEditHistory,videoEditIdentifier,videoEditFingerprint,videoEditRenderFingerprint,videoEditMediaUrl,setVideoEditField,changeVideoEditCaption,videoEditCaptionCues} from './edit-video-state.js';
 import {renderVideoEditDialogs,renderVideoEditSavedRows,videoEditResultState,editVideoText as tr} from './edit-video-view.js';
+import { environmentForNewWork } from './composer-execution-environment.js';
 
 const STORAGE='awiw.edit.video.v1',ROOT='/api/edit-video',copy=value=>JSON.parse(JSON.stringify(value));
 const running=job=>['queued','running','stopping'].includes(job?.status);
@@ -47,12 +48,12 @@ export function createVideoEditor({icon=()=>'',toast=()=>{},navigate=()=>{},fetc
     if(!state.draft||!host)return;
     const own=epoch,workId=state.work?.id;
     if(!Array.isArray(state.upscaleEnvironments)){
-      try{const response=await fetcher('/api/comfy/environments',{signal:requests?.signal}),value=await response.json();if(!response.ok||!Array.isArray(value.items))throw new Error(tr('upscaleUnavailable'));if(!workCurrent(own,workId))return;state.upscaleEnvironments=value.items.filter(item=>videoEditIdentifier(item.id)).map(item=>({id:item.id,name:String(item.name||item.id),defaultForNewWork:item.defaultForNewWork===true}));}
+      try{const response=await fetcher('/api/comfy/environments',{signal:requests?.signal}),value=await response.json();if(!response.ok||!Array.isArray(value.items))throw new Error(tr('upscaleUnavailable'));if(!workCurrent(own,workId))return;state.upscaleEnvironments=value.items.filter(item=>videoEditIdentifier(item.id)).map(item=>({id:item.id,name:String(item.name||item.id),defaultForNewWork:item.defaultForNewWork===true,currentForNewWork:item.currentForNewWork===true,runtimeState:item.runtimeState,connection:item.connection}));}
       catch(problem){if(workCurrent(own,workId)&&problem.name!=='AbortError'){state.upscaleError=tr('upscaleUnavailable');patch();}return;}
     }
     if(!workCurrent(own,workId))return;
     state.draft.upscale=videoEditUpscaleWithDefaults(state.draft.upscale);
-    if(!state.draft.upscale.environmentId&&(state.panel==='upscale'||state.draft.upscale.enabled))state.draft.upscale.environmentId=state.upscaleEnvironments?.find(item=>item.defaultForNewWork)?.id||'';
+    if(!state.draft.upscale.environmentId&&(state.panel==='upscale'||state.draft.upscale.enabled))state.draft.upscale.environmentId=environmentForNewWork(state.upscaleEnvironments)?.id||'';
     const environmentId=state.draft.upscale.environmentId;
     if(environmentId&&(force||upscaleKey!==environmentId)){upscaleKey=environmentId;await upscaler.load(environmentId);}
     else patch();

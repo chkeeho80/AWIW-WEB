@@ -1,6 +1,7 @@
 import * as z from 'zod/v4';
 import { readonlyHints } from './tool-support.mjs';
 import { CANVAS_RECIPES, CANVAS_RECIPE_SETS } from '../src/canvas-recipes.js';
+import { environmentForNewWork } from '../src/composer-execution-environment.js';
 
 // The Director canvas and these tools share one owner (/api/canvas). A tool
 // takes the same steps a person takes on the screen — put a card down, wire
@@ -82,8 +83,8 @@ export function createAppCanvasTools(http) {
       return { ...(input.kind === 'image' ? { models: (catalog.recipes || []).filter(row => row.available && row.defaultReady && !row.setupRequired).map(row => ({ recipeId: row.id, name: row.name, ...(row.modelSelection ? { checkpoints: row.modelChoices || [] } : {}) })) } : {}),
         loras: loras.slice(0, 200), ...(loras.length > 200 ? { moreLoras: loras.length - 200 } : {}) }; });
   add('board_create', 'Create a canvas', 'Create a new empty canvas. It makes pictures and videos with the engine currently chosen for new work.', { name: text(160) }, false, async (input, options) => {
-    const list = (await request({ path: '/api/comfy/environments' }, options))?.items || [], ready = row => row.runtimeState === 'ready' || row.runtimeState === undefined && row.connection === 'connected';
-    const chosen = list.find(row => row.currentForNewWork) || list.find(row => row.defaultForNewWork && ready(row)) || list.find(ready) || list.find(row => row.defaultForNewWork) || list[0];
+    const list = (await request({ path: '/api/comfy/environments' }, options))?.items || [];
+    const chosen = environmentForNewWork(list);
     if (!chosen) throw fail(409, 'No engine is registered. Start ComfyUI in the app first.');
     const board = await request({ method: 'POST', path: root, body: { name: input.name, environmentId: chosen.id, ...(chosen.executionBinding ? { executionBinding: chosen.executionBinding } : {}) } }, options);
     return { boardId: board.id, name: board.name, layoutRevision: board.layoutRevision }; });

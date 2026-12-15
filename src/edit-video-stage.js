@@ -10,6 +10,7 @@ import { videoEditUpscaleStatus, videoEditUpscaleWithDefaults } from './edit-vid
 import { videoEditResultState } from './edit-video-view.js';
 import { createImagePostprocessingSignature } from './image-postprocessing-signature.js';
 import './locales/edit-video-stage.js';
+import { environmentForNewWork } from './composer-execution-environment.js';
 
 const tr = (key, values) => t('editVideoStage.' + key, values);
 const h = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
@@ -169,7 +170,7 @@ export function createVideoEditStage({ host, bridge }) {
   const probe = doc.createElement('canvas');
   const sig = createImagePostprocessingSignature({ fetcher: bridge.fetcher, esc: h, host: 'video', adapter: sigAdapter, getEnvironmentId: () => environmentId,
     isBusy: () => Boolean(state.loading || state.importing || state.conflict || running(state.job)), onChange: keepSignature });
-  void bridge.fetcher('/api/comfy/environments', { signal }).then(response => response.json()).then(value => { const items = Array.isArray(value?.items) ? value.items : []; environmentId = String((items.find(item => item.defaultForNewWork) || items[0])?.id || ''); }).catch(() => {});
+  void bridge.fetcher('/api/comfy/environments', { signal }).then(response => response.json()).then(value => { const items = Array.isArray(value?.items) ? value.items : []; environmentId = String(environmentForNewWork(items)?.id || ''); }).catch(() => {});
   const sigValue = mark => mark?.enabled && mark.type === 'signature' && mark.signature ? mark.signature : null;
   // what the panel shows → the work's watermark (a signature replaces an earlier words/picture watermark)
   function keepSignature() {

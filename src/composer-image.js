@@ -4,7 +4,7 @@ import { imageRecentWorkItem, imageRecentWorkRequests } from './composer-recent-
 export { imageRecentWorkItem, imageRecentWorkRequests } from './composer-recent-image.js';
 import { builtinPreparationHint, readBuiltinPreparation } from './comfy-preparation.js';
 import { engineDown, onEngineReady, reportEngine, reportEngineError, useEngine, watchEnvironments } from './comfy-engine.js';
-import { composerExecutionBinding, composerEnvironmentBinding, newComposerEnvironment, retainComposerEnvironment, composerExecutionRequest } from './composer-execution-environment.js';
+import { composerExecutionBinding, composerEnvironmentBinding, newComposerEnvironment, retainComposerEnvironment, composerExecutionRequest, environmentFingerprint } from './composer-execution-environment.js';
 import { restoreComposerJobEnvironments, rememberComposerJobEnvironment, composerJobEnvironment, composerJobEnvironmentGroups } from './composer-job-environments.js';
 import { t, getLocale } from './i18n.js';
 import { composerHint, modelHubTarget } from './composer-hints.js';
@@ -915,7 +915,6 @@ export function createImageComposer({escapeHtml,icon=()=>'',toast=()=>{},navigat
     persist();paintForm();
   }
   function resetEnvironment(id){Object.assign(state,{environmentId:id,executionBinding:composerEnvironmentBinding(state.environments,id),catalog:null,loading:true,canceling:false,jobs:[],selected:null,selectedId:'',file:0,uncertain:false,error:'',connectionError:'',historyError:''});}
-  const environmentFingerprint=rows=>JSON.stringify(rows.map(row=>[row.id,row.defaultForNewWork,row.currentForNewWork,row.runtimeState,row.executionBinding?.identity,row.executionBinding?.registryId,row.executionBinding?.profileRevision,row.connection]));
   async function syncEditorEnvironment({force=false}={}){
     // Opening a source supplies its engine explicitly. An empty, hidden editor
     // does not need to reload its catalog during every availability check.

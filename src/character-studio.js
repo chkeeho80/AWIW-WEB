@@ -27,6 +27,7 @@ import { ss, noteStudioFlight, mountStudioStage } from './character-studio-stage
 import { rr, ROOM_ROLES, characterRoomView, mountCharacterRoom, mountCharacterPick } from './character-room.js';
 import { createCharacterRoomVoice } from './character-room-voice.js';
 import { normalizeCharacterGeneration, characterReferencePrompt, characterCandidatePrompt, characterIsDeleted, characterIsPurged, createCharacterVariant, createPurgedCharacter, characterReferenceUsesSourceAppearance, characterVersionView, characterVersionNeedsRepresentative } from './character-studio-state.js';
+import { environmentForNewWork } from './composer-execution-environment.js';
 // Appearance values that are numbers: every one in the range can be chosen from the list or typed.
 const NUMBER_FIELDS = { age: [CHARACTER_AGE_MIN, CHARACTER_AGE_MAX], height: [CHARACTER_HEIGHT_MIN, CHARACTER_HEIGHT_MAX] };
 
@@ -89,7 +90,7 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},openVideo,openIm
     if(remoteDraft&&!collection.items.some(item=>item.id===id))collection.items.push(structuredClone(remoteDraft));
     if(!showCharacter(id))return false;await persist({touch:false});if(visible())await refresh();return true;
   }
-  const effectiveEnvironment = draft => environments.some(row=>row.id===draft?.environmentId)?draft.environmentId:(environments.find(row=>row.defaultForNewWork)||environments[0])?.id||'';
+  const effectiveEnvironment = draft => environments.some(row=>row.id===draft?.environmentId)?draft.environmentId:environmentForNewWork(environments)?.id||'';
   const nativeBusy = () => collection.items.some(item=>item.jobs.some(job=>!terminal(job)));
   const busy = () => editOpening||!sharedReady||nativeBusy()||Boolean(referenceQueue?.isRunning());
   const pending = () => collection.items.flatMap(draft=>draft.jobs.filter(job=>!terminal(job)).map(job=>({draft,job})));
