@@ -1,3 +1,5 @@
+import { imageEditNeedsPreparation } from './image-edit-assistance.js';
+
 // A permission exists only between an explicit modal confirmation and admission
 // of that exact draft. The key cannot survive JSON, history or a page reload.
 const permissions=new WeakMap();
@@ -9,25 +11,24 @@ const verified=result=>result?.status==='ready' && result.environment?.environme
 
 // The same local CPU assistant used for whole-image descriptions. No image,
 // asset metadata, chat context or model names are sent for translation.
-function englishOption(dialog,{prompt,environment,L,signal,valid}) {
+function prepareEnglish(dialog,{prompt,environment,L,signal,valid}) {
   const field=dialog.querySelector('[data-rm-english]');
-  const prepare=dialog.querySelector('[data-rm-translate]');
+  const retry=dialog.querySelector('[data-rm-retry]');
   const permit=dialog.querySelector('[data-rm-permit]');
   const note=dialog.querySelector('[data-rm-language]');
-  const help=note.textContent;
+  const usable=value=>/[a-z]/i.test(value) && !imageEditNeedsPreparation({replacementPrompt:value});
+  const read=()=>!field.readOnly && usable(field.value) ? field.value.trim() : '';
   function sync() {
-    const value=field.value.trim();
-    prepare.disabled=!!value || field.readOnly;
-    permit.disabled=field.readOnly || (!!value && !/[a-z]/i.test(value));
-    note.textContent=!value?help:permit.disabled ? L('영어 설명을 입력해 주세요.','Enter an English description.') :
-      L('위 조합에 이 영어 문장을 사용해요. 비우면 원문을 사용해요.','This text replaces the original for this image. Clear it to use the original.');
+    permit.disabled=!read();
+    retry.hidden=field.readOnly || !!field.value.trim();
+    note.textContent=field.readOnly ? L('로컬 AI가 영어 문장을 준비하고 있어요…','Preparing the English prompt locally…') :
+      permit.disabled ? L('장면을 영어로 설명해 주세요. 그림에 넣을 한글은 따옴표로 감싸 주세요.','Describe the scene in English. Put Korean lettering in quotes.') :
+        L('이 문장으로 생성해요. 원하는 대로 수정할 수 있어요.','This prompt will be used for generation. You can edit it here.');
   }
-  field.addEventListener('input',sync);
-  prepare.addEventListener('click',async event=>{
-    if (!event.isTrusted || prepare.disabled || !valid() || signal.aborted) return;
+  async function prepare() {
+    if (field.readOnly || field.value.trim() || signal.aborted || !valid()) return;
     field.readOnly=true;
     sync();
-    note.textContent=L('로컬 AI가 영어로 옮기고 있어요…','Translating locally…');
     try {
       const url='/api/comfy/environments/'+encodeURIComponent(environment.environmentId)+'/image/edit/prompt-assist/prepare';
       const response=await fetch(url,{method:'POST',signal,cache:'no-store',
@@ -38,19 +39,21 @@ function englishOption(dialog,{prompt,environment,L,signal,valid}) {
       const result=await response.json();
       const english=result.prepared?.replacementPrompt;
       if (result.method!=='local-ai' || result.original?.replacementPrompt!==prompt ||
-          typeof english!=='string' || !/[a-z]/i.test(english) || english.length>field.maxLength) throw new Error();
+          typeof english!=='string' || !usable(english) || english.length>field.maxLength) throw new Error();
       if (!signal.aborted && valid()) field.value=english.trim();
     } catch { /* Keep the original and offer manual input. */ }
     finally {
       if (!signal.aborted) {
         field.readOnly=false;
         sync();
-        if (!field.value) note.textContent=L('영어 초안을 준비할 수 없어요. 직접 입력하거나 원문을 사용할 수 있어요.','Local translation unavailable. Enter English or use the original.');
-        field.focus();
+        if (!field.value) note.textContent=L('영어 문장을 준비하지 못했어요. 다시 시도하거나 직접 입력해 주세요.','Could not prepare the English prompt. Retry or enter it here.');
       }
     }
-  });
-  return ()=>field.value.trim()||prompt;
+  }
+  field.addEventListener('input',sync);
+  retry.addEventListener('click',event=>{if (event.isTrusted) void prepare();});
+  void prepare();
+  return read;
 }
 
 function confirmPicture({doc,prompt,item,settings,environment,signal,L,esc,valid}) {
@@ -59,10 +62,7 @@ function confirmPicture({doc,prompt,item,settings,environment,signal,L,esc,valid
   dialog.className='rm-one-picture';
   dialog.setAttribute('aria-labelledby','rm-one-title');
   const clues=[...item.terms.slice(0,3)];
-  const korean=/[가-힣]/u.test(prompt);
-  const languageHelp=settings.recipeId==='flux1-dev'
-    ? L('FLUX.1 Dev는 한국어 단어를 놓칠 수 있어요. 영어로 장면을 설명하면 더 정확하게 전달돼요.','FLUX.1 Dev may miss Korean words. An English description can help.')
-    : L('비워 두면 원문으로 생성해요.','Leave blank to use the original.');
+  const korean=imageEditNeedsPreparation({replacementPrompt:prompt}) || (/[가-힣]/u.test(prompt) && !/[a-z]/i.test(prompt));
   if (item.count) clues.push(L(`함께 사용 ${item.count}회`,`Used together ${item.count} times`));
   dialog.innerHTML=`<div class="rm-one-body">
     <div class="rm-one-brand"><i aria-hidden="true">✦</i> REMINIQUE</div>
@@ -70,11 +70,10 @@ function confirmPicture({doc,prompt,item,settings,environment,signal,L,esc,valid
     <p class="rm-one-reason">${esc(clues.join(' · '))}</p>
     <div class="rm-one-description" tabindex="0">${esc(prompt)}</div>
     ${korean?`<div class="rm-one-language">
-      <label for="rm-one-english">${L('생성용 영어 문장 · 선택','English prompt · Optional')}</label>
-      <button type="button" data-rm-translate>${L('로컬 AI로 번역','Translate locally')}</button>
-      <textarea data-rm-english id="rm-one-english" rows="3" maxlength="8000" aria-describedby="rm-one-language-note"
-        placeholder="${L('비워 두면 원문을 사용해요','Leave blank to use the original')}"></textarea>
-      <small data-rm-language id="rm-one-language-note" role="status">${languageHelp}</small>
+      <label for="rm-one-english">${L('생성용 영어 문장','English prompt')}</label>
+      <button type="button" data-rm-retry hidden>${L('다시 시도','Retry')}</button>
+      <textarea data-rm-english id="rm-one-english" rows="3" maxlength="8000" aria-describedby="rm-one-language-note"></textarea>
+      <small data-rm-language id="rm-one-language-note" role="status"></small>
     </div>`:''}
     <dl><dt>${L('기본 모델','Base model')}</dt><dd>${esc(settings.modelName)}</dd>
       ${settings.loras.map(row=>`<dt>LoRA</dt><dd>${esc(row.name)}
@@ -83,11 +82,11 @@ function confirmPicture({doc,prompt,item,settings,environment,signal,L,esc,valid
     </dl>
     <p class="rm-one-explain">${L('이미지 만들기의 새 작업에서 한 장을 생성하고 저장해요. 이번 허용은 다음 작업에 적용되지 않아요.','Creates and saves one image in a new Image Composer work. Permission ends with this request.')}</p>
     <footer><button type="button" data-rm-cancel autofocus>${L('취소','Cancel')}</button>
-    <button type="button" data-rm-permit>${L('이번 한 장만 허용','Allow one image')}</button></footer>
+    <button type="button" data-rm-permit${korean?' disabled':''}>${L('이번 한 장만 허용','Allow one image')}</button></footer>
   </div>`;
   doc.body.append(dialog);
   const translation=new AbortController();
-  const readPrompt=korean?englishOption(dialog,{prompt,environment,L,valid,signal:translation.signal}):()=>prompt;
+  let readPrompt=()=>prompt;
   return new Promise(resolve=>{
     let done=false;
     const finish=accepted=>{
@@ -108,9 +107,15 @@ function confirmPicture({doc,prompt,item,settings,environment,signal,L,esc,valid
     dialog.addEventListener('close',cancel);
     dialog.querySelector('[data-rm-cancel]').addEventListener('click',cancel);
     dialog.querySelector('[data-rm-permit]').addEventListener('click',event=>{
-      if (event.isTrusted && !event.currentTarget?.disabled && dialog.open && !doc.hidden && !signal.aborted) finish(readPrompt());
+      if (event.isTrusted && !event.currentTarget?.disabled && dialog.open && !doc.hidden && !signal.aborted) {
+        const value=readPrompt();
+        if (value) finish(value);
+      }
     });
-    try {dialog.showModal();} catch {cancel();}
+    try {
+      dialog.showModal();
+      if (korean) readPrompt=prepareEnglish(dialog,{prompt,environment,L,valid,signal:translation.signal});
+    } catch {cancel();}
   });
 }
 
