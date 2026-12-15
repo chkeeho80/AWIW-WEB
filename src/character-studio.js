@@ -1,3 +1,4 @@
+import { reportComfyEnvironment, onComfyOnline } from './comfy-off-notice.js';
 import { t, getLocale } from './i18n.js';
 import './locales/character-studio.js';
 import './locales/character-evolution.js';
@@ -49,7 +50,7 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},openVideo,openIm
   const permanentDeletion=createCharacterDeletionDialog({getRoot:()=>host,fetcher,escapeHtml:esc,
     isCurrent:snapshot=>Boolean(host&&sharedStatus.revision===snapshot.revision&&collection?.items.some(row=>row.id===snapshot.id&&characterIsDeleted(row)))});
   const mediaPreview=createProductionMediaPreview({getRoot:()=>host,labels:key=>tr({preview:'viewLarger',close:'closePreview',error:'previewError'}[key])});
-  let environments=[], catalog=null, editCatalog=null, catalogEnvironmentId='',connectionError='', selectedAsset='', activeGroup='identity',sourceTarget='',sourceSelection=0;
+  let environments=[], catalog=null, editCatalog=null, catalogEnvironmentId='',connectionError='',comfyOff=false, selectedAsset='', activeGroup='identity',sourceTarget='',sourceSelection=0;
   let sharedReady=readOnly,sharedStatus={phase:'loading'},saveTimer=null,dirty=false,editVersion=0,generationRole='',loraTarget='candidate',workQuery='',syncPaintNeeded=false,syncRefreshNeeded=false,syncPaintTimer=null;
   let libraryMode='works',lifecycleRequest=null,referenceQueue=null,queuePlanId='',queueLoadedSignature='',queueRestoring=false,versionFocusId='',editOpening=false,home=true,pendingOpenId='',presentationEpoch=0,reviewRole='',entryInitialized=false;
   const jobWaiters=new Map(),appliedEditTokens=new Set();
@@ -935,6 +936,8 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},openVideo,openIm
       versionFocusId='';profilePanel.setCollapsed(false);const input=host.querySelector('[data-cs-version-prompt]');input?.focus();
     }
   }
+  // ComfyUI off is said once, under the composer; this screen reads its catalog again the moment it is on.
+  onComfyOnline(()=>{if(comfyOff)void refresh();});
   async function refresh() {
     syncRefreshNeeded=false;restoreQueueView();const epoch=++loadEpoch, draft=home?null:current();catalog=null;editCatalog=null;catalogEnvironmentId='';if(!draft){loading=false;paint();schedule();return;}
     loading=true;connectionError='';paint();
@@ -942,9 +945,9 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},openVideo,openIm
       const data=await api.environments();if(epoch!==loadEpoch)return;
       environments=data.items||[];
       const environmentId=effectiveEnvironment(draft);
-      if(environmentId){const rows=await Promise.allSettled([api.catalog(environmentId),api.editCatalog(environmentId)]);if(epoch!==loadEpoch)return;if(rows[0].status==='fulfilled'){catalog=rows[0].value;catalogEnvironmentId=environmentId;}else throw rows[0].reason;editCatalog=rows[1].status==='fulfilled'?rows[1].value:null;}
-      else{catalog=null;editCatalog=null;}
-    }catch(error){if(epoch===loadEpoch){connectionError=error.message;catalog=null;editCatalog=null;}}
+      if(environmentId){const rows=await Promise.allSettled([api.catalog(environmentId),api.editCatalog(environmentId)]);if(epoch!==loadEpoch)return;if(rows[0].status==='fulfilled'){catalog=rows[0].value;catalogEnvironmentId=environmentId;comfyOff=false;reportComfyEnvironment('character',environmentId,false);}else throw rows[0].reason;editCatalog=rows[1].status==='fulfilled'?rows[1].value:null;}
+      else{catalog=null;editCatalog=null;comfyOff=false;reportComfyEnvironment('character','',false);}
+    }catch(error){if(epoch===loadEpoch){comfyOff=error.messageCode==='environmentOffline';connectionError=comfyOff?'':error.message;catalog=null;editCatalog=null;reportComfyEnvironment('character',comfyOff?effectiveEnvironment(draft):'',comfyOff);}}
     finally{if(epoch===loadEpoch){loading=false;paint();schedule();}}
   }
   function addDraft(variant=false,{entry=false}={}) {

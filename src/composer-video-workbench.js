@@ -25,14 +25,15 @@ export function paintVideoSettingsSummary(host, draft, tr) {
   text(host, '[data-cv-summary=output]', draft.output.format.toUpperCase());
 }
 
-export function paintVideoExecutionDock(host, {execution:view,external=false,draft,tr,canceling=false,reason='',readOnly=false}) {
+export function paintVideoExecutionDock(host, {execution:view,external=false,draft,tr,canceling=false,reason='',readOnly=false,comfyOff=false}) {
   const dock=host.querySelector('[data-cv-execution]'); if(!dock)return;
   const title=external ? tr('environmentActivity')+' · '+tr(view.state==='canceling'?'execution_canceling':'stage_'+view.stage) : ['running','queued'].includes(view.state)?tr('stage_'+view.stage):tr('execution_'+view.state);
   const specification=`${draft.width} × ${draft.height} · ${Number((draft.frames/draft.fps).toFixed(2))} ${tr('secondsShort')} · ${draft.fps} fps`;
   const detail=view.active&&view.stage==='preparing-sampling' ? [view.detail,tr('samplingPreparingHelp')].filter(Boolean).join(' · ') : (!view.active&&reason)||view.detail||(view.active?tr('background'):specification);
   const archived=readOnly&&!external&&!view.active;
   const blockedSetup=!readOnly&&!external&&!view.active&&view.state!=='disconnected'&&Boolean(reason);
-  const idle=archived ? {state:'ready',title:tr('legacyReadOnlyTitle'),detail:tr('legacyReadOnlyHelp'),elapsedMs:null}
+  const idle=comfyOff&&!archived&&!external&&!view.active ? {state:'blocked',title:'',detail:'',elapsedMs:null}
+    : archived ? {state:'ready',title:tr('legacyReadOnlyTitle'),detail:tr('legacyReadOnlyHelp'),elapsedMs:null}
     : blockedSetup ? {state:'blocked',title:tr('execution_blocked'),detail:reason,elapsedMs:null} : {};
   paintComposerExecution(dock,{...view,title,detail,...idle,progressLabel:tr('progress'),elapsedLabel:tr('elapsed')});
   // While making, the one-line row shows only the stage: what was said beside it stays in the title's tooltip.

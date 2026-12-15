@@ -1494,10 +1494,12 @@
 :root[data-ui-viewport=wide] #main .cvoice-workspace .cvoice-result-card .cvoice-result { width:min(720px,100%); height:auto; margin:96px auto 0; align-content:start; align-self:flex-start; }
 /* A saved multi-clip work (view only): its "play the sequence" line starts below the page's own tools. */
 :root[data-ui=studio][data-ui-viewport=wide][data-studio-page=video] #main .video-studio[data-video-readonly=true] .cv-result-heading { margin-top:44px; }
-/* ComfyUI off: one line centred under the composer on every make screen, outside the composer so nothing in it can run into the line. The composer steps up to make room; the composers' own off notes and Launcher buttons step aside while it shows. */
+/* ComfyUI off: one line centred under the composer on every make screen, outside the composer so nothing in it can run into the line. The composer steps up to make room. It is the only off message: the composers draw none of their own. */
 :root[data-comfy-off-notice] #main :is(.ci-v2-dock,.cv-prompt-dock-wrap,.cm-dock,.cmo-dock,.cs-stage-dock) { translate:0 -42px; }
 #main .comfy-off-notice { position:absolute; left:50%; bottom:20px; z-index:5; display:flex; align-items:center; gap:12px; height:32px; white-space:nowrap; transform:translateX(-50%); font-size:13px; font-weight:500; color:var(--muted); animation:comfy-off-in .5s cubic-bezier(.2,.8,.2,1); }
 @keyframes comfy-off-in { from { opacity:0; transform:translate(-50%,8px); } }
+#main [data-composer-start] > .comfy-off-notice.is-start { position:relative; left:auto; bottom:auto; transform:none; width:max-content; margin:28px auto 0; animation-name:comfy-off-rise; }
+@keyframes comfy-off-rise { from { opacity:0; transform:translateY(8px); } }
 #main .comfy-off-notice > i { flex:none; width:7px; height:7px; border-radius:50%; background:#f0b357; animation:comfy-off-breathe 2.4s ease-in-out infinite; }
 @keyframes comfy-off-breathe { 0%,100% { box-shadow:0 0 0 0 rgba(240,179,87,.45); } 50% { box-shadow:0 0 0 6px rgba(240,179,87,0); } }
 #main .comfy-off-notice > [role=status] { color:var(--ink); }
@@ -1512,9 +1514,4 @@
 #main .comfy-off-notice:is([data-phase=failed],[data-phase=slow]) > i { background:var(--danger); animation:none; }
 #main .comfy-off-notice:is([data-phase=failed],[data-phase=slow]) button { background:color-mix(in srgb,var(--ink) 7%,transparent); color:var(--ink); }
 #main .comfy-off-notice:is([data-phase=failed],[data-phase=slow]) button:hover { background:color-mix(in srgb,var(--ink) 12%,transparent); }
-:root[data-comfy-off-notice] #main footer.creation-dock:is([data-state=disconnected],[data-state=blocked]) .creation-dock-status,
-:root[data-comfy-off-notice] #main :is([data-ci-action=launcher],[data-cm-action=launcher],[data-cv-action=launcher]),
-:root[data-comfy-off-notice] #main .cs-stage-dock .cs-error,
-:root[data-comfy-off-notice] #main [data-cm-history-error],
-:root[data-comfy-off-notice] #main [data-cmo-region=notice]:has([data-cmo-offline]) { display:none !important; }
 @media (prefers-reduced-motion:reduce) { :root:not([data-motion=full]) #main .comfy-off-notice, :root:not([data-motion=full]) #main .comfy-off-notice > i { animation:none; } }

@@ -21,6 +21,8 @@ export function paintComposerExecution(host, {state='blocked', active=false, tit
     const node = dock.querySelector(selector); if (node && node.textContent !== content) node.textContent = content;
     if (node) node.title = content;
   }
+  // With nothing to say the status steps aside, as when ComfyUI is off and the line under the composer says so.
+  dock.toggleAttribute('data-quiet', !active && !title && !detail);
   const detailNode = dock.querySelector('[data-composer-detail]');
   if (detailNode) detailNode.hidden = !detail || detail === title;
   const marker = dock.querySelector('[data-composer-marker]'), name = iconName({state,active});

@@ -15,6 +15,7 @@ import { builtinPreparationHint, readBuiltinPreparation } from './comfy-preparat
 import { composerExecutionBinding, composerEnvironmentBinding, newComposerEnvironment, retainComposerEnvironment, composerExecutionRequest } from './composer-execution-environment.js';
 import { t, getLocale } from './i18n.js';
 import { composerHint, modelHubTarget } from './composer-hints.js';
+import { reportComfyEnvironment, onComfyOnline } from './comfy-off-notice.js';
 import './locales/composer-video.js';
 import { mountStageTransport } from './stage-video-transport.js';
 import { createStageFrame, renderStageRecipe, paintStageRecipe } from './create-stage-frame.js';
@@ -92,7 +93,7 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
   let saved; try { saved = JSON.parse(storage?.getItem(STORAGE) || 'null'); } catch {}
   let persistedDraft=saved?.draft,persistedRandom=saved?.random,consumedNewWorkHash='';
   const transientProjects=new Map();
-  const state = { draft: restoreVideoDraft(saved?.draft), random: saved?.random !== false, environmentId: typeof saved?.environmentId === 'string' ? saved.environmentId : '', environments: [], catalog: null, loading: true, starting: false, submitting: false, uncertain: false, error: '', historyError: '', source: null, sourceError: '', lastSource: null, lastSourceError: '', uploading: false, storageError: !storage?.setItem, jobs: [], selectedId: '', selected: null, canceling: false, project:null, projectTransition:false, projects:[], sceneId:'', dirty:false, saving:false, saveError:'', conflict:false, playing:false, previewOnly:false,clipId:'',previewSource:null,playbackError:'', };
+  const state = { draft: restoreVideoDraft(saved?.draft), random: saved?.random !== false, environmentId: typeof saved?.environmentId === 'string' ? saved.environmentId : '', environments: [], catalog: null, loading: true, starting: false, submitting: false, uncertain: false, offline: false, error: '', historyError: '', source: null, sourceError: '', lastSource: null, lastSourceError: '', uploading: false, storageError: !storage?.setItem, jobs: [], selectedId: '', selected: null, canceling: false, project:null, projectTransition:false, projects:[], sceneId:'', dirty:false, saving:false, saveError:'', conflict:false, playing:false, previewOnly:false,clipId:'',previewSource:null,playbackError:'', };
   state.executionBinding = composerExecutionBinding(saved?.executionBinding);
   state.generationEnvironmentId = typeof saved?.generationEnvironmentId==='string' ? saved.generationEnvironmentId : state.environmentId;
 
@@ -196,9 +197,9 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
     const recipes=videoComposerModelRecipes(state.catalog),disabled=state.loading||state.projectTransition||noticeTransition;
     const configurations=videoStartConfigurations(state.catalog,{existingWork:Boolean(state.project)});
     const preparation=preparationHint();
-    const statusHtml=`${pendingHomeIdea?`<p class="cv-home-idea">${esc(pendingHomeIdea)}</p>`:''}${state.loading?`<p class="cv-muted cv-small" data-cv-home-preparing>${esc(tr('checking'))}</p>`:!recipes.length?`<p class="cv-muted cv-small">${esc(preparation?preparation.title+' · '+preparation.detail:tr(state.environments.length?'offlineHelp':'registerHelp'))}</p>`:''}${savedListLoading?`<p class="cv-muted cv-small" data-cv-home-loading>${esc(tr('loadingProjects'))}</p>`:savedListError?`<p class="cv-error" data-cv-home-list-error>${esc(savedListError)}</p>`:''}${configurations.length?`<p class="cv-muted cv-small">${tr('installedConfigurations')}</p><div class="cv-actions">${configurations.map(item=>button('start-video-configuration',tr('startWithConfiguration',{name:item.name}),{value:item.id,disabled})).join('')}</div>`:''}`;
+    const statusHtml=`${pendingHomeIdea?`<p class="cv-home-idea">${esc(pendingHomeIdea)}</p>`:''}${state.loading?`<p class="cv-muted cv-small" data-cv-home-preparing>${esc(tr('checking'))}</p>`:!recipes.length&&!state.offline?`<p class="cv-muted cv-small">${esc(preparation?preparation.title+' · '+preparation.detail:tr(state.environments.length?'offlineHelp':'registerHelp'))}</p>`:''}${savedListLoading?`<p class="cv-muted cv-small" data-cv-home-loading>${esc(tr('loadingProjects'))}</p>`:savedListError?`<p class="cv-error" data-cv-home-list-error>${esc(savedListError)}</p>`:''}${configurations.length?`<p class="cv-muted cv-small">${tr('installedConfigurations')}</p><div class="cv-actions">${configurations.map(item=>button('start-video-configuration',tr('startWithConfiguration',{name:item.name}),{value:item.id,disabled})).join('')}</div>`:''}`;
     const recent=state.projects.map(videoRecentWorkItem);
-    return renderComposerStart({kind:'video',title:tr('chooseVideoModel'),description:tr('chooseVideoModelHelp'),choices:recipes.map(item=>({label:item.name,description:(item.modes||[]).map(mode=>tr(mode==='reference'?item.id==='fasth3-omni'?'multimodalReferenceVideo':'referenceVideo':mode==='image'?'i2v':'t2v')).join(' · '),status:tr(item.available?'available':'setup'),attributes:`data-cv-action="choose-video-model" data-value="${esc(item.id)}"`,disabled})),openAttributes:'data-cv-action="open-projects"',openDisabled:state.projectTransition,toolsHtml:`${!state.catalog?button('launcher',tr('launcher')):''}${button('refresh',tr('refresh'),{disabled:state.loading||state.projectTransition})}`,statusHtml,contentHtml:renderComposerRecentWorks({kind:'video',items:recent,icon:'video',disabled:row=>state.projectTransition||row.environmentRegistered===false,attributesFor:row=>`data-cv-action="select-project" data-value="${esc(row.id)}"`})});
+    return renderComposerStart({kind:'video',title:tr('chooseVideoModel'),description:tr('chooseVideoModelHelp'),choices:recipes.map(item=>({label:item.name,description:(item.modes||[]).map(mode=>tr(mode==='reference'?item.id==='fasth3-omni'?'multimodalReferenceVideo':'referenceVideo':mode==='image'?'i2v':'t2v')).join(' · '),status:tr(item.available?'available':'setup'),attributes:`data-cv-action="choose-video-model" data-value="${esc(item.id)}"`,disabled})),openAttributes:'data-cv-action="open-projects"',openDisabled:state.projectTransition,toolsHtml:`${!state.catalog&&!state.offline?button('launcher',tr('launcher')):''}${button('refresh',tr('refresh'),{disabled:state.loading||state.projectTransition})}`,statusHtml,contentHtml:renderComposerRecentWorks({kind:'video',items:recent,icon:'video',disabled:row=>state.projectTransition||row.environmentRegistered===false,attributesFor:row=>`data-cv-action="select-project" data-value="${esc(row.id)}"`})});
   }
   function paintHome(chooser){
     renderHome(chooser,emptyWorkspaceView());
@@ -282,7 +283,7 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
     const response = await fetcher('/api/comfy' + path, { signal, method: body === undefined ? 'GET' : 'POST', headers: body === undefined ? {} : { 'Content-Type': 'application/json', 'X-AWIW-Request': '1' }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
     const data = await response.json();
     if (own !== epoch&&!detached) throw new DOMException('Video workspace changed.', 'AbortError');
-    if (!response.ok) throw Object.assign(new Error(composerHint(data.error, 'message') || tr('connectionError')), { statusCode: response.status, code: data.error?.code });
+    if (!response.ok) throw Object.assign(new Error(composerHint(data.error, 'message') || tr('connectionError')), { statusCode: response.status, code: data.error?.code, messageCode: data.error?.messageCode });
     return data;
   };
   const actionIcons = { 'save-project':'save', 'new-project':'plus', 'rename-project':'action-rename', 'duplicate-project':'copy', 'choose-reference-asset':'library-big', 'choose-reference-file':'folder-open', 'reference-up':'chevron-up', 'reference-down':'chevron-down', 'reference-remove':'x', 'choose-guide-image-asset':'library-big', 'choose-guide-image':'folder-open', 'remove-guide-image':'x', 'choose-image-asset':'library-big', 'choose-image':'folder-open', 'remove-image':'x', 'choose-last-image-asset':'library-big', 'choose-last-image':'folder-open', 'remove-last-image':'x', 'model-files':'action-open-library', 'open-settings':'sliders-horizontal', 'close-settings':'x', 'upscale-clip':'scan', refresh:'action-refresh', reuse:'action-reuse-settings', workflow:'workflow', 'rename-clip':'action-rename', 'remove-history':'x', 'remove-take':'x', 'add-lora':'plus', 'remove-lora':'x', 'lora-advanced':'sliders-horizontal', 'toggle-input':'panel-right' };
@@ -887,7 +888,7 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
     const preparation=preparationHint();if(preparation&&!state.loading)return preparation.title+' · '+preparation.detail;
     if(!state.project)return tr('noProjectGeneration');
     if(state.loading)return tr('checking');
-    if(!state.catalog)return state.error||tr(state.environments.length?'offlineHelp':'registerHelp');
+    if(!state.catalog)return state.offline?'':state.error||tr(state.environments.length?'offlineHelp':'registerHelp');
     if(state.conflict)return tr('saveConflict');
     if(state.uncertain)return tr('networkHelp');
     if(state.submitting)return tr('submitting');
@@ -902,7 +903,7 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
     if(entryHome){paintProjectHeader();paintWorkspaceView();return;}
     const context=contextView(),contextSlot=host.querySelector('[data-cv-context]');if(contextSlot&&context!==contextMarkup){contextSlot.innerHTML=context;contextMarkup=context;}
     const memory=host.querySelector('[data-cv-memory]');if(memory&&!memory.contains(document.activeElement))memory.innerHTML=memoryView();const memorySelect=memory?.querySelector('select');if(memorySelect)memorySelect.disabled=state.submitting||busyProject();
-    const launcher=host.querySelector('[data-cv-action=launcher]');if(launcher)launcher.hidden=Boolean(state.catalog||state.loading);
+    const launcher=host.querySelector('[data-cv-action=launcher]');if(launcher)launcher.hidden=Boolean(state.catalog||state.loading||state.offline);
     const submit = host.querySelector('button[type=submit]');
     submit.disabled = !readyToSubmit(); submit.textContent = tr(state.submitting ? 'submitting' : 'generateScene');
     const reason=host.querySelector('[data-cv-generation-reason]');reason.textContent=submit.disabled?generationReason():'';reason.hidden=!reason.textContent;
@@ -1107,7 +1108,7 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
     const environmentJob = !execution.active && (state.jobs.find(item=>item.status==='running') || state.jobs.find(active));
     if (environmentJob) execution = resolveVideoExecution({...options,project:{environmentId:state.environmentId,scenes:[{candidates:[environmentJob]}]},selected:null,submitting:false});
     paintStageRecipeChips();
-    paintVideoExecutionDock(host,{execution,external:Boolean(environmentJob),draft:state.draft,tr,icon,canceling:state.canceling,reason:generationReason(),readOnly:readOnlyProject()});
+    paintVideoExecutionDock(host,{execution,external:Boolean(environmentJob),draft:state.draft,tr,icon,canceling:state.canceling,reason:generationReason(),readOnly:readOnlyProject(),comfyOff:state.offline&&!state.catalog});
   }
   function resultAudioView(file) {
     const clip = timelineClip(), withTrack = Boolean(file && state.project?.audioTrack && (!readOnlyProject()||state.project?.timeline?.length) && Boolean(timelineClip()) && clip && state.previewSource && sourceKey(clip.source) === sourceKey(state.previewSource));
@@ -1357,18 +1358,20 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
     catch(error){if(own===epoch&&error.name!=='AbortError')state.error=error.message;}
     finally{if(own===epoch)liveChecking=false;}
   }
+  // ComfyUI off is said once, under the composer; this screen reads its catalog again the moment it is on.
+  onComfyOnline(id=>{if(host&&state.offline&&id===state.generationEnvironmentId)void refresh({silent:true});});
   async function refresh({revalidateNotice=false,silent=false,environments}={}) {
     if (checking || !host) return; checking = true; const own = epoch;
     if(!silent)state.loading = true; state.error = ''; if(!silent)paintToolbar();
     try {
       const data = environments?{items:environments}:await api('/environments'); if(own!==epoch)return;state.environments = data.items || [];if(!environments)builtinPreparation=readBuiltinPreparation(data.builtin);environmentStamp=environmentFingerprint(state.environments);
       selectCurrentExecution();
-      if (!state.generationEnvironmentId) { state.catalog = null; return; }
+      if (!state.generationEnvironmentId) { state.catalog = null; state.offline = false; reportComfyEnvironment('video', '', false); return; }
       persist();
       // The engine inventory and saved work are independent reads. A cold model
       // scan must not hold the user's project, preview and timeline off screen.
       const restored=await Promise.allSettled([
-        (()=>{const executionEnvironment=state.generationEnvironmentId;return api(executionRoute('/video/catalog')).then(catalog=>{if(own!==epoch||executionEnvironment!==state.generationEnvironmentId)return;state.catalog=videoComposerCatalog(catalog);state.draft=restoreDraft(state.draft);initializeTransientRecipe();state.starting=false;paintForm();paintResults();paintClipTools();});})(),
+        (()=>{const executionEnvironment=state.generationEnvironmentId;return api(executionRoute('/video/catalog')).then(catalog=>{if(own!==epoch||executionEnvironment!==state.generationEnvironmentId)return;state.catalog=videoComposerCatalog(catalog);state.offline=false;reportComfyEnvironment('video',executionEnvironment,false);state.draft=restoreDraft(state.draft);initializeTransientRecipe();state.starting=false;paintForm();paintResults();paintClipTools();});})(),
         ensureProject(),
       ]);
       for(const result of restored)if(result.status==='rejected')throw result.reason;
@@ -1379,7 +1382,7 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
       if(pendingVideo){const asset=pendingVideo;pendingVideo=null;await importVideo(asset);}
       if (pendingImage) await openPendingImage();
     } catch (error) {
-      if (own===epoch && error.name !== 'AbortError') { builtinPreparation=null;state.catalog = null; state.error = error.message; if (state.environmentId){try{await ensureProject();await poll();if(pendingVideo){const asset=pendingVideo;pendingVideo=null;await importVideo(asset);}if(pendingImage)await openPendingImage();}catch(projectError){state.saveError=projectError.message;}} }
+      if (own===epoch && error.name !== 'AbortError') { builtinPreparation=null;state.catalog = null; state.offline = error.messageCode === 'environmentOffline'; state.error = state.offline ? '' : error.message; reportComfyEnvironment('video', state.generationEnvironmentId, state.offline); if (state.environmentId){try{await ensureProject();await poll();if(pendingVideo){const asset=pendingVideo;pendingVideo=null;await importVideo(asset);}if(pendingImage)await openPendingImage();}catch(projectError){state.saveError=projectError.message;}} }
     } finally { if (own === epoch) { checking = false; state.loading = false; paintToolbar(); paintForm(); paintResults();paintClipTools();paintProjectHeader(); if(pendingSettings)void openPendingSettings(); } }
   }
   async function loadJob(id) {

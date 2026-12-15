@@ -3,6 +3,7 @@ import { imagePostprocessingSummaryRows } from './image-postprocessing-summary.j
 import { imageRecentWorkItem, imageRecentWorkRequests } from './composer-recent-image.js';
 export { imageRecentWorkItem, imageRecentWorkRequests } from './composer-recent-image.js';
 import { builtinPreparationHint, readBuiltinPreparation } from './comfy-preparation.js';
+import { reportComfyEnvironment, onComfyOnline } from './comfy-off-notice.js';
 import { composerExecutionBinding, composerEnvironmentBinding, newComposerEnvironment, retainComposerEnvironment, composerExecutionRequest } from './composer-execution-environment.js';
 import { restoreComposerJobEnvironments, rememberComposerJobEnvironment, composerJobEnvironment, composerJobEnvironmentGroups } from './composer-job-environments.js';
 import { t, getLocale } from './i18n.js';
@@ -100,7 +101,7 @@ export function createImageComposer({escapeHtml,icon=()=>'',toast=()=>{},navigat
   const picker=folderPicker||createFolderPicker({esc,icon});
   let cleanupUndo=null,cleanupNewlines=['keep','comma','space'].includes(saved?.cleanupNewlines)?saved.cleanupNewlines:'keep';
   const loraLabels=Object.fromEntries(Object.entries(saved?.loraLabels||{}).filter(([key,value])=>key.length<1400&&typeof value==='string').slice(-256));
-  const state={draft:restoreImageDraft(saved?.draft),random:saved?.random!==false,environmentId:saved?.environmentId||'',environments:[],catalog:null,loading:true,starting:false,submitting:false,uncertain:saved?.imageUncertain===true,error:'',connectionError:'',historyError:'',storageError:typeof storage?.setItem!=='function',jobs:[],selectedId:typeof saved?.selectedId==='string'?saved.selectedId:'',selected:null,file:Number.isInteger(saved?.file)&&saved.file>=0?saved.file:0,canceling:false};
+  const state={draft:restoreImageDraft(saved?.draft),random:saved?.random!==false,environmentId:saved?.environmentId||'',environments:[],catalog:null,loading:true,starting:false,submitting:false,uncertain:saved?.imageUncertain===true,error:'',connectionError:'',offline:false,historyError:'',storageError:typeof storage?.setItem!=='function',jobs:[],selectedId:typeof saved?.selectedId==='string'?saved.selectedId:'',selected:null,file:Number.isInteger(saved?.file)&&saved.file>=0?saved.file:0,canceling:false};
   state.executionBinding = composerExecutionBinding(saved?.executionBinding);
   const jobIds=value=>Array.isArray(value)?[...new Set(value.filter(id=>typeof id==='string'&&id&&id.length<=1024))].slice(-256):null;
   let workJobIds=jobIds(saved?.jobIds);
@@ -451,7 +452,7 @@ export function createImageComposer({escapeHtml,icon=()=>'',toast=()=>{},navigat
     const response=await fetcher('/api/comfy'+route,{signal:controller?.signal,method:body===undefined?'GET':'POST',headers:body===undefined?{}:{'Content-Type':'application/json','X-AWIW-Request':'1'},...(body===undefined?{}:{body:JSON.stringify(body)})});
     const data=await response.json();
     if(own!==epoch)throw new DOMException('Image workspace changed.','AbortError');
-    if(!response.ok)throw Object.assign(new Error(composerHint(data.error,'message')||tr('connectionError')),{code:data.error?.code,statusCode:response.status,details:data.error?.details});
+    if(!response.ok)throw Object.assign(new Error(composerHint(data.error,'message')||tr('connectionError')),{code:data.error?.code,messageCode:data.error?.messageCode,statusCode:response.status,details:data.error?.details});
     return data;
   };
   function persist(){
@@ -534,8 +535,10 @@ export function createImageComposer({escapeHtml,icon=()=>'',toast=()=>{},navigat
   }
   let builtinPreparation = null;
   function preparationHint(){ return !state.environments.length && !state.catalog && !state.error && !state.connectionError ? builtinPreparationHint(builtinPreparation) : null; }
+  // ComfyUI off is said once, under the composer; this screen reads its catalog again the moment it is on.
+  onComfyOnline(id=>{if(host&&state.offline&&id===state.environmentId)void refresh({silent:true});});
   function connectionNotice(){
-    return !state.loading&&!state.catalog?button('launcher',preparationHint()?.actionLabel || tr('launcher')):'';
+    return !state.loading&&!state.catalog&&!state.offline?button('launcher',preparationHint()?.actionLabel || tr('launcher')):'';
   }
   function loraFields(){
     const d=state.draft;
@@ -714,10 +717,10 @@ export function createImageComposer({escapeHtml,icon=()=>'',toast=()=>{},navigat
     const job=executionJob(),node=job?.progress?.node||{},working=Boolean(job||remix.busy()||state.submitting||state.loading),status=job?.status||(state.submitting||remix.busy()?'queued':state.loading?'loading':state.uncertain||state.error||state.historyError||state.catalog&&state.connectionError?'failed':state.catalog&&recipe()?.available&&!modelSetupMissing()?'ready':state.catalog?'blocked':'disconnected');
     const start=Date.parse(job?.startedAt||job?.createdAt),end=Date.parse(job?.finishedAt)||Date.now(),elapsedMs=Number.isFinite(start)?Math.max(0,end-start):null;
     const preparation=preparationHint();
-    const title=job?jobTitle(job):remix.busy()?t('imageRemix.running'):state.submitting?tr('submitting'):state.loading?tr('loading'):state.catalog&&state.connectionError?tr('connectionError'):state.catalog?tr(modelSetupMissing()?'manualModelNeeded':recipe()?.available?'ready':'unavailable'):preparation?.title || tr(state.environments.length?'offline':'noEnvironment');
+    const title=job?jobTitle(job):remix.busy()?t('imageRemix.running'):state.submitting?tr('submitting'):state.loading?tr('loading'):state.catalog&&state.connectionError?tr('connectionError'):state.catalog?tr(modelSetupMissing()?'manualModelNeeded':recipe()?.available?'ready':'unavailable'):state.offline?'':preparation?.title || tr(state.environments.length?'offline':'noEnvironment');
     const summary=[state.draft.modelName||recipe()?.name,Number.isFinite(state.draft.width)&&Number.isFinite(state.draft.height)?`${state.draft.width} × ${state.draft.height}`:''].filter(Boolean).join(' · ');
     const connectionDetail=state.connectionError||preparation?.detail||tr(state.environments.length?'offlineHelp':'registerHelp');
-    const detail=job?`${hasObservedProgress(node)?`${node.value} / ${node.max} · `:''}${runningStage(job)==='upscaling'?tr('baseImageReady'):job.name||tr('result')}`:!state.loading&&!state.catalog?connectionDetail:state.loading?'':summary;
+    const detail=job?`${hasObservedProgress(node)?`${node.value} / ${node.max} · `:''}${runningStage(job)==='upscaling'?tr('baseImageReady'):job.name||tr('result')}`:!state.loading&&!state.catalog?(state.offline?'':connectionDetail):state.loading?'':summary;
     paintRecipe();
     paintComposerExecution(host.querySelector('[data-ci-execution]'),{state:status,active:working,title,detail,value:node.value,max:node.max,elapsedMs,progressLabel:job?title:tr('progress')});
     const submit=host.querySelector('[data-ci-submit] button[type="submit"]');if(submit){submit.disabled=Boolean(submitBlocked());const label=tr(state.submitting?'submitting':'generate');if(!submit.textContent.includes(label))submit.innerHTML=icon('play')+esc(label);}
@@ -858,7 +861,7 @@ export function createImageComposer({escapeHtml,icon=()=>'',toast=()=>{},navigat
   function mountRemix(){if(!workSession.hasCurrent()||editorVisible)return;const next=host?.querySelector('[data-ci-remix]');if(next&&next!==remixHost){remixHost=next;remix.mount(next);}if(remixHost)remix.sync();paintRemixToggle();}
   function paintConnection(){
     if(!host)return;
-    const slot=host.querySelector('[data-ci-connection]');if(slot){const launcher=slot.querySelector('[data-ci-action=launcher]');if(!state.loading&&!state.catalog){if(!launcher)slot.innerHTML=connectionNotice();else {const label=preparationHint()?.actionLabel || tr('launcher');if(launcher.textContent!==label)launcher.textContent=label;}}else if(slot.firstChild)slot.replaceChildren();}
+    const slot=host.querySelector('[data-ci-connection]');if(slot){const launcher=slot.querySelector('[data-ci-action=launcher]');if(!state.loading&&!state.catalog&&!state.offline){if(!launcher)slot.innerHTML=connectionNotice();else {const label=preparationHint()?.actionLabel || tr('launcher');if(launcher.textContent!==label)launcher.textContent=label;}}else if(slot.firstChild)slot.replaceChildren();}
     paintExecution();paintEditorMode();
   }
   function paintResults(){remixStage.paint();
@@ -937,8 +940,8 @@ export function createImageComposer({escapeHtml,icon=()=>'',toast=()=>{},navigat
       if(previousEnvironment!==state.environmentId){loraController?.abort();loraController=null;loraHydrating=false;loraAttempted.clear();loraPresentations.clear();}
       await syncEditorEnvironment({force:!silent});
       if(!current())return;
-      persist();if(!state.environmentId){state.catalog=null;state.connectionError='';return;}const catalog=await api(path('/image/catalog'));if(!current())return;state.catalog=catalog;state.connectionError='';state.starting=false;await syncEditorEnvironment();if(!current())return;if(workSession.hasCurrent()&&!state.draft.recipeId)applyRecipe(catalog.recipes.find(r=>r.available)?.id||catalog.recipes[0]?.id||'');if(workSession.hasCurrent()){if(!preserveModelSelection)for(const [key,field] of Object.entries(recipe()?.modelFields||{}))if(modelKeys.includes(key)&&!state.draft[key]&&field.selected)state.draft[key]=field.selected;persist();if(!historyRestored)await poll();}}
-    catch(error){if(current()&&error.name!=='AbortError'){builtinPreparation=null;loraController?.abort();loraController=null;loraHydrating=false;state.catalog=null;state.connectionError=error.message;if(state.environmentId&&!historyRestored)await poll();}}
+      persist();if(!state.environmentId){state.catalog=null;state.connectionError='';state.offline=false;reportComfyEnvironment('image','',false);return;}const catalog=await api(path('/image/catalog'));if(!current())return;state.catalog=catalog;state.connectionError='';state.offline=false;reportComfyEnvironment('image',state.environmentId,false);state.starting=false;await syncEditorEnvironment();if(!current())return;if(workSession.hasCurrent()&&!state.draft.recipeId)applyRecipe(catalog.recipes.find(r=>r.available)?.id||catalog.recipes[0]?.id||'');if(workSession.hasCurrent()){if(!preserveModelSelection)for(const [key,field] of Object.entries(recipe()?.modelFields||{}))if(modelKeys.includes(key)&&!state.draft[key]&&field.selected)state.draft[key]=field.selected;persist();if(!historyRestored)await poll();}}
+    catch(error){if(current()&&error.name!=='AbortError'){builtinPreparation=null;loraController?.abort();loraController=null;loraHydrating=false;state.catalog=null;state.offline=error.messageCode==='environmentOffline';state.connectionError=state.offline?'':error.message;reportComfyEnvironment('image',state.environmentId,state.offline);if(state.environmentId&&!historyRestored)await poll();}}
     finally{if(own===epoch){checking=false;if(!current()||refreshQueued){void refresh({silent:true});}else{state.loading=false;paintConnection();if(paintedFormContext!==formContext())paintForm();loraAttempted.clear();if(workSession.hasCurrent())hydrateLoras();if(pendingImage)void loadPendingImage();loadPendingEntry();}}}
   }
   async function loadJob(id){const work=readWorkContext(),job=await api(path('/image/jobs/'+encodeURIComponent(id),composerJobEnvironment(state,id)));if(!sameWorkContext(work)||state.selectedId!==id)return;state.selected=job.job||job;if(job.connectionError)state.historyError=job.connectionError;paintResults();}
