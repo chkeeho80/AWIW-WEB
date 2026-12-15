@@ -81,8 +81,10 @@ export function createComfyOffNotice({ doc = document, fetchImpl = globalThis.fe
     if (root.dataset.comfyOffNotice) { delete root.dataset.comfyOffNotice; glide('0 -42px', '0 0'); }
   }
   function sync() {
-    const id = environmentId(), target = id && ROUTES.test(win?.location.hash || '') ? place() : null;
-    if (!target) { hide(); return; }
+    const id = environmentId(), here = id && ROUTES.test(win?.location.hash || ''), target = here ? place() : null;
+    if (!here) { hide(); return; }
+    // A screen redrawing its composer has no place for a moment: keep the lift and wait for it.
+    if (!target) return;
     if (!node) {
       node = doc.createElement('div'); node.className = 'comfy-off-notice';
       node.addEventListener('click', event => {
@@ -135,7 +137,7 @@ export function createComfyOffNotice({ doc = document, fetchImpl = globalThis.fe
     if (!environmentId()) { if (!watch) { epoch++; phase = 'off'; } shownFor = ''; clearInterval(keeper); keeper = null; hide(); return; }
     if (!wasOff && !watch) { phase = 'off'; paint(); }
     // Composers draw themselves after a route change; keep the line attached while ComfyUI is off.
-    if (!keeper) keeper = setInterval(sync, 1000);
+    if (!keeper) keeper = setInterval(sync, 200);
     sync();
   }
   function update(next) {

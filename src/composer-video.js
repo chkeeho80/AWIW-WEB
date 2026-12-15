@@ -890,8 +890,8 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
   function generationReason(){
     if(readOnlyProject())return tr('legacyReadOnlyHelp');
     if(noticeBlocked())return noticeText('blocked');
-    if(state.offline)return '';
-    const preparation=preparationHint();if(preparation&&!state.loading)return preparation.title+' · '+preparation.detail;
+    if(state.offline||state.loading)return '';
+    const preparation=preparationHint();if(preparation)return preparation.title+' · '+preparation.detail;
     if(!state.project)return tr('noProjectGeneration');
     if(state.loading)return tr('checking');
     if(!state.catalog)return state.offline?'':state.error||tr(state.environments.length?'offlineHelp':'registerHelp');
@@ -1114,7 +1114,7 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
     const environmentJob = !execution.active && (state.jobs.find(item=>item.status==='running') || state.jobs.find(active));
     if (environmentJob) execution = resolveVideoExecution({...options,project:{environmentId:state.environmentId,scenes:[{candidates:[environmentJob]}]},selected:null,submitting:false});
     paintStageRecipeChips();
-    paintVideoExecutionDock(host,{execution,external:Boolean(environmentJob),draft:state.draft,tr,icon,canceling:state.canceling,reason:generationReason(),readOnly:readOnlyProject(),comfyOff:state.offline});
+    paintVideoExecutionDock(host,{execution,external:Boolean(environmentJob),draft:state.draft,tr,icon,canceling:state.canceling,reason:generationReason(),readOnly:readOnlyProject(),comfyOff:state.offline||state.loading});
   }
   function resultAudioView(file) {
     const clip = timelineClip(), withTrack = Boolean(file && state.project?.audioTrack && (!readOnlyProject()||state.project?.timeline?.length) && Boolean(timelineClip()) && clip && state.previewSource && sourceKey(clip.source) === sourceKey(state.previewSource));
