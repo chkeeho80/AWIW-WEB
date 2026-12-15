@@ -177,6 +177,9 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
     if(pendingHomeIdea){state.draft.prompt=pendingHomeIdea;pendingHomeIdea='';persist({userEdit:true});}
   }
   const noticeBlocked = () => !readOnlyProject() && Boolean(state.project)&&isH3(state.draft)&&!modelNotice.approved(noticeKey());
+  // The screen gives way to the notice only once the saved answer is known; while it is
+  // being read the work stays on screen (actions are still held by noticeBlocked).
+  const noticeShown = () => noticeBlocked() && modelNotice.status() !== 'checking';
   const modelNotice=createVideoModelNotice({fetcher,escapeHtml:esc,onChange:()=>{if(!host)return;if(state.dirty&&modelNotice.approved(noticeKey())&&!noticeTransition&&!state.projectTransition)persist();paintForm();paintResults();paintClipTools();}});
   async function checkNotice({key=noticeKey(),isCurrent=()=>host&&key===noticeKey()}={}){
     noticeActivation=key;
@@ -347,7 +350,7 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
   function paintWorkspaceView() {
     if (!host) return;
     activateNotice();
-    const root=host.querySelector('.cv-workspace'), readonly=readOnlyProject(), blocked=noticeBlocked(), empty=emptyWorkspace();
+    const root=host.querySelector('.cv-workspace'), readonly=readOnlyProject(), blocked=noticeShown(), empty=emptyWorkspace();
     root.dataset.view='single';root.dataset.videoReadonly=String(readonly);
     const collapsed=false;
     root.dataset.inputCollapsed=String(collapsed);root.dataset.modelNoticeBlocked=String(blocked);root.dataset.emptyWorkspace=String(empty);
@@ -889,7 +892,7 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
   function preparationHint(){ return !state.environments.length && !state.catalog && !state.error ? builtinPreparationHint(builtinPreparation) : null; }
   function generationReason(){
     if(readOnlyProject())return tr('legacyReadOnlyHelp');
-    if(noticeBlocked())return noticeText('blocked');
+    if(noticeBlocked())return noticeShown()?noticeText('blocked'):'';
     if(state.offline||state.loading)return '';
     const preparation=preparationHint();if(preparation)return preparation.title+' · '+preparation.detail;
     if(!state.project)return tr('noProjectGeneration');
@@ -1021,7 +1024,7 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
     return info;
   }
   function formView() {
-    if(noticeBlocked()||emptyWorkspace())return '';
+    if(noticeShown()||emptyWorkspace())return '';
     const r = recipe(), d = state.draft;
     const supportedFields=videoModelFields(r,d);
     const modelFields = MODEL_FIELDS.filter(([key, list]) => supportedFields.includes(key)&&((r?.models?.[list] || []).length || d.models[key] || r?.modelFiles?.[key])).map(([key, list, label]) => {
@@ -1058,7 +1061,8 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
     const sameContext = context === formContext, drawer = host.querySelector('.cv-settings-drawer');
     const promptInput=host.querySelector('[data-cv-field=prompt]');
     const oldDuration=host.querySelector('[data-cv-field=duration]');
-    const preservedDuration=sameContext&&oldDuration&&(!oldDuration.validity.valid||Number.isFinite(oldDuration.valueAsNumber)
+    // Only a length someone typed is kept; a value the form drew itself follows the draft.
+    const preservedDuration=sameContext&&oldDuration&&(!oldDuration.validity.valid&&oldDuration.value!==oldDuration.dataset.cvDrawn||Number.isFinite(oldDuration.valueAsNumber)
       &&requestedVideoFrameCount(oldDuration.valueAsNumber,state.draft.fps,frameConstraints(recipe(),state.draft))===state.draft.frames)?oldDuration.value:null;
     const wasDrawerOpen = Boolean(drawer?.open), drawerOpen = wasDrawerOpen && sameContext;
     const drawerScroll = drawer?.querySelector('.cv-drawer-body')?.scrollTop || 0;
@@ -1076,11 +1080,11 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
     // A different work or an explicit replacement still receives its new value.
     const nextPrompt=host.querySelector('[data-cv-field=prompt]');
     if(sameContext&&promptInput&&nextPrompt&&promptInput.value===state.draft.prompt)nextPrompt.replaceWith(promptInput);
-    if(preservedDuration!==null&&host.querySelector('[data-cv-field=duration]'))host.querySelector('[data-cv-field=duration]').value=preservedDuration;
+    const drawnDuration=host.querySelector('[data-cv-field=duration]');if(drawnDuration){drawnDuration.dataset.cvDrawn=drawnDuration.value;if(preservedDuration!==null)drawnDuration.value=preservedDuration;}
     paintDurationControls();paintLengthGuidance();
     // Keep helper inputs and running jobs attached when model/source changes rebuild the video form.
     const nextAssistant=host.querySelector('[data-cv-ai-assistant]');
-    if(readOnlyProject()||noticeBlocked()||emptyWorkspace()){if(assistantMounted){videoAI.unmount();assistantMounted=false;}}
+    if(readOnlyProject()||noticeShown()||emptyWorkspace()){if(assistantMounted){videoAI.unmount();assistantMounted=false;}}
     else if(assistantSlot&&assistantMounted)nextAssistant?.replaceWith(assistantSlot);
     else if(nextAssistant){videoAI.mount(host);assistantMounted=true;}
     const previous = detailStates.get(context);
@@ -1088,7 +1092,7 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
     while (detailStates.size > 96) detailStates.delete(detailStates.keys().next().value);
     host.querySelector('.cv-inspector').scrollTop = scroll;
     if(sameContext&&host.querySelector('.cv-lora-list'))host.querySelector('.cv-lora-list').scrollTop=loraScroll;
-    if (drawerOpen && !noticeBlocked() && !emptyWorkspace()) {
+    if (drawerOpen && !noticeShown() && !emptyWorkspace()) {
       const nextDrawer = host.querySelector('.cv-settings-drawer'); openWorkbenchDrawer(nextDrawer);
       nextDrawer.querySelector('.cv-drawer-body').scrollTop = drawerScroll;
     }
@@ -1148,7 +1152,7 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
     if (workspace) { workspace.style.setProperty('--cv-preview-ratio', String(layout.ratio)); workspace.dataset.previewOrientation = layout.orientation; }
   }
   function resultView() {
-    if(noticeBlocked()||emptyWorkspace())return '';
+    if(noticeShown()||emptyWorkspace())return '';
     const job = state.selected, file = videoFile(job),downloadFile=(job?.files||[]).find(item=>item.role==='download'&&safeVideoMediaUrl(item.url))||file;
     const deliveryError=job?.delivery?.error,deliveryWarning=job?.delivery?.warning;const displayName=state.previewSource?sourceName(state.previewSource,job?.name):job?sourceName(jobSource(job),job.name):tr('result');
     const referenceUrl=!file&&!job&&state.draft.mode==='image'?safeVideoMediaUrl(state.source?.url):'',referenceKey=referenceUrl?'reference:'+referenceUrl:'';
@@ -1170,7 +1174,7 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
   function watchStageVideo(){const video=host?.ownerDocument.querySelector('#main .cv-stage > video');if(!video||video.dataset.cvMissing)return;if(video.error)clipFileGone(video);else video.addEventListener('error',()=>clipFileGone(video),{once:true});}
   function paintResults() {
     if (!host) return;
-    if(noticeBlocked()||emptyWorkspace()){
+    if(noticeShown()||emptyWorkspace()){
       for(const selector of ['[data-cv-result]','[data-cv-candidates-list]','[data-cv-global-candidates-list]','[data-cv-trim-panel]','[data-cv-exports]'])host.querySelector(selector)?.replaceChildren();
       paintWorkspaceView();return;
     }
@@ -1621,7 +1625,7 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
       host.querySelector('[data-cv-frame-label]').textContent = tr(outside?'requestedFrameCount':'frameCount', { frames: state.draft.frames, seconds: Number((state.draft.frames / state.draft.fps).toFixed(2)) });
       const frames = host.querySelector('[data-cv-field=frames]'); if (key !== 'frames') frames.value = state.draft.frames;
       frames.min=limits?.min??'';frames.max=limits?.max??'';frames.step=limits?.step||8;
-      const seconds = host.querySelector('[data-cv-field=duration]'); if (key !== 'duration') seconds.value = Number((state.draft.frames / state.draft.fps).toFixed(2));
+      const seconds = host.querySelector('[data-cv-field=duration]'); if (key !== 'duration') seconds.value = seconds.dataset.cvDrawn = Number((state.draft.frames / state.draft.fps).toFixed(2));
       const durationOptions=videoDurationOptions(recipe(),state.draft);
       seconds.min = durationOptions.minSeconds??''; seconds.max = durationOptions.inputMaxSeconds??durationOptions.maxSeconds??'';
       paintDurationControls(key==='duration'?value:undefined);
@@ -1987,6 +1991,9 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
     if((!restoreCurrent&&!handoff)||explicitNew&&!handoff||restoreCurrent&&!state.project&&!handoff){
       archiveRecovery=false;newTransientProject();
     }
+    // The first draw uses the models this engine had last time, so a new work opens on its
+    // real model instead of a placeholder that is swapped once the engine answers.
+    if(!state.catalog){const known=knownCatalog(state.generationEnvironmentId);if(known){state.catalog=known;initializeTransientRecipe();}}
     entryHome=false;
     entryHandoff=false;entryListPromise=null;entryListLoaded=false;nextHomeEnvironmentCheck=Date.now()+15000;
     state.loading=true; host = element; controller = new AbortController(); host.innerHTML = render(); placeVideoPromptDock(host); installStageFrame(); const signal = controller.signal;
@@ -2058,7 +2065,7 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
     host.addEventListener('keydown',event=>{if(event.key==='Enter'&&event.target.matches('[data-cv-rename-name]')){event.preventDefault();void action('confirm-rename').catch(showError);}},{signal});
     for(const type of ['load','loadedmetadata','timeupdate','ended','error','play','pause','seeking','seeked','ratechange','volumechange'])host.addEventListener(type,mediaEvent,{signal,capture:true});
     soundtrack.mount(host);
-    if(!readOnlyProject()&&!noticeBlocked()&&!emptyWorkspace()){videoAI.mount(host);assistantMounted=true;}
+    if(!readOnlyProject()&&!noticeShown()&&!emptyWorkspace()){videoAI.mount(host);assistantMounted=true;}
     videoMoves.mount(host);
     // Restore the complete retained workspace synchronously on route return.
     // Generation still waits for the fresh environment/catalog validation below.
