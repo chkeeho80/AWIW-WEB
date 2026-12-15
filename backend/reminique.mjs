@@ -166,12 +166,33 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
         if (query.size) throw fail(400,'Unexpected search parameters.');
         return {data:await assets.request(body,signal)};
       }
-      if (path==='/api/reminique/intent-pairs') {
+      const automatic=path==='/api/reminique/prompt-pairs';
+      if (automatic || path==='/api/reminique/intent-pairs') {
         if (method!=='POST') throw fail(405,'Use POST.');
         if (!isWorkspaceRequest()) throw fail(403,'Use the local asset search.');
         if (query.size) throw fail(400,'Unexpected search parameters.');
-        return {data:await intentPairs({body,signal,assets,gallery,excluded,pairHost,signals:{db,conversations,creations},
-          scope:()=>memoryHistory?.modelExperience?.combinationScope?.()})};
+        const combinationScope=()=>memoryHistory?.modelExperience?.combinationScope?.();
+        let scope=combinationScope;
+        if (automatic) {
+          const paused={data:{status:'paused'}};
+          if (!pairHost || !combinationScope() || !continuity?.enabled() || reference.readPace().pace==='manual') return paused;
+          const {reasons}=await conversations();
+          signal?.throwIfAborted();
+          // Check again after gathering history and after file verification.
+          // A ticket from manual search cannot open an automatic suggestion.
+          scope=()=>{
+            const current=combinationScope(),{pace,paceRevision}=reference.readPace();
+            if (!current || !continuity.enabled() || pace==='manual') return null;
+            const relationship=reasons.read().relationship;
+            if (!relationship || relationship.quietUntil) return null;
+            const epoch=assets.promptScope();
+            return epoch==null ? null : JSON.stringify(['prompt',current,epoch,paceRevision,relationship.revision]);
+          };
+          if (!scope()) return paused;
+          if (body && typeof body==='object' && !Array.isArray(body) && !Object.keys(body).length)
+            return {data:{status:'allowed',pace:reference.readPace().pace}};
+        }
+        return {data:await intentPairs({body,signal,assets,gallery,excluded,pairHost,signals:{db,conversations,creations},scope,automatic})};
       }
       const draft=path==='/api/reminique/picture-draft';
       const combinations=draft || path==='/api/reminique/picture-combinations';

@@ -271,6 +271,13 @@ export function createAssetKnowledge({dataDir,gallery,excluded,encoder=wemm}) {
   return {
     forget,
     nearby,
+    // Typing in Composer must never initialize a new index or run WeMM.
+    promptScope() {
+      if (closed || active) return null;
+      if (!writer && !existsSync(file)) return epoch;
+      open();
+      return enabled() ? epoch : null;
+    },
     request:(body,signal)=>request(body,signal),
     scene:(text,signal)=>request({action:'search',text},signal,true),
     close() { closed=true; active?.controller.abort(); reader?.close(); writer?.close(); },

@@ -153,15 +153,15 @@ export function rankIntent({text,scope,models,rows,matches}) {
     }).slice(0,3);
 }
 
-export async function intentPairs({body,signal,scope,assets,gallery,pairHost,excluded,signals}) {
+export async function intentPairs({body,signal,scope,assets,gallery,pairHost,excluded,signals,automatic=false}) {
   const {text,token}=body||{};
   const draft=token!==undefined;
-  if (typeof text!=='string' || !text.trim() || text.length>240 || /<[|_]|<embedding>|[\p{Cc}\p{Cf}]/u.test(text) ||
+  if (typeof text!=='string' || !text.trim() || text.length>(automatic?2000:240) || /<[|_]|<embedding>|[\p{Cc}\p{Cf}]/u.test(text) ||
       (draft && (typeof token!=='string'||!/^[a-f0-9]{64}$/.test(token))) || Object.keys(body).length!==(draft?2:1))
     throw fail(400,'Enter a short description of your picture.');
   const initial=scope(),paused={status:'paused'},changed={status:'changed'};
   if (!initial || !pairHost || skipsMemory(text)) return paused;
-  const snapshot=await assets.scene(text.trim(),signal);
+  const snapshot=automatic ? ()=>({vision:'metadata',matches:[]}) : await assets.scene(text.trim(),signal);
   const read=async()=>{
     if (initial!==scope()) return;
     const experience=await pictureSignals({...signals,signal});
