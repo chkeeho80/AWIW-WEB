@@ -4,9 +4,9 @@ import { imageOutputLocation } from './comfy-image-service.mjs';
 import { preflightVideoOutput } from './comfy-video-output.mjs';
 import { inspectLtxAudioModels } from './comfy-video-audio-models.mjs';
 import { captureComfyExecutionBinding, withComfyExecutionBinding } from './comfy-execution-binding.mjs';
-import { withComposerHint } from './comfy-composer-hints.mjs';
 import { assertCurrentVideoSettings, assertCurrentVideoRenderer } from './comfy-video-retired.mjs';
 import { videoDurationGuidance, videoResourceSnapshot } from './comfy-video-duration-guidance.mjs';
+import { requireEngine } from './comfy-engine-state.mjs';
 
 const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const plain = value => Boolean(value && typeof value === 'object' && !Array.isArray(value));
@@ -56,7 +56,7 @@ export function createComfyVideoService({ videoModelName = async () => '', getEn
   }
   async function inspect(environmentId) {
     const environment = getEnvironment(environmentId), connection = await check(environment);
-    if (connection.connection !== 'connected') throw withComposerHint(fail(409, 'ComfyUI is not running or cannot be reached. Open Launcher, start the selected environment, then try again.'), { reasonCode: 'environmentOffline' });
+    requireEngine(connection);
     let schemas = await request(environment, 'object_info');
     if (filterModelInputs) ({ schemas } = await filterModelInputs(environmentId, { schemas, purpose: 'video' }));
     return { environment, connection, schemas };

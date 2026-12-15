@@ -1,0 +1,36 @@
+// One answer to "can this ComfyUI take work now", for every service, the canvas and AI tools.
+// A connection check carries it as engineState; a service that cannot run says so with
+// engineOffline(), so screens read one code (environmentOffline) and one state.
+export const ENGINE_OFFLINE = 'environmentOffline';
+export const ENGINE_STATES = Object.freeze(['ready', 'starting', 'offline', 'failed']);
+
+const STARTING = new Set(['starting', 'starting-slow']);
+const FAILED = new Set(['failed', 'interrupted']);
+const MESSAGES = {
+  starting: 'ComfyUI is still starting. Try again when it is ready.',
+  failed: 'ComfyUI stopped with an error. Open Launcher to see what happened.',
+  offline: 'ComfyUI is not running or cannot be reached. Open Launcher, start the selected environment, then try again.',
+};
+
+// connection: the probe's 'connected' | 'disconnected'; runtimeState: the app-run process state, if any.
+export function engineStateOf(connection, runtimeState = '') {
+  if (connection === 'connected') return 'ready';
+  if (STARTING.has(runtimeState)) return 'starting';
+  if (FAILED.has(runtimeState)) return 'failed';
+  return 'offline';
+}
+
+export function engineOffline(state = 'offline') {
+  const engineState = MESSAGES[state] ? state : 'offline';
+  return Object.assign(new Error(MESSAGES[engineState]), {
+    statusCode: 409, messageCode: ENGINE_OFFLINE, messageValues: { engineState }, engineState,
+  });
+}
+
+// A checked connection that is not ready stops here with the shared answer.
+export function requireEngine(connection) {
+  if (connection?.connection === 'connected') return connection;
+  throw engineOffline(connection?.engineState);
+}
+
+export const isEngineOffline = error => error?.messageCode === ENGINE_OFFLINE;

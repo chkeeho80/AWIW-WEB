@@ -4,6 +4,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { graphFor } from './comfy-composer-graph.mjs';
 import { captureComfyExecutionBinding } from './comfy-execution-binding.mjs';
 import { validateLocalAiOutput } from './local-ai-runtime.mjs';
+import { engineOffline } from './comfy-engine-state.mjs';
 
 export const VIDEO_IDEAS_COMFY_RECIPE_ID = 'video-ai-text-encoder';
 export const VIDEO_IDEAS_COMFY_OUTPUT_ID = '4';
@@ -258,7 +259,7 @@ export function createVideoIdeasComfyRuntime({ getEnvironment, request, check, s
     await assertBinding(id, record); assertActive(signal);
     const selected = environment(id), connection = await check(selected); assertActive(signal);
     await assertBinding(id, record); assertActive(signal);
-    if (connection?.connection !== 'connected') return { environment: selected, catalog: { ready: false, reason: 'Start the selected ComfyUI environment before using its text encoders.', models: [] } };
+    if (connection?.connection !== 'connected') return { environment: selected, catalog: { ready: false, engineState: connection?.engineState || 'offline', reason: engineOffline(connection?.engineState).message, models: [] } };
     const raw = await request(selected, 'object_info', { signal }); assertActive(signal);
     await assertBinding(id, record); assertActive(signal);
     if (!object(raw)) throw fail('invalid-comfy-catalog', 'ComfyUI returned an invalid node catalog.', 502);

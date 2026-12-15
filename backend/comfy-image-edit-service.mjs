@@ -8,6 +8,7 @@ import { imageEditGenerationOptions } from './comfy-image-edit-generation-option
 import { needsImageEditTranslation } from './image-edit-prompt-assist.mjs';
 import { captureComfyExecutionBinding, withComfyExecutionBinding } from './comfy-execution-binding.mjs';
 import { GENERATION_OUTPUT_FOLDERS, verifiedCharacterOutput } from './generation-output-folders.mjs';
+import { requireEngine } from './comfy-engine-state.mjs';
 
 const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const plain = value => Boolean(value && typeof value === 'object' && !Array.isArray(value));
@@ -28,8 +29,10 @@ export async function createComfyImageEditService({ directory, getEnvironment, r
     const promise = Promise.resolve().then(operation); pending.add(promise);
     promise.then(() => pending.delete(promise), () => pending.delete(promise)); return promise;
   }
-  async function inspect(environmentId) {
+  // Only the capability list may be read while ComfyUI is down; every edit stops with the shared answer.
+  async function inspect(environmentId, { listing = false } = {}) {
     const environment = getEnvironment(environmentId), connection = await check(environment);
+    if (!listing) requireEngine(connection);
     if (connection.connection !== 'connected') return { environment, connection, capabilities: {
       selection: { available: false, reason: offlineReason }, structureGuide: { ...inspectStructureGuideModes({}), available: false, reason: offlineReason },
       editing: { available: false, reason: offlineReason, referenceEdit: { available: false, reason: offlineReason },
@@ -44,7 +47,7 @@ export async function createComfyImageEditService({ directory, getEnvironment, r
     return { environment, connection, schemas, snapshot, capabilities: inspectEditCapabilities({ schemas, snapshot }) };
   }
   async function catalog(environmentId) {
-    const inspected = await inspect(environmentId);
+    const inspected = await inspect(environmentId, { listing: true });
     return { ...inspected.capabilities, environment: inspected.connection,
       resourceAssessment: await resources(environmentId, { engine: inspected.capabilities.editing?.preferredEngine || 'reference-edit' }, inspected.connection) };
   }

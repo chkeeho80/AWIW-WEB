@@ -27,6 +27,7 @@ import { fileURLToPath as pathOfUrl } from 'node:url';
 import { createDirectorStories } from './director-stories.mjs';
 import { videoPresetSettings } from './video-model-presets.mjs';
 import { flickerOf, FLICKER, lastFrame, frameStrip, framesAt, soundtrack, spokenLines, lineSpeakers, nativeLines, lineLanguage, lineSlack, judgeSound, soundScore, speechRule, startDistance, START_OFF } from './director-canvas-frames.mjs';
+import { isEngineOffline } from './comfy-engine-state.mjs';
 
 const ID = /^[A-Za-z0-9_-]{1,128}$/;
 const KINDS = new Set(['text', 'image', 'video', 'audio', 'character']);
@@ -53,7 +54,6 @@ const SPEECH_MODEL = 'qwen3-tts-custom-voice', CLONE_SPEECH_MODEL = 'cosyvoice3-
 // (A picture wired into a character card is what that person wears: clothes as a thing, see wireUp and makeVideo.)
 export const CANVAS_TAKES = { text: [], character: ['image'], audio: ['text'], image: ['text', 'image', 'video', 'character'], video: ['text', 'image', 'video', 'audio', 'character'] };
 const mediaKind = mime => mime.startsWith('video/') ? 'video' : mime.startsWith('audio/') ? 'audio' : 'image';
-const ENGINE_STARTING = /ComfyUI is not running or cannot be reached|ComfyUI could not be reached/i;
 // A take whose sound is off is taken once more by itself; beyond that, whoever directs decides (other words, a shorter video).
 // How fast each video model samples, so that a run gone slow is seen: milliseconds per step per frame, the recent normal
 // runs of each model (and its sampling profile). A run is slow when its sampler has taken over three times what is
@@ -2683,7 +2683,7 @@ export async function createDirectorCanvas({ videoModelPreset = null, videoModel
       // Right after the app starts, its picture engine is still coming up for a minute or two. A card asked for in that
       // time waits for the engine instead of failing with "start it and try again".
       try { for (let tries = 0; ; tries += 1) { try { await make(active); break; }
-          catch (error) { if (!ENGINE_STARTING.test(error?.message || '') || Date.now() - born > 6 * 60000 || tries >= 16 || active.controller.signal.aborted || closed) throw error;
+          catch (error) { if (!isEngineOffline(error) || error.engineState === 'failed' || Date.now() - born > 6 * 60000 || tries >= 16 || active.controller.signal.aborted || closed) throw error;
             try { await delay(Math.min(15000, pollMs * 10), undefined, { signal: active.controller.signal }); } catch { throw fail(499, 'Stopped.', 'canvas_stopped'); } } } }
       catch (error) { if (error?.code === 'canvas_requeue' && !closed) queue.push({ ...job, made: active.made, requeued: (job.requeued || 0) + 1 }); else if (boards.has(job.boardId)) await update(job.boardId, next => { noted(next, active); if (next.nodes.some(node => node.id === job.nodeId)) next.results[job.nodeId] = { status: 'failed', error: words(error?.message || 'This could not be made.', 400), ...(error?.code ? { code: error.code } : {}), ...(error?.memory ? { memory: error.memory } : {}), at: stamp(), ...(next.results[job.nodeId]?.again ? { again: next.results[job.nodeId].again } : {}), ...(next.results[job.nodeId]?.kind === 'character' ? { kind: 'character', candidates: next.results[job.nodeId].candidates || [] } : {}) }; }).catch(() => {}); }
       finally { const after = active?.more > 0 && !active.controller.signal.aborted && boards.has(job.boardId) && owned(job.boardId).results[job.nodeId]?.status === 'done' ? { boardId: job.boardId, nodeId: job.nodeId, more: active.more - 1 } : null; active = null;

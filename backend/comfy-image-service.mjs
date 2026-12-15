@@ -4,6 +4,7 @@ import { win32, posix } from 'node:path';
 import { captureComfyExecutionBinding, withComfyExecutionBinding } from './comfy-execution-binding.mjs';
 import { withComposerHint } from './comfy-composer-hints.mjs';
 import { comfyEnvironmentIdentity } from './comfy-environment-identity.mjs';
+import { requireEngine } from './comfy-engine-state.mjs';
 
 const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const plain = value => Boolean(value && typeof value === 'object' && !Array.isArray(value));
@@ -48,7 +49,7 @@ export function createComfyImageService({ getEnvironment, request, check, submit
   const catalogReads = new Map();
   async function inspect(environmentId) {
     const environment = getEnvironment(environmentId), connection = await check(environment);
-    if (connection.connection !== 'connected') throw withComposerHint(fail(409, 'ComfyUI is not running or cannot be reached. Open Launcher, start the selected environment, then try again.'), { reasonCode: 'environmentOffline' });
+    requireEngine(connection);
     let schemas = await request(environment, 'object_info');
     let snapshot;
     try { snapshot = await request(environment, 'anythingwhatiwant/model-studio'); }

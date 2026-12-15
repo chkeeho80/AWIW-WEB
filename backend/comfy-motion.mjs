@@ -10,6 +10,7 @@ import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { createMotionStock } from './comfy-motion-stock.mjs';
 import { swapCatalog, swapWorkflow, swapOutput, swapPieces, swapCloserCrop, SWAP_FPS, SWAP_MIN_SECONDS, SWAP_MAX_SECONDS } from './comfy-motion-swap.mjs';
+import { requireEngine } from './comfy-engine-state.mjs';
 
 const require = createRequire(import.meta.url);
 const fail = (statusCode, message, code) => Object.assign(new Error(message), { statusCode, ...(code ? { code } : {}) });
@@ -308,7 +309,7 @@ function execute(binary, args, { input, cwd, limit = 64 * 1024 * 1024, timeoutMs
 }
 const rate = value => { const [a, b = 1] = String(value || 0).split('/').map(Number); return b ? a / b : 0; };
 
-export async function createComfyMotion({ directory, getEnvironment, request, check, runtimeState = async () => '', submit, sources, ffmpegPath = tool('ffmpeg'), ffprobePath = tool('ffprobe'), pollMs = 1500, random = Math.random, now = () => new Date(), stockFetch, getOutputLocation, indexVideoAsset, releaseMemory }) {
+export async function createComfyMotion({ directory, getEnvironment, request, check, submit, sources, ffmpegPath = tool('ffmpeg'), ffprobePath = tool('ffprobe'), pollMs = 1500, random = Math.random, now = () => new Date(), stockFetch, getOutputLocation, indexVideoAsset, releaseMemory }) {
   const jobsFile = path.join(directory, 'jobs.json'), work = path.join(directory, 'work');
   const stock = await createMotionStock({ directory: path.join(directory, 'stock'), ...(stockFetch ? { fetch: stockFetch } : {}) });
   let jobs = [], saving = Promise.resolve(), closed = false, releaseTimer = null; const running = new Map();
@@ -321,13 +322,11 @@ export async function createComfyMotion({ directory, getEnvironment, request, ch
   const save = () => (saving = saving.then(() => fs.writeFile(jobsFile, JSON.stringify(jobs, null, 1))).catch(() => {}));
   const view = job => structuredClone({ ...job, work: undefined });
 
-  // A job waits a little for ComfyUI: right after the app starts, the first check can come before the connection.
-  // A ComfyUI this app has stopped (or that failed to start) is not about to connect: say so at once.
+  // A job waits for a ComfyUI that is still starting (right after the app starts); any other state answers at once.
   async function catalog(environmentId, { wait = 0 } = {}) {
     const environment = getEnvironment(environmentId); let connection = await check(environment);
-    if (connection.connection !== 'connected' && wait && ['stopped', 'failed'].includes(await runtimeState(environmentId).catch(() => ''))) wait = 0;
-    for (let tries = 0; connection.connection !== 'connected' && tries < wait; tries++) { await delay(2000); connection = await check(environment); }
-    if (connection.connection !== 'connected') return { ready: false, offline: true, reason: 'ComfyUI is not running. Start it in Launcher.', models: {}, missingNodes: [], missingModels: [], optional: [], swap: { ready: false, offline: true, models: {}, missingNodes: [], missingModels: [] } };
+    for (let tries = 0; connection.engineState === 'starting' && tries < wait; tries++) { await delay(2000); connection = await check(environment); }
+    requireEngine(connection);
     // One reading of ComfyUI answers for both ways of making: the picture moving (SCAIL-2) and the person swapped (H3).
     const schemas = await request(environment, 'object_info');
     return { ...motionCatalog(schemas), swap: swapCatalog(schemas) };
@@ -392,7 +391,7 @@ export async function createComfyMotion({ directory, getEnvironment, request, ch
   async function makeSwap(job, signal) {
     const environment = getEnvironment(job.environmentId), dir = path.join(work, job.id); await fs.mkdir(dir, { recursive: true });
     const all = await catalog(job.environmentId, { wait: 15 }), cat = all.swap;
-    if (all.offline) throw fail(409, all.reason); if (!cat?.ready) throw fail(409, cat?.reason || 'This way of making is not ready.');
+    if (!cat?.ready) throw fail(409, cat?.reason || 'This way of making is not ready.');
     const base = await sources.read(job.environmentId, job.baseSourceId), reference = await sources.read(job.environmentId, job.referenceSourceId);
     if (base.mediaType && base.mediaType !== 'image' && !/^image\//.test(base.mimeType || 'image/')) throw fail(400, 'The person must be a picture.');
     const referenceFile = reference.path || path.join(dir, 'reference.mp4'); if (!reference.path) await fs.writeFile(referenceFile, reference.buffer);
@@ -733,7 +732,7 @@ export async function createComfyMotion({ directory, getEnvironment, request, ch
     if (!match) return null;
     await ready;
     const [, environmentId, action, id, sub] = match; getEnvironment(environmentId);
-    if (action === 'catalog' && method === 'GET' && !id) return { data: await catalog(environmentId, { wait: 3 }) };
+    if (action === 'catalog' && method === 'GET' && !id) return { data: await catalog(environmentId) };
     if (action === 'jobs' && method === 'GET' && !id) return { data: { items: jobs.filter(row => row.environmentId === environmentId).slice(-50).reverse().map(view) } };
     if (action === 'jobs' && method === 'POST' && !id) return { status: 202, data: await start(environmentId, body) };
     if (action === 'jobs' && method === 'GET' && id && !sub) return { data: view(find(environmentId, decodeURIComponent(id))) };

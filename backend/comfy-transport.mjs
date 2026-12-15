@@ -1,5 +1,6 @@
 import { lookup } from 'node:dns/promises';
 import { EDIT_MAX_BYTES } from './comfy-image-edit-assets.mjs';
+import { engineOffline } from './comfy-engine-state.mjs';
 
 const fail = (statusCode, message, details) => Object.assign(new Error(message), { statusCode, details });
 const loopback = host => host === 'localhost' || host === '::1' || /^127\./.test(host);
@@ -102,7 +103,9 @@ export function createComfyTransport({ isClosing = () => false, log = () => {}, 
         throw error;
       }
       return binary ? { buffer, type: response.headers.get('content-type') } : payload;
-    } catch (error) { if (signal?.aborted) throw signal.reason; if (error.statusCode) throw error; throw fail(502, error.name === 'AbortError' ? 'The ComfyUI request timed out.' : 'ComfyUI could not be reached at its configured address.'); }
+    } catch (error) { if (signal?.aborted) throw signal.reason; if (error.statusCode) throw error; if (error.name === 'AbortError') throw fail(502, 'The ComfyUI request timed out.');
+      // It went away after the check: the same answer as a stopped ComfyUI.
+      throw Object.assign(engineOffline('offline'), { statusCode: 502, message: 'ComfyUI could not be reached at its configured address.' }); }
     finally { clearTimeout(timer); signal?.removeEventListener('abort', onCallerAbort); controller.signal.removeEventListener('abort', onValidationAbort); controllers.delete(controller); }
   }
 

@@ -191,7 +191,7 @@ export function createMotionComposer({ escapeHtml, icon = () => '', toast = () =
   async function api(url, { method = 'GET', body, signal } = {}) {
     const response = await fetch(url, { method, signal: signal || controller?.signal, headers: { 'x-awiw-request': '1', ...(body ? { 'Content-Type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) });
     const data = await response.json().catch(() => ({}));
-    if (!response.ok) throw Object.assign(new Error(data?.error?.message || `HTTP ${response.status}`), { status: response.status, code: data?.error?.code });
+    if (!response.ok) throw Object.assign(new Error(data?.error?.message || `HTTP ${response.status}`), { status: response.status, code: data?.error?.code, messageCode: data?.error?.messageCode });
     return data;
   }
   const route = rest => `/api/comfy/environments/${encodeURIComponent(state.env)}/motion/${rest}`;
@@ -207,7 +207,7 @@ export function createMotionComposer({ escapeHtml, icon = () => '', toast = () =
   onComfyOnline(id => { if (host && state.catalog?.offline && id === state.env) void refreshCatalog().then(() => { if (host) paint(); }); });
   async function refreshCatalog() {
     clearTimeout(catalogTimer);
-    try { state.catalog = await api(route('catalog')); } catch (error) { state.catalog = { ready: false, reason: error.message }; }
+    try { state.catalog = await api(route('catalog')); } catch (error) { const offline = error.messageCode === 'environmentOffline'; state.catalog = { ready: false, offline, reason: offline ? '' : error.message, swap: { ready: false, offline } }; }
     reportComfyEnvironment('motion', state.env, state.catalog?.offline === true);
     if (!state.catalog?.ready && host) catalogTimer = setTimeout(async () => { await refreshCatalog(); paint(); if (state.catalog?.ready) { if (state.base && !state.look) lookAtBase(); if (state.ref && !state.refLook) lookAtRef(); } }, 5000);
   }

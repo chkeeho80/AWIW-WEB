@@ -17,6 +17,7 @@ import { filterVideoModelInputs } from './comfy-video-workflow.mjs';
 import { handleVideoComposerProjects } from './video-composer-project-policy.mjs';
 import { composerRecentJob } from './composer-recent-job.mjs';
 import { createComfyRuntimeEnvironmentReader } from './comfy-runtime-environments.mjs';
+import { engineStateOf, requireEngine } from './comfy-engine-state.mjs';
 import {captureComfyExecutionBinding} from './comfy-execution-binding.mjs';
 import { createComfyCatalog } from './comfy-catalog.mjs';
 import { comfyEnvironmentIdentity } from './comfy-environment-operations.mjs';
@@ -295,8 +296,7 @@ export async function createComfyService({ videoModelName = async () => '', data
     const graph = body.graph && Array.isArray(body.graph.nodes) ? body.graph : normalized.graph;
     const missing = Object.entries(normalized.prompt).filter(([, node]) => !schemas[node.class_type]).map(([id, node]) => `${id}: ${node.class_type}`);
     if (missing.length) throw fail(400, `Required nodes are missing: ${missing.join(', ')}`);
-    await check(item);
-    if (live.get(item.id)?.connection !== 'connected') throw fail(502, 'ComfyUI must be connected before submitting a workflow.');
+    requireEngine(await check(item));
     requirePromptAssistantIdle();
     const pending = pendingSubmissions.get(item.id) || { count: 0, events: [], bytes: 0 };
     pending.count++; pendingSubmissions.set(item.id, pending);
@@ -556,7 +556,11 @@ export async function createComfyService({ videoModelName = async () => '', data
         live.set(selected.id, previous); attachEvents(selected);
         log(selected.id, 'connection', 'Connected to ComfyUI.');
       }
-      return publicEnv(env(selected.id));
+      // Every service reads the same engine state from this one check.
+      const result = publicEnv(env(selected.id));
+      if (result.connection === 'connected') return { ...result, engineState: 'ready' };
+      const process = await Promise.resolve(runtime?.operations.readRuntime({ environmentId: selected.id, view: 'summary' })).catch(() => null);
+      return { ...result, engineState: engineStateOf(result.connection, process?.runtime?.state) };
     })();
     ticket.pending = pending;
     pendingChecks.add(pending);
@@ -815,7 +819,7 @@ export async function createComfyService({ videoModelName = async () => '', data
     } }));
   const videoSources = await lifecycle.start('video-sources', () => factories.videoSources({ directory: join(dir, 'video-sources'), getEnvironment: env,
     request, readGalleryImage, readJobFile: readImageJobFile, resolveGalleryVideo, resolveGalleryAudio }));
-  const motionService = await lifecycle.start('motion', () => factories.motion({ directory: join(dir, 'motion'), getEnvironment: env, request, releaseMemory: id => videoMemory.release(id), check, runtimeState: async id => (await runtime.operations.readRuntime({ environmentId: id, view: 'summary' }))?.runtime?.state || '', submit: submitWorkflow, sources: videoSources, getOutputLocation: async id => imageOutputLocation(env(id), await check(env(id))), indexVideoAsset }));
+  const motionService = await lifecycle.start('motion', () => factories.motion({ directory: join(dir, 'motion'), getEnvironment: env, request, releaseMemory: id => videoMemory.release(id), check, submit: submitWorkflow, sources: videoSources, getOutputLocation: async id => imageOutputLocation(env(id), await check(env(id))), indexVideoAsset }));
   const videoStorage = await lifecycle.start('video-storage', () => factories.videoStorage({ getContext: id => ({ environment: publicEnv(env(id)),
     launchConfig: runtime.modelHubConfig(id), launchContext: runtime.modelHubContext(id) }) }));
   const videoService = await lifecycle.start('video', () => factories.video({ getEnvironment: env, request, check, validateExecutionBinding, submit: submitWorkflow, videoModelName,

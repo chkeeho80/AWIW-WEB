@@ -4,6 +4,7 @@ import { preflightVideoOutput } from './comfy-video-output.mjs';
 import { captureComfyExecutionBinding, withComfyExecutionBinding } from './comfy-execution-binding.mjs';
 import { withComposerHint } from './comfy-composer-hints.mjs';
 import { inspectAceMusicCatalog, normalizeAceMusicSettings } from './comfy-ace-music-workflow.mjs';
+import { requireEngine } from './comfy-engine-state.mjs';
 
 const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const plain = value => value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -32,7 +33,7 @@ export function createComfyMusicService({ getEnvironment, request, check, submit
   }
   async function inspect(environmentId) {
     const environment = getEnvironment(environmentId), connection = await check(environment);
-    if (connection.connection !== 'connected') throw withComposerHint(fail(409, 'ComfyUI is not running or cannot be reached. Start the selected environment in Launcher and try again.'), { reasonCode: 'environmentOffline' });
+    requireEngine(connection);
     const schemas = await request(environment, 'object_info');
     if (!plain(schemas)) throw withComposerHint(fail(409, 'The ComfyUI node catalog is unavailable. Refresh the selected environment.'), { reasonCode: 'refreshCatalog' });
     return { environment, connection, schemas };

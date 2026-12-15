@@ -1,4 +1,5 @@
 import { compileVideoPromptWorkflow, inspectVideoPromptCatalog } from './comfy-video-prompt-workflow.mjs';
+import { requireEngine } from './comfy-engine-state.mjs';
 
 const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const plain = value => Boolean(value && typeof value === 'object' && !Array.isArray(value));
@@ -21,7 +22,7 @@ export function createComfyVideoPromptService({ getEnvironment, request, check, 
   }
   async function inspect(environmentId) {
     const environment = getEnvironment(environmentId), connection = await check(environment);
-    if (connection.connection !== 'connected') throw fail(409, 'ComfyUI is not running or cannot be reached. Open Launcher and start the selected environment.');
+    requireEngine(connection);
     return { environment, schemas: await request(environment, 'object_info') };
   }
   async function catalog(environmentId) { return inspectVideoPromptCatalog(await inspect(environmentId)); }

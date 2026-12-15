@@ -2,10 +2,10 @@ import { lstat, open, realpath } from 'node:fs/promises';
 import { openAsBlob } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { inspectVideoUpscaleCatalog, compileVideoUpscaleWorkflow, normalizeVideoUpscaleSelection, VIDEO_UPSCALE_RTX_NODE, VIDEO_UPSCALE_RTX_VIDEO_NODE, VIDEO_UPSCALE_RTX_ENGINE, videoUpscaleLimits } from './comfy-video-upscale-workflow.mjs';
-import { withComposerHint } from './comfy-composer-hints.mjs';
 import { captureComfyExecutionBinding } from './comfy-execution-binding.mjs';
 import { createComfyVideoUpscaleStage } from './comfy-video-upscale-stage.mjs';
 import { isComfyPromptRejection } from './comfy-transport.mjs';
+import { requireEngine } from './comfy-engine-state.mjs';
 
 const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const fingerprint = stat => [stat.dev, stat.ino, stat.size, stat.mtimeMs, stat.ctimeMs].join(':');
@@ -22,7 +22,7 @@ export function createComfyVideoUpscaleService({ getEnvironment, request, check,
   const assertSessionBinding = (id, session) => captureComfyExecutionBinding(validateExecutionBinding, id, session.executionBinding);
   async function inspect(id) {
     guard(); const environment = getEnvironment(id), connection = await check(environment);
-    if (connection.connection !== 'connected') throw withComposerHint(fail(409, 'Start the selected ComfyUI environment before AI upscaling.'), { reasonCode: 'videoUpscaleEnvironment' });
+    requireEngine(connection);
     const schemas = await request(environment, 'object_info');
     // Read the selected Comfy server, including remote installations. Host GPU
     // detection must never stand in for that server's CUDA/RTX capabilities.
