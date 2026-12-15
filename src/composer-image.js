@@ -1,5 +1,6 @@
 import { placeImagePromptDock } from './composer-image-layout.js';
 import { mountPromptPair } from './reminique-prompt-pair.js';
+import { takeOnePicture } from './reminique-one-picture.js';
 import { imageRecentWorkItem, imageRecentWorkRequests } from './composer-recent-image.js';
 export { imageRecentWorkItem, imageRecentWorkRequests } from './composer-recent-image.js';
 import { builtinPreparationHint, readBuiltinPreparation } from './comfy-preparation.js';
@@ -170,7 +171,7 @@ export function createImageComposer({escapeHtml,icon=()=>'',toast=()=>{},navigat
   }
   const takeRunMaterials=id=>{const run=materialRuns[id];imageMaterials=run?clone(run.materials):[];if(run)state.draft.prompt=run.prompt;};
   const readWorkContext=()=>({revision:workRevision,id:workSession?.getActiveId()||''});
-  let promptPair;
+  let promptPair,onePicture;
   const sameWorkContext=context=>context.revision===workRevision&&context.id===(workSession?.getActiveId()||'');
   const formContext=()=>JSON.stringify({work:workSession?.getActiveId()||'',environment:state.environmentId,catalog:state.catalog,recipe:state.draft.recipeId,locale:getLocale()});
   let editorEnvironmentCheck={key:'',ready:false,succeeded:false};
@@ -291,6 +292,8 @@ export function createImageComposer({escapeHtml,icon=()=>'',toast=()=>{},navigat
       if(own!==epoch||!host)return;
       if(entry.kind==='pair'){
         const {settings,environment,title,changedMessage}=entry.value;
+        const grant=entry.value.approval && takeOnePicture(entry.value);
+        if(entry.value.approval && !grant){toast(changedMessage);return;}
         const previous=readWorkContext();
         try {
           const {items}=await api('/environments');
@@ -305,7 +308,11 @@ export function createImageComposer({escapeHtml,icon=()=>'',toast=()=>{},navigat
           const next=newWorkSnapshot(false);
           next.draft=restoreImageDraft(settings);
           next.preserveModelSelection=true;
-          if(!await workSession.createWork({snapshot:next,title})&&own===epoch)toast(tr('reuseBusy'));
+          if(!await workSession.createWork({snapshot:next,title})){
+            if(own===epoch)toast(tr('reuseBusy'));
+            return;
+          }
+          if(grant && own===epoch)await generateOnePicture(grant,settings,environment,previous);
         } catch {if(own===epoch)toast(changedMessage);}
         return;
       }
@@ -710,7 +717,7 @@ export function createImageComposer({escapeHtml,icon=()=>'',toast=()=>{},navigat
   }
   function settingsView(job){const s=job.settings;if(!s)return '';if(job.purpose)return `<details class="ci-result-settings"><summary title="${esc(tr('details'))}">${renderIcon('circle-info',{size:18})}<span>${tr('details')}</span></summary><dl><dt>${esc(t('imageRemixStage.details'))}</dt><dd>${esc(t('imageRemixStage.referenceMade'))}</dd><dt>${tr('preset')}</dt><dd>${esc(s.recipeId||s.engine||'')}</dd><dt>${esc(t('imageRemixStage.instruction'))}</dt><dd>${esc(s.replacementPrompt||s.prompt||'')}</dd></dl></details>`;return `<details class="ci-result-settings"><summary title="${esc(tr('details'))}">${renderIcon('circle-info',{size:18})}<span>${tr('details')}</span></summary><dl><dt>${tr('preset')}</dt><dd>${esc(s.recipeId)}</dd>${s.modelName?`<dt>${tr('model')}</dt><dd>${esc(s.modelName)}</dd>`:''}<dt>${tr('size')}</dt><dd>${s.width} × ${s.height}</dd><dt>${tr('usedSeed')}</dt><dd>${esc(s.generation?.seed)}</dd><dt>${tr('sampling')}</dt><dd>${esc(s.generation?.steps)} / CFG ${esc(s.generation?.cfg)} / ${esc(s.generation?.sampler)} / ${esc(s.generation?.scheduler)}</dd></dl><pre>${esc(s.prompt)}</pre></details>`;}
   const executionJob=()=>state.jobs.find(item=>item.status==='running')||state.jobs.find(active);
-  const submitBlocked=()=>remix.busy()||!workSession.hasCurrent()||!state.catalog||!recipe()?.available||modelSetupMissing()||state.submitting||state.uncertain||state.draft.includeUpscale&&upscaleAvailability()?.available===false;
+  const submitBlocked=()=>!!onePicture||remix.busy()||!workSession.hasCurrent()||!state.catalog||!recipe()?.available||modelSetupMissing()||state.submitting||state.uncertain||state.draft.includeUpscale&&upscaleAvailability()?.available===false;
   function submitView(){return `<div class="ci-submit"><small${workStore?' hidden':''}>${tr(state.storageError?'storageError':'local')}</small><div class="ci-run-controls">${workSession.renderSaveButton()}<button class="button primary" type="submit" form="ci-generation-form" ${submitBlocked()?'disabled':''}>${icon('play')}${tr(state.submitting?'submitting':'generate')}</button><button type="button" class="button" data-ci-action="stop" hidden>${tr('stop')}</button></div></div>`;}
   function executionView(){return renderComposerExecution({label:tr('generate'),attributes:'data-ci-execution',statusNotices:'<p class="ci-error" data-ci-form-error role="alert"></p><div class="ci-dock-notices" data-ci-execution-notices></div>',actions:`<div data-ci-connection>${connectionNotice()}</div><div data-ci-submit>${submitView()}</div>`});}
   function paintRecipe(){
@@ -973,7 +980,37 @@ export function createImageComposer({escapeHtml,icon=()=>'',toast=()=>{},navigat
     catch(error){if(current()&&error.name!=='AbortError'){state.historyError=tr('historyError')+' '+error.message;paintResults();}}
     finally{if(own===epoch){polling=false;workSession.paint();}}
   }
-  async function submit(){
+  async function generateOnePicture(grant,settings,environment,previous){
+    const work=readWorkContext(),own=epoch,signal=controller.signal;
+    const draft=JSON.stringify(restoreImageDraft(settings));
+    const here=()=>own===epoch && host && !unmounting && !signal.aborted && sameWorkContext(work);
+    const ready=()=>here() && work.id && work.id!==previous.id && work.revision===previous.revision+1 &&
+      grant.current() && !host.ownerDocument.hidden && !editing() && !editorVisible && !executionBusy() &&
+      !state.starting && !state.selectedId && !workJobIds?.length && !imageMaterials.length && state.random &&
+      environment.environmentId===state.environmentId &&
+      JSON.stringify(environment.executionBinding)===JSON.stringify(state.executionBinding) &&
+      JSON.stringify(state.draft)===draft;
+    const ticket={grant,ready,dispatched:false};
+    onePicture=ticket;
+    try {
+      paintExecution();
+      // Installing a separate work starts a catalog refresh. Do not race it
+      // or dispatch while the previous work is still being saved.
+      while(ready() && (checking||polling||state.loading))await new Promise(resolve=>setTimeout(resolve,60));
+      if(ready() && await workSession.flush() && ready())await submit(ticket);
+    } catch (issue) {
+      if(ticket.dispatched)throw issue;
+      // A failed recheck leaves the saved draft unsubmitted.
+    } finally {
+      if(onePicture===ticket)onePicture=null;
+      if(here()){
+        paintExecution();
+        if(!ticket.dispatched)toast(getLocale()==='ko'?'생성 조건을 다시 확인할 수 없어 초안만 열었어요.':'Could not verify the approved settings. Only the draft was opened.');
+      }
+    }
+  }
+  async function submit(ticket){
+    if(onePicture && onePicture!==ticket)return;
     if(remix.busy()||!workSession.hasCurrent()||state.loading||checking||state.submitting||state.uncertain||!recipe()?.available||modelSetupMissing()||state.draft.includeUpscale&&upscaleAvailability()?.available===false)return;
     const form=host?.querySelector('form');if(!form?.reportValidity())return;
     // Fetch the selected target and its current catalog at admission, then let
@@ -982,6 +1019,13 @@ export function createImageComposer({escapeHtml,icon=()=>'',toast=()=>{},navigat
     if(admissionEpoch!==epoch||!host||!workSession.hasCurrent()||!recipe()?.available||modelSetupMissing()||state.error||state.draft.includeUpscale&&upscaleAvailability()?.available===false)return;
     if(!host.querySelector('form')?.reportValidity())return;
     materialsUi.close();await materialsUi.resolve();if(admissionEpoch!==epoch||!host||!workSession.hasCurrent())return;
+    if(ticket){
+      // Verify the original ranking, exact files, required LoRAs and target
+      // after refresh. A failed check never falls back to another pairing.
+      if(ticket!==onePicture||ticket.dispatched||!ticket.ready()||
+          !await ticket.grant.recheck(fetcher,controller.signal,storage)||!ticket.ready()||ticket!==onePicture)return;
+      ticket.dispatched=true;
+    }
     const own=epoch,settings=clone(state.draft),sent={prompt:state.draft.prompt,materials:clone(imageMaterials)};settings.prompt=composeImagePrompt(settings.prompt,imageMaterials);if(recipe().supportsNegativePrompt===false)settings.negativePrompt='';
     if(state.random){const buffer=new Uint32Array(1);globalThis.crypto.getRandomValues(buffer);settings.generation.seed=buffer[0];}
     state.submitting=true;state.error='';persist();paintForm();paintConnection();
@@ -1106,7 +1150,9 @@ export function createImageComposer({escapeHtml,icon=()=>'',toast=()=>{},navigat
     if(name==='workflow'&&state.selected){const job=state.selected;return openWorkflow({name:job.name||'Image',environmentId:composerJobEnvironment(state,job.promptId),workflow:job.graph||job.prompt,format:job.graph?'comfy-ui':'comfy-api'});}
     if(name==='stop'){state.canceling=true;paintResults();try{await api(path('/cancel',composerJobEnvironment(state,value)),{promptId:value});toast(tr('cancelRequested'));await poll();}finally{if(own===epoch){state.canceling=false;paintResults();}}}
   }
-  function unmount(){promptPair=null;aiSetup.close({notify:false,restoreFocus:false});if(host&&workSession.hasCurrent())lastWorkspaceWork.set(workspace,workSession.getActiveId());unmounting=true;recentController?.abort();clearTimeout(recentRetry);if(host&&!applyingWork)persist();workSession.unmount();finishSourceConfirmation(false);sourceRevision++;if(editorMounted||editorPreparing)suspendEditor();if(sourceOpening)characterEdit=sourceOpeningCharacter;sourceOpening=false;sourceOpeningCharacter=null;sourcePicker.unmount();sourcePickerMounted=false;createDomReady=false;editDomReady=false;remix.unmount();remixHost=null;picker.cancel();loraPicker.unmount();const modelPanel=host?.querySelector('[data-ci-model-settings]');if(modelPanel?.open)modelPanel.close();host?.querySelector('.ci-image-dialog[open]')?.close();if(state.submitting)state.uncertain=true;epoch++;controller?.abort();layoutObserver?.disconnect();layoutObserver=null;stageFrame.unmount();imageDeck?.unmount();imageDeck=null;splitters?.dispose();splitters=null;clearInterval(timer);host=null;polling=false;checking=false;liveChecking=false;environmentStamp='';loraHydrating=false;loraAttempted.clear();loraPresentations.clear();state.submitting=false;state.canceling=false;resultHtml='';unmounting=false;}
+  function unmount(){
+    if(host && pendingEntry?.value?.approval)pendingEntry=null;
+    onePicture=null;promptPair=null;aiSetup.close({notify:false,restoreFocus:false});if(host&&workSession.hasCurrent())lastWorkspaceWork.set(workspace,workSession.getActiveId());unmounting=true;recentController?.abort();clearTimeout(recentRetry);if(host&&!applyingWork)persist();workSession.unmount();finishSourceConfirmation(false);sourceRevision++;if(editorMounted||editorPreparing)suspendEditor();if(sourceOpening)characterEdit=sourceOpeningCharacter;sourceOpening=false;sourceOpeningCharacter=null;sourcePicker.unmount();sourcePickerMounted=false;createDomReady=false;editDomReady=false;remix.unmount();remixHost=null;picker.cancel();loraPicker.unmount();const modelPanel=host?.querySelector('[data-ci-model-settings]');if(modelPanel?.open)modelPanel.close();host?.querySelector('.ci-image-dialog[open]')?.close();if(state.submitting)state.uncertain=true;epoch++;controller?.abort();layoutObserver?.disconnect();layoutObserver=null;stageFrame.unmount();imageDeck?.unmount();imageDeck=null;splitters?.dispose();splitters=null;clearInterval(timer);host=null;polling=false;checking=false;liveChecking=false;environmentStamp='';loraHydrating=false;loraAttempted.clear();loraPresentations.clear();state.submitting=false;state.canceling=false;resultHtml='';unmounting=false;}
   function mount(element,options={}){const previousWorkspace=workspace;unmount();workspace=options.workspace==='edit'?'edit':'create';editorVisible=editing();const explicitEntry=composerWorkEntry(element.ownerDocument?.defaultView?.location.hash,'image');if(previousWorkspace!==workspace||explicitEntry||!options.restoreCurrent||!workSession.hasCurrent())workSession.showHome();mountingWork=true;state.loading=true;host=element;controller=new AbortController();host.innerHTML=render();const signal=controller.signal;
     paintEditorMode();
     // Reflow all columns before splitter bounds inspect peer widths from the previous viewport.
@@ -1154,8 +1200,8 @@ export function createImageComposer({escapeHtml,icon=()=>'',toast=()=>{},navigat
   }
   return {render,mount,unmount,openRecommendedPair(value){
     if(value?.signal?.aborted||!value?.settings?.modelName||!value.settings.loras?.length||!value.environment?.environmentId||busyForSettings())return false;
-    const {settings,environment,title,changedMessage}=value;
-    persist();pendingEntry={kind:'pair',value:{settings,environment,title,changedMessage}};
+    const {settings,environment,title,changedMessage,approval}=value;
+    persist();pendingEntry={kind:'pair',value:{settings,environment,title,changedMessage,approval}};
     navigate('composer','image');queueMicrotask(loadPendingEntry);return true;
   },openSettings(value){
     const settings=imageGenerationSettings(value?.generation);if(!settings)return false;

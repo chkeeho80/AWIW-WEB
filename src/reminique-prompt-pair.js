@@ -1,5 +1,6 @@
 import { openRecommendedPair } from './reminique-pair-draft.js';
 import { wantsImagePair } from './reminique-pair-intent.js';
+import { chooseOnePicture } from './reminique-one-picture.js';
 
 const preference='awiw.composer.image.reminique.pairs';
 const star='awiw.reminique.star';
@@ -51,6 +52,7 @@ export function mountPromptPair({host,signal,fetcher,storage,read,open,L,esc,toa
     <button type="button" data-rm-dismiss aria-label="${L('이번 작업에서 제안 숨기기','Hide suggestions for this work')}">×</button>
   </div>
   <div id="ci-rm-options" hidden>
+    <button type="button" class="rm-one-choose" data-rm-choose>✦ ${L('레미니크에 한 장 맡기기','Let Reminique pick for one image')} <span>›</span></button>
     <div class="ci-rm-list"></div>
     <div class="ci-rm-note"><span role="status"></span>
       <button type="button" data-rm-off>${L('모든 화면에서 끄기','Turn off everywhere')}</button>
@@ -59,8 +61,7 @@ export function mountPromptPair({host,signal,fetcher,storage,read,open,L,esc,toa
   dock.prepend(panel);
   const show=panel.querySelector('[data-rm-show]'),details=panel.querySelector('#ci-rm-options');
   const list=panel.querySelector('.ci-rm-list'),note=panel.querySelector('[role=status]');
-  const message=assistant?L('새 작업으로 열면 AI에 보내거나 생성하지 않아요.','Opening a draft does not send or generate.')
-    :L('입력한 문장과 조합만 새 작업에 담아요.','Only your prompt and this pair go into the new draft.');
+  const message=L('한 장 맡기기는 조합 확인 후 생성해요.','Review the pairing before allowing generation.');
   let timer,current,dismissed,composing=false,nextAt=0,notice;
   function notify(text) {
     if (toast) return toast(text);
@@ -113,18 +114,22 @@ export function mountPromptPair({host,signal,fetcher,storage,read,open,L,esc,toa
   async function use(job,item) {
     if (!valid(job) || job.checking) return;
     job.checking=true;
-    for (const el of list.querySelectorAll('button')) el.disabled=true;
+    for (const el of details.querySelectorAll('[data-rm-open],[data-rm-choose]')) el.disabled=true;
     note.textContent=L('실행 환경과 파일을 확인하고 있어요…','Checking environment and files…');
     const changed=L('조합을 다시 확인할 수 없어요. 기존 작업은 그대로예요.','Could not verify this pair. Your draft is unchanged.');
     try {
-      const result=await request(job,{text:job.text,token:item.token});
+      const prompt=job.work.prompt;
+      const result=item ? await request(job,{text:job.text,token:item.token}) :
+        await chooseOnePicture({doc,items:job.items,text:job.text,prompt,signal:job.controller.signal,L,esc,
+          valid:()=>valid(job),request:(text,token)=>request(job,{text,token})});
       if (!valid(job)) return;
       if (result.status==='paused') {clear();return;}
+      if (result.status==='canceled') {note.textContent=message;return;}
+      if (result.status==='unavailable') {note.textContent=L('지금 실행할 수 있는 조합이 없어요.','No compatible pairing is available right now.');return;}
       if (result.status!=='ready') {note.textContent=changed;return;}
-      const title=L('레미니크 · ','Reminique · ')+item.file.replace(/\.[^.]+$/,'').slice(0,120);
-      const prompt=job.work.prompt;
+      const title=result.title||L('레미니크 · ','Reminique · ')+item.file.replace(/\.[^.]+$/,'').slice(0,120);
       const opened=await open({settings:{...result.settings,prompt},environment:result.environment,title,
-        changedMessage:changed,promptAtClick:prompt,signal:job.controller.signal});
+        changedMessage:changed,promptAtClick:prompt,signal:job.controller.signal,approval:result.approval});
       if (current!==job) return;
       if (opened) clear();
       else note.textContent=L('작업이 끝나면 다시 눌러 주세요.','Try again when the current task finishes.');
@@ -132,7 +137,7 @@ export function mountPromptPair({host,signal,fetcher,storage,read,open,L,esc,toa
       if (valid(job)) note.textContent=changed;
     } finally {
       job.checking=false;
-      if (current===job) for (const el of list.querySelectorAll('button')) el.disabled=false;
+      if (current===job) for (const el of details.querySelectorAll('[data-rm-open],[data-rm-choose]')) el.disabled=false;
     }
   }
   async function suggest(job) {
@@ -147,6 +152,8 @@ export function mountPromptPair({host,signal,fetcher,storage,read,open,L,esc,toa
       const items=result.items.filter(row=>basename(job.work.modelName||'')!==basename(row.base) ||
         !job.work.loras.some(name=>basename(name)===basename(row.file)));
       if (!items.length) return;
+      job.items=items;
+      details.querySelector('[data-rm-choose]').disabled=false;
       const n=items.length;
       show.querySelector('span').textContent=L(`어울리는 조합 ${n}개`,`${n} suggested pair${n===1?'':'s'}`);
       note.textContent=message;
@@ -189,6 +196,7 @@ export function mountPromptPair({host,signal,fetcher,storage,read,open,L,esc,toa
     host.querySelector(field)?.focus({preventScroll:true});
   }
   show.addEventListener('click',()=>expand(details.hidden));
+  details.querySelector('[data-rm-choose]').addEventListener('click',()=>{if (current?.items) void use(current);});
   panel.querySelector('[data-rm-dismiss]').addEventListener('click',dismiss);
   panel.querySelector('[data-rm-off]').addEventListener('click',()=>{
     configure(false);

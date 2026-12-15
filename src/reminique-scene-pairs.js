@@ -1,5 +1,6 @@
 import { FAMILY_DESCRIPTIONS } from './model-families.js';
 import { openRecommendedPair } from './reminique-pair-draft.js';
+import { chooseOnePicture } from './reminique-one-picture.js';
 
 export function scenePairings({root,signal,thumbnail,esc,L,run,message}) {
   const grid=root.querySelector('.rma-grid');
@@ -52,7 +53,22 @@ export function scenePairings({root,signal,thumbnail,esc,L,run,message}) {
       data.vision==='unavailable' ? L('파일 정보 · 사용 기록으로 추천했어요. 그림 비교는 사용할 수 없어요.','File details and usage only. Visual search is unavailable.') :
         L('보유 파일 정보와 사용 기록을 비교했어요.','Checked your file details and usage.');
     message(source+(data.partial ? L(' 일부 기록만 확인했어요.',' Partial history.') : ''));
-    grid.innerHTML='<section class="rma-suggestions">'+data.items.map(row).join('')+'</section>';
+    grid.innerHTML=`<section class="rma-suggestions">
+      <button type="button" class="rm-one-choose" data-scene-choose>✦ ${L('레미니크에 한 장 맡기기','Let Reminique pick for one image')} <span>›</span></button>
+      ${data.items.map(row).join('')}</section>`;
+    const choose=grid.querySelector('[data-scene-choose]');
+    choose.addEventListener('click',()=>void run(async()=>{
+      const valid=()=>input.value.trim()===text && grid.contains(choose);
+      message(L('실행할 수 있는 조합을 고르고 있어요…','Checking compatible pairings…'));
+      const result=await chooseOnePicture({doc:root.ownerDocument,items:data.items,text,prompt:text,
+        signal,L,esc,valid,request,manual:true});
+      if (signal.aborted || !valid()) return;
+      if (result.status==='canceled') return message(source);
+      if (result.status!=='ready') return message(problems[result.status]||L('지금 실행할 수 있는 조합이 없어요.','No compatible pairing is available right now.'));
+      const opened=await openRecommendedPair({...result,changedMessage:changed,signal});
+      if (opened) root.closest('dialog')?.close();
+      else message(L('이미지 만들기에서 진행 중인 작업을 먼저 확인해 주세요.','Check the current image task first.'));
+    }));
     for (const button of grid.querySelectorAll('[data-scene-draft]')) {
       const item=data.items[Number(button.dataset.sceneDraft)];
       button.addEventListener('click',()=>void run(async()=>{
