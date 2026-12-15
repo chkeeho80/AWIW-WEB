@@ -38,7 +38,7 @@ function validate(body) {
 // reader joins the live Gallery read-only. No memory log or model prompts.
 export function createAssetKnowledge({dataDir,gallery,excluded,encoder=wemm}) {
   const file = join(dataDir,'reminique-assets.sqlite');
-  let writer, reader, active, closed = false;
+  let writer, reader, active, closed = false, epoch = 0;
   const allowed = id => validId(id) && !excluded.has(id);
   function open() {
     if (closed) throw fail(503,'Asset search closed.');
@@ -63,6 +63,7 @@ export function createAssetKnowledge({dataDir,gallery,excluded,encoder=wemm}) {
     return writer.prepare('SELECT enabled FROM settings WHERE id=1').get()?.enabled!==0;
   }
   function forget(id) {
+    epoch++;
     if (!writer && !existsSync(file)) return;
     try {
       open();
@@ -145,6 +146,17 @@ export function createAssetKnowledge({dataDir,gallery,excluded,encoder=wemm}) {
       signal.throwIfAborted();
       query = unit((await encoder.embed({dataDir,pictures,text:text?.trim(),signal}))[0]);
     }
+    const top = await nearest(query,asset,signal);
+    if (asset && current(asset)?.signature!==reference.signature) throw fail(409,'Picture changed.');
+    const items = [];
+    for (const {id,revision} of top) {
+      const picture = current(id);
+      if (picture?.signature===revision) items.push({id,name:picture.name});
+    }
+    return {items,reference:reference ? {id:asset,name:reference.name} : null};
+  }
+
+  async function nearest(query,asset,signal) {
     const top = [];
     let cursor = '';
     const next = reader.prepare('SELECT e.asset,e.revision,e.vector'+linked+' AND e.asset>? ORDER BY e.asset LIMIT 256');
@@ -166,17 +178,42 @@ export function createAssetKnowledge({dataDir,gallery,excluded,encoder=wemm}) {
       if (rows.length<256) break;
       await yieldTurn();
     }
-    if (asset && current(asset)?.signature!==reference.signature) throw fail(409,'Picture changed.');
-    const items = [];
-    for (const {id,revision} of top) {
-      const picture = current(id);
-      if (picture?.signature===revision) items.push({id,name:picture.name});
+    return top;
+  }
+
+  // Internal to the pairing reader. Never launch the encoder or start indexing
+  // on a recommendation request. Recheck after async Gallery work, before use.
+  async function nearby(asset,signal=new AbortController().signal) {
+    const start=epoch;
+    try {
+      signal.throwIfAborted();
+      if (!writer && !existsSync(file)) return ()=>!closed && start===epoch ? {status:'start'} : undefined;
+      open();
+      if (!enabled()) return;
+      const source=current(asset);
+      if (!source) return;
+      const query=cached(asset);
+      const hasOther=reader.prepare('SELECT 1'+linked+' AND i.id<>? LIMIT 1').get(encoder.key,asset);
+      const rows=query && hasOther ? await nearest(query,asset,signal) : [];
+      signal.throwIfAborted();
+      return ()=>{
+        if (closed || start!==epoch) return;
+        try {
+          if (!enabled() || current(asset)?.signature!==source.signature) return;
+        } catch { return; }
+        if (!hasOther) return {status:'start'};
+        if (!query) return {status:'needed'};
+        return {status:'ranked',rows};
+      };
+    } catch {
+      signal.throwIfAborted();
+      // A missing or damaged optional index must not take down ordinary pairings.
     }
-    return {items,reference:reference ? {id:asset,name:reference.name} : null};
   }
 
   return {
     forget,
+    nearby,
     close() { closed=true; active?.controller.abort(); reader?.close(); writer?.close(); },
     async request(body,signal) {
       validate(body);
@@ -188,6 +225,7 @@ export function createAssetKnowledge({dataDir,gallery,excluded,encoder=wemm}) {
         open();
         if (body.action==='configure') {
           writer.prepare('INSERT OR REPLACE INTO settings VALUES(1,?)').run(Number(body.enabled));
+          epoch++;
           if (!body.enabled) active?.controller.abort();
           return {enabled:body.enabled};
         }

@@ -195,6 +195,7 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
         const paused={data:{status:'paused'}};
         if (combinations && !initial) return paused;
         const experience=combinations ? await pictureSignals({db,conversations,creations,signal}) : undefined;
+        if (experience && initial===scope() && !excluded.has(id)) experience.nearby=await assets.nearby(id,signal);
         signal?.throwIfAborted();
         if (combinations && initial!==scope()) return paused;
         if (excluded.has(id)) throw fail(409,'Picture changed.');

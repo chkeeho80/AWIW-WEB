@@ -38,18 +38,73 @@ export async function pictureSignals({db,creations,conversations,signal,now=Date
   return {referenced,picks,partial:!!partial};
 }
 
-// Both the positive counts and the search for a less familiar LoRA use the
-// same library scope. Filename matches can rule out novelty but never prove use.
-function history({db,asset,base,excluded,experience,candidates,baseIds}) {
-  const visible=`i.availability='available' AND s.status='ready' AND ${galleryMediaTypeSql('i.')}='image'
+// The same library scope applies to both history and visual matches.
+const visible=`i.availability='available' AND s.status='ready' AND ${galleryMediaTypeSql('i.')}='image'
     AND i.metadata_signature=i.signature AND i.metadata_revision=${galleryMetadataRevisionSql('i.')}
     AND d.revision=${GALLERY_RELATIONS_REVISION} AND d.signature=i.signature AND d.metadata_revision=i.metadata_revision
     AND NOT EXISTS(SELECT 1 FROM gallery_relation_queue q WHERE q.image_id=i.id)
     AND ${galleryProductionScope().sql} AND ${galleryCharacterScope().sql}
     AND i.id NOT IN (SELECT value FROM json_each(?))`;
-  const from=`FROM gallery_model_relations l
+const from=`FROM gallery_model_relations l
     JOIN images i ON i.id=l.image_id JOIN sources s ON s.id=i.source_id
     JOIN gallery_relation_documents d ON d.image_id=i.id`;
+
+const chosen=(row,experience)=>!!row.favorite || !!experience.picks.get(row.id)?.has(receiptKey(row.signature));
+
+// A visual match supplies an example, never the unknown recipe of the target.
+// Keep the two model IDs paired on the same live, unambiguous source image.
+export function visualPairing({db,asset,excluded,experience,lookup,baseId,family}) {
+  const matches=experience.nearby?.();
+  if (!matches) return;
+  if (matches.status!=='ranked') return {status:matches.status};
+  const nearby=new Map(matches.rows.filter(row=>row.id!==asset && !excluded.has(row.id) &&
+    Number.isFinite(row.score) && row.score>0).map(row=>[row.id,row]));
+  if (!nearby.size) return {status:'none'};
+  const sources=new Map();
+  const records=db.prepare(`SELECT i.id,i.signature,i.favorite,l.model_id ${from}
+    WHERE l.image_id IN (SELECT value FROM json_each(?)) AND l.confidence IN ('exact','resource')
+      AND ${visible}`).iterate(JSON.stringify([...nearby.keys()]),JSON.stringify([...excluded]));
+  for (const row of records) {
+    const match=nearby.get(row.id);
+    if (row.signature!==match?.revision) continue;
+    if (!sources.has(row.id)) sources.set(row.id,{models:[],id:row.id,score:match.score,
+      selected:chosen(row,experience),referenced:experience.referenced.has(row.id)});
+    sources.get(row.id).models.push(row.model_id);
+  }
+  const pairs=new Map();
+  // Restrict the comparison to the closest examples before consulting history.
+  // A favorite outside this group cannot turn an unrelated picture into a match.
+  // These are conservative cosine cutoffs for the current WeMM index, not
+  // confidence percentages. Small indexes can have no useful neighbor at all.
+  const ranked=[...sources.values()].sort((a,b)=>b.score-a.score||a.id.localeCompare(b.id));
+  const closest=ranked.slice(0,5).filter(row=>row.score>=0.55 && row.score>=ranked[0].score-0.08);
+  for (const source of closest) {
+    const models=source.models.map(lookup);
+    if (models.some(m=>!m)) continue;
+    const bases=models.filter(m=>m.group==='checkpoints'||m.group==='diffusion');
+    if (bases.length!==1) continue;
+    const [base]=bases;
+    if (!base.family || (baseId && base.id!==baseId) || (family && base.family!==family)) continue;
+    for (const lora of models) {
+      if (lora.group!=='loras' || lora.family!==base.family) continue;
+      const key=JSON.stringify([base.id,lora.id]);
+      if (!pairs.has(key)) pairs.set(key,{base:base.file,file:lora.file,family:base.family,loraId:lora.id,
+        examples:[],selected:0,references:0,score:source.score,key});
+      const pair=pairs.get(key);
+      pair.examples.push(source.id);
+      if (source.selected) pair.selected++;
+      if (source.referenced) pair.references++;
+    }
+  }
+  const [best]=[...pairs.values()].sort((a,b)=>b.selected-a.selected || b.references-a.references ||
+    b.examples.length-a.examples.length || b.score-a.score || a.key.localeCompare(b.key));
+  if (!best) return {status:'none'};
+  const {base,file,family:group,examples,selected,references}=best;
+  return {status:'found',base,file,family:group,examples,selected,references,loraId:best.loraId};
+}
+
+// Filename matches can rule out novelty but never prove use.
+function history({db,asset,base,excluded,experience,candidates,baseIds}) {
   const omit=JSON.stringify([...excluded]), pool=JSON.stringify(candidates.map(row=>row.id));
   const seen=new Set(db.prepare(`SELECT DISTINCT l.model_id ${from}
     WHERE l.model_id IN (SELECT value FROM json_each(?)) AND ${visible}`).all(pool,omit).map(row=>row.model_id));
@@ -66,7 +121,7 @@ function history({db,asset,base,excluded,experience,candidates,baseIds}) {
   for (const row of query.iterate(base.id,asset,pool,omit,JSON.stringify(baseIds))) {
     const count=counts.get(row.model_id) || {pictures:0,selected:0,references:0};
     count.pictures++;
-    if (row.favorite || experience.picks.get(row.id)?.has(receiptKey(row.signature))) count.selected++;
+    if (chosen(row,experience)) count.selected++;
     if (experience.referenced.has(row.id)) count.references++;
     counts.set(row.model_id,count);
   }
@@ -100,6 +155,7 @@ export function recommendCombinations(input) {
     .map(row=>({row,similar:roles.has(row.role),order:order(asset,row.id)}))
     .sort((a,b)=>Number(b.similar)-Number(a.similar)||a.order.localeCompare(b.order))[0];
   return {...head,status:'ready',updating,
+    ...(familiar && familiar.id===input.nearbyId ? {samePair:true} : {}),
     familiar:familiar ? {...info(familiar),...counts.get(familiar.id)} : null,
     discovery:fresh ? {...info(fresh.row),similar:fresh.similar} : null};
 }

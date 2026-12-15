@@ -199,7 +199,8 @@ export function openReminique({ id = '', work = '', assets = false, esc, signal,
       ${id ? `<button type="button" data-exclude>${excluded ? L('다시 연결하기','Restore links') : L('레미니크에서 제외','Exclude from Reminique')}</button>` : ''}</footer>`;
     const stage = body.querySelector('.rm-stage');
     if (id && !work && !excluded && data.media === 'image')
-      mountPictureKnowledge({ stage, id, signal:controller.signal, esc, L, linked:!!links });
+      mountPictureKnowledge({ stage, id, signal:controller.signal, esc, L, linked:!!links,
+        tab:current.tab, onTab:tab=>{current.tab=tab;} });
     if (links) disconnect = connect(stage);
   }
   async function load(state, toggle = false) {
@@ -261,8 +262,10 @@ export function openReminique({ id = '', work = '', assets = false, esc, signal,
       location.hash = '#reminique/space' + (target ? '?' + target : '');
     }
     else if (el === album) visit({});
-    else if (el === assetButton) visit({assets:true,reference});
+    else if (el === assetButton || el.hasAttribute('data-open-assets')) visit({assets:true,reference});
     else if (el === back && history.length) void load(history.pop());
+    else if (el.hasAttribute('data-pair-picture')) visit({id:el.dataset.pairPicture,tab:'pairs'});
+    else if (el.hasAttribute('data-pair-example')) visit({id:el.dataset.pairExample,tab:'info'});
     else if (el.hasAttribute('data-picture')) visit({id:el.dataset.picture});
     else if (el.hasAttribute('data-work')) visit({work:el.dataset.work});
     else if (el.hasAttribute('data-media')) void load({ media:el.dataset.media, q:body.querySelector('input').value.trim() });

@@ -75,6 +75,41 @@ function render(panel,data,esc,L) {
   });
 }
 
+function renderNearby(panel,match,esc,L) {
+  if (!match) return;
+  const block=document.createElement('div');
+  block.className='rm-nearby';
+  if (panel.firstElementChild?.hasAttribute('data-unknown-base')) panel.append(block);
+  else panel.prepend(block);
+  const title=L('비슷한 그림에서 찾은 조합','Pairing from similar pictures');
+  if (match.status!=='found') {
+    const needed=match.status==='needed';
+    const explanation=needed ? L('이 그림을 분석하면 보유한 그림과 비교할 수 있어요.','Analyze this picture to compare it with your library.') :
+      match.status==='start' ? L('자산 지식에서 비교할 다른 그림을 먼저 분석해 주세요.','Analyze more pictures in Asset knowledge to compare them.') :
+      L('가까운 그림에서 확인된 보유 모델과 LoRA 조합이 없어요.','No verified local model and LoRA pair in the closest pictures.');
+    block.innerHTML=`<h4>${L('비슷한 그림으로 찾기','Compare pictures')}</h4><p>${explanation}</p>
+      <button type="button" ${needed?'data-index-pair':'data-open-assets'}>${needed ? L('이 그림 분석하고 비교','Analyze and compare') : L('자산 지식 열기','Open asset knowledge')} ↗</button>`;
+    return;
+  }
+  const {examples,base,file,selected,references}=match;
+  const reasons=[L(`두 파일을 함께 확인한 그림 ${examples.length}장`,`Both files appear in ${examples.length} ${examples.length===1?'picture':'pictures'}`)];
+  if (selected) reasons.push(L(`즐겨찾기하거나 직접 고른 그림 ${selected}장`,`${selected} favorites or recent picks`));
+  if (references) reasons.push(L(`저장 작업에 참조한 그림 ${references}장`,`${references} saved references`));
+  block.innerHTML=`<h4>${title}<button type="button" data-copy-pair>${L('파일명 복사','Copy names')}</button></h4>
+    <div class="rm-examples">${examples.map((key,i)=>`<button type="button" data-pair-example="${esc(key)}"
+      aria-label="${L('비교 그림 제작 정보 보기','View example details')} ${i+1}"><img alt="" src="/api/gallery/images/${encodeURIComponent(key)}/thumbnail"></button>`).join('')}</div>
+    <p>${reasons.join(' · ')}</p>
+    <dl><dt>${L('기본 모델','Base model')}</dt><dd>${esc(base)} · ${esc(FAMILY_DESCRIPTIONS[match.family])}</dd><dt>LoRA</dt><dd>${esc(file)}</dd></dl>
+    <p>${L('위 그림을 누르면 해당 그림의 제작 정보를 볼 수 있어요.','Select an example to see how it was made.')}</p>`;
+  const copy=block.querySelector('[data-copy-pair]');
+  copy.addEventListener('click',async()=>{
+    try {
+      await navigator.clipboard.writeText(base+'\n'+file);
+      copy.textContent=L('복사했어요','Copied');
+    } catch { copy.textContent=L('다시 복사','Retry'); }
+  });
+}
+
 function renderCombinations(panel,data,esc,L) {
   const messages={
     paused:L('기억 기록이나 관련 참고 설정이 꺼져 있어 조합 추천을 쉬고 있어요.','Recommendations are paused by your memory or reference settings.'),
@@ -83,7 +118,9 @@ function renderCombinations(panel,data,esc,L) {
     empty:L('같은 계열의 보유 LoRA 중 추천할 파일을 찾지 못했어요.','I couldn’t find a suitable local LoRA from this family.'),
   };
   if (messages[data.status]) {
-    panel.innerHTML=`<h3>${L('조합 추천','LoRA pairings')}</h3><p>${messages[data.status]}</p>`;
+    panel.innerHTML=data.status==='base' && data.nearby ?
+      `<p data-unknown-base>${L('원본의 기본 모델은 확인되지 않았어요. 비교 그림의 조합은 참고용이에요.','The original base model is unknown. Examples are for reference only.')}</p>` :
+      `<h3>${L('조합 추천','LoRA pairings')}</h3><p>${messages[data.status]}</p>`;
     return;
   }
   const {familiar,discovery}=data;
@@ -104,10 +141,10 @@ function renderCombinations(panel,data,esc,L) {
     L(`${role(discovery)}에 변화를 줄 수 있어요. 기본 모델에 이 LoRA 하나만 더해 비교해 보세요.`,
       `It may change ${role(discovery).toLowerCase()}. Compare it with the base model alone.`));
   panel.innerHTML=`<div class="rm-pairs">
-    <p>${L('기본 모델','Base model')} · ${esc(FAMILY_DESCRIPTIONS[data.family])}</p>
-    <h3>${esc(data.base)}</h3>
-    <h4>${first}${familiar?.present?`<span>${L('이 그림에도 사용','Also in this image')}</span>`:''}</h4>
-    ${familiar ? file(familiar,'familiar')+`<p>${details.join(' · ')}</p>` :
+    ${data.nearby?.status==='found' ? '' : `<p>${L('기본 모델','Base model')} · ${esc(FAMILY_DESCRIPTIONS[data.family])}</p>
+    <h3>${esc(data.base)}</h3>`}
+    <h4>${data.samePair?L('이 조합의 전체 기록','History of this pairing'):first}${familiar?.present?`<span>${L('이 그림에도 사용','Also in this image')}</span>`:''}</h4>
+    ${familiar ? (data.samePair?'':file(familiar,'familiar'))+`<p>${details.join(' · ')}</p>` :
       `<p>${L('다른 그림에서 반복되거나 직접 선택한 조합이 아직 없어요.','No repeated or selected pairing in other images yet.')}</p>`}
     <h4 class="rm-discovery">${L('새로운 시도','Try something new')}</h4>
     ${discovery ? file(discovery,'discovery')+`<p>${why}</p>
@@ -127,7 +164,7 @@ function renderCombinations(panel,data,esc,L) {
   }
 }
 
-export function mountPictureKnowledge({stage,id,signal,esc,L,linked}) {
+export function mountPictureKnowledge({stage,id,signal,esc,L,linked,tab,onTab}) {
   const links=stage.querySelector('.rm-links');
   const side=document.createElement('div');
   side.className='rm-picture-info';
@@ -145,7 +182,7 @@ export function mountPictureKnowledge({stage,id,signal,esc,L,linked}) {
   const visual=side.querySelector('[data-visual]');
   const buttons=[info,back,pairs,visual];
   let pending;
-  async function read(button) {
+  async function read(button,index=false) {
     const request=new AbortController();
     pending=request;
     const active=AbortSignal.any([signal,request.signal]);
@@ -154,6 +191,16 @@ export function mountPictureKnowledge({stage,id,signal,esc,L,linked}) {
       button===pairs ? L('다른 그림의 LoRA 조합을 확인하고 있어요…','Comparing LoRAs in other images…') :
       L('보유한 모델과 대조하고 있어요…','Checking your model library…');
     try {
+      if (index) {
+        panel.textContent=L('이 기기에서 그림을 분석하고 있어요…','Analyzing this picture locally…');
+        const response=await fetch('/api/reminique/asset-knowledge',{method:'POST',signal:active,cache:'no-store',
+          headers:{'Content-Type':'application/json','X-AWIW-Request':'1'},body:JSON.stringify({action:'index',asset:id})});
+        if (!response.ok || (await response.json()).skipped) {
+          panel.innerHTML=`<p>${L('그림을 분석하지 못했어요. 자산 지식에서 검색 상태를 확인해 주세요.','Analysis unavailable. Check the local search status.')}</p>
+            <button type="button" data-open-assets>${L('자산 지식 열기','Open asset knowledge')}</button>`;
+          return;
+        }
+      }
       const path=button===visual ? '/api/reminique/picture-visual' :
         button===pairs ? '/api/reminique/picture-combinations' : '/api/reminique/picture-knowledge';
       const response=await fetch(path,{method:'POST',signal:active,cache:'no-store',
@@ -162,7 +209,11 @@ export function mountPictureKnowledge({stage,id,signal,esc,L,linked}) {
       const data=await response.json();
       if (active.aborted) return;
       if (button===visual) renderVisual(panel,data,{id,signal:active,esc,L});
-      else (button===pairs?renderCombinations:render)(panel,data,esc,L);
+      else if (button===pairs) {
+        renderCombinations(panel,data,esc,L);
+        renderNearby(panel,data.nearby,esc,L);
+        panel.querySelector('[data-index-pair]')?.addEventListener('click',()=>read(button,true));
+      } else render(panel,data,esc,L);
     } catch {
       if (!active.aborted) {
         panel.innerHTML=`<p>${L('지금은 이 그림을 확인할 수 없어요.','Could not check this picture right now.')}</p>
@@ -173,6 +224,7 @@ export function mountPictureKnowledge({stage,id,signal,esc,L,linked}) {
   }
   function show(button) {
     pending?.abort();
+    onTab?.(button===pairs?'pairs':button===info?'info':'');
     links.hidden=button!==back;
     panel.hidden=button===back;
     stage.classList.toggle('rm-reading',button!==back);
@@ -180,5 +232,5 @@ export function mountPictureKnowledge({stage,id,signal,esc,L,linked}) {
     if (button!==back) void read(button);
   }
   for (const button of buttons) button.addEventListener('click',()=>show(button));
-  show(linked?back:info);
+  show(tab==='pairs'?pairs:tab==='info'?info:linked?back:info);
 }

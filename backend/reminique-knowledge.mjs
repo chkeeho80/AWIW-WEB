@@ -2,7 +2,7 @@ import { classifyModelFamily, FAMILY_DESCRIPTIONS } from '../src/model-families.
 import { comfySelection, galleryMetadataRevisionSql, parseGenerationJson } from './gallery-metadata.mjs';
 import { galleryMediaTypeSql } from './gallery-media-types.mjs';
 import { GALLERY_RELATIONS_REVISION } from './gallery-relations-index.mjs';
-import { recommendCombinations } from './reminique-lora-pairs.mjs';
+import { recommendCombinations, visualPairing } from './reminique-lora-pairs.mjs';
 
 const confirmed = item => ['exact','resource'].includes(item?.confidence);
 const current = item => item?.availability === 'available' && item.refreshState === 'current' && item.domain === 'visual';
@@ -173,7 +173,18 @@ export function pictureKnowledge({picture,library,db,excluded=new Set(),experien
   const families=new Set(rows.map(row=>row.family).filter(Boolean));
   if (experience) {
     if (families.size>1) return {status:'conflict'};
-    if (!base?.model || !base.family || meta.status==='invalid') return {status:'base'};
+    if (bases.length>1 || (base && (!base.model || !base.family)) || meta.status==='invalid') return {status:'base'};
+    // With no source model (e.g. a plain image), only show a separately
+    // attributed example. Never fill in missing metadata on the source.
+    const lookup=id=>{
+      const model=read(id);
+      if (!current(model) || !nameOf(model.file)) return null;
+      return {id,file:nameOf(model.file),group:model.group,family:familyOf(model.family)};
+    };
+    const {loraId,...nearby}=visualPairing({db,asset:picture.id,excluded,experience,lookup,
+      baseId:base?.model.id,family:[...families][0]}) || {};
+    const extra=nearby.status ? {nearby} : {};
+    if (!base) return {status:'base',...extra};
     const page=library.listModels({group:'loras',family:base.family,domain:'visual',status:'available',view:'summary',limit:500});
     const pool=page.items.filter(m=>current(m)&&m.group==='loras'&&m.family===base.family&&nameOf(m.file));
     const catalog=library.listResourceModels();
@@ -194,8 +205,8 @@ export function pictureKnowledge({picture,library,db,excluded=new Set(),experien
       .map(m=>({id:m.id,file:nameOf(m.file),role:roleFor('loras',m,m.file),present:present.has(m.id),
         duplicate:keys(m).some(key=>duplicates.has(key))}));
     const baseIds=catalog.filter(m=>['checkpoints','diffusion'].includes(groupOf(m.kind))).map(m=>m.id);
-    return recommendCombinations({db,asset:picture.id,baseIds,base:{id:base.model.id,file:nameOf(base.model.file),family:base.family},
-      candidates,excluded,experience,limited:page.total>page.items.length});
+    return {...recommendCombinations({db,asset:picture.id,baseIds,base:{id:base.model.id,file:nameOf(base.model.file),family:base.family},
+      candidates,excluded,experience,nearbyId:loraId,limited:page.total>page.items.length}),...extra};
   }
   const other=sharedPictures(db,picture.id,excluded,base?.model?.id,known.filter(row=>row.group==='loras').map(row=>row.model.id));
 

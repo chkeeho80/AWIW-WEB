@@ -84,6 +84,7 @@ export function mountAssetKnowledge({body,state,signal,thumbnail,esc,L}) {
     grid.innerHTML=items.map(({id,name})=>`<div>
       <button type="button" data-picture="${esc(id)}" title="${esc(name)}"><img loading="lazy" src="${thumbnail(id)}" alt="">
         <span>${esc(name)}</span></button>
+      <button type="button" data-pair-picture="${esc(id)}" aria-label="${esc(name)} · ${L('조합 추천','Pairings')}">${L('조합 추천','Pairings')} ↗</button>
       <button type="button" data-like="${esc(id)}" aria-label="${esc(name)} · ${L('비슷한 그림','Similar pictures')}">${L('비슷한 그림','Similar')}</button>
     </div>`).join('');
   }
