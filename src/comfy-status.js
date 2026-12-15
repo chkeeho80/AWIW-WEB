@@ -3,6 +3,7 @@ import { registerMessages, t } from './i18n.js';
 import { iconPath } from './icons.js';
 import { newComposerEnvironment } from './composer-execution-environment.js';
 import { builtinPreparationHint, readBuiltinPreparation } from './comfy-preparation.js';
+import { engineState, engineStateOfRow, reportEngine, watchEngine } from './comfy-engine.js';
 
 registerMessages('comfyStatus', {
   en: { title: 'ComfyUI', online: 'Online', offline: 'Offline', unknown: 'No registered environment', checking: 'Checking connection', stale: 'Waiting to refresh', unavailable: 'Status unavailable', open: 'Open ComfyUI Launcher · {status}' },
@@ -13,7 +14,7 @@ const mounted = new WeakMap();
 const tr = key => t('comfyStatus.' + key);
 
 // The shell mounts one observer. Route changes never start or own a poller.
-export function createComfyStatus({ element, environmentId = '', fetchImpl = globalThis.fetch, intervalMs = 5000, offlineIntervalMs = 15000, maxIntervalMs = 60000, timeoutMs = 8000, autoDiscover = true, onChange = () => {} } = {}) {
+export function createComfyStatus({ element, environmentId = '', fetchImpl = globalThis.fetch, intervalMs = 5000, offlineIntervalMs = 15000, maxIntervalMs = 60000, timeoutMs = 8000, autoDiscover = true, fast = () => false, startingIntervalMs = 2000, onChange = () => {} } = {}) {
   if (!element?.ownerDocument) throw new TypeError('ComfyUI status needs a sidebar element.');
   mounted.get(element)?.dispose();
   const doc = element.ownerDocument, win = doc.defaultView;
@@ -43,7 +44,9 @@ export function createComfyStatus({ element, environmentId = '', fetchImpl = glo
   function schedule() {
     clearTimeout(timer); timer = null;
     if (disposed || doc.hidden || !selected && !discovering) return;
-    const delay = status === 'online' ? intervalMs : Math.min(maxIntervalMs, offlineIntervalMs * 2 ** Math.min(Math.max(0, failures - 1), 5));
+    // A starting engine is watched closely; a make screen waiting on a stopped one hears it come on within seconds.
+    const delay = engineState(selected) === 'starting' ? startingIntervalMs : status === 'online' || fast() ? intervalMs
+      : Math.min(maxIntervalMs, offlineIntervalMs * 2 ** Math.min(Math.max(0, failures - 1), 5));
     timer = setTimeout(() => { timer = null; void refresh(); }, delay); timer?.unref?.();
   }
   async function readJson(path, controller) {
@@ -66,6 +69,7 @@ export function createComfyStatus({ element, environmentId = '', fetchImpl = glo
       // observation. Follow it on every poll rather than pinning the shell to
       // whichever saved default happened to exist when the app was mounted.
       if (['ready', 'offline'].includes(first.runtimeState) && typeof first.runtimeCheckedAt === 'string' && Number.isFinite(Date.parse(first.runtimeCheckedAt))) {
+        reportEngine(selected, engineStateOfRow(first));
         status = first.runtimeState === 'ready' ? 'online' : 'offline'; checkedAt = first.runtimeCheckedAt; reason = status; failures = status === 'online' ? 0 : failures + 1; paint(); return;
       }
       reason = 'checking'; paint();
@@ -74,6 +78,7 @@ export function createComfyStatus({ element, environmentId = '', fetchImpl = glo
     const id = selected, data = await readJson(`/api/comfy/environments/${encodeURIComponent(id)}/health`, record.controller);
     if (!current() || selected !== id) return;
     if (data?.environmentId !== id || !['online', 'offline'].includes(data.status) || typeof data.checkedAt !== 'string' || !Number.isFinite(Date.parse(data.checkedAt))) throw new Error('Invalid health observation');
+    reportEngine(id, engineStateOfRow(data));
     status = data.status; checkedAt = data.checkedAt; reason = status; failures = status === 'online' ? 0 : failures + 1; paint();
   }
   function refresh() {
@@ -125,10 +130,12 @@ export function createComfyStatus({ element, environmentId = '', fetchImpl = glo
     dispose() {
       if (disposed) return;
       disposed = true; revision++; clearTimeout(timer); timer = null; cancelRequest();
-      doc.removeEventListener('visibilitychange', visibility); win?.removeEventListener('awiw:languagechange', language);
+      unwatch(); doc.removeEventListener('visibilitychange', visibility); win?.removeEventListener('awiw:languagechange', language);
       if (mounted.get(element) === control) mounted.delete(element);
     },
   };
+  // A screen that heard otherwise from the server: read again now instead of at the next turn.
+  const unwatch = watchEngine((id, state) => { if (id === selected && (state === 'ready') !== (status === 'online') && !request) void refresh(); });
   mounted.set(element, control); doc.addEventListener('visibilitychange', visibility); win?.addEventListener('awiw:languagechange', language);
   paint(false); void refresh();
   return control;

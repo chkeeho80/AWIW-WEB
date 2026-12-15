@@ -223,7 +223,7 @@ if(typeof ResizeObserver==='function'){
 const sidebar = createSidebar();
 const resourceMonitor = createResourceMonitor({element:$('#resource-monitor')});
 const comfyOffNotice = createComfyOffNotice({navigate,refreshStatus:()=>comfyStatus.refresh()});
-const comfyStatus = createComfyStatus({element:$('#comfy-status'),onChange:value=>comfyOffNotice.update(value)});
+const comfyStatus = createComfyStatus({element:$('#comfy-status'),fast:()=>document.documentElement.dataset.comfyOffNotice==='true',onChange:value=>comfyOffNotice.update(value)});
 // Workspaces read as three small groups: what is kept, what is made, and
 // what the app connects to.
 const navGroupStarts={assets:'navGroupKeep',composer:'navGroupMake',civitai:'navGroupConnect'};

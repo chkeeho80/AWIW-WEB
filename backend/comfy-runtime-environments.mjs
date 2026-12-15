@@ -40,7 +40,7 @@ export function createComfyRuntimeEnvironmentReader({ getEnvironments, publicEnv
     if (comfyEnvironmentCatalogRevision(current) !== revision)
       throw failure(409, 'The ComfyUI registrations changed while their runtimes were being read. Refresh the environment list.');
     const rows = current.map((environment, index) => ({ ...publicEnvironment(environment),
-      runtimeState: health[index].status === 'online' ? 'ready' : 'offline', runtimeCheckedAt: health[index].checkedAt }));
+      runtimeState: health[index].status === 'online' ? 'ready' : 'offline', engineState: health[index].engineState || (health[index].status === 'online' ? 'ready' : 'offline'), runtimeCheckedAt: health[index].checkedAt }));
     const ready = rows.filter(row => row.runtimeState === 'ready');
     const selected = ready.find(row => row.defaultForNewWork) || ready[0];
     return rows.map(row => ({ ...row, currentForNewWork: row.id === selected?.id }));

@@ -1,4 +1,5 @@
 import { registerMessages, t } from './i18n.js';
+import { engineDown, engineOfScreen, engineState, onEngineReady, reportEngine, useEngine, watchEngine } from './comfy-engine.js';
 
 registerMessages('comfyOffNotice', {
   en: { off: 'ComfyUI is off', on: 'Switch on', starting: 'Switching ComfyUI on…', seconds: '{seconds} s', failed: 'ComfyUI did not come on', slow: 'This is taking much longer than usual', launcher: 'Check in Launcher →' },
@@ -11,21 +12,13 @@ const esc = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&a
 const ROUTES = /^#?composer\/(?:image|video|motion|music|character-studio)(?:[/?]|$)/;
 const DOCKS = '.ci-v2-dock,.cv-prompt-dock-wrap,.cm-dock,.cmo-dock,.cs-stage-dock';
 const SOURCES = { image: 'image', video: 'video', motion: 'motion', music: 'music', 'character-studio': 'character' };
-const REPORT = 'awiw:comfy-environment', ONLINE = 'awiw:comfy-online';
-const events = () => typeof globalThis.dispatchEvent === 'function' && typeof globalThis.CustomEvent === 'function';
 
-// A composer says whether the ComfyUI it makes with is off, the moment its own read tells it.
-// The line follows that report, so it shows for whichever ComfyUI the screen uses and never waits.
+// Kept only for screens not yet moved to the shared engine state (comfy-engine.js); removed with the last one.
 export function reportComfyEnvironment(source, environmentId, offline) {
-  if (events()) globalThis.dispatchEvent(new CustomEvent(REPORT, { detail: { source, environmentId: String(environmentId || ''), offline: Boolean(offline) } }));
+  useEngine(source, environmentId);
+  if (environmentId && !(offline && engineDown(environmentId))) reportEngine(environmentId, offline ? 'offline' : 'ready');
 }
-// Called with the ComfyUI id once it is on again, so a screen can read its catalog at once.
-export function onComfyOnline(handler) {
-  if (!events()) return () => {};
-  const listener = event => handler(String(event.detail?.environmentId || ''));
-  globalThis.addEventListener(ONLINE, listener);
-  return () => globalThis.removeEventListener(ONLINE, listener);
-}
+export const onComfyOnline = onEngineReady;
 const POWER = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v8M6.3 6.8a8 8 0 1 0 11.4 0"/></svg>';
 
 // One line under the composer, centred on it, while the ComfyUI the screen makes with is off.
@@ -35,23 +28,10 @@ const POWER = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v8M6.3 
 export function createComfyOffNotice({ doc = document, fetchImpl = globalThis.fetch, navigate = () => {}, refreshStatus = () => {} } = {}) {
   const root = doc.documentElement, win = doc.defaultView;
   let status = null, phase = 'off', began = 0, epoch = 0, watch = null, keeper = null, node = null, shownFor = '';
-  const reports = new Map();
   const source = () => SOURCES[/^#?composer\/([a-z-]+)/.exec(win?.location.hash || '')?.[1] || ''] || '';
-  // The screen's own report wins; until it has one, the shell's watch of the default ComfyUI stands in.
-  const environmentId = () => {
-    const report = reports.get(source());
-    if (report) return report.offline ? report.environmentId : '';
-    return status?.status === 'offline' ? String(status.environmentId || '') : '';
-  };
-  // Said once per coming-on, whether the line's own watch or the shell's notices it first.
-  let announced = { id: '', at: 0 };
-  const announce = id => {
-    if (!id || !events() || (announced.id === id && Date.now() - announced.at < 10000)) return;
-    announced = { id, at: Date.now() };
-    // Screens not open just now still hold their last 'off'; it no longer stands.
-    for (const report of reports.values()) if (report.environmentId === id) report.offline = false;
-    globalThis.dispatchEvent(new CustomEvent(ONLINE, { detail: { environmentId: id } }));
-  };
+  // The ComfyUI this screen makes with (the shell's default until the screen says), shown while it cannot take work.
+  const screenEngine = () => { const own = engineOfScreen(source()); return own !== null ? own : String(status?.environmentId || ''); };
+  const environmentId = () => { const id = screenEngine(); return id && engineDown(id) ? id : ''; };
   const api = async (path, body, target = environmentId()) => {
     const response = await fetchImpl('/api/comfy/environments/' + encodeURIComponent(target) + '/' + path, { method: body ? 'POST' : 'GET', cache: 'no-store', headers: body ? { 'Content-Type': 'application/json', 'X-AWIW-Request': '1' } : {}, ...(body ? { body: JSON.stringify(body) } : {}) });
     const data = await response.json().catch(() => ({}));
@@ -115,7 +95,8 @@ export function createComfyOffNotice({ doc = document, fetchImpl = globalThis.fe
         let snapshot = null; try { snapshot = await api('runtime', undefined, id); } catch { /* the next look tries again */ }
         if (own !== epoch) return;
         const state = snapshot?.runtime?.state, seconds = (Date.now() - began) / 1000;
-        if (state === 'running') { stopWatch(); refreshStatus(); announce(id); }
+        // Running is not yet answering: the shell's health read says ready, and the line goes then.
+        if (state === 'running') { stopWatch(); refreshStatus(); }
         else if (state === 'failed' || (state === 'stopped' && seconds > 4)) { stopWatch(); phase = 'failed'; paint(); }
         else if (seconds > 300) { stopWatch(); phase = 'slow'; paint(); }
       } finally { busy = false; }
@@ -135,28 +116,28 @@ export function createComfyOffNotice({ doc = document, fetchImpl = globalThis.fe
   }
   function settle(wasOff) {
     if (!environmentId()) { if (!watch) { epoch++; phase = 'off'; } shownFor = ''; clearInterval(keeper); keeper = null; hide(); return; }
-    if (!wasOff && !watch) { phase = 'off'; paint(); }
+    if (!wasOff && !watch) { phase = engineState(environmentId()) === 'failed' ? 'failed' : 'off'; paint(); }
     // Composers draw themselves after a route change; keep the line attached while ComfyUI is off.
     if (!keeper) keeper = setInterval(sync, 200);
     sync();
   }
   function update(next) {
-    const wasOff = Boolean(environmentId()), before = status;
+    const wasOff = Boolean(environmentId());
     status = next;
-    if (before?.status === 'offline' && next?.status === 'online') announce(String(next.environmentId || ''));
     settle(wasOff);
   }
-  const onReport = event => {
-    const detail = event.detail || {}; if (!detail.source) return;
-    const wasOff = Boolean(environmentId());
-    reports.set(detail.source, { environmentId: String(detail.environmentId || ''), offline: Boolean(detail.offline && detail.environmentId) });
-    settle(wasOff);
-  };
+  // Every change of state, from the shell's watch or a screen's server answer, reaches the line here.
+  let shownState = '';
+  const unwatch = watchEngine(() => {
+    const id = environmentId(), state = engineState(screenEngine()), wasOff = shownState !== '' && shownState !== 'ready';
+    if (id && state === 'starting' && phase !== 'starting') void noticeStarting(id);
+    shownState = state; settle(wasOff);
+  });
   const onRoute = () => { const wasOff = Boolean(environmentId()); settle(wasOff); setTimeout(sync, 400); };
   const language = () => paint();
-  win?.addEventListener('hashchange', onRoute); win?.addEventListener('awiw:languagechange', language); win?.addEventListener(REPORT, onReport);
+  win?.addEventListener('hashchange', onRoute); win?.addEventListener('awiw:languagechange', language);
   return {
     update, sync,
-    dispose() { epoch++; stopWatch(); clearInterval(keeper); hide(); win?.removeEventListener('hashchange', onRoute); win?.removeEventListener('awiw:languagechange', language); win?.removeEventListener(REPORT, onReport); },
+    dispose() { epoch++; stopWatch(); clearInterval(keeper); hide(); win?.removeEventListener('hashchange', onRoute); win?.removeEventListener('awiw:languagechange', language); unwatch(); },
   };
 }

@@ -4,7 +4,7 @@ import { composerExecutionBinding, composerEnvironmentBinding, newComposerEnviro
 import { restoreComposerJobEnvironments, rememberComposerJobEnvironment, composerJobEnvironment, composerJobEnvironmentGroups } from './composer-job-environments.js';
 import { t, getLocale } from './i18n.js';
 import { composerHint, modelHubTarget } from './composer-hints.js';
-import { reportComfyEnvironment, onComfyOnline } from './comfy-off-notice.js';
+import { engineDown, onEngineReady, reportEngine, reportEngineError, useEngine } from './comfy-engine.js';
 import './locales/composer-music.js';
 import { enhanceChoicePickers } from './choice-picker.js';
 import { musicMaterialChoices as materialChoices, randomMusicMaterials, musicThemeIdeas, musicThemeIdeaValues, musicSoundChoices, MUSIC_SOUND_VERSION, restoreMusicSound, buildMusicStyle, randomMusicSound, mergeMusicSoundStyle } from './music-writing-materials.js';
@@ -98,7 +98,7 @@ export function createMusicComposer({escapeHtml, icon = () => '', toast = () => 
   const outputPicker=folderPicker||createFolderPicker({esc,icon});
   let saved; try { saved = JSON.parse(storage?.getItem(STORAGE) || 'null'); } catch {}
   const draft = restoreMusicDraft(saved?.draft);
-  const state = {otherJobs:[], peek:null, railAll:false, draft, durationAuto:typeof saved?.durationAuto === 'boolean' ? saved.durationAuto : !saved?.draft, materials:restoreMaterials(saved?.materials), sound:restoreMusicSound(saved?.sound, draft.style), styleLocked:saved?.styleLocked === true, random:saved?.random !== false, environmentId:typeof saved?.environmentId === 'string' ? saved.environmentId : '', environments:[], catalog:null, loading:true, starting:false, offline:false, submitting:false, uncertain:false, canceling:false, releasing:false, error:'', historyError:'', storageError:!storage?.setItem, jobs:[], selectedId:'', selected:null, writingUndo:null};
+  const state = {otherJobs:[], peek:null, railAll:false, draft, durationAuto:typeof saved?.durationAuto === 'boolean' ? saved.durationAuto : !saved?.draft, materials:restoreMaterials(saved?.materials), sound:restoreMusicSound(saved?.sound, draft.style), styleLocked:saved?.styleLocked === true, random:saved?.random !== false, environmentId:typeof saved?.environmentId === 'string' ? saved.environmentId : '', environments:[], catalog:null, loading:true,   submitting:false, uncertain:false, canceling:false, releasing:false, error:'', historyError:'', storageError:!storage?.setItem, jobs:[], selectedId:'', selected:null, writingUndo:null};
   state.executionBinding = composerExecutionBinding(saved?.executionBinding);
   Object.assign(state,{source:null,sourceLoading:false,sourceError:'',sourceEnvironmentId:'',pickerItems:[],pickerLoading:false,pickerError:'',pickerQuery:''});
   state.engineDrafts = restoreMusicEngineDrafts(saved?.engineDrafts,draft,state.durationAuto);
@@ -142,7 +142,7 @@ export function createMusicComposer({escapeHtml, icon = () => '', toast = () => 
   const selectedFile = () => (state.selected?.files || []).find(file => safeMusicMediaUrl(file.url) && (file.mimeType?.startsWith('audio/') || /\.(flac|wav|mp3|ogg|m4a|opus)$/i.test(file.filename || '')));
   const statusText = job => tr(['queued','running','complete','failed','canceled','interrupted'].includes(job?.status) ? job.status : 'unknown');
   const styleMaximum = () => Number.isInteger(recipe()?.limits?.styleMaxLength) && recipe().limits.styleMaxLength > 0 ? recipe().limits.styleMaxLength : 10000;
-  const ready = () => !!(state.environmentId && recipe()?.ready && !repaintIssue() && recipe().models?.includes(state.draft.checkpoint) && supportedFormats().includes(state.draft.format) && generationStyle().trim() && generationStyle().length <= styleMaximum() && (state.draft.lyrics.trim() || recipe().supportsInstrumental) && (!ace() || ['keyscale','timesignature','language'].every(key => !recipe().choices?.[key]?.length || recipe().choices[key].includes(state.draft[key]))) && !checking && !state.loading && !state.starting && !state.submitting && !state.uncertain);
+  const ready = () => !!(state.environmentId && recipe()?.ready && !repaintIssue() && recipe().models?.includes(state.draft.checkpoint) && supportedFormats().includes(state.draft.format) && generationStyle().trim() && generationStyle().length <= styleMaximum() && (state.draft.lyrics.trim() || recipe().supportsInstrumental) && (!ace() || ['keyscale','timesignature','language'].every(key => !recipe().choices?.[key]?.length || recipe().choices[key].includes(state.draft[key]))) && !checking && !state.loading && !state.submitting && !state.uncertain);
   const actionIcons = {library:'action-open-library','show-asset':'action-open-library','pick-source':'library-big',reuse:'action-reuse-settings',workflow:'workflow',refresh:'action-refresh',hub:'box','ai-refresh':'action-refresh',undo:'action-undo','random-song':'shuffle','random-style':'shuffle','edit-audio':'pencil'};
   const button = (action, label, disabled = false, value) => {
     const attributes = `data-cm-action="${action}"${value !== undefined ? ` data-value="${esc(value)}"` : ''}`;
@@ -161,7 +161,7 @@ export function createMusicComposer({escapeHtml, icon = () => '', toast = () => 
     const own = epoch, response = await fetcher('/api/comfy' + path, {signal, method:body === undefined ? 'GET' : 'POST', headers:body === undefined ? {} : {'Content-Type':'application/json','X-AWIW-Request':'1'}, ...(body === undefined ? {} : {body:JSON.stringify(body)})});
     const data = await response.json();
     if (own !== epoch) throw new DOMException('Music workspace changed.', 'AbortError');
-    if (!response.ok) throw Object.assign(new Error(composerHint(data.error, 'message') || tr('connectionError')), {statusCode:response.status, messageCode:data.error?.messageCode});
+    if (!response.ok) throw Object.assign(new Error(composerHint(data.error, 'message') || tr('connectionError')), {statusCode:response.status, messageCode:data.error?.messageCode, messageValues:data.error?.messageValues});
     return data;
   };
   function persist() {
@@ -425,7 +425,7 @@ export function createMusicComposer({escapeHtml, icon = () => '', toast = () => 
     if(current && !writingMounted){writingMounted=true;writingAi.mount(host.querySelector('[data-cm-ai]'));syncWriting();}
   }
   function firstRequirement() {
-    if (state.loading || state.starting || !recipe()?.ready || state.submitting || state.uncertain) return null;
+    if (state.loading || !recipe()?.ready || state.submitting || state.uncertain) return null;
     if (!recipe().models?.includes(state.draft.checkpoint)) return {field:'[data-cm-field=checkpoint]',label:tr('needsModel')};
     if (!supportedFormats().includes(state.draft.format)) return {field:'[data-cm-field=format]',label:tr('needsFormat')};
     if (repaintIssue()) return {field:state.source?'[data-cm-field=repaintingStart]':'[data-cm-action=pick-source]',label:repaintIssue()};
@@ -523,7 +523,7 @@ export function createMusicComposer({escapeHtml, icon = () => '', toast = () => 
     const running = state.jobs.find(job => job.status === 'running') || state.jobs.find(active), progress = running?.progress, step = progress?.node;
     const stage = running?.stage?.id || (typeof progress?.stage === 'string' ? progress.stage : progress?.stage?.kind || progress?.stage?.id || '');
     const knownStages = ['queued','loading','planning','music-tokens','encoding','preparing-sampling','sampling','decoding','saving','preparing','running'];
-    const requirement = firstRequirement(), blocked = !ready(), comfyOff = state.offline && !state.loading && !state.catalog && !state.uncertain, offline = !state.loading && !state.catalog && !state.offline, disconnected = offline || state.uncertain;
+    const requirement = firstRequirement(), blocked = !ready(), comfyOff = engineOff() && !state.loading && !state.catalog && !state.uncertain, offline = !state.loading && !state.catalog && !engineOff(), disconnected = offline || state.uncertain;
     const preparation=preparationHint();
     // While the engine is being checked the dock stays quiet instead of saying 'checking'.
     const quiet = comfyOff || state.loading && !running;
@@ -724,26 +724,27 @@ export function createMusicComposer({escapeHtml, icon = () => '', toast = () => 
   async function checkLiveEnvironment() {
     if(!host||!hasWork()||checking||liveChecking)return;
     liveChecking=true;const own=epoch;
-    try{const value=await api('/environments');if(own!==epoch)return;builtinPreparation=readBuiltinPreparation(value.builtin);const rows=value.items||[],target={...state,environments:rows};retainComposerEnvironment(target,{busy:state.submitting||state.uncertain||state.jobs.some(active)});if(own===epoch&&(target.environmentId!==state.environmentId||environmentFingerprint(rows)!==environmentStamp||!state.catalog&&!state.offline))await refresh({silent:true,environments:rows});}
+    try{const value=await api('/environments');if(own!==epoch)return;builtinPreparation=readBuiltinPreparation(value.builtin);const rows=value.items||[],target={...state,environments:rows};retainComposerEnvironment(target,{busy:state.submitting||state.uncertain||state.jobs.some(active)});if(own===epoch&&(target.environmentId!==state.environmentId||environmentFingerprint(rows)!==environmentStamp||!state.catalog&&!engineOff()))await refresh({silent:true,environments:rows});}
     catch(error){if(own===epoch&&error.name!=='AbortError')state.error=error.message;}
     finally{if(own===epoch)liveChecking=false;}
   }
-  // ComfyUI off is said once, under the composer; this screen reads its catalog again the moment it is on.
-  onComfyOnline(id=>{if(host&&state.offline&&id===state.environmentId)void refresh({silent:true});});
+  // Whether ComfyUI can take work is kept in one place (comfy-engine.js); this screen reads its catalog again the moment it is on.
+  const engineOff = () => engineDown(state.environmentId);
+  onEngineReady(id=>{if(host&&!state.catalog&&id===state.environmentId)void refresh({silent:true});});
   async function refresh({silent=false,environments}={}) {
     if (checking || !host || !hasWork()) return;
     checking = true; const own = epoch; if(!silent)state.loading = true; state.error = ''; if(!silent)paintToolbar();
     try {
       const value = environments?{items:environments}:await api('/environments'); if(own!==epoch)return;state.environments = value.items || [];if(!environments)builtinPreparation=readBuiltinPreparation(value.builtin);environmentStamp=environmentFingerprint(state.environments);
       retainComposerEnvironment(state,{busy:state.submitting||state.uncertain||state.jobs.some(active)});persist();
-      if (!state.environmentId) {state.catalog=null;state.offline=false;reportComfyEnvironment('music','',false);return;}
-      state.catalog = await api(route('/music/catalog')); state.offline = false; reportComfyEnvironment('music', state.environmentId, false); state.starting = false;
+      useEngine('music',state.environmentId);if (!state.environmentId) {state.catalog=null;return;}
+      state.catalog = await api(route('/music/catalog')); reportEngine(state.environmentId, 'ready');
       // Only initialize a never-selected checkpoint. A missing user selection is retained.
       if (!state.draft.checkpoint && recipe()?.models?.includes(recipe().defaults?.checkpoint)) state.draft.checkpoint = recipe().defaults.checkpoint;
       if(repaint()&&state.draft.sourceAssetId&&!state.sourceLoading)await resolveSource(state.draft.sourceAssetId);
       await poll();
     } catch (error) {
-      if (own === epoch && error.name !== 'AbortError') { builtinPreparation=null;state.catalog = null; state.offline = error.messageCode === 'environmentOffline'; state.error = state.offline ? '' : error.message; reportComfyEnvironment('music', state.environmentId, state.offline); if (state.environmentId) await poll(); }
+      if (own === epoch && error.name !== 'AbortError') { builtinPreparation=null;state.catalog = null; state.error = reportEngineError(state.environmentId, error) ? '' : error.message; if (state.environmentId) await poll(); }
     } finally { if (own === epoch) { checking = false; state.loading = false; paintChoices(); paintToolbar(); paintResults(); } }
   }
   function setField(field) {
@@ -908,9 +909,7 @@ export function createMusicComposer({escapeHtml, icon = () => '', toast = () => 
     void workSession.mount(host,options).then(async()=>{if(host!==element)return;if(!pendingAsset&&!hasWork())await workSession.createWork({transient:true});if(host===element){sessionReady=true;resumeAsset();void refresh({silent:Boolean(state.catalog)});}});
     timer = setInterval(async () => {
       if (!host || !hasWork() || host.ownerDocument.hidden) return;
-      if (state.starting) {
-        try { const value = await api(route('/runtime')), runtime = value.runtime || value; if (['failed','stopped','running'].includes(runtime.state)) { state.starting = false; await refresh(); } } catch (error) { if (error.name !== 'AbortError') { state.starting = false; showError(error); } }
-      } else if (!checking) {await checkLiveEnvironment();if(state.environmentId&&!checking)void poll();}
+      if (!checking) {await checkLiveEnvironment();if(state.environmentId&&!checking)void poll();}
     }, pollMs); timer.unref?.();
   }
   function resumeAsset(){

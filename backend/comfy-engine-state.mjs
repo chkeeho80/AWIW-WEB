@@ -4,7 +4,8 @@
 export const ENGINE_OFFLINE = 'environmentOffline';
 export const ENGINE_STATES = Object.freeze(['ready', 'starting', 'offline', 'failed']);
 
-const STARTING = new Set(['starting', 'starting-slow']);
+// A process that runs but does not answer yet is still coming up.
+const STARTING = new Set(['starting', 'starting-slow', 'running']);
 const FAILED = new Set(['failed', 'interrupted']);
 const MESSAGES = {
   starting: 'ComfyUI is still starting. Try again when it is ready.',

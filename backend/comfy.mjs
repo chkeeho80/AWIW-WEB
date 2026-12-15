@@ -585,7 +585,9 @@ export async function createComfyService({ videoModelName = async () => '', data
       } catch { /* A failed read is an offline observation, without connection logs or a websocket. */ }
       assertReady();
       if (!currentConnection(selected, identity)) throw fail(409, 'The environment changed while its health was being read.');
-      return { environmentId: id, status: online ? 'online' : 'offline', checkedAt: new Date().toISOString() };
+      // The same engine state the services answer with, so the shell can tell starting from stopped.
+      const process = online ? null : await Promise.resolve(runtime?.operations.readRuntime({ environmentId: id, view: 'summary' })).catch(() => null);
+      return { environmentId: id, status: online ? 'online' : 'offline', engineState: engineStateOf(online ? 'connected' : 'disconnected', process?.runtime?.state), checkedAt: new Date().toISOString() };
     })();
     ticket.pending = pending; healthChecks.set(id, ticket); pendingChecks.add(pending);
     const finished = () => { pendingChecks.delete(pending); if (healthChecks.get(id) === ticket) healthChecks.delete(id); };
