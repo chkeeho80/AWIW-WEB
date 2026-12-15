@@ -37,8 +37,6 @@ body.settings-page .settings-region :is(.field input,.field select,.settings-row
 body.settings-page .settings-form-actions { display:flex; align-items:center; justify-content:space-between; gap:12px; flex:0 0 auto; min-height:48px; margin:0; padding:8px 16px; border-top:1px solid var(--line); background:var(--surface-2,var(--background)); font-size:11px; color:var(--muted); }
 body.settings-page :is(.settings-action-status,.settings-action-buttons) { display:flex; align-items:center; gap:8px; min-width:0; }
 body.settings-page .settings-action-buttons { flex-shrink:0; margin-left:auto; }
-body.settings-page .settings-action-copy { display:grid; flex:1; gap:3px; line-height:1.5; }
-body.settings-page .settings-action-copy .settings-form-status:empty { display:none; }
 body.settings-page .settings-state { display:inline-flex; align-items:center; gap:6px; font-size:11px; line-height:18px; color:var(--muted); }
 body.settings-page .settings-state.is-ready { color:var(--success,var(--accent)); }
 body.settings-page .settings-state.is-error,
@@ -50,7 +48,6 @@ body.settings-page .settings-facts dt { color:var(--muted); }
 body.settings-page .settings-facts dd { margin:0; overflow-wrap:anywhere; }
 body.settings-page .download-location-notice { max-width:680px; }
 body.settings-page :is(.download-intro,.download-default-hint,.download-routing-help,.download-safety-note) { max-width:80ch; font-size:12px; }
-body.settings-page .download-transfer-advanced > .field { margin-top:12px; }
 
 /* Appearance controls remain compact; the theme previews are selectable options. */
 body.settings-page .theme-settings { margin:0; padding:0; border:0; }

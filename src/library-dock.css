@@ -86,7 +86,6 @@
 :root[data-ui=studio] body[data-workspace=assets] #main .model-dock .model-stage-restore .button { height:28px; min-height:28px; border:0; background:transparent; color:var(--accent); font-size:12px; }
 
 /* Images made with the model: a grid that fills the right column. */
-:root[data-ui=studio] body[data-workspace=assets] #main .model-dock .model-stage-related .gallery-section-title h3>span { color:var(--subtle,var(--muted)); letter-spacing:0; }
 :root[data-ui=studio] body[data-workspace=assets] #main .model-dock .model-stage-related-body { display:flex; flex-direction:column; gap:12px; }
 :root[data-ui=studio] body[data-workspace=assets] #main .model-dock .model-related-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px; margin:0; }
 :root[data-ui=studio] body[data-workspace=assets] #main .model-dock .model-related-grid>.asset-related-card { width:auto; margin:0; padding:0; border:0; border-radius:10px; overflow:hidden; background:var(--surface-2); }
@@ -147,17 +146,6 @@
 
 @keyframes gas-breathe { 0%,100% { transform:scale(1); opacity:.85; } 50% { transform:scale(1.06); opacity:1; } }
 
-#main .gallery-audio-stage .gas-heading { min-width:0; }
-#main .gallery-audio-stage .gas-heading h2 { margin:0; font-size:22px; font-weight:650; line-height:1.2; letter-spacing:-.015em; color:var(--ink,var(--text)); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-
-#main .gallery-audio-stage .gas-heading p { margin:5px 0 0; color:var(--muted); font-size:12.5px; font-variant-numeric:tabular-nums; }
-
-:root[data-ui] body #main .gallery-audio-stage .gas-menu:not(.is-primary)>summary { height:36px; min-height:36px; padding:0 13px; display:inline-flex; align-items:center; gap:7px; border:0; border-radius:10px; background:transparent; box-shadow:none; color:var(--muted); font-size:12.5px; font-weight:560; transition:background-color 180ms ease,color 180ms ease; }
-:root[data-ui] body #main .gallery-audio-stage .gas-menu:not(.is-primary)>summary:hover { background:color-mix(in srgb,var(--ink,#fff) 8%,transparent); color:var(--ink,var(--text)); }
-
-:root[data-ui] body #main .gallery-audio-stage .gas-menu.is-primary>summary { height:36px; padding:0 13px 0 16px; border-radius:10px; font-size:12.5px; }
-#main .gallery-audio-stage .gas-menu .asset-action-menu-content { left:auto; right:0; z-index:5; }
-
 #main .gallery-audio-stage .gallery-audio-stage-body { flex:1; min-height:0; overflow:auto; padding:6px 32px 56px; outline:0; }
 
 @keyframes gas-draw { from { clip-path:inset(0 100% 0 0); } to { clip-path:inset(0 0 0 0); } }
@@ -180,11 +168,6 @@
    beat and length large, the song form, the style as tags, how it was made);
    the words fill the right and lyrics flow into columns. */
 
-#main .gallery-audio-stage .gas-cast-list { display:flex; flex-direction:column; gap:12px; margin:0; padding:0; list-style:none; }
-#main .gallery-audio-stage .gas-cast-list li { display:grid; grid-template-columns:10px minmax(0,1fr); column-gap:12px; align-items:baseline; }
-#main .gallery-audio-stage .gas-cast-list li::before { content:''; width:9px; height:9px; border-radius:50%; background:var(--cast); }
-#main .gallery-audio-stage .gas-cast-list b { color:var(--ink,var(--text)); font-size:15px; font-weight:650; }
-#main .gallery-audio-stage .gas-cast-list span { grid-column:2; color:var(--muted); font-size:12.5px; line-height:1.45; }
 #main .gallery-audio-stage [data-cast="0"] { --cast:#f2b45a; }
 #main .gallery-audio-stage [data-cast="1"] { --cast:#7cc4ff; }
 #main .gallery-audio-stage [data-cast="2"] { --cast:#c49bff; }
@@ -218,17 +201,9 @@
 :root[data-ui=studio] .app-header .breadcrumb[data-gallery-count] { max-width:none; font-size:22px; letter-spacing:-.01em; white-space:nowrap; overflow:visible; }
 :root[data-ui=studio] .app-header .breadcrumb[data-gallery-count]::after { content:attr(data-gallery-count); margin-left:10px; color:var(--subtle,var(--muted)); font-size:13.5px; font-weight:500; letter-spacing:0; font-variant-numeric:tabular-nums; }
 
-:root[data-ui] body[data-workspace=assets] #main .gallery-search-key { order:3; flex:none; padding:1px 7px; border:1px solid var(--line); border-radius:6px; color:var(--subtle,var(--muted)); font:500 11px/16px inherit; font-family:inherit; }
-
 @keyframes gallery-chip-in { from { opacity:0; transform:scale(.85); } }
 
 /* Side list: groups that fold. */
-
-:root[data-ui] body[data-workspace=assets] #main .gallery-scope-content { padding:14px 12px 20px; }
-
-:root[data-ui] body[data-workspace=assets] #main .gallery-rail-toggle { display:flex; align-items:center; gap:6px; min-width:0; height:28px; padding:0 8px; border:0; border-radius:7px; background:none; color:var(--subtle,var(--muted)); font-size:11.5px; font-weight:600; letter-spacing:.06em; text-transform:uppercase; cursor:pointer; transition:color .18s ease; }
-:root[data-ui] body[data-workspace=assets] #main .gallery-rail-toggle:hover { color:var(--ink); }
-:root[data-ui] body[data-workspace=assets] #main .gallery-rail-toggle svg { width:11px; height:11px; flex:none; transition:transform .3s cubic-bezier(.2,.8,.2,1); }
 
 @keyframes gallery-rail-open { from { opacity:0; transform:translateY(-4px); } }
 
@@ -239,20 +214,12 @@
 @keyframes gallery-share-grow { from { transform:scaleX(0); } }
 
 /* Row above the cards: Select comes first; the count of what is shown sits at the end. */
-:root[data-ui] body[data-workspace=assets] #main .gallery-select-toggle { order:-1; display:inline-flex; align-items:center; gap:7px; color:var(--ink); }
-:root[data-ui] body[data-workspace=assets] #main .gallery-select-toggle svg { width:15px; height:15px; }
 
 :root[data-ui] body[data-workspace=assets] #main .gallery-main>.asset-browse-controls { position:relative; }
 
 /* Picking: the row turns into the selection bar. */
 
 @keyframes gallery-select-in { from { opacity:0; transform:translateY(-10px) scale(.98); } }
-
-:root[data-ui] body[data-workspace=assets] #main .gallery-select-menu { position:relative; }
-:root[data-ui] body[data-workspace=assets] #main .gallery-select-menu>summary { list-style:none; cursor:pointer; }
-:root[data-ui] body[data-workspace=assets] #main .gallery-select-menu>summary::-webkit-details-marker { display:none; }
-
-:root[data-ui] body[data-workspace=assets] #main .gallery-select-menu[data-off]>summary { opacity:.35; pointer-events:none; }
 
 /* ===== (2026-12-08) Images and Videos: rows that keep each picture's own shape, the day's name above its first
    picture, a size slider, and a quick preview that takes on the picture's colour and can be put away. ===== */
@@ -263,15 +230,6 @@
 
 /* Marks: "has a workflow" stays as a dot; the format shows under the pointer; the metadata note lives in the preview. */
 
-/* Day names above their first picture. */
-
-:root[data-ui] body[data-workspace=assets] #main .gallery-day { position:absolute; left:0; top:0; display:flex; align-items:center; gap:8px; height:34px; padding:0 2px; white-space:nowrap; overflow:hidden; color:var(--text); }
-
-:root[data-ui] body[data-workspace=assets] #main .gallery-day>b { font-size:13.5px; font-weight:650; overflow:hidden; text-overflow:ellipsis; }
-:root[data-ui] body[data-workspace=assets] #main .gallery-day>span { color:var(--subtle); font-size:12px; font-variant-numeric:tabular-nums; }
-:root[data-ui] body[data-workspace=assets] #main .gallery-day>button { margin-left:auto; padding:3px 6px; border:0; border-radius:6px; background:none; color:var(--subtle); font-size:12px; pointer-events:auto; cursor:pointer; }
-:root[data-ui] body[data-workspace=assets] #main .gallery-day>button:hover { background:var(--surface-3,#1d1d22); color:var(--text); }
-
 /* Size slider in the row above the cards. */
 
 /* ----- Quick preview ----- */
@@ -280,16 +238,10 @@
 :root[data-ui] body[data-workspace=assets] #main .gallery-quick:not(.gallery-audio-quick)>header { display:flex; align-items:center; gap:6px; height:59px; margin:0; padding:0 10px 0 18px; box-sizing:border-box; border-bottom:1px solid #ffffff12; white-space:nowrap; }
 :root[data-ui] body[data-workspace=assets] #main .gallery-quick:not(.gallery-audio-quick)>header>span:first-child { color:var(--muted); font-size:12.5px; font-weight:600; }
 
-:root[data-ui] body[data-workspace=assets] #main .gallery-quick-scroll { min-height:0; overflow-y:auto; overflow-x:hidden; overscroll-behavior:contain; scrollbar-width:thin; scrollbar-color:#ffffff24 transparent; padding-bottom:18px; }
 /* The picture stands on the tinted panel itself, at its own shape. */
-:root[data-ui] body[data-workspace=assets] #main .gallery-quick:not(.gallery-audio-quick) .gallery-quick-visual { display:flex; justify-content:center; height:auto; margin:18px 18px 0; padding:0; border-radius:0; background:none; overflow:visible; }
 
 @keyframes gallery-quick-show { from { opacity:0; transform:scale(.97); } }
 @keyframes gallery-quick-fade { from { opacity:0; transform:translateY(6px); } }
-:root[data-ui] body[data-workspace=assets] #main .gallery-quick:not(.gallery-audio-quick) .gallery-quick-content { padding:16px 18px 0; animation:gallery-quick-fade .4s var(--g-ease) both; }
-:root[data-ui] body[data-workspace=assets] #main .gallery-quick:not(.gallery-audio-quick) .gallery-quick-content>h2 { margin:0; font-size:16px; font-weight:650; line-height:1.35; -webkit-line-clamp:3; overflow-wrap:anywhere; }
-:root[data-ui] body[data-workspace=assets] #main .gallery-quick-path { margin:3px 0 0; color:#ffffff8c; font-size:12px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-:root[data-ui] body[data-workspace=assets] #main .gallery-quick-path:empty { display:none; }
 
 /* Put away: one button, in the panel's head while it is open, at the end of the row above the cards while it is closed. */
 
@@ -315,15 +267,6 @@
 /* ===== Filters: a panel floating under its button; each choice a row of chips. ===== */
 
 @keyframes gallery-filter-in { from { opacity:0; transform:translateY(-6px) scale(.98); } }
-
-:root[data-ui] body[data-workspace=assets] #main .gallery-filter-name { padding-top:7px; color:var(--subtle); font-size:12.5px; }
-
-:root[data-ui] body[data-workspace=assets] #main .gallery-filter-size { display:grid; gap:6px; min-width:0; color:var(--subtle); font-size:12px; }
-:root[data-ui] body[data-workspace=assets] #main .gallery-filter-size { grid-column:1/-1; }
-:root[data-ui] body[data-workspace=assets] #main .gallery-filter-size>div { display:flex; align-items:center; gap:8px; }
-:root[data-ui] body[data-workspace=assets] #main .gallery-filter-size i { color:var(--subtle); font-style:normal; }
-
-:root[data-ui] body[data-workspace=assets] #main .gallery-filter-size input[type=number] { width:120px; }
 
 :root[data-ui] body[data-workspace=assets] #main .gallery-main:not([data-asset-list-region=audio])>.asset-browse-controls { container-type:inline-size; container-name:gallery-controls; }
 

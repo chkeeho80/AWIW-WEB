@@ -15,7 +15,7 @@ export const shellScrollInsetSelector = '#main :is(' + [
   '.curate-detail-info', '.curate-detail-related', '.c-search-options',
   '.c-search-results-scroll', '.c-search-info', '.c-search-files',
   '.studio-image-list', '.studio-image-details', '.studio-rich-host', '.cu-list-scroll', '.cu-reader-scroll',
-  '.activity-scroll', '.activity-detail', '.ci-scroll', '.ci-column-body', '.cvoice-scroll',
+  '.ci-scroll', '.ci-column-body', '.cvoice-scroll',
   '.ci-lora-list', '.studio-ingredients', '.studio-authoring', '.cv-scroll', '.cv-inspector',
   '.cv-lora-list', '.cv-projects-body', '.cv-drawer-body',
   '.cm-author', '.cm-writing', '.cm-side', '.cr-preparation', '.cr-side',

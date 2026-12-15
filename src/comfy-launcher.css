@@ -9,20 +9,6 @@
   overflow: hidden;
 }
 .comfy-launcher-runtime[data-comfy-region-collapsed="true"] { grid-template-columns: var(--panel-collapsed-width, 20px) minmax(0, 1fr); }
-.comfy-launcher-runtime .cl-runtime .comfy-region-content,
-.comfy-launcher-runtime > .cl-logs {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  min-height: 0;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  border-radius: 0;
-  background: var(--surface);
-  box-shadow: none;
-  overflow: hidden;
-}
 .comfy-launcher-runtime h2 { margin: 0; font-size: 12px; }
 .comfy-launcher-runtime h3 { margin: 0 0 8px; font-size: 12px; }
 .comfy-launcher-runtime [hidden] { display: none !important; }
@@ -61,34 +47,8 @@
 .comfy-launcher-runtime :is(select, input, textarea, summary):focus-visible,
 .cl-controls-scroll:focus-visible,
 .cl-log-content:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.cl-runtime-heading {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-.cl-runtime-heading > div:first-child { min-width: 0; flex: 1; }
 .cl-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 
-.cl-runtime-heading p { margin: 6px 0 0; line-height: 1.6; }
-.cl-runtime [data-cl-status] { min-width: 0; width: 100%; }
-.cl-runtime [data-cl-status] .cl-runtime-heading > div:first-child {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 10px;
-  flex-basis: auto;
-}
-.cl-runtime [data-cl-status] .button { min-height: 30px; }
-.cl-runtime [data-cl-status] .cl-runtime-heading,.cl-runtime [data-cl-status] .cl-runtime-heading>div:first-child,.cl-runtime [data-cl-status] .cl-actions { flex-wrap:nowrap; gap:6px; }
-.cl-runtime [data-cl-status] .cl-runtime-heading > div:first-child { overflow:hidden; }
-.cl-runtime [data-cl-status] h2 { flex:1 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-
-.cl-runtime [data-cl-status] .status-pill { flex:0 0 auto; white-space:nowrap; }
-
-.cl-runtime [data-cl-status] .cl-actions { flex:0 0 auto; gap:4px; }
-.cl-runtime [data-cl-status] .cl-actions .button { padding-inline:7px; }
 .cl-controls-scroll {
   flex: 1 1 0;
   min-height: 0;
@@ -99,17 +59,8 @@
   overscroll-behavior: contain;
   scrollbar-gutter: stable;
 }
-.cl-preset-bar { display: flex; flex-wrap: wrap; gap: 8px; }
-.cl-preset-bar > .field { flex: 1 1 100%; }
 .cl-dirty:empty { display: none; }
 
-.cl-option-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px 12px;
-  margin: 12px 0;
-}
-.cl-option-grid > :last-child:nth-child(odd) { grid-column: 1 / -1; }
 .cl-checkbox { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; line-height: 1.5; }
 
 .cl-path-row { display: flex; align-items: flex-end; flex-wrap: wrap; gap: 8px; min-width: 0; }
@@ -117,8 +68,6 @@
 .cl-path-row > .button { flex: 0 0 auto; min-height: 32px; }
 .cl-model-path-section { min-width: 0; margin-top: 20px; }
 .cl-model-path-section h3 { margin: 0; }
-.cl-model-path-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
-.cl-model-path-heading .button { min-height: 30px; }
 .cl-default-model-path { margin-top: 8px; padding: 10px; border-radius: 6px; background: var(--surface-2); overflow-wrap: anywhere; font-size: 12px; }
 
 .cl-path-advanced > .cl-path-row { margin-top: 10px; }
@@ -127,7 +76,6 @@
 .cl-model-link { display: flex; align-items: flex-start; gap: 10px; min-width: 0; padding: 11px; border: 1px solid var(--line); border-radius: 7px; background: var(--surface-2); }
 .cl-model-link-main { flex: 1; min-width: 0; display: grid; gap: 5px; }
 .cl-model-link-heading { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; font-size: 11px; }
-.cl-path-badge { border-radius: 4px; padding: 2px 5px; color: var(--accent); background: var(--accent-soft); font-size: 10px; }
 .cl-model-folder { overflow-wrap: anywhere; font-size: 12px; line-height: 1.5; }
 .cl-model-link small { font-size: 11px; line-height: 1.6; overflow-wrap: anywhere; }
 .comfy-launcher-runtime .cl-unlink { flex-shrink: 0; min-height: 30px; padding: 4px 7px; font-size: 11px; }
@@ -170,14 +118,9 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-.cl-logs { container-type: inline-size; container-name: comfy-launcher-logs; }
 .cl-logs > .cl-runtime-heading,
 .cl-log-tools,
 .cl-log-path { flex: 0 0 auto; }
-.cl-logs > .cl-runtime-heading { min-height: 40px; padding: 4px 12px; border-bottom: 1px solid var(--line); box-sizing: border-box; }
-.cl-logs > .cl-runtime-heading > div:first-child { flex: 0 1 auto; }
-.cl-logs > .cl-runtime-heading .cl-actions { margin-left: auto; }
-.cl-logs .cl-logs-help { margin-top: 5px; font-size: 11px; }
 .cl-log-tools {
   display: grid;
   grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(110px, .65fr) max-content;
@@ -222,11 +165,6 @@
 .cl-log-line time,
 .cl-log-stream { color: var(--muted); font-size: 10px; user-select: none; white-space: nowrap; font-variant-numeric: tabular-nums; }
 /* Stream and severity are independent: normal ComfyUI progress often uses stderr. */
-.cl-level-error { --cl-log-tone: var(--cl-log-error); }
-.cl-level-warning { --cl-log-tone: var(--cl-log-warning); }
-.cl-level-success { --cl-log-tone: var(--cl-log-success); }
-.cl-level-info { --cl-log-tone: var(--cl-log-info); }
-.cl-level-debug { --cl-log-tone: var(--cl-log-debug); }
 .cl-log-message { color: var(--cl-log-tone, inherit); }
 .cl-ansi-red { color: var(--cl-log-error); }
 .cl-ansi-green { color: var(--cl-log-success); }
@@ -253,19 +191,10 @@
 @media (max-width: 760px) {
   .comfy-launcher-runtime { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, .6fr) minmax(0, 1fr); }
   .comfy-launcher-runtime[data-comfy-region-collapsed="true"] { grid-template-columns: minmax(0, 1fr); grid-template-rows: 40px minmax(0, 1fr); }
-  .cl-runtime [data-cl-status] .cl-runtime-heading > div:first-child { flex-basis: auto; }
-  .cl-option-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .cl-option-grid > :last-child:nth-child(odd) { grid-column: auto; }
 
 }
 @media (max-width: 640px) {
-  .cl-runtime-heading > div:first-child,
-  .cl-runtime [data-cl-status] .cl-runtime-heading > div:first-child { flex-basis: 100%; }
-  .cl-option-grid { grid-template-columns: minmax(0, 1fr); }
-  .cl-path-row > .field { flex-basis: 100%; }
+      .cl-path-row > .field { flex-basis: 100%; }
   .cl-log-line { grid-template-columns: 60px minmax(0, 1fr); gap: 6px; }
   .cl-log-stream { display: none; }
 }
-/* Whether this ComfyUI starts with AWIW. */
-.cl-start-with-app { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer; }
-.cl-start-with-app input { width: 16px; height: 16px; margin: 0; accent-color: var(--accent, currentColor); }

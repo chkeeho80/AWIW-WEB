@@ -28,10 +28,6 @@
   margin:0; color:var(--ink); font-size:18px; line-height:1.3;
   font-weight:640; letter-spacing:-.025em;
 }
-:root[data-ui="studio"][data-studio-page="prompt-composer"] #main .p-material-heading-label.studio-workarea-heading {
-  display:grid; grid-template-columns:auto auto; align-items:center; gap:3px 6px;
-}
-:root[data-ui="studio"][data-studio-page="prompt-composer"] #main .p-material-heading-label>.studio-workarea-kicker { grid-column:1 / -1; }
 :root[data-ui="studio"][data-studio-page="video"] #main .video-studio[data-view="generate"] [data-cv-input-kicker] {
   display:none;
 }

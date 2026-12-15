@@ -8,10 +8,6 @@
   --asset-navigation-gap:var(--panel-layout-gap);
   column-gap:0; row-gap:var(--panel-layout-gap);
 }
-:root[data-ui="studio"][data-studio-page] #main .components-browser-content {
-  --components-inspector-gap:var(--panel-layout-gap);
-  column-gap:0;
-}
 
 /* These layouts carry their separator inside the outer panel track. Adding a
    grid gap as well would double the space and move the grip off its midpoint. */

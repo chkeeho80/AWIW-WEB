@@ -41,7 +41,7 @@
 }
 :root[data-ui="studio"]:not([data-theme="dark"]) :is(
   .segmented,.p-compose-tabs,.p-material-kinds,.p-ai-edit-operations,
-  .asset-view-switch,.model-detail-tabs,.ci-presets,.ci-files,.im-choice,
+  .model-detail-tabs,.ci-presets,.ci-files,.im-choice,
   .ie-tools,.ie-operation,.ie-generation-mode,.cv-workspace-switch,
   .composer-mode-tabs,.composer-work-modes,.curate-region-tabs,
   .studio-resource-tabs,.studio-format-group,.cu-source-tabs,.cu-tags,.clp-tabs

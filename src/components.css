@@ -10,15 +10,8 @@ body.asset-library-page #components-content {
   padding: 0;
 }
 
-.components-browser-content { --components-inspector-track:var(--components-inspector-size,300px); --components-inspector-gap:var(--panel-divider-width,12px); display: grid; min-height: 0; grid-template-columns: minmax(0,1fr) var(--components-inspector-gap) var(--components-inspector-track); align-items: stretch; gap: 0; min-width: 0; overflow: hidden; }
-.components-browser-content[data-c-inspector-collapsed=true] { --components-inspector-track:var(--panel-collapsed-width,20px); --components-inspector-gap:0px; }
-
 .components-region-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex: 0 0 40px; min-height: 40px; padding: 0 12px; border-bottom: 1px solid var(--line); }
 .components-region-heading h2 { min-width: 0; margin: 0; font-size: 12px; font-weight: 600; }
-
-.components-kind-list { display: grid; gap: 4px; border-top: 1px solid var(--line); padding-top: 8px; }
-.components-kind-button { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-height: 34px; padding: 7px 8px; text-align: left; font-size: 12px; }
-.components-kind-button > span:first-child { min-width: 0; overflow-wrap: anywhere; }
 
 .components-library { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--surface); overflow: hidden; container: components-library / inline-size; }
 .components-library > [data-components-list] { flex: 1; min-height: 0; min-width: 0; overflow: auto; overscroll-behavior: contain; overflow-anchor: none; scrollbar-gutter: stable; }
@@ -34,20 +27,10 @@ body.asset-library-page #components-content {
 .components-name small { display: block; color: var(--muted); font-size: 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.45; }
 
 .components-size { font-variant-numeric: tabular-nums; color: var(--muted); font-size: 11px; white-space: nowrap; }
-.components-state-label { display: inline-flex; align-items: center; gap: 6px; font-size: 10px; line-height: 1.45; color: var(--muted); }
-.components-state-label::before { content: ''; width: 5px; height: 5px; border-radius: 50%; background: currentColor; flex: none; }
-.components-state-label[data-state-tone=ready] { color: var(--accent); }
-.components-state-label[data-state-tone=missing], .components-state-label[data-state-tone=attention] { color: var(--warning, #8b6035); }
 
-.components-inspector-content { display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; }
 .components-inspector-content[hidden], [data-c-inspector-label][hidden], [data-c-inspector-toggle][hidden] { display: none!important; }
 .components-inspector-body { flex: 1; min-width: 0; min-height: 0; padding: 12px; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; }
 .components-inspector-body:focus-visible { outline-offset: -2px; }
-
-.components-inspector-name { display: flex; gap: 10px; align-items: flex-start; min-width: 0; }
-.components-inspector-name h3 { font-size: 13px; font-weight: 590; line-height: 1.6; overflow-wrap: anywhere; margin: 0; min-width: 0; }
-
-.components-full-path { display: block; font-family: ui-monospace, monospace; font-size: 10px; line-height: 1.7; color: var(--muted); overflow-wrap: anywhere; }
 
 /* Folder registration is a separate review step, with its existing controls. */
 

@@ -47,8 +47,6 @@
 .sd-lights i{width:8px;height:8px;border-radius:50%;box-shadow:inset 0 0 0 1.5px var(--warn)}
 .sd-lights span[data-ok=true]{color:var(--ink)}
 .sd-lights span[data-ok=true] i{background:var(--ok);box-shadow:none}
-.sd-legend{display:flex;flex-wrap:wrap;gap:4px 22px;font-size:14px;color:var(--dim)}
-.sd-legend>span{display:inline-flex;align-items:center;gap:8px}
 .sd [data-ready]:is(i,u){width:8px;height:8px;border-radius:50%;background:var(--ok)}
 .sd [data-ready=attention]:is(i,u){background:var(--warn)}
 .sd [data-ready=missing]:is(i,u){background:#8a8a82}

@@ -937,13 +937,6 @@ audio.dc-audio { width:100%; height:36px; cursor:auto; }
 .dcf-title:hover { opacity:.8; }
 .dcf-left p { margin:10px 0 0; font-size:15px; line-height:1.7; color:var(--dcf-dim); }
 .dcf-left p.is-busy { color:var(--dcf-soft); }
-.dcf-todo { margin-top:26px; font-size:17px; }
-.dcf-todo span { color:var(--dcf-dim); }
-.dcf-todo button { display:block; margin-top:6px; font-size:17px; color:var(--dcf-amber); }
-.dcf-todo button:hover { text-decoration:underline; }
-.dcf-links { margin-top:26px; }
-.dcf-links button { font-size:15px; padding:9px 18px; border-radius:999px; background:var(--dcf-field); transition:background .2s; }
-.dcf-links button:hover { background:rgb(255 255 255 / .16); }
 .dcf-how { position:absolute; top:calc(var(--dcf-h) - 150px); font-size:14px; line-height:1.9; color:var(--dcf-dim); }
 .dcf-film { position:absolute; left:50%; top:26px; width:var(--dcf-w); height:var(--dcf-h); margin-left:calc(var(--dcf-w) / -2); border-radius:14px; overflow:hidden; background:#101012; box-shadow:0 40px 120px rgb(0 0 0 / .6); cursor:crosshair; }
 .dcf-film video { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; opacity:0; }

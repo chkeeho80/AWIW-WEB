@@ -3,7 +3,6 @@
 .studio-topbar,.studio-editor-header,.studio-authoring-title,.studio-actions,.studio-submitbar,.studio-panel-heading,.studio-prompt-heading{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .studio-topbar,.studio-editor-header,.studio-authoring-title,.studio-panel-heading,.studio-prompt-heading{justify-content:space-between}
 .studio-layout{display:flex;min-width:0}.studio-editor{flex:1}
-.studio-topbar .filter-tabs button{padding-bottom:9px}
 .studio-editor fieldset{border:0;margin:0;padding:0;min-width:0}.studio-editor fieldset:disabled{opacity:.78}
 .studio-actions .button,.studio-editor .button{font-size:11px;padding:7px 10px;white-space:nowrap}
 .studio-editor-header>div:first-child{display:flex;align-items:center;gap:12px;min-width:0}
@@ -90,10 +89,6 @@
 /* Keep Studio controls and each authoring pane inside the shell viewport. */
 .studio-page #workspace-content,.studio-page #studio-content,.studio-page .studio-live{display:flex;flex:1 1 0;flex-direction:column;min-width:0;min-height:0;overflow:hidden}
 .studio-page .studio-topbar{flex:0 0 40px;min-height:40px;margin:0;padding:0 12px;gap:12px;flex-wrap:nowrap;border-bottom:1px solid var(--line)}
-.studio-page .studio-topbar .filter-tabs{flex:none;margin:0;gap:2px;border:0;padding:3px;background:var(--background);border-radius:6px}
-.studio-page .studio-topbar .filter-tabs button{height:28px;padding:0 12px;border:0;border-radius:4px;font-size:11px}
-.studio-page .studio-topbar .filter-tabs button[aria-pressed=true]{background:var(--accent-soft);color:var(--accent)}
-.studio-page .studio-topbar .filter-tabs button::after{display:none}
 .studio-current-title{margin-left:auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;font-size:11px;color:var(--muted)}
 .studio-page .studio-live>.studio-notice{flex:0 0 auto;max-height:70px;overflow:auto;margin:0;border-radius:0}
 .studio-page .studio-layout{flex:1 1 0;min-height:0;overflow:hidden;gap:0}

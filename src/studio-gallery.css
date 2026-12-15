@@ -106,11 +106,6 @@
   background: transparent;
 }
 
-:root[data-ui="studio"]:is([data-studio-page="gallery"],[data-studio-page="video-library"],[data-studio-page="music-library"]) body.asset-library-page .studio-gallery .gallery-scope-content {
-  display: grid;
-  gap: 3px;
-}
-
 :root[data-ui="studio"]:is([data-studio-page="gallery"],[data-studio-page="video-library"],[data-studio-page="music-library"]) body.asset-library-page .studio-gallery [data-asset-navigation-item] {
   min-height: 38px;
   padding: 8px 10px;
@@ -145,13 +140,6 @@
   box-shadow: none;
 }
 
-:root[data-ui="studio"]:is([data-studio-page="gallery"],[data-studio-page="video-library"],[data-studio-page="music-library"]) body.asset-library-page .studio-gallery .gallery-rail-heading {
-  margin: 22px 7px 8px;
-  color: var(--muted);
-  font-size: 11px;
-  font-weight: 500;
-}
-
 :root[data-ui="studio"]:is([data-studio-page="gallery"],[data-studio-page="video-library"],[data-studio-page="music-library"]) body.asset-library-page .studio-gallery .asset-folder-sort {
   margin: 19px 7px 9px;
 }
@@ -162,18 +150,6 @@
   color: var(--ink);
   border-radius: 6px;
   font-size: 11px;
-}
-
-:root[data-ui="studio"]:is([data-studio-page="gallery"],[data-studio-page="video-library"],[data-studio-page="music-library"]) body.asset-library-page .studio-gallery .gallery-folder-toggle {
-  width: 21px;
-  min-height: 30px;
-  color: var(--muted);
-  border-radius: 5px;
-}
-
-:root[data-ui="studio"]:is([data-studio-page="gallery"],[data-studio-page="video-library"],[data-studio-page="music-library"]) body.asset-library-page .studio-gallery .gallery-folder-toggle .icon {
-  width: 13px;
-  height: 13px;
 }
 
 :root[data-ui="studio"]:is([data-studio-page="gallery"],[data-studio-page="video-library"],[data-studio-page="music-library"]) body.asset-library-page .studio-gallery .asset-navigation-actions {
@@ -276,26 +252,7 @@
   font-size: 12px;
 }
 
-:root[data-ui="studio"]:is([data-studio-page="gallery"],[data-studio-page="video-library"],[data-studio-page="music-library"]) body.asset-library-page .studio-gallery .asset-view-switch {
-  height: 38px;
-  gap: 2px;
-  padding: 3px;
-  border: 1px solid var(--library-line);
-  border-radius: 9px;
-  background: var(--library-input-alt);
-}
-
-:root[data-ui="studio"]:is([data-studio-page="gallery"],[data-studio-page="video-library"],[data-studio-page="music-library"]) body.asset-library-page .studio-gallery .asset-view-switch > button {
-  min-height: 30px;
-  height: 30px;
-  padding: 5px 9px;
-  gap: 5px;
-  font-size: 11px;
-  color: var(--muted);
-  border-radius: 6px;
-}
-
-:root[data-ui="studio"]:is([data-studio-page="gallery"],[data-studio-page="video-library"],[data-studio-page="music-library"]) body.asset-library-page .studio-gallery :is(.asset-view-switch > button,.button)[aria-pressed=true],
+:root[data-ui="studio"]:is([data-studio-page="gallery"],[data-studio-page="video-library"],[data-studio-page="music-library"]) body.asset-library-page .studio-gallery .button[aria-pressed=true],
 :root[data-ui="studio"]:is([data-studio-page="gallery"],[data-studio-page="video-library"],[data-studio-page="music-library"]) body.asset-library-page .studio-gallery .asset-library-filter-toggle[aria-expanded=true] {
   background: var(--gallery-selected-fill);
   color: var(--studio-selection-ink);
@@ -524,12 +481,6 @@
   padding: 20px 20px 24px;
 }
 
-:root[data-ui="studio"]:is([data-studio-page="gallery"],[data-studio-page="video-library"],[data-studio-page="music-library"]) body.asset-library-page .studio-gallery .gallery-section-title h3 {
-  color: var(--ink);
-  font-size: 14px;
-  font-weight: 600;
-}
-
 :root[data-ui="studio"]:is([data-studio-page="gallery"],[data-studio-page="video-library"],[data-studio-page="music-library"]) body.asset-library-page .studio-gallery :is(input,select,textarea) {
   color: var(--ink);
   border-color: var(--library-field-border);
@@ -550,12 +501,6 @@
   border: 1px solid var(--library-line);
   border-radius: 9px;
   background: var(--library-detail);
-}
-
-:root[data-ui="studio"]:is([data-studio-page="gallery"],[data-studio-page="video-library"],[data-studio-page="music-library"]) body.asset-library-page .studio-gallery .gallery-relation .gallery-model-heading strong {
-  color: var(--ink);
-  font-size: 13px;
-  line-height: 1.5;
 }
 
 :root[data-ui="studio"]:is([data-studio-page="gallery"],[data-studio-page="video-library"],[data-studio-page="music-library"]) body.asset-library-page .studio-gallery .asset-detail-closed,
@@ -750,31 +695,9 @@
 
 /* Audio cards put listening first, with compact technical facts below. */
 
-:root[data-ui="studio"][data-studio-page="music-library"] body.asset-library-page .studio-gallery .gallery-audio-title {
-  font-size: 14px;
-  font-weight: 600;
-  line-height: 1.5;
-}
-
-:root[data-ui="studio"][data-studio-page="music-library"] body.asset-library-page .studio-gallery .gallery-audio-heading small {
-  font-size: 11px;
-}
-
 :root[data-ui="studio"][data-studio-page="music-library"] body.asset-library-page .studio-gallery .asset-detail-toolbar :is([data-g-action="music"],[data-g-action="radio"]) {
   background: var(--library-violet-chip);
   color: var(--ink);
   border-color: transparent;
 }
 
-/* View choices retain the shared frame and use the theme's selection colors. */
-
-:root[data-ui="studio"]:not([data-theme="dark"]):is([data-studio-page="gallery"],[data-studio-page="video-library"],[data-studio-page="music-library"]) body.asset-library-page .studio-gallery .asset-view-switch > button:hover:not(:disabled) {
-  color: var(--ink);
-  background: var(--studio-hover);
-}
-
-:root[data-ui="studio"]:not([data-theme="dark"]):is([data-studio-page="gallery"],[data-studio-page="video-library"],[data-studio-page="music-library"]) body.asset-library-page .studio-gallery .asset-view-switch > button[aria-pressed="true"],
-:root[data-ui="studio"]:not([data-theme="dark"]):is([data-studio-page="gallery"],[data-studio-page="video-library"],[data-studio-page="music-library"]) body.asset-library-page .studio-gallery .asset-view-switch > button[aria-pressed="true"]:hover:not(:disabled) {
-  color: var(--studio-selection-ink);
-  background: var(--studio-selection-fill);
-}

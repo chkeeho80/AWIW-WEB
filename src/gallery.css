@@ -7,14 +7,6 @@
 
 /* Browser, cards and common inspector content. */
 
-.gallery-rail-heading {
-  font-size: 10px;
-  letter-spacing: .1em;
-  text-transform: uppercase;
-  color: var(--muted);
-  margin: 20px 10px 7px;
-}
-
 .gallery-main {
   min-width: 0;
 }
@@ -90,29 +82,6 @@
   margin: 12px 0;
 }
 
-.gallery-inspector-content {
-  min-width: 0;
-}
-
-.gallery-section-title {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  margin-bottom: 9px;
-}
-
-.gallery-section-title h3 {
-  font-size: 13px;
-  margin: 0;
-  font-weight: 600;
-}
-
-.gallery-section-title .button {
-  font-size: 10px;
-  padding: 5px 7px;
-}
-
 .gallery-relation {
   font-size: 12px;
   overflow-wrap: anywhere;
@@ -132,14 +101,6 @@
   font-size: 10px;
 }
 
-@media(max-width:950px) {
-
-  .gallery-rail-heading {
-    display: none;
-  }
-
-}
-
 @media(max-width:720px) {
   .gallery-dialog-header {
     align-items: start;
@@ -151,15 +112,6 @@
   .gallery-dialog-header .gallery-actions {
     flex-wrap: nowrap;
     gap: 3px;
-  }
-  .gallery-inspector-content {
-    max-height: none;
-    overflow: visible;
-    padding: 0;
-  }
-
-  .gallery-inspector-content>.gallery-section-title {
-    margin-top: 22px;
   }
 
 }
@@ -180,41 +132,6 @@
   margin: 12px 0;
 }
 
-.gallery-model-heading {
-  display: flex;
-  align-items: center;
-  gap: 11px;
-  min-width: 0;
-}
-
-.gallery-model-heading>div {
-  min-width: 0;
-  flex: 1;
-}
-
-.gallery-model-heading strong {
-  display: block;
-  font-size: 13px;
-  line-height: 1.5;
-}
-
-.gallery-model-heading span,.gallery-model-heading small {
-  display: block;
-  font-size: 11px;
-  color: var(--muted);
-  margin-top: 3px;
-}
-
-.gallery-remote-model {
-  margin-top: 12px;
-}
-
-.gallery-remote-model>.button {
-  font-size: 10px;
-  padding: 6px 8px;
-  margin-top: 10px;
-}
-
 /* Batch selection and thumbnail rendering. */
 
 .gallery-card {
@@ -222,13 +139,6 @@
 }
 
 /* The browser and the common detail occupy the same workspace. */
-
-.gallery-scope-content {
-  display: grid;
-  gap: 4px;
-  min-width: 0;
-  align-content: start;
-}
 
 .gallery-folder-tree,.gallery-folder-tree ul {
   list-style: none;
@@ -241,58 +151,12 @@
   display: none;
 }
 
-.gallery-folder-toggle {
-  width: 18px;
-  display: grid;
-  place-items: center;
-  align-self: stretch;
-  border-radius: 5px;
-}
-
-.gallery-folder-toggle {
-  padding: 5px 1px;
-  background: transparent;
-  color: var(--muted);
-}
-
-.gallery-folder-toggle .icon {
-  width: 13px;
-  height: 13px;
-}
-
-.gallery-folder-toggle:hover {
-  background: transparent;
-  color: var(--ink);
-}
-
-.gallery-folder-toggle:focus-visible {
-  outline-offset: -2px;
-}
-
-.gallery-folder-name {
-  min-width: 0;
-  flex: 1;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 @media(max-width:950px) {
 
   .gallery-folder-tree {
     grid-column: 1/-1;
   }
 
-}
-
-@media(prefers-reduced-motion:reduce) {
-  :root:not([data-motion="full"]) .gallery-folder-toggle .icon {
-    transition: none;
-  }
-}
-
-body.reduce-motion .gallery-folder-toggle .icon {
-  transition: none;
 }
 
 /* Search coverage and detail actions. */
@@ -703,50 +567,7 @@ body.reduce-motion .gallery-folder-toggle .icon {
   }
 }
 
-/* Related-asset cards and detail transitions. */
-
-.gallery-model-heading .button {
-  font-size: 10px;
-  padding: 4px 6px;
-  margin-top: 7px;
-}
-
 /* Thumbnail format, metadata and workflow badges. */
-
-/* Source-folder picker and scan preparation. */
-
-.gallery-directory-list {
-  display: grid;
-  gap: 5px;
-}
-
-/* Preparation issues dialog. */
-
-.gallery-issues-list {
-  display: grid;
-  gap: 14px;
-  margin-top: 18px;
-}
-
-.gallery-issue-heading {
-  display: flex;
-  align-items: start;
-  justify-content: space-between;
-  gap: 14px;
-}
-
-.gallery-issue-path {
-  color: var(--muted);
-  overflow-wrap: anywhere;
-}
-
-@media(max-width:650px) {
-
-  .gallery-issue-heading {
-    flex-wrap: wrap;
-    gap: 8px;
-  }
-}
 
 /* Video thumbnails, playback and full preview. */
 
@@ -844,42 +665,6 @@ body.reduce-motion .gallery-folder-toggle .icon {
 
 /* Keep the six Gallery filters aligned without clipping the second row. */
 
-/* Audio uses compact player cards instead of empty image canvases. */
-
-.gallery-audio-heading {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-width: 0;
-}
-
-.gallery-audio-heading>div {
-  flex: 1;
-  min-width: 0;
-  display: grid;
-  gap: 5px;
-}
-
-.gallery-audio-heading small {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--muted);
-}
-
-.gallery-audio-title {
-  background: none;
-  border: 0;
-  text-align: left;
-  padding: 0;
-  color: inherit;
-  font-weight: 650;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  cursor: pointer;
-}
-
 /* User and embedded tags. */
 
 .gallery-tags {
@@ -887,16 +672,6 @@ body.reduce-motion .gallery-folder-toggle .icon {
   padding-bottom: 18px;
   border-bottom: 1px solid var(--border);
   min-width: 0;
-}
-
-.gallery-tags .gallery-section-title {
-  margin-bottom: 10px;
-}
-
-.gallery-tags-list {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
 }
 
 .gallery-tags .field {

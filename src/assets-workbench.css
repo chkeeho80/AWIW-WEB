@@ -29,7 +29,6 @@ body.asset-library-page [data-asset-navigation-item] { border:0; border-radius:5
 body.asset-library-page .asset-navigation-content [data-asset-navigation-item] { min-height:34px; font-size:12px; font-weight:400; line-height:18px; letter-spacing:normal; }
 body.asset-library-page .asset-navigation-content [data-asset-navigation-item] > strong { font-size:inherit; font-weight:inherit; letter-spacing:inherit; }
 body.asset-library-page .asset-navigation-content [data-asset-navigation-item] > :is(span:last-child,small) { font-size:11px; font-weight:inherit; font-variant-numeric:tabular-nums; }
-body.asset-library-page .asset-navigation-content .gallery-rail-heading { font-size:11px; font-weight:600; line-height:18px; letter-spacing:normal; text-transform:none; }
 body.asset-library-page [data-asset-navigation-item]:where(:not(:disabled)):hover { background:var(--surface-hover); color:var(--ink); }
 body.asset-library-page [data-asset-navigation-item][aria-pressed=true] { background:var(--accent-soft); color:var(--accent); font-weight:600; }
 body.asset-library-page [data-asset-navigation-item][aria-pressed=true] :is(strong,span,small,.icon) { color:inherit; }

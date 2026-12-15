@@ -53,7 +53,7 @@ const notifications = createNotifications({host:$('#toast'),getBottomOffset:()=>
   // Boxes and the window height are in screen pixels; the offset is a page length, so both are divided by the page zoom.
   const zoom = pageZoom(), high = window.innerHeight / zoom;
   if (dock?.offsetHeight) return Math.max(16, high - dock.getBoundingClientRect().top / zoom + 12);
-  const footer = document.querySelector('.composer-execution, .settings-form-actions, .activity-tools');
+  const footer = document.querySelector('.composer-execution, .settings-form-actions');
   const bounds = footer?.getBoundingClientRect();
   return bounds?.height && bounds.bottom >= window.innerHeight - 1 ? high - bounds.top / zoom + 12 : 16;
 }});
