@@ -262,6 +262,44 @@ export function draftCueTargets(kind,idea,intent){
   return targets;
 }
 
+// Compare only cues grounded in this request. In a compound subject such
+// as "네온이 비치는 기차역 풍경" a named location is still independently checkable.
+// A history entry can select a topic, never provide the replacement text.
+export function picturePromptCheck(idea,intent,prompt,repairTopics=[]) {
+  const source=idea.trim(),positive=positiveContext(source,intent);
+  const rules=new Map(),missing=[],restored=[],matched=[];
+  let draft=prompt,uncertain=false;
+  for(const cue of intent){
+    if(cue.by!=='source'||source.slice(cue.start,cue.end)!==cue.text||!positive(cue))continue;
+    let topic=cue.type,rule=describe('image',cue,source);
+    if(!rule&&['subject','detail'].includes(topic)){
+      const word=cue.text.trim().replace(/\s+(?:풍경|장면|모습)$/u,'').split(/\s+/u).at(-1);
+      if(word.length>=2&&/^[가-힣]+$/u.test(word)&&exact(word,places)){
+        rule=sceneNoun(word,'image','place');topic='place';
+      }
+    }
+    if(!rule?.hint||!['time','weather','place','style','object'].includes(topic))continue;
+    rules.set(topic,rules.has(topic)?null:rule);
+  }
+  for(const [topic,rule] of rules){
+    if(!rule){uncertain=true;continue;}
+    const state=rule.inspect(prompt);
+    if(state==='uncertain')uncertain=true;
+    if(state==='match')matched.push(topic);
+    if(state!=='missing')continue;
+    missing.push(topic);
+    if(!repairTopics.includes(topic)||negative.test(prompt)||negative.test(source)||prompt.search(quoted)>=0||
+        intent.some(c=>['exclude','quote'].includes(c.type))||/\b(?:either|or)\b|또는|혹은|아니면|거나/i.test(prompt))continue;
+    if(topic==='time'&&/\b(?:day(?:time|light)?|afternoon|sunlit|sunshine|moonlit|moonlight|blue hour|golden hour)\b/i.test(prompt))continue;
+    if(topic==='weather'&&/\b(?:clear skies|sunny|rain|drizzle|downpour|snow|storm|blizzard|thunderstorm)\b/i.test(prompt))continue;
+    const next=rule.repair(draft);
+    if(!next||next.length>4000||rule.inspect(next)!=='match')continue;
+    draft=next;
+    restored.push(topic);
+  }
+  return {prompt:draft,missing,matched,restored,uncertain,untranslated:/[가-힣]/u.test(prompt.replace(quoted,''))};
+}
+
 // Called after the medium's own normalization, but before it signs a receipt.
 // The original draft remains untouched for writer evaluation. The UI receives
 // only per-cue states in request order, never private scores or model reasoning.

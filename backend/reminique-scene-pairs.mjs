@@ -1,6 +1,8 @@
 import { pictureSignals } from './reminique-lora-pairs.mjs';
 import { skipsMemory } from './reminique-intent.mjs';
 import { pairChoice, preparePairDraft } from './reminique-pair-draft.mjs';
+import { guidePictureChoices, promptLessons, repairPicturePrompt } from './reminique-picture-lessons.mjs';
+import { verifiedTests } from './reminique-evidence.mjs';
 
 const fail=(statusCode,message)=>Object.assign(new Error(message),{statusCode});
 const usable=m=>m.domain==='visual' && m.refreshState==='current' && m.availability==='available' &&
@@ -71,7 +73,7 @@ function libraryPool(library) {
   return {models,limited:models.length<total};
 }
 
-export function rankIntent({text,scope,models,rows,matches}) {
+export function rankIntent({text,scope,models,rows,matches,lessons}) {
   const query=brief(text),pool=new Map(),bases=new Map(),history=new Map();
   if (!query.wanted.size) return [];
   for (const model of models) {
@@ -143,24 +145,43 @@ export function rankIntent({text,scope,models,rows,matches}) {
       choices.push({pair,item,score});
     }
   }
-  const seen=new Set();
-  return choices.sort((a,b)=>b.score-a.score||a.item.file.localeCompare(b.item.file)||a.item.base.localeCompare(b.item.base))
-    .filter(({pair:{lora}})=>{
-      const identity=lora.hashStatus==='ready'&&lora.hash || lora.file.toLowerCase();
-      if (seen.has(identity)) return false;
-      seen.add(identity);
-      return true;
-    }).slice(0,3);
+  choices.sort((a,b)=>b.score-a.score||a.item.file.localeCompare(b.item.file)||a.item.base.localeCompare(b.item.base));
+  const seen=new Set(),shortlist=[];
+  for(const choice of choices){
+    const {lora}=choice.pair;
+    const identity=lora.hashStatus==='ready'&&lora.hash || lora.file.toLowerCase();
+    if(seen.has(identity))continue;
+    seen.add(identity);
+    shortlist.push(choice);
+    if(shortlist.length===3)break;
+  }
+  if(lessons?.length&&shortlist.length){
+    // Deduplication normally hides other bases for the same LoRA. Include
+    // them in the comparison, but still display that LoRA only once.
+    const first=shortlist[0],bases=choices.filter(c=>c!==first&&c.pair.lora.id===first.pair.lora.id);
+    guidePictureChoices(shortlist,lessons,text,bases);
+  }
+  return shortlist;
 }
 
-export async function intentPairs({body,signal,scope,assets,gallery,pairHost,excluded,signals,automatic=false,recipesOnly=false}) {
+export async function intentPairs({body,signal,scope,assets,gallery,pairHost,excluded,signals,automatic=false,recipesOnly=false,onVerified}) {
   const {text,token}=body||{};
   const draft=token!==undefined;
+  const checking=!draft&&body?.translated!==undefined;
   if (typeof text!=='string' || !text.trim() || text.length>(automatic?2000:240) || /<[|_]|<embedding>|[\p{Cc}\p{Cf}]/u.test(text) ||
-      (draft && (typeof token!=='string'||!/^[a-f0-9]{64}$/.test(token))) || Object.keys(body).length!==(draft?2:1))
+      (draft && (typeof token!=='string'||!/^[a-f0-9]{64}$/.test(token))) || Object.keys(body).length!==(draft||checking?2:1))
     throw fail(400,'Enter a short description of your picture.');
   const initial=scope(),paused={status:'paused'},changed={status:'changed'};
   if (!initial || !pairHost || skipsMemory(text)) return paused;
+  if(checking){
+    const {translated}=body;
+    if(typeof translated!=='string'||!translated.trim()||translated.length>4000)throw fail(400,'Choose a translation.');
+    if(!signals?.lessons||skipsMemory(translated))return paused;
+    const tests=await verifiedTests(signals.dataDir);
+    signal?.throwIfAborted();
+    if(initial!==scope())return paused;
+    return repairPicturePrompt(text,translated,promptLessons(signals.lessons(text,tests)));
+  }
   const snapshot=automatic ? ()=>({vision:'metadata',matches:[]}) : await assets.scene(text.trim(),signal);
   const read=async()=>{
     if (initial!==scope()) return;
@@ -170,7 +191,8 @@ export async function intentPairs({body,signal,scope,assets,gallery,pairHost,exc
     if (!current || initial!==scope()) return;
     const {models,limited}=libraryPool(pairHost.library);
     const {rows,partial}=gallery.reminiquePairHistory({matches:current.matches,excluded,experience});
-    const choices=rankIntent({text:text.trim(),scope:initial,models,rows,matches:current.matches});
+    const lessons=recipesOnly?undefined:signals.lessons?.(text,experience.tests);
+    const choices=rankIntent({text:text.trim(),scope:initial,models,rows,matches:current.matches,lessons});
     return {choices,partial:partial||limited,vision:current.vision};
   };
   const data=await read();
@@ -183,5 +205,9 @@ export async function intentPairs({body,signal,scope,assets,gallery,pairHost,exc
   if (result.status!=='ready') return result;
   const latest=await read();
   if (!latest) return paused;
-  return latest.choices.some(c=>c.pair.token===token) ? result : changed;
+  const verified=latest.choices.find(c=>c.pair.token===token);
+  if(!verified)return changed;
+  onVerified?.(verified.pair);
+  if(verified.item.lesson)result.lesson=verified.item.lesson;
+  return result;
 }

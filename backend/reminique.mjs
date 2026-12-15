@@ -50,9 +50,9 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
   const excluded = new Set(db.prepare('SELECT asset FROM excluded').all().map(row => row.asset));
   const assets = createAssetKnowledge({dataDir,gallery,excluded});
   const combinationScope=()=>memoryHistory?.modelExperience?.combinationScope?.();
-  const signals={db,conversations,creations,dataDir};
   const evaluations=createPictureEvaluations({db,dataDir,scope:combinationScope,gallery,jobAssets,
     comfy:pairHost?.comfy,assets,host:dreamHost,excluded});
+  const signals={db,conversations,creations,dataDir,lessons:evaluations.lessons};
   dreamHost?.onYield?.(()=>{dreams?.yieldWork();evaluations.yieldWork();});
   const insert = db.prepare('INSERT OR IGNORE INTO links VALUES(?,?,?,?,?,?)');
   let fingerprint;
@@ -162,7 +162,7 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
     }
     return { items, next: null };
   }
-  async function promptPairs(body,signal,{recipesOnly=false,revision}={}) {
+  async function promptPairs(body,signal,{recipesOnly=false,revision,onVerified}={}) {
     const paused={status:'paused'};
     if (!pairHost || !combinationScope() || !continuity?.enabled() || reference.readPace().pace==='manual') return paused;
     const {reasons}=await conversations();
@@ -181,7 +181,7 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
     if (!scope()) return paused;
     if (body && typeof body==='object' && !Array.isArray(body) && !Object.keys(body).length)
       return {status:'allowed',pace:reference.readPace().pace};
-    return intentPairs({body,signal,assets,gallery,excluded,pairHost,signals,scope,automatic:true,recipesOnly});
+    return intentPairs({body,signal,assets,gallery,excluded,pairHost,signals,scope,automatic:true,recipesOnly,onVerified});
   }
   return {
     close: () => {evaluations.close();assets.close();dreams?.close();db.close();},
@@ -212,9 +212,11 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
         if (query.size) throw fail(400,'Unexpected search parameters.');
         const review=body?.token&&body.review;
         if(review){body={...body};delete body.review;}
-        const data=automatic?await promptPairs(body,signal):
-          await intentPairs({body,signal,assets,gallery,excluded,pairHost,signals,scope:combinationScope});
-        if(review&&data.status==='ready')data.reviewTicket=evaluations.issue(data,body.text,review);
+        let pair;
+        const onVerified=value=>{pair=value;};
+        const data=automatic?await promptPairs(body,signal,{onVerified}):
+          await intentPairs({body,signal,assets,gallery,excluded,pairHost,signals,scope:combinationScope,onVerified});
+        if(review&&pair&&data.status==='ready')data.reviewTicket=evaluations.issue(data,body.text,review,pair);
         return {data};
       }
       const draft=path==='/api/reminique/picture-draft';
