@@ -155,8 +155,35 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
     }
     return { items, next: null };
   }
+  const combinationScope=()=>memoryHistory?.modelExperience?.combinationScope?.();
+  async function promptPairs(body,signal,{recipesOnly=false,revision}={}) {
+    const paused={status:'paused'};
+    if (!pairHost || !combinationScope() || !continuity?.enabled() || reference.readPace().pace==='manual') return paused;
+    const {reasons}=await conversations();
+    signal?.throwIfAborted();
+    // Recheck the permission and current journal after reading history and
+    // after resolving files. A manual search ticket is never interchangeable.
+    const scope=()=>{
+      const current=combinationScope(),{pace,paceRevision}=reference.readPace();
+      if (!current || !continuity.enabled() || pace==='manual') return null;
+      if (revision!==undefined && revision!==reference.read().revision) return null;
+      const relationship=reasons.read().relationship;
+      if (!relationship || relationship.quietUntil) return null;
+      const epoch=assets.promptScope();
+      return epoch==null ? null : JSON.stringify(['prompt',current,epoch,paceRevision,relationship.revision]);
+    };
+    if (!scope()) return paused;
+    if (body && typeof body==='object' && !Array.isArray(body) && !Object.keys(body).length)
+      return {status:'allowed',pace:reference.readPace().pace};
+    return intentPairs({body,signal,assets,gallery,excluded,pairHost,signals:{db,conversations,creations},scope,automatic:true,recipesOnly});
+  }
   return {
     close: () => {assets.close();dreams?.close();db.close();},
+    async pairRecipes(text,revision,signal) {
+      if (!isWorkspaceRequest()) return [];
+      const result=await promptPairs({text},signal,{revision,recipesOnly:true});
+      return result.recipes||[];
+    },
     // Internal only. The general MCP observation API remains aggregate-only.
     workMemory:continuity && {works,continuity,reference},
     async handle({ method, path, query, body, signal }) {
@@ -171,28 +198,8 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
         if (method!=='POST') throw fail(405,'Use POST.');
         if (!isWorkspaceRequest()) throw fail(403,'Use the local asset search.');
         if (query.size) throw fail(400,'Unexpected search parameters.');
-        const combinationScope=()=>memoryHistory?.modelExperience?.combinationScope?.();
-        let scope=combinationScope;
-        if (automatic) {
-          const paused={data:{status:'paused'}};
-          if (!pairHost || !combinationScope() || !continuity?.enabled() || reference.readPace().pace==='manual') return paused;
-          const {reasons}=await conversations();
-          signal?.throwIfAborted();
-          // Check again after gathering history and after file verification.
-          // A ticket from manual search cannot open an automatic suggestion.
-          scope=()=>{
-            const current=combinationScope(),{pace,paceRevision}=reference.readPace();
-            if (!current || !continuity.enabled() || pace==='manual') return null;
-            const relationship=reasons.read().relationship;
-            if (!relationship || relationship.quietUntil) return null;
-            const epoch=assets.promptScope();
-            return epoch==null ? null : JSON.stringify(['prompt',current,epoch,paceRevision,relationship.revision]);
-          };
-          if (!scope()) return paused;
-          if (body && typeof body==='object' && !Array.isArray(body) && !Object.keys(body).length)
-            return {data:{status:'allowed',pace:reference.readPace().pace}};
-        }
-        return {data:await intentPairs({body,signal,assets,gallery,excluded,pairHost,signals:{db,conversations,creations},scope,automatic})};
+        if (automatic) return {data:await promptPairs(body,signal)};
+        return {data:await intentPairs({body,signal,assets,gallery,excluded,pairHost,signals:{db,conversations,creations},scope:combinationScope})};
       }
       const draft=path==='/api/reminique/picture-draft';
       const combinations=draft || path==='/api/reminique/picture-combinations';

@@ -1,5 +1,6 @@
 import { registerMessages, t, getLocale } from './i18n.js';
 import { adjustDraft } from './home-draft-controls.js';
+import { mountAssistantPairs } from './reminique-prompt-pair.js';
 import { createSkyEvents } from './home-cosmos-events.js';
 import { pictureChoice, pictureWriter, writerLabel, reviewLabel, reviewCues, showPictureReview } from './reminique-picture-review.js';
 import { waveformLines, waveformPaths } from './gallery-audio-waveforms.js';
@@ -64,6 +65,7 @@ export function createHomeCosmos({fetcher=(...args)=>fetch(...args),openMedia}={
  let root=null,stage=null,bg=null,bx=null,fxc=null,cx=null,W=0,H=0,F=720,DPR=1,raf=0,last=0,alive=false,resizeObserver=null;
  let memory=null,memoryTotal=null,glints=[],dim=1,items=[],marks=[],stars=[],cam=0,camTarget=0,vel=0,shift=0,shiftTarget=0,still=0,frontVis=1,moving=0,selected='auto',busy=false,poll=0,galaxy=null,closing=[];
  const SPR={};const $=selector=>root?.querySelector(selector);
+ let pairs,turn=0;
  const GAP=()=>H*.28,START=()=>H*.56,DEPTH=9000;
 
  async function api(path,body,method=body===undefined?'GET':'POST'){
@@ -285,12 +287,14 @@ export function createHomeCosmos({fetcher=(...args)=>fetch(...args),openMedia}={
  async function submit(event,adjust=false){
   event.preventDefault();if(busy)return;
   const input=$('[data-hc-input]'),idea=input.value.trim();if(!idea){input.focus();return;}
+  const suggestPair=pairs?.canAdvise();
+  turn++;pairs?.clear();
   busy=true;camTarget=0;
   const r=input.getBoundingClientRect(),sr=stage.getBoundingClientRect(),style=getComputedStyle(input);
   const from=textPoints(idea,r.left-sr.left+r.width/2,r.top-sr.top+r.height/2,`${style.fontSize} ${style.fontFamily}`);
   lift(idea);const spin=startGalaxy(from,selected);status(tr('thinking'));
   try{
-   const request={idea,kind:selected,language:getLocale()==='en'?'en':'ko'};
+   const request={idea,kind:selected,...(suggestPair?{suggestPair:true}:{}),language:getLocale()==='en'?'en':'ko'};
    let plan=await api('/api/home/suggest',request);
    if(!root)return;
    if(plan.writerOffer){
@@ -595,7 +599,7 @@ export function createHomeCosmos({fetcher=(...args)=>fetch(...args),openMedia}={
    if(value==='stop'){void api('/api/home/stop',{}).catch(()=>{});return;}
    if(value==='close'){status('');settle();return;}
    if(pending){const done=pending;pending=null;status(tr('thinking'));done(value);}return;}
-  const kind=event.target.closest('[data-hc-kind]');if(kind&&!kind.disabled){selected=kind.dataset.hcKind;root.querySelectorAll('[data-hc-kind]').forEach(node=>node.classList.toggle('is-on',node===kind));$('[data-hc-input]').focus();return;}
+  const kind=event.target.closest('[data-hc-kind]');if(kind&&!kind.disabled){selected=kind.dataset.hcKind;pairs?.sync();root.querySelectorAll('[data-hc-kind]').forEach(node=>node.classList.toggle('is-on',node===kind));$('[data-hc-input]').focus();return;}
   const open=event.target.closest('[data-hc-open]');if(open){closeView();openMedia?.(open.dataset.hcOpen,{mediaType:open.dataset.hcMedia==='audio'?'audio':open.dataset.hcMedia});return;}
   const again=event.target.closest('[data-hc-again]');if(again){closeView();if($('[data-hc-result]').classList.contains('is-in'))join(lastJob);closing.push(setTimeout(()=>{const input=$('[data-hc-input]');if(input){input.value=again.dataset.hcAgain;input.focus();}},1400));camTarget=0;return;}
   if(event.target.closest('[data-hc-memory]')){touchMemory();return;}
@@ -608,6 +612,11 @@ export function createHomeCosmos({fetcher=(...args)=>fetch(...args),openMedia}={
 
  function mount(element){
   unmount();root=element;root.innerHTML=render();alive=true;
+  pairs=mountAssistantPairs({host:root,field:'[data-hc-input]',dock:$('[data-hc-front]'),fetcher,esc,
+   L:(ko,en)=>getLocale()==='ko'?ko:en,
+   context:()=>!busy && ['image','auto'].includes(selected) && !$('[data-hc-view]')?.classList.contains('is-in')
+    ?{surface:selected==='image'?'home-image':'home',id:selected,revision:turn}:null,
+  });
   stage=$('[data-hc]');bg=$('[data-hc-bg]');bx=bg.getContext('2d');fxc=$('[data-hc-fx]');cx=fxc.getContext('2d');
   if(!SPR.core)Object.assign(SPR,{core:tinted('rgba(255,236,190,.95)'),lime:tinted('rgba(212,242,90,.9)'),blue:tinted('rgba(130,160,255,.85)'),violet:tinted('rgba(180,140,255,.8)'),white:tinted('rgba(235,240,255,.9)'),orange:tinted('rgba(255,178,110,.85)'),red:tinted('rgba(255,112,92,.85)'),rose:tinted('rgba(255,120,150,.8)')});
   for(const [kind,rgb] of Object.entries(ACCENT))SPR['k_'+kind]||=tinted(`rgba(${rgb},.8)`);
@@ -619,6 +628,7 @@ export function createHomeCosmos({fetcher=(...args)=>fetch(...args),openMedia}={
   void api('/api/home/job').then(value=>{const job=value.job;if(!root||!job)return;if(ACTIVE.includes(job.status))watch();else if(!busy&&job.review)lastJob=job;}).catch(()=>{});
  }
  function unmount(){
+  pairs?.dispose();pairs=null;
   root?.querySelector('.rp-review')?.close();lastJob=null;
   alive=false;cancelAnimationFrame(raf);clearTimeout(poll);closing.forEach(clearTimeout);closing=[];stopGalaxy();resizeObserver?.disconnect();resizeObserver=null;
   if(root){stage?.removeEventListener('wheel',wheel);root.removeEventListener('click',click);root.removeEventListener('submit',submit);root.ownerDocument.removeEventListener('keydown',key);}

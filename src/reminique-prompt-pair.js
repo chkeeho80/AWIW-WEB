@@ -1,10 +1,27 @@
+import { openRecommendedPair } from './reminique-pair-draft.js';
+import { wantsImagePair } from './reminique-pair-intent.js';
+
 const preference='awiw.composer.image.reminique.pairs';
 const star='awiw.reminique.star';
-const field='textarea[data-ci-field="prompt"]';
 const basename=name=>name.split(/[\\/]/).pop().toLowerCase();
 
-export function mountPromptPair({host,signal,fetcher,storage,read,open,L,esc,toast}) {
-  const doc=host.ownerDocument,win=doc.defaultView,dock=host.querySelector('.ci-v2-dock');
+export function mountAssistantPairs({host,field,dock,context,fetcher=(...args)=>fetch(...args),L,esc,toast}) {
+  const win=host.ownerDocument.defaultView,controller=new win.AbortController();
+  let storage;
+  try {storage=win.localStorage;} catch { /* Session only. */ }
+  const read=()=>{
+    const state=context(),prompt=host.querySelector(field)?.value;
+    if (!state || !wantsImagePair(state.surface,prompt)) return null;
+    return {...state,prompt,loras:[]};
+  };
+  const pairs=mountPromptPair({host,field,dock,signal:controller.signal,fetcher,storage,read,
+    open:openRecommendedPair,L,esc,toast,assistant:true});
+  return {...pairs,dispose:()=>controller.abort()};
+}
+
+export function mountPromptPair({host,signal,fetcher,storage,read,open,L,esc,toast,
+    field='textarea[data-ci-field="prompt"]',dock=host.querySelector('.ci-v2-dock'),assistant=false}) {
+  const doc=host.ownerDocument,win=doc.defaultView;
   if (!dock) return;
   function enabled() {
     try {return storage?.getItem(preference)!=='off';} catch {return true;}
@@ -16,10 +33,11 @@ export function mountPromptPair({host,signal,fetcher,storage,read,open,L,esc,toa
   const label=doc.createElement('label');
   label.className='ci-rm-option';
   label.innerHTML=`<input type="checkbox" data-rm-suggest>${L('레미니크 조합 자동 제안','Suggest pairs with Reminique')}`;
+  label.title=L('이미지 만들기, 홈, 시나비크의 이미지 요청에 적용해요.','For image requests in Image Composer, Home and Synavique.');
   function attachOption() {
     host.querySelector('.ci-model .ci-section-heading')?.append(label);
   }
-  attachOption();
+  if (!assistant) attachOption();
   const toggle=label.querySelector('input');
   toggle.checked=enabled();
 
@@ -35,14 +53,25 @@ export function mountPromptPair({host,signal,fetcher,storage,read,open,L,esc,toa
   <div id="ci-rm-options" hidden>
     <div class="ci-rm-list"></div>
     <div class="ci-rm-note"><span role="status"></span>
-      <button type="button" data-rm-off>${L('자동 제안 끄기','Turn off suggestions')}</button>
+      <button type="button" data-rm-off>${L('모든 화면에서 끄기','Turn off everywhere')}</button>
     </div>
   </div>`;
   dock.prepend(panel);
   const show=panel.querySelector('[data-rm-show]'),details=panel.querySelector('#ci-rm-options');
   const list=panel.querySelector('.ci-rm-list'),note=panel.querySelector('[role=status]');
-  const message=L('입력한 문장과 조합만 새 작업에 담아요.','Only your prompt and this pair go into the new draft.');
-  let timer,current,dismissed,composing=false,nextAt=0;
+  const message=assistant?L('새 작업으로 열면 AI에 보내거나 생성하지 않아요.','Opening a draft does not send or generate.')
+    :L('입력한 문장과 조합만 새 작업에 담아요.','Only your prompt and this pair go into the new draft.');
+  let timer,current,dismissed,composing=false,nextAt=0,notice;
+  function notify(text) {
+    if (toast) return toast(text);
+    notice?.remove();
+    const el=notice=doc.createElement('span');
+    el.className='ci-rm-notice';
+    el.setAttribute('role','status');
+    el.textContent=text;
+    dock.append(el);
+    win.setTimeout(()=>el.remove(),4500);
+  }
   function expand(value) {
     details.hidden=!value;
     show.setAttribute('aria-expanded',String(value));
@@ -73,7 +102,7 @@ export function mountPromptPair({host,signal,fetcher,storage,read,open,L,esc,toa
     clear();
     dismissed=null;
     try {storage?.setItem(preference,value?'on':'off');}
-    catch {toast(L('이 화면에서만 설정을 바꿨어요.','This setting changed for this view only.'));}
+    catch {notify(L('이 화면에서만 설정을 바꿨어요.','This setting changed for this view only.'));}
   }
   async function request(job,body) {
     const response=await fetcher('/api/reminique/prompt-pairs',{method:'POST',cache:'no-store',signal:job.controller.signal,
@@ -94,7 +123,10 @@ export function mountPromptPair({host,signal,fetcher,storage,read,open,L,esc,toa
       if (result.status!=='ready') {note.textContent=changed;return;}
       const title=L('레미니크 · ','Reminique · ')+item.file.replace(/\.[^.]+$/,'').slice(0,120);
       const prompt=job.work.prompt;
-      if (open({settings:{...result.settings,prompt},environment:result.environment,title,changedMessage:changed,promptAtClick:prompt})) clear();
+      const opened=await open({settings:{...result.settings,prompt},environment:result.environment,title,
+        changedMessage:changed,promptAtClick:prompt,signal:job.controller.signal});
+      if (current!==job) return;
+      if (opened) clear();
       else note.textContent=L('작업이 끝나면 다시 눌러 주세요.','Try again when the current task finishes.');
     } catch {
       if (valid(job)) note.textContent=changed;
@@ -127,6 +159,8 @@ export function mountPromptPair({host,signal,fetcher,storage,read,open,L,esc,toa
         row.querySelector('button').addEventListener('click',()=>use(job,item));
         list.append(row);
       }
+      const reminder=dock.querySelector('.syt-reminder:not([hidden])');
+      panel.style.setProperty('--ci-rm-offset',(reminder?.offsetHeight||0)+'px');
       panel.hidden=false;
     } catch { /* An optional suggestion must never interrupt typing. */ }
     finally {if (current===job && panel.hidden) clear();}
@@ -143,7 +177,8 @@ export function mountPromptPair({host,signal,fetcher,storage,read,open,L,esc,toa
     // Let the composer's delegated input handler finish saving the new value.
     timer=win.setTimeout(()=>{
       const work=read();
-      if (!available() || !work || work.revision!==origin.revision || work.prompt!==prompt || doc.querySelector('dialog[open]')) return;
+      if (!available() || !work || work.revision!==origin.revision || (assistant && work.id!==origin.id) ||
+          work.prompt!==prompt || doc.querySelector('dialog[open]')) return;
       current={work,text,controller:new win.AbortController()};
       void suggest(current);
     },Math.max(1800,nextAt-Date.now()));
@@ -157,7 +192,7 @@ export function mountPromptPair({host,signal,fetcher,storage,read,open,L,esc,toa
   panel.querySelector('[data-rm-dismiss]').addEventListener('click',dismiss);
   panel.querySelector('[data-rm-off]').addEventListener('click',()=>{
     configure(false);
-    toast(L('자동 제안을 껐어요. 모든 설정의 이미지 모델에서 다시 켤 수 있어요.','Suggestions off. Turn them back on under All settings → Image model.'));
+    notify(L('이미지 조합 제안을 껐어요. 이미지 만들기 → 모든 설정에서 다시 켤 수 있어요.','Pair suggestions off. Turn them back on in Image Composer → All settings.'));
     host.querySelector(field)?.focus({preventScroll:true});
   });
   toggle.addEventListener('change',()=>configure(toggle.checked));
@@ -180,6 +215,9 @@ export function mountPromptPair({host,signal,fetcher,storage,read,open,L,esc,toa
     if (event.key===preference || event.key===null) toggle.checked=enabled();
     sync();
   },{signal});
-  signal.addEventListener('abort',clear,{once:true});
-  return {sync,attachOption};
+  signal.addEventListener('abort',()=>{clear();notice?.remove();panel.remove();},{once:true});
+  return {sync,attachOption,clear,canAdvise(){
+    const work=read();
+    return !!work && !sameWork(work,dismissed) && !composing && available();
+  }};
 }

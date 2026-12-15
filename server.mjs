@@ -42,6 +42,7 @@ import { registerSourceBatch } from './backend/source-registration.mjs';
 import { createCivitaiService } from './backend/civitai.mjs';
 import { createMemoryHistory } from './backend/reminique-history.mjs';
 import { withWorkspaceReferences } from './backend/reminique-assist.mjs';
+import { readAssistantPair } from './backend/reminique-assistant-pairs.mjs';
 import { createGalleryService } from './backend/gallery.mjs';
 import { createCharacterAssetGenerationVerifier } from './backend/character-asset-provenance.mjs';
 import { createProductionMaterials } from './backend/production-materials.mjs';
@@ -254,8 +255,9 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
     })();
     return (await synaviqueMedia)(request);
   };
+  const readPairAdvice=(input,signal)=>readAssistantPair(()=>reminique.ready(),input,signal);
   const synavique=defer('synavique','synavique','/api/synavique',featureFactory('synavique','./backend/synavique.mjs','createSynaviqueService',()=>({memoryHistory,dataDir:resolve(dataDir),appRoot:resolve(appRoot),
-    workMemory:async()=>(await reminique.ready()).workMemory,
+    readPairAdvice,workMemory:async()=>(await reminique.ready()).workMemory,
     readCreativeBrief:async(timeZone,signal)=>{
       const owner=await reminique.ready();
       signal.throwIfAborted();
@@ -589,7 +591,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
     lyrics:createMusicVideoLyrics({resolveAudioFile:audioAssets.resolve,aligner:voiceRuntime}),
     audioDuration:async id=>{const result=await gallery.handle({method:'GET',path:'/api/gallery/images/'+encodeURIComponent(id)+'/waveform',query:new URLSearchParams('bins=32'),body:{}});const duration=Number(result?.data?.duration);if(!(duration>0))throw failure(409,'The song length could not be read.');return duration;}});
   const videoMoves=createVideoMovesService({runtime:promptAi.runtime,askBrain:input=>aiBrain.ask(input),chooseBrain:()=>aiBrain.choose()});
-  const homeCreate=createHomeCreate({modelExperience:memoryHistory.modelExperience,dataDir:resolve(dataDir),picture:firstPicture,media:homeMedia,ask:input=>aiBrain.ask(input),
+  const homeCreate=createHomeCreate({readPairAdvice,modelExperience:memoryHistory.modelExperience,dataDir:resolve(dataDir),picture:firstPicture,media:homeMedia,ask:input=>aiBrain.ask(input),
     assetExists:async id=>{const result=await gallery.handle({method:'GET',path:'/api/gallery/images/'+encodeURIComponent(id),query:new URLSearchParams(),body:{}}).catch(error=>error?.status===404||error?.statusCode===404?{status:404}:Promise.reject(error));return result?.status===404?false:true;}});
   const onboarding=createOnboarding({dataDir:resolve(dataDir),appRoot:resolve(appRoot),listModelSources:()=>library.listSources(),listImageSources:()=>gallery.listSources()});
   const aiConnections=await start('aiConnections',createAiConnections,{dataDir:resolve(dataDir),appRoot,getBaseUrl:()=>{

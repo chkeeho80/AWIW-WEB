@@ -1,6 +1,7 @@
 // Synavique: keep talking and keep making. One AI answers at a time, what it made is the main thing on the page,
 // and the connected AIs (login, usage) stay in sight as names that are filled by what is left.
 import { createCreativeChoice, creativeReceipt } from './synavique-reminique.js';
+import { mountAssistantPairs } from './reminique-prompt-pair.js';
 import { createWorkChoice, handoffReceipt } from './synavique-handoff.js';
 import { createReasonQuestion } from './synavique-questions.js';
 import { getLocale } from './i18n.js';
@@ -21,6 +22,7 @@ import { newComposerEnvironment } from './composer-execution-environment.js';
 export function createSynaviqueWorkspace({ toast = () => {}, icon = () => '', escapeHtml = esc } = {}) {
   let root = null, alive = 0, events = null, poll = null, usageTimer = null, tick = null, loginTimer = null, picker = null, pickerHost = null;
   let remembrance = null, handoff=null, question=null, conversation = 0;
+  let pairs;
   let boards = null, boardPick = '', placed = null;
   let rooms = [], trashed = [], trashOpen = false, sure = '', roomId = '', room = null, messages = [], running = false, health = [], usage = [], config = null, recent = [];
   let answering = 'claude', picks = {}, at = -1, choosing = null, sheet = '', seed = null, staged = [], draftSettings = {}, openModels = '', sending = false, lastActivity = '', runStarted = 0, login = null, big = false;
@@ -105,7 +107,7 @@ export function createSynaviqueWorkspace({ toast = () => {}, icon = () => '', es
 <aside class="syt-past" data-ref="past"></aside>
 <section class="syt-sheet" data-ref="links" role="dialog" aria-label="${tr('Connected AIs', '연결된 AI')}"></section>`;
     root.querySelectorAll('[data-ref]').forEach(node => { refs[node.dataset.ref] = node; });
-    remembrance = createCreativeChoice({root,request,esc,fail,trigger:refs.memory,provider:()=>answering,onChange:busy=>handoff?.paint(busy)});
+    remembrance = createCreativeChoice({root,request,esc,fail,trigger:refs.memory,provider:()=>answering,onChange:busy=>{handoff?.paint(busy);pairs?.sync();}});
     handoff=createWorkChoice({root,trigger:refs.work,request,esc,fail,room:()=>roomId,openRoom,
       auto:()=>remembrance.current()?.mode==='auto',hasDraft:()=>!!(refs.input.value.trim()||staged.length),
       ensure:async()=>{const epoch=conversation;await ensureRoom('',epoch);if(epoch===conversation){paint();return roomId;}}});
@@ -336,6 +338,7 @@ export function createSynaviqueWorkspace({ toast = () => {}, icon = () => '', es
     if (!ready(answering)) { sheet = 'links'; paint(); toast(tr(`${NAMES[answering]} is not logged in. Choose another AI or log in.`, `${NAMES[answering]}가 로그인되어 있지 않아요. 다른 AI를 고르거나 로그인해 주세요.`), 'error'); return; }
     question.clear();
     const option=remembrance.current(), workToken=handoff.token(), epoch=conversation, target=answering;
+    const suggestPair=text===undefined && pairs?.canAdvise();
     sending = true; const own = alive, items = staged.slice(); paintComposer();
     try {
       await ensureRoom(content || items[0]?.name || '', epoch);
@@ -353,6 +356,7 @@ export function createSynaviqueWorkspace({ toast = () => {}, icon = () => '', es
       const reference=option===remembrance.current()?option:null;
       originMessage = '';
       const sent=await request(`/rooms/${roomId}/messages`, { method: 'POST', body: { content, target, ...(ids.length ? { attachmentIds: ids } : {}),
+        ...(suggestPair && !ids.length && reference?.mode==='auto' && !workToken ? {suggestPair:true} : {}),
         ...(reference?.mode==='auto' && workToken && workToken===handoff.token()?{workMemory:{roomId,provider:target,token:workToken}}:{}),
         ...(reference ? {reminique:{...reference,roomId}} : {}) } });
       if (own!==alive || epoch!==conversation) return;
@@ -484,6 +488,14 @@ export function createSynaviqueWorkspace({ toast = () => {}, icon = () => '', es
     root.addEventListener('scroll', () => { root.scrollTop = 0; root.scrollLeft = 0; });
     refs.composer.addEventListener('submit', event => { event.preventDefault(); send(); });
     refs.input.addEventListener('input', grow);
+    pairs=mountAssistantPairs({host:root,field:'[data-ref="input"]',dock:refs.composer,esc,toast,
+      L:(ko,en)=>getLocale()==='ko'?ko:en,
+      context:()=>{
+        const option=remembrance.current();
+        if (sending || running || staged.length || handoff.token() || option?.mode!=='auto' || option.topics) return null;
+        return {surface:'synavique',id:[roomId,answering,option.revision].join('/'),revision:conversation};
+      },
+    });
     refs.input.addEventListener('keydown', event => { if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) { event.preventDefault(); send(); } });
     refs.file.addEventListener('change', () => files([...refs.file.files]));
     refs.rename.addEventListener('keydown', event => { if (event.isComposing) return; if (event.key === 'Enter') { event.preventDefault(); rename(); } else if (event.key === 'Escape') { event.stopPropagation(); endRename(); refs.title.focus(); } });
@@ -511,6 +523,7 @@ export function createSynaviqueWorkspace({ toast = () => {}, icon = () => '', es
   let onLanguage = null;
   function unmount() {
     question?.dispose();question=null;
+    pairs?.dispose(); pairs=null;
     conversation++; handoff?.reset(); handoff=null; remembrance?.dispose(); remembrance=null;
     originMessage = '';
     alive++; events?.close(); events = null; clearInterval(poll); clearInterval(usageTimer); clearInterval(tick); clearInterval(loginTimer); poll = usageTimer = tick = loginTimer = null;

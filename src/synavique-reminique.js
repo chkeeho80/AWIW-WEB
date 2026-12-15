@@ -36,7 +36,8 @@ export function creativeReceipt(context,esc) {
     unavailable:L('확인할 수 없어 제외함','Unavailable, skipped'),
   };
   const text=detail.state==='included'
-    ? (sent?L('전달','Sent'):L('전달 미확인','Delivery unconfirmed'))+' · '+detail.topics.map(topicName).join(', ')
+    ? (sent?L('전달','Sent'):L('전달 미확인','Delivery unconfirmed'))+' · '+
+      [...detail.topics.map(topicName),...(detail.imagePair?[L('이미지 모델 계열','Image model family')]:[])].join(', ')
     : why[detail.state];
   return text?`<small class="syt-remembered">${mark}${name()} · ${esc(text)}</small>`:'';
 }

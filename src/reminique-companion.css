@@ -1,3 +1,52 @@
+/* Image suggestions also appear before Image Composer has been loaded. */
+:is(.ci-v2-dock,.hc-front,.syt-composer) .ci-rm-pair {
+  position:absolute; z-index:10; bottom:calc(100% + 10px); left:4px; width:max-content; max-width:calc(100% - 8px);
+  color:#e8f3ff; background:radial-gradient(ellipse at top left,#183b46,transparent 64%),#131828f7;
+  border:1px solid #91e3ed40; border-radius:24px; box-shadow:0 7px 24px #0309174a,inset 0 1px 0 #ecffff0d;
+  font-size:12px; line-height:1.5; text-align:left; color-scheme:dark;
+}
+.ci-rm-pair.is-open { width:min(440px,calc(100% - 8px)); border-radius:18px; }
+.ci-rm-pair button { border:0; background:transparent; padding:0; color:inherit; font:inherit; cursor:pointer; }
+.ci-rm-pair button:focus-visible { outline:2px solid #9decf2; outline-offset:1px; }
+.ci-rm-head,.ci-rm-head [data-rm-show],.ci-rm-note { display:flex; align-items:center; gap:10px; }
+.ci-rm-head { padding:3px 5px 3px 12px; }
+.ci-rm-head [data-rm-show] { flex:1; min-height:30px; color:#9df5e4; font-weight:650; }
+.ci-rm-head [data-rm-show] span { color:#e1ebfc; font-weight:500; }
+.ci-rm-head [data-rm-show]:hover span { color:white; }
+.ci-rm-head [data-rm-show] b { margin-left:auto; transform:translateY(3px); }
+.ci-rm-head [aria-expanded=true] b { transform:translateY(-2px) rotate(180deg); }
+.ci-rm-head i { width:18px; height:18px; position:relative; border:1px solid #91d9ff91; border-radius:50%; box-shadow:inset 0 0 7px #56f7e44d,0 0 12px #41dfdd5c; }
+.ci-rm-head i::before { content:""; position:absolute; inset:1px; background:linear-gradient(135deg,#98fff0,#fcfcff,#b3a0ff); clip-path:polygon(50% 0,63% 37%,100% 50%,63% 63%,50% 100%,37% 63%,0 50%,37% 37%); }
+.ci-rm-head i::after { content:""; position:absolute; inset:-1px; border-radius:50%; background:radial-gradient(circle at 50% 8%,#d9feff 1px,transparent 2px); animation:ci-rm-orbit 7s linear infinite; }
+@keyframes ci-rm-orbit { to { transform:rotate(360deg); } }
+@media (prefers-reduced-motion:reduce) { .ci-rm-head i::after { animation:none; } }
+.ci-rm-head [data-rm-dismiss] { font-size:18px; color:#9cacc2; width:27px; height:27px; border-radius:50%; }
+.ci-rm-head [data-rm-dismiss]:hover { color:white; background:#ffffff15; }
+.ci-rm-list { max-height:min(36vh,320px); overflow:auto; padding:0 9px; overscroll-behavior:contain; }
+.ci-rm-list > div { display:grid; gap:2px 10px; grid-template-columns:minmax(0,1fr) auto; align-items:center; overflow-wrap:anywhere; border-top:1px solid #b0ceff21; padding:10px 5px; }
+.ci-rm-list small { grid-column:1/-1; font-size:11px; color:#a4dace; margin-bottom:3px; }
+.ci-rm-list span { color:#99abcd; display:inline-block; min-width:40px; font-size:11px; }
+.ci-rm-list [data-rm-open] { grid-column:2; grid-row:2/4; padding:7px 10px; border-radius:10px; background:#7ee9d81c; border:1px solid #75e6d541; color:#abfaeb; }
+.ci-rm-list [data-rm-open]:hover { background:#7ee9d832; }
+.ci-rm-list button:disabled { opacity:.6; cursor:wait; }
+.ci-rm-note { border-top:1px solid #b0ceff21; padding:10px 14px; justify-content:space-between; color:#b4c4da; font-size:11px; }
+.ci-rm-note [data-rm-off] { flex:none; color:#c5ccd9; text-decoration:underline; text-underline-offset:3px; }
+@media (max-width:600px) {
+  .ci-rm-list > div { display:flex; flex-direction:column; align-items:stretch; }
+  .ci-rm-list [data-rm-open] { margin-top:4px; }
+}
+.ci-rm-pair[hidden], .ci-rm-pair [hidden] { display:none !important; }
+.hc-front .ci-rm-pair,.ci-rm-notice { left:50%; transform:translateX(-50%); }
+.hc-front .ci-rm-pair { bottom:auto; top:calc(100% + 56px); }
+.hc-front .ci-rm-list { max-height:clamp(80px,calc(50vh - 236px),280px); }
+.syt[data-view=empty] .ci-rm-pair { bottom:auto; top:calc(100% + 8px + var(--ci-rm-offset,0px)); left:50%; transform:translateX(-50%); }
+.syt[data-view=empty] .ci-rm-list { max-height:min(32vh,265px); }
+.ci-rm-notice { position:absolute; bottom:calc(100% + 15px); width:max-content; max-width:100%; color:#c6ecea; font-size:13px; }
+@media(max-height:680px) {
+  .hc-front .ci-rm-pair.is-open,.syt[data-view=empty] .ci-rm-pair.is-open { top:50%; transform:translate(-50%,-50%); }
+  .hc-front .ci-rm-list { max-height:36vh; }
+}
+
 .rmc {
   --moon:#eef6ff;--dim:#b9c5dc;--blue:#a7d6ff;
   --height:min(510px,calc(100% - 28px));

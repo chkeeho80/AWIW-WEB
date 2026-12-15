@@ -34,7 +34,7 @@ const KIND_RULES = {
 const LIMIT = 200;
 const fail = (statusCode, message, code) => Object.assign(new Error(message), { statusCode, code });
 
-export function createHomeCreate({ dataDir, picture, media, ask, modelExperience, assetExists = null, now = () => new Date(), sleep = ms => new Promise(done => setTimeout(done, ms)) }) {
+export function createHomeCreate({ dataDir, picture, media, ask, modelExperience, readPairAdvice, assetExists = null, now = () => new Date(), sleep = ms => new Promise(done => setTimeout(done, ms)) }) {
   const file = resolve(dataDir, 'home', 'creations.json');
   let creations = null, current = null, writing = Promise.resolve();
 
@@ -91,7 +91,7 @@ export function createHomeCreate({ dataDir, picture, media, ask, modelExperience
     return view;
   }
 
-  async function suggest({ idea, kind = 'auto', language = 'ko', writerChoice } = {}) {
+  async function suggest({ idea, kind = 'auto', language = 'ko', writerChoice, suggestPair } = {}) {
     if (kind !== 'auto' && !HOME_KINDS.includes(kind)) throw fail(400, 'Choose one of the kinds Home can make.', 'invalid-kind');
     const text = typeof idea === 'string' ? idea.trim() : '';
     if (!text || text.length > 600) throw fail(400, 'Describe it in a sentence or two.', 'invalid-idea');
@@ -107,6 +107,12 @@ export function createHomeCreate({ dataDir, picture, media, ask, modelExperience
     const [pictures, others] = await Promise.all([picture.models(), media.models()]);
     const models = { image: pictures.items.map(item => ({ ...item, strengths: FIRST_PICTURE_MODELS.find(row => row.id === item.id)?.strengths })), ...others };
     const kinds = medium === 'auto' ? HOME_KINDS : [medium];
+    if (suggestPair===true && readPairAdvice && (medium==='image'||medium==='auto')) {
+      const owned=pictures.items.filter(item=>item.owned===true).map(item=>item.id);
+      if (owned.length) creativeTask.readPairHint=(revision,signal)=>readPairAdvice({
+        surface:medium==='image'?'home-image':'home',text,owned,revision,
+      },signal);
+    }
     const properties={ ...HOME_SUGGESTION_SCHEMA.properties,kind:{type:'string',enum:kinds} };
     if (HOME_MEDIA_KINDS.includes(medium)) properties.model={type:'string',enum:models[medium].map(item=>item.id)};
     if (kinds.includes('music')) properties.bpm={type:'integer',minimum:10,maximum:300};

@@ -153,7 +153,7 @@ export function rankIntent({text,scope,models,rows,matches}) {
     }).slice(0,3);
 }
 
-export async function intentPairs({body,signal,scope,assets,gallery,pairHost,excluded,signals,automatic=false}) {
+export async function intentPairs({body,signal,scope,assets,gallery,pairHost,excluded,signals,automatic=false,recipesOnly=false}) {
   const {text,token}=body||{};
   const draft=token!==undefined;
   if (typeof text!=='string' || !text.trim() || text.length>(automatic?2000:240) || /<[|_]|<embedding>|[\p{Cc}\p{Cf}]/u.test(text) ||
@@ -175,6 +175,7 @@ export async function intentPairs({body,signal,scope,assets,gallery,pairHost,exc
   };
   const data=await read();
   if (!data) return paused;
+  if (recipesOnly) return {recipes:data.choices.map(({pair})=>({recipeId:pair.recipeId}))};
   if (!draft) return {status:'ready',vision:data.vision,partial:data.partial,items:data.choices.map(c=>c.item)};
   const choice=data.choices.find(c=>c.pair.token===token);
   if (!choice) return changed;

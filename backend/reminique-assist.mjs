@@ -85,7 +85,7 @@ export async function referenceFor(input,context,signal) {
   if (!read || !context) return input;
   const topics=workspaceTopics(context,true);
   const localSound=context.onVideoSound && automaticTopics(['sound'],context.text).has('sound');
-  if (!topics.size && !localSound) return input;
+  if (!topics.size && !localSound && !context.readPairHint) return input;
   const timeout=AbortSignal.timeout(3000);
   const bound=signal?AbortSignal.any([signal,timeout]):timeout;
   let stop;
@@ -104,7 +104,11 @@ export async function referenceFor(input,context,signal) {
     if (localSound) workspaceHint(brief,new Set(['sound']),context.task,context.text,values=>context.onVideoSound(values.sound));
     const personal=context.task==='companion' && brief.recording && brief.reference?.enabled && !brief.unavailable
       ? context.preferences?.(workspaceTopics(context),brief.items) : '';
-    const hint=[personal,workspaceHint(brief,topics,context.task,context.text,context.onDefaults)].filter(Boolean).join('\n');
+    const usual=workspaceHint(brief,topics,context.task,context.text,context.onDefaults);
+    const pair=brief.recording && brief.reference?.enabled && !brief.unavailable && context.readPairHint
+      ? await Promise.race([context.readPairHint(brief.reference.revision,bound),interrupted]) : '';
+    if (bound.aborted) return input;
+    const hint=[personal,usual,pair].filter(Boolean).join('\n');
     if (!hint) return input;
     if (typeof input==='string' && context.task==='companion') return input+'\n\n'+hint;
     if (typeof input==='string') return hint+'\n\n'+input;

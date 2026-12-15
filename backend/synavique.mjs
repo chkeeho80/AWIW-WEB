@@ -91,7 +91,7 @@ export function prepareSynaviquePrompt(options) {
   } };
 }
 
-export async function createSynaviqueService({ dataDir, memoryHistory, workMemory, readCreativeBrief, directory, appRoot = process.cwd(), providers = {}, appProfileFactory, mediaOwner, gallery, prepareImageSource, prepareImageMask } = {}) {
+export async function createSynaviqueService({ dataDir, memoryHistory, workMemory, readCreativeBrief, readPairAdvice, directory, appRoot = process.cwd(), providers = {}, appProfileFactory, mediaOwner, gallery, prepareImageSource, prepareImageMask } = {}) {
   if (appProfileFactory !== undefined && typeof appProfileFactory !== 'function') throw new TypeError('Use an application-owned per-run connection factory.');
   if (mediaOwner !== undefined && typeof mediaOwner !== 'function') throw new TypeError('Use an application-owned media reader.');
   const storageDirectory = directory || resolve(dataDir || resolve(appRoot, '.awiw-data'), 'synavique');
@@ -387,6 +387,13 @@ export async function createSynaviqueService({ dataDir, memoryHistory, workMemor
           const observation = !work && run.reminique?.provider===provider && run.reminique.roomId===room.id
             ? await prepareCreativeContext(run.reminique,run.task.scope,readCreativeBrief,run.controller.signal,
               items=>{if (run.question) run.question.evidence=items;}) : null;
+          if (run.suggestPair && readPairAdvice && observation && ['included','unrelated'].includes(observation.receipt.state)) {
+            const hint=await readPairAdvice({surface:'synavique',text:run.task.scope,revision:run.reminique.revision},run.controller.signal);
+            if (hint) {
+              observation.prompt=[observation.prompt,hint].filter(Boolean).join('\n');
+              observation.receipt={...observation.receipt,state:'included',mode:'auto',topics:observation.receipt.topics||[],imagePair:true};
+            }
+          }
           const prepared = prepareSynaviquePrompt({ room, messages, provider, session, runId: run.id, parentId,
             creativeContext: work?.prompt??observation?.prompt,
             task: run.task, freshSession, transcript, executionDirectory: settings.projectPath || appRoot, appConnection: Boolean(appConnection),
@@ -489,7 +496,10 @@ export async function createSynaviqueService({ dataDir, memoryHistory, workMemor
     let finishPreparation;
     const preparation = new Promise(resolvePreparation => { finishPreparation = resolvePreparation; });
     const run = { id: randomUUID(), controller: new AbortController(), providers: new Set(requested), activeProviders: new Set(), requestedProviders: requested, currentProvider: null, waitingProviders: [], promise: preparation,
-      task, handoff:workLink, reminique:body.reminique && structuredClone(body.reminique), completionCounter: 0, completionOrder: new Map() };
+      task, handoff:workLink,
+      suggestPair:body.suggestPair===true && isWorkspaceRequest() && !attachmentIds.length && !workLink &&
+        body.reminique?.mode==='auto' && !body.reminique.topics && Number.isSafeInteger(body.reminique.revision),
+      reminique:body.reminique && structuredClone(body.reminique), completionCounter: 0, completionOrder: new Map() };
     // Reserve before the first await: settings, stop and shutdown must also
     // cover a request still checking the workspace or native login status.
     run.interactionBroker = createSynaviqueInteractions({runId: run.id, signal: run.controller.signal,
