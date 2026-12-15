@@ -128,7 +128,7 @@ export function mountPromptPair({host,signal,fetcher,storage,read,open,L,esc,toa
       if (result.status==='unavailable') {note.textContent=L('지금 실행할 수 있는 조합이 없어요.','No compatible pairing is available right now.');return;}
       if (result.status!=='ready') {note.textContent=changed;return;}
       const title=result.title||L('레미니크 · ','Reminique · ')+item.file.replace(/\.[^.]+$/,'').slice(0,120);
-      const opened=await open({settings:{...result.settings,prompt},environment:result.environment,title,
+      const opened=await open({settings:item?{...result.settings,prompt}:result.settings,environment:result.environment,title,
         changedMessage:changed,promptAtClick:prompt,signal:job.controller.signal,approval:result.approval});
       if (current!==job) return;
       if (opened) clear();
