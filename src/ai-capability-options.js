@@ -7,7 +7,7 @@ export const APP_SCOPE = 'awiw:app:use';
 const definitions = [
   ['assets-read', 'awiw:assets:read', 3, 'Search and reuse asset settings', '자산 검색·정보·설정 재사용'],
   ['assets-content', 'awiw:assets:content', 1, 'View selected image previews', '선택한 이미지 미리보기'],
-  ['image-create', 'awiw:image:create', 4, 'Image generation and saving', '이미지 생성·저장'],
+  ['image-create', 'awiw:image:create', 5, 'Image generation and saving', '이미지 생성·저장'],
   ['image-edit', 'awiw:image:edit', 4, 'Image editing and saving', '이미지 편집·저장'],
   ['video-create', 'awiw:video:create', 4, 'Video generation and saving', '영상 생성·저장'],
   ['music-create', 'awiw:music:create', 4, 'Music generation and saving', '음악 생성·저장'],
@@ -58,7 +58,7 @@ export function savedPermissionSummary(permissions, tr) {
 
 export function readToolPermissions(value, legacyImage = false) {
   if (value === undefined) return { supported: false, configured: false, selected: legacyImage ? ['image-create'] : [],
-    available: AI_TOOL_CAPABILITIES.filter(item => item.id === 'image-create'), toolCount: legacyImage ? 11 : 7 };
+    available: AI_TOOL_CAPABILITIES.filter(item => item.id === 'image-create'), toolCount: legacyImage ? 12 : 7 };
   if (!value || typeof value.configured !== 'boolean' || !distinctIds(value.selected) || !Array.isArray(value.available)
     || value.available.length > AI_TOOL_CAPABILITIES.length) throw new TypeError('Invalid tool permissions.');
   const available = [];

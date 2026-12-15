@@ -162,7 +162,7 @@ export function createVideoMoves({ fetcher, storage, escapeHtml, toast = () => {
   }
   function onClick(event) {
     if (writerOpen && !event.target.closest('.cvm-who')) { writerOpen = false; repaint(); }
-    const target = event.target.closest('[data-cvm-way],[data-cvm-asset],[data-cvm-tab],[data-cvm-writer-pick],[data-cvm-act],[data-cvm-move]'); if (!target || working) return;
+    const target = event.target.closest('[data-cvm-way],[data-cvm-asset],[data-cvm-tab],[data-cvm-writer-pick],[data-cvm-act],[data-cvm-move]'); if (!target || target === host || working) return; // the host carries data-cvm-way as a style marker, not a button
     const value = context();
     if (target.dataset.cvmTab) { tab = target.dataset.cvmTab; return repaint(); }
     if (target.dataset.cvmWriterPick) { try { storage?.setItem(WRITER, target.dataset.cvmWriterPick); } catch {} writerOpen = false; return repaint(); }

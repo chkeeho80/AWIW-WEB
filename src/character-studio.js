@@ -606,7 +606,8 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},openVideo,openIm
     for(const id of ids){tryScores.set(id,null);scoresPending.add(id);}
     void fetcher('/api/character-studio/face-similarity/score',{method:'POST',headers:{'Content-Type':'application/json','X-AWIW-Request':'1'},body:JSON.stringify({characterId:current().id,assetIds:ids})})
       .then(response=>response.ok?response.json():null).then(data=>{let changed=false;for(const item of data?.items||[])if(Number.isFinite(item?.score)){tryScores.set(item.assetId,item.score);changed=true;}for(const id of ids)scoresPending.delete(id);if(visible())paintResults();})
-      .catch(()=>{for(const id of ids){tryScores.delete(id);scoresPending.delete(id);}if(visible())paintResults();});
+      // A failed request (server restarting, offline) is asked again only after a pause, never straight from the repaint it causes.
+      .catch(()=>{for(const id of ids)scoresPending.delete(id);if(visible())paintResults();setTimeout(()=>{for(const id of ids)if(tryScores.get(id)===null)tryScores.delete(id);if(visible())paintResults();},30000);});
   }
   function reviewView(){
     const draft=currentView(),role=reviewedRole(),row=draft.references[role],base=canonical();

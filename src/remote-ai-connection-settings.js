@@ -247,7 +247,7 @@ export function createRemoteAiConnectionSettings({ pollIntervalMs = 2500, discov
     const permissions = readToolPermissions(result.toolPermissions, config.allowImageGeneration === true);
     const imageEnabled = config.allowImageGeneration === true;
     const imageUrl = publicUrl(result.toolPermissions?.url || result.imageGeneration?.url || config.imageUrl, config.provider, hostname, '/mcp-image');
-    if (!permissions.supported && result.imageGeneration && (result.imageGeneration.enabled !== imageEnabled || result.imageGeneration.profile !== 'image-create' || result.imageGeneration.toolCount !== 11)
+    if (!permissions.supported && result.imageGeneration && (result.imageGeneration.enabled !== imageEnabled || result.imageGeneration.profile !== 'image-create' || result.imageGeneration.toolCount !== 12)
       || ['imageApprovedCount', 'partnerApprovedCount'].some(key => result.oauth[key] !== undefined && (!Number.isSafeInteger(result.oauth[key]) || result.oauth[key] < 0))) throw new Error(tr('Image permission status is invalid.', '이미지 권한 상태가 올바르지 않습니다.'));
     const requests = [], ids = new Set();
     for (const item of result.oauth.pending) {
@@ -294,7 +294,7 @@ export function createRemoteAiConnectionSettings({ pollIntervalMs = 2500, discov
         ? hasAppPermission(item.capabilities)
           ? tr(`Full app access · ${appToolSummary(capabilityToolCount(item.capabilities, toolPermissions))} · review sensitive actions in the requesting service's chat`, `전체 앱 권한 · ${appToolSummary(capabilityToolCount(item.capabilities, toolPermissions))} · 민감한 작업은 요청한 서비스의 채팅에서 실행 전에 확인`)
           : tr(`${hasCreativePermission(item.capabilities) ? 'Creative access' : 'Legacy permission request'} · ${capabilityToolCount(item.capabilities, toolPermissions)} tools · ${capabilityLabels(item.capabilities, tr) || 'planning queries only'} · no deletion, installation, external publishing or Director`, `${hasCreativePermission(item.capabilities) ? '창작 통합 권한' : '기존 권한 요청'} · 도구 ${capabilityToolCount(item.capabilities, toolPermissions)}개 · ${capabilityLabels(item.capabilities, tr) || '기획용 조회만'} · 삭제·설치·외부 게시·디렉터 없음`)
-        : item.isImage ? tr('11 tools · read-only tools plus one-image creation and saving its result · no downloads, deletion or settings changes', '도구 11개 · 조회와 이미지 한 장 생성·해당 결과 저장 · 다운로드·삭제·설정 변경 없음') : tr('7 read-only tools · no generation, downloads or asset changes', '조회 도구 7개 · 생성·다운로드·자산 변경 없음'));
+        : item.isImage ? tr('12 tools · read-only tools plus one-image creation and saving its result · no downloads, deletion or settings changes', '도구 12개 · 조회와 이미지 한 장 생성·해당 결과 저장 · 다운로드·삭제·설정 변경 없음') : tr('7 read-only tools · no generation, downloads or asset changes', '조회 도구 7개 · 생성·다운로드·자산 변경 없음'));
       text('[data-oauth-action="approve"]', toolPermissions.supported && item.isPartner ? hasAppPermission(item.capabilities) ? tr('Approve all AWIW features', 'AWIW 전체 기능 사용 승인') : hasCreativePermission(item.capabilities) ? tr('Approve AWIW creative access', 'AWIW 창작 기능 사용 승인') : tr('Approve legacy permissions', '기존 권한 요청 승인') : item.isImage ? tr('Approve image creation and saving', '이미지 생성·저장 승인') : tr('Approve read-only access', '조회 권한 승인'));
       text('[data-oauth-origin]', item.redirectOrigin); text('[data-oauth-redirect]', item.redirectUri); text('[data-oauth-scope]', item.scope);
       const expired = Date.parse(item.expiresAt) <= Date.now();
