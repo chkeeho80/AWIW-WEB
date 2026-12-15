@@ -32,7 +32,7 @@ export const engineStateOfRow = row => STATES.has(row?.engineState) ? row.engine
 export function watchEngine(watch) { watchers.add(watch); return () => watchers.delete(watch); }
 
 // Runs once each time an environment becomes ready again.
-export const onEngineReady = handler => watchEngine((id, state, previous) => { if (state === 'ready' && previous !== 'unknown') handler(id); });
+export const onEngineReady = handler => watchEngine((id, state, previous) => { if (state === 'ready' && previous !== 'ready' && previous !== 'unknown') handler(id); });
 
 // Which ComfyUI each make screen works with, so the off line follows the screen, not the shell's default.
 const screens = new Map();
@@ -43,3 +43,16 @@ export function useEngine(screen, id) {
   for (const watch of [...watchers]) { try { watch(next, engineState(next), engineState(next)); } catch { /* as above */ } }
 }
 export const engineOfScreen = screen => screens.has(screen) ? screens.get(screen) : null;
+
+// The environment list, read once by the shell's status watch and handed to every screen.
+// Screens never poll the list themselves: they watch it and act when it changes.
+const listWatchers = new Set();
+let latest = null;
+export function publishEnvironments(data) {
+  if (!Array.isArray(data?.items)) return;
+  latest = data;
+  for (const row of data.items) if (row?.id && row.runtimeState) reportEngine(row.id, engineStateOfRow(row));
+  for (const watch of [...listWatchers]) { try { watch(data); } catch { /* One screen cannot stop the others hearing. */ } }
+}
+export const latestEnvironments = () => latest;
+export function watchEnvironments(watch) { listWatchers.add(watch); return () => listWatchers.delete(watch); }

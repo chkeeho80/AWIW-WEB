@@ -10,7 +10,7 @@ import { createComposerWorkSession } from './composer-work-session.js';
 import { workText } from './composer-workbar.js';
 import { createImageEditSourcePicker } from './image-edit-source-picker.js';
 import { modelHubTarget } from './composer-hints.js';
-import { reportComfyEnvironment, onComfyOnline } from './comfy-off-notice.js';
+import { engineDown, onEngineReady, reportEngine, reportEngineError, useEngine } from './comfy-engine.js';
 import { renderIcon } from './icons.js';
 import { motionStageLayout } from './motion-stage-layout.js';
 import { mountMotionScene } from './motion-empty-scene.js';
@@ -191,7 +191,7 @@ export function createMotionComposer({ escapeHtml, icon = () => '', toast = () =
   async function api(url, { method = 'GET', body, signal } = {}) {
     const response = await fetch(url, { method, signal: signal || controller?.signal, headers: { 'x-awiw-request': '1', ...(body ? { 'Content-Type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) });
     const data = await response.json().catch(() => ({}));
-    if (!response.ok) throw Object.assign(new Error(data?.error?.message || `HTTP ${response.status}`), { status: response.status, code: data?.error?.code, messageCode: data?.error?.messageCode });
+    if (!response.ok) throw Object.assign(new Error(data?.error?.message || `HTTP ${response.status}`), { status: response.status, code: data?.error?.code, messageCode: data?.error?.messageCode, messageValues: data?.error?.messageValues });
     return data;
   }
   const route = rest => `/api/comfy/environments/${encodeURIComponent(state.env)}/motion/${rest}`;
@@ -199,17 +199,22 @@ export function createMotionComposer({ escapeHtml, icon = () => '', toast = () =
   const clock = seconds => { const s = Math.max(0, Math.round(seconds)); const m = Math.floor(s / 60), r = s % 60; return m ? (r ? tr('minSec', { m, s: r }) : tr('min', { n: m })) : tr('secOnly', { s }); };
   // Which way of making is chosen, and the readiness that belongs to it.
   const swapOn = () => state.draft.engine === 'swap';
-  const wayCat = () => swapOn() ? (state.catalog?.offline ? state.catalog : state.catalog?.swap) : state.catalog;
+  const wayCat = () => swapOn() ? (engineOff() ? state.catalog : state.catalog?.swap) : state.catalog;
   const usedSeconds = seconds => swapOn() ? seconds : motionFrames(seconds) / FPS;
   const timeText = seconds => { const s = Math.max(0, Number(seconds) || 0); return `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, '0')}`; };
 
   // ComfyUI off is said once, under the composer; this screen reads its catalog again the moment it is on.
-  onComfyOnline(id => { if (host && state.catalog?.offline && id === state.env) void refreshCatalog().then(() => { if (host) paint(); }); });
+  // Whether ComfyUI can take work is kept in one place (comfy-engine.js); this screen reads its catalog again the moment it is on.
+  const engineOff = () => engineDown(state.env);
+  const caughtUp = () => { if (!host) return; paint(); if (state.catalog?.ready) { if (state.base && !state.look) lookAtBase(); if (state.ref && !state.refLook) lookAtRef(); } };
+  onEngineReady(id => { if (host && id === state.env) void refreshCatalog().then(caughtUp); });
   async function refreshCatalog() {
     clearTimeout(catalogTimer);
-    try { state.catalog = await api(route('catalog')); } catch (error) { const offline = error.messageCode === 'environmentOffline'; state.catalog = { ready: false, offline, reason: offline ? '' : error.message, swap: { ready: false, offline } }; }
-    reportComfyEnvironment('motion', state.env, state.catalog?.offline === true);
-    if (!state.catalog?.ready && host) catalogTimer = setTimeout(async () => { await refreshCatalog(); paint(); if (state.catalog?.ready) { if (state.base && !state.look) lookAtBase(); if (state.ref && !state.refLook) lookAtRef(); } }, 5000);
+    useEngine('motion', state.env);
+    try { state.catalog = await api(route('catalog')); reportEngine(state.env, 'ready'); }
+    catch (error) { const offline = reportEngineError(state.env, error); state.catalog = { ready: false, reason: offline ? '' : error.message, swap: { ready: false } }; }
+    // An engine that is off is heard from the shared state; only a failed read tries again here.
+    if (!state.catalog?.ready && !engineOff() && host) catalogTimer = setTimeout(async () => { await refreshCatalog(); caughtUp(); }, 5000);
   }
   async function findEnvironment() {
     const data = await api('/api/comfy/environments'), list = Array.isArray(data.items) ? data.items : [];
@@ -275,7 +280,7 @@ export function createMotionComposer({ escapeHtml, icon = () => '', toast = () =
   // What is missing before anything can be made, and the one place to fix it.
   function notice() {
     const cat = wayCat(); if (!cat || cat.ready) return '';
-    if (cat.offline) return ''; // said once, under the composer
+    if (engineOff()) return ''; // said once, under the composer
     if (cat.missingModels?.length) {
       const total = cat.missingModels.reduce((sum, row) => sum + (row.bytes || 0), 0);
       return `<div class="cmo-noticebox"><div><b>${esc(tr('nModels'))}</b><p>${esc(tr('nModelsHelp'))}</p><ul>${cat.missingModels.map(row => `<li>${esc(row.label)}<span>${esc(gb(row.bytes || 0))}</span></li>`).join('')}</ul></div>

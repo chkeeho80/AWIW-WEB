@@ -22,7 +22,7 @@ export function createCharacterStudioApi({ fetcher = (...args) => fetch(...args)
     catch (error) { if (generating) { error.uncertain = true; error.requestId = body.requestId; } throw error; }
     let data;
     try { data = await response.json(); } catch { throw Object.assign(new Error('The application returned an unreadable reply. Refresh this exact request before trying again.'), { status: response.status, uncertain: generating, requestId: body?.requestId }); }
-    if (!response.ok) throw Object.assign(new Error(data?.error?.message || data?.message || response.statusText || 'The application request failed.'), { status: response.status, code: data?.error?.code || data?.code, messageCode: data?.error?.messageCode, details: data?.error?.details || data?.details, uncertain: generating && response.status >= 500, requestId: body?.requestId });
+    if (!response.ok) throw Object.assign(new Error(data?.error?.message || data?.message || response.statusText || 'The application request failed.'), { status: response.status, code: data?.error?.code || data?.code, messageCode: data?.error?.messageCode, messageValues: data?.error?.messageValues, details: data?.error?.details || data?.details, uncertain: generating && response.status >= 500, requestId: body?.requestId });
     return data;
   }
   const environment = value => `/api/comfy/environments/${id(value)}`;

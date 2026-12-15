@@ -3,7 +3,7 @@ import { registerMessages, t } from './i18n.js';
 import { iconPath } from './icons.js';
 import { newComposerEnvironment } from './composer-execution-environment.js';
 import { builtinPreparationHint, readBuiltinPreparation } from './comfy-preparation.js';
-import { engineState, engineStateOfRow, reportEngine, watchEngine } from './comfy-engine.js';
+import { engineState, engineStateOfRow, publishEnvironments, reportEngine, watchEngine } from './comfy-engine.js';
 
 registerMessages('comfyStatus', {
   en: { title: 'ComfyUI', online: 'Online', offline: 'Offline', unknown: 'No registered environment', checking: 'Checking connection', stale: 'Waiting to refresh', unavailable: 'Status unavailable', open: 'Open ComfyUI Launcher · {status}' },
@@ -60,6 +60,7 @@ export function createComfyStatus({ element, environmentId = '', fetchImpl = glo
       const data = await readJson('/api/comfy/environments', record.controller);
       if (!current()) return;
       if (!Array.isArray(data?.items)) throw new Error('Invalid environment list');
+      publishEnvironments(data);
       const rows = data.items.filter(item => typeof item?.id === 'string' && item.id);
       const choice = newComposerEnvironment(rows);
       const first = rows.find(item => item.id === choice.environmentId);
@@ -69,7 +70,6 @@ export function createComfyStatus({ element, environmentId = '', fetchImpl = glo
       // observation. Follow it on every poll rather than pinning the shell to
       // whichever saved default happened to exist when the app was mounted.
       if (['ready', 'offline'].includes(first.runtimeState) && typeof first.runtimeCheckedAt === 'string' && Number.isFinite(Date.parse(first.runtimeCheckedAt))) {
-        reportEngine(selected, engineStateOfRow(first));
         status = first.runtimeState === 'ready' ? 'online' : 'offline'; checkedAt = first.runtimeCheckedAt; reason = status; failures = status === 'online' ? 0 : failures + 1; paint(); return;
       }
       reason = 'checking'; paint();

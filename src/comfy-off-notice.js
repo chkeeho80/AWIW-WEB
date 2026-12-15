@@ -1,5 +1,5 @@
 import { registerMessages, t } from './i18n.js';
-import { engineDown, engineOfScreen, engineState, onEngineReady, reportEngine, useEngine, watchEngine } from './comfy-engine.js';
+import { engineDown, engineOfScreen, engineState, watchEngine } from './comfy-engine.js';
 
 registerMessages('comfyOffNotice', {
   en: { off: 'ComfyUI is off', on: 'Switch on', starting: 'Switching ComfyUI on…', seconds: '{seconds} s', failed: 'ComfyUI did not come on', slow: 'This is taking much longer than usual', launcher: 'Check in Launcher →' },
@@ -12,13 +12,6 @@ const esc = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&a
 const ROUTES = /^#?composer\/(?:image|video|motion|music|character-studio)(?:[/?]|$)/;
 const DOCKS = '.ci-v2-dock,.cv-prompt-dock-wrap,.cm-dock,.cmo-dock,.cs-stage-dock';
 const SOURCES = { image: 'image', video: 'video', motion: 'motion', music: 'music', 'character-studio': 'character' };
-
-// Kept only for screens not yet moved to the shared engine state (comfy-engine.js); removed with the last one.
-export function reportComfyEnvironment(source, environmentId, offline) {
-  useEngine(source, environmentId);
-  if (environmentId && !(offline && engineDown(environmentId))) reportEngine(environmentId, offline ? 'offline' : 'ready');
-}
-export const onComfyOnline = onEngineReady;
 const POWER = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v8M6.3 6.8a8 8 0 1 0 11.4 0"/></svg>';
 
 // One line under the composer, centred on it, while the ComfyUI the screen makes with is off.
@@ -115,10 +108,15 @@ export function createComfyOffNotice({ doc = document, fetchImpl = globalThis.fe
     } catch { if (own === epoch) { stopWatch(); phase = 'failed'; paint(); } }
   }
   function settle(wasOff) {
-    if (!environmentId()) { if (!watch) { epoch++; phase = 'off'; } shownFor = ''; clearInterval(keeper); keeper = null; hide(); return; }
+    if (!environmentId()) { if (!watch) { epoch++; phase = 'off'; } shownFor = ''; keeper?.disconnect(); keeper = null; hide(); return; }
     if (!wasOff && !watch) { phase = engineState(environmentId()) === 'failed' ? 'failed' : 'off'; paint(); }
     // Composers draw themselves after a route change; keep the line attached while ComfyUI is off.
-    if (!keeper) keeper = setInterval(sync, 200);
+    if (!keeper && win?.MutationObserver) {
+      // Follow the screen as it draws: the line re-attaches in the same frame the composer appears or redraws.
+      let queued = false;
+      keeper = new win.MutationObserver(() => { if (!queued) { queued = true; queueMicrotask(() => { queued = false; sync(); }); } });
+      keeper.observe(doc.querySelector('#main') || doc.body, { childList: true, subtree: true });
+    }
     sync();
   }
   function update(next) {
@@ -133,11 +131,11 @@ export function createComfyOffNotice({ doc = document, fetchImpl = globalThis.fe
     if (id && state === 'starting' && phase !== 'starting') void noticeStarting(id);
     shownState = state; settle(wasOff);
   });
-  const onRoute = () => { const wasOff = Boolean(environmentId()); settle(wasOff); setTimeout(sync, 400); };
+  const onRoute = () => { const wasOff = Boolean(environmentId()); settle(wasOff); };
   const language = () => paint();
   win?.addEventListener('hashchange', onRoute); win?.addEventListener('awiw:languagechange', language);
   return {
     update, sync,
-    dispose() { epoch++; stopWatch(); clearInterval(keeper); hide(); win?.removeEventListener('hashchange', onRoute); win?.removeEventListener('awiw:languagechange', language); unwatch(); },
+    dispose() { epoch++; stopWatch(); keeper?.disconnect(); hide(); win?.removeEventListener('hashchange', onRoute); win?.removeEventListener('awiw:languagechange', language); unwatch(); },
   };
 }

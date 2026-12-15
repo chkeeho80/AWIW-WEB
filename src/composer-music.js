@@ -4,7 +4,7 @@ import { composerExecutionBinding, composerEnvironmentBinding, newComposerEnviro
 import { restoreComposerJobEnvironments, rememberComposerJobEnvironment, composerJobEnvironment, composerJobEnvironmentGroups } from './composer-job-environments.js';
 import { t, getLocale } from './i18n.js';
 import { composerHint, modelHubTarget } from './composer-hints.js';
-import { engineDown, onEngineReady, reportEngine, reportEngineError, useEngine } from './comfy-engine.js';
+import { engineDown, onEngineReady, reportEngine, reportEngineError, useEngine, watchEnvironments } from './comfy-engine.js';
 import './locales/composer-music.js';
 import { enhanceChoicePickers } from './choice-picker.js';
 import { musicMaterialChoices as materialChoices, randomMusicMaterials, musicThemeIdeas, musicThemeIdeaValues, musicSoundChoices, MUSIC_SOUND_VERSION, restoreMusicSound, buildMusicStyle, randomMusicSound, mergeMusicSoundStyle } from './music-writing-materials.js';
@@ -721,16 +721,20 @@ export function createMusicComposer({escapeHtml, icon = () => '', toast = () => 
     finally { if (own === epoch) polling = false; }
   }
   const environmentFingerprint = rows => JSON.stringify(rows.map(row=>[row.id,row.defaultForNewWork,row.currentForNewWork,row.runtimeState,row.executionBinding?.identity,row.executionBinding?.registryId,row.executionBinding?.profileRevision,row.connection]));
-  async function checkLiveEnvironment() {
-    if(!host||!hasWork()||checking||liveChecking)return;
+  async function checkLiveEnvironment(value) {
+    if(!host||!hasWork()||checking||liveChecking||host.ownerDocument.hidden)return;
     liveChecking=true;const own=epoch;
-    try{const value=await api('/environments');if(own!==epoch)return;builtinPreparation=readBuiltinPreparation(value.builtin);const rows=value.items||[],target={...state,environments:rows};retainComposerEnvironment(target,{busy:state.submitting||state.uncertain||state.jobs.some(active)});if(own===epoch&&(target.environmentId!==state.environmentId||environmentFingerprint(rows)!==environmentStamp||!state.catalog&&!engineOff()))await refresh({silent:true,environments:rows});}
+    try{builtinPreparation=readBuiltinPreparation(value.builtin);const rows=value.items||[],target={...state,environments:rows};retainComposerEnvironment(target,{busy:state.submitting||state.uncertain||state.jobs.some(active)});if(own===epoch&&(target.environmentId!==state.environmentId||environmentFingerprint(rows)!==environmentStamp||!state.catalog&&!engineOff()))await refresh({silent:true,environments:rows});}
     catch(error){if(own===epoch&&error.name!=='AbortError')state.error=error.message;}
     finally{if(own===epoch)liveChecking=false;}
   }
   // Whether ComfyUI can take work is kept in one place (comfy-engine.js); this screen reads its catalog again the moment it is on.
   const engineOff = () => engineDown(state.environmentId);
+  // The ComfyUI this mount has already read its catalog from: restoring the work and finishing the mount both ask, once is enough.
+  let readFor = '';
   onEngineReady(id=>{if(host&&!state.catalog&&id===state.environmentId)void refresh({silent:true});});
+  // The shell reads the environment list once for every screen; this screen acts when it changes.
+  watchEnvironments(value=>void checkLiveEnvironment(value));
   async function refresh({silent=false,environments}={}) {
     if (checking || !host || !hasWork()) return;
     checking = true; const own = epoch; if(!silent)state.loading = true; state.error = ''; if(!silent)paintToolbar();
@@ -738,7 +742,7 @@ export function createMusicComposer({escapeHtml, icon = () => '', toast = () => 
       const value = environments?{items:environments}:await api('/environments'); if(own!==epoch)return;state.environments = value.items || [];if(!environments)builtinPreparation=readBuiltinPreparation(value.builtin);environmentStamp=environmentFingerprint(state.environments);
       retainComposerEnvironment(state,{busy:state.submitting||state.uncertain||state.jobs.some(active)});persist();
       useEngine('music',state.environmentId);if (!state.environmentId) {state.catalog=null;return;}
-      state.catalog = await api(route('/music/catalog')); reportEngine(state.environmentId, 'ready');
+      state.catalog = await api(route('/music/catalog')); readFor = state.environmentId; reportEngine(state.environmentId, 'ready');
       // Only initialize a never-selected checkpoint. A missing user selection is retained.
       if (!state.draft.checkpoint && recipe()?.models?.includes(recipe().defaults?.checkpoint)) state.draft.checkpoint = recipe().defaults.checkpoint;
       if(repaint()&&state.draft.sourceAssetId&&!state.sourceLoading)await resolveSource(state.draft.sourceAssetId);
@@ -866,7 +870,7 @@ export function createMusicComposer({escapeHtml, icon = () => '', toast = () => 
   function showError(error) { if (error.name === 'AbortError' || !host) return; state.error = error.message; paintToolbar(); }
   function unmount() { outputPicker.cancel?.();lyricsEditor?.dispose();lyricsEditor=null;resultWaveform?.dispose();sourceWaveform?.dispose();resultWaveform=sourceWaveform=null;recentAudio.cancel();sessionReady=false;if (state.submitting) state.uncertain = true;writingAi.unmount();writingMounted=false;workSession.unmount();settingsDeck?.unmount();settingsDeck=null;stageFrame.unmount(); epoch++; controller?.abort(); clearInterval(timer);clearTimeout(pickerTimer);++pickerRead;++sourceRead;state.sourceLoading=false;state.source=null;state.sourceEnvironmentId='';sourceMediaKey=''; host = null; checking = false; polling = false; liveChecking = false; admitting = false; state.submitting = false; state.canceling = false; state.releasing = false; ++detailsRead; }
   function mount(element,options={}) {
-    unmount();state.loading=true; host = element; controller = new AbortController(); historyHtml = mediaKey = durationHtml = '';resultActionsHtml=null; host.innerHTML = render(); const signal = controller.signal;
+    unmount();readFor='';state.loading=true; host = element; controller = new AbortController(); historyHtml = mediaKey = durationHtml = '';resultActionsHtml=null; host.innerHTML = render(); const signal = controller.signal;
     refreshMusicWorkbench=mountWorkbenchInteractions(host,signal);
     host.addEventListener('invalid', event => { revealField(event.target,false); }, {signal,capture:true});
     host.addEventListener('submit', event => { if (event.target.matches('#cm-form')) { event.preventDefault(); void submit(); } }, {signal});
@@ -906,10 +910,10 @@ export function createMusicComposer({escapeHtml, icon = () => '', toast = () => 
     for (const type of ['play','pause','ended']) host.addEventListener(type, event => { const hero = event.target.closest?.('[data-cm-hero]'); if (!hero || !event.target.matches('audio')) return; const playing = type === 'play'; hero.dataset.playing = String(playing); const button = hero.querySelector('[data-cm-play]'); if (button) { button.innerHTML = icon(playing ? 'pause' : 'play'); button.setAttribute('aria-label', st(playing ? 'pause' : 'play')); } }, {signal, capture:true});
     for (const type of ['timeupdate','seeked','loadedmetadata']) host.addEventListener(type, event => { if (event.target.matches?.('[data-cm-hero] audio')) paintNowLine(); }, {signal, capture:true});
     host.addEventListener('error', event => { if (event.target.matches('audio') && !event.target.closest('[data-cm-start]')) host.querySelector('[data-cm-playback-error]')?.replaceChildren(tr('playbackError')); }, {signal, capture:true});
-    void workSession.mount(host,options).then(async()=>{if(host!==element)return;if(!pendingAsset&&!hasWork())await workSession.createWork({transient:true});if(host===element){sessionReady=true;resumeAsset();void refresh({silent:Boolean(state.catalog)});}});
+    void workSession.mount(host,options).then(async()=>{if(host!==element)return;if(!pendingAsset&&!hasWork())await workSession.createWork({transient:true});if(host===element){sessionReady=true;resumeAsset();if(readFor!==state.environmentId||!state.catalog)void refresh({silent:Boolean(state.catalog)});}});
     timer = setInterval(async () => {
       if (!host || !hasWork() || host.ownerDocument.hidden) return;
-      if (!checking) {await checkLiveEnvironment();if(state.environmentId&&!checking)void poll();}
+      if(state.environmentId&&!checking)void poll();
     }, pollMs); timer.unref?.();
   }
   function resumeAsset(){
