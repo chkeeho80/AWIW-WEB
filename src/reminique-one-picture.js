@@ -12,14 +12,14 @@ const verified=result=>result?.status==='ready' && result.environment?.environme
 
 // The same local CPU assistant used for whole-image descriptions. No image,
 // asset metadata, chat context or model names are sent for translation.
-function prepareEnglish(dialog,{prompt,environment,L,signal,valid,text,manual,lesson}) {
+function prepareEnglish(dialog,{prompt,environment,L,signal,valid,text,manual,lesson,intentTopics=[]}) {
   const field=dialog.querySelector('[data-rm-english]');
   const retry=dialog.querySelector('[data-rm-retry]');
   const permit=dialog.querySelector('[data-rm-permit]');
   const note=dialog.querySelector('[data-rm-language]');
   const undo=dialog.querySelector('[data-rm-original]');
   const usable=value=>/[a-z]/i.test(value) && !imageEditNeedsPreparation({replacementPrompt:value});
-  let translated='',original='',restored='';
+  let translated='',original='',feedback='';
   const read=()=>!field.readOnly && usable(field.value) ? field.value.trim() : '';
   function sync() {
     permit.disabled=!read();
@@ -27,7 +27,7 @@ function prepareEnglish(dialog,{prompt,environment,L,signal,valid,text,manual,le
     undo.hidden=field.readOnly||!original||read()!==translated;
     note.textContent=field.readOnly ? L('로컬 AI가 영어 문장을 준비하고 있어요…','Preparing the English prompt locally…') :
       permit.disabled ? L('장면을 영어로 설명해 주세요. 그림에 넣을 한글은 따옴표로 감싸 주세요.','Describe the scene in English. Put Korean lettering in quotes.') :
-      !undo.hidden ? L(`지난 번역에서 놓친 조건을 이번 요청에 맞게 보완했어요. (${restored})`,`Restored details from this request after an earlier omission — ${restored}.`) :
+      feedback&&read()===translated ? feedback :
         L('이 문장으로 생성해요. 원하는 대로 수정할 수 있어요.','This prompt will be used for generation. You can edit it here.');
   }
   async function prepare() {
@@ -46,18 +46,35 @@ function prepareEnglish(dialog,{prompt,environment,L,signal,valid,text,manual,le
       if (result.method!=='local-ai' || result.original?.replacementPrompt!==prompt ||
           typeof english!=='string' || !usable(english) || english.length>field.maxLength) throw new Error();
       if (signal.aborted || !valid()) return;
-      original=restored='';
+      original=feedback='';
       translated=field.value=english.trim();
-      if (!lesson?.topics?.length || translated.length>4000) return;
+      if ((!lesson?.topics?.length&&!intentTopics.length) || translated.length>4000) return;
       const check=await fetch('/api/reminique/'+(manual?'intent-pairs':'prompt-pairs'),{
         method:'POST',cache:'no-store',signal:AbortSignal.any([signal,AbortSignal.timeout(4000)]),
         headers:{'Content-Type':'application/json','X-AWIW-Request':'1'},
         body:JSON.stringify({text,translated})});
       if(!check.ok)return;
       const fix=await check.json();
-      if(signal.aborted||!valid()||fix.status!=='ready'||typeof fix.prompt!=='string'||!usable(fix.prompt)||
-         fix.prompt.length>field.maxLength||!fix.restored?.every(k=>lesson.topics.includes(k)))return;
-      restored=pictureTopics(fix.restored,L);
+      if(signal.aborted||!valid())return;
+      const warning=pictureTopics(fix.review||[],L);
+      if(warning)feedback=L(`번역에서 ${warning} 표현이 모호해요. 원하신 뜻인지 확인해 주세요.`,
+        `Please check the translation of the ${warning}. It may have changed.`);
+      if(fix.status!=='ready'||typeof fix.prompt!=='string'||!usable(fix.prompt)||fix.prompt.length>field.maxLength)return;
+      const changes=fix.corrections||[];
+      if(!changes.every(c=>intentTopics.includes(c.topic)&&translated.includes(c.from))||!fix.restored?.length)return;
+      const added=fix.restored.filter(k=>!changes.some(c=>c.topic===k));
+      if(!added.every(k=>lesson?.topics?.includes(k)))return;
+      const updates=[];
+      if(changes.length){
+        const topics=pictureTopics(changes.map(c=>c.topic),L);
+        const diff=changes.map(c=>c.from+' → '+c.to).join(' · ');
+        updates.push(L(`요청에 맞게 ${topics} 표현을 고쳤어요. ${diff}`,`Adjusted the ${topics} to match your request. ${diff}`));
+      }
+      if(added.length){
+        const names=pictureTopics(added,L);
+        updates.push(L(`지난 번역에서 놓친 조건을 이번 요청에 맞게 보완했어요. (${names})`,`Restored details from this request after an earlier omission — ${names}.`));
+      }
+      feedback=[...updates,feedback].filter(Boolean).join(' ');
       original=translated;
       translated=field.value=fix.prompt;
     } catch { /* Keep the original and offer manual input. */ }
@@ -92,7 +109,7 @@ function pairingNote(lesson,L){
     `The ${topic} differed at least twice on this request. I prioritized a pairing that matched, changing the ${change}.`);
 }
 
-function confirmPicture({doc,prompt,item,settings,environment,signal,L,esc,valid,text,manual,lesson,alternative,request}) {
+function confirmPicture({doc,prompt,item,settings,environment,signal,L,esc,valid,text,manual,lesson,intentTopics,alternative,request}) {
   if (signal.aborted || doc.hidden) return Promise.resolve(false);
   const dialog=doc.createElement('dialog');
   dialog.className='rm-one-picture';
@@ -184,7 +201,7 @@ function confirmPicture({doc,prompt,item,settings,environment,signal,L,esc,valid
     });
     try {
       dialog.showModal();
-      if (korean) readPrompt=prepareEnglish(dialog,{prompt,environment,L,valid,text,manual,lesson,signal:translation.signal});
+      if (korean) readPrompt=prepareEnglish(dialog,{prompt,environment,L,valid,text,manual,lesson,intentTopics,signal:translation.signal});
     } catch {cancel();}
   });
 }
@@ -200,9 +217,9 @@ export async function chooseOnePicture({doc,items,text,prompt,signal,L,esc,valid
       if (['base','lora','components','catalog'].includes(result?.status)) continue;
       return {status:result?.status==='paused'?'paused':'changed'};
     }
-    const {environment,lesson}=result;
+    const {environment,lesson,intentTopics}=result;
     const alternative=lesson?.compare&&items.find(other=>other.token===lesson.compare);
-    const decision=await confirmPicture({doc,prompt,item,settings:result.settings,environment,signal,L,esc,valid,text,manual,lesson,alternative,request});
+    const decision=await confirmPicture({doc,prompt,item,settings:result.settings,environment,signal,L,esc,valid,text,manual,lesson,intentTopics,alternative,request});
     if (!decision || signal.aborted || !valid()) return canceled;
     const {value:approvedPrompt,edited,review,original}=decision;
     const {settings,item:chosen}=decision.selection||{settings:result.settings,item};

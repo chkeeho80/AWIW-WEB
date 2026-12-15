@@ -1,3 +1,5 @@
+import { ambiguousScene, sceneStates, weatherTerms } from './reminique-scene-state.mjs';
+
 // Compare the original request with the fields that will actually be rendered.
 // Never use the writer's reason, tags, or claimed success as evidence. Only
 // unambiguous, positive fragments have an automatic English realization.
@@ -147,12 +149,7 @@ const times=[
   term('in the morning','아침|(?:in the )?morning'),term('at noon','정오|한낮|(?:at )?(?:noon|midday)'),
   term('in the evening','저녁|(?:in the )?evening'),
 ];
-const weather=[
-  term('the rain has stopped','비가 그친(?: 직후)?|비 갠|비가 멎은|(?:just )?after (?:the )?rain(?:fall)?(?: (?:has )?stopped)?|post rain|rain (?:has |had )?(?:just )?(?:ended|stopped|cleared|let up)'),
-  term('falling rain','비가 내리는|비가 오는|rainy|raining|falling rain|rain falls'),
-  term('falling snow','눈이 내리는|눈이 오는|snowy|snowing|falling snow|snow falls'),
-  term('foggy','안개 낀|안개가 낀|fog(?:gy)?|mist(?:y)?'),
-];
+const weather=weatherTerms.map(([label,aliases])=>term(label,aliases));
 const style=[
   term('cinematic','영화처럼|영화풍으로|cinematic|filmic|like a film|movie still|film still'),
   term('watercolor','수채화처럼|수채화풍으로|수채화|watercolou?rs?'),
@@ -265,9 +262,10 @@ export function draftCueTargets(kind,idea,intent){
 // Compare only cues grounded in this request. In a compound subject such
 // as "네온이 비치는 기차역 풍경" a named location is still independently checkable.
 // A history entry can select a topic, never provide the replacement text.
-export function picturePromptCheck(idea,intent,prompt,repairTopics=[]) {
+export function picturePromptCheck(idea,intent,prompt,repairTopics) {
   const source=idea.trim(),positive=positiveContext(source,intent);
   const rules=new Map(),missing=[],restored=[],matched=[];
+  const corrections=[],review=[];
   let draft=prompt,uncertain=false;
   for(const cue of intent){
     if(cue.by!=='source'||source.slice(cue.start,cue.end)!==cue.text||!positive(cue))continue;
@@ -281,15 +279,35 @@ export function picturePromptCheck(idea,intent,prompt,repairTopics=[]) {
     if(!rule?.hint||!['time','weather','place','style','object'].includes(topic))continue;
     rules.set(topic,rules.has(topic)?null:rule);
   }
+  // An explicit reversal in the current translation needs no history. A
+  // missing detail still requires evidence from earlier reviewed pictures.
+  const editable=Array.isArray(repairTopics)&&!negative.test(prompt)&&!negative.test(source)&&
+    prompt.search(quoted)<0&&!intent.some(c=>['exclude','quote'].includes(c.type))&&
+    !ambiguousScene(prompt)&&!ambiguousScene(source);
+  for(const {topic,check} of sceneStates(source,intent)){
+    const rule=rules.get(topic);
+    if(!rule)continue;
+    const change=check(draft);
+    if(!change)continue;
+    const next=change.prompt;
+    if(!editable||!next||next.length>4000||rule.inspect(next)!=='match'||check(next)){
+      uncertain=true;
+      review.push(topic);
+      continue;
+    }
+    draft=next;
+    corrections.push({topic,from:change.from,to:change.to});
+    restored.push(topic);
+  }
   for(const [topic,rule] of rules){
     if(!rule){uncertain=true;continue;}
-    const state=rule.inspect(prompt);
+    if(review.includes(topic)||restored.includes(topic))continue;
+    const state=rule.inspect(draft);
     if(state==='uncertain')uncertain=true;
     if(state==='match')matched.push(topic);
     if(state!=='missing')continue;
     missing.push(topic);
-    if(!repairTopics.includes(topic)||negative.test(prompt)||negative.test(source)||prompt.search(quoted)>=0||
-        intent.some(c=>['exclude','quote'].includes(c.type))||/\b(?:either|or)\b|또는|혹은|아니면|거나/i.test(prompt))continue;
+    if(!editable||!repairTopics.includes(topic))continue;
     if(topic==='time'&&/\b(?:day(?:time|light)?|afternoon|sunlit|sunshine|moonlit|moonlight|blue hour|golden hour)\b/i.test(prompt))continue;
     if(topic==='weather'&&/\b(?:clear skies|sunny|rain|drizzle|downpour|snow|storm|blizzard|thunderstorm)\b/i.test(prompt))continue;
     const next=rule.repair(draft);
@@ -297,7 +315,8 @@ export function picturePromptCheck(idea,intent,prompt,repairTopics=[]) {
     draft=next;
     restored.push(topic);
   }
-  return {prompt:draft,missing,matched,restored,uncertain,untranslated:/[가-힣]/u.test(prompt.replace(quoted,''))};
+  return {prompt:draft,missing,matched,restored,uncertain,untranslated:/[가-힣]/u.test(prompt.replace(quoted,'')),
+    ...(corrections.length?{corrections}:{}),...(review.length?{review}:{})};
 }
 
 // Called after the medium's own normalization, but before it signs a receipt.

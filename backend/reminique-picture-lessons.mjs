@@ -3,6 +3,7 @@ import { revisionKey } from './reminique-evidence.mjs';
 import { requestIntent, requestWords } from './reminique-intent.mjs';
 import { readCreativeIntent } from './reminique-creative-intent.mjs';
 import { picturePromptCheck } from './reminique-draft-meaning.mjs';
+import { sceneStates } from './reminique-scene-state.mjs';
 
 const standard=text=>requestIntent(requestWords(text))==='standard';
 const requestKey=text=>receiptKey(requestWords(text));
@@ -74,10 +75,19 @@ export function promptLessons(rows) {
   }).sort();
 }
 
-export function repairPicturePrompt(text,prompt,topics) {
-  if(!topics.length||!standard(text)||!standard(prompt))return {status:'unchanged'};
+export function pictureIntentTopics(text) {
+  if(!/[가-힣]/u.test(text)||!standard(text))return [];
+  return sceneStates(text.trim(),readCreativeIntent(text,'image')).map(c=>c.topic);
+}
+
+export function repairPicturePrompt(text,prompt,topics=[]) {
+  if(!standard(text)||!standard(prompt)||prompt.length>4000)return {status:'unchanged'};
   const result=picturePromptCheck(text,readCreativeIntent(text,'image'),prompt,topics);
-  return !result.untranslated&&result.restored.length?{status:'ready',prompt:result.prompt,restored:result.restored}:{status:'unchanged'};
+  if(result.untranslated)return {status:'unchanged'};
+  const {restored,corrections,review}=result;
+  const warning=review?{review}:{};
+  return restored.length?{status:'ready',prompt:result.prompt,restored,...(corrections?{corrections}:{}),...warning}:
+    {status:'unchanged',...warning};
 }
 
 function alternative(choices,rows,bases) {

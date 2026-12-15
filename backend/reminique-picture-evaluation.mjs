@@ -4,6 +4,7 @@ import { completedOutput, revisionKey, verifiedTests } from './reminique-evidenc
 import { skipsMemory } from './reminique-intent.mjs';
 import { checkPictureScene, measurePicture, imageDigest } from './reminique-picture-review.mjs';
 import { diagnosePicture, readPictureLessons, repairPicturePrompt } from './reminique-picture-lessons.mjs';
+import { describesPastWeather } from './reminique-scene-state.mjs';
 
 const hour=3600000;
 const unavailable={status:'unavailable'}, busy={status:'busy'};
@@ -12,7 +13,6 @@ const normalized=text=>text.trim().replace(/\s+/gu,' ');
 const spec=(s,prompt=s.prompt)=>receiptKey([s.recipeId,s.modelName,s.width,s.height,
   s.loras?.map(l=>[l.name,l.strengthModel,l.strengthClip]),prompt.trim()]);
 const jobReceipt=(job,ticket)=>receiptKey([ticket,job.id,job.submittedAt,spec(job.settings),job.settings.generation?.seed]);
-const stoppedRain=/(?:비(?:가)?\s*(?:갠|그친|멎은)|\b(?:post[- ]rain|after (?:the )?rain)\b)/iu;
 
 // Only measurements and categorical observations leave this function.
 // A model failure is never a contradiction or a vote on personal taste.
@@ -34,7 +34,7 @@ export async function evaluatePicture({buffer,settings,target,edited,assets,runt
     report.scene=result.status;
     for(const check of result.checks||[]){
       // A wet surface is not proof of an earlier event.
-      report.checks.push(check.topic==='weather'&&stoppedRain.test(target)?
+      report.checks.push(check.topic==='weather'&&describesPastWeather(target)?
         {topic:'weather',state:'uncertain'}:check);
     }
   } catch(error) {

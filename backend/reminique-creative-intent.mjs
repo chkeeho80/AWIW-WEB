@@ -8,7 +8,7 @@ const separator=/[,，、;；!?。！？\n]+|\.(?!\d)/g;
 const prefix=/^(?:(?:please\s+)?(?:make|create|generate|draw|show|give me|read|say)(?:\s+me)?\s+)?(?:(?:a|an|the|of|and|to|영상으로|사진으로|그림으로|이?라고|을|를)\s+)?(?:sound effect of\s+)?/i;
 const command=/(?:만들어|그려|담아|해|읽어|말해|표현해)\s*(?:줘요?|주세요|줄래요?)$/;
 const time=/(?:이른|늦은|깊은|한창인)?\s*(?:해\s*질\s*녘|동틀\s*녘|한밤중|새벽|아침|한낮|정오|오후|저녁|밤|황혼|일몰|일출)(?:\s*\d+시)?(?=\s|에|의|$)|\b(?:(?:at|in the)\s+)?(?:(?:early|late|deep)\s+(?:at\s+)?)?(?:dawn|morning|noon|afternoon|sunset|dusk|evening|midnight|night)\b/gi;
-const weather=/(?:비|눈|소나기|안개|바람|폭풍)(?:이|가)?\s*(?:그친|멎은|오는|내리는|쏟아지는|부는|갠|낀|걷힌|지난)(?:\s*(?:직후|뒤|후))?|\b(?:(?:just\s+)?after\s+(?:the\s+)?(?:rain|snow|storm)(?:\s+(?:has )?(?:stopped|cleared))?|rainy|foggy|snowy|windy|overcast)\b/gi;
+const weather=/(?:비|눈|소나기|안개|바람|폭풍)(?:이|가)?\s*(?:(?:온|내린)\s*(?:직후|뒤|후)|(?:그친|멎은|오는|내리는|쏟아지는|부는|갠|낀|깔린|걷힌|사라진|지난)(?:\s*(?:직후|뒤|후))?)|\b(?:(?:just\s+)?after\s+(?:the\s+)?(?:rain|snow|storm)(?:\s+(?:has )?(?:stopped|cleared))?|rainy|foggy|snowy|windy|overcast)\b/gi;
 const setting=/(?<!\d)\d+(?:\.\d+)?(?:\s*[- ]?\s*(?:seconds?\b|secs?\b|s\b|minutes?\b|mins?\b|초|분|bpm\b))|(?<![가-힣])(?:세로(?:형)?|가로(?:형)?|정사각형)|\b(?:vertical|horizontal|portrait|landscape|(?<!station |town |city |village |market |public )square)\b/gi;
 const style=/(?:처럼|느낌으로|풍으로|스타일로|화풍|색감|채도|대비|조명)|\b(?:cinematic|style|lighting|contrast|saturation|palette)\b/i;
 const action=/(?:는|던|고 있는)\s+\S+|혼자|(?:하며|면서|하는)\s*|\b(?:alone|someone|person|woman|man|people|\w+ing)\b/i;

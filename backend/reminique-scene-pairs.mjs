@@ -1,7 +1,7 @@
 import { pictureSignals } from './reminique-lora-pairs.mjs';
 import { skipsMemory } from './reminique-intent.mjs';
 import { pairChoice, preparePairDraft } from './reminique-pair-draft.mjs';
-import { guidePictureChoices, promptLessons, repairPicturePrompt } from './reminique-picture-lessons.mjs';
+import { guidePictureChoices, pictureIntentTopics, promptLessons, repairPicturePrompt } from './reminique-picture-lessons.mjs';
 import { verifiedTests } from './reminique-evidence.mjs';
 
 const fail=(statusCode,message)=>Object.assign(new Error(message),{statusCode});
@@ -209,5 +209,7 @@ export async function intentPairs({body,signal,scope,assets,gallery,pairHost,exc
   if(!verified)return changed;
   onVerified?.(verified.pair);
   if(verified.item.lesson)result.lesson=verified.item.lesson;
+  const topics=pictureIntentTopics(text);
+  if(topics.length)result.intentTopics=topics;
   return result;
 }
