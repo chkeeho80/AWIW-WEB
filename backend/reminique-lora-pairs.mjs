@@ -4,15 +4,14 @@ import { revisionKey, verifiedTests } from './reminique-evidence.mjs';
 import { GALLERY_RELATIONS_REVISION } from './gallery-relations-index.mjs';
 import { galleryMetadataRevisionSql } from './gallery-metadata.mjs';
 import { galleryMediaTypeSql } from './gallery-media-types.mjs';
-import { galleryProductionScope } from './gallery-production-links.mjs';
-import { galleryCharacterScope } from './gallery-character-links.mjs';
+import { galleryLibraryScope } from './gallery-library-scope.mjs';
 
 const inputRoles=new Set(['original','reference','input']);
 const key=(room,message,asset)=>JSON.stringify([room,message,asset]);
 
 // A saved reference and picking one of several alternatives are different
 // observations. Keep only live memberships, without opening conversation text.
-export async function pictureSignals({db,creations,conversations,dataDir,signal,now=Date.now()}) {
+export async function pictureSignals({db,creations,conversations,dataDir,signal,signalIds,excluded,now=Date.now()}) {
   const graph=creationGraph(), referenced=new Set(), picks=new Map();
   const recent=db.prepare(`SELECT owner,anchor,asset,was FROM memory_events
     WHERE action='picked' AND at>=? AND at<=? ORDER BY seq DESC LIMIT 2001`)
@@ -37,18 +36,46 @@ export async function pictureSignals({db,creations,conversations,dataDir,signal,
     }
   }
   const tests=dataDir?await verifiedTests(dataDir):new Set();
+  if(referenced.size || picks.size){
+    const ids=[...new Set([...referenced,...picks.keys()])].filter(id=>!excluded?.has(id));
+    const allowed=signalIds ? signalIds(ids,tests) : pairingSignalIds(db,ids,tests);
+    for(const id of referenced)if(!allowed.has(id))referenced.delete(id);
+    for(const id of picks.keys())if(!allowed.has(id))picks.delete(id);
+  }
   return {referenced,picks,partial:!!partial,tests};
 }
 
 const testOutput=(row,experience)=>experience.tests?.size&&experience.tests.has(revisionKey(row.id,row.signature));
 
-// The same library scope applies to both history and visual matches.
-const visible=`i.availability='available' AND s.status='ready' AND ${galleryMediaTypeSql('i.')}='image'
+// Use the general library, including its managed output path. Unlike a
+// listing, a pairing must be reproducible. As with reminiquePicture and
+// the visual index, wait for a completed scan and skip paused sources.
+function libraryPictures() {
+  const scope=galleryLibraryScope({},'i.');
+  return {sql:`i.availability='available' AND s.status='ready' AND ${galleryMediaTypeSql('i.')}='image'
+    AND ${scope.sql}`,args:scope.args};
+}
+
+// Picks live in the memory store. Check their IDs on the Gallery connection
+// that owns both the live character projection and the production links.
+export function pairingSignalIds(db,ids,tests) {
+  const scope=libraryPictures(), allowed=new Set();
+  const rows=db.prepare(`SELECT i.id,i.signature FROM images i JOIN sources s ON s.id=i.source_id
+    WHERE i.id IN (SELECT value FROM json_each(?)) AND ${scope.sql}`).iterate(JSON.stringify(ids),...scope.args);
+  for(const row of rows)if(!testOutput(row,{tests}))allowed.add(row.id);
+  return allowed;
+}
+
+// History, visual examples and shared counts must all use the same current
+// relationship documents. Bind the library parameters before the exclusions.
+export function pairingScope(excluded) {
+  const scope=libraryPictures();
+  return {sql:`${scope.sql}
     AND i.metadata_signature=i.signature AND i.metadata_revision=${galleryMetadataRevisionSql('i.')}
     AND d.revision=${GALLERY_RELATIONS_REVISION} AND d.signature=i.signature AND d.metadata_revision=i.metadata_revision
     AND NOT EXISTS(SELECT 1 FROM gallery_relation_queue q WHERE q.image_id=i.id)
-    AND ${galleryProductionScope().sql} AND ${galleryCharacterScope().sql}
-    AND i.id NOT IN (SELECT value FROM json_each(?))`;
+    AND i.id NOT IN (SELECT value FROM json_each(?))`,args:[...scope.args,JSON.stringify([...excluded])]};
+}
 const relationSource=join=>`FROM gallery_model_relations l
     ${join} images i ON i.id=l.image_id JOIN sources s ON s.id=i.source_id
     JOIN gallery_relation_documents d ON d.image_id=i.id`;
@@ -63,12 +90,13 @@ const chosen=(row,experience)=>!!row.favorite || !!experience.picks.get(row.id)?
 // Read only relationships that the Gallery has confirmed on the same picture.
 // Group before limiting so an ambiguous second base is never cut off.
 export function intentHistory({db,excluded,experience,matches}) {
+  const scope=pairingScope(excluded);
   const relevant=new Map(matches.map((row,index)=>[row.id,{...row,index}]));
   const records=db.prepare(`SELECT i.id,i.signature,i.favorite,json_group_array(DISTINCT l.model_id) AS models ${sceneSource}
-    WHERE l.confidence IN ('exact','resource') AND ${visible}
+    WHERE l.confidence IN ('exact','resource') AND ${scope.sql}
     GROUP BY i.id
     ORDER BY i.id IN (SELECT value FROM json_each(?)) DESC,COUNT(DISTINCT l.model_id)>1 DESC,i.modified DESC,i.id LIMIT ?`)
-    .all(JSON.stringify([...excluded]),JSON.stringify([...relevant.keys()]),historyLimit+1);
+    .all(...scope.args,JSON.stringify([...relevant.keys()]),historyLimit+1);
   const rows=records.slice(0,historyLimit).filter(row=>!testOutput(row,experience)).map(row=>{
     const match=relevant.get(row.id);
     return {id:row.id,revision:row.signature,models:JSON.parse(row.models),selected:chosen(row,experience),
@@ -86,10 +114,10 @@ export function visualPairing({db,asset,excluded,experience,lookup,baseId,family
   const nearby=new Map(matches.rows.filter(row=>row.id!==asset && !excluded.has(row.id) &&
     Number.isFinite(row.score) && row.score>0).map(row=>[row.id,row]));
   if (!nearby.size) return {status:'none'};
-  const sources=new Map();
+  const sources=new Map(),scope=pairingScope(excluded);
   const records=db.prepare(`SELECT i.id,i.signature,i.favorite,l.model_id ${from}
     WHERE l.image_id IN (SELECT value FROM json_each(?)) AND l.confidence IN ('exact','resource')
-      AND ${visible}`).iterate(JSON.stringify([...nearby.keys()]),JSON.stringify([...excluded]));
+      AND ${scope.sql}`).iterate(JSON.stringify([...nearby.keys()]),...scope.args);
   for (const row of records) {
     const match=nearby.get(row.id);
     if (row.signature!==match?.revision||testOutput(row,experience)) continue;
@@ -131,23 +159,23 @@ export function visualPairing({db,asset,excluded,experience,lookup,baseId,family
 
 // Filename matches can rule out novelty but never prove use.
 function history({db,asset,base,excluded,experience,candidates,baseIds}) {
-  const omit=JSON.stringify([...excluded]), pool=JSON.stringify(candidates.map(row=>row.id));
+  const scope=pairingScope(excluded), pool=JSON.stringify(candidates.map(row=>row.id));
   const seen=new Set();
   for(const row of db.prepare(`SELECT l.model_id,i.id,i.signature ${from}
-    WHERE l.model_id IN (SELECT value FROM json_each(?)) AND ${visible}`).iterate(pool,omit)){
+    WHERE l.model_id IN (SELECT value FROM json_each(?)) AND ${scope.sql}`).iterate(pool,...scope.args)){
     if(!seen.has(row.model_id)&&!testOutput(row,experience))seen.add(row.model_id);
   }
   const query=db.prepare(`SELECT i.id,i.signature,i.favorite,l.model_id ${from}
     JOIN gallery_model_relations b ON b.image_id=i.id AND b.model_id=?
     WHERE i.id<>? AND b.confidence IN ('exact','resource') AND l.confidence IN ('exact','resource')
-      AND l.model_id IN (SELECT value FROM json_each(?)) AND ${visible}
+      AND l.model_id IN (SELECT value FROM json_each(?)) AND ${scope.sql}
       AND NOT EXISTS(SELECT 1 FROM gallery_model_relations second
         WHERE second.image_id=i.id AND second.model_id<>b.model_id
           AND second.confidence IN ('exact','resource') AND second.model_id IN (SELECT value FROM json_each(?)))`);
   const counts=new Map();
   // gallery_model_relations has a primary key on (image_id,model_id).
   // Count an image once even when it is both a favorite and a verified pick.
-  for (const row of query.iterate(base.id,asset,pool,omit,JSON.stringify(baseIds))) {
+  for (const row of query.iterate(base.id,asset,pool,...scope.args,JSON.stringify(baseIds))) {
     if(testOutput(row,experience))continue;
     const count=counts.get(row.model_id) || {pictures:0,selected:0,references:0};
     count.pictures++;
@@ -166,8 +194,10 @@ export function recommendCombinations(input) {
   const head={base:base.file,family:base.family,partial:experience.partial,limited};
   if (!candidates.length) return {...head,status:'empty'};
   // An absent relationship is not evidence of novelty during re-indexing.
+  const scope=libraryPictures();
   const updating=!!db.prepare(`SELECT 1 FROM gallery_relation_queue q JOIN images i ON i.id=q.image_id
-    WHERE i.availability='available' AND ${galleryMediaTypeSql('i.')}='image' AND q.state='pending' LIMIT 1`).get();
+    JOIN sources s ON s.id=i.source_id WHERE q.state='pending' AND ${scope.sql}
+    AND i.id NOT IN (SELECT value FROM json_each(?)) LIMIT 1`).get(...scope.args,JSON.stringify([...input.excluded]));
   const {seen,counts}=history(input);
   const familiar=candidates.filter(row=>{
     const count=counts.get(row.id);

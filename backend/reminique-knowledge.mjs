@@ -1,8 +1,6 @@
 import { classifyModelFamily, FAMILY_DESCRIPTIONS } from '../src/model-families.js';
-import { comfySelection, galleryMetadataRevisionSql, parseGenerationJson } from './gallery-metadata.mjs';
-import { galleryMediaTypeSql } from './gallery-media-types.mjs';
-import { GALLERY_RELATIONS_REVISION } from './gallery-relations-index.mjs';
-import { recommendCombinations, visualPairing } from './reminique-lora-pairs.mjs';
+import { comfySelection, parseGenerationJson } from './gallery-metadata.mjs';
+import { pairingScope, recommendCombinations, visualPairing } from './reminique-lora-pairs.mjs';
 
 const confirmed = item => ['exact','resource'].includes(item?.confidence);
 const current = item => item?.availability === 'available' && item.refreshState === 'current' && item.domain === 'visual';
@@ -111,18 +109,16 @@ function parameters(metadata) {
 function sharedPictures(db,asset,excluded,base,loras) {
   const counts=new Map();
   if (!db || !base || !loras.length) return counts;
-  const query=db.prepare(`SELECT l.image_id,l.model_id FROM gallery_model_relations l
+  const scope=pairingScope(excluded);
+  const query=db.prepare(`SELECT l.model_id FROM gallery_model_relations l
     JOIN gallery_model_relations b ON b.image_id=l.image_id AND b.model_id=?
     JOIN images i ON i.id=l.image_id JOIN sources s ON s.id=i.source_id
     JOIN gallery_relation_documents d ON d.image_id=i.id
     WHERE l.model_id IN (${loras.map(()=>'?').join(',')}) AND i.id<>?
       AND b.confidence IN ('exact','resource') AND l.confidence IN ('exact','resource')
-      AND i.availability='available' AND s.status='ready' AND ${galleryMediaTypeSql('i.')}='image'
-      AND i.metadata_signature=i.signature AND i.metadata_revision=${galleryMetadataRevisionSql('i.')}
-      AND d.revision=? AND d.signature=i.signature AND d.metadata_revision=i.metadata_revision
-      AND NOT EXISTS(SELECT 1 FROM gallery_relation_queue q WHERE q.image_id=i.id)`);
-  for (const row of query.iterate(base,...loras,asset,GALLERY_RELATIONS_REVISION)) {
-    if (!excluded.has(row.image_id)) counts.set(row.model_id,(counts.get(row.model_id)||0)+1);
+      AND ${scope.sql}`);
+  for (const row of query.iterate(base,...loras,asset,...scope.args)) {
+    counts.set(row.model_id,(counts.get(row.model_id)||0)+1);
   }
   return counts;
 }
