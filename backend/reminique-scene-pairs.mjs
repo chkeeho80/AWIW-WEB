@@ -248,7 +248,7 @@ export async function intentPairs({body,signal,scope,assets,gallery,pairHost,exc
     const peers=latest.choices.slice(0,batch.groups.length).map(c=>c.pair);
     let prior;
     try {
-      prior=judgePairing(signals.outcomes?.(experience.tests)||[],text,peers,verdict.pick);
+      prior=judgePairing(signals.outcomes?.(experience.tests)||[],text,peers,verdict.pick,verdict.trendSeq);
     } catch {return latest;}
     if(prior.hold)return latest;
     const [winner]=latest.choices.splice(prior.pick,1);

@@ -374,6 +374,8 @@ export function renderModelExperience(data,L,esc) {
       const reasons={
         none:L('두 방식 모두 예측하지 못해 보류','Held · neither method made a pick'),
         learning:L('비슷한 비교가 4번 미만이라 보류','Held · fewer than four comparable trials'),
+        paused:L('30일 이상 쉬어 새 선택을 기다리는 중','Held · starting fresh after a break of at least 30 days'),
+        shifting:L('두 번 연속 고른 쪽이 여러 날의 흐름과 달라 보류','Held · the last two picks differed from the longer trend'),
         weak:L('첫 그림이나 무작위 선택보다 나은지 불분명해 보류','Held · no clear advantage over the first image or chance'),
         close:L('두 방식의 성적이 비슷해 보류','Held · the two methods performed similarly'),
         agree:L('두 방식의 예측이 일치','Both methods agreed'),
@@ -384,7 +386,9 @@ export function renderModelExperience(data,L,esc) {
         const result=row.correct===null?'':row.correct?L(' · 맞힘',' · correct'):L(' · 빗나감',' · missed');
         const tally=row.attempts===0?L(`모두 보류 · ${row.held}번`,`All held · ${row.held}`):L(`예측 ${row.attempts}번 중 ${row.hits}번 맞힘 · 보류 ${row.held}번`,
           `${row.hits} of ${row.attempts} correct · ${row.held} held`);
-        return `<div class="rms-measure"><div>${groups[row.group]} · ${L(`그림 ${row.size}장`,`${row.size} images`)}<span>${tally}</span></div>
+        const days=row.days?L(`비교한 날 ${row.days}일`,`${row.days} active day${row.days===1?'':'s'}`):'';
+        return `<div class="rms-measure"><div>${groups[row.group]} · ${L(`그림 ${row.size}장`,`${row.size} images`)}<span>${days}</span></div>
+          <p>${tally}</p>
           <p>${L('최근','Latest')} · ${reasons[row.decision]}${result}</p></div>`;
       }).join('');
       return `${line(L('레미의 판단','Remi’s decision'),judgment)}
@@ -392,6 +396,8 @@ export function renderModelExperience(data,L,esc) {
         <details class="rms-assessment"><summary>${L('상황별 판단 기록','Decisions by comparison type')}</summary>
           <p>${L('그림 수와 가장 큰 차이가 같은 비교끼리 모아 최근 결과에 더 무게를 둬요. 두 방식이 같은 그림을 골랐을 때와 다르게 골랐을 때도 나눠 봐요.',
             'Recent results carry more weight for similar differences and the same number of images. Agreement and disagreement are evaluated separately.')}</p>
+          <p>${L('비교한 날이 5일 이상이면 하루에 몇 번을 골라도 하루치로 반영해요. 30일간 비교가 없으면 새 선택부터 다시 배워요.',
+            'After five active days, each day contributes one update, even if you picked many times. After a 30-day break, learning starts fresh for this type of comparison.')}</p>
           ${groupsHtml}
           <p>${L('그림의 차이는 비교 기준이에요. 선택한 이유를 단정하지 않아요.','These differences describe the images. Your reasons for choosing them may vary.')}</p>
         </details>`;

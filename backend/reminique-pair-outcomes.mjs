@@ -65,15 +65,18 @@ function sceneResult({scene,size,diagnosis,checks,learning}) {
 export function pairOutcomes(db,scope,now,snapshots) {
   if(!scope||!db.prepare('SELECT 1 FROM memory_pair_outcomes LIMIT 1').get())return [];
   const rows=db.prepare(`SELECT r.run,r.asset,r.revision,r.report,o.vote,o.version,
-    EXISTS(SELECT 1 FROM memory_pair_uses u JOIN memory_events e USING(seq) WHERE u.run=o.run AND e.asset=o.asset AND action='picked') AS picked,
-    EXISTS(SELECT 1 FROM memory_pair_uses u JOIN memory_events e USING(seq) WHERE u.run=o.run AND e.asset=o.asset AND action IN ('added','role')) AS reused
+    (SELECT MAX(e.seq) FROM memory_pair_uses u JOIN memory_events e USING(seq)
+      WHERE u.run=o.run AND e.asset=o.asset AND action='picked') AS pickSeq,
+    (SELECT MAX(e.seq) FROM memory_pair_uses u JOIN memory_events e USING(seq)
+      WHERE u.run=o.run AND e.asset=o.asset AND action IN ('added','role')) AS reuseSeq
     FROM memory_pair_outcomes o JOIN memory_picture_reviews r ON r.run=o.run AND r.asset=o.asset
     WHERE r.scope=? AND r.at>? AND r.at<=? ORDER BY r.at DESC,r.run DESC LIMIT 200`).all(scope,now-horizon,now);
   if(!rows.length)return [];
   const live=snapshots(rows.map(r=>r.asset));
-  return rows.filter(r=>visible(r,live)).map(({run,report,vote,version,picked,reused})=>{
+  return rows.filter(r=>visible(r,live)).map(({run,report,vote,version,pickSeq,reuseSeq})=>{
     const stored=JSON.parse(report);
-    return {run,vote,version,picked,reused,scene:sceneResult(stored),learning:stored.learning};
+    return {run,vote,version,picked:Number(pickSeq!=null),reused:Number(reuseSeq!=null),
+      lastUse:Math.max(pickSeq??0,reuseSeq??0),scene:sceneResult(stored),learning:stored.learning};
   });
 }
 
@@ -87,7 +90,7 @@ export function outcomeSummary(rows) {
 
 // Scope a correction to one exact request and both file revisions. A missing
 // reaction, an unselected result or a failed scene check is never a dislike.
-export function priorOutcome(rows,text,pair) {
+export function priorOutcome(rows,text,pair,trendSeq=0) {
   const source=requestKey(text),{base,lora}=pairKeys(pair);
   const same=rows.filter(({learning:r})=>r?.source===source&&r.base===base&&r.lora===lora);
   const explicit=same.find(r=>r.vote);
@@ -95,15 +98,18 @@ export function priorOutcome(rows,text,pair) {
   const uses=same.filter(r=>r.picked||r.reused);
   const used=uses[0];
   const matched=uses.filter(r=>r.scene==='match'&&r.learning.seed&&r.learning.condition===used.learning.condition);
-  const repeat=new Set(matched.map(r=>r.learning.seed)).size>=2;
+  // Compare actual use in the same journal as the image choices. An older
+  // result can still matter if reused recently or explicitly endorsed.
+  const relevant=!trendSeq||explicit?.vote==='good'||matched.some(r=>r.lastUse>=trendSeq);
+  const repeat=relevant&&new Set(matched.map(r=>r.learning.seed)).size>=2;
   const reason=explicit?'good':used?'used':undefined;
   return reason?{reason,repeat,proof:receiptKey([explicit?.run,explicit?.version,used?.run,repeat&&matched.map(r=>r.run)])}:{};
 }
 
 // Only override a visual guess when one peer has repeated, verified evidence
 // and the guess has none. Reopening a result or reusing one seed cannot qualify.
-export function judgePairing(rows,text,peers,pick) {
-  const prior=peers.map(pair=>priorOutcome(rows,text,pair));
+export function judgePairing(rows,text,peers,pick,trendSeq) {
+  const prior=peers.map(pair=>priorOutcome(rows,text,pair,trendSeq));
   const current=prior[pick];
   if(current.reason)return {pick,...current};
   const supported=prior.flatMap((p,i)=>p.repeat?[i]:[]);

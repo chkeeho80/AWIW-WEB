@@ -3,10 +3,9 @@ import { join } from 'node:path';
 import { measureVisual } from './reminique-visual.mjs';
 import { isWorkspaceRequest } from './reminique-assist.mjs';
 import { revisionKey, verifiedTests } from './reminique-evidence.mjs';
-import { choiceOf, judgeChoice, choiceScore, judgmentReport } from './reminique-choice-judgment.mjs';
+import { choiceOf, forecastChoice, choiceScore, judgmentReport } from './reminique-choice-judgment.mjs';
 import { setupPairOutcomes, pairOutcomes, outcomeSummary, forgetPairUses } from './reminique-pair-outcomes.mjs';
 import { receiptKey } from './reminique-creation.mjs';
-import { predictChoice } from './reminique-choice-model.mjs';
 
 const lifetime=90*86400000, windowMs=15*60000, limit=200;
 const key=(room,message)=>JSON.stringify([room,message]);
@@ -54,12 +53,6 @@ async function describe(bytes) {
     Math.round(100*width/(width+height))];
 }
 
-const features=x=>x.values.map(v=>v/100);
-function forecastChoice(candidates,rows) {
-  const examples=rows.map(r=>({pick:r.pick,options:r.candidates.map(features)}));
-  const forecast=predictChoice(candidates.map(features),examples);
-  return {candidates,...forecast,decision:judgeChoice(candidates,forecast,rows)};
-}
 function summary({rows,guided}) {
   return {total:rows.length,learned:choiceScore(rows,r=>r.learned),
     similar:choiceScore(rows,r=>r.similar),judgment:judgmentReport(rows),
@@ -144,7 +137,7 @@ export function createImageChoices({open,scope,resultAssets,allowPictureSuggesti
     if(ids.some(x=>!live.has(x)))return;
     const candidates=items.map(x=>({id:x.assetId,version:live.get(x.assetId),values:batch.samples.get(x.id)}));
     batch.evidence=rows.map(r=>r.seq).join();
-    batch.trial=forecastChoice(candidates,rows);
+    batch.trial=forecastChoice(candidates,rows,now());
   }
   // The passive hint reveals no winner. A separate, explicit request is
   // required before a choice is considered influenced by a recommendation.
@@ -242,10 +235,11 @@ export function createImageChoices({open,scope,resultAssets,allowPictureSuggesti
     let sets=[[]];
     for(const group of groups)sets=sets.flatMap(set=>group.map(s=>[...set,pictures.get(s.id)]));
     // At most 2³ comparisons. Abstain if changing a sample changes the decision.
-    const results=sets.map(set=>choiceOf(forecastChoice(set,training)));
-    const [pick]=results;
-    if(pick===null||!results.every(i=>i===pick))return;
-    return {pick,proof:receiptKey([current,training.map(r=>r.seq),groups,[...pictures.values()]])};
+    const at=now(),results=sets.map(set=>forecastChoice(set,training,at));
+    const pick=choiceOf(results[0]);
+    if(pick===null||!results.every(r=>choiceOf(r)===pick))return;
+    const trendSeq=Math.min(...results.map(r=>r.trendSeq??0));
+    return {pick,trendSeq,proof:receiptKey([current,training.map(r=>r.seq),groups,[...pictures.values()],pick,trendSeq])};
   }
   function outcomes(tests) {
     return pairOutcomes(open(),scope(),now(),ids=>snapshots(ids,tests));
