@@ -1,5 +1,5 @@
 import { guidedChoice as assisted } from './reminique-choice-origin.mjs';
-import { conflictsWithRequest, requestConflict } from './reminique-choice-applicability.mjs';
+import { conflictsWithRequest, matchingChoices, requestConflict } from './reminique-choice-applicability.mjs';
 import { contextForecast } from './reminique-choice-context.mjs';
 import { choicePredictor, previewCheck } from './reminique-choice-adjustment.mjs';
 import { choiceOf, choiceScore, judgmentReport } from './reminique-choice-judgment.mjs';
@@ -60,8 +60,8 @@ export function createChoiceEngine({domain,schema,width,scale=1,classify,embeddi
   }
 
   // Prepare one independent fit per room, reused for candidate combinations.
-  function estimator(rows,now,lookup){
-    const requests=rows.filter(r=>r.requestTurn!==undefined);
+  function estimator(rows,now,lookup,requestHistory=rows){
+    const requests=requestHistory.filter(r=>r.requestTurn!==undefined);
     let basic,content;
     return (list,{vectors,reference,prior})=>{
       const localPrior=prior?.decision==='shared'?undefined:prior;
@@ -102,7 +102,18 @@ export function createChoiceEngine({domain,schema,width,scale=1,classify,embeddi
 
   function predictor(journal,now,lookup,owner,purpose=0){
     const {rows}=history(journal,now);
-    const predict=contextForecast(rows,owner,profile,group=>estimator(group,now,lookup),purpose);
+    function model(group){
+      const base=estimator(group,now,lookup);
+      // Only this room can condition on a familiar work. Preserve the full
+      // local request veto even when the fit uses fewer comparisons.
+      if(!owner||group[0]?.owner!==owner)return base;
+      return (list,inputs)=>{
+        const relevant=matchingChoices(group,list,now,profile);
+        const predict=relevant?estimator(relevant,now,lookup,group):base;
+        return predict(list,inputs);
+      };
+    }
+    const predict=contextForecast(rows,owner,profile,model,purpose);
     return (list,{vectors,reference,prior}={})=>{
       if(!eligible(list)||!Number.isFinite(now))return;
       // Bind an optional second pass to the original positions and measurements.
