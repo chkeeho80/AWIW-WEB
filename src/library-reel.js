@@ -13,6 +13,7 @@ import { createGalleryModelSearch, hasLookupIdentity } from './gallery-model-sea
 import { createReelPick, pickAll, pickQuery, pickLabel, pickNarrow } from './library-reel-pick.js';
 import { pageZoom } from './ui-geometry.js';
 import { appRequest } from './app-request.js';
+import { watchLibraryList } from './library-watch.js';
 
 const L = (ko, en) => getLocale() === 'ko' ? ko : en;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -38,7 +39,7 @@ function days(items) {
 let remembered = null;
 
 export function createLibraryReel({ escapeHtml: esc, toast = () => {}, door = {}, openEdit, openMotion, sendVideo, openWorkflow, openSettings, openModel, openPrompt, onDetailChange = () => {} }) {
-  let root = null, off = null, token = 0, watch = null;
+  let root = null, off = null, token = 0, watch = null, live = null;
   let all = [], shown = [], total = 0, groups = [], cells = [], frames = [], vis = [], els = [], where = new Map(), cur = -1, q = '', found = null;
   let pos = 0, target = 0, vel = 0, raf = 0, idle = 0, drag = null, drawn = '', lift = 0, liftGoal = 0, restAt = 0, restTimer = 0, lastWheel = 0, wheelFrom = -1, wheelDir = 0, noteTimer = 0, playTimer = 0, farOn = false, farTimer = 0, findTimer = 0, big = null, loadingMore = false;
   let $stage, $film, $ribbon, $frames, $glow, $cap, $all, $segs, $months, $now, $tip, $far, $farIn, $float, $big, $find, $count, $empty;
@@ -424,10 +425,11 @@ export function createLibraryReel({ escapeHtml: esc, toast = () => {}, door = {}
     $stage = $('.lr-stage'); $film = $('.lr-film'); $ribbon = $('.lr-ribbon'); $frames = $('.lr-frames'); $glow = $('.lr-glow'); $cap = $('.lr-cap'); $all = $('.lr-all'); $segs = $('.lr-segs'); $months = $('.lr-months'); $now = $('.lr-now'); $tip = $('.lr-tip'); $far = $('.lr-far'); $farIn = $('.lr-far-in'); $float = $('.lr-float'); $big = $('.lr-big'); $find = $('.lr-find input'); $count = $('.lr-count'); $empty = $('.lr-empty'); $sel = $('.lr-sel'); choosing = false; chosen.clear(); selMenu = '';
     q = ''; found = null; farOn = false; big = null; drag = null; groups = []; cells = []; frames = []; els = []; cur = -1;
     bind(); title(); door.open = id => openById(id); door.close = () => { closeBig(true); };
+    live = watchLibraryList({ ask, query: () => ({ mediaType: 'video', ...pickQuery(pick) }), busy: () => !!(big || choosing || farOn || q || drag || root?.classList.contains('is-loading')), changed: reload });
     load(mine, remembered).catch(error => { if (mine === token && root) { root.classList.remove('is-loading'); $empty.innerHTML = `<h3>${L('영상을 불러오지 못했어요', 'The videos could not be read')}</h3><p>${esc(error.message)}</p>`; root.classList.add('is-empty'); } });
   }
   function unmount() {
-    if (!root) return; remembered = current()?.id || remembered; ++token; off?.abort(); watch?.disconnect(); cancelAnimationFrame(raf); raf = 0; clearTimeout(idle); idle = 0; clearTimeout(restTimer); clearTimeout(noteTimer); clearTimeout(playTimer); clearTimeout(farTimer); clearTimeout(findTimer);
+    if (!root) return; remembered = current()?.id || remembered; ++token; live?.stop(); live = null; off?.abort(); watch?.disconnect(); cancelAnimationFrame(raf); raf = 0; clearTimeout(idle); idle = 0; clearTimeout(restTimer); clearTimeout(noteTimer); clearTimeout(playTimer); clearTimeout(farTimer); clearTimeout(findTimer);
     assetDelete.close(); assetMove.close(); recordRemoval.close(); modelSearch.close(); folders.unmount(); picker.unmount(); root.querySelectorAll('video').forEach(v => { v.pause(); v.removeAttribute('src'); v.load(); });
     door.open = null; door.close = null; root.innerHTML = ''; root = null; groups = []; cells = []; frames = []; els = []; all = []; shown = []; big = null; farOn = false; drag = null;
   }

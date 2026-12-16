@@ -12,6 +12,7 @@ import { createReelFolders } from './library-reel-folders.js';
 import { createReelPick, pickAll, pickQuery, pickLabel } from './library-reel-pick.js';
 import { pageZoom } from './ui-geometry.js';
 import { appRequest } from './app-request.js';
+import { watchLibraryList } from './library-watch.js';
 
 const L = (ko, en) => getLocale() === 'ko' ? ko : en;
 const KINDS = ['music', 'voice', 'radio', 'other'];
@@ -46,7 +47,7 @@ export function soundLabel(item, said = '') {
 }
 
 export function createLibraryDisc({ escapeHtml: esc, toast = () => {}, door = {}, openMusic, openVoice, openWorkflow, onDetailChange = () => {} }) {
-  let root = null, off = null, token = 0, raf = 0, cv = null, g = null, audio = null, ac = null, watch = null;
+  let root = null, off = null, token = 0, raf = 0, cv = null, g = null, audio = null, ac = null, watch = null, live = null;
   let W = 0, H = 0, K = 1, T = 1, mid = 0, S = [], list = [], total = 0, f = 0, ft = 0, O = 0, opened = false, order = 'recent', kind = 'all', query = '', found = null, findTimer = 0, findSeq = 0;
   let mouse = { x: -999, y: -999, in: false }, hover = null, sounding = null, shown = null, shownKey = '', dwell = 0, lastX = -999, moved = false, wheel = 0, lastStep = 0, rot = 0, wrapOn = false, sp = 30;
   let fade = 0, fadeTo = 0, unlocked = false, lean = .5, phase = 0, level = .12, showLift = 0, loading = true, calm = false;
@@ -418,9 +419,10 @@ export function createLibraryDisc({ escapeHtml: esc, toast = () => {}, door = {}
     cv = $('.ld-wave'); g = cv.getContext('2d'); audio = new Audio(); audio.preload = 'none';
     bind(); resize(); title(); door.open = id => openById(id); door.close = () => { close(true); };
     raf = requestAnimationFrame(step); reload();
+    live = watchLibraryList({ ask, query: () => ({ mediaType: 'audio', ...pickQuery(pick) }), busy: () => !!(opened || choosing || query || sounding || naming || more || loading), changed: reload });
   }
   function unmount() {
-    if (!root) return; token++; cancelAnimationFrame(raf); clearTimeout(findTimer); off?.abort(); off = null; watch?.disconnect(); watch = null; audio?.pause(); audio?.removeAttribute('src'); audio = null; ac?.close().catch(() => {}); ac = null;
+    if (!root) return; token++; live?.stop(); live = null; cancelAnimationFrame(raf); clearTimeout(findTimer); off?.abort(); off = null; watch?.disconnect(); watch = null; audio?.pause(); audio?.removeAttribute('src'); audio = null; ac?.close().catch(() => {}); ac = null;
     picker.unmount(); folders.unmount(); door.open = door.close = null; sounding = null; root = null;
   }
   return { mount, unmount };

@@ -32,7 +32,7 @@ export function createLibraryTable({ escapeHtml, toast, openImage, openVideo, op
   let vw = 1, vh = 1, dpr = 1, frame = 0, anim = null, flight = 0, flying = false, hover = null, focus = null, drag = null;
   const cam = { x: 0, y: 0, k: 1 }; let remembered = null, landing = false, resume = false, doors = [];
   let sheets = [], sheetVersion = -1, tilesKey = '', snap = null, layoutMark = 0, sheetMark = 0;
-  const thumbs = new Map(), pending = new Map(), failed = new Map(); let thumbPixels = 0, wanted = [], loading = 0, listMark = 0, freshTimer = 0;
+  const thumbs = new Map(), pending = new Map(), failed = new Map(); let thumbPixels = 0, wanted = [], loading = 0, listMark = 0, freshTimer = 0, freshRun = false, watchTimer = 0;
   const $ = selector => root?.querySelector(selector);
   const esc = value => escapeHtml(String(value ?? ''));
   const number = value => Number(value).toLocaleString(getLocale() === 'ko' ? 'ko-KR' : 'en-US');
@@ -44,9 +44,11 @@ export function createLibraryTable({ escapeHtml, toast, openImage, openVideo, op
   // ---- what lies where ---------------------------------------------------------------
   function shoots() {
     // One shoot: neighbours in time from the same folder and model, each within eight minutes of the last.
+    // While picking, a shoot you clicked lies spread out: each of its pictures stands alone and is picked by itself.
     const made = []; let current = null;
     for (let i = 0; i < data.ids.length; i++) {
-      const last = current?.pics[current.pics.length - 1];
+      const last = current?.pics[current.pics.length - 1], alone = spread.size > 0 && spread.has(data.ids[i]);
+      if (alone) { made.push({ pics: [i], top: i, x: 0, y: 0, w: 0, px: 0, py: 0, hit: true, island: null, alone: true }); current = null; continue; }
       if (current && data.folder[last] === data.folder[i] && data.model[last] === data.model[i] && data.t[last] - data.t[i] < SHOOT_GAP && current.pics.length < SHOOT_MAX) current.pics.push(i);
       else made.push(current = { pics: [i], top: i, x: 0, y: 0, w: 0, px: 0, py: 0, hit: true, island: null });
     }
@@ -647,6 +649,23 @@ export function createLibraryTable({ escapeHtml, toast, openImage, openVideo, op
   if (door) { door.open = id => { if (!showAsked(id)) door.want = id; }; door.close = () => { if (focus?.asked) { focus.asked = false; closeFocus(true); } }; }
   // ---- picking many: pictures are picked where they lie, and what is picked waits in a tray ------
   const chosen = new Set(), PICK_MAX = 500; let picking = false, chosenUnits = [], marquee = null, compareBox = null;
+  // Pictures of shoots spread while picking, and the last shoot spread (the tray offers to pick all of it).
+  const spread = new Set(); let lastSpread = [];
+  // Lays the table out again with the same camera: the picture at the anchor stays where it is on screen, the rest glide.
+  function regroup(anchor) {
+    if (!data || !units.length) return;
+    const before = new Map(); for (const unit of units) for (const i of unit.pics) before.set(i, unit);
+    const was = anchor === undefined ? null : before.get(anchor), wasX = was?.x, wasY = was?.y;
+    units = shoots(); layout();
+    const now = was ? units.find(unit => unit.pics.includes(anchor)) : null, dx = now ? now.x - wasX : 0, dy = now ? now.y - wasY : 0;
+    if (now) { cam.x -= dx * cam.k; cam.y -= dy * cam.k; }
+    for (const unit of units) { const old = before.get(unit.top); unit.px = (old ? old.x : unit.x) + dx; unit.py = (old ? old.y : unit.y) + dy; }
+    anim = { t0: performance.now(), ms: 650 }; hover = null; snap = null; if (query) light(); keepInView(); schedule();
+  }
+  function spreadShoot(unit) {
+    const ids = unit.pics.map(i => data.ids[i]); for (const id of ids) spread.add(id); lastSpread = ids;
+    picking = true; regroup(unit.top); tally();
+  }
   const comparison = createGalleryComparison({ getRoot: () => compareBox });
   function tally() {
     chosenUnits = []; if (!data || !root) return; data.at ||= new Map(data.ids.map((id, i) => [id, i]));
@@ -659,15 +678,20 @@ export function createLibraryTable({ escapeHtml, toast, openImage, openVideo, op
     if (full) toast?.(L(`한 번에 ${PICK_MAX}장까지 고를 수 있어요`, `Up to ${PICK_MAX} pictures can be picked at once`)); picking = true; tally();
   }
   const toggleUnit = unit => choose(unit.pics, !unit.pics.every(i => chosen.has(data.ids[i])));
-  function setPicking(on) { picking = on; if (!on) chosen.clear(); closeTrayMenu(); tally(); }
+  function setPicking(on) {
+    picking = on; if (!on) chosen.clear(); closeTrayMenu();
+    if (!on && spread.size) { const middle = unitAt(vw / 2, vh / 2); spread.clear(); lastSpread = []; regroup(middle?.top); }
+    tally();
+  }
   const chosenPics = () => [...chosen].map(id => data.at.get(id)).filter(i => i !== undefined);
   function closeTrayMenu() { const menu = root && $('[data-lt-tray-menu]'); if (!menu?.classList.contains('is-open')) return false; menu.classList.remove('is-open'); return true; }
   function drawTray() {
     const tray = $('[data-lt-tray]'); if (!tray) return; tray.classList.toggle('is-in', picking); if (!picking) return;
-    const pics = chosenPics(), n = pics.length, allFav = n > 0 && pics.every(i => data.favoriteSet.has(i)), lit = searching ? units.reduce((sum, unit) => sum + (unit.hit ? unit.pics.length : 0), 0) : 0;
+    const shoot = lastSpread.map(id => data.at?.get(id)).filter(i => i !== undefined), pics = chosenPics(), n = pics.length, allFav = n > 0 && pics.every(i => data.favoriteSet.has(i)), lit = searching ? units.reduce((sum, unit) => sum + (unit.hit ? unit.pics.length : 0), 0) : 0;
     const button = (name, label, extra = '') => `<button type="button" data-lt-tray-do="${name}"${extra}>${label}</button>`;
     tray.querySelector('[data-lt-tray-row]').innerHTML = `<b>${n ? L(`${number(n)}장 고름`, `${number(n)} picked`) : L('그림을 눌러 고르세요', 'Click pictures to pick them')}</b>${n ? '' : `<small>${L('Shift를 누른 채 끌면 한꺼번에 골라요', 'Hold Shift and drag to pick an area')}</small>`}
       ${lit ? button('lit', L(`비춘 ${number(lit)}장 전부`, `All ${number(lit)} lit`)) : ''}
+      ${shoot.length > 1 ? button('shoot', shoot.every(i => chosen.has(data.ids[i])) ? L('이 촬영 빼기', 'Unpick this shoot') : L(`이 촬영 ${shoot.length}장 전부`, `All ${shoot.length} of this shoot`)) : ''}
       ${n ? `<i></i>${button('favorite', allFav ? L('즐겨찾기 빼기', 'Unfavourite') : L('즐겨찾기', 'Favourite'))}${button('shelf', L('컬렉션', 'Collection'))}${n === 2 ? button('compare', L('비교', 'Compare')) : ''}${n <= 20 && openStudio ? button('studio', L('스튜디오로', 'To Studio')) : ''}<i></i>${button('move', L('옮기기…', 'Move…'))}${button('delete', L('지우기…', 'Delete…'), ' class="is-risky"')}<i></i>${button('clear', L('비우기', 'Clear'))}` : ''}
       <button type="button" class="lt-tray-end" data-lt-tray-do="end" title="${L('고르기 끝내기 (Esc)', 'Stop picking (Esc)')}" aria-label="${L('고르기 끝내기', 'Stop picking')}">×</button>`;
   }
@@ -675,6 +699,7 @@ export function createLibraryTable({ escapeHtml, toast, openImage, openVideo, op
     const pics = chosenPics(), ids = pics.map(i => data.ids[i]);
     if (name === 'end') { setPicking(false); return; }
     if (name === 'clear') { chosen.clear(); closeTrayMenu(); tally(); return; }
+    if (name === 'shoot') { const shoot = lastSpread.map(id => data.at.get(id)).filter(i => i !== undefined); choose(shoot, !shoot.every(i => chosen.has(data.ids[i]))); return; }
     if (name === 'lit') { const add = []; for (const unit of units) if (unit.hit) add.push(...unit.pics); choose(add, true); return; }
     if (!ids.length) return;
     try {
@@ -945,7 +970,7 @@ export function createLibraryTable({ escapeHtml, toast, openImage, openVideo, op
   function freshen(token, tries = 0) {
     clearTimeout(freshTimer); if (token !== alive || tries > 60) return;
     freshTimer = setTimeout(async () => {
-      if (token !== alive) return;
+      freshTimer = 0; if (token !== alive) return; freshRun = true;
       try {
         const status = await (await fetch('/api/gallery/table/status?mediaType=image', { headers: { Accept: 'application/json' } })).json(); if (token !== alive) return;
         if (status.stale) return freshen(token, tries + 1);
@@ -953,7 +978,7 @@ export function createLibraryTable({ escapeHtml, toast, openImage, openVideo, op
         const read = await readTable(); if (token !== alive) return;
         if (read.stale) return freshen(token, tries + 1);
         swapWhenFree(read, token);
-      } catch { freshen(token, tries + 1); }
+      } catch { freshen(token, tries + 1); } finally { freshRun = false; }
     }, tries ? 700 : 250);
   }
   function swapWhenFree(read, token) {
@@ -978,6 +1003,8 @@ export function createLibraryTable({ escapeHtml, toast, openImage, openVideo, op
   async function load(token) {
     const read = await readTable(); if (token !== alive) return;
     if (read.stale) freshen(token);
+    // While the screen is open, a new picture (or one moved or deleted elsewhere) is looked for every few seconds and laid in where you stand.
+    clearInterval(watchTimer); watchTimer = setInterval(() => { if (token !== alive) { clearInterval(watchTimer); return; } if (data && !document.hidden && !freshTimer && !freshRun) freshen(token); }, 4000);
     data = read; data.favoriteSet = new Set(read.favorite);
     // Gathered by folder, a pile is a registered folder and its first level: hundreds of dated subfolders would scatter the table.
     data.folderTop = read.folders.map(name => name.split(' / ').slice(0, 2).join(' / ')); tilesKey = read.key; units = shoots(); sheets = [];
@@ -1055,7 +1082,7 @@ export function createLibraryTable({ escapeHtml, toast, openImage, openVideo, op
       marquee = null; if (was.moved) { settle(); return; }
       const rect = canvas.getBoundingClientRect(), z = pageZoom(), unit = unitAt((event.clientX - rect.left) / z, (event.clientY - rect.top) / z);
       if (!unit) { if (focus) closeFocus(true); return; }
-      if (!focus && (picking || event.ctrlKey || event.metaKey || event.shiftKey)) { if (!(searching && !unit.hit)) toggleUnit(unit); return; }
+      if (!focus && (picking || event.ctrlKey || event.metaKey || event.shiftKey)) { if (!(searching && !unit.hit)) { if (unit.pics.length > 1) spreadShoot(unit); else toggleUnit(unit); } return; }
       if (focus?.unit === unit || (searching && !unit.hit)) return;
       openFocus(unit, focus ? focus.before : { ...cam });
     };
@@ -1128,7 +1155,7 @@ export function createLibraryTable({ escapeHtml, toast, openImage, openVideo, op
     if (root && data && units.length && !landing) remembered = { cam: focus?.before ? { ...focus.before } : { ...cam }, by, count: data.ids.length, pic: focus ? data.ids[focus.pic] : null };
     landing = false; clearInterval(wallTimer); clearTimeout(previewTimer);
     alive++; flight++; events?.abort(); events = null; resizeObserver?.disconnect(); resizeObserver = null;
-    cancelAnimationFrame(raf); raf = 0; clearTimeout(statusTimer); clearTimeout(freshTimer); clearTimeout(findTimer); clearTimeout(settleTimer);
+    cancelAnimationFrame(raf); raf = 0; clearTimeout(statusTimer); clearTimeout(freshTimer); clearInterval(watchTimer); freshRun = false; spread.clear(); lastSpread = []; clearTimeout(findTimer); clearTimeout(settleTimer);
     for (const entry of thumbs.values()) entry.bitmap.close(); thumbs.clear(); pending.clear(); failed.clear(); thumbPixels = 0; wanted = []; loading = 0;
     sheets = []; snap = null; data = null; units = []; islands = []; focus = null; hover = null; drag = null; anim = null; flying = false; query = ''; searching = false; vw = vh = 1;
     if (root) root.remove(); root = canvas = ctx = null;
