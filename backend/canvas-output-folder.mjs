@@ -1,0 +1,30 @@
+import { managedComfyPaths } from './comfy-managed-paths.mjs';
+// What a canvas makes is saved under its own folder of the managed output (2026-12-16): Canvas/<the usual place>.
+// A picture then never enters the general Images list in the first place, instead of being taken out of it after a
+// canvas claims it. A character's own pictures keep their Characters folder, tests keep theirs, and hidden working
+// files (a folder starting with a dot) are left alone.
+export const CANVAS_OUTPUT_FOLDER = 'Canvas';
+const KEEP = /^(?:canvas|characters|awiw-tests)(?:\/|$)/i;
+
+export function canvasOutputPrefix(prefix) {
+  if (typeof prefix !== 'string' || !prefix.trim()) return prefix;
+  const clean = prefix.replaceAll('\\', '/').replace(/^\/+/, '');
+  if (!clean || clean.startsWith('.') || KEEP.test(clean)) return prefix;
+  return `${CANVAS_OUTPUT_FOLDER}/${clean}`;
+}
+
+// Every save node of a prompt (images, videos, sound) writes below the canvas folder. The prompt is changed in place.
+export function moveCanvasOutputs(prompt) {
+  let moved = 0;
+  for (const node of Object.values(prompt || {})) {
+    const inputs = node?.inputs; if (!inputs || typeof inputs.filename_prefix !== 'string') continue;
+    const next = canvasOutputPrefix(inputs.filename_prefix); if (next !== inputs.filename_prefix) { inputs.filename_prefix = next; moved++; }
+  }
+  return moved;
+}
+
+// The general list leaves out the canvas folder of the managed output. It is told by the picture's folder, which the
+// table's covering index already holds (LIKE ignores letter case for these letters).
+export function canvasFolderExclusion(prefix = 'i.', output = managedComfyPaths().outputDirectory) {
+  return { sql: `NOT ((${prefix}folder LIKE 'Canvas' OR replace(${prefix}folder,char(92),'/') LIKE 'Canvas/%') AND ${prefix}source_id IN(SELECT id FROM sources WHERE lower(path)=?))`, args: [String(output).toLowerCase()] };
+}

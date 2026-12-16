@@ -8,6 +8,7 @@
 //   test        development tests
 // Sections other than the canvas are written here once and stay (the job history they come from is cut after about 2000 jobs).
 import { bumpGalleryTableRevision } from './gallery-table-revision.mjs';
+import { canvasFolderExclusion } from './canvas-output-folder.mjs';
 const failure = message => Object.assign(new Error(message), { statusCode: 400 });
 export const ORIGIN_SECTIONS = ['set-studio', 'film', 'internal', 'test', 'legacy'];
 // Before 2026-12-02 a job did not say who asked for it. What the generating folders of the managed output hold from before
@@ -42,7 +43,7 @@ export function initializeGalleryOrigins(db) {
 // rule that keeps working results out of the general list must not be applied on top of it.
 export function galleryOriginScope(query = {}, prefix = 'i.') {
   const origin = query.origin || 'library';
-  if (origin === 'library') return { sql: `${prefix}id NOT IN(SELECT image_id FROM gallery_origin)`, args: [], own: false };
+  if (origin === 'library') { const canvas = canvasFolderExclusion(prefix); return { sql: `${prefix}id NOT IN(SELECT image_id FROM gallery_origin) AND ${canvas.sql}`, args: canvas.args, own: false }; }
   if (origin === 'canvas') { const state = query.originState || 'used'; if (!['used', 'discarded', 'all'].includes(state)) throw failure('Choose used, discarded or all.');
     const roles = state === 'all' ? [...CANVAS_ROLES.used, ...CANVAS_ROLES.discarded] : CANVAS_ROLES[state], work = query.workId;
     if (work !== undefined && work !== '' && !WORK.test(String(work))) throw failure('Choose a canvas.');

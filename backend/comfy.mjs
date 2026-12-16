@@ -5,6 +5,7 @@ import { randomUUID, createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { originOfJob } from './gallery-origins.mjs';
+import { moveCanvasOutputs } from './canvas-output-folder.mjs';
 import { jobEvidence } from './reminique-evidence.mjs';
 import { normalizeWorkflow, resultFiles, RESULT_FILES_VERSION } from './comfy-workflows.mjs';
 import { createComfyTransport, validateComfyUrl, isComfyPromptRejection } from './comfy-transport.mjs';
@@ -295,6 +296,7 @@ export async function createComfyService({ dataDir, memoryHistory, videoModelNam
     const schemas = await request(item, 'object_info');
     const normalized = normalizeWorkflow(body.prompt || body.workflow, schemas);
     assertWorkflowAllowed(normalized.prompt);
+    { const who = madeByScope.getStore(); if (who?.feature === 'canvas' && !who.test) moveCanvasOutputs(normalized.prompt); }
     const graph = body.graph && Array.isArray(body.graph.nodes) ? body.graph : normalized.graph;
     const missing = Object.entries(normalized.prompt).filter(([, node]) => !schemas[node.class_type]).map(([id, node]) => `${id}: ${node.class_type}`);
     if (missing.length) throw fail(400, `Required nodes are missing: ${missing.join(', ')}`);
