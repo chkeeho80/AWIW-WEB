@@ -32,7 +32,7 @@ export function createChoiceAdvisor(brain,allowed){
       deviceOnly:device,
       async select(state){
         if(!(device?state.local?.ready&&state.local.modelId===option.id:state.connected?.includes(option.id))||
-           !await allowed()||!await valid())stopped();
+           !await valid()||!await allowed())stopped();
         return {id:option.id};
       },
       guard(){signal.throwIfAborted();if(!valid(true))stopped();},
@@ -73,18 +73,24 @@ export async function runChoiceReview({advisor,batch,body,modelFor,active,refres
     checked=await refresh();
     return !!checked&&current();
   };
+  // Evidence lookups can outlast a room or quiet-mode change. Recheck
+  // before releasing the preview and before using the returned opinion.
+  const confirmed=async()=>await valid()&&await advisor.allowed()&&current();
   try{
     if(!await valid())return;
     if(preview){
       const options=await advisor.options(modelFor);
-      if(!options.length||!await valid())return;
+      if(!options.length||!await confirmed())return;
       const token=randomUUID();
       batch.ticket={token,options,until:Math.min(batch.until,now()+90000)};
       return {ticket:token,prior:question.prior,current:question.current,
         options:options.map(({id,kind})=>({id,kind}))};
     }
-    const answer=await advisor.ask(chosen,question,quick=>quick?current():valid(),budget);
-    if(!await advisor.allowed()||!await valid())return;
+    // The final synchronous writer guard runs after the asynchronous
+    // evidence and quiet checks. Only dispatch must fit the ticket window.
+    const canSend=quick=>quick?current()&&now()<ticket.until:valid();
+    const answer=await advisor.ask(chosen,question,canSend,budget);
+    if(!await confirmed())return;
     const result=decideAdvice(question,chosen,answer,checked.trust(chosen));
     if(result.held){
       batch.trial=result.held;
