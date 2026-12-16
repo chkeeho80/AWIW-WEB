@@ -14,7 +14,6 @@
 
 /* the top line */
 .lc-top{position:absolute;left:calc(52px*var(--k));right:calc(52px*var(--k));top:calc(30px*var(--k));display:flex;align-items:center;gap:calc(26px*var(--k));z-index:5}
-.lc-crumb{font-size:calc(13px*var(--k));letter-spacing:.08em;text-transform:uppercase;color:var(--dim);white-space:nowrap}
 .library-canvas .lc-word{display:inline-flex;align-items:center;gap:.4em;font-size:calc(14px*var(--k));color:var(--dim);padding:calc(8px*var(--k)) 0;white-space:nowrap;transition:color .15s}
 .library-canvas .lc-word:hover{color:var(--ink)}
 .library-canvas .lc-word b{margin-left:.2em}

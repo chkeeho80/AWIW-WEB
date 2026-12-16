@@ -14,6 +14,7 @@ import { createReelPick, pickAll, pickQuery, pickLabel, pickNarrow } from './lib
 import { pageZoom } from './ui-geometry.js';
 import { appRequest } from './app-request.js';
 import { watchLibraryList } from './library-watch.js';
+import { renderLibraryTitle } from './library-title.js';
 
 const L = (ko, en) => getLocale() === 'ko' ? ko : en;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -413,7 +414,7 @@ export function createLibraryReel({ escapeHtml: esc, toast = () => {}, door = {}
 
   function mount(element) {
     root = element; root.className = 'library-reel is-loading'; const mine = ++token;
-    root.innerHTML = `<header class="lr-top"><button type="button" class="lr-where" data-lr-act="pick" title="${L('무엇을 볼지 고르기', 'Choose what to show')}">${L('라이브러리 · 영상', 'Library · Videos')}<span data-lr-picked></span><b><span data-lr-total></span><i>⌄</i></b></button>
+    root.innerHTML = `<header class="lr-top">${renderLibraryTitle({ name: L('라이브러리 · 영상', 'Library · Videos'), title: L('무엇을 볼지 고르기', 'Choose what to show'), className: 'lr-where', attributes: 'data-lr-act="pick"', count: '', countAttributes: 'data-lr-total', picked: true, pickedAttributes: 'data-lr-picked' })}
       <label class="lr-find"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.6-3.6"/></svg><input type="search" autocomplete="off" spellcheck="false" placeholder="${L('장면, 프롬프트, 파일 이름으로 찾기', 'Find by scene, prompt or file name')}"><span class="lr-count"></span></label>
       <div class="lr-tools"><button type="button" class="lr-choose" data-lr-act="choose">${L('고르기', 'Choose')}</button><button type="button" data-lr-act="folders">${L('폴더', 'Folders')}</button><button type="button" data-lr-act="far">${L('멀리 보기', 'Far view')}</button></div></header>
       <div class="lr-stage"><div class="lr-glow"></div><div class="lr-film"><div class="lr-ribbon"></div><div class="lr-frames"></div></div></div><div class="lr-cap"></div>

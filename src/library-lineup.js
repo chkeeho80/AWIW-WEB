@@ -6,6 +6,7 @@ import { createCharacterStudioApi } from './character-studio-api.js';
 import { createCharacterDeletionDialog } from './character-delete-dialog.js';
 import { createAssetDelete } from './asset-delete.js';
 import { appRequestInit } from './app-request.js';
+import { renderLibraryTitle } from './library-title.js';
 
 const BASE = 1000; // every picture is laid out 1000px tall and scaled, so one transform moves a person
 const VIEWS = ['fullbody', 'front', 'portrait', 'fullbodyBack'];
@@ -325,7 +326,7 @@ export function createLibraryLineup({ escapeHtml: esc, toast = () => {}, fetcher
   function mount(node) {
     unmount(); root = document.createElement('section'); root.className = 'library-lineup'; root.dataset.mode = 'line'; root.dataset.state = 'loading';
     root.innerHTML = `<div class="lu-lamp"></div><div class="lu-wall" data-lu="wall"></div><div class="lu-floor"></div><div class="lu-stage" data-lu="stage"></div>
-      <header class="lu-top"><button type="button" class="lu-title" data-lu="where" title="${L('See everyone at once', '모두 한눈에 보기')}"><small>${L('Library · Characters', '라이브러리 · 캐릭터')}</small><span data-lu="count"></span></button>
+      <header class="lu-top">${renderLibraryTitle({ name: L('Library · Characters', '라이브러리 · 캐릭터'), title: L('See everyone at once', '모두 한눈에 보기'), className: 'lu-title', attributes: 'data-lu="where"', count: '', countAttributes: 'data-lu="count"' })}
         <div class="lu-tools"><input class="lu-find" data-lu="find" type="search" placeholder="${L('Find by name', '이름으로 찾기')}" autocomplete="off" aria-label="${L('Find by name', '이름으로 찾기')}">
           <button type="button" class="lu-word" data-lu="far" aria-pressed="false">${L('From far away', '멀리서 보기')}</button><button type="button" class="lu-word" data-lu="trash" aria-pressed="false">${L('Trash', '휴지통')}</button>
           <a class="lu-new" href="#composer/character-studio">${L('New character', '새 캐릭터')}</a></div></header>

@@ -7,6 +7,7 @@ import { createFolderPicker } from './folder-picker.js';
 import { createModelDownloadDialog } from './model-download.js';
 import { pageZoom } from './ui-geometry.js';
 import { appRequest } from './app-request.js';
+import { renderLibraryTitle } from './library-title.js';
 
 // Library › Models as a dial: one base model stands in the middle and the LoRAs of its family turn on an
 // arc above it. Turning the arc (wheel, drag, arrow keys) is the only way of looking around; a LoRA at the
@@ -606,7 +607,7 @@ export function createLibraryDial({ escapeHtml: esc, toast = () => {}, door = {}
       <div class="ld-side"><button type="button" data-ld-act="pick">${L('고르기', 'Pick')}</button><button type="button" data-ld-act="sheet">${L('보조 모델', 'Auxiliary models')} <i data-ld-aux-n></i></button><button type="button" data-ld-act="folders">${L('폴더 관리', 'Folders')}</button></div><div class="ld-tray"></div>
       <div class="ld-scrub"><span data-ld-what></span><div class="ld-scrub-bar"><i data-ld-dot></i></div><span class="ld-scrub-n" data-ld-count></span></div>
       <nav class="ld-strip" aria-label="${L('베이스 모델', 'Base models')}"></nav><div class="ld-vacant"></div><aside class="ld-sheet" aria-label="${L('보조 모델', 'Auxiliary models')}"></aside></div>
-      <button type="button" class="ld-crumb" data-ld-act="show" title="${L('무엇을 볼지 고르기', 'Choose what to show')}">${L('라이브러리 · 모델', 'Library · Models')}<span data-ld-total></span></button><div class="ld-show"></div>`;
+      ${renderLibraryTitle({ name: L('라이브러리 · 모델', 'Library · Models'), title: L('무엇을 볼지 고르기', 'Choose what to show'), className: 'ld-crumb', attributes: 'data-ld-act="show"', count: '', countAttributes: 'data-ld-total' })}<div class="ld-show"></div>`;
     stage = $('.ld-stage'); ringEl = $('.ld-ring'); heroEl = $('.ld-hero'); heroText = $('.ld-hero-text'); panel = $('.ld-panel'); back = $('.ld-back'); strip = $('.ld-strip'); find = $('.ld-find input'); vacant = $('.ld-vacant'); tint = $('.ld-tint'); sheet = $('.ld-sheet'); tray = $('.ld-tray');
     bind(); fit();
     door.open = id => { if (state.items.length) openById(id); else door.want = id; };

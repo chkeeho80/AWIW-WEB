@@ -242,23 +242,17 @@
 }
 
 /* ---------- Library title line ----------
-   Every Library page names itself the same way, in the same place:
-   "Library · Name" as one small lime line. */
-#main :is(.lt-word small,.lr-where,.library-disc .ld-where,.library-dial .ld-crumb,.lu-title small,.lc-crumb,.lt-id) {
-  font-size:12px !important; font-weight:600 !important; letter-spacing:.04em !important;
-  color:#d8f36a !important; text-transform:none !important;
-}
-/* Same height on every page and at every window size: the pages size themselves by --k, the title line does not. */
+   Every Library page names itself the same way, in the same place: "Library · Name" as one small lime line,
+   the count beside it in grey. One part draws it (src/library-title.js); each page only places it. */
+#main .lib-title { display:block; margin:0; padding:0; border:0; background:none; min-height:0; white-space:nowrap; text-align:left; cursor:pointer;
+  font-family:inherit; font-size:12px; font-weight:600; line-height:18px; letter-spacing:.04em; color:#d8f36a; text-transform:none; }
+#main .lib-title-picked { color:#f3f2ee; }
+#main .lib-title-n { margin-left:10px; font-weight:400; letter-spacing:.02em; color:rgba(236,231,220,.5); font-variant-numeric:tabular-nums; }
+#main .lib-title:hover .lib-title-n { color:#f3f2ee; }
+/* Where each page puts it. The pages size themselves by --k; the title line keeps one height at every window size. */
 #main .lr-where { position:relative; top:11px; }
-#main .lr-where b { display:inline; margin:0; min-height:0; font-size:inherit; letter-spacing:inherit; }
-#main .lr-where b i { display:none; }
-/* the count beside the name, the same grey everywhere */
-#main :is(.lr-where b,.library-disc .ld-where .ld-count,.library-dial .ld-crumb span,.lu-title span,.lc-crumb i,.lt-id span) { margin-left:10px; font-style:normal; font-size:12px; font-weight:400; letter-spacing:.02em; color:rgba(236,231,220,.5); font-variant-numeric:tabular-nums; }
-#main :is(.lr-where,.library-disc .ld-where,.library-dial .ld-crumb,.lu-title,.lc-crumb,.lt-id) { cursor:pointer; }
-#main :is(.lr-where,.library-disc .ld-where,.library-dial .ld-crumb,.lu-title,.lc-crumb,.lt-id):hover :is(b,span,i,.ld-count) { color:#f3f2ee; }
 #main .library-disc .ld-where { position:absolute; left:0; top:calc(44px - 40px * var(--k)); }
 #main .lu-title { position:absolute; left:0; top:calc(44px - 34px * var(--k)); }
 #main .lu-tools { margin-left:auto; }
-#main .lu-title { gap:0; align-items:baseline; padding:0; border:0; background:none; letter-spacing:0; }
-#main .lt-word small button { padding:0; border:0; background:none; font:inherit; letter-spacing:inherit; color:inherit; min-height:0; cursor:pointer; }
 #main .lc-crumb { position:absolute; left:0; top:calc(44px - 30px * var(--k)); }
+#main .lt-word small { font-size:12px; line-height:18px; }

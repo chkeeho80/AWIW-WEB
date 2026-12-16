@@ -13,6 +13,7 @@ import { createReelPick, pickAll, pickQuery, pickLabel } from './library-reel-pi
 import { pageZoom } from './ui-geometry.js';
 import { appRequest } from './app-request.js';
 import { watchLibraryList } from './library-watch.js';
+import { renderLibraryTitle } from './library-title.js';
 
 const L = (ko, en) => getLocale() === 'ko' ? ko : en;
 const KINDS = ['music', 'voice', 'radio', 'other'];
@@ -63,7 +64,7 @@ export function createLibraryDisc({ escapeHtml: esc, toast = () => {}, door = {}
   const picker = createReelPick({ ask, escapeHtml: esc, toast, media: 'audio', onPick: next => { pick = next; root.classList.remove('is-layer'); title(); close(true); reload(); } });
   const folders = createReelFolders({ ask, escapeHtml: esc, toast, media: 'audio', onChanged: () => reload() });
   const layerOpen = () => picker.isOpen() || folders.isOpen() || !!more;
-  const title = () => { const text = pickLabel(pick, 'audio'); $('.ld-picked').textContent = text ? ' › ' + text : ''; };
+  const title = () => { const text = pickLabel(pick, 'audio'); $('[data-ld-picked]').textContent = text ? ' › ' + text : ''; };
   function openLayer(which) { close(true); hush(); root.classList.add('is-layer'); if (which === 'pick') picker.open($('.lr-pick'), pick); else folders.open($('.lr-folders:not(.lr-pick)')); }
   function closeLayer() { const did = picker.escape() || folders.close(); if (!picker.isOpen() && !folders.isOpen()) root.classList.remove('is-layer'); return did; }
 
@@ -90,7 +91,7 @@ export function createLibraryDisc({ escapeHtml: esc, toast = () => {}, door = {}
     if (order === 'length') list.sort((a, b) => a.duration - b.duration || a.i - b.i);
     S.forEach(s => { s.li = -1; }); list.forEach((s, j) => { s.li = j; });
     const at = keep ? list.findIndex(s => s.id === keep) : -1; ft = at >= 0 ? at : 0; if (at < 0) f = ft; shown = null;
-    $('.ld-count').textContent = list.length === total ? String(total) : list.length + ' / ' + total;
+    $('[data-ld-count]').textContent = list.length === total ? String(total) : list.length + ' / ' + total;
   }
   function kinds() {
     const n = k => S.filter(s => s.kind === k).length, words = [['all', L('모두', 'All'), S.length], ...KINDS.filter(n).map(k => [k, kindName(k), n(k)])];
@@ -405,7 +406,7 @@ export function createLibraryDisc({ escapeHtml: esc, toast = () => {}, door = {}
   function mount(element) {
     root = element; root.className = 'library-disc is-loading'; token++; S = []; list = []; total = 0; f = ft = 0; O = 0; opened = false; choosing = false; chosen.clear(); more = null; naming = false; loading = true; hover = sounding = shown = null; query = ''; found = null; hintKey = ''; calm = isMotionReduced(); unlocked = !!navigator.userActivation?.hasBeenActive;
     root.innerHTML = `<canvas class="ld-wave"></canvas>
-      <header class="ld-top"><button type="button" class="ld-where" data-ld="pick" title="${L('무엇을 볼지 고르기', 'Choose what to show')}">${L('라이브러리 · 음악·음성', 'Library · Music & voice')}<span class="ld-count"></span><em class="ld-picked"></em></button><span class="ld-grow"></span>
+      <header class="ld-top">${renderLibraryTitle({ name: L('라이브러리 · 음악·음성', 'Library · Music & voice'), title: L('무엇을 볼지 고르기', 'Choose what to show'), className: 'ld-where', attributes: 'data-ld="pick"', count: '', countAttributes: 'data-ld-count', picked: true, pickedAttributes: 'data-ld-picked' })}<span class="ld-grow"></span>
         <nav class="ld-words ld-kinds"></nav><nav class="ld-words"><button type="button" data-ld-order="recent" class="${order === 'recent' ? 'is-on' : ''}">${L('최근순', 'Newest')}</button><button type="button" data-ld-order="length" class="${order === 'length' ? 'is-on' : ''}">${L('길이순', 'By length')}</button></nav>
         <nav class="ld-words"><button type="button" data-ld="choose">${L('고르기', 'Choose')}</button><button type="button" data-ld="folders">${L('폴더', 'Folders')}</button></nav>
         <input class="ld-find" type="search" autocomplete="off" spellcheck="false" placeholder="${L('이름, 분위기, 가사로 찾기', 'Find by name, mood or lyrics')}"></header>
