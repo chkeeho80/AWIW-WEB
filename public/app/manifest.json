@@ -1,7 +1,7 @@
 {
   "version": 1,
   "esbuildVersion": "0.28.2",
-  "sourceIndexSha256": "a0b09432b53111d4b6f2e41e846e2e202f61705a3b2a03230d7abaa9b318f141",
+  "sourceIndexSha256": "56ac9f2abc1a25436202e473c2e2c36d3a4c9b9fd95bf11e646156aaea129e09",
   "sources": [
     {
       "path": "package-lock.json",
@@ -61,7 +61,7 @@
     },
     {
       "path": "src/asset-library-controls.css",
-      "sha256": "4ff356e5423c265de6d294cd7ab7b1973ded6ddc0484360a905269f0ed4ba431"
+      "sha256": "e3bc05332e30a997f4641c87314eac918812febe984d329fc66cfbbe97546932"
     },
     {
       "path": "src/asset-move.js",
@@ -88,12 +88,8 @@
       "sha256": "6c83885e052353b8e3e497c01d3731ce0676fe7a5bda00b0fd9bc259a27e5965"
     },
     {
-      "path": "src/assets-list-regions.css",
-      "sha256": "12e88eb8111f161d13c42af12805f0df969d8b90a87508f13e1e452866633a7e"
-    },
-    {
       "path": "src/assets-workbench.css",
-      "sha256": "34759086a583f3a728d15781172d8c7941f385177a30be76d6d90038ad9a0aae"
+      "sha256": "f80ae92f297410c5e54a9099c8e15f6fa2de7969d397712c730a3bb645a3021c"
     },
     {
       "path": "src/browser-preferences.js",
@@ -809,7 +805,7 @@
     },
     {
       "path": "src/gallery.css",
-      "sha256": "76fb3581bccf15964792e4c3b7ffed816c92fd7e216b6761669d3d3d851ca0a9"
+      "sha256": "68f2597926888dd936701c89522858dfce7c8b0c595c00b2c0f209800ffd9dc0"
     },
     {
       "path": "src/global-task-status.js",
@@ -968,10 +964,6 @@
       "sha256": "b35b2067ed608075ecd6ebadd819907f7d67adc19ba94fbba87b2957ba1ce792"
     },
     {
-      "path": "src/library-dock.css",
-      "sha256": "6d517c06acabd2f077619d7baf4eed7068f5833d9ed95cea698804c1c6fc7984"
-    },
-    {
       "path": "src/library-lineup.js",
       "sha256": "5035dc9497d90384b33656c97dcb4f48cee8c1aae538e762b6892b3429ae76ac"
     },
@@ -997,7 +989,7 @@
     },
     {
       "path": "src/library-v2.css",
-      "sha256": "96f102dbcd770118a6b2e509e503c397772f62589c8ebc980929ee76d15f34a5"
+      "sha256": "e3b5612d45f6ad5a91f62abc0a56b8be0d414e88241b534e0dd5ad50be4d8a3e"
     },
     {
       "path": "src/library-watch.js",
@@ -2306,8 +2298,8 @@
     },
     {
       "path": "public/app/styles-01.css",
-      "size": 63174,
-      "sha256": "fb363ee79e1dc2c187182873bfa8ca77065579b0c243fdfa0965c3658ea04b52"
+      "size": 61129,
+      "sha256": "ec78ef04db2206954f488bc44398647a4a0d1a9bd2a2f59efbf084523dd20309"
     },
     {
       "path": "public/app/styles-02.css",
@@ -2321,13 +2313,13 @@
     },
     {
       "path": "public/app/styles-04.css",
-      "size": 47566,
-      "sha256": "aa2a1066ac4685376cd6181279461760337b143bb3d4d7817967f65509c08bd6"
+      "size": 42684,
+      "sha256": "6ae2894e1b4fbd77af63781b9c58cb08eb4e51a5639e334435d08b95b4e32af6"
     },
     {
       "path": "public/app/styles-05.css",
-      "size": 92181,
-      "sha256": "ed056b598a74c4c07a4a112c0f918a1d7d9453a5c7e74fa17b3e608635d19b57"
+      "size": 75362,
+      "sha256": "fd74b656e5cd0428e71597f91c53e9020ae88775da27336eaf44bbc44f634865"
     },
     {
       "path": "public/app/styles-06.css",
@@ -2371,8 +2363,8 @@
     },
     {
       "path": "public/app/styles-14.css",
-      "size": 34597,
-      "sha256": "9ac4eca41174ef9f5417b39ebcc09855fc5495b3f76394c2b8cda67f57d2b44f"
+      "size": 4220,
+      "sha256": "6a4a7974dc9f249f1ea087410ab59d1ef7a7eaa2307b73879d8373a3175f38b1"
     },
     {
       "path": "public/app/styles-15.css",
@@ -2428,8 +2420,7 @@
         "/src/composer-controls.css",
         "/src/composer-workbench.css",
         "/src/composer-workbar.css",
-        "/src/assets-workbench.css",
-        "/src/assets-list-regions.css"
+        "/src/assets-workbench.css"
       ]
     },
     {
@@ -2502,7 +2493,6 @@
       "file": "/public/app/styles-14.css",
       "sources": [
         "/src/library-v2.css",
-        "/src/library-dock.css",
         "/src/system-v2.css"
       ]
     },
