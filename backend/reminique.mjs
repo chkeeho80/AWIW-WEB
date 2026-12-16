@@ -303,7 +303,7 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
           return {data};
         }
         const data=await memoryHistory.modelExperience.report(body,signal);
-        for(const field of ['imageChoices','videoChoices']){
+        for(const field of ['imageChoices','videoChoices','musicChoices']){
           const choices=memoryHistory[field];
           if(!data.writerMode||!choices)continue;
           if(body.action!=='read')choices.discard();

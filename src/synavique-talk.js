@@ -112,8 +112,9 @@ export function createSynaviqueWorkspace({ toast = () => {}, icon = () => '', es
     root.querySelectorAll('[data-ref]').forEach(node => { refs[node.dataset.ref] = node; });
     suggestion=createImageSuggestion({box:refs.suggestion,frame:refs.frame,request,tr});
     refs.frame.addEventListener('load',refreshSuggestion,true);
-    refs.frame.addEventListener('playing',startVideoComparison,true);
-    document.addEventListener('visibilitychange',resetVideoExposure);
+    refs.frame.addEventListener('playing',startComparison,true);
+    refs.frame.addEventListener('volumechange',resetPlayback,true);
+    document.addEventListener('visibilitychange',resetPlayback);
     remembrance = createCreativeChoice({root,request,esc,fail,trigger:refs.memory,provider:()=>answering,onChange:busy=>{handoff?.paint(busy);pairs?.sync();refreshSuggestion();}});
     handoff=createWorkChoice({root,trigger:refs.work,request,esc,fail,room:()=>roomId,openRoom,
       auto:()=>remembrance.current()?.mode==='auto',hasDraft:()=>!!(refs.input.value.trim()||staged.length),
@@ -183,7 +184,7 @@ export function createSynaviqueWorkspace({ toast = () => {}, icon = () => '', es
   }
   function media(item, cls, extra = '') {
     if (item.mediaType === 'video') return `<video class="${cls}" src="${esc(item.src)}" ${cls.includes('syt-main') ? 'controls' : 'muted'} playsinline preload="metadata" ${extra}></video>`;
-    if (item.mediaType === 'audio') return `<div class="${cls} syt-audio" ${extra}><b>${esc(item.title || tr('Sound', '소리'))}</b><audio src="${esc(item.src)}" controls preload="metadata"></audio></div>`;
+    if (item.mediaType === 'audio') return `<div class="${cls} syt-audio" ${extra}><b>${esc(item.title || tr('Sound', '소리'))}</b>${cls.includes('syt-main')?`<audio src="${esc(item.src)}" controls preload="metadata"></audio>`:''}</div>`;
     return `<img class="${cls}" src="${esc(item.src)}" alt="${esc(item.title)}" ${extra}>`;
   }
   function paintStage(list) {
@@ -195,7 +196,7 @@ export function createSynaviqueWorkspace({ toast = () => {}, icon = () => '', es
       const order=previous?.length===choosing.items.length?previous:choosing.items.map((_,i)=>i);
       pickOrder.set(choosing.key, order);
       frame = choosing.items.map((item, i) => { const k = (pickOrder.get(choosing.key) || order).indexOf(i), pos = k === 0 ? 'centre' : k === 1 ? 'right' : k === choosing.items.length - 1 ? 'left' : 'out';
-        if(pos==='centre'&&item.mediaType==='video')return `<div class="syt-shot" data-pos="centre" data-i="${i}">${media(item,'syt-pic syt-main')}</div>`;
+        if(pos==='centre'&&['video','audio'].includes(item.mediaType))return `<div class="syt-shot" data-pos="centre" data-i="${i}">${media(item,'syt-pic syt-main')}</div>`;
         return `<button type="button" class="syt-shot" data-act="turn" data-i="${i}" data-pos="${pos}">${media(item, 'syt-pic')}</button>`; }).join(''); }
     else if (current) frame = `<div class="syt-shot" data-pos="centre"${current.mediaType === 'image' ? ' data-act="big"' : ''}>${media(current, 'syt-pic syt-main')}</div>`;
     const key = (choosing ? 'p' + choosing.key + (pickOrder.get(choosing.key) || []).join() : 'c' + (current?.id || '')) + list.length;
@@ -232,41 +233,48 @@ export function createSynaviqueWorkspace({ toast = () => {}, icon = () => '', es
     if(shown)suggestion?.update({room:roomId,message:choosing.messageId,shown,revision:option.revision});
     else suggestion?.update(null);
   }
-  function resetVideoExposure(){
-    if(exposed?.video)exposed.video=null;
-    if(!document.hidden&&exposed?.started)videoExposure();
+  const playerSelector='[data-pos="centre"] :is(video.syt-pic,audio)';
+  function resetPlayback(event){
+    if(event?.type==='volumechange'&&(!event.target.matches('audio')||event.target!==refs.frame.querySelector(playerSelector)))return;
+    if(exposed?.player)exposed.player=null;
+    if(document.hidden)return;
+    const centre=refs.frame.querySelector(playerSelector);
+    if(centre&&!centre.paused)startComparison(event);
   }
-  function videoExposure(){
-    if(!choosing||!roomId||document.hidden||choosing.items.length<2||choosing.items.length>6||
-       !choosing.items.every(item=>item.assetId&&item.mediaType==='video'))return;
-    const centre=refs.frame.querySelector('[data-pos="centre"] video.syt-pic');
-    const current=centre&&choosing.items[Number(centre.parentElement.dataset.i)];
-    if(!current||!centre.getClientRects().length||!centre.videoWidth||centre.error)return;
+  function playbackExposure(){
+    const kind=choosing?.items[0]?.mediaType;
+    if(!['audio','video'].includes(kind)||!roomId||document.hidden||choosing.items.length<2||choosing.items.length>6||
+       !choosing.items.every(item=>item.assetId&&item.mediaType===kind))return;
+    const centre=refs.frame.querySelector(playerSelector);
+    const current=centre&&choosing.items[Number(centre.closest('[data-i]')?.dataset.i)];
+    if(!current||!centre.getClientRects().length||centre.error)return;
+    if(kind==='audio'?(centre.muted||!centre.volume):!centre.videoWidth)return;
     const key=JSON.stringify([roomId,choosing.key,choosing.items.map(x=>[x.id,x.revision])]);
     if(exposed?.key!==key)exposed={key,seen:new Set()};
     // Count only time actually played on the visible centre card.
     let played=0;
     for(let i=0;i<centre.played.length;i++)played+=centre.played.end(i)-centre.played.start(i);
-    if(exposed.video!==centre){
-      exposed.video=centre;
+    if(exposed.player!==centre){
+      exposed.player=centre;
       exposed.start=played;
     }
-    if(played-exposed.start>=.25)exposed.seen.add(current.id);
+    if(played-exposed.start>=(kind==='audio'?1:.25))exposed.seen.add(current.id);
     return exposed;
   }
-  function startVideoComparison(event){
-    if(!event.isTrusted||event.target!==refs.frame.querySelector('[data-pos="centre"] video.syt-pic'))return;
-    const view=videoExposure();
+  function startComparison(event){
+    if(!event.isTrusted||(event.type==='playing'&&event.target!==refs.frame.querySelector(playerSelector)))return;
+    const view=playbackExposure();
     if(!view||view.started)return;
     view.started=true;
-    void request(`/rooms/${roomId}/messages/${choosing.messageId}/video-comparison`,
+    const domain=choosing.items[0].mediaType==='audio'?'music':'video';
+    void request(`/rooms/${roomId}/messages/${choosing.messageId}/${domain}-comparison`,
       {method:'POST',body:{shown:choosing.items.map(x=>x.id)}}).catch(()=>{});
   }
   function shownCards(event) {
     if(!choosing || (event&&!event.isTrusted) || document.hidden) return;
     const {key,items}=choosing;
-    if(items[0]?.mediaType==='video'){
-      const view=videoExposure();
+    if(['video','audio'].includes(items[0]?.mediaType)){
+      const view=playbackExposure();
       if(view?.started&&items.every(item=>view.seen.has(item.id)))return items.map(item=>item.id);
       return;
     }
@@ -627,8 +635,9 @@ export function createSynaviqueWorkspace({ toast = () => {}, icon = () => '', es
   let onLanguage = null;
   function unmount() {
     refs.frame?.removeEventListener('load',refreshSuggestion,true);
-    refs.frame?.removeEventListener('playing',startVideoComparison,true);
-    document.removeEventListener('visibilitychange',resetVideoExposure);
+    refs.frame?.removeEventListener('playing',startComparison,true);
+    refs.frame?.removeEventListener('volumechange',resetPlayback,true);
+    document.removeEventListener('visibilitychange',resetPlayback);
     suggestion?.reset();suggestion=null;
     exposed=null;
     question?.dispose();question=null;

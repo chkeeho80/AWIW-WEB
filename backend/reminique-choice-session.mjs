@@ -9,10 +9,10 @@ export const liveItems=message=>message.mediaPreviews.filter(item=>item.status!=
 export const fingerprint=items=>JSON.stringify(items.map(x=>[x.id,x.assetId,x.revision]));
 
 
-// Previews and video files have different owners. Both must bind a forecast
+// Previews and playable files have different owners. All must bind a forecast
 // to exactly one complete, ordered set of still-eligible asset revisions.
-export function createChoiceSession({engine,scope,open,dataDir,resultAssets,libraryIds,now}){
-  const kind=engine.scope.domain, pending=new Map();
+export function createChoiceSession({engine,mediaType=engine.scope.domain,scope,open,dataDir,resultAssets,libraryIds,now}){
+  const pending=new Map();
   function release(id,keep=false) {
     const batch=pending.get(id);
     if(batch){
@@ -32,7 +32,7 @@ export function createChoiceSession({engine,scope,open,dataDir,resultAssets,libr
        (room.purpose??'general')!=='general'||room.deletedAt)return;
     const items=liveItems(message),ids=items.map(x=>x.assetId);
     if(items.length<2||items.length>6||new Set(ids).size!==items.length||
-        items.some(x=>x.source!=='asset'||x.mediaType!==kind||!x.revision||!x.assetId))return;
+        items.some(x=>x.source!=='asset'||x.mediaType!==mediaType||!x.revision||!x.assetId))return;
     const current=scope();
     if(!current)return;
     const id=key(room.id,message.id),stamp=fingerprint(items);
@@ -64,7 +64,7 @@ export function createChoiceSession({engine,scope,open,dataDir,resultAssets,libr
       }finally{catalog.close();}
     }
     for(const item of resultAssets(ids)){
-      if(item.mediaType!==kind||item.availability!=='available'||!item.signature||blocked.has(item.id))continue;
+      if(item.mediaType!==mediaType||item.availability!=='available'||!item.signature||blocked.has(item.id))continue;
       const version=revisionKey(item.id,item.signature);
       if(!tests.has(version))rows.set(item.id,version);
     }

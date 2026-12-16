@@ -46,7 +46,8 @@ export async function recordPick({roomId,messageId,previewId,store,gallery,media
   const item=find();
   if (!item) return;
   let pending,trial;
-  const brain=item.mediaType==='video'?memoryHistory.videoChoices:item.mediaType==='image'?memoryHistory.imageChoices:null;
+  const brain=item.mediaType==='audio'?memoryHistory.musicChoices:
+    item.mediaType==='video'?memoryHistory.videoChoices:item.mediaType==='image'?memoryHistory.imageChoices:null;
   try { if(brain)pending=brain.take(roomId,store.getMessage(roomId,messageId),shown,seenSuggestion); }
   catch { /* The explicit journal entry is independent of prediction. */ }
   const verified=await mediaOwner({operation:'verify',roomId,messageId,item,signal});

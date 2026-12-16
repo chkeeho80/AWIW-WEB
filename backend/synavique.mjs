@@ -747,14 +747,15 @@ export async function createSynaviqueService({ dataDir, memoryHistory, workMemor
         const preview = await materialOwner('preview', roomId, id);
         return { buffer: preview.bytes, mime: preview.mime, cacheKey: '' };
       }
-      const comparison=path.match(/^\/api\/synavique\/rooms\/([A-Za-z0-9_-]+)\/messages\/([A-Za-z0-9_-]+)\/video-comparison$/);
+      const comparison=path.match(/^\/api\/synavique\/rooms\/([A-Za-z0-9_-]+)\/messages\/([A-Za-z0-9_-]+)\/(video|music)-comparison$/);
       if(comparison&&method==='POST'){
-        if(!isWorkspaceRequest())throw synaviqueError('Use the local video chooser.',403,'LOCAL_ONLY');
-        const [,roomId,messageId]=comparison;
+        if(!isWorkspaceRequest())throw synaviqueError('Use the local media chooser.',403,'LOCAL_ONLY');
+        const [,roomId,messageId,domain]=comparison;
+        const choices=domain==='video'?memoryHistory?.videoChoices:memoryHistory?.musicChoices;
         const room=store.getRoom(roomId),message=store.getMessage(roomId,messageId);
-        if(mediaOwner&&memoryHistory?.videoChoices){
+        if(mediaOwner&&choices){
           const verify=(item,signal)=>mediaOwner({operation:'verify',roomId,messageId,item,signal});
-          try{await memoryHistory.videoChoices.observe({room,message,shown:body?.shown,verify,signal});}
+          try{await choices.observe({room,message,shown:body?.shown,verify,signal});}
           catch{ /* A missing, busy or undecodable clip never blocks a choice. */ }
         }
         // No winner or prediction availability is exposed before the pick.

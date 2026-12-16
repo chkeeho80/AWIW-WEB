@@ -1,5 +1,6 @@
 import { pictureKnowledge } from './reminique-knowledge.mjs';
-import { intentHistory, pairingSignalIds } from './reminique-lora-pairs.mjs';
+import { intentHistory } from './reminique-lora-pairs.mjs';
+import { pairingSignalIds } from './reminique-library-scope.mjs';
 import { openGalleryDatabase } from './gallery-schema.mjs';
 import { promises as fs, constants, watch as watchDirectory } from 'node:fs';
 import path from 'node:path';

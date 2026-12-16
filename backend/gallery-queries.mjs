@@ -1,5 +1,6 @@
 import path from 'node:path';
 import { galleryMetadataRevisionSql } from './gallery-metadata.mjs';
+import { galleryAudioClassification } from './gallery-audio-kind.mjs';
 import { AUDIO_FORMATS, VIDEO_FORMATS } from './gallery-media-types.mjs';
 import { normalizeSearch } from './gallery-search.mjs';
 import { galleryTagKey, normalizeGalleryTag } from './gallery-tags.mjs';
@@ -98,19 +99,7 @@ export function createGalleryQueries({ db, searchIndex, presenceIndex, isScannin
   let folderCache = Object.create(null);
   const facetCache = new Map();
   const classificationRevision=facetRevision||createGalleryFacetRevision(db);
-  const hasAudioReceipts = !!db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='gallery_music_generations'").get();
-  const audioReceiptKind = `CASE WHEN json_valid(g.generation) THEN CASE
-    WHEN json_extract(g.generation,'$.kind') IN ('voice','radio') THEN json_extract(g.generation,'$.kind')
-    WHEN json_type(g.generation,'$.settings.style')='text' AND json_type(g.generation,'$.settings.lyrics')='text' THEN 'music'
-    ELSE 'other' END ELSE 'other' END`;
-  const cachedAudioReady = `i.metadata_signature<>'' AND i.metadata_signature=i.signature AND i.metadata_revision=${galleryMetadataRevisionSql('i.')}
-    AND NOT EXISTS(SELECT 1 FROM preparation ap WHERE ap.image_id=i.id AND ap.signature=i.signature AND ap.metadata_state IN ('failed','skipped')) AND json_valid(i.metadata)`;
-  const cachedAudioKind = `CASE WHEN ${cachedAudioReady} THEN CASE
-    WHEN json_type(i.metadata,'$.voice.settings.text')='text' AND COALESCE(json_type(i.metadata,'$.voice.settings.modelId'),json_type(i.metadata,'$.voice.settings.model'))='text' THEN 'voice'
-    WHEN json_type(i.metadata,'$.radio.settings.cast')='array' AND json_type(i.metadata,'$.radio.settings.lines')='array' THEN 'radio'
-    WHEN json_type(i.metadata,'$.music.settings.style')='text' AND json_type(i.metadata,'$.music.settings.lyrics')='text' THEN 'music'
-    ELSE 'other' END ELSE 'other' END`;
-  const audioKindExpression = `COALESCE(${hasAudioReceipts?`NULLIF((SELECT ${audioReceiptKind} FROM gallery_music_generations g WHERE g.image_id=i.id AND g.signature=i.signature),'other'),`:''}${cachedAudioKind},'other')`;
+  const {hasAudioReceipts,cachedAudioReady,audioKindExpression}=galleryAudioClassification(db);
   let audioInventoryCache;
   const databaseRevision = () => `${db.prepare('SELECT total_changes() AS n').get().n}:${db.prepare('PRAGMA data_version').get().data_version}`;
   // What a sound is called when nobody named it: a song by the first line of its chorus (as Create > Music shows it),

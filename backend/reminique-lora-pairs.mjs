@@ -3,8 +3,8 @@ import { creationGraph, receiptKey } from './reminique-creation.mjs';
 import { revisionKey, verifiedTests } from './reminique-evidence.mjs';
 import { GALLERY_RELATIONS_REVISION } from './gallery-relations-index.mjs';
 import { galleryMetadataRevisionSql } from './gallery-metadata.mjs';
-import { galleryMediaTypeSql } from './gallery-media-types.mjs';
-import { galleryLibraryScope } from './gallery-library-scope.mjs';
+import { libraryPictures, pairingSignalIds } from './reminique-library-scope.mjs';
+export { pairingSignalIds };
 
 const inputRoles=new Set(['original','reference','input']);
 const key=(room,message,asset)=>JSON.stringify([room,message,asset]);
@@ -46,26 +46,6 @@ export async function pictureSignals({db,creations,conversations,dataDir,signal,
 }
 
 const testOutput=(row,experience)=>experience.tests?.size&&experience.tests.has(revisionKey(row.id,row.signature));
-
-// Use the general library, including its managed output path. Unlike a
-// listing, a pairing must be reproducible. As with reminiquePicture and
-// the visual index, wait for a completed scan and skip paused sources.
-function libraryPictures(media='image') {
-  if(media!=='image'&&media!=='video')throw new TypeError('Expected a visual medium');
-  const scope=galleryLibraryScope({},'i.');
-  return {sql:`i.availability='available' AND s.status='ready' AND ${galleryMediaTypeSql('i.')}='${media}'
-    AND ${scope.sql}`,args:scope.args};
-}
-
-// Picks live in the memory store. Check their IDs on the Gallery connection
-// that owns both the live character projection and the production links.
-export function pairingSignalIds(db,ids,tests,media) {
-  const scope=libraryPictures(media), allowed=new Set();
-  const rows=db.prepare(`SELECT i.id,i.signature FROM images i JOIN sources s ON s.id=i.source_id
-    WHERE i.id IN (SELECT value FROM json_each(?)) AND ${scope.sql}`).iterate(JSON.stringify(ids),...scope.args);
-  for(const row of rows)if(!testOutput(row,{tests}))allowed.add(row.id);
-  return allowed;
-}
 
 // History, visual examples and shared counts must all use the same current
 // relationship documents. Bind the library parameters before the exclusions.

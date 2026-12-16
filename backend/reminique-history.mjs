@@ -10,6 +10,7 @@ import { patternControls } from './reminique-patterns.mjs';
 import { createWorkSignals } from './reminique-signals.mjs';
 import { createModelExperience, setupModelExperience } from './reminique-model-experience.mjs';
 import { createVideoChoices } from './reminique-video-choices.mjs';
+import { createMusicChoices } from './reminique-music-choices.mjs';
 import { createImageChoices } from './reminique-image-choices.mjs';
 
 const valid = id => typeof id==='string' && /^[\w-]{1,200}$/.test(id);
@@ -106,13 +107,15 @@ function changes(kind, previous, current, started) {
   return events;
 }
 
-export function createMemoryHistory({dataDir,allowPictureSuggestion,resultAsset,resultAssets,workMedia,videoLibrary}) {
+export function createMemoryHistory({dataDir,allowPictureSuggestion,resultAsset,resultAssets,workMedia,videoLibrary,musicLibrary}) {
   let db, closed=false, incomplete=false;
   const signals=createWorkSignals();
   const modelExperience=createModelExperience({open,status,allowPictureSuggestion,resultAsset,resultAssets,workMedia});
   const imageChoices=createImageChoices({open,dataDir,resultAssets,allowPictureSuggestion,scope:modelExperience.imageChoiceScope});
   const videoChoices=createVideoChoices({open,dataDir,resultAssets,workMedia,libraryIds:videoLibrary,scope:modelExperience.videoChoiceScope});
-  const discardChoices=()=>{imageChoices.discard();videoChoices.discard();};
+  const musicChoices=createMusicChoices({open,dataDir,resultAssets,workMedia,libraryIds:musicLibrary,scope:modelExperience.musicChoiceScope});
+  const choices=new Map([['image',imageChoices],['video',videoChoices],['music',musicChoices]]);
+  const discardChoices=()=>{for(const engine of choices.values())engine.discard();};
   const started=new Date().toISOString();
   function open() {
     if (closed) throw new Error('History closed.');
@@ -166,7 +169,7 @@ export function createMemoryHistory({dataDir,allowPictureSuggestion,resultAsset,
         const added=insert.run(at,owner,action,asset,was,now,anchor,asset,action==='refined'?anchor:'');
         if (added.changes) {
           if (action==='picked' && trial) {
-            try { (trial.domain==='video'?videoChoices:imageChoices).save(added.lastInsertRowid,trial); }
+            try { choices.get(trial.domain)?.save(added.lastInsertRowid,trial); }
             catch { /* Optional predictions never block the real choice. */ }
           }
           saved.push({owner,action});
@@ -378,6 +381,6 @@ export function createMemoryHistory({dataDir,allowPictureSuggestion,resultAsset,
     }catch(error){connection.exec('ROLLBACK');throw error;}
   }
   return { commit, message, saved, choice, status, read, setRecording, exclude, allowsReason, clarifyCompanion, signals,
-    modelExperience,imageChoices,videoChoices,
+    modelExperience,imageChoices,videoChoices,musicChoices,
     close(){ closed=true; modelExperience.discardControls(); discardChoices(); db?.close(); } };
 }

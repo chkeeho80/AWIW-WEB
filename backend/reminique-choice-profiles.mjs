@@ -34,3 +34,15 @@ export const videoProfile=Object.freeze({
       ['duration',spread(v=>v[9])],['sound',spread(v=>v[10])]]);
   },
 });
+
+export const musicProfile=Object.freeze({
+  domain:'music',schema:'excerpts-v1',width:7,scale:100,
+  classify(candidates){
+    const span=i=>{
+      const values=candidates.map(c=>c.values[i]);
+      return Math.max(...values)-Math.min(...values);
+    };
+    return strongest([['pulse',span(0)],['rhythm',span(1)],['brightness',span(2)],
+      ['dynamics',span(3)],['arc',Math.max(span(4),span(5))],['duration',span(6)]]);
+  },
+});
