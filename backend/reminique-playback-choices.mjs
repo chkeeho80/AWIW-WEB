@@ -1,3 +1,4 @@
+import { choiceDomains } from './reminique-choice-domains.mjs';
 import { createChoiceEngine } from './reminique-choice-engine.mjs';
 import { createChoiceSession, liveItems } from './reminique-choice-session.mjs';
 import { verifiedTests } from './reminique-evidence.mjs';
@@ -5,7 +6,7 @@ import { isWorkspaceRequest } from './reminique-assist.mjs';
 
 // Only these internal domains may be interpolated as SQL identifiers.
 function checkedDomain(name){
-  if(name!=='video'&&name!=='music')throw new TypeError('Unknown playback domain');
+  if(name==='image'||!choiceDomains.includes(name))throw new TypeError('Unknown playback domain');
   return name;
 }
 export function setupPlaybackChoices(db,profile){
@@ -29,21 +30,23 @@ export function setupPlaybackChoices(db,profile){
       WHEN OLD.action='picked' BEGIN DELETE FROM memory_${domain}_choices WHERE seq=OLD.seq; END;`);
   }
 }
-export function createPlaybackChoices({profile,mediaType,features,prepare}){
+export function createPlaybackChoices({profile,mediaType,features,prepare,sameGroup=false}){
   const domain=checkedDomain(profile.domain);
   const engine=createChoiceEngine(profile);
   const {lifetime,limit}=engine;
   return function create({open,scope,dataDir,resultAssets,workMedia,libraryIds,now=Date.now,measure=features}){
-    const session=createChoiceSession({engine,mediaType,scope,open,dataDir,resultAssets,libraryIds,now});
-    const {pending,release,snapshots,take,validate,discard}=session;
+    const session=createChoiceSession({engine,mediaType,scope,open,dataDir,resultAssets,libraryIds,sameGroup,now});
+    const {pending,release,snapshots,snapshotGroups,take,validate,discard}=session;
     function history(tests,extra=[]){
       const rows=open().prepare(`SELECT c.* FROM memory_${domain}_choices c JOIN memory_events e ON e.seq=c.seq
         WHERE c.schema=? AND c.at>? AND c.at<=? AND e.action='picked' ORDER BY c.seq DESC LIMIT ?`)
         .all(engine.scope.schema,now()-lifetime,now(),limit).reverse().map(r=>({...r,...engine.scope,
           candidates:JSON.parse(r.candidates),review:JSON.parse(r.review)}));
       const ids=[...new Set([...extra,...rows.flatMap(r=>r.candidates.map(c=>c.id))])];
-      const live=ids.length?snapshots(ids,tests):new Map();
-      return {live,rows:rows.filter(r=>r.candidates.every(c=>live.get(c.id)===c.version))};
+      if(!ids.length)return {live:new Map(),rows:[]};
+      const {rows:live,accepts}=snapshotGroups(ids,tests);
+      return {live:accepts(extra)?live:new Map(),rows:rows.filter(r=>
+        accepts(r.candidates.map(c=>c.id))&&r.candidates.every(c=>live.get(c.id)===c.version))};
     }
 
     // Only one background measurement at a time. A pick, withdrawal or timeout

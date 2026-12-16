@@ -1,3 +1,4 @@
+import { choiceEngines } from './reminique-choice-domains.mjs';
 import { keyOf, receiptKey } from './reminique-creation.mjs';
 
 const id=value=>typeof value==='string' && /^[a-zA-Z0-9][\w-]{0,199}$/.test(value);
@@ -45,13 +46,18 @@ export async function recordPick({roomId,messageId,previewId,store,gallery,media
   };
   const item=find();
   if (!item) return;
-  let pending,trial;
-  const brain=item.mediaType==='audio'?memoryHistory.musicChoices:
-    item.mediaType==='video'?memoryHistory.videoChoices:item.mediaType==='image'?memoryHistory.imageChoices:null;
-  try { if(brain)pending=brain.take(roomId,store.getMessage(roomId,messageId),shown,seenSuggestion); }
-  catch { /* The explicit journal entry is independent of prediction. */ }
+  let trial;
+  const pending=[];
+  // Consume every pending forecast before awaiting verification. Never score
+  // a choice if more than one engine claims the same audio comparison.
+  for(const engine of choiceEngines(memoryHistory,item.mediaType)){
+    try {
+      const batch=engine.take(roomId,store.getMessage(roomId,messageId),shown,seenSuggestion);
+      if(batch)pending.push({engine,batch});
+    } catch { /* A real choice is independent of a prediction. */ }
+  }
   const verified=await mediaOwner({operation:'verify',roomId,messageId,item,signal});
-  try { if(pending)trial=await brain.validate(pending,store.getMessage(roomId,messageId),item.assetId); }
+  try { if(pending.length===1)trial=await pending[0].engine.validate(pending[0].batch,store.getMessage(roomId,messageId),item.assetId); }
   catch { /* Missing alternatives are not evidence. */ }
   const live=find();
   if (!live || live.assetId!==item.assetId || live.revision!==item.revision ||

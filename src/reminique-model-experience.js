@@ -343,24 +343,29 @@ export function renderModelExperience(data,L,esc) {
       return `<section><strong>${esc(items[0].name)}</strong>${items.map(measure).join('')}</section>`;
     }).join('');
   }
-  function playbackPredictions(c,music=false){
+  function playbackPredictions(c,kind){
     if(!c?.total)return '';
     const j=c.judgment;
-    const labels=music?{
+    const audio=kind!=='video';
+    const title={voice:L('레미의 음성 선택 예측','Remi’s voice predictions'),
+      music:L('레미의 음악 선택 예측','Remi’s music predictions'),video:L('레미의 영상 선택 예측','Remi’s video predictions')};
+    const labels=audio?{
+      pitch:L('목소리 높이','Pitch'),intonation:L('억양 변화','Intonation'),pause:L('말 사이의 쉼','Pauses'),
       pulse:L('규칙적인 박동','Regular pulse'),rhythm:L('리듬의 강세','Rhythmic accents'),brightness:L('음색의 밝기','Tonal brightness'),
       dynamics:L('강약 변화','Dynamics'),arc:L('곡의 전개','Energy contour'),duration:L('길이','Duration'),mixed:L('복합','Mixed'),
     }:{motion:L('움직임','Motion'),duration:L('길이','Duration'),sound:L('오디오 트랙','Audio track'),
       color:L('색감','Color'),light:L('밝기와 대비','Lighting'),aspect:L('화면 비율','Aspect ratio'),mixed:L('복합','Mixed')};
-    return `<section><strong>${music?L('레미의 음악 선택 예측','Remi’s music predictions'):L('레미의 영상 선택 예측','Remi’s video predictions')}</strong>
+    return `<section><strong>${title[kind]}</strong>
       <p>${L(`최근 90일 · 비교 ${c.total}건 · 예측 ${j.attempts}건 중 ${j.hits}건 일치 · 보류 ${j.held}건`,
         `Last 90 days · ${c.total} comparisons · ${j.hits} of ${j.attempts} predictions correct · ${j.held} held`)}</p>
       <details class="rms-assessment"><summary>${L('어떤 차이가 있었나요?','What differed between the clips?')}</summary>
-        <p>${music?L('시나비크에서 후보곡을 모두 가운데에서 음소거 없이 1초 이상 재생하고 직접 고른 경우만 비교해요. 선택 전에 분석을 마친 최근 200건까지 기록하며 순서는 바꾸지 않아요.',
-          'Only direct choices after at least one second of unmuted playback per song on the centre card count. Up to 200 comparisons analysed before selection are kept. Order stays unchanged.'):L('시나비크에서 후보 영상을 모두 재생하고 직접 고른 경우만 비교해요. 선택 전에 분석을 마친 최근 200건까지 기록해요. 추천이나 순서 변경은 없어요.',
+        <p>${audio?L('시나비크에서 모든 후보를 가운데 카드에서 음소거 없이 1초 이상 재생하고 직접 고른 경우만 비교해요. 선택 전에 분석을 마친 최근 200건까지 기록하며 순서는 바꾸지 않아요.',
+          'Only direct choices after at least one second of unmuted playback per clip on the centre card count. Up to 200 comparisons analysed before selection are kept. Order stays unchanged.'):L('시나비크에서 후보 영상을 모두 재생하고 직접 고른 경우만 비교해요. 선택 전에 분석을 마친 최근 200건까지 기록해요. 추천이나 순서 변경은 없어요.',
           'Only choices made after playing all clips in Synavique count. Up to 200 comparisons completed before selection are kept. Remi does not suggest or reorder clips.')}</p>
         ${j.contexts.map(r=>`<p>${labels[r.group]} · ${L(`후보 ${r.size}개 · 예측 ${r.attempts}건 중 ${r.hits}건 일치 · 보류 ${r.held}건`,
           `${r.size} options · ${r.hits} of ${r.attempts} correct · ${r.held} held`)}</p>`).join('')}
-        <p>${music?L('곡의 앞, 중간, 끝을 짧게 비교해요. 박동이 불분명하면 빠르기는 비교하지 않아요. 이 차이만으로 곡을 고른 이유를 알 수는 없어요.',
+        <p>${kind==='voice'?L('같은 대사로 등록된 음성만 비교해요. 목소리의 높낮이, 쉬는 구간과 강약 등을 살펴봐요. 이 차이만으로 고른 이유를 알 수는 없어요.',
+          'Only recordings with the same script are compared. Pitch, pauses and dynamics cannot establish why you chose a voice.'):kind==='music'?L('곡의 앞, 중간, 끝을 짧게 비교해요. 박동이 불분명하면 빠르기는 비교하지 않아요. 이 차이만으로 곡을 고른 이유를 알 수는 없어요.',
           'Remi samples the start, middle and end. Unclear pulses are left out. These differences cannot establish why you chose a song.'):L('세 구간의 화면 변화와 영상 정보를 비교해요. 오디오 트랙은 유무만 확인해요. 이 차이가 선택한 이유인지는 알 수 없어요.',
           'Remi compares three visual samples and clip properties, including whether an audio track exists. These differences cannot establish why you chose a clip.')}</p>
       </details></section>`;
@@ -519,8 +524,9 @@ export function renderModelExperience(data,L,esc) {
   return `<div class="rms-models">
     ${writerSettings()}
     ${predictions()}
-    ${playbackPredictions(data.videoChoices)}
-    ${playbackPredictions(data.musicChoices,true)}
+    ${playbackPredictions(data.videoChoices,'video')}
+    ${playbackPredictions(data.musicChoices,'music')}
+    ${playbackPredictions(data.voiceChoices,'voice')}
     ${pause?`<p class="rms-paused">${pause}</p>`:''}
     <p>${L('최근 90일 동안 홈과 첫 그림에서 저장한 결과예요. 초안은 자동 보완 전, 그림은 보정 전 원본을 살펴봐요.',
       'Saved from Home and First picture in the last 90 days. Drafts are checked before repair and images before edits.')}</p>
@@ -554,7 +560,7 @@ export function renderModelExperience(data,L,esc) {
       'Trends use up to seven days with clear evidence, starting at three days. Unclear results are left out.')}</p>
     <p>${L('그림은 화면 전체의 색을 측정해요. 작품의 완성도나 내 만족도를 뜻하지 않아요. 구독 AI는 서비스별로 모아요.',
       'Whole-image color measurements do not rate quality or satisfaction. Subscription results are grouped by provider.')}</p>`:
-    data.draftPairs?.length||data.manualEdits?.length||data.editOutcomes?.length||data.usePatterns?.length||data.expressionPatterns?.length||data.musicChoices?.total||data.videoChoices?.total||data.imageChoices?.total||data.imageChoices?.guided?.total?'':`<p>${data.hasRecords?L('현재 표시할 수 있는 항목이 없어요.','No visible checks right now.'):
+    data.draftPairs?.length||data.manualEdits?.length||data.editOutcomes?.length||data.usePatterns?.length||data.expressionPatterns?.length||data.voiceChoices?.total||data.musicChoices?.total||data.videoChoices?.total||data.imageChoices?.total||data.imageChoices?.guided?.total?'':`<p>${data.hasRecords?L('현재 표시할 수 있는 항목이 없어요.','No visible checks right now.'):
       L('아직 기록이 없어요. 홈에서 “따뜻한 색감의 세로 포스터”처럼 요청해 보세요.','No checks yet. Try “a vertical poster with warm colors” in Home.')}</p>`}
     ${data.hasRecords?`<button type="button" data-log="forget">${L('AI별 기록 지우기','Clear AI history')}</button>`:''}
   </div>`;

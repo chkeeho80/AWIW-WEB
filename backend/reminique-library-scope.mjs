@@ -12,29 +12,47 @@ export function libraryPictures(media='image'){
     AND ${scope.sql}`,args:scope.args};
 }
 
-// File extensions and the audio transport cannot establish that a clip is a
-// song. Only a gallery music classification is admissible. Also reject a
-// conflicting explicit effect or test receipt even with cached song tags.
-function musicOnly(db){
-  const {hasAudioReceipts,audioKindExpression}=galleryAudioClassification(db);
+// Audio transport alone says nothing about the kind of work. Use the
+// gallery's current classification and refuse conflicting or test receipts.
+function audioScope(db,domain){
+  const {hasAudioReceipts,cachedAudioReady,audioKindExpression}=galleryAudioClassification(db);
+  const voice=domain==='voice';
+  const other=voice?'music':'voice';
   const conflict=hasAudioReceipts?` AND NOT EXISTS (
     SELECT 1 FROM gallery_music_generations g WHERE g.image_id=i.id AND g.signature=i.signature
       AND CASE WHEN json_valid(g.generation) THEN
-         json_extract(g.generation,'$.kind') IN ('sfx','effect','voice','radio')
+         json_extract(g.generation,'$.kind') IN ('sfx','effect','radio','${other}')
          OR json_extract(g.generation,'$.creationSource')='test'
          OR json_extract(g.generation,'$.recipeId')='stable-audio-3-sfx'
          OR json_extract(g.generation,'$.settings.recipeId')='stable-audio-3-sfx'
       ELSE 1 END)`:'';
-  return ` AND ${audioKindExpression}='music'${conflict}`;
+  const receipt=hasAudioReceipts?`(SELECT CASE WHEN json_valid(g.generation) THEN
+      CASE WHEN json_extract(g.generation,'$.kind')='voice' AND json_type(g.generation,'$.settings.text')='text'
+        THEN json_extract(g.generation,'$.settings.text') ELSE '' END END
+      FROM gallery_music_generations g WHERE g.image_id=i.id AND g.signature=i.signature)`:'NULL';
+  const line=voice?`, COALESCE(${receipt},CASE WHEN ${cachedAudioReady}
+      THEN json_extract(i.metadata,'$.voice.settings.text') END) AS line`:'';
+  return {line,where:` AND ${audioKindExpression}='${domain}'${conflict}`};
 }
 
 // Use the Gallery connection that owns character and production projections.
+// Voice IDs carry a per-query group token. Neither text nor a persistent text
+// fingerprint leaves this function. Preserve punctuation and case.
 export function pairingSignalIds(db,ids,tests,domain='image'){
-  const music=domain==='music';
-  if(!music&&domain!=='image'&&domain!=='video')throw new TypeError('Unknown choice domain');
-  const scope=libraryPictures(music?'audio':domain),allowed=new Set();
-  const rows=db.prepare(`SELECT i.id,i.signature FROM images i JOIN sources s ON s.id=i.source_id
-    WHERE i.id IN (SELECT value FROM json_each(?)) AND ${scope.sql}${music?musicOnly(db):''}`).iterate(JSON.stringify(ids),...scope.args);
-  for(const row of rows)if(!tests?.size||!tests.has(revisionKey(row.id,row.signature)))allowed.add(row.id);
+  const voice=domain==='voice',audio=voice||domain==='music';
+  if(!audio&&domain!=='image'&&domain!=='video')throw new TypeError('Unknown choice domain');
+  const scope=libraryPictures(audio?'audio':domain),allowed=voice?new Map():new Set();
+  const {where,line}=audio?audioScope(db,domain):{where:'',line:''};
+  const rows=db.prepare(`SELECT i.id,i.signature${line} FROM images i JOIN sources s ON s.id=i.source_id
+    WHERE i.id IN (SELECT value FROM json_each(?)) AND ${scope.sql}${where}`).iterate(JSON.stringify(ids),...scope.args);
+  const groups=new Map();
+  for(const row of rows){
+    if(tests?.has(revisionKey(row.id,row.signature)))continue;
+    if(!voice){allowed.add(row.id);continue;}
+    const text=typeof row.line==='string'&&row.line.normalize('NFC').trim().replace(/\s+/gu,' ');
+    if(!text)continue;
+    if(!groups.has(text))groups.set(text,Symbol());
+    allowed.set(row.id,groups.get(text));
+  }
   return allowed;
 }

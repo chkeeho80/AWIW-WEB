@@ -1,3 +1,4 @@
+import { choiceFields } from './reminique-choice-domains.mjs';
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -303,7 +304,7 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
           return {data};
         }
         const data=await memoryHistory.modelExperience.report(body,signal);
-        for(const field of ['imageChoices','videoChoices','musicChoices']){
+        for(const field of choiceFields){
           const choices=memoryHistory[field];
           if(!data.writerMode||!choices)continue;
           if(body.action!=='read')choices.discard();

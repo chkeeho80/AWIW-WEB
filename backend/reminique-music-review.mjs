@@ -1,4 +1,4 @@
-import { musicExcerpt, probeRegisteredMedia } from './reminique-media.mjs';
+import { audioExcerpt, probeRegisteredMedia } from './reminique-media.mjs';
 
 // Estimate a repeated pulse only when there are clear, regularly spaced
 // attacks. No target BPM enters the estimate. A subdivision need not be a beat.
@@ -54,7 +54,7 @@ export async function reviewMusic(resolveAudio,assetId,request,signal) {
       const span=Math.min(12,duration/2);
       const starts=duration>=36?[0,(duration-span)/2,duration-span]:[0,duration-span];
       const estimates=[];
-      for(const at of starts)estimates.push(regularPulse(await musicExcerpt(source,at,span,signal)));
+      for(const at of starts)estimates.push(regularPulse(await audioExcerpt(source,at,span,signal)));
       Object.assign(pulse,comparePulse(estimates,bpm));
     }
     await source.assertCurrent();

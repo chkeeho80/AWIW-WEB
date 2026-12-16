@@ -266,7 +266,7 @@ export function createSynaviqueWorkspace({ toast = () => {}, icon = () => '', es
     const view=playbackExposure();
     if(!view||view.started)return;
     view.started=true;
-    const domain=choosing.items[0].mediaType==='audio'?'music':'video';
+    const domain=choosing.items[0].mediaType;
     void request(`/rooms/${roomId}/messages/${choosing.messageId}/${domain}-comparison`,
       {method:'POST',body:{shown:choosing.items.map(x=>x.id)}}).catch(()=>{});
   }

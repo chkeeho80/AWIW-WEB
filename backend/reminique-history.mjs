@@ -11,6 +11,7 @@ import { createWorkSignals } from './reminique-signals.mjs';
 import { createModelExperience, setupModelExperience } from './reminique-model-experience.mjs';
 import { createVideoChoices } from './reminique-video-choices.mjs';
 import { createMusicChoices } from './reminique-music-choices.mjs';
+import { createVoiceChoices } from './reminique-voice-choices.mjs';
 import { createImageChoices } from './reminique-image-choices.mjs';
 
 const valid = id => typeof id==='string' && /^[\w-]{1,200}$/.test(id);
@@ -107,14 +108,15 @@ function changes(kind, previous, current, started) {
   return events;
 }
 
-export function createMemoryHistory({dataDir,allowPictureSuggestion,resultAsset,resultAssets,workMedia,videoLibrary,musicLibrary}) {
+export function createMemoryHistory({dataDir,allowPictureSuggestion,resultAsset,resultAssets,workMedia,videoLibrary,musicLibrary,voiceLibrary}) {
   let db, closed=false, incomplete=false;
   const signals=createWorkSignals();
   const modelExperience=createModelExperience({open,status,allowPictureSuggestion,resultAsset,resultAssets,workMedia});
   const imageChoices=createImageChoices({open,dataDir,resultAssets,allowPictureSuggestion,scope:modelExperience.imageChoiceScope});
   const videoChoices=createVideoChoices({open,dataDir,resultAssets,workMedia,libraryIds:videoLibrary,scope:modelExperience.videoChoiceScope});
   const musicChoices=createMusicChoices({open,dataDir,resultAssets,workMedia,libraryIds:musicLibrary,scope:modelExperience.musicChoiceScope});
-  const choices=new Map([['image',imageChoices],['video',videoChoices],['music',musicChoices]]);
+  const voiceChoices=createVoiceChoices({open,dataDir,resultAssets,workMedia,libraryIds:voiceLibrary,scope:modelExperience.voiceChoiceScope});
+  const choices=new Map([['image',imageChoices],['video',videoChoices],['music',musicChoices],['voice',voiceChoices]]);
   const discardChoices=()=>{for(const engine of choices.values())engine.discard();};
   const started=new Date().toISOString();
   function open() {
@@ -381,6 +383,6 @@ export function createMemoryHistory({dataDir,allowPictureSuggestion,resultAsset,
     }catch(error){connection.exec('ROLLBACK');throw error;}
   }
   return { commit, message, saved, choice, status, read, setRecording, exclude, allowsReason, clarifyCompanion, signals,
-    modelExperience,imageChoices,videoChoices,musicChoices,
+    modelExperience,imageChoices,videoChoices,musicChoices,voiceChoices,
     close(){ closed=true; modelExperience.discardControls(); discardChoices(); db?.close(); } };
 }

@@ -62,11 +62,12 @@ export async function probeRegisteredMedia(source,kind,signal) {
   await source.assertCurrent();
   return info;
 }
-export async function musicExcerpt(source,at,span,signal){
+export async function audioExcerpt(source,at,span,signal){
+  if(!(span>0&&span<=60))throw new RangeError('Invalid audio window');
   await source.assertCurrent();
   const pcm=await decode(require('ffmpeg-static'),[...mediaOptions('audio'),'-nostdin','-threads','2',
     '-ss',String(round(at)),'-i',source.path,'-t',String(span),'-map','0:a:0','-vn','-sn','-dn',
-    '-ac','1','-ar','8000','-c:a','pcm_s16le','-f','s16le','pipe:1'],signal,260000);
+    '-ac','1','-ar','8000','-c:a','pcm_s16le','-f','s16le','pipe:1'],signal,Math.max(260000,Math.ceil(span*16000)+4096));
   await source.assertCurrent();
   return pcm;
 }

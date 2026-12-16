@@ -1,3 +1,4 @@
+import { choiceFields } from './reminique-choice-domains.mjs';
 import { SYNAVIQUE_PROVIDERS } from '../src/synavique-provider-ids.js';
 import { DatabaseSync } from 'node:sqlite';
 import { mkdir } from 'node:fs/promises';
@@ -413,7 +414,8 @@ export async function createSynaviqueStore({ directory, memoryHistory, appRoot =
       if (!room.deletedAt) {
         const now = new Date().toISOString();
         db.prepare('UPDATE rooms SET deleted_at=?,updated_at=? WHERE id=?').run(now, now, id);
-        for(const choices of [memoryHistory?.imageChoices,memoryHistory?.videoChoices,memoryHistory?.musicChoices]){
+        for(const field of choiceFields){
+          const choices=memoryHistory?.[field];
           try { choices?.forgetRoom(id); } catch { /* Optional local history. */ }
         }
       }

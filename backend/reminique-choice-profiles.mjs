@@ -35,14 +35,27 @@ export const videoProfile=Object.freeze({
   },
 });
 
+function audioRanges(candidates){
+  return i=>{
+    const values=candidates.map(c=>c.values[i]);
+    return Math.max(...values)-Math.min(...values);
+  };
+}
+
 export const musicProfile=Object.freeze({
   domain:'music',schema:'excerpts-v1',width:7,scale:100,
   classify(candidates){
-    const span=i=>{
-      const values=candidates.map(c=>c.values[i]);
-      return Math.max(...values)-Math.min(...values);
-    };
+    const span=audioRanges(candidates);
     return strongest([['pulse',span(0)],['rhythm',span(1)],['brightness',span(2)],
       ['dynamics',span(3)],['arc',Math.max(span(4),span(5))],['duration',span(6)]]);
+  },
+});
+
+export const voiceProfile=Object.freeze({
+  domain:'voice',schema:'delivery-v1',width:7,scale:100,
+  classify(candidates){
+    const span=audioRanges(candidates);
+    return strongest([['pitch',span(0)],['intonation',Math.max(span(1),span(2))],
+      ['pause',span(3)],['brightness',span(4)],['dynamics',span(5)],['duration',span(6)]]);
   },
 });

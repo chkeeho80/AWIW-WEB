@@ -11,7 +11,7 @@ export const fingerprint=items=>JSON.stringify(items.map(x=>[x.id,x.assetId,x.re
 
 // Previews and playable files have different owners. All must bind a forecast
 // to exactly one complete, ordered set of still-eligible asset revisions.
-export function createChoiceSession({engine,mediaType=engine.scope.domain,scope,open,dataDir,resultAssets,libraryIds,now}){
+export function createChoiceSession({engine,mediaType=engine.scope.domain,scope,open,dataDir,resultAssets,libraryIds,sameGroup=false,now}){
   const pending=new Map();
   function release(id,keep=false) {
     const batch=pending.get(id);
@@ -47,15 +47,16 @@ export function createChoiceSession({engine,mediaType=engine.scope.domain,scope,
     }
     return {items,ids,id,batch,current};
   }
-  function snapshots(ids,tests) {
+  function snapshotGroups(ids,tests) {
     const rows=new Map(),blocked=new Set();
     const db=open();
     const keys=JSON.stringify(ids);
     for(const {asset} of db.prepare(`SELECT value AS asset FROM json_each(?)
       WHERE value IN (SELECT asset FROM excluded) OR value IN (SELECT asset FROM memory_omitted)`).iterate(keys))blocked.add(asset);
     // The catalogue labels test outputs independently of the older exact-revision list.
+    let allowed;
     if(libraryIds){
-      const allowed=libraryIds(ids,tests);
+      allowed=libraryIds(ids,tests);
       for(const id of ids)if(!allowed.has(id))blocked.add(id);
     }else{
       const catalog=new DatabaseSync(join(dataDir,'gallery.sqlite3'),{readOnly:true});
@@ -68,7 +69,18 @@ export function createChoiceSession({engine,mediaType=engine.scope.domain,scope,
       const version=revisionKey(item.id,item.signature);
       if(!tests.has(version))rows.set(item.id,version);
     }
-    return rows;
+    // A history query spans multiple lines of dialogue. Check compatibility
+    // separately for each comparison, using only this query's transient tokens.
+    const accepts=group=>{
+      if(!sameGroup||!group.length)return true;
+      const token=allowed?.get?.(group[0]);
+      return token!==undefined&&group.every(id=>allowed.get(id)===token);
+    };
+    return {rows,accepts};
+  }
+  function snapshots(ids,tests){
+    const {rows,accepts}=snapshotGroups(ids,tests);
+    return accepts(ids)?rows:new Map();
   }
 
   // Consume before awaiting verification of the winner. Never reconstruct a
@@ -99,5 +111,5 @@ export function createChoiceSession({engine,mediaType=engine.scope.domain,scope,
     if(result)return {...result,job:batch.job,scope:batch.scope,until:batch.until};
   }
 
-  return {begin,pending,release,discard,snapshots,take,validate};
+  return {begin,pending,release,discard,snapshots,snapshotGroups,take,validate};
 }

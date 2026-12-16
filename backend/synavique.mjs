@@ -1,6 +1,7 @@
 import { SYNAVIQUE_PROVIDERS, synaviqueProviderName } from '../src/synavique-provider-ids.js';
 import { createSynaviqueLogin } from './synavique-login.mjs';
 import { prepareCreativeContext, validChoice } from './reminique-context.mjs';
+import { choiceEngines } from './reminique-choice-domains.mjs';
 import { recordPick } from './reminique-choices.mjs';
 import { isWorkspaceRequest } from './reminique-assist.mjs';
 import { createQuestions } from './reminique-questions.mjs';
@@ -747,16 +748,16 @@ export async function createSynaviqueService({ dataDir, memoryHistory, workMemor
         const preview = await materialOwner('preview', roomId, id);
         return { buffer: preview.bytes, mime: preview.mime, cacheKey: '' };
       }
-      const comparison=path.match(/^\/api\/synavique\/rooms\/([A-Za-z0-9_-]+)\/messages\/([A-Za-z0-9_-]+)\/(video|music)-comparison$/);
+      const comparison=path.match(/^\/api\/synavique\/rooms\/([A-Za-z0-9_-]+)\/messages\/([A-Za-z0-9_-]+)\/(video|music|audio)-comparison$/);
       if(comparison&&method==='POST'){
         if(!isWorkspaceRequest())throw synaviqueError('Use the local media chooser.',403,'LOCAL_ONLY');
         const [,roomId,messageId,domain]=comparison;
-        const choices=domain==='video'?memoryHistory?.videoChoices:memoryHistory?.musicChoices;
+        const choices=choiceEngines(memoryHistory,domain);
         const room=store.getRoom(roomId),message=store.getMessage(roomId,messageId);
-        if(mediaOwner&&choices){
+        if(mediaOwner&&choices.length){
           const verify=(item,signal)=>mediaOwner({operation:'verify',roomId,messageId,item,signal});
-          try{await choices.observe({room,message,shown:body?.shown,verify,signal});}
-          catch{ /* A missing, busy or undecodable clip never blocks a choice. */ }
+          await Promise.allSettled(choices.map(async engine=>
+            engine.observe({room,message,shown:body?.shown,verify,signal})));
         }
         // No winner or prediction availability is exposed before the pick.
         return {status:200,data:{ok:true}};

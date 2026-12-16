@@ -1,4 +1,4 @@
-import { musicExcerpt, probeRegisteredMedia } from './reminique-media.mjs';
+import { audioExcerpt, probeRegisteredMedia } from './reminique-media.mjs';
 import { regularPulse } from './reminique-music-review.mjs';
 
 const bound=n=>Math.round(Math.max(0,Math.min(100,n)));
@@ -68,7 +68,7 @@ export async function musicChoiceFeatures(source,signal){
   const span=Math.min(10,seconds/3),parts=[];
   for(const pos of [0,.5,1]){
     signal.throwIfAborted();
-    const pcm=await musicExcerpt(source,(seconds-span)*pos,span,signal);
+    const pcm=await audioExcerpt(source,(seconds-span)*pos,span,signal);
     if(pcm.length<span*16000*.85)return;
     const part=segment(pcm);
     if(!part)return;
