@@ -76,7 +76,7 @@ export function forecastChoice(candidates,rows,now,profile=imageProfile) {
       const local=predictBatches(options,[batch],true);
       return (decision==='similar'?local.similar:local.learned)===pick;
     });
-    trial.confidence=choiceConfidence(scope.flat(),decision,candidates.length,consistent,restored);
+    trial.confidence=choiceConfidence(scope.flat(),decision,candidates.length,consistent,restored,candidates[pick].id);
     if(!daily)trial.validDay=localDay(now);
     if(trial.confidence==='review')return trial;
   }

@@ -25,7 +25,7 @@ export function project(a,b) {
   return dot;
 }
 
-function evidence(rows,axis,now,size) {
+function evidence(rows,axis,now,size,pair) {
   let last=now;
   const votes=[],weak=[];
   for(let i=rows.length-1;i>=0;i--){
@@ -59,8 +59,9 @@ function evidence(rows,axis,now,size) {
   // fall back to the ordinary estimate instead of cherry-picking the matches.
   if(change&&!weak.some(v=>v.seq>=change.priorStart&&
     v.score*(v.seq>=batches[change.from][0].seq?change.current:change.previous)<0)){
-    return {side:change.current>0?0:1,trendSeq:restored===undefined?batches.at(-3)[0].seq:0,temporary:false,
-      confidence:choiceConfidence(batches.slice(change.from).flat(),'preference',size,true,restored)};
+    const side=change.current>0?0:1;
+    return {side,trendSeq:restored===undefined?batches.at(-3)[0].seq:0,temporary:false,
+      confidence:choiceConfidence(batches.slice(change.from).flat(),'preference',size,true,restored,pair[side]?.id)};
   }
   batches.reverse();
   // Count one day of repeated picks as one update. Only relevant days
@@ -94,25 +95,26 @@ function evidence(rows,axis,now,size) {
   // Withhold a stale direction when the latest relevant day disagrees.
   if(daily&&recent[0]*score<0)return;
   const trendSeq=restored===undefined&&daily&&recent.every(v=>v*score>0)?batches[2][0].seq:0;
-  return {side:score>0?0:1,trendSeq,temporary:!daily,
-    confidence:choiceConfidence(eligible,'preference',size,!daily||recent.filter(v=>v*score>0).length>=2,restored)};
+  const side=score>0?0:1;
+  return {side,trendSeq,temporary:!daily,
+    confidence:choiceConfidence(eligible,'preference',size,!daily||recent.filter(v=>v*score>0).length>=2,restored,pair[side]?.id)};
 }
 
-export function selectPreference(vectors,history,now) {
+export function selectPreference(vectors,history,now,candidates=[]) {
   if(!vectors)return;
   const rows=[];
   for(const row of history){
     const v=row.semantic;
     if(!v||v.length!==vectors.length)continue;
     const axes=v.flatMap((x,i)=>i===row.pick?[]:[direction(v[row.pick],x)]).filter(Boolean);
-    if(axes.length)rows.push({at:row.at,seq:row.seq,pick:row.pick,decision:row.decision,learned:row.learned,axes});
+    if(axes.length)rows.push({at:row.at,seq:row.seq,pick:row.pick,candidates:row.candidates,decision:row.decision,learned:row.learned,axes});
   }
   if(rows.length<4)return;
   const wins=vectors.map(()=>[]);
 
   for(let i=0;i<vectors.length;i++)for(let j=i+1;j<vectors.length;j++){
     const axis=direction(vectors[i],vectors[j]);
-    const verdict=axis&&evidence(rows,axis,now,vectors.length);
+    const verdict=axis&&evidence(rows,axis,now,vectors.length,[candidates[i],candidates[j]]);
     if(verdict)wins[verdict.side===0?i:j].push(verdict);
   }
   const pick=wins.findIndex(list=>list.length===vectors.length-1);

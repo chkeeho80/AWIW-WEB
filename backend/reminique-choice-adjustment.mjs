@@ -43,7 +43,7 @@ function corroboration({rows,now,list,disputed,base,values,reference,checks,prev
 export function choicePredictor(rows,now,content=false,evidence=rows,profile){
   const rules=choiceFeedback(evidence,content,now,profile);
   return (list,vectors,preview,reference)=>{
-    const fit=(history,input=vectors)=>content?selectPreference(input,history,now):forecastChoice(list,history,now,profile);
+    const fit=(history,input=vectors)=>content?selectPreference(input,history,now,list):forecastChoice(list,history,now,profile);
     const trial=fit(rows);
     if(!trial||!rules.length||trial.confidence==='review')return trial;
     const base=choiceOf(trial);
