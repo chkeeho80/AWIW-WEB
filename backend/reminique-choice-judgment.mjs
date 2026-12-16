@@ -4,7 +4,7 @@ import { predictChoice, predictBatches } from './reminique-choice-model.mjs';
 
 // Classify the differences between the options, never the winner. These are
 // properties of the comparison, not explanations of the person's intent.
-function contrastGroup(candidates) {
+export function contrastGroup(candidates) {
   // Stored features are RGB, brightness, saturation, contrast and width share.
   const spread=read=>{
     const values=candidates.map(c=>read(c.values));

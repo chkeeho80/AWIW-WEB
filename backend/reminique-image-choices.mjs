@@ -3,7 +3,8 @@ import { join } from 'node:path';
 import { measureVisual } from './reminique-visual.mjs';
 import { isWorkspaceRequest } from './reminique-assist.mjs';
 import { revisionKey, verifiedTests } from './reminique-evidence.mjs';
-import { setupChoiceFeatures, choiceFeatures, saveChoiceFeatures } from './reminique-choice-features.mjs';
+import { choiceHypotheses } from './reminique-choice-hypotheses.mjs';
+import { setupChoiceFeatures, choiceFeatures, saveChoiceFeatures, recordedChoiceFeatures } from './reminique-choice-features.mjs';
 import { choiceOf, forecastChoice, choiceScore, judgmentReport } from './reminique-choice-judgment.mjs';
 import { setupPairOutcomes, pairOutcomes, outcomeSummary, forgetPairUses } from './reminique-pair-outcomes.mjs';
 import { localDay } from './reminique-choice-days.mjs';
@@ -27,6 +28,11 @@ export function setupImageChoices(db) {
       seq INTEGER PRIMARY KEY, level TEXT NOT NULL CHECK(level IN ('limited','supported','review')));
     CREATE TRIGGER IF NOT EXISTS memory_confidence_drop AFTER DELETE ON memory_image_choices BEGIN
       DELETE FROM memory_choice_confidence WHERE seq=OLD.seq;
+    END;
+    CREATE TABLE IF NOT EXISTS memory_choice_alternatives(
+      seq INTEGER PRIMARY KEY, alternative INTEGER NOT NULL);
+    CREATE TRIGGER IF NOT EXISTS memory_alternative_drop AFTER DELETE ON memory_image_choices BEGIN
+      DELETE FROM memory_choice_alternatives WHERE seq=OLD.seq;
     END;
     CREATE TRIGGER IF NOT EXISTS memory_choice_release AFTER DELETE ON memory_image_choices BEGIN
       DELETE FROM memory_image_judgments WHERE seq=OLD.seq;
@@ -101,7 +107,20 @@ export function createImageChoices({open,scope,resultAssets,allowPictureSuggesti
       if(!candidates.every(c=>live.get(c.id)===c.version))return;
       job.vectors=vectors;
       if(!batch.frozen){
+        const preview=batch.trial;
         batch.trial=data.predict(candidates,now());
+        // Freeze an independent comparison before the user acts. A late
+        // embedding must never manufacture an alternative after the pick.
+        if((batch.trial.decision==='preference'||batch.trial.decision==='uncertain')&&!expired(preview)){
+          // The preview model can still be learning while content analysis
+          // is active. Its two blind estimates must agree to act as a check.
+          const alternative=preview.decision==='learning'&&preview.learned===preview.similar
+            ?preview.learned:choiceOf(preview);
+          if(alternative!==null){
+            batch.trial.alternative=alternative;
+            batch.trial.alternativeDay=preview.validDay;
+          }
+        }
         batch.source=provider;
       }
     })().catch(()=>{}).finally(()=>jobs.delete(job));
@@ -276,6 +295,10 @@ export function createImageChoices({open,scope,resultAssets,allowPictureSuggesti
     if(trial.confidence&&trial.decision!=='followed'&&trial.decision!=='other'){
       db.prepare('INSERT INTO memory_choice_confidence(seq,level) VALUES(?,?)').run(seq,trial.confidence);
     }
+    if((trial.decision==='preference'||trial.decision==='uncertain')&&Number.isInteger(trial.alternative)&&
+       (trial.alternativeDay===undefined||trial.alternativeDay===localDay(now()))){
+      db.prepare('INSERT INTO memory_choice_alternatives VALUES(?,?)').run(seq,trial.alternative);
+    }
     db.prepare('DELETE FROM memory_image_choices WHERE at<=? OR seq NOT IN (SELECT seq FROM memory_image_choices ORDER BY seq DESC LIMIT ?)').run(now()-lifetime,limit);
     db.exec('UPDATE memory_model_control SET revision=revision+1');
     remember(seq,trial);
@@ -332,10 +355,27 @@ export function createImageChoices({open,scope,resultAssets,allowPictureSuggesti
     if(!scope())return;
     const past=history(tests),data=summary(past),pairs=outcomeSummary(outcomes(tests));
     const provider=source();
-    if(provider){
-      const ids=JSON.stringify(past.rows.map(r=>r.seq));
-      const count=open().prepare('SELECT count(*) n FROM memory_choice_features WHERE model=? AND seq IN (SELECT value FROM json_each(?))').get(provider.model,ids).n;
-      if(count)data.withFeatures=count;
+    const saved=recordedChoiceFeatures(open(),provider,past.rows);
+    if(saved.size)data.withFeatures=saved.size;
+    if(data.judgment.attempts>data.judgment.hits){
+      const alternatives=new Map();
+      let indexed;
+      if(saved.size){
+        // Compare exact revisions already in the index. Never request
+        // inference or indexing just to explain a historical decision.
+        try{
+          indexed=provider.lookup(past.rows.filter(r=>saved.has(r.seq)).flatMap(r=>r.candidates));
+        }catch{ /* The independent journal is sufficient for the report. */ }
+        const ids=JSON.stringify([...saved.keys()]);
+        for(const row of open().prepare('SELECT * FROM memory_choice_alternatives WHERE seq IN (SELECT value FROM json_each(?))').iterate(ids)){
+          alternatives.set(row.seq,row.alternative);
+        }
+      }
+      data.hypotheses=choiceHypotheses(past.rows.map(r=>{
+        const semantic=saved.get(r.seq);
+        const reference=semantic&&indexed?r.candidates.map(c=>indexed.get(c.version)):undefined;
+        return {...r,semantic,reference:reference?.every(Boolean)?reference:undefined,alternative:alternatives.get(r.seq)};
+      }));
     }
     if(pairs)data.pairings=pairs;
     return data;

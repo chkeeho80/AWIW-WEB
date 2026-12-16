@@ -364,6 +364,39 @@ export function renderModelExperience(data,L,esc) {
     const line=(label,row)=>row.attempts?`<p>${label} · ${L(
       `${row.attempts}번 중 ${row.hits}번 맞힘 · 같은 비교에서 첫 그림은 ${row.first}번 선택`,
       `${row.hits} of ${row.attempts} correct · first image chosen ${row.first} times on the same trials`)}</p>`:'';
+    function hypotheses(h,groups){
+      if(!h?.total)return '';
+      const causes={
+        change:L('취향이 달라졌을 가능성','Possible change in taste'),
+        brief:L('잠깐의 관심일 가능성','Possible passing interest'),
+        analysis:L('그림을 해석한 기준이 맞지 않았을 가능성','The visual comparison may be unreliable'),
+        sparse:L('비슷한 경험이 부족했을 가능성','Possibly too little comparable experience'),
+        unknown:L('이유를 판단하기 어려워요','Reason still unclear'),
+      };
+      const counts=Object.entries(h.supported).filter(([,n])=>n)
+        .map(([cause,n])=>`<p>${causes[cause]} · ${L(`${n}건`,`${n} cases`)}</p>`).join('');
+      const recent=h.recent.map((row,i)=>{
+        const label=row.status==='mixed'?L('근거가 엇갈려요','Mixed evidence'):
+          row.status==='pending'?L('확인 중','Checking'):L('근거가 늘었어요','More evidence');
+        const evidence=row.cause==='change'?L('이전과 다른 방향의 선택이 이어졌어요.','Later choices followed a new direction.'):
+          row.cause==='brief'?L('다시 이전과 비슷하게 골랐어요.','Your choices returned to the earlier pattern.'):
+          row.measurement?L('같은 그림을 비교한 두 분석 기록이 서로 다른 방향을 가리켰어요.','Two measurements of the same pictures pointed in different directions.'):
+          row.cause==='analysis'?L('선택 전에 계산한 다른 예상이 더 잘 맞는지 살펴봐요.','Remi checks a second estimate made before your choice.'):
+          row.cause==='sparse'?L('경험이 쌓인 뒤 같은 방식의 예측이 맞는지 살펴봐요.','Remi checks whether later predictions improve with experience.'):'';
+        return `<div class="rms-measure"><div>${i===0?L('최근 오답','Latest miss'):L('이전 오답','Earlier miss')} · ${groups[row.group]}<span>${label}</span></div>
+          <p>${causes[row.cause]}</p>
+          <small>${evidence} ${L(`이후 비슷한 비교 ${row.after}일 · 가설을 뒷받침한 날 ${row.days}일`,
+            `${row.after} comparable days since · ${row.days} supporting days`)}</small></div>`;
+      }).join('');
+      return `<details class="rms-assessment"><summary>${L('왜 예상과 달랐을까?','Why did Remi miss?')}</summary>
+        <p>${L(`오답 ${h.total}건 · 확인 중 ${h.pending}건 · 근거가 엇갈린 경우 ${h.mixed}건`,
+          `${h.total} misses · ${h.pending} pending · ${h.mixed} with mixed evidence`)}</p>
+        ${counts}
+        <p>${L('직접 고른 비슷한 그림을 이후 최대 7일치까지 대조해요. 그림 해석이 달라져도 취향 변화처럼 보일 수 있어요. 가설은 새 선택이나 기억 제외에 따라 달라져요.',
+          'Remi checks up to seven later days of independent choices. Image interpretation can look like a change in taste. New choices and exclusions can revise these hypotheses.')}</p>
+        ${recent}
+      </details>`;
+    }
     function decisions(judgment){
       if(!judgment)return '';
       const {attempts,held,contexts}=judgment;
@@ -412,7 +445,8 @@ export function renderModelExperience(data,L,esc) {
               'Remi weighs each of the last eight comparable days equally. Checks during a pause stay separate from the prediction totals above.')}</p></div>`:''}
           ${groupsHtml}
           <p>${L('그림의 차이는 비교 기준이에요. 선택한 이유를 단정하지 않아요.','These differences describe the images. Your reasons for choosing them may vary.')}</p>
-        </details>`;
+        </details>
+        ${hypotheses(c.hypotheses,groups)}`;
     }
     return `<section><strong>${L('레미의 선택 예측','Remi’s choice predictions')}</strong>
       <p>${L('시나비크에서 그림을 직접 고르면 색감·밝기·대비·비율을 참고해 다음 선택을 예상해요. 표시 순서는 그대로예요.',

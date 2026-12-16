@@ -25,23 +25,31 @@ export function saveChoiceFeatures(db,seq,source,vectors) {
     SELECT seq,?,? FROM memory_image_choices WHERE seq=?`).run(source.model,bytes,seq);
 }
 
-// Only receive the rows that survived the journal's privacy, revision and
-// test filters. Look up missing vectors in the existing asset index in bulk.
-export function choiceFeatures(db,source,rows,candidates) {
-  if(!source?.current())return;
-  const vectors=new Map(),scored=new Set();
+// Read only current-model measurements saved with still-eligible choices.
+export function recordedChoiceFeatures(db,source,rows) {
+  const saved=new Map();
+  if(!rows.length||!source?.current())return saved;
   const bySeq=new Map(rows.map(r=>[r.seq,r]));
   const query=db.prepare('SELECT seq,vectors FROM memory_choice_features WHERE model=? AND seq IN (SELECT value FROM json_each(?))');
   for(const item of query.iterate(source.model,JSON.stringify([...bySeq.keys()]))){
     const list=bySeq.get(item.seq).candidates;
     const data=item.vectors;
     if(data.byteLength!==list.length*dimension*4)continue;
-    scored.add(item.seq);
     const values=new Float32Array(data.buffer,data.byteOffset,list.length*dimension);
-    list.forEach((c,i)=>{
-      const v=values.subarray(i*dimension,(i+1)*dimension);
-      if(valid(v))vectors.set(c.version,v);
-    });
+    const vectors=list.map((_,i)=>values.subarray(i*dimension,(i+1)*dimension));
+    if(vectors.every(valid))saved.set(item.seq,vectors);
+  }
+  return saved;
+}
+
+// Only receive the rows that survived the journal's privacy, revision and
+// test filters. Look up missing vectors in the existing asset index in bulk.
+export function choiceFeatures(db,source,rows,candidates) {
+  if(!source?.current())return;
+  const vectors=new Map(),scored=recordedChoiceFeatures(db,source,rows);
+  for(const row of rows){
+    const saved=scored.get(row.seq);
+    if(saved)row.candidates.forEach((c,i)=>vectors.set(c.version,saved[i]));
   }
   const missing=[...candidates,...rows.flatMap(r=>r.candidates)].filter(c=>!vectors.has(c.version));
   if(missing.length)for(const [key,v] of source.lookup(missing))vectors.set(key,v);

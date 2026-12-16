@@ -1,0 +1,156 @@
+import { choiceOf, contrastGroup } from './reminique-choice-judgment.mjs';
+import { direction, minAlignment, project } from './reminique-choice-preference.mjs';
+import { localDay, quietGap } from './reminique-choice-days.mjs';
+
+// Compare later choices against the original pick minus the missed forecast.
+// The sign follows the image, never its screen position. A broad preview
+// category needs much closer alignment than a content embedding.
+function describe(row){
+  const preview=row.candidates.map(c=>c.values);
+  const axes=list=>list?.map((x,i)=>i===row.pick?null:direction(list[row.pick],x));
+  return {...row,day:localDay(row.at),group:contrastGroup(row.candidates),
+    preview:axes(preview),content:axes(row.semantic),reference:axes(row.reference),guess:choiceOf(row)};
+}
+
+function signOf(axes,axis,threshold){
+  let sign=0;
+  for(const v of axes){
+    if(!v)continue;
+    const value=project(axis,v);
+    if(Math.abs(value)<threshold)continue;
+    if(sign&&sign!==Math.sign(value))return 0;
+    sign=Math.sign(value);
+  }
+  return sign;
+}
+
+const varied=days=>new Set(days.flatMap(day=>day.map(v=>v.row.pick))).size>1;
+const unanimous=values=>values.every(v=>v===values[0])?values[0]:0;
+const daySign=day=>unanimous(day.map(v=>v.sign));
+
+function comparable(rows,index,type,axis,step){
+  const target=rows[index],days=[];
+  const seen=new Set(target.candidates.map(c=>c.id).filter(Boolean));
+  let last=target.at;
+  for(let i=index+step;i>=0&&i<rows.length;i+=step){
+    const r=rows[i];
+    if((r.at-last)*step>=quietGap)break;
+    if(r.day===target.day||r.candidates.length!==target.candidates.length||!r[type])continue;
+    if(type==='preview'&&r.group!==target.group)continue;
+    if(r.candidates.some(c=>seen.has(c.id)))continue;
+    const sign=signOf(r[type],axis,type==='content'?minAlignment:.8);
+    if(!sign)continue;
+    if(days.at(-1)?.[0].row.day!==r.day){
+      if(days.length===(step>0?7:4))break;
+      days.push([]);
+    }
+    for(const c of r.candidates)if(c.id)seen.add(c.id);
+    days.at(-1).push({row:r,sign});
+    last=r.at;
+  }
+  return days;
+}
+
+// A second method is evidence only when it was available before the pick.
+// Reconstructing a guess with future data would give it an unfair advantage.
+function alternative(row){
+  const other=row.decision==='similar'?row.learned:row.decision==='learned'?row.similar:row.alternative;
+  if(Number.isInteger(other)&&other>=0&&other<row.candidates.length)return other;
+}
+
+// An existing asset embedding is a second measurement of the same
+// revision. A strongly reversed contrast can look like a change of taste.
+// Missing, near-duplicate and inconclusive comparisons supply no evidence.
+function measurement(row,axis,index){
+  if(!row.reference||!row.content)return 0;
+  let state=0;
+  for(const [i,original] of row.content.entries()){
+    if(index!==undefined&&i!==index)continue;
+    if(!original||!row.reference[i]||Math.abs(project(original,axis))<minAlignment)continue;
+    const dot=project(original,row.reference[i]);
+    if(Math.abs(dot)<.5)continue;
+    if(state&&state!==Math.sign(dot))return 0;
+    state=Math.sign(dot);
+  }
+  return state;
+}
+
+function examine(rows,index){
+  const target=rows[index],type=target.decision==='preference'?'content':'preview';
+  let before=0,after=0;
+  const result=(cause='unknown',status='pending',days=0)=>({cause,status,days,before,after,group:type==='content'?type:target.group});
+  const axis=target[type]?.[target.guess];
+  if(!axis)return result();
+  const past=comparable(rows,index,type,axis,-1),future=comparable(rows,index,type,axis,1);
+  before=past.length;after=future.length;
+  if(type==='content'&&measurement(target,axis,target.guess)<0){
+    const checks=future.map(day=>day.filter(v=>measurement(v.row,axis)!==0)).filter(day=>day.length);
+    if(checks.some(day=>day.some(v=>measurement(v.row,axis)>0)))return result('unknown','mixed');
+    return {...result('analysis',checks.length>=2&&varied(checks)?'supported':'pending',checks.length),measurement:true};
+  }
+  const prior=before===4&&varied(past)&&past.every(d=>daySign(d)===-1);
+  const signs=future.map(daySign);
+  const proposals=[];
+  let mixed=false;
+  if(prior&&after){
+    const sign=unanimous(signs);
+    if(!sign)mixed=true;
+    else if(varied(future)&&after>=(sign>0?3:2))proposals.push([sign>0?'change':'brief','supported',after]);
+    else proposals.push([sign>0?'change':'brief','pending',after]);
+  }
+
+  const otherWon=alternative(target)===target.pick;
+  const sparse=before<3&&target.confidence==='limited';
+  if(otherWon||sparse){
+    // The preview check was frozen before the choice. It can still be
+    // tested when the main method abstains, without scoring that abstention.
+    const checks=future.map(day=>day.filter(({row:r})=>{
+      if(!otherWon)return r.decision===target.decision&&r.guess!==null;
+      if(type==='content')return alternative(r)!==undefined;
+      return r.decision===target.decision&&r.guess!==null&&alternative(r)!==undefined;
+    })).filter(day=>day.length);
+    const expected=checks.map(day=>day.every(({row:r})=>(otherWon?alternative(r):r.guess)===r.pick));
+    if(expected.includes(false))mixed=true;
+    else if(!proposals.length||checks.length){
+      const supported=checks.length>=(otherWon?2:3)&&varied(checks);
+      proposals.push([otherWon?'analysis':'sparse',supported?'supported':'pending',checks.length]);
+    }
+  }
+
+  const supported=proposals.filter(p=>p[1]==='supported');
+  if(supported.length>1)return result('unknown','mixed');
+  if(supported.length===1){
+    // A competing preview which keeps matching can make an apparent
+    // change indistinguishable from a measurement problem.
+    if(supported[0][0]==='change'&&proposals.some(p=>p[0]==='analysis'))return result('unknown','mixed');
+    return result(...supported[0]);
+  }
+  if(mixed)return result('unknown','mixed');
+  if(proposals.length===1)return result(...proposals[0]);
+  return result();
+}
+
+// This view is deliberately derived from the live independent journal.
+// No separate memory of a withdrawn choice survives, no feedback into training.
+export function* choiceFindings(history){
+  const rows=history.filter(r=>r.decision!=='followed'&&r.decision!=='other').map(describe);
+  for(let i=rows.length-1;i>=0;i--){
+    const r=rows[i];
+    if(r.guess===null||r.guess===r.pick)continue;
+    yield {seq:r.seq,hypothesis:examine(rows,i)};
+  }
+}
+
+export function choiceHypotheses(history){
+  const supported={change:0,brief:0,analysis:0,sparse:0};
+  const recent=[];
+  let total=0,pending=0,mixed=0;
+  for(const {hypothesis} of choiceFindings(history)){
+    total++;
+    if(hypothesis.status==='supported')supported[hypothesis.cause]++;
+    else if(hypothesis.status==='mixed')mixed++;
+    else pending++;
+    if(recent.length<3)recent.push(hypothesis);
+  }
+  return {total,supported,pending,mixed,recent};
+}

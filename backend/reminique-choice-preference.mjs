@@ -5,8 +5,8 @@ import { changedPreference, choiceWindow, localDay, quietGap } from './reminique
 // A past choice only contributes to comparisons with a similar contrast.
 // All state is rebuilt from the currently permitted, unassisted journal.
 const day=86400000;
-const minAlignment=.12;
-function direction(a,b) {
+export const minAlignment=.12;
+export function direction(a,b) {
   const v=new Float32Array(a.length);
   let norm=0;
   for(let i=0;i<a.length;i++){
@@ -19,7 +19,7 @@ function direction(a,b) {
   return v;
 }
 
-function project(a,b) {
+export function project(a,b) {
   let dot=0;
   for(let i=0;i<a.length;i++)dot+=a[i]*b[i];
   return dot;
