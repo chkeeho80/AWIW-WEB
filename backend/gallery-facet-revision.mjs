@@ -1,14 +1,18 @@
+import { initializeGalleryOrigins } from './gallery-origins.mjs';
 // A classification cache depends on these projections, not on thumbnail jobs,
 // waveform progress or unrelated Gallery writes. Triggers also observe writes
 // from other connections. No user metadata is rewritten or discarded.
 export function createGalleryFacetRevision(db,{readOnly=false}={}) {
   if(!readOnly){
+    initializeGalleryOrigins(db);
     db.exec('CREATE TABLE IF NOT EXISTS gallery_facet_revision(id INTEGER PRIMARY KEY CHECK(id=1),revision INTEGER NOT NULL); INSERT OR IGNORE INTO gallery_facet_revision VALUES(1,0)');
     const dependencies={
       images:['source_id','folder','format','favorite','signature','metadata_signature','metadata_revision'],
       gallery_search_docs:['base_model','revision'],gallery_search_queue:null,
       gallery_relation_documents:['relations','signature','metadata_revision','revision'],gallery_relation_queue:null,
       gallery_presence:null,gallery_production_links:null,
+      // A picture placed in a section (a test, the Set studio, earlier work) leaves the general library's counts.
+      gallery_origin:null,
       preparation:['signature','metadata_state'],gallery_music_generations:null,
     };
     for(const [table,columns] of Object.entries(dependencies)){

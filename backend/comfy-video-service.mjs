@@ -2,6 +2,7 @@ import { normalizeVideoReferenceIds } from './comfy-video-reference-contract.mjs
 import { inspectVideoCatalog, compileVideoWorkflow, videoOutputPrefix } from './comfy-video-workflow.mjs';
 import { imageOutputLocation } from './comfy-image-service.mjs';
 import { preflightVideoOutput } from './comfy-video-output.mjs';
+import { outputPrefixForThisWork } from './canvas-output-folder.mjs';
 import { inspectLtxAudioModels } from './comfy-video-audio-models.mjs';
 import { captureComfyExecutionBinding, withComfyExecutionBinding } from './comfy-execution-binding.mjs';
 import { assertCurrentVideoSettings, assertCurrentVideoRenderer } from './comfy-video-retired.mjs';
@@ -210,7 +211,7 @@ export function createComfyVideoService({ videoModelName = async () => '', getEn
       assertActive(options);
     };
     await beforeMutation();
-    await preflightVideoOutput({ prefix: videoOutputPrefix(prepared.settings, now), location: imageOutputLocation(inspected.environment, inspected.connection), beforeMutation });
+    await preflightVideoOutput({ prefix: outputPrefixForThisWork(videoOutputPrefix(prepared.settings, now)), location: imageOutputLocation(inspected.environment, inspected.connection), beforeMutation });
     const inputsStarted = performance.now();
     if (sourceImage || referenceImages || guideImage || guideAudio || referenceVideos.length || referenceAudios.length) {
       const uploaded = new Map();
