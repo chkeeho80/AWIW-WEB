@@ -39,10 +39,11 @@ export function valid(kind,key,value){
   }
 }
 export function allowed(kind,key,blocked){
-  const topic=controls[kind][key];
-  if(blocked.has('medium')||blocked.has(topic))return false;
-  if(key==='shape'&&blocked.has(kind==='image'?'pickedImage':'pickedVideo'))return false;
-  return key!=='seconds'||!blocked.has('duration');
+  // One setting belongs to one medium. "duration" describes video only.
+  if(!Object.hasOwn(controls,kind)||!Object.hasOwn(controls[kind],key))return false;
+  if(blocked.has('legacyEdits')||blocked.has(controls[kind][key]))return false;
+  if(key==='seconds'&&blocked.has('legacySeconds'))return false;
+  return key!=='shape'||!blocked.has(kind==='image'?'pickedImage':'pickedVideo');
 }
 
 // A stated duration or tempo band can still leave an exact value open.
@@ -200,7 +201,9 @@ function recordVote(dates,id,at,parsed){
 }
 
 export function editHistory(db,blocked,now,filterKind,filterScene,project,known={},readUses){
-  if(blocked.has('medium'))return {manualEdits:[],editOutcomes:[]};
+  // A direct setting is independent of the output-type preference.
+  // Keep inferred combinations and reuse patterns off when it is excluded.
+  const infer=!blocked.has('medium');
   const groups=new Map();
   const [subject,genre]=filterScene?splitContext(filterScene):[];
   const contexts=peopleScenes.includes(subject)?peopleScenes.map(s=>contextOf(s,genre)):[filterScene];
@@ -218,7 +221,7 @@ export function editHistory(db,blocked,now,filterKind,filterScene,project,known=
     const key=kind+'/'+scene+'/'+field;
     if(!groups.has(key))groups.set(key,{kind,scene,field,topic:controls[kind][field],dates:new Map()});
     recordVote(groups.get(key).dates,id,at,parsed);
-    if(!filterKind||scene===filterScene)pairs.note({asset,unit,id,kind,scene,field,value:parsed,at});
+    if(infer&&(!filterKind||scene===filterScene))pairs.note({asset,unit,id,kind,scene,field,value:parsed,at});
   }
   const outcomes=outcomeHistory(db,blocked,filter,args,project,now);
   function assess({dates,inherited,...group}){
@@ -253,7 +256,7 @@ export function editHistory(db,blocked,now,filterKind,filterScene,project,known=
   const combinations=[...pairs.groups.values()].map(assess);
   const editOutcomes=[...outcomes.values()].map(item=>item.row).filter(row=>!filterScene||row.scene===filterScene);
   const choices=filterKind?conditionalEdits(manualEdits,combinations):manualEdits;
-  const uses=readUses?.(db,blocked,now,filterKind,filterScene)||[];
+  const uses=infer&&readUses?.(db,blocked,now,filterKind,filterScene)||[];
   const patterns=uses.filter(r=>!isExpression(r.field)),expressionPatterns=uses.filter(r=>isExpression(r.field));
   const suggestions=useSuggestions(patterns,choices,groups,outcomes,controls);
   if(filterKind)return {manualEdits:[...suggestions,...choices.filter(row=>!suggestions.some(s=>s.field===row.field))],editOutcomes,expressionPatterns};
@@ -279,7 +282,7 @@ export function preferManualEdits(db,blocked,now,idea,medium,items,topics,readUs
     else if(topics.has('tempo'))kind='music';
     else return items;
   }
-  if(!Object.hasOwn(controls,kind)||blocked.has('medium'))return items;
+  if(!Object.hasOwn(controls,kind))return items;
   const fields=Object.values(controls[kind]);
   if(!items.some(item=>!item.stated&&fields.includes(controlTopic(item.topic))))return items;
   const scene=preferenceContext(kind,idea);
@@ -319,22 +322,28 @@ export function composerChoices(db,blocked,now,kind,idea,stated,style,project,fi
 
 export function manualPlan(db,blocked,now,idea,proposal,checks,task,style,readUses){
   const kind=proposal.kind||'image';
-  if(!Object.hasOwn(controls,kind)||blocked.has('medium'))return;
+  if(!Object.hasOwn(controls,kind))return;
   const text=unquoted(idea);
   const scene=preferenceContext(kind,idea);
   if(!scene)return;
-  const values={},patch={},suggestions={};
+  const values={},validationOnly={},patch={},suggestions={};
   const open=automaticTopics(['imageShape','direction','duration','sound','tempo'],text);
   const {manualEdits:history,expressionPatterns}=editHistory(db,blocked,now,kind,scene,undefined,knownSettings(kind,idea),readUses);
   for(const [field,topic] of Object.entries(controls[kind])){
-    if(!allowed(kind,field,blocked))continue;
+    // A blank BPM control is editable too, including when tempo is excluded.
+    if(!valid(kind,field,proposal[field])&&!(field==='bpm'&&proposal.bpm==null))continue;
+    if(!allowed(kind,field,blocked)){
+      // Only the server's original control value can restore the fingerprint.
+      // Never put an excluded field in shown, suggestions or observations.
+      validationOnly[field]=proposal[field];
+      continue;
+    }
     if(field==='seconds'&&kind==='music'&&proposal.lyrics?.trim())continue;
     if(field==='seconds'&&duration.test(text))continue;
     if(field==='voice'&&task?.task!=='home-voice')continue;
     if(field!=='voice'&&!open.has(field==='seconds'?'duration':topic))continue;
     const prior=field==='generateAudio'?task?.localSound:task?.defaults?.[topic];
     if(prior==null&&checks.some(c=>c.topic===topic))continue;
-    if(!valid(kind,field,proposal[field])&&!(field==='bpm'&&proposal.bpm==null))continue;
     values[field]=proposal[field];
     const row=history.find(r=>r.kind===kind&&r.scene===scene&&r.field===field);
     if(row?.value===undefined||row.value===proposal[field]||!compatible(topic,prior,row.value))continue;
@@ -353,7 +362,7 @@ export function manualPlan(db,blocked,now,idea,proposal,checks,task,style,readUs
   // The receipt keeps only coded fields. Don't retain a reference to any
   // mutable response object or the prompt adjusted for image framing.
   const hints=expressionHints(expressionPatterns,kind,idea,{...proposal,...patch},blocked,task.defaults);
-  return {kind,scene,hints,shown,applied:[...applied],suggested:{...suggestions},patch:{...patch,...(applied.length?{editDefaults:applied}:{}),
+  return {kind,scene,hints,shown,validationOnly,applied:[...applied],suggested:{...suggestions},patch:{...patch,...(applied.length?{editDefaults:applied}:{}),
     ...(Object.keys(suggestions).length?{editSuggestions:suggestions}:{})}};
 }
 
@@ -369,7 +378,12 @@ export function verifiedEdits(plan,final,fields=[],fingerprint,reviewed){
   if(reviewed!==undefined&&(!Array.isArray(reviewed)||reviewed.length>3||
     reviewed.some(key=>typeof key!=='string'||!Object.hasOwn(suggested,key))))return none;
   for(const field of new Set(fields)){
-    if(typeof field!=='string'||!Object.hasOwn(shown,field)||!valid(kind,field,final[field]))continue;
+    if(typeof field!=='string'||!valid(kind,field,final[field]))continue;
+    if(Object.hasOwn(info.validationOnly??{},field)){
+      original[field]=info.validationOnly[field];
+      continue;
+    }
+    if(!Object.hasOwn(shown,field))continue;
     original[field]=shown[field];
     if(final[field]!==shown[field]&&!(reviewed?.includes(field)&&final[field]===suggested[field]))
       edits.push({kind,scene,field,value:final[field]});

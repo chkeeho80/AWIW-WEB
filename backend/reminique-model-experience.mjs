@@ -43,6 +43,28 @@ const fingerprint = ({kind,prompt,shape,seconds,generateAudio,bpm,lyrics,model,v
 const day = 86400000;
 const failure = statusCode => Object.assign(new Error('Invalid model history request.'),{statusCode});
 
+// Older versions used two topic switches as broader manual-setting vetoes.
+// Preserve each existing veto until that specific switch is turned back on.
+// Keep only flags, never a copy of the settings or the underlying memories.
+function setupEditLimits(db) {
+  referenceControls(db);
+  patternControls(db);
+  db.exec(`CREATE TABLE IF NOT EXISTS memory_edit_limits(
+      topic TEXT PRIMARY KEY, hidden INTEGER NOT NULL, excluded INTEGER NOT NULL);
+    INSERT OR IGNORE INTO memory_edit_limits
+      SELECT t.value,
+        EXISTS(SELECT 1 FROM memory_hidden_patterns WHERE topic=t.value),
+        EXISTS(SELECT 1 FROM synavique_reference r,json_each(r.omitted) e WHERE e.value=t.value)
+      FROM json_each('["medium","duration"]') t;
+    CREATE TRIGGER IF NOT EXISTS memory_edit_visible AFTER DELETE ON memory_hidden_patterns BEGIN
+      UPDATE memory_edit_limits SET hidden=0 WHERE topic=OLD.topic;
+    END;
+    CREATE TRIGGER IF NOT EXISTS memory_edit_included AFTER UPDATE OF omitted ON synavique_reference BEGIN
+      UPDATE memory_edit_limits SET excluded=0
+        WHERE NOT EXISTS(SELECT 1 FROM json_each(NEW.omitted) WHERE value=memory_edit_limits.topic);
+    END;`);
+}
+
 export function setupModelExperience(db) {
   db.exec(`
     CREATE TABLE IF NOT EXISTS memory_model_control(
@@ -62,6 +84,7 @@ export function setupModelExperience(db) {
   setupAssessment(db);
   setupDraftPairs(db);
   setupManualEdits(db);
+  setupEditLimits(db);
   setupCorrectionChoices(db);
   setupWriter(db);
   setupImageChoices(db);
@@ -118,7 +141,7 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
   const controls=createWorkControls({open,settings,now});
   const corrections = createCorrectionChoices({open,settings,now,painters,allowPictureSuggestion});
   const routing = createWriterRouting({open,settings,now,allowPictureSuggestion,writers,selection});
-  let reference, patterns;
+  let reference, patterns, limits;
   function settings() {
     const db = open();
     reference ??= referenceControls(db);
@@ -127,6 +150,8 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
     const {recording,incomplete} = status();
     const {enabled,epoch,revision} = db.prepare('SELECT * FROM memory_model_control').get();
     const blocked = new Set([...patterns.hidden(), ...prefs.excluded]);
+    limits ??= db.prepare('SELECT topic FROM memory_edit_limits WHERE hidden OR excluded');
+    for(const {topic} of limits.all())blocked.add(topic==='medium'?'legacyEdits':'legacySeconds');
     const active = !!enabled && recording && !incomplete && prefs.enabled;
     return {active,enabled:!!enabled,recording,revision,blocked,style:prefs.style,scope:active ? epoch + '/' + prefs.revision : null};
   }
@@ -147,7 +172,7 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
     const empty={choices:[]};
     if(requestIntent(requestWords(idea))!=='standard')return empty;
     const initial=settings();
-    if(!initial.active||initial.blocked.has('medium'))return empty;
+    if(!initial.active)return empty;
     const project=controls.project(body);
     const choices=composerChoices(open(),initial.blocked,now(),surface,idea,{},initial.style,project,body.fixed,readUses,!!body.work);
     if(!choices.length)return empty;
@@ -218,7 +243,8 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
                 patch=info.patch;
                 hints=info.hints;
                 if(hints.length)patch.expressionSuggestions=hints.map(h=>({...h}));
-                manual={kind:info.kind,scene:info.scene,shown:info.shown,applied:info.applied,suggested:info.suggested};
+                const {kind,scene,shown,validationOnly,applied,suggested}=info;
+                manual={kind,scene,shown,validationOnly,applied,suggested};
               }
               direction=expressionIntent(proposal.kind||'image',idea,{...proposal,...patch},omitted);
             }

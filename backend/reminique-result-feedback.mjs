@@ -72,8 +72,9 @@ function delivery({kind,field,value},review){
 // Only the creation callback can bind an applied field to a saved result.
 // No links based on dates, titles, latest jobs or the current draft.
 export function createResultFeedback({open,settings,now,allowed,resultAsset,resultAssets,imageChoiceScope}){
-  const permitted=(kind,field,blocked)=>isExpression(field)?expressionAllowed(kind,field,blocked):Object.hasOwn(resultTopics,kind)&&Object.hasOwn(resultTopics[kind],field)&&
-    allowed(kind,field,blocked)&&!blocked.has(resultTopics[kind][field])&&!blocked.has(kind+'Signal');
+  const permitted=(kind,field,blocked)=>!blocked.has('medium')&&(isExpression(field)?expressionAllowed(kind,field,blocked):
+    Object.hasOwn(resultTopics,kind)&&Object.hasOwn(resultTopics[kind],field)&&
+    allowed(kind,field,blocked)&&!blocked.has(resultTopics[kind][field])&&!blocked.has(kind+'Signal'));
   const uses=createUsePatterns({now,settings,revision,revisions,permitted});
   function bind(db,row,review,blocked){
     if(!row.stamp||!permitted(row.kind,row.field,blocked)||delivery(row,review)!=='match')return 0;
