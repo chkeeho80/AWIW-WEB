@@ -453,7 +453,7 @@
     },
     {
       "path": "src/composer-image.js",
-      "sha256": "c1e725ea567eda6bfbcb41ed7f0b2e78737b94ab62bb592ea99ff49a4076b127"
+      "sha256": "987d842276f14ef395ddbebfb827ff33892deddc544849fea3c2e432c478867d"
     },
     {
       "path": "src/composer-job-environments.js",
@@ -1089,7 +1089,7 @@
     },
     {
       "path": "src/locales/composer-image.js",
-      "sha256": "1156ff0dacfd38bb3126b9a5b4ef23aa7219b09511b4d74b103f804cb93ef302"
+      "sha256": "c3964fe8d7c2e8df7176082600654ca40fe25122d9cc54fbdbf26f30a331e647"
     },
     {
       "path": "src/locales/composer-lora-picker.js",
@@ -1852,7 +1852,7 @@
     {
       "path": "public/app/app.js",
       "size": 516231,
-      "sha256": "599602577b8932451ad10512dfafbcfa5f54c04a42507b24e3f0f9559b294086"
+      "sha256": "4ada3367da36646da48bdb8d368ff0aebd2947d893d1ff71498eb309486670cb"
     },
     {
       "path": "public/app/chunks/ai-connection-settings-SMPSOCHR.js",
@@ -2180,9 +2180,9 @@
       "sha256": "babdfaa0c7e21bf5fc22848e4ee84825c554b837694c0f0c552bd9e67196c88f"
     },
     {
-      "path": "public/app/chunks/composer-image-WWTIHVFX.js",
-      "size": 518939,
-      "sha256": "b22ae8674571628f627f7106e1897c175efaf12152dacf51fc05d95fa6dd100d"
+      "path": "public/app/chunks/composer-image-OMJ7P3SL.js",
+      "size": 517917,
+      "sha256": "b05375f2fc8fab7dc4c966156aae9ed5fbb0b2bba6d905315eaaab701b3fc025"
     },
     {
       "path": "public/app/chunks/composer-motion-FP6CJP74.js",
@@ -2551,7 +2551,7 @@
     "/src/comfy-node-guide.js": "/public/app/chunks/comfy-node-guide-WGTFTNNV.js",
     "/src/comfy.js": "/public/app/chunks/comfy-X7PKZFZL.js",
     "/src/composer-ai-setup.js": "/public/app/chunks/composer-ai-setup-TRW43SGB.js",
-    "/src/composer-image.js": "/public/app/chunks/composer-image-WWTIHVFX.js",
+    "/src/composer-image.js": "/public/app/chunks/composer-image-OMJ7P3SL.js",
     "/src/composer-motion.js": "/public/app/chunks/composer-motion-FP6CJP74.js",
     "/src/composer-music.js": "/public/app/chunks/composer-music-NZY4FOAR.js",
     "/src/composer-video.js": "/public/app/chunks/composer-video-ZGHYFILD.js",
