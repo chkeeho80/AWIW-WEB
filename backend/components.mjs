@@ -6,8 +6,9 @@ import {resolveHubModelPaths} from './comfy-model-hub-paths.mjs';
 import {containsPath,inspectDownloadDirectory,pathKey} from './download-routing.mjs';
 import {COMPONENT_KINDS,COMPONENT_ROLES,pairedModelFamilies} from './component-kinds.mjs';
 import {createComponentFolderSync} from './component-folder-sync.mjs';
+import { fail as appFail } from './app-error.mjs';
 
-const fail=(code,message)=>Object.assign(new Error(message),{statusCode:code});
+const fail = (code,message) => appFail(code, message);
 const stamp=()=>new Date().toISOString();
 const validKind=kind=>COMPONENT_KINDS.some(([id])=>id===kind);
 const qget=(query,key)=>query?.get?query.get(key):query?.[key];

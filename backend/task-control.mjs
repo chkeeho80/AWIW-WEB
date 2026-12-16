@@ -1,4 +1,5 @@
-const fail = (code, message) => Object.assign(new Error(message), { statusCode: code });
+import { fail as appFail } from './app-error.mjs';
+const fail = (code, message) => appFail(code, message);
 const identifier = value => {
   if (typeof value !== 'string' || !/^[a-zA-Z0-9_-]{1,200}$/.test(value)) throw fail(409, 'The task target is invalid.');
   return value;

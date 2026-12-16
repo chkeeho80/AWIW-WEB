@@ -10,10 +10,10 @@ import { classifyModelFamily, FAMILY_DESCRIPTIONS, FAMILY_ORDER } from '../src/m
 import { createGalleryModelFamilyIndex, galleryModelFamily } from './gallery-model-families.mjs';
 import { createGalleryFacetRevision } from './gallery-facet-revision.mjs';
 import { WORKFLOW_FLAGS, workflowFlagSql } from './gallery-workflow-flags.mjs';
+import { fail as failure } from './app-error.mjs';
 
 const galleryFamily = value => classifyModelFamily({group:'loras',path:'image',base:value}).family;
 
-const failure = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const parse = (text, fallback = null) => {
   try { return JSON.parse(text); } catch { return fallback; }
 };

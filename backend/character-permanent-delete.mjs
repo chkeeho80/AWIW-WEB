@@ -3,9 +3,10 @@ import { join } from 'node:path';
 import { randomBytes, randomUUID, createHash, timingSafeEqual } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import { characterIsDeleted, characterIsPurged } from '../src/character-studio-state.js';
+import { fail as appFail } from './app-error.mjs';
 
 const ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/;
-const fail = (statusCode, code, message) => Object.assign(new Error(message), { statusCode, code });
+const fail = (statusCode, code, message) => appFail(statusCode, message, code);
 const clone = value => structuredClone(value);
 const stable = value => Array.isArray(value) ? value.map(stable) : value && typeof value === 'object'
   ? Object.fromEntries(Object.keys(value).sort().map(key => [key, stable(value[key])])) : value;

@@ -2,9 +2,10 @@
 // registered at once and the folders inside it that should not stand in AWIW are left out by name. What is left out is
 // never read, and what was already read from it is taken out; the files themselves are never touched.
 import path from 'node:path';
+import { fail as appFail } from './app-error.mjs';
 
 const MAX_EXCLUDED = 200, MAX_LENGTH = 400;
-const fail = message => Object.assign(new Error(message), { statusCode: 400 });
+const fail = message => appFail(400, message);
 const caseless = process.platform === 'win32';
 const keyOf = value => caseless ? value.toLowerCase() : value;
 

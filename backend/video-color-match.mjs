@@ -1,8 +1,9 @@
 import {spawn} from 'node:child_process';
 import {createRequire} from 'node:module';
 import {normalizeVideoColorTransform} from './comfy-video-color-transform.mjs';
+import { fail as appFail } from './app-error.mjs';
 const require=createRequire(import.meta.url);
-const fail=(message,statusCode=400)=>Object.assign(new Error(message),{statusCode,code:'video_color_match_invalid'});
+const fail = (message,statusCode=400) => appFail(statusCode, message, 'video_color_match_invalid');
 const median=values=>{const v=[...values].sort((a,b)=>a-b);return v.length?v[Math.floor(v.length/2)]:0;};
 const bound=(x,a,b)=>Math.min(b,Math.max(a,x));
 const at=(curve,x)=>{const p=bound(x,0,255)*16/255,i=Math.min(15,Math.floor(p));return curve[i]+(curve[i+1]-curve[i])*(p-i);};

@@ -1,6 +1,7 @@
+import { fail as appFail } from './app-error.mjs';
 // One native reference contract is shared by catalog, saved settings and execution.
 export const H3_REFERENCE_LIMITS = Object.freeze({ images: 9, videos: 3, audios: 3, total: 12, minSeconds: 2, maxSeconds: 15, videoSeconds: 15, audioSeconds: 15 });
-const fail = message => Object.assign(new Error(message), { code: 'invalid_video_references', statusCode: 400 });
+const fail = message => appFail(400, message, 'invalid_video_references');
 export function normalizeVideoReferenceIds(settings, referenceMode) {
   if (settings.recipeId !== 'fasth3-omni' && (settings.referenceVideoSourceIds?.length || settings.referenceAudioSourceIds?.length)) throw Object.assign(fail('Video and audio references are supported only by FastH3 Omni. Existing H3 Ref2VA remains image-only.'), { code: 'video_reference_media_unsupported' });
   const fields = ['referenceSourceIds', 'referenceVideoSourceIds', 'referenceAudioSourceIds'];

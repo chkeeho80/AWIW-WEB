@@ -2,6 +2,7 @@ import { buildRecipe, listRecipes, validateRecipeInputs } from '../resources/awi
 import { patchWirelessInputs, WIRELESS_SELECTION_PROPERTY } from '../resources/awiw-comfy-nodes/web/_awiw_core/wireless_autolink.js';
 import { validatePrompt } from './comfy-workflows.mjs';
 import { withComposerHint } from './comfy-composer-hints.mjs';
+import { fail as appFail } from './app-error.mjs';
 
 const PREFIX = 'Anythingwhatiwant_';
 const scalarTypes = new Set(['STRING', 'INT', 'FLOAT', 'BOOLEAN', 'COMBO']);
@@ -11,7 +12,7 @@ const settingKeys = new Set(['recipeId', 'prompt', 'negativePrompt', 'width', 'h
 // dependencies, not an alternate upscale recipe; native execution still owns it.
 const upscaleDependencies = ['UNETLoader', 'VAELoader', 'ImageScaleBy', 'ImageFromBatch', 'ImageBatch', 'SeedVR2Preprocess',
   'SeedVR2Conditioning', 'KSampler', 'SeedVR2PostProcessing'];
-const fail = (code, message) => Object.assign(new Error(message), { code, statusCode: 400 });
+const fail = (code, message) => appFail(400, message, code);
 const plain = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const choicesOf = spec => Array.isArray(spec?.[0]) ? spec[0] : spec?.[1]?.options;
 const definitionsOf = schema => ({ ...schema?.input?.required, ...schema?.input?.optional });

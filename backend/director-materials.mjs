@@ -3,10 +3,11 @@ import { directorContinuityOpeningText, directorContinuityStateCurrent, director
 import { directorNarrativeSourceContract } from './director-narrative-source.mjs';
 import { directorOpeningRequirementFingerprint } from './director-opening-requirements.mjs';
 import { directorProductionSourceAuthority, directorWithProductionReadSnapshot, directorProductionSnapshotRead } from './director-production-source.mjs';
+import { fail as appFail } from './app-error.mjs';
 
 const clone = value => structuredClone(value);
 const digest = value => createHash('sha256').update(JSON.stringify(value)).digest('hex');
-const fail = message => Object.assign(new Error(message), { statusCode: 409, code: 'director_material_plan_required' });
+const fail = message => appFail(409, message, 'director_material_plan_required');
 const sameIds = (a = [], b = []) => a.length === b.length && a.every((id, index) => id === b[index]);
 const DEFAULT_STYLE = 'Cinematic naturalistic imagery, coherent lighting and color palette, consistent film art direction.';
 // Visual admission evolves independently from native image generation inputs.

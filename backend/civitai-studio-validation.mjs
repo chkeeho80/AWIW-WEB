@@ -1,6 +1,8 @@
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { studioReferenceSnapshot } from './civitai-studio-reference-evidence.mjs';
+import { fail } from './app-error.mjs';
+export { fail };
 
 export const MiB = 1024 * 1024;
 export const UUID = /^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/i;
@@ -16,7 +18,6 @@ export const BUCKETS = new Set([
   'civitai-delivery-worker-prod-2023-10-01',
 ]);
 
-export const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 export const json = (value, fallback = {}) => {
   try { return JSON.parse(value); } catch { return fallback; }
 };

@@ -4,6 +4,7 @@ import {createHash,randomUUID} from 'node:crypto';
 import {Worker} from 'node:worker_threads';
 import {DatabaseSync} from 'node:sqlite';
 import {browseScope} from './gallery-queries.mjs';
+import { fail as failure } from './app-error.mjs';
 
 // The Library "table": every picture of the library on one surface.
 // A screen cannot ask for 40,000 thumbnails, so each picture also has a tiny 16x16 "far tile"
@@ -11,7 +12,6 @@ import {browseScope} from './gallery-queries.mjs';
 // draws from those while far away and asks for real thumbnails only for what it is close to.
 // Nothing here reads an original file or changes the library catalog.
 const CELL=16,SHEET_CELLS=128,PER_SHEET=SHEET_CELLS*SHEET_CELLS,SHEET_PIXELS=CELL*SHEET_CELLS;
-const failure=(statusCode,message)=>Object.assign(new Error(message),{statusCode});
 // Every column the table needs is read from one index. The image rows carry each picture's whole metadata, and
 // reading past it for 40,000 pictures took seconds every time anything in the library had been written.
 export const COVER_INDEX="CREATE INDEX IF NOT EXISTS images_table_cover ON images(id,source_id,availability,folder,format,favorite,width,height,modified,file,thumbnail_signature,json_extract(summary,'$.baseModel'))";

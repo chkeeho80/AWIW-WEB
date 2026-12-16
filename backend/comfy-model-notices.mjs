@@ -1,13 +1,14 @@
 import { mkdir, readFile, writeFile, rename, unlink } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
+import { fail as appFail } from './app-error.mjs';
 
 export const MINIMAX_H3_MODEL_NOTICE = Object.freeze({
   id: 'minimax-h3', version: '2026-10-05-v1',
   licenseUrl: 'https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/main/LICENSE',
   requestUrl: 'https://platform.minimax.io/h3-license',
 });
-const fail = (statusCode, code, message) => Object.assign(new Error(message), { statusCode, code });
+const fail = (statusCode, code, message) => appFail(statusCode, message, code);
 const plain = value => Boolean(value && typeof value === 'object' && !Array.isArray(value));
 const receiptKeys = ['id', 'version', 'acknowledgedAt', 'licenseUrl', 'requestUrl'];
 const validReceipt = value => plain(value) && Object.keys(value).length === receiptKeys.length

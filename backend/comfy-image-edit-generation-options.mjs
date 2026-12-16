@@ -1,6 +1,7 @@
 import { nativeEditOutputSizeSchema, nativeImageLorasSchema } from './native-composer-contracts.mjs';
+import { fail as appFail } from './app-error.mjs';
 
-const fail = (code, message) => Object.assign(new Error(message), { statusCode: 400, code });
+const fail = (code, message) => appFail(400, message, code);
 
 // Explicit new-canvas edits retain the original as identity conditioning. They
 // never silently change ordinary region editing or its original-size output.

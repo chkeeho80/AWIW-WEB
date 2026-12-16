@@ -2,9 +2,10 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
 import { spawn } from 'node:child_process';
+import { fail as appFail } from './app-error.mjs';
 
 export const CHARACTER_FACE_MODEL_VERSION = 'yunet-2023mar+sface-2021dec-opencv4.14-v1';
-const fail = (message, statusCode = 503) => Object.assign(new Error(message), {statusCode});
+const fail = (message, statusCode = 503) => appFail(statusCode, message);
 const digest = bytes => createHash('sha256').update(bytes).digest('hex');
 const pythonAt = root => path.join(root, process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python');
 const safeId = value => typeof value === 'string' && /^[A-Za-z0-9_-]{1,200}$/.test(value);

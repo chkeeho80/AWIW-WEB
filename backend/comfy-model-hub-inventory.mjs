@@ -5,8 +5,9 @@ import {inventoryHubFiles,hubComponentDirectory} from './comfy-model-hub-paths.m
 import {containsPath,inspectDownloadDirectory,assertDownloadDirectory,pathKey,validateDownloadPath} from './download-routing.mjs';
 import {validModelRoleEvidence} from './model-role-evidence.mjs';
 import { fileSignature as signature } from './file-paths.mjs';
+import { fail as appFail } from './app-error.mjs';
 
-const fail=(message)=>Object.assign(new Error(message),{statusCode:409,code:'inventory-unavailable'});
+const fail = message => appFail(409, message, 'inventory-unavailable');
 const validHash=value=>typeof value==='string'&&/^[a-f0-9]{64}$/i.test(value);
 
 // A SHA cached by Assets or the Hub is usable only for the same unchanged file.

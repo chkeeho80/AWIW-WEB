@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { redactSensitiveText } from './sensitive-text.mjs';
+import { fail as appFail } from './app-error.mjs';
 
-const fail = (statusCode, code, message) => Object.assign(new Error(message), { statusCode, code });
+const fail = (statusCode, code, message) => appFail(statusCode, message, code);
 const activeStates = new Set(['queued', 'pending', 'running', 'waiting', 'starting', 'starting-slow', 'stopping', 'canceling', 'submitting', 'applying', 'exporting', 'uploading', 'creating']);
 const backgroundActions = new Set(['scan', 'source-sync', 'component-hash', 'hash', 'launch']);
 const clean = (value, length = 200) => redactSensitiveText(typeof value === 'string' ? value : '').slice(0, length);

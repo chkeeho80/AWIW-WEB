@@ -1,8 +1,9 @@
+import { fail as appFail } from './app-error.mjs';
 import { types } from 'node:util';
 import { settingsSummary, settingsCivitaiSummary, settingsDownloadSummary, settingsContentRatingsSummary,
   settingsAssetNavigationSummary, settingsConnectionCheckSummary } from './settings-projections.mjs';
 
-const fail = (code, message) => Object.assign(new Error(message), { statusCode: code });
+const fail = (code, message) => appFail(code, message);
 const CONNECTION_FIELDS = ['apiKey', 'mediaEnabled', 'preferredDomain'];
 const DOWNLOAD_FIELDS = ['downloadSourceId', 'downloadRouting', 'downloadTransfer', 'showDownloadLocationNotice'];
 const signalAborted = Object.getOwnPropertyDescriptor(AbortSignal.prototype, 'aborted').get;

@@ -1,7 +1,8 @@
 import sharp from 'sharp';
 import {applyPhotoAdjustments,photoAdjustmentKeys} from '../src/image-postprocessing-photo.js';
+import { fail as appFail } from './app-error.mjs';
 
-const fail=message=>Object.assign(new Error(message),{statusCode:400});
+const fail = message => appFail(400, message);
 const object=value=>value&&typeof value==='object'&&!Array.isArray(value);
 const exact=(value,keys)=>object(value)&&Object.keys(value).every(key=>keys.includes(key));
 const integer=(value,min,max)=>Number.isInteger(value)&&value>=min&&value<=max;

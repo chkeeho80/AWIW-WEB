@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto';
 import { redactSensitiveText } from './sensitive-text.mjs';
+import { fail as appFail } from './app-error.mjs';
 
-const fail = message => Object.assign(new Error(message), { statusCode: 409 });
+const fail = message => appFail(409, message);
 const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
 const digest = /^[a-f0-9]{64}$/;
 const clean = (value, max = 32768) => redactSensitiveText(typeof value === 'string' ? value : '').slice(0, max);

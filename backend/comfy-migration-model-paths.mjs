@@ -2,8 +2,9 @@ import { createHash, randomUUID } from 'node:crypto';
 import { link, lstat, open, readFile, unlink } from 'node:fs/promises';
 import { isAbsolute, join, resolve } from 'node:path';
 import { ensureRecoveryDirectory, plainRecoveryPath } from './comfy-recovery-storage.mjs';
+import { fail as appFail } from './app-error.mjs';
 
-const fail = message => Object.assign(new Error(message), { statusCode: 409 });
+const fail = message => appFail(409, message);
 const aliases = new Map([['clip', 'text_encoders'], ['unet', 'diffusion_models'], ['t2i_adapter', 'controlnet']]);
 const excluded = new Set(['custom_nodes', 'datasets', 'input', 'output', 'temp', 'user', 'web', 'node_modules', 'models', 'base_path', 'is_default']);
 const key = value => process.platform === 'win32' ? value.toLowerCase() : value;

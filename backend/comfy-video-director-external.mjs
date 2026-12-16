@@ -1,11 +1,12 @@
 import { createHash } from 'node:crypto';
+import { fail as appFail } from './app-error.mjs';
 
 const ID = /^[A-Za-z0-9_-]{1,128}$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const SHA = /^[a-f0-9]{64}$/;
 const plain = value => Boolean(value && typeof value === 'object' && !Array.isArray(value));
 const copy = value => structuredClone(value);
-const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode, code: 'video_external_director_owner' });
+const fail = (statusCode, message) => appFail(statusCode, message, 'video_external_director_owner');
 const canonical = value => Array.isArray(value) ? value.map(canonical) : plain(value)
   ? Object.fromEntries(Object.keys(value).sort().map(key => [key, canonical(value[key])])) : value;
 const hash = value => createHash('sha256').update(JSON.stringify(canonical(value))).digest('hex');

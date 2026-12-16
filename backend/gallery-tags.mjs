@@ -1,7 +1,8 @@
+import { fail as appFail } from './app-error.mjs';
 export const GALLERY_TAG_LIMIT = 50;
 export const GALLERY_TAG_LENGTH = 80;
 
-const failure = message => Object.assign(new Error(message), { statusCode: 400 });
+const failure = message => appFail(400, message);
 // Line separators and malformed surrogate code points cannot form a tag label.
 // Format characters such as emoji joiners remain valid.
 const invalidCharacters = /[\p{Cc}\p{Cs}\u2028\u2029]/u;

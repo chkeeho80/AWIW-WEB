@@ -5,11 +5,12 @@ import { createReleaseCatalog } from './app-update-releases.mjs';
 import { prepareRelease } from './app-update-files.mjs';
 import { probeUpdateSource } from './app-update-runner.mjs';
 import { replaceAtomicFile } from './atomic-file-replace.mjs';
+import { fail as appFail } from './app-error.mjs';
 
 const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-[1-5][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
 const active = new Set(['preparing', 'ready', 'applying']);
 const safeCode = value => typeof value === 'string' && /^(update|runtime)_[a-z_]{1,90}$/.test(value) ? value : 'update_failed';
-const failure = (code, message, statusCode = 409) => Object.assign(new Error(message), { code, statusCode });
+const failure = (code, message, statusCode = 409) => appFail(statusCode, message, code);
 const publicError = error => ({ code: safeCode(error?.code), message: error?.code?.startsWith('update_') || error?.code?.startsWith('runtime_') ? String(error.message).slice(0, 500) : 'The update could not be completed. Existing files have been preserved.' });
 
 export async function writeUpdateJson(path, value) {

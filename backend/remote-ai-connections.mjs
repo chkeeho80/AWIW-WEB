@@ -17,7 +17,8 @@ import { classifyRemoteRelayExit, createRemoteConnectionLog } from './remote-con
 
 import { CREATIVE_CAPABILITY, APP_CAPABILITY, expandMcpCapabilities, normalizeMcpCapabilities, scopesForCapabilities } from '../mcp/capabilities.mjs';
 import { partnerToolCount, capabilityCatalog } from '../mcp/permission-catalog.mjs';
-const fail = (statusCode, code, message) => Object.assign(new Error(message), { statusCode, code });
+import { fail as appFail } from './app-error.mjs';
+const fail = (statusCode, code, message) => appFail(statusCode, message, code);
 const PREFIX = '/api/ai-connections/remote';
 const quickUrl = /https:\/\/[a-z0-9]+(?:-[a-z0-9]+)*\.trycloudflare\.com(?=[\s/"']|$)/;
 const osKeys = new Set(['SYSTEMROOT', 'WINDIR', 'PATH', 'PATHEXT', 'TEMP', 'TMP', 'USERPROFILE', 'LOCALAPPDATA', 'APPDATA', 'PROGRAMDATA', 'COMSPEC']);

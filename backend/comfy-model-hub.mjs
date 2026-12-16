@@ -19,8 +19,9 @@ import {createVerifiedDownloadRoleEvidence,createVerifiedDownloadRolesForHash} f
 import {attachVoiceHubAvailability,isVoiceHubBundle} from './comfy-model-hub-voice.mjs';
 import {bindHubRouting,hubDestinations,hubOneTimeDestination,hubFamilyCode} from './comfy-model-hub-routing.mjs';
 import { fileSignature as statSignature } from './file-paths.mjs';
+import { fail as appFail } from './app-error.mjs';
 
-const fail=(statusCode,message,code='model-hub-error')=>Object.assign(new Error(message),{statusCode,code});
+const fail = (statusCode,message,code='model-hub-error') => appFail(statusCode, message, code);
 const object=v=>v&&typeof v==='object'&&!Array.isArray(v);
 const exact=(value,keys)=>{if(!object(value)||Object.keys(value).some(key=>!keys.includes(key)))throw fail(400,'Invalid Model Hub request.');};
 const json=value=>JSON.stringify(value,(_,v)=>typeof v==='bigint'?{_hubBigInt:String(v)}:v);

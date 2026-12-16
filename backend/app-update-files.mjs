@@ -4,6 +4,7 @@ import { lstat, mkdir, open, readFile, readdir, realpath, writeFile } from 'node
 import { dirname, isAbsolute, join, parse, relative, resolve, sep } from 'node:path';
 import { promisify } from 'node:util';
 import { compareUpdateVersions, parseUpdateVersion } from './app-update-releases.mjs';
+import { fail as appFail } from './app-error.mjs';
 
 const executeFile = promisify(execFile);
 const sourceManifest = 'resources/app-update-source-files.json';
@@ -14,7 +15,7 @@ const excludedDirectories = new Set(['.development', '.git', '.awiw-data', 'runt
 const allowedExtensions = new Set(['.mjs', '.js', '.json', '.css', '.svg', '.png', '.jpg', '.jpeg', '.webp', '.gif', '.avif', '.ico', '.woff', '.woff2', '.ttf', '.otf', '.md', '.txt', '.ps1', '.py', '.wav', '.html', '.cs', '.cmd']);
 const maxFile = 256 * 1024 * 1024, maxTotal = 2 * 1024 * 1024 * 1024, maxArchive = 512 * 1024 * 1024, maxFiles = 20000;
 const pinnedBinary = 'resources/awiw-ace-edit-nodes/data/silence_latent.pt';
-const fail = (code, message, statusCode = 409) => Object.assign(new Error(message), { code, statusCode });
+const fail = (code, message, statusCode = 409) => appFail(statusCode, message, code);
 const digest = bytes => createHash('sha256').update(bytes).digest('hex');
 const normalized = bytes => {
   try { return Buffer.from(new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes).replace(/\r\n/g, '\n'), 'utf8'); }

@@ -1,5 +1,6 @@
 import { hubBundleDetail, hubJobSummary, hubReviewSummary, hubPage } from './comfy-model-hub-projections.mjs';
-const fail = (statusCode, message, code = 'model-hub-error') => Object.assign(new Error(message), { statusCode, code });
+import { fail as appFail } from './app-error.mjs';
+const fail = (statusCode, message, code = 'model-hub-error') => appFail(statusCode, message, code);
 const queryValue = (query, key) => query?.get ? query.get(key) : query?.[key];
 const uuid = value => typeof value === 'string' && /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(value);
 const identifier = (value, max = 160) => typeof value === 'string' && value.length > 0 && value.length <= max && !/[\u0000-\u001f\u007f]/.test(value);

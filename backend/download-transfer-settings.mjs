@@ -1,9 +1,10 @@
 import path from 'node:path';
 import { types } from 'node:util';
+import { fail as appFail } from './app-error.mjs';
 
 export const DOWNLOAD_TRANSFER_DEFAULTS = Object.freeze({ engine: 'auto', thresholdMiB: 2048, aria2Path: '', connections: 4 });
 export const DOWNLOAD_TRANSFER_LIMITS = Object.freeze({ thresholdMiB: 1048576, connections: 16, pathLength: 4096 });
-const fail = message => Object.assign(new Error(message), { statusCode: 400 });
+const fail = message => appFail(400, message);
 
 // One complete policy is stored per computer. Availability is checked when a
 // download starts, so saving a preference never claims aria2 is installed.

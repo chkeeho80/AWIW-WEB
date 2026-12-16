@@ -1,6 +1,7 @@
 import { normalizeAudioTrack, isAudioSourceRevision } from './comfy-video-audio-track.mjs';
+import { fail as appFail } from './app-error.mjs';
 
-const fail = message => Object.assign(Error(message), { statusCode: 400 });
+const fail = message => appFail(400, message);
 const plain = value => Boolean(value && typeof value === 'object' && !Array.isArray(value));
 const exact = (value, fields) => plain(value) && Object.keys(value).every(key => fields.includes(key));
 const finite = value => typeof value === 'number' && Number.isFinite(value);

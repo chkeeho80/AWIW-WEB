@@ -1,6 +1,6 @@
 import { comfyEnvironmentIdentity, comfyEnvironmentCatalogRevision } from './comfy-environment-identity.mjs';
+import { fail as failure } from './app-error.mjs';
 
-const failure = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 
 // A saved default is a preference. New work can use another registered server
 // while that preference is stopped, without changing job or media provenance.

@@ -1,8 +1,9 @@
 import { normalizeVideoColorTransform } from './comfy-video-color-transform.mjs';
 import {VIDEO_EDIT_UPSCALE_DEFAULTS,normalizeVideoEditUpscale} from './edit-video-upscale.mjs';
 import { normalizeSignaturePlacement } from './signature-stamp.mjs';
+import { fail as appFail } from './app-error.mjs';
 
-const fail = message => Object.assign(new Error(message), { statusCode: 400, code: 'video_edit_settings_invalid' });
+const fail = message => appFail(400, message, 'video_edit_settings_invalid');
 const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const exact = (value, keys, label) => {
   if (!object(value) || Object.keys(value).some(key => !keys.includes(key))) throw fail(`Invalid ${label}.`);

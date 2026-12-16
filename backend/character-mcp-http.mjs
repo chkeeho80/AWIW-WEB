@@ -8,9 +8,10 @@ import { createCharacterStudioApi } from '../src/character-studio-api.js';
 import { characterCandidateSettings,characterGenerationOutputContext, characterReferencePlan, characterReferenceSettings, assertCharacterReferenceRoom, replaceCharacterReference, applyCharacterEditedReceipt } from '../src/character-generation-requests.js';
 import { parseCharacterMcp } from './character-mcp-contracts.mjs';
 import { redactSensitiveText } from './sensitive-text.mjs';
+import { fail as appFail } from './app-error.mjs';
 
 const prefix='/api/mcp-characters',terminal=row=>['complete','failed','canceled'].includes(row.status),clone=value=>structuredClone(value);
-const fail=(statusCode,code,message)=>Object.assign(new Error(message),{statusCode,code});
+const fail = (statusCode,code,message) => appFail(statusCode, message, code);
 const fingerprint=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const select=(row,fields)=>Object.fromEntries(fields.filter(key=>row?.[key]!==undefined).map(key=>[key,row[key]]));
 const safeId=value=>typeof value==='string'&&/^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/.test(value);

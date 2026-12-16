@@ -1,6 +1,7 @@
+import { fail as appFail } from './app-error.mjs';
 // Public Video Composer authoring is single-video only. The project owner stays
 // multi-scene for Music Video, Director and delivery of existing saved works.
-const fail = message => Object.assign(new Error(message), { statusCode: 409, code: 'video_arrange_retired' });
+const fail = message => appFail(409, message, 'video_arrange_retired');
 const malformed = message => Object.assign(new Error(message), { statusCode: 400 });
 const plain = value => value && typeof value === 'object' && !Array.isArray(value);
 const readOnlyMessage = 'Arrange Clips editing has been retired. This existing work remains available for viewing, playback and export without converting or removing its clips.';

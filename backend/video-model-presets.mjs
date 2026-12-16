@@ -5,10 +5,11 @@
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
+import { fail as appFail } from './app-error.mjs';
 
 export const VIDEO_PRESET_RECIPES = Object.freeze(['fasth3-omni', 'minimax-h3']);
 const LIMIT = 100;
-const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode, code: 'video_model_preset' });
+const fail = (statusCode, message) => appFail(statusCode, message, 'video_model_preset');
 const plain = value => Boolean(value && typeof value === 'object' && !Array.isArray(value));
 const file = value => typeof value === 'string' && value.length > 0 && value.length <= 1000 && !value.includes('\0');
 

@@ -6,10 +6,11 @@ import { createAtomicStateStore } from './atomic-state-store.mjs';
 import { createWorksStore } from './works-store.mjs';
 import { replaceAtomicFile } from './atomic-file-replace.mjs';
 import { normalizeCharacterCollection, characterIsDeleted, characterIsPurged, createPurgedCharacter, characterVersionView, normalizeCharacterReferenceDefaults } from '../src/character-studio-state.js';
+import { fail as appFail } from './app-error.mjs';
 
 export const CHARACTER_COLLECTION_MAX_BYTES = 4 * 1024 * 1024;
 const collectionPath = '/api/character-studio/collection', defaultsRoute = '/api/character-studio/reference-defaults';
-const fail = (statusCode, code, message) => Object.assign(new Error(message), { statusCode, code });
+const fail = (statusCode, code, message) => appFail(statusCode, message, code);
 const plain = value => value && typeof value === 'object' && !Array.isArray(value) && [Object.prototype, null].includes(Object.getPrototypeOf(value));
 const clone = value => structuredClone(value);
 const activeJobs = row => row?.jobs?.some(job => !['complete', 'failed', 'canceled'].includes(job.status));

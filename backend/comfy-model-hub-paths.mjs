@@ -4,8 +4,9 @@ import {homedir} from 'node:os';
 import path from 'node:path';
 import {parseComfyArguments} from './comfy-runtime.mjs';
 import {inspectDownloadDirectory,pathKey,validateDownloadPath,safeDownloadFilename} from './download-routing.mjs';
+import { fail as appFail } from './app-error.mjs';
 
-const fail=(message)=>Object.assign(new Error(message),{statusCode:409,code:'model-paths-unavailable'});
+const fail = message => appFail(409, message, 'model-paths-unavailable');
 const digest=value=>createHash('sha256').update(value).digest('hex');
 const aliases={clip:'text_encoders',unet:'diffusion_models'};
 const roles=['checkpoints','diffusion_models','text_encoders','vae','vae_approx','model_patches','loras','upscale_models','latent_upscale_models','clip_vision','controlnet','embeddings','ipadapter','ip_adapter','adapters','t2i_adapter','tts','asr'];

@@ -2,8 +2,8 @@ import { createConnection } from 'node:net';
 import { isAbsolute, resolve } from 'node:path';
 import { comfyEnvironmentIdentity } from './comfy-environment-identity.mjs';
 import { nodePackInput, nodePackReviewId, nodePackStatusSummary, nodePackReviewSummary, nodePackMcpError } from './comfy-node-pack-mcp-projections.mjs';
+import { fail as failure } from './app-error.mjs';
 
-const failure = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const workflowNodes = ['ModelStudio', 'LoRAStudio', 'PromptEncoder', 'EmptyLatentStudio', 'SamplerStudio', 'VAEDecodeStudio', 'ImagePreview', 'GenerationArchive', 'SeedMemory'].map(name => `Anythingwhatiwant_${name}`);
 const rootKey = root => process.platform === 'win32' ? resolve(root).toLowerCase() : resolve(root);
 

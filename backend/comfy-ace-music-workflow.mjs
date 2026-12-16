@@ -1,10 +1,11 @@
+import { fail as appFail } from './app-error.mjs';
 import { validatePrompt } from './comfy-workflows.mjs';
 import { withComposerHint } from './comfy-composer-hints.mjs';
 import { datedOutputFolder } from './generation-output-folders.mjs';
 import { audioGraphFor, audioOutputChoices, audioCheckValue as checkValue, audioDefinitions as definitions,
   audioChoices as choices, audioKind as kind, audioNumericLimits as numericLimits } from './comfy-audio-workflow.mjs';
 
-const fail = (code, message) => Object.assign(new Error(message), { code, statusCode: 400 });
+const fail = (code, message) => appFail(400, message, code);
 const plain = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const keys = new Set(['recipeId', 'checkpoint', 'style', 'lyrics', 'maxDuration', 'seed', 'steps', 'format', 'folder',
   'bpm', 'keyscale', 'timesignature', 'language', 'taskType', 'sourceAssetId', 'sourceRevision', 'repaintingStart', 'repaintingEnd']);

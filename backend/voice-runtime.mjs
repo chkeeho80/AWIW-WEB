@@ -5,6 +5,7 @@ import ffmpegPath from 'ffmpeg-static';
 import { normalizeVoiceAudio, publishVoiceAudio } from './voice-audio-level.mjs';
 
 import { VOICE_TTS_MODEL, VOICE_TTS_SMALL_MODEL, VOICE_COSY_MODEL, VOICE_ASR_MODEL, VOICE_WHISPER_MODEL, VOICE_ALIGNER_MODEL, VOICE_MODEL_DEFINITIONS, voiceModelFiles } from './voice-model-catalog.mjs';
+import { fail as appFail } from './app-error.mjs';
 export { VOICE_TTS_MODEL, VOICE_TTS_SMALL_MODEL, VOICE_COSY_MODEL, VOICE_ASR_MODEL, VOICE_WHISPER_MODEL, VOICE_ALIGNER_MODEL, VOICE_MODEL_DEFINITIONS, voiceModelFiles } from './voice-model-catalog.mjs';
 export const VOICE_TTS_LANGUAGES = ['Auto','Korean','English','Chinese','Japanese','German','French','Russian','Portuguese','Spanish','Italian'];
 export const VOICE_ASR_LANGUAGES = ['Auto','Chinese','English','Cantonese','Arabic','German','French','Spanish','Portuguese','Indonesian','Italian','Korean','Russian','Thai','Vietnamese','Japanese','Turkish','Hindi','Malay','Dutch','Swedish','Danish','Finnish','Polish','Czech','Filipino','Persian','Greek','Hungarian','Macedonian','Romanian'];
@@ -33,7 +34,7 @@ const speechKind = kind => ['tts','tts06','cosy'].includes(kind);
 const runtimeKind = kind => kind==='cosy'?'cosyvoice3':kind==='tts06'?'tts':['whisper','aligner'].includes(kind)?'asr':kind;
 export const COSY_SOURCE_COMMIT = '074ca6dc9e80a2f424f1f74b48bdd7d3fea531cc';
 export const COSY_MATCHA_COMMIT = 'dd9105b34bf2be2230f4aa1e4769fb586a3c824e';
-const fail = (message,statusCode=400) => Object.assign(new Error(message),{statusCode});
+const fail = (message,statusCode=400) => appFail(statusCode, message);
 const prerequisiteCode = 'voice-comfy-python-required';
 const comfyPreparationStatuses = new Set(['not-prepared','queued','running','complete','failed','canceled','interrupted','registration-missing','unsupported']);
 const prerequisiteMessages = {

@@ -4,8 +4,9 @@ import path from 'node:path';
 import { normalizeDownloadTransfer } from './download-transfer-settings.mjs';
 import { findAria2, downloadAria2, recoverAria2Control } from './download-aria2.mjs';
 import { fileIdentity, identityMatches, recoverDownloadStage } from './civitai-download.mjs';
+import { fail as appFail } from './app-error.mjs';
 
-const fail = (code, message) => Object.assign(new Error(message), { code, statusCode: 409 });
+const fail = (code, message) => appFail(409, message, code);
 const sameFile = (info, identity) => info?.isFile() && !info.isSymbolicLink() && Number(info.nlink) === 1 && identityMatches(info, identity);
 const sourceKey = ({ target, sizeBytes, sha256 }) => [target, sizeBytes, sha256.toLowerCase()].join('\0');
 

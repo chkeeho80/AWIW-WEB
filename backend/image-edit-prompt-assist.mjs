@@ -2,9 +2,10 @@ import { createHash, randomUUID } from 'node:crypto';
 import os from 'node:os';
 import sharp from 'sharp';
 import { IMAGE_EDIT_OPERATIONS } from './comfy-image-edit-prompts.mjs';
+import { fail as appFail } from './app-error.mjs';
 
 const GIB = 1024 ** 3;
-const fail = (statusCode, code, message) => Object.assign(new Error(message), { statusCode, code });
+const fail = (statusCode, code, message) => appFail(statusCode, message, code);
 const plain = value => value && typeof value === 'object' && !Array.isArray(value);
 const korean = /[\u1100-\u11ff\u3130-\u318f\uac00-\ud7a3]/;
 // Quoted lettering and names are immutable scene data, including Korean text.

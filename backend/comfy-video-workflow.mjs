@@ -4,8 +4,9 @@ import { expandAutogrowInputs } from './comfy-autogrow-inputs.mjs';
 import { H3_REFERENCE_LIMITS, normalizeVideoReferenceIds, validateVideoReferenceMedia } from './comfy-video-reference-contract.mjs';
 import { inspectH3ContextWindows, normalizeH3ContextWindows } from './comfy-video-context-windows.mjs';
 import { assertCurrentVideoSettings } from './comfy-video-retired.mjs';
+import { fail as appFail } from './app-error.mjs';
 
-const fail = (code, message) => Object.assign(new Error(message), { code, statusCode: 400 });
+const fail = (code, message) => appFail(400, message, code);
 const plain = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const definitions = schema => ({ ...schema?.input?.required, ...schema?.input?.optional });
 const choices = spec => Array.isArray(spec?.[0]) ? spec[0] : spec?.[1]?.options;
