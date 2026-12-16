@@ -285,10 +285,9 @@
 .ld-rc:not(.is-pic) .ld-rc-img,.ld-hero-card.is-blank,.library-dial .ld-sb.is-model{background:hsl(var(--c,40 6% 20%)) url("/public/models/model-no-preview.svg") center/cover}
 .ld-rc:not(.is-pic) .ld-rc-img b{display:none}
 /* Folders inside a registered folder: left out or taken back in, without boxes; rows slide in one after another. */
-.ld-src .ld-src-out{color:#8c8a82}
+.ld-src p.ld-src-out{grid-row:5;grid-column:1/-1;color:#8c8a82}
 .ld-src .ld-src-out b{font-weight:400;color:#d9c27a}
-.ld-src:has(.ld-inner) .ld-foot{opacity:1}
-.ld-inner{margin:12px 0 2px;padding-left:12px;border-left:1px solid rgba(216,243,106,.35)}
+.ld-inner{grid-row:6;grid-column:1/-1;margin:12px 0 2px;padding-left:12px;border-left:1px solid rgba(216,243,106,.35)}
 .ld-inner.is-open{animation:ld-inner-in .32s cubic-bezier(.2,.8,.2,1)}
 @keyframes ld-inner-in{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
 .ld-inner nav{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-bottom:6px;font-size:12px}
@@ -315,3 +314,7 @@
 .ld-inner-row.is-out em{color:#d9c27a}
 .ld-inner-note{margin:6px 0;font-size:12px;color:#8c8a82}
 .ld-src .ld-inner-hint{margin:8px 0 0;font-size:11.5px;color:#6f6d66}
+.library-dial .ld-src-open{flex:none;display:inline-flex;align-items:center;gap:3px;margin-left:-6px;font-size:12px;color:#8c8a82;transition:color .2s}
+.library-dial .ld-src-open svg{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;transition:transform .25s cubic-bezier(.2,.8,.2,1)}
+.library-dial .ld-src-open:hover,.library-dial .ld-src-open.is-on{color:#d8f36a}
+.library-dial .ld-src-open.is-on svg{transform:rotate(90deg)}
