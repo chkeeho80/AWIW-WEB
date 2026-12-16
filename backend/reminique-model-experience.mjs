@@ -41,7 +41,6 @@ const fingerprint = ({kind,prompt,shape,seconds,generateAudio,bpm,lyrics,model,v
   kind==='music'?[prompt.trim(),lyrics||'',seconds,bpm,model]:
     kind==='video'?[prompt.trim(),shape,seconds,generateAudio]:[prompt.trim(),shape])).digest('hex');
 const day = 86400000;
-const optedOut = text => skipsMemory(text) || /\b(?:(?:do not|don't|never) (?:record|remember|log|track|save)|no (?:recording|tracking))\b/i.test(text);
 const failure = statusCode => Object.assign(new Error('Invalid model history request.'),{statusCode});
 
 export function setupModelExperience(db) {
@@ -115,8 +114,8 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
   const pending = new Map();
   const results=createResultFeedback({open,settings,now,allowed,resultAsset,resultAssets,imageChoiceScope});
   const readUses=results.uses.read;
-  const works=createWorkResults({open,settings,now,allowed,optedOut,results,resultAsset,workMedia});
-  const controls=createWorkControls({open,settings,now,optedOut});
+  const works=createWorkResults({open,settings,now,allowed,results,resultAsset,workMedia});
+  const controls=createWorkControls({open,settings,now});
   const corrections = createCorrectionChoices({open,settings,now,painters,allowPictureSuggestion});
   const routing = createWriterRouting({open,settings,now,allowPictureSuggestion,writers,selection});
   let reference, patterns;
@@ -146,7 +145,7 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
     if(!['image','video','music','voice'].includes(surface)||typeof idea!=='string'||idea.length>4000||
         (surface==='voice'&&idea!=='')||!controls.validRecall(body))throw failure(400);
     const empty={choices:[]};
-    if(optedOut(idea)||requestIntent(requestWords(idea))!=='standard')return empty;
+    if(requestIntent(requestWords(idea))!=='standard')return empty;
     const initial=settings();
     if(!initial.active||initial.blocked.has('medium'))return empty;
     const project=controls.project(body);
@@ -199,7 +198,7 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
   // Only a server-issued, one-use receipt can join these two requests.
   // Nothing about an abandoned suggestion is persisted, even on shutdown.
   function begin(idea) {
-    if (!isWorkspaceRequest() || optedOut(idea)) return;
+    if (!isWorkspaceRequest() || skipsMemory(idea)) return;
     try {
       const {scope,blocked,style} = settings();
       if (!scope) return;
@@ -327,7 +326,7 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
     const plan = pending.get(receipt);
     if (!plan || plan.stage!==medium(final.kind)) return;
     pending.delete(receipt);
-    if (plan.until <= now() || optedOut(final.prompt) || !actors[plan.stage].has(final.model)) return;
+    if (plan.until <= now() || skipsMemory(final.prompt) || !actors[plan.stage].has(final.model)) return;
     const unchanged = plan.hash === fingerprint(final);
     const {original,fields,appended=[]}=beforeExpressions(final,editedFields,plan.hints);
     const {edits,outcomes,observed=[],verified}=verifiedEdits(plan,original,fields,fingerprint,reviewedPicks);

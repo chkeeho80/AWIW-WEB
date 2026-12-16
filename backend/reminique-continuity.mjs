@@ -13,7 +13,7 @@ const invalid=()=>fail(400,'Invalid memory request.');
 const stale=()=>fail(409,'Memory settings have changed.');
 const safeLine=text=>typeof text==='string' && text===text.trim() && text.length>0 && text.length<=180 &&
   !/[\u0000-\u001f\u007f]|https?:\/\/|[A-Za-z]:[\\/]|(?:api[ _-]?key|access[ _-]?token|password|비밀번호|비번|인증번호|연결 키|시크릿 키)|\b(?:sk-|ghp_|github_pat_)\S{6,}/i.test(text);
-const skip=text=>skipsMemory(text) || /(?:기억|저장|기록|참고)\s*하지|잊어|일회성|한\s*번만|이번만|(?:do not|don't|never) (?:save|store|remember)|forget|just this once/i.test(text);
+const skip=text=>skipsMemory(text) || /(?:기억|저장|기록|참고)\s*하지|잊어|한\s*번만|\bforget\b/i.test(text);
 const areas=new Set(['home','assets','composer','character','director','edit','synavique','reminique','comfy','settings','civitai','other']);
 const labels={
   direction:{portrait:'vertical video',landscape:'horizontal video'},imageShape:{portrait:'vertical images',landscape:'horizontal images'},

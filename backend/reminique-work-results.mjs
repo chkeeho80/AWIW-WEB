@@ -76,7 +76,7 @@ function submitted(row,d){
   return matches({surface:'video',field},value,{scenes:[{settings:d}]});
 }
 
-export function createWorkResults({open,settings,now,allowed,optedOut,results,resultAsset,workMedia}){
+export function createWorkResults({open,settings,now,allowed,results,resultAsset,workMedia}){
   const offers=new Map();
   const usable=(r,blocked)=>allowed(r.kind,r.field,blocked)&&!blocked.has(resultTopics[r.kind]?.[r.field]);
   function capture(surface,before,after,resolve){
@@ -91,7 +91,7 @@ export function createWorkResults({open,settings,now,allowed,optedOut,results,re
     for(const {work,kind,source,scene,item,draft,run,slot,created} of added){
       if(!run||!Number.isSafeInteger(slot)||slot<(source==='composer'&&kind!=='video'?-1:0))continue;
       const text=String(kind==='music'?draft?.style||'':draft?.prompt||'');
-      if(text.length>4000||optedOut(text)||requestIntent(requestWords(text))!=='standard')continue;
+      if(text.length>4000||requestIntent(requestWords(text))!=='standard')continue;
       const owner=feedbackKey(work,scene,scope),context=preferenceContext(kind,text);
       if(!context)continue;
       for(const r of outcomes.all(owner,kind,context,time-age,time)){

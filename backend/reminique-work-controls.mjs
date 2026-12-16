@@ -84,7 +84,7 @@ function recordFeedback(db,entry,blocked,time){
 
 // Evidence is issued only for the current workspace. A visible suggestion
 // cannot be submitted as a selection until it is checked again on Apply.
-export function createWorkControls({open,settings,now,optedOut}){
+export function createWorkControls({open,settings,now}){
   const pending=new Map(),offers=new Map();
   // A gesture and its save can reach the server in either order. Only the
   // local, validated control request can supply a value. A header is never
@@ -253,7 +253,7 @@ export function createWorkControls({open,settings,now,optedOut}){
           (prior&&(prior.kind!==kind||!standaloneCard(before,prior)))))continue;
       const draft=canvas?item:surface==='video'?item.scenes?.find(row=>row.id===p.scene)?.settings:item.snapshot?.draft;
       const text=String(surface==='music'?draft?.style||'':draft?.prompt||'');
-      if(text.length>4000||optedOut(text)||requestIntent(requestWords(text))!=='standard')continue;
+      if(text.length>4000||requestIntent(requestWords(text))!=='standard')continue;
       const context=preferenceContext(kind,text);
       if(!context||p.mode&&p.context!==context)continue;
       const work=canvas?cardKey(after,item):projectKey(surface,item.id),asset=feedbackKey(work,p.scene,scope),key=asset+':'+p.field;
