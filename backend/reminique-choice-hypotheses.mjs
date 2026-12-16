@@ -28,7 +28,7 @@ const varied=days=>new Set(days.flatMap(day=>day.map(v=>v.row.pick))).size>1;
 const unanimous=values=>values.every(v=>v===values[0])?values[0]:0;
 const daySign=day=>unanimous(day.map(v=>v.sign));
 
-function comparable(rows,index,type,axis,step){
+function comparable(rows,index,type,axis,step,limit=step>0?7:4){
   const target=rows[index],days=[];
   const seen=new Set(target.candidates.map(c=>c.id).filter(Boolean));
   let last=target.at;
@@ -41,7 +41,7 @@ function comparable(rows,index,type,axis,step){
     const sign=signOf(r[type],axis,type==='content'?minAlignment:.8);
     if(!sign)continue;
     if(days.at(-1)?.[0].row.day!==r.day){
-      if(days.length===(step>0?7:4))break;
+      if(days.length===limit)break;
       days.push([]);
     }
     for(const c of r.candidates)if(c.id)seen.add(c.id);
@@ -75,16 +75,23 @@ function measurement(row,axis,index){
   return state;
 }
 
-function examine(rows,index){
+function examine(rows,index,context){
   const target=rows[index],type=target.decision==='preference'?'content':'preview';
   let before=0,after=0;
   const result=(cause='unknown',status='pending',days=0)=>({cause,status,days,before,after,group:type==='content'?type:target.group});
   const axis=target[type]?.[target.guess];
   if(!axis)return result();
-  const past=comparable(rows,index,type,axis,-1),future=comparable(rows,index,type,axis,1);
+  const past=comparable(rows,index,type,axis,-1),future=comparable(rows,index,type,axis,1,context?8:7);
+  // A report can still describe the first seven follow-up days. Never
+  // keep applying that old explanation after its observation window.
+  if(context){
+    if(future.length>7||!future.length)return result();
+    Object.assign(context,{axis,future,type});
+  }
   before=past.length;after=future.length;
   if(type==='content'&&measurement(target,axis,target.guess)<0){
     const checks=future.map(day=>day.filter(v=>measurement(v.row,axis)!==0)).filter(day=>day.length);
+    if(context)context.checks=checks;
     if(checks.some(day=>day.some(v=>measurement(v.row,axis)>0)))return result('unknown','mixed');
     return {...result('analysis',checks.length>=2&&varied(checks)?'supported':'pending',checks.length),measurement:true};
   }
@@ -109,6 +116,7 @@ function examine(rows,index){
       if(type==='content')return alternative(r)!==undefined;
       return r.decision===target.decision&&r.guess!==null&&alternative(r)!==undefined;
     })).filter(day=>day.length);
+    if(context)context.checks=checks;
     const expected=checks.map(day=>day.every(({row:r})=>(otherWon?alternative(r):r.guess)===r.pick));
     if(expected.includes(false))mixed=true;
     else if(!proposals.length||checks.length){
@@ -131,9 +139,10 @@ function examine(rows,index){
 }
 
 // This view is deliberately derived from the live independent journal.
-// No separate memory of a withdrawn choice survives, no feedback into training.
+// Withdrawing any comparison also withdraws its contribution to a finding.
+const independent=r=>r.decision!=='followed'&&r.decision!=='other';
 export function* choiceFindings(history){
-  const rows=history.filter(r=>r.decision!=='followed'&&r.decision!=='other').map(describe);
+  const rows=history.filter(independent).map(describe);
   for(let i=rows.length-1;i>=0;i--){
     const r=rows[i];
     if(r.guess===null||r.guess===r.pick)continue;
@@ -153,4 +162,45 @@ export function choiceHypotheses(history){
     if(recent.length<3)recent.push(hypothesis);
   }
   return {total,supported,pending,mixed,recent};
+}
+
+// Prepare once for all sample combinations in a request. Keep the private
+// evidence (including axes and dates) out of the public report.
+export function choiceFeedback(history,content,now){
+  const rows=history.filter(independent);
+  if(!rows.some(r=>choiceOf(r)!==null&&choiceOf(r)!==r.pick&&(r.decision==='preference')===content))return [];
+  const described=rows.map(describe),rules=[];
+  for(let i=described.length-1;i>=0;i--){
+    const r=described[i];
+    if(r.guess===null||r.guess===r.pick||(r.decision==='preference')!==content)continue;
+    const context={};
+    const h=examine(described,i,context);
+    if(h.status!=='supported')continue;
+    const {axis,type}=context;
+    const temporal=h.cause==='change'||h.cause==='brief';
+    const future=temporal?context.future:context.checks;
+    if(now-future.at(-1).at(-1).row.at>=quietGap)continue;
+    const threshold=content?minAlignment:.8;
+    // Scope the lesson to the contrast the method actually got wrong.
+    // The new comparison must also resemble the later observations.
+    function match(v){
+      const dot=project(axis,v);
+      if(Math.abs(dot)<threshold)return 0;
+      const expected=Math.sign(dot)*(h.cause==='brief'?-1:1);
+      let days=0;
+      for(const day of future){
+        const signs=day.map(({row})=>signOf(row[type],v,threshold)).filter(Boolean);
+        if(!signs.length)continue;
+        if(temporal&&signs.some(sign=>sign!==expected))return 0;
+        days++;
+      }
+      // Identifying a possible exception takes two days. Acting on it
+      // also needs a third comparable day, just like a change of taste.
+      return days>=(h.cause==='analysis'?2:3)?expected:0;
+    }
+    const disputed=h.measurement?[r.seq,...future.flatMap(day=>day.map(v=>v.row.seq))]:undefined;
+    rules.push({cause:h.cause,disputed,seq:r.seq,method:r.decision,
+      group:h.group,size:r.candidates.length,match});
+  }
+  return rules;
 }

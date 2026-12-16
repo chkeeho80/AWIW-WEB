@@ -383,17 +383,24 @@ export function renderModelExperience(data,L,esc) {
           row.measurement?L('같은 그림을 비교한 두 분석 기록이 서로 다른 방향을 가리켰어요.','Two measurements of the same pictures pointed in different directions.'):
           row.cause==='analysis'?L('선택 전에 계산한 다른 예상이 더 잘 맞는지 살펴봐요.','Remi checks a second estimate made before your choice.'):
           row.cause==='sparse'?L('경험이 쌓인 뒤 같은 방식의 예측이 맞는지 살펴봐요.','Remi checks whether later predictions improve with experience.'):'';
+        const next=row.cause==='brief'?L('판단이 어려우면 그 선택 한 건을 빼고 다시 비교해요.','If uncertain, retry without that one choice.'):
+          row.cause==='change'?L('판단이 어려우면 선택이 달라진 시점부터 다시 비교해요.','If uncertain, recheck choices since the shift.'):
+          row.measurement?L('분석이 엇갈린 기록을 뺀 결과와 자산 분석으로 다시 확인한 결과가 같아야 추천해요.',
+            'Recommend only if omitting the disputed records and checking them against the asset index give the same answer.'):
+          row.cause==='analysis'?L('다른 방식의 예상과도 일치해야 추천해요.','Wait for agreement with the other method.'):
+          L('근거가 약한 동안은 추천을 쉬어요.','Pause recommendations while evidence is limited.');
         return `<div class="rms-measure"><div>${i===0?L('최근 오답','Latest miss'):L('이전 오답','Earlier miss')} · ${groups[row.group]}<span>${label}</span></div>
           <p>${causes[row.cause]}</p>
           <small>${evidence} ${L(`이후 비슷한 비교 ${row.after}일 · 가설을 뒷받침한 날 ${row.days}일`,
-            `${row.after} comparable days since · ${row.days} supporting days`)}</small></div>`;
+            `${row.after} comparable days since · ${row.days} supporting days`)}</small>
+          ${row.status==='supported'?`<p>${L('비슷한 비교에서 적용할 기준','For similar comparisons')} · ${next}</p>`:''}</div>`;
       }).join('');
       return `<details class="rms-assessment"><summary>${L('왜 예상과 달랐을까?','Why did Remi miss?')}</summary>
         <p>${L(`오답 ${h.total}건 · 확인 중 ${h.pending}건 · 근거가 엇갈린 경우 ${h.mixed}건`,
           `${h.total} misses · ${h.pending} pending · ${h.mixed} with mixed evidence`)}</p>
         ${counts}
-        <p>${L('직접 고른 비슷한 그림을 이후 최대 7일치까지 대조해요. 그림 해석이 달라져도 취향 변화처럼 보일 수 있어요. 가설은 새 선택이나 기억 제외에 따라 달라져요.',
-          'Remi checks up to seven later days of independent choices. Image interpretation can look like a change in taste. New choices and exclusions can revise these hypotheses.')}</p>
+        <p>${L('직접 고른 비슷한 그림을 이후 최대 7일치까지 대조해요. 그림 해석이 달라져도 취향 변화처럼 보일 수 있어요. 취향에 관한 가설은 이후 비슷한 선택이 3일 이상 쌓여야 추천에 참고해요. 새 선택이나 기억 제외에 따라 다시 판단해요.',
+          'Remi checks up to seven later days of independent choices. Image interpretation can look like a change in taste. Taste adjustments require at least three comparable days after a miss. New choices and exclusions can change the result.')}</p>
         ${recent}
       </details>`;
     }

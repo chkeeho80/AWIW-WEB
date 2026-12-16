@@ -4,8 +4,9 @@ import { measureVisual } from './reminique-visual.mjs';
 import { isWorkspaceRequest } from './reminique-assist.mjs';
 import { revisionKey, verifiedTests } from './reminique-evidence.mjs';
 import { choiceHypotheses } from './reminique-choice-hypotheses.mjs';
-import { setupChoiceFeatures, choiceFeatures, saveChoiceFeatures, recordedChoiceFeatures } from './reminique-choice-features.mjs';
-import { choiceOf, forecastChoice, choiceScore, judgmentReport } from './reminique-choice-judgment.mjs';
+import { setupChoiceFeatures, choiceFeatures, saveChoiceFeatures, choiceEvidence } from './reminique-choice-features.mjs';
+import { choicePredictor, previewCheck } from './reminique-choice-adjustment.mjs';
+import { choiceOf, choiceScore, judgmentReport } from './reminique-choice-judgment.mjs';
 import { setupPairOutcomes, pairOutcomes, outcomeSummary, forgetPairUses } from './reminique-pair-outcomes.mjs';
 import { localDay } from './reminique-choice-days.mjs';
 import { receiptKey } from './reminique-creation.mjs';
@@ -108,14 +109,13 @@ export function createImageChoices({open,scope,resultAssets,allowPictureSuggesti
       job.vectors=vectors;
       if(!batch.frozen){
         const preview=batch.trial;
-        batch.trial=data.predict(candidates,now());
+        batch.trial=data.predict(candidates,now(),expired(preview)?undefined:preview);
         // Freeze an independent comparison before the user acts. A late
         // embedding must never manufacture an alternative after the pick.
         if((batch.trial.decision==='preference'||batch.trial.decision==='uncertain')&&!expired(preview)){
           // The preview model can still be learning while content analysis
           // is active. Its two blind estimates must agree to act as a check.
-          const alternative=preview.decision==='learning'&&preview.learned===preview.similar
-            ?preview.learned:choiceOf(preview);
+          const alternative=previewCheck(preview);
           if(alternative!==null){
             batch.trial.alternative=alternative;
             batch.trial.alternativeDay=preview.validDay;
@@ -221,7 +221,7 @@ export function createImageChoices({open,scope,resultAssets,allowPictureSuggesti
     if(ids.some(x=>!live.has(x))){release(id);return;}
     const candidates=items.map(x=>({id:x.assetId,version:live.get(x.assetId),values:batch.samples.get(x.id)}));
     batch.evidence=rows.map(r=>r.seq).join();
-    batch.trial=forecastChoice(candidates,rows,now());
+    batch.trial=choicePredictor(rows,now())(candidates);
     prepare(batch,candidates,rows);
   }
   // The passive hint reveals no winner. A separate, explicit request is
@@ -337,7 +337,8 @@ export function createImageChoices({open,scope,resultAssets,allowPictureSuggesti
     // At most 2³ comparisons. Abstain if changing a sample changes the decision.
     let data;
     try{data=choiceFeatures(open(),source(),training,[...pictures.values()]);}catch{ /* Use preview measurements. */ }
-    const at=now(),results=sets.map(set=>data?data.predict(set,at):forecastChoice(set,training,at));
+    const at=now(),predict=data?set=>data.predict(set,at):choicePredictor(training,at);
+    const results=sets.map(set=>predict(set));
     const pick=choiceOf(results[0]);
     if(pick===null||!results.every(r=>choiceOf(r)===pick))return;
     const trendSeq=Math.min(...results.map(r=>r.trendSeq??0));
@@ -355,28 +356,9 @@ export function createImageChoices({open,scope,resultAssets,allowPictureSuggesti
     if(!scope())return;
     const past=history(tests),data=summary(past),pairs=outcomeSummary(outcomes(tests));
     const provider=source();
-    const saved=recordedChoiceFeatures(open(),provider,past.rows);
-    if(saved.size)data.withFeatures=saved.size;
-    if(data.judgment.attempts>data.judgment.hits){
-      const alternatives=new Map();
-      let indexed;
-      if(saved.size){
-        // Compare exact revisions already in the index. Never request
-        // inference or indexing just to explain a historical decision.
-        try{
-          indexed=provider.lookup(past.rows.filter(r=>saved.has(r.seq)).flatMap(r=>r.candidates));
-        }catch{ /* The independent journal is sufficient for the report. */ }
-        const ids=JSON.stringify([...saved.keys()]);
-        for(const row of open().prepare('SELECT * FROM memory_choice_alternatives WHERE seq IN (SELECT value FROM json_each(?))').iterate(ids)){
-          alternatives.set(row.seq,row.alternative);
-        }
-      }
-      data.hypotheses=choiceHypotheses(past.rows.map(r=>{
-        const semantic=saved.get(r.seq);
-        const reference=semantic&&indexed?r.candidates.map(c=>indexed.get(c.version)):undefined;
-        return {...r,semantic,reference:reference?.every(Boolean)?reference:undefined,alternative:alternatives.get(r.seq)};
-      }));
-    }
+    const {count,evidence}=choiceEvidence(open(),provider,past.rows);
+    if(count)data.withFeatures=count;
+    if(data.judgment.attempts>data.judgment.hits)data.hypotheses=choiceHypotheses(evidence);
     if(pairs)data.pairings=pairs;
     return data;
   }

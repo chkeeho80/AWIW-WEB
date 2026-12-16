@@ -1,5 +1,5 @@
-import { forecastChoice } from './reminique-choice-judgment.mjs';
-import { selectPreference } from './reminique-choice-preference.mjs';
+import { choiceOf } from './reminique-choice-judgment.mjs';
+import { choicePredictor } from './reminique-choice-adjustment.mjs';
 
 // One normalized block per independent comparison. Its lifetime is owned
 // entirely by memory_image_choices, including room, exclusion and time limits.
@@ -42,25 +42,53 @@ export function recordedChoiceFeatures(db,source,rows) {
   return saved;
 }
 
-// Only receive the rows that survived the journal's privacy, revision and
-// test filters. Look up missing vectors in the existing asset index in bulk.
+// The report and real forecasts must examine the same pre-choice guesses
+// and same-model measurements. Index-only rows may help fit preferences,
+// but cannot verify a past prediction by another encoder.
+export function choiceEvidence(db,source,rows,candidates=[]) {
+  const saved=recordedChoiceFeatures(db,source,rows),alternatives=new Map();
+  // An index check is useful only for an actual miss by the current
+  // encoder. Otherwise keep the lightweight missing-features lookup.
+  const check=rows.some(r=>saved.has(r.seq)&&r.decision==='preference'&&choiceOf(r)!==null&&choiceOf(r)!==r.pick);
+  let index=new Map();
+  if(source?.current()&&(check||candidates.length)){
+    try{
+      const wanted=rows.filter(r=>saved.has(r.seq)?check:candidates.length);
+      index=new Map(source.lookup([...candidates,...wanted.flatMap(r=>r.candidates)]));
+    }catch{ /* A missing index is not evidence of disagreement. */ }
+  }
+  if(check){
+    const ids=JSON.stringify([...saved.keys()]);
+    for(const row of db.prepare('SELECT * FROM memory_choice_alternatives WHERE seq IN (SELECT value FROM json_each(?))').iterate(ids)){
+      alternatives.set(row.seq,row.alternative);
+    }
+  }
+  const evidence=rows.map(r=>{
+    const semantic=saved.get(r.seq);
+    return semantic?{...r,semantic,reference:check?subset(r.candidates,index):undefined,alternative:alternatives.get(r.seq)}:r;
+  });
+  return {evidence,index,count:saved.size};
+}
+
 export function choiceFeatures(db,source,rows,candidates) {
   if(!source?.current())return;
-  const vectors=new Map(),scored=recordedChoiceFeatures(db,source,rows);
-  for(const row of rows){
-    const saved=scored.get(row.seq);
-    if(saved)row.candidates.forEach((c,i)=>vectors.set(c.version,saved[i]));
+  const {evidence,index}=choiceEvidence(db,source,rows,candidates);
+  const vectors=new Map(index);
+  for(const row of evidence){
+    if(row.semantic)row.candidates.forEach((c,i)=>vectors.set(c.version,row.semantic[i]));
   }
-  const missing=[...candidates,...rows.flatMap(r=>r.candidates)].filter(c=>!vectors.has(c.version));
-  if(missing.length)for(const [key,v] of source.lookup(missing))vectors.set(key,v);
-  // Index lookups can supply missing features, never a track record for
-  // a different encoder. Credit requires a forecast from this model.
-  const history=rows.map(r=>({...r,decision:scored.has(r.seq)?r.decision:undefined,
-    semantic:subset(r.candidates,vectors)}));
-  function predict(list,now) {
-    const values=subset(list,vectors);
-    const choice=selectPreference(values,history,now);
-    return choice?{candidates:list,...choice}:forecastChoice(list,rows,now);
+  const history=evidence.map(r=>r.semantic?r:{...r,decision:undefined,semantic:subset(r.candidates,vectors)});
+  let time,content,preview;
+  function predict(list,now,prior) {
+    if(time!==now){
+      time=now;
+      content=choicePredictor(history,now,true,evidence);
+      preview=undefined;
+    }
+    if(!prior)preview??=choicePredictor(rows,now);
+    const check=prior??preview(list);
+    const choice=content(list,subset(list,vectors),check,subset(list,index));
+    return choice?{candidates:list,...choice}:check;
   }
   async function complete(buffers,signal) {
     const unseen=candidates.filter(c=>!vectors.has(c.version));
