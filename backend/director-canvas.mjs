@@ -938,13 +938,12 @@ export function describeCanvas(board, making = { active: null, queued: [] }) {
 }
 
 // How long the canvas waits with nothing to make before it gives the graphics card back.
-export const IDLE_RELEASE_MS = 3 * 60 * 1000;
 export async function createDirectorCanvas({ memoryHistory, videoModelPreset = null, videoModelPresets = null, lipsync = null, dynamicVram = null, directory, imageGenerate, imageJob, imageEdit, videoCatalog, videoGenerate, videoJob, videoCancel, videoSource, readOutput, releaseMemory, memoryOf = null, restartComfy = null, gpuNow = null, songLines, songWords, voice, readSpeech, readVoicePreset, musicGenerate, musicJob, editAssist, motion = null, ai = null, readAsset = null, characters = null, characterAssets = null, keepVideo = null, assetOf = null, forgetAssets = null, assetsOf = null, assetsAt = null, usedAssets = null, recycleAssets = null, songLength = null, faceScore = null, faceScoreImages = null, backJudge = null, ffmpegPath, pollMs = 1500, random = Math.random }) {
   const boardRoot = join(directory, 'boards'), fileRoot = join(directory, 'files'), trashRoot = join(directory, 'trash');
   await mkdir(boardRoot, { recursive: true }); await mkdir(fileRoot, { recursive: true });
   // The stories a canvas is made against (their bibles), kept beside the canvases.
   const stories = await createDirectorStories({ directory, think: typeof ai?.think === 'function' ? (...args) => ai.think(...args) : null });
-  const boards = new Map(), locks = new Map(), queue = [], sources = new Map(), idleSince = new Map(); let active = null, pump = null, closed = false;
+  const boards = new Map(), locks = new Map(), queue = [], sources = new Map(); let active = null, pump = null, closed = false;
   for (const name of await readdir(boardRoot)) { if (!/^[A-Za-z0-9_-]+\.json$/.test(name)) continue;
     try { const board = JSON.parse(await readFile(join(boardRoot, name), 'utf8')); if (plain(board) && ID.test(board.id || '') && board.id + '.json' === name) {
       // Nothing is being made when the app starts: what was waiting or running then is told so.
@@ -2297,7 +2296,7 @@ export async function createDirectorCanvas({ memoryHistory, videoModelPreset = n
       const sameModel = VIDEO_LAST_MODEL.get(env) === loadedAs && !OTHER_MODELS.has(env) && VIDEO_KEPT.has(env), tooLong = sameModel && (node.seconds || 5) > CANVAS_KEPT_MAX_SECONDS, keepable = sameModel && !tooLong;
       const ramNow = keepable && typeof memoryOf === 'function' ? await memoryOf(env).then(now => Number.isFinite(now?.ramFree) ? now.ramFree / 2 ** 30 : null, () => null) : null;
       const kept = keepable && !(ramNow !== null && ramNow < CANVAS_KEPT_RAM_GB), shortOfRam = keepable && !kept;
-      if (!kept && typeof releaseMemory === 'function') { await Promise.resolve(releaseMemory(env)).catch(() => {}); if (switched) { await delay(Math.min(3000, pollMs * 2)); await Promise.resolve(releaseMemory(env)).catch(() => {}); } }
+      if (!kept && typeof releaseMemory === 'function') { await Promise.resolve(releaseMemory(env, 'room for the video model')).catch(() => {}); if (switched) { await delay(Math.min(3000, pollMs * 2)); await Promise.resolve(releaseMemory(env, 'room for the video model')).catch(() => {}); } }
       // Freed in-process, the RAM did not always come back: loading the video model then crashed ComfyUI (access violation,
       // 0xC0000005). With less free RAM than a video model needs, ComfyUI is restarted first; what was free is noted on the take.
       memory = kept ? { kept: true, ...(ramNow !== null ? { ramFreeGB: Math.round(ramNow * 10) / 10 } : {}) } : { ...(shortOfRam ? { letGoForRam: true, ramFreeBeforeGB: Math.round(ramNow * 10) / 10 } : {}), ...(tooLong ? { letGoForLength: true } : {}), ...(await roomForVideo(env) || {}) }; if (!Object.keys(memory).length) memory = null; VIDEO_LAST_MODEL.set(env, loadedAs); VIDEO_KEPT.delete(env);
@@ -2322,7 +2321,7 @@ export async function createDirectorCanvas({ memoryHistory, videoModelPreset = n
         if (!slow) { if (memory && error && typeof error === 'object') error.memory = memory; throw error; }
         // Gone slow: stopped, the GPU let go, and the same take started once more (only once in a video).
         slowTried = true; await Promise.resolve(videoCancel?.(env, promptId)).catch(() => {}); await delay(Math.min(5000, pollMs * 3)); VIDEO_LAST_MODEL.delete(env);
-        if (typeof releaseMemory === 'function') { await Promise.resolve(releaseMemory(env)).catch(() => {}); await delay(Math.min(5000, pollMs * 3)); await Promise.resolve(releaseMemory(env)).catch(() => {}); }
+        if (typeof releaseMemory === 'function') { await Promise.resolve(releaseMemory(env, 'a take went slow')).catch(() => {}); await delay(Math.min(5000, pollMs * 3)); await Promise.resolve(releaseMemory(env, 'a take went slow')).catch(() => {}); }
         take -= 1; continue; }
       // The engine can say it finished a moment before its video is listed (민준's angle video was written a second before the
       // canvas gave up on it): it is read again a few times before the take counts as failed.
@@ -2631,7 +2630,7 @@ export async function createDirectorCanvas({ memoryHistory, videoModelPreset = n
       // The voice is a hair shorter than the video: a longer one makes LatentSync play the video on and back again.
       await ffmpegRun(['-ss', String(job.lip.from), '-t', String(Math.max(0.5, length - 0.06)), '-i', join(fileRoot, id, vocals + '.' + UPLOADS[board.files[vocals].mime]), '-ac', '1', '-ar', '16000', voice], signal);
       // The picture engine gives the GPU back first: lip sync needs most of it.
-      if (typeof releaseMemory === 'function') await Promise.resolve(releaseMemory(board.environmentId)).catch(() => {});
+      if (typeof releaseMemory === 'function') await Promise.resolve(releaseMemory(board.environmentId, 'room for lip sync')).catch(() => {});
       await lipsync.lipsync({ video, audio: voice, output: synced, signal });
       // Back to the video's own frame rate and without a sound of its own: a cut in a song is heard through the song.
       await ffmpegRun(['-i', synced, '-r', '24', '-an', '-c:v', 'libx264', '-crf', '16', '-pix_fmt', 'yuv420p', output], signal);
@@ -2693,7 +2692,7 @@ export async function createDirectorCanvas({ memoryHistory, videoModelPreset = n
   }
   async function drain() {
     while (queue.length && !closed) {
-      const job = queue.shift(); active = { ...job, controller: new AbortController(), startedAt: stamp() }; { const env = owned(job.boardId)?.environmentId; if (env) idleSince.set(env, Date.now()); }
+      const job = queue.shift(); active = { ...job, controller: new AbortController(), startedAt: stamp() };
       // Right after the app starts, its picture engine is still coming up for a minute or two. A card asked for in that
       // time waits for the engine instead of failing with "start it and try again".
       try { for (let tries = 0; ; tries += 1) { try { await make(active); break; }
@@ -2967,14 +2966,8 @@ export async function createDirectorCanvas({ memoryHistory, videoModelPreset = n
       const height = rows.length * tile + bandHeight;
       return await sharp({ create: { width, height, channels: 3, background: '#000000' } }).composite([...rows.flatMap((row, at) => row.map((input, index) => ({ input, left: index * tile, top: at * tile }))), { input: band, left: 0, top: rows.length * tile }]).jpeg({ quality: 88 }).toBuffer();
     } catch { return null; } }
-  // The graphics card is given back once the canvas has nothing left to make: when no card is being made or waits and no AI
-  // request is running for a few minutes, what the last pictures and videos loaded is let go. (After a film was joined, the video
-  // model stayed in the card until the app was restarted.) A take asked for within those minutes starts at once.
-  // (Started with a card already full — the app restarted after a film — every canvas's engine counts as just used.)
-  let primed = false;
-  const idleTimer = setInterval(() => { if (!primed) { primed = true; for (const board of boards.values()) if (board?.environmentId && !idleSince.has(board.environmentId)) idleSince.set(board.environmentId, Date.now()); } if (closed || active || queue.length || asks.busy() || typeof releaseMemory !== 'function') { for (const env of idleSince.keys()) idleSince.set(env, Date.now()); return; }
-    for (const [env, since] of [...idleSince]) if (Date.now() - since >= IDLE_RELEASE_MS) { idleSince.delete(env); Promise.resolve(releaseMemory(env)).catch(() => {}); } }, Math.min(30000, Math.max(5, pollMs * 20)));
-  idleTimer.unref?.();
+  // The graphics card is given back by the app's one memory owner once no feature has used ComfyUI for a while
+  // (comfy-memory.mjs); the canvas only asks for room before a larger model and says when it is busy.
   async function closeSheet(board, node) { try {
       const item = canvasMedia(board, node); if (!item) return null; const sharp = (await import('sharp')).default;
       const bytes = node.kind === 'video' ? await lastOf(board, item) : item.assetId ? (readAsset ? await readAsset(item.assetId) : null) : await bytesOf(board, item); if (!Buffer.isBuffer(bytes)) return null;
@@ -3101,5 +3094,5 @@ export async function createDirectorCanvas({ memoryHistory, videoModelPreset = n
       return filmImageReferences(boards.values(), canvasMedia, pending);
     },
     busy: () => Boolean(active) || queue.length > 0 || asks.busy(), activeCount: () => (active ? 1 : 0) + queue.length + asks.count(), activityJobs: () => [],
-    async close() { closed = true; clearInterval(idleTimer); queue.length = 0; active?.controller.abort(); await asks.close(); return Promise.allSettled([pump, ...locks.values()].filter(Boolean)); } };
+    async close() { closed = true; queue.length = 0; active?.controller.abort(); await asks.close(); return Promise.allSettled([pump, ...locks.values()].filter(Boolean)); } };
 }

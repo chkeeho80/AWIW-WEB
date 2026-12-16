@@ -65,7 +65,7 @@ import { createComfyVideoProjectMedia } from './comfy-video-project-media.mjs';
 import { createComfyVideoOutputCache } from './comfy-video-output-cache.mjs';
 import { createComfyVideoDelivery } from './comfy-video-delivery.mjs';
 import { createComfyVideoJobAssets } from './comfy-video-job-assets.mjs';
-import { createComfyVideoMemory } from './comfy-video-memory.mjs';
+import { createComfyMemory } from './comfy-memory.mjs';
 import { createComfyInspectionMemory } from './comfy-inspection-memory.mjs';
 import { createComfyVideoUpscaleService } from './comfy-video-upscale-service.mjs';
 import { createVideoUpscaleMedia } from './comfy-video-upscale-media.mjs';
@@ -139,11 +139,12 @@ export async function createComfyService({ dataDir, memoryHistory, videoModelNam
   try { state = JSON.parse(await readFile(statePath, 'utf8')); } catch (error) { if (error.code !== 'ENOENT') throw error; state = { environments: [], workflows: [], jobs: [] }; }
   const initialCommitted = structuredClone(state);
   for(const job of state.jobs)if(['queued','running'].includes(job.status))job.activityUnverified=true;
+  let memory = null;
   const stateStore = createAtomicStateStore({ path: statePath, initialState: state,
     records: value => value.jobs, recordKey: job => `${job.environmentId}:${job.promptId || job.id}`,
     // Pre-accept reservations have no native identity yet. Publish their final
     // accepted/unknown state so one submission cannot leave two Activity rows.
-    onRecordCommitted: job => { if (job.status !== 'submitting') onActivity({ kind: 'comfy-job', data: job });
+    onRecordCommitted: job => { if (job.status !== 'submitting') { memory?.used(job.environmentId); onActivity({ kind: 'comfy-job', data: job }); }
       if (job.promptId && ['complete','completed','failed','canceled','cancelled','interrupted'].includes(job.status))
         void executionManager?.observeOwner({adapterId:'comfy',environmentId:job.environmentId,owner:{kind:'prompt',id:job.promptId},status:job.status==='completed'?'complete':job.status==='cancelled'?'canceled':job.status}).catch(()=>{});
     } });
@@ -554,7 +555,7 @@ export async function createComfyService({ dataDir, memoryHistory, videoModelNam
         log(selected.id, 'error', failure.message);
       } else {
         Object.assign(previous, { connection: 'connected', error: null, system, checkedAt: new Date().toISOString() });
-        live.set(selected.id, previous); attachEvents(selected);
+        live.set(selected.id, previous); attachEvents(selected); memory?.seed([selected.id]);
         log(selected.id, 'connection', 'Connected to ComfyUI.');
       }
       // Every service reads the same engine state from this one check.
@@ -822,7 +823,7 @@ export async function createComfyService({ dataDir, memoryHistory, videoModelNam
     } }));
   const videoSources = await lifecycle.start('video-sources', () => factories.videoSources({ directory: join(dir, 'video-sources'), getEnvironment: env,
     request, readGalleryImage, readJobFile: readImageJobFile, resolveGalleryVideo, resolveGalleryAudio }));
-  const motionService = await lifecycle.start('motion', () => factories.motion({ directory: join(dir, 'motion'), getEnvironment: env, request, releaseMemory: id => videoMemory.release(id), check, submit: submitWorkflow, cancel: cancelOwnedJob, sources: videoSources, getOutputLocation: async id => imageOutputLocation(env(id), await check(env(id))), indexVideoAsset }));
+  const motionService = await lifecycle.start('motion', () => factories.motion({ directory: join(dir, 'motion'), getEnvironment: env, request, check, submit: submitWorkflow, cancel: cancelOwnedJob, sources: videoSources, getOutputLocation: async id => imageOutputLocation(env(id), await check(env(id))), indexVideoAsset }));
   const videoStorage = await lifecycle.start('video-storage', () => factories.videoStorage({ getContext: id => ({ environment: publicEnv(env(id)),
     launchConfig: runtime.modelHubConfig(id), launchContext: runtime.modelHubContext(id) }) }));
   const videoService = await lifecycle.start('video', () => factories.video({ getEnvironment: env, request, check, validateExecutionBinding, submit: submitWorkflow, videoModelName,
@@ -923,9 +924,20 @@ export async function createComfyService({ dataDir, memoryHistory, videoModelNam
     },
   }));
   lifecycle.register('video-delivery', () => deliveryClosing || videoDelivery.close());
-  const videoMemory = createComfyVideoMemory({ getEnvironment: env, request,
-    isBusy: id => Boolean(videoProjects?.busy(id) || videoUpscale?.busy(id) || videoService.isPreparing?.(id) || videoPromptService.isPreparing?.(id) || videoIdeasRuntime.isPreparing?.(id) || imageRemixRuntime.isPreparing?.(id) || musicService.isPreparing?.(id) || pendingSubmissions.get(id)?.count) });
+  // The one way models are let go (comfy-memory.mjs). Every feature that runs work on ComfyUI says when it is busy;
+  // nothing is released while any of them is, and the automatic release waits until no feature has used ComfyUI for a while.
+  memory = createComfyMemory({ getEnvironment: env, request, onActivity });
+  lifecycle.register('comfy-memory', () => memory.close());
+  memory.register('submitting', id => Boolean(pendingSubmissions.get(id)?.count));
+  memory.register('create-video', id => Boolean(videoProjects?.busy(id) || videoService.isPreparing?.(id) || videoPromptService.isPreparing?.(id)));
+  memory.register('video-upscale', id => Boolean(videoUpscale?.busy(id)));
+  memory.register('video-ideas', id => Boolean(videoIdeasRuntime.isPreparing?.(id)));
+  memory.register('image-remix', id => Boolean(imageRemixRuntime.isPreparing?.(id)));
+  memory.register('create-music', id => Boolean(musicService.isPreparing?.(id)));
+  memory.register('motion', id => Boolean(motionService.busy?.(id)));
+  memory.register('maintenance', id => Boolean(maintenanceBusy(id)));
   const prepareDirectorInspection = createComfyInspectionMemory({ getEnvironment: env, request, validateExecutionBinding,
+    free: id => memory.release(id, { kind: 'make-room', by: 'create-video', reason: 'image analyst for a take check' }),
     isTakeInspectionOwner: input => videoProjects?.isDirectorInspectionOwner(input) === true,
     isBusy: (id, input) => Boolean(videoProjects?.busy(id, { exceptInspection: input }) || videoUpscale?.busy(id) || videoService.isPreparing?.(id)
       || videoPromptService.isPreparing?.(id) || videoIdeasRuntime.isPreparing?.(id) || imageRemixRuntime.isPreparing?.(id)
@@ -933,7 +945,7 @@ export async function createComfyService({ dataDir, memoryHistory, videoModelNam
   videoProjects = await factories.videoProjects({ memoryHistory, directory: join(dir, 'video-projects'), getEnvironment: env, validateExecutionBinding, referenceMutation,
     generate: videoService.generate, getJob: getVideoJob, listJobs: listVideoJobs,
     cancelJob: (environmentId, promptId) => cancelOwnedJob(env(environmentId), promptId),
-    sources: videoSources, media: videoProjectMedia, validateUpscale: videoUpscale.validate, releaseMemory: videoMemory.release, prepareTakeInspection: prepareDirectorInspection, onActivity, assertModelNoticeAcknowledged: modelNotices.assertAcknowledged });
+    sources: videoSources, media: videoProjectMedia, validateUpscale: videoUpscale.validate, prepareTakeInspection: prepareDirectorInspection, onActivity, assertModelNoticeAcknowledged: modelNotices.assertAcknowledged });
   lifecycle.register('video-projects', () => projectsClosing || videoProjects.close());
   videoService.projects = videoProjects;
   videoService.probeAudio = (environmentId, value) => videoProjectMedia.probeAudio(environmentId, value);
@@ -1248,7 +1260,7 @@ export async function createComfyService({ dataDir, memoryHistory, videoModelNam
     const noticeResult = await modelNotices.handle({ method, path, body }); if (noticeResult) return noticeResult;
     const environmentResult = await environmentMcpHttp({ method, path, query, body, signal }); if (environmentResult) return environmentResult;
     const inspected = await inspectionHttp({ method, path, query, body, signal }); if (inspected) return inspected;
-    const memoryResult = await videoMemory.handle({ method, path, body }); if (memoryResult) return memoryResult;
+    const memoryResult = await memory.handle({ method, path, body, query }); if (memoryResult) return memoryResult;
     const audioRoute = /^\/api\/comfy\/environments\/([^/]+)\/video\/audio\/(sources|probe)$/.exec(path);
     if (audioRoute) {
       const environmentId = decodeVideoEnvironment(audioRoute[1]); env(environmentId);
@@ -1337,10 +1349,10 @@ export async function createComfyService({ dataDir, memoryHistory, videoModelNam
     managedSetupInfo: () => managedSetup.info(),
     managedSetupStatus: () => managedSetup.preparationStatus?.() || null,
     executionAdmissionBusy: (id, kind='environment-mutation') => kind==='generation' ? maintenanceBusy(id) : environmentBusy(id),
-    // ComfyUI keeps finished models staged; a long run of clips needs them released between clips.
     // Whether the running ComfyUI pages models with dynamic VRAM (null when its command line is not known).
     dynamicVram: id => { const argv = live.get(id)?.system?.system?.argv; return Array.isArray(argv) ? !argv.includes('--disable-dynamic-vram') : null; },
-    releaseMemory: async id => { await request(env(id), 'free', { method: 'POST', body: { unload_models: true, free_memory: true } }); return { released: true }; },
+    // Releasing models and saying when a feature is busy go through the one memory owner.
+    memory: { release: (id, options) => memory.release(id, options), register: (name, check) => memory.register(name, check), releases: id => memory.releases(id) },
     // What ComfyUI reports of the machine's memory now (RAM and VRAM, in bytes), for a caller about to load a large model.
     gpuNow: async () => (await resourceMonitor.snapshot())?.gpus || [],
     queueBusy: async id => { const value = await request(env(id), 'queue', { reportErrors: false }); return Boolean((value?.queue_running || []).length || (value?.queue_pending || []).length); },

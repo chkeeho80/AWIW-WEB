@@ -107,7 +107,7 @@ export function createVideoUpscale({ escapeHtml = escape, icon = () => '', fetch
     modal.querySelector('[data-vu-memory]').textContent = rtx() ? tr('memoryStreaming') : limits.maxWorkingBytes > 0
       ? tr('memoryWhole', { gib: Number((limits.maxWorkingBytes / 1073741824).toFixed(1)) })
       : Number.isSafeInteger(frames) && frames > 0 ? tr('memory', { frames }) : tr('memoryUnknown');
-    modal.querySelector('[data-vu-release]').textContent = tr(context.autoReleaseMemory === false ? 'releaseOff' : 'releaseOn');
+    modal.querySelector('[data-vu-release]').textContent = tr('releaseShared');
     const status = modal.querySelector('[data-vu-status]'); status.textContent = tr(preparing() ? 'rtxSetupRunning' : loading ? 'checking' : ready() ? rtx() ? 'rtxReady' : 'ready' : rtx() ? 'rtxUnavailable' : 'unavailable'); status.dataset.ready = String(!loading && !preparing() && ready());
     const message = error || blocker(), setupReason = composerHint(engine()) || tr('rtxUnavailable'), setupBlocker = rtx() && !ready() && !error && message === setupReason;
     const alert = modal.querySelector('[data-vu-error]'); alert.textContent = message; alert.hidden = !message || setupBlocker || preparing(); status.hidden = !alert.hidden;

@@ -156,7 +156,7 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
   function newTransientProject(draft=restoreVideoDraft(),{name=tr('untitledVideo'),random=true}={}){
     const previous=transientRecord();if(previous&&!previous.promise)transientProjects.delete(previous.project.id);
     const uuid=()=>globalThis.crypto.randomUUID(),id='draft-'+uuid(),sceneId=uuid();
-    const project={id,environmentId:state.environmentId,name,revision:0,saveKind:'auto',autoReleaseMemory:true,
+    const project={id,environmentId:state.environmentId,name,revision:0,saveKind:'auto',
       scenes:[{id:sceneId,name:'Scene 1',settings:clone(draft),random,continuation:null,selectedCandidateId:'',trimStart:0,trimEnd:null,candidates:[]}],
       clips:[],timeline:[],clipNames:[],hiddenJobIds:[],audioTrack:null,run:null,exports:[]};
     state.sceneId=sceneId;acceptProject(project);state.random=random;state.dirty=false;state.saving=false;state.conflict=false;state.saveError='';state.error='';
@@ -787,7 +787,7 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
     const sourceInfo={...(state.selected.settings||{}),...file,...(selected?.sourceInfo||imported?.sourceInfo||{})};
     return {source:clone(source),sourceInfo,name:sourceName(source,state.selected.name),trimStart:selected?.trimStart||0,trimEnd:selected?.trimEnd??null};
   }
-  function upscaleContext(){return {singleVideo:true,environmentId:state.environmentId,executionEnvironmentId:state.generationEnvironmentId,executionBinding:composerExecutionBinding(state.executionBinding),projectId:state.project?.id||'',revision:state.project?.revision,autoReleaseMemory:state.project?.autoReleaseMemory!==false,timeline:state.project?.timeline||[],preview:upscalePreview(),disabled:!state.project||busyProject()||state.conflict||state.submitting||state.uploading||state.loading||upscaleSubmitting};}
+  function upscaleContext(){return {singleVideo:true,environmentId:state.environmentId,executionEnvironmentId:state.generationEnvironmentId,executionBinding:composerExecutionBinding(state.executionBinding),projectId:state.project?.id||'',revision:state.project?.revision,timeline:state.project?.timeline||[],preview:upscalePreview(),disabled:!state.project||busyProject()||state.conflict||state.submitting||state.uploading||state.loading||upscaleSubmitting};}
   function sequenceFingerprint(){return JSON.stringify((state.project?.timeline||[]).map(item=>[item.id,sourceKey(item.source),item.sourceInfo?.revision||'',item.trimStart||0,item.trimEnd??null]));}
   function openUpscale(target){
     if(!host||!state.project||busyProject()||state.conflict||upscaleSubmitting)return false;
@@ -988,7 +988,7 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
     }catch{/* The last dated snapshot stays visible; this read cannot affect generation. */}
     finally{if(own===epoch&&read===guidanceRead){guidanceRefreshing=false;paintLengthGuidance();}}
   }
-  function memoryView(){const options=state.catalog?.options?.memoryModes||['balanced','conservative'];return `<div class="cv-memory-control"><div title="${tr('memoryHelp')}">${choices('memoryMode',tr('memory'),options.map(item=>{const value=typeof item==='string'?item:item.id;return{value,label:tr('memory_'+value)};}),state.draft.memoryMode)}</div>${button('release-memory',tr(releasingMemory?'releasingMemory':'releaseMemory'),{disabled:releasingMemory||busyProject()||!state.catalog})}<label class="cv-check" title="${tr('autoReleaseHelp')}"><input type="checkbox" data-cv-auto-release${state.project?.autoReleaseMemory!==false?' checked':''}${!state.project||busyProject()?' disabled':''}>${tr('autoReleaseMemory')}</label></div>`;}
+  function memoryView(){const options=state.catalog?.options?.memoryModes||['balanced','conservative'];return `<div class="cv-memory-control"><div title="${tr('memoryHelp')}">${choices('memoryMode',tr('memory'),options.map(item=>{const value=typeof item==='string'?item:item.id;return{value,label:tr('memory_'+value)};}),state.draft.memoryMode)}</div>${button('release-memory',tr(releasingMemory?'releasingMemory':'releaseMemory'),{disabled:releasingMemory||busyProject()||!state.catalog})}</div>`;}
   function needsReferenceAudioVae(){return state.draft.recipeId==='fasth3-omni'&&Boolean(state.draft.referenceVideoSourceIds?.length||state.draft.referenceAudioSourceIds?.length);}
   function selectedStorageModels(){return [['diffusion_models',state.draft.models.primary],['diffusion_models',state.draft.models.secondary],['text_encoders',state.draft.models.textEncoder],['text_encoders',state.draft.models.projection],['vae',state.draft.models.vae],...(state.draft.decodingProfileId==='lightvae-lite-int8'?[['vae',state.draft.models.videoDecoder]]:[]),...(state.draft.generateAudio||needsReferenceAudioVae()?[['vae',state.draft.models.audioVae]]:[]),...state.draft.loras.map(item=>['loras',item.name])].filter(([,name])=>name).map(([role,name])=>({role,name}));}
   function storageWarningView(){const selections=selectedStorageModels(),key=name=>String(name||'').replaceAll('\\','/');const hdd=(state.catalog?.storage?.models||[]).filter(item=>item.mediaType==='hdd'&&selections.some(({role,name})=>role===item.role&&key(name)===key(item.name)));return hdd.length?`<p class="cv-storage-warning">${tr('hddWarning',{drives:[...new Set(hdd.map(item=>item.drive||item.name))].map(esc).join(', ')})}</p>`:'';}
@@ -1532,7 +1532,7 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
       const projects = targetEnvironment === previousEnvironment ? state.projects : (await api(targetRoute('/video/projects'))).items || [];
       if (!current()) return false;
       const name = String(source.name || request.name || tr('untitledVideo')).replace(/\.[^./\\]+$/, '').slice(0, 160);
-      const created = await api(targetRoute('/video/projects'), { name, draft, random: true, autoReleaseMemory: state.project?.autoReleaseMemory !== false });
+      const created = await api(targetRoute('/video/projects'), { name, draft, random: true });
       if (!current()) return false;
       if (targetEnvironment !== previousEnvironment) { state.jobs = []; state.historyError = '';savedListError='';savedListLoading=false;++savedListRead; }
       state.environmentId = targetEnvironment; state.generationEnvironmentId=targetEnvironment; state.executionBinding=composerEnvironmentBinding(state.environments,targetEnvironment); state.catalog = catalog; state.dirty = false; state.conflict = false; state.saveError = ''; state.error = ''; state.uncertain = false; state.playbackError = ''; state.playing = false;
@@ -1596,7 +1596,7 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
       if(!current())return false;
       const projects=owner===previousEnvironment?state.projects:(await api(route('/video/projects',owner))).items||[];
       const name=tr('reusedVideoName',{name:String(request.name||tr('untitledVideo')).replace(/\.[^./\\]+$/,'').slice(0,130)});
-      const created=await api(route('/video/projects',owner),{name,draft,random:false,autoReleaseMemory:state.project?.autoReleaseMemory!==false});
+      const created=await api(route('/video/projects',owner),{name,draft,random:false});
       if(!current())return false;
       if(owner!==previousEnvironment){state.jobs=[];savedListError='';savedListLoading=false;++savedListRead;}
       state.environmentId=owner;state.dirty=false;state.conflict=false;state.saveError='';state.error='';state.historyError='';state.uncertain=false;state.playing=false;state.playbackError='';
@@ -2046,7 +2046,6 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
     host.addEventListener('change', event => {
       const field = event.target;
       if(readOnlyProject()&&!field.matches('[data-cv-project],[data-cv-environment],[data-cv-export]'))return;
-      if(field.matches('[data-cv-auto-release]')){if(state.project&&!busyProject()){state.project.autoReleaseMemory=field.checked;persist({userEdit:true});}return;}
       if(field.matches('[data-cv-export=format]')){host.querySelector('[data-cv-export-help]').textContent=exportFormatHelp(field.value);return;}
       if(field.matches('[data-cv-project]')){void selectProject(field.value);return;}
       if(field.matches('[data-cv-trim]')){updateTrim(field);return;}

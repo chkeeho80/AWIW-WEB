@@ -6,7 +6,7 @@ import { videoAudioTrackPayload } from './composer-video-audio-record.js';
 /** @typedef {{id:string, name:string, source:VideoSource, sourceInfo?:SourceInfo, refreshSource?:boolean, trimStart?:number, trimEnd?:number|null, addedAt?:string}} VideoClip */
 /** @typedef {{id:string, name:string, settings:object, random?:boolean, continuation?:object|null, selectedCandidateId?:string, trimStart?:number, trimEnd?:number|null, importPromptId?:string, importEnvironmentId?:string, candidates?:object[], staleContinuation?:unknown}} VideoScene */
 /** @typedef {import('./composer-video-audio-record.js').VideoAudioTrack & {sourceInfo?:SourceInfo}} AudioTrack */
-/** @typedef {{name:string, autoReleaseMemory?:boolean, scenes:VideoScene[], clips?:VideoClip[], timeline?:VideoClip[], clipNames?:{source:VideoSource,name:string}[], hiddenJobIds?:string[], audioTrack?:AudioTrack|null, revision?:number, run?:unknown, exports?:unknown[], saveKind?:string, savedAt?:string, updatedAt?:string, deletedAt?:string|null}} VideoProject */
+/** @typedef {{name:string, scenes:VideoScene[], clips?:VideoClip[], timeline?:VideoClip[], clipNames?:{source:VideoSource,name:string}[], hiddenJobIds?:string[], audioTrack?:AudioTrack|null, revision?:number, run?:unknown, exports?:unknown[], saveKind?:string, savedAt?:string, updatedAt?:string, deletedAt?:string|null}} VideoProject */
 
 /** @template T @param {T} value @returns {T} */
 const clone = value => JSON.parse(JSON.stringify(value));
@@ -40,7 +40,7 @@ export function videoTimelinePayload(item) {
 /** @param {VideoProject} project */
 export function videoProjectPayload(project) {
   return {
-    name: project.name, autoReleaseMemory: project.autoReleaseMemory !== false,
+    name: project.name,
     scenes: project.scenes.map(videoScenePayload), clips: (project.clips || []).map(videoClipPayload),
     timeline: (project.timeline || []).map(videoTimelinePayload),
     clipNames: (project.clipNames || []).map(item => ({ source: clone(item.source), name: item.name })),
@@ -130,7 +130,7 @@ export function recoverVideoProject(remote, local, sourceKey) {
       && (revision ? row.sourceInfo?.revision === revision : row.id === item.id))?.sourceInfo || item.sourceInfo };
   };
   return {
-    ...remote, name: local.name, autoReleaseMemory: local.autoReleaseMemory !== false,
+    ...remote, name: local.name,
     clipNames: local.clipNames || remote.clipNames || [], hiddenJobIds: local.hiddenJobIds || remote.hiddenJobIds || [],
     scenes: local.scenes.map(item => ({ ...item, candidates: remote.scenes.find(row => row.id === item.id)?.candidates || [] })),
     timeline: (local.timeline || []).map(recoverMedia), clips: (local.clips || []).map(recoverMedia),
