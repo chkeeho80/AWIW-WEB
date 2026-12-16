@@ -419,6 +419,7 @@ export async function createSynaviqueStore({ directory, memoryHistory, appRoot =
         const now = new Date().toISOString();
         db.prepare('UPDATE rooms SET deleted_at=?,updated_at=? WHERE id=?').run(now, now, id);
         choicePurpose.forget(id);
+        try { memoryHistory?.modelExperience?.forgetTarget?.('t:'+id); } catch { /* Optional use evidence. */ }
         for(const field of choiceFields){
           const choices=memoryHistory?.[field];
           try { choices?.forgetRoom(id); } catch { /* Optional local history. */ }

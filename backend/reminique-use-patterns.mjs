@@ -1,8 +1,10 @@
 import { isExpression, expressionLabel } from '../src/reminique-expression-fields.js';
 import { projectOf } from './reminique-preference-scope.mjs';
+import { keyOf } from './reminique-creation.mjs';
 
 const day=86400000;
 const pick='picked';
+const pickRoom=owner=>owner?.startsWith('t:')?keyOf('pick',owner):undefined;
 const destination=id=>id.startsWith('work:')?'w:'+id.split(':').at(-1):null;
 
 export function setupUsePatterns(db){
@@ -17,6 +19,20 @@ export function setupUsePatterns(db){
       PRIMARY KEY(asset,field,target)) WITHOUT ROWID;
     CREATE INDEX IF NOT EXISTS memory_use_target ON memory_use_actions(target);
     CREATE INDEX IF NOT EXISTS memory_use_action_time ON memory_use_actions(at);
+    CREATE TABLE IF NOT EXISTS memory_use_pick_rooms(
+      asset TEXT NOT NULL,field TEXT NOT NULL,room TEXT NOT NULL,
+      PRIMARY KEY(asset,field,room)) WITHOUT ROWID;
+    CREATE INDEX IF NOT EXISTS memory_use_pick_room ON memory_use_pick_rooms(room);
+    CREATE TRIGGER IF NOT EXISTS memory_drop_pick_links AFTER DELETE ON memory_use_actions
+      WHEN OLD.target='picked' BEGIN
+      DELETE FROM memory_use_pick_rooms WHERE asset=OLD.asset AND field=OLD.field;
+    END;
+    CREATE TRIGGER IF NOT EXISTS memory_drop_last_pick AFTER DELETE ON memory_use_pick_rooms
+      WHEN NOT EXISTS(SELECT 1 FROM memory_use_pick_rooms WHERE asset=OLD.asset AND field=OLD.field)
+       AND EXISTS(SELECT 1 FROM memory_use_actions WHERE asset=OLD.asset AND field=OLD.field AND target='picked') BEGIN
+      DELETE FROM memory_use_actions WHERE asset=OLD.asset AND field=OLD.field AND target='picked';
+      UPDATE memory_result_feedback SET picked=0 WHERE asset=OLD.asset AND field=OLD.field;
+    END;
     CREATE TRIGGER IF NOT EXISTS memory_drop_use AFTER DELETE ON memory_use_settings BEGIN
       DELETE FROM memory_use_actions WHERE asset=OLD.asset AND field=OLD.field;
     END;
@@ -43,8 +59,14 @@ export function createUsePatterns({now,settings,revision,revisions,permitted}){
     const {asset,field,stamp,kind,at,origin,scope,parent,parentStamp}=row;
     if(event.stamp!==stamp||event.scope!==scope||event.time<at||event.target===destination(origin)||
        !permitted(kind,field,event.blocked)||parent&&revision(parent)!==parentStamp)return 0;
-    return db.prepare('INSERT OR IGNORE INTO memory_use_actions VALUES(?,?,?,?)')
+    const added=db.prepare('INSERT OR IGNORE INTO memory_use_actions VALUES(?,?,?,?)')
       .run(asset,field,event.target,event.time).changes;
+    // Preserve one vote and its original time across rooms. An older
+    // unattributed vote must not be assigned to the next room that picks it.
+    if(event.room)db.prepare(`INSERT OR IGNORE INTO memory_use_pick_rooms
+      SELECT ?,?,? WHERE ? OR EXISTS(SELECT 1 FROM memory_use_pick_rooms WHERE asset=? AND field=?)`)
+      .run(asset,field,event.room,added,asset,field);
+    return added;
   }
   // Only checked settings and corroborated directions get a basis. Recording one is not a vote.
   function bind(db,{asset,field,stamp,kind,scene,value,at,scope,owner=asset,parent='',parentStamp=''}){
@@ -74,10 +96,11 @@ export function createUsePatterns({now,settings,revision,revisions,permitted}){
     if(!rows.length&&!db.prepare('SELECT 1 FROM memory_result_runs WHERE scope=? AND at>? LIMIT 1').get(scope,time-90*day))return 0;
     const stamp=revision(asset);
     if(!stamp)return 0;
-    const event={asset,target,stamp,time,scope,blocked};
+    const room=picked?pickRoom(owner):undefined;
+    const event={asset,target,stamp,time,scope,blocked,room};
     if(!rows.length){
       prunePending(time);
-      const key=JSON.stringify([asset,target,stamp,scope]);
+      const key=JSON.stringify([asset,target,stamp,scope,room]);
       if(pending.has(key))return 0;
       if(pending.size>=128)pending.delete(pending.keys().next().value);
       pending.set(key,event);
@@ -85,7 +108,9 @@ export function createUsePatterns({now,settings,revision,revisions,permitted}){
     return rows.reduce((n,r)=>n+insert(db,r,event),0);
   }
   function forgetTarget(db,target){
-    for(const [key,event] of pending)if(event.target===target)pending.delete(key);
+    const room=pickRoom(target);
+    for(const [key,event] of pending)if(room?event.room===room:event.target===target)pending.delete(key);
+    if(room)return db.prepare('DELETE FROM memory_use_pick_rooms WHERE room=?').run(room).changes;
     return db.prepare('DELETE FROM memory_use_actions WHERE target=?').run(target).changes;
   }
   function exclude(asset){
