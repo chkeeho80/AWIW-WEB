@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { measureVisual } from './reminique-visual.mjs';
 import { isWorkspaceRequest } from './reminique-assist.mjs';
 import { revisionKey, verifiedTests } from './reminique-evidence.mjs';
+import { setupChoiceFeatures, choiceFeatures, saveChoiceFeatures } from './reminique-choice-features.mjs';
 import { choiceOf, forecastChoice, choiceScore, judgmentReport } from './reminique-choice-judgment.mjs';
 import { setupPairOutcomes, pairOutcomes, outcomeSummary, forgetPairUses } from './reminique-pair-outcomes.mjs';
 import { receiptKey } from './reminique-creation.mjs';
@@ -28,6 +29,7 @@ export function setupImageChoices(db) {
       DELETE FROM memory_image_choices WHERE EXISTS(
         SELECT 1 FROM json_each(candidates) WHERE value ->> '$.id'=NEW.asset);
     END;`);
+  setupChoiceFeatures(db);
   if(db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='memory_events'").get()){
     db.exec(`CREATE TRIGGER IF NOT EXISTS memory_choice_drop AFTER DELETE ON memory_events
       WHEN OLD.action='picked' BEGIN DELETE FROM memory_image_choices WHERE seq=OLD.seq; END;
@@ -61,11 +63,63 @@ function summary({rows,guided}) {
 
 export function createImageChoices({open,scope,resultAssets,allowPictureSuggestion,dataDir,now=Date.now}) {
   const pending=new Map();
-  function release(id) {
+  let getSource;
+  const jobs=new Set();
+  function source(){
+    try{return getSource?.();}catch{return undefined;}
+  }
+
+  // The preview response and the pick never wait for CPU inference. If
+  // someone chooses first, the saved forecast stays frozen. Only features
+  // may arrive late, and only for a still-valid independent comparison.
+  function prepare(batch,candidates,rows) {
+    const provider=source();
+    const buffers=batch.buffers;
+    batch.buffers=undefined;
+    if(!provider||!allowPictureSuggestion)return;
+    const job={provider,room:batch.room,controller:new AbortController()};
+    batch.job=job;
+    jobs.add(job);
+    job.ready=(async()=>{
+      if(!await allowPictureSuggestion()||job.controller.signal.aborted||scope()!==batch.scope)return;
+      const data=choiceFeatures(open(),provider,rows,candidates);
+      if(!data)return;
+      const vectors=await data.complete(buffers,job.controller.signal);
+      if(!vectors||job.controller.signal.aborted)return;
+      const tests=await verifiedTests(dataDir);
+      if(job.controller.signal.aborted||!provider.current()||batch.until<=now()||scope()!==batch.scope)return;
+      const live=snapshots(candidates.map(c=>c.id),tests);
+      if(!candidates.every(c=>live.get(c.id)===c.version))return;
+      job.vectors=vectors;
+      if(!batch.frozen){
+        batch.trial=data.predict(candidates,now());
+        batch.source=provider;
+      }
+    })().catch(()=>{}).finally(()=>jobs.delete(job));
+  }
+
+  function remember(seq,trial){
+    const {job}=trial;
+    if(!job||trial.decision==='followed'||trial.decision==='other')return;
+    const persist=()=>{
+      if(!job.vectors||!job.provider.current()||job.controller.signal.aborted||scope()!==trial.scope||now()>=trial.until)return;
+      saveChoiceFeatures(open(),seq,job.provider,job.vectors);
+    };
+    if(job.vectors)persist();
+    else void job.ready.then(persist).catch(()=>{});
+  }
+
+  function release(id,keep=false) {
+    const batch=pending.get(id);
+    if(batch){
+      batch.frozen=true;
+      if(!keep)batch.job?.controller.abort();
+    }
     clearTimeout(pending.get(id)?.timer);
     pending.delete(id);
   }
   function discard(room) {
+    for(const job of jobs)if(!room||room===job.room)job.controller.abort();
     for (const [id,row] of pending) if (!room||row.room===room) release(id);
   }
   function forgetRoom(room) {
@@ -123,33 +177,36 @@ export function createImageChoices({open,scope,resultAssets,allowPictureSuggesti
       release(id);
       if(pending.size>=16)release(pending.keys().next().value);
       const timer=setTimeout(()=>release(id),windowMs).unref();
-      batch={room:room.id,scope:current,stamp,until:now()+windowMs,samples:new Map(),timer};
+      batch={room:room.id,scope:current,stamp,until:now()+windowMs,samples:new Map(),buffers:new Map(),timer};
       pending.set(id,batch);
     }
     if(batch.samples.has(item.id))return;
     const values=await describe(bytes);
     if(!values||pending.get(id)!==batch||scope()!==current||batch.samples.has(item.id))return;
     batch.samples.set(item.id,values);
+    if(getSource&&bytes.length<=2*1024*1024)batch.buffers.set(item.assetId,bytes);
     if(batch.samples.size!==items.length)return;
     const tests=await verifiedTests(dataDir);
     if(pending.get(id)!==batch||scope()!==current||now()>=batch.until)return;
     const {rows,live}=history(tests,ids);
-    if(ids.some(x=>!live.has(x)))return;
+    if(ids.some(x=>!live.has(x))){release(id);return;}
     const candidates=items.map(x=>({id:x.assetId,version:live.get(x.assetId),values:batch.samples.get(x.id)}));
     batch.evidence=rows.map(r=>r.seq).join();
     batch.trial=forecastChoice(candidates,rows,now());
+    prepare(batch,candidates,rows);
   }
   // The passive hint reveals no winner. A separate, explicit request is
   // required before a choice is considered influenced by a recommendation.
   async function suggest({roomId,messageId,read,shown,reveal,signal}) {
     if(!isWorkspaceRequest()||!Array.isArray(shown)||typeof reveal!=='boolean')return;
     const id=key(roomId,messageId),batch=pending.get(id);
+    if(batch?.job)await batch.job.ready;
     const trial=batch?.trial;
     if(!trial||!allowPictureSuggestion)return;
     const pick=choiceOf(trial);
     if(pick===null)return;
     function current(){
-      if(signal?.aborted||pending.get(id)!==batch||batch.until<=now()||scope()!==batch.scope)return;
+      if(signal?.aborted||(batch.source&&!batch.source.current())||pending.get(id)!==batch||batch.until<=now()||scope()!==batch.scope)return;
       const {room,message}=read();
       if(room.deletedAt||(room.purpose??'general')!=='general'||message.role!=='assistant'||message.status!=='complete')return;
       const items=liveItems(message);
@@ -174,7 +231,8 @@ export function createImageChoices({open,scope,resultAssets,allowPictureSuggesti
   function take(roomId,message,shown,seenSuggestion) {
     if(!isWorkspaceRequest())return;
     const id=key(roomId,message.id),batch=pending.get(id);
-    release(id);
+    release(id,true);
+    if(batch?.source&&!batch.source.current())return;
     // A client flag may only suppress scoring. It cannot establish a recommendation.
     if(seenSuggestion&&!batch?.revealed)return;
     if(!Array.isArray(shown)||!batch?.trial||batch.scope!==scope()||batch.until<=now())return;
@@ -186,13 +244,14 @@ export function createImageChoices({open,scope,resultAssets,allowPictureSuggesti
   async function validate(batch,message,asset) {
     if(!batch)return;
     const tests=await verifiedTests(dataDir);
+    if(batch.source&&!batch.source.current())return;
     const {candidates}=batch.trial;
     const live=snapshots(candidates.map(x=>x.id),tests);
     const pick=candidates.findIndex(x=>x.id===asset);
     if(pick<0||batch.stamp!==fingerprint(liveItems(message))||
        !candidates.every(c=>live.get(c.id)===c.version))return;
     const decision=batch.revealed?(choiceOf(batch.trial)===pick?'followed':'other'):batch.trial.decision;
-    return {...batch.trial,pick,decision,scope:batch.scope,until:batch.until};
+    return {...batch.trial,pick,decision,job:batch.job,scope:batch.scope,until:batch.until};
   }
   function save(seq,trial) {
     if(!trial||trial.scope!==scope()||now()>=trial.until)return;
@@ -202,6 +261,7 @@ export function createImageChoices({open,scope,resultAssets,allowPictureSuggesti
     db.prepare('INSERT INTO memory_image_judgments(seq,decision) VALUES(?,?)').run(seq,trial.decision);
     db.prepare('DELETE FROM memory_image_choices WHERE at<=? OR seq NOT IN (SELECT seq FROM memory_image_choices ORDER BY seq DESC LIMIT ?)').run(now()-lifetime,limit);
     db.exec('UPDATE memory_model_control SET revision=revision+1');
+    remember(seq,trial);
   }
   // This is a forecast about existing samples, never a new pick or a score.
   // Work only with the cached previews of the final, comparable candidates.
@@ -222,7 +282,7 @@ export function createImageChoices({open,scope,resultAssets,allowPictureSuggesti
       const bytes=await preview(sample,signal);
       const values=bytes&&await describe(bytes);
       if(!values)return;
-      pictures.set(sample.id,{values});
+      pictures.set(sample.id,{id:sample.id,version:revisionKey(sample.id,sample.revision),values});
     }
     if(!await permitted())return;
     const latest=await verifiedTests(dataDir);
@@ -235,7 +295,9 @@ export function createImageChoices({open,scope,resultAssets,allowPictureSuggesti
     let sets=[[]];
     for(const group of groups)sets=sets.flatMap(set=>group.map(s=>[...set,pictures.get(s.id)]));
     // At most 2³ comparisons. Abstain if changing a sample changes the decision.
-    const at=now(),results=sets.map(set=>forecastChoice(set,training,at));
+    let data;
+    try{data=choiceFeatures(open(),source(),training,[...pictures.values()]);}catch{ /* Use preview measurements. */ }
+    const at=now(),results=sets.map(set=>data?data.predict(set,at):forecastChoice(set,training,at));
     const pick=choiceOf(results[0]);
     if(pick===null||!results.every(r=>choiceOf(r)===pick))return;
     const trendSeq=Math.min(...results.map(r=>r.trendSeq??0));
@@ -251,9 +313,15 @@ export function createImageChoices({open,scope,resultAssets,allowPictureSuggesti
     if(!scope())return;
     const tests=await verifiedTests(dataDir);
     if(!scope())return;
-    const data=summary(history(tests)),pairs=outcomeSummary(outcomes(tests));
+    const past=history(tests),data=summary(past),pairs=outcomeSummary(outcomes(tests));
+    const provider=source();
+    if(provider){
+      const ids=JSON.stringify(past.rows.map(r=>r.seq));
+      const count=open().prepare('SELECT count(*) n FROM memory_choice_features WHERE model=? AND seq IN (SELECT value FROM json_each(?))').get(provider.model,ids).n;
+      if(count)data.withFeatures=count;
+    }
     if(pairs)data.pairings=pairs;
     return data;
   }
-  return {observe,suggest,comparePairings,outcomes,eligible,take,validate,save,report,discard,forgetRoom};
+  return {connect(provider){discard();getSource=provider;},observe,suggest,comparePairings,outcomes,eligible,take,validate,save,report,discard,forgetRoom};
 }

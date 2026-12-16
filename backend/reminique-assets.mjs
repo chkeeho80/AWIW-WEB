@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { setImmediate as yieldTurn } from 'node:timers/promises';
+import { revisionKey } from './reminique-evidence.mjs';
 import { wemm } from './reminique-wemm.mjs';
 
 const fail = (statusCode,message) => Object.assign(new Error(message),{statusCode});
@@ -239,12 +240,65 @@ export function createAssetKnowledge({dataDir,gallery,excluded,encoder=wemm}) {
     };
   }
 
+  // Private bridge for already authorized comparisons. No filenames, search
+  // results or embeddings are exposed by the HTTP API. Never index previews.
+  function choiceSource() {
+    if(closed)return;
+    if(!writer&&existsSync(file))open();
+    if(writer&&!enabled())return;
+    const start=epoch;
+    const current=()=>!closed&&start===epoch;
+    function lookup(candidates) {
+      const result=new Map();
+      if(!reader||!current()||!candidates.length)return result;
+      const versions=new Set(candidates.map(c=>c.version));
+      const ids=JSON.stringify([...new Set(candidates.map(c=>c.id))]);
+      const query=reader.prepare('SELECT e.asset,e.revision,e.vector'+linked+
+        ' AND e.asset IN (SELECT value FROM json_each(?))');
+      for(const row of query.iterate(encoder.key,ids)){
+        const version=revisionKey(row.asset,row.revision);
+        if(!versions.has(version))continue;
+        const v=new Float32Array(row.vector.buffer,row.vector.byteOffset,dimension);
+        if(v.every(Number.isFinite)&&Math.abs(Math.hypot(...v)-1)<.01)result.set(version,v);
+      }
+      return result;
+    }
+    async function analyze(previews,signal) {
+      if(!current()||active||!previews.length||previews.length>6)return;
+      if(!await encoder.check(signal)||!current()||active)return;
+      return withWorker(signal,async job=>{
+        const pictures=[];
+        for(const bytes of previews){
+          job.throwIfAborted();
+          pictures.push(await encoder.prepare(bytes));
+        }
+        const result=await encoder.embed({dataDir,pictures,signal:job});
+        job.throwIfAborted();
+        if(current()&&result.length===pictures.length)return result.map(unit);
+      },true);
+    }
+    return {model:encoder.key,current,lookup,analyze};
+  }
+
+  async function withWorker(signal,run,background=false) {
+    if(active)throw fail(409,'Asset search busy.');
+    const controller=new AbortController();
+    let finish;
+    active={controller,background,done:new Promise(resolve=>{finish=resolve;})};
+    try {
+      const job=signal?AbortSignal.any([signal,controller.signal]):controller.signal;
+      job.throwIfAborted();
+      return await run(job);
+    } finally {active=null;finish();}
+  }
+
   async function request(body,signal,forScene=false,original) {
     validate(body);
     try {
       // Closing the worker and removing its temporary inputs may finish just
       // after a browser abort. A follow-up status read must see the final count.
-      if (active && body.action==='status') await active.done;
+      if(active?.background&&body.action!=='configure'&&body.action!=='status')active.controller.abort();
+      if(active&&(active.background&&body.action!=='configure'||body.action==='status'))await active.done;
       signal?.throwIfAborted();
       open();
       if (body.action==='configure') {
@@ -255,12 +309,7 @@ export function createAssetKnowledge({dataDir,gallery,excluded,encoder=wemm}) {
       }
       if (active) throw fail(409,'Asset search busy.');
       if (body.action!=='status' && !enabled()) throw fail(409,'Asset search disabled.');
-      const controller = new AbortController();
-      let finish;
-      active = {controller,done:new Promise(resolve=>{finish=resolve;})};
-      const job = signal ? AbortSignal.any([signal,controller.signal]) : controller.signal;
-      try {
-        job.throwIfAborted();
+      return await withWorker(signal,async job=>{
         if (body.action==='status') return await status(job);
         if (body.action==='index') return await index(body.asset,job);
         // Compare an approved output directly. Never index it or search the
@@ -274,7 +323,7 @@ export function createAssetKnowledge({dataDir,gallery,excluded,encoder=wemm}) {
         }
         if (forScene) return await scene(body.text.trim(),job);
         return await search(body,job);
-      } finally { active=null; finish(); }
+      });
     } catch (error) {
       if (signal?.aborted) signal.throwIfAborted();
       if (error.statusCode===409 || error.statusCode===404) throw fail(error.statusCode,'Asset search unavailable.');
@@ -285,6 +334,7 @@ export function createAssetKnowledge({dataDir,gallery,excluded,encoder=wemm}) {
   return {
     forget,
     nearby,
+    choiceSource,
     // Typing in Composer must never initialize a new index or run WeMM.
     promptScope() {
       if (closed || active) return null;

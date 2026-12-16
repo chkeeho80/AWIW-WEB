@@ -369,9 +369,11 @@ export function renderModelExperience(data,L,esc) {
       const {attempts,held,contexts}=judgment;
       if(!contexts.length)return '<p>'+L('다음 비교부터 레미가 예측하거나 보류한 결과를 따로 기록해요.',
         'Starting with the next comparison, Remi tracks its own predictions and holds separately.')+'</p>';
-      const groups={color:L('색감 차이','Color'),light:L('밝기·대비 차이','Light and contrast'),
+      const groups={content:L('그림 내용','Image content'),color:L('색감 차이','Color'),light:L('밝기·대비 차이','Light and contrast'),
         aspect:L('화면 비율 차이','Aspect ratio'),mixed:L('차이가 작거나 복합적','Subtle or mixed differences')};
       const reasons={
+        preference:L('비슷한 차이가 있는 그림에서 고른 방향을 참고','Based on your choices between pictures with similar differences'),
+        uncertain:L('관련 선택이 적거나 최근 선택이 엇갈려 보류','Held · limited evidence or conflicting recent choices'),
         none:L('두 방식 모두 예측하지 못해 보류','Held · neither method made a pick'),
         learning:L('비슷한 비교가 4번 미만이라 보류','Held · fewer than four comparable trials'),
         paused:L('30일 이상 쉬어 새 선택을 기다리는 중','Held · starting fresh after a break of at least 30 days'),
@@ -394,8 +396,8 @@ export function renderModelExperience(data,L,esc) {
       return `${line(L('레미의 판단','Remi’s decision'),judgment)}
         <p>${L(`예측 ${attempts}번 · 판단 보류 ${held}번`,`${attempts} predictions · ${held} held`)}</p>
         <details class="rms-assessment"><summary>${L('상황별 판단 기록','Decisions by comparison type')}</summary>
-          <p>${L('그림 수와 가장 큰 차이가 같은 비교끼리 모아 최근 결과에 더 무게를 둬요. 두 방식이 같은 그림을 골랐을 때와 다르게 골랐을 때도 나눠 봐요.',
-            'Recent results carry more weight for similar differences and the same number of images. Agreement and disagreement are evaluated separately.')}</p>
+          <p>${L('그림 내용은 비슷한 선택끼리 따로 배워요. 내용 분석이 없을 땐 색감·밝기·비율 차이별로 예측을 비교해요.',
+            'Similar visual choices are learned separately. Without content analysis, predictions are compared by color, lighting and aspect ratio.')}</p>
           <p>${L('비교한 날이 5일 이상이면 하루에 몇 번을 골라도 하루치로 반영해요. 30일간 비교가 없으면 새 선택부터 다시 배워요.',
             'After five active days, each day contributes one update, even if you picked many times. After a 30-day break, learning starts fresh for this type of comparison.')}</p>
           ${groupsHtml}
@@ -406,6 +408,8 @@ export function renderModelExperience(data,L,esc) {
       <p>${L('시나비크에서 그림을 직접 고르면 색감·밝기·대비·비율을 참고해 다음 선택을 예상해요. 표시 순서는 그대로예요.',
         'When you pick an image in Synavique, Remi uses color, brightness, contrast and shape to predict your next pick. Display order stays the same.')}</p>
       <p>${L(`최근 90일 · 비교 ${c.total}건 · 최대 200건`,`Last 90 days · ${c.total} comparisons · up to 200`)}</p>
+      ${c.withFeatures?`<p>${L(`그림 내용까지 분석한 비교 ${c.withFeatures}건 · 서로 비슷한 차이를 보인 그림끼리 선택의 변화를 살펴봐요.`,
+        `Image content available for ${c.withFeatures} comparisons. Remi tracks changes among pictures with similar differences.`)}</p>`:''}
       ${c.guided?.total?`<p>${L(
         `추천을 펼친 뒤 고른 ${c.guided.total}번 중 ${c.guided.chosen}번은 추천과 같았어요. 이 선택들은 위 비교 건수와 예측 학습·적중률에서 제외해요.`,
         `You chose Remi’s pick ${c.guided.chosen} of ${c.guided.total} times after opening a suggestion. These picks are excluded from the comparison count, training and prediction accuracy.`)}</p>`:''}

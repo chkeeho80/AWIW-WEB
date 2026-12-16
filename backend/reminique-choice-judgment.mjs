@@ -60,6 +60,8 @@ export function forecastChoice(candidates,rows,now) {
   return trial;
 }
 
+const byContent=row=>row.decision==='preference'||row.decision==='uncertain';
+
 function situation({learned,similar}) {
   if(learned===null)return similar===null?'none':'similar';
   if(similar===null)return 'learned';
@@ -74,7 +76,7 @@ export function judgeChoice(candidates,{learned,similar},history,daily=false) {
   if(kind==='none')return 'none';
   const group=contrastGroup(candidates),n=candidates.length;
   const decay=2**(-1/8); // halve the influence of a result after eight comparable choices
-  const comparable=history.filter(row=>row.candidates.length===n&&kind===situation(row)&&group===contrastGroup(row.candidates));
+  const comparable=history.filter(row=>!byContent(row)&&row.candidates.length===n&&kind===situation(row)&&group===contrastGroup(row.candidates));
   if(comparable.length<4)return 'learning';
   // A long session should not decide which predictor to trust, either.
   const batches=daily?dayBatches(comparable):comparable.map(r=>[r]);
@@ -98,7 +100,7 @@ export function judgeChoice(candidates,{learned,similar},history,daily=false) {
 }
 
 export const choiceOf=row=>{
-  if(row.decision==='agree'||row.decision==='learned')return row.learned;
+  if(row.decision==='agree'||row.decision==='learned'||row.decision==='preference')return row.learned;
   if(row.decision==='similar')return row.similar;
   return null;
 };
@@ -121,7 +123,7 @@ export function judgmentReport(rows) {
   const score=choiceScore(recorded,choiceOf);
   const groups=new Map();
   for(const row of recorded){
-    const group=contrastGroup(row.candidates),size=row.candidates.length;
+    const group=byContent(row)?'content':contrastGroup(row.candidates),size=row.candidates.length;
     const key=group+size;
     if(!groups.has(key))groups.set(key,{group,size,items:[]});
     groups.get(key).items.push(row);

@@ -49,6 +49,7 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
   const sharing = memoryHistory && externalReferences(db,reference,memoryHistory);
   const excluded = new Set(db.prepare('SELECT asset FROM excluded').all().map(row => row.asset));
   const assets = createAssetKnowledge({dataDir,gallery,excluded});
+  memoryHistory?.imageChoices?.connect?.(assets.choiceSource);
   const combinationScope=()=>memoryHistory?.modelExperience?.combinationScope?.();
   const evaluations=createPictureEvaluations({db,dataDir,scope:combinationScope,gallery,jobAssets,imageChoices:memoryHistory?.imageChoices,
     comfy:pairHost?.comfy,assets,host:dreamHost,excluded});

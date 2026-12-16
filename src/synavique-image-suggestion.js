@@ -22,6 +22,7 @@ export function createImageSuggestion({box,frame,request,tr}) {
     const reason={
       agree:tr('Past picks and learned preferences agree','배운 취향과 예전 선택이 일치해요'),
       similar:tr('Based on similar picks','전에 고른 그림과 가까워요'),
+      preference:tr('Based on how you chose between similar pictures','비슷한 그림을 비교할 때 고른 쪽을 참고했어요'),
       learned:tr('Based on your choices','그동안의 선택을 참고했어요'),
     };
     const button=box.ownerDocument.createElement('button');
