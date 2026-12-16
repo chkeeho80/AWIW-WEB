@@ -1,3 +1,4 @@
+import { activityLabel } from './reminique-work-activity.js';
 import { getLocale, koEn as L } from './i18n.js';
 
 const icon='<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M5 17C5 9 19 15 19 7M5 17C5 9 8 6 12 6"/><circle cx="5" cy="18" r="2"/><circle cx="19" cy="6" r="2"/><circle cx="12" cy="6" r="1" fill="currentColor"/></svg>';
@@ -97,13 +98,15 @@ export function createWorkChoice({root,trigger,request,room,auto,ensure,openRoom
       alert.textContent='';
       const enabled=link?.enabled,active=auto()&&data?.active;
       const rows=data?.rows||[];
+      const changes=(data?.activity||[]).map(item=>
+        `<div data-type="activity"><b>${L('변경','Edit')}</b><span>${esc(activityLabel(item,L))}</span></div>`).join('');
       const back=link?'':`<button type="button" data-back>‹ ${L('작품 목록','All works')}</button>`;
       stage.innerHTML=back+(selected?`
         <header><small>${esc(details(selected))}</small><h3>${esc(titleOf(selected))}</h3><small>${esc(progress(selected))}</small></header>
-        <div class="syw-track">${rows.map(row=>`<div data-type="${row.type}"><b>${labels[row.type]}</b><span>${esc(row.text)}</span></div>`).join('')||
+        <div class="syw-track">${changes+rows.map(row=>`<div data-type="${row.type}"><b>${labels[row.type]}</b><span>${esc(row.text)}</span></div>`).join('')||
          (active?L('아직 기록이 없어요. 연결한 뒤 “엔딩 음악은 빼자”처럼 정한 내용을 말해 보세요.','No decisions yet. Once connected, try “We decided to remove the ending music.”'):'')}</div>
-        <p class="syw-note">${active?L('이 방에서 직접 말한 결정과 진행 상황을 작품에 기억해요. 관련 요청 때 위와 같은 최신 문장과 작업 수량을 이 방의 AI에 보내요. AI를 바꿔도 이어져요.',
-          'Your decisions and progress in this room are saved with the work. Relevant requests share the latest statements and counts with the AI you select, even after switching AIs.'):paused}</p>`:
+        <p class="syw-note">${active?L('관련 요청 때 이 방의 AI에 작품의 결정과 작업 수량을 보내요. 작업을 이어가거나 변경 내역을 물으면 저장된 변경도 오래된 순으로 요약해 보내요. 요약에는 파일명과 초안 원문이 들어가지 않아요.',
+          'Relevant requests share decisions and counts with this chat’s AI. Resuming work or asking about edits also shares a summary of saved changes, oldest first, without filenames or draft text.'):paused}</p>`:
         `<p>${L('연결했던 작품이 없거나 읽을 수 없어요.','The linked work is missing or unavailable.')}</p>`)+
         `<small>${L('다른 작품은 새 방에서 연결해 주세요. 연결을 끊어도 저장된 기억과 이미 보낸 대화는 남아요.','Start a new conversation for a different work. Disconnecting keeps saved memories and earlier messages.')}</small>`;
       actions.hidden=false;

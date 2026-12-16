@@ -342,7 +342,8 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
       return {data:{saved:true}};
     }
     if (!['read','recent','toggle','forget','clear','keep','style','pace','pause','priority'].includes(action)) throw invalid();
-    const selected=scoped?await works.find(body.work):null;
+    const review=scoped&&action==='read'&&body.quick===true?await works.review?.(null,body.work):null;
+    const selected=review?review.work:scoped?await works.find(body.work):null;
     if (scoped && !selected && action==='keep') throw stale();
     const {reasons}=await conversations();
     signal?.throwIfAborted();
@@ -417,9 +418,11 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
     }
     const resting=quick&&!scoped&&latest.active&&!memories.length&&items().some(row=>isResting(row)&&visible(row));
     memories=(page?.rows??memories).map(row=>({...row,paused:!visible(row)}));
+    const activity=review&&latest.active&&review.activity(latest.omitted);
     return {data:{revision:latest.revision,enabled:latest.enabled,recording:latest.recording,automatic:latest.auto.enabled,
       style:latest.auto.style,questions:journal.enabled && questions.enabled,...paceInfo(latest,journal),memories,
       ...(page?{journal:page.info}:{}),...(resting?{resting:true}:{}),
+      ...(activity?.length?{activity}:{}),
       ...(scoped && latest.active?{work:selected||null}:{})}};
   }
   async function snapshot(includePast=false,checkHint=false,workKey) {

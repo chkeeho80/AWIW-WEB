@@ -18,7 +18,7 @@ export const requestWords=text=>text.normalize('NFKC').replace(/[’‘]/g,"'").
 // Treat an attributed line of dialogue or a caption as content. A quoted
 // instruction on its own is still a request. Keep the surrounding words.
 const quoted=/"[^"]*"|“[^“”]*”|「[^「」]*」|(?<!\w)'[^']*'(?!\w)/g;
-function instructions(words){
+export function instructions(words){
   return words.replace(quoted,(part,index)=>{
     const before=words.slice(Math.max(0,index-24),index),after=words.slice(index+part.length,index+part.length+24);
     return /(?:대사|자막|문구|가사|제목|간판|caption|lyrics|dialogue|title)(?:은|는|로|에|으로)?\s*[:=]?\s*$/i.test(before)||

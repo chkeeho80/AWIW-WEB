@@ -1,3 +1,4 @@
+import { roleTerms } from './reminique-work-activity.js';
 import { getLocale } from './i18n.js';
 import { mountPictureKnowledge } from './reminique-knowledge.js';
 import { mountAssetKnowledge } from './reminique-assets.js';
@@ -82,12 +83,7 @@ const words = {
   videoSave:['영상 만들기','Video generation'], motionSave:['동작 따라하기','Motion transfer'], musicSave:['음악 만들기','Music generation'],
   voiceSave:['음성 만들기','Voice generation'], radioSave:['라디오 드라마','Radio drama'], filmSave:['영상 내보내기','Film export'],
   musicVideo:['뮤직비디오','Music video'], assembly:['영상 조립','Assembly'],
-  earlier:['이전 버전','Earlier take'], job:['생성 작업의 출력 위치','Job output location'], original:['원본','Original'], end:['마지막 프레임','Last frame'], input:['입력','Input'], reference:['참조','Reference'], result:['저장한 결과','Saved output'],
-  canonical:['대표 이미지','Main picture'], portrait:['얼굴','Portrait'], front:['정면','Front'], back:['뒷모습','Back'],
-  fullbody:['전신','Full length'], fullbodyBack:['전신 뒷모습','Full length back'], bodyFront:['몸 정면','Body front'],
-  bodyBack:['몸 뒷면','Body back'], candidate:['후보','Candidate'], cover:['표지','Cover'], outfit:['의상','Outfit'],
-  clip:['클립','Clip'], sound:['오디오','Audio'], take:['촬영본','Take'], preview:['미리보기','Preview'], final:['최종본','Final'],
-  timeline:['타임라인','Timeline'], draft:['다른 초안의 입력','Input in another draft'], saved:['작업에 저장한 결과','Output in this work'],
+  ...roleTerms,
 };
 export const term = key => L(...(words[key] || words.reference));
 const roles = item => item.roles.map(term).join(' · ');

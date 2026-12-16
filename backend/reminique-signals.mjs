@@ -7,6 +7,9 @@ const domains={
   motion:['direction'],character:['hair'],music:['tempo'],voice:['medium'],
   canvas:['medium'],edit:['medium'],
 };
+export function allowsWorkSignal(kind,omitted) {
+  return Object.hasOwn(domains,kind)&&!domains[kind].some(key=>omitted.has(key));
+}
 export function createWorkSignals(clock=Date.now) {
   const recent=new Map();
   function observe(kind,rows) {
@@ -26,7 +29,7 @@ export function createWorkSignals(clock=Date.now) {
   function ready(kind,omitted,work,early=false) {
     const item=recent.get(kind);
     if(work && (kind!==work.kind || item?.owner!=='w:'+keyOf(kind,work.id))) return false;
-    if (!item || domains[kind].some(key=>omitted.has(key))) return false;
+    if (!item || !allowsWorkSignal(kind,omitted)) return false;
     const now=clock(),age=now-item.last;
     const first=item.times.at(early?-2:-3);
     return !!first && now-first.at<=20*60000 && age>=3500 && age<120000;

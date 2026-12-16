@@ -1,3 +1,4 @@
+import { activityLabel, asksWorkHistory } from './reminique-work-activity.js';
 import { reasonLabel } from './reminique-labels.js';
 import { propose } from './reminique-connections.js';
 import { decisionQuestion, sameDecisionTopic } from './reminique-decisions.js';
@@ -31,7 +32,7 @@ export function localIntent(text) {
     return {action:'taste'};
   if (/^(?:(?:어제|오늘|간밤에|어젯밤에?)?\s*(?:무슨|어떤)\s*꿈(?:을)?\s*(?:꿨어|꿨니|꿨냐|꿨어요|꿨었어)|꿈\s*(?:일지|기록)(?:\s*보여\s*줘)?|what did you dream(?: about)?(?: last night)?|show (?:me )?your dreams)[?？ㅋㅎ! ]*$/i.test(line))
     return {action:'dream',day:/어제|어젯밤|간밤|last night/i.test(line)?'yesterday':line.startsWith('오늘')?'today':''};
-  if (/^(?:(?:우리|나|이 작품|이 영화|어제|지난번에|\s)*(?:뭐\s*(?:하|만들)다(?:가)?\s*(?:말았|멈췄|했)|어디까지\s*(?:했|만들었|진행했))(?:지|더라|어|었지|었더라)|where (?:did we leave off|were we))[?？ㅋㅎ! ]*$/i.test(line))
+  if (asksWorkHistory(line))
     return {action:'read'};
   if (/^(?:오늘(?:은|만)?\s*(?:묻지\s*마|질문(?:은)?\s*쉬자|(?:먼저\s*)?말\s*걸지\s*마|조용히\s*있어\s*줘)|no questions today|don't ask me today)$/i.test(line))
     return {action:'pause',quietToday:true};
@@ -158,6 +159,7 @@ export function mountContinuity({shell,L,getLocale,available,accept,back,insert,
     if (intent.action==='help') return L('기억해 줘 뒤에 남길 한 문장을 적어 줘.','Write one sentence after “Remember this”.');
     const scope=currentWork();
     const info=await api({action:'read',...scope,...(intent.action==='decisions'?{}:{quick:true})},signal);
+    if(identity(scope.work)!==identity(currentWork().work))throw new Error('409');
     if (intent.action==='pause') {
       await api({...intent,revision:info.relationshipRevision},signal);
       return intent.quietToday?L('오늘은 먼저 말 걸지 않을게.','I’ll stay quiet today.'):L('오늘 쉬기는 풀었어. 원래 설정대로 할게.','Today’s pause is over. Your usual settings apply.');
@@ -177,7 +179,9 @@ export function mountContinuity({shell,L,getLocale,available,accept,back,insert,
       if(w.cards!=null)progress.push(L('그림과 영상 카드 '+w.cards+'개 중 '+w.done+'개에 완료된 결과가 있어.','Completed results on '+w.done+' of '+w.cards+' image and video cards.'));
       if(w.timeline!=null)progress.push(L('클립 '+w.clips+'개, 타임라인 항목 '+w.timeline+'개가 있어.',w.clips+' clips and '+w.timeline+' timeline entries.'));
       if(w.references!=null)progress.push(L('참조 이미지 '+w.references+'장이 연결돼 있어.',w.references+' linked reference images.'));
-      if(w.jobs!=null)progress.push(L('이 작품에 연결된 생성 작업은 '+w.jobs+'건이야.',w.jobs+' generation jobs linked to this work.'));
+      if(w.jobs!=null&&(w.jobs||!info.activity?.length))progress.push(L('이 작품에 연결된 생성 작업은 '+w.jobs+'건이야.',w.jobs+' generation jobs linked to this work.'));
+      if(info.activity?.length)progress.push(L('최근 기록된 변경 · 오래된 순','Recent changes · oldest first'),
+        ...info.activity.map(item=>'· '+activityLabel(item,L)));
       if(w.at)progress.push(L('최근 저장 ','Last saved ')+new Date(w.at).toLocaleString(getLocale()));
       for (const item of visible.slice(0,5)) progress.push((item.kind==='pending'?L('보류','Open'):item.kind==='plan'?L('결정','Decision'):L('메모','Note'))+' · '+describe(item));
       return progress.join('\n');

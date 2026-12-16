@@ -1,3 +1,4 @@
+import { recentChanges, trackedFields } from './reminique-work-activity.mjs';
 import { createHistoryRecovery, historyTransaction } from './reminique-history-recovery.mjs';
 import { DatabaseSync } from 'node:sqlite';
 import { join } from 'node:path';
@@ -59,17 +60,16 @@ function project(kind, state, resolve) {
   return result;
 }
 
-function changedContent(kind,a,b) {
-  const fields={
-    image:['draft','editor','materials','remix','jobIds'],
-    music:['draft','engineDrafts','materials','sound','jobIds'],
-    motion:['draft','base','ref','look','refLook','jobIds'],
-    voice:['draft','textSource','referenceChoice','transcript','transcripts','jobIds'],
-    video:['timeline','clips','audioTrack'], canvas:['wires'], edit:['settings'],
-  };
+// These sections already account for link events. In a mixed save, keep
+// separate edits (e.g. a rewritten draft alongside a new image source).
+const linkFields={image:['editor'],music:['draft','engineDrafts'],motion:['base','ref'],
+  video:['timeline','clips','audioTrack'],voice:['referenceChoice']};
+function changedFields(kind,a,b,linked) {
   const inside=['image','music','motion','voice'].includes(kind);
   const first=inside?a.snapshot:a, second=inside?b.snapshot:b;
-  return (fields[kind]||[]).some(key=>!isDeepStrictEqual(first?.[key],second?.[key]));
+  return (trackedFields[kind]||[]).filter(key=>
+    !(linked&&(key==='jobIds'||linkFields[kind]?.includes(key)))&&
+    !isDeepStrictEqual(first?.[key],second?.[key])).join(',');
 }
 
 function changes(kind, previous, current, started) {
@@ -77,9 +77,12 @@ function changes(kind, previous, current, started) {
   for (const [key,next] of current) {
     if (next.deleted) continue;
     const old=previous.get(key);
-    const start=events.length;
+    let linked=false;
     events.push(...savedChoices(kind,old,next));
-    const add=(action,asset='',was='',now='')=>events.push({owner:'w:'+key,action,asset,was,now});
+    const add=(action,asset='',was='',now='')=>{
+      if(asset)linked=true;
+      events.push({owner:'w:'+key,action,asset,was,now});
+    };
     if (!old || old.deleted) add(old?'restored':'created');
     else {
       if (old.title!==next.title) add('renamed');
@@ -103,9 +106,10 @@ function changes(kind, previous, current, started) {
       if (at>=started && !old?.outputs?.has(anchor))
         events.push({owner:'w:'+key,action:'film',anchor});
     }
-    if (events.length===start && old && !old.deleted) {
+    if (old && !old.deleted) {
       // Ignore timestamps, tab order, active selections, preview and render progress.
-      if (changedContent(kind,old.source,next.source)) add('edited');
+      const fields=changedFields(kind,old.source,next.source,linked);
+      if (fields) add('edited','','',fields);
     }
   }
   return events;
@@ -227,7 +231,10 @@ export function createMemoryHistory({dataDir,allowPictureSuggestion,resultAsset,
     }
     recovery.retain(settings?.started,at,entries);
   }
+  // Invalidate in-flight work reads even on an unrecorded or failed save.
+  let workVersion=0;
   function commit(kind,before,after,resolve) {
+    workVersion++;
     record(since=>{
       const previous=project(kind,before,resolve),current=project(kind,after,resolve);
       for(const [key,prior] of previous){
@@ -279,6 +286,7 @@ export function createMemoryHistory({dataDir,allowPictureSuggestion,resultAsset,
     if (typeof value!=='boolean') throw failure('Choose a recording state.');
     open().prepare('UPDATE memory_control SET recording=? WHERE id=1').run(value?1:0);
     referenceVersion++;
+    workVersion++;
     modelExperience.discardControls();
     discardChoices();
     signals.reset();
@@ -287,6 +295,7 @@ export function createMemoryHistory({dataDir,allowPictureSuggestion,resultAsset,
   // Called in the very same transaction as the exclusion in the live index.
   function exclude(connection,asset) {
     referenceVersion++;
+    workVersion++;
     modelExperience.discardControls();
     discardChoices();
     signals.reset();
@@ -445,6 +454,7 @@ export function createMemoryHistory({dataDir,allowPictureSuggestion,resultAsset,
     }catch(error){connection.exec('ROLLBACK');throw error;}
   }
   return { commit, message, saved, choice, status, read, setRecording, acknowledgeGap, exclude, allowsReason, clarifyCompanion, signals,
+    workVersion:()=>workVersion, recentChanges:(work,members,resolve,omitted)=>recentChanges(open(),work,members,resolve,omitted),
     withPending:recovery.withPending,choiceReferences,choiceReferenceVersion:()=>referenceVersion,
     allowChoiceReview:allowPictureSuggestion,modelExperience,imageChoices,videoChoices,musicChoices,voiceChoices,sfxChoices,
     close(){ closed=true; modelExperience.discardControls(); discardChoices(); recovery.close(); db?.close(); } };

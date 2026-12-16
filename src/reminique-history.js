@@ -1,3 +1,4 @@
+import { editLabel } from './reminique-work-activity.js';
 import { getLocale } from './i18n.js';
 import { term } from './reminique.js';
 import { tones } from './reminique-layout.js';
@@ -18,6 +19,7 @@ export function description({action,was,now}) {
   switch(action) {
     case 'created':return L('작업을 만들었어요','Work created');
     case 'restored':return L('작업을 복구했어요','Work restored');
+    case 'edited':return now&&now!=='jobIds'?editLabel(now,L):L('작업을 수정했어요','Work edited');
     case 'renamed':return L('이름을 바꿨어요','Name changed');
     case 'hair':return L('머리색','Hair color')+' · '+color(was)+' → '+color(now);
     case 'appearance':return L('외형을 바꿨어요','Appearance changed');

@@ -10,12 +10,12 @@ const rows=list=>Array.isArray(list)?list:[];
 const stamp=value=>Date.parse(value)||0;
 // Only saved work identities count. Never infer a match from a title, a route,
 // or the last work opened in a different tab. No drafts or media leave this reader.
-export function createWorkReader({films,creations,jobAssets}) {
+export function createWorkReader({films,creations,jobAssets,memoryHistory,resolveAssets}) {
   async function catalog(only,inspect,focus) {
     const found=new Map();
     // Rebuild just this work's membership from the live saved state. A past
     // memory event may still mention a result that the creator has replaced.
-    const graph=focus&&creationGraph({resolveTimelineJobs:true}),pending=[],links=[];
+    const graph=focus&&creationGraph({resolveTimelineJobs:!focus.direct}),pending=[],links=[];
     function add(kind,work,progress={}) {
       if (!work || work.deletedAt || work.purgedAt || work.trashedAt || work.deleted ||
           !validWork({kind,id:work.id}) || (only && (only.kind!==kind || work.id!==only.id))) return;
@@ -23,7 +23,9 @@ export function createWorkReader({films,creations,jobAssets}) {
       inspect?.(key,kind,work);
       const title=String(work.name||work.title||'').trim().slice(0,100);
       found.set(key,{key,kind,title,at:stamp(work.updatedAt||work.createdAt),...progress});
-      return key===focus?.key;
+      if(key!==focus?.key)return false;
+      if(focus.direct)focus.id=work.id;
+      return true;
     }
     if (!only || only.kind==='canvas') {
       const canvas=await films();
@@ -38,8 +40,11 @@ export function createWorkReader({films,creations,jobAssets}) {
       if(anchors.size){
         const current=link=>link.owner===focus.id&&anchors.has(link.anchor)&&link.kind!=='earlier';
         for(const link of rows(references))if(current(link))links.push(link);
-        await graph.resolveJobs(jobAssets,focus.signal,pending.filter(p=>current(p.link)),links);
-        for(const {asset} of links)focus.assets.add(asset);
+        if(focus.direct)graph.films(links);
+        else{
+          await graph.resolveJobs(jobAssets,focus.signal,pending.filter(p=>current(p.link)),links);
+          for(const {asset} of links)focus.assets.add(asset);
+        }
       }
     }
     if (creations && only?.kind!=='canvas') {
@@ -66,7 +71,8 @@ export function createWorkReader({films,creations,jobAssets}) {
         director() {},
       });
     }
-    if(graph?.catalog.has(focus.key)){
+    if(focus?.direct)focus.members=graph.catalog.get(focus.key)?.members||new Map();
+    else if(graph?.catalog.has(focus.key)){
       await graph.resolveJobs(jobAssets,focus.signal);
       for(const [id,roles] of graph.catalog.get(focus.key).members){
         if([...roles].some(role=>role!=='draft'&&role!=='candidate'))focus.assets.add(id);
@@ -78,5 +84,20 @@ export function createWorkReader({films,creations,jobAssets}) {
     if (!validWork(work)) return;
     return (await catalog(work)).get(keyOf(work.kind,work.id));
   }
-  return {catalog,find};
+  // Capture only direct links, just like the journal at save time. The
+  // reader never serializes membership or fetches generated media.
+  async function review(key,only){
+    const version=memoryHistory?.workVersion?.();
+    const focus={key:key??keyOf(only.kind,only.id),direct:true};
+    const work=(await catalog(only,null,focus)).get(focus.key);
+    return {work,activity(omitted){
+      if(!work||version===undefined||version!==memoryHistory.workVersion())return [];
+      try{
+        const {recording,incomplete}=memoryHistory.status();
+        if(!recording||incomplete)return [];
+        return memoryHistory.recentChanges(work,focus.members,resolveAssets,omitted);
+      }catch{return [];} // Optional facts must not block decisions or a reply.
+    }};
+  }
+  return {catalog,find,review};
 }
