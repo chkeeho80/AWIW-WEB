@@ -64,7 +64,7 @@ export function createChoiceEngine({domain,schema,width,scale=1,classify,embeddi
     let basic,content;
     return (list,{vectors,reference,prior})=>{
       const localPrior=prior?.decision==='shared'?undefined:prior;
-      if(localPrior?.decision==='context')return localPrior;
+      if(localPrior?.decision==='context'||localPrior?.decision==='meaning')return localPrior;
       if(!localPrior)basic??=choicePredictor(rows,now,false,rows,profile);
       const preview=localPrior??basic(list);
       let result=preview;
@@ -127,6 +127,22 @@ export function createChoiceEngine({domain,schema,width,scale=1,classify,embeddi
     };
   }
 
+  // The encoder can only withdraw a live prediction that already
+  // conflicts with independent evidence. It never sees the candidates.
+  function requestGuard(trial,rows,now){
+    const binding=issued.get(trial);
+    if(!binding||!binding.owner||!Number.isFinite(now)||now<binding.now||expired(trial,now))return;
+    const local=history(rows,now).rows.filter(r=>r.owner===binding.owner&&(r.purpose??0)===binding.purpose);
+    if(!conflictsWithRequest(local,trial.candidates,choiceOf(trial),now,profile))return;
+    return ()=>{
+      if(issued.get(trial)!==binding)return;
+      const held=Object.freeze({...scope,candidates:trial.candidates,decision:'meaning',learned:null,similar:null});
+      issued.delete(trial);
+      issued.set(held,binding);
+      return held;
+    };
+  }
+
   // Consume an actual forecast exactly once. A revealed choice is logged
   // separately. A stale, unrevealed guess earns no retrospective credit.
   function settle(trial,pick,now,revealed=false){
@@ -154,5 +170,5 @@ export function createChoiceEngine({domain,schema,width,scale=1,classify,embeddi
     if(judgment.attempts>judgment.hits)data.hypotheses=choiceHypotheses(rows,profile);
     return data;
   }
-  return Object.freeze({scope,lifetime,limit,predictor,settle,report,expired});
+  return Object.freeze({scope,lifetime,limit,predictor,requestGuard,settle,report,expired});
 }

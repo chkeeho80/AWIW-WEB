@@ -102,9 +102,12 @@ export function createChoicePurposeReader(db,history){
 // A loose request match may only withhold a forecast. It cannot create a
 // project, move a choice or establish that two works are the same.
 const filler=/^(?:이번|이제|그냥|다시|같은|후보|선택|좀|더|한|두|세|개|번째|이|그|저|해줘|만들어|만들어줘|그려줘|부탁해|보여줘|주세요|시안|추천해줘|필요해|the|for|and|with|this|that|make|show|give|please|draw|create|again|some|another|one|more|options?|candidates?)$/i;
+// Removing a negation can leave a perfect but reversed word match.
+const exclusion=/말고|제외|빼고|없이|아니|않|하지마|(?:^| )(?:안|못)(?: |$)|\b(?:no|not|never|without|except|avoid|instead)\b/;
 function terms(text){
   if(!text||text.length>1024)return;
   const words=requestWords(text).replace(quoted,' ').toLowerCase();
+  if(exclusion.test(words))return;
   const keys=new Set();
   for(const word of words.match(/[\p{L}\p{N}]+/gu)??[]){
     const term=word.replace(/(?<=[가-힣]{2})(?:에서|으로|부터|까지|처럼|을|를|이|가|은|는|에|의|도|로)$/,'');
@@ -113,10 +116,13 @@ function terms(text){
   if(keys.size>=2&&keys.size<=24)return keys;
 }
 
-// Reordering or adding a modifier is fine. Replacing a subject (such
-// as the destination on a travel postcard) is not a safe match.
+// A phrase may move as a unit. If terms cross in both directions
+// around a common word, roles may have swapped ("cat chasing dog").
+// A changed subject such as the destination on a postcard is unsafe too.
 function related(a,b){
   if(!a||!b||3*Math.min(a.size,b.size)<2*Math.max(a.size,b.size))return false;
+  const common=[...a].filter(x=>b.has(x)),order=[...b].filter(x=>a.has(x));
+  if(common.some((word,i)=>word===order[i]&&common.slice(0,i).some(x=>order.indexOf(x)>i)))return false;
   const left=[...a].filter(x=>!b.has(x)),right=[...b].filter(x=>!a.has(x));
   if(!left.length||!right.length)return true;
   // Permit one Korean compound ending in the same noun, but only
@@ -126,12 +132,24 @@ function related(a,b){
   return /^[가-힣]{2,}$/.test(x)&&/^[가-힣]{2,}$/.test(y)&&(x.endsWith(y)||y.endsWith(x));
 }
 
+// Only short, plain descriptions can enter the optional local encoder.
+// Preserve word order and inflection. Do not reconstruct phrases from
+// stems or join fragments separated by quotes, links or other markup.
+function description(text){
+  if(text.length>120||/[\r\n]/.test(text))return;
+  const line=text.normalize('NFKC').toLowerCase().trim();
+  if(!/^[\p{L} ]+[!.]?$/u.test(line)||
+     /비밀|비번|암호|연락처|주소|전화|메일|토큰|인증|대사|자막|문구|\b(?:secret|token|key|email|password|address|caption|quote)\b/.test(line))return;
+  const words=line.match(/\p{L}+/gu).filter(w=>!filler.test(w));
+  if(words.length>=2&&words.length<=12)return words.join(' ');
+}
+
 // The caller supplies only eligible independent comparison IDs in one
 // work. Resolve their actual user parents locally in one bounded query.
 // No phrase, token or fingerprint is written back to either database.
 export function createRequestMatcher(db){
   let previous,current;
-  return (message,anchors)=>{
+  return (message,anchors,offer)=>{
     const result=new Map();
     if(!message.parentId||anchors.length<2)return result;
     current??=db.prepare("SELECT seq,content FROM messages WHERE room_id=? AND id=? AND role='user' AND status='complete' AND seq<?");
@@ -144,12 +162,21 @@ export function createRequestMatcher(db){
       WHERE reply.room_id=? AND reply.role='assistant' AND reply.status='complete'
         AND ask.role='user' AND ask.status='complete' AND ask.seq<reply.seq AND reply.seq<?
         AND length(ask.content)<=1024`);
+    const query=offer&&description(target.content),groups=new Map();
     for(const item of previous.iterate(JSON.stringify(anchors),message.roomId,target.seq)){
       const other=terms(item.content);
-      if(related(keys,other)&&purposeAction(item.content)==='stay'){
-        result.set(item.id,item.seq);
+      if(!other||purposeAction(item.content)!=='stay')continue;
+      if(related(keys,other))result.set(item.id,item.seq);
+      else if(query&&!result.size){
+        const phrase=description(item.content);
+        if(!phrase)continue;
+        // Changed terms beside a common subject may change its identity.
+        // Keep these as competing interpretations, never as a veto.
+        if(!groups.has(phrase))groups.set(phrase,{turns:new Map(),disjoint:![...keys].some(k=>other.has(k))});
+        groups.get(phrase).turns.set(item.id,item.seq);
       }
     }
+    if(!result.size&&query&&groups.size)offer(query,groups);
     return result;
   };
 }

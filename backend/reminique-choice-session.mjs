@@ -1,3 +1,4 @@
+import { checkMeaning, meaningPlan } from './reminique-choice-meaning.mjs';
 import { choiceDomains } from './reminique-choice-domains.mjs';
 import { DatabaseSync } from 'node:sqlite';
 import { join } from 'node:path';
@@ -37,11 +38,17 @@ export const fingerprint=items=>JSON.stringify(items.map(x=>[x.id,x.assetId,x.re
 // to exactly one complete, ordered set of still-eligible asset revisions.
 export function createChoiceSession({engine,mediaType=engine.scope.domain,scope,open,dataDir,resultAssets,libraryIds,sameGroup=false,now,history}){
   const pending=new Map();
+  let getSource;
+  function connect(provider){discard();getSource=provider;}
+  function source(){
+    try{return getSource?.();}catch{return undefined;}
+  }
   function release(id,keep=false) {
     const batch=pending.get(id);
     if(batch){
       batch.frozen=true;
       batch.controller?.abort();
+      batch.meaningController?.abort();
       if(!keep)batch.job?.controller.abort();
     }
     clearTimeout(pending.get(id)?.timer);
@@ -126,13 +133,33 @@ export function createChoiceSession({engine,mediaType=engine.scope.domain,scope,
     if(local.length<2)return;
     const links=open().prepare(`SELECT seq,anchor FROM memory_events WHERE owner=? AND action='picked'
       AND seq IN (SELECT value FROM json_each(?))`).all(owner,JSON.stringify(local.map(r=>r.seq)));
-    const turns=matchRequests(message,links.map(r=>r.anchor));
-    if(!turns.size)return;
+    let plan;
+    const offer=getSource?(query,groups)=>{plan=meaningPlan(query,groups,local,links,now());}:undefined;
+    const turns=matchRequests(message,links.map(r=>r.anchor),offer);
+    if(!turns.size)return plan;
     const bySeq=new Map(links.map(r=>[r.seq,turns.get(r.anchor)]));
     for(const row of local){
       const turn=bySeq.get(row.seq);
       if(turn!==undefined)row.requestTurn=turn;
     }
+  }
+  async function reviewMeaning(batch,plan,signal){
+    if(!plan||!batch.trial)return;
+    try{
+      if(batch.job){
+        await batch.job.ready;
+        if(!batch.job.authorized)return;
+      }
+      if(batch.frozen||batch.revealed||batch.scope!==scope()||now()>=batch.until||signal?.aborted)return;
+      const provider=batch.job?.provider??source();
+      batch.meaningController=new AbortController();
+      const budget=AbortSignal.any([batch.meaningController.signal,AbortSignal.timeout(5000),...(signal?[signal]:[])]);
+      const held=await checkMeaning(plan,engine,batch.trial,now,provider,budget);
+      if(held){
+        batch.trial=held;
+        batch.source=provider;
+      }
+    }catch{ /* Optional CPU comparison. Keep the original forecast. */ }
   }
   function rememberEvidence(batch,rows){
     batch.evidence=sequences(rows);
@@ -169,13 +196,13 @@ export function createChoiceSession({engine,mediaType=engine.scope.domain,scope,
     if(batch.scope!==scope()||batch.until<=now()||pick<0||batch.stamp!==fingerprint(liveItems(message))||
        !candidates.every(c=>live.get(c.id)===c.version))return;
     let result=engine.settle(batch.trial,pick,now(),batch.revealed);
-    // Withdraw an unrevealed shared forecast if its basis changed while
+    // Withdraw an unrevealed shared or semantic judgment if its basis changed while
     // choosing. Keep the new independent pick without awarding credit.
-    if(result?.decision==='shared'&&!stillCurrent(batch,history(tests).rows)){
+    if((result?.decision==='shared'||result?.decision==='meaning')&&!stillCurrent(batch,history(tests).rows)){
       result={...engine.scope,candidates,pick,decision:'paused',learned:null,similar:null};
     }
     if(result)return {...result,purpose:batch.purpose,job:batch.job,scope:batch.scope,until:batch.until};
   }
 
-  return {begin,pending,release,discard,snapshots,snapshotGroups,take,validate,matchEvidence,rememberEvidence,stillCurrent};
+  return {connect,source,connected:()=>!!getSource,reviewMeaning,begin,pending,release,discard,snapshots,snapshotGroups,take,validate,matchEvidence,rememberEvidence,stillCurrent};
 }

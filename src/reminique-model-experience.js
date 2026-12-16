@@ -352,7 +352,11 @@ export function renderModelExperience(data,L,esc) {
     const common=shared?.attempts?`<p>${L(
       `여러 대화방의 공통 취향을 참고한 예측 ${shared.attempts}건 중 ${shared.hits}건 일치 · 전체 예측에 포함`,
       `Shared preferences across conversations · ${shared.hits} of ${shared.attempts} correct, included in the total`)}</p>`:'';
-    return conflict+common;
+    const matches=judgment?.meaningHeld;
+    const meaning=matches?`<p>${L(
+      `표현은 달라도 뜻이 비슷해 보이는 요청에서 이전 선택과 예상이 달라 ${matches}건을 보류했어요.`,
+      `Held ${matches} because earlier picks on requests with similar meaning but different wording disagreed with the prediction.`)}</p>`:'';
+    return conflict+meaning+common;
   }
   function playbackPredictions(c,kind){
     if(!c?.total)return '';
@@ -473,6 +477,7 @@ export function renderModelExperience(data,L,esc) {
       const groups={content:L('그림 내용','Image content'),color:L('색감 차이','Color'),light:L('밝기·대비 차이','Light and contrast'),
         aspect:L('화면 비율 차이','Aspect ratio'),mixed:L('차이가 작거나 복합적','Subtle or mixed differences')};
       const reasons={
+        meaning:L('다른 표현으로 요청했을 때의 선택과 달라 보류','Held · different choices on a rephrased request'),
         context:L('비슷한 요청에서 고른 방향과 달라 보류','Held · different choices on similar requests'),
         shared:L('여러 대화방에서 반복한 선택을 참고','Based on repeated choices across conversations'),
         review:L('예측을 신뢰할 근거가 부족해 추천을 쉬고 다시 확인 중','Held · checking again before recommending'),

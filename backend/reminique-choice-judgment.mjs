@@ -151,6 +151,8 @@ export function judgmentReport(rows,profile) {
   const shared=choiceScore(recorded,r=>r.decision==='shared'?choiceOf(r):null);
   const contextHeld=recorded.filter(row=>row.decision==='context').length;
   if(contextHeld)score.contextHeld=contextHeld;
+  const meaningHeld=recorded.filter(row=>row.decision==='meaning').length;
+  if(meaningHeld)score.meaningHeld=meaningHeld;
   if(shared.attempts)score.shared={attempts:shared.attempts,hits:shared.hits};
   const groups=new Map(),calibration={};
   for(const row of recorded){

@@ -73,12 +73,17 @@ function run(cwd, signal) {
 
 // Short-lived worker. Pass only a bounded query or decoded stills with no
 // metadata, paths, or user filenames. Nothing is persisted in this directory.
-async function embed({ dataDir, pictures = [], text, signal }) {
+async function embed({ dataDir, pictures = [], text, phrases, signal }) {
+  if(phrases!==undefined&&(text!==undefined||pictures.length||!Array.isArray(phrases)||
+     phrases.length<2||phrases.length>6||phrases.some(x=>typeof x!=='string'||x.length>120||
+       !/^[\p{L} ]+$/u.test(x))))throw Error('Invalid phrase batch');
   if (!await check(signal)) throw Error('WeMM unavailable');
   const cwd = await mkdtemp(join(dataDir,'reminique-embed-'));
   try {
     const cases = [];
-    if (text) cases.push({name:'query',prompt:'<|im_start|>user\n'+text+'<|im_end|><embedding>'});
+    for(const [i,value] of (phrases??(text?[text]:[])).entries()){
+      cases.push({name:phrases?'q'+i:'query',prompt:'<|im_start|>user\n'+value+'<|im_end|><embedding>'});
+    }
     for (const [i,buffer] of pictures.entries()) {
       const name = 'p'+i, image = name+'.jpg';
       await writeFile(join(cwd,image),buffer,{signal});

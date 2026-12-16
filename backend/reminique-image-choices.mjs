@@ -71,11 +71,8 @@ export function createImageChoices({open,scope,resultAssets,allowPictureSuggesti
   const expired=trial=>imageEngine.expired(trial,now());
   const session=createChoiceSession({engine:imageEngine,scope,open,dataDir,resultAssets,now,history});
   const {pending,release,snapshots,take,validate}=session;
-  let getSource;
+  const {source}=session;
   const jobs=new Set();
-  function source(){
-    try{return getSource?.();}catch{return undefined;}
-  }
 
   // The preview response and the pick never wait for CPU inference. If
   // someone chooses first, the saved forecast stays frozen. Only features
@@ -90,6 +87,7 @@ export function createImageChoices({open,scope,resultAssets,allowPictureSuggesti
     jobs.add(job);
     job.ready=(async()=>{
       if(!await allowPictureSuggestion()||job.controller.signal.aborted||scope()!==batch.scope)return;
+      job.authorized=true;
       const data=choiceFeatures(open(),provider,rows,candidates,'t:'+batch.room,batch.purpose);
       if(!data)return;
       const vectors=await data.complete(buffers,job.controller.signal);
@@ -158,18 +156,19 @@ export function createImageChoices({open,scope,resultAssets,allowPictureSuggesti
     const values=await describe(bytes);
     if(!values||pending.get(id)!==batch||scope()!==current||batch.samples.has(item.id))return;
     batch.samples.set(item.id,values);
-    if(getSource&&bytes.length<=2*1024*1024)batch.buffers.set(item.assetId,bytes);
+    if(session.connected()&&bytes.length<=2*1024*1024)batch.buffers.set(item.assetId,bytes);
     if(batch.samples.size!==items.length)return;
     const tests=await verifiedTests(dataDir);
     if(pending.get(id)!==batch||scope()!==current||now()>=batch.until)return;
     const {rows,live}=history(tests,ids);
     if(ids.some(x=>!live.has(x))){release(id);return;}
     const candidates=items.map(x=>({id:x.assetId,version:live.get(x.assetId),values:batch.samples.get(x.id)}));
-    session.matchEvidence(batch,rows,message,matchRequests);
+    const meaning=session.matchEvidence(batch,rows,message,matchRequests);
     session.rememberEvidence(batch,rows);
     batch.trial=imageEngine.predictor(rows,now(),undefined,'t:'+room.id,batch.purpose)(candidates);
     if(!batch.trial){release(id);return;}
     prepare(batch,candidates,rows);
+    if(meaning&&batch.job)batch.meaning=session.reviewMeaning(batch,meaning);
   }
   // The passive hint reveals no winner. A separate, explicit request is
   // required before a choice is considered influenced by a recommendation.
@@ -177,6 +176,7 @@ export function createImageChoices({open,scope,resultAssets,allowPictureSuggesti
     if(!isWorkspaceRequest()||!Array.isArray(shown)||typeof reveal!=='boolean')return;
     const id=key(roomId,messageId),batch=pending.get(id);
     if(batch?.job)await batch.job.ready;
+    if(batch?.meaning)await batch.meaning;
     const trial=batch?.trial;
     if(!trial||!allowPictureSuggestion)return;
     const pick=choiceOf(trial);
@@ -283,5 +283,5 @@ export function createImageChoices({open,scope,resultAssets,allowPictureSuggesti
     if(pairs)data.pairings=pairs;
     return data;
   }
-  return {connect(provider){discard();getSource=provider;},observe,suggest,comparePairings,outcomes,eligible,take,validate,save,report,discard,forgetRoom};
+  return {connect(provider){discard();session.connect(provider);},observe,suggest,comparePairings,outcomes,eligible,take,validate,save,report,discard,forgetRoom};
 }

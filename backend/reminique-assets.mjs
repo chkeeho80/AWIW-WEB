@@ -277,7 +277,20 @@ export function createAssetKnowledge({dataDir,gallery,excluded,encoder=wemm}) {
         if(current()&&result.length===pictures.length)return result.map(unit);
       },true);
     }
-    return {model:encoder.key,current,lookup,analyze};
+    // Short local request fragments only. Share the background worker
+    // with visual comparisons. A foreground search always has priority.
+    async function compareRequests(phrases,signal){
+      if(!current()||active||!Array.isArray(phrases)||phrases.length<2||phrases.length>6)return;
+      if(!await encoder.check(signal)||!current()||active)return;
+      return withWorker(signal,async job=>{
+        const vectors=await encoder.embed({dataDir,phrases,signal:job});
+        job.throwIfAborted();
+        if(!current()||vectors.length!==phrases.length)return;
+        const [query,...others]=vectors.map(unit);
+        return others.map(vector=>cosine(query,vector));
+      },true);
+    }
+    return {model:encoder.key,current,lookup,analyze,compareRequests};
   }
 
   async function withWorker(signal,run,background=false) {

@@ -94,9 +94,13 @@ export function createPlaybackChoices({profile,mediaType,features,prepare,sameGr
         const {rows,live}=history(latest,ids);
         if(candidates.some(c=>live.get(c.id)!==c.version))return;
         prepare?.(candidates);
-        session.matchEvidence(batch,rows,message,matchRequests);
+        const meaning=session.matchEvidence(batch,rows,message,matchRequests);
         batch.trial=engine.predictor(rows,now(),undefined,'t:'+room.id,batch.purpose)(candidates);
-        if(batch.trial?.decision==='shared')session.rememberEvidence(batch,rows);
+        if(meaning||batch.trial?.decision==='shared')session.rememberEvidence(batch,rows);
+        if(meaning){
+          measuring=undefined;
+          await session.reviewMeaning(batch,meaning,budget);
+        }
       }finally{
         if(measuring===batch)measuring=undefined;
         if(!batch.trial&&pending.get(id)===batch)release(id);
@@ -124,6 +128,6 @@ export function createPlaybackChoices({profile,mediaType,features,prepare,sameGr
       if(current!==scope())return;
       return engine.report(history(tests).rows,now());
     }
-    return {observe,take,validate,save,discard,forgetRoom,report};
+    return {connect:session.connect,observe,take,validate,save,discard,forgetRoom,report};
   };
 }
