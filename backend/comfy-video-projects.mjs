@@ -417,6 +417,7 @@ export async function createComfyVideoProjects({
     if (![1, 2].includes(project?.schemaVersion) || project.id + '.json' !== filename || !Array.isArray(project.scenes) || !Array.isArray(project.exports) || !Number.isSafeInteger(project.revision)) throw fail(503, `The saved video project ${filename} is invalid. Its file has been preserved.`);
     const original = clone(project);
     project.runs ||= [];
+    // Kept only to read projects saved by the removed AI Influencer page (hidden from lists); nothing creates them now.
     if(project.influencer||project.workspace==='ai-influencer'){
       if(project.workspace!=='ai-influencer'||!plain(project.influencer)||project.influencer.version!==1||!ID.test(project.influencer.workId||'')||project.influencer.cutId!==undefined&&!ID.test(project.influencer.cutId)||Object.keys(project.influencer).some(key=>!['version','workId','cutId'].includes(key))||project.scenes.length!==1||project.musicVideo||project.directorVerification||project.externalDirector)throw fail(503,'The saved Influencer video origin is invalid. Its file has been preserved.');
     }
@@ -731,10 +732,6 @@ export async function createComfyVideoProjects({
     let executionBinding = body.executionBinding === undefined || internal?.externalDirector ? undefined
       : await captureComfyExecutionBinding(validateExecutionBinding, environmentId, body.executionBinding);
     return lock('collection', () => referenceMutation(async () => {
-      if(internal?.influencer){
-        const previous=[...projects.values()].find(project=>project.influencer?.workId===internal.influencer.workId&&project.environmentId===environmentId&&(project.influencer?.cutId||'legacy')===(internal.influencer.cutId||'legacy'));
-        if(previous){if(previous.deletedAt)throw fail(409,'This Influencer video project was deleted. Restore it explicitly before generating.');return dto(previous);}
-      }
       if (internal?.externalDirector) {
         const previous = [...projects.values()].find(project => project.externalDirector?.workId === internal.externalDirector.workId
           && project.externalDirector?.operationId === internal.externalDirector.operationId);
@@ -754,7 +751,6 @@ export async function createComfyVideoProjects({
       const clips = await normalizeClips(environmentId, body.clips || []);
       const project = { schemaVersion: 2, id, environmentId, name: label(body.name, 'Untitled video'), revision: 1, saveKind: saveKind(body.saveKind), savedAt: timestamp, deletedAt: null, createdAt: timestamp, updatedAt: timestamp, scenes: await normalizeScenes(environmentId, rows), clips, timeline: await normalizeTimeline(environmentId, body.timeline || [], clips, MAX_SCENES, []), audioTrack: await normalizeProjectAudioTrack(environmentId, body.audioTrack), clipNames: [], hiddenJobIds: [], run: null, runs: [], exports: [] };
       if (executionBinding) project.executionBinding = clone(executionBinding);
-      if (internal?.influencer) { project.workspace='ai-influencer';project.influencer=clone(internal.influencer); }
       if (internal?.film) { project.workspace = 'film'; project.film = clone(internal.film); }
       if (internal?.externalDirector) { project.workspace = 'director-external'; project.externalDirector = { ...clone(internal.externalDirector), sceneDigest: externalDirectorVideoSceneDigest(project.scenes[0]) }; }
       project.clipNames = await normalizeClipNames(environmentId, body.clipNames === undefined ? [] : body.clipNames, project);

@@ -682,6 +682,12 @@ export async function createComfyService({ dataDir, memoryHistory, videoModelNam
   let runtime, terminal, nodePackService, catalog, managedSetup, nvidiaVfx;
   const nodePackBusy = id => Boolean(nodePackService?.busy(id));
   const nvidiaVfxBusy = id => Boolean(nvidiaVfx?.busy(id)), nvidiaRuntimeActions = new Set();
+  // The one list of work features run on a ComfyUI (generation, preparing, waiting). Filled in once the features
+  // exist; until then only a job being sent can be under way. Update stops, NVIDIA setup, image-edit checks, the
+  // take-check image analyst and the model memory owner all read this same list.
+  let generationWork = {};
+  const generationBusy = (id, options) => Boolean(pendingSubmissions.get(id)?.count)
+    || Object.values(generationWork).some(busy => busy(id, options));
   async function inspectUpdateRuntime(item) {
     const id = item.id, activity = runtime?.activity(id);
     const blockedUpdate = (code, message, kind = 'runtime') => ({ canStopForUpdate: false, blocker: { kind, code, message } });
@@ -691,9 +697,7 @@ export async function createComfyService({ dataDir, memoryHistory, videoModelNam
     // that reservation while this fresh check and the owned stop are in flight.
     const preparing = () => Boolean(sharedMutationBusy(id) || catalog?.environmentBusy(id) || terminal?.isBusy(id)
       || nodePackBusy(id) || managedSetup?.isEnvironmentBusy?.(id) || managedSetup?.isAcceleratorBusy?.(id)
-      || externalEnvironmentBusy(id) || pendingSubmissions.get(id)?.count || videoProjects?.busy(id) || videoUpscale?.busy(id)
-      || videoService.isPreparing?.(id) || videoPromptService.isPreparing?.(id) || videoIdeasRuntime.isPreparing?.(id)
-      || imageRemixRuntime.isPreparing?.(id) || musicService.isPreparing?.(id)
+      || externalEnvironmentBusy(id) || generationBusy(id)
       || promptAssist()?.busy?.(id) || imageEditGuidance()?.busy?.(id));
     if (preparing()) return blockedUpdate('generation_busy', 'Generation or another environment operation is preparing or running. Wait until it finishes before stopping ComfyUI for this update.', 'generation');
     const snapshot = await runtime.operations.readRuntime({ environmentId: id, view: 'summary' });
@@ -751,9 +755,7 @@ export async function createComfyService({ dataDir, memoryHistory, videoModelNam
     isBusy: id => Boolean(sharedMutationBusy(id) || catalog?.environmentBusy(id) || nodePackBusy(id) || terminal?.isBusy(id)
       || management.hasActiveAction(id) || management.jobs().some(job => job.environmentId === id && ['queued', 'running'].includes(job.status))
       || managedSetup?.isEnvironmentBusy?.(id) || managedSetup?.isAcceleratorBusy?.(id) || externalEnvironmentBusy(id)
-      || pendingSubmissions.get(id)?.count || videoProjects?.busy(id) || videoUpscale?.busy(id)
-      || videoService?.isPreparing?.(id) || videoPromptService?.isPreparing?.(id) || videoIdeasRuntime?.isPreparing?.(id)
-      || imageRemixRuntime?.isPreparing?.(id) || musicService?.isPreparing?.(id)),
+      || generationBusy(id)),
   }));
   const modelPurposeFilter = createComposerModelPurposeFilter({
     getContext: id => ({ environment: publicEnv(env(id)), launchConfig: runtime.modelHubConfig(id), launchContext: runtime.modelHubContext(id) }),
@@ -928,20 +930,21 @@ export async function createComfyService({ dataDir, memoryHistory, videoModelNam
   // nothing is released while any of them is, and the automatic release waits until no feature has used ComfyUI for a while.
   memory = createComfyMemory({ getEnvironment: env, request, onActivity });
   lifecycle.register('comfy-memory', () => memory.close());
+  generationWork = {
+    'create-video': (id, options) => Boolean(videoProjects?.busy(id, options) || videoService.isPreparing?.(id) || videoPromptService.isPreparing?.(id)),
+    'video-upscale': id => Boolean(videoUpscale?.busy(id)),
+    'video-ideas': id => Boolean(videoIdeasRuntime.isPreparing?.(id)),
+    'image-remix': id => Boolean(imageRemixRuntime.isPreparing?.(id)),
+    'create-music': id => Boolean(musicService.isPreparing?.(id)),
+    motion: id => Boolean(motionService.busy?.(id)),
+  };
   memory.register('submitting', id => Boolean(pendingSubmissions.get(id)?.count));
-  memory.register('create-video', id => Boolean(videoProjects?.busy(id) || videoService.isPreparing?.(id) || videoPromptService.isPreparing?.(id)));
-  memory.register('video-upscale', id => Boolean(videoUpscale?.busy(id)));
-  memory.register('video-ideas', id => Boolean(videoIdeasRuntime.isPreparing?.(id)));
-  memory.register('image-remix', id => Boolean(imageRemixRuntime.isPreparing?.(id)));
-  memory.register('create-music', id => Boolean(musicService.isPreparing?.(id)));
-  memory.register('motion', id => Boolean(motionService.busy?.(id)));
+  for (const name of Object.keys(generationWork)) memory.register(name, id => generationWork[name](id));
   memory.register('maintenance', id => Boolean(maintenanceBusy(id)));
   const prepareDirectorInspection = createComfyInspectionMemory({ getEnvironment: env, request, validateExecutionBinding,
     free: id => memory.release(id, { kind: 'make-room', by: 'create-video', reason: 'image analyst for a take check' }),
     isTakeInspectionOwner: input => videoProjects?.isDirectorInspectionOwner(input) === true,
-    isBusy: (id, input) => Boolean(videoProjects?.busy(id, { exceptInspection: input }) || videoUpscale?.busy(id) || videoService.isPreparing?.(id)
-      || videoPromptService.isPreparing?.(id) || videoIdeasRuntime.isPreparing?.(id) || imageRemixRuntime.isPreparing?.(id)
-      || musicService.isPreparing?.(id) || pendingSubmissions.get(id)?.count || maintenanceBusy(id)) });
+    isBusy: (id, input) => Boolean(generationBusy(id, { exceptInspection: input }) || maintenanceBusy(id)) });
   videoProjects = await factories.videoProjects({ memoryHistory, directory: join(dir, 'video-projects'), getEnvironment: env, validateExecutionBinding, referenceMutation,
     generate: videoService.generate, getJob: getVideoJob, listJobs: listVideoJobs,
     cancelJob: (environmentId, promptId) => cancelOwnedJob(env(environmentId), promptId),
@@ -1377,18 +1380,14 @@ export async function createComfyService({ dataDir, memoryHistory, videoModelNam
     async isImageEditPromptBusy(id) {
       const queue = await request(env(id), 'queue');
       if (!Array.isArray(queue.queue_running) || !Array.isArray(queue.queue_pending)) throw fail(502, 'ComfyUI did not confirm an idle generation queue.');
-      return Boolean(queue.queue_running.length || queue.queue_pending.length || pendingSubmissions.get(id)?.count
-        || videoProjects?.busy(id) || videoService.isPreparing?.(id) || videoPromptService.isPreparing?.(id) || videoIdeasRuntime.isPreparing?.(id) || imageRemixRuntime.isPreparing?.(id)
-        || musicService.isPreparing?.(id));
+      return Boolean(queue.queue_running.length || queue.queue_pending.length || generationBusy(id));
     },
     async isImageEditGuidanceBusy(id) {
       // Managed image understanding also works while Comfy is offline. When a
       // reachable environment is generating, protect its shared host memory.
       env(id);
       for (const item of state.environments) {
-        if (pendingSubmissions.get(item.id)?.count || videoProjects?.busy(item.id) || videoUpscale?.busy(item.id)
-          || videoService.isPreparing?.(item.id) || videoPromptService.isPreparing?.(item.id) || videoIdeasRuntime.isPreparing?.(item.id)
-          || imageRemixRuntime.isPreparing?.(item.id) || musicService.isPreparing?.(item.id)) return true;
+        if (generationBusy(item.id)) return true;
         if (live.get(item.id)?.connection !== 'connected') continue;
         const queue = await request(item, 'queue');
         if (!Array.isArray(queue.queue_running) || !Array.isArray(queue.queue_pending)) throw fail(502, 'ComfyUI did not confirm an idle generation queue.');
