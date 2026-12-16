@@ -1,5 +1,6 @@
 // Synavique: keep talking and keep making. One AI answers at a time, what it made is the main thing on the page,
 // and the connected AIs (login, usage) stay in sight as names that are filled by what is left.
+import { createRequestReview } from './synavique-request-review.js';
 import { createImageSuggestion } from './synavique-image-suggestion.js';
 import { createCreativeChoice, creativeReceipt } from './synavique-reminique.js';
 import { mountAssistantPairs } from './reminique-prompt-pair.js';
@@ -25,7 +26,7 @@ import { appRequest } from './app-request.js';
 
 export function createSynaviqueWorkspace({ toast = () => {}, icon = () => '', escapeHtml = esc } = {}) {
   let root = null, alive = 0, events = null, poll = null, usageTimer = null, tick = null, loginTimer = null, picker = null, pickerHost = null;
-  let suggestion, remembrance = null, handoff=null, question=null, conversation = 0;
+  let suggestion, review, remembrance = null, handoff=null, question=null, conversation = 0;
   let pairs;
   let boards = null, boardPick = '', placed = null;
   let rooms = [], trashed = [], trashOpen = false, sure = '', roomId = '', room = null, messages = [], running = false, health = [], usage = [], config = null, recent = [];
@@ -36,8 +37,8 @@ export function createSynaviqueWorkspace({ toast = () => {}, icon = () => '', es
 
   const saved = () => { try { return JSON.parse(localStorage.getItem(STORE) || '{}') || {}; } catch { return {}; } };
   const save = () => { try { localStorage.setItem(STORE, JSON.stringify({ answering, picks, roomId })); } catch { /* private mode */ } };
-  async function request(path, { method = 'GET', body, base = API } = {}) {
-    return appRequest(base + path, { method, body });
+  async function request(path, { method = 'GET', body, base = API, signal } = {}) {
+    return appRequest(base + path, { method, body, signal });
   }
   const fail = error => toast(error?.message || String(error), 'error');
   const $ = selector => root?.querySelector(selector);
@@ -102,7 +103,7 @@ export function createSynaviqueWorkspace({ toast = () => {}, icon = () => '', es
 <div class="syt-recent-label" data-ref="recentLabel">${tr('Recently made', '최근에 만든 것')}</div><div class="syt-recent" data-ref="recent"></div>
 <section class="syt-talk" data-ref="talk" aria-live="polite"></section>
 <section class="syt-stage" data-ref="stage"><div class="syt-frame" data-ref="frame"></div>
-<div class="syt-below"><div class="syt-suggestion" data-ref="suggestion" role="status"></div><div class="syt-pickbar" data-ref="pickbar"></div><div class="syt-facts" data-ref="facts"></div><div class="syt-line" data-ref="line"></div></div></section>
+<div class="syt-below"><div class="syt-suggestion" role="status"><div class="syt-forecast" data-ref="suggestion"></div><button type="button" hidden class="syt-review-trigger" data-ref="review"></button></div><div class="syt-pickbar" data-ref="pickbar"></div><div class="syt-facts" data-ref="facts"></div><div class="syt-line" data-ref="line"></div></div></section>
 <form class="syt-composer" data-ref="composer"><div class="syt-chips" data-ref="chips"></div>
 <div class="syt-field"><textarea rows="1" data-ref="input" autocomplete="off"></textarea><button type="submit" class="syt-send" data-ref="send"></button></div>
 <div class="syt-under"><button type="button" class="syt-says" data-act="links" data-ref="says"></button><button type="button" class="syt-says" data-act="rules" data-ref="mode"></button><button type="button" class="syt-memory" data-act="reminique" data-ref="memory" aria-haspopup="dialog"></button><button type="button" class="syt-work" data-act="work" data-ref="work" aria-haspopup="dialog"></button><button type="button" class="syt-word" data-act="assets">${tr('From assets', '자산에서')}</button><button type="button" class="syt-word" data-act="file">${tr('Attach a file', '파일 붙이기')}</button><input type="file" hidden multiple data-ref="file" accept="${attachmentAccept}"></div></form>
@@ -110,7 +111,9 @@ export function createSynaviqueWorkspace({ toast = () => {}, icon = () => '', es
 <aside class="syt-past" data-ref="past"></aside>
 <section class="syt-sheet" data-ref="links" role="dialog" aria-label="${tr('Connected AIs', '연결된 AI')}"></section>`;
     root.querySelectorAll('[data-ref]').forEach(node => { refs[node.dataset.ref] = node; });
-    suggestion=createImageSuggestion({box:refs.suggestion,frame:refs.frame,request,tr});
+    review=createRequestReview({button:refs.review,request,tr,finished:view=>suggestion?.refresh(view.id)});
+    suggestion=createImageSuggestion({box:refs.suggestion,frame:refs.frame,request,tr,onReview:data=>review.update(data)});
+    refs.frame.addEventListener('timeupdate',refreshSuggestion,true);
     refs.frame.addEventListener('load',refreshSuggestion,true);
     refs.frame.addEventListener('playing',startComparison,true);
     refs.frame.addEventListener('volumechange',resetPlayback,true);
@@ -223,21 +226,29 @@ export function createSynaviqueWorkspace({ toast = () => {}, icon = () => '', es
   // while the same comparison is open, even when the user rotates the stack.
   let exposed;
   function refreshSuggestion(){
-    const option=remembrance?.current();
-    if(!choosing||!roomId||running||sending||option?.mode!=='auto'||option.topics||
-       choosing.items.length>6||!choosing.items.every(item=>item.assetId&&item.mediaType==='image')){
+    const option=remembrance?.current(),kind=choosing?.items[0]?.mediaType;
+    if(!choosing||!roomId||running||sending||document.hidden||option?.mode!=='auto'||option.topics||
+       choosing.items.length>6||!choosing.items.every(item=>item.assetId&&item.mediaType===kind)){
       suggestion?.update(null);
+      review?.update(null);
       return;
     }
     const shown=shownCards();
-    if(shown)suggestion?.update({room:roomId,message:choosing.messageId,shown,revision:option.revision});
-    else suggestion?.update(null);
+    const data=shown?{room:roomId,message:choosing.messageId,shown,revision:option.revision}:null;
+    if(kind==='image'){
+      if(!shown)review?.update(null);
+      suggestion?.update(data);
+    }else{
+      suggestion?.update(null);
+      review?.update(data&&exposed?.review?{...data,id:exposed.key}:null);
+    }
   }
   const playerSelector='[data-pos="centre"] :is(video.syt-pic,audio)';
   function resetPlayback(event){
     if(event?.type==='volumechange'&&(!event.target.matches('audio')||event.target!==refs.frame.querySelector(playerSelector)))return;
     if(exposed?.player)exposed.player=null;
-    if(document.hidden)return;
+    if(document.hidden){review?.update(null);return;}
+    refreshSuggestion();
     const centre=refs.frame.querySelector(playerSelector);
     if(centre&&!centre.paused)startComparison(event);
   }
@@ -268,7 +279,11 @@ export function createSynaviqueWorkspace({ toast = () => {}, icon = () => '', es
     view.started=true;
     const domain=choosing.items[0].mediaType;
     void request(`/rooms/${roomId}/messages/${choosing.messageId}/${domain}-comparison`,
-      {method:'POST',body:{shown:choosing.items.map(x=>x.id)}}).catch(()=>{});
+      {method:'POST',body:{shown:choosing.items.map(x=>x.id),review:true}}).then(data=>{
+        if(view!==exposed||!data?.review)return;
+        view.review=true;
+        refreshSuggestion();
+      }).catch(()=>{});
   }
   function shownCards(event) {
     if(!choosing || (event&&!event.isTrusted) || document.hidden) return;
@@ -293,6 +308,7 @@ export function createSynaviqueWorkspace({ toast = () => {}, icon = () => '', es
     refs.input.placeholder = choosing ? tr('Choose one, or say what to change', '고르거나, 어떻게 바꿀지 말해 주세요') : view() === 'empty' ? tr('Say what you want to make', '만들고 싶은 것을 말해 보세요') : tr('e.g. darker, light only in the middle', '예: 더 어둡게, 조명은 가운데만');
     refs.says.innerHTML = ready(answering) ? tr(`<b>${NAMES[answering]}</b> answers ▾`, `<b>${NAMES[answering]}</b>가 답해요 ▾`) : tr(`<b>${NAMES[answering]}</b> needs login ▾`, `<b>${NAMES[answering]}</b> 로그인이 필요해요 ▾`);
     remembrance.paint(busy);
+    refreshSuggestion();
 
     question.update(busy);
     refs.mode.innerHTML = tr('Permission: ', '허용: ') + '<b>' + approvalShort() + '</b> ▾';
@@ -400,7 +416,7 @@ export function createSynaviqueWorkspace({ toast = () => {}, icon = () => '', es
     source.onerror = () => { if (own !== alive || id !== roomId) return; if (!poll) poll = setInterval(() => refreshRoom(own), 4000); };
     source.onopen = () => { clearInterval(poll); poll = null; };
   }
-  function leave() { conversation++; remembrance?.reset(); handoff?.reset(); originMessage = ''; events?.close(); events = null; clearInterval(poll); poll = null; roomId = ''; room = null; messages = []; setRunning(false); live.clear(); seed = null; staged = []; at = -1; big = false; draftSettings = {}; save(); }
+  function leave() { review?.update(null); conversation++; remembrance?.reset(); handoff?.reset(); originMessage = ''; events?.close(); events = null; clearInterval(poll); poll = null; roomId = ''; room = null; messages = []; setRunning(false); live.clear(); seed = null; staged = []; at = -1; big = false; draftSettings = {}; save(); }
   async function openRoom(id, anchor = '') { leave(); roomId = id; originMessage = anchor; save(); sheet = ''; paint(); await Promise.all([refreshRoom(),handoff.load()]); if (!root || roomId !== id) return; listen(); if (!anchor) refs.input?.focus(); }
 
   /* ---- doing ---- */
@@ -524,6 +540,7 @@ export function createSynaviqueWorkspace({ toast = () => {}, icon = () => '', es
     else if (act === 'goto') { at = Number(node.dataset.index); big = false; paint(); const lit = refs.talk.querySelector('.syt-lit'); if (lit) refs.talk.scrollTo({ top: lit.offsetTop - (refs.talk.clientHeight - lit.offsetHeight) / 2, behavior: 'smooth' }); }
     else if (act === 'remi-suggest' && event.isTrusted && !document.hidden) {
       refreshSuggestion();
+      review?.update(null);
       suggestion?.reveal();
     }
     else if (act === 'turn') {
@@ -638,7 +655,9 @@ export function createSynaviqueWorkspace({ toast = () => {}, icon = () => '', es
     refs.frame?.removeEventListener('playing',startComparison,true);
     refs.frame?.removeEventListener('volumechange',resetPlayback,true);
     document.removeEventListener('visibilitychange',resetPlayback);
+    refs.frame?.removeEventListener('timeupdate',refreshSuggestion,true);
     suggestion?.reset();suggestion=null;
+    review?.dispose();review=null;
     exposed=null;
     question?.dispose();question=null;
     pairs?.dispose(); pairs=null;

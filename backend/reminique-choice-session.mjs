@@ -1,3 +1,6 @@
+import { requestedDirection, agreesWithDirection } from './reminique-choice-direction.mjs';
+import { runChoiceReview } from './reminique-choice-advisor.mjs';
+import { adviceKey, adviceReport, adviceTrust, decideAdvice, readAdvice, setupAdvice } from './reminique-choice-feedback.mjs';
 import { checkMeaning, meaningPlan } from './reminique-choice-meaning.mjs';
 import { choiceDomains } from './reminique-choice-domains.mjs';
 import { DatabaseSync } from 'node:sqlite';
@@ -9,6 +12,7 @@ import { isWorkspaceRequest } from './reminique-assist.mjs';
 // by older versions and remove the link when the comparison expires.
 export function setupChoicePurpose(db,domain){
   if(!choiceDomains.includes(domain))throw new TypeError('Unknown choice domain');
+  setupAdvice(db,domain);
   db.exec(`CREATE TABLE IF NOT EXISTS memory_choice_purposes(seq INTEGER PRIMARY KEY,purpose INTEGER NOT NULL);
     CREATE TRIGGER IF NOT EXISTS memory_${domain}_purpose_drop AFTER DELETE ON memory_${domain}_choices
       BEGIN DELETE FROM memory_choice_purposes WHERE seq=OLD.seq; END;`);
@@ -38,8 +42,8 @@ export const fingerprint=items=>JSON.stringify(items.map(x=>[x.id,x.assetId,x.re
 // to exactly one complete, ordered set of still-eligible asset revisions.
 export function createChoiceSession({engine,mediaType=engine.scope.domain,scope,open,dataDir,resultAssets,libraryIds,sameGroup=false,now,history}){
   const pending=new Map();
-  let getSource;
-  function connect(provider){discard();getSource=provider;}
+  let getSource,advisor;
+  function connect(provider,reviewer){discard();getSource=provider;advisor=reviewer;}
   function source(){
     try{return getSource?.();}catch{return undefined;}
   }
@@ -49,6 +53,9 @@ export function createChoiceSession({engine,mediaType=engine.scope.domain,scope,
       batch.frozen=true;
       batch.controller?.abort();
       batch.meaningController?.abort();
+      batch.reviewController?.abort();
+      delete batch.question;
+      delete batch.ticket;
       if(!keep)batch.job?.controller.abort();
     }
     clearTimeout(pending.get(id)?.timer);
@@ -129,13 +136,16 @@ export function createChoiceSession({engine,mediaType=engine.scope.domain,scope,
   function matchEvidence(batch,rows,message,matchRequests){
     if(!matchRequests||!message.parentId)return;
     const owner='t:'+batch.room;
-    const local=localRows(batch,rows).filter(r=>r.decision!=='followed'&&r.decision!=='other');
-    if(local.length<2)return;
-    const links=open().prepare(`SELECT seq,anchor FROM memory_events WHERE owner=? AND action='picked'
+    const local=localRows(batch,rows).filter(r=>!['followed','other','intent'].includes(r.decision));
+    const links=local.length<2?[]:open().prepare(`SELECT seq,anchor FROM memory_events WHERE owner=? AND action='picked'
       AND seq IN (SELECT value FROM json_each(?))`).all(owner,JSON.stringify(local.map(r=>r.seq)));
     let plan;
     const offer=getSource?(query,groups)=>{plan=meaningPlan(query,groups,local,links,now());}:undefined;
-    const turns=matchRequests(message,links.map(r=>r.anchor),offer);
+    const turns=matchRequests(message,links.map(r=>r.anchor),offer,words=>{
+      const direction=requestedDirection(words,engine.scope.domain);
+      if(direction)batch.direction=direction;
+      return !!direction;
+    });
     if(!turns.size)return plan;
     const bySeq=new Map(links.map(r=>[r.seq,turns.get(r.anchor)]));
     for(const row of local){
@@ -143,7 +153,14 @@ export function createChoiceSession({engine,mediaType=engine.scope.domain,scope,
       if(turn!==undefined)row.requestTurn=turn;
     }
   }
-  async function reviewMeaning(batch,plan,signal){
+  function trust(batch,reviewer,rows){
+    return adviceTrust(readAdvice(open(),localRows(batch,rows)),{
+      reviewer:reviewer.key,kind:reviewer.kind,owner:'t:'+batch.room,purpose:batch.purpose,now:now()});
+  }
+  function report(rows){
+    return adviceReport(engine.report(rows,now()),readAdvice(open(),rows));
+  }
+  async function reviewMeaning(batch,plan,rows,signal){
     if(!plan||!batch.trial)return;
     try{
       if(batch.job){
@@ -154,13 +171,61 @@ export function createChoiceSession({engine,mediaType=engine.scope.domain,scope,
       const provider=batch.job?.provider??source();
       batch.meaningController=new AbortController();
       const budget=AbortSignal.any([batch.meaningController.signal,AbortSignal.timeout(5000),...(signal?[signal]:[])]);
-      const held=await checkMeaning(plan,engine,batch.trial,now,provider,budget);
+      const offer=question=>{
+        if(advisor&&!batch.frozen&&!batch.revealed&&batch.scope===scope()&&now()<batch.until){
+          batch.question=question;
+          batch.reviewSource=provider;
+        }
+      };
+      const accept=question=>{
+        const reviewer={kind:'meaning',key:adviceKey('meaning',provider.model)};
+        const result=decideAdvice(question,reviewer,'S',trust(batch,reviewer,rows));
+        batch.advice=result.advice;
+        batch.reviewSource=provider;
+        return result.held;
+      };
+      const held=await checkMeaning(plan,engine,batch.trial,now,provider,budget,offer,accept);
       if(held){
         batch.trial=held;
         batch.source=provider;
       }
     }catch{ /* Optional CPU comparison. Keep the original forecast. */ }
   }
+  function reviewReady(roomId,messageId){
+    const batch=pending.get(key(roomId,messageId));
+    return !!(batch?.question&&!batch.revealed&&!batch.frozen&&!batch.reviewController&&
+      batch.scope===scope()&&now()<batch.until&&batch.reviewSource?.current());
+  }
+
+  async function review({roomId,messageId,read,matchRequests,body,modelFor,signal}){
+    const id=key(roomId,messageId),batch=pending.get(id);
+    if(!reviewReady(roomId,messageId)||!Array.isArray(body?.shown))return;
+    const trial=batch.trial;
+    function active(){
+      if(batch.frozen||batch.revealed||batch.trial!==trial||pending.get(id)!==batch||
+         batch.scope!==scope()||now()>=batch.until||engine.expired(trial,now())||
+         !batch.reviewSource.current())return false;
+      const {room,message}=read();
+      if(room.deletedAt||(room.purpose??'general')!=='general'||message.role!=='assistant'||
+         message.status!=='complete'||(batch.readPurpose&&batch.readPurpose(message)!==batch.purpose))return false;
+      const items=liveItems(message);
+      return fingerprint(items)===batch.stamp&&items.length===body.shown.length&&items.every((x,i)=>x.id===body.shown[i]);
+    }
+    async function refresh(){
+      const tests=await verifiedTests(dataDir);
+      if(!active())return;
+      const {rows,live}=history(tests,trial.candidates.map(c=>c.id));
+      if(!stillCurrent(batch,rows)||trial.candidates.some(c=>live.get(c.id)!==c.version))return;
+      // A prompt can disappear without changing the candidate IDs.
+      const plan=matchEvidence(batch,rows,read().message,matchRequests);
+      const q=batch.question;
+      if(plan?.query!==q.current||!plan.options.some(x=>x.disjoint&&x.phrase===q.prior&&
+         sequences(x.rows)===q.support.join()))return;
+      return {trust:option=>trust(batch,option,rows)};
+    }
+    return runChoiceReview({advisor,batch,body,modelFor,active,refresh,signal,now});
+  }
+
   function rememberEvidence(batch,rows){
     batch.evidence=sequences(rows);
     batch.localEvidence=localSequences(batch,rows);
@@ -198,11 +263,22 @@ export function createChoiceSession({engine,mediaType=engine.scope.domain,scope,
     let result=engine.settle(batch.trial,pick,now(),batch.revealed);
     // Withdraw an unrevealed shared or semantic judgment if its basis changed while
     // choosing. Keep the new independent pick without awarding credit.
-    if((result?.decision==='shared'||result?.decision==='meaning')&&!stillCurrent(batch,history(tests).rows)){
-      result={...engine.scope,candidates,pick,decision:'paused',learned:null,similar:null};
+    // A direct instruction is not independent evidence of taste.
+    // Keep a count, never reward or train the predictor on this pick.
+    if(result&&batch.direction&&!batch.revealed){
+      result={...engine.scope,candidates,pick,decision:'intent',learned:null,similar:null};
+    }
+    if(result&&(result.decision==='shared'||result.decision==='meaning'||batch.advice)){
+      const valid=stillCurrent(batch,history(tests).rows);
+      if(!valid&&(result.decision==='shared'||result.decision==='meaning')){
+        result={...engine.scope,candidates,pick,decision:'paused',learned:null,similar:null};
+      }else if(valid&&batch.advice&&!batch.revealed&&batch.reviewSource?.current()){
+        result={...result,advice:batch.advice};
+      }
     }
     if(result)return {...result,purpose:batch.purpose,job:batch.job,scope:batch.scope,until:batch.until};
   }
 
-  return {connect,source,connected:()=>!!getSource,reviewMeaning,begin,pending,release,discard,snapshots,snapshotGroups,take,validate,matchEvidence,rememberEvidence,stillCurrent};
+  const accepts=(batch,pick)=>agreesWithDirection(batch.direction,batch.trial.candidates,pick);
+  return {accepts,reviewReady,review,report,connect,source,connected:()=>!!getSource,reviewMeaning,begin,pending,release,discard,snapshots,snapshotGroups,take,validate,matchEvidence,rememberEvidence,stillCurrent};
 }

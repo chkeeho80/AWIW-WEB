@@ -1,6 +1,6 @@
 // The availability response contains no pick. Even after opening the hint,
 // the user moves and confirms a card with the ordinary carousel controls.
-export function createImageSuggestion({box,frame,request,tr}) {
+export function createImageSuggestion({box,frame,request,tr,onReview}) {
   let state;
   // A tab can outlive the server's pending forecast. Keep only a flag for
   // this message, never the suggested asset or a reason, across reloads.
@@ -9,6 +9,7 @@ export function createImageSuggestion({box,frame,request,tr}) {
     try{return sessionStorage.getItem(marker(message))==='1';}catch{return false;}
   }
   function reset() {
+    if(state)onReview?.(null);
     state=null;
     box.replaceChildren();
     frame.querySelector('[data-suggested]')?.removeAttribute('data-suggested');
@@ -56,12 +57,14 @@ export function createImageSuggestion({box,frame,request,tr}) {
       const result=await request(current.path,{method:'POST',body:{shown:current.shown,reveal}});
       if(state!==current)return;
       if(!result?.available||(reveal&&!current.shown.includes(result.previewId))){
+        current.result=null;
         box.replaceChildren();
         return;
       }
       if(reveal){
         try{sessionStorage.setItem(marker(current.message),'1');}catch{ /* The live forecast also records exposure. */ }
       }
+      if(!reveal&&result.review)onReview?.({...current});
       state.result=result;
       paint();
     }catch{ if(state===current)box.replaceChildren(); }
@@ -72,7 +75,7 @@ export function createImageSuggestion({box,frame,request,tr}) {
     const id=JSON.stringify([room,message,shown,revision]);
     if(state?.id===id){paint();return;}
     reset();
-    state={id,message,shown,path:`/rooms/${room}/messages/${message}/image-suggestion`};
+    state={id,room,message,shown,path:`/rooms/${room}/messages/${message}/image-suggestion`};
     void load(state,false);
   }
   function reveal(){
@@ -81,5 +84,12 @@ export function createImageSuggestion({box,frame,request,tr}) {
     box.querySelector('button').disabled=true;
     void load(state,true);
   }
-  return {update,reveal,reset,wasShown};
+  function refresh(id){
+    if(state?.id===id&&!state.opening){
+      state.result=null;
+      box.replaceChildren();
+      void load(state,false);
+    }
+  }
+  return {update,reveal,refresh,reset,wasShown};
 }

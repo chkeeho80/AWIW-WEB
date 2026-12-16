@@ -343,6 +343,11 @@ export function renderModelExperience(data,L,esc) {
       return `<section><strong>${esc(items[0].name)}</strong>${items.map(measure).join('')}</section>`;
     }).join('');
   }
+  function directedNote(c){
+    return c?.directed?`<p>${L(
+      `이번에 원하는 방향을 지정한 ${c.directed}건은 평소 취향을 배우는 데 쓰지 않았어요.`,
+      `Excluded ${c.directed} picks with explicit directions from preference learning.`)}</p>`:'';
+  }
   function predictionNotes(judgment){
     const shared=judgment?.shared;
     const held=judgment?.contextHeld;
@@ -356,7 +361,11 @@ export function renderModelExperience(data,L,esc) {
     const meaning=matches?`<p>${L(
       `표현은 달라도 뜻이 비슷해 보이는 요청에서 이전 선택과 예상이 달라 ${matches}건을 보류했어요.`,
       `Held ${matches} because earlier picks on requests with similar meaning but different wording disagreed with the prediction.`)}</p>`:'';
-    return conflict+meaning+common;
+    const feedback=judgment?.advice;
+    const outcomes=feedback?.total?`<p>${L(
+      `뜻을 비교한 ${feedback.total}건 중 보류가 도움이 된 경우는 ${feedback.helped}건, 맞을 예상을 멈춘 경우는 ${feedback.harmed}건이에요. 직접 고른 결과만 반영해요.`,
+      `Across ${feedback.total} meaning checks, holding back prevented ${feedback.helped} wrong predictions and withheld ${feedback.harmed} correct ones. Only independent picks count.`)}</p>`:'';
+    return conflict+meaning+outcomes+common;
   }
   function playbackPredictions(c,kind){
     if(!c?.total)return '';
@@ -375,6 +384,7 @@ export function renderModelExperience(data,L,esc) {
     return `<section><strong>${title[kind]}</strong>
       <p>${L(`최근 90일 · 비교 ${c.total}건 · 예측 ${j.attempts}건 중 ${j.hits}건 일치 · 보류 ${j.held}건`,
         `Last 90 days · ${c.total} comparisons · ${j.hits} of ${j.attempts} predictions correct · ${j.held} held`)}</p>
+      ${directedNote(c)}
       ${predictionNotes(j)}
       <details class="rms-assessment"><summary>${L('어떤 차이가 있었나요?','What differed between the clips?')}</summary>
         <p>${audio?L('시나비크에서 모든 후보를 가운데 카드에서 음소거 없이 1초 이상 재생하고 직접 고른 경우만 비교해요. 선택 전에 분석을 마친 최근 200건까지 기록하며 순서는 바꾸지 않아요.',
@@ -534,6 +544,7 @@ export function renderModelExperience(data,L,esc) {
         `추천을 펼친 뒤 고른 ${c.guided.total}번 중 ${c.guided.chosen}번은 추천과 같았어요. 이 선택들은 위 비교 건수와 예측 학습·적중률에서 제외해요.`,
         `You chose Remi’s pick ${c.guided.chosen} of ${c.guided.total} times after opening a suggestion. These picks are excluded from the comparison count, training and prediction accuracy.`)}</p>`:''}
       ${pairingResults(c.pairings)}
+      ${directedNote(c)}
       ${decisions(c.judgment)}
       ${reviewResults(c.review)}
       ${line(L('학습 모델','Learned model'),c.learned)}

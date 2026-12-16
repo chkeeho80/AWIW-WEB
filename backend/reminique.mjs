@@ -1,3 +1,4 @@
+import { createChoiceAdvisor } from './reminique-choice-advisor.mjs';
 import { choiceFields } from './reminique-choice-domains.mjs';
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
@@ -50,7 +51,8 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
   const sharing = memoryHistory && externalReferences(db,reference,memoryHistory);
   const excluded = new Set(db.prepare('SELECT asset FROM excluded').all().map(row => row.asset));
   const assets = createAssetKnowledge({dataDir,gallery,excluded});
-  for(const field of choiceFields)memoryHistory?.[field]?.connect?.(assets.choiceSource);
+  const advisor=createChoiceAdvisor(aiBrain,memoryHistory?.allowChoiceReview);
+  for(const field of choiceFields)memoryHistory?.[field]?.connect?.(assets.choiceSource,advisor);
   const combinationScope=()=>memoryHistory?.modelExperience?.combinationScope?.();
   const evaluations=createPictureEvaluations({db,dataDir,scope:combinationScope,gallery,jobAssets,imageChoices:memoryHistory?.imageChoices,
     comfy:pairHost?.comfy,assets,host:dreamHost,excluded});

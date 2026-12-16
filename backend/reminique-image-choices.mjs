@@ -1,3 +1,4 @@
+import { saveAdvice } from './reminique-choice-feedback.mjs';
 import { setupChoiceReview, saveChoiceReview } from './reminique-image-choice-store.mjs';
 import { createChoiceSession, setupChoicePurpose, saveComparison, key, liveItems, fingerprint } from './reminique-choice-session.mjs';
 import { measureVisual } from './reminique-visual.mjs';
@@ -167,8 +168,9 @@ export function createImageChoices({open,scope,resultAssets,allowPictureSuggesti
     session.rememberEvidence(batch,rows);
     batch.trial=imageEngine.predictor(rows,now(),undefined,'t:'+room.id,batch.purpose)(candidates);
     if(!batch.trial){release(id);return;}
-    prepare(batch,candidates,rows);
-    if(meaning&&batch.job)batch.meaning=session.reviewMeaning(batch,meaning);
+    if(batch.direction)batch.buffers=undefined;
+    else prepare(batch,candidates,rows);
+    if(meaning&&batch.job)batch.meaning=session.reviewMeaning(batch,meaning,rows);
   }
   // The passive hint reveals no winner. A separate, explicit request is
   // required before a choice is considered influenced by a recommendation.
@@ -180,7 +182,7 @@ export function createImageChoices({open,scope,resultAssets,allowPictureSuggesti
     const trial=batch?.trial;
     if(!trial||!allowPictureSuggestion)return;
     const pick=choiceOf(trial);
-    if(pick===null)return;
+    if(pick===null||!session.accepts(batch,pick))return;
     function current(){
       if(expired(trial)||signal?.aborted||(batch.source&&!batch.source.current())||pending.get(id)!==batch||batch.until<=now()||scope()!==batch.scope)return;
       const {room,message}=read();
@@ -199,7 +201,10 @@ export function createImageChoices({open,scope,resultAssets,allowPictureSuggesti
     const {rows,live}=history(tests,trial.candidates.map(c=>c.id));
     if(!session.stillCurrent(batch,rows)||
        !trial.candidates.every(c=>live.get(c.id)===c.version))return;
-    if(!reveal)return {available:true};
+    if(!reveal)return session.reviewReady(roomId,messageId)?{available:true,review:true}:{available:true};
+    if(batch.reviewController||batch.trial!==trial)return;
+    delete batch.question;
+    delete batch.ticket;
     batch.revealed=true;
     return {available:true,previewId:item.id,method:trial.decision};
   }
@@ -212,6 +217,7 @@ export function createImageChoices({open,scope,resultAssets,allowPictureSuggesti
     });
     db.prepare('INSERT INTO memory_image_judgments(seq,decision) VALUES(?,?)').run(seq,trial.decision);
     saveChoiceReview(db,seq,trial);
+    saveAdvice(db,seq,trial);
     if(trial.confidence&&trial.decision!=='followed'&&trial.decision!=='other'){
       db.prepare('INSERT INTO memory_choice_confidence(seq,level) VALUES(?,?)').run(seq,trial.confidence);
     }
@@ -278,10 +284,10 @@ export function createImageChoices({open,scope,resultAssets,allowPictureSuggesti
     const past=history(tests),pairs=outcomeSummary(outcomes(tests));
     const provider=source();
     const {count,evidence}=choiceEvidence(open(),provider,past.rows);
-    const data=imageEngine.report([...evidence,...past.guided],now());
+    const data=session.report([...evidence,...past.guided]);
     if(count)data.withFeatures=count;
     if(pairs)data.pairings=pairs;
     return data;
   }
-  return {connect(provider){discard();session.connect(provider);},observe,suggest,comparePairings,outcomes,eligible,take,validate,save,report,discard,forgetRoom};
+  return {reviewReady:session.reviewReady,review:session.review,connect(provider,advisor){discard();session.connect(provider,advisor);},observe,suggest,comparePairings,outcomes,eligible,take,validate,save,report,discard,forgetRoom};
 }

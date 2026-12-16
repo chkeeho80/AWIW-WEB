@@ -748,6 +748,22 @@ export async function createSynaviqueService({ dataDir, memoryHistory, workMemor
         const preview = await materialOwner('preview', roomId, id);
         return { buffer: preview.bytes, mime: preview.mime, cacheKey: '' };
       }
+      const review=path.match(/^\/api\/synavique\/rooms\/([A-Za-z0-9_-]+)\/messages\/([A-Za-z0-9_-]+)\/request-review$/);
+      if(review&&method==='POST'){
+        if(!isWorkspaceRequest())throw synaviqueError('Use the local media chooser.',403,'LOCAL_ONLY');
+        const [,roomId,messageId]=review;
+        const read=()=>({room:store.getRoom(roomId),message:store.getMessage(roomId,messageId)});
+        const modelFor=id=>store.getDefaults().models?.[id]??'';
+        try{
+          const type=read().message.mediaPreviews?.find(x=>x.status!=='unavailable')?.mediaType;
+          const ready=choiceEngines(memoryHistory,type).filter(x=>x.reviewReady?.(roomId,messageId));
+          if(ready.length===1){
+            const data=await ready[0].review({roomId,messageId,read,modelFor,body,signal,matchRequests:store.matchChoiceRequests});
+            if(data)return {status:200,data};
+          }
+        }catch{ /* Picking is always available without a reviewer. */ }
+        return {status:200,data:{available:false}};
+      }
       const comparison=path.match(/^\/api\/synavique\/rooms\/([A-Za-z0-9_-]+)\/messages\/([A-Za-z0-9_-]+)\/(video|music|audio)-comparison$/);
       if(comparison&&method==='POST'){
         if(!isWorkspaceRequest())throw synaviqueError('Use the local media chooser.',403,'LOCAL_ONLY');
@@ -759,7 +775,8 @@ export async function createSynaviqueService({ dataDir, memoryHistory, workMemor
           await Promise.allSettled(choices.map(async engine=>
             engine.observe({room,message,shown:body?.shown,verify,signal,readPurpose:store.choicePurpose,matchRequests:store.matchChoiceRequests})));
         }
-        // No winner or prediction availability is exposed before the pick.
+        // An optional review never discloses a candidate or its ranking.
+        if(body?.review===true&&choices.some(x=>x.reviewReady?.(roomId,messageId)))return {status:200,data:{ok:true,review:true}};
         return {status:200,data:{ok:true}};
       }
       const suggestion=path.match(/^\/api\/synavique\/rooms\/([A-Za-z0-9_-]+)\/messages\/([A-Za-z0-9_-]+)\/image-suggestion$/);

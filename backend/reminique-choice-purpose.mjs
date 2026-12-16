@@ -149,11 +149,13 @@ function description(text){
 // No phrase, token or fingerprint is written back to either database.
 export function createRequestMatcher(db){
   let previous,current;
-  return (message,anchors,offer)=>{
+  return (message,anchors,offer,instruct)=>{
     const result=new Map();
-    if(!message.parentId||anchors.length<2)return result;
+    if(!message.parentId||(!instruct&&anchors.length<2))return result;
     current??=db.prepare("SELECT seq,content FROM messages WHERE room_id=? AND id=? AND role='user' AND status='complete' AND seq<?");
     const target=current.get(message.roomId,message.parentId,message.seq);
+    if(target&&instruct&&purposeAction(target.content)==='stay'&&instruct(requestWords(target.content)))return result;
+    if(anchors.length<2)return result;
     const keys=terms(target?.content);
     if(!keys||purposeAction(target.content)!=='stay')return result;
     previous??=db.prepare(`SELECT reply.id,ask.seq,ask.content FROM json_each(?) AS ids

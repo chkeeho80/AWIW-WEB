@@ -1,4 +1,4 @@
-import { conflictsWithRequest } from './reminique-choice-applicability.mjs';
+import { conflictsWithRequest, contraryChoice } from './reminique-choice-applicability.mjs';
 import { contextForecast } from './reminique-choice-context.mjs';
 import { choicePredictor, previewCheck } from './reminique-choice-adjustment.mjs';
 import { choiceOf, choiceScore, judgmentReport } from './reminique-choice-judgment.mjs';
@@ -47,15 +47,16 @@ export function createChoiceEngine({domain,schema,width,scale=1,classify,embeddi
       seen.add(r.seq);
       records.push(r);
     }
-    const rows=[],guided=[];
+    const rows=[],guided=[],directed=[];
     for(const r of records.sort((a,b)=>a.seq-b.seq).slice(-limit)){
       if(assisted(r)){guided.push(r);continue;}
+      if(r.decision==='intent'){directed.push(r);continue;}
       const n=r.candidates.length;
       const semantic=complete(r.semantic,n)?r.semantic:undefined;
       const reference=semantic&&complete(r.reference,n)?r.reference:undefined;
       rows.push({...r,semantic,reference});
     }
-    return {rows,guided};
+    return {rows,guided,directed};
   }
 
   // Prepare one independent fit per room, reused for candidate combinations.
@@ -133,14 +134,18 @@ export function createChoiceEngine({domain,schema,width,scale=1,classify,embeddi
     const binding=issued.get(trial);
     if(!binding||!binding.owner||!Number.isFinite(now)||now<binding.now||expired(trial,now))return;
     const local=history(rows,now).rows.filter(r=>r.owner===binding.owner&&(r.purpose??0)===binding.purpose);
-    if(!conflictsWithRequest(local,trial.candidates,choiceOf(trial),now,profile))return;
-    return ()=>{
+    const forecast=choiceOf(trial);
+    const contrary=contraryChoice(local,trial.candidates,forecast,now,profile);
+    if(contrary===null)return;
+    const hold=()=>{
       if(issued.get(trial)!==binding)return;
       const held=Object.freeze({...scope,candidates:trial.candidates,decision:'meaning',learned:null,similar:null});
       issued.delete(trial);
       issued.set(held,binding);
       return held;
     };
+    // Retain the two possible directions privately for later scoring.
+    return Object.freeze(Object.assign(hold,{forecast,contrary}));
   }
 
   // Consume an actual forecast exactly once. A revealed choice is logged
@@ -160,11 +165,12 @@ export function createChoiceEngine({domain,schema,width,scale=1,classify,embeddi
   }
 
   function report(journal,now){
-    const {rows,guided}=history(journal,now);
+    const {rows,guided,directed}=history(journal,now);
     const judgment=judgmentReport(rows,profile);
     const data={total:rows.length,learned:choiceScore(rows,r=>r.decision==='shared'?null:r.learned),
       similar:choiceScore(rows,r=>r.similar),judgment,
       guided:{total:guided.length,chosen:guided.filter(r=>r.decision==='followed').length}};
+    if(directed.length)data.directed=directed.length;
     const review=reviewSummary(rows);
     if(review)data.review=review;
     if(judgment.attempts>judgment.hits)data.hypotheses=choiceHypotheses(rows,profile);

@@ -402,6 +402,6 @@ export function createMemoryHistory({dataDir,allowPictureSuggestion,resultAsset,
   }
   return { commit, message, saved, choice, status, read, setRecording, exclude, allowsReason, clarifyCompanion, signals,
     choiceReferences,choiceReferenceVersion:()=>referenceVersion,
-    modelExperience,imageChoices,videoChoices,musicChoices,voiceChoices,sfxChoices,
+    allowChoiceReview:allowPictureSuggestion,modelExperience,imageChoices,videoChoices,musicChoices,voiceChoices,sfxChoices,
     close(){ closed=true; modelExperience.discardControls(); discardChoices(); db?.close(); } };
 }

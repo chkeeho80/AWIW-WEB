@@ -1,3 +1,4 @@
+import { saveAdvice } from './reminique-choice-feedback.mjs';
 import { choiceDomains } from './reminique-choice-domains.mjs';
 import { createChoiceEngine } from './reminique-choice-engine.mjs';
 import { createChoiceSession, setupChoicePurpose, saveComparison, liveItems } from './reminique-choice-session.mjs';
@@ -99,7 +100,7 @@ export function createPlaybackChoices({profile,mediaType,features,prepare,sameGr
         if(meaning||batch.trial?.decision==='shared')session.rememberEvidence(batch,rows);
         if(meaning){
           measuring=undefined;
-          await session.reviewMeaning(batch,meaning,budget);
+          await session.reviewMeaning(batch,meaning,rows,budget);
         }
       }finally{
         if(measuring===batch)measuring=undefined;
@@ -114,6 +115,7 @@ export function createPlaybackChoices({profile,mediaType,features,prepare,sameGr
           VALUES(?,?,?,?,?,?,?,?,?,?)`).run(seq,at,trial.schema,JSON.stringify(trial.candidates),trial.pick,
             trial.learned??null,trial.similar??null,trial.decision,trial.confidence??null,trial.review?JSON.stringify(trial.review):null);
       });
+      saveAdvice(db,seq,trial);
       db.prepare(`DELETE FROM memory_${domain}_choices WHERE at<=? OR seq NOT IN (SELECT seq FROM memory_${domain}_choices ORDER BY seq DESC LIMIT ?)`).run(at-lifetime,limit);
       db.exec('UPDATE memory_model_control SET revision=revision+1');
     }
@@ -126,8 +128,8 @@ export function createPlaybackChoices({profile,mediaType,features,prepare,sameGr
       if(!current||!libraryIds||!resultAssets)return;
       const tests=await verifiedTests(dataDir);
       if(current!==scope())return;
-      return engine.report(history(tests).rows,now());
+      return session.report(history(tests).rows);
     }
-    return {connect:session.connect,observe,take,validate,save,discard,forgetRoom,report};
+    return {reviewReady:session.reviewReady,review:session.review,connect:session.connect,observe,take,validate,save,discard,forgetRoom,report};
   };
 }
