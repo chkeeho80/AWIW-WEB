@@ -6,7 +6,6 @@ import { composerSchemas, composerSaveSchema } from '../mcp/composer-tools.mjs';
 import { composerCatalog, composerJob, composerSettings, voiceTranscriptWork } from '../mcp/composer-projections.mjs';
 import { nativeEditRequestSchema, nativeVoiceRequestSchema, nativeVoiceSaveSchema, nativeResultSaveSchema, nativeVoiceResultSaveSchema } from './native-composer-contracts.mjs';
 import { nativeComposerSettings, nativeComposerJob, nativeComposerFailure } from '../mcp/native-composer-projections.mjs';
-import { GENERATION_OUTPUT_FOLDERS } from './generation-output-folders.mjs';
 
 const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const id = value => typeof value === 'string' && /^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/.test(value);
@@ -129,7 +128,7 @@ export async function createMcpComposers({ directory, video, music, imageEdit, v
       ...(input.purpose ? {purpose:input.purpose} : {}),...(input.sourceId ? {sourceId:input.sourceId} : {}),
       ...(input.referenceSourceId ? {referenceSourceId:input.referenceSourceId} : {})};
     if (kind === 'video') {
-      const settings = { ...input.settings, output: { folder: GENERATION_OUTPUT_FOLDERS.video, format: 'mp4', embedWorkflow: true } };
+      const settings = { ...input.settings, output: { folder: '', format: 'mp4', embedWorkflow: true } };
       const imported = new Map();
       const source = async assetId => {
         ready(kind, environmentId);
@@ -144,7 +143,7 @@ export async function createMcpComposers({ directory, video, music, imageEdit, v
       return { settings, ...(input.name ? { name: input.name } : {}) };
     }
     if (kind === 'music') {
-      const settings = { ...input.settings, folder: GENERATION_OUTPUT_FOLDERS.music, format: input.settings.format || 'wav' };
+      const settings = { ...input.settings, folder: '', format: input.settings.format || 'wav' };
       if (settings.taskType === 'repaint') {
         if (typeof port.source !== 'function') throw fail(503, 'Music Repaint source preparation is unavailable.');
         const source = await port.source(environmentId, { assetId: settings.sourceAssetId });

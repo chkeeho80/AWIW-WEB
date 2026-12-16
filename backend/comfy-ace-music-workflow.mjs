@@ -1,6 +1,6 @@
 import { validatePrompt } from './comfy-workflows.mjs';
 import { withComposerHint } from './comfy-composer-hints.mjs';
-import { GENERATION_OUTPUT_FOLDERS } from './generation-output-folders.mjs';
+import { datedOutputFolder } from './generation-output-folders.mjs';
 import { audioGraphFor, audioOutputChoices, audioCheckValue as checkValue, audioDefinitions as definitions,
   audioChoices as choices, audioKind as kind, audioNumericLimits as numericLimits } from './comfy-audio-workflow.mjs';
 
@@ -166,8 +166,7 @@ export function compileAceMusicWorkflow({ settings, schemas = {}, connection = {
   if (connection.connection !== undefined && connection.connection !== 'connected') throw withComposerHint(fail('music_offline', catalog.reason), catalog);
   const s = normalizeAceMusicSettings(settings, catalog, schemas);
   if (!(now instanceof Date) || !Number.isFinite(now.getTime())) throw fail('invalid_music_output', 'The Music output date is unavailable.');
-  const date = [now.getFullYear(), String(now.getMonth() + 1).padStart(2, '0'), String(now.getDate()).padStart(2, '0')].join('-');
-  const outputPrefix = s.folder ? `${s.folder}/AWIW_Music` : `${GENERATION_OUTPUT_FOLDERS.music}/${RECIPE}/${date}/Music`;
+  const outputPrefix = s.folder ? `${s.folder}/AWIW_Music` : `${datedOutputFolder('music', RECIPE, now)}/Music`;
   if (s.taskType === 'repaint') return compileRepaint({ settings: s, catalog, schemas, sourceAudio, outputPrefix });
   const prompt = {}, add = (class_type, inputs, title) => {
     const id = String(Object.keys(prompt).length + 1);

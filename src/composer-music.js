@@ -32,6 +32,7 @@ import { musicStyles, musicStyleName } from './music-writing-materials.js';
 import { restoreMusicDraft, musicRecipeCatalogs, musicRecipeName, musicEngineSnapshot, restoreMusicEngineDrafts, changeMusicEngine, musicGenerationSettings } from './music-engine-drafts.js';
 import { escapeHtml as defaultEscapeHtml } from './html-escape.js';
 import { appRequest } from './app-request.js';
+import { datedOutputFolder } from './generation-output-folders.js';
 export { restoreMusicDraft } from './music-engine-drafts.js';
 
 const STORAGE = 'awiw.composer.music.v1';
@@ -264,7 +265,7 @@ export function createMusicComposer({escapeHtml, icon = () => '', toast = () => 
     const output=state.catalog?.options?.output||{},root=typeof output.root==='string'?output.root:'',folder=state.draft.folder;
     // Match the native Music compiler's engine/date directory; the file prefix
     // is separate from the destination folder shown here.
-    const relative=folder||`Music/Generated/${state.draft.recipeId}/${new Date().toISOString().slice(0,10)}`,separator=root.includes('\\')?'\\':'/';
+    const relative=folder||datedOutputFolder('music',state.draft.recipeId),separator=root.includes('\\')?'\\':'/';
     const destination=root?root.replace(/[\\/]$/,'')+separator+relative.replace(/[\\/]/g,separator):relative;
     return {root,folder,destination,canBrowse:Boolean(root&&output.browseable),maxLength:Number.isInteger(output.maxSubfolderLength)?output.maxSubfolderLength:180};
   }

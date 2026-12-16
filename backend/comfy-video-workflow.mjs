@@ -518,8 +518,7 @@ export function normalizeVideoSettings(settings, schemas) {
 export function videoOutputPrefix(settings, now = new Date()) {
   if (settings.output?.folder) return `${settings.output.folder}/AWIW_Video`;
   if (!(now instanceof Date) || !Number.isFinite(now.getTime())) throw fail('invalid_video_output', 'The output date is unavailable.');
-  const date = [now.getFullYear(), String(now.getMonth() + 1).padStart(2, '0'), String(now.getDate()).padStart(2, '0')].join('-');
-  return `${GENERATION_OUTPUT_FOLDERS.video}/${settings.recipeId}/${date}/Video`;
+  return `${datedOutputFolder('video', settings.recipeId, now)}/Video`;
 }
 
 // Expand native V3 dynamic-combo controls using the selected flat API values.
@@ -725,4 +724,4 @@ export function compileVideoWorkflow({ settings, schemas = {}, sourceImage, last
   const graph = graphFor(prompt, schemas);
   return { prompt, graph, settings: s, recipeId: s.recipeId, name: `AWIW · ${profile.name}`, durationSeconds: s.frames / s.fps };
 }
-import { GENERATION_OUTPUT_FOLDERS } from './generation-output-folders.mjs';
+import { datedOutputFolder } from './generation-output-folders.mjs';

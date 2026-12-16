@@ -64,6 +64,7 @@ import { openVideoPresetEditor } from './composer-video-preset-editor.js';
 import { fetchVideoPresets, sendVideoPreset, matchingVideoPreset, videoPresetRecipe, videoPresetDraft, videoPresetWays, videoPresetPart, videoSamplerControl } from './composer-video-presets.js';
 import { escapeHtml as defaultEscapeHtml } from './html-escape.js';
 import { appRequest, appRequestInit, appRequestError } from './app-request.js';
+import { datedOutputFolder } from './generation-output-folders.js';
 
 const STORAGE = 'awiw.composer.video.v1';
 const tr = (key, values) => t(`composerVideo.${key}`, values);
@@ -1059,7 +1060,7 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
   }
   function outputFolderView() {
     const output=state.catalog?.options?.output||{},root=output.root||'',folder=state.draft.output.folder;
-    const automatic='AWIW/Video/'+(state.draft.recipeId||'…')+'/YYYY-MM-DD',relative=folder||automatic;
+    const automatic=datedOutputFolder('video',state.draft.recipeId||'…'),relative=folder||automatic;
     const destination=root?root.replace(/[\\/]$/,'')+(root.includes('\\')?'\\':'/')+relative.replace(/[\\/]/g,root.includes('\\')?'\\':'/'):relative;
     return renderComposerOutputFolder({id:'cv-output-folder',value:folder,fieldAttributes:'data-cv-field="output.folder"',pathAttributes:'data-cv-output-path',browseAttributes:'data-cv-action="browse-output"',resetAttributes:'data-cv-action="reset-output"',canBrowse:Boolean(root&&output.browseable),destination,help:tr('saveFolderHelp'),className:'cv-generation-save'});
   }
