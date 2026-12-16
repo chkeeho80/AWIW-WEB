@@ -34,6 +34,7 @@ function comparable(rows,index,type,axis,step,limit=step>0?7:4){
   let last=target.at;
   for(let i=index+step;i>=0&&i<rows.length;i+=step){
     const r=rows[i];
+    if(r.owner!==target.owner)continue;
     if((r.at-last)*step>=quietGap)break;
     if(r.day===target.day||r.candidates.length!==target.candidates.length||!r[type])continue;
     if(type==='preview'&&r.group!==target.group)continue;
@@ -145,7 +146,7 @@ export function* choiceFindings(history,profile){
   const rows=history.filter(independent).map(r=>describe(r,profile));
   for(let i=rows.length-1;i>=0;i--){
     const r=rows[i];
-    if(r.guess===null||r.guess===r.pick)continue;
+    if(r.decision==='shared'||r.guess===null||r.guess===r.pick)continue;
     yield {seq:r.seq,hypothesis:examine(rows,i)};
   }
 }

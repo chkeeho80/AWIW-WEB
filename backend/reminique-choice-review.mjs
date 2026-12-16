@@ -15,7 +15,7 @@ function* comparisons(rows){
       const content=origin?.decision==='preference';
       // Use saved features of the active encoder only. An index backfill or
       // a different model cannot inherit another model's wins or losses.
-      if(origin&&(!content||row.semantic)&&x.support.every(seq=>past.has(seq)&&(!content||past.get(seq).semantic))){
+      if(origin&&(!content||row.semantic)&&x.support.every(seq=>past.has(seq)&&past.get(seq).owner===row.owner&&(!content||past.get(seq).semantic))){
         yield {row,origin,content,x};
       }
     }

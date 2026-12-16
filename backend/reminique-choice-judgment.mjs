@@ -148,6 +148,8 @@ export function choiceScore(rows,prediction) {
 export function judgmentReport(rows,profile) {
   const recorded=rows.filter(row=>row.decision!=null);
   const score=choiceScore(recorded,choiceOf);
+  const shared=choiceScore(recorded,r=>r.decision==='shared'?choiceOf(r):null);
+  if(shared.attempts)score.shared={attempts:shared.attempts,hits:shared.hits};
   const groups=new Map(),calibration={};
   for(const row of recorded){
     if(row.confidence&&frozenPick(row)!==null){

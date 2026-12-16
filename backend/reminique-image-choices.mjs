@@ -68,7 +68,7 @@ export function createImageChoices({open,scope,resultAssets,allowPictureSuggesti
   // An unrevealed same-day hint can expire before the preview itself.
   // Keep the user's actual choice and never re-score an already shown hint.
   const expired=trial=>imageEngine.expired(trial,now());
-  const session=createChoiceSession({engine:imageEngine,scope,open,dataDir,resultAssets,now});
+  const session=createChoiceSession({engine:imageEngine,scope,open,dataDir,resultAssets,now,history});
   const {pending,release,snapshots,take,validate}=session;
   let getSource;
   const jobs=new Set();
@@ -89,7 +89,7 @@ export function createImageChoices({open,scope,resultAssets,allowPictureSuggesti
     jobs.add(job);
     job.ready=(async()=>{
       if(!await allowPictureSuggestion()||job.controller.signal.aborted||scope()!==batch.scope)return;
-      const data=choiceFeatures(open(),provider,rows,candidates);
+      const data=choiceFeatures(open(),provider,rows,candidates,'t:'+batch.room);
       if(!data)return;
       const vectors=await data.complete(buffers,job.controller.signal);
       if(!vectors||job.controller.signal.aborted)return;
@@ -129,7 +129,7 @@ export function createImageChoices({open,scope,resultAssets,allowPictureSuggesti
     open().prepare("DELETE FROM memory_image_choices WHERE seq IN (SELECT seq FROM memory_events WHERE owner=? AND action='picked')").run('t:'+room);
   }
   function history(tests,extra=[]) {
-    const rows=open().prepare(`SELECT c.*,j.decision,f.level AS confidence,v.review FROM memory_image_choices c JOIN memory_events e ON e.seq=c.seq
+    const rows=open().prepare(`SELECT c.*,e.owner,j.decision,f.level AS confidence,v.review FROM memory_image_choices c JOIN memory_events e ON e.seq=c.seq
       LEFT JOIN memory_image_judgments j ON j.seq=c.seq
       LEFT JOIN memory_choice_confidence f ON f.seq=c.seq
       LEFT JOIN memory_choice_reviews v ON v.seq=c.seq
@@ -163,8 +163,8 @@ export function createImageChoices({open,scope,resultAssets,allowPictureSuggesti
     const {rows,live}=history(tests,ids);
     if(ids.some(x=>!live.has(x))){release(id);return;}
     const candidates=items.map(x=>({id:x.assetId,version:live.get(x.assetId),values:batch.samples.get(x.id)}));
-    batch.evidence=rows.map(r=>r.seq).join();
-    batch.trial=imageEngine.predictor(rows,now())(candidates);
+    session.rememberEvidence(batch,rows);
+    batch.trial=imageEngine.predictor(rows,now(),undefined,'t:'+room.id)(candidates);
     if(!batch.trial){release(id);return;}
     prepare(batch,candidates,rows);
   }
@@ -193,7 +193,7 @@ export function createImageChoices({open,scope,resultAssets,allowPictureSuggesti
     // Do not reuse a hint if its supporting history or the assets changed
     // while the user was browsing. Never re-predict an already visible set.
     const {rows,live}=history(tests,trial.candidates.map(c=>c.id));
-    if(rows.map(r=>r.seq).join()!==batch.evidence||
+    if(!session.stillCurrent(batch,rows)||
        !trial.candidates.every(c=>live.get(c.id)===c.version))return;
     if(!reveal)return {available:true};
     batch.revealed=true;
@@ -250,8 +250,8 @@ export function createImageChoices({open,scope,resultAssets,allowPictureSuggesti
     for(const group of groups)sets=sets.flatMap(set=>group.map(s=>[...set,pictures.get(s.id)]));
     // At most 2³ comparisons. Abstain if changing a sample changes the decision.
     let data;
-    try{data=choiceFeatures(open(),source(),training,[...pictures.values()]);}catch{ /* Use preview measurements. */ }
-    const at=now(),predict=data?set=>data.predict(set,at):imageEngine.predictor(training,at);
+    try{data=choiceFeatures(open(),source(),training,[...pictures.values()],null);}catch{ /* Use preview measurements. */ }
+    const at=now(),predict=data?set=>data.predict(set,at):imageEngine.predictor(training,at,undefined,null);
     const results=sets.map(set=>predict(set));
     if(results.some(r=>!r))return;
     const pick=choiceOf(results[0]);

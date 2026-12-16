@@ -35,10 +35,10 @@ export function createPlaybackChoices({profile,mediaType,features,prepare,sameGr
   const engine=createChoiceEngine(profile);
   const {lifetime,limit}=engine;
   return function create({open,scope,dataDir,resultAssets,workMedia,libraryIds,now=Date.now,measure=features}){
-    const session=createChoiceSession({engine,mediaType,scope,open,dataDir,resultAssets,libraryIds,sameGroup,now});
+    const session=createChoiceSession({engine,mediaType,scope,open,dataDir,resultAssets,libraryIds,sameGroup,now,history});
     const {pending,release,snapshots,snapshotGroups,take,validate,discard}=session;
     function history(tests,extra=[]){
-      const rows=open().prepare(`SELECT c.* FROM memory_${domain}_choices c JOIN memory_events e ON e.seq=c.seq
+      const rows=open().prepare(`SELECT c.*,e.owner FROM memory_${domain}_choices c JOIN memory_events e ON e.seq=c.seq
         WHERE c.schema=? AND c.at>? AND c.at<=? AND e.action='picked' ORDER BY c.seq DESC LIMIT ?`)
         .all(engine.scope.schema,now()-lifetime,now(),limit).reverse().map(r=>({...r,...engine.scope,
           candidates:JSON.parse(r.candidates),review:JSON.parse(r.review)}));
@@ -92,7 +92,8 @@ export function createPlaybackChoices({profile,mediaType,features,prepare,sameGr
         const {rows,live}=history(latest,ids);
         if(candidates.some(c=>live.get(c.id)!==c.version))return;
         prepare?.(candidates);
-        batch.trial=engine.predictor(rows,now())(candidates);
+        batch.trial=engine.predictor(rows,now(),undefined,'t:'+room.id)(candidates);
+        if(batch.trial?.decision==='shared')session.rememberEvidence(batch,rows);
       }finally{
         if(measuring===batch)measuring=undefined;
         if(!batch.trial&&pending.get(id)===batch)release(id);

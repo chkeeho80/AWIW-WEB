@@ -11,7 +11,7 @@ export const fingerprint=items=>JSON.stringify(items.map(x=>[x.id,x.assetId,x.re
 
 // Previews and playable files have different owners. All must bind a forecast
 // to exactly one complete, ordered set of still-eligible asset revisions.
-export function createChoiceSession({engine,mediaType=engine.scope.domain,scope,open,dataDir,resultAssets,libraryIds,sameGroup=false,now}){
+export function createChoiceSession({engine,mediaType=engine.scope.domain,scope,open,dataDir,resultAssets,libraryIds,sameGroup=false,now,history}){
   const pending=new Map();
   function release(id,keep=false) {
     const batch=pending.get(id);
@@ -86,6 +86,18 @@ export function createChoiceSession({engine,mediaType=engine.scope.domain,scope,
     return accepts(ids)?rows:new Map();
   }
 
+  // Only sequence numbers survive while the chooser is open. A local
+  // preview remains usable when another room receives an unrelated pick.
+  const sequences=rows=>rows.map(r=>r.seq).join();
+  function rememberEvidence(batch,rows){
+    batch.evidence=sequences(rows);
+    batch.localEvidence=sequences(rows.filter(r=>r.owner==='t:'+batch.room));
+  }
+  function stillCurrent(batch,rows){
+    return batch.trial.decision==='shared'?batch.evidence===sequences(rows):
+      batch.localEvidence===sequences(rows.filter(r=>r.owner==='t:'+batch.room));
+  }
+
   // Consume before awaiting verification of the winner. Never reconstruct a
   // missing forecast during scoring, including on retry or after a restart.
   function take(roomId,message,shown,seenSuggestion) {
@@ -110,9 +122,14 @@ export function createChoiceSession({engine,mediaType=engine.scope.domain,scope,
     const pick=candidates.findIndex(x=>x.id===asset);
     if(batch.scope!==scope()||batch.until<=now()||pick<0||batch.stamp!==fingerprint(liveItems(message))||
        !candidates.every(c=>live.get(c.id)===c.version))return;
-    const result=engine.settle(batch.trial,pick,now(),batch.revealed);
+    let result=engine.settle(batch.trial,pick,now(),batch.revealed);
+    // Withdraw an unrevealed shared forecast if its basis changed while
+    // choosing. Keep the new independent pick without awarding credit.
+    if(result?.decision==='shared'&&!stillCurrent(batch,history(tests).rows)){
+      result={...engine.scope,candidates,pick,decision:'paused',learned:null,similar:null};
+    }
     if(result)return {...result,job:batch.job,scope:batch.scope,until:batch.until};
   }
 
-  return {begin,pending,release,discard,snapshots,snapshotGroups,take,validate};
+  return {begin,pending,release,discard,snapshots,snapshotGroups,take,validate,rememberEvidence,stillCurrent};
 }

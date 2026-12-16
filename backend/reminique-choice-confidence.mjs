@@ -4,7 +4,7 @@ import { dayBatches } from './reminique-choice-days.mjs';
 // guess may earn back trust, but never becomes a recommendation in reports.
 export function frozenPick(row){
   switch(row.decision){
-    case 'preference':case 'agree':case 'learned':return row.learned??null;
+    case 'shared':case 'preference':case 'agree':case 'learned':return row.learned??null;
     case 'similar':return row.similar??null;
     default:return null;
   }

@@ -343,6 +343,12 @@ export function renderModelExperience(data,L,esc) {
       return `<section><strong>${esc(items[0].name)}</strong>${items.map(measure).join('')}</section>`;
     }).join('');
   }
+  function sharedPredictions(judgment){
+    const shared=judgment?.shared;
+    return shared?.attempts?`<p>${L(
+      `여러 대화방의 공통 취향을 참고한 예측 ${shared.attempts}건 중 ${shared.hits}건 일치 · 전체 예측에 포함`,
+      `Shared preferences across conversations · ${shared.hits} of ${shared.attempts} correct, included in the total`)}</p>`:'';
+  }
   function playbackPredictions(c,kind){
     if(!c?.total)return '';
     const j=c.judgment;
@@ -360,6 +366,7 @@ export function renderModelExperience(data,L,esc) {
     return `<section><strong>${title[kind]}</strong>
       <p>${L(`최근 90일 · 비교 ${c.total}건 · 예측 ${j.attempts}건 중 ${j.hits}건 일치 · 보류 ${j.held}건`,
         `Last 90 days · ${c.total} comparisons · ${j.hits} of ${j.attempts} predictions correct · ${j.held} held`)}</p>
+      ${sharedPredictions(j)}
       <details class="rms-assessment"><summary>${L('어떤 차이가 있었나요?','What differed between the clips?')}</summary>
         <p>${audio?L('시나비크에서 모든 후보를 가운데 카드에서 음소거 없이 1초 이상 재생하고 직접 고른 경우만 비교해요. 선택 전에 분석을 마친 최근 200건까지 기록하며 순서는 바꾸지 않아요.',
           'Only direct choices after at least one second of unmuted playback per clip on the centre card count. Up to 200 comparisons analysed before selection are kept. Order stays unchanged.'):L('시나비크에서 후보 영상을 모두 재생하고 직접 고른 경우만 비교해요. 선택 전에 분석을 마친 최근 200건까지 기록해요. 추천이나 순서 변경은 없어요.',
@@ -461,6 +468,7 @@ export function renderModelExperience(data,L,esc) {
       const groups={content:L('그림 내용','Image content'),color:L('색감 차이','Color'),light:L('밝기·대비 차이','Light and contrast'),
         aspect:L('화면 비율 차이','Aspect ratio'),mixed:L('차이가 작거나 복합적','Subtle or mixed differences')};
       const reasons={
+        shared:L('여러 대화방에서 반복한 선택을 참고','Based on repeated choices across conversations'),
         review:L('예측을 신뢰할 근거가 부족해 추천을 쉬고 다시 확인 중','Held · checking again before recommending'),
         preference:L('비슷한 차이가 있는 그림에서 고른 방향을 참고','Based on your choices between pictures with similar differences'),
         uncertain:L('관련 선택이 적거나 최근 선택이 엇갈려 보류','Held · limited evidence or conflicting recent choices'),
@@ -492,6 +500,7 @@ export function renderModelExperience(data,L,esc) {
       }).join('');
       return `${line(L('레미의 판단','Remi’s decision'),judgment)}
         <p>${L(`예측 ${attempts}번 · 판단 보류 ${held}번`,`${attempts} predictions · ${held} held`)}</p>
+        ${sharedPredictions(judgment)}
         <details class="rms-assessment"><summary>${L('상황별 판단 기록','Decisions by comparison type')}</summary>
           <p>${L('그림 내용은 비슷한 선택끼리 따로 배워요. 내용 분석이 없을 땐 색감·밝기·비율 차이별로 예측을 비교해요.',
             'Similar visual choices are learned separately. Without content analysis, predictions are compared by color, lighting and aspect ratio.')}</p>

@@ -73,7 +73,7 @@ export function choiceEvidence(db,source,rows,candidates=[]) {
   return {evidence,index,count:saved.size};
 }
 
-export function choiceFeatures(db,source,rows,candidates) {
+export function choiceFeatures(db,source,rows,candidates,owner) {
   if(!source?.current())return;
   const {evidence,index}=choiceEvidence(db,source,rows,candidates);
   const vectors=new Map(index);
@@ -84,7 +84,7 @@ export function choiceFeatures(db,source,rows,candidates) {
   function predict(list,now,prior) {
     if(time!==now){
       time=now;
-      predictor=imageEngine.predictor(evidence,now,items=>subset(items,vectors));
+      predictor=imageEngine.predictor(evidence,now,items=>subset(items,vectors),owner);
     }
     return predictor(list,{vectors:subset(list,vectors),reference:subset(list,index),prior});
   }

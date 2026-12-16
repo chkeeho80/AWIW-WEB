@@ -1,3 +1,4 @@
+import { contextForecast } from './reminique-choice-context.mjs';
 import { choicePredictor, previewCheck } from './reminique-choice-adjustment.mjs';
 import { choiceOf, choiceScore, judgmentReport } from './reminique-choice-judgment.mjs';
 import { choiceHypotheses } from './reminique-choice-hypotheses.mjs';
@@ -56,22 +57,13 @@ export function createChoiceEngine({domain,schema,width,scale=1,classify,embeddi
     return {rows,guided};
   }
 
-  // A caller can score several alternative sets against the same evidence.
-  // Backfilled vectors can help predict but cannot prove a prior forecast.
-  function predictor(journal,now,lookup){
-    const {rows}=history(journal,now);
+  // Prepare one independent fit per room, reused for candidate combinations.
+  function estimator(rows,now,lookup){
     let basic,content;
-    return (list,{vectors,reference,prior}={})=>{
-      if(!eligible(list)||!Number.isFinite(now))return;
-      // Bind an optional second pass to the original positions and measurements.
-      // Once settled or replaced, the old forecast can never be scored again.
-      if(prior!==undefined&&(!issued.has(prior)||issued.get(prior)>now||expired(prior,now)||
-         prior.candidates.length!==list.length||list.some(({id,version,values},i)=>{
-           const old=prior.candidates[i];
-           return old.id!==id||old.version!==version||values.some((x,k)=>x!==old.values[k]);
-         })))return;
-      if(!prior)basic??=choicePredictor(rows,now,false,rows,profile);
-      const preview=prior??basic(list);
+    return (list,{vectors,reference,prior})=>{
+      const localPrior=prior?.decision==='shared'?undefined:prior;
+      if(!localPrior)basic??=choicePredictor(rows,now,false,rows,profile);
+      const preview=localPrior??basic(list);
       let result=preview;
       if(complete(vectors,list.length)){
         if(!content){
@@ -88,15 +80,32 @@ export function createChoiceEngine({domain,schema,width,scale=1,classify,embeddi
           result={candidates:list,...choice};
           // Only an independent estimate frozen before selection can be
           // credited later. Never manufacture one from a later measurement.
-          if(prior){
-            const alternative=previewCheck(prior);
+          if(localPrior){
+            const alternative=previewCheck(localPrior);
             if(alternative!==null){
               result.alternative=alternative;
-              result.alternativeDay=prior.validDay;
+              result.alternativeDay=localPrior.validDay;
             }
           }
         }
       }
+      return result;
+    };
+  }
+
+  function predictor(journal,now,lookup,owner){
+    const {rows}=history(journal,now);
+    const predict=contextForecast(rows,owner,profile,group=>estimator(group,now,lookup));
+    return (list,{vectors,reference,prior}={})=>{
+      if(!eligible(list)||!Number.isFinite(now))return;
+      // Bind an optional second pass to the original positions and measurements.
+      // Once settled or replaced, the old forecast can never be scored again.
+      if(prior!==undefined&&(!issued.has(prior)||issued.get(prior).owner!==owner||issued.get(prior).now>now||expired(prior,now)||
+         prior.candidates.length!==list.length||list.some(({id,version,values},i)=>{
+           const old=prior.candidates[i];
+           return old.id!==id||old.version!==version||values.some((x,k)=>x!==old.values[k]);
+         })))return;
+      const result=predict(list,{vectors,reference,prior});
       const candidates=prior?.candidates??Object.freeze(list.map(({id,version,values})=>
         Object.freeze({id,...(version!==undefined?{version}:{}),values:Object.freeze([...values])})));
       if(result.review){
@@ -105,7 +114,7 @@ export function createChoiceEngine({domain,schema,width,scale=1,classify,embeddi
       }
       const trial=Object.freeze({...scope,...result,candidates});
       if(prior)issued.delete(prior);
-      issued.set(trial,now);
+      issued.set(trial,{now,owner});
       return trial;
     };
   }
@@ -113,7 +122,7 @@ export function createChoiceEngine({domain,schema,width,scale=1,classify,embeddi
   // Consume an actual forecast exactly once. A revealed choice is logged
   // separately. A stale, unrevealed guess earns no retrospective credit.
   function settle(trial,pick,now,revealed=false){
-    if(!issued.has(trial)||!position(pick,trial.candidates.length)||!Number.isFinite(now)||now<issued.get(trial))return;
+    if(!issued.has(trial)||!position(pick,trial.candidates.length)||!Number.isFinite(now)||now<issued.get(trial).now)return;
     issued.delete(trial);
     if(!revealed&&expired(trial,now)){
       const decision=trial.decision==='preference'?'uncertain':'paused';
@@ -129,7 +138,7 @@ export function createChoiceEngine({domain,schema,width,scale=1,classify,embeddi
   function report(journal,now){
     const {rows,guided}=history(journal,now);
     const judgment=judgmentReport(rows,profile);
-    const data={total:rows.length,learned:choiceScore(rows,r=>r.learned),
+    const data={total:rows.length,learned:choiceScore(rows,r=>r.decision==='shared'?null:r.learned),
       similar:choiceScore(rows,r=>r.similar),judgment,
       guided:{total:guided.length,chosen:guided.filter(r=>r.decision==='followed').length}};
     const review=reviewSummary(rows);

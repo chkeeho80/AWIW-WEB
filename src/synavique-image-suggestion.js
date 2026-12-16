@@ -20,6 +20,7 @@ export function createImageSuggestion({box,frame,request,tr}) {
       card.toggleAttribute('data-suggested',Number(card.dataset.i)===index);
     if(!result?.available)return;
     const reason={
+      shared:tr('Based on consistent choices across conversations','여러 대화방에서 꾸준히 고른 방향을 참고했어요'),
       agree:tr('Past picks and learned preferences agree','배운 취향과 예전 선택이 일치해요'),
       similar:tr('Based on similar picks','전에 고른 그림과 가까워요'),
       preference:tr('Based on how you chose between similar pictures','비슷한 그림을 비교할 때 고른 쪽을 참고했어요'),
