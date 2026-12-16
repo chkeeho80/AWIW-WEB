@@ -1,3 +1,4 @@
+import { independentEvents } from './reminique-choice-origin.mjs';
 import { receiptKey } from './reminique-creation.mjs';
 import { revisionKey } from './reminique-evidence.mjs';
 import { pairKeys, requestKey } from './reminique-picture-lessons.mjs';
@@ -66,7 +67,7 @@ export function pairOutcomes(db,scope,now,snapshots) {
   if(!scope||!db.prepare('SELECT 1 FROM memory_pair_outcomes LIMIT 1').get())return [];
   const rows=db.prepare(`SELECT r.run,r.asset,r.revision,r.report,o.vote,o.version,
     (SELECT MAX(e.seq) FROM memory_pair_uses u JOIN memory_events e USING(seq)
-      WHERE u.run=o.run AND e.asset=o.asset AND action='picked') AS pickSeq,
+      WHERE u.run=o.run AND e.asset=o.asset AND action='picked'${independentEvents(db)}) AS pickSeq,
     (SELECT MAX(e.seq) FROM memory_pair_uses u JOIN memory_events e USING(seq)
       WHERE u.run=o.run AND e.asset=o.asset AND action IN ('added','role')) AS reuseSeq
     FROM memory_pair_outcomes o JOIN memory_picture_reviews r ON r.run=o.run AND r.asset=o.asset

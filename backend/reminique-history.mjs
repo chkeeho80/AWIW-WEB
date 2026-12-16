@@ -174,7 +174,10 @@ export function createMemoryHistory({dataDir,allowPictureSuggestion,resultAsset,
       for (const {owner,action,asset='',was='',now='',anchor='',contextual} of entries) {
         const added=insert.run(at,owner,action,asset,was,now,anchor,asset,action==='refined'?anchor:'');
         if (added.changes) {
-          if(action==='picked'&&(contextual||(trial&&!independentChoice(trial)))){
+          // Keep the real pick in the journal, but never feed a directed
+          // or revealed pick back into settings or model/LoRA preferences.
+          const contextualPick=action==='picked'&&(contextual||(trial&&!independentChoice(trial)));
+          if(contextualPick){
             db.prepare('INSERT INTO memory_contextual_picks(seq) VALUES(?)').run(added.lastInsertRowid);
           }
           if (action==='picked' && trial) {
@@ -182,7 +185,7 @@ export function createMemoryHistory({dataDir,allowPictureSuggestion,resultAsset,
             catch { /* Optional predictions never block the real choice. */ }
           }
           saved.push({owner,action});
-          if ((kind||action==='picked') && asset && !restored.has(owner)) {
+          if (!contextualPick && (kind||action==='picked') && asset && !restored.has(owner)) {
             try { modelExperience.reuse(kind,action,asset,was,now,owner,added.lastInsertRowid); }
             catch { /* Optional comparison history must not interrupt the journal. */ }
           }
