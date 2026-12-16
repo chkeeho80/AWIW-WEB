@@ -6,6 +6,7 @@ import { revisionKey, verifiedTests } from './reminique-evidence.mjs';
 import { setupChoiceFeatures, choiceFeatures, saveChoiceFeatures } from './reminique-choice-features.mjs';
 import { choiceOf, forecastChoice, choiceScore, judgmentReport } from './reminique-choice-judgment.mjs';
 import { setupPairOutcomes, pairOutcomes, outcomeSummary, forgetPairUses } from './reminique-pair-outcomes.mjs';
+import { localDay } from './reminique-choice-days.mjs';
 import { receiptKey } from './reminique-creation.mjs';
 
 const lifetime=90*86400000, windowMs=15*60000, limit=200;
@@ -62,6 +63,9 @@ function summary({rows,guided}) {
 }
 
 export function createImageChoices({open,scope,resultAssets,allowPictureSuggestion,dataDir,now=Date.now}) {
+  // An unrevealed same-day hint can expire before the preview itself.
+  // Keep the user's actual choice and never re-score an already shown hint.
+  const expired=trial=>trial.validDay!==undefined&&trial.validDay!==localDay(now());
   const pending=new Map();
   let getSource;
   const jobs=new Set();
@@ -206,7 +210,7 @@ export function createImageChoices({open,scope,resultAssets,allowPictureSuggesti
     const pick=choiceOf(trial);
     if(pick===null)return;
     function current(){
-      if(signal?.aborted||(batch.source&&!batch.source.current())||pending.get(id)!==batch||batch.until<=now()||scope()!==batch.scope)return;
+      if(expired(trial)||signal?.aborted||(batch.source&&!batch.source.current())||pending.get(id)!==batch||batch.until<=now()||scope()!==batch.scope)return;
       const {room,message}=read();
       if(room.deletedAt||(room.purpose??'general')!=='general'||message.role!=='assistant'||message.status!=='complete')return;
       const items=liveItems(message);
@@ -250,6 +254,10 @@ export function createImageChoices({open,scope,resultAssets,allowPictureSuggesti
     const pick=candidates.findIndex(x=>x.id===asset);
     if(pick<0||batch.stamp!==fingerprint(liveItems(message))||
        !candidates.every(c=>live.get(c.id)===c.version))return;
+    if(!batch.revealed&&expired(batch.trial)){
+      const decision=batch.trial.decision==='preference'?'uncertain':'paused';
+      return {candidates,pick,decision,learned:null,similar:null,job:batch.job,scope:batch.scope,until:batch.until};
+    }
     const decision=batch.revealed?(choiceOf(batch.trial)===pick?'followed':'other'):batch.trial.decision;
     return {...batch.trial,pick,decision,job:batch.job,scope:batch.scope,until:batch.until};
   }

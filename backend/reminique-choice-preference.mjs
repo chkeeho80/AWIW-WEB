@@ -1,3 +1,5 @@
+import { choiceWindow, localDay, quietGap } from './reminique-choice-days.mjs';
+
 // Compare the *difference* between pictures, independent of carousel order.
 // A past choice only contributes to comparisons with a similar contrast.
 // All state is rebuilt from the currently permitted, unassisted journal.
@@ -33,20 +35,23 @@ function evidence(rows,axis,now) {
       if(Math.abs(dot)>Math.abs(best))best=dot;
     }
     if(Math.abs(best)<minAlignment)continue;
-    if(last-row.at>=30*day)break;
+    if(last-row.at>=quietGap)break;
     last=row.at;
     // Cap near-duplicates so a single repeated picture cannot dominate.
     votes.push({at:row.at,seq:row.seq,pick:row.pick,score:Math.sign(best)*Math.min(.42,Math.abs(best))});
   }
   if(votes.length<4)return;
-  const days=[...Map.groupBy(votes,r=>new Date(r.at).toDateString()).values()];
-  const batches=days.length>=5?days:votes.map(r=>[r]);
+  const dayWinner=batch=>Math.sign(batch.reduce((s,v)=>s+v.score,0))||null;
+  const {daily,batches}=choiceWindow(votes.reverse(),now,dayWinner,rows.at(-1).at);
+  const eligible=batches.flat();
+  if(eligible.length<4||eligible.every(r=>r.pick===eligible[0].pick))return;
+  batches.reverse();
   // Count one day of repeated picks as one update. Only relevant days
   // advance the fast clock. A gap also reduces the weight of old evidence.
   let score=0,variance=0,mass=0,total=0,energy=0;
   const recent=[];
   for(const [i,batch] of batches.entries()){
-    const weight=2**(-Math.max(i/2,(now-batch[0].at)/(14*day)));
+    const weight=2**(-Math.max(i/2,(now-batch.at(-1).at)/(14*day)));
     const mean=batch.reduce((s,r)=>s+r.score,0)/batch.length;
     const strength=batch.reduce((s,r)=>s+Math.abs(r.score),0)/batch.length;
     if(i<3)recent.push(mean);
@@ -56,18 +61,23 @@ function evidence(rows,axis,now) {
     total+=mean;
     energy+=strength**2;
   }
-  if(votes.every(r=>r.pick===votes[0].pick)||Math.abs(score)<.4*mass)return;
+  if(Math.abs(score)<.4*mass)return;
+  // With only three or four days, insist on agreement across every
+  // relevant comparison, not just the average of one busy day.
+  const early=daily&&batches.length<5;
+  if(early&&eligible.some(v=>v.score*score<=0))return;
   // Require a clear pattern on at least one timescale. Compare against
   // the size of fluctuations expected from random, independent signs.
   // Older choices can establish reliability, never the current direction.
   // Until enough comparable examples accumulate (at least six batches
   // even at the cap), demand stronger agreement on the fast clock.
-  const required=energy>=1?1.4:1.8;
+  const repeated=early&&batches.every(batch=>batch.length>=2);
+  const required=repeated?1.5:energy>=1?1.4:1.8;
   if(Math.abs(score)<required*Math.sqrt(variance)&&Math.abs(total)<2*Math.sqrt(energy))return;
   // Withhold a stale direction when the latest relevant day disagrees.
-  if(days.length>=5&&recent[0]*score<0)return;
-  const trendSeq=days.length>=5&&recent.every(v=>v*score>0)?days[2].at(-1).seq:0;
-  return {side:score>0?0:1,trendSeq};
+  if(daily&&recent[0]*score<0)return;
+  const trendSeq=daily&&recent.every(v=>v*score>0)?batches[2][0].seq:0;
+  return {side:score>0?0:1,trendSeq,temporary:!daily};
 }
 
 export function selectPreference(vectors,history,now) {
@@ -85,9 +95,11 @@ export function selectPreference(vectors,history,now) {
   for(let i=0;i<vectors.length;i++)for(let j=i+1;j<vectors.length;j++){
     const axis=direction(vectors[i],vectors[j]);
     const verdict=axis&&evidence(rows,axis,now);
-    if(verdict)wins[verdict.side===0?i:j].push(verdict.trendSeq);
+    if(verdict)wins[verdict.side===0?i:j].push(verdict);
   }
   const pick=wins.findIndex(list=>list.length===vectors.length-1);
   if(pick<0)return {learned:null,similar:null,decision:'uncertain'};
-  return {learned:pick,similar:null,decision:'preference',trendSeq:Math.min(...wins[pick])};
+  const trial={learned:pick,similar:null,decision:'preference',trendSeq:Math.min(...wins[pick].map(v=>v.trendSeq))};
+  if(wins[pick].some(v=>v.temporary))trial.validDay=localDay(now);
+  return trial;
 }

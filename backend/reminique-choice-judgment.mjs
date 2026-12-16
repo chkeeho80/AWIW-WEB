@@ -1,3 +1,4 @@
+import { choiceWindow, dayBatches, localDay, quietGap } from './reminique-choice-days.mjs';
 import { predictChoice, predictBatches } from './reminique-choice-model.mjs';
 
 // Classify the differences between the options, never the winner. These are
@@ -20,18 +21,17 @@ function contrastGroup(candidates) {
 }
 
 const features=x=>x.values.map(v=>v/100);
-const localDay=at=>new Date(at).toDateString();
-const dayBatches=rows=>[...Map.groupBy(rows,r=>localDay(r.at)).values()];
-const quietGap=30*86400000;
 
 // Fit only from still-eligible, independent picks. A long pause starts a new
 // series for prediction without deleting history or rewriting earlier scores.
 export function forecastChoice(candidates,rows,now) {
   const group=contrastGroup(candidates),history=[];
-  let next=now;
+  let next=now,lastActivity;
   for(let i=rows.length-1;i>=0;i--){
     const row=rows[i];
-    if(row.candidates.length!==candidates.length||contrastGroup(row.candidates)!==group)continue;
+    if(row.candidates.length!==candidates.length)continue;
+    lastActivity??=row.at;
+    if(contrastGroup(row.candidates)!==group)continue;
     if(next-row.at>=quietGap){
       if(!history.length)return {candidates,learned:null,similar:null,decision:'paused'};
       break;
@@ -40,21 +40,40 @@ export function forecastChoice(candidates,rows,now) {
     next=row.at;
   }
   history.reverse();
-  const examples=history.map(r=>({seq:r.seq,at:r.at,pick:r.pick,options:r.candidates.map(features)}));
   const options=candidates.map(features);
-  // Keep the within-session predictor while there are too few days to
-  // evaluate four comparable, prior predictions.
-  const batches=dayBatches(examples);
-  const daily=batches.length>=5;
-  const forecast=daily?predictBatches(options,batches,true):predictChoice(options,examples);
-  let decision=judgeChoice(candidates,forecast,history,daily);
+  const example=r=>({seq:r.seq,at:r.at,pick:r.pick,options:r.candidates.map(features)});
+  const dayWinner=batch=>predictBatches(options,[batch],true).learned;
+  // Reactivate a past choice only when both the learned direction and
+  // the closest examples agree on which day was the exception.
+  const corroborated=batch=>{
+    const {learned,similar}=predictBatches(options,[batch.map(example)],true);
+    return learned===similar?learned:null;
+  };
+  const {daily,batches:eligible,restored}=choiceWindow(history,now,corroborated,lastActivity);
+  // Preserve a blind forecast for later accuracy checks, without ever
+  // surfacing it as a hint, a pairing decision or a long-term trend.
+  if(!daily&&!eligible.length&&history.length){
+    const blind=predictBatches(options,dayBatches(history).map(batch=>batch.map(example)),true);
+    return {candidates,...blind,decision:'learning'};
+  }
+  if(!eligible.length)return {candidates,learned:null,similar:null,decision:history.length?'paused':'none'};
+  const batches=eligible.map(batch=>batch.map(example));
+  const forecast=predictBatches(options,batches,daily);
+  let decision=judgeChoice(candidates,forecast,eligible.flat(),daily);
   if(daily&&forecast.learned!==null){
-    const last=examples.slice(-2).map(e=>predictChoice(options,[e]).learned);
+    const last=batches.flat().slice(-2).map(e=>predictChoice(options,[e]).learned);
     if(last[0]!==null&&last[0]===last[1]&&last[0]!==forecast.learned)decision='shifting';
   }
   const trial={candidates,...forecast,decision};
   const pick=choiceOf(trial);
-  if(daily&&pick!==null&&batches.slice(-3).every(batch=>predictChoice(options,batch).learned===pick)){
+  // Neither a short run nor a return after a break may surface a
+  // winner that contradicts the days used to justify it.
+  if(daily&&pick!==null){
+    if((restored!==undefined&&restored!==pick)||
+       (batches.length<5&&batches.some(batch=>dayWinner(batch)!==pick)))return {...trial,decision:'weak'};
+  }
+  if(!daily&&pick!==null)trial.validDay=localDay(now);
+  if(daily&&batches.length>=5&&pick!==null&&batches.slice(-3).every(batch=>dayWinner(batch)===pick)){
     trial.trendSeq=batches.at(-3)[0].seq;
   }
   return trial;
@@ -80,6 +99,7 @@ export function judgeChoice(candidates,{learned,similar},history,daily=false) {
   if(comparable.length<4)return 'learning';
   // A long session should not decide which predictor to trust, either.
   const batches=daily?dayBatches(comparable):comparable.map(r=>[r]);
+  if(daily&&batches.length<3)return 'learning';
   let weight=1,total=0,first=0,model=0,nearest=0;
   for(const batch of batches.reverse()){
     total+=weight;
