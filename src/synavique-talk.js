@@ -540,7 +540,6 @@ export function createSynaviqueWorkspace({ toast = () => {}, icon = () => '', es
     else if (act === 'goto') { at = Number(node.dataset.index); big = false; paint(); const lit = refs.talk.querySelector('.syt-lit'); if (lit) refs.talk.scrollTo({ top: lit.offsetTop - (refs.talk.clientHeight - lit.offsetHeight) / 2, behavior: 'smooth' }); }
     else if (act === 'remi-suggest' && event.isTrusted && !document.hidden) {
       refreshSuggestion();
-      review?.update(null);
       suggestion?.reveal();
     }
     else if (act === 'turn') {

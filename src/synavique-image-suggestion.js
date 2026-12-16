@@ -1,7 +1,7 @@
 // The availability response contains no pick. Even after opening the hint,
 // the user moves and confirms a card with the ordinary carousel controls.
 export function createImageSuggestion({box,frame,request,tr,onReview}) {
-  let state;
+  let state,pending;
   // A tab can outlive the server's pending forecast. Keep only a flag for
   // this message, never the suggested asset or a reason, across reloads.
   const marker=message=>'awiw.synavique.suggestion.'+message;
@@ -9,6 +9,8 @@ export function createImageSuggestion({box,frame,request,tr,onReview}) {
     try{return sessionStorage.getItem(marker(message))==='1';}catch{return false;}
   }
   function reset() {
+    pending?.abort();
+    pending=null;
     if(state)onReview?.(null);
     state=null;
     box.replaceChildren();
@@ -53,12 +55,21 @@ export function createImageSuggestion({box,frame,request,tr,onReview}) {
     }
   }
   async function load(current,reveal) {
+    // Availability can be refreshed after a review without changing cards.
+    // A superseded request must never revive a hint, even in the same room.
+    pending?.abort();
+    const controller=new AbortController();
+    pending=controller;
+    const live=()=>current===state&&pending===controller;
+    const clear=()=>{
+      current.result=null;
+      box.replaceChildren();
+    };
     try{
-      const result=await request(current.path,{method:'POST',body:{shown:current.shown,reveal}});
-      if(state!==current)return;
-      if(!result?.available||(reveal&&!current.shown.includes(result.previewId))){
-        current.result=null;
-        box.replaceChildren();
+      const result=await request(current.path,{method:'POST',body:{shown:current.shown,reveal},signal:controller.signal});
+      if(!live())return;
+      if(!result?.available||(reveal?!current.shown.includes(result.previewId):result.previewId!=null)){
+        clear();
         return;
       }
       if(reveal){
@@ -67,7 +78,8 @@ export function createImageSuggestion({box,frame,request,tr,onReview}) {
       if(!reveal&&result.review)onReview?.({...current});
       state.result=result;
       paint();
-    }catch{ if(state===current)box.replaceChildren(); }
+    }catch{if(live())clear();}
+    finally{if(pending===controller)pending=null;}
   }
   function update(input){
     if(!input){if(state)reset();return;}
@@ -81,6 +93,8 @@ export function createImageSuggestion({box,frame,request,tr,onReview}) {
   function reveal(){
     if(!state?.result?.available||state.opening)return;
     state.opening=true;
+    state.result=null;
+    onReview?.(null);
     box.querySelector('button').disabled=true;
     void load(state,true);
   }
