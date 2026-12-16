@@ -169,7 +169,7 @@ export async function createVoiceCharacterService({ dataDir, voiceRoot, environm
       const sources = [];
       for (const assetId of who.pictures) { const made = await videoSource(env, { assetId }); const sourceId = made?.source?.id || made?.id; if (!sourceId) throw fail(502, 'A picture of the character could not be prepared.'); sources.push(sourceId); }
       const fps = recipe.defaults?.fps || 24, frames = filmShotFrames(run.seconds, fps, recipe);
-      if (typeof releaseMemory === 'function') await Promise.resolve(releaseMemory(env)).catch(() => {});
+      if (typeof releaseMemory === 'function') await Promise.resolve(releaseMemory(env, 'room for the FastH3 model')).catch(() => {});
       for (const row of run.candidates) {
         if (signal.aborted) throw fail(499, 'Stopped.');
         row.status = 'running'; row.startedAt = now(); await save(run);

@@ -34,10 +34,6 @@ const PROJECT_FILE = /^[a-f0-9-]{36}\.json$/;
 const MAX_SCENES = 96, MAX_CLIPS = 500, MAX_CLIP_NAMES = 1000, MAX_HIDDEN_JOBS = 2000, MAX_CANDIDATES = 40, MAX_PROJECTS = 300, MAX_BYTES = 32 * 1024 * 1024;
 const SETTINGS = new Set(['recipeId', 'sampler', 'mode', 'prompt', 'negativePrompt', 'width', 'height', 'frames', 'fps', 'seed', 'steps', 'cfg', 'memoryMode', 'generateAudio', 'models', 'loras', 'sourceId', 'lastSourceId', 'guideSourceId', 'guideAudioSourceId', 'referenceSourceIds', 'referenceVideoSourceIds', 'referenceAudioSourceIds', 'refImageSize', 'samplingProfileId', 'decodingProfileId', 'output', 'contextWindows']);
 const FORMATS = new Set(['mp4', 'webm', 'avi', 'webp']);
-function autoRelease(value = true) {
-  if (typeof value !== 'boolean') throw fail(400, 'Choose whether to release memory after generation.');
-  return value;
-}
 function saveKind(value = 'auto') {
   if (!['auto', 'manual'].includes(value)) throw fail(400, 'Choose automatic or manual work saving.');
   return value;
@@ -245,7 +241,7 @@ function appendTake(scene, candidate) {
 export async function createComfyVideoProjects({
   memoryHistory,
   directory, getEnvironment, generate, getJob, listJobs, cancelJob, media, sources,
-  releaseMemory, prepareTakeInspection, validateUpscale,
+  prepareTakeInspection, validateUpscale,
   validateExecutionBinding, onActivity, assertModelNoticeAcknowledged,
   pollMs = 1500, persistRename = rename,
   loadDirectorVerification = () => import('./comfy-video-director-verification.mjs'),
@@ -441,7 +437,8 @@ export async function createComfyVideoProjects({
       if (typeof project.savedAt !== 'string' || !Number.isFinite(Date.parse(project.savedAt)) || project.deletedAt !== null && (typeof project.deletedAt !== 'string' || !Number.isFinite(Date.parse(project.deletedAt)))) throw new Error('Invalid saved work metadata.');
     } catch { throw fail(503, `The saved video project ${filename} has invalid saved work metadata. Its file has been preserved.`); }
     for (const scene of project.scenes) numberTakes(scene);
-    project.autoReleaseMemory = autoRelease(project.autoReleaseMemory);
+    // Saved before the shared memory owner: the old per-project release switch is no longer used.
+    delete project.autoReleaseMemory;
     try {
       const track = normalizeAudioTrack(project.audioTrack);
       project.audioTrack = track ? { ...normalizeAudioTrack(track, { duration: project.audioTrack.sourceInfo?.duration }), sourceInfo: audioSourceInfo(project.audioTrack.sourceInfo) } : null;
@@ -755,7 +752,7 @@ export async function createComfyVideoProjects({
       const id = randomUUID(), timestamp = now();
       const rows = body.scenes || [{ id: randomUUID(), name: 'Scene 1', settings: body.draft || {}, random: body.random !== false }];
       const clips = await normalizeClips(environmentId, body.clips || []);
-      const project = { schemaVersion: 2, id, environmentId, name: label(body.name, 'Untitled video'), autoReleaseMemory: autoRelease(body.autoReleaseMemory), revision: 1, saveKind: saveKind(body.saveKind), savedAt: timestamp, deletedAt: null, createdAt: timestamp, updatedAt: timestamp, scenes: await normalizeScenes(environmentId, rows), clips, timeline: await normalizeTimeline(environmentId, body.timeline || [], clips, MAX_SCENES, []), audioTrack: await normalizeProjectAudioTrack(environmentId, body.audioTrack), clipNames: [], hiddenJobIds: [], run: null, runs: [], exports: [] };
+      const project = { schemaVersion: 2, id, environmentId, name: label(body.name, 'Untitled video'), revision: 1, saveKind: saveKind(body.saveKind), savedAt: timestamp, deletedAt: null, createdAt: timestamp, updatedAt: timestamp, scenes: await normalizeScenes(environmentId, rows), clips, timeline: await normalizeTimeline(environmentId, body.timeline || [], clips, MAX_SCENES, []), audioTrack: await normalizeProjectAudioTrack(environmentId, body.audioTrack), clipNames: [], hiddenJobIds: [], run: null, runs: [], exports: [] };
       if (executionBinding) project.executionBinding = clone(executionBinding);
       if (internal?.influencer) { project.workspace='ai-influencer';project.influencer=clone(internal.influencer); }
       if (internal?.film) { project.workspace = 'film'; project.film = clone(internal.film); }
@@ -853,7 +850,6 @@ export async function createComfyVideoProjects({
       applyClipNames(project);
       checkTimelinePlans(project);
       project.name = label(body.name, project.name);
-      if (body.autoReleaseMemory !== undefined) project.autoReleaseMemory = autoRelease(body.autoReleaseMemory);
       if (requestedKind === 'manual' || authoringFingerprint(project) !== before) {
         project.saveKind = requestedKind;
         project.savedAt = now();
@@ -963,22 +959,6 @@ export async function createComfyVideoProjects({
       project.runs = [...(project.runs || []).filter(run => run.id !== runId), clone(project.run)].slice(-100);
       notify('video-project-run', project, project.run);
     });
-    // Keep loaded weights across scenes; unload only after this entire run is
-    // durably finished and only when the shared Comfy queue is idle.
-    if (finished && !closed && status !== 'interrupted' && result.autoReleaseMemory && releaseMemory) {
-      let released;
-      try {
-        const target = result.run?.executionEnvironmentId || environmentId;
-        if (result.run?.executionBinding) await captureComfyExecutionBinding(validateExecutionBinding, target, result.run.executionBinding);
-        released = await releaseMemory(target);
-      }
-      catch (failure) { released = { requested: false, reason: 'error', error: failure.message }; }
-      return commit(environmentId, projectId, project => {
-        const record = project.runs.find(run => run.id === runId);
-        if (record) record.memoryRelease = released;
-        if (project.run?.id === runId) project.run.memoryRelease = released;
-      }, { bump: false });
-    }
     return result;
   }
   async function runSequence(environmentId, projectId, runId, signal, externalOptions) {
@@ -1490,17 +1470,6 @@ export async function createComfyVideoProjects({
           const record = project.exports.find(item => item.id === exportId); Object.assign(record, exported, { id: exportId, createdAt: record.createdAt, status: 'complete', target, params: clone(params), clips: clone(clips), ...(audioTrack ? { audioTrack: clone(audioTrack) } : {}), ...(upscale ? { upscale: clone(upscale) } : {}), finishedAt: now() });
           notify('video-project-export', project, record);
         });
-        // Native processing has finished and media has durably committed its
-        // export. Release cached weights only after that entire operation.
-        if (upscale && !closed && completed.autoReleaseMemory && releaseMemory) {
-          let released;
-          try {
-            if (executionBinding) await captureComfyExecutionBinding(validateExecutionBinding, executionEnvironmentId, executionBinding);
-            released = await releaseMemory(executionEnvironmentId);
-          }
-          catch (failure) { released = { requested: false, reason: 'error', error: failure.message }; }
-          await commit(environmentId, projectId, project => { const record = project.exports.find(item => item.id === exportId); if (record) record.memoryRelease = released; }, { bump: false }).catch(() => {});
-        }
       } catch (error) {
         await commit(environmentId, projectId, project => {
           const record = project.exports.find(item => item.id === exportId);
@@ -1610,7 +1579,7 @@ export async function createComfyVideoProjects({
   const externalBridge = createExternalDirectorVideoBridge({
     async ensure(environmentId, intent, metadata) {
       const receipt = { reused: false };
-      const project = await create(environmentId, { name: intent.name, autoReleaseMemory: intent.autoReleaseMemory, executionBinding: intent.executionBinding,
+      const project = await create(environmentId, { name: intent.name, executionBinding: intent.executionBinding,
         scenes: [intent.scene], timeline: [], clips: [] }, { externalDirector: metadata, receipt });
       return { project, reused: receipt.reused };
     },

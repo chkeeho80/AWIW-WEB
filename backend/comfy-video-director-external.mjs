@@ -26,7 +26,7 @@ export function externalDirectorVideoIntent(value) {
     || !plain(scene.settings) || ['sourceId', 'lastSourceId', 'guideSourceId'].some(name => scene.settings[name] !== undefined && !ID.test(scene.settings[name])))
     throw fail(400, 'External Director admission currently needs one fixed-seed independent cut scene.');
   const intent = { ...key, scene: copy(scene), ...(value.executionBinding === undefined ? {} : { executionBinding: copy(value.executionBinding) }),
-    name: value.name ?? 'External Director shot', autoReleaseMemory: value.autoReleaseMemory ?? true };
+    name: value.name ?? 'External Director shot' };
   return { intent, metadata: { version: 1, ...key, intentDigest: hash(intent) } };
 }
 export function validateExternalDirectorVideoMetadata(value) {

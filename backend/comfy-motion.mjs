@@ -23,7 +23,6 @@ export const MOTION_FPS = 24;
 // The engine makes 81 frames at a time; a longer stretch is made in pieces that overlap by 5 frames.
 export const MOTION_CHUNK = 81, MOTION_OVERLAP = 5, MOTION_STEP = MOTION_CHUNK - MOTION_OVERLAP;
 export const MOTION_MAX_SECONDS = 30;
-const RELEASE_AFTER_MS = 5 * 60 * 1000;
 const SIZES = { min: 256, max: 1280 };
 const JOB_ID = /^motion_[a-f0-9-]{36}$/;
 
@@ -310,10 +309,10 @@ function execute(binary, args, { input, cwd, limit = 64 * 1024 * 1024, timeoutMs
 }
 const rate = value => { const [a, b = 1] = String(value || 0).split('/').map(Number); return b ? a / b : 0; };
 
-export async function createComfyMotion({ directory, getEnvironment, request, check, submit, cancel, sources, ffmpegPath = tool('ffmpeg'), ffprobePath = tool('ffprobe'), pollMs = 1500, random = Math.random, now = () => new Date(), stockFetch, getOutputLocation, indexVideoAsset, releaseMemory }) {
+export async function createComfyMotion({ directory, getEnvironment, request, check, submit, cancel, sources, ffmpegPath = tool('ffmpeg'), ffprobePath = tool('ffprobe'), pollMs = 1500, random = Math.random, now = () => new Date(), stockFetch, getOutputLocation, indexVideoAsset }) {
   const jobsFile = path.join(directory, 'jobs.json'), work = path.join(directory, 'work');
   const stock = await createMotionStock({ directory: path.join(directory, 'stock'), ...(stockFetch ? { fetch: stockFetch } : {}) });
-  let jobs = [], saving = Promise.resolve(), closed = false, releaseTimer = null; const running = new Map();
+  let jobs = [], saving = Promise.resolve(), closed = false; const running = new Map();
   const ready = (async () => {
     await fs.mkdir(work, { recursive: true });
     try { jobs = JSON.parse(await fs.readFile(jobsFile, 'utf8')); if (!Array.isArray(jobs)) jobs = []; } catch { jobs = []; }
@@ -598,14 +597,7 @@ export async function createComfyMotion({ directory, getEnvironment, request, ch
       try { await make(job, controller.signal); job.status = 'done'; }
       catch (error) { job.status = error.code === 'motion_stopped' ? 'stopped' : 'failed'; job.error = error.message; for (const row of job.steps) if (row.status === 'running') row.status = 'failed'; }
       finally { job.finishedAt = now().toISOString(); running.delete(job.id); save();
-        const tag = job.id.slice(7); await clearInputs(getEnvironment(job.environmentId), [`awiw_motion_base_${tag}.png`, `awiw_motion_scan_${tag}.mp4`, `awiw_motion_ref_${tag}.mp4`, ...Array.from({ length: 4 }, (_, index) => `awiw_motion_ref_${tag}_p${index}.mp4`)]).catch(() => {});
-        // Motion models fill most of the graphics card and system memory. They stay loaded for a few minutes so a next take
-        // starts at once, and go back when nothing of Motion has run in that time.
-        if (typeof releaseMemory === 'function' && ![...running.values()].length) {
-          clearTimeout(releaseTimer); const environmentId = job.environmentId;
-          releaseTimer = setTimeout(() => { if (!closed && ![...running.values()].length) Promise.resolve(releaseMemory(environmentId)).catch(() => {}); }, RELEASE_AFTER_MS);
-          releaseTimer.unref?.();
-        } }
+        const tag = job.id.slice(7); await clearInputs(getEnvironment(job.environmentId), [`awiw_motion_base_${tag}.png`, `awiw_motion_scan_${tag}.mp4`, `awiw_motion_ref_${tag}.mp4`, ...Array.from({ length: 4 }, (_, index) => `awiw_motion_ref_${tag}_p${index}.mp4`)]).catch(() => {}); }
     })();
     return view(job);
   }
@@ -756,7 +748,8 @@ export async function createComfyMotion({ directory, getEnvironment, request, ch
   const get = async (environmentId, id) => { await ready; return view(find(environmentId, id)); };
   const stop = async (environmentId, id) => { await ready; const job = find(environmentId, id); running.get(job.id)?.abort(); return view(job); };
   const file = async (environmentId, id) => { await ready; const job = find(environmentId, id); if (!job.result) throw fail(404, 'This video is not ready.'); return fs.readFile(path.join(work, `${job.id}.result.mp4`)); };
-  return { catalog, start, get, stop, file, handle, list: environmentId => jobs.filter(row => row.environmentId === environmentId).map(view),
+  // Motion models stay loaded between takes; the shared memory owner lets them go once nothing has used ComfyUI for a while.
+  return { busy: environmentId => jobs.some(row => running.has(row.id) && (!environmentId || row.environmentId === environmentId)), catalog, start, get, stop, file, handle, list: environmentId => jobs.filter(row => row.environmentId === environmentId).map(view),
     busy: environmentId => [...running.keys()].some(id => jobs.find(row => row.id === id)?.environmentId === environmentId),
-    async close() { closed = true; clearTimeout(releaseTimer); for (const controller of running.values()) controller.abort(); await saving; } };
+    async close() { closed = true; for (const controller of running.values()) controller.abort(); await saving; } };
 }
