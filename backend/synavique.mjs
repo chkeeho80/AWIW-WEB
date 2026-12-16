@@ -524,6 +524,7 @@ export async function createSynaviqueService({ dataDir, memoryHistory, workMemor
     if (missing.length) throw synaviqueError(`${missing.join(', ')} CLI의 구독 로그인을 확인해 주세요. 시나비크는 API 키로 자동 전환하지 않습니다.`, 409, 'CLI_NOT_READY');
     const user = store.addMessage(roomId, { role: 'user', content, attachments,
       execution: { runId: run.id, followupVersion: 3, target, requestedProviders: requested, taskScope: task.scope } });
+    handoff.accepted(workLink);
     let explanation;
     questions.drop(roomId);
     if (isWorkspaceRequest() && run.reminique?.mode==='auto') {

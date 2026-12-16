@@ -1,6 +1,6 @@
 import { reasonLabel } from './reminique-labels.js';
 import { propose } from './reminique-connections.js';
-import { decisionQuestion } from './reminique-decisions.js';
+import { decisionQuestion, sameDecisionTopic } from './reminique-decisions.js';
 import { byRecall, resting, recallLabel, recallIntent, renderRecall } from './reminique-recall.js';
 
 const areas={'composer/video':'video','composer/image':'image','composer/music':'music','composer/voice':'voice',
@@ -130,7 +130,7 @@ export function mountContinuity({shell,L,getLocale,available,accept,back,insert,
   }
   function decisions(info,intent,scope){
     if(!scope.work||!info.work)return L('저장한 작품을 열고 물어봐 줘. 작품마다 정한 내용이 달라.','Open a saved work so I can check its own decisions.');
-    const rows=info.memories.filter(m=>!m.paused&&['pending','plan'].includes(m.kind)&&(!intent.subject||m.subject===intent.subject));
+    const rows=info.memories.filter(m=>!m.paused&&['pending','plan'].includes(m.kind)&&(!intent.subject||sameDecisionTopic(m.subject,intent.subject)));
     const list=groups(rows).filter(g=>g.current||intent.subject||intent.expanded);
     if(!list.length)return L('이 작품에서 아직 확인할 수 있는 결정이 없어.','I can’t find a decision for that in this work yet.');
     return {render(parent){
@@ -143,6 +143,8 @@ export function mountContinuity({shell,L,getLocale,available,accept,back,insert,
         const heading=element(item,'strong',label);
         if(current)element(heading,'small','  '+stamp(current));
         if(current)element(item,'span',current.text);
+        if(intent.why&&current&&!current.why)
+          element(item,'small',L('이 결정의 이유는 따로 남아 있지 않아.','No reason was recorded for this decision.'));
         trail(item,past,intent.expanded||!current);
       }
     }};

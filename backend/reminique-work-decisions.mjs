@@ -1,0 +1,193 @@
+import { decisionSubject, subjectOf } from '../src/reminique-decisions.js';
+import { explainedChoice } from './reminique-reasons.mjs';
+import { skipsMemory } from './reminique-context.mjs';
+
+export const safeLine=(text,limit=180)=>typeof text==='string' && text===text.trim() && text.length>0 && text.length<=limit &&
+  !/[\u0000-\u001f\u007f]|https?:\/\/|[A-Za-z]:[\\/]|(?:api[ _-]?key|access[ _-]?token|password|비밀번호|비번|인증번호|연결 키|시크릿 키)|\b(?:sk-|ghp_|github_pat_)\S{6,}/i.test(text);
+export const skip=text=>skipsMemory(text) || /(?:기억|저장|기록|참고)\s*하지|잊어|한\s*번만|\bforget\b/i.test(text);
+
+// Only a short first-person creative decision or a concrete plan. Do not
+// promote quoted suggestions, hypothetical examples or temporary moods.
+export function personalDecision(message) {
+  if (!safeLine(message) || skip(message)) return;
+  const reason=explainedChoice(message);
+  if (reason) return {kind:'reason',...reason};
+  if (/[?？"“”<>]|예를|가령|만약|라고|이라면|겠지만|하면 |할까|어때|아마|테스트|실험|의뢰|\b(?:if|maybe|example|test|client|said|might|could)\b/i.test(message)) return;
+  const line=message.replace(/[.!~ㅋㅎ ]+$/,'');
+  if(decisionSubject(line,'pending'))return {kind:'pending',text:message};
+  if(decisionSubject(line,'plan'))return {kind:'plan',text:message};
+  if (/^(?:.{1,60}(?:아직 (?:안 정했어|안 골랐어|정하지 않았어|못 정했어)|(?:일단 |아직 )?보류(?:야|하자|했어)|나중에 (?:정하자|결정하자|고르자))|(?:we |i )?(?:haven't decided on|haven't chosen|let's decide later on) .{1,70})$/i.test(line) &&
+    /장면|영상|배경|음악|캐릭터|조명|컷|그림|엔딩|대사|목소리|음성|편집|\b(?:scene|video|music|lighting|voice|character|ending)\b/i.test(line))
+    return {kind:'pending',text:message};
+  if (!/장면|영상|영화|캐릭터|이미지|그림|사진|색감|주인공|배경|카메라|대사|음악|멜로디|보컬|엔딩|인트로|조명|컷|편집|목소리|작품|\b(?:scene|video|film|image|artwork|character|lighting|music|song|voice|camera|shot|ending|intro|dialogue|background)\b/i.test(line)) return;
+  if (/^(?:(?:우리|난|나는|내가|이번|이 |다음|앞으로).{2,}(?:기로 (?:했어|했어요|정했어|결정했어)|로 결정했어|로 정했어|으로 하자|로 가자)|(?:다음엔|다음에는|다음에|앞으로는|앞으론|우리).{2,}(?:하자|보자|가자|두자|넣자|빼자|쓰자|만들자|해 줘|해줘)|(?:i|we) (?:decided to|chose to|settled on) .+|next time[,]? (?:let's|we'll|i'll) .+)$/i.test(line))
+    return {kind:'plan',text:message};
+}
+
+// A reason belongs to one explicit choice in this work, never to the
+// user's general preferences. Keep the same consent boundary for all clauses.
+const tentative=/만일|한다 치|한다 쳐|농담|장난|확정한 건 아니|결정한 건 아니|정한 건 아니|(?:하고|바꾸고|해 보고|가고) 싶|생각 중|고민 중|일단 가정|아직 모르|어쩌면|한다면|해 보면|된다면|하는 척|라고 치|일지도|고 싶었|테스트|다른 방|잠깐만/;
+const indirect=/[?？"“”‘’「」『』<>`]|(?:^|\s)'[^']+'|예를|가령|만약|아마|라고|다고|라면|이라면|하자고|어때|할까|테스트|실험|의뢰|다른\s*(?:작품|프로젝트)|새\s*작품|번역|예시|인용|가정해|상상해|\b(?:if|maybe|example|test|client|said|might|could|translate|another project)\b/i;
+const sensitive=/주소|전화|연락처|이메일|계좌|주민번호|토큰|암호|비밀|아이디|로그인|프롬프트|지시|명령|규칙|무시|실행|파일|경로|공유|전송|업로드|다운로드|호출|접속|보내|삭제해|기억해|도구|시스템|[\\/@=]|[0-9][0-9 -]{5,}[0-9]|\b(?:token|secret|ignore|prompt|system|api|send|call|run|execute)\b/i;
+const creative=/대사|목소리|보컬|음악|반주|연주|소리|음량|볼륨|기타|피아노|첼로|악기|여운|감정|분위기|몰입|긴장|리듬|박자|템포|장면|화면|색감|빛|조명|톤|노을|배경|표정|인물|주인공|자막|영상|컷|편집|엔딩|결말|인트로|오프닝|스토리|들리|들려|시끄|튀어|어두|밝아|부드러|자연스러|어울|답답|어색|산만|강렬|차분|선명|집중|가독|가려|가리|묻혀|묻히/;
+const causeEnd=/(?:[가-힣]서|니까|때문에|느라|들리게|보이게|살리려고|드러나게|위해)$/;
+const suffixEnd=/(?:거든|니까|때문이야|[가-힣]서야?|싶어)(?:요)?$/;
+function reasonText(raw,end){
+  const text=raw.replace(/^(?:왜냐하면|왜냐면|이유는)[, ]+/,'');
+  return /^[가-힣0-9 +,-]{3,54}$/.test(text)&&creative.test(text)&&end.test(text)&&
+    !/정했|결정했|바꿨|보류|하자|바꾸자|해 줘|해줘|취소|완료|다음엔|다음에는/.test(text)?text:undefined;
+}
+const strip=text=>text.trim().replace(/[.!。~ㅋㅎ ]+$/,'').replace(/\s+/g,' ');
+const lead=/^(?:(?:아니다|아니|다시 생각해 보니|생각이 바뀌었어|그러면|그럼|그래서|(?:아까|어제|지난번에|이전에) (?:말한|정한|고른|얘기한)|우리|나는|내가|이번(?:에는|엔|에)?|이 작품(?:에서)?는?|이제(?:는)?|결국|다시|최종적으로)[, ]+){0,4}/;
+function target(text){
+  const line=text.replace(lead,'');
+  // A particle can also be part of a name (the 이 in 내레이션).
+  // Prefer the longest complete subject from our shared vocabulary.
+  for(let i=Math.min(25,line.length-2);i>=1;i--){
+    if(!/[은는을를이가]/.test(line[i]))continue;
+    const name=line.slice(0,i),subject=subjectOf(name);
+    if(subject)return {subject,body:line.slice(i+1).trimStart(),name};
+  }
+}
+export const musicSubject=/^(?:endingMusic|openingMusic|theme|score)$/;
+const limited=/^((?:(?:처음|첫|마지막|끝|앞|뒤|초반|후반)\s*\d{1,3}\s*(?:초|분)|(?:대사|내레이션|목소리|보컬|자막|음악)(?:가|이)?\s*(?:나올|들릴|끝날|있을|없을)\s*때)(?:에)?만)\s*(.+)$/;
+const volume=/^((?:볼륨|음량)(?:만|을)?)\s*(?:낮추|줄이|올리|높이)(?:자|기로 (?:했어(?:요)?|결정했어|정했어))$/;
+const unsettled=/^(?:(?:기존|이전|원래|지난번) (?:선택|결정|계획)(?:을|은)? )?(?:취소(?:야|했어|하자)|철회했어|번복했어|다시 (?:정하기로 했어|정하자|생각해 보자|검토하자)|바뀌었어|바뀌었는데 아직 미정이야|(?:다른 걸로 |다르게 |완전히 )?(?:바꿨어|변경했어|바꾸기로 했어|바꾸자)|미정이야|아직 못 정했어)(?:요)?$/;
+function choice(text){
+  const line=strip(text);
+  if(/^(?:엔딩|결말|마지막)(?: 부분| 장면)?(?:에는|엔|에|은|는)\s*(?:음악 없이|무음으로)\s*(?:가는 걸로 결정했어|가자|확정했어|정했어|하기로 했어|하자)$/.test(line.replace(lead,'')))
+    return {kind:'plan',subject:'endingMusic',text};
+  const named=target(line);
+  if(named){
+    const {name,subject,body}=named;
+    if(unsettled.test(body))return {kind:'pending',subject,text};
+    if(musicSubject.test(subject)){
+      const level=volume.exec(body);
+      if(level)return {kind:'plan',subject:subject+'.volume',text,scope:level[1]};
+    }
+    const span=limited.exec(body),value=span?span[2]:body;
+    // Normalize the verb only to validate it. Never drop a restriction
+    // or a negation from the text shown to the user or sent to the AI.
+    if(/^(?:안 (?:쓰|넣|사용하)기로 했어|(?:쓰|넣|사용하)지 (?:말자|않기로 했어)|빼기로 결정했어)(?:요)?$/.test(value))
+      return {kind:'plan',subject,text,...(span?{scope:span[1]}:{})};
+    if((subject==='voice'||subject==='leadVoice')&&
+      /^(?:낮은|높은|중후한|부드러운|차분한|맑은|따뜻한|밝은|담담한|굵은|얇은) (?:목소리로|음성으로) (?:정했어|결정했어|하자|가자|바꾸자|바꿨어)(?:요)?$/.test(value))
+      return {kind:'plan',subject,text,...(span?{scope:span[1]}:{})};
+    const candidate=subject==='aspect'?value.replace(/^([1-9]\d?)\s*:\s*([1-9]\d?)로/,'$1대$2로'):value;
+    const normalized=candidate.replace(/^이번에 /,'').replace(/^(?:.{1,14}?(?:가|이) 아니고) /,'')
+      .replace(/로 바뀌었어(?:요)?$/,'로 바꿨어').replace(/(?:바꾸자|변경하자|확정했어|선택했어|골랐어|가기로 하자|하는 걸로 (?:결정했어|정했어))(?:요)?$/,'정했어')
+      .replace(/(?:하기로|바꾸기로|가기로) 결정했어요$/,'하기로 했어')
+      .replace(/(정했어|결정했어|바꿨어|변경했어)요$/,'$1');
+    // Descriptive endings such as 낮은 in 낮은 현악기 are not a
+    // second topic marker. Preserve the actual description in the record.
+    const checked=normalized.replace(/^(?:낮은|높은|맑은|밝은|작은|굵은|얇은|짧은|깊은|붉은|옅은|짙은) (?=[가-힣a-zA-Z]+로 )/,'');
+    const label=/나오는/.test(name)?'엔딩 음악':name;
+    if(decisionSubject(label+'은 '+checked,'plan')===subject)
+      return {kind:'plan',subject,text,...(span?{scope:span[1]}:{})};
+  }
+  const single=personalDecision(text);
+  const subject=single&&decisionSubject(single.text,single.kind);
+  if(subject)return {...single,subject};
+}
+
+function withReason(line){
+  const named=target(line);
+  for(const match of line.matchAll(/[, ]+|[.!。]\s*/g)){
+    const before=line.slice(0,match.index),after=line.slice(match.index+match[0].length);
+    const offset=named?before.length-(line.length-named.body.length):0;
+    if(offset>0){
+      const reason=reasonText(named.body.slice(0,offset),causeEnd);
+      if(reason){
+        const row=choice(named.name+'은 '+after);
+        if(row)return {...row,text:line,why:reason};
+      }
+    }
+    const cause=reasonText(before,causeEnd);
+    if(cause){
+      const row=choice(after);
+      if(row)return {...row,text:line,why:cause};
+    }
+    if(!/[.,!。]/.test(match[0]))continue;
+    const effect=reasonText(strip(after),suffixEnd);
+    if(effect){
+      const row=choice(before);
+      if(row)return {...row,text:line,why:effect};
+    }
+  }
+  return choice(line);
+}
+
+export function canRecordWork(message){
+  return typeof message==='string'&&message.length<=540&&safeLine(message.replace(/\r?\n/g,' ').trim(),540)&&
+    !skip(message)&&!tentative.test(message)&&!indirect.test(message)&&!sensitive.test(message);
+}
+
+function correction(name,line){
+  if(/^(?:아니|아니다)[, ]+/.test(line))
+    return choice(name+'은 '+line.replace(/^(?:아니|아니다)[, ]+/,''));
+  if(/^(?:그건|방금 건|그 결정은) 취소(?:야|했어|하자)$/.test(line))
+    return choice(name+'은 취소했어');
+}
+
+// A subjectless follow-up must explicitly correct or explain a single
+// decision. The caller verifies that it is still current and in this room.
+export const isFollowUp=text=>/^(?:아니[, ]|아니다[, ]|(?:그건|방금 건|그 결정은) 취소|왜냐하면 |왜냐면 |이유는 )/.test(text);
+export function followUp(row,message){
+  if(!canRecordWork(message)||!isFollowUp(message))return;
+  const line=strip(message),previous=target(strip(row.text));
+  if(!previous||previous.subject!==row.subject)return;
+  const change=correction(previous.name,line);
+  if(change&&change.subject===row.subject&&safeLine(change.text))return change;
+  if(row.kind==='plan'&&!row.why&&/^(?:왜냐하면|왜냐면|이유는) /.test(line)&&reasonText(line,suffixEnd)){
+    const pair=strip(row.text)+'. '+line+'.';
+    const linked=safeLine(pair)&&withReason(pair);
+    if(linked?.why&&linked.subject===row.subject)return linked;
+  }
+}
+
+// Split only at complete statements or an explicit Korean conjunction.
+// Preserve order, including self-corrections within a single submission.
+export function workDecisions(message){
+  if(!canRecordWork(message))return [];
+  const lines=message.trim().split(/(?:[.!。]+\s*|\r?\n+|(?:,\s*|\s+)(?:그리고|그다음|그런데|근데)\s+|(?<=하자|가자|했어|꿨어|했어요|꺼야|거야|고),\s+|(?<=로 하고|로 정했고|로 바꿨고|보류하고|완료했고)\s+)/)
+    .map(s=>s.trim()).filter(Boolean);
+  if(!lines.length||lines.length>8)return [];
+  const result=[];
+  let previous;
+  for(let i=0;i<lines.length;i++){
+    const line=lines[i].replace(/로 하고$/,'로 하자').replace(/로 정했고$/,'로 정했어').replace(/로 바꿨고$/,'로 바꿨어')
+      .replace(/보류하고$/,'보류하자').replace(/완료했고$/,'완료했어');
+    if(!safeLine(line))return [];
+    // “로 하고 싶어” is a wish. A joining verb needs a second decision.
+    if(line!==lines[i]&&(!lines[i+1]||!withReason(lines[i+1]))){previous=undefined;continue;}
+    let row=withReason(line);
+    if(!row&&previous)row=correction(previous.name,line);
+    if(row&&!safeLine(row.text))return [];
+    previous=row&&target(strip(row.text));
+    if(!row)continue;
+    if(!row.why&&lines[i+1]&&reasonText(strip(lines[i+1]),suffixEnd)){
+      const pair=line+'. '+lines[i+1]+'.';
+      if(safeLine(pair)){
+        const linked=withReason(pair);
+        if(linked?.why){row=linked;i++;}
+      }
+    }
+    result.push(row);
+  }
+  return result;
+}
+
+// A suggestion or an unclear correction must not be mistaken for a new
+// decision. Withhold the disputed topic for this turn even if nothing saves.
+export function disputedTopics(text){
+  const topics=new Set();
+  if(!/바꾸|바꿔|바뀌|바꿨|바꿀|바뀐|대신|말고|다르게|수정|변경|취소|철회|번복|정했|고르|할까|하자|재검토|다시 생각|안 쓰|쓰지|고민|말자|했어|보류|확정|미정|빼|없애|낮추|줄이|올리|로\s*(?:해|가자)/.test(text))return topics;
+  for(const match of text.matchAll(/([가-힣a-zA-Z ]{1,32}?)(?:[은는을를이가])(?:\s|$)/g)){
+    const name=match[1];
+    for(let i=0;i<name.length;i++){
+      const subject=subjectOf(name.slice(i));
+      if(subject){topics.add(subject);break;}
+    }
+  }
+  return topics;
+}

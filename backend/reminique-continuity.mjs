@@ -1,9 +1,11 @@
 import { randomUUID } from 'node:crypto';
-import { explainedChoice, isObjection } from './reminique-reasons.mjs';
-import { mentionedTopics, skipsMemory } from './reminique-context.mjs';
+import { isObjection } from './reminique-reasons.mjs';
+import { mentionedTopics } from './reminique-context.mjs';
 import { isWorkspaceRequest } from './reminique-assist.mjs';
 import { validWork } from './reminique-works.mjs';
 import { createPersonality } from './reminique-personality.mjs';
+import { canRecordWork, followUp, musicSubject, personalDecision, safeLine, skip, workDecisions } from './reminique-work-decisions.mjs';
+export { personalDecision } from './reminique-work-decisions.mjs';
 import { decisionSubject, workStep } from '../src/reminique-decisions.js';
 import { earliestRecall, firstRecalled, isResting, recallOf, reinforced } from './reminique-recall.mjs';
 
@@ -11,32 +13,11 @@ const day=86400000;
 const fail=(statusCode,message)=>Object.assign(new Error(message),{statusCode});
 const invalid=()=>fail(400,'Invalid memory request.');
 const stale=()=>fail(409,'Memory settings have changed.');
-const safeLine=text=>typeof text==='string' && text===text.trim() && text.length>0 && text.length<=180 &&
-  !/[\u0000-\u001f\u007f]|https?:\/\/|[A-Za-z]:[\\/]|(?:api[ _-]?key|access[ _-]?token|password|비밀번호|비번|인증번호|연결 키|시크릿 키)|\b(?:sk-|ghp_|github_pat_)\S{6,}/i.test(text);
-const skip=text=>skipsMemory(text) || /(?:기억|저장|기록|참고)\s*하지|잊어|한\s*번만|\bforget\b/i.test(text);
 const areas=new Set(['home','assets','composer','character','director','edit','synavique','reminique','comfy','settings','civitai','other']);
 const labels={
   direction:{portrait:'vertical video',landscape:'horizontal video'},imageShape:{portrait:'vertical images',landscape:'horizontal images'},
   duration:{short:'short clips',long:'long clips'},tempo:{fast:'fast music',slow:'slow music'},sound:{silent:'silent video'},
 };
-
-// Only a short first-person creative decision or a concrete plan. Do not
-// promote quoted suggestions, hypothetical examples or temporary moods.
-export function personalDecision(message) {
-  if (!safeLine(message) || skip(message)) return;
-  const reason=explainedChoice(message);
-  if (reason) return {kind:'reason',...reason};
-  if (/[?？"“”<>]|예를|가령|만약|라고|이라면|겠지만|하면 |할까|어때|아마|테스트|실험|의뢰|\b(?:if|maybe|example|test|client|said|might|could)\b/i.test(message)) return;
-  const line=message.replace(/[.!~ㅋㅎ ]+$/,'');
-  if(decisionSubject(line,'pending'))return {kind:'pending',text:message};
-  if(decisionSubject(line,'plan'))return {kind:'plan',text:message};
-  if (/^(?:.{1,60}(?:아직 (?:안 정했어|안 골랐어|정하지 않았어|못 정했어)|(?:일단 |아직 )?보류(?:야|하자|했어)|나중에 (?:정하자|결정하자|고르자))|(?:we |i )?(?:haven't decided on|haven't chosen|let's decide later on) .{1,70})$/i.test(line) &&
-    /장면|영상|배경|음악|캐릭터|조명|컷|그림|엔딩|대사|목소리|음성|편집|\b(?:scene|video|music|lighting|voice|character|ending)\b/i.test(line))
-    return {kind:'pending',text:message};
-  if (!/장면|영상|영화|캐릭터|이미지|그림|사진|색감|주인공|배경|카메라|대사|음악|멜로디|보컬|엔딩|인트로|조명|컷|편집|목소리|작품|\b(?:scene|video|film|image|artwork|character|lighting|music|song|voice|camera|shot|ending|intro|dialogue|background)\b/i.test(line)) return;
-  if (/^(?:(?:우리|난|나는|내가|이번|이 |다음|앞으로).{2,}(?:기로 (?:했어|했어요|정했어|결정했어)|로 결정했어|로 정했어|으로 하자|로 가자)|(?:다음엔|다음에는|다음에|앞으로는|앞으론|우리).{2,}(?:하자|보자|가자|두자|넣자|빼자|쓰자|만들자|해 줘|해줘)|(?:i|we) (?:decided to|chose to|settled on) .+|next time[,]? (?:let's|we'll|i'll) .+)$/i.test(line))
-    return {kind:'plan',text:message};
-}
 
 // Page by subject, so the latest decision and every previous version stay
 // together even if the search only matched an older wording.
@@ -103,7 +84,7 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
     return statement.all(...args).map(({content,...row})=>{
       const {retired,uses,priority,...record}=JSON.parse(content);
       const item={...row,...record};
-      const subject=item.workKey&&decisionSubject(item.text,item.kind);
+      const subject=item.workKey&&(item.subject??decisionSubject(item.text,item.kind));
       if(subject){
         const key=JSON.stringify([item.workKey,subject]);
         item.subject=subject;
@@ -125,18 +106,41 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
   function allowed(record,state,reasons) {
     if (!state.active) return false;
     if (record.kind==='reason') return record.cause!=='corrected' && reasons.enabled && !state.omitted.has(record.topic);
+    if(musicSubject.test(record.subject?.split('.')[0])&&
+      (state.omitted.has('tempo')||state.omitted.has('sound')))return false;
+    if(['voice','leadVoice'].includes(record.subject)&&state.omitted.has('sound'))return false;
     return ![...mentionedTopics(record.text)].some(topic=>state.omitted.has(topic));
+  }
+  // A compound message either reaches the journal together or not at all.
+  function transaction(fn){
+    if(db.isTransaction)return fn();
+    db.exec('BEGIN IMMEDIATE');
+    try{const result=fn();db.exec('COMMIT');return result;}
+    catch(error){db.exec('ROLLBACK');throw error;}
+  }
+  function reserve(count){
+    const start=Math.max(Date.now(),lastDecisionAt+1);
+    lastDecisionAt=start+count-1;
+    return start;
+  }
+  function saveWork(rows,key,area,at,state){
+    const accepted=rows.filter(row=>allowed(row,state));
+    if(!accepted.length)return;
+    return transaction(()=>{
+      let result;
+      for(const [i,row] of accepted.entries())result=save({...row,workKey:key},area,at+i);
+      return result;
+    });
   }
   // Store the bounded reinforcement history with its source so forgetting
   // removes it too. Keep the original date and identity of dream evidence.
   function updateRecall(row,change) {
     const record=JSON.parse(db.prepare('SELECT content FROM companion_memories WHERE id=?').get(row.id).content);
     if(!change(record))return;
-    db.exec('BEGIN IMMEDIATE');
-    try{
+    transaction(()=>{
       db.prepare('UPDATE companion_memories SET content=? WHERE id=?').run(JSON.stringify(record),row.id);
-      bump.run();db.exec('COMMIT');
-    }catch(error){db.exec('ROLLBACK');throw error;}
+      bump.run();
+    });
   }
   function reuse(row,at){
     if(row.recall.mode==='rest')return;
@@ -166,11 +170,13 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
       return record.kind;
     }
     const id=prior?.id??randomUUID();
-    db.exec('BEGIN IMMEDIATE');
-    try {
-      if(finished){
+    transaction(()=>{
+      // A mix adjustment belongs to the selection in force at the time.
+      // Do not carry it into a different track or a withdrawn decision.
+      const obsolete=finished?'next':musicSubject.test(record.subject)&&!record.scope?record.subject+'.volume':null;
+      if(obsolete){
         const retire=db.prepare("UPDATE companion_memories SET content=json_set(content,'$.retired',1) WHERE id=?");
-        for(const row of all)if(row.subject==='next'&&row.at<=at)retire.run(row.id);
+        for(const row of all)if(row.subject===obsolete&&row.at<=at)retire.run(row.id);
       }
       if(record.kind==='reason'&&record.cause==='personal'){
         db.prepare("UPDATE companion_memories SET content=json_set(content,'$.cause','corrected') "+
@@ -179,8 +185,8 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
       }
       db.prepare('INSERT OR REPLACE INTO companion_memories VALUES(?,?,?,?,?)')
         .run(id,at,area,record.kind,JSON.stringify(record));
-      bump.run();db.exec('COMMIT');
-    } catch (error) {db.exec('ROLLBACK');throw error;}
+      bump.run();
+    });
     return record.kind;
   }
   function forget(id){
@@ -204,10 +210,12 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
     if (skip(message)) return;
     const initial=settings();
     if (!initial.active) return;
-    const candidate=personalDecision(message);
-    // Two tabs may finish in the opposite order to the user's decisions.
-    const at=(candidate?.kind==='reason'||(work&&candidate&&decisionSubject(candidate.text,candidate.kind)))?
-      (lastDecisionAt=Math.max(Date.now(),lastDecisionAt+1)):undefined;
+    const rows=work?workDecisions(message):[];
+    const single=rows.length?undefined:personalDecision(message);
+    const local=single&&(!work||single.kind==='reason'||(canRecordWork(message)&&!/[.!。]\s*\S/.test(message)));
+    const candidate=rows[0]??(local?single:undefined);
+    // Reserve the order before asynchronous work lookup and provider replies.
+    const at=rows.length?reserve(rows.length):candidate?.kind==='reason'?reserve(1):undefined;
     // Exact repetitions count. Inside a longer message, require both the
     // user's explicit insertion and a complete, unchanged line.
     const inserted=new Set(reused),lines=new Set(message.split(/\r?\n/));
@@ -225,7 +233,7 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
       const selected=await works.find(work);
       if(!selected) return;
       workKey=selected.key;
-      if(candidate)candidate.workKey=workKey;
+      if(candidate&&!rows.length)candidate.workKey=workKey;
     }
     const talks=await conversations();
     signal.throwIfAborted();
@@ -275,6 +283,7 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
           if(eligible.some(row=>row.text===message))return;
         }
         if (!candidate) return;
+        if(rows.length)return live&&saveWork(rows,workKey,area,at,live.state);
         if (live && allowed(candidate,live.state,live.reasons)) {
           const {clarified,...record}=candidate;
           const result=save(record,area,at);
@@ -447,12 +456,23 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
   // Use the same journal, revocation rules and subject order as the companion.
   // Only accepted user messages can reach this internal, room-bound writer.
   function rememberDecision(workKey,text,revision){
+    return rememberTurn(workKey,text,revision)?.kind;
+  }
+  function rememberTurn(workKey,text,revision,focus){
     const state=settings();
     if(!state.active||state.auto.revision!==revision)return;
-    const row=personalDecision(text);
-    if(!row||!decisionSubject(row.text,row.kind)||!allowed(row,state))return;
-    const at=lastDecisionAt=Math.max(Date.now(),lastDecisionAt+1);
-    return save({...row,workKey},'synavique',at);
+    const rows=workDecisions(text);
+    if(!rows.length&&focus?.workKey===workKey&&focus.revision===state.revision){
+      const previous=items(decisions,workKey).find(r=>!r.past&&r.subject===focus.subject);
+      if(previous&&!isResting(previous)&&allowed(previous,state)){
+        const change=followUp(previous,text);
+        if(change)rows.push(change);
+      }
+    }
+    if(!rows.length)return;
+    const kind=saveWork(rows,workKey,'synavique',reserve(rows.length),state);
+    if(!kind)return;
+    return {kind,focus:rows.length===1?{workKey,revision:prefs.get().revision,subject:rows[0].subject}:undefined};
   }
   function preferenceSignals(){
     const state=settings();
@@ -463,7 +483,7 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
         return topic&&!state.omitted.has(topic)&&cause!=='corrected'?[{topic,value,cause,at}]:[];
       });
   }
-  return {prepare,handle,snapshot,dreamTurn,rememberDecision,preferenceSignals,enabled:()=>settings().active,
+  return {prepare,handle,snapshot,dreamTurn,rememberDecision,rememberTurn,preferenceSignals,enabled:()=>settings().active,
     character:(request,experiences)=>personality.handle(request,journal,experiences),
     localVoice:async events=>personality.local(await journal(),events)};
 }
