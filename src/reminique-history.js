@@ -97,7 +97,37 @@ export function createHistoryPanel({panel,trigger,signal,esc,button,symbol,categ
       ?L('이름은 현재 기준이에요. 기존 기록은 저장 시각이나 대화에서 가져왔어요.','Current names are shown. Earlier entries come from exports and chats.')
       :L('새 경험을 기록하지 않아요. 기존 기록은 유지돼요.','New events are paused. Existing entries are kept.');
   }
-  async function load(more=false,toggle=false,clear=false,writerMode='') {
+  function showRecovery(notice,data){
+    const {pending=0,missing=0,acknowledged=0,recovered=0,blocked=false}=data.recovery||{};
+    const messages=[];
+    if(data.partial||data.incomplete&&!data.recovery)
+      messages.push(L('일부 기록을 확인하지 못했어요.','Some records are unavailable.'));
+    if(blocked)messages.push(L('복구 저장소를 열 수 없어요.','Recovery storage is unavailable.'));
+    if(pending)messages.push(data.recording
+      ?L(`기록 ${pending}건이 복구를 기다리고 있어요.`,`${pending} events awaiting recovery.`)
+      :L(`기록을 다시 켜면 ${pending}건의 복구를 시도해요.`,`Resume recording to retry ${pending} events.`));
+    if(missing)messages.push(missing>acknowledged
+      ?L(`복구할 수 없는 작업 ${missing-acknowledged}건이 있어 자동 참고를 보류했어요.`,`Automatic recall paused for ${missing-acknowledged} unverifiable changes.`)
+      :L(`미복구 작업 ${missing}건을 확인했어요.`,`Acknowledged ${missing} unrecovered changes.`));
+    if(recovered&&!pending&&!blocked)
+      messages.push(L(`이번 실행에서 기록 ${recovered}건을 복구했어요.`,`Recovered ${recovered} events this session.`));
+    notice.textContent=messages.join(' ');
+    if((pending||blocked)&&data.recording){
+      const retry=document.createElement('button');
+      retry.type='button';retry.dataset.log='retry';retry.textContent=L('복구 다시 시도','Retry recovery');
+      notice.append(' ',retry);
+    }else if(data.recording&&missing>acknowledged&&data.started){
+      const resume=document.createElement('button');
+      resume.type='button';resume.textContent=L('남은 기록으로 계속','Continue with available history');
+      resume.addEventListener('click',()=>{
+        if(window.confirm(L('누락 표시는 남고, 복구하지 못한 작업은 건너뛰어요. 확인된 기록으로 자동 참고를 계속할까요?',
+          'Keep the gap visible and resume automatic recall using the available history?')))
+          void load(false,false,false,'',{action:'acknowledgeGap',missing,started:data.started});
+      });
+      notice.append(' ',resume);
+    }
+  }
+  async function load(more=false,toggle=false,clear=false,writerMode='',acknowledge=null) {
     request?.abort();
     request=new AbortController();
     const req=request.signal;
@@ -139,19 +169,21 @@ export function createHistoryPanel({panel,trigger,signal,esc,button,symbol,categ
           clear?L('AI별 기록을 지웠어요.','AI history cleared.'):'';
         return;
       }
-      const res=await fetch(url+'?'+params,{signal:req,cache:'no-store',...(toggle?{
+      const res=await fetch(url+'?'+params,{signal:req,cache:'no-store',...(toggle||acknowledge?{
         method:'PUT',headers:{'Content-Type':'application/json','X-AWIW-Request':'1'},
-        body:JSON.stringify({recording:!recording}),
+        body:JSON.stringify(acknowledge||{recording:!recording}),
       }:{})});
       if (!res.ok) throw new Error();
       const data=await res.json();
       if (req.aborted) return;
+      if(acknowledge)return load();
       recording=data.recording;
       if (!toggle) {
         items=more?items.concat(data.items):data.items;
         next=data.next;
       }
-      notice.textContent=data.partial||data.incomplete?L('일부 기록을 확인하지 못했어요.','Some records are unavailable.'):'';
+      if(toggle&&recording&&data.recovery?.recovered)return load();
+      showRecovery(notice,data);
       paint();
     } catch {
       if (!req.aborted) notice.innerHTML=`<button type="button" data-log="retry">${L('상태 확인 실패 · 다시 시도','Could not verify · Retry')}</button>`;

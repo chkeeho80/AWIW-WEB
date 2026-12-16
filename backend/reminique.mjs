@@ -91,7 +91,7 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
   function exclude(id, value) {
     memoryHistory?.status();
     if (typeof value !== 'boolean') throw fail(400, 'Choose whether to exclude this picture.');
-    transaction(() => {
+    const apply=()=>transaction(() => {
       if (value) {
         dreams?.impressions.remove(id);
         evaluations.forget(id);
@@ -100,6 +100,8 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
         memoryHistory?.exclude(db,id);
       } else db.prepare('DELETE FROM excluded WHERE asset=?').run(id);
     });
+    if(value&&memoryHistory?.withPending)memoryHistory.withPending(db,apply);
+    else apply();
     if (value) excluded.add(id); else excluded.delete(id);
     if (value) assets.forget(id);
     fingerprint = null;
@@ -385,6 +387,11 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
       const brief = external || path === '/api/reminique/brief';
       const trends = brief || path === '/api/reminique/patterns';
       const history = (trends || flashback || path === '/api/reminique/history') && !!memoryHistory;
+      if(history && path==='/api/reminique/history' && method==='PUT' && body?.action==='acknowledgeGap'){
+        if(!isWorkspaceRequest())throw fail(403,'Use the local memory map.');
+        if(Object.keys(body).length!==3)throw fail(400,'Invalid recovery request.');
+        return {data:memoryHistory.acknowledgeGap(body)};
+      }
       if (history && !flashback && !brief && method==='PUT') return {data:trends?controls.update(body||{}):memoryHistory.setRecording(body?.recording)};
       const match = imageRoute.exec(path);
       if (!match && !space && !history) return null;

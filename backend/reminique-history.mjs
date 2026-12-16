@@ -1,3 +1,4 @@
+import { createHistoryRecovery, historyTransaction } from './reminique-history-recovery.mjs';
 import { DatabaseSync } from 'node:sqlite';
 import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
@@ -111,7 +112,8 @@ function changes(kind, previous, current, started) {
 }
 
 export function createMemoryHistory({dataDir,allowPictureSuggestion,resultAsset,resultAssets,workMedia,videoLibrary,musicLibrary,voiceLibrary,sfxLibrary}) {
-  let db, closed=false, incomplete=false;
+  let db, closed=false;
+  const recovery=createHistoryRecovery(dataDir);
   const signals=createWorkSignals();
   const modelExperience=createModelExperience({open,status,allowPictureSuggestion,resultAsset,resultAssets,workMedia});
   const imageChoices=createImageChoices({open,dataDir,resultAssets,allowPictureSuggestion,scope:modelExperience.imageChoiceScope});
@@ -152,54 +154,78 @@ export function createMemoryHistory({dataDir,allowPictureSuggestion,resultAsset,
       return db;
     } catch (error) { connection.close(); throw error; }
   }
-  function status() {
+  function status(force=false) {
     const row=open().prepare('SELECT * FROM memory_control WHERE id=1').get();
-    return {recording:!!row.recording,started:row.started,incomplete};
+    recovery.recover(db,row,entries=>append(entries).length,force);
+    return {recording:!!row.recording,started:row.started,...recovery.status()};
+  }
+  // A zero-row insert is safe only for a deliberate exclusion or the
+  // original receipt covered by one of the journal's unique indexes.
+  function expectedSkip(owner,action,asset,anchor){
+    if(db.prepare('SELECT 1 FROM excluded WHERE asset IN (?,?)').get(asset,action==='refined'?anchor:''))return true;
+    if(action==='film')return db.prepare("SELECT 1 FROM memory_events WHERE action='film' AND anchor=?").get(anchor);
+    if(action==='refined')return db.prepare("SELECT 1 FROM memory_events WHERE action='refined' AND asset=? AND anchor=?").get(asset,anchor);
+    if(action==='picked'||action==='cast')return db.prepare('SELECT 1 FROM memory_events WHERE action=? AND owner=? AND anchor=?').get(action,owner,anchor);
+    return ['saved','indexed','attached','preview'].includes(action)&&
+      db.prepare('SELECT 1 FROM memory_events WHERE owner=? AND action=? AND asset=? AND anchor=?').get(owner,action,asset,anchor);
+  }
+  // Both live and delayed writes share the same exclusion, uniqueness and
+  // attribution rules. Replay never reruns model evaluations or notifications.
+  function append(entries,live) {
+    const {kind,trial}=live||{};
+    const insert=db.prepare(`INSERT INTO memory_events(at,owner,action,asset,was,now,anchor)
+      SELECT ?,?,?,?,?,?,? WHERE NOT EXISTS (SELECT 1 FROM excluded WHERE asset IN (?,?))
+      ON CONFLICT DO NOTHING`);
+    const saved=[];
+    const restored=new Set(entries.filter(e=>e.action==='restored').map(e=>e.owner));
+    for(const {at,owner,action,asset='',was='',now='',anchor='',contextual} of entries) {
+      const added=insert.run(at,owner,action,asset,was,now,anchor,asset,action==='refined'?anchor:'');
+      if(!added.changes){
+        if(expectedSkip(owner,action,asset,anchor))continue;
+        throw new Error('Missing history entry.');
+      }
+      if(action==='picked'&&contextual){
+        const marker=db.prepare('INSERT INTO memory_contextual_picks(seq) VALUES(?)').run(added.lastInsertRowid);
+        if(!marker.changes)throw new Error('Missing choice context.');
+      }
+      if(action==='picked'&&trial){
+        try { choices.get(trial.domain)?.save(added.lastInsertRowid,trial); }
+        catch { /* Optional predictions never block the real choice. */ }
+      }
+      saved.push({owner,action});
+      if(live && !contextual && (kind||action==='picked') && asset && !restored.has(owner)){
+        try { modelExperience.reuse(kind,action,asset,was,now,owner,added.lastInsertRowid); }
+        catch { /* Optional comparison history must not interrupt the journal. */ }
+      }
+    }
+    return saved;
   }
   // Journal failures must never fail a work save or trigger another generation.
   function record(build,kind,trial) {
-    let began=false;
+    let settings,entries,saved;
+    const at=new Date().toISOString();
     try {
-      const settings=status();
-      if (!settings.recording) return;
-      const entries=build(settings.started);
-      if (!entries.length) return;
-      const at=new Date().toISOString();
-      db.exec('BEGIN IMMEDIATE');
-      began=true;
-      const insert=db.prepare(`INSERT OR IGNORE INTO memory_events(at,owner,action,asset,was,now,anchor)
-        SELECT ?,?,?,?,?,?,? WHERE NOT EXISTS (SELECT 1 FROM excluded WHERE asset IN (?,?))`);
-      const saved=[];
-      const restored=new Set(entries.filter(e=>e.action==='restored').map(e=>e.owner));
-      for (const {owner,action,asset='',was='',now='',anchor='',contextual} of entries) {
-        const added=insert.run(at,owner,action,asset,was,now,anchor,asset,action==='refined'?anchor:'');
-        if (added.changes) {
-          // Keep the real pick in the journal, but never feed a directed
-          // or revealed pick back into settings or model/LoRA preferences.
-          const contextualPick=action==='picked'&&(contextual||(trial&&!independentChoice(trial)));
-          if(contextualPick){
-            db.prepare('INSERT INTO memory_contextual_picks(seq) VALUES(?)').run(added.lastInsertRowid);
-          }
-          if (action==='picked' && trial) {
-            try { choices.get(trial.domain)?.save(added.lastInsertRowid,trial); }
-            catch { /* Optional predictions never block the real choice. */ }
-          }
-          saved.push({owner,action});
-          if (!contextualPick && (kind||action==='picked') && asset && !restored.has(owner)) {
-            try { modelExperience.reuse(kind,action,asset,was,now,owner,added.lastInsertRowid); }
-            catch { /* Optional comparison history must not interrupt the journal. */ }
-          }
-        }
-      }
-      db.exec('COMMIT');
-      began=false;
-      if (kind) signals.observe(kind,saved);
-    } catch {
-      if (began) {
-        try { db.exec('ROLLBACK'); } catch { /* SQLite may have already rolled back. */ }
-      }
-      incomplete=true;
+      settings=status();
+      if(!settings.recording)return;
+      entries=build(settings.started).map(e=>({...e,at,
+        contextual:e.action==='picked'&&!!(e.contextual||(trial&&!independentChoice(trial)))}));
+      if(!entries.length)return;
+      // Later actions wait behind the failed batch to preserve journal order.
+      if(!settings.recovery?.pending&&!settings.recovery?.blocked)
+        saved=historyTransaction(db,()=>append(entries,{kind,trial}));
+    }catch{ /* Retain only facts from a successfully projected save below. */ }
+    if(saved){
+      if(kind)try{signals.observe(kind,saved);}catch{ /* Already committed. */ }
+      return;
     }
+    if(entries){
+      try{
+        const excluded=db.prepare('SELECT 1 FROM excluded WHERE asset IN (?,?)');
+        entries=entries.filter(e=>!excluded.get(e.asset||'',e.action==='refined'?e.anchor:''));
+        if(!entries.length)return;
+      }catch{entries=undefined;}
+    }
+    recovery.retain(settings?.started,at,entries);
   }
   function commit(kind,before,after,resolve) {
     record(since=>{
@@ -243,6 +269,12 @@ export function createMemoryHistory({dataDir,allowPictureSuggestion,resultAsset,
       .all('t:'+room,message,JSON.stringify(assets));
     if(rows.length===assets.length)return rows.map(row=>keyOf(room,row.asset));
   }
+  function acknowledgeGap({started,missing}){
+    const current=status();
+    if(!current.recording||current.started!==started||!recovery.acknowledge(missing))
+      throw failure('Check the current recovery status first.');
+    return status();
+  }
   function setRecording(value) {
     if (typeof value!=='boolean') throw failure('Choose a recording state.');
     open().prepare('UPDATE memory_control SET recording=? WHERE id=1').run(value?1:0);
@@ -250,7 +282,7 @@ export function createMemoryHistory({dataDir,allowPictureSuggestion,resultAsset,
     modelExperience.discardControls();
     discardChoices();
     signals.reset();
-    return status();
+    return status(true);
   }
   // Called in the very same transaction as the exclusion in the live index.
   function exclude(connection,asset) {
@@ -259,14 +291,16 @@ export function createMemoryHistory({dataDir,allowPictureSuggestion,resultAsset,
     discardChoices();
     signals.reset();
     modelExperience.exclude(asset);
-    connection.prepare("DELETE FROM memory_events WHERE asset=? OR owner=? OR (action='refined' AND anchor=?)").run(asset,'a:'+asset,asset);
+    const condition=" WHERE asset=? OR owner=? OR (action='refined' AND anchor=?)";
+    connection.prepare("DELETE FROM memory_events"+condition).run(asset,'a:'+asset,asset);
+    recovery.purge(connection,condition,asset);
     connection.prepare('INSERT OR IGNORE INTO memory_omitted VALUES(?)').run(asset);
   }
 
   function read({graph,sources,talks,excluded,resolve,query,flashback=false,brief=false,patterns,hidden,signatures}) {
     const omitted=new Set(open().prepare('SELECT asset FROM memory_omitted').all().map(row=>row.asset));
     const replay=patterns || (flashback?createFlashback(graph,omitted):null);
-    const settings=status(), scope=query.get('point')||'';
+    const settings=status(!query.get('before')&&!brief&&!patterns&&!flashback), scope=query.get('point')||'';
     if (scope && !/^(?:[at]:[\w-]{1,200}|w:[a-f0-9]{64})$/.test(scope)) throw failure('Invalid memory point.');
     const cursor=query.get('before')||'';
     if (replay && (cursor||scope)) throw failure('This view uses the complete visible history.');
@@ -387,7 +421,8 @@ export function createMemoryHistory({dataDir,allowPictureSuggestion,resultAsset,
   }
   let consent,patterns;
   function allowsReason(revision,topic,question=false) {
-    if (!status().recording || incomplete) return false;
+    const state=status();
+    if (!state.recording || state.incomplete) return false;
     consent??=referenceControls(db);
     patterns??=patternControls(db);
     const prefs=consent.read();
@@ -409,8 +444,8 @@ export function createMemoryHistory({dataDir,allowPictureSuggestion,resultAsset,
       connection.exec('COMMIT');
     }catch(error){connection.exec('ROLLBACK');throw error;}
   }
-  return { commit, message, saved, choice, status, read, setRecording, exclude, allowsReason, clarifyCompanion, signals,
-    choiceReferences,choiceReferenceVersion:()=>referenceVersion,
+  return { commit, message, saved, choice, status, read, setRecording, acknowledgeGap, exclude, allowsReason, clarifyCompanion, signals,
+    withPending:recovery.withPending,choiceReferences,choiceReferenceVersion:()=>referenceVersion,
     allowChoiceReview:allowPictureSuggestion,modelExperience,imageChoices,videoChoices,musicChoices,voiceChoices,sfxChoices,
-    close(){ closed=true; modelExperience.discardControls(); discardChoices(); db?.close(); } };
+    close(){ closed=true; modelExperience.discardControls(); discardChoices(); recovery.close(); db?.close(); } };
 }
