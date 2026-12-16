@@ -1,4 +1,4 @@
-import { getLocale } from './i18n.js';
+import { koEn as L } from './i18n.js';
 import { FAMILY_DESCRIPTIONS } from './model-families.js';
 import { createAssetDelete } from './asset-delete.js';
 import { createAssetMove } from './asset-move.js';
@@ -13,7 +13,6 @@ import { renderLibraryTitle } from './library-title.js';
 // arc above it. Turning the arc (wheel, drag, arrow keys) is the only way of looking around; a LoRA at the
 // front can be opened, which makes it the one in the middle and puts the pictures made with it on the arc.
 // The screen is drawn on a stage 1080 high and scaled to the room it has, so cards keep one readable size.
-const L = (ko, en) => getLocale() === 'ko' ? ko : en;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const WY = 1440, R = 1100, STEP = 7.1 * Math.PI / 180, EASE = 'cubic-bezier(.2,.9,.2,1)';
 const HERO = { y: 492, w: 240, h: 336 };

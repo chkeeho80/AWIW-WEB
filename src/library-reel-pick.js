@@ -1,9 +1,8 @@
 // Library › Videos: choosing what the film shows. It opens from the title at the top left as plain lines over the film:
 // everything, favourites, videos whose file is gone, one folder, one collection, and the order and file type.
 // Choosing a line lays the film again with only those videos. Collections are made and removed here.
-import { getLocale } from './i18n.js';
+import { getLocale, koEn as L } from './i18n.js';
 
-const L = (ko, en) => getLocale() === 'ko' ? ko : en;
 const FORMATS = { video: ['mp4', 'webm', 'mov', 'm4v', 'mkv', 'avi'], audio: ['mp3', 'wav', 'flac', 'm4a', 'ogg', 'opus'] };
 // The same choosing screen serves the videos and the sounds; only the words and the kind asked for differ.
 const WORDS = {

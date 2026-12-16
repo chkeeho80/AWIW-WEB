@@ -1,10 +1,10 @@
-import {getLocale} from './i18n.js';
+import { enKo } from './i18n.js';
 import { escapeHtml as defaultEscapeHtml } from './html-escape.js';
 
 // Record-only cleanup. Physical files always use the separate deletion flow.
 export function createAssetRecordRemoval({request,recordPath=id=>'/api/gallery/images/'+encodeURIComponent(id)+'/record',escapeHtml,onApplied=()=>{},toast=()=>{}}={}){
  const esc = escapeHtml || defaultEscapeHtml;
- const tr=(en,ko)=>getLocale()==='ko'?ko:en;
+ const tr=enKo;
  let dialog=null,items=[],busy=false,results=[],generation=0,opener=null,chosen=new Set();
  // With several records the person chooses which go: all are chosen at first, one row or a whole folder toggles.
  const folderOf=item=>{const path=String(item.path||'');const cut=Math.max(path.lastIndexOf('\\'),path.lastIndexOf('/'));return cut>0?path.slice(0,cut):'';};

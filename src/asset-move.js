@@ -1,10 +1,10 @@
-import {getLocale} from './i18n.js';
+import { enKo } from './i18n.js';
 import {assetOperationRequest,normalizeOperationItems,assetOperationResults} from './asset-operations.js';
 import { escapeHtml as defaultEscapeHtml } from './html-escape.js';
 
 export function createAssetMove({escapeHtml,toast=()=>{},onApplied=()=>{}}={}){
   const esc = escapeHtml || defaultEscapeHtml;
-  const tr=(en,ko)=>getLocale()==='ko'?ko:en;
+  const tr=enKo;
   let dialog=null,items=[],sources=[],folders=[],sourceId='',relativePath='',busy=false,error='',review=null,result=null,opener=null,generation=0;
   const button=(label,action,value='',extra='')=>`<button type="button" class="button" data-move-action="${action}" data-value="${esc(value)}" ${busy?'disabled':''} ${extra}>${label}</button>`;
   const currentPath=()=>{const source=sources.find(item=>item.id===sourceId);return source?(source.path+(relativePath?(/[\\/]$/.test(source.path)?'':source.path.includes('\\')?'\\':'/')+relativePath:'')):'';};

@@ -1,9 +1,8 @@
-import { getLocale } from './i18n.js';
+import { getLocale, enKo as tr } from './i18n.js';
 import { updateTopics, meaningfulUpdateLabel } from './civitai-update-labels.js';
 import { contentRatingSummary } from './civitai-content-ratings.js';
 
 const labels={all:['All','전체'],changelog:['Changelog','변경 기록'],announcement:['Announcements','공지'],justmaier:['JustMaier','JustMaier 글'],civitaiofficial:['CivitaiOfficial','CivitaiOfficial 글'],articles:['Official article','공식 글']};
-const tr=(en,ko)=>getLocale()==='ko'?ko:en;
 const label=key=>labels[key]?.[getLocale()==='ko'?1:0]||key;
 
 // Updates as a front page: everything that is new since the last visit on one sheet,

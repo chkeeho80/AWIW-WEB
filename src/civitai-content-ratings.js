@@ -1,8 +1,7 @@
-import { getLocale } from './i18n.js';
+import { getLocale, enKo as tr } from './i18n.js';
 import { escapeHtml } from './html-escape.js';
 import { appRequest } from './app-request.js';
 
-const tr=(en,ko)=>getLocale()==='ko'?ko:en;
 const escape = escapeHtml;
 export const CONTENT_RATING_OPTIONS=[
   {id:'PG',label:'PG',description:['General audience','전체 이용가']},

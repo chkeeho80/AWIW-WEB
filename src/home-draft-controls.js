@@ -1,8 +1,7 @@
 import { variationPicker } from './reminique-variation.js';
 import { expressionLabel, varyExpression, withExpression } from './reminique-expression-fields.js';
-import { getLocale } from './i18n.js';
+import { getLocale, koEn as L } from './i18n.js';
 
-const L=(ko,en)=>getLocale()==='en'?en:ko;
 const titles={
   shape:['화면 비율','Framing'],seconds:['길이','Duration'],generateAudio:['소리','Sound'],
   bpm:['빠르기','Tempo'],voice:['목소리','Speaker'],

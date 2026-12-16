@@ -1,10 +1,9 @@
-import { getLocale } from './i18n.js';
+import { getLocale, enKo as text } from './i18n.js';
 import { renderIcon } from './icons.js';
 import { escapeHtml } from './html-escape.js';
 import { appRequest } from './app-request.js';
 
 const escape = escapeHtml;
-const text = (en, ko) => getLocale() === 'ko' ? ko : en;
 const READ_REPORTS = ['summary','daily','videos','retention','traffic'];
 const READ_OPERATIONS = new Set(['videos','analytics','video','playlists','items','comments','replies','history']);
 const FINAL_OPERATIONS = new Set(['completed','denied','expired','failed','uncertain']);

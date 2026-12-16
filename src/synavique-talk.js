@@ -5,7 +5,7 @@ import { createCreativeChoice, creativeReceipt } from './synavique-reminique.js'
 import { mountAssistantPairs } from './reminique-prompt-pair.js';
 import { createWorkChoice, handoffReceipt } from './synavique-handoff.js';
 import { createReasonQuestion } from './synavique-questions.js';
-import { getLocale } from './i18n.js';
+import { getLocale, enKo as tr, koEn } from './i18n.js';
 import { renderSynaviqueMarkdown } from './synavique-markdown.js';
 import { synaviquePreviewItem } from './synavique-media-previews.js';
 import { attachmentAccept, attachmentLimits, inspectAttachmentFile, readAttachmentChunk, attachmentChunkBase64 } from './synavique-materials-ui.js';
@@ -14,7 +14,6 @@ import { createImageEditSourcePicker } from './image-edit-source-picker.js';
 const API = '/api/synavique', STORE = 'awiw.synavique.talk.v1';
 // Grok last: it is the one AI whose usage can only be read in its own CLI.
 const AIS = ['codex', 'claude', 'gemini', 'grok'], NAMES = { codex: 'Codex', claude: 'Claude', grok: 'Grok', gemini: 'Gemini' };
-const tr = (en, ko) => getLocale() === 'ko' ? ko : en;
 const esc = escapeHtml;
 const thumbOf = id => '/api/gallery/images/' + encodeURIComponent(id) + '/thumbnail', fileOf = id => '/api/gallery/images/' + encodeURIComponent(id) + '/file';
 const short = (text, n) => { const value = String(text || '').replace(/\s+/g, ' ').trim(); return value.length > n ? value.slice(0, n) + '…' : value; };
@@ -557,7 +556,7 @@ export function createSynaviqueWorkspace({ toast = () => {}, icon = () => '', es
     refs.composer.addEventListener('submit', event => { event.preventDefault(); send(); });
     refs.input.addEventListener('input', grow);
     pairs=mountAssistantPairs({host:root,field:'[data-ref="input"]',dock:refs.composer,esc,toast,
-      L:(ko,en)=>getLocale()==='ko'?ko:en,
+      L:koEn,
       context:()=>{
         const option=remembrance.current();
         if (sending || running || staged.length || handoff.token() || option?.mode!=='auto' || option.topics) return null;

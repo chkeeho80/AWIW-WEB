@@ -1,4 +1,4 @@
-import { registerMessages, t, getLocale } from './i18n.js';
+import { registerMessages, t, getLocale, koEn } from './i18n.js';
 import { adjustDraft } from './home-draft-controls.js';
 import { mountAssistantPairs } from './reminique-prompt-pair.js';
 import { createSkyEvents } from './home-cosmos-events.js';
@@ -615,7 +615,7 @@ export function createHomeCosmos({fetcher=(...args)=>fetch(...args),openMedia}={
  function mount(element){
   unmount();root=element;root.innerHTML=render();alive=true;
   pairs=mountAssistantPairs({host:root,field:'[data-hc-input]',dock:$('[data-hc-front]'),fetcher,esc,
-   L:(ko,en)=>getLocale()==='ko'?ko:en,
+   L:koEn,
    context:()=>!busy && ['image','auto'].includes(selected) && !$('[data-hc-view]')?.classList.contains('is-in')
     ?{surface:selected==='image'?'home-image':'home',id:selected,revision:turn}:null,
   });

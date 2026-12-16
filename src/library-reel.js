@@ -3,7 +3,7 @@
 // every video small. A video opens large with what can be done with it. Folders, choosing what to show, choosing several
 // and the details are all here; the earlier three-column screen is no longer used for videos.
 import { openReminique } from './reminique.js';
-import { getLocale } from './i18n.js';
+import { getLocale, koEn as L } from './i18n.js';
 import { createAssetDelete } from './asset-delete.js';
 import { createAssetMove } from './asset-move.js';
 import { createAssetRecordRemoval } from './asset-record-remove.js';
@@ -16,7 +16,6 @@ import { appRequest } from './app-request.js';
 import { watchLibraryList } from './library-watch.js';
 import { renderLibraryTitle } from './library-title.js';
 
-const L = (ko, en) => getLocale() === 'ko' ? ko : en;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const PAGE = 60, FH = 430, GAP = 10, LEAD = 190, BY = 452, PAD = 26, R = 1500, EDGE = 1.5, STEP = 32;
 const len = s => { s = Math.round(s || 0); return s >= 60 ? Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0') : '0:' + String(s).padStart(2, '0'); };

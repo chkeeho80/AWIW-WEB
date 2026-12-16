@@ -1,7 +1,7 @@
 // Library › Characters as a stage. One dark room holds one person at their real height. A strip of faces picks who;
 // when the strip rests, that person walks out of the dark (a see-through walk video, if they have one) or rises out of
 // it as a still. A click brings them near, and from far away the whole cast stands in rows. The people are the cut-outs Create › Character already keeps, so both screens are one room.
-import { getLocale } from './i18n.js';
+import { enKo } from './i18n.js';
 import { createCharacterStudioApi } from './character-studio-api.js';
 import { createCharacterDeletionDialog } from './character-delete-dialog.js';
 import { createAssetDelete } from './asset-delete.js';
@@ -18,7 +18,7 @@ const WORDS = {
 };
 
 export function createLibraryLineup({ escapeHtml: esc, toast = () => {}, fetcher = (...args) => fetch(...args) } = {}) {
-  const L = (en, ko) => getLocale() === 'ko' ? ko : en, word = (group, key) => WORDS[group][key] ? L(...WORDS[group][key]) : '';
+  const L = enKo, word = (group, key) => WORDS[group][key] ? L(...WORDS[group][key]) : '';
   const api = createCharacterStudioApi({ fetcher });
   let root = null, off = null, raf = 0, token = 0, cast = [], figs = [], trash = false, mode = 'line', audio = null, shown = -1, asking = '', wantId = '', wantAsset = '';
   let W = 0, H = 0, k = 1, pos = 0, target = 0, far = 0, farTo = 0, near = 0, nearTo = 0, last = 0, drag = null, wheelAt = 0, chips = [], on = -1, lit = 0, restAt = 0, walkMaking = new Map(), walkTimer = 0, walkSetup = null, setupTimer = 0, setupFor = '';

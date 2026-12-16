@@ -9,7 +9,7 @@ import { builtinPreparationHint, readBuiltinPreparation } from './comfy-preparat
 import { engineDown, onEngineReady, reportEngine, reportEngineError, useEngine, watchEnvironments } from './comfy-engine.js';
 import { composerExecutionBinding, composerEnvironmentBinding, newComposerEnvironment, retainComposerEnvironment, composerExecutionRequest, environmentFingerprint } from './composer-execution-environment.js';
 import { restoreComposerJobEnvironments, rememberComposerJobEnvironment, composerJobEnvironment, composerJobEnvironmentGroups } from './composer-job-environments.js';
-import { t, getLocale } from './i18n.js';
+import { t, getLocale, koEn } from './i18n.js';
 import { composerHint, modelHubTarget } from './composer-hints.js';
 import './locales/composer-image.js';
 import { createComposerLoraPicker } from './composer-lora-picker.js';
@@ -850,7 +850,7 @@ export function createImageComposer({escapeHtml,icon=()=>'',toast=()=>{},navigat
   function ensureCreateDom(){
     if(!host||createDomReady)return;createDomReady=true;const pane=host.querySelector('[data-ci-create]');pane.innerHTML=createPaneView();placeImagePromptDock(host);
     if(!editing())promptPair=mountPromptPair({
-      host,signal:controller.signal,fetcher,storage,esc,toast,L:(ko,en)=>getLocale()==='ko'?ko:en,
+      host,signal:controller.signal,fetcher,storage,esc,toast,L:koEn,
       read:()=>{
         if(!host||mountingWork||unmounting||editing()||editorVisible||!workSession.hasCurrent()||executionBusy())return null;
         const {prompt,modelName,loras}=state.draft;

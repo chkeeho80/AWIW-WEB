@@ -4,7 +4,7 @@
 // the sound plays, and colour flows across the wave while it does. Folders, choosing what to show, choosing several and
 // the details are all here; the earlier three-column screen is no longer used for sounds.
 import { openReminique } from './reminique.js';
-import { getLocale } from './i18n.js';
+import { getLocale, koEn as L } from './i18n.js';
 import { isMotionReduced } from './motion.js';
 import { createAssetDelete } from './asset-delete.js';
 import { createAssetMove } from './asset-move.js';
@@ -15,7 +15,6 @@ import { appRequest } from './app-request.js';
 import { watchLibraryList } from './library-watch.js';
 import { renderLibraryTitle } from './library-title.js';
 
-const L = (ko, en) => getLocale() === 'ko' ? ko : en;
 const KINDS = ['music', 'voice', 'radio', 'other'];
 const kindName = kind => ({ music: L('음악', 'Music'), voice: L('음성', 'Voice'), radio: L('라디오', 'Radio'), other: L('기타', 'Other') })[kind];
 const EYE = { music: 'MUSIC', voice: 'VOICE', radio: 'RADIO', other: 'SOUND' };

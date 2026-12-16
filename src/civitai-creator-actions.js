@@ -1,9 +1,8 @@
-import { getLocale } from './i18n.js';
+import { enKo as tr } from './i18n.js';
 import { escapeHtml } from './html-escape.js';
 import { appRequest } from './app-request.js';
 
 const esc = escapeHtml;
-const tr = (en, ko) => getLocale() === 'ko' ? ko : en;
 const fold = value => String(value || '').normalize('NFKC').toLowerCase().replaceAll('ß', 'ss').replaceAll('ς', 'σ');
 const usernameOf = value => {
   const name = typeof value === 'string' ? value.normalize('NFKC').trim().replace(/^@/, '') : '';

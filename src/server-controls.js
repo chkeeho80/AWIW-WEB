@@ -1,10 +1,10 @@
-import { getLocale } from './i18n.js';
+import { getLocale, enKo } from './i18n.js';
 import { escapeHtml as defaultEscapeHtml } from './html-escape.js';
 import { appRequestInit } from './app-request.js';
 
 export function createServerControls({ escapeHtml, fetchImpl = (...args) => fetch(...args), pollIntervalMs = 1000, pollTimeoutMs = 30000, requestTimeoutMs = 5000, onRestarted = () => {} } = {}) {
   const esc = escapeHtml || defaultEscapeHtml;
-  const tr = (en, ko) => getLocale() === 'ko' ? ko : en;
+  const tr = enKo;
   let root = null, epoch = 0, readSequence = 0, runtime = null, phase = 'loading', error = '', feedback = '', confirmingStop = false;
   let operation = null, pollTimer, deadlineTimer;
   const requests = new Set();

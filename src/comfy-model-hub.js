@@ -1,4 +1,4 @@
-import {t,getLocale} from './i18n.js';
+import { t, getLocale, enKo as uiText } from './i18n.js';
 import {createFolderPicker} from './folder-picker.js';
 import {enhanceChoicePickers} from './choice-picker.js';
 import {modelHubVariantStatus,modelHubDefaultVariant,modelHubBundleFileSummary} from './comfy-model-hub-status.js';
@@ -7,7 +7,6 @@ import {readModelHubTarget} from './composer-hints.js';
 import { appRequest } from './app-request.js';
 
 const tr=(key,values)=>t('comfyModelHub.'+key,values);
-const uiText=(en,ko)=>getLocale()==='ko'?ko:en;
 const catalogText=(record,field)=>record.translations?.[getLocale()]?.[field]??record[field]??'';
 const activeStatuses=new Set(['queued','running','canceling']);
 const bytes=value=>Number.isFinite(value)&&value>=0?value>=1024**3?(value/1024**3).toFixed(1)+' GiB':value>=1024**2?(value/1024**2).toFixed(1)+' MiB':Math.round(value/1024)+' KiB':tr('sizeUnchecked');

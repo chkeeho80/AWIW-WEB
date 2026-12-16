@@ -1,8 +1,7 @@
-import { getLocale } from './i18n.js';
+import { enKo as text } from './i18n.js';
 import { escapeHtml } from './html-escape.js';
 import { appRequest } from './app-request.js';
 
-const text = (en, ko) => getLocale() === 'ko' ? ko : en;
 const escape = escapeHtml;
 
 // The owner surface is intentionally outside the MCP catalog. Reviewing does

@@ -1,12 +1,11 @@
 // Library › Videos: the folders the videos are read from. It opens over the film, which stays behind slightly out of focus,
 // and is plain lines of text: one folder a line, with what can be done with it under its name. The folders are the same ones
 // Images and Music read from, so unregistering one here takes it away there too, and the line says so.
-import { getLocale } from './i18n.js';
+import { getLocale, koEn as L } from './i18n.js';
 import { sourceProgress } from './asset-progress.js';
 import { createFolderPicker } from './folder-picker.js';
 import { createAssetRecordRemoval } from './asset-record-remove.js';
 
-const L = (ko, en) => getLocale() === 'ko' ? ko : en;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const WHY = { 'metadata-unsupported': ['만든 정보를 읽을 수 없는 형식', 'no readable details in this format'], 'thumbnail-input-limit': ['파일이 너무 커서 미리보기를 못 만듦', 'too large for a preview'], 'thumbnail-pixel-limit': ['화면이 너무 커서 미리보기를 못 만듦', 'too many pixels for a preview'], 'thumbnail-output-limit': ['미리보기가 너무 커서 저장하지 않음', 'preview too large to keep'], 'file-unavailable': ['파일이나 폴더를 찾을 수 없음', 'file or folder not found'], 'file-changed': ['읽는 중에 파일이 바뀜 · 다시 읽으면 돼요', 'changed while reading · read again'], 'permission-denied': ['파일을 읽을 권한이 없음', 'no permission to read'] };
 const why = item => L(...(WHY[item.reasonCode] || { metadata: ['만든 정보를 읽지 못함', 'details could not be read'], thumbnails: ['미리보기를 만들지 못함', 'preview could not be made'], search: ['찾기에 올리지 못함', 'could not be added to finding'] }[item.stage] || ['까닭을 알 수 없음', 'reason unknown']));

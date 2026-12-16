@@ -1,4 +1,4 @@
-import { getLocale } from './i18n.js';
+import { enKo } from './i18n.js';
 import { FAMILY_ORDER, FAMILY_DESCRIPTIONS } from './model-families.js';
 import { DOWNLOAD_GROUPS, HUB_DOWNLOAD_ROLES } from './download-categories.js';
 import { renderFolderBrowserEntry } from './folder-browser.js';
@@ -25,7 +25,7 @@ const sameRouting = (a, b) => a.defaultPath.trim() === b.defaultPath.trim() && [
 
 export function createDownloadSettings({ escapeHtml, toast = () => {} } = {}) {
   const esc = escapeHtml || defaultEscapeHtml;
-  const tr = (en, ko) => getLocale() === 'ko' ? ko : en;
+  const tr = enKo;
   let root = null, epoch = 0, directorySequence = 0, loadSequence = 0;
   let loaded = false, loading = false, busy = false, error = '';
   let settings = {}, sources = [], draft = emptyRouting(), baseline = emptyRouting(), browser = null;

@@ -1,9 +1,8 @@
 import { createImageEditor } from './image-editor.js';
 import { createImagePostprocessing } from './image-postprocessing.js';
-import { getLocale } from './i18n.js';
+import { enKo as label } from './i18n.js';
 
 const copy=value=>JSON.parse(JSON.stringify(value));
-const label=(en,ko)=>getLocale()==='ko'?ko:en;
 const dataUrl=blob=>new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(new Error('The image could not be read.'));reader.readAsDataURL(blob);});
 
 // Keep the established AI editor intact. Basic editing owns local pixels and

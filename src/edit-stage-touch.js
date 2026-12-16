@@ -6,11 +6,9 @@
 // - A light under the tool words slides to the chosen tool.
 // The sliders stay real inputs (keyboard, numbers and the MCP tools go through them as before):
 // this only sets their value and sends the same input events a hand on the slider would.
-import { getLocale } from './i18n.js';
+import { enKo as say } from './i18n.js';
 
 const HOLD_MS = 340, SLOP = 5;
-const say = (en, ko) => getLocale() === 'ko' ? ko : en;
-
 export function bindEditStageTouch(host, { signal } = {}) {
   const workspace = host?.querySelector('.ipp-workspace'), editor = host?.querySelector('[data-ipp-editor]'), main = host?.querySelector('.ipp-main');
   if (!workspace || !editor || !main) return;

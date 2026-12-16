@@ -1,4 +1,4 @@
-import { getLocale } from './i18n.js';
+import { getLocale, koEn as L } from './i18n.js';
 import { openReminique, memoryIcon } from './reminique.js';
 
 // Library › Images as one table: every picture lies on a single surface. Distance is the only control —
@@ -7,7 +7,6 @@ import { openReminique, memoryIcon } from './reminique.js';
 // are asked for only for what is close. The old three-column screen stays as the place for tidying.
 const H = 150, GAP = 18, CELL = 16;
 const THUMB_BUDGET = 56e6, LIME = '#d8f36a';
-const L = (ko, en) => getLocale() === 'ko' ? ko : en;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const ease = t => t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
