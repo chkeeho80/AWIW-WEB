@@ -777,7 +777,7 @@
     },
     {
       "path": "src/folder-manager.css",
-      "sha256": "2cce2f898fe99611a4fd35d7dd7b2261c3e8952ff8c91660a8215ce600bf8818"
+      "sha256": "b81ae93e2cc162ca9ef86a981592961494ef2d6b60592a55cfee6a64af201f88"
     },
     {
       "path": "src/folder-picker.css",
@@ -1681,7 +1681,7 @@
     },
     {
       "path": "src/studio-gallery.css",
-      "sha256": "c565faca9b32f603e0c62aa12aa2aa9414bbd7f9c362a34e8d1cca64d853fe40"
+      "sha256": "53435909ee5c4240def24c02edbc3c576de6e61cdd6563c1ce449e701624ad78"
     },
     {
       "path": "src/studio-headings.css",
@@ -2308,8 +2308,8 @@
     },
     {
       "path": "public/app/styles-04.css",
-      "size": 48116,
-      "sha256": "a315013c28d6933474846e5aae913bf498d9f738fc6e721041e9f609faec0a13"
+      "size": 47566,
+      "sha256": "aa2a1066ac4685376cd6181279461760337b143bb3d4d7817967f65509c08bd6"
     },
     {
       "path": "public/app/styles-05.css",
@@ -2328,8 +2328,8 @@
     },
     {
       "path": "public/app/styles-08.css",
-      "size": 30870,
-      "sha256": "68b465dae44f9d18910d335987dad34869c57f8dc29e74f0e50ff92edc8dfe98"
+      "size": 6853,
+      "sha256": "2bf1657a49f5d408778add0fe1550cd9062645a639ac16532915422ff8350419"
     },
     {
       "path": "public/app/styles-09.css",
