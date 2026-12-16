@@ -18,13 +18,13 @@ async function treeBytes(root) {
   let bytes = 0;
   async function walk(directory) {
     const entries = await readdir(directory, { withFileTypes: true }).catch(missing) || [];
-    for (let index = 0; index < entries.length; index += 64) {
-      await Promise.all(entries.slice(index, index + 64).map(async entry => {
-        const path = join(directory, entry.name);
-        if (entry.isDirectory()) return walk(path);
-        if (entry.isFile()) bytes += (await lstat(path).catch(missing))?.size || 0;
-      }));
+    const files = entries.filter(entry => entry.isFile());
+    // Sizes are read 64 at a time and added only after each read: `bytes += await …` would lose concurrent additions.
+    for (let index = 0; index < files.length; index += 64) {
+      const sizes = await Promise.all(files.slice(index, index + 64).map(entry => lstat(join(directory, entry.name)).then(info => info.size, missing)));
+      for (const size of sizes) bytes += size || 0;
     }
+    for (const entry of entries) if (entry.isDirectory()) await walk(join(directory, entry.name));
   }
   await walk(root); return bytes;
 }
