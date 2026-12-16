@@ -697,7 +697,7 @@
     },
     {
       "path": "src/design-v2.css",
-      "sha256": "91a2c26162aa6ae0568e238c14d4f26677ebfc63b00aa99249bbdbd5c29caee7"
+      "sha256": "735431b8109ef4f4c9201aa58a32441864fd3f67417f5d18d95a34c9cdbe996a"
     },
     {
       "path": "src/director-canvas-film.js",
@@ -1597,7 +1597,7 @@
     },
     {
       "path": "src/shell-layout.css",
-      "sha256": "b1f75081a6302292f4bc11cd18d18441905d6c8ab5f6c38dbd35dd94016bf822"
+      "sha256": "8d6a4d6244b0e6118b80ef408775f0e2187335078db04976a6158d0c12023ff8"
     },
     {
       "path": "src/shell-navigation-v2.css",
@@ -1713,7 +1713,7 @@
     },
     {
       "path": "src/styles.css",
-      "sha256": "37f9e3f96b8524f0341d02ac7c3a2c43661e93737f81230d549c162cbee9daf6"
+      "sha256": "13dadc47c13343004a79f2c0469043b2d346d1b7757e7de58a6c96788ac9d71e"
     },
     {
       "path": "src/synavique-handoff.js",
@@ -2331,8 +2331,8 @@
     },
     {
       "path": "public/app/styles-05.css",
-      "size": 72503,
-      "sha256": "5a8445acc410d62805afcfb3392667e8874600e40f171bfd7bdc2cf5589d148b"
+      "size": 72388,
+      "sha256": "f17470d7f0be3a9108e31b2f184d8d793854a5aa7a46c1548744f8abe547f616"
     },
     {
       "path": "public/app/styles-06.css",
@@ -2371,8 +2371,8 @@
     },
     {
       "path": "public/app/styles-13.css",
-      "size": 156299,
-      "sha256": "02da59e3db6c3b6eacc7fff9c8b65910e893adbd54af4e55f067474b2dd52c76"
+      "size": 156389,
+      "sha256": "e4283fd8adde3541f4423b4445899a486d8a39af2b8a9cfd6567cbd4fd45f37a"
     },
     {
       "path": "public/app/styles-14.css",

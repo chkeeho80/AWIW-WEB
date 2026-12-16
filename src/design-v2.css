@@ -89,7 +89,7 @@ body.composer-page #main .composer-workbar {
 .composer-work-tab { min-width:80px; max-width:240px; height:32px; background:transparent; border-radius:8px; }
 .composer-work-tab.is-active { background:var(--surface-3); color:var(--ink); }
 .composer-work-tab-button { font-family:var(--font-ui); font-size:13px; font-weight:500; }
-body.composer-page .composer-workbar-tools .composer-icon-button, body.composer-page .cv-workspace .composer-workbar-tools .composer-icon-button { width:auto; flex-basis:auto; gap:6px; padding-inline:9px; }
+body.composer-page .composer-workbar-tools .composer-icon-button, body.composer-page .cv-workspace .composer-workbar-tools .composer-icon-button, body.composer-page .composer-workbar-tools .composer-work-more-menu .composer-icon-button { width:auto; flex-basis:auto; gap:6px; padding-inline:9px; }
 body.composer-page .composer-workbar-tools .composer-control-bare.composer-icon-button { display:inline-flex; align-items:center; justify-content:center; }
 body.composer-page .composer-workbar-tools .composer-control-bare.composer-icon-button::before { position:static; inset:auto; transform:none; flex:0 0 16px; width:16px; height:16px; }
 body.composer-page .composer-workbar-tools .composer-control-bare.composer-icon-button img { display:none; }

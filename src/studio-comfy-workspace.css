@@ -97,7 +97,8 @@
 }
 
 /* Workspace: the canvas takes the whole page; AWIW's tools are one dock at the bottom centre. */
-:where(:root)[data-studio-page=comfy-workspace]{
+/* The dock block below re-skins the base block above, so its root carries one more part (html) to win over it. */
+html:root[data-studio-page=comfy-workspace]{
  & #app-header{display:none}
  & #workspace-content{position:absolute;width:0;height:0;min-height:0;max-height:none;padding:0;margin:0;border:0;overflow:hidden;flex:none}
  & .comfy-canvas-surface{display:block;position:relative;grid-template-columns:none}
@@ -138,8 +139,8 @@
  & [data-tools-collapsed=true] .comfy-dock-fold::before{content:'';width:9px;height:9px;border-radius:50%;background:#d7f25c;box-shadow:0 0 14px #d7f25c}
  & [data-tools-collapsed=true] .comfy-dock-fold>:is(svg,.icon){rotate:180deg}
 }
-@media(max-width:1560px){:where(:root)[data-studio-page=comfy-workspace]{& .comfy-dock .comfy-node-pack-trigger[data-node-state=ready]{display:none}& .comfy-dock :where(button,summary){padding-inline:13px}& .comfy-dock-env span{max-width:150px;overflow:hidden;text-overflow:ellipsis}}}
-@media(max-width:1340px){:where(:root)[data-studio-page=comfy-workspace]{& .comfy-dock{left:14px;transform:none;animation:none}& .comfy-dock-env span{display:none}& .comfy-dock-env{padding:9px 6px 9px 12px!important}}}
+@media(max-width:1560px){html:root[data-studio-page=comfy-workspace]{& .comfy-dock .comfy-node-pack-trigger[data-node-state=ready]{display:none}& .comfy-dock :where(button,summary){padding-inline:13px}& .comfy-dock-env span{max-width:150px;overflow:hidden;text-overflow:ellipsis}}}
+@media(max-width:1340px){html:root[data-studio-page=comfy-workspace]{& .comfy-dock{left:14px;transform:none;animation:none}& .comfy-dock-env span{display:none}& .comfy-dock-env{padding:9px 6px 9px 12px!important}}}
 @keyframes cw-dock{from{opacity:0;transform:translate(-50%,40px)}}
 @keyframes cw-pop{from{opacity:0;transform:translateY(12px) scale(.97)}}
 @keyframes cw-lamp{50%{opacity:.55}}
@@ -455,7 +456,7 @@ dialog.comfy-workflow-check-dialog{position:fixed;inset:auto 0 86px var(--sideba
 }}
 
 /* Folded bar: the environment's lamp and name stay, with the arrow that brings the bar back. */
-:where(:root)[data-studio-page=comfy-workspace]{
+html:root[data-studio-page=comfy-workspace]{
  & [data-tools-collapsed=true] .comfy-dock{padding:6px;gap:0}
  & [data-tools-collapsed=true] .comfy-dock>.comfy-dock-env{display:inline-flex}
  & [data-tools-collapsed=true] .comfy-dock>.comfy-dock-env span{display:inline;max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
