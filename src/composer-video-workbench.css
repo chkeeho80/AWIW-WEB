@@ -33,13 +33,6 @@
 .creation-workbench[data-projects-collapsed=true] .cv-editing-grid { --cv-projects-track:var(--composer-collapsed-width,20px); }
 .cv-projects-body { display:grid; align-content:start; flex:1; min-height:0; overflow:auto; padding:var(--composer-panel-padding,12px); gap:var(--composer-section-gap,16px); }
 .cv-project-list { display:grid; gap:4px; min-width:0; }
-.cv-project-row { display:grid; align-content:start; gap:4px; width:100%; min-width:0; min-height:var(--composer-control-height,32px); padding:8px 10px; border:0; border-left:2px solid transparent; border-radius:0; background:transparent; color:var(--ink); cursor:pointer; text-align:left; }
-.cv-project-row strong { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:12px; font-weight:550; }
-.cv-project-row small { color:var(--muted); font-size:10px; }
-.cv-project-row[aria-pressed=true] { border-left-color:var(--accent); background:var(--accent-soft); }
-.cv-project-row:hover { background:var(--surface-hover); }
-.cv-project-row:focus-visible { outline:2px solid var(--accent); outline-offset:-2px; }
-.cv-project-row:disabled { cursor:default; opacity:.65; }
 .creation-workbench .cv-inspector {
   border:0; border-radius:0; background:var(--surface);
   padding:0; scroll-padding:calc(var(--composer-panel-header-height,40px) + 12px); position:relative; align-self:stretch; max-height:100%;
@@ -77,7 +70,6 @@
 .creation-workbench .cv-orientation > .button { min-width:0; padding-inline:10px; }
 .creation-workbench .cv-section h2 { font-size:13px; }
 .creation-workbench .cv-generation-prompt textarea[data-cv-field=prompt] { min-height:100px; resize:vertical; }
-.creation-workbench .cv-ideas-panel { background:transparent; padding:0; border:0; border-radius:0; }
 .creation-workbench .cv-fields > .cv-generation-audio { padding-top:12px; border-top:1px solid var(--line); gap:8px; }
 .creation-workbench .cv-generation-audio .cv-audio-controls { gap:10px; padding:0; border:0; }
 .creation-workbench .cv-generation-audio .cv-section-heading { justify-content:flex-start; align-items:center; gap:8px 12px; }

@@ -93,15 +93,6 @@
 :root[data-ui="studio"][data-studio-page="models"] body.asset-library-page .workspace-primary {
   background:linear-gradient(155deg,var(--library-input),var(--library-canvas) 65%,var(--library-canvas-low));
 }
-:root[data-ui="studio"][data-studio-page="models"] body.asset-library-page .studio-assets-heading {
-  display:flex; align-items:center; justify-content:space-between; gap:20px;
-  flex:0 0 76px; min-height:76px; width:100%; max-width:2400px;
-  margin:0 auto; padding:0;
-}
-:root[data-ui="studio"][data-studio-page="models"] .studio-assets-heading > div { display:flex; align-items:baseline; gap:15px; min-width:0; }
-:root[data-ui="studio"][data-studio-page="models"] .studio-assets-heading h1 { margin:0; color:var(--ink); font-size:24px; line-height:1.25; font-weight:640; letter-spacing:-.035em; }
-:root[data-ui="studio"][data-studio-page="models"] .studio-assets-heading .studio-kicker { color:var(--muted); font-size:10px; letter-spacing:.13em; }
-:root[data-ui="studio"][data-studio-page="models"] .studio-assets-heading p { margin:0; color:var(--muted); font-size:12px; line-height:1.5; }
 
 /* Photo-led browsing uses neutral surfaces. Color occupies the selected
    control and small type/state chips, rather than every label or panel. */
@@ -121,23 +112,3 @@
 
 /* Pane chrome spans the full card; only its body owns the desktop scrollbar. */
 
-@media(min-width:2500px) {
-  :root[data-ui="studio"][data-studio-page="models"] body.asset-library-page .studio-assets-heading { flex-basis:88px; min-height:88px; }
-  :root[data-ui="studio"][data-studio-page="models"] body.asset-library-page .studio-assets-heading h1 { font-size:27px; }
-
-}
-@media(max-width:1500px) {
-
-  :root[data-ui="studio"][data-studio-page="models"] body.asset-library-page .studio-assets-heading { padding-inline:20px; }
-}
-@media(max-width:1000px) {
-  :root[data-ui="studio"][data-studio-page="models"] .studio-assets-heading p { max-width:260px; text-align:right; }
-
-}
-@media(max-width:760px) {
-  :root[data-ui="studio"][data-studio-page="models"] body.asset-library-page .studio-assets-heading { min-height:65px; flex-basis:65px; padding-inline:16px; }
-  :root[data-ui="studio"][data-studio-page="models"] .studio-assets-heading h1 { font-size:21px; }
-  :root[data-ui="studio"][data-studio-page="models"] .studio-assets-heading > div { flex-wrap:wrap; gap:5px 10px; }
-  :root[data-ui="studio"][data-studio-page="models"] .studio-assets-heading p { font-size:10px; max-width:160px; }
-
-}

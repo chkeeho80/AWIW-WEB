@@ -1,59 +1,22 @@
 
-body:has(#components-content) #page-heading { display: none; }
-body.asset-library-page #components-content {
-  flex: 1;
-  min-height: 0;
-  min-width: 0;
-  display: flex;
-  overflow: hidden;
-  overscroll-behavior: contain;
-  padding: 0;
-}
 
-.components-region-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex: 0 0 40px; min-height: 40px; padding: 0 12px; border-bottom: 1px solid var(--line); }
-.components-region-heading h2 { min-width: 0; margin: 0; font-size: 12px; font-weight: 600; }
 
 .components-library { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--surface); overflow: hidden; container: components-library / inline-size; }
 .components-library > [data-components-list] { flex: 1; min-height: 0; min-width: 0; overflow: auto; overscroll-behavior: contain; overflow-anchor: none; scrollbar-gutter: stable; }
 .components-library > [data-components-list]:focus-visible { outline-offset: -2px; }
 
-.components-search { display: flex; align-items: center; gap: 8px; border: 1px solid var(--line); border-radius: 7px; padding: 0 9px; flex: 1 1 240px; min-width: 0; height: 30px; background: var(--surface); }
-.components-search .icon { width: 16px; height: 16px; flex: none; color: var(--muted); }
-.components-search input { border: 0; background: transparent; width: 100%; min-width: 0; font-size: 12px; padding: 4px 0; outline-offset: 0; }
 
-.components-name button { display: flex; gap: 9px; align-items: center; text-align: left; width: 100%; padding: 0; min-width: 0; color: var(--ink); }
-.components-name button > span:last-child { display: grid; gap: 4px; min-width: 0; }
-.components-name strong { display: block; font-size: 12px; font-weight: 570; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.components-name small { display: block; color: var(--muted); font-size: 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.45; }
 
-.components-size { font-variant-numeric: tabular-nums; color: var(--muted); font-size: 11px; white-space: nowrap; }
 
-.components-inspector-content[hidden], [data-c-inspector-label][hidden], [data-c-inspector-toggle][hidden] { display: none!important; }
+[data-c-inspector-label][hidden], [data-c-inspector-toggle][hidden] { display: none!important; }
 .components-inspector-body { flex: 1; min-width: 0; min-height: 0; padding: 12px; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; }
 .components-inspector-body:focus-visible { outline-offset: -2px; }
 
 /* Folder registration is a separate review step, with its existing controls. */
 
-.components-help { font-size: 11px; line-height: 1.7; color: var(--muted); margin: 7px 0; overflow-wrap: anywhere; }
 
-.components-progress { border: 0; border-bottom: 1px solid var(--line); padding: 8px 12px; background: var(--surface); min-width: 0; }
 
-.components-progress strong { font-size: 12px; font-weight: 590; }
-.components-progress small { font-size: 11px; color: var(--muted); }
-.components-progress progress { width: 100%; height: 5px; display: block; margin: 12px 0; border: 0; border-radius: 4px; overflow: hidden; background: var(--line); accent-color: var(--accent); }
-.components-progress progress::-webkit-progress-bar { background: var(--line); }
-.components-progress progress::-webkit-progress-value { background: var(--accent); }
 
-.components-progress.is-complete { border: 0; background: transparent; padding: 8px 12px; }
 
-.components-progress.is-complete strong { color: var(--accent); font-size: 11px; font-weight: 500; }
-.components-progress[data-component-job-status=error] { border-color: var(--warning-border, #ddcdb7); }
 
-@container components-library (max-width: 620px) {
-
-  .components-name { grid-column: 1 / -1; }
-
-  .components-size { grid-column: 2; grid-row: 2; text-align: right; }
-
-}
 

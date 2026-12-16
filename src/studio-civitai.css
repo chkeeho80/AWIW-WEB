@@ -11,9 +11,6 @@
   box-sizing:border-box; background:transparent;
 }
 :root[data-ui=studio][data-studio-page^=civitai-] #main :is(#studio-content,#updates-content) { max-width:1800px; }
-:root[data-ui=studio][data-studio-page^=civitai-] .civitai-studio-heading {
-  height:62px; min-height:62px; flex:0 0 62px; padding:0; max-width:none;
-}
 :root[data-ui=studio][data-studio-page^=civitai-] :where(#main) :is(input:not([type=checkbox],[type=radio]),select,textarea) {
   background:var(--studio-input); color:var(--ink); border:1px solid var(--line);
   border-radius:7px; font-size:12px;
@@ -32,7 +29,6 @@
 :root[data-ui=studio][data-studio-page^=civitai-] :where(#main) .button.primary:hover:not(:disabled) { background:var(--studio-primary-hover); }
 :root[data-ui=studio][data-studio-page^=civitai-] :where(#main) .button:disabled { opacity:.48; box-shadow:none; }
 :root[data-ui=studio][data-studio-page^=civitai-] :where(#main) .button .icon { width:15px; height:15px; flex:none; }
-:root[data-ui=studio][data-studio-page^=civitai-] .civitai-region-heading { min-height:50px; }
 :root[data-ui=studio][data-studio-page^=civitai-] :is(.civitai-ratings-button,.civitai-ratings-dialog,.creator-feed-dialog) {
   background:var(--studio-card); color:var(--ink); border-color:var(--line);
 }
@@ -53,8 +49,6 @@
 :root[data-ui=studio][data-studio-page^=civitai-] .creator-feed-row:not(:disabled):hover>span:last-child { color:inherit; }
 @media(max-width:760px) {
   :root[data-ui=studio][data-studio-page^=civitai-] #main :is(#curate-content,#civitai-content,#studio-content,#updates-content) { padding:0 16px 16px; }
-  :root[data-ui=studio][data-studio-page^=civitai-] .civitai-studio-heading { height:58px; min-height:58px; flex-basis:58px; }
-  :root[data-ui=studio][data-studio-page^=civitai-] .civitai-studio-heading p { display:none; }
-  :root[data-ui=studio][data-studio-page^=civitai-] .civitai-ratings-button { width:auto; margin:0 8px 0 auto; min-height:28px; padding:5px 8px; font-size:10px; }
+      :root[data-ui=studio][data-studio-page^=civitai-] .civitai-ratings-button { width:auto; margin:0 8px 0 auto; min-height:28px; padding:5px 8px; font-size:10px; }
   :root[data-ui=studio][data-studio-page^=civitai-] .civitai-ratings-button strong { font-size:10px; }
 }

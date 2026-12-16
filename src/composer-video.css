@@ -1,12 +1,6 @@
 @import './composer-video-prompt.css';
 @import './composer-video-ai.css';
 .cv-workspace { display:flex; flex-direction:column; flex:1; min-height:0; max-width:1540px; gap:16px; }
-.cv-context, .cv-context-actions, .cv-environment { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
-.cv-context { gap:16px; }
-.cv-environment { font-size:12px; }
-.cv-environment > label { display:flex; align-items:center; gap:10px; }
-.cv-environment select { max-width:240px; }
-.cv-context .button { font-size:11px; padding:7px 10px; }
 .cv-submit { display:grid; gap:5px; text-align:right; }
 .cv-submit small { color:var(--muted); font-size:10px; }
 .cv-memory-control { display:flex;flex-wrap:wrap;align-items:flex-end;gap:8px 12px; }
@@ -75,17 +69,10 @@
 .cv-small { font-size:11px; }
 .cv-presets, .cv-actions { display:flex; align-items:center; flex-wrap:wrap; gap:8px; }
 .cv-presets .button { padding:5px 9px; font-size:11px; }
-.cv-notice { border:1px solid var(--line); border-radius:10px; padding:18px; background:var(--surface); margin-bottom:16px; }
-.cv-notice h2 { font-size:16px; margin:0 0 8px; }
-.cv-notice p { font-size:12px; line-height:1.7; }
-.cv-notice .button + .button { margin-left:8px; }
 .cv-error { color:var(--danger-ink,#b54848); font-size:12px; line-height:1.7; overflow-wrap:anywhere; }
 .cv-error:empty, [data-cv-notice]:empty { display:none; }
 .cv-requirements { border-left:2px solid var(--line); padding-left:12px; font-size:12px; line-height:1.7; }
 .cv-requirements ul { margin:6px 0 0; padding-left:18px; overflow-wrap:anywhere; }
-.cv-recommendation { background:var(--accent-soft); border-radius:7px; padding:12px; display:grid; gap:6px; }
-.cv-recommendation strong { font-size:12px; }
-.cv-recommendation .button { justify-self:start; font-size:11px; padding:6px 8px; }
 .cv-source { display:grid; gap:10px; }
 .cv-reference-heading { display:flex; align-items:center; justify-content:space-between; gap:8px; }
 .cv-reference-inputs { min-width:0; }
@@ -127,43 +114,28 @@
 .creation-workbench .cv-ending-frame { display:grid;gap:8px;margin-top:16px; }
 .creation-workbench .cv-ending-frame h2 { margin:0; }
 .creation-workbench .cv-ending-frame .cv-source-help { display:block; }
-.cv-single { max-width:160px; }
 .cv-results { display:grid; gap:14px; min-width:0; align-content:start; position:sticky; top:0; }
 [data-cv-result] { display:grid; gap:14px; }
 .cv-result-heading > span { font-size:11px; color:var(--muted); }
 .cv-generation-time { margin:0;color:var(--muted);font-size:12px;line-height:1.6;font-variant-numeric:tabular-nums; }
 .cv-generation-time strong { color:var(--ink);font-size:inherit;font-weight:600; }
 .cv-generation-time-compact { font-size:10px; }
-.cv-run .cv-generation-time-compact strong{ font-size:inherit; }
 .cv-stage { display:grid; place-items:center; width:100%; aspect-ratio:16/9; min-height:210px; max-height:68dvh; background:var(--surface); border:1px solid var(--line); border-radius:10px; overflow:hidden; }
 .cv-stage video { display:block; width:100%; height:100%; max-height:68dvh; object-fit:contain; background:#111; }
 .cv-empty { text-align:center; max-width:370px; padding:30px; }
 .cv-empty > .icon { width:38px; height:38px; color:var(--muted); opacity:.5; margin:0 auto 15px; }
 .cv-empty h3 { font-size:16px; font-weight:550; margin:0 0 8px; }
 .cv-actions .button { font-size:12px; }
-.cv-progress { display:grid; gap:8px; }
-.cv-progress > div { display:flex; justify-content:space-between; align-items:center; gap:12px; font-size:12px; }
-.cv-progress progress { width:100%; height:5px; border:0; border-radius:4px; overflow:hidden; accent-color:var(--accent); }
-.cv-progress progress::-webkit-progress-bar { background:var(--accent-soft); }
-.cv-progress progress::-webkit-progress-value { background:var(--accent); transition:width .3s ease; }
-.cv-progress .button { font-size:11px; padding:6px 9px; }
 .cv-run-list { display:flex; gap:8px; overflow-x:auto; padding:2px 2px 8px; }
-.cv-run { flex:0 0 150px; display:grid; gap:5px; border:1px solid var(--line); border-radius:7px; padding:10px; background:var(--surface); color:var(--ink); text-align:left; }
-.cv-run[aria-pressed=true] { border-color:var(--accent); box-shadow:0 0 0 1px var(--accent); }
-.cv-run strong { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:12px; }
-.cv-run small { color:var(--muted); font-size:10px; }
 .cv-result-settings { border-top:1px solid var(--line); padding-top:12px; font-size:12px; }
 .cv-result-settings dl { display:grid; grid-template-columns:auto 1fr; gap:8px 14px; }
 .cv-result-settings :is(dt,dd) { margin:0; overflow-wrap:anywhere; }
 .cv-result-settings dt { color:var(--muted); }
 .cv-result-settings pre { white-space:pre-wrap; overflow-wrap:anywhere; font-family:inherit; color:var(--muted); line-height:1.7; }
 @media(max-width:850px) { .cv-results { position:static; } .cv-stage { max-height:none; } }
-@media(prefers-reduced-motion:reduce) { :root:not([data-motion="full"]) .cv-progress progress::-webkit-progress-value{ transition:none; } }
-[data-reduce-motion=true] .cv-progress progress::-webkit-progress-value { transition:none; }
 
 /* The project shell stays fixed; media, preview and inspector scroll independently. */
 .cv-timeline-workspace { width:100%;max-width:1680px;align-self:flex-start;gap:10px;overflow:hidden; }
-.cv-timeline-workspace .cv-context { gap:10px; }
 .cv-project-bar { display:flex; align-items:center; gap:10px; flex-wrap:wrap; flex-shrink:0; }
 .cv-project-bar > .field { display:flex; align-items:center; gap:8px; }
 .cv-project-bar select { max-width:190px; }
@@ -171,7 +143,6 @@
 .cv-project-bar > [data-cv-storage][data-state=error] { color:var(--danger-ink,#b54848); }
 .cv-project-bar > [data-cv-storage][data-state=saved] { color:var(--accent); }
 .cv-project-bar .choice-picker { max-width:220px; }
-.cv-environment .choice-picker { max-width:230px; }
 .cv-project-bar > .cv-actions { margin-left:auto; }
 .cv-project-bar .button { font-size:11px; padding:7px 9px; }
 .cv-editing-grid { display:grid;grid-template-columns:minmax(340px,520px) minmax(280px,1fr);gap:18px;flex:1;min-height:0;overflow:hidden; }
@@ -186,9 +157,6 @@
 .cv-timeline-workspace textarea { min-height:110px; }
 .cv-scene-title { background:var(--accent-soft); }
 .cv-scene-title input { font-size:14px!important; font-weight:650; }
-.cv-timeline-workspace .cv-recommendation { padding:9px; }
-.cv-timeline-workspace .cv-recommendation .cv-small { font-size:10px; line-height:1.5; }
-.cv-timeline-workspace .cv-notice { margin-bottom:0; padding:10px 14px; }
 .cv-timeline-workspace [data-cv-notice] { flex-shrink:0; max-height:22dvh; overflow:auto; }
 .cv-save-error { font-size:12px; padding:8px; border:1px solid var(--danger-ink,#b54848); border-radius:7px; }
 .cv-save-error .button { margin-left:8px; font-size:11px; }
@@ -209,7 +177,7 @@
 .cv-export-dialog::backdrop { background:#0008; }.cv-export-dialog form { display:grid; gap:16px; }.cv-export-dialog h2 { margin:0; font-size:18px; }
 .cv-take-dialog { width:min(430px,92vw);max-height:90dvh;padding:24px;border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--ink); }
 .cv-take-dialog::backdrop { background:#0008; }.cv-take-dialog h2 { margin:0 0 12px;font-size:18px; }.cv-take-dialog .cv-actions { justify-content:flex-end;margin-top:20px; }.cv-take-dialog [data-cv-take-name] { font-size:13px;font-weight:600;overflow-wrap:anywhere; }
-@media(max-width:1350px) { .cv-editing-grid { gap:12px; }.cv-timeline-workspace .cv-context .cv-environment > .cv-muted { display:none; } }
+@media(max-width:1350px) { .cv-editing-grid { gap:12px; }}
 @media(max-width:1100px) { .cv-editing-grid { grid-template-columns:minmax(250px,1fr) minmax(220px,1fr);grid-template-rows:auto minmax(0,1fr); }}
 @media(max-width:850px) { .cv-editing-grid { display:flex;flex-direction:column;overflow:auto; }.cv-timeline-workspace .cv-results,.cv-inspector { flex:none;overflow:visible; }.cv-timeline-workspace .cv-results { container-type:inline-size;min-height:280px;order:1; }.cv-inspector { order:2;padding-bottom:12px; }.cv-timeline-workspace .cv-stage { --cv-preview-height:420px; }.cv-timeline-workspace .cv-stage:has(.cv-empty) { height:220px; }.cv-project-bar .cv-actions { margin:0; } }
 @media(max-width:1000px) { .cv-memory-control > div { width:130px; } }

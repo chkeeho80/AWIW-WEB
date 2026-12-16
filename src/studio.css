@@ -114,7 +114,6 @@
 :root[data-ui=studio] .studio-card-head small { font-size:9px; color:var(--subtle); }
 
 :root[data-ui=studio] .composer-lora-picker { border-color:var(--line); background:var(--surface); border-radius:16px; box-shadow:0 24px 90px var(--shadow); }
-:root[data-ui=studio] .composer-lora-picker .clp-tabs > button[aria-selected=true],
 :root[data-ui=studio] .ie-workspace button[aria-pressed=true] { color:var(--studio-selection-ink); background:var(--studio-selection-fill); border-color:transparent; border-radius:4px; box-shadow:none; }
 @media(max-width:850px) {
   :root[data-ui=studio] .studio-heading { padding:14px 18px; height:auto; min-height:48px; flex-wrap:wrap; }

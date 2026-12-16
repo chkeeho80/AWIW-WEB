@@ -7,29 +7,9 @@
 
 /* Browser, cards and common inspector content. */
 
-.gallery-main {
-  min-width: 0;
-}
 
-.gallery-card {
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  overflow: hidden;
-  background: var(--surface, #fff);
-  min-width: 0;
-  transition: border-color .16s,box-shadow .16s;
-}
 
-.gallery-card:hover,.gallery-card.selected {
-  border-color: var(--border-strong, #91ab99);
-  box-shadow: 0 3px 15px var(--shadow, #354a3012);
-}
 
-.gallery-image-error {
-  font-size: 12px;
-  color: var(--muted);
-  padding: 16px;
-}
 
 .asset-empty-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px; margin: 8px 0; }
 
@@ -74,32 +54,11 @@
   padding: 7px 9px;
 }
 
-.gallery-visual {
-  min-width: 0;
-}
 
-.gallery-visual>.gallery-actions {
-  margin: 12px 0;
-}
 
-.gallery-relation {
-  font-size: 12px;
-  overflow-wrap: anywhere;
-}
 
-.gallery-relation>strong,.gallery-relation>small,.gallery-relation>code {
-  display: block;
-  margin-bottom: 5px;
-}
 
-.gallery-relation small {
-  font-size: 10px;
-  color: var(--muted);
-}
 
-.gallery-relation code {
-  font-size: 10px;
-}
 
 @media(max-width:720px) {
   .gallery-dialog-header {
@@ -116,27 +75,12 @@
 
 }
 
-@media(prefers-reduced-motion:reduce) {
-  :root:not([data-motion="full"]) .gallery-card {
-    transition: none;
-  }
-}
 
 /* Generation summaries and referenced models. */
 
-.gallery-relation {
-  background: var(--surface, #fff);
-  border: 1px solid var(--line);
-  border-radius: 7px;
-  padding: 13px;
-  margin: 12px 0;
-}
 
 /* Batch selection and thumbnail rendering. */
 
-.gallery-card {
-  position: relative;
-}
 
 /* The browser and the common detail occupy the same workspace. */
 

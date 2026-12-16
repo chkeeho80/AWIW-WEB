@@ -10,8 +10,6 @@
 :root[data-ui=studio] body[data-workspace=civitai]:has(.curate-live) #page-heading { display:none; }
 :root[data-ui=studio] body[data-workspace=assets] #workspace-content { display:flex; flex-direction:column; flex:1; min-height:0; }
 :root[data-ui=studio] body[data-workspace=assets] #main :is(#assets-content,#models-content,#components-content,.gallery-live,.real-models,.model-browser-view,.components-workspace) { display:flex; flex-direction:column; flex:1; min-height:0; min-width:0; max-width:none; margin:0; padding:0; background:var(--background); }
-:root[data-ui=studio] body[data-workspace=assets] #main :is(.studio-gallery-heading,.studio-assets-heading,.studio-components-heading) { display:none; }
-:root[data-ui=studio] body[data-workspace=assets] #main :is(.gallery-live,.real-models,.components-workspace) { --accent:inherit; --accent-ink:inherit; --accent-soft:inherit; --surface:inherit; --surface-2:inherit; --surface-3:inherit; --panel-divider-width:12px; --asset-navigation-size:240px; --asset-navigation-gap:0px; --panel-collapsed-width:28px; }
 :root[data-ui=studio] body[data-workspace=assets] #main .asset-browser { margin:0; flex:1; min-height:0; gap:0; background:var(--background); }
 :root[data-ui=studio] body[data-workspace=assets] #main [data-asset-navigation-panel] { border:0; border-right:1px solid var(--line-weak); border-radius:0; background:var(--background); box-shadow:none; }
 :root[data-ui=studio] body[data-workspace=assets] #main .asset-navigation-heading.asset-region-header { height:44px; min-height:44px; padding:0 16px; background:transparent; border:0; }
@@ -31,40 +29,23 @@
 :root[data-ui=studio] body[data-workspace=assets] #main .asset-library-scroll { flex:1; min-height:0; padding:8px 10px 20px; }
 :root[data-ui=studio] body[data-workspace=assets] #main .asset-list-footer { flex:none; min-height:40px; padding:8px 12px; background:transparent; border:0; font-size:12px; }
 
-:root[data-ui=studio] body[data-workspace=assets] #main .gallery-main { container-type:inline-size; }
 
-:root[data-ui=studio] body[data-workspace=assets] #main .gallery-card { min-width:0; border:1px solid var(--line); border-radius:10px; box-shadow:none; background:var(--surface-2); overflow:hidden; position:relative; }
-:root[data-ui=studio] body[data-workspace=assets] #main .gallery-card.selected { outline:2px solid var(--accent); outline-offset:2px; }
 
-:root[data-ui=studio] body[data-workspace=assets] #main :is(.gallery-model-select,.gallery-type-refresh):hover { background:var(--surface-2); color:var(--ink); }
 
 :root[data-ui=studio] body[data-workspace=assets] #main .gallery-quick { padding:18px 22px; border-left:1px solid var(--line-weak); min-width:0; min-height:0; overflow:auto; background:var(--surface); overscroll-behavior:contain; }
 :root[data-ui=studio] body[data-workspace=assets] #main .gallery-quick>header { display:flex; align-items:center; justify-content:space-between; gap:12px; color:var(--subtle); font-size:12px; margin:0 0 16px; }
 
 :root[data-ui=studio] body[data-workspace=assets] #main .gallery-quick h2 { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; margin:16px 0 4px; font-size:14px; line-height:1.6; font-weight:600; overflow-wrap:anywhere; }
 
-:root[data-ui=studio] body[data-workspace=assets] #main :is(.gallery-quick-actions [data-g-action=inspect],.model-quick-actions [data-m-action=quick-details],.ca-inspector>footer .ca-details) { flex:1; min-height:34px; padding:7px 12px; font-size:13px; line-height:1.4; background:var(--action-fill); color:var(--on-accent); border-color:transparent; font-weight:600; }
 
 /* 27 · Music and Voice share the existing audio asset owner. */
 
-:root[data-ui=studio] body[data-workspace=assets] #main :is(.gallery-audio-columns,.gallery-audio-card) { display:grid; grid-template-columns:30px 130px minmax(100px,1fr) 82px 110px 50px 70px; align-items:center; gap:12px; }
 
-:root[data-ui=studio] body[data-workspace=assets] #main :is(.gallery-audio-description,.gallery-audio-duration,.gallery-audio-modified) { font-size:12px; color:var(--muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-:root[data-ui=studio] body[data-workspace=assets] #main :is(.gallery-audio-duration,.gallery-audio-modified) { text-align:right; font-variant-numeric:tabular-nums; }
 
-@container (max-width:850px) {
- :root[data-ui=studio] body[data-workspace=assets] #main :is(.gallery-audio-columns,.gallery-audio-card) { grid-template-columns:30px 100px minmax(90px,1fr) 76px 50px 64px; gap:10px; }
- :root[data-ui=studio] body[data-workspace=assets] #main :is(.gallery-audio-description,.gallery-audio-columns>span:nth-child(5)) { display:none; }
-}
-@container (max-width:650px) {
- :root[data-ui=studio] body[data-workspace=assets] #main :is(.gallery-audio-columns,.gallery-audio-card) { grid-template-columns:30px minmax(100px,1fr) 74px 50px; gap:10px; }
- :root[data-ui=studio] body[data-workspace=assets] #main :is(.gallery-audio-card>.gallery-audio-waveform,.gallery-audio-columns>span:nth-child(2),.gallery-audio-modified,.gallery-audio-columns>span:nth-child(7)) { display:none; }
-}
 
 /* Search and library actions share the existing shell header. No inputs are
    cloned or reparented: owner event delegation and draft state stay intact. */
 
-:root[data-ui=studio][data-ui-viewport=wide] body[data-workspace=assets] #main .gallery-main>.asset-browse-controls { flex-wrap:nowrap; min-height:56px; }
 
 :root[data-ui=studio] #model-library-header-tabs:not([hidden]) { display:flex; flex:none; min-width:0; }
 :root[data-ui=studio] .app-header .model-library-tabs { display:flex; align-items:center; gap:8px; min-width:0; }
@@ -122,18 +103,12 @@
 
 /* Curate (05): a flat library, a naturally sized masonry feed and an always
    present quick preview. Native full details remain a separate workbench. */
-:root[data-ui=studio] body[data-workspace=civitai]:has(.curate-live) .civitai-curate-new { height:34px; min-height:34px; align-self:center; margin-block:auto; padding:6px 12px; border-radius:8px; line-height:20px; }
 :root[data-ui=studio] body[data-workspace=civitai] #main #curate-content { max-width:none; width:100%; padding:0; margin:0; flex:1 1 0; min-height:0; min-width:0; }
 :root[data-ui=studio] body[data-workspace=civitai] #main .curate-live { padding:0; max-width:none; background:var(--background); }
 :root[data-ui=studio] body[data-workspace=civitai] #main .curate-live .button { font-size:13px; border-radius:8px; }
 :root[data-ui=studio] body[data-workspace=civitai] #main .curate-live>.studio-heading { display:none; }
-:root[data-ui=studio] body[data-workspace=civitai] #main .curate-main { border:0; border-radius:0; background:var(--background); container-type:inline-size; }
-:root[data-ui=studio] body[data-workspace=civitai] #main .curate-layout { padding:16px 22px 0; gap:14px; border:0; min-height:0; min-width:0; container-type:inline-size; container-name:curate-feed; }
 :root[data-ui=studio] body[data-workspace=civitai] #main .curate-library-scroll { padding:14px 14px 18px; }
 :root[data-ui=studio] body[data-workspace=civitai] #main .curate-library-scroll section { padding:17px 0 8px; }
-:root[data-ui=studio] body[data-workspace=civitai] #main :is(.curate-draft-link,.curate-library-row>button:first-child,.curate-collection-link strong) { font-size:13px; }
-:root[data-ui=studio] body[data-workspace=civitai] #main .curate-library :is(.curate-library-row,.curate-draft-link,.curate-collection-link) { border-radius:8px; }
-:root[data-ui=studio] body[data-workspace=civitai] #main .curate-library :is(.curate-library-row,.curate-draft-link,.curate-collection-link).selected { background:var(--surface-3); color:var(--ink); }
 :root[data-ui=studio] body[data-workspace=civitai] #main .curate-image-card { display:inline-block; vertical-align:top; width:100%; break-inside:avoid; margin:0 0 12px; border:1px solid var(--line); border-radius:10px; background:var(--surface-2); box-shadow:none; overflow:hidden; transition:border-color .15s ease; }
 :root[data-ui=studio] body[data-workspace=civitai] #main .curate-image-card:hover { transform:none; }
 :root[data-ui=studio] body[data-workspace=civitai] #main .curate-image-card.is-selected { outline:2px solid var(--accent); outline-offset:2px; }
@@ -142,17 +117,10 @@
 :root[data-ui=studio][data-studio-page=civitai-curate] body[data-workspace=civitai] #main .curate-result-order>select:is(:hover,:focus):not(:disabled) { border-color:var(--border-strong); box-shadow:none; outline:none; outline-offset:0; }
 :root[data-ui=studio][data-studio-page=civitai-curate] body[data-workspace=civitai] #main .curate-result-order>select:focus-visible:not(:disabled) { border-color:var(--accent); outline:2px solid var(--accent); outline-offset:-2px; }
 :root[data-ui=studio] body[data-workspace=civitai] #main .curate-feed-scroll { padding:4px 3px 16px; }
-:root[data-ui=studio] body[data-workspace=civitai] #main .curate-filter-summary { padding:0 0 8px; }
-:root[data-ui=studio] body[data-workspace=civitai] #main :is(.curate-quick-prompt,.curate-quick-resources) { display:flex; flex-direction:column; gap:8px; min-width:0; }
-:root[data-ui=studio] body[data-workspace=civitai] #main :is(.curate-quick-prompt,.curate-quick-resources)>:is(header,h3) { display:flex; align-items:center; justify-content:space-between; gap:8px; margin:0; font-size:13px; font-weight:600; }
-@container curate-main (max-width:1000px) {
-    :root[data-ui=studio] body[data-workspace=civitai] #main .curate-layout { padding:12px 14px 0; }
-  }
 
 :root[data-ui=studio][data-ui-viewport=compact] body[data-workspace=assets] #main .gallery-quick { padding:16px; }
 :root[data-ui=studio][data-ui-viewport=compact] body[data-workspace=assets] #main .asset-detail-grid { padding:0 16px 16px; }
 
-:root[data-ui=studio][data-ui-viewport=mobile] body[data-workspace=assets] #main .gallery-main { min-height:400px; flex:none; }
 :root[data-ui=studio][data-ui-viewport=mobile] body[data-workspace=assets] #main .gallery-quick { min-height:400px; flex:none; border-left:0; border-top:1px solid var(--line); }
 
 :root[data-ui=studio][data-ui-viewport=mobile] body[data-workspace=assets] #main .asset-detail-grid { display:flex; flex-direction:column; overflow:auto; padding:0 12px 12px; gap:12px; }
@@ -160,23 +128,15 @@
 :root[data-ui=studio][data-ui-viewport=mobile] body[data-workspace=assets] #main .asset-detail-grid>.asset-detail-divider { display:none; }
 :root[data-ui=studio][data-ui-viewport=mobile] body[data-workspace=assets] #main .asset-detail-header { align-items:flex-start; padding:12px; gap:8px; }
 :root[data-ui=studio][data-ui-viewport=mobile] body[data-workspace=assets] #main .asset-detail-actions { flex-wrap:wrap; white-space:normal; }
-:root[data-ui=studio][data-ui-viewport=mobile] body[data-workspace=civitai] #main .curate-layout { flex:0 0 auto; min-height:480px; }
 
 /* Character assets (28 / 22): overview cards open one reference/history workspace. */
 :root[data-ui=studio] body[data-workspace=assets] #main :is(.character-assets,.production-assets) { max-width:none; width:100%; padding:0; margin:0; background:var(--background); --surface:inherit; --surface-2:inherit; --surface-3:inherit; --accent:inherit; --accent-soft:inherit; --accent-ink:inherit; --panel-collapsed-width:44px; }
-:root[data-ui=studio] body[data-workspace=assets] #main :is(.ca-heading,.pa-heading) { display:none; }
 
 /* Production materials (23 / 23b). Canvas geometry and proven relationships are
    still owned by production-assets-canvas; these rules do not invent nodes. */
 
-:root[data-ui=studio] body[data-workspace=assets] #main .pa-inspector-region-panel { border:0; grid-template-columns:var(--panel-divider-width) minmax(0,1fr); }
 /* Match the left panel's external resize gap even after the detail body folds
    into its rail. The canvas keeps one equal inset beside either surface. */
-:root[data-ui=studio] body[data-workspace=assets] #main .pa-inspector-region-panel[data-pa-inspector-region-collapsed=true] { grid-template-columns:var(--panel-collapsed-width); margin:0; padding-left:var(--panel-divider-width); }
-:root[data-ui=studio] body[data-workspace=assets] #main .pa-inspector-region-panel[data-pa-inspector-region-collapsed=true] .pa-inspector-region-rail { border-left:1px solid var(--line-weak); background:var(--surface); }
-:root[data-ui=studio] body[data-workspace=assets] #main .pa-inspector-region-main { border:0; border-left:1px solid var(--line-weak); border-radius:0; background:var(--surface); }
-:root[data-ui=studio] body[data-workspace=assets] #main .pa-inspector-region-heading { height:56px; min-height:56px; padding:0 20px; border:0; background:transparent; font-size:14px; }
-:root[data-ui=studio] body[data-workspace=assets] #main .pa-inspector-region-content { padding:6px 20px 20px; }
 
 /* The model list uses the same library frame as images. These selectors also
    outrank the earlier studio-assets model skin, so it cannot restore the old
