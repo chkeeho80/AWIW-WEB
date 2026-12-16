@@ -233,6 +233,7 @@ export function createChoiceSession({engine,mediaType=engine.scope.domain,scope,
   function rememberEvidence(batch,rows){
     batch.evidence=sequences(rows);
     batch.localEvidence=localSequences(batch,rows);
+    batch.basis=new Set(localRows(batch,rows).filter(independentChoice).map(r=>r.seq));
   }
   function stillCurrent(batch,rows){
     return batch.trial.decision==='shared'?batch.evidence===sequences(rows):
@@ -259,24 +260,34 @@ export function createChoiceSession({engine,mediaType=engine.scope.domain,scope,
     if(!batch||batch.scope!==scope()||batch.until<=now())return;
     const tests=await verifiedTests(dataDir);
     if(batch.source&&!batch.source.current())return;
-    const {candidates}=batch.trial;
-    const live=snapshots(candidates.map(x=>x.id),tests);
+    const {trial,basis}=batch,{candidates}=trial;
+    const ids=candidates.map(x=>x.id);
+    const strict=trial.decision==='shared'||trial.decision==='meaning';
+    const scored=trial.learned!=null||trial.similar!=null||trial.alternative!=null||
+      trial.confidence||trial.review||trial.decision==='context';
+    // Verify the candidates and the original inputs in one catalogue read.
+    // A later independent choice is not a reason to discard a frozen guess.
+    let live,rows;
+    if(!batch.revealed&&!batch.direction&&(strict||batch.advice||basis?.size&&scored)){
+      try{({live,rows}=history(tests,ids,strict||batch.advice?undefined:basis));}
+      catch{rows=[];} // An inaccessible older source must not cost a real pick.
+    }
+    live??=snapshots(ids,tests);
     const pick=candidates.findIndex(x=>x.id===asset);
     if(batch.scope!==scope()||batch.until<=now()||pick<0||batch.stamp!==fingerprint(liveItems(message))||
        !candidates.every(c=>live.get(c.id)===c.version))return;
     let result=engine.settle(batch.trial,pick,now(),batch.revealed);
-    // Withdraw an unrevealed shared or semantic judgment if its basis changed while
-    // choosing. Keep the new independent pick without awarding credit.
     // A direct instruction is not independent evidence of taste.
     // Keep a count, never reward or train the predictor on this pick.
     if(result&&batch.direction&&!batch.revealed){
       result={...engine.scope,candidates,pick,decision:'intent',learned:null,similar:null};
     }
-    if(result&&(result.decision==='shared'||result.decision==='meaning'||batch.advice)){
-      const valid=stillCurrent(batch,history(tests).rows);
-      if(!valid&&(result.decision==='shared'||result.decision==='meaning')){
+    if(result&&rows){
+      const valid=(strict||batch.advice)&&stillCurrent(batch,rows);
+      const retained=localRows(batch,rows).filter(r=>basis.has(r.seq)&&independentChoice(r));
+      if((strict&&!valid)||retained.length!==basis.size){
         result={...engine.scope,candidates,pick,decision:'paused',learned:null,similar:null};
-      }else if(valid&&batch.advice&&!batch.revealed&&batch.reviewSource?.current()){
+      }else if(valid&&batch.advice&&batch.reviewSource?.current()){
         result={...result,advice:batch.advice};
       }
     }

@@ -39,11 +39,11 @@ export function createPlaybackChoices({profile,mediaType,features,prepare,sameGr
   return function create({open,scope,dataDir,resultAssets,workMedia,libraryIds,now=Date.now,measure=features}){
     const session=createChoiceSession({engine,mediaType,scope,open,dataDir,resultAssets,libraryIds,sameGroup,now,history});
     const {pending,release,snapshots,snapshotGroups,take,validate,discard}=session;
-    function history(tests,extra=[]){
+    function history(tests,extra=[],wanted){
       const rows=open().prepare(`SELECT c.*,e.owner,p.purpose FROM memory_${domain}_choices c JOIN memory_events e ON e.seq=c.seq
         LEFT JOIN memory_choice_purposes p ON p.seq=c.seq
         WHERE c.schema=? AND c.at>? AND c.at<=? AND e.action='picked' ORDER BY c.seq DESC LIMIT ?`)
-        .all(engine.scope.schema,now()-lifetime,now(),limit).reverse().map(r=>({...r,...engine.scope,
+        .all(engine.scope.schema,now()-lifetime,now(),limit).reverse().filter(r=>!wanted||wanted.has(r.seq)).map(r=>({...r,...engine.scope,
           candidates:JSON.parse(r.candidates),review:JSON.parse(r.review)}));
       const ids=[...new Set([...extra,...rows.flatMap(r=>r.candidates.map(c=>c.id))])];
       if(!ids.length)return {live:new Map(),rows:[]};
@@ -97,7 +97,7 @@ export function createPlaybackChoices({profile,mediaType,features,prepare,sameGr
         prepare?.(candidates);
         const meaning=session.matchEvidence(batch,rows,message,matchRequests);
         batch.trial=engine.predictor(rows,now(),undefined,'t:'+room.id,batch.purpose)(candidates);
-        if(meaning||batch.trial?.decision==='shared')session.rememberEvidence(batch,rows);
+        session.rememberEvidence(batch,rows);
         if(meaning){
           measuring=undefined;
           await session.reviewMeaning(batch,meaning,rows,budget);

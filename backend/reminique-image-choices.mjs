@@ -129,14 +129,14 @@ export function createImageChoices({open,scope,resultAssets,allowPictureSuggesti
     forgetPairUses(open(),'t:'+room);
     open().prepare("DELETE FROM memory_image_choices WHERE seq IN (SELECT seq FROM memory_events WHERE owner=? AND action='picked')").run('t:'+room);
   }
-  function history(tests,extra=[]) {
+  function history(tests,extra=[],wanted) {
     const rows=open().prepare(`SELECT c.*,e.owner,p.purpose,j.decision,f.level AS confidence,v.review FROM memory_image_choices c JOIN memory_events e ON e.seq=c.seq
       LEFT JOIN memory_choice_purposes p ON p.seq=c.seq
       LEFT JOIN memory_image_judgments j ON j.seq=c.seq
       LEFT JOIN memory_choice_confidence f ON f.seq=c.seq
       LEFT JOIN memory_choice_reviews v ON v.seq=c.seq
       WHERE c.at>? AND c.at<=? AND e.action='picked' ORDER BY c.seq DESC LIMIT ?`)
-      .all(now()-lifetime,now(),limit).reverse().map(r=>({...r,...imageEngine.scope,candidates:JSON.parse(r.candidates),review:JSON.parse(r.review)}));
+      .all(now()-lifetime,now(),limit).reverse().filter(r=>!wanted||wanted.has(r.seq)).map(r=>({...r,...imageEngine.scope,candidates:JSON.parse(r.candidates),review:JSON.parse(r.review)}));
     const ids=[...new Set([...extra,...rows.flatMap(r=>r.candidates.map(c=>c.id))])];
     const live=ids.length?snapshots(ids,tests):new Map();
     // Keep guided and directed picks out of both training and the
