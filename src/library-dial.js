@@ -300,11 +300,38 @@ export function createLibraryDial({ escapeHtml: esc, toast = () => {}, door = {}
         const auto = !!(source.civitaiAutoSync ?? source.civitaiSync?.enabled), cs = source.civitaiSync || {}, syncing = auto && ['running', 'queued'].includes(cs.status);
         const autoText = !auto ? '' : syncing ? L(` · Civitai와 맞추는 중 ${cs.completed || 0} / ${cs.total || 0}`, ` · syncing with Civitai ${cs.completed || 0} / ${cs.total || 0}`) : cs.status === 'paused' ? L(' · Civitai 맞추기 멈춤', ' · Civitai sync paused') : cs.error ? L(' · Civitai 맞추기 실패', ' · Civitai sync failed') : '';
         const tool = (name, label, risky) => `<button type="button" data-ld-shed-do="${name}" data-id="${esc(source.id)}"${doing ? ' disabled' : ''}${risky ? ' class="is-risky"' : ''}>${label}</button>`;
-        return `<article class="ld-src is-${st.kind}${asking ? ' is-asking' : ''}"><div class="ld-src-head"><b>${esc(source.name)}</b>${auto ? `<i title="${L('이 폴더의 모델은 Civitai 정보와 자동으로 맞춰요', 'Models here are synced with Civitai automatically')}">${L('Civitai 자동', 'Civitai auto')}</i>` : ''}<em>${n.toLocaleString()}${L('개', '')}</em></div><small title="${esc(source.path)}">${esc(source.path)}</small><p title="${esc(st.text)}">${esc(st.text)}${autoText ? `<b>${esc(autoText)}</b>` : ''}</p>${st.kind === 'running' ? `<u><s style="width:${(st.ratio * 100).toFixed(1)}%"></s></u>` : ''}
+        return `<article class="ld-src is-${st.kind}${asking ? ' is-asking' : ''}"><div class="ld-src-head"><b>${esc(source.name)}</b>${auto ? `<i title="${L('이 폴더의 모델은 Civitai 정보와 자동으로 맞춰요', 'Models here are synced with Civitai automatically')}">${L('Civitai 자동', 'Civitai auto')}</i>` : ''}<em>${n.toLocaleString()}${L('개', '')}</em></div><small title="${esc(source.path)}">${esc(source.path)}</small>${source.excluded?.length ? `<p class="ld-src-out">${L('빼 둔 폴더', 'Left out')} <b>${source.excluded.map(esc).join(' · ')}</b></p>` : ''}<p title="${esc(st.text)}">${esc(st.text)}${autoText ? `<b>${esc(autoText)}</b>` : ''}</p>${st.kind === 'running' ? `<u><s style="width:${(st.ratio * 100).toFixed(1)}%"></s></u>` : ''}
           <div class="ld-foot">${asking ? `<span>${L('등록을 풀까요? 다이얼에서만 사라지고 파일은 그대로 있어요.', 'Unregister? It only leaves the dial; the files stay.')}</span>${tool('remove-yes', L('등록 풀기', 'Unregister'), true)}<i>·</i>${tool('remove-no', L('그만두기', 'Keep'))}`
-            : `${st.kind === 'running' ? tool('pause', L('멈추기', 'Pause')) : st.kind === 'paused' ? tool('resume', L('이어서 읽기', 'Resume')) : tool('scan', L('다시 읽기', 'Read again'))}<i>·</i>${tool(auto ? 'auto-off' : 'auto-on', auto ? L('Civitai 자동 끄기', 'Civitai auto off') : L('Civitai 자동 켜기', 'Civitai auto on'))}${st.kind === 'running' ? '' : '<i>·</i>' + tool('remove', L('등록 풀기…', 'Unregister…'), true)}`}</div></article>`;
+            : `${st.kind === 'running' ? tool('pause', L('멈추기', 'Pause')) : st.kind === 'paused' ? tool('resume', L('이어서 읽기', 'Resume')) : tool('scan', L('다시 읽기', 'Read again'))}<i>·</i>${tool(auto ? 'auto-off' : 'auto-on', auto ? L('Civitai 자동 끄기', 'Civitai auto off') : L('Civitai 자동 켜기', 'Civitai auto on'))}<i>·</i>${tool('inner', shed.inner?.id === source.id ? L('안쪽 폴더 닫기', 'Close inner folders') : L('안쪽 폴더…', 'Inner folders…'))}${st.kind === 'running' ? '' : '<i>·</i>' + tool('remove', L('등록 풀기…', 'Unregister…'), true)}`}</div>${shed.inner?.id === source.id ? drawInner(source) : ''}</article>`;
       }).join('') || `<p class="ld-none">${L('아직 등록한 폴더가 없어요. 모델이 든 폴더를 추가하면 다이얼에 놓여요.', 'No folders yet. Add a folder of models and they stand on the dial.')}</p>`);
     list.scrollTop = top;
+  }
+  // The folders inside a registered folder: one can be left out of the dial (its models are taken out, the files stay)
+  // and taken back in. Stepping into a folder shows the folders inside it.
+  function drawInner(source) {
+    const inner = shed.inner, trail = inner.under ? inner.under.split('/') : [], fresh = inner.fresh; inner.fresh = '';
+    const crumbs = [`<button type="button" data-ld-inner-go="">${esc(source.name)}</button>`, ...trail.map((part, i) => `<button type="button" data-ld-inner-go="${esc(trail.slice(0, i + 1).join('/'))}">${esc(part)}</button>`)].join('<i>›</i>');
+    const rows = inner.loading && !inner.folders ? `<p class="ld-inner-note">${L('폴더를 살펴보는 중…', 'Looking inside…')}</p>` : inner.error ? `<p class="ld-inner-note">${esc(inner.error)}</p>`
+      : !inner.folders?.length ? `<p class="ld-inner-note">${L('이 안에는 폴더가 없어요.', 'No folders in here.')}</p>`
+      : inner.folders.map((f, i) => { const parentOut = f.excluded && !source.excluded?.includes(f.path);
+        return `<div class="ld-inner-row${f.excluded ? ' is-out' : ''}" style="--i:${Math.min(i, 14)}"><button type="button" class="ld-inner-name" data-ld-inner-go="${esc(f.path)}" title="${L('안으로 들어가기', 'Step inside')}">${esc(f.name)}</button><em>${f.excluded ? L('빠짐', 'left out') : `${f.count.toLocaleString()}${L('개', '')}`}</em>${parentOut ? '' : `<button type="button" class="ld-inner-flip" data-ld-inner-flip="${esc(f.path)}"${inner.busy ? ' disabled' : ''}>${f.excluded ? L('다시 넣기', 'Take back') : L('빼기', 'Leave out')}</button>`}</div>`; }).join('');
+    return `<div class="ld-inner${inner.loading ? ' is-loading' : ''}${fresh ? ' is-' + fresh : ''}"><nav>${crumbs}</nav><div class="ld-inner-rows">${rows}</div><p class="ld-inner-hint">${L('빼면 그 폴더의 모델이 다이얼에서 빠지고 다시 읽지 않아요 · 파일은 그대로예요', 'Leaving a folder out takes its models off the dial and stops reading it · the files stay')}</p></div>`;
+  }
+  async function openInner(id, under = '') {
+    if (!shed) return; const mine = shed.inner = { id, under, loading: true, folders: shed.inner?.id === id ? shed.inner.folders : null, fresh: shed.inner?.id === id ? '' : 'open' }; drawShed();
+    try { const read = await ask(`/api/model-sources/${encodeURIComponent(id)}/folders?` + new URLSearchParams({ under })); if (shed?.inner !== mine) return; mine.folders = read.folders || []; mine.error = ''; mine.fresh = 'fresh'; }
+    catch (error) { if (shed?.inner !== mine) return; mine.error = error.message; }
+    mine.loading = false; drawShed();
+  }
+  async function flipInner(folder) {
+    const inner = shed?.inner, source = shed?.sources?.find(item => item.id === inner?.id); if (!inner || !source || inner.busy) return;
+    const now = source.excluded || [], out = now.includes(folder), next = out ? now.filter(f => f !== folder) : [...now, folder];
+    inner.busy = true; drawShed();
+    try {
+      const saved = await ask(`/api/model-sources/${encodeURIComponent(source.id)}/excluded`, 'PUT', { folders: next }); Object.assign(source, saved); shed.stale = true;
+      toast(out ? L(`${folder} 폴더를 다시 넣었어요 · 다시 읽는 중이에요`, `${folder} is back · reading it again`) : L(`${folder} 폴더를 뺐어요 · 파일은 그대로예요`, `${folder} is left out · the files stay`));
+    } catch (error) { toast(error.message, { kind: 'error' }); }
+    if (shed?.inner === inner) { inner.busy = false; await openInner(inner.id, inner.under); } readShed();
   }
   async function readShed() {
     if (!shed) return; clearTimeout(shedTimer); const mine = shed;
@@ -348,7 +375,7 @@ export function createLibraryDial({ escapeHtml: esc, toast = () => {}, door = {}
     catch (error) { toast(error.message, { kind: 'error' }); }
     if (found) { found.busy = false; drawFound(); } readShed();
   }
-  function closeShed() { found = null; if (shed) { shed.shown = false; shed.asking = ''; } }
+  function closeShed() { found = null; if (shed) { shed.shown = false; shed.asking = ''; shed.inner = null; } }
   async function addFolder() {
     if (!shed || shed.adding) return; shed.adding = true; drawShed();
     try {
@@ -361,6 +388,7 @@ export function createLibraryDial({ escapeHtml: esc, toast = () => {}, door = {}
     if (!shed?.sources?.some(item => item.id === id)) return;
     if (name === 'remove') { shed.asking = id; drawShed(); return; }
     if (name === 'remove-no') { shed.asking = ''; drawShed(); return; }
+    if (name === 'inner') { if (shed.inner?.id === id) { shed.inner = null; drawShed(); } else openInner(id); return; }
     shed.busy.add(id); drawShed();
     try {
       if (name === 'remove-yes') { await ask('/api/model-sources/' + encodeURIComponent(id), 'DELETE', {}); shed.asking = ''; shed.stale = true; }
@@ -480,6 +508,8 @@ export function createLibraryDial({ escapeHtml: esc, toast = () => {}, door = {}
       const opener = t.closest('[data-ld-open]'); if (opener) { closeSheet(); return openById(opener.dataset.ldOpen); }
       const auxRow = t.closest('[data-ld-aux]'); if (auxRow) { auxOpen = auxOpen === auxRow.dataset.ldAux ? '' : auxRow.dataset.ldAux; readWorks(state.byId.get(auxOpen)); return drawAux(); }
       const shedTool = t.closest('[data-ld-shed-do]'); if (shedTool) return void shedDo(shedTool.dataset.ldShedDo, shedTool.dataset.id);
+      const innerGo = t.closest('[data-ld-inner-go]'); if (innerGo && shed?.inner) return void openInner(shed.inner.id, innerGo.dataset.ldInnerGo);
+      const innerFlip = t.closest('[data-ld-inner-flip]'); if (innerFlip) return void flipInner(innerFlip.dataset.ldInnerFlip);
       const modeEl = t.closest('[data-ld-mode]'), purposeEl = t.closest('[data-ld-purpose]');
       if (modeEl && cls?.data) { cls.mode = modeEl.dataset.ldMode; cls.error = ''; return redraw(state.byId.get(cls.id)); }
       if (purposeEl && cls?.data) { const k = purposeEl.dataset.ldPurpose; cls.purposes = cls.purposes.includes(k) ? cls.purposes.filter(x => x !== k) : [...cls.purposes, k]; return redraw(state.byId.get(cls.id)); }
