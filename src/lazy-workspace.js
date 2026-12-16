@@ -35,6 +35,22 @@ export function loadWorkspaceStyles(document, paths) {
   }));
 }
 
+// After AWIW is rebuilt (an update or a restart from a new main), a page opened earlier still
+// asks for its own build's screen files, whose hashed names no longer exist. Retrying cannot help;
+// only a fresh page can. A failed import names the file it asked for: when the server answers that
+// file with 404, the page is out of date. An unreachable server or another error stays a plain failure.
+/**
+ * @param {unknown} error
+ * @param {typeof globalThis.fetch} [fetcher]
+ * @returns {Promise<boolean>}
+ */
+export async function isOutdatedBuild(error, fetcher = globalThis.fetch) {
+  const address = /(https?:\/\/[^\s'"]+\.js)\b/.exec(String(/** @type {Error} */ (error)?.message || ''))?.[1];
+  if (!address || typeof fetcher !== 'function') return false;
+  try { return (await fetcher(address, { method: 'HEAD', cache: 'no-store' })).status === 404; }
+  catch { return false; }
+}
+
 /**
  * @typedef {object} Workspace
  * @property {(target: HTMLElement, ...args: unknown[]) => unknown} mount
@@ -58,7 +74,9 @@ export function loadWorkspaceStyles(document, paths) {
  * @property {Document} [document]
  * @property {(document: Document, paths: readonly string[]) => PromiseLike<unknown>} [styleLoader]
  * @property {() => unknown | PromiseLike<unknown>} [prepare]
- * @property {(key: 'workspaceLoading' | 'workspaceLoadError' | 'retry') => string} text
+ * @property {(key: 'workspaceLoading' | 'workspaceLoadError' | 'workspaceUpdated' | 'retry' | 'reload') => string} text
+ * @property {(error: unknown) => Promise<boolean>} [isOutdated]
+ * @property {() => void} [reload]
  * @property {(message: string) => void} [onError]
  * @property {() => void} [onReady]
  */
@@ -70,7 +88,7 @@ export function loadWorkspaceStyles(document, paths) {
  * @param {LazyWorkspaceOptions<TModule>} options
  */
 export function createLazyWorkspace({ load, create, styles = [], document = globalThis.document,
-  styleLoader = loadWorkspaceStyles, prepare: prepareService = () => {}, text, onError = () => {}, onReady = () => {} }) {
+  styleLoader = loadWorkspaceStyles, prepare: prepareService = () => {}, text, onError = () => {}, onReady = () => {}, isOutdated = isOutdatedBuild, reload = () => document.defaultView?.location.reload() }) {
   let /** @type {Promise<TModule> | null | undefined} */ modulePromise,
     /** @type {Workspace | undefined} */ instance,
     /** @type {HTMLElement | null} */ host = null, generation = 0, mounted = false;
@@ -120,8 +138,9 @@ export function createLazyWorkspace({ load, create, styles = [], document = glob
    * @param {HTMLElement} target
    * @param {boolean} [failed]
    * @param {unknown[]} [args]
+   * @param {boolean} [outdated]
    */
-  function message(target, failed = false, args = []) {
+  function message(target, failed = false, args = [], outdated = false) {
     target.setAttribute('aria-busy', String(!failed));
     if (!failed) { target.replaceChildren(createWorkspaceLoading({document,label:text('workspaceLoading')})); return; }
     const box = document.createElement('div');
@@ -129,12 +148,12 @@ export function createLazyWorkspace({ load, create, styles = [], document = glob
     box.setAttribute('role', failed ? 'alert' : 'status');
     box.setAttribute('aria-live', 'polite');
     const label = document.createElement('p');
-    label.textContent = text(failed ? 'workspaceLoadError' : 'workspaceLoading');
+    label.textContent = text(outdated ? 'workspaceUpdated' : failed ? 'workspaceLoadError' : 'workspaceLoading');
     box.append(label);
     if (failed) {
       const retry = document.createElement('button');
-      retry.type = 'button'; retry.className = 'button'; retry.textContent = text('retry');
-      retry.onclick = () => { void mount(target, ...args); };
+      retry.type = 'button'; retry.className = 'button'; retry.textContent = text(outdated ? 'reload' : 'retry');
+      retry.onclick = () => { if (outdated) reload(); else void mount(target, ...args); };
       box.append(retry);
     }
     target.replaceChildren(box);
@@ -159,10 +178,12 @@ export function createLazyWorkspace({ load, create, styles = [], document = glob
         target.removeAttribute('aria-busy');
         try { onReady(); } catch { /* Optional diagnostics cannot fail a successful mount. */ }
       }
-    } catch {
+    } catch (error) {
       if (generation !== own || host !== target) return;
       if (mounted) { mounted = false; /** @type {Workspace} */ (instance).unmount(); }
-      message(target, true, args);
+      const outdated = !instance && await isOutdated(error);
+      if (generation !== own || host !== target) return;
+      message(target, true, args, outdated);
     }
   }
 
@@ -182,8 +203,9 @@ export function createLazyWorkspace({ load, create, styles = [], document = glob
       const ui = workspace(module), handler = /** @type {Workspace & Record<string, unknown>} */ (ui)[method];
       if (typeof handler !== 'function') throw new Error('Workspace handler is unavailable.');
       return handler.apply(ui, values);
-    } catch {
-      if (generation === own) onError(text('workspaceLoadError'));
+    } catch (error) {
+      const outdated = !instance && await isOutdated(error);
+      if (generation === own) onError(text(outdated ? 'workspaceUpdated' : 'workspaceLoadError'));
       return false;
     }
   }
