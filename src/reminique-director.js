@@ -1,3 +1,4 @@
+import { markControl, controlHeaders } from './reminique-control-delivery.js';
 import { variationPicker } from './reminique-variation.js';
 import { isExpression, expressionLabel, varyExpression, withExpression } from './reminique-expression-fields.js';
 import { getLocale } from './i18n.js';
@@ -40,7 +41,7 @@ export function createDirectorRecall({board,selected,request,checkpoint,touch,pa
       if(entry.token&&entry.board===board()&&board().nodes.includes(entry.node))tokens.push(entry.token);
     }
     pending.clear();
-    return tokens.length?{'X-AWIW-Work-Controls':tokens.slice(-12).join(',')}:{};
+    return controlHeaders(tokens);
   }
   // Called before the native change handler. Protect a touched control
   // even when the change was made programmatically, but never learn it.
@@ -65,8 +66,7 @@ export function createDirectorRecall({board,selected,request,checkpoint,touch,pa
       });
     }
     const entry=remember(node,field);
-    void request(endpoint,{action:'control',...owner(node),field,value})
-      .then(data=>{entry.token=data.token;}).catch(()=>{});
+    markControl(entry,{...owner(node),field,value},{request});
   }
   function current(job){
     return active===job&&board()===job.board&&selected()===job.node&&

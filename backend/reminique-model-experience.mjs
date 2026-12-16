@@ -439,5 +439,5 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
     return active && !['medium','pickedImage','imageShape','pickedImagePalette','photoTemperature','photoContrast','photoSaturation']
       .some(topic=>blocked.has(topic)) ? scope : null;
   }
-  return {begin,claim,report,recall,combinationScope,imageChoiceScope,commitControls,reuse,forgetTarget,exclude:results.uses.exclude,writer:routing.prepare};
+  return {discardControls:controls.clear,begin,claim,report,recall,combinationScope,imageChoiceScope,commitControls,reuse,forgetTarget,exclude:results.uses.exclude,writer:routing.prepare};
 }

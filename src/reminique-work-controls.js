@@ -1,3 +1,4 @@
+import { markControl, controlHeaders } from './reminique-control-delivery.js';
 import { createComposerRecall } from './reminique-composer-recall.js';
 import { takeSettingGesture } from './settings-controls.js';
 
@@ -12,6 +13,7 @@ export function createWorkControls(surface){
   });
   function mount(root,signal,current,inspect){
     pending.clear();
+    duringSave.clear();
     if(!['image','video','edit','music','voice'].includes(surface))return;
     if(inspect)recall.mount(root,signal,current,inspect);
     function capture(event){
@@ -74,14 +76,7 @@ export function createWorkControls(surface){
       if(prior?.value===value&&Date.now()-prior.at<120000)return;
       const entry={value,work:owner.work,at:Date.now()};
       pending.set(key,entry);
-      // Optional, local, and off the save path. A late or failed response
-      // simply leaves this gesture out of the next successful save.
-      return fetch('/api/reminique/model-experience',{method:'POST',signal,
-        headers:{'Content-Type':'application/json','X-AWIW-Request':'1'},
-        body:JSON.stringify({action:'control',surface,...owner,field,value})})
-        .then(response=>response.ok?response.json():null)
-        .then(result=>{if(result?.token)entry.token=result.token;})
-        .catch(()=>{});
+      markControl(entry,{surface,...owner,field,value},{signal});
     }
     for(const name of ['input','change','click'])root.addEventListener(name,capture,{capture:true,signal});
   }
@@ -92,10 +87,9 @@ export function createWorkControls(surface){
       pending.delete(key);
       if(entry.token)tokens.push(entry.token);
     }
-    return tokens.length?{'X-AWIW-Work-Controls':tokens.slice(-12).join(',')}:{};
+    return controlHeaders(tokens);
   }
-  // Only the immediate follow-up save can outrun a gesture that had
-  // to wait for the permanent video id. Never block on a slow service.
+  // Only resolve the permanent video id. A control reply never delays a save.
   async function settleInitial(){
     if(!duringSave.size)return;
     await Promise.race([Promise.all(duringSave),new Promise(resolve=>setTimeout(resolve,100))]);

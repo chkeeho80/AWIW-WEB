@@ -214,12 +214,14 @@ export function createMemoryHistory({dataDir,allowPictureSuggestion,resultAsset,
   function setRecording(value) {
     if (typeof value!=='boolean') throw failure('Choose a recording state.');
     open().prepare('UPDATE memory_control SET recording=? WHERE id=1').run(value?1:0);
+    modelExperience.discardControls();
     imageChoices.discard();
     signals.reset();
     return status();
   }
   // Called in the very same transaction as the exclusion in the live index.
   function exclude(connection,asset) {
+    modelExperience.discardControls();
     imageChoices.discard();
     signals.reset();
     modelExperience.exclude(asset);
@@ -374,5 +376,5 @@ export function createMemoryHistory({dataDir,allowPictureSuggestion,resultAsset,
   }
   return { commit, message, saved, choice, status, read, setRecording, exclude, allowsReason, clarifyCompanion, signals,
     modelExperience,imageChoices,
-    close(){ closed=true; imageChoices.discard(); db?.close(); } };
+    close(){ closed=true; modelExperience.discardControls(); imageChoices.discard(); db?.close(); } };
 }

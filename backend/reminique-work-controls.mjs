@@ -1,10 +1,11 @@
+import { isDeepStrictEqual } from 'node:util';
 import { isExpression, varyExpression } from '../src/reminique-expression-fields.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { cardSetting, cardValue, standaloneCard } from '../src/reminique-director-fields.js';
 import { videoFrameGrid } from './comfy-video-workflow.mjs';
 import { requestedVideoFrameCount } from '../src/composer-video-duration.js';
 import { bindEdit } from './reminique-combinations.mjs';
-import { workControlTokens } from './reminique-assist.mjs';
+import { workControlTokens, isGesture } from './reminique-assist.mjs';
 import { allowed, valid, storeEditOutcomes } from './reminique-manual-edits.mjs';
 import { projectKey, cardKey, legacyCardKey, preferenceContext } from './reminique-preference-scope.mjs';
 import { requestIntent, requestWords } from './reminique-intent.mjs';
@@ -85,11 +86,28 @@ function recordFeedback(db,entry,blocked,time){
 // cannot be submitted as a selection until it is checked again on Apply.
 export function createWorkControls({open,settings,now,optedOut}){
   const pending=new Map(),offers=new Map();
-  function remember(map,data,ttl=120000){
+  // A gesture and its save can reach the server in either order. Only the
+  // local, validated control request can supply a value. A header is never
+  // evidence by itself. Keep opaque spent ids separate from server receipts.
+  const spent=new Map(),waiting=new Set();
+  function retire(id,time){
+    if(spent.size>=512)spent.delete(spent.keys().next().value);
+    spent.set(id,time+120000);
+  }
+  function cancel(save){
+    clearTimeout(save.timer);
+    waiting.delete(save);
+  }
+  function clear(){
+    for(const save of waiting)cancel(save);
+    for(const id of pending.keys())if(id.startsWith('~'))retire(id,now());
+    pending.clear();
+    offers.clear();
+  }
+  function remember(map,data,ttl=120000,token=randomUUID()){
     const time=now();
     for(const [key,p] of map)if(p.until<=time)map.delete(key);
     if(map.size>=256)map.delete(map.keys().next().value);
-    const token=randomUUID();
     map.set(token,{...data,until:time+ttl});
     return token;
   }
@@ -136,28 +154,92 @@ export function createWorkControls({open,settings,now,optedOut}){
     return {choices:result};
   }
   function issue(body){
-    const {surface,field,work,scene,canvas,value}=body;
+    const {surface,field,work,scene,canvas,value,gesture}=body;
     const kind=kindOf(surface);
     if(typeof surface!=='string'||!Object.hasOwn(fields,surface)||!fields[surface].includes(field)||!valid(kind,field,value)||
         !owner(body)||(canvas&&cardSetting(surface,field,value)===undefined)||
-        Object.keys(body).some(k=>!['action','surface','field','work','scene','canvas','value'].includes(k)))return {};
+        (gesture!==undefined&&(typeof gesture!=='string'||!isGesture(gesture)))||
+        Object.keys(body).some(k=>!['action','surface','field','work','scene','canvas','value','gesture'].includes(k)))return {};
     const {scope,blocked}=settings();
     if(!scope||!allowed(kind,field,blocked))return {};
-    return {token:remember(pending,{surface,field,work,scene,canvas,value,scope})};
+    const proof={surface,field,work,scene,canvas,value,scope};
+    if(gesture===undefined)return {token:remember(pending,proof)};
+    const id='~'+gesture,time=now();
+    if(pending.has(id))return {};
+    const key=canvas?'canvas':surface;
+    for(const save of waiting){
+      if(!save.missing.delete(id))continue;
+      if(!save.missing.size)cancel(save);
+      if(save.snapshot.surface===key&&save.scope===scope&&time<save.until){
+        const related=save.proposals.filter(p=>p.work===work&&p.canvas===canvas&&p.scene===scene&&p.field===field);
+        apply(save.snapshot,[...related,{...proof,until:save.until}],[],{scope,blocked});
+      }
+      return {};
+    }
+    if(spent.has(id))return {};
+    return {token:remember(pending,proof,120000,id)};
   }
   function commit(surface,before,after){
     const canvas=surface==='canvas';
     if(!canvas&&!Object.hasOwn(fields,surface))return;
-    const tokens=workControlTokens();
+    const received=[],missing=new Set(),time=now();
+    for(const [id,until] of spent)if(time>=until)spent.delete(id);
+    for(const token of new Set(workControlTokens())){
+      const p=pending.get(token);
+      if(token.startsWith('~')){
+        if(spent.has(token))continue;
+        retire(token,time);
+        if(!p)missing.add(token);
+      }
+      if(!p)continue;
+      pending.delete(token);
+      if((p.canvas?'canvas':p.surface)===surface)received.push(p);
+    }
     const entries=rows(surface,after),previous=rows(surface,before);
     const active=new Map(entries.filter(row=>!row.deletedAt).map(row=>[row.id,row]));
     const removed=previous.filter(row=>!row.deletedAt&&(!active.has(row.id)||canvas&&active.get(row.id).kind!==row.kind));
-    if(!tokens.length&&!removed.length)return;
-    const db=open(),time=now(),{scope,blocked}=settings(),changes=new Map();
-    for(const token of tokens){
-      const p=pending.get(token);
-      if(!p||(p.canvas?'canvas':p.surface)!==surface)continue;
-      pending.delete(token);
+    const snapshot={surface,canvas,before,after,previous,entries,active,time};
+    if(waiting.size)supersede(snapshot);
+    if(!received.length&&!removed.length&&!missing.size)return;
+    const state=settings();
+    apply(snapshot,received,removed,state);
+    if(!missing.size||!state.scope)return;
+    defer(snapshot,received.filter(p=>p.mode),missing,state.scope);
+  }
+  // A board or a video saves one project. Image, voice and music save the
+  // entire collection, including unrelated works that have not changed.
+  function supersede({surface,canvas,before,after,previous,entries,active}){
+    for(const save of waiting){
+      const prior=save.snapshot;
+      if(prior.surface!==surface)continue;
+      if(canvas||surface==='video'){
+        if(prior.after?.id===(after||before)?.id)cancel(save);
+      }else if(surface==='edit'){
+        if(prior.entries[0]?.id===(entries[0]||previous[0])?.id)cancel(save);
+      }else{
+        for(const [id,row] of prior.active)if(!isDeepStrictEqual(row,active.get(id)))prior.active.delete(id);
+        if(!prior.active.size)cancel(save);
+      }
+    }
+  }
+  function defer(snapshot,proposals,missing,scope){
+    // Only the exceptional save-first case holds committed state in RAM.
+    // Never copy work data into the journal or retry the original save.
+    const {surface,previous,active}=snapshot;
+    if(!['canvas','edit','video'].includes(surface)){
+      const prior=new Map(previous.map(row=>[row.id,row]));
+      for(const [id,row] of active)if(isDeepStrictEqual(row,prior.get(id)))active.delete(id);
+      if(!active.size)return;
+      snapshot={surface,time:snapshot.time,active,previous:previous.filter(row=>active.has(row.id))};
+    }
+    if(waiting.size>=12)cancel(waiting.values().next().value);
+    const save={snapshot,proposals,missing,scope,until:snapshot.time+10000};
+    save.timer=setTimeout(()=>cancel(save),10000).unref();
+    waiting.add(save);
+  }
+  function apply({surface,canvas,before,after,previous,entries,active,time},proofs,removed,{scope,blocked}){
+    const db=open(),changes=new Map();
+    for(const p of proofs){
       if(canvas&&(!after||p.canvas!==after.id||before?.id!==after.id))continue;
       const kind=kindOf(p.surface);
       if(!scope||scope!==p.scope||time>=p.until||!allowed(kind,p.field,blocked))continue;
@@ -211,5 +293,5 @@ export function createWorkControls({open,settings,now,optedOut}){
     if(canvas)return projectKey('canvas',canvas);
     if(work&&work!=='new')return projectKey(surface,work);
   }
-  return {issue,commit,validRecall,propose,project,clear(){pending.clear();offers.clear();}};
+  return {issue,commit,validRecall,propose,project,clear};
 }
