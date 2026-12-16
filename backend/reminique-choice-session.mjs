@@ -64,12 +64,15 @@ export function createChoiceSession({engine,mediaType=engine.scope.domain,scope,
         for(const {id} of catalog.prepare("SELECT image_id AS id FROM gallery_origin WHERE feature='test' AND image_id IN (SELECT value FROM json_each(?))").iterate(keys))blocked.add(id);
       }finally{catalog.close();}
     }
-    for(const item of resultAssets(ids)){
+    // An audio request consults several domains. Only resolve files for
+    // the domain with eligible evidence, never an empty catalogue query.
+    const eligible=ids.filter(id=>!blocked.has(id));
+    for(const item of eligible.length?resultAssets(eligible):[]){
       if(item.mediaType!==mediaType||item.availability!=='available'||!item.signature||blocked.has(item.id))continue;
       const version=revisionKey(item.id,item.signature);
       if(!tests.has(version))rows.set(item.id,version);
     }
-    // A history query spans multiple lines of dialogue. Check compatibility
+    // A history query spans multiple scripts and prompts. Check compatibility
     // separately for each comparison, using only this query's transient tokens.
     const accepts=group=>{
       if(!sameGroup||!group.length)return true;

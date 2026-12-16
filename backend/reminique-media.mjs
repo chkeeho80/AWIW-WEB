@@ -73,13 +73,21 @@ export async function audioExcerpt(source,at,span,signal){
 }
 // A mono mix can cancel stereo effects. Check the entire short clip so a
 // single transient between excerpts isn't mistaken for silence.
-export async function effectSignal(source,signal){
+export async function effectPcm(source,signal,{rate=48000,seconds=31.2}={}){
+  // Limit stereo buffers to the Home check or the longest Composer effect.
+  const limit=rate===48000?31.2:rate===16000?120.3:0;
+  if(!Number.isFinite(seconds)||seconds<=0||seconds>limit)
+    throw new RangeError('Invalid sound effect window');
   await source.assertCurrent();
   const pcm=await decode(require('ffmpeg-static'),[...mediaOptions('audio'),'-nostdin','-threads','2','-xerror',
-    '-i',source.path,'-t','31.2','-map','0:a:0','-vn','-sn','-dn','-ac','2','-ar','48000',
-    '-c:a','pcm_f32le','-f','f32le','pipe:1'],signal,12500000);
+    '-i',source.path,'-t',String(seconds),'-map','0:a:0','-vn','-sn','-dn','-ac','2','-ar',String(rate),
+    '-c:a','pcm_f32le','-f','f32le','pipe:1'],signal,Math.ceil(seconds*rate)*8+4096);
   await source.assertCurrent();
   if(!pcm.length || pcm.length%8)throw new Error('Incomplete sound effect');
+  return pcm;
+}
+export async function effectSignal(source,signal){
+  const pcm=await effectPcm(source,signal);
   let peak=0;
   for(let offset=0;offset<pcm.length;offset+=4)peak=Math.max(peak,Math.abs(pcm.readFloatLE(offset)));
   if(!Number.isFinite(peak))throw new Error('Invalid sound effect');

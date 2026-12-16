@@ -59,3 +59,12 @@ export const voiceProfile=Object.freeze({
       ['pause',span(3)],['brightness',span(4)],['dynamics',span(5)],['duration',span(6)]]);
   },
 });
+
+export const sfxProfile=Object.freeze({
+  domain:'sfx',schema:'stereo-envelope-v1',width:7,scale:100,
+  classify(candidates){
+    const span=audioRanges(candidates);
+    return strongest([['brightness',span(0)],['width',span(1)],['attack',span(2)],
+      ['balance',span(3)],['dynamics',span(4)],['gaps',span(5)],['duration',span(6)]]);
+  },
+});

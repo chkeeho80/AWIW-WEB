@@ -1,6 +1,6 @@
 // Synavique carries a single audio type. The gallery, not the requesting
 // client, establishes which comparisons qualify before any file is decoded.
-const media=Object.freeze({image:'image',video:'video',music:'audio',voice:'audio'});
+const media=Object.freeze({image:'image',video:'video',music:'audio',voice:'audio',sfx:'audio'});
 export const choiceDomains=Object.freeze(Object.keys(media));
 export const choiceFields=Object.freeze(choiceDomains.map(name=>name+'Choices'));
 

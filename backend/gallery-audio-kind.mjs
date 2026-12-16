@@ -15,6 +15,7 @@ export function galleryAudioClassification(db){
     WHEN json_type(i.metadata,'$.radio.settings.cast')='array' AND json_type(i.metadata,'$.radio.settings.lines')='array' THEN 'radio'
     WHEN json_type(i.metadata,'$.music.settings.style')='text' AND json_type(i.metadata,'$.music.settings.lyrics')='text' THEN 'music'
     ELSE 'other' END ELSE 'other' END`;
-  const audioKindExpression = `COALESCE(${hasAudioReceipts?`NULLIF((SELECT ${audioReceiptKind} FROM gallery_music_generations g WHERE g.image_id=i.id AND g.signature=i.signature),'other'),`:''}${cachedAudioKind},'other')`;
-  return {hasAudioReceipts,cachedAudioReady,audioKindExpression};
+  const recordedAudioKind=hasAudioReceipts?`(SELECT ${audioReceiptKind} FROM gallery_music_generations g WHERE g.image_id=i.id AND g.signature=i.signature)`:'NULL';
+  const audioKindExpression = `COALESCE(NULLIF(${recordedAudioKind},'other'),${cachedAudioKind},'other')`;
+  return {hasAudioReceipts,cachedAudioReady,audioKindExpression,recordedAudioKind};
 }

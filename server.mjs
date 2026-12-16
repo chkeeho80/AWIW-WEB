@@ -236,6 +236,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
     videoLibrary:(ids,tests)=>gallery.reminiqueSignalIds(ids,tests,'video'),
     musicLibrary:(ids,tests)=>gallery.reminiqueSignalIds(ids,tests,'music'),
     voiceLibrary:(ids,tests)=>gallery.reminiqueSignalIds(ids,tests,'voice'),
+    sfxLibrary:(ids,tests)=>gallery.reminiqueSignalIds(ids,tests,'sfx'),
     workMedia:()=>({
       tests:async()=>(await import('./backend/reminique-evidence.mjs')).verifiedTests(resolve(dataDir)),
       jobs:()=>comfy.activityJobs(),assets:(env,ids)=>canvasAssets.recordedAssets(env,ids),

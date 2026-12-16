@@ -1,21 +1,44 @@
+import { SFX_RECIPE } from './comfy-sfx-workflow.mjs';
 import { galleryMediaTypeSql } from './gallery-media-types.mjs';
 import { galleryLibraryScope } from './gallery-library-scope.mjs';
 import { galleryAudioClassification } from './gallery-audio-kind.mjs';
 import { revisionKey } from './reminique-evidence.mjs';
 
-// Reproducible evidence requires a completed scan, even if the gallery
-// can already display a cached thumbnail while the source is refreshing.
+// Direct registration of a generated audio file can leave a new source idle
+// until its first scan. Only a matching generation receipt can qualify it.
+// Never compare scanning, paused or failed sources.
 export function libraryPictures(media='image'){
   if(!['image','video','audio'].includes(media))throw new TypeError('Unknown medium');
   const scope=galleryLibraryScope({},'i.');
-  return {sql:`i.availability='available' AND s.status='ready' AND ${galleryMediaTypeSql('i.')}='${media}'
+  const status=media==='audio'?"s.status IN ('ready','idle')":"s.status='ready'";
+  return {sql:`i.availability='available' AND ${status} AND ${galleryMediaTypeSql('i.')}='${media}'
     AND ${scope.sql}`,args:scope.args};
 }
 
 // Audio transport alone says nothing about the kind of work. Use the
 // gallery's current classification and refuse conflicting or test receipts.
 function audioScope(db,domain){
-  const {hasAudioReceipts,cachedAudioReady,audioKindExpression}=galleryAudioClassification(db);
+  const {hasAudioReceipts,cachedAudioReady,audioKindExpression,recordedAudioKind}=galleryAudioClassification(db);
+  if(domain==='sfx'){
+    // Effects are saved in the music pipeline. Require positive, current
+    // generation evidence. Neither an extension nor "other" proves SFX.
+    if(!hasAudioReceipts)return {line:'',where:' AND 0'};
+    const recipe=`'${SFX_RECIPE}'`;
+    const description=`(SELECT CASE WHEN json_valid(g.generation) THEN
+      CASE WHEN COALESCE(json_extract(g.generation,'$.kind'),'music') IN ('music','sfx','effect')
+        AND COALESCE(json_extract(g.generation,'$.creationSource'),'')<>'test'
+        AND COALESCE(json_extract(g.generation,'$.recipeId'),${recipe})=${recipe}
+        AND COALESCE(json_extract(g.generation,'$.settings.recipeId'),${recipe})=${recipe}
+        AND (json_extract(g.generation,'$.kind') IN ('sfx','effect')
+          OR json_extract(g.generation,'$.recipeId')=${recipe}
+          OR json_extract(g.generation,'$.settings.recipeId')=${recipe})
+        AND json_type(g.generation,'$.settings.style')='text'
+        AND json_type(g.generation,'$.settings.text') IS NULL
+        AND json_type(g.generation,'$.settings.lyrics') IS NULL
+      THEN json_extract(g.generation,'$.settings.style') END END
+      FROM gallery_music_generations g WHERE g.image_id=i.id AND g.signature=i.signature)`;
+    return {line:`, ${description} AS line`,where:` AND ${audioKindExpression}='other'`};
+  }
   const voice=domain==='voice';
   const other=voice?'music':'voice';
   const conflict=hasAudioReceipts?` AND NOT EXISTS (
@@ -23,8 +46,8 @@ function audioScope(db,domain){
       AND CASE WHEN json_valid(g.generation) THEN
          json_extract(g.generation,'$.kind') IN ('sfx','effect','radio','${other}')
          OR json_extract(g.generation,'$.creationSource')='test'
-         OR json_extract(g.generation,'$.recipeId')='stable-audio-3-sfx'
-         OR json_extract(g.generation,'$.settings.recipeId')='stable-audio-3-sfx'
+         OR json_extract(g.generation,'$.recipeId')='${SFX_RECIPE}'
+         OR json_extract(g.generation,'$.settings.recipeId')='${SFX_RECIPE}'
       ELSE 1 END)`:'';
   const receipt=hasAudioReceipts?`(SELECT CASE WHEN json_valid(g.generation) THEN
       CASE WHEN json_extract(g.generation,'$.kind')='voice' AND json_type(g.generation,'$.settings.text')='text'
@@ -32,23 +55,24 @@ function audioScope(db,domain){
       FROM gallery_music_generations g WHERE g.image_id=i.id AND g.signature=i.signature)`:'NULL';
   const line=voice?`, COALESCE(${receipt},CASE WHEN ${cachedAudioReady}
       THEN json_extract(i.metadata,'$.voice.settings.text') END) AS line`:'';
-  return {line,where:` AND ${audioKindExpression}='${domain}'${conflict}`};
+  const kind=`CASE WHEN s.status='idle' THEN ${recordedAudioKind} ELSE ${audioKindExpression} END`;
+  return {line,where:` AND ${kind}='${domain}'${conflict}`};
 }
 
 // Use the Gallery connection that owns character and production projections.
-// Voice IDs carry a per-query group token. Neither text nor a persistent text
+// Voice lines and SFX descriptions share a per-query token. No text or text
 // fingerprint leaves this function. Preserve punctuation and case.
 export function pairingSignalIds(db,ids,tests,domain='image'){
-  const voice=domain==='voice',audio=voice||domain==='music';
+  const grouped=domain==='voice'||domain==='sfx',audio=grouped||domain==='music';
   if(!audio&&domain!=='image'&&domain!=='video')throw new TypeError('Unknown choice domain');
-  const scope=libraryPictures(audio?'audio':domain),allowed=voice?new Map():new Set();
+  const scope=libraryPictures(audio?'audio':domain),allowed=grouped?new Map():new Set();
   const {where,line}=audio?audioScope(db,domain):{where:'',line:''};
   const rows=db.prepare(`SELECT i.id,i.signature${line} FROM images i JOIN sources s ON s.id=i.source_id
     WHERE i.id IN (SELECT value FROM json_each(?)) AND ${scope.sql}${where}`).iterate(JSON.stringify(ids),...scope.args);
   const groups=new Map();
   for(const row of rows){
     if(tests?.has(revisionKey(row.id,row.signature)))continue;
-    if(!voice){allowed.add(row.id);continue;}
+    if(!grouped){allowed.add(row.id);continue;}
     const text=typeof row.line==='string'&&row.line.normalize('NFC').trim().replace(/\s+/gu,' ');
     if(!text)continue;
     if(!groups.has(text))groups.set(text,Symbol());

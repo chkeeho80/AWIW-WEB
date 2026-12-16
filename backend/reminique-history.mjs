@@ -12,6 +12,7 @@ import { createModelExperience, setupModelExperience } from './reminique-model-e
 import { createVideoChoices } from './reminique-video-choices.mjs';
 import { createMusicChoices } from './reminique-music-choices.mjs';
 import { createVoiceChoices } from './reminique-voice-choices.mjs';
+import { createSfxChoices } from './reminique-sfx-choices.mjs';
 import { createImageChoices } from './reminique-image-choices.mjs';
 
 const valid = id => typeof id==='string' && /^[\w-]{1,200}$/.test(id);
@@ -108,7 +109,7 @@ function changes(kind, previous, current, started) {
   return events;
 }
 
-export function createMemoryHistory({dataDir,allowPictureSuggestion,resultAsset,resultAssets,workMedia,videoLibrary,musicLibrary,voiceLibrary}) {
+export function createMemoryHistory({dataDir,allowPictureSuggestion,resultAsset,resultAssets,workMedia,videoLibrary,musicLibrary,voiceLibrary,sfxLibrary}) {
   let db, closed=false, incomplete=false;
   const signals=createWorkSignals();
   const modelExperience=createModelExperience({open,status,allowPictureSuggestion,resultAsset,resultAssets,workMedia});
@@ -116,7 +117,8 @@ export function createMemoryHistory({dataDir,allowPictureSuggestion,resultAsset,
   const videoChoices=createVideoChoices({open,dataDir,resultAssets,workMedia,libraryIds:videoLibrary,scope:modelExperience.videoChoiceScope});
   const musicChoices=createMusicChoices({open,dataDir,resultAssets,workMedia,libraryIds:musicLibrary,scope:modelExperience.musicChoiceScope});
   const voiceChoices=createVoiceChoices({open,dataDir,resultAssets,workMedia,libraryIds:voiceLibrary,scope:modelExperience.voiceChoiceScope});
-  const choices=new Map([['image',imageChoices],['video',videoChoices],['music',musicChoices],['voice',voiceChoices]]);
+  const sfxChoices=createSfxChoices({open,dataDir,resultAssets,workMedia,libraryIds:sfxLibrary,scope:modelExperience.sfxChoiceScope});
+  const choices=new Map([['image',imageChoices],['video',videoChoices],['music',musicChoices],['voice',voiceChoices],['sfx',sfxChoices]]);
   const discardChoices=()=>{for(const engine of choices.values())engine.discard();};
   const started=new Date().toISOString();
   function open() {
@@ -383,6 +385,6 @@ export function createMemoryHistory({dataDir,allowPictureSuggestion,resultAsset,
     }catch(error){connection.exec('ROLLBACK');throw error;}
   }
   return { commit, message, saved, choice, status, read, setRecording, exclude, allowsReason, clarifyCompanion, signals,
-    modelExperience,imageChoices,videoChoices,musicChoices,voiceChoices,
+    modelExperience,imageChoices,videoChoices,musicChoices,voiceChoices,sfxChoices,
     close(){ closed=true; modelExperience.discardControls(); discardChoices(); db?.close(); } };
 }

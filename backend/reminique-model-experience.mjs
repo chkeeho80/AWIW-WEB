@@ -3,6 +3,7 @@ import { choiceDomains } from './reminique-choice-domains.mjs';
 import { setupVideoChoices } from './reminique-video-choices.mjs';
 import { setupMusicChoices } from './reminique-music-choices.mjs';
 import { setupVoiceChoices } from './reminique-voice-choices.mjs';
+import { setupSfxChoices } from './reminique-sfx-choices.mjs';
 import { setupImageChoices } from './reminique-image-choices.mjs';
 import { beforeExpressions, deliveredExpressions, expressionAllowed, expressionIntent } from './reminique-expression.mjs';
 import { createHash, randomUUID } from 'node:crypto';
@@ -95,6 +96,7 @@ export function setupModelExperience(db) {
   setupVideoChoices(db);
   setupMusicChoices(db);
   setupVoiceChoices(db);
+  setupSfxChoices(db);
   db.exec(`CREATE TRIGGER IF NOT EXISTS memory_pair_recorded AFTER INSERT ON memory_pair_outcomes BEGIN
       UPDATE memory_model_control SET revision=revision+1;
     END;
@@ -485,5 +487,10 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
     return active && !['medium','sound','voiceRequest','voiceSignal','voiceLength','voiceText','voiceLanguage',
       'voiceSpeaker','voicePace','voiceTone'].some(topic=>blocked.has(topic)) ? scope : null;
   }
-  return {discardControls:controls.clear,begin,claim,report,recall,combinationScope,imageChoiceScope,videoChoiceScope,musicChoiceScope,voiceChoiceScope,commitControls,reuse,forgetTarget,exclude:results.uses.exclude,writer:routing.prepare};
+  function sfxChoiceScope(){
+    const {active,scope,blocked}=settings();
+    return active && !['medium','sound','sfxSignal','sfxLength','sfxSource','sfxDistance','sfxIntensity','sfxIsolation']
+      .some(topic=>blocked.has(topic)) ? scope : null;
+  }
+  return {discardControls:controls.clear,begin,claim,report,recall,combinationScope,imageChoiceScope,videoChoiceScope,musicChoiceScope,voiceChoiceScope,sfxChoiceScope,commitControls,reuse,forgetTarget,exclude:results.uses.exclude,writer:routing.prepare};
 }
