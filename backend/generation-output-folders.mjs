@@ -4,8 +4,8 @@ import path from 'node:path';
 import * as z from 'zod/v4';
 import { CHARACTER_REFERENCE_ROLES, CHARACTER_STORED_REFERENCE_ROLES, characterIsDeleted, characterIsPurged } from '../src/character-studio-state.js';
 
-import { GENERATION_OUTPUT_FOLDERS } from '../src/generation-output-folders.js';
-export { GENERATION_OUTPUT_FOLDERS, datedOutputFolder, localDateFolder } from '../src/generation-output-folders.js';
+import { GENERATION_OUTPUT_FOLDERS, OWNED_OUTPUT_FOLDERS } from '../src/generation-output-folders.js';
+export { GENERATION_OUTPUT_FOLDERS, OWNED_OUTPUT_FOLDERS, datedOutputFolder, localDateFolder } from '../src/generation-output-folders.js';
 const identifier = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/);
 const outputContextSchema = roles => z.strictObject({
   characterId: identifier, purpose: z.enum(['candidate', 'reference', 'edit']),
@@ -26,7 +26,7 @@ export function outputIdentitySegment(value) {
   return safe.length <= 80 ? safe : safe.slice(0, 55) + '-' + createHash('sha256').update(value).digest('hex').slice(0, 16);
 }
 export function characterOutputFolder(context, { retained = false } = {}) {
-  const value = (retained ? storedCharacterOutputContextSchema : characterOutputContextSchema).parse(context), root = 'Characters/' + outputIdentitySegment(value.characterId);
+  const value = (retained ? storedCharacterOutputContextSchema : characterOutputContextSchema).parse(context), root = OWNED_OUTPUT_FOLDERS.characters + '/' + outputIdentitySegment(value.characterId);
   return root + (value.purpose === 'candidate' ? '/Candidates' : value.role === 'canonical' ? '/Portrait' : '/References/' + value.role);
 }
 export function verifiedCharacterOutput(value) {

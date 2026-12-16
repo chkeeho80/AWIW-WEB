@@ -2,6 +2,7 @@ import { promises as fs, constants } from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { managedComfyPaths } from './comfy-managed-paths.mjs';
+import { OWNED_OUTPUT_FOLDERS } from '../src/generation-output-folders.js';
 import { strictlyInsidePath as inside } from './file-paths.mjs';
 
 const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
@@ -19,7 +20,7 @@ export async function createDirectorFilmSave({ directory, appRoot, gallery, priv
   await fs.mkdir(directory, { recursive: true });
   const root = await fs.realpath(directory), records = new Map(), locks = new Map(), loading = new Map();
   const privateRoot = path.resolve(privateDirectory || path.dirname(root));
-  const defaultFolder = path.join(managedComfyPaths(appRoot).outputDirectory, 'Director');
+  const defaultFolder = path.join(managedComfyPaths(appRoot).outputDirectory, OWNED_OUTPUT_FOLDERS.director);
   const stamp = () => new Date(clock()).toISOString();
   async function guard() {
     const info = await fs.lstat(directory);
