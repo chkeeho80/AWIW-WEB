@@ -3,8 +3,10 @@ import { GALLERY_SEARCH_REVISION, normalizeSearch } from './gallery-search.mjs';
 import { galleryMetadataRevisionSql, generationModelReferences } from './gallery-metadata.mjs';
 import { filterGenerationModelRelations } from './gallery-model-relations.mjs';
 import { galleryMediaTypeSql } from './gallery-media-types.mjs';
-import { initializeGalleryProductionLinks, galleryProductionScope } from './gallery-production-links.mjs';
-import { initializeGalleryCharacterScope, galleryCharacterScope } from './gallery-character-links.mjs';
+import { initializeGalleryProductionLinks } from './gallery-production-links.mjs';
+import { galleryLibraryScope } from './gallery-library-scope.mjs';
+import { initializeGalleryOrigins } from './gallery-origins.mjs';
+import { initializeGalleryCharacterScope } from './gallery-character-links.mjs';
 
 // Resolver improvements must also reach existing documents. Rebuild only this
 // derived projection from compact search references, never the source metadata.
@@ -24,6 +26,7 @@ export function createGalleryRelationsIndex(db, { resolveResources, prepareRefer
   if (typeof resolveResources !== 'function') throw new TypeError('A local resource resolver is required.');
   initializeGalleryProductionLinks(db);
   initializeGalleryCharacterScope(db);
+  initializeGalleryOrigins(db);
   db.exec(`
     CREATE TABLE IF NOT EXISTS gallery_relation_documents(image_id TEXT PRIMARY KEY REFERENCES images(id) ON DELETE CASCADE,signature TEXT NOT NULL,metadata_revision INTEGER NOT NULL,revision INTEGER NOT NULL,relations TEXT NOT NULL,catalog_revision INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS gallery_model_relations(image_id TEXT NOT NULL REFERENCES images(id) ON DELETE CASCADE,model_id TEXT NOT NULL,confidence TEXT NOT NULL,basis TEXT NOT NULL,rank INTEGER NOT NULL,PRIMARY KEY(image_id,model_id));
@@ -311,14 +314,14 @@ export function createGalleryRelationsIndex(db, { resolveResources, prepareRefer
 
   function forModel(modelId, { limit = 24, offset = 0, productionScope, characterScope } = {}) {
     if (!Number.isInteger(limit) || limit < 1 || limit > 120 || !Number.isInteger(offset) || offset < 0) throw new RangeError('Invalid related image page.');
-    const scope = galleryProductionScope(productionScope), character = galleryCharacterScope(characterScope);
+    const scope = galleryLibraryScope({ productionScope, characterScope });
     const from = `FROM gallery_model_relations r JOIN images i ON i.id=r.image_id JOIN sources s ON s.id=i.source_id
       LEFT JOIN gallery_relation_documents d ON d.image_id=i.id LEFT JOIN gallery_relation_queue q ON q.image_id=i.id
-      WHERE r.model_id=? AND i.availability='available' AND s.status<>'error'${scope.sql ? ' AND ' + scope.sql : ''}${character.sql ? ' AND ' + character.sql : ''}`;
-    const total = db.prepare(`SELECT COUNT(*) AS n ${from}`).get(modelId).n;
+      WHERE r.model_id=? AND i.availability='available' AND s.status<>'error'${scope.sql ? ' AND ' + scope.sql : ''}`;
+    const total = db.prepare(`SELECT COUNT(*) AS n ${from}`).get(modelId, ...scope.args).n;
     const items = db.prepare(`SELECT r.image_id AS imageId,r.confidence,r.basis,
       (q.image_id IS NOT NULL OR d.revision<>${GALLERY_RELATIONS_REVISION} OR d.signature<>i.signature OR d.metadata_revision<>i.metadata_revision) AS stale
-      ${from} ORDER BY r.rank,i.modified DESC,i.id LIMIT ? OFFSET ?`).all(modelId, limit, offset).map(row => ({ ...row, stale: !!row.stale }));
+      ${from} ORDER BY r.rank,i.modified DESC,i.id LIMIT ? OFFSET ?`).all(modelId, ...scope.args, limit, offset).map(row => ({ ...row, stale: !!row.stale }));
     return { items, total, index: counts() };
   }
 

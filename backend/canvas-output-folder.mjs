@@ -1,4 +1,5 @@
 import { managedComfyPaths } from './comfy-managed-paths.mjs';
+import { madeByScope } from './made-by-scope.mjs';
 // What a canvas makes is saved under its own folder of the managed output (2026-12-16): Canvas/<the usual place>.
 // A picture then never enters the general Images list in the first place, instead of being taken out of it after a
 // canvas claims it. A character's own pictures keep their Characters folder, tests keep theirs, and hidden working
@@ -26,5 +27,10 @@ export function moveCanvasOutputs(prompt) {
 // The general list leaves out the canvas folder of the managed output. It is told by the picture's folder, which the
 // table's covering index already holds (LIKE ignores letter case for these letters).
 export function canvasFolderExclusion(prefix = 'i.', output = managedComfyPaths().outputDirectory) {
-  return { sql: `NOT ((${prefix}folder LIKE 'Canvas' OR replace(${prefix}folder,char(92),'/') LIKE 'Canvas/%') AND ${prefix}source_id IN(SELECT id FROM sources WHERE lower(path)=?))`, args: [String(output).toLowerCase()] };
+  return { sql: `NOT ((${prefix}folder LIKE '${CANVAS_OUTPUT_FOLDER}' OR replace(${prefix}folder,char(92),'/') LIKE '${CANVAS_OUTPUT_FOLDER}/%') AND ${prefix}source_id IN(SELECT id FROM sources WHERE lower(path)=?))`, args: [String(output).toLowerCase()] };
 }
+
+// Is the generation running now a canvas's own (not a canvas test)? Then its results go under Canvas/.
+export function isCanvasWork() { const who = madeByScope.getStore(); return who?.feature === 'canvas' && !who.test; }
+// The save prefix the generation running now really writes to — what a save check must look at.
+export function outputPrefixForThisWork(prefix) { return isCanvasWork() ? canvasOutputPrefix(prefix) : prefix; }

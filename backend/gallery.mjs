@@ -365,8 +365,11 @@ export async function createGalleryService({dataDir,memoryHistory,appRoot=fileUR
     const saved=db.prepare('SELECT signature,preview_path,preview_signature FROM gallery_image_postprocessing WHERE image_id=?').get(r.id);
     if(!saved?.preview_path)return null;
     if(saved.signature!==r.signature||r.availability!=='available')throw failure(409,'The HDR image changed. Save it again before using its preview.');
-    const relative=path.relative(r.source_path,saved.preview_path);
-    const preview=await openFile({...r,relative_path:relative,file:path.basename(saved.preview_path),signature:saved.preview_signature});
+    // The preview lives in the output folder it was saved in, which is not the picture's folder once the picture moved.
+    const owner=[{path:r.source_path,identity:r.source_identity},...db.prepare('SELECT path,identity FROM sources').all()].find(s=>inside(s.path,saved.preview_path));
+    if(!owner)throw failure(409,'The HDR preview is outside the registered Gallery folders. Save it again before using its preview.');
+    const relative=path.relative(owner.path,saved.preview_path);
+    const preview=await openFile({...r,source_path:owner.path,source_identity:owner.identity,relative_path:relative,file:path.basename(saved.preview_path),signature:saved.preview_signature});
     return{...preview,previewSignature:saved.preview_signature};
   }
   async function cacheFile(filename){
@@ -1051,6 +1054,8 @@ export async function createGalleryService({dataDir,memoryHistory,appRoot=fileUR
       db.prepare('UPDATE gallery_video_generations SET signature=? WHERE image_id=? AND signature=?').run(nextSignature,id,r.signature);
       db.prepare('UPDATE gallery_music_generations SET signature=? WHERE image_id=? AND signature=?').run(nextSignature,id,r.signature);
       db.prepare('UPDATE gallery_music_videos SET signature=? WHERE image_id=? AND signature=?').run(nextSignature,id,r.signature);
+      // An HDR picture keeps its saved preview and edit settings when it moves (the preview stays where it was saved).
+      db.prepare('UPDATE gallery_image_postprocessing SET signature=? WHERE image_id=? AND signature=?').run(nextSignature,id,r.signature);
       productionLinks.moveSignature(id,r.signature,nextSignature);
       db.prepare('INSERT INTO gallery_move_receipts VALUES(?,?,?)').run(operationId,id,JSON.stringify(result));db.exec('COMMIT');
     }catch(error){db.exec('ROLLBACK');throw error;}
