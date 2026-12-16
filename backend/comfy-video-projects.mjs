@@ -417,10 +417,6 @@ export async function createComfyVideoProjects({
     if (![1, 2].includes(project?.schemaVersion) || project.id + '.json' !== filename || !Array.isArray(project.scenes) || !Array.isArray(project.exports) || !Number.isSafeInteger(project.revision)) throw fail(503, `The saved video project ${filename} is invalid. Its file has been preserved.`);
     const original = clone(project);
     project.runs ||= [];
-    // Kept only to read projects saved by the removed AI Influencer page (hidden from lists); nothing creates them now.
-    if(project.influencer||project.workspace==='ai-influencer'){
-      if(project.workspace!=='ai-influencer'||!plain(project.influencer)||project.influencer.version!==1||!ID.test(project.influencer.workId||'')||project.influencer.cutId!==undefined&&!ID.test(project.influencer.cutId)||Object.keys(project.influencer).some(key=>!['version','workId','cutId'].includes(key))||project.scenes.length!==1||project.musicVideo||project.directorVerification||project.externalDirector)throw fail(503,'The saved Influencer video origin is invalid. Its file has been preserved.');
-    }
     if (project.externalDirector || project.workspace === 'director-external') {
       validateExternalDirectorVideoMetadata(project.externalDirector);
       if (project.workspace !== 'director-external' || project.scenes.length !== 1 || project.directorVerification)
@@ -580,7 +576,7 @@ export async function createComfyVideoProjects({
       }
       return registrations.get(id);
     };
-    return { items: await Promise.all([...projects.values()].filter(project => !['director-external', 'ai-influencer', 'film'].includes(project.workspace) && (shared || project.environmentId === environmentId) && (includeDeleted || !project.deletedAt)).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).map(async project => {const exports=await Promise.all(project.exports.map(record => exportDto(project, record))),preview=videoProjectRecentPreview(project,exports);return { id: project.id, environmentId: project.environmentId,
+    return { items: await Promise.all([...projects.values()].filter(project => !['director-external', 'film'].includes(project.workspace) && (shared || project.environmentId === environmentId) && (includeDeleted || !project.deletedAt)).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).map(async project => {const exports=await Promise.all(project.exports.map(record => exportDto(project, record))),preview=videoProjectRecentPreview(project,exports);return { id: project.id, environmentId: project.environmentId,
       ...(shared ? { environmentRegistered: registered(project.environmentId) } : {}),
       name: project.name, workSummary:workSummary(project), revision: project.revision, saveKind: project.saveKind || 'auto', savedAt: project.savedAt || project.updatedAt, deletedAt: project.deletedAt || null, createdAt: project.createdAt, updatedAt: project.updatedAt, sceneCount: project.scenes.length, clipCount: project.clips.length, timelineCount: project.timeline.length, run: clone(project.run), exports,preview,previewStatus:preview?'ready':['running','stopping'].includes(project.run?.status)?'pending':project.exports.some(row=>row.status==='complete'&&!row.deletedAt)||project.scenes.some(scene=>scene.candidates.some(row=>row.status==='complete'))?'unavailable':'no-result' };})) };
   }
@@ -780,7 +776,6 @@ export async function createComfyVideoProjects({
       for(const clip of project.clips)clip.id=clipIds.get(clip.id);
       for(const clip of project.timeline)clip.id=timelineIds.get(clip.id);
       Object.assign(project,{id:randomUUID(),name:label(body.name,(source.name+' copy').slice(0,160)),revision:1,saveKind:'auto',savedAt:timestamp,deletedAt:null,createdAt:timestamp,updatedAt:timestamp,run:null,runs:[],exports:[]});
-      if(project.workspace==='ai-influencer'){delete project.workspace;delete project.influencer;}
       // Output, source and generation-time recipe records stay immutable. Only
       // the new project's editable scene and placement identities change.
       checkTimelinePlans(project);await write(project);projects.set(project.id,project);
