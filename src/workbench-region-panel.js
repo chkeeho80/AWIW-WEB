@@ -1,12 +1,13 @@
 import { bindComposerSplitters } from './composer-regions.js';
 import { registerMessages, t } from './i18n.js';
+import { escapeHtml } from './html-escape.js';
 
 registerMessages('workbenchRegions', {
   en: { hide: 'Hide {name}', show: 'Show {name}', resize: 'Resize {name}' },
   ko: { hide: '{name} 접기', show: '{name} 펼치기', resize: '{name} 너비 조절' },
 });
 
-const escape = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
+const escape = escapeHtml;
 
 /** Presentation-only regions share resizing while retaining category-specific preferences. */
 export function createWorkbenchRegionPanel({ key, label, prefix = 'workbench', storagePrefix = 'awiw.workbench-region', defaultWidth = 280, min = 184, max = 640, maxRatio = .7, direction = 'left', breakpoint = 761, collapsed: initialCollapsed = false, collapsible = true }) {

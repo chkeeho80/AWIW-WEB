@@ -14,11 +14,11 @@ import { createSoundPanel } from './director-canvas-sound.js';
 import { createFilmView } from './director-canvas-film.js';
 import { createTrimPanel } from './director-canvas-trim.js';
 import { createComposerLoraPicker } from './composer-lora-picker.js';
+import { escapeHtml as fallbackEscape } from './html-escape.js';
 
 const tr = (key, values) => t('directorCanvas.' + key, values);
 const uid = () => globalThis.crypto.randomUUID();
 const opaque = value => typeof value === 'string' && /^[\w-]{1,160}$/.test(value);
-const fallbackEscape = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
 const RATIOS = { '16:9': [16, 9], '9:16': [9, 16], '1:1': [1, 1], '4:3': [4, 3], '3:4': [3, 4], '2:3': [2, 3], '3:2': [3, 2] };
 const WIDTH = { text: 300, image: 360, video: 360, audio: 300, character: 240 }, HEAD = 26, GAP = 28;
 

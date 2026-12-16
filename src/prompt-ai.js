@@ -1,9 +1,10 @@
 import { getLocale, t } from './i18n.js';
 import './locales/prompt-ai.js';
 import { SUBJECT_REPLACEMENT_LIMIT } from './prompts-core.js';
+import { escapeHtml } from './html-escape.js';
 
 const tr = (key, values) => t(`promptAi.${key}`, values);
-const escape = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[char]));
+const escape = escapeHtml;
 const busyRun = run => ['queued', 'running'].includes(run?.status);
 const editOperations = ['remix', 'convert', 'enhance', 'cleanup'];
 const editOperation = value => editOperations.includes(value) ? value : 'cleanup';

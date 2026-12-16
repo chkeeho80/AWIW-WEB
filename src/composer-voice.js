@@ -25,6 +25,7 @@ import './locales/voice-stage.js';
 import { mountVoiceLightLine } from './voice-light-line.js';
 import { createTranscribeStage, transcribeColor, clock as listenClock } from './voice-transcribe-stage.js';
 import { createVoiceCharacterStage, restoreCharacterDraft, CANDIDATE_COLORS } from './voice-character-stage.js';
+import { escapeHtml as defaultEscapeHtml } from './html-escape.js';
 
 const STORAGE = 'awiw.composer.voice.v1';
 const TTS_MODEL = 'qwen3-tts-custom-voice';
@@ -133,7 +134,7 @@ const textSourceKey=value=>value?JSON.stringify([value.type,value.id,value.view,
 
 export function createVoiceComposer({escapeHtml,toast=()=>{},navigate=()=>{},microphoneFactory=createVoiceMicrophone,folderPicker,fetcher=(...args)=>fetch(...args),storage,workStore,pollMs=1500}={}) {
   if(storage === undefined)try{storage=globalThis.localStorage;}catch{storage=null;}
-  const esc=escapeHtml || (value=>String(value ?? '').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char])));
+  const esc = escapeHtml || defaultEscapeHtml;
   const outputPicker=folderPicker||createFolderPicker({esc});
   let saved;try{saved=JSON.parse(storage?.getItem(STORAGE)||'null');}catch{}
   const state={mode:saved?.mode==='stt'?'stt':'tts',draft:restoreVoiceDraft(saved?.draft),source:restoreSource(saved?.source),reference:restoreReference(saved?.reference,saved?.draft),transcript:bounded(saved?.transcript,64000),transcriptEdited:saved?.transcriptEdited===true,transcripts:object(saved?.transcripts)?copy(saved.transcripts):{},jobIds:Array.isArray(saved?.jobIds)?saved.jobIds.filter(validId).slice(0,256):[],selectedJobId:validId(saved?.selectedJobId)?saved.selectedJobId:'',catalog:null,loading:false,submitting:false,uploading:false,settingUp:false,saving:false,cancelling:false,error:'',historyError:'',jobs:[],resultName:bounded(saved?.resultName,160),storageError:false,pickerItems:[],pickerLoading:false,pickerError:'',pickerQuery:'',pickerPurpose:'source',otherRuns:[],peekRun:null,railAll:false};

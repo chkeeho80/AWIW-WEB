@@ -42,6 +42,7 @@ import './locales/create-stage-frame.js';
 import { mountImageSettingsDeck } from './composer-image-settings-deck.js';
 import { libraryHasResult } from './create-library-check.js';
 import { bindStageTilt } from './stage-motion.js';
+import { escapeHtml as defaultEscapeHtml } from './html-escape.js';
 
 const STORAGE = 'awiw.composer.image.v1';
 const tr = (key, values) => t('composerImage.' + key, values);
@@ -94,7 +95,7 @@ export function restoreImageDraft(value) {
 
 export function createImageComposer({escapeHtml,icon=()=>'',toast=()=>{},navigate=()=>{},openWorkflow=()=>{},openVideo,receiveCharacterEdit,fetcher=(...args)=>fetch(...args),storage,workStore,pollMs=1800,livePollMs=pollMs===1800?500:pollMs,folderPicker,loadEditorBitmap,loadBasicEditor}={}) {
   if(storage===undefined)try{storage=globalThis.localStorage;}catch{storage=null;}
-  const esc=escapeHtml||(value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])));
+  const esc = escapeHtml || defaultEscapeHtml;
   let saved;try{saved=JSON.parse(storage?.getItem(STORAGE)||'null');}catch{}
   let workspace='create',workWorkspace=saved?.workspace;
   const lastWorkspaceWork=new Map();

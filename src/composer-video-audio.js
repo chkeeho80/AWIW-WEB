@@ -1,10 +1,11 @@
 import { t } from './i18n.js';
 import './locales/composer-video-audio.js';
 import { videoAudioSourceKey as sourceKey, videoAudioTrackFields as fields } from './composer-video-audio-record.js';
+import { escapeHtml } from './html-escape.js';
 export { videoAudioTrackPayload } from './composer-video-audio-record.js';
 
 const tr = (key, values) => t('videoAudio.' + key, values);
-const escape = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
+const escape = escapeHtml;
 const finite = value => typeof value === 'number' && Number.isFinite(value);
 const contextKey = context => [context.environmentId || '', context.projectId || ''].join('|');
 const extensions = /\.(wav|mp3|flac|ogg|oga|opus|m4a|aac)$/i;

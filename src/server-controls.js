@@ -1,7 +1,8 @@
 import { getLocale } from './i18n.js';
+import { escapeHtml as defaultEscapeHtml } from './html-escape.js';
 
 export function createServerControls({ escapeHtml, fetchImpl = (...args) => fetch(...args), pollIntervalMs = 1000, pollTimeoutMs = 30000, requestTimeoutMs = 5000, onRestarted = () => {} } = {}) {
-  const esc = value => escapeHtml ? escapeHtml(String(value ?? '')) : String(value ?? '').replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[character]));
+  const esc = escapeHtml || defaultEscapeHtml;
   const tr = (en, ko) => getLocale() === 'ko' ? ko : en;
   let root = null, epoch = 0, readSequence = 0, runtime = null, phase = 'loading', error = '', feedback = '', confirmingStop = false;
   let operation = null, pollTimer, deadlineTimer;

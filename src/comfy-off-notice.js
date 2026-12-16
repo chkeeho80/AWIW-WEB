@@ -1,5 +1,6 @@
 import { registerMessages, t } from './i18n.js';
 import { engineDown, engineOfScreen, engineState, watchEngine } from './comfy-engine.js';
+import { escapeHtml } from './html-escape.js';
 
 registerMessages('comfyOffNotice', {
   en: { off: 'ComfyUI is off', on: 'Switch on', starting: 'Switching ComfyUI on…', seconds: '{seconds} s', failed: 'ComfyUI did not come on', slow: 'This is taking much longer than usual', launcher: 'Check in Launcher →' },
@@ -7,7 +8,7 @@ registerMessages('comfyOffNotice', {
 });
 
 const tr = key => t('comfyOffNotice.' + key);
-const esc = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
+const esc = escapeHtml;
 // The make screens whose composer needs ComfyUI running. Voice runs on its own.
 const ROUTES = /^#?composer\/(?:image|video|motion|music|character-studio)(?:[/?]|$)/;
 const DOCKS = '.ci-v2-dock,.cv-prompt-dock-wrap,.cm-dock,.cmo-dock,.cs-stage-dock';

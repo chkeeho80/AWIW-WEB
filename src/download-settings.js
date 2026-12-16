@@ -3,6 +3,7 @@ import { FAMILY_ORDER, FAMILY_DESCRIPTIONS } from './model-families.js';
 import { DOWNLOAD_GROUPS, HUB_DOWNLOAD_ROLES } from './download-categories.js';
 import { renderFolderBrowserEntry } from './folder-browser.js';
 import { iconPath } from './icons.js';
+import { escapeHtml as defaultEscapeHtml } from './html-escape.js';
 
 const emptyRouting = () => ({ defaultPath: '', kinds: {}, categories: {} });
 const defaultTransfer = () => ({ engine: 'auto', thresholdMiB: 2048, aria2Path: '', connections: 4 });
@@ -22,7 +23,7 @@ const sameRouting = (a, b) => a.defaultPath.trim() === b.defaultPath.trim() && [
 });
 
 export function createDownloadSettings({ escapeHtml, toast = () => {} } = {}) {
-  const esc = value => escapeHtml ? escapeHtml(String(value ?? '')) : String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const esc = escapeHtml || defaultEscapeHtml;
   const tr = (en, ko) => getLocale() === 'ko' ? ko : en;
   let root = null, epoch = 0, directorySequence = 0, loadSequence = 0;
   let loaded = false, loading = false, busy = false, error = '';

@@ -35,6 +35,7 @@ import { mountMcpOperationApprovals } from './mcp-operation-approvals.js';
 import { mountCivitaiVisitLinks } from './civitai-visit-links.js';
 import { renderIcon as icon, renderNavigationIcon } from './icons.js';
 import { pageZoom } from './ui-geometry.js';
+import { escapeHtml } from './html-escape.js';
 
 initializeMotionPreference();
 bindCreateWashCarry();
@@ -47,7 +48,6 @@ mountCivitaiVisitLinks({ signal: shellPresentation.signal });
 const mcpOperationApprovals = mountMcpOperationApprovals();
 
 const $ = (selector) => document.querySelector(selector);
-const escapeHtml = (value = '') => String(value).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const notifications = createNotifications({host:$('#toast'),getBottomOffset:()=>{
   // A Create page's composer floats above the window's bottom edge: stand clear of the whole composer.
   const dock = document.querySelector('[data-sf-composer]');

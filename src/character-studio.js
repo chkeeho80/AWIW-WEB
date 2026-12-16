@@ -28,10 +28,11 @@ import { rr, ROOM_ROLES, characterRoomView, mountCharacterRoom, mountCharacterPi
 import { createCharacterRoomVoice } from './character-room-voice.js';
 import { normalizeCharacterGeneration, characterReferencePrompt, characterCandidatePrompt, characterIsDeleted, characterIsPurged, createCharacterVariant, createPurgedCharacter, characterReferenceUsesSourceAppearance, characterVersionView, characterVersionNeedsRepresentative } from './character-studio-state.js';
 import { environmentForNewWork } from './composer-execution-environment.js';
+import { escapeHtml } from './html-escape.js';
 // Appearance values that are numbers: every one in the range can be chosen from the list or typed.
 const NUMBER_FIELDS = { age: [CHARACTER_AGE_MIN, CHARACTER_AGE_MAX], height: [CHARACTER_HEIGHT_MIN, CHARACTER_HEIGHT_MAX] };
 
-const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const esc = escapeHtml;
 const terminal = job => ['complete','failed','canceled'].includes(job.status);
 const imageUrl = row => row?.assetId ? '/api/gallery/images/'+encodeURIComponent(row.assetId)+'/file' : '';
 const skinColors = {fair:'#f4d9c6',light:'#e6bc99',medium:'#c89573',tan:'#ac7854',brown:'#87583d',deep:'#533728'};

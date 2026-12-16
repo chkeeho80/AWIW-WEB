@@ -3,11 +3,12 @@
 // for are folded into one line each and open in place. The four earlier pages (Tasks, Activity, AI connections, Folder
 // sync issues) are four words at the top. Nothing about how records are kept is changed: only how they are shown.
 import { getLocale } from './i18n.js';
+import { escapeHtml } from './html-escape.js';
 
 const BAD = new Set(['failed', 'partial', 'interrupted']);
 const LIVE = new Set(['running', 'queued', 'pending', 'paused', 'waiting']);
 const GAP = 30 * 60 * 1000;
-const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const esc = escapeHtml;
 
 export function createRecordsDay({ toast = () => {}, navigate = null } = {}) {
   const ko = () => getLocale() === 'ko', tr = (en, kr) => ko() ? kr : en;

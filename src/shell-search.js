@@ -1,8 +1,9 @@
 import { t } from './i18n.js';
 import { categories, categoryName, leafName } from './shell-navigation.js';
 import { renderIcon } from './icons.js';
+import { escapeHtml } from './html-escape.js';
 
-const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const esc = escapeHtml;
 const identifier=value=>typeof value==='string'&&/^[A-Za-z0-9_-]{1,200}$/.test(value);
 
 export function shellSearchDestinations(query='') {

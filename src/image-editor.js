@@ -14,10 +14,11 @@ import { createImageEditReferencePicker } from './image-edit-reference-picker.js
 import { renderIcon } from './icons.js';
 import { modelHubTarget } from './composer-hints.js';
 import { bindEditAiTouch } from './edit-ai-touch.js';
+import { escapeHtml } from './html-escape.js';
 
 const tr = (key, values) => t('imageEditor.' + key, values);
 const running = job => ['queued', 'running'].includes(job?.status);
-const escape = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const escape = escapeHtml;
 const safeUrl = value => typeof value === 'string' && value.startsWith('/api/comfy/') && !/[\x00-\x20\\]/.test(value) ? value : '';
 const copy = value => JSON.parse(JSON.stringify(value));
 const text = (value, max = 4000) => typeof value === 'string' ? value.slice(0, max) : '';

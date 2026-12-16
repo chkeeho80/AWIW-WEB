@@ -2,9 +2,10 @@ import { t } from './i18n.js';
 import './locales/image-edit-source-picker.js';
 import { buildGalleryFolderTree } from './gallery-folder-tree.js';
 import { loadWorkspaceStyles } from './lazy-workspace.js';
+import { escapeHtml } from './html-escape.js';
 
 const defaultText = (key, values) => t('imageEditSource.' + key, values);
-const escape = value => String(value ?? '').replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[character]));
+const escape = escapeHtml;
 const MAX_BYTES = 10 * 1024 * 1024;
 const formats = new Set(['png', 'jpg', 'jpeg', 'webp', 'avif']);
 const mediaTypes = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/avif']);

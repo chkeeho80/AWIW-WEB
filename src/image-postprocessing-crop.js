@@ -1,8 +1,9 @@
 import {getLocale} from './i18n.js';
 import {renderIcon} from './icons.js';
 import {imagePostprocessingCropSnapshot,rebaseImagePostprocessingCrop} from './image-postprocessing-viewport.js';
+import { escapeHtml } from './html-escape.js';
 
-const esc=value=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
+const esc = escapeHtml;
 const text=(en,ko)=>getLocale()==='ko'?ko:en;
 const positive=value=>Number.isFinite(value)&&value>0;
 const clamp=(value,min,max)=>Math.max(min,Math.min(max,value));

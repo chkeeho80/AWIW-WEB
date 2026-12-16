@@ -1,7 +1,8 @@
 import { getLocale } from './i18n.js';
+import { escapeHtml } from './html-escape.js';
 
 const text = (en, ko) => getLocale() === 'ko' ? ko : en;
-const escape = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
+const escape = escapeHtml;
 
 // The owner surface is intentionally outside the MCP catalog. Reviewing does
 // not imply approving; only the explicit button sends the displayed digest.

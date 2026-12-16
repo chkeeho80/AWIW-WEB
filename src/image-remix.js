@@ -2,6 +2,7 @@ import { t, getLocale } from './i18n.js';
 import './locales/image-remix.js';
 import { createImageEditSourcePicker } from './image-edit-source-picker.js';
 import { bindImageRemixPanelLayout } from './image-remix-layout.js';
+import { escapeHtml as defaultEscapeHtml } from './html-escape.js';
 
 const categories = ['subject', 'composition', 'background', 'lighting', 'color', 'style', 'mood'];
 const defaults = { subject: 'keep', composition: 'keep', background: 'change', lighting: 'change', color: 'change', style: 'keep', mood: 'change' };
@@ -30,7 +31,7 @@ export function restoreImageRemix(value) {
 }
 
 export function createImageRemixAssistant({ fetcher = (...args) => fetch(...args), escapeHtml, icon = () => '', getContext = () => ({}), applyPrompt = () => false, onChange = () => {}, onBusyChange = () => {}, pollMs = 2000 } = {}) {
-  const esc = escapeHtml || (value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char])));
+  const esc = escapeHtml || defaultEscapeHtml;
   let state = restoreImageRemix(), host, events, requests, timer, info, panelLayout, error = '', checking = false, importing = false, submitting = false, polling = false, canceling = false, choosingSource = false, unresolved = false, pickerMounted = false, lifecycle = 0, read = 0, contextKey = '', applied = false;
   const context = () => getContext() || {};
   const key = () => JSON.stringify([context().workId || '', context().environmentId || '']);

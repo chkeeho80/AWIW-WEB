@@ -3,9 +3,10 @@ import './locales/composer-work.js';
 import { iconPath, renderIcon } from './icons.js';
 import { renderComposerIconButton } from './composer-controls.js';
 import {logicalRect} from './ui-geometry.js';
+import { escapeHtml } from './html-escape.js';
 
 export const workText = (key, values) => t('composerWork.' + key, values);
-export const workEscape = value => String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
+export const workEscape = escapeHtml;
 // Works saved under another language keep that language's default name; show
 // the default in the current language so the open works read as one list.
 const DEFAULT_TITLES=new Set(['Untitled work','이름 없는 작업']);

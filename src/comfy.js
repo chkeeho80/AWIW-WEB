@@ -9,10 +9,11 @@ import { createComfyModelHub } from './comfy-model-hub.js';
 import { enhanceChoicePickers } from './choice-picker.js';
 import { modelHubTarget, readModelHubTarget } from './composer-hints.js';
 import { createWorkspaceLoading } from './workspace-loading.js';
+import { escapeHtml as defaultEscapeHtml } from './html-escape.js';
 
 const tr=(key,values)=>t(`comfy.${key}`,values);
 export function createComfy({icon=()=>'',escapeHtml,toast=()=>{},navigate=()=>{},components={},onEnvironmentsChanged=()=>{},onEnvironmentSelected=()=>{}}={}) {
-  const esc=escapeHtml||(value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])));
+  const esc = escapeHtml || defaultEscapeHtml;
   const state={environments:[],environmentId:'',loaded:false,editing:false,error:'',capabilities:null,capabilitiesOpen:false,capabilitiesBusy:false,migration:null,migrationSource:'',migrationResult:null,migrationSelected:[],migrationBusy:false,builtin:null,removeArmed:''};
   let host,leaf='launcher',epoch=0,events,requests,active,choicePickers,builtinTimer,hubTarget={},nodeToolsRequested=false,autoSetupJob='',entryLoading=false,headerPortal=null,headerChoices=null,onComfyClick=null,capabilityDialog=null,remoteDialog=null,environmentDialog=null;
   const current=()=>state.environments.find(item=>item.id===state.environmentId);

@@ -3,10 +3,11 @@
 import {getLocale} from './i18n.js';
 import {renderIcon} from './icons.js';
 import {imagePostprocessingOutputDimensions} from './image-postprocessing-summary.js';
+import { escapeHtml } from './html-escape.js';
 
 const finite=Number.isFinite,positive=value=>finite(value)&&value>0;
 const maxPixels=40_000_000;
-const escape=value=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
+const escape = escapeHtml;
 const dimensions=value=>value&&positive(value.width)&&positive(value.height)?{width:value.width,height:value.height}:null;
 const same=(left,right)=>Boolean(left&&right&&left.width===right.width&&left.height===right.height);
 const sized=(width,height)=>({width:Math.max(1,Math.round(width)),height:Math.max(1,Math.round(height))});

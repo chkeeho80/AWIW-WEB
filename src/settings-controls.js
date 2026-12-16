@@ -1,3 +1,4 @@
+import { escapeHtml } from './html-escape.js';
 // Shared parts for the Create settings deck (create-settings-deck.css).
 // Each page builds its own deck from these: a value you drag sideways (dial), shape tiles, an on/off switch.
 // They never hold settings themselves: every change goes to the page's own form field, which keeps saving,
@@ -202,9 +203,7 @@ export function createSwitchDial(options) {
   return { element: root, update(next = {}) { o = { ...o, ...next }; paint(); } };
 }
 
-export function escapeText(value) {
-  return String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
-}
+export const escapeText = escapeHtml;
 
 // Keep the origin on the one event forwarded to the native control.
 // Neither the DOM nor a later synthetic change carries this information.

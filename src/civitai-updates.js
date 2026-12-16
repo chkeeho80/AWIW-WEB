@@ -2,8 +2,9 @@ import { UPDATE_NEW_WINDOW } from './civitai-update-labels.js';
 import { createCivitaiUpdatesViews } from './civitai-updates-view.js';
 import { logicalRect } from './ui-geometry.js';
 import { getLocale } from './i18n.js';
+import { escapeHtml } from './html-escape.js';
 
-const escape=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const escape = escapeHtml;
 export function createCivitaiUpdates({escapeHtml=escape,now=Date.now,scheduleTask=setTimeout,cancelTask=clearTimeout,openContentRatings=()=>{}}={}) {
   const state={source:'all',query:'',type:'',tag:'',scope:'all',catalog:{items:[],sources:[],counts:{},facets:{tags:[],types:[]}},selected:'',detail:null,error:'',detailError:'',loading:true,refreshing:false,reading:false,topicsOpen:false,ratings:null};
   const detailCache=new Map(),parts=new Map();

@@ -4,8 +4,9 @@ import { getLocale } from './i18n.js';
 import { createServerControls } from './server-controls.js';
 import { createComponentSettings } from './component-settings.js';
 import { resetPanelSizes } from './panel-size-preferences.js';
+import { escapeHtml } from './html-escape.js';
 
-const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const esc = escapeHtml;
 
 export function createGlobePanels({ toast = () => {}, navigate = () => {}, componentPreferences, appUpdates } = {}) {
   const tr = (en, ko) => getLocale() === 'ko' ? ko : en;

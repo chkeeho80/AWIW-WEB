@@ -17,11 +17,12 @@ import {bindEditStageTouch} from './edit-stage-touch.js';
 import {createImagePostprocessingResize} from './image-postprocessing-resize.js';
 import {createImagePostprocessingSignature} from './image-postprocessing-signature.js';
 import {createImagePostprocessingFilters,normalizeFilterStrength,filterStrengthFromState,prepareFilterDesignState} from './image-postprocessing-filters.js';
+import { escapeHtml } from './html-escape.js';
 
 const API = '/api/image-postprocessing';
 const VENDOR_URL = '/public/vendor/filerobot/filerobot-4.9.1.awiw-crop-zoom.min.js';
 const tr = (key, values) => t('imagePostprocessing.' + key, values);
-const escape = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const escape = escapeHtml;
 const copy = value => JSON.parse(JSON.stringify(value));
 const text = (value, limit = 1024) => typeof value === 'string' ? value.slice(0, limit) : '';
 const sourceUrl = value => typeof value === 'string' && /^\/api\/image-postprocessing\/sources\/[\w-]+\/file$/.test(value) ? value : '';

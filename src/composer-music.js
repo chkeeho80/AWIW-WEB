@@ -30,6 +30,7 @@ import { libraryHasResult } from './create-library-check.js';
 import { bindStageTilt } from './stage-motion.js';
 import { musicStyles, musicStyleName } from './music-writing-materials.js';
 import { restoreMusicDraft, musicRecipeCatalogs, musicRecipeName, musicEngineSnapshot, restoreMusicEngineDrafts, changeMusicEngine, musicGenerationSettings } from './music-engine-drafts.js';
+import { escapeHtml as defaultEscapeHtml } from './html-escape.js';
 export { restoreMusicDraft } from './music-engine-drafts.js';
 
 const STORAGE = 'awiw.composer.music.v1';
@@ -94,7 +95,7 @@ function musicBars(id, count = 5) {
 const musicMark = id => `<span class="cm-mark" aria-hidden="true">${musicBars(id).map(value => `<i style="--h:${value}"></i>`).join('')}</span>`;
 export function createMusicComposer({escapeHtml, icon = () => '', toast = () => {}, navigate = () => {}, openWorkflow = () => {}, fetcher = (...args) => fetch(...args), storage, workStore, folderPicker, pollMs = 2000} = {}) {
   if (storage === undefined) try { storage = globalThis.localStorage; } catch { storage = null; }
-  const esc = escapeHtml || (value => String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char])));
+  const esc = escapeHtml || defaultEscapeHtml;
   const outputPicker=folderPicker||createFolderPicker({esc,icon});
   let saved; try { saved = JSON.parse(storage?.getItem(STORAGE) || 'null'); } catch {}
   const draft = restoreMusicDraft(saved?.draft);

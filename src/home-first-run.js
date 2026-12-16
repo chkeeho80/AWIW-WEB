@@ -1,6 +1,7 @@
 import { registerMessages, t, getLocale } from './i18n.js';
 import { isMotionReduced } from './motion.js';
 import { pictureChoice, pictureWriter, writerLabel, reviewLabel, reviewCues, showPictureReview } from './reminique-picture-review.js';
+import { escapeHtml } from './html-escape.js';
 
 // Home's first-run conversation. Each step asks one thing, waits for the
 // person, then folds into a quiet line above. Every number shown is read from
@@ -102,7 +103,7 @@ registerMessages('homeFirstRun', {
  },
 });
 const tr=(key,vars)=>t('homeFirstRun.'+key,vars);
-const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const esc = escapeHtml;
 const gb=bytes=>(Number(bytes||0)/1e9).toLocaleString(getLocale()==='ko'?'ko-KR':'en-US',{maximumFractionDigits:1});
 const STEPS=['assets','engine','civitai','ai','picture'];
 const num=value=>Number(value||0).toLocaleString(getLocale()==='ko'?'ko-KR':'en-US');

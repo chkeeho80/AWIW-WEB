@@ -1,7 +1,8 @@
 import { isMotionReduced } from './motion.js';
+import { escapeHtml } from './html-escape.js';
 
 const sectionLine = /^[ \t]*\[[^\[\]\r\n]+\][ \t]*$/;
-const escape = value => value.replace(/[&<>"']/g, char => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[char]));
+const escape = escapeHtml;
 const sectionKind = line => /chorus|hook|후렴|코러스/i.test(line) ? 'chorus' : /bridge|브리지/i.test(line) ? 'bridge' : /outro|ending|아웃트로/i.test(line) ? 'outro' : 'verse';
 const INK_MS = 900;
 const PREFERENCES = 'awiw.music.notebook';

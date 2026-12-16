@@ -7,9 +7,10 @@ import {createStudioArticleTools} from './studio-article-tools.js';
 import { createImageEditSourcePicker } from './image-edit-source-picker.js';
 import { isMotionReduced } from './motion.js';
 import {pageZoom} from './ui-geometry.js';
+import { escapeHtml as defaultEscapeHtml } from './html-escape.js';
 
 export function createCivitaiStudio({icon=()=>'',escapeHtml,toast=()=>{},navigate=()=>{},openGallery,articleEditorFactory=createStudioArticleEditor}={}){
- const esc=v=>escapeHtml?escapeHtml(String(v??'')):String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+ const esc = escapeHtml || defaultEscapeHtml;
  const tr=(en,ko)=>getLocale()==='ko'?ko:en,enc=encodeURIComponent,base='/api/civitai/studio';
  const state={libraryError:'',templateError:'',galleryBusy:false,galleryError:'',drafts:[],draftsOpen:false,draftQuery:'',draft:null,kind:'images',selectedImage:'',categories:[],categoryBusy:false,categoryAttempted:false,categoryError:'',templateChoice:'',templates:[],loading:true,busy:false,error:'',dirty:false,picker:false,pickerPurpose:'add',gallery:[],galleryQuery:'',picked:new Set(),galleryTotal:0,review:null,metadataText:'',pending:null,articleLink:false,resourcePicker:false,resourceQuery:'',resourceItems:[],resourceBusy:false,resourceError:'',resourceImageId:'',resourceDraftId:'',resourceSource:'all',resourceNext:null,resourceUsername:'',resourceHasKey:false,imagePreview:false,imageOpen:false,ask:null,sending:null,reviewDetail:false,vt:{draft:'',flip:[],turn:false}};
  let disposeTitleSize=()=>{};

@@ -1,8 +1,9 @@
 import {getLocale} from './i18n.js';
 import {createFolderPicker} from './folder-picker.js';
 import {describeCivitaiFile,groupCivitaiFiles} from './civitai-file-presentation.js';
+import { escapeHtml } from './html-escape.js';
 
-const escape=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const escape = escapeHtml;
 const tr=(en,ko)=>getLocale()==='ko'?ko:en;
 
 export function renderModelFileHeader(file,esc=escape) {

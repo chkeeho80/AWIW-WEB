@@ -1,7 +1,8 @@
 import { getLocale } from './i18n.js';
+import { escapeHtml } from './html-escape.js';
 
 const tr=(en,ko)=>getLocale()==='ko'?ko:en;
-const escape=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const escape = escapeHtml;
 export const CONTENT_RATING_OPTIONS=[
   {id:'PG',label:'PG',description:['General audience','전체 이용가']},
   {id:'PG13',label:'PG-13',description:['Mildly suggestive content','약한 수위의 표현']},

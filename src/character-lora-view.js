@@ -1,7 +1,8 @@
 import {renderComposerIconButton} from './composer-controls.js';
 import {renderIcon} from './icons.js';
+import { escapeHtml } from './html-escape.js';
 
-const escape=value=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
+const escape = escapeHtml;
 
 // The Character owner retains weights and presentation lookup. This view only
 // changes the fields shown; it never joins unequal model/text values itself.

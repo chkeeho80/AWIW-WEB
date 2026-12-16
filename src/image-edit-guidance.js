@@ -1,9 +1,10 @@
 import { getLocale, t } from './i18n.js';
 import './locales/image-edit-guidance.js';
 import { renderComposerIconButton } from './composer-controls.js';
+import { escapeHtml } from './html-escape.js';
 
 const tr = (key, values) => t('imageEditGuidance.' + key, values);
-const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const esc = escapeHtml;
 const methods = ['remove','modify','add','canny','pose','depth','grayscale','hed','lineart','mlsd','scribble'];
 const active = run => ['queued','running'].includes(run?.status);
 const identifier = value => typeof value === 'string' && /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,199}$/.test(value);

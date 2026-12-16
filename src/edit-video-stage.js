@@ -11,9 +11,9 @@ import { videoEditResultState } from './edit-video-view.js';
 import { createImagePostprocessingSignature } from './image-postprocessing-signature.js';
 import './locales/edit-video-stage.js';
 import { environmentForNewWork } from './composer-execution-environment.js';
+import { escapeHtml as h } from './html-escape.js';
 
 const tr = (key, values) => t('editVideoStage.' + key, values);
-const h = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 const f1 = value => (Math.round(Number(value) * 10) / 10).toFixed(1);
 const sign = value => (value > 0 ? '+' : '') + Math.round(value);

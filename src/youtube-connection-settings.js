@@ -1,6 +1,7 @@
 import { getLocale } from './i18n.js';
 import { renderIcon } from './icons.js';
 import { createYouTubeManagementUi } from './youtube-management-ui.js';
+import { escapeHtml as defaultEscapeHtml } from './html-escape.js';
 
 const ENDPOINT = '/api/youtube';
 const APP_ORIGIN = 'http://127.0.0.1:4173';
@@ -33,7 +34,7 @@ const ERROR_MESSAGES = {
 };
 
 export function createYouTubeConnectionSettings({ escapeHtml, toast = () => {}, fetchImpl = (...args) => fetch(...args), navigateToAuthorization, sourcePickerFactory, pollMs } = {}) {
-  const esc = value => escapeHtml ? escapeHtml(String(value ?? '')) : String(value ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
+  const esc = escapeHtml || defaultEscapeHtml;
   const tr = (en, ko) => getLocale() === 'ko' ? ko : en;
   const icon = name => renderIcon(name === 'external-link' ? 'arrow-up-right' : name, { size:16 });
   let root = null, epoch = 0, status = {}, loaded = false, busy = '', error = '', feedback = '';

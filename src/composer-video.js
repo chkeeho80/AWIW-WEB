@@ -62,6 +62,7 @@ import { libraryHasResult } from './create-library-check.js';
 import { bindStageTilt } from './stage-motion.js';
 import { openVideoPresetEditor } from './composer-video-preset-editor.js';
 import { fetchVideoPresets, sendVideoPreset, matchingVideoPreset, videoPresetRecipe, videoPresetDraft, videoPresetWays, videoPresetPart, videoSamplerControl } from './composer-video-presets.js';
+import { escapeHtml as defaultEscapeHtml } from './html-escape.js';
 
 const STORAGE = 'awiw.composer.video.v1';
 const tr = (key, values) => t(`composerVideo.${key}`, values);
@@ -90,7 +91,7 @@ export function completedVideoDurationMs(job) {
 
 export function createVideoComposer({ escapeHtml, icon = () => '', toast = () => {}, navigate = () => {}, openWorkflow = () => {}, fetcher = (...args) => fetch(...args), storage, pollMs = 2000, folderPicker } = {}) {
   if (storage === undefined) try { storage = globalThis.localStorage; } catch { storage = null; }
-  const esc = escapeHtml || (value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char])));
+  const esc = escapeHtml || defaultEscapeHtml;
   let saved; try { saved = JSON.parse(storage?.getItem(STORAGE) || 'null'); } catch {}
   let persistedDraft=saved?.draft,persistedRandom=saved?.random,consumedNewWorkHash='';
   const transientProjects=new Map();

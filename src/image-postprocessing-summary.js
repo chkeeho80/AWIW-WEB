@@ -1,13 +1,14 @@
 // Presentation of the native editor's authored state. The identity adapter can
 // repair missing vendor function metadata; it never runs pixels or edits a draft.
 import {normalizePhotoAdjustments,photoAdjustmentAttribute} from './image-postprocessing-photo.js';
+import { escapeHtml } from './html-escape.js';
 
 const finite = Number.isFinite;
 const positive = value => finite(value) && value > 0;
 const size = value => value && positive(value.width) && positive(value.height) ? {width:value.width,height:value.height} : null;
 const close = (a,b) => Math.abs(a-b) < .001;
 const clean = value => typeof value === 'string' ? value.slice(0,512) : '';
-const escape = value => String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
+const escape = escapeHtml;
 
 function filterIdentity(value) {
   // Live Filerobot state holds the pixel function; exported drafts hold its

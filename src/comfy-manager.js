@@ -7,6 +7,7 @@ import { createFolderPicker } from './folder-picker.js';
 import { nodeInstallPreview } from './comfy-install-path.js';
 import { createComfyRegionPanel } from './comfy-region-panel.js';
 import { pageZoom } from './ui-geometry.js';
+import { escapeHtml } from './html-escape.js';
 const tr = (key, values) => t('comfyManager.' + key, values);
 const active = job => ['running', 'queued'].includes(job.status);
 function saveSourcePatch(patch,filename){
@@ -26,7 +27,7 @@ export function filterComfyPackages(nodes, query = '', filter = 'all') {
   const needle = query.trim().toLowerCase();
   return nodes.filter(node => (filter === 'all' || filter === 'enabled' && !node.disabled || filter === 'disabled' && node.disabled || filter === 'reviewStatus' && (comfyNodeFileState(node).modified || comfyNodeFileState(node).unclassified || node.linked || node.conflict)) && [node.name, node.remote, node.id, node.path].some(value => String(value || '').toLowerCase().includes(needle)));
 }
-export function createComfyManager({ api, esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])), icon = () => '', toast = () => {}, navigate = () => {}, chooseFolder, folderPicker, getHeaderHost=()=>null, onCapabilities=null, savePatch=saveSourcePatch }) {
+export function createComfyManager({ api, esc = escapeHtml, icon = () => '', toast = () => {}, navigate = () => {}, chooseFolder, folderPicker, getHeaderHost=()=>null, onCapabilities=null, savePatch=saveSourcePatch }) {
   let environments=[], selectEnvironment=null, environmentName='', envOpen=false;
   let host, viewHost, packHost, sourceHost, sourceReturnFocus, headerControls, nodePack, packState=null, controller, timer, epoch = 0, readRevision = 0, sourceReadSerial=0, polling = false, environmentId = '', leaf = 'custom-nodes', jobViewReady = false;
   const state = { data: null, operation:null, jobs: [], followedJobs: new Set(), dismissedJobs:new Set(), inventoryPending:false, progressReadError:false, error: '', busy: false, busyAction:'waiting', search: '', filter: 'all', updateFilter:'all', selectedJob:'',historyClosed:false, selected: '', opened: '', selection: new Set(), mode: 'installed', source: 'registry', results: [], registryState:'idle', package: null, version: null, plan: null, sourceReview:null, query: '', script: false };

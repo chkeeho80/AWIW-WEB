@@ -2,8 +2,9 @@ import { getLocale } from './i18n.js';
 import { createCreatorFeedPicker } from './civitai-creator-actions.js';
 import { createCurateGallery } from './civitai-curate-gallery.js';
 import { contentRatingSummary } from './civitai-content-ratings.js';
+import { escapeHtml as defaultEscapeHtml } from './html-escape.js';
 export function createCivitaiCurate({ icon = () => '', escapeHtml, toast = () => {}, navigate = () => {}, openPrompt = () => {}, openSearch = () => navigate('civitai', 'search'), openModel = () => {}, openContentRatings = () => {} } = {}) {
-  const esc = escapeHtml || (value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])));
+  const esc = escapeHtml || defaultEscapeHtml;
   const tr = (en, ko) => getLocale() === 'ko' ? ko : en;
   const blank = () => ({ name: '', rules: { creators: [], resources: [], baseModels: [], includeTerms: [], excludeTerms: [], sort: 'Most Reactions', period: 'Week' } });
   const filterPreferenceKey = 'awiw.curate.filters-visible';

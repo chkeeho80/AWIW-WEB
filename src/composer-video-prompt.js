@@ -1,5 +1,6 @@
 import { t } from './i18n.js';
 import './locales/composer-video-prompt.js';
+import { escapeHtml as defaultEscapeHtml } from './html-escape.js';
 
 const STORAGE = 'awiw.composer.video.prompt-assist.v1';
 const CACHE_LIMIT = 50;
@@ -29,7 +30,7 @@ export function restoreVideoPromptAssistance(value) {
 }
 
 export function createVideoPromptAssistant({ fetcher = (...args) => fetch(...args), storage, escapeHtml, getContext = () => ({}), applyPrompt = () => false, onBusyChange = () => {}, openModels = () => {}, pollMs = 2000, embedded = false } = {}) {
-  const esc = escapeHtml || (value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char])));
+  const esc = escapeHtml || defaultEscapeHtml;
   let saved;
   try { saved = JSON.parse(storage?.getItem(STORAGE) || 'null'); } catch {}
   const restored = restoreVideoPromptAssistance(saved), records = restored.records, catalogs = new Map();

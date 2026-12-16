@@ -4,9 +4,9 @@
 // Every part is changed by hand in place; every change is kept and can be put back.
 import { t } from './i18n.js';
 import './locales/director-stories.js';
+import { escapeHtml as fallbackEscape } from './html-escape.js';
 
 const tr = (key, values) => t('directorStories.' + key, values);
-const fallbackEscape = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
 const DEVICE_STATES = ['ready', 'live', 'used'], TAG_COLOURS = ['yellow', 'pink', 'red', 'blue', 'green', 'purple', 'gray'], STATES = ['plan', 'making', 'done'], RATIOS = ['16:9', '9:16', '1:1', '2.39:1'];
 const asset = (id, part = 'file') => `/api/gallery/images/${encodeURIComponent(id)}/${part}`;
 const I = {

@@ -1,7 +1,8 @@
 import MarkdownIt from './vendor/markdown-it.js';
+import { escapeHtml } from './html-escape.js';
 
 const MAX_RENDER_CHARACTERS = 1024 * 1024;
-const escape = value => String(value ?? '').replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[character]));
+const escape = escapeHtml;
 const safeLink = value => {
   if (typeof value !== 'string' || !/^https?:\/\//i.test(value)) return null;
   try {

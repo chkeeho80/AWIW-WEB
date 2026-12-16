@@ -15,6 +15,7 @@ import { renderIcon } from './icons.js';
 import { motionStageLayout } from './motion-stage-layout.js';
 import { mountMotionScene } from './motion-empty-scene.js';
 import { environmentForNewWork } from './composer-execution-environment.js';
+import { escapeHtml as defaultEscapeHtml } from './html-escape.js';
 
 const FPS = 24, CHUNK = 81, STEP = 76;
 const SIZES = { portrait: [640, 1120], landscape: [1120, 640] };
@@ -142,7 +143,7 @@ export function estimateSeconds(seconds, quality) { return Math.round(25 + motio
 const freshDraft = () => ({ engine: 'scail', quality: 'fast', orientation: 'portrait', width: 640, height: 1120, start: 0, seconds: 3.4, prompt: '', options: { frame: true, faces: true, neighbors: true, sound: false } });
 
 export function createMotionComposer({ escapeHtml, icon = () => '', toast = () => {}, navigate = () => {}, workStore } = {}) {
-  const esc = escapeHtml || (value => String(value ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`));
+  const esc = escapeHtml || defaultEscapeHtml;
   const lang = () => getLocale?.() === 'ko' ? 'ko' : 'en';
   const tr = (key, values = {}) => String(WORDS[lang()][key] ?? WORDS.en[key] ?? key).replace(/\{(\w+)\}/g, (_, name) => values[name] ?? '');
   let motionDeck = null;

@@ -1,6 +1,7 @@
 import { t, getLocale } from './i18n.js';
 import './locales/video-ideas.js';
 import { composerExecutionRequest } from './composer-execution-environment.js';
+import { escapeHtml as defaultEscapeHtml } from './html-escape.js';
 
 const STORAGE = 'awiw.composer.video.ideas.v1', LIMIT = 50;
 const tr = (key, values) => t(`videoIdeas.${key}`, values);
@@ -52,7 +53,7 @@ export function restoreVideoIdeas(value) {
 }
 
 export function createVideoIdeasAssistant({ fetcher = (...args) => fetch(...args), storage, escapeHtml, getContext = () => ({}), applyPrompt = () => false, onBusyChange = () => {}, openSetup = () => {}, pollMs = 2000, embedded = false } = {}) {
-  const esc = escapeHtml || (value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char])));
+  const esc = escapeHtml || defaultEscapeHtml;
   let saved; try { saved = JSON.parse(storage?.getItem(STORAGE) || 'null'); } catch {}
   const restored = restoreVideoIdeas(saved), records = restored.records, modelChoices = restored.modelChoices, checked = new Set();
   let run = restored.run, remoteRun, host, controller, timer, currentKey = '', viewKey = '', locale = '', opened = false, info, checking = false, submitting = false, submittingKind = '', canceling = false, polling = false, confirmation = false, error = '', errorCode = '', storageError = false, warning = '', fingerprint = '', lifecycle = 0, statusRead = 0;

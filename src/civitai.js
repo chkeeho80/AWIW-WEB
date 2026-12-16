@@ -4,9 +4,10 @@ import {renderCivitaiCreatorActions,createCreatorFeedPicker} from './civitai-cre
 import {describeCivitaiFile} from './civitai-file-presentation.js';
 import {contentRatingSummary} from './civitai-content-ratings.js';
 import {pageZoom,logicalRect} from './ui-geometry.js';
+import { escapeHtml as defaultEscapeHtml } from './html-escape.js';
 
 export function createCivitai({icon=()=>'',escapeHtml,toast=()=>{},navigate=()=>{},openPrompt=()=>{},openModel=()=>{},openContentRatings=()=>{},chooseFolder}={}) {
-  const esc=escapeHtml||((s='')=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])));
+  const esc = escapeHtml || defaultEscapeHtml;
   const tr=(en,ko)=>getLocale()==='ko'?ko:en;
   const state={q:'',type:'',creator:'',sort:'',submitted:null,searched:false,detail:false,mediaIndex:0,
     items:[],versions:[],version:null,cursor:null,busy:false,contextLoading:false,contextReady:false,contextError:'',error:'',sources:[],destination:'',downloadFolderPath:'',settings:null,downloadPlan:null,hideDownloadNotice:false,fileId:0,baseModel:'',hideOwned:false,recent:[],started:false,descOpen:false,baseCatalog:[],baseOpen:false};

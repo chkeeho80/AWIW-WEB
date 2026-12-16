@@ -1,8 +1,9 @@
 import {getLocale} from './i18n.js';
 import {assetOperationRequest,normalizeOperationItems,assetOperationResults} from './asset-operations.js';
+import { escapeHtml as defaultEscapeHtml } from './html-escape.js';
 
 export function createAssetMove({escapeHtml,toast=()=>{},onApplied=()=>{}}={}){
-  const esc=escapeHtml||((v)=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])));
+  const esc = escapeHtml || defaultEscapeHtml;
   const tr=(en,ko)=>getLocale()==='ko'?ko:en;
   let dialog=null,items=[],sources=[],folders=[],sourceId='',relativePath='',busy=false,error='',review=null,result=null,opener=null,generation=0;
   const button=(label,action,value='',extra='')=>`<button type="button" class="button" data-move-action="${action}" data-value="${esc(value)}" ${busy?'disabled':''} ${extra}>${label}</button>`;

@@ -4,6 +4,7 @@ import { createFolderPicker } from './folder-picker.js';
 import { formatComfyLogEntries } from './comfy-launcher-log-format.js';
 import {launcherIsRemote,launcherConfigurationChanges,launcherMetrics,launcherLogGroups} from './comfy-launcher-presentation.js';
 import { logicalRect } from './ui-geometry.js';
+import { escapeHtml as defaultEscapeHtml } from './html-escape.js';
 export { cleanComfyOutput, classifyComfyOutput, formatComfyLogLines, formatComfyLogEntries } from './comfy-launcher-log-format.js';
 const tr = (key, values) => t('comfyLauncher.' + key, values);
 const defaults = () => ({ memory:'automatic',manager:'disabled',attention:'automatic',previewMethod:'default',disableSmartMemory:false,outputDirectory:'',modelsDirectory:'',extraModelPathsConfigs:[],advancedArguments:'' });
@@ -12,7 +13,7 @@ const quote = args => args.map(value => /\s|"/.test(value) ? JSON.stringify(valu
 const FIELDS = ['memory','attention','previewMethod','manager'];
 const STREAMS = ['all','stdout','stderr','system'];
 export function createComfyLauncher({ api, esc: escapeHtml, icon = () => '', toast = () => {}, onChange = () => {}, getEnvironment = () => null, renderEnvironment = () => '', confirm: confirmOverride, clipboard = value => navigator.clipboard.writeText(value), chooseFolder, folderPicker } = {}) {
-  const esc = escapeHtml || (value => String(value ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])));
+  const esc = escapeHtml || defaultEscapeHtml;
   const state = { loaded:false,busy:false,error:'',options:null,draft:defaults(),snapshot:null,yamlOpen:false,overrideOpen:false,presetName:'',preview:null,scriptPath:'',modelRoot:'',notice:'',logRunId:'',stream:'all',level:'all',filter:'',picking:false,settingsPanel:'',sheet:'',question:null,justOn:false,allOpen:false,openGroups:new Set() };
   // The stream keeps one element per line, so a line can sink into its tick instead of being redrawn.
   const view = { lines:new Map(),rows:new Map(),known:new Set(),fresh:new Map(),runId:null,primed:false,pending:0,budget:0,lift:0,timer:0,lastState:'',justTimer:0,lastPoll:0 };

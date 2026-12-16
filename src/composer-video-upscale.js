@@ -2,9 +2,10 @@ import { t } from './i18n.js';
 import { composerHint, modelHubTarget } from './composer-hints.js';
 import {videoUpscaleOutputSize} from './video-upscale-size.js';
 import './locales/composer-video-upscale.js';
+import { escapeHtml } from './html-escape.js';
 
 const tr = (key, values) => t('videoUpscale.' + key, values);
-const escape = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
+const escape = escapeHtml;
 const names = values => Array.isArray(values) ? [...new Set(values.filter(value => typeof value === 'string' && value && value.length <= 1400))] : [];
 const dimensions = info => Number.isSafeInteger(info?.width) && info.width > 0 && Number.isSafeInteger(info?.height) && info.height > 0 ? { width: info.width, height: info.height } : null;
 const sourcePresent = source => Boolean(source && (source.kind === 'asset' && typeof source.assetId === 'string' && source.assetId

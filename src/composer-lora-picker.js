@@ -7,6 +7,7 @@ import { t } from './i18n.js';
 import './locales/composer-lora-picker.js';
 import { presentationFromAsset } from './composer-lora-assets.js';
 import { loadWorkspaceStyles } from './lazy-workspace.js';
+import { escapeHtml as defaultEscapeHtml } from './html-escape.js';
 
 const tr = (key, values) => t('composerLoraPicker.' + key, values);
 const nameKey = value => String(value || '').replaceAll('\\', '/');
@@ -21,7 +22,7 @@ const tone = text => TONES[[...String(text)].reduce((sum, char) => sum + char.ch
 let serial = 0;
 
 export function createComposerLoraPicker({ escapeHtml, fetcher = (...args) => fetch(...args), onAdd = () => {}, getSelectedNames = () => [] } = {}) {
-  const esc = escapeHtml || (value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])));
+  const esc = escapeHtml || defaultEscapeHtml;
   const prefix = 'composer-lora-' + ++serial;
   let dialog = null, opener = null, focusReturn = null, epoch = 0, environmentId = '', files = [];
   let model = { label: '', base: '' }, scope = 'fit', query = '', items = [], total = 0, fitTotal = null;

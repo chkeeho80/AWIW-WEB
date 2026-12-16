@@ -1,9 +1,10 @@
 import { getLocale } from './i18n.js';
 import { renderIcon } from './icons.js';
+import { escapeHtml } from './html-escape.js';
 
 const activeStates = new Set(['preparing', 'ready', 'applying']);
 const knownStates = new Set(['idle', 'checking', 'available', 'current', 'unsupported', 'error', 'preparing', 'ready', 'applying', 'succeeded', 'rolled-back', 'failed']);
-const escape = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const escape = escapeHtml;
 
 // Shared by the Settings page and the sidebar. Navigating between workspaces
 // never starts another updater or resubmits an update whose response was lost.

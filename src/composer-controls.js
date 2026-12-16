@@ -1,7 +1,8 @@
 import { iconPath, renderIcon } from './icons.js';
 import { logicalRect, logicalViewport } from './ui-geometry.js';
+import { escapeHtml } from './html-escape.js';
 
-const escape = value => String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
+const escape = escapeHtml;
 
 function content({icon, label, className = '', attributes = ''}) {
   return {attributes: `class="button composer-icon-button ${escape(className)}" style="--composer-control-icon:url('${iconPath(icon)}')" aria-label="${escape(label)}" title="${escape(label)}" data-composer-tooltip="${escape(label)}" ${attributes}`, image: renderIcon(icon, {size:18})};
