@@ -11,26 +11,6 @@
   background: linear-gradient(155deg,var(--library-input),var(--library-canvas) 65%,var(--library-canvas-low));
 }
 
-:root[data-ui="studio"]:is([data-studio-page="gallery"],[data-studio-page="video-library"],[data-studio-page="music-library"]) body.asset-library-page .studio-gallery {
-  width: 100%;
-  max-width: 2400px;
-  margin: 0 auto;
-  padding: 0 24px 22px;
-  --accent: var(--studio-blue,#8bbce8);
-  --accent-ink: var(--studio-blue,#8bbce8);
-  --accent-soft: var(--studio-selection-neutral);
-  --surface: var(--studio-card);
-  --surface-2: var(--studio-card-alt);
-  --surface-3: var(--studio-preview);
-  --surface-hover: var(--library-hover-low);
-  --border-strong: var(--library-border-strong);
-  --gallery-selected-fill: var(--studio-selection-fill,linear-gradient(110deg,#30465a 0%,#23323f 54%,#172028 100%));
-  --gallery-blue-chip: var(--library-blue-chip);
-  --gallery-green-chip: var(--library-green-chip);
-  --gallery-violet-chip: var(--library-violet-chip);
-  --gallery-amber-chip: var(--library-amber-chip);
-  --gallery-red-chip: var(--library-red-chip);
-}
 
 
 
@@ -38,561 +18,99 @@
 
 
 
-:root[data-ui="studio"]:is([data-studio-page="gallery"],[data-studio-page="video-library"],[data-studio-page="music-library"]) body.asset-library-page .studio-gallery:has([data-asset-detail]) {
-  padding-top: 18px;
-}
 
-:root[data-ui="studio"]:is([data-studio-page="gallery"],[data-studio-page="video-library"],[data-studio-page="music-library"]) body.asset-library-page .studio-gallery [data-asset-navigation-panel] {
-  background: linear-gradient(150deg,var(--library-card),var(--library-card-low) 75%);
-  border: 1px solid var(--library-line);
-  border-radius: 14px;
-  box-shadow: 0 8px 24px #00000016,inset 0 1px #ffffff03;
-}
 
-:root[data-ui="studio"]:is([data-studio-page="gallery"],[data-studio-page="video-library"],[data-studio-page="music-library"]) body.asset-library-page .studio-gallery .asset-navigation-heading.asset-region-header {
-  height: 62px;
-  min-height: 62px;
-  padding: 0 17px;
-  background: transparent;
-}
 
-:root[data-ui="studio"]:is([data-studio-page="gallery"],[data-studio-page="video-library"],[data-studio-page="music-library"]) body.asset-library-page .studio-gallery .asset-navigation-title {
-  font-size: 16px;
-  font-weight: 600;
-  color: var(--ink);
-  letter-spacing: -.02em;
-}
 
-:root[data-ui="studio"]:is([data-studio-page="gallery"],[data-studio-page="video-library"],[data-studio-page="music-library"]) body.asset-library-page .studio-gallery .asset-navigation-content {
-  padding: 0 13px 18px;
-  scrollbar-gutter: stable;
-  background: transparent;
-}
 
-:root[data-ui="studio"]:is([data-studio-page="gallery"],[data-studio-page="video-library"],[data-studio-page="music-library"]) body.asset-library-page .studio-gallery [data-asset-navigation-item] {
-  min-height: 38px;
-  padding: 8px 10px;
-  font-size: 13px;
-  line-height: 20px;
-  color: var(--muted);
-  border: 0;
-  border-radius: 7px;
-  box-shadow: none;
-}
 
-:root[data-ui="studio"]:is([data-studio-page="gallery"],[data-studio-page="video-library"],[data-studio-page="music-library"]) body.asset-library-page .studio-gallery [data-asset-navigation-item] > :is(strong,span,small) {
-  font-weight: inherit;
-}
 
-:root[data-ui="studio"]:is([data-studio-page="gallery"],[data-studio-page="video-library"],[data-studio-page="music-library"]) body.asset-library-page .studio-gallery [data-asset-navigation-item] > :is(span:last-child,small) {
-  font-size: 11px;
-  font-variant-numeric: tabular-nums;
-}
 
-:root[data-ui="studio"]:is([data-studio-page="gallery"],[data-studio-page="video-library"],[data-studio-page="music-library"]) body.asset-library-page .studio-gallery [data-asset-navigation-item]:hover:not(:disabled):not([aria-pressed=true]) {
-  background: var(--library-hover-low);
-  color: var(--ink);
-}
 
-:root[data-ui="studio"]:is([data-studio-page="gallery"],[data-studio-page="video-library"],[data-studio-page="music-library"]) body.asset-library-page .studio-gallery [data-asset-navigation-item][aria-pressed=true] {
-  background: var(--gallery-selected-fill);
-  color: var(--studio-selection-ink);
-  border-color: transparent;
-  border-radius: 4px;
-  font-weight: 600;
-  box-shadow: none;
-}
 
-:root[data-ui="studio"]:is([data-studio-page="gallery"],[data-studio-page="video-library"],[data-studio-page="music-library"]) body.asset-library-page .studio-gallery .asset-folder-sort {
-  margin: 19px 7px 9px;
-}
 
-:root[data-ui="studio"]:is([data-studio-page="gallery"],[data-studio-page="video-library"],[data-studio-page="music-library"]) body.asset-library-page .studio-gallery .asset-folder-sort select {
-  background: var(--library-detail);
-  border-color: var(--library-line);
-  color: var(--ink);
-  border-radius: 6px;
-  font-size: 11px;
-}
 
-:root[data-ui="studio"]:is([data-studio-page="gallery"],[data-studio-page="video-library"],[data-studio-page="music-library"]) body.asset-library-page .studio-gallery .asset-navigation-actions {
-  padding: 14px 13px;
-  gap: 8px;
-  background: transparent;
-  border: 0;
-}
 
-:root[data-ui="studio"]:is([data-studio-page="gallery"],[data-studio-page="video-library"],[data-studio-page="music-library"]) body.asset-library-page .studio-gallery .button {
-  min-height: 33px;
-  padding: 7px 10px;
-  font-size: 12px;
-  border: 1px solid var(--library-line);
-  border-radius: 7px;
-  background: var(--library-button);
-  color: var(--ink);
-}
 
-:root[data-ui="studio"]:is([data-studio-page="gallery"],[data-studio-page="video-library"],[data-studio-page="music-library"]) body.asset-library-page .studio-gallery .button:hover:not(:disabled):not([aria-pressed=true]) {
-  background: var(--library-hover);
-  border-color: var(--library-border-strong);
-}
 
-:root[data-ui="studio"]:is([data-studio-page="gallery"],[data-studio-page="video-library"],[data-studio-page="music-library"]) body.asset-library-page .studio-gallery .button.primary {
-  color: var(--ink);
-  background: var(--library-primary);
-  border-color: var(--library-primary-border);
-  font-weight: 600;
-}
 
-:root[data-ui="studio"]:is([data-studio-page="gallery"],[data-studio-page="video-library"],[data-studio-page="music-library"]) body.asset-library-page .studio-gallery .button:disabled {
-  opacity: .4;
-}
 
-:root[data-ui="studio"]:is([data-studio-page="gallery"],[data-studio-page="video-library"],[data-studio-page="music-library"]) body.asset-library-page .studio-gallery .asset-navigation-actions .button {
-  min-height: 36px;
-  padding: 8px 11px;
-}
 
-:root[data-ui="studio"]:is([data-studio-page="gallery"],[data-studio-page="video-library"],[data-studio-page="music-library"]) body.asset-library-page .studio-gallery .asset-navigation-more > summary {
-  height: 33px;
-  padding: 6px 10px;
-  color: var(--muted);
-  font-size: 11px;
-}
 
-:root[data-ui="studio"]:is([data-studio-page="gallery"],[data-studio-page="video-library"],[data-studio-page="music-library"]) body.asset-library-page .studio-gallery .asset-region-rail {
-  border: 0;
-  background: transparent;
-  color: var(--subtle);
-}
 
-:root[data-ui="studio"]:is([data-studio-page="gallery"],[data-studio-page="video-library"],[data-studio-page="music-library"]) body.asset-library-page .studio-gallery .asset-region-toggle {
-  margin-top: 12px;
-  height: 27px;
-  color: var(--muted);
-  background: var(--library-button);
-  border-radius: 6px;
-}
 
-:root[data-ui="studio"]:is([data-studio-page="gallery"],[data-studio-page="video-library"],[data-studio-page="music-library"]) body.asset-library-page .studio-gallery .asset-region-toggle:hover {
-  background: var(--library-hover);
-  color: var(--ink);
-}
 
-:root[data-ui="studio"]:is([data-studio-page="gallery"],[data-studio-page="video-library"],[data-studio-page="music-library"]) body.asset-library-page .studio-gallery .asset-region-label {
-  color: var(--muted);
-  font-size: 11px;
-}
 
 /* One search shelf and one gallery surface, matching the model library. */
 
-:root[data-ui="studio"]:is([data-studio-page="gallery"],[data-studio-page="video-library"],[data-studio-page="music-library"]) body.asset-library-page .studio-gallery [data-asset-list-region] {
-  border: 1px solid var(--library-line);
-  border-radius: 14px;
-  background: linear-gradient(140deg,var(--library-card),var(--library-card-low) 60%);
-  box-shadow: 0 8px 28px #0000001a,inset 0 1px #ffffff03;
-}
-
-:root[data-ui="studio"]:is([data-studio-page="gallery"],[data-studio-page="video-library"],[data-studio-page="music-library"]) body.asset-library-page .studio-gallery .asset-browse-controls {
-  min-height: 70px;
-  height: auto;
-  padding: 14px 16px;
-  gap: 14px;
-  background: transparent;
-  border: 0;
-  flex-wrap: wrap;
-}
-
-:root[data-ui="studio"]:is([data-studio-page="gallery"],[data-studio-page="video-library"],[data-studio-page="music-library"]) body.asset-library-page .studio-gallery .asset-library-toolbar {
-  gap: 8px;
-  flex: 1 1 500px;
-}
-
-:root[data-ui="studio"]:is([data-studio-page="gallery"],[data-studio-page="video-library"],[data-studio-page="music-library"]) body.asset-library-page .studio-gallery .asset-library-toolbar > .button {
-  height: 36px;
-  min-height: 36px;
-  padding: 7px 12px;
-  font-size: 12px;
-}
-
-:root[data-ui="studio"]:is([data-studio-page="gallery"],[data-studio-page="video-library"],[data-studio-page="music-library"]) body.asset-library-page .studio-gallery .button[aria-pressed=true],
-:root[data-ui="studio"]:is([data-studio-page="gallery"],[data-studio-page="video-library"],[data-studio-page="music-library"]) body.asset-library-page .studio-gallery .asset-library-filter-toggle[aria-expanded=true] {
-  background: var(--gallery-selected-fill);
-  color: var(--studio-selection-ink);
-  border-color: transparent;
-  border-radius: 4px;
-  box-shadow: none;
-}
-
-:root[data-ui="studio"]:is([data-studio-page="gallery"],[data-studio-page="video-library"],[data-studio-page="music-library"]) body.asset-library-page .studio-gallery .asset-library-filters {
-  gap: 7px;
-}
-
-:root[data-ui="studio"]:is([data-studio-page="gallery"],[data-studio-page="video-library"],[data-studio-page="music-library"]) body.asset-library-page .studio-gallery .asset-library-filters select {
-  min-height: 36px;
-  height: 36px;
-  padding: 7px 10px;
-  min-width: 112px;
-  max-width: 180px;
-  border: 1px solid var(--library-line);
-  border-radius: 8px;
-  background: var(--library-button);
-  color: var(--ink);
-  font-size: 11px;
-  font-weight: 400;
-}
-
-:root[data-ui="studio"]:is([data-studio-page="gallery"],[data-studio-page="video-library"],[data-studio-page="music-library"]) body.asset-library-page .studio-gallery .asset-library-filter-toggle {
-  min-height: 36px;
-  height: 36px;
-  padding: 7px 10px;
-  font-size: 11px;
-}
-
-:root[data-ui="studio"]:is([data-studio-page="gallery"],[data-studio-page="video-library"],[data-studio-page="music-library"]) body.asset-library-page .studio-gallery .asset-filter-count {
-  color: var(--ink);
-  background: var(--library-blue-chip);
-}
-
-:root[data-ui="studio"]:is([data-studio-page="gallery"],[data-studio-page="video-library"],[data-studio-page="music-library"]) body.asset-library-page .studio-gallery .asset-library-advanced {
-  padding: 15px;
-  margin: 0 16px 14px;
-  border: 1px solid var(--library-line);
-  border-radius: 9px;
-  background: var(--library-card-alt);
-  gap: 11px;
-  grid-template-columns: repeat(4,minmax(0,1fr));
-}
-
-:root[data-ui="studio"]:is([data-studio-page="gallery"],[data-studio-page="video-library"],[data-studio-page="music-library"]) body.asset-library-page .studio-gallery .asset-library-advanced :is(select,input) {
-  width: 100%;
-  height: 34px;
-  border-color: var(--library-field-border);
-  border-radius: 6px;
-  background: var(--library-input);
-  color: var(--ink);
-  font-size: 12px;
-}
-
-:root[data-ui="studio"]:is([data-studio-page="gallery"],[data-studio-page="video-library"],[data-studio-page="music-library"]) body.asset-library-page .studio-gallery .asset-library-scroll {
-  padding: 2px 16px 18px;
-  scrollbar-gutter: stable;
-}
 
 
 
 
 
 
-:root[data-ui="studio"]:is([data-studio-page="gallery"],[data-studio-page="video-library"],[data-studio-page="music-library"]) body.asset-library-page .studio-gallery .asset-list-footer {
-  min-height: 46px;
-  padding: 8px 17px;
-  background: var(--library-chrome);
-  border-color: var(--library-line);
-  color: var(--muted);
-  font-size: 11px;
-}
 
-:root[data-ui="studio"]:is([data-studio-page="gallery"],[data-studio-page="video-library"],[data-studio-page="music-library"]) body.asset-library-page .studio-gallery .gallery-more {
-  padding: 0;
-}
+
+
+
+
+
+
+
+
+
+
+
 
 /* Original image, generation recipe and linked ingredients remain separate. */
 
-:root[data-ui="studio"]:is([data-studio-page="gallery"],[data-studio-page="video-library"],[data-studio-page="music-library"]) body.asset-library-page .studio-gallery .asset-detail {
-  height: auto;
-  min-height: 0;
-  background: transparent;
-  --panel-divider-width: 12px;
-  --panel-collapsed-width: 28px;
-  --asset-detail-visual-width: 38%;
-}
-
-:root[data-ui="studio"]:is([data-studio-page="gallery"],[data-studio-page="video-library"],[data-studio-page="music-library"]) body.asset-library-page .studio-gallery .asset-detail-header {
-  min-height: 65px;
-  height: 65px;
-  flex-basis: 65px;
-  margin-bottom: 12px;
-  padding: 0 17px;
-  background: linear-gradient(130deg,var(--library-header),var(--library-chrome));
-  border: 1px solid var(--library-line);
-  border-radius: 12px;
-}
-
-:root[data-ui="studio"]:is([data-studio-page="gallery"],[data-studio-page="video-library"],[data-studio-page="music-library"]) body.asset-library-page .studio-gallery .asset-detail-heading {
-  gap: 13px;
-}
-
-:root[data-ui="studio"]:is([data-studio-page="gallery"],[data-studio-page="video-library"],[data-studio-page="music-library"]) body.asset-library-page .studio-gallery .asset-detail-heading h2 {
-  font-size: 18px;
-  color: var(--ink);
-  letter-spacing: -.025em;
-}
-
-:root[data-ui="studio"]:is([data-studio-page="gallery"],[data-studio-page="video-library"],[data-studio-page="music-library"]) body.asset-library-page .studio-gallery .asset-detail-heading .eyebrow {
-  color: var(--muted);
-  font-size: 10px;
-  letter-spacing: .1em;
-}
-
-:root[data-ui="studio"]:is([data-studio-page="gallery"],[data-studio-page="video-library"],[data-studio-page="music-library"]) body.asset-library-page .studio-gallery .asset-detail-heading p {
-  color: var(--muted);
-  font-size: 12px;
-}
-
-:root[data-ui="studio"]:is([data-studio-page="gallery"],[data-studio-page="video-library"],[data-studio-page="music-library"]) body.asset-library-page .studio-gallery .asset-detail-actions {
-  gap: 7px;
-}
-
-:root[data-ui="studio"]:is([data-studio-page="gallery"],[data-studio-page="video-library"],[data-studio-page="music-library"]) body.asset-library-page .studio-gallery .asset-detail-actions .button {
-  min-height: 34px;
-  height: 34px;
-  padding: 7px 11px;
-}
-
-:root[data-ui="studio"]:is([data-studio-page="gallery"],[data-studio-page="video-library"],[data-studio-page="music-library"]) body.asset-library-page .studio-gallery .asset-detail-toolbar {
-  flex-basis: 50px;
-  min-height: 50px;
-  margin-bottom: 14px;
-  padding: 8px 13px;
-  border: 1px solid var(--library-line);
-  border-radius: 10px;
-  background: var(--library-card-low-alt);
-}
-
-:root[data-ui="studio"]:is([data-studio-page="gallery"],[data-studio-page="video-library"],[data-studio-page="music-library"]) body.asset-library-page .studio-gallery .asset-detail-toolbar .button {
-  height: 32px;
-  min-height: 32px;
-  font-size: 11px;
-  padding: 6px 10px;
-}
-
-:root[data-ui="studio"]:is([data-studio-page="gallery"],[data-studio-page="video-library"],[data-studio-page="music-library"]) body.asset-library-page .studio-gallery .asset-detail-tool-group + .asset-detail-tool-group {
-  border-color: var(--library-line);
-}
-
-:root[data-ui="studio"]:is([data-studio-page="gallery"],[data-studio-page="video-library"],[data-studio-page="music-library"]) body.asset-library-page .studio-gallery .asset-detail-toolbar [data-g-action="create-video"] {
-  color: var(--ink);
-  border-color: #75613f70;
-  background: var(--library-amber-chip);
-}
-
-:root[data-ui="studio"]:is([data-studio-page="gallery"],[data-studio-page="video-library"],[data-studio-page="music-library"]) body.asset-library-page .studio-gallery .asset-detail-toolbar [data-g-action="edit-image"] {
-  color: var(--ink);
-  border-color: #6c5a8970;
-  background: var(--library-violet-chip);
-}
-
-:root[data-ui="studio"]:is([data-studio-page="gallery"],[data-studio-page="video-library"],[data-studio-page="music-library"]) body.asset-library-page .studio-gallery [data-asset-delete] {
-  color: var(--studio-red);
-  background: var(--library-danger-low);
-  border-color: var(--library-danger-border);
-}
-
-:root[data-ui="studio"]:is([data-studio-page="gallery"],[data-studio-page="video-library"],[data-studio-page="music-library"]) body.asset-library-page .studio-gallery .asset-detail-grid > :is(.asset-detail-visual,.asset-detail-content,.asset-detail-related) {
-  border: 1px solid var(--library-line);
-  border-radius: 12px;
-  background: linear-gradient(140deg,var(--library-card),var(--library-card-low) 70%);
-}
-
-:root[data-ui="studio"]:is([data-studio-page="gallery"],[data-studio-page="video-library"],[data-studio-page="music-library"]) body.asset-library-page .studio-gallery .asset-detail-grid .asset-region-header {
-  min-height: 48px;
-  height: 48px;
-  padding: 0 18px;
-  background: var(--library-header);
-  color: var(--ink);
-  font-size: 13px;
-  border-color: var(--library-line);
-}
-
-:root[data-ui="studio"]:is([data-studio-page="gallery"],[data-studio-page="video-library"],[data-studio-page="music-library"]) body.asset-library-page .studio-gallery .asset-detail-visual-body {
-  padding: 18px;
-}
 
 
-:root[data-ui="studio"]:is([data-studio-page="gallery"],[data-studio-page="video-library"],[data-studio-page="music-library"]) body.asset-library-page .studio-gallery .asset-detail-content-body {
-  padding: 20px 20px 24px;
-}
-
-:root[data-ui="studio"]:is([data-studio-page="gallery"],[data-studio-page="video-library"],[data-studio-page="music-library"]) body.asset-library-page .studio-gallery :is(input,select,textarea) {
-  color: var(--ink);
-  border-color: var(--library-field-border);
-  background: var(--library-input);
-}
-
-:root[data-ui="studio"]:is([data-studio-page="gallery"],[data-studio-page="video-library"],[data-studio-page="music-library"]) body.asset-library-page .studio-gallery :is(input[type=checkbox],input[type=range]) {
-  accent-color: var(--studio-blue,#8bbce8);
-}
-
-:root[data-ui="studio"]:is([data-studio-page="gallery"],[data-studio-page="video-library"],[data-studio-page="music-library"]) body.asset-library-page .studio-gallery .asset-detail-related-content {
-  padding: 18px;
-}
 
 
-:root[data-ui="studio"]:is([data-studio-page="gallery"],[data-studio-page="video-library"],[data-studio-page="music-library"]) body.asset-library-page .studio-gallery .asset-detail-closed,
-:root[data-ui="studio"]:is([data-studio-page="gallery"],[data-studio-page="video-library"],[data-studio-page="music-library"]) body.asset-library-page .studio-gallery .asset-detail-related:not([open]) > .asset-detail-related-heading {
-  background: var(--library-header);
-  border: 0;
-  border-radius: 9px;
-}
 
-:root[data-ui="studio"]:is([data-studio-page="gallery"],[data-studio-page="video-library"],[data-studio-page="music-library"]) body.asset-library-page .studio-gallery .asset-detail-related:not([open]) > .asset-detail-related-heading {
-  padding: 0;
-  gap: 0;
-  width: 100%;
-  max-width: 100%;
-  min-width: 0;
-  min-height: 0;
-  justify-content: center;
-  font-size: inherit;
-  font-weight: 400;
-  line-height: normal;
-}
 
-:root[data-ui="studio"]:is([data-studio-page="gallery"],[data-studio-page="video-library"],[data-studio-page="music-library"]) body.asset-library-page .studio-gallery .asset-detail-grid :is(.asset-detail-closed,.asset-detail-related-closed) {
-  width: 100%;
-  max-width: 100%;
-  min-width: 0;
-}
 
-:root[data-ui="studio"]:is([data-studio-page="gallery"],[data-studio-page="video-library"],[data-studio-page="music-library"]) body.asset-library-page .studio-gallery .asset-detail-divider {
-  background: transparent;
-}
 
-:root[data-ui="studio"]:is([data-studio-page="gallery"],[data-studio-page="video-library"],[data-studio-page="music-library"]) body.asset-library-page .studio-gallery :is(button,a,input,select,textarea,summary):focus-visible {
-  outline-color: var(--studio-blue,#8bbce8);
-}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 /* Dialogs share the active library theme and preserve their shared behavior. */
 
-:root[data-ui="studio"]:is([data-studio-page="gallery"],[data-studio-page="video-library"],[data-studio-page="music-library"]) body.asset-library-page .studio-gallery :is(.gallery-manage,.gallery-full-preview,.gallery-comparison,.gallery-model-search-dialog,.gallery-issues-dialog) {
-  background: var(--library-card-low);
-  color: var(--ink);
-  border-color: var(--library-line);
-  border-radius: 12px;
-}
 
-:root[data-ui="studio"]:is([data-studio-page="gallery"],[data-studio-page="video-library"],[data-studio-page="music-library"]) body.asset-library-page .studio-gallery dialog::backdrop {
-  background: #000a;
-  backdrop-filter: blur(5px);
-}
 
-:root[data-ui="studio"]:is([data-studio-page="gallery"],[data-studio-page="video-library"],[data-studio-page="music-library"]) body.asset-library-page .studio-gallery :is(.gallery-directory,.gallery-source-basket,.gallery-source-results li,.gallery-issue,.gallery-model-search-result,.gallery-comparison-viewport) {
-  background: var(--library-card);
-  border-color: var(--library-line);
-}
 
-:root[data-ui="studio"]:is([data-studio-page="gallery"],[data-studio-page="video-library"],[data-studio-page="music-library"]) body.asset-library-page .studio-gallery .gallery-comparison-layer {
-  background: var(--library-preview);
-}
 
-:root[data-ui="studio"]:is([data-studio-page="gallery"],[data-studio-page="video-library"],[data-studio-page="music-library"]) body.asset-library-page .studio-gallery .gallery-comparison-label {
-  background: color-mix(in srgb,var(--library-card) 85%,transparent);
-}
 
-:root[data-ui="studio"]:is([data-studio-page="gallery"],[data-studio-page="video-library"],[data-studio-page="music-library"]) body.asset-library-page .studio-gallery .gallery-comparison-captions b {
-  color: var(--ink);
-  background: var(--library-blue-chip);
-}
 
 /* Share one card background behind the scrolling body and the full-width header. */
 
-@media(min-width:1000px) {
-  :root[data-ui="studio"]:is([data-studio-page="gallery"],[data-studio-page="video-library"],[data-studio-page="music-library"]) body.asset-library-page .studio-gallery .asset-detail-grid > :is(.asset-detail-visual,.asset-detail-content):not([data-asset-region-collapsed=true]) {
-    display: flex;
-    flex-direction: column;
-    overflow: clip;
-  }
-  :root[data-ui="studio"]:is([data-studio-page="gallery"],[data-studio-page="video-library"],[data-studio-page="music-library"]) body.asset-library-page .studio-gallery .asset-detail-grid > .asset-detail-related[open] {
-    display: grid;
-    grid-template-rows: 48px minmax(0,1fr);
-    overflow: clip;
-  }
-  :root[data-ui="studio"]:is([data-studio-page="gallery"],[data-studio-page="video-library"],[data-studio-page="music-library"]) body.asset-library-page .studio-gallery .asset-detail-related[open]::details-content {
-    display: flex;
-    flex-direction: column;
-    min-height: 0;
-    overflow: clip;
-  }
-  :root[data-ui="studio"]:is([data-studio-page="gallery"],[data-studio-page="video-library"],[data-studio-page="music-library"]) body.asset-library-page .studio-gallery .asset-detail-grid .asset-region-header {
-    position: static;
-    flex: 0 0 48px;
-  }
-  :root[data-ui="studio"]:is([data-studio-page="gallery"],[data-studio-page="video-library"],[data-studio-page="music-library"]) body.asset-library-page .studio-gallery .asset-detail-grid :is(.asset-detail-visual-body,.asset-detail-content-body,.asset-detail-related-content) {
-    flex: 1 1 auto;
-    min-width: 0;
-    min-height: 0;
-    overflow: auto;
-    background: transparent;
-    overscroll-behavior: contain;
-  }
-  :root[data-ui="studio"]:is([data-studio-page="gallery"],[data-studio-page="video-library"],[data-studio-page="music-library"]) body.asset-library-page .studio-gallery .asset-detail-related:not([open]) > .asset-detail-related-heading {
-    height: 100%;
-    min-height: 0;
-  }
-}
-
-@media(max-width:999px) {
-  :root[data-ui="studio"]:is([data-studio-page="gallery"],[data-studio-page="video-library"],[data-studio-page="music-library"]) body.asset-library-page .studio-gallery .asset-detail-related:not([open]) > .asset-detail-related-heading {
-    height: 40px;
-    min-height: 40px;
-  }
-}
 
 
-@media(max-width:1500px) {
-  :root[data-ui="studio"]:is([data-studio-page="gallery"],[data-studio-page="video-library"]) body.asset-library-page .studio-gallery {
-    padding-inline: 18px;
-  }
 
-}
 
-@media(max-width:1200px) {
-  :root[data-ui="studio"][data-studio-page="music-library"] body.asset-library-page .studio-gallery {
-    padding: 0 16px 16px;
-  }
 
-    :root[data-ui="studio"]:is([data-studio-page="gallery"],[data-studio-page="video-library"],[data-studio-page="music-library"]) body.asset-library-page .studio-gallery .asset-library-advanced {
-    grid-template-columns: repeat(3,minmax(0,1fr));
-  }
-}
-
-@media(max-width:760px) {
-  :root[data-ui="studio"][data-studio-page="music-library"] body.asset-library-page .studio-gallery {
-    padding: 0 10px 12px;
-  }
-  :root[data-ui="studio"]:is([data-studio-page="gallery"],[data-studio-page="video-library"]) body.asset-library-page .studio-gallery {
-    padding: 0 12px 12px;
-  }
-        
-  :root[data-ui="studio"]:is([data-studio-page="gallery"],[data-studio-page="video-library"],[data-studio-page="music-library"]) body.asset-library-page .studio-gallery .asset-browse-controls {
-    padding: 12px;
-    gap: 10px;
-  }
-  :root[data-ui="studio"]:is([data-studio-page="gallery"],[data-studio-page="video-library"],[data-studio-page="music-library"]) body.asset-library-page .studio-gallery .asset-library-toolbar {
-    flex-wrap: wrap;
-  }
-  :root[data-ui="studio"]:is([data-studio-page="gallery"],[data-studio-page="video-library"],[data-studio-page="music-library"]) body.asset-library-page .studio-gallery .asset-library-advanced {
-    grid-template-columns: repeat(2,minmax(0,1fr));
-    margin-inline: 12px;
-  }
-
-  :root[data-ui="studio"]:is([data-studio-page="gallery"],[data-studio-page="video-library"],[data-studio-page="music-library"]) body.asset-library-page .studio-gallery .asset-detail-heading h2 {
-    font-size: 14px;
-  }
-  :root[data-ui="studio"]:is([data-studio-page="gallery"],[data-studio-page="video-library"],[data-studio-page="music-library"]) body.asset-library-page .studio-gallery .asset-detail-heading > p {
-    display: none;
-  }
-}
 
 /* Clip recipes stay alongside the player. */
 
 
 /* Audio cards put listening first, with compact technical facts below. */
 
-:root[data-ui="studio"][data-studio-page="music-library"] body.asset-library-page .studio-gallery .asset-detail-toolbar :is([data-g-action="music"],[data-g-action="radio"]) {
-  background: var(--library-violet-chip);
-  color: var(--ink);
-  border-color: transparent;
-}
 
