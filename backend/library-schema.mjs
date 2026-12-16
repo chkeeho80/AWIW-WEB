@@ -43,6 +43,7 @@ function migrateSourceColumns(db) {
   if (!columns.has('progress')) db.exec('ALTER TABLE sources ADD COLUMN progress TEXT');
   if (!columns.has('user_paused')) db.exec('ALTER TABLE sources ADD COLUMN user_paused INTEGER NOT NULL DEFAULT 0');
   if (!columns.has('civitai_auto')) db.exec('ALTER TABLE sources ADD COLUMN civitai_auto INTEGER NOT NULL DEFAULT 0');
+  if (!columns.has('excluded')) db.exec("ALTER TABLE sources ADD COLUMN excluded TEXT NOT NULL DEFAULT '[]'");
 
   const interrupted = db.prepare("SELECT id,progress FROM sources WHERE status='paused' AND progress IS NOT NULL").all();
   const write = db.prepare('UPDATE sources SET progress=? WHERE id=?');

@@ -12,6 +12,7 @@ import { initializeLibrarySchema } from './library-schema.mjs';
 import { createLibraryQueries } from './library-queries.mjs';
 import { classifyVoiceModelFile, VOICE_MODEL_DEFINITIONS } from './voice-model-catalog.mjs';
 import { validModelRoleEvidence } from './model-role-evidence.mjs';
+import { normalizeExcludedFolders, readExcludedFolders, isExcludedPath, isInsideFolder } from './source-folder-exclusion.mjs';
 
 const QUICK_FINGERPRINT_OFFSET = 1024 * 1024, QUICK_FINGERPRINT_LENGTH = 64 * 1024;
 const PREVIEWS = [['.png', 'image/png'], ['.jpg', 'image/jpeg'], ['.jpeg', 'image/jpeg'], ['.webp', 'image/webp']];
@@ -55,7 +56,7 @@ export async function createLibrary({ dataDir, onActivity = () => {} }) {
   const rawSource = id => db.prepare('SELECT * FROM sources WHERE id = ?').get(id);
   const requireSource = id => { const source = rawSource(id); if (!source) throw error(404, 'The model folder is not registered.'); return source; };
   const sourceDto = row => ({ id: row.id, path: row.path, name: row.name, status: row.status, error: row.error,
-    civitaiAutoSync: Boolean(row.civitai_auto), userPaused: Boolean(row.user_paused),
+    civitaiAutoSync: Boolean(row.civitai_auto), userPaused: Boolean(row.user_paused), excluded: readExcludedFolders(row.excluded),
     lastScanAt: row.last_scan_at, modelCount: db.prepare('SELECT COUNT(*) AS count FROM models WHERE source_id = ?').get(row.id).count,
     scan: row.scan ? safeJson(row.scan, null) : null, progress: row.progress ? safeJson(row.progress, null) : null,
     watchEnabled: Boolean(sourceWatches.get(row.id)?.enabled), watching: Boolean(sourceWatches.get(row.id)?.watching),
@@ -250,7 +251,7 @@ export async function createLibrary({ dataDir, onActivity = () => {} }) {
   async function scanSource(id, { paths = null, trigger = paths?'watch':'manual' } = {}) {
     ensureOpen();
     requireSource(id);await yieldBackgroundHashes();ensureOpen();
-    const source = requireSource(id);
+    const source = requireSource(id), excluded = readExcludedFolders(source.excluded);
     if (sourceWork.has(id)) throw error(409, 'This folder already has an active scan or hash.');
     if (paths !== null && (!Array.isArray(paths) || !paths.length || paths.some(value => typeof value !== 'string'))) throw error(400, 'Changed model paths must be a non-empty array.');
     const requested = paths?.map(value => path.isAbsolute(value) ? path.resolve(value) : path.resolve(source.path, value));
@@ -277,7 +278,7 @@ export async function createLibrary({ dataDir, onActivity = () => {} }) {
       const tick = async (force=false) => { checkpoint(); if (force || Date.now()-lastPublish>=60) {publish();lastPublish=Date.now();} await yieldTurn(); checkpoint(); };
       const fail = (relative,cause) => {if(cause.scanPaused)throw cause;if(problems.length<8)problems.push(`${relative||source.name}: ${cause.code||cause.message}`);};
       async function discover(full, recursive = true) {
-        checkpoint(); let info;
+        checkpoint(); if (isExcludedPath(source.path, full, excluded)) return; let info;
         try {info=await fs.lstat(full,{bigint:true});}
         catch(cause){if(['ENOENT','ENOTDIR'].includes(cause.code))return;fail(path.relative(source.path,full),cause);return;}
         if(info.isSymbolicLink())return;
@@ -293,7 +294,7 @@ export async function createLibrary({ dataDir, onActivity = () => {} }) {
           for await(const entry of handle) {
             checkpoint();visited++;progress.current=path.relative(source.path,path.join(full,entry.name));
             if(entry.isDirectory()) {if(recursive)await discover(path.join(full,entry.name),true);}
-            else if(entry.isFile()&&MODEL_EXTENSIONS.has(path.extname(entry.name).toLowerCase())) {const file=path.join(full,entry.name);files.set(keyPath(file),file);progress.discovered=files.size;}
+            else if(entry.isFile()&&MODEL_EXTENSIONS.has(path.extname(entry.name).toLowerCase())&&!isExcludedPath(source.path,path.join(full,entry.name),excluded)) {const file=path.join(full,entry.name);files.set(keyPath(file),file);progress.discovered=files.size;}
             await tick();
           }
         }catch(cause){fail(path.relative(source.path,full),cause);}
@@ -399,6 +400,37 @@ export async function createLibrary({ dataDir, onActivity = () => {} }) {
         try{await scanSource(item.id,{trigger:'startup'});await tasks.get(`scan:${item.id}`);}catch{}
       }
     })();},Math.max(0,Number(delay)||0));reconcileTimer.unref?.();
+  }
+  // The folders directly inside one place of a registered folder, with how many models AWIW holds from each and whether it is left out.
+  async function listSourceFolders(id, under = '') {
+    ensureOpen(); const source = requireSource(id), excluded = readExcludedFolders(source.excluded);
+    const base = under ? normalizeExcludedFolders([under])[0] : '', full = path.resolve(source.path, ...base.split('/').filter(Boolean));
+    if (!inside(source.path, full)) throw error(400, 'Choose a folder inside the registered folder.');
+    let entries = []; try { entries = await fs.readdir(full, { withFileTypes: true }); } catch (cause) { if (cause.code !== 'ENOENT') throw error(400, 'This folder cannot be read.'); }
+    const rows = db.prepare('SELECT relative_path FROM models WHERE source_id=?').all(id).map(row => row.relative_path.replaceAll('\\', '/'));
+    const folders = entries.filter(entry => entry.isDirectory() && !entry.isSymbolicLink()).map(entry => {
+      const relative = base ? base + '/' + entry.name : entry.name;
+      return { path: relative, name: entry.name, count: rows.filter(row => isInsideFolder(row, relative) && row.length > relative.length).length, excluded: excluded.some(folder => isInsideFolder(relative, folder)) };
+    }).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+    return { sourceId: id, under: base, excluded, folders };
+  }
+  // Leaves folders out of a registered folder: what was read from them is taken out of AWIW (the files stay), and a folder
+  // taken back in is read again.
+  async function setSourceExcluded(id, list) {
+    ensureOpen(); const source = requireSource(id), before = readExcludedFolders(source.excluded), next = normalizeExcludedFolders(list);
+    await yieldBackgroundHashes(); ensureOpen();
+    if (sourceWork.has(id)) throw error(409, 'Wait for this folder scan or hash before changing what it leaves out.');
+    const added = next.filter(folder => !before.some(old => isInsideFolder(folder, old))), back = before.filter(old => !next.some(folder => isInsideFolder(old, folder)));
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      db.prepare('UPDATE sources SET excluded=? WHERE id=?').run(JSON.stringify(next), id);
+      if (added.length) for (const row of db.prepare('SELECT id,relative_path FROM models WHERE source_id=?').all(id))
+        if (added.some(folder => isInsideFolder(row.relative_path, folder))) { hashEnrichments.delete(row.id); db.prepare('DELETE FROM models WHERE id=?').run(row.id); }
+      db.exec('COMMIT');
+    } catch (cause) { db.exec('ROLLBACK'); throw cause; }
+    emit('source-excluded', id, { excluded: next });
+    if (back.length) await scanSource(id, { paths: back.map(folder => path.resolve(source.path, ...folder.split('/'))), trigger: 'manual' }).catch(() => {});
+    return sourceDto(requireSource(id));
   }
   async function removeSource(id) {
     ensureOpen(); requireSource(id);
@@ -706,5 +738,5 @@ export async function createLibrary({ dataDir, onActivity = () => {} }) {
     await Promise.allSettled([...tasks.values()]);
     if (!closed) { subscribers.clear(); db.close(); closed = true; }
   }
-  return { activitySources:()=>db.prepare('SELECT id,name,path,progress FROM sources').all().map(s=>({...s,progress:JSON.parse(s.progress||'null'),sourceKind:'models'})), listSources, addSource, setSourceAutoSync, subscribe, scanSource, pauseScan, cancelScan:pauseScan, resumeScan, reconcileSources, setSourceWatchState:(id,value)=>sourceWatches.set(id,typeof value==='object'&&value!==null?{enabled:Boolean(value.enabled),watching:Boolean(value.watching),status:value.status||'off',error:value.error||''}:{enabled:Boolean(value),watching:Boolean(value),status:value?'watching':'off',error:''}), removeSource, removeModelRecord, getDeletionAsset, acquireDeletionLease, acquireAssetLease, assertMoveDestination, commitDeletion, getDeletionReceipt, listModels, listResourceModels, classifyVoicePackage, listComponentRoots, setComponentRoot, acceptVerifiedHash, waitForScan, findModelsBySha256, findModelIdentityCandidates, findModelPurposeCandidates, attachCivitaiMetadata, attachProvenanceMetadata, getModelMetadataRevision, getModel, hashModel, quickFingerprint, waitForHash, yieldBackgroundHashes, isForegroundBusy, canStartBackgroundHash, previewFile, isSourceBusy, acquireSourceLease, getFileActionModel, getFileActionReceipt, invalidateFileActionModel, commitFileAction, close };
+  return { activitySources:()=>db.prepare('SELECT id,name,path,progress FROM sources').all().map(s=>({...s,progress:JSON.parse(s.progress||'null'),sourceKind:'models'})), listSources, addSource, setSourceAutoSync, listSourceFolders, setSourceExcluded, subscribe, scanSource, pauseScan, cancelScan:pauseScan, resumeScan, reconcileSources, setSourceWatchState:(id,value)=>sourceWatches.set(id,typeof value==='object'&&value!==null?{enabled:Boolean(value.enabled),watching:Boolean(value.watching),status:value.status||'off',error:value.error||''}:{enabled:Boolean(value),watching:Boolean(value),status:value?'watching':'off',error:''}), removeSource, removeModelRecord, getDeletionAsset, acquireDeletionLease, acquireAssetLease, assertMoveDestination, commitDeletion, getDeletionReceipt, listModels, listResourceModels, classifyVoicePackage, listComponentRoots, setComponentRoot, acceptVerifiedHash, waitForScan, findModelsBySha256, findModelIdentityCandidates, findModelPurposeCandidates, attachCivitaiMetadata, attachProvenanceMetadata, getModelMetadataRevision, getModel, hashModel, quickFingerprint, waitForHash, yieldBackgroundHashes, isForegroundBusy, canStartBackgroundHash, previewFile, isSourceBusy, acquireSourceLease, getFileActionModel, getFileActionReceipt, invalidateFileActionModel, commitFileAction, close };
 }

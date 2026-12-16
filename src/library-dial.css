@@ -284,3 +284,37 @@
 /* a model with no picture of its own (nothing found on Civitai) wears one shared picture; its name stays under the card */
 .ld-rc:not(.is-pic) .ld-rc-img,.ld-hero-card.is-blank,.library-dial .ld-sb.is-model{background:hsl(var(--c,40 6% 20%)) url("/public/models/model-no-preview.svg") center/cover}
 .ld-rc:not(.is-pic) .ld-rc-img b{display:none}
+/* Folders inside a registered folder: left out or taken back in, without boxes; rows slide in one after another. */
+.ld-src p.ld-src-out{grid-row:5;grid-column:1/-1;color:#8c8a82}
+.ld-src .ld-src-out b{font-weight:400;color:#d9c27a}
+.ld-inner{grid-row:6;grid-column:1/-1;margin:12px 0 2px;padding-left:12px;border-left:1px solid rgba(216,243,106,.35)}
+.ld-inner.is-open{animation:ld-inner-in .32s cubic-bezier(.2,.8,.2,1)}
+@keyframes ld-inner-in{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
+.ld-inner nav{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-bottom:6px;font-size:12px}
+.ld-inner nav i{font-style:normal;color:#55534d}
+.library-dial .ld-inner nav button{color:#a8a69e;transition:color .2s}
+.library-dial .ld-inner nav button:last-child{color:#f3f2ee}
+.library-dial .ld-inner nav button:hover{color:#d8f36a}
+.ld-inner-rows{max-height:320px;overflow-y:auto;scrollbar-width:thin}
+.ld-inner.is-loading .ld-inner-rows{opacity:.55;transition:opacity .2s}
+.ld-inner-row{display:grid;grid-template-columns:minmax(0,1fr) auto 84px;align-items:center;gap:12px;height:34px;padding:0 4px 0 2px;border-radius:8px;transition:background .18s}
+.ld-inner.is-fresh .ld-inner-row{animation:ld-inner-row .35s cubic-bezier(.2,.8,.2,1) both;animation-delay:calc(var(--i) * 22ms)}
+@keyframes ld-inner-row{from{opacity:0;transform:translateX(-8px)}to{opacity:1;transform:none}}
+.ld-inner-row:hover{background:rgba(255,255,255,.05)}
+.library-dial .ld-inner-name{min-width:0;text-align:left;font-size:13px;color:#e4e2dc;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;transition:color .2s}
+.library-dial .ld-inner-name:hover{color:#d8f36a}
+.ld-inner-row em{font-style:normal;font-size:12px;color:#8c8a82;font-variant-numeric:tabular-nums}
+.library-dial .ld-inner-flip{justify-self:end;height:26px;padding:0 11px;border-radius:999px;font-size:12px;color:#a8a69e;background:rgba(255,255,255,.06);opacity:0;transition:opacity .18s,background .18s,color .18s}
+.ld-inner-row:hover .ld-inner-flip,.ld-inner-row.is-out .ld-inner-flip,.ld-inner-flip:focus-visible{opacity:1}
+.library-dial .ld-inner-flip:hover{background:rgba(240,144,122,.16);color:#f0907a}
+.library-dial .ld-inner-row.is-out .ld-inner-flip{color:#d8f36a;background:rgba(216,243,106,.1)}
+.library-dial .ld-inner-row.is-out .ld-inner-flip:hover{background:rgba(216,243,106,.2)}
+.library-dial .ld-inner-flip:disabled{opacity:.35;pointer-events:none}
+.ld-inner-row.is-out .ld-inner-name{color:#6f6d66;text-decoration:line-through;text-decoration-color:rgba(255,255,255,.25)}
+.ld-inner-row.is-out em{color:#d9c27a}
+.ld-inner-note{margin:6px 0;font-size:12px;color:#8c8a82}
+.ld-src .ld-inner-hint{margin:8px 0 0;font-size:11.5px;color:#6f6d66}
+.library-dial .ld-src-open{flex:none;display:inline-flex;align-items:center;gap:3px;margin-left:-6px;font-size:12px;color:#8c8a82;transition:color .2s}
+.library-dial .ld-src-open svg{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;transition:transform .25s cubic-bezier(.2,.8,.2,1)}
+.library-dial .ld-src-open:hover,.library-dial .ld-src-open.is-on{color:#d8f36a}
+.library-dial .ld-src-open.is-on svg{transform:rotate(90deg)}

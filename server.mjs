@@ -954,6 +954,16 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
           }
           throw failure(405,'Method not allowed');
         }
+        // Folders inside a registered model folder, and the ones it leaves out (backend/source-folder-exclusion.mjs).
+        const sourceFolders=pathname.match(/^\/api\/model-sources\/([^/]+)\/(folders|excluded)$/);
+        if(sourceFolders){
+          if(sourceFolders[2]==='folders'&&method==='GET'){send(request,response,200,await library.listSourceFolders(sourceFolders[1],url.searchParams.get('under')||''));return;}
+          if(sourceFolders[2]==='excluded'&&method==='PUT'){
+            if(!body||typeof body!=='object'||Array.isArray(body)||Object.keys(body).some(key=>key!=='folders')||!Array.isArray(body.folders))throw failure(400,'Provide the folders to leave out.');
+            send(request,response,200,civitai.decorateSource(await library.setSourceExcluded(sourceFolders[1],body.folders)));return;
+          }
+          throw failure(405,'Method not allowed');
+        }
         const source=pathname.match(/^\/api\/model-sources\/([^/]+)(\/scan|\/pause|\/resume)?$/);
         if(source){
           if(source[2]&&method==='POST'){

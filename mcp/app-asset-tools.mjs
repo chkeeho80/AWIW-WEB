@@ -188,6 +188,11 @@ export function createAppAssetTools(http) {
       ? { method: 'PUT', path: '/api/model-actions/watch', body: selectedFields(input, ['sourceId', 'enabled', 'debounceMs']) }
       : { method: 'POST', path: `/api/gallery/sources/${enc(input.sourceId)}/watch`, body: { enabled: input.enabled } }; },
     write('assets', 'source-watch', 'Change watching of the exact registered source.'), changed(false, true));
+  add('model_source_folders', 'List the folders directly inside one place of a registered model folder, with how many models AWIW holds from each and whether the folder is left out. Read-only.',
+    { sourceId: id, under: relative.optional() }, input => ({ path: `/api/model-sources/${enc(input.sourceId)}/folders`, query: input.under ? { under: input.under } : {} }), read('assets', 'model-source-folders', 'Read the folders inside a registered model folder.'));
+  add('model_source_exclude', 'Set the complete list of folders (relative, forward slashes) left out of one registered model folder. Models already read from a newly left-out folder are taken out of AWIW (the files stay) and it is not read again; a folder taken back in is read again. Read the current list with model_source_folders or asset_sources_list first and send the whole list.',
+    { sourceId: id, folders: z.array(relative).max(200) }, input => ({ method: 'PUT', path: `/api/model-sources/${enc(input.sourceId)}/excluded`, body: { folders: input.folders } }),
+    write('assets', 'model-source-exclude', 'Change which folders of a registered model folder are left out.', true), changed(true, true));
   add('asset_source_remove', 'Remove exactly one registered source through the existing owner, not its physical files. This removes the source registration and its indexed records; review the exact source first.',
     { library: sourceKind, sourceId: id }, input => ({ method: 'DELETE', path: `${sourceBase(input.library)}/${enc(input.sourceId)}` }), write('assets', 'source-remove', 'Remove the selected source registration and indexed records.', true), changed(true));
 
