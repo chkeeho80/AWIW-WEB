@@ -1,7 +1,8 @@
 import { readdir, stat, realpath } from 'node:fs/promises';
-import { homedir, platform } from 'node:os';
+import { homedir } from 'node:os';
 import path from 'node:path';
 import { directoryRoots } from './directories.mjs';
+import { containsPath as inside } from './file-paths.mjs';
 
 // First-run discovery: looks for the folders other image apps keep their
 // models and outputs in, and counts what is there. It only lists and counts;
@@ -11,8 +12,6 @@ const IMAGE_EXTENSIONS = new Set(['.png', '.jpg', '.jpeg', '.webp']);
 const SKIP_DIRS = new Set(['windows', 'program files', 'program files (x86)', 'programdata', '$recycle.bin', 'system volume information',
   'recovery', 'perflogs', 'node_modules', '.git', '__pycache__', 'venv', '.venv', 'python_embeded', 'site-packages', 'appdata']);
 const COUNT_LIMIT = 60000, COUNT_DEPTH = 7, COUNT_BUDGET_MS = 6000;
-const key = value => platform() === 'win32' ? path.resolve(value).toLowerCase() : path.resolve(value);
-const inside = (root, file) => { const relative = path.relative(key(root), key(file)); return relative === '' || (!relative.startsWith('..') && !path.isAbsolute(relative)); };
 
 async function isDir(target) { try { return (await stat(target)).isDirectory(); } catch { return false; } }
 async function isFile(target) { try { return (await stat(target)).isFile(); } catch { return false; } }

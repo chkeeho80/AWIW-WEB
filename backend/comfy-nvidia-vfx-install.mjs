@@ -1,9 +1,10 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { promises as fs, createWriteStream } from 'node:fs';
-import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { dirname, join, relative, resolve, sep } from 'node:path';
 import { spawn } from 'node:child_process';
 import { Readable, Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
+import { strictlyInsidePath } from './file-paths.mjs';
 
 const commit = '38d790ded00650681fa3645362efe28c8560cf40';
 const files = [
@@ -24,8 +25,8 @@ export const NVIDIA_VFX_PROFILE = Object.freeze({ id: 'official-vfx-38d790de-sdk
   licenseUrl: 'https://pypi.org/project/nvidia-vfx/0.2.0.0/' });
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 const failure = message => Object.assign(new Error(message), { statusCode: 409 });
-const within = (root, value) => { const result = resolve(root, value), part = relative(root, result);
-  if (!part || isAbsolute(part) || part === '..' || part.startsWith('..' + sep)) throw failure('RTX VSR installation path escapes its owner.'); return result; };
+const within = (root, value) => { const result = resolve(root, value);
+  if (!strictlyInsidePath(root, result)) throw failure('RTX VSR installation path escapes its owner.'); return result; };
 async function unlinked(root, target) {
   let current = root;
   for (const part of relative(root, target).split(sep)) { current = join(current, part);

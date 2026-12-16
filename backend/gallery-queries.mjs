@@ -10,6 +10,7 @@ import { initializeGalleryCharacterScope } from './gallery-character-links.mjs';
 import { classifyModelFamily, FAMILY_DESCRIPTIONS, FAMILY_ORDER } from '../src/model-families.js';
 import { createGalleryModelFamilyIndex, galleryModelFamily } from './gallery-model-families.mjs';
 import { createGalleryFacetRevision } from './gallery-facet-revision.mjs';
+import { WORKFLOW_FLAGS, workflowFlagSql } from './gallery-workflow-flags.mjs';
 
 const galleryFamily = value => classifyModelFamily({group:'loras',path:'image',base:value}).family;
 
@@ -41,10 +42,7 @@ export function browseScope(query) {
 
 // Old cached records predate the compact flags. Inspect only each requested
 // page's cached JSON, without reopening originals or migrating the library.
-const workflowColumns = [
-  ['hasWorkflow', 'workflow.nodes', 'array', 'has_workflow'],
-  ['hasPromptGraph', 'promptGraph', 'object', 'has_prompt_graph'],
-].map(([name, jsonPath, type, column]) => `CASE WHEN json_valid(i.summary) AND json_type(i.summary,'$.${name}') IN ('true','false') THEN json_extract(i.summary,'$.${name}') WHEN json_valid(i.metadata) THEN COALESCE(json_type(i.metadata,'$.${jsonPath}')='${type}',0) ELSE NULL END AS ${column}`).join(',');
+const workflowColumns = WORKFLOW_FLAGS.map(flag => `${workflowFlagSql(flag, 'i.')} AS ${flag.column}`).join(',');
 
 function scopedProgress(shared, mediaType, source, scanning) {
   if (!shared || !['image', 'video', 'audio'].includes(mediaType)) return shared;

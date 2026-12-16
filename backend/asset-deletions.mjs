@@ -3,10 +3,9 @@ import path from 'node:path';
 import {randomUUID,randomBytes,timingSafeEqual} from 'node:crypto';
 import {DatabaseSync} from 'node:sqlite';
 import {recycleFile} from './recycle-file.mjs';
+import { fileSignature as signature, fileIdentity as identity } from './file-paths.mjs';
 
 const fail=(code,message)=>Object.assign(new Error(message),{statusCode:code});
-const signature=s=>[s.dev,s.ino,s.size,s.mtimeNs,s.ctimeNs].map(String).join(':');
-const identity=s=>[s.dev,s.ino].map(String).join(':');
 const fold=p=>process.platform==='win32'?p.toLowerCase():p;
 const equal=(a,b)=>fold(path.resolve(a))===fold(path.resolve(b));
 const text=(v)=>typeof v==='string'&&v.length>0&&v.length<200&&!/[\u0000-\u001f]/.test(v);

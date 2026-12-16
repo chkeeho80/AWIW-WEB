@@ -4,8 +4,8 @@ import path from 'node:path';
 import {inventoryHubFiles,hubComponentDirectory} from './comfy-model-hub-paths.mjs';
 import {containsPath,inspectDownloadDirectory,assertDownloadDirectory,pathKey,validateDownloadPath} from './download-routing.mjs';
 import {validModelRoleEvidence} from './model-role-evidence.mjs';
+import { fileSignature as signature } from './file-paths.mjs';
 
-const signature=stat=>[stat.dev,stat.ino,stat.size,stat.mtimeNs,stat.ctimeNs].map(String).join(':');
 const fail=(message)=>Object.assign(new Error(message),{statusCode:409,code:'inventory-unavailable'});
 const validHash=value=>typeof value==='string'&&/^[a-f0-9]{64}$/i.test(value);
 

@@ -1,5 +1,5 @@
 import { readFile, writeFile, readdir, lstat, realpath, mkdir, rename, cp } from 'node:fs/promises';
-import { join, dirname, basename, relative, isAbsolute, sep, posix } from 'node:path';
+import { join, dirname, basename, posix } from 'node:path';
 import { createHash } from 'node:crypto';
 import { inflateRawSync } from 'node:zlib';
 import { execFile } from 'node:child_process';
@@ -10,11 +10,11 @@ import { readComfyNodeVersion, parseComfyNodeVersion } from './comfy-node-versio
 import { comfyGitDiagnosticDetail } from './comfy-git-inspection.mjs';
 import { installBase, directoryIdentity, assertInstallAvailable, verifyInstallBase, verifyContainedUnlinkedPath } from './comfy-maintenance-paths.mjs';
 import { ensureRecoveryDirectory, moveRecoveryTree } from './comfy-recovery-storage.mjs';
+import { strictlyInsidePath as inside } from './file-paths.mjs';
 
 const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const digest = data => createHash('sha256').update(data).digest('hex');
 const exists = path => lstat(path).then(() => true).catch(error => { if (error.code === 'ENOENT') return false; throw error; });
-const inside = (root, target) => { const p = relative(root, target); return p && !isAbsolute(p) && p !== '..' && !p.startsWith('..' + sep); };
 const ID = /^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,179}$/;
 const VERSION = /^\d+\.\d+\.\d+$/;
 const semver = value => String(value || '').replace(/^v/, '').split('.').map(Number);

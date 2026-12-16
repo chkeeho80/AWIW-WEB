@@ -9,10 +9,10 @@ import {Transform} from 'node:stream';
 import {pipeline} from 'node:stream/promises';
 import {LOCAL_AI_CATALOG} from './local-ai-catalog.mjs';
 import {replaceAtomicFile} from './atomic-file-replace.mjs';
+import { containsPath as inside } from './file-paths.mjs';
 
 const error = (code,message,statusCode=503) => Object.assign(new Error(message),{code,statusCode});
 const stopped = () => error('generation-cancelled','Local AI work was cancelled.',499);
-const inside = (root,target) => target===root || (!path.relative(root,target).startsWith('..')&&!path.isAbsolute(path.relative(root,target)));
 const plain = value => value!==null&&typeof value==='object'&&!Array.isArray(value);
 const identity = stat => ({size:stat.size,mtimeMs:stat.mtimeMs,ino:stat.ino});
 const same = (a,b) => a&&b&&a.size===b.size&&a.mtimeMs===b.mtimeMs&&a.ino===b.ino;

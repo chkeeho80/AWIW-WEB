@@ -2,6 +2,7 @@ import path from 'node:path';
 import { classifyModelFamily } from '../src/model-families.js';
 import { classifyComponent } from './component-kinds.mjs';
 import { classifyVoiceModelFile } from './voice-model-catalog.mjs';
+import { containsPath as inside } from './file-paths.mjs';
 
 const parseJson = (value, fallback) => {
   try { return JSON.parse(value); }
@@ -127,11 +128,6 @@ function migrateModelPatchComponents(db) {
   const migration = 'model-patch-components-v1';
   if (db.prepare('SELECT 1 FROM library_migrations WHERE name=?').get(migration)) return;
   const roots = db.prepare('SELECT source_id,path,kind FROM component_roots ORDER BY length(path) DESC').all();
-  const normalize = value => process.platform === 'win32' ? path.resolve(value).toLowerCase() : path.resolve(value);
-  const inside = (root, file) => {
-    const relative = path.relative(normalize(root), normalize(file));
-    return relative === '' || (relative !== '..' && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative));
-  };
   const rows = db.prepare(`SELECT m.id,m.source_id,m.kind,m.group_id,m.relative_path,m.component_kind,s.path AS source_path
     FROM models m JOIN sources s ON s.id=m.source_id WHERE m.group_id NOT IN ('checkpoints','diffusion','loras')`).all();
   const write = db.prepare('UPDATE models SET component_kind=? WHERE id=?');

@@ -4,13 +4,13 @@ import { lstat, mkdir, open, realpath, writeFile } from 'node:fs/promises';
 import { extname, isAbsolute, relative, resolve, sep } from 'node:path';
 import sharp from 'sharp';
 import { createSynaviqueImageDelivery, normalizeSynaviqueMetadataSummary } from './synavique-material-media.mjs';
+import { fileSignature as signature } from './file-paths.mjs';
 
 const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode, ...(statusCode === 404 ? { code: 'ATTACHMENT_NOT_FOUND' } : {}) });
 const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 const asset = /^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/;
 const hash = value => createHash('sha256').update(value).digest('hex');
 const samePath = (a, b) => process.platform === 'win32' ? a.toLowerCase() === b.toLowerCase() : a === b;
-const signature = info => [info.dev, info.ino, info.size, info.mtimeNs, info.ctimeNs].map(String).join(':');
 const cleanText = (value, max = 200) => typeof value === 'string' ? value.replace(/[\u0000-\u001f\u007f]/g, '').slice(0, max) : '';
 const mimeTypes = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.avif': 'image/avif', '.mp4': 'video/mp4', '.webm': 'video/webm', '.mov': 'video/quicktime', '.m4v': 'video/x-m4v', '.mkv': 'video/x-matroska', '.avi': 'video/x-msvideo' };
 const maxPointerBytes = 128 * 1024, maxPreviewBytes = 2 * 1024 * 1024;

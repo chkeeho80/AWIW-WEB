@@ -4,12 +4,10 @@ import {randomUUID,randomBytes,timingSafeEqual,createHash} from 'node:crypto';
 import {DatabaseSync} from 'node:sqlite';
 import {MODEL_EXTENSIONS} from './metadata.mjs';
 import {MODEL_COMPANION_SUFFIXES,inspectOperationPath,sampleOperationFile,digestOperationFile} from './model-actions.mjs';
+import { containsPath as inside, fileSignature as signature, fileIdentity as identity } from './file-paths.mjs';
 
 const fail=(statusCode,message)=>Object.assign(new Error(message),{statusCode});
 const key=p=>path.resolve(p).toLowerCase();
-const inside=(root,file)=>{const r=path.relative(key(root),key(file));return !r||!path.isAbsolute(r)&&r!=='..'&&!r.startsWith('..'+path.sep);};
-const signature=s=>[s.dev,s.ino,s.size,s.mtimeNs,s.ctimeNs].map(String).join(':');
-const identity=s=>[s.dev,s.ino].map(String).join(':');
 const facts=s=>[s.dev,s.ino,s.size,s.mtimeNs].map(String).join(':');
 const exists=async file=>{try{return await fs.lstat(file,{bigint:true});}catch(e){if(e.code==='ENOENT')return null;throw e;}};
 const text=v=>typeof v==='string'&&v.length>0&&v.length<200&&!/[\u0000-\u001f]/.test(v);

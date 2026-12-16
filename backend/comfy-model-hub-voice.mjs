@@ -1,11 +1,11 @@
 import path from 'node:path';
 import {VOICE_MODEL_DEFINITIONS,voiceModelFiles} from './voice-runtime.mjs';
+import { strictlyInsidePath as inside } from './file-paths.mjs';
 
 const voiceBundles = Object.fromEntries(VOICE_MODEL_DEFINITIONS.map(item=>[item.bundleId,item]));
 const fold = value => process.platform === 'win32' ? value.toLowerCase() : value;
 const plain = value => value && typeof value === 'object' && !Array.isArray(value);
 const localPath = value => typeof value === 'string' && path.isAbsolute(value) && !/[\x00-\x1f]/.test(value);
-const inside = (root, file) => { const relative = path.relative(fold(path.resolve(root)), fold(path.resolve(file))); return relative && !path.isAbsolute(relative) && relative !== '..' && !relative.startsWith('..' + path.sep); };
 
 export const isVoiceHubBundle = id => Object.hasOwn(voiceBundles, id);
 

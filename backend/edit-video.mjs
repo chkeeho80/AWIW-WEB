@@ -8,6 +8,7 @@ import { createVideoEditMedia, readVideoEditFontInfo } from './edit-video-media.
 import { VIDEO_EDIT_DEFAULTS, VIDEO_EDIT_LIMITS, normalizeVideoEditSettings, videoEditRange } from './edit-video-settings.mjs';
 import {validateVideoEditUpscaleGeometry,videoEditUpscaleSelection} from './edit-video-upscale.mjs';
 import {createVideoEditWaveforms,normalizeVideoEditWaveformQuery} from './edit-video-waveform.mjs';
+import { fileSignature as signature } from './file-paths.mjs';
 
 export const VIDEO_EDIT_JSON_LIMIT = 15 * 1024 ** 2;
 export const VIDEO_EDIT_STATE_MAX_BYTES = 64 * 1024 ** 2;
@@ -15,7 +16,6 @@ const RENDER_METADATA_RESERVE_BYTES = 8192, UPLOAD_METADATA_RESERVE_BYTES = 2048
 const fail = (statusCode, message, code) => Object.assign(new Error(message), { statusCode, ...(code ? { code } : {}) });
 const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const strict = (body, keys) => { if (!object(body) || Object.keys(body).some(key => !keys.includes(key))) throw fail(400, 'Provide only the documented video editing fields.'); return body; };
-const signature = info => [info.dev, info.ino, info.size, info.mtimeNs, info.ctimeNs].map(String).join(':');
 const digest = value => createHash('sha256').update(value).digest('hex');
 const id = (value, prefix) => typeof value === 'string' && new RegExp(`^${prefix}_[a-f0-9-]{36}$`).test(value);
 const requestId = value => typeof value === 'string' && /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(value);

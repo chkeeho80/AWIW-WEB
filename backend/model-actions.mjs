@@ -3,13 +3,11 @@ import path from 'node:path';
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import { MODEL_EXTENSIONS } from './metadata.mjs';
+import { containsPath as inside, fileSignature as signature, fileIdentity as identity } from './file-paths.mjs';
 
 const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const unverifiedRecovery = message => Object.assign(fail(409,message),{modelFileUnverified:true});
 const key = value => path.resolve(value).toLocaleLowerCase('en-US');
-const inside = (root, file) => { const rel = path.relative(key(root), key(file)); return rel === '' || (!path.isAbsolute(rel) && rel !== '..' && !rel.startsWith('..' + path.sep)); };
-const signature = stat => [stat.dev,stat.ino,stat.size,stat.mtimeNs,stat.ctimeNs].map(String).join(':');
-const identity = stat => [stat.dev,stat.ino].map(String).join(':');
 const contentFacts = stat => [stat.dev,stat.ino,stat.size,stat.mtimeNs].map(String).join(':');
 const factsFromSignature = value => typeof value==='string'&&value.split(':').length>=4?value.split(':').slice(0,4).join(':'):'';
 const now = () => new Date().toISOString();

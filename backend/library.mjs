@@ -13,14 +13,12 @@ import { createLibraryQueries } from './library-queries.mjs';
 import { classifyVoiceModelFile, VOICE_MODEL_DEFINITIONS } from './voice-model-catalog.mjs';
 import { validModelRoleEvidence } from './model-role-evidence.mjs';
 import { normalizeExcludedFolders, readExcludedFolders, isExcludedPath, isInsideFolder } from './source-folder-exclusion.mjs';
+import { containsPath as inside, fileSignature as signature, fileIdentity as identity, relativeKey as relativeKeyOf } from './file-paths.mjs';
 
 const QUICK_FINGERPRINT_OFFSET = 1024 * 1024, QUICK_FINGERPRINT_LENGTH = 64 * 1024;
 const PREVIEWS = [['.png', 'image/png'], ['.jpg', 'image/jpeg'], ['.jpeg', 'image/jpeg'], ['.webp', 'image/webp']];
 const keyPath = value => process.platform === 'win32' ? path.resolve(value).toLowerCase() : path.resolve(value);
-const inside = (root, file) => { const relative = path.relative(keyPath(root), keyPath(file)); return relative === '' || (!relative.startsWith(`..${path.sep}`) && relative !== '..' && !path.isAbsolute(relative)); };
 const error = (statusCode, message) => Object.assign(new Error(message), { statusCode });
-const signature = stat => [stat.dev, stat.ino, stat.size, stat.mtimeNs, stat.ctimeNs].map(String).join(':');
-const identity = stat => [stat.dev, stat.ino].map(String).join(':');
 const safeJson = (value, fallback) => { try { return JSON.parse(value); } catch { return fallback; } };
 
 function closeFailedInitialization(db, cause) {
@@ -311,7 +309,7 @@ export async function createLibrary({ dataDir, onActivity = () => {} }) {
           for(const requestedPath of requested) {
             checkpoint();let info;try{info=await fs.lstat(requestedPath);}catch(cause){if(!['ENOENT','ENOTDIR'].includes(cause.code))throw cause;}
             const extension=path.extname(requestedPath).toLowerCase();
-            const relativePrefix=path.relative(source.path,requestedPath)+path.sep,prefix=process.platform==='win32'?relativePrefix.toLowerCase():relativePrefix;
+            const relativePrefix=path.relative(source.path,requestedPath)+path.sep,prefix=relativeKeyOf(relativePrefix);
             const indexedSubtree=!info&&db.prepare('SELECT id FROM models WHERE source_id=? AND substr(relative_key,1,?)=? LIMIT 1').get(id,prefix.length,prefix);
             const scope=info?.isDirectory()||indexedSubtree?{full:requestedPath,recursive:true}:MODEL_EXTENSIONS.has(extension)?{full:requestedPath,file:true}:!info&&!extension?{full:requestedPath,recursive:true}:{full:path.dirname(requestedPath),recursive:false};
             const key=`${keyPath(scope.full)}:${scope.file?'file':scope.recursive?'tree':'directory'}`;if(dedup.has(key))continue;dedup.add(key);scopes.push(scope);await discover(scope.full,scope.recursive!==false);
@@ -319,7 +317,7 @@ export async function createLibrary({ dataDir, onActivity = () => {} }) {
         }
         progress.total=files.size;progress.metadata.total=files.size;progress.phase='indexing';await tick(true);
         for(const full of files.values()) {
-          checkpoint();const relative=path.relative(source.path,full),relativeKey=process.platform==='win32'?relative.toLowerCase():relative,extension=path.extname(full).toLowerCase();
+          checkpoint();const relative=path.relative(source.path,full),relativeKey=relativeKeyOf(relative),extension=path.extname(full).toLowerCase();
           progress.current=relative;
           try {
             const before=await checkedPath(source,full),deps=await dependencies(source,full);
@@ -507,7 +505,7 @@ export async function createLibrary({ dataDir, onActivity = () => {} }) {
     if(!proof||typeof proof.path!=='string'||!path.isAbsolute(proof.path)||typeof proof.signature!=='string'||!/^[a-f0-9]{64}$/i.test(proof.sha256||''))return false;
     const source=db.prepare('SELECT * FROM sources').all().find(source=>inside(source.path,proof.path));
     if(!source||sourceWork.has(source.id)||source.status!=='ready')return false;
-    const relative=path.relative(source.path,proof.path),relativeKey=process.platform==='win32'?relative.toLowerCase():relative;
+    const relative=path.relative(source.path,proof.path),relativeKey=relativeKeyOf(relative);
     const row=db.prepare('SELECT * FROM models WHERE source_id=? AND relative_key=?').get(source.id,relativeKey);
     if(!row||row.availability!=='available'||row.signature!==proof.signature)return false;
     await validateRoot(source);const stat=await checkedPath(source,proof.path);await validateRoot(source);
@@ -596,7 +594,7 @@ export async function createLibrary({ dataDir, onActivity = () => {} }) {
   }
   function assertMoveDestination({sourceId,path:target,id}) {
     const s=requireSource(sourceId);if(!inside(s.path,target)||keyPath(s.path)===keyPath(target))throw error(409,'The destination is outside its registered model folder.');
-    const relative=path.relative(s.path,target),relativeKey=process.platform==='win32'?relative.toLowerCase():relative;
+    const relative=path.relative(s.path,target),relativeKey=relativeKeyOf(relative);
     if(db.prepare('SELECT id FROM models WHERE source_id=? AND relative_key=? AND id<>?').get(sourceId,relativeKey,id))throw error(409,'The destination already has a saved model record. Choose another folder.');
   }
   function getFileActionReceipt(operationId) {ensureOpen();const row=db.prepare('SELECT * FROM model_action_commits WHERE operation_id=?').get(operationId);return row?{operationId:row.operation_id,modelId:row.model_id,action:row.action,committed:true,model:getModel(row.model_id)}:null;}
@@ -613,7 +611,7 @@ export async function createLibrary({ dataDir, onActivity = () => {} }) {
     }
     const source=requireSource(sourceId);if(!String(sourceWork.get(sourceId)||'').startsWith('action:'))throw error(409,'The destination needs a file-operation lease.');
     await validateRoot(source);const info=await checkedPath(source,nextPath);if(expectedSignature&&signature(info)!==expectedSignature)throw error(409,'The destination file changed before indexing.');
-    const relative=path.relative(source.path,nextPath),relativeKey=process.platform==='win32'?relative.toLowerCase():relative;
+    const relative=path.relative(source.path,nextPath),relativeKey=relativeKeyOf(relative);
     const collision=db.prepare('SELECT id FROM models WHERE source_id=? AND relative_key=? AND id<>?').get(sourceId,relativeKey,modelId);if(collision)throw error(409,'The destination is already indexed as another model.');
     const snapshot=action==='restore'?safeJson(db.prepare('SELECT data FROM model_action_snapshots WHERE model_id=?').get(modelId)?.data,row):row;
     const details=safeJson(snapshot.metadata_details,{}),classification=classifyModelFamily({group:snapshot.group_id,path:nextPath,sourceRoot:source.path,base:snapshot.base,metadata:safeJson(snapshot.metadata,{}),...details});

@@ -2,10 +2,10 @@ import { createHash, randomUUID } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { cp, lstat, mkdir, readdir, realpath, rename, rm } from 'node:fs/promises';
 import { dirname, isAbsolute, join, parse, relative, resolve, sep } from 'node:path';
+import { strictlyInsidePath as contains } from './file-paths.mjs';
 
 const fail = message => Object.assign(new Error(message), { statusCode: 409 });
 const canonical = path => process.platform === 'win32' ? path.toLowerCase() : path;
-const contains = (root, path) => { const child = relative(root, path); return child && child !== '..' && !child.startsWith('..' + sep) && !isAbsolute(child); };
 export async function plainRecoveryPath(path, { allowMissing = false } = {}) {
   if (typeof path !== 'string' || !isAbsolute(path) || /[\p{Cc}\p{Cf}]/u.test(path) || /^[\\/]{2}/.test(path)) throw fail('Recovery paths must be absolute local folders.');
   const value = resolve(path); let current = parse(value).root;

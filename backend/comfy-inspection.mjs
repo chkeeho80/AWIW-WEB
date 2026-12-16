@@ -1,11 +1,8 @@
 import { opendir, open, realpath, stat } from 'node:fs/promises';
-import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
+import { containsPath as inside } from './file-paths.mjs';
 
 const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
-const inside = (root, value) => {
-  const child = relative(root, value);
-  return child === '' || child !== '..' && !child.startsWith('..' + sep) && !isAbsolute(child);
-};
 const fullPath = (value, label) => {
   if (typeof value !== 'string' || !value.trim() || value.length > 32768 || !isAbsolute(value) || /[\u0000-\u001f\u007f]/.test(value) || /^\\\\[?.]\\/.test(value)) throw fail(400, `Choose an absolute ${label} path without control characters or device paths.`);
   return resolve(value);

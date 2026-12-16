@@ -4,6 +4,7 @@ import path from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import sharp from 'sharp';
 import { CHARACTER_STORED_REFERENCE_ROLES, CHARACTER_REFERENCE_HISTORY_LIMIT, createCharacterDraft, normalizeCharacterCollection, characterIsDeleted } from '../src/character-studio-state.js';
+import { fileSignature as signature } from './file-paths.mjs';
 
 export const CHARACTER_PACK_LIMITS = Object.freeze({ jsonBytes: 64 * 1024 * 1024, imageBytes: 32 * 1024 * 1024, images: 64, pixels: 64 * 1024 * 1024 });
 const format = 'awiw-character-pack', prefix = '/api/character-studio/pack';
@@ -13,7 +14,6 @@ const identifier = value => typeof value === 'string' && /^[A-Za-z0-9][A-Za-z0-9
 const digest = bytes => createHash('sha256').update(bytes).digest('hex');
 const fail = (statusCode, code, message, details) => Object.assign(new Error(message), { statusCode, code, ...(details ? { details } : {}) });
 const keys = (value, allowed) => plain(value) && Object.keys(value).every(key => allowed.includes(key));
-const signature = stat => [stat.dev, stat.ino, stat.size, stat.mtimeNs, stat.ctimeNs].map(String).join(':');
 const fileKey = value => process.platform === 'win32' ? path.resolve(value).toLowerCase() : path.resolve(value);
 function jsonSize(value) {
   let bytes;

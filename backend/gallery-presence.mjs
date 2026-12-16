@@ -1,10 +1,11 @@
 // Small, disposable projections for Gallery presence filters. The original
 // cached metadata can contain megabytes of graph data: project it on changes
 // or once during the yielding backfill, never inside a filtered list query.
+import { WORKFLOW_FLAGS, workflowFlagSql } from './gallery-workflow-flags.mjs';
 export function createGalleryPresence(db,{metadataRevisionSql}){
   const state=`CASE WHEN json_valid(summary) THEN CASE json_extract(summary,'$.metadataStatus') WHEN 'available' THEN 1 WHEN 'not_found' THEN 2 ELSE 0 END ELSE 0 END`;
-  const flag=(name,jsonPath,type)=>`CASE WHEN (${state})<>0 THEN CASE WHEN json_valid(summary) AND json_type(summary,'$.${name}') IN ('true','false') THEN json_extract(summary,'$.${name}') WHEN json_valid(metadata) THEN COALESCE(json_type(metadata,'$.${jsonPath}')='${type}',0) ELSE NULL END ELSE NULL END`;
-  const projection=`${state},${flag('hasWorkflow','workflow.nodes','array')},${flag('hasPromptGraph','promptGraph','object')}`;
+  const flag=f=>`CASE WHEN (${state})<>0 THEN ${workflowFlagSql(f)} ELSE NULL END`;
+  const projection=`${state},${WORKFLOW_FLAGS.map(flag).join(',')}`;
   db.exec(`
     CREATE TABLE IF NOT EXISTS gallery_presence(image_id TEXT PRIMARY KEY REFERENCES images(id) ON DELETE CASCADE,metadata_state INTEGER NOT NULL,has_workflow INTEGER,has_prompt_graph INTEGER);
     CREATE INDEX IF NOT EXISTS gallery_presence_metadata ON gallery_presence(metadata_state,image_id);

@@ -3,13 +3,13 @@ import { modelSummary } from './model-summary.mjs';
 import { COMPONENT_KINDS } from './component-kinds.mjs';
 import { createModelPurposeCatalog } from './model-purpose-catalog.mjs';
 import { createModelRoleClassifier } from './model-role-classifier.mjs';
+import { containsPath as inside } from './file-paths.mjs';
 
 const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const groups = [['checkpoints','Checkpoints'],['diffusion','Diffusion'],['loras','LoRAs'],['auxiliary','Auxiliary models'],['other','Other']];
 const primaryGroups = new Set(['checkpoints','diffusion','loras']);
 const statuses = [['available','Available'],['missing','Missing local file'],['unverified','Unverified']];
 const key = value => { const resolved = path.resolve(value || '.'); return process.platform === 'win32' ? resolved.toLowerCase() : resolved; };
-const inside = (root, file) => { const relative = path.relative(key(root), key(file)); return relative === '' || (!path.isAbsolute(relative) && relative !== '..' && !relative.startsWith('..' + path.sep)); };
 const plain = value => value && typeof value === 'object' && !Array.isArray(value);
 const array = value => Array.isArray(value) ? value : [];
 const count = (rows, pick) => { const result = new Map(); for (const row of rows) { const id = pick(row); result.set(id, (result.get(id) || 0) + 1); } return result; };
