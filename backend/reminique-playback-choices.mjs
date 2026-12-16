@@ -49,9 +49,9 @@ export function createPlaybackChoices({profile,mediaType,features,prepare,sameGr
         accepts(r.candidates.map(c=>c.id))&&r.candidates.every(c=>live.get(c.id)===c.version))};
     }
 
-    // Only one background measurement at a time. A pick, withdrawal or timeout
+    // Only one measurement per domain at a time. A pick, withdrawal or timeout
     // cancels pending work. A late result must never turn into a prediction.
-    let busy=false;
+    let measuring;
     async function observe({room,message,shown,verify,signal}){
       if(!isWorkspaceRequest()||!workMedia||!libraryIds||!Array.isArray(shown)||signal?.aborted)return;
       const items=liveItems(message);
@@ -60,18 +60,20 @@ export function createPlaybackChoices({profile,mediaType,features,prepare,sameGr
       if(!state)return;
       const {ids,id,batch}=state;
       if(batch.controller||batch.trial)return;
-      if(busy||open().prepare("SELECT 1 FROM memory_events WHERE owner=? AND anchor=? AND action='picked'").get('t:'+room.id,message.id)){
+      if(measuring||open().prepare("SELECT 1 FROM memory_events WHERE owner=? AND anchor=? AND action='picked'").get('t:'+room.id,message.id)){
         release(id);return;
       }
-      busy=true;
       batch.controller=new AbortController();
       const budget=AbortSignal.any([batch.controller.signal,AbortSignal.timeout(15000),...(signal?[signal]:[])]);
       const valid=()=>!budget.aborted&&pending.get(id)===batch&&now()<batch.until&&scope()===batch.scope;
       try{
         const tests=await verifiedTests(dataDir);
-        if(!valid())return;
+        if(!valid()||measuring)return;
+        // One audio comparison reaches all three engines. Claim only the
+        // eligible domain, after the asynchronous evidence check.
         const initial=snapshots(ids,tests);
         if(ids.some(asset=>!initial.has(asset)))return;
+        measuring=batch;
         const candidates=[],sources=[],media=workMedia();
         for(const item of items){
           if(!valid())return;
@@ -92,7 +94,7 @@ export function createPlaybackChoices({profile,mediaType,features,prepare,sameGr
         prepare?.(candidates);
         batch.trial=engine.predictor(rows,now())(candidates);
       }finally{
-        busy=false;
+        if(measuring===batch)measuring=undefined;
         if(!batch.trial&&pending.get(id)===batch)release(id);
       }
     }
