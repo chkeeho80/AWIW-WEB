@@ -301,10 +301,12 @@ export function createSynaviqueWorkspace({ toast = () => {}, icon = () => '', es
     if (!trashed.length) trashOpen = false;
     if (sure && sure !== 'all' && !trashed.some(item => item.id === sure)) sure = '';
   }
+  // The usage check asks each AI program for its limits and can take seconds; the rest is painted without waiting for it.
   async function loadSide(own) {
-    const [h, u, c, g] = await Promise.all([request('/health').catch(() => null), request('/usage').catch(() => null), request('/config').catch(() => null), fetch('/api/gallery/images?limit=3&mediaType=image&sort=recent', { credentials: 'same-origin' }).then(r => r.json()).catch(() => null)]);
+    void refreshUsage(own);
+    const [h, c, g] = await Promise.all([request('/health').catch(() => null), request('/config').catch(() => null), fetch('/api/gallery/images?limit=3&mediaType=image&sort=recent', { credentials: 'same-origin' }).then(r => r.json()).catch(() => null)]);
     if (own !== alive) return;
-    if (h) health = h.providers || []; if (u) usage = u.providers || []; if (c) config = c; if (g) recent = (g.items || []).filter(item => item.availability !== 'missing').slice(0, 3);
+    if (h) health = h.providers || []; if (c) config = c; if (g) recent = (g.items || []).filter(item => item.availability !== 'missing').slice(0, 3);
     if (!ready(answering)) { const other = AIS.find(ready); if (other) { remembrance.reset(); answering = other; } }
     paint();
   }
