@@ -343,6 +343,8 @@ export function renderModelExperience(data,L,esc) {
       return `<section><strong>${esc(items[0].name)}</strong>${items.map(measure).join('')}</section>`;
     }).join('');
   }
+  const comparisonsByDomain=[data.imageChoices,data.videoChoices,data.musicChoices,data.voiceChoices,data.sfxChoices];
+  const hasChoices=comparisonsByDomain.some(c=>c?.total||c?.directed||c?.guided?.total||c?.pairings?.total);
   function directedNote(c){
     return c?.directed?`<p>${L(
       `이번에 원하는 방향을 지정한 ${c.directed}건은 평소 취향을 배우는 데 쓰지 않았어요.`,
@@ -368,11 +370,12 @@ export function renderModelExperience(data,L,esc) {
     return conflict+meaning+outcomes+common;
   }
   function playbackPredictions(c,kind){
-    if(!c?.total)return '';
+    if(!c?.total&&!c?.directed)return '';
     const j=c.judgment;
     const audio=kind!=='video';
     const title={sfx:L('레미의 효과음 선택 예측','Remi’s sound effect predictions'),voice:L('레미의 음성 선택 예측','Remi’s voice predictions'),
       music:L('레미의 음악 선택 예측','Remi’s music predictions'),video:L('레미의 영상 선택 예측','Remi’s video predictions')};
+    if(!c.total)return `<section><strong>${title[kind]}</strong>${directedNote(c)}</section>`;
     const labels=audio?{
       width:L('좌우 소리 차이','Stereo difference'),attack:L('강해지는 시간','Time to strong sound'),
       balance:L('소리가 집중된 시점','Energy timing'),gaps:L('소리 사이의 틈','Gaps'),
@@ -416,7 +419,9 @@ export function renderModelExperience(data,L,esc) {
       </details>`;
     }
     const c=data.imageChoices;
-    if(!c)return '';
+    if(!c?.total&&!c?.guided?.total&&!c?.pairings?.total){
+      return c?.directed?`<section><strong>${L('레미의 선택 예측','Remi’s choice predictions')}</strong>${directedNote(c)}</section>`:'';
+    }
     const line=(label,row)=>row.attempts?`<p>${label} · ${L(
       `${row.attempts}번 중 ${row.hits}번 맞힘 · 같은 비교에서 첫 그림은 ${row.first}번 선택`,
       `${row.hits} of ${row.attempts} correct · first image chosen ${row.first} times on the same trials`)}</p>`:'';
@@ -557,7 +562,7 @@ export function renderModelExperience(data,L,esc) {
       L('지금은 기록하지 않아요. 앱 AI 자동 참고 설정을 확인해 주세요.','Tracking is inactive. Check automatic references.');
   return `<div class="rms-models">
     ${writerSettings()}
-    ${[data.imageChoices,data.videoChoices,data.musicChoices,data.voiceChoices,data.sfxChoices].some(c=>c?.total)?`<p>${L(
+    ${comparisonsByDomain.some(c=>c?.total)?`<p>${L(
       '같은 방에서도 다른 제작 용도나 겹치지 않는 참고 자산 묶음이 반복되면 후보 선택을 따로 배워요. “새 프로젝트로 넘어가자” 또는 “이전 작업으로 돌아가자”라고 직접 알려줘도 돼요.',
       'Remi learns choices separately when another creative purpose or a separate set of reference assets recurs in the same conversation. You can also say “Start a new project” or “Resume the previous project”.')}</p>`:''}
     ${predictions()}
@@ -598,7 +603,7 @@ export function renderModelExperience(data,L,esc) {
       'Trends use up to seven days with clear evidence, starting at three days. Unclear results are left out.')}</p>
     <p>${L('그림은 화면 전체의 색을 측정해요. 작품의 완성도나 내 만족도를 뜻하지 않아요. 구독 AI는 서비스별로 모아요.',
       'Whole-image color measurements do not rate quality or satisfaction. Subscription results are grouped by provider.')}</p>`:
-    data.draftPairs?.length||data.manualEdits?.length||data.editOutcomes?.length||data.usePatterns?.length||data.expressionPatterns?.length||data.sfxChoices?.total||data.voiceChoices?.total||data.musicChoices?.total||data.videoChoices?.total||data.imageChoices?.total||data.imageChoices?.guided?.total?'':`<p>${data.hasRecords?L('현재 표시할 수 있는 항목이 없어요.','No visible checks right now.'):
+    data.draftPairs?.length||data.manualEdits?.length||data.editOutcomes?.length||data.usePatterns?.length||data.expressionPatterns?.length||hasChoices?'':`<p>${data.hasRecords?L('현재 표시할 수 있는 항목이 없어요.','No visible checks right now.'):
       L('아직 기록이 없어요. 홈에서 “따뜻한 색감의 세로 포스터”처럼 요청해 보세요.','No checks yet. Try “a vertical poster with warm colors” in Home.')}</p>`}
     ${data.hasRecords?`<button type="button" data-log="forget">${L('AI별 기록 지우기','Clear AI history')}</button>`:''}
   </div>`;

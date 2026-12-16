@@ -9,3 +9,10 @@ export function choiceEngines(history,kind){
   return choiceDomains.filter(name=>media[name]===kind||(kind==='music'&&name==='music'))
     .map(name=>history?.[name+'Choices']).filter(Boolean);
 }
+
+// A single audio response can be checked by several engines. A review
+// should only be offered when the same one can handle the next step.
+export function singleReviewer(choices,roomId,messageId){
+  const ready=choices.filter(x=>x.reviewReady?.(roomId,messageId));
+  return ready.length===1?ready[0]:undefined;
+}

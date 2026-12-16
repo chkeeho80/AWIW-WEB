@@ -1,7 +1,7 @@
 import { SYNAVIQUE_PROVIDERS, synaviqueProviderName } from '../src/synavique-provider-ids.js';
 import { createSynaviqueLogin } from './synavique-login.mjs';
 import { prepareCreativeContext, validChoice } from './reminique-context.mjs';
-import { choiceEngines } from './reminique-choice-domains.mjs';
+import { choiceEngines, singleReviewer } from './reminique-choice-domains.mjs';
 import { recordPick } from './reminique-choices.mjs';
 import { isWorkspaceRequest } from './reminique-assist.mjs';
 import { createQuestions } from './reminique-questions.mjs';
@@ -756,9 +756,9 @@ export async function createSynaviqueService({ dataDir, memoryHistory, workMemor
         const modelFor=id=>store.getDefaults().models?.[id]??'';
         try{
           const type=read().message.mediaPreviews?.find(x=>x.status!=='unavailable')?.mediaType;
-          const ready=choiceEngines(memoryHistory,type).filter(x=>x.reviewReady?.(roomId,messageId));
-          if(ready.length===1){
-            const data=await ready[0].review({roomId,messageId,read,modelFor,body,signal,matchRequests:store.matchChoiceRequests});
+          const reviewer=singleReviewer(choiceEngines(memoryHistory,type),roomId,messageId);
+          if(reviewer){
+            const data=await reviewer.review({roomId,messageId,read,modelFor,body,signal,matchRequests:store.matchChoiceRequests});
             if(data)return {status:200,data};
           }
         }catch{ /* Picking is always available without a reviewer. */ }
@@ -776,7 +776,14 @@ export async function createSynaviqueService({ dataDir, memoryHistory, workMemor
             engine.observe({room,message,shown:body?.shown,verify,signal,readPurpose:store.choicePurpose,matchRequests:store.matchChoiceRequests})));
         }
         // An optional review never discloses a candidate or its ranking.
-        if(body?.review===true&&choices.some(x=>x.reviewReady?.(roomId,messageId)))return {status:200,data:{ok:true,review:true}};
+        if(body?.review===true){
+          try{
+            const reviewer=singleReviewer(choices,roomId,messageId);
+            if(reviewer&&await memoryHistory.allowChoiceReview?.()&&singleReviewer(choices,roomId,messageId)===reviewer){
+              return {status:200,data:{ok:true,review:true}};
+            }
+          }catch{ /* Keep playback neutral if quiet mode cannot be checked. */ }
+        }
         return {status:200,data:{ok:true}};
       }
       const suggestion=path.match(/^\/api\/synavique\/rooms\/([A-Za-z0-9_-]+)\/messages\/([A-Za-z0-9_-]+)\/image-suggestion$/);
