@@ -5,6 +5,7 @@ import { graphFor } from './comfy-composer-graph.mjs';
 import { captureComfyExecutionBinding } from './comfy-execution-binding.mjs';
 import { validateLocalAiOutput } from './local-ai-runtime.mjs';
 import { engineOffline } from './comfy-engine-state.mjs';
+import { fail as appFail } from './app-error.mjs';
 
 export const VIDEO_IDEAS_COMFY_RECIPE_ID = 'video-ai-text-encoder';
 export const VIDEO_IDEAS_COMFY_OUTPUT_ID = '4';
@@ -14,7 +15,7 @@ const purposes = {
   'video-ideas': { label: 'video planning', name: 'Video · AI planning', metadata: 'videoIdeas', recipeId: VIDEO_IDEAS_COMFY_RECIPE_ID, outputNodeId: VIDEO_IDEAS_COMFY_OUTPUT_ID },
   'image-remix': { label: 'image remix', name: 'Image · AI remix', metadata: 'imageRemix', recipeId: IMAGE_REMIX_COMFY_RECIPE_ID, outputNodeId: IMAGE_REMIX_COMFY_OUTPUT_ID },
 };
-const fail = (code, message, statusCode = 400) => Object.assign(new Error(message), { code, statusCode });
+const fail = (code, message, statusCode = 400) => appFail(statusCode, message, code);
 const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const identifier = value => typeof value === 'string' && /^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/.test(value);
 const fields = node => ({ ...node?.input?.required, ...node?.input?.optional });

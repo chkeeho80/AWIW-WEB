@@ -1,8 +1,7 @@
 import { createWorkControls } from './reminique-work-controls.js';
 import { renameInPlace } from './rename-in-place.js';
-import {workEscape as esc,workText,renderComposerWorkbar,paintComposerWorkbar} from './composer-workbar.js';
+import {workEscape as esc,renderComposerWorkbar,paintComposerWorkbar,renderWorkMoreMenu,bindWorkMoreMenu,renderWorkSaved} from './composer-workbar.js';
 import {renderComposerIconButton} from './composer-controls.js';
-import { logicalRect, logicalViewport } from './ui-geometry.js';
 import {createImageEditSourcePicker} from './image-edit-source-picker.js';
 import {createFolderPicker} from './folder-picker.js';
 import {modelHubTarget} from './composer-hints.js';
@@ -122,16 +121,15 @@ export function createVideoEditor({icon=()=>'',toast=()=>{},navigate=()=>{},fetc
   // beside it stands whether this edit is saved.
   function moreMenu(){
     const item=(action,label)=>renderComposerIconButton({icon:action==='rename'?'action-rename':'video',label,attributes:'data-ev-action="'+action+'" role="menuitem"',className:'composer-control-bare composer-work-more-item',disabled:state.loading||state.importing});
-    const more=workText('more');
-    return '<details class="composer-work-more"><summary class="composer-work-more-button" aria-label="'+esc(more)+'" title="'+esc(more)+'"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg></summary><div class="composer-work-more-menu" role="menu">'+item('rename',tr('rename'))+item('source-assets',tr('replaceSource'))+'</div></details>';
+    return renderWorkMoreMenu({itemsHtml:item('rename',tr('rename'))+item('source-assets',tr('replaceSource'))});
   }
   function patchBar(){
     const box=host?.querySelector('[data-evs-bar]');if(!box)return;
     const tool=(action,iconName,label)=>renderComposerIconButton({icon:iconName,label,attributes:'data-ev-action="'+action+'"',className:'composer-control-bare',disabled:state.loading||state.importing});
-    const phase=state.saving?'saving':state.dirty?'pending':'saved',text=state.work&&!state.work.transient||state.dirty||state.saving?workText(phase==='saving'?'savingShort':phase==='pending'?'pendingShort':'savedShort'):'';
+    const phase=state.saving?'saving':state.dirty?'pending':'saved',shown=Boolean(state.work&&!state.work.transient||state.dirty||state.saving);
     paintComposerWorkbar(box,renderComposerWorkbar({kind:'edit-video',tabs:state.tabs,activeId:state.work?.id||'',activeTitle:state.work?.transient&&hasSource()?state.work.name:'',newAttributes:'data-ev-action="new"',openAttributes:'data-ev-action="open"',
       tabAttributes:key=>'data-ev-action="open-work" data-ev-id="'+esc(key)+'"',closeAttributes:key=>'data-ev-action="close-work" data-ev-id="'+esc(key)+'"',
-      statusHtml:'<span class="composer-work-saved" data-work-saved-text data-phase="'+phase+'"'+(text?'':' hidden')+'>'+esc(text)+'</span>',
+      statusHtml:renderWorkSaved(phase,shown),
       toolsHtml:hasSource()?moreMenu():'',disabled:state.loading||state.importing}));
   }
   function patch(){
@@ -482,8 +480,7 @@ export function createVideoEditor({icon=()=>'',toast=()=>{},navigate=()=>{},fetc
     const restore=restoreCurrent&&entryInitialized;unmount();if(!restore){if(state.work?.transient&&!state.dirty){opened=opened.filter(key=>key!==state.work.id);delete cache[state.work.id];}state.work=null;state.draft=null;state.job=null;state.dirty=false;state.error='';state.conflict=false;}
     host=target;epoch++;upscaleMounted=true;const Controller=host.ownerDocument.defaultView.AbortController;events=new Controller();requests=new Controller();const signal=events.signal;
     controls.mount(host,signal,()=>state.work&&!state.conflict?{work:state.work.transient?'new':state.work.id}:null);
-    host.addEventListener('toggle',event=>{const menu=event.target;if(!menu.matches?.('details.composer-work-more')||!menu.open)return;const box=logicalRect(menu.querySelector('summary')),list=menu.querySelector('.composer-work-more-menu'),width=logicalViewport(host.ownerDocument.defaultView).width;list.style.top=Math.round(box.bottom+6)+'px';list.style.right=Math.round(width-box.right)+'px';},{signal,capture:true});
-    host.addEventListener('click',event=>{for(const menu of host.querySelectorAll('details.composer-work-more[open]'))if(!menu.contains(event.target)||event.target.closest('[data-ev-action]'))menu.open=false;},{signal,capture:true});
+    bindWorkMoreMenu(host,{signal,itemSelector:'[data-ev-action]'});
     host.addEventListener('click',event=>{const control=event.target.closest('[data-ev-action]');if(control&&!control.disabled)void action(control.dataset.evAction,control).catch(problem=>{if(host){state.error=problem.message;patch();}});},{signal});
     host.addEventListener('change',event=>{if(event.target.matches('input[type=file]'))void filesChanged(event);},{signal});
     host.addEventListener('input',event=>{if(event.target.matches('[data-ev-search]')){const dialog=event.target.closest('dialog');dialog.querySelector('[data-ev-work-list]').innerHTML=renderVideoEditSavedRows(state,{query:event.target.value,trash:dialog.dataset.trash==='true'});}},{signal});

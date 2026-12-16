@@ -12,9 +12,9 @@ import { createMotionStock } from './comfy-motion-stock.mjs';
 import { swapCatalog, swapWorkflow, swapOutput, swapPieces, swapCloserCrop, SWAP_FPS, SWAP_MIN_SECONDS, SWAP_MAX_SECONDS } from './comfy-motion-swap.mjs';
 import { requireEngine } from './comfy-engine-state.mjs';
 import { waitForComfyPrompt, comfyHistoryError, LOST_CONTACT_MS } from './job-wait.mjs';
+import { fail } from './app-error.mjs';
 
 const require = createRequire(import.meta.url);
-const fail = (statusCode, message, code) => Object.assign(new Error(message), { statusCode, ...(code ? { code } : {}) });
 const plain = value => Boolean(value && typeof value === 'object' && !Array.isArray(value));
 const tool = name => process.env[`AWIW_${name.toUpperCase()}_PATH`] || (name === 'ffmpeg' ? require('ffmpeg-static') : require('@ffprobe-installer/ffprobe').path);
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));

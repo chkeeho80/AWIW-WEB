@@ -1,10 +1,9 @@
-import {getLocale} from './i18n.js';
+import { enKo as text } from './i18n.js';
 import {renderIcon} from './icons.js';
 import {imagePostprocessingCropSnapshot,rebaseImagePostprocessingCrop} from './image-postprocessing-viewport.js';
 import { escapeHtml } from './html-escape.js';
 
 const esc = escapeHtml;
-const text=(en,ko)=>getLocale()==='ko'?ko:en;
 const positive=value=>Number.isFinite(value)&&value>0;
 const clamp=(value,min,max)=>Math.max(min,Math.min(max,value));
 const close=(a,b)=>Math.abs(a-b)<.000001;

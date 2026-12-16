@@ -1,10 +1,11 @@
+import { fail as appFail } from './app-error.mjs';
 // Resolve official releases at installation admission, then persist the exact
 // revision. Resuming an installation never changes its selected release.
 const api = 'https://api.github.com/repos/Comfy-Org/ComfyUI';
 const repository = 'https://github.com/Comfy-Org/ComfyUI.git';
 const tagPattern = /^v\d+\.\d+\.\d+$/;
 const commitPattern = /^[a-f0-9]{40}$/;
-const fail = message => Object.assign(new Error(message), { statusCode: 502 });
+const fail = message => appFail(502, message);
 
 export function validateManagedSoftware(software, fallback) {
   if (software?.repository !== repository || !tagPattern.test(software.comfyTag || '')

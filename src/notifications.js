@@ -1,4 +1,4 @@
-import { getLocale } from './i18n.js';
+import { enKo as text } from './i18n.js';
 import { isMotionReduced } from './motion.js';
 
 const paths = {
@@ -6,8 +6,6 @@ const paths = {
   error: 'M12 8v5m0 3h.01M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18',
   info: 'M12 11v5m0-8h.01M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18',
 };
-const text = (en, ko) => getLocale() === 'ko' ? ko : en;
-
 // One notification surface for manual actions. Owners report their actual result;
 // automatic persistence keeps its status in the workspace rather than calling show.
 export function createNotifications({ host, getBottomOffset, setTimer = setTimeout, clearTimer = clearTimeout, now = Date.now } = {}) {

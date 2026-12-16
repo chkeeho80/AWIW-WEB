@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { activityText } from './activity-store.mjs';
+import { fail } from './app-error.mjs';
 
-const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const ID = /^[a-f0-9]{32}$/;
 const FILTERS = ['view', 'limit', 'scope', 'domain', 'id', 'status', 'q', 'from', 'since', 'to', 'until', 'before', 'sourceId', 'sourceKind','actorKind','clientId','taskPeriod','presentation'];
 const ACTIONS = new Set(['pause', 'resume', 'cancel', 'retry']);

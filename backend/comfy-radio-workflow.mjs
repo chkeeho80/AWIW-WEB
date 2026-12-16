@@ -1,7 +1,8 @@
 // What is left of the removed Radio drama: reading the recorded settings of radio recordings that are still in the Library.
 import { withComposerHint } from './comfy-composer-hints.mjs';
+import { fail as appFail } from './app-error.mjs';
 
-const fail = message => Object.assign(new Error(message), { statusCode: 400 });
+const fail = message => appFail(400, message);
 const plain = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const identity = value => typeof value === 'string' && /^[a-zA-Z0-9_-]{1,80}$/.test(value);
 const speakers = ['vivian','serena','uncle_fu','dylan','eric','ryan','aiden','ono_anna','sohee'];

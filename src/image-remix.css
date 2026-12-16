@@ -17,15 +17,15 @@
 
 /* The stage overlay supplies a measured logical height. Keep <details>'
    content box from sizing the scrolling body to its entire contents. */
-:root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .im-remix.im-scroll-panel {
+#main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .im-remix.im-scroll-panel {
   max-height:var(--im-panel-height,calc(var(--awiw-viewport-height,100dvh) - 120px));
   margin:0 0 var(--im-bottom-offset,0px); min-width:0; box-sizing:border-box;
 }
-:root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .im-remix.im-scroll-panel[open] { display:block; }
-:root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .im-remix.im-scroll-panel::details-content { min-height:0; max-height:inherit; overflow:hidden; }
-:root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .im-scroll-panel .im-panel-frame { display:flex; flex-direction:column; min-width:0; min-height:0; max-height:var(--im-panel-height,calc(var(--awiw-viewport-height,100dvh) - 120px)); overflow:hidden; }
-:root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .im-scroll-panel .im-panel-header { flex:0 0 auto; }
-:root[data-ui=studio] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .im-scroll-panel .im-body {
+#main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .im-remix.im-scroll-panel[open] { display:block; }
+#main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .im-remix.im-scroll-panel::details-content { min-height:0; max-height:inherit; overflow:hidden; }
+#main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .im-scroll-panel .im-panel-frame { display:flex; flex-direction:column; min-width:0; min-height:0; max-height:var(--im-panel-height,calc(var(--awiw-viewport-height,100dvh) - 120px)); overflow:hidden; }
+#main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .im-scroll-panel .im-panel-header { flex:0 0 auto; }
+#main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .im-scroll-panel .im-body {
   flex:0 1 auto; min-height:0; max-height:var(--im-body-height,calc(var(--awiw-viewport-height,100dvh) - 176px));
   box-sizing:border-box; overflow-x:hidden; overflow-y:auto; scrollbar-gutter:stable; overscroll-behavior:contain;
 }

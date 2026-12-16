@@ -5,8 +5,8 @@ import { captureComfyExecutionBinding, withComfyExecutionBinding } from './comfy
 import { withComposerHint } from './comfy-composer-hints.mjs';
 import { inspectAceMusicCatalog, normalizeAceMusicSettings } from './comfy-ace-music-workflow.mjs';
 import { requireEngine } from './comfy-engine-state.mjs';
+import { fail } from './app-error.mjs';
 
-const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const plain = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 
 // Native audio and video writers share the same Comfy output-directory rules.

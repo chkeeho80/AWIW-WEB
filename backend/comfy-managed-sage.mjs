@@ -1,3 +1,4 @@
+import { fail as appFail } from './app-error.mjs';
 import { lstat, realpath } from 'node:fs/promises';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 
@@ -21,7 +22,7 @@ export const MANAGED_SAGE_WHEELS = Object.freeze({
     sha256: '033f3d50c6a0e4539a3ccfa042304dbf76bf79155f382f9c09d010323d5a9a32', bytes: 47402101 }),
 });
 const MARKER = 'AWIW_SAGE_RESULT=';
-const fail = message => Object.assign(new Error(message), { statusCode: 409 });
+const fail = message => appFail(409, message);
 const pathKey = value => process.platform === 'win32' ? resolve(value).toLowerCase() : resolve(value);
 const aborted = control => {
   if (control.signal.aborted) throw Object.assign(new Error('Installation canceled.'), { name: 'AbortError', statusCode: 409 });

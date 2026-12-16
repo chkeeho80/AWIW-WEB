@@ -1,4 +1,5 @@
-const fail = (code, message) => Object.assign(new Error(message), { code, statusCode: 400 });
+import { fail as appFail } from './app-error.mjs';
+const fail = (code, message) => appFail(400, message, code);
 const definitions = schema => ({ ...schema?.input?.required, ...schema?.input?.optional });
 const choices = spec => Array.isArray(spec?.[0]) ? spec[0] : spec?.[1]?.options;
 const kind = spec => Array.isArray(spec?.[0]) ? 'COMBO' : spec?.[0];

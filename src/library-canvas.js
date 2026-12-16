@@ -7,6 +7,7 @@
 import { t, getLocale } from './i18n.js';
 import './locales/library-canvas.js';
 import { appRequest } from './app-request.js';
+import { renderLibraryTitle } from './library-title.js';
 
 const KINDS = ['film', 'cut', 'place', 'prop', 'picture', 'sound', 'take'];
 const SECTIONS = [['set-studio', 'section_setStudio'], ['film', 'section_film'], ['legacy', 'section_legacy'], ['test', 'section_test'], ['internal', 'section_internal']];
@@ -184,7 +185,7 @@ export function createLibraryCanvas({ icon = () => '', escapeHtml = value => Str
   function mount(target) { unmount(); root = target; const view = target.ownerDocument.defaultView; events = new view.AbortController(); const signal = events.signal; s = fresh();
     target.innerHTML = `<section class="library-canvas is-waiting">
       <div class="lc-glow" data-lc="glow"></div><div class="lc-veil"></div>
-      <header class="lc-top"><button type="button" class="lc-crumb" data-lc-layer="far">${h(tr('crumb'))}<i data-lc="crumbN"></i></button><span class="lc-grow"></span><button type="button" class="lc-word" data-lc="far" data-lc-layer="far"></button><button type="button" class="lc-word" data-lc="all" data-lc-layer="all"></button><a class="lc-go" data-lc="open" href="#director/film">${ARROW}${h(tr('open'))}</a></header>
+      <header class="lc-top">${renderLibraryTitle({ name: tr('crumb'), className: 'lc-crumb', attributes: 'data-lc-layer="far"', count: '', countAttributes: 'data-lc="crumbN"' })}<span class="lc-grow"></span><button type="button" class="lc-word" data-lc="far" data-lc-layer="far"></button><button type="button" class="lc-word" data-lc="all" data-lc-layer="all"></button><a class="lc-go" data-lc="open" href="#director/film">${ARROW}${h(tr('open'))}</a></header>
       <div class="lc-roll" data-lc="roll"><button type="button" class="lc-near" data-lc="prev" data-lc-turn="-1"></button><h1 data-lc="title"></h1><p class="lc-facts" data-lc="facts"></p><button type="button" class="lc-near" data-lc="next" data-lc-turn="1"></button></div>
       <div class="lc-cut" data-lc="cut" hidden><div class="lc-cut-num" data-lc="cutNum"></div><div class="lc-cut-name" data-lc="cutName"></div><div class="lc-cut-of" data-lc="cutOf"></div></div>
       <svg class="lc-wires" data-lc="wires" aria-hidden="true"></svg>

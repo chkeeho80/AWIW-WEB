@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { redactSensitiveText } from './sensitive-text.mjs';
+import { fail } from './app-error.mjs';
 
-const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const invalid = () => { throw fail(502, 'The management service returned an invalid summary.'); };
 const controls = /[\p{Cc}\p{Cf}]/u;
 const registryIdPattern = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,179}$/;

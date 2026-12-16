@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto';
+import { fail as appFail } from './app-error.mjs';
 
 export const LUT_MAX_BYTES = 16 * 1024 * 1024;
-const fail = message => Object.assign(new Error(message), { statusCode: 400 });
+const fail = message => appFail(400, message);
 const number = token => {
   if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(token)) throw fail('The LUT contains an invalid number.');
   const value = Number(token);

@@ -1,9 +1,8 @@
-import {getLocale} from './i18n.js';
+import { enKo as text } from './i18n.js';
 import {relatedPreviewUrl} from './related-assets.js';
 import { escapeHtml } from './html-escape.js';
 
 const esc = escapeHtml;
-const text=(en,ko)=>getLocale()==='ko'?ko:en;
 export const referenceSearchQuery=reference=>String(reference?.name||'').split(/[\\/]/).pop().replace(/\.(?:safetensors|ckpt|pt|pth|bin|gguf)$/i,'').replace(/_+/g,' ').replace(/\s+/g,' ').trim().slice(0,1024);
 export const hasLookupIdentity=reference=>!!(reference?.air||reference?.url||reference?.versionId||reference?.modelId||reference?.hash||reference?.hashes?.length);
 

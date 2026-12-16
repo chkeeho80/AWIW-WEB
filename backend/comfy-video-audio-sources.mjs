@@ -2,10 +2,10 @@ import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
 import { AUDIO_MIME } from './gallery-audio.mjs';
+import { fail } from './app-error.mjs';
 
 export const VIDEO_AUDIO_UPLOAD_LIMIT = 32 * 1024 ** 2;
 export const VIDEO_AUDIO_UPLOAD_JSON_LIMIT = Math.ceil(VIDEO_AUDIO_UPLOAD_LIMIT / 3) * 4 + 8192;
-const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 const identity = value => typeof value === 'string' && /^[a-zA-Z0-9_-]{1,160}$/.test(value);
 const plain = value => value && typeof value === 'object' && !Array.isArray(value);

@@ -9,10 +9,6 @@
 
 .library-disc .ld-top{position:absolute;left:calc(56px*var(--k));right:calc(56px*var(--k));top:calc(40px*var(--k));display:flex;align-items:center;gap:calc(34px*var(--k));pointer-events:none;z-index:5;transition:opacity .3s}
 .library-disc .ld-top>*{pointer-events:auto}
-.library-disc .ld-where{font-size:calc(15px*var(--k));color:var(--faint);letter-spacing:.06em;white-space:nowrap;transition:color .2s}
-.library-disc .ld-where:hover{color:var(--dim)}
-.ld-where b{font-weight:600;color:var(--ink);margin:0 calc(8px*var(--k))}
-.ld-where em{font-style:normal;color:var(--gold);letter-spacing:.02em}
 .library-disc .ld-words{display:flex;gap:calc(24px*var(--k));font-size:calc(15px*var(--k));letter-spacing:.08em;white-space:nowrap}
 .library-disc .ld-words:empty{display:none}
 .library-disc .ld-words button{color:var(--faint);transition:color .2s}

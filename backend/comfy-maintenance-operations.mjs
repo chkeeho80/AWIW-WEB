@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { comfyMaintenanceReviewSummary, comfyMaintenanceReviewResponse, comfyMaintenanceCheckSummary, comfyMaintenanceReceiptSummary } from './comfy-maintenance-mcp-projections.mjs';
+import { fail } from './app-error.mjs';
 
-const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const controls = /[\p{Cc}\p{Cf}]/u;
 export const maintenanceKinds = new Set(['core-update', 'nodes-update', 'node-enable', 'node-disable', 'node-remove', 'node-restore', 'node-dependencies', 'node-registry-install']);
 

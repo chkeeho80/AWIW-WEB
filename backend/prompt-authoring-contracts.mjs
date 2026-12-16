@@ -3,8 +3,8 @@ import { createDraft, composeDraftOutput, normalizeDraftMaterials, normalizeDraf
 import { normalizeRandomizer } from '../src/prompts-materials.js';
 import { normalizePromptReference } from '../src/prompt-reference-core.js';
 import { ARCHIVED_PROMPT_WORK_LIMIT, normalizePromptWorkMetadata } from '../src/prompt-work-records.js';
+import { fail } from './app-error.mjs';
 
-const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const object = value => value && typeof value === 'object' && !Array.isArray(value);
 const string = (value, max = PROMPT_TEXT_LIMIT, label = 'text') => {
   if (typeof value !== 'string' || value.length > max || value.includes('\0')) throw fail(400, `Invalid prompt ${label}.`);

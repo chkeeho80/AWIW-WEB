@@ -5,8 +5,9 @@ import { audioGraphFor as graphFor, audioOutputChoices as outputChoices, audioCh
   audioDefinitions as definitions, audioChoices as choices, audioKind as kind, audioNumericLimits as numericLimits } from './comfy-audio-workflow.mjs';
 import { compileAceMusicWorkflow, inspectAceMusicCatalog } from './comfy-ace-music-workflow.mjs';
 import { compileSfxWorkflow, inspectSfxCatalog, SFX_RECIPE } from './comfy-sfx-workflow.mjs';
+import { fail as appFail } from './app-error.mjs';
 
-const fail = (code, message) => Object.assign(new Error(message), { code, statusCode: 400 });
+const fail = (code, message) => appFail(400, message, code);
 const plain = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const keys = new Set(['recipeId', 'checkpoint', 'style', 'lyrics', 'maxDuration', 'seed', 'steps', 'planning', 'format', 'folder']);
 const reserved = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i;

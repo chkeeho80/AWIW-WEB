@@ -1,4 +1,4 @@
-const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
+import { fail } from './app-error.mjs';
 const queryValue = (query, key) => query?.get ? query.get(key) : query?.[key];
 function decoded(value) {
   try { return decodeURIComponent(value); } catch { throw fail(400, 'Use a valid inspection address.'); }

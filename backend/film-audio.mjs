@@ -1,8 +1,8 @@
 // Film sound preparation with FFmpeg: padded speech for lip sync and the
 // premixed bed (voices, narration and music) laid under each assembled reel.
 import { spawn } from 'node:child_process';
+import { fail } from './app-error.mjs';
 
-const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 
 // Length of a RIFF/WAVE recording, read from its own header.
 export function wavDuration(buffer) {

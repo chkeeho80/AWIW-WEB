@@ -6,12 +6,7 @@
 
 .lr-top{position:absolute;left:0;right:0;top:0;height:84px;display:flex;align-items:center;padding:0 44px;z-index:20;pointer-events:none}
 .lr-top>*{pointer-events:auto}
-.library-reel .lr-where{font-size:12px;letter-spacing:.06em;color:#d8f36a;white-space:nowrap;text-align:left}
-.lr-where b i{display:inline-block;margin-left:10px;font-style:normal;font-size:18px;color:#77756e;transform:translateY(-4px);transition:color .2s,transform .35s var(--ease)}
-.lr-where:hover b i{color:#d8f36a;transform:translateY(-1px)}
-.lr-where [data-lr-picked]{color:#f3f2ee}
 .lr-empty .lr-link{margin-top:14px;font-size:13.5px}
-.lr-where b{display:block;margin-top:3px;min-height:31px;font-size:26px;font-weight:300;letter-spacing:0;color:#f3f2ee;font-variant-numeric:tabular-nums}
 .lr-find{position:absolute;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:10px;width:460px;height:46px;padding:0 20px;border-radius:999px;background:rgba(30,30,32,.78);backdrop-filter:blur(18px);box-shadow:0 0 0 1px rgba(255,255,255,.08),0 14px 40px rgba(0,0,0,.45);color:#8c8a82;transition:width .45s var(--ease),color .3s}
 .lr-find svg{flex:none;width:16px;height:16px}
 .lr-find:focus-within{width:560px;color:#d8f36a}

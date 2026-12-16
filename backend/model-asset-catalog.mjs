@@ -4,8 +4,8 @@ import { COMPONENT_KINDS } from './component-kinds.mjs';
 import { createModelPurposeCatalog } from './model-purpose-catalog.mjs';
 import { createModelRoleClassifier } from './model-role-classifier.mjs';
 import { containsPath as inside } from './file-paths.mjs';
+import { fail } from './app-error.mjs';
 
-const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const groups = [['checkpoints','Checkpoints'],['diffusion','Diffusion'],['loras','LoRAs'],['auxiliary','Auxiliary models'],['other','Other']];
 const primaryGroups = new Set(['checkpoints','diffusion','loras']);
 const statuses = [['available','Available'],['missing','Missing local file'],['unverified','Unverified']];

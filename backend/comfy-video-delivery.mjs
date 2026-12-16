@@ -1,8 +1,8 @@
 import { promises as fs, constants } from 'node:fs';
 import path from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
+import { fail } from './app-error.mjs';
 
-const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const FORMATS = Object.freeze({ webm: 'video/webm', avi: 'video/x-msvideo', webp: 'image/webp' });
 const identity = value => typeof value === 'string' && value.length > 0 && value.length <= 256 && !/[\x00-\x1f/\\]/.test(value);
 const keyFor = (environmentId, promptId) => createHash('sha256').update(JSON.stringify([environmentId, promptId])).digest('hex');

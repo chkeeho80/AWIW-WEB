@@ -2,9 +2,10 @@ import { execFile, spawn } from 'node:child_process';
 import { lstat } from 'node:fs/promises';
 import { win32 } from 'node:path';
 import { promisify } from 'node:util';
+import { fail as appFail } from './app-error.mjs';
 
 const execute = promisify(execFile);
-const fail = (code, message) => Object.assign(new Error(message), { statusCode: 409, code });
+const fail = (code, message) => appFail(409, message, code);
 const missing = () => fail('remote_tailscale_required', 'Install the official Tailscale Windows application, then refresh this connection.');
 const safeEnvironment = parent => Object.fromEntries(Object.entries(parent).filter(([name]) =>
   new Set(['SYSTEMROOT', 'WINDIR', 'PATH', 'PATHEXT', 'TEMP', 'TMP', 'USERPROFILE', 'LOCALAPPDATA', 'APPDATA', 'PROGRAMDATA', 'COMSPEC']).has(name.toUpperCase())));

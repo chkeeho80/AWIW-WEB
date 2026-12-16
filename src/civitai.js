@@ -1,4 +1,4 @@
-import {getLocale} from './i18n.js';
+import { enKo } from './i18n.js';
 import {createModelDownloadFlow,renderModelFileGroups} from './model-download.js';
 import {renderCivitaiCreatorActions,createCreatorFeedPicker} from './civitai-creator-actions.js';
 import {describeCivitaiFile} from './civitai-file-presentation.js';
@@ -9,7 +9,7 @@ import { appRequest } from './app-request.js';
 
 export function createCivitai({icon=()=>'',escapeHtml,toast=()=>{},navigate=()=>{},openPrompt=()=>{},openModel=()=>{},openContentRatings=()=>{},chooseFolder}={}) {
   const esc = escapeHtml || defaultEscapeHtml;
-  const tr=(en,ko)=>getLocale()==='ko'?ko:en;
+  const tr=enKo;
   const state={q:'',type:'',creator:'',sort:'',submitted:null,searched:false,detail:false,mediaIndex:0,
     items:[],versions:[],version:null,cursor:null,busy:false,contextLoading:false,contextReady:false,contextError:'',error:'',sources:[],destination:'',downloadFolderPath:'',settings:null,downloadPlan:null,hideDownloadNotice:false,fileId:0,baseModel:'',hideOwned:false,recent:[],started:false,descOpen:false,baseCatalog:[],baseOpen:false};
   let root=null,generation=0,abort=null,pendingSearch=false,creatorFeedPicker=null,searchQuery=null,queued=false,typeTimer=0,hoverTimer=0,hoverTile=null,bigTimer=0,sizeWatch=null;

@@ -9,7 +9,7 @@ import { builtinPreparationHint, readBuiltinPreparation } from './comfy-preparat
 import { engineDown, onEngineReady, reportEngine, reportEngineError, useEngine, watchEnvironments } from './comfy-engine.js';
 import { composerExecutionBinding, composerEnvironmentBinding, newComposerEnvironment, retainComposerEnvironment, composerExecutionRequest, environmentFingerprint } from './composer-execution-environment.js';
 import { restoreComposerJobEnvironments, rememberComposerJobEnvironment, composerJobEnvironment, composerJobEnvironmentGroups } from './composer-job-environments.js';
-import { t, getLocale } from './i18n.js';
+import { t, getLocale, koEn } from './i18n.js';
 import { composerHint, modelHubTarget } from './composer-hints.js';
 import './locales/composer-image.js';
 import { createComposerLoraPicker } from './composer-lora-picker.js';
@@ -27,7 +27,7 @@ import { renderComposerExecution, paintComposerExecution } from './composer-exec
 import { renderComposerIconButton, renderComposerIconLink } from './composer-controls.js';
 import { renderIcon } from './icons.js';
 import { composerOutputText, renderComposerOutputSettings, renderComposerOutputFolder } from './composer-output-settings.js';
-import { bindComposerSplitters, readPanelGeometry } from './composer-regions.js';
+import { readPanelGeometry } from './composer-regions.js';
 import { createComposerWorkSession, composerWorkEntry } from './composer-work-session.js';
 import { imageWorkSupportsWorkspace } from './image-workspace-kind.js';
 import { renderComposerStart, composerStartText } from './composer-start.js';
@@ -122,7 +122,7 @@ export function createImageComposer({escapeHtml,icon=()=>'',toast=()=>{},navigat
   const columnFocus=new Map();
   // Until the first engine check settles, the dock says nothing: no launcher, no
   // 'not ready' text and no generation gauge for a check that is not a generation.
-  let host,epoch=0,controller,timer,polling=false,checking=false,settled=false,liveChecking=false,environmentStamp='',resultHtml='',stageHtml='',loraHydrating=false,loraController,layoutObserver,splitters,nextPollAt=0;
+  let host,epoch=0,controller,timer,polling=false,checking=false,settled=false,liveChecking=false,environmentStamp='',resultHtml='',stageHtml='',loraHydrating=false,loraController,layoutObserver,nextPollAt=0;
   const recentPreviews=new Map(),recentJobs=new Map();let recentHydration,recentController,recentRetry;
   const executionNoticeMarkup=new WeakMap();
   let pendingImage=saved?.pendingImage||null,pendingNeedsConfirmation=saved?.pendingNeedsConfirmation===true,editorVisible=saved?.editorVisible===true,editorStarted=false,choosingSource=saved?.choosingSource!==false,sourceOpening=false,sourceRevision=0;
@@ -778,17 +778,7 @@ export function createImageComposer({escapeHtml,icon=()=>'',toast=()=>{},navigat
   const columnLabel=name=>tr(name==='settings'?'settingsColumn':'result');
   const headerCollapse=(name,side)=>iconButton('toggle-column',tr('collapseColumn',{name:columnLabel(name)}),side==='left'?'chevron-left':'chevron-right',{value:name,className:'composer-region-collapse panel-header-toggle',attributes:`data-ci-side="${side}" aria-controls="ci-${name}-content" aria-expanded="${!collapsedColumns[name]}"`});
   function dividerView(){
-    return `<div class="composer-region-divider panel-resize-gap" data-ci-divider="main"><div class="composer-region-resize" data-ci-resize="result" role="separator" tabindex="0" aria-orientation="vertical" aria-label="${esc(tr('resizeColumn',{name:tr('result')}))}" aria-controls="ci-result-content"></div></div>`;
-  }
-  function columnResizeMax(){
-    const columns=host?.querySelector('.ci-columns');if(!columns)return 0;
-    const available=columns.offsetWidth||host.clientWidth||host.parentElement?.clientWidth||window.innerWidth;
-    return Math.max(0,available-320-readPanelGeometry(columns).dividerWidth);
-  }
-  function columnResizeMin(){
-    const columns=host?.querySelector('.ci-columns');if(!columns)return 320;
-    const available=columns.offsetWidth||host.clientWidth||host.parentElement?.clientWidth||window.innerWidth;
-    return imageComposerResultMinimum(available,readPanelGeometry(columns).dividerWidth,collapsedColumns);
+    return `<div class="composer-region-divider panel-resize-gap" data-ci-divider="main"></div>`;
   }
   function paintLayout(){
     if(!host)return;
@@ -799,7 +789,7 @@ export function createImageComposer({escapeHtml,icon=()=>'',toast=()=>{},navigat
     const preferredWidths=Object.fromEntries(['result'].map(name=>[name,parseFloat(columns?.style.getPropertyValue(`--ci-${name}-width`))]));
     const layout=imageComposerColumnLayout({availableWidth,previewHeight:window.innerHeight*.62,ratio,collapsedColumns,preferredWidths,...readPanelGeometry(columns)});
     for(const column of host.querySelectorAll('[data-ci-column]')){
-      const name=column.dataset.ciColumn,collapsed=document.documentElement.dataset.ui==='studio'&&!editing()?false:collapsedColumns[name];
+      const name=column.dataset.ciColumn,collapsed=editing()?collapsedColumns[name]:false;
       column.dataset.collapsed=String(collapsed);
       if(name==='result')columns.dataset.resultCollapsed=String(collapsed);
       column.querySelector('.ci-column-heading').hidden=collapsed;
@@ -819,7 +809,7 @@ export function createImageComposer({escapeHtml,icon=()=>'',toast=()=>{},navigat
       control.setAttribute('aria-expanded',String(!collapsed));control.setAttribute('aria-label',label);control.setAttribute('title',label);control.dataset.composerTooltip=label;
       control.querySelector('img').src=`/public/icons/chevron-${(control.dataset.ciSide==='left')!==collapsed?'left':'right'}.svg`;
     }
-    splitters?.refresh();paintShape();
+    paintShape();
     for(const control of host.querySelectorAll('[data-ci-action="add-lora"]'))control.disabled=!state.catalog||state.submitting||state.draft.loras.length>=64;
   }
   function rememberColumnFocus(element){
@@ -850,7 +840,7 @@ export function createImageComposer({escapeHtml,icon=()=>'',toast=()=>{},navigat
   function ensureCreateDom(){
     if(!host||createDomReady)return;createDomReady=true;const pane=host.querySelector('[data-ci-create]');pane.innerHTML=createPaneView();placeImagePromptDock(host);
     if(!editing())promptPair=mountPromptPair({
-      host,signal:controller.signal,fetcher,storage,esc,toast,L:(ko,en)=>getLocale()==='ko'?ko:en,
+      host,signal:controller.signal,fetcher,storage,esc,toast,L:koEn,
       read:()=>{
         if(!host||mountingWork||unmounting||editing()||editorVisible||!workSession.hasCurrent()||executionBusy())return null;
         const {prompt,modelName,loras}=state.draft;
@@ -861,7 +851,6 @@ export function createImageComposer({escapeHtml,icon=()=>'',toast=()=>{},navigat
         persist();pendingEntry={kind:'pair',value};queueMicrotask(loadPendingEntry);return true;
       },
     });
-    splitters=bindComposerSplitters(pane.querySelector('.ci-columns'),{key:'awiw.composer.image.regions.v1',splitters:[{selector:'[data-ci-resize="result"]',panel:'[data-ci-column="result"]',variable:'--ci-result-width',min:()=>columnResizeMin(),max:()=>columnResizeMax(),maxRatio:.7,preservePreferredWidth:true,direction:-1,isCollapsed:()=>document.documentElement.dataset.ui==='studio'||collapsedColumns.settings||collapsedColumns.result}],storage,onResize:()=>paintLayout()});
     const Resize=globalThis.ResizeObserver||window.ResizeObserver;if(typeof Resize==='function'){layoutObserver=new Resize(()=>paintLayout());layoutObserver.observe(pane.querySelector('.ci-columns'));}
     mountRemix();stageFrame.mount(host.querySelector('.ci-workspace'));imageDeck?.unmount();imageDeck=mountImageSettingsDeck(host.querySelector('[data-ci-column=settings] .sf-drawer-head')?.parentElement);paintLayout();
   }
@@ -1182,7 +1171,7 @@ export function createImageComposer({escapeHtml,icon=()=>'',toast=()=>{},navigat
   }
   function unmount(){
     if(host && pendingEntry?.value?.approval)pendingEntry=null;
-    onePicture=null;promptPair=null;aiSetup.close({notify:false,restoreFocus:false});if(host&&workSession.hasCurrent())lastWorkspaceWork.set(workspace,workSession.getActiveId());unmounting=true;recentController?.abort();clearTimeout(recentRetry);if(host&&!applyingWork)persist();workSession.unmount();finishSourceConfirmation(false);sourceRevision++;if(editorMounted||editorPreparing)suspendEditor();if(sourceOpening)characterEdit=sourceOpeningCharacter;sourceOpening=false;sourceOpeningCharacter=null;sourcePicker.unmount();sourcePickerMounted=false;createDomReady=false;editDomReady=false;remix.unmount();remixHost=null;picker.cancel();loraPicker.unmount();const modelPanel=host?.querySelector('[data-ci-model-settings]');if(modelPanel?.open)modelPanel.close();host?.querySelector('.ci-image-dialog[open]')?.close();if(state.submitting)state.uncertain=true;epoch++;controller?.abort();layoutObserver?.disconnect();layoutObserver=null;stageFrame.unmount();imageDeck?.unmount();imageDeck=null;splitters?.dispose();splitters=null;clearInterval(timer);host=null;polling=false;checking=false;liveChecking=false;environmentStamp='';loraHydrating=false;loraAttempted.clear();loraPresentations.clear();state.submitting=false;state.canceling=false;resultHtml='';unmounting=false;}
+    onePicture=null;promptPair=null;aiSetup.close({notify:false,restoreFocus:false});if(host&&workSession.hasCurrent())lastWorkspaceWork.set(workspace,workSession.getActiveId());unmounting=true;recentController?.abort();clearTimeout(recentRetry);if(host&&!applyingWork)persist();workSession.unmount();finishSourceConfirmation(false);sourceRevision++;if(editorMounted||editorPreparing)suspendEditor();if(sourceOpening)characterEdit=sourceOpeningCharacter;sourceOpening=false;sourceOpeningCharacter=null;sourcePicker.unmount();sourcePickerMounted=false;createDomReady=false;editDomReady=false;remix.unmount();remixHost=null;picker.cancel();loraPicker.unmount();const modelPanel=host?.querySelector('[data-ci-model-settings]');if(modelPanel?.open)modelPanel.close();host?.querySelector('.ci-image-dialog[open]')?.close();if(state.submitting)state.uncertain=true;epoch++;controller?.abort();layoutObserver?.disconnect();layoutObserver=null;stageFrame.unmount();imageDeck?.unmount();imageDeck=null;clearInterval(timer);host=null;polling=false;checking=false;liveChecking=false;environmentStamp='';loraHydrating=false;loraAttempted.clear();loraPresentations.clear();state.submitting=false;state.canceling=false;resultHtml='';unmounting=false;}
   function mount(element,options={}){const previousWorkspace=workspace;unmount();workspace=options.workspace==='edit'?'edit':'create';editorVisible=editing();const explicitEntry=composerWorkEntry(element.ownerDocument?.defaultView?.location.hash,'image');if(previousWorkspace!==workspace||explicitEntry||!options.restoreCurrent||!workSession.hasCurrent())workSession.showHome();mountingWork=true;state.loading=true;settled=false;host=element;controller=new AbortController();host.innerHTML=render();const signal=controller.signal;
     paintEditorMode();
     // Reflow all columns before splitter bounds inspect peer widths from the previous viewport.

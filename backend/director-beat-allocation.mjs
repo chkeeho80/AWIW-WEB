@@ -1,4 +1,5 @@
-const fail = message => Object.assign(new Error(message), { statusCode: 400 });
+import { fail as appFail } from './app-error.mjs';
+const fail = message => appFail(400, message);
 
 // Allocate integer centiseconds so caps and redistribution preserve the exact
 // timeline total. Every slot first receives its minimum; eligible beat weights

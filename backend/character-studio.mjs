@@ -3,11 +3,14 @@ import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { createAtomicStateStore } from './atomic-state-store.mjs';
+import { createWorksStore } from './works-store.mjs';
+import { replaceAtomicFile } from './atomic-file-replace.mjs';
 import { normalizeCharacterCollection, characterIsDeleted, characterIsPurged, createPurgedCharacter, characterVersionView, normalizeCharacterReferenceDefaults } from '../src/character-studio-state.js';
+import { fail as appFail } from './app-error.mjs';
 
 export const CHARACTER_COLLECTION_MAX_BYTES = 4 * 1024 * 1024;
 const collectionPath = '/api/character-studio/collection', defaultsRoute = '/api/character-studio/reference-defaults';
-const fail = (statusCode, code, message) => Object.assign(new Error(message), { statusCode, code });
+const fail = (statusCode, code, message) => appFail(statusCode, message, code);
 const plain = value => value && typeof value === 'object' && !Array.isArray(value) && [Object.prototype, null].includes(Object.getPrototypeOf(value));
 const clone = value => structuredClone(value);
 const activeJobs = row => row?.jobs?.some(job => !['complete', 'failed', 'canceled'].includes(job.status));
@@ -65,17 +68,33 @@ export async function createCharacterStudioService({ dataDir, memoryHistory, ref
   if (typeof beforeCommit !== 'function') throw new TypeError('Use a Character commit observer.');
   await mkdir(dataDir, { recursive: true });
   const path = join(dataDir, 'character-studio.json');
-  let current = { revision: 0, state: { items: [], openIds: [], activeId: '' } }, closed = false, storageError = null, mutations = Promise.resolve();
+  let current = { revision: 0, state: { items: [], openIds: [], activeId: '' } }, closed = false, storageError = null, mutations = Promise.resolve(), fromFile = false;
   try {
     const info = await lstat(path);
     if (!info.isFile() || info.isSymbolicLink() || info.size > CHARACTER_COLLECTION_MAX_BYTES + 65536) throw fail(503, 'CHARACTER_STORAGE_INVALID', 'The stored character collection needs recovery; it was not replaced.');
     const saved = JSON.parse(await readFile(path, 'utf8'));
     if (!plain(saved) || saved.schemaVersion !== 1 || Object.keys(saved).some(key => !['schemaVersion', 'revision', 'state'].includes(key))) throw Error('Unsupported character storage version.');
-    current = { revision: revision(saved.revision), state: normalize(saved.state) };
+    current = { revision: revision(saved.revision), state: normalize(saved.state) }; fromFile = true;
   } catch (error) {
     if (error.code !== 'ENOENT') storageError = fail(503, 'CHARACTER_STORAGE_INVALID', 'The stored character collection could not be read. Preserve it before recovery.');
   }
-  const store = atomicStoreFactory({ path, initialState: { schemaVersion: 1, ...current } });
+  // Characters live in works.sqlite3 with the other saved works (2026-12-16): brought in once from the old file, read back
+  // and compared, the old file then set aside as character-studio.json.moved-<time>. A caller that hands its own store
+  // keeps it; a file that cannot be read is left alone, as before.
+  let works = null;
+  if (atomicStoreFactory === createAtomicStateStore && !storageError) {
+    works = createWorksStore({ dataDir });
+    try {
+      // While the old file is still there the move is unfinished and the file is the truth: it is brought in again.
+      if (!fromFile && works.has('character')) current = works.read('character');
+      else if (fromFile) {
+        works.bringIn('character', current, 'character-studio.json');
+        if (!isDeepStrictEqual(works.read('character'), current)) { works.forget('character'); throw new Error('The characters did not read back the same from the database.'); }
+      }
+      if (fromFile) await replaceAtomicFile(path, path + '.moved-' + new Date().toISOString().replace(/[:.]/g, '-'));
+    } catch (error) { console.error('AWIW characters stay in character-studio.json:', error.message); try { works.forget('character'); } catch {} works.close(); works = null; }
+  }
+  const store = works ? { save: async value => works.save('character', { revision: value.revision, state: value.state }), flush: async () => {} } : atomicStoreFactory({ path, initialState: { schemaVersion: 1, ...current } });
   const snapshot = () => clone(current);
   const open = () => { if (storageError) throw storageError; if (closed) throw fail(503, 'CHARACTER_CLOSED', 'Character storage is closing.'); };
   function enqueue(task, deletionToken) {
@@ -209,6 +228,6 @@ export async function createCharacterStudioService({ dataDir, memoryHistory, ref
       if (route === collectionPath + '/lifecycle' && method === 'POST') return { data: await lifecycle(body) };
       throw fail(405, 'CHARACTER_METHOD_INVALID', 'Use GET, PUT or the explicit import action.');
     },
-    async close() { closed = true; await mutations; await store.flush(); },
+    async close() { closed = true; await mutations; await store.flush(); works?.close(); },
   };
 }

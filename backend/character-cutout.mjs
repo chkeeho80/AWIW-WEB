@@ -4,8 +4,8 @@ import sharp from 'sharp';
 import { createCharacterWalks } from './character-walk.mjs';
 import { createCharacterWalkSetup } from './character-walk-setup.mjs';
 import { createCharacterPictureRemoval } from './character-picture-removal.mjs';
+import { fail } from './app-error.mjs';
 
-const fail=(statusCode,message)=>Object.assign(new Error(message),{statusCode});
 const ROUTE=/^\/api\/character-studio\/cutout\/([A-Za-z0-9_-]{1,120})$/;
 const MAX_SIDE=2000;
 // A character's walk (character-walk.mjs) shares this address: the list, one character's video, and making one.

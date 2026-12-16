@@ -2,8 +2,8 @@ import {
   comfyManagementInventorySummary, comfyManagementJobsSummary, comfyManagementJobSummary,
   comfyManagementJobLogSummary, comfyRegistrySearchSummary, comfyRegistryPackageSummary,
 } from './comfy-management-mcp-projections.mjs';
+import { fail } from './app-error.mjs';
 
-const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const controls = /[\p{Cc}\p{Cf}]/u;
 const statuses = new Set(['queued', 'running', 'complete', 'failed', 'canceled', 'interrupted', 'stopped']);
 

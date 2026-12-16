@@ -2,8 +2,8 @@ import { mkdir, realpath, lstat, open, rename, unlink } from 'node:fs/promises';
 import { resolve, join, extname } from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
 import { isGeneratedVideoOutput } from './comfy-video-project-records.mjs';
+import { fail } from './app-error.mjs';
 
-const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const MAX_BYTES = 4 * 1024 ** 3;
 
 // Timeline preparation consumes a file, not a video-sized JS buffer. Its inputs

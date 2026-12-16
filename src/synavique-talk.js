@@ -6,7 +6,7 @@ import { createCreativeChoice, creativeReceipt } from './synavique-reminique.js'
 import { mountAssistantPairs } from './reminique-prompt-pair.js';
 import { createWorkChoice, handoffReceipt } from './synavique-handoff.js';
 import { createReasonQuestion } from './synavique-questions.js';
-import { getLocale } from './i18n.js';
+import { getLocale, enKo as tr, koEn } from './i18n.js';
 import { renderSynaviqueMarkdown } from './synavique-markdown.js';
 import { synaviquePreviewItem } from './synavique-media-previews.js';
 import { attachmentAccept, attachmentLimits, inspectAttachmentFile, readAttachmentChunk, attachmentChunkBase64 } from './synavique-materials-ui.js';
@@ -15,7 +15,6 @@ import { createImageEditSourcePicker } from './image-edit-source-picker.js';
 const API = '/api/synavique', STORE = 'awiw.synavique.talk.v1';
 // Grok last: it is the one AI whose usage can only be read in its own CLI.
 const AIS = ['codex', 'claude', 'gemini', 'grok'], NAMES = { codex: 'Codex', claude: 'Claude', grok: 'Grok', gemini: 'Gemini' };
-const tr = (en, ko) => getLocale() === 'ko' ? ko : en;
 const esc = escapeHtml;
 const thumbOf = id => '/api/gallery/images/' + encodeURIComponent(id) + '/thumbnail', fileOf = id => '/api/gallery/images/' + encodeURIComponent(id) + '/file';
 const short = (text, n) => { const value = String(text || '').replace(/\s+/g, ' ').trim(); return value.length > n ? value.slice(0, n) + '…' : value; };
@@ -363,10 +362,12 @@ export function createSynaviqueWorkspace({ toast = () => {}, icon = () => '', es
     if (!trashed.length) trashOpen = false;
     if (sure && sure !== 'all' && !trashed.some(item => item.id === sure)) sure = '';
   }
+  // The usage check asks each AI program for its limits and can take seconds; the rest is painted without waiting for it.
   async function loadSide(own) {
-    const [h, u, c, g] = await Promise.all([request('/health').catch(() => null), request('/usage').catch(() => null), request('/config').catch(() => null), fetch('/api/gallery/images?limit=3&mediaType=image&sort=recent', { credentials: 'same-origin' }).then(r => r.json()).catch(() => null)]);
+    void refreshUsage(own);
+    const [h, c, g] = await Promise.all([request('/health').catch(() => null), request('/config').catch(() => null), fetch('/api/gallery/images?limit=3&mediaType=image&sort=recent', { credentials: 'same-origin' }).then(r => r.json()).catch(() => null)]);
     if (own !== alive) return;
-    if (h) health = h.providers || []; if (u) usage = u.providers || []; if (c) config = c; if (g) recent = (g.items || []).filter(item => item.availability !== 'missing').slice(0, 3);
+    if (h) health = h.providers || []; if (c) config = c; if (g) recent = (g.items || []).filter(item => item.availability !== 'missing').slice(0, 3);
     if (!ready(answering)) { const other = AIS.find(ready); if (other) { remembrance.reset(); answering = other; } }
     paint();
   }
@@ -617,7 +618,7 @@ export function createSynaviqueWorkspace({ toast = () => {}, icon = () => '', es
     refs.composer.addEventListener('submit', event => { event.preventDefault(); send(); });
     refs.input.addEventListener('input', grow);
     pairs=mountAssistantPairs({host:root,field:'[data-ref="input"]',dock:refs.composer,esc,toast,
-      L:(ko,en)=>getLocale()==='ko'?ko:en,
+      L:koEn,
       context:()=>{
         const option=remembrance.current();
         if (sending || running || staged.length || handoff.token() || option?.mode!=='auto' || option.topics) return null;

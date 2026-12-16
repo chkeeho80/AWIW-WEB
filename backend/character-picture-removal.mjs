@@ -3,7 +3,7 @@
 // (its chosen face, its current reference views, its scene outfits) are never taken off here.
 // A picture taken off is then sent to the Recycle Bin through the app's own reviewed deletion, unless something else
 // in the app still uses it; in that case it only leaves this character.
-const fail=(statusCode,message)=>Object.assign(new Error(message),{statusCode});
+import { fail } from './app-error.mjs';
 const ID=/^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/;
 
 export function createCharacterPictureRemoval({characters,usedAssets,recycle}={}){

@@ -2,13 +2,14 @@ import { createHash, randomUUID } from 'node:crypto';
 import * as fs from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { gzipSync, gunzipSync } from 'node:zlib';
+import { fail as appFail } from './app-error.mjs';
 
 const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
 const sha = /^[a-f0-9]{64}$/;
 const statuses = new Set(['pending', 'running', 'uncertain', 'completed', 'failed', 'expired', 'denied']);
 const hash = value => createHash('sha256').update(value).digest('hex');
 const clone = value => structuredClone(value);
-const fail = message => Object.assign(new Error(message), { statusCode: 503, code: 'MCP_RECEIPT_RECOVERY_REQUIRED' });
+const fail = message => appFail(503, message, 'MCP_RECEIPT_RECOVERY_REQUIRED');
 
 function validRecord(record) {
   return record && typeof record === 'object' && !Array.isArray(record)

@@ -1,4 +1,4 @@
-import { getLocale } from './i18n.js';
+import { getLocale, enKo } from './i18n.js';
 import { renderCivitaiSettings, CIVITAI_SETTINGS_RATINGS } from './civitai-settings-view.js';
 import { CONTENT_RATING_OPTIONS } from './civitai-content-ratings.js';
 import { escapeHtml as defaultEscapeHtml } from './html-escape.js';
@@ -6,7 +6,7 @@ import { appRequest } from './app-request.js';
 
 export function createConnectionSettings({ escapeHtml, toast = () => {} } = {}) {
   const e = escapeHtml || defaultEscapeHtml;
-  const tr = (en, ko) => getLocale() === 'ko' ? ko : en;
+  const tr = enKo;
   let root = null, epoch = 0, sequence = 0, loaded = false, loading = false, busy = false;
   let settings = {}, error = '', keyDraft = '', returnTo = '', keySaved = false;
   let ratings=null, ratingsError='', profile={}, profileLoaded=false, profileError='', usernameDraft=null, extrasLoading=false;

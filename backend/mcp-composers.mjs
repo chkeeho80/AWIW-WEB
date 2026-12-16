@@ -6,8 +6,8 @@ import { composerSchemas, composerSaveSchema } from '../mcp/composer-tools.mjs';
 import { composerCatalog, composerJob, composerSettings, voiceTranscriptWork } from '../mcp/composer-projections.mjs';
 import { nativeEditRequestSchema, nativeVoiceRequestSchema, nativeVoiceSaveSchema, nativeResultSaveSchema, nativeVoiceResultSaveSchema } from './native-composer-contracts.mjs';
 import { nativeComposerSettings, nativeComposerJob, nativeComposerFailure } from '../mcp/native-composer-projections.mjs';
+import { fail } from './app-error.mjs';
 
-const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const id = value => typeof value === 'string' && /^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/.test(value);
 const uuid = value => typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(value);
 const kinds = new Set(['video', 'music', 'image-edit', 'voice']);

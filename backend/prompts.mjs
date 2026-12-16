@@ -8,9 +8,9 @@ import { mergePromptWorkMetadata, promptWorkRecord, promptWorkDeleted, updatePro
 import { applyAuthoringStatePatches, assertKnownAuthoringShape } from './authoring-state-patch.mjs';
 
 import { normalizePromptsState } from './prompt-authoring-contracts.mjs';
+import { fail } from './app-error.mjs';
 export { normalizePromptsState } from './prompt-authoring-contracts.mjs';
 
-const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const object = value => value && typeof value === 'object' && !Array.isArray(value);
 const string = (value, max = PROMPT_TEXT_LIMIT, label = 'text') => {
   if (typeof value !== 'string' || value.length > max || value.includes('\0')) throw fail(400, `Invalid prompt ${label}.`);

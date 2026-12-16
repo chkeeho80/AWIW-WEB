@@ -2,6 +2,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { realpath, stat, statfs } from 'node:fs/promises';
+import { fail as appFail } from './app-error.mjs';
 
 const GUIDES = {
   portable: 'https://docs.comfy.org/installation/comfyui_portable_windows',
@@ -13,7 +14,7 @@ const MAX_OUTPUT_BYTES = 1024 * 1024;
 const MIB = 1024 ** 2;
 const clean = (value, limit = 240) => String(value ?? '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, limit);
 const nullableText = value => clean(value) || null;
-const fail = (code, message) => Object.assign(new Error(message), { code, statusCode: 400 });
+const fail = (code, message) => appFail(400, message, code);
 const array = value => value == null ? [] : Array.isArray(value) ? value : [value];
 function bytes(value) {
   const result = Number(value);

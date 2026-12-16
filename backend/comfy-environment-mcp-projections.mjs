@@ -1,7 +1,7 @@
 import { isAbsolute, resolve } from 'node:path';
 import { createHash } from 'node:crypto';
+import { fail } from './app-error.mjs';
 
-const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 export const environmentIdentifier = value => typeof value === 'string' && /^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/.test(value);
 export const environmentDigest = value => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value);
 export const environmentRequestId = value => typeof value === 'string' && /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(value);

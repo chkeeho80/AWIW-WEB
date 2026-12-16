@@ -10,7 +10,7 @@ body.composer-page .composer-work-tab .composer-icon-button { flex:0 0 24px; wid
 .composer-work-tab-placeholder { width:27px; flex:none; }
 .composer-workbar-tools { display:flex; align-items:center; gap:2px; flex:none; }
 .composer-workbar-tools:empty { display:none; }
-body.composer-page .composer-workbar :is(.composer-workbar-actions,.composer-workbar-tools) .composer-icon-button { flex:0 0 32px; width:32px; min-width:32px; height:32px; min-height:32px; padding:0; }
+body.composer-page .composer-workbar :is(.composer-workbar-actions,.composer-workbar-tools) .composer-icon-button { flex-grow: 0; flex-shrink: 0; min-width:32px; height:32px; min-height:32px; padding:0; }
 body.composer-page .composer-workbar .composer-icon-button { border-color:transparent; background:transparent; box-shadow:none; }
 body.composer-page .composer-workbar .composer-icon-button:is(:hover,:focus-visible,[aria-expanded=true]):not(:disabled) { background:var(--surface-hover); color:var(--accent); }
 .composer-work-modes,.composer-mode-tabs { display:flex; align-items:center; flex:none; height:32px; gap:4px; margin:0; }
@@ -30,13 +30,13 @@ body.composer-page :is(.composer-work-mode,.composer-mode-control):is([aria-sele
 .composer-work-save[data-phase=pending] { color:var(--ink); }
 .composer-work-save[data-phase=saving] { color:var(--accent); }
 .composer-work-save[data-phase=error] { color:var(--warning,var(--danger)); }
-.composer-work-dialog { width:min(480px,calc(100vw - 40px)); max-height:min(640px,80dvh); padding:16px; border:1px solid var(--line); border-radius:8px; background:var(--surface); color:var(--ink); }
+.composer-work-dialog { width:min(480px,calc(100vw - 40px)); max-height:min(640px,80dvh); padding:16px; border:1px solid var(--line); background:var(--surface); color:var(--ink); }
 .composer-work-dialog::backdrop { background:rgba(0,0,0,.55); }
 .composer-work-dialog header,.composer-work-dialog footer { display:flex; align-items:center; justify-content:space-between; gap:10px; }
 .composer-work-dialog header { margin-bottom:14px; }
 .composer-work-dialog footer { margin-top:16px; justify-content:flex-end; }
 .composer-work-dialog h2 { font-size:14px; margin:0; }
-.composer-work-recovery-dialog [data-work-save-message] { margin:0; font-size:12px; line-height:1.7; overflow-wrap:anywhere; white-space:pre-line; }
+.composer-work-recovery-dialog [data-work-save-message] { margin:0; font-size:12px; overflow-wrap:anywhere; white-space:pre-line; }
 .composer-work-recovery-dialog[data-phase=error] [data-work-save-message] { color:var(--warning,var(--danger)); }
 .composer-save-error-detail { margin:0; font:inherit; font-size:12px; line-height:1.7; white-space:pre-wrap; overflow-wrap:anywhere; }
 .composer-work-dialog input { width:100%; box-sizing:border-box; }
@@ -49,12 +49,12 @@ body.composer-page :is(.composer-work-mode,.composer-mode-control):is([aria-sele
 .composer-work-dialog.composer-saved-work-dialog::backdrop { background:rgba(0,0,0,.55); }
 .composer-saved-work-dialog > form,.composer-saved-work-dialog > .composer-saved-work-body { display:flex; flex-direction:column; height:100%; min-height:0; gap:12px; }
 .composer-work-dialog.composer-saved-work-dialog header { flex:none; display:flex; align-items:center; justify-content:space-between; margin:0; gap:12px; }
-.composer-work-dialog.composer-saved-work-dialog h2 { margin:0; font-size:14px; font-weight:600; }
-.composer-work-dialog.composer-saved-work-dialog header .composer-icon-button { width:32px; min-width:32px; height:32px; min-height:32px; padding:0; border:0; background:transparent; box-shadow:none; }
+.composer-work-dialog.composer-saved-work-dialog h2 { margin:0; }
+.composer-work-dialog.composer-saved-work-dialog header .composer-icon-button { width:32px; min-width:32px; height:32px; min-height:32px; padding:0; border-width: 0; border-style: none; box-shadow:none; }
 .composer-saved-work-dialog .composer-saved-work-search { display:flex; flex:none; align-items:center; gap:8px; margin:0; padding:0 10px; height:36px; box-sizing:border-box; border:1px solid var(--line); border-radius:8px; background:var(--background); color:var(--muted); }
 .composer-work-dialog.composer-saved-work-dialog .composer-saved-work-search>input[type=search],
-:root[data-ui=studio] body #main .composer-work-dialog.composer-saved-work-dialog .composer-saved-work-search>input[type=search] { flex:1 1 0; width:100%; min-width:0; max-width:none; height:100%; min-height:0; margin:0; padding:0; border:0; border-radius:0; background:transparent; color:var(--ink); font:inherit; font-size:13px; outline:0; box-shadow:none; }
-:root[data-ui=studio] #main .composer-saved-work-dialog .composer-saved-work-search { background:var(--surface-2); }
+body #main .composer-work-dialog.composer-saved-work-dialog .composer-saved-work-search>input[type=search] { flex:1 1 0; width:100%; min-width:0; max-width:none; height:100%; min-height:0; margin:0; padding:0; border:0; border-radius:0; background:transparent; color:var(--ink); font:inherit; font-size:13px; outline:0; box-shadow:none; }
+#main .composer-saved-work-dialog .composer-saved-work-search { background:var(--surface-2); }
 .composer-saved-work-search>.icon { width:16px; height:16px; flex:none; }
 .composer-saved-work-search:focus-within { border-color:var(--accent); outline:0; box-shadow:none; }
 .composer-saved-work-controls { display:flex; align-items:center; flex-wrap:wrap; gap:8px 12px; justify-content:space-between; flex:none; min-height:28px; }
@@ -156,9 +156,9 @@ body.composer-page .cv-project-bar > .composer-workbar { flex:1 1 auto; }
 .composer-work-more > summary svg { width:18px; height:18px; fill:currentColor; }
 .composer-work-more-menu { position:fixed; z-index:40; display:grid; min-width:190px; padding:6px; border:1px solid var(--line); border-radius:12px; background:var(--surface-3,#232328); box-shadow:0 18px 50px rgba(0,0,0,.45); transform-origin:top right; animation:composer-work-menu-in .18s cubic-bezier(.2,.8,.2,1); }
 @keyframes composer-work-menu-in { from { opacity:0; transform:translateY(-4px) scale(.97); } }
-body.composer-page .composer-workbar .composer-work-more-menu .composer-icon-button { justify-content:flex-start; width:100%; min-width:0; height:34px; padding:0 10px; gap:10px; border-radius:8px; }
+body.composer-page .composer-workbar .composer-work-more-menu .composer-icon-button { justify-content:flex-start; width:100%; min-width:0; height:34px; padding:0 10px; border-radius:8px; }
 /* the work's menu says what each line does */
-body.composer-page .composer-workbar .composer-work-more-menu .composer-icon-button::after { content:attr(aria-label); font-size:13px; font-weight:500; color:var(--ink); white-space:nowrap; }
+body.composer-page .composer-workbar .composer-work-more-menu .composer-icon-button::after { content:attr(aria-label); font-size:13px; color:var(--ink); white-space:nowrap; }
 body.composer-page .composer-workbar .composer-work-more-menu .composer-icon-button[hidden] { display:none; }
 body.composer-page .composer-workbar .ci-change-in-menu { display:none !important; }
 /* One low-profile choice next to the open work tabs. */

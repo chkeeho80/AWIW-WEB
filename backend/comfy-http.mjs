@@ -1,9 +1,9 @@
 import { createHash } from 'node:crypto';
 import { redactSensitiveText } from './sensitive-text.mjs';
+import { fail } from './app-error.mjs';
 
 const queryValue = (query, key) => query?.get ? query.get(key) : query?.[key];
 const saved = ({ created, item }) => ({ status: created ? 201 : 200, data: item });
-const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 
 function nativePage(query, kind) {
   if (query instanceof URLSearchParams && new Set(query.keys()).size !== [...query.keys()].length) throw fail(400, 'Use each native Comfy filter once.');

@@ -1,7 +1,8 @@
 import { open } from 'node:fs/promises';
+import { fail as appFail } from './app-error.mjs';
 
 const cache = new Map(), MAX_HEADER = 16 * 1024 * 1024;
-const fail = message => Object.assign(new Error(message), { statusCode: 400, code: 'video_audio_model_incompatible' });
+const fail = message => appFail(400, message, 'video_audio_model_incompatible');
 
 // Inspect only the bounded safetensors header, never its tensor payload. Paths
 // come from the configured Comfy model resolver, not from request bodies.

@@ -1,6 +1,6 @@
 // What opens beside the globe for the settings AWIW keeps itself: plain words, the chosen one lit.
 // Each choice is saved the way it was saved before; only how it is shown is new.
-import { getLocale } from './i18n.js';
+import { getLocale, enKo } from './i18n.js';
 import { createServerControls } from './server-controls.js';
 import { createComponentSettings } from './component-settings.js';
 import { resetPanelSizes } from './panel-size-preferences.js';
@@ -9,7 +9,7 @@ import { escapeHtml } from './html-escape.js';
 const esc = escapeHtml;
 
 export function createGlobePanels({ toast = () => {}, navigate = () => {}, componentPreferences, appUpdates } = {}) {
-  const tr = (en, ko) => getLocale() === 'ko' ? ko : en;
+  const tr = enKo;
   const words = (name, current, choices) => `<div class="sgp-words" role="group">${choices.map(([value, label]) => `<button type="button" data-sgp="${name}" data-value="${esc(value)}" aria-pressed="${String(value) === String(current)}">${esc(label)}</button>`).join('')}</div>`;
   const row = (label, body, note = '') => `<div class="sgp-row"><span class="sgp-k">${esc(label)}</span><div class="sgp-v">${body}${note ? `<small ${note.attr || ''}>${esc(note.text || '')}</small>` : ''}</div></div>`;
   const head = (group, title) => `<p class="sgp-group">${esc(group)}</p><h2 class="sgp-title" data-sg-anchor>${esc(title)}</h2>`;

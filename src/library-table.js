@@ -1,4 +1,4 @@
-import { getLocale } from './i18n.js';
+import { getLocale, koEn as L } from './i18n.js';
 import { openReminique, memoryIcon } from './reminique.js';
 
 // Library › Images as one table: every picture lies on a single surface. Distance is the only control —
@@ -7,7 +7,6 @@ import { openReminique, memoryIcon } from './reminique.js';
 // are asked for only for what is close. The old three-column screen stays as the place for tidying.
 const H = 150, GAP = 18, CELL = 16;
 const THUMB_BUDGET = 56e6, LIME = '#d8f36a';
-const L = (ko, en) => getLocale() === 'ko' ? ko : en;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const ease = t => t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -25,6 +24,7 @@ import { createMetadataWorkflowDraft } from './comfy-metadata-workflow.js';
 import { imageGenerationSettings } from './image-generation-settings.js';
 import { pageZoom } from './ui-geometry.js';
 import { appRequest, appRequestInit } from './app-request.js';
+import { renderLibraryTitle } from './library-title.js';
 export function createLibraryTable({ escapeHtml, toast, openImage, openVideo, openPromptReference, openCreate, door, openModel, openMotion, openStudio, openWorkflow, openMetadataWorkflow, openImageSettings }) {
   let root = null, canvas = null, ctx = null, events = null, raf = 0, alive = 0, statusTimer = 0, findTimer = 0, settleTimer = 0, resizeObserver = null;
   let data = null, units = [], islands = [], world = { w: 1, h: 1 }, by = 'time', query = '', searching = false;
@@ -363,7 +363,7 @@ export function createLibraryTable({ escapeHtml, toast, openImage, openVideo, op
     const make = `<button type="button" class="lt-make" data-lt-create>${L('그림 만들러 가기', 'Make a picture')}</button>`;
     wallShape = null; root.classList.toggle('is-empty', !total);
     $('[data-lt-wall]').innerHTML = `<div class="lt-word">
-        <small><button type="button" data-lt-descend title="${L('전체를 표로 보기', 'See them all on the table')}">${L('라이브러리 · 이미지', 'Library · Images')}</button></small>
+        <small>${renderLibraryTitle({ name: L('라이브러리 · 이미지', 'Library · Images'), title: L('전체를 표로 보기', 'See them all on the table'), attributes: 'data-lt-descend' })}</small>
         <b>${number(total)}</b>
         <span>${note}</span>
         ${total ? `<input data-lt-land-q type="text" placeholder="${L('찾는 것을 써 보세요', 'Type what you are looking for')}" title="${L('파일 이름·모델·폴더, 프롬프트에 든 말로 찾아요. #을 붙이면 그 태그가 붙은 그림만, @을 붙이면 그 컬렉션에 든 그림만, .png처럼 쓰면 그 형식의 그림만 찾아요', 'Finds by file name, model, folder and words in the prompt. Start with # for a tag only, @ for a collection only, or write .png for that format only')}" autocomplete="off" spellcheck="false"><em data-lt-land-say></em>` : ''}
@@ -873,7 +873,7 @@ export function createLibraryTable({ escapeHtml, toast, openImage, openVideo, op
         <div class="lt-wall" data-lt-wall></div>
         <button type="button" class="lt-descend" data-lt-descend>${L('휠을 굴리면 책상으로 내려가요', 'Roll the wheel to step down to the table')}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
       </div>
-      <button type="button" class="lt-id" data-lt-home title="${L('맞이하는 화면으로', 'Back to the landing')}">${L('라이브러리 · 이미지', 'Library · Images')}<span><em data-lt-total></em></span></button>
+      ${renderLibraryTitle({ name: L('라이브러리 · 이미지', 'Library · Images'), title: L('맞이하는 화면으로', 'Back to the landing'), className: 'lt-id', attributes: 'data-lt-home', count: '', countAttributes: 'data-lt-total' })}
       <p class="lt-loading" data-lt-loading>${L('책상에 그림을 펼치는 중…', 'Laying the pictures out…')}</p>
       <header class="lt-top">
         <div class="lt-lens" role="toolbar" aria-label="${L('책상 정리', 'Arrange the table')}">

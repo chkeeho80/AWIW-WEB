@@ -1,4 +1,5 @@
 import { graphFor } from './comfy-composer-graph.mjs';
+import { fail as appFail } from './app-error.mjs';
 
 export const VIDEO_PROMPT_OUTPUT_NODE_ID = '4';
 export const VIDEO_PROMPT_RECIPE_ID = 'ltx-prompt-assist';
@@ -20,7 +21,7 @@ Follow the supplied audio setting. When audio is disabled, add no sound, ambienc
 
 Return only one concise flowing paragraph, usually three to five sentences and about 45–90 words. Prioritize the central action and its progression, then the camera treatment and any enabled relevant audio. No title, analysis, image inventory, Markdown or explanation. Every sentence must help direct the video.`;
 const documentation = 'https://github.com/Comfy-Org/ComfyUI/blob/master/comfy_extras/nodes_textgen.py';
-const fail = (code, message) => Object.assign(new Error(message), { statusCode: 400, code });
+const fail = (code, message) => appFail(400, message, code);
 const plain = value => Boolean(value && typeof value === 'object' && !Array.isArray(value));
 const fields = schema => ({ ...schema?.input?.required, ...schema?.input?.optional });
 const choices = spec => Array.isArray(spec?.[0]) ? spec[0] : spec?.[1]?.options;

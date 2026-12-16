@@ -4,6 +4,7 @@ import { copyFile, lstat, mkdir, open, readdir, realpath, rename, rm, writeFile 
 import { dirname, isAbsolute, join, parse, relative, resolve, sep } from 'node:path';
 import { ensureRecoveryDirectory, moveRecoveryTree } from './comfy-recovery-storage.mjs';
 import { strictlyInsidePath as within } from './file-paths.mjs';
+import { fail as appFail } from './app-error.mjs';
 
 const MANIFEST = 'node-only-manifest.json';
 const CONTRACT = 'contracts/awiw_contracts.json';
@@ -12,7 +13,7 @@ const MAX_BUNDLE_BYTES = 256 * 1024 * 1024;
 const installs = new Set();
 const USER_PROMPTS = 'features/SystemPromptLibrary/prompts/';
 const userPrompt = path => path.startsWith(USER_PROMPTS) && /\.(txt|md|json)$/i.test(path);
-const fail = (statusCode, code, message) => Object.assign(new Error(message), { statusCode, code });
+const fail = (statusCode, code, message) => appFail(statusCode, message, code);
 const digest = data => createHash('sha256').update(data).digest('hex');
 const key = value => process.platform === 'win32' ? value.toLowerCase() : value;
 const identity = info => `${info.dev}:${info.ino}:${info.birthtimeMs}`;

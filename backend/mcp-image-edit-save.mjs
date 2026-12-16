@@ -5,13 +5,13 @@ import sharp from 'sharp';
 import { recordedImagePath } from './comfy-image-mcp.mjs';
 import { managedOutputDirectory, verifiedCharacterOutput } from './generation-output-folders.mjs';
 import { fileSignature as signature, fileIdentity as identity } from './file-paths.mjs';
+import { fail } from './app-error.mjs';
 
 const MAX_BYTES = 64 * 1024 * 1024, MAX_PIXELS = 40_000_000;
 const PNG = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const id = /^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/;
 const identifier = value => typeof value === 'string' && id.test(value);
-const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const key = value => process.platform === 'win32' ? path.resolve(value).toLowerCase() : path.resolve(value);
 const digest = value => createHash('sha256').update(value).digest('hex');
 

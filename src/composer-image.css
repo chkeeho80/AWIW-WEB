@@ -21,7 +21,7 @@
 .ci-source-confirm { width: min(440px, calc(100vw - 32px)); border: 1px solid var(--line); border-radius: 12px; padding: 22px; background: var(--surface); color: var(--ink); }
 .ci-source-confirm::backdrop { background: #0009; }
 .ci-source-confirm h2 { margin: 0; font-size: 17px; }
-.ci-source-confirm p { line-height: 1.7; font-size: 13px; }
+.ci-source-confirm p { font-size: 13px; }
 .ci-source-confirm > div { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; }
 .ci-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 12px 24px; padding-bottom: 14px; border-bottom: 1px solid var(--line); flex-shrink: 0; }
 .ci-toolbar > [data-ci-context] { flex: 1 1 420px; min-width: 0; }
@@ -43,7 +43,7 @@
 .ci-column-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex: 0 0 var(--composer-panel-header-height,40px); min-height: var(--composer-panel-header-height,40px); padding-left: 12px; border-bottom: 1px solid var(--line); background: var(--surface); }
 .ci-column-heading h2 { margin: 0; font-size: 14px; font-weight: 650; }
 .ci-column-body { min-width: 0; min-height: 0; }
-.ci-column-heading > .button { margin-right: 12px; min-height: 28px; padding: 4px 9px; font-size: 12px; }
+.ci-column-heading > .button { margin-right: 12px; min-height: 28px; padding: 4px 9px; }
 .ci-form { width: 100%; min-width: 0; min-height: 100%; display: grid; gap: 0; }
 .ci-column[data-ci-column=settings] .ci-column-body { container-type: inline-size; container-name: ci-settings; }
 .ci-column[data-ci-column=result] .ci-column-body { padding: 12px; }
@@ -52,7 +52,7 @@
 .ci-section { min-width: 0; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: var(--surface); padding: 12px; display: grid; grid-template-columns: minmax(0,1fr); gap: 10px; }
 .ci-section:last-child { border-bottom: 0; }
 .ci-section-heading { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
-.ci-section-heading .button { font-size: 11px; padding: 6px 10px; }
+.ci-section-heading .button { padding: 6px 10px; }
 .ci-model .ci-section-heading { min-height: 32px; flex-wrap: nowrap; }
 .ci-count { font-size: 11px; font-weight: 400; color: var(--muted); margin-left: 5px; }
 .ci-section h2, .ci-results h2 { font-size: 15px; margin: 0; font-weight: 650; }
@@ -153,7 +153,7 @@
 .ci-prompt-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .ci-prompt-tools > label { display: flex; align-items: center; gap: 7px; font-size: 11px; color: var(--muted); margin-right: auto; white-space: nowrap; }
 .ci-prompt-tools select { width: auto; padding: 5px 7px; font-size: 11px; }
-.ci-prompt-tools .button { padding: 6px 9px; font-size: 11px; }
+.ci-prompt-tools .button { padding: 6px 9px; }
 .ci-lora .button.ci-remove { grid-column: 4; grid-row: 1; width: 28px; min-width: 28px; height: 28px; min-height: 28px; padding: 4px; color: var(--danger-ink, #b54848); }
 .ci-remove:hover { background: var(--surface-hover); }
 .ci-submit { display:flex; flex-wrap:wrap; align-items:center; justify-content:flex-end; gap:6px 12px; min-width:0; }
@@ -244,12 +244,12 @@
 @media(prefers-reduced-motion:reduce) { :root:not([data-motion="full"]) .ci-progress progress::-webkit-progress-value{ transition: none; } }
 html[data-reduce-motion=true] .ci-progress progress::-webkit-progress-value { transition: none; }
 
-.ci-model-settings { box-sizing: border-box; position: fixed; inset: 0; margin: auto; width: min(800px,calc(var(--awiw-viewport-width,100vw) - 48px)); max-width: none; height: fit-content; max-height: calc(var(--awiw-viewport-height,100dvh) - 48px); padding: 0; overflow: hidden; border: 1px solid var(--border-strong,var(--line)); border-radius: 14px; background: var(--surface); color: var(--ink); }
+.ci-model-settings { box-sizing: border-box; position: fixed; inset: 0; margin: auto; width: min(800px,calc(var(--awiw-viewport-width,100vw) - 48px)); max-width: none; height: fit-content; max-height: calc(var(--awiw-viewport-height,100dvh) - 48px); padding: 0; overflow: hidden; border-width: 1px; border-style: solid; background: var(--surface); color: var(--ink); }
 .ci-model-settings::backdrop { background: #0009; }
 .ci-model-settings[open] { display: flex; flex-direction: column; }
 .ci-model-settings > .ci-dialog-header { box-sizing: border-box; flex: none; min-height: 60px; padding: 14px 20px; border-bottom: 1px solid var(--line); }
-.ci-model-settings > .ci-dialog-header h2 { margin: 0; font-size: 18px; font-weight: 600; }
-.ci-model-settings > .ci-dialog-header .button { flex: none; width: 30px; min-width: 30px; height: 30px; min-height: 30px; padding: 6px; }
+.ci-model-settings > .ci-dialog-header h2 { margin: 0; }
+.ci-model-settings > .ci-dialog-header .button { flex: none; width: 30px; min-width: 30px; height: 30px; padding: 6px; }
 .ci-model-settings [data-ci-model-settings-fields] { flex: 1 1 auto; overflow: auto; overscroll-behavior: contain; min-height: 0; padding: 20px; display: grid; align-content: start; gap: 18px; }
 .ci-model-settings-intro { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; min-width: 0; }
 .ci-model-settings-intro strong { min-width: 0; font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
@@ -268,7 +268,7 @@ html[data-reduce-motion=true] .ci-progress progress::-webkit-progress-value { tr
 .ci-model-settings .field select { width: 100%; min-width: 0; height: 38px; padding: 8px 10px; text-overflow: ellipsis; }
 .ci-model-settings .choice-picker { min-width: 0; max-width: 100%; }
 .ci-model-settings > .ci-dialog-footer { display: flex; flex: none; align-items: center; justify-content: flex-end; gap: 8px; padding: 12px 20px; border-top: 1px solid var(--line); }
-.ci-model-settings > .ci-dialog-footer .button { min-width: 100px; min-height: 36px; }
+.ci-model-settings > .ci-dialog-footer .button { min-width: 100px; }
 @media (max-width: 600px) {
   .ci-model-settings { width: calc(var(--awiw-viewport-width,100vw) - 24px); max-height: calc(var(--awiw-viewport-height,100dvh) - 24px); }
   .ci-model-settings .ci-model-files-grid { grid-template-columns: minmax(0,1fr); }

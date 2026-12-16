@@ -1,4 +1,4 @@
-const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
+import { fail } from './app-error.mjs';
 const queryValue = (query, key) => query?.get ? query.get(key) : query?.[key];
 
 // Paths, methods and HTTP envelopes belong here. Management operations own

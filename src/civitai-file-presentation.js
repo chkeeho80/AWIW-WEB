@@ -1,9 +1,8 @@
-import { getLocale } from './i18n.js';
+import { getLocale, enKo as tr } from './i18n.js';
 
 // These are provider file.type values, not model.type or filename guesses.
 const modelTypes = new Set(['Model', 'Pruned Model', 'UNet', 'Diffusion Model']);
 const componentTypes = new Set(['Text Encoder', 'VAE']);
-const tr = (en, ko) => getLocale() === 'ko' ? ko : en;
 const fileType = file => typeof file?.type === 'string' ? file.type.trim() : '';
 const text = (value, limit = 64) => typeof value === 'string' ? [...value.trim().replace(/\s+/g, ' ')].slice(0, limit).join('') : '';
 function groupId(file) {

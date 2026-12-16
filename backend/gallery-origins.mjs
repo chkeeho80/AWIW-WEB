@@ -10,7 +10,8 @@
 import { bumpGalleryTableRevision } from './gallery-table-revision.mjs';
 import { canvasFolderExclusion } from './canvas-output-folder.mjs';
 import { OWNED_OUTPUT_FOLDERS } from '../src/generation-output-folders.js';
-const failure = message => Object.assign(new Error(message), { statusCode: 400 });
+import { fail as appFail } from './app-error.mjs';
+const failure = message => appFail(400, message);
 export const ORIGIN_SECTIONS = ['set-studio', 'film', 'internal', 'test', 'legacy'];
 // Before 2026-12-02 a job did not say who asked for it. What the generating folders of the managed output hold from before
 // then, and no canvas claims, cannot be told apart any more — the Set studio's trials, scripts' tests and the person's own

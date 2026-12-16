@@ -3,8 +3,8 @@ import { isAbsolute, resolve } from 'node:path';
 import { comfyEnvironmentIdentity } from './comfy-environment-identity.mjs';
 import { inspectNvidiaVfxInstall, installNvidiaVfx, NVIDIA_VFX_PROFILE } from './comfy-nvidia-vfx-install.mjs';
 import { probeNodePackRuntime } from './comfy-node-pack-service.mjs';
+import { fail } from './app-error.mjs';
 
-const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const key = root => resolve(root).toLowerCase();
 const delay = () => new Promise(resolveWait => setTimeout(resolveWait, 500));
 export function createComfyNvidiaVfxService({ getEnvironment, getEnvironments, request, readRuntime, stopRuntime, startRuntime,

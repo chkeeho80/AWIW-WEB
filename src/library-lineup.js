@@ -1,11 +1,12 @@
 // Library › Characters as a stage. One dark room holds one person at their real height. A strip of faces picks who;
 // when the strip rests, that person walks out of the dark (a see-through walk video, if they have one) or rises out of
 // it as a still. A click brings them near, and from far away the whole cast stands in rows. The people are the cut-outs Create › Character already keeps, so both screens are one room.
-import { getLocale } from './i18n.js';
+import { enKo } from './i18n.js';
 import { createCharacterStudioApi } from './character-studio-api.js';
 import { createCharacterDeletionDialog } from './character-delete-dialog.js';
 import { createAssetDelete } from './asset-delete.js';
 import { appRequestInit } from './app-request.js';
+import { renderLibraryTitle } from './library-title.js';
 
 const BASE = 1000; // every picture is laid out 1000px tall and scaled, so one transform moves a person
 const VIEWS = ['fullbody', 'front', 'portrait', 'fullbodyBack'];
@@ -17,7 +18,7 @@ const WORDS = {
 };
 
 export function createLibraryLineup({ escapeHtml: esc, toast = () => {}, fetcher = (...args) => fetch(...args) } = {}) {
-  const L = (en, ko) => getLocale() === 'ko' ? ko : en, word = (group, key) => WORDS[group][key] ? L(...WORDS[group][key]) : '';
+  const L = enKo, word = (group, key) => WORDS[group][key] ? L(...WORDS[group][key]) : '';
   const api = createCharacterStudioApi({ fetcher });
   let root = null, off = null, raf = 0, token = 0, cast = [], figs = [], trash = false, mode = 'line', audio = null, shown = -1, asking = '', wantId = '', wantAsset = '';
   let W = 0, H = 0, k = 1, pos = 0, target = 0, far = 0, farTo = 0, near = 0, nearTo = 0, last = 0, drag = null, wheelAt = 0, chips = [], on = -1, lit = 0, restAt = 0, walkMaking = new Map(), walkTimer = 0, walkSetup = null, setupTimer = 0, setupFor = '';
@@ -325,7 +326,7 @@ export function createLibraryLineup({ escapeHtml: esc, toast = () => {}, fetcher
   function mount(node) {
     unmount(); root = document.createElement('section'); root.className = 'library-lineup'; root.dataset.mode = 'line'; root.dataset.state = 'loading';
     root.innerHTML = `<div class="lu-lamp"></div><div class="lu-wall" data-lu="wall"></div><div class="lu-floor"></div><div class="lu-stage" data-lu="stage"></div>
-      <header class="lu-top"><button type="button" class="lu-title" data-lu="where" title="${L('See everyone at once', '모두 한눈에 보기')}"><small>${L('Library · Characters', '라이브러리 · 캐릭터')}</small><span data-lu="count"></span></button>
+      <header class="lu-top">${renderLibraryTitle({ name: L('Library · Characters', '라이브러리 · 캐릭터'), title: L('See everyone at once', '모두 한눈에 보기'), className: 'lu-title', attributes: 'data-lu="where"', count: '', countAttributes: 'data-lu="count"' })}
         <div class="lu-tools"><input class="lu-find" data-lu="find" type="search" placeholder="${L('Find by name', '이름으로 찾기')}" autocomplete="off" aria-label="${L('Find by name', '이름으로 찾기')}">
           <button type="button" class="lu-word" data-lu="far" aria-pressed="false">${L('From far away', '멀리서 보기')}</button><button type="button" class="lu-word" data-lu="trash" aria-pressed="false">${L('Trash', '휴지통')}</button>
           <a class="lu-new" href="#composer/character-studio">${L('New character', '새 캐릭터')}</a></div></header>

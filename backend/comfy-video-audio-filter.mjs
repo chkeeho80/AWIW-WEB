@@ -1,6 +1,7 @@
 import { normalizeAudioTrack } from './comfy-video-audio-track.mjs';
+import { fail as appFail } from './app-error.mjs';
 
-const fail = message => Object.assign(new Error(message), { statusCode: 400 });
+const fail = message => appFail(400, message);
 const decimal = value => Number(value.toFixed(9)).toString();
 const RATE = 48000;
 

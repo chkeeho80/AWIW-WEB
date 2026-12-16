@@ -87,7 +87,7 @@
 .sgp-act { height:40px; padding:0 18px; white-space:nowrap; }
 .sgp-act.is-danger { color:#FF7A66; }
 .sgp-words .sgp-act { height:34px; font-size:15px; }
-.sgp-act:disabled, .sgp-words button:disabled, .sgp-field:disabled { opacity:.4; cursor:default; }
+.sgp-act:disabled, .sgp-words button:disabled, .sgp-field:disabled { cursor:default; }
 .sgp-v small a { color:rgb(241 238 232 / .62); } .sgp-v small a:hover { color:#F1EEE8; }
 .sgp-act.is-main:not(:disabled) { color:#08080A; background:#F0B35A !important; } .sgp-act.is-main:not(:disabled):hover { background:#F6C57C !important; }
 /* Longer reading folded under one line of words; it opens where it stands. */
@@ -113,7 +113,7 @@
 .sgp-path.is-custom .download-inheritance { color:#F0B35A; }
 .sgp-path .sgp-field { font-family:ui-monospace, Consolas, monospace; font-size:14px; }
 .sgp-word { font:inherit; font-size:15px; min-height:0; padding:6px 4px; color:rgb(241 238 232 / .62); background:none !important; border:0 !important; box-shadow:none !important; cursor:pointer; white-space:nowrap; transition:color .2s; }
-.sgp-word:hover:not(:disabled) { color:#F0B35A; } .sgp-word:disabled { opacity:.3; cursor:default; }
+.sgp-word:hover:not(:disabled) { color:#F0B35A; } .sgp-word:disabled { cursor:default; }
 .sgp-numbers { margin-top:14px; font-size:15px; color:rgb(241 238 232 / .46); }
 .sgp-numbers label { color:rgb(241 238 232 / .62); } .sgp-numbers span { margin-right:14px; }
 .sgp-num { flex:0 0 96px; text-align:right; } .sgp-num.is-short { flex-basis:64px; }

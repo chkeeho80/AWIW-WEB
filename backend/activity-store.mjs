@@ -10,6 +10,7 @@ import { sanitizeMcpActor } from '../mcp/actor.mjs';
 import { activityPresentation, ACTIVITY_RESULT_SQL } from './activity-presentation.mjs';
 import { taskAttentionPolicy, taskLifecycleFollowupSql, TASK_ATTENTION_DAYS, TASK_ATTENTION_REASON_SQL } from './activity-task-policy.mjs';
 import { createCatalogReadWorker } from './catalog-read-worker.mjs';
+import { fail } from './app-error.mjs';
 
 const ACTIVE = ['queued', 'running', 'paused'];
 const ATTENTION = ['failed', 'partial', 'interrupted'];
@@ -20,7 +21,6 @@ const SCAN_WARNING_SQL = `domain='assets' AND action='scan' AND ${WARNING_SQL} A
 // This is a Tasks projection, not a resolution of the retained warning. A
 // later successful scan does not erase an earlier, unverified failure.
 const LATEST_SCAN_WARNING_SQL = `NOT (${SCAN_WARNING_SQL} AND EXISTS (SELECT 1 FROM activity AS newer WHERE newer.domain='assets' AND newer.action='scan' AND newer.status IN ('failed','partial','interrupted') AND newer.dismissed_at IS NULL AND json_extract(newer.detail,'$.sourceId')=json_extract(activity.detail,'$.sourceId') AND json_extract(newer.detail,'$.sourceKind')=json_extract(activity.detail,'$.sourceKind') AND (newer.created_at>activity.created_at OR (newer.created_at=activity.created_at AND newer.rowid>activity.rowid))))`;
-const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 export const activityId = value => createHash('sha256').update(String(value)).digest('hex').slice(0, 32);
 export function activityText(value, limit = 1000) {
   return redactSensitiveText(value).slice(0, limit);

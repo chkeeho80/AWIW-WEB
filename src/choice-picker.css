@@ -2,7 +2,7 @@
 .choice-picker { display: inline-flex; min-width: 0; max-width: 100%; width: 100%; color: var(--ink); font-size: 13px; }
 .choice-picker-name { display: block; min-width: 0; max-width: 100%; padding-block: 5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; line-height: 1.5; }
 .choice-picker--disabled .choice-picker-name { color: var(--muted); }
-.choice-picker .choice-picker-trigger { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-width: 0; width: 100%; min-height: 36px; padding: 8px 11px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface-2, var(--surface)); color: var(--ink); font: inherit; text-align: start; }
+.choice-picker .choice-picker-trigger { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-width: 0; width: 100%; padding: 8px 11px; border: 1px solid var(--line); background: var(--surface-2, var(--surface)); color: var(--ink); font: inherit; text-align: start; }
 .choice-picker .choice-picker-trigger:hover:not(:disabled), .choice-picker .choice-picker-trigger[aria-expanded="true"] { border-color: var(--border-strong, var(--accent)); background: var(--surface-hover, var(--surface)); }
 .choice-picker-value { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .choice-picker-chevron { flex: 0 0 7px; width: 7px; height: 7px; margin: -4px 2px 0 0; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(45deg); opacity: .65; }

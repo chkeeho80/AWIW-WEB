@@ -3,8 +3,8 @@ import { realpath, stat } from 'node:fs/promises';
 import { environmentIdentifier, environmentDigest, environmentRequestId, environmentName, environmentPort,
   environmentInput, localInstallationPath, environmentEndpoint, installationSummary, installationReviewDigest,
   systemSummary } from './comfy-environment-mcp-projections.mjs';
+import { fail } from './app-error.mjs';
 
-const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const REVIEW_TTL_MS = 10 * 60 * 1000, MAX_REVIEWS = 24;
 async function inspectionIdentity(value) {
   try {

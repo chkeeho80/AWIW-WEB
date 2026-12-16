@@ -3,9 +3,9 @@ import { realpath, stat } from 'node:fs/promises';
 import { dirname, isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { StringDecoder } from 'node:string_decoder';
+import { fail as failure } from './app-error.mjs';
 
 const helperPath = fileURLToPath(new URL('./native-folder-picker.ps1', import.meta.url));
-const failure = (statusCode, message, code) => Object.assign(new Error(message), { statusCode, code });
 const aborted = () => Object.assign(new Error('Folder selection was cancelled.'), { name: 'AbortError' });
 
 // No user-provided value is placed in a command or script. Paths travel over stdin.

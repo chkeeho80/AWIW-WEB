@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { fail } from './app-error.mjs';
 
 /**
  * @typedef {object} VideoTrimInput
@@ -49,7 +50,6 @@ import { createHash } from 'node:crypto';
  */
 
 /** @param {number} statusCode @param {string} message */
-const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 /** @param {unknown} value @returns {value is Record<string, unknown>} */
 const plain = value => Boolean(value && typeof value === 'object' && !Array.isArray(value));
 /** @param {unknown} value @returns {unknown} */

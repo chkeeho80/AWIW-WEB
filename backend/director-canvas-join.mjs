@@ -5,8 +5,8 @@
 import { spawn } from 'node:child_process';
 import { rm } from 'node:fs/promises';
 import { runFfmpeg } from './film-audio.mjs';
+import { fail } from './app-error.mjs';
 
-const fail = (statusCode, message, code) => Object.assign(new Error(message), { statusCode, ...(code ? { code } : {}) });
 
 // What a clip is — its frame, its length, whether it has sound — read from what FFmpeg says about the file.
 export function probeClip(ffmpegPath, path, { signal } = {}) {

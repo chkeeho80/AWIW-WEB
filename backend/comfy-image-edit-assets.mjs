@@ -5,12 +5,12 @@ import { DatabaseSync } from 'node:sqlite';
 import sharp from 'sharp';
 import { crc32 } from 'node:zlib';
 import { normalizeEditRegionOptions } from './comfy-image-edit-region-options.mjs';
+import { fail } from './app-error.mjs';
 export { normalizeEditRegionOptions } from './comfy-image-edit-region-options.mjs';
 
 export const EDIT_MAX_BYTES = 64 * 1024 * 1024;
 export const EDIT_UPLOAD_MAX_BYTES = 10 * 1024 * 1024;
 export const EDIT_MAX_PIXELS = 40_000_000;
-const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const hash = buffer => createHash('sha256').update(buffer).digest('hex');
 const idPattern = /^edit_[a-f0-9-]{36}$/;
 const imageOptions = { limitInputPixels: EDIT_MAX_PIXELS, animated: false, failOn: 'error' };

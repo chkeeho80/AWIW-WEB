@@ -1,8 +1,8 @@
 import { lstat, readdir, realpath, stat } from 'node:fs/promises';
 import { join, relative, sep } from 'node:path';
 import { strictlyInsidePath as inside } from './file-paths.mjs';
+import { fail } from './app-error.mjs';
 
-const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 
 export async function installBase(root) {
   const path = join(root, 'custom_nodes'), info = await lstat(path).catch(() => null);

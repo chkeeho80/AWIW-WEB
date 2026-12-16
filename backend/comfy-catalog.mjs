@@ -2,8 +2,8 @@ import { randomUUID } from 'node:crypto';
 import { normalizeWorkflow } from './comfy-workflows.mjs';
 import { snapshotComfyWorkflow } from './comfy-workflow-validation.mjs';
 import { createComfyEnvironmentOperations } from './comfy-environment-operations.mjs';
+import { fail } from './app-error.mjs';
 
-const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const cleanText = (value, max) => String(value ?? '').trim().slice(0, max);
 const snapshot = value => structuredClone(value);
 const workflowId = value => {

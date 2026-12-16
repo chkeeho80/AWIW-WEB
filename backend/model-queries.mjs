@@ -1,6 +1,6 @@
 import { modelSummary } from './model-summary.mjs';
+import { fail } from './app-error.mjs';
 
-const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 
 // HTTP and future adapters call these same read operations. Filtering, facets,
 // paging and identity validation remain in the existing library/provider services.

@@ -8,6 +8,11 @@ try {
 
 export const getLocale = () => locale;
 
+// Pick the line for the current language from two written in place. Two argument orders grew up in the screens, so
+// both are kept here, once each, instead of a copy in every file: koEn(korean, english) and enKo(english, korean).
+export const koEn = (ko, en) => locale === 'ko' ? ko : en;
+export const enKo = (en, ko) => locale === 'ko' ? ko : en;
+
 export function registerMessages(namespace, translations) {
   for (const language of ['en', 'ko']) {
     for (const [key, value] of Object.entries(translations[language] || {})) {

@@ -1,4 +1,4 @@
-import { getLocale } from './i18n.js';
+import { getLocale, enKo } from './i18n.js';
 import { renderIcon } from './icons.js';
 import { createYouTubeManagementUi } from './youtube-management-ui.js';
 import { escapeHtml as defaultEscapeHtml } from './html-escape.js';
@@ -36,7 +36,7 @@ const ERROR_MESSAGES = {
 
 export function createYouTubeConnectionSettings({ escapeHtml, toast = () => {}, fetchImpl = (...args) => fetch(...args), navigateToAuthorization, sourcePickerFactory, pollMs } = {}) {
   const esc = escapeHtml || defaultEscapeHtml;
-  const tr = (en, ko) => getLocale() === 'ko' ? ko : en;
+  const tr = enKo;
   const icon = name => renderIcon(name === 'external-link' ? 'arrow-up-right' : name, { size:16 });
   let root = null, epoch = 0, status = {}, loaded = false, busy = '', error = '', feedback = '';
   let channels = [], selectedChannelId = '', channelsLoaded = false, uploads = [], uploadsLoaded = false, nextPageToken = '', currentPageToken = '', previousTokens = [];

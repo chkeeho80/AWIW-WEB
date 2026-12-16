@@ -5,8 +5,8 @@ import os from 'node:os';
 import path from 'node:path';
 import sharp from 'sharp';
 import { waitForJob } from './job-wait.mjs';
+import { fail } from './app-error.mjs';
 
-const fail=(statusCode,message)=>Object.assign(new Error(message),{statusCode});
 const ID=/^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/;
 const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 const FPS=24,FRAMES=124,WIDTH=768,HEIGHT=1344;

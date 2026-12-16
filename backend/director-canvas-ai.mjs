@@ -16,6 +16,7 @@ import { COMMON_ALWAYS } from './director-canvas-rulebook.mjs';
 import { CANVAS_SYMPTOMS, CANVAS_LESSONS_SEED, FIX_BUDGET, symptomBrief } from './director-canvas-symptoms.mjs';
 import { START_OFF, FLICKER } from './director-canvas-frames.mjs';
 import { faceBar, faceShort } from './director-canvas-angles.mjs';
+import { fail } from './app-error.mjs';
 export { faceShort };
 // The stage a card must wait for, on a preset's canvas: the direction for any picture or video outside it; the base pictures as
 // well for a video, a cut's picture or the joining card. Null when every stage before it is approved as it now is.
@@ -65,7 +66,6 @@ const REF = /^[A-Za-z][A-Za-z0-9_]{0,31}$/, ID = /^[A-Za-z0-9_-]{1,128}$/, MODEL
 // and how long one round of making may take.
 const ROUNDS = 40, REDO = 2, ROUND_LIMIT_MS = 90 * 60000, THINKING = ['thinking', 'checking', 'looking'];
 const plain = value => Boolean(value && typeof value === 'object' && !Array.isArray(value));
-const fail = (statusCode, message, code) => Object.assign(new Error(message), { statusCode, ...(code ? { code } : {}) });
 const short = (value, max) => typeof value === 'string' ? value.slice(0, max) : '';
 
 // How work with an order is directed. This is the difference between making a batch and directing: nothing is made

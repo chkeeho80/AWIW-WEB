@@ -4,6 +4,7 @@ import { inspectUnionInpaint, inspectStructureGuide, inspectDepthGuide, inspectP
 import { IMAGE_EDIT_OPERATIONS, imageEditInstruction, isDirectorOpeningCompositionRequest, isPreparedReferenceRemoval } from './comfy-image-edit-prompts.mjs';
 import { expandAutogrowInputs } from './comfy-autogrow-inputs.mjs';
 import { imageEditGenerationOptions } from './comfy-image-edit-generation-options.mjs';
+import { fail as appFail } from './app-error.mjs';
 
 const EDIT_RECIPE = 'qwen-image-2.1-edit';
 const FLUX3_EDIT_RECIPE = 'flux3-reference-edit';
@@ -21,7 +22,7 @@ const flux3EditingNodes = ['LoadImage', 'LoadImageMask', 'UNETLoader', 'CLIPLoad
 const nativeEditingNodes = ['LoadImage', 'LoadImageMask', 'UNETLoader', 'CLIPLoader', 'VAELoader',
   'TextEncodeQwenImage21', 'VAEDecode', 'ImageScale', 'ImageCompositeMasked', 'JoinImageWithAlpha', 'SaveImage'];
 const guidedGenerationNodes = ['LoadImage', 'UNETLoader', 'CLIPLoader', 'VAELoader', 'TextEncodeQwenImage21', 'VAEDecode', 'ImageScale', 'SaveImage'];
-const fail = (code, message) => Object.assign(new Error(message), { code, statusCode: 400 });
+const fail = (code, message) => appFail(400, message, code);
 const definitionsOf = schema => ({ ...schema?.input?.required, ...schema?.input?.optional });
 const choicesOf = spec => Array.isArray(spec?.[0]) ? spec[0] : spec?.[1]?.options;
 const typeOf = spec => Array.isArray(spec?.[0]) ? 'COMBO' : spec?.[0];

@@ -1,138 +1,138 @@
 /* Console: one line in the middle of the page; what was said rises above it and older lines sink into the dark. */
-:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #app-header{display:none}
-:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line{--lime:#d7f25c;--dim:#a3a29b;--faint:#6f6e68;--bad:#ff8f80;--ask:#b9a4ff;--mono:"JetBrains Mono","Cascadia Mono",Consolas,monospace;--e:cubic-bezier(.2,.85,.2,1);position:relative;display:block;flex:1 1 0;min-width:0;min-height:0;margin:0;padding:0;border:0;border-radius:0;background:#0b0b0d;color:#e9e8e2;overflow:hidden;container-type:size}
-:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line::before{content:"";position:absolute;inset:0;pointer-events:none;background:radial-gradient(900px 600px at 50% 108%,#2a213f55,#0000 70%),radial-gradient(700px 500px at 8% 0%,#1b2a3a40,#0000 70%)}
-:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line :is(h2,h3,p,pre,summary,details,article,header,footer,nav,form,label,input,button,code,small,strong,time,span,div){all:unset;box-sizing:border-box}
-:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line :is(h2,p,pre,details,article,header,footer,nav,form,div){display:block}
-:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line [hidden],:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line .ct-native-session{display:none!important}
-:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line button{cursor:pointer}
-:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line button:disabled{opacity:.35;cursor:default;pointer-events:none}
-:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line .icon{display:none}
+[data-studio-page=comfy-console] #app-header{display:none}
+[data-studio-page=comfy-console] #main .ct-line{--lime:#d7f25c;--dim:#a3a29b;--faint:#6f6e68;--bad:#ff8f80;--ask:#b9a4ff;--mono:"JetBrains Mono","Cascadia Mono",Consolas,monospace;--e:cubic-bezier(.2,.85,.2,1);position:relative;display:block;flex:1 1 0;min-width:0;min-height:0;margin:0;padding:0;border:0;border-radius:0;background:#0b0b0d;color:#e9e8e2;overflow:hidden;container-type:size}
+[data-studio-page=comfy-console] #main .ct-line::before{content:"";position:absolute;inset:0;pointer-events:none;background:radial-gradient(900px 600px at 50% 108%,#2a213f55,#0000 70%),radial-gradient(700px 500px at 8% 0%,#1b2a3a40,#0000 70%)}
+[data-studio-page=comfy-console] #main .ct-line :is(h2,h3,p,pre,summary,details,article,header,footer,nav,form,label,input,button,code,small,strong,time,span,div){all:unset;box-sizing:border-box}
+[data-studio-page=comfy-console] #main .ct-line :is(h2,p,pre,details,article,header,footer,nav,form,div){display:block}
+[data-studio-page=comfy-console] #main .ct-line [hidden],[data-studio-page=comfy-console] #main .ct-line .ct-native-session{display:none!important}
+[data-studio-page=comfy-console] #main .ct-line button{cursor:pointer}
+[data-studio-page=comfy-console] #main .ct-line button:disabled{opacity:.35;cursor:default;pointer-events:none}
+[data-studio-page=comfy-console] #main .ct-line .icon{display:none}
 /* sessions: words on the top line */
-:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line .ct-tabs{position:absolute;left:64px;right:64px;top:30px;display:flex;align-items:baseline;gap:26px;font-size:14px;color:var(--faint);z-index:5;white-space:nowrap}
-:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line .ct-tab-list{display:flex;align-items:baseline;gap:26px;min-width:0;overflow:hidden}
-:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line .comfy-terminal-session-row{display:inline-flex;align-items:baseline;gap:8px;color:var(--faint);transition:color .2s}
-:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line .comfy-terminal-session-row:hover{color:#fff}
-:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line .comfy-terminal-session-row[aria-pressed=true]{color:#fff;font-weight:600}
-:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line .comfy-terminal-session-row i{width:6px;height:6px;border-radius:50%;background:#ffffff30;align-self:center;transition:background .3s,box-shadow .3s}
-:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line .comfy-terminal-session-row:is([data-state=ready],[data-state=starting]) i{background:#cfe77a}
-:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line .comfy-terminal-session-row:is([data-state=running],[data-state=interrupting]) i{background:var(--lime);box-shadow:0 0 10px var(--lime);animation:ct-beat 1.4s ease-in-out infinite}
+[data-studio-page=comfy-console] #main .ct-line .ct-tabs{position:absolute;left:64px;right:64px;top:30px;display:flex;align-items:baseline;gap:26px;font-size:14px;color:var(--faint);z-index:5;white-space:nowrap}
+[data-studio-page=comfy-console] #main .ct-line .ct-tab-list{display:flex;align-items:baseline;gap:26px;min-width:0;overflow:hidden}
+[data-studio-page=comfy-console] #main .ct-line .comfy-terminal-session-row{display:inline-flex;align-items:baseline;gap:8px;color:var(--faint);transition:color .2s}
+[data-studio-page=comfy-console] #main .ct-line .comfy-terminal-session-row:hover{color:#fff}
+[data-studio-page=comfy-console] #main .ct-line .comfy-terminal-session-row[aria-pressed=true]{color:#fff;font-weight:600}
+[data-studio-page=comfy-console] #main .ct-line .comfy-terminal-session-row i{width:6px;height:6px;border-radius:50%;background:#ffffff30;align-self:center;transition:background .3s,box-shadow .3s}
+[data-studio-page=comfy-console] #main .ct-line .comfy-terminal-session-row:is([data-state=ready],[data-state=starting]) i{background:#cfe77a}
+[data-studio-page=comfy-console] #main .ct-line .comfy-terminal-session-row:is([data-state=running],[data-state=interrupting]) i{background:var(--lime);box-shadow:0 0 10px var(--lime);animation:ct-beat 1.4s ease-in-out infinite}
 @keyframes ct-beat{50%{opacity:.35}}
-:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line .comfy-terminal-session-row small{font-size:12px;font-weight:400;color:var(--faint)}
-:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line .comfy-terminal-session-row:not([data-state=ended]):not([data-state=running]) small{display:none}
-:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line .ct-tabs>[data-terminal-action=create]{color:var(--dim);transition:color .2s}
-:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line .ct-tabs>[data-terminal-action=create]::before{content:"+ "}
-:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line .ct-tabs>[data-terminal-action=create]:hover{color:#fff}
-:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line .ct-tabs>[data-terminal-action=create]:disabled{display:none}
-:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line .comfy-terminal-removed{position:relative;font-size:13px}
-:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line .comfy-terminal-removed>summary{cursor:pointer;color:var(--faint);list-style:none}
-:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line .comfy-terminal-removed>summary:hover{color:#fff}
-:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line .comfy-terminal-removed>div{position:absolute;left:-18px;top:30px;min-width:260px;padding:10px 18px;border-radius:16px;background:#1b1b20;box-shadow:0 18px 50px #000a}
-:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line .comfy-terminal-removed-row{display:flex;justify-content:space-between;gap:24px;padding:7px 0;color:#e9e8e2}
-:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line .comfy-terminal-removed-row button{color:var(--lime)}
-:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line .ct-where{margin-left:auto;font-family:var(--mono);font-size:12px;color:var(--faint);overflow:hidden;text-overflow:ellipsis;min-width:0}
+[data-studio-page=comfy-console] #main .ct-line .comfy-terminal-session-row small{font-size:12px;font-weight:400;color:var(--faint)}
+[data-studio-page=comfy-console] #main .ct-line .comfy-terminal-session-row:not([data-state=ended]):not([data-state=running]) small{display:none}
+[data-studio-page=comfy-console] #main .ct-line .ct-tabs>[data-terminal-action=create]{color:var(--dim);transition:color .2s}
+[data-studio-page=comfy-console] #main .ct-line .ct-tabs>[data-terminal-action=create]::before{content:"+ "}
+[data-studio-page=comfy-console] #main .ct-line .ct-tabs>[data-terminal-action=create]:hover{color:#fff}
+[data-studio-page=comfy-console] #main .ct-line .ct-tabs>[data-terminal-action=create]:disabled{display:none}
+[data-studio-page=comfy-console] #main .ct-line .comfy-terminal-removed{position:relative;font-size:13px}
+[data-studio-page=comfy-console] #main .ct-line .comfy-terminal-removed>summary{cursor:pointer;color:var(--faint);list-style:none}
+[data-studio-page=comfy-console] #main .ct-line .comfy-terminal-removed>summary:hover{color:#fff}
+[data-studio-page=comfy-console] #main .ct-line .comfy-terminal-removed>div{position:absolute;left:-18px;top:30px;min-width:260px;padding:10px 18px;border-radius:16px;background:#1b1b20;box-shadow:0 18px 50px #000a}
+[data-studio-page=comfy-console] #main .ct-line .comfy-terminal-removed-row{display:flex;justify-content:space-between;gap:24px;padding:7px 0;color:#e9e8e2}
+[data-studio-page=comfy-console] #main .ct-line .comfy-terminal-removed-row button{color:var(--lime)}
+[data-studio-page=comfy-console] #main .ct-line .ct-where{margin-left:auto;font-family:var(--mono);font-size:12px;color:var(--faint);overflow:hidden;text-overflow:ellipsis;min-width:0}
 /* the column */
-:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line .ct-col{position:absolute;left:50%;top:0;bottom:0;width:min(1120px,calc(100% - 128px));transform:translateX(-50%)}
-:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line .ct-flow{position:absolute;left:-24px;right:0;top:84px;bottom:252px;padding-left:24px;overflow:hidden auto;scrollbar-width:none;display:flex;flex-direction:column;-webkit-mask:linear-gradient(#0000,#000 22%);mask:linear-gradient(#0000,#000 22%);transition:opacity .5s}
-:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line .ct-flow::-webkit-scrollbar{display:none}
-:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line[data-ct-stage=empty] .ct-flow{opacity:0;pointer-events:none}
-:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line .ct-flow-pad{flex:1 0 60px}
-:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line .ct-flow>:not(.ct-flow-pad){flex:none}
-:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line .comfy-terminal-notice{font-size:13px;line-height:1.6;color:var(--dim);padding:6px 0;word-break:keep-all}
-:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line .comfy-terminal-session-divider{font-family:var(--mono);font-size:12px;color:#ffffff38;padding:6px 0 10px}
-:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line .comfy-terminal-records{display:block}
-:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line .ct-command-records-notice{font-size:12.5px;color:var(--faint);padding:6px 0}
-:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line .ct-legacy-output{font-size:13px;color:var(--faint);padding:6px 0}
-:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line .ct-legacy-output>summary,:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line .comfy-terminal-transcript>summary{cursor:pointer;font-size:12.5px;color:var(--faint);list-style:none}
-:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line .ct-legacy-output>summary:hover,:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line .comfy-terminal-transcript>summary:hover{color:#fff}
-:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line .comfy-terminal-transcript>summary{padding:10px 0 4px}
-:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line :is(.ct-legacy-output,.comfy-terminal-transcript) pre,:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line .ct-command-record pre{font-family:var(--mono);font-size:13.5px;line-height:1.75;color:#b9b8b1;white-space:pre-wrap;overflow-wrap:anywhere;user-select:text;-webkit-user-select:text}
-:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line .ct-command-record{display:grid;grid-template-columns:minmax(0,auto) 1fr;column-gap:14px;align-items:baseline;padding:12px 0 6px 22px;margin-left:-24px;border-left:2px solid #0000;transition:border-color .4s}
-:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line .ct-command-record>header{grid-column:1;display:flex;align-items:baseline;gap:12px;min-width:0;cursor:pointer}
-:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line .ct-command-record>header>span[aria-hidden]{display:none}
-:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line .ct-command-record code{font-family:var(--mono);font-size:19px;color:#fff;letter-spacing:-.01em;overflow-wrap:anywhere;transition:font-size .35s var(--e),color .3s;user-select:text;-webkit-user-select:text}
-:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line .ct-command-record [data-command-state]{font-size:13px;color:var(--lime);white-space:nowrap}
-:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line .ct-command-record>footer{grid-column:2;display:flex;gap:10px;font-size:13px;color:var(--faint);white-space:nowrap}
-:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line .ct-command-record>footer>:empty,:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line .ct-command-record [data-command-exit][data-code="0"]{display:none}
-:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line .ct-command-record>pre{grid-column:1/-1;margin-top:6px}
-:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line .ct-command-record>pre:empty{display:none}
-:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line .ct-command-record[data-shut=true]>pre{display:none}
-:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line .ct-command-record[data-shut=true] code{font-size:15px;color:var(--dim)}
-:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line .ct-command-record[data-shut=true]>header:hover code{color:#fff}
-:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line .ct-command-record[data-state=running]{border-left-color:var(--lime)}
-:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line .ct-command-record:is([data-state=failed],[data-state=interrupted]) code,:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line .ct-command-record:is([data-state=failed],[data-state=interrupted]) [data-command-exit]{color:var(--bad)}
-:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line .ct-command-record[data-state=failed][data-shut=true] code{color:#d98a80}
+[data-studio-page=comfy-console] #main .ct-line .ct-col{position:absolute;left:50%;top:0;bottom:0;width:min(1120px,calc(100% - 128px));transform:translateX(-50%)}
+[data-studio-page=comfy-console] #main .ct-line .ct-flow{position:absolute;left:-24px;right:0;top:84px;bottom:252px;padding-left:24px;overflow:hidden auto;scrollbar-width:none;display:flex;flex-direction:column;-webkit-mask:linear-gradient(#0000,#000 22%);mask:linear-gradient(#0000,#000 22%);transition:opacity .5s}
+[data-studio-page=comfy-console] #main .ct-line .ct-flow::-webkit-scrollbar{display:none}
+[data-studio-page=comfy-console] #main .ct-line[data-ct-stage=empty] .ct-flow{opacity:0;pointer-events:none}
+[data-studio-page=comfy-console] #main .ct-line .ct-flow-pad{flex:1 0 60px}
+[data-studio-page=comfy-console] #main .ct-line .ct-flow>:not(.ct-flow-pad){flex:none}
+[data-studio-page=comfy-console] #main .ct-line .comfy-terminal-notice{font-size:13px;line-height:1.6;color:var(--dim);padding:6px 0;word-break:keep-all}
+[data-studio-page=comfy-console] #main .ct-line .comfy-terminal-session-divider{font-family:var(--mono);font-size:12px;color:#ffffff38;padding:6px 0 10px}
+[data-studio-page=comfy-console] #main .ct-line .comfy-terminal-records{display:block}
+[data-studio-page=comfy-console] #main .ct-line .ct-command-records-notice{font-size:12.5px;color:var(--faint);padding:6px 0}
+[data-studio-page=comfy-console] #main .ct-line .ct-legacy-output{font-size:13px;color:var(--faint);padding:6px 0}
+[data-studio-page=comfy-console] #main .ct-line .ct-legacy-output>summary,[data-studio-page=comfy-console] #main .ct-line .comfy-terminal-transcript>summary{cursor:pointer;font-size:12.5px;color:var(--faint);list-style:none}
+[data-studio-page=comfy-console] #main .ct-line .ct-legacy-output>summary:hover,[data-studio-page=comfy-console] #main .ct-line .comfy-terminal-transcript>summary:hover{color:#fff}
+[data-studio-page=comfy-console] #main .ct-line .comfy-terminal-transcript>summary{padding:10px 0 4px}
+[data-studio-page=comfy-console] #main .ct-line :is(.ct-legacy-output,.comfy-terminal-transcript) pre,[data-studio-page=comfy-console] #main .ct-line .ct-command-record pre{font-family:var(--mono);font-size:13.5px;line-height:1.75;color:#b9b8b1;white-space:pre-wrap;overflow-wrap:anywhere;user-select:text;-webkit-user-select:text}
+[data-studio-page=comfy-console] #main .ct-line .ct-command-record{display:grid;grid-template-columns:minmax(0,auto) 1fr;column-gap:14px;align-items:baseline;padding:12px 0 6px 22px;margin-left:-24px;border-left:2px solid #0000;transition:border-color .4s}
+[data-studio-page=comfy-console] #main .ct-line .ct-command-record>header{grid-column:1;display:flex;align-items:baseline;gap:12px;min-width:0;cursor:pointer}
+[data-studio-page=comfy-console] #main .ct-line .ct-command-record>header>span[aria-hidden]{display:none}
+[data-studio-page=comfy-console] #main .ct-line .ct-command-record code{font-family:var(--mono);font-size:19px;color:#fff;letter-spacing:-.01em;overflow-wrap:anywhere;transition:font-size .35s var(--e),color .3s;user-select:text;-webkit-user-select:text}
+[data-studio-page=comfy-console] #main .ct-line .ct-command-record [data-command-state]{font-size:13px;color:var(--lime);white-space:nowrap}
+[data-studio-page=comfy-console] #main .ct-line .ct-command-record>footer{grid-column:2;display:flex;gap:10px;font-size:13px;color:var(--faint);white-space:nowrap}
+[data-studio-page=comfy-console] #main .ct-line .ct-command-record>footer>:empty,[data-studio-page=comfy-console] #main .ct-line .ct-command-record [data-command-exit][data-code="0"]{display:none}
+[data-studio-page=comfy-console] #main .ct-line .ct-command-record>pre{grid-column:1/-1;margin-top:6px}
+[data-studio-page=comfy-console] #main .ct-line .ct-command-record>pre:empty{display:none}
+[data-studio-page=comfy-console] #main .ct-line .ct-command-record[data-shut=true]>pre{display:none}
+[data-studio-page=comfy-console] #main .ct-line .ct-command-record[data-shut=true] code{font-size:15px;color:var(--dim)}
+[data-studio-page=comfy-console] #main .ct-line .ct-command-record[data-shut=true]>header:hover code{color:#fff}
+[data-studio-page=comfy-console] #main .ct-line .ct-command-record[data-state=running]{border-left-color:var(--lime)}
+[data-studio-page=comfy-console] #main .ct-line .ct-command-record:is([data-state=failed],[data-state=interrupted]) code,[data-studio-page=comfy-console] #main .ct-line .ct-command-record:is([data-state=failed],[data-state=interrupted]) [data-command-exit]{color:var(--bad)}
+[data-studio-page=comfy-console] #main .ct-line .ct-command-record[data-state=failed][data-shut=true] code{color:#d98a80}
 /* the one line */
-:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line .ct-bottom{position:absolute;left:0;right:0;top:calc(100% - 204px);transition:top .7s var(--e),transform .7s var(--e)}
-:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line[data-ct-stage=empty] .ct-bottom{top:50%;transform:translateY(-50%)}
-:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line .ct-hello{font-size:clamp(38px,3.6cqw,64px);font-weight:740;letter-spacing:-.045em;line-height:1.1;color:#f3f2ec;height:0;opacity:0;overflow:hidden;white-space:nowrap;transition:opacity .3s,height .5s var(--e),margin .5s}
-:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line .ct-hello-sub{font-size:16px;line-height:24px;color:var(--dim);height:0;opacity:0;overflow:hidden;word-break:keep-all;transition:opacity .3s,height .5s var(--e),margin .5s}
-:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line[data-ct-stage=empty] .ct-hello{height:1.1em;opacity:1;margin-bottom:14px}
-:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line[data-ct-stage=empty] .ct-hello-sub{height:24px;opacity:1;margin-bottom:34px}
-:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line .ct-follow{position:absolute;right:28px;top:-34px;font-size:13px;color:var(--lime);cursor:pointer;transition:opacity .2s}
-:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line .ct-follow input{display:none}
-:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line .ct-follow:has(input:checked),:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line[data-ct-stage=empty] .ct-follow{opacity:0;pointer-events:none}
-:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line .comfy-error{position:absolute;left:28px;right:150px;top:-34px;font-size:13px;line-height:1.5;color:var(--bad);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line .ct-field{display:flex;align-items:center;gap:14px;height:72px;padding:0 12px 0 28px;border-radius:36px;background:#ffffff0c;transition:background .25s,box-shadow .25s}
-:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line .ct-field:focus-within{background:#ffffff14;box-shadow:0 0 0 1px #ffffff1c}
-:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line .ct-mark{font-family:var(--mono);font-size:20px;color:var(--lime);transition:color .3s}
-:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line .ct-mark::before{content:"›"}
-:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line[data-ct-mode=reply] .ct-mark{color:var(--ask)}
-:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line[data-ct-mode=reply] .ct-mark::before{content:"↳"}
-:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line[data-ct-mode=closed] .ct-mark,:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line[data-ct-mode=wait] .ct-mark{color:#ffffff30}
-:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line .ct-field input{flex:1;min-width:0;height:100%;color:#fff;font-family:var(--mono);font-size:19px;caret-color:var(--lime);cursor:text}
-:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line[data-ct-mode=reply] .ct-field input{caret-color:var(--ask)}
-:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line .ct-field input::placeholder{color:#ffffff40;font-family:Pretendard,"Noto Sans KR",Inter,system-ui,sans-serif;font-size:16px}
-:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line .ct-field input:disabled{cursor:default}
-:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line .ct-field .button{display:inline-flex;align-items:center;justify-content:center;height:48px;padding:0 26px;border-radius:24px;font-size:15px;white-space:nowrap;transition:transform .3s var(--e),background .3s,opacity .2s}
-:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line .ct-field .button.primary{background:var(--lime);color:#111;font-weight:700}
-:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line .ct-field .button.primary:hover{transform:scale(1.04)}
-:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line[data-ct-mode=reply] .ct-field .ct-go{background:var(--ask)}
-:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line .ct-field .ct-stop{color:var(--bad);padding:0 22px}
-:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line .ct-field .ct-stop:hover{background:#ff8f8018}
-:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line .ct-field .ct-stop:disabled,:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line .ct-field .ct-open:disabled{display:none}
-:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line[data-ct-mode=closed] .ct-field .ct-go,:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line[data-ct-mode=wait] .ct-field .ct-go{display:none}
-:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line:not([data-ct-mode=closed]) .ct-field .ct-open{display:none}
+[data-studio-page=comfy-console] #main .ct-line .ct-bottom{position:absolute;left:0;right:0;top:calc(100% - 204px);transition:top .7s var(--e),transform .7s var(--e)}
+[data-studio-page=comfy-console] #main .ct-line[data-ct-stage=empty] .ct-bottom{top:50%;transform:translateY(-50%)}
+[data-studio-page=comfy-console] #main .ct-line .ct-hello{font-size:clamp(38px,3.6cqw,64px);font-weight:740;letter-spacing:-.045em;line-height:1.1;color:#f3f2ec;height:0;opacity:0;overflow:hidden;white-space:nowrap;transition:opacity .3s,height .5s var(--e),margin .5s}
+[data-studio-page=comfy-console] #main .ct-line .ct-hello-sub{font-size:16px;line-height:24px;color:var(--dim);height:0;opacity:0;overflow:hidden;word-break:keep-all;transition:opacity .3s,height .5s var(--e),margin .5s}
+[data-studio-page=comfy-console] #main .ct-line[data-ct-stage=empty] .ct-hello{height:1.1em;opacity:1;margin-bottom:14px}
+[data-studio-page=comfy-console] #main .ct-line[data-ct-stage=empty] .ct-hello-sub{height:24px;opacity:1;margin-bottom:34px}
+[data-studio-page=comfy-console] #main .ct-line .ct-follow{position:absolute;right:28px;top:-34px;font-size:13px;color:var(--lime);cursor:pointer;transition:opacity .2s}
+[data-studio-page=comfy-console] #main .ct-line .ct-follow input{display:none}
+[data-studio-page=comfy-console] #main .ct-line .ct-follow:has(input:checked),[data-studio-page=comfy-console] #main .ct-line[data-ct-stage=empty] .ct-follow{opacity:0;pointer-events:none}
+[data-studio-page=comfy-console] #main .ct-line .comfy-error{position:absolute;left:28px;right:150px;top:-34px;font-size:13px;line-height:1.5;color:var(--bad);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+[data-studio-page=comfy-console] #main .ct-line .ct-field{display:flex;align-items:center;gap:14px;height:72px;padding:0 12px 0 28px;border-radius:36px;background:#ffffff0c;transition:background .25s,box-shadow .25s}
+[data-studio-page=comfy-console] #main .ct-line .ct-field:focus-within{background:#ffffff14;box-shadow:0 0 0 1px #ffffff1c}
+[data-studio-page=comfy-console] #main .ct-line .ct-mark{font-family:var(--mono);font-size:20px;color:var(--lime);transition:color .3s}
+[data-studio-page=comfy-console] #main .ct-line .ct-mark::before{content:"›"}
+[data-studio-page=comfy-console] #main .ct-line[data-ct-mode=reply] .ct-mark{color:var(--ask)}
+[data-studio-page=comfy-console] #main .ct-line[data-ct-mode=reply] .ct-mark::before{content:"↳"}
+[data-studio-page=comfy-console] #main .ct-line[data-ct-mode=closed] .ct-mark,[data-studio-page=comfy-console] #main .ct-line[data-ct-mode=wait] .ct-mark{color:#ffffff30}
+[data-studio-page=comfy-console] #main .ct-line .ct-field input{flex:1;min-width:0;height:100%;color:#fff;font-family:var(--mono);font-size:19px;caret-color:var(--lime);cursor:text}
+[data-studio-page=comfy-console] #main .ct-line[data-ct-mode=reply] .ct-field input{caret-color:var(--ask)}
+[data-studio-page=comfy-console] #main .ct-line .ct-field input::placeholder{color:#ffffff40;font-family:Pretendard,"Noto Sans KR",Inter,system-ui,sans-serif;font-size:16px}
+[data-studio-page=comfy-console] #main .ct-line .ct-field input:disabled{cursor:default}
+[data-studio-page=comfy-console] #main .ct-line .ct-field .button{display:inline-flex;align-items:center;justify-content:center;height:48px;padding:0 26px;border-radius:24px;font-size:15px;white-space:nowrap;transition:transform .3s var(--e),background .3s,opacity .2s}
+[data-studio-page=comfy-console] #main .ct-line .ct-field .button.primary{background:var(--lime);color:#111;font-weight:700}
+[data-studio-page=comfy-console] #main .ct-line .ct-field .button.primary:hover{transform:scale(1.04)}
+[data-studio-page=comfy-console] #main .ct-line[data-ct-mode=reply] .ct-field .ct-go{background:var(--ask)}
+[data-studio-page=comfy-console] #main .ct-line .ct-field .ct-stop{color:var(--bad);padding:0 22px}
+[data-studio-page=comfy-console] #main .ct-line .ct-field .ct-stop:hover{background:#ff8f8018}
+[data-studio-page=comfy-console] #main .ct-line .ct-field .ct-stop:disabled,[data-studio-page=comfy-console] #main .ct-line .ct-field .ct-open:disabled{display:none}
+[data-studio-page=comfy-console] #main .ct-line[data-ct-mode=closed] .ct-field .ct-go,[data-studio-page=comfy-console] #main .ct-line[data-ct-mode=wait] .ct-field .ct-go{display:none}
+[data-studio-page=comfy-console] #main .ct-line:not([data-ct-mode=closed]) .ct-field .ct-open{display:none}
 /* what you could say */
-:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line .ct-say{display:flex;flex-wrap:wrap;align-items:baseline;gap:8px 26px;margin:20px 28px 0;min-height:26px;font-size:14px;color:var(--faint);transition:opacity .3s}
-:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line .ct-say-label{color:#ffffff38}
-:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line .ct-say button{color:var(--dim);transition:color .2s,transform .3s var(--e)}
-:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line .ct-say button:hover{color:#fff;transform:translateY(-1px)}
-:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line .ct-saved{display:contents}
-:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line .comfy-terminal-saved-row{display:inline-flex;align-items:baseline;gap:4px}
-:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line .comfy-terminal-saved-row [data-terminal-use]{color:#cfe77a}
-:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line .comfy-terminal-saved-row [data-terminal-delete]{width:16px;text-align:center;color:var(--faint);opacity:0;transition:opacity .2s}
-:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line .comfy-terminal-saved-row:hover [data-terminal-delete],:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line .comfy-terminal-saved-row [data-terminal-delete]:focus-visible{opacity:1}
-:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line .comfy-terminal-saved-row [data-terminal-delete]:hover{color:var(--bad)}
-:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line .ct-say .ct-save{color:var(--faint)}
-:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line:is([data-ct-mode=reply],[data-ct-mode=wait]) .ct-say{opacity:0;pointer-events:none}
-:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line .ct-foot{display:flex;flex-wrap:wrap;gap:6px 22px;margin:20px 28px 0;font-size:12.5px;color:#ffffff30}
-:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line .ct-foot button{color:#ffffff60;transition:color .2s}
-:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line .ct-foot button:hover{color:#fff}
-:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line .ct-foot button:disabled{display:none}
-:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line .comfy-terminal-help{position:absolute;right:20px;bottom:calc(100% + 14px);width:min(520px,calc(100% - 40px));padding:20px 24px;border-radius:20px;background:#1b1b20;box-shadow:0 22px 60px #000b;font-size:13.5px;line-height:1.65;color:#cfcec8;z-index:6}
-:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line .comfy-terminal-help:not([open]){display:none}
-:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line .comfy-terminal-help>summary{display:none}
-:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line .comfy-terminal-help>p+p{margin-top:8px}
-:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line :is(button,summary,input):focus-visible{outline:2px solid #ffffff70;outline-offset:4px;border-radius:8px}
-:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line .ct-field input:focus-visible{outline:0}
-@container (max-width:1100px){:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line .ct-tabs{left:36px;right:36px}:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line .ct-col{width:calc(100% - 72px)}:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line .ct-where{display:none}}
-@container (max-height:760px){:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line .ct-flow{top:70px}:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line[data-ct-stage=empty] .ct-hello-sub{margin-bottom:24px}}
-@container (min-height:1300px){:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line .ct-col{width:min(1400px,calc(100% - 128px))}:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line .ct-tabs{font-size:16px}:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line .ct-where{font-size:14px}:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line .ct-hello-sub{font-size:20px}:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line .ct-field{height:86px;border-radius:43px;padding-left:34px}:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line .ct-field input{font-size:22px}:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line .ct-field input::placeholder{font-size:19px}:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line .ct-field .button{height:60px;border-radius:30px;font-size:18px;padding:0 32px}:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line .ct-say{font-size:17px}:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line .ct-foot{font-size:14.5px}:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line .ct-command-record code{font-size:22px}:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line .ct-command-record[data-shut=true] code{font-size:17px}:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line :is(.ct-legacy-output,.comfy-terminal-transcript) pre,:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line .ct-command-record pre{font-size:16px}:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line .ct-bottom{top:calc(100% - 250px)}:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line .ct-flow{bottom:280px}}
-:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line .ct-reply{position:absolute;left:28px;right:160px;top:-34px;display:flex;gap:14px;align-items:baseline;font-size:13px;color:var(--ask);white-space:nowrap;overflow:hidden}
-:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line .ct-reply small{color:var(--faint);overflow:hidden;text-overflow:ellipsis}
-:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line .ct-bottom:has(.ct-reply:not([hidden])) .comfy-error{top:-58px}
-:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line .ct-command-record>header{grid-row:1}
-:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line .ct-command-record>footer{grid-row:1}
-:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line .ct-command-record>pre{grid-row:2}
-:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line .ct-command-record [data-command-time]{display:none}
-:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line .ct-command-record[data-state=interrupted] [data-command-exit]{display:none}
-:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line .ct-command-record[data-state=interrupted] [data-command-state]{color:var(--bad)}
-:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line .ct-hint{position:absolute;left:28px;right:28px;top:-34px;display:flex;gap:14px;align-items:baseline;font-size:13px;color:#ffc765;white-space:nowrap;overflow:hidden}
-:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line .ct-hint b{color:var(--lime);font-weight:600}
-:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line .ct-hint:hover b{text-decoration:underline}
-:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line .ct-bottom:has(.ct-hint:not([hidden])) :is(.ct-follow,.comfy-error){top:-58px}
-:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line .ct-tabs>[data-terminal-action=create]{display:none}
-:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line .comfy-terminal-saved-row [data-terminal-delete]>*{display:none}
-:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line .comfy-terminal-saved-row [data-terminal-delete]::after{content:"×";font-size:16px;line-height:1}
-:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-console] #main .ct-line .comfy-terminal-saved-row [data-terminal-delete]{cursor:pointer}
+[data-studio-page=comfy-console] #main .ct-line .ct-say{display:flex;flex-wrap:wrap;align-items:baseline;gap:8px 26px;margin:20px 28px 0;min-height:26px;font-size:14px;color:var(--faint);transition:opacity .3s}
+[data-studio-page=comfy-console] #main .ct-line .ct-say-label{color:#ffffff38}
+[data-studio-page=comfy-console] #main .ct-line .ct-say button{color:var(--dim);transition:color .2s,transform .3s var(--e)}
+[data-studio-page=comfy-console] #main .ct-line .ct-say button:hover{color:#fff;transform:translateY(-1px)}
+[data-studio-page=comfy-console] #main .ct-line .ct-saved{display:contents}
+[data-studio-page=comfy-console] #main .ct-line .comfy-terminal-saved-row{display:inline-flex;align-items:baseline;gap:4px}
+[data-studio-page=comfy-console] #main .ct-line .comfy-terminal-saved-row [data-terminal-use]{color:#cfe77a}
+[data-studio-page=comfy-console] #main .ct-line .comfy-terminal-saved-row [data-terminal-delete]{width:16px;text-align:center;color:var(--faint);opacity:0;transition:opacity .2s}
+[data-studio-page=comfy-console] #main .ct-line .comfy-terminal-saved-row:hover [data-terminal-delete],[data-studio-page=comfy-console] #main .ct-line .comfy-terminal-saved-row [data-terminal-delete]:focus-visible{opacity:1}
+[data-studio-page=comfy-console] #main .ct-line .comfy-terminal-saved-row [data-terminal-delete]:hover{color:var(--bad)}
+[data-studio-page=comfy-console] #main .ct-line .ct-say .ct-save{color:var(--faint)}
+[data-studio-page=comfy-console] #main .ct-line:is([data-ct-mode=reply],[data-ct-mode=wait]) .ct-say{opacity:0;pointer-events:none}
+[data-studio-page=comfy-console] #main .ct-line .ct-foot{display:flex;flex-wrap:wrap;gap:6px 22px;margin:20px 28px 0;font-size:12.5px;color:#ffffff30}
+[data-studio-page=comfy-console] #main .ct-line .ct-foot button{color:#ffffff60;transition:color .2s}
+[data-studio-page=comfy-console] #main .ct-line .ct-foot button:hover{color:#fff}
+[data-studio-page=comfy-console] #main .ct-line .ct-foot button:disabled{display:none}
+[data-studio-page=comfy-console] #main .ct-line .comfy-terminal-help{position:absolute;right:20px;bottom:calc(100% + 14px);width:min(520px,calc(100% - 40px));padding:20px 24px;border-radius:20px;background:#1b1b20;box-shadow:0 22px 60px #000b;font-size:13.5px;line-height:1.65;color:#cfcec8;z-index:6}
+[data-studio-page=comfy-console] #main .ct-line .comfy-terminal-help:not([open]){display:none}
+[data-studio-page=comfy-console] #main .ct-line .comfy-terminal-help>summary{display:none}
+[data-studio-page=comfy-console] #main .ct-line .comfy-terminal-help>p+p{margin-top:8px}
+[data-studio-page=comfy-console] #main .ct-line :is(button,summary,input):focus-visible{outline:2px solid #ffffff70;outline-offset:4px;border-radius:8px}
+[data-studio-page=comfy-console] #main .ct-line .ct-field input:focus-visible{outline:0}
+@container (max-width:1100px){[data-studio-page=comfy-console] #main .ct-line .ct-tabs{left:36px;right:36px}[data-studio-page=comfy-console] #main .ct-line .ct-col{width:calc(100% - 72px)}[data-studio-page=comfy-console] #main .ct-line .ct-where{display:none}}
+@container (max-height:760px){[data-studio-page=comfy-console] #main .ct-line .ct-flow{top:70px}[data-studio-page=comfy-console] #main .ct-line[data-ct-stage=empty] .ct-hello-sub{margin-bottom:24px}}
+@container (min-height:1300px){[data-studio-page=comfy-console] #main .ct-line .ct-col{width:min(1400px,calc(100% - 128px))}[data-studio-page=comfy-console] #main .ct-line .ct-tabs{font-size:16px}[data-studio-page=comfy-console] #main .ct-line .ct-where{font-size:14px}[data-studio-page=comfy-console] #main .ct-line .ct-hello-sub{font-size:20px}[data-studio-page=comfy-console] #main .ct-line .ct-field{height:86px;border-radius:43px;padding-left:34px}[data-studio-page=comfy-console] #main .ct-line .ct-field input{font-size:22px}[data-studio-page=comfy-console] #main .ct-line .ct-field input::placeholder{font-size:19px}[data-studio-page=comfy-console] #main .ct-line .ct-field .button{height:60px;border-radius:30px;font-size:18px;padding:0 32px}[data-studio-page=comfy-console] #main .ct-line .ct-say{font-size:17px}[data-studio-page=comfy-console] #main .ct-line .ct-foot{font-size:14.5px}[data-studio-page=comfy-console] #main .ct-line .ct-command-record code{font-size:22px}[data-studio-page=comfy-console] #main .ct-line .ct-command-record[data-shut=true] code{font-size:17px}[data-studio-page=comfy-console] #main .ct-line :is(.ct-legacy-output,.comfy-terminal-transcript) pre,[data-studio-page=comfy-console] #main .ct-line .ct-command-record pre{font-size:16px}[data-studio-page=comfy-console] #main .ct-line .ct-bottom{top:calc(100% - 250px)}[data-studio-page=comfy-console] #main .ct-line .ct-flow{bottom:280px}}
+[data-studio-page=comfy-console] #main .ct-line .ct-reply{position:absolute;left:28px;right:160px;top:-34px;display:flex;gap:14px;align-items:baseline;font-size:13px;color:var(--ask);white-space:nowrap;overflow:hidden}
+[data-studio-page=comfy-console] #main .ct-line .ct-reply small{color:var(--faint);overflow:hidden;text-overflow:ellipsis}
+[data-studio-page=comfy-console] #main .ct-line .ct-bottom:has(.ct-reply:not([hidden])) .comfy-error{top:-58px}
+[data-studio-page=comfy-console] #main .ct-line .ct-command-record>header{grid-row:1}
+[data-studio-page=comfy-console] #main .ct-line .ct-command-record>footer{grid-row:1}
+[data-studio-page=comfy-console] #main .ct-line .ct-command-record>pre{grid-row:2}
+[data-studio-page=comfy-console] #main .ct-line .ct-command-record [data-command-time]{display:none}
+[data-studio-page=comfy-console] #main .ct-line .ct-command-record[data-state=interrupted] [data-command-exit]{display:none}
+[data-studio-page=comfy-console] #main .ct-line .ct-command-record[data-state=interrupted] [data-command-state]{color:var(--bad)}
+[data-studio-page=comfy-console] #main .ct-line .ct-hint{position:absolute;left:28px;right:28px;top:-34px;display:flex;gap:14px;align-items:baseline;font-size:13px;color:#ffc765;white-space:nowrap;overflow:hidden}
+[data-studio-page=comfy-console] #main .ct-line .ct-hint b{color:var(--lime);font-weight:600}
+[data-studio-page=comfy-console] #main .ct-line .ct-hint:hover b{text-decoration:underline}
+[data-studio-page=comfy-console] #main .ct-line .ct-bottom:has(.ct-hint:not([hidden])) :is(.ct-follow,.comfy-error){top:-58px}
+[data-studio-page=comfy-console] #main .ct-line .ct-tabs>[data-terminal-action=create]{display:none}
+[data-studio-page=comfy-console] #main .ct-line .comfy-terminal-saved-row [data-terminal-delete]>*{display:none}
+[data-studio-page=comfy-console] #main .ct-line .comfy-terminal-saved-row [data-terminal-delete]::after{content:"×";font-size:16px;line-height:1}
+[data-studio-page=comfy-console] #main .ct-line .comfy-terminal-saved-row [data-terminal-delete]{cursor:pointer}

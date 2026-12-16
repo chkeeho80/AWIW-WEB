@@ -16,9 +16,10 @@ import { CREATIVE_CAPABILITY, APP_CAPABILITY, expandMcpCapabilities, normalizeMc
 import { partnerToolCount, capabilityCatalog } from '../mcp/permission-catalog.mjs';
 import { PARTNER_PROFILE } from '../mcp/profiles.mjs';
 import { localAppMcpConfiguration } from '../mcp/local-app-connection.mjs';
+import { fail as appFail } from './app-error.mjs';
 
 const execute = promisify(execFile);
-const fail = (statusCode, code, message) => Object.assign(new Error(message), { statusCode, code });
+const fail = (statusCode, code, message) => appFail(statusCode, message, code);
 const tunnelIdPattern = /^tunnel_[a-f0-9]{32}$/;
 const osEnvironment = new Set(['SYSTEMROOT', 'WINDIR', 'PATH', 'PATHEXT', 'TEMP', 'TMP', 'USERPROFILE', 'HOME', 'LOCALAPPDATA', 'APPDATA', 'PROGRAMDATA', 'COMSPEC', 'LANG', 'LC_ALL']);
 

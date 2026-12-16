@@ -4,11 +4,12 @@ import { galleryMetadataRevisionSql } from './gallery-metadata.mjs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { relativeKey as relativeKeyOf } from './file-paths.mjs';
+import { fail as failure } from './app-error.mjs';
+export { failure };
 
 export const IMAGE_MIME={'.png':'image/png','.jpg':'image/jpeg','.jpeg':'image/jpeg','.webp':'image/webp','.avif':'image/avif'};
 export const MIME={...AUDIO_MIME,...IMAGE_MIME,'.mp4':'video/mp4','.webm':'video/webm','.mov':'video/quicktime','.m4v':'video/mp4','.mkv':'video/x-matroska','.avi':'video/x-msvideo'};
 export const key=p=>process.platform==='win32'?path.resolve(p).toLowerCase():path.resolve(p);
-export const failure=(statusCode,message)=>Object.assign(new Error(message),{statusCode});
 // One way to put a file on the list, whoever adds it (a folder read, a saved picture, a saved film or song):
 // the same key, file name, folder and format (.jpeg is kept as jpg, as folder reads always did).
 export const fileFormat=relative=>{const ext=path.extname(relative).slice(1).toLowerCase();return ext==='jpeg'?'jpg':ext;};

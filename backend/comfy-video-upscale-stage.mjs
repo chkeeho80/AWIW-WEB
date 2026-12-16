@@ -2,8 +2,9 @@ import {copyFile,lstat,mkdir,realpath,unlink} from 'node:fs/promises';
 import {constants} from 'node:fs';
 import {randomUUID} from 'node:crypto';
 import {isAbsolute,join,parse,resolve} from 'node:path';
+import { fail as appFail } from './app-error.mjs';
 
-const fail=(statusCode,message)=>Object.assign(new Error(message),{statusCode,code:'video_upscale_stage_invalid'});
+const fail = (statusCode,message) => appFail(statusCode, message, 'video_upscale_stage_invalid');
 const key=value=>process.platform==='win32'?resolve(value).toLowerCase():resolve(value);
 const directoryIdentity=stat=>[stat.dev,stat.ino,stat.birthtimeNs].join(':');
 const fileIdentity=stat=>[stat.dev,stat.ino,stat.size,stat.mtimeNs,stat.ctimeNs].join(':');

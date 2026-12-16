@@ -1,4 +1,4 @@
-const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
+import { fail } from './app-error.mjs';
 const plain = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const uuid = value => typeof value === 'string' && /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(value);
 const text = (value, maximum, label, fallback = '') => {

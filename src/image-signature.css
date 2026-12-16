@@ -1,5 +1,5 @@
 /* The picture editor's 서명 tool: the column of words beside the picture, and the signature lying on the picture. */
-:root[data-ui=studio][data-ui-viewport=wide] #main .ipp-workspace[data-ipp-layout="14b"] .ipp-owned-inspector.ipp-sig-inspector { width:min(400px,calc(100% - var(--es-words-l,0px) - 36px)); }
+[data-ui-viewport=wide] #main .ipp-workspace[data-ipp-layout="14b"] .ipp-owned-inspector.ipp-sig-inspector { width:min(400px,calc(100% - var(--es-words-l,0px) - 36px)); }
 #main .ipp-sig-inspector { --isg-accent:var(--accent,#d4f25a); --isg-muted:var(--es-quiet,#a6a6ad); width:400px; overflow:hidden auto; scrollbar-width:none; padding-bottom:4px; color:var(--ink); }
 #main .ipp-sig-inspector[hidden] { display:none !important; }
 #main .ipp-sig-inspector button { font:inherit; color:inherit; background:none; border:0; padding:0; cursor:pointer; min-height:0; box-shadow:none; }

@@ -9,9 +9,9 @@ import { audioMixPlan } from './comfy-video-audio-filter.mjs';
 import { normalizeAudioCues, audioCuesMixPlan } from './comfy-video-audio-cues.mjs';
 import { normalizeVideoColorTransform, videoColorTransformFilter } from './comfy-video-color-transform.mjs';
 import { VIDEO_UPSCALE_RTX_ENGINE, videoUpscaleProcessing, videoUpscaleLimits, videoUpscaleGeometry } from './comfy-video-upscale-workflow.mjs';
+import { fail } from './app-error.mjs';
 
 const require = createRequire(import.meta.url);
-const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const plain = value => Boolean(value && typeof value === 'object' && !Array.isArray(value));
 const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 const rate = value => { const [a, b = 1] = String(value || 0).split('/').map(Number); return a / b; };

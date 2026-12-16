@@ -1,7 +1,6 @@
-import { getLocale } from './i18n.js';
+import { koEn as L } from './i18n.js';
 import { topicName, valueName, reasonLabel } from './reminique-labels.js';
 
-const L=(ko,en)=>getLocale()==='ko'?ko:en;
 function questionText(q) {
   const warm=q.voice==='answered';
   if (warm && q.action==='delete') return L('이번엔 어떤 이유로 지웠는지 들려줄래요?','Would you like to share what led you to delete it this time?');

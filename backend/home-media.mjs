@@ -6,6 +6,7 @@ import { reviewVoice } from './reminique-voice.mjs';
 import { reviewSfx } from './reminique-sfx.mjs';
 import { VOICE_TTS_LANGUAGES } from './voice-runtime.mjs';
 import { normalizeVoiceRequest } from './voice-request.mjs';
+import { fail } from './app-error.mjs';
 
 // Home's one-shot making for everything that is not a still picture: a video,
 // a song, a sound effect or a spoken line. Each kind uses the app's existing
@@ -39,7 +40,6 @@ export const HOME_VOICES = Object.freeze([
 ]);
 const ACTIVE = ['downloading', 'preparing', 'generating', 'saving', 'aligning'];
 const DONE = ['complete', 'failed', 'canceled', 'cancelled', 'interrupted', 'error', 'unknown'];
-const fail = (statusCode, message, code) => Object.assign(new Error(message), { statusCode, code });
 const owned = status => status === 'verified' || status === 'present';
 const clamp = (value, low, high) => Math.min(high, Math.max(low, value));
 const fileUrl = assetId => '/api/gallery/images/' + encodeURIComponent(assetId) + '/file';

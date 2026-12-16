@@ -1,10 +1,10 @@
 
 /* Model Hub fills the page: no top bar, no page heading. Its own look lives in comfy-model-hub.css. */
-:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-model-hub] #app-header{display:none}
-:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-model-hub] .comfy-live{background:#0b0b0d;padding:0;gap:0}
-:root[data-ui=studio][data-ui][data-ui][data-studio-page=comfy-model-hub] [data-comfy-component]{display:flex;flex:1;min-height:0;min-width:0;padding:0;overflow:hidden}
+[data-studio-page=comfy-model-hub] #app-header{display:none}
+[data-studio-page=comfy-model-hub] .comfy-live{background:#0b0b0d;padding:0;gap:0}
+[data-studio-page=comfy-model-hub] [data-comfy-component]{display:flex;flex:1;min-height:0;min-width:0;padding:0;overflow:hidden}
 /* The close button of the Model Hub windows is the word Close, like the other ComfyUI windows. */
-:root[data-ui=studio][data-ui][data-ui] #main dialog:is(.mh-review,.mh-info-dialog)>header button.mhx-rv-close{width:auto;height:auto;border-radius:0;background:none;font-size:0;color:#96958e;transform:none}
-:root[data-ui=studio][data-ui][data-ui] #main dialog:is(.mh-review,.mh-info-dialog)>header button.mhx-rv-close::after{content:attr(aria-label);font-size:14px}
-:root[data-ui=studio][data-ui][data-ui] #main dialog:is(.mh-review,.mh-info-dialog)>header button.mhx-rv-close:hover{background:none;color:#fff;transform:none}
-:root[data-ui=studio][data-ui][data-ui] #main dialog:is(.mh-review,.mh-info-dialog)>header button.mhx-rv-close:focus-visible{outline:0;color:#fff}
+#main dialog:is(.mh-review,.mh-info-dialog)>header button.mhx-rv-close{width:auto;height:auto;border-radius:0;background:none;font-size:0;color:#96958e;transform:none}
+#main dialog:is(.mh-review,.mh-info-dialog)>header button.mhx-rv-close::after{content:attr(aria-label);font-size:14px}
+#main dialog:is(.mh-review,.mh-info-dialog)>header button.mhx-rv-close:hover{background:none;color:#fff;transform:none}
+#main dialog:is(.mh-review,.mh-info-dialog)>header button.mhx-rv-close:focus-visible{outline:0;color:#fff}

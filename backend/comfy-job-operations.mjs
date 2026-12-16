@@ -1,7 +1,10 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { snapshotComfyWorkflow } from './comfy-workflow-validation.mjs';
+import { fail } from './app-error.mjs';
+import { waitForCaller } from './wait-for-caller.mjs';
+// What a caller is told when it stops waiting (the work itself goes on).
+const STOPPED_WAITING = 'The wait was canceled. An accepted ComfyUI job continues.';
 
-const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const plain = value => value && typeof value === 'object' && [Object.prototype, null].includes(Object.getPrototypeOf(value))
   && Reflect.ownKeys(value).every(key => typeof key === 'string')
   && Object.values(Object.getOwnPropertyDescriptors(value)).every(field => field.enumerable && Object.hasOwn(field, 'value'));
@@ -28,17 +31,6 @@ function callerSignal(options) {
   if (signal !== undefined && !(signal instanceof AbortSignal)) throw fail(400, 'Use an AbortSignal for job operations.');
   if (signal?.aborted) throw fail(499, 'The job request was canceled.');
   return signal;
-}
-function waitForCaller(operation, signal) {
-  if (!signal) return operation;
-  return new Promise((resolve, reject) => {
-    let settled = false;
-    const finish = (callback, value) => { if (settled) return; settled = true; signal.removeEventListener('abort', abort); callback(value); };
-    const abort = () => finish(reject, fail(499, 'The wait was canceled. An accepted ComfyUI job continues.'));
-    signal.addEventListener('abort', abort, { once: true });
-    operation.then(value => finish(resolve, value), error => finish(reject, error));
-    if (signal.aborted) abort();
-  });
 }
 
 function progressSummary(progress) {
@@ -79,7 +71,7 @@ export function createComfyJobOperations({ getState, getEnvironment, save, submi
   function run(operation, signal) {
     const call = Promise.resolve().then(operation); admitted.add(call);
     void call.finally(() => admitted.delete(call)).catch(() => {});
-    return waitForCaller(call, signal);
+    return waitForCaller(call, signal, STOPPED_WAITING);
   }
   async function observe(item, jobs) {
     if (!jobs.length) return new Map();
@@ -145,7 +137,7 @@ export function createComfyJobOperations({ getState, getEnvironment, save, submi
       const key = JSON.stringify([environmentId, requestId]);
       const previous = getState().jobs.find(job => job.environmentId === environmentId && job.requestId === requestId);
       if (previous && previous.requestFingerprint !== fingerprint) throw fail(409, 'This request ID was already used for different workflow inputs.');
-      if (pending.has(key)) return waitForCaller(pending.get(key).then(result => ({ ...result, reused: true })), signal);
+      if (pending.has(key)) return waitForCaller(pending.get(key).then(result => ({ ...result, reused: true })), signal, STOPPED_WAITING);
       if (previous) {
         if (!previous.promptId) throw fail(409, 'The earlier submission has no confirmed prompt ID. Inspect its request ID in AWIW job history before starting another generation.');
         return { job: summary(previous), reused: true };
@@ -179,7 +171,7 @@ export function createComfyJobOperations({ getState, getEnvironment, save, submi
         }
       });
       pending.set(key, call); void call.finally(() => pending.delete(key)).catch(() => {});
-      return waitForCaller(call, signal);
+      return waitForCaller(call, signal, STOPPED_WAITING);
     },
     async cancel(environmentId, promptId, options = {}) {
       const item = environment(environmentId), signal = callerSignal(options), job = owned(environmentId, promptId);

@@ -4,8 +4,8 @@ import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypt
 import { DatabaseSync } from 'node:sqlite';
 import { MODEL_EXTENSIONS } from './metadata.mjs';
 import { containsPath as inside, fileSignature as signature, fileIdentity as identity } from './file-paths.mjs';
+import { fail } from './app-error.mjs';
 
-const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const unverifiedRecovery = message => Object.assign(fail(409,message),{modelFileUnverified:true});
 const key = value => path.resolve(value).toLocaleLowerCase('en-US');
 const contentFacts = stat => [stat.dev,stat.ino,stat.size,stat.mtimeNs].map(String).join(':');

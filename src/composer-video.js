@@ -10,7 +10,7 @@ import { createSingleVideoControls } from './composer-video-single.js';
 import { isReadOnlyVideoProject, videoArchiveItems, renderVideoArchive } from './composer-video-archive.js';
 import { renderVideoComposerShell } from './composer-video-shell.js';
 import { placeVideoPromptDock } from './composer-video-layout.js';
-import { logicalRect, logicalViewport } from './ui-geometry.js';
+import { logicalRect } from './ui-geometry.js';
 export { restoreVideoDraft, videoFrameCount } from './composer-video-settings.js';
 import { builtinPreparationHint, readBuiltinPreparation } from './comfy-preparation.js';
 import { composerExecutionBinding, composerEnvironmentBinding, newComposerEnvironment, retainComposerEnvironment, composerExecutionRequest, environmentFingerprint } from './composer-execution-environment.js';
@@ -55,7 +55,7 @@ import { renderComposerIconButton, renderComposerIconLink } from './composer-con
 import { renderComposerWorkbar, workText } from './composer-work-session.js';
 import { renderComposerStart } from './composer-start.js';
 import { renderComposerRecentWorks, bindComposerRecentThumbnails } from './composer-recent.js';
-import { paintComposerWorkbar, renderSavedWorkRow } from './composer-workbar.js';
+import { paintComposerWorkbar, renderSavedWorkRow, renderWorkMoreMenu, bindWorkMoreMenu } from './composer-workbar.js';
 import { describeSavedWork, savedWorkMatches } from './composer-work-summary.js';
 import { bindComposerSplitters, readPanelGeometry } from './composer-regions.js';
 import { libraryHasResult } from './create-library-check.js';
@@ -710,7 +710,7 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
     return renderComposerWorkbar({kind:'video',tabs,activeId:state.project?.id||'',titleLabel:tr('openProjects'),disabled:state.submitting||removingTake||state.projectTransition,
       newAttributes: 'data-cv-action="new-project"'+(!state.environmentId||state.loading?' disabled':''),openAttributes:'data-cv-action="open-projects" aria-haspopup="dialog"',
       tabAttributes:id=>'data-cv-action="select-project" data-value="'+esc(id)+'"',closeAttributes:id=>'data-cv-action="close-project" data-value="'+esc(id)+'"',
-      toolsHtml:(state.project&&!readOnlyProject()?`<button type="button" class="button sf-toggle" data-sf-toggle="video" aria-expanded="${stageFrame.isOpen()}">${icon('sliders-horizontal')}<span>${esc(st('settings'))}</span></button>`:'')+(readOnlyProject()?button('refresh',tr('refresh'),{className:'composer-control-bare',disabled:state.loading}):state.project?'<details class="composer-work-more"><summary class="composer-work-more-button" aria-label="'+esc(t('composerWork.more'))+'" title="'+esc(t('composerWork.more'))+'"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg></summary><div class="composer-work-more-menu" role="menu">'+button('rename-project',tr('renameProject'),{className:'composer-control-bare composer-work-more-item',disabled:busyProject(),attributes:'aria-haspopup="dialog" role="menuitem"'})+button('duplicate-project',tr('duplicateProject'),{className:'composer-control-bare composer-work-more-item',disabled:busyProject()||state.conflict,attributes:'role="menuitem"'})+'</div></details>':'')});
+      toolsHtml:(state.project&&!readOnlyProject()?`<button type="button" class="button sf-toggle" data-sf-toggle="video" aria-expanded="${stageFrame.isOpen()}">${icon('sliders-horizontal')}<span>${esc(st('settings'))}</span></button>`:'')+(readOnlyProject()?button('refresh',tr('refresh'),{className:'composer-control-bare',disabled:state.loading}):state.project?renderWorkMoreMenu({itemsHtml:button('rename-project',tr('renameProject'),{className:'composer-control-bare composer-work-more-item',disabled:busyProject(),attributes:'aria-haspopup="dialog" role="menuitem"'})+button('duplicate-project',tr('duplicateProject'),{className:'composer-control-bare composer-work-more-item',disabled:busyProject()||state.conflict,attributes:'role="menuitem"'})}):'')});
   }
   function patchSavedRow(current,next){
     if(current.nodeType===3){if(current.nodeValue!==next.nodeValue)current.nodeValue=next.nodeValue;return;}
@@ -2067,8 +2067,7 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
       if(field.dataset.cvField==='frames')field.value=state.draft.frames;
     }, { signal });
     // The work bar clips its tabs, so the open work menu is placed against the window; any click closes it.
-    host.addEventListener('toggle',event=>{const menu=event.target;if(!menu.matches?.('details.composer-work-more')||!menu.open)return;const box=logicalRect(menu.querySelector('summary')),list=menu.querySelector('.composer-work-more-menu'),width=logicalViewport(host.ownerDocument.defaultView).width;list.style.top=Math.round(box.bottom+6)+'px';list.style.right=Math.round(width-box.right)+'px';},{signal,capture:true});
-    host.addEventListener('click',event=>{for(const menu of host.querySelectorAll('details.composer-work-more[open]'))if(!menu.contains(event.target)||event.target.closest('[data-cv-action]'))menu.open=false;},{signal,capture:true});
+    bindWorkMoreMenu(host,{signal,itemSelector:'[data-cv-action]'});
     host.addEventListener('click', event => { const control = event.target.closest('[data-cv-action]'); if (control) void action(control.dataset.cvAction, control.dataset.value).catch(showError); }, { signal });
     bindStageTilt(host,{area:'.cv-film-empty',target:'[data-cv-film-frame]',prefix:'--cv',signal});
     host.querySelector('.cv-rename-dialog').addEventListener('cancel',()=>{renameTarget=null;},{signal});

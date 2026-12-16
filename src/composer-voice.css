@@ -142,13 +142,13 @@ body.composer-page .cvoice-panel > .composer-panel-header { margin:0; padding:0;
 .cvoice-picker-row { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:10px; border:1px solid var(--line); border-radius:8px; }
 .cvoice-picker-row strong { font-size:12px; overflow-wrap:anywhere; }
 body.composer-page #voice-composer-content { display:flex; flex:1; min-height:0; min-width:0; }
-:root[data-ui=studio][data-studio-page=voice] #main .cvoice-scroll > .studio-heading { width:100%; max-width:var(--studio-frame-content-max,1752px); margin-inline:auto; padding:0; }
-:root[data-ui=studio] .cvoice-workspace .field { gap:6px; }
-:root[data-ui=studio] .cvoice-workspace .field > span { font-size:12px; font-weight:500; }
-:root[data-ui=studio] .cvoice-workspace .button { font-size:12px; min-height:32px; border:1px solid var(--line); border-radius:8px; background:var(--studio-button); color:var(--ink); box-shadow:none; }
-:root[data-ui=studio] .cvoice-workspace .button:hover:not(:disabled) { background:var(--studio-hover); border-color:var(--border-strong); }
-:root[data-ui=studio] .cvoice-workspace .composer-control-bare { border:0; background:transparent; color:var(--muted); }
-:root[data-ui=studio] .cvoice-workspace .button.primary { background:var(--studio-primary-fill); color:var(--studio-primary-ink); border-color:transparent; }
+[data-studio-page=voice] #main .cvoice-scroll > .studio-heading { width:100%; max-width:var(--studio-frame-content-max,1752px); margin-inline:auto; padding:0; }
+.cvoice-workspace .field { gap:6px; }
+.cvoice-workspace .field > span { font-size:12px; font-weight:500; }
+.cvoice-workspace .button { font-size:12px; min-height:32px; border:1px solid var(--line); border-radius:8px; background:var(--studio-button); color:var(--ink); box-shadow:none; }
+.cvoice-workspace .button:hover:not(:disabled) { background:var(--studio-hover); border-color:var(--border-strong); }
+.cvoice-workspace .composer-control-bare, .cvoice-workspace .button.composer-icon-button.composer-control-bare { border:0; background:transparent; color:var(--muted); }
+.cvoice-workspace .button.primary { background:var(--studio-primary-fill); color:var(--studio-primary-ink); border-color:transparent; }
 @media(max-width:999px) {
   .cvoice-scroll { overflow:auto; padding:0 18px 18px; display:block; }
   .cvoice-body { height:auto; display:flex; flex-direction:column; gap:14px; overflow:visible; }
@@ -161,11 +161,11 @@ body.composer-page #voice-composer-content { display:flex; flex:1; min-height:0;
 }
 @media(max-width:680px) { .cvoice-scroll { padding-inline:12px; } .cvoice-studio-heading > div { gap:9px; flex-wrap:wrap; } .cvoice-panel { padding:14px; } .cvoice-workspace .composer-work-modes { width:auto; } .cvoice-modes button { padding:0 8px; font-size:11px; } .cvoice-text-footer { align-items:flex-start; flex-direction:column; } }
 
-.cvoice-model-settings { box-sizing:border-box; position:fixed; inset:0; margin:auto; width:min(800px,calc(var(--awiw-viewport-width,100vw) - 48px)); height:fit-content; max-width:none; max-height:calc(var(--awiw-viewport-height,100dvh) - 48px); overflow:hidden; padding:0; border:1px solid var(--border-strong,var(--line)); border-radius:14px; background:var(--surface); color:var(--ink); }
+.cvoice-model-settings { box-sizing:border-box; position:fixed; inset:0; margin:auto; width:min(800px,calc(var(--awiw-viewport-width,100vw) - 48px)); height:fit-content; max-width:none; max-height:calc(var(--awiw-viewport-height,100dvh) - 48px); overflow:hidden; padding:0; border-width: 1px; border-style: solid; background:var(--surface); color:var(--ink); }
 .cvoice-model-settings::backdrop { background:#0009; }
 .cvoice-model-settings[open] { display:flex; flex-direction:column; }
-.cvoice-model-settings>.cvoice-dialog-header { display:flex; flex:none; align-items:center; justify-content:space-between; gap:16px; padding:16px 20px; border-bottom:1px solid var(--line); }
-.cvoice-model-settings>.cvoice-dialog-header h2 { margin:0; font-size:18px; font-weight:600; }
+.cvoice-model-settings>.cvoice-dialog-header { display:flex; flex:none; align-items:center; justify-content:space-between; padding:16px 20px; border-bottom:1px solid var(--line); }
+.cvoice-model-settings>.cvoice-dialog-header h2 { margin:0; font-weight:600; }
 .cvoice-model-settings>.cvoice-dialog-header .button { flex:none; width:32px; min-width:32px; height:32px; min-height:32px; padding:7px; }
 .cvoice-model-settings .cvoice-dialog-actions { display:flex; flex:none; align-items:center; gap:6px; }
 .cvoice-model-settings>.cvoice-dialog-body { display:grid; flex:1 1 auto; min-height:0; overflow:auto; overscroll-behavior:contain; align-content:start; gap:16px; padding:20px; }

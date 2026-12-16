@@ -16,7 +16,6 @@
 .library-dial .ld-top>*{pointer-events:auto}
 /* The page's name, outside the scaled stage so it stands where the other Library pages have theirs. */
 .library-dial .ld-crumb{position:absolute;left:28px;top:44px;z-index:7;white-space:nowrap;transition:opacity .3s}
-.library-dial .ld-crumb span{margin-left:10px;color:rgba(236,231,220,.5);font-weight:400}
 .library-dial:has(.ld-stage.is-detail) .ld-crumb{opacity:0;pointer-events:none}
 /* What to show: plain lines over the dial. */
 .ld-show{position:absolute;inset:0;z-index:30;padding:96px 44px 60px;background:rgba(9,9,8,.82);backdrop-filter:blur(12px);opacity:0;pointer-events:none;overflow-y:auto;transition:opacity .35s}

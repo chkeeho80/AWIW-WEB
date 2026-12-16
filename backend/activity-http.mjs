@@ -1,4 +1,4 @@
-const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
+import { fail } from './app-error.mjs';
 const queryData = query => query instanceof URLSearchParams ? Object.fromEntries(query) : query || {};
 
 function mutationSummary(query) {

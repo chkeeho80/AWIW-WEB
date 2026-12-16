@@ -150,7 +150,7 @@
 .character-studio .cs-use-flow-wrap { position:absolute; z-index:5; left:calc(var(--cx) + min(19%, 300px)); right:40px; top:0; bottom:calc(var(--cs-dock) + 30px); overflow-y:auto; padding:44px 10px 20px 0; scrollbar-width:thin; }
 .character-studio .cs-use-flow-wrap > header { margin-bottom:22px; }
 .character-studio .cs-use-flow { columns:2 300px; column-gap:44px; }
-:root[data-ui] #main .character-studio .cs-studio-stage .cs-use-flow .cs-use-card, .character-studio .cs-studio-stage .cs-use-flow .cs-use-card { display:block; break-inside:avoid; margin:0 0 30px; padding:0; border:0; border-radius:0; background:none; box-shadow:none; }
+#main .character-studio .cs-studio-stage .cs-use-flow .cs-use-card, .character-studio .cs-studio-stage .cs-use-flow .cs-use-card { display:block; break-inside:avoid; margin:0 0 30px; padding:0; border:0; border-radius:0; background:none; box-shadow:none; }
 .character-studio .cs-use-flow .cs-use-card > * + * { margin-top:10px; }
 .character-studio .cs-use-flow .cs-use-card h4 { margin:0 0 10px; font-size:12px; letter-spacing:.06em; font-weight:600; color:#ffcfa8; text-transform:none; }
 .character-studio .cs-use-flow textarea { width:100%; border-radius:12px; border:1px solid color-mix(in srgb,var(--ink) 10%,transparent); background:color-mix(in srgb,var(--ink) 4%,transparent); color:var(--ink); padding:10px 12px; font:inherit; font-size:13.5px; resize:vertical; }
@@ -193,22 +193,22 @@
 .character-studio .cs-stage-chips .sf-chip[aria-pressed="true"] { background:rgba(255,207,168,.16); color:#ffcfa8; }
 
 /* The stage's settings: a plain sheet that rises over the dock, like the settings of the other Create menus. No boxes, soft filled fields. */
-:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-model-settings.cs-stage-sheet { inset:0; margin:auto auto 196px; width:min(920px,calc(var(--awiw-viewport-width,100vw) - 80px)); height:fit-content !important; max-height:min(640px,calc(var(--awiw-viewport-height,100vh) - 260px)); border:0; border-radius:24px; background:#17171b; box-shadow:0 30px 90px rgba(0,0,0,.55); animation:cs-sheet-in .35s cubic-bezier(.22,1,.36,1); }
+#main .character-studio[data-character-layout=v2] .cs-model-settings.cs-stage-sheet { inset:0; margin:auto auto 196px; width:min(920px,calc(var(--awiw-viewport-width,100vw) - 80px)); height:fit-content !important; max-height:min(640px,calc(var(--awiw-viewport-height,100vh) - 260px)); border:0; border-radius:24px; background:#17171b; box-shadow:0 30px 90px rgba(0,0,0,.55); animation:cs-sheet-in .35s cubic-bezier(.22,1,.36,1); }
 @keyframes cs-sheet-in { from { opacity:0; transform:translateY(16px); } }
-:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-model-settings.cs-stage-sheet::backdrop { background:rgba(6,6,9,.4); }
-:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-model-settings.cs-stage-sheet > header { min-height:56px; padding:8px 14px 0 26px; border:0; }
-:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-model-settings.cs-stage-sheet > header h2 { font-size:15px; font-weight:650; }
-:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-model-settings.cs-stage-sheet .cs-model-settings-body { gap:22px; padding:10px 26px 26px; }
-:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-model-settings.cs-stage-sheet :is(section,fieldset,.cs-model-settings-card,.cs-loras,.cs-prompt) { margin:0; padding:0; border:0; border-radius:0; background:none; box-shadow:none; }
-:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-model-settings.cs-stage-sheet :is(select,.choice-picker-trigger,input[type=number],input[type=text],textarea) { border:1px solid transparent; border-radius:12px; background:color-mix(in srgb,var(--ink) 6%,transparent); box-shadow:none; color:var(--ink); }
-:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-model-settings.cs-stage-sheet :is(select,.choice-picker-trigger,input[type=number],input[type=text]) { height:40px; min-height:40px; padding-inline:14px; }
-:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-model-settings.cs-stage-sheet textarea { padding:12px 14px; line-height:1.6; }
-:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-model-settings.cs-stage-sheet :is(select,input,textarea):focus { outline:none; border-color:color-mix(in srgb,var(--accent) 60%,transparent); }
-:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-model-settings.cs-stage-sheet .cs-model-settings-body { flex:0 1 auto; }
-:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-model-settings.cs-stage-sheet .cs-model-settings-toggle { border:0; background:color-mix(in srgb,var(--ink) 7%,transparent); color:var(--ink); }
+#main .character-studio[data-character-layout=v2] .cs-model-settings.cs-stage-sheet::backdrop { background:rgba(6,6,9,.4); }
+#main .character-studio[data-character-layout=v2] .cs-model-settings.cs-stage-sheet > header { min-height:56px; padding:8px 14px 0 26px; border:0; }
+#main .character-studio[data-character-layout=v2] .cs-model-settings.cs-stage-sheet > header h2 { font-size:15px; font-weight:650; }
+#main .character-studio[data-character-layout=v2] .cs-model-settings.cs-stage-sheet .cs-model-settings-body { gap:22px; padding:10px 26px 26px; }
+#main .character-studio[data-character-layout=v2] .cs-model-settings.cs-stage-sheet :is(section,fieldset,.cs-model-settings-card,.cs-loras,.cs-prompt) { margin:0; padding:0; border:0; border-radius:0; background:none; box-shadow:none; }
+#main .character-studio[data-character-layout=v2] .cs-model-settings.cs-stage-sheet :is(select,.choice-picker-trigger,input[type=number],input[type=text],textarea) { border:1px solid transparent; border-radius:12px; background:color-mix(in srgb,var(--ink) 6%,transparent); box-shadow:none; color:var(--ink); }
+#main .character-studio[data-character-layout=v2] .cs-model-settings.cs-stage-sheet :is(select,.choice-picker-trigger,input[type=number],input[type=text]) { height:40px; min-height:40px; padding-inline:14px; }
+#main .character-studio[data-character-layout=v2] .cs-model-settings.cs-stage-sheet textarea { padding:12px 14px; line-height:1.6; }
+#main .character-studio[data-character-layout=v2] .cs-model-settings.cs-stage-sheet :is(select,input,textarea):focus { outline:none; border-color:color-mix(in srgb,var(--accent) 60%,transparent); }
+#main .character-studio[data-character-layout=v2] .cs-model-settings.cs-stage-sheet .cs-model-settings-body { flex:0 1 auto; }
+#main .character-studio[data-character-layout=v2] .cs-model-settings.cs-stage-sheet .cs-model-settings-toggle { border:0; background:color-mix(in srgb,var(--ink) 7%,transparent); color:var(--ink); }
 /* On this dark fill the icon is drawn light (the lime button elsewhere keeps it dark). */
-:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-model-settings.cs-stage-sheet .cs-model-settings-toggle>.icon { filter:invert(1); opacity:.82; }
-:root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-model-settings.cs-stage-sheet .cs-model-settings-toggle[aria-pressed=true], :root[data-ui=studio] #main .character-studio[data-character-layout=v2] .cs-model-settings.cs-stage-sheet .cs-model-settings-toggle[aria-expanded=true] { background:color-mix(in srgb,var(--accent) 22%,transparent); }
+#main .character-studio[data-character-layout=v2] .cs-model-settings.cs-stage-sheet .cs-model-settings-toggle>.icon { filter:invert(1); opacity:.82; }
+#main .character-studio[data-character-layout=v2] .cs-model-settings.cs-stage-sheet .cs-model-settings-toggle[aria-pressed=true], #main .character-studio[data-character-layout=v2] .cs-model-settings.cs-stage-sheet .cs-model-settings-toggle[aria-expanded=true] { background:color-mix(in srgb,var(--accent) 22%,transparent); }
 
 /* The studio dock is the composer of the view in front: its words are the line beside the name. They rest as one line
    and open upward while being written. */

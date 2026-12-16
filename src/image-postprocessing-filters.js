@@ -1,9 +1,8 @@
-import {getLocale} from './i18n.js';
+import { enKo as text } from './i18n.js';
 import {imagePostprocessingOutputDimensions} from './image-postprocessing-summary.js';
 import { escapeHtml } from './html-escape.js';
 
 const escape = escapeHtml;
-const text=(en,ko)=>getLocale()==='ko'?ko:en;
 const wrappers=new WeakMap(),nativeIdentities=new WeakMap();
 const clean=value=>typeof value==='string'?value.trim().slice(0,128):'';
 

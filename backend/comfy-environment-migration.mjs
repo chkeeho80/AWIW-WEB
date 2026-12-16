@@ -5,8 +5,8 @@ import { createHash, randomUUID } from 'node:crypto';
 import { comfyEnvironmentIdentity } from './comfy-environment-identity.mjs';
 import { createAtomicStateStore } from './atomic-state-store.mjs';
 import { strictlyInsidePath as inside } from './file-paths.mjs';
+import { fail } from './app-error.mjs';
 
-const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const hash = data => createHash('sha256').update(data).digest('hex');
 const canonical = path => process.platform === 'win32' ? resolve(path).toLowerCase() : resolve(path);
 const samePath = (left, right) => canonical(left) === canonical(right);

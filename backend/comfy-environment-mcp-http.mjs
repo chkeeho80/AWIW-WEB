@@ -1,4 +1,4 @@
-const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
+import { fail } from './app-error.mjs';
 const prefix = '/api/comfy/environment-management/mcp';
 const actions = Object.freeze({ check: 'checkSummary', update: 'updateSummary', remove: 'removeSummary' });
 const general = Object.freeze({ system: 'systemSummary', inspect: 'inspectSummary', register: 'registerSummary' });

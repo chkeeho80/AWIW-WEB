@@ -1,3 +1,4 @@
+import { fail as appFail } from './app-error.mjs';
 // Native implementation and its AV-aligned 17*n+5 frame contract:
 // https://github.com/Comfy-Org/ComfyUI/blob/master/comfy_extras/nodes_context_windows.py
 // This is intra-sampling windowing, not a previous-shot memory/continuation owner.
@@ -6,7 +7,7 @@ export const H3_CONTEXT_WINDOWS_DEFAULTS = Object.freeze({ contextLength: 124, o
 const keys = Object.keys(H3_CONTEXT_WINDOWS_DEFAULTS);
 const fuseMethods = ['pyramid', 'relative', 'flat', 'overlap-linear'];
 const plain = value => value !== null && typeof value === 'object' && !Array.isArray(value);
-const fail = (code, message) => Object.assign(new Error(message), { code, statusCode: 400 });
+const fail = (code, message) => appFail(400, message, code);
 const inputsOf = schema => ({ ...schema?.input?.required, ...schema?.input?.optional });
 const choices = spec => Array.isArray(spec?.[0]) ? spec[0] : spec?.[1]?.options;
 

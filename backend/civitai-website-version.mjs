@@ -1,6 +1,6 @@
 import { parse as parseDevalue } from 'devalue';
+import { fail } from './app-error.mjs';
 
-const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const positive = value => Number.isSafeInteger(value) && value > 0;
 const record = value => value && typeof value === 'object' && !Array.isArray(value);
 const route = (name, input) => '/api/trpc/' + name + '?input=' + encodeURIComponent(JSON.stringify({ json: input }));

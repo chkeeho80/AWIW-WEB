@@ -1,4 +1,4 @@
-const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
+import { fail } from './app-error.mjs';
 const queryValue = (query, key) => query?.get ? query.get(key) : query?.[key];
 const actions = Object.freeze({
   create: 'createSession', command: 'sendCommand', input: 'sendInput', interrupt: 'interruptSession', end: 'endSession',

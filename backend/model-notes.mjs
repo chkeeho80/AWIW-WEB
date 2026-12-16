@@ -1,10 +1,10 @@
 import { mkdir, readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { createAtomicStateStore } from './atomic-state-store.mjs';
+import { fail } from './app-error.mjs';
 
 // What the user writes down about a model of their own: a free memo and the strength they use it at.
 // Kept in a file of its own, by model ID; nothing of the model, its metadata or its file is rewritten.
-const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const object = value => value && typeof value === 'object' && !Array.isArray(value);
 const MEMO = 2000, MAX = 20000, BYTES = 8 * 1024 * 1024;
 const validId = id => typeof id === 'string' && id.length > 0 && id.length <= 256;

@@ -1,4 +1,4 @@
-import { getLocale } from './i18n.js';
+import { getLocale, enKo } from './i18n.js';
 import {arrangeAiConnectionHelp} from './settings-layout-v2.js';
 import { createRemoteAiConnectionSettings } from './remote-ai-connection-settings.js';
 import { keyExpiryPresentation, renderKeyExpiryFields, renderOpenAiConnectionGuide } from './openai-connection-guide.js';
@@ -13,7 +13,7 @@ const ENDPOINT = '/api/ai-connections';
 
 export function createAiConnectionSettings({ escapeHtml, toast = () => {}, pollIntervalMs = 2500 } = {}) {
   const esc = escapeHtml || defaultEscapeHtml;
-  const tr = (en, ko) => getLocale() === 'ko' ? ko : en;
+  const tr = enKo;
   let root = null, epoch = 0, sequence = 0, snapshot = null, loaded = false, loading = false, busy = '';
   let error = '', feedback = '', feedbackAction = '', keyDraft = '', tunnelDraft = '', rememberDraft = false, startupDraft = false, tunnelEdited = false, rememberEdited = false, startupEdited = false;
   let timer = null, imageDraft = false, imageEdited = false;

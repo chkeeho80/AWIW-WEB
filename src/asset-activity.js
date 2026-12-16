@@ -1,4 +1,4 @@
-import {getLocale} from './i18n.js';
+import { getLocale, enKo } from './i18n.js';
 
 // The shell shows live activity, not a permanent warning about saved results.
 // Paused/finished outcomes remain available in source controls and Tasks.
@@ -6,7 +6,7 @@ export function createAssetActivity({element,navigate,interval=1500,showIndicato
   let timer=null,controller=null,disposed=false,items=[],unavailable=false,inFlight=false,revision=0,observing=false;
   const doc=element.ownerDocument||globalThis.document,win=doc?.defaultView||globalThis.window;
   const visible=()=>doc?.visibilityState!=='hidden'&&shouldObserve();
-  const tr=(en,ko)=>getLocale()==='ko'?ko:en;
+  const tr=enKo;
   const remoteStatus=item=>item.civitaiSync?.enabled?item.civitaiSync.status:'';
   const remoteRunning=item=>['running','queued'].includes(remoteStatus(item))||remoteStatus(item)==='waiting'&&(item.civitaiSync.pending==null||item.civitaiSync.pending>0);
   const remoteRetry=item=>remoteRunning(item)&&remoteStatus(item)==='waiting'&&!!(item.civitaiSync.retryAt||item.civitaiSync.error);

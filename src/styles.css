@@ -260,7 +260,6 @@ p { overflow-wrap: anywhere; }
 .toolbar .field { margin-bottom: 0; }
 .toolbar > .field:first-child { flex: 1; min-width: min(280px,100%); }
 .button { line-height: 1.4; min-height: 35px; }
-.button:disabled { opacity: .45; }
 .panel { padding: 22px; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; min-width: 0; }
 .panel + .panel { margin-top: 18px; }
 .panel .panel { margin-block: 16px; background: var(--surface-2, #f8faf6); padding: 16px; }

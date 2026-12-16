@@ -5,6 +5,7 @@ import * as z from 'zod/v4';
 import { CHARACTER_REFERENCE_ROLES, CHARACTER_STORED_REFERENCE_ROLES, characterIsDeleted, characterIsPurged } from '../src/character-studio-state.js';
 
 import { GENERATION_OUTPUT_FOLDERS, OWNED_OUTPUT_FOLDERS } from '../src/generation-output-folders.js';
+import { fail as appFail } from './app-error.mjs';
 export { GENERATION_OUTPUT_FOLDERS, OWNED_OUTPUT_FOLDERS, datedOutputFolder, localDateFolder } from '../src/generation-output-folders.js';
 const identifier = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/);
 const outputContextSchema = roles => z.strictObject({
@@ -19,7 +20,7 @@ const outputContextSchema = roles => z.strictObject({
 });
 export const characterOutputContextSchema = outputContextSchema(CHARACTER_REFERENCE_ROLES);
 const storedCharacterOutputContextSchema = outputContextSchema(CHARACTER_STORED_REFERENCE_ROLES);
-const fail = message => Object.assign(new Error(message), { statusCode: 409, code: 'CHARACTER_OUTPUT_INVALID' });
+const fail = message => appFail(409, message, 'CHARACTER_OUTPUT_INVALID');
 export function outputIdentitySegment(value) {
   if (!identifier.safeParse(value).success) throw fail('Choose an existing output owner.');
   const safe = /^(?:con|prn|aux|nul|com[0-9]|lpt[0-9])(?:\.|$)/i.test(value) ? 'id-' + value : value;

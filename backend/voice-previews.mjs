@@ -2,8 +2,8 @@ import { promises as fs, constants } from 'node:fs';
 import { createHash, randomUUID } from 'node:crypto';
 import { TTS_DEFAULT, TTS_SMALL } from './voice-request.mjs';
 import { VOICE_SPEAKER_METADATA } from './voice-runtime.mjs';
+import { fail } from './app-error.mjs';
 
-const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const plain = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const signature = info => [info.dev, info.ino, info.size, info.mtimeMs, info.ctimeMs].join(':');
 const hash = value => createHash('sha256').update(value).digest('hex');

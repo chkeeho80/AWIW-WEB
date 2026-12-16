@@ -4,8 +4,9 @@ import {createHash,randomUUID} from 'node:crypto';
 import sharp from 'sharp';
 import {archiveThumbnailURL} from './civarchive-public.mjs';
 import {verifyMedia} from './civitai-media.mjs';
+import { fail as appFail } from './app-error.mjs';
 
-const fail=(code,message)=>Object.assign(new Error(message),{statusCode:code});
+const fail = (code,message) => appFail(code, message);
 const MAX_BYTES=8*1024*1024;
 const mediaId=url=>createHash('sha256').update('archive-thumbnail:'+url).digest('hex').slice(0,40);
 export async function createProvenanceMedia({dataDir,fetchImpl=fetch,isEnabled=()=>true}={}){

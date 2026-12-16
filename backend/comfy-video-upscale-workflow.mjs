@@ -1,6 +1,7 @@
 import { graphFor, choices, definitions, kind } from './comfy-composer-graph.mjs';
 import { validatePrompt } from './comfy-workflows.mjs';
 import { withComposerHint } from './comfy-composer-hints.mjs';
+import { fail as appFail } from './app-error.mjs';
 
 export const VIDEO_UPSCALE_LIMITS = Object.freeze({ maxSide: 2048, maxPixels: 2097152, maxFrames: 216000,
   maxDuration: 3600, maxWorkingBytes: 4 * 1024 ** 3, maxStagedBytes: 64 * 1024 ** 2,
@@ -67,7 +68,7 @@ export function videoUpscaleGeometry({ sourceWidth, sourceHeight, frames, fps, e
 export const VIDEO_UPSCALE_RECIPE_ID = 'seedvr2';
 export const VIDEO_UPSCALE_NODE_ID = 'Anythingwhatiwant_UpscaleStudio';
 const documentation = 'https://github.com/Comfy-Org/ComfyUI/blob/master/comfy_extras/nodes_seedvr.py';
-const fail = (code, message) => Object.assign(new Error(message), { statusCode: 400, code });
+const fail = (code, message) => appFail(400, message, code);
 const plain = value => Boolean(value && typeof value === 'object' && !Array.isArray(value));
 const leaf = value => value.split(/[\\/]/).at(-1).toLowerCase();
 const safeModelPath = value => typeof value === 'string' && value.length <= 500 && !/[<>:"|?*\x00-\x1f]/.test(value)

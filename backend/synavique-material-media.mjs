@@ -4,12 +4,13 @@ import { open } from 'node:fs/promises';
 import sharp from 'sharp';
 import { readImageMetadata } from './gallery-metadata.mjs';
 import { createGalleryVideoProcessor } from './gallery-video.mjs';
+import { fail as appFail } from './app-error.mjs';
 
 const text = (value, max) => typeof value === 'string' ? value.replaceAll('\0', '').slice(0, max) : '';
 const finite = value => Number.isFinite(value) && value >= 0 ? value : 0;
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 const previewLimit = 2 * 1024 * 1024;
-const fail = message => Object.assign(new Error(message), { statusCode: 400, code: 'INVALID_ATTACHMENT' });
+const fail = message => appFail(400, message, 'INVALID_ATTACHMENT');
 
 // The original normalized metadata can contain a graph and unbounded source
 // prose. Room descriptors retain only useful bounded generation facts.

@@ -1,5 +1,5 @@
 import {bindStudioTitleSize} from './studio-title-sizing.js';
-import { getLocale } from './i18n.js';
+import { enKo } from './i18n.js';
 import { createStudioView,STUDIO_PARAMETER_FIELDS as parameterFields,studioTemplateContent as templateContent } from './civitai-studio-view.js';
 import { createStudioArticleEditor } from './vendor/studio-rich-editor.js';
 import {setStudioImageAvailability} from './studio-image-fallback.js';
@@ -12,7 +12,7 @@ import { appRequest } from './app-request.js';
 
 export function createCivitaiStudio({icon=()=>'',escapeHtml,toast=()=>{},navigate=()=>{},openGallery,articleEditorFactory=createStudioArticleEditor}={}){
  const esc = escapeHtml || defaultEscapeHtml;
- const tr=(en,ko)=>getLocale()==='ko'?ko:en,enc=encodeURIComponent,base='/api/civitai/studio';
+ const tr=enKo,enc=encodeURIComponent,base='/api/civitai/studio';
  const state={libraryError:'',templateError:'',galleryBusy:false,galleryError:'',drafts:[],draftsOpen:false,draftQuery:'',draft:null,kind:'images',selectedImage:'',categories:[],categoryBusy:false,categoryAttempted:false,categoryError:'',templateChoice:'',templates:[],loading:true,busy:false,error:'',dirty:false,picker:false,pickerPurpose:'add',gallery:[],galleryQuery:'',picked:new Set(),galleryTotal:0,review:null,metadataText:'',pending:null,articleLink:false,resourcePicker:false,resourceQuery:'',resourceItems:[],resourceBusy:false,resourceError:'',resourceImageId:'',resourceDraftId:'',resourceSource:'all',resourceNext:null,resourceUsername:'',resourceHasKey:false,imagePreview:false,imageOpen:false,ask:null,sending:null,reviewDetail:false,vt:{draft:'',flip:[],turn:false}};
  let disposeTitleSize=()=>{};
  let librarySequence=0,gallerySequence=0,galleryController=null,fileSequence=0;

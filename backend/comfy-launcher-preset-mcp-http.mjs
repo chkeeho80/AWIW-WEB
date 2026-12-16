@@ -1,4 +1,4 @@
-const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
+import { fail } from './app-error.mjs';
 const base = /^\/api\/comfy\/environments\/([^/]+)\/launch-options\/mcp\/presets(?:\/([^/]+))?$/;
 const actions = Object.freeze({ 'full-read': 'readLaunchPreset', preview: 'previewLaunchPreset', save: 'saveLaunchPreset', select: 'selectLaunchPreset',
   default: 'defaultLaunchPreset', delete: 'deleteLaunchPreset' });

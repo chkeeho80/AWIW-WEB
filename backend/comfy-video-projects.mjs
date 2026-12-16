@@ -19,8 +19,8 @@ import { normalizeH3ContextWindowsShape } from './comfy-video-context-windows.mj
 import { waitForJob, LOST_CONTACT_MS } from './job-wait.mjs';
 import { createExternalDirectorVideoBridge, validateExternalDirectorVideoMetadata,
   assertExternalDirectorVideoOwner, assertExternalDirectorVideoReservation, assertOrdinaryVideoMutation, externalDirectorVideoSceneDigest } from './comfy-video-director-external.mjs';
+import { fail } from './app-error.mjs';
 
-const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const plain = value => Boolean(value && typeof value === 'object' && !Array.isArray(value));
 // Private Director children retain execution receipts, not user saved-work slots.
 const countsAsSavedWork = project => !project.deletedAt && !project.externalDirector;

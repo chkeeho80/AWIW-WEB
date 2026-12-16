@@ -1,5 +1,6 @@
 import { bumpGalleryTableRevision } from './gallery-table-revision.mjs';
-const failure = message => Object.assign(new Error(message), { statusCode: 400 });
+import { fail as appFail } from './app-error.mjs';
+const failure = message => appFail(400, message);
 const text = (value, max) => typeof value === 'string' && value.length > 0 && value.length <= max && !/[\u0000-\u001f\u007f]/.test(value);
 
 // These are derived owner receipts, not another asset catalog. Only an exact

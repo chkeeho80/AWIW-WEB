@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
+import { fail } from './app-error.mjs';
 
-const fail = (statusCode, message) => Object.assign(new Error(message), {statusCode});
 const stable = value => Array.isArray(value) ? value.map(stable) : value && typeof value === 'object' ? Object.fromEntries(Object.keys(value).sort().map(key => [key, stable(value[key])])) : value;
 const digest = value => createHash('sha256').update(JSON.stringify(stable(value))).digest('hex');
 const role = value => String(value || '').toLowerCase().replace(/[^a-z0-9]/g, '');

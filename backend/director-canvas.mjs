@@ -30,6 +30,7 @@ import { createDirectorStories } from './director-stories.mjs';
 import { videoPresetSettings } from './video-model-presets.mjs';
 import { flickerOf, FLICKER, lastFrame, frameStrip, framesAt, soundtrack, spokenLines, lineSpeakers, nativeLines, lineLanguage, lineSlack, judgeSound, soundScore, speechRule, startDistance, START_OFF } from './director-canvas-frames.mjs';
 import { isEngineOffline } from './comfy-engine-state.mjs';
+import { fail } from './app-error.mjs';
 
 const ID = /^[A-Za-z0-9_-]{1,128}$/;
 const KINDS = new Set(['text', 'image', 'video', 'audio', 'character']);
@@ -214,7 +215,6 @@ export const calmSkin = words => { const text = String(words || ''); if (!BARE.t
 export const withCleanSkin = words => ASKS_FOR_SKIN.test(String(words || '')) ? words : `${words}\n\n${CLEAN_SKIN}`;
 
 const plain = value => Boolean(value && typeof value === 'object' && !Array.isArray(value));
-const fail = (statusCode, message, code) => Object.assign(new Error(message), { statusCode, ...(code ? { code } : {}) });
 const stamp = () => new Date().toISOString();
 const clone = value => structuredClone(value);
 const words = (value, max) => typeof value === 'string' ? value.slice(0, max) : '';

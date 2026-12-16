@@ -5,8 +5,8 @@ import {DatabaseSync} from 'node:sqlite';
 import {MODEL_EXTENSIONS} from './metadata.mjs';
 import {MODEL_COMPANION_SUFFIXES,inspectOperationPath,sampleOperationFile,digestOperationFile} from './model-actions.mjs';
 import { containsPath as inside, fileSignature as signature, fileIdentity as identity } from './file-paths.mjs';
+import { fail } from './app-error.mjs';
 
-const fail=(statusCode,message)=>Object.assign(new Error(message),{statusCode});
 const key=p=>path.resolve(p).toLowerCase();
 const facts=s=>[s.dev,s.ino,s.size,s.mtimeNs].map(String).join(':');
 const exists=async file=>{try{return await fs.lstat(file,{bigint:true});}catch(e){if(e.code==='ENOENT')return null;throw e;}};

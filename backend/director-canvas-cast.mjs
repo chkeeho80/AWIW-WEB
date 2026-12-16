@@ -9,9 +9,9 @@ import { referenceFor } from './reminique-assist.mjs';
 import { setTimeout as delay } from 'node:timers/promises';
 import { waitForJob } from './job-wait.mjs';
 import { APPEARANCE_GROUPS, createCharacterDraft, characterCandidatePrompt } from '../src/character-studio-state.js';
+import { fail } from './app-error.mjs';
 
 const plain = value => Boolean(value && typeof value === 'object' && !Array.isArray(value));
-const fail = (statusCode, message, code) => Object.assign(new Error(message), { statusCode, ...(code ? { code } : {}) });
 // What a person looks like, in the Character owner's own choices. Clothes are left at its neutral default: a
 // character is a face and a body; what they wear belongs to the scene.
 export const CAST_OPTIONS = Object.fromEntries(APPEARANCE_GROUPS.flatMap(group => group.fields).filter(field => field.key !== 'outfit').map(field => [field.key, field.options.map(option => option.value)]));

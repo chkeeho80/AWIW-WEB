@@ -3,8 +3,8 @@ import { lstat, mkdir, opendir, readFile, realpath, stat, writeFile } from 'node
 import { homedir } from 'node:os';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { strictlyInsidePath as inside } from './file-paths.mjs';
+import { fail } from './app-error.mjs';
 
-const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const MAX_CONFIG_BYTES = 1024 * 1024;
 const categoryName = /^[a-z][a-z0-9_-]{0,63}$/i;
 const excluded = new Set(['custom_nodes', 'datasets', 'input', 'output', 'temp', 'user', 'web', 'node_modules', 'models', 'base_path', 'is_default']);

@@ -1,6 +1,7 @@
 import { captureComfyExecutionBinding } from './comfy-execution-binding.mjs';
+import { fail as appFail } from './app-error.mjs';
 
-const fail = message => Object.assign(new Error(message), { statusCode: 409, code: 'director_inspection_memory_unavailable' });
+const fail = message => appFail(409, message, 'director_inspection_memory_unavailable');
 const check = signal => { if (signal?.aborted) throw Object.assign(new Error('Visual inspection preparation canceled.'), { name: 'AbortError' }); };
 
 // Internal handoff from a finalized candidate to the managed image analyst.

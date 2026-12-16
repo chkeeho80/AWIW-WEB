@@ -10,6 +10,7 @@ import { namesVoice, voiceTask } from './reminique-voice.mjs';
 import { reconcileDraft } from './reminique-draft-meaning.mjs';
 import { hintInstruction, hintSchema, readCreativeIntent } from './reminique-creative-intent.mjs';
 import { namesSfx, sfxTask } from './reminique-sfx.mjs';
+import { fail } from './app-error.mjs';
 
 // Home's one-shot making: one sentence becomes one finished result, saved as
 // an asset. Every result made here is remembered so Home's sky shows Home's
@@ -33,7 +34,6 @@ const KIND_RULES = {
   voice: 'voice: one spoken line. prompt = EXACTLY the words to say, in the language they should be spoken (keep quoted words verbatim; otherwise write the natural line the idea asks for). voice = a fitting speaker: sohee (Korean woman), ryan or aiden (English men), ono_anna (Japanese woman), vivian/serena (Chinese women), eric/dylan/uncle_fu (Chinese men); any speaker can speak any language. language = Korean, English, Japanese, Chinese, French, Italian, Russian, Spanish, German, Portuguese or Auto. Keep instructions and speaker names outside the spoken text. instruction = how to say it in English (emotion, pace, tone).',
 };
 const LIMIT = 200;
-const fail = (statusCode, message, code) => Object.assign(new Error(message), { statusCode, code });
 
 export function createHomeCreate({ dataDir, picture, media, ask, modelExperience, readPairAdvice, assetExists = null, now = () => new Date(), sleep = ms => new Promise(done => setTimeout(done, ms)) }) {
   const file = resolve(dataDir, 'home', 'creations.json');

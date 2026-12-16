@@ -41,7 +41,7 @@ const WORDS = {
     steps: '자동 처리', stepsHint: '사람이 하기 힘든 부분만 로컬 AI가 해요. {ai} 표시가 붙은 단계예요.', localAi: '로컬 AI',
     s1: '기본 그림 사람 오려내기', s1n: '사람 마스크 {n}개', s2: '얼굴 크기 확인', s2n: '얼굴 높이 {p}% · {v}', enough: '충분', small: '작음',
     s3: '참조 영상 화면 맞추기', s3fit: '{w}×{h}로 잘라 움직임이 다 들어오게 맞춤 (확대 없이)', s3n: '{from} → {to}로 잘라 기본 그림과 맞춤', s3same: '구도가 비슷해서 사람만 따라가며 잘라요', s3off: '꺼 둠', s3follow: ' · 사람을 따라가며 잘라요',
-    noOthers: '옆 사람 없음', others: '옆 사람은 빼고 따라 해요',
+    noOthers: '옆 사람 없음', othersOut: '옆 사람은 빼고 따라 해요',
     s4: '원래 얼굴 지우기', s4n: '{total}프레임 중 {n}프레임에서 찾아 흐림 처리', s4none: '얼굴을 찾지 못해서 그대로 뒀어요',
     s5: '사람 따라가며 구분', s5n: 'SAM3 · {n}명', s6: '영상 만들기', s6n: 'SCAIL-2 · {mode}', fastMode: '속도 모드 6스텝', qualityMode: '품질 모드 40스텝',
     s7: '이어 붙이기 (긴 구간일 때)', s7n: '3.4초씩 나눠 만들고 끝 5프레임을 겹쳐 이어 붙여요', s7many: '{n}조각으로 나눠 만들고 끝 5프레임을 겹쳐 이어 붙여요',
@@ -92,7 +92,7 @@ const WORDS = {
     steps: 'Automatic steps', stepsHint: 'Local AI does only what is hard by hand: the steps marked {ai}.', localAi: 'Local AI',
     s1: 'Cut out the person in the picture', s1n: '{n} person mask', s2: 'Check the face size', s2n: 'Face height {p}% · {v}', enough: 'enough', small: 'small',
     s3: 'Fit the reference to the result', s3fit: 'Cut to {w}×{h}, keeping all the movement (no zoom)', s3n: 'Cut from {from} to {to} to match the picture', s3same: 'Similar framing: the cut only follows the person', s3off: 'Off', s3follow: ' · the cut follows the person',
-    noOthers: 'no one else', others: 'others left out',
+    noOthers: 'no one else', othersOut: 'others left out',
     s4: 'Blur the original face', s4n: 'Found in {n} of {total} frames and blurred', s4none: 'No face found; left as it is',
     s5: 'Follow each person', s5n: 'SAM3 · {n} person(s)', s6: 'Make the video', s6n: 'SCAIL-2 · {mode}', fastMode: 'speed mode, 6 steps', qualityMode: 'quality mode, 40 steps',
     s7: 'Join the pieces (long stretches)', s7n: 'Made 3.4 s at a time, joined over 5 frames', s7many: 'Made in {n} pieces joined over 5 frames',
@@ -531,7 +531,7 @@ export function createMotionComposer({ escapeHtml, icon = () => '', toast = () =
     const people = state.refLook?.people || (a.others ? 2 : 1);
     const face = a.baseFace || state.look?.face, facePct = face ? Math.round(face.h * 100) : 0, faceSmall = face && face.h < 0.07;
     const lookDone = Boolean(settled(state.look)), frameOn = job ? job.options?.frame : state.draft.options.frame, facesOn = job ? job.options?.faces : state.draft.options.faces;
-    const frameNote = !job ? '' : !frameOn ? tr('s3off') : job.crop ? (job.crop.by === 'movement' ? tr('s3fit', { w: job.crop.w, h: job.crop.h }) : tr('s3same')) + ' · ' + tr(a.others ? 'others' : 'noOthers') : '';
+    const frameNote = !job ? '' : !frameOn ? tr('s3off') : job.crop ? (job.crop.by === 'movement' ? tr('s3fit', { w: job.crop.w, h: job.crop.h }) : tr('s3same')) + ' · ' + tr(a.others ? 'othersOut' : 'noOthers') : '';
     const rows = [
       row(job ? s.analyze : lookDone ? 'done' : 'wait', tr('s1'), lookDone || a.basePerson ? tr('s1n', { n: 1 }) : '', true, t.analyze ? clock(t.analyze) : ''),
       row(face ? (faceSmall ? 'warn' : 'done') : 'wait', tr('s2'), face ? tr('s2n', { p: facePct, v: tr(faceSmall ? 'small' : 'enough') }) : '', false, ''),

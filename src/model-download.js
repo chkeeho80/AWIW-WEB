@@ -1,12 +1,10 @@
-import {getLocale} from './i18n.js';
+import { enKo as tr } from './i18n.js';
 import {createFolderPicker} from './folder-picker.js';
 import {describeCivitaiFile,groupCivitaiFiles} from './civitai-file-presentation.js';
 import { escapeHtml } from './html-escape.js';
 import { appRequest } from './app-request.js';
 
 const escape = escapeHtml;
-const tr=(en,ko)=>getLocale()==='ko'?ko:en;
-
 export function renderModelFileHeader(file,esc=escape) {
   const info=describeCivitaiFile(file),details=[info.details,file.size].filter(value=>typeof value==='string'&&value);
   return `<strong class="c-file-title">${esc(info.title)}</strong><small class="c-file-name">${esc(info.filename)}</small>${details.length?`<small class="c-file-details">${esc(details.join(' · '))}</small>`:''}`;

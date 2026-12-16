@@ -2,8 +2,9 @@ import { createHash } from 'node:crypto';
 import { parse as parseDevalue } from 'devalue';
 import { normalizeMediaRating } from './civitai-content-ratings.mjs';
 import { readCivitaiWebsiteVersion } from './civitai-website-version.mjs';
+import { fail } from './app-error.mjs';
+export { fail };
 
-export const fail = (statusCode, message) => Object.assign(new Error(message), {statusCode});
 export function networkFailure(error){
   // Fetch may wrap several socket errors in TypeError.cause/AggregateError.
   // Keep only known codes: raw messages, URLs, addresses and request credentials

@@ -6,8 +6,8 @@ import { createComfyManagedProvision, MANAGED_COMFY_PROFILE, managedInstallFailu
 import { resolveManagedComfyRelease, managedFallbackSelection, validateManagedSoftware } from './comfy-managed-release.mjs';
 import { managedComfyPaths } from './comfy-managed-paths.mjs';
 import { MANAGED_SAGE_REVISION } from './comfy-managed-sage.mjs';
+import { fail } from './app-error.mjs';
 
-const fail = (statusCode, message, code) => Object.assign(new Error(message), { statusCode, ...(code ? { code } : {}) });
 const active = job => ['queued', 'running'].includes(job.status);
 const retryable = job => ['failed', 'canceled', 'interrupted'].includes(job.status);
 const acceleratorActive = job => job.status === 'complete' && ['queued', 'running'].includes(job.accelerators?.status);

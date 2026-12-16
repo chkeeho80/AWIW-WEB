@@ -1,8 +1,8 @@
 import {promises as fs,constants} from 'node:fs';
 import {createGalleryWaveforms,waveformBins} from './gallery-waveform.mjs';
 import { fileSignature as signature } from './file-paths.mjs';
+import { fail } from './app-error.mjs';
 
-const fail=(statusCode,message)=>Object.assign(new Error(message),{statusCode});
 const identifier=value=>typeof value==='string'&&/^evs_[a-f0-9-]{36}$/.test(value);
 const MAX_BYTES=512*1024**2,MAX_SECONDS=1800;
 

@@ -2,7 +2,7 @@
    The connected AIs are names that are lit by how much is left. No top bar; windows open inside the page. */
 .syt .syt-say.syt-origin{box-shadow:inset 3px 0 #88e6dc;padding-inline-start:14px;background:linear-gradient(90deg,#88e6dc12,transparent)}
 .syt .syt-talk [data-latest]{position:sticky;top:0;z-index:2;display:block;margin:0 auto 14px;padding:8px 15px;border-radius:24px;background:#191d25;color:#88e6dc}
-:root[data-ui=studio][data-studio-page=synavique-chat] #main :is(.workspace-heading,.page-heading,.studio-topbar){display:none}
+[data-studio-page=synavique-chat] #main :is(.workspace-heading,.page-heading,.studio-topbar){display:none}
 .syt{--ink:#f4f3ee;--soft:#c9c8c2;--dim:#8b8a84;--faint:#5d5c58;--lime:#d7f25c;--ok:#7fd9a0;--bad:#f0907e;--bg:#09090b;--field:#17171b;--ease:cubic-bezier(.22,.8,.2,1);--pad:72px;--col:clamp(340px,29vw,500px);
  position:fixed;inset:0 0 0 var(--sidebar-width,232px);z-index:30;overflow:hidden;background:var(--bg);color:var(--ink);font-size:15px;line-height:1.6;word-break:keep-all;-webkit-font-smoothing:antialiased}
 .syt *{box-sizing:border-box}
@@ -264,7 +264,7 @@
 .syt-gone[data-sure] .syt-word{opacity:1}
 .syt-gone:not(:hover):not([data-sure]):not(:focus-within) .syt-word{display:none}
 .syt-gone:hover .syt-word{opacity:1}
-:root[data-ui=studio] #main .syt :is(.syt-past,.syt-talk,.syt-line,.syt-links){scrollbar-width:none}
+#main .syt :is(.syt-past,.syt-talk,.syt-line,.syt-links){scrollbar-width:none}
 .syt-gone em{font-style:normal;font-size:12.5px;color:var(--faint)}
 .syt .syt-danger{color:#ff8f7a;opacity:1}
 .syt-bin-all,.syt-bin-sure{margin-top:16px;font-size:12.5px;color:var(--faint);line-height:1.6}
@@ -295,7 +295,7 @@
 .syt-rename{height:34px;width:min(34vw,360px);padding:0 14px;margin:-8px 0 -8px -14px;border:0;border-radius:17px;background:var(--field);color:var(--ink);font:inherit;font-size:15px;font-weight:600;outline:0}
 .syt-facts .syt-ask-where{flex:none;color:var(--soft)}
 .syt-boards{flex:1;min-width:0;display:flex;gap:8px;align-items:center;overflow-x:auto;white-space:nowrap;mask-image:linear-gradient(90deg,#000 calc(100% - 40px),transparent)}
-:root[data-ui=studio] #main .syt .syt-boards{scrollbar-width:none}
+#main .syt .syt-boards{scrollbar-width:none}
 .syt-boards button{flex:none;height:30px;padding:0 14px;border-radius:15px;background:var(--field);color:var(--soft);font-size:13px;transition:color .2s,background .2s}
 .syt .syt-boards button:hover,.syt .syt-boards button:focus-visible{color:#fff;background:rgba(255,255,255,.14)}
 .syt-boards i{font-style:normal;color:var(--dim)}

@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import { waitForComfyPrompt, comfyHistoryError } from './job-wait.mjs';
+import { fail } from './app-error.mjs';
 
-const fail=(statusCode,message)=>Object.assign(new Error(message),{statusCode});
 const nodes=['ImageSDRToHDR','ImageColorSpace','SaveImageAdvanced'];
 export function imageHdrWorkflow({image,prefix,targetNits=650}) {
   if(typeof targetNits!=='number'||!Number.isFinite(targetNits)||targetNits<100||targetNits>2000)throw fail(400,'HDR peak brightness must be from 100 to 2000 nits.');

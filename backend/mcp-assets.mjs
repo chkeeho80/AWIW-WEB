@@ -2,8 +2,8 @@ import { assetSummary, assetSearch, assetDetail, assetReuse, assetSettings, reco
 import { imageGenerationSettings } from '../src/image-generation-settings.js';
 import { imagePreviewGeneration } from '../mcp/media-projections.mjs';
 import { createHash } from 'node:crypto';
+import { fail } from './app-error.mjs';
 
-const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const identifier = value => typeof value === 'string' && /^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/.test(value);
 const allowed = (value, names) => { if (!value || typeof value !== 'object' || Array.isArray(value) || Object.keys(value).some(key => !names.includes(key))) throw fail(400, 'Use supported asset read fields.'); };
 const int = (value, fallback, min, max) => { if (value === undefined) return fallback; const n = Number(value); if (!Number.isSafeInteger(n) || n < min || n > max) throw fail(400, 'Use supported asset paging limits.'); return n; };

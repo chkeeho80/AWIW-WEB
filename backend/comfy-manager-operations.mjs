@@ -11,8 +11,8 @@ import { comfyGitDiagnosticDetail } from './comfy-git-inspection.mjs';
 import { installBase, directoryIdentity, assertInstallAvailable, verifyInstallBase, verifyContainedUnlinkedPath } from './comfy-maintenance-paths.mjs';
 import { ensureRecoveryDirectory, moveRecoveryTree } from './comfy-recovery-storage.mjs';
 import { strictlyInsidePath as inside } from './file-paths.mjs';
+import { fail } from './app-error.mjs';
 
-const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const digest = data => createHash('sha256').update(data).digest('hex');
 const exists = path => lstat(path).then(() => true).catch(error => { if (error.code === 'ENOENT') return false; throw error; });
 const ID = /^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,179}$/;

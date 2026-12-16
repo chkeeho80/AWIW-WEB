@@ -7,14 +7,14 @@
 
 /* Create has no shared top bar. The page runs to the top edge; the work, the
    mode switch and the tools float over it as three glass pieces. */
-:root[data-ui=studio] body[data-barless=true] .app-header { display:none; }
-:root[data-ui=studio] body[data-barless=true] #main .composer-workbar {
+body[data-barless=true] .app-header { display:none; }
+body[data-barless=true] #main .composer-workbar {
   position:fixed; top:16px; left:calc(var(--sidebar-width) + 20px); right:20px; z-index:25;
   display:flex; align-items:center; justify-content:space-between; gap:12px;
   height:40px; min-height:40px; padding:0; border:0; border-radius:0; background:transparent; box-shadow:none;
   overflow:visible; pointer-events:none;
 }
-:root[data-ui=studio] body[data-barless=true] #main .composer-workbar > * { pointer-events:auto; }
+body[data-barless=true] #main .composer-workbar > * { pointer-events:auto; }
 body[data-barless=true] :is(.cwb-work, .composer-work-modes, .composer-workbar-tools) {
   --cwb-glass:color-mix(in srgb, var(--surface, #141418) 74%, transparent);
   border:1px solid color-mix(in srgb, var(--ink) 10%, transparent); border-radius:12px;
@@ -67,14 +67,14 @@ body[data-barless=true] .cwb-menu .composer-workbar-actions {
   order:2; display:flex; flex-direction:column; align-items:stretch; gap:2px; margin-top:6px; padding-top:6px;
   border-top:1px solid color-mix(in srgb, var(--ink) 9%, transparent);
 }
-:root[data-ui=studio] body[data-barless=true] .cwb-menu .composer-workbar-actions .composer-icon-button {
+body[data-barless=true] .cwb-menu .composer-workbar-actions .composer-icon-button {
   display:flex; align-items:center; justify-content:flex-start; gap:10px; width:100%; min-width:0; height:38px; min-height:38px; flex:none;
   padding:0 10px; border:0; border-radius:9px; background:transparent; box-shadow:none; color:var(--ink); font-size:13px;
 }
-:root[data-ui=studio] body[data-barless=true] .cwb-menu .composer-workbar-actions .composer-icon-button::before { position:static; inset:auto; transform:none; flex:0 0 16px; width:16px; height:16px; }
-:root[data-ui=studio] body[data-barless=true] .cwb-menu .composer-workbar-actions .composer-icon-button img { display:none; }
-:root[data-ui=studio] body[data-barless=true] .cwb-menu .composer-workbar-actions .composer-icon-button::after { content:attr(aria-label); font-weight:500; white-space:nowrap; }
-:root[data-ui=studio] body[data-barless=true] .cwb-menu .composer-workbar-actions .composer-icon-button:is(:hover, :focus-visible):not(:disabled) { background:color-mix(in srgb, var(--ink) 7%, transparent); color:var(--ink); }
+body[data-barless=true] .cwb-menu .composer-workbar-actions .composer-icon-button::before { position:static; inset:auto; transform:none; flex:0 0 16px; width:16px; height:16px; }
+body[data-barless=true] .cwb-menu .composer-workbar-actions .composer-icon-button img { display:none; }
+body[data-barless=true] .cwb-menu .composer-workbar-actions .composer-icon-button::after { content:attr(aria-label); font-weight:500; white-space:nowrap; }
+body[data-barless=true] .cwb-menu .composer-workbar-actions .composer-icon-button:is(:hover, :focus-visible):not(:disabled) { background:color-mix(in srgb, var(--ink) 7%, transparent); color:var(--ink); }
 
 /* The mode switch sits at the top centre; tools sit at the top right. */
 body[data-barless=true] #main .composer-workbar > .composer-work-modes {
@@ -94,42 +94,42 @@ body[data-barless=true] #main .composer-workbar > .composer-workbar-tools { orde
    and top-right corners; Prompt and Character, not yet redesigned, step their
    whole page down below the row. */
 /* Transcribe has cards at the top centre, under the mode switch. */
-:root[data-ui=studio][data-ui-viewport] body[data-barless=true] #main .cvoice-workspace[data-writing-layout=v2]:has([data-voice-action=mode][data-value=stt][aria-selected=true]) .cvoice-editor-card { margin-top:44px; }
+[data-ui-viewport] body[data-barless=true] #main .cvoice-workspace[data-writing-layout=v2]:has([data-voice-action=mode][data-value=stt][aria-selected=true]) .cvoice-editor-card { margin-top:44px; }
 
-:root[data-ui=studio] body[data-barless=true] :is(.p-compose, .character-studio.creation-workbench) { box-sizing:border-box; padding-top:64px; }
+body[data-barless=true] :is(.p-compose, .character-studio.creation-workbench) { box-sizing:border-box; padding-top:64px; }
 
 /* The left list under the pill is one part on every Create page: its label sits
    72px from the top and 32px in from the content edge, rows are 54px with a 40px
    preview (picture, or the sound's tile), and "See all" lines up with the label.
    Images keep their picture grid on the same lines; Motion's list is this work's
    takes, under its own label. */
-:root[data-ui=studio][data-ui-viewport] body[data-barless=true] #main :is(.ci-run-group.is-other, .cv-rail-label, .cm-rail-label, .cvoice-rail-label, .cmo .cmo-takeshead) {
+[data-ui-viewport] body[data-barless=true] #main :is(.ci-run-group.is-other, .cv-rail-label, .cm-rail-label, .cvoice-rail-label, .cmo .cmo-takeshead) {
   display:block; margin:0 0 6px; padding:0 0 0 10px; color:var(--muted); font-size:11px; font-weight:600; line-height:17px; letter-spacing:.02em;
 }
-:root[data-ui=studio][data-ui-viewport] body[data-barless=true] #main .cmo .cmo-takeshead > :not(b) { display:none; }
-:root[data-ui=studio][data-ui-viewport] body[data-barless=true] #main .cmo .cmo-takeshead b { font-weight:inherit; }
+[data-ui-viewport] body[data-barless=true] #main .cmo .cmo-takeshead > :not(b) { display:none; }
+[data-ui-viewport] body[data-barless=true] #main .cmo .cmo-takeshead b { font-weight:inherit; }
 /* Where each page's list begins, so the label lands at 72px. */
-:root[data-ui=studio][data-ui-viewport] body[data-barless=true] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .ci-run-list { padding-top:72px; padding-left:22px; }
-:root[data-ui=studio][data-ui-viewport] body[data-barless=true] #main .cv-rail { padding-top:40px; }
-:root[data-ui=studio][data-ui-viewport=wide] body[data-barless=true] #main .cm-workspace[data-writing-layout=v2] .cm-listen-card > .cm-history-card { padding-top:0; }
-:root[data-ui=studio][data-ui-viewport=wide] body[data-barless=true] #main .cvoice-workspace[data-writing-layout=v2][data-voice-mode=tts] .cvoice-output > .cvoice-history-card.cvoice-panel { padding:72px 14px 24px 22px; }
-:root[data-ui=studio][data-ui-viewport] body[data-barless=true] #main .cmo .cmo-takeshead { margin-top:54px; }
+[data-ui-viewport] body[data-barless=true] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .ci-run-list { padding-top:72px; padding-left:22px; }
+[data-ui-viewport] body[data-barless=true] #main .cv-rail { padding-top:40px; }
+[data-ui-viewport=wide] body[data-barless=true] #main .cm-workspace[data-writing-layout=v2] .cm-listen-card > .cm-history-card { padding-top:0; }
+[data-ui-viewport=wide] body[data-barless=true] #main .cvoice-workspace[data-writing-layout=v2][data-voice-mode=tts] .cvoice-output > .cvoice-history-card.cvoice-panel { padding:72px 14px 24px 22px; }
+[data-ui-viewport] body[data-barless=true] #main .cmo .cmo-takeshead { margin-top:54px; }
 
 /* Rows. */
-:root[data-ui=studio][data-ui-viewport] body[data-barless=true] #main :is(.cv-other, .cm-history-row.is-other, .cvoice-rail-take.is-other, .cmo-take) {
+[data-ui-viewport] body[data-barless=true] #main :is(.cv-other, .cm-history-row.is-other, .cvoice-rail-take.is-other, .cmo-take) {
   box-sizing:border-box; min-height:54px; padding:7px 10px; gap:12px; border-radius:10px;
 }
-:root[data-ui=studio][data-ui-viewport] body[data-barless=true] #main :is(.cv-other :is(img, video, .cv-thumb), .cm-history-row.is-other .cm-mark, .cvoice-rail-take.is-other .cvoice-mark, .cmo-take img) {
+[data-ui-viewport] body[data-barless=true] #main :is(.cv-other :is(img, video, .cv-thumb), .cm-history-row.is-other .cm-mark, .cvoice-rail-take.is-other .cvoice-mark, .cmo-take img) {
   flex:none; width:40px; height:40px; min-width:40px; border-radius:8px; object-fit:cover;
 }
-:root[data-ui=studio][data-ui-viewport] body[data-barless=true] #main .ci-run-others { margin-left:10px; gap:6px; }
-:root[data-ui=studio][data-ui-viewport] body[data-barless=true] #main :is(.ci-run-more, .cv-rail-more, .cm-rail-more, .cvoice-rail-more) { margin-left:10px; margin-top:8px; padding:0; font-size:12px; }
+[data-ui-viewport] body[data-barless=true] #main .ci-run-others { margin-left:10px; gap:6px; }
+[data-ui-viewport] body[data-barless=true] #main :is(.ci-run-more, .cv-rail-more, .cm-rail-more, .cvoice-rail-more) { margin-left:10px; margin-top:8px; padding:0; font-size:12px; }
 /* Video's and Image's stage rules are written for their own pages; match them. */
-:root[data-ui=studio][data-ui-viewport=wide][data-studio-page=video] body[data-barless=true] #main .video-studio[data-video-layout=v2]:not([data-video-readonly=true]) .cv-rail-label { margin:0 0 6px; padding-left:10px; color:var(--muted); }
-:root[data-ui=studio][data-ui-viewport=wide][data-studio-page=video] body[data-barless=true] #main .video-studio[data-video-layout=v2]:not([data-video-readonly=true]) .cv-other { grid-template-columns:40px minmax(0,1fr); gap:12px; padding:7px 10px; }
-:root[data-ui=studio][data-ui-viewport=wide][data-studio-page=video] body[data-barless=true] #main .video-studio[data-video-layout=v2]:not([data-video-readonly=true]) .cv-other :is(img,video,.cv-thumb) { width:40px; height:40px; border-radius:8px; object-fit:cover; }
-:root[data-ui=studio][data-ui-viewport=wide][data-studio-page=video] body[data-barless=true] #main .video-studio[data-video-layout=v2]:not([data-video-readonly=true]) .cv-rail-more { margin:8px 0 0 10px; }
-:root[data-ui=studio][data-ui-viewport=wide] body[data-barless=true] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .ci-run-more { margin:8px 0 0 10px; }
+[data-ui-viewport=wide][data-studio-page=video] body[data-barless=true] #main .video-studio[data-video-layout=v2]:not([data-video-readonly=true]) .cv-rail-label { margin:0 0 6px; padding-left:10px; color:var(--muted); }
+[data-ui-viewport=wide][data-studio-page=video] body[data-barless=true] #main .video-studio[data-video-layout=v2]:not([data-video-readonly=true]) .cv-other { grid-template-columns:40px minmax(0,1fr); gap:12px; padding:7px 10px; }
+[data-ui-viewport=wide][data-studio-page=video] body[data-barless=true] #main .video-studio[data-video-layout=v2]:not([data-video-readonly=true]) .cv-other :is(img,video,.cv-thumb) { width:40px; height:40px; border-radius:8px; object-fit:cover; }
+[data-ui-viewport=wide][data-studio-page=video] body[data-barless=true] #main .video-studio[data-video-layout=v2]:not([data-video-readonly=true]) .cv-rail-more { margin:8px 0 0 10px; }
+[data-ui-viewport=wide] body[data-barless=true] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .ci-run-more { margin:8px 0 0 10px; }
 
 /* Renaming in place: the title in the bar becomes a soft filled field of the same height. */
 .cwb-rename { all:unset; box-sizing:border-box; height:34px; min-width:220px; max-width:min(520px,40vw); padding:0 14px; border-radius:17px; background:color-mix(in srgb, var(--ink) 10%, transparent); color:var(--ink); font-size:14px; font-weight:600; animation:cwb-rename-in .25s cubic-bezier(.22,1,.36,1); }

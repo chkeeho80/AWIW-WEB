@@ -4,9 +4,9 @@ import { createRequire } from 'node:module';
 import { spawn } from 'node:child_process';
 import { parseVideoEditSrt, videoEditRange } from './edit-video-settings.mjs';
 import { videoColorTransformFilter } from './comfy-video-color-transform.mjs';
+import { fail } from './app-error.mjs';
 
 const require = createRequire(import.meta.url);
-const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const fraction = value => { const [a, b = 1] = String(value || '').split('/').map(Number); return a / b; };
 const tool = name => process.env[`AWIW_${name.toUpperCase()}_PATH`] || (() => { const item = require(name === 'ffmpeg' ? 'ffmpeg-static' : '@ffprobe-installer/ffprobe'); return typeof item === 'string' ? item : item.path; })();
 const hex = value => value.replace('#', '0x');

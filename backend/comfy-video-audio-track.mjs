@@ -1,4 +1,5 @@
-const fail = message => Object.assign(new Error(message), { statusCode: 400 });
+import { fail as appFail } from './app-error.mjs';
+const fail = message => appFail(400, message);
 const plain = value => value && typeof value === 'object' && !Array.isArray(value)
   && [Object.prototype, null].includes(Object.getPrototypeOf(value));
 const ID = /^[a-zA-Z0-9_-]{1,128}$/;

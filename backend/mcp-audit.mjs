@@ -1,8 +1,8 @@
 import { activityId } from './activity-store.mjs';
 import { appOperationEffect } from '../mcp/app-operation-policy.mjs';
 import { mcpActorLabel, sanitizeMcpActor } from '../mcp/actor.mjs';
+import { fail } from './app-error.mjs';
 
-const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
 const phases = new Set(['started', 'completed', 'failed']);
 const gatewayNames = new Set(['awiw_app_read', 'awiw_app_action', 'awiw_app_owner_request']);

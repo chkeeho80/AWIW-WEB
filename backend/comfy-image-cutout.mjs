@@ -1,8 +1,8 @@
 import { createHash } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import { waitForComfyPrompt, comfyHistoryError } from './job-wait.mjs';
+import { fail } from './app-error.mjs';
 
-const fail=(statusCode,message)=>Object.assign(new Error(message),{statusCode});
 const nodes=['LoadBackgroundRemovalModel','RemoveBackground','InvertMask','JoinImageWithAlpha'];
 // (`fine`: the name of a BEN3 model file, to cut with BEN3 at its largest input size instead.)
 export function imageCutoutWorkflow({image,model='birefnet.safetensors',fine=''}) {

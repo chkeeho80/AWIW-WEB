@@ -33,10 +33,6 @@
 
 /* Top line: where you are, and the few things done to the whole cast. */
 .lu-top { position:absolute; left:calc(44px * var(--k)); right:calc(44px * var(--k)); top:calc(34px * var(--k)); display:flex; align-items:center; justify-content:space-between; z-index:30; }
-.lu-title { display:flex; align-items:baseline; gap:calc(10px * var(--k)); font-size:calc(22px * var(--k)); letter-spacing:-.03em; }
-.lu-title small { font-size:max(11px, calc(14px * var(--k))); color:var(--muted); }
-.lu-title b { font-weight:650; }
-.lu-title span { font-size:max(11px, calc(14px * var(--k))); color:var(--muted); font-variant-numeric:tabular-nums; }
 .lu-tools { display:flex; align-items:center; gap:calc(26px * var(--k)); font-size:max(12px, calc(15px * var(--k))); }
 .lu-find { width:calc(230px * var(--k)); height:calc(40px * var(--k)); padding:0 calc(16px * var(--k)); border:0; border-radius:calc(20px * var(--k)); outline:0;
   background:rgba(255,255,255,.07); font-size:max(12px, calc(15px * var(--k))); transition:background .2s; }

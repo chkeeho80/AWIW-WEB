@@ -1,7 +1,10 @@
 import { listComfyNodes, describeComfyNode } from './comfy-node-query.mjs';
 import { snapshotComfyWorkflow, validateComfyWorkflow } from './comfy-workflow-validation.mjs';
+import { fail } from './app-error.mjs';
+import { waitForCaller } from './wait-for-caller.mjs';
+// What a caller is told when it stops waiting (the work itself goes on).
+const STOPPED_WAITING = 'The inspection was cancelled.';
 
-const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const plain = value => value && typeof value === 'object' && Object.getPrototypeOf(value) === Object.prototype
   && Reflect.ownKeys(value).every(key => typeof key === 'string')
   && Object.values(Object.getOwnPropertyDescriptors(value)).every(field => field.enumerable && Object.hasOwn(field, 'value'));
@@ -10,24 +13,10 @@ function readSignal(options) {
   if (!plain(options) || Object.keys(options).some(key => key !== 'signal')) throw fail(400, 'Provide valid inspection options.');
   const signal = options.signal;
   if (signal !== undefined && !(signal instanceof AbortSignal)) throw fail(400, 'Use an AbortSignal for inspection.');
-  if (signal?.aborted) throw fail(499, 'The inspection was cancelled.');
+  if (signal?.aborted) throw fail(499, STOPPED_WAITING);
   return signal;
 }
 
-function waitForCaller(call, signal) {
-  if (!signal) return call;
-  return new Promise((resolve, reject) => {
-    let settled = false;
-    const finish = (callback, value) => {
-      if (settled) return;
-      settled = true; signal.removeEventListener('abort', abort); callback(value);
-    };
-    const abort = () => finish(reject, fail(499, 'The inspection was cancelled.'));
-    signal.addEventListener('abort', abort, { once: true });
-    call.then(value => finish(resolve, value), error => finish(reject, error));
-    if (signal.aborted) abort();
-  });
-}
 
 // AWIW inspection only requests object_info. It never invokes prepare, /prompt,
 // uploads, workflow storage or model loading. Native object_info may initiate
@@ -60,7 +49,7 @@ export function createComfyInspectionOperations({ getEnvironment, request, isClo
       // Validate and snapshot filters before starting the network read.
       listComfyNodes({}, filters);
       const input = structuredClone(filters);
-      const data = await waitForCaller(schemas(environment), signal); ready();
+      const data = await waitForCaller(schemas(environment), signal, STOPPED_WAITING); ready();
       return { environmentId, ...listComfyNodes(data, input) };
     },
     async describeNode(value = {}, options = {}) {
@@ -72,7 +61,7 @@ export function createComfyInspectionOperations({ getEnvironment, request, isClo
         try { return await request(environment, 'object_info/' + encodeURIComponent(classType)); }
         catch (error) { if (![404, 405].includes(error.upstreamStatus)) throw error; return schemas(environment); }
       })();
-      const data = await waitForCaller(read, signal); ready();
+      const data = await waitForCaller(read, signal, STOPPED_WAITING); ready();
       return { environmentId, ...describeComfyNode(data, { classType }) };
     },
     async validateWorkflow(value = {}, options = {}) {
@@ -80,7 +69,7 @@ export function createComfyInspectionOperations({ getEnvironment, request, isClo
       if (value.workflow !== undefined && value.prompt !== undefined) throw fail(400, 'Provide one workflow or prompt.');
       const workflow = snapshotComfyWorkflow(value.workflow ?? value.prompt);
       const environmentId = environment.id;
-      const data = await waitForCaller(schemas(environment), signal); ready();
+      const data = await waitForCaller(schemas(environment), signal, STOPPED_WAITING); ready();
       return { environmentId, ...validateComfyWorkflow(workflow, data) };
     },
   });

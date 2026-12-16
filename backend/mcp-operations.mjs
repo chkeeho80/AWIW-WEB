@@ -2,8 +2,8 @@ import { createHash } from 'node:crypto';
 import { appOperationEffect } from '../mcp/app-operation-policy.mjs';
 import { sanitizeMcpActor, mcpActorLabel } from '../mcp/actor.mjs';
 import { createMcpOperationReceiptStore } from './mcp-operation-receipt-store.mjs';
+import { fail } from './app-error.mjs';
 
-const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
 const canonical = value => Array.isArray(value) ? value.map(canonical) : value && typeof value === 'object'
   ? Object.fromEntries(Object.keys(value).sort().map(key => [key, canonical(value[key])])) : value;

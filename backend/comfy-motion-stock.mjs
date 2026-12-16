@@ -4,8 +4,8 @@
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { randomBytes, createCipheriv, createDecipheriv } from 'node:crypto';
+import { fail } from './app-error.mjs';
 
-const fail = (statusCode, message, code) => Object.assign(new Error(message), { statusCode, ...(code ? { code } : {}) });
 const DAY = 24 * 3600 * 1000;
 const AGENT = 'Mozilla/5.0 (AWIW motion reference search)';
 const MAX_VIDEO_BYTES = 60 * 1024 * 1024;

@@ -1,8 +1,11 @@
 // The environment catalog and execution/workflow records share state.json.
 // Snapshot at the head of one queue so a queued job save cannot republish an
 // old environment array while a registration is being committed.
-export function createComfyStateCommit({ getState, saveSnapshot, initialCommitted }) {
-  let tail = Promise.resolve(), committed = structuredClone(initialCommitted), pendingSave;
+// snapshotOf: how a save captures the state. By default a deep copy; the database store passes one that turns the
+// state into text (which cannot change afterwards), so no copies of the whole state are made.
+export function createComfyStateCommit({ getState, saveSnapshot, initialCommitted, snapshotOf }) {
+  const capture = snapshotOf || (value => structuredClone(value)), keep = snapshotOf ? value => value : value => structuredClone(value);
+  let tail = Promise.resolve(), committed = keep(initialCommitted), pendingSave;
   const enqueue = operation => {
     const pending = tail.then(operation);
     tail = pending.catch(() => {});
@@ -10,7 +13,7 @@ export function createComfyStateCommit({ getState, saveSnapshot, initialCommitte
   };
   const persist = async value => {
     await saveSnapshot(value);
-    committed = structuredClone(value);
+    committed = keep(value);
   };
   function save() {
     // Progress can produce many writes while storage is busy. Consecutive
@@ -21,7 +24,7 @@ export function createComfyStateCommit({ getState, saveSnapshot, initialCommitte
     pendingSave = batch;
     batch.promise = enqueue(() => {
       if (pendingSave === batch) pendingSave = null;
-      return persist(structuredClone(getState()));
+      return persist(capture(getState()));
     });
     return batch.promise;
   }
@@ -30,8 +33,8 @@ export function createComfyStateCommit({ getState, saveSnapshot, initialCommitte
     pendingSave = null;
     return enqueue(async () => {
       guard();
-      const before = structuredClone(committed);
-      const candidate = { ...structuredClone(getState()), environments: rows };
+      const before = keep(committed);
+      const candidate = capture({ ...getState(), environments: rows });
       await persist(candidate);
       try { guard(); }
       catch (cause) {
