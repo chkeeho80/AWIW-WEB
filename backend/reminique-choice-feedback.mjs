@@ -64,7 +64,11 @@ export function adviceTrust(evidence,{reviewer,owner,purpose,now,kind}){
   const days=dayBatches(votes.sort((a,b)=>a.at-b.at)).map(items=>items.every(x=>x.ok));
   const lastMiss=days.lastIndexOf(false);
   const streak=days.length-1-lastMiss;
-  if(streak>=3)return 'supported';
+  // Three matching days can happen by chance after a long run of misses.
+  // Ask for wider support then, but let five fresh dates re-establish trust
+  // when the person's choices or the quality of advice have changed.
+  const recent=days.slice(-15);
+  if(streak>=5||(streak>=3&&recent.filter(Boolean).length>=recent.length*.65))return 'supported';
   // Preserve the existing strong WeMM match until contrary experience.
   if(lastMiss<0)return kind==='meaning'?'initial':'learning';
   return 'recheck';
