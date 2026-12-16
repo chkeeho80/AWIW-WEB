@@ -1,6 +1,6 @@
 import { openRecommendedPair } from './reminique-pair-draft.js';
 import { wantsImagePair } from './reminique-pair-intent.js';
-import { chooseOnePicture } from './reminique-one-picture.js';
+import { chooseOnePicture, pictureChoiceNote } from './reminique-one-picture.js';
 
 const preference='awiw.composer.image.reminique.pairs';
 const star='awiw.reminique.star';
@@ -160,7 +160,7 @@ export function mountPromptPair({host,signal,fetcher,storage,read,open,L,esc,toa
       for (const item of items) {
         const row=doc.createElement('div');
         const history=item.count?L(`함께 사용 ${item.count}회`,`Used together ${item.count}×`):L('함께 쓴 기록 없음','No shared history');
-        row.innerHTML=`<small>${esc([item.family,...item.terms.slice(0,3),history].filter(Boolean).join(' · '))}</small>
+        row.innerHTML=`<small>${esc([item.family,...item.terms.slice(0,3),history,pictureChoiceNote(item,L)].filter(Boolean).join(' · '))}</small>
           <div><span>${L('모델','Model')}</span>${esc(item.base)}</div><div><span>LoRA</span>${esc(item.file)}</div>
           <button type="button" data-rm-open>${L('새 작업으로 열기','New draft')} ↗</button>`;
         row.querySelector('button').addEventListener('click',()=>use(job,item));

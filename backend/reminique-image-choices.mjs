@@ -4,6 +4,7 @@ import { measureVisual } from './reminique-visual.mjs';
 import { isWorkspaceRequest } from './reminique-assist.mjs';
 import { revisionKey, verifiedTests } from './reminique-evidence.mjs';
 import { choiceOf, judgeChoice, choiceScore, judgmentReport } from './reminique-choice-judgment.mjs';
+import { receiptKey } from './reminique-creation.mjs';
 import { predictChoice } from './reminique-choice-model.mjs';
 
 const lifetime=90*86400000, windowMs=15*60000, limit=200;
@@ -49,6 +50,11 @@ async function describe(bytes) {
 }
 
 const features=x=>x.values.map(v=>v/100);
+function forecastChoice(candidates,rows) {
+  const examples=rows.map(r=>({pick:r.pick,options:r.candidates.map(features)}));
+  const forecast=predictChoice(candidates.map(features),examples);
+  return {candidates,...forecast,decision:judgeChoice(candidates,forecast,rows)};
+}
 function summary({rows,guided}) {
   return {total:rows.length,learned:choiceScore(rows,r=>r.learned),
     similar:choiceScore(rows,r=>r.similar),judgment:judgmentReport(rows),
@@ -131,10 +137,8 @@ export function createImageChoices({open,scope,resultAssets,allowPictureSuggesti
     const {rows,live}=history(tests,ids);
     if(ids.some(x=>!live.has(x)))return;
     const candidates=items.map(x=>({id:x.assetId,version:live.get(x.assetId),values:batch.samples.get(x.id)}));
-    const examples=rows.map(r=>({pick:r.pick,options:r.candidates.map(features)}));
-    const forecast=predictChoice(candidates.map(features),examples);
     batch.evidence=rows.map(r=>r.seq).join();
-    batch.trial={candidates,...forecast,decision:judgeChoice(candidates,forecast,rows)};
+    batch.trial=forecastChoice(candidates,rows);
   }
   // The passive hint reveals no winner. A separate, explicit request is
   // required before a choice is considered influenced by a recommendation.
@@ -200,10 +204,47 @@ export function createImageChoices({open,scope,resultAssets,allowPictureSuggesti
     db.prepare('DELETE FROM memory_image_choices WHERE at<=? OR seq NOT IN (SELECT seq FROM memory_image_choices ORDER BY seq DESC LIMIT ?)').run(now()-lifetime,limit);
     db.exec('UPDATE memory_model_control SET revision=revision+1');
   }
+  // This is a forecast about existing samples, never a new pick or a score.
+  // Work only with the cached previews of the final, comparable candidates.
+  async function comparePairings(groups,preview,signal) {
+    const current=scope();
+    if(!current||!resultAssets||!preview||!allowPictureSuggestion||
+       !open().prepare('SELECT 1 FROM memory_image_choices WHERE at>? LIMIT 1 OFFSET 4').get(now()-lifetime))return;
+    const permitted=async()=>await allowPictureSuggestion()&&current===scope()&&!signal?.aborted;
+    if(!await permitted())return;
+    const samples=groups.flat(),ids=samples.map(s=>s.id);
+    const valid=live=>samples.every(s=>live.get(s.id)===revisionKey(s.id,s.revision));
+    const tests=await verifiedTests(dataDir);
+    if(current!==scope()||!valid(snapshots(ids,tests)))return;
+    const pictures=new Map();
+    for(const sample of samples){
+      signal?.throwIfAborted();
+      if(current!==scope())return;
+      const bytes=await preview(sample,signal);
+      const values=bytes&&await describe(bytes);
+      if(!values)return;
+      pictures.set(sample.id,{values});
+    }
+    if(!await permitted())return;
+    const latest=await verifiedTests(dataDir);
+    if(current!==scope())return;
+    const {live,rows}=history(latest,ids);
+    if(!valid(live))return;
+    // Hold out the examples being compared, even if they appeared as alternatives.
+    const training=rows.filter(r=>!r.candidates.some(c=>pictures.has(c.id)));
+    if(training.length<5)return;
+    let sets=[[]];
+    for(const group of groups)sets=sets.flatMap(set=>group.map(s=>[...set,pictures.get(s.id)]));
+    // At most 2³ comparisons. Abstain if changing a sample changes the decision.
+    const results=sets.map(set=>choiceOf(forecastChoice(set,training)));
+    const [pick]=results;
+    if(pick===null||!results.every(i=>i===pick))return;
+    return {pick,proof:receiptKey([current,training.map(r=>r.seq),groups,[...pictures.values()]])};
+  }
   async function report() {
     if(!scope())return;
     const tests=await verifiedTests(dataDir);
     if(scope())return summary(history(tests));
   }
-  return {observe,suggest,take,validate,save,report,discard,forgetRoom};
+  return {observe,suggest,comparePairings,take,validate,save,report,discard,forgetRoom};
 }

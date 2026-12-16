@@ -89,6 +89,13 @@ const explicit={
   motion:/카메라|움직임|핸드헬드|정적인|정지된|고요한 화면|스틸컷|패닝|줌|고정|흔들|트래킹|달리\s*인|\b(?:camera|pan|zoom|motion|dolly|tracking|static|handheld)\b/i,
   arc:/강약|고조|고요|잔잔|클라이맥스|크레셴도|절정|점차|점점|일정한|잔잔히|\b(?:build\w*|crescendo|decrescendo|diminuendo|steady|constant|quiet|gradual\w*|climax|dynamics)\b/i,
 };
+// A group of visual features is scored together. If the user has constrained
+// even one of them, leave the order to the scene search.
+export function specifiesPictureLook(text) {
+  return ['temperature','contrast','brightness','saturation','lighting','shot'].some(key=>explicit[key].test(text))||
+    /(?:색상|[가-힣]색|\b(?:green|yellow|purple|violet|pink|cyan|magenta|teal|brown|black|white|grey|gray|gold|silver)\b|#[a-f\d]{6}\b|\d+\s*[x:×]\s*\d+)/i.test(text);
+}
+
 export function openStyleTopics(topics,words) {
   const domains=new Set();
   if (topics.includes('imageShape')) domains.add('image');

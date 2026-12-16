@@ -52,7 +52,7 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
   const combinationScope=()=>memoryHistory?.modelExperience?.combinationScope?.();
   const evaluations=createPictureEvaluations({db,dataDir,scope:combinationScope,gallery,jobAssets,
     comfy:pairHost?.comfy,assets,host:dreamHost,excluded});
-  const signals={db,conversations,creations,dataDir,lessons:evaluations.lessons};
+  const signals={db,conversations,creations,dataDir,lessons:evaluations.lessons,comparePairings:memoryHistory?.imageChoices?.comparePairings};
   dreamHost?.onYield?.(()=>{dreams?.yieldWork();evaluations.yieldWork();});
   const insert = db.prepare('INSERT OR IGNORE INTO links VALUES(?,?,?,?,?,?)');
   let fingerprint;

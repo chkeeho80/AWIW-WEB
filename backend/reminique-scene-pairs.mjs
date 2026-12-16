@@ -1,5 +1,8 @@
+import { wantsImagePair } from '../src/reminique-pair-intent.js';
 import { pictureSignals } from './reminique-lora-pairs.mjs';
-import { skipsMemory } from './reminique-intent.mjs';
+import { receiptKey } from './reminique-creation.mjs';
+import { specifiesPictureLook } from './reminique-style.mjs';
+import { automaticTopics, skipsMemory } from './reminique-intent.mjs';
 import { pairChoice, preparePairDraft } from './reminique-pair-draft.mjs';
 import { guidePictureChoices, pictureIntentTopics, promptLessons, repairPicturePrompt } from './reminique-picture-lessons.mjs';
 import { verifiedTests } from './reminique-evidence.mjs';
@@ -107,6 +110,11 @@ export function rankIntent({text,scope,models,rows,matches,lessons}) {
       h.count++;
       if (row.selected) h.selected++;
       if (row.reference) h.references++;
+      // A stack with multiple LoRAs cannot represent one of them in isolation.
+      if(members.length===2){
+        h.samples??=[];
+        if(h.samples.length<2)h.samples.push({id:row.id,revision:row.revision});
+      }
       const m=row.match;
       if (m && m.index<5 && m.score>=0.22 && m.score>=strongest-0.04) {
         h.visual=Math.max(h.visual,m.score);
@@ -142,7 +150,8 @@ export function rankIntent({text,scope,models,rows,matches,lessons}) {
         Math.min(2,(h?.selected||0)*0.8+(h?.references||0)*0.5+(h?.count||0)*0.1);
       const item={base:base.file,file:lora.file,family:base.family,terms:terms.slice(0,5),examples:examples.map(m=>m.id),
         count:h?.count||0,selected:h?.selected||0,references:h?.references||0,baseCount,token:pair.token};
-      choices.push({pair,item,score});
+      const sceneKey=JSON.stringify([hits,baseHits,h?.visual]);
+      choices.push({pair,item,score,sceneKey,samples:h?.samples});
     }
   }
   choices.sort((a,b)=>b.score-a.score||a.item.file.localeCompare(b.item.file)||a.item.base.localeCompare(b.item.base));
@@ -162,6 +171,27 @@ export function rankIntent({text,scope,models,rows,matches,lessons}) {
     guidePictureChoices(shortlist,lessons,text,bases);
   }
   return shortlist;
+}
+
+// Resolve only ties in the scene search. Keep the user's instructions,
+// confirmed scene matches and previous corrections ahead of visual taste.
+function comparison(choices,text) {
+  const [first]=choices;
+  if(choices.length<2||!first.item.count||choices.some(c=>c.item.lesson))return;
+  if(!wantsImagePair('home-image',text)||!automaticTopics(['imageShape'],text).has('imageShape')||
+     specifiesPictureLook(text))return;
+  // Only raw generation volume may differ. Never trade off a stronger
+  // match, a direct selection or a saved reference for this prediction.
+  const peers=[];
+  for(const c of choices){
+    if(c.sceneKey!==first.sceneKey||c.item.selected!==first.item.selected||
+       c.item.references!==first.item.references||c.samples?.length!==first.samples?.length)break;
+    if(!c.samples?.length)return;
+    peers.push(c);
+  }
+  if(peers.length<2)return;
+  const groups=peers.map(c=>c.samples);
+  return {groups,key:receiptKey(peers.map(c=>[c.pair.token,c.samples]))};
 }
 
 export async function intentPairs({body,signal,scope,assets,gallery,pairHost,excluded,signals,automatic=false,recipesOnly=false,onVerified}) {
@@ -187,13 +217,38 @@ export async function intentPairs({body,signal,scope,assets,gallery,pairHost,exc
     if (initial!==scope()) return;
     const experience=await pictureSignals({...signals,signal});
     signal?.throwIfAborted();
-    const current=snapshot();
-    if (!current || initial!==scope()) return;
-    const {models,limited}=libraryPool(pairHost.library);
-    const {rows,partial}=gallery.reminiquePairHistory({matches:current.matches,excluded,experience});
-    const lessons=recipesOnly?undefined:signals.lessons?.(text,experience.tests);
-    const choices=rankIntent({text:text.trim(),scope:initial,models,rows,matches:current.matches,lessons});
-    return {choices,partial:partial||limited,vision:current.vision};
+    const collect=()=>{
+      const current=snapshot();
+      if (!current || initial!==scope()) return;
+      const {models,limited}=libraryPool(pairHost.library);
+      const {rows,partial}=gallery.reminiquePairHistory({matches:current.matches,excluded,experience});
+      const lessons=recipesOnly?undefined:signals.lessons?.(text,experience.tests);
+      const choices=rankIntent({text:text.trim(),scope:initial,models,rows,matches:current.matches,lessons});
+      return {choices,partial:partial||limited,vision:current.vision};
+    };
+    const data=collect();
+    if(!data||data.partial||recipesOnly||!signals.comparePairings||!gallery.cachedPicturePreview)return data;
+    const batch=comparison(data.choices,text);
+    if(!batch)return data;
+    let verdict,readPreview=false;
+    const preview=(sample,signal)=>{
+      readPreview=true;
+      return gallery.cachedPicturePreview(sample,signal);
+    };
+    try {
+      verdict=await signals.comparePairings(batch.groups,preview,signal);
+    } catch { /* An unavailable preview must not block the ordinary pairing. */ }
+    signal?.throwIfAborted();
+    if(initial!==scope())return;
+    if(!verdict&&!readPreview)return data;
+    // The gallery and the model library can change during preview decoding.
+    const latest=collect();
+    if(!verdict||!latest||latest.partial||comparison(latest.choices,text)?.key!==batch.key)return latest;
+    const [winner]=latest.choices.splice(verdict.pick,1);
+    winner.item.byPictureChoice=true;
+    winner.item.token=winner.pair.token=receiptKey([winner.pair.token,batch.key,verdict.proof]);
+    latest.choices.unshift(winner);
+    return latest;
   };
   const data=await read();
   if (!data) return paused;
