@@ -7,6 +7,7 @@
 //   internal    a job no feature spoke for
 //   test        development tests
 // Sections other than the canvas are written here once and stay (the job history they come from is cut after about 2000 jobs).
+import { bumpGalleryTableRevision } from './gallery-table-revision.mjs';
 const failure = message => Object.assign(new Error(message), { statusCode: 400 });
 export const ORIGIN_SECTIONS = ['set-studio', 'film', 'internal', 'test', 'legacy'];
 // Before 2026-12-02 a job did not say who asked for it. What the generating folders of the managed output hold from before
@@ -62,17 +63,17 @@ export function createGalleryOrigins(db) {
     db.exec('SAVEPOINT gallery_origin_record');
     try { for (const row of rows) { if (typeof row?.assetId !== 'string' || !ORIGIN_SECTIONS.includes(row.feature)) continue; added += Number(insert.run(row.assetId, row.feature, source, row.assetId).changes || 0); } db.exec('RELEASE gallery_origin_record'); }
     catch (error) { db.exec('ROLLBACK TO gallery_origin_record; RELEASE gallery_origin_record'); throw error; }
-    return { added };
+    if (added) bumpGalleryTableRevision(db); return { added };
   }
   // The folders that are a section by themselves, in the given sources (the managed output).
   function recordFolders(sourceIds) { let added = 0;
     for (const sourceId of sourceIds || []) for (const [folder, feature] of ORIGIN_FOLDERS)
       added += Number(db.prepare("INSERT OR IGNORE INTO gallery_origin(image_id,feature,source) SELECT id,?,'folder' FROM images WHERE source_id=? AND replace(relative_key,char(92),'/') LIKE ?").run(feature, sourceId, folder + '/%').changes || 0);
-    return { added }; }
+    if (added) bumpGalleryTableRevision(db); return { added }; }
   // (Run once the canvases have said what is theirs: what a canvas made is the canvas's, not earlier work.)
   function recordLegacy(sourceIds) { let added = 0;
     for (const sourceId of sourceIds || []) for (const folder of LEGACY_FOLDERS)
       added += Number(db.prepare("INSERT OR IGNORE INTO gallery_origin(image_id,feature,source) SELECT id,'legacy','legacy-folder' FROM images WHERE source_id=? AND modified<? AND (replace(relative_key,char(92),'/') LIKE ?) AND id NOT IN(SELECT image_id FROM gallery_production_links)").run(sourceId, LEGACY_BEFORE, folder + '/%').changes || 0);
-    return { added }; }
+    if (added) bumpGalleryTableRevision(db); return { added }; }
   return { record, recordFolders, recordLegacy };
 }
