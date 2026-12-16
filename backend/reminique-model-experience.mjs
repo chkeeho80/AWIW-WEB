@@ -1,3 +1,4 @@
+import { setupImageChoices } from './reminique-image-choices.mjs';
 import { beforeExpressions, deliveredExpressions, expressionAllowed, expressionIntent } from './reminique-expression.mjs';
 import { createHash, randomUUID } from 'node:crypto';
 import { LOCAL_AI_CATALOG } from './local-ai-catalog.mjs';
@@ -63,6 +64,7 @@ export function setupModelExperience(db) {
   setupManualEdits(db);
   setupCorrectionChoices(db);
   setupWriter(db);
+  setupImageChoices(db);
 }
 
 const selection = `SELECT c.stage,c.actor,c.topic,c.outcome,c.at,a.action,a.verified,a.other
@@ -123,6 +125,7 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
     return {active,enabled:!!enabled,recording,revision,blocked,style:prefs.style,scope:active ? epoch + '/' + prefs.revision : null};
   }
   function prune(db) {
+    db.prepare('DELETE FROM memory_image_choices WHERE at<=?').run(now()-90*day);
     const cutoff=now()-90*day;
     db.prepare('DELETE FROM memory_model_checks WHERE at<=?').run(cutoff);
     db.prepare('DELETE FROM memory_draft_pairs WHERE at<=?').run(cutoff);
@@ -166,7 +169,7 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
           .run(clear || writer ? null : Number(body.enabled), body.revision);
         if (!result.changes) throw failure(409);
         if (writer) db.prepare('UPDATE memory_writer_setting SET mode=? WHERE id=1').run(body.mode);
-        if (clear) db.exec('DELETE FROM memory_model_checks; DELETE FROM memory_draft_pairs; DELETE FROM memory_manual_edits; DELETE FROM memory_edit_outcomes; DELETE FROM memory_use_settings');
+        if (clear) db.exec('DELETE FROM memory_model_checks; DELETE FROM memory_draft_pairs; DELETE FROM memory_manual_edits; DELETE FROM memory_edit_outcomes; DELETE FROM memory_use_settings; DELETE FROM memory_image_choices');
         db.exec('COMMIT');
         pending.clear();
         controls.clear();
@@ -180,7 +183,7 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
     const rows = db.prepare(selection+' ORDER BY c.at DESC').iterate();
     const summary = summarize(rows,blocked,now());
     const draftPairs=draftAttribution(db,blocked,writers);
-    const hasRecords = !!summary.items.length || !!db.prepare('SELECT 1 FROM memory_model_checks UNION ALL SELECT 1 FROM memory_draft_pairs UNION ALL SELECT 1 FROM memory_manual_edits UNION ALL SELECT 1 FROM memory_edit_outcomes UNION ALL SELECT 1 FROM memory_use_settings LIMIT 1').get();
+    const hasRecords = !!summary.items.length || !!db.prepare('SELECT 1 FROM memory_model_checks UNION ALL SELECT 1 FROM memory_draft_pairs UNION ALL SELECT 1 FROM memory_manual_edits UNION ALL SELECT 1 FROM memory_edit_outcomes UNION ALL SELECT 1 FROM memory_use_settings UNION ALL SELECT 1 FROM memory_image_choices LIMIT 1').get();
     const writerMode=db.prepare('SELECT mode FROM memory_writer_setting WHERE id=1').get().mode;
     return {active,enabled,recording,revision,hasRecords,writerMode,...summary,draftPairs,...editHistory(db,blocked,now(),undefined,undefined,undefined,{},readUses),
       cueReminders:cueReminders(db,blocked,writers,now()),corrections:corrections.report(blocked)};
@@ -423,5 +426,10 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
     const {active,scope,blocked}=settings();
     return active && !['medium','pickedImage','imageShape'].some(topic=>blocked.has(topic)) ? scope : null;
   }
-  return {begin,claim,report,recall,combinationScope,commitControls,reuse,forgetTarget,exclude:results.uses.exclude,writer:routing.prepare};
+  function imageChoiceScope(){
+    const {active,scope,blocked}=settings();
+    return active && !['medium','pickedImage','imageShape','pickedImagePalette','photoTemperature','photoContrast','photoSaturation']
+      .some(topic=>blocked.has(topic)) ? scope : null;
+  }
+  return {begin,claim,report,recall,combinationScope,imageChoiceScope,commitControls,reuse,forgetTarget,exclude:results.uses.exclude,writer:routing.prepare};
 }

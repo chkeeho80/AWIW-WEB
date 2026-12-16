@@ -210,6 +210,21 @@ export function createSynaviqueWorkspace({ toast = () => {}, icon = () => '', es
       return `<div class="syt-step"${i === at ? ' data-now' : ''}><button type="button" data-act="goto" data-index="${i}">${v.chosen.thumb ? `<img src="${esc(v.chosen.thumb)}" alt="">` : `<i>${v.chosen.mediaType === 'video' ? tr('Video', '영상') : tr('Sound', '소리')}</i>`}<span>${esc(v.words)}</span>${v.items.length > 1 ? `<span class="syt-rest">${tr(`${v.items.length - 1} not chosen`, `안 고른 ${v.items.length - 1}개`)}</span>` : ''}</button></div>`; }).join('') : '';
   }
   const pickOrder = new Map();
+  // A loaded image can still be off-stage. Remember the exposed cards only
+  // while the same comparison is open, even when the user rotates the stack.
+  let exposed;
+  function shownCards(event) {
+    if(!choosing || !event.isTrusted || document.hidden) return;
+    const {key,items}=choosing;
+    if(exposed?.key!==key) exposed={key,seen:new Set()};
+    const previews=[...refs.frame.querySelectorAll('img.syt-pic')];
+    if(previews.length!==items.length)return;
+    for(const [i,image] of previews.entries()){
+      if(image.complete && image.naturalWidth && image.parentElement.dataset.pos!=='out' &&
+          image.getClientRects().length) exposed.seen.add(items[i].id);
+    }
+    if(items.every(item=>exposed.seen.has(item.id)))return items.map(item=>item.id);
+  }
   function paintComposer() {
     const busy = Boolean(running) || sending;
     refs.send.textContent = busy ? tr('Stop', '멈춤') : tr('Send', '보내기'); refs.send.toggleAttribute('data-stop', busy); refs.send.type = busy ? 'button' : 'submit'; refs.send.dataset.act = busy ? 'stop' : '';
@@ -420,13 +435,18 @@ export function createSynaviqueWorkspace({ toast = () => {}, icon = () => '', es
     else if (act === 'file') refs.file.click();
     else if (act === 'unstage') { const [gone] = staged.splice(Number(node.dataset.i), 1); if (gone?.assetId && seed?.assetId === gone.assetId && !roomId) seed = null; paint(); }
     else if (act === 'goto') { at = Number(node.dataset.index); big = false; paint(); const lit = refs.talk.querySelector('.syt-lit'); if (lit) refs.talk.scrollTo({ top: lit.offsetTop - (refs.talk.clientHeight - lit.offsetHeight) / 2, behavior: 'smooth' }); }
-    else if (act === 'turn') { const order = pickOrder.get(choosing?.key), i = Number(node.dataset.i), k = order?.indexOf(i); if (k > 0) { pickOrder.set(choosing.key, [...order.slice(k), ...order.slice(0, k)]); paint(); } }
+    else if (act === 'turn') {
+      const order = pickOrder.get(choosing?.key), i = Number(node.dataset.i), k = order?.indexOf(i);
+      if (k > 0) { shownCards(event); pickOrder.set(choosing.key, [...order.slice(k), ...order.slice(0, k)]); paint(); }
+    }
     else if (act === 'choose' && choosing) {
       const {messageId,items,key}=choosing, selected=items[pickOrder.get(key)[0]];
       // Sending another message can advance past a carousel too. Only the
       // explicit "This one" action is evidence of a choice.
+      const shown=shownCards(event);
+      exposed=null;
       if (selected.assetId) void request(`/rooms/${roomId}/messages/${messageId}/media/${selected.id}/choose`,
-        {method:'POST',body:{}}).catch(()=>{});
+        {method:'POST',body:{shown}}).catch(()=>{});
       picks[messageId]=selected.id;
       save(); at = -1; paint(); refs.input.focus();
     }
@@ -522,6 +542,7 @@ export function createSynaviqueWorkspace({ toast = () => {}, icon = () => '', es
   }
   let onLanguage = null;
   function unmount() {
+    exposed=null;
     question?.dispose();question=null;
     pairs?.dispose(); pairs=null;
     conversation++; handoff?.reset(); handoff=null; remembrance?.dispose(); remembrance=null;

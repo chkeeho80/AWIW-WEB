@@ -738,17 +738,22 @@ export async function createSynaviqueService({ dataDir, memoryHistory, workMemor
       const pickRoute=path.match(/^\/api\/synavique\/rooms\/([A-Za-z0-9_-]+)\/messages\/([A-Za-z0-9_-]+)\/media\/(preview_[a-f0-9]{24})\/choose$/);
       if (pickRoute && method==='POST') {
         const [,roomId,messageId,previewId]=pickRoute;
-        await recordPick({roomId,messageId,previewId,store,gallery,mediaOwner,memoryHistory,signal});
+        await recordPick({roomId,messageId,previewId,store,gallery,mediaOwner,memoryHistory,signal,shown:body?.shown});
         return {status:200,data:{ok:true}};
       }
       const mediaRoute = path.match(/^\/api\/synavique\/rooms\/([A-Za-z0-9_-]+)\/messages\/([A-Za-z0-9_-]+)\/media\/(preview_[a-f0-9]{24})\/(preview|file)$/);
       if (mediaRoute && ['GET', 'HEAD'].includes(method)) {
         const [, roomId, messageId, previewId, operation] = mediaRoute;
-        store.getRoom(roomId);
+        const room=store.getRoom(roomId);
         const message = store.getMessage(roomId, messageId), item = message.mediaPreviews.find(value => value.id === previewId);
         if (!item) throw synaviqueError('이 대화의 미리보기를 찾을 수 없습니다.', 404, 'MEDIA_PREVIEW_NOT_FOUND');
         if (!mediaOwner) throw synaviqueError('미디어 미리보기가 준비되지 않았습니다.', 503, 'MEDIA_PREVIEW_UNAVAILABLE');
-        return mediaOwner({ operation, roomId, messageId, item, signal });
+        const response=await mediaOwner({ operation, roomId, messageId, item, signal });
+        if(method==='GET' && operation==='preview' && item.mediaType==='image' && item.source==='asset' && !signal?.aborted){
+          try { await memoryHistory?.imageChoices?.observe({room,message,item,bytes:response.buffer}); }
+          catch { /* Prediction must not interrupt a media response. */ }
+        }
+        return response;
       }
       const attachmentRoute = path.match(/^\/api\/synavique\/rooms\/([a-zA-Z0-9-]+)\/attachments(?:\/([a-zA-Z0-9-]+)\/(chunks|complete))?$/);
       if (attachmentRoute && method === 'POST') {

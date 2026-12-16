@@ -343,11 +343,27 @@ export function renderModelExperience(data,L,esc) {
       return `<section><strong>${esc(items[0].name)}</strong>${items.map(measure).join('')}</section>`;
     }).join('');
   }
+  function predictions(){
+    const c=data.imageChoices;
+    if(!c)return '';
+    const line=(label,row)=>row.attempts?`<p>${label} · ${L(
+      `${row.attempts}번 중 ${row.hits}번 맞힘 · 같은 비교에서 첫 그림은 ${row.first}번 선택`,
+      `${row.hits} of ${row.attempts} correct · first image chosen ${row.first} times on the same trials`)}</p>`:'';
+    return `<section><strong>${L('레미의 선택 예측','Remi’s choice predictions')}</strong>
+      <p>${L('시나비크에서 그림을 직접 고르면 색감·밝기·대비·비율을 참고해 다음 선택을 예상해요. 표시 순서는 그대로예요.',
+        'When you pick an image in Synavique, Remi uses color, brightness, contrast and shape to predict your next pick. Display order stays the same.')}</p>
+      <p>${L(`최근 90일 · 비교 ${c.total}건 · 최대 200건`,`Last 90 days · ${c.total} comparisons · up to 200`)}</p>
+      ${line(L('학습 모델','Learned model'),c.learned)}
+      ${line(L('비슷한 그림','Similar examples'),c.similar)}
+      <p>${L('첫 선택과 동점은 맞힌 횟수와 시도 횟수에서 빼요.','First picks and ties are excluded from hits and attempts.')}</p>
+    </section>`;
+  }
   const pause = data.active ? '' : !data.enabled ? L('AI별 기록을 멈췄어요.','AI tracking is paused.') :
     !data.recording ? L('전체 자동 기록이 꺼져 있어요.','Auto-recording is off.') :
       L('지금은 기록하지 않아요. 앱 AI 자동 참고 설정을 확인해 주세요.','Tracking is inactive. Check automatic references.');
   return `<div class="rms-models">
     ${writerSettings()}
+    ${predictions()}
     ${pause?`<p class="rms-paused">${pause}</p>`:''}
     <p>${L('최근 90일 동안 홈과 첫 그림에서 저장한 결과예요. 초안은 자동 보완 전, 그림은 보정 전 원본을 살펴봐요.',
       'Saved from Home and First picture in the last 90 days. Drafts are checked before repair and images before edits.')}</p>
@@ -381,7 +397,7 @@ export function renderModelExperience(data,L,esc) {
       'Trends use up to seven days with clear evidence, starting at three days. Unclear results are left out.')}</p>
     <p>${L('그림은 화면 전체의 색을 측정해요. 작품의 완성도나 내 만족도를 뜻하지 않아요. 구독 AI는 서비스별로 모아요.',
       'Whole-image color measurements do not rate quality or satisfaction. Subscription results are grouped by provider.')}</p>`:
-    data.draftPairs?.length||data.manualEdits?.length||data.editOutcomes?.length||data.usePatterns?.length||data.expressionPatterns?.length?'':`<p>${data.hasRecords?L('현재 표시할 수 있는 항목이 없어요.','No visible checks right now.'):
+    data.draftPairs?.length||data.manualEdits?.length||data.editOutcomes?.length||data.usePatterns?.length||data.expressionPatterns?.length||data.imageChoices?.total?'':`<p>${data.hasRecords?L('현재 표시할 수 있는 항목이 없어요.','No visible checks right now.'):
       L('아직 기록이 없어요. 홈에서 “따뜻한 색감의 세로 포스터”처럼 요청해 보세요.','No checks yet. Try “a vertical poster with warm colors” in Home.')}</p>`}
     ${data.hasRecords?`<button type="button" data-log="forget">${L('AI별 기록 지우기','Clear AI history')}</button>`:''}
   </div>`;

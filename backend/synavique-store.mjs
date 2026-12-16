@@ -413,6 +413,7 @@ export async function createSynaviqueStore({ directory, memoryHistory, appRoot =
       if (!room.deletedAt) {
         const now = new Date().toISOString();
         db.prepare('UPDATE rooms SET deleted_at=?,updated_at=? WHERE id=?').run(now, now, id);
+        try { memoryHistory?.imageChoices?.forgetRoom(id); } catch { /* Optional local history. */ }
       }
       return getRoom(id, { includeDeleted: true });
     },

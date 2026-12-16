@@ -9,6 +9,7 @@ import { referenceControls } from './reminique-context.mjs';
 import { patternControls } from './reminique-patterns.mjs';
 import { createWorkSignals } from './reminique-signals.mjs';
 import { createModelExperience, setupModelExperience } from './reminique-model-experience.mjs';
+import { createImageChoices } from './reminique-image-choices.mjs';
 
 const valid = id => typeof id==='string' && /^[\w-]{1,200}$/.test(id);
 const hair = new Set(['black','darkBrown','brown','blonde','red','gray','silver']);
@@ -108,6 +109,7 @@ export function createMemoryHistory({dataDir,allowPictureSuggestion,resultAsset,
   let db, closed=false, incomplete=false;
   const signals=createWorkSignals();
   const modelExperience=createModelExperience({open,status,allowPictureSuggestion,resultAsset,resultAssets,workMedia});
+  const imageChoices=createImageChoices({open,dataDir,resultAssets,scope:modelExperience.imageChoiceScope});
   const started=new Date().toISOString();
   function open() {
     if (closed) throw new Error('History closed.');
@@ -143,7 +145,7 @@ export function createMemoryHistory({dataDir,allowPictureSuggestion,resultAsset,
     return {recording:!!row.recording,started:row.started,incomplete};
   }
   // Journal failures must never fail a work save or trigger another generation.
-  function record(build,kind) {
+  function record(build,kind,trial) {
     let began=false;
     try {
       const settings=status();
@@ -158,7 +160,12 @@ export function createMemoryHistory({dataDir,allowPictureSuggestion,resultAsset,
       const saved=[];
       const restored=new Set(entries.filter(e=>e.action==='restored').map(e=>e.owner));
       for (const {owner,action,asset='',was='',now='',anchor=''} of entries) {
-        if (insert.run(at,owner,action,asset,was,now,anchor,asset,action==='refined'?anchor:'').changes) {
+        const added=insert.run(at,owner,action,asset,was,now,anchor,asset,action==='refined'?anchor:'');
+        if (added.changes) {
+          if (action==='picked' && trial) {
+            try { imageChoices.save(added.lastInsertRowid,trial); }
+            catch { /* Optional predictions never block the real choice. */ }
+          }
           saved.push({owner,action});
           if ((kind||action==='picked') && asset && !restored.has(owner)) {
             try { modelExperience.reuse(kind,action,asset,was,now,owner); }
@@ -189,8 +196,8 @@ export function createMemoryHistory({dataDir,allowPictureSuggestion,resultAsset,
     try { modelExperience.commitControls(kind,before,after,resolve); }
     catch { /* A saved work remains valid even when optional preference storage fails. */ }
   }
-  function choice(event) {
-    record(()=>[event],['revision','rewrite','idea','undoIdea'].includes(event.action)?'video':null);
+  function choice(event,trial) {
+    record(()=>[event],['revision','rewrite','idea','undoIdea'].includes(event.action)?'video':null,trial);
   }
   function message(item) {
     if (item.status!=='complete') return;
@@ -207,11 +214,13 @@ export function createMemoryHistory({dataDir,allowPictureSuggestion,resultAsset,
   function setRecording(value) {
     if (typeof value!=='boolean') throw failure('Choose a recording state.');
     open().prepare('UPDATE memory_control SET recording=? WHERE id=1').run(value?1:0);
+    imageChoices.discard();
     signals.reset();
     return status();
   }
   // Called in the very same transaction as the exclusion in the live index.
   function exclude(connection,asset) {
+    imageChoices.discard();
     signals.reset();
     modelExperience.exclude(asset);
     connection.prepare("DELETE FROM memory_events WHERE asset=? OR owner=? OR (action='refined' AND anchor=?)").run(asset,'a:'+asset,asset);
@@ -364,6 +373,6 @@ export function createMemoryHistory({dataDir,allowPictureSuggestion,resultAsset,
     }catch(error){connection.exec('ROLLBACK');throw error;}
   }
   return { commit, message, saved, choice, status, read, setRecording, exclude, allowsReason, clarifyCompanion, signals,
-    modelExperience,
-    close(){ closed=true; db?.close(); } };
+    modelExperience,imageChoices,
+    close(){ closed=true; imageChoices.discard(); db?.close(); } };
 }

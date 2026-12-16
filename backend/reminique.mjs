@@ -299,7 +299,15 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
           });
           return {data};
         }
-        return {data:await memoryHistory.modelExperience.report(body,signal)};
+        const data=await memoryHistory.modelExperience.report(body,signal);
+        if(data.writerMode && memoryHistory.imageChoices){
+          if(body.action!=='read')memoryHistory.imageChoices.discard();
+          try {
+            const comparison=await memoryHistory.imageChoices.report();
+            if(comparison)data.imageChoices=comparison;
+          } catch { /* A missing catalogue never blocks the other reports. */ }
+        }
+        return {data};
       }
       if (path==='/api/reminique/connections' && connections) return connections.handle({method,body,signal});
       if (path==='/api/reminique/personality' && dreams) {

@@ -30,7 +30,7 @@ export function savedChoices(kind,old,next) {
 
 // Bind a pick to a real, verified Library alternative in this exact reply.
 // No browser-provided geometry, titles, paths or prompt text enter the journal.
-export async function recordPick({roomId,messageId,previewId,store,gallery,mediaOwner,memoryHistory,signal}) {
+export async function recordPick({roomId,messageId,previewId,store,gallery,mediaOwner,memoryHistory,signal,shown}) {
   if (!memoryHistory || !mediaOwner || !gallery || !memoryHistory.status().recording) return;
   const find=()=>{
     if ((store.getRoom(roomId).purpose??'general')!=='general') return;
@@ -45,7 +45,13 @@ export async function recordPick({roomId,messageId,previewId,store,gallery,media
   };
   const item=find();
   if (!item) return;
+  let pending,trial;
+  const brain=memoryHistory.imageChoices;
+  try { if(brain && shown)pending=brain.take(roomId,store.getMessage(roomId,messageId),shown); }
+  catch { /* The explicit journal entry is independent of prediction. */ }
   const verified=await mediaOwner({operation:'verify',roomId,messageId,item,signal});
+  try { if(pending)trial=await brain.validate(pending,store.getMessage(roomId,messageId),item.assetId); }
+  catch { /* Missing alternatives are not evidence. */ }
   const live=find();
   if (!live || live.assetId!==item.assetId || live.revision!==item.revision ||
       verified?.revision!==item.revision || verified.status==='unavailable' || signal?.aborted) return;
@@ -55,7 +61,7 @@ export async function recordPick({roomId,messageId,previewId,store,gallery,media
   const shape=[w,h].every(n=>Number.isSafeInteger(n)&&n>0) && ['image','video'].includes(item.mediaType)
     ? w===h?'square':w>h?'landscape':'portrait' : '';
   memoryHistory.choice({action:'picked',owner:'t:'+roomId,anchor:messageId,asset:item.assetId,
-    was:receiptKey(asset.signature),now:shape});
+    was:receiptKey(asset.signature),now:shape},trial);
 }
 
 // Counts are computed from the full visible journal before pagination, never
