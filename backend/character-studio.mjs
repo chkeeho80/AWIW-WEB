@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { createAtomicStateStore } from './atomic-state-store.mjs';
 import { createWorksStore } from './works-store.mjs';
+import { replaceAtomicFile } from './atomic-file-replace.mjs';
 import { normalizeCharacterCollection, characterIsDeleted, characterIsPurged, createPurgedCharacter, characterVersionView, normalizeCharacterReferenceDefaults } from '../src/character-studio-state.js';
 
 export const CHARACTER_COLLECTION_MAX_BYTES = 4 * 1024 * 1024;
@@ -83,13 +84,14 @@ export async function createCharacterStudioService({ dataDir, memoryHistory, ref
   if (atomicStoreFactory === createAtomicStateStore && !storageError) {
     works = createWorksStore({ dataDir });
     try {
-      if (works.has('character')) current = works.read('character');
+      // While the old file is still there the move is unfinished and the file is the truth: it is brought in again.
+      if (!fromFile && works.has('character')) current = works.read('character');
       else if (fromFile) {
         works.bringIn('character', current, 'character-studio.json');
         if (!isDeepStrictEqual(works.read('character'), current)) { works.forget('character'); throw new Error('The characters did not read back the same from the database.'); }
       }
-      if (fromFile) await rename(path, path + '.moved-' + new Date().toISOString().replace(/[:.]/g, '-'));
-    } catch (error) { console.error('AWIW characters stay in character-studio.json:', error.message); works.close(); works = null; }
+      if (fromFile) await replaceAtomicFile(path, path + '.moved-' + new Date().toISOString().replace(/[:.]/g, '-'));
+    } catch (error) { console.error('AWIW characters stay in character-studio.json:', error.message); try { works.forget('character'); } catch {} works.close(); works = null; }
   }
   const store = works ? { save: async value => works.save('character', { revision: value.revision, state: value.state }), flush: async () => {} } : atomicStoreFactory({ path, initialState: { schemaVersion: 1, ...current } });
   const snapshot = () => clone(current);

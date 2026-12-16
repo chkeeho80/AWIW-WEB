@@ -1,9 +1,10 @@
-import { mkdir, readFile, readdir, lstat, rename } from 'node:fs/promises';
+import { mkdir, readFile, readdir, lstat } from 'node:fs/promises';
 import path from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { createHash } from 'node:crypto';
 import { createAtomicStateStore } from './atomic-state-store.mjs';
 import { createWorksStore } from './works-store.mjs';
+import { replaceAtomicFile } from './atomic-file-replace.mjs';
 import { applyAuthoringStatePatches } from './authoring-state-patch.mjs';
 
 const kinds=['image','music','voice','motion'];
@@ -108,15 +109,17 @@ export async function createComposerWorksService({dataDir,memoryHistory,referenc
   const works=createWorksStore({dataDir});let useDatabase=true;
   try {
     const moved=[];
+    // While the old file is still there the move is unfinished and the file is the truth: it is brought in again.
     for(const kind of kinds){
-      if(works.has(kind)){collections[kind]=works.read(kind);continue;}
-      if(!collections[kind])continue;
+      if(!fromFile&&works.has(kind)){collections[kind]=works.read(kind);continue;}
+      if(!collections[kind]){if(fromFile&&works.has(kind))works.forget(kind);continue;}
       works.bringIn(kind,collections[kind],'composer-works.json');moved.push(kind);
       if(!isDeepStrictEqual(works.read(kind),collections[kind]))throw new Error('The saved '+kind+' works did not read back the same from the database.');
     }
-    if(fromFile)await rename(file,file+'.moved-'+new Date().toISOString().replace(/[:.]/g,'-'));
+    if(fromFile)await replaceAtomicFile(file,file+'.moved-'+new Date().toISOString().replace(/[:.]/g,'-'));
   }catch(error){
-    for(const kind of kinds)if(works.has(kind)&&collections[kind]&&!isDeepStrictEqual(works.read(kind),collections[kind]))works.forget(kind);
+    // The old file stays in use, so the database copy is cleared: the next start must not read an older copy.
+    for(const kind of kinds)works.forget(kind);
     console.error('AWIW saved works stay in composer-works.json:',error.message);useDatabase=false;
   }
   const store=useDatabase?null:createAtomicStateStore({path:file,initialState:{schemaVersion:2,collections}});

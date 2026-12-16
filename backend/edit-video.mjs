@@ -80,7 +80,7 @@ export async function createVideoEditService({ directory, worksDirectory, memory
         if (!isDeepStrictEqual(works.read('edit-video').state.items, state.works)) { works.forget('edit-video'); throw new Error('The video editing works did not read back the same from the database.'); }
         try { await fs.copyFile(stateFile, stateFile + '.moved-' + new Date().toISOString().replace(/[:.]/g, '-')); } catch (error) { if (error.code !== 'ENOENT') throw error; }
       }
-    } catch (error) { console.error('AWIW video editing works stay in state.json:', error.message); works.close(); works = null; }
+    } catch (error) { console.error('AWIW video editing works stay in state.json:', error.message); try { works.forget('edit-video'); } catch {} works.close(); works = null; }
   }
   const fileState = () => works ? { ...state, works: [] } : state;
   const store = createAtomicStateStore({ path: stateFile, initialState: fileState() });
