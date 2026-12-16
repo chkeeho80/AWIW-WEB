@@ -159,7 +159,6 @@ body.composer-page :is(.p-compose-grid,.p-materials-slot,.materials-panel,.p-com
   background:var(--composer-region-surface);
 }
 body.composer-page :is(.cr-character,.cr-line) { border:0; border-radius:0; background:transparent; padding:8px 0; }
-body.composer-page :is(.cr-lines,.cr-cast) { gap:12px; }
 body.composer-page :is(.cm-duration,.cm-writing-ai,.cr-ai,.cr-result) { border:0; }
 @media(max-width:999px) {
   .composer-region-divider { display:none; }

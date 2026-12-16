@@ -23,11 +23,6 @@
 
 /* Model groups (all detail views): a quiet caption with the count. */
 
-:root[data-ui=studio] .gallery-relation .asset-related-caption small { display:block; color:var(--subtle,var(--muted)); font:11px/1.4 ui-monospace,Consolas,monospace; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-:root[data-ui=studio] .gallery-relation .asset-related-tag { display:inline-flex; align-self:flex-start; width:max-content; margin-top:4px; align-items:center; height:19px; margin-right:6px; padding:0 7px; border-radius:6px; font-size:10.5px; font-weight:600; background:color-mix(in srgb,#7d5cf0 20%,transparent); color:#c4b6ff; }
-:root[data-ui=studio] .gallery-relation .asset-related-tag[data-kind=lora] { background:color-mix(in srgb,var(--accent) 14%,transparent); color:var(--accent); }
-:root[data-ui=studio]:not([data-theme=dark]) .gallery-relation .asset-related-tag { color:#5a3fd0; }
-:root[data-ui=studio]:not([data-theme=dark]) .gallery-relation .asset-related-tag[data-kind=lora] { color:var(--accent-ink,#4a6b00); }
 
 /* Cards out of view skip layout and painting, so the list changes shape
    (grid ↔ film strip) without laying out every loaded card. */
@@ -40,7 +35,6 @@
    save and ghost alternatives. */
 
 /* Back to top: a pill that rises in once the list is well scrolled. */
-:root[data-ui=studio] body[data-workspace=assets] #main .gallery-main:has(>.gallery-to-top) { position:relative; }
 
 /* Models: the same stage. The list folds into a film strip along the bottom
    and the opened model takes the space above it. */
@@ -53,8 +47,6 @@
 
 :root[data-ui=studio] body[data-workspace=assets] #main .model-dock .model-stage-chips { display:flex; flex-wrap:wrap; gap:6px; }
 :root[data-ui=studio] body[data-workspace=assets] #main .model-dock .model-stage-chips>span { display:inline-flex; align-items:center; height:26px; padding:0 11px; border-radius:999px; background:color-mix(in srgb,var(--ink,#fff) 7%,transparent); color:var(--ink,var(--text)); font-size:12px; font-weight:550; }
-:root[data-ui=studio] body[data-workspace=assets] #main .model-dock .model-stage-section:has(>.gallery-section-title [data-m-action=triggers]) .model-stage-chips>span { background:color-mix(in srgb,var(--accent) 14%,transparent); color:var(--accent); font-family:ui-monospace,Consolas,monospace; font-weight:600; }
-:root[data-ui=studio]:not([data-theme=dark]) body[data-workspace=assets] #main .model-dock .model-stage-section:has(>.gallery-section-title [data-m-action=triggers]) .model-stage-chips>span { color:var(--accent-ink,#4a6b00); }
 :root[data-ui=studio] body[data-workspace=assets] #main .model-dock .model-stage-note { margin:10px 0 0; }
 :root[data-ui=studio] body[data-workspace=assets] #main .model-dock .model-stage-status { display:flex; align-items:baseline; flex-wrap:wrap; gap:4px 12px; margin:0 0 14px; }
 :root[data-ui=studio] body[data-workspace=assets] #main .model-dock .model-stage-status>span { display:inline-flex; align-items:center; gap:8px; color:var(--ink,var(--text)); font-size:14px; font-weight:650; }
@@ -146,23 +138,12 @@
 
 @keyframes gas-breathe { 0%,100% { transform:scale(1); opacity:.85; } 50% { transform:scale(1.06); opacity:1; } }
 
-#main .gallery-audio-stage .gallery-audio-stage-body { flex:1; min-height:0; overflow:auto; padding:6px 32px 56px; outline:0; }
 
 @keyframes gas-draw { from { clip-path:inset(0 100% 0 0); } to { clip-path:inset(0 0 0 0); } }
 
-#main .gallery-audio-stage :is(.gas-top,.gas-player,.gas-words,.gas-reading) { animation:gas-in 560ms var(--gas-ease) backwards; }
 
 @keyframes gas-in { from { opacity:0; transform:translateY(14px); } to { opacity:1; transform:none; } }
-@media (max-width:1100px) {
 
-  #main .gallery-audio-stage .gallery-audio-stage-body { padding:6px 18px 40px; }
-
-}
-:root[data-motion=reduced] #main .gallery-audio-stage :is(.gas-top,.gas-player,.gas-words,.gas-reading,.gas-glow,.gas-wave canvas) { animation:none; }
-
-@media (prefers-reduced-motion:reduce) {
-  :root:not([data-motion="full"]) #main .gallery-audio-stage :is(.gas-top,.gas-player,.gas-words,.gas-reading,.gas-glow,.gas-wave canvas){ animation:none; }
-}
 
 /* The sheet stays on the left in the same place for every file (tempo, key,
    beat and length large, the song form, the style as tags, how it was made);
@@ -215,7 +196,6 @@
 
 /* Row above the cards: Select comes first; the count of what is shown sits at the end. */
 
-:root[data-ui] body[data-workspace=assets] #main .gallery-main>.asset-browse-controls { position:relative; }
 
 /* Picking: the row turns into the selection bar. */
 
@@ -246,9 +226,6 @@
 /* Put away: one button, in the panel's head while it is open, at the end of the row above the cards while it is closed. */
 
 @keyframes gallery-reopen-pop { from { opacity:0; transform:scale(.8); } }
-@media (prefers-reduced-motion:reduce) {
-  :root:not([data-motion="full"])[data-ui] body[data-workspace=assets] #main :is(.gallery-grid.justified>.gallery-card,.gallery-grid.justified,.gallery-day,.gallery-quick-tint>i,.gallery-quick-frame,.gallery-quick-content,.gallery-quick-reopen){ transition:none !important; animation:none !important; }
-}
 
 /* No bar under Images and Videos: the cards run to the bottom, and a quiet line at the end says more is coming. */
 
@@ -260,7 +237,6 @@
 /* A collection's row shows its delete under the pointer, in place of its count. */
 
 /* ===== (2026-12-08) Picking: a floating bar at the foot of the cards, round ticks, a tick before each day's name. ===== */
-:root[data-ui] body[data-workspace=assets] #main .gallery-main:not([data-asset-list-region=audio]) { position:relative; }
 
 @keyframes gallery-pick-in { from { opacity:0; translate:-50% 14px; } }
 
@@ -268,7 +244,5 @@
 
 @keyframes gallery-filter-in { from { opacity:0; transform:translateY(-6px) scale(.98); } }
 
-:root[data-ui] body[data-workspace=assets] #main .gallery-main:not([data-asset-list-region=audio])>.asset-browse-controls { container-type:inline-size; container-name:gallery-controls; }
 
-:root[data-ui] body[data-workspace=assets] #main .gallery-main:not([data-asset-list-region=audio]) { container-type:inline-size; container-name:gallery-list; }
 

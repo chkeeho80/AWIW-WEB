@@ -1,14 +1,11 @@
 /* Saved sources, an independent timeline, and a bounded article reader. */
 body.civitai-updates-page #updates-content{display:flex;flex-direction:column;flex:1 1 0;min-width:0;min-height:0;overflow:hidden}
 .is-all{--cu-source-color:var(--accent)}.is-announcement{--cu-source-color:var(--info,#7fb2ff)}.is-justmaier,.is-civitaiofficial{--cu-source-color:var(--library-violet-chip,#c9a0ff)}.is-changelog{--cu-source-color:var(--success,#6fd39a)}
-.cu-layout:not(.has-selection)>.cu-list>.civitai-region-rail,.cu-list .civitai-region-rail[hidden]{display:none!important}
-.cu-list .civitai-region-content,.cu-list-body,.cu-reader{display:flex;flex-direction:column;min-height:0;min-width:0;overflow:hidden}
-.cu-list [data-cu-part=search]{flex:none;border-bottom:1px solid var(--line-weak)}.cu-list-scroll,.cu-reader-scroll{flex:1 1 0;min-height:0;min-width:0;overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable}
-.cu-list-scroll{padding:0 8px 20px}.cu-reader{margin:0;padding:0;border:0;border-radius:0;background:var(--background,var(--surface))}.cu-reader[hidden]{display:none}
-.cu-reader-scroll{padding:26px 34px 32px}.cu-prose{font-size:15.5px;line-height:1.85;color:var(--ink);overflow-wrap:anywhere}.cu-prose :is(h1,h2,h3,h4){scroll-margin-top:16px}
+.cu-list-scroll,.cu-reader-scroll{flex:1 1 0;min-height:0;min-width:0;overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable}
+.cu-list-scroll{padding:0 8px 20px}.cu-reader-scroll{padding:26px 34px 32px}.cu-prose{font-size:15.5px;line-height:1.85;color:var(--ink);overflow-wrap:anywhere}.cu-prose :is(h1,h2,h3,h4){scroll-margin-top:16px}
 .cu-prose h1{font-size:25px;line-height:1.4}.cu-prose h2{font-size:22px;line-height:1.45}.cu-prose h3{font-size:19px;line-height:1.5}.cu-prose h4,.cu-prose h5,.cu-prose h6{font-size:16px}
 .cu-prose p{margin:12px 0}.cu-prose ul,.cu-prose ol{padding-left:20px}.cu-prose li{margin:7px 0}.cu-prose img{max-width:100%;height:auto;border-radius:8px}
-.cu-prose a,.cu-article-column footer a{color:var(--info,var(--accent));text-decoration:underline;text-underline-offset:3px}.cu-prose blockquote{margin:18px 0;padding:3px 16px;border-left:3px solid var(--line);background:var(--surface-2)}
+.cu-prose a{color:var(--info,var(--accent));text-decoration:underline;text-underline-offset:3px}.cu-prose blockquote{margin:18px 0;padding:3px 16px;border-left:3px solid var(--line);background:var(--surface-2)}
 .cu-prose pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--surface-2);border-radius:8px;padding:14px;max-width:100%}.cu-prose code{font-size:12px}
 .cu-prose table{display:block;max-width:100%;overflow:auto;border-collapse:collapse;border-radius:8px;font-size:13px}.cu-prose th,.cu-prose td{border:1px solid var(--line);padding:9px 12px}
 .cu-reader-outline{position:sticky;top:0;padding:14px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}.cu-reader-outline[hidden]{display:none}
@@ -17,4 +14,4 @@ body.civitai-updates-page #updates-content{display:flex;flex-direction:column;fl
 .cu-reader-outline nav button[data-level="3"],.cu-reader-outline nav button[data-level="4"]{padding-left:10px}.cu-reader-outline nav button.is-active{color:var(--ink)}
 @media(max-width:1600px){.cu-reader-scroll{padding:22px}.cu-reader-outline{position:static;grid-row:1;padding:8px 12px}.cu-reader-outline h3{display:none}.cu-reader-outline nav{display:none}.cu-reader-outline.is-open nav{display:flex;padding-top:8px}}
 @media(max-width:1400px){.cu-reader-scroll{padding:18px}}
-@media(max-width:760px){.cu-reader{flex:1 1 0}.cu-reader-scroll{padding:16px}.cu-prose{font-size:15px}}
+@media(max-width:760px){.cu-reader-scroll{padding:16px}.cu-prose{font-size:15px}}

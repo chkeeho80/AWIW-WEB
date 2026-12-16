@@ -52,7 +52,7 @@
 #main .mhx .mh-return{color:var(--tint)}
 #main .mhx :is(.mh-warning,.mh-connection-help){color:#ffc765}
 #main .mhx .mh-error{color:#ff9d8f}
-#main .mhx .mh-status-message a,#main .mhx .mh-error a,#main .mhx .mh-warning a{color:#fff;text-decoration:underline;text-underline-offset:3px;margin-left:8px}
+#main .mhx .mh-error a, #main .mhx .mh-warning a{color:#fff;text-decoration:underline;text-underline-offset:3px;margin-left:8px}
 #main .mhx .mh-loading{color:var(--faint)}
 
 /* one model fills the page */

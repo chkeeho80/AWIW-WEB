@@ -1,5 +1,5 @@
-.app-update-version>span,.app-update-next>span { font-size:12px; }
-.app-update-version>small,.app-update-next>small { font-size:11px; color:var(--muted); }
+.app-update-next>span { font-size:12px; }
+.app-update-next>small { font-size:11px; color:var(--muted); }
 .app-update-next { display:grid; grid-template-columns:1fr auto; align-items:baseline; gap:8px 14px; padding:14px; margin:0 0 18px; border:1px solid var(--line); border-radius:9px; background:var(--studio-card-alt,var(--surface-2)); }
 .app-update-next>strong { font-size:17px; overflow-wrap:anywhere; text-align:right; }
 .app-update-next>small:last-child { text-align:right; }

@@ -1,10 +1,5 @@
 /* List controls, content and status are adjacent regions inside the Assets frame. */
 /* Components establishes the shared search and filter appearance for every library. */
-body.asset-library-page :is([data-asset-list-region] .asset-browse-controls .search-field,.components-search) { height:30px; gap:8px; padding:0 9px; border:1px solid var(--line); border-radius:7px; background:var(--surface); color:var(--ink); font-size:12px; font-weight:600; line-height:18px; }
-body.asset-library-page :is([data-asset-list-region] .asset-browse-controls .search-field,.components-search) > .icon { width:16px; height:16px; flex:none; color:var(--muted); opacity:1; }
-body.asset-library-page :is([data-asset-list-region] .asset-browse-controls .search-field,.components-search) input { padding:4px 0; border:0; border-radius:0; background:transparent; color:var(--ink); font-family:inherit; font-size:12px; font-weight:600; line-height:18px; }
-body.asset-library-page :is([data-asset-list-region] .asset-browse-controls .search-field,.components-search):focus-within { outline:2px solid var(--accent); outline-offset:1px; }
-body.asset-library-page :is([data-asset-list-region] .asset-browse-controls .search-field,.components-search) input:focus-visible { outline:0; }
 body.asset-library-page :is([data-asset-list-region] .asset-library-filters select,.components-filters .choice-picker-trigger,.components-toolbar select) { height:30px; min-height:30px; border:1px solid var(--line); border-radius:6px; background:var(--surface-2); color:var(--ink); padding:4px 11px; font-family:inherit; font-size:11px; font-weight:600; line-height:16.5px; }
 body.asset-library-page :is([data-asset-list-region] .asset-library-filters select,.components-filters .choice-picker-trigger):hover { border-color:var(--border-strong); background:var(--surface-hover); }
 body.asset-library-page [data-asset-list-region] { display:flex; flex-direction:column; min-width:0; min-height:0; padding:0; overflow:hidden; background:var(--surface); container-type:inline-size; }
@@ -42,7 +37,6 @@ body.asset-library-page [data-asset-list-region] :is(.model-list-error:empty,.ga
 body.asset-library-page [data-asset-list-region] :is(.model-list-error,.gallery-notice) { margin:0; border-radius:0; }
 
 body.asset-library-page [data-asset-list-region] .asset-list-footer { display:flex; align-items:center; justify-content:space-between; gap:12px; min-height:40px; padding:6px 10px; border-top:1px solid var(--line); background:var(--surface); color:var(--muted); font-size:11px; }
-body.asset-library-page [data-asset-list-region] .asset-list-footer :is(.results-meta,.gallery-results) { display:flex; flex:0 1 auto; align-items:center; gap:10px; margin:0; min-height:0; min-width:0; font-size:11px; white-space:nowrap; }
 
 body.asset-library-page [data-asset-list-region] .asset-list-footer :is(.model-pagination,.gallery-more,.asset-list-pagination) { display:flex; flex:0 0 auto; flex-direction:row; align-items:center; justify-content:flex-end; gap:10px; margin:0; padding:0; font-size:11px; }
 body.asset-library-page [data-asset-list-region] .asset-list-footer .toolbar { margin:0; }
@@ -58,8 +52,6 @@ body.asset-library-page :is(.model-browser-view > .model-source-status,.gallery-
 body.asset-library-page :is(.model-browser-view > .model-source-status,.gallery-library-header > .gallery-progress) .asset-progress-help { margin-top:6px; }
 body.asset-library-page .model-browser-view > .model-source-status .model-notice { margin:0; border-width:0 0 1px; border-radius:0; }
 
-@container (max-width:900px) {
-  }
 @container (max-width:700px) {
   body.asset-library-page [data-asset-list-region] .asset-browse-controls { gap:6px; padding-inline:7px; }
   body.asset-library-page [data-asset-list-region] .asset-library-filters select { min-width:78px; max-width:126px; padding-inline:4px; }

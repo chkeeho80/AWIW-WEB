@@ -47,7 +47,6 @@ body.settings-page .settings-facts > div { display:grid; grid-template-columns:1
 body.settings-page .settings-facts dt { color:var(--muted); }
 body.settings-page .settings-facts dd { margin:0; overflow-wrap:anywhere; }
 body.settings-page .download-location-notice { max-width:680px; }
-body.settings-page :is(.download-intro,.download-default-hint,.download-routing-help,.download-safety-note) { max-width:80ch; font-size:12px; }
 
 /* Appearance controls remain compact; the theme previews are selectable options. */
 body.settings-page .theme-settings { margin:0; padding:0; border:0; }
@@ -60,7 +59,6 @@ body.settings-page .theme-swatch { height:60px; margin-bottom:7px; border-radius
 body.settings-page .theme-choice small { min-height:33px; font-size:11px; }
 body.settings-page .theme-settings > p { margin:12px 0 0; font-size:11px; line-height:1.6; }
 body.settings-page .settings-components-section .button { margin-top:12px; }
-body.settings-page .settings-panel-sizes .button { margin-top:12px; }
 body.settings-page [data-u-panel-sizes-status]:empty { display:none; }
 
 /* Server safety information and review stay in the control region. */

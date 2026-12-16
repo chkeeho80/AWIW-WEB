@@ -5,6 +5,3 @@
 /* Civitai Studio keeps its existing rich editor and explicit submission review. */
 /* Studio authoring has one owner in studio-civitai-publishing.css.
  * Preserve the shared legacy region appearance for other Civitai pages only. */
-:root[data-ui=studio]:not([data-studio-page=civitai-studio]) #main .civitai-region-main { border:0; border-radius:0; background:var(--surface); box-shadow:none; }
-:root[data-ui=studio]:not([data-studio-page=civitai-studio]) #main .civitai-region-heading { min-height:48px; padding:12px 16px; border-color:var(--line-weak); }
-:root[data-ui=studio]:not([data-studio-page=civitai-studio]) #main .civitai-region-heading>strong { font-size:14px; }

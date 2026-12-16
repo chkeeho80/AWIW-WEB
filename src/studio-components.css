@@ -1,36 +1,19 @@
 /* Approved 29: compact file table, registered folders, and a file inspector.
    No inferred subtype or bundle usage is added to existing library records. */
-.studio-components-heading { display:none; }
 
-:root[data-ui=studio][data-studio-page=components] body.asset-library-page #main .components-search { min-width:0;width:100%;max-width:520px;height:36px;padding:0 12px;gap:9px;border:1px solid var(--line);border-radius:8px;background:var(--surface-2);box-shadow:none; }
-:root[data-ui=studio][data-studio-page=components] body.asset-library-page #main .components-search input { font-size:13px;color:var(--ink);padding:8px 0; }
-:root[data-ui=studio][data-studio-page=components] body.asset-library-page #main .components-search input::placeholder { color:var(--subtle); }
 :root[data-ui=studio][data-studio-page=components] body.asset-library-page #main .components-library { padding:0 24px;border:0;border-radius:0;background:var(--background);box-shadow:none; }
 
 :root[data-ui=studio][data-studio-page=components] body.asset-library-page #main .components-library>[data-components-list] { padding:0; }
 
-:root[data-ui=studio][data-studio-page=components] body.asset-library-page #main .components-name button { gap:0;color:var(--ink);background:transparent;border:0;border-radius:0; }
-:root[data-ui=studio][data-studio-page=components] body.asset-library-page #main .components-name strong { font-size:13px;font-weight:500;line-height:1.45; }
-:root[data-ui=studio][data-studio-page=components] body.asset-library-page #main .components-name small { margin-top:2px;color:var(--subtle);font-size:12px;line-height:1.4; }
-:root[data-ui=studio][data-studio-page=components] body.asset-library-page #main [data-c-row][data-c-availability=missing] .components-name strong { text-decoration:line-through;color:var(--subtle); }
 
-:root[data-ui=studio][data-studio-page=components] body.asset-library-page #main .components-size { color:var(--ink);font-size:13px; }
 
-:root[data-ui=studio][data-studio-page=components] body.asset-library-page #main .components-region-heading.asset-region-header { min-height:54px;height:54px;padding:0 22px;border:0;background:transparent; }
-:root[data-ui=studio][data-studio-page=components] body.asset-library-page #main .components-region-heading.asset-region-header h2 { font-size:14px;font-weight:600; }
 :root[data-ui=studio][data-studio-page=components] body.asset-library-page #main .components-inspector-body { padding:7px 22px 20px;scrollbar-gutter:auto; }
 
 :root[data-ui=studio][data-studio-page=components] body.asset-library-page #main [data-c-file-availability=available] { background:var(--success-bg);color:var(--success); }
 :root[data-ui=studio][data-studio-page=components] body.asset-library-page #main [data-c-file-availability=missing] { background:var(--warning-bg);color:var(--warning); }
 
-:root[data-ui=studio][data-studio-page=components] body.asset-library-page #main .components-progress { border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--surface-2); }
 
-:root[data-ui=studio][data-studio-page=components] body.asset-library-page #main .components-progress strong { font-size:12px;font-weight:500; }
-:root[data-ui=studio][data-studio-page=components] body.asset-library-page #main .components-progress progress { margin:9px 0;height:4px;accent-color:var(--info); }
-:root[data-ui=studio][data-studio-page=components] body.asset-library-page #main .components-progress progress::-webkit-progress-value { background:var(--info); }
-:root[data-ui=studio][data-studio-page=components] body.asset-library-page #main .components-progress .components-help { font-size:11px;line-height:1.5; }
 
-:root[data-ui=studio][data-ui-viewport=wide][data-studio-page=components] body.asset-library-page #main .components-search { position:fixed;z-index:45;top:12px;left:calc(var(--sidebar-width,232px) + var(--model-library-header-width,253px) + 52px);right:310px;width:auto; }
 @container components-workspace (max-width:620px) {
 
   :root[data-ui=studio][data-studio-page=components] body.asset-library-page #main .components-library { padding-inline:12px; }

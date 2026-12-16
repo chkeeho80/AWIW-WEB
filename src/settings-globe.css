@@ -23,16 +23,11 @@
 .sg.is-page .sg-foot { opacity:0; pointer-events:none; }
 
 /* The settings page beside the globe: the same controls as before, without the boxes they sat in. */
-.sg-page .live-utilities, .sg-page .settings-v2-panel, .sg-page .settings-v2-panel > div, .sg-page .settings-workspace,
-.sg-page .settings-card, .sg-page .settings-region, .sg-page .settings-section, .sg-page .download-settings-card, .sg-page .download-preview-card,
-.sg-page .settings-preview-card, .sg-page aside, .sg-page .settings-preference-row, .sg-page .ai-v3-targets, .sg-page .ai-v3-target-note,
-.sg-page .ai-v3-flow, .sg-page .settings-form-actions, .sg-page .ai-v3-connection-guide, .sg-page .civitai-key-state, .sg-page .settings-region-header,
-.sg-page .ytm-section, .sg-page .app-update-safety, .sg-page .app-update-history, .sg-page .download-safety-note, .sg-page .settings-key-note {
+.sg-page .live-utilities, .sg-page .settings-v2-panel, .sg-page .settings-v2-panel > div, .sg-page .settings-workspace, .sg-page .settings-region, .sg-page .settings-section, .sg-page aside, .sg-page .ai-v3-targets, .sg-page .ai-v3-target-note, .sg-page .ai-v3-flow, .sg-page .settings-form-actions, .sg-page .ai-v3-connection-guide, .sg-page .settings-region-header, .sg-page .ytm-section, .sg-page .app-update-history {
   background:transparent !important; border-color:transparent !important; box-shadow:none !important; }
 .sg-page .settings-workspace { padding-top:clamp(36px, 5.7vh, 62px); padding-right:clamp(28px, 3vw, 56px); }
 .sg-page .download-path-field { background:rgb(241 238 232 / .05) !important; border-color:transparent !important; }
 /* One dark look is all there is: the theme card and its preview say nothing. */
-.sg-page .settings-appearance-region, .sg-page .settings-preview-card, .sg-page .settings-general-inspector > :first-child:not(.settings-about) { display:none !important; }
 
 /* Settings AWIW keeps itself: plain words beside the globe, the chosen word lit. */
 .sg.is-tell .sg-page { width:clamp(520px, 54%, 1040px); }
@@ -404,7 +399,7 @@
 :root:has(.sg) :is(dialog.download-folder-dialog, dialog.p-ai-settings-dialog, dialog.ai-openai-guide)::backdrop { background:rgb(8 8 10 / .6) !important; backdrop-filter:blur(8px); }
 :root:has(.sg) :is(dialog.download-folder-dialog, dialog.p-ai-settings-dialog, dialog.ai-openai-guide)[open]::before { content:""; position:absolute; left:46px; top:66px; bottom:42px; width:1px; background:linear-gradient(rgb(var(--sgc) / .95), rgb(var(--sgc) / .3) 26%, rgb(var(--sgc) / .12) 84%, rgb(var(--sgc) / 0)); pointer-events:none; }
 :root:has(.sg) :is(dialog.download-folder-dialog, dialog.p-ai-settings-dialog, dialog.ai-openai-guide)[open]::after { content:""; position:absolute; left:40px; top:58px; width:13px; height:13px; border-radius:50%; background:#FFF4DE; box-shadow:0 0 0 4px rgb(var(--sgc) / .22), 0 0 22px 4px rgb(var(--sgc) / .8); pointer-events:none; }
-.sgw, :root:has(.sg) :is(dialog.download-folder-dialog, dialog.p-ai-settings-dialog, dialog.ai-openai-guide) :is(header, .panel-title) { display:flex !important; align-items:flex-start !important; justify-content:space-between !important; gap:20px !important; margin:0 0 14px !important; padding:0 !important; border:0 !important; background:none !important; }
+:root:has(.sg) :is(dialog.download-folder-dialog, dialog.p-ai-settings-dialog, dialog.ai-openai-guide) :is(header, .panel-title) { display:flex !important; align-items:flex-start !important; justify-content:space-between !important; gap:20px !important; margin:0 0 14px !important; padding:0 !important; border:0 !important; background:none !important; }
 :root:has(.sg) :is(dialog.download-folder-dialog, dialog.p-ai-settings-dialog, dialog.ai-openai-guide) h2 { margin:0 !important; font-size:38px !important; font-weight:600 !important; letter-spacing:-.02em !important; line-height:1.15 !important; color:#F1EEE8 !important; }
 :root:has(.sg) :is(dialog.download-folder-dialog, dialog.p-ai-settings-dialog, dialog.ai-openai-guide) header p { margin:8px 0 0 !important; font-size:14px !important; letter-spacing:.1em !important; color:rgb(var(--sgc)) !important; }
 :root:has(.sg) :is(dialog.download-folder-dialog, dialog.p-ai-settings-dialog, dialog.ai-openai-guide) h3 { position:relative; margin:26px 0 10px !important; font-size:14px !important; font-weight:400 !important; letter-spacing:.08em !important; color:rgb(241 238 232 / .5) !important; }

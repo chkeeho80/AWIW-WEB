@@ -35,10 +35,7 @@ body[data-workspace=composer] .cv-project-bar > .field > span { white-space:nowr
 body[data-workspace=composer] .cv-project-bar > [data-cv-storage] { max-width:190px; }
 body[data-workspace=composer] .cv-timeline-workspace { max-width:none; }
 
-body[data-workspace=civitai] :is(.curate-topbar,.studio-topbar,.studio-editor-header) { gap:8px; min-height:var(--workspace-control-height); }
 
-body[data-workspace=civitai] .studio-topbar { margin-bottom:6px; }
-body[data-workspace=civitai] .studio-editor-header { padding-bottom:6px; }
 body[data-workspace=civitai] .c-search-summary { font-size:11px; }
 body[data-workspace=civitai] .c-search-query { gap:7px; }
 body[data-workspace=civitai] .c-search-filters { margin-top:8px; gap:12px; }

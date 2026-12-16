@@ -179,8 +179,6 @@
 :root[data-ui=studio] #main .cvoice-workspace[data-writing-layout=v2] .cvoice-result {gap:12px;}
 :root[data-ui=studio] #main .cvoice-workspace[data-writing-layout=v2] .cvoice-result-card:has(audio) [data-voice-result] {padding:0;border:0;background:transparent;}
 :root[data-ui=studio] #main .cvoice-workspace[data-writing-layout=v2] .cvoice-result-title {font-size:14px;}
-:root[data-ui=studio] #main .cvoice-workspace[data-writing-layout=v2] :is(.cvoice-model-help,.cvoice-preset-help)>summary {font-size:12px;}
-:root[data-ui=studio] #main .cvoice-workspace[data-writing-layout=v2] :is(.cvoice-model-help,.cvoice-preset-help)[open] p {padding-top:5px;}
 :root[data-ui=studio] #main .cvoice-workspace[data-writing-layout=v2] .cvoice-result-name input {height:32px;min-height:32px;padding:5px 9px;font-size:13px;line-height:20px;}
 :root[data-ui=studio] #main .cvoice-workspace[data-writing-layout=v2] .cvoice-empty {padding:12px 16px;text-align:left;border:1px dashed var(--line);border-radius:10px;font-size:12px;}
 :root[data-ui=studio] #main .cvoice-workspace[data-writing-layout=v2] .cvoice-history-item :is(strong,small) {font-size:12px;}

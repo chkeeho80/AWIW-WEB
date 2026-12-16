@@ -1,8 +1,5 @@
 /* Curate keeps its native feed, library and detail scroll nodes and saved widths. */
 :root[data-ui=studio][data-studio-page=civitai-curate] #main .curate-live { background:transparent; color:var(--ink); font-size:13px; }
-:root[data-ui=studio][data-studio-page=civitai-curate] #main .curate-main {
-  flex:1 1 0; border:0; border-radius:0; background:var(--background); container-type:inline-size; container-name:curate-main;
-}
 :root[data-ui=studio][data-studio-page=civitai-curate] #main .curate-live .button {
   min-height:34px; padding:7px 11px; border:1px solid var(--line); border-radius:7px;
   background:var(--studio-button); color:var(--ink); font-size:12px; line-height:1.4; box-shadow:none;
@@ -30,10 +27,6 @@
 :root[data-ui=studio][data-studio-page=civitai-curate] #main .curate-library-scroll { padding:4px 12px 12px; }
 :root[data-ui=studio][data-studio-page=civitai-curate] #main .curate-library-scroll section { padding:19px 0 14px; border-bottom:0; }
 :root[data-ui=studio][data-studio-page=civitai-curate] #main .curate-library-scroll section>p { margin:9px 5px 0; font-size:11px; line-height:1.65; }
-:root[data-ui=studio][data-studio-page=civitai-curate] #main .curate-library :is(.curate-library-row,.curate-draft-link,.curate-collection-link):hover { background:var(--studio-hover); }
-:root[data-ui=studio][data-studio-page=civitai-curate] #main .curate-library :is(.curate-library-row,.curate-draft-link,.curate-collection-link).selected {
-  background:var(--studio-selection-fill); color:var(--studio-selection-ink); border:0; box-shadow:none;
-}
 
 /* The filter dialog preserves the native scroll body and action shelf. */
 :root[data-ui=studio][data-studio-page=civitai-curate] #main .curate-rules-scroll { padding:8px 12px 14px; }
@@ -59,7 +52,6 @@
 :root[data-ui=studio][data-studio-page=civitai-curate] #main .curate-filter-secondary>.button { min-height:28px; padding:5px 7px; font-size:10px; }
 
 /* Portrait media stays dense at FHD and gains columns rather than oversized cards at 4K. */
-:root[data-ui=studio][data-studio-page=civitai-curate] #main .curate-filter-summary { padding:0 16px 8px; gap:8px; font-size:11px; }
 :root[data-ui=studio][data-studio-page=civitai-curate] #main .curate-filter-pending { background:var(--warning-bg); border-radius:4px; padding:3px 6px; color:var(--studio-amber); font-size:10px; }
 :root[data-ui=studio][data-studio-page=civitai-curate] #main .curate-feed-scroll { padding:8px 16px 16px; }
 :root[data-ui=studio][data-studio-page=civitai-curate] #main .curate-image-card { border:1px solid var(--line); border-radius:9px; background:var(--studio-card-alt); }
@@ -71,10 +63,7 @@
 :root[data-ui=studio][data-studio-page=civitai-curate] #main .curate-live .notice { border:0; border-radius:7px; font-size:12px; line-height:1.6; }
 
 /* Details give the image, prompt and linked models their own usable column. */
-:root[data-ui=studio][data-studio-page=civitai-curate] #main .curate-detail { background:transparent; }
 :root[data-ui=studio][data-studio-page=civitai-curate] #main :is(.curate-detail-info,.curate-detail-related) { padding:18px; background:var(--studio-card); }
-:root[data-ui=studio][data-studio-page=civitai-curate] #main .curate-detail h2 { margin:0 0 12px; font-size:17px; }
-:root[data-ui=studio][data-studio-page=civitai-curate] #main .curate-detail h3 { margin:23px 0 11px; font-size:13px; }
 :root[data-ui=studio][data-studio-page=civitai-curate] #main .curate-detail-related>h3 { margin-top:0; }
 :root[data-ui=studio][data-studio-page=civitai-curate] #main .curate-prompt { padding:13px 14px; margin:0 0 18px; border:1px solid var(--line); border-radius:8px; background:var(--studio-input); font-size:13px; line-height:1.75; }
 :root[data-ui=studio][data-studio-page=civitai-curate] #main .curate-detail-info>details { border:1px solid var(--line); border-radius:7px; background:var(--studio-card-alt); margin-bottom:18px; }
@@ -159,12 +148,10 @@
 @media(max-width:760px) {
   :root[data-ui=studio][data-studio-page=civitai-curate] #main .curate-filters-dialog { width:calc(100vw - 24px); height:calc(100dvh - 24px); max-height:calc(100dvh - 24px); }
   :root[data-ui=studio][data-studio-page=civitai-curate] #main .curate-filters-dialog .curate-rule-fields { grid-template-columns:minmax(0,1fr); }
-    :root[data-ui=studio][data-studio-page=civitai-curate] #main .curate-main { margin-top:0; }
-  :root[data-ui=studio][data-studio-page=civitai-curate] #main .curate-library-scroll { padding:3px 10px 10px; }
+      :root[data-ui=studio][data-studio-page=civitai-curate] #main .curate-library-scroll { padding:3px 10px 10px; }
   :root[data-ui=studio][data-studio-page=civitai-curate] #main .curate-library-scroll section { padding:13px 0 10px; }
         :root[data-ui=studio][data-studio-page=civitai-curate] #main .curate-feed-scroll { padding:6px 12px 12px; }
-  :root[data-ui=studio][data-studio-page=civitai-curate] #main .curate-filter-summary { padding-inline:12px; }
-              :root[data-ui=studio][data-studio-page=civitai-curate] #main :is(.curate-detail-info,.curate-detail-related) { overflow:visible; max-height:none; border-left:0; border-top:1px solid var(--line); padding:14px; }
+                :root[data-ui=studio][data-studio-page=civitai-curate] #main :is(.curate-detail-info,.curate-detail-related) { overflow:visible; max-height:none; border-left:0; border-top:1px solid var(--line); padding:14px; }
   :root[data-ui=studio][data-studio-page=civitai-curate] #main .curate-ratings-gate { padding:24px; margin-block:15px; }
 }
 @media(max-width:440px) {
