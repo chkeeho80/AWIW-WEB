@@ -375,10 +375,12 @@ export function renderModelExperience(data,L,esc) {
           `New predictions · ${r.offered} correct · ${r.missed} missed`)}</p>`:''}
         ${r.avoided+r.withheld?`<p>${L(`보류했을 때 · 피한 오답 ${r.avoided}건 · 맞힐 수 있었던 선택 ${r.withheld}건`,
           `Holds · ${r.avoided} misses avoided · ${r.withheld} correct picks withheld`)}</p>`:''}
+        ${r.resumed?`<p>${L(`보류를 다시 검토해 예상한 ${r.resumed}건 · 맞힘 ${r.matched}건 · 빗나감 ${r.resumed-r.matched}건`,
+          `Reconsidered holds · ${r.resumed} predictions · ${r.matched} correct · ${r.resumed-r.matched} missed`)}</p>`:''}
         ${r.reverted?`<p>${L(`기존 판단으로 돌아간 ${r.reverted}건 중 ${r.recovered}건을 맞히고 ${r.prevented}건은 보류해 오답을 피했어요. 조정안이 맞았던 건 ${r.reverted-r.recovered-r.prevented}건이에요.`,
           `Across ${r.reverted} rollbacks, the original prediction was right ${r.recovered} times and holding avoided ${r.prevented} errors. The paused adjustment was right ${r.reverted-r.recovered-r.prevented} times.`)}</p>`:''}
-        <p>${L('비슷한 비교에서 조정한 예상이 비교한 날 기준으로 사흘 연속 빗나가면 그 조정만 쉬어요. 이후 3일 연속 맞으면 다시 써요. 같은 그림이나 한쪽 위치만 반복한 선택은 전환 근거로 쓰지 않아요.',
-          'Remi pauses a change after three comparable days of misses and resumes after three days of hits. Repeated images or a fixed button position cannot trigger a switch.')}</p>
+        <p>${L('새로 바꾼 예상이 비슷한 비교에서 사흘 연속 빗나가면 그 조정만 쉬어요. 보류를 풀고 다시 한 예상은 한 번만 틀려도 멈춰요. 어느 쪽이든 이후 서로 다른 사흘에 연속으로 맞아야 다시 써요. 같은 그림이나 한쪽 위치를 반복한 선택만으로는 전환하지 않아요.',
+          'Remi pauses an adjustment after three comparable days of misses. A prediction restored from a hold pauses after one miss. Both need three consecutive days of hits to resume. Reused pictures or a fixed button position cannot trigger a switch.')}</p>
       </details>`;
     }
     function hypotheses(h,groups){
@@ -402,10 +404,10 @@ export function renderModelExperience(data,L,esc) {
           row.cause==='sparse'?L('경험이 쌓인 뒤 같은 방식의 예측이 맞는지 살펴봐요.','Remi checks whether later predictions improve with experience.'):'';
         const next=row.cause==='brief'?L('판단이 어려우면 그 선택 한 건을 빼고 다시 비교해요.','If uncertain, retry without that one choice.'):
           row.cause==='change'?L('판단이 어려우면 선택이 달라진 시점부터 다시 비교해요.','If uncertain, recheck choices since the shift.'):
-          row.measurement?L('분석이 엇갈린 기록을 뺀 결과와 자산 분석으로 다시 확인한 결과가 같아야 추천해요.',
-            'Recommend only if omitting the disputed records and checking them against the asset index give the same answer.'):
+          row.measurement?L('자산 분석으로 다시 확인해요. 두 예상이 반대일 때는 쉬고, 판단이 부족할 때는 여러 날의 선택과 다른 예측이 같은 그림을 지지하는지 살펴봐요.',
+            'Recheck against the asset index. Hold on opposing predictions. If one is inconclusive, look for agreement across several days and another estimate.'):
           row.cause==='analysis'?L('다른 방식의 예상과도 일치해야 추천해요.','Wait for agreement with the other method.'):
-          L('근거가 약한 동안은 추천을 쉬어요.','Pause recommendations while evidence is limited.');
+          L('근거가 약하면 추천을 쉬면서 사흘간 예상이 계속 맞는지 확인해요.','Wait for three comparable days of correct estimates when evidence is limited.');
         return `<div class="rms-measure"><div>${i===0?L('최근 오답','Latest miss'):L('이전 오답','Earlier miss')} · ${groups[row.group]}<span>${label}</span></div>
           <p>${causes[row.cause]}</p>
           <small>${evidence} ${L(`이후 비슷한 비교 ${row.after}일 · 가설을 뒷받침한 날 ${row.days}일`,

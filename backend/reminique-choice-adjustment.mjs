@@ -1,11 +1,41 @@
 import { reviewAdjustment } from './reminique-choice-review.mjs';
 import { choiceFeedback } from './reminique-choice-hypotheses.mjs';
 import { choiceOf, contrastGroup, forecastChoice } from './reminique-choice-judgment.mjs';
-import { direction, project, selectPreference } from './reminique-choice-preference.mjs';
+import { localDay } from './reminique-choice-days.mjs';
+import { direction, minAlignment, project, selectPreference } from './reminique-choice-preference.mjs';
 
 // A check frozen before the choice, never the winner selected by the user.
 export function previewCheck(trial) {
   return trial.decision==='learning'&&trial.learned===trial.similar?trial.learned:choiceOf(trial);
+}
+
+// A silent second estimate is different from an opposing one. Only
+// consider an exception if the same pick fits the observed choices on
+// BOTH measurement scales, across distinct days and screen positions.
+function corroboration({rows,now,list,disputed,base,values,reference,checks,preview}){
+  if(checks.some(t=>!t||t.validDay!==undefined||t.confidence==='review'||
+      (choiceOf(t)!==null&&choiceOf(t)!==base)))return;
+  const other=preview&&preview.validDay===undefined?previewCheck(preview):null;
+  if(other!=null&&other!==base)return;
+  const a=direction(values[base],values[1-base]);
+  const b=direction(reference[base],reference[1-base]);
+  if(!a||!b)return;
+  const days=new Set(),positions=new Set(),seen=new Set(list.map(c=>c.id).filter(Boolean));
+  for(const row of rows){
+    if(!disputed.has(row.seq))continue;
+    if(!row.reference||!row.semantic||row.candidates.some(c=>seen.has(c.id)))return;
+    const {pick,at}=row;
+    if(at>=now||localDay(at)===localDay(now))return;
+    const original=direction(row.semantic[pick],row.semantic[1-pick]);
+    const indexed=direction(row.reference[pick],row.reference[1-pick]);
+    if(!original||!indexed||project(a,original)<minAlignment||project(b,indexed)<minAlignment)return;
+    for(const c of row.candidates)if(c.id)seen.add(c.id);
+    days.add(localDay(at));positions.add(pick);
+  }
+  if(days.size<3||positions.size<2)return;
+  if(checks.some(t=>choiceOf(t)===base))return 'confirmed';
+  // A preview still learning may corroborate, but needs a fourth date.
+  if(other===base)return days.size>=4?'confirmed':'observe';
 }
 
 // Suggestions and model/LoRA comparisons use the same reversible adjustment.
@@ -23,10 +53,10 @@ export function choicePredictor(rows,now,content=false,evidence=rows){
     // one pair cannot promote a different picture over all its rivals.
     if(base===null&&list.length!==2)return trial;
     const first=base??0;
-    let refit,measurement,requireOriginal=false;
+    let refit,measurement,sparse,requireOriginal=false;
     const axes=values.map((v,i)=>i===first?undefined:direction(values[first],v));
-    const compare=(rule,proposal)=>reviewAdjustment(evidence,now,rule,list,values,trial,proposal);
-    const hold=rule=>base===null?trial:compare(rule,{...trial,confidence:'review',trendSeq:0});
+    const compare=(rule,proposal,recheck)=>reviewAdjustment(evidence,now,rule,list,values,trial,proposal,recheck);
+    const hold=(rule,recheck)=>base===null?trial:compare(rule,{...trial,confidence:'review',trendSeq:0},recheck);
     const disputed=new Set();
     for(const rule of rules){
       if(rule.size!==list.length||rule.group!==group)continue;
@@ -51,7 +81,8 @@ export function choicePredictor(rows,now,content=false,evidence=rows){
             requireOriginal=true;
           }
         }else if(rule.cause==='sparse'){
-          if(base===null||(rule.method===trial.decision&&trial.confidence==='limited'))return hold(rule);
+          if(base===null)return trial;
+          if(rule.method===trial.decision&&trial.confidence==='limited')sparse??=rule;
         }else{
           if(base!==null&&side<0)return hold(rule);
           if(base!==null)requireOriginal=true;
@@ -63,18 +94,21 @@ export function choicePredictor(rows,now,content=false,evidence=rows){
         }
       }
     }
+    if(sparse)return hold(sparse,disputed.size?undefined:'observe');
     if(disputed.size){
       measurement.support=[...measurement.support];
       // A disagreement does not tell us which measurement was better.
-      // Require the same answer both with the disputed observations left
-      // out and with those exact revisions rechecked against the index.
-      // Keep the new pair on the same measurement scale in both checks.
-      // If it also disagrees, all three fits must pick the same picture.
+      // Compare omitting disputed observations with using the asset index
+      // for their exact revisions. Agreement can correct the forecast;
+      // an abstention can at most allow the original pick at limited trust.
       const clean=fit(rows.filter(r=>!disputed.has(r.seq)),reference);
       const checked=fit(rows.map(r=>disputed.has(r.seq)?{...r,semantic:r.reference}:r),reference);
       if(!checked||!clean||choiceOf(checked)===null||choiceOf(checked)!==choiceOf(clean)||
          (requireOriginal&&choiceOf(checked)!==base)||
-         checked.validDay!==undefined||clean.validDay!==undefined)return hold(measurement);
+         checked.validDay!==undefined||clean.validDay!==undefined){
+        return hold(measurement,corroboration({rows:evidence,now,list,disputed,base,values,reference,
+          checks:[clean,checked],preview}));
+      }
       return compare(measurement,{...checked,confidence:'limited',trendSeq:0});
     }
     // Try one narrower fit only when the ordinary estimate was inconclusive.
