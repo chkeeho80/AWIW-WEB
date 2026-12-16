@@ -1,3 +1,4 @@
+import { stepLabel } from './reminique-work-steps.js';
 // This panel only uses the companion's local journal. Navigating or reading
 // a memory does not count as another use.
 export function recallIntent(line){
@@ -78,7 +79,7 @@ export function renderRecall({panel,info,view,L,getLocale,element,button,close,s
       element(point,'i');
     });
     body.replaceChildren();
-    const kind=row.kind==='pending'?L('보류','Open'):row.kind==='plan'?L('결정','Decision'):L('메모','Note');
+    const kind=stepLabel(row.phase,L)??(row.kind==='pending'?L('보류','Open'):row.kind==='plan'?L('결정','Decision'):L('메모','Note'));
     const date=new Date(lastAt).toLocaleDateString(getLocale(),{year:'numeric',month:'short',day:'numeric'});
     element(body,'small',[info.work?.title,kind,date].filter(Boolean).join(' · '));
     element(body,'p',row.text,'rmc-recall-quote');

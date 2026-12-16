@@ -1,3 +1,4 @@
+import { stepLabel } from './reminique-work-steps.js';
 import { activityLabel, asksWorkHistory } from './reminique-work-activity.js';
 import { reasonLabel } from './reminique-labels.js';
 import { propose } from './reminique-connections.js';
@@ -111,7 +112,7 @@ export function mountContinuity({shell,L,getLocale,available,accept,back,insert,
     return group;
   }
   const stamp=row=>new Date(row.at).toLocaleString(getLocale(),{year:'numeric',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
-  const status=row=>row.kind==='pending'?L('보류','Open'):L('결정','Decision');
+  const status=row=>stepLabel(row.phase,L)??(row.kind==='pending'?L('보류','Open'):L('결정','Decision'));
   function trail(parent,rows,open,forget){
     if(!rows.length)return;
     const toggle=button(parent,'',()=>{expand(body.hidden);if(!body.hidden)body.scrollIntoView({block:'nearest'});},'rmc-previous');
@@ -140,7 +141,7 @@ export function mountContinuity({shell,L,getLocale,available,accept,back,insert,
       for(const {current,past} of list){
         const item=element(parent,'span','','rmc-decision-now');
         const label=!current?L('지금 정해 둔 건 없어.','No current decision.'):
-          current.kind==='pending'?L('지금은 보류','On hold'):L('현재 결정','Current decision');
+          stepLabel(current.phase,L)??(current.kind==='pending'?L('지금은 보류','On hold'):L('현재 결정','Current decision'));
         const heading=element(item,'strong',label);
         if(current)element(heading,'small','  '+stamp(current));
         if(current)element(item,'span',current.text);
@@ -183,7 +184,7 @@ export function mountContinuity({shell,L,getLocale,available,accept,back,insert,
       if(info.activity?.length)progress.push(L('최근 기록된 변경 · 오래된 순','Recent changes · oldest first'),
         ...info.activity.map(item=>'· '+activityLabel(item,L)));
       if(w.at)progress.push(L('최근 저장 ','Last saved ')+new Date(w.at).toLocaleString(getLocale()));
-      for (const item of visible.slice(0,5)) progress.push((item.kind==='pending'?L('보류','Open'):item.kind==='plan'?L('결정','Decision'):L('메모','Note'))+' · '+describe(item));
+      for (const item of visible.slice(0,5)) progress.push((item.kind==='note'?L('메모','Note'):status(item))+' · '+describe(item));
       return progress.join('\n');
     }
     if(!visible.length&&info.resting)return L('쉬는 기억은 별에 남긴 기억에서 볼 수 있어.','Resting memories are still in the journal.');
@@ -314,7 +315,7 @@ export function mountContinuity({shell,L,getLocale,available,accept,back,insert,
         }
         if (row.id===focusMemory && !row.paused) {target=block;block.tabIndex=-1;}
         const date=new Date(row.at).toLocaleDateString(getLocale(),{year:'numeric',month:'short',day:'numeric'});
-        const type=row.kind==='pending'?L('보류','Open'):row.kind==='plan'?L('결정','Decision'):row.kind==='note'?L('직접 남김','Note'):L('직접 말한 이유와 취향','Reason or preference');
+        const type=['plan','pending'].includes(row.kind)?status(row):row.kind==='note'?L('직접 남김','Note'):L('직접 말한 이유와 취향','Reason or preference');
         element(block,'small',(past.length?stamp(row):date)+' · '+type+(row.paused?L(' · 참고 중지',' · Paused'):''));
         element(block,'div',describe(row));
         if(!row.paused && row.text) button(block,L('입력창에 넣기','Add to draft'),()=>insert(row.text,row.id));

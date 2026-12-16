@@ -1,4 +1,4 @@
-import { decisionSubject, subjectOf } from '../src/reminique-decisions.js';
+import { decisionSubject, subjectOf, workStep, stepSubject } from '../src/reminique-decisions.js';
 import { explainedChoice } from './reminique-reasons.mjs';
 import { skipsMemory } from './reminique-context.mjs';
 
@@ -90,7 +90,7 @@ function choice(text){
   if(subject)return {...single,subject};
 }
 
-function withReason(line){
+function withReason(line,link=(row,why)=>({...row,text:line,why})){
   const named=target(line);
   for(const match of line.matchAll(/[, ]+|[.!。]\s*/g)){
     const before=line.slice(0,match.index),after=line.slice(match.index+match[0].length);
@@ -99,22 +99,62 @@ function withReason(line){
       const reason=reasonText(named.body.slice(0,offset),causeEnd);
       if(reason){
         const row=choice(named.name+'은 '+after);
-        if(row)return {...row,text:line,why:reason};
+        if(row)return link(row,reason);
       }
     }
     const cause=reasonText(before,causeEnd);
     if(cause){
       const row=choice(after);
-      if(row)return {...row,text:line,why:cause};
+      if(row)return link(row,cause);
     }
     if(!/[.,!。]/.test(match[0]))continue;
     const effect=reasonText(strip(after),suffixEnd);
     if(effect){
       const row=choice(before);
-      if(row)return {...row,text:line,why:effect};
+      if(row)return link(row,effect);
     }
   }
   return choice(line);
+}
+
+// A work can have a choice of soundtrack and a plan to make it. Link
+// explicit changes of state across the two without conflating their text.
+export function progressOf(row){
+  if(!row.subject||!['plan','pending'].includes(row.kind))return;
+  // Recover the statement separately from its reason, including for
+  // journals written before work states were recognized.
+  const text=row.why?withReason(row.text,choice=>choice)?.text:row.text;
+  const step=workStep(text);
+  if(!step||stepSubject(step)!==row.subject)return;
+  return step;
+}
+export function supersedes(step,older){
+  if(!step||!older||step.key!==older.key)return false;
+  if(step.action&&older.action&&step.action!==older.action)return false;
+  // A correction can invalidate a milestone without lifting a hold or
+  // cancelling a plan. A new plan alone cannot undo a past completion.
+  if(step.type==='incomplete')return older.type==='completed';
+  if(older.type==='completed')return step.type==='resumed';
+  return true;
+}
+
+// Read newest first, before visibility, age or pinning is considered.
+// All versions count, including old journals and already superseded rows.
+// Per target there are only a few distinct combinations of state and verb.
+export function progressHistory(){
+  const later=new Map();
+  return row=>{
+    const step=progressOf(row);
+    if(!step)return;
+    row.phase=step.type;
+    const id=JSON.stringify([row.workKey,step.key]);
+    if(!later.has(id))later.set(id,new Map());
+    const states=later.get(id);
+    for(const newer of states.values()){
+      if(supersedes(newer,step)){row.past=true;break;}
+    }
+    states.set(step.type+':'+step.action,step);
+  };
 }
 
 export function canRecordWork(message){
@@ -122,6 +162,17 @@ export function canRecordWork(message){
     !skip(message)&&!tentative.test(message)&&!indirect.test(message)&&!sensitive.test(message);
 }
 
+const planChange=/^(?:그건|방금 건|그 계획은|그 계획을) ((?:일단 )?(?:취소|보류|철회)(?:야|하자|했어|할게|해 ?줘|해)(?:요)?)$/;
+function changePlan(row,line){
+  if(row.subject!=='next')return;
+  const match=planChange.exec(line);
+  if(!match)return;
+  const step=progressOf(row);
+  if(!step)return;
+  // Bind the correction to the promised action, not a choice of music etc.
+  const action=/(?:수정|생성|제작)$/.test(step.task)?'':step.action==='revise'?' 수정':step.action==='make'?' 생성':'';
+  return choice(step.task+action+' 계획은 '+match[1]);
+}
 function correction(name,line){
   if(/^(?:아니|아니다)[, ]+/.test(line))
     return choice(name+'은 '+line.replace(/^(?:아니|아니다)[, ]+/,''));
@@ -131,10 +182,12 @@ function correction(name,line){
 
 // A subjectless follow-up must explicitly correct or explain a single
 // decision. The caller verifies that it is still current and in this room.
-export const isFollowUp=text=>/^(?:아니[, ]|아니다[, ]|(?:그건|방금 건|그 결정은) 취소|왜냐하면 |왜냐면 |이유는 )/.test(text);
+export const isFollowUp=text=>planChange.test(strip(text))||/^(?:아니[, ]|아니다[, ]|(?:그건|방금 건|그 결정은) 취소|왜냐하면 |왜냐면 |이유는 )/.test(text);
 export function followUp(row,message){
   if(!canRecordWork(message)||!isFollowUp(message))return;
-  const line=strip(message),previous=target(strip(row.text));
+  const line=strip(message);
+  if(row.subject==='next')return changePlan(row,line);
+  const previous=target(strip(row.text));
   if(!previous||previous.subject!==row.subject)return;
   const change=correction(previous.name,line);
   if(change&&change.subject===row.subject&&safeLine(change.text))return change;
@@ -161,9 +214,9 @@ export function workDecisions(message){
     // “로 하고 싶어” is a wish. A joining verb needs a second decision.
     if(line!==lines[i]&&(!lines[i+1]||!withReason(lines[i+1]))){previous=undefined;continue;}
     let row=withReason(line);
-    if(!row&&previous)row=correction(previous.name,line);
+    if(!row&&previous)row=previous.subject==='next'?changePlan(previous,line):correction(previous.name,line);
     if(row&&!safeLine(row.text))return [];
-    previous=row&&target(strip(row.text));
+    previous=row?.subject==='next'?row:row&&target(strip(row.text));
     if(!row)continue;
     if(!row.why&&lines[i+1]&&reasonText(strip(lines[i+1]),suffixEnd)){
       const pair=line+'. '+lines[i+1]+'.';

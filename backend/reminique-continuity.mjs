@@ -4,9 +4,9 @@ import { mentionedTopics } from './reminique-context.mjs';
 import { isWorkspaceRequest } from './reminique-assist.mjs';
 import { validWork } from './reminique-works.mjs';
 import { createPersonality } from './reminique-personality.mjs';
-import { canRecordWork, followUp, musicSubject, personalDecision, safeLine, skip, workDecisions } from './reminique-work-decisions.mjs';
+import { canRecordWork, followUp, musicSubject, personalDecision, progressHistory, progressOf, safeLine, skip, supersedes, workDecisions } from './reminique-work-decisions.mjs';
 export { personalDecision } from './reminique-work-decisions.mjs';
-import { decisionSubject, workStep } from '../src/reminique-decisions.js';
+import { decisionSubject, subjectOf } from '../src/reminique-decisions.js';
 import { earliestRecall, firstRecalled, isResting, recallOf, reinforced } from './reminique-recall.mjs';
 
 const day=86400000;
@@ -80,7 +80,7 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
     expire.run(Date.now()-30*day);
     // Group before filtering. A paused or forgotten decision must never
     // put a superseded one back in force.
-    const seen=new Set(),now=Date.now();
+    const seen=new Set(),now=Date.now(),observe=progressHistory();
     return statement.all(...args).map(({content,...row})=>{
       const {retired,uses,priority,...record}=JSON.parse(content);
       const item={...row,...record};
@@ -90,6 +90,7 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
         item.subject=subject;
         if(retired||seen.has(key))item.past=true;
         seen.add(key);
+        observe(item);
       }
       const recall=recallOf(item,uses,priority,now);
       if(recall)item.recall=recall;
@@ -106,9 +107,11 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
   function allowed(record,state,reasons) {
     if (!state.active) return false;
     if (record.kind==='reason') return record.cause!=='corrected' && reasons.enabled && !state.omitted.has(record.topic);
-    if(musicSubject.test(record.subject?.split('.')[0])&&
+    const step=progressOf(record);
+    const topic=step&&subjectOf(step.task)||record.subject?.split('.')[0];
+    if(musicSubject.test(topic)&&
       (state.omitted.has('tempo')||state.omitted.has('sound')))return false;
-    if(['voice','leadVoice'].includes(record.subject)&&state.omitted.has('sound'))return false;
+    if(['voice','leadVoice'].includes(topic)&&state.omitted.has('sound'))return false;
     return ![...mentionedTopics(record.text)].some(topic=>state.omitted.has(topic));
   }
   // A compound message either reaches the journal together or not at all.
@@ -161,19 +164,18 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
         && !isObjection(item)&&!isObjection(record)
       : !item.past && item.kind===record.kind && item.area===area && item.workKey===record.workKey && item.text===record.text);
     if(prior&&record.kind==='reason'&&prior.at>at)return 'skipped';
-    const step=record.workKey&&record.kind==='plan'&&workStep(record.text);
-    const next=step?.type==='completed'&&all.find(row=>!row.past&&row.workKey===record.workKey&&row.subject==='next');
-    const same=value=>value.replace(/\s/g,'').toLowerCase();
-    const finished=next&&next.at<=at&&same(workStep(next.text).task)===same(step.task);
-    if(prior?.recall&&!finished){
+    const step=progressOf(record);
+    // Repeating a completion after making a new plan is a new event.
+    const transition=step&&prior&&all.some(row=>!row.past&&row.at>prior.at&&row.at<=at&&supersedes(step,progressOf(row)));
+    if(prior?.recall&&!transition){
       reuse(prior,at);
       return record.kind;
     }
-    const id=prior?.id??randomUUID();
+    const id=transition?randomUUID():prior?.id??randomUUID();
     transaction(()=>{
       // A mix adjustment belongs to the selection in force at the time.
       // Do not carry it into a different track or a withdrawn decision.
-      const obsolete=finished?'next':musicSubject.test(record.subject)&&!record.scope?record.subject+'.volume':null;
+      const obsolete=musicSubject.test(record.subject)&&!record.scope?record.subject+'.volume':null;
       if(obsolete){
         const retire=db.prepare("UPDATE companion_memories SET content=json_set(content,'$.retired',1) WHERE id=?");
         for(const row of all)if(row.subject===obsolete&&row.at<=at)retire.run(row.id);
@@ -194,10 +196,13 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
     if(!row)throw stale();
     db.exec('BEGIN IMMEDIATE');
     try{
-      if(row.subject&&!row.past){
+      if(row.subject){
         const retire=db.prepare("UPDATE companion_memories SET content=json_set(content,'$.retired',1) WHERE id=?");
         for(const older of all){
-          if(older.workKey===row.workKey&&older.subject===row.subject&&older.past)retire.run(older.id);
+          if(!older.past||older.workKey!==row.workKey||older.at>row.at||older.id===id)continue;
+          // Once the newer event is forgotten it can no longer mask the
+          // superseded record on read. Persist that retirement first.
+          if(older.subject===row.subject||supersedes(progressOf(row),progressOf(older)))retire.run(older.id);
         }
       }
       db.prepare('DELETE FROM companion_memories WHERE id=?').run(id);

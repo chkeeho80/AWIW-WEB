@@ -1,3 +1,4 @@
+import { stepLabel } from './reminique-work-steps.js';
 import { activityLabel } from './reminique-work-activity.js';
 import { getLocale, koEn as L } from './i18n.js';
 
@@ -69,7 +70,7 @@ export function createWorkChoice({root,trigger,request,room,auto,ensure,openRoom
     const $=s=>box.querySelector(s),stage=$('.syw-stage'),actions=$('.sym-actions'),alert=$('.syw-alert');
     let items=[],selected=null,saving=false,filter='',version=0;
     const alive=()=>dialog===box&&box.open;
-    const labels={decision:L('결정','Decision'),pending:L('보류','Open'),next:L('다음','Next'),completed:L('완료','Done')};
+    const label=type=>stepLabel(type,L)??L('결정','Decision');
     const waiting=L('작품을 확인하고 있어요…','Checking saved work…');
     const paused=L('기록과 자동 참고, 레미니크 대화 기억이 모두 켜져 있어야 이어갈 수 있어요.','Enable recording, automatic references and conversation memory to continue.');
     const details=w=>[kindName(w.kind),w.at?new Date(w.at).toLocaleString(getLocale(),{dateStyle:'medium',timeStyle:'short'}):'',w.key.slice(0,6)].filter(Boolean).join(' · ');
@@ -103,7 +104,7 @@ export function createWorkChoice({root,trigger,request,room,auto,ensure,openRoom
       const back=link?'':`<button type="button" data-back>‹ ${L('작품 목록','All works')}</button>`;
       stage.innerHTML=back+(selected?`
         <header><small>${esc(details(selected))}</small><h3>${esc(titleOf(selected))}</h3><small>${esc(progress(selected))}</small></header>
-        <div class="syw-track">${changes+rows.map(row=>`<div data-type="${row.type}"><b>${labels[row.type]}</b><span>${esc(row.text)}</span></div>`).join('')||
+        <div class="syw-track">${changes+rows.map(row=>`<div data-type="${row.type}"><b>${label(row.type)}</b><span>${esc(row.text)}</span></div>`).join('')||
          (active?L('아직 기록이 없어요. 연결한 뒤 “엔딩 음악은 빼자”처럼 정한 내용을 말해 보세요.','No decisions yet. Once connected, try “We decided to remove the ending music.”'):'')}</div>
         <p class="syw-note">${active?L('관련 요청 때 이 방의 AI에 작품의 결정과 작업 수량을 보내요. 작업을 이어가거나 변경 내역을 물으면 저장된 변경도 오래된 순으로 요약해 보내요. 요약에는 파일명과 초안 원문이 들어가지 않아요.',
           'Relevant requests share decisions and counts with this chat’s AI. Resuming work or asking about edits also shares a summary of saved changes, oldest first, without filenames or draft text.'):paused}</p>`:

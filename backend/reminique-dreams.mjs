@@ -105,6 +105,8 @@ export function createDreams({db,works,continuity,gallery,host={},jobAssets}) {
     }
     for (const row of state.rows) {
       if(row.workKey && !catalog.has(row.workKey)) continue;
+      // Keep history readable without seeding a new idea from a stopped task.
+      if(!includePast&&['cancelled','pending','incomplete'].includes(row.phase))continue;
       if(row.kind==='reason') {
         if (row.cause!=='personal' || !row.topic) continue;
         add('m:'+row.id,'preference',row.at,row.topic+' '+row.value,{},'');
