@@ -35,7 +35,7 @@ export function createUtilityWorkspaces({escapeHtml,toast,navigate,openModel,ope
         },unmount:()=>{generation++;return owner.unmount();}};
       }});
   }
-  const updates=workspace(()=>appUpdates,owner=>owner||{render:()=>'',mount:()=>{},unmount:()=>{}},[...settingsStyles,'/src/settings-updates-v3.css'],{settings:true});
+  const updates=workspace(()=>appUpdates,owner=>owner||{render:()=>'',mount:()=>{},unmount:()=>{}},[...settingsStyles],{settings:true});
   const downloads=workspace(()=>import('./download-settings.js'),module=>module.createDownloadSettings(ownerOptions),[...settingsStyles,'/src/download-settings.css'],{settings:true});
   const connections=workspace(()=>import('./connection-settings.js'),module=>module.createConnectionSettings(ownerOptions),settingsStyles,{settings:true});
   const youtube=workspace(()=>import('./youtube-connection-settings.js'),module=>module.createYouTubeConnectionSettings(ownerOptions),[...settingsStyles,'/src/youtube-connection-settings.css'],{settings:true});

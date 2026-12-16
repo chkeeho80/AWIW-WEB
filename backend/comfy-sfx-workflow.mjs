@@ -1,6 +1,6 @@
 import { validatePrompt } from './comfy-workflows.mjs';
 import { withComposerHint } from './comfy-composer-hints.mjs';
-import { GENERATION_OUTPUT_FOLDERS } from './generation-output-folders.mjs';
+import { datedOutputFolder } from './generation-output-folders.mjs';
 import { audioGraphFor, audioOutputChoices, audioDefinitions as definitions, audioChoices as choices, audioKind as kind, audioNumericLimits as numericLimits } from './comfy-audio-workflow.mjs';
 
 // Sound effects and the air of a place (rain on a street, wind, a café) from words: native ComfyUI Stable Audio 3 Small SFX with
@@ -54,8 +54,7 @@ export function compileSfxWorkflow({ settings, schemas = {}, connection = {}, no
   for (const name of ['steps', 'seed']) { const { min, max } = catalog.limits[name]; if (!Number.isSafeInteger(s[name]) || s[name] < min || s[name] > max) throw fail('invalid_music_settings', `Sound ${name} must be between ${min} and ${max}.`); }
   if (!catalog.models.includes(s.checkpoint) || !catalog.encoders.includes(s.textEncoder)) throw fail('music_model_required', 'Select the installed Stable Audio 3 Small SFX files.');
   if (!catalog.formats.includes(s.format)) throw fail('invalid_music_format', 'Choose an audio format the connected ComfyUI saves.');
-  const date = [now.getFullYear(), String(now.getMonth() + 1).padStart(2, '0'), String(now.getDate()).padStart(2, '0')].join('-');
-  const outputPrefix = `${GENERATION_OUTPUT_FOLDERS.music}/${SFX_RECIPE}/${date}/Sound`;
+  const outputPrefix = `${datedOutputFolder('music', SFX_RECIPE, now)}/Sound`;
   const prompt = {}, add = (class_type, inputs, title) => { const id = String(Object.keys(prompt).length + 1); prompt[id] = { class_type, inputs, _meta: { title } }; return [id, 0]; };
   const checkpoint = add('CheckpointLoaderSimple', { ckpt_name: s.checkpoint }, 'Stable Audio 3 Small SFX');
   const clip = add('CLIPLoader', { clip_name: s.textEncoder, type: 'stable_audio', ...(definitions(schemas.CLIPLoader).device ? { device: 'default' } : {}) }, 'T5Gemma text encoder');

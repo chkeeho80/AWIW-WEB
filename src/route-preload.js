@@ -5,7 +5,7 @@
   const common=['/src/settings-workbench.css','/src/studio-settings.css'];
   const routes={
     general:{modules:['/src/settings-globe.js'],styles:['/src/settings-globe.css']},
-    updates:{modules:[],styles:[...common,'/src/settings-updates-v3.css']},
+    updates:{modules:[],styles:common},
     downloads:{modules:['/src/download-settings.js'],styles:[...common,'/src/download-settings.css']},
     civitai:{modules:['/src/connection-settings.js'],styles:common},
     'ai-connections':{modules:['/src/ai-connection-settings.js'],styles:[...common,'/src/settings-ai-v3.css']},

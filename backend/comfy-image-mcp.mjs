@@ -4,7 +4,7 @@ import path from 'node:path';
 import { nativeImageSettingsSchema, nativeRemixReferenceSchema, nativeImageCatalogQuerySchema } from './native-composer-contracts.mjs';
 import { nativeImageCatalog, nativeImageSettings } from '../mcp/native-composer-projections.mjs';
 import { productionMaterialContextSchema } from './production-material-context.mjs';
-import { characterOutputContextSchema, verifiedCharacterOutput, GENERATION_OUTPUT_FOLDERS } from './generation-output-folders.mjs';
+import { characterOutputContextSchema, verifiedCharacterOutput } from './generation-output-folders.mjs';
 
 const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -118,7 +118,8 @@ export function createComfyImageMcp({ images, getEnvironment, getState, saveStat
     if (!parsed.success) throw fail(400, 'Use the existing native Image settings and catalog model filenames.');
     return parsed.data;
   }
-  const fixedOutput = (settings, advanced, folder = GENERATION_OUTPUT_FOLDERS.image) => advanced
+  // '' saves where the Image screen saves: the engine's own dated folder under Images/Generated.
+  const fixedOutput = (settings, advanced, folder = '') => advanced
     ? { ...settings, output: { format:'png', embedWorkflow:true, ...settings.output, subfolder:folder } }
     : { ...settings, includeRefiner:false, includeUpscale:false, output:{format:'png',embedWorkflow:true,subfolder:folder} };
   async function prepareAdvanced(environmentId, body = {}) {

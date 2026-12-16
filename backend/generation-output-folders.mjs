@@ -4,7 +4,8 @@ import path from 'node:path';
 import * as z from 'zod/v4';
 import { CHARACTER_REFERENCE_ROLES, CHARACTER_STORED_REFERENCE_ROLES, characterIsDeleted, characterIsPurged } from '../src/character-studio-state.js';
 
-export const GENERATION_OUTPUT_FOLDERS = Object.freeze({ image: 'Images/Generated', edit: 'Images/Edits', video: 'Videos/Generated', music: 'Music/Generated', voice: 'Voice', influencer: 'AI Influencer' });
+import { GENERATION_OUTPUT_FOLDERS } from '../src/generation-output-folders.js';
+export { GENERATION_OUTPUT_FOLDERS, datedOutputFolder, localDateFolder } from '../src/generation-output-folders.js';
 const identifier = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/);
 const outputContextSchema = roles => z.strictObject({
   characterId: identifier, purpose: z.enum(['candidate', 'reference', 'edit']),

@@ -44,6 +44,7 @@ import { libraryHasResult } from './create-library-check.js';
 import { bindStageTilt } from './stage-motion.js';
 import { escapeHtml as defaultEscapeHtml } from './html-escape.js';
 import { appRequestInit, appRequestError } from './app-request.js';
+import { GENERATION_OUTPUT_FOLDERS, localDateFolder } from './generation-output-folders.js';
 
 const STORAGE = 'awiw.composer.image.v1';
 const tr = (key, values) => t('composerImage.' + key, values);
@@ -544,7 +545,7 @@ export function createImageComposer({escapeHtml,icon=()=>'',toast=()=>{},navigat
   }
   function paintTriggers(){for(const slot of host?.querySelectorAll('[data-ci-triggers]')||[]){const index=Number(slot.dataset.ciTriggers),row=state.draft.loras[index];if(row)slot.innerHTML=triggerView(row,index);}}
   function outputFolderView(){
-    const output=options().output||{},root=output.root||'',subfolder=state.draft.output.subfolder,auto=(recipe()?.defaultOutputSubfolder||`AWIW/${state.draft.recipeId||'…'}/YYYY-MM-DD`).replace('%date:yyyy-MM-dd%','YYYY-MM-DD'),relative=subfolder==='.'?'':subfolder||auto;
+    const output=options().output||{},root=output.root||'',subfolder=state.draft.output.subfolder,auto=(recipe()?.defaultOutputSubfolder||`${GENERATION_OUTPUT_FOLDERS.image}/…/%date:yyyy-MM-dd%`).replace('%date:yyyy-MM-dd%',localDateFolder()),relative=subfolder==='.'?'':subfolder||auto;
     const separator=root.includes('\\')?'\\':'/',destination=root?root.replace(/[\\/]+$/,'')+(relative?separator+relative.replaceAll('/',separator):''):tr('comfyOutput')+(relative?' / '+relative:'');
     return renderComposerOutputFolder({id:'ci-output-subfolder',value:subfolder,fieldAttributes:'data-ci-field="output.subfolder"',pathAttributes:'data-ci-output-path',browseAttributes:'data-ci-action="browse-output"',resetAttributes:'data-ci-action="reset-output"',canBrowse:Boolean(root&&output.browseable),destination,help:tr('saveFolderHelp'),maxLength:output.maxSubfolderLength||180,className:'ci-output-folder'});
   }
