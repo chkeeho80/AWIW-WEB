@@ -1,7 +1,31 @@
+import { choiceDomains } from './reminique-choice-domains.mjs';
 import { DatabaseSync } from 'node:sqlite';
 import { join } from 'node:path';
 import { revisionKey, verifiedTests } from './reminique-evidence.mjs';
 import { isWorkspaceRequest } from './reminique-assist.mjs';
+
+// All domains share memory_events.seq. Keep legacy choice tables writable
+// by older versions and remove the link when the comparison expires.
+export function setupChoicePurpose(db,domain){
+  if(!choiceDomains.includes(domain))throw new TypeError('Unknown choice domain');
+  db.exec(`CREATE TABLE IF NOT EXISTS memory_choice_purposes(seq INTEGER PRIMARY KEY,purpose INTEGER NOT NULL);
+    CREATE TRIGGER IF NOT EXISTS memory_${domain}_purpose_drop AFTER DELETE ON memory_${domain}_choices
+      BEGIN DELETE FROM memory_choice_purposes WHERE seq=OLD.seq; END;`);
+}
+
+// Optional forecasts can fail without cancelling a real pick. Keep both
+// halves atomic even inside the journal's transaction.
+export function saveComparison(db,seq,purpose,insert){
+  if(!purpose)return insert();
+  db.exec('SAVEPOINT choice_purpose');
+  try{
+    insert();
+    db.prepare('INSERT INTO memory_choice_purposes(seq,purpose) VALUES(?,?)').run(seq,purpose);
+  }catch(error){
+    db.exec('ROLLBACK TO choice_purpose');
+    throw error;
+  }finally{db.exec('RELEASE choice_purpose');}
+}
 
 const windowMs=15*60000;
 export const key=(room,message)=>JSON.stringify([room,message]);
@@ -27,7 +51,7 @@ export function createChoiceSession({engine,mediaType=engine.scope.domain,scope,
   function discard(room) {
     for (const [id,row] of pending) if (!room||row.room===room) release(id);
   }
-  function begin(room,message){
+  function begin(room,message,readPurpose){
     if(!resultAssets||message.role!=='assistant'||message.status!=='complete'||
        (room.purpose??'general')!=='general'||room.deletedAt)return;
     const items=liveItems(message),ids=items.map(x=>x.assetId);
@@ -35,14 +59,16 @@ export function createChoiceSession({engine,mediaType=engine.scope.domain,scope,
         items.some(x=>x.source!=='asset'||x.mediaType!==mediaType||!x.revision||!x.assetId))return;
     const current=scope();
     if(!current)return;
+    const purpose=readPurpose?readPurpose(message):0;
+    if(!Number.isSafeInteger(purpose)||purpose<0)return;
     const id=key(room.id,message.id),stamp=fingerprint(items);
     for(const [k,row] of pending)if(now()>=row.until||row.scope!==current)release(k);
     let batch=pending.get(id);
-    if(!batch||batch.stamp!==stamp){
+    if(!batch||batch.stamp!==stamp||batch.purpose!==purpose){
       release(id);
       if(pending.size>=16)release(pending.keys().next().value);
       const timer=setTimeout(()=>release(id),windowMs).unref();
-      batch={room:room.id,scope:current,stamp,until:now()+windowMs,samples:new Map(),buffers:new Map(),timer};
+      batch={room:room.id,scope:current,purpose,readPurpose,stamp,until:now()+windowMs,samples:new Map(),buffers:new Map(),timer};
       pending.set(id,batch);
     }
     return {items,ids,id,batch,current};
@@ -89,13 +115,14 @@ export function createChoiceSession({engine,mediaType=engine.scope.domain,scope,
   // Only sequence numbers survive while the chooser is open. A local
   // preview remains usable when another room receives an unrelated pick.
   const sequences=rows=>rows.map(r=>r.seq).join();
+  const localSequences=(batch,rows)=>sequences(rows.filter(r=>r.owner==='t:'+batch.room&&(r.purpose??0)===batch.purpose));
   function rememberEvidence(batch,rows){
     batch.evidence=sequences(rows);
-    batch.localEvidence=sequences(rows.filter(r=>r.owner==='t:'+batch.room));
+    batch.localEvidence=localSequences(batch,rows);
   }
   function stillCurrent(batch,rows){
     return batch.trial.decision==='shared'?batch.evidence===sequences(rows):
-      batch.localEvidence===sequences(rows.filter(r=>r.owner==='t:'+batch.room));
+      batch.localEvidence===localSequences(batch,rows);
   }
 
   // Consume before awaiting verification of the winner. Never reconstruct a
@@ -104,6 +131,7 @@ export function createChoiceSession({engine,mediaType=engine.scope.domain,scope,
     if(!isWorkspaceRequest())return;
     const id=key(roomId,message.id),batch=pending.get(id);
     release(id,true);
+    if(batch?.readPurpose&&batch.readPurpose(message)!==batch.purpose)return;
     if(batch?.source&&!batch.source.current())return;
     // A client flag may only suppress scoring. It cannot establish a recommendation.
     if(seenSuggestion&&!batch?.revealed)return;
@@ -128,7 +156,7 @@ export function createChoiceSession({engine,mediaType=engine.scope.domain,scope,
     if(result?.decision==='shared'&&!stillCurrent(batch,history(tests).rows)){
       result={...engine.scope,candidates,pick,decision:'paused',learned:null,similar:null};
     }
-    if(result)return {...result,job:batch.job,scope:batch.scope,until:batch.until};
+    if(result)return {...result,purpose:batch.purpose,job:batch.job,scope:batch.scope,until:batch.until};
   }
 
   return {begin,pending,release,discard,snapshots,snapshotGroups,take,validate,rememberEvidence,stillCurrent};

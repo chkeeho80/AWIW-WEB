@@ -535,6 +535,9 @@ export function renderModelExperience(data,L,esc) {
       L('지금은 기록하지 않아요. 앱 AI 자동 참고 설정을 확인해 주세요.','Tracking is inactive. Check automatic references.');
   return `<div class="rms-models">
     ${writerSettings()}
+    ${[data.imageChoices,data.videoChoices,data.musicChoices,data.voiceChoices,data.sfxChoices].some(c=>c?.total)?`<p>${L(
+      '같은 대화방에서 “새 프로젝트로 넘어가자”라고 하면 그때부터 후보 선택을 따로 배워요. “이전 작업으로 돌아가자”라고 하면 직전 작업의 선택을 다시 참고해요.',
+      'Say “Start a new project” in the same conversation to learn candidate choices separately. Say “Resume the previous project” to use its choices again.')}</p>`:''}
     ${predictions()}
     ${playbackPredictions(data.videoChoices,'video')}
     ${playbackPredictions(data.musicChoices,'music')}

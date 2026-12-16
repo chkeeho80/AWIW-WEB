@@ -37,6 +37,7 @@ export async function recordPick({roomId,messageId,previewId,store,gallery,media
     if ((store.getRoom(roomId).purpose??'general')!=='general') return;
     const message=store.getMessage(roomId,messageId);
     if (message.role!=='assistant' || message.status!=='complete') return;
+    if (store.choicePurpose?.(message)===null) return;
     const options=message.mediaPreviews.filter(item=>item.status!=='unavailable');
     const selected=options.find(item=>item.id===previewId);
     if (selected?.source!=='asset' || !id(selected.assetId) ||

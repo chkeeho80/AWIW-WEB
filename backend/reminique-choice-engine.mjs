@@ -93,14 +93,16 @@ export function createChoiceEngine({domain,schema,width,scale=1,classify,embeddi
     };
   }
 
-  function predictor(journal,now,lookup,owner){
+  function predictor(journal,now,lookup,owner,purpose=0){
     const {rows}=history(journal,now);
-    const predict=contextForecast(rows,owner,profile,group=>estimator(group,now,lookup));
+    const predict=contextForecast(rows,owner,profile,group=>estimator(group,now,lookup),purpose);
     return (list,{vectors,reference,prior}={})=>{
       if(!eligible(list)||!Number.isFinite(now))return;
       // Bind an optional second pass to the original positions and measurements.
       // Once settled or replaced, the old forecast can never be scored again.
-      if(prior!==undefined&&(!issued.has(prior)||issued.get(prior).owner!==owner||issued.get(prior).now>now||expired(prior,now)||
+      const binding=issued.get(prior);
+      if(prior!==undefined&&(!binding||binding.owner!==owner||binding.purpose!==purpose||
+         binding.now>now||expired(prior,now)||
          prior.candidates.length!==list.length||list.some(({id,version,values},i)=>{
            const old=prior.candidates[i];
            return old.id!==id||old.version!==version||values.some((x,k)=>x!==old.values[k]);
@@ -114,7 +116,7 @@ export function createChoiceEngine({domain,schema,width,scale=1,classify,embeddi
       }
       const trial=Object.freeze({...scope,...result,candidates});
       if(prior)issued.delete(prior);
-      issued.set(trial,{now,owner});
+      issued.set(trial,{now,owner,purpose});
       return trial;
     };
   }

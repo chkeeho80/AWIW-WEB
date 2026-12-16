@@ -1,5 +1,5 @@
 import { setupChoiceReview, saveChoiceReview } from './reminique-image-choice-store.mjs';
-import { createChoiceSession, key, liveItems, fingerprint } from './reminique-choice-session.mjs';
+import { createChoiceSession, setupChoicePurpose, saveComparison, key, liveItems, fingerprint } from './reminique-choice-session.mjs';
 import { measureVisual } from './reminique-visual.mjs';
 import { isWorkspaceRequest } from './reminique-assist.mjs';
 import { revisionKey, verifiedTests } from './reminique-evidence.mjs';
@@ -37,6 +37,7 @@ export function setupImageChoices(db) {
       DELETE FROM memory_image_choices WHERE EXISTS(
         SELECT 1 FROM json_each(candidates) WHERE value ->> '$.id'=NEW.asset);
     END;`);
+  setupChoicePurpose(db,'image');
   setupChoiceFeatures(db);
   setupChoiceReview(db);
   if(db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='memory_events'").get()){
@@ -89,7 +90,7 @@ export function createImageChoices({open,scope,resultAssets,allowPictureSuggesti
     jobs.add(job);
     job.ready=(async()=>{
       if(!await allowPictureSuggestion()||job.controller.signal.aborted||scope()!==batch.scope)return;
-      const data=choiceFeatures(open(),provider,rows,candidates,'t:'+batch.room);
+      const data=choiceFeatures(open(),provider,rows,candidates,'t:'+batch.room,batch.purpose);
       if(!data)return;
       const vectors=await data.complete(buffers,job.controller.signal);
       if(!vectors||job.controller.signal.aborted)return;
@@ -129,7 +130,8 @@ export function createImageChoices({open,scope,resultAssets,allowPictureSuggesti
     open().prepare("DELETE FROM memory_image_choices WHERE seq IN (SELECT seq FROM memory_events WHERE owner=? AND action='picked')").run('t:'+room);
   }
   function history(tests,extra=[]) {
-    const rows=open().prepare(`SELECT c.*,e.owner,j.decision,f.level AS confidence,v.review FROM memory_image_choices c JOIN memory_events e ON e.seq=c.seq
+    const rows=open().prepare(`SELECT c.*,e.owner,p.purpose,j.decision,f.level AS confidence,v.review FROM memory_image_choices c JOIN memory_events e ON e.seq=c.seq
+      LEFT JOIN memory_choice_purposes p ON p.seq=c.seq
       LEFT JOIN memory_image_judgments j ON j.seq=c.seq
       LEFT JOIN memory_choice_confidence f ON f.seq=c.seq
       LEFT JOIN memory_choice_reviews v ON v.seq=c.seq
@@ -147,9 +149,9 @@ export function createImageChoices({open,scope,resultAssets,allowPictureSuggesti
     }
     return {live,rows:independent,guided};
   }
-  async function observe({room,message,item,bytes}) {
+  async function observe({room,message,item,bytes,readPurpose}) {
     if(!bytes)return;
-    const preview=session.begin(room,message);
+    const preview=session.begin(room,message,readPurpose);
     if(!preview)return;
     const {items,ids,id,batch,current}=preview;
     if(batch.samples.has(item.id))return;
@@ -164,7 +166,7 @@ export function createImageChoices({open,scope,resultAssets,allowPictureSuggesti
     if(ids.some(x=>!live.has(x))){release(id);return;}
     const candidates=items.map(x=>({id:x.assetId,version:live.get(x.assetId),values:batch.samples.get(x.id)}));
     session.rememberEvidence(batch,rows);
-    batch.trial=imageEngine.predictor(rows,now(),undefined,'t:'+room.id)(candidates);
+    batch.trial=imageEngine.predictor(rows,now(),undefined,'t:'+room.id,batch.purpose)(candidates);
     if(!batch.trial){release(id);return;}
     prepare(batch,candidates,rows);
   }
@@ -181,6 +183,7 @@ export function createImageChoices({open,scope,resultAssets,allowPictureSuggesti
     function current(){
       if(expired(trial)||signal?.aborted||(batch.source&&!batch.source.current())||pending.get(id)!==batch||batch.until<=now()||scope()!==batch.scope)return;
       const {room,message}=read();
+      if(batch.readPurpose&&batch.readPurpose(message)!==batch.purpose)return;
       if(room.deletedAt||(room.purpose??'general')!=='general'||message.role!=='assistant'||message.status!=='complete')return;
       const items=liveItems(message);
       if(fingerprint(items)!==batch.stamp||shown.length!==items.length||items.some((x,i)=>x.id!==shown[i]))return;
@@ -202,8 +205,10 @@ export function createImageChoices({open,scope,resultAssets,allowPictureSuggesti
   function save(seq,trial) {
     if(!trial||trial.scope!==scope()||now()>=trial.until)return;
     const db=open();
-    db.prepare('INSERT INTO memory_image_choices VALUES(?,?,?,?,?,?)')
-      .run(seq,now(),JSON.stringify(trial.candidates),trial.pick,trial.learned,trial.similar);
+    saveComparison(db,seq,trial.purpose,()=>{
+      db.prepare('INSERT INTO memory_image_choices(seq,at,candidates,pick,learned,similar) VALUES(?,?,?,?,?,?)')
+        .run(seq,now(),JSON.stringify(trial.candidates),trial.pick,trial.learned,trial.similar);
+    });
     db.prepare('INSERT INTO memory_image_judgments(seq,decision) VALUES(?,?)').run(seq,trial.decision);
     saveChoiceReview(db,seq,trial);
     if(trial.confidence&&trial.decision!=='followed'&&trial.decision!=='other'){

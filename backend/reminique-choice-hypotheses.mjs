@@ -1,3 +1,4 @@
+import { sameChoiceContext } from './reminique-choice-context.mjs';
 import { choiceOf, contrastGroup } from './reminique-choice-judgment.mjs';
 import { direction, minAlignment, project } from './reminique-choice-preference.mjs';
 import { localDay, quietGap } from './reminique-choice-days.mjs';
@@ -34,7 +35,7 @@ function comparable(rows,index,type,axis,step,limit=step>0?7:4){
   let last=target.at;
   for(let i=index+step;i>=0&&i<rows.length;i+=step){
     const r=rows[i];
-    if(r.owner!==target.owner)continue;
+    if(!sameChoiceContext(r,target))continue;
     if((r.at-last)*step>=quietGap)break;
     if(r.day===target.day||r.candidates.length!==target.candidates.length||!r[type])continue;
     if(type==='preview'&&r.group!==target.group)continue;

@@ -135,6 +135,7 @@ import{a as et,b as be,c as tt,d as st}from"./chunk-6NZGBMS6.js";import{f as Ze}
       <p>${e("예측을 보류한 비교는 적중 횟수와 시도 횟수에서 빼요.","Only actual predictions count toward hits and attempts.")}</p>
     </section>`}let H=t.active?"":t.enabled?t.recording?e("지금은 기록하지 않아요. 앱 AI 자동 참고 설정을 확인해 주세요.","Tracking is inactive. Check automatic references."):e("전체 자동 기록이 꺼져 있어요.","Auto-recording is off."):e("AI별 기록을 멈췄어요.","AI tracking is paused.");return`<div class="rms-models">
     ${B()}
+    ${[t.imageChoices,t.videoChoices,t.musicChoices,t.voiceChoices,t.sfxChoices].some(u=>u?.total)?`<p>${e("같은 대화방에서 “새 프로젝트로 넘어가자”라고 하면 그때부터 후보 선택을 따로 배워요. “이전 작업으로 돌아가자”라고 하면 직전 작업의 선택을 다시 참고해요.","Say “Start a new project” in the same conversation to learn candidate choices separately. Say “Resume the previous project” to use its choices again.")}</p>`:""}
     ${F()}
     ${Z(t.videoChoices,"video")}
     ${Z(t.musicChoices,"music")}

@@ -1,6 +1,6 @@
 import { choiceDomains } from './reminique-choice-domains.mjs';
 import { createChoiceEngine } from './reminique-choice-engine.mjs';
-import { createChoiceSession, liveItems } from './reminique-choice-session.mjs';
+import { createChoiceSession, setupChoicePurpose, saveComparison, liveItems } from './reminique-choice-session.mjs';
 import { verifiedTests } from './reminique-evidence.mjs';
 import { isWorkspaceRequest } from './reminique-assist.mjs';
 
@@ -25,6 +25,7 @@ export function setupPlaybackChoices(db,profile){
       UPDATE memory_${domain}_choices SET review=NULL WHERE review IS NOT NULL AND EXISTS(
         SELECT 1 FROM json_each(review,'$.support') WHERE value=OLD.seq);
     END;`);
+  setupChoicePurpose(db,domain);
   if(db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='memory_events'").get()){
     db.exec(`CREATE TRIGGER IF NOT EXISTS memory_${domain}_drop AFTER DELETE ON memory_events
       WHEN OLD.action='picked' BEGIN DELETE FROM memory_${domain}_choices WHERE seq=OLD.seq; END;`);
@@ -38,7 +39,8 @@ export function createPlaybackChoices({profile,mediaType,features,prepare,sameGr
     const session=createChoiceSession({engine,mediaType,scope,open,dataDir,resultAssets,libraryIds,sameGroup,now,history});
     const {pending,release,snapshots,snapshotGroups,take,validate,discard}=session;
     function history(tests,extra=[]){
-      const rows=open().prepare(`SELECT c.*,e.owner FROM memory_${domain}_choices c JOIN memory_events e ON e.seq=c.seq
+      const rows=open().prepare(`SELECT c.*,e.owner,p.purpose FROM memory_${domain}_choices c JOIN memory_events e ON e.seq=c.seq
+        LEFT JOIN memory_choice_purposes p ON p.seq=c.seq
         WHERE c.schema=? AND c.at>? AND c.at<=? AND e.action='picked' ORDER BY c.seq DESC LIMIT ?`)
         .all(engine.scope.schema,now()-lifetime,now(),limit).reverse().map(r=>({...r,...engine.scope,
           candidates:JSON.parse(r.candidates),review:JSON.parse(r.review)}));
@@ -52,11 +54,11 @@ export function createPlaybackChoices({profile,mediaType,features,prepare,sameGr
     // Only one measurement per domain at a time. A pick, withdrawal or timeout
     // cancels pending work. A late result must never turn into a prediction.
     let measuring;
-    async function observe({room,message,shown,verify,signal}){
+    async function observe({room,message,shown,verify,signal,readPurpose}){
       if(!isWorkspaceRequest()||!workMedia||!libraryIds||!Array.isArray(shown)||signal?.aborted)return;
       const items=liveItems(message);
       if(shown.length!==items.length||items.some((item,i)=>item.id!==shown[i]))return;
-      const state=session.begin(room,message);
+      const state=session.begin(room,message,readPurpose);
       if(!state)return;
       const {ids,id,batch}=state;
       if(batch.controller||batch.trial)return;
@@ -92,7 +94,7 @@ export function createPlaybackChoices({profile,mediaType,features,prepare,sameGr
         const {rows,live}=history(latest,ids);
         if(candidates.some(c=>live.get(c.id)!==c.version))return;
         prepare?.(candidates);
-        batch.trial=engine.predictor(rows,now(),undefined,'t:'+room.id)(candidates);
+        batch.trial=engine.predictor(rows,now(),undefined,'t:'+room.id,batch.purpose)(candidates);
         if(batch.trial?.decision==='shared')session.rememberEvidence(batch,rows);
       }finally{
         if(measuring===batch)measuring=undefined;
@@ -102,9 +104,11 @@ export function createPlaybackChoices({profile,mediaType,features,prepare,sameGr
     function save(seq,trial){
       if(trial.domain!==domain||trial.scope!==scope()||now()>=trial.until)return;
       const db=open(),at=now();
-      db.prepare(`INSERT INTO memory_${domain}_choices(seq,at,schema,candidates,pick,learned,similar,decision,confidence,review)
-        VALUES(?,?,?,?,?,?,?,?,?,?)`).run(seq,at,trial.schema,JSON.stringify(trial.candidates),trial.pick,
-          trial.learned??null,trial.similar??null,trial.decision,trial.confidence??null,trial.review?JSON.stringify(trial.review):null);
+      saveComparison(db,seq,trial.purpose,()=>{
+        db.prepare(`INSERT INTO memory_${domain}_choices(seq,at,schema,candidates,pick,learned,similar,decision,confidence,review)
+          VALUES(?,?,?,?,?,?,?,?,?,?)`).run(seq,at,trial.schema,JSON.stringify(trial.candidates),trial.pick,
+            trial.learned??null,trial.similar??null,trial.decision,trial.confidence??null,trial.review?JSON.stringify(trial.review):null);
+      });
       db.prepare(`DELETE FROM memory_${domain}_choices WHERE at<=? OR seq NOT IN (SELECT seq FROM memory_${domain}_choices ORDER BY seq DESC LIMIT ?)`).run(at-lifetime,limit);
       db.exec('UPDATE memory_model_control SET revision=revision+1');
     }
