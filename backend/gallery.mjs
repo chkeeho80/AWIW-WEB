@@ -10,6 +10,7 @@ import { createGalleryRelationsIndex } from './gallery-relations-index.mjs';
 import { createGallerySearch } from './gallery-search.mjs';
 import { createGalleryTable } from './gallery-table.mjs';
 import { createGalleryTableRevision } from './gallery-table-revision.mjs';
+import { createGalleryPlacementRevision } from './gallery-placement-revision.mjs';
 import { createGalleryThumbnailRenderer } from './gallery-thumbnail.mjs';
 import { createGalleryVideoProcessor } from './gallery-video.mjs';
 import { createGalleryWaveforms } from './gallery-waveform.mjs';
@@ -80,8 +81,8 @@ export async function createGalleryService({dataDir,memoryHistory,appRoot=fileUR
   // Sorting the output folders into sections reads every image of the managed output, so it runs again only when the
   // catalog's images (or the managed sources) changed, not on every list a person opens.
   const catalogImagesRevision=createGalleryFacetRevision(db,{readOnly:true});let foldersPlaced='';
-  // A cheap mark that changes whenever anything in the library catalog was written.
-  const catalogRevision=()=>`${db.prepare('SELECT total_changes() AS n').get().n}:${db.prepare('PRAGMA data_version').get().data_version}`;
+  // A mark that moves when what production links read from the library changes (gallery-placement-revision.mjs).
+  const catalogRevision=createGalleryPlacementRevision(db);
   function recordOrigins(rows){if(closed)throw failure(503,'Gallery is closed.');const made=origins.record(rows),ids=managedSourceIds(),placed=catalogImagesRevision()+'|'+ids.join(',');
     const folders=placed===foldersPlaced?{added:0}:origins.recordFolders(ids);foldersPlaced=placed;if(made.added||folders.added)queries.invalidateFolders();return{added:made.added+folders.added};}
   // How many things stand in each section, and in each canvas (used now / earlier takes), for one kind of media.
