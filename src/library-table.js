@@ -5,7 +5,7 @@ import { openReminique, memoryIcon } from './reminique.js';
 // the wheel walks closer or steps back, dragging moves, and a picture you walk up to opens where it lies.
 // Far away the screen draws tiny "far tiles" from a few sheets (backend/gallery-table.mjs); real thumbnails
 // are asked for only for what is close. The old three-column screen stays as the place for tidying.
-const H = 150, GAP = 18, CELL = 16, SHOOT_GAP = 8 * 60, SHOOT_MAX = 40;
+const H = 150, GAP = 18, CELL = 16;
 const THUMB_BUDGET = 56e6, LIME = '#d8f36a';
 const L = (ko, en) => getLocale() === 'ko' ? ko : en;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -42,16 +42,10 @@ export function createLibraryTable({ escapeHtml, toast, openImage, openVideo, op
   const schedule = () => { if (!raf && root) raf = requestAnimationFrame(draw); };
 
   // ---- what lies where ---------------------------------------------------------------
-  function shoots() {
-    // One shoot: neighbours in time from the same folder and model, each within eight minutes of the last.
-    // While picking, a shoot you clicked lies spread out: each of its pictures stands alone and is picked by itself.
-    const made = []; let current = null;
-    for (let i = 0; i < data.ids.length; i++) {
-      const last = current?.pics[current.pics.length - 1], alone = spread.size > 0 && spread.has(data.ids[i]);
-      if (alone) { made.push({ pics: [i], top: i, x: 0, y: 0, w: 0, px: 0, py: 0, hit: true, island: null, alone: true }); current = null; continue; }
-      if (current && data.folder[last] === data.folder[i] && data.model[last] === data.model[i] && data.t[last] - data.t[i] < SHOOT_GAP && current.pics.length < SHOOT_MAX) current.pics.push(i);
-      else made.push(current = { pics: [i], top: i, x: 0, y: 0, w: 0, px: 0, py: 0, hit: true, island: null });
-    }
+  function lay() {
+    // Every picture stands by itself (2026-12-16): pictures made close together are not stacked into one card any more.
+    const made = [];
+    for (let i = 0; i < data.ids.length; i++) made.push({ pics: [i], top: i, x: 0, y: 0, w: 0, px: 0, py: 0, hit: true, island: null });
     return made;
   }
   function groupOf(unit) {
@@ -190,10 +184,6 @@ export function createLibraryTable({ escapeHtml, toast, openImage, openVideo, op
     if (sx > vw || sy > vh || sx + sw < 0 || sy + sh < 0) return;
     const isFocus = focus?.unit === unit, index = unit.top, alpha = gone(index) ? .05 : focus ? (isFocus ? 1 : .09) : searching && !unit.hit ? .06 : 1;
     ctx.globalAlpha = alpha;
-    if (sh > 64 && unit.pics.length > 1 && !isFocus && alpha === 1) {
-      // the rest of the shoot, tucked under the top picture
-      for (const [dx, dy, turn, tone] of [[5, 4, .035, '#232325'], [-4, 6, -.04, '#2b2b2e']]) { ctx.save(); ctx.translate(sx + sw / 2 + dx * Math.min(1.6, sh / 150), sy + sh / 2 + dy * Math.min(1.6, sh / 150)); ctx.rotate(turn); ctx.fillStyle = tone; ctx.fillRect(-sw / 2, -sh / 2, sw, sh); ctx.restore(); }
-    }
     const entry = sh >= 26 ? thumbs.get(index) : null, round = sh > 56;
     if (round) { ctx.save(); ctx.beginPath(); ctx.roundRect(sx, sy, sw, sh, Math.min(8, sh * .045)); ctx.clip(); }
     if (entry) {
@@ -207,12 +197,6 @@ export function createLibraryTable({ escapeHtml, toast, openImage, openVideo, op
     }
     if (round) ctx.restore();
     if (sh >= 26 && alpha > .5) { const full = sh * dpr > 190; if (!entry || (full && !entry.full)) want.push({ index, full, d: Math.abs(sx + sw / 2 - vw / 2) + Math.abs(sy + sh / 2 - vh / 2) }); }
-    if (sh > 64 && unit.pics.length > 1 && !isFocus) {
-      const text = String(unit.pics.length), size = clamp(sh * .085, 10.5, 14); ctx.font = `600 ${size}px Inter, "Noto Sans KR", system-ui, sans-serif`;
-      const tw = ctx.measureText(text).width + size * 1.1, th = size * 1.7, bx = sx + sw - tw - 6, byy = sy + sh - th - 6;
-      ctx.fillStyle = 'rgba(12,12,13,.74)'; ctx.beginPath(); ctx.roundRect(bx, byy, tw, th, th / 2); ctx.fill();
-      ctx.fillStyle = '#ecebe7'; ctx.textBaseline = 'middle'; ctx.textAlign = 'center'; ctx.fillText(text, bx + tw / 2, byy + th / 2 + .5);
-    }
     if (sh > 40 && data.favoriteSet.has(index) && !isFocus) { ctx.fillStyle = LIME; ctx.beginPath(); ctx.arc(sx + 10, sy + 10, 3.5, 0, Math.PI * 2); ctx.fill(); }
     if (searching && unit.hit && sh > 12 && !focus) { ctx.strokeStyle = LIME; ctx.lineWidth = sh > 60 ? 2 : 1; ctx.strokeRect(sx - 1, sy - 1, sw + 2, sh + 2); }
     if (hover === unit && !focus) { ctx.strokeStyle = 'rgba(255,255,255,.85)'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.roundRect(sx - 2, sy - 2, sw + 4, sh + 4, round ? 9 : 2); ctx.stroke(); }
@@ -269,7 +253,6 @@ export function createLibraryTable({ escapeHtml, toast, openImage, openVideo, op
         if (sh > 44) {
           const r = clamp(sh * .07, 9, 13), cx = sx + r + 7, cy = sy + r + 7; ctx.fillStyle = LIME; ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill();
           ctx.strokeStyle = '#141412'; ctx.lineWidth = 2; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.beginPath(); ctx.moveTo(cx - r * .42, cy + r * .02); ctx.lineTo(cx - r * .1, cy + r * .34); ctx.lineTo(cx + r * .44, cy - r * .3); ctx.stroke();
-          if (unit.sel < unit.pics.length) { const text = `${unit.sel}/${unit.pics.length}`; ctx.font = '600 11.5px Inter, "Noto Sans KR", system-ui, sans-serif'; const tw = ctx.measureText(text).width + 14; ctx.fillStyle = 'rgba(12,12,13,.8)'; ctx.beginPath(); ctx.roundRect(cx + r + 5, cy - 10, tw, 20, 10); ctx.fill(); ctx.fillStyle = LIME; ctx.fillText(text, cx + r + 12, cy + .5); }
         }
       }
       if (marquee) { const x = Math.min(marquee.x0, marquee.x1), y = Math.min(marquee.y0, marquee.y1), w = Math.abs(marquee.x1 - marquee.x0), h = Math.abs(marquee.y1 - marquee.y0); ctx.fillStyle = 'rgba(216,243,106,.1)'; ctx.fillRect(x, y, w, h); ctx.strokeStyle = LIME; ctx.lineWidth = 1; ctx.strokeRect(x + .5, y + .5, w, h); }
@@ -299,7 +282,7 @@ export function createLibraryTable({ escapeHtml, toast, openImage, openVideo, op
       ctx.fillStyle = LIME; ctx.beginPath(); ctx.arc(sx + 4, sy - small - big * .62 - 12, big > 26 ? 3.5 : 2.5, 0, Math.PI * 2); ctx.fill();
       ctx.font = `650 ${big}px Inter, "Noto Sans KR", system-ui, sans-serif`; ctx.fillStyle = '#f1efe8'; ctx.fillText(fit(island.title, room - 18), sx + 18, sy - small - 22);
       ctx.font = `400 ${small}px Inter, "Noto Sans KR", system-ui, sans-serif`; ctx.fillStyle = '#9a988f';
-      ctx.fillText(fit(`${island.sub ? island.sub + ' · ' : ''}${L(`촬영 ${number(island.units.length)}번 · ${number(island.pics)}장`, `${number(island.units.length)} shoots · ${number(island.pics)} pictures`)}`, room), sx + 1, sy - 12);
+      ctx.fillText(fit(`${island.sub ? island.sub + ' · ' : ''}${L(`${number(island.pics)}장`, `${number(island.pics)} pictures`)}`, room), sx + 1, sy - 12);
     }
     ctx.globalAlpha = 1;
     if (want.length && !flying && !anim) { want.sort((p, q) => p.d - q.d); wanted = want.slice(0, 260); pump(); } else if (flying || anim) wanted = [];
@@ -542,14 +525,13 @@ export function createLibraryTable({ escapeHtml, toast, openImage, openVideo, op
       <h1>${words.map((word, i) => `<span style="transition-delay:${(.1 + i * .04).toFixed(2)}s">${esc(word)}&nbsp;</span>`).join('')}</h1>
       <div class="lt-said-acts" data-lt-said-acts hidden><button type="button" data-lt-say="full" data-lt-has-text>${L('전체 보기', 'Show all')}</button><button type="button" data-lt-say="copy" data-lt-has-text>${L('복사', 'Copy')}</button><button type="button" data-lt-say="edit">${L('프롬프트 쓰기', 'Write a prompt')}</button></div><div class="lt-rewrite" data-lt-rewrite hidden></div>`;
     about.classList.remove('is-full'); token.text = '';
-    const image = (index, h, cls = '', count = 0) => `<button class="lt-pic ${cls}" data-lt-pic="${index}" style="--kh:${h}px"><img src="${url(index)}/thumbnail" alt="" loading="lazy" style="aspect-ratio:${data.w[index] || 1}/${data.h[index] || 1}">${count > 1 ? `<small>${count}</small>` : ''}</button>`;
+    const image = (index, h) => `<button class="lt-pic" data-lt-pic="${index}" style="--kh:${h}px"><img src="${url(index)}/thumbnail" alt="" loading="lazy" style="aspect-ratio:${data.w[index] || 1}/${data.h[index] || 1}"></button>`;
     const others = (test, limit) => { const found = []; for (const other of units) { if (other !== unit && test(other.pics[0])) { found.push(other); if (found.length >= limit) break; } } return found; };
     const dayKey = when.toDateString(), sameModel = data.models[data.model[pic]] ? others(i => data.model[i] === data.model[pic], 7) : [], sameDay = others(i => new Date(data.t[i] * 1000).toDateString() === dayKey, 7);
     const rows = [];
-    if (unit.pics.length > 1) rows.push({ h: 104, html: `<h2><em>${L('같은 촬영', 'Same shoot')}</em> · ${L(unit.pics.length + '장', unit.pics.length + ' pictures')}</h2><div class="lt-row">${unit.pics.slice(0, 12).map(i => image(i, 104, i === pic ? 'is-now' : '')).join('')}</div>` });
     rows.push({ h: 54, html: `<h2><em>${L('만든 재료', 'Made with')}</em></h2><div class="lt-models" data-lt-models><div class="lt-model"><div class="lt-disc">${esc(modelName(pic).replace(/[^A-Za-z0-9가-힣]/g, '').slice(0, 2).toUpperCase() || '?')}</div><div><b>${esc(modelName(pic))}</b><span>${data.models[data.model[pic]] ? '' : L('이 그림에는 만든 기록이 없어요', 'This picture has no generation record')}</span></div></div></div>` });
-    if (sameModel.length) rows.push({ h: 84, html: `<h2><em>${L('같은 모델', 'Same model')}</em>${L('로 만든 다른 촬영 — 누르면 그 자리로 가요', ' — other shoots; click to fly there')}</h2><div class="lt-row">${sameModel.map(o => image(o.top, 84, o.pics.length > 1 ? 'is-roll' : '', o.pics.length)).join('')}</div>` });
-    if (sameDay.length) rows.push({ h: 84, html: `<h2><em>${L('같은 날', 'Same day')}</em> · ${esc(day)}</h2><div class="lt-row">${sameDay.map(o => image(o.top, 84, o.pics.length > 1 ? 'is-roll' : '', o.pics.length)).join('')}</div>` });
+    if (sameModel.length) rows.push({ h: 84, html: `<h2><em>${L('같은 모델', 'Same model')}</em>${L('로 만든 다른 그림 — 누르면 그 자리로 가요', ' — other pictures; click to fly there')}</h2><div class="lt-row">${sameModel.map(o => image(o.top, 84)).join('')}</div>` });
+    if (sameDay.length) rows.push({ h: 84, html: `<h2><em>${L('같은 날', 'Same day')}</em> · ${esc(day)}</h2><div class="lt-row">${sameDay.map(o => image(o.top, 84)).join('')}</div>` });
     const top = 276, need = rows.reduce((n, r) => n + r.h + 30, 0), space = clamp((vh - top - 50 - need) / Math.max(1, rows.length - 1), 20, 50), kin = $('[data-lt-kin]');
     Object.assign(kin.style, { left: left + 'px', top: top + 'px', width: Math.max(260, vw - left - 40) + 'px' }); kin.scrollTop = 0; kin.style.setProperty('--space', space + 'px');
     kin.innerHTML = rows.map((r, i) => `<section style="--d:${(.1 + i * .1).toFixed(2)}s">${r.html}</section>`).join('');
@@ -649,23 +631,6 @@ export function createLibraryTable({ escapeHtml, toast, openImage, openVideo, op
   if (door) { door.open = id => { if (!showAsked(id)) door.want = id; }; door.close = () => { if (focus?.asked) { focus.asked = false; closeFocus(true); } }; }
   // ---- picking many: pictures are picked where they lie, and what is picked waits in a tray ------
   const chosen = new Set(), PICK_MAX = 500; let picking = false, chosenUnits = [], marquee = null, compareBox = null;
-  // Pictures of shoots spread while picking, and the last shoot spread (the tray offers to pick all of it).
-  const spread = new Set(); let lastSpread = [];
-  // Lays the table out again with the same camera: the picture at the anchor stays where it is on screen, the rest glide.
-  function regroup(anchor) {
-    if (!data || !units.length) return;
-    const before = new Map(); for (const unit of units) for (const i of unit.pics) before.set(i, unit);
-    const was = anchor === undefined ? null : before.get(anchor), wasX = was?.x, wasY = was?.y;
-    units = shoots(); layout();
-    const now = was ? units.find(unit => unit.pics.includes(anchor)) : null, dx = now ? now.x - wasX : 0, dy = now ? now.y - wasY : 0;
-    if (now) { cam.x -= dx * cam.k; cam.y -= dy * cam.k; }
-    for (const unit of units) { const old = before.get(unit.top); unit.px = (old ? old.x : unit.x) + dx; unit.py = (old ? old.y : unit.y) + dy; }
-    anim = { t0: performance.now(), ms: 650 }; hover = null; snap = null; if (query) light(); keepInView(); schedule();
-  }
-  function spreadShoot(unit) {
-    const ids = unit.pics.map(i => data.ids[i]); for (const id of ids) spread.add(id); lastSpread = ids;
-    picking = true; regroup(unit.top); tally();
-  }
   const comparison = createGalleryComparison({ getRoot: () => compareBox });
   function tally() {
     chosenUnits = []; if (!data || !root) return; data.at ||= new Map(data.ids.map((id, i) => [id, i]));
@@ -680,18 +645,16 @@ export function createLibraryTable({ escapeHtml, toast, openImage, openVideo, op
   const toggleUnit = unit => choose(unit.pics, !unit.pics.every(i => chosen.has(data.ids[i])));
   function setPicking(on) {
     picking = on; if (!on) chosen.clear(); closeTrayMenu();
-    if (!on && spread.size) { const middle = unitAt(vw / 2, vh / 2); spread.clear(); lastSpread = []; regroup(middle?.top); }
     tally();
   }
   const chosenPics = () => [...chosen].map(id => data.at.get(id)).filter(i => i !== undefined);
   function closeTrayMenu() { const menu = root && $('[data-lt-tray-menu]'); if (!menu?.classList.contains('is-open')) return false; menu.classList.remove('is-open'); return true; }
   function drawTray() {
     const tray = $('[data-lt-tray]'); if (!tray) return; tray.classList.toggle('is-in', picking); if (!picking) return;
-    const shoot = lastSpread.map(id => data.at?.get(id)).filter(i => i !== undefined), pics = chosenPics(), n = pics.length, allFav = n > 0 && pics.every(i => data.favoriteSet.has(i)), lit = searching ? units.reduce((sum, unit) => sum + (unit.hit ? unit.pics.length : 0), 0) : 0;
+    const pics = chosenPics(), n = pics.length, allFav = n > 0 && pics.every(i => data.favoriteSet.has(i)), lit = searching ? units.reduce((sum, unit) => sum + (unit.hit ? unit.pics.length : 0), 0) : 0;
     const button = (name, label, extra = '') => `<button type="button" data-lt-tray-do="${name}"${extra}>${label}</button>`;
     tray.querySelector('[data-lt-tray-row]').innerHTML = `<b>${n ? L(`${number(n)}장 고름`, `${number(n)} picked`) : L('그림을 눌러 고르세요', 'Click pictures to pick them')}</b>${n ? '' : `<small>${L('Shift를 누른 채 끌면 한꺼번에 골라요', 'Hold Shift and drag to pick an area')}</small>`}
       ${lit ? button('lit', L(`비춘 ${number(lit)}장 전부`, `All ${number(lit)} lit`)) : ''}
-      ${shoot.length > 1 ? button('shoot', shoot.every(i => chosen.has(data.ids[i])) ? L('이 촬영 빼기', 'Unpick this shoot') : L(`이 촬영 ${shoot.length}장 전부`, `All ${shoot.length} of this shoot`)) : ''}
       ${n ? `<i></i>${button('favorite', allFav ? L('즐겨찾기 빼기', 'Unfavourite') : L('즐겨찾기', 'Favourite'))}${button('shelf', L('컬렉션', 'Collection'))}${n === 2 ? button('compare', L('비교', 'Compare')) : ''}${n <= 20 && openStudio ? button('studio', L('스튜디오로', 'To Studio')) : ''}<i></i>${button('move', L('옮기기…', 'Move…'))}${button('delete', L('지우기…', 'Delete…'), ' class="is-risky"')}<i></i>${button('clear', L('비우기', 'Clear'))}` : ''}
       <button type="button" class="lt-tray-end" data-lt-tray-do="end" title="${L('고르기 끝내기 (Esc)', 'Stop picking (Esc)')}" aria-label="${L('고르기 끝내기', 'Stop picking')}">×</button>`;
   }
@@ -699,7 +662,6 @@ export function createLibraryTable({ escapeHtml, toast, openImage, openVideo, op
     const pics = chosenPics(), ids = pics.map(i => data.ids[i]);
     if (name === 'end') { setPicking(false); return; }
     if (name === 'clear') { chosen.clear(); closeTrayMenu(); tally(); return; }
-    if (name === 'shoot') { const shoot = lastSpread.map(id => data.at.get(id)).filter(i => i !== undefined); choose(shoot, !shoot.every(i => chosen.has(data.ids[i]))); return; }
     if (name === 'lit') { const add = []; for (const unit of units) if (unit.hit) add.push(...unit.pics); choose(add, true); return; }
     if (!ids.length) return;
     try {
@@ -846,7 +808,7 @@ export function createLibraryTable({ escapeHtml, toast, openImage, openVideo, op
         here && ['download', L('내려받기', 'Download'), L('원본 파일을 그대로 내려받습니다', 'Download the original file')],
         ['export', L('정보 내보내기', 'Export info'), L('프롬프트·설정·내가 붙인 것을 JSON 파일로 저장합니다', 'Save prompt, settings and your additions as a JSON file')],
         here && ['clean', L('정보 뺀 사본', 'Clean copy'), L('프롬프트와 설정이 들어 있지 않은 사본을 따로 저장합니다. 원본은 그대로예요', 'Save a separate copy without the prompt and settings inside. The original is unchanged')],
-        ['pick', chosen.has(d.id) ? L('고른 것에서 빼기', 'Unpick this picture') : L('고르기에 담기', 'Pick this picture'), L('이 그림 한 장을 여러 장 고르기에 담습니다. 한 촬영에서 몇 장만 고를 때 써요', 'Puts this one picture among the picked ones, for picking a few out of a shoot')],
+        ['pick', chosen.has(d.id) ? L('고른 것에서 빼기', 'Unpick this picture') : L('고르기에 담기', 'Pick this picture'), L('이 그림 한 장을 여러 장 고르기에 담습니다', 'Puts this one picture among the picked ones')],
         here && ['move', L('다른 폴더로 옮기기…', 'Move to a folder…'), L('옮길 곳을 고르고 확인한 뒤에 옮깁니다', 'Choose where, review, then move')],
         here && ['delete', L('지우기…', 'Delete…'), L('지울지 확인하고, 기록도 지울지 고른 뒤 휴지통으로 보냅니다', 'Confirm, choose whether the record goes too, then send it to the Recycle Bin'), true],
       ].filter(Boolean),
@@ -994,7 +956,7 @@ export function createLibraryTable({ escapeHtml, toast, openImage, openVideo, op
     thumbs.clear(); for (const [index, entry] of kept) thumbs.set(index, entry);
     listMark++; pending.clear(); failed.clear(); wanted = []; loading = 0; snap = null; hover = null;
     data = read; data.favoriteSet = new Set(read.favorite); data.folderTop = read.folders.map(name => name.split(' / ').slice(0, 2).join(' / ')); tilesKey = read.key;
-    units = shoots(); layout(); for (const unit of units) { unit.px = unit.x; unit.py = unit.y; }
+    units = lay(); layout(); for (const unit of units) { unit.px = unit.x; unit.py = unit.y; }
     farHits = null; farFor = ''; if (query) { light(); seek(() => { light(); schedule(); }); }
     clearTimeout(statusTimer); loadSheets(read.tiles.version); if (read.tiles.waiting) pollStatus(alive);
     if (landing) showLanding(true); else { $('[data-lt-total]').textContent = L(`${number(data.ids.length)}장`, `${number(data.ids.length)} pictures`); keepInView(); }
@@ -1007,7 +969,7 @@ export function createLibraryTable({ escapeHtml, toast, openImage, openVideo, op
     clearInterval(watchTimer); watchTimer = setInterval(() => { if (token !== alive) { clearInterval(watchTimer); return; } if (data && !document.hidden && !freshTimer && !freshRun) freshen(token); }, 4000);
     data = read; data.favoriteSet = new Set(read.favorite);
     // Gathered by folder, a pile is a registered folder and its first level: hundreds of dated subfolders would scatter the table.
-    data.folderTop = read.folders.map(name => name.split(' / ').slice(0, 2).join(' / ')); tilesKey = read.key; units = shoots(); sheets = [];
+    data.folderTop = read.folders.map(name => name.split(' / ').slice(0, 2).join(' / ')); tilesKey = read.key; units = lay(); sheets = [];
     $('[data-lt-loading]').classList.add('is-gone');
     if (!units.length) { islands = []; chosen.clear(); picking = false; showLanding(true); return; }
     layout(); for (const unit of units) { unit.px = unit.x; unit.py = unit.y; }
@@ -1082,7 +1044,7 @@ export function createLibraryTable({ escapeHtml, toast, openImage, openVideo, op
       marquee = null; if (was.moved) { settle(); return; }
       const rect = canvas.getBoundingClientRect(), z = pageZoom(), unit = unitAt((event.clientX - rect.left) / z, (event.clientY - rect.top) / z);
       if (!unit) { if (focus) closeFocus(true); return; }
-      if (!focus && (picking || event.ctrlKey || event.metaKey || event.shiftKey)) { if (!(searching && !unit.hit)) { if (unit.pics.length > 1) spreadShoot(unit); else toggleUnit(unit); } return; }
+      if (!focus && (picking || event.ctrlKey || event.metaKey || event.shiftKey)) { if (!(searching && !unit.hit)) toggleUnit(unit); return; }
       if (focus?.unit === unit || (searching && !unit.hit)) return;
       openFocus(unit, focus ? focus.before : { ...cam });
     };
@@ -1155,7 +1117,7 @@ export function createLibraryTable({ escapeHtml, toast, openImage, openVideo, op
     if (root && data && units.length && !landing) remembered = { cam: focus?.before ? { ...focus.before } : { ...cam }, by, count: data.ids.length, pic: focus ? data.ids[focus.pic] : null };
     landing = false; clearInterval(wallTimer); clearTimeout(previewTimer);
     alive++; flight++; events?.abort(); events = null; resizeObserver?.disconnect(); resizeObserver = null;
-    cancelAnimationFrame(raf); raf = 0; clearTimeout(statusTimer); clearTimeout(freshTimer); clearInterval(watchTimer); freshRun = false; spread.clear(); lastSpread = []; clearTimeout(findTimer); clearTimeout(settleTimer);
+    cancelAnimationFrame(raf); raf = 0; clearTimeout(statusTimer); clearTimeout(freshTimer); clearInterval(watchTimer); freshRun = false; clearTimeout(findTimer); clearTimeout(settleTimer);
     for (const entry of thumbs.values()) entry.bitmap.close(); thumbs.clear(); pending.clear(); failed.clear(); thumbPixels = 0; wanted = []; loading = 0;
     sheets = []; snap = null; data = null; units = []; islands = []; focus = null; hover = null; drag = null; anim = null; flying = false; query = ''; searching = false; vw = vh = 1;
     if (root) root.remove(); root = canvas = ctx = null;
