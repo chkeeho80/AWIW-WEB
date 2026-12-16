@@ -31,6 +31,16 @@ export function createCanvasAssets({ directory, outputDirectory, outputFilesOf, 
   const saveBook = () => { const text = JSON.stringify(book); saving = saving.then(async () => { const temp = bookPath + '.' + process.pid + '.tmp'; await writeFile(temp, text); await rename(temp, bookPath); }).catch(() => {}); return saving; };
   const safe = file => { const name = String(file.subfolder || '').replaceAll('\\', '/').split('/').filter(Boolean).concat(file.filename).join('/'), full = resolve(outputDirectory, name), inside = relative(outputDirectory, full);
     return inside && !inside.startsWith('..') && !isAbsolute(inside) ? name : null; };
+  // Files the library moved inside the output folder: the book follows them, so the canvas still owns what it made.
+  async function relocate(moves) {
+    const book = await openBook(), wanted = new Map();
+    for (const move of moves) { const from = relative(outputDirectory, resolve(move.from)), to = relative(outputDirectory, resolve(move.to));
+      if ([from, to].some(name => !name || name.startsWith('..') || isAbsolute(name))) continue; wanted.set(from.replaceAll('\\', '/').toLowerCase(), to.replaceAll('\\', '/')); }
+    let count = 0;
+    for (const files of Object.values(book)) if (Array.isArray(files)) for (const row of files) { const to = Array.isArray(row) && typeof row[1] === 'string' ? wanted.get(row[1].toLowerCase()) : undefined; if (to) { row[1] = to; count++; } }
+    if (count) { memo = null; await saveBook(); }
+    return count;
+  }
   async function filesOf(environmentId, promptIds, remember = true) {
     const book = await openBook();
     const known = remember ? book : { ...book }, missing = promptIds.filter(id => !known[environmentId + '/' + id]);
@@ -111,5 +121,5 @@ export function createCanvasAssets({ directory, outputDirectory, outputFilesOf, 
     })]));
     return ids.map(id => items.get(id) || []);
   }
-  return { links, works, find, findMany, assetsOf, recordedAssets, forget() { memo = null; } };
+  return { links, works, find, findMany, assetsOf, recordedAssets, relocate, forget() { memo = null; } };
 }
