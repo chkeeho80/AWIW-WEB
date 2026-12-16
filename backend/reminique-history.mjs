@@ -4,6 +4,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { creationGraph, keyOf, receiptKey } from './reminique-creation.mjs';
 import { createFlashback } from './reminique-flashback.mjs';
 import { filmImageReferences } from './reminique-references.mjs';
+import { independentChoice, independentEvents, setupContextualPicks } from './reminique-choice-origin.mjs';
 import { choiceList, savedChoices } from './reminique-choices.mjs';
 import { referenceControls } from './reminique-context.mjs';
 import { patternControls } from './reminique-patterns.mjs';
@@ -145,6 +146,7 @@ export function createMemoryHistory({dataDir,allowPictureSuggestion,resultAsset,
         CREATE TABLE IF NOT EXISTS memory_omitted(asset TEXT PRIMARY KEY);
       `);
       connection.prepare('INSERT OR IGNORE INTO memory_control VALUES(1,?,1)').run(started);
+      setupContextualPicks(connection);
       setupModelExperience(connection);
       db=connection;
       return db;
@@ -169,9 +171,12 @@ export function createMemoryHistory({dataDir,allowPictureSuggestion,resultAsset,
         SELECT ?,?,?,?,?,?,? WHERE NOT EXISTS (SELECT 1 FROM excluded WHERE asset IN (?,?))`);
       const saved=[];
       const restored=new Set(entries.filter(e=>e.action==='restored').map(e=>e.owner));
-      for (const {owner,action,asset='',was='',now='',anchor=''} of entries) {
+      for (const {owner,action,asset='',was='',now='',anchor='',contextual} of entries) {
         const added=insert.run(at,owner,action,asset,was,now,anchor,asset,action==='refined'?anchor:'');
         if (added.changes) {
+          if(action==='picked'&&(contextual||(trial&&!independentChoice(trial)))){
+            db.prepare('INSERT INTO memory_contextual_picks(seq) VALUES(?)').run(added.lastInsertRowid);
+          }
           if (action==='picked' && trial) {
             try { choices.get(trial.domain)?.save(added.lastInsertRowid,trial); }
             catch { /* Optional predictions never block the real choice. */ }
@@ -322,6 +327,7 @@ export function createMemoryHistory({dataDir,allowPictureSuggestion,resultAsset,
       let before=cursor && !choices?Number(cursor.slice(1)):Number.MAX_SAFE_INTEGER;
       let where=assetScope?" AND (asset=? OR action='film')":scope?' AND owner=?':'';
       if (choices) where+=" AND action IN ('picked','refined','cast','idea','revision','rewrite','undoIdea')";
+      if(patterns)where+=independentEvents(db);
       const args=scope?[assetScope||scope]:[];
       if (since) {
         // A Library save takes precedence over a Film output of the same file,

@@ -1,3 +1,4 @@
+import { guidedChoice as assisted } from './reminique-choice-origin.mjs';
 import { conflictsWithRequest, contraryChoice } from './reminique-choice-applicability.mjs';
 import { contextForecast } from './reminique-choice-context.mjs';
 import { choicePredictor, previewCheck } from './reminique-choice-adjustment.mjs';
@@ -14,7 +15,6 @@ function vector(v,width){
   for(const x of v)if(!Number.isFinite(x))return false;
   return true;
 }
-const assisted=r=>r.decision==='followed'||r.decision==='other';
 const lifetime=90*86400000,limit=200;
 
 // The source verifies permissions, revisions and exposure before every use.

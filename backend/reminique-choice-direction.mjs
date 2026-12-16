@@ -2,6 +2,7 @@
 // actually measure. A scene description, quotation or question never
 // serves as a command to prefer one candidate. No AI may override it.
 const visual=['image','video'];
+const targets={화면:visual,사진:['image'],이미지:['image'],영상:['video'],음악:['music'],음성:['voice'],효과음:['sfx']};
 const timed=['video','music','voice','sfx'];
 const axes=[
   [visual,3,/^(?:밝은|밝게|brighter)$/, /^(?:어두운|어둡게|darker)$/],
@@ -18,12 +19,15 @@ export function requestedDirection(words,domain){
   const text=words.toLowerCase().replace(/[.!~\s]+$/,'').trim();
   // Anchor a directive to a full clause. Keep descriptive adjectives
   // like "a brighter street at night" out of this decision entirely.
-  const ko=/^(?:(?:이번엔|이번에는|이번|지금은|후보 중에서|둘 중에(?:서)?)\s*[, ]*)?(?:(?:화면|사진|이미지|영상|음악|음성|효과음|길이)(?:은|는|을|를)?\s+)?(?:가장|제일|더)\s*(.+?)(?:\s*(?:(?:쪽|것|거|걸|버전|후보|편)(?:을|를|으로|로)?|으로|로))?(?:\s*(?:추천해|골라|보여|해|만들어)\s*(?:줘|주세요))?$/;
-  const en=/^(?:(?:please )?(?:choose|pick|prefer|show|use|make it) )?(?:the |a )?(?:more |much )?(.+?)(?: one| option| version)(?: please)?$/;
-  const phrase=(ko.exec(text)??en.exec(text))?.[1];
+  const ko=/^(?:(?:이번엔|이번에는|이번|지금은|후보 중에서|둘 중에(?:서)?)\s*[, ]*)?(?:(화면|사진|이미지|영상|음악|음성|효과음|길이)(?:은|는|을|를)?\s+)?(?:가장|제일|더)\s*(.+?)(?:\s*(?:(?:쪽|것|거|걸|버전|후보|편)(?:을|를|으로|로)?|으로|로))?(?:\s*(?:추천해|골라|보여|해|만들어)\s*(?:줘|주세요))?$/;
+  const en=/^(?:(?:please )?(?:choose|pick|prefer|show|use|make it) )?(?:the |a )?(?:much )?(.+?)(?: one| option| version)(?: please)?$/;
+  const match=ko.exec(text);
+  const target=match?.[1];
+  if(target&&!(target==='길이'?timed:targets[target]).includes(domain))return;
+  const phrase=match?.[2]??en.exec(text)?.[1];
   if(!phrase)return;
   for(const [domains,axis,more,less] of axes){
-    if(!domains.includes(domain))continue;
+    if(!domains.includes(domain)||(target==='길이'&&axis!=='duration'))continue;
     const sign=more.test(phrase)?1:less.test(phrase)?-1:0;
     if(sign)return {axis:axis==='duration'?(domain==='video'?9:6):axis,sign};
   }

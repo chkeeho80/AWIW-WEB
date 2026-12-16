@@ -1,3 +1,4 @@
+import { independentChoice } from './reminique-choice-origin.mjs';
 import { sameChoiceContext } from './reminique-choice-context.mjs';
 import { choiceOf, contrastGroup } from './reminique-choice-judgment.mjs';
 import { direction, minAlignment, project } from './reminique-choice-preference.mjs';
@@ -7,7 +8,7 @@ import { dayBatches, localDay, quietGap } from './reminique-choice-days.mjs';
 export { setupChoiceReview, saveChoiceReview } from './reminique-image-choice-store.mjs';
 
 function* comparisons(rows){
-  const independent=rows.filter(r=>r.decision!=='followed'&&r.decision!=='other');
+  const independent=rows.filter(independentChoice);
   const past=new Map();
   for(const row of independent){
     const x=row.review;

@@ -1,3 +1,5 @@
+import { independentChoice } from './reminique-choice-origin.mjs';
+
 // These two positions were known BEFORE the pick. They are not extra
 // judgments or training examples. No attempt to reconstruct older trials.
 export function setupChoiceReview(db){
@@ -11,7 +13,7 @@ export function setupChoiceReview(db){
 
 export function saveChoiceReview(db,seq,trial){
   const {review}=trial;
-  if(!review||trial.decision==='followed'||trial.decision==='other')return;
+  if(!review||!independentChoice(trial))return;
   // The person can withdraw a supporting comparison while a preview is open.
   const json=JSON.stringify(review);
   db.prepare(`INSERT INTO memory_choice_reviews

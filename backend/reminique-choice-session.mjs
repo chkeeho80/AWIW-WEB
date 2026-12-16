@@ -1,3 +1,4 @@
+import { independentChoice } from './reminique-choice-origin.mjs';
 import { requestedDirection, agreesWithDirection } from './reminique-choice-direction.mjs';
 import { runChoiceReview } from './reminique-choice-advisor.mjs';
 import { adviceKey, adviceReport, adviceTrust, decideAdvice, readAdvice, setupAdvice } from './reminique-choice-feedback.mjs';
@@ -136,7 +137,7 @@ export function createChoiceSession({engine,mediaType=engine.scope.domain,scope,
   function matchEvidence(batch,rows,message,matchRequests){
     if(!matchRequests||!message.parentId)return;
     const owner='t:'+batch.room;
-    const local=localRows(batch,rows).filter(r=>!['followed','other','intent'].includes(r.decision));
+    const local=localRows(batch,rows).filter(independentChoice);
     const links=local.length<2?[]:open().prepare(`SELECT seq,anchor FROM memory_events WHERE owner=? AND action='picked'
       AND seq IN (SELECT value FROM json_each(?))`).all(owner,JSON.stringify(local.map(r=>r.seq)));
     let plan;

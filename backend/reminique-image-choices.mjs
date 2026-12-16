@@ -1,3 +1,4 @@
+import { independentChoice } from './reminique-choice-origin.mjs';
 import { saveAdvice } from './reminique-choice-feedback.mjs';
 import { setupChoiceReview, saveChoiceReview } from './reminique-image-choice-store.mjs';
 import { createChoiceSession, setupChoicePurpose, saveComparison, key, liveItems, fingerprint } from './reminique-choice-session.mjs';
@@ -110,7 +111,7 @@ export function createImageChoices({open,scope,resultAssets,allowPictureSuggesti
 
   function remember(seq,trial){
     const {job}=trial;
-    if(!job||trial.decision==='followed'||trial.decision==='other')return;
+    if(!job||!independentChoice(trial))return;
     const persist=()=>{
       if(!job.vectors||!job.provider.current()||job.controller.signal.aborted||scope()!==trial.scope||now()>=trial.until)return;
       saveChoiceFeatures(open(),seq,job.provider,job.vectors);
@@ -138,15 +139,15 @@ export function createImageChoices({open,scope,resultAssets,allowPictureSuggesti
       .all(now()-lifetime,now(),limit).reverse().map(r=>({...r,...imageEngine.scope,candidates:JSON.parse(r.candidates),review:JSON.parse(r.review)}));
     const ids=[...new Set([...extra,...rows.flatMap(r=>r.candidates.map(c=>c.id))])];
     const live=ids.length?snapshots(ids,tests):new Map();
-    // Keep assisted decisions out of both the training examples and the
+    // Keep guided and directed picks out of both training and the
     // accuracy estimates. The same privacy and retention rules cover both.
-    const independent=[],guided=[];
+    const independent=[],contextual=[];
     for(const row of rows){
       if(!row.candidates.every(c=>live.get(c.id)===c.version))continue;
-      if(row.decision==='followed'||row.decision==='other')guided.push(row);
-      else independent.push(row);
+      if(independentChoice(row))independent.push(row);
+      else contextual.push(row);
     }
-    return {live,rows:independent,guided};
+    return {live,rows:independent,contextual};
   }
   async function observe({room,message,item,bytes,readPurpose,matchRequests}) {
     if(!bytes)return;
@@ -218,7 +219,7 @@ export function createImageChoices({open,scope,resultAssets,allowPictureSuggesti
     db.prepare('INSERT INTO memory_image_judgments(seq,decision) VALUES(?,?)').run(seq,trial.decision);
     saveChoiceReview(db,seq,trial);
     saveAdvice(db,seq,trial);
-    if(trial.confidence&&trial.decision!=='followed'&&trial.decision!=='other'){
+    if(trial.confidence&&independentChoice(trial)){
       db.prepare('INSERT INTO memory_choice_confidence(seq,level) VALUES(?,?)').run(seq,trial.confidence);
     }
     if((trial.decision==='preference'||trial.decision==='uncertain')&&Number.isInteger(trial.alternative)&&
@@ -284,7 +285,7 @@ export function createImageChoices({open,scope,resultAssets,allowPictureSuggesti
     const past=history(tests),pairs=outcomeSummary(outcomes(tests));
     const provider=source();
     const {count,evidence}=choiceEvidence(open(),provider,past.rows);
-    const data=session.report([...evidence,...past.guided]);
+    const data=session.report([...evidence,...past.contextual]);
     if(count)data.withFeatures=count;
     if(pairs)data.pairings=pairs;
     return data;

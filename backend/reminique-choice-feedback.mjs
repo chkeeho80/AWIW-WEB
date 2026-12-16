@@ -1,3 +1,4 @@
+import { independentChoice } from './reminique-choice-origin.mjs';
 import { createHash } from 'node:crypto';
 import { dayBatches, quietGap } from './reminique-choice-days.mjs';
 
@@ -18,16 +19,15 @@ export function setupAdvice(db,domain){
     END;`);
 }
 
-const guided=row=>row.decision==='followed'||row.decision==='other';
 export function saveAdvice(db,seq,trial){
   const a=trial.advice;
-  if(!a||guided(trial))return;
+  if(!a||!independentChoice(trial))return;
   db.prepare('INSERT INTO memory_choice_advice VALUES(?,?,?,?,?,?,?,?)').run(
     seq,a.reviewer,a.kind,a.answer,a.forecast,a.contrary,Number(a.applied),JSON.stringify(a.support));
 }
 
 export function readAdvice(db,rows){
-  const live=new Map(rows.filter(r=>!guided(r)).map(r=>[r.seq,r]));
+  const live=new Map(rows.filter(independentChoice).map(r=>[r.seq,r]));
   const evidence=[];
   if(!live.size)return evidence;
   for(const a of db.prepare('SELECT * FROM memory_choice_advice WHERE seq IN (SELECT value FROM json_each(?)) ORDER BY seq')
@@ -57,7 +57,7 @@ export function adviceTrust(evidence,{reviewer,owner,purpose,now,kind}){
   for(const entry of evidence){
     const {row}=entry;
     if(entry.reviewer!==reviewer||entry.kind!==kind||entry.answer!=='S'||row.owner!==owner||
-       (row.purpose??0)!==purpose||guided(row)||row.at>now||now-row.at>=quietGap)continue;
+       (row.purpose??0)!==purpose||!independentChoice(row)||row.at>now||now-row.at>=quietGap)continue;
     const outcome=observed(entry);
     if(outcome!=='unresolved')votes.push({at:row.at,ok:outcome==='supported'});
   }

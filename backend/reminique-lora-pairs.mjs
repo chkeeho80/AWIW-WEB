@@ -1,3 +1,4 @@
+import { independentEvents } from './reminique-choice-origin.mjs';
 import { createHash } from 'node:crypto';
 import { creationGraph, receiptKey } from './reminique-creation.mjs';
 import { revisionKey, verifiedTests } from './reminique-evidence.mjs';
@@ -14,7 +15,7 @@ const key=(room,message,asset)=>JSON.stringify([room,message,asset]);
 export async function pictureSignals({db,creations,conversations,dataDir,signal,signalIds,excluded,now=Date.now()}) {
   const graph=creationGraph(), referenced=new Set(), picks=new Map();
   const recent=db.prepare(`SELECT owner,anchor,asset,was FROM memory_events
-    WHERE action='picked' AND at>=? AND at<=? ORDER BY seq DESC LIMIT 2001`)
+    WHERE action='picked' AND at>=? AND at<=?${independentEvents(db)} ORDER BY seq DESC LIMIT 2001`)
     .all(new Date(now-90*86400000).toISOString(),new Date(now).toISOString());
   const [saved,talks]=await Promise.allSettled([
     creations?.(graph),recent.length ? conversations?.() : null,

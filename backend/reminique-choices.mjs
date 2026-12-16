@@ -1,4 +1,5 @@
-import { choiceEngines } from './reminique-choice-domains.mjs';
+import { requestedDirection } from './reminique-choice-direction.mjs';
+import { choiceEngines, domainsForMedia } from './reminique-choice-domains.mjs';
 import { keyOf, receiptKey } from './reminique-creation.mjs';
 
 const id=value=>typeof value==='string' && /^[a-zA-Z0-9][\w-]{0,199}$/.test(value);
@@ -68,8 +69,19 @@ export async function recordPick({roomId,messageId,previewId,store,gallery,media
   const {width:w,height:h}=asset;
   const shape=[w,h].every(n=>Number.isSafeInteger(n)&&n>0) && ['image','video'].includes(item.mediaType)
     ? w===h?'square':w>h?'landscape':'portrait' : '';
+  // A user may pick before analysis finishes or without any predictor.
+  // Use the same exact user-parent check even then. No request text is saved.
+  let contextual=seenSuggestion===true||pending.some(x=>x.batch.revealed||x.batch.direction);
+  if(!trial&&!contextual&&store.matchChoiceRequests){
+    try{
+      store.matchChoiceRequests(store.getMessage(roomId,messageId),[],undefined,words=>{
+        contextual=domainsForMedia(item.mediaType).some(domain=>requestedDirection(words,domain));
+        return contextual;
+      });
+    }catch{contextual=true;}
+  }
   memoryHistory.choice({action:'picked',owner:'t:'+roomId,anchor:messageId,asset:item.assetId,
-    was:receiptKey(asset.signature),now:shape},trial);
+    was:receiptKey(asset.signature),now:shape,...(contextual?{contextual:true}:{})},trial);
 }
 
 // Counts are computed from the full visible journal before pagination, never

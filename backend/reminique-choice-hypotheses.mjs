@@ -1,3 +1,4 @@
+import { independentChoice } from './reminique-choice-origin.mjs';
 import { sameChoiceContext } from './reminique-choice-context.mjs';
 import { choiceOf, contrastGroup } from './reminique-choice-judgment.mjs';
 import { direction, minAlignment, project } from './reminique-choice-preference.mjs';
@@ -142,9 +143,8 @@ function examine(rows,index,context){
 
 // This view is deliberately derived from the live independent journal.
 // Withdrawing any comparison also withdraws its contribution to a finding.
-const independent=r=>r.decision!=='followed'&&r.decision!=='other';
 export function* choiceFindings(history,profile){
-  const rows=history.filter(independent).map(r=>describe(r,profile));
+  const rows=history.filter(independentChoice).map(r=>describe(r,profile));
   for(let i=rows.length-1;i>=0;i--){
     const r=rows[i];
     if(r.decision==='shared'||r.guess===null||r.guess===r.pick)continue;
@@ -169,7 +169,7 @@ export function choiceHypotheses(history,profile){
 // Prepare once for all sample combinations in a request. Keep the private
 // evidence (including axes and dates) out of the public report.
 export function choiceFeedback(history,content,now,profile){
-  const rows=history.filter(independent);
+  const rows=history.filter(independentChoice);
   if(!rows.some(r=>choiceOf(r)!==null&&choiceOf(r)!==r.pick&&(r.decision==='preference')===content))return [];
   const described=rows.map(r=>describe(r,profile)),rules=[];
   for(let i=described.length-1;i>=0;i--){
