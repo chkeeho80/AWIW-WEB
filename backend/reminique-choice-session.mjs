@@ -220,8 +220,11 @@ export function createChoiceSession({engine,mediaType=engine.scope.domain,scope,
       // A prompt can disappear without changing the candidate IDs.
       const plan=matchEvidence(batch,rows,read().message,matchRequests);
       const q=batch.question;
-      if(plan?.query!==q.current||!plan.options.some(x=>x.disjoint&&x.phrase===q.prior&&
-         sequences(x.rows)===q.support.join()))return;
+      if(plan?.query!==q.current)return;
+      const previous=plan.options.find(x=>x.disjoint&&x.phrase===q.prior);
+      const guard=previous&&engine.requestGuard(trial,previous.rows,now());
+      if(!guard||guard.forecast!==q.hold.forecast||guard.contrary!==q.hold.contrary||
+         guard.support.join()!==q.support.join())return;
       return {trust:option=>trust(batch,option,rows)};
     }
     return runChoiceReview({advisor,batch,body,modelFor,active,refresh,signal,now});

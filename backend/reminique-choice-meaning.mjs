@@ -52,7 +52,7 @@ export async function checkMeaning(plan,engine,trial,now,provider,signal,offer,a
   // This callback may prepare a one-time offer, never an outbound request.
   // Only the winning description is needed. Do not retain all the options.
   const item=options[route.index];
-  const support=item.rows.map(r=>r.seq);
+  const {support}=hold;
   if(route.action==='hold')return accept({hold,support});
   offer?.({prior:item.phrase,current:query,hold,support});
 }

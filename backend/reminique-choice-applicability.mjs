@@ -4,7 +4,7 @@ import { predictBatches } from './reminique-choice-model.mjs';
 // A reliable preference can still be wrong for this request. Only use
 // independent picks from the already scoped, live journal. A matching
 // request can veto a recommendation, never name a winner of its own.
-export function contraryChoice(rows,candidates,pick,now,profile){
+export function requestConflict(rows,candidates,pick,now,profile){
   if(pick===null)return null;
   const turns=new Set(),relevant=[];
   const group=profile.classify(candidates);
@@ -31,9 +31,11 @@ export function contraryChoice(rows,candidates,pick,now,profile){
        (contrary!==undefined&&contrary!==learned))return null;
     contrary=learned;
   }
-  return contrary;
+  // The phrase may also have appeared on older days, in other comparisons
+  // or twice on one turn. Only the projected examples support this result.
+  return {contrary,support:Object.freeze(days.flatMap(batch=>batch.map(row=>row.seq)))};
 }
 
 export function conflictsWithRequest(...args){
-  return contraryChoice(...args)!==null;
+  return requestConflict(...args)!==null;
 }

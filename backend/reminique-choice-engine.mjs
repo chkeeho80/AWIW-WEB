@@ -1,5 +1,5 @@
 import { guidedChoice as assisted } from './reminique-choice-origin.mjs';
-import { conflictsWithRequest, contraryChoice } from './reminique-choice-applicability.mjs';
+import { conflictsWithRequest, requestConflict } from './reminique-choice-applicability.mjs';
 import { contextForecast } from './reminique-choice-context.mjs';
 import { choicePredictor, previewCheck } from './reminique-choice-adjustment.mjs';
 import { choiceOf, choiceScore, judgmentReport } from './reminique-choice-judgment.mjs';
@@ -135,8 +135,8 @@ export function createChoiceEngine({domain,schema,width,scale=1,classify,embeddi
     if(!binding||!binding.owner||!Number.isFinite(now)||now<binding.now||expired(trial,now))return;
     const local=history(rows,now).rows.filter(r=>r.owner===binding.owner&&(r.purpose??0)===binding.purpose);
     const forecast=choiceOf(trial);
-    const contrary=contraryChoice(local,trial.candidates,forecast,now,profile);
-    if(contrary===null)return;
+    const conflict=requestConflict(local,trial.candidates,forecast,now,profile);
+    if(!conflict)return;
     const hold=()=>{
       if(issued.get(trial)!==binding)return;
       const held=Object.freeze({...scope,candidates:trial.candidates,decision:'meaning',learned:null,similar:null});
@@ -145,7 +145,7 @@ export function createChoiceEngine({domain,schema,width,scale=1,classify,embeddi
       return held;
     };
     // Retain the two possible directions privately for later scoring.
-    return Object.freeze(Object.assign(hold,{forecast,contrary}));
+    return Object.freeze(Object.assign(hold,{forecast,...conflict}));
   }
 
   // Consume an actual forecast exactly once. A revealed choice is logged
