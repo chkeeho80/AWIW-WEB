@@ -78,9 +78,6 @@
 .lt-pic img{display:block;height:100%;border-radius:5px;background:#1d1d1f;box-shadow:0 8px 20px rgba(0,0,0,.5)}
 .library-table .lt-pic:hover{transform:translateY(-5px) scale(1.04)}
 .lt-pic.is-now img{box-shadow:0 0 0 2px #d8f36a}
-.lt-pic.is-roll::before,.lt-pic.is-roll::after{content:"";position:absolute;inset:0;border-radius:5px;background:#2a2a2d;z-index:-1;transform:translate(4px,3px) rotate(2.5deg)}
-.lt-pic.is-roll::after{transform:translate(-3px,5px) rotate(-3deg);background:#222224}
-.lt-pic small{position:absolute;right:5px;bottom:5px;padding:0 6px;height:18px;border-radius:999px;background:rgba(12,12,13,.72);font-size:11px;line-height:18px;font-weight:600}
 .lt-models{display:flex;gap:26px}
 .lt-model{display:flex;align-items:center;gap:12px;min-width:0}
 .lt-disc{width:54px;height:54px;flex:none;border-radius:50%;background:conic-gradient(from 210deg,#d8f36a,#6fd6c0,#8aa0ff,#d8f36a);display:grid;place-items:center;font-weight:700;color:#141412;font-size:17px;box-shadow:0 10px 24px rgba(0,0,0,.5)}

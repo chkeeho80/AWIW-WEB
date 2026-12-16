@@ -12,6 +12,11 @@ const WATCHED={
   gallery_relation_documents:['relations','revision','metadata_revision'],
 };
 
+// Which list a picture stands in (the general list, a canvas, a section, a character) is decided after it is indexed.
+// When that changes, the table is told once, so a picture a canvas or a character has claimed leaves the Images list.
+export function bumpGalleryTableRevision(db){
+  try{db.prepare('UPDATE gallery_table_revision SET revision=revision+1 WHERE id=1').run();}catch{/* no table list made yet */}
+}
 export function createGalleryTableRevision(db){
   db.exec('CREATE TABLE IF NOT EXISTS gallery_table_revision(id INTEGER PRIMARY KEY CHECK(id=1),revision INTEGER NOT NULL); INSERT OR IGNORE INTO gallery_table_revision VALUES(1,0)');
   // Its own triggers are made fresh at each start, so a change to what is watched takes effect on the next start.

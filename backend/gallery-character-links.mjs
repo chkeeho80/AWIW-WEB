@@ -1,3 +1,4 @@
+import { bumpGalleryTableRevision } from './gallery-table-revision.mjs';
 // One in-memory browsing projection. File/ID access is never restricted here.
 // Its owner supplies exact, retained generation receipts; this is not a second
 // Character approval store and reading a page never mutates the Gallery DB.
@@ -24,7 +25,7 @@ export function createGalleryCharacterLinks(db) {
           || typeof row.signature !== 'string' || row.signature.length > 2000) throw new TypeError('Use exact Character asset revisions.');
         if (read.get(row.assetId)?.signature === row.signature) matched.add(row.assetId);
       }
-      const next = JSON.stringify([...matched].sort()), changed = next !== ids; ids = next; retained = rows;
+      const next = JSON.stringify([...matched].sort()), changed = next !== ids; ids = next; retained = rows; if (changed) bumpGalleryTableRevision(db);
       return { changed, count: matched.size };
   }
   return { replace, refresh: () => replace(retained) };

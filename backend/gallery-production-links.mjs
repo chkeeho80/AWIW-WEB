@@ -1,3 +1,4 @@
+import { bumpGalleryTableRevision } from './gallery-table-revision.mjs';
 const failure = message => Object.assign(new Error(message), { statusCode: 400 });
 const text = (value, max) => typeof value === 'string' && value.length > 0 && value.length <= max && !/[\u0000-\u001f\u007f]/.test(value);
 
@@ -60,12 +61,12 @@ export function createGalleryProductionLinks(db) {
       db.exec('ROLLBACK TO gallery_production_replace; RELEASE gallery_production_replace');
       throw error;
     }
-    lastSnapshot = snapshot;
+    lastSnapshot = snapshot; bumpGalleryTableRevision(db);
     return { changed: true, count: values.length, discarded };
   }
   function moveSignature(assetId, previous, next) {
     db.prepare('UPDATE gallery_production_links SET signature=? WHERE image_id=? AND signature=?').run(next, assetId, previous);
-    lastSnapshot = null;
+    lastSnapshot = null; bumpGalleryTableRevision(db);
   }
   return { replace, moveSignature };
 }
